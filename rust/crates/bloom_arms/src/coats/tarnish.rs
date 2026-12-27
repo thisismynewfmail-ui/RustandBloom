@@ -15,7 +15,7 @@ mats! {
     /// what the rain makes of it, given thirty years
     ROOF_GREEN "green copper" [0x1F3A29, 0x2D4A34, 0x3C5C40, 0x4E6D4B, 0x637E55, 0x798F5F], fall(0.35), belly(1.4), clump(1.8), fleck((0x3E6A5C, 0.18)), sheen(0.15);
     /// and given three hundred, on roofs and saints
-    VERDIGRIS_BLOOM "verdigris in bloom" [0x1B5852, 0x296F66, 0x38877B, 0x539F90, 0x75B5A4, 0x96CBB8], fall(0.3), belly(1.3), grain(0.8), clump(2.0), fleck((0x6E9E78, 0.14)), sheen(0.15);
+    VERDIGRIS_BLOOM "verdigris in bloom" [0x1D5B55, 0x286D65, 0x338175, 0x479384, 0x63A493, 0x7EB7A4], fall(0.3), belly(1.3), grain(0.8), clump(2.0), fleck((0x6E9E78, 0.14)), sheen(0.15);
     /// what heat makes of it, if one stops in time
     PEACOCK "peacock copper" [0x0D3C56, 0x0D5264, 0x0C6973, 0x1D7F7E, 0x369687, 0x4DAD8F], fall(0.7), belly(1.2), grain(0.6), clump(2.2), sheen(0.75);
     /// and if one does not
@@ -79,7 +79,8 @@ fn row(k: &Skin, q: &Spot) -> Ink {
         let (h, w) = (rows.len() as i32, rows[0].len() as i32);
         let step = w + k.gap as i32;
         let n = (q.w - 1 + k.gap as i32) / step;
-        if n < 1 || q.h < h + (h > 3) as i32 {
+        // (one small thing by itself is only a spot)
+        if n < if h > 3 { 1 } else { 2 } || q.h < h + (h > 3) as i32 {
             continue;
         }
         let long = n * step - k.gap as i32;
@@ -97,11 +98,19 @@ const IVY: &[&str] = &[".22...22", "..2.1.2.", "111.1.11", "..2111..", ".22..22.
 fn puddle(k: &Skin, q: &Spot) -> Ink {
     match (q.s + q.t + (k.at * 14.0) as i32).rem_euclid(14) { 0..=4 => skin::ONE, 5 => skin::TWO, 6 => Ink(2, -1), _ => skin::LEAVE }
 }
-/// Soot, where the fire has licked it: from below up to `at` of the height of the thing, in tongues three squares wide.
-fn licked(k: &Skin, q: &Spot) -> Ink {
-    let n = q.s.div_euclid(3);
-    let top = k.at + (q.luck(n, 71) - 0.5) * 0.20;
-    if q.up < top - 0.05 { skin::ONE } else if q.up < top { Ink(2, 0) } else { skin::LEAVE }
+/// Everything from so far down on (`at`, in squares above the bore), as if it had stood in something: in tongues three squares
+/// wide if there is any `lean`, and else as level as water. The edge is in the second colour.
+fn stood_in(k: &Skin, q: &Spot) -> Ink {
+    let top = k.at.round() as i32 + if k.lean > 0.0 { (q.luck(q.s.div_euclid(3), 71) * 3.0) as i32 - 1 } else { 0 };
+    if q.t < top { skin::ONE } else if q.t == top { skin::TWO } else { skin::LEAVE }
+}
+/// Corners as on a trunk, and none on barrels: four of them on every side of a pipe is a rash.
+fn mounts(k: &Skin, q: &Spot) -> Ink {
+    if matches!(q.way, Facing::Side | Facing::Top | Facing::End) { skin::corners(k, q) } else { skin::LEAVE }
+}
+/// A line only where it has some way to go.
+fn long_line(k: &Skin, q: &Spot) -> Ink {
+    if q.w > 6 && matches!(q.way, Facing::Side | Facing::Upper) { skin::line(k, q) } else { skin::LEAVE }
 }
 /// Cushions of it along whatever looks up, and a square or two down the sides.
 fn overgrown(k: &Skin, q: &Spot) -> Ink {
@@ -116,7 +125,8 @@ const COINS: &[&str] = &[".11.", "1331", "1311", ".11.", "/", ".1.", "131", ".1.
 const EYES: &[&str] = &[".11.", "1221", ".11."];
 const LEAVES: &[&str] = &["..11.", ".1311", "131..", "2....", "/", "..11", ".13.", "2..."];
 const DIAMOND: &[&str] = &["..1..", ".131.", "13.31", ".131.", "..1..", "/", ".1.", "131", ".1."];
-const FALLEN: &[&str] = &["..11", ".311", "31..", "1...", "2.22", ".242", "2.22", "..2."];
+/// two that have come down, one either way round
+const FALLEN: &[&str] = &["..11", ".131", "131.", "1...", "22..", "242.", ".242", "...2"];
 const PATCH: &[&str] = &["21112", "11111", "11111", "21112", "/", "2112", "1111", "2112"];
 const TALLY: &[&str] = &["1.1.1.1.1", "1.1.1.1.1", "1.1.1.1.1", "/", "1.1.1.1", "1.1.1.1"];
 /// waxing, full, and waning
@@ -139,12 +149,22 @@ const THREE_BALLS: &[&str] = &["VVVVVVVV", ".XW..XW.", ".WV..WV.", "...XW...", "
 const THREE_SMALL: &[&str] = &["VVVVV", "X...X", "..X.."];
 const RAM: &[&str] = &[".XX...XX.", "X..XXX..X", "X.XXWXX.X", ".X.#W#.X.", "...WWW...", "....V...."];
 const RAM_SMALL: &[&str] = &["XX.XX", "X#X#X", ".WWW."];
+/// and these for a window that is four squares high
+const T_TINY: &[&str] = &["XXX", ".W."];
+const BALLS_TINY: &[&str] = &["X.X", ".W."];
+const KEY_TINY: &[&str] = &["XXWWX", "XX.W."];
+const COIN_TINY: &[&str] = &["XX", "X#"];
+const MOON_TINY: &[&str] = &["XW", "X.", "XW"];
 const TEAPOT: &[&str] = &["...X...", "X.WWWXX", "XWWWWWX", ".VWWVX."];
 const HORSESHOE: &[&str] = &["XX.XX", "X...X", "W...W", "WW.WW", ".WWW."];
 
 /// Whichever of its own materials stands out from this one, those that are meant to be seen first.
 fn loud(l: &Look, on: &Mat) -> Mat {
     [l.trim, l.accent, l.blade, l.metal, l.wood].into_iter().find(|m| m.apart(on) > 0.13).unwrap_or(CHALK)
+}
+/// And what stands out from frames and windows both.
+fn louder(l: &Look) -> Mat {
+    [l.trim, OLD_GILT, CHALK, l.blade].into_iter().find(|m| m.apart(&l.metal) > 0.13 && m.apart(&l.accent) > 0.13).unwrap_or(l.dark)
 }
 /// Over the frames in whatever stands out from them, or over the windows in what the frames are of.
 fn over(l: &Look, d: &mut Dice, k: Skin) -> Skin {
@@ -171,17 +191,18 @@ pub const COAT: Coat = Coat {
         Page { name: "diamonds", weight: 0.9, least: 2, skin: |l, d| rowed(l, d, DIAMOND, 1.0) },
         Page { name: "somebody's tally", weight: 0.7, least: 0, skin: |l, d| Skin { mats: [CHALK, CHALK], ..rowed(l, d, TALLY, 3.0) } },
         Page { name: "a tinker's patch", weight: 0.9, least: 0, skin: |l, d| over(l, d, Skin::new(row, l.trim, l.dark).rows(PATCH).gap(8.0)) },
-        Page { name: "corners", weight: 1.1, least: 0, skin: |l, d| { let n = d.range(2.0, 3.6); let k = over(l, d, Skin::new(skin::corners, l.trim, l.trim).size(n)); Skin { mats: [k.mats[0], k.mats[0]], ..k } } },
-        Page { name: "one line", weight: 0.9, least: 0, skin: |l, d| { let at = *d.pick(&[0.25, 0.75]); over(l, d, Skin::new(skin::line, l.trim, l.trim).size(1.0).gap(0.0).at(at)) } },
+        Page { name: "corners", weight: 1.1, least: 0, skin: |l, d| { let n = d.range(2.0, 3.6); let k = over(l, d, Skin::new(mounts, l.trim, l.trim).size(n)); Skin { mats: [k.mats[0], k.mats[0]], ..k } } },
+        Page { name: "one line", weight: 0.9, least: 0, skin: |l, d| { let at = *d.pick(&[0.25, 0.75]); over(l, d, Skin::new(long_line, l.trim, l.trim).size(1.0).gap(0.0).at(at)) } },
         Page { name: "rings", weight: 1.0, least: 0, skin: |l, d| { let m = loud(l, &l.accent); Skin::new(skin::stripes, m, m).size(1.0).gap(*d.pick(&[2.0, 3.0, 5.0])).over(ACCENT).only(BARRELS) } },
-        Page { name: "dipped in something", weight: 1.1, least: 0, skin: |l, d| { let m = loud(l, &l.metal); Skin::new(skin::fade, m, m).size(1.0).at(d.range(0.66, 0.84)).lean(*d.pick(&[1.0, 1.0, -1.0])).over(METAL | ACCENT | TRIM | DARK) } },
-        Page { name: "an armband", weight: 1.1, least: 0, skin: |l, d| { let m = loud(l, &l.metal); Skin::new(armband, m, l.dark).size(d.range(0.13, 0.20)).at(d.range(0.42, 0.66)).over(METAL | ACCENT | WOOD) } },
+        Page { name: "dipped in something", weight: 1.1, least: 0, skin: |l, d| { let m = louder(l); Skin::new(skin::fade, m, m).size(1.0).at(d.range(0.66, 0.84)).lean(*d.pick(&[1.0, 1.0, -1.0])).over(METAL | ACCENT | TRIM) } },
+        Page { name: "an armband", weight: 1.1, least: 0, skin: |l, d| { let m = louder(l); Skin::new(armband, m, l.dark).size(d.range(0.13, 0.20)).at(d.range(0.42, 0.66)).over(METAL | ACCENT | WOOD) } },
         Page { name: "half of another one", weight: 0.9, least: 1, skin: |l, d| { let m = loud(l, &l.metal); Skin::new(skin::halves, m, l.dark).at(d.range(0.42, 0.62)).lean(*d.pick(&[-1.0, 1.0])).over(METAL | WOOD) } },
         Page { name: "weeping", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::drips, if VERDIGRIS_BLOOM.apart(&l.metal) > 0.13 { VERDIGRIS_BLOOM } else { DUG_COPPER }, CHALK).size(d.range(2.5, 4.5)).over(METAL | ACCENT) },
     ],
     marks: &[
         Stamp::drawn(T_LEAF).weight(1.6), Stamp::drawn(MOTH).least(1), Stamp::drawn(COIN), Stamp::drawn(MOON), Stamp::drawn(THREE_BALLS), Stamp::drawn(RAM).least(2), Stamp::drawn(TEAPOT).weight(1.1), Stamp::drawn(HORSESHOE),
-        Stamp::drawn(T_SMALL).weight(1.2), Stamp::drawn(MOTH_SMALL).weight(0.9), Stamp::drawn(COIN_SMALL), Stamp::drawn(MOON_SMALL).weight(0.8), Stamp::drawn(KEY).weight(1.3), Stamp::drawn(THREE_SMALL).weight(0.9), Stamp::drawn(RAM_SMALL).weight(0.6),
+        Stamp::drawn(T_SMALL).on(skin::ALL).weight(1.2), Stamp::drawn(MOTH_SMALL).weight(0.9), Stamp::drawn(COIN_SMALL), Stamp::drawn(MOON_SMALL).on(skin::ALL).weight(0.8), Stamp::drawn(KEY).weight(1.3), Stamp::drawn(THREE_SMALL).weight(0.9), Stamp::drawn(RAM_SMALL).weight(0.6),
+        Stamp::drawn(T_TINY).on(skin::ALL).weight(6.0), Stamp::drawn(BALLS_TINY).on(skin::ALL).weight(4.0), Stamp::drawn(KEY_TINY).on(skin::ALL).weight(2.0), Stamp::drawn(MOON_TINY).on(skin::ALL).weight(3.0), Stamp::drawn(COIN_TINY).on(skin::ALL).weight(6.0),
         Stamp::number(2, 'X').weight(1.4), Stamp::words("1862", 'X').weight(0.8), Stamp::words("SOLD", 'X').weight(0.7), Stamp::words("AS IS", 'X').weight(0.5),
     ],
     laid: [8, 20, 42, 66, 88, 0],
@@ -202,7 +223,7 @@ pub fn tarnish(d: &mut Dice) -> Look {
 }
 /// Nobody has so much as rinsed it: the clay is still on it up to the knees.
 pub fn straight_from_the_ground(d: &mut Dice) -> Look {
-    let mud = Skin::new(licked, CLAY, WET_CLAY).at(d.range(0.42, 0.56)).over(METAL | ACCENT | TRIM | DARK | WOOD);
+    let mud = Skin::new(stood_in, CLAY, WET_CLAY).lean(1.0).at(d.range(-6.0, -4.0)).over(METAL | ACCENT | TRIM | DARK | WOOD);
     Look { metal: PENNY.turned(d.range(-6.0, 4.0)), dark: SLATE_SHEET, trim: DUG_COPPER.toned(1.08, 1.1), wood: STAINED, wrap: STAINED, blade: PEWTER, accent: ROOF_GREEN.toned(0.96, 1.4), glow: LAMP, bare: DUG_COPPER, skin: [mud, Skin::none()], ..BARE }
 }
 /// All the way, two greens of it.
@@ -217,7 +238,7 @@ pub fn wiped_on_a_sleeve(d: &mut Dice) -> Look {
 }
 /// Black, and one line that somebody scratched down to the copper.
 pub fn black_to_the_bone(d: &mut Dice) -> Look {
-    let line = Skin::new(skin::line, SCOURED_COPPER, SCOURED_COPPER).size(1.0).gap(0.0).at(d.range(0.2, 0.45)).over(METAL | ACCENT);
+    let line = Skin::new(long_line, SCOURED_COPPER, SCOURED_COPPER).size(1.0).gap(0.0).at(d.range(0.2, 0.45)).over(METAL | ACCENT);
     Look { metal: BLACK_PATINA.toned(d.range(1.04, 1.14), 1.0), dark: STOVE_BLACK.toned(0.88, 1.0), trim: DUG_COPPER, wood: TAR, wrap: TAR.toned(0.95, 1.0), blade: PEWTER, accent: CORRODED.toned(0.60, 0.65), glow: LAMP, bare: SCOURED_COPPER, skin: [line, Skin::none()], ..BARE }
 }
 /// The violet outside, the copper in the windows.
@@ -231,7 +252,7 @@ pub fn peacock(d: &mut Dice) -> Look {
 }
 /// The roof went for the lead, and this came with it.
 pub fn off_a_church_roof(d: &mut Dice) -> Look {
-    let edged = Skin::new(skin::corners, DUG_COPPER, SCOURED_COPPER).size(d.range(2.0, 4.0)).over(METAL);
+    let edged = Skin::new(mounts, DUG_COPPER, SCOURED_COPPER).size(d.range(2.0, 4.0)).over(METAL);
     Look { metal: VERDIGRIS_BLOOM.turned(d.range(-8.0, 6.0)), dark: STOVE_BLACK, trim: DUG_COPPER, wood: OILED, wrap: OILED, blade: EDGE, accent: ROOF_LEAD, glow: LAMP, bare: DUG_COPPER, skin: [edged, Skin::none()], ..BARE }
 }
 pub fn rubbed_up_and_gilded(d: &mut Dice) -> Look {
@@ -260,12 +281,12 @@ pub fn runs_in_the_rain(d: &mut Dice) -> Look {
 }
 /// Blue-green as far as the water stood, with a white line where it stopped.
 pub fn off_the_sea_bed(d: &mut Dice) -> Look {
-    let water = Skin::new(skin::dip, SEA_WATER.turned(d.range(-14.0, 10.0)).toned(1.12, 1.1), CHALK).at(d.range(0.52, 0.68)).over(METAL | ACCENT | TRIM | DARK | WOOD);
+    let water = Skin::new(stood_in, SEA_WATER.turned(d.range(-14.0, 10.0)).toned(1.12, 1.1), CHALK).at(d.range(-3.4, -0.6)).over(METAL | ACCENT | TRIM | DARK | WOOD);
     Look { metal: DUG_COPPER, dark: SLATE_SHEET, trim: VERDIGRIS_BLOOM, wood: STAINED, wrap: CORD.toned(0.7, 0.9).weave(Weave::Plain), blade: PEWTER, accent: CORRODED, glow: LAMP, skin: [water, Skin::none()], ..BARE }
 }
 /// Bright above, and below as black as the stove it stood on.
 pub fn put_the_kettle_on(d: &mut Dice) -> Look {
-    let soot = Skin::new(licked, STOVE_BLACK.toned(1.05, 1.0), STOVE_BLACK.toned(1.5, 0.6)).at(d.range(0.56, 0.68)).over(METAL | ACCENT | TRIM);
+    let soot = Skin::new(stood_in, STOVE_BLACK.toned(1.05, 1.0), STOVE_BLACK.toned(1.45, 0.6)).lean(1.0).at(d.range(-2.0, 0.0)).over(METAL | ACCENT | TRIM);
     Look { metal: SCOURED_COPPER, dark: STOVE_BLACK, trim: TIN_PLATE, wood: EBONY, wrap: EBONY, blade: TIN_PLATE, accent: DUG_COPPER.toned(0.95, 1.0), glow: LAMP, bare: SCOURED_COPPER, skin: [soot, Skin::none()], ..BARE }
 }
 /// Cream, with a blue rim: there was a jug that went with it.
@@ -276,7 +297,7 @@ pub fn part_of_a_set(d: &mut Dice) -> Look {
 }
 /// So that nobody would see what was underneath. The corners have told.
 pub fn tinned_inside_and_out(d: &mut Dice) -> Look {
-    let gone = Skin::new(skin::corners, SCOURED_COPPER.toned(0.85, 1.0), DUG_COPPER).size(d.range(2.0, 4.0)).over(METAL | ACCENT);
+    let gone = Skin::new(mounts, SCOURED_COPPER.toned(0.85, 1.0), DUG_COPPER).size(d.range(2.0, 4.0)).over(METAL | ACCENT);
     Look { metal: TIN_PLATE.toned(d.range(0.92, 1.02), 1.0), dark: STOVE_BLACK, trim: DUG_COPPER, wood: DRIFT.toned(0.62, 1.0), wrap: TAPE.weave(Weave::Plain), blade: ROOF_LEAD, accent: ROOF_LEAD.toned(0.86, 0.9), glow: LAMP, bare: SCOURED_COPPER, skin: [gone, Skin::none()], ..BARE }
 }
 /// Nobody has ever undone the string, or the sealing wax.
@@ -300,12 +321,12 @@ pub fn rose_copper_and_rosewood(d: &mut Dice) -> Look {
 }
 /// Blue as it gets after the last bus, with the street lamps at its corners.
 pub fn after_the_last_bus(d: &mut Dice) -> Look {
-    let lamps = if d.chance(0.5) { Skin::new(skin::corners, SCOURED_COPPER, OLD_GILT).size(2.0).over(METAL) } else { Skin::new(row, OLD_GILT, OLD_GILT).rows(MOONS).gap(3.0).over(METAL) };
+    let lamps = if d.chance(0.5) { Skin::new(mounts, SCOURED_COPPER, OLD_GILT).size(2.0).over(METAL) } else { Skin::new(row, OLD_GILT, OLD_GILT).rows(MOONS).gap(3.0).over(METAL) };
     Look { metal: MIDNIGHT_COPPER.turned(d.range(-10.0, 10.0)), dark: TAR.toned(0.92, 1.0), trim: SCOURED_COPPER, wood: STAINED, wrap: STAINED, blade: OLD_SILVER, accent: BLACK_PATINA, glow: LAMP, bare: SCOURED_COPPER, skin: [lamps, Skin::none()], ..BARE }
 }
 /// Red paint, brass rail.
 pub fn the_saloon_bar(d: &mut Dice) -> Look {
-    let rail = Skin::new(skin::line, OLD_GILT, OLD_GILT).size(1.0).gap(0.0).at(*d.pick(&[0.0, 0.25, 0.8])).over(METAL);
+    let rail = Skin::new(long_line, OLD_GILT, OLD_GILT).size(1.0).gap(0.0).at(*d.pick(&[0.0, 0.25, 0.8])).over(METAL);
     Look { metal: SALOON_RED.turned(d.range(-6.0, 6.0)), dark: TAR, trim: OLD_GILT, wood: OILED, wrap: OILED, blade: SILVER, accent: STAINED, glow: LAMP, bare: DUG_COPPER, skin: [rail, Skin::none()], ..BARE }
 }
 /// Mahogany and green cloth, with bone let into the wood. The table was too large to carry.
@@ -315,7 +336,7 @@ pub fn off_a_billiard_table(d: &mut Dice) -> Look {
     Look { metal: ROSEWOOD.toned(d.range(0.95, 1.1), 1.0), dark: TAR, trim: OLD_GILT, wood: EBONY, wrap: cloth, blade: BONE, accent: cloth, glow: LAMP, bare: OLD_GILT, skin: [inlay, Skin::none()], ..BARE }
 }
 pub fn swept_up_in_october(d: &mut Dice) -> Look {
-    let leaves = Skin::new(skin::strewn, OCTOBER.turned(d.range(-10.0, 6.0)), OLD_GILT).rows(FALLEN).size(4.0).gap(1.0).at(0.8).over(METAL | WOOD);
+    let leaves = Skin::new(skin::strewn, OCTOBER.turned(d.range(-10.0, 6.0)), OLD_GILT).rows(FALLEN).size(4.0).gap(4.0).at(0.7).over(METAL | WOOD);
     Look { metal: BLACK_PATINA, dark: STOVE_BLACK.toned(0.86, 0.8), trim: OLD_GILT, wood: PENNY.toned(0.9, 1.1), wrap: LEATHER.toned(0.7, 1.0), blade: PEWTER, accent: OCTOBER.toned(0.9, 0.95), glow: LAMP, skin: [leaves, Skin::none()], ..BARE }
 }
 /// Limewash, and a gardener who did not come for some years.
@@ -326,8 +347,9 @@ pub fn the_ivy_had_it_first(d: &mut Dice) -> Look {
 /// Black, gold and wine, and a price on it that is a joke.
 pub fn too_good_to_sell(d: &mut Dice) -> Look {
     let gold = OLD_GILT.toned(d.range(0.98, 1.06), 1.05);
+    let rings = Skin::new(skin::stripes, gold, gold).size(1.0).gap(*d.pick(&[5.0, 6.0, 8.0])).at(d.f()).over(ACCENT);
     let vine = if d.chance(0.6) { Skin::new(row, gold, gold).rows(IVY).gap(0.0) } else { Skin::new(row, gold, SALOON_RED.toned(1.3, 1.2)).rows(COINS).gap(1.0) };
-    Look { metal: BLACK_PATINA.toned(1.1, 0.8).weave(Weave::Glass), dark: STOVE_BLACK.toned(0.82, 0.8), trim: gold, wood: CORRODED.toned(0.95, 1.2), wrap: SALOON_RED.toned(0.9, 1.0), blade: SILVER, accent: CORRODED.toned(1.12, 1.4), glow: LAMP, bare: gold, skin: [vine.over(METAL), Skin::none()], ..BARE }
+    Look { metal: BLACK_PATINA.toned(1.1, 0.8).weave(Weave::Glass), dark: STOVE_BLACK.toned(0.82, 0.8), trim: gold, wood: EBONY, wrap: SALOON_RED.toned(0.9, 1.0), blade: SILVER, accent: SALOON_RED.turned(d.range(-3.0, 9.0)).toned(0.96, 1.05), glow: LAMP, bare: gold, skin: [vine.over(METAL | WOOD), rings], ..BARE }
 }
 #[cfg(test)]
 mod tests {

@@ -254,7 +254,8 @@ fn pitted<'a>(c: Cut<'a>, k: &Spec, glow: Mat) -> Cut<'a> {
     if k.kind == Load::Plain {
         return c;
     }
-    c.draw(F::Flanks, |t, _| for u in (2..t.w - 1).step_by(3) { t.put(u, t.h / 2, glow.at(if u % 2 == 0 { 4 } else { 3 })) })
+    let holes = |t: &mut Tile, _: &mut Dice| for u in (2..t.w - 1).step_by(4) { t.put(u, t.h / 2, glow.at(4)) };
+    c.draw(F::Upper, holes).draw(F::Sides, holes)
 }
 /// And in a magazine there is a slit, to see how much is left.
 fn slit<'a>(c: Cut<'a>, k: &Spec, glow: Mat) -> Cut<'a> {
@@ -1587,7 +1588,7 @@ pub fn trunk(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let l = b.look;
         let long = ((s.well[0] - s.face) * 2.0 - 2.0).clamp(5.0, 14.0);
         in_well(b, s, 8.0, |b| {
-            b.cube([0.0, -2.35, 0.0], [2.8, 5.3, long], l.dark).dug().draw(F::Sides, |t, _| {
+            b.cube([0.0, -2.35, 0.0], [2.8, 5.3, long], l.dark.grain(0.0)).dug().draw(F::Sides, |t, _| {
                 // ribs, and a dark line under the lid
                 for u in 0..t.w {
                     for v in 0..t.h {
@@ -1880,7 +1881,7 @@ fn dangling(b: &mut Bench, s: &Seat, drop: f32, f: impl FnOnce(&mut Bench)) {
 }
 /// The ticket is still on it. It was never redeemed.
 pub fn pawn_ticket(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    fit(b, |b| dangling(b, s, 1.4, |b| { b.plate(0.0, 0.2, 1.4, &["4#4", "555", "4##", "44#", "3#3"], BONE); }));
+    fit(b, |b| dangling(b, s, 1.4, |b| { b.plate(0.0, 0.2, 1.4, &["3#3", "444", "111", "444"], BONE.toned(0.92, 1.0)); }));
 }
 /// Three washers off three other guns.
 pub fn washers(b: &mut Bench, s: &mut Seat, _: &Spec) {
