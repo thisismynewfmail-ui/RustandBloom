@@ -44,6 +44,9 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 | use | `room` furnishes a space by its name in `arch::ROOMS`; `place` only names it; `bench`, `prop`, `focus`, `smoke`, `sign`, `word` |
 | motion | `mover`, `gear`, `hands`; how a thing moves is a `Motion` |
 | from afar | `far`, or nothing, and it is guessed |
+| in half steps | `drape` lays a skin over any shape, `snail` winds a stair between any two radii, `barrel_vault` spans a hall; `verge` puts a rail wherever a floor ends in the air (lay the floors first) |
+| laid out | `laid`: a table with its chairs drawn up and what is on it; `dial`, with `hands`, a clock of any size |
+| in one piece | `carry`: a mover with furniture on it; `arms`: sails or spokes; `paddles`: a wheel with boards |
 
 ## What it has to be
 
@@ -56,6 +59,28 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
   stand on one.
 * **Never the same twice.** Use `k.r` for sizes, colours and what is in the windows, and the tier for what it is built of.
 * Built inside its own plot: x from 0 to `k.w - 1`, z from 0 to `k.d - 1`, with the way in at the front.
+
+## Learnt the hard way
+
+* Lay the floors first and wind the stair afterwards: `snail` cuts its own way through them, and rails only what is a
+  drop when it is drawn. `switchback` fences its landings: put `AIR` in the rail where a door leads off one.
+* Standing water is drawn from the side as if it were falling. A bowl is glass round air with one layer of water on top.
+* One can look through `GLASS`. The coloured kinds are nearly solid, and `STAINED` is a wall.
+* A lamp on a moving part shines and lights nothing. Hang a still one near it.
+* `house_with` puts a second skin on the upper floors, one block out. A window cut by hand goes through both.
+* Letters stand out if there is a black board behind them, and have to be written twice to be read from both sides.
+* `room` sets things along all four sides of what it is given. Keep the foot and the head of every stair out of its
+  rectangle, or one seed in ten stands a cupboard on it, and the walls are cut open to get round that.
+* Trees before houses. A house clears its own rooms; a willow planted afterwards grows into them.
+* Look at it from the road as well (`at=-1,2.7,-12`). What is a landmark from the air can be a blank wall from there.
+
+## What there is
+
+| | fifteen places | two great works |
+| --- | --- | --- |
+| Hearthvale | moot oak, oast houses, dovecote, cider tun, common ovens, hill burrows, shearing ring, maypole green, hedge maze, bell of the counted, wicker works, mill of five sails, bridge inn, house of faces, smoke loft | the Mother Oak, the Long Barrow |
+| the Crownlands | glass passage, carousel, iron lift, puppet theatre, catacomb bar, house of clocks, painters hive, chapel of glass, white elephant, gaming boat, palm house, perfume works, panorama, house of the balance, talking tower | the Iron Tower, the Grand Opera |
+| Meridian, where nobody drives | rail diner, velodrome, open-air cinema, food hall, laundromat, container village, cube houses, harvest wheel, television house, church of two hands, donor centre, crematorium, fish bowl, tram roundhouse, print hall | the Interchange, the Bowl |
 
 ## Looking at one
 
