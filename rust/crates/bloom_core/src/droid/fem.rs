@@ -208,7 +208,7 @@ pub static MODELS: [Model; 20] = [
     fem!("mirage" "Mirage" "Plate Glass Company" 2900.0 1.6 "Made to stand in a window with other people's clothes on. It was four years before anybody noticed that she had been turning the others round at night, so that they faced each other."
         ["dreamer" "vain" "lonely" "gentle"] [Keeper Tailor Actor] [KURO METRO]
         Build { tall: 182.0, mould: Some(&SPIRE), waist: -0.5, kilos: 54.0, } Paint { shell: 0x14687A, second: 0x6240A8, trim: 0xE8E4F4, joint: 0xD0D4DE, glow: 0xFF8A3C, } Can { deft: 1.25, } Mind { open: 0.80, extra: 0.42, bond: 0.82, neuro: 0.58, passion: 0.62, }
-        Art { wig: Some(&wigs::DOWN), hair: 0xF0ECF8, look: looks::MIRAGE, ear: Ear::Screw, cuts: &art_of::MIRAGE_CUTS, last: &PUMP, hand: [Dab::Shell, Dab::Rubber, Dab::Joint], locks: wigs::MIRAGE, tint: Some(art_of::mirage_tint), coat: art_of::mirage_coat, sheet: art_of::mirage_sheet, bits: art_of::mirage, }),
+        Art { wig: Some(&wigs::DOWN), hair: 0xF0ECF8, look: looks::MIRAGE, own: (0xB4DCE6, Stuff::Glass), ear: Ear::Screw, cuts: &art_of::MIRAGE_CUTS, last: &PUMP, hand: [Dab::Shell, Dab::Rubber, Dab::Joint], locks: wigs::MIRAGE, tint: Some(art_of::mirage_tint), coat: art_of::mirage_coat, sheet: art_of::mirage_sheet, bits: art_of::mirage, }),
     fem!("saffron" "Saffron" "Copper Street Stoves" 1550.0 6.5 "Noodles until two, and soup until it is gone. There is a stove where you would have a stomach. She has fed the whole street from it, and only one person ever asked if she was hungry."
         ["hearty" "chatty" "bossy" "generous"] [Cook Waiter Barkeep] [KURO METRO SALT DEEP]
         Build { tall: 166.0, mould: Some(&HALE), kilos: 74.0, } Paint { shell: 0xD8961E, second: 0xE8DFC6, trim: 0x2C5C9E, joint: 0xA49C92, glow: 0xFF8020, } Can { lift: 1.0, deft: 1.30, } Mind { extra: 0.86, agree: 0.66, aggro: 0.34, neuro: 0.30, passion: 0.66, }
@@ -332,6 +332,13 @@ pub fn flush(k: &mut Kit, c: Vec3, out: Vec3, r: f32, face: Dab, w: W) {
     k.plate(c + o * 0.14 * u, Vec3::new(r * 0.95, r * 0.22, r * 0.22), facing(o.cross(Vec3::Y).normalize_or(Vec3::X), o) * rz(90.0) * rx(0.0), Dab::Black, w);
 }
 
+/// The middle of the outer side of a limb at a row: where it is, and which way it looks.
+fn outside(k: &Kit, r: f32) -> (Vec3, Vec3) {
+    let side = k.side();
+    let at = |r: f32| (if k.seat.leg() { leg_cut(k.s.leg(side, r), r) } else { arm_cut(k.s.arm(side, r), r) }).ring(0.0)[if side < 0.0 { 4 } else { 10 }];
+    let (d, o) = ((at(r - 0.8) - at(r + 0.8)).normalize_or(Vec3::Y), Vec3::X * side);
+    (at(r), (o - d * d.dot(o)).normalize_or(o))
+}
 /// A shut line, cut and not painted, along some places on a casting: each is how far round it, by the corners of a cross-section
 /// (0 the middle of the front, 1 the corner of it, 3 the middle of a side, 6 the middle of the back; more than nought is their
 /// left), and which row. An old one has been filled here and there.
@@ -559,7 +566,8 @@ fn arm(k: &mut Kit, a: &Art) {
     k.lid_of(&cast(k.s.arm(side, 0.0), 0.0), 0.0, true, Dab::ShellLight, W::one(up));
     k.lid_of(&cast(k.s.arm(side, r1), r1), -0.20 * u, false, Dab::Black, W::one(up));
     let q = cast(k.s.arm(side, 1.75), 1.75);
-    flush(k, Vec3::new(q.cx + out.x * (q.hw - 0.03 * u), q.y, 0.0), out, 0.74 * u, Dab::Shell, W::one(up));
+    let (c, o) = outside(k, 1.95);
+    flush(k, c, o, 0.74 * u, Dab::Shell, W::one(up));
     // and what goes into her: one sees it when it has come out
     let c = Vec3::new(q.cx - out.x * (q.hw - 0.05 * u), l.shoulder.y + 0.10 * u, 0.0);
     k.hub(c - out * 0.14 * u, out, 0.86 * u, 0.42 * u, 10, Dab::Rubber, Dab::Black, W::one(up));
@@ -650,8 +658,8 @@ fn leg(k: &mut Kit, a: &Art) {
     k.shell_of(p, r0, r1, &end, &cast);
     k.lid_of(&cast(k.s.leg(side, r0), r0), -0.20 * u, true, Dab::Black, W::one(th));
     k.lid_of(&cast(k.s.leg(side, r1), r1), -0.20 * u, false, Dab::Black, W::one(th));
-    let q = k.s.leg(side, 3.4);
-    flush(k, Vec3::new(q.cx + out.x * (q.hw + 0.02 * u), q.y, (q.hb - q.hf) * 0.5), out, 0.80 * u, Dab::Shell, W::one(th));
+    let (c, o) = outside(k, 3.6);
+    flush(k, c, o, 0.80 * u, Dab::Shell, W::one(th));
     // the knee: rubber across it, a disc at the side, and a cap over the front that belongs to the shin
     let q = k.s.leg(side, 12.4);
     let mid = Vec3::new(q.cx, l.knee.y, (q.hb - q.hf) * 0.5);

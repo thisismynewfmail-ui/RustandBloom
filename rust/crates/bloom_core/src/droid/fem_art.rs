@@ -65,6 +65,13 @@ pub fn vesper_sheet(q: &Coat, seat: Seat, x: i32, y: i32) -> Option<Ink> {
             let pip = ((x - 7).abs() + (y - 10).abs() < 5) || ((x - 2).abs() + (y - 3).abs() < 2) || ((x - 12).abs() + (y - 16).abs() < 2);
             Some(if edge { hx(0xB8AE9C) } else if pip { of(red) } else { hx(0xF0EADC) })
         }
+        // and four more, eleven points by sixteen
+        Seat::ArmL | Seat::ArmR if x < 44 && y < 16 => {
+            let (n, x) = (x / 11, x % 11);
+            let edge = x == 0 || y == 0 || x == 10 || y == 15;
+            let on = |x0: i32, y0: i32| (0..5).contains(&(x - x0)) && (0..5).contains(&(y - y0)) && SUITS[n as usize][(y - y0) as usize][(x - x0) as usize] == b'1';
+            Some(if edge { hx(0xB8AE9C) } else if on(3, 5) || (x == 2 && y == 2) || (x == 8 && y == 13) { hx(if n % 2 == 1 { 0xB82A34 } else { 0x2A2430 }) } else { hx(0xF0EADC) })
+        }
         _ => None,
     }
 }
@@ -111,6 +118,24 @@ pub fn vesper(k: &mut Kit) {
                 let (a, b) = (beside(k, 16.0, 0.0, 0.10), beside(k, 19.4, 0.0, 0.34));
                 k.plate(beside(k, 16.3, 0.0, 0.02), Vec3::new(0.16, 0.30, 1.9) * u, Quat::IDENTITY, Dab::Black, W::one(fo));
                 card(k, (a + b) * 0.5, reads(k.side()), a - b, (1.5 * u, (a - b).length()), [0.0, 0.0, 7.5, 10.0], W::one(fo));
+            }
+            if k.l.seat == Seat::ArmR && k.clad.sleeve == 0 && !k.clad.chest && kept(k, 4) {
+                // the hand on her shoulder is a losing one: that is what it is for
+                let [cl, ..] = B::arm(k.side());
+                let (l, side, w) = (k.arm(), k.side(), W::one(cl));
+                let c = l.shoulder + Vec3::new(side * 0.55, 0.95, 0.30) * u;
+                k.block(c + Vec3::Y * 0.12 * u, Vec3::new(1.5, 0.62, 1.1) * u, rz(-side * 16.0), 0.14 * u, Dab::Trim, w);
+                for i in 0..4 {
+                    let t = (4.0 + 21.0 * i as f32).to_radians();
+                    let (up, z) = (Vec3::new(side * t.sin(), t.cos(), 0.16).normalize(), 0.20 - 0.13 * i as f32);
+                    let right = up.cross(Vec3::Z).normalize();
+                    let m = c + up * 1.72 * u + Vec3::Z * z * u;
+                    card(k, m, -right, up, (1.72 * u, 2.5 * u), [5.5 * i as f32, 0.0, 5.5, 8.0], w);
+                    // (they all have the same back)
+                    let uv = k.dab(Dab::Second);
+                    let (x, y, b) = (right * 0.86 * u, up * 1.25 * u, Vec3::Z * 0.05 * u);
+                    k.flat([m + x + y + b, m - x + y + b, m - x - y + b, m + x - y + b], [uv + Vec2::new(0.5, 0.5), uv + Vec2::new(5.5, 0.5), uv + Vec2::new(5.5, 6.0), uv + Vec2::new(0.5, 6.0)], Vec3::Z, w, WHITE);
+                }
             }
         }
         _ => {
@@ -162,8 +187,40 @@ pub fn halcyon_coat(q: &Coat, a: &At, i: Ink) -> Ink {
     sheen(a, i, 0.6)
 }
 const WINGS: [&[u8; 15]; 6] = [b"11...........11", b"1111.......1111", b".11111.2.11111.", b"...11122211 1..", b".....12221.....", b".......2......."];
+/// The skirt of a jacket, off the lower edge of her ribs, pleated, and stiff enough to stand out over whatever is under it.
+fn peplum(k: &mut Kit, deep: f32, flare: f32, [face, lining, hem]: [Dab; 3]) {
+    const N: usize = 24;
+    let u = k.k;
+    let at = |k: &Kit, i: usize, j: usize| {
+        let (p, n) = skin(k, i as f32 * 12.0 / N as f32, 9.5);
+        let n = Vec3::new(n.x, 0.0, n.z).normalize_or(Vec3::Z);
+        let g = j as f32 / 3.0;
+        // (it is longer behind)
+        let long = deep * (1.0 + 0.16 * (n.z * 0.5 + 0.5));
+        p + n * (0.10 + flare * long * g.powf(0.8) + if i % 2 == 0 { 0.0 } else { 0.20 * g }) * u - Vec3::Y * long * g * u
+    };
+    for i in 0..N {
+        for j in 0..3 {
+            let v = [at(k, i, j), at(k, i + 1, j), at(k, i + 1, j + 1), at(k, i, j + 1)];
+            let o = { let m = (v[0] + v[2]) * 0.5; Vec3::new(m.x, 0.0, m.z) };
+            let g = if i % 2 == 0 { 255 } else { 226 };
+            for (d, s) in [(face, 1.0f32), (lining, -1.0)] {
+                let (uv, w) = (k.dab(d), k.w_torso(v[0]));
+                let (x, y) = ((i % 4) as f32 * 1.6, j as f32 * 1.9);
+                let b = -o.normalize_or(Vec3::Z) * if s < 0.0 { 0.09 * u } else { 0.0 };
+                k.flat(v.map(|p| p + b), [uv + Vec2::new(x, y), uv + Vec2::new(x + 1.5, y), uv + Vec2::new(x + 1.5, y + 1.8), uv + Vec2::new(x, y + 1.8)], o * s, w, [g, g, g, 255]);
+            }
+        }
+        let (a, b) = (at(k, i, 3), at(k, i + 1, 3));
+        let w = k.w_torso(a);
+        k.cone2(a, b, 0.13 * u, 0.13 * u, 4, hem, hem, w, w);
+    }
+}
 pub fn halcyon(k: &mut Kit) {
     let u = k.k;
+    if k.seat == Seat::Torso && !k.clad.chest && !k.clad.hips && !k.clad.skirt && kept(k, 4) {
+        peplum(k, 2.7, 0.40, [Dab::Second, Dab::SecondDark, Dab::Trim]);
+    }
     match k.seat {
         Seat::Head if !k.clad.hat && kept(k, 1) => {
             // a cap no larger than it need be, on one side
@@ -394,6 +451,20 @@ pub fn kestrel(k: &mut Kit) {
                 k.plate(c + Vec3::new(0.0, 0.05, 0.98) * u, Vec3::new(0.8, 0.6, 0.2) * u, rx(9.0), Dab::Joint, PELVIS);
             }
         }
+        Seat::ArmL | Seat::ArmR if k.l.seat == Seat::ArmL && !k.clad.chest && k.clad.sleeve == 0 && kept(k, 3) => {
+            // so that she can see what is gaining on her
+            let [cl, ..] = B::arm(k.side());
+            let (l, side, w) = (k.arm(), k.side(), W::one(cl));
+            let a = l.shoulder + Vec3::new(side * 0.15, 1.10, -0.55) * u;
+            let p = [a, a + Vec3::new(side * 0.35, 0.95, -0.30) * u, a + Vec3::new(side * 1.15, 1.85, -0.55) * u];
+            k.hub(a, Vec3::Y, 0.46 * u, 0.44 * u, 8, Dab::Black, Dab::Black, w);
+            rail(k, &p, 0.13 * u, Dab::Joint, w, false);
+            let o = Vec3::new(-side * 0.42, 0.22, 0.88).normalize();
+            let c = p[2] + Vec3::new(side * 0.10, 0.55, 0.0) * u;
+            k.hub(c, o, 0.94 * u, 0.30 * u, 12, Dab::Black, Dab::Shell, w);
+            k.hub(c + o * 0.13 * u, o, 0.78 * u, 0.12 * u, 12, Dab::Joint, Dab::Glass, w);
+            k.cone(c - o * 0.12 * u, c - o * 0.44 * u, 0.86 * u, 0.40 * u, 10, Dab::Shell, Dab::Shell, w);
+        }
         _ => {}
     }
 }
@@ -466,6 +537,28 @@ pub fn mirage(k: &mut Kit) {
             for side in [1.0f32, -1.0] {
                 let p = k.head(side * 7.45, 11.35, -1.7);
                 k.block(p, Vec3::new(0.9, 3.5, 1.5) * hk, Quat::IDENTITY, 0.24 * hk, Dab::Joint, HEAD);
+            }
+        }
+        Seat::Torso if !k.clad.chest => {
+            // plate glass, cut and let in round her neck: whoever stops to look at what she has on sees themselves in it
+            let uv = k.dab(Dab::Own);
+            for i in -4i32..=4 {
+                if !kept(k, 30 + i as i64) {
+                    continue;
+                }
+                let (s, n) = (i as f32, i.abs() as f32);
+                // (each has a ridge down it, and a point; the longest is in the middle)
+                let at = |s: f32, r: f32, z: f32| { let (p, o) = round(k, s, r); (p + o * z * u, o) };
+                let (r1, r2) = (2.30 - 0.10 * n, 4.9 - 0.50 * n);
+                let row = |s: f32, r: f32, w: f32, z: f32| [at(s - w, r, 0.08), at(s, r, z), at(s + w, r, 0.08)];
+                let v = [row(s * 0.86, 0.80, 0.30, 0.20), row(s * 1.24, r1, 0.52, 0.30), row(s * 1.40, (r1 + r2) * 0.5, 0.30, 0.26), row(s * 1.52, r2, 0.02, 0.12)];
+                for (i, w) in v.windows(2).enumerate() {
+                    for j in 0..2 {
+                        let g = (255.0 * [0.92, 1.0, 0.96][i] * [1.0, 0.72][j]) as u8;
+                        let uv = |x: f32, y: f32| uv + Vec2::new(0.5 + (j as f32 + x) * 2.6, 0.5 + (i as f32 + y) * 1.7);
+                        k.flat([w[0][j].0, w[0][j + 1].0, w[1][j + 1].0, w[1][j].0], [uv(0.0, 0.0), uv(1.0, 0.0), uv(1.0, 1.0), uv(0.0, 1.0)], w[1][1].1, CHEST, [g, g, g, 255]);
+                    }
+                }
             }
         }
         Seat::ArmL | Seat::ArmR if k.l.seat == Seat::ArmL && kept(k, 2) => {

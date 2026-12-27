@@ -73,6 +73,19 @@ pub fn skin(k: &Kit, c: f32, r: f32) -> (Vec3, Vec3) {
     let n = (at(c + 0.05, r) - at(c - 0.05, r)).cross(at(c, r + 0.1) - at(c, r - 0.1)).normalize_or(Vec3::NEG_Z);
     (p, if n.dot(Vec3::new(p.x, 0.0, p.z)) < 0.0 { -n } else { n })
 }
+/// The same, said in texels round from the middle of the front of her: more than nought is toward their left.
+pub fn round(k: &Kit, s: f32, r: f32) -> (Vec3, Vec3) {
+    let v = cut(k.s.torso(r), r).ring(0.0);
+    let (mut left, mut c) = (s.abs() * k.k, 0.0f32);
+    for i in 0..6 {
+        let e = if s < 0.0 { [v[(13 - i) % 12], v[(12 - i) % 12]] } else { [v[1 + i], v[(2 + i) % 12]] };
+        let long = (e[1] - e[0]).length().max(1e-4);
+        c += (left / long).min(1.0);
+        left -= long;
+        if left <= 0.0 { break }
+    }
+    skin(k, c * s.signum(), r)
+}
 /// A skirt, or some of one: rubber, cast over her hips from one corner of them to another and let hang so far below them. Her
 /// legs push it before them.
 #[allow(clippy::too_many_arguments)]
