@@ -1583,7 +1583,10 @@ mod tests {
         at_the_counter(&mut s);
         who_stands_at_the_gate(&mut s);
         what_the_dead_leave(&mut s);
-        over_the_hill(&mut s);
+    }
+    #[test]
+    fn what_comes_down_out_of_the_hills() {
+        over_the_hill(&mut world(5));
     }
 
     /// Whoever is armed by trade has something, by a maker their people buy from, and no two on the same gate have the
@@ -1866,25 +1869,29 @@ mod tests {
         eprintln!("{} camps of people one would not care to meet, {rough} of their {} weapons by nobody who would put a name to them", camps.len(), all.len());
         assert!(!camps.is_empty() && rough * 2 > all.len());
         let before = census(s);
-        let mut sent = None;
-        for t in camps {
-            for i in band(s, t) {
+        for t in &camps {
+            for i in band(s, *t) {
                 s.p_mut(i).coins = 0.0;
             }
-            for _ in 0..400 {
-                s.prowl(t);
-                sent = s.treks.iter().find(|k| k.home as usize == t).and_then(|k| if let Aim::Raid(o) = k.aim { Some(o) } else { None });
-                if sent.is_some() {
-                    break;
+        }
+        // (it is a day's walk to the one place and three to another, and not everybody who camps on the way is there in
+        // the morning)
+        let mut news: Vec<String> = vec![];
+        let mut out = 0;
+        for _ in 0..10 {
+            for t in &camps {
+                for _ in 0..200 {
+                    s.prowl(*t);
                 }
             }
-            if sent.is_some() {
+            out = out.max(s.treks.iter().filter(|k| matches!(k.aim, Aim::Raid(_))).count());
+            s.advance(s.clock.t + 0.5 * DAY);
+            news = s.notable.iter().map(|n| n.text.clone()).filter(|t| t.starts_with("people from") && t.contains("in the night")).collect();
+            if !news.is_empty() {
                 break;
             }
         }
-        let to = sent.expect("somewhere to go") as usize;
-        s.advance(s.clock.t + 2.0 * DAY);
-        let news: Vec<&String> = s.towns[to].news.iter().map(|n| &n.text).filter(|t| t.contains("in the night")).collect();
+        assert!(out > 0, "somewhere to go");
         eprintln!("{news:?}");
         assert!(!news.is_empty(), "they never got there");
         let after = census(s);

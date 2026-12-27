@@ -1996,6 +1996,7 @@ impl Society {
                 }
             }
         }
+        self.never_heard_of();
         for ti in 0..self.towns.len() {
             if self.towns[ti].folk.is_empty() {
                 continue;

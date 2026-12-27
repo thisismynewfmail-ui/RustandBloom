@@ -615,7 +615,8 @@ impl Land {
     /// since.)
     pub fn twin(&self) -> Land {
         let roads = Roads { links: self.roads.links.iter().cloned().collect(), near: self.roads.near.clone(), graph: self.roads.graph.clone(), first_door: self.roads.first_door.iter().copied().collect(), ..Default::default() };
-        Land::of(self.map.clone(), (*self.history).clone(), roads, self.towns.now())
+        // (a town that grows does so where it is: each of them needs its own)
+        Land::of(self.map.clone(), (*self.history).clone(), roads, self.towns.iter().map(|t| Arc::new((**t).clone())).collect())
     }
 }
 impl Land {
