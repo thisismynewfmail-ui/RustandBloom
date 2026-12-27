@@ -69,6 +69,10 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 * A lamp on a moving part shines and lights nothing. Hang a still one near it.
 * `house_with` puts a second skin on the upper floors, one block out. A window cut by hand goes through both.
 * Letters stand out if there is a black board behind them, and have to be written twice to be read from both sides.
+* `room` sets things along all four sides of what it is given. Keep the foot and the head of every stair out of its
+  rectangle, or one seed in ten stands a cupboard on it, and the walls are cut open to get round that.
+* Trees before houses. A house clears its own rooms; a willow planted afterwards grows into them.
+* Look at it from the road as well (`at=-1,2.7,-12`). What is a landmark from the air can be a blank wall from there.
 
 ## What there is
 

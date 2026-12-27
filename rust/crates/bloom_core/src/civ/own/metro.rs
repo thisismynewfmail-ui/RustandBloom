@@ -1181,18 +1181,20 @@ fn harvest_wheel(k: &mut Work) {
         }
         k.mover(v(cx as f32 + 0.5, hub, cz as f32 + 0.5), Motion::Ring { axis: 2, r, rate, late: i as f32 / 12.0 }, b);
     }
-    // a glass shed under the bottom of it, where they are cut as they come past
+    // under the bottom of it a crate as big as a street, where they are cut as they come past
     let shed = (3, 1, w - 4, d - 2);
+    let wood = k.pick(&[OAK, BIRCH, TEAK]);
     let pit = |x: i32, z: i32| (x - cx).abs() < 10 && (z - cz).abs() < 3;
+    let board = |y: i32| matches!(y, 1 | 4 | 5 | 7 | 8);
     for z in shed.1..=shed.3 {
         for x in shed.0..=shed.2 {
             let edge = x == shed.0 || x == shed.2 || z == shed.1 || z == shed.3;
             let arm = (x - cx).abs() < 14 && (z - cz).abs() < 4;
             k.put(x, 0, z, if pit(x, z) { CONCRETE_DARK } else if (x + z) % 2 == 0 { TILE_WHITE } else { CONCRETE });
-            for y in 1..=6 {
-                let post = if z == shed.1 || z == shed.3 { (x - shed.0) % 5 == 0 } else { (z - shed.1) % 6 == 0 };
-                if edge {
-                    k.put(x, y, z, if y == 1 { CLAD_WHITE } else if post { STEEL } else if y == 6 { STEEL } else { GLASS_GREEN });
+            if edge {
+                let post = if z == shed.1 || z == shed.3 { (x - shed.0) % 10 == 0 } else { (z - shed.1) % 9 == 0 };
+                for y in 1..=8 {
+                    k.put(x, y, z, if board(y) || post { wood } else { GLASS });
                 }
             }
             if !arm {
@@ -1201,6 +1203,68 @@ fn harvest_wheel(k: &mut Work) {
                 k.soft(x, 7, z, STEEL);
             }
         }
+    }
+    // the boards are nailed on from outside, and stand proud of the glass
+    for y in (1..=8).filter(|y| board(*y)) {
+        let nail = |a: i32, n: i32| y != 5 && y != 8 && a % n == 0;
+        for x in shed.0..=shed.2 {
+            for z in [0, d - 1] {
+                if z > 0 || (x - cx).abs() > if y < 4 { 2 } else { 10 } {
+                    k.put(x, y, z, if nail(x - shed.0, 10) { STEEL } else { wood });
+                }
+            }
+        }
+        for z in shed.1..=shed.3 {
+            for x in [shed.0 - 1, shed.2 + 1] {
+                k.put(x, y, z, if nail(z - shed.1, 9) { STEEL } else { wood });
+            }
+        }
+    }
+    for (x, z) in [(shed.0, shed.1), (shed.2 - 1, shed.1), (shed.0, shed.3 - 1), (shed.2 - 1, shed.3 - 1)] {
+        k.fill((x, 1, z), (x + 1, 10, z + 1), wood);
+    }
+    // it has been packed in a hurry, and not all of it would go in
+    let at = |x: f32, y: f32, z: f32| v(x, y, z);
+    for (tip, top, r) in [(at(6.5, 7.6, 4.6), at(5.0, 15.0, 4.0), 1.7), (at(9.5, 7.6, 4.0), at(10.6, 17.5, 3.4), 1.9), (at(4.4, 8.0, 16.0), at(4.0, 11.2, 8.4), 1.7)] {
+        k.limb_of(tip, top, 0.5, r, |p| if ((p - tip).length() * 1.0) as i32 % 3 == 2 { MESA_RED } else { COPPER });
+        let up = (top - tip).normalize();
+        for i in 0..5 {
+            let (s, c) = (i as f32 / 5.0 * TAU + 0.3).sin_cos();
+            let side = v(s, 0.25, c) * 1.0;
+            k.curve(&[(top + up * r * 0.8, 0.6), (top + up * (r + 1.6) + side, 0.6), (top + up * (r + 2.6) + side * 2.6, 0.5)], if i % 2 == 0 { LEAVES_BIRCH } else { CACTUS });
+        }
+    }
+    for (c, r) in [(at(28.4, 10.6, 4.4), 3.1), (at(25.6, 14.0, 5.2), 0.0), (at(33.2, 9.6, 12.4), 2.3)] {
+        if r > 0.0 {
+            k.ball(c, v(r, r * 0.9, r), CLAD_RED);
+            for i in 0..5 {
+                let (x, z) = spot(c.x - 0.5, c.z - 0.5, i as f32 / 5.0, 1.5);
+                k.put(x, (c.y + r * 0.9) as i32, z, st(CACTUS, shape::SLAB));
+            }
+            k.post((c.x - 0.5).round() as i32, (c.z - 0.5).round() as i32, (c.y + r * 0.9) as i32, (c.y + r * 0.9) as i32 + 1, CACTUS);
+        }
+    }
+    // a cob of corn, out of its husk
+    k.limb_of(at(33.0, 8.0, 4.4), at(33.9, 17.8, 3.6), 1.75, 0.8, |p| if (p.x as i32 + p.y as i32 + p.z as i32) % 2 == 0 { GOLD } else { SIDING_YELLOW });
+    for (a, b) in [(-1.0f32, 0.2f32), (0.9, 0.8), (0.3, -1.0)] {
+        k.curve(&[(at(33.0 + a, 8.0, 4.4 + b), 0.9), (at(33.4 + a * 1.9, 11.5, 4.2 + b * 1.7), 0.7), (at(33.6 + a * 2.9, 14.0, 4.0 + b * 2.4), 0.5)], CACTUS);
+    }
+    // a cabbage, an aubergine
+    k.ball(at(8.4, 10.6, 15.6), v(4.0, 3.7, 3.4), LEAVES_BIRCH);
+    k.ball(at(8.4, 10.4, 15.6), v(3.2, 3.0, 2.6), GREEN_WALL);
+    for i in 0..6 {
+        let (s, c) = (i as f32 / 6.0 * TAU).sin_cos();
+        k.curve(&[(at(8.4 + s * 3.8, 8.2, 15.6 + c * 3.2), 0.5), (at(8.4 + s * 3.7, 11.6, 15.6 + c * 3.1), 0.5), (at(8.4 + s * 1.6, 14.2, 15.6 + c * 1.4), 0.45)], CHALK);
+    }
+    k.curve(&[(at(27.4, 9.4, 16.8), 1.9), (at(27.0, 12.0, 16.6), 1.7), (at(26.0, 14.6, 16.4), 1.1)], OBSIDIAN);
+    k.curve(&[(at(26.0, 15.4, 16.4), 1.25), (at(25.4, 17.2, 16.2), 0.5)], CACTUS);
+    // and a potato, which has eyes, as they do
+    let c = at(32.0, 10.0, 16.0);
+    k.ball(c, v(3.0, 2.8, 3.2), ADOBE);
+    for (a, h) in [(0.1f32, 0.3f32), (0.34, -0.1), (0.5, 0.55), (0.8, 0.1), (0.24, 0.8)] {
+        let q = (1.0 - h * h).sqrt();
+        let (x, z) = spot(c.x - 0.5, c.z - 0.5, a, q * 2.7);
+        k.put(x, (c.y + h * 2.5).floor() as i32, z, BIO_EYE);
     }
     for x in cx - 10..=cx + 10 {
         for z in [cz - 3, cz + 3] {
@@ -1245,6 +1309,9 @@ fn harvest_wheel(k: &mut Work) {
         k.door(cx - 1 + i, 1, shed.1, N, DOOR_PANE);
         k.put(cx - 1 + i, 3, shed.1, st(LAMP_WARM, shape::SLAB_TOP));
     }
+    for x in [cx - 2, cx + 1] {
+        k.post(x, shed.1, 1, 3, wood);
+    }
     // a stair up to the axle, for whoever oils it, and for the view
     k.switchback((cx - 4, cz + 5), E, 7, 0, 21, TREAD_PLATE, STEEL_DARK);
     for z in cz + 3..=cz + 4 {
@@ -1263,11 +1330,20 @@ fn harvest_wheel(k: &mut Work) {
     k.bench(ST_LEVER, cx - 2, 22, cz + 4, E);
     k.prop(p::TELESCOPE, cx as f32 + 5.4, 22.0, cz as f32 + 3.6, 1.0);
     k.put(cx, 24, cz + 4, st(LAMP_WARM, shape::SLAB_TOP));
-    k.fill((cx - 9, 7, shed.1), (cx + 9, 13, shed.1), CLAD_BLACK);
-    k.word("GROW", cx, 8, shed.1 - 1, N, LAMP);
-    k.sign(cx + 2, 5, shed.1 - 1, N);
+    // the label, as there is one on every crate
+    k.fill((cx - 10, 4, shed.1), (cx + 10, 11, shed.1), CLAD_BLACK);
+    for x in cx - 10..=cx + 10 {
+        for y in [4, 11] {
+            k.put(x, y, 0, if (x - cx) % 4 == 0 { LAMP_WARM } else { paint });
+        }
+    }
+    for x in [cx - 10, cx + 10] {
+        k.post(x, 0, 5, 10, paint);
+    }
+    k.word("GROW", cx, 5, 0, N, LAMP);
+    k.sign(cx + 3, 3, 0, N);
     k.entry(cx, 0);
-    k.far([shed.0, 0, shed.1], [shed.2 + 1, 8, shed.3 + 1], 0.0, GLASS_GREEN, SOLAR, false);
+    k.far([shed.0 - 1, 0, 0], [shed.2 + 2, 9, d], 0.0, wood, LEAVES_BIRCH, false);
     k.far([cx - 14, 8, cz - 2], [cx + 15, 37, cz + 3], 0.0, paint, paint, false);
 }
 
@@ -1670,34 +1746,56 @@ fn two_hands(k: &mut Work) {
 fn donor_centre(k: &mut Work) {
     k.sheet(40, 12);
     let (w, d, cx) = (k.w, k.d, k.w / 2);
-    let (x0, x1, z0, z1, top) = (1, w - 2, 4, d - 3, 6);
-    let cz = 14;
+    let (z0, cz) = (4, 14);
+    let mid = v(cx as f32 + 0.5, 0.0, cz as f32 + 0.5);
     k.floor((0, 0, w - 1, d - 1), 0, |x, z| if (x + z) % 2 == 0 { PAVER } else { CONCRETE });
-    // white, low, and rounded at the corners, like something one would not mind being handed
-    let within = |x: i32, z: i32, less: i32| {
-        let (a, b) = ((x - cx).abs() - (x1 - cx - 4) + less, ((z - (z0 + z1) / 2).abs()) - ((z1 - z0) / 2 - 4) + less);
-        (a.max(0) as f32).hypot(b.max(0) as f32) <= 4.3
+    // what is given here has to go somewhere. The house is a heart, up to its waist in the ground: two chambers one can
+    // walk about in, and two over them that beat
+    let rooms = [(v(-2.6, 2.6, 0.0), v(8.3, 7.0, 10.0)), (v(4.2, 2.2, -1.0), v(6.8, 6.0, 8.8))];
+    let heart = |q: Vec3, less: f32| rooms.iter().any(|(c, r)| ((q - mid - *c) / (*r - less)).length() <= 1.0);
+    // (arteries: one down the crease in the middle, and what branches off it)
+    let vein = |q: Vec3| {
+        let (x, y) = (q.x - mid.x - 1.4, q.y);
+        x.abs() < 0.55 || [8.0f32, 5.5].iter().any(|top| y < *top && (x.abs() - (top - y) * 1.5).abs() < 0.8 && x.abs() > 0.5)
     };
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            if !within(x, z, 0) {
-                continue;
-            }
-            let skin = !within(x, z, 1);
-            k.put(x, 0, z, if skin { CLAD_RED } else if (x + z) % 2 == 0 { TILE_WHITE } else { CLAD_WHITE });
-            for y in 1..=top {
-                let glass = z < z0 + 3 && (x - cx).abs() > 1 && (x - cx).abs() < 7 && y < 5 || z > z0 + 4 && z % 5 < 2 && (3..=4).contains(&y);
-                k.put(x, y, z, if y == top { if skin { CLAD_RED } else { CLAD_WHITE } } else if !skin { AIR } else if glass { GLASS } else { CLAD_WHITE });
-            }
-            if skin {
-                k.put(x, top + 1, z, st(GLASS, shape::PANE));
+    let pane = |q: Vec3| {
+        let up = q.y - 3.5;
+        [-4.5f32, 1.0, 6.0].iter().any(|z| (q.x - mid.x).abs() > 6.0 && (q.z - mid.z - z).hypot(up) < 1.6) || [-6.0f32, 6.5].iter().any(|x| q.z < mid.z - 4.0 && (q.x - mid.x - x).hypot(up) < 1.6)
+    };
+    let (lo, hi) = (v(0.0, 0.0, 0.0), v(w as f32, 11.0, d as f32));
+    k.carve(lo, hi, |q| heart(q, 0.0), |q| {
+        if heart(q, 1.05) {
+            return if q.y > 1.0 { AIR } else if (q.x as i32 + q.z as i32) % 2 == 0 { TILE_WHITE } else { CLAD_WHITE };
+        }
+        let grain = (q.x * 0.6 + q.y * 1.3 - q.z * 0.45).rem_euclid(4.0);
+        if pane(q) { GLASS } else if vein(q) { GLAZED_OXBLOOD } else if grain < 1.0 { RED_LACQUER } else { CLAD_RED }
+    });
+    for (x, y, z, far) in [(7.2f32, 6.4f32, 3.6f32, 0.45), (-7.4, 7.0, 4.0, 0.6)] {
+        let mut b = vec![];
+        for (a, h, c) in (-4..=4i16).flat_map(|a| (-4..=4i16).flat_map(move |h| (-5..=5i16).map(move |c| (a, h, c)))) {
+            let q = v(a as f32 / 3.3, h as f32 / 3.2, c as f32 / 4.3).length();
+            if q <= 1.0 && q > 0.62 {
+                b.push(([a, h, c], if (a + h * 2 + c).rem_euclid(5) == 0 { CLAD_RED } else { RED_LACQUER }));
             }
         }
+        k.mover(mid + v(x, y, z), Motion::Slide { axis: 1, far, every: 1.1, rest: 0.16, late: x * 0.01 }, b);
     }
+    // the pipes, cut off clean. The great one goes over the back and into the ground, like a root
+    let at = |x: f32, y: f32, z: f32| mid + v(x, y, z);
+    k.curve(&[(at(-2.6, 7.0, 3.4), 1.9), (at(-2.8, 11.4, 5.0), 1.8), (at(-4.8, 14.0, 6.8), 1.7), (at(-7.0, 12.4, 8.4), 1.6), (at(-7.6, 7.0, 9.6), 1.5), (at(-7.6, -1.0, 10.0), 1.4)], CLAD_RED);
+    k.curve(&[(at(4.8, 6.4, -0.6), 1.9), (at(5.6, 10.0, 0.6), 1.7), (at(7.6, 12.6, 2.0), 1.6)], CLAD_BLUE);
+    for (foot, tip, r, m) in [(at(-3.4, 13.0, 5.8), at(-2.8, 16.6, 6.2), 0.9, CLAD_RED), (at(-5.2, 13.6, 7.0), at(-5.6, 17.4, 7.8), 0.8, CLAD_RED), (at(6.2, 11.0, 1.0), at(4.2, 14.0, 2.4), 1.0, CLAD_BLUE)] {
+        k.limb(foot, tip, r, r, m);
+        k.ball(tip, v(0.6, 0.8, 0.6), GLAZED_OXBLOOD);
+    }
+    k.ball(at(8.2, 13.4, 2.4), v(0.9, 0.9, 0.9), GLAZED_OXBLOOD);
+    k.limb(at(0.0, 7.6, 0.0), at(0.0, 9.0, 0.0), 2.4, 2.1, CLAD_BLUE);
     // the stand, and what hangs from it. It is full every morning
-    let (px, pz) = (3, z1 - 3);
-    k.post(px, pz, top, 34, STEEL);
-    k.fill((px - 1, top + 1, pz - 1), (px + 1, top + 1, pz + 1), STEEL_DARK);
+    let (px, pz) = (1, d - 4);
+    k.post(px, pz, 1, 34, STEEL);
+    for (a, b) in [(0, 0), (-1, 0), (1, 0), (0, 1), (0, -1)] {
+        k.put(px + a, 1, pz + b, STEEL_DARK);
+    }
     k.limb(v(px as f32 + 0.5, 34.5, pz as f32 + 0.5), v(cx as f32 + 0.5, 36.0, cz as f32 + 0.5), 0.8, 0.6, STEEL);
     k.post(cx, cz, 33, 35, st(STEEL, shape::POST));
     k.put(cx + 1, 33, cz, st(STEEL, shape::BEAM_X));
@@ -1735,16 +1833,17 @@ fn donor_centre(k: &mut Work) {
         k.disc(cx as f32, cz as f32, 1.0, y, STEEL);
     }
     k.mover(v(cx as f32 + 0.5, 13.4, cz as f32 + 0.5), Motion::Slide { axis: 4, far: 2.6, every: 1.8, rest: 0.0, late: 0.0 }, vec![([0, 0, 0], st(CLAD_RED, shape::THIN))]);
-    for y in 1..top {
+    for y in 1..8 {
         k.ring(cx as f32, cz as f32, 1.0, 1.7, y, st(GLASS, shape::PANE));
     }
-    k.fill((cx, 1, cz), (cx, top - 1, cz), st(GLAZED_OXBLOOD, shape::POST));
+    k.fill((cx, 1, cz), (cx, 8, cz), st(GLAZED_OXBLOOD, shape::POST));
     // chairs in a ring round it, each with its own line. One gets tea afterwards, and a biscuit
     for i in 0..8 {
         let a = (i as f32 + 0.5) / 8.0;
         let (x, z) = out(cx as f32 + 0.5, cz as f32 + 0.5, a, 4.6);
         k.prop(p::ARMCHAIR, x, 1.0, z, (a + 0.5) * 4.0);
-        let (x, z) = out(cx as f32 + 0.5, cz as f32 + 0.5, a + 0.045, 5.0);
+        // (the fourth on his other hand: there is a stair behind him)
+        let (x, z) = out(cx as f32 + 0.5, cz as f32 + 0.5, a + if i == 3 { -0.045 } else { 0.045 }, 5.0);
         k.prop(p::IV_STAND, x, 1.0, z, a * 4.0);
     }
     k.prop(p::DUMMY, cx as f32 + 5.0, 1.0, cz as f32 - 1.0, 3.0);
@@ -1754,10 +1853,13 @@ fn donor_centre(k: &mut Work) {
     k.bench(ST_REGISTER, cx + 4, 1, z0 + 3, N);
     k.prop(p::BENCH, cx as f32 - 5.4, 1.0, z0 as f32 + 3.4, 2.0);
     k.laid(p::TABLE, cx as f32 + 6.5, 1.0, cz as f32 + 5.5, 0.0, p::CHAIR, &[N, W], &[p::TEACUP, p::PASTRY]);
-    k.prop(p::FRIDGE, cx as f32 - 3.0, 1.0, z1 as f32 - 1.0, 0.0);
-    k.prop(p::CLINIC_SIGN, cx as f32 - 7.0, 3.0, z0 as f32 + 5.0, 1.0);
+    k.prop(p::FRIDGE, cx as f32 - 4.0, 1.0, cz as f32 + 8.0, 0.0);
+    k.prop(p::CLINIC_SIGN, cx as f32 - 5.4, 1.0, 1.2, 0.0);
     for (x, z) in [(cx - 5, cz - 5), (cx + 5, cz - 5), (cx - 5, cz + 5), (cx + 5, cz + 5)] {
-        k.put(x, top - 1, z, st(LAMP, shape::SLAB_TOP));
+        // (as high as the vault is there)
+        if let Some(y) = (4..12).find(|y| !k.free(x, *y, z)) {
+            k.hang(x, y - 1, z, 2, LAMP);
+        }
     }
     k.place("ward", (cx - 7, cz - 5, cx + 7, cz + 5), 1);
     // below, the cold room
@@ -1779,26 +1881,34 @@ fn donor_centre(k: &mut Work) {
     k.put(cx - 3, -4, cz, st(LAMP, shape::SLAB_TOP));
     k.put(cx + 3, -4, cz + 1, st(LAMP, shape::SLAB_TOP));
     k.place("cellar", (cx - 6, cz - 3, cx + 6, cz + 3), -8);
-    // the front
+    // the way in is one more pipe, a white one, like something one would not mind being handed
+    k.carve(v(cx as f32 - 4.0, 1.0, 2.0), v(cx as f32 + 5.0, 8.0, z0 as f32 + 4.0), |q| {
+        let r = (q.x - mid.x).hypot(q.y - 2.4);
+        q.z > 2.0 && q.z < z0 as f32 + 4.0 && r <= if q.z < 3.0 { 4.4 } else { 3.9 } && !heart(q, 1.05)
+    }, |q| if q.z < 3.0 && (q.x - mid.x).hypot(q.y - 2.4) > 3.5 { CLAD_RED } else { CLAD_WHITE });
+    for (y, half) in [(1, 2), (2, 2), (3, 2), (4, 1)] {
+        k.fill((cx - half, y, 2), (cx + half, y, z0 - 1), AIR);
+    }
+    k.hollow((cx - 1, z0, cx + 1, z0 + 4), 1, 3);
     for x in cx - 1..=cx + 1 {
-        k.hollow((x, z0, x, z0), 1, 3);
         k.door(x, 1, z0, N, DOOR_GLASS);
         k.put(x, 3, z0, GLASS);
+        k.put(x, 3, z0 + 2, st(LAMP, shape::SLAB_TOP));
     }
     for (a, b) in [(0, 0), (-1, 0), (1, 0), (0, 1), (0, -1)] {
-        k.put(cx + a, top + 3 + b, z0, CLAD_RED);
-        k.put(cx + a, top + 3 + b, z0 - 1, st(LAMP, shape::PANEL + S as u16));
+        k.put(cx + a, 9 + b, z0, CLAD_WHITE);
+        k.put(cx + a, 9 + b, z0 - 1, st(LAMP, shape::PANEL + S as u16));
     }
-    k.put(cx, top + 1, z0, CLAD_RED);
     for t in 0..5 {
         k.prop(p::ROPE_POST, cx as f32 + 3.0 + t as f32 * 1.4, 1.0, 1.6, 0.0);
     }
     k.prop(p::BENCH, cx as f32 - 6.0, 1.0, 2.0, 0.0);
-    k.sign(cx + 3, 4, z0 - 1, N);
+    k.put(cx, 7, z0, CLAD_WHITE);
+    k.sign(cx, 5, 1, N);
     k.entry(cx, 0);
-    k.far([x0, 0, z0], [x1 + 1, 7, z1 + 1], 0.0, CLAD_WHITE, CLAD_RED, true);
+    k.far([1, 0, z0], [w - 1, 9, d - 3], 0.35, CLAD_RED, RED_LACQUER, false);
     k.far([cx - 6, 15, cz - 3], [cx + 7, 33, cz + 4], 0.0, GLAZED_OXBLOOD, GLASS, false);
-    k.far([px, 7, pz], [px + 1, 35, pz + 1], 0.0, STEEL, STEEL, false);
+    k.far([px, 0, pz], [px + 1, 35, pz + 1], 0.0, STEEL, STEEL, false);
 }
 
 fn crematorium(k: &mut Work) {
@@ -2304,6 +2414,29 @@ fn roundhouse(k: &mut Work) {
     }
     k.put(tx + 2, 13, tz, st(LAMP_WARM, shape::CEIL));
     k.place("signal", (tx - 2, tz - 2, tx + 2, tz + 2), 10);
+    // the lines as they were when it was built. The black one is not in the timetable. It goes off the edge of the map, down
+    // the wall and over the yard, to the one with the curtains
+    for (row, line) in ["r.bk.", "r.b.k", "rrbrr", "ggbgr", "..bgr"].into_iter().enumerate() {
+        for (col, c) in line.chars().enumerate() {
+            let m = match c { 'r' => CLAD_RED, 'b' => CLAD_BLUE, 'g' => GLAZED_GREEN, 'k' => BLACK_MARBLE, _ => CLAD_WHITE };
+            k.put(tx - 2 + col as i32, 8 - row as i32, tz - 2, m);
+        }
+    }
+    for z in tz - 1..=tz + 2 {
+        for y in 4..=8 {
+            k.put(tx + 2, y, z, if y == 7 { BLACK_MARBLE } else { CLAD_WHITE });
+        }
+    }
+    k.post(tx + 2, tz + 2, 1, 6, BLACK_MARBLE);
+    k.fill((tx + 2, 0, tz + 2), (tx + 2, 0, cz - 3), BLACK_MARBLE);
+    // signals over the roof, for whoever is still out
+    k.post(tx, tz, 16, 24, STEEL);
+    k.put(tx, 25, tz, st(band, shape::POST));
+    for (i, y) in [23.5f32, 21.0, 18.5].into_iter().enumerate() {
+        let s = if i == 1 { -1 } else { 1i16 };
+        let arm = (0..=4i16).map(|a| ([a * s, 0, 0], if a == 0 { STEEL_DARK } else if a == 3 { st(CLAD_WHITE, shape::PANEL + S as u16) } else { st(CLAD_RED, shape::PANEL + S as u16) })).chain([([s, 1, 0], st(if i == 0 { LAMP } else { LAMP_WARM }, shape::SLAB))]).collect();
+        k.mover(v(tx as f32 + 0.5, y, tz as f32 - 0.5), Motion::Swing { axis: 2, far: 0.42, every: 11.0 + i as f32 * 7.0, late: i as f32 * 0.3 }, arm);
+    }
     k.dial((tx, 13, tz - 4), N, 3, CLAD_WHITE, band, CLAD_BLACK);
     k.hands(v(tx as f32 + 0.5, 13.5, tz as f32 - 4.3), N, 2, CLAD_BLACK);
     // where one waits for it

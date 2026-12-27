@@ -128,7 +128,8 @@ fn passage(k: &mut Work) {
             k.fill((at(7), deck + 1, z + 5), (at(7), deck + 3, z + 6), GLASS_CURTAINED);
             k.door(at(7), deck + 1, z + 3, if q > 0 { W } else { E }, DOOR_OAK);
             let rooms = k.c.rooms.len();
-            k.room(["study", "garret", "sewing", "garret", "workshop"][(i + side as usize * 2) % 5], (a, z + 1, b, z + 6), deck + 1, eave);
+            // (the last one stops short of the head of the stairs)
+            k.room(["study", "garret", "sewing", "garret", "workshop"][(i + side as usize * 2) % 5], (a, z + 1, b, if i == 4 { z + 5 } else { z + 6 }), deck + 1, eave);
             for r in &mut k.c.rooms[rooms..] {
                 r.unit = 64 + i as u16 * 2 + side as u16;
             }
@@ -173,52 +174,91 @@ fn passage(k: &mut Work) {
             k.put(cx + a, eave, z + b, st(GILT, shape::SLAB));
         }
     }
-    // both ends: an arch as high as the house
+    // both ends: an arch to walk through, and over it a fan of glass as wide as the sky behind it
     for (z, dir) in [(3, N), (d - 3, S)] {
         let face = z + DIR[dir].1;
-        let high = if dir == N { 16 } else { 13 };
+        // the ribs of the fan come out of the clock
+        let hub = if dir == N { 14.0 } else { 11.0 };
         for x in 0..w {
             let a = (x - cx).abs();
-            for y in 1..=high {
+            for y in 1..=20 {
                 let hole = a <= 3 && y <= 7 + [2, 2, 1, 0][a.min(3) as usize];
                 let shop = dir == N && (6..=9).contains(&a) && (2..=4).contains(&y);
                 let above = dir == N && (6..=9).contains(&a) && (7..=9).contains(&y) && a != 7;
-                let s = if hole { AIR } else if shop { GLASS_SHOP } else if above { GLASS_DRAPE } else if y <= 1 { base } else if y == deck || y == 11 { trim } else { wall };
+                let q = (a as f32).hypot(y as f32 - 11.0);
+                let s = if y > 11 {
+                    let (u, h) = (a as f32, y as f32 - hub);
+                    let turn = u.atan2(h) / TAU * 12.0;
+                    let rib = (turn - turn.round()).abs() / 12.0 * TAU * u.hypot(h) < 0.55;
+                    if q <= 8.3 {
+                        if rib || q > 7.4 || (q - 5.2).abs() < 0.35 && dir == S { iron } else { GLASS }
+                    } else if q <= 9.6 {
+                        trim
+                    } else if a >= 9 && y <= 15 {
+                        wall
+                    } else {
+                        continue;
+                    }
+                } else if hole { AIR } else if shop { GLASS_SHOP } else if above { GLASS_DRAPE } else if y <= 1 { base } else if y == deck || y == 11 { trim } else { wall };
                 k.put(x, y, z, s);
                 // piers in front of it, paired
                 if (a == 4 || a == 5 || a == 10 || a == 11) && y <= 10 && !hole {
                     k.put(x, y, face, if y == 1 { base } else if y == 10 { CAPITAL } else { COLUMN });
                 }
-                if y == 11 || y == high {
-                    k.put(x, y, face, if y == 11 { FRIEZE } else { DENTIL });
+                if y == 11 {
+                    k.put(x, y, face, FRIEZE);
                     k.put(x, y, face + DIR[dir].1, st(trim, shape::SLAB_TOP));
                 }
+                // the arch over the fan stands out, and is all bulbs
+                if y > 11 && q > 8.3 && q <= 9.6 {
+                    k.put(x, y, face, if (x + y) % 2 == 0 { LAMP_WARM } else { trim });
+                }
             }
-            k.put(x, high + 1, z, if a % 5 == 1 { trim } else { BALUSTER });
         }
-        for (a, up) in [(3, W), (2, W)] {
-            let _ = up;
-            for q in [-1, 1] {
+        for q in [-1, 1] {
+            for a in [3, 2] {
                 k.put(cx + q * a, 8 + (3 - a), face, st(trim, shape::STAIR_TOP + if q > 0 { E } else { W } as u16));
+            }
+            // a turret at either side to hold it up, with somebody standing in front of it
+            let (x, zz) = (cx + q * 10, z - DIR[dir].1);
+            k.walls((x - 1, z.min(zz), x + 1, z.max(zz)), 12, 15, wall);
+            k.put(x, 13, z, LAMP_WARM);
+            k.put(x, 14, z, st(trim, shape::SLAB_TOP));
+            cap(k, x as f32, (z + zz) as f32 * 0.5, 2.0, ROOF_ZINC, |t| 16.0 + 4.0 * t.powf(0.55));
+            k.put(x, 19, z.min(zz) + 1, st(GOLD, shape::THIN));
+            if dir == N {
+                k.prop(p::STATUE, x as f32 + 0.5, 12.0, face as f32 + 0.5, 0.0);
             }
         }
         k.put(cx, 10, face, MEDALLION);
     }
-    k.fill((cx - 3, 12, 2), (cx + 3, 20, 3), wall);
-    for x in [cx - 4, cx + 4] {
-        for y in 12..=16 {
-            k.put(x, y, 2, st(trim, shape::STAIR + if x < cx { E } else { W } as u16));
+    k.dial((cx, 14, 3), N, 3, iron, iron, iron);
+    k.dial((cx, 14, 2), N, 3, ASHLAR_WHITE, GILT, BLACK_MARBLE);
+    k.hands(v(cx as f32 + 0.5, 14.5, 1.5), N, 2, STEEL_DARK);
+    k.about(cx as f32, 0.0, 3.0, 12, 0.0417, |c, x, z, _| if c.get(x, 14 + z, 2) == GILT { c.put(x, 14 + z, 2, LAMP_WARM) });
+    k.put(cx, 9, 3, st(LAMP_WARM, shape::SLAB_TOP));
+    // on top of it what the street really runs by. It has wings, and very little left in it
+    for (i, r) in [2.4f32, 1.5, 1.5, 0.5, 1.5, 1.5, 2.4].into_iter().enumerate() {
+        let y = 21 + i as i32;
+        for a in -2..=2i32 {
+            for b in -2..=2i32 {
+                if (a as f32).hypot(b as f32) > r {
+                    continue;
+                }
+                let core = a == 0 && b == 0;
+                k.put(cx + a, y, 3 + b, match i { 0 | 6 | 3 => GILT, 1 => if a.abs() + b.abs() < 2 { SAND } else { GLASS }, 2 if core => st(SAND, shape::SLAB), 4 if core => st(SAND, shape::SLAB), 2 | 4 | 5 if core => AIR, _ => GLASS });
+            }
         }
     }
-    k.dial((cx, 15, 2), N, 3, ASHLAR_WHITE, GILT, BLACK_MARBLE);
-    k.hands(v(cx as f32 + 0.5, 15.5, 1.5), N, 2, STEEL_DARK);
-    k.about(cx as f32, 0.0, 3.0, 12, 0.0417, |c, x, z, _| if c.get(x, 15 + z, 2) == GILT { c.put(x, 15 + z, 2, LAMP_WARM) });
-    k.put(cx, 9, 3, st(LAMP_WARM, shape::SLAB_TOP));
-    cap(k, cx as f32, 3.0, 4.0, ROOF_ZINC, |t| 21.0 + 3.4 * t.powf(0.5));
-    k.put(cx, 24, 3, st(GOLD, shape::POST));
-    k.put(cx, 25, 3, st(GOLD, shape::THIN));
-    for q in [-8.0, 8.0] {
-        k.prop(p::STATUE, cx as f32 + 0.5 + q, 18.0, 3.5, 0.0);
+    for q in [-1, 1] {
+        k.post(cx + q * 2, 3, 22, 26, st(GILT, shape::POST));
+        for (i, (low, top)) in [(24, 25), (23, 26), (24, 27), (22, 28), (24, 29), (23, 29), (25, 29), (24, 28), (27, 27)].into_iter().enumerate() {
+            let x = cx + q * (3 + i as i32);
+            k.post(x, 3, low, top, if i % 2 == 0 { GOLD } else { GILT });
+            if top - low > 2 {
+                k.post(x, 2, top - 1, top, GILT);
+            }
+        }
     }
     for q in [-1.0, 1.0] {
         for z in [12.0, 26.0] {
@@ -233,6 +273,7 @@ fn passage(k: &mut Work) {
     k.storeys = 2;
     k.far([1, 0, 2], [w - 1, 12, d - 2], 0.0, wall, ROOF_ZINC, true);
     k.far([cx - 6, 12, 4], [cx + 7, 17, end + 3], 0.4, GLASS, GLASS, false);
+    k.far([cx - 9, 12, 2], [cx + 10, 20, 4], 0.5, trim, trim, false);
 }
 
 fn carousel(k: &mut Work) {
@@ -416,6 +457,22 @@ fn iron_lift(k: &mut Work) {
             }
         }
     }
+    // it stands on four feet set wide, and an arch from each to the next
+    let foot = |a: f32, b: f32, y: f32| v(cx as f32 + 0.5 + a, y, cz as f32 + 0.5 + b);
+    for (a, b) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        k.curve(&[(foot(a * 7.0, b * 7.0, 0.5), 0.95), (foot(a * 6.2, b * 6.2, 3.0), 0.8), (foot(a * 5.4, b * 5.4, 6.5), 0.7), (foot(a * 4.8, b * 4.8, 11.0), 0.6)], iron);
+        k.fill((cx + (a * 7.0) as i32 - 1, 0, cz + (b * 7.0) as i32 - 1), (cx + (a * 7.0) as i32 + 1, 0, cz + (b * 7.0) as i32 + 1), base);
+        k.put(cx + (a * 7.0) as i32, 1, cz + (b * 7.0) as i32, base);
+        // (from this foot to the one sunwise of it)
+        let (c, d) = (-b, a);
+        let arch: Vec<(Vec3, f32)> = (0..=8).map(|i| {
+            let t = i as f32 / 4.0 - 1.0;
+            let far = 5.0 + 1.6 * t * t;
+            let (m, s) = (((a + c) * 0.5, (b + d) * 0.5), ((c - a) * 0.5, (d - b) * 0.5));
+            (foot(m.0 * far + s.0 * t * 6.4, m.1 * far + s.1 * t * 6.4, 9.2 - 6.0 * t * t), 0.5)
+        }).collect();
+        k.curve(&arch, gold);
+    }
     // the café at the top of it
     let e = 6;
     k.floor((cx - e, cz - e, cx + e, cz + e), top, |x, z| if (x - cx).abs().max((z - cz).abs()) == e { iron } else { HERRING_OAK });
@@ -440,14 +497,55 @@ fn iron_lift(k: &mut Work) {
         let m = (x - cx).abs().max((z - cz).abs());
         (m > 2).then(|| top as f32 + 6.0 + 9.0 * (1.0 - m as f32 / 7.6).powf(1.9))
     });
-    for y in top + 6..top + 13 {
-        for (a, b) in [(-2, -2), (2, -2), (-2, 2), (2, 2)] {
-            k.put(cx + a, y, cz + b, st(iron, shape::POST));
+    k.put(cx, top + 7, cz, LAMP);
+    // the wheel it all hangs from, in a frame of its own over the roof. It goes one way when the lift goes up, and back
+    let hub = top + 17;
+    for z in [-1.0f32, 1.0] {
+        for x in [-1.0f32, 1.0] {
+            k.limb(foot(x * 4.6, z * 3.0, top as f32 + 6.5), foot(0.0, z * 2.0, hub as f32 + 0.5), 0.75, 0.6, iron);
+        }
+        k.put(cx, hub, cz + z as i32 * 2, gold);
+        k.put(cx, hub, cz + z as i32, st(iron, shape::BEAM_Z));
+        k.post(cx, cz + z as i32 * 2, hub + 1, hub + 3, st(gold, shape::THIN));
+    }
+    let (every, rest, late) = (52.0, 0.14, 0.2);
+    let mut b = vec![];
+    for x in -7..=7i16 {
+        for y in -7..=7i16 {
+            let q = (x as f32).hypot(y as f32);
+            let a = (x as f32).atan2(y as f32) / TAU * 8.0;
+            let off = (a - a.round()).abs() / 8.0 * TAU * q;
+            if (6.4..7.45).contains(&q) {
+                b.push(([x, y, 0], if off < 0.5 { LAMP_WARM } else { gold }));
+            } else if q < 1.5 {
+                b.push(([x, y, 0], gold));
+            } else if q < 6.4 && off < 0.5 {
+                b.push(([x, y, 0], st(iron, shape::PANEL + S as u16)));
+            }
         }
     }
-    k.drape((cx - 3, cz - 3, cx + 3, cz + 3), ROOF_ZINC, |x, z| Some(top as f32 + 12.0 + 7.0 * (1.0 - (x - cx).abs().max((z - cz).abs()) as f32 / 3.6).powf(1.7)));
-    k.put(cx, top + 10, cz, LAMP);
-    k.post(cx, cz, top + 19, top + 21, st(gold, shape::THIN));
+    k.mover(foot(0.0, 0.0, hub as f32 + 0.5), Motion::Swing { axis: 2, far: 2.5, every, late: late + 0.75 }, b);
+    // and what hangs at the other end of the ropes. One of the two weights has been let
+    for q in [-1, 1] {
+        let x = cx + q * 7;
+        k.post(x, cz, 1, hub, CHAIN);
+        k.floor((x - 1, cz - 1, x + 1, cz + 1), 0, |_, _| BLACK_MARBLE);
+        for (a, c) in (-1..=1).flat_map(|t| [(-q * 2, t), (t, -2), (t, 2)]) {
+            k.put(x + a, 1, cz + c, st(WROUGHT, shape::PANE));
+        }
+        let mut b = vec![];
+        for a in -1..=1i16 {
+            for c in -1..=1i16 {
+                for y in 0..=4i16 {
+                    let room = q > 0 && (1..=3).contains(&y);
+                    let m = if y == 0 || y == 4 { gold } else if !room { STEEL_DARK } else if a == 0 && c == 0 { if y == 3 { LAMP_WARM } else { AIR } } else if a == 0 || c == 0 { if y == 2 { GLASS_CURTAINED } else { PANEL_DARK } } else { PANEL_DARK };
+                    b.push(([a, y, c], m));
+                }
+            }
+        }
+        b.push(([0, 5, 0], st(gold, shape::POST)));
+        k.mover(foot(q as f32 * 7.0, 0.0, top as f32 - 8.0), Motion::Slide { axis: 4, far: top as f32 - 9.0, every, rest, late }, b);
+    }
     // the stair round the shaft, and in the shaft the lift
     k.winding((cx, cz), 1, 0, top, iron, KEEP);
     for y in 1..top {
@@ -476,7 +574,7 @@ fn iron_lift(k: &mut Work) {
     for y in 4..=9 {
         b.push(([0, y, 0], CHAIN));
     }
-    k.mover(v(cx as f32 + 0.5, 1.0, cz as f32 + 0.5), Motion::Slide { axis: 1, far: top as f32 - 5.0, every: 52.0, rest: 0.14, late: 0.2 }, b);
+    k.mover(v(cx as f32 + 0.5, 1.0, cz as f32 + 0.5), Motion::Slide { axis: 1, far: top as f32 - 5.0, every, rest, late }, b);
     // tables with a view, coffee, somebody to take the money
     let y = top + 1;
     k.bench(ST_ESPRESSO, cx + 3, y, cz + 5, N);
@@ -501,7 +599,7 @@ fn iron_lift(k: &mut Work) {
     k.put(cx, top + 1, k.d - 1, st(BARS, shape::PLATE + S as u16));
     for q in [-1, 1] {
         k.put(cx + q * 2, top + 1, cz + 5, if q < 0 { AIR } else { st(DARK_OAK, shape::SLAB_TOP) });
-        k.prop(p::STREET_LAMP, cx as f32 + 0.5 + q as f32 * 6.4, 1.0, 1.4, 0.0);
+        k.prop(p::STREET_LAMP, cx as f32 + 0.5 + q as f32 * 3.4, 1.0, 0.8, 0.0);
     }
     k.prop(p::TELESCOPE, cx as f32 - 3.4, y as f32, cz as f32 + 5.0, 2.0);
     k.put(cx, 8, cz - r - 1, st(gold, 0));
@@ -988,10 +1086,12 @@ fn clocks(k: &mut Work) {
     k.bench(ST_JEWELER, x1 - 1, 20, z1 - 2, W);
     k.prop(p::LONGCASE, x0 as f32 + 1.4, 20.0, z1 as f32 - 2.0, 1.0);
     k.prop(p::LONGCASE, x0 as f32 + 1.4, 20.0, z1 as f32 - 4.0, 1.0);
-    k.ladder(x1 - 1, z0 + 7, 14, 20, E);
-    k.put(x1 - 1, 19, z0 + 7, st(LADDER, E as u16));
-    k.fill((x1 - 1, 20, z0 + 7), (x1 - 1, 21, z0 + 7), AIR);
-    k.put(x1 - 1, 20, z0 + 7, st(LADDER, E as u16));
+    // his stair goes over the door of the workshop below, and whatever stood at the foot of it has been moved
+    let (sx, sz) = (x1 - 1, z0 + 6);
+    k.c.props.retain(|q| !((13.5..19.0).contains(&q.pos[1]) && q.pos[0] > sx as f32 - 5.0 && q.pos[2] > sz as f32 - 1.0 && q.pos[2] < sz as f32 + 1.0));
+    k.fill((sx - 5, 14, sz - 1), (sx, 18, sz), AIR);
+    k.flight((sx, 14, sz), W, 6, 1, trim, KEEP);
+    k.verge((sx - 5, sz - 1, sx, sz + 1), 20, WROUGHT);
     k.put(cx - 2, 22, z0 + 4, st(LANTERN, 1));
     k.place("workshop", (x0 + 1, z0 + 1, x1 - 1, z1 - 1), 20);
     k.prop(p::STREET_LAMP, x0 as f32 + 0.5, 1.0, 1.4, 0.0);
@@ -3662,6 +3762,18 @@ fn grand_opera(k: &mut Work) {
             k.put(x, y, 4, if pair { if y == 11 { base } else if y == 19 { CAPITAL_GOLD } else { COLUMN } } else if y == 11 && u < 17 { BALUSTER } else { AIR });
         }
         k.hollow((x, 4, x, 4), 3, 8);
+        if (17..=19).contains(&u) {
+            // at each end a niche, and in it one of those who sang here and did not stop
+            k.fill((x, 4, 5), (x, 7, 5), if u == 18 { BLACK_MARBLE } else { trim });
+            k.put(x, 8, 5, if u == 18 { MEDALLION } else { FRIEZE_GOLD });
+            k.put(x, 3, 4, base);
+            if u == 18 {
+                k.prop(p::STATUE, x as f32 + 0.5, 4.0, 4.5, 0.0);
+                k.put(x, 7, 4, st(LAMP_WARM, shape::SLAB_TOP));
+            } else {
+                k.put(x, 4, 4, st(LAMP_WARM, shape::POST));
+            }
+        }
         k.put(x, 9, 4, st(trim, shape::STAIR_TOP + S as u16));
         k.put(x, 10, 4, trim);
         k.put(x, 20, 4, FRIEZE_GOLD);

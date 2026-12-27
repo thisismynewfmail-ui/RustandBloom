@@ -1239,6 +1239,14 @@ fn tally_bell(k: &mut Work) {
             }
         }
         k.put(cx + q * 5, 11, mz, st(LANTERN, 0));
+        // the oldest are on the front of it. Those have all been struck through
+        for a in 3..=4 {
+            for y in 2..=5 {
+                k.put(cx + q * a, y, z0, BATTEN_PALE);
+                let m = if y == 5 { DARK_OAK } else { k.pick(&[BIRCH, GREY_WOOD, OAK]) };
+                k.put(cx + q * a, y, z0 - 1, st(m, if y == 5 { shape::SLAB } else { shape::PLATE + S as u16 }));
+            }
+        }
     }
     // the bell. There is no rope, and there never was one
     let metal = if rich { BRASS } else { COPPER };
@@ -1257,7 +1265,8 @@ fn tally_bell(k: &mut Work) {
         b.push(([0, -y, 0], CHAIN));
     }
     k.mover(v(cx as f32 + 0.5, 18.5, mz as f32 + 0.5), Motion::Swing { axis: 2, far: 0.42, every: 6.4, late: 0.1 }, b);
-    k.room("chapel", (cx - 4, z0 + 1, cx + 3, z1 - 1), 1, 6);
+    // (it leaves the foot of the stair alone)
+    k.room("chapel", (cx - 4, z0 + 1, cx + 2, z1 - 1), 1, 6);
     k.place("library", (cx - 4, z0 + 1, cx + 4, z1 - 1), 7);
     k.prop(p::BENCH, cx as f32 - 2.5, 7.0, z1 as f32 - 0.5, 0.0);
     k.prop(p::BENCH, cx as f32 + 0.5, 7.0, z0 as f32 + 1.5, 2.0);
@@ -1513,6 +1522,8 @@ fn bridge_inn(k: &mut Work) {
             }
         }
     }
+    // (the willow first, or it grows into the tavern)
+    k.tree(Tree::Willow, 2, 1, d - 3);
     let stone = k.pick(&[FIELD_STONE, ASHLAR_GREY, COBBLE]);
     k.family(if k.o.tier >= 3 { 5 } else { 0 });
     k.s.base = stone;
@@ -1581,7 +1592,6 @@ fn bridge_inn(k: &mut Work) {
         }
     }
     k.prop(p::BOAT, 9.6, -0.3, 3.2, 1.0);
-    k.tree(Tree::Willow, 2, 1, d - 3);
     k.meadow((0, 0, w - 1, d - 1), 1, 0.16, &GRASSES);
     k.entry(2, 0);
     k.storeys = 2;
@@ -1681,34 +1691,82 @@ fn face_house(k: &mut Work) {
 
 fn smoke_loft(k: &mut Work) {
     k.sheet(34, 4);
-    let (x0, x1, z0, z1) = (2, 9, 3, 10);
+    let (x0, x1, z0, z1) = (2, 9, 4, 11);
     let cz = (z0 + z1) / 2;
     let cx = (x0 + x1) / 2;
+    let mid = x0 as f32 + 4.0;
     let (tar, slat) = (k.pick(&[BATTEN_TAR, TARRED, BATTEN_DARK]), DARK_OAK);
     k.floor((0, 0, k.w - 1, k.d - 1), 0, |x, z| if (x * 3 + z * 5) % 7 < 3 { COBBLE } else { PATH });
-    // three boxes on each other's shoulders, slatted all the way up so that it can breathe
-    for (f, (y, inset)) in [(0, 0), (6, 0), (12, 1)].into_iter().enumerate() {
-        let (a, b, c, e) = (x0 + inset, z0 + inset, x1 - inset, z1 - inset);
-        k.floor((a, b, c, e), y, |_, _| if f == 0 { COBBLE } else { FIN_WOOD });
+    // two lofts on each other's shoulders, slatted all the way up so that they can breathe
+    for (f, y) in [0, 6].into_iter().enumerate() {
+        k.floor((x0, z0, x1, z1), y, |_, _| if f == 0 { COBBLE } else { FIN_WOOD });
         for h in 1..=5 {
-            k.walls((a, b, c, e), y + h, y + h, if f == 0 && h < 3 { FIELD_STONE } else if h % 2 == 0 && f > 0 { AIR } else { tar });
-            if h % 2 == 0 && f > 0 {
-                // a louvre: a board let down in front of the gap
-                k.walls((a, b, c, e), y + h, y + h, st(slat, shape::SLAB_TOP));
-            }
-            for (x, z) in [(a, b), (c, b), (a, e), (c, e)] {
+            // a louvre is a board let down in front of a gap
+            k.walls((x0, z0, x1, z1), y + h, y + h, if f == 0 && h < 3 { FIELD_STONE } else if h % 2 == 0 && f > 0 { st(slat, shape::SLAB_TOP) } else { tar });
+            for (x, z) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1)] {
                 k.put(x, y + h, z, DARK_LOG);
             }
         }
-        k.hollow((a + 1, b + 1, c - 1, e - 1), y + 1, y + 5);
-        let q = inset;
-        k.drape((x0 - 1 + q, z0 - 1 + q, x1 + 1 - q, z1 + 1 - q), ROOF_WOOD, |x, z| {
-            let m = (x - x0 + 1 - q).min(x1 + 1 - q - x).min(z - z0 + 1 - q).min(z1 + 1 - q - z);
-            (f == 2 || m < 1).then(|| y as f32 + 6.0 + if f == 2 { m as f32 * 1.5 } else { 0.0 })
-        });
+        k.hollow((x0 + 1, z0 + 1, x1 - 1, z1 - 1), y + 1, y + 5);
+        k.drape((x0 - 1, z0 - 1, x1 + 1, z1 + 1), ROOF_WOOD, |x, z| (x < x0 || x > x1 || z < z0 || z > z1).then_some(y as f32 + 6.0));
+    }
+    k.floor((x0, z0, x1, z1), 12, |_, _| FIN_WOOD);
+    // and on top of them the boar, who was here first. How high the middle of him is, and how thick, from the nose back
+    let along = [(0.0f32, 15.2f32, 2.4f32), (3.0, 15.6, 2.8), (5.5, 16.8, 4.2), (8.0, 17.4, 4.9), (12.0, 17.0, 4.5)];
+    let line = |z: f32| {
+        let i = (1..along.len()).find(|i| z <= along[*i].0).unwrap_or(along.len() - 1);
+        let ((a, y0, r0), (b, y1, r1)) = (along[i - 1], along[i]);
+        let t = ((z - a) / (b - a)).clamp(0.0, 1.0);
+        (y0 + (y1 - y0) * t, r0 + (r1 - r0) * t)
+    };
+    // (he is round in the snout, and goes straight down at the neck to sit on the wall)
+    let within = |p: Vec3, by: f32| {
+        let (y, r) = line(p.z);
+        let dy = if p.z < 4.0 { p.y - y } else { (p.y - y).max(0.0) };
+        p.y > 12.0 && (p.x - mid).hypot(dy) <= r - by
+    };
+    let (lo, hi) = (v(0.0, 12.0, 0.0), v(13.0, 24.0, z1 as f32 + 0.5));
+    k.carve(lo, hi, |p| within(p, 0.0), |p| if p.z > 6.0 && (p.y as i32) % 3 == 0 { slat } else { tar });
+    k.carve(lo, hi, |p| p.y > 13.0 && p.z > z0 as f32 + 1.0 && p.z < z1 as f32 && within(p, 1.1), |_| AIR);
+    for q in [-1.0f32, 1.0] {
+        let at = |x: f32, y: f32, z: f32| v(mid + q * x, y, z);
+        k.limb(at(3.1, 20.4, 8.4), at(5.0, 24.6, 9.2), 1.35, 0.4, tar);
+        k.limb(at(3.3, 20.8, 7.6), at(4.6, 23.2, 8.2), 0.8, 0.3, CHERRY);
+        k.curve(&[(at(2.0, 12.0, 2.6), 0.7), (at(3.7, 12.5, 1.9), 0.65), (at(4.7, 14.2, 1.4), 0.55), (at(4.6, 16.4, 1.2), 0.5), (at(3.9, 18.0, 1.2), 0.4)], BONE_BRICK);
+        let (x, z) = (at(2.5, 0.0, 0.0).x.floor() as i32, 3);
+        k.put(x, 18, z, EMBER);
+        k.put(x, 19, z, slat);
+        k.put(x + q as i32, 18, z, slat);
+        k.put(x + q as i32, 19, z + 1, slat);
+    }
+    // bristles
+    for z in 3..=z1 {
+        let (y, r) = line(z as f32 + 0.5);
+        let y = (y + r) as i32;
+        for x in cx..=cx + 1 {
+            k.fill((x, y, z), (x, y + 1 + (z % 2), z), THATCH);
+        }
+    }
+    // the mouth is open a little, and it is red in there
+    k.limb(v(mid, 11.0, 5.0), v(mid, 10.7, 1.6), 1.8, 1.4, tar);
+    k.fill((cx - 1, 12, 1), (cx + 2, 12, 3), EMBER);
+    for z in 1..=3 {
+        for x in [cx - 1, cx + 2] {
+            k.put(x, 12, z, st(BONE_BRICK, if z % 2 == 1 { shape::POST } else { shape::THIN }));
+        }
+    }
+    for x in cx - 1..=cx + 2 {
+        k.put(x, 12, 0, st(BONE_BRICK, if x < cx || x > cx + 1 { shape::POST } else { shape::THIN }));
+    }
+    // the smoke comes up through his neck and leaves by the nose
+    k.carve(v(0.0, 12.0, 0.0), v(12.0, 19.0, 0.6), |p| p.z < 1.0 && (p.x - mid).hypot((p.y - 15.4) * 1.05) <= 2.55, |_| CHERRY);
+    for x in [cx - 1, cx + 2] {
+        k.put(x, 15, 0, EMBER);
+        k.put(x, 16, 0, st(CHERRY, shape::SLAB_TOP));
+        k.smoke(x, 15, 0);
     }
     for f in [6, 12] {
-        // the smoke, and the rack, come up through the middle
+        // on its way it passes through the middle of every floor, and so does the rack
         k.fill((cx - 1, f, cz - 1), (cx + 1, f, cz + 1), AIR);
         for x in cx - 1..=cx + 1 {
             k.put(x, f + 1, cz - 2, st(BARS, shape::PLATE + S as u16));
@@ -1721,20 +1779,21 @@ fn smoke_loft(k: &mut Work) {
     }
     k.fill((cx - 1, 0, cz - 1), (cx + 1, 0, cz + 1), EMBER);
     k.ring(cx as f32, cz as f32, 0.9, 1.7, 1, st(COBBLE, shape::SLAB));
-    k.smoke(cx, 24, cz);
-    // the doors, and the stair up the outside
+    // the doors, the stair up the outside, and the way round to the back of his head
     k.door(cx, 1, z0, N, DOOR_PLANK);
     k.put(cx + 1, 3, z0 - 1, st(LANTERN, 1));
     k.switchback((x1 + 1, z1 + 1), N, 6, 0, 12, SPRUCE, MASHRAB);
-    k.floor((x1, z1 - 2, x1 + 1, z1), 12, |_, _| SPRUCE);
-    k.hollow((x1, z1 - 2, x1 + 1, z1), 13, 15);
-    k.put(x1 + 1, 13, z1 - 2, st(MASHRAB, shape::PLATE + N as u16));
-    k.put(x1 + 1, 7, z0 + 1, st(MASHRAB, shape::PLATE + N as u16));
-    for y in [6, 12] {
-        let (dx, dz) = if y == 6 { (x1, z0 + 1) } else { (x1 - 1, z1 - 2) };
-        k.gap((dx, y + 1, dz), E, 1, 2);
-        k.door(dx, y + 1, dz, E, DOOR_PLANK);
+    k.floor((cx - 1, z1 + 1, x1 + 2, z1 + 2), 12, |_, _| SPRUCE);
+    k.hollow((cx - 1, z1 + 1, x1 + 2, z1 + 2), 13, 15);
+    k.verge((cx - 1, z1 + 1, x1 + 2, z1 + 2), 13, MASHRAB);
+    for x in [cx - 1, x1 + 2] {
+        k.post(x, z1 + 2, 1, 11, st(DARK_LOG, shape::POST));
     }
+    k.put(x1 + 1, 7, z0 + 1, st(MASHRAB, shape::PLATE + N as u16));
+    k.gap((x1, 7, z0 + 1), E, 1, 2);
+    k.door(x1, 7, z0 + 1, E, DOOR_PLANK);
+    k.door(cx + 1, 13, z1, S, DOOR_PLANK);
+    k.put(cx + 3, 15, z1 + 1, st(LANTERN, 1));
     // hams on every beam, and one long thing in a cloth that has been there since the hard winter
     for (f, y) in [(1, 6), (2, 12)] {
         let q = f - 1;
@@ -1747,6 +1806,13 @@ fn smoke_loft(k: &mut Work) {
             }
         }
     }
+    // more of them out on poles, where the street can see what there is
+    for (x, y) in [(x0, 5), (x0 + 2, 5), (x1, 5), (x0 - 1, 11), (x1 + 1, 11)] {
+        k.fill((x, y, 1), (x, y, z0 - 1), st(DARK_LOG, shape::BEAM_Z));
+        for z in [1.5, 2.7] {
+            k.prop(p::HAM, x as f32 + 0.5, y as f32 - 0.5, z, 1.0);
+        }
+    }
     let rack = (-1..=1i16).flat_map(|a| [([a, 0, 0], st(DARK_LOG, shape::BEAM_X)), ([a, 1, 0], if a == 0 { CHAIN } else { AIR })]).collect();
     let at = v(cx as f32 + 0.5, 4.6, cz as f32 + 0.5);
     k.carry(at, Motion::Slide { axis: 1, far: 11.5, every: 64.0, rest: 0.2, late: 0.3 }, rack, &[(p::HAM, [-0.8, -0.5, 0.0], 0.0), (p::HAM, [0.0, -0.5, 0.0], 1.0), (p::HAM, [0.8, -0.5, 0.0], 0.5)]);
@@ -1755,13 +1821,17 @@ fn smoke_loft(k: &mut Work) {
     k.prop(p::BUCKET, x0 as f32 + 1.5, 1.0, z0 as f32 + 1.5, 0.0);
     k.prop(p::LOG_PILE, 1.0, 1.0, z1 as f32 + 2.0, 0.0);
     k.prop(p::LOG_PILE, x0 as f32 + 0.2, 1.0, 1.6, 1.0);
+    // somebody has to sit up with it
+    for (x, y, z) in [(x1 - 1, 7, z1 - 1), (x1 - 1, 13, z1 - 2)] {
+        k.prop(p::STOOL, x as f32 + 0.5, y as f32, z as f32 + 0.5, 1.0);
+    }
     for y in [1, 7, 13] {
         k.place("smokehouse", (x0 + 1, z0 + 1, x1 - 1, z1 - 1), y);
     }
     k.entry(cx, 0);
     k.storeys = 3;
-    k.far([x0, 0, z0], [x1 + 1, 18, z1 + 1], 0.12, tar, tar, false);
-    k.far([x0, 18, z0], [x1 + 1, 24, z1 + 1], 0.8, tar, tar, false);
+    k.far([x0, 0, z0], [x1 + 1, 12, z1 + 1], 0.0, tar, tar, false);
+    k.far([x0 - 1, 12, 2], [x1 + 2, 22, z1 + 1], 0.3, tar, tar, false);
 }
 
 /// Planks from one place to another, climbing half a block at a time: three across, with a rope down either side.
