@@ -12,7 +12,7 @@
 //!         npcs/<town>/<id> <name>.json
 //! ```
 
-use crate::civ::history::{History, Settlement};
+use crate::civ::history::History;
 use crate::civ::atlas;
 use crate::civ::land::{Land, MadeDo};
 use crate::civ::names;
@@ -671,6 +671,7 @@ impl Keeper {
 
 #[cfg(test)]
 mod tests {
+    use crate::civ::history::Settlement;
     use super::*;
     use crate::life::society::tests::world;
     use crate::world::block::*;

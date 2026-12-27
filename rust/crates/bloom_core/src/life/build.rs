@@ -26,7 +26,6 @@ use crate::world::props::Prop;
 use glam::Vec3;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 pub type Place = (u16, u16);
 
@@ -1201,6 +1200,7 @@ impl Stage {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::super::society::tests::world;
     use super::*;
     use crate::world::gen::Generator;

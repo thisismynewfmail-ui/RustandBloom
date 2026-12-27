@@ -29,7 +29,6 @@ use crate::world::map::{MAP, SEA};
 use glam::{Vec2, Vec3};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 // ------------------------------------------------------------- what is known
 
@@ -790,6 +789,7 @@ pub const WIDE: f32 = MAP as f32 * 32.0;
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::super::society::tests::world;
     use super::*;
     use super::super::item::Bag;

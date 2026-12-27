@@ -13,7 +13,7 @@ use super::mind::{Errand, Goal};
 use super::person::{Id, *};
 use super::society::*;
 use super::yard;
-use crate::civ::arch::{self, *};
+use crate::civ::arch;
 use crate::civ::growth;
 use crate::civ::history::Kind as Size;
 use crate::civ::land::Link;
@@ -502,6 +502,10 @@ impl Society {
 
     /// The leg is over. What now?
     pub(super) fn onward(&mut self, k: usize) {
+        if self.treks[k].leg == Leg::Fall {
+            // (first what came of it, whoever is left to go home and tell)
+            self.aftermath(k);
+        }
         // who is still here to ask
         let who: Vec<Id> = self.treks[k].who.iter().copied().filter(|i| self.p(*i).alive() && self.p(*i).role != Role::Stock && self.p(*i).plight.is_none()).collect();
         if who.is_empty() {
@@ -577,10 +581,7 @@ impl Society {
                 }
             }
             Leg::Rest => {}
-            Leg::Fall => {
-                self.aftermath(k);
-                self.turn_back(k);
-            }
+            Leg::Fall => self.turn_back(k),
         }
         // ---- the state they are in
         let (mut tired, mut hungry, mut hurt) = (0.0f32, 0.0f32, 0.0f32);
@@ -1604,6 +1605,14 @@ impl Society {
             self.set(i, Errand { goal: Goal::Guard, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive.max(now) + 40.0, from: at, to: there, why: "the bell: there are strangers in the shops".into(), task: 0, haste: true });
         }
         true
+    }
+
+    /// Such a night has an end, and be it that nobody is left who could say so.
+    pub(super) fn dawn(&mut self) {
+        let now = self.clock.t;
+        while let Some(k) = self.treks.iter().position(|t| t.leg == Leg::Fall && now > t.until + 6.0) {
+            self.onward(k);
+        }
     }
 
     /// It is over. Who is still on their feet, and what do they have on them that they did not come with?

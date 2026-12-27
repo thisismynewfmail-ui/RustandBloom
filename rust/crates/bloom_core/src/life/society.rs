@@ -5,7 +5,7 @@
 //! milliseconds a second. Anyone near the player keeps the same errand and walks it.
 
 use super::folk::{self, Firm, Lots};
-use super::item::{self, *};
+use super::item::*;
 use super::market::{labour, Market};
 use super::item::Med as Dose;
 use super::mind::*;
@@ -18,9 +18,7 @@ use crate::civ::town::{Spot, SpotKind};
 use crate::genome::{Genome, HUMAN};
 use crate::rng::{hash, Rng};
 use crate::time::{Clock, DAY, HOUR};
-use crate::world::block::*;
-use crate::world::map::{mi, Biome, CELL, MAP};
-use crate::world::props::p;
+use crate::world::map::{mi, MAP};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
@@ -705,6 +703,9 @@ impl Society {
             self.midnight();
         }
         self.arrivals();
+        if self.storming {
+            self.dawn();
+        }
         self.carters();
         self.roll_on();
         self.postman();
@@ -816,9 +817,12 @@ impl Society {
         if self.march(id) {
             return;
         }
-        if let Some(e) = self.intend(id) {
-            self.set(id, e);
-            return;
+        // (whoever has just seen something dreadful does not keep an appointment first)
+        if self.people[i].word.as_ref().is_none_or(|w| w.tried > 0) {
+            if let Some(e) = self.intend(id) {
+                self.set(id, e);
+                return;
+            }
         }
         if self.time_to_go(id) {
             if let Some(e) = self.arrange(id, Goal::Work, "it is nearly time") {

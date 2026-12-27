@@ -252,6 +252,8 @@ impl<T: Mark> Field<T> {
     pub fn set(&self, i: usize, v: T) {
         debug_assert!(i < self.n);
         let s = (i % Self::PER) as u32 * T::SIZE;
+        // (it has a new name, which older compilers do not know)
+        #[allow(deprecated)]
         let _ = self.w[i / Self::PER].fetch_update(Ordering::Relaxed, Ordering::Relaxed, |w| Some(w & !(Self::MASK << s) | (v.bits() & Self::MASK) << s));
     }
     pub fn iter(&self) -> impl Iterator<Item = T> + '_ {

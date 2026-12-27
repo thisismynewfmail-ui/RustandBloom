@@ -547,6 +547,7 @@ impl Tally {
         (0..4).map(move |k| (w >> (k * 16)) as u16).filter(|v| *v > 0).map(|v| v - 1)
     }
     fn add(&self, cell: usize, i: u16) {
+        #[allow(deprecated)]
         let _ = self.0[cell].fetch_update(AtomicOrd::AcqRel, AtomicOrd::Acquire, |w| {
             let k = (0..4).find(|k| matches!((w >> (k * 16)) as u16, 0) || (w >> (k * 16)) as u16 == i + 1)?;
             Some(w | (i as u64 + 1) << (k * 16))

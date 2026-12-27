@@ -22,7 +22,6 @@ use crate::anim::Stance;
 use crate::body::wardrobe::{self, Garment, Slot};
 use crate::civ::arch::{self, Cat, *};
 use crate::civ::style::*;
-use crate::civ::ward::Quarter;
 use crate::nn::Mlp;
 use crate::rng::{hash01, Rng};
 use crate::world::chunk::Reader;

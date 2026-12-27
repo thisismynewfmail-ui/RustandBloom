@@ -13,9 +13,7 @@ use bloom_core::life::society::Society;
 use bloom_core::life::space::{self, Space};
 use bloom_core::life::stage::Stage;
 use bloom_core::world::chunk::Reader;
-use bloom_core::civ::land;
 use glam::Vec3;
-use godot::classes::ImageTexture;
 use godot::prelude::*;
 
 const BACKS: [Back; 14] = [Back::Bald, Back::Shaved, Back::Mohawk, Back::Short, Back::Pixie, Back::Curly, Back::Bob, Back::Topknot, Back::Bun, Back::Ponytail, Back::HighTail, Back::Twin, Back::Braid, Back::Long];

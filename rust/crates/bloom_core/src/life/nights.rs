@@ -11,16 +11,16 @@ use super::item::goods;
 use super::live::*;
 use super::mind::{Errand, Goal};
 use super::person::{Id, *};
-use super::society::{serves, Society};
+use super::society::Society;
 use super::space;
 use super::stage::*;
 use super::talk::Topic;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
-use crate::civ::arch::{self, Cat, *};
+use crate::civ::arch::{self, *};
 use crate::civ::style::*;
 use crate::civ::ward::Quarter;
-use crate::time::{DAY, HOUR};
+use crate::time::HOUR;
 use crate::world::chunk::Reader;
 use crate::world::props::p;
 use glam::Vec3;
@@ -490,6 +490,7 @@ impl Stage {
 
 #[cfg(test)]
 mod tests {
+    use crate::time::DAY;
     use super::super::society::tests::world;
     use super::*;
 
