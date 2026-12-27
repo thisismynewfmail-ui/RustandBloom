@@ -1016,4 +1016,33 @@ pub(crate) mod tests {
         eprintln!("  and in the morning\n  {}", seen.join("\n  "));
         assert!(!locked(&st) && st.board_of(l).is_some_and(|q| q.fill > 0.5), "still shut at {}", st.soc.clock.clock());
     }
+
+    /// Somebody lies down at five in the afternoon across the way from a shop and gets up at two in the night. Nobody has been
+    /// standing at the counter all that time waiting to be looked at: it is locked, dark, and its keeper is at home.
+    #[test]
+    fn hours_that_go_by_at_once() {
+        let mut st = Stage::new(world(5), Default::default());
+        st.soc.people[1].died = None;
+        let mut v: Vec<Place> = st.soc.lots.iter().filter(|(l, f)| ARCHES[st.soc.arch(**l) as usize].cat == Cat::Shop && f.staff.len() == 1 && f.owner == f.staff[0] && (17.0..19.5).contains(&f.open.1) && f.noon.1 == 0.0 && st.soc.able(f.staff[0]) && st.soc.p(f.staff[0]).home.is_some_and(|h| h.lot != l.1)).map(|x| *x.0).collect();
+        v.sort();
+        let day = (st.soc.clock.t / DAY).floor();
+        let (l, day) = v.iter().find_map(|l| (0..6).map(|d| day + d as f64).find(|d| st.soc.keeps_open(*l, d * DAY + 15.0 * HOUR)).map(|d| (*l, d))).expect("a shop");
+        let who = st.soc.lots[&l].staff[0];
+        st.soc.advance(day * DAY + 15.6 * HOUR);
+        let e = st.soc.entry(l);
+        lay(&st, e, 2);
+        let door = st.front_door(l).expect("a door");
+        st.you.pos = Vec3::from(e) + Vec3::new(9.0, 0.5, 9.0);
+        st.you.here = true;
+        for _ in 0..200 { st.tick(0.05); }
+        let locked = |st: &Stage| st.store.get(door.0, door.1, door.2).is_some_and(|s| meta(s) & 16 != 0);
+        let (there, open) = (st.get(who).is_some(), !locked(&st));
+        eprintln!("at four {} is {}, the door is {}", st.soc.p(who).name(), if there { "in sight" } else { "elsewhere" }, if open { "open" } else { "locked" });
+        st.sleep(10.4);
+        for _ in 0..80 { st.tick(0.05); }
+        assert!(locked(&st) && st.soc.barred(l), "not locked at {}", st.soc.clock.clock());
+        assert_eq!(st.lit_in(l).1, 0, "{:?} lamps burn", st.lit_in(l));
+        assert!(st.board_of(l).is_none_or(|q| q.fill < 0.5), "the board says open");
+        assert!(st.soc.errands[who as usize].as_ref().is_some_and(|e| e.goal != Goal::Work), "still at work at two in the night");
+    }
 }

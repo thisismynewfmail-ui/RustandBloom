@@ -61,6 +61,13 @@ pub struct Lamps {
     round: Vec<Part>,
     turn: usize,
     t: f32,
+    /// hours have gone by at once: for so many seconds everything is seen to together, and not house by house
+    rush: f32,
+}
+impl Lamps {
+    pub(super) fn hurry(&mut self) {
+        (self.rush, self.turn, self.t) = (4.0, 0, 0.0);
+    }
 }
 
 /// Below what height of the sun lamps are lit.
@@ -256,12 +263,14 @@ impl Stage {
         }
         let n = self.lamps.round.len();
         let from = self.lamps.turn;
-        self.lamps.turn = if from + 70 >= n { 0 } else { from + 70 };
+        self.lamps.rush -= 0.25;
+        let (many, most) = if self.lamps.rush > 0.0 { (n.max(1), 24) } else { (70, 0) };
+        self.lamps.turn = if from + many >= n { 0 } else { from + many };
         let dark = self.soc.clock.sun_height() < DUSK + 0.12;
         // (where somebody is about to do it with their own hand, it is left to them)
         let by_hand: Vec<Place> = self.live.iter().flatten().flat_map(|a| a.plan.iter().take(9)).filter_map(|s| match s { Step::Usher { lot } | Step::Lamps { lot, .. } => Some(*lot), _ => None }).collect();
         let mut due: Vec<(f32, Part, (bool, bool))> = vec![];
-        for p in self.lamps.round[from..(from + 70).min(n)].iter() {
+        for p in self.lamps.round[from..(from + many).min(n)].iter() {
             let Some((cols, was)) = self.lamps.parts.get(p) else { continue };
             let d = cols.iter().map(far).fold(f32::MAX, f32::min);
             // (nobody can tell from the next street, at noon)
@@ -276,13 +285,14 @@ impl Stage {
         due.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         if let Some((_, first, _)) = due.first().copied() {
             let on: Vec<Col> = self.lamps.parts[&first].0.clone();
-            let with: Vec<(Part, (bool, bool))> = due.iter().filter(|d| d.1 == first || self.lamps.parts[&d.1].0.iter().all(|k| on.contains(k)) && d.0 > 45.0).map(|d| (d.1, d.2)).collect();
+            let with: Vec<(Part, (bool, bool))> = due.iter().enumerate().filter(|(i, d)| *i < most || d.1 == first || self.lamps.parts[&d.1].0.iter().all(|k| on.contains(k)) && d.0 > 45.0).map(|(_, d)| (d.1, d.2)).collect();
             for (p, to) in with {
                 self.light_part(p, to);
             }
-        } else if let Some((k, s)) = self.lamps.street.iter().map(|(k, s)| (*k, *s)).filter(|(k, s)| self.soc.street_light(k.0 * 32 + 16, k.1 * 32 + 16) != *s).min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)).then(a.0.cmp(&b.0))) {
+        }
+        for _ in 0..if most > 0 { 9 } else { due.is_empty() as usize } {
+            let Some((k, _)) = self.lamps.street.iter().map(|(k, s)| (*k, *s)).filter(|(k, s)| self.soc.street_light(k.0 * 32 + 16, k.1 * 32 + 16) != *s).min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)).then(a.0.cmp(&b.0))) else { break };
             let to = self.soc.street_light(k.0 * 32 + 16, k.1 * 32 + 16);
-            let _ = s;
             if self.trim(k, |i, w| (w.part == Part::Street && !w.fire).then_some(to == 1 || to == 2 && i % 2 == 0)) {
                 self.lamps.street.insert(k, to);
             }
@@ -450,6 +460,13 @@ mod tests {
         assert!(n > 8 && m > 2, "{n} houses and {m} shops");
         assert!(dusk * 3 > n && night * 5 < n, "{dusk} of {n} houses lit at eight, {night} at three");
         assert_eq!(shut, 0, "a shop with its lamps on at three in the morning, of {m}");
+        // the clock is moved on, and everything is seen to in the first few seconds, not house by house
+        let noon = st.soc.clock.t + 9.0 * HOUR;
+        st.let_pass(noon);
+        for _ in 0..12 {
+            st.mind_lamps(0.25);
+        }
+        assert_eq!(st.lamps.street.values().filter(|s| **s != 0).count(), 0, "a street lamp burns at noon");
         go(&mut st, 10.0);
         if st.soc.clock.weekday() == super::super::hours::rest_day(HEARTH) as usize {
             go(&mut st, 9.0);

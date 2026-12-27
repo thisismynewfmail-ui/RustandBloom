@@ -306,7 +306,7 @@ impl BloomWorld {
             // the longest stretch of street in it, by the houses people go to in the evening if there are any
             let q = &t.wards[w];
             let merry = |x: f32, z: f32| t.lots.iter().filter(|l| bloom_core::life::hours::merry(l.order.arch) && (l.entry[0] as f32 - x).hypot(l.entry[2] as f32 - z) < 26.0).count() as f32;
-            let best = t.streets.iter().flat_map(|s| (1..4).map(move |i| { let f = i as f32 / 4.0; (s, s.a[0] + (s.b[0] - s.a[0]) * f, s.a[1] + (s.b[1] - s.a[1]) * f) })).filter(|(_, x, z)| t.ward_ix(*x as i32, *z as i32) == Some(w))
+            let best = t.streets.iter().filter(|s| s.name > 0).flat_map(|s| (1..4).map(move |i| { let f = i as f32 / 4.0; (s, s.a[0] + (s.b[0] - s.a[0]) * f, s.a[1] + (s.b[1] - s.a[1]) * f) })).filter(|(_, x, z)| t.ward_ix(*x as i32, *z as i32) == Some(w))
                 .max_by(|a, b| { let s = |q2: &(&bloom_core::civ::town::Street, f32, f32)| merry(q2.1, q2.2) * 20.0 - (q2.1 - q.x as f32).hypot(q2.2 - q.z as f32) + q2.0.half * 2.0; s(a).total_cmp(&s(b)) });
             let Some((s, x, z)) = best else { continue };
             let d = Vector3::new(s.b[0] - s.a[0], 0.0, s.b[1] - s.a[1]).normalized();
@@ -330,14 +330,23 @@ impl BloomWorld {
         })
         .unwrap_or_default()
     }
-    /// Who is out of doors within so many metres, and what they are about: how many of each.
+    /// Who is out for the evening within so many metres, in the street or in a house that is not theirs, and what for: how many of
+    /// each, whether one can see them or not.
     #[func]
     fn out_and_about(&self, r: f32) -> VarDictionary {
-        let me = self.play.pos;
+        use bloom_core::life::mind::Goal::*;
+        let (me, Some(t)) = (self.play.pos, self.here()) else { return VarDictionary::new() };
         self.stage(|st| {
             let mut n: std::collections::BTreeMap<String, i64> = Default::default();
-            for a in st.live.iter().flatten().filter(|a| (a.pos - me).length() < r && !st.roofed(a.pos)) {
-                *n.entry(st.soc.errands[a.id as usize].as_ref().map_or("Nothing".into(), |e| format!("{:?}", e.goal))).or_insert(0) += 1;
+            for i in &st.soc.towns[t as usize].folk {
+                let Some(e) = st.soc.errands[*i as usize].as_ref().filter(|e| matches!(e.goal, Drinkup | Fun | Revel | Busk | Court | Chat | Visit | Eat | Play)) else { continue };
+                if e.lot.is_some() && e.lot == st.soc.p(*i).home.map(|h| (h.town, h.lot)) {
+                    continue;
+                }
+                let w = st.get(*i).map_or_else(|| st.soc.whereabouts(*i), |a| a.pos.into());
+                if (w[0] - me.x).hypot(w[2] - me.z) < r {
+                    *n.entry(format!("{:?}", e.goal)).or_insert(0) += 1;
+                }
             }
             let mut d = VarDictionary::new();
             n.into_iter().for_each(|(k, v)| d.set(k.as_str(), v));

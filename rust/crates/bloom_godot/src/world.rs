@@ -668,7 +668,7 @@ impl BloomWorld {
             let mut st = sim.stage.lock();
             let now = st.soc.clock;
             let ahead = (hour - now.hour()).rem_euclid(24.0) as f64 * HOUR;
-            st.soc.advance(now.t + ahead);
+            st.let_pass(now.t + ahead);
             self.clock = st.soc.clock;
         }
         if let (Some(w), Some(s)) = (&mut self.weather, &mut self.sky) {
@@ -684,6 +684,7 @@ impl BloomWorld {
             let mut st = sim.stage.lock();
             let day = (st.soc.clock.t / DAY).floor() * DAY;
             st.soc.clock.t = day + hour as f64 * HOUR;
+            st.look_again();
             self.clock = st.soc.clock;
         } else {
             self.clock.t = (self.clock.t / DAY).floor() * DAY + hour as f64 * HOUR;

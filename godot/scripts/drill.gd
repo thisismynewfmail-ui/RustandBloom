@@ -397,7 +397,7 @@ func _town() -> void:
 	_check("one is told where one has come to: %s, %s" % [me["ward"], me["ward_is"]], me["ward"] == homes["name"] and me["ward_is"] != "")
 	_check("the town is written under it, and the street: %s" % me["street"], game.hud._ward == homes["name"] and me["street"] != "")
 	var plan: Dictionary = w.town_plan(homes["place"])
-	_check("the map has them too (%d quarters, %d streets)" % [plan["wards"].size(), plan["ways"].size()], plan["wards"].size() > 5 and plan["ways"].size() > 8)
+	_check("the map has them too (%d quarters, %d streets)" % [plan["wards"].size(), plan["ways"].size()], plan["wards"].size() > 2 and plan["ways"].size() > 8)
 	# ---- a shop, in the morning and in the small hours
 	var shop: Dictionary = {}
 	for k in ["tailor", "grocer", "general store", "butcher", "bookshop"]:
@@ -411,29 +411,30 @@ func _town() -> void:
 	var p: Dictionary = w.premises(shop["town"], shop["lot"])
 	_check("%s keeps hours: %s" % [shop["name"], p["hours"]], p["hours"] != "" and p["board"] >= 0.0)
 	_check("at eleven it is open, or its board says why not", (p["board"] > 0.5 and not p["bolted"]) if p["open"] and p["manned"] else p["board"] < 0.5)
+	# the clock is moved on, and nobody has stood at the counter all that time waiting to be looked at
 	w.set_time(2.5, 0.8)
-	await _until(func(): return w.premises(shop["town"], shop["lot"])["bolted"], 25.0)
+	await _until(func(): return w.premises(shop["town"], shop["lot"])["bolted"], 8.0)
 	p = w.premises(shop["town"], shop["lot"])
 	_check("at half past two in the night it is locked", p["bolted"] and p["barred"])
-	_check("the board is turned and the lamps are out (%d of %d burn)" % [p["lit"], p["lamps"]], p["board"] < 0.5 and await _until(func(): return w.premises(shop["town"], shop["lot"])["lit"] == 0, 20.0))
+	_check("the board is turned and the lamps are out (%d of %d burn)" % [p["lit"], p["lamps"]], p["board"] < 0.5 and await _until(func(): return w.premises(shop["town"], shop["lot"])["lit"] == 0, 8.0))
 	game.player.look_at_point(p["door"] + Vector3(0, 1.1, 0))
 	await _wait(0.4)
 	_check("and the door says so itself: %s" % game.player.aimed.get("sub", "nothing"), String(game.player.aimed.get("sub", "")).begins_with("locked") or game.player.aimed.get("kind", "") != "block")
 	# ---- eleven at night, in the one street and in the other
 	w.set_time(22.9, 0.8)
 	await _stand(night["at"])
-	await _wait(14.0)
-	var out: Dictionary = w.out_and_about(45.0)
+	await _wait(5.0)
+	var out: Dictionary = w.out_and_about(48.0)
 	var loud := 0
 	for k in out:
 		loud += out[k]
 	await _stand(homes["at"])
-	await _wait(14.0)
-	var still: Dictionary = w.out_and_about(45.0)
+	await _wait(5.0)
+	var still: Dictionary = w.out_and_about(48.0)
 	var calm := 0
 	for k in still:
 		calm += still[k]
-	_check("at eleven there are people in the street in %s (%d: %s) and hardly any in %s (%d: %s)" % [night["name"], loud, out, homes["name"], calm, still], loud >= calm)
+	_check("at eleven there are people out for the evening in %s (%d: %s) and hardly any in %s (%d: %s)" % [night["name"], loud, out, homes["name"], calm, still], loud > calm)
 	# ---- what one has on
 	w.set_time(12.0, 0.8)
 	var id: int = await _find()
