@@ -22,7 +22,7 @@ own! {
     MUSHROOM_CELLARS "mushroom cellars" Farm (25, 25) (27, 27) (1, 1) (0, 3) "one:store", "farmhand*3", "", BARN (24, 200) Outer mushrooms;
     LAMP_HOUSE "lamp house of the dead" Faith (19, 19) (22, 22) (4, 4) (0, 4) "one:shrine", "priest,keeper", "", SHRINE (24, 300) Middle dead_lamps;
     POWDER_HOUSE "powder magazine" Works (27, 27) (27, 27) (1, 1) (0, 3) "one:store", "guard*2,labourer", "", WAREHOUSE (60, 600) Land powder;
-    GASWORKS "gasworks" Works (37, 37) (31, 31) (2, 2) (1, 4) "one:boiler", "engineer*2,labourer*3", "", GENERATOR (90, 900) Outer gasworks;
+    GASWORKS "gasworks" Works (41, 41) (35, 35) (2, 2) (1, 4) "one:boiler", "engineer*2,labourer*3", "", GENERATOR (90, 900) Outer gasworks;
     SKULL_TAVERN "skull tavern" Table (27, 27) (37, 37) (2, 2) (0, 3) "one:tavern", "waiter*2,minstrel", "", TAVERN (26, 170) Inner skull;
     UNION_HALL "union hall" Civic (29, 29) (39, 39) (4, 4) (1, 4) "one:guild", "guildmaster,scribe,cook,caretaker", "", GUILDHALL (60, 600) Centre union_hall;
     CANARY_HOUSE "canary house" Farm (19, 19) (22, 22) (2, 2) (0, 4) "one:coop", "herder,farmhand", "", COOP (24, 240) Middle canaries;
@@ -1296,7 +1296,7 @@ fn gasworks(k: &mut Work) {
     // because by that light it can be seen who is not breathing
     k.sheet(48, 6);
     let (w, d) = (k.w, k.d);
-    let (cx, cz) = (w - 13, d - 13);
+    let (cx, cz) = (w - 14, d - 14);
     let (fx, fz) = (cx as f32, cz as f32);
     let brick = k.pick(&[BROWN_BRICK, DARK_BRICK, BRICK_DIAPER]);
     let iron = if k.o.tier >= 2 { STEEL_DARK } else { RUST_HEAVY };
@@ -1345,11 +1345,10 @@ fn gasworks(k: &mut Work) {
     }
     let up = k.o.tier >= 2;
     if up {
-        k.ring(fx, fz, 9.4, 11.8, top, st(GRATE, 0));
+        k.ring(fx, fz, 9.1, 12.0, top, st(GRATE, 0));
         k.helix((fx, fz), (10.7, 12.2), (0, top), 24.0, 0.53, TREAD_PLATE, KEEP);
-        k.about(fx, fz, 9.6, 60, 0.0, |c, x, z, _| c.soft(x, top + 1, z, st(iron, shape::FENCE)));
-        k.about(fx, fz, 11.8, 74, 0.0, |c, x, z, _| if c.get(x, top, z) == st(GRATE, 0) { c.soft(x, top + 1, z, st(iron, shape::FENCE)) });
-        k.prop(p::BENCH, fx + 0.5, top as f32 + 1.0, fz - 10.4, 0.0);
+        k.hem((cx - 12, cz - 12, cx + 12, cz + 12), top, WROUGHT);
+        k.prop(p::BENCH, fx + 0.5, top as f32 + 1.0, fz - 9.4, 0.0);
     }
     // ---- the retort house. They are drawn, raked and charged again every six hours, whoever is ill
     let (x0, x1, z0, z1) = (1, 12, 6, d - 3);
@@ -1409,7 +1408,7 @@ fn gasworks(k: &mut Work) {
         stack(k, (x0 as f32 + 1.0, z as f32), 1.2, 10, ridge + 9, brick, iron);
     }
     // ---- what comes off it is washed, and cooled, and sent across
-    let (tx, tz) = (16, d - 5);
+    let (tx, tz) = (15, d - 4);
     for y in 0..=18 {
         k.disc(tx as f32, tz as f32, 2.0, y, if y % 6 == 0 { BRASS } else { RUST_PLATE });
     }
@@ -1423,10 +1422,10 @@ fn gasworks(k: &mut Work) {
         }
     };
     pipe(k, &[(x0 + 3, 10, rz1), (x0 + 3, 10, tz), (tx - 2, 10, tz)]);
-    pipe(k, &[(tx + 2, 14, tz), (cx - 4, 14, tz), (cx - 4, 6, tz), (cx - 4, 1, tz)]);
+    pipe(k, &[(tx + 2, 14, tz), (cx - 6, 14, tz), (cx - 5, 14, cz + 8), (cx - 5, 4, cz + 8)]);
     k.mover(v(tx as f32 + 0.5, 12.5, tz as f32 - 2.2), Motion::Spin { axis: 2, rate: 0.09 }, vec![([0, 0, 0], BRASS), ([1, 0, 0], st(BRASS, shape::BEAM_X)), ([-1, 0, 0], st(BRASS, shape::BEAM_X)), ([0, 1, 0], st(BRASS, shape::POST)), ([0, -1, 0], st(BRASS, shape::POST))]);
     // ---- what is too much is burnt, over everybody's heads
-    let (hx, hz) = (15, 13);
+    let (hx, hz) = (15, 10);
     k.fill((hx - 1, 0, hz - 1), (hx + 1, 2, hz + 1), brick);
     k.fill((hx, 3, hz), (hx, 27, hz), st(iron, shape::WALL));
     for y in [8, 15, 22] {
@@ -1440,7 +1439,7 @@ fn gasworks(k: &mut Work) {
     k.put(hx, 28, hz, EMBER);
     k.flame(v(hx as f32 + 0.5, 29.0, hz as f32 + 0.5), 1);
     // ---- the office, with the dial on it that tells the town how long it has
-    let (ox0, ox1, oz0, oz1) = (15, 23, 1, 7);
+    let (ox0, ox1, oz0, oz1) = (17, 25, 1, 7);
     k.block((ox0, oz0, ox1, oz1), 0, 1, Roof::Hip, Front::House, "one:control", "");
     let mx = (ox0 + ox1) / 2;
     let dial = peak(&k.c, mx, (oz0 + oz1) / 2).unwrap_or(9);
@@ -1454,11 +1453,11 @@ fn gasworks(k: &mut Work) {
         }
     }
     k.mover(v(mx as f32 + 0.5, dial as f32 + 2.5, oz0 as f32 + 1.7), Motion::Swing { axis: 2, far: 1.1, every: 150.0, late: late - 0.25 }, vec![([0, 0, 0], st(STEEL_DARK, shape::THIN)), ([0, 1, 0], st(STEEL_DARK, shape::THIN)), ([0, 2, 0], st(STEEL_DARK, shape::THIN))]);
-    for (x, z) in [(13, 2), (26, 3), (w - 2, 3)] {
+    for (x, z) in [(15, 2), (28, 3), (w - 2, 3)] {
         k.fill((x, 1, z), (x, 4, z), st(iron, shape::POST));
         k.put(x, 5, z, st(LANTERN, 0));
     }
-    k.prop(p::BENCH, 28.5, 1.0, 2.6, 2.0);
+    k.prop(p::BENCH, 31.5, 1.0, 2.6, 2.0);
     k.cone(w as f32 - 4.0, 1, 5.0, 3.4, 4, 1.0, ORE_COAL, None);
     k.sign((x0 + x1) / 2, 9, z0 - 1, N);
     k.entry(13, 0);

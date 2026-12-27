@@ -885,6 +885,28 @@ impl<'a> Work<'a> {
         }
     }
 
+    /// The same where there is no room for posts: thin, on the edge of the floor itself.
+    pub fn hem(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: Id) {
+        let mut put = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let g = self.c.get(x, y, z);
+                if g == KEEP || meta(g) & 31 != shape::CUBE || !matches!(fast()[id(g) as usize].kind, Kind::Mat | Kind::Glass) || !self.free(x, y + 1, z) {
+                    continue;
+                }
+                let by: Vec<usize> = (0..4).filter(|d| { let (a, b) = (x + DIR[*d].0, z + DIR[*d].1); (-1..=1).all(|q| self.free(a, y + q, b)) }).collect();
+                match by[..] {
+                    [p, q, ..] if (p + q) % 2 == 1 => put.push((x, z, shape::PLATE_L + if (p, q) == (0, 3) { 3 } else { p as u16 })),
+                    [p, ..] => put.push((x, z, shape::PLATE + p as u16)),
+                    [] => {}
+                }
+            }
+        }
+        for (x, z, v) in put {
+            self.c.put(x, y + 1, z, st(rail, v));
+        }
+    }
+
     // ---------------------------------------------------------------- knowing oneself
 
     pub fn culture(&self) -> u8 {
