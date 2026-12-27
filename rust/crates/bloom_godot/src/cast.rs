@@ -63,7 +63,8 @@ const OUT: f32 = 0.55;
 /// Something carried in one hand.
 #[derive(Default)]
 pub struct Held {
-    id: u16,
+    /// as it looks (`Stack::look`)
+    id: u32,
     node: Option<Gd<MeshInstance3D>>,
 }
 impl Held {
@@ -75,7 +76,7 @@ impl Held {
     }
     /// Show `id` in a grip of `rig`; 0 empties the hand.
     #[allow(clippy::too_many_arguments)]
-    pub fn show(&mut self, rig: &mut Gd<NpcRig>, id: u16, grip: &Affine3A, right: bool, terrain: &Gd<BloomTerrain>, light: &Lit, inset: Vector2, layer: u32) {
+    pub fn show(&mut self, rig: &mut Gd<NpcRig>, id: u32, grip: &Affine3A, right: bool, terrain: &Gd<BloomTerrain>, light: &Lit, inset: Vector2, layer: u32) {
         if self.id != id {
             self.id = id;
             if let Some(mut m) = self.node.take() {
@@ -94,7 +95,7 @@ impl Held {
         }
         if let Some(m) = &mut self.node {
             m.set_layer_mask(layer);
-            m.set_transform(conv::xf(&in_hand(grip, id, right), 1.0 / 32.0));
+            m.set_transform(conv::xf(&in_hand(grip, id as u16, right), 1.0 / 32.0));
             conv::lit(m, light);
         }
     }
@@ -617,7 +618,7 @@ impl Cast {
             for s in 0..2 {
                 let want = if dist < 45.0 { p.hold[s] } else { 0 };
                 if let Some(g) = &grips {
-                    d.hands[s].show(&mut d.rig, want, &g[s], s == 1, terrain, &d.lit, Vector2::new(1.0, 0.0), layer);
+                    d.hands[s].show(&mut d.rig, want as u32, &g[s], s == 1, terrain, &d.lit, Vector2::new(1.0, 0.0), layer);
                 }
             }
         }

@@ -1442,7 +1442,7 @@ impl Stage {
         }
         Some(t)
     }
-    pub(super) fn take_from(&mut self, slot: usize) {
+    pub fn take_from(&mut self, slot: usize) {
         let b = &mut self.me().bag.slots[slot];
         match b {
             Some(s) if s.n > 1 => s.n -= 1,

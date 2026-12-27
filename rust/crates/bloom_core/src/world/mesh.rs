@@ -415,6 +415,11 @@ fn station_model(b: Id, culture: u8) -> Arc<Vec<Quad>> {
         .clone()
 }
 
+/// A workstation as it stands in its cell: which way it is turned, about the middle of the floor, and its faces in texels.
+pub(crate) fn stands_so(s: State) -> (Quat, Arc<Vec<Quad>>) {
+    (Quat::from_rotation_y(-((meta(s) & 3) as f32) * std::f32::consts::FRAC_PI_2), station_model(id(s), (meta(s) >> 2) as u8))
+}
+
 fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, small: bool, light: impl Fn(Vec3) -> [f32; 4]) {
     for q in quads {
         let p = q.p.map(|v| at + yaw * (v / 32.0));

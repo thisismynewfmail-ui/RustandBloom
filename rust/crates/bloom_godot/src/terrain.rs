@@ -77,7 +77,7 @@ pub struct BloomTerrain {
     blend: Option<Gd<ShaderMaterial>>,
     #[export]
     loose: Option<Gd<ShaderMaterial>>,
-    items: std::cell::RefCell<FxHashMap<u16, Gd<ArrayMesh>>>,
+    items: std::cell::RefCell<FxHashMap<u32, Gd<ArrayMesh>>>,
     #[export]
     #[init(val = 10)]
     view: i32,
@@ -423,12 +423,13 @@ impl BloomTerrain {
         am
     }
 
-    /// The mesh of any item, made once.
-    pub fn item(&self, id: u16) -> Gd<ArrayMesh> {
+    /// The mesh of any item as it looks (`Stack::look`), made once.
+    pub fn item(&self, id: u32) -> Gd<ArrayMesh> {
         if let Some(m) = self.items.borrow().get(&id) {
             return m.clone();
         }
-        let m = self.quads(&bloom_core::world::things::model(id, 1, 2));
+        let (what, cut) = (id as u16, (id >> 16) as u8);
+        let m = self.quads(&if cut != 0 { bloom_core::world::things::cut_model(what, cut) } else { bloom_core::world::things::model(what, 1, 2) });
         self.items.borrow_mut().insert(id, m.clone());
         m
     }

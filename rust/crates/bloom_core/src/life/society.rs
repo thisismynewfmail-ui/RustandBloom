@@ -821,17 +821,17 @@ impl Society {
         if self.march(id) {
             return;
         }
-        // (whoever has just seen something dreadful does not keep an appointment first)
+        // (whoever has just seen something dreadful does not keep an appointment first, nor go to work)
         if self.people[i].word.as_ref().is_none_or(|w| w.tried > 0) {
             if let Some(e) = self.intend(id) {
                 self.set(id, e);
                 return;
             }
-        }
-        if self.time_to_go(id) {
-            if let Some(e) = self.arrange(id, Goal::Work, "it is nearly time") {
-                self.set(id, e);
-                return;
+            if self.time_to_go(id) {
+                if let Some(e) = self.arrange(id, Goal::Work, "it is nearly time") {
+                    self.set(id, e);
+                    return;
+                }
             }
         }
         let ph = self.people[i].pheno();

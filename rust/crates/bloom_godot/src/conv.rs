@@ -31,6 +31,21 @@ pub fn xf(m: &glam::Affine3A, scale: f32) -> Transform3D {
     )
 }
 
+/// Bare faces as a mesh, each moved out by `off` the way it looks: for marks on things, which need no picture on them.
+pub fn faces(q: &[([glam::Vec3; 4], glam::Vec3)], off: f32) -> Option<Gd<ArrayMesh>> {
+    if q.is_empty() {
+        return None;
+    }
+    let mut a = VarArray::new();
+    a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
+    a.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(q.iter().flat_map(|(p, n)| p.map(|p| v3(p + *n * off))).collect::<Vec<_>>()).to_variant());
+    a.set(ArrayType::NORMAL.ord() as usize, &PackedVector3Array::from(q.iter().flat_map(|(_, n)| [v3(*n); 4]).collect::<Vec<_>>()).to_variant());
+    a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from((0..q.len() as i32).flat_map(|i| [0, 2, 1, 0, 3, 2].map(|k| i * 4 + k)).collect::<Vec<_>>()).to_variant());
+    let mut m = ArrayMesh::new_gd();
+    m.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    Some(m)
+}
+
 /// Append a skinned surface. Returns its index.
 pub fn add_skinned(mesh: &mut Gd<ArrayMesh>, s: &Surf) -> i32 {
     let mut a = VarArray::new();

@@ -1966,7 +1966,8 @@ mod tests {
         let watch = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| s.p(**i).role.law() && s.trek_of(**i).is_none()).count();
         let to = (0..s.towns.len()).filter(|t| s.land.towns[*t].culture < HUSK && s.land.towns[*t].kind == Size::Town && watch(&s, *t) >= 2).max_by_key(|t| shops(&s, *t)).expect("a town with a watch") as u16;
         // ---- far away, where nobody sees it
-        let home = (0..s.towns.len()).filter(|t| *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).min_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("somewhere with people to spare") as u16;
+        let fit = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| { let p = s.p(**i); p.adult(&s.clock) && matches!(p.role, Role::Soldier | Role::Raider | Role::Gladiator | Role::Guard | Role::Hunter) && s.trek_of(**i).is_none() }).count();
+        let home = (0..s.towns.len()).filter(|t| fit(&s, *t) >= 12 && *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).min_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("somewhere with people to spare") as u16;
         let send = |s: &mut Society| {
             let q = s.land.history.places[to as usize].clone();
             assert!(s.send(home as usize, Aim::Raid(to), (q.x >> 5, q.z >> 5)), "nobody will go");

@@ -154,6 +154,31 @@ impl Stage {
             let n = h.normal.as_ivec3();
             best = Aim::Block { cell: h.cell, next: (h.cell.0 + n.x, h.cell.1 + n.y, h.cell.2 + n.z), state: h.state, at: h.at, normal: h.normal, dist: h.dist };
         }
+        // (a loom or a strongroom door is taller than the cell it stands in, and is itself all the way up)
+        let mut c = eye.floor().as_ivec3();
+        for k in 1..=(far * 4.0) as i32 {
+            let n = (eye + dir * k as f32 * 0.25).floor().as_ivec3();
+            if n == c {
+                continue;
+            }
+            c = n;
+            let under = (c.x, c.y - 1, c.z);
+            let s = r.get(under.0, under.1, under.2);
+            if fast()[id(s) as usize].kind != block::Kind::Model {
+                continue;
+            }
+            let b = self.shape_of(under, s)[0];
+            let o = Vec3::new(under.0 as f32, under.1 as f32, under.2 as f32);
+            if b[4] > 1.02 {
+                if let Some((d, normal)) = space::ray_box(eye, inv, o + Vec3::new(b[0], b[1], b[2]), o + Vec3::new(b[3], b[4], b[5])) {
+                    if d < far {
+                        far = d;
+                        let n = normal.as_ivec3();
+                        best = Aim::Block { cell: under, next: (under.0 + n.x, under.1 + n.y, under.2 + n.z), state: s, at: eye + dir * d, normal, dist: d };
+                    }
+                }
+            }
+        }
         let (x0, x1) = (((eye.x - reach - 2.0) as i32) >> 5, ((eye.x + reach + 2.0) as i32) >> 5);
         let (z0, z1) = (((eye.z - reach - 2.0) as i32) >> 5, ((eye.z + reach + 2.0) as i32) >> 5);
         for cx in x0..=x1 {
@@ -214,9 +239,10 @@ impl Stage {
     pub fn extent(&self, a: &Aim) -> Option<(Vec3, Vec3)> {
         match a {
             Aim::None => None,
-            Aim::Block { cell, .. } => {
-                let lo = Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32);
-                Some((lo, lo + Vec3::ONE))
+            Aim::Block { cell, state, .. } => {
+                let at = Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32);
+                let (lo, hi) = self.shape_of(*cell, *state).iter().fold((Vec3::ONE, Vec3::ZERO), |(lo, hi), b| (lo.min(Vec3::new(b[0], b[1], b[2])), hi.max(Vec3::new(b[3], b[4], b[5]))));
+                Some((at + lo, at + hi))
             }
             Aim::Prop { prop, .. } => {
                 let b = space::prop_box(prop);
@@ -226,6 +252,42 @@ impl Stage {
             Aim::Wheels { id, .. } => self.soc.fleet.get(*id).map(|v| { let b = super::drive::bounds(v.make, &v.place()); (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5])) }),
             Aim::Person { id, .. } | Aim::Beast { id, .. } => self.shades.iter().find(|s| s.id == *id).map(super::fight::hull),
         }
+    }
+
+    /// The boxes a block is made of where it stands, unit cube coordinates; of a workstation, the room it takes up.
+    pub fn shape_of(&self, c: (i32, i32, i32), s: State) -> Vec<[f32; 6]> {
+        let store = self.store.clone();
+        let mut out = vec![];
+        match fast()[id(s) as usize].kind {
+            block::Kind::Model => {
+                let (yaw, q) = crate::world::mesh::stands_so(s);
+                let (lo, hi) = q.iter().flat_map(|q| q.p).map(|p| yaw * (p / 32.0) + Vec3::new(0.5, 0.0, 0.5)).fold((Vec3::MAX, Vec3::MIN), |a, p| (a.0.min(p), a.1.max(p)));
+                out.push([lo.x, lo.y.max(0.0), lo.z, hi.x, hi.y, hi.z]);
+            }
+            block::Kind::Plant | block::Kind::Crop => out.push([0.15, 0.0, 0.15, 0.85, 0.8, 0.85]),
+            block::Kind::Vine => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+            _ => {
+                let mut r = Reader::new(&store);
+                let l = space::links(s, &mut r, c.0, c.1, c.2);
+                boxes(s, l, &mut out);
+            }
+        }
+        if out.is_empty() {
+            out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+        }
+        out
+    }
+    /// Does a piece of furniture stand in this cell? Then a line drawn round the cell would run right through it.
+    pub fn crowded(&self, c: (i32, i32, i32)) -> bool {
+        let lo = [c.0 as f32, c.1 as f32, c.2 as f32];
+        (-1..=1).any(|x| (-1..=1).any(|z| {
+            // (what stands next door may reach in)
+            let k = ((c.0 + x * 3) >> 5, (c.2 + z * 3) >> 5);
+            self.store.col(k.0, k.1).is_some_and(|col| col.read().props.iter().filter(|q| q.fill > props::AWAY && !q.def().carry).any(|q| {
+                let b = space::prop_box(q);
+                (0..3).map(|i| (b[i + 3].min(lo[i] + 1.0) - b[i].max(lo[i])).max(0.0)).product::<f32>() > 0.03
+            }))
+        }))
     }
 
     /// Who does this spot belong to, if not the player or everyone?
@@ -701,10 +763,29 @@ impl Stage {
         let soft = matches!(fast()[id(*state) as usize].kind, block::Kind::Plant | block::Kind::Layer | block::Kind::Vine) && !matches!(fast()[id(*state) as usize].kind, block::Kind::Crop);
         let c = if soft { *cell } else { *next };
         let here = self.store.get(c.0, c.1, c.2);
+        if form == SHEET_FORM && block::cut(*state) == block::SHEET && normal.y.abs() < 0.5 {
+            // (not on top of one that is there already, a step out from the wall)
+            return false;
+        }
+        if form == SHEET_FORM && here.is_some_and(|h| id(h) == item && matches!(meta(h) & 31, 22..=25)) {
+            // there is one in this corner, on the other wall: now there are two
+            let was = here.map_or(0, |h| (meta(h) & 31) - shape::PLATE) as usize;
+            let Some(new) = (0..4).find(|k| normal.y.abs() < 0.5 && DIR[*k] == (-normal.x as i32, -normal.z as i32)) else { return false };
+            let first = if (was + 1) % 4 == new { was } else if (new + 1) % 4 == was { new } else { return false };
+            let s = st(item, shape::PLATE_L + first as u16);
+            space::put(&self.store, c.0, c.1, c.2, s);
+            self.changed(c);
+            self.events.push(Event::Sound { name: dig_sound(s), at: Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5), loud: 0.5 });
+            self.me().practise(Skill::Build, 0.02);
+            self.soc.mine.insert((c.0 >> 2, c.2 >> 2));
+            return true;
+        }
         if !here.is_some_and(|s| matches!(fast()[id(s) as usize].kind, block::Kind::Air | block::Kind::Plant | block::Kind::Liquid | block::Kind::Layer | block::Kind::Vine)) {
             return false;
         }
+        // what lines a wall goes on the wall it was pressed against, and otherwise on the one that is faced
         let d = facing(turn);
+        let d = if matches!(form, 3 | SHEET_FORM) && normal.y.abs() < 0.5 { (0..4).find(|k| DIR[*k] == (-normal.x as i32, -normal.z as i32)).unwrap_or(d) } else { d };
         let b = &BLOCKS[item as usize];
         let up = at.y - at.y.floor() > 0.5;
         let s = match b.kind {
@@ -786,6 +867,10 @@ impl Stage {
         };
         self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
         Some(q)
+    }
+    /// Does it still stand there?
+    pub fn has_prop(&self, q: &Prop) -> bool {
+        self.store.col((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5).is_some_and(|c| c.read().props.iter().any(|x| x.id == q.id))
     }
     pub(super) fn refill(&mut self, q: &Prop, fill: f32) {
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
@@ -1463,8 +1548,10 @@ pub fn facing(yaw: f32) -> usize {
     ((-yaw / std::f32::consts::FRAC_PI_2).round() as i32).rem_euclid(4) as usize
 }
 
-/// Names of the shapes a builder can cut, in the order the key steps through them.
-pub const FORMS: [&str; 11] = ["block", "slab", "stair", "half wall", "wall", "fence", "beam", "post", "pane", "plate", "carpet"];
+/// Names of the shapes a builder can cut, in the order the key steps through them. By the same numbers a stack says how it has been
+/// cut (`block::cut`).
+pub const FORMS: [&str; 13] = ["block", "slab", "stair", "half wall", "wall", "fence", "beam", "post", "pane", "sheet", "mat", "ceiling sheet", "pole"];
+const SHEET_FORM: u16 = block::SHEET as u16;
 
 /// Detail bits for a chosen form, given which way the builder faces.
 fn shaped(form: u16, d: usize, top: bool) -> u16 {
@@ -1480,6 +1567,8 @@ fn shaped(form: u16, d: usize, top: bool) -> u16 {
         8 => shape::PANE,
         9 => shape::PLATE + d,
         10 => shape::CARPET,
+        11 => shape::CEIL,
+        12 => shape::THIN,
         _ => shape::CUBE,
     }
 }

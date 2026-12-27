@@ -1,4 +1,4 @@
-// Fractures that spread from the middle of a face as it is worked at.
+// Fractures that spread through a thing as it is worked at: from the middle of a face, and of every metre of a larger one.
 shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled, depth_draw_never;
 
@@ -13,13 +13,14 @@ float hash(vec2 p) {
 }
 
 void vertex() {
-	at = VERTEX + 0.5;
+	at = VERTEX;
 	nrm = NORMAL;
 }
 
 void fragment() {
 	vec3 a = abs(nrm);
 	vec2 uv = a.x > 0.5 ? at.zy : (a.y > 0.5 ? at.xz : at.xy);
+	uv = fract(uv);
 	vec2 t = floor(uv * 32.0);
 	// ridges between jittered cells make branching lines
 	vec2 g = t / 7.0;

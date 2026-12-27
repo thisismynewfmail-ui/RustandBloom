@@ -830,6 +830,36 @@ fn outline(c: &mut Canvas) {
     }
 }
 
+/// A block in miniature, cut the way it has been cut (`block::cut`): as it would stand by itself, or between two of its kind.
+pub fn cut_model(id: u16, cut: u8) -> Vec<Quad> {
+    use block::shape::*;
+    let (form, links) = match cut { 1 => (SLAB, 0), 2 => (STAIR + 2, 0), 3 => (PANEL, 0), 4 => (WALL, 0b1010), 5 => (FENCE, 0b1010), 6 => (BEAM_X, 0), 7 => (POST, 0), 8 => (PANE, 0b1010), 9 => (PLATE, 0), 10 => (CARPET, 0), 11 => (CEIL, 0), 12 => (THIN, 0), _ => (CUBE, 0) };
+    let mut bs = vec![];
+    boxes(st(id, form), links, &mut bs);
+    let (lo, hi) = bs.iter().fold((Vec3::ONE, Vec3::ZERO), |(lo, hi), b| (lo.min(Vec3::new(b[0], b[1], b[2])), hi.max(Vec3::new(b[3], b[4], b[5]))));
+    let mid = Vec3::new((lo.x + hi.x) * 0.5, lo.y, (lo.z + hi.z) * 0.5);
+    let b = &BLOCKS[(id as usize).min(BLOCKS.len() - 1)];
+    let mut q = vec![];
+    for x in &bs {
+        let (lo, hi) = (Vec3::new(x[0], x[1], x[2]), Vec3::new(x[3], x[4], x[5]));
+        let (c, h) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
+        for (n, r, u, t) in [
+            (Vec3::NEG_Z, Vec3::NEG_X, Vec3::Y, 1), (Vec3::Z, Vec3::X, Vec3::Y, 1), (Vec3::NEG_X, Vec3::Z, Vec3::Y, 1),
+            (Vec3::X, Vec3::NEG_Z, Vec3::Y, 1), (Vec3::Y, Vec3::NEG_X, Vec3::Z, 0), (Vec3::NEG_Y, Vec3::NEG_X, Vec3::NEG_Z, 2),
+        ] {
+            let (o, rh, uh) = (c + n * h, r * h, u * h);
+            let p = [o - rh + uh, o - rh - uh, o + rh - uh, o + rh + uh];
+            // the part of the picture that would be there on a whole block
+            let along = |v: Vec3, a: Vec3| { let k = v.dot(a); if a.x + a.y + a.z < 0.0 { 1.0 + k } else { k } };
+            q.push(Quad { p: p.map(|v| (v - mid) * 10.0), n, uv: p.map(|v| Vec2::new(along(v, r), 1.0 - along(v, u))), layer: tex::id(match b.tex[t] { "clad" => "cladding_black", x => x }), tint: [255; 3], flags: 0 });
+        }
+    }
+    q
+}
+pub fn cut_icon(id: u16, cut: u8, size: i32) -> Canvas {
+    portrait(&cut_model(id, cut), size, 2.55, 0.50)
+}
+
 /// The picture of an item.
 pub fn icon(id: u16, culture: u8, size: i32) -> Canvas {
     if id >= WEAR0 {

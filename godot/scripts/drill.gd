@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers town lost). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things wreck gardener glass wheels map keep air papers town lost). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## From the front door, with a language model that tells the past (`tools/stand_in.py` will do), in any of its moods:
 ##   godot --headless --path godot -- title drill mind=http://127.0.0.1:5080/v1 [mood=refuse] [hush]
@@ -26,7 +26,7 @@ func _ready() -> void:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
 		# (the map goes last: when it is done one is somewhere else, with nobody in it)
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "lost": _lost, "air": _air, "keep": _keep, "map": _chart}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "wreck": _wreck, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "lost": _lost, "air": _air, "keep": _keep, "map": _chart}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -863,6 +863,92 @@ func _things() -> void:
 			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
 			await _press("forward", 0.4)
 			_check("and gets up again", await _until(func(): return not w.is_seated(), 2.0))
+
+
+## Everything gives to bare hands in the end; a panel comes off its wall as a panel and goes back as one; and no black box is drawn
+## round a thing, or through one.
+func _wreck() -> void:
+	var w: BloomWorld = game.world
+	var p = game.player
+	for n: String in ["washing line", "wardrobe", "armchair"]:
+		if not _check("there is ground to stand a %s on" % n, await _ground()):
+			return
+		await _hold_up(n)
+		await _press("alt")
+		if not _check("a %s stands there" % n, await _sight(n)):
+			continue
+		await _bare()
+		_check("it has its corners marked, and no black box", p.aimed.has("box") and not p._outline.visible)
+		await _press("attack")
+		if not _check("one blow does not bring it down", await _sight(n)):
+			continue
+		_check("but whoever keeps at it has it in pieces", await _break(n, 14.0))
+		p.yaw += 0.7
+	# ---- a wall, and a panel on it
+	if not _check("there is ground to build on", await _ground()):
+		return
+	var at: Vector3i = p.aimed["cell"]
+	await _hold_up("stone bricks")
+	w.set_form(0)
+	await _press("alt")
+	if not _check("a block stands there", await _until(func(): return p.aimed.get("name", "") == "stone bricks", 1.0) or await _sight("stone bricks")):
+		return
+	_check("a block has its edges drawn", p._outline.visible and p._outline.mesh != null)
+	# (at its side: where one looks from is a step or two away)
+	p.pitch = -0.5
+	await _wait(0.2)
+	for go in 12:
+		if p.aimed.get("name", "") == "stone bricks" and not p.aimed.get("top", true):
+			break
+		p.pitch -= 0.06
+		await _wait(0.1)
+	var wall: Vector3i = p.aimed.get("cell", at)
+	await _hold_up("oak panelling")
+	w.set_form(9)
+	await _press("alt")
+	w.set_form(0)
+	if not _check("a panel goes on the side of it", await _sight("oak panelling")):
+		return
+	var b: AABB = p.aimed["box"]
+	_check("it is as thin as it looks (%.2f m), with its corners marked and no black box" % b.get_shortest_axis_size(), b.get_shortest_axis_size() < 0.2 and not p._outline.visible)
+	var was: Array = [p.aimed["cell"], b]
+	await _bare()
+	_check("bare hands have it off again", await _break("oak panelling", 6.0))
+	await _until(func(): return _has("oak panelling sheet"), 1.5)
+	if not _has("oak panelling sheet"):
+		# (it has fallen at the foot of the wall)
+		await _press("forward", 0.5)
+		await _until(func(): return _has("oak panelling sheet"), 2.0)
+		await _press("back", 0.4)
+	if _check("and it is still a panel, in the bag", _has("oak panelling sheet")):
+		await _hold_up("oak panelling sheet")
+		p.pitch = -0.5
+		for go in 14:
+			if p.aimed.get("cell", at) == wall and not p.aimed.get("top", true):
+				break
+			p.pitch -= 0.06
+			await _wait(0.1)
+		await _press("alt")
+		_check("which goes back just as it was", await _sight("oak panelling") and p.aimed["box"].is_equal_approx(was[1]))
+
+
+## Nothing in the hand.
+func _bare() -> void:
+	var b: Array = game.world.me().get("belt", [])
+	for i in b.size():
+		if not (b[i] is Dictionary):
+			await _press("slot%d" % (i + 1))
+			return
+
+
+## Keep the button down until it is no longer there.
+func _break(n: String, secs: float) -> bool:
+	_key("attack", true)
+	var seen := [0.0]
+	var gone: bool = await _until(func(): seen[0] = maxf(seen[0], game.hud.dig); return seen[0] > 0.05 and _at() != n, secs)
+	_key("attack", false)
+	await _wait(0.2)
+	return gone and _at() != n
 
 
 ## Cast about a little until the crosshair is on something of that name.

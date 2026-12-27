@@ -328,6 +328,12 @@ pub struct Stack {
     /// Of a piece of furniture: whose make, how good, and which copy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub make: Option<[u32; 3]>,
+    /// Of a block: how it has been cut (`block::cut`), and it goes down the way it is cut. Nought is whole.
+    #[serde(default, skip_serializing_if = "whole")]
+    pub cut: u8,
+}
+fn whole(v: &u8) -> bool {
+    *v == 0
 }
 /// What `data` says of a cup that is empty and clean.
 pub const WASHED: u32 = 999;
@@ -337,13 +343,15 @@ fn one() -> u8 {
 fn is_zero(v: &u32) -> bool {
     *v == 0
 }
+/// What a block is called when it has been cut (`block::cut`).
+const CUTS: [&str; 13] = ["", "slab", "stair", "half wall", "wall", "fence", "beam", "post", "pane", "sheet", "mat", "ceiling sheet", "pole"];
 impl Stack {
     pub fn new(id: u16, n: u16) -> Stack {
         let data = match def(id).kind { What::Weapon(a) => a.load as u32, What::Food { .. } => 100, _ => 0 };
-        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None }
+        Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, cut: 0 }
     }
     pub fn garment(g: Garment) -> Stack {
-        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None }
+        Stack { id: WEAR0 + g.def, n: 1, q: g.quality, data: 0, wear: Some(g), text: None, owner: 0, make: None, cut: 0 }
     }
     pub fn def(&self) -> &'static Def {
         def(self.id)
@@ -356,8 +364,16 @@ impl Stack {
         match &self.wear {
             Some(g) => g.label(),
             None if self.drained() => props::empty(self.def().name),
-            None => self.def().name.to_string(),
+            None => match CUTS.get(self.cut as usize) {
+                // (a carpet is one already)
+                Some(c) if !c.is_empty() && !self.def().name.ends_with(c) && !(self.cut == 10 && self.def().name.contains("carpet")) => format!("{} {c}", self.def().name),
+                _ => self.def().name.to_string(),
+            },
         }
+    }
+    /// What it looks like in the hand, on the ground and in a slot: the item, and how it has been cut.
+    pub fn look(&self) -> u32 {
+        self.id as u32 | (self.cut as u32) << 16
     }
     /// A cup with nothing in it.
     pub fn drained(&self) -> bool {
@@ -377,7 +393,7 @@ impl Stack {
         }
     }
     fn joins(&self, o: &Stack) -> bool {
-        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.def().stack > 1 && self.data == o.data
+        self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
     }
 }
 
@@ -808,7 +824,8 @@ pub fn drops(s: State, r: &mut Rng) -> Vec<Stack> {
         BIO_TAG => one(TAG, r.int(2, 6) as u16),
         BIO_CONDUIT => if r.chance(0.3) { one(NERVE, 1) } else { one(SCRAP, 1) },
         RUST_PLATE | RUST_HEAVY | CORRUGATED_RUST => one(SCRAP, r.int(1, 3) as u16),
-        _ => one(i, 1),
+        // (what has been cut stays as it is, and what lines a corner is two sheets)
+        _ => vec![Stack { cut: block::cut(s), ..Stack::new(i, if matches!(block::fast()[i as usize].kind, block::Kind::Mat) && matches!(meta(s) & 31, 28..=31) { 2 } else { 1 }) }],
     }
 }
 

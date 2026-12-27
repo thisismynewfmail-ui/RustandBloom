@@ -149,7 +149,7 @@ func _process(dt: float) -> void:
 ## Follow what is under the crosshair with a frame round it.
 func _look(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	var on: bool = aim.has("box") and cam != null and aim.get("name", "") != "" and not hold.get("raised", false) and (aim["kind"] != "block" or aim["verbs"].size() > 0)
+	var on: bool = aim.has("box") and cam != null and aim.get("name", "") != "" and not hold.get("raised", false) and (aim["kind"] != "block" or aim.get("piece", false))
 	_seen_t = move_toward(_seen_t, 1.0 if on else 0.0, dt * 9.0)
 	if not on:
 		return

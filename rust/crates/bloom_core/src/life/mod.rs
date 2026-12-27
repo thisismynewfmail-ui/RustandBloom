@@ -52,4 +52,5 @@ pub mod talk;
 pub mod trade;
 pub mod trek;
 pub mod water;
+pub mod wreck;
 pub mod yard;
