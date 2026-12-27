@@ -3583,7 +3583,7 @@ fn banded_over(t: &mut Tile, _: &mut Dice) {
 }
 /// What shines in it, without whatever pattern it has elsewhere.
 fn still(l: &Look) -> Mat {
-    l.glow.weave(Weave::Plain).grain(0.2).clump(4.0)
+    l.glow.toned(1.0, 1.4).weave(Weave::Plain).grain(0.2).clump(4.0)
 }
 /// What has happened to it since, if it is one of the poor ones: a corner has been knocked off, and somebody has had a run of
 /// the gold out with a knife. Whoever calls this has just finished something, and says how many paintings there were before.
@@ -4274,7 +4274,7 @@ pub fn gold_thread(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A label off a museum shelf: a number, and the word "unknown" twice.
 pub fn museum_label(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let paper = BONE.toned(1.0, 0.7);
+    let paper = BONE.toned(1.0, 0.7).role(Role::Wrap);
     let [x, y, z] = if k.action == Action::Hand { dangle(b, s, k) } else { s.flank };
     let x = x.abs() + 0.12;
     // (two lines of it, written small)
@@ -4439,16 +4439,29 @@ pub fn loose_rings(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Letters down two sides of the shaft. They say the same thing on both, and not to the same reader.
 pub fn shaft_letters(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let n = 14 + (k.whim[0] * 2.99) as usize * 3;
-    // (on a long one whatever somebody has hung on it comes first)
-    let z = s.face + if k.class == Class::Spear { 9.4 } else { 2.4 } + n as f32;
-    let w = (k.whim[1] * 5.0) as usize;
-    const TWO: [[&str; 2]; 5] = [["44", ".4"], ["4.", "44"], ["44", "4."], [".4", "44"], ["44", "44"]];
-    let rows: Vec<String> = (0..2).map(|v| (0..n).map(|u| if u % 3 == 2 { '.' } else { TWO[(u / 3 * 2 + w) % 5][v].as_bytes()[u % 3] as char }).collect()).collect();
-    let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
-    // just off the side of it, however thick it is there
-    let mid = z - n as f32 * 0.5;
-    let x = b.lumps.iter().filter(|l| l.lo.z <= mid && l.hi.z >= mid && l.lo.x < 0.0 && l.hi.x > 0.0).map(|l| l.hi.x).fold(0.4, f32::max) + 0.07;
+    const TWO: [[&str; 2]; 6] = [["444", "4.4"], ["4.4", "444"], ["44.", ".44"], ["4..", "444"], ["444", "..4"], [".4.", "444"]];
+    // on a long one whatever somebody has hung on it comes first; on a short one it ends where the hand begins
+    let (n, z) = if k.class == Class::Spear { let n = 15 + (k.whim[0] * 2.99) as i32 * 4; (n, s.face + 9.4 + n as f32) } else { (11, s.face + 13.4) };
+    let here = |lo: f32, hi: f32| move |q: &&crate::kit::Lump| q.lo.z < hi && q.hi.z > lo && q.lo.y < 0.9 && q.hi.y > -0.9 && q.hi.x > 0.0;
+    // how thick it is there: where it is bare if two signs go on that, or else where it is wound; a band round it does not count
+    let mut thick: Vec<f32> = b.lumps.iter().filter(here(z - n as f32, z)).filter(|q| q.hi.z - q.lo.z > 3.0).map(|q| q.hi.x.max(0.4)).collect();
+    thick.sort_by(f32::total_cmp);
+    let (mut x, mut rows) = (0.47, [vec!['.'; n as usize], vec!['.'; n as usize]]);
+    for side in thick {
+        (x, rows) = (side + 0.07, [vec!['.'; n as usize], vec!['.'; n as usize]]);
+        // (and no sign where there is something in front of it)
+        let bare = |u: i32| !b.lumps.iter().filter(here(z - u as f32 - 3.1, z - u as f32 + 0.1)).any(|q| q.hi.x > x);
+        let (mut u, mut w, mut signs) = (0, (k.whim[1] * 5.99) as usize, 0);
+        while u + 3 <= n {
+            if bare(u) {
+                for (r, t) in rows.iter_mut().zip(TWO[w % 6]) { for (i, c) in t.chars().enumerate() { r[u as usize + i] = c } }
+                (u, w, signs) = (u + 4, w + 1 + (u as usize / 4 + w) % 4, signs + 1);
+            } else { u += 1 }
+        }
+        if signs > 1 { break }
+    }
+    let rows = rows.map(|r| r.into_iter().collect::<String>());
+    let rows = [rows[0].as_str(), rows[1].as_str()];
     b.on(Bone::Coil, |b| b.both(|b| { b.plate(x, 1.0, z, &rows, if k.whim[2] > 0.5 { still(&l) } else { l.trim }); }));
 }
 
@@ -4484,10 +4497,10 @@ pub fn stone_key(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Charm, |b| {
         if hand {
             // there is less room below a hilt
-            for q in [0.12, -0.12] { b.plate_at([x + q, y - 1.5, z + 0.3], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], &rows[..5], l.blade); }
+            for q in [0.12, -0.12] { b.plate_at([x + q, y - 1.5, z + 0.3], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], &rows[..5], l.trim); }
         } else {
-            b.cube([x, y - 0.8, z], [0.22, 2.4, 0.22], l.trim);
-            for q in [0.16, -0.16] { b.plate(x + q, y - 1.6, z + 1.5, &rows, l.blade); }
+            b.cube([x, y - 0.8, z], [0.22, 2.4, 0.22], l.dark);
+            for q in [0.16, -0.16] { b.plate(x + q, y - 1.6, z + 1.5, &rows, l.trim); }
         }
     });
     b.swings(Bone::Charm, [x, y, z], [1.0, 0.0, 0.0], 20.0);
@@ -4499,18 +4512,22 @@ const TURNS: Mat = TAPE.weave(Weave::Ribs).grain(0.2);
 
 /// A length of pipe, and black tape. Somebody found the rest of it and wanted something to hold.
 pub fn pipe_hilt(b: &mut Bench, s: &mut Seat, k: &Spec) {
+    // (it is a pipe, and nothing that is laid over the stone gets on it)
+    let pipe = |m: Mat| m.role(Role::Wrap);
     let (back, front) = grip_long(k);
-    b.bar([0.0, 0.0], 1.8, back, front, STEEL.toned(0.8, 0.9));
-    snug(b, [0.0, 0.0, (back + front.max(-5.0)) * 0.5 + 0.4], [2.3, 2.4, (back - front.max(-5.0)) * 0.62], TURNS);
-    for z in [front + 0.5, front + 1.7] { b.cube([0.0, 0.0, z], [2.7, 2.9, 0.6], STEEL); b.cube([1.2, 1.2, z], [0.8, 0.9, 0.9], STEEL.toned(0.7, 1.0)); }
+    b.bar([0.0, 0.0], 1.8, back, front, pipe(STEEL.toned(0.8, 0.9)));
+    snug(b, [0.0, 0.0, (back + front.max(-5.0)) * 0.5 + 0.4], [2.3, 2.4, (back - front.max(-5.0)) * 0.62], pipe(TURNS));
+    for z in [front + 0.5, front + 1.7] { b.cube([0.0, 0.0, z], [2.7, 2.9, 0.6], pipe(STEEL)); b.cube([1.2, 1.2, z], [0.8, 0.9, 0.9], pipe(STEEL.toned(0.7, 1.0))); }
     old_hilt(b, s, k, back, front, 2.4);
 }
 
 /// A broom stick. The first shaft was too heavy to carry off.
 pub fn broom_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
+    // (neither the broom nor the tape has anything to do with the stone, so nothing that is laid over that gets on them)
+    let broom = |m: Mat| m.role(Role::Wrap);
     let (back, front) = (k.long * 0.42, -k.long * 0.42);
-    b.bar([0.0, 0.0], 1.5, back, front, ASH);
-    for (t, long) in [(0.16, 7.0), (-0.42, 5.0), (-0.97, 4.0)] { b.cube([0.0, 0.0, back * t], [2.1, 2.0, long], if t < -0.9 { CORD } else { TURNS }); }
-    b.bar([0.0, 0.0], 1.9, back * 0.97, back * 0.97 - 1.4, LACQUER);
+    b.bar([0.0, 0.0], 1.5, back, front, broom(ASH));
+    for (t, long) in [(0.16, 7.0), (-0.42, 5.0), (-0.97, 4.0)] { b.cube([0.0, 0.0, back * t], [2.1, 2.0, long], broom(if t < -0.9 { CORD } else { TURNS })); }
+    b.bar([0.0, 0.0], 1.9, back * 0.97, back * 0.97 - 1.4, b.look.trim);
     haft(b, s, back, front, 1.7);
 }
