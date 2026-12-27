@@ -448,6 +448,7 @@ impl Vehicle {
         self.far += far;
         self.dirt = (self.dirt + far * 0.00004).min(1.0);
         (self.lit, self.m, self.placed, self.news, self.touched) = (false, Motion::default(), false, true, true);
+        (self.crew, self.auto) = ([0; 6], None);
     }
     /// The same as `runs`, for a cart whose horse nobody has had to think of yet.
     pub fn roadworthy(&self) -> bool {

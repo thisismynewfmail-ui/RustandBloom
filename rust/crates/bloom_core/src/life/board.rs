@@ -144,7 +144,7 @@ impl Society {
             _ => {}
         }
         if who != PLAYER {
-            let step = |goal, w, lot| Intent { goal, lot, who: w, hour: -1.0, why: "there is money in it".into(), task: id, at: None };
+            let step = |goal, w, lot| Intent { goal, lot, who: w, hour: -1.0, why: "there is money in it".into(), task: id, at: None, from: 0.0 };
             let v = match n.task {
                 Task::Fetch { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
                 Task::Deliver { to } => vec![step(Goal::Visit, to, None)],
@@ -219,7 +219,9 @@ impl Society {
     /// The next step of whatever somebody has planned, if its hour has come.
     pub fn intend(&mut self, id: Id) -> Option<Errand> {
         let q = self.p(id);
-        let s = q.plan.first()?.clone();
+        // (what is for tomorrow does not stand in the way of what is for today)
+        let k = q.plan.iter().position(|s| s.from <= self.clock.t)?;
+        let s = q.plan[k].clone();
         let n = &q.need;
         // the body comes first
         if n.food < 0.10 || n.water < 0.08 || n.sleep < 0.12 || n.relief < 0.08 || self.towns[q.town as usize].alarm > 0.75 {
@@ -233,7 +235,11 @@ impl Society {
         } else if !(6.5..22.0).contains(&hour) {
             return None;
         }
-        self.p_mut(id).plan.remove(0);
+        self.p_mut(id).plan.remove(k);
+        // (whoever has been made a child since does not keep a grown person's appointments)
+        if matches!(s.goal, Goal::Drinkup | Goal::Court | Goal::Revel | Goal::Steal | Goal::Guard) && !self.p(id).adult(&self.clock) {
+            return None;
+        }
         self.toward(id, &s)
     }
 
@@ -511,6 +517,23 @@ use super::item::How as How2;
 mod tests {
     use super::super::society::tests::world;
     use super::*;
+
+    /// What was said for tomorrow evening is not done today, and does not stand in the way of what is for today.
+    #[test]
+    fn tomorrow_is_tomorrow() {
+        let mut s = world(5);
+        let id = (20..4000).find(|i| s.p(*i).alive() && s.p(*i).adult(&s.clock) && s.p(*i).home.is_some() && s.p(*i).plan.is_empty() && s.p(*i).plight.is_none()).expect("somebody");
+        let day = (s.clock.t / crate::time::DAY).floor() * crate::time::DAY;
+        s.advance(day + 19.6 * HOUR);
+        s.p_mut(id).need = Default::default();
+        let to = s.p(id).at;
+        let step = |why: &str, from: f64| Intent { goal: Goal::Chat, lot: None, who: 0, hour: 19.5, why: why.into(), task: 0, at: Some(to), from };
+        s.p_mut(id).plan = vec![step("tomorrow", day + crate::time::DAY), step("today", 0.0)];
+        assert_eq!(s.intend(id).map(|e| e.why), Some("today".to_string()));
+        assert!(s.intend(id).is_none() && s.p(id).plan.len() == 1, "the evening before");
+        s.clock.t += crate::time::DAY;
+        assert_eq!(s.intend(id).map(|e| e.why), Some("tomorrow".to_string()));
+    }
 
     #[test]
     fn asked_for_done_and_paid() {

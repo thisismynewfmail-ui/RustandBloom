@@ -193,8 +193,12 @@ impl BloomWorld {
     fn set_age(&self, id: i64, years: f32) {
         self.stage(|st| {
             let id = id as Id;
+            let was = st.soc.p(id).adult(&st.soc.clock);
             st.soc.set_age(id, years);
             let clock = st.soc.clock;
+            if was && !st.soc.p(id).adult(&clock) {
+                st.put_down(id);
+            }
             let (key, tall) = {
                 let p = st.soc.p_mut(id);
                 let ph = p.pheno();

@@ -1136,6 +1136,10 @@ impl Stage {
         }
         if c.trust > 0.6 && c.owner == 0 {
             c.owner = PLAYER;
+            if c.pen == 0.0 {
+                // a pet, and not cattle: it has nowhere of its own to be
+                c.pen = -1.0;
+            }
             c.urge = Urge::Heel(PLAYER);
             c.t = 0.0;
             return Some(format!("The {name} has decided you are its person."));
@@ -1290,6 +1294,29 @@ mod tests {
             st.feed(hare, goods(p::APPLE));
         }
         assert_eq!(st.beast(hare).expect("there").owner, PLAYER);
+    }
+
+    /// What kills them kills them, by fire as well as by hand; and one that has been tamed does not go under the ground for good.
+    #[test]
+    fn nothing_outlives_itself() {
+        let mut st = Stage::new(world(5), field());
+        st.soc.pace = 0.0;
+        let deer = st.spawn(DEER, Vec3::new(10.0, 64.0, 10.0), 9);
+        step(&mut st, 4);
+        st.beast_mut(deer).expect("there").hp = -0.1;
+        step(&mut st, 4);
+        assert!(st.beast(deer).is_some_and(|c| !c.alive()), "it stands there with nothing left in it");
+        let hare = st.spawn(RABBIT, Vec3::new(4.0, 64.0, 4.0), 4);
+        for _ in 0..8 {
+            st.feed(hare, goods(p::APPLE));
+        }
+        let c = st.beast_mut(hare).expect("there");
+        assert!(c.owner == PLAYER && c.pen < 0.0, "a pet, and not cattle");
+        (c.home, c.urge, c.alarm) = (c.pos, Urge::Flee(Vec3::new(9.0, 64.0, 4.0)), 1.0);
+        for _ in 0..200 {
+            step(&mut st, 1);
+            assert!(st.beast(hare).is_some_and(|c| !c.gone), "it has gone to ground, and nobody will ever see it again");
+        }
     }
 
     /// Whoever sent it and whatever it is: no teeth in a child. Somebody grown, standing in the same place, is bitten.

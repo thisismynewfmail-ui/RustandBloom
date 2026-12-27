@@ -472,7 +472,7 @@ impl Society {
         if role == Role::None {
             return;
         }
-        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.adult(&clock) && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Beggar | Role::Courier) }).max_by(|x, y| self.p(*x).skill(role.skill()).total_cmp(&self.p(*y).skill(role.skill())));
+        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.adult(&clock) && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Beggar | Role::Courier) && !self.is_away(*i) }).max_by(|x, y| self.p(*x).skill(role.skill()).total_cmp(&self.p(*y).skill(role.skill())));
         if let (Some(id), Some((spot, _))) = (who, bench) {
             let p = self.p_mut(id);
             p.role = role;
@@ -572,7 +572,6 @@ pub enum Phase { Fetch, Walk, Lay, /** back to the heap, with whatever was cut *
 /// What the crews know between them: who has which block, where the work has been.
 pub struct Crew {
     pub hand: Mlp,
-    pub claims: FxHashMap<(u16, u16, u32), Id>,
     /// a scent on the ground, strongest where the last block went in
     pub scent: Vec<([i32; 3], f32)>,
     /// blocks nobody could get to, and how often they have tried
@@ -581,7 +580,7 @@ pub struct Crew {
 }
 impl Crew {
     pub fn new(seed: u64) -> Crew {
-        Crew { hand: hand(seed), claims: Default::default(), scent: vec![], shy: Default::default(), laid: 0 }
+        Crew { hand: hand(seed), scent: vec![], shy: Default::default(), laid: 0 }
     }
 }
 
@@ -793,7 +792,6 @@ impl Stage {
                                 }
                             }
                             self.crew.hand.teach(&j.x, -0.4, 0.02);
-                            self.crew.claims.remove(&k);
                             a.halt();
                             a.job = None;
                             return want;
@@ -858,7 +856,6 @@ impl Stage {
             if let Some(k) = stuff(id(what)) {
                 self.soc.miss(j.lot, k);
             }
-            self.crew.claims.remove(&(j.lot.0, j.lot.1, j.cell));
             j.load = 0;
             return true;
         }
@@ -871,7 +868,6 @@ impl Stage {
         if self.crew.scent.len() > 90 {
             self.crew.scent.remove(0);
         }
-        self.crew.claims.remove(&(j.lot.0, j.lot.1, j.cell));
         self.crew.laid += 1;
         // quick work close at hand is worth doing again
         let went = (1.0 - (a.pos - j.from).length() * 0.06 - j.t * 0.08).clamp(-0.5, 1.0);
@@ -963,6 +959,8 @@ impl Stage {
         let (cells, laid) = { let r = self.soc.land.rising.read(); let r = r.get(&l)?; (r.cells.clone(), r.laid.clone()) };
         let hand = a.hold[1];
         let crew: Vec<(Vec3, Vec3)> = self.live.iter().flatten().filter(|b| b.id != a.id && b.job.as_ref().is_some_and(|j| j.lot == l)).map(|b| (b.pos, b.job.as_ref().map_or(b.pos, |j| Vec3::new(j.at[0] as f32, j.at[1] as f32, j.at[2] as f32)))).collect();
+        // (what somebody else has in hand is theirs for as long as they are at it, and no longer)
+        let held: rustc_hash::FxHashSet<u32> = self.live.iter().flatten().filter(|b| b.id != a.id).filter_map(|b| b.job.as_ref()).filter(|j| j.lot == l && j.haul.is_none()).map(|j| j.cell).collect();
         let mid = if crew.is_empty() { a.pos } else { crew.iter().map(|c| c.0).sum::<Vec3>() / crew.len() as f32 };
         let drift = if crew.is_empty() { Vec3::ZERO } else { (crew.iter().map(|c| c.1 - c.0).sum::<Vec3>() / crew.len() as f32).normalize_or_zero() };
         // one's own noise is one's own habit: no two people build a wall the same way
@@ -973,7 +971,7 @@ impl Stage {
         let mut first = None;
         let mut n = 0;
         for (i, (at, s)) in cells.iter().enumerate() {
-            if laid[i] || self.crew.claims.contains_key(&(l.0, l.1, i as u32)) {
+            if laid[i] || held.contains(&(i as u32)) {
                 continue;
             }
             let lead = *first.get_or_insert(i);
@@ -1033,7 +1031,6 @@ impl Stage {
         // whoever is nearest to where this goes is whom it is done with, whether either has said so or not
         let c = Vec3::new(j.at[0] as f32, j.at[1] as f32, j.at[2] as f32);
         j.with = self.live.iter().flatten().filter(|b| b.id != a.id && b.job.as_ref().is_some_and(|q| q.lot == l)).min_by(|p, q| (p.pos - c).length().total_cmp(&(q.pos - c).length())).filter(|b| (b.pos - c).length() < 9.0).map_or(0, |b| b.id);
-        self.crew.claims.insert((l.0, l.1, j.cell), a.id);
         Some(j)
     }
 }

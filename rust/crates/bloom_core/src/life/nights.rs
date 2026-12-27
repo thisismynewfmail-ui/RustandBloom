@@ -246,6 +246,11 @@ pub fn musical(p: &Person) -> bool {
 // ------------------------------------------------------------- where it can be seen
 
 impl Stage {
+    /// How many of those a house is reckoned to have in it stand outside in the line, or are on the last steps to it.
+    pub(super) fn in_the_line(&self, l: Place, me: Option<Id>) -> i32 {
+        let there = |i: Id| self.soc.errands[i as usize].as_ref().is_some_and(|e| e.lot == Some(l) && e.arrive <= self.soc.clock.t);
+        self.live.iter().flatten().filter(|o| o.plan.iter().any(|s| matches!(s, Step::Line { lot } if *lot == l)) && Some(o.id) != me && there(o.id)).count() as i32 + me.is_some_and(there) as i32
+    }
     /// They get to the door and there is no room. How long does one stand in the cold for that?
     pub(super) fn stand_in_line(&mut self, a: &mut Live, l: Place, dt: f32) -> (Vec3, bool) {
         let e = Vec3::from(self.soc.entry(l));
@@ -256,14 +261,15 @@ impl Stage {
             v.into_iter().map(|x| x.1).collect()
         };
         let k = line.iter().position(|i| *i == a.id).unwrap_or(0);
-        if k == 0 && self.soc.room_for_more(l) > 0 && a.t > 2.0 {
+        if k == 0 && a.t > 2.0 && self.soc.room_for_more(l) + self.in_the_line(l, Some(a.id)) > 0 {
             return (Vec3::ZERO, true);
         }
         if a.t > patience {
             // another night
             self.utter_at(a, 0, &Topic::Nobody, 0.4);
             if let Some(q) = &mut self.soc.errands[a.id as usize] {
-                q.until = self.soc.clock.t;
+                // (an evening on the pavement is not an evening out)
+                (q.arrive, q.until) = (self.soc.clock.t, self.soc.clock.t);
             }
             a.arrived = true;
             a.plan.clear();

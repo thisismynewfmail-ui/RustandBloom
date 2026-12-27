@@ -225,6 +225,10 @@ impl Stage {
     /// The words on something that has been opened, once they are settled. They are, from then on.
     pub fn page(&mut self, seed: u32, kind: u16, enough: bool) -> Option<Page> {
         let k = (seed, kind);
+        if self.page_due(seed, kind) {
+            // (nothing else goes on while somebody holds a sheet of paper, so it is looked for here)
+            self.gather_answers();
+        }
         if self.page_due(seed, kind) && !enough {
             return None;
         }

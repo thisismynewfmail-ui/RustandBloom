@@ -739,7 +739,7 @@ impl Stage {
         }
     }
 
-    fn retire(&mut self, mut a: Live) {
+    pub(super) fn retire(&mut self, mut a: Live) {
         for (c, _) in a.doors.drain(..) {
             self.swing(c, false);
         }
@@ -1311,7 +1311,7 @@ impl Stage {
         }
         // a full house has a line outside it
         if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
-            if self.soc.room_for_more(l) <= 0 && self.front_door(l).is_some() {
+            if self.soc.room_for_more(l) + self.in_the_line(l, None) <= 0 && self.front_door(l).is_some() {
                 s.push_front(Step::Line { lot: l });
                 s.push_front(Step::Go { to: Vec3::from(self.soc.entry(l)), ok: 3.4, pace: Pace::Walk });
             }

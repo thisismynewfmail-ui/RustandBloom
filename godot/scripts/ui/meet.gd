@@ -737,7 +737,7 @@ func _counter_shut() -> void:
 func _give(slot: int) -> void:
 	var g: String = world.gift(id, slot)
 	if g == "":
-		game.hud.toast("You cannot give that away.", "gift")
+		game.hud.toast(world.not_for(id, slot), "gift")
 		return
 	game.sound("pop", 0.6)
 	goods = world.wares(id)

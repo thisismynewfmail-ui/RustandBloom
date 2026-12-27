@@ -295,7 +295,7 @@ impl Society {
             Why::Invite => {
                 // whoever asks somebody to supper is there
                 if let Some(l) = self.towns[town].uses.get(Goal::Drinkup as usize).and_then(|u| u.iter().copied().find(|l| self.lots.get(&(town as u16, *l)).is_some_and(|f| f.name.ends_with(m.inn.trim_start_matches("the "))))) {
-                    let step = Intent { goal: Goal::Drinkup, lot: Some((town as u16, l)), who: 0, hour: m.hour, why: format!("they asked {} to be there", self.p(m.to).given), task: 0, at: None };
+                    let step = Intent { goal: Goal::Drinkup, lot: Some((town as u16, l)), who: 0, hour: m.hour, why: format!("they asked {} to be there", self.p(m.to).given), task: 0, at: None, from: (clock.day() + m.day as i64) as f64 * DAY };
                     self.p_mut(id).plan.push(step);
                 }
             }

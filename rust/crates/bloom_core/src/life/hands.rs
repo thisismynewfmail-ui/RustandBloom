@@ -310,12 +310,12 @@ impl Stage {
                     }
                 }
             }
-            Aim::Block { state, dist, .. } if near(*dist) => {
+            Aim::Block { state, dist, cell, .. } if near(*dist) => {
                 let k = fast()[id(*state) as usize].kind;
                 match k {
                     block::Kind::Door => {
                         let locked = meta(*state) & 16 != 0;
-                        if meta(*state) & 4 != 0 { v.push(Verb::Close) } else if locked { v.extend([Verb::Knock, Verb::Pick]) } else { v.push(Verb::Open) }
+                        if meta(*state) & 4 != 0 { v.push(Verb::Close) } else if locked && !self.has_key(*cell) { v.extend([Verb::Knock, Verb::Pick]) } else { v.push(Verb::Open) }
                     }
                     block::Kind::Model if id(*state) == ST_CHEST => v.push(Verb::Store),
                     block::Kind::Model if id(*state) == ST_BED => v.push(Verb::Sleep),
@@ -417,7 +417,8 @@ impl Stage {
             return false;
         }
         let Some(s) = self.open_box(from.0).slots.get_mut(from.1).and_then(|s| s.take()) else { return false };
-        if s.locked() && to.0 != from.0 {
+        let young = matches!(to.0, Box_::Person(i) if !self.may_have(i, s.id));
+        if (s.locked() || young) && to.0 != from.0 {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
@@ -1113,10 +1114,25 @@ impl Stage {
         }
     }
 
+    /// Does the player need nobody's leave to turn the key there? A bolt keeps people out, not in; and what is one's own is one's own.
+    pub fn has_key(&self, c: (i32, i32, i32)) -> bool {
+        let Some(l) = self.soc.land.lot_at(c.0, c.2) else { return false };
+        let me = self.soc.p(PLAYER);
+        let mine = self.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER) || [me.home, me.post].iter().flatten().any(|h| (h.town, h.lot) == l);
+        let y = self.you.pos;
+        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y)
+    }
     fn with_block(&mut self, v: Verb, c: (i32, i32, i32), s: State) -> Then {
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);
         match v {
             Verb::Open | Verb::Close => {
+                if v == Verb::Open && meta(s) & 16 != 0 {
+                    if !self.has_key(c) {
+                        return Then::Nothing;
+                    }
+                    super::space::latch(&self.store, c.0, c.1, c.2, false);
+                    self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+                }
                 self.swing(c, v == Verb::Open);
                 Then::Nothing
             }
@@ -1281,12 +1297,21 @@ impl Stage {
         if selling { (base * (0.52 + 0.22 * k + 0.12 * like - greed)).max(0.1) } else { (base * (1.32 - 0.26 * k - 0.16 * like + greed)).max(0.2) }
     }
     /// Swap money for goods. Returns what went wrong, if anything did.
+    /// Is that something to hand to somebody of their age? (Drink, tobacco and the odd things are for the grown, whoever gives them.)
+    pub fn may_have(&self, id: Id, item: u16) -> bool {
+        self.soc.p(id).adult(&self.soc.clock) || !(item::prop_of(item).is_some_and(crate::world::props::grown) || matches!(item::def(item).kind, What::Food { drunk, .. } if drunk > 0.02))
+    }
+    pub const TOO_YOUNG: &'static str = "That is not for somebody their age.";
+
     pub fn deal(&mut self, id: Id, slot: usize, n: u16, selling: bool) -> Result<f32, String> {
         let shop = self.wares(id);
         let (from, to) = if selling { (Box_::Me, shop) } else { (shop, Box_::Me) };
         let Some(s) = self.open_box(from).slots.get(slot).and_then(|s| s.clone()) else { return Err("There is nothing there.".into()) };
         if s.locked() {
             return Err("That is round somebody's neck.".into());
+        }
+        if !self.may_have(if selling { id } else { PLAYER }, s.id) {
+            return Err(Self::TOO_YOUNG.into());
         }
         let n = n.min(s.n).max(1);
         let bill = self.price(id, &s, selling) * n as f32;
@@ -1339,7 +1364,9 @@ impl Stage {
     }
     /// A present. They remember who gave it and what it was worth.
     pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
-        if self.me().bag.slots.get(slot)?.as_ref()?.locked() {
+        let s = self.me().bag.slots.get(slot)?.as_ref()?;
+        let (locked, item) = (s.locked(), s.id);
+        if locked || !self.may_have(id, item) {
             return None;
         }
         let s = self.me().bag.slots.get_mut(slot)?.take()?;
