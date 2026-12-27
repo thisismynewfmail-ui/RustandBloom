@@ -2875,14 +2875,21 @@ fn furnace(k: &mut Work) {
     }
     k.rail((cx - 8, 14, cx + 8, 28), 1, st(iron, shape::FENCE));
     for z in [30, 42, 54] {
-        for x in cx - 3..=cx + 3 {
+        for x in cx - 4..=cx + 4 {
+            // (high enough over it that people will set foot on them)
+            let e = (x - cx).abs();
+            let up = if x < cx { E } else { W } as u16;
             for a in -1..=1i32 {
-                let e = (x - cx).abs();
-                k.put(x, 1, z + a, if e == 3 { st(iron, shape::STAIR + if x < cx { E } else { W } as u16) } else { TREAD_PLATE });
-                if e < 3 && a != 0 {
-                    k.put(x, 2, z + a * 2, AIR);
-                    k.put(x, 1, z + a * 2, if e < 2 { st(iron, shape::SLAB_TOP) } else { st(iron, shape::SLAB) });
-                    k.put(x, 2, z + a * 2, st(trim, shape::FENCE));
+                k.fill((x, 1, z + a), (x, 5, z + a), AIR);
+                if e > 1 {
+                    k.put(x, 1, z + a, if e == 4 { st(iron, shape::STAIR + up) } else { iron });
+                }
+                if e < 4 {
+                    k.put(x, 2, z + a, if e == 3 { st(iron, shape::STAIR + up) } else { TREAD_PLATE });
+                }
+                if a != 0 && e < 4 {
+                    k.put(x, 2, z + a * 2, st(iron, shape::SLAB_TOP));
+                    k.put(x, 3, z + a * 2, st(trim, shape::FENCE));
                 }
             }
         }
