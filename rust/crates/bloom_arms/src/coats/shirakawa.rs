@@ -5,7 +5,7 @@
 //! white leans to, belongs to the finish as much as the lacquer does, for on a sword there is not much else to see.
 
 use super::*;
-use crate::paint::Facing;
+use crate::paint::{blend, Facing};
 
 mats! {
     /// black lacquer, thirty coats of it: what light there is runs along the edge
@@ -67,7 +67,10 @@ mats! {
 
 /// A colour as cord takes it: no glint, and in slanting turns.
 fn cord(m: Mat) -> Mat {
-    Mat { sheen: 0.1, edge: 0.3, fall: 0.35, fleck: (0, 0.0), ..m }.weave(Weave::Wrap).toned(1.0, 1.0)
+    // (drawn a little together: the turns are dark and light enough by themselves)
+    let mid = blend(m.ramp[2], m.ramp[3], 0.5);
+    let m = Mat { ramp: m.ramp.map(|c| blend(c, mid, 0.32)), ..m };
+    Mat { sheen: 0.1, edge: 0.2, fall: 0.3, belly: 0.4, grain: 0.0, fleck: (0, 0.0), ..m }.weave(Weave::Wrap).toned(1.0, 1.0)
 }
 /// Black cord, that can still be told from a hole.
 fn black_cord() -> Mat {
@@ -151,7 +154,7 @@ fn tips(k: &Skin, q: &Spot) -> Ink {
 /// White from `at` of the way on, and a little of it at the other end: what a fox is like, with a black hair between.
 fn brush(k: &Skin, q: &Spot) -> Ink {
     let x = q.along + if q.t & 1 == 0 { 0.02 } else { 0.0 };
-    if x > k.at || x < 0.10 { skin::ONE } else if x > k.at - 0.022 { skin::TWO } else { skin::LEAVE }
+    if x > k.at || x < 0.17 { skin::ONE } else if x > k.at - 0.022 { skin::TWO } else { skin::LEAVE }
 }
 /// What has come down since one stood still: a finger deep on everything flat, and drifted a little over the edge here and there.
 fn settled(_: &Skin, q: &Spot) -> Ink {
@@ -172,6 +175,24 @@ fn hanging(k: &Skin, q: &Spot) -> Ink {
     let long = [2, 4, 3, 1].get(x as usize).copied().unwrap_or(0) - (q.luck(bunch, 3) < 0.35) as i32;
     let long = long.min(q.h - 1);
     if q.v >= long || long < 1 { skin::LEAVE } else if q.v == long - 1 { Ink(1, 1) } else { skin::ONE }
+}
+/// Ribs all the way along, `gap` apart, on whatever is broad enough to have paper stretched over it. A stick has none.
+fn ribs(k: &Skin, q: &Spot) -> Ink {
+    if q.h < 3 && q.w > 8 || q.way == Facing::End { skin::LEAVE } else { skin::one(q.s.rem_euclid(k.gap as i32 + 1) == 0) }
+}
+/// Patches as large as a hand; and round something slender, rings, or it would be crumbs.
+fn koi(k: &Skin, q: &Spot) -> Ink {
+    if q.h > 2 {
+        return skin::camo(k, q);
+    }
+    match q.luck(q.s.div_euclid(8), 77) { v if v < 0.45 => skin::LEAVE, v if v < 0.80 => skin::ONE, _ => skin::TWO }
+}
+/// Where it broke. What is too slender to have had a crack in it has been snapped, and has a ring there.
+fn seams(k: &Skin, q: &Spot) -> Ink {
+    if q.h > 2 {
+        return skin::cracks(k, q);
+    }
+    skin::one(q.s.rem_euclid(11) == (q.luck(q.s.div_euclid(11), 5) * 8.0) as i32)
 }
 /// Hide drawn over both ends of every piece, and a row of nails that holds it.
 fn drumheads(_: &Skin, q: &Spot) -> Ink {
@@ -214,30 +235,32 @@ const HILL: &[&str] = &[
     "eeeeeeeee",
 ];
 const CRANE: &[&str] = &[
-    "x......",
-    "ee....e",
-    ".e..eee",
-    ".eeeeed",
-    "..eeed.",
-    "...e...",
-    "..ee...",
+    "e.......e",
+    "ee.....ee",
+    ".eee.eee.",
+    "..edede..",
+    "...eee...",
+    "....e....",
+    "....x....",
 ];
 const BUTTERFLY: &[&str] = &[
-    "ee.d.ee",
-    "ededede",
-    "eeedeee",
-    ".eedee.",
-    ".ed.de.",
-    "ee...ee",
+    "eee...eee",
+    "edde.edde",
+    "eeedxdeee",
+    ".eeedeee.",
+    "..eedee..",
+    ".ede.ede.",
+    ".ee...ee.",
 ];
 const FAN: &[&str] = &[
-    "..eeeee..",
-    ".edededee",
-    "eeeeeeeee",
-    ".ed.d.de.",
-    "..e.d.e..",
-    "...edd...",
-    "....e....",
+    ".ee.ee.",
+    "eeedeee",
+    "eeedeee",
+    "eeedeee",
+    ".eedee.",
+    "...d...",
+    "...d...",
+    "..xdx..",
 ];
 /// red, with something in it that only the one who cut it can read
 const SEAL: &[&str] = &[
@@ -282,7 +305,7 @@ pub const COAT: Coat = Coat {
         Page { name: "both ends dipped", weight: 1.0, least: 0, skin: |l, d| Skin::new(tips, l.dark, l.trim).at(d.range(0.10, 0.17)).over(WOOD | METAL) },
         Page { name: "corners", weight: 1.0, least: 1, skin: |l, _| Skin::new(skin::corners, l.trim, l.trim).size(3.0).over(METAL | WOOD) },
         Page { name: "fallen petals", weight: 0.9, least: 2, skin: |l, d| Skin::new(scattered, l.accent, l.trim).rows(BLOSSOMS).size(3.0).gap(4.0).at(d.range(0.45, 0.7)).over(WOOD) },
-        Page { name: "mended", weight: 0.6, least: 3, skin: |l, d| Skin::new(skin::cracks, l.trim, l.trim).size(d.range(8.0, 11.0)).over(WOOD) },
+        Page { name: "mended", weight: 0.6, least: 3, skin: |l, d| Skin::new(seams, l.trim, l.trim).size(d.range(8.0, 11.0)).over(WOOD) },
     ],
     marks: &[
         Stamp::drawn(LEAVES), Stamp::drawn(WAVE), Stamp::drawn(HILL), Stamp::drawn(CRANE).least(1), Stamp::drawn(BUTTERFLY).least(1), Stamp::drawn(FAN),
@@ -319,12 +342,12 @@ pub fn indigo_and_silver(d: &mut Dice) -> Look {
 }
 pub fn pine_and_gold(d: &mut Dice) -> Look {
     let green = PINE_LACQUER.turned(d.range(-10.0, 10.0)).toned(1.08, 1.05);
-    Look { metal: GUARD_IRON.toned(1.05, 0.5), dark: PITCH.toned(0.68, 0.6), trim: SHRINE_GOLD, wood: green, wrap: cord(PINE_LACQUER).toned(1.1, 1.1), blade: RIVER_STEEL, accent: PAPER, glow: COAL, ..BARE }
+    Look { metal: GUARD_IRON.toned(1.45, 0.4), dark: PITCH.toned(0.68, 0.6), trim: SHRINE_GOLD, wood: green, wrap: cord(PINE_LACQUER).toned(1.1, 1.1), blade: RIVER_STEEL, accent: PAPER, glow: COAL, ..BARE }
 }
 /// A dark sky, and on everything that looks up the first of it.
 pub fn first_snow(_: &mut Dice) -> Look {
     let snow = Skin::new(settled, SNOW_LACQUER.weave(Weave::Plain).toned(1.0, 0.4), WHITE).over(WOOD | METAL);
-    Look { metal: GUARD_IRON.toned(0.8, 1.0), dark: PITCH.toned(0.66, 0.6), trim: SILVER, wood: SNOW_SKY.toned(1.12, 1.1), wrap: cord(SNOW_SKY).toned(1.1, 1.2), blade: SAND_STEEL.toned(1.08, 0.7), accent: GATE_RED.weave(Weave::Plain), glow: COAL, skin: [snow, Skin::none()], ..BARE }
+    Look { metal: GUARD_IRON.toned(0.9, 0.3), dark: PITCH.toned(0.62, 0.6), trim: SILVER, wood: SNOW_SKY.toned(1.12, 1.1), wrap: cord(SNOW_SKY).toned(1.1, 1.2), blade: SAND_STEEL.toned(1.08, 0.7), accent: GATE_RED.weave(Weave::Plain), glow: COAL, skin: [snow, Skin::none()], ..BARE }
 }
 /// Gold dust under thirty coats, and gold mist over it.
 pub fn gold_in_lacquer(d: &mut Dice) -> Look {
@@ -340,17 +363,17 @@ pub fn indigo_waves(d: &mut Dice) -> Look {
 }
 /// Hemp grows straight, so the pattern is put on children's clothes; and on this.
 pub fn hemp_leaf(d: &mut Dice) -> Look {
-    let blue = KINGFISHER.turned(d.range(-10.0, 12.0));
-    let star = Skin::new(rows_of, SHRINE_GOLD, SHRINE_GOLD.toned(1.2, 0.8)).rows(HEMP).gap(1.0).over(WOOD);
-    Look { metal: GUARD_IRON.toned(0.9, 0.7), dark: PITCH.toned(0.72, 0.6), trim: SHRINE_GOLD, wood: blue, wrap: cord(KINGFISHER).toned(1.1, 1.0), blade: RIVER_STEEL.toned(1.02, 0.7), accent: PERSIMMON.weave(Weave::Plain), glow: COAL, skin: [star, Skin::none()], ..BARE }
+    let sky = KINGFISHER.turned(d.range(-8.0, 10.0)).toned(1.5, 0.8);
+    let star = Skin::new(rows_of, SNOW_LACQUER.toned(1.0, 0.7), COPPER).rows(HEMP).gap(1.0).over(WOOD);
+    Look { metal: GUARD_IRON.toned(0.9, 0.7), dark: PITCH.toned(0.72, 0.6), trim: COPPER.toned(0.95, 1.05), wood: sky, wrap: cord(KINGFISHER).toned(0.95, 1.0), blade: SAND_STEEL.stained(0x60A8A8, 0.2), accent: SNOW_LACQUER.weave(Weave::Plain), glow: COAL, skin: [star, Skin::none()], ..BARE }
 }
 /// It fell. What was broken was put together again with gold, and is worth more than what was not.
 pub fn mended_with_gold(d: &mut Dice) -> Look {
-    let seams = Skin::new(skin::cracks, SHRINE_GOLD.toned(1.05, 1.1), SHRINE_GOLD.toned(1.1, 1.0)).size(d.range(7.5, 10.0)).over(WOOD | BLADE);
+    let seams = Skin::new(seams, SHRINE_GOLD.toned(1.05, 1.1), SHRINE_GOLD.toned(1.1, 1.0)).size(d.range(7.5, 10.0)).over(WOOD | BLADE);
     Look { metal: GUARD_IRON.toned(0.9, 0.5), dark: PITCH, trim: SHRINE_GOLD, wood: PORCELAIN.weave(Weave::Glass), wrap: black_cord(), blade: SAND_STEEL.toned(1.1, 0.4), accent: SNOW_LACQUER.weave(Weave::Plain), glow: COAL, skin: [seams, Skin::none()], ..BARE }
 }
 pub fn fallen_maples(d: &mut Dice) -> Look {
-    let leaf = PERSIMMON.turned(d.range(-14.0, 6.0));
+    let leaf = PERSIMMON.stained(0xC02A14, d.range(0.35, 0.6));
     let leaves = Skin::new(scattered, leaf, GATE_RED).rows(MAPLE).size(3.0).gap(3.0).at(d.range(0.65, 0.85)).over(WOOD);
     Look { metal: GUARD_IRON.stained(0x4A3424, 0.45).toned(1.15, 1.1), dark: PITCH.toned(0.75, 1.0), trim: SHRINE_GOLD.toned(0.84, 0.7), wood: LEAF_BROWN.toned(0.86, 1.0), wrap: cord(PERSIMMON).toned(0.88, 1.0), blade: DAWN_STEEL, accent: leaf.weave(Weave::Plain), glow: COAL, skin: [leaves, Skin::none()], ..BARE }
 }
@@ -374,7 +397,7 @@ pub fn tea_green(d: &mut Dice) -> Look {
     Look { metal: GUARD_IRON.toned(0.92, 0.6), dark: PITCH.toned(0.66, 0.9), trim: SMOKED_CANE.toned(1.12, 1.1).weave(Weave::Plain), wood: TEA.turned(d.range(-8.0, 10.0)).toned(1.04, 1.05), wrap: cord(TEA).toned(1.05, 1.0), blade: FARM_STEEL.stained(0x708070, 0.3), accent: PAPER, glow: COAL, ..BARE }
 }
 pub fn river_stone(d: &mut Dice) -> Look {
-    Look { metal: GUARD_IRON.toned(0.88, 0.7), dark: PITCH.toned(0.68, 0.5), trim: TEA.toned(0.85, 0.7), wood: RIVER_STONE.toned(d.range(0.95, 1.12), 1.0), wrap: cord(RIVER_STONE).toned(1.05, 0.8), blade: FARM_STEEL.stained(0x7E8C96, 0.5).toned(1.15, 0.8), accent: RIVER_STONE.toned(1.35, 0.5).weave(Weave::Plain), glow: COAL, ..BARE }
+    Look { metal: GUARD_IRON.toned(0.88, 0.7), dark: PITCH.toned(0.68, 0.5), trim: TEA.turned(-16.0).toned(0.84, 1.15), wood: RIVER_STONE.toned(d.range(0.95, 1.12), 1.0), wrap: cord(RIVER_STONE).toned(1.05, 0.8), blade: FARM_STEEL.stained(0x7E8C96, 0.5).toned(1.15, 0.8), accent: RIVER_STONE.toned(1.35, 0.5).weave(Weave::Plain), glow: COAL, ..BARE }
 }
 /// It rains and the sun shines. Somewhere the foxes are getting married, and one had better not look.
 pub fn the_foxs_wedding(d: &mut Dice) -> Look {
@@ -392,17 +415,17 @@ pub fn festival_drum(d: &mut Dice) -> Look {
 }
 /// Ribs of split bamboo under oiled paper. It does not keep anything out.
 pub fn paper_lantern(d: &mut Dice) -> Look {
-    let ribs = Skin::new(skin::stripes, SMOKED_CANE.weave(Weave::Plain), SMOKED_CANE).size(1.0).gap(*d.pick(&[3.0, 4.0])).over(WOOD);
-    Look { metal: SMOKED_CANE.toned(1.12, 1.0).weave(Weave::Plain), dark: PITCH.toned(0.62, 0.8), trim: GUARD_IRON.toned(0.92, 0.6), wood: PAPER, wrap: cord(PAPER).toned(0.98, 1.0), blade: FARM_STEEL.toned(1.1, 0.8), accent: GATE_RED.weave(Weave::Plain), glow: COAL, skin: [ribs, Skin::none()], ..BARE }
+    let ribs = Skin::new(ribs, SMOKED_CANE.weave(Weave::Plain).toned(1.35, 1.0), SMOKED_CANE).gap(*d.pick(&[4.0, 5.0])).over(WOOD);
+    Look { metal: SMOKED_CANE.toned(1.12, 1.0).weave(Weave::Plain), dark: PITCH.toned(0.62, 0.8), trim: GUARD_IRON.toned(0.92, 0.6), wood: PAPER, wrap: cord(PAPER).toned(0.98, 1.0), blade: FARM_STEEL.toned(1.3, 0.6), accent: GATE_RED.weave(Weave::Plain), glow: COAL, skin: [ribs, Skin::none()], ..BARE }
 }
 /// Older than the abbot, and better fed.
 pub fn the_temple_carp(d: &mut Dice) -> Look {
-    let spots = Skin::new(skin::camo, GATE_RED.toned(1.12, 1.1), URUSHI).size(d.range(5.0, 7.0)).gap(0.42).over(WOOD | WRAP);
+    let spots = Skin::new(koi, GATE_RED.toned(1.12, 1.1), URUSHI).size(d.range(7.0, 9.0)).gap(0.42).over(WOOD | WRAP);
     Look { metal: SNOW_SKY.toned(0.85, 1.0), dark: PITCH.toned(0.7, 0.6), trim: SHRINE_GOLD, wood: SNOW_LACQUER, wrap: cord(SNOW_LACQUER).toned(0.98, 0.7), blade: SAND_STEEL, accent: GATE_RED.toned(1.12, 1.1).weave(Weave::Plain), glow: COAL, skin: [spots, Skin::none()], ..BARE }
 }
 /// It smells, it is brown, and the rain runs off it.
 pub fn persimmon_stain(d: &mut Dice) -> Look {
-    Look { metal: GUARD_IRON.toned(0.85, 0.5), dark: PITCH.toned(0.65, 0.5), trim: GUARD_IRON.toned(1.5, 0.6), wood: STAIN.toned(d.range(1.0, 1.15), 1.15), wrap: cord(STAIN).toned(1.0, 1.1), blade: FARM_STEEL, accent: PAPER, glow: COAL, ..BARE }
+    Look { metal: GUARD_IRON.toned(0.85, 0.5), dark: PITCH.toned(0.65, 0.5), trim: GUARD_IRON.toned(1.5, 0.6), wood: STAIN.toned(d.range(0.86, 1.0), 1.1), wrap: cord(PAPER).toned(0.86, 1.1), blade: SAND_STEEL.sheen(0.4).toned(0.82, 0.4), accent: PAPER, glow: COAL, ..BARE }
 }
 /// Six leaves of gold and a bed of irises. Somebody was meant to sit in front of it.
 pub fn the_gold_screen(d: &mut Dice) -> Look {
