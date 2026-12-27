@@ -16,15 +16,18 @@ pub mod book;
 pub mod code;
 pub mod fem;
 pub mod form;
+pub mod gang;
 pub mod kit;
 pub mod labor;
 pub mod misc;
 pub mod names;
 pub mod nan;
+pub mod relief;
 pub mod shell;
 pub mod trade;
 pub mod visage;
 pub mod wig;
+pub mod yard;
 
 use crate::body::skeleton::B;
 use crate::genome::{Genome, Population, DROID};
