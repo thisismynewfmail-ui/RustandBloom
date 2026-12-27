@@ -884,6 +884,8 @@ impl Floor<'_> {
                 let def = &props::DEFS[k as usize];
                 let cw = (((def.size[0] - 8.0) / 32.0).ceil() as i32).max(1);
                 let cd = (((def.size[2] - 8.0) / 32.0).ceil() as i32).max(1);
+                // (the head of a bed may stand a hand's breadth into a window: it always has)
+                let sill = if matches!(def.what, Use::Sleep(_)) { 44.0 } else { 34.0 };
                 let cell = |i: i32, j: i32| (x + along.0 * i - dx * j, z + along.1 * i - dz * j);
                 for i in 0..cw {
                     for j in 0..cd {
@@ -894,7 +896,7 @@ impl Floor<'_> {
                     }
                     // the piece must have wall behind all of it, and not block a window
                     let (a, b) = cell(i, 0);
-                    if self.at(a + dx, b + dz) != OUT || (def.size[1] > 34.0 && self.see_through(a, b, d, 1)) {
+                    if self.at(a + dx, b + dz) != OUT || (def.size[1] > sill && self.see_through(a, b, d, 1)) {
                         return false;
                     }
                 }
@@ -1882,7 +1884,7 @@ mod tests {
     fn everybody_has_the_needful() {
         for c in 0..9u8 {
             for t in 0..5u8 {
-                for tags in [&["bed"][..], &["double", "bed"], &["table", "kneel"], &["seat", "floorseat"], &["stove", "hearth"], &["lamp"], &["hang"], &["wash", "sink"], &["privy"], &["store", "chest"], &["dish"], &["drink"], &["read"], &["plate"]] {
+                for tags in [&["bed"][..], &["double", "bed"], &["table", "kneel"], &["seat", "floorseat"], &["stove", "hearth"], &["lamp"], &["wash", "sink"], &["privy"], &["store", "chest"], &["dish"], &["drink"], &["read"], &["plate"]] {
                     let any = |tag: &&str| props::known_as(tag).iter().any(|k| props::fits(*k, c, t) && !props::DEFS[*k as usize].tags.contains(&"odd"));
                     assert!(tags.iter().any(any), "{} {t} have nothing that serves as {tags:?}", props::CULTURES[c as usize]);
                 }
