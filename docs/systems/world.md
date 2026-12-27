@@ -106,8 +106,9 @@ and every material reads the same ones, so a cloud, its shadow on the field and 
 in front of the viewer, a few a frame, and the exposure follows, more slowly into the dark than out of it. **The grade** is the
 last thing: what a printer would do to a photograph of this hour, this weather and this country (`Grade`), handed over as a table.
 
-`finery` is how much of all this the player's machine is asked for: 0 plain, 1 relief and sheen, 2 also mirrors in water and
-puddles, 3 also light standing in the air.
+`finery` is how much of all this the player's machine is asked for (Settings, *Picture*; `BloomSky::dress`): 0 plain walls,
+coarse hard shadows and half the rain; 1 relief, sheen, halos and splashes; 2 also mirrors in water and puddles, which is how it
+comes; 3 also light standing in the air, softer shadows and smoother edges.
 
 ## Changing the ground
 

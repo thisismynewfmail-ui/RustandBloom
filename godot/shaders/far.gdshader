@@ -55,6 +55,14 @@ void fragment() {
 		vec4 k = texture(climate, wpos.xz / map_size);
 		c *= foliage(k, kind == 1, weather.z) * (kind == 1 ? 0.95 : 1.12);
 	}
+	float away = length(wpos - cam);
+	// where one is on this face, in metres
+	vec2 q = abs(n.y) > 0.5 ? wpos.xz : vec2(abs(n.x) > 0.5 ? wpos.z : wpos.x, wpos.y);
+	if (kind == 2) {
+		// a crown is leaves and holes between them, as far as one can tell them apart
+		float leaf = hash12(floor(q) + 0.5) * 0.6 + hash12(floor(q / 3.0) + 9.0) * 0.4;
+		c *= mix(0.72 + 0.52 * leaf, 1.0, smoothstep(180.0, 560.0, away));
+	}
 	vec4 g = texture(ground_state, wpos.xz / map_size);
 	cloud = under_clouds(wpos, g.b);
 	if (kind == 4 && abs(n.y) < 0.5) {
@@ -73,12 +81,12 @@ void fragment() {
 		glow = 0.35 + 0.65 * night;
 	}
 	if (kind != 3 && g.r > 0.01) {
-		// Snow comes on in patches of a few metres. Farther off than one could tell a patch it is only
-		// paler, or whole hillsides would be salt and pepper.
-		float lies = clamp(g.r * 1.45, 0.0, 1.0) * (n.y > 0.5 ? 1.0 : kind == 2 ? 0.30 : 0.10);
-		float grain = hash12(floor(wpos.xz / 4.0)) * 0.55 + soft_noise(wpos.xz / 23.0) * 0.45;
+		// Snow comes on in patches of a few metres, on a crown twig by twig. Farther off than one could tell
+		// a patch it is only paler, or whole hillsides would be salt and pepper.
+		float lies = clamp(g.r * 1.45, 0.0, 1.0) * (n.y > 0.5 ? 1.0 : kind == 2 ? 0.34 : 0.10);
+		float grain = hash12(floor(q / (kind == 2 ? 1.0 : 4.0))) * 0.55 + soft_noise(q / 23.0) * 0.45;
 		float patchy = smoothstep(grain - 0.10, grain + 0.10, lies * 1.15);
-		c = mix(c, vec3(0.80, 0.85, 0.92), mix(patchy, lies * 0.92, smoothstep(260.0, 900.0, length(wpos - cam))));
+		c = mix(c, vec3(0.80, 0.85, 0.92), mix(patchy, lies * 0.92, smoothstep(kind == 2 ? 160.0 : 260.0, kind == 2 ? 560.0 : 900.0, away)));
 	}
 	c *= 1.0 - 0.22 * g.g;
 	vec4 open_sky = vec4(0.0, 0.0, 0.0, 1.0);
