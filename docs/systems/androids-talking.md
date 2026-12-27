@@ -110,7 +110,7 @@ and if the day has gone by and it is not, it is broken. Both are remembered, and
 When it says no there are reasons to give (`Vouch`, `Danger`, `NoOrder`, `Return`, `Mend`), and then one may ask again. Each counts for as much as it touches this one. `Upshot::Droid(Come)` is what must then be
 done, by `Stage::come_of`, with the functions that anybody's hands use.
 
-Somebody else's, seen to walk off behind the player by whoever would know (`who_would_know`), has been stolen. Not seen, it is missed at midnight (`Society::missed`), as is a head that has gone off in the
+Somebody else's, seen to walk off behind the player by whoever would know (`who_would_know`), has been stolen; and two streets on, or a week later, whoever it belongs to still knows it when they see it, and says so ([the law](law.md), `knows_it_for_theirs`). Not seen, it is missed at midnight (`Society::missed`), as is a head that has gone off in the
 player's bag, and written up on the board (`Task::Return`: it is paid for when it is back); and if it was fond
 of them there is a note on their door.
 

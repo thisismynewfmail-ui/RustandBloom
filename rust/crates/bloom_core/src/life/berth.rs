@@ -1541,7 +1541,18 @@ pub mod tests {
             assert!(st.soc.p(id).mood.fear + a.heat.fear > 0.0);
             st.dismiss(id);
         }
-        assert!(cost[0] > cost[1] && cost[0] > 0.0, "{cost:?}");
+        assert!(cost[0] > 0.0, "{cost:?}");
+        // (one of them has been kicked, and the other thrown, more than once. One and the same knock costs porcelain more than plate)
+        let [porcelain, plate] = [Class::Nandroid, Class::Labor].map(|c| {
+            let id = head(&mut st, c, Vec3::new(9.5, 64.0, 8.5));
+            st.make_good(id);
+            let was = st.soc.p(id).droid.as_ref().expect("made").head;
+            st.soc.p_mut(id).hurt(Part::Head, How::Blunt, 8.0, 0.0, &mut Rng::new(7));
+            let now = st.soc.p(id).droid.as_ref().expect("made").head;
+            st.dismiss(id);
+            (was.grade as f32 + was.sound()) - (now.grade as f32 + now.sound())
+        });
+        assert!(porcelain > plate, "{porcelain} {plate}");
     }
 
     /// In the bag it goes where one goes: over land, into a file and out of it, and when whoever had the bag is dead it is lying there.

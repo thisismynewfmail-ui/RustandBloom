@@ -343,6 +343,10 @@ impl Cast {
         }
         (lo.x < hi.x).then(|| (Vec3::new(lo.x, lo.y.min(d.pos.y), lo.z), hi))
     }
+    /// From the soles to the top of whatever is on their head, as they stand: hair, aerials, a cap. (Of only a head, from the end of its neck.)
+    pub fn top(&self, id: Id) -> Option<f32> {
+        self.dolls.get(&id).map(|d| d.rig.bind().top)
+    }
     pub fn yaw(&self, id: Id) -> Option<f32> {
         self.dolls.get(&id).map(|d| d.yaw)
     }

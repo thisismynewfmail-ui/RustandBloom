@@ -159,7 +159,7 @@ impl Society {
         let clock = self.clock;
         let q = self.p(id);
         let grown = q.adult(&clock);
-        if id <= PLAYER || !q.alive() || q.age(&clock) < 13.0 || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && now - l.page.when < 3.0 * DAY) {
+        if id <= PLAYER || !q.alive() || q.age(&clock) < 13.0 || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && (q.made() || !l.tin) && now - l.page.when < 3.0 * DAY) {
             return None;
         }
         if q.made() {
@@ -273,8 +273,7 @@ impl Society {
             let m = q.memory.iter().filter(|m| m.act.weigh().1 >= 0.3 && m.to != x.who && m.by != x.who).max_by(|a, b| a.vivid(now).total_cmp(&b.vivid(now))).cloned();
             v.push((0.26 + 0.1 * t.bond, Why::Chat, Matter { to: x.who, ..Default::default() }, post(self, x.who), m));
         }
-        // ---- and whatever they have been through with one of those who were made, if they have
-        v.extend(super::petition::reason(self, id));
+        // (what they have to say about those who were made is asked for by itself, `petition`: nobody's letter to anybody else is left unwritten for it)
         let k = (0..v.len()).max_by(|a, b| v[*a].0.total_cmp(&v[*b].0))?;
         Some(v.swap_remove(k))
     }
@@ -405,6 +404,7 @@ impl Society {
                     self.take_up_pen(i, why, m, spot, news);
                 }
             }
+            self.puts_it_on_paper(i);
         }
         for ti in 0..self.towns.len() {
             if self.souls(ti) < 6 || self.land.towns[ti].culture >= 9 {
@@ -423,6 +423,9 @@ impl Society {
             // down to write tonight is whoever would have if there were none of them)
             let (tin, folk): (Vec<Id>, Vec<Id>) = self.towns[ti].folk.iter().copied().partition(|i| self.p(*i).made());
             let share = tin.len() as f32 / (tin.len() + folk.len()).max(1) as f32;
+            if !tin.is_empty() {
+                self.write_about_them(&folk, near);
+            }
             for (v, k) in [(folk, 1.0), (tin, share)] {
                 let Some(one) = v.first().copied() else { continue };
                 self.other_dice(one);

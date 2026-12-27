@@ -206,7 +206,8 @@ the mayor after that is from all of them.
 * and, when there is enough of it, a `Ruling` (`hears_them_out`, every night). Whoever has the say reads what hangs there and weighs it with what they make of them and what they are like. It is nailed up, it holds for forty days, and
   it is kept: nobody is let go for one, and whoever was has the place back; or those that are coming to pieces are seen to; or one that has raised its hand has its governor tightened. In most places nothing is ever done about it.
 
-`TownState::ruling` is saved, and is not there until there has been one. Letters about them have numbers of their own (`leave_aside`), so that nobody else's letter says anything different for it.
+`TownState::ruling` is saved, and is not there until there has been one. Who writes about them is asked by itself (`puts_it_on_paper`, for whoever it has just happened to; `write_about_them`, once an hour), with the dice of those who
+were made, and the letters have numbers of their own (`leave_aside`): so nobody's letter about anything else is left unwritten for it, or says anything different.
 
 ### And the other way: what it notices of people
 

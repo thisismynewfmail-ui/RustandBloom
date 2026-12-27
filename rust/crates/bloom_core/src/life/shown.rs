@@ -312,7 +312,13 @@ mod tests {
     fn scene(class: Class, off: Seat) -> (Stage, Id, Lump, Vec<Id>) {
         let mut st = Stage::new(world(5), floor());
         let it = one(&mut st.soc, class);
-        let v = folk(&mut st.soc, it, 6);
+        // (the first of them is to have it, and none of the others is of the same house: whoever is may take it for them)
+        let mut v = folk(&mut st.soc, it, 20);
+        let own = v[0];
+        st.soc.give_android(it, own);
+        let house = |s: &Society, i: Id| s.p(i).home.map(|h| (h.town, h.lot));
+        v.retain(|i| *i == own || !st.soc.has_the_say(*i, it) && house(&st.soc, *i) != house(&st.soc, own));
+        v.truncate(6);
         st.soc.people[PLAYER as usize].died = None;
         st.soc.p_mut(PLAYER).bag = Bag::sized(24);
         st.you = You { pos: Vec3::new(6.0, 64.0, 5.0), eye: Vec3::new(6.0, 65.6, 5.0), here: true, ..Default::default() };
@@ -452,8 +458,10 @@ mod tests {
     fn gone_from_home_and_back_again() {
         let mut s = world(5);
         let it = one(&mut s, Class::Nandroid);
-        let v = folk(&mut s, it, 4);
+        let mut v = folk(&mut s, it, 12);
         s.give_android(it, v[0]);
+        // (it may go along with anybody of the house; somebody who is not of it is meant)
+        v[1] = v[2..].iter().copied().find(|i| !s.has_the_say(*i, it)).expect("somebody from elsewhere");
         s.p_mut(v[0]).coins = 300.0;
         s.people[PLAYER as usize].died = None;
         s.people[PLAYER as usize].coins = 0.0;

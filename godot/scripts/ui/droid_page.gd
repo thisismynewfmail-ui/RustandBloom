@@ -46,7 +46,7 @@ func _glass_for(px: Vector2) -> void:
 
 
 func _sit(i: int, tall: float) -> void:
-	_tall = clampf(tall, 0.22, 4.0)
+	_tall = clampf(tall, 0.1, 4.0)
 	if i == _sitting:
 		return
 	_sitting = i
@@ -81,12 +81,12 @@ func _watch(dt: float) -> void:
 	if _sitting == 0:
 		return
 	var h: Vector3 = world.face_of(_sitting)
-	var b: AABB = world.droid_room(_sitting)
-	if h == Vector3.ZERO or not b.has_volume():
+	var b: AABB = world.droid_room(_sitting, _tall)
+	if h == Vector3.ZERO:
 		return
 	_there = true
-	# (hair is not in it, and there is a good deal of that on some of them)
-	b = b.expand(h + Vector3(0, 0.10 + 0.05 * _tall, 0))
+	# (of whoever is hardly more than a face there may be nothing to measure)
+	b = b.expand(h + Vector3(0, 0.12, 0)) if b.has_volume() else AABB(h, Vector3.ZERO).grow(0.32)
 	if not _room.has_volume() or _room.get_center().distance_to(b.get_center()) > 2.0:
 		_room = b
 	else:

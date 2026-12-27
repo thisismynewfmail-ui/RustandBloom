@@ -205,6 +205,53 @@ impl Society {
     }
 }
 
+/// The same, for whoever is in a state to write at all, and has written nothing about any of them for three days.
+fn to_write(s: &Society, id: Id) -> Option<Reason> {
+    let q = s.p(id);
+    if id <= PLAYER || q.made() || !q.alive() || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || s.leaves.iter().any(|l| l.tin && l.page.by == id && s.clock.t - l.page.when < 3.0 * DAY) {
+        return None;
+    }
+    reason(s, id)
+}
+impl Society {
+    /// Whoever something has happened to sits down and writes about it, if it was one of those who were made that it happened with. Their own dice
+    /// are thrown for that: whatever else people write to one another they write.
+    pub(super) fn puts_it_on_paper(&mut self, i: Id) {
+        if let Some((w, why, m, spot, news)) = to_write(self, i).filter(|r| r.0 > 0.25) {
+            std::mem::swap(&mut self.rng, &mut self.oil);
+            if self.rng.f32() < w * 1.3 {
+                self.take_up_pen(i, why, m, spot, news);
+            }
+            std::mem::swap(&mut self.rng, &mut self.oil);
+        }
+    }
+    /// Once an hour, in a place that has some of them: whoever has the most to say about them, of a few who are asked.
+    pub(super) fn write_about_them(&mut self, folk: &[Id], near: bool) {
+        if folk.is_empty() {
+            return;
+        }
+        std::mem::swap(&mut self.rng, &mut self.oil);
+        let mut best: Option<(Id, Reason)> = None;
+        for _ in 0..if near { 9 } else { 5 } {
+            let i = folk[self.rng.below(folk.len())];
+            if self.live.contains(&i) && self.errands[i as usize].is_none() {
+                continue;
+            }
+            if let Some(r) = to_write(self, i) {
+                if best.as_ref().is_none_or(|b| r.0 > b.1 .0) {
+                    best = Some((i, r));
+                }
+            }
+        }
+        if let Some((i, (w, why, m, spot, news))) = best {
+            if self.rng.f32() < if near { w * 0.6 } else { w } {
+                self.take_up_pen(i, why, m, spot, news);
+            }
+        }
+        std::mem::swap(&mut self.rng, &mut self.oil);
+    }
+}
+
 // ----------------------------------------------------------------------- what is on the sheet
 
 /// `{job}` `{place}` `{it}` `{other}` `{ago}` `{inn}` `{home}`
@@ -727,6 +774,33 @@ mod tests {
             assert!(l.why == Why::Complain && l.page.text.contains(&inn), "{}", l.page.text);
         }
         let _ = it;
+    }
+
+    /// Whoever has been let go is asked at the next hour whether there is something that they would write, and it hangs there within a day or two,
+    /// without anybody having told them to. What the others write to one another they write as they would have.
+    #[test]
+    fn it_comes_to_the_board_by_itself() {
+        let run = |tin: bool| {
+            let mut s = world(5);
+            let ((t, _), _, who, _) = let_go(&mut s, Class::Basic);
+            s.p_mut(who).tags.clear();
+            if !tin {
+                // (as if it had never been written down, by anybody)
+                s.p_mut(who).memory.retain(|m| m.act != Deed::Fired);
+            }
+            s.posted = 0;
+            for _ in 0..30 {
+                s.clock.t += 0.75 * HOUR;
+                s.minded.push_back(who);
+                s.postman();
+            }
+            let rest: Vec<String> = s.leaves.iter().filter(|l| !l.tin).map(|l| format!("{} {} {}", l.id, l.page.title, l.page.text)).collect();
+            (s.leaves.iter().any(|l| l.tin && l.why == Why::Complain && l.page.by == who && l.spot == Spot::Board(t)), rest)
+        };
+        let ((yes, a), (no, b)) = (run(true), run(false));
+        eprintln!("{} letters about other things", a.len());
+        assert!(yes && !no);
+        assert_eq!(a, b, "and nobody else has written a word more or less for it");
     }
 
     /// Every sort of sheet that somebody may write about one of them can be read, whoever writes it, and is about what is so.

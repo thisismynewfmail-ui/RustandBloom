@@ -714,10 +714,19 @@ impl BloomWorld {
     }
 
     /// The room it takes up in the world as it stands, sits or lies there now, arms, treads and all: for a camera to stand back from. Nothing,
-    /// if it cannot be seen.
+    /// if it cannot be seen. (`tall` is how far its crown is from the ground, as `droid` has it: whatever is on top of that is hair, or an aerial.)
     #[func]
-    fn droid_room(&self, id: i64) -> Aabb {
-        self.cast.as_ref().and_then(|c| c.extent(id as Id)).map_or(Aabb::default(), |(lo, hi)| Aabb::new(conv::v3(lo), conv::v3(hi - lo)))
+    fn droid_room(&self, id: i64, tall: f32) -> Aabb {
+        let id = id.max(0) as Id;
+        let Some(c) = &self.cast else { return Aabb::default() };
+        let head = c.corners(id);
+        // (of only a head there are the eight corners it lies on)
+        let room = match &head { Some(v) => Some(v.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), p| (lo.min(*p), hi.max(*p)))), None => c.extent(id) };
+        let Some((lo, hi)) = room else { return Aabb::default() };
+        // and there is a good deal of hair on some of them, which nobody bumps into and everybody sees
+        let over = c.top(id).map_or(0.0, |top| (top - tall).clamp(0.0, 0.7));
+        let wide = Vec3::new(1.0, 0.0, 1.0) * if head.is_some() { 0.10 + 0.5 * over } else { 0.0 };
+        Aabb::new(conv::v3(lo - wide), conv::v3(hi - lo + 2.0 * wide + Vec3::Y * over))
     }
 
     // ---- one part
