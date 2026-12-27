@@ -67,6 +67,8 @@ five minutes, and when you leave the game.
 them, Space brakes, L lights the lantern, H rings the bell and V looks on from behind. Most of
 them are somebody's.
 
+![On the box of a coach](docs/img/coach.jpg)
+
 **F4, creative mode.** Hunger, thirst, stamina, health and the rest stay full. Space twice, and
 you fly: Space up, Ctrl down, Shift faster. **J** draws the person you look at into one of six
 capsules at the right (Shift+J picks another capsule), and J again sets them down where you

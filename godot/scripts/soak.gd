@@ -59,7 +59,8 @@ func _process(dt: float) -> void:
 		return
 	_compare()
 	_progress()
-	if left < _out:
+	# (whoever is on the road is nowhere just now: once they have arrived)
+	if left < _out and not game.world.travelling().get("on", false):
 		# once a minute, put it all away and come back
 		_out = left - 60.0
 		# (a button still held down would be the first thing done in the world one comes back to)

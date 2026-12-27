@@ -884,7 +884,7 @@ func _sites(r: Rect2) -> void:
 	q = q.grow(-3.0)
 	var v: Array = _lack.get("sites", [])
 	if v.is_empty():
-		nothing(q, "bricks", "Nothing is being built. Something would be, if there were anything to build it with.")
+		nothing(q, "hammer", "Nothing is being built. Something would be, if there were anything to build it with.")
 		return
 	var y := q.position.y
 	for s: Dictionary in v:
