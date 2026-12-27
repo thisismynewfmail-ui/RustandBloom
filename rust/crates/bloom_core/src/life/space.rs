@@ -1426,7 +1426,7 @@ mod tests {
     fn people_can_reach_their_beds_and_benches() {
         use crate::civ::{arch, canvas::Stand, place::Placed, plan, town};
         const G: i32 = 80;
-        let jobs: Vec<(u16, u8)> = (0..arch::COUNT as u16).filter(|a| arch::ARCHES[*a as usize].cat != arch::Cat::Husk && *a != arch::RUIN).filter_map(|a| (0..9u8).map(|c| (c + a as u8) % 9).find(|c| arch::builds(*c, a)).map(|c| (a, c))).collect();
+        let jobs: Vec<(u16, u8)> = (0..arch::COUNT as u16).filter(|a| arch::ARCHES[*a as usize].cat != arch::Cat::Husk && *a != arch::RUIN).filter_map(|a| (0..9u8).map(|c| ((c as u16 + a) % 9) as u8).find(|c| arch::builds(*c, a)).map(|c| (a, c))).collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
         let sum = parking_lot::Mutex::new((0, 0, vec![]));
         std::thread::scope(|sc| {
