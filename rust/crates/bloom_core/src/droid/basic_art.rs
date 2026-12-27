@@ -23,6 +23,9 @@ const RAINBOW: [u32; 4] = [0x4E9E48, 0xDC9A30, 0xC23A32, 0x2E6EB0];
 
 pub fn a86_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        picture_tube(k, &s, 5.6, 3.1, [-3.4, 3.4]);
+    }
     s.case(k, &[[9.9, 4.75, 3.9, 4.4], [9.25, 5.4, 4.6, 5.0], [1.05, 5.4, 4.6, 5.0], [0.35, 4.85, 4.1, 4.5]], 0.14, 0.0, None);
     s.collar(k, 1.75, 0.55, Dab::Joint);
     let f = s.front(0.0, 4.6);
@@ -212,6 +215,9 @@ const DESK: f32 = 61.0;
 
 pub fn prompt_head(k: &mut Kit) {
     let s = Skull::of(k).by(0.93);
+    if shell::open(&k.l) {
+        picture_tube(k, &s, 6.0, 4.0, [-3.6, 5.6]);
+    }
     let e = s.e;
     // the housing behind a tube: as wide as the glass in front, and hardly anything at the back
     let n = k.b.v.len();
@@ -394,6 +400,18 @@ const PROTO_LEG: Limbs = Limbs { up: (2.6, 11.2), low: (14.1, 22.9), corner: 0.3
 
 pub fn proto_head(k: &mut Kit) {
     let s = Skull::of(k).by(0.95);
+    if shell::open(&k.l) {
+        // two cameras on a bar, and a ring that turned, so that it knew which way was up
+        core(k, &s, [0.6, 10.6], 1.4, 6.0);
+        for x in [-1.75f32, 1.75] {
+            k.cone(s.p(x, 5.6, -4.4), s.p(x, 5.6, -0.6), 1.15 * s.e, 0.90 * s.e, 10, Dab::Black, Dab::Glass, HEAD);
+            k.collar(s.p(x, 5.6, -3.0), Vec3::Z, 1.25 * s.e, 0.5 * s.e, Dab::Joint, HEAD);
+        }
+        k.block(s.p(0.0, 5.6, -0.4), Vec3::new(6.4, 0.7, 0.8) * s.e, Quat::IDENTITY, 0.14 * s.e, Dab::Rust, HEAD);
+        let ring: Vec<Vec3> = (0..=10).map(|i| { let a = i as f32 * 0.6283; s.p(a.cos() * 2.3, 7.4 + a.sin() * 2.3, 3.0 + a.cos() * 0.8) }).collect();
+        k.hose(&ring, 0.20 * s.e, Dab::Trim, &|_| HEAD);
+        k.ball(s.p(0.0, 7.4, 3.0), Vec3::splat(0.9 * s.e), Dab::Joint, HEAD);
+    }
     // as round as a helmet can be that was made out of flat pieces
     s.case(k, &[[11.4, 2.3, 2.3, 2.5], [10.9, 3.6, 3.6, 3.9], [9.8, 4.75, 4.75, 5.1], [8.0, 5.45, 5.35, 5.8], [5.8, 5.6, 5.5, 6.0], [3.6, 5.4, 5.3, 5.7], [1.9, 4.8, 4.8, 4.8], [0.7, 3.8, 3.9, 3.7]], 0.50, 0.085, None);
     s.collar(k, 2.5, 0.9, Dab::Second);
@@ -569,6 +587,12 @@ const STANDARD_LEG: Limbs = Limbs { up: (2.4, 11.0), low: (13.9, 23.2), corner: 
 
 pub fn standard_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        core(k, &s, [0.5, 8.8], 0.9, 5.2);
+        k.block(s.p(0.0, 5.7, -1.9), Vec3::new(6.0, 2.4, 2.0) * s.e, Quat::IDENTITY, 0.2 * s.e, Dab::JointDark, HEAD);
+        in_colour(k, 0x3E6A48, |k| k.plate(s.p(1.6, 4.2, 1.2), Vec3::new(0.2, 4.4, 3.8) * s.e, Quat::IDENTITY, Dab::ShellLight, HEAD));
+        for side in [-1.0f32, 1.0] { k.rod(s.p(side * 2.2, 8.4, 0.8), s.p(side * 1.5, 1.2, -1.6), 0.22 * s.e, Dab::Joint, HEAD) }
+    }
     // drawn in at the jaw, and higher behind than in front
     s.case(k, &[[9.7, 2.6, 1.6, 3.6], [8.9, 3.9, 3.0, 4.7], [6.6, 4.55, 4.1, 5.0], [4.4, 4.5, 4.2, 4.6], [2.0, 3.7, 3.9, 3.4], [0.5, 2.5, 3.1, 2.4]], 0.30, 0.0, None);
     s.collar(k, 1.6, 0.6, Dab::Second);
@@ -747,6 +771,15 @@ const CHALK: u32 = 0xEDE8DC;
 
 pub fn martmate_head(k: &mut Kit) {
     let s = Skull::of(k).by(0.94);
+    if shell::open(&k.l) {
+        // there was a roll of them in there, and it was going to last for ever
+        in_colour(k, CHALK, |k| k.hub(s.p(0.0, 5.2, 0.5), X, 2.0 * s.e, 7.4 * s.e, 12, Dab::ShellLight, Dab::ShellLight, HEAD));
+        k.hub(s.p(0.0, 5.2, 0.5), X, 0.62 * s.e, 9.6 * s.e, 8, Dab::Joint, Dab::JointDark, HEAD);
+        in_colour(k, 0xF6F3EA, |k| k.plate(s.p(0.0, 3.6, -1.6), Vec3::new(7.2, 0.10, 3.4) * s.e, rx(38.0), Dab::ShellLight, HEAD));
+        k.block(s.p(0.0, 1.5, 0.2), Vec3::new(8.6, 0.8, 2.6) * s.e, Quat::IDENTITY, 0.16 * s.e, Dab::Rust, HEAD);
+        for side in [-1.0f32, 1.0] { k.block(s.p(side * 4.6, 3.4, 0.4), Vec3::new(0.5, 4.4, 1.4) * s.e, Quat::IDENTITY, 0.12 * s.e, Dab::JointDark, HEAD) }
+        k.cog(s.p(4.0, 2.6, 1.0), X, 1.1 * s.e, 0.4 * s.e, 9, Dab::Trim, HEAD);
+    }
     // a rail for tickets, such as runs along the front of a shelf, and the ticket in it
     s.case(k, &[[8.3, 5.0, 2.1, 2.6], [7.8, 5.5, 2.5, 3.0], [0.9, 5.5, 2.5, 3.0], [0.4, 5.0, 2.1, 2.6]], 0.16, 0.0, None);
     s.collar(k, 1.6, 0.6, Dab::Second);
@@ -958,6 +991,17 @@ fn rivets(k: &mut Kit, q: &Sec, n: usize, r: f32, w: B) {
 
 pub fn jasper_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        // a pipe from each eye to the fire, and the fire
+        for x in [-2.3f32, 2.3] {
+            k.hose(&[s.p(x, 5.4, -3.0), s.p(x, 5.4, 0.8), s.p(x * 0.8, 4.4, 1.9), s.p(x * 0.5, 2.6, 1.4), s.p(x * 0.3, 0.6, 0.4)], 0.55 * s.e, Dab::Trim, &|_| HEAD);
+            k.collar(s.p(x, 5.4, -0.6), Vec3::Z, 0.85 * s.e, 0.5 * s.e, Dab::JointDark, HEAD);
+        }
+        k.block(s.p(0.0, 2.2, -1.6), Vec3::new(4.6, 2.2, 3.4) * s.e, Quat::IDENTITY, 0.3 * s.e, Dab::JointDark, HEAD);
+        k.block(s.p(0.0, 3.5, -1.4), Vec3::new(3.4, 0.7, 2.4) * s.e, Quat::IDENTITY, 0.2 * s.e, Dab::Rust, HEAD);
+        k.hub(s.p(0.0, 7.0, 0.0), Y, 0.75 * s.e, 7.0 * s.e, 8, Dab::Rust, Dab::Rust, HEAD);
+        k.coil(s.p(0.0, 9.6, 0.0), s.p(0.0, 5.0, 0.0), 1.5 * s.e, 4.0, 0.20 * s.e, Dab::Trim, HEAD);
+    }
     let e = s.e;
     s.case(k, &[[10.2, 2.2, 2.2, 2.2], [9.7, 3.5, 3.5, 3.5], [8.8, 4.45, 4.45, 4.45], [8.3, 4.75, 4.75, 4.75], [1.1, 4.75, 4.75, 4.75], [0.5, 4.3, 4.3, 4.3]], 0.52, 0.06, None);
     s.collar(k, 2.1, 0.7, Dab::Joint);
@@ -1149,6 +1193,13 @@ const T5_LEG: Limbs = Limbs { up: (1.8, 11.2), low: (13.8, 23.8), corner: 0.50, 
 
 pub fn t5_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        // what they wanted to know about was in here: a block of steel, and four wires that said how hard
+        core(k, &s, [0.4, 8.4], 0.6, 4.2);
+        k.block(s.p(0.0, 5.8, -0.4), Vec3::new(4.6, 3.6, 4.8) * s.e, Quat::IDENTITY, 0.5 * s.e, Dab::Joint, HEAD);
+        for (x, z) in [(-1.6f32, -1.9f32), (1.6, -1.9), (-1.6, 1.2), (1.6, 1.2)] { k.bolt(s.p(x, 7.7, z), Y, 0.40 * s.e, Dab::JointDark, HEAD) }
+        k.block(s.p(0.0, 2.6, -1.8), Vec3::new(3.4, 1.0, 3.0) * s.e, Quat::IDENTITY, 0.2 * s.e, Dab::Rust, HEAD);
+    }
     // bald, and as much of a face as it takes to find out what happens to faces
     let slices = [[9.9, 1.9, 1.9, 2.4], [9.4, 3.1, 3.2, 3.9], [8.2, 4.05, 4.3, 5.0], [6.2, 4.35, 4.75, 5.3], [4.4, 4.25, 4.75, 4.7], [3.3, 3.98, 4.70, 4.1], [2.1, 3.52, 4.45, 3.3], [1.0, 2.8, 4.0, 2.6], [0.4, 2.1, 3.2, 2.1]];
     s.case(k, &slices, 0.50, 0.075, Some((3.3, 1.0, true)));

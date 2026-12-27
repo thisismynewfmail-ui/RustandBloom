@@ -199,6 +199,26 @@ impl Spot {
             k.plate(self.at(x, y + h * 0.5 - step * (i as f32 + 0.5), 0.10), Vec3::new(w, step * 0.5, 0.16) * self.e, q, d, self.w);
         }
     }
+    /// A place where the outside of it has gone, for what has no paper-thin shell to lose: dark, stepped at the edge as rust
+    /// is, with a bar and a wire in it. Only old ones have any; `tag` tells one from another.
+    pub fn hole(&self, k: &mut Kit, [x, y, w, h]: [f32; 4], tag: i64) {
+        if !gone(k, tag, 1.9, 0.44) {
+            return;
+        }
+        const N: [i32; 2] = [6, 5];
+        let (a, b) = (w / N[0] as f32, h / N[1] as f32);
+        for j in 0..N[1] {
+            // (a row at a time, so that it is few pieces)
+            let edge = |k: &Kit, s: i64| { let v = crate::rng::hash01(k.l.seed as u64, &[tag, j as i64, s]); if j == 0 || j == N[1] - 1 { 1.0 + 1.6 * v } else { 1.5 * v } };
+            let (l, r) = (edge(k, 1).floor(), edge(k, 2).floor());
+            let (x0, x1) = (x - w * 0.5 + l * a, x + w * 0.5 - r * a);
+            self.tile(k, [(x0 + x1) * 0.5, y - h * 0.5 + (j as f32 + 0.5) * b, x1 - x0, b * 1.01], 0.025, Dab::Black);
+        }
+        self.slab(k, [x + w * 0.10, y, w * 0.10, h * 0.70], 0.0, 0.05, Dab::Rust);
+        self.slab(k, [x, y - h * 0.12, w * 0.66, h * 0.09], 0.0, 0.07, Dab::JointDark);
+        let w0 = self.w;
+        k.cable(&[self.at(x - w * 0.24, y + h * 0.24, 0.0), self.at(x - w * 0.10, y + h * 0.02, 0.35), self.at(x + w * 0.02, y - h * 0.26, 0.42), self.at(x + w * 0.22, y - h * 0.30, 0.0)], 0.15 * self.e, tag as usize % 4, &|_| w0);
+    }
     pub fn text(&self, k: &mut Kit, s: &str, x: f32, y: f32, high: f32, d: Dab) {
         k.stencil(s, self.at(x, y, 0.0), self.r, self.u, high * self.e, d, self.w);
     }
@@ -627,6 +647,41 @@ impl Limbs {
         casting(k, p, self.up, self.end, a, ENDS, &cut);
         casting(k, p, self.low, self.end, b, ENDS, &cut);
     }
+}
+
+// ---------------------------------------------------------------- what is in a head
+
+/// What holds a head up from inside, when there is little left of the outside: a post, a bar at each end of it, and wires
+/// that nobody has tied up again. From how high to how high, how far back, and how long the bars are.
+pub fn core(k: &mut Kit, s: &Skull, [y0, y1]: [f32; 2], z: f32, wide: f32) {
+    let e = s.e;
+    for i in 0..5 {
+        let y = y0 + (y1 - y0) * (i as f32 + 0.5) / 5.0;
+        let (r, d) = if i % 2 == 0 { (0.95, Dab::JointDark) } else { (0.55, Dab::Black) };
+        k.hub(s.p(0.0, y, z), Vec3::Y, r * e, (y1 - y0) * 0.19 * e, 8, d, Dab::Joint, HEAD);
+    }
+    k.block(s.p(0.0, y1 - 0.2, z), Vec3::new(wide, 0.55, 1.5) * e, Quat::IDENTITY, 0.14 * e, Dab::Rust, HEAD);
+    k.block(s.p(0.0, y0 + 0.2, z), Vec3::new(wide * 0.86, 0.50, 1.9) * e, Quat::IDENTITY, 0.14 * e, Dab::Rust, HEAD);
+    for (x, q, c) in [(-1.0f32, 0.7f32, 0usize), (1.0, 0.8, 1), (0.5, -0.9, 3)] {
+        k.cable(&[s.p(x * wide * 0.36, y1 - 0.4, z + q), s.p(x * wide * 0.48, y0 + (y1 - y0) * 0.6, z + q * 1.5), s.p(x * wide * 0.22, y0 + (y1 - y0) * 0.25, z + q * 1.7), s.p(x * 0.5, y0, z + q * 0.6)], 0.17 * e, c, &|_| HEAD);
+    }
+}
+/// A picture tube, lying on its back: how high, how wide its glass is, where it begins and how long it is. There is a board
+/// under it with what drove it.
+pub fn picture_tube(k: &mut Kit, s: &Skull, y: f32, r: f32, [z0, z1]: [f32; 2]) {
+    let e = s.e;
+    let long = z1 - z0;
+    let to = |t: f32| (-(z0 + long * t) * e, 0.0f32).0;
+    let p = [(to(0.0), r * e), (to(0.10), r * e), (to(0.50), r * 0.36 * e), (to(0.58), r * 0.20 * e), (to(1.0), r * 0.20 * e)];
+    k.lathe(s.p(0.0, y, 0.0), rx(-90.0), &p, 10, Dab::JointDark, HEAD);
+    // copper wound about the neck of it, that pulled the dot from side to side
+    in_colour(k, 0xA8683C, |k| k.lathe(s.p(0.0, y, 0.0), rx(-90.0), &[(to(0.42), r * 0.52 * e), (to(0.46), r * 0.60 * e), (to(0.60), r * 0.42 * e), (to(0.62), r * 0.22 * e)], 10, Dab::ShellLight, HEAD));
+    k.hub(s.p(0.0, y, z1), Vec3::Z, r * 0.30 * e, 0.5 * e, 8, Dab::Black, Dab::Trim, HEAD);
+    in_colour(k, 0x3E6A48, |k| k.plate(s.p(0.0, y - r * 0.98, z0 + long * 0.55), Vec3::new(r * 1.7, 0.18, long * 0.72) * e, Quat::IDENTITY, Dab::ShellLight, HEAD));
+    for (x, z, h, d) in [(-0.6f32, 0.40f32, 1.1f32, Dab::Black), (0.55, 0.36, 0.7, Dab::Trim), (0.35, 0.70, 1.3, Dab::Joint), (-0.35, 0.74, 0.8, Dab::JointDark), (0.0, 0.62, 0.5, Dab::Rust)] {
+        k.hub(s.p(x * r, y - r * 0.98 + h * 0.5, z0 + long * z), Vec3::Y, 0.38 * e, h * e, 6, d, d, HEAD);
+    }
+    k.cable(&[s.p(0.0, y, z1 + 0.2), s.p(1.0, y - 0.2, z1 + 0.5), s.p(1.5, y - r * 0.6, z0 + long * 0.7), s.p(0.8, y - r * 1.0, z0 + long * 0.5)], 0.17 * e, 0, &|_| HEAD);
 }
 
 // ---------------------------------------------------------------- feet

@@ -194,6 +194,82 @@ fn burnt(m: &Mask) -> f32 {
     ((m.age() - 0.9) * 0.07).clamp(0.0, 0.22)
 }
 
+// ---------------------------------------------------------------- age
+
+/// How a face gives out.
+#[derive(Clone, Copy)]
+enum Old {
+    /// it is painted on, and comes off as paint does
+    Paint,
+    /// it is all of one piece, and cracks
+    China,
+    /// there is a sheet of glass before it, here, and behind that dots which go out a line at a time
+    Glass([i32; 4]),
+    /// a round glass or two: where, and how far across
+    Round(&'static [[f32; 3]]),
+}
+/// What use and ill use leave on it. A porcelain face has eyes as high as a hand, and can be blotted from edge to edge and
+/// still be seen to weep. One of these has a dozen dots to do that with: so they are let off the worst of the blots, and
+/// fail as tubes and lamps and dials do.
+fn aged(c: &mut Canvas, m: &Mask, s: &FaceState, how: Old) {
+    let a = m.age();
+    let mut young = m.clone();
+    young.head.grade = (m.head.grade + if matches!(how, Old::Paint | Old::China) { 1 } else { 2 }).min(5);
+    visage::wear(c, &young, s, matches!(how, Old::China));
+    match how {
+        Old::Paint | Old::China => {}
+        Old::Glass([x0, y0, w, h]) => {
+            if a > 1.5 {
+                for y in 0..h {
+                    let lost = m.h(y as i64, 611) < 0.040 * (a - 1.3);
+                    for x in 0..w {
+                        // the corners go first, where it was never quite as good
+                        let (u, v) = ((x as f32 + 0.5) / w as f32 * 2.0 - 1.0, (y as f32 + 0.5) / h as f32 * 2.0 - 1.0);
+                        let out = u.abs().powi(3) + v.abs().powi(3) + 0.55 * m.h(x as i64 / 3, y as i64 / 2 + 640);
+                        if lost || out > 2.1 - 0.17 * a { c.over(x0 + x, y0 + y, Rgb::hex(0x0E0D0E), if lost { 0.78 } else { 0.60 }) }
+                    }
+                }
+            }
+            for i in 0..(a - 1.7).max(0.0).ceil() as i64 {
+                let q = |k: i64| m.h(i * 5 + k, 620);
+                let (left, low) = (q(1) < 0.5, q(2) < 0.6);
+                let at = (x0 as f32 + w as f32 * if left { 0.06 + 0.16 * q(3) } else { 0.94 - 0.16 * q(3) }, y0 as f32 + h as f32 * if low { 0.92 - 0.2 * q(4) } else { 0.08 + 0.2 * q(4) });
+                star(c, m, at, 0.42 * w as f32, 630 + i * 9, &|x, y| x >= x0 && y >= y0 && x < x0 + w && y < y0 + h);
+            }
+        }
+        Old::Round(v) => {
+            for (i, q) in v.iter().enumerate() {
+                if a > 1.7 && m.h(i as i64, 660) < 0.26 * (a - 1.2) {
+                    let t = m.h(i as i64, 661) * std::f32::consts::TAU;
+                    let at = (q[0] + t.sin() * q[2] * 0.62, q[1] + t.cos() * q[2] * 0.62);
+                    star(c, m, at, q[2] * 1.5, 670 + i as i64 * 9, &|x, y| (x as f32 + 0.5 - q[0]).hypot(y as f32 + 0.5 - q[1]) < q[2]);
+                }
+            }
+        }
+    }
+}
+/// Where something hit the glass: lines from there, out, in the light that glass has where it is broken.
+fn star(c: &mut Canvas, m: &Mask, at: (f32, f32), long: f32, k: i64, on: &dyn Fn(i32, i32) -> bool) {
+    let n = 5 + (m.h(k, 1) * 3.0) as i64;
+    let turn = m.h(k, 2);
+    let mut dot = |x: f32, y: f32, v: f32| {
+        let (x, y) = (x.floor() as i32, y.floor() as i32);
+        if on(x, y) { c.over(x, y, Rgb::hex(0xC6D2D6), v) }
+        if on(x + 1, y + 1) { c.over(x + 1, y + 1, Rgb::hex(0x08080A), 0.45 * v) }
+    };
+    for i in 0..n {
+        let t = (i as f32 + turn + 0.5 * m.h(k + i, 3)) / n as f32 * std::f32::consts::TAU;
+        let l = long * (0.35 + 0.65 * m.h(k + i, 4));
+        let bend = (m.h(k + i, 5) - 0.5) * 0.9;
+        for j in 0..l as i32 {
+            let u = j as f32 / l;
+            let t = t + bend * u;
+            dot(at.0 + t.cos() * j as f32, at.1 + t.sin() * j as f32, 0.72 * (1.0 - 0.7 * u));
+        }
+    }
+    dot(at.0, at.1, 0.95);
+}
+
 // ---------------------------------------------------------------- prompt: a word, and a cursor
 
 pub fn prompt(m: &Mask, s: &FaceState) -> Canvas {
@@ -210,7 +286,7 @@ pub fn prompt(m: &Mask, s: &FaceState) -> Canvas {
     old.show(&mut c, burnt(m), glow, glow, 0.0);
     if !m.on {
         visage::scan(&mut c, m, s, x0, y0, w, h, true);
-        visage::wear(&mut c, m, s, false);
+        aged(&mut c, m, s, Old::Glass([x0, y0, w, h]));
         return c;
     }
     let n = f.tick(3.0) + (f.open * 9.0) as i64 * 7;
@@ -287,7 +363,7 @@ pub fn prompt(m: &Mask, s: &FaceState) -> Canvas {
     }
     l.show(&mut c, f.power, glow, Rgb::hex(0xEFFFF0), 0.34);
     visage::scan(&mut c, m, s, x0, y0, w, h, true);
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Glass([x0, y0, w, h]));
     c
 }
 
@@ -370,7 +446,7 @@ pub fn a86(m: &Mask, s: &FaceState) -> Canvas {
         l.show(&mut c, f.power, glow, Rgb::hex(0xFFF2C8), 0.30);
     }
     visage::scan(&mut c, m, s, x0, y0, w, h, true);
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Glass([x0, y0, w, h]));
     c
 }
 
@@ -446,7 +522,7 @@ pub fn proto(m: &Mask, s: &FaceState) -> Canvas {
             c.rect(24, 42, 4, 2, Rgb::hex(0xD8452E));
         }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Round(&[[26.0, 26.0, 21.0]]));
     c
 }
 
@@ -503,7 +579,7 @@ pub fn standard(m: &Mask, s: &FaceState) -> Canvas {
         }
         l.show(&mut c, f.power, m.tints().glow, Rgb::WHITE, 0.38);
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Glass([7, 14, 38, 26]));
     c
 }
 
@@ -591,7 +667,7 @@ pub fn martmate(m: &Mask, s: &FaceState) -> Canvas {
             for j in 0..(4.0 + 6.0 * f.tears) as i32 { c.over(x + (m.h(j as i64 / 3, i) * 2.0) as i32, 30 + j, ink, 0.55 - 0.045 * j as f32) }
         }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Paint);
     c
 }
 
@@ -662,7 +738,7 @@ pub fn jasper(m: &Mask, s: &FaceState) -> Canvas {
             c.set(x, y, Rgb::hex(0x120E0C).lerp(glow, heat.min(1.0)).lerp(Rgb::hex(0xFFF0C0), ((heat - 0.75) * 1.6).clamp(0.0, 0.7)));
         }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Round(&[[12.5, 15.5, 11.4], [38.5, 15.5, 11.4]]));
     c
 }
 
@@ -726,7 +802,7 @@ pub fn t5(m: &Mask, s: &FaceState) -> Canvas {
         visage::run_down(&mut c, m, 9, 29, (3.0 + 8.0 * f.tears) as i32, Rgb::hex(0x2E6A8A), 81);
         visage::run_down(&mut c, m, 41, 29, (2.0 + 7.0 * f.tears) as i32, Rgb::hex(0x2E6A8A), 82);
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Paint);
     c
 }
 
@@ -760,7 +836,7 @@ pub fn m1(m: &Mask, s: &FaceState) -> Canvas {
                 for x in 2..50 {
                     let (dx, dy) = (x as f32 - cx, y as f32 - cy);
                     let u = dx / wide;
-                    let bend = f.slant * -dx * out * 0.42 - f.smile.max(0.0) * 2.6 * (1.0 - u * u).max(-0.6) + (-f.smile).max(0.0) * 1.6 * (1.0 - u * u).max(-0.6) * 0.0;
+                    let bend = f.slant * -dx * out * 0.42 - f.smile.max(0.0) * 2.6 * (1.0 - u * u).max(-0.6);
                     let v = (dy - bend) / high;
                     let d = visage::oval(u, v, 1.0, 1.0, 2.2);
                     let soft = (1.0 - (visage::oval(dx / (wide + 5.5), (dy - bend) / (high + 5.0), 1.0, 1.0, 2.0))).max(0.0);
@@ -790,7 +866,29 @@ pub fn m1(m: &Mask, s: &FaceState) -> Canvas {
             }
         }
     }
-    visage::wear(&mut c, m, s, true);
+    aged(&mut c, m, s, Old::China);
+    // what is on the bulb itself, for whoever can see that far in (`m1_head`)
+    let lamp = if m.on { t.glow.lerp(Rgb::hex(0xFFFBEE), 0.75).scale(0.55 + 0.45 * f.power * match f.mood { Mood::Hurt => m.h(f.tick(11.0), 3), Mood::Sad | Mood::Weeping | Mood::Tired => 0.5, _ => 1.0 }) } else { Rgb::hex(0x8E887A) };
+    c.rect(24, 51, 4, 1, lamp);
+    // it is worth less with every crack in it, and one can see more of it
+    if m.on && m.age() > 1.5 {
+        let much = f.power * match f.mood { Mood::Tired => 0.45, Mood::Sad | Mood::Weeping => 0.62, Mood::Hurt => 0.4 + 0.6 * m.h(f.tick(11.0), 3), _ => 0.92 };
+        for i in 0..(m.age() + 0.5) as i64 {
+            let q = |k: i64| m.h(i * 6 + k, 700);
+            let (mut x, mut y) = if i % 2 == 0 { (if q(1) < 0.5 { 2.0 } else { 49.0 }, 8.0 + 36.0 * q(2)) } else { (8.0 + 36.0 * q(1), if q(2) < 0.7 { 1.0 } else { 50.0 }) };
+            let to = (25.5 + 20.0 * (q(3) - 0.5), 24.0 + 16.0 * (q(4) - 0.5));
+            let long = 13 + (q(5) * 14.0) as i64;
+            for j in 0..long {
+                let d = ((to.0 - x).powi(2) + (to.1 - y).powi(2)).sqrt().max(1.0);
+                x += (to.0 - x) / d + (m.h(i * 40 + j / 2, 701) - 0.5) * 2.2;
+                y += (to.1 - y) / d + (m.h(i * 40 + j / 2, 702) - 0.5) * 2.2;
+                let v = much * (1.0 - 0.6 * j as f32 / long as f32);
+                let (px, py) = (x as i32, y as i32);
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] { c.over(px + dx, py + dy, t.glow, 0.34 * v) }
+                c.over(px, py, Rgb::hex(0xFFFBEE), v);
+            }
+        }
+    }
     c
 }
 
@@ -876,7 +974,7 @@ pub fn porter(m: &Mask, s: &FaceState) -> Canvas {
         }
         if f.tears > 0.2 && m.on { visage::run_down(&mut c, m, cx - 1 + i, 25, (4.0 + 9.0 * f.tears) as i32, Rgb::hex(0x9FC4D0), 90 + i as i64) }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Paint);
     c
 }
 
@@ -924,7 +1022,7 @@ pub fn warden(m: &Mask, s: &FaceState) -> Canvas {
         }
     }
     if m.on && f.tears > 0.2 { for i in 0..3 { let y = y0 + 9 + ((f.clock * 0.8 + 0.3 * i as f32).fract() * 4.0) as i32; c.over(20 + i * 6, y, m.tints().glow, 0.6) } }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Glass([x0, y0, w, h]));
     c
 }
 
@@ -987,7 +1085,7 @@ pub fn morse(m: &Mask, s: &FaceState) -> Canvas {
     if m.on && f.tears > 0.2 {
         for i in 0..3 { let y = 30 + ((f.clock * 0.6 + 0.33 * i as f32).fract() * 20.0) as i32; c.rect(15 + i * 10, y, 2, 3, glow) }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Round(&[[26.0, 26.0, 25.0]]));
     c
 }
 
@@ -1063,7 +1161,7 @@ pub fn numen(m: &Mask, s: &FaceState) -> Canvas {
     l.show(&mut c, if m.on { f.power } else { 1.0 }, glow, Rgb::hex(0xE8FFF8), 0.40);
     // the shade lies over the upper edge of it
     for y in 0..12 { for x in 0..FACE { c.over(x, y, Rgb::hex(0x0E3A24), 0.40 * (1.0 - y as f32 / 12.0)) } }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Glass([0, 8, 52, 36]));
     c
 }
 
@@ -1168,7 +1266,7 @@ pub fn quire(m: &Mask, s: &FaceState) -> Canvas {
     for x in 6..44 { c.over(x, 46, ink, 0.35) }
     let page = if m.on && f.low { "LAST PAGE".to_string() } else { format!("{}", 100 + m.seed % 800) };
     for dy in 0..5 { for dx in 0..long(&page) { if super::shell::written(&page, dx, dy) { c.over(24 - long(&page) / 2 + dx, 47 + dy, ink, 0.45) } } }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Paint);
     c
 }
 
@@ -1257,7 +1355,7 @@ pub fn franks(m: &Mask, s: &FaceState) -> Canvas {
             for y in 24..40 { for x in 3..49 { let d = (x as f32 + 0.5 - cx).hypot(y as f32 - 31.0); if ((5.2..6.2).contains(&d) || d < 5.0 && y % 3 == 0) && m.h(x as i64, y as i64) > 0.2 { c.over(x, y, blue, 0.8 * s.bruise[i]) } } }
         }
     }
-    visage::wear(&mut c, m, &FaceState { bruise: [0.0; 2], ..*s }, false);
+    aged(&mut c, m, &FaceState { bruise: [0.0; 2], ..*s }, Old::Paint);
     c
 }
 fn say_red(c: &mut Canvas, s: &str, y: i32, col: Rgb) {
@@ -1288,7 +1386,8 @@ pub fn gurney(m: &Mask, s: &FaceState) -> Canvas {
     // (which way it leans: one side of it is a little brighter than the other)
     for i in [0usize, 2] { k[i] *= 1.0 - 0.35 * f.gaze[0]; k[i + 1] *= 1.0 + 0.35 * f.gaze[0]; }
     for (i, (cx, cy)) in [(13.0f32, 12.0f32), (39.0, 12.0), (9.0, 38.0), (43.0, 38.0), (26.0, 40.0)].into_iter().enumerate() {
-        let gone = m.age() > 1.7 && m.h(i as i64, 33) < 0.16 * (m.age() - 1.0);
+        // (one of the upper two is always the last to go)
+        let gone = m.age() > 1.7 && (i != (m.seed % 2) as usize || m.age() > 4.3) && m.h(i as i64, 33) < 0.13 * (m.age() - 1.0);
         let v = if m.on && !gone { k[i] * f.power } else { 0.0 };
         let eye = i < 2;
         for y in 0..FACE {
@@ -1319,7 +1418,7 @@ pub fn gurney(m: &Mask, s: &FaceState) -> Canvas {
             for j in 0..4 { c.over(cx as i32, 13 + (t * 5.0) as i32 + j, Rgb::hex(0x9FD4E8), 0.8) }
         }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Round(&[[13.0, 12.0, 7.6], [39.0, 12.0, 7.6], [9.0, 38.0, 7.6], [43.0, 38.0, 7.6], [26.0, 40.0, 7.6]]));
     c
 }
 
@@ -1382,7 +1481,7 @@ pub fn colby(m: &Mask, s: &FaceState) -> Canvas {
     // (it is made of points, and close to one can count them)
     for y in 0..h { for x in 0..w { if (x + y) % 2 == 1 && l.get(x, y) < 0.3 { c.over(x0 + x, y0 + y, Rgb::hex(0x2A1614), 0.30) } } }
     visage::scan(&mut c, m, s, x0, y0, w, h, false);
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Glass([x0, y0, w, h]));
     c
 }
 
@@ -1444,7 +1543,7 @@ pub fn sower(m: &Mask, s: &FaceState) -> Canvas {
         // what it weeps is what it was filled with
         if m.on && f.tears > 0.2 && j % 2 == 0 { let t = (f.clock * 0.9 + 0.2 * j as f32).fract(); c.rect(26 + (u * 18.0) as i32, y as i32 + (t * 7.0) as i32, 2, 2, Rgb::hex(0xE8CB82)) }
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Round(&[[13.0, 16.0, 12.0], [39.0, 16.0, 12.0]]));
     c
 }
 
@@ -1523,7 +1622,7 @@ pub fn rime(m: &Mask, s: &FaceState) -> Canvas {
         for i in 0..2 { for j in 0..(3.0 + 9.0 * f.tears) as i32 { c.over(15 + i * 22 + (j % 4 == 3) as i32, 33 + j, Rgb::hex(0x5FB4DC), 0.95) } }
     }
     let _ = t;
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Paint);
     c
 }
 
@@ -1594,7 +1693,7 @@ pub fn flatpack(m: &Mask, s: &FaceState) -> Canvas {
     } else {
         visage::say(&mut c, "FIG 0", 42, 45, ink);
     }
-    visage::wear(&mut c, m, s, false);
+    aged(&mut c, m, s, Old::Paint);
     c
 }
 
@@ -1644,7 +1743,7 @@ pub fn meridian(m: &Mask, s: &FaceState) -> Canvas {
         if m.age() > 1.8 { l.each(|x, _, v| if m.h(x as i64, 71) < 0.10 * (m.age() - 1.2) { v * 0.15 } else { v }) }
         l.show(&mut c, f.power, tint, Rgb::WHITE, 0.42);
     }
-    visage::wear(&mut c, m, s, true);
+    aged(&mut c, m, s, Old::Glass([2, 0, 48, 52]));
     c
 }
 

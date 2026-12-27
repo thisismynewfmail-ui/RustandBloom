@@ -242,7 +242,9 @@ pub fn colby_head(k: &mut Kit) {
         o.slits(k, [0.0, -0.9, 3.4, 1.8], 4, Dab::Black);
         k.block(s.p(side * 4.2, 6.95, 0.3), Vec3::new(1.4, 0.42, 1.2) * e, rz(side * -26.0), 0.1 * e, Dab::JointDark, HEAD);
     }
+    for side in [-1.0f32, 1.0] { s.side(side, 5.7, 3.0, 0.2).hole(k, [side * 0.8, 0.3, 3.4, 2.8], 426 + side as i64) }
     let b = s.back(3.6, 3.6);
+    b.hole(k, [-2.2, 0.2, 4.4, 3.0], 428);
     b.tint_text(k, "THIS WAY UP", [0.0, 1.25], 0.80, CREAM);
     b.louvres(k, [0.0, -1.0, 6.0, 2.2], 4, Dab::Black, Dab::Shell);
 }
@@ -392,6 +394,15 @@ fn straw(k: &mut Kit, c: Vec3, d: Vec3, spread: f32, n: usize, long: f32, w: W) 
 
 pub fn sower_head(k: &mut Kit) {
     let s = Skull::of(k).by(0.94);
+    if shell::open(&k.l) {
+        // an axle, a screw that carried the seed along, and a brush. There is still some in it
+        k.hub(s.p(0.0, 4.75, 0.2), X, 0.55 * s.e, 11.0 * s.e, 8, Dab::Rust, Dab::Rust, HEAD);
+        k.coil(s.p(-4.6, 4.75, 0.2), s.p(4.6, 4.75, 0.2), 1.9 * s.e, 4.5, 0.34 * s.e, Dab::JointDark, HEAD);
+        k.block(s.p(0.0, 1.9, -1.0), Vec3::new(8.6, 0.7, 3.4) * s.e, Quat::IDENTITY, 0.16 * s.e, Dab::Rust, HEAD);
+        k.dome(s.p(0.0, 1.9, -0.6), Vec3::new(3.6, 1.3, 1.8) * s.e, Quat::IDENTITY, 0.0, 1.0, 2, 10, Dab::Own, HEAD);
+        for x in [-3.4f32, 0.0, 3.4] { k.hub(s.p(x, 4.75, 0.2), X, 2.5 * s.e, 0.24 * s.e, 10, Dab::JointDark, Dab::JointDark, HEAD) }
+        k.rod(s.p(0.0, 8.6, 0.0), s.p(0.0, 0.6, 0.6), 0.5 * s.e, Dab::Rust, HEAD);
+    }
     let e = s.e;
     let mid = 4.75;
     // a drum on its side, that the seed goes round in
@@ -607,6 +618,15 @@ fn ribs(k: &mut Kit, p: Part, (r0, r1): (f32, f32), n: usize, t: f32, w: B, cut:
 
 pub fn rime_head(k: &mut Kit) {
     let s = Skull::of(k).by(0.97);
+    if shell::open(&k.l) {
+        core(k, &s, [0.6, 9.8], 2.2, 7.4);
+        // the pipe that made it cold goes round and round in there, white with it
+        for i in 0..6 {
+            let y = 2.0 + 1.35 * i as f32;
+            in_colour(k, 0xE4EEF0, |k| k.hose(&[s.p(-3.4, y, 0.6), s.p(3.2, y + 0.2, 0.6), s.p(3.8, y + 0.75, 0.6), s.p(3.2, y + 1.2, 0.6)], 0.24 * s.e, Dab::ShellLight, &|_| HEAD));
+        }
+        k.block(s.p(0.0, 5.2, -2.6), Vec3::new(7.6, 5.0, 1.6) * s.e, Quat::IDENTITY, 0.3 * s.e, Dab::JointDark, HEAD);
+    }
     let e = s.e;
     let slices = [[10.2, 4.8, 4.2, 4.2], [9.7, 5.35, 4.75, 4.75], [0.95, 5.35, 4.75, 4.75], [0.4, 4.8, 4.2, 4.2]];
     s.case(k, &slices, 0.20, 0.0, None);
@@ -1074,6 +1094,20 @@ const MERIDIAN_LEG: Limbs = Limbs { up: (0.5, 12.15), low: (12.65, 24.6), corner
 
 pub fn meridian_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        // the newest there is, and the dearest. This is what they put in it
+        k.block(s.p(0.0, 5.4, 1.6), Vec3::new(5.2, 4.6, 4.6) * s.e, Quat::IDENTITY, 0.25 * s.e, Dab::Black, HEAD);
+        in_colour(k, 0xC2B388, |k| k.block(s.p(0.0, 5.4, 1.7), Vec3::new(5.4, 4.2, 4.2) * s.e, Quat::IDENTITY, 0.3 * s.e, Dab::ShellLight, HEAD));
+        for side in [-1.0f32, 1.0] {
+            let o = s.side(side, 2.72, 5.4, 1.7);
+            o.text(k, "A86", 0.0, 1.0, 1.0, Dab::Black);
+            o.slits(k, [0.0, -0.8, 2.8, 1.6], 4, Dab::Black);
+        }
+        s.back(5.4, 3.82).text(k, "286", 0.0, 0.9, 1.2, Dab::Black);
+        picture_tube(k, &s, 5.4, 2.4, [-3.2, 1.0]);
+        k.rod(s.p(0.0, 0.2, 0.4), s.p(0.0, 3.4, 1.4), 0.6 * s.e, Dab::JointDark, HEAD);
+        for i in 0..5 { let x = -0.8 + 0.4 * i as f32; k.cable(&[s.p(x, 4.0, 3.9), s.p(x * 1.1, 2.6, 4.2), s.p(x * 0.9, 1.4, 2.4), s.p(x * 0.6, 0.4, 0.9)], 0.16 * s.e, [0, 2, 3, 1, 0][i], &|_| HEAD) }
+    }
     // longer behind than it need be. There is room in there for more than they say
     let slices = [[10.1, 1.4, 0.3, 4.0], [9.8, 2.4, 1.6, 5.6], [8.9, 3.35, 2.9, 7.0], [7.5, 3.85, 3.75, 7.5], [5.8, 3.95, 4.15, 7.0], [4.1, 3.70, 4.20, 5.7], [2.5, 3.15, 3.95, 4.0], [1.1, 2.40, 3.30, 2.5], [0.35, 1.65, 2.4, 1.6]];
     // one curve of black glass, from the crown of it to the chin

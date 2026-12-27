@@ -23,6 +23,16 @@ const M1_LEG: Limbs = Limbs { up: (0.8, 12.0), low: (12.9, 24.4), corner: 0.50, 
 
 pub fn m1_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        // one bulb, on a stalk. That is all there is, and nobody has been able to say what it is that looks out
+        k.rod(s.p(0.0, 0.2, 0.2), s.p(0.0, 4.6, 0.2), 0.34 * s.e, Dab::JointDark, HEAD);
+        k.hub(s.p(0.0, 4.5, 0.2), Y, 0.80 * s.e, 1.2 * s.e, 8, Dab::Trim, Dab::Black, HEAD);
+        // (it lives, as the face does: there is one place under the chin of that where nobody looks, and it is painted there)
+        for b in [Spot { c: s.p(0.0, 6.3, 0.2), ..s.front(0.0, 0.0) }, Spot { c: s.p(0.0, 6.3, 0.2), ..s.back(0.0, 0.0) }] { lens(k, &b, [0.0, 0.0], [1.40, 1.62], 1.35, 10, [26.0, 51.5, 1.4, 0.3]) }
+        k.cone(s.p(0.0, 5.1, 0.2), s.p(0.0, 4.6, 0.2), 0.95 * s.e, 0.70 * s.e, 8, Dab::Trim, Dab::Trim, HEAD);
+        k.cable(&[s.p(0.5, 4.2, 0.6), s.p(1.5, 3.2, 1.4), s.p(1.0, 1.4, 1.2), s.p(0.3, 0.2, 0.6)], 0.17 * s.e, 0, &|_| HEAD);
+        for a in [-1.0f32, 1.0] { k.hose(&[s.p(a * 0.3, 1.0, 0.3), s.p(a * 2.6, 2.6, 0.8), s.p(a * 3.1, 5.6, 0.9), s.p(a * 1.8, 8.4, 0.6)], 0.16 * s.e, Dab::JointDark, &|_| HEAD) }
+    }
     // an egg. Whoever made it had thought about a face, and left the place where it would have gone
     let slices = [[9.4, 1.5, 1.4, 1.9], [8.9, 2.65, 2.6, 3.4], [7.8, 3.45, 3.6, 4.3], [6.2, 3.80, 4.15, 4.55], [4.5, 3.70, 4.25, 4.10], [2.9, 3.20, 4.05, 3.20], [1.5, 2.45, 3.55, 2.30], [0.5, 1.6, 2.7, 1.6]];
     // (the front of it is one smooth piece, and what there is in there shines through)
@@ -139,6 +149,18 @@ const PORTER_LEG: Limbs = Limbs { up: (1.6, 11.4), low: (13.5, 23.8), corner: 0.
 
 pub fn porter_head(k: &mut Kit) {
     let s = Skull::of(k).by(0.95);
+    if shell::open(&k.l) {
+        // it was packed when they made it, and nobody has ever sent for these
+        let c = |x: f32, y: f32, z: f32| s.p(x, y, z);
+        for (i, (y, w, d, h, col)) in [(1.5f32, 9.4f32, 4.0f32, 0.9f32, 0xD9D2C0u32), (2.4, 8.8, 3.8, 0.8, 0x6E86A8), (3.2, 9.0, 3.6, 0.7, 0xE6DFCF), (3.9, 7.4, 3.4, 0.6, 0x8A3A3E)].into_iter().enumerate() {
+            in_colour(k, col, |k| k.block(c(0.3 * (i % 2) as f32 - 0.2, y, 0.1), Vec3::new(w, h, d) * s.e, Quat::from_rotation_y(0.05 * (i as f32 - 1.5)), 0.26 * s.e, Dab::ShellLight, HEAD));
+        }
+        in_colour(k, 0xE8E0CC, |k| k.plate(c(2.2, 5.5, 0.6), Vec3::new(2.4, 3.0, 0.10) * s.e, rz(8.0) * rx(-14.0), Dab::ShellLight, HEAD));
+        in_colour(k, 0x6A6660, |k| k.plate(c(2.2, 5.6, 0.52), Vec3::new(1.9, 2.2, 0.10) * s.e, rz(8.0) * rx(-14.0), Dab::ShellLight, HEAD));
+        k.rod(c(-3.4, 1.0, 1.6), c(-3.4, 7.6, 1.6), 0.22 * s.e, Dab::Joint, HEAD);
+        k.rod(c(3.6, 1.0, 1.6), c(3.6, 7.6, 1.6), 0.22 * s.e, Dab::Joint, HEAD);
+        k.block(c(0.0, 7.4, 1.4), Vec3::new(8.6, 0.5, 1.2) * s.e, Quat::IDENTITY, 0.12 * s.e, Dab::Rust, HEAD);
+    }
     let e = s.e;
     // tan leather, brass at the corners, and two latches that see
     let slices = [[8.1, 5.35, 2.45, 2.45], [7.7, 5.75, 2.85, 2.85], [0.95, 5.75, 2.85, 2.85], [0.5, 5.35, 2.45, 2.45]];
@@ -343,6 +365,15 @@ const WARDEN_LEG: Limbs = Limbs { up: (2.2, 11.1), low: (14.0, 23.4), corner: 0.
 
 pub fn warden_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        // it goes from side to side on a rail, and there is somebody's hand of a motor to shut it with
+        core(k, &s, [0.4, 8.2], 1.0, 5.4);
+        for y in [4.5f32, 5.9] { k.rod(s.p(-4.0, y, -2.6), s.p(4.0, y, -2.6), 0.20 * s.e, Dab::Joint, HEAD) }
+        k.block(s.p(0.6, 5.2, -2.4), Vec3::new(1.9, 2.0, 1.9) * s.e, Quat::IDENTITY, 0.25 * s.e, Dab::JointDark, HEAD);
+        k.hub(s.p(-3.2, 7.0, -0.4), X, 0.95 * s.e, 2.2 * s.e, 8, Dab::Rust, Dab::Joint, HEAD);
+        k.block(s.p(0.0, 2.1, -2.0), Vec3::new(2.4, 2.2, 3.4) * s.e, Quat::IDENTITY, 0.3 * s.e, Dab::JointDark, HEAD);
+        for x in [-3.6f32, 3.6] { k.block(s.p(x, 3.6, -0.6), Vec3::new(0.6, 6.0, 1.0) * s.e, Quat::IDENTITY, 0.14 * s.e, Dab::Rust, HEAD) }
+    }
     let e = s.e;
     // a pillbox: narrower at the top, and nothing in it but a slit
     s.case(k, &[[8.9, 3.5, 2.6, 3.0], [8.4, 4.0, 3.1, 3.5], [6.9, 4.4, 3.7, 3.8], [3.4, 5.0, 4.3, 4.1], [1.3, 5.3, 4.5, 4.2], [0.3, 5.1, 4.2, 3.9]], 0.16, 0.0, None);
@@ -720,6 +751,13 @@ const NUMEN_LEG: Limbs = Limbs { up: (1.4, 11.7), low: (13.3, 24.2), corner: 0.4
 
 pub fn numen_head(k: &mut Kit) {
     let s = Skull::of(k);
+    if shell::open(&k.l) {
+        core(k, &s, [0.8, 7.9], 0.8, 5.6);
+        for (y, c) in [(2.4f32, 0x3E6A48u32), (3.9, 0x7A5A34), (5.4, 0x3E6A48)] {
+            in_colour(k, c, |k| k.plate(s.p(0.0, y, 0.6), Vec3::new(5.4, 0.16, 5.0) * s.e, Quat::IDENTITY, Dab::ShellLight, HEAD));
+            for x in [-1.8f32, 1.7] { k.hub(s.p(x, y + 0.45, 1.9), Y, 0.36 * s.e, 0.8 * s.e, 6, Dab::JointDark, Dab::Joint, HEAD) }
+        }
+    }
     let e = s.e;
     // smoked glass with figures in it, between two brass rings
     let slices = [[7.7, 4.45, 4.30, 4.30], [6.2, 4.55, 4.40, 4.40], [2.6, 4.55, 4.40, 4.40], [1.2, 4.40, 4.25, 4.25]];
@@ -921,6 +959,8 @@ pub fn quire_head(k: &mut Kit) {
         in_colour(k, 0xB8584E, |k| k.rod(a, a - d * 0.5 * e, 0.27 * e, Dab::ShellLight, HEAD));
     }
     let b = s.back(6.3, 1.0);
+    b.hole(k, [1.6, -1.2, 4.2, 3.4], 424);
+    b.hole(k, [-2.6, 3.2, 2.4, 2.2], 425);
     b.text(k, "FOLIO", 0.0, 3.6, 0.8, Dab::Second);
     b.text(k, &k.serial(4), 0.0, 2.1, 1.2, Dab::Second);
     for i in 0..5 { b.tile(k, [-0.4 + 0.25 * (i % 2) as f32, 0.4 - 0.8 * i as f32, 6.2 - 1.1 * (i % 3) as f32, 0.16], 0.02, Dab::ShellDark) }
@@ -1156,7 +1196,10 @@ pub fn franks_head(k: &mut Kit) {
     edging(k, &o, [-3.4, 2.6], [3.5, 2.6], 0.5, 0.55);
     edging(k, &o, [-3.4, -2.6], [3.5, -2.6], 0.5, 0.55);
     o.text(k, "POST", 0.0, 0.0, 1.3, Dab::Second);
+    s.side(1.0, 5.25, 3.2, 0.3).hole(k, [1.2, 0.4, 3.0, 3.4], 420);
+    s.side(-1.0, 5.25, 3.2, 0.3).hole(k, [1.0, -0.8, 2.8, 2.6], 421);
     let b = s.back(4.4, 4.1);
+    b.hole(k, [-2.4, -1.6, 4.0, 2.8], 422);
     b.text(k, "LAST CLEARED", 0.0, 1.6, 0.62, Dab::Second);
     b.text(k, "17 30", 0.0, 0.3, 1.1, Dab::Second);
 }
