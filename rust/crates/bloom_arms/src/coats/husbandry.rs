@@ -145,7 +145,10 @@ fn row(k: &Skin, q: &Spot) -> Ink {
     if q.way == crate::paint::Facing::Top {
         return skin::LEAVE;
     }
-    let low = if q.h > 9 { q.h - 1 - k.rows.len() as i32 - (q.h - k.rows.len() as i32) / 2 } else { 0 };
+    let high = k.rows.len() as i32;
+    // (a square of its own between it and a window, if there is one to be had)
+    let foot = if q.h < 8 + high { 0 } else { 1 };
+    let low = if q.h > 9 { q.h - foot - high - (q.h - high) / 2 } else { 0 };
     skin::frieze(k, &Spot { v: q.v - low, ..*q })
 }
 /// Stripes of a sack: two narrow ones on either side of a broad one, once.
