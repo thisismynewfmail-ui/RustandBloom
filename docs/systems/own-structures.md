@@ -3,7 +3,7 @@
 **Code:** `civ/own/mod.rs` (the tables, and how to write a line of one), `civ/own/kit.rs` (the tools), a file for each
 people: `civ/own/hearth.rs`, `civ/own/crown.rs`, `civ/own/metro.rs`, `civ/own/kuro.rs`, `civ/own/grau.rs`,
 `civ/own/yuki.rs`, `civ/own/deep.rs`, `civ/own/salt.rs`, `civ/own/ossu.rs`; parts that move, `civ/mover.rs`; finding
-ground for them, `civ/site.rs`.
+ground for them, `civ/site.rs`; the moving parts on screen, `movers.rs`.
 **Seen in the game:** every town has some; a capital has all of them. F6, *Raise a building*.
 
 ## The idea

@@ -65,6 +65,39 @@ impl Planner<'_> {
         (rows, odd)
     }
 
+    /// People who settled in somebody else's city brought something of their own with them.
+    pub(super) fn from_home(&mut self, fronts: &[super::town::Front]) {
+        let wards: Vec<(usize, u8, f32)> = self.t.wards.iter().enumerate().filter(|w| w.1.culture != self.s.culture).map(|(k, w)| (k, w.culture, w.tier)).collect();
+        for (k, c, tier) in wards {
+            let mut v: Vec<u16> = (PLAIN as u16..COUNT as u16).filter(|a| builds(c, *a) && { let q = &ARCHES[*a as usize]; q.cat != Cat::Mega && q.w.1 <= 22 && q.d.1 <= 30 && q.own.is_some_and(|o| matches!(o.site, Site::Centre | Site::Inner | Site::Middle)) }).collect();
+            v.extend([TEAHOUSE, SHRINE, RESTAURANT, BATHHOUSE].into_iter().filter(|a| builds(c, *a)));
+            let mut n = 0;
+            while n < 3 && !v.is_empty() {
+                let i = self.r.below(v.len().min(8));
+                let a = v.swap_remove(i);
+                let mut o = self.order(a, tier + 0.4);
+                o.culture = c;
+                let w = plan::footprint(&o).0;
+                'put: for (f, line, u0, u1, reach, _) in fronts {
+                    let m = (u0 + u1) / 2;
+                    let (x, z) = if f % 2 == 0 { (m, *line) } else { (*line, m) };
+                    if self.t.ward_ix(x, z) != Some(k) {
+                        continue;
+                    }
+                    for u in (u0 - 2..=(u1 + 2 - w).max(u0 - 2)).step_by(3) {
+                        if self.place(&o, *f, u, *line, *reach, self.t.radius).is_some() {
+                            n += 1;
+                            break 'put;
+                        }
+                    }
+                }
+                if v.len() < 2 {
+                    break;
+                }
+            }
+        }
+    }
+
     /// Room for something huge away from the square. The streets that ran through there stop at a new
     /// road round the edge of it.
     pub(super) fn precinct(&mut self, a: u16) -> bool {

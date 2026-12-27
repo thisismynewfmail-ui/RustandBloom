@@ -61,6 +61,8 @@ fn main() {
         }
         let beds: u32 = t.lots.iter().map(|l| l.beds_for_locals()).sum();
         println!("{:18} {:4} people {:4} lots {:4} beds {:4} streets", s.name, s.people, t.lots.len(), beds, t.streets.len());
+        let own: Vec<&str> = t.lots.iter().filter(|l| l.arch().own.is_some()).map(|l| l.arch().name).collect();
+        println!("      their own: {}", own.join(", "));
         for w in &t.wards {
             let here = t.lots.iter().filter(|l| t.ward_at(l.stand.x + l.stand.w / 2, l.stand.z + l.stand.d / 2).is_some_and(|q| q == w)).count();
             println!("      {:26} {:22} {:9} purse {:.1} look {} {:3} lots", w.name, w.quarter, format!("{:?}", w.kind), w.tier, w.look, here);

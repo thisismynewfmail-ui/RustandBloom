@@ -150,7 +150,7 @@ const NEEDS: &[Need] = &[
 ];
 
 /// A stretch of street to build along: facing, line, from, to, pavement, how central.
-type Front = (usize, i32, i32, i32, i32, f32);
+pub(super) type Front = (usize, i32, i32, i32, i32, f32);
 
 pub(super) struct Planner<'a> {
     pub(super) map: &'a Map,
@@ -542,7 +542,7 @@ impl Planner<'_> {
 
     /// Try to stand a plot against the street at `u` along it. `f` is the way it faces.
     #[allow(clippy::too_many_arguments)]
-    fn place(&mut self, o: &Order, f: usize, u: i32, line: i32, reach: i32, limit: f32) -> Option<(i32, i32)> {
+    pub(super) fn place(&mut self, o: &Order, f: usize, u: i32, line: i32, reach: i32, limit: f32) -> Option<(i32, i32)> {
         let (w, d) = plan::footprint(o);
         // v grows away from the street
         let cell = |u: i32, v: i32| -> (i32, i32) {
@@ -714,6 +714,11 @@ impl Planner<'_> {
             };
         }
         let fronts = self.fronts();
+        // what makes the place theirs chooses its ground first, the largest before the rest
+        let mut own = own;
+        own.sort_by_key(|(a, _)| { let q = &ARCHES[*a as usize]; std::cmp::Reverse(q.w.1 * q.d.1) });
+        self.deal(&own, &fronts);
+        self.from_home(&fronts);
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
         for (a, from, per, zone) in NEEDS {
@@ -729,7 +734,6 @@ impl Planner<'_> {
                 jobs.push((*a, *zone));
             }
         }
-        jobs.extend(own);
         if self.s.kind == Kind::Capital {
             // a capital has at least one of everything its people know how to make
             for a in 0..PLAIN as u16 {
@@ -1508,7 +1512,7 @@ pub fn inspect(o: &Order, stand: Stand) -> Lot {
     }
     let e = p.c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or((p.c.w / 2, 1, 0), |m| m.at);
     let (ex, ez) = stand.cell(e.0, e.2.max(0));
-    let geared = p.c.marks.iter().any(|m| matches!(m.kind, MarkKind::Machine(_)));
+    let geared = !p.c.movers.is_empty() || p.c.marks.iter().any(|m| matches!(m.kind, MarkKind::Machine(_)));
     let marked = p.c.marks.iter().any(|m| matches!(m.kind, MarkKind::Smoke | MarkKind::Sign));
     let placed = Placed { stand, plan: std::sync::Arc::new(p) };
     let mut mass = vec![];

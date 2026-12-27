@@ -9,6 +9,7 @@ mod iron;
 mod kept;
 mod marks;
 mod mind;
+mod movers;
 mod play;
 mod powers;
 mod rig;

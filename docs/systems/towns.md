@@ -33,6 +33,9 @@ What is joined to nothing is joined or taken up. `Planner::deal` gives every tra
 belongs, `homes` and at the last `squeeze` see to it that there are as many beds as people. Quays, heights and the great
 works have their own rules: `civ/site.rs`.
 
+A town is added to while everybody is reading it. What will be needed for that is in `civ/grow.rs`: lists that only get
+longer and never move what is in them, and ground that can change under anybody's feet.
+
 ## What is left of places
 
 `Order::wear` says how far gone a building is, and `civ/wear.rs` lets a finished drawing go for that long: first moss, cracks

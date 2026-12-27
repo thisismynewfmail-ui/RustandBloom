@@ -45,6 +45,8 @@ pub struct BloomWorld {
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     pub engines: crate::herd::Engines,
+    /// parts of buildings that turn
+    movers: crate::movers::Movers,
     /// chains, link by link
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
@@ -292,7 +294,10 @@ impl BloomWorld {
             self.engine_t = 0.4;
             let marks = self.machinery(c);
             self.engines.stock(marks, &mut me);
+            let near = self.moving(c);
+            self.movers.stock(&near, c, &terrain, &mut me);
         }
+        self.movers.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.hour(), &store);
         // held still, they are still lit
         self.engines.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.is_night(), &store);
     }

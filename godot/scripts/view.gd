@@ -18,7 +18,7 @@ func _ready() -> void:
 	w.time_scale = 0.0
 	w.budget_ms = 200.0
 	var opts := {"seed": int(num("seed", 5)), "view": int(num("view", 6))}
-	if not (args.has("place") or args.has("settled")):
+	if not (args.has("place") or args.has("settled") or args.has("lot")):
 		opts["wild"] = 1
 	for k in ["exhibit", "first", "count", "tier", "vary", "wide"]:
 		if args.has(k):
@@ -36,6 +36,11 @@ func _ready() -> void:
 	if args.has("place"):
 		# place=capital culture=1 dx=.. dz=..
 		at = w.find_place(int(num("culture", 0)), args["place"]) + Vector3(num("dx", 0), 0, num("dz", 0))
+	elif args.has("lot"):
+		# lot=eel_house culture=3 settled dx=.. dz=..: the nearest of them, measured from the middle of it
+		var l: Dictionary = w.lot_near(String(args["lot"]).replace("_", " "), int(num("culture", -1)))
+		print("%s: %s" % [args["lot"], l])
+		at = l.get("mid", Vector3.ZERO) + Vector3(num("dx", 0), 0, num("dz", 0))
 	elif args.has("at"):
 		var p := String(args["at"]).split(",")
 		at = Vector3(float(p[0]), 0, float(p[1]))
