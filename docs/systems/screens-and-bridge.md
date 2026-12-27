@@ -14,6 +14,7 @@
 | `gard.rs`, `lid.rs` | F6 and F7; and the roofs, taken off for F6 |
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |
 | `cast.rs`, `rig.rs` | people on screen |
+| `parts.rs`, `palms.rs` | pieces of androids, wherever they lie, hang or are carried; and whoever is between the player's own hands: [androids on the screen](androids-on-screen.md) |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
 | `blaze.rs` | what weapons throw about: every spark, spent case, puff of smoke and bolt of current, and the marks on walls, in pools of a fixed size. `godot/scripts/blaze_mixes.gd` says what each shot and blow is mixed from, `godot/scripts/blaze.gd` which of them and where |
 | `terrain.rs`, `sky.rs` | the land and what is over it |

@@ -1,6 +1,6 @@
 # Whoever has to be carried: heads, and what becomes of them
 
-**Code:** `life/berth.rs` (picked up, put down, put in, dropped, thrown, kicked; how they lie there), `life/tumble.rs` (how a thing with corners falls and rolls), `life/carry.rs`
+**Code:** `life/berth.rs` (picked up, put down, put in, dropped, thrown, kicked; how they lie there), `life/tumble.rs` (how a thing with corners falls and rolls), `life/porter.rs`
 (what one's own hands can do with one), `life/attended.rs` (what they do where they have been put, and what it does to them), `life/finders.rs` (what other people do about them),
 `life/comedown.rs` (who is there in the first place, and how they came to it), `life/plaint.rs` (what they say).
 **Seen in the game:** any town of Meridian or Kurogane after dark. The lamps that burn are the ones with somebody in them. In the recycling centre there is a wall of them. F6, *People*, from
@@ -49,7 +49,7 @@ It sees from where its eyes are: as far round as eyes go in a head that cannot b
 another slot puts it in the bag, and going back brings it out (`mind_your_hands`). Whoever is struck hard, knocked down or killed lets go (`lets_fall`, `drops`). Whoever takes one out of somebody
 else's lamp has stolen it, if anybody saw.
 
-`carry.rs` has the verbs. Pointing at a head: *Talk*, *Take out* or *Pick up*, *Kick it*. With one in the hand, pointing at a lamp, a table, a body: *Put in*, *Put down*, *Put it on*; the
+`porter.rs` has the verbs. Pointing at a head: *Talk*, *Take out* or *Pick up*, *Kick it*. With one in the hand, pointing at a lamp, a table, a body: *Put in*, *Put down*, *Put it on*; the
 right mouse button does the first of those.
 
 Furniture that is broken, carried off or built over lets go of whoever was in it (`taken_away`, `falls_out`, and `turned_out` for a house that is pulled down); furniture that has only been moved takes them along.

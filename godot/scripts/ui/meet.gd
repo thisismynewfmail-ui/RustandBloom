@@ -152,8 +152,9 @@ func _process(dt: float) -> void:
 		write_in("say")
 	var h: Vector3 = world.face_of(id)
 	game.player.nudge = Vector3.ZERO
-	if h != Vector3.ZERO and not phone:
-		# give them one's whole attention, and keep their face where nothing covers it
+	if h != Vector3.ZERO and not phone and id != game.player.bears():
+		# give them one's whole attention, and keep their face where nothing covers it. (Whoever is between one's hands is held up to one's
+		# own face, and goes where that goes)
 		var cam: Camera3D = game.player.cam
 		var d: Vector3 = h - cam.global_position
 		if d.length() < 6.0:

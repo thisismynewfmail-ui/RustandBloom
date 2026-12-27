@@ -760,7 +760,7 @@ impl BloomWorld {
         }
         let seen: VarArray = a.seen.iter().map(|q| vdict! { "id" => q.id as i64, "name" => if q.id == PLAYER { "you".to_string() } else if (q.id as usize) < s.people.len() { s.p(q.id).given.clone() } else { st.beast(q.id).map_or("something".into(), |c| c.kind().name.to_string()) }.as_str(), "at" => conv::v3(q.at), "sure" => q.sure, "clear" => q.clear }.to_variant()).collect();
         d.set("seen", &seen);
-        let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.pos + Vec3::Y * a.tall * part_height(q.part)) }.to_variant()).collect();
+        let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.lie.map_or(a.pos + Vec3::Y * a.tall * part_height(q.part), |l| l.transform_point3(Vec3::Y * 0.2))) }.to_variant()).collect();
         d.set("felt", &felt);
         let way: PackedVector3Array = a.way.iter().skip(a.wi).map(|w| conv::v3(w.at)).collect::<Vec<_>>().into();
         d.set("way", &way);

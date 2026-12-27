@@ -254,8 +254,8 @@ func _process(dt: float) -> void:
 		n.rotation.y = t * 1.1 + k
 
 
-## Loose items turn slowly where they lie. A weapon is no such thing: it lies on its side, as long as it is, and
-## nobody has it until they bend down for it.
+## Loose items turn slowly where they lie. A weapon is no such thing, and neither is an arm or a leg: it lies on its side, as long as it
+## is, and nobody has it until they bend down for it.
 func _things() -> void:
 	var all = world.loose_things()
 	if all == null:
@@ -271,13 +271,14 @@ func _things() -> void:
 			if e.has("pose"):
 				q["pose"] = e["pose"]
 				q["rest"] = e["rest"]
-				if q["node"] == null:
+				if q["node"] == null or q["look"] != e["look"]:
+					# (what has been trodden on, or shot, does not look as it did)
 					_put(q, e)
 				elif (Engine.get_process_frames() + k) % 40 < 2:
 					_glint(q)
 			continue
 		if e.has("pose"):
-			q = {"node": null, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "roll": 0.0 if e["rest"] else 1.0}
+			q = {"node": null, "look": 0, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "roll": 0.0 if e["rest"] else 1.0}
 			_loose[k] = q
 			_put(q, e)
 			continue
@@ -295,11 +296,14 @@ func _things() -> void:
 			_loose.erase(k)
 
 
-## The weapon itself, as soon as the gunsmith has finished it.
+## The weapon itself, as soon as the gunsmith has finished it; and a piece of somebody, as soon as the fitter has.
 func _put(q: Dictionary, e: Dictionary) -> void:
-	var mesh = world.arm_mesh(e["look"])
+	var mesh = world.part_mesh(e["look"]) if e.has("part") else world.arm_mesh(e["look"])
 	if mesh == null:
 		return
+	if q["node"] != null:
+		q["node"].queue_free()
+	q["look"] = e["look"]
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	add_child(m)

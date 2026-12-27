@@ -906,6 +906,8 @@ func _photograph() -> void:
 				world.arm_lay(v[i]["look"], world.settle(at + Vector3(0, 0.5, 0)))
 				print("laid down: ", v[i]["name"])
 		await _linger(4.0)
+	# androids, and pieces of them: `droids=`, `heads=`, `pieces=`, `bear=`, `shelve=`
+	await preload("res://scripts/studio_parts.gd").play(self, args)
 	if args.has("tour"):
 		await _tour()
 		return

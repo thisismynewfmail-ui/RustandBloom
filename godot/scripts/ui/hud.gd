@@ -453,12 +453,19 @@ func _read(a: Dictionary) -> void:
 	if a["kind"] == "person":
 		if a.get("dist", 0.0) < 3.4:
 			keys = [Prefs.hint("use"), "talk"]
+			if a.get("droid", false):
+				keys += [Prefs.hint("other"), "what it is made of"]
 	else:
 		var verbs: PackedStringArray = a["verbs"]
 		# (a thing has three uses at most: the third wants the key for the second, and Shift)
 		for i in mini(verbs.size(), 3):
 			keys.append([Prefs.hint("use"), Prefs.hint("other"), "Shift " + Prefs.hint("other")][i])
 			keys.append(verbs[i].to_lower())
+	# (what the right button does with whatever is in the hand is said over the belt; with nothing in it, it is said here)
+	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary:
+		keys += [Prefs.hint("alt"), a["hand"].to_lower()]
+	if a.get("kick", false) and not hold.get("arm", false):
+		keys += [Prefs.hint("attack"), "kick it"]
 	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
 
 
@@ -1099,6 +1106,8 @@ func _good_for() -> Array:
 		return []
 	if it.has("tone"):
 		return arms.keys(it)
+	if it.has("part"):
+		return _of_somebody(it)
 	if it["name"] != "NPC collar":
 		return [[Prefs.hint("alt"), aim["hand"]]] if aim.get("hand", "") != "" else []
 	if me["chain"] != "":
@@ -1106,6 +1115,22 @@ func _good_for() -> Array:
 	if it["locked"]:
 		return [[Prefs.hint("drop"), "pick up the end of the chain"]]
 	return [[Prefs.hint("alt"), "close it round their neck"]] if aim.get("kind", "") == "person" else []
+
+
+## With a piece of somebody in the hand, or with somebody: down, into something, or onto whoever lacks it. Whoever it is can be talked to.
+func _of_somebody(it: Dictionary) -> Array:
+	var v := []
+	if it["soul"] > 0:
+		var other: bool = aim.get("kind", "") == "person" and aim.get("dist", 9.0) < 3.4
+		var verbs: PackedStringArray = aim.get("verbs", PackedStringArray())
+		if not other and verbs.is_empty():
+			v.append([Prefs.hint("use"), "talk to %s" % it["name"].get_slice(" ", 0)])
+		if not other and verbs.size() < 2:
+			v.append([Prefs.hint("other"), "what it is made of"])
+	if aim.get("hand", "") != "":
+		v.append([Prefs.hint("alt"), aim["hand"].to_lower()])
+	v.append([Prefs.hint("drop"), "throw it"])
+	return v
 
 
 ## One place on the belt.
@@ -1132,6 +1157,9 @@ func _place(c: Pane, i: int, p: Vector2, s: Variant) -> void:
 		var icon := UI.pic(s, world, w)
 		if s.has("tone"):
 			ArmsCard.glow(c, r, s, icon == null)
+		elif icon and s.has("part"):
+			# (the light it lies in says how good it is, as with a weapon)
+			UI.aura(c, r, s["hue"].darkened(0.30 if on else 0.55))
 		elif icon:
 			UI.aura(c, r, Color("2a9484") if on else Color("173f39"))
 		if icon:
@@ -1227,6 +1255,12 @@ func _held(c: Pane, r: Rect2) -> void:
 			var form: String = me["form"]
 			cap(c, Rect2(x + 1.0, row - 10.6, 16.0, 14.0), Prefs.hint("shape"), 10)
 			UI.text(c, Vector2(x + 21.0, row), form, 11, UI.DIM if form == "block" else UI.TEXT, "label", 0, 86.0)
+	elif it.has("part"):
+		# five as it left the works, and nought when no socket will close on it
+		big = str(it["grade"])
+		small = "/5"
+		tone = it["hue"]
+		UI.text(c, Vector2(x, row), it["grade_name"], px(11), UI.AMBER if it["soul"] > 0 else UI.DIM, "label")
 	else:
 		# one of a kind: how sound it still is
 		var q := clampi(it["q"], 1, 5)
