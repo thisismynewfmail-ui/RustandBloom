@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::kit::{Bone, Cut, Joint, Palm, F, P3};
-use crate::look::{Look, NEON_GREEN, NEON_PINK, SIGNAL};
-use crate::paint::Mat;
+use crate::look::{Look, NEON_GREEN, NEON_PINK, PEARL, SIGNAL};
+use crate::paint::{lab, rgb, Mat, Role, Tile, HOLE};
 use glam::{Vec2, Vec3};
 
 // ---- how things are made here
@@ -196,6 +196,16 @@ fn guard(b: &mut Bench, y: f32, z: f32, along: usize, down: usize, m: Mat) {
     thin(b, 0.0, y, z, 0.97, &rows, m);
 }
 
+/// How the mouth of most bars is painted: light on the corner above, dark on the one below, and nothing in the middle.
+const ROUND: &[&str] = &["542", "4#0", "200"];
+/// The mouth of a bar on its corner: a picture on its end, from the top corner down either side.
+fn maw(b: &mut Bench, [x, y]: [f32; 2], side: f32, z: f32, rows: &[&str], m: Mat) {
+    let z = foremost(b, x, y, z);
+    let r = side * std::f32::consts::FRAC_1_SQRT_2;
+    let q = r / rows.len() as f32;
+    b.plate_at([x, y + r, z - 0.04], [q, -q, 0.0], [-q, -q, 0.0], rows, pale(m));
+}
+
 /// A handle on one flank to draw the bolt back by: a short bar with a leaf in front of it.
 fn lever(b: &mut Bench, x: f32, y: f32, z: f32, m: Mat, pale: f32) {
     let l = b.look;
@@ -235,14 +245,6 @@ fn counter(b: &mut Bench, x: f32, y: f32, z: f32, size: f32, value: u32, n: u32)
 /// What it means does not have to be explained to anybody twice.
 const WARNING: &[&str] = &["....4....", "...343...", "...3#3...", "..34#43..", "..3##33..", ".34###43.", ".333##33.", "3343#3433", "333333333"];
 
-/// A cover with teeth along its lower edge, over a bar.
-fn teeth(b: &mut Bench, wide: f32, y: [f32; 2], z: [f32; 2], cut: &str, loose: f32, rows: &[&str]) {
-    let l = b.look;
-    let c = block(b, wide, y, z, l.wood);
-    let c = figure(figure(c, &l, F::Sides, loose, rows), &l, F::Sides, 0.0, &["", cut]);
-    figure(c, &l, F::Front, 0.0, &["43", "32"]);
-}
-
 /// Copper on its corner, as wide as `side`, with its mouth.
 fn copper_ring(b: &mut Bench, y: f32, side: f32, z: [f32; 2]) {
     let l = b.look;
@@ -264,14 +266,6 @@ fn post(b: &mut Bench, y: [f32; 2], z: f32) {
     figure(c, &l, F::Front, 0.0, &["0", "0", "0", "0"]);
 }
 
-/// A pair of stepped leaves standing out from the flanks, tall at their outer ends: one looks between them.
-fn wings(b: &mut Bench, x: f32, y: f32, z: f32) {
-    let l = b.look;
-    b.both(|b| {
-        b.plate_at([x + 3.04, y + 5.34, z + 1.27], [-0.76, 0.0, -0.3175], [0.0, -0.89, 0.0], &["33..", "353.", "1453", ".134", "..13", "..00"], l.metal.toned(1.45, 1.0));
-    });
-}
-
 /// The same as `wings`, cut a little otherwise: a single tall square at the end of each, and more of the pale ones.
 fn horns(b: &mut Bench, x: f32, y: f32, z: f32) {
     let l = b.look;
@@ -280,16 +274,143 @@ fn horns(b: &mut Bench, x: f32, y: f32, z: f32) {
     });
 }
 
+// ---- Quietline's own brushes. What they put down is the material's own steps and nothing in between, so that whatever is
+// laid over the whole weapon goes over this as well.
+
+/// Whatever looks forward stands in the light, in the pictures: so much paler than the flanks. (What is nearly white already
+/// has less room for it.)
+fn pale(m: Mat) -> Mat {
+    lifted(m, 0.45)
+}
+fn lifted(m: Mat, by: f32) -> Mat {
+    let q = m.ramp.map(lab);
+    let up = (m.light() * by * 0.73).min((0.95 - q[5][0]).max(0.0));
+    let k = 1.0 + 0.8 * up;
+    Mat { ramp: q.map(|c| rgb([c[0] + up, c[1] * k, c[2] * k])), ..m }
+}
+
+/// Some faces of something else, and theirs from then on.
+fn clad<'a>(c: Cut<'a>, on: F, m: Mat) -> Cut<'a> {
+    c.draw(on, |t, d| *t = Tile::of(m, t.w, t.h, t.way, d))
+}
+
+/// A block, from how wide it is, how low and how high, and where it begins and ends.
+fn case(b: &mut Bench, wide: f32, y: [f32; 2], z: [f32; 2], m: Mat) -> Cut<'_> {
+    clad(cube(b, [0.0, (y[0] + y[1]) * 0.5, (z[0] + z[1]) * 0.5], [wide, y[1] - y[0], z[0] - z[1]], m), F::Front, pale(m))
+}
+
+/// A square bar on its corner: bright above, and not quite dark below.
+fn stave(b: &mut Bench, y: f32, side: f32, z: [f32; 2], m: Mat) -> Cut<'_> {
+    stave_at(b, 0.0, y, side, z, m)
+}
+/// The same, beside the middle.
+fn stave_at(b: &mut Bench, x: f32, y: f32, side: f32, z: [f32; 2], m: Mat) -> Cut<'_> {
+    let c = clad(square(b, [x, y], side, z[0], z[1], m), F::Upper, lifted(m, 0.2));
+    clad(clad(c, F::Lower, lifted(m, 0.3)), F::Front, pale(m))
+}
+
+/// A solid from its four corners as seen from the side: where along the weapon, and how high.
+fn wedge<'a>(b: &'a mut Bench, wide: f32, ring: &[[f32; 2]; 4], m: Mat) -> Cut<'a> {
+    let half = wide * 0.5;
+    let side = |x: f32| ring.map(|p| [x, p[1], p[0]]);
+    let half = half + hair(b, side(half), Vec3::X).max(hair(b, side(-half), Vec3::NEG_X));
+    clad(b.slab(ring, -half, half, m), F::Front, pale(m))
+}
+
+/// A drawing on some faces of what has just been made: `0`-`5` are steps of their own paint and `6` is the palest patch of it,
+/// which there is one of, or none; other letters are as in `Look::ink`, `+` and `-` as in `Tile::print`. What is drawn in figures
+/// alone is where the light lies, and is made to fit, however long the thing has turned out.
+fn drawn<'a>(c: Cut<'a>, l: &Look, on: F, rows: &[&str]) -> Cut<'a> {
+    let light = !rows.is_empty() && rows.iter().all(|r| !r.is_empty() && r.bytes().all(|c| c.is_ascii_digit()));
+    c.draw(on, |t, _| {
+        let high = if light { t.h } else { rows.len() as i32 };
+        for v in 0..high {
+            let r = rows[if light { v as usize * rows.len() / t.h as usize } else { v as usize }].as_bytes();
+            for u in 0..if light { t.w } else { r.len() as i32 } {
+                match r[if light { u as usize * r.len() / t.w as usize } else { u as usize }] {
+                    c @ b'0'..=b'5' => t.own(u, v, (c - b'0') as i32),
+                    b'6' => patch(t, u, v),
+                    b'+' => t.lift(u, v, 1),
+                    b'-' => t.lift(u, v, -1),
+                    c => if let Some(q) = l.ink(c as char, &t.mat) {
+                        t.put(u, v, q);
+                    }
+                }
+            }
+        }
+    })
+}
+/// Where the paint has gone thin and pale: a step above the lightest there is. Drab and sand have
+/// hardly any colour left in them there; an enamel keeps what makes it what it is, or it would look like dust.
+fn patch(t: &mut Tile, u: i32, v: i32) {
+    if u < 0 || v < 0 || u >= t.w || v >= t.h {
+        return;
+    }
+    t.own(u, v, 5);
+    let q = lab(t.mat.ramp[5]);
+    let left = if q[2] > 0.03 && q[1].abs() < 0.03 { 0.35 } else { 0.85 };
+    let c = rgb([(q[0] + 0.06).min(0.97), q[1] * left, q[2] * left]);
+    t.px[(v * t.w + u) as usize][..3].copy_from_slice(&[(c >> 16) as u8, (c >> 8) as u8, c as u8]);
+}
+
+/// A handle on one flank to draw the bolt back by: a short bar with a leaf in front of it.
+fn handle(b: &mut Bench, x: f32, y: f32, z: f32, m: Mat) {
+    let l = b.look;
+    let c = clad(square(b, [x, y], 1.0, z, z - 2.27, m), F::Front, pale(m));
+    drawn(drawn(c, &l, F::Upper, &["13"]), &l, F::Lower, &["34"]);
+    let out = x.signum();
+    b.plate_at([x + out * 0.8, y - 0.25, z - 2.7], [-0.44, -0.44, 0.0], [0.44, -0.44, 0.0], &["55", "54"], lifted(m, 0.3));
+    b.at.bolt = Some([x + out * 0.7, y, z - 1.1].into());
+}
+
+/// A cover with teeth along its lower edge, over a bar.
+fn cover(b: &mut Bench, wide: f32, y: [f32; 2], z: [f32; 2], cut: &str, row: &str) {
+    let l = b.look;
+    let c = drawn(case(b, wide, y, z, l.wood), &l, F::Sides, &[row]).draw(F::Sides, |t, _| {
+        for u in 0..t.w {
+            // (one longer than it was drawn goes on by turns)
+            match cut.as_bytes().get(u as usize).copied().unwrap_or(if u % 2 == 1 { b'_' } else { b'3' }) {
+                b'_' => t.put(u, 1, HOLE),
+                c => t.own(u, 1, (c - b'0') as i32),
+            }
+        }
+    });
+    drawn(c, &l, F::Front, &["54", "32"]);
+}
+
+/// A loop to look through, no larger than a ring for a finger, standing on `y`.
+fn eyelet(b: &mut Bench, y: f32, z: f32) {
+    let m = b.look.metal;
+    b.plate_at([0.54, y + 0.84, z], [-0.36, 0.0, 0.0], [0.0, -0.3, 0.0], &["343", "3_3", "1_1"], m);
+}
+/// And a post to see in it.
+fn pin(b: &mut Bench, y: [f32; 2], z: f32) {
+    let l = b.look;
+    drawn(case(b, 0.34, y, [z + 0.18, z - 0.18], l.metal), &l, F::All, &["1"]);
+}
+
+/// A pair of stepped leaves standing out from the flanks, tall at their outer ends: one looks between them. The light
+/// comes down them like something spilt.
+fn leaves(b: &mut Bench, x: f32, y: f32, z: f32) {
+    let m = pale(b.look.metal);
+    b.both(|b| {
+        b.plate_at([x + 3.04, y + 5.34, z + 1.27], [-0.76, 0.0, -0.3175], [0.0, -0.89, 0.0], &["33..", "354.", "1554", ".145", "..14", "..00"], m).draw(F::R, |t, _| {
+            patch(t, 1, 1);
+            patch(t, 2, 2);
+        });
+    });
+}
+
 // ---- Quietline: frames
 
 /// The one for the palm: the magazine goes in behind the hand.
 pub fn palm(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let c = block(b, 2.4, [-3.2, 1.55], [9.8, -2.0], l.metal);
-    figure(c, &l, F::Sides, loose(k), &["123243455533", "####34555554", "222333455554", "112333344432", "001133333322"]);
-    figure(flank(b, 2.4, &[[10.91, 1.55], [9.8, 1.55], [9.8, -3.5], [10.91, -1.07]], l.metal), &l, F::Sides, loose(k), &["1", "1", "0", "1", "0"]);
-    figure(block(b, 1.7, [1.4, 2.0], [10.9, -1.95], l.metal), &l, F::Sides, loose(k), &["1222232222332"]);
-    figure(block(b, 2.5, [-0.05, 1.8], [11.35, 8.9], l.metal), &l, F::Sides, loose(k), &["11", "10"]);
+    let c = case(b, 2.4, [-3.2, 1.55], [9.8, -2.0], l.metal);
+    drawn(c, &l, F::Sides, &["333233566634", "####45566655", "223334566655", "112333455432", "011133334322"]);
+    drawn(wedge(b, 2.4, &[[10.91, 1.55], [9.8, 1.55], [9.8, -3.5], [10.91, -1.07]], l.metal), &l, F::Sides, &["1", "0", "0", "1", "0"]);
+    drawn(case(b, 1.7, [1.4, 2.0], [10.9, -1.95], l.metal), &l, F::Sides, &["1222223322333"]);
+    drawn(case(b, 2.5, [-0.05, 1.8], [11.35, 8.9], l.metal), &l, F::Sides, &["11", "10"]);
     // the slot, the knob in it, and what sticks out behind when it is cocked
     b.on(Bone::Bolt, |b| {
         b.cube_r([1.55, 0.12, 6.7], [0.8, 0.95, 0.95], [45.0, 0.0, 0.0], l.trim);
@@ -300,12 +421,12 @@ pub fn palm(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.slides(Bone::Bolt, [0.0, 0.0, 3.0]);
     // what holds the magazine, and the magazine
     b.turned([0.0, -3.69, 9.49], [-22.5, 0.0, 0.0], |b| {
-        figure(cube(b, [0.0, -2.7, 7.2], [2.34, 2.0, 4.8], l.metal), &l, F::Sides, loose(k), &["00001", "00001"]);
+        drawn(cube(b, [0.0, -2.7, 7.2], [2.34, 2.0, 4.8], l.metal), &l, F::Sides, &["01102", "00001"]);
         b.on(Bone::Mag, |b| {
-            let c = coat(cube(b, [0.0, -5.7, 8.22], [1.5, 8.0, 2.9], l.dark), F::Front, l.dark.toned(1.5, 1.0));
-            let c = figure(c, &l, F::Sides, loose(k), &["222", "231", "243", "432", "121", "23G", "132", "3G4"]);
-            figure(c, &l, F::Front, 0.0, &["33", "33", "23", "32", "33", "13", "32", "13"]);
-            coat(cube(b, [0.0, -10.1, 8.2], [2.1, 0.95, 3.7], l.dark), F::Front, l.dark.toned(1.3, 1.0));
+            let c = clad(cube(b, [0.0, -5.7, 8.22], [1.5, 8.0, 2.9], l.dark), F::Front, pale(l.dark));
+            let c = drawn(c, &l, F::Sides, &["222", "232", "243", "434", "223", "344", "243", "343"]);
+            drawn(c, &l, F::Front, &["22", "33", "33", "44", "22", "44", "33", "22"]);
+            clad(cube(b, [0.0, -10.1, 8.2], [2.1, 0.95, 3.7], l.dark), F::Front, pale(l.dark));
             b.at.mag = Some(b.spot([0.0, -10.5, 8.2]));
         });
     });
@@ -318,14 +439,14 @@ pub fn palm(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Hardly more than a hand is wide: everything else about it folds.
 pub fn folding(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 2.4, [1.5, 2.0], [4.7, 0.55], l.metal), &l, on, f, &["1111"]);
-    figure(block(b, 2.4, [-0.55, 1.5], [4.7, 0.55], l.metal), &l, on, f, &["5543", "4333"]);
-    let c = figure(block(b, 2.46, [-3.2, -0.55], [4.65, 0.5], l.metal), &l, on, f, &["4331", "3432", "1212"]);
-    figure(c, &l, F::Front, 0.0, &["11", "11", "11"]);
-    figure(flank(b, 2.4, &[[5.96, 0.42], [4.7, 2.0], [4.7, -4.1], [5.96, -2.58]], l.metal), &l, on, f, &["1", "2", "2", "1", "0", "0"]);
+    let on = F::Sides;
+    drawn(case(b, 2.4, [1.5, 2.0], [4.7, 0.55], l.metal), &l, on, &["1111"]);
+    drawn(case(b, 2.4, [-0.55, 1.5], [4.7, 0.55], l.metal), &l, on, &["5655", "5442"]);
+    let c = drawn(case(b, 2.4, [-3.2, -0.55], [4.65, 0.5], l.metal), &l, on, &["5442", "3543", "2222"]);
+    drawn(c, &l, F::Front, &["11", "11", "11"]);
+    drawn(wedge(b, 2.4, &[[5.96, 0.42], [4.7, 2.0], [4.7, -4.1], [5.96, -2.58]], l.metal), &l, on, &["2", "2", "2", "2", "1", "1"]);
     b.on(Bone::Bolt, |b| {
-        block(b, 1.4, [1.6, 2.25], [3.9, 2.3], l.metal);
+        case(b, 1.4, [1.6, 2.25], [3.9, 2.3], l.metal);
         b.at.bolt = Some([0.0, 2.2, 3.4].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 2.0]);
@@ -337,23 +458,23 @@ pub fn folding(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A block in black and grey stripes behind it takes up the kick.
 pub fn buffered(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    let c = figure(block(b, 2.4, [-1.0, 2.04], [0.9, -2.0], l.metal), &l, on, f, &["233", "333", "233"]);
-    figure(c, &l, F::Front, 0.0, &["34", "33", "33"]);
-    figure(block(b, 0.7, [0.4, 1.62], [7.05, 0.9], l.metal), &l, on, f, &["222123", "222123"]);
+    let on = F::Sides;
+    let c = drawn(case(b, 2.4, [-1.0, 2.04], [0.9, -2.0], l.metal), &l, on, &["233", "333", "233"]);
+    drawn(c, &l, F::Front, &["34", "33", "33"]);
+    drawn(case(b, 0.7, [0.4, 1.62], [7.05, 0.9], l.metal), &l, on, &["222123", "222123"]);
     // what the grip is let into
-    figure(block(b, 2.12, [-2.9, -1.7], [7.75, 4.5], l.blade), &l, on, f, &["011"]);
+    drawn(case(b, 2.12, [-2.9, -1.7], [7.75, 4.5], l.blade), &l, on, &["011"]);
     // three rings of black, and grey between them
     for (n, z) in [[7.05, 4.55], [3.35, 0.85]].into_iter().enumerate() {
         let c = square(b, [0.0, -0.89], 2.92, z[0], z[1], l.blade);
-        let c = coat(coat(c, F::Upper, l.blade.toned(0.95, 1.0)), F::Lower, l.blade.toned(1.1, 1.0));
-        let (up, low): (&[&str], &[&str]) = if n == 0 { (&["31", "31", "33"], &["33", "31", "31"]) } else { (&["14", "15", "25"], &["14", "14", "12"]) };
-        figure(figure(c, &l, F::Upper, f, up), &l, F::Lower, f, low);
+        let c = clad(clad(c, F::Upper, l.blade.toned(0.95, 1.0)), F::Lower, l.blade.toned(1.1, 1.0));
+        let (up, low): (&[&str], &[&str]) = if n == 0 { (&["441", "441", "344"], &["444", "422", "222"]) } else { (&["114", "115", "225"], &["225", "115", "114"]) };
+        drawn(drawn(c, &l, F::Upper, up), &l, F::Lower, low);
     }
-    for (side, z, up) in [(2.52, [8.05, 7.05], ["1", "1", "3"]), (3.46, [4.6, 3.3], ["3", "1", "3"]), (2.5, [0.85, 0.1], ["1", "1", "1"])] {
+    for (side, z, up) in [(2.52, [8.05, 7.05], ["3", "4", "3"]), (3.46, [4.6, 3.3], ["3", "4", "2"]), (2.5, [0.85, 0.1], ["2", "3", "2"])] {
         let c = square(b, [0.0, -0.87], side, z[0], z[1], l.dark);
-        let c = figure(coat(c, F::Upper, l.dark.toned(1.05, 1.0)), &l, F::Upper, f, &up);
-        figure(figure(coat(c, F::Front, l.dark.toned(1.35, 1.0)), &l, F::Front, 0.0, &["222", "222", "222"]), &l, F::Lower, 0.0, &["3", "4", "4"]);
+        let c = drawn(clad(c, F::Upper, l.dark.toned(1.05, 1.0)), &l, F::Upper, &up);
+        drawn(drawn(clad(c, F::Front, pale(l.dark)), &l, F::Front, &["222", "222", "222"]), &l, F::Lower, &["4", "5", "5"]);
     }
     b.on(Bone::Bolt, |b| {
         cube(b, [0.0, 1.2, 6.9], [0.4, 0.2, 6.8], l.trim.toned(1.3, 0.8));
@@ -365,29 +486,29 @@ pub fn buffered(b: &mut Bench, s: &mut Seat, k: &Spec) {
     thin(b, 0.0, -4.07, 5.25, 0.98, &["1231"], l.metal);
     // and this holds the magazine
     let dim = l.wood.toned(0.8, 1.2);
-    block(b, 0.6, [-2.5, -0.9], [-0.35, -0.85], dim);
-    figure(block(b, 1.1, [-3.5, -2.4], [0.5, -2.2], dim), &l, on, 0.0, &["111"]);
-    figure(block(b, 0.9, [-2.5, -0.9], [-0.8, -2.2], l.metal), &l, on, 0.0, &["11", "11"]);
+    case(b, 0.6, [-2.5, -0.9], [-0.35, -0.85], dim);
+    drawn(case(b, 1.1, [-3.5, -2.4], [0.5, -2.2], dim), &l, on, &["111"]);
+    drawn(case(b, 0.9, [-2.5, -0.9], [-0.8, -2.2], l.metal), &l, on, &["11", "11"]);
     *s = Seat { nose: -2.0, face: -2.0, chin: [-2.0, -1.0], tail: [7.9, -0.9, 4.0], hand: [5.62, -1.0], well: [-4.95, -1.3], crown: [0.4, -1.9, 2.04], flank: [1.2, 0.4, 0.0], wide: 2.4, port: [1.3, 0.6, -0.8], bore: 2.05 };
 }
 
 /// The one with the tube behind it.
 pub fn tubed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 2.4, [-1.7, 1.2], [7.35, -2.05], l.metal), &l, on, f, &["123444553", "03#####42", "133333322"]);
-    figure(block(b, 2.4, [1.2, 1.85], [7.35, -2.0], l.metal), &l, on, f, &["300333310"]);
-    figure(block(b, 1.7, [1.7, 2.4], [8.9, -1.0], l.metal), &l, on, f, &["1101020110"]);
-    figure(block(b, 2.1, [1.3, 2.6], [-1.0, -1.96], l.metal), &l, on, 0.0, &["0"]);
-    figure(block(b, 2.52, [-2.62, -1.68], [7.73, -2.02], l.metal), &l, on, f, &["3322320000"]);
-    figure(block(b, 2.4, [-3.62, -2.5], [7.35, 4.4], l.metal), &l, on, f, &["221"]);
+    let on = F::Sides;
+    drawn(case(b, 2.4, [-1.7, 1.2], [7.35, -2.05], l.metal), &l, on, &["133455653", "03#####42", "133333322"]);
+    drawn(case(b, 2.4, [1.2, 1.85], [7.35, -2.0], l.metal), &l, on, &["321144110"]);
+    drawn(case(b, 1.7, [1.7, 2.4], [8.9, -1.0], l.metal), &l, on, &["3110022110"]);
+    drawn(case(b, 2.1, [1.3, 2.6], [-1.0, -1.96], l.metal), &l, on, &["0"]);
+    drawn(case(b, 2.4, [-2.62, -1.68], [7.73, -2.02], l.metal), &l, on, &["3322421000"]);
+    drawn(case(b, 2.4, [-3.62, -2.5], [7.35, 4.4], l.metal), &l, on, &["221"]);
     b.on(Bone::Bolt, |b| {
-        lever(b, 1.2, 1.1, 3.1, l.trim, 1.3);
+        handle(b, 1.2, 1.1, 3.1, l.trim);
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 4.4]);
     trigger(b, -2.45, 0.42, &["3", "3"], l.trim);
-    let c = figure(block(b, 0.9, [-6.22, -2.5], [-1.66, -2.38], l.metal), &l, on, 0.0, &["0", "1", "1", "0"]);
-    figure(c, &l, F::Front, 0.0, &["1", "1", "1", "1"]);
+    let c = drawn(case(b, 0.9, [-6.22, -2.5], [-1.66, -2.38], l.metal), &l, on, &["0", "1", "1", "0"]);
+    drawn(c, &l, F::Front, &["1", "1", "1", "1"]);
     thin(b, 0.0, -5.13, 2.3, 1.02, &["1131"], l.metal);
     *s = Seat { nose: -2.05, face: -2.05, chin: [-2.05, -1.0], tail: [7.35, -1.0, 3.4], hand: [2.3, -2.32], well: [2.3, -2.32], crown: [-1.34, -1.24, 2.4], flank: [1.2, -0.3, -0.9], wide: 2.4, port: [1.3, -0.2, 3.0], bore: 2.0 };
 }
@@ -395,23 +516,22 @@ pub fn tubed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Khaki above, a strip of alloy below, and a slope at the back.
 pub fn strip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let f = loose(k);
     let on = F::Sides;
-    figure(block(b, 2.4, [-0.83, 1.02], [13.85, -2.0], l.metal), &l, on, f, &["1234454332334333", "2333343433343443"]);
-    figure(flank(b, 2.4, &[[13.85, 1.02], [11.93, 2.9], [11.93, 1.02], [12.9, 1.02]], l.metal), &l, on, f, &["14", "43"]);
-    figure(block(b, 2.4, [1.02, 2.9], [11.93, 6.9], l.metal), &l, on, f, &["12332", "23343"]);
-    figure(block(b, 2.4, [1.02, 1.96], [6.9, -2.0], l.metal), &l, on, f, &["134453332"]);
-    figure(block(b, 2.4, [1.96, 2.9], [1.5, -2.0], l.metal), &l, on, f, &["2211"]);
-    block(b, 1.8, [2.3, 2.7], [7.2, 5.0], l.metal);
+    drawn(case(b, 2.4, [-0.83, 1.02], [13.85, -2.0], l.metal), &l, on, &["1245665432344543", "2334454543454554"]);
+    drawn(wedge(b, 2.4, &[[13.85, 1.02], [11.93, 2.9], [11.93, 1.02], [12.9, 1.02]], l.metal), &l, on, &["14", "43"]);
+    drawn(case(b, 2.4, [1.02, 2.9], [11.93, 6.9], l.metal), &l, on, &["12342", "23453"]);
+    drawn(case(b, 2.4, [1.02, 1.96], [6.9, -2.0], l.metal), &l, on, &["123454442"]);
+    drawn(case(b, 2.4, [1.96, 2.9], [1.5, -2.0], l.metal), &l, on, &["3321"]);
+    case(b, 1.8, [2.3, 2.7], [7.2, 5.0], l.metal);
     b.on(Bone::Bolt, |b| {
-        figure(block(b, 2.3, [1.3, 2.42], [8.6, 3.2], l.trim), &l, on, f, &["00123"]);
+        drawn(case(b, 2.3, [1.3, 2.42], [8.6, 3.2], l.trim), &l, on, &["00123"]);
         b.at.bolt = Some([1.2, 1.9, 5.0].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.2]);
-    figure(block(b, 2.5, [-1.84, -0.83], [13.81, -1.96], l.wood), &l, on, f, &["1344454444554431"]);
-    figure(block(b, 2.5, [-2.87, -1.84], [13.81, 5.65], l.wood), &l, on, f, &["00133421"]);
-    figure(block(b, 2.5, [-2.87, -1.84], [0.97, -1.96], l.wood), &l, on, f, &["310"]);
-    bar(b, -0.72, 1.6, [14.8, 13.5], l.metal);
+    drawn(case(b, 2.4, [-1.84, -0.83], [13.81, -1.96], l.wood), &l, on, &["1344555445555431"]);
+    drawn(case(b, 2.4, [-2.87, -1.84], [13.81, 5.65], l.wood), &l, on, &["00133431"]);
+    drawn(case(b, 2.4, [-2.87, -1.84], [0.97, -1.96], l.wood), &l, on, &["310"]);
+    stave(b, -0.72, 1.6, [14.8, 13.5], l.metal);
     trigger(b, -2.8, 9.91, &["3", "2"], l.trim);
     thin(b, 0.0, -2.72, 7.92, 0.86, &["2", "3", "3"], l.metal);
     thin(b, 0.0, -5.15, 10.98, 0.96, &["233"], l.metal);
@@ -421,22 +541,22 @@ pub fn strip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// As broad as it is high.
 pub fn broad(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    let c = figure(block(b, 4.48, [-1.92, 0.86], [9.86, -5.31], l.metal), &l, on, f, &["123333333344331", "233444433444332", "112244323343221"]);
-    figure(c, &l, F::Front, f, &["01110", "11111", "12211"]);
-    let c = figure(block(b, 4.4, [0.86, 1.97], [8.07, -5.25], l.metal), &l, on, f, &["1123213444443"]);
-    figure(c, &l, F::Front, f, &["1221"]);
+    let on = F::Sides;
+    let c = drawn(case(b, 4.48, [-1.92, 0.86], [9.86, -5.31], l.metal), &l, on, &["123334433455441", "234555544555542", "112355323453321"]);
+    drawn(c, &l, F::Front, &["02220", "22222", "12321"]);
+    let c = drawn(case(b, 4.48, [0.86, 1.97], [8.07, -5.25], l.metal), &l, on, &["1123212456543"]);
+    drawn(c, &l, F::Front, &["1221"]);
     b.on(Bone::Bolt, |b| {
-        figure(block(b, 4.52, [1.0, 1.57], [1.07, -1.5], l.trim), &l, on, 0.0, &["233"]);
+        drawn(case(b, 4.52, [1.0, 1.57], [1.07, -1.5], l.trim), &l, on, &["233"]);
         b.at.bolt = Some([2.3, 1.3, 0.0].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 4.0]);
-    let c = figure(block(b, 4.54, [-2.85, -1.92], [9.86, -5.33], l.wood), &l, on, f, &["344555344554431"]);
-    figure(c, &l, F::Front, 0.0, &["11311"]);
-    figure(block(b, 4.54, [-3.98, -2.85], [9.86, 1.34], l.wood), &l, on, f, &["112334223"]);
-    let c = figure(block(b, 4.54, [-3.98, -2.85], [-2.35, -5.33], l.wood), &l, on, f, &["210"]);
-    figure(c, &l, F::Front, 0.0, &["00100"]);
-    bar(b, -1.68, 1.5, [11.6, 9.5], l.metal);
+    let c = drawn(case(b, 4.48, [-2.85, -1.92], [9.86, -5.33], l.wood), &l, on, &["345555345555431"]);
+    drawn(c, &l, F::Front, &["11311"]);
+    drawn(case(b, 4.48, [-3.98, -2.85], [9.86, 1.34], l.wood), &l, on, &["113334213"]);
+    let c = drawn(case(b, 4.48, [-3.98, -2.85], [-2.35, -5.33], l.wood), &l, on, &["210"]);
+    drawn(c, &l, F::Front, &["00100"]);
+    stave(b, -1.68, 1.5, [11.6, 9.5], l.metal);
     trigger(b, -3.83, 5.12, &["3", "2"], l.trim);
     thin(b, 0.0, -6.13, 6.1, 1.0, &["2334"], l.metal);
     thin(b, 0.0, -3.9, 2.6, 1.0, &["2", "3", "3"], l.metal);
@@ -446,50 +566,50 @@ pub fn broad(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A slab with a great square bar run through it from end to end.
 pub fn slabbed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    let c = block(b, 2.4, [-2.68, 3.0], [13.56, -2.26], l.metal);
-    figure(c, &l, on, f, &["2234555554433333", "124#######543322", "2334333333333333", "2233333333333333", "1223333333222235", "1122333322223444"]);
-    figure(block(b, 2.5, [1.2, 3.4], [1.43, -2.3], l.metal), &l, on, f, &["1122", "2233"]);
-    figure(block(b, 1.8, [2.9, 3.55], [12.45, 3.0], l.wood), &l, on, f, &["2434453535"]);
-    let c = figure(bar(b, -0.05, 3.35, [9.72, -2.9], l.metal), &l, F::Upper, f, &["2333333222111", "2333432111000", "2334532221100"]);
-    figure(figure(c, &l, F::Lower, f, &["3344432221002", "3344533321214"]), &l, F::Front, 0.0, &["000", "000", "000"]);
+    let on = F::Sides;
+    let c = case(b, 2.4, [-2.68, 3.0], [13.56, -2.26], l.metal);
+    drawn(c, &l, on, &["2245566656653333", "125#######543322", "2345433333333333", "2231222333333333", "1223344433222235", "1122333322222455"]);
+    drawn(case(b, 2.5, [1.2, 3.4], [1.43, -2.3], l.metal), &l, on, &["1122", "2243"]);
+    drawn(case(b, 1.8, [2.9, 3.55], [12.45, 3.0], l.wood), &l, on, &["432334445"]);
+    let c = drawn(stave(b, -0.05, 3.35, [9.72, -2.9], l.metal), &l, F::Upper, &["2333322222111", "2333433111000", "2445633221100"]);
+    drawn(drawn(c, &l, F::Lower, &["3345532321000", "2334633210100", "0111122211100"]), &l, F::Front, &["000", "000", "000"]);
     b.on(Bone::Bolt, |b| {
         let c = cube(b, [1.0, 1.73, 5.02], [1.4, 0.97, 1.0], l.trim);
-        figure(coat(c, F::Front, l.trim.toned(1.45, 1.0)), &l, F::Sides, 0.0, &["2"]);
+        drawn(clad(c, F::Front, pale(l.trim)), &l, F::Sides, &["2"]);
         b.at.bolt = Some([1.6, 1.73, 5.0].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 4.6]);
-    figure(block(b, 2.44, [-2.9, -0.9], [-2.2, -4.1], l.metal), &l, on, f, &["43", "32"]);
-    figure(block(b, 2.5, [-4.12, -2.6], [3.85, -4.14], l.metal), &l, on, f, &["11222322"]);
+    drawn(case(b, 2.4, [-2.9, -0.9], [-2.2, -4.1], l.metal), &l, on, &["53", "42"]);
+    drawn(case(b, 2.4, [-4.12, -2.6], [3.85, -4.14], l.metal), &l, on, &["22345542", "11222322"]);
     trigger(b, -2.5, 7.6, &["4", "2"], l.trim);
     thin(b, 0.0, -6.95, 10.2, 1.0, &["22....", "233333"], l.metal);
-    bar(b, 0.84, 1.6, [14.5, 13.3], l.metal);
+    stave(b, 0.84, 1.6, [14.5, 13.3], l.metal);
     *s = Seat { nose: -2.26, face: -4.1, chin: [-4.1, -1.1], tail: [13.56, 0.0, 5.0], hand: [9.65, -2.5], well: [0.0, -4.12], crown: [11.39, 1.49, 3.4], flank: [1.2, -2.0, 8.0], wide: 2.4, port: [1.3, 1.6, 6.0], bore: 2.0 };
 }
 
 /// The works are behind the hand, under a plate of alloy.
 pub fn behind(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 2.32, [-3.0, 0.0], [17.92, 2.0], l.metal), &l, on, f, &["1222333222335543", "2334554332322232", "2234432222223323"]);
-    figure(block(b, 2.4, [0.0, 1.51], [18.03, 2.0], l.wood), &l, on, f, &["0124324444342110", "0011123343211000"]);
-    figure(block(b, 1.8, [1.4, 2.05], [17.7, 2.0], l.metal), &l, on, f, &["2101121211122110"]);
+    let on = F::Sides;
+    drawn(case(b, 2.4, [-3.0, 0.0], [17.92, 2.0], l.metal), &l, on, &["1222343222335554", "2345555322422232", "2234532222223324"]);
+    drawn(case(b, 2.4, [0.0, 1.51], [18.03, 2.0], l.wood), &l, on, &["0124334444342110", "0011123343211000"]);
+    drawn(case(b, 1.8, [1.4, 2.05], [17.7, 2.0], l.metal), &l, on, &["2211102321102221"]);
     b.on(Bone::Bolt, |b| {
         let c = cube(b, [0.8, 1.55, 14.4], [1.6, 0.92, 1.84], l.trim);
-        figure(coat(c, F::Front, l.trim.toned(1.45, 1.0)), &l, F::Sides, 0.0, &["10"]);
+        drawn(clad(c, F::Front, pale(l.trim)), &l, F::Sides, &["10"]);
         b.at.bolt = Some([1.4, 1.6, 14.4].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.0]);
     // what looks like a heel is the magazine
     b.on(Bone::Mag, |b| {
-        let c = figure(block(b, 2.3, [-5.44, -2.5], [17.9, 14.94], l.metal), &l, on, f, &["123", "022", "012"]);
-        figure(c, &l, F::Front, 0.0, &["44", "44", "44"]);
+        let c = drawn(case(b, 2.3, [-5.44, -2.5], [17.9, 14.94], l.metal), &l, on, &["123", "022", "012"]);
+        drawn(c, &l, F::Front, &["441", "444", "444"]);
         b.at.mag = Some([0.0, -5.0, 16.4].into());
     });
     b.slides(Bone::Mag, [0.0, -7.0, 0.0]);
-    figure(block(b, 2.4, [-5.2, -0.3], [18.81, 17.95], l.wood), &l, on, f, &["4", "3", "4", "1", "4"]);
-    let c = figure(block(b, 3.0, [-3.5, 2.42], [2.04, 1.33], l.wood), &l, on, f, &["4", "3", "2", "1", "0", "0"]);
-    figure(c, &l, F::Front, 0.0, &["432", "321", "211", "000", "000", "000"]);
+    drawn(case(b, 2.4, [-5.2, -0.3], [18.81, 17.95], l.wood), &l, on, &["4", "3", "4", "1", "4"]);
+    let c = drawn(case(b, 3.0, [-3.5, 2.42], [2.04, 1.33], l.wood), &l, on, &["4", "2", "2", "1", "0", "0"]);
+    drawn(c, &l, F::Front, &["432", "321", "211", "000", "000", "000"]);
     trigger(b, -2.95, 0.82, &[".3"], l.trim);
     thin(b, 0.0, -3.0, 1.82, 0.98, &["2....3", "1....1", ".1321."], l.metal);
     b.at.butt = Some([0.0, -2.8, 18.8].into());
@@ -499,23 +619,23 @@ pub fn behind(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Long, with windows in it, and a rib along the top.
 pub fn windowed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 2.8, [-1.25, 2.7], [17.9, 6.3], l.metal), &l, on, f, &["333343333323", "4445300440044", "3344200430034", "223223432234"]);
-    figure(block(b, 2.8, [-1.25, 2.7], [6.3, -4.6], l.metal), &l, on, f, &["33213322110", "30034543322", "30034444332", "33432222110"]);
-    figure(flank(b, 2.8, &[[19.3, 1.6], [17.9, 2.7], [17.9, -1.25], [19.3, -1.25]], l.metal), &l, on, f, &["2", "2", "1", "1"]);
-    let c = figure(block(b, 3.1, [-0.37, 3.6], [-4.55, -9.9], l.metal), &l, on, f, &["22333", "34444", "33544", "22343"]);
-    figure(c, &l, F::Front, 0.0, &["344", "455", "344", "344"]);
-    figure(block(b, 1.9, [2.6, 3.62], [13.84, -4.6], l.wood), &l, on, f, &["423243423333343434"]);
+    let on = F::Sides;
+    drawn(case(b, 2.8, [-1.25, 2.7], [17.9, 6.3], l.metal), &l, on, &["425544454432", "415550145014", "234550055005", "222323453224"]);
+    drawn(case(b, 2.8, [-1.25, 2.7], [6.3, -4.6], l.metal), &l, on, &["34321332211", "50155465543", "40045454432", "54433222111"]);
+    drawn(wedge(b, 2.8, &[[19.3, 1.6], [17.9, 2.7], [17.9, -1.25], [19.3, -1.25]], l.metal), &l, on, &["3", "2", "1", "1"]);
+    let c = drawn(case(b, 3.1, [-0.37, 3.6], [-4.55, -9.9], l.metal), &l, on, &["22343", "45554", "34655", "22453"]);
+    drawn(c, &l, F::Front, &["344", "456", "544", "344"]);
+    drawn(case(b, 1.9, [2.6, 3.62], [13.84, -4.6], l.wood), &l, on, &["424252424252424243"]);
     // the loop lies folded in front of the rib
-    block(b, 1.3, [2.6, 3.4], [15.65, 14.05], l.metal.toned(0.8, 1.0));
+    case(b, 1.3, [2.6, 3.4], [15.65, 14.05], l.metal.toned(0.8, 1.0));
     b.cube_r([0.0, 3.4, 14.85], [1.16, 1.13, 1.13], [45.0, 0.0, 0.0], l.metal.toned(0.8, 1.0));
     b.on(Bone::Bolt, |b| {
-        bar(b, 0.06, 1.57, [20.45, 18.0], l.trim);
+        stave(b, 0.06, 1.57, [20.45, 18.0], l.trim);
         b.at.bolt = Some([0.0, 0.06, 20.3].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.4]);
-    figure(block(b, 3.0, [-2.3, -1.25], [19.5, 6.0], l.wood), &l, on, f, &["00112332211222"]);
-    figure(block(b, 3.0, [-3.32, -2.3], [17.66, 6.0], l.wood), &l, on, f, &["123444323444"]);
+    drawn(case(b, 3.0, [-2.3, -1.25], [19.5, 6.0], l.wood), &l, on, &["00112332211222"]);
+    drawn(case(b, 3.0, [-3.32, -2.3], [17.66, 6.0], l.wood), &l, on, &["123444323444"]);
     trigger(b, -3.2, 16.0, &["1", "0"], l.dark);
     thin(b, 0.0, -5.63, 17.1, 1.08, &["0123"], l.dark);
     *s = Seat { nose: -9.9, face: -9.9, chin: [6.0, -1.32], tail: [19.3, 0.0, 4.0], hand: [16.84, -2.66], well: [9.38, -3.36], crown: [14.5, 15.0, 2.7], flank: [1.4, -0.6, 1.0], wide: 2.4, port: [1.45, 1.0, 4.4], bore: 2.86 };
@@ -524,18 +644,18 @@ pub fn windowed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A small evening bag, as far as anybody can see. It is cocked by the clasp.
 pub fn purse(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 2.9, [-1.9, 1.0], [7.4, -4.4], l.metal), &l, on, f, &["123444443321", "233444444332", "122333333221"]);
-    figure(block(b, 2.9, [0.95, 1.95], [6.4, -3.4], l.metal), &l, on, f, &["2344444432"]);
-    figure(block(b, 2.9, [-2.9, -1.85], [6.4, -3.4], l.metal), &l, on, f, &["0112222110"]);
+    let on = F::Sides;
+    drawn(case(b, 2.9, [-1.9, 1.0], [7.4, -4.4], l.metal), &l, on, &["123444443321", "233444444332", "122333333221"]);
+    drawn(case(b, 2.9, [0.95, 1.95], [6.4, -3.4], l.metal), &l, on, &["2344444432"]);
+    drawn(case(b, 2.9, [-2.9, -1.85], [6.4, -3.4], l.metal), &l, on, &["0112222110"]);
     // its corners are round
     for (a, c) in [(7.4, 6.4), (-4.4, -3.4)] {
-        figure(flank(b, 2.86, &[[a, 1.0], [c, 1.95], [c, 0.9], [a, 0.9]], l.metal), &l, on, 0.0, &["2"]);
-        figure(flank(b, 2.86, &[[a, -1.9], [c, -2.9], [c, -1.8], [a, -1.8]], l.metal), &l, on, 0.0, &["0"]);
+        drawn(wedge(b, 2.86, &[[a, 1.0], [c, 1.95], [c, 0.9], [a, 0.9]], l.metal), &l, on, &["2"]);
+        drawn(wedge(b, 2.86, &[[a, -1.9], [c, -2.9], [c, -1.8], [a, -1.8]], l.metal), &l, on, &["0"]);
     }
-    figure(block(b, 3.2, [-0.8, 1.8], [5.7, -2.7], l.wood), &l, on, f, &["34444433", "23344432", "_233332_"]);
+    drawn(case(b, 3.2, [-0.8, 1.8], [5.7, -2.7], l.wood), &l, on, &["34444433", "23344432", "_233332_"]);
     b.gem(1.6, -0.45, 1.5, 0.85, 0.35, l.accent);
-    figure(block(b, 1.6, [1.9, 2.35], [5.6, -2.6], l.accent), &l, on, 0.0, &["23444432"]);
+    drawn(case(b, 1.6, [1.9, 2.35], [5.6, -2.6], l.accent), &l, on, &["23444432"]);
     b.on(Bone::Bolt, |b| {
         for q in [2.05, 1.05] {
             b.cube_r([0.0, 2.75, q], [0.75, 0.8, 0.8], [45.0, 0.0, 0.0], l.accent.toned(1.1, 1.0));
@@ -552,21 +672,21 @@ pub fn purse(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A tube, a slot and a knob. It is made in an afternoon, and there are a great many of them.
 pub fn plain_tube(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    let c = bar(b, -0.2, 2.85, [9.2, -2.6], l.metal);
+    let on = F::Sides;
+    let c = stave(b, -0.2, 2.85, [9.2, -2.6], l.metal);
     let c = c.draw(F::UpR, |t, _| t.rect(3, 1, 6, 1, crate::paint::VOID));
-    figure(c, &l, F::Upper, 0.0, &["......G", "", "1..G......"]);
+    drawn(c, &l, F::Upper, &["......G", "", "1..G......"]);
     for z in [9.6, -1.7] {
-        figure(bar(b, -0.2, 3.15, [z, z - 1.1], l.wood), &l, F::Upper, f, &["4", "3", "2"]);
+        drawn(stave(b, -0.2, 3.15, [z, z - 1.1], l.wood), &l, F::Upper, &["4", "3", "2"]);
     }
     b.on(Bone::Bolt, |b| {
         b.cube_r([1.5, 1.35, 2.2], [1.3, 0.9, 0.9], [0.0, 0.0, 45.0], l.trim);
         b.at.bolt = Some([1.9, 1.7, 2.2].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.6]);
-    figure(block(b, 1.9, [-3.3, -1.3], [8.2, 1.4], l.metal), &l, on, f, &["1233321", "1222G11"]);
-    let c = figure(block(b, 2.4, [-3.5, -0.9], [1.5, -2.7], l.wood), &l, on, f, &["4343", "3232", "1121"]);
-    figure(c, &l, F::Front, 0.0, &["33", "33", "22"]);
+    drawn(case(b, 1.9, [-3.3, -1.3], [8.2, 1.4], l.metal), &l, on, &["1233321", "1222G11"]);
+    let c = drawn(case(b, 2.4, [-3.5, -0.9], [1.5, -2.7], l.wood), &l, on, &["4343", "3232", "1121"]);
+    drawn(c, &l, F::Front, &["33", "33", "22"]);
     trigger(b, -3.2, 4.0, &["3", "2"], l.trim);
     thin(b, 0.0, -5.7, 5.4, 0.98, &["1232"], l.metal);
     *s = Seat { nose: -2.6, face: -2.8, chin: [-2.8, -1.3], tail: [9.6, -0.2, 3.6], hand: [6.4, -2.9], well: [-0.6, -3.4], crown: [7.4, -0.4, 1.8], flank: [0.95, -2.3, 6.6], wide: 2.6, port: [1.2, 0.9, 0.4], bore: 1.9 };
@@ -575,27 +695,27 @@ pub fn plain_tube(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Loaded from below, one at a time, and pumped by the block under the barrel.
 pub fn pumped(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    let c = figure(block(b, 3.0, [-1.9, 2.0], [9.0, -4.0], l.metal), &l, on, f, &["2334444433322", "2344433##mn32", "2233333443322", "1122332222211"]);
-    figure(c, &l, F::Front, 0.0, &["333", "333", "222", "111"]);
-    figure(flank(b, 3.0, &[[10.6, 0.9], [9.0, 2.0], [9.0, -1.9], [10.6, -1.5]], l.metal), &l, on, f, &["12", "23", "12"]);
-    figure(block(b, 3.1, [-3.0, -1.85], [8.4, -3.4], l.wood), &l, on, f, &["234454433221"]);
-    block(b, 1.5, [-3.15, -2.8], [2.6, -2.0], l.dark);
-    block(b, 1.3, [1.95, 2.35], [6.0, -3.4], l.wood);
+    let on = F::Sides;
+    let c = drawn(case(b, 3.0, [-1.9, 2.0], [9.0, -4.0], l.metal), &l, on, &["2334444433322", "2344433##mn32", "2233333443322", "1122332222211"]);
+    drawn(c, &l, F::Front, &["333", "333", "222", "111"]);
+    drawn(wedge(b, 3.0, &[[10.6, 0.9], [9.0, 2.0], [9.0, -1.9], [10.6, -1.5]], l.metal), &l, on, &["12", "23", "12"]);
+    drawn(case(b, 3.1, [-3.0, -1.85], [8.4, -3.4], l.wood), &l, on, &["234454433221"]);
+    case(b, 1.5, [-3.15, -2.8], [2.6, -2.0], l.dark);
+    case(b, 1.3, [1.95, 2.35], [6.0, -3.4], l.wood);
     // the tube they lie in, and what goes back and forth on it
     let far = -4.0 - (k.long * 0.52).max(10.4);
-    bar(b, -2.5, 1.3, [-3.6, far], l.metal);
-    figure(bar(b, -2.5, 1.7, [far + 0.2, far - 0.8], l.wood), &l, F::Upper, 0.0, &["4", "3"]);
-    block(b, 1.2, [-2.6, 0.2], [far + 1.4, far + 0.5], l.wood);
+    stave(b, -2.5, 1.3, [-3.6, far], l.metal);
+    drawn(stave(b, -2.5, 1.7, [far + 0.2, far - 0.8], l.wood), &l, F::Upper, &["4", "3"]);
+    case(b, 1.2, [-2.6, 0.2], [far + 1.4, far + 0.5], l.wood);
     let (near, end) = (far + 6.4, far + 1.5);
     b.on(Bone::Pump, |b| {
-        let c = block(b, 3.0, [-4.1, -1.2], [near, end], l.wood).draw(on, |t, _| {
+        let c = case(b, 3.0, [-4.1, -1.2], [near, end], l.wood).draw(on, |t, _| {
             for u in (0..t.w).step_by(2) {
                 let c = t.mat.at(1);
                 t.rect(u, 0, 1, t.h, c);
             }
         });
-        figure(c, &l, F::Front, 0.0, &["333", "322", "211"]);
+        drawn(c, &l, F::Front, &["333", "322", "211"]);
         cube(b, [0.0, -2.7, near + 1.4], [1.0, 0.8, 3.2], l.trim);
     });
     b.slides(Bone::Pump, [0.0, 0.0, (-4.2 - near).min(5.0)]);
@@ -609,31 +729,31 @@ pub fn pumped(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// For the coat pocket. Two shots, and one has to break it open to have two more.
 pub fn two_shot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 3.3, [-2.1, 1.3], [6.2, -1.2], l.metal), &l, on, f, &["2333332", "3344433", "1223221"]);
-    figure(flank(b, 3.3, &[[7.8, -0.2], [6.2, 1.3], [6.2, -2.1], [7.8, -1.6]], l.metal), &l, on, f, &["12", "22", "11"]);
-    figure(block(b, 3.55, [-1.5, 0.7], [5.4, 0.2], l.wood), &l, on, f, &["34543", "23432"]);
+    let on = F::Sides;
+    drawn(case(b, 3.3, [-2.1, 1.3], [6.2, -1.2], l.metal), &l, on, &["2333332", "3344433", "1223221"]);
+    drawn(wedge(b, 3.3, &[[7.8, -0.2], [6.2, 1.3], [6.2, -2.1], [7.8, -1.6]], l.metal), &l, on, &["12", "22", "11"]);
+    drawn(case(b, 3.55, [-1.5, 0.7], [5.4, 0.2], l.wood), &l, on, &["34543", "23432"]);
     b.gem(1.78, -0.4, 2.8, 1.05, 0.2, l.accent);
     cube(b, [0.0, 1.5, 3.4], [0.8, 0.7, 4.0], l.trim);
     let end = -1.2 - k.long * (0.58 + 0.14 * k.whim[0]);
     b.on(Bone::Hinge, |b| {
         for x in [1.15, -1.15] {
-            bar_at(b, x, 0.0, 1.95, [-1.15, end], l.metal);
-            mouth(b, [x, 0.0], 1.95, end, PLAIN, l.metal);
+            stave_at(b, x, 0.0, 1.95, [-1.15, end], l.metal);
+            maw(b, [x, 0.0], 1.95, end, ROUND, l.metal);
         }
-        block(b, 0.7, [0.5, 1.45], [-1.6, end + 0.6], l.wood);
-        let c = block(b, 5.0, [-1.55, 1.55], [end + 2.0, end + 1.0], l.wood);
-        figure(figure(c, &l, on, 0.0, &["4", "3", "2"]), &l, F::Front, 0.0, &["34543", "23332", "12221"]);
+        case(b, 0.7, [0.5, 1.45], [-1.6, end + 0.6], l.wood);
+        let c = case(b, 5.0, [-1.55, 1.55], [end + 2.0, end + 1.0], l.wood);
+        drawn(drawn(c, &l, on, &["4", "3", "2"]), &l, F::Front, &["34543", "23332", "12221"]);
         cube(b, [0.0, 1.7, end + 0.9], [0.5, 0.6, 0.6], l.accent);
-        let c = figure(block(b, 3.7, [-2.7, -0.5], [-1.9, -8.4], l.wood), &l, on, f, &["2434343", "3343434", "1222221"]);
-        figure(c, &l, F::Front, 0.0, &["3333", "2222"]);
-        figure(block(b, 3.85, [-2.85, -0.6], [-8.35, -9.4], l.metal), &l, on, 0.0, &["3", "1"]);
+        let c = drawn(case(b, 3.7, [-2.7, -0.5], [-1.9, -8.4], l.wood), &l, on, &["2434343", "3343434", "1222221"]);
+        drawn(c, &l, F::Front, &["3333", "2222"]);
+        drawn(case(b, 3.85, [-2.85, -0.6], [-8.35, -9.4], l.metal), &l, on, &["3", "1"]);
     });
     b.swings(Bone::Hinge, [0.0, -1.9, -1.7], [1.0, 0.0, 0.0], -40.0);
     // the two that are in it
     b.on(Bone::Round, |b| {
         for x in [1.15, -1.15] {
-            bar_at(b, x, 0.0, 1.5, [-1.02, -2.4], l.accent);
+            stave_at(b, x, 0.0, 1.5, [-1.02, -2.4], l.accent);
         }
     });
     b.slides(Bone::Round, [0.0, 0.0, 3.0]);
@@ -651,22 +771,22 @@ pub fn two_shot(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// It takes to pieces, and each of the pieces looks like part of an umbrella.
 pub fn takedown(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    let c = figure(block(b, 2.3, [-1.5, 1.35], [12.0, -6.4], l.metal), &l, on, f, &["123344433.333444332", "233444443##34444432", "112333322.223333221"]);
-    figure(c, &l, F::Front, 0.0, &["33", "33", "22"]);
-    figure(block(b, 2.4, [-2.45, -1.45], [11.0, -0.6], l.wood), &l, on, f, &["233444332221"]);
+    let on = F::Sides;
+    let c = drawn(case(b, 2.3, [-1.5, 1.35], [12.0, -6.4], l.metal), &l, on, &["123344433.333444332", "233444443##34444432", "112333322.223333221"]);
+    drawn(c, &l, F::Front, &["33", "33", "22"]);
+    drawn(case(b, 2.4, [-2.45, -1.45], [11.0, -0.6], l.wood), &l, on, &["233444332221"]);
     for z in [6.2, -1.6] {
-        figure(block(b, 2.7, [-1.75, 1.6], [z, z - 0.95], l.wood), &l, on, 0.0, &["4", "3", "2"]);
+        drawn(case(b, 2.7, [-1.75, 1.6], [z, z - 0.95], l.wood), &l, on, &["4", "3", "2"]);
         b.gem(1.35, 0.0, z - 0.48, 0.75, 0.3, l.accent);
     }
     b.on(Bone::Bolt, |b| {
-        bar(b, 0.75, 1.3, [13.7, 7.0], l.trim);
+        stave(b, 0.75, 1.3, [13.7, 7.0], l.trim);
         b.rod([0.8, 0.8, 8.6], [3.1, -0.7, 9.0], 0.8, false, l.trim);
         cube(b, [3.4, -0.9, 9.0], [1.2, 1.2, 1.2], l.dark);
         b.at.bolt = Some([3.4, -0.9, 9.0].into());
     });
     b.join(Joint { bone: Bone::Bolt, pivot: Vec3::new(0.0, 0.75, 8.0), axis: Vec3::NEG_Z, turn: -62.0, slide: Vec3::new(0.0, 0.0, 5.0), on: Bone::Body });
-    figure(block(b, 1.2, [1.3, 1.9], [5.0, -5.8], l.wood), &l, on, f, &["34343434343"]);
+    drawn(case(b, 1.2, [1.3, 1.9], [5.0, -5.8], l.wood), &l, on, &["34343434343"]);
     trigger(b, -2.4, 8.4, &["3", "2"], l.trim);
     guard(b, -2.45, 9.6, 5, 4, l.metal);
     b.at.gate = Some([0.6, 1.4, 1.8].into());
@@ -676,22 +796,22 @@ pub fn takedown(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Two rails with nothing between them but the bolt, which one can watch at its work.
 pub fn skeleton(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
-    figure(block(b, 2.2, [1.1, 2.3], [12.2, -6.2], l.wood), &l, on, f, &["234344454443443321"]);
-    figure(block(b, 2.4, [-2.3, -1.1], [12.2, -6.2], l.metal), &l, on, f, &["123334444433333221"]);
+    let on = F::Sides;
+    drawn(case(b, 2.2, [1.1, 2.3], [12.2, -6.2], l.wood), &l, on, &["234344454443443321"]);
+    drawn(case(b, 2.4, [-2.3, -1.1], [12.2, -6.2], l.metal), &l, on, &["123334444433333221"]);
     for (z, wide) in [(12.1, 2.3), (4.4, 2.3), (-4.7, 2.5)] {
-        let c = figure(block(b, wide, [-1.25, 1.25], [z, z - 1.5], l.metal), &l, on, f, &["33", "32", "21"]);
-        figure(c, &l, F::Front, 0.0, &["33", "33", "22"]);
+        let c = drawn(case(b, wide, [-1.25, 1.25], [z, z - 1.5], l.metal), &l, on, &["33", "32", "21"]);
+        drawn(c, &l, F::Front, &["33", "33", "22"]);
     }
     b.on(Bone::Bolt, |b| {
-        bar(b, 0.0, 1.05, [10.8, -4.8], l.trim);
-        figure(block(b, 1.7, [-0.8, 0.8], [1.9, -2.2], l.dark), &l, on, 0.0, &["3454", "2232"]);
+        stave(b, 0.0, 1.05, [10.8, -4.8], l.trim);
+        drawn(case(b, 1.7, [-0.8, 0.8], [1.9, -2.2], l.dark), &l, on, &["3454", "2232"]);
         cube(b, [1.3, 0.25, 0.9], [1.4, 0.85, 0.9], l.trim);
         b.at.bolt = Some([2.0, 0.25, 0.9].into());
     });
     b.slides(Bone::Bolt, [0.0, 0.0, 3.4]);
-    let c = figure(block(b, 2.6, [-3.4, -2.2], [1.7, -4.1], l.wood), &l, on, f, &["344432"]);
-    figure(c, &l, F::Front, 0.0, &["33"]);
+    let c = drawn(case(b, 2.6, [-3.4, -2.2], [1.7, -4.1], l.wood), &l, on, &["344432"]);
+    drawn(c, &l, F::Front, &["33"]);
     trigger(b, -2.25, 8.2, &["3", "2"], l.trim);
     thin(b, 0.0, -4.9, 9.4, 0.98, &["12332101"], l.metal);
     *s = Seat { nose: -6.2, face: -6.2, chin: [-6.2, -1.3], tail: [12.2, 0.0, 4.4], hand: [10.2, -2.0], well: [-1.2, -3.3], crown: [9.0, -2.4, 2.3], flank: [1.2, -1.7, 6.4], wide: 2.4, port: [1.3, 0.3, -0.4], bore: 1.9 };
@@ -1282,9 +1402,9 @@ pub fn cabinet(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn snub(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.545 * (0.9 + 0.3 * k.whim[0]);
-    let c = figure(bar(b, 0.0, 1.85, [s.nose + 0.5, end], l.metal), &l, F::Upper, loose(k), &["334455", "333444"]);
-    figure(c, &l, F::Lower, loose(k), &["233332", "222222"]);
-    mouth(b, [0.0, 0.0], 1.85, end, PLAIN, l.metal);
+    let c = drawn(stave(b, 0.0, 1.85, [s.nose + 0.5, end], l.metal), &l, F::Upper, &["3355566", "2233432"]);
+    drawn(c, &l, F::Lower, &["4355445", "2222222"]);
+    maw(b, [0.0, 0.0], 1.85, end, ROUND, l.metal);
     s.nose = end;
     s.bore = 2.05;
 }
@@ -1293,11 +1413,11 @@ pub fn snub(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn stub(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.54;
-    bar(b, 0.0, 1.8, [s.nose + 0.5, end], l.metal);
-    mouth(b, [0.0, 0.0], 1.8, end, PLAIN, l.metal);
-    teeth(b, 1.8, [0.3, 1.92], [s.nose, end], "_._._", loose(k), &["22344", ".2.4."]);
-    let c = block(b, 1.8, [-3.08, -0.6], [s.nose, end], l.wood);
-    figure(figure(c, &l, F::Sides, loose(k), &["22223", "22444", "24334"]), &l, F::Front, 0.0, &["53", "54", "43"]);
+    stave(b, 0.0, 1.8, [s.nose + 0.5, end], l.metal);
+    maw(b, [0.0, 0.0], 1.8, end, ROUND, l.metal);
+    cover(b, 1.8, [0.3, 1.92], [s.nose, end], "_1_4_", "22344");
+    let c = case(b, 1.8, [-3.08, -0.6], [s.nose, end], l.wood);
+    drawn(drawn(c, &l, F::Sides, &["22222", "22444", "24334"]), &l, F::Front, &["54", "55", "54"]);
     s.nose = end;
     s.bore = 1.8;
 }
@@ -1306,11 +1426,11 @@ pub fn stub(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn toothed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.54;
-    bar(b, 0.0, 2.0, [s.nose + 0.5, end], l.metal);
-    mouth(b, [0.0, 0.0], 2.0, end, PLAIN, l.metal);
-    teeth(b, 2.0, [0.44, 2.4], [s.nose + 0.45, end + 0.73], "._..._._.", loose(k), &["333224432", "2.133.3.4"]);
-    let c = block(b, 2.0, [-2.65, -0.44], [s.nose, end + 3.4], l.wood);
-    figure(figure(c, &l, F::Sides, loose(k), &["244424", "423242"]), &l, F::Front, 0.0, &["34", "24"]);
+    stave(b, 0.0, 2.0, [s.nose + 0.5, end], l.metal);
+    maw(b, [0.0, 0.0], 2.0, end, ROUND, l.metal);
+    cover(b, 2.0, [0.44, 2.4], [s.nose + 0.45, end + 0.73], "2_133_3_4", "434224432");
+    let c = case(b, 2.0, [-2.65, -0.44], [s.nose, end + 3.4], l.wood);
+    drawn(drawn(c, &l, F::Sides, &["244424", "423243"]), &l, F::Front, &["34", "24"]);
     s.nose = end;
     s.bore = 2.0;
 }
@@ -1319,10 +1439,10 @@ pub fn toothed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn deep_toothed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.633;
-    let c = figure(bar(b, -0.03, 2.83, [s.nose + 0.5, end], l.metal), &l, F::Upper, loose(k), &["33334544443", "23334443322", "12233332211"]);
-    figure(figure(c, &l, F::Lower, loose(k), &["11223322110", "22334443321"]), &l, F::Front, 0.0, &["111", "111", "111"]);
-    mouth(b, [0.0, -0.03], 2.83, end, PLAIN, l.metal.toned(0.8, 1.0));
-    teeth(b, 2.14, [0.83, 3.3], [s.nose + 0.1, end + 0.8], ".._._._._.", loose(k), &["3222341234", "13.2.2.3.2"]);
+    let c = drawn(stave(b, -0.03, 2.83, [s.nose + 0.5, end], l.metal), &l, F::Upper, &["33445666532", "33455655432", "12233432210"]);
+    drawn(drawn(c, &l, F::Lower, &["11123332110", "12334443321", "01122222110"]), &l, F::Front, &["111", "111", "111"]);
+    maw(b, [0.0, -0.03], 2.83, end, ROUND, l.metal.toned(0.8, 1.0));
+    cover(b, 2.14, [0.83, 3.3], [s.nose + 0.1, end + 0.8], "13_3_3_3_2", "3222341234");
     s.nose = end;
     s.bore = 2.83;
 }
@@ -1331,16 +1451,15 @@ pub fn deep_toothed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn long_toothed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.843;
-    let f = loose(k);
-    let c = figure(bar(b, 0.0, 2.0, [s.nose + 0.5, end], l.metal), &l, F::Upper, f, &["021325454443322", "122334554332221"]);
-    figure(c, &l, F::Lower, f, &["333445543322110", "333445443321100"]);
-    figure(block(b, 2.86, [-0.97, 0.0], [s.nose + 0.42, end + 0.1], l.metal), &l, F::Sides, f, &["012233445432210"]);
-    teeth(b, 2.2, [0.39, 2.35], [s.nose + 0.5, end + 0.05], "._._._._._._._._._._", f, &["000011221223454", "1.1.1.1.2.3.3.4"]);
-    figure(block(b, 2.8, [-3.12, -0.9], [s.nose + 0.1, s.nose - 6.53], l.wood), &l, F::Sides, f, &["1223432", "1112221"]);
-    let c = figure(block(b, 3.0, [-3.06, -0.04], [s.nose - 6.52, s.nose - 7.51], l.wood), &l, F::Sides, 0.0, &["0", "1", "0"]);
-    figure(c, &l, F::Front, 0.0, &["332", "121", "010"]);
+    let c = drawn(stave(b, 0.0, 2.0, [s.nose + 0.5, end], l.metal), &l, F::Upper, &["124345666554321", "122345664322221"]);
+    drawn(c, &l, F::Lower, &["333345543332110", "001112443322100"]);
+    drawn(case(b, 2.86, [-0.97, 0.0], [s.nose + 0.42, end + 0.1], l.metal), &l, F::Sides, &["122344566543211"]);
+    cover(b, 2.2, [0.39, 2.35], [s.nose + 0.5, end + 0.05], "1_1_1_1_2_3_3_4", "000001221223454");
+    drawn(case(b, 2.8, [-3.12, -0.9], [s.nose + 0.1, s.nose - 6.53], l.wood), &l, F::Sides, &["1123432", "1112221"]);
+    let c = drawn(case(b, 3.0, [-3.06, -0.04], [s.nose - 6.52, s.nose - 7.51], l.wood), &l, F::Sides, &["0", "1", "0"]);
+    drawn(c, &l, F::Front, &["121", "121", "010"]);
     b.at.fore = Some(([0.0, -3.12, s.nose - 4.0].into(), Palm::Under));
-    mouth(b, [0.0, 0.0], 2.0, end, PLAIN, l.metal);
+    maw(b, [0.0, 0.0], 2.0, end, ROUND, l.metal);
     s.nose = end;
     s.bore = 2.0;
 }
@@ -1349,14 +1468,14 @@ pub fn long_toothed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn pistoned(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 1.26;
-    let c = bar(b, 0.0, 1.95, [s.nose + 0.5, end], l.metal);
-    figure(c, &l, F::Upper, loose(k), &["33344555543221", "11222333322110"]);
-    let c = bar(b, 2.05, 1.0, [s.nose + 0.5, end + 3.9], l.metal);
-    figure(figure(c, &l, F::Upper, loose(k), &["1234455443"]), &l, F::Lower, loose(k), &["2223333332"]);
+    let c = stave(b, 0.0, 1.95, [s.nose + 0.5, end], l.metal);
+    drawn(c, &l, F::Upper, &["23445666653223", "11222343223221"]);
+    let c = stave(b, 2.05, 1.0, [s.nose + 0.5, end + 3.9], l.metal);
+    drawn(drawn(c, &l, F::Upper, &["1224456544"]), &l, F::Lower, &["2223345443"]);
     let z = s.nose - (s.nose - end) * 0.4;
-    let c = block(b, 2.6, [-0.33, 3.05], [z, z - 1.13], l.wood);
-    figure(figure(c, &l, F::Sides, 0.0, &["3", "3", "1"]), &l, F::Front, 0.0, &["343", "443", "232"]);
-    mouth(b, [0.0, 0.0], 1.95, end, PLAIN, l.metal);
+    let c = case(b, 2.6, [-0.33, 3.05], [z, z - 1.13], l.wood);
+    drawn(drawn(c, &l, F::Sides, &["3", "3", "1"]), &l, F::Front, &["353", "354", "332"]);
+    maw(b, [0.0, 0.0], 1.95, end, ROUND, l.metal);
     s.nose = end;
     s.bore = 1.95;
 }
@@ -1365,9 +1484,9 @@ pub fn pistoned(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bare(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 1.087 * (0.88 + 0.36 * k.whim[2]);
-    let c = figure(bar(b, 0.0, 2.1, [s.nose + 0.5, end], l.metal), &l, F::Upper, loose(k), &["0344523454532", "1111101334421"]);
-    figure(c, &l, F::Lower, loose(k), &["1111122421122", "0000111110000"]);
-    mouth(b, [0.0, 0.0], 2.1, end, PLAIN, l.metal);
+    let c = drawn(stave(b, 0.0, 2.1, [s.nose + 0.5, end], l.metal), &l, F::Upper, &["0455623565632", "0111101335511"]);
+    drawn(c, &l, F::Lower, &["4111111333211", "0000111110000"]);
+    maw(b, [0.0, 0.0], 2.1, end, ROUND, l.metal);
     s.nose = end;
 }
 
@@ -1376,9 +1495,9 @@ pub fn twinned(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.735;
     for x in [1.25, -1.25] {
-        let c = bar_at(b, x, 0.05, 2.05, [s.nose + 0.5, end], l.metal);
-        figure(figure(c, &l, F::Upper, loose(k), &["233444432", "023344321"]), &l, F::Lower, loose(k), &["223344332", "333443322"]);
-        mouth(b, [x, 0.05], 2.05, end, PLAIN, l.metal);
+        let c = stave_at(b, x, 0.05, 2.05, [s.nose + 0.5, end], l.metal);
+        drawn(drawn(c, &l, F::Upper, &["124445442", "123444421"]), &l, F::Lower, &["333455432", "333345432"]);
+        maw(b, [x, 0.05], 2.05, end, ROUND, l.metal);
     }
     s.nose = end;
     s.bore = 2.05;
@@ -1388,18 +1507,17 @@ pub fn twinned(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A square barrel with slots in its flanks, and over it a rib one can see through.
 pub fn boxed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let f = loose(k);
     let end = s.nose - k.long * 0.537;
-    let c = figure(block(b, 2.86, [-1.39, 1.6], [s.nose + 0.1, end], l.metal), &l, F::Sides, f, &["112334443332", "23344##44##3", "333333433322"]);
-    figure(c, &l, F::Front, 0.0, &["343", "4#4", "343"]);
+    let c = drawn(case(b, 2.86, [-1.39, 1.6], [s.nose + 0.1, end], l.metal), &l, F::Sides, &["112345554332", "23455##55##3", "123333543322"]);
+    drawn(c, &l, F::Front, &["343", "4#4", "343"]);
     let far = end + 2.8;
-    let c = block(b, 1.0, [2.98, 3.6], [s.nose + 0.3, far], l.wood);
-    figure(c, &l, F::Sides, 0.0, &["444444444444"]);
+    let c = case(b, 1.0, [2.98, 3.6], [s.nose + 0.3, far], l.wood);
+    drawn(c, &l, F::Sides, &["444444444444"]);
     let n = ((s.nose - far) as usize).clamp(2, 20);
     let rows = [("3", "2"), ("3", "2"), ("5", "4"), ("4", "4")];
     let row = |lower: bool| (0..n).map(|i| if i % 2 == 0 { "." } else { let q = rows[i / 2 % 4]; if lower { q.1 } else { q.0 } }).collect::<String>();
     b.plate_at([0.0, 3.0, s.nose + 0.1], [0.0, 0.0, -1.0], [0.0, -0.75, 0.0], &[&row(false), &row(true)], l.wood);
-    figure(flank(b, 1.0, &[[far + 0.02, 3.6], [end + 1.9, 3.6], [end, 1.52], [end + 1.6, 1.52]], l.wood), &l, F::Sides, 0.0, &["444", "444"]);
+    drawn(wedge(b, 1.0, &[[far + 0.02, 3.6], [end + 1.9, 3.6], [end, 1.52], [end + 1.6, 1.52]], l.wood), &l, F::Sides, &["444", "444"]);
     s.nose = end;
     s.bore = 2.86;
     b.at.muzzle = [0.0, 0.1, end].into();
@@ -1409,8 +1527,8 @@ pub fn boxed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn hushed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.88;
-    bar(b, 0.0, 2.0, [s.nose + 0.5, s.nose - 1.2], l.metal);
-    bar(b, 0.0, 2.8, [s.nose - 0.9, end + 0.5], l.metal).draw(F::Upper, |t, _| {
+    stave(b, 0.0, 2.0, [s.nose + 0.5, s.nose - 1.2], l.metal);
+    stave(b, 0.0, 2.8, [s.nose - 0.9, end + 0.5], l.metal).draw(F::Upper, |t, _| {
         let c = t.mat.at(-3);
         for u in (2..t.w - 2).step_by(2) {
             t.put(u, 1, c);
@@ -1418,9 +1536,9 @@ pub fn hushed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
     let third = (k.whim[0] < 0.5).then_some((s.nose + end) * 0.5);
     for z in [s.nose - 0.7, end + 0.95].into_iter().chain(third) {
-        figure(bar(b, 0.0, 3.05, [z, z - 0.95], l.wood), &l, F::Upper, 0.0, &["4", "3", "2"]);
+        drawn(stave(b, 0.0, 3.05, [z, z - 0.95], l.wood), &l, F::Upper, &["4", "3", "2"]);
     }
-    mouth(b, [0.0, 0.0], 3.05, end, &["5432", "4##2", "3##1", "2110"], l.wood);
+    maw(b, [0.0, 0.0], 3.05, end, &["5432", "4##2", "3##1", "2110"], l.wood);
     s.nose = end;
     s.bore = 2.5;
 }
@@ -1433,14 +1551,14 @@ pub fn telescoped(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let mut from = s.nose + 0.5;
     for (side, share) in [(2.8, 0.36), (2.25, 0.7), (1.7, 1.0)] {
         let to = start - all * share;
-        bar(b, 0.0, side, [from, to], l.metal);
-        figure(bar(b, 0.0, side + 0.3, [to + 0.95, to - 0.05], l.wood), &l, F::Upper, 0.0, &["4", "3", "2"]);
+        stave(b, 0.0, side, [from, to], l.metal);
+        drawn(stave(b, 0.0, side + 0.3, [to + 0.95, to - 0.05], l.wood), &l, F::Upper, &["4", "3", "2"]);
         from = to + 0.3;
     }
     // a stud to let it go again
     b.gem(1.35, 0.55, start - all * 0.36 + 2.2, 0.8, 0.35, l.accent);
     let end = start - all - 0.05;
-    mouth(b, [0.0, 0.0], 2.0, end, PLAIN, l.wood);
+    maw(b, [0.0, 0.0], 2.0, end, ROUND, l.wood);
     s.nose = end;
     s.bore = 1.9;
 }
@@ -1449,17 +1567,17 @@ pub fn telescoped(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn stacked(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.68;
-    block(b, 1.1, [-1.6, 0.6], [s.nose + 0.3, end + 0.7], l.wood);
+    case(b, 1.1, [-1.6, 0.6], [s.nose + 0.3, end + 0.7], l.wood);
     for y in [0.4, -1.75] {
-        bar(b, y, 1.75, [s.nose + 0.5, end], l.metal);
-        mouth(b, [0.0, y], 1.75, end, PLAIN, l.metal);
+        stave(b, y, 1.75, [s.nose + 0.5, end], l.metal);
+        maw(b, [0.0, y], 1.75, end, ROUND, l.metal);
     }
     let n = ((s.nose - end - 1.0) as usize).clamp(4, 24);
     let feet: String = (0..n).map(|i| if i % 3 == 0 { '2' } else { '.' }).collect();
     let rail: String = (0..n).map(|i| if i % 5 == 3 { '3' } else { '4' }).collect();
     b.plate_at([0.0, 2.6, s.nose + 0.1], [0.0, 0.0, -1.0], [0.0, -0.66, 0.0], &[&rail, &feet], l.wood);
-    let c = block(b, 2.9, [-3.2, 2.0], [end + 2.6, end + 1.5], l.wood);
-    figure(figure(c, &l, F::Sides, 0.0, &["4", "3", "3", "2", "1"]), &l, F::Front, 0.0, &["444", "333", "333", "222", "111"]);
+    let c = case(b, 2.9, [-3.2, 2.0], [end + 2.6, end + 1.5], l.wood);
+    drawn(drawn(c, &l, F::Sides, &["4", "3", "3", "2", "1"]), &l, F::Front, &["444", "333", "333", "222", "111"]);
     s.nose = end;
     s.bore = 1.75;
     b.at.muzzle = [0.0, 0.4, end].into();
@@ -1470,19 +1588,19 @@ pub fn stacked(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn slim(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * if k.class == Class::Shotgun { 0.8 } else { 0.95 };
-    bar(b, 0.0, 1.7, [s.nose + 0.5, end], l.metal);
+    stave(b, 0.0, 1.7, [s.nose + 0.5, end], l.metal);
     let step = 3.4 + k.whim[0];
     let far = end + 1.8;
     let mut z = s.nose - 0.6;
     while z > far + 1.5 {
-        block(b, 0.7, [0.7, 2.2], [z, z - 0.9], l.wood);
+        case(b, 0.7, [0.7, 2.2], [z, z - 0.9], l.wood);
         z -= step;
     }
-    block(b, 1.0, [2.0, 2.62], [s.nose + 0.2, far], l.wood);
+    case(b, 1.0, [2.0, 2.62], [s.nose + 0.2, far], l.wood);
     for (z, m) in [(far + 0.6, l.wood), (s.nose - (s.nose - end) * 0.42, l.metal)] {
-        figure(bar(b, 0.0, 2.35, [z, z - 1.0], m), &l, F::Upper, 0.0, &["3", "2"]);
+        drawn(stave(b, 0.0, 2.35, [z, z - 1.0], m), &l, F::Upper, &["3", "2"]);
     }
-    mouth(b, [0.0, 0.0], 1.7, end, PLAIN, l.metal);
+    maw(b, [0.0, 0.0], 1.7, end, ROUND, l.metal);
     s.nose = end;
     s.bore = 1.7;
 }
@@ -1492,16 +1610,16 @@ pub fn sleeved(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let end = s.nose - k.long * 0.9;
     let far = end + 1.7 + k.whim[0] * 2.0;
-    bar(b, 0.0, 1.7, [s.nose + 0.5, end], l.metal);
-    block(b, 2.4, [-1.62, 1.62], [s.nose + 0.3, far], l.wood).draw(F::Sides, |t, _| {
+    stave(b, 0.0, 1.7, [s.nose + 0.5, end], l.metal);
+    case(b, 2.4, [-1.62, 1.62], [s.nose + 0.3, far], l.wood).draw(F::Sides, |t, _| {
         for u in 1..t.w - 1 {
             if u % 4 != 0 {
                 t.put(u, 1, crate::paint::HOLE);
             }
         }
     });
-    figure(block(b, 2.6, [-1.8, 1.8], [far + 0.9, far - 0.1], l.metal), &l, F::Sides, 0.0, &["4", "3", "2", "1"]);
-    mouth(b, [0.0, 0.0], 1.7, end, PLAIN, l.metal);
+    drawn(case(b, 2.6, [-1.8, 1.8], [far + 0.9, far - 0.1], l.metal), &l, F::Sides, &["4", "3", "2", "1"]);
+    maw(b, [0.0, 0.0], 1.7, end, ROUND, l.metal);
     s.nose = end;
     s.bore = 1.8;
 }
@@ -1806,9 +1924,9 @@ pub fn heater(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn cuff(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let side = s.bore * 1.22;
-    bar(b, 0.0, side, [s.nose + 0.1, s.nose - 0.9], l.metal);
+    stave(b, 0.0, side, [s.nose + 0.1, s.nose - 0.9], l.metal);
     s.nose -= 0.9;
-    mouth(b, [0.0, 0.0], side, s.nose, &["431", "3#0", "100"], l.metal);
+    maw(b, [0.0, 0.0], side, s.nose, &["542", "4#0", "200"], l.metal);
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
 
@@ -1816,9 +1934,9 @@ pub fn cuff(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn alloy_cuff(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let side = s.bore * 1.35;
-    bar(b, 0.0, side, [s.nose + 0.1, s.nose - 0.95], l.trim);
+    stave(b, 0.0, side, [s.nose + 0.1, s.nose - 0.95], l.trim);
     s.nose -= 0.95;
-    mouth(b, [0.0, 0.0], side, s.nose, &["532", "3#1", "211"], l.trim);
+    maw(b, [0.0, 0.0], side, s.nose, &["542", "4#1", "211"], l.trim);
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
 
@@ -1826,9 +1944,9 @@ pub fn alloy_cuff(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn plugged(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let side = s.bore * 0.862;
-    bar(b, 0.0, side, [s.nose + 0.2, s.nose - 0.97], l.trim);
+    stave(b, 0.0, side, [s.nose + 0.2, s.nose - 0.97], l.trim);
     s.nose -= 0.97;
-    mouth(b, [0.0, 0.0], side, s.nose, &["553", "3#3", "222"], l.trim);
+    maw(b, [0.0, 0.0], side, s.nose, &["542", "4#1", "211"], l.trim);
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
 
@@ -1838,16 +1956,16 @@ pub fn twin(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let (at, _, y) = bundle(b, s);
     if at.len() == 2 && at[0][0].abs() < 0.1 {
         // one above the other
-        let c = block(b, 2.8, [y[0] - 0.4, y[1] + 0.4], [s.nose + 0.1, s.nose - 1.05], l.metal);
-        figure(figure(c, &l, F::Front, 0.0, &["343", "444", "343", "232", "121"]), &l, F::Sides, 0.0, &["3", "2", "2", "1", "1"]);
+        let c = case(b, 2.8, [y[0] - 0.4, y[1] + 0.4], [s.nose + 0.1, s.nose - 1.05], l.metal);
+        drawn(drawn(c, &l, F::Front, &["343", "444", "343", "232", "121"]), &l, F::Sides, &["3", "2", "2", "1", "1"]);
         s.nose -= 1.05;
         holes(b, &at, 1.0, s.nose - 0.05);
         b.at.muzzle = [0.0, at[0][1], s.nose].into();
         b.at.bores = at.iter().map(|p| Vec3::new(p[0], p[1], s.nose)).collect();
         return;
     }
-    let c = block(b, 5.56, [-1.71, 1.38], [s.nose + 0.1, s.nose - 1.05], l.metal);
-    figure(figure(c, &l, F::Front, 0.0, &["344443", "2#43#2", "123221"]), &l, F::Sides, 0.0, &["3", "2", "1"]);
+    let c = case(b, 5.56, [-1.71, 1.38], [s.nose + 0.1, s.nose - 1.05], l.metal);
+    drawn(drawn(c, &l, F::Front, &["345443", "2#43#2", "123221"]), &l, F::Sides, &["3", "2", "1"]);
     s.nose -= 1.05;
     b.at.muzzle = [0.0, -0.1, s.nose].into();
     b.at.bores = vec![[1.35, -0.1, s.nose].into(), [-1.35, -0.1, s.nose].into()];
@@ -1859,18 +1977,18 @@ pub fn silencer(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = 6.4 + k.whim[0] * 3.4;
     let side = (s.bore * 1.42).clamp(2.6, 3.3);
     let z = s.nose;
-    figure(bar(b, 0.0, side * 0.86, [z + 0.4, z - 0.9], l.wood), &l, F::Upper, 0.0, &["43", "32"]);
-    bar(b, 0.0, side, [z - 0.7, z - 0.7 - long], l.dark);
+    drawn(stave(b, 0.0, side * 0.86, [z + 0.4, z - 0.9], l.wood), &l, F::Upper, &["43", "32"]);
+    stave(b, 0.0, side, [z - 0.7, z - 0.7 - long], l.dark);
     let mut bands = vec![z - 0.7 - long + 0.9];
     if k.whim[1] > 0.4 {
         bands.push(z - 1.6);
     }
     for q in bands {
-        figure(bar(b, 0.0, side + 0.28, [q, q - 0.95], l.metal), &l, F::Upper, 0.0, &["4", "3", "2"]);
+        drawn(stave(b, 0.0, side + 0.28, [q, q - 0.95], l.metal), &l, F::Upper, &["4", "3", "2"]);
     }
     s.nose = z - 0.75 - long;
     s.bore = side;
-    mouth(b, [0.0, 0.0], side + 0.28, s.nose, &["4321", "3##0", "2##0", "1000"], l.metal);
+    maw(b, [0.0, 0.0], side + 0.28, s.nose, &["4321", "3##0", "2##0", "1000"], l.metal);
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
 
@@ -1881,15 +1999,15 @@ pub fn flat_silencer(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
     let top = (s.bore * 0.72).clamp(1.1, 1.8);
     let low = top - 4.1;
-    bar(b, 0.0, s.bore * 0.9, [z + 0.3, z - 0.6], l.metal);
-    block(b, 2.5, [low, top], [z - 0.4, z - 0.4 - long], l.wood).draw(F::Sides, |t, _| {
+    stave(b, 0.0, s.bore * 0.9, [z + 0.3, z - 0.6], l.metal);
+    case(b, 2.5, [low, top], [z - 0.4, z - 0.4 - long], l.wood).draw(F::Sides, |t, _| {
         for u in (1..t.w - 1).step_by(2) {
             let c = t.mat.at(1);
             t.rect(u, 1, 1, t.h - 2, c);
         }
     });
-    let c = block(b, 2.7, [low - 0.1, top + 0.1], [z + 0.2 - long, z - 0.75 - long], l.metal);
-    figure(figure(c, &l, F::Sides, 0.0, &["4", "3", "2", "1"]), &l, F::Front, 0.0, &["343", "333", "222", "111"]);
+    let c = case(b, 2.7, [low - 0.1, top + 0.1], [z + 0.2 - long, z - 0.75 - long], l.metal);
+    drawn(drawn(c, &l, F::Sides, &["4", "3", "2", "1"]), &l, F::Front, &["343", "333", "222", "111"]);
     s.nose = z - 0.75 - long;
     holes(b, &[[0.0, 0.0]], 1.1, s.nose - 0.05);
     b.at.muzzle = [0.0, 0.0, s.nose].into();
@@ -1899,14 +2017,14 @@ pub fn flat_silencer(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn lidded(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let side = s.bore * 1.12;
-    figure(bar(b, 0.0, side, [s.nose + 0.1, s.nose - 1.5], l.accent), &l, F::Upper, 0.0, &["34", "23"]);
+    drawn(stave(b, 0.0, side, [s.nose + 0.1, s.nose - 1.5], l.accent), &l, F::Upper, &["34", "23"]);
     s.nose -= 1.5;
-    mouth(b, [0.0, 0.0], side, s.nose, PLAIN, l.accent);
+    maw(b, [0.0, 0.0], side, s.nose, ROUND, l.accent);
     let r = side * 0.71;
     let z = s.nose;
-    block(b, 0.7, [-r - 0.75, -r + 0.6], [z + 0.95, z + 0.2], l.dark);
+    case(b, 0.7, [-r - 0.75, -r + 0.6], [z + 0.95, z + 0.2], l.dark);
     b.turned([0.0, -r - 0.4, z + 0.4], [104.0, 0.0, 0.0], |b| {
-        figure(bar_at(b, 0.0, -0.4, side, [z + 0.3, z - 1.9], l.wood), &l, F::Upper, 0.0, &["44", "33"]);
+        drawn(stave_at(b, 0.0, -0.4, side, [z + 0.3, z - 1.9], l.wood), &l, F::Upper, &["44", "33"]);
     });
     b.at.muzzle = [0.0, 0.0, s.nose].into();
 }
@@ -1919,9 +2037,9 @@ pub fn billed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = 2.6 + k.whim[0] * 1.4;
     let z = s.nose;
     let c = cube(b, [0.0, mid, z - 0.4], [wide + 0.2, high + 0.2, 1.2], l.wood);
-    figure(c, &l, F::Sides, 0.0, &["4", "3", "3", "2"]);
+    drawn(c, &l, F::Sides, &["4", "3", "3", "2"]);
     let c = b.taper([z - 0.9, mid, wide, high], [z - 1.0 - long, mid, wide + 2.6, high * 0.72], l.metal);
-    coat(c, F::Front, l.metal.toned(1.45, 1.0));
+    clad(c, F::Front, pale(l.metal));
     s.nose = z - 1.0 - long;
     let w = (wide + 1.6) / 6.0;
     b.plate_at([w * 3.0, mid + 0.45, s.nose - 0.05], [-w, 0.0, 0.0], [0.0, -0.45, 0.0], &["######", "######"], l.dark);
@@ -1937,8 +2055,8 @@ pub fn slotted_collar(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let z = s.nose;
     let c = cube(b, [0.0, mid, z - 1.9], [wide, high, 4.0], l.wood);
     let c = c.draw(F::Sides, |t, _| { for u in [1, 3] { t.rect(u, 1, 1, t.h - 2, crate::paint::VOID); } });
-    coat(c, F::Front, l.wood.toned(1.45, 1.0));
-    figure(cube(b, [0.0, mid, z - 0.1], [wide + 0.3, high + 0.3, 1.0], l.metal), &l, F::Sides, 0.0, &["4", "3", "2", "1"]);
+    clad(c, F::Front, pale(l.wood));
+    drawn(cube(b, [0.0, mid, z - 0.1], [wide + 0.3, high + 0.3, 1.0], l.metal), &l, F::Sides, &["4", "3", "2", "1"]);
     s.nose = z - 3.9;
     holes(b, &at, s.bore * 0.6, s.nose - 0.05);
     b.at.muzzle = [at[0][0], at[0][1], s.nose].into();
@@ -2073,20 +2191,26 @@ pub fn vented_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 // ---- Quietline: stocks
 
+/// What one sees of most stocks from behind: a plate, and the two screws that hold it.
+const PLATE: &[&str] = &["343", "4j4", "343", "3j3", "232"];
+/// Or black rubber, in ribs.
+const PAD: &[&str] = &["44", "11", "34", "11", "33", "11", "23"];
+
 /// A black tube with a plate on the end of it, and the bar it is hung from, in two clamps.
 pub fn tube_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
+    let on = F::Sides;
     let z = s.tail[0];
-    let c = coat(cube(b, [0.0, -0.98, z + 5.65], [2.9, 3.36, 9.93], l.dark), F::Front, l.dark.toned(1.3, 1.0));
-    figure(figure(c, &l, on, f, &["0010110021", "2121202121", "2141202121"]), &l, F::Front, 0.0, &["333", "222", "222"]);
-    figure(bar(b, 0.7, 1.6, [z + 10.6, z - 1.2], l.metal), &l, F::Upper, f, &["111223333111", "111112222110"]);
+    let c = clad(cube(b, [0.0, -0.98, z + 5.65], [2.9, 3.36, 9.93], l.dark), F::Front, pale(l.dark));
+    drawn(drawn(c, &l, on, &["1010101021", "2121202121", "2121202121"]), &l, F::Front, &["333", "222", "222"]);
+    drawn(stave(b, 0.7, 1.6, [z + 10.6, z - 1.2], l.metal), &l, F::Upper, &["011223331100", "011111222110"]);
     for q in [0.0, 6.6] {
-        figure(bar(b, 0.7, 2.05, [z + 10.6 - q, z + 9.5 - q], l.wood.toned(1.15, 0.8)), &l, F::Upper, 0.0, &["3", "2"]);
+        drawn(stave(b, 0.7, 2.05, [z + 10.6 - q, z + 9.5 - q], l.wood.toned(1.15, 0.8)), &l, F::Upper, &["3", "2"]);
     }
-    let c = figure(block(b, 2.86, [-3.62, 2.5], [z + 11.3, z + 10.55], l.wood), &l, on, f, &["3", "4", "2", "4", "3", "2"]);
-    figure(c, &l, F::Front, 0.0, &["324", "332", "333", "222", "222", "222"]);
-    figure(block(b, 2.8, [-3.2, 2.0], [z + 11.97, z + 11.3], l.wood), &l, on, f, &["2", "4", "2", "4", "2"]);
+    let c = drawn(case(b, 2.86, [-3.62, 2.5], [z + 11.3, z + 10.55], l.wood), &l, on, &["2", "2", "4", "2", "2", "3"]);
+    drawn(c, &l, F::Front, &["424", "432", "322", "222", "222", "222"]);
+    let c = drawn(case(b, 2.8, [-3.2, 2.0], [z + 11.97, z + 11.3], l.wood), &l, on, &["2", "2", "4", "2", "2"]);
+    drawn(c, &l, F::Back, PLATE);
     b.at.butt = Some([0.0, -0.6, z + 12.0].into());
 }
 
@@ -2094,26 +2218,26 @@ pub fn tube_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// magazine is in its way, and on what would be too short to hold like that, it is let out.
 pub fn strut_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
+    let on = F::Sides;
     if s.well != s.hand || k.class != Class::Pistol && s.tail[0] - s.nose < 22.0 {
         return let_out(b, s, k);
     }
     let far = (s.nose + 1.1).max(s.face - 12.5);
     let near = (far + 7.95).min(s.face - 2.0);
-    figure(block(b, 2.0, [-3.4, -0.3], [near, near - 0.86], l.metal), &l, on, f, &["2", "3", "1"]);
-    let c = figure(block(b, 2.0, [-2.12, -0.3], [near - 0.84, far], l.wood), &l, on, f, &["012hhi4", "014hhh4"]);
-    figure(c, &l, F::Front, 0.0, &["11", "23"]);
+    drawn(case(b, 2.0, [-3.4, -0.3], [near, near - 0.86], l.metal), &l, on, &["2", "3", "2"]);
+    let c = drawn(case(b, 2.0, [-2.12, -0.3], [near - 0.84, far], l.wood), &l, on, &["113hhh4", "115hhh4"]);
+    drawn(c, &l, F::Front, &["34", "23"]);
     b.gem(1.0, -1.25, near - 1.66, 1.13, 0.14, l.dark);
-    let c = figure(block(b, 2.04, [-3.18, -2.1], [near - 2.5, far + 0.02], l.metal), &l, on, f, &["44553"]);
-    figure(c, &l, F::Front, 0.0, &["54"]);
+    let c = drawn(case(b, 2.04, [-3.18, -2.1], [near - 2.5, far + 0.02], l.metal), &l, on, &["55654"]);
+    drawn(c, &l, F::Front, &["55"]);
     // the strut runs down to the foot of the grip: a sheet of alloy under a khaki rod
     let long = (s.hand[0] + 1.4 - far) / 22.5f32.to_radians().cos();
     b.turned([0.0, -3.2, far + 0.6], [22.5, 0.0, 0.0], |b| {
         let n = long as usize;
-        let (up, low) = ("2234323424422233", "4454544555444444");
+        let (up, low) = ("2232233433344355", "4445555555555555");
         b.plate_at([0.0, -1.56, far + 0.6 + long], [0.0, 0.0, -1.0], [0.0, -0.82, 0.0], &[&up[..n.min(16)], &low[..n.min(16)]], l.wood);
         let front = far + 0.6 + 4.6;
-        figure(cube(b, [0.0, -1.08, (front + far + 0.6 + long) * 0.5], [0.8, 0.98, far + 0.6 + long - front], l.metal), &l, on, f, &["3334445544"]);
+        drawn(cube(b, [0.0, -1.08, (front + far + 0.6 + long) * 0.5], [0.8, 0.98, far + 0.6 + long - front], l.metal), &l, on, &["223334455554"]);
     });
     b.at.butt = Some([0.0, s.tail[1], s.tail[0]].into());
 }
@@ -2121,19 +2245,19 @@ pub fn strut_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// The same strut let out: a rod, a sheet, a stay, and something to put against the shoulder.
 fn let_out(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
+    let on = F::Sides;
     let [z, y, _] = s.tail;
     let y = y.clamp(-1.0, 0.6);
     let long = (9.0 + k.whim[0] * 2.0).max(23.2 - (z - s.nose));
-    figure(block(b, 2.1, [y - 1.3, y + 1.35], [z + 1.0, z - 0.9], l.wood), &l, on, f, &["34", "23", "12"]);
+    drawn(case(b, 2.1, [y - 1.3, y + 1.35], [z + 1.0, z - 0.9], l.wood), &l, on, &["34", "23", "12"]);
     b.gem(1.05, y, z + 0.25, 1.0, 0.32, l.dark);
     let n = (long as usize).clamp(3, 16);
-    let (up, low) = ("2234323424422233", "4454544555444444");
+    let (up, low) = ("2232233433344355", "4445555555555555");
     b.plate_at([0.0, y + 0.95, z + long], [0.0, 0.0, -long / n as f32], [0.0, -0.82, 0.0], &[&up[..n], &low[..n]], l.wood);
-    figure(cube(b, [0.0, y + 1.0, z + long * 0.5 + 0.2], [0.8, 0.95, long - 1.0], l.metal), &l, on, f, &["3334445544"]);
+    drawn(cube(b, [0.0, y + 1.0, z + long * 0.5 + 0.2], [0.8, 0.95, long - 1.0], l.metal), &l, on, &["223334455554"]);
     b.rod([0.0, y - 0.8, z + 0.5], [0.0, y - 3.5, z + long], 0.75, false, l.metal);
-    let c = figure(block(b, 2.2, [y - 4.5, y + 1.9], [z + long + 0.95, z + long - 0.05], l.wood), &l, on, f, &["4", "3", "4", "2", "3", "1"]);
-    figure(c, &l, F::Front, 0.0, &["22", "33", "22", "22", "11", "11"]);
+    let c = drawn(case(b, 2.2, [y - 4.5, y + 1.9], [z + long + 0.95, z + long - 0.05], l.wood), &l, on, &["4", "3", "4", "2", "3", "1"]);
+    drawn(c, &l, F::Front, &["22", "33", "22", "22", "11", "11"]);
     b.at.butt = Some([0.0, y - 1.3, z + long + 0.95].into());
 }
 
@@ -2143,12 +2267,12 @@ pub fn hook_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y, _] = s.tail;
     let y = y.clamp(-0.8, 0.7);
     let long = (8.4 + k.whim[0] * 2.4).max(23.4 - (z - s.nose));
-    figure(block(b, 1.9, [y - 0.6, y + 1.6], [z + 0.9, z - 0.8], l.wood), &l, F::Sides, 0.0, &["33", "12"]);
-    bar(b, y + 0.6, 1.15, [z + long + 0.3, z - 0.6], l.metal);
+    drawn(case(b, 1.9, [y - 0.6, y + 1.6], [z + 0.9, z - 0.8], l.wood), &l, F::Sides, &["33", "12"]);
+    stave(b, y + 0.6, 1.15, [z + long + 0.3, z - 0.6], l.metal);
     let far = z + long + 0.3;
     thin(b, 0.0, y + 1.5, far, 1.0, &["2333..", "23....", "2.....", "3.....", "2.....", "21....", ".121.."], l.metal);
-    let c = figure(block(b, 1.7, [y - 4.8, y + 1.7], [far + 0.75, far - 0.05], l.dark), &l, F::Sides, 0.0, &["3", "2", "2", "2", "1", "1"]);
-    coat(c, F::Front, l.dark.toned(1.3, 1.0));
+    let c = drawn(case(b, 1.7, [y - 4.8, y + 1.7], [far + 0.75, far - 0.05], l.dark), &l, F::Sides, &["3", "2", "2", "2", "1", "1"]);
+    drawn(clad(c, F::Front, pale(l.dark)), &l, F::Back, PAD);
     b.at.butt = Some([0.0, y - 1.5, far + 0.75].into());
 }
 
@@ -2162,38 +2286,37 @@ pub fn side_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let y = y.clamp(-1.0, 0.6);
     let x = -(s.wide * 0.5 + 0.75);
     // the hinge goes round the corner
-    figure(cube(b, [x * 0.5, y, z + 0.3], [-x + 1.0, 2.4, 1.0], l.wood), &l, F::Sides, 0.0, &["4", "2"]);
-    figure(cube(b, [x, y, z + 0.1], [0.9, 2.7, 1.7], l.wood), &l, F::Sides, 0.0, &["43", "32", "21"]);
+    drawn(cube(b, [x * 0.5, y, z + 0.3], [-x + 1.0, 2.4, 1.0], l.wood), &l, F::Sides, &["4", "2"]);
+    drawn(cube(b, [x, y, z + 0.1], [0.9, 2.7, 1.7], l.wood), &l, F::Sides, &["43", "32", "21"]);
     let long = 9.0;
     cube(b, [x, y + 0.75, z - long * 0.5], [0.8, 0.85, long], l.metal);
     b.rod([x, y - 0.8, z - 0.4], [x, y - 2.4, z - long], 0.7, false, l.metal);
     let c = cube(b, [x, y - 0.8, z - long - 0.3], [1.1, 4.6, 1.0], l.dark);
-    figure(c, &l, F::Sides, 0.0, &["3", "2", "2", "1", "1"]);
+    drawn(c, &l, F::Sides, &["3", "2", "2", "1", "1"]);
     b.at.butt = Some([0.0, y, z + 0.9].into());
 }
 
 /// Like the end of a small case: rounded corners, two clasps, and a handle that nobody uses.
 pub fn case_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let f = loose(k);
     let [z, y, _] = s.tail;
     let y = y.clamp(-1.0, 0.6);
     let (near, far) = (z + 1.6, z + 10.4 + k.whim[0] * 1.8);
-    block(b, 1.8, [y - 1.5, y + 1.1], [near + 0.5, z - 0.7], l.metal);
-    block(b, 2.3, [y - 3.9, y + 1.9], [far - 1.0, near + 1.0], l.wood);
+    case(b, 1.8, [y - 1.5, y + 1.1], [near + 0.5, z - 0.7], l.metal);
+    case(b, 2.3, [y - 3.9, y + 1.9], [far - 1.0, near + 1.0], l.wood);
     // a corner is a slope
     for (a, c) in [(far, far - 1.0), (near, near + 1.0)] {
-        figure(flank(b, 2.24, &[[a, y + 0.9], [c, y + 1.9], [c, y - 3.9], [a, y - 2.9]], l.wood), &l, F::Sides, f, &["3", "3", "2", "2", "1"]);
+        drawn(wedge(b, 2.24, &[[a, y + 0.9], [c, y + 1.9], [c, y - 3.9], [a, y - 2.9]], l.wood), &l, F::Sides, &["3", "3", "2", "2", "1"]);
     }
     // the seam round it, and what holds it shut
-    figure(block(b, 2.44, [y - 1.1, y - 0.55], [far - 0.05, near + 0.05], l.metal), &l, F::Sides, 0.0, &["2344444332"]);
+    drawn(case(b, 2.44, [y - 1.1, y - 0.55], [far - 0.05, near + 0.05], l.metal), &l, F::Sides, &["2344444332"]);
     for q in [near + 2.0, far - 2.0] {
-        figure(block(b, 2.75, [y - 1.35, y - 0.25], [q + 0.5, q - 0.5], l.accent), &l, F::Sides, 0.0, &["4"]);
+        drawn(case(b, 2.75, [y - 1.35, y - 0.25], [q + 0.5, q - 0.5], l.accent), &l, F::Sides, &["4"]);
     }
     let mid = (near + far) * 0.5;
     thin(b, 0.0, y + 3.1, mid + 2.1, 0.7, &[".1111.", "1....1"], l.dark);
-    let c = figure(block(b, 2.0, [y - 3.4, y + 1.3], [far + 0.7, far - 0.1], l.dark), &l, F::Sides, 0.0, &["3", "2", "2", "1", "1"]);
-    coat(c, F::Front, l.dark.toned(1.3, 1.0));
+    let c = drawn(case(b, 2.0, [y - 3.4, y + 1.3], [far + 0.7, far - 0.1], l.dark), &l, F::Sides, &["3", "2", "2", "1", "1"]);
+    drawn(clad(c, F::Front, pale(l.dark)), &l, F::Back, PAD);
     b.at.butt = Some([0.0, y - 1.0, far + 0.7].into());
 }
 
@@ -2203,14 +2326,14 @@ pub fn padded_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y, _] = s.tail;
     let y = y.clamp(-1.0, 0.6);
     let far = z + 10.6 + k.whim[0] * 2.4;
-    block(b, 1.9, [y - 1.7, y + 1.5], [z + 1.4, z - 0.7], l.metal);
-    block(b, 1.6, [y + 0.2, y + 1.3], [far, z + 0.9], l.metal);
-    flank(b, 1.5, &[[far, y - 3.0], [z + 0.9, y - 0.4], [z + 0.9, y - 1.5], [far, y - 4.2]], l.metal);
+    case(b, 1.9, [y - 1.7, y + 1.5], [z + 1.4, z - 0.7], l.metal);
+    case(b, 1.6, [y + 0.2, y + 1.3], [far, z + 0.9], l.metal);
+    wedge(b, 1.5, &[[far, y - 3.0], [z + 0.9, y - 0.4], [z + 0.9, y - 1.5], [far, y - 4.2]], l.metal);
     // the pad, and a stitch along it
-    figure(block(b, 2.4, [y + 1.1, y + 2.4], [far - 1.4, z + 3.0], l.dark), &l, F::Sides, 0.0, &["33344433", "21212121"]);
-    let c = figure(block(b, 2.1, [y - 4.4, y + 1.8], [far + 0.9, far - 0.15], l.wood), &l, F::Sides, loose(k), &["4", "3", "4", "2", "3", "1"]);
-    coat(c, F::Front, l.wood.toned(1.3, 1.0));
-    figure(block(b, 2.2, [y - 4.2, y + 1.6], [far + 1.6, far + 0.8], l.dark), &l, F::Sides, 0.0, &["2", "1", "2", "1", "2", "1"]);
+    drawn(case(b, 2.4, [y + 1.1, y + 2.4], [far - 1.4, z + 3.0], l.dark), &l, F::Sides, &["33344433", "21212121"]);
+    let c = drawn(case(b, 2.1, [y - 4.4, y + 1.8], [far + 0.9, far - 0.15], l.wood), &l, F::Sides, &["4", "3", "4", "2", "3", "1"]);
+    clad(c, F::Front, pale(l.wood));
+    drawn(case(b, 2.2, [y - 4.2, y + 1.6], [far + 1.6, far + 0.8], l.dark), &l, F::Sides, &["2", "1", "2", "1", "2", "1"]);
     b.at.butt = Some([0.0, y - 1.3, far + 1.6].into());
 }
 
@@ -2366,23 +2489,86 @@ fn hold(b: &mut Bench, s: &mut Seat, k: &Spec, h: Hold) {
     b.at.rake = lean;
 }
 
+/// The same for a grip of ours, in clean steps; and the strap up the back of it is something to look at, since whoever holds it does.
+fn grasp(b: &mut Bench, s: &mut Seat, h: Hold) {
+    let l = b.look;
+    let [z, y] = s.hand;
+    let inside = (s.well[0] - z).abs() + (s.well[1] - y).abs() < 0.5 && !b.faces.iter().any(|f| f.bone == Bone::Mag);
+    let long = (h.side.len() - 1) as f32 * h.tall;
+    // with a magazine behind the hand there is no room to lean back; with one in front of it there is no other way
+    let there = b.faces.iter().any(|f| f.bone == Bone::Mag);
+    let lean = if inside { h.lean } else if there && s.well[0] < z && s.well[1] < -1.0 && z - s.well[0] < 9.0 { h.lean.max(22.5) } else if !there && s.well[0] > z + 2.0 { h.lean.min(13.0) } else { h.lean };
+    // the top row of it is let into the frame; in a bar on its corner there is only room for half of that
+    let round = b.faces.iter().any(|f| f.n.x > 0.69 && f.n.y > 0.69 && f.p[1].y < y + 0.6 && f.p[0].z > z + 0.6 && f.p[3].z < z);
+    let top = h.tall * if round { 0.55 } else { 1.0 };
+    b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
+        let c = clad(cube(b, [0.0, y + (top - long) * 0.5, z], [2.0, long + top, h.deep], l.wrap), F::Front, lifted(l.wrap, 0.8));
+        // the strap goes up the back of it
+        let c = drawn(clad(c, F::Back, l.metal), &l, F::Back, &["12", "23", "34", "33", "33", "22", "11"]);
+        drawn(drawn(c, &l, F::Sides, h.side), &l, F::Front, h.front);
+        if h.swell > 0.0 {
+            let c = cube(b, [0.0, y - long * 0.46, z - 0.1], [2.0 + h.swell, long * 0.55, h.deep - 0.9], l.wrap);
+            drawn(clad(c, F::Front, lifted(l.wrap, 0.8)), &l, F::Sides, &["34", "45", "44", "33"]);
+        }
+        if h.ridges {
+            for i in 0..(long / h.tall) as i32 / 2 {
+                let q = y - (0.55 + 2.0 * i as f32) * h.tall;
+                clad(cube(b, [0.0, q, z - h.deep * 0.5 - 0.25], [1.9, h.tall * 0.95, 0.7], l.wrap), F::Front, lifted(l.wrap, 0.8));
+            }
+        }
+        let rows = h.foot.len();
+        for (i, row) in h.foot.iter().enumerate() {
+            let last = i + 1 == rows;
+            // (let into each other a little, or one could see through the crack)
+            let (top, wide) = (y - long - i as f32 * h.tall, 2.0);
+            let toe = if last { h.toe } else { 0.0 };
+            b.on(if last && inside { Bone::Mag } else { Bone::Body }, |b| {
+                let c = cube(b, [0.0, top - h.tall * 0.5 + 0.03, z - toe * 0.5], [wide, h.tall + 0.06, h.deep + wide - 2.0 + toe], l.metal);
+                let c = drawn(clad(c, F::Front, pale(l.metal)), &l, F::Sides, &[row]);
+                let c = drawn(c, &l, F::Front, &["34"]);
+                if toe > 0.0 {
+                    drawn(c, &l, F::Top, &["55555", "55555"]);
+                }
+            });
+        }
+        let end = y - long - rows as f32 * h.tall;
+        if inside {
+            b.on(Bone::Mag, |b| {
+                cube(b, [0.0, end + 3.0, z], [1.3, 5.0, h.deep - 1.1], l.dark);
+                if h.stick > 0.0 {
+                    let c = cube(b, [0.0, end + 0.2 - h.stick * 0.5, z], [1.6, h.stick + 0.4, h.deep - 0.3], l.dark);
+                    clad(c, F::Front, pale(l.dark));
+                    let c = cube(b, [0.0, end - h.stick - 0.45, z], [2.1, 0.96, h.deep + 0.5], l.dark);
+                    clad(c, F::Front, pale(l.dark));
+                }
+                b.at.mag = Some(b.spot([0.0, end - h.stick - 0.6, z]));
+            });
+            let (sn, cs) = lean.to_radians().sin_cos();
+            let way = long + 2.5 + h.stick;
+            b.slides(Bone::Mag, [0.0, -way * cs, way * sn]);
+        }
+        b.at.grip = b.spot([0.0, y - long * 0.5, z]);
+    });
+    b.at.rake = lean;
+}
+
 /// Alloy between a khaki strap and a khaki foot, chequered as most are, or striped.
 pub fn panel_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let side: &[&str] = if k.whim[2] > 0.15 { &["GHH", "I43", "H34", "H45", "G44", "H34", "H23"] } else { &["GHH", "I23", "H34", "H34", "H34", "H34", "G34"] };
+    let side: &[&str] = if k.whim[2] > 0.15 { &["GHH", "G43", "I34", "H45", "H44", "G34", "H23"] } else { &["GHH", "I23", "H34", "H34", "H34", "H34", "G34"] };
     let foot: &[&str] = if s.well == s.hand { &["011", "001"] } else { &["011"] };
-    hold(b, s, k, Hold { side, front: &["KK", "43", "55", "55", "55", "54", "33"], foot, ..HOLD });
+    grasp(b, s, Hold { side, front: &["KK", "44", "55", "55", "55", "55", "44"], foot, ..HOLD });
 }
 
 /// The same with a paler strap, and a toe for the little finger to rest on.
 pub fn toed_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let side = &["IIH", "J22", "K24", "J44", "I34", "H24", "H23"];
-    hold(b, s, k, Hold { side, front: &["KK", "23", "45", "55", "55", "45", "24"], foot: &["233", "2344"], toe: 1.1, ..HOLD });
+    let side = &["JIH", "J33", "K34", "K45", "K35", "J34", "I23"];
+    grasp(b, s, Hold { side, front: &["KK", "23", "45", "55", "55", "45", "24"], foot: &["234", "4456"], toe: 1.1, ..HOLD });
 }
 
 /// Four squares deep.
 pub fn wide_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    let side = &["HHHH", "I323", "J235", "J454", "I235", "I424"];
-    hold(b, s, k, Hold { deep: 3.8, tall: 0.95, lean: 22.5, side, front: &["KK", "34", "45", "55", "55", "33"], foot: &["0111", "1121"], ..HOLD });
+    let side = &["HHHI", "J323", "J235", "J454", "J235", "I424"];
+    grasp(b, s, Hold { deep: 3.8, tall: 0.95, lean: 22.5, side, front: &["KK", "34", "45", "55", "55", "33"], foot: &["1232", "2222"], ..HOLD });
 }
 
 /// Short, for a hand that is not expected to hold on for long.
@@ -2394,19 +2580,19 @@ pub fn short_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Fuller where the palm lies, as if it had been squeezed while it was soft.
 pub fn swollen_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let side = &["GHH", "I22", "H33", "H44", "H33", "H23", "G12"];
-    hold(b, s, k, Hold { deep: 3.1, side, foot: &["122"], swell: 0.6, ..HOLD });
+    grasp(b, s, Hold { deep: 3.1, side, foot: &["122"], swell: 0.6, ..HOLD });
 }
 
 /// With ridges in front, so that each finger knows its place.
 pub fn finger_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let side = &["GHH", "I34", "I43", "H34", "H43", "G34", "G23"];
-    hold(b, s, k, Hold { deep: 2.8, side, foot: &["112", "122"], ridges: true, ..HOLD });
+    grasp(b, s, Hold { deep: 2.8, side, foot: &["112", "122"], ridges: true, ..HOLD });
 }
 
 /// Somebody has wound tape round it, and there was a bit left over.
 pub fn taped_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let side = &["GHH", "jhi", "hij", "ijh", "jhj", "hii", "gjh"];
-    hold(b, s, k, Hold { side, front: &["KK", "ij", "ji", "ij", "jj", "ij", "hi"], foot: &["122"], ..HOLD });
+    grasp(b, s, Hold { side, front: &["KK", "ij", "ji", "ij", "jj", "ij", "hi"], foot: &["122"], ..HOLD });
     let g = b.at.grip;
     b.plate_at([1.08, g.y - 0.6, g.z + 1.9], [0.0, -0.25, 0.9], [0.0, -0.85, -0.1], &["ij.", ".ii"], b.look.dark);
 }
@@ -2414,8 +2600,9 @@ pub fn taped_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Mother-of-pearl, and a small gold diamond let into it.
 pub fn pearl_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let side = &["GHI", "HUV", "IWX", "IXW", "IWX", "HVW", "HUV"];
-    hold(b, s, k, Hold { side, front: &["KK", "WV", "XW", "XX", "XW", "WV", "VU"], foot: &["232"], ..HOLD });
+    let was = std::mem::replace(&mut b.look.wrap, PEARL.role(Role::Wrap));
+    grasp(b, s, Hold { side: &["GHI", "H23", "I34", "I45", "I34", "H34", "H23"], front: &["KK", "34", "45", "55", "45", "34", "33"], foot: &["232"], ..HOLD });
+    b.look.wrap = was;
     let g = b.at.grip;
     b.gem(1.0, g.y + 0.1, g.z - 0.2, 0.95, 0.16, l.accent);
 }
@@ -2458,17 +2645,34 @@ fn box_mag(b: &mut Bench, s: &Seat, [wide, deep, long]: [f32; 3], rows: &[&str],
     b.slides(Bone::Mag, [0.0, -deep - 3.0, 0.6]);
 }
 
+/// Black, ribbed, with a plate to stand on: as above, in clean steps.
+fn loaded(b: &mut Bench, s: &Seat, [wide, deep, long]: [f32; 3], rows: &[&str], front: &[&str]) {
+    if b.faces.iter().any(|f| f.bone == Bone::Mag) {
+        return;
+    }
+    let l = b.look;
+    let [z, y] = s.well;
+    b.on(Bone::Mag, |b| {
+        let c = clad(cube(b, [0.0, y + 0.5 - (deep + 0.5) * 0.5, z], [wide, deep + 0.5, long], l.dark), F::Front, pale(l.dark));
+        drawn(drawn(c, &l, F::Sides, rows), &l, F::Front, front);
+        let c = cube(b, [0.0, y - deep - 0.5, z - 0.05], [wide + 0.36, 1.05, long + 0.72], l.dark);
+        drawn(clad(c, F::Front, pale(l.dark)), &l, F::Sides, &["122221"]);
+        b.at.mag = Some([0.0, y - deep - 0.6, z].into());
+    });
+    b.slides(Bone::Mag, [0.0, -deep - 3.0, 0.6]);
+}
+
 /// The ordinary one.
 pub fn black_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let deep = 4.7 + k.load as f32 * 0.05;
-    let rows: &[&str] = if k.whim[2] < 0.7 { &["12411", "12411", "23411", "33421", "22432", "11321", "11311"] } else { &["22222", "22243", "32332", "44443", "54545", "43444", "32323"] };
-    box_mag(b, s, [s.wide * 0.835, deep, 4.89], rows, &[], loose(k));
+    let rows: &[&str] = if k.whim[2] < 0.7 { &["12411", "12411", "13411", "33421", "22432", "11321", "11311"] } else { &["22232", "22332", "44443", "54545", "43444", "22322"] };
+    loaded(b, s, [s.wide * 0.835, deep, 4.89], rows, &[]);
 }
 
 /// Shorter from back to front.
 pub fn square_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let deep = 4.7 + k.load as f32 * 0.05;
-    box_mag(b, s, [s.wide * 0.84, deep, 3.9], &["2413", "2412", "3421", "3421", "2432", "1321", "1311"], &[], loose(k));
+    loaded(b, s, [s.wide * 0.84, deep, 3.9], &["2411", "3411", "3411", "3421", "2432", "1321", "1311"], &[]);
 }
 
 /// Held by two bands of dark alloy rather than let into anything.
@@ -2480,15 +2684,15 @@ pub fn banded_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.well;
     let deep = 4.7 + k.load as f32 * 0.0125;
     let band = l.wood.toned(0.8, 1.2);
-    for (wide, up, long, rows) in [(3.3, 0.9, 5.9, "011221"), (3.4, -1.05, 5.75, "111121")] {
+    for (wide, up, long, rows) in [(3.3, 0.9, 5.9, "101121"), (3.4, -1.05, 5.75, "111121")] {
         let c = cube(b, [0.0, y + up - 0.48, z + 0.15 - (long - 5.75) * 0.5], [wide, 0.98, long], band);
-        figure(figure(coat(c, F::Front, l.wood.toned(1.45, 1.0)), &l, F::Sides, 0.0, &[rows]), &l, F::Front, 0.0, &["031"]);
+        drawn(drawn(clad(c, F::Front, pale(l.wood)), &l, F::Sides, &[rows]), &l, F::Front, &["031"]);
     }
     b.on(Bone::Mag, |b| {
-        let c = coat(cube(b, [0.0, y - deep * 0.5 + 0.3, z], [3.1, deep + 0.6, 4.12], l.dark), F::Front, l.dark.toned(1.3, 1.0));
-        figure(figure(c, &l, F::Sides, loose(k), &["2323", "2434", "1434", "1212", "1213"]), &l, F::Front, 0.0, &["132", "223", "021", "021", "021"]);
-        let c = coat(cube(b, [0.0, y - deep - 0.48, z - 0.05], [3.3, 1.0, 4.5], l.dark), F::Front, l.dark.toned(1.3, 1.0));
-        figure(c, &l, F::Sides, 0.0, &["12221"]);
+        let c = clad(cube(b, [0.0, y - deep * 0.5 + 0.3, z], [3.1, deep + 0.6, 4.12], l.dark), F::Front, pale(l.dark));
+        drawn(drawn(c, &l, F::Sides, &["3444", "3444", "2545", "1324", "1324"]), &l, F::Front, &["343", "343", "334", "232", "122"]);
+        let c = clad(cube(b, [0.0, y - deep - 0.48, z - 0.05], [3.3, 1.0, 4.5], l.dark), F::Front, pale(l.dark));
+        drawn(c, &l, F::Sides, &["12222"]);
         b.at.mag = Some([0.0, y - deep - 0.6, z].into());
     });
     b.slides(Bone::Mag, [0.0, -deep - 3.0, 0.4]);
@@ -2497,7 +2701,7 @@ pub fn banded_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Two rows abreast, and as long as a hand is wide.
 pub fn fat_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let deep = 3.5 + k.load as f32 * 0.05;
-    box_mag(b, s, [s.wide * 0.835, deep, 7.23], &["1434131", "2434241", "3434241", "2424342", "1313241", "1313131"], &[], loose(k));
+    loaded(b, s, [s.wide * 0.835, deep, 7.23], &["1334131", "1334231", "3434342", "2424342", "1313241", "1313131"], &[]);
 }
 
 /// One row of small ones, and a slant to it.
@@ -2509,10 +2713,10 @@ pub fn slim_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.well;
     let deep = 5.6 + k.load as f32 * 0.06;
     b.on(Bone::Mag, |b| b.turned([0.0, y, z], [9.0, 0.0, 0.0], |b| {
-        let c = coat(cube(b, [0.0, y - deep * 0.5 + 0.4, z], [1.35, deep + 0.8, 2.9], l.dark), F::Front, l.dark.toned(1.3, 1.0));
-        figure(c, &l, F::Sides, loose(k), &["132", "143", "243", "132", "142", "232", "121"]);
+        let c = clad(cube(b, [0.0, y - deep * 0.5 + 0.4, z], [1.35, deep + 0.8, 2.9], l.dark), F::Front, pale(l.dark));
+        drawn(c, &l, F::Sides, &["132", "143", "243", "132", "142", "232", "121"]);
         let c = cube(b, [0.0, y - deep - 0.4, z - 0.15], [1.75, 0.9, 3.7], l.metal);
-        figure(coat(c, F::Front, l.metal.toned(1.4, 1.0)), &l, F::Sides, 0.0, &["1233"]);
+        drawn(clad(c, F::Front, pale(l.metal)), &l, F::Sides, &["1233"]);
         b.at.mag = Some(b.spot([0.0, y - deep - 0.6, z]));
     }));
     b.slides(Bone::Mag, [0.0, -deep - 3.0, -1.2]);
@@ -2521,7 +2725,7 @@ pub fn slim_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// With a window in it, to see how many are left.
 pub fn window_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let deep = 4.9 + k.load as f32 * 0.05;
-    box_mag(b, s, [s.wide * 0.8, deep, 4.4], &["1221", "3#u3", "3#w2", "2#u3", "3#w2", "2#u2", "1221"], &[], loose(k));
+    loaded(b, s, [s.wide * 0.8, deep, 4.4], &["1221", "3#u3", "3#w2", "2#u3", "3#w2", "2#u2", "1221"], &[]);
 }
 
 /// A flat drum, with a mirror in the lid of it.
@@ -2539,7 +2743,7 @@ pub fn compact_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
         eight(b, 2.8, [z, c], r - 0.75, l.accent);
         eight(b, 3.0, [z, c], r - 1.25, l.blade);
         // the light on the glass
-        b.both(|b| { b.plate_at([1.56, c + 1.0, z + 0.9], [0.0, 0.0, -0.6], [0.0, -0.6, 0.0], &[".55", "55.", "5.."], l.blade.toned(1.3, 1.0)); });
+        b.both(|b| { b.plate_at([1.56, c + 1.0, z + 0.9], [0.0, 0.0, -0.6], [0.0, -0.6, 0.0], &[".55", "55.", "5.."], pale(l.blade)); });
         cube(b, [0.0, c, z + r + 0.2], [0.9, 0.9, 0.8], l.accent);
         b.at.mag = Some([0.0, c - r, z].into());
     });
@@ -2649,8 +2853,8 @@ pub fn reel(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn winged(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let m = b.look.metal;
     let z = s.crown[1];
-    wings(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
-    block(b, 0.7, [0.0, s.crown[2] + 0.42], [s.face + 1.3, s.face + 0.6], m.toned(0.8, 1.0));
+    leaves(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
+    case(b, 0.7, [0.0, s.crown[2] + 0.42], [s.face + 1.3, s.face + 0.6], m.toned(0.8, 1.0));
     b.at.eye = [0.0, s.crown[2] + 1.0, z].into();
 }
 
@@ -2658,15 +2862,15 @@ pub fn winged(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn winged_far(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let m = b.look.metal;
     let [_, z, y] = s.crown;
-    wings(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
+    leaves(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
     let top = s.bore * 0.86;
     if k.whim[0] < 0.4 {
-        block(b, 0.5, [0.0, top + 0.42], [s.nose + 0.6, s.nose + 0.05], m.toned(0.75, 1.0));
+        case(b, 0.5, [0.0, top + 0.42], [s.nose + 0.6, s.nose + 0.05], m.toned(0.75, 1.0));
     } else {
         if k.whim[0] < 0.7 {
             b.cube_r([0.0, y + 0.42, z + 0.9], [0.94, 0.3, 2.4], [-16.0, 0.0, 0.0], m.toned(0.75, 1.0));
         }
-        post(b, [0.0, (top + 0.65).max(y + 0.55)], s.nose + (k.whim[0] - 0.2).max(0.26));
+        pin(b, [0.0, (top + 0.65).max(y + 0.55)], s.nose + (k.whim[0] - 0.2).max(0.26));
     }
     b.at.eye = [0.0, y + 0.9, z].into();
 }
@@ -2674,28 +2878,28 @@ pub fn winged_far(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Leaves, with the loop standing up between them, and a post at the far end.
 pub fn wings_and_ring(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [r, z, y] = s.crown;
-    wings(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
-    ring(b, y + 0.1, r);
-    post(b, [0.0, y + 0.62], s.nose + 0.26 + k.whim[0] * 2.2);
+    leaves(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
+    eyelet(b, y + 0.1, r);
+    pin(b, [0.0, y + 0.62], s.nose + 0.26 + k.whim[0] * 2.2);
     b.at.eye = [0.0, y + 0.6, r].into();
 }
 
 /// The same with the post on the front of the frame, where nothing can knock it.
 pub fn wings_close(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [r, z, y] = s.crown;
-    wings(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
-    ring(b, y + 0.1, r);
-    post(b, [0.0, y + 0.55], s.face + 0.26 + (s.wide - 2.4).max(0.0) * 0.58);
+    leaves(b, s.wide * 0.5 + 0.14, 1.2 - k.whim[1] * 3.2, z);
+    eyelet(b, y + 0.1, r);
+    pin(b, [0.0, y + 0.55], s.face + 0.26 + (s.wide - 2.4).max(0.0) * 0.58);
     b.at.eye = [0.0, y + 0.65, r].into();
 }
 
 /// The loop and the post, and nothing else.
 pub fn ring_and_post(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let [r, _, y] = s.crown;
-    block(b, 1.4, [y - 0.1, y + 0.22], [r + 0.3, r - 0.5], b.look.metal);
-    ring(b, y + 0.2, r);
-    block(b, 0.9, [0.0, y + 0.1], [s.nose + 2.8, s.nose + 1.15], b.look.metal);
-    post(b, [y, y + 0.9], s.nose + 1.7);
+    case(b, 1.4, [y - 0.1, y + 0.22], [r + 0.3, r - 0.5], b.look.metal);
+    eyelet(b, y + 0.2, r);
+    case(b, 0.9, [0.0, y + 0.1], [s.nose + 2.8, s.nose + 1.15], b.look.metal);
+    pin(b, [y, y + 0.9], s.nose + 1.7);
     b.at.eye = [0.0, y + 0.75, r].into();
 }
 
@@ -2704,8 +2908,8 @@ pub fn little_window(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [r, z, y] = s.crown;
     let at = r + (z - r) * (0.15 + 0.5 * k.whim[0]);
-    let c = figure(block(b, 1.7, [y - 0.15, y + 0.55], [at + 1.5, at - 1.3], l.dark), &l, F::Sides, 0.0, &["232"]);
-    coat(c, F::Front, l.dark.toned(1.4, 1.0));
+    let c = drawn(case(b, 1.7, [y - 0.15, y + 0.55], [at + 1.5, at - 1.3], l.dark), &l, F::Sides, &["232"]);
+    clad(c, F::Front, pale(l.dark));
     b.plate_at([1.15, y + 2.55, at - 0.6], [-0.46, 0.0, 0.0], [0.0, -0.46, 0.06], &[".333.", "3...3", "3.C.3", "3...3", "23332"], l.metal);
     b.at.eye = [0.0, y + 1.42, at + 1.4].into();
 }
@@ -2718,14 +2922,14 @@ pub fn little_telescope(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let up = y + 1.75;
     let long = if k.class == Class::Long { 8.6 } else { 6.4 };
     for q in [mid + long * 0.26, mid - long * 0.26] {
-        block(b, 1.0, [y - 0.2, up - 0.4], [q + 0.5, q - 0.5], l.metal);
+        case(b, 1.0, [y - 0.2, up - 0.4], [q + 0.5, q - 0.5], l.metal);
     }
-    bar(b, up, 1.7, [mid + long * 0.5, mid - long * 0.5], l.dark);
+    stave(b, up, 1.7, [mid + long * 0.5, mid - long * 0.5], l.dark);
     for (q, m) in [(mid + long * 0.5 + 0.1, l.metal), (mid - long * 0.5 + 1.3, l.wood)] {
-        figure(bar(b, up, 2.2, [q, q - 1.4], m), &l, F::Upper, 0.0, &["34", "23"]);
+        drawn(stave(b, up, 2.2, [q, q - 1.4], m), &l, F::Upper, &["34", "23"]);
     }
     cube(b, [0.0, up + 1.35, mid], [0.9, 0.8, 0.9], l.metal);
-    mouth(b, [0.0, up], 2.2, mid - long * 0.5 - 0.1, &["432", "3w2", "210"], l.wood);
+    maw(b, [0.0, up], 2.2, mid - long * 0.5 - 0.1, &["432", "3w2", "210"], l.wood);
     b.at.eye = [0.0, up, mid + long * 0.5 + 0.1].into();
 }
 
@@ -2803,16 +3007,17 @@ pub fn vented(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 11.06, 2.0) else { return };
-    let f = loose(k);
-    block(b, 2.5, [y - 2.73, y], [z, end], l.wood).draw(F::Sides, |t, d| {
+    let c = case(b, 2.5, [y - 2.73, y], [z, end], l.wood).draw(F::Sides, |t, _| {
         for v in 0..t.h {
             for u in 0..t.w {
-                let step = if u % 2 == 1 { 0 } else if u == 0 || u == t.w - 1 { 1 } else { 3 + (d.chance(0.3)) as i32 };
-                let c = t.mat.at(step + (v == t.h / 2 && d.chance(0.7)) as i32 - d.chance(f) as i32);
-                t.put(u, v, c);
+                // a groove and a rib by turns, lightest in the middle, and plain at either end
+                let (rim, mid) = (u.min(t.w - 1 - u), (v == t.h / 2) as i32);
+                let k = if rim == 0 { 1 + mid } else if u % 2 == 1 { 0 } else { 3 + mid - (v > t.h / 2 && rim < 3) as i32 };
+                t.own(u, v, k);
             }
         }
     });
+    drawn(c, &l, F::Front, &["343", "333", "311"]);
     b.at.fore = Some(([0.0, y - 2.73, (z + end) * 0.5].into(), Palm::Under));
 }
 
@@ -2821,30 +3026,30 @@ pub fn panelled(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 7.0, 2.6) else { return };
-    figure(block(b, 2.0, [y - 2.0, y], [z + 0.1, end], l.wood), &l, F::Sides, loose(k), &["3445455", "3234445"]);
-    figure(block(b, 2.04, [y - 1.97, y - 0.05], [end + 0.01, end - 1.98], l.metal), &l, F::Sides, loose(k), &["33", "23"]);
+    drawn(case(b, 2.0, [y - 2.0, y], [z + 0.1, end], l.wood), &l, F::Sides, &["3445455", "3234445"]);
+    drawn(case(b, 2.04, [y - 1.97, y - 0.05], [end + 0.01, end - 1.98], l.metal), &l, F::Sides, &["34", "23"]);
     b.at.fore = Some(([0.0, y - 2.0, (z + end) * 0.5].into(), Palm::Under));
 }
 
 /// A block of alloy with ribs all along it, and a plainer one in front.
 pub fn finned(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let (f, on) = (loose(k), F::Sides);
+    let on = F::Sides;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 13.3, 6.0) else { return };
-    figure(block(b, 4.3, [y - 1.03, y], [z + 0.1, end], l.wood), &l, on, f, &["3334333433333"]);
-    let c = figure(block(b, 3.4, [y - 3.08, y - 1.0], [z, end + 0.1], l.wood), &l, on, f, &["2222222222222", "1111111111111"]);
-    figure(c, &l, F::Front, 0.0, &["000", "000"]);
+    drawn(case(b, 4.3, [y - 1.03, y], [z + 0.1, end], l.wood), &l, on, &["3343334434333"]);
+    let c = drawn(case(b, 3.4, [y - 3.08, y - 1.0], [z, end + 0.1], l.wood), &l, on, &["2222222222222", "1111111111111"]);
+    drawn(c, &l, F::Front, &["000", "000"]);
     let n = (((z - end) / 2.0).round() as i32).max(1);
     for i in 0..=n {
         // the light catches the ribs by turns
         let q = (z - 0.4 - i as f32 * 2.0).max(end + 0.5);
-        let c = figure(cube(b, [0.0, y - 2.17, q], [4.3, 2.36, 1.0], l.wood), &l, on, f, &[if i % 2 == 0 { "4" } else { "3" }, if i % 3 == 1 { "5" } else { "4" }]);
-        let c = coat(c, F::Under, l.wood.toned(1.6, 0.9));
-        figure(c, &l, F::Front, 0.0, if i == n { &["2212", "2232"] } else { &["3333", "3333"] });
+        let c = drawn(cube(b, [0.0, y - 2.17, q], [4.3, 2.36, 1.0], l.wood), &l, on, &[if i % 2 == 0 { "4" } else { "5" }, "5"]);
+        let c = clad(c, F::Under, l.wood.toned(1.6, 0.9));
+        drawn(c, &l, F::Front, if i == n { &["2212", "2232"] } else { &["3333", "3333"] });
     }
-    let c = block(b, 3.7, [y - 1.98, y + 0.97], [end + 2.2, end - 8.7], l.wood);
-    figure(figure(c, &l, on, f, &["00123432100", "11234544321", "11123442211"]), &l, F::Front, 0.0, &["1111", "1231", "1121"]);
+    let c = case(b, 3.7, [y - 1.98, y + 0.97], [end + 2.2, end - 8.7], l.wood);
+    drawn(drawn(c, &l, on, &["00123432100", "12234554321", "11123543211"]), &l, F::Front, &["1231", "1231", "0120"]);
     b.at.fore = Some(([0.0, y - 3.35, (z + end) * 0.5].into(), Palm::Under));
 }
 
@@ -2853,13 +3058,13 @@ pub fn dropped_handle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 8.5, 2.0) else { return };
-    block(b, 1.7, [y - 1.1, y - 0.05], [z + 0.1, end], l.metal);
+    case(b, 1.7, [y - 1.1, y - 0.05], [z + 0.1, end], l.metal);
     let q = (z + end) * 0.5;
-    figure(block(b, 2.1, [y - 1.9, y - 0.5], [q + 1.3, q - 1.3], l.wood), &l, F::Sides, 0.0, &["343", "121"]);
+    drawn(case(b, 2.1, [y - 1.9, y - 0.5], [q + 1.3, q - 1.3], l.wood), &l, F::Sides, &["343", "121"]);
     b.turned([0.0, y - 1.5, q], [14.0, 0.0, 0.0], |b| {
-        let c = coat(cube(b, [0.0, y - 4.0, q], [1.8, 4.8, 2.0], l.wrap), F::Front, l.wrap.toned(1.45, 1.0));
-        figure(figure(c, &l, F::Sides, loose(k), &["23", "34", "43", "34", "23"]), &l, F::Front, 0.0, &["34", "55", "54", "55", "43"]);
-        figure(cube(b, [0.0, y - 6.7, q], [2.0, 0.9, 2.3], l.metal), &l, F::Sides, 0.0, &["12"]);
+        let c = clad(cube(b, [0.0, y - 4.0, q], [1.8, 4.8, 2.0], l.wrap), F::Front, pale(l.wrap));
+        drawn(drawn(c, &l, F::Sides, &["23", "34", "43", "34", "23"]), &l, F::Front, &["34", "55", "54", "55", "43"]);
+        drawn(cube(b, [0.0, y - 6.7, q], [2.0, 0.9, 2.3], l.metal), &l, F::Sides, &["12"]);
         b.at.fore = Some((b.spot([0.0, y - 3.9, q]), Palm::Upright));
     });
 }
@@ -2871,10 +3076,10 @@ pub fn torch(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let long = 3.6 + k.whim[0] * 1.6;
     let back = (z - 0.2).min(s.nose + long + 1.2);
     let at = y - 1.25;
-    block(b, 1.5, [at - 0.2, 0.0], [back - 0.8, back - 2.0], l.metal);
-    bar(b, at, 1.45, [back, back - long], l.dark);
-    figure(bar(b, at, 1.95, [back - long + 0.2, back - long - 1.1], l.wood), &l, F::Upper, 0.0, &["4", "3"]);
-    mouth(b, [0.0, at], 1.95, back - long - 1.1, &["432", "3E1", "210"], l.wood);
+    case(b, 1.5, [at - 0.2, 0.0], [back - 0.8, back - 2.0], l.metal);
+    stave(b, at, 1.45, [back, back - long], l.dark);
+    drawn(stave(b, at, 1.95, [back - long + 0.2, back - long - 1.1], l.wood), &l, F::Upper, &["4", "3"]);
+    maw(b, [0.0, at], 1.95, back - long - 1.1, &["432", "3E1", "210"], l.wood);
     b.at.lamp = Some(([0.0, at, back - long - 1.2].into(), 0.5));
 }
 
@@ -2883,11 +3088,11 @@ pub fn spare_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let y = s.chin[1];
     let Some((z, end)) = below(s, 5.4 + k.whim[0] * 1.4, 0.7) else { return };
-    let c = coat(cube(b, [0.0, y - 1.1, (z + end) * 0.5 + 0.2], [1.35, 1.75, z - end - 0.6], l.dark), F::Front, l.dark.toned(1.3, 1.0));
-    figure(c, &l, F::Sides, loose(k), &["2343432", "1212121"]);
-    figure(cube(b, [0.0, y - 1.1, end + 0.45], [1.75, 2.2, 0.8], l.metal), &l, F::Sides, 0.0, &["3", "2"]);
+    let c = clad(cube(b, [0.0, y - 1.1, (z + end) * 0.5 + 0.2], [1.35, 1.75, z - end - 0.6], l.dark), F::Front, pale(l.dark));
+    drawn(c, &l, F::Sides, &["2343432", "1212121"]);
+    drawn(cube(b, [0.0, y - 1.1, end + 0.45], [1.75, 2.2, 0.8], l.metal), &l, F::Sides, &["3", "2"]);
     for q in [z - 0.5, (z + end) * 0.5 - 0.3] {
-        figure(block(b, 1.8, [y - 2.2, y + 0.2], [q, q - 0.85], l.wood), &l, F::Sides, 0.0, &["4", "3", "2"]);
+        drawn(case(b, 1.8, [y - 2.2, y + 0.2], [q, q - 0.85], l.wood), &l, F::Sides, &["4", "3", "2"]);
     }
 }
 
@@ -2897,12 +3102,12 @@ pub fn nail_file(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [z, y] = s.chin;
     let z = z.min(s.nose + 5.5);
     let long = 8.6 + k.whim[0] * 2.2;
-    figure(block(b, 1.3, [y - 1.6, 0.0], [z - 0.1, z - 1.7], l.wood), &l, F::Sides, 0.0, &["33", "23", "12"]);
+    drawn(case(b, 1.3, [y - 1.6, 0.0], [z - 0.1, z - 1.7], l.wood), &l, F::Sides, &["33", "23", "12"]);
     b.gem(0.65, y - 0.95, z - 0.9, 0.8, 0.2, l.accent);
     let n = (long / 0.8) as usize;
-    let up: String = (0..n).map(|i| if i % 2 == 0 { '3' } else { '4' }).collect();
-    let low: String = (0..n).map(|i| if i + 1 == n { '.' } else if i % 2 == 0 { '4' } else { '2' }).collect();
-    let m = l.blade.toned(1.35, 0.6);
+    let up: String = (0..n).map(|i| if i % 4 == 0 { '4' } else { '5' }).collect();
+    let low: String = (0..n).map(|i| if i + 1 == n { '.' } else if i % 2 == 0 { '3' } else { '1' }).collect();
+    let m = l.blade;
     b.plate_at([0.0, y - 0.6, z - 1.2], [0.0, 0.0, -0.8], [0.0, -0.62, 0.0], &[&up, &low], m);
     b.at.edge = Some([[0.0, y - 1.2, z - 1.7].into(), [0.0, y - 0.9, z - 1.2 - n as f32 * 0.8].into()]);
 }
@@ -3001,7 +3206,7 @@ pub fn clasp(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [x, y, z] = s.flank;
     let wide = x.abs() * 2.0;
     let q = z + (k.whim[0] - 0.5) * 1.5;
-    figure(block(b, wide + 0.35, [y - 0.5, y + 0.55], [q + 1.6, q - 1.6], l.accent), &l, F::Sides, 0.0, &["343"]);
+    drawn(case(b, wide + 0.35, [y - 0.5, y + 0.55], [q + 1.6, q - 1.6], l.accent), &l, F::Sides, &["343"]);
     for d in [0.55, -0.55] {
         b.gem(x + 0.15, y + 0.95, q + d, 0.72, 0.4, l.accent);
     }
@@ -3014,7 +3219,7 @@ pub fn price_tag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (x, y, z) = (left * (s.flank[0].abs() + 0.12), s.flank[1] - 0.2, s.flank[2]);
     cube(b, [x, y + 0.3, z], [0.5, 0.6, 0.6], l.wood);
     b.on(Bone::Charm, |b| {
-        b.plate_at([x + left * 0.2, y + 0.2, z + 1.2], [0.0, 0.0, -0.62], [0.0, -0.72, 0.0], &[".2..", ".2..", "..2.", ".454", "4555", "5e#5", "5#f5", "5555"], crate::look::BONE);
+        b.plate_at([x + left * 0.2, y + 0.2, z + 1.2], [0.0, 0.0, -0.62], [0.0, -0.72, 0.0], &[".2..", ".2..", "..2.", ".4#4", "4554", "5xx4", "5554", "4xx4", "5554", "4443"], crate::look::BONE);
     });
     b.swings(Bone::Charm, [x, y + 0.2, z], [1.0, 0.0, 0.0], 30.0);
 }
@@ -3037,8 +3242,8 @@ pub fn lipstick(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let [x, y, z] = s.flank;
     let (x, q) = (x.abs() + 0.55, z + 1.0 + k.whim[0]);
     cube(b, [x - 0.4, y, q - 1.4], [0.8, 1.6, 0.8], l.dark);
-    figure(square(b, [x, y], 1.05, q, q - 1.7, l.dark), &l, F::Flanks, 0.0, &["34"]);
-    figure(square(b, [x, y], 0.95, q - 1.6, q - 2.6, l.accent), &l, F::Flanks, 0.0, &["4"]);
+    drawn(square(b, [x, y], 1.05, q, q - 1.7, l.dark), &l, F::Flanks, &["34"]);
+    drawn(square(b, [x, y], 0.95, q - 1.6, q - 2.6, l.accent), &l, F::Flanks, &["4"]);
     square(b, [x, y], 0.72, q - 2.5, q - 3.6, crate::look::LACQUER);
 }
 

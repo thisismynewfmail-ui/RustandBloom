@@ -201,6 +201,27 @@ finishes! {
     // ---- Union, more
     // ---- (so much for Union)
     // ---- Quietline, more
+    "mint and cream" Quietline 0.6 1 (value 1.1, cool 0.05) quietline::mint_and_cream;
+    "coral lipstick" Quietline 0.5 1 (value 1.15, cool 0.06) quietline::coral_lipstick;
+    "lilac dusk" Quietline 0.45 2 (value 1.2, cool 0.08) quietline::lilac_dusk;
+    "powder blue" Quietline 0.6 0 (value 1.05, cool 0.03) quietline::powder_blue;
+    "houndstooth" Quietline 0.4 2 (value 1.3, cool 0.09) quietline::houndstooth;
+    "pinstripe" Quietline 0.45 1 (value 1.2, cool 0.06) quietline::pinstripe;
+    "polka dots" Quietline 0.45 1 (value 1.1, cool 0.06) quietline::polka_dots;
+    "quilted" Quietline 0.35 3 (value 1.6, cool 0.13) quietline::quilted;
+    "possibly genuine" Quietline 0.3 3 (value 1.7, cool 0.13) quietline::monogram;
+    "airport grey" Quietline 0.7 0 () quietline::airport_grey;
+    "swimming pool" Quietline 0.35 2 (value 1.2, cool 0.08) quietline::swimming_pool;
+    "matcha" Quietline 0.6 0 (value 1.05, cool 0.02) quietline::matcha;
+    "blush and burgundy" Quietline 0.4 2 (value 1.3, cool 0.10) quietline::blush_and_burgundy;
+    "his mother's cardigan" Quietline 0.5 0 (value 0.85, cool -0.02) quietline::mustard_cardigan;
+    "hire car" Quietline 0.6 0 (value 0.9) quietline::hire_car;
+    "last cab home" Quietline 0.45 1 (cool 0.04) quietline::last_cab_home;
+    "telephone red" Quietline 0.45 1 (value 1.1, cool 0.05) quietline::telephone_red;
+    "after-dinner mint" Quietline 0.4 2 (value 1.25, cool 0.08) quietline::after_dinner_mint;
+    "tortoiseshell" Quietline 0.35 3 (value 1.6, cool 0.12) quietline::tortoiseshell;
+    "the good china" Quietline 0.3 4 (value 2.2, cool 0.18) quietline::the_good_china;
+    "a box at the opera" Quietline 0.25 4 (value 2.3, cool 0.19) quietline::a_box_at_the_opera;
     // ---- (so much for Quietline)
     // ---- Raijin, more
     // ---- (so much for Raijin)
