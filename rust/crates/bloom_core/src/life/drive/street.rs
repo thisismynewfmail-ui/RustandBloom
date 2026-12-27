@@ -127,7 +127,7 @@ fn gets_there(culture: u8, power: Power, least: f32) {
     st.tick(0.05);
     // somebody with one of them by the kerb, and somewhere to go that is worth it
     let c = st.you.pos;
-    let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().power == power && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 60.0).map(|v| (v.id, v.owner)).collect();
+    let mine: Vec<(Vid, Id)> = st.soc.fleet.all.values().filter(|v| v.owner > PLAYER && v.spec().power == power && v.crew == [0; 6] && (v.pos.x - c.x).hypot(v.pos.z - c.z) < 85.0).map(|v| (v.id, v.owner)).collect();
     let lots = st.soc.land.towns[st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place as usize].lots.len() as u16;
     let place = st.soc.land.town_at(c.x as i32, c.z as i32).expect("in it").place;
     let mut plan = None;

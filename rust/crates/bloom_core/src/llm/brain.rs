@@ -793,6 +793,8 @@ pub(crate) mod tests {
         let (mut st, ids) = staged(2);
         let who = ids[0];
         let bread = by_name("loaf of bread").expect("bread");
+        // (whoever it is may have some already)
+        let had = st.soc.p(who).bag.count(bread);
         st.soc.p_mut(who).bag.give(bread, 2);
         let n = std::sync::atomic::AtomicUsize::new(0);
         let (url, heard) = serve(move |_, _| match n.fetch_add(1, Relaxed) {
@@ -806,7 +808,7 @@ pub(crate) mod tests {
         assert!(st.ask_mind(&mut t, None));
         wait(&mut st, &mut t);
         assert_eq!(t.said.last(), Some(&(false, "\"Eat. Then talk.\"".trim_matches('"').to_string())));
-        assert_eq!((st.soc.p(PLAYER).bag.count(bread), st.soc.p(who).bag.count(bread)), (2, 0), "the bread changed hands");
+        assert_eq!((st.soc.p(PLAYER).bag.count(bread), st.soc.p(who).bag.count(bread)), (2, had), "the bread changed hands");
         assert!(st.soc.p(who).tie(PLAYER).expect("a tie").like > 0.25);
         assert!(st.soc.p(who).journal.iter().any(|x| x.text.contains("asked nicely")));
         let h = heard.lock().expect("log");

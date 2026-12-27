@@ -75,6 +75,19 @@ pub enum Step {
     Along { who: Id, lot: Place },
     /// what drink does in the end
     Sick,
+    // ---- what one has on (`attire`)
+    /// get into something else
+    Dress { garb: super::attire::Garb },
+    /// ask somebody for the coat off their back
+    Borrow { from: Id },
+    /// and give it, asked or not
+    Lend { to: Id },
+}
+impl Step {
+    /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
+    pub fn firm(&self) -> bool {
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Try { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -290,6 +303,10 @@ pub struct Live {
     pub clock_t: f32,
     /// doors one of the watch has had a hand to lately
     pub tried_doors: Vec<(Place, f32)>,
+    // ---- clothes (`attire`)
+    pub dress: super::attire::Dress,
+    /// whose clothes they have already made up their mind about, and when; `true` for whoever they asked for a coat
+    pub gaped: Vec<(Id, f32, bool)>,
 }
 
 /// How someone is held.
@@ -378,6 +395,8 @@ impl Live {
             leap_t: 0.0,
             clock_t: 0.0,
             tried_doors: vec![],
+            dress: Default::default(),
+            gaped: vec![],
         }
     }
     pub fn eye(&self) -> Vec3 {

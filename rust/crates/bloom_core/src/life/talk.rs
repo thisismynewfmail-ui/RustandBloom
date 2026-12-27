@@ -45,6 +45,16 @@ pub enum Topic {
     InLine, SeeHome, GoodNight,
     /// what is being kept today, and what one says of it
     Feast(&'static str, &'static str),
+    // ---- what somebody has on (`attire`)
+    /// said across the street: 0 of too little, 1 of the state it is in
+    Dress(u8),
+    /// by whoever thinks it is their business
+    Decent,
+    LendMe, TakeMyCoat, NoCoat, Brazen,
+    /// to somebody in uniform, and to somebody in a uniform that is not theirs
+    Officer, NotYours,
+    /// at the door of a good house
+    NotLikeThat(&'static str),
 }
 
 type Lines = &'static [&'static str];
@@ -239,6 +249,22 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::InLine => add(&["Is it always like this?", "They say it's worth it.", "I've been here since ten.", "Who's playing tonight?", "If they let him in and not me, I'm going home.", "My feet have gone."]),
         Topic::SeeHome => add(&["Come on. I'll walk you home.", "You're not going by yourself. Not at this hour.", "Lean on me. Which way is it?", "I'm going that way anyway."]),
         Topic::GoodNight => add(&["Good night, {you}.", "In you go. Sleep well.", "Drink some water.", "Thanks for walking with me.", "Until tomorrow."]),
+        Topic::Dress(0) => {
+            add(&["Forget something?", "Lost a bet, did you?", "Mind the draught!", "That's a brave choice of hat.", "Is it washing day already?", "The bed's the other way!"]);
+            if warm > 0.3 { add(&["{you}! What on earth?", "Oh, {you}. Not again."]) }
+        }
+        Topic::Dress(_) => add(&["Did you sleep in a ditch?", "Good grief. The baths are that way.", "You might have been rained on and rolled in it.", "Somebody's had a day.", "Stand downwind, would you?"]),
+        Topic::Decent => {
+            add(&["Cover yourself!", "There are people about.", "Go home and get dressed.", "Have you no shame at all?"]);
+            if has("kind") { add(&["Let's get you indoors, shall we?", "You'll want something round your shoulders."]) }
+        }
+        Topic::LendMe => add(&["Could I... your coat. Please. Don't ask.", "Lend me your coat? Only as far as home.", "Please. Anything. A scarf.", "I need something to put on. Quickly."]),
+        Topic::TakeMyCoat => add(&["Here. Put this on.", "Take my coat. No, take it.", "Come here. You're blue.", "Bring it back when you can."]),
+        Topic::NoCoat => add(&["It's the only one I've got.", "I'm cold myself. Sorry.", "Ask somebody who knows you."]),
+        Topic::Brazen => add(&["Never seen a pair of knees?", "Take a good look, it's free.", "I'm comfortable. Are you?", "What? It's a warm evening."]),
+        Topic::Officer => add(&["Officer.", "Evening, constable.", "Nothing going on here, officer.", "Good to see one of you about, for once."]),
+        Topic::NotYours => add(&["I know everybody who wears that. I don't know you.", "Where did you get that uniform?", "That belongs to one of ours. Take it off."]),
+        Topic::NotLikeThat(s) => v.push(s),
         Topic::Feast(..) => add(&["It's {feast}! {says}", "Haven't you heard? {feast}. {says}", "{says} That's {feast} for you."]),
         Topic::Found(_) => add(&["There it is.", "Still here, then. Mine now.", "Somebody will miss this. Not me."]),
         Topic::Gone => add(&["It was right here.", "Somebody's had it.", "I'm sure I saw it here."]),
@@ -869,8 +895,15 @@ impl Parley {
             }
             Ask::Feelings => { feel(s, 0.03, 0.05); say(s, Topic::Feeling, r) }
             Ask::Wares | Ask::Trade => {
+                let at = s.p(id).post.map(|p| (p.town, p.lot));
+                let shut = at.is_some_and(|l| folk::sells(s.arch(l)) && s.barred(l));
                 if s.p(id).tie(PLAYER).is_some_and(|t| t.like < -0.5) {
                     "Not with you.".into()
+                } else if let Some(no) = at.and_then(|l| s.turned_away(PLAYER, l)) {
+                    no.into()
+                } else if shut && s.p(id).role != Role::Trader {
+                    // (the shop is locked, and they are on their way home)
+                    say(s, Topic::Closed, r)
                 } else {
                     self.acts.push(Upshot::OpenTrade);
                     let stall = s.p(id).post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade) && f.stock.iter().any(|x| x.n > 0) && (f.owner == id || f.staff.contains(&id))));

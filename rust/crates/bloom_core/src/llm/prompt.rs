@@ -153,6 +153,9 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     if q.expecting.is_some() { state.push("expecting a child".into()) }
     let wounds = q.body.describe();
     if !wounds.is_empty() { state.push(format!("hurt ({})", wounds.join(", "))) }
+    if age >= 18.0 {
+        o.say(2, format!("\n{}", s.dress_words(id)));
+    }
     let mut mood: Vec<(&str, f32)> = crate::mood::Mood::NAMES.iter().map(|m| (*m, q.mood.get(m))).filter(|m| m.1 > 0.18).collect();
     mood.sort_by(|a, b| b.1.total_cmp(&a.1));
     o.say(1, format!("\nRight now you are {}.", if state.is_empty() { "well enough".into() } else { folk::list(&state) }));
@@ -160,7 +163,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         o.say(1, format!(" You feel {}.", folk::list(&mood.iter().take(3).map(|(m, v)| format!("{} {m}", word(*v, ["a trace of", "some", "real", "strong", "overwhelming"]))).collect::<Vec<_>>())));
     }
     let wear: Vec<String> = q.wear.items.iter().filter(|g| !q.wear.off.contains(&g.slot())).take(9).map(|g| g.label()).collect();
-    if !wear.is_empty() {
+    if age < 18.0 && !wear.is_empty() {
         o.say(3, format!(" You have on {}.", folk::list(&wear)));
     }
     let bag: Vec<String> = q.bag.iter().take(12).map(|x| crate::life::item::some(x.n, &x.name())).collect();

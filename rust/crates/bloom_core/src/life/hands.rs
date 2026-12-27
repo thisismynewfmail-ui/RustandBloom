@@ -52,7 +52,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     SwitchOn, SwitchOff, Kindle, Douse, Warm, Clear, Wipe, Rinse, Serve, Call, Buy, Bank, Write, Hide, Wear, Dress, Throw, Rummage, Post, Collect, Rock, Kick, Right, Hook, Unhook, Push, Turn, Fill, Tip, Brew,
     Work, Train, Study, Tell, Weigh, Paint, Hang, Water, Pray, Smoke, Smell, Breathe, Keep, Ring, Dose, Listen,
     // carts, bicycles and boats (`drive`)
-    Mount, Shafts, Haul, Back, Mend, Launch, Harness, Strip }
+    Mount, Shafts, Haul, Back, Mend, Launch, Harness, Strip,
+    /// the coat off somebody's back
+    Coat }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -70,6 +72,7 @@ impl Verb {
             Verb::Water => "Water what grows here", Verb::Pray => "Pray", Verb::Smoke => "Smoke", Verb::Smell => "Breathe it in", Verb::Breathe => "Put your face to it", Verb::Keep => "Keep it company", Verb::Ring => "Ring",
             Verb::Dose => "Take the cure", Verb::Listen => "Listen",
             Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them down", Verb::Back => "Look in the back", Verb::Mend => "Mend it", Verb::Launch => "Push it off",
+            Verb::Coat => "Take their coat",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
         }
     }
@@ -251,6 +254,9 @@ impl Stage {
                     v.push(Verb::Search);
                 } else if matches!(kin, React::Down { .. }) || !q.body.conscious() {
                     v.extend([Verb::Tend, Verb::Search, Verb::Bind]);
+                    if self.has_coat(*id) {
+                        v.push(Verb::Coat);
+                    }
                 } else {
                     v.push(Verb::Talk);
                     if q.role == Role::Stock {
@@ -266,6 +272,9 @@ impl Stage {
                     v.push(Verb::Shove);
                     if self.soc.p(PLAYER).bag.count(CUFFS) + self.soc.p(PLAYER).bag.count(ROPE_COIL) > 0 && matches!(kin, React::Yield { .. }) {
                         v.push(Verb::Bind);
+                    }
+                    if matches!(kin, React::Yield { .. }) && self.has_coat(*id) {
+                        v.push(Verb::Coat);
                     }
                 }
             }
@@ -888,7 +897,35 @@ impl Stage {
         let now = self.soc.clock.t;
         match v {
             Verb::Talk => Then::OpenTalk(id),
-            Verb::Trade => Then::OpenTrade(id),
+            Verb::Trade => {
+                let l = self.soc.p(id).post.map(|p| (p.town, p.lot));
+                if let Some(no) = l.and_then(|l| self.soc.turned_away(PLAYER, l)) {
+                    self.mail.push((id, Msg::Say { from: PLAYER, topic: super::talk::Topic::NotLikeThat(no), secs: 0.0 }));
+                    return Then::Nothing;
+                }
+                Then::OpenTrade(id)
+            }
+            Verb::Coat => {
+                let Some(g) = self.soc.take_coat(id) else { return Then::Say("There is nothing there to take.".into()) };
+                let (what, name) = (g.def().name, self.soc.p(id).given.clone());
+                let left = self.me().bag.add(super::item::Stack::garment(g));
+                if let Some(s) = left {
+                    // (no room for it: it stays where it was)
+                    if let Some(g) = s.wear { self.soc.p_mut(id).wear.put(g); }
+                    return Then::Say("You have nowhere to put it.".into());
+                }
+                let k = self.soc.p(id).look_key();
+                if let Some(a) = self.get_mut(id) {
+                    a.look_key = k;
+                    a.dress.t = 0.0;
+                    a.feel("fear", 0.4);
+                }
+                let at = self.you.pos;
+                let seen = self.onlookers(&[PLAYER]);
+                let awake = self.soc.p(id).body.conscious();
+                self.soc.wrong(if awake { Deed::Robbed } else { Deed::Stole }, PLAYER, id, -0.6, at.into(), &seen);
+                Then::Say(format!("You take the {what} off {name}."))
+            }
             Verb::Search => Then::OpenBox(Box_::Person(id)),
             Verb::Tend => {
                 let k = self.me().skill(Skill::Medicine);

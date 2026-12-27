@@ -1,5 +1,6 @@
 //! People and everything they do.
 pub mod advice;
+pub mod attire;
 pub mod aware;
 pub mod bearings;
 pub mod beast;

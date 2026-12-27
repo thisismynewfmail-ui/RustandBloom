@@ -42,6 +42,7 @@ tools! {
     REMEMBER "remember" "Keep something in mind for good: a promise, a name, a suspicion, a plan." [("text", "text", "what to remember, in your own words"), ("weight", "number", "how much it matters, 1 to 10")];
     RECALL "recall" "Search your own memory." [("about", "text", "who or what to think back on")];
     FEEL "feel" "Let a feeling take hold. It shows on your face." [("emotion", "joy|sadness|anger|fear|disgust|surprise|love|shame|pride|boredom|grief", "which"), ("strength", "number", "0 to 1")];
+    DRESS "weigh_dress" "Make up your mind about what you have on, here and now, and act on it. Leave out whatever is nought." [("shame", "number", "0 to 10"), ("cold", "number", "0 to 10"), ("pride", "number", "0 to 10"), ("cover", "number", "0 to 10, cover yourself with your arms"), ("hide", "number", "0 to 10, get out of sight"), ("hurry", "number", "0 to 10, walk faster, close to the wall"), ("ask", "number", "0 to 10, ask somebody for a coat"), ("home", "number", "0 to 10, go home and change"), ("brazen", "number", "0 to 10, let them look")];
     REGARD "regard" "Change what you think of somebody." [("person", "text", "who"), ("like", "number", "change in liking, -1 to 1"), ("trust", "number", "change in trust, -1 to 1"), ("why", "text", "optional, the reason")];
     LOOK "look" "Look round properly: who is here, what is within reach, what is for sale." [];
     ABOUT "about" "Everything you know of one person." [("person", "text", "who")];
@@ -115,6 +116,9 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     let q = s.p(who);
     let grown = q.adult(&s.clock);
     let mut v = vec![&REMEMBER, &RECALL, &FEEL, &REGARD];
+    if grown && st.get(who).is_some_and(|a| a.dress.worn.undress > 0.3 || a.dress.worn.mess() > 0.4 || a.dress.worn.posing || a.dress.sits.cold > 0.5) {
+        v.push(&DRESS);
+    }
     if you {
         v.push(&END);
         if q.post.is_some_and(|p| s.lots.get(&(p.town, p.lot)).is_some_and(|f| folk::sells(f.trade))) || q.role == Role::Trader {
@@ -358,6 +362,17 @@ impl Stage {
                 let about: Vec<Id> = person(self, who, t, false).into_iter().collect();
                 let v = prompt::recall(&self.soc, who, &about, t, 8);
                 if v.is_empty() { "Nothing comes to mind.".into() } else { v.join("\n") }
+            }
+            "weigh_dress" => {
+                if !grown(self, who) {
+                    return "You are dressed as you should be.".into();
+                }
+                let v: Vec<f32> = crate::life::attire::Sits::NAMES.iter().map(|k| (num(c, k).unwrap_or(0.0) / 10.0).clamp(0.0, 1.0)).collect();
+                let till = self.time + 180.0;
+                let Some(a) = self.get_mut(who) else { return "Nobody can see you.".into() };
+                a.dress.told = Some((crate::life::attire::Sits::of(&v), till));
+                (a.dress.t, a.dress.seek) = (0.0, 0.0);
+                "You will go by that.".into()
             }
             "feel" => {
                 let (e, v) = (text(c, "emotion").to_lowercase(), num(c, "strength").unwrap_or(0.5).clamp(0.0, 1.0));

@@ -429,7 +429,7 @@ mod tests {
         let q = s.p(baker).post.expect("a bench");
         let seat = spots(&q).iter().position(|s| s.what == SpotKind::Seat).expect("a seat") as u16;
         s.p_mut(baker).post = Some(Post { spot: seat, ..q });
-        s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| b.1 == baker).for_each(|b| b.0 = seat);
+        s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| **b == (q.spot, baker)).for_each(|b| b.0 = seat);
         assert_eq!(s.mend_places(), 2);
         let (h, q) = (s.p(sleeper).home.expect("a home"), s.p(baker).post.expect("a post"));
         assert!(matches!(spots(&h)[h.spot as usize].what, SpotKind::Bed(_)));

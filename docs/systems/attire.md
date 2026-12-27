@@ -1,0 +1,70 @@
+# What one has on, and what it does to one
+
+**Code:** `life/attire.rs`; the garments, `body/wardrobe.rs`; the steps `Dress`, `Borrow` and `Lend`, `life/stage.rs`;
+arms and hems, `CoverUp`, `HugSelf` and `Tug` in `anim/clip.rs`.
+**Seen in the game:** take somebody's coat in winter; go into a good restaurant after a week in the mines; ring the bell at
+three in the morning and look at what comes out of the houses.
+
+## The idea
+
+Clothes are not a costume. Everybody knows what they are wearing, what it is for and what the place they are in asks for,
+and knows whether anybody is looking. Whatever follows comes from weighing the one against the other:
+
+`worn(person)` (what it is, how torn, bloody, wet, filthy, warm, formal; is it a uniform they have a right to) and
+`asks(place)` (street, home, bed, bath, work, temple, a good house, a feast, mourning) and who is there (`eyes_on`)
+go into a `Case`, together with temper, drink, fear and how proper their people are (`strict`).
+
+A small network (`mores`, one for each people, kept in `Society::mores`) turns the case into nine numbers, `Sits`:
+**shame, cold, pride, cover, hide, hurry, ask, home, brazen**. It was taught by `raised` how one is brought up to see
+it, and goes on learning in the street: each laugh makes the next one of that people blush sooner, each shrug later
+(`learn_dress`). When a language model is somebody's mind it can say the nine numbers itself (the tool `weigh_dress`),
+and is believed for three minutes.
+
+## What is done about it
+
+| Number | What one sees |
+|---|---|
+| shame | blushes, does not meet eyes, smaller steps (`anim/affect.rs`); kept up for as long as it lasts |
+| cover | arms across the chest, or pulling at a hem that is too short (`carry_oneself`) |
+| hurry, hide | faster, eyes on the ground, on the side of the street where the wall is |
+| hide | round a corner, or wherever `hideaway` knows, until there are fewer people |
+| ask | to somebody who likes them and has a coat on: `Borrow` |
+| home | by the shortest way, and `Dress` |
+| brazen | answers back |
+
+Others decide too, by temper, by how fond they are, by how drunk, by people (`sees_dress`): look away, stare, laugh, lend a
+coat, say so, call it nothing. In Meridian nobody looks up. One of the watch takes people home. All of them remember
+(`Deed::Exposed`), and it is talked about. Whoever is in the watch's uniform and not of the watch is asked where they got
+it (`Deed::Posed`). A good house does not serve a state (`turned_away`). **The player is subject to all of it**
+(`mind_yours`).
+
+## Changing
+
+A person has one set on and the others in `Person::trunk`. `garb_for(errand)` says what one puts on for it, `change` does it, and
+`change_between` puts the step in the plan: into the nightshirt before bed, into a towel at the baths, into work
+clothes before leaving for work, into black for a burial, into one's best for a feast. Whoever is woken by the bell goes
+out in what they slept in.
+
+## Children
+
+They have no part in any of this. They are dressed, they stay dressed, and nobody can change it: `change`, `take_coat`,
+`lend_coat` and `sees_dress` all ask for somebody grown, on both sides, and `Def::for_minors` lists the only garments a
+child is ever given. `children_stay_dressed` goes through every child in the world. Keep it so.
+
+## Adding to it
+
+* **A garment:** at the END of `defs!` in `body/wardrobe.rs`, then `cargo run -p bloom_core --example ledger`. If it is for one
+  occasion only, tag it `bed`, `bath` or `mourning`, and nobody will be dealt it as ordinary clothes.
+* **An occasion:** a `Garb`, its set in `make_up`, when it is worn in `garb_for`, how it is recognised in `worn`.
+* **Something else to weigh:** a field at the end of `Case` and a term in `raised`. Networks of saved worlds are of the
+  old size: `mores_of` begins them anew.
+
+## Do not
+
+* take more off anybody than a coat, a hat, gloves, a scarf or a bag. What is beneath stays where it is, always.
+* write a rule such as "if in a nightshirt, run home". Put what is missing into the `Case`, and let it be weighed.
+
+## Tests
+
+`cargo test -p bloom_core life::attire`: the network says what it was brought up to say; off with one thing and on with
+another; children; in a nightshirt in the street at eleven in the morning; each thing in its place.

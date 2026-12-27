@@ -122,3 +122,8 @@ necktie
 pendant
 backpack
 quiver
+nightshirt
+nightgown
+dressinggown
+towelwrap
+mourningcoat

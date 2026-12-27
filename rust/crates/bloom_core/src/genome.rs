@@ -552,7 +552,7 @@ impl BloodType {
 }
 
 /// Inherited temperament, 0..1 with 0.5 average. Upbringing shifts these later.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Temper {
     pub open: f32,
     pub consc: f32,

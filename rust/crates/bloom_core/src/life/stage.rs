@@ -138,6 +138,8 @@ pub struct Shade {
     pub hurt: f32,
     pub blood: f32,
     pub bare: f32,
+    /// how they are dressed, as anybody can see (`attire`)
+    pub worn: super::attire::Worn,
     pub foe: Id,
     pub down: bool,
     pub lit: f32,
@@ -161,6 +163,8 @@ pub enum Msg {
     Word { from: Id, word: Box<super::law::Word> },
     /// this place is shutting: finish up, or go
     Out { lot: Place, now: bool },
+    /// somebody has let it be seen what they think of what one has on
+    Stung { from: Id, how: f32 },
 }
 
 /// A sound with a place, for ears.
@@ -243,6 +247,8 @@ pub struct Stage {
     pub(super) asked: FxHashMap<(Id, Id), u8>,
     /// who has a light on (`lamps`)
     pub(super) lamps: super::lamps::Lamps,
+    /// what the player has on, and how it sits (`attire`)
+    pub yours: super::attire::Dress,
     pub(super) raid_t: f32,
     pub brain: crate::llm::brain::Brain,
     pub flood: super::water::Flood,
@@ -394,6 +400,7 @@ impl Stage {
             ushered: FxHashMap::default(),
             asked: FxHashMap::default(),
             lamps: Default::default(),
+            yours: Default::default(),
             raid_t: 30.0,
             brain: Default::default(),
             flood: Default::default(),
@@ -498,6 +505,7 @@ impl Stage {
             self.read_ledger();
         }
         self.mind_lamps(dt);
+        self.mind_yours();
         t.lap(7);
         self.stir_witnesses();
         self.ponder(dt);
@@ -570,6 +578,7 @@ impl Stage {
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
                 bare: q.wear.exposure(),
+                worn: a.dress.worn,
                 foe: if let React::Fight { foe, .. } = a.react { foe } else { 0 },
                 down: matches!(a.react, React::Down { .. }) || !q.alive(),
                 lit: a.lit,
@@ -593,6 +602,7 @@ impl Stage {
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
                 bare: q.wear.exposure(),
+                worn: self.yours.worn,
                 foe: 0,
                 down: !q.body.conscious(),
                 lit: if self.hidden() { 0.0 } else { y.lit },
@@ -800,6 +810,9 @@ impl Stage {
             a.pos = p;
         }
         self.soc.live.insert(id);
+        if !kept {
+            self.dressed_for(id, there);
+        }
         self.script(&mut a, there);
         if kept {
             // exactly where they were left, unless somebody has filled that in
@@ -1467,6 +1480,8 @@ impl Stage {
             }
             want = self.follow_plan(a, dt);
         }
+        self.mind_dress(a);
+        want = self.carry_oneself(a, want);
         if a.dizzy > 0.5 && want.length_squared() > 0.01 {
             // the street will not stay where it is
             let w = (self.time * 1.9 + a.id as f32).sin() * (a.dizzy / 6.0).min(1.0) * 0.9;
@@ -1545,7 +1560,7 @@ impl Stage {
         a.t += dt;
         let now = self.soc.clock.t;
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) || a.plan.is_empty() {
+        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) && !a.plan.front().is_some_and(|s| s.firm()) || a.plan.is_empty() {
             self.turn_page(a);
             return Vec3::ZERO;
         }
@@ -1763,6 +1778,24 @@ impl Stage {
                 }
             }
             Step::Sick => done = self.be_sick(a, dt),
+            Step::Dress { garb } => done = self.change_into(a, *garb),
+            Step::Borrow { from } => done = self.beg_coat(a, *from, dt),
+            Step::Lend { to } => {
+                let s = self.shade(*to).copied().filter(|s| (s.pos - a.pos).length() < 3.0);
+                if let Some(s) = s {
+                    self.turn(a, yaw_of(s.pos - a.pos), dt);
+                    if a.t - dt <= 0.0 {
+                        self.utter(a, *to, &Topic::TakeMyCoat);
+                        (a.act, a.tgt) = (Act::Serve, Some(s.pos + Vec3::Y * 1.2));
+                    }
+                }
+                if a.t > 1.5 || s.is_none() {
+                    if s.is_some() && self.lend_coat(a.id, *to) {
+                        a.look_key = self.soc.p(a.id).look_key();
+                    }
+                    (a.act, a.tgt, done) = (Act::None, None, true);
+                }
+            }
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)
@@ -2023,6 +2056,7 @@ impl Stage {
         self.soc.next(a.id);
         a.lived = 0.0;
         self.script(a, false);
+        self.change_between(a);
         if self.soc.p(a.id).word.is_none() {
             self.tempted(a);
         }

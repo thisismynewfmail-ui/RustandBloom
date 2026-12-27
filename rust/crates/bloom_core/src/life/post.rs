@@ -771,7 +771,8 @@ mod tests {
                 if seen.insert(l.id) {
                     *why.entry(format!("{:?}", l.why)).or_insert(0) += 1;
                     assert!(whole(&l.page.text) && whole(&l.page.title), "{:?}: {}", l.why, l.page.text);
-                    assert!(texts.insert(l.page.text.clone()), "written twice: {}", l.page.text);
+                    // (a notice about somebody missing that has come down is put up again, and says what it said)
+                    assert!(texts.insert(l.page.text.clone()) || l.why == Why::Missing, "written twice: {}", l.page.text);
                     let c = &s.clock;
                     assert!(l.why != Why::Love || s.p(l.page.by).adult(c) && s.p(l.to).adult(c));
                 }
