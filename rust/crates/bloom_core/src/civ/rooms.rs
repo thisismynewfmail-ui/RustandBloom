@@ -1926,7 +1926,7 @@ mod tests {
                     let (mut seen, mut faces, mut odd) = (BTreeSet::new(), BTreeSet::new(), 0);
                     for a in (0..COUNT as u16).filter(|a| builds(c, *a) && *a != RUIN && !matches!(ARCHES[*a as usize].cat, Cat::Husk | Cat::Mega) && (ARCHES[*a as usize].tier.0..=ARCHES[*a as usize].tier.1).contains(&t)) {
                         for seed in 0..2 {
-                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0 }).c.props {
+                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }).c.props {
                                 seen.insert(q.kind);
                                 faces.insert(look(q.kind, q.culture, q.tier, q.seed));
                                 odd += props::DEFS[q.kind as usize].tags.contains(&"odd") as usize;
