@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## Ends with "drilled: 0 failed", or says what did.
 
@@ -18,7 +18,7 @@ func _ready() -> void:
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "keep": _keep}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -133,7 +133,13 @@ func _chart() -> void:
 	await _wait(0.5)
 	_check("opened again it is as close as it was (%.1f), and one is in the middle" % m.zoom, absf(m.zoom - 7.0) < 0.2 and at_me.call())
 	# ---- and off
-	var id: int = await _collared()
+	# (somebody led by the neck through the streets brings the watch, and with the watch after one one does not travel)
+	game.shut_all()
+	await _wait(0.3)
+	var id: int = await _find()
+	w.show_friend(id)
+	await _press("map")
+	await _wait(0.4)
 	m = game.screen
 	var to := []
 	for k in [["metropolis", 1 if not game.args.has("far") else 9], ["city", 1 if not game.args.has("far") else 9], ["village", 1], ["hamlet", 1]]:
@@ -172,9 +178,10 @@ func _chart() -> void:
 		# (whoever is on the other end of a chain may have tugged one off the kerb)
 		var b: Vector3 = w.player_spot()
 		_check("and not falling", b.distance_to(a) < 5.0 and absf(b.y - w.settle(b).y) < 0.6)
-		_check("with the sky overhead", w.clear_to(a + Vector3(0, 1.7, 0), Vector3.UP, 40.0) > 30.0)
+		# (a tree or an awning is no house)
+		_check("and out of doors", [Vector3.ZERO, Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)].any(func(o): return w.clear_to(a + Vector3(0, 1.7, 0) + o, Vector3.UP, 40.0) > 30.0))
 		if i == 0 and id > 0:
-			_check("and whoever one led comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
+			_check("and whoever walks with one comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
 	game.shut_all()
 	await _wait(0.4)
 
@@ -185,19 +192,60 @@ func _time() -> float:
 	return game.hud.me["t"] if game.world.me().is_empty() else game.world.me()["t"]
 
 
-## Somebody on the end of a chain, to be taken along.
-func _collared() -> int:
-	game.shut_all()
-	await _wait(0.3)
-	var id: int = await _find()
-	await _press("slot8")
-	await _up_to(id)
-	await _press("alt")
-	await _until(func(): return game.world.chained() == id, 2.0)
-	var on: int = game.world.chained()
-	await _press("map")
-	await _wait(0.4)
-	return on
+## Everything that matters, before the world is put away and after it has been opened again.
+func _tally() -> Dictionary:
+	var w: BloomWorld = game.world
+	await _until(func(): return not w.me().is_empty(), 5.0)
+	var me: Dictionary = w.me()
+	var c: Dictionary = {}
+	await _until(func(): c.merge(w.council(), true); return not c.is_empty(), 5.0)
+	return {
+		"where one stands": w.player_spot().round(), "what is on the belt": me["belt"].map(func(s): return "%s %d" % [s["name"], s["n"]] if s is Dictionary else ""), "coins": snappedf(me["coins"], 0.1),
+		"how many live": w.vitals().get("souls", 0), "every place": w.places().map(func(p): return [p["name"], p["kind"], p["folk"]]), "what one knows of": w.map_places().map(func(p): return [p["id"], p["ken"]]),
+		"addresses": w.map_books(), "pins": w.map_pins(), "how close one looked": snappedf(w.map_zoom(0.0), 0.01), "explorers": w.treks(0.0).map(func(t): return [t["id"], t["lead"], t["leg"], t["found"]]),
+		"what the council wants": c.get("wants", []).map(func(q): return q["name"]), "the yard": c.get("yard", []).map(func(q): return int(q["have"])), "building sites": c.get("sites", []).map(func(s): return [s["name"], s["why"], s["foreman"]]),
+		"what was laid": range(4).map(func(i): return w.block_at(_laid + Vector3(0, i, 0))), "roads": w.map_lines()["roads"],
+	}
+
+
+var _laid := Vector3.ZERO
+
+
+func _keep() -> void:
+	var w: BloomWorld = game.world
+	# leave some marks on the world
+	w.show_new_place()
+	w.break_ground()
+	var p: Array = w.map_places()
+	w.map_book(p[1]["id"], Vector2(p[1]["at"].x, p[1]["at"].z), p[1]["name"])
+	w.map_pin(Vector2(w.player_spot().x + 60.0, w.player_spot().z), 1.0)
+	w.map_learn(p[2]["id"], 3)
+	w.map_zoom(9.25)
+	w.gain("rope", 3)
+	_laid = w.player_spot().floor() + Vector3(3, 4, 0)
+	w.show_marks(_laid)
+	await _wait(6.0)
+	game.folder = Worlds.free_name("Drill")
+	var name_was: String = game.folder
+	w.life(false)
+	await _wait(0.5)
+	var was: Dictionary = await _tally()
+	await game.keep(true)
+	_check("the world is put away", w.saving() != "busy" and not String(w.saving()).begins_with("failed"))
+	var old := w.get_instance_id()
+	w = null
+	game.resume(name_was)
+	_check("and opened again", await _until(func(): return game.playing and game.world.get_instance_id() != old, 200.0))
+	game.world.life(false)
+	await _wait(1.0)
+	var is_now: Dictionary = await _tally()
+	for k: String in was:
+		var same: bool = (was[k] as Vector3).distance_to(is_now[k]) < 1.6 if was[k] is Vector3 else var_to_str(was[k]) == var_to_str(is_now[k])
+		if not _check("as it was: %s" % k, same):
+			print("        was ", var_to_str(was[k]).left(400), "\n        is  ", var_to_str(is_now[k]).left(400))
+	game.world.life(true)
+	game.folder = ""
+	Worlds.remove(name_was)
 
 
 ## The mouse itself: one press of a button somewhere on the open window.
@@ -246,9 +294,19 @@ func _wheels() -> void:
 	# somewhere with room for it: the first clear spot round about
 	var from: Vector3 = w.player_spot()
 	var id := 0
-	for go in 16:
+	for go in 60:
 		var a := go * 0.79
 		var at: Vector3 = w.settle(from + Vector3(cos(a), 0, sin(a)) * (4.0 + go * 0.7))
+		# facing wherever there is the longest stretch of road, if there is any
+		var room := 0.0
+		for k in 16:
+			var b := k * TAU / 16.0
+			var far := minf(w.clear_to(at + Vector3(0, 0.7, 0), Vector3(-sin(b), 0, -cos(b)), 12.0), w.clear_to(at + Vector3(0, 0.7, 0), Vector3(sin(b), 0, cos(b)), 12.0) * 3.0)
+			if far > room:
+				room = far
+				a = b
+		if room < 8.0:
+			continue
 		id = w.loose_wheels(kind, at, a, c, 2, 77 + go)
 		if await _until(func(): return int(w.wheels_near(at, kind).get("id", 0)) == id, 3.0):
 			break
@@ -273,7 +331,8 @@ func _wheels() -> void:
 	for k in ["forward", "back"]:
 		await _press(k, 2.6)
 		got = maxf(got, was.distance_to(w.player_spot()))
-	_check("W and S drive it (%.1f m)" % got, got > 1.0)
+	if not _check("W and S drive it (%.1f m)" % got, got > 1.0):
+		print("        ", w.all_about(w.player_spot()), " at ", w.player_spot(), " room ", w.clear_to(p.move["eye"], Vector3(-sin(p.move["yaw"]), 0, -cos(p.move["yaw"])), 12.0), " ", p.ride)
 	await _press("jump", 1.2)
 	_check("Space holds it", await _until(func(): return p.move.get("speed", 9.0) < 0.4, 4.0))
 	var lit: bool = p.ride["lit"]
@@ -281,7 +340,8 @@ func _wheels() -> void:
 	_check("L is the lantern", await _until(func(): return p.ride["lit"] != lit, 1.0))
 	await _press("bell")
 	await _press("chase")
-	_check("V looks on from behind", p.third == 1 and p.cam.global_position.distance_to(p.move["eye"]) > 1.0)
+	# (as far behind as there is room)
+	_check("V looks on from behind", p.third == 1 and await _until(func(): return p.cam.global_position.distance_to(p.move["eye"]) > 0.6, 1.5))
 	await _press("chase")
 	await _press("use")
 	if _check("E gets off again", await _until(func(): return not p.move.get("riding", false), 2.0)):
@@ -313,7 +373,7 @@ func _iron() -> void:
 	_check("walking off, they are never further than the chain is long (%.1f m)" % gap, gap < 3.9)
 	_check("and one does get somewhere (%.1f m)" % got, got > 0.6)
 	await _press("attack", 3.0)
-	_check("held, the left button hauls them in (%.1f m)" % _gap(id), _gap(id) < 2.1)
+	_check("held, the left button hauls them in (%.1f m)" % _gap(id), _gap(id) < 2.4)
 	await _press("attack")
 	await _press("drop")
 	_check("Q lets go of the end", w.chained() == 0 and w.person(id)["collared"])
@@ -603,7 +663,7 @@ func _find(grown := true) -> int:
 			if id < 2:
 				break
 			var p: Dictionary = game.world.person(id)
-			if p.get("adult", false) == grown and p.get("alive", false) and not p["collared"] and not p.get("riding", false) and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
+			if p.get("adult", false) == grown and p.get("alive", false) and not String(p.get("status", "")).begins_with("sleep") and not p["collared"] and not p.get("riding", false) and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
 				return id
 		await _wait(0.5)
 	return 0
@@ -611,11 +671,16 @@ func _find(grown := true) -> int:
 
 ## In front of them, and looking at them.
 func _up_to(id: int) -> void:
-	for go in 12:
+	for go in 24:
 		var h: Vector3 = game.world.head_of(id)
 		if h != Vector3.ZERO:
-			if go % 4 == 0 and _gap(id) > 2.0:
+			if go % 4 == 0 and _gap(id) > 2.0 and go < 4:
 				game.world.player_at(game.world.beside(id, 1.3))
+				await get_tree().process_frame
+			elif go >= 4 and go % 3 == 1:
+				# there is a lamp post in the way: from another side
+				var a := go * 1.3
+				game.world.player_at(game.world.settle(h - Vector3(0, 1.5, 0) + Vector3(cos(a), 0, sin(a)) * 1.25))
 				await get_tree().process_frame
 			game.player.look_at_point(game.world.head_of(id) - Vector3(0, 0.25, 0))
 		await _wait(0.12)

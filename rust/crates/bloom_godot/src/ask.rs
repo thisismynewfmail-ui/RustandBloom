@@ -4,7 +4,6 @@ use crate::conv;
 use crate::play::stack_dict;
 use crate::world::BloomWorld;
 use bloom_core::civ::history::Kind as Size;
-use bloom_core::civ::style::PEOPLES;
 use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
 use bloom_core::body::guise::Guise;
 use bloom_core::life::hands::Aim;
