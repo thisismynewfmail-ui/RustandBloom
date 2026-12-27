@@ -5,6 +5,7 @@
 //! is acted on whenever it comes; if it never comes, people speak and decide as they
 //! would have without it.
 
+use super::clockwork;
 use super::prompt;
 use super::quill::Library;
 use super::tools;
@@ -489,7 +490,7 @@ impl Stage {
         room(&d, kit).saturating_sub(besides).max(1200)
     }
     /// The tools there is room for: they may take half of it, and no more.
-    fn tools_for(&self, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
+    pub(super) fn tools_for(&self, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
         let d = self.brain.pool.as_ref().map(|p| p.dial.read().clone()).unwrap_or_default();
         tools::handy(tools::kit(self, who, you, whole), d.context.saturating_sub(d.most) as usize * 7 / 4)
     }
@@ -506,7 +507,7 @@ impl Stage {
         ]
     }
 
-    fn talk_turns(&self, t: &Parley, decided: Option<&str>, kit: &[&'static Tool]) -> Vec<Turn> {
+    pub(super) fn talk_turns(&self, t: &Parley, decided: Option<&str>, kit: &[&'static Tool]) -> Vec<Turn> {
         let s = &self.soc;
         let who = t.with;
         let last = t.said.iter().rev().find(|x| x.0).map_or("", |x| x.1.as_str());
@@ -516,7 +517,11 @@ impl Stage {
         let mut sys = self.mind(who, &[PLAYER], last, 12);
         sys.say(0, format!("\n\nYou are speaking with {you}{}. ", if t.phone { ", by telephone" } else { "" }));
         sys.say(1, match s.p(who).tie(PLAYER) { Some(k) => format!("To you they are this: {}. ", prompt::feeling(k)), None => "You have never seen them before. ".into() });
-        sys.say(2, format!("They look to be {} or so{}.{} In this town they are known as {}.", (me.age(&s.clock) / 5.0).round() as i32 * 5, if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if t.phone { String::new() } else { prompt::looks(s, PLAYER) }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") }));
+        if s.p(who).made() {
+            sys.say(1, clockwork::asked_along(s, who, PLAYER));
+        }
+        let look = clockwork::looks_to_be(s, PLAYER).unwrap_or_else(|| format!("They look to be {} or so", (me.age(&s.clock) / 5.0).round() as i32 * 5));
+        sys.say(2, format!(" {look}{}.{} In this town they are known as {}.", if me.body.plight() > 0.2 { ", and hurt" } else { "" }, if t.phone { String::new() } else { prompt::looks(s, PLAYER) }, if standing.is_empty() { "nobody in particular".into() } else { standing.join(", ") }));
         if t.hostile && !t.calmed {
             sys.say(0, " You were a breath away from violence. They can still talk you out of it, if what they say deserves it.");
         }
@@ -551,12 +556,13 @@ impl Stage {
         v
     }
 
-    fn chat_turns(&self, a: Id, b: Id) -> Vec<Turn> {
+    pub(super) fn chat_turns(&self, a: Id, b: Id) -> Vec<Turn> {
         let s = &self.soc;
         let brief = |i: Id, o: Id| {
             let q = s.p(i);
             let v = prompt::recall(s, i, &[o], "", 4);
-            format!("{}: {}, {} years old. {}. Feeling {}. About {}: {}.{}", q.given, q.role.title(), q.age(&s.clock) as i32, crate::life::folk::traits(&q.tags), q.mood.top().0, s.p(o).given, q.tie(o).map_or("a stranger".into(), |t| format!("{}, {}", prompt::kin(t.kin), prompt::feeling(t))), if v.is_empty() { String::new() } else { format!(" Remembers: {}", v.join("; ")) })
+            let what = clockwork::brief(s, i).unwrap_or_else(|| format!("{}, {} years old", q.role.title(), q.age(&s.clock) as i32));
+            format!("{}: {what}. {}. Feeling {}. About {}: {}.{}", q.given, crate::life::folk::traits(&q.tags), q.mood.top().0, s.p(o).given, q.tie(o).map_or("a stranger".into(), |t| format!("{}, {}", prompt::kin(t.kin), prompt::feeling(t))), if v.is_empty() { String::new() } else { format!(" Remembers: {}", v.join("; ")) })
         };
         let (x, y) = (s.p(a).given.clone(), s.p(b).given.clone());
         let minor = !s.p(a).adult(&s.clock) || !s.p(b).adult(&s.clock);
@@ -676,7 +682,11 @@ impl Stage {
         if !self.brain.up() {
             return false;
         }
-        let kit = self.tools_for(t.with, true, self.brain.whole && decided.is_none());
+        let mut kit = self.tools_for(t.with, true, self.brain.whole && decided.is_none());
+        if decided.is_some() {
+            // (whether they come along has been settled)
+            kit.retain(|t| !matches!(t.name, "follow" | "be_carried" | "ask_to_be_put" | "stay_behind"));
+        }
         let turns = self.talk_turns(t, decided, &kit);
         self.brain.ready = None;
         self.brain.waiting.retain(|_, w| w.0 != Aim::Talk);

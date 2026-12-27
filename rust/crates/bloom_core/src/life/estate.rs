@@ -255,6 +255,9 @@ impl Society {
             if let Some(d) = &mut p.droid {
                 d.rename(re);
             }
+            if let Some(g) = &mut p.gist {
+                g.rename(re);
+            }
         }
         self.rename_lumps(re);
         self.works.rename(re);

@@ -188,6 +188,10 @@ impl Stage {
         if !p.alive() {
             return "dead".into();
         }
+        // (one of those who were made may be off, or in a lamp, or in somebody's hands)
+        if let Some(t) = self.state_of(id) {
+            return t;
+        }
         let a = self.get(id);
         if let Some(d) = p.droid.as_ref().filter(|d| !d.on) {
             return if d.charge <= 0.0 { "run down".into() } else { "switched off".into() };

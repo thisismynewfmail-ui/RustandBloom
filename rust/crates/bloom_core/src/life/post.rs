@@ -147,6 +147,9 @@ impl Society {
         if id <= PLAYER || !q.alive() || q.age(&clock) < 13.0 || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && now - l.page.when < 3.0 * DAY) {
             return None;
         }
+        if q.made() {
+            return super::scrawl::reason(self, id);
+        }
         let ph = q.nature();
         let t = &ph.temper;
         let town = q.town;

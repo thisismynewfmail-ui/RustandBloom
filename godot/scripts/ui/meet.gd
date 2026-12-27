@@ -21,6 +21,9 @@ const ASK := {
 	"Calm": "Easy, now", "Apologise": "Apologise", "Threaten": "Threaten", "Pay": "Pay them off", "Name": "Who are you?", "Work": "Your work", "Town": "This place", "News": "Any news?", "Rumour": "Secrets", "Machines": "The machines",
 	"Feelings": "How are you?", "Heal": "Treat me", "Rest": "A bed", "Tithe": "What I owe", "Job": "Work for me?", "Date": "An evening out", "Marry": "Marry me", "Child": "A child?", "Part": "Break it off", "Joke": "A joke", "Bye": "Goodbye",
 	"Stow": "Put it away", "Deal": "Pay it", "Haggle": "Offer less", "PartWith": "Would you sell it?", "Best": "Your best one", "Carry": "Their weapon", "Show": "What is this?", "Advice": "About weapons", "Mark": "What happened?", "Sit": "Stay with them",
+	# to one of those who were made (`life/coax.rs`), and to those who have one
+	"Make": "What are you?", "Whose": "Whose are you?", "Before": "Before this", "Hurts": "Does it hurt?", "Want": "What do you want?", "Set": "Set down", "Vouch": "I'll answer for it", "Danger": "It isn't safe here", "NoOrder": "It isn't an order", "Return": "I'll bring you back",
+	"Mend": "I'll see to it", "Fit": "Put it on", "Off": "Switch off", "Wake": "Switch on", "Quiet": "Be quiet", "Free": "Tear up the papers", "Cost": "What do you cost?", "Buy": "Buy", "SellOne": "Would you sell?", "Theirs": "About theirs", "Androids": "The androids",
 }
 ## The keys, line by line as they stand together: name, word, picture (`world/emblem.rs`, or a flat
 ## one of `glyph.rs` where nothing painted fits), hostile or not, which line it belongs to, and what

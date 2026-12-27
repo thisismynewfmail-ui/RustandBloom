@@ -4,9 +4,10 @@
 //! It comes in pieces, each with how soon one could do without it (`Brief`), because no model holds everything: with little
 //! room somebody forgets what bread costs before they forget who they are, and never the rules.
 
-use super::iron;
+use super::{clockwork, iron};
 use crate::civ::history::Kind as Size;
 use crate::civ::style::PEOPLES;
+use crate::life::clockwork::{perch, Perch};
 use crate::life::folk;
 use crate::life::live::React;
 use crate::life::person::{Id, *};
@@ -31,7 +32,7 @@ const VOICE: [&str; 10] = [
 
 /// The same, for those who were here before (`civ::fallen`).
 const ELDERS: &str = "Your people have kept it swept since before there were years, for whoever built it, who said that they would come back. Every house has one thing to look after. There is a chair over at every table. Nobody has ever gone out by the gate, and until now nobody has ever come in.";
-const WORLD: &str = "Nine peoples share this land, and none of them remembers how it came to be here. People bake, marry, quarrel and die in towns ringed by walls and bells. Some nights machines come out of the dark, half rust and half flesh; they count people, and they take some of them away. Most would rather not talk about it.";
+pub(super) const WORLD: &str = "Nine peoples share this land, and none of them remembers how it came to be here. People bake, marry, quarrel and die in towns ringed by walls and bells. Some nights machines come out of the dark, half rust and half flesh; they count people, and they take some of them away. Most would rather not talk about it.";
 
 /// What somebody is told, in pieces: how soon each can be done without (0 never), and what it says, with the space before it.
 #[derive(Clone, Debug, Default)]
@@ -84,6 +85,9 @@ pub fn kin(k: Kin) -> &'static str {
 pub fn called(s: &Society, by: Id, who: Id) -> String {
     let q = s.p(who);
     let known = s.p(by).tie(who).is_some_and(|t| t.known > 0.06 || t.kin != Kin::None);
+    if let Some(n) = clockwork::called(s, who, known).filter(|_| who != PLAYER) {
+        return n;
+    }
     match (known, who) {
         (true, PLAYER) => format!("{} (the traveller)", q.name()),
         (false, PLAYER) => "the traveller".into(),
@@ -100,6 +104,9 @@ pub fn card(s: &Society, id: Id) -> String {
 }
 pub fn who(s: &Society, id: Id, o: &mut Brief) {
     let q = s.p(id);
+    if q.made() {
+        return clockwork::who(s, id, o);
+    }
     let c = &s.clock;
     let town = &s.land.history.places[q.town as usize];
     let age = q.age(c);
@@ -184,6 +191,9 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
 
 /// The rules every mind keeps, whatever it is asked.
 pub fn rules(s: &Society, id: Id) -> String {
+    if s.p(id).made() {
+        return clockwork::rules();
+    }
     let grown = s.p(id).adult(&s.clock);
     let mut o = String::from("Stay in character always. You are a person, not an assistant: you may refuse, lie, change the subject, be wrong, be rude. Know only what this person could know. Never mention being a model, prompts, tools or games. Speak like real people do: short, particular, no narration, no asterisks, no stage directions.");
     o += if grown {
@@ -216,17 +226,19 @@ pub fn here(st: &Stage, id: Id, out: &mut Brief) {
         _ => " You are out in the open country.".into(),
     };
     out.say(0, o);
+    out.say(0, clockwork::spot(st, id));
+    let dark = matches!(perch(q), Perch::Bag(_));
     if let Some(w) = s.land.map_at(at.x as i32, at.z as i32).and_then(|t| t.ward_at(at.x as i32, at.z as i32)) {
         out.say(3, format!(" Of {} one says: {}{}.", w.name, w.kind.says(), if w.quarter.is_empty() || w.quarter == w.name { String::new() } else { format!("; it is part of {}", w.quarter) }));
     }
-    let mut o = format!(" You are {}.", s.status(id));
+    let mut o = if q.put() { String::new() } else { format!(" You are {}.", s.status(id)) };
     if let Some(v) = st.get(id).and_then(|a| a.ride).and_then(|r| s.fleet.get(r.0).map(|v| (v, r.1))) {
         let with: Vec<String> = v.0.aboard().filter(|c| c.1 != id).map(|c| if c.1 == PLAYER { "the traveller".to_string() } else { s.p(c.1).given.clone() }).collect();
         o += &format!(" You are {} a {}{}.", if v.1 == 0 { "driving" } else { "riding in" }, v.0.title(), if with.is_empty() { String::new() } else { format!(", with {}", with.join(" and ")) });
     }
     out.say(1, o);
     // ---- who is here
-    let mut near: Vec<_> = st.near(at, 16.0).filter(|x| x.id != id).collect();
+    let mut near: Vec<_> = st.near(at, 16.0).filter(|x| x.id != id && !dark).collect();
     near.sort_by(|a, b| (a.pos - at).length_squared().total_cmp(&(b.pos - at).length_squared()));
     let v: Vec<String> = near
         .iter()
@@ -239,7 +251,7 @@ pub fn here(st: &Stage, id: Id, out: &mut Brief) {
             }
             let q = s.p(x.id);
             let mut w = String::new();
-            if x.down { w += if q.alive() { ", lying on the ground" } else { ", dead" } }
+            if q.made() && q.alive() { w += &clockwork::seen(s, x.id) } else if x.down { w += if q.alive() { ", lying on the ground" } else { ", dead" } }
             if x.hurt > 0.2 && !x.down { w += ", hurt" }
             w += &iron::on(st, id, x, d < 7.0);
             if let Some(a) = st.get(x.id) {
@@ -248,7 +260,11 @@ pub fn here(st: &Stage, id: Id, out: &mut Brief) {
             format!("{} {how}{w}", called(s, id, x.id))
         })
         .collect();
-    out.say(1, if v.is_empty() { " Nobody is near.".to_string() } else { format!(" Here with you: {}.", v.join("; ")) });
+    out.say(1, if dark { " You make out voices, and no faces.".to_string() } else if v.is_empty() { " Nobody is near.".to_string() } else { format!(" Here with you: {}.", v.join("; ")) });
+    // (and what they make of it, if one of them was built and they were not)
+    if let Some(x) = near.iter().find(|x| (x.pos - at).length() < 7.0 && !crate::life::beast::is_beast(x.id) && s.p(x.id).made()).filter(|_| !q.made()) {
+        out.say(2, clockwork::view(s, id, x.id));
+    }
     let t = &s.towns[q.town as usize];
     if t.alarm > 0.4 {
         out.say(1, " The town is on edge; the bell has been ringing.");
@@ -281,7 +297,7 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
         let x = s.p(t.who);
         let ill = if x.body.ill > 0.05 { format!(", and ill with {}", x.body.illness) } else if x.body.plight() > 0.15 { ", and hurt".into() } else { String::new() };
         let far = if x.town != q.town { format!(", lives in {}", h.places[x.town as usize].name) } else { format!(", {}", s.status(t.who)) };
-        format!("your {}, {}, {}{far}{ill}", kin(t.kin), x.given, x.age(&s.clock) as i32)
+        format!("your {}, {}, {}{far}{ill}", kin(t.kin), x.given, if x.made() { crate::civ::phrase::an(x.sort()) } else { (x.age(&s.clock) as i32).to_string() })
     }).collect();
     if !fam.is_empty() {
         o.say(2, format!("\nYour family: {}.", fam.join("; ")));

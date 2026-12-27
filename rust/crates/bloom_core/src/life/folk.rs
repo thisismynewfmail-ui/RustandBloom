@@ -579,6 +579,7 @@ pub fn newborn(genome: Genome, culture: u8, family: &str, born: f64, town: u16, 
         droid: None,
         house: None,
         perch: None,
+        gist: None,
         pheno: None,
     }
 }

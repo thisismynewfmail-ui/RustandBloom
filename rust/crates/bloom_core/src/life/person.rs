@@ -497,6 +497,9 @@ pub struct Person {
     /// how it lies where it has been put, and who put it there, for whoever goes nowhere by itself (`berth`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perch: Option<Box<super::berth::Perch>>,
+    /// what one of those makes of where it has got to, and what it has been promised (`clockwork`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gist: Option<Box<super::clockwork::Gist>>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }
