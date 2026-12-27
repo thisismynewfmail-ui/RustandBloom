@@ -54,8 +54,10 @@ impl Stage {
         let v = self.view(c, n, q, r, sun, asleep);
         // ---- nothing with a mother goes unguarded
         if let Some((d, id)) = v.foe {
-            if d < 9.0 && !matches!(c.urge, Urge::Hunt(_)) && c.hp > q.hp * 0.3 {
-                (c.urge, c.t, c.alarm, c.air) = (Urge::Hunt(id), 0.0, 1.0, c.air);
+            // (out of breath she stands in the way, and goes for it only if it comes right up to them)
+            if d < if c.pant > 0.0 { 3.5 } else { 9.0 } && !matches!(c.urge, Urge::Hunt(_)) && c.hp > q.hp * 0.3 {
+                // a short rush: she does not leave them alone for longer than that
+                (c.urge, c.t, c.alarm, c.chase) = (Urge::Hunt(id), 0.0, 1.0, (n.wind - 5.0).max(0.0));
                 self.cry(c, true);
                 return;
             }
@@ -102,7 +104,9 @@ impl Stage {
         // (what only wants the blood does not ask how large it is)
         let drinks = n.eats & BLOOD != 0 && small > 4.0 && on.eats & SORE == 0;
         let away = (on.wet == Wet::Lives || o.depth > 0.6) && n.wet == Wet::Dry || o.air && !c.air && !n.flies();
-        (fits || drinks) && !away && o.kind != c.kind && o.alive() && !o.kind().machine && (o.owner != PLAYER || c.fed < 0.25)
+        // (a wolf does not get up for a finch, unless it has come to that)
+        let scrap = small < n.mass * 0.012 && c.fed > 0.15 && on.way != Way::Fin && n.eats & BUGS == 0;
+        (fits || drinks) && !away && !scrap && o.kind != c.kind && o.alive() && !o.kind().machine && (o.owner != PLAYER || c.fed < 0.25)
     }
 
     fn view(&self, c: &mut Creature, n: &Nature, q: &Kind, r: &mut Reader, sun: f32, asleep: bool) -> View {

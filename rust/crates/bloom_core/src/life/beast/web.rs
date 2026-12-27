@@ -427,7 +427,9 @@ impl Stage {
                 continue;
             }
             let share = self.soc.wild.share(&land.map, kd, x, z) * about(kd, season, temp) * tide(kd, season) * if up { 1.0 } else if hides(n) { 0.12 } else { 0.8 };
-            let heads = dens * share * (SQUARE / 1000.0).powi(2) * LIVELY;
+            // (whoever hunts goes about, and is met with more often than there are of them)
+            let about = if n.meat() && n.way == Way::Foot && n.mass > 4.0 { 2.2 } else { 1.0 };
+            let heads = dens * share * (SQUARE / 1000.0).powi(2) * LIVELY * about;
             let mean = (q.herd.0 + q.herd.1) as f32 * 0.5;
             if heads <= 0.0 || !r.chance(heads / mean) {
                 continue;
