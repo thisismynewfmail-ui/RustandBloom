@@ -589,7 +589,7 @@ pub fn martmate(m: &Mask, s: &FaceState) -> Canvas {
     let f = Feel::of(m, s);
     let mut c = blank(m, Rgb::hex(0x6A2A24));
     let (paper, ink) = (Rgb::hex(0xEDEAE0), Rgb::hex(0x1C1B1A));
-    let (x0, y0, w, h) = (2, 9, 48, 29);
+    let (x0, y0, w, h) = (1, 9, 50, 29);
     for y in y0..y0 + h {
         for x in x0..x0 + w {
             let n = m.h(x as i64 / 5, y as i64 / 4);

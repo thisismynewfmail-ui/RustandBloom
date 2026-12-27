@@ -162,16 +162,17 @@ static SIGNAL: Mould = Mould {
     ],
     head: [10.7, 10.5, 7.9], shoulder: 40.4, hip: 24.0, crotch: 22.8, knee: 12.8, ankle: 2.8, joint: 2.10, elbow: 10.8, wrist: 18.2, hand: 4.5, reach: 6.15, foot: [7.4, 3.4], neck: 1.10,
 };
-/// Behind a counter all its life: upright, buttoned, and narrow enough to stand in a cage.
+/// Behind a counter all its life: upright, buttoned, narrow enough to stand in a cage, and with its sleeves gathered up out of
+/// the ink.
 static TELLER: Mould = Mould {
     torso: &[
         [0.0, 3.10, 2.10, 2.20], [0.6, 4.20, 2.60, 2.70], [1.8, 4.75, 3.00, 2.95], [5.0, 4.80, 3.20, 3.00], [8.5, 4.40, 3.05, 2.85], [11.4, 4.05, 2.85, 2.75], [13.0, 4.10, 2.85, 2.90], [16.0, 4.45, 2.95, 3.20], [18.0, 4.25, 2.75, 3.05], [20.0, 3.55, 2.35, 2.60],
     ],
-    arm: &[[0.0, 1.32, 1.45], [3.0, 1.36, 1.48], [8.8, 1.14, 1.24], [11.0, 1.10, 1.20], [14.0, 1.20, 1.32], [18.8, 1.08, 1.18], [20.0, 0.92, 0.98]],
+    arm: &[[0.0, 1.30, 1.45], [2.4, 1.52, 1.66], [4.4, 1.80, 1.98], [5.8, 1.74, 1.92], [6.8, 1.20, 1.32], [8.8, 1.08, 1.18], [11.0, 1.08, 1.18], [14.0, 1.18, 1.30], [18.8, 1.10, 1.20], [20.0, 0.92, 0.98]],
     leg: &[
         [0.0, 1.80, 1.95, 2.10, 2.12], [3.0, 1.88, 2.00, 2.08, 2.12], [11.5, 1.48, 1.58, 1.52, 2.12], [12.5, 1.42, 1.50, 1.42, 2.12], [16.0, 1.50, 1.45, 1.72, 2.12], [20.0, 1.34, 1.34, 1.50, 2.12], [24.0, 1.22, 1.24, 1.32, 2.12], [26.0, 1.00, 1.00, 1.05, 2.12],
     ],
-    head: [9.8, 10.9, 9.6], shoulder: 40.8, hip: 24.4, crotch: 23.0, knee: 13.0, ankle: 2.8, joint: 2.10, elbow: 10.9, wrist: 18.3, hand: 4.5, reach: 6.45, foot: [7.4, 3.4], neck: 1.10,
+    head: [9.8, 10.9, 9.6], shoulder: 40.8, hip: 24.4, crotch: 23.0, knee: 13.0, ankle: 2.8, joint: 2.10, elbow: 10.9, wrist: 18.3, hand: 4.5, reach: 6.62, foot: [7.4, 3.4], neck: 1.10,
 };
 /// Tall, and flat: something that was made to stand on a shelf with its back to one.
 static FOLIO: Mould = Mould {

@@ -777,7 +777,7 @@ pub fn martmate_head(k: &mut Kit) {
     s.collar(k, 1.6, 0.6, Dab::Second);
     let f = s.front(4.15, 2.5);
     f.pad(k, [0.0, 0.0, 11.4, 7.2], 0.35, 0.08, Dab::Shell);
-    tube(k, &f.go(0.0, 0.0, 0.38), [0.0, 0.0, 10.4, 6.3], 0.0, 1, [2.0, 9.0, 48.0, 29.0]);
+    tube(k, &f.go(0.0, 0.0, 0.38), [0.0, 0.0, 10.6, 6.3], 0.0, 1, [1.0, 9.0, 50.0, 29.0]);
     // the lips that hold it, and a tab to pull it out by
     f.go(0.0, 0.0, 0.35).slab(k, [0.0, 3.32, 11.0, 0.50], 0.0, 0.38, Dab::Shell);
     f.go(0.0, 0.0, 0.35).slab(k, [0.0, -3.32, 11.0, 0.50], 0.0, 0.38, Dab::Shell);

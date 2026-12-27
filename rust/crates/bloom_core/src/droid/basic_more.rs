@@ -869,8 +869,8 @@ pub fn numen_arm(k: &mut Kit) {
     let (l, u, side) = (k.arm(), k.k, k.side());
     let [_, up, fo, ha, ..] = l.upper;
     k.hull(l.shoulder, Quat::IDENTITY, &[[1.32 * u, 0.7 * u, 0.8 * u, 0.0, 0.0], [0.9 * u, 1.32 * u, 1.45 * u, 0.0, 0.0], [-0.3 * u, 1.52 * u, 1.65 * u, 0.0, 0.0], [-0.7 * u, 1.42 * u, 1.55 * u, 0.0, 0.0]], 0.5, Dab::Second, &|_| W::one(up));
-    // garters for sleeves it has not got, and a cuff to keep the ink off
-    k.band(&NUMEN.cut(k.s.arm(side, 6.6)), 0.12 * u, 0.62 * u, Dab::Own, W::one(up));
+    // garters, for sleeves that are cast in one piece with it, and a cuff to keep the ink off
+    k.band(&NUMEN.cut(k.s.arm(side, 7.1)), 0.16 * u, 0.62 * u, Dab::Own, W::one(up));
     k.band(&NUMEN.cut(k.s.arm(side, 18.0)), 0.16 * u, 1.0 * u, Dab::Shell, W::one(fo));
     if k.clad.sleeve < 12 {
         let o = NUMEN.on(k, 14.0, Side::Out);
