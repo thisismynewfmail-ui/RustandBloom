@@ -12,10 +12,14 @@ instance uniform vec4 wash = vec4(0.0);  // rgb tint, a amount: wet, hurt, scann
 // One's own arms: x narrows the lens on them, y brings them in front of the world.
 instance uniform vec2 inset = vec2(1.0, 0.0);
 global uniform vec3 sky_ambient;
+#include "res://shaders/lid.gdshaderinc"
 
 varying vec3 world_n;
+varying flat float upstairs;
 
 void vertex() {
+	// nobody is cut in half: whoever stands above the cut is not shown at all
+	upstairs = float(cut_off(MODEL_MATRIX[3].xyz + vec3(0.0, 0.3, 0.0), false));
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	POSITION.xy *= inset.x;
@@ -24,7 +28,7 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(atlas, UV);
-	if (t.a < 0.5) discard;
+	if (t.a < 0.5 || upstairs > 0.5) discard;
 	vec3 c = t.rgb * COLOR.rgb;
 	c = mix(c, wash.rgb, wash.a);
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);

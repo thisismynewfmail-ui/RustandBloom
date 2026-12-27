@@ -12,6 +12,9 @@ use crate::body::wardrobe::Slot;
 use crate::world::chunk::Reader;
 use glam::Vec3;
 
+/// Coins for each point somebody is wanted for.
+const FINE: f32 = 1.5;
+
 /// Protection over a part, 0..1, from what someone is wearing.
 pub fn armour(p: &Person, part: Part) -> f32 {
     let slots: &[Slot] = match part.region() {
@@ -161,12 +164,21 @@ impl Stage {
         a.halt();
     }
 
+    /// What it would cost the player to be taken by the arm just now.
+    pub fn bounty(&self) -> f32 {
+        self.fine(PLAYER)
+    }
+    /// And what it would cost anybody else.
+    pub fn fine(&self, id: Id) -> f32 {
+        self.soc.p(id).wanted * FINE
+    }
+
     /// Taken by the arm: a fine if they can pay, a cell if they cannot.
     fn take_in(&mut self, a: &mut Live, who: Id) {
         let town = self.soc.p(a.id).town;
         let known = self.soc.holds_against(a.id, who);
         let q = self.soc.p_mut(who);
-        let fine = q.wanted.max(known) * 1.5;
+        let fine = q.wanted.max(known) * FINE;
         let paid = fine.min(q.coins);
         q.coins -= paid;
         let owed = fine - paid;
@@ -174,7 +186,13 @@ impl Stage {
         self.soc.towns[town as usize].treasury += paid;
         self.soc.deed(Deed::Arrested, a.id, who, town, None, String::new());
         if who == PLAYER {
-            self.events.push(Event::Toast(if owed > 0.5 { format!("Arrested. They took {paid:.0} coins and a day of your life.") } else { format!("Arrested and fined {paid:.0} coins.") }));
+            if owed > 0.5 {
+                let hours = (6.0 + owed * 1.5).min(24.0);
+                self.toast(super::tidings::Tone::Warn, format!("Arrested. They took {paid:.0} coins, and will have {hours:.0} hours of your life for the rest."));
+                self.events.push(Event::Jailed { hours });
+            } else {
+                self.toast(super::tidings::Tone::Warn, format!("Arrested and fined {paid:.0} coins."));
+            }
         } else {
             let hours = 6.0 + owed * 1.5;
             let cell = self.cell(town);
@@ -269,6 +287,7 @@ impl Stage {
         }
         let at = s.pos + Vec3::Y * h * s.tall;
         self.events.push(Event::Strike { who, part, dir, force: b.depth });
+        self.say_blow(who, by, arm.how, part);
         // blood finds its way onto everything
         if !matches!(arm.how, How::Shock | How::Blunt) || b.depth > 0.6 {
             self.events.push(Event::Blood { at, dir, amount: b.depth });
@@ -361,7 +380,7 @@ impl Stage {
 
     /// Bodies go on bleeding, healing and failing while they are in sight.
     pub fn bodies(&mut self, dt: f32) {
-        let ambient = 17.0 - 22.0 * (self.soc.cold - 0.3);
+        let ambient = super::keep::outdoors(self.soc.cold);
         for i in 0..self.live.len() {
             let Some(a) = &self.live[i] else { continue };
             let id = a.id;
@@ -400,7 +419,8 @@ impl Stage {
             let ph = self.soc.p_mut(PLAYER).pheno();
             let effort = (self.you.vel.length() / 5.5).min(1.0);
             let mut r = self.rng.fork("you");
-            if self.soc.p_mut(PLAYER).body.live(dt, effort, ambient, &ph.med, &mut r) {
+            let skin = super::keep::ambient(self.keep.feels + effort * 3.0);
+            if self.soc.p_mut(PLAYER).body.live(dt, effort, skin, &ph.med, &mut r) {
                 self.soc.die(PLAYER, "your wounds", 0);
                 self.events.push(Event::Died { who: PLAYER });
             }

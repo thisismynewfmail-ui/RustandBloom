@@ -447,7 +447,8 @@ impl Stage {
         for w in slipped {
             // out of sight, somebody finds a file
             self.unleash(w, true);
-            self.events.push(Event::Toast(format!("{} has got out of the collar.", self.soc.p(w).given)));
+            let who = self.soc.p(w).given.clone();
+            self.toast(super::tidings::Tone::Warn, format!("{who} has got out of the collar."));
         }
     }
 

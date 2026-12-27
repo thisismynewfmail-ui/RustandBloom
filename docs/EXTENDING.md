@@ -36,6 +36,7 @@ Say, letters that people write to one another:
 | `llm/prompt.rs`, `llm/tools.rs` | what a model is told of it, and a tool to do it with |
 | `save.rs` | its books, with a default, and a line in the save test |
 | `life/estate.rs` | `re` for every person's number it keeps |
+| `life/tidings.rs` | if somebody can be seen doing it, a word for it in `about`; what the player is told goes through `toast` |
 | `bloom_godot/src/` | a `#[func]` to ask, in a file of its own |
 | `godot/scripts/` | something to look at |
 | `docs/systems/post.md` | a page |
@@ -120,8 +121,9 @@ ought to be told. Gossip, journals, news and the language model take it from the
 
 ### The player
 
-**A key.** A line in `COMMANDS` in `godot/scripts/prefs.gd` (it then appears in Settings and can be rebound), and
-`e.is_action("yours")` in `_input` in `godot/scripts/game.gd`, or `Input.is_action_just_pressed` in `godot/scripts/player.gd`.
+**A key.** A line in `COMMANDS` in `godot/scripts/prefs.gd`: it then appears in Settings and in the handbook, and can be
+rebound. If it opens a screen, a line in `KEYS` in `godot/scripts/game.gd` does the rest, and the same key shuts it again.
+Otherwise `e.is_action("yours")` in `_input` there, or `Input.is_action_just_pressed` in `godot/scripts/player.gd`.
 
 **A screen.** A script that `extends Screen`, with `begin`, `paint` and perhaps `finish` and `key`; its name in
 `SCREENS` in `godot/scripts/game.gd`; `game.open("name", {...})`. [Screens](systems/screens-and-bridge.md)
@@ -131,10 +133,19 @@ has the recipe, and [the interface](systems/interface.md) the kit and what the c
 began earlier get it when they come back.
 
 **A switch in F6:** [switches](systems/creative-and-switches.md).
-**A sound.** An arm in `make` in `sound.rs`, and its name in `Event::Sound { name: "yours", .. }`. A test fails if
-the simulation asks for one nobody has made. **A pictogram.** A line in `SHAPES` in `world/glyph.rs`. **A key, a frame,
-any piece of metal.** An arm in `sheets` in `world/plate.rs`, and its name in `KINDS`. Both are explained under
+
+**A sound.** An arm in `make` in `sound.rs`, and its name in `Event::Sound { name: "yours", .. }`. A test fails if the
+simulation asks for one nobody has made.
+
+**A line at the upper left, or a new sort of line.** `toast` with a `Tone`: [tidings](systems/tidings.md).
+
+**An icon.** Painted, a line in `EMBLEMS` in `world/emblem.rs`; flat, a line in `SHAPES` in `world/glyph.rs`. **A key, a
+frame, any piece of metal.** An arm in `sheets` in `world/plate.rs`, and its name in `KINDS`. **A card for something the
+body wants, a small plate for a state one is in, a key on a console, a mark on the maps.** All under
 [the interface](systems/interface.md).
+
+**Something in the handbook.** `PAGES` in `godot/scripts/ui/help.gd`. It is the one place where the game explains itself:
+whoever changes what a key does, what stops bleeding or how money is earned changes the line about it as well.
 
 ### The language model
 

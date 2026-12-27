@@ -529,6 +529,8 @@ pub fn meant(t: &str) -> Option<Ask> {
         _ if has(&["joke", "a goose", "funny"]) => Ask::Joke,
         _ if has(&["your money", "empty your pockets", "or else", "i'll kill you", "hand it over"]) => Ask::Threaten,
         _ if has(&["idiot", "fool", "stupid", "coward", "liar", "shut up"]) => Ask::Insult,
+        // ("what can I do for you" is no present)
+        _ if has(&["do for you", "get for you", "anything for you"]) => return None,
         _ if has(&["a gift", "a present", "for you", "brought you"]) => Ask::Gift,
         _ => return None,
     })

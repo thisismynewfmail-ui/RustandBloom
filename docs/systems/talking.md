@@ -1,8 +1,9 @@
 # Talking, touching, and the page it is all written on
 
-**Code:** what is said, `life/talk.rs` and `life/patter.rs`; what the hands do and what is going through
-their head, `life/face.rs`; with a model, [the language model](language-model.md); the window,
-`godot/scripts/ui/meet.gd`, built from [the same parts](interface.md) as every other.
+**Code:** what is said, `life/talk.rs` and `life/patter.rs`; what the hands do and what is going through their head,
+`life/face.rs`; with a model, [the language model](language-model.md); the window, `godot/scripts/ui/meet.gd`, built from
+[the same parts](interface.md) as every other; a word in passing, `godot/scripts/ui/say.gd`.
+**Seen in the game:** E on somebody; Y.
 
 ## The page
 
@@ -31,6 +32,18 @@ and only with somebody who is awake, unbound and not afraid. Whether they are gl
 from who they are and how things stand; if not, they step back and think less of you, and more so the
 second time.
 
+## In passing
+
+Y opens a line to write on, under what the others say, and the world goes on meanwhile. Whoever is under the crosshair
+hears it; or whoever one is speaking with already; or else the nearest in front of one who is awake. The end of the line
+says who that is.
+
+It is the same conversation as in the window, only without one: a `Parley`, opened, put and closed by the same functions
+of `BloomWorld` (`talk_open`, `talk_type`, `talk_close`). So it is on their page afterwards, a language model answers if
+there is one, and whatever comes of it comes of it. They stand still for it (`hold`), say their answer like anything else
+that is said, over their heads and at the left, and go about their business when nothing more comes. What cannot be done
+in passing, trading or taking a room, opens the window for it.
+
 ## Adding to it
 
 * **Something new to say:** a `Topic` variant, its lines in `pool`. A test looks for `{slots}` left
@@ -45,4 +58,4 @@ second time.
 
 ## Tests
 
-`cargo test -p bloom_core life::talk life::face`.
+`cargo test -p bloom_core -- life::talk life::face`.

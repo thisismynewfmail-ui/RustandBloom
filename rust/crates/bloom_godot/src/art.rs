@@ -8,7 +8,7 @@ use bloom_core::rng::Rng;
 use bloom_core::sound;
 use bloom_core::world::mesh;
 use bloom_core::world::scene;
-use bloom_core::world::{glyph, plate, seals};
+use bloom_core::world::{emblem, glyph, plate, seals};
 use godot::classes::audio_stream_wav::{Format, LoopMode};
 use godot::classes::{ArrayMesh, AudioStreamWav, Image, ImageTexture, MeshInstance3D, ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -34,6 +34,21 @@ impl BloomArt {
         conv::texture(&match how { 1 => glyph::stamp(&n, size), 2 => glyph::halo(&n, size), _ => glyph::draw(&n, size) }, false)
     }
 
+    /// A painted pictogram (`emblem.rs`). `tone` is for those that come in any colour.
+    #[func]
+    fn emblem(name: GString, size: i32, tone: Color) -> Gd<ImageTexture> {
+        let n = name.to_string();
+        if !emblem::known(&n) {
+            godot_error!("nobody has painted {n}");
+        }
+        conv::texture(&emblem::paint(&n, size.clamp(8, 512), (tone.r8() as u32) << 16 | (tone.g8() as u32) << 8 | tone.b8() as u32), false)
+    }
+
+    #[func]
+    fn has_emblem(name: GString) -> bool {
+        emblem::known(&name.to_string())
+    }
+
     /// What stands for a settlement on the map (`seals.rs`): its sort, size, realm, how well it is known (0..3), and
     /// whether anybody still lives there.
     #[func]
@@ -51,14 +66,15 @@ impl BloomArt {
 
     /// The frame of a window in the four strips it is drawn in, above, below, left and right, each
     /// with where it goes; and last, where the lamp in its side is (nothing if it has none).
+    /// `sign`: is there to be room for a pictogram above its title?
     #[func]
-    fn frame(w: f32, h: f32, t: f32, px: f32) -> VarArray {
+    fn frame(w: f32, h: f32, t: f32, px: f32, sign: bool) -> VarArray {
         let [l, up, r, dn, _] = plate::FRAME;
         let snap = |v: f32| (v * px).ceil() / px;
         let (l, up, r, dn) = (snap(l + 1.0), snap(up + 1.0), snap(r + 1.0), snap(dn + 1.0));
         let mut out = VarArray::new();
         for (x, y, pw, ph) in [(0.0, 0.0, w, up), (0.0, h - dn, w, dn), (0.0, up, l, h - up - dn), (w - r, up, r, h - up - dn)] {
-            let t = conv::texture(&plate::part("window", w, h, t, x, y, pw, ph, px), false);
+            let t = conv::texture(&plate::part(if sign { "signed" } else { "window" }, w, h, t, x, y, pw, ph, px), false);
             out.push(&varray![Rect2::new(Vector2::new(x, y), Vector2::new(pw, ph)), &t].to_variant());
         }
         out.push(&plate::lamp_slot(h, t).map_or(Variant::nil(), |(a, b)| Vector2::new(a, b).to_variant()));

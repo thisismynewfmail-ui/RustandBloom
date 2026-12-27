@@ -10,7 +10,8 @@ var hand := Node3D.new()
 var yaw := 0.0
 var pitch := 0.0
 var third := 0  # 0 one's own eyes, 1 from behind, 2 face to face
-var fly := false
+var fly := false  # from the overseer's toolbar: through anything, wherever one looks
+var aloft := false  # in creative mode: off the ground, and walls are walls
 var alive := false  # is there a body to move yet
 var hovering := false  # the eye has left the body for the gardener's
 var aimed := {}
@@ -24,6 +25,8 @@ var _face_cam := Camera3D.new()
 var _stride := 0.0
 var _lean := Vector2.ZERO
 var _raise := 0.0
+var _aside := 0.0  # how far from the middle one's face is, in the portrait
+var _hop := 1.0  # since the jump key was last pressed
 var _kick := 0.0
 var _land := 0.0
 var _aim_t := 0.0
@@ -62,7 +65,7 @@ func _ready() -> void:
 	cam.current = true
 	# a picture of how one is, and not of where: one's double stands in a room of its own, so
 	# that crouching, falling or lying in bed never take it out of the frame
-	portrait.size = Vector2i(256, 256)
+	portrait.size = Vector2i(224, 392)
 	portrait.transparent_bg = true
 	portrait.world_3d = studio
 	portrait.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -172,6 +175,13 @@ func _process(dt: float) -> void:
 	var wish := Vector3.ZERO
 	var jump := false
 	var run := false
+	_hop += dt
+	if free and me.get("creative", false) and Input.is_action_just_pressed("jump"):
+		if _hop < 0.32:
+			_take_off(me)
+		_hop = 0.0 if _hop >= 0.32 else 1.0
+	if aloft and (not me.get("creative", false) or me.get("chain", "") != "" or not up or not ride.is_empty()):
+		aloft = false
 	if not ride.is_empty():
 		_drive(dt, free)
 	elif free:
@@ -185,17 +195,26 @@ func _process(dt: float) -> void:
 			_low = Input.is_action_pressed("crouch")
 		elif Input.is_action_just_pressed("crouch"):
 			_low = not _low
+		if aloft:
+			_low = false
+			run = Input.is_action_pressed("sprint")
+			wish.y = Input.get_axis("crouch", "jump")
 	elif up:
 		wish = nudge
 	var drunk: float = me.get("drunk", 0.0)
 	if drunk > 0.2 and wish.length() > 0.1:
 		# the road moves about a bit
 		wish = wish.rotated(Vector3.UP, sin(Time.get_ticks_msec() * 0.0011) * drunk * 0.8)
-	var mode := 3 if fly else (2 if _low else (1 if run and me.get("wind", 1.0) > 0.04 else 0))
+	var mode := 2 if _low else (1 if run and me.get("wind", 1.0) > 0.04 else 0)
+	if fly or aloft:
+		mode = 3 if fly else (5 if run else 4)
 	move = world.player_move(dt, wish, jump, mode)
 	if move.is_empty():
 		return
+	if aloft and wish.y < 0.0 and move.get("ground", false):
+		aloft = false
 	_aboard(dt)
+	_ways = maxf(_ways - dt, 0.0) if not ride.is_empty() else 0.0
 	_feel(dt, me)
 	if not hovering:
 		_place_camera(dt, me)
@@ -217,15 +236,13 @@ func _process(dt: float) -> void:
 			_land = 0.05
 			if world.struggle():
 				game.hud.mode = ""
-	elif _ways > 0.0 and not ride.is_empty():
-		# what the keys are, for a moment
-		_ways -= dt
-		game.hud.mode = "%s to get off, %s to look on from behind" % [Prefs.hint("use"), Prefs.hint("chase")]
 	elif game.hud.mode != "":
 		game.hud.mode = ""
-	if free and not ride.is_empty():
+	# (with the pointer lent to one, a press is meant for the page)
+	var lent := Input.is_action_pressed("pointer")
+	if free and not lent and not ride.is_empty():
 		_seated()
-	elif free:
+	elif free and not lent:
 		_hands(dt)
 	else:
 		_stop_digging()
@@ -236,6 +253,15 @@ func _process(dt: float) -> void:
 	game.hud.hold = hold
 	game.hud.scoped = _raise > 0.8
 	game.hud.compass = -yaw
+
+
+## Off the ground, or back to it: the jump key, twice in a row.
+func _take_off(me: Dictionary) -> void:
+	if not aloft and me.get("chain", "") != "":
+		game.hud.toast("Not with %s on the other end of the chain." % me["chain"], "warn", "chained")
+		return
+	aloft = not aloft
+	game.sound("swish", 0.35)
 
 
 # ------------------------------------------------------------- in the saddle, on the box, at the oars
@@ -253,7 +279,7 @@ func _aboard(dt: float) -> void:
 		yaw = move["yaw"]
 		pitch = -0.05
 		_still_t = 9.0
-		_ways = 5.0
+		_ways = 9.0
 		_far = 0.0
 		_pace = move["vel"]
 		_bump = Vector3.ZERO
@@ -306,7 +332,7 @@ func _seated() -> void:
 		if Input.is_action_just_pressed("lantern"):
 			var s: String = world.player_lantern()
 			if s != "":
-				game.hud.toast(s, "cart")
+				game.hud.toast(s, "word", "cart")
 	# one hand is enough for a bun
 	if Input.is_action_just_pressed("alt") and _held().get("kind", "") in ["food", "medicine"]:
 		game.outcome(world.place(yaw))
@@ -438,10 +464,12 @@ func _dress(dt: float) -> void:
 	hand.rotation = Vector3(s.y * 0.9, -s.x * 0.9, -s.x * 0.6)
 	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true) and ride.is_empty()
 	if hold.has("bust"):
-		# always the same picture: from the top of the hat to the waist
+		# always the same picture: from the top of the hat to the waist, with the face in the
+		# middle of it, whichever leg one is standing on
 		var b: Vector2 = hold["bust"]
 		var span := (b.x - b.y) * 1.10
-		var mid := Vector3(0, (b.x + b.y) * 0.5, 0)
+		_aside = lerpf(_aside, float(hold.get("aside", 0.0)), 1.0 - exp(-dt * 6.0))
+		var mid := Vector3(_aside, (b.x + b.y) * 0.5, 0)
 		var d := span * 0.5 / tan(deg_to_rad(_face_cam.fov * 0.5))
 		_face_cam.global_transform = Transform3D(Basis.IDENTITY, mid + Vector3(sin(0.2) * d, 0.02 * d, -cos(0.2) * d)).looking_at(mid, Vector3.UP)
 		if Engine.get_process_frames() % 2 == 0:
@@ -475,18 +503,18 @@ func _hands(dt: float) -> void:
 			# the end of a chain is let go of, not thrown away
 			var s: String = world.chain_grip()
 			if s != "":
-				game.hud.toast(s, "rope")
+				game.hud.toast(s, "word", "chained")
 				game.sound("chain", 0.6)
 		else:
 			world.throw(Input.is_key_pressed(KEY_CTRL))
 			game.sound("swish", 0.4)
 	if Input.is_action_just_pressed("shape"):
 		if hold.get("gun", false):
-			if world.reload() < 0.0:
-				game.sound("click", 0.5)
+			reload()
 		else:
 			_form += -1 if Input.is_key_pressed(KEY_SHIFT) else 1
-			game.hud.toast("Cutting blocks as: %s" % world.set_form(_form), "hammer")
+			world.set_form(_form)
+			game.sound("tick", 0.4)
 	if Input.is_action_just_pressed("turn"):
 		_turn += PI * 0.25
 	# a chain in the hand: a tap jerks it, held down it is hauled in
@@ -555,13 +583,22 @@ func _hands(dt: float) -> void:
 			_use_t = -9.0
 
 
+## Fill the magazine, if there is anything to fill it with.
+func reload() -> void:
+	var secs: float = world.reload()
+	if secs < 0.0:
+		game.sound("click", 0.5)
+	else:
+		game.hud.loading(secs)
+
+
 ## Round a neck, or off it again: once for each press, never by holding on.
 func _collar(kind: String) -> void:
 	if kind != "person" or aimed.get("dist", 9.0) > 3.4:
 		if _tied():
 			game.outcome({"say": world.chain_grip()} if world.chained() == 0 else {})
 		else:
-			game.hud.toast("It wants a neck to go round. Come up close to somebody.", "rope")
+			game.hud.toast("It wants a neck to go round. Come up close to somebody.", "warn", "chained")
 		return
 	var d: Dictionary = world.place(0.0)
 	game.outcome(d)
@@ -600,7 +637,8 @@ func _stop_digging() -> void:
 
 func _mark() -> void:
 	var on: bool = aimed.get("kind", "") == "block" and not game.busy() and not hold.get("raised", false) and third < 2
-	_outline.visible = on
+	# (what can be used has corners of light round it, and wants no box as well)
+	_outline.visible = on and not Hud.framed(aimed)
 	_crack.visible = on and _digging
 	if on:
 		var c: Vector3i = aimed["cell"]

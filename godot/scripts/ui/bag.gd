@@ -1,11 +1,29 @@
 extends Screen
-## Pockets, clothes, whatever has been opened, and whatever can be made.
+## What one wears and carries, and what can be made of it. On the left the figure and its
+## clothes; in the middle a few squares to put things together in, the pack, and the belt; on the
+## right the recipes, or whatever chest or bench or mirror has been opened.
 
-## Where on the body, which side of the figure, how far down, and its sign.
+## Where on the body, and the sign for a place with nothing in it, four to a row.
 const WORN := [
-	["Hat", 0, 0, "hat"], ["Face", 0, 1, "mask"], ["Neck", 0, 2, "pendant"], ["Jacket", 0, 3, "jacket"], ["OuterTop", 0, 4, "shirt"], ["InnerTop", 0, 5, "vest"], ["Back", 0, 6, "pack"],
-	["Hands", 1, 0, "glove"], ["Waist", 1, 1, "belt"], ["OuterBottom", 1, 2, "trousers"], ["InnerBottom", 1, 3, "briefs"], ["FeetInner", 1, 4, "sock"], ["FeetOuter", 1, 5, "boot"],
+	["Hat", "hat"], ["Face", "mask"], ["Neck", "pendant"], ["Back", "pack"],
+	["Jacket", "jacket"], ["OuterTop", "shirt"], ["InnerTop", "vest"], ["Hands", "glove"],
+	["OuterBottom", "trousers"], ["InnerBottom", "briefs"], ["Waist", "belt"], ["FeetInner", "sock"],
+	["FeetOuter", "boot"],
 ]
+const NAMES := {"InnerTop": "Undershirt", "OuterTop": "Top", "InnerBottom": "Underwear", "OuterBottom": "Trousers or skirt", "FeetInner": "Socks", "FeetOuter": "Shoes"}
+const PAGES := [["Recipes", "plans"], ["Skills", "medal"], ["Body", "anatomy"]]
+const GRADES := ["", "Q1", "Q2", "Q3", "Q4", "Q5"]
+## The body on the page about it, part by part, on a field 60 wide and 100 high: head, trunk,
+## arms and legs, as `harm` counts them.
+const FIGURE := [
+	[[Vector2(-6, -46), Vector2(6, -46), Vector2(9, -43), Vector2(9, -34), Vector2(5, -29), Vector2(-5, -29), Vector2(-9, -34), Vector2(-9, -43)]],
+	[[Vector2(-12, -26), Vector2(12, -26), Vector2(14, -21), Vector2(11, -6), Vector2(-11, -6), Vector2(-14, -21)], [Vector2(-10, -4), Vector2(10, -4), Vector2(12, 5), Vector2(-12, 5)]],
+	[[Vector2(-15, -26), Vector2(-16, -20), Vector2(-17, -8), Vector2(-22, -8), Vector2(-21, -23)], [Vector2(-17, -6), Vector2(-16, 9), Vector2(-21, 9), Vector2(-22, -6)]],
+	[[Vector2(15, -26), Vector2(21, -23), Vector2(22, -8), Vector2(17, -8), Vector2(16, -20)], [Vector2(17, -6), Vector2(22, -6), Vector2(21, 9), Vector2(16, 9)]],
+	[[Vector2(-12, 7), Vector2(-1.5, 7), Vector2(-2, 24), Vector2(-10, 24)], [Vector2(-10, 26), Vector2(-2, 26), Vector2(-3, 45), Vector2(-9, 45)]],
+	[[Vector2(1.5, 7), Vector2(12, 7), Vector2(10, 24), Vector2(2, 24)], [Vector2(2, 26), Vector2(10, 26), Vector2(9, 45), Vector2(3, 45)]],
+]
+const PX := 49.0  # a place for one thing
 
 var box = null  # an open container
 var bench := -1
@@ -13,32 +31,41 @@ var bench_name := ""
 var grooming := false
 var doll: Mirror
 var turn := 0.0
-var cells := [null, null, null, null]
+var page := 0
+var find := ""
+var cells := [null, null, null, null]  # laid out by hand
 var recipes := []
-var pick := 0
+var pick := -1  # or the recipe that is laid out, by its number
 var making := -1.0
 var made := {}
-var only := false  # hide what cannot be made
+var place := {}  # the bench, and the business round it
 var _t := 0.0
 var _look := {}
-var place := {}  # the bench, and the business round it
 
 
 func begin(o: Dictionary) -> void:
+	keeps = "desk"
+	moves = true
 	box = o.get("box")
 	bench = o.get("bench", -1)
 	bench_name = o.get("name", "")
 	grooming = o.get("mirror", false)
-	doll = Mirror.new(Vector2i(436, 750))
+	page = clampi(int(o.get("page", 0)), 0, 2)
+	doll = Mirror.new(Vector2i(404, 474))
 	# (one's double, who stands up straight for it whatever one is doing oneself)
 	doll.world_3d = game.player.studio
 	add_child(doll)
 	refresh()
 
 
+func finish() -> void:
+	held = {}
+
+
 func refresh() -> void:
 	recipes = world.recipes(maxi(bench, 0))
-	recipes.sort_custom(func(a, b): return a["can"] and not b["can"])
+	# what can be made first, and the rest by name
+	recipes.sort_custom(func(a, b): return a["can"] if a["can"] != b["can"] else a["name"] < b["name"])
 	_look = world.person(1)
 	place = world.bench_info() if bench > 0 else {}
 	stale()
@@ -46,7 +73,7 @@ func refresh() -> void:
 
 func _process(dt: float) -> void:
 	super(dt)
-	doll.face(Vector3.ZERO, 0.0, 3.6, 0.86, 0.35 + turn, 30.0, dt)
+	doll.face(Vector3.ZERO, 0.0, 3.6, 0.86, 0.30 + turn, 30.0, dt)
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.5
@@ -55,76 +82,65 @@ func _process(dt: float) -> void:
 		making += dt
 		if int(making * 3.0) != int((making - dt) * 3.0):
 			game.sound("hammer" if bench > 0 else "tick", 0.4)
-		if making >= minf(made["secs"] * 0.4, 5.0):
+		if making >= _long():
 			making = -1.0
 			if world.make(made["index"]):
 				game.sound("pop", 0.7)
-				game.hud.toast("Made %s." % made["name"], "hammer")
+				game.hud.toast("Made %s." % made["name"], "gift", "toolbox")
 			refresh()
 
 
+## (How long the thing takes that is being made.)
+func _long() -> float:
+	return minf(made["secs"] * 0.4, 5.0)
+
+
 func paint() -> void:
-	dim(0.35)
-	var wide := 1290.0
-	var r := Rect2((size - Vector2(wide, 672)) * 0.5 + Vector2(0, 2), Vector2(wide, 672))
-	var q := sheet(r, _title(), "crate" if box != null else ("wrench" if bench > 0 else ("eye" if grooming else "bag")))
-	_clothes(Rect2(q.position, Vector2(432, q.size.y)))
-	var x := q.position.x + 452
-	var w := 389.0
-	UI.heading(self, Vector2(x, q.position.y), "Belt", w)
-	grid("me", Vector2(x, q.position.y + 27), 0, 9, 9, 40.55, _other())
-	UI.heading(self, Vector2(x, q.position.y + 84), "Inventory", w)
-	grid("me", Vector2(x, q.position.y + 111), 9, 27, 6, 62.4, _other())
-	for i in 3:
-		# three places in the rack that there is no room behind
-		UI.stud(self, Rect2(Vector2(x + (3 + i) * 65.4, q.position.y + 111 + 4 * 65.4), Vector2(62.4, 62.4)))
-	var me: Dictionary = game.hud.me
-	var b := Rect2(x, q.end.y - 152, w, 44)
-	UI.card(self, b, UI.CARD_LOW, UI.EDGE)
-	UI.beacon(self, b.position + Vector2(24, 22), "coin", 24, UI.AMBER, 0.4)
-	UI.text(self, b.position + Vector2(46, 27), "Coins", 16, UI.TEXT)
-	UI.lit(self, Vector2(b.end.x - 12, b.position.y + 29), "%.1f" % me.get("coins", 0.0), 22, UI.AMBER, "label", 2)
-	var tips := [["Shift-click", "sends it across"], ["Right-click", "takes half"], ["Click outside", "throws it away"]]
+	var r := middle(1140, 602)
+	sheet(r, _title(), _sign())
+	var p := r.position
+	_equip(Rect2(p + Vector2(22, 22), Vector2(214, 477)))
+	para(p + Vector2(22, 506), "Drag garments onto a slot, or double-click to wear them.", 214, 13, Color("4fa88e"))
+	_craft(Rect2(p + Vector2(248, 22), Vector2(212, 132)))
+	var tips := [["Shift-click", "moves a stack at once"], ["Right-drag", "takes half of it"], ["Double-click", "wears, reads or uses"], ["Drop outside", "throws it away"]]
 	for i in tips.size():
-		UI.text(self, Vector2(x + 2, q.end.y - 78 + i * 21), tips[i][0], 14, UI.GLOW, "label")
-		UI.text(self, Vector2(x + 118, q.end.y - 78 + i * 21), tips[i][1], 15, UI.DIM)
-	var right := Rect2(q.position.x + 862, q.position.y, q.size.x - 862, q.size.y)
+		var y := p.y + 95.0 + i * 18.4
+		UI.text(self, Vector2(p.x + 474, y), tips[i][0], 13, Color("3fd0a4"), "bold")
+		UI.text(self, Vector2(p.x + 478 + UI.width(tips[i][0], 13, "bold"), y), tips[i][1], 13, Color("5f9f8d"))
+	_pack(Rect2(p + Vector2(248, 164), Vector2(463, 238)))
+	if not place.is_empty():
+		_premises(Rect2(p + Vector2(248, 412), Vector2(463, r.size.y - 412 - 24)))
+	else:
+		_about(Rect2(p + Vector2(248, 416), Vector2(463, r.size.y - 416 - 30)))
+	var right := Rect2(p + Vector2(722, 22), Vector2(r.size.x - 722 - 70, r.size.y - 46))
 	if box != null:
 		_box(right)
 	elif grooming:
 		_groom(right)
 	else:
-		_craft(right)
+		_pages(right, r)
 
 
 func _title() -> String:
 	if box != null:
 		return world.box_name(box)
 	if bench > 0:
-		return bench_name.capitalize()
-	return "In the mirror" if grooming else "What you carry"
+		return bench_name
+	return "In the mirror" if grooming else "Inventory"
 
 
-func _other() -> Variant:
-	return box
+func _sign() -> String:
+	return "box" if box != null else ("plans" if bench > 0 else ("figure" if grooming else "toolbox"))
 
 
 # ------------------------------------------------------------- what one has on
 
-func _clothes(r: Rect2) -> void:
-	var f := Rect2(r.position + Vector2(70, 0), Vector2(292, r.size.y - 66))
-	draw_rect(f, Color("021712"))
-	for i in 12:
-		UI.hair(self, Rect2(f.position.x, f.position.y + 22 + i * 44.0, f.size.x, 1), Color(UI.GLOW, 0.06))
-	for i in 6:
-		UI.hair(self, Rect2(f.position.x + 24 + i * 48.0, f.position.y, 1, f.size.y), Color(UI.GLOW, 0.05))
-	var t := doll.get_texture()
-	var k := minf(f.size.x / t.get_width(), f.size.y / t.get_height())
-	var s := Vector2(t.get_width(), t.get_height()) * k
-	draw_texture_rect(t, Rect2(f.get_center() - s * 0.5, s), false)
-	UI.scan(self, f, 0.8)
-	UI.frame(self, f, UI.EDGE)
-	UI.brackets(self, f.grow(-6), UI.DIM, 16.0, 1.5)
+func _equip(r: Rect2) -> void:
+	var q := UI.panel(self, r, "Equip")
+	var f := UI.snap(Rect2(q.position, Vector2(202, 236)))
+	_blue(f)
+	draw_texture_rect(doll.get_texture(), f, false)
+	_lines(f)
 	hot("spin", f, Callable(), "Drag to turn")
 	if _down == "spin":
 		turn += (mouse.x - _down_at.x) * 0.01
@@ -132,33 +148,42 @@ func _clothes(r: Rect2) -> void:
 	var by := {}
 	for w in _look.get("wear", []):
 		by[w["slot"]] = w
-	for s0 in WORN:
-		var p := r.position + Vector2(2 if s0[1] == 0 else 370, 2 + s0[2] * 76)
-		var b := Rect2(p, Vector2(60, 60))
-		var id := "worn/" + String(s0[0])
-		var w: Dictionary = by.get(s0[0], {})
+	var at := Vector2(f.position.x + 1.0, f.end.y + 4.0)
+	var px := 48.75
+	for i in 16:
+		var b := Rect2(at + Vector2((i % 4) * (px + UI.GAP), (i / 4) * (px + UI.GAP)), Vector2(px, px))
+		if i >= WORN.size():
+			UI.stud(self, b)
+			continue
+		var slot: String = WORN[i][0]
+		var id := "worn/" + slot
+		var w: Dictionary = by.get(slot, {})
+		# whatever the cursor holds, where could it go?
+		var fits: bool = not held.is_empty() and held["item"]["kind"] == "clothing"
 		UI.slot(self, b, false, warm(id) > 0.3)
 		if w.has("item"):
-			UI.stack(self, b, w["item"], world, w["off"])
+			var it: Dictionary = w["item"].duplicate()
+			it["q"] = 1  # (how good it is stands beside it in letters)
+			UI.stack(self, b, it, world, w["off"])
+			UI.over(self, Vector2(b.position.x + 4.0, b.end.y - 5.0), GRADES[clampi(w["item"]["q"], 1, 5)], 10, Color("b4e08e"), "label")
 			if over == id:
-				_card = [w["item"], "Click to take it off." if not (s0[0] in ["InnerTop", "InnerBottom"]) else "It stays on."]
+				_card = [w["item"], "Click to take it off." if not (slot in ["InnerTop", "InnerBottom"]) else "It stays on."]
 		else:
-			UI.icon(self, b.get_center(), s0[3], 30, Color(UI.GLOW, 0.22))
-		# a wire from the slot to the figure
-		var from := Vector2(b.end.x + 2.0, b.get_center().y) if s0[1] == 0 else Vector2(b.position.x - 2.0, b.get_center().y)
-		UI.hair(self, Rect2(from.x - (0.0 if s0[1] == 0 else 6.0), from.y - 0.5, 6.0, 1.0), UI.EDGE)
-		hot(id, b, _wear.bind(String(s0[0])), _slot_name(s0[0]))
-	# what is wrong, under the figure
-	var hurts: PackedStringArray = _look.get("hurts", PackedStringArray())
-	var line := ", ".join(hurts) if hurts.size() > 0 else "Nothing wrong that a night's sleep would not mend."
-	var c := Rect2(r.position.x, r.end.y - 56, r.size.x, 56)
-	UI.card(self, c, UI.CARD_LOW if hurts.is_empty() else UI.WINE, UI.EDGE if hurts.is_empty() else UI.RED.darkened(0.4))
-	UI.icon(self, c.position + Vector2(24, 28), "bandage", 24, UI.GLOW if hurts.is_empty() else UI.RED)
-	para(c.position + Vector2(46, 2 if line.length() > 58 else 12), line, c.size.x - 58, 15, UI.TEXT if hurts.is_empty() else Color("ffc2cc"), 2)
+			UI.icon(self, b.get_center(), WORN[i][1], 29.0, Color("0c7a5c") if not fits else Color(UI.GLOW, 0.5 + 0.2 * sin(age * 6.0)))
+		hot(id, b, _wear.bind(slot), NAMES.get(slot, slot) if not w.has("item") else "")
 
 
-func _slot_name(s: String) -> String:
-	return {"InnerTop": "Undershirt", "OuterTop": "Top", "InnerBottom": "Underwear", "OuterBottom": "Trousers or skirt", "FeetInner": "Socks", "FeetOuter": "Shoes"}.get(s, s)
+## The blue behind a figure on a screen, and the lines over it.
+func _blue(f: Rect2) -> void:
+	UI.ramp(self, f, Color("3f719c"), Color("234766"))
+
+
+func _lines(f: Rect2) -> void:
+	var y := f.position.y + 1.0
+	while y < f.end.y:
+		UI.hair(self, Rect2(f.position.x, y, f.size.x, 1.0), Color(0.0, 0.05, 0.12, 0.17))
+		y += 3.0
+	UI.frame(self, f, Color(0.02, 0.07, 0.10, 0.9), 1.0)
 
 
 func _wear(slot: String) -> void:
@@ -172,115 +197,121 @@ func _wear(slot: String) -> void:
 	refresh()
 
 
-# ------------------------------------------------------------- making
+## Pressed twice: eaten, read, put on, or taken in the hand.
+func twice(id: String) -> bool:
+	if not id.begins_with("me/"):
+		return false
+	var i := int(id.get_slice("/", 1))
+	# (the first press has picked it up)
+	held = {}
+	var d: Dictionary = world.use_from(i)
+	if d.has("wear"):
+		if world.wear(1, "", i):
+			game.sound("leaves", 0.5)
+	elif d.has("hand"):
+		game.sound("tick", 0.5)
+	else:
+		game.outcome(d)
+	refresh()
+	return true
+
+
+# ------------------------------------------------------------- the pack
+
+func _pack(r: Rect2) -> void:
+	UI.panel(self, r, "Pack")
+	var s := Rect2(r.position + Vector2(72, 4), Vector2(236, 18))
+	UI.ramp(self, s, Color("00503c"), Color("003d2e"))
+	UI.hair(self, Rect2(s.position, Vector2(s.size.x, 1)), Color("001c15"))
+	draw_polyline([s.position + Vector2(8, 5), s.position + Vector2(12, 9), s.position + Vector2(8, 13)], UI.DIM, 1.6, true)
+	var weight := 0.0
+	var n := 0
+	for x in things("me"):
+		if x is Dictionary:
+			weight += x["weight"]
+			n += 1
+	UI.text(self, s.position + Vector2(19, 13.6), "What you carry: %d of 36, %.1f kg" % [n, weight], 13, Color("2fae88"), "label", 0, 212.0)
+	UI.text(self, Vector2(r.position.x + 374, r.position.y + 18), "¤%.2f" % game.hud.me.get("coins", 0.0), 14, Color("e8a33c"), "label", 2, 62.0)
+	var k := Rect2(r.end.x - 81, r.position.y + 2, 73, 22)
+	UI.plate(self, "gkey_hot" if warm("sort") > 0.4 else "gkey", k)
+	UI.emblem(self, k.position + Vector2(18, 11), "sort", 14.0)
+	UI.text(self, k.position + Vector2(31, 15.6), "SORT", 13, UI.TEXT, "label")
+	hot("sort", k, func(): world.tidy(); held = {}; refresh(), "Like with like, and stacks poured together")
+	var g := r.position + Vector2(7, 27)
+	grid("me", g, 9, 27, 9, PX - 0.95, box)
+	var b := g + Vector2(0, 3 * (PX + 1.05) + 7.0)
+	grid("me", b, 0, 9, 9, PX - 0.95, box)
+	for i in 9:
+		UI.text(self, b + Vector2(i * (PX + 1.05) + 3.0, 10.5), str(i + 1), 10, Color("2aa583"), "label")
+
+
+# ------------------------------------------------------------- putting things together
+
+func _picked() -> Dictionary:
+	for c in recipes:
+		if c["index"] == pick:
+			return c
+	return {}
+
 
 func _craft(r: Rect2) -> void:
-	var top := r.position.y
-	if bench <= 0:
-		UI.heading(self, r.position, "By hand", r.size.x)
-		var got := []
-		for i in 4:
-			var b := Rect2(r.position + Vector2(2 + (i % 2) * 65, 29 + (i / 2) * 65), Vector2(62, 62))
-			var id := "lap/%d" % i
-			UI.slot(self, b, false, warm(id) > 0.3)
+	UI.panel(self, r, bench_name if bench > 0 else "Craft")
+	var c := _picked()
+	var got := []
+	for i in 4:
+		var b := Rect2(r.position + Vector2(7 + (i % 2) * (PX + 1.0), 27 + (i / 2) * (PX + 1.0)), Vector2(PX - 1.0, PX - 1.0))
+		var id := "lap/%d" % i
+		UI.slot(self, b, false, warm(id) > 0.3)
+		if not c.is_empty():
+			# a recipe laid out: what goes into it, and how much of that there is
+			if i < c["need"].size():
+				var n: Dictionary = c["need"][i]
+				var enough: bool = n["have"] >= n["n"]
+				var t: Texture2D = world.icon(n["id"], 0)
+				if t:
+					draw_texture_rect(t, b.grow(-4.0), false, Color(1, 1, 1, 0.85 if enough else 0.35))
+				UI.over(self, b.end - Vector2(3, 4), "%d/%d" % [mini(n["have"], 99), n["n"]], 11, Color("c8ffec") if enough else UI.RED, "label", 2)
+				hot(id, b, func(): pick = -1, n["name"])
+			else:
+				hot(id, b, func(): pick = -1)
+		else:
 			UI.stack(self, b, cells[i], world)
 			got.append(cells[i])
-			hot(id, b, _lay.bind(i, 1), "", _lay.bind(i, -1))
+			if bench <= 0:
+				hot(id, b, _lay.bind(i, 1), "", _lay.bind(i, -1))
+	if c.is_empty() and bench <= 0:
 		var k: int = world.lap(got)
-		UI.icon(self, r.position + Vector2(168, 93), "arrow", 34, UI.GLOW if k >= 0 else UI.FAINT)
-		var out := Rect2(r.position + Vector2(208, 55), Vector2(76, 76))
-		UI.slot(self, out, k >= 0, warm("lap/out") > 0.3)
-		if k >= 0:
-			for c in recipes:
-				if c["index"] == k:
-					UI.stack(self, out, {"id": c["id"], "n": c["n"], "max": 99, "q": 1}, world)
-					hot("lap/out", out, _make.bind(c), "Make %s" % c["name"])
-		top += 172
-	elif not place.is_empty():
-		top += _premises(r)
-	var h := r.end.y - top - 128
-	toggle("only", Rect2(r.position.x, top - 4, r.size.x, 26), "Only what I can make", only, func(v): only = v)
-	var v := recipes.filter(func(c): return c["can"] or not only)
-	pick = clampi(pick, 0, maxi(v.size() - 1, 0))
-	rows("recipes", Rect2(r.position.x, top + 30, r.size.x, h - 30), v.size(), 42.0, func(i: int, b: Rect2):
-		var c: Dictionary = v[i]
-		var id := "r%d" % i
-		UI.row(self, b, i, i == pick, warm(id) > 0.3)
-		var t: Texture2D = world.icon(c["id"], 0)
-		if t:
-			draw_texture_rect(t, Rect2(b.position + Vector2(8, 3), Vector2(36, 36)), false, Color(1, 1, 1, 1.0 if c["can"] else 0.4))
-		UI.text(self, b.position + Vector2(52, 27), "%s%s" % [String(c["name"]).capitalize(), "  x%d" % c["n"] if c["n"] > 1 else ""], 16, (UI.GLOW if i == pick else UI.TEXT) if c["can"] else UI.DIM.darkened(0.2), "text", 0, b.size.x - 84)
-		if c["can"]:
-			UI.icon(self, Vector2(b.end.x - 15, b.get_center().y), "check", 13, UI.GLOW)
-		hot(id, b, func(): pick = i))
-	if v.is_empty():
-		para(Vector2(r.position.x, top + 34), "Nothing here can be made from what you carry." if only else "This bench wants a trade you have not learned.", r.size.x, 16, UI.DIM)
-		return
-	var c: Dictionary = v[pick]
-	var y := r.end.y - 92
-	var x := r.position.x
-	var each := minf(80.0, r.size.x / maxi(c["need"].size(), 1))
-	for n in c["need"]:
-		var enough: bool = n["have"] >= n["n"]
-		var b := Rect2(x + 1, y, each - 4, 34)
-		UI.card(self, b, UI.CARD if enough else UI.WINE)
-		var t: Texture2D = world.icon(n["id"], 0)
-		if t:
-			draw_texture_rect(t, Rect2(b.position + Vector2(2, 2), Vector2(30, 30)), false)
-		UI.text(self, Vector2(b.position.x + 34, y + 22), "%d/%d" % [n["have"], n["n"]], 14, UI.GLOW if enough else UI.RED, "label", 0, each - 38)
-		if b.has_point(mouse):
-			_tip = n.get("name", "")
-		x += each
+		for x in recipes:
+			if x["index"] == k and k >= 0:
+				c = x
+	var ready_: bool = not c.is_empty() and c["can"]
+	var m := r.position + Vector2(130.0, 78.0)
+	draw_polyline([m + Vector2(-5, -10), m + Vector2(4, 0), m + Vector2(-5, 10)], Color(0, 0.05, 0.04, 0.9), 6.0, true)
+	draw_polyline([m + Vector2(-5, -10), m + Vector2(4, 0), m + Vector2(-5, 10)], UI.GLOW if ready_ else UI.DIM, 3.2, true)
+	var out := Rect2(r.position + Vector2(155, 52), Vector2(PX - 1.0, PX - 1.0))
+	UI.slot(self, out, ready_ and making < 0.0, warm("lap/out") > 0.3)
 	if making >= 0.0:
-		UI.bar(self, Rect2(r.position.x, r.end.y - 42, r.size.x, 32), making / minf(made["secs"] * 0.4, 5.0), "amber")
-	else:
-		button("make", Rect2(r.position.x, r.end.y - 48, r.size.x, 48), "Make it", _make.bind(c), {"icon": "hammer", "off": not c["can"], "tone": "amber", "size": 19})
+		var a := clampf(making / _long(), 0.0, 1.0)
+		UI.ramp(self, Rect2(out.position.x, out.end.y - out.size.y * a, out.size.x, out.size.y * a), Color("ffb84a"), Color("a8560c"))
+		_result(out, made, 0.7)
+	elif not c.is_empty():
+		_result(out, c, 1.0 if ready_ else 0.35)
+		if ready_:
+			hot("lap/out", out, _make.bind(c), "Make %s" % c["name"])
+	var word := "Making it" if making >= 0.0 else ("Make it" if ready_ else ("Not enough" if not c.is_empty() else ""))
+	UI.text(self, Vector2(out.get_center().x, out.end.y + 15.0), word, 11, UI.AMBER if making >= 0.0 else UI.SILVER, "label", 1)
 
 
-## Whose bench it is, how good it is, and how trade goes. Returns the height it took.
-func _premises(r: Rect2) -> float:
-	var y := r.position.y
-	UI.heading(self, Vector2(r.position.x, y), "A %s bench" % place["grade"], r.size.x)
-	y += 26
-	if place["top"]:
-		UI.text(self, Vector2(r.position.x, y + 14), "There is nothing left to improve on it.", 14, UI.DIM)
-	else:
-		var can := true
-		var x := r.position.x
-		for n in place["need"]:
-			var enough: bool = n["have"] >= n["n"]
-			can = can and enough
-			var b := Rect2(x, y - 3, 62, 28)
-			UI.card(self, b, UI.CARD if enough else UI.WINE)
-			var t: Texture2D = world.icon(n["id"], 0)
-			if t:
-				draw_texture_rect(t, Rect2(b.position + Vector2(2, 2), Vector2(24, 24)), false)
-			UI.text(self, Vector2(b.position.x + 27, b.position.y + 19), "%d/%d" % [n["have"], n["n"]], 12, UI.GLOW if enough else UI.RED, "label", 0, 34)
-			if b.has_point(mouse):
-				_tip = n["name"]
-			x += 66
-		button("better", Rect2(r.end.x - 40, y - 5, 40, 32), "", func():
-			var e: String = world.improve_bench()
-			game.hud.toast(e if e != "" else "That will make better work.", "hammer")
-			refresh(), {"icon": "up2", "off": not can, "tip": "Improve the bench"})
-	y += 34
-	if not place.has("room"):
-		return 66.0
-	var b := Rect2(r.position.x, y, r.size.x, 108)
-	UI.card(self, b, UI.CARD_LOW, UI.EDGE)
-	UI.lit(self, b.position + Vector2(10, 21), place["name"], 16, UI.GLOW, "label", 0, r.size.x - 20)
-	UI.text(self, b.position + Vector2(10, 42), "%.0f coins in the till, %d on the shelves" % [place["till"], place["stock"]], 14, UI.TEXT)
-	var who := ", ".join(place["hands"])
-	UI.text(self, b.position + Vector2(10, 61), who if who != "" else ("Wants a %s: ask somebody" % place["want"] if place["want"] != "" else "Nobody works here"), 14, UI.DIM, "text", 0, r.size.x - 20)
-	var id: int = place["room"]
-	var w := (r.size.x - 28.0) / 3.0
-	button("shelf", Rect2(b.position.x + 8, b.end.y - 36, w, 29), "Shelves", func(): box = place["box"]; stale(), {"size": 13})
-	button("in", Rect2(b.position.x + 14 + w, b.end.y - 36, w, 29), "Put in 20", func(): world.till(id, 20.0); refresh(), {"size": 13, "tip": "Flour has to be bought before bread can be sold"})
-	button("out", Rect2(b.position.x + 20 + w * 2.0, b.end.y - 36, w, 29), "Take all", func(): world.till(id, -1e9); game.sound("coin", 0.7); refresh(), {"size": 13})
-	return 66.0 + 118.0
+func _result(b: Rect2, c: Dictionary, a: float) -> void:
+	var t: Texture2D = world.icon(c["id"], 0)
+	if t:
+		draw_texture_rect(t, b.grow(-4.0), false, Color(1, 1, 1, a))
+	if c["n"] > 1:
+		UI.over(self, b.end - Vector2(4, 5), str(c["n"]), 13, Color("f4fffb"), "label", 2)
 
 
 func _lay(i: int, n: int) -> void:
+	pick = -1
 	if held.is_empty():
 		if n < 0 and cells[i]:
 			cells[i]["n"] -= 1
@@ -303,19 +334,261 @@ func _make(c: Dictionary) -> void:
 		making = 0.0
 
 
+# ------------------------------------------------------------- the pages on the right
+
+func _pages(r: Rect2, whole: Rect2) -> void:
+	tabs("page", Rect2(r.position + Vector2(0, 5), Vector2(r.size.x, 34)), PAGES, page, func(i): page = i)
+	var q := Rect2(r.position + Vector2(0, 47), r.size - Vector2(0, 47))
+	match page:
+		0: _recipes(q, whole)
+		1: _skills(q)
+		2: _body(q)
+
+
+func _recipes(r: Rect2, whole: Rect2) -> void:
+	var f := Rect2(r.position, Vector2(r.size.x, 32))
+	draw_rect(f, UI.BLACK)
+	UI.frame(self, f, Color("3f4a4c") if not typing() else UI.EDGE, 1.0)
+	field("find", f, find, func(t): find = t; roll_to("recipes", 0), "Search hand recipes..." if bench <= 0 else "Search what this bench makes...", false, Callable(), {"bare": true, "size": 15})
+	var v := recipes
+	if find != "":
+		var w := find.to_lower()
+		v = recipes.filter(func(c): return String(c["name"]).to_lower().contains(w) or c["need"].any(func(n): return String(n["name"]).to_lower().contains(w)))
+	var list := Rect2(r.position + Vector2(0, 38), r.size - Vector2(0, 38))
+	if v.is_empty():
+		para(list.position + Vector2(4, 6), "Nothing like that can be made here." if find != "" else "This bench wants a trade you have not learned.", r.size.x - 8, 15, UI.DIM)
+		return
+	rows("recipes", list, v.size(), 43.4, _recipe.bind(v), false)
+	pager("recipes", whole)
+
+
+func _recipe(i: int, b: Rect2, v: Array) -> void:
+	var c: Dictionary = v[i]
+	var id := "r%d" % i
+	var can: bool = c["can"]
+	var on: bool = c["index"] == pick
+	var hover := warm(id) > 0.3
+	b = UI.snap(Rect2(b.position, b.size - Vector2(0, 4.0)))
+	draw_rect(b, (Color("005c46") if on or hover else Color("002e24")) if can else (Color("00281f") if on or hover else Color("001711")))
+	if on:
+		UI.frame(self, b, UI.GLOW if can else UI.DIM, 1.0)
+	var q := Rect2(b.position + Vector2(4, 4.7), Vector2(30, 30))
+	draw_rect(q, UI.BLACK)
+	UI.frame(self, q, Color("0a4a3a") if can else Color("05281f"), 1.0)
+	var t: Texture2D = world.icon(c["id"], 0)
+	if t:
+		draw_texture_rect(t, q.grow(-2.0), false, Color(1, 1, 1, 1.0 if can else 0.55))
+	UI.text(self, b.position + Vector2(43, 16.4), "%s%s" % [UI.titled(c["name"]), " ×%d" % c["n"] if c["n"] > 1 else ""], 15, Color("2fe0ae") if can else Color("4b8674"), "label", 0, b.size.x - 52.0)
+	# what goes into it: in red whatever there is not enough of
+	var x := b.position.x + 43.0
+	for k in c["need"].size():
+		var n: Dictionary = c["need"][k]
+		var s := "%d %s%s" % [n["n"], UI.titled(n["name"]), ", " if k < c["need"].size() - 1 else ""]
+		var w := UI.width(s, 13)
+		if x + w > b.end.x - 6.0:
+			UI.text(self, Vector2(x, b.position.y + 32.6), "...", 13, UI.DIM)
+			break
+		UI.text(self, Vector2(x, b.position.y + 32.6), s, 13, Color("8fcdb8") if n["have"] >= n["n"] else Color("e8687e"))
+		x += w
+	hot(id, b, _choose.bind(c), "" if can else "What is red is missing")
+
+
+## Lay a recipe out; pressed again, make it.
+func _choose(c: Dictionary) -> void:
+	if pick == c["index"]:
+		_make(c)
+		return
+	pick = c["index"]
+	cells = [null, null, null, null]
+
+
+const SKILL_SIGNS := {
+	"craft": "toolbox", "metalwork": "cog", "cooking": "food", "farming": "wild", "medicine": "medkit", "trade": "coin", "talk": "talk", "fighting": "foes", "marksmanship": "pistol", "stealth": "hidden", "science": "tube", "art": "spark",
+	"building": "bricks", "animals": "paw", "faith": "purpose", "endurance": "suit",
+}
+
+func _skills(r: Rect2) -> void:
+	var v: Array = _look.get("skills", [])
+	var y := r.position.y
+	var h := minf((r.size.y - 34.0) / maxi(v.size(), 1), 33.0)
+	for i in v.size():
+		var b := UI.snap(Rect2(r.position.x, y, r.size.x, h - 2.0))
+		var m := b.get_center().y
+		draw_rect(b, Color("002e24") if i % 2 == 0 else Color("00231b"))
+		var name: String = v[i]["name"]
+		UI.emblem(self, Vector2(b.position.x + 17, m), SKILL_SIGNS.get(name.to_lower(), "medal"), 18.0)
+		UI.text(self, Vector2(b.position.x + 35, m + 5.0), name.capitalize(), 14, Color("2fe0ae"), "label", 0, 112.0)
+		var x: float = clampf(v[i]["v"], 0.0, 1.0) * clampf((age - 0.05 - i * 0.02) / 0.35, 0.0, 1.0)
+		UI.bar(self, Rect2(b.position.x + 150, m - 7.0, b.size.x - 200, 14), x, "green")
+		UI.text(self, Vector2(b.end.x - 8, m + 5.0), str(roundi(v[i]["v"] * 100.0)), 14, UI.TEXT, "label", 2)
+		y += h
+	UI.text(self, Vector2(r.position.x + 2, r.end.y - 14.0), "Doing a thing is how one gets better at it.", 14, UI.DIM)
+
+
+func _body(r: Rect2) -> void:
+	var me: Dictionary = game.hud.me
+	if me.is_empty():
+		return
+	var f := UI.snap(Rect2(r.position, Vector2(132, 214)))
+	draw_rect(f, Color("02120e"))
+	for i in 11:
+		UI.hair(self, Rect2(f.position.x, f.position.y + 10 + i * 20.0, f.size.x, 1), Color(UI.GLOW, 0.06))
+	for i in 6:
+		UI.hair(self, Rect2(f.position.x + 16 + i * 20.0, f.position.y, 1, f.size.y), Color(UI.GLOW, 0.05))
+	_figure(f.get_center() + Vector2(0, 2), me)
+	var sweep := fposmod(age * 0.42, 1.35)
+	if sweep < 1.0:
+		UI.hair(self, Rect2(f.position.x, f.position.y + f.size.y * sweep, f.size.x, 1.2), Color(UI.GLOW, 0.45))
+	UI.frame(self, f, UI.EDGE, 1.0)
+	var x := f.end.x + 10.0
+	var w := r.end.x - x
+	var y := r.position.y
+	for v: Array in [["Health", me["health"], ""], ["Blood", clampf((me["blood"] - 0.35) / 0.65, 0.0, 1.0), ""], ["Breath", me["wind"], ""], ["Wits", me["wits"], ""], ["Pain", 1.0 - me["pain"], "%d%%" % roundi(me["pain"] * 100.0)], ["Warmth", 1.0 - clampf(absf(me["heat"] - 37.0) / 3.0, 0.0, 1.0), "%.1f°" % me["heat"]]]:
+		UI.text(self, Vector2(x, y + 17), v[0], 14, UI.TEXT, "label")
+		UI.bar(self, Rect2(x + 62, y + 4, w - 112, 16), v[1], UI.tone(v[1]))
+		UI.text(self, Vector2(r.end.x - 2, y + 17), v[2] if v[2] != "" else str(roundi(v[1] * 100.0)), 13, UI.mood(v[1]), "label", 2)
+		y += 28.0
+	UI.text(self, Vector2(x, y + 18), "Mostly you feel %s." % _feeling(me["mood"]), 14, UI.DIM)
+	# what is wrong, line by line
+	y = f.end.y + 12.0
+	y += UI.heading(self, Vector2(r.position.x, y), "What is wrong", r.size.x)
+	var hurts: PackedStringArray = _look.get("hurts", PackedStringArray())
+	if hurts.is_empty():
+		para(Vector2(r.position.x + 2, y - 6), "Nothing that a night's sleep would not mend.", r.size.x - 4, 15, UI.TEXT)
+		return
+	for i in hurts.size():
+		if y + 28.0 > r.end.y:
+			UI.text(self, Vector2(r.position.x + 6, y + 14), "and %d more" % (hurts.size() - i), 14, UI.DIM)
+			break
+		var b := UI.snap(Rect2(r.position.x, y, r.size.x, 26))
+		draw_rect(b, Color("3a0616"))
+		UI.hair(self, Rect2(b.position, Vector2(3, b.size.y)), UI.RED)
+		UI.emblem(self, b.position + Vector2(17, 13), "bleeding", 16.0)
+		UI.text(self, b.position + Vector2(32, 18), sentence(hurts[i]), 14, Color("ffc2cc"), "text", 0, b.size.x - 40.0)
+		y += 29.0
+
+
+static func _feeling(s: String) -> String:
+	return {"joy": "cheerful", "sadness": "sad", "anger": "angry", "fear": "afraid", "boredom": "bored", "shame": "ashamed", "pain": "how much it hurts", "love": "fond of somebody", "pride": "proud", "grief": "grief", "surprise": "surprised", "disgust": "disgusted"}.get(s, s if s != "" else "nothing much")
+
+
+## The body as a scanner sees it: green where it is whole, then amber, then red.
+func _figure(c: Vector2, me: Dictionary) -> void:
+	var h: Array = me.get("harm", [0, 0, 0, 0, 0, 0])
+	for i in FIGURE.size():
+		# (it faces one: the left arm is the one at the right)
+		var v := float(h[[0, 1, 3, 2, 5, 4][i]])
+		var col := UI.GLOW.lerp(UI.AMBER, clampf(v * 3.0, 0.0, 1.0)).lerp(UI.RED, clampf(v * 1.8 - 0.3, 0.0, 1.0))
+		var blink := 1.0 if v < 0.55 else 0.65 + 0.35 * sin(age * 8.0)
+		for q in FIGURE[i]:
+			var p := PackedVector2Array()
+			for a in q:
+				p.append(c + a * 2.05)
+			draw_colored_polygon(p, Color(col, (0.28 + 0.25 * clampf(v * 2.0, 0.0, 1.0)) * blink))
+			p.append(p[0])
+			draw_polyline(p, Color(col, 0.95 * blink), 1.5, true)
+	draw_circle(c + Vector2(6.0, -34.0), 2.4 + 1.6 * pow(absf(sin(age * 3.4)), 6.0), Color(UI.RED, 0.9), true, -1, true)
+
+
+# ------------------------------------------------------------- under the pack
+
+## Whatever the pointer is on, in a few words more than fit on a card.
+func _about(r: Rect2) -> void:
+	var c := _picked()
+	if c.is_empty():
+		return
+	UI.card(self, r, UI.CARD_LOW, UI.EDGE)
+	var q := Rect2(r.position + Vector2(10, 10), Vector2(64, 64))
+	draw_rect(q, UI.BLACK)
+	var t: Texture2D = world.icon(c["id"], 0)
+	if t:
+		UI.aura(self, q)
+		draw_texture_rect(t, q.grow(-4.0), false)
+	UI.lit(self, r.position + Vector2(86, 28), "%s%s" % [UI.titled(c["name"]), " ×%d" % c["n"] if c["n"] > 1 else ""], 17, UI.GLOW, "label", 0, r.size.x - 240)
+	UI.text(self, r.position + Vector2(86, 49), "Practises %s. Takes %s." % [c.get("skill", "craft"), "a moment" if c["secs"] < 5.0 else ("a little while" if c["secs"] < 12.0 else "some time")], 14, UI.DIM)
+	if making >= 0.0:
+		UI.bar(self, Rect2(r.position + Vector2(86, 58), Vector2(r.size.x - 240, 16)), making / _long(), "amber")
+	button("make", Rect2(r.end.x - 142, r.position.y + 12, 132, 44), "Make it", _make.bind(c), {"emblem": "toolbox", "off": not c["can"] or making >= 0.0, "size": 16})
+	var y := r.position.y + 84.0
+	for n in c["need"]:
+		var enough: bool = n["have"] >= n["n"]
+		if y + 20.0 > r.end.y:
+			break
+		UI.emblem(self, Vector2(r.position.x + 20, y + 9), "tick" if enough else "warn", 14.0)
+		UI.text(self, Vector2(r.position.x + 34, y + 14), "%d %s, and you have %d" % [n["n"], n["name"], n["have"]], 14, UI.TEXT if enough else Color("e8687e"), "text", 0, r.size.x - 44)
+		y += 20.0
+
+
+## Whose bench it is, how good it is, and how trade goes.
+func _premises(r: Rect2) -> void:
+	var c := _picked()
+	if not c.is_empty():
+		_about(r)
+		return
+	var q := UI.panel(self, r, "%s bench" % place["grade"])
+	draw_rect(q, UI.BLACK)
+	var x := q.position.x + 8.0
+	var y := q.position.y + 6.0
+	if place["top"]:
+		UI.text(self, Vector2(x, y + 15), "There is nothing left to improve on it.", 14, UI.DIM)
+	else:
+		UI.text(self, Vector2(x, y + 18), "To better it:", 14, UI.DIM)
+		x += 80.0
+		var can := true
+		for n in place["need"]:
+			var enough: bool = n["have"] >= n["n"]
+			can = can and enough
+			var b := Rect2(x, y, 66, 28)
+			UI.card(self, b, UI.CARD if enough else UI.WINE)
+			var t: Texture2D = world.icon(n["id"], 0)
+			if t:
+				draw_texture_rect(t, Rect2(b.position + Vector2(2, 2), Vector2(24, 24)), false)
+			UI.text(self, Vector2(b.position.x + 28, b.position.y + 19), "%d/%d" % [n["have"], n["n"]], 12, UI.GLOW if enough else UI.RED, "label", 0, 36)
+			if b.has_point(mouse):
+				_tip = n["name"]
+			x += 70
+		button("better", Rect2(q.end.x - 106, y - 1, 98, 30), "Improve", func():
+			var e: String = world.improve_bench()
+			if e != "":
+				game.hud.toast(e, "warn")
+			else:
+				game.hud.toast("That will make better work.", "word", "toolbox")
+			refresh(), {"off": not can, "size": 13, "icon": "up2"})
+	if not place.has("room"):
+		return
+	y += 38.0
+	x = q.position.x + 8.0
+	UI.hair(self, Rect2(q.position.x, y - 4.0, q.size.x, 1.0), UI.FAINT)
+	UI.lit(self, Vector2(x, y + 15), place["name"], 16, UI.GLOW, "label", 0, 200)
+	UI.text(self, Vector2(q.end.x - 8, y + 15), "¤%.2f in the till, %d on the shelves" % [place["till"], place["stock"]], 13, UI.TEXT, "text", 2)
+	var who := ", ".join(place["hands"])
+	UI.text(self, Vector2(x, y + 34), who if who != "" else ("Wants a %s: ask somebody" % place["want"] if place["want"] != "" else "Nobody works here"), 14, UI.DIM, "text", 0, q.size.x - 16)
+	var id: int = place["room"]
+	var w := (q.size.x - 28.0) / 3.0
+	y = minf(y + 44.0, q.end.y - 34.0)
+	button("shelf", Rect2(x, y, w, 28), "Shelves", func(): box = place["box"]; stale(), {"size": 13, "emblem": "box"})
+	button("in", Rect2(x + 6 + w, y, w, 28), "Put in 20", func(): world.till(id, 20.0); refresh(), {"size": 13, "emblem": "coin", "tip": "Flour has to be bought before bread can be sold"})
+	button("out", Rect2(x + 12 + w * 2.0, y, w, 28), "Take all", func(): world.till(id, -1e9); game.sound("coin", 0.7); refresh(), {"size": 13, "emblem": "jar2"})
+
+
 # ------------------------------------------------------------- somebody else's shelves
 
 func _box(r: Rect2) -> void:
 	var v := things(box)
-	UI.heading(self, r.position, world.box_name(box), r.size.x)
-	var px := (r.size.x - 4.0) / 5.0 - UI.GAP
-	var n := mini(v.size(), 35)
-	grid(box, r.position + Vector2(2, 29), 0, n, 5, px, "me")
-	for i in range(n, ceili(n / 5.0) * 5):
-		UI.stud(self, Rect2(r.position + Vector2(2, 29) + Vector2(i % 5, i / 5) * (px + UI.GAP), Vector2(px, px)))
+	var cols := 7
+	var px := (r.size.x - 14.0 - UI.GAP * (cols - 1)) / cols
+	var n := mini(v.size(), cols * 7)
+	var lines := maxi(ceili(n / float(cols)), 1)
+	var h := lines * (px + UI.GAP) + 38.0
+	UI.panel(self, Rect2(r.position, Vector2(r.size.x, h)), world.box_name(box))
+	var at := r.position + Vector2(7, 28)
+	grid(box, at, 0, n, cols, px, "me")
+	for i in range(n, lines * cols):
+		UI.stud(self, Rect2(at + Vector2(i % cols, i / cols) * (px + UI.GAP), Vector2(px, px)))
+	var y := r.position.y + h + 10.0
+	button("all", Rect2(r.position.x, y, r.size.x, 40), "Take everything", _take_all, {"emblem": "palm", "size": 16, "off": not v.any(func(s): return s is Dictionary)})
 	if bench > 0:
-		button("back", Rect2(r.position.x, r.end.y - 98, r.size.x, 42), "Back to the bench", func(): box = null; refresh(), {"icon": "back", "tone": "metal"})
-	button("all", Rect2(r.position.x, r.end.y - 48, r.size.x, 48), "Take everything", _take_all, {"icon": "hand", "size": 18})
+		button("back", Rect2(r.position.x, y + 46, r.size.x, 36), "Back to the bench", func(): box = null; refresh(), {"icon": "back", "tone": "metal"})
 
 
 func _take_all() -> void:
@@ -335,17 +608,12 @@ func _groom(r: Rect2) -> void:
 	for k in [["style", "Hair"], ["length", "Length"], ["fringe", "Fringe"], ["part", "Parting"], ["tie", "Tied"], ["makeup", "Paint"]]:
 		if not g.has(k[0]):
 			continue
-		if n % 2 == 0:
-			draw_rect(Rect2(r.position.x, y, r.size.x, 40), UI.ROW)
-		UI.text(self, Vector2(r.position.x + 8, y + 25), k[1], 16, UI.TEXT)
-		slider("g" + k[0], Rect2(r.position.x + 82, y + 4, r.size.x - 96, 30), g[k[0]], 0.0, 1.0, func(v): world.groom(k[0], v))
-		y += 40
+		draw_rect(Rect2(r.position.x, y, r.size.x, 34), Color("002e24") if n % 2 == 0 else Color("00231b"))
+		UI.text(self, Vector2(r.position.x + 10, y + 22), k[1], 15, UI.TEXT, "label")
+		slider("g" + k[0], Rect2(r.position.x + 90, y + 2, r.size.x - 104, 30), g[k[0]], 0.0, 1.0, func(v): world.groom(k[0], v))
+		y += 36
 		n += 1
-	button("roll", Rect2(r.position.x, y + 8, r.size.x, 42), "Something else entirely", func(): world.groom("any", randf()), {"icon": "swap"})
-	y += 62
+	button("roll", Rect2(r.position.x, y + 6, r.size.x, 38), "Something else entirely", func(): world.groom("any", randf()), {"icon": "swap"})
+	y += 56
 	y += UI.heading(self, Vector2(r.position.x, y), "Skins", r.size.x)
-	skins("skin", Rect2(r.position.x + 2, y + 2, r.size.x - 4, 0), 1, refresh)
-
-
-func finish() -> void:
-	held = {}
+	skins("skin", Rect2(r.position.x + 2, y + 2, r.size.x - 4, r.end.y - y - 2), 1, refresh)

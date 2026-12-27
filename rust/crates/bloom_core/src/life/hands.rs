@@ -4,11 +4,11 @@ use super::folk::{self, Firm};
 use super::item::{self, *};
 use super::live::*;
 use super::med::Part;
-use super::mind::Goal;
 use super::person::{Id, *};
 use super::space::{self, Solid};
 use super::stage::*;
 use crate::anim::clip::Act;
+use super::tidings::Tone;
 use crate::rng::hash;
 use crate::world::block::{self, *};
 use crate::world::chunk::Reader;
@@ -212,6 +212,11 @@ impl Stage {
     pub fn extent(&self, a: &Aim) -> Option<(Vec3, Vec3)> {
         match a {
             Aim::None => None,
+            Aim::Block { cell, state, .. } if fast()[id(*state) as usize].kind == block::Kind::Door => {
+                // both halves of it, whichever one looks at
+                let lo = Vec3::new(cell.0 as f32, (cell.1 - (meta(*state) & 8 != 0) as i32) as f32, cell.2 as f32);
+                Some((lo, lo + Vec3::new(1.0, 2.0, 1.0)))
+            }
             Aim::Block { cell, .. } => {
                 let lo = Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32);
                 Some((lo, lo + Vec3::ONE))
@@ -328,8 +333,8 @@ impl Stage {
             Aim::Person { id, .. } => {
                 let q = self.soc.p(*id);
                 let known = q.tie(PLAYER).map_or(0.0, |t| t.known) > 0.08 || self.soc.p(PLAYER).tie(*id).is_some_and(|t| t.known > 0.08);
-                let what = if !q.alive() { "dead".to_string() } else { q.role.title().to_string() };
-                if known { (q.name(), what) } else { (what, String::new()) }
+                let what = |w: &str| if q.alive() { w.to_string() } else { "dead".into() };
+                if known { (q.name(), what(q.role.title())) } else { (what(q.stranger(&self.soc.clock)), String::new()) }
             }
             Aim::Prop { prop, .. } if prop.kind == p::BLOSSOM => {
                 let s = self.bed(prop.id).and_then(|b| self.soc.strain(b.strain));
@@ -475,7 +480,8 @@ impl Stage {
                 a.focus = Focus { at: a.eye(), who: PLAYER, pull: 1.4, until: 1e9 };
             }
         }
-        self.events.push(Event::Toast(format!("{} saw that.", self.soc.p(seen[0]).given)));
+        let who = self.soc.p(seen[0]).given.clone();
+        self.toast(Tone::Warn, format!("{who} saw that."));
     }
 
     /// Hand something to the player, or drop it at their feet.
@@ -1104,7 +1110,7 @@ impl Stage {
             Verb::Craft => {
                 self.at_bench = Some(c);
                 if let Some(t) = self.reckon(c) {
-                    self.events.push(Event::Toast(t));
+                    self.toast(Tone::Word, t);
                 }
                 Then::OpenBench(id(s))
             }
@@ -1347,73 +1353,6 @@ impl Stage {
             q.keep_word(now, Voice::Them, said);
         }
         Some(name)
-    }
-
-    /// Close one's eyes and let the hours go by.
-    pub fn sleep(&mut self, hours: f32) {
-        for i in 0..self.live.len() {
-            if let Some(a) = self.live[i].take() {
-                self.at.remove(&a.id);
-                let id = a.id;
-                self.soc.p_mut(id).at = a.pos.into();
-                if self.soc.p(id).alive() {
-                    self.soc.resume(id);
-                }
-            }
-        }
-        let t = self.soc.clock.t + hours as f64 * 60.0;
-        self.soc.advance(t);
-        let ph = self.me().pheno();
-        super::mind::spend(self.me(), &ph, Goal::Sleep, hours);
-        // a good bed is worth an hour or two; a heap of rags costs them
-        if let Some(Use::Sleep(v)) = self.nook.map(|n| props::DEFS[n.0 as usize].what) {
-            let n = &mut self.me().need;
-            n.add("sleep", (v - 0.55) * 0.02 * hours);
-            n.add("comfort", (v - 0.35) * 0.08 * hours);
-        }
-        self.muster();
-    }
-
-    /// The player's own body and needs, once a step.
-    pub fn keep_you(&mut self, dt: f32) {
-        if self.god || self.creative {
-            let m = self.me();
-            m.need = Needs { food: 1.0, water: 1.0, sleep: 1.0, relief: 1.0, wash: 1.0, company: 1.0, fun: 1.0, comfort: 1.0, safety: 1.0, purpose: 1.0 };
-            m.body = super::med::Body { scars: std::mem::take(&mut m.body.scars), ..Default::default() };
-        }
-        if !self.you.here || !self.soc.p(PLAYER).alive() {
-            return;
-        }
-        let hours = dt * self.soc.pace / 60.0;
-        let still = self.you.vel.length() < 0.2;
-        let ph = self.me().pheno();
-        super::mind::spend(self.me(), &ph, if still { Goal::Rest } else { Goal::Guard }, hours);
-        self.settle_in(hours);
-        let m = self.me();
-        if still {
-            // standing about is not rest
-            m.need.comfort = (m.need.comfort - 0.6 * hours).max(0.0);
-        }
-        // an empty belly eats the rest of you
-        if m.need.food <= 0.0 {
-            m.body.blood = (m.body.blood - 0.012 * hours).max(0.3);
-            m.muscle = (m.muscle - 0.004 * hours).max(0.02);
-        }
-        if m.need.water <= 0.0 {
-            m.body.blood = (m.body.blood - 0.05 * hours).max(0.3);
-        }
-        if m.need.sleep <= 0.02 {
-            m.body.drowsy = m.body.drowsy.max(0.42);
-        }
-        if m.need.relief <= 0.0 {
-            m.need.relief = 1.0;
-            m.need.wash = 0.0;
-            m.mood.shame = 1.0;
-            self.events.push(Event::Toast("Oh no.".into()));
-        }
-        let (at, yaw) = (self.you.pos.into(), self.you.yaw);
-        let m = self.me();
-        (m.at, m.yaw) = (at, yaw);
     }
 }
 

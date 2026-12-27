@@ -40,10 +40,10 @@ goes in `Person`.
 
 **A goal, a sense, a trade, a persona word:** the recipes in [EXTENDING](../EXTENDING.md).
 
-**A need.** Ten is a number other things count on: `Needs::list` returns `[f32; 10]`, the dial on the screen has
-ten pieces. Prefer a meter of its own beside the needs, as `crowded` is (see [company](company.md)). If it must be
-one of them: add it to `needs!` with a start and an hourly loss, change the tens in `life/person.rs`, give it a
-goal that fills it, a sense, and a piece of the dial in `godot/scripts/ui/hud.gd` (`NEEDS`).
+**A need.** Ten is a number other things count on: `Needs::list` returns `[f32; 10]`, and the interface lists the same
+ten. Prefer a meter of its own beside the needs, as `crowded` is (see [company](company.md)). If it must be one of them:
+add it to `needs!` with a start and an hourly loss, change the tens in `life/person.rs`, give it a goal that fills it, a
+sense, and in `godot/scripts/ui/hud.gd` a line in `NEEDS`, and in `CARDS` or `PLAINTS`.
 
 **Something that changes how people choose:** a term in `weigh`. Keep it under about half a point unless it is a
 matter of life and death; the numbers there are what keeps people eating, working and sleeping.
@@ -55,5 +55,5 @@ matter of life and death; the numbers there are what keeps people eating, workin
 
 ## Tests
 
-`cargo test -p bloom_core life::mind life::society life::stage`, and `--example years`: after a year purses and
+`cargo test -p bloom_core -- life::mind life::society life::stage`, and `--example years`: after a year purses and
 stomachs should be steady, and births about match deaths.

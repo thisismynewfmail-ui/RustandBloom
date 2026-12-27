@@ -11,18 +11,22 @@ const COMMANDS := [
 	["jump", "Jump", "Space", ""], ["sprint", "Run", "Shift", ""], ["crouch", "Crouch and crawl", "Ctrl", "C"],
 	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig, fire", "mouse1", ""], ["alt", "Place, eat, aim", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
 	["drop", "Drop what is held", "Q", ""], ["shape", "Reload, or change block shape", "R", ""], ["turn", "Turn what is being placed", "T", ""],
-	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["minimap", "The small map", "B", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
+	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
+	["vitals", "What the body wants: show or hide", "V", ""], ["minimap", "Small map: show or hide", "B", ""], ["pointer", "Free the pointer while held", "Alt", ""], ["help", "What everything is, and every key", "F1", ""], ["say", "Say something aloud", "Y", ""],
 	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
-	["inspect", "Look into someone", "F2", ""], ["creative", "Creative mode", "F4", ""], ["capsule", "Capsule (creative mode): somebody in, or out", "J", ""], ["admin", "The gardener's view", "F6", ""], ["debug", "Under the skin", "F7", ""], ["photo", "Take a picture", "F12", ""],
+	["inspect", "Look into someone", "F2", ""], ["creative", "Creative mode", "F4", ""], ["capsule", "Capsule (creative mode): somebody in, or out", "J", ""], ["admin", "The overseer's view", "F6", ""], ["debug", "Under the skin", "F7", ""], ["photo", "Take a picture", "F12", ""],
 	["menu", "Menu", "Escape", ""],
 	["slot1", "First on the belt", "1", ""], ["slot2", "Second", "2", ""], ["slot3", "Third", "3", ""], ["slot4", "Fourth", "4", ""], ["slot5", "Fifth", "5", ""],
 	["slot6", "Sixth", "6", ""], ["slot7", "Seventh", "7", ""], ["slot8", "Eighth", "8", ""], ["slot9", "Ninth", "9", ""],
 ]
 
+## One is on foot or in a saddle; and in creative mode or not.
+const SHARED := [["vitals", "chase"], ["people", "capsule"]]
+
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
-	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "crosshair": true, "minimap": true,
+	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "names": true, "crosshair": true, "vitals": true, "minimap": true,
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
 	"llm_on": false, "llm_all": false, "llm_url": "http://10.0.0.125:5080/v1", "llm_model": "", "llm_key": "", "llm_context": 8192, "llm_temp": 0.8, "llm_top_p": 0.95,
 	"llm_top_k": 40, "llm_min_p": 0.05, "llm_repeat": 1.05, "llm_think": 0, "llm_max": 400, "llm_abreast": 2,
@@ -46,6 +50,11 @@ func _ready() -> void:
 			for k in d.get("keys", {}):
 				if keys.has(k) and d["keys"][k] is Array and d["keys"][k].size() == 2:
 					keys[k] = d["keys"][k]
+			# a command there was not yet when this was written down does not take a key from another
+			var given: Dictionary = d.get("keys", {})
+			for c in COMMANDS:
+				if not given.has(c[0]):
+					keys[c[0]] = keys[c[0]].map(func(k): return "" if given.keys().any(func(o): return not _share(o, c[0]) and given[o] is Array and k in given[o]) else k)
 	bind_all()
 	apply()
 
@@ -65,12 +74,17 @@ func put(k: String, x: Variant) -> void:
 	changed.emit()
 
 
+## Is it never both at once that these two are wanted? Then they may have the same key.
+static func _share(a: String, b: String) -> bool:
+	return SHARED.has([a, b]) or SHARED.has([b, a])
+
+
 func bind(command: String, which: int, key: String) -> void:
 	# one key does one thing
 	if key != "":
 		for c in keys:
 			for i in 2:
-				if keys[c][i] == key:
+				if keys[c][i] == key and not _share(c, command):
 					keys[c][i] = ""
 	keys[command][which] = key
 	bind_all()
@@ -135,7 +149,7 @@ func apply() -> void:
 	if OS.get_cmdline_user_args().is_empty():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
 	get_viewport().scaling_3d_scale = clampf(v["scale"], 0.5, 1.5)
-	get_window().content_scale_factor = clampf(v["ui"], 0.75, 1.2)
+	get_window().content_scale_factor = clampf(v["ui"], 0.7, 1.0)
 	for b in [["Master", "master"], ["Voices", "voices"], ["World", "world"], ["Music", "music"]]:
 		var i := AudioServer.get_bus_index(b[0])
 		if i < 0:

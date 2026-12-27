@@ -1342,7 +1342,7 @@ impl Society {
         }
     }
 
-    fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
+    pub(super) fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
         let i = id as usize;
         let (role, town) = (self.people[i].role, self.people[i].town);
         let Some(l) = e.lot else { return };
@@ -2078,6 +2078,8 @@ impl Society {
         let (fam, town, home) = (self.people[fa].family.clone(), self.people[mo].town, self.people[mo].home);
         let mut k = folk::newborn(g, c, &fam, now, town, &mut self.rng);
         let id = self.people.len() as Id;
+        let taken: Vec<String> = self.people[mo].children.iter().map(|b| self.p(*b).given.clone()).collect();
+        k.given = crate::civ::names::unlike(k.culture, k.male, &k.given, &taken);
         k.id = id;
         k.home = home;
         k.mother = mother;
@@ -2439,7 +2441,7 @@ impl Hyp for i32 {
     }
 }
 
-fn doing(g: Goal) -> Doing {
+pub(super) fn doing(g: Goal) -> Doing {
     match g {
         Goal::Sleep => Doing::Sleeping,
         Goal::Eat => Doing::Eating,

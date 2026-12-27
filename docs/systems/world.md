@@ -4,10 +4,11 @@
 `world/deep.rs` (caves), `world/wonders.rs` (landmarks), `world/flora.rs` (trees and undergrowth), `world/block.rs`,
 `world/chunk.rs` (storage), `world/light.rs`, `world/mesh.rs`, `world/far.rs` (the horizon), `world/tex.rs` (textures, with
 `world/tex/build.rs` for what is built and `world/tex/wild.rs` for what grows), `world/props.rs` (furniture),
-`world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title), `world/glyph.rs` and
-`world/plate.rs` (the interface), `noise.rs`, `rng.rs`, `time.rs`. On screen: `bloom_godot/src/terrain.rs`,
-`bloom_godot/src/sky.rs`, and the shaders `godot/shaders/voxel.gdshaderinc`, `godot/shaders/far.gdshader`,
-`godot/shaders/sky.gdshader`, `godot/shaders/clouds.gdshader`.
+`world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title), `world/chart.rs`
+(maps), `world/glyph.rs`, `world/emblem.rs` and `world/plate.rs` ([the interface](interface.md)), `noise.rs`, `rng.rs`, `time.rs`. On screen: `bloom_godot/src/terrain.rs`,
+`bloom_godot/src/sky.rs`, and the shaders `godot/shaders/voxel.gdshaderinc` (what all blocks share), `godot/shaders/voxel_solid.gdshaderinc`, `godot/shaders/far.gdshader`,
+`godot/shaders/sky.gdshader`, `godot/shaders/clouds.gdshader`. With the roofs off, solid blocks are drawn by
+`godot/shaders/voxel_open.gdshader`: [the overseer's view](creative-and-switches.md).
 
 ## The idea
 
@@ -75,6 +76,14 @@ and every material reads the same ones, so a cloud, its shadow on the field and 
 `finery` is how much of it the player's machine is asked for: 0 plain, 1 relief and sheen, 2 also mirrors in water and
 puddles, 3 also light standing in the air.
 
+## The hour and the season
+
+`Clock` in `time.rs` is one number, the minutes since the year nought. The hour, the date and everybody's age are reckoned
+from it. The season is a number beside it, 0 in the middle of spring and 3 in the middle of winter, and whatever goes by
+the season asks for that one (`Clock::season`): the height of the sun, the weather, what a field yields, fevers. So a
+season can be held, or the seasons can go round faster than the calendar has them (`Clock::race`), and nobody grows older
+for it.
+
 ## Changing the ground
 
 Always `space::put(&store, x, y, z, state)` and then `stage.changed((x, y, z))`. The first writes it and marks the column
@@ -104,6 +113,8 @@ as somebody's; the second tells the mesher, the pathfinder, the water and the pe
   ordinary texels average to anything, also to the mark: people had burning edges, and far hillsides glittered at night.
   `godot/shaders/person.gdshader` reads it with `textureLod(.., 0.0)`; block textures have it cleaned out by `unlit` in
   `bloom_godot/src/terrain.rs`, which costs nothing while drawing.
+* change how solid blocks look in `godot/shaders/voxel_solid.gdshader`. What they look like is in the `.gdshaderinc` of
+  the same name, so that they look the same with the roofs off.
 
 ## Tests
 

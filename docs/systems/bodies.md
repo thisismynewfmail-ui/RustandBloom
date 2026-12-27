@@ -39,4 +39,4 @@ judge every change against. Blocky and gentle, not squat; arms end at the hip.
 
 ## Tests
 
-`cargo test -p bloom_core body:: genome`.
+`cargo test -p bloom_core -- body:: genome`.

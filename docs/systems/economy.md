@@ -2,7 +2,8 @@
 
 **Code:** `life/market.rs` (goods, prices, what a day's work makes), `life/trade.rs` (carters, wages, fees),
 `life/estate.rs` (what can be owned), `life/rooms.rs` (a player's own business), `life/board.rs` (work wanted).
-**Seen in the game:** N for prices and shares; the notice board; the talk window's TRADE; a bench of your own.
+**Seen in the game:** the purse on the left console; N for prices and shares; the notice board; the talk window's TRADE; a
+bench of your own.
 
 ## The idea
 
@@ -29,5 +30,5 @@ thing is done.
 
 ## Tests
 
-`cargo test -p bloom_core life::market life::trade life::board life::estate life::rooms`, and
-`--example years` with a purse near 130 and food near a half after a year or two.
+`cargo test -p bloom_core -- life::market life::trade life::board life::estate life::rooms`, and `--example years` with a
+purse near 130 and food near a half after a year or two.

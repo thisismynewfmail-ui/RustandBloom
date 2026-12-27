@@ -532,7 +532,11 @@ impl Keeper {
         for (i, p) in people.iter_mut().enumerate() {
             p.id = i as Id;
         }
-        for p in souls {
+        for mut p in souls {
+            // (in worlds from before, some knew a relative twice over: once as family, and once
+            // again as a friend. Family is what they looked up first, so that is what holds)
+            let mut met = FxHashSet::default();
+            p.ties.retain(|t| met.insert(t.who));
             let i = p.id as usize;
             people[i] = p;
         }
@@ -703,6 +707,9 @@ mod tests {
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
+        // and one who knows somebody twice, as people did in worlds begun some time ago
+        let twice = { let t = st.soc.p(4000).ties[0]; crate::life::person::Tie { kin: crate::life::person::Kin::Friend, like: -0.9, ..t } };
+        st.soc.p_mut(4000).ties.push(twice);
         let mut c = copy(&st, "Oakacre", false);
         eprintln!("copied in {:?}", t.elapsed());
         assert_eq!(c.card.version, VERSION, "a new world stands on new ground");
@@ -726,6 +733,7 @@ mod tests {
         let mut s2 = k2.open(land, store.clone()).expect("opened");
         eprintln!("opened in {:?}", t.elapsed());
         assert_eq!(s2.soc.people.len(), st.soc.people.len());
+        assert_eq!(st.soc.p_mut(4000).ties.pop(), Some(twice));
         for id in [2u32, 77, 4000, 9001] {
             let (a, b) = (st.soc.p(id), s2.soc.p(id));
             assert_eq!((&a.given, &a.genome, a.born, a.ties.len(), &a.wear, a.memory.len()), (&b.given, &b.genome, b.born, b.ties.len(), &b.wear, b.memory.len()));

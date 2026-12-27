@@ -453,6 +453,21 @@ impl Person {
     pub fn adult(&self, c: &Clock) -> bool {
         self.age(c) >= 18.0
     }
+    /// What somebody who has never met them would call them: by their trade, or if they have none,
+    /// by how they look.
+    pub fn stranger(&self, c: &Clock) -> &'static str {
+        if !matches!(self.role, Role::None | Role::Stock) {
+            return self.role.title();
+        }
+        let (him, her) = match self.age(c) as i32 {
+            ..=12 => ("child", "child"),
+            13..=17 => ("boy", "girl"),
+            18..=34 => ("young man", "young woman"),
+            35..=61 => ("man", "woman"),
+            _ => ("old man", "old woman"),
+        };
+        if self.male { him } else { her }
+    }
     /// Free to go, and not afraid: a person whose yes would mean something.
     pub fn at_ease_with(&self, who: Id) -> bool {
         self.plight.as_ref().is_none_or(|q| q.sure < 0.3 && !q.taken) && self.tie(who).is_none_or(|t| t.fear < 0.45) && self.role != Role::Stock

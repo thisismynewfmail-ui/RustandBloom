@@ -80,7 +80,8 @@ impl BloomWorld {
             (None, Some(w)) => {
                 p.said.push((true, w));
                 if !up || !st.ask_mind(p, None) {
-                    let t = talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r);
+                    // whoever is about to use their fists does not talk of the weather
+                    let t = if p.hostile && !p.calmed { talk::Topic::Threat } else { talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r) };
                     let x = talk::line(&st.soc, p.with, PLAYER, &t, &mut r);
                     p.said.push((false, x));
                 }
@@ -93,12 +94,14 @@ impl BloomWorld {
     pub fn after(&mut self, mut p: Parley) -> VarDictionary {
         let id = p.with;
         let acts = std::mem::take(&mut p.acts);
+        let gift = p.used.last() == Some(&Ask::Gift);
         self.stage(|st| st.jot(&mut p));
         self.stage_scene(id, if p.waiting { 0.0 } else { p.said.last().filter(|s| !s.0).map_or(0.0, |s| s.1.len() as f32 * 0.052) });
         self.play.parley = Some(p);
         let extra = self.upshot(id, acts);
         let mut d = self.talk_now();
         d.extend_dictionary(&extra, true);
+        d.set("gift", gift);
         d
     }
 }

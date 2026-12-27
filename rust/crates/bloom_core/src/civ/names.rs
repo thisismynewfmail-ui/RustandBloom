@@ -118,6 +118,14 @@ pub fn given(culture: u8, male: bool, r: &mut Rng) -> &'static str {
     let p = PEOPLE[(culture as usize).min(8)];
     r.pick(if male { p.1 } else { p.0 })
 }
+/// This name, or if a brother or sister has it already, the next one on the list that nobody has.
+pub fn unlike(culture: u8, male: bool, name: &str, taken: &[String]) -> String {
+    let free = |n: &str| !taken.iter().any(|t| t == n);
+    let p = PEOPLE[(culture as usize).min(8)];
+    let v = if male { p.1 } else { p.0 };
+    let at = v.iter().position(|n| *n == name).unwrap_or(0);
+    if free(name) { name.into() } else { v.iter().cycle().skip(at).take(v.len()).find(|n| free(n)).map_or_else(|| name.into(), |n| n.to_string()) }
+}
 pub fn family(culture: u8, r: &mut Rng) -> &'static str {
     r.pick(PEOPLE[(culture as usize).min(8)].2)
 }

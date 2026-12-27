@@ -36,7 +36,7 @@ pub struct BloomWorld {
     pub clock: Clock,
     pub weather: Option<Weather>,
     /// Test hook: pins the local weather to one state.
-    pinned: Option<Local>,
+    pub pinned: Option<Local>,
     shown: Vec<(String, Vector3, Vector3, VarArray)>,
     pub land: Option<Arc<Land>>,
     pub sim: Option<Arc<Sim>>,
@@ -59,6 +59,9 @@ pub struct BloomWorld {
     marks: crate::marks::Marks,
     /// frames that words have been kept waiting
     pub late: u8,
+    pub lid: crate::lid::Lid,
+    /// the small map, when it has been drawn
+    pub mini: Arc<Mutex<Option<(bloom_core::color::Canvas, bloom_core::world::chart::View)>>>,
     engine_t: f32,
     heard: u64,
     pub news: Vec<Event>,

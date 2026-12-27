@@ -178,9 +178,11 @@ func take(v: Array) -> void:
 			"popped":
 				swirl(e["at"], false)
 			"toast":
-				game.hud.toast(e["text"])
+				game.hud.toast(e["text"], e["tone"])
 			"taken":
 				game.taken(e["works"])
+			"jailed":
+				game.jailed(e["hours"])
 			"hurt":
 				game.hud.hurt(0.3 + e["force"])
 				game.sound("flesh", 0.7)

@@ -608,7 +608,7 @@ impl Stage {
             let q = &self.soc.land.towns[t as usize];
             let near = ((q.x0 + q.n / 2) as f32 - self.you.pos.x).hypot((q.z0 + q.n / 2) as f32 - self.you.pos.z) < q.radius + 260.0;
             if self.you.here && (mine || near) {
-                self.events.push(Event::Toast(text));
+                self.events.push(Event::Toast(super::tidings::Tone::News, text));
             }
         }
         self.survey_ground();
@@ -925,7 +925,8 @@ impl Stage {
                 self.changed((cx * 32 + 16, p.stand.y + 1, cz * 32 + 16));
             }
         }
-        self.events.push(Event::Toast(format!("The new {} is finished.", arch::title(self.soc.drawn(l), self.soc.land.towns[l.0 as usize].culture))));
+        let what = arch::title(self.soc.drawn(l), self.soc.land.towns[l.0 as usize].culture);
+        self.toast(super::tidings::Tone::News, format!("The new {what} is finished."));
     }
 
     /// The ground under a block, or as near it as there is any, to pass things up from.

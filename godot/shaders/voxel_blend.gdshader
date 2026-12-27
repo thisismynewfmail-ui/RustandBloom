@@ -40,6 +40,7 @@ vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv, float jitter) {
 }
 
 void fragment() {
+	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 	vec3 n = normalize(wnrm) * (FRONT_FACING ? 1.0 : -1.0);
 	vec3 view = normalize(CAMERA_POSITION_WORLD - wpos);
 	cloud_now = under_clouds(wpos, ground_now.z);
