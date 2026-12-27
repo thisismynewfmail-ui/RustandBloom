@@ -217,6 +217,16 @@ impl Stage {
         if want == have {
             return (have, slot);
         }
+        if want.is_some() && want == had && have.is_none() {
+            // they have been put in the bag from some page or other: then it is the belt that turns away, or they would be out again
+            // before the bag was shut
+            let v = &self.soc.p(PLAYER).bag.slots;
+            let n = BELT.min(v.len()).max(1);
+            let nobody = |k: &usize| v.get(*k).is_none_or(|s| s.as_ref().and_then(|s| s.lump.as_ref()).is_none_or(|l| l.limb.soul == 0));
+            let round = || (1..n).map(|i| (slot + i) % n);
+            let to = round().find(|k| v.get(*k).is_some_and(|s| s.is_none())).or_else(|| round().find(nobody));
+            return (None, to.unwrap_or(slot));
+        }
         if let Some(h) = have {
             let _ = self.stow(PLAYER, h);
         }
@@ -343,6 +353,10 @@ mod tests {
         assert_eq!(st.mind_the_hand(3, None), (Some(id), 3));
         assert!(st.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == Berth::Held(PLAYER)) && st.live.iter().flatten().filter(|a| a.id == id).count() == 1);
         assert_eq!(st.soc.p(PLAYER).bag.iter().filter(|s| s.locked()).count(), 1);
+        // put away from a page while their place is chosen, they stay away: it is the belt that turns
+        st.stow(PLAYER, id).expect("away");
+        assert_eq!(st.mind_the_hand(3, Some(id)), (None, 4));
+        assert_eq!((st.mind_the_hand(4, None), st.in_hand(PLAYER)), ((None, 4), None));
     }
 
     /// One can kick a head that lies there, and an arm; and nobody who has legs, or is in a lamp.

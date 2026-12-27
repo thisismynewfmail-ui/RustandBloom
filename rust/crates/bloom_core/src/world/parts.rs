@@ -169,6 +169,18 @@ pub fn hung(kind: u16, peg: u8, hi: Vec3) -> Affine3A {
     berths::peg_at(kind, peg) * Affine3A::from_translation(Vec3::Y * (0.02 - hi.y))
 }
 
+/// What hangs on one piece of furniture, out of all there is to hang up anywhere (`prop`, `peg` and what it is): one thing on a peg, and
+/// nothing on a peg that is not there. Whatever comes too late for its peg stays in the box, and is not to be seen.
+pub fn on_pegs<'a>(kind: u16, prop: u32, all: impl Iterator<Item = (u32, u8, &'a Lump)>) -> Vec<(u8, Lump)> {
+    let mut v: Vec<(u8, Lump)> = vec![];
+    for (_, peg, l) in all.filter(|q| q.0 == prop) {
+        if (peg as usize) < berths::pegs(kind) && v.iter().all(|(i, _)| *i != peg) {
+            v.push((peg, *l));
+        }
+    }
+    v
+}
+
 /// Does it take both hands? What is a body or a head, what weighs as much as a sack of flour, and what no hand goes round.
 pub fn both_hands(l: &Lump) -> bool {
     let (lo, hi) = l.bulk();
@@ -263,6 +275,29 @@ mod tests {
             assert!(off < 40, "{}: {off} points of it have changed", l.label());
         }
         assert!(is * 10 < was * 6, "{is} of {was}");
+    }
+
+    /// Every peg has one thing on it at most, and each thing one peg, however many are to be hung up and wherever they say they belong.
+    #[test]
+    fn nothing_hangs_twice() {
+        let mut r = Rng::new(9);
+        let arms: Vec<Lump> = (0..40).map(|i| Lump::from(Limb::new(Class::ALL[i % 5], 0, Seat::ArmL, i as u32))).collect();
+        for kind in [p::ARM_RACK, p::LEG_RACK, p::TRUNK_RAIL, p::HEAD_SHELF] {
+            let n = berths::pegs(kind);
+            let all: Vec<(u32, u8, &Lump)> = arms.iter().map(|l| (r.below(3) as u32, r.below(n + 4) as u8, l)).collect();
+            let mut had = std::collections::BTreeSet::new();
+            let mut up = 0;
+            for prop in 0..3 {
+                let v = on_pegs(kind, prop, all.iter().copied());
+                let pegs: std::collections::BTreeSet<u8> = v.iter().map(|q| q.0).collect();
+                assert!(pegs.len() == v.len() && pegs.iter().all(|i| (*i as usize) < n));
+                assert!(v.iter().all(|q| had.insert(q.1.limb.seed)), "the same arm on two pegs");
+                // whatever could hang does: a peg somebody asked for is not empty
+                assert!(all.iter().filter(|q| q.0 == prop && (q.1 as usize) < n).all(|q| pegs.contains(&q.1)));
+                up += v.len();
+            }
+            assert!(up <= arms.len() && (up > 0) == (n > 0), "{}: {up}", DEFS[kind as usize].name);
+        }
     }
 
     /// It lies on the ground and not in it, whatever the table said; it hangs from the peg, and under it; and it is held where

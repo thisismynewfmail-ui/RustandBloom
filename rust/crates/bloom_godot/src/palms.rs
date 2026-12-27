@@ -61,6 +61,8 @@ impl Palms {
     }
 
     /// Hold one's own arms out to it, `w` of the way: before one and a little below the eye, and up to one's face while one is talking to it.
+    /// (Through that lens the picture ends where something is a third lower than it is far off: nobody would see what is held as low
+    /// as people do hold things.)
     pub fn reach(&mut self, a: &mut Animator, cast: Option<&mut Cast>, dt: f32, w: f32) {
         let (h, k) = (a.shape.h * 0.925, a.shape.h / 53.0);
         let talks = cast.as_ref().is_some_and(|c| c.scene.as_ref().is_some_and(|s| Some(s.id) == self.id));
@@ -74,7 +76,7 @@ impl Palms {
         });
         match (of, &self.part) {
             (Some((wide, trunk)), _) => {
-                let mid = Vec3::new(0.0, h - (if trunk { 20.0 } else { 11.6 } - if trunk { 4.0 } else { 8.4 } * u) * k, -(23.0 - 1.5 * u) * k);
+                let mid = Vec3::new(0.0, h - (if trunk { 18.5 } else { 8.6 } - if trunk { 3.0 } else { 4.4 } * u) * k, -23.0 * k);
                 for side in [-1.0f32, 1.0] {
                     a.present(side > 0.0, mid + Vec3::new(side * (wide * 0.5 + 0.6), -1.3 * k, 0.8), w, 0.10);
                 }
@@ -85,7 +87,7 @@ impl Palms {
                 let long = size.y > 1.7 * size.x.max(size.z);
                 // (what is long lies across one, and a body is held by its sides)
                 let half = if long { (size.y * 0.24).clamp(4.0, 9.0 * k) } else { (size.x * 0.5 + 0.5).min(11.0 * k) };
-                let mid = Vec3::new(0.0, h - if long { 13.0 } else { 17.0 } * k, -(19.0 + (size.z * 0.5 - 3.0).clamp(0.0, 4.0)) * k);
+                let mid = Vec3::new(0.0, h - if long { 7.2 } else { 13.0 } * k, -(20.0 + (size.z * 0.5 - 3.0).clamp(0.0, 4.0)) * k);
                 for side in [-1.0f32, 1.0] {
                     a.present(side > 0.0, mid + Vec3::new(side * half, if long { side * -1.6 * k } else { 0.0 }, 0.0), w, if long { 0.7 } else { 0.25 });
                 }
@@ -96,7 +98,7 @@ impl Palms {
             }
             // (it is being made ready to be seen: the hands are out already)
             _ => for side in [-1.0f32, 1.0] {
-                a.present(side > 0.0, Vec3::new(side * 6.4 * k, h - 12.0 * k, -21.0 * k), w, 0.10);
+                a.present(side > 0.0, Vec3::new(side * 6.4 * k, h - 9.0 * k, -22.0 * k), w, 0.10);
             },
         }
     }

@@ -206,7 +206,13 @@ impl Cast {
             let (rx, tx) = (rx.clone(), tx.clone());
             bloom_core::crew::run("tailor", move || {
                 while let Ok((id, key, look)) = rx.recv() {
-                    let m = build::build(&look);
+                    let mut m = build::build(&look);
+                    if look.droid.is_some() {
+                        // (their shells are painted twice as fine as cloth, and a head by itself uses a corner of all that)
+                        if let Some(c) = parts::cropped(&m.atlas, &mut m.body) {
+                            m.atlas = c;
+                        }
+                    }
                     if tx.send((id, key, look, Box::new(m))).is_err() {
                         return;
                     }
@@ -536,7 +542,8 @@ impl Cast {
             match self.dolls.get_mut(&id) {
                 Some(d) => {
                     d.rig.bind_mut().wear(*mesh, *look);
-                    d.key = key;
+                    // (posed at once, whoever they are and however far off)
+                    (d.key, d.age) = (key, 0);
                 }
                 None => {
                     let mut rig = NpcRig::new_alloc();

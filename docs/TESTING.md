@@ -104,7 +104,9 @@ tools/shot.sh out.png 1600x900 -- mode=dresses how=run        # skirts, or walk,
 tools/shot.sh out.png 1000x600 -- mode=blaze what=shock t=0.02,0.1,0.4 cols=3   # what weapons do, at several moments (`studio_blaze.gd`)
 tools/shot.sh out.png 1600x900 -- mode=cards class=rifle,sword  # the cards of weapons, and what they look like in a slot
 tools/shot.sh out.png 1600x900 -- mode=hud class=shotgun aim charge=0.6 jam lying=pistol  # the screen of somebody armed
+tools/shot.sh out.png 1600x900 -- mode=parts class=all            # pieces of androids; icons, lying, held and shelf are more (`studio_parts.gd`)
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
+tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bear=nandroid:0  # somebody between one's own hands
 ```
 
 The last one starts a world, walks up to somebody and opens a screen. Other things it knows: `hour=22`,

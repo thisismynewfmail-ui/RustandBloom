@@ -465,7 +465,8 @@ func _read(a: Dictionary) -> void:
 	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary:
 		keys += [Prefs.hint("alt"), a["hand"].to_lower()]
 	if a.get("kick", false) and not hold.get("arm", false):
-		keys += [Prefs.hint("attack"), "kick it"]	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
+		keys += [Prefs.hint("attack"), "kick it"]
+	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
 
 
 ## Where the lines on the left begin. The overseer has tools standing there.

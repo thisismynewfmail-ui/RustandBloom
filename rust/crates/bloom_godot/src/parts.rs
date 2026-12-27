@@ -419,16 +419,10 @@ impl Pegs {
         self.look -= dt;
         if self.look <= 0.0 {
             if let Some(st) = sim.stage.try_lock() {
-                let mut v: Vec<(Prop, Vec<(u8, Lump)>)> = st.about(cam, FAR, 12.0, |q| berths::hangs(q.kind).is_some()).into_iter().map(|q| (q, vec![])).collect();
-                if !v.is_empty() {
-                    for (prop, peg, l) in st.racked() {
-                        let Some((q, list)) = v.iter_mut().find(|q| q.0.id == prop) else { continue };
-                        // (nothing hangs on a peg that is taken, or that is not there)
-                        if (peg as usize) < berths::pegs(q.kind) && list.iter().all(|(i, _)| *i != peg) {
-                            list.push((peg, *l));
-                        }
-                    }
-                }
+                let near = st.about(cam, FAR, 12.0, |q| berths::hangs(q.kind).is_some());
+                let all = if near.is_empty() { vec![] } else { st.racked() };
+                let v = near.into_iter().map(|q| { let list = parts::on_pegs(q.kind, q.id, all.iter().copied()); (q, list) }).collect();
+                drop(all);
                 drop(st);
                 self.look = 0.45;
                 self.survey(v, parent, store);

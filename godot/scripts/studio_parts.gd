@@ -12,7 +12,7 @@ extends RefCounted
 ## mode=held     a head between somebody's hands (`by=person`, or `by=labor:0`), from each side; or with `seat=` a part in them
 ## mode=shelf    furniture and whoever is in it: `kind=head_shelf,head_lamp,arm_rack`; with `hour=1` in the middle of the night
 ##
-## And in the game itself (`tools/shot.sh out.png res://scenes/main.tscn -- shot=out.png seed=5 ...`), a few steps ahead of the player:
+## And in the game itself (`tools/shot.sh out.png res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 ...`), a few steps ahead of the player:
 ## `droids=nandroid:0:5,labor:3:2` whole ones, `heads=` the same of whom only the head is there (`how=stand,cheek,thrown`),
 ## `pieces=labor:0:left_arm:4` on the ground, `bear=misc:4` somebody between the player's own hands, `bear=labor:0:left_arm` a piece of
 ## somebody, `shelve=12` so many into whatever furniture is near that has a place for them.
