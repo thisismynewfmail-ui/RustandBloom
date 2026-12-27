@@ -3,12 +3,12 @@
 
 use crate::conv;
 use crate::world::BloomWorld;
-use bloom_core::life::drive::{make_of, Make, Power, Side, Vehicle, Vid};
+use bloom_core::life::drive::{lane, make_of, right, Make, Power, Side, Vehicle, Vid};
 use bloom_core::life::hands::Verb;
-use bloom_core::life::live::dir_of;
+use bloom_core::life::live::{dir_of, yaw_of};
 use bloom_core::life::person::PLAYER;
 use bloom_core::world::wheels;
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use godot::prelude::*;
 
 /// Faster than this nobody gets out by choice, metres a second.
@@ -126,6 +126,29 @@ impl BloomWorld {
             "id" => s.id as i64, "name" => spec.name, "at" => conv::v3(s.pos), "yaw" => s.yaw, "out" => conv::v3(out), "door" => conv::v3(s.pos + q * Vec3::new(0.0, 0.0, seat.at[2] / 32.0) + out * (spec.half().x + 0.6)),
             "sill" => conv::v3(Vec3::new(sill.x, s.pos.y + spec.half().y * 0.5, sill.z)), "speed" => s.vel.length(), "sort" => sort(spec.power), "crewed" => !s.still,
         }
+    }
+
+    /// The nearest stretch of street at least so wide: a point in its lane, and which way that goes.
+    #[func]
+    fn road_near(&self, at: Vector3, wide: f32) -> VarDictionary {
+        let p = Vec2::new(at.x, at.z);
+        self.stage(|st| {
+            let land = st.soc.land.clone();
+            let t = land.towns.iter().min_by(|a, b| { let d = |t: &bloom_core::civ::town::Town| Vec2::new((t.x0 + t.n / 2) as f32 - p.x, (t.z0 + t.n / 2) as f32 - p.y).length(); d(a).total_cmp(&d(b)) })?;
+            let net = st.soc.fleet.roads(&land, t.place);
+            let best = net.links.iter().filter(|l| l.half * 2.0 >= wide && l.half < 20.0).map(|l| {
+                let (a, b) = (net.nodes[l.a as usize], net.nodes[l.b as usize]);
+                let d = b - a;
+                let u = ((p - a).dot(d) / d.length_squared().max(0.01)).clamp(0.12, 0.88);
+                (a + d * u, d.normalize_or(Vec2::NEG_Y), l.half)
+            });
+            let (q, d, half) = best.min_by(|a, b| (a.0 - p).length_squared().total_cmp(&(b.0 - p).length_squared()))?;
+            let q = q + right(d) * lane(half) * if net.left { -1.0 } else { 1.0 };
+            let y = t.ix(q.x.floor() as i32, q.y.floor() as i32).map_or(at.y, |i| t.h2[i] as f32 * 0.5 + 1.0);
+            Some(vdict! { "at" => Vector3::new(q.x, y, q.y), "yaw" => yaw_of(Vec3::new(d.x, 0.0, d.y)), "wide" => half * 2.0 })
+        })
+        .flatten()
+        .unwrap_or_default()
     }
 
     /// Put one down here for the player: a make by its name, or `like` for whatever people of that country and

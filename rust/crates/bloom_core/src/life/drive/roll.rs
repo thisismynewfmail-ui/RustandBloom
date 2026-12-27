@@ -120,14 +120,13 @@ impl Stage {
         for id in was.into_iter().filter(|id| !near.iter().any(|n| n.1 == *id)) {
             self.unyard(id);
         }
-        // ---- and stands where
-        let mut left = 14;
+        // ---- and stands where. (The nearest is the last, and the first to be put down)
+        self.soc.fleet.due.clear();
         for (_, id) in &near {
             let Some(v) = self.soc.fleet.get(*id) else { continue };
             if !v.placed {
-                if left > 0 && v.crew == [0; 6] && v.auto.is_none() {
-                    left -= 1;
-                    self.stand(*id);
+                if v.crew == [0; 6] && v.auto.is_none() {
+                    self.soc.fleet.due.insert(0, *id);
                 }
             } else if let Some(b) = v.told.first() {
                 // the ground may have been taken up and laid again since
@@ -290,6 +289,15 @@ impl Stage {
         if self.yard_t <= 0.0 {
             self.yard_t = 0.5;
             self.yard();
+        }
+        // two at a time, so that nobody driving into a town is held up by what is parked there; but
+        // all of them before anybody has looked
+        for _ in 0..if self.time < 1.0 { 400 } else { 2 } {
+            let Some(id) = self.soc.fleet.due.pop() else { break };
+            if self.soc.fleet.get(id).is_some_and(|v| !v.placed && v.crew == [0; 6]) {
+                self.stand(id);
+                self.harness(id);
+            }
         }
         self.sweeps.clear();
         if self.soc.fleet.mine.is_some() && (!self.soc.p(PLAYER).alive() || !self.you.here) {
@@ -727,6 +735,15 @@ impl Stage {
             let p = Vec2::new(a.pos.x, a.pos.z);
             let Some((s, t, side)) = list.iter().filter(|s| (s.y - a.pos.y).abs() < 2.5 && s.speed > 2.6).find_map(|s| s.meets(p).filter(|(t, x)| *t < 1.5 && x.abs() < s.half.x + 0.55).map(|(t, x)| (*s, t, x))) else { continue };
             let who = a.id;
+            // with one's back to it there is only the sound of it to go by, and that comes late; a
+            // battery makes hardly any
+            let to = Vec3::new(s.at.x - p.x, 0.0, s.at.y - p.y).normalize_or_zero();
+            if dir_of(a.yaw).dot(to) < -0.15 {
+                let quiet = self.soc.fleet.get(s.id).is_some_and(|v| v.electric() || !v.spec().motor()) as u8 as f32;
+                if t > 0.08 + 0.85 * hash01(who as u64 ^ 0xEA2, &[(now * 0.4) as i64]) * (1.0 - 0.3 * quiet) {
+                    continue;
+                }
+            }
             let ph = self.soc.p_mut(who).pheno();
             let q = self.soc.p(who);
             let age = q.age(&self.soc.clock);
@@ -752,7 +769,7 @@ impl Stage {
             let k = if side.abs() < 0.12 { if r > 0.5 { 1.0 } else { -1.0 } } else { side.signum() };
             let d = road::right(s.dir) * k;
             let need = s.half.x + 0.75 - side.abs();
-            let quick = (need / t.max(0.25)).clamp(2.4, 5.2);
+            let quick = (need / t.max(0.25)).clamp(2.2, 4.0 - slow.min(1.2));
             a.leap = Some((Vec3::new(d.x, 0.0, d.y) * quick, now + (need / quick).clamp(0.2, 0.7)));
             a.vel.y = 2.4;
             a.vel += Vec3::new(d.x, 0.0, d.y) * quick * 0.8;

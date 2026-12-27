@@ -709,6 +709,8 @@ func _photograph() -> void:
 			world.player_at(world.settle(h * Vector3(1, 0, 1) + d.normalized().rotated(Vector3.UP, 0.25) * (1.0 + back * (k + 1) / 3.0) + Vector3(0, from.y, 0)))
 			player.look_at_point(h - Vector3(0, float(args.get("low", "0.35")), 0))
 			await _linger(0.8)
+	if args.has("street"):
+		await _by_the_road()
 	if args.has("drive"):
 		await _behind_the_wheel()
 	if args.has("wait"):
@@ -753,10 +755,43 @@ func _photograph() -> void:
 	get_tree().quit()
 
 
+## On the pavement of a street at least `street=7` metres wide, looking along it, until `traffic=3` engines
+## are to be heard or `for=40` seconds are over. `off` from the kerb, `up` from the ground, `look` to the side.
+func _by_the_road() -> void:
+	var way: Dictionary = world.road_near(world.player_spot(), float(args["street"]))
+	if way.is_empty():
+		return
+	var along := Vector3(-sin(way["yaw"]), 0, -cos(way["yaw"])) * (-1.0 if args.has("other") else 1.0)
+	var at: Vector3 = way["at"] + along.cross(Vector3.UP) * (way["wide"] * 0.5 + float(args.get("off", "0.6"))) + Vector3(0, float(args.get("up", "0.5")), 0)
+	print("a street ", way["wide"], " m wide at ", way["at"])
+	world.god(true)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < float(args.get("for", "40")) * 1000.0:
+		world.player_at(at)
+		player.look_at_point(player.cam.global_position + along.rotated(Vector3.UP, deg_to_rad(float(args.get("look", "18")))) + Vector3(0, tan(deg_to_rad(float(args.get("pitch", "-4")))), 0))
+		await get_tree().process_frame
+		if Time.get_ticks_msec() - t0 > 8000 and world.frame(0.0, player.cam.global_position) == 0:
+			var n := 0
+			for m in world.motors(player.cam.global_position):
+				var p: Vector3 = m["at"]
+				if player.cam.global_position.distance_to(p) < float(args.get("near", "34")) and player.cam.is_position_in_frustum(p):
+					n += 1
+			if n >= int(args.get("traffic", "3")):
+				print(n, " of them")
+				return
+
+
 ## A seat in something: `drive=city_car` (or `like` whatever people have here), `lamps`, `go=2` seconds of
 ## the pedal, `chase` to see it from behind, `side=30` to look so far to the left.
 func _behind_the_wheel() -> void:
-	var at: Vector3 = world.settle(world.player_spot())
+	var way: Dictionary = world.road_near(world.player_spot(), float(args.get("wide", "5")))
+	var at: Vector3 = way.get("at", world.player_spot())
+	if not way.is_empty():
+		player.yaw = way["yaw"] + (PI if args.has("other") else 0.0)
+		print("a road ", way["wide"], " m wide at ", at)
+	world.player_at(at + Vector3(0, 1, 0))
+	await _linger(2.0)
+	at = world.settle(at)
 	var make: String = String(args["drive"]).replace("_", " ")
 	var id: int = world.loose_wheels(make, at, player.yaw, int(args.get("culture", "0")), int(args.get("tier", "2")), int(args.get("paint", "7")))
 	await _linger(1.0)

@@ -151,7 +151,7 @@ impl Stage {
             out.push(("corner", format!("{} of {}, no faster than {:.0}", a.i + 1, a.line.len(), a.limit.min(30.0) * 3.6)));
             out.push(("held up by", if a.why.is_empty() { "nothing".into() } else { a.why.to_string() }));
         } else if let Some(t) = trip {
-            out.push(("due", format!("by {} in {:.0} min", where_to(t.to.0), (t.due - self.soc.clock.t) / 60.0)));
+            out.push(("due", format!("by {} in {:.0} min", where_to(t.to.0), t.due - self.soc.clock.t)));
         }
         out.push(("speed", format!("{:.1} km/h, {:.0}% of its revs", v.m.speed() * 3.6, v.m.revs * 100.0)));
         out.push(("pedals", format!("{:+.2}, wheel {:+.2}{}", v.want.gas, v.want.turn, if v.want.hand { ", hand brake" } else { "" })));
@@ -208,6 +208,9 @@ impl Stage {
                 // the wheel if it is free, and otherwise wherever there is room
                 let seat = if v.crew[0] == 0 { Some(0) } else { want.or_else(|| v.free_seat(false)) };
                 let Some(seat) = seat else { return Then::Say("There is no room.".into()) };
+                if seat == 0 && spec.grown && !self.soc.p(PLAYER).adult(&self.soc.clock) {
+                    return Then::Say("Not before you are eighteen.".into());
+                }
                 let store = self.store.clone();
                 let mut r = Reader::new(&store);
                 if space::parted(&mut r, self.you.eye, v.pos + Vec3::Y * 1.2) && space::parted(&mut r, self.you.eye, v.sits(seat).0 + Vec3::Y * 0.8) {
@@ -535,6 +538,15 @@ impl Stage {
             }
         }
         self.soc.fleet.mine = None;
+    }
+    /// Out through the roof, whoever it is.
+    pub(in crate::life) fn pluck(&mut self, who: Id) {
+        if who == PLAYER {
+            self.unseat_you();
+        } else if let Some(a) = self.get_mut(who) {
+            a.ride = None;
+            a.anchored = false;
+        }
     }
     pub fn your_horn(&mut self) {
         let Some((id, 0)) = self.ridden() else { return };

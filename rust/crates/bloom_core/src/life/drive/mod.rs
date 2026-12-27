@@ -1,4 +1,5 @@
 //! Everything with wheels, and the boats.
+pub mod calls;
 pub mod chauffeur;
 pub mod fleet;
 pub mod makes;
@@ -8,12 +9,15 @@ pub mod road;
 pub mod roll;
 pub mod trip;
 #[cfg(test)]
+mod street;
+#[cfg(test)]
 mod tests;
 pub use chauffeur::Auto;
 pub use fleet::*;
 pub use makes::*;
 pub use motion::*;
 pub use ride::Side;
+pub use road::{lane, right};
 pub use roll::Sweep;
 pub use trip::{cruise, Trip};
 

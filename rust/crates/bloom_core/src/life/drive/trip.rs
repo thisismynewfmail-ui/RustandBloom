@@ -198,6 +198,8 @@ impl Society {
         let p = self.p(id);
         let post = p.post.map(|w| (w.town, w.lot));
         let duty = matches!(p.role, Role::Guard | Role::Captain) && (haste || g == Goal::Guard) || matches!(p.role, Role::Medic | Role::Nurse | Role::Firefighter) && haste || matches!(p.role, Role::Courier | Role::Mechanic | Role::Porter) && g == Goal::Work;
+        // and what was taken out has to be brought back
+        let duty = duty || g == Goal::Work && matches!(p.role, Role::Guard | Role::Captain | Role::Medic | Role::Nurse | Role::Firefighter) && post.is_some_and(|h| self.fleet.house(h).iter().filter_map(|v| self.fleet.get(*v)).any(|v| (v.pos - v.spot.0).length() > 40.0 && apart(v.pos.into(), at) < 60.0));
         let mut have: Vec<Vid> = self.fleet.of(id).to_vec();
         if p.partner != 0 {
             have.extend(self.fleet.of(p.partner));
@@ -222,6 +224,7 @@ impl Society {
             }
             let from = [v.pos.x, v.pos.y, v.pos.z];
             let walk1 = apart(at, from);
+            let need = if haste && v.house.is_some() { 0.5 } else { 1.0 };
             if walk1 > 70.0 || walk1 > far * 0.5 {
                 continue;
             }
@@ -234,12 +237,13 @@ impl Society {
             let foot = |d: f32| (d * 1.25 / 1.4) as f64 * pace * if haste { 0.45 } else { 1.0 };
             let (a, b, c) = (foot(walk1) + 5.0 * pace, secs as f64 * pace, foot(walk2) + 2.0 * pace);
             let all = a + b + c;
-            if all > foot(far) * 0.92 {
+            // (and what is in the van is half the reason for sending it)
+            if all * need > foot(far) * 0.92 {
                 continue;
             }
-            if best.as_ref().is_none_or(|q| all < q.0) {
+            if best.as_ref().is_none_or(|q| all * need < q.0) {
                 let now = self.clock.t;
-                best = Some((all, Trip { id: vid, from: (Vec3::from(from), self.fleet.get(vid)?.yaw), to: (end, yaw), out: now + a, due: now + a + b, far: long, feet: [at, to], set_out: now, arrive: now + all, gone: false, line: Some(Arc::new(line)) }));
+                best = Some((all * need, Trip { id: vid, from: (Vec3::from(from), self.fleet.get(vid)?.yaw), to: (end, yaw), out: now + a, due: now + a + b, far: long, feet: [at, to], set_out: now, arrive: now + all, gone: false, line: Some(Arc::new(line)) }));
             }
         }
         best
@@ -308,6 +312,7 @@ impl Society {
 
     /// Whatever has got somewhere since last time stands there now. Once in a while is enough.
     pub fn roll_on(&mut self) {
+        self.attend();
         let now = self.clock.t;
         let land = self.land.clone();
         let mut over = vec![];

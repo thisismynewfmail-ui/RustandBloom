@@ -396,6 +396,10 @@ pub struct Fleet {
     houses: FxHashMap<House, Vec<Vid>>,
     /// journeys under way that nobody is watching
     pub trips: FxHashMap<Id, Trip>,
+    /// ambulances that have been sent for
+    pub calls: Vec<super::calls::Call>,
+    /// come into sight, and not on the ground yet: the nearest last
+    pub due: Vec<Vid>,
     /// within sight of the player
     pub near: Vec<Vid>,
     /// where the player stands, once there is one
@@ -648,12 +652,14 @@ impl Fleet {
                 }
                 let p = &people[*id as usize];
                 let c = p.class();
-                if has.contains(id) || hash01(*id as u64 ^ 0x0CA2, &[]) > [0.05, 0.14, 0.28, 0.42, 0.55][c as usize] {
+                if has.contains(id) || hash01(*id as u64 ^ 0x0CA2, &[]) > [0.08, 0.22, 0.42, 0.56, 0.70][c as usize] {
                     continue;
                 }
                 let make = match (p.role, make_of(props::p::CAR, t.culture, c, hash(*id as u64, &[3]) as u32)) {
                     // a taxi is a trade
                     (_, Make::Taxi) if hash01(*id as u64, &[5]) < 0.5 => Make::City,
+                    // and nobody goes home in a lorry
+                    (_, Make::Lorry) => Make::Kei,
                     (Role::Trader | Role::Builder | Role::Mason | Role::Farmer, _) => Make::Pickup,
                     (_, m) => m,
                 };

@@ -741,6 +741,7 @@ impl Stage {
 
     fn take_hold(&mut self, c: &mut Creature, who: Id) {
         c.grab = who;
+        self.pluck(who);
         c.urge = Urge::Haul;
         c.t = 0.0;
         self.events.push(Event::Sound { name: "groan", at: c.pos + Vec3::Y * 3.0, loud: 1.0 });

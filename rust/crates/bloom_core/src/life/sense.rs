@@ -455,6 +455,7 @@ impl Stage {
         }
         if (s.blood > 0.03 || s.hurt > 0.45) && grown && me.temper.empathy > -0.2 && !busy && like > -0.4 {
             self.utter(a, s.id, &Topic::Blood);
+            self.fetch_medic(a, &s);
             if a.rng.chance(0.5 + like * 0.4) || matches!(role, Role::Medic | Role::Nurse) {
                 a.react = React::Help { who: s.id, t: 0.0 };
             }

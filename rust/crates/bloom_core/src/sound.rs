@@ -348,11 +348,12 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
             let mut a = t(long);
             let hz = |i: usize| { let x = i as f32 / RATE / long; if two { if x < 0.5 { 960.0 } else { 770.0 } } else { 620.0 * 2.1f32.powf(0.5 - 0.5 * (x * TAU).cos()) } };
             // (a whole number of turns of it, so that the end meets the beginning)
-            let all: f32 = (0..a.s.len()).map(|i| hz(i) / RATE).sum();
+            let all: f64 = (0..a.s.len()).map(|i| (hz(i) / RATE) as f64).sum();
             let fit = all.round() / all;
-            let mut p = 0.0f32;
+            let mut turned = 0.0f64;
             for i in 0..a.s.len() {
-                p = (p + hz(i) * fit / RATE).fract();
+                turned = (turned + (hz(i) / RATE) as f64 * fit).fract();
+                let p = turned as f32;
                 a.s[i] = (p * TAU).sin() * 0.6 + (p * TAU * 2.0).sin() * 0.22 + (p * TAU * 3.0).sin() * 0.10;
             }
             a.done(0.42)

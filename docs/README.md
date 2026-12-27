@@ -38,6 +38,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [blocks, land, light and weather](systems/world.md) ·
 [peoples, towns and buildings](systems/towns.md) ·
 [beasts and machines](systems/beasts.md) ·
+[cars, carts, bicycles and boats](systems/vehicles.md) ·
 [plants and water](systems/plants-and-water.md) ·
 [money, work and property](systems/economy.md)
 
