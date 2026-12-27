@@ -794,15 +794,16 @@ pub fn bone_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     file(b);
 }
 
-/// Bands of gold and blue and wood, one after another.
+/// Rings of gold with a blue one beside each, over whatever keeps the hand from slipping.
 pub fn banded_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    let n = 5 + 2 * (k.whim[1] * 1.9) as i32;
-    let step = (a - z) / n as f32;
+    let n = 3 + (k.whim[1] * 1.9) as i32;
+    sleeve(b, s, k, a, z, 0.45, l.wrap);
     for i in 0..n {
-        let m = if i % 2 == 0 { l.metal } else if i % 4 == 1 { l.trim } else { l.wrap };
-        sleeve(b, s, k, a - i as f32 * step, a - (i + 1) as f32 * step, if i % 2 == 0 { 0.9 } else { 0.5 }, m);
+        let q = a + (z + 2.0 - a) * i as f32 / (n - 1) as f32;
+        sleeve(b, s, k, q, q - 1.1, 0.95, l.metal);
+        sleeve(b, s, k, q - 1.05, q - 2.0, 0.75, l.trim);
     }
     file(b);
 }
@@ -998,7 +999,7 @@ pub fn winged_guard(b: &mut Bench, s: &mut Seat, _: &Spec) {
     b.cube([0.0, 0.0, z], [2.6, 3.4, 1.6], l.metal);
     b.gem(1.3, 0.0, z, 2.2, 0.5, l.accent);
     for q in [0.0, 180.0] {
-        b.turned([0.0, 0.0, z], [0.0, 0.0, q], |b| forge(b, [0.0, 7.0, z + 1.5], 0.7, l.metal, &["..*", ".*b", ".*b", "*b*", "*b.", "*@."]));
+        b.turned([0.0, 0.0, z], [0.0, 0.0, q], |b| forge(b, [0.0, 7.0, z + 1.5], 0.7, l.metal, &["..*", ".*b", ".*b", "*bb", "*bb", "*@@"]));
     }
     file(b);
 }
@@ -2043,13 +2044,13 @@ pub fn serpent_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let slim = (u as f32 / n as f32) * 0.5;
         ((c - 1.6 + slim).round() as i32, (c + 2.4 - slim).round() as i32)
     });
-    // a pattern down the back of it, that goes to and fro with it
-    b.both(|b| for u in (2..n - 1).step_by(3) {
-        b.cube([0.46, mid(u) + 0.5, z - u as f32 - 0.5], [0.2, 0.9, 0.9], l.trim);
+    // a line down the back of it, that goes to and fro with it
+    b.both(|b| for u in (2..n - 2).step_by(3) {
+        b.cube([0.46, (mid(u) + mid(u + 1)) * 0.5 + 0.5, z - u as f32 - 1.0], [0.2, 0.9, 1.9], l.trim);
     });
     let y = mid(n) + 0.4;
     forge(b, [0.0, y + 2.0, end + 1.2], 1.6, l.metal, &["..@@@..", "@@@v@@.", "@@@@@@@", "..@@@.."]);
-    b.plate(0.0, y - 0.1, end - 5.4, &["33.", "..2"], LACQUER.weave(Weave::Plain));
+    b.plate(0.0, y - 0.1, end - 5.4, &["33.", "..2"], l.accent);
     bare_blade(b, s, end - 5.6, y);
     s.port[1] = 1.8;
     file(b);
@@ -2550,15 +2551,18 @@ pub fn sunlit_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn written_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.7);
-    let shift = (k.whim[0] * 9.0) as i32;
-    b.bar([0.0, 0.0], 2.7, tail, nose, l.metal).draw(F::Flanks, |t, d| {
-        let (blue, red, dark) = (l.trim.at(1), l.accent.at(2), l.metal.at(0));
+    // a sign, a sign, a sign, and a line across: it is a list
+    const SIGNS: [[&str; 3]; 6] = [["#.", "##", ".#"], ["##", "#.", "##"], [".#", "##", "#."], ["##", "##", "#."], ["#.", "#.", "##"], ["##", ".#", ".#"]];
+    let shift = (k.whim[0] * 6.0) as usize;
+    b.bar([0.0, 0.0], 2.7, tail, nose, l.metal).draw(F::Flanks, |t, _| {
         for u in 1..t.w - 1 {
-            // in columns, with a line between
-            match (u + shift) % 5 {
-                0 => for v in 0..t.h { t.put(u, v, dark) },
-                1 | 3 => { let v = d.int(0, t.h - 1); t.put(u, v, if d.chance(0.6) { blue } else { red }) }
-                _ => if d.chance(0.6) { let v = d.int(0, t.h - 1); t.put(u, v, blue) },
+            let (n, x) = ((u - 1) as usize / 10, (u - 1) as usize % 10);
+            for v in 0..t.h.min(3) {
+                if x == 9 {
+                    t.put(u, v, l.accent.at(3 - v));
+                } else if x % 3 < 2 && SIGNS[(n * 3 + x / 3 * 5 + shift) % 6][v as usize].as_bytes()[x % 3] == b'#' {
+                    t.put(u, v, l.trim.at(2 - v / 2));
+                }
             }
         }
     });
@@ -3732,7 +3736,7 @@ pub fn asp_spear(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = socket(b, s, l.metal);
     b.bar([0.0, 0.0], 3.0, z + 0.4, z - 1.6, l.trim);
     for q in [0.0, 180.0] {
-        b.turned([0.0; 3], [0.0, 0.0, q], |b| forge(b, [0.0, 6.6, z + 1.4], 1.1, l.metal, &[".@@@..", "@@@v@-", "@b@@..", "@@b@..", ".@@b..", "@@@...", "@@...."]));
+        b.turned([0.0; 3], [0.0, 0.0, q], |b| forge(b, [0.0, 6.6, z + 1.4], 1.1, l.metal, &[".@@@..", "@@@v@-", "@bb@..", "@bb@..", ".@bb..", "@@@...", "@@...."]));
     }
     let n = 14 + (k.whim[2] * 3.0) as i32;
     let end = blade(b, z - 1.0, n, 0.9, l.blade, Ground::Fuller, |u| {

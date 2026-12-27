@@ -211,6 +211,22 @@ finishes! {
     // ---- Wrackham, more
     // ---- (so much for Wrackham)
     // ---- Sethar, more
+    "striped headcloth" Sethar 0.6 2 (value 1.35, cool 0.07) sethar::striped_headcloth;
+    "painted coffer" Sethar 0.7 1 (value 1.15, cool 0.02) sethar::painted_coffer;
+    "lotus pool" Sethar 0.5 2 (value 1.35, cool 0.06) sethar::lotus_pool;
+    "out of a sandstorm" Sethar 0.7 0 (value 0.75) sethar::sandstorm;
+    "scarab" Sethar 0.4 3 (value 1.7, cool 0.11) sethar::scarab;
+    "the king's red" Sethar 0.4 3 (value 1.6, cool 0.10) sethar::the_kings_red;
+    "papyrus and ink" Sethar 0.6 1 (value 1.1, cool 0.02, weight 0.97) sethar::papyrus_and_ink;
+    "night boat" Sethar 0.35 3 (value 1.6, cool 0.12) sethar::night_boat;
+    "crocodile, fed" Sethar 0.6 1 (value 1.1, cool 0.05) sethar::crocodile;
+    "ibis" Sethar 0.5 2 (value 1.25, cool 0.06) sethar::ibis;
+    "broken tomb" Sethar 0.22 4 (value 2.0, cool 0.15) sethar::broken_tomb;
+    "hennaed" Sethar 0.6 1 (value 1.1, cool 0.03) sethar::hennaed;
+    "rose granite" Sethar 0.45 3 (value 1.45, cool 0.07, weight 1.05) sethar::rose_granite;
+    "village whitewash" Sethar 0.8 0 (value 0.8) sethar::village_whitewash;
+    "silver, under protest" Sethar 0.4 2 (value 1.4, cool 0.08) sethar::silver_under_protest;
+    "a good year" Sethar 0.6 0 (value 0.8, weight 1.02) sethar::a_good_year;
     // ---- (so much for Sethar)
     // ---- Gutter, more
     // ---- (so much for Gutter)
