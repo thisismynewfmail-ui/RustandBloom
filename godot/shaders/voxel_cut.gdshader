@@ -20,13 +20,13 @@ void fragment() {
 	if ((marks & FLAME) != 0) {
 		// a flame is light and nothing else
 	} else if ((flags & SWAY) != 0) {
-		c *= 1.0 - 0.25 * ground_now.y * ((marks & OPEN) != 0 ? 1.0 : 0.0);
+		c *= 1.0 - 0.25 * ground_now.y * ((marks & OUTSIDE) != 0 ? 1.0 : 0.0);
 		// darker at the root, where the light has further to come
 		c *= 0.66 + 0.42 * (1.0 - fract(UV.y));
 		// snow rides on the upper half of standing plants, rime on their tips
 		float g = hash12(floor(wpos.xz * 32.0) + floor(wpos.y * 32.0));
 		if (g < (ground_now.x - 0.10) * (1.0 - fract(UV.y)) * 1.5) c = vec3(0.84, 0.88, 0.94);
-		else if (g < air.w * (0.9 - 1.5 * fract(UV.y)) && (marks & OPEN) != 0) c = mix(c, vec3(0.70, 0.79, 0.87), 0.6);
+		else if (g < air.w * (0.9 - 1.5 * fract(UV.y)) && (marks & OUTSIDE) != 0) c = mix(c, vec3(0.70, 0.79, 0.87), 0.6);
 	} else {
 		settle(c, k, n, CAMERA_POSITION_WORLD);
 		if ((flags & CROWN) != 0 && abs(n.y) < 0.5 && ground_now.x > 0.02 && cell.a > 0.7) {
