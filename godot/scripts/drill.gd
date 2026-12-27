@@ -347,7 +347,7 @@ func _chart() -> void:
 	_check("and the book finds it on the map", m.pick.get("id", -1) == told[0]["id"] and (m.mid * m.WORLD).distance_to(Vector2(told[0]["at"].x, told[0]["at"].z)) < 900.0)
 	_push("bookmark")
 	await _wait(0.2)
-	_check("and it can be struck out", w.map_books().size() == had.size())
+	_check("and it can be struck out", w.map_books().is_empty())
 	_push("walk")
 	await _wait(0.3)
 	_check("one cannot travel where one has never been: %s" % m.quote["why"], m.going.is_empty() and "never" in m.quote["why"])
@@ -585,8 +585,8 @@ func _keep() -> void:
 	w.life(false)
 	await _wait(0.5)
 	var was: Dictionary = await _tally()
-	await game.keep(true)
-	_check("the world is put away", w.saving() != "busy" and not String(w.saving()).begins_with("failed"))
+	var wrong: String = await game.keep(true)
+	_check("the world is put away" if wrong == "" else "it cannot be put away: " + wrong, wrong == "" and w.saving() != "busy")
 	var old := w.get_instance_id()
 	w = null
 	game.resume(name_was)
@@ -604,6 +604,13 @@ func _keep() -> void:
 			for i in was[k].size():
 				off += absi(was[k][i][2] - is_now[k][i][2]) if i < is_now[k].size() and was[k][i][0] == is_now[k][i][0] and was[k][i][1] == is_now[k][i][1] else 100
 			same = off <= 2 and was[k].size() == is_now[k].size()
+		elif k == "explorers":
+			# (it has gone on for a moment before it was held still again: somebody has got up from their fire, or come home)
+			var gone: Array = was[k].filter(func(t): return t not in is_now[k])
+			var come: Array = is_now[k].filter(func(t): return t not in was[k])
+			same = gone.size() + come.size() <= 6
+			if gone.size() + come.size() > 0:
+				print("         (of %d parties: was " % was[k].size(), gone, ", is ", come, ")")
 		if not _check("as it was: %s" % k, same):
 			print("        was ", var_to_str(was[k]).left(400), "\n        is  ", var_to_str(is_now[k]).left(400))
 	game.world.life(true)
