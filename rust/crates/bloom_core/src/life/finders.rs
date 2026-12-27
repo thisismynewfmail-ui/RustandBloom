@@ -426,7 +426,10 @@ impl Society {
         let holder = self.holder(id);
         let seen: Vec<Id> = self.towns[town as usize].folk.iter().copied().filter(|i| *i != id && *i != who && self.p(*i).wakeful() && { let a = self.p(*i).at; (a[0] - at[0]).hypot(a[2] - at[2]) < 24.0 }).take(3).collect();
         self.deed(Deed::Stole, who, id, town, None, String::new());
-        self.wrong(Deed::Stole, who, holder, -0.4, at, &seen);
+        self.theft_of(who, id, None, at, &seen);
+        if !seen.contains(&holder) {
+            self.finds_it_gone(id);
+        }
         match self.where_they_buy(town) { Some(l) if r.chance(0.8) => self.sells_it(who, id, l, r), _ => self.takes_home(who, id, r) }
     }
     /// Which house answers for a thing that stands there: the one it is in; and in the street, whichever keeps the town.

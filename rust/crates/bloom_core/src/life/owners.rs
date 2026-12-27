@@ -722,7 +722,10 @@ impl Society {
             let k = self.guilt.len().saturating_sub(240);
             self.guilt.drain(..k);
         } else {
-            self.wrong(Deed::Stole, id, owner, -0.45, at, &seen);
+            self.theft_of(id, whom, Some(&x.limb), at, &seen);
+            if !seen.contains(&owner) {
+                self.part_missed(owner, whom, &x.limb);
+            }
         }
         if on {
             self.wrong(Deed::Unlimbed, id, whom, -0.7, at, &seen);
@@ -953,7 +956,10 @@ impl Stage {
         self.refit(whom);
         self.events.push(Event::Sound { name: "servo", at: pos + Vec3::Y * 1.2, loud: 0.5 });
         self.events.push(Event::Spark { at: pos + Vec3::Y * 1.2 });
-        if seen.is_empty() { self.soc.part_missed(owner, whom, &x.limb) } else { self.soc.wrong(Deed::Stole, a.id, owner, -0.45, pos.into(), &seen); }
+        self.soc.theft_of(a.id, whom, Some(&x.limb), pos.into(), &seen);
+        if !seen.contains(&owner) {
+            self.soc.part_missed(owner, whom, &x.limb);
+        }
         if on {
             self.soc.wrong(Deed::Unlimbed, a.id, whom, -0.7, pos.into(), &seen);
         }

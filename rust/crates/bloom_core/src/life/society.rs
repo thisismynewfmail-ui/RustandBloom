@@ -284,6 +284,9 @@ pub struct Society {
     pub works: super::works::Works,
     /// what everybody who was made has done since midnight (`duty`)
     pub done: FxHashMap<Id, super::duty::Tally>,
+    /// those of them whom the watch has in a cell (`custody`), and those whom it has let go this minute, for whoever can see them
+    pub custody: Vec<super::custody::Custody>,
+    pub(super) let_go: Vec<Id>,
 }
 
 /// What each kind of place is good for.
@@ -510,6 +513,8 @@ impl Society {
             mores: vec![],
             works: Default::default(),
             done: FxHashMap::default(),
+            custody: vec![],
+            let_go: vec![],
             land,
         }
     }
@@ -1410,6 +1415,10 @@ impl Society {
                 (Goal::Drinkup | Goal::Revel | Goal::Fun, _) if !shut => self.after_hours(id, &e, hours),
                 _ => {}
             }
+        }
+        if e.with != 0 && now >= e.arrive && !self.custody.is_empty() {
+            // (they have been to the watch, about one of those who were made: `custody`)
+            self.comes_for_it(id, e.with);
         }
         self.drop_errand(id);
     }
@@ -2443,6 +2452,7 @@ impl Society {
             self.other_dice(id);
             self.night_of(id);
             self.day_with(id);
+            self.nights_with_the_law(id);
             // (what it has noticed of those it lives with; and what whoever sleeps next door has noticed of it: `mindful`, `tread`)
             self.minds_its_people(id);
             self.through_the_wall(id);
@@ -2614,6 +2624,10 @@ impl Society {
         let (partner, kids, coins, boss) = (p.partner, p.children.clone(), p.coins, p.post);
         p.coins = 0.0;
         let made = self.people[i].made();
+        if made {
+            // (nobody is in a cell who is not anywhere)
+            self.custody.retain(|c| c.who != id);
+        }
         let t = &mut self.towns[town as usize];
         t.folk.retain(|x| *x != id);
         t.died += !made as u32;
@@ -2937,6 +2951,9 @@ impl Society {
             // whatever they had meant to do today, it is not that
             let by = if q.by > 0 { format!(" by {}", if q.by == PLAYER { "you".into() } else { self.p(q.by).given.clone() }) } else { String::new() };
             return if q.hope > 0.55 { format!("being held{by}, and looking for a way out") } else if q.hope > 0.25 { format!("being held{by}, and running out of ideas") } else { format!("being held{by}, and past hoping") };
+        }
+        if let Some(l) = self.what_it_sits_for(id) {
+            return l;
         }
         if p.prone() {
             return self.how_it_is_with(id);

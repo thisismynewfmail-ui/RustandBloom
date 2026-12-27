@@ -11,6 +11,7 @@ extends RefCounted
 ## `droid=nandroid` (`model`, `grade`, `lose`, `mix`, `wear`) does it to somebody who was put together, and `fit=0.7` is current that has
 ## hold of them and is not letting go. `whole=14.6/11.2` is one touch of a baton from beginning to end: for so many seconds it has hold of
 ## her, and for so many more there is nobody in. With somebody in there it is to be had in the game: `studio_range.gd`.
+## `droid` and `whole` may be lists as well; and `t` and `lose` one list for each row, with a semicolon between them.
 
 const STEP := 1.0 / 60.0
 const EYE := Vector3(0, 1.52, 0)
@@ -24,37 +25,47 @@ static func _some(args: Dictionary, key: String, or_else: String) -> PackedStrin
 static func fill(st: Node3D, args: Dictionary) -> void:
 	var hows := _some(args, "how", "shock")
 	var parts := _some(args, "part", "forearm_l")
-	var times := _some(args, "t", "0.05,0.2,0.6,1.5,3")
+	var when := String(args.get("t", "0.05,0.2,0.6,1.5,3")).split(";", false)
+	var times := when[0].split(",", false)
 	if args.has("own"):
 		_own(st, args, hows[0], parts[0], float(times[0]))
 		return
-	var rows := maxi(hows.size(), parts.size())
-	var n := times.size()
+	var made := _some(args, "droid", "")
+	var spans := _some(args, "whole", "")
+	var less := String(args.get("lose", "")).split(";", false)
+	var rows := maxi(maxi(maxi(hows.size(), parts.size()), maxi(made.size(), spans.size())), maxi(when.size(), less.size()))
+	var n := 0
+	for w in when:
+		n = maxi(n, w.split(",", false).size())
 	var wide := float(args.get("gap", "1.25"))
 	var deep := float(args.get("deep", "2.4"))
 	for j in rows:
 		var how := hows[mini(j, hows.size() - 1)]
 		var part := parts[mini(j, parts.size() - 1)]
-		for i in n:
+		times = when[mini(j, when.size() - 1)].split(",", false)
+		for i in times.size():
 			var r: NpcRig = st._rig()
-			if args.has("droid"):
-				var o := {"class": args["droid"], "seed": args.get("seed", "1"), "wear": args.get("wear", "nanuniform,lobecap" if args["droid"] == "nandroid" else "")}
-				for k in ["model", "grade", "lose", "mix", "holes", "soot"]:
+			if not made.is_empty():
+				var c := made[mini(j, made.size() - 1)]
+				var o := {"class": c, "seed": args.get("seed", "1"), "wear": args.get("wear", "nanuniform,lobecap" if c == "nandroid" else "")}
+				for k in ["model", "grade", "mix", "holes", "soot"]:
 					if args.has(k):
 						o[k] = args[k]
+				if not less.is_empty() and less[mini(j, less.size() - 1)] != "none":
+					o["lose"] = less[mini(j, less.size() - 1)]
 				r.build_droid(o)
 			elif args.has("who"):
 				r.build_random(int(args["who"]), args.get("male", "0") == "1", args.get("tag", "metro"), 0.5, 30.0)
 			else:
 				r.build_reference()
 			_arm(r, args)
-			if args.has("whole"):
-				_whole(r, float(times[i]), args)
+			if not spans.is_empty():
+				_whole(r, spans[mini(j, spans.size() - 1)], float(times[i]), args)
 			else:
 				play(r, how, part, float(times[i]), args)
 			r.show_arms(Vector2(1, 0))
 			# (seen from in front: the first on the left)
-			r.position += Vector3(((n - 1) * 0.5 - i) * wide, 0, j * deep)
+			r.position += Vector3(((times.size() - 1) * 0.5 - i) * wide, 0, j * deep)
 			r.rotation.y = deg_to_rad(float(args.get("view", "25")))
 	var z := float(args.get("zoom", "1"))
 	if rows == 1:
@@ -87,8 +98,8 @@ static func _own(st: Node3D, args: Dictionary, how: String, part: String, till: 
 
 
 ## Current, from the touch to the time when she can stand again: as `life/spark.rs` has it happen, and with nobody in there to say so.
-static func _whole(r: NpcRig, till: float, args: Dictionary) -> void:
-	var span := String(args["whole"]).split("/")
+static func _whole(r: NpcRig, whole: String, till: float, args: Dictionary) -> void:
+	var span := whole.split("/")
 	var fit := float(span[0])
 	var dark := float(span[1]) if span.size() > 1 else 0.0
 	var slack := float(args.get("slack", "0.85"))

@@ -210,6 +210,10 @@ impl Parley {
         let v = self.choices(s);
         let made = s.p(self.with).made();
         let find = |a: Ask| v.iter().find(|c| c.ask == a).cloned();
+        // (whoever has a head or an arm in their hand means that, as long as it is to be spoken of)
+        if let Some(c) = super::shown::meant(t).and_then(find) {
+            return Some(c);
+        }
         meant(t).filter(|a| made || matches!(a, Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry)).and_then(find).or_else(|| super::talk::meant(t).and_then(find))
     }
     /// Told something in so many words that is none of the things it knows an answer to: it says so, or it says what it would have said
@@ -713,7 +717,7 @@ impl Parley {
         let now = s.clock.t;
         let of = |s: &Society, k: Cog, r: &mut Rng| line(s, id, PLAYER, &Topic::Droid(k, None), r);
         Some(match ask {
-            Ask::Androids => of(s, Cog::Of, r),
+            Ask::Androids => { let l = super::clockwork::asked_of_them(s, id, r); super::talk::tone(l, s.p(id), r) }
             Ask::Defend | Ask::Decry => {
                 let up = if ask == Ask::Defend { 1.0 } else { -1.0 };
                 let q = s.p_mut(id);
@@ -853,10 +857,9 @@ impl Stage {
                 if theirs {
                     let seen = self.who_would_know(id);
                     if !seen.is_empty() && boss > PLAYER {
+                        // (whoever has the papers knows it if they are standing there; otherwise they hear of it, or they do not)
                         let at = self.soc.whereabouts(id);
-                        let town = self.soc.p(id).town;
-                        self.soc.deed(Deed::Stole, PLAYER, boss, town, None, String::new());
-                        self.soc.wrong(Deed::Stole, PLAYER, boss, -0.45, at, &seen);
+                        self.soc.theft_of(PLAYER, id, None, at, &seen);
                     }
                     self.leaves_a_note(id);
                 }

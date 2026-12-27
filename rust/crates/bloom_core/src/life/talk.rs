@@ -779,6 +779,9 @@ pub enum Ask {
     Face,
     WhoseWas,
     GiveBack,
+    /// and to one of the watch, about one's own that they have in there: what it costs; and what it is really like (`custody`)
+    Bail,
+    Plead,
 }
 
 /// The words of it, and a space between each and the next, and at either end.
@@ -981,7 +984,7 @@ impl Parley {
                 add(ask, text, check);
             }
         }
-        for c in self.of_theirs(s) {
+        for c in self.of_custody(s).into_iter().chain(self.of_theirs(s)) {
             add(c.ask, c.text, c.check);
         }
         add(Ask::Work, "What do you do here?".into(), None);
@@ -1157,7 +1160,7 @@ impl Parley {
             return;
         }
         // those who were made answer for themselves; and so does whoever has one
-        let held = self.of_it_in_the_hand(s, c.ask, r);
+        let held = self.of_it_in_the_hand(s, c.ask, r).or_else(|| self.over_the_desk(s, c.ask, won, r));
         if let Some(l) = if held.is_some() { held } else if s.p(id).made() { self.it_answers(s, c.ask, won, r) } else { self.they_answer(s, c.ask, won, r) } {
             self.said.push((false, l));
             if self.used.len() == 1 {
@@ -1527,7 +1530,7 @@ impl Parley {
             Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }
             Ask::Pay => { feel(s, -0.05, -0.1); "You think that's what this is about?".into() }
             // (of these nobody is asked who does not know the answer: `coax`)
-            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry | Ask::Face | Ask::WhoseWas | Ask::GiveBack => "I don't know what you mean.".into(),
+            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry | Ask::Face | Ask::WhoseWas | Ask::GiveBack | Ask::Bail | Ask::Plead => "I don't know what you mean.".into(),
             Ask::Bye => {
                 self.over = true;
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }

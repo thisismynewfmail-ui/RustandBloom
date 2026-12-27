@@ -207,7 +207,7 @@ impl Society {
     }
     /// It has said no, to somebody who had a right to say so, or took it for one. Neither of them forgets that. Whoever was told no is angry, or
     /// ashamed, or a little afraid of it from now on; and will tell it to somebody, for it is a thing that one tells.
-    fn balked(&mut self, by: Id, id: Id, o: Order) -> Memory {
+    pub(super) fn balked(&mut self, by: Id, id: Id, o: Order) -> Memory {
         let (now, place) = (self.clock.t, self.p(id).town);
         let m = Memory { when: now, act: Deed::Balked, by: id, to: by, place, feel: -0.2, sure: 1.0, from: 0, note: o.told().into() };
         let nerve = self.p(id).nature().temper.neuro;
@@ -272,7 +272,7 @@ impl Society {
         }
         let at = self.p(id).at;
         let by = if t.by == PLAYER { "you have".to_string() } else { format!("{} has", self.p(t.by).given) };
-        let to = |s: &Society, goal: Goal, lot: Option<Place>, to: [f32; 3], hours: f32, with: Id, why: String| {
+        let to = |s: &mut Society, goal: Goal, lot: Option<Place>, to: [f32; 3], hours: f32, with: Id, why: String| {
             let arrive = now + s.journey(id, at, to, goal, false);
             Some(Errand { goal, lot, spot: u16::MAX, with, set_out: now, arrive, until: arrive + hours as f64 * HOUR, from: at, to, why, task: 0, haste: false })
         };
@@ -330,7 +330,8 @@ impl Society {
                     q.at = is;
                 }
                 let lot = self.errands.get(w as usize).and_then(|e| e.as_ref()).filter(|e| e.arrive <= now).and_then(|e| e.lot);
-                to(self, Goal::Chat, lot, is, 0.2, w, format!("{by} given it a word for {}", self.p(w).given))
+                let why = format!("{by} given it a word for {}", self.p(w).given);
+                to(self, Goal::Chat, lot, is, 0.2, w, why)
             }
             // (whoever is on again is on; and one that has been sent home is on its way)
             Order::Off | Order::On | Order::Home => None,

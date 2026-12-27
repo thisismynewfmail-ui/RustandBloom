@@ -729,9 +729,13 @@ impl Stage {
             if seen.is_empty() {
                 self.soc.part_missed(owner, id, l);
             } else if by == PLAYER {
+                self.soc.took(by, id, Some(l));
                 self.caught(owner, l.worth());
             } else {
-                self.soc.wrong(Deed::Stole, by, owner, -(0.10 + (3.0 + l.worth() * 0.5) / 34.0).min(1.0), place, &seen);
+                self.soc.theft_of(by, id, Some(l), place, &seen);
+                if !seen.contains(&owner) {
+                    self.soc.part_missed(owner, id, l);
+                }
             }
         }
         // ---- and it was them
@@ -971,6 +975,9 @@ impl Stage {
         }
         for (tone, line) in std::mem::take(&mut self.soc.works.word) {
             self.toast(tone, line);
+        }
+        if !self.soc.let_go.is_empty() {
+            self.let_out_in_sight();
         }
     }
 }

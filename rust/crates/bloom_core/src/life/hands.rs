@@ -451,14 +451,14 @@ impl Stage {
                 let kin = self.get(*id).map_or(React::None, |l| l.react);
                 if !q.alive() {
                     v.push(Verb::Search);
+                } else if self.soc.live_wire(*id) {
+                    // (there is current in them. One can put out a hand, and that is all; and one had better not)
+                    v.push(Verb::Comfort);
                 } else if matches!(kin, React::Down { .. }) || !q.body.conscious() {
                     v.extend([if q.made() { Verb::Patch } else { Verb::Tend }, Verb::Search, Verb::Bind]);
                     if self.has_coat(*id) {
                         v.push(Verb::Coat);
                     }
-                } else if self.soc.live_wire(*id) {
-                    // (there is current in them. One can put out a hand, and that is all; and one had better not)
-                    v.push(Verb::Comfort);
                 } else {
                     v.push(Verb::Talk);
                     if q.role == Role::Stock {

@@ -16,7 +16,7 @@ use bloom_core::anim::clip::Act;
 use bloom_core::body::mesh::Surf;
 use bloom_core::color::Canvas;
 use bloom_core::droid::form::{self, Loose};
-use bloom_core::droid::{book, Class, Droid, Limb, Lump, Seat, Soil, GRADE_HUE};
+use bloom_core::droid::{book, Berth, Class, Droid, Limb, Lump, Seat, Soil, GRADE_HUE};
 use bloom_core::life::carry;
 use bloom_core::life::hands::{Box_, Thing};
 use bloom_core::life::item::Stack;
@@ -637,6 +637,22 @@ impl BloomWorld {
     #[func]
     fn show_hurl(&self, by: i64, id: i64, vel: Vector3) -> bool {
         self.stage(|st| st.lift(by as Id, id as Id).and_then(|()| st.hurl(by as Id, id as Id, conv::g3(vel)))).is_some_and(|r| r.map_err(|e| godot_print!("{e}")).is_ok())
+    }
+    /// The picture has been taken: whoever was set down for it is a long way off, and no piece of anybody lies about or is in the bag.
+    #[func]
+    fn show_over(&mut self, ids: PackedInt64Array) {
+        self.stage(|st| {
+            for id in ids.as_slice().iter().map(|i| *i as Id).filter(|i| *i > PLAYER) {
+                st.soc.p_mut(PLAYER).bag.slots.iter_mut().filter(|s| s.as_ref().and_then(|s| s.lump.as_ref()).is_some_and(|l| l.limb.soul == id)).for_each(|s| *s = None);
+                let at = st.soc.whereabouts(id);
+                st.put_android(id, Berth::Free, at.into());
+                st.dismiss(id);
+                st.soc.p_mut(id).at = [at[0] + 6000.0, at[1], at[2]];
+            }
+            st.things.retain(|t| t.stack.lump.is_none());
+            st.me().bag.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.lump.is_some())).for_each(|s| *s = None);
+        });
+        (self.play.palms.id, self.play.palms.part) = (None, None);
     }
     /// Put somebody who is only a head into the nearest thing that has a place for one: for pictures. False, if there is none.
     #[func]

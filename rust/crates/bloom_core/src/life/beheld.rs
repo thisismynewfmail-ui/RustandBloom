@@ -834,6 +834,73 @@ pub(super) mod tests {
         assert!(held, "{:?}", st.get(who).map(|a| (a.pos, a.act, a.plan.clone())));
     }
 
+    /// Where there are none of them nobody has anything on their mind about them, and nobody has thrown any dice for it.
+    #[test]
+    fn where_there_are_none_there_is_nothing() {
+        let mut st = Stage::new(world(5), floor());
+        at_hour(&mut st, 23.0);
+        let v = born(&mut st, 12, HEARTH);
+        for (k, i) in v.iter().enumerate() {
+            stand(&mut st, *i, AT + Vec3::new((k % 4) as f32 * 2.0, 0.0, (k / 4) as f32 * 2.0), AT);
+        }
+        st.soc.pace = 1.0;
+        until(&mut st, 30.0, |st| {
+            assert!(!st.noises.iter().any(|n| n.plea == Plea::Weight));
+            false
+        });
+        for i in &v {
+            let (a, q) = (st.get(*i).expect("there"), st.soc.p(*i));
+            assert!(a.eyes.seen.is_empty() && a.eyes.shun.is_none() && a.eyes.owes.is_none() && a.eyes.heard.is_empty() && a.eyes.paced == 0.0 && a.eyes.quiet == 0.0, "{}", q.name());
+            assert!(q.woken.is_none() && !serde_json::to_string(q).expect("written").contains("woken"));
+        }
+    }
+
+    /// Not a test, but something to read: a street of theirs, as it is. CULTURE=0 HOUR=17 SECS=120, with `--ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn a_street_to_look_at() {
+        use super::super::hours::tests::lay;
+        use crate::civ::history::Kind as Size;
+        let env = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let (culture, hour, secs) = (env("CULTURE", 0.0) as u8, env("HOUR", 17.0), env("SECS", 120.0));
+        let mut s = world(5);
+        let town = s.land.history.living().filter(|p| p.culture == culture && p.kind == Size::Town).max_by_key(|p| s.souls(p.id as usize)).or_else(|| s.land.history.living().find(|p| p.culture == culture)).expect("a town").clone();
+        s.advance((s.clock.t / DAY).floor() * DAY + DAY + hour * HOUR);
+        let mut st = Stage::new(s, Default::default());
+        lay(&st, [town.x as f32, 64.0, town.z as f32], 5);
+        st.you.pos = Vec3::new(town.x as f32, 90.0, town.z as f32);
+        let mut n = std::collections::BTreeMap::<&str, u32>::new();
+        let mut was: std::collections::HashMap<Id, (bool, bool, bool, usize)> = Default::default();
+        let (mut said, mut took) = (vec![], vec![]);
+        for _ in 0..(secs * 20.0) as i32 {
+            let t = std::time::Instant::now();
+            st.tick(0.05);
+            took.push(t.elapsed().as_secs_f32() * 1e3);
+            let e = std::mem::take(&mut st.events);
+            for e in e {
+                if let Event::Say { who, to, text, .. } = e {
+                    if to != 0 && st.soc.p(to).made() != st.soc.p(who).made() || st.get(who).is_some_and(|a| !a.eyes.seen.is_empty() && a.eyes.quiet > st.time) {
+                        said.push(format!("{:6.1} {} to {}: {text}", st.time, st.soc.p(who).sort(), if to == 0 { "nobody" } else { st.soc.p(to).sort() }));
+                    }
+                }
+            }
+            for a in st.live.iter().flatten().filter(|a| !st.soc.p(a.id).made()) {
+                let looks = st.soc.p(a.focus.who).made() && a.focus.who > PLAYER;
+                let now = (matches!(a.react, React::Startle { .. }) && looks, matches!(a.react, React::Gawk { .. }) && looks, a.eyes.shun.is_some(), a.eyes.seen.len());
+                let old = was.insert(a.id, now).unwrap_or_default();
+                *n.entry("started").or_default() += (now.0 && !old.0) as u32;
+                *n.entry("stood and stared").or_default() += (now.1 && !old.1) as u32;
+                *n.entry("kept off").or_default() += (now.2 && !old.2) as u32;
+                *n.entry("made one out").or_default() += now.3.saturating_sub(old.3) as u32;
+            }
+        }
+        let (tin, folk): (Vec<_>, Vec<_>) = st.live.iter().flatten().map(|a| a.id).partition(|i| st.soc.p(*i).made());
+        took.sort_by(f32::total_cmp);
+        eprintln!("{} at {hour}: {} people and {} of those in sight; {n:?}; {} woken by one", town.name, folk.len(), tin.len(), st.soc.people.iter().filter(|p| p.woken.is_some()).count());
+        eprintln!("{}", said.join("\n"));
+        eprintln!("a step takes {:.2} ms, and {:.2} at the worst of a hundred", took[took.len() / 2], took[took.len() * 99 / 100]);
+    }
+
     /// What people have to say about it is their own remark: said by them, and never put into anybody's mouth who has not looked up.
     #[test]
     fn the_remark_is_theirs() {
@@ -857,7 +924,8 @@ pub(super) mod tests {
                 let a = st.get(*i).expect("there");
                 if let Some(l) = a.say.as_ref().filter(|l| l.t < 0.06) {
                     said.push((*i, l.text.clone()));
-                    assert!(a.eyes.seen.iter().any(|b| b.id == id) || a.seen.iter().any(|s| s.id == id), "they had not seen it: {}", l.text);
+                    // (what somebody beside them has said to them they may answer with their back to it)
+                    assert!(l.to != id || a.eyes.seen.iter().any(|b| b.id == id), "they had not seen it: {}", l.text);
                 }
             }
             false

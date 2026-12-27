@@ -330,10 +330,12 @@ impl Stage {
         if theirs {
             let worth = self.soc.p(id).droid.as_ref().map_or(0.0, |d| d.worth());
             if by == PLAYER {
+                // (what one has in one's hands has a name: `wrong` says it to whoever was looking)
+                self.soc.took(by, id, None);
                 self.caught(holder, worth);
             } else {
                 let seen = self.onlookers(&[by, id]);
-                self.soc.wrong(Deed::Stole, by, holder, -(0.2 + worth.min(120.0) / 240.0), at.into(), &seen);
+                self.soc.theft_of(by, id, None, at.into(), &seen);
             }
         }
         self.soc.p_mut(id).perch_mut().kind = None;

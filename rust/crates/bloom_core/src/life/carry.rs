@@ -283,7 +283,17 @@ impl Stage {
     /// Whoever's ticket lies in the place on the belt that is chosen is between one's hands, and whomever else one carries is in the
     /// bag. `had` is who was there a moment ago: somebody who has only just been taken up is not put away again because something
     /// else happened to be chosen; it is the belt that is turned to them. Says whom one has, and which place is chosen now.
+    ///
+    /// Whoever picks somebody up writes their ticket into the place that is chosen, and the simulation looks there as well, at every step
+    /// (`mind_your_hands`). So that place is what is true from here on, for both of them: had it still been the one of a moment ago, the ticket
+    /// would have gone there, and whoever it is back into the bag.
     pub fn mind_the_hand(&mut self, slot: usize, had: Option<Id>) -> (Option<Id>, usize) {
+        self.you.slot = slot;
+        let (who, slot) = self.what_the_belt_says(slot, had);
+        self.you.slot = slot;
+        (who, slot)
+    }
+    fn what_the_belt_says(&mut self, slot: usize, had: Option<Id>) -> (Option<Id>, usize) {
         let have = self.in_hand(PLAYER);
         if let Some(h) = have.filter(|h| Some(*h) != had) {
             let Some(i) = self.ticket_of(h) else { return (Some(h), slot) };
@@ -449,21 +459,91 @@ mod tests {
             st.me().bag.slots[i] = Some(Stack::new(COAL, 1 + i as u16));
         }
         assert_eq!(st.takes_up(&person(id, 0.0)), Some(id));
-        st.lift(PLAYER, id).expect("up");
         // (there is no room on the belt, so what was in the hand goes into the bag)
+        st.you.slot = 3;
+        st.lift(PLAYER, id).expect("up");
         let (who, slot) = st.mind_the_hand(3, None);
         assert_eq!((who, slot, st.ticket_of(id)), (Some(id), 3, Some(3)));
         assert_eq!(st.soc.p(PLAYER).bag.count(COAL), (1..=BELT as u32).sum::<u32>());
         assert_eq!(st.mind_the_hand(3, who), (Some(id), 3));
         assert_eq!(st.mind_the_hand(5, who), (None, 5));
         assert!(st.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == Berth::Bagged(PLAYER)) && st.get(id).is_none());
-        assert_eq!(st.mind_the_hand(3, None), (Some(id), 3));
+        assert_eq!((st.mind_the_hand(3, None), st.ticket_of(id)), ((Some(id), 3), Some(3)), "and not into the place that was chosen a moment ago");
         assert!(st.soc.p(id).droid.as_ref().is_some_and(|d| d.berth == Berth::Held(PLAYER)) && st.live.iter().flatten().filter(|a| a.id == id).count() == 1);
+        // (the simulation looks at the same place at its next step, and leaves everything as it is)
+        st.mind_heads(0.05);
+        assert_eq!((st.in_hand(PLAYER), st.mind_the_hand(3, Some(id))), (Some(id), (Some(id), 3)));
         assert_eq!(st.soc.p(PLAYER).bag.iter().filter(|s| s.locked()).count(), 1);
         // put away from a page while their place is chosen, they stay away: it is the belt that turns
         st.stow(PLAYER, id).expect("away");
         assert_eq!(st.mind_the_hand(3, Some(id)), (None, 4));
         assert_eq!((st.mind_the_hand(4, None), st.in_hand(PLAYER)), ((None, 4), None));
+    }
+
+    /// Of all that hangs on a rack one points at the one that is before one's eyes, wherever the rack stands and however it is turned; past
+    /// all of them there is only the rack.
+    #[test]
+    fn one_points_at_an_arm_and_not_at_the_rack() {
+        let mut r = crate::rng::Rng::new(11);
+        for (kind, seat) in [(p::ARM_RACK, Seat::ArmL), (p::LEG_RACK, Seat::LegR), (p::TRUNK_RAIL, Seat::Torso)] {
+            for yaw in [0.0f32, 1.3, -2.4] {
+                let q = Prop { id: 9, kind, pos: [31.5, 64.0, -7.25], yaw, culture: 2, tier: 2, seed: 1, fill: 1.0, owner: 0 };
+                let up: Vec<(u8, Lump)> = (0..berths::pegs(kind) as u8).map(|i| (i, Lump::from(crate::droid::Limb::new(Class::ALL[i as usize % 3], 0, seat, r.next_u64() as u32)))).collect();
+                assert!(up.len() > 2);
+                let front = Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
+                for (i, (peg, l)) in up.iter().enumerate() {
+                    let v = round_it(&q, *peg, l);
+                    let mid = v.iter().sum::<Vec3>() / 8.0;
+                    assert!(v.iter().all(|c| (*c - Vec3::from(q.pos)).length() < 3.2), "it hangs somewhere else altogether");
+                    let eye = mid + front * 1.4;
+                    let (hit, far) = looked_at(&q, &up, eye, -front).expect("it is right before one's eyes");
+                    assert_eq!((hit, (0.6..1.5).contains(&far)), (i, true), "peg {peg} of kind {kind}, {far} m off");
+                }
+                assert_eq!(looked_at(&q, &up, Vec3::from(q.pos) + front * 1.4 + Vec3::Y * 0.02, -front), None, "that is the floor under it");
+                assert_eq!(looked_at(&q, &up, Vec3::from(q.pos) + front * 1.4 + Vec3::Y, front), None, "that is behind one's back");
+            }
+        }
+    }
+
+    /// With nothing in the hand, an arm that one takes up is in the hand, and not at the bottom of the bag; and with something in it, it is not.
+    #[test]
+    fn what_one_takes_up_one_has_in_the_hand() {
+        let (mut st, id) = stage(Class::Basic);
+        let all = count(&st, id);
+        st.strip_part(PLAYER, id, Seat::ArmL, Some(0)).expect("off");
+        assert!(matches!(st.hand_on(&ground(4.6, 4.4), 1.0), Some(Ok(Onto::Down(_)))));
+        let arm = Aim::Thing { id: st.things[0].id, dist: 1.4 };
+        assert!(st.loose_part(&arm) && !st.loose_part(&Aim::Thing { id: st.things[0].id, dist: 9.0 }) && st.take_part(&ground(4.6, 4.4)).is_none());
+        st.you.slot = 6;
+        assert!(matches!(st.take_part(&arm), Some(Then::Say(s)) if s.contains("pick up")));
+        assert_eq!((st.part_in_hand().map(|l| l.seat()), st.things.len(), count(&st, id)), (Some(Seat::ArmL), 0, all));
+        assert!(matches!(st.hand_on(&ground(4.6, 4.4), 1.0), Some(Ok(Onto::Down(_)))));
+        st.me().bag.slots[6] = Some(Stack::new(COAL, 3));
+        let arm = Aim::Thing { id: st.things[0].id, dist: 1.4 };
+        assert!(st.take_part(&arm).is_some() && st.stack_in_hand().is_some_and(|s| s.id == COAL) && st.things.is_empty() && count(&st, id) == all);
+    }
+
+    /// With somebody in one's arms a street is a street, and the key for a thing is free for talking to them. A head on a trunk goes into no
+    /// collar, and one is told so; it is strapped into what has straps.
+    #[test]
+    fn a_street_is_only_a_street() {
+        let (mut st, id) = stage(Class::Fembot);
+        for (i, s) in Seat::LIMBS.into_iter().enumerate() {
+            st.strip_part(PLAYER, id, s, Some(20 + i)).expect("off");
+        }
+        st.lift(PLAYER, id).expect("there is nothing under it any more");
+        let (_, slot) = st.mind_the_hand(0, None);
+        st.you.slot = slot;
+        assert_eq!(st.keys(&ground(4.6, 4.4)), vec![], "there is nothing one does with a street");
+        assert!(matches!(st.onto(&ground(4.6, 4.4)), Some(Ok(Onto::Down(_)))), "but one can put her down on it");
+        let stands = |id: u32, kind: u16, x: f32| Prop { id, kind, pos: [x, 64.0, 5.2], yaw: 0.0, culture: 2, tier: 2, seed: 1, fill: 1.0, owner: 0 };
+        let (lamp, truck) = (stands(81, p::HEAD_LAMP, 3.0), stands(82, p::STRAPPED_RIG, 5.0));
+        assert!(st.stand_prop(lamp.clone()) && st.stand_prop(truck.clone()));
+        let at = |q: &Prop| Aim::Prop { at: Vec3::from(q.pos) + Vec3::Y * 0.8, prop: Box::new(q.clone()), dist: 1.5 };
+        assert!(matches!(st.onto(&at(&lamp)), Some(Err(why)) if why.contains("only room for a head")));
+        assert!(!st.keys(&at(&truck)).iter().any(|v| matches!(v, Verb::In | Verb::Down)));
+        assert_eq!(st.hand_on(&at(&truck), 0.0), Some(Ok(Onto::In(82, 0))));
+        assert_eq!((st.whoever_is_in(82), st.in_hand(PLAYER)), (vec![(0, id)], None));
     }
 
     /// One can kick a head that lies there, and an arm; and nobody who has legs, or is in a lamp.
@@ -474,13 +554,13 @@ mod tests {
         st.strip_part(PLAYER, id, Seat::ArmL, Some(0)).expect("off");
         assert!(matches!(st.hand_on(&ground(4.6, 4.4), 1.0), Some(Ok(Onto::Down(_)))));
         for _ in 0..40 {
-            st.loose(0.05);
+            st.strewn(0.05);
         }
         let arm = Aim::Thing { id: st.things[0].id, dist: 1.0 };
         let was = st.things[0].pos;
         assert!(st.boot(&arm, Vec3::new(1.0, -3.0, 0.0)) == Some(Ok(())));
         for _ in 0..40 {
-            st.loose(0.05);
+            st.strewn(0.05);
         }
         assert!(st.things[0].pos.x > was.x + 0.3 && st.things[0].pos.y > 63.9, "{was} to {}", st.things[0].pos);
         assert!(!st.bootable(&Aim::Thing { id: st.things[0].id, dist: 5.0 }), "not from across the street");

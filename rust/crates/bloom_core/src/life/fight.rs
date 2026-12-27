@@ -24,7 +24,7 @@ use bloom_arms::mech::Swing;
 use glam::Vec3;
 
 /// Coins for each point somebody is wanted for.
-const FINE: f32 = 1.5;
+pub(super) const FINE: f32 = 1.5;
 
 /// Protection over a part, 0..1, from what someone is wearing.
 pub fn armour(p: &Person, part: Part) -> f32 {
@@ -669,6 +669,10 @@ impl Stage {
 
     /// Taken by the arm: a fine if they can pay, a cell if they cannot.
     fn take_in(&mut self, a: &mut Live, who: Id) {
+        if self.takes_one_in(a, who) {
+            // (it belongs to somebody, and that is who will hear of it; or it was not that one at all: `custody`)
+            return;
+        }
         let town = self.soc.p(a.id).town;
         let known = self.soc.holds_against(a.id, who);
         let q = self.soc.p_mut(who);

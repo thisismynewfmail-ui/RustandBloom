@@ -25,7 +25,8 @@ if it does not come, they say what they would have said, and do what they would 
 `prompt::who` (who they are) + `here` (what is round them, which street it is, and `straits`: whether they think they are held, a collar, too many
 people, something they must report, places they know) + `known` (what anybody knows who lives there: what they have on, their family and where it is, what is going up and why, who is
 away and what has been brought home, which feast is coming, prices, news, a letter in their pocket, a few of the things that are told of the place) + `recall` (the memories that bear on this) + `rules`. For a
-conversation, also how they feel about the player, what the player looks like, and the end of the page kept with them. All of it is what *that person*
+conversation, also how they feel about the player, what the player looks like, and the end of the page kept with them. Whoever has one of [those who were made](androids-and-people.md) before them, at home or on their mind is told that as well, and nobody else is (`between`,
+`household` and `in_hand` in `llm/clockwork.rs`). All of it is what *that person*
 could know. The same signs that drive them without a model are in it, in the same words.
 
 It comes in pieces (`Brief`), each with how soon it can be done without: 0 never, 6 first. `fit` leaves out whole pieces until the rest has room, so that somebody with a small

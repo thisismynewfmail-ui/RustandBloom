@@ -6,7 +6,8 @@ extends RefCounted
 ## book, one or several), `seat`, and `grade=5..0`; and by how it has fared: `rust dirt soot oil` 0..1, `holes`, `coat`, and `bare=1` for a
 ## body with nothing on it. `cols` and `gap` say how they stand, `zoom`, `up` and `view` how one looks at them; `night=1` puts the sun out.
 ##
-## mode=parts    in the round, side by side (`true=1` as large as they are, and not each as large as it will go)
+## mode=parts    in the round, side by side (`true=1` as large as they are, and not each as large as it will go; `shut=0,0.5,1` one that
+##               does not know yet that it has come off, with its hand so far closed)
 ## mode=icons    as they are in the bag, in three sizes, and along a card
 ## mode=lying    heads, every way up a head can lie (`lose=` something else than the torso for a whole one)
 ## mode=held     a head between somebody's hands (`by=person`, or `by=labor:0`), from each side; or with `seat=` a part in them
@@ -15,7 +16,12 @@ extends RefCounted
 ## And in the game itself (`tools/shot.sh out.png res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 ...`), a few steps ahead of the player:
 ## `droids=nandroid:0:5,labor:3:2` whole ones, `heads=` the same of whom only the head is there (`how=stand,cheek,thrown`),
 ## `pieces=labor:0:left_arm:4` on the ground, `bear=misc:4` somebody between the player's own hands, `bear=labor:0:left_arm` a piece of
-## somebody, `shelve=12` so many into whatever furniture is near that has a place for them.
+## somebody, `goods=attended_light,head_rack` furniture two steps ahead, `shelve=12` so many into whatever furniture is near that has a
+## place for them, `look=1` at the first of them, `talk=1` to them.
+##
+## A world takes minutes to make on a machine without a graphics card, and a picture some seconds. So: `album=/abs/list.txt`, a line to a
+## picture, its name and then the same words as above (and `hour= yaw= pitch= dx= dz= third= bare= for=`); each is saved beside `shot`. What
+## was set down for one is gone before the next, unless that says `stay`.
 
 const CLASSES := ["basic", "fembot", "nandroid", "labor", "misc"]
 const SEATS := ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]
@@ -62,18 +68,40 @@ static func _stand_back(st: Node3D, args: Dictionary, wide: float, high: float, 
 	st._camera(Vector3(0, mid + far * float(args.get("lift", "0.10")), -far), Vector3(0, mid, 0), fov)
 
 
+## A part that has not stopped yet, as `fx.gd` has it. (It is drawn on a thread: here one waits for it.)
+static func _restless(o: Dictionary) -> Mesh:
+	var look: int = BloomWorld.part_roll(o).get("look", 0)
+	var mesh: Mesh = null
+	for k in 400:
+		mesh = BloomWorld.part_restless(look)
+		if mesh != null:
+			break
+		OS.delay_msec(25)
+	return mesh
+
+
 static func _parts(st: Node3D, args: Dictionary) -> void:
 	var v := _wanted(args, ",".join(SEATS))
 	var cols := int(args.get("cols", str(mini(_some(args, "seat", ",".join(SEATS)).size() * (1 if v.size() <= 12 else 2), v.size()))))
+	var how_far := _some(args, "shut", "")
+	if not how_far.is_empty():
+		var each := []
+		for o in v:
+			for s in how_far:
+				each.append(o.merged({"shut": float(s)}))
+		v = each
+		cols = how_far.size()
 	var rows := ceili(v.size() / float(cols))
 	var cell := float(args.get("gap", "0.95" if args.has("true") else "0.6"))
 	for i in v.size():
-		var mesh: Mesh = BloomWorld.part_model(v[i])
+		var mesh: Mesh = _restless(v[i]) if v[i].has("shut") else BloomWorld.part_model(v[i])
 		if mesh == null:
 			print("nobody makes ", v[i])
 			continue
 		var m := MeshInstance3D.new()
 		m.mesh = mesh
+		if v[i].has("shut"):
+			m.set_blend_shape_value(0, v[i]["shut"])
 		var box := mesh.get_aabb()
 		var s := 1.0 if args.has("true") else cell * 0.86 / maxf(maxf(box.size.x, box.size.y), box.size.z)
 		m.position = Vector3(((cols - 1) * 0.5 - i % cols) * cell, (rows - 1 - i / cols + 0.5) * cell, 0)
@@ -275,32 +303,47 @@ static func _order(s: String, args: Dictionary) -> Dictionary:
 
 ## Whatever of all this a picture of the game is to have in it (`game.gd`, `_photograph`).
 static func play(game: Node, args: Dictionary) -> void:
-	if not ["droids", "heads", "pieces", "bear", "shelve"].any(func(k): return args.has(k)):
-		return
+	if args.has("album"):
+		await _album(game, args)
+	elif ["droids", "heads", "pieces", "bear", "shelve"].any(func(k): return args.has(k)):
+		await _set_out(game, args)
+
+
+## Sets it all down, and waits until it is there to be seen. Whom it has set down.
+static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
+	var all := PackedInt64Array()
 	var w: BloomWorld = game.world
 	var ahead: Vector3 = (game.player.look_dir() * Vector3(1, 0, 1)).normalized()
 	var side := ahead.cross(Vector3.UP)
 	var off := float(args.get("off", "2.0"))
 	var gap := float(args.get("gap", "0.9"))
 	var row := func(i: int, n: int, far: float) -> Vector3: return w.settle(w.player_spot() + ahead * far + side * (i - (n - 1) * 0.5) * gap + Vector3(0, 0.5, 0))
+	var first := Vector3.ZERO
 	w.god(true)
+	if args.has("album") and args.has("goods"):
+		w.show_goods(PackedStringArray(Array(String(args["goods"]).replace("_", " ").split(","))), w.settle(w.player_spot() + ahead * off), game.player.yaw + PI, float(args.get("apart", "1.2")))
+		await game._linger(0.5)
 	var whole := _some(args, "droids", "")
 	for i in whole.size():
 		var o := _order(whole[i], args)
 		o["yaw"] = rad_to_deg(game.player.yaw) + 180.0 + float(args.get("turned", "0"))
 		var at: Vector3 = row.call(i, whole.size(), off + 0.8)
-		print("there stands ", w.person(w.show_droid(o, at)).get("name", "nobody"), " at ", at)
+		all.append(w.show_droid(o, at))
+		print("there stands ", w.person(all[-1]).get("name", "nobody"), " at ", at)
 	var heads := _some(args, "heads", "")
 	var ways := _some(args, "how", "stand")
 	for i in heads.size():
 		var o := _order(heads[i], args)
-		o["lose"] = "torso"
+		o["lose"] = args.get("lose", "torso")
 		o["yaw"] = rad_to_deg(game.player.yaw) + 180.0
 		var at: Vector3 = row.call(i, heads.size(), off)
 		var id: int = w.show_droid(o, at)
+		all.append(id)
 		var how := ways[i % ways.size()]
 		if how == "thrown" and id > 0:
 			w.show_hurl(1, id, ahead * 2.2 + Vector3(0, 1.6, 0) + side * (i % 3 - 1) * 0.6)
+		elif how == "in":
+			print("in something: ", w.show_in(id, 9.0))
 		print("there lies ", w.person(id).get("name", "nobody"), " at ", at)
 	var bits := _some(args, "pieces", "")
 	for i in bits.size():
@@ -308,12 +351,15 @@ static func play(game: Node, args: Dictionary) -> void:
 		if it.is_empty():
 			print("nobody makes ", bits[i])
 			continue
-		w.show_part(it["look"], row.call(i, bits.size(), off + (0.0 if heads.is_empty() else 0.7)))
+		var at: Vector3 = row.call(i, bits.size(), off + (0.0 if heads.is_empty() else 0.7))
+		first = at + Vector3(0, 0.08, 0) if first == Vector3.ZERO else first
+		w.show_part(it["look"], at)
 		print("there lies ", it["name"])
 	for i in int(args.get("shelve", "0")):
 		var o := {"class": CLASSES[i % 5], "model": str(i % 20), "lose": "torso", "seed": str(i + 1)}
 		var id: int = w.show_droid(o, w.settle(w.player_spot()))
-		if not w.show_in(id, 24.0):
+		all.append(id)
+		if not w.show_in(id, float(args.get("far", "24"))):
 			print("there is no more room after ", i)
 			break
 	if args.has("bear"):
@@ -327,5 +373,61 @@ static func play(game: Node, args: Dictionary) -> void:
 		else:
 			o["lose"] = args.get("lose", "torso")
 			var id: int = w.show_droid(o, w.settle(w.player_spot()))
+			all.append(id)
 			print("in both hands: ", w.person(id).get("name", "nobody"), " ", w.show_lift(1, id))
+	var t := Time.get_ticks_msec()
+	while Array(all).any(func(id): return id > 0 and w.head_of(id) == Vector3.ZERO) and Time.get_ticks_msec() - t < 60000:
+		await game.get_tree().process_frame
 	await game._linger(float(args.get("for", "4")))
+	if args.has("look"):
+		# (at whoever that is where they have got to by now, or at what lies there)
+		var n := int(args["look"]) - 1
+		for k in 12:
+			game.player.look_at_point((w.face_of(all[n]) if n < all.size() else first) - Vector3(0, float(args.get("low", "0")), 0))
+			await game.get_tree().process_frame
+	if args.has("talk") and not all.is_empty():
+		game.open("meet", {"id": all[-1], "talk": true})
+		await game._linger(2.0)
+	return all
+
+
+static func _album(game: Node, args: Dictionary) -> void:
+	var p: Player = game.player
+	var home: Vector3 = game.world.player_spot()
+	var was := PackedInt64Array()
+	for line in FileAccess.get_file_as_string(args["album"]).split("\n", false):
+		var words := line.strip_edges().split(" ", false)
+		if words.is_empty() or words[0].begins_with("#"):
+			continue
+		var o := args.duplicate()
+		for w in words.slice(1):
+			var kv := w.split("=", true, 1)
+			o[kv[0]] = kv[1] if kv.size() > 1 else "1"
+		game.shut_all()
+		game._blind(true)
+		if not o.has("stay"):
+			game.world.show_over(was)
+			was.clear()
+			game.world.belt(8)
+		if o.has("hour"):
+			game.world.set_time(float(o["hour"]), 0.8)
+		p.third = int(o.get("third", "0"))
+		p.yaw = deg_to_rad(float(o.get("yaw", "0")))
+		p.pitch = deg_to_rad(float(o.get("pitch", "-4")))
+		if not o.has("stay"):
+			game.world.player_at(game.world.settle(home + Vector3(float(o.get("dx", "0")), 0.5, float(o.get("dz", "0")))))
+		await game._linger(0.6)
+		was.append_array(await _set_out(game, o))
+		if o.has("screen"):
+			game.open(o["screen"], {"id": was[0] if not was.is_empty() else 0, "tab": int(o.get("tab", "0"))})
+			await game._linger(1.6)
+		game.hud.visible = not o.has("bare")
+		game._blind(false)
+		for i in 4:
+			await RenderingServer.frame_post_draw
+		var to := String(args["shot"]).get_base_dir().path_join(words[0] + ".png")
+		game.get_viewport().get_texture().get_image().save_png(to)
+		print("%6.1f s  %s: aimed at %s, %s; hands: %s; strip: %s" % [Time.get_ticks_msec() * 0.001, to, p.aimed.get("kind", "nothing"), p.aimed.get("name", ""), p.bears(), game.hud._says])
+	game.get_tree().quit()
+	while true:
+		await game.get_tree().process_frame

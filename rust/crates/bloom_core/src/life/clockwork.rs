@@ -1137,6 +1137,16 @@ pub fn said(s: &Society, a: Id, b: Id, k: Cog, seat: Option<Seat>, r: &mut Rng) 
         }
     }
 }
+/// What somebody says who has been asked what they make of them all: what it is that has made them think so, if they know that themselves; and
+/// then what anybody of their mind would say.
+pub(super) fn asked_of_them(s: &Society, who: Id, r: &mut Rng) -> String {
+    use dealings::What::*;
+    let q = View::new(s, who, PLAYER, Cog::Of, None);
+    let open = q.warm < -0.12 || q.me.tie(PLAYER).is_some_and(|t| t.trust > 0.25);
+    let why = q.with.iter().filter(|d| d.other != PLAYER && !matches!(d.what, Own | Roof | Beside) && (open || d.what != Did)).map(|d| (d, cogs::because(d, &q))).find(|x| !x.1.is_empty());
+    let o = upper(&braces(pick(&cogs::folk(Cog::Of, &q), Some, r).unwrap_or("Hm."), |k| q.word(k)));
+    match why { Some((d, l)) => format!("{} {o}", upper(&braces(r.pick(l), |k| q.word_of(k, d)))), None => o }
+}
 /// The same for a case that has been looked into already.
 fn said_by(m: &Case, k: Cog, r: &mut Rng) -> String {
     said_but(m, k, &mut vec![], r)

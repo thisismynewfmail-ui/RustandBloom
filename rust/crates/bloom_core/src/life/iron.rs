@@ -952,14 +952,7 @@ mod tests {
     /// end there is nobody in; until somebody stops the holes and finds it another.
     #[test]
     fn a_hole_in_the_cell() {
-        let (mut p, mut r) = one(Class::Basic, 14);
-        let mut n = 0;
-        while wires(&p).drain <= 0.0 {
-            n += 1;
-            assert!(n < 60, "nobody ever hits it");
-            (p, r) = one(Class::Basic, 14 + n);
-            p.hurt(Part::Belly, How::Heavy, 30.0, 0.0, &mut r);
-        }
+        let mut p = (15..74).map(|n| { let (mut p, mut r) = one(Class::Basic, n); p.hurt(Part::Belly, How::Heavy, 30.0, 0.0, &mut r); p }).find(|p| wires(p).drain > 0.0).expect("nobody ever hits it");
         let (d, quick) = (droid(&p).clone(), p.gait());
         assert!(d.on && d.charge > 0.0 && d.torso.is_some_and(|t| t.holes > 0) && d.flow(&p.body) > 0.0);
         let mut hours = 0.0;

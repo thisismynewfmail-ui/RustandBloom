@@ -113,11 +113,14 @@ pub enum Step {
     Regain { thing: u32 },
     /// and put it on
     Refit { leg: bool },
+    // ---- whose it is (`whose`)
+    /// up to whoever has one of theirs and has no business with it: that is mine. (`part`: they have only a piece of it)
+    Claim { it: Id, of: Id, part: bool },
 }
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Tells { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Tells { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. } | Step::Claim { .. })
     }
 }
 

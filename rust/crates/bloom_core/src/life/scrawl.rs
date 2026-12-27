@@ -37,6 +37,8 @@ enum Pen {
     Seen,
     /// there is no reason
     Chat,
+    /// it is with the watch, and somebody ought to come for it
+    Cell,
 }
 
 /// In the same order as `Class`: a basic humanoid, a fembot, a nandroid, a labour robot, a service machine. The words in braces
@@ -92,6 +94,13 @@ fn lines(k: Pen) -> [Lines; 5] {
             &["Hello. Still here. You?", "Moved some things. Thought of you. That's all."],
             &["I went by where you used to be. It's very clean. I thought that you'd like to know that somebody's keeping it up.", "I found something, and I hadn't anybody to show it to. So this is about that."],
         ],
+        Pen::Cell => [
+            &["This is to inform you of my location. It is a cell. {news}. I have counted the bricks. The figure is available.", "I am with the watch. {news}. I shall be late in the morning. This has not occurred before, and there is no box for it."],
+            &["You'll laugh. I'm in a cell. {news}. I've been as charming as I know how, and they've gone on writing. Do come.", "They have taken my shoes, so that I shan't. I don't know what. {news}. Would you come? You needn't say that you know me. You need only pay."],
+            &["I am so very sorry to trouble you. I'm quite all right. I'm with the watch. {news}. There's a pan on the stove. I shall understand perfectly if it isn't convenient.", "Please don't be worried. {news}. They've been very civil. I've tidied the cell, and now I don't know what to do. I'm so sorry."],
+            &["In the cell. {news}. Come or don't. Say which.", "{news}. They want money. Haven't any."],
+            &["I'm in a very small room! It's clean now. {news}. Who's doing the step?", "There's one window, and I can't reach it to do it. {news}. When are you coming?"],
+        ],
     }
 }
 /// What stands under it.
@@ -126,6 +135,16 @@ pub(super) fn reason(s: &Society, id: Id) -> Option<Reason> {
     let post = |to: Id| Spot::Sent(now + 5.0 * HOUR + if s.p(to).town == town { 0.0 } else { DAY });
     let ok = |i: Id| i > 0 && i != id && s.p(i).alive() && s.p(i).role != Role::Stock && (i != PLAYER || q.tie(PLAYER).is_some());
     let mut v: Vec<Reason> = vec![];
+    // ---- it is with the watch, and whoever has the papers may not know that (`custody`). There is a table in there, and they lend one a pencil
+    if let Some(c) = s.with_the_watch(id).filter(|c| !c.told) {
+        let boss = s.holder(id);
+        if ok(boss) && boss != PLAYER {
+            let m = Case::new(s, id, boss, None)?;
+            let did = s.tell_as(&Memory { when: c.since, act: c.act, by: id, to: c.to, place: c.lot.0, feel: -0.4, sure: 1.0, from: 0, note: String::new() }, id);
+            let news = format!("{}. They want {:.0} coins for it", did.trim_end_matches('.'), c.due);
+            v.push((2.0, Why::Chat, Matter { to: boss, what: written(&m, Pen::Cell, &news, &mut r), ..Default::default() }, post(boss), None));
+        }
+    }
     // ---- it was promised something, and half of the time has gone by
     if let Some(w) = q.gist().and_then(|g| g.vows.iter().find(|w| ok(w.by) && now - w.when > 0.4 * (w.till - w.when))) {
         let m = Case::new(s, id, w.by, None)?;
@@ -220,10 +239,11 @@ impl Society {
         })
     }
     /// Whoever had one, and does not find it where it was. It is written up, where everybody goes by. Every midnight, for whoever has
-    /// been led off (`coax::Come::Along`).
+    /// been led off (`coax::Come::Along`), and for a head that has gone off in the traveller's bag.
     pub(super) fn missed(&mut self, id: Id) {
         let q = self.p(id);
-        let Some(d) = q.droid.as_ref().filter(|d| q.alive() && d.owned() && q.follows != 0 && d.owner != q.follows && !self.has_the_say(q.follows, id)) else { return };
+        let with = match q.follows { 0 => q.droid.as_ref().and_then(|d| d.berth.bearer()).filter(|w| *w == PLAYER).unwrap_or(0), w => w };
+        let Some(d) = q.droid.as_ref().filter(|d| q.alive() && d.owned() && with != 0 && d.owner != with && !self.has_the_say(with, id)) else { return };
         let boss = if d.owner != 0 { d.owner } else { d.firm.and_then(|l| self.lots.get(&l)).map_or(0, |f| f.owner) };
         if boss <= PLAYER || !self.p(boss).alive() || self.p(boss).made() {
             return;
@@ -263,7 +283,7 @@ mod tests {
                 s.p_mut(id).droid.as_deref_mut().expect("made").remember(crate::droid::Past { when: now - 9.0 * DAY, what: Change::Lost, seat: Some(arm), limb: Some(l.limb), by: 30 });
             }
             s.vow(id, PLAYER, Vowed::Mend);
-            for k in [Pen::Owed, Pen::Lost, Pen::Gone, Pen::Thanks, Pen::Worn, Pen::Seen, Pen::Chat] {
+            for k in [Pen::Owed, Pen::Lost, Pen::Gone, Pen::Thanks, Pen::Worn, Pen::Seen, Pen::Chat, Pen::Cell] {
                 let m = Case::new(&s, id, PLAYER, Some(arm)).expect("one of them");
                 for _ in 0..6 {
                     let t = written(&m, k, "Something went over the roofs", &mut r);

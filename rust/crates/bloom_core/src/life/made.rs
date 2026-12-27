@@ -917,6 +917,9 @@ impl Society {
     /// Whoever does not go anywhere by itself is where it was put. The hours are spent all the same, if there is anybody in
     /// to spend them. True if this was one of those.
     pub(super) fn stays_put(&mut self, id: Id) -> bool {
+        if !self.custody.is_empty() && self.behind_bars(id) {
+            return true;
+        }
         if !self.p(id).put() {
             return false;
         }

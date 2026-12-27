@@ -2,7 +2,8 @@
 
 **Code:** the one door to it, `clockwork::regard` in `life/clockwork.rs`; how far one of them is somebody to a person, and how an opinion goes round, `life/regard.rs`; how far it makes the hair stand up on
 their neck, what the years do, and who misses one, `life/outlook.rs`; what the sight of one does, and whether it is company, `life/beheld.rs`; what one hears of them, `life/tread.rs`; what one of them notices of
-people, `life/mindful.rs`.
+people, `life/mindful.rs`; what somebody has been through with them, for whoever has to put it into words, `life/dealings.rs`; a head or an arm that is held out to them, `life/shown.rs`; the board, the paper, the walls and the
+council, `life/petition.rs`.
 **Seen in the game:** whoever says good night to the one at the desk, and whoever hangs their coat on it. A street that has gone quiet about them since one of them struck a man outside the bakery. A child who asks
 where she is.
 
@@ -68,6 +69,8 @@ A new world begins with all that behind it (`years_of_it`): the children of whoe
 | whether one runs a lead to one that has stopped; whether one says good night | `mind_the_dark`, `goes_home_from` in `life/duty.rs` |
 | whether one would have one in the house at all, sees to it, or is rid of it: whoever has begun to put a chair against the door at night sells it | `life/owners.rs` |
 | whether one goes over to one that sits there with its face in its hands | `moved_by` in `life/passion.rs` |
+| what one says of a head that somebody holds out | `life/shown.rs` |
+| what whoever has the say does about a letter; what twenty people answer in the street | `life/petition.rs` |
 
 ### What the sight of one does
 
@@ -112,6 +115,47 @@ only told. Somebody hot-tempered shouts out of the window there and then, and it
 A Shepherd takes whoever is grown. One of those who were made it weighs on the way, and opens its hand (`let_fall`), from however high up that is, wherever it has got to by then. It is a fall, and whoever has a leg left walks home. Whoever saw it
 has something to tell, whose it is hears of it, and if it lies out in the fields somebody goes and looks (`looked_for`).
 
+### Put into words
+
+The two figures say how somebody feels, and not why. Why is `dealings::with(society, who, it)`: everything that stands between the two, or between somebody and all of them, read together out of what is written down already (what they
+remember, whom they know, the diary, who has whose papers, where they live and work), and what weighs most first. *She was nursed by one. There is one where he used to stand. He struck his, when nobody was looking.* It is not saved, for
+it is nothing new; and because everybody asks the same function it is the same story wherever it comes out:
+
+| | |
+|---|---|
+| said, to its face and behind its back | `View::recalls` in `life/clockwork.rs`, in the words of `cogs::to_it` and `cogs::because`; before what anybody might say, and as often as it weighs |
+| thank you, and sorry | `has_to_say`: once for each time, by whoever has the heart for it (`Cog::Owing`, `Cog::Amends`). It remembers that (`has_been_said`) |
+| what goes through a head | `Stage::thinks_of_them` |
+| what a language model is told | `between` and `household` in `llm/clockwork.rs`: the one before them, those at home, and what they cannot get out of their head. A line or two each, and not a word for whoever has nothing to do with any |
+| what they put on paper | `petition::reason` |
+
+`sore` is how far it galls somebody that one of them has work: altogether, if it has theirs; somewhat, if they have none and it does what they used to do; and nobody else. So nobody says that one took their job who never had it.
+What is only handed down about them, where one comes from, is `People::built` ([what is remembered](lore.md)).
+
+### A head held out, or an arm
+
+Whoever is spoken to while the player has somebody's head in both hands sees that first (`Parley::at_the_sight` in `life/shown.rs`). How they come to know it (`Ken`) decides what they say: it is theirs, it is about the same house, they
+know it from the counter; and if they have never seen it, what `regard` makes of such a sight. One can ask them who that is, or whose arm that was (`Ask::Face`, `Ask::WhoseWas`), and then the player knows it as well. To
+whoever it belongs to it can be given back (`Ask::GiveBack`, `Stage::gives_back`): a head goes home with them, an arm goes on again if whoever it was made for is standing there without it, and what stood on the board for it is paid.
+
+The bill for one that is gone from home is `Task::Return` in `life/board.rs`. It has been done when it is where it belongs, whoever has seen to that; whoever led it away in the first place is not paid for bringing it back.
+
+### What a place has to say
+
+A place has no opinion. The people in it have, and some of them take up a pen: somebody who was let go for one writes to the mayor, somebody who saw what was done to one, somebody who was good to by one that belongs to the people
+opposite and thinks that they ought to be told. It hangs on the board, or comes under the door, like anything that is [written](written-things.md), and `Leaf::sum` says which of the three things it is about (`PLACES`, `CRUELTY`,
+`SAFETY`; none of them is anything that a place can be short of).
+
+`Society::stands_with_them` counts: how many there are, who has been let go, who has been hurt by whom, and what twenty people answer who are stopped in the street. Out of that come
+
+* what the paper prints (`column`) and what is chalked on a wall (`chalked`): the names are those to whom it has happened, and the figures have been counted;
+* what is said in the council before it decides anything (`what_is_said_of_them`), and how it leans when somebody would like a works for them (`leans_to_the_works`);
+* whether whoever has a business does the sum at all (`would_let_go`): not so soon, while everybody can read what came of the last time;
+* and, when there is enough of it, a `Ruling` (`hears_them_out`, every night). Whoever has the say reads what hangs there and weighs it with what they make of them and what they are like. It is nailed up, it holds for forty days, and
+  it is kept: nobody is let go for one, and whoever was has the place back; or those that are coming to pieces are seen to; or one that has raised its hand has its governor tightened. In most places nothing is ever done about it.
+
+`TownState::ruling` is saved, and is not there until there has been one. Letters about them have numbers of their own (`leave_aside`), so that nobody else's letter says anything different for it.
+
 ### And the other way: what it notices of people
 
 `life/mindful.rs`. Every few seconds one that is awake looks at the face of somebody it knows, or lives with. `reads` says what it can tell by that: that they are cross, or low, or have had too much, or have not eaten, or that somebody
@@ -128,6 +172,9 @@ seen that, and is ashamed, or is not.
 2. **Something that ought to change what they think:** if it leaves a memory, write it through `deed`, `hear` or `lives_through`, and it does; through `Person::remember` alone it does not. If it leaves none, it hardly happened;
    `loses_a_post_to` shows how to do it by hand.
 3. **A kind of deed:** its weight is in `Deed::weigh`. Whether it frightens as well is the list of raw deeds in `startled_by`.
+4. **Something that can stand between the two:** a `What` in `life/dealings.rs`, an arm of `with` that finds it in what is written down already, one of `Dealing::put` (for a model), and its lines in `cogs::because` and `cogs::to_it`. If it
+   goes through people's heads, one in `thinks_of_them`; if they would write about it, one in `petition::reason`.
+5. **Something that a place can decide about them:** a `Rule`, with what it says and what it does (`rules_on_them`), and the letters that lead to it.
 
 ## Do not
 

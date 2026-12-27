@@ -12,8 +12,9 @@ extends Node
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
 ## settings are played with as they come with the game, and put back as they were found. What there is
-## to try about weapons is in `drill_arms.gd`, and about androids in `drill_droids.gd`. (`patience=900`: so many seconds may go by before the world
-## has to be there, and as many more before all of it is done, on a machine that is busy with something else.)
+## to try about weapons is in `drill_arms.gd`, and about androids in `drill_droids.gd` and `drill_palms.gd`. (`patience=900`: so many seconds may
+## go by before the world has to be there, and as many more before all of it is done, on a machine that is busy with something else; and
+## everything it waits for in between has that much longer as well.)
 
 const LONGEST := 1200.0  # seconds. Whatever is still going on then has got stuck
 const WRITTEN := "The world is written down."
@@ -46,7 +47,7 @@ func _ready() -> void:
 		get_window().size = Vector2i(1600, 900)
 	if game.args.has("title"):
 		await _door()
-	elif not await _until(func(): return game.playing, _late):
+	elif not await _until(func(): return game.playing, 150.0):
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
@@ -1802,6 +1803,8 @@ func _wait(secs: float) -> void:
 
 
 func _until(f: Callable, secs: float) -> bool:
+	# (whoever has been asked for more patience has it with every single thing: on a busy machine a frame may take half a second)
+	secs *= maxf(_late / 150.0, 1.0)
 	var t := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t < secs * 1000.0:
 		if f.call():

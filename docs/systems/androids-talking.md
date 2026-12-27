@@ -68,6 +68,9 @@ what a language model that speaks for them is told. It is the sum of
   what one does is put down to all; what is done to one moves whoever has it in them. At night whoever has one about gets used to it, children first (`sleeps_on_it`). And an opinion goes from one to the other when they talk, as far as they listen to
   one another (`of_one_mind`). The player can say what they think as well (`Ask::Defend`, `Ask::Decry`), once they have asked.
 
+What somebody has been through with them themselves comes before any of that (`View::recalls`, out of `dealings::with`: [put into words](androids-and-people.md)): it is what they say when they are asked about them, and what they say to its
+face, thank you and sorry with it.
+
 So a village that has never seen one makes up its mind about all of them by what the first one does there. `regard::because` finds the thing that did it, and they say so.
 
 People who catch sight of one say something to it, or about it (`remark_on`, in their own time: [what the sight of one does](androids-and-people.md)), each people in its own way (`cogs::among`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet.

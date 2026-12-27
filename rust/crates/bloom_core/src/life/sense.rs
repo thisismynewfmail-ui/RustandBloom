@@ -471,7 +471,8 @@ impl Stage {
         let like = t.map_or(0.0, |t| t.like);
         let brave = 0.35 * me.temper.aggro + 0.25 * me.temper.self_control - 0.35 * me.temper.neuro + if role.armed() { 0.9 } else { 0.0 };
         let busy = a.chat.is_some() || a.busy_with_you;
-        if self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) {
+        // (the last of these: it is theirs, or its arm is, and somebody else has it: `whose`)
+        if self.outsider(a, s) || self.has_had_enough(a, s) || self.over_iron(a, s) || self.knows_it_for_theirs(a, s) {
             return;
         }
         if self.soc.p(a.id).made() && self.soc.p(s.id).made() && self.soc.own_on_another(a.id, s.id) {

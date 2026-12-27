@@ -1313,6 +1313,13 @@ impl Stage {
         }
         let v: Vec<Id> = self.near(me, 7.5).filter(|s| s.id != a.id && s.kind == Being::Person && !s.down).map(|s| s.id).filter(|i| self.soc.p(*i).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0)).collect();
         for id in v {
+            if self.with_another(a.id, id) && self.soc.of_its_house(a.id, id) {
+                // (it is theirs, and here it stands behind somebody who has no business with it. That is not a moment for the dusting)
+                if let Some(s) = self.shade(id).copied() {
+                    self.knows_it_for_theirs(a, &s);
+                }
+                return;
+            }
             let q = self.soc.p(a.id);
             if self.soc.has_the_say(a.id, id) {
                 self.gives_an_order(a, id);

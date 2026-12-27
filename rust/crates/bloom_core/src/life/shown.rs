@@ -142,6 +142,18 @@ fn says_of_a_part(s: &Society, who: Id, limb: Limb, r: &mut Rng) -> String {
     tone(cap(&Told { s, who, it, limb, thing: warm < -0.12 }.fill(l)), s.p(who), r)
 }
 
+/// What somebody means who holds a head or an arm out and puts it in their own words.
+pub(super) fn meant(t: &str) -> Option<Ask> {
+    let t = super::talk::bare(t);
+    let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
+    Some(match () {
+        _ if has(&["belongs to you", "belong to you", "is yours", "this is your", "have her back", "have him back", "have it back", "brought her back", "brought him back", "brought it back", "bring her back", "bring him back", "bringing her back", "bringing him back", "give it back to you", "giving it back"]) => Ask::GiveBack,
+        _ if has(&["this face", "that face", "know her", "know him", "seen her", "seen him", "who is this", "who's this", "who was this", "who was she", "who was he", "whose head"]) => Ask::Face,
+        _ if has(&["whose arm", "whose leg", "whose hand", "whose was this", "whose was it", "whose is this", "whose is it", "whose are these"]) => Ask::WhoseWas,
+        _ => return None,
+    })
+}
+
 impl Parley {
     /// What somebody says first who sees what the player has in their hands, if that is something that they know, or cannot get past.
     pub(super) fn at_the_sight(s: &Society, with: Id, head: Id, part: Option<Limb>, r: &mut Rng) -> Option<String> {
@@ -468,6 +480,14 @@ mod tests {
         s.p_mut(it).follows = 0;
         let coins = s.p(PLAYER).coins;
         assert!(s.hand_in(n.id) == Ok(0.0) && s.p(PLAYER).coins == coins && s.notice(n.id).is_none());
+        // a head that has gone off in somebody's bag is gone as well, and there is a bill for that
+        s.p_mut(v[0]).memory.clear();
+        let b = s.p(it).droid.as_ref().expect("made").berth;
+        s.p_mut(it).droid.as_deref_mut().expect("made").berth = crate::droid::Berth::Bagged(PLAYER);
+        s.missed(it);
+        assert!(s.notices.iter().any(|n| n.task == Task::Return { who: it }));
+        s.p_mut(it).droid.as_deref_mut().expect("made").berth = b;
+        s.notices.retain(|n| n.task != Task::Return { who: it });
         // and if it comes back by itself the bill comes down
         s.p_mut(v[0]).memory.clear();
         s.p_mut(it).follows = v[1];

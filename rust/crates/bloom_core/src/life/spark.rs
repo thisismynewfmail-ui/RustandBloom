@@ -885,6 +885,8 @@ pub struct Jolt {
     pub shield: f32,
     /// was it on, when anybody last looked?
     pub lit: Option<bool>,
+    /// they have said that that is theirs, and will not say so again before then (`whose`)
+    pub claim: f32,
 }
 
 /// What there is of it lying about, and hanging in the air.
@@ -1366,6 +1368,10 @@ impl Stage {
         }
         if turn % 24 == 5 {
             self.misses_it(a);
+        }
+        if turn % 32 == 11 && !self.soc.custody.is_empty() {
+            // (the watch has one of them, and it may be this one)
+            self.in_the_cell(a);
         }
     }
     /// It has hold of somebody they are fond of, and it goes on and on. Most people stand there with their hands out and do not touch
@@ -1976,6 +1982,7 @@ fn number(n: u32) -> String {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use super::super::hands::{Aim, Verb};
     use super::super::made::tests::one as make;
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
@@ -2258,7 +2265,10 @@ pub(super) mod tests {
             st.soc.p_mut(who).body.wires = None;
             if let Some(a) = st.get_mut(who) { (a.react, a.spark, a.say) = (React::None, Jolt::default(), None); }
         }
-        st.events.push(Event::Sound { name: "arm.spit", at: Vec3::new(6.0, 65.0, 13.0), loud: 0.5 });
+        // (by now she has got up and gone, as far from there as she could)
+        let here = st.get(id).expect("there").pos;
+        assert!(st.soc.p(id).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0), "a minute later she is still not in");
+        st.events.push(Event::Sound { name: "arm.spit", at: here + Vec3::new(1.0, 1.0, 7.0), loud: 0.5 });
         let (mut hers, mut theirs) = (0.0f32, 0.0f32);
         go(&mut st, 1.0, |st| {
             st.events.clear();
@@ -2266,6 +2276,40 @@ pub(super) mod tests {
             theirs = theirs.max(st.get(other).map_or(0.0, |a| a.daze));
         });
         assert!(hers > 0.4 && theirs == 0.0 && st.soc.p(id).broken_up() > 0.05 && st.soc.p(other).broken_up() == 0.0, "{hers} {theirs}");
+    }
+
+    /// Nobody can put a hand on her without its having hold of them as well; and then it is over the sooner, and she knows who that
+    /// was. There are those who do that without having been told that they can.
+    #[test]
+    fn a_hand_on_somebody_with_current_in_them() {
+        for asked in [true, false] {
+            let mut st = street();
+            let id = put(&mut st, Class::Nandroid, 5.0);
+            let by = born(&st, 1)[0];
+            stand(&mut st, by, Vec3::new(if asked { 5.8 } else { 8.0 }, 64.0, 5.0));
+            let now = st.soc.clock.t;
+            let t = st.soc.p_mut(by).tie_mut(id, now);
+            (t.like, t.love) = (1.0, 1.0);
+            let was = st.soc.p_mut(id).tie_mut(by, now).trust;
+            hit(&mut st, id, 0, How::Shock, 13.0, 0.62, 0.0);
+            go(&mut st, 0.3, |_| {});
+            let long = fit(&st, id);
+            assert!(long > 6.0 && st.soc.live_wire(id) && !st.soc.live_wire(by), "{long}");
+            assert!(st.verbs(&Aim::Person { id, at: Vec3::ZERO, dist: 1.0, h: 0.5, side: 0.0 }).contains(&Verb::Comfort));
+            let whole = st.soc.p(by).body.health();
+            if asked {
+                eprintln!("{}", st.takes_hold(by, id));
+            } else {
+                let till = st.time + 60.0;
+                if let Some(a) = st.get_mut(by) { (a.react, a.spark.help) = (React::None, Some((id, till))); }
+            }
+            let mut left = fit(&st, id);
+            go(&mut st, 6.0, |st| {
+                if st.soc.p(by).body.health() < whole { left = left.min(fit(st, id)); }
+            });
+            assert!(left <= 3.0, "{left} s of it left after {long}, asked {asked}");
+            assert!(st.soc.p(by).body.health() < whole && st.soc.p(id).tie(by).is_some_and(|t| t.trust > was + 0.1), "asked {asked}: {:?}", st.get(by).map(|a| (a.react, a.pos)));
+        }
     }
 
     /// The governor holds the arm before it has been lifted, whatever they would like. It can be worn out; or there can have been

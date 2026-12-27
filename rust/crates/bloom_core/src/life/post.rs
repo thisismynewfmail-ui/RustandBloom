@@ -494,6 +494,10 @@ impl Society {
             self.ledger.push(format!("There is a letter for you in {place}, at the notice board{}.", if by > PLAYER && self.p(by).tie(PLAYER).is_some_and(|t| t.known > 0.1) { format!(", from {}", self.p(by).given) } else { String::new() }));
             return;
         }
+        if by != 0 && self.with_the_watch(by).is_some_and(|c| !c.told) && self.holder(by) == to {
+            // (it was written in a cell: `custody`)
+            self.hears_where_it_is(to, by, by);
+        }
         let from = if by > 0 { self.p(by).given.clone() } else { "nobody who would sign it".into() };
         let clock = self.clock;
         let grown = by > 0 && self.p(to).adult(&clock) && self.p(by).adult(&clock);

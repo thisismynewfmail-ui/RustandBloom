@@ -1501,6 +1501,8 @@ impl BloomWorld {
             // whoever's ticket lies in the place that is chosen is in one's hands
             if st.soc.p(PLAYER).alive() {
                 (q.palms.id, q.slot) = st.mind_the_hand(q.slot, q.palms.id);
+                // (and the next step of the simulation goes by the same place)
+                sim.you.lock().slot = q.slot;
             }
             let p = st.soc.p(PLAYER);
             q.palms.part = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_deref().copied()).filter(|l| l.limb.soul == 0);

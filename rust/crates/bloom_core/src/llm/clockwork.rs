@@ -698,7 +698,7 @@ pub fn act(st: &mut Stage, who: Id, c: &Call, talk: &mut Option<&mut Parley>) ->
                 if off && boss > PLAYER {
                     // and now there is somebody who knows
                     let at = st.soc.whereabouts(who);
-                    st.soc.wrong(Deed::Stole, PLAYER, boss, -0.45, at, &[i]);
+                    st.soc.theft_of(PLAYER, who, None, at, &[i]);
                 }
             }
             "You have told them.".into()

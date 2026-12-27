@@ -16,7 +16,7 @@ leaves a cup. Everything is tied to a place by name, and most of it to two.
 
 | | What | How many |
 |---|---|---|
-| `People` | how a people says it came here, what it holds, what one does not do, sayings, and what is done on certain days | one to a people |
+| `People` | how a people says it came here, what it holds, what one does not do, sayings, what is done on certain days, and what is handed down about [those who were made](androids-and-people.md) (`built`) | one to a people |
 | founding | how a place began, and what can still be seen of it | every place |
 | `Bond` | kinship, grudge, treaty, trade or debt between two places, since when, and how much it moves them (`lean`) | one to four to a place |
 | `Soul` | somebody a place still speaks of: a hero, a maker, a saint, a fool, or somebody it hanged | by size |

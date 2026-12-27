@@ -2016,6 +2016,7 @@ impl Stage {
         let mut want = Vec3::ZERO;
         match &step {
             Step::Bear { who, what } => (want, done) = self.bears(a, *who, *what, dt),
+            Step::Claim { it, of, part } => (want, done) = self.claims(a, *it, *of, *part, dt),
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,

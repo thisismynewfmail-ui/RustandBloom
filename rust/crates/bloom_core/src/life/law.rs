@@ -105,6 +105,8 @@ impl Society {
             - 0.05 * others.min(6) as f32 - (q.wanted > 0.0) as u8 as f32 * 0.5
             // the bother
             - 0.26
+            // and there are those in whom something is screwed down that will not have them speak of whoever has their papers (`whose`)
+            - self.holds_its_tongue(id, m.by)
     }
 
     /// Something was done that ought not to have been. The one it was done to knows it, and
@@ -117,16 +119,29 @@ impl Society {
         let with = [to, by].into_iter().filter(|i| *i != 0).flat_map(|i| self.p(i).memory.iter().rev()).find(|m| m.by == by && m.to == to && now - m.when < 1.5 && !m.note.is_empty());
         let m = Memory { when: now, act, by, to, place, feel, sure: 1.0, from: 0, note: with.map_or(String::new(), |m| m.note.clone()) };
         let mut know: Vec<Id> = seen.iter().copied().filter(|w| *w != by && *w != to && *w > 1 && self.p(*w).alive()).collect();
+        // (people have a face each. Those who were made have one to a model, and whoever does not know them may name another of them: `whose`)
+        let same = self.alike(by);
         for w in &know {
+            let m = self.as_seen_by(*w, &m, &same);
             self.hear(*w, &m, by);
+            if m.by != by {
+                self.was_elsewhere(m.by, at);
+            }
         }
         if to > 1 && self.p(to).alive() && self.p(to).body.conscious() {
             self.p_mut(to).remember(m.clone());
             know.push(to);
         }
         let n = know.len();
+        // (and who goes to the watch about one of them is thrown for with their dice)
+        self.other_dice(by);
         for w in know {
+            let m = self.as_seen_by(w, &m, &same);
             self.take_up(w, &m, at, n);
+        }
+        self.other_dice(by);
+        if !same.is_empty() && self.knows_whose(to, by) {
+            self.held_against_its_people(by, to, feel);
         }
         n
     }
@@ -203,12 +218,13 @@ impl Society {
     /// at once if they carry something to say it into.
     pub fn tell_watch(&mut self, from: Id, guard: Id, w: &Word) {
         let trust = self.p(guard).tie(from).map_or(0.5, |t| 0.5 + 0.4 * t.trust);
-        let heard = Memory { sure: w.m.sure * (0.72 + 0.28 * trust), from, ..w.m.clone() };
+        // (and as far as they go by the word of one of those who were made, if it is one: `whose`)
+        let heard = Memory { sure: w.m.sure * (0.72 + 0.28 * trust) * self.word_of(guard, from), from, ..w.m.clone() };
         self.hear(guard, &heard, from);
         let now = self.clock.t;
         self.p_mut(from).remember(Memory { when: now, act: Deed::Told, by: from, to: w.m.by, place: w.m.place, feel: -0.05, sure: 1.0, from: 0, note: String::new() });
         self.p_mut(from).word = None;
-        if self.p(guard).bag.count(HANDSET) > 0 {
+        if self.p(guard).bag.count(HANDSET) > 0 && (heard.sure > 0.3 || !self.p(from).made()) {
             self.enter(guard, &heard, w.at, from);
         }
     }

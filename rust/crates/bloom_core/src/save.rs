@@ -227,6 +227,9 @@ struct Books {
     /// what the android works have in hand, and who has made up their mind about a part
     #[serde(default)]
     works: crate::life::works::Works,
+    /// those of them whom the watch has in a cell
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    custody: Vec<crate::life::custody::Custody>,
 }
 fn first_width() -> u32 {
     512
@@ -413,6 +416,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             tales: s.tales.clone(),
             unsettled: s.unsettled.clone(),
             works: s.works.clone(),
+            custody: s.custody.clone(),
         },
         land,
         map: atlas::Survey::of(&s.land),
@@ -733,6 +737,7 @@ impl Keeper {
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
         st.soc.works = crate::life::works::Works { stocked: true, ..b.works };
+        st.soc.custody = b.custody;
         if !b.armed {
             // a world from before any two swords were different
             st.name_the_arms();

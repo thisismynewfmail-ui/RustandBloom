@@ -370,6 +370,11 @@ impl Stage {
         a.focus = Focus { at: a.eye(), who, pull: 1.0, until: now + 2.4 };
         let free = !a.put && a.react.is_none() && !a.anchored && a.stance == Stance::Stand && a.ride.is_none() && !a.plan.iter().take(2).any(|p| p.firm()) && a.go != crate::droid::Go::Not;
         match what {
+            // (whoever is going along with them has it out of its bag, and holds it out)
+            Move::Bring if !free && !a.put && a.hold == [0; 2] && self.soc.something_to_eat(a.id, None).is_some() => {
+                let item = self.soc.something_to_eat(a.id, None).map_or(0, |i| i.0);
+                (a.eyes.care.brings, a.hold[1]) = (Some((who, item, now + 12.0)), item);
+            }
             _ if !free => self.puts_it_into_words(a, who, s, &mut r),
             Move::Away => self.finds_something_to_do(a, who, &mut r),
             Move::Beside => {
@@ -401,7 +406,8 @@ impl Stage {
     fn has_got_there(&mut self, a: &mut Live) {
         let now = self.time;
         if let Some((who, item, till)) = a.eyes.care.brings {
-            let near = self.shade(who).is_some_and(|s| !s.down && (s.pos - a.pos).length() < 1.8);
+            let arm = if a.react.is_none() { 1.8 } else { 2.8 };
+            let near = self.shade(who).is_some_and(|s| !s.down && (s.pos - a.pos).length() < arm);
             if near && a.vel.length() < 0.6 && a.hold[1] == item {
                 a.eyes.care.brings = None;
                 let mut r = self.dice_of_care(a.id, who, 3);
@@ -708,6 +714,52 @@ mod tests {
         st.soc.give_android(id, who);
         st.soc.p_mut(id).bag.give(bread, 2);
         assert!(!st.soc.reads(id, who, None).iter().any(|s| s.0 == Sign::Empty));
+    }
+
+    /// The same with nobody looking: somebody at home has not eaten, there is bread in the house, and there is somebody in the kitchen who can count
+    /// plates. And whoever can read a face is not standing there when a cruel man comes home.
+    #[test]
+    fn out_of_sight_it_minds_them_as_well() {
+        let mut s = world(5);
+        let c = s.clock;
+        let id = one(&mut s, Class::Nandroid);
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && p.town == s.p(id).town && p.home.is_some() && p.role != Role::Stock }).expect("somebody at home");
+        s.give_android(id, who);
+        {
+            let home = s.p(who).home;
+            let q = s.p_mut(id);
+            q.home = home;
+            q.pheno();
+            let t = &mut std::sync::Arc::make_mut(q.pheno.as_mut().expect("a nature")).temper;
+            (t.empathy, t.bond, t.consc) = (0.95, 0.9, 0.9);
+            if let Some(d) = q.droid.as_deref_mut() {
+                (d.on, d.boot, d.charge) = (true, 0.0, 1.0);
+            }
+        }
+        let l = s.p(who).home.map(|h| (h.town, h.lot)).expect("a home");
+        let bread = goods(props::p::BREAD);
+        s.lots.get_mut(&l).expect("a house").stock.give(bread, 6);
+        let now = s.clock.t;
+        s.p_mut(id).tie_mut(who, now).known = 0.8;
+        let had = s.lots[&l].stock.count(bread);
+        let mut brought = 0;
+        for _ in 0..12 {
+            s.clock.t += DAY;
+            s.p_mut(who).need.food = 0.05;
+            s.minds_its_people(id);
+            brought += (s.p(who).need.food > 0.15) as u32;
+        }
+        assert!(brought >= 4 && s.lots[&l].stock.count(bread) < had, "{brought} of 12 evenings, {} of {had} left", s.lots[&l].stock.count(bread));
+        assert!(s.p(who).memory.iter().any(|m| m.act == Deed::Kind && m.by == id));
+        // ---- and the other thing
+        assert_eq!(s.keeps_clear(id, who), 0.0, "nobody is cross");
+        s.p_mut(who).mood.anger = 0.95;
+        let knows = s.keeps_clear(id, who);
+        let place = s.p(id).town;
+        for k in 0..4 {
+            s.p_mut(id).remember(Memory { when: s.clock.t - k as f64 * DAY, act: Deed::Hit, by: who, to: id, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
+        }
+        assert!(s.keeps_clear(id, who) > knows + 0.1, "it has learnt nothing by it: {knows} {}", s.keeps_clear(id, who));
     }
 
     /// Somebody small is hiding. It goes down on its knees, and says that it has seen nobody; and they are less afraid.

@@ -271,6 +271,7 @@ impl Society {
         }
         self.rename_lumps(re);
         self.works.rename(re);
+        self.custody.iter_mut().for_each(|c| c.rename(re));
         self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });
         for f in self.lots.values_mut() {
             re(&mut f.owner);

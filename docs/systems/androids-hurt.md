@@ -68,7 +68,7 @@ done and with whatever, `fit` is never more than `LONGEST`, and all of it comes 
 
 A nandroid does not forget that sound. `never_forgets` sees to how deep it goes, `still_dreads` to its not wearing off as other dreads do,
 and `hears_that` to what it does to her when somebody lets one crackle at the other end of the street. How deep anything goes that
-is done to one of them with a weapon goes by the class as well (`takes_it`): to a crane it is news.
+is done to one of them with a weapon goes by the class as well (`Person::takes_it`): to a crane it is news.
 
 ## Afterwards (`Wires`)
 
@@ -125,6 +125,11 @@ patience left.
 And there may be somebody there whose it is. They do not look the other way. If it is somebody to them they say so, at the top of their
 voice, and come between, and see to it afterwards; if it is something they paid for they say what it cost.
 
+**Nobody can take hold of somebody who has current in them**, and there are those who cannot stand there and not do it (`cannot_watch`).
+It has hold of both of them then, and because it has another way out it is over the sooner (`takes_hold`). She knows afterwards who that
+was. The player has the same choice: a hand on the shoulder, and it is the only thing there is to do as long as it lasts. Afterwards
+there is `Verb::Patch`: what an oil can and a length of wire are good for on the spot (`patch`).
+
 What it comes to in law is in `wrong_iron`: one's own is nobody's business, somebody else's has to be paid for (`Deed::Broke`), and there
 is no line in the book for one that is nobody's. When the head is at nought everybody who knew it hears (`all_who_knew`).
 
@@ -147,10 +152,17 @@ SHOT_FPS=20 tools/shot.sh out.png 640x480 res://scenes/main.tscn -- shot=out.png
   range=nandroid/0/5 smite=3/0.62/0/13 eye=3.2/1.2/24 for=0.1,0.6,1.6,3,5,8,12,14,15.5,18,26,32 tell=1
 ```
 
-is one touch of a baton in the back, through the whole of it. `range="soldier/2/baton nandroid/0/4"` has somebody do it;
-`smite=7/0.68/0.98/60` is a load of shot at the right shoulder. By class, and only what flies off them:
-`mode=blaze what=iron how=club off=1`, `mode=blaze what=seize` (`studio_blaze.gd`); only what the body does: `mode=reels droid=nandroid
-how=none fit=0.8` (`studio_reels.gd`).
+is one touch of a baton in the back, through the whole of it. With `range="soldier/2/baton nandroid/0/4"` somebody does it who means it.
+After `smite=` stand which harm (its number in `How::ALL`), how far up, how far to the side, and how hard; so a load of shot at the right
+shoulder is
+
+```
+smite=7/0.68/0.98/60
+```
+
+Only what flies off them, by class: `mode=blaze what=iron how=club off=1` and `mode=blaze what=seize` (`godot/scripts/studio_blaze.gd`).
+Only what the body does, from the touch to the time when she can stand again: `mode=reels droid=nandroid whole=14.6/11.2
+t=0.7,3,6,9,12,15,20,27` (`godot/scripts/studio_reels.gd`).
 
 ## Adding to it
 

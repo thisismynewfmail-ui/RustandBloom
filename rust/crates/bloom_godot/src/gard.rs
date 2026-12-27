@@ -88,6 +88,7 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::See => "see to what they have been shown".into(),
         Step::Regain { .. } => "fetch what has come off them".into(),
         Step::Refit { leg } => format!("put {} on again", if *leg { "the leg" } else { "the arm" }),
+        Step::Claim { it, of, .. } => format!("tell {} whose {} is", who(of), who(it)),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),

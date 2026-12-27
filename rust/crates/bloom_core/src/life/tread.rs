@@ -503,6 +503,57 @@ mod tests {
         assert_eq!(st.get(who).expect("there").eyes.heard.len(), 1);
     }
 
+    /// Six weeks of it next door, and nobody looking. Somebody has been woken, and has said so to whoever it belongs to, or has put it under the door; and
+    /// next door to somebody who weighs no more than people do nobody has been, and nobody has written to anybody.
+    #[test]
+    fn six_weeks_next_door_to_a_loader() {
+        let mut came = vec![];
+        for class in [Class::Labor, Class::Nandroid] {
+            let mut s = world(5);
+            let id = one(&mut s, class);
+            let town = s.p(id).town;
+            // a house with a house on either side of it, and grown people in all of them
+            let c = s.clock;
+            let ok = |s: &Society, i: Id| { let p = s.p(i); p.adult(&c) && p.home.is_some() && p.role != Role::Stock };
+            let v: Vec<Id> = s.mortals(town as usize).filter(|i| ok(&s, *i)).collect();
+            let near = |s: &Society, a: Id, b: Id| { let l = |i: Id| s.p(i).home.map(|h| (h.town, h.lot)).expect("a home"); let (p, q) = (s.entry(l(a)), s.entry(l(b))); l(a) != l(b) && l(a).1.abs_diff(l(b).1) < 6 && (p[0] - q[0]).hypot(p[2] - q[2]) < 17.0 };
+            let boss = v.iter().copied().max_by_key(|a| (v.iter().filter(|b| near(&s, *a, **b)).count(), *a)).expect("somebody with neighbours");
+            let next: Vec<Id> = v.iter().copied().filter(|b| near(&s, boss, *b)).collect();
+            assert!(next.len() >= 2, "nobody lives next door to anybody");
+            s.give_android(id, boss);
+            let l = s.p(boss).home.map(|h| (h.town, h.lot)).expect("a home");
+            {
+                let q = s.p_mut(id);
+                // (a broom makes no noise. It is only the feet)
+                (q.role, q.post) = (Role::Caretaker, Some(Post { town: l.0, lot: l.1, spot: u16::MAX }));
+                if let Some(d) = q.droid.as_deref_mut() {
+                    (d.on, d.boot, d.charge) = (true, 0.0, 1.0);
+                }
+            }
+            for i in &next {
+                s.p_mut(*i).tags.clear();
+            }
+            let (mut nights, mut said) = (0, 0);
+            let had = s.leaves.len();
+            for _ in 0..42 {
+                s.clock.t = ((s.clock.t / DAY).floor() + 1.0) * DAY;
+                s.through_the_wall(id);
+                nights += next.iter().filter(|i| s.p(**i).woken.is_some_and(|w| w.by == id && w.last == s.clock.t)).count();
+                for i in &next {
+                    let was = s.p(*i).woken;
+                    s.about_the_noise(*i);
+                    said += (was.is_some() && s.p(*i).woken != was) as i32;
+                }
+            }
+            let soft = s.p(id).gist().is_some_and(|g| g.soft > 0.0);
+            let letters: Vec<String> = s.leaves[had.min(s.leaves.len())..].iter().map(|l| l.page.text.clone()).collect();
+            eprintln!("{class:?}: {} next door, woken {nights} times, {said} words had, asked to go softly {soft}, letters {letters:#?}", next.len());
+            came.push((nights, said, letters.len()));
+        }
+        assert!(came[0].0 > 2 && came[0].1 > 0, "{came:?}");
+        assert_eq!(came[1], (0, 0, 0));
+    }
+
     /// Kept awake for a week, one has a word with whoever it belongs to. Somebody who is easy to talk to sees to it, and it goes softly from then
     /// on; somebody who is not says that one can always shut the window, and is thought the worse of.
     #[test]

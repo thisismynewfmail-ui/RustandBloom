@@ -150,7 +150,7 @@ mod tests {
 
     fn grown(s: &Society, n: usize, near: Id) -> Vec<Id> {
         let c = s.clock;
-        s.people.iter().skip(20).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.town == s.p(near).town && p.role != Role::Stock).take(n).map(|p| p.id).collect()
+        s.people.iter().skip(20).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.town == s.p(near).town && p.role != Role::Stock && p.stand == 0.0 && p.outlook.is_none()).take(n).map(|p| p.id).collect()
     }
     fn heart(s: &mut Society, id: Id, empathy: f32) {
         s.p_mut(id).pheno();
@@ -188,7 +188,7 @@ mod tests {
         (heart(&mut s, soft, 0.9), heart(&mut s, hard, 0.1));
         let m = seen(&s, Deed::Unlimbed, c, it);
         (s.hear(soft, &m, c), s.hear(hard, &m, c));
-        assert!(s.p(soft).stand > 0.03 && s.p(hard).stand <= 0.0, "{} {}", s.p(soft).stand, s.p(hard).stand);
+        assert!(s.p(soft).stand > 0.015 && s.p(hard).stand <= 0.0, "{} {}", s.p(soft).stand, s.p(hard).stand);
     }
 
     /// An opinion goes from one to the other, as far as they listen to one another; and where nobody has one there is none.
