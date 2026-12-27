@@ -2104,8 +2104,9 @@ pub fn bark_prod(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 1.8;
     let bark = BONE.toned(0.88, 0.9).grain(0.7);
     let shape = [[0.0, 0.0, 0.0, 3.4, 3.2], [0.22, 0.2, 0.1, 3.3, 3.0], [0.5, 1.2, 0.3, 2.9, 2.5], [0.76, 3.0, 0.5, 2.4, 2.0], [0.93, 4.2, 0.7, 2.0, 1.8], [1.0, 4.0, 0.8, 1.7, 1.6]];
-    let marks = [["hh...", "...hh"], ["...h.", ".hh.."], [".h...", "...hh"]][(k.whim[1] * 2.99) as usize];
-    let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 0.92), bark, BOWSTRING, |i, c| if i < 3 { c.print(F::Top, 0, 0, &marks).print(F::Sides, 1 + i as i32 * 2, 1, &["hh"]); });
+    // (as dark as bark goes, and not as black as ink)
+    let marks = [["00...", "...00"], ["...0.", ".00.."], [".0...", "...00"]][(k.whim[1] * 2.99) as usize];
+    let runs = prod(b, s, [z, -1.0], &shape, 4, half_span(k, 0.92), bark, BOWSTRING, |i, c| if i < 3 { c.print(F::Top, 0, 0, &marks).print(F::Sides, 1 + i as i32 * 2, 1, &["00"]); });
     b.cube([0.0, -1.0, z], [s.wide + 0.9, 3.6, 3.3], bark);
     b.cube([0.0, -1.5, z + 0.2], [s.wide + 0.5, 5.2, 1.5], l.wrap.weave(Weave::Wrap));
     abeam(b, &runs, 4.4, |b, h, d| { b.cube([0.3, 0.0, 0.0], [1.6, h + 0.3, d + 0.3], l.dark); });

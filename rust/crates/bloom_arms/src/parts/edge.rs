@@ -877,6 +877,8 @@ pub fn bone_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     b.taper([a + 0.3, -0.3, 2.9, 3.9], [mid, 0.1, 2.3, 2.7], bone).print(F::Sides, 2, 1, &["h"]);
     b.taper([mid, 0.1, 2.3, 2.7], [z, 0.0, 2.7, 3.4], bone).print(F::Sides, 1, 1, &["h"]);
     b.cube([0.0, -1.6, a - 0.5], [1.6, 1.0, 1.4], bone);
+    // round its waist whatever the rest of it is painted with, or there is a grey knife on a white bone and nobody knows whose
+    b.cube([0.0, 0.1, mid], [2.7, 3.1, 1.2], b.look.wood);
     file(b);
 }
 
