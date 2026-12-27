@@ -167,7 +167,7 @@ impl Stage {
             if far > 3.0 && !a.seen.iter().any(|q| q.id == s.id && q.sure > 0.4 && q.t < 0.8) {
                 continue;
             }
-            let at_me = g.at(s.eye, me) || g.at(s.eye, a.eye());
+            let at_me = (g.at(s.eye, me) || g.at(s.eye, a.eye())) && !self.past_them(a, s, &g);
             let v = if at_me { 100.0 } else if g.what.raised() { 20.0 } else { 0.0 } - far;
             if worst.is_none_or(|w| v > w.0) {
                 worst = Some((v, *s, g));
@@ -191,6 +191,22 @@ impl Stage {
         }
     }
 
+    /// Does one of the two go about with the other, or both with a third?
+    fn along(&self, a: &Live, with: Id) -> bool {
+        let (p, q) = (self.soc.p(a.id), self.soc.p(with));
+        p.follows == with || a.react == React::Follow { who: with } || q.follows == a.id || p.follows != 0 && p.follows == q.follows
+    }
+    /// It points this way. But it is in the hands of one of their own, of the watch, of their band, or of whoever they go
+    /// about with, and there is a quarrel on: then it is meant for somebody who stands behind them, and they know that.
+    fn past_them(&self, a: &Live, s: &Shade, g: &Glimpse) -> bool {
+        if s.id == 0 || super::beast::is_beast(s.id) {
+            return false;
+        }
+        let (p, q) = (self.soc.p(a.id), self.soc.p(s.id));
+        let mates = s.id != PLAYER && (p.role.law() && q.role.law() || p.role == Role::Raider && q.role == Role::Raider && p.town == q.town);
+        let quarrel = || matches!(g.what, Do::Fire | Do::Swing(_)) || if s.id == PLAYER { self.shades.iter().any(|q| q.foe == PLAYER || q.kind == Being::Machine && !q.down) } else { self.get(s.id).is_some_and(|l| l.calm < 0.3 || l.react.urgent()) };
+        (mates || self.along(a, s.id)) && quarrel()
+    }
     /// It is pointed at them.
     fn covered(&mut self, a: &mut Live, s: &Shade, g: &Glimpse) {
         if let React::Yield { to, t } = a.react {
@@ -230,7 +246,7 @@ impl Stage {
         let t = q.tie(s.id).copied();
         let (like, trust) = t.map_or((0.0, 0.0), |t| (t.like, t.trust));
         let law = q.role.law();
-        if like > 0.5 && dread < 0.3 && trust > 0.2 && !matches!(g.what, Do::Fire | Do::Swing(_)) {
+        if (like > 0.5 && trust > 0.2 || self.along(a, s.id)) && dread < 0.3 && !matches!(g.what, Do::Fire | Do::Swing(_)) {
             a.feel("surprise", 0.3);
             if a.say.is_none() {
                 self.utter(a, s.id, &Topic::Arms(Say::Elsewhere, name));
@@ -546,6 +562,7 @@ mod tests {
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
+    use crate::anim::wield::Grasp;
 
     /// Somebody grown, of no particular trade, on a level floor, with nothing on them but this.
     fn somebody(st: &mut Stage, at: Vec3, p: Piece) -> Id {
@@ -591,5 +608,71 @@ mod tests {
             }
         }
         assert!(st.soc.p(id).bag.iter().any(|s| s.piece == Some(p) && s.data == 3));
+    }
+
+    /// Two of the watch with whoever they are after between them: each has the other's weapon pointing his way, and knows
+    /// whom it is meant for. So do two out of one band; and a baker who stands there does not know it, and is afraid.
+    #[test]
+    fn the_watch_does_not_take_itself_in() {
+        let mut st = Stage::new(world(5), floor());
+        let (a, b) = (somebody(&mut st, Vec3::new(5.0, 64.0, 5.0), Piece::plain(Class::Pistol)), somebody(&mut st, Vec3::new(5.0, 64.0, 7.4), Piece::plain(Class::Carbine)));
+        let town = st.soc.p(a).town;
+        for (x, y, ours) in [(Role::Guard, Role::Guard, true), (Role::Soldier, Role::Captain, true), (Role::Raider, Role::Raider, true), (Role::Baker, Role::Guard, false), (Role::Guard, Role::Raider, false)] {
+            (st.soc.p_mut(a).role, st.soc.p_mut(b).role) = (x, y);
+            for i in [a, b] {
+                let q = st.soc.p_mut(i);
+                (q.town, q.memory) = (town, vec![]);
+                q.ties.clear();
+            }
+            let at = st.get(a).expect("there").eye();
+            let l = st.get_mut(b).expect("there");
+            l.wield.take(Piece::plain(Class::Carbine), 9, 9.0);
+            l.wield.begin(Do::Aim, 0.0);
+            l.wield.at = Some(at);
+            let mut l = st.live[0].take().expect("there");
+            (l.react, l.minds_t, l.under) = (React::None, 0.0, (0, 0.0));
+            st.live[0] = Some(l);
+            for _ in 0..40 {
+                st.glance_for_test();
+                let mut l = st.live[0].take().expect("there");
+                st.time += 0.05;
+                st.under_arms(&mut l, 0.05);
+                st.live[0] = Some(l);
+            }
+            let did = st.get(a).expect("there").react;
+            assert_eq!(did.is_none(), ours, "{x:?} in front of {y:?}: {did:?}");
+            assert_eq!(st.soc.p(a).memory.iter().any(|m| m.act == Deed::Menaced && m.to == a), !ours, "{x:?} in front of {y:?}");
+        }
+    }
+
+    /// Whoever goes about with the player and has got between his rifle and what it is meant for does not take it for a
+    /// quarrel. Anybody else who stands there does something about it, and remembers it.
+    #[test]
+    fn it_is_meant_for_somebody_else() {
+        for what in [Do::Aim, Do::Fire] {
+            for friend in [true, false] {
+                let mut st = Stage::new(world(5), floor());
+                let id = somebody(&mut st, Vec3::new(5.0, 64.0, 5.0), Piece::plain(Class::Pistol));
+                if friend {
+                    st.soc.p_mut(id).follows = PLAYER;
+                }
+                let start = if friend { React::Follow { who: PLAYER } } else { React::None };
+                st.get_mut(id).expect("there").react = start;
+                st.you = You { pos: Vec3::new(5.0, 64.0, 7.4), eye: Vec3::new(5.0, 65.6, 7.4), look: Vec3::new(0.0, -0.16, -1.0).normalize(), here: true, drawn: true, arm: Some(Grasp { what, ..Grasp::of(Piece::plain(Class::Rifle)) }), ..Default::default() };
+                let mut did = React::None;
+                for _ in 0..40 {
+                    st.glance_for_test();
+                    let mut a = st.live[0].take().expect("there");
+                    st.time += 0.05;
+                    st.under_arms(&mut a, 0.05);
+                    if a.react != start {
+                        did = a.react;
+                    }
+                    st.live[0] = Some(a);
+                }
+                assert_eq!(did.is_none(), friend, "{what:?}: {did:?}");
+                assert_eq!(st.soc.p(id).memory.iter().any(|m| m.act == Deed::Menaced), !friend);
+            }
+        }
     }
 }

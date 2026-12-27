@@ -96,6 +96,7 @@ All of it is in `Person.lore` (`life/arms.rs`):
 
 `life/awe.rs` is what they do about it: `covered` when one is pointed at them, `looks_it_over` when one is carried past, `eye_arms`, `pick_arm` and `strip` for what is lying
 about, `up_again` when they are on their feet again and whoever did it is still there, `turn_over` when it is in their hands and they have to make something of it.
+In the middle of a fight two of the watch, two out of one band, and whoever goes about with somebody know that it is meant for whoever stands behind them (`past_them`).
 
 It is lowered as soon as there is no quarrel any more, and put away a few seconds later (`under_arms`, `at_ease`). `Live.calm` counts them: whatever uses a weapon
 sets it back to nought at every step, and whoever is to go on holding one starts below nought.
