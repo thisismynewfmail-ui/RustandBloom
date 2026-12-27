@@ -210,24 +210,29 @@ mod tests {
         // the nearest town that has somebody to send, and somebody who could have seen it
         let mut near: Vec<usize> = (0..s.towns.len()).filter(|t| s.towns[*t].folk.len() > 40 && s.land.towns[*t].culture < 9 && !s.land.history.places[*t].kept()).collect();
         near.sort_by_key(|t| { let p = &s.land.history.places[*t]; (p.x - q.x).pow(2) + (p.z - q.z).pow(2) });
-        for t in near.iter().take(8) {
-            let (p, n) = (&s.land.history.places[*t], s.towns[*t].folk.iter().filter(|i| matches!(s.p(**i).role, Role::Trader | Role::Mayor | Role::Explorer | Role::Courier | Role::Clerk | Role::Banker | Role::Priest) && s.trek_of(**i).is_none()).count());
-            eprintln!("{}, {:.1} km from {}: {n} who might go, bread for {:.0}", p.name, ((p.x - q.x) as f32).hypot((p.z - q.z) as f32) / 1000.0, q.name, s.towns[*t].market.goods.values().map(|g| g.stock).sum::<f32>());
-        }
         let home = near.into_iter().find(|t| s.send(*t, Aim::Call(c), cell)).expect("nobody would go");
         let who = s.towns[home].folk.iter().copied().find(|i| s.p(*i).role == Role::Explorer).expect("an explorer");
         s.look_over(who, cell);
         let f = s.towns[home].finds.iter().find(|f| f.sort == Sort::People && f.place == c + 1).expect("nobody saw the smoke").clone();
         assert!(f.what.contains("on no map") && f.what.contains(&q.name) && s.has_met(home, c), "{}", f.what);
         assert!(s.towns[c as usize].first.is_none(), "seeing is not meeting");
-        let from = s.clock.t;
-        while s.towns[c as usize].first.is_none() && s.clock.t - from < 40.0 * DAY {
-            let t = s.clock.t;
-            s.advance(t + 6.0 * HOUR);
+        // they walk it leg by leg over the country there is, and nothing else moves. Whoever thinks better of it on the way comes
+        // home, and others go
+        let (from, mut sent, mut legs) = (s.clock.t, 1, 0);
+        while s.towns[c as usize].first.is_none() {
+            let Some(k) = s.treks.iter().position(|t| t.home as usize == home && t.aim == Aim::Call(c)) else {
+                sent += 1;
+                assert!(sent < 12 && s.send(home, Aim::Call(c), cell), "nobody ever got there, and {sent} set out");
+                continue;
+            };
+            legs += 1;
+            assert!(legs < 3000, "they walk and walk: {:?}", s.treks[k].leg);
+            s.clock.t = s.clock.t.max(s.treks[k].until);
+            s.onward(k);
         }
-        let (by, when) = s.towns[c as usize].first.expect("nobody ever got there");
+        let (by, when) = s.towns[c as usize].first.expect("somebody");
         let text = s.notable.iter().rev().find(|n| n.town == c && n.by == by).expect("news").text.clone();
-        eprintln!("after {:.0} days: {text}", (when - from) / DAY);
+        eprintln!("after {:.0} days, and {sent} set out from {}: {text}", (when - from) / DAY, s.land.history.places[home].name);
         assert!(s.p(by).town as usize == home && patter::at_last().iter().any(|l| text.contains(l)) && s.heard_of(c));
         assert!(s.land.history.since.iter().any(|e| e.place == Some(c) && e.text == text));
         assert!(s.first_met(c, by).is_none() && s.first_met(home as u16, by).is_none(), "that is told once, and of nowhere else");

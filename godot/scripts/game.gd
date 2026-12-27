@@ -963,10 +963,14 @@ func _tour() -> void:
 				var room := func(d: Vector3) -> float: return world.clear_to(at + Vector3(0, 1.3, 0) + d * 0.9, d, 14.0)
 				var out := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
 				out.sort_custom(func(a, b): return room.call(a) > room.call(b))
+				var stand: Vector3 = world.settle(at + out[0] * float(o.get("back", 6)))
 				world.god(true)
-				world.player_at(world.settle(at + out[0] * float(o.get("back", 6))))
-				player.look_at_point(at + Vector3(0, 2.2, 0))
-				await _linger(2.0)
+				var t2 := Time.get_ticks_msec()
+				while Time.get_ticks_msec() - t2 < 2500:
+					# (one looks from where one stands, and that is known a moment later)
+					world.player_at(stand)
+					player.look_at_point(at + Vector3(0, 2.2, 0))
+					await get_tree().process_frame
 		if n == "debug":
 			_debug()
 			overlay.full = not o.has("half") and not o.has("town")
