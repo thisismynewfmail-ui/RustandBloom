@@ -3,7 +3,7 @@
 //! None of them needs more than the six colours there are.
 
 use crate::dice::{at, Dice};
-use crate::paint::{Lit, Mat};
+use crate::paint::{Facing, Lit, Mat};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Weave {
@@ -67,6 +67,7 @@ pub fn woven(m: &Mat, l: &Lit, w: i32, h: i32, seed: u64) -> Vec<i8> {
         (p + s * m.grain * much).round().clamp(a - 1.0, a + 1.0) as i32
     };
     let from = (seed % 5) as i32;
+    let below = (l.way == Facing::Lower) as i32;
     let mut k = vec![0i32; (w * h) as usize];
     let mut each = |f: &dyn Fn(i32, i32) -> i32| for v in 0..h { for u in 0..w { k[i(u, v)] = f(u, v) } };
     // on something as thin as a wire there is no room for a drawing
@@ -74,7 +75,7 @@ pub fn woven(m: &Mat, l: &Lit, w: i32, h: i32, seed: u64) -> Vec<i8> {
     match m.weave {
         Weave::Check if w * h > 2 => each(&|u, v| calm(u, v, 0.35) + if (u + v + from) & 1 == 0 { 1 } else { -1 }),
         Weave::Ribs if w > 2 => {
-            let three = w > 11 && seed & 1 == 0;
+            let three = w > 11 && w & 1 == 0;
             each(&|u, v| calm(u, v, 0.3) + if three { [1, 0, -2][(u % 3) as usize] } else { [-1, 1][(u & 1) as usize] });
         }
         Weave::Grain if room => each(&|u, v| {
@@ -107,9 +108,10 @@ pub fn woven(m: &Mat, l: &Lit, w: i32, h: i32, seed: u64) -> Vec<i8> {
             }
         }
         // turn beside turn, three squares to each: its lit side, its body, and the dark where the next one begins. They lean, but
-        // no more than one square on the whole of a face, or it is not cord any more but a chessboard
-        Weave::Wrap if w > 2 => each(&|u, v| calm(u, v, 0.0) + [1, 0, -1][(u + v * 2 / h + from).rem_euclid(3) as usize]),
-        Weave::Rope if w > 2 => each(&|u, v| calm(u, v, 0.0) + [1, 0, -2][(u + v + from).rem_euclid(3) as usize]),
+        // no more than one square on the whole of a face, or it is not cord any more but a chessboard. And every face begins with
+        // the same one, for what goes round a thing has to meet itself on the way
+        Weave::Wrap if w > 2 => each(&|u, v| calm(u, v, 0.0) + [1, 0, -1][(u + v * 2 / h + below * 2).rem_euclid(3) as usize]),
+        Weave::Rope if w > 2 => each(&|u, v| calm(u, v, 0.0) + [1, 0, -2][(u + v + below * h).rem_euclid(3) as usize]),
         Weave::Rot if room => each(&|u, v| {
             // it starts at the edges and at the foot, and what is eaten is eaten in patches
             let rim = (u.min(w - 1 - u)).min(v + 1).min(h - 1 - v);

@@ -1428,7 +1428,7 @@ table! {
     // ---- what hangs from them
     "tassel" Charm edge::tassel, [Knife Sword Curved Great Mace Bill Spear], [Shirakawa 1.0, Verrier 0.8, Sethar 0.8, Eisenbart 0.2], 1, (cool 0.03);
     "ribbon" Charm edge::ribbon, [Knife Cleaver Sword Curved Great Mace Sledge Bill Spear], [Hob 0.6, Verrier 0.6, Eisenbart 0.6, Shirakawa 0.4, Wrackham 0.4, Raijin 0.4], 0, ();
-    "wired tag" Charm edge::wired_tag, [Knife Cleaver Sword Curved Stick Baton], [Union 1.0, Quietline 0.5, Raijin 1.0, Cinderlock 0.6, Gutter 0.4, Tarnish 0.8], 0, ();
+    "wired tag" Charm edge::wired_tag, [Knife Cleaver Sword Curved Stick Baton], [Union 0.5, Quietline 0.3, Raijin 0.4, Cinderlock 0.3, Gutter 0.3, Tarnish 0.4], 0, ();
     "string of things" Charm edge::string_of_things, [Knife Cleaver Sword Hatchet Mace Cudgel Spear Bill Board Stick Whip], [Gutter 1.0, Wrackham 1.0, Hob 0.6, Tarnish 0.8, Nobody 1.0, Sethar 0.3], 0, ();
     "tally cuts" Charm edge::tally_cuts, [Hatchet Mace Cudgel Sledge Board Spear Bill Stick], [Hob 0.4, Eisenbart 0.4, Wrackham 0.5, Gutter 0.6, Nobody 0.6, Cinderlock 0.4], 0, (cool 0.03);
     "wrist thong" Charm edge::wrist_thong, [Hatchet Mace Cudgel Whip Baton Stick], [Hob 1.0, Eisenbart 0.8, Wrackham 1.0, Cinderlock 0.8, Gutter 0.8, Nobody 0.4, Union 0.6, Quietline 0.6], 0, ();

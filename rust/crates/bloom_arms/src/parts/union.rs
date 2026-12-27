@@ -4132,7 +4132,8 @@ pub fn tally(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
         let n = if k.class.two() && k.whim[2] > 0.4 { 2 } else { 1 };
-        let one = ["3_3_3_34", "3_3_343_", "3_343_3_", "343_3_3_"];
+        // four strokes, and one across them in another colour, or nobody could tell it from writing
+        let one = ["4_4_4_uu", "4_4_uu4_", "4_uu4_4_", "uu4_4_4_"];
         let rows: Vec<String> = one.iter().map(|r| vec![*r; n].join("_")).collect();
         let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
         decal(b, s, false, 0.32, &rows, l.blade);

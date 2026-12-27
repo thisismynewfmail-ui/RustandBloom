@@ -352,6 +352,7 @@ pub struct Lit {
     pub plan: Vec<f32>,
     /// and how far each square wanders from that, -1 .. 1
     pub stray: Vec<f32>,
+    pub way: Facing,
 }
 fn lit(mat: &Mat, w: i32, h: i32, way: Facing, seed: u64) -> Lit {
     // where on the ramp the middle of a face lies, by which way it looks
@@ -387,7 +388,7 @@ fn lit(mat: &Mat, w: i32, h: i32, way: Facing, seed: u64) -> Lit {
             stray.push(((at(run, v, seed ^ 11) * 0.7 + at(run, v / 2, seed ^ 13) * 0.3) - 0.5) * 2.0);
         }
     }
-    Lit { plan, stray }
+    Lit { plan, stray, way }
 }
 
 /// How cleanly something is painted, in the numbers the reference pictures were measured in. Each is a middle value over

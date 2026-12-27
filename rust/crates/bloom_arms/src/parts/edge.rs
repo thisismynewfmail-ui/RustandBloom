@@ -1500,8 +1500,10 @@ pub fn ribbon(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A tag on a wire. Somebody owns this, or did.
 pub fn wired_tag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.tail[0] - 0.6;
-    let m = if k.whim[1] < 0.6 { TAG } else { PORCELAIN };
-    let no: &[&str] = [&["3443", "3#44", "3##3", "2332"], &["3443", "4##3", "3#43", "2332"], &["3#43", "3#44", "3##3", "2332"], &["3443", "4#4#", "3443", "2332"]][(k.whim[2] * 3.99) as usize];
+    let l = b.look;
+    // brass, card, or whatever the rest of it is painted with; and what it says is written on it, and is not a hole in it
+    let m = [l.trim, l.accent, PORCELAIN.toned(0.88, 1.0), TAG][(k.whim[1] * 3.99) as usize].weave(Weave::Plain);
+    let no: &[&str] = [&["3443", "4004", "3443", "2002"], &["4334", "3003", "4044", "2332"], &["3453", "3033", "3003", "2332"], &["4554", "4114", "4114", "3443"]][(k.whim[2] * 3.99) as usize];
     dangling(b, [0.0, -0.6, z], |b| {
         b.cube([0.0, -0.6, z + 0.7], [0.3, 0.3, 1.8], b.look.dark);
         b.plate(0.22, 1.4, z + 5.0, no, m);
