@@ -15,8 +15,8 @@
 use super::*;
 use crate::class::Action;
 use crate::kit::{Bone, Cut, Joint, Palm, F, P3};
-use crate::look::Look;
-use crate::paint::{blend, shine, Mat, Rgba, Weave, VOID};
+use crate::look::{Look, COACH_CREAM, OX_BLOOD};
+use crate::paint::{tidy, tone as tone_by, Mat, Tile, Weave, VOID};
 use glam::Vec3;
 
 // ------------------------------------------------------------------ what all of them have in common
@@ -37,32 +37,22 @@ fn some(k: &Spec, i: usize, lo: f32, hi: f32, as_told: f32) -> f32 {
     if told(k) { as_told } else { lo + (hi - lo) * k.whim[i & 3] }
 }
 
-/// A colour from between two steps of a ramp.
-fn between(m: &Mat, x: f32) -> Rgba {
-    let i = x.clamp(0.0, 5.0) as usize;
-    let c = blend(m.ramp[i], m.ramp[(i + 1).min(5)], x.clamp(0.0, 5.0) - i as f32);
-    [(c >> 16) as u8, (c >> 8) as u8, c as u8, shine(m.glow)]
-}
-/// The squares of the pictures, each by its letter: `a`-`k` brass from ox-blood to gold (`i` is the
-/// greenish one), `A`-`H` iron, `p`-`v` wood, `1`-`8` blade, `w` `y` `N` `z` the face of a dial, `#`
-/// the dark inside; anything else is left as it was.
-fn tone(l: &Look, c: char) -> Option<Rgba> {
-    let of = |m: &Mat, x: f32| Some(between(m, x));
+/// The squares of the pictures, each by its letter: which of the weapon's materials it is, and which of the six steps of
+/// that. `a`-`k` brass from ox-blood to gold (`i` is the greenish one), `A`-`H` iron, `p`-`v` wood, `1`-`8` blade, `w` `y`
+/// `N` `z` the face of a dial, `#` the dark inside; anything else is left as it was. (There are more letters than steps:
+/// they were read off the pictures before anybody had counted how many colours one thing has in them.)
+fn tone(l: &Look, c: char) -> Option<(Mat, i32)> {
+    let of = |m: Mat, from: char, steps: &[i32]| Some((m, steps[c as usize - from as usize]));
     match c {
-        // the inside is not quite black in them
-        '#' => Some([19, 16, 15, 255]),
-        'i' => { let c = l.trim.fleck.0; Some([(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]) }
-        'a'..='h' => of(&l.trim, [0.0, 0.3, 1.0, 1.6, 2.1, 2.9, 3.65, 4.1][c as usize - 'a' as usize]),
-        'j' => of(&l.trim, 4.5),
-        'k' => of(&l.trim, 5.0),
-        'A'..='H' => of(&l.dark, [0.0, 0.8, 1.25, 2.1, 2.7, 3.8, 4.4, 5.0][c as usize - 'A' as usize]),
+        'a'..='k' => of(l.trim, 'a', &[0, 0, 1, 2, 2, 3, 4, 4, 5, 5, 5]),
+        'A'..='H' => of(l.dark, 'A', &[0, 1, 1, 2, 3, 4, 5, 5]),
+        'p'..='v' => of(l.wood, 'p', &[0, 1, 2, 2, 3, 4, 5]),
+        '1'..='8' => of(l.blade, '1', &[0, 1, 1, 2, 3, 3, 4, 5]),
         // for dials: ivory, ivory in the shade, a needle, and where the red begins
-        'w' => Some([0xD2, 0xC4, 0x9E, 255]),
-        'y' => Some([0xAE, 0x9E, 0x78, 255]),
-        'N' => Some([0x1C, 0x17, 0x15, 255]),
-        'z' => Some([0xA0, 0x28, 0x1C, 255]),
-        'p'..='v' => of(&l.wood, [0.0, 0.7, 1.7, 2.2, 3.0, 4.0, 4.6][c as usize - 'p' as usize]),
-        '1'..='8' => of(&l.blade, [0.0, 0.6, 1.2, 1.9, 2.5, 3.1, 3.8, 4.5][c as usize - '1' as usize]),
+        'w' => Some((COACH_CREAM, 4)),
+        'y' => Some((COACH_CREAM, 2)),
+        'N' => Some((l.dark, 0)),
+        'z' => Some((OX_BLOOD, 4)),
         _ => None,
     }
 }
@@ -78,10 +68,34 @@ fn glare(on: F) -> f32 {
         _ => 1.0,
     }
 }
-/// A colour in more light, without turning pale: as far as its strongest part allows.
-fn lit(c: Rgba, k: f32) -> Rgba {
-    let k = k.min(255.0 / c[0].max(c[1]).max(c[2]).max(1) as f32);
-    [(c[0] as f32 * k) as u8, (c[1] as f32 * k) as u8, (c[2] as f32 * k) as u8, c[3]]
+/// A material in more light: six even steps like any other, none of them turning pale (as far as its strongest part allows).
+fn brighter(m: &Mat, k: f32) -> Mat {
+    if k == 1.0 {
+        return *m;
+    }
+    let up = |c: u32| {
+        let p = [c >> 16 & 255, c >> 8 & 255, c & 255];
+        tone_by(c, k.min(255.0 / p.into_iter().max().unwrap_or(1).max(1) as f32), 1.0)
+    };
+    Mat { ramp: tidy(m.ramp.map(up), m.sheen), fleck: (up(m.fleck.0), m.fleck.1), ..*m }
+}
+/// Stand a painted face in more light: every square stays on the step it is on.
+fn relit(t: &mut Tile, k: f32) {
+    let (was, now) = (t.mat, brighter(&t.mat, k));
+    let (odd, other) = (was.other(), now.other());
+    t.mat = now;
+    for v in 0..t.h {
+        for u in 0..t.w {
+            let Some(s) = t.step(u, v) else { continue };
+            let i = (v * t.w + u) as usize;
+            let c = t.px[i];
+            t.own(u, v, s);
+            if c != was.at(s) && (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32 == odd[s as usize] {
+                let c = other[s as usize];
+                t.px[i] = [(c >> 16) as u8, (c >> 8) as u8, c as u8, t.px[i][3]];
+            }
+        }
+    }
 }
 /// Put squares down one by one, as they lie in a picture.
 fn squares<'a>(c: Cut<'a>, on: F, l: &Look, rows: &[&str]) -> Cut<'a> {
@@ -99,16 +113,24 @@ fn laid<'a>(c: Cut<'a>, on: F, k: f32, l: &Look, rows: &[&str]) -> Cut<'a> {
     c.draw(on, |t, _| {
         for (v, r) in rows.iter().enumerate() {
             for (u, c) in r.chars().enumerate() {
-                if let Some(q) = tone(l, c) {
-                    t.put(u as i32, v as i32, lit(q, k));
+                let (u, v) = (u as i32, v as i32);
+                if c == '#' {
+                    t.put(u, v, VOID);
                 }
+                let Some((m, step)) = tone(l, c) else { continue };
+                // what is in the thing's own material stays its own: a pattern goes over it, and wear
+                if t.mat.ramp == m.ramp && k != 1.0 {
+                    relit(t, k);
+                }
+                let m = brighter(&m, k);
+                if t.mat.ramp == m.ramp { t.own(u, v, step) } else { t.put(u, v, m.at(step)) }
             }
         }
     })
 }
 /// Whatever paint chance has put on the end that looks forward, in the light of the pictures.
 fn faced(c: Cut) -> Cut {
-    c.draw(F::Front, |t, _| for q in &mut t.px { *q = lit(*q, 1.4) })
+    c.draw(F::Front, |t, _| relit(t, glare(F::Front)))
 }
 
 /// A keg, eight-sided, lying along the bore: `r` to the flats. It is put together from three staves
@@ -607,7 +629,7 @@ pub fn pan(b: &mut Bench, s: &mut Seat, k: &Spec) {
             let c = b.hull([f[0], f[1], f[2], f[3], g[0], g[1], g[2], g[3]], l.dark);
             if told(k) {
                 let c = squares(squares(c, F::Sides, &l, &["BDBDBBC", "BBBBAAB"]), F::Front, &l, &["CDB", "BAA"]);
-                c.draw(F::Sides, |t, _| for q in &mut t.px { *q = lit(*q, 1.25) });
+                c.draw(F::Sides, |t, _| relit(t, 1.25));
             } else {
                 faced(c);
             }

@@ -10,13 +10,13 @@ mats! {
     /// red brass as the deep people pour it: ochre on top, rust in the middle, ox-blood at the foot
     WORKS_BRASS "works brass" [0x72342A, 0x8A4534, 0xA05A3C, 0xB2724A, 0xBE8C52, 0xCFA764], fall(0.85), edge(0.3), belly(0.9), grain(1.0), fleck((0xAB6F50, 0.14)), sheen(0.6);
     /// black iron, warm, with a breath of grey where hands have been
-    WORKS_IRON "works iron" [0x26211E, 0x322B27, 0x403732, 0x4E443E, 0x5E544D, 0x6F665F], fall(0.5), grain(1.0), belly(1.2), fleck((0x4A3830, 0.18));
+    WORKS_IRON "works iron" [0x201C1A, 0x2B2521, 0x3A312C, 0x494039, 0x5C514B, 0x70665F], fall(0.5), grain(1.0), belly(1.2), fleck((0x46403F, 0.18)), sheen(0.55);
     /// the same before anybody has touched it
     WORKS_BLACK "works black" [0x161514, 0x1E1C1A, 0x282522, 0x322E2A, 0x3E3934, 0x4B4640], fall(0.5), grain(0.9), fleck((0x2E2A20, 0.14));
     /// pit props that have drunk oil for forty years: nearly black, and red where they are worn
-    PIT_OAK "pit oak" [0x240F0A, 0x331711, 0x432018, 0x522B1D, 0x623725, 0x734532], grain(1.0), belly(1.2), fall(0.35), fleck((0x55221C, 0.26)), sheen(0.15);
+    PIT_OAK "pit oak" [0x210E0B, 0x2D1511, 0x3A1C16, 0x49251B, 0x593021, 0x6A3D2A], grain(1.0), belly(1.2), fall(0.35), fleck((0x4A1F1C, 0.26)), sheen(0.15);
     /// the same, cut in squares for the hand
-    PIT_CHEQUER "pit oak, chequered" [0x240F0A, 0x331711, 0x432018, 0x522B1D, 0x623725, 0x734532], grain(0.8), fall(0.3), fleck((0x55221C, 0.25)), weave(Weave::Check), sheen(0.15);
+    PIT_CHEQUER "pit oak, chequered" [0x210E0B, 0x2D1511, 0x3A1C16, 0x49251B, 0x593021, 0x6A3D2A], grain(0.8), fall(0.3), fleck((0x4A1F1C, 0.25)), weave(Weave::Check), sheen(0.15);
     /// stove blacking on cast iron: a little blue, and grey where it has been rubbed
     BLACK_LEAD "black lead" [0x1D2026, 0x282C34, 0x353A44, 0x434955, 0x535A67, 0x666D7A], fall(0.6), grain(0.6), belly(1.4), edge(0.7), sheen(0.55);
     /// enamel, as on a winding engine
@@ -108,7 +108,7 @@ fn front(k: &Skin, q: &Spot) -> Ink {
 // ------------------------------------------------------------- finishes
 
 pub fn red_brass(_: &mut Dice) -> Look {
-    Look { metal: WORKS_IRON, dark: WORKS_BLACK, trim: WORKS_BRASS, wood: PIT_OAK, wrap: PIT_CHEQUER, blade: EDGE_DARK, accent: STEEL, glow: LAMP, ..BARE }
+    Look { metal: WORKS_IRON.toned(1.3, 0.7), dark: WORKS_IRON, trim: WORKS_BRASS, wood: PIT_OAK, wrap: PIT_CHEQUER, blade: EDGE_DARK, accent: STEEL, glow: LAMP, ..BARE }
 }
 /// Nobody has cleaned it since it was new, and the lamp drips.
 pub fn soot_and_tallow(d: &mut Dice) -> Look {
