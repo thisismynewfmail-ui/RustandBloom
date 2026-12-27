@@ -24,6 +24,19 @@ use glam::{Quat, Vec2, Vec3};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ears { Cups, Horns, Buttons }
 
+/// What is painted on her legs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hose {
+    Bare,
+    /// stockings, to well over the knee
+    Stocking(u32),
+    /// a sock to the ankle, with a frill
+    Sock(u32),
+    /// ribbons, crossed
+    Laced(u32),
+    /// the shoe goes up to the calf, and is buttoned
+    Buttoned,
+}
 #[derive(Debug)]
 pub struct Art {
     pub wig: &'static Wig,
@@ -37,6 +50,9 @@ pub struct Art {
     pub lips: Option<u32>,
     /// what she wears by choice, when it is hers to choose
     pub dress: u32,
+    /// fired on with the rest of her, and not to be taken off: shoes, and what there is above them
+    pub shoes: u32,
+    pub hose: Hose,
     pub freckles: bool,
     pub ears: Ears,
     /// a key in the back, that turns
@@ -51,7 +67,7 @@ impl std::fmt::Debug for Wig {
         write!(f, "wig of {} locks", self.locks.iter().map(|g| g.len()).sum::<usize>())
     }
 }
-const ART: Art = Art { wig: &CLEMENTINE, hair: 0xE08A40, ribbon: 0x5A78C8, iris: 0x4E62DC, lid: 1.0, lashes: 3, rouge: 0xC4747C, lips: None, dress: 0x4A68C0, freckles: false, ears: Ears::Cups, key: false, gold: false, specs: false };
+const ART: Art = Art { wig: &CLEMENTINE, hair: 0xE08A40, ribbon: 0x5A78C8, iris: 0x4E62DC, lid: 1.0, lashes: 3, rouge: 0xC4747C, lips: None, dress: 0x4A68C0, shoes: 0x4A54A8, hose: Hose::Bare, freckles: false, ears: Ears::Cups, key: false, gold: false, specs: false };
 
 // ---------------------------------------------------------------- wigs
 // Places are right, up from the chin, and back, in thirteenths of the head: its sides are at 6.5, its crown at 13, and the
@@ -63,80 +79,78 @@ const EDGE: [f32; 3] = [0.72, 0.0, 0.72];
 /// Up, forward and out: how a ribbon of hair lies that is combed over the forehead and stands off it.
 const BROW: [f32; 3] = [0.36, 0.54, -0.76];
 
-/// A length that hangs, from the crown down.
-const fn hang(x: f32, z: f32, low: f32, w: f32, out: [f32; 3], made: Made, shade: f32, sway: Sway) -> Lock {
-    // (a hand's breadth further out in the middle than where it starts)
-    let (ox, oz) = (if out[0] > 0.5 { 0.35 } else { 0.0 }, if out[2] > 0.5 { 0.40 } else { 0.0 });
-    // eight of them in all, so that they need not be written out
+/// A length that hangs, from the crown down: `x` and `z` say which of the eight places round a head it has.
+const fn hang(x: f32, z: f32, w: f32, made: Made, shade: f32) -> Lock {
+    let t = 1.15;
     match (x > 7.0, x > 4.0) {
-        (true, _) if z < -4.0 => Lock { p: &[[7.05, 13.45, -4.95], [7.45, 6.4, -4.95], [7.45, -0.6, -4.95]], w: [w, w, w], t: 1.2, out, made, shade, sway, pair: true },
-        (true, _) if z < 0.0 => Lock { p: &[[7.05, 13.45, -1.65], [7.45, 6.4, -1.65], [7.45, -0.8, -1.65]], w: [w, w, w], t: 1.2, out, made, shade, sway, pair: true },
-        (true, _) if z < 3.0 => Lock { p: &[[7.05, 13.45, 1.65], [7.45, 6.4, 1.65], [7.45, -0.7, 1.65]], w: [w, w, w], t: 1.2, out, made, shade, sway, pair: true },
-        (true, _) => Lock { p: &[[7.05, 13.45, 4.95], [7.45, 6.4, 4.95], [7.45, -0.9, 4.95]], w: [w, w, w], t: 1.2, out, made, shade, sway, pair: true },
-        (_, true) => Lock { p: &[[5.2, 13.45, 6.95], [5.3, 6.4, 7.40], [5.3, -0.9, 7.3]], w: [w, w, w], t: 1.25, out, made, shade, sway, pair: true },
-        _ => { let _ = (ox, oz, low); Lock { p: &[[1.75, 13.45, 7.0], [1.75, 6.4, 7.45], [1.75, -1.0, 7.35]], w: [w, w, w], t: 1.25, out, made, shade, sway, pair: true } }
+        (true, _) if z < -4.0 => Lock { p: &[[7.1, 13.5, -5.3], [7.6, 6.4, -5.3], [7.6, -0.5, -5.3]], w: [w, w, w], t, out: OUT, made, shade, sway: Sway::Side, pair: true },
+        (true, _) if z < 0.0 => Lock { p: &[[7.1, 13.5, -1.6], [7.6, 6.4, -1.6], [7.6, -0.8, -1.6]], w: [w, w, w], t, out: OUT, made, shade, sway: Sway::Side, pair: true },
+        (true, _) if z < 3.0 => Lock { p: &[[7.1, 13.5, 2.0], [7.6, 6.4, 2.0], [7.6, -0.6, 2.0]], w: [w, w, w], t, out: OUT, made, shade, sway: Sway::Side, pair: true },
+        (true, _) => Lock { p: &[[7.1, 13.5, 5.5], [7.6, 6.4, 5.5], [7.6, -0.9, 5.5]], w: [w, w, w], t, out: OUT, made, shade, sway: Sway::Side, pair: true },
+        (_, true) => Lock { p: &[[4.7, 13.5, 7.0], [4.7, 6.4, 7.5], [4.7, -0.9, 7.4]], w: [w, w, w], t, out: BACK, made, shade, sway: Sway::Tail, pair: true },
+        _ => Lock { p: &[[0.0, 13.5, 7.0], [0.0, 6.4, 7.6], [0.0, -1.2, 7.5]], w: [w, w, w], t, out: BACK, made, shade, sway: Sway::Tail, pair: false },
     }
 }
 
 /// All round in folds, down to the shoulders.
-const FOLD: Made = Made::Waved(0.95, 3.0);
+const FOLD: Made = Made::Waved(0.82, 3.0);
 const WAVES: &[Lock] = &[
-    hang(1.7, 7.0, 0.0, 3.6, BACK, FOLD, 1.0, Sway::Tail), hang(5.2, 7.0, 0.0, 3.6, BACK, FOLD, 0.94, Sway::Tail),
-    hang(7.4, 5.0, 0.0, 3.5, OUT, FOLD, 0.98, Sway::Side), hang(7.4, 1.6, 0.0, 3.5, OUT, FOLD, 0.92, Sway::Side), hang(7.4, -1.6, 0.0, 3.5, OUT, FOLD, 1.0, Sway::Side), hang(7.4, -5.0, 0.0, 3.4, OUT, FOLD, 1.04, Sway::Side),
+    hang(0.0, 7.0, 4.6, FOLD, 1.0), hang(4.7, 7.0, 4.6, FOLD, 0.90),
+    hang(7.4, 5.5, 3.7, FOLD, 0.92), hang(7.4, 2.0, 3.7, FOLD, 0.98), hang(7.4, -1.6, 3.8, FOLD, 1.08), hang(7.4, -5.3, 3.8, FOLD, 1.0),
 ];
 /// The same cut straight.
+const COMB: Made = Made::Combed(3);
 const STRAIGHT: &[Lock] = &[
-    hang(1.7, 7.0, 0.0, 3.6, BACK, Made::Combed(3), 1.0, Sway::Tail), hang(5.2, 7.0, 0.0, 3.6, BACK, Made::Combed(3), 0.94, Sway::Tail),
-    hang(7.4, 5.0, 0.0, 3.5, OUT, Made::Combed(3), 0.98, Sway::Side), hang(7.4, 1.6, 0.0, 3.5, OUT, Made::Combed(3), 0.92, Sway::Side), hang(7.4, -1.6, 0.0, 3.5, OUT, Made::Combed(3), 1.0, Sway::Side), hang(7.4, -5.0, 0.0, 3.4, OUT, Made::Combed(3), 1.04, Sway::Side),
+    hang(0.0, 7.0, 4.6, COMB, 1.0), hang(4.7, 7.0, 4.6, COMB, 0.90),
+    hang(7.4, 5.5, 3.7, COMB, 0.94), hang(7.4, 2.0, 3.7, COMB, 1.0), hang(7.4, -1.6, 3.8, COMB, 0.92), hang(7.4, -5.3, 3.8, COMB, 1.04),
 ];
 /// Turned under all round.
 const BOB: &[Lock] = &[
-    Lock { p: &[[1.8, 13.45, 7.0], [1.85, 7.0, 7.9], [1.85, 1.2, 7.5]], w: [3.7, 3.9, 3.7], t: 1.5, out: BACK, made: Made::Rolled(-0.8), shade: 1.0, sway: Sway::Head, pair: true },
-    Lock { p: &[[5.3, 13.45, 6.9], [5.6, 7.0, 7.7], [5.6, 1.3, 7.3]], w: [3.7, 3.9, 3.7], t: 1.5, out: BACK, made: Made::Rolled(-0.8), shade: 0.94, sway: Sway::Head, pair: true },
-    Lock { p: &[[7.05, 13.45, 4.6], [8.0, 7.0, 4.6], [7.6, 1.3, 4.6]], w: [4.2, 4.4, 4.2], t: 1.5, out: OUT, made: Made::Rolled(-0.8), shade: 0.98, sway: Sway::Side, pair: true },
-    Lock { p: &[[7.05, 13.45, 0.5], [8.0, 7.0, 0.5], [7.6, 1.4, 0.5]], w: [4.2, 4.4, 4.2], t: 1.5, out: OUT, made: Made::Rolled(-0.8), shade: 0.93, sway: Sway::Side, pair: true },
-    Lock { p: &[[7.05, 13.45, -3.7], [8.0, 7.0, -3.8], [7.6, 1.5, -4.0]], w: [4.2, 4.4, 4.0], t: 1.5, out: OUT, made: Made::Rolled(-0.8), shade: 1.0, sway: Sway::Side, pair: true },
+    Lock { p: &[[0.0, 13.5, 7.0], [0.0, 9.0, 7.9], [0.0, 4.2, 8.0], [0.0, 0.8, 6.8]], w: [4.7, 4.8, 4.6], t: 1.3, out: BACK, made: Made::Combed(3), shade: 1.0, sway: Sway::Head, pair: false },
+    Lock { p: &[[4.8, 13.5, 6.9], [4.9, 9.0, 7.8], [4.9, 4.2, 7.9], [4.8, 0.9, 6.8]], w: [4.7, 4.8, 4.6], t: 1.3, out: BACK, made: Made::Combed(3), shade: 0.91, sway: Sway::Head, pair: true },
+    Lock { p: &[[7.1, 13.5, 4.8], [7.9, 9.0, 4.8], [8.1, 4.4, 4.8], [7.1, 1.0, 4.7]], w: [4.5, 4.6, 4.4], t: 1.3, out: OUT, made: Made::Combed(3), shade: 0.96, sway: Sway::Side, pair: true },
+    Lock { p: &[[7.1, 13.5, 0.4], [7.9, 9.0, 0.4], [8.1, 4.4, 0.4], [7.1, 1.0, 0.4]], w: [4.5, 4.6, 4.4], t: 1.3, out: OUT, made: Made::Combed(3), shade: 1.03, sway: Sway::Side, pair: true },
+    Lock { p: &[[7.1, 13.5, -4.0], [7.9, 9.0, -4.1], [8.1, 4.4, -4.3], [7.1, 1.0, -4.4]], w: [4.5, 4.6, 4.4], t: 1.3, out: OUT, made: Made::Combed(3), shade: 0.95, sway: Sway::Side, pair: true },
 ];
-/// Turned up and out at the ends.
+/// In at the jaw, and out again at the ends.
 const FLIP: &[Lock] = &[
-    Lock { p: &[[2.3, 13.45, 7.0], [2.3, 7.0, 7.4], [2.3, 0.9, 7.2]], w: [4.7, 4.8, 4.7], t: 1.2, out: BACK, made: Made::Rolled(0.55), shade: 1.0, sway: Sway::Head, pair: true },
-    Lock { p: &[[7.05, 13.45, 4.6], [7.45, 7.0, 4.6], [7.4, 0.9, 4.7]], w: [4.3, 4.4, 4.3], t: 1.2, out: OUT, made: Made::Rolled(0.55), shade: 0.95, sway: Sway::Side, pair: true },
-    Lock { p: &[[7.05, 13.45, 0.3], [7.45, 7.0, 0.3], [7.4, 0.9, 0.3]], w: [4.3, 4.4, 4.3], t: 1.2, out: OUT, made: Made::Rolled(0.55), shade: 1.0, sway: Sway::Side, pair: true },
-    Lock { p: &[[7.05, 13.45, -3.9], [7.45, 7.0, -4.0], [7.4, 0.9, -4.0]], w: [4.2, 4.3, 4.2], t: 1.2, out: OUT, made: Made::Rolled(0.55), shade: 0.93, sway: Sway::Side, pair: true },
-    // and at each corner one that has got away
-    Lock { p: &[[7.3, 9.4, -6.2], [8.3, 5.2, -6.6], [8.2, 2.2, -6.6], [9.6, 0.6, -6.8], [11.0, 1.4, -6.9]], w: [1.9, 2.1, 0.9], t: 1.0, out: [0.7, 0.4, -0.7], made: Made::Combed(1), shade: 0.96, sway: Sway::Side, pair: true },
-    Lock { p: &[[6.9, 8.6, 6.8], [7.6, 4.6, 7.4], [7.8, 2.0, 7.6], [8.9, 0.6, 8.0], [10.0, 1.3, 8.2]], w: [1.9, 2.1, 0.9], t: 1.0, out: [0.7, 0.4, 0.7], made: Made::Combed(1), shade: 0.9, sway: Sway::Side, pair: true },
+    Lock { p: &[[0.0, 13.5, 7.0], [0.0, 8.0, 7.6], [0.0, 2.6, 7.0], [0.0, 0.2, 8.2]], w: [4.7, 4.8, 4.8], t: 1.15, out: BACK, made: Made::Combed(4), shade: 1.0, sway: Sway::Head, pair: false },
+    Lock { p: &[[4.8, 13.5, 6.9], [4.9, 8.0, 7.5], [4.8, 2.6, 6.9], [5.2, 0.3, 8.1]], w: [4.7, 4.8, 4.8], t: 1.15, out: BACK, made: Made::Combed(4), shade: 0.91, sway: Sway::Head, pair: true },
+    Lock { p: &[[7.1, 13.5, 5.2], [7.7, 8.4, 5.2], [7.0, 3.4, 5.2], [8.0, 0.9, 5.3], [9.9, 0.9, 5.5]], w: [4.0, 4.1, 3.9], t: 1.1, out: OUT, made: Made::Combed(4), shade: 0.95, sway: Sway::Side, pair: true },
+    Lock { p: &[[7.1, 13.5, 1.3], [7.7, 8.4, 1.3], [7.0, 3.4, 1.3], [8.0, 0.7, 1.3], [10.0, 0.8, 1.3]], w: [4.0, 4.1, 3.9], t: 1.1, out: OUT, made: Made::Combed(4), shade: 1.02, sway: Sway::Side, pair: true },
+    Lock { p: &[[7.1, 13.5, -2.4], [7.7, 8.4, -2.5], [7.0, 3.4, -2.6], [8.0, 0.8, -2.7], [10.0, 1.0, -2.9]], w: [3.8, 3.9, 3.7], t: 1.1, out: OUT, made: Made::Combed(4), shade: 0.94, sway: Sway::Side, pair: true },
+    Lock { p: &[[7.0, 13.0, -5.9], [7.6, 8.4, -6.2], [7.0, 3.6, -6.2], [7.9, 1.2, -6.4], [9.7, 1.5, -6.8]], w: [2.8, 3.0, 2.8], t: 1.1, out: [0.72, 0.0, -0.7], made: Made::Combed(3), shade: 1.0, sway: Sway::Side, pair: true },
 ];
 /// Put up, off the ears and the neck.
 const UP: &[Lock] = &[
-    Lock { p: &[[3.0, 13.5, 7.0], [3.1, 8.0, 7.5], [3.1, 3.0, 7.0]], w: [6.0, 6.2, 6.0], t: 1.2, out: BACK, made: Made::Rolled(-0.3), shade: 1.0, sway: Sway::Head, pair: true },
-    Lock { p: &[[7.0, 13.5, 3.3], [7.4, 9.6, 3.4], [7.2, 5.9, 3.4]], w: [5.6, 5.8, 5.6], t: 1.15, out: OUT, made: Made::Rolled(-0.3), shade: 0.95, sway: Sway::Head, pair: true },
-    Lock { p: &[[7.0, 13.5, -3.1], [7.4, 10.6, -3.2], [7.2, 7.8, -3.2]], w: [5.6, 5.8, 5.4], t: 1.1, out: OUT, made: Made::Rolled(-0.3), shade: 1.0, sway: Sway::Head, pair: true },
+    Lock { p: &[[3.1, 13.5, 7.0], [3.2, 9.6, 7.7], [3.2, 6.0, 7.7], [3.1, 3.0, 7.0]], w: [6.1, 6.2, 6.0], t: 1.15, out: BACK, made: Made::Rolled(0.0), shade: 1.0, sway: Sway::Head, pair: true },
+    Lock { p: &[[7.0, 13.5, 3.7], [7.5, 9.8, 3.7], [7.1, 6.0, 3.7]], w: [6.0, 6.0, 5.8], t: 1.1, out: OUT, made: Made::Rolled(0.0), shade: 0.95, sway: Sway::Head, pair: true },
+    Lock { p: &[[7.0, 13.5, -2.8], [7.5, 10.8, -2.8], [7.1, 7.9, -2.8]], w: [5.8, 5.8, 5.6], t: 1.05, out: OUT, made: Made::Rolled(0.0), shade: 1.0, sway: Sway::Head, pair: true },
 ];
 /// Long, down the back.
 const LONG: &[Lock] = &[
-    Lock { p: &[[1.75, 13.45, 7.0], [1.8, 6.0, 7.6], [1.8, -1.0, 7.8], [1.7, -8.6, 7.6]], w: [3.6, 3.8, 3.0], t: 1.25, out: BACK, made: Made::Waved(0.7, 3.5), shade: 1.0, sway: Sway::Tail, pair: true },
-    Lock { p: &[[5.2, 13.45, 6.9], [5.4, 6.0, 7.4], [5.3, -1.0, 7.5], [4.9, -7.2, 7.2]], w: [3.6, 3.8, 2.8], t: 1.25, out: BACK, made: Made::Waved(0.7, 3.5), shade: 0.93, sway: Sway::Tail, pair: true },
-    hang(7.4, 5.0, 0.0, 3.5, OUT, FOLD, 0.97, Sway::Side), hang(7.4, 1.6, 0.0, 3.5, OUT, FOLD, 0.92, Sway::Side), hang(7.4, -1.6, 0.0, 3.5, OUT, FOLD, 1.0, Sway::Side), hang(7.4, -5.0, 0.0, 3.4, OUT, FOLD, 1.03, Sway::Side),
+    Lock { p: &[[0.0, 13.5, 7.0], [0.0, 6.0, 7.7], [0.0, -1.0, 7.9], [0.0, -8.6, 7.6]], w: [4.6, 4.7, 4.0], t: 1.15, out: BACK, made: Made::Waved(0.8, 4.0), shade: 1.0, sway: Sway::Tail, pair: false },
+    Lock { p: &[[4.7, 13.5, 6.9], [4.8, 6.0, 7.5], [4.7, -1.0, 7.6], [4.4, -7.6, 7.3]], w: [4.5, 4.6, 3.8], t: 1.15, out: BACK, made: Made::Waved(0.8, 4.0), shade: 0.90, sway: Sway::Tail, pair: true },
+    hang(7.4, 5.5, 3.7, FOLD, 0.94), hang(7.4, 2.0, 3.7, FOLD, 1.0), hang(7.4, -1.6, 3.8, FOLD, 0.93), hang(7.4, -5.3, 3.8, FOLD, 1.03),
 ];
 
 /// Parted to the right of the middle: the greater half goes over to their left and stands well out past the eye.
 const SWEEP: &[Lock] = &[
-    Lock { p: &[[2.2, 14.0, -2.4], [0.9, 14.9, -5.6], [-2.8, 14.2, -8.0], [-6.4, 12.0, -9.1], [-9.6, 8.7, -9.0], [-10.4, 7.6, -8.7]], w: [4.8, 5.8, 5.2], t: 1.5, out: [-0.36, 0.52, -0.78], made: Made::Combed(4), shade: 1.03, sway: Sway::Head, pair: false },
-    Lock { p: &[[1.0, 12.9, -6.8], [-2.4, 12.0, -7.8], [-5.4, 9.9, -8.0], [-7.6, 7.6, -7.6]], w: [2.6, 3.0, 2.4], t: 0.9, out: [-0.22, 0.10, -1.0], made: Made::Combed(2), shade: 0.72, sway: Sway::Head, pair: false },
-    Lock { p: &[[2.4, 14.1, -2.4], [3.8, 14.8, -5.4], [6.2, 13.9, -7.4], [8.6, 12.2, -7.9]], w: [4.4, 5.0, 4.6], t: 1.4, out: [0.38, 0.62, -0.66], made: Made::Combed(4), shade: 0.97, sway: Sway::Head, pair: false },
-    Lock { p: &[[2.6, 12.8, -6.9], [5.0, 11.7, -8.0], [7.3, 9.4, -8.6], [8.9, 7.2, -8.3]], w: [3.2, 3.8, 3.3], t: 1.1, out: [0.34, 0.22, -0.92], made: Made::Combed(3), shade: 0.86, sway: Sway::Head, pair: false },
-    Lock { p: &[[1.9, 13.4, -7.4], [1.2, 12.0, -8.2], [0.2, 10.4, -8.1]], w: [1.7, 1.5, 1.0], t: 0.8, out: F, made: Made::Combed(1), shade: 0.98, sway: Sway::Head, pair: false },
+    Lock { p: &[[2.2, 14.7, -0.8], [-0.4, 15.1, -4.9], [-4.4, 13.9, -7.8], [-7.7, 11.4, -9.1], [-9.3, 8.6, -9.0]], w: [4.8, 6.0, 5.6], t: 1.35, out: [-0.34, 0.44, -0.84], made: Made::Combed(4), shade: 1.04, sway: Sway::Head, pair: false },
+    Lock { p: &[[1.4, 12.9, -7.2], [-2.2, 12.1, -7.9], [-5.2, 9.9, -8.1], [-7.2, 7.8, -7.8]], w: [2.0, 2.6, 2.0], t: 0.7, out: [-0.22, 0.05, -1.0], made: Made::Combed(2), shade: 0.64, sway: Sway::Head, pair: false },
+    Lock { p: &[[2.3, 14.7, -0.8], [4.6, 15.0, -4.8], [7.4, 12.9, -7.2]], w: [4.6, 5.6, 5.3], t: 1.3, out: [0.38, 0.52, -0.76], made: Made::Combed(4), shade: 0.95, sway: Sway::Head, pair: false },
+    Lock { p: &[[2.2, 13.1, -7.0], [5.0, 12.0, -8.0], [7.3, 9.4, -8.4]], w: [3.2, 4.0, 3.8], t: 1.0, out: [0.34, 0.24, -0.90], made: Made::Combed(3), shade: 0.80, sway: Sway::Head, pair: false },
+    Lock { p: &[[2.0, 13.2, -7.6], [1.2, 11.7, -8.2], [0.4, 10.3, -8.1]], w: [1.7, 1.5, 1.0], t: 0.7, out: F, made: Made::Combed(1), shade: 0.92, sway: Sway::Head, pair: false },
 ];
 /// Parted in the middle, both halves alike.
 const CURTAIN: &[Lock] = &[
-    Lock { p: &[[1.4, 14.0, -2.4], [2.6, 14.6, -5.8], [5.4, 13.4, -8.1], [8.2, 10.8, -8.9], [9.8, 8.4, -8.6]], w: [4.6, 5.6, 5.0], t: 1.5, out: [0.36, 0.52, -0.78], made: Made::Combed(4), shade: 1.0, sway: Sway::Head, pair: true },
-    Lock { p: &[[0.8, 13.0, -6.8], [3.4, 12.0, -7.8], [5.8, 9.8, -8.0], [7.4, 8.0, -7.6]], w: [2.2, 2.7, 2.1], t: 0.9, out: [0.22, 0.10, -1.0], made: Made::Combed(2), shade: 0.72, sway: Sway::Head, pair: true },
+    Lock { p: &[[0.9, 14.7, -0.8], [2.6, 14.9, -4.9], [5.6, 13.4, -7.7], [8.1, 10.7, -8.6], [9.2, 8.2, -8.4]], w: [4.8, 6.1, 5.7], t: 1.35, out: [0.36, 0.44, -0.82], made: Made::Combed(4), shade: 1.0, sway: Sway::Head, pair: true },
+    Lock { p: &[[0.8, 12.9, -7.2], [3.6, 11.9, -7.9], [5.9, 9.7, -8.0], [7.2, 8.0, -7.6]], w: [1.8, 2.4, 2.0], t: 0.7, out: [0.22, 0.05, -1.0], made: Made::Combed(2), shade: 0.62, sway: Sway::Head, pair: true },
 ];
-/// Cut straight across, in blocks.
+/// Cut straight across, in three blocks.
 const BLUNT: &[Lock] = &[
-    Lock { p: &[[2.1, 13.9, -4.0], [2.15, 14.0, -7.4], [2.15, 10.6, -8.2]], w: [4.0, 4.1, 4.0], t: 1.5, out: F, made: Made::Rolled(-0.45), shade: 1.0, sway: Sway::Head, pair: true },
-    Lock { p: &[[5.9, 13.8, -3.8], [6.2, 13.7, -7.0], [6.3, 10.4, -7.7]], w: [3.2, 3.4, 3.3], t: 1.45, out: [0.25, 0.1, -1.0], made: Made::Rolled(-0.45), shade: 0.94, sway: Sway::Head, pair: true },
+    Lock { p: &[[0.0, 14.1, -3.4], [0.0, 14.5, -7.2], [0.0, 12.4, -8.7], [0.0, 9.9, -8.2]], w: [4.6, 4.8, 4.6], t: 1.0, out: [0.0, 0.35, -1.0], made: Made::Combed(4), shade: 1.03, sway: Sway::Head, pair: false },
+    Lock { p: &[[4.7, 14.0, -3.3], [4.9, 14.3, -6.9], [5.0, 12.2, -8.3], [5.0, 9.7, -7.9]], w: [4.4, 4.7, 4.5], t: 1.0, out: [0.12, 0.35, -1.0], made: Made::Combed(4), shade: 0.93, sway: Sway::Head, pair: true },
 ];
 /// Little curls along the forehead.
 const CURLETS: &[Lock] = &[
@@ -145,31 +159,32 @@ const CURLETS: &[Lock] = &[
     Lock { p: &[[2.0, 12.4, -8.0], [4.4, 13.2, -7.4]], w: [2.7, 2.9, 2.7], t: 1.4, out: F, made: Made::Ringlet(1.0), shade: 1.0, sway: Sway::Head, pair: false },
     Lock { p: &[[5.0, 13.0, -7.0], [7.0, 11.0, -6.6]], w: [2.6, 2.8, 2.6], t: 1.4, out: F, made: Made::Ringlet(1.0), shade: 0.96, sway: Sway::Head, pair: true },
 ];
-/// A lock before each ear, bowed.
-const FRAME_WAVY: &[Lock] = &[
-    Lock { p: &[[7.4, 9.8, -6.3], [9.2, 6.6, -6.7], [9.0, 3.2, -6.6], [7.8, 0.2, -6.4]], w: [2.2, 2.5, 2.1], t: 0.9, out: [0.75, 0.0, -0.7], made: Made::Combed(2), shade: 0.95, sway: Sway::Side, pair: true },
-];
-/// The same, plain, to the jaw.
+/// A flat length before each ear, to the jaw.
 const FRAME: &[Lock] = &[
-    Lock { p: &[[7.1, 11.6, -6.3], [7.9, 6.8, -6.7], [7.8, 1.4, -6.6]], w: [2.4, 2.6, 2.4], t: 1.1, out: [0.6, 0.0, -0.85], made: Made::Combed(3), shade: 0.97, sway: Sway::Side, pair: true },
+    Lock { p: &[[7.0, 12.6, -6.4], [7.8, 7.0, -7.0], [7.7, 1.6, -6.9]], w: [2.6, 2.8, 2.6], t: 0.95, out: [0.50, 0.0, -0.86], made: Made::Combed(3), shade: 1.0, sway: Sway::Side, pair: true },
 ];
 const WISPS: &[Lock] = &[
     Lock { p: &[[7.0, 9.6, -6.0], [8.2, 5.6, -6.3], [7.9, 1.8, -6.0], [8.6, 0.0, -6.0]], w: [0.9, 1.1, 0.6], t: 0.65, out: [0.8, 0.0, -0.6], made: Made::Combed(1), shade: 1.0, sway: Sway::Side, pair: true },
 ];
 
-pub static CLEMENTINE: Wig = Wig { cap: 1.0, up: false, locks: &[SWEEP, WAVES, FRAME_WAVY], pins: &[] };
+pub static CLEMENTINE: Wig = Wig { cap: 1.0, up: false, locks: &[SWEEP, WAVES], pins: &[] };
 static MARIGOLD: Wig = Wig { cap: 1.05, up: false, locks: &[&[
-    // a head of ringlets, large ones, and three over the forehead
-    Lock { p: &[[-2.1, 14.7, -6.4], [2.1, 14.7, -6.4]], w: [4.6, 5.0, 4.6], t: 2.0, out: F, made: Made::Ringlet(1.0), shade: 1.03, sway: Sway::Head, pair: false },
-    Lock { p: &[[3.0, 14.3, -6.4], [6.4, 12.9, -6.0]], w: [4.2, 4.5, 4.1], t: 2.0, out: F, made: Made::Ringlet(1.0), shade: 0.95, sway: Sway::Head, pair: true },
-    Lock { p: &[[7.6, 13.4, -4.2], [8.6, 10.6, -4.2]], w: [3.8, 4.1, 3.8], t: 2.0, out: OUT, made: Made::Ringlet(1.0), shade: 1.0, sway: Sway::Head, pair: true },
-    Lock { p: &[[8.6, 11.0, -3.9], [9.3, 7.0, -4.3], [9.1, 2.6, -4.1], [8.7, -1.0, -3.9]], w: [4.0, 4.6, 3.8], t: 2.0, out: OUT, made: Made::Ringlet(1.5), shade: 0.97, sway: Sway::Side, pair: true },
-    Lock { p: &[[8.4, 13.0, 0.0], [9.2, 7.6, 0.2], [9.0, 2.4, 0.2], [8.6, -1.6, 0.2]], w: [4.0, 4.6, 3.8], t: 2.0, out: OUT, made: Made::Ringlet(2.0), shade: 0.92, sway: Sway::Side, pair: true },
-    Lock { p: &[[7.6, 12.8, 4.4], [8.4, 7.4, 4.8], [8.2, 2.0, 4.8], [7.8, -1.6, 4.6]], w: [4.0, 4.6, 3.8], t: 2.0, out: OUT, made: Made::Ringlet(2.0), shade: 1.0, sway: Sway::Side, pair: true },
-    Lock { p: &[[4.4, 12.8, 7.4], [4.7, 7.4, 8.6], [4.6, 2.0, 8.5], [4.3, -2.0, 8.2]], w: [4.0, 4.6, 3.8], t: 2.0, out: BACK, made: Made::Ringlet(2.0), shade: 0.94, sway: Sway::Tail, pair: true },
-    Lock { p: &[[0.0, 12.9, 7.6], [0.0, 7.4, 8.9], [0.0, 2.0, 8.8], [0.0, -2.2, 8.5]], w: [4.0, 4.6, 3.8], t: 2.0, out: BACK, made: Made::Ringlet(2.0), shade: 1.0, sway: Sway::Tail, pair: false },
-    Lock { p: &[[2.6, 14.2, 4.8], [6.0, 13.6, 4.4]], w: [4.2, 4.6, 4.2], t: 2.0, out: BACK, made: Made::Ringlet(1.0), shade: 0.95, sway: Sway::Head, pair: true },
-    Lock { p: &[[1.6, 14.4, 0.0], [5.4, 14.0, -0.6]], w: [4.2, 4.6, 4.2], t: 2.0, out: [0.0, 1.0, 0.0], made: Made::Ringlet(1.0), shade: 1.0, sway: Sway::Head, pair: true },
+    // put up in rolls, square ones: five over the forehead, and three down either side, and so all the way round
+    Lock { p: &[[0.0, 16.8, -6.1], [0.0, 12.2, -6.8]], w: [4.8, 4.8, 4.8], t: 2.0, out: F, made: Made::Ringlet(0.5), shade: 1.04, sway: Sway::Head, pair: false },
+    Lock { p: &[[4.6, 15.9, -5.8], [4.9, 11.9, -6.5]], w: [4.1, 4.1, 4.1], t: 2.0, out: F, made: Made::Ringlet(0.5), shade: 0.95, sway: Sway::Head, pair: true },
+    Lock { p: &[[8.0, 14.9, -4.6], [8.5, 11.0, -5.0]], w: [3.9, 3.9, 3.9], t: 2.0, out: OUT, made: Made::Ringlet(0.5), shade: 1.0, sway: Sway::Head, pair: true },
+    Lock { p: &[[9.3, 11.3, -5.1], [9.2, 5.2, -5.3], [8.3, -0.9, -5.0]], w: [4.5, 4.4, 4.0], t: 2.0, out: OUT, made: Made::Ringlet(1.5), shade: 0.97, sway: Sway::Side, pair: true },
+    Lock { p: &[[8.2, 15.2, -0.9], [8.6, 11.5, -1.0]], w: [3.9, 3.9, 3.9], t: 2.0, out: OUT, made: Made::Ringlet(0.5), shade: 0.98, sway: Sway::Head, pair: true },
+    Lock { p: &[[9.0, 11.3, -1.0], [8.9, 5.2, -1.0], [8.1, -0.9, -1.0]], w: [4.5, 4.4, 4.2], t: 2.0, out: OUT, made: Made::Ringlet(1.5), shade: 0.93, sway: Sway::Side, pair: true },
+    Lock { p: &[[8.1, 15.2, 2.9], [8.5, 11.5, 3.1]], w: [3.9, 3.9, 3.9], t: 2.0, out: OUT, made: Made::Ringlet(0.5), shade: 1.04, sway: Sway::Head, pair: true },
+    Lock { p: &[[8.9, 11.3, 3.1], [8.8, 5.2, 3.1], [8.0, -0.9, 3.0]], w: [4.5, 4.4, 4.2], t: 2.0, out: OUT, made: Made::Ringlet(1.5), shade: 0.99, sway: Sway::Side, pair: true },
+    Lock { p: &[[6.9, 15.2, 6.8], [7.3, 11.5, 7.2]], w: [3.9, 3.9, 3.9], t: 2.0, out: EDGE, made: Made::Ringlet(0.5), shade: 0.97, sway: Sway::Head, pair: true },
+    Lock { p: &[[7.7, 11.3, 7.2], [7.6, 5.2, 7.2], [6.8, -0.9, 7.1]], w: [4.5, 4.4, 4.2], t: 2.0, out: EDGE, made: Made::Ringlet(1.5), shade: 0.92, sway: Sway::Side, pair: true },
+    Lock { p: &[[1.8, 15.2, 8.1], [2.2, 11.5, 8.6]], w: [4.2, 4.2, 4.2], t: 2.0, out: BACK, made: Made::Ringlet(0.5), shade: 1.03, sway: Sway::Head, pair: true },
+    Lock { p: &[[2.6, 11.3, 8.6], [2.5, 5.2, 8.6], [1.7, -0.9, 8.4]], w: [4.8, 4.7, 4.5], t: 2.0, out: BACK, made: Made::Ringlet(1.5), shade: 0.98, sway: Sway::Tail, pair: true },
+    Lock { p: &[[2.1, 15.0, 5.2], [5.7, 14.7, 4.8]], w: [3.9, 3.9, 3.9], t: 2.0, out: [0.0, 1.0, 0.0], made: Made::Ringlet(0.5), shade: 0.93, sway: Sway::Head, pair: true },
+    Lock { p: &[[2.0, 15.4, 1.2], [5.8, 15.0, 0.8]], w: [3.9, 3.9, 3.9], t: 2.0, out: [0.0, 1.0, 0.0], made: Made::Ringlet(0.5), shade: 1.0, sway: Sway::Head, pair: true },
+    Lock { p: &[[2.0, 15.4, -2.6], [5.7, 15.0, -2.8]], w: [3.8, 3.8, 3.8], t: 2.0, out: [0.0, 1.0, 0.0], made: Made::Ringlet(0.5), shade: 0.95, sway: Sway::Head, pair: true },
 ]], pins: &[] };
 static ROSEMARY: Wig = Wig { cap: 1.0, up: false, locks: &[CURTAIN, FLIP], pins: &[] };
 static BEATRIX: Wig = Wig { cap: 1.0, up: true, locks: &[UP, &[
@@ -289,7 +304,7 @@ static WILHELMINA: Wig = Wig { cap: 1.1, up: false, locks: &[&[
 
 // ---------------------------------------------------------------- the models
 /// The outline they share: small, narrow in the waist, and drawn by somebody who had been looking at dolls and dancers.
-const MADE: Build = Build { tall: 162.0, fat: 0.33, muscle: 0.40, mould: Some(&super::book::DOLL), neck: 1.62, thick: [1.0; 3], arms: 1.0, hands: 1.0, kilos: 41.0, ..HER };
+const MADE: Build = Build { tall: 162.0, fat: 0.33, muscle: 0.40, mould: Some(&super::book::DOLL), neck: 1.55, thick: [1.0; 3], arms: 1.0, hands: 1.0, kilos: 41.0, ..HER };
 const HAND: Can = Can { speed: 0.96, lift: 0.55, deft: 1.55, hit: 0.45, guard: 0.05, sight: 1.15, hearing: 1.35 };
 const KIND: Mind = Mind { open: 0.55, consc: 0.74, extra: 0.52, agree: 0.76, neuro: 0.66, novelty: 0.42, aggro: 0.12, empathy: 0.80, self_control: 0.58, bond: 0.78, learn: 0.62, passion: 0.50, stray: 0.95 };
 const CHINA: Paint = Paint { shell: 0xD9D6D5, second: 0xE6E8EE, trim: 0x8FB4D8, joint: 0xB8C4D0, rubber: 0x1E1F24, glow: 0xBFE2FF, livery: Livery::Plain, badge: Badge::None };
@@ -309,12 +324,12 @@ use super::book::Art as Art_;
 pub static MODELS: [Model; 20] = [
     nan!("clementine" "Clementine" 1450.0 9.0 "The one they are all named after. She will learn your children's names before you have shut the door, and she worries about getting them wrong."
         ["earnest" "caring" "nervous" "brave" "dutiful"] [Servant Librarian Teacher] [METRO KURO]
-        Build {} Paint { shell: 0xDCD7CE, } Mind { neuro: 0.70, empathy: 0.86, }
+        Build {} Paint { shell: 0xDAD7D3, } Mind { neuro: 0.70, empathy: 0.86, }
         Art { wig: &CLEMENTINE, hair: 0xDB8A48, iris: 0x5A6CF2, }),
     nan!("marigold" "Marigold" 1520.0 6.0 "Talks. To visitors, to the kettle, to herself, to a cat if there is one. A house with a Marigold in it has not been quiet since."
         ["cheerful" "chatty" "caring" "vain"] [Servant Waiter Keeper] [METRO]
-        Build { bust: 0.5, hip: 0.6, } Paint { shell: 0xE2DBCB, trim: 0xD8B45A, } Mind { extra: 0.90, neuro: 0.50, novelty: 0.60, }
-        Art { wig: &MARIGOLD, hair: 0xE0A838, iris: 0x5A5AE4, ribbon: 0xD8B45A, dress: 0xC88A2E, rouge: 0xE08078, }),
+        Build { bust: 0.5, hip: 0.6, } Paint { shell: 0xDEDAD0, trim: 0xD8B45A, } Mind { extra: 0.90, neuro: 0.50, novelty: 0.60, }
+        Art { wig: &MARIGOLD, lashes: 5, hair: 0xDCA440, iris: 0x5A5AE4, ribbon: 0xD8B45A, dress: 0xC88A2E, rouge: 0xE08078, }),
     nan!("rosemary" "Rosemary" 1580.0 6.0 "Has kept a garden, a ledger and other people's secrets for longer than she will say. Nothing surprises her, or she does not let on."
         ["wry" "patient" "gardener" "discreet"] [Gardener Servant Apothecary] [METRO YUKI]
         Build { tall: 162.0, } Paint { trim: 0x7A9A6A, } Mind { neuro: 0.38, extra: 0.40, consc: 0.80, self_control: 0.80, }
@@ -329,36 +344,36 @@ pub static MODELS: [Model; 20] = [
         Art { wig: &TABITHA, hair: 0xC4502A, iris: 0x3E4ED0, lid: 0.55, lashes: 4, ribbon: 0x2A2A30, dress: 0x2C2E38, }),
     nan!("winifred" "Winifred" 1380.0 5.0 "An older line, with an older line's manners. She has buried three families, and still sets a place for one of them."
         ["gentle" "old-fashioned" "storyteller" "grieving"] [Nurse Servant Teacher] [METRO YUKI DEEP]
-        Build { tall: 157.0, hip: 0.7, bust: 0.6, } Paint { shell: 0xDDD8D0, trim: 0x9AB0C4, } Mind { empathy: 0.88, bond: 0.90, }
-        Art { wig: &WINIFRED, hair: 0x8C97A8, iris: 0x7AB8DC, ribbon: 0x9AB0C4, dress: 0x4C5E7E, ears: Ears::Horns, }),
+        Build { tall: 157.0, hip: 0.7, bust: 0.6, } Paint { shell: 0xDAD7D2, trim: 0x9AB0C4, } Mind { empathy: 0.88, bond: 0.90, }
+        Art { wig: &WINIFRED, hose: Hose::Buttoned, hair: 0x8C97A8, iris: 0x7AB8DC, ribbon: 0x9AB0C4, dress: 0x4C5E7E, ears: Ears::Horns, }),
     nan!("odette" "Odette" 2350.0 2.5 "Built for the stage of an opera house that has since burnt down. She was the last thing carried out, and she has not danced since where anybody could see."
         ["graceful" "melancholy" "dreamer" "proud"] [Dancer Actor Servant] [METRO KURO]
         Build { tall: 164.0, limb: 0.9, bust: -0.4, waist: -1.3, } Paint { shell: 0xDEDCDC, trim: 0xA8B0E0, livery: Livery::Piping, second: 0xDFE2F2, } Mind { open: 0.82, passion: 0.76, extra: 0.38, neuro: 0.68, }
-        Art { wig: &ODETTE, hair: 0xE8E4DC, iris: 0x7C88E2, dress: 0x6E76B4, lips: Some(0xC8707A), lashes: 4, ribbon: 0xDFE2F2, }),
+        Art { wig: &ODETTE, hose: Hose::Laced(0x3E4A9A), hair: 0xE8E4DC, iris: 0x7C88E2, dress: 0x6E76B4, lips: Some(0xC8707A), lashes: 4, ribbon: 0xDFE2F2, }),
     nan!("philippa" "Philippa" 1560.0 7.0 "Made for libraries. She has read everything in this one, and would be so glad if you were to ask her about it."
         ["bookish" "shy" "curious" "dutiful"] [Librarian Scholar Teacher] [METRO KURO YUKI]
-        Build { tall: 158.0, } Paint { shell: 0xDED8CC, trim: 0x8A6A42, } Mind { open: 0.88, extra: 0.30, learn: 0.86, neuro: 0.68, }
-        Art { wig: &PHILIPPA, hair: 0x6A3A24, iris: 0x4EB46A, dress: 0x5A3E2C, ribbon: 0x8A6A42, }),
+        Build { tall: 158.0, } Paint { shell: 0xDDD8CE, trim: 0x8A6A42, } Mind { open: 0.88, extra: 0.30, learn: 0.86, neuro: 0.68, }
+        Art { wig: &PHILIPPA, hose: Hose::Sock(0xEDEBE6), hair: 0x6A3A24, iris: 0x4EB46A, dress: 0x5A3E2C, ribbon: 0x8A6A42, }),
     nan!("cordelia" "Cordelia" 1720.0 3.5 "Goes about with her eyes shut, humming, and has never been known to walk into anything. If she opens them, turn round."
         ["dreamer" "devout" "quiet" "gentle"] [Servant Nurse Monk] [YUKI METRO]
         Build { tall: 159.0, } Paint { trim: 0x6A6A78, } Mind { extra: 0.28, open: 0.80, neuro: 0.48, self_control: 0.76, }
-        Art { wig: &CORDELIA, hair: 0x26242A, iris: 0x9A8AD8, lid: 0.0, lashes: 0, dress: 0x33303C, lips: Some(0xB8505A), }),
+        Art { wig: &CORDELIA, shoes: 0x33303C, hair: 0x26242A, iris: 0x9A8AD8, lid: 0.0, lashes: 0, dress: 0x33303C, lips: Some(0xB8505A), }),
     nan!("dorothea" "Dorothea" 1410.0 5.0 "Sent out to a farm, and came back with opinions about cows. Not afraid of weather, or of mud, or, much, of you."
         ["hearty" "curious" "outdoors" "brave"] [Dairy Gardener Herder Baker] [METRO DEEP]
-        Build { tall: 163.0, hip: 0.6, muscle: 0.42, } Paint { shell: 0xE0D8C8, trim: 0x6AA8D8, } Mind { neuro: 0.42, novelty: 0.70, extra: 0.68, }
-        Art { wig: &DOROTHEA, hair: 0xE08050, iris: 0x54AEE0, ribbon: 0x6AA8D8, dress: 0x7A9CC4, freckles: true, }),
+        Build { tall: 163.0, hip: 0.6, muscle: 0.42, } Paint { shell: 0xDFD9CD, trim: 0x6AA8D8, } Mind { neuro: 0.42, novelty: 0.70, extra: 0.68, }
+        Art { wig: &DOROTHEA, hose: Hose::Stocking(0xE6E9EE), hair: 0xE08050, iris: 0x54AEE0, ribbon: 0x6AA8D8, dress: 0x7A9CC4, freckles: true, }),
     nan!("henrietta" "Henrietta" 1690.0 4.5 "Archivist. Everything has a place, and if it has not she will stand there holding it until somebody says where."
         ["strict" "careful" "bookish" "tidy"] [Scribe Librarian Clerk Banker] [METRO KURO]
-        Build { tall: 164.0, bust: -0.2, } Paint { shell: 0xDAD5C8, trim: 0xB8923E, } Mind { consc: 0.94, open: 0.60, extra: 0.30, agree: 0.56, novelty: 0.22, }
-        Art { wig: &HENRIETTA, hair: 0x7A6450, iris: 0x8AB858, ribbon: 0xB8923E, dress: 0x4A4238, specs: true, }),
+        Build { tall: 164.0, bust: -0.2, } Paint { shell: 0xDAD6CC, trim: 0xB8923E, } Mind { consc: 0.94, open: 0.60, extra: 0.30, agree: 0.56, novelty: 0.22, }
+        Art { wig: &HENRIETTA, hose: Hose::Stocking(0x6A5444), hair: 0x7A6450, iris: 0x8AB858, ribbon: 0xB8923E, dress: 0x4A4238, specs: true, }),
     nan!("josephine" "Josephine" 1500.0 4.5 "Mends things. It started with the clock, and then she did her own left hand, and now people come from the next street."
         ["maker" "cheerful" "stubborn" "brave"] [Mechanic Servant Engineer] [KURO METRO DEEP]
-        Build { tall: 160.0, muscle: 0.45, shoulder: 0.0, } Paint { shell: 0xDCD2BE, trim: 0xC8963A, joint: 0xC8A868, } Mind { neuro: 0.36, novelty: 0.66, consc: 0.70, aggro: 0.26, }
-        Art { wig: &JOSEPHINE, hair: 0x3E241C, iris: 0xE09028, ribbon: 0xC03028, dress: 0x35508E, lips: Some(0xB84A40), }),
+        Build { tall: 160.0, muscle: 0.45, shoulder: 0.0, } Paint { shell: 0xDDD5C6, trim: 0xC8963A, joint: 0xC8A868, } Mind { neuro: 0.36, novelty: 0.66, consc: 0.70, aggro: 0.26, }
+        Art { wig: &JOSEPHINE, hose: Hose::Buttoned, hair: 0x3E241C, iris: 0xE09028, ribbon: 0xC03028, dress: 0x35508E, lips: Some(0xB84A40), }),
     nan!("lavinia" "Lavinia" 2100.0 2.5 "Writes verses, and leaves them where they will be found: under a plate, in a glove, inside the piano."
         ["poet" "dreamer" "romantic" "melancholy"] [Scribe Librarian Actor] [KURO YUKI]
         Build { tall: 163.0, limb: 0.6, } Paint { shell: 0xDCD8DA, trim: 0xA888C8, livery: Livery::Florets, second: 0xC4B0D8, } Mind { open: 0.94, passion: 0.80, consc: 0.52, extra: 0.42, }
-        Art { wig: &LAVINIA, hair: 0x9A7EB8, iris: 0x9A50E0, ribbon: 0xA888C8, dress: 0x6A5290, }),
+        Art { wig: &LAVINIA, shoes: 0x4A3E8E, hair: 0x9A7EB8, iris: 0x9A50E0, ribbon: 0xA888C8, dress: 0x6A5290, }),
     nan!("millicent" "Millicent" 1290.0 6.5 "Says sorry to doors. Whoever had her first has a good deal to answer for, and she will tell you that he had his reasons."
         ["timid" "apologetic" "caring" "careful"] [Servant Waiter Nurse] [METRO KURO DEEP]
         Build { tall: 156.0, bust: -0.3, } Paint { trim: 0x9AC0E0, } Mind { neuro: 0.86, extra: 0.26, agree: 0.88, aggro: 0.05, }
@@ -366,26 +381,26 @@ pub static MODELS: [Model; 20] = [
     nan!("ottilie" "Ottilie" 1540.0 5.0 "Painted by hand, by a woman who did plates. Winds up at the back. She knows it is a joke; she likes it when people turn the key."
         ["cheerful" "playful" "vain" "trusting"] [Keeper Baker Servant] [METRO]
         Build { tall: 158.0, hip: 0.5, } Paint { shell: 0xDCDDE0, second: 0x4A6AB0, trim: 0x5A7ABC, livery: Livery::Florets, } Mind { neuro: 0.44, extra: 0.78, novelty: 0.58, }
-        Art { wig: &OTTILIE, hair: 0xE8C858, iris: 0x3E92E4, ribbon: 0x4A6AB0, dress: 0x3E60A8, lips: Some(0xC86068), key: true, }),
+        Art { wig: &OTTILIE, shoes: 0x8A5030, hair: 0xE8C858, iris: 0x3E92E4, ribbon: 0x4A6AB0, dress: 0x3E60A8, lips: Some(0xC86068), key: true, }),
     nan!("prudence" "Prudence" 1480.0 5.0 "Will not run in the house, or in a fire. Has carried people out of two."
         ["formal" "careful" "steady" "loyal"] [Clerk Servant Nurse Banker] [METRO KURO]
         Build { tall: 165.0, shoulder: -0.2, } Paint { trim: 0x7A86A8, } Mind { self_control: 0.92, consc: 0.86, neuro: 0.40, extra: 0.32, }
-        Art { wig: &PRUDENCE, hair: 0x2A2A2E, iris: 0x6A7CC0, dress: 0x303848, ears: Ears::Buttons, }),
+        Art { wig: &PRUDENCE, shoes: 0x2E3048, hair: 0x2A2A2E, iris: 0x6A7CC0, dress: 0x303848, ears: Ears::Buttons, }),
     nan!("susannah" "Susannah" 1620.0 4.5 "Sings while she works. Has been told to stop, in four languages, and has learnt songs in all of them."
         ["musical" "warm" "bold" "caring"] [Minstrel Cook Servant Barista] [METRO DEEP]
-        Build { tall: 162.0, hip: 0.8, bust: 0.7, } Paint { shell: 0xE4DAC6, trim: 0x3E9A92, } Mind { extra: 0.82, neuro: 0.34, passion: 0.70, aggro: 0.24, }
+        Build { tall: 162.0, hip: 0.8, bust: 0.7, } Paint { shell: 0xE1D9CA, trim: 0x3E9A92, } Mind { extra: 0.82, neuro: 0.34, passion: 0.70, aggro: 0.24, }
         Art { wig: &SUSANNAH, hair: 0x5A3222, iris: 0xE8AA30, ribbon: 0x2E8E86, dress: 0x2E6E72, lips: Some(0xA84A48), }),
     nan!("theodora" "Theodora" 1980.0 3.0 "Counts things. Steps, spoons, exits. She has worked out what you are going to say, and is waiting for you to get there."
         ["analytical" "cool" "bookish" "watchful"] [Scientist Clerk Librarian Medic] [KURO METRO]
         Build { tall: 164.0, bust: -0.3, waist: -1.2, } Paint { shell: 0xDCDEDF, trim: 0x5AC0A8, glow: 0x9AFFE0, } Mind { open: 0.76, learn: 0.92, empathy: 0.55, neuro: 0.36, extra: 0.28, self_control: 0.84, }
-        Art { wig: &THEODORA, hair: 0xB4BEC8, iris: 0x34C89A, ribbon: 0x5AC0A8, dress: 0x3E5A62, ears: Ears::Horns, }),
+        Art { wig: &THEODORA, hose: Hose::Stocking(0xD6DEE6), hair: 0xB4BEC8, iris: 0x34C89A, ribbon: 0x5AC0A8, dress: 0x3E5A62, ears: Ears::Horns, }),
     nan!("verity" "Verity" 1470.0 5.0 "Cannot lie. It was thought to be a fault, and then it was thought to be a feature, and now nobody will tell her anything."
         ["honest" "blunt" "stubborn" "loyal"] [Clerk Reporter Servant Judge] [METRO KURO]
-        Build { tall: 161.0, } Paint { shell: 0xDBD7D0, trim: 0xD0A040, } Mind { agree: 0.44, neuro: 0.46, aggro: 0.30, consc: 0.82, }
+        Build { tall: 161.0, } Paint { shell: 0xDBD8D3, trim: 0xD0A040, } Mind { agree: 0.44, neuro: 0.46, aggro: 0.30, consc: 0.82, }
         Art { wig: &VERITY, hair: 0x5A3E2C, iris: 0x5A74D0, ribbon: 0xD0A040, dress: 0x5E3A44, }),
     nan!("wilhelmina" "Wilhelmina" 2600.0 2.0 "She has been dropped down a marble staircase, and was put together again with gold by an admirer. She tells it better every time."
         ["grand" "storyteller" "vain" "generous"] [Actor Servant Jeweller] [METRO KURO]
-        Build { tall: 164.0, hip: 0.5, bust: 0.5, waist: -1.3, } Paint { shell: 0xE0DCD6, trim: 0xD0A84A, joint: 0xC8B078, } Mind { extra: 0.88, open: 0.74, neuro: 0.46, passion: 0.72, }
+        Build { tall: 164.0, hip: 0.5, bust: 0.5, waist: -1.3, } Paint { shell: 0xDFDCD8, trim: 0xD0A84A, joint: 0xC8B078, } Mind { extra: 0.88, open: 0.74, neuro: 0.46, passion: 0.72, }
         Art { wig: &WILHELMINA, hair: 0xE6D49A, iris: 0x6AAEE8, ribbon: 0xD0A84A, dress: 0x7A2E4A, gold: true, lashes: 4, lips: Some(0xC05A62), }),
 ];
 
@@ -449,11 +464,11 @@ fn head(k: &mut Kit, a: &Art) {
     // a small nose, that catches the light
     let (x, y) = on_plate(26.0, 36.4);
     let c = k.head(x, y, PLATE - 0.08);
-    k.wedge(c, Vec3::new(0.86, 0.72, 0.30) * hk, rx(16.0), Vec2::new(1.0, 1.35), Dab::ShellLight, h);
+    k.wedge(c, Vec3::new(0.80, 0.66, 0.24) * hk, rx(14.0), Vec2::new(1.0, 1.35), Dab::Shell, h);
     // lashes: drawn on the plate they would be lines, and these are something one could count
     if a.lashes > 0 && a.lid > 0.05 {
-        const LASH: [([f32; 2], [f32; 2]); 5] = [([1.88, 1.62], [3.92, 3.10]), ([1.52, 2.42], [2.92, 4.20]), ([2.52, 1.05], [4.36, 1.62]), ([0.80, 2.86], [1.40, 4.36]), ([2.62, 0.42], [4.10, 0.55])];
-        let n = (a.lashes as usize + (k.cast.lash > 1.0) as usize).min(5);
+        const LASH: [([f32; 2], [f32; 2]); 6] = [([1.78, 1.92], [3.72, 3.44]), ([1.30, 2.56], [2.62, 4.40]), ([2.24, 1.20], [4.20, 1.86]), ([0.62, 2.92], [1.22, 4.42]), ([-0.35, 3.02], [-0.18, 4.10]), ([2.40, 0.50], [3.96, 0.62])];
+        let n = (a.lashes as usize + (k.cast.lash > 1.0) as usize).min(6);
         let (cx, cy) = on_plate(EYE.0, EYE.1);
         let grow = 1.0 + 0.10 * k.cast.lash.clamp(-1.5, 2.0);
         for side in [1.0f32, -1.0] {
@@ -461,7 +476,7 @@ fn head(k: &mut Kit, a: &Art) {
                 let at = |v: [f32; 2], g: f32| Vec3::new(side * (cx.abs() + f[0] + (v[0] - f[0]) * g), cy + 0.25 + f[1] + (v[1] - f[1]) * g, 0.0);
                 let (p, q) = (at(*f, 0.0), at(*t, grow));
                 let (p, q) = (k.head(p.x, p.y, PLATE - 0.02), k.head(q.x, q.y, PLATE - 0.75));
-                k.plate((p + q) * 0.5, Vec3::new(0.27 * hk, (p - q).length(), 0.20 * hk), facing(q - p, Vec3::NEG_Z), Dab::Black, h);
+                k.plate((p + q) * 0.5, Vec3::new(0.24 * hk, (p - q).length(), 0.18 * hk), facing(q - p, Vec3::NEG_Z), Dab::Black, h);
             }
         }
     }
@@ -523,8 +538,8 @@ fn head(k: &mut Kit, a: &Art) {
         }
     }
     // the lower end of it, that goes over a neck
-    let c = Vec3::new(0.0, k.s.chin - 0.20 * hk, 0.35 * k.k);
-    k.hull(c, Quat::IDENTITY, &[[0.34 * hk, 1.62 * hk, 1.62 * hk, 0.0, 0.0], [0.06 * hk, 1.72 * hk, 1.72 * hk, 0.0, 0.0], [-0.30 * hk, 1.62 * hk, 1.62 * hk, 0.0, 0.0]], 0.56, Dab::Joint, &|_| h);
+    let c = Vec3::new(0.0, k.s.chin - 0.34 * hk, 0.35 * k.k);
+    k.hull(c, Quat::IDENTITY, &[[0.46 * hk, 1.52 * hk, 1.52 * hk, 0.0, 0.0], [0.24 * hk, 1.74 * hk, 1.74 * hk, 0.0, 0.0], [-0.22 * hk, 1.80 * hk, 1.80 * hk, 0.0, 0.0], [-0.44 * hk, 1.60 * hk, 1.60 * hk, 0.0, 0.0]], 0.56, Dab::Joint, &|_| h);
     pins(k, a);
 }
 
@@ -621,29 +636,45 @@ fn torso(k: &mut Kit, a: &Art) {
     if shell::open(&k.l) {
         k.torso_frame(Works::Clock);
     }
-    // neck, chest and hips, each a casting of its own; between the last two a ball, so that she can bend
+    // neck, chest, waist and hips, each a casting of its own, with a dark line between any two of them
     let stalk = |q: Sec, _: f32| { let m = q.hw; Sec { cz: 0.35 * u, hw: m * 0.96, hf: m * 0.93, hb: m * 0.93, ch: m * 0.52, bu: 0.0, ..q } };
     k.shell_of(Part::Neck, 0.0, 4.0, &|_| 0.0, &stalk);
-    let egg = |q: Sec, _: f32| Kit::egg(q);
-    k.shell_of(Part::Torso, 0.0, 9.7, &|_| 0.0, &egg);
-    k.lid_of(&Kit::egg(s.torso(0.0)), 0.0, true, Dab::ShellLight, W::one(B::Chest));
-    k.lid_of(&Kit::egg(s.torso(9.7)), 0.0, false, Dab::ShellDark, W::one(B::Spine));
-    k.shell_of(Part::Torso, 11.7, 20.0, &|_| 0.0, &egg);
-    k.lid_of(&Kit::egg(s.torso(11.7)), 0.0, true, Dab::ShellLight, W::one(B::Spine));
-    k.lid_of(&Kit::egg(s.torso(20.0)), 0.0, false, Dab::ShellDark, W::one(B::Pelvis));
-    let q = Kit::egg(s.torso(10.7));
-    let c = Vec3::new(0.0, q.y, (q.hb - q.hf) * 0.5);
-    k.dome(c, Vec3::new(q.hw * 0.95, 1.75 * u, (q.hf + q.hb) * 0.47), Quat::IDENTITY, -0.8, 0.8, 4, 12, Dab::ShellDark, W::one(B::Spine));
-    for r in [9.82f32, 11.58] {
-        let q = Kit::egg(s.torso(r));
-        k.band(&q, -0.16 * u, 0.22 * u, Dab::Black, W::one(B::Spine));
+    // (flat in front from the chest down, with its corners off; the hips have more off them)
+    let egg = |q: Sec, r: f32| Kit::cast(q, if r < 1.5 { 0.62 } else if r < 9.8 { 0.40 } else if r < 12.6 { 0.46 } else { 0.62 }, 0.03);
+    let (c0, w0, w1, p0) = (9.78f32, 9.94f32, 12.50f32, 12.66f32);
+    k.shell_of(Part::Torso, 0.0, c0, &|_| 0.0, &egg);
+    // (toward the end there is nothing left for either end of a casting to be fixed to)
+    let whole = shell::age(&k.l) < 3.3;
+    if whole {
+        k.lid_of(&egg(s.torso(0.0), 0.0), 0.0, true, Dab::ShellLight, W::one(B::Chest));
+        k.lid_of(&egg(s.torso(c0), 9.0), 0.0, false, Dab::Black, W::one(B::Chest));
+    }
+    k.shell_of(Part::Torso, w0, w1, &|_| -0.06 * u, &egg);
+    k.shell_of(Part::Torso, p0, 20.0, &|_| 0.0, &egg);
+    if whole && !shell::open(&k.l) {
+        k.lid_of(&egg(s.torso(w0), w0), -0.06 * u, true, Dab::Black, W::one(B::Spine));
+        k.lid_of(&egg(s.torso(w1), w1), -0.06 * u, false, Dab::Black, W::one(B::Spine));
+        k.lid_of(&egg(s.torso(p0), p0), 0.0, true, Dab::ShellLight, W::one(B::Spine));
+    }
+    if whole {
+        k.lid_of(&egg(s.torso(20.0), 20.0), 0.0, false, Dab::ShellDark, W::one(B::Pelvis));
+    }
+    // (what is in there when she bends)
+    let q = s.torso(11.2);
+    if !shell::open(&k.l) {
+        k.dome(Vec3::new(0.0, q.y, (q.hb - q.hf) * 0.5), Vec3::new(q.hw * 0.84, 2.3 * u, (q.hf + q.hb) * 0.41), Quat::IDENTITY, -0.95, 0.95, 4, 12, Dab::ShellDark, W::one(B::Spine));
+    }
+    for (r, w) in [((c0 + w0) * 0.5, B::Chest), ((w1 + p0) * 0.5, B::Spine)] {
+        if whole {
+            k.band(&egg(s.torso(r), 11.0), 0.03 * u, 0.13 * u, Dab::Black, W::one(w));
+        }
     }
     // shoulders: a gasket, and a hollow for the ball
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let at = s.arm_at(side);
         let out = Vec3::X * side;
-        let c = Vec3::new(side * (s.torso(2.4).hw - 0.05 * u), at.joint + 0.12 * u, -0.05 * u);
-        k.boss(c, out, 2.75 * u, 3.15 * u, 0.95 * u, 0.30 * u, Dab::Black, W::one(B::Chest));
+        let c = Vec3::new(side * (s.torso(2.4).hw - 0.12 * u), at.joint + 0.22 * u, -0.05 * u);
+        k.boss(c, out, 2.45 * u, 2.70 * u, 0.90 * u, 0.30 * u, Dab::Black, W::one(B::Chest));
         if k.bare[1 + i] {
             k.socket(c + out * 0.34 * u, out, 1.15 * u, W::one(B::Chest));
         }
@@ -683,23 +714,40 @@ fn arm(k: &mut Kit) {
         k.arm_frame(Works::Clock);
     }
     // a cap of polished metal over the ball of the shoulder
-    k.hull(a.shoulder + Vec3::Y * 0.10 * u, Quat::IDENTITY, &[[1.22 * u, 0.78 * u, 0.92 * u, -side * 0.10 * u, 0.0], [0.62 * u, 1.30 * u, 1.44 * u, 0.0, 0.0], [-0.52 * u, 1.34 * u, 1.48 * u, 0.0, 0.0], [-0.96 * u, 1.12 * u, 1.26 * u, 0.0, 0.0]], 0.52, Dab::Joint, &|_| W::one(up));
+    let dome = [[1.34f32, 0.56f32, 0.64f32], [1.00, 1.08, 1.20], [0.42, 1.50, 1.64], [-0.34, 1.60, 1.75], [-0.80, 1.44, 1.58], [-1.04, 1.18, 1.32]].map(|[y, w, d]| [y * u, w * u, d * u, 0.0, 0.0]);
+    k.hull(a.shoulder + Vec3::Y * 0.06 * u, Quat::IDENTITY, &dome, 0.50, Dab::Joint, &|_| W::one(up));
     let p = Part::Arm(sd);
-    let egg = |q: Sec, _: f32| Kit::egg(q);
-    k.shell_of(p, 2.3, 8.5, &|_| 0.0, &egg);
-    k.lid_of(&Kit::egg(k.s.arm(side, 2.3)), 0.0, true, Dab::ShellLight, W::one(up));
-    k.lid_of(&Kit::egg(k.s.arm(side, 8.5)), 0.0, false, Dab::ShellDark, W::one(up));
-    k.ball(a.elbow, Vec3::new(0.80, 0.90, 0.92) * u, Dab::ShellDark, W::one(fo));
-    for q in [1.0f32, -1.0] {
-        k.hub(a.elbow + Vec3::X * q * 0.80 * u, Vec3::X * q, 0.44 * u, 0.24 * u, 8, Dab::Joint, Dab::Joint, W::one(fo));
-    }
-    k.shell_of(p, 10.6, 18.9, &|_| 0.0, &egg);
-    k.lid_of(&Kit::egg(k.s.arm(side, 10.6)), 0.0, true, Dab::ShellLight, W::one(fo));
-    k.lid_of(&Kit::egg(k.s.arm(side, 18.9)), 0.0, false, Dab::ShellDark, W::one(fo));
-    // a polished ring at the wrist
+    let cast = |q: Sec, _: f32| Kit::cast(q, 0.42, 0.02);
+    // each half of it is a tube with its edges broken, and hangs on a narrower thing than itself
+    let (r0, r1, r2, r3) = (2.15f32, 8.95f32, 10.1f32, 18.95f32);
+    let end = |r: f32| if r < r0 + 0.01 || (r - r1).abs() < 0.01 || (r - r2).abs() < 0.01 || r > r3 - 0.01 { -0.26 * u } else { 0.0 };
+    k.shell_of(p, r0, r1, &end, &cast);
+    k.lid_of(&cast(k.s.arm(side, r0), 0.0), -0.26 * u, true, Dab::ShellLight, W::one(up));
+    k.lid_of(&cast(k.s.arm(side, r1), 0.0), -0.26 * u, false, Dab::ShellDark, W::one(up));
+    // the elbow: a ball inside, and a polished ring round it
+    k.ball(a.elbow, Vec3::new(0.86, 0.98, 0.92) * u, Dab::ShellDark, W::one(fo));
+    let q = k.s.arm(side, 9.5);
+    ring(k, a.elbow, q.hw * 0.84, q.hf * 0.84, 1.02 * u, W::one(fo));
+    k.shell_of(p, r2, r3, &end, &cast);
+    k.lid_of(&cast(k.s.arm(side, r2), 0.0), -0.26 * u, true, Dab::ShellLight, W::one(fo));
+    k.lid_of(&cast(k.s.arm(side, r3), 0.0), -0.26 * u, false, Dab::ShellDark, W::one(fo));
     let w = a.wrist + Vec3::Y * 0.42 * u;
-    k.hull(w, Quat::IDENTITY, &[[0.26 * u, 0.62 * u, 0.70 * u, 0.0, 0.0], [0.06 * u, 0.74 * u, 0.82 * u, 0.0, 0.0], [-0.24 * u, 0.62 * u, 0.70 * u, 0.0, 0.0]], 0.5, Dab::Joint, &|_| W::one(ha));
+    let q = k.s.arm(side, 19.6);
+    ring(k, w, q.hw * 0.92, q.hf * 0.92, 0.74 * u, W::one(ha));
     hand(k, a.wrist + Vec3::Y * 0.16 * u, a.hand, u, Dab::Shell, Dab::ShellDark);
+}
+
+/// A shoe of the colour of a part's own dab, for whoever has feet that would go in one.
+pub fn foot(k: &mut Kit, side: f32, _thin: f32) {
+    let o = k.dab(Dab::Own);
+    crate::body::gown::shoe(k.b, k.s, k.rest, side, 0.05 * k.k, 23.0, [o; 3]);
+}
+
+/// A ring of polished metal between two castings, its edges broken.
+pub fn ring(k: &mut Kit, c: Vec3, hw: f32, hd: f32, high: f32, w: W) {
+    let h = high * 0.5;
+    // (it leans in toward the top and more so underneath: so there is sky on most of it, and ground on the rest)
+    k.hull(c, Quat::IDENTITY, &[[h, hw * 0.84, hd * 0.84, 0.0, 0.0], [h * 0.52, hw * 1.0, hd * 1.0, 0.0, 0.0], [-h * 0.34, hw * 1.05, hd * 1.05, 0.0, 0.0], [-h, hw * 0.88, hd * 0.88, 0.0, 0.0]], 0.50, Dab::Joint, &|_| w);
 }
 
 /// Five fingers, three joints to each. The palm faces the body and the thumb goes forward, as an arm hangs.
@@ -753,46 +801,38 @@ fn leg(k: &mut Kit) {
         k.leg_frame(Works::Clock);
     }
     let hip = Vec3::new(k.s.leg(side, 1.0).cx, l.hip.y - 0.5 * u, 0.0);
-    k.ball(hip, Vec3::new(1.8, 1.8, 1.9) * u, Dab::ShellDark, W::one(th));
-    let egg = |q: Sec, _: f32| Kit::egg(q);
-    k.shell_of(p, 0.6, 11.3, &|_| 0.0, &egg);
-    k.lid_of(&Kit::egg(k.s.leg(side, 0.6)), 0.0, true, Dab::ShellLight, W::one(th));
-    k.lid_of(&Kit::egg(k.s.leg(side, 11.3)), 0.0, false, Dab::ShellDark, W::one(th));
-    // the knee: a ball, and a polished stud either side of it
-    let kn = Vec3::new(k.s.leg(side, 12.5).cx, l.knee.y, 0.0);
-    k.dome(kn, Vec3::new(1.28, 1.42, 1.44) * u, Quat::IDENTITY, -1.0, 1.0, 6, 10, Dab::Shell, W::one(sh));
-    for q in [1.0f32, -1.0] {
-        k.boss(kn + Vec3::X * q * 1.20 * u, Vec3::X * q, 1.30 * u, 1.30 * u, 0.30 * u, 0.16 * u, Dab::Joint, W::one(sh));
+    if shell::open(&k.l) { k.ball(hip, Vec3::splat(1.25 * u), Dab::JointDark, W::one(th)) } else { k.ball(hip, Vec3::new(1.9, 1.9, 2.0) * u, Dab::ShellDark, W::one(th)) }
+    let egg = |q: Sec, _: f32| Kit::cast(q, 0.46, 0.05);
+    k.shell_of(p, 0.6, 11.72, &|_| 0.0, &egg);
+    k.lid_of(&egg(k.s.leg(side, 0.6), 0.0), 0.0, true, Dab::ShellLight, W::one(th));
+    k.lid_of(&egg(k.s.leg(side, 11.7), 0.0), 0.0, false, Dab::Black, W::one(th));
+    // the knee: a ball inside, a polished band round it, and a dark line where it meets what is over and under it
+    let q = egg(k.s.leg(side, 12.6), 0.0);
+    let mid = Vec3::new(q.cx, l.knee.y - 0.06 * u, (q.hb - q.hf) * 0.5);
+    k.ball(mid, Vec3::new(1.50, 1.46, 1.50) * u, Dab::ShellDark, W::one(sh));
+    let (w, d) = (q.hw * 0.97, (q.hf + q.hb) * 0.485);
+    k.hull(mid, Quat::IDENTITY, &[[0.70 * u, w * 0.90, d * 0.90, 0.0, 0.0], [0.50 * u, w * 1.02, d * 1.02, 0.0, 0.0], [-0.52 * u, w * 0.96, d * 0.96, 0.0, 0.0], [-0.70 * u, w * 0.88, d * 0.88, 0.0, 0.0]], 0.46, Dab::Joint, &|_| W::one(sh));
+    for (r, w) in [(11.80f32, th), (13.55, sh)] {
+        let q = egg(k.s.leg(side, r), 0.0);
+        k.band(&q, 0.05 * u, 0.13 * u, Dab::Black, W::one(w));
     }
-    k.shell_of(p, 13.7, 23.9, &|_| 0.0, &egg);
-    k.lid_of(&Kit::egg(k.s.leg(side, 13.7)), 0.0, true, Dab::ShellLight, W::one(sh));
-    k.lid_of(&Kit::egg(k.s.leg(side, 23.9)), 0.0, false, Dab::ShellDark, W::one(sh));
+    k.shell_of(p, 13.65, 24.6, &|_| 0.0, &egg);
+    k.lid_of(&egg(k.s.leg(side, 13.65), 0.0), 0.0, true, Dab::ShellLight, W::one(sh));
+    k.lid_of(&egg(k.s.leg(side, 24.6), 0.0), 0.0, false, Dab::ShellDark, W::one(sh));
     let an = Vec3::new(k.s.leg(side, 24.6).cx, l.ankle.y - 0.05 * u, 0.0);
-    k.ball(an, Vec3::new(0.86, 0.80, 0.92) * u, Dab::Joint, W::one(ft));
+    k.ball(an, Vec3::new(0.94, 0.90, 1.0) * u, Dab::Joint, W::one(ft));
     if !k.clad.shoes {
-        // a slipper with a low heel to it, fired on with the rest
-        foot(k, side, 0.90);
+        // shoes, fired on with the rest
+        let o = k.dab(Dab::Own);
+        let high = if art(&k.l).hose == Hose::Buttoned { 17.2 } else { 20.9 };
+        crate::body::gown::shoe(k.b, k.s, k.rest, side, 0.10 * u, high, [o; 3]);
+        if high < 20.0 {
+            for i in 0..4 {
+                let q = k.s.leg(side, 18.2 + 1.7 * i as f32);
+                k.plate(Vec3::new(q.cx + side * (q.hw * 0.62), q.y, -q.hf * 0.80 - 0.16 * u), Vec3::splat(0.26 * u), Quat::from_rotation_y(-side * 0.7), Dab::ShellLight, W::one(sh));
+            }
+        }
     }
-}
-
-/// A foot in the shape of a court shoe, and the sole of it. `thin`: how narrow, 1 being as wide as people's.
-pub fn foot(k: &mut Kit, side: f32, thin: f32) {
-    let [_, _, ft, to] = B::leg(side);
-    let q = k.s.leg_at(side);
-    let (u, z) = (k.k, k.rest.at(to).z);
-    let c = Vec3::new(k.s.leg(side, 25.0).cx, q.sole, 0.0);
-    let (g, w) = (q.foot_len / 6.6, q.foot_w / 2.9 * thin / 0.90);
-    let high = q.ankle / 2.7;
-    let on = |p: Vec3| W::mix(ft, to, ((z - p.z) / (1.2 * u) + 0.5).clamp(0.0, 1.0));
-    // slices from the heel to the toe: how far back, half how wide, the top of it and the bottom
-    let cut = |z: f32, hw: f32, top: f32, low: f32| [z * g, hw * w, (top - low) * 0.5 * high, 0.0, -(top + low) * 0.5 * high];
-    let lie = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-    k.hull(c, lie, &[cut(1.62, 0.62, 2.10, 0.80), cut(1.05, 0.90, 2.42, 0.74), cut(-0.10, 0.96, 2.30, 0.58)], 0.45, Dab::Own, &on);
-    k.hull(c, lie, &[cut(-0.10, 0.96, 2.30, 0.58), cut(-1.35, 1.02, 1.50, 0.26), cut(-2.60, 1.14, 1.02, 0.10), cut(-3.80, 0.98, 0.78, 0.10), cut(-4.80, 0.50, 0.50, 0.16)], 0.42, Dab::Own, &on);
-    // the instep, that the shoe leaves bare
-    k.hull(c, lie, &[cut(0.55, 0.70, 2.62, 1.6), cut(-0.55, 0.72, 2.24, 1.3), cut(-1.75, 0.66, 1.42, 0.8)], 0.5, Dab::ShellLight, &on);
-    k.block(c + Vec3::new(0.0, 0.38 * high, 1.08 * g), Vec3::new(1.20 * w, 0.76 * high, 1.05 * g), Quat::IDENTITY, 0.14 * u, Dab::Own, W::one(ft));
-    k.hull(c, lie, &[cut(-1.70, 0.96, 0.16, 0.0), cut(-2.60, 1.06, 0.14, 0.0), cut(-3.80, 0.92, 0.14, 0.0), cut(-4.66, 0.46, 0.16, 0.04)], 0.4, Dab::Black, &on);
 }
 
 // ---------------------------------------------------------------- what is painted on her
@@ -838,14 +878,9 @@ pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             q.part(c, Part::Neck, &|x| china(t.shell).lit(if x.row > 2 { -0.8 } else { 0.0 }));
             q.part(c, Part::Torso, &|x| {
                 let (m, h) = (x.mid().abs(), half(x));
-                // drawers, with a scalloped hem
-                let i = if h >= 27 {
-                    let l = china(linen);
-                    if h == 27 { l.lit(0.9) } else if h == 28 { l.seam(0.7) } else { l }
-                } else {
-                    body(x)
-                };
-                let i = if h == 18 || h == 23 { i.seam(0.4) } else { i };
+                // under the fullest of the chest it is in the shade; the hips are glazed once more than the rest
+                let i = if h >= 25 { china(linen) } else { body(x) };
+                let i = match h { 11 | 12 if x.face == 0 => i.lit(-0.9), 13..=17 if x.face == 0 => i.lit(-0.5), 18 | 19 | 24 | 25 => i.seam(0.8), _ => i };
                 if x.face == 2 && m < 0.6 && x.sub[0] == (x.mid() < 0.0) as i32 && h > 4 && h < 18 { return i.seam(0.4); }
                 gold(x, i)
             });
@@ -854,27 +889,31 @@ pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             let sd = seat.side() as i8;
             q.part(c, Part::Arm(sd), &|x| {
                 let i = body(x);
-                gold(x, match half(x) { 4 | 5 | 16 | 21 | 37 => i.seam(0.7), _ => i })
+                gold(x, match half(x) { 4 | 17 | 20 | 21 | 37 => i.seam(0.8), _ => i })
             });
             q.part(c, Part::Hand(sd), &|_| china(t.shell));
         }
         Seat::LegL | Seat::LegR => {
             let sd = seat.side() as i8;
             q.part(c, Part::Leg(sd), &|x| {
-                let h = half(x);
-                // the hem of what she has on
-                let hem = 7 + ((x.gx * 2 + x.sub[0]) % 4 < 2) as i32;
-                if h < hem {
-                    let l = china(linen);
-                    return if h == hem - 1 { l.seam(0.7) } else if h == 4 { l.lit(0.7) } else { l };
-                }
-                let i = body(x);
-                gold(x, match h { 22 | 27 | 47 => i.seam(0.7), _ => i })
+                let (h, g) = (half(x), x.gx * 2 + x.sub[0]);
+                let over = |c: u32, s: Stuff| Ink::new(Rgb::hex(c), s);
+                // what is painted on over it
+                let i = match a.hose {
+                    Hose::Stocking(c) if h >= 12 => { let i = over(c, Stuff::Porcelain); if h == 12 || h == 13 { i.lit(1.0) } else if x.face == 2 && x.mid().abs() < 0.6 && x.sub[0] == 0 { i.lit(-1.4) } else { i } }
+                    Hose::Sock(c) if h >= 37 + (g % 6 < 3) as i32 => { let i = over(c, Stuff::Cloth); if h < 41 { i.lit(if g % 3 == 0 { -0.6 } else { 0.8 }) } else { i } }
+                    Hose::Laced(c) if h > 27 && { let z = (h * 2 + if x.face % 2 == 0 { (x.mid() * 1.2) as i32 } else { 0 }).rem_euclid(14); z < 2 } => over(c, Stuff::Cloth),
+                    _ => body(x),
+                };
+                gold(x, match h { 22 | 23 | 27 | 28 => i.seam(0.8), _ => i })
             });
-            q.part(c, Part::Foot(sd), &|_| china(Rgb::hex(a.ribbon)));
+            q.part(c, Part::Foot(sd), &|_| china(Rgb::hex(a.shoes)));
         }
     }
     q.dabs(c, seat, Stuff::Porcelain, Rgb::hex(a.ribbon));
+    if seat.leg() {
+        q.own(c, seat, Rgb::hex(a.shoes), Stuff::Enamel);
+    }
 }
 
 // ---------------------------------------------------------------- her face
@@ -982,7 +1021,7 @@ fn rouge(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
 }
 
 /// Where an eye is on the plate, and how large: across, down, half its width and half its height.
-const EYE: (f32, f32, f32, f32) = (14.0, 26.0, 10.0, 10.0);
+const EYE: (f32, f32, f32, f32) = (14.0, 26.0, 9.4, 10.8);
 
 /// A lens as large as a saucer, two lids over it, and a brow.
 fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
@@ -992,11 +1031,13 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let cx = if i == 0 { EYE.0 } else { 52.0 - EYE.0 };
     let cy = EYE.1;
     let out = if i == 0 { -1.0f32 } else { 1.0 };
-    const SQ: f32 = 3.0;
+    const SQ: f32 = 2.75;
     let inn = |x: f32| ((x - cx) / rx) * -out;
     let ruin = st.ruined[i].max(st.bruise[i] * 0.2);
     let rest = (a.lid + if a.lid > 0.1 { 0.045 * m.cast.lid } else { 0.0 }).clamp(0.0, 1.08);
     let lid = if a.lid < 0.1 { ((st.lid[i] - 1.02) / 0.2).clamp(0.0, 1.0) } else { (st.lid[i] * rest * (1.0 - 0.25 * st.tired)).clamp(0.0, 1.22) };
+    // (one of them has stopped going all the way up)
+    let lid = if m.age() > 2.6 && i == (m.seed / 2 % 2) as usize { lid.min(0.62) } else { lid };
     let squint = st.squint[i].clamp(0.0, 1.0);
     let f = st.furrow[i].clamp(-1.0, 1.0);
     let merry = st.smile > 0.45 && lid < 0.35;
@@ -1004,7 +1045,7 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     // where the upper lid is: out of the way altogether when nothing is the matter
     let top = |x: f32| {
         let u = ((x - cx) / rx).clamp(-1.0, 1.0);
-        let base = cy + 0.46 * ry + (-1.58 * ry) * lid.min(1.0) - (lid - 1.0).max(0.0) * 6.0;
+        let base = cy + 0.58 * ry + (-1.70 * ry) * lid.min(1.0) - (lid - 1.0).max(0.0) * 6.0;
         let arc = 1.0 - u * u;
         base + f * inn(x) * 2.9 - f.max(0.0) * -0.6 + if merry { -4.0 * arc * (1.0 - lid) } else { 1.9 * arc * (1.0 - lid).max(0.0) - 0.6 * arc * lid.min(1.0) }
     };
@@ -1019,7 +1060,7 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     // the glass, whatever its colour, is lit from behind: this is how pale it is where
     let [_, ia, ib] = ir.lab();
     let glass = |l: f32, k: f32| Rgb::from_lab([l, ia * k, ib * k]);
-    let (rim, ring, band, field) = (glass(0.665, 0.94), glass(0.775, 0.66), glass(0.822, 0.54), glass(0.768, 0.68));
+    let (rim, ring, band, field) = (glass(0.655, 0.94), glass(0.772, 0.68), glass(0.800, 0.60), glass(0.778, 0.68));
     let (navy, disc, hole) = (glass(0.385, 0.72), glass(0.545, 0.82), glass(0.275, 0.50));
     let g = st.gaze[i];
     let (ix, iy) = (cx + (g[0].clamp(-1.0, 1.0) * 4.0 * big).round(), cy - (g[1].clamp(-1.0, 1.0) * 4.0).round());
@@ -1042,12 +1083,12 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
                 continue;
             }
             let (tp, lw) = (top(px), low(px));
-            if py < tp || py > lw {
+            if py < tp || py > lw || shut {
                 // a lid, with the fold in it
-                let up = py < tp;
-                let k = if up { (tp - py) / (tp - (cy - ry)).max(1.0) } else { 0.5 };
+                let up = py < tp || shut;
+                let k = if up { ((tp - py) / (tp - (cy - ry)).max(1.0)).max(-0.4) } else { 0.5 };
                 let mut col = lid_c.lerp(t.shell, if up { 0.25 + 0.5 * k } else { 0.45 });
-                if up && (k - 0.52).abs() < 0.05 && tp - (cy - ry) > 5.0 {
+                if up && !shut && (k - 0.52).abs() < 0.05 && tp - (cy - ry) > 5.0 {
                     col = lid_c.scale(0.80);
                 }
                 if d > 0.93 {
@@ -1182,7 +1223,7 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     // the brow, and the two lines that come down from it
     let bc = m.cast.wig(Rgb::hex(a.hair)).mix(Rgb::hex(0x2A1E1C), 0.72);
     const BROW: [(i32, i32); 17] = [(-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (-4, 1), (4, 1), (5, 1), (6, 1), (6, 2), (-2, 1), (-2, 2), (2, 1)];
-    let by = cy - ry - 6.0 - st.brow[i] * 2.8 - (lid - 1.0).max(0.0) * 8.0;
+    let by = cy - ry - 4.6 - st.brow[i] * 2.8 - (lid - 1.0).max(0.0) * 8.0;
     for (n, (s, y)) in BROW.into_iter().enumerate() {
         let u = (6.0 - s as f32) / 10.0; // 0 at the inner end .. 1 at the outer
         let lean = f.max(0.0) * (1.0 - u) * 3.6 + f.min(0.0) * (1.0 - u) * 4.6 - f.min(0.0) * u * 1.6;
@@ -1283,6 +1324,23 @@ fn mouth(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
 fn broken(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
     let g = m.age();
     if g < 2.7 {
+        return;
+    }
+    // (and some have all of it to the last, only that nobody would know them)
+    if m.h(3, 91) < 0.45 {
+        if g > 3.6 {
+            for (i, cx) in [EYE.0, 52.0 - EYE.0].into_iter().enumerate() {
+                for y in 14..38 {
+                    for x in 0..FACE {
+                        let d = visage::oval(x as f32 + 0.5 - cx, y as f32 + 0.5 - EYE.1, EYE.2, EYE.3, 3.0);
+                        if d < 1.0 {
+                            let n = shell::brick(m.seed, x, y, 3, 2, 92 + i as i64);
+                            c.over(x, y, Rgb::hex(if n < 0.4 { 0x2A2522 } else { 0x3A332E }), if d > 0.55 || !m.on { 0.86 } else { 0.55 });
+                        }
+                    }
+                }
+            }
+        }
         return;
     }
     let left = m.seed % 2 == 0;

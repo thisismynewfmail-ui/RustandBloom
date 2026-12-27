@@ -597,6 +597,12 @@ impl Cloth<'_> {
         } else if edge < 1.95 && self.d.id == "alexshirt" && matches!(t.part, Part::Arm(_)) {
             second = 1.0;
         }
+        if q.front == Front::Pinny {
+            match pinny(t, &q) {
+                None => return [0; 4],
+                Some(p) => { second = p.0; tone += p.1; }
+            }
+        }
         let step = tone.round() as i32;
         let mut c = if second > 0.0 { self.a.at(step).mix(self.b.at(step), second) } else { self.a.at(step) };
         if let Some(h) = hard {
@@ -658,6 +664,30 @@ impl Cloth<'_> {
         }
         c.a(255)
     }
+}
+
+/// Where the pinafore over a gown is: 0 the gown .. 1 the pinafore or the lace under the hem, and how much lighter. Nothing
+/// where the lace has a hole in it.
+fn pinny(t: &Tx, q: &Cut) -> Option<(f32, f32)> {
+    let (r, m) = (t.row as f32, t.mid().abs());
+    Some(match t.part {
+        Part::Torso if t.face == 0 => {
+            let bib = if r < 3.0 { false } else if r < 4.0 { m < 4.6 } else { m < 6.6 - 0.16 * (r - 4.0) };
+            let strap = r < 4.0 && (4.4..6.4).contains(&m);
+            if bib || strap { (1.0, if t.row == 3 && bib { 0.9 } else { 0.0 }) } else { (0.0, 0.0) }
+        }
+        Part::Skirt => {
+            let lace = r - (q.skirt.ceil() - 3.0);
+            if lace >= 0.0 {
+                return match super::gown::lace(t.gx, lace as i32, 1) { 0 => None, 2 => Some((1.0, -1.6)), _ => Some((1.0, 0.5)) };
+            }
+            // it goes half the way round, and its lower corners are round
+            let d = (t.gx as f32 + 0.5).min(63.5 - t.gx as f32);
+            let low = q.skirt.ceil() - 4.0 - ((d - 9.5).max(0.0) / 4.6).powi(2) * 2.4;
+            if d < 14.6 && r < low { (1.0, if r + 1.0 >= low || d > 13.4 { -0.9 } else { 0.0 }) } else { (0.0, 0.0) }
+        }
+        _ => (0.0, 0.0),
+    })
 }
 
 /// The sixteen dabs of the skin layer on a body that has no skin: straps and buckles are coloured from them all the same.

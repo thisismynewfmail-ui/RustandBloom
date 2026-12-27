@@ -83,6 +83,38 @@ pub fn tints(l: &Limb, p: &Paint) -> Tints {
     }
 }
 
+/// One brick of a wall of them, `w` by `h`, no two courses in line: a number for whichever this point is in.
+pub fn brick(seed: u64, x: i32, y: i32, w: i32, h: i32, k: i64) -> f32 {
+    let r = y.div_euclid(h);
+    let x = x + (hash01(seed, &[r as i64, k, 77]) * w as f32) as i32;
+    hash01(seed, &[x.div_euclid(w) as i64, r as i64, k])
+}
+/// What the years leave on anything: square blots, small ones and larger ones lying over each other, thickest where there
+/// are some already. Which of the four `BARE` it is down to at a point, if any. `a` is `age`, `more` how much harder than
+/// usual its life has been.
+pub fn blot(seed: u64, x: i32, y: i32, a: f32, more: f32) -> Option<usize> {
+    if a < 0.55 {
+        return None;
+    }
+    let much = [0.0f32, 0.020, 0.085, 0.25, 0.50, 0.66];
+    let i = (a.floor() as usize).min(4);
+    let p = much[i] + (much[i + 1] - much[i]) * (a - i as f32);
+    let n = tile_value(seed ^ 0xB107, x as f32 / 15.0, y as f32 / 13.0, 64);
+    let p = (p * (0.25 + 1.75 * n) * (0.75 + 0.55 * more)).min(0.92);
+    let mut out = None;
+    for (w, h, k, share, from) in [(2, 1, 1i64, 0.40f32, 0.0f32), (1, 1, 2, 0.14, 0.0), (3, 2, 3, 0.55, 0.9), (4, 2, 4, 0.46, 1.6), (6, 2, 5, 0.40, 2.3), (5, 3, 6, 0.40, 2.6)] {
+        if a < from || brick(seed ^ 0xB1, x, y, w, h, k) >= p * share {
+            continue;
+        }
+        // (the longer it has been let go, the deeper it went)
+        let t = (brick(seed ^ 0xB2, x, y, w, h, k) * 2.99 + (a - 1.6) * 0.42).clamp(0.0, 3.99) as usize;
+        out = Some(out.map_or(t, |o: usize| if w > 3 { t } else { o.max(t) }));
+    }
+    out
+}
+/// What is under the glaze, from where it is only rubbed to where it is gone altogether.
+pub const BARE: [u32; 4] = [0xA0958A, 0x766B62, 0x524941, 0x37312C];
+
 /// How far gone it is: 0 new .. 5 finished, with what lies between two grades.
 pub fn age(l: &Limb) -> f32 {
     if l.grade == 0 { 5.0 } else { (5.0 - l.grade as f32 + l.wear as f32 / 100.0).clamp(0.0, 4.95) }
@@ -100,11 +132,11 @@ pub const SHEET: i32 = crate::body::paint::ATLAS * FINE;
 /// Porcelain in seven steps: cream where the light is on it, and the grey of doves where it is not.
 fn china(c: Rgb) -> Ramp {
     let [l, a, b] = c.lab();
-    Ramp([-3.0f32, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0].map(|d| if d < 0.0 { Rgb::from_lab([l + 0.030 * d, a - 0.0016 * d, b + 0.0042 * d]) } else { Rgb::from_lab([(l + 0.020 * d).min(0.985), a + 0.0004 * d, b + 0.0056 * d]) }))
+    Ramp([-3.0f32, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0].map(|d| if d < 0.0 { Rgb::from_lab([l + 0.030 * d, a - 0.0016 * d, b + 0.0042 * d]) } else { Rgb::from_lab([(l + 0.020 * d).min(0.985), a + 0.0003 * d, b + 0.0040 * d]) }))
 }
 
 /// What stands round something polished, from straight above to straight below it.
-const ROUND: [u32; 8] = [0xF7FDFF, 0xEAF6FB, 0xD2E0EE, 0xBFC6E2, 0xA9ABCC, 0x7F8C94, 0x61736A, 0x746A8A];
+const ROUND: [u32; 8] = [0xF8FDFF, 0xEFF7FC, 0xDCE6F2, 0xC6C9E4, 0xA69DAC, 0x848A8E, 0x667468, 0x746A8A];
 
 /// Everything done to one part, texel by texel.
 pub struct Coat<'a> {
@@ -166,7 +198,8 @@ impl<'a> Coat<'a> {
         let spot = { let a = h(x, y, 5); let b = h(x.div_euclid(2), y.div_euclid(2), 6); let c = h(x.div_euclid(3), y, 7); (if a < 0.05 { -0.8 } else if a > 0.97 { 0.6 } else { 0.0 }) + (if b < 0.075 { -0.9 } else if b > 0.94 { 0.6 } else { 0.0 }) + if c < 0.03 { -0.6 } else { 0.0 } };
         let broad = tile_value(s ^ 0x31, (x.div_euclid(3) * 3) as f32 / 9.0, (y.div_euclid(4) * 4) as f32 / 13.0, 64) - 0.5;
         let (ramp, grain) = match i.s {
-            Stuff::Porcelain => (china(i.c), broad * 0.9 + spot),
+            // (a new glaze is quiet: a shade lighter down one strip of it and darker down the next)
+            Stuff::Porcelain => (china(i.c), broad * 0.7 + spot * (0.22 + 0.30 * self.age).min(1.0) + (h(x.div_euclid(3), y.div_euclid(20), 9) - 0.5) * 1.5),
             Stuff::Enamel => (Ramp::new(i.c, 0.036, 0.34), broad * 1.1 + spot * 1.1),
             Stuff::Plastic => (Ramp::new(i.c, 0.032, 0.26), broad * 0.8 + spot * 0.8),
             Stuff::Metal => (Ramp::hard(i.c), broad * 0.9 + spot + if (x + y) % 9 == 0 { 0.4 } else { 0.0 }),
@@ -196,42 +229,36 @@ impl<'a> Coat<'a> {
 
         // ---- handled: scuffs, and a little of what was on the hands
         let n = tile_value(s ^ 0xD1, u / 3.6, v / 3.4, 64);
-        let dirt = (0.030 * a * a * (0.4 + strain) + self.l.soil(Soil::Dirt) * 0.55).min(0.95);
         if i.seam < 1.0 {
             c = c.mix(Rgb::hex(0x2E2620), (0.10 * a).min(0.6));
-        } else if i.seam < 2.2 && n < 0.30 + 0.10 * a {
-            c = c.mix(Rgb::hex(0x5A4A38), (0.07 * a).min(0.42));
+        }
+        let soil = self.l.soil(Soil::Dirt) * 0.62;
+        if soil > 0.02 && n < soil {
+            c = c.mix(Rgb::hex(0x57462F), 0.30 + if h(x, y, 8) < 0.3 { 0.10 } else { 0.0 });
         }
         // scratches run one way for a few texels and stop
         let slant = y - x.div_euclid(3);
-        if slant.rem_euclid(5) == 1 && h(slant.div_euclid(5), x.div_euclid(9), 41) < 0.035 * a * (0.5 + strain) && i.s != Stuff::Rubber && i.s != Stuff::Cloth {
+        if slant.rem_euclid(5) == 1 && h(slant.div_euclid(5), x.div_euclid(9), 41) < 0.020 * a * (0.5 + strain) && i.s != Stuff::Rubber && i.s != Stuff::Cloth {
             c = if i.s == Stuff::Metal { c.shift(0.10, 0.8, 0.0) } else { c.mix(self.t.primer, 0.62) };
         }
-        if n < dirt {
-            c = c.mix(Rgb::hex(0x57462F), (0.16 + 0.07 * a + if h(x, y, 8) < 0.3 { 0.08 } else { 0.0 }).min(0.55));
-        }
-
-        // ---- years of it: chips, crazing, rust
-        if a >= 1.6 {
-            let b = a - 1.6;
-            let chip = tile_value(s ^ 0x77, u / 2.5, v / 2.3, 64) * 0.86 + 0.14 * h(x, y, 42);
-            let edge = if i.seam < 2.6 { 0.12 } else { 0.0 };
-            let lim = (0.045 + 0.055 * b) * (0.55 + strain) + edge * b.min(1.0) + 0.02;
-            if chip < lim && !matches!(i.s, Stuff::Rubber | Stuff::Cloth | Stuff::Glass) {
-                let bare = match i.s { Stuff::Porcelain => Rgb::hex(0x8E8274), Stuff::Timber => Rgb::hex(0xA88A62), Stuff::Metal => Rgb::hex(0x6A5A4C), _ => self.t.primer };
-                c = if chip < lim * 0.6 { bare.shift(-0.03 - 0.03 * h(x, y, 44), 1.0, 0.0) } else { c.mix(bare, 0.5).shift(0.045, 1.0, 0.0) };
-                if matches!(i.s, Stuff::Enamel | Stuff::Metal) && h(x, y, 43) < 0.25 + 0.2 * b {
-                    c = c.mix(Rgb::hex(0x8A4A24), 0.6);
-                }
+        // ---- years of it: where the glaze has gone, and what has got in there since
+        if let Some(d) = blot(s, x, y, a, strain).filter(|_| i.s != Stuff::Glass) {
+            let bare = Rgb::hex(BARE[d]);
+            let bare = match i.s { Stuff::Porcelain => bare, Stuff::Timber => bare.mix(Rgb::hex(0x5A3A22), 0.6), Stuff::Metal => bare.mix(Rgb::hex(0x3A322E), 0.6), Stuff::Rubber | Stuff::Cloth => bare.mix(Rgb::hex(0x2C2826), 0.8), _ => self.t.primer.mix(bare, 0.35 + 0.16 * d as f32) };
+            c = c.mix(bare, [0.62, 0.78, 0.86, 0.93][d]);
+            if matches!(i.s, Stuff::Enamel | Stuff::Metal) && a > 1.4 && brick(s, x, y, 3, 2, 43) < 0.30 {
+                c = c.mix(Rgb::hex(0x7A4022), 0.7);
             }
+        }
+        if a > 3.2 && i.s != Stuff::Glass {
+            c = c.scale(1.0 - 0.20 * (a - 3.2).min(1.0)); // and nobody has had a cloth over it since
+        }
+        if a >= 1.9 && matches!(i.s, Stuff::Porcelain | Stuff::Plastic | Stuff::Enamel | Stuff::Glass) {
             // crazing: lines that run and fork
-            if matches!(i.s, Stuff::Porcelain | Stuff::Plastic | Stuff::Enamel | Stuff::Glass) {
-                let p = (tile_value(s ^ 0x5C, u / 6.5, v / 7.5, 64) - 0.5).abs();
-                let q = (tile_value(s ^ 0x5D, u / 5.0, v / 9.0, 64) - 0.5).abs();
-                let fine = if i.s == Stuff::Enamel { 0.004 } else { 0.009 } + 0.006 * b;
-                if p < fine || (b > 0.9 && q < fine * 0.8) {
-                    c = c.mix(Rgb::hex(0x2A2422), 0.66);
-                }
+            let b = a - 1.9;
+            let p = (tile_value(s ^ 0x5C, u / 6.5, v / 7.5, 64) - 0.5).abs();
+            if p < if i.s == Stuff::Enamel { 0.003 } else { 0.006 } + 0.004 * b {
+                c = c.mix(Rgb::hex(0x2A2422), 0.66);
             }
         }
         let rust = (self.l.soil(Soil::Rust) + if matches!(i.s, Stuff::Enamel | Stuff::Metal) { (a - 2.2).max(0.0) * 0.16 } else { (a - 2.8).max(0.0) * 0.05 }).min(1.0);
@@ -253,24 +280,24 @@ impl<'a> Coat<'a> {
         }
 
         // ---- failing: what has been put over it, and what has come away
-        if a >= 2.55 {
+        if a >= 2.55 && !matches!(i.s, Stuff::Rubber) {
             let b = a - 2.55;
             let tape = h(x.div_euclid(22), y.div_euclid(12), 71);
-            if tape < 0.055 + 0.03 * b && y.rem_euclid(12) < 4 && i.s != Stuff::Rubber {
+            if self.l.mended > 0 && tape < 0.05 && y.rem_euclid(12) < 4 {
                 let edge = y.rem_euclid(12) == 3 || x.rem_euclid(22) == 0;
                 c = [Rgb::hex(0x9AA0A6), Rgb::hex(0xC9BE9A), Rgb::hex(0x3A3C42)][(tape * 900.0) as usize % 3].shift(if edge { -0.06 } else if h(x, y.div_euclid(12), 72) < 0.2 { 0.05 } else { 0.0 }, 1.0, 0.0);
-            } else if !matches!(i.s, Stuff::Rubber) {
-                // whole flakes of it, larger the longer it has been let go
-                let hole = tile_value(s ^ 0x8E, u / 4.4, v / 4.9, 64) * 0.72 + tile_value(s ^ 0x8F, u / 1.7, v / 1.9, 64) * 0.28;
-                let lim = if b < 0.95 { 0.24 + 0.14 * b } else { 0.44 + 0.20 * (b - 0.95) } + 0.06 * strain;
-                if hole < lim {
-                    return [0; 4];
-                }
-                if hole < lim + 0.022 {
-                    c = c.mix(Rgb::hex(0x2E2824), 0.62); // the broken edge
-                } else if hole < lim + 0.045 {
-                    c = c.shift(0.05, 0.8, 0.0);
-                }
+                return c.a(255);
+            }
+            // whole pieces of it, larger the longer it has been let go, and never a smooth edge to any of them
+            let (bx, by) = (x.div_euclid(3) * 3 + (h(0, y.div_euclid(2), 73) * 3.0) as i32, y.div_euclid(2) * 2);
+            let (bu, bv) = (bx as f32 / FINE as f32, by as f32 / FINE as f32);
+            let hole = tile_value(s ^ 0x8E, bu / 5.4, bv / 4.6, 64) * 0.80 + brick(s, x, y, 4, 2, 74) * 0.20;
+            let lim = if b < 0.95 { 0.30 + 0.17 * b } else { 0.60 + 0.16 * (b - 0.95) } + 0.05 * strain;
+            if hole < lim {
+                return [0; 4];
+            }
+            if hole < lim + 0.035 {
+                c = c.mix(Rgb::hex(0x2E2824), 0.55); // the broken edge
             }
         }
         c.a(255)
@@ -335,7 +362,7 @@ impl<'a> Coat<'a> {
         let bone = t.joint.mix(Rgb::hex(0x3A3C42), 0.35);
         let list: [(Rgb, Stuff, f32); 16] = [
             (t.shell, body, 0.0), (t.shell, body, -1.4), (t.shell, body, 1.0), (t.second, body, 0.0), (t.second, body, -1.4), (t.trim, Stuff::Enamel, 0.0), (t.joint, Stuff::Metal, 0.0), (t.joint.scale(0.52), Stuff::Metal, -0.4),
-            (t.rubber, Stuff::Rubber, 0.0), (t.glow, Stuff::Lamp, 0.0), (Rgb::hex(0x9A5030), Stuff::Rubber, 0.0), (Rgb::hex(0x7E4826), Stuff::Metal, 0.0), (Rgb::hex(0x2A3A48), Stuff::Glass, 0.0), (Rgb::hex(0x1C1B1A), Stuff::Plastic, 0.0),
+            (t.rubber, Stuff::Rubber, 0.0), (t.glow, Stuff::Lamp, 0.0), (Rgb::hex(0x9A5030), Stuff::Rubber, 0.0), (Rgb::hex(0x55301F), Stuff::Metal, 0.0), (Rgb::hex(0x2A3A48), Stuff::Glass, 0.0), (Rgb::hex(0x1C1B1A), Stuff::Plastic, 0.0),
             (bone, Stuff::Metal, 0.0), (own, Stuff::Cloth, 0.0),
         ];
         let n = 8 * FINE;
@@ -347,15 +374,16 @@ impl<'a> Coat<'a> {
                     let form = if stuff == Stuff::Metal { [1.2, 0.9, 0.5, 0.0, -0.8, -0.5, 0.0, 0.2][row] } else { 0.35 - y as f32 / FINE as f32 * 0.10 };
                     let mut ink = Ink::new(col, stuff).lit(up);
                     if i == Dab::Wire as usize {
-                        ink.c = [Rgb::hex(0xA83A30), Rgb::hex(0x2E5A9A), Rgb::hex(0xC8A03A), Rgb::hex(0x3A7A4A)][(x / 4) as usize % 4];
+                        ink.c = [Rgb::hex(0x8E322C), Rgb::hex(0x34548A), Rgb::hex(0xAE8E3A), Rgb::hex(0x46684A)][(x / 4) as usize % 4];
                     }
-                    let mut px = if i == Dab::Joint as usize && old < 3.4 {
+                    // (a polished thing stays one longer than what it joins)
+                    let mut px = if i == Dab::Joint as usize && (old < 3.4 || hash01(self.seed, &[17]) < 0.5) {
                         // polished: what is round it, and only then what it is made of
                         let q = Rgb::hex(ROUND[row]);
                         let [l, ..] = q.lab();
                         let own = Rgb::from_lab({ let [_, a, b] = col.lab(); [l * 0.985, a, b] });
-                        let c = own.mix(q, 0.62).shift(-0.035 * old - if hash01(self.seed, &[x as i64, y as i64, 12]) < 0.10 { 0.03 } else { 0.0 }, 1.0, 0.0);
-                        if hash01(self.seed, &[(x / 2) as i64, (y / 2) as i64, 13]) < 0.07 * old { c.mix(Rgb::hex(0x6A5A4C), 0.6).a(255) } else { c.a(255) }
+                        let c = own.mix(q, 0.62).shift(-0.020 * old - if hash01(self.seed, &[x as i64, y as i64, 12]) < 0.10 { 0.03 } else { 0.0 }, 1.0, 0.0);
+                        if hash01(self.seed, &[(x / 2) as i64, (y / 2) as i64, 13]) < 0.055 * (old - 0.6) { c.mix(Rgb::hex(0x463C36), 0.72).a(255) } else { c.a(255) }
                     } else {
                         self.weather(ink, form, 0.35, x0 + x, y0 + y)
                     };
@@ -365,6 +393,18 @@ impl<'a> Coat<'a> {
                     }
                     c.put(x0 + x, y0 + y, px);
                 }
+            }
+        }
+    }
+
+    /// Paint the last of them again, when what the class wanted in it is made of something else.
+    pub fn own(&self, c: &mut Canvas, seat: Seat, own: Rgb, stuff: Stuff) {
+        let (bx, by) = bank(seat);
+        let (x0, y0) = ((bx + 56) * FINE, (by + 8) * FINE);
+        for y in 0..8 * FINE {
+            for x in 0..8 * FINE {
+                let px = self.weather(Ink::new(own, stuff), 0.35 - y as f32 / FINE as f32 * 0.10, 0.6, x0 + x, y0 + y);
+                c.put(x0 + x, y0 + y, if px[3] == 0 { own.mix(Rgb::hex(0x3A2E26), 0.34).a(255) } else { px });
             }
         }
     }

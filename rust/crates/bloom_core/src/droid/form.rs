@@ -174,7 +174,7 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
         let h = f.head.expect("it has hair");
         let keep = match h.grade { 0 => 0.0, 1 => 0.34, 2 => 0.80, _ => 1.0 };
         wig::build(&mut b, &s, w, &f.cast, h.seed as u64, hat.map(|h| h.1), keep);
-        wig::dye(&mut atlas, c, w.up, h.seed as u64, (5 - h.grade.min(5)) as f32);
+        wig::dye(&mut atlas, c, w.up, w.rolled(), h.seed as u64, (5 - h.grade.min(5)) as f32);
     }
 
     // ---- clothes, on whatever will take them

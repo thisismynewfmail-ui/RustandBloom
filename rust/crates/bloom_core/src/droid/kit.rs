@@ -298,29 +298,8 @@ impl Kit<'_> {
     /// its half width, its half depth, and how far its middle is out of line. `ch` is what is cut off the corners, as a
     /// share of the smaller half.
     pub fn hull(&mut self, c: Vec3, rot: Quat, p: &[[f32; 5]], ch: f32, d: Dab, w: &dyn Fn(Vec3) -> W) {
-        let ring = |q: &[f32; 5]| -> [Vec3; 8] {
-            let [y, hx, hz, x, z] = *q;
-            let b = hx.min(hz) * ch;
-            [(hx - b, -hz), (hx, -hz + b), (hx, hz - b), (hx - b, hz), (-hx + b, hz), (-hx, hz - b), (-hx, -hz + b), (-hx + b, -hz)].map(|(px, pz)| c + rot * Vec3::new(x + px, y, z + pz))
-        };
         let uv = self.dab(d);
-        // (the picture runs down it and up again, so that no slice shows where it was joined)
-        let fold = |v: f32| { let t = v.rem_euclid(13.6); if t > 6.8 { 13.6 - t } else { t } };
-        let mut gone = 0.0;
-        for i in 0..p.len() - 1 {
-            let (a, b) = (ring(&p[i]), ring(&p[i + 1]));
-            let step = (p[i][0] - p[i + 1][0]).abs().max(0.2);
-            for j in 0..8 {
-                let e = (j + 1) % 8;
-                let u = |j: usize| [0.5f32, 6.5, 0.5, 6.5, 0.5, 6.5, 0.5, 6.5][j % 8];
-                let m = |p: Vec3, j: usize, v: f32| V { p, uv: uv + Vec2::new(u(j), fold(v)), w: w(p), c: WHITE };
-                self.b.quad(m(a[j], j, gone), m(a[e], e, gone), m(b[e], e, gone + step), m(b[j], j, gone + step));
-            }
-            gone += step;
-        }
-        let (a, z) = (ring(&p[0]), ring(&p[p.len() - 1]));
-        self.fan(&a, true, d, w(a[0]));
-        self.fan(&z, false, d, w(z[0]));
+        self.b.slices(c, rot, p, ch, uv, WHITE, w);
     }
     /// An eight-sided plate that lies against something and looks along `out`: so high, so wide, so thick, its rim broken.
     #[allow(clippy::too_many_arguments)]
@@ -374,6 +353,15 @@ impl Kit<'_> {
                 let (v0, v1) = ((i % 6) as f32, (i % 6) as f32 + 0.95);
                 self.b.quad(m(a[j], u0, v0, ta), m(b[j], u0, v1, tb), m(b[e], u1, v1, tb), m(a[e], u1, v0, ta));
             }
+        }
+    }
+    /// A cable of one colour: 0 red, 1 blue, 2 yellow, 3 green.
+    pub fn cable(&mut self, p: &[Vec3], r: f32, colour: usize, w: &dyn Fn(f32) -> W) {
+        let at = self.dab(Dab::Wire) + Vec2::new((colour % 4) as f32 * 2.0, 0.0);
+        let n = self.b.v.len();
+        self.hose(p, r, Dab::Wire, w);
+        for v in &mut self.b.v[n..] {
+            v.uv = at + Vec2::new(((v.uv.x - at.x).rem_euclid(1.4)).min(1.2), (v.uv.y - at.y).clamp(0.0, 6.8));
         }
     }
     /// A spring round an axis.
@@ -487,7 +475,18 @@ impl Kit<'_> {
             Part::Neck => W::mix(B::Neck, B::Chest, (r - 2.0) / 2.0),
             _ => W::one(B::Head),
         };
-        b.loft(&rows(from, to, 1.0), &sec, t, &w, uv, None);
+        // (whoever wants its edges broken says so by standing in at the very ends of it)
+        let e = 0.42f32.min((to - from) * 0.2);
+        let mut at = rows(from + e, to - e, 1.0);
+        at.insert(0, from);
+        at.push(to);
+        b.loft(&at, &sec, t, &w, uv, None);
+        if super::shell::open(&self.l) {
+            // it is dark in there: the same shell once more, a little further in and as black as the inside of a boot
+            let n = b.v.len();
+            b.loft(&at, &sec, &|r| t(r) - 0.13 * self.k, &w, uv, None);
+            b.v[n..].iter_mut().for_each(|v| v.c = [34, 31, 30, 255]);
+        }
         *self.b = b;
     }
     /// Close the end of such a length, in one colour.
@@ -504,6 +503,12 @@ impl Kit<'_> {
     pub fn round(q: Sec, k: f32) -> Sec {
         let m = q.hw.min((q.hf + q.hb) * 0.5);
         Sec { ch: q.ch + (m * 0.52 - q.ch).max(0.0) * k, bu: m * 0.06 * k, ..q }
+    }
+    /// A casting: flat in front, behind and at the sides, with so much cut off its corners (a share of the smaller half) and
+    /// so little of a swell to its faces that one only sees it by the light.
+    pub fn cast(q: Sec, corner: f32, swell: f32) -> Sec {
+        let m = q.hw.min((q.hf + q.hb) * 0.5);
+        Sec { ch: m * corner, bu: m * swell, ..q }
     }
     /// Twelve sides of an egg: what a doll's limbs and body are turned to.
     pub fn egg(q: Sec) -> Sec {
@@ -569,49 +574,80 @@ impl Kit<'_> {
     pub fn torso_frame(&mut self, w: Works) {
         let k = self.k;
         let s = self.s;
-        let (top, low) = (s.torso(0.6).y, s.torso(18.0).y);
-        for i in 0..9 {
-            let y = low + (top - low) * i as f32 / 8.0;
-            let c = Vec3::new(0.0, y, s.torso(10.0).hb * 0.35);
-            let r = if w == Works::Hydraulic { 1.15 } else { 0.85 } * k;
+        let (top, low) = (s.torso(0.2).y, s.torso(18.4).y);
+        // a stack of discs, every other one narrower
+        let back = s.torso(10.0).hb * 0.12;
+        let n = 19;
+        for i in 0..n {
+            let y = low + (top - low) * i as f32 / (n - 1) as f32;
+            let c = Vec3::new(0.0, y, back);
+            let r = 1.36 * if i % 2 == 0 { 1.0 } else { 0.60 } * k;
             let wt = self.w_torso(c);
-            self.hub(c, Vec3::Y, r, (top - low) / 11.0, 8, if i % 2 == 0 { Dab::Bone } else { Dab::JointDark }, Dab::JointDark, wt);
+            self.hub(c, Vec3::Y, r, (top - low) / n as f32 * if i % 2 == 0 { 0.92 } else { 1.2 }, 8, if i % 2 == 0 { Dab::JointDark } else { Dab::Black }, if i % 4 == 0 { Dab::Joint } else { Dab::JointDark }, wt);
         }
-        for (i, r) in [2.4f32, 4.2, 6.0, 7.8].into_iter().enumerate() {
-            let q = s.torso(r);
-            let wt = self.w_torso(Vec3::new(0.0, q.y, 0.0));
-            for side in [-1.0f32, 1.0] {
-                let p = [Vec3::new(0.0, q.y, q.hb * 0.35), Vec3::new(side * q.hw * 0.72, q.y + 0.2 * k, q.hb * 0.30), Vec3::new(side * q.hw * 0.78, q.y - 0.3 * k, -q.hf * 0.35), Vec3::new(side * q.hw * 0.22, q.y - 0.7 * k, -q.hf * 0.72)];
-                self.hose(&p, if w == Works::Clock { 0.24 } else { 0.34 } * k, if i % 2 == 0 { Dab::Bone } else { Dab::Joint }, &|_| wt);
+        // what the arms hang from, what the legs hang from, and a plate with a number on it
+        let (q, h) = (s.torso(1.7), s.torso(17.0));
+        self.block(Vec3::new(0.0, q.y, back), Vec3::new(q.hw * 1.72, 1.25 * k, 1.5 * k), Quat::IDENTITY, 0.25 * k, Dab::Rust, W::one(B::Chest));
+        self.plate(Vec3::new(0.9 * k, q.y + 0.1 * k, back - 0.84 * k), Vec3::new(1.5, 0.62, 0.12) * k, Quat::IDENTITY, Dab::ShellLight, W::one(B::Chest));
+        self.block(Vec3::new(0.0, h.y, back), Vec3::new(h.hw * 1.70, 1.15 * k, 1.4 * k), Quat::IDENTITY, 0.25 * k, Dab::Rust, W::one(B::Pelvis));
+        for side in [-1.0f32, 1.0] {
+            self.rod(Vec3::new(side * h.hw * 0.62, h.y, back), Vec3::new(side * h.hw * 0.55, s.torso(20.0).y, 0.0), 0.5 * k, Dab::Rust, W::one(B::Pelvis));
+        }
+        if w == Works::Clock {
+            // what kept the shell off the works: struts, most of them bent, that hold nothing now
+            for (i, r) in [2.9f32, 4.3, 5.9, 7.3, 8.9, 10.6, 14.2].into_iter().enumerate() {
+                let q = s.torso(r);
+                let wt = self.w_torso(Vec3::new(0.0, q.y, 0.0));
+                for side in [-1.0f32, 1.0] {
+                    let long = q.hw * (0.42 + 0.40 * self.r.f32());
+                    let c = Vec3::new(side * (0.9 * k + long * 0.5), q.y - 0.2 * k, back - 0.7 * k * self.r.f32());
+                    let q = Quat::from_rotation_z(side * (self.r.f32() - 0.62) * 0.42) * Quat::from_rotation_y(side * 0.35);
+                    self.plate(c, Vec3::new(long, 0.34 * k, 0.62 * k), q, if i % 3 == 1 { Dab::Bone } else { Dab::Black }, wt);
+                }
+            }
+        } else {
+            // ribs: only as many as it takes to keep the shell off the works
+            for (i, r) in [3.4f32, 6.2, 8.8].into_iter().enumerate() {
+                let q = s.torso(r);
+                let wt = self.w_torso(Vec3::new(0.0, q.y, 0.0));
+                for side in [-1.0f32, 1.0] {
+                    let p = [Vec3::new(0.0, q.y, back), Vec3::new(side * q.hw * 0.70, q.y + 0.2 * k, q.hb * 0.26), Vec3::new(side * q.hw * 0.76, q.y - 0.3 * k, -q.hf * 0.35), Vec3::new(side * q.hw * 0.24, q.y - 0.7 * k, -q.hf * 0.70)];
+                    self.hose(&p, 0.32 * k, if i % 2 == 0 { Dab::JointDark } else { Dab::Bone }, &|_| wt);
+                }
             }
         }
-        // what keeps it going
-        let c = Vec3::new(-0.5 * k, s.torso(4.6).y, -0.2 * k);
-        self.hub(c, Vec3::Y, 1.35 * k, 2.6 * k, 8, Dab::Glow, Dab::Joint, W::one(B::Chest));
+        // what keeps it going, that glows as long as it does
+        let c = Vec3::new(-0.2 * k, s.torso(5.0).y, -0.9 * k);
+        self.hub(c, Vec3::Y, 0.95 * k, 1.9 * k, 8, Dab::Glow, Dab::Joint, W::one(B::Chest));
         for d in [-1.0f32, 1.0] {
-            self.collar(c + Vec3::Y * d * 1.4 * k, Vec3::Y, 1.6 * k, 0.5 * k, Dab::JointDark, W::one(B::Chest));
+            self.collar(c + Vec3::Y * d * 1.05 * k, Vec3::Y, 1.16 * k, 0.4 * k, Dab::JointDark, W::one(B::Chest));
         }
-        let (c, q) = (s.torso(12.0), s.torso(17.0));
-        let b = Vec3::new(1.4 * k, c.y, 0.2 * k);
-        let wt = self.w_torso(b);
-        self.block(b, Vec3::new(2.4, 3.0, 2.0) * k, Quat::IDENTITY, 0.3 * k, Dab::Bone, wt);
-        self.block(Vec3::new(0.0, q.y, 0.2 * k), Vec3::new(q.hw * 1.35, 2.6 * k, (q.hf + q.hb) * 0.55), Quat::IDENTITY, 0.5 * k, Dab::Bone, W::one(B::Pelvis));
-        for (x, d) in [(-1.8f32, Dab::Wire), (-0.9, Dab::Rubber), (1.9, Dab::Wire)] {
-            let p = [Vec3::new(x * 0.6 * k, s.torso(5.5).y, -0.8 * k), Vec3::new(x * k, s.torso(9.0).y, -1.5 * k), Vec3::new(x * 0.7 * k, s.torso(12.0).y, -0.9 * k), Vec3::new(x * 1.1 * k, q.y + 0.8 * k, -0.6 * k)];
-            let (pe, sp) = (self.rest.at(B::Pelvis).y, self.rest.at(B::Chest).y);
+        // and the cables, that nobody has tied up again: the main one down the middle, and what goes off to the sides
+        let (pe, sp) = (self.rest.at(B::Pelvis).y, self.rest.at(B::Chest).y);
+        for (x, z, r, n, from, to) in [(-0.35f32, -1.65f32, 0.36f32, 0usize, 2.6f32, 15.5f32), (2.2, -0.8, 0.26, 1, 2.6, 10.4), (-2.3, -0.4, 0.24, 1, 3.4, 16.6), (1.5, -1.3, 0.20, 3, 1.8, 13.0)] {
+            let p = [Vec3::new(x * 1.9 * k, s.torso(from).y, z * 0.6 * k), Vec3::new(x * 1.1 * k, s.torso(from + (to - from) * 0.36).y, z * 1.05 * k), Vec3::new(x * 0.7 * k, s.torso(from + (to - from) * 0.68).y, z * 0.95 * k), Vec3::new(x * 1.1 * k, s.torso(to).y, z * 0.7 * k)];
             let (y0, y1) = (p[0].y, p[3].y);
-            self.hose(&p, 0.30 * k, d, &move |t| { let y = y0 + (y1 - y0) * t; W::mix(B::Pelvis, B::Chest, ((y - pe) / (sp - pe).max(0.1)).clamp(0.0, 1.0)) });
+            self.cable(&p, r * k, n, &move |t| { let y = y0 + (y1 - y0) * t; W::mix(B::Pelvis, B::Chest, ((y - pe) / (sp - pe).max(0.1)).clamp(0.0, 1.0)) });
         }
+        // a yard of it left over, coiled up and hung where there was room
+        let c = Vec3::new(2.0 * k, s.torso(10.4).y, -1.2 * k);
+        let p: Vec<Vec3> = (0..7).map(|i| { let a = i as f32 * 1.9; c + Vec3::new(a.sin() * 0.62, a.cos() * 0.95, -0.10 * i as f32) * k }).collect();
+        self.cable(&p, 0.17 * k, 2, &|_| W::one(B::Spine));
     }
     fn two_bars(&mut self, a: Vec3, b: Vec3, r: f32, w: W, of: Works) {
         let k = self.k;
         match of {
             Works::Clock => {
-                for (x, z) in [(-0.55f32, 0.0f32), (0.55, 0.0)] {
-                    self.rod(a + Vec3::new(x * r, 0.0, z * r), b + Vec3::new(x * r, 0.0, z * r), 0.22 * k, Dab::Bone, w);
+                // a pipe, gone brown, with rings on it, and what runs along it
+                self.cone(a, b, r * 0.66, r * 0.60, 8, Dab::Rust, Dab::Rust, w);
+                for t in [0.16f32, 0.46, 0.78] {
+                    self.collar(a.lerp(b, t), a - b, r * 0.80, 0.34 * k, if t == 0.46 { Dab::Joint } else { Dab::JointDark }, w);
                 }
-                self.coil(a.lerp(b, 0.12), a.lerp(b, 0.62), r * 0.34, 5.0, 0.18 * k, Dab::Joint, w);
-                self.cog(a.lerp(b, 0.78) + Vec3::new(0.0, 0.0, -r * 0.4), Vec3::Z, r * 0.62, 0.35 * k, 8, Dab::JointDark, w);
+                let c = (1, [0, 2, 0, 1][self.r.below(4)]);
+                for (x, z, n) in [(0.95f32, 0.35f32, c.0), (-0.80, -0.62, c.1)] {
+                    let o = Vec3::new(x * r, 0.0, z * r);
+                    self.cable(&[a + o * 0.5, a.lerp(b, 0.3) + o * 1.05, a.lerp(b, 0.68) + o * 0.88, b + o * 0.5], 0.18 * k, n, &|_| w);
+                }
             }
             Works::Fibre => {
                 self.rod(a, b, r * 0.34, Dab::Bone, w);
