@@ -122,6 +122,7 @@ ought to be told. Gossip, journals, news and the language model take it from the
 **Something new to say, ask or do with the hands:** [talking](systems/talking.md).
 **Something new to notice about being held:** [awareness](systems/awareness.md).
 **A crime:** [law](systems/law.md). **A kind of place to remember:** [memory](systems/memory-of-places.md).
+**A small job that somebody who was made does all day:** a row in `ROWS`, [androids at work](systems/androids-at-work.md).
 
 ### The player
 

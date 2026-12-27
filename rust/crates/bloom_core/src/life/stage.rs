@@ -229,6 +229,8 @@ pub enum Msg {
     Out { lot: Place, now: bool },
     /// somebody has let it be seen what they think of what one has on
     Stung { from: Id, how: f32 },
+    /// told to do something about the house: which line of the table (`chores::ROWS`)
+    Bid { from: Id, row: u8 },
 }
 
 /// A sound with a place, for ears.
@@ -296,6 +298,12 @@ pub struct Stage {
     pub(super) surveys: i32,
     /// how many more may let their eyes go this step
     pub(super) looks: i32,
+    /// and how many may look round for something to do (`chores`)
+    pub(super) tasks: i32,
+    /// who stands about here with nobody in, for want of anything to run on (`duty`)
+    pub(super) dark: Vec<(Id, Vec3)>,
+    /// what somebody was in the middle of when they went out of sight
+    pub(super) threads: FxHashMap<Id, super::chores::Chore>,
     /// how people were held when the world was put away, until they are back in it
     pub bonds: FxHashMap<Id, Bound>,
     pub crew: super::build::Crew,
@@ -489,6 +497,9 @@ impl Stage {
             canister: vec![],
             surveys: 0,
             looks: 0,
+            tasks: 0,
+            dark: vec![],
+            threads: FxHashMap::default(),
             bonds: FxHashMap::default(),
             crew: super::build::Crew::new(seed),
             herd: vec![],
@@ -574,6 +585,7 @@ impl Stage {
         self.paths = 5;
         self.surveys = 2;
         self.looks = 4;
+        self.tasks = 2;
         for (to, m) in std::mem::take(&mut self.mail) {
             match m {
                 // what is said back is said a breath later
@@ -633,6 +645,7 @@ impl Stage {
     pub fn sit_in(&mut self, dt: f32) {
         self.glance();
         self.paths = 5;
+        self.tasks = 2;
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
             self.live_one(&mut a, dt);
@@ -897,6 +910,7 @@ impl Stage {
         if self.time as i32 % 8 == 0 {
             self.space.forget_far(c.x, c.z, 260.0);
         }
+        self.count_the_dark();
     }
 
     /// Send somebody off the stage at once.
@@ -913,6 +927,9 @@ impl Stage {
             self.swing(c, false);
         }
         let trip = self.drive_out(&mut a);
+        if let Some(j) = super::duty::thread(a.chore.take()) {
+            self.threads.insert(a.id, j);
+        }
         let q = self.soc.p_mut(a.id);
         q.at = a.pos.into();
         q.yaw = a.yaw;
@@ -1051,6 +1068,7 @@ impl Stage {
         a.was = a.pos;
         a.gaze = a.pos + dir_of(a.yaw) * 5.0 + Vec3::Y * a.tall;
         a.look_key = self.soc.p(id).look_key();
+        a.chore = self.threads.remove(&id);
         if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free && !a.put {
             // they said they would come along, and that was before the night or the journey
             a.react = React::Follow { who: PLAYER };
@@ -1163,7 +1181,7 @@ impl Stage {
     }
 
     /// A free bit of floor well inside a building, near something people use.
-    fn floor_in(&mut self, l: Place) -> Option<Vec3> {
+    pub(super) fn floor_in(&mut self, l: Place) -> Option<Vec3> {
         let e = Vec3::from(self.soc.entry(l));
         let near: Vec<Vec3> = self.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().map(|s| Vec3::from(s.at)).filter(|p| (p.y - e.y).abs() < 1.6 && (p.x - e.x).hypot(p.z - e.z) > 2.6).collect();
         if near.is_empty() {
@@ -1228,6 +1246,8 @@ impl Stage {
                 return;
             }
         }
+        // the road, somebody's door, somebody's counter: whoever is out on an errand (`duty`)
+        let sent = self.on_an_errand(a, &e);
         match e.goal {
             // under the sky: on a roll of blankets, near the fire, with somebody sitting up
             Goal::Sleep | Goal::Rest if e.lot.is_none() && self.soc.trek_of(a.id).is_some() => {
@@ -1271,6 +1291,20 @@ impl Stage {
                     s.push_back(Step::Lie { at, yaw, h });
                     s.push_back(Step::Stay(Stay::Bed));
                 }
+            }
+            Goal::Work if sent.is_some() => s = sent.unwrap_or_default(),
+            Goal::Work | Goal::Guard if self.soc.at_its_own_place(a.id, &e) => {
+                // whoever is there because they cannot be anywhere else finds something to do
+                if let Some(l) = e.lot.filter(|_| !there) {
+                    s.extend(self.open_up(a, l));
+                }
+                // (one page of the diary after another, and it is still between the same two shelves)
+                let in_there = !there && self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) == e.lot;
+                if !in_there {
+                    let at = spot.map_or(to, |sp| self.behind(&sp).map_or(to, |b| b.0));
+                    s.push_back(Step::Go { to: at, ok: if spot.is_some() { 0.6 } else { 2.0 }, pace: brisk });
+                }
+                s.push_back(Step::Stay(Stay::Tend));
             }
             Goal::Work => {
                 let role = self.soc.p(a.id).role;
@@ -1556,14 +1590,7 @@ impl Stage {
                 s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Run });
                 s.push_back(Step::Stay(Stay::Hide));
             }
-            Goal::Charge => {
-                // to whatever has a lead to it, and to stand there with one's face to it; or against the wall, where they are kept
-                let q = self.find_prop(to, 12.0, |q| super::made::has_socket(q.kind));
-                let at = q.map_or(to, |q| Vec3::from(q.pos));
-                s.push_back(Step::Go { to: at, ok: 1.1, pace: brisk });
-                s.push_back(Step::Face(at));
-                s.push_back(Step::Stay(Stay::Still));
-            }
+            Goal::Charge => s = self.steps_to_the_wall(a, to, e.lot),
         }
         // a full house has a line outside it
         if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
@@ -1600,7 +1627,7 @@ impl Stage {
         }
     }
 
-    fn standable(&mut self, at: Vec3) -> bool {
+    pub(super) fn standable(&mut self, at: Vec3) -> bool {
         self.space.stand(&self.store, at).is_some_and(|s| (s.height() - at.y).abs() < 0.7 && s.clear >= 13)
     }
 
@@ -1615,7 +1642,7 @@ impl Stage {
     }
 
     /// Where a customer stands, and who will serve them.
-    fn counter(&mut self, l: (u16, u16)) -> Option<(Vec3, Id)> {
+    pub(super) fn counter(&mut self, l: (u16, u16)) -> Option<(Vec3, Id)> {
         let lot = self.soc.land.towns[l.0 as usize].lots.get(l.1 as usize)?;
         let mut best = None;
         for (i, s) in lot.spots.iter().enumerate() {
@@ -1626,7 +1653,8 @@ impl Stage {
             let who = self.soc.owner(l, i as u16);
             let d = DIR[s.dir as usize % 4];
             let at = Vec3::from(s.at) + Vec3::new(d.0 as f32, 0.0, d.1 as f32) * 1.1;
-            let there = who != 0 && self.get(who).is_some_and(|k| (k.pos - Vec3::from(s.at)).length() < 4.0);
+            // (whoever has the whole place to see to is somewhere between the shelves, and comes when somebody stands there: `chores`)
+            let there = who != 0 && self.get(who).is_some_and(|k| (k.pos - Vec3::from(s.at)).length() < if matches!(k.plan.front(), Some(Step::Stay(Stay::Tend))) { 30.0 } else { 4.0 });
             if there || best.is_none() {
                 best = Some((at, if there { who } else { 0 }));
                 if there {
@@ -1729,6 +1757,10 @@ impl Stage {
             self.live_through(a, dt);
             return;
         }
+        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).follows == PLAYER {
+            // (they have looked at whatever it was, and are still coming along)
+            a.react = React::Follow { who: PLAYER };
+        }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
             // on a chain there is only one thing to think about
@@ -1775,6 +1807,7 @@ impl Stage {
         let there = a.arrived || matches!(a.plan.front(), Some(Step::Stay(_)));
         let held = self.soc.p(a.id).plight.as_ref().is_some_and(|q| q.sure > 0.45);
         let goal = self.soc.errands[a.id as usize].as_ref().map_or(Goal::Shop, |e| if held || a.bound != Bound::Free { Goal::Captive } else if there { e.goal } else { Goal::Shop });
+        let goal = if self.soc.p(a.id).made() { self.really(a, goal) } else { goal };
         let p = self.soc.p_mut(a.id);
         super::mind::spend(p, &ph, goal, hours);
         super::mind::famine(p, hours);
@@ -1793,10 +1826,12 @@ impl Stage {
         let news = p.word.is_some() && goal != Some(Goal::Report) && !p.role.law();
         // or simply too many people in the room
         let full = p.crowded > 0.93 && !matches!(goal, Some(Goal::Solitude | Goal::Report | Goal::Sleep | Goal::Guard | Goal::Hide)) && a.rng.chance(0.25);
-        if news || full {
+        // or what they are for will not leave them alone (`duty`)
+        let itch = self.soc.homesick(a.id, goal);
+        if news || full || itch {
             a.pressed = self.time + 25.0;
         }
-        news || full
+        news || full || itch
     }
 
     /// Something remembered lying about, worth the walk now that there is nothing else on.
@@ -1975,7 +2010,10 @@ impl Stage {
                     a.act = if a.t < 1.8 { Act::Point } else { Act::None };
                     done = a.t > 5.0;
                 } else {
-                    done = true;
+                    // (whoever is between the shelves is on their way: there is no hurry, and no use in telling an empty counter)
+                    let comes = a.sub < 12.0 && self.get(*of).is_some_and(|k| matches!(k.plan.front(), Some(Step::Stay(Stay::Tend))));
+                    (a.t, a.sub) = if comes { (0.0, a.sub + dt) } else { (a.t, a.sub) };
+                    done = !comes;
                 }
             }
             Step::Lock { cell, shut } => {
@@ -2083,6 +2121,8 @@ impl Stage {
                     (a.act, a.tgt, done) = (Act::None, None, true);
                 }
             }
+            Step::Lead { who } => done = self.leads(a, *who, dt),
+            Step::Cuff { who } => done = self.cuffs(a, *who, dt),
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)
@@ -2345,6 +2385,11 @@ impl Stage {
         }
         self.soc.next(a.id);
         a.lived = 0.0;
+        a.tend.fed = false;
+        // (there may be less of it than there was this morning. Whether it goes about at all is for `stays_there` to say)
+        let put = a.put;
+        self.as_it_stands(a);
+        a.put = put;
         self.script(a, false);
         self.change_between(a);
         if self.soc.p(a.id).word.is_none() {

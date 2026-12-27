@@ -295,6 +295,35 @@ impl Stage {
             self.show_fill(g.id, g.col, g.back);
         }
     }
+    /// Whoever has it in their hands has seen to it. It is gone from where it was for so many seconds more (or it is put down
+    /// as soon as they let go of it, with nought), and is then as it was before, or as it is to be from now on.
+    pub(super) fn tidied(&mut self, id: u32, secs: f32, back: Option<f32>) {
+        let until = self.time + secs;
+        if let Some(g) = self.going.iter_mut().find(|g| g.id == id) {
+            g.back = back.unwrap_or(g.back);
+            if secs > 0.0 {
+                (g.who, g.until) = (0, until);
+            }
+        }
+    }
+    /// Put down there, by whoever has it in their arms: for the eye and for the feet, and not for good, for it is nobody's
+    /// work to be written down. False if it cannot be.
+    pub(super) fn set_it_down(&mut self, id: u32, at: Vec3) -> bool {
+        let col = ((at.x.floor() as i32) >> 5, (at.z.floor() as i32) >> 5);
+        let Some(k) = self.going.iter().position(|g| g.id == id && g.col == col) else { return false };
+        let Some(c) = self.store.col(col.0, col.1) else { return false };
+        {
+            let mut c = c.write();
+            let Some(q) = c.props.iter_mut().find(|q| q.id == id) else { return false };
+            q.pos = at.into();
+            c.version += 1;
+            c.ground += 1;
+        }
+        let g = self.going.swap_remove(k);
+        self.show_fill(g.id, g.col, g.back);
+        self.changed((at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32));
+        true
+    }
     /// On the table where they were sitting, if there is one in reach; else where it was.
     fn put_back(&mut self, g: &Going) {
         let Some(me) = self.get(g.who).map(|a| a.pos) else { return };

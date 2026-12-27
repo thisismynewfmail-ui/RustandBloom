@@ -73,6 +73,8 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Dress { garb } => format!("change into {}", match garb { Garb::Night => "what one sleeps in", Garb::Bath => "a towel", Garb::Best => "their best", Garb::Mourning => "black", Garb::Work | Garb::Uniform => "their work clothes", _ => "something decent" }),
         Step::Borrow { from } => format!("ask {} for a coat", who(from)),
         Step::Lend { to } => format!("lend {} a coat", who(to)),
+        Step::Lead { who: w } => format!("run a lead to {}", who(w)),
+        Step::Cuff { who: w } => format!("hit {}", who(w)),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),

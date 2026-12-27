@@ -83,7 +83,7 @@ impl Stage {
     }
 
     /// Where one stands to use it.
-    fn before(&mut self, q: &Prop) -> Vec3 {
+    pub(super) fn before(&mut self, q: &Prop) -> Vec3 {
         let at = Vec3::from(q.pos);
         let d = q.def();
         if d.carry || matches!(d.what, Use::Sit(_)) {

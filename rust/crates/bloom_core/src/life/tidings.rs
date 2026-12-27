@@ -189,6 +189,9 @@ impl Stage {
             return "dead".into();
         }
         let a = self.get(id);
+        if let Some(d) = p.droid.as_ref().filter(|d| !d.on) {
+            return if d.charge <= 0.0 { "run down".into() } else { "switched off".into() };
+        }
         if !p.body.conscious() {
             return "out cold".into();
         }
@@ -212,6 +215,9 @@ impl Stage {
         }
         if p.plight.as_ref().is_some_and(|q| q.sure > 0.55) {
             return "held here".into();
+        }
+        if let Some(w) = self.at_what(id) {
+            return w.into();
         }
         let Some(e) = &self.soc.errands[id as usize] else { return p.doing.text().into() };
         let home = e.lot.is_some() && e.lot == p.home.map(|h| (h.town, h.lot));
