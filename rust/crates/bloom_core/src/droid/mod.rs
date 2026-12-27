@@ -23,6 +23,8 @@ pub mod names;
 pub mod nan;
 pub mod shell;
 pub mod trade;
+pub mod trade_hall;
+pub mod trade_street;
 pub mod visage;
 pub mod wig;
 
