@@ -278,6 +278,19 @@ impl Society {
     pub(super) fn being_seen_to(&self, id: Id, at: Option<Seat>) -> bool {
         self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
     }
+    /// Something of its own make for a place where there is none, with nothing made of it yet: a frame, and a number.
+    pub(super) fn one_like_it(&self, id: Id, at: Seat) -> Option<Limb> {
+        let q = self.p(id);
+        let d = q.droid.as_deref()?;
+        let m = d.model();
+        if at == Seat::Head || at.arm() && !m.arms || at.leg() && !m.gear.legs() {
+            return None;
+        }
+        let seed = hash(self.seed, &[id as i64, at as i64, d.past.len() as i64, 0xCA57]) as u32;
+        let mut l = Limb { grade: 0, ..Limb::new(d.class(), d.head.model, at, seed) };
+        crate::droid::code::Cast::of(&q.genome).stamp(&mut l);
+        Some(l)
+    }
     /// Is somebody wanted at a bench just now? (Then they go over there, whomever they came with.)
     pub(super) fn called_over(&self, id: Id) -> bool {
         self.works.jobs.iter().any(|j| j.stand != 0 && !j.ready() && j.has(id))
@@ -691,14 +704,17 @@ impl Society {
                 let (id, at) = (*id, *at);
                 self.works.jobs.remove(k);
                 let was = self.p(id).droid.as_ref().and_then(|d| d.limb(at)).map_or(0, |l| l.grade);
-                let by = if j.who != 0 { j.who } else { self.p(id).droid.as_ref().map_or(0, |d| d.owner) };
+                // (whoever has the papers has it done, and that is who it was. One that has come by itself knows the hands that did it)
+                let boss = self.p(id).droid.as_ref().map_or(0, |d| d.owner);
+                let by = if j.who != 0 && j.who != id { j.who } else if boss != 0 { boss } else { j.hands };
+                let how = if by == j.hands { Leave::Trust } else { Leave::Papers };
                 match ask {
                     Ask::Fit(x) => {
                         // what was there goes into the bin for it, and is theirs to sell
-                        if let Some(old) = self.comes_off(id, 0, Leave::Trust, at) {
+                        if let Some(old) = self.comes_off(id, by, how, at) {
                             self.shelve(j.lot, Stack::part(old));
                         }
-                        if let Err((x, _)) = self.goes_on(id, by, Leave::Trust, at, *x) {
+                        if let Err((x, _)) = self.goes_on(id, by, how, at, *x) {
                             self.shelve(j.lot, Stack::part(x));
                         }
                     }
@@ -1036,9 +1052,9 @@ pub fn open_houses(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &
 impl Stage {
     /// Everything a machine at a works finds when somebody steps up to it: in their bag, on whoever is in their bag or in their hands,
     /// and on whoever is with them. What they have on the bench already it does not find twice.
-    pub fn bench_parts(&self, by: Id, _l: Place) -> Vec<OnBench> {
+    pub fn bench_parts(&self, by: Id, l: Place) -> Vec<OnBench> {
         let bag = &self.soc.p(by).bag;
-        let mut v: Vec<OnBench> = bag.slots.iter().enumerate().filter_map(|(i, s)| Some(OnBench { which: Which::Slot(i), limb: s.as_ref()?.lump.as_ref()?.limb, whose: "in the bag".into() })).filter(|o| o.limb.soul == 0).collect();
+        let mut v: Vec<OnBench> = bag.slots.iter().enumerate().filter_map(|(i, s)| Some(OnBench { which: Which::Slot(i), limb: s.as_ref()?.lump.as_ref()?.limb, whose: "in the bag".into(), there: true })).filter(|o| o.limb.soul == 0).collect();
         let near = if by == PLAYER && self.you.here { self.you.pos } else { self.get(by).map_or_else(|| self.soc.whereabouts(by).into(), |a| a.pos) };
         let mut who: Vec<Id> = bag.iter().filter_map(|s| s.lump.as_ref()).map(|l| l.limb.soul).filter(|i| *i != 0).collect();
         for a in self.live.iter().flatten().filter(|a| (a.pos - near).length() < 9.0) {
@@ -1050,12 +1066,22 @@ impl Stage {
         if self.soc.p(by).made() && !who.contains(&by) {
             who.insert(0, by);
         }
+        // (a works makes what is not there. In the street they mend what one brings)
+        let makes = self.soc.bench_of(l).is_some_and(|b| !b.rough);
         for id in who {
             let q = self.soc.p(id);
             let Some(d) = q.droid.as_ref().filter(|_| q.alive()) else { continue };
-            v.extend(d.all().filter(|(s, _)| !self.soc.being_seen_to(id, Some(*s))).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: *l, whose: q.given.clone() }));
+            let free = |s: &Seat| !self.soc.being_seen_to(id, Some(*s));
+            v.extend(d.all().filter(|(s, _)| free(s)).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: *l, whose: q.given.clone(), there: true }));
+            v.extend(d.lacks().filter(|s| makes && free(s)).filter_map(|s| Some(OnBench { which: Which::Fitted(id, s), limb: self.soc.one_like_it(id, s)?, whose: q.given.clone(), there: false })));
         }
         v
+    }
+    /// What would have to be made for a place where there is nothing, if that is what is meant.
+    fn to_be_made(&self, w: Which) -> Option<Limb> {
+        let Which::Fitted(id, s) = w else { return None };
+        self.soc.p(id).droid.as_ref().filter(|d| d.lacks().any(|q| q == s))?;
+        self.soc.one_like_it(id, s)
     }
     /// The part itself, wherever it is, and whether it may be left there.
     fn the_part(&self, by: Id, w: Which) -> Result<Limb, String> {
@@ -1064,7 +1090,7 @@ impl Stage {
             Which::Slot(i) => self.soc.p(by).bag.slots.get(i).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_ref()).map(|l| l.limb).filter(|l| l.soul == 0).ok_or_else(gone),
             Which::Fitted(id, s) => {
                 let q = self.soc.p(id);
-                let l = q.droid.as_ref().and_then(|d| d.limb(s)).copied().ok_or_else(gone)?;
+                let l = q.droid.as_ref().and_then(|d| d.limb(s)).copied().or_else(|| self.to_be_made(w)).ok_or_else(gone)?;
                 if self.soc.being_seen_to(id, Some(s)) {
                     return Err(format!("They have that written down already: {}'s {}.", q.given, s.name()));
                 }
@@ -1113,10 +1139,15 @@ impl Stage {
         }
         Ok(bill)
     }
-    /// It is to be made as good as that. What that costs is paid now, and it is done when somebody has done it.
+    /// It is to be made as good as that. What that costs is paid now, and it is done when somebody has done it. Where there is nothing, something of
+    /// its own make is made for that place, from the frame up.
     pub fn mend_part(&mut self, by: Id, l: Place, what: Which, to: u8) -> Result<Bill, String> {
         let part = self.the_part(by, what)?;
         let bench = self.bench_here(l)?;
+        let new = self.to_be_made(what).is_some();
+        if new && bench.rough {
+            return Err(format!("They mend what there is, here. For a new {} one would have to go to a works.", part.seat.kind()));
+        }
         let best = to.min(bench.best);
         if best < to && best <= part.grade {
             return Err(format!("They could not make it any better than it is, here. {} is what they can do.", capital(crate::droid::GRADES[best as usize])));
@@ -1126,7 +1157,8 @@ impl Stage {
             return Err("There is nothing the matter with it.".into());
         }
         let coins = if bench.rough { (coins * ROUGH).max(1.0) } else { coins };
-        let bill = self.leave_it(by, l, what, Ask::Mend(best), Bill { coins, hours })?;
+        let ask = if new { Ask::Fit(Lump::from(Limb { grade: best.max(1), ..part })) } else { Ask::Mend(best) };
+        let bill = self.leave_it(by, l, what, ask, Bill { coins, hours })?;
         if by == PLAYER && best < to {
             self.toast(Tone::Word, format!("They will make it {}, and that is as good as it gets here.", crate::droid::GRADES[best as usize]));
         }
@@ -1137,6 +1169,9 @@ impl Stage {
         let part = self.the_part(by, what)?;
         if self.bench_here(l)?.rough {
             return Err("There is no booth here to do it in.".into());
+        }
+        if self.to_be_made(what).is_some() {
+            return Err("There is nothing there to be sprayed.".into());
         }
         let coat = coat.min(book::SPRAYS.len() as u8);
         if part.coat == coat {
@@ -1711,6 +1746,48 @@ pub(super) mod tests {
         assert!(by.iter().all(|(t, v)| v.iter().all(|b| *b >= if *t >= 3 { 5 } else { 3 })) && by.len() > 1);
         let rough: Vec<Bench> = s.lots.keys().filter_map(|l| s.bench_of(*l)).filter(|b| b.rough).collect();
         assert!(rough.len() > 3 && rough.iter().all(|b| (2..=3).contains(&b.best)), "{rough:?}");
+    }
+
+    /// There is no arm there any more. A works makes one, of her own make, from the frame up, for what a broken one would cost to have made good; the
+    /// smith does not; and somebody who is only a head is given a body first, and then the rest.
+    #[test]
+    fn what_is_not_there_is_made() {
+        let (mut st, w, _) = visit();
+        let (e, culture) = (st.soc.entry(w), st.soc.land.towns[w.0 as usize].lots[w.1 as usize].order.culture);
+        let id = st.soc.make_android(&Draft::new(Class::Nandroid, Role::None, w.0, culture), e);
+        st.soc.give_android(id, PLAYER);
+        (st.you.pos, st.you.eye) = (e.into(), Vec3::from(e) + Vec3::Y * 1.6);
+        st.put_here(id, e.into());
+        st.soc.comes_off(id, 0, Leave::Papers, Seat::ArmL).expect("an arm");
+        st.refit(id);
+        let v = st.bench_parts(PLAYER, w);
+        let gap: Vec<&OnBench> = v.iter().filter(|o| !o.there).collect();
+        assert!(gap.len() == 1 && gap[0].which == Which::Fitted(id, Seat::ArmL) && gap[0].limb.same_make(&droid(&st.soc, id).head) && v.len() == 6);
+        let what = gap[0].which;
+        let (best, coins) = (st.soc.bench_of(w).expect("a bench").best, gap[0].limb.mending(st.soc.bench_of(w).expect("a bench").best).0);
+        assert!(st.respray(PLAYER, w, what, 3).is_err());
+        let street = st.soc.lots.keys().copied().filter(|l| st.soc.bench_of(*l).is_some_and(|b| b.rough)).min().expect("somebody with a soldering iron");
+        st.me().coins = 9000.0;
+        assert!(st.mend_part(PLAYER, street, what, 3).expect_err("not here").contains("works") && st.bench_parts(PLAYER, street).iter().all(|o| o.there));
+        let bill = st.mend_part(PLAYER, w, what, 5).expect("it is paid for");
+        assert!((bill.coins - coins).abs() < 0.01 && st.mend_part(PLAYER, w, what, 5).is_err(), "it has been written down once");
+        until(&mut st.soc, 5.0, |s| s.works.jobs.iter().all(|j| !j.has(id)) && droid(s, id).whole());
+        // (in sight one goes over and lies down; here there is nobody to look on)
+        if !droid(&st.soc, id).whole() {
+            let i = st.at.remove(&id).expect("in sight");
+            st.live[i] = None;
+            st.soc.p_mut(id).at = e;
+            st.soc.resume(id);
+            until(&mut st.soc, 5.0, |s| droid(s, id).whole() && s.works.jobs.iter().all(|j| !j.has(id))).expect("somebody does it");
+        }
+        let l = *droid(&st.soc, id).limb(Seat::ArmL).expect("an arm");
+        assert!(l.grade == best && l.same_make(&droid(&st.soc, id).head) && l.first == 0 && l.off == 0 && droid(&st.soc, id).on);
+        assert!(st.soc.p(id).memory.iter().any(|m| m.act == Deed::Healed && m.by == PLAYER));
+        in_order(&st.soc);
+        // ---- and one for whom there is only a body to be had, to begin with
+        st.soc.comes_off(id, 0, Leave::Papers, Seat::Torso).expect("a body");
+        assert_eq!(droid(&st.soc, id).lacks().collect::<Vec<_>>(), [Seat::Torso]);
+        assert!(st.to_be_made(Which::Fitted(id, Seat::Torso)).is_some_and(|l| l.seat == Seat::Torso && l.broken()) && st.to_be_made(Which::Fitted(id, Seat::ArmL)).is_none());
     }
 
     /// Where there is no works there is somebody with a soldering iron, for the player as for anybody: one goes up to them with an arm in one's bag,

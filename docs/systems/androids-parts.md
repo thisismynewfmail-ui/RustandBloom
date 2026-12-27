@@ -75,7 +75,12 @@ others somebody says that it will not be long. In sight (`at_the_works`, `fittin
 
 How well it is done is the house's: `bench_of` has the best grade there is to be had, by how good a house it is and who works there. Without
 a fitter there is none. In a street that has no works there may be somebody who does it for six tenths of the money (`rough`): it
-holds, there is solder down the side, and it is half way back again before it has left the bench.
+holds, there is solder down the side, and it is half way back again before it has left the bench. For the player that is a matter of
+asking them (`mends_for_one`): whoever stands at such a bench, wherever in the world, and one has a part with one, or somebody.
+
+**What is not there** can be made: one of its own make, from the frame up, for what it costs to have a broken one made good (`one_like_it`; the
+machines at a works find the gap as well as the parts, `OnBench::there`). In a good house whatever does not go with the rest is changed for one
+that does, whether she had got used to it or not; and one that is its own may go and have it done for itself.
 
 **A new one** is somebody from the first quarter of an hour. The head is made first and woken early, for somebody has to say
 whether it can feel its hands; then the body, then one limb after another. The first face it sees is the fitter's. If somebody has paid

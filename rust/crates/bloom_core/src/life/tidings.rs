@@ -237,6 +237,9 @@ impl Stage {
             // (with a lead in its side; or with its face to a wall, and no lead)
             return if a.is_none_or(|a| a.tend.fed) { "on the lead" } else { "looking for a socket" }.into();
         }
+        if e.goal == super::mind::Goal::Refit {
+            return if p.made() { "waiting to be seen to" } else { "seeing about a part" }.into();
+        }
         let what = doing(e.goal);
         if what == Doing::Sleeping && e.lot.is_none() {
             return "sleeping rough".into();

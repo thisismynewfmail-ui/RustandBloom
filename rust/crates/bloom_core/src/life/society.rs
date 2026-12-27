@@ -2899,7 +2899,7 @@ impl Society {
         let Some(e) = &self.errands[id as usize] else { return p.doing.text().into() };
         let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) && !f.name.starts_with("the ") { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());
         let going = self.clock.t < e.arrive;
-        let what = if going { e.goal.text() } else if e.goal == Goal::Charge { "on the lead" } else { doing(e.goal).text() };
+        let what = if going { e.goal.text() } else { match e.goal { Goal::Charge => "on the lead", Goal::Refit if p.made() => "waiting to be seen to", Goal::Refit => "seeing about a part", g => doing(g).text() } };
         let at = if self.is_home(id, e.lot) { " at home".to_string() } else { place.map_or(String::new(), |n| format!(" at {n}")) };
         let who = if e.with > 1 { format!(" with {}", self.p(e.with).given) } else { String::new() };
         format!("{}{what}{at}{who}: {}", if going { "on the way to " } else { "" }, e.why)

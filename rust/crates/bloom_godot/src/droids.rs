@@ -755,7 +755,13 @@ impl BloomWorld {
                 .map(|o| {
                     let mend: VarArray = bench.map_or(vec![], |b| b.comes_to(&o.limb)).into_iter().map(|(g, b)| vdict! { "to" => g as i64, "coins" => b.coins, "hours" => b.hours }.to_variant()).collect();
                     let (id, seat, slot) = match o.which { Which::Slot(i) => (0, String::new(), i as i64), Which::Fitted(id, s) => (id as i64, seat_name(s), -1) };
-                    vdict! { "part" => &part_dict(Lump::from(o.limb)), "whose" => o.whose.as_str(), "id" => id, "seat" => seat.as_str(), "slot" => slot, "mend" => &mend }.to_variant()
+                    let mut part = part_dict(Lump::from(o.limb));
+                    if !o.there {
+                        // (there is none. This is what would have to be made)
+                        part.set("grade_name", "not there");
+                        part.set("plain", format!("new {}", o.limb.plain()).as_str());
+                    }
+                    vdict! { "part" => &part, "there" => o.there, "whose" => o.whose.as_str(), "id" => id, "seat" => seat.as_str(), "slot" => slot, "mend" => &mend }.to_variant()
                 })
                 .collect();
             let mut d = house(st, l).unwrap_or_default();

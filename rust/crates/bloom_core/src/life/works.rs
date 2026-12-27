@@ -45,6 +45,8 @@ pub struct OnBench {
     pub limb: Limb,
     /// "in the bag", or on whom
     pub whose: String,
+    /// or is that the place where there is none, and one could be made for it?
+    pub there: bool,
 }
 /// What something costs, in coins and in hours.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -527,12 +529,18 @@ impl Society {
             let own = d.owner != 0 && d.owner == u.by;
             let by = if hand == u.by || own || u.what != Change::Lost { u.by } else { 0 };
             if still {
-                let how = if u.what == Change::Lost && !own { Leave::Force } else { Leave::Papers };
+                // (a thief leaves a hole. Whoever is at a bench because it went there has something else in the place of it)
+                let filled = self.p(u.id).droid.as_ref().is_some_and(|d| d.has(u.at));
+                let how = if filled && self.asked_for_it(u.id, by) { Leave::Trust } else if u.what == Change::Lost && !own { Leave::Force } else { Leave::Papers };
                 self.felt(u.id, by, how, u.what, u.at, &u.limb, u.own, u.what == Change::Fitted);
             }
         }
     }
 
+    /// Were those the hands of somebody at a bench, to which it went by itself, being its own?
+    fn asked_for_it(&self, id: Id, by: Id) -> bool {
+        by == id || by != 0 && self.p(id).droid.as_ref().is_some_and(|d| !d.owned()) && self.p(by).post.is_some_and(|w| self.bench_of((w.town, w.lot)).is_some())
+    }
     /// Is there something on this one that was once on that one?
     pub(super) fn mine_on(&self, me: Id, them: Id) -> Option<(Seat, Limb)> {
         let (a, b) = (self.p(me).droid.as_deref()?, self.p(them).droid.as_deref()?);
@@ -597,6 +605,11 @@ impl Society {
     pub(super) fn goes_on(&mut self, id: Id, by: Id, how: Leave, at: Seat, l: Lump) -> Result<(), (Lump, String)> {
         let Some(d) = self.people[id as usize].droid.as_deref_mut() else { return Err((l, "It would not hold.".into())) };
         d.fit(l, at).map_err(|w| (l, w.text().to_string()))?;
+        if at == Seat::Torso {
+            // (whatever it sat in, or stood on, it is not only a head any more)
+            self.people[id as usize].perch = None;
+        }
+        let d = self.people[id as usize].droid.as_deref().expect("it was a moment ago");
         let own = d.own[at.i() - 1];
         // (has it been without for long enough to have missed it?)
         let empty = d.past.iter().rev().find(|p| p.what == Change::Lost && p.seat == Some(at)).is_none_or(|p| self.clock.t - p.when > HOUR);

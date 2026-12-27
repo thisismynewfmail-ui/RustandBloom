@@ -21,7 +21,7 @@ use super::trade::civic;
 use super::works::{daily, hands_of, Bill, Leave, Place, GIVES};
 use crate::anim::clip::Act;
 use crate::civ::arch::*;
-use crate::droid::{book, Berth, Change, Droid, Lump, Past, Seat};
+use crate::droid::{book, Berth, Change, Droid, Limb, Lump, Past, Seat};
 use crate::rng::Rng;
 use crate::time::DAY;
 use glam::Vec3;
@@ -162,6 +162,8 @@ impl Society {
         let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
             Aim::Mend => self.bench_for(w.whom, w.coins),
+            // (a house that can afford it has what goes with the rest, and if there is none it is made)
+            Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
             // (what can stand in a window again goes to the works. They give no more for it, but one need not look)
             Aim::Sell if self.p(w.whom).droid.as_ref().is_some_and(|d| d.health() > 0.62) => self.house_in(town, true).or_else(|| self.house_in(town, false)),
@@ -282,7 +284,16 @@ impl Society {
         let of = self.purse(w.whom);
         let spare = self.spare(of);
         let q = self.p(w.whom);
-        let (_, x, price) = self.best_buy(&[l], q.droid.as_deref()?, at, spare, q.class())?;
+        let d = q.droid.as_deref()?;
+        let bench = self.bench_of(l).filter(|b| !b.rough && q.class() >= 3);
+        let hangs = self.best_buy(&[l], d, at, spare, q.class()).map(|b| (b.1, b.2));
+        let goes = |b: &(Lump, f32)| b.0.limb.same_make(&d.head) && b.0.limb.grade >= 4;
+        // in a good house nothing is put on that does not go with the rest. If there is none of that sort on the pegs, one is made
+        let cast = || bench.and_then(|b| { let l = self.one_like_it(w.whom, at)?; let (coins, hours) = l.mending(b.best); (coins <= spare).then(|| (Lump::from(Limb { grade: b.best, ..l }), coins, hours)) });
+        let (x, price, hours, stock) = match hangs {
+            Some(b) if bench.is_none() || goes(&b) => (b.0, b.1, 0.6, true),
+            _ => match cast() { Some((x, coins, hours)) => (x, coins, hours + 0.6, false), None => { let b = hangs?; (b.0, b.1, 0.6, true) } },
+        };
         let own = hands_of(self.p(w.whom), Some(at)) > 0 && at != Seat::Torso;
         let fitter = self.bench_of(l).is_some();
         // by whoever has a hand free: they themselves, or whoever has brought them, or somebody who works there and has nothing better to do
@@ -290,10 +301,12 @@ impl Society {
         let by = if own { Some(w.whom) } else if boss != w.whom && hands_of(self.p(boss), None) == 2 { Some(boss) } else { self.fitters(l).into_iter().next() };
         let by = by.or(fitter.then_some(0))?;
         self.pays(of, l, price);
-        self.out_of_stock(l, &x);
+        if stock {
+            self.out_of_stock(l, &x);
+        }
         let what = format!("a {}", x.limb.plain());
         if fitter {
-            self.book_in(l, self.on_whose_account(w.whom), Held::On(w.whom, at), Ask::Fit(x), Bill { coins: price, hours: 0.6 });
+            self.book_in(l, self.on_whose_account(w.whom), Held::On(w.whom, at), Ask::Fit(x), Bill { coins: price, hours });
         } else {
             // there and then, against the wall
             let how = if by == w.whom { Leave::Own } else if by == boss { Leave::Papers } else { Leave::Trust };
@@ -533,6 +546,18 @@ impl Society {
                 } else if can && r.chance(0.10 + 0.16 * care) {
                     want(self, goer, Aim::Fill, Some(s), 0.85, price);
                 }
+                return;
+            }
+        }
+        // ---- something on it is not what it was made with. In a good house that is seen from across the room; and one that is its own, and has
+        // never got used to it, has thought of it every night
+        let d = self.p(id).droid.as_deref().expect("it was made");
+        let odd = Seat::LIMBS.into_iter().filter(|s| d.limb(*s).is_some_and(|l| !l.same_make(&d.head))).min_by(|a, b| d.own[a.i() - 1].total_cmp(&d.own[b.i() - 1]));
+        if let Some(s) = odd {
+            let much = if free { if d.own[s.i() - 1] < 0.45 && self.p(id).class() >= 3 { 0.10 } else { 0.0 } } else if owner != 0 && means >= 3.0 { 0.035 * (means - 2.0) } else { 0.0 };
+            let coins = self.one_like_it(id, s).map_or(f32::MAX, |l| l.mending(5).0);
+            if much > 0.0 && coins < spare * 0.8 && self.house_in(self.p(id).town, true).is_some() && r.chance(much) {
+                want(self, if free { id } else { goer }, Aim::Fill, Some(s), 0.8, coins);
                 return;
             }
         }
@@ -895,7 +920,7 @@ mod tests {
     use super::super::made::tests::{everyone, in_order};
     use super::super::made::Draft;
     use super::*;
-    use crate::droid::{Class, Limb};
+    use crate::droid::Class;
 
     fn droid(s: &Society, id: Id) -> &Droid {
         s.p(id).droid.as_deref().expect("somebody who was made")
@@ -1104,6 +1129,41 @@ mod tests {
         s.wake(id, owner);
         s.finds_out();
         assert!(s.p(id).memory.iter().any(|m| m.act == Deed::Unlimbed && m.by == 0));
+        in_order(&s);
+    }
+
+    /// In a good house everything is to match. She has had somebody else's arm for a year and does not look at it any more; it is a builder's, and there
+    /// are guests. One is made for her.
+    #[test]
+    fn in_a_good_house_everything_matches() {
+        let (mut s, w, _) = both();
+        s.lots.get_mut(&w).expect("the works").coins += 2000.0;
+        let owner = someone(&s, w.0, |_| true);
+        (s.p_mut(owner).coins, s.p_mut(owner).house) = (6000.0, Some(4));
+        let id = made(&mut s, w.0, Class::Nandroid, owner);
+        s.p_mut(id).house = Some(4);
+        s.comes_off(id, 0, Leave::Own, Seat::ArmR).expect("an arm");
+        s.goes_on(id, 0, Leave::Own, Seat::ArmR, Lump::from(Limb { first: 77, ..Limb::new(Class::Labor, 0, Seat::ArmR, 5) })).map_err(|e| e.1).expect("anything fits");
+        s.p_mut(id).droid.as_mut().expect("made").own[2] = 0.9;
+        let mut nights = 0;
+        while s.works.wants.is_empty() && nights < 200 {
+            s.clock.t += DAY;
+            nights += 1;
+            s.thinks_of(id);
+        }
+        let (who, want) = s.works.wants.iter().next().map(|(k, v)| (*k, *v)).expect("somebody has noticed");
+        assert!(want.aim == Aim::Fill && want.whom == id && want.seat == Some(Seat::ArmR), "{want:?} after {nights} nights");
+        assert_eq!(s.where_about_parts(who).map(|q| q.0), Some(w));
+        let all = money(&s);
+        let d = s.about_a_part(who, Some(w)).expect("they make it");
+        assert!(d.bill > 20.0 && (money(&s) - all).abs() < 0.1);
+        let j = s.works.jobs.iter().find(|j| j.has(id)).expect("a ticket").clone();
+        assert!(matches!(&j.ask, Ask::Fit(x) if x.limb.same_make(&droid(&s, id).head) && x.limb.grade == s.bench_of(w).expect("a bench").best && x.limb.first == 0), "{:?}", j.ask);
+        let at = s.entry(w);
+        s.put_android(id, Berth::Free, at);
+        until(&mut s, 5.0, |s| s.works.jobs.iter().all(|j| !j.has(id))).expect("somebody does it");
+        let d = droid(&s, id);
+        assert!(d.on && d.all().all(|(_, l)| l.same_make(&d.head)) && s.p(id).memory.iter().any(|m| m.act == Deed::Unlimbed && m.by == owner), "she knows whose idea it was");
         in_order(&s);
     }
 
