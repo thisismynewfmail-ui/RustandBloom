@@ -62,7 +62,7 @@ round an eye instead of round a chest (`View`).
 low the hips go, and for a blow which foot steps into it and how far the hips go with it. Whoever has never held one stands like somebody waiting for a coach.
 
 Through a glass one sees with `Piece::glass`, how much nearer that makes things; the hands are out of the picture meanwhile and `godot/scripts/ui/eyeglass.gd` draws what its
-maker has scratched on it. A whip is carried in a coil and unrolls when it is swung (`rolled`, `Piece::lash`); trinkets, tags and bells hang from `Bone::Charm` and are always a
+maker has scratched on it. Somebody who sees themselves from behind (F5) looks out of their own eye for as long as it is at the glass. A whip is carried in a coil and unrolls when it is swung (`rolled`, `Piece::lash`); trinkets, tags and bells hang from `Bone::Charm` and are always a
 little late. What is on its way from the belt to the weapon is in the hand (`Cargo`), and looks like what it is (`bloom_arms/src/ammo.rs`).
 
 What somebody carries and does not hold hangs on them for all to see (`stage::slung`, `anim/wield.rs` `stowed`).
