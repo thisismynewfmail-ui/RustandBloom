@@ -794,16 +794,18 @@ pub fn bone_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
     file(b);
 }
 
-/// Rings of gold with a blue one beside each, over whatever keeps the hand from slipping.
+/// Gold at both ends of it, thin rings of blue between, and under them whatever keeps the hand from slipping.
 pub fn banded_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [a, z, _] = s.crown;
-    let n = 3 + (k.whim[1] * 1.9) as i32;
+    let n = 2 + (k.whim[1] * 1.9) as i32;
     sleeve(b, s, k, a, z, 0.45, l.wrap);
-    for i in 0..n {
-        let q = a + (z + 2.0 - a) * i as f32 / (n - 1) as f32;
+    for q in [a, z + 1.1] {
         sleeve(b, s, k, q, q - 1.1, 0.95, l.metal);
-        sleeve(b, s, k, q - 1.05, q - 2.0, 0.75, l.trim);
+    }
+    for i in 1..=n {
+        let q = a - 0.7 + (z - a + 1.4) * i as f32 / (n + 1) as f32;
+        sleeve(b, s, k, q + 0.45, q - 0.45, 0.8, l.trim);
     }
     file(b);
 }
@@ -999,7 +1001,7 @@ pub fn winged_guard(b: &mut Bench, s: &mut Seat, _: &Spec) {
     b.cube([0.0, 0.0, z], [2.6, 3.4, 1.6], l.metal);
     b.gem(1.3, 0.0, z, 2.2, 0.5, l.accent);
     for q in [0.0, 180.0] {
-        b.turned([0.0, 0.0, z], [0.0, 0.0, q], |b| forge(b, [0.0, 7.0, z + 1.5], 0.7, l.metal, &["..*", ".*b", ".*b", "*bb", "*bb", "*@@"]));
+        b.turned([0.0, 0.0, z], [0.0, 0.0, q], |b| forge(b, [0.0, 7.0, z + 1.5], 0.7, l.metal, &["..*", ".*c", ".*c", "*cc", "*cc", "*@@"]));
     }
     file(b);
 }
@@ -1194,7 +1196,7 @@ pub fn sun_pommel(b: &mut Bench, s: &mut Seat, _: &Spec) {
     let l = b.look;
     let z = s.tail[0];
     b.cube([0.0, 0.0, z + 0.3], [2.4, 2.8, 1.0], l.metal);
-    b.turned([0.0, 0.0, z + 2.4], [0.0, 0.0, 0.0], |b| forge(b, [0.0, 2.5, z + 4.6], 1.0, l.metal, &[".*@*.", "*bbb@", "@bvb*", "*bbb@", ".*@*."]));
+    b.turned([0.0, 0.0, z + 2.4], [0.0, 0.0, 0.0], |b| forge(b, [0.0, 2.5, z + 4.6], 1.0, l.metal, &[".*@*.", "*ccc@", "@cvc*", "*ccc@", ".*@*."]));
     s.tail[0] = z + 4.2;
     file(b);
 }
@@ -2108,7 +2110,7 @@ pub fn ray_crest(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.port[2] + 2.6;
     let y = s.port[1] - 0.6;
-    let rows: &[&str] = if k.whim[1] < 0.5 { &["-...-...-", ".-..-..-.", "..*.*.*..", "..*bvb*..", ".*@@@@@*."] } else { &["....-....", ".-..*..-.", "..*.*.*..", "-.*b*b*.-", ".*@@@@@*."] };
+    let rows: &[&str] = if k.whim[1] < 0.5 { &["-...-...-", ".-..-..-.", "..*.*.*..", "..*cvc*..", ".*@@@@@*."] } else { &["....-....", ".-..*..-.", "..*.*.*..", "-.*c*c*.-", ".*@@@@@*."] };
     // (a hair to one side, or its thin parts and the blade's would lie in each other)
     forge(b, [0.2, y + 5.0, z], 0.8, l.metal, rows);
     file(b);
@@ -2559,9 +2561,9 @@ pub fn written_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
             let (n, x) = ((u - 1) as usize / 10, (u - 1) as usize % 10);
             for v in 0..t.h.min(3) {
                 if x == 9 {
-                    t.put(u, v, l.accent.at(3 - v));
+                    t.put(u, v, l.trim.at(3 - v));
                 } else if x % 3 < 2 && SIGNS[(n * 3 + x / 3 * 5 + shift) % 6][v as usize].as_bytes()[x % 3] == b'#' {
-                    t.put(u, v, l.trim.at(2 - v / 2));
+                    t.put(u, v, l.metal.at(1 - v / 2));
                 }
             }
         }
@@ -3085,21 +3087,19 @@ pub fn engine_piston(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// The sun on a stick, with its rays.
 pub fn sun_disc(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let n = 13;
-    let rays = if k.whim[2] < 0.5 { 8.0 } else { 12.0 };
-    let disc = round(n, |d, a| {
-        let ray = (a * rays + 0.25).rem_euclid(1.0) < 0.5;
-        if d > 1.02 || d > 0.80 && !ray { '.' } else if d > 0.80 { '-' } else if d > 0.62 { '*' } else if d > 0.44 { 'b' } else if d > 0.22 { '@' } else { 'v' }
-    });
-    let rows: Vec<&str> = disc.iter().map(|r| r.as_str()).collect();
-    let z = s.nose + 1.4;
+    let rows: &[&str] = if k.whim[2] < 0.5 {
+        &["......-......", ".-....-....-.", "..-.*****.-..", "...*ccccc*...", "..*c@@@@@c*..", "..*c@@@@@c*..", "--*c@@@@@c*--", "..*c@@@@@c*..", "..*c@@@@@c*..", "...*ccccc*...", "..-.*****.-..", ".-....-....-.", "......-......"]
+    } else {
+        &["...-..-..-...", "...-..-..-...", "....*****....", "--.*ccccc*.--", "..*c@@@@@c*..", "..*c@@@@@c*..", "--*c@@@@@c*--", "..*c@@@@@c*..", "..*c@@@@@c*..", "--.*ccccc*.--", "....*****....", "...-..-..-...", "...-..-..-..."]
+    };
+    let (z, n) = (s.nose + 1.4, 13);
     let m = n as f32 * 0.5;
     b.bar([0.0, 0.0], 3.2, z + 1.4, z - 1.4, l.metal);
     b.bar([0.0, 0.0], 2.6, z - 1.3, z - 2.4, l.trim);
-    forge(b, [0.0, m, z - 1.0], 1.3, l.metal, &rows);
-    // and a smaller one across it, so that it is a sun from the side as well
-    b.gem(0.7, 0.0, z - 1.0 - m, 2.6, 0.6, l.accent);
-    b.turned([0.0, 0.0, z - 1.0 - m], [0.0, 0.0, 90.0], |b| forge(b, [0.0, 3.5, z - 1.0 - m + 3.5], 0.8, l.metal, &["..-*-..", ".*@@@*.", "-@...@-", "*@...@*", "-@...@-", ".*@@@*.", "..-*-.."]));
+    forge(b, [0.0, m, z - 1.0], 1.3, l.metal, rows);
+    // it stands out in steps on either side, so that it is a sun for whoever holds it as well
+    b.cube([0.0, 0.0, z - 1.0 - m], [2.6, 5.0, 5.0], l.metal);
+    b.cube([0.0, 0.0, z - 1.0 - m], [3.9, 3.0, 3.0], l.accent);
     mace_done(b, s, z - 1.0, z - 1.0 - n as f32, 6.0);
     s.port = [0.0, 1.8, z + 3.0];
     file(b);
@@ -3736,7 +3736,7 @@ pub fn asp_spear(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = socket(b, s, l.metal);
     b.bar([0.0, 0.0], 3.0, z + 0.4, z - 1.6, l.trim);
     for q in [0.0, 180.0] {
-        b.turned([0.0; 3], [0.0, 0.0, q], |b| forge(b, [0.0, 6.6, z + 1.4], 1.1, l.metal, &[".@@@..", "@@@v@-", "@bb@..", "@bb@..", ".@bb..", "@@@...", "@@...."]));
+        b.turned([0.0; 3], [0.0, 0.0, q], |b| forge(b, [0.0, 6.6, z + 1.4], 1.1, l.metal, &[".@@@..", "@@@v@-", "@cc@..", "@cc@..", ".@cc..", "@@@...", "@@...."]));
     }
     let n = 14 + (k.whim[2] * 3.0) as i32;
     let end = blade(b, z - 1.0, n, 0.9, l.blade, Ground::Fuller, |u| {

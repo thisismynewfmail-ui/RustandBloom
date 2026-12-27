@@ -22,8 +22,8 @@ mats! {
     /// blue glaze, as on hippopotamuses
     FAIENCE "blue glaze" [0x0C4654, 0x12606E, 0x1A7C87, 0x2A989E, 0x4DB4B2, 0x86CFC3], fall(0.65), grain(0.5), clump(2.2), edge(0.6), sheen(0.7);
     /// the night sky, dug up
-    NIGHT_STONE "blue stone" [0x101A4C, 0x17286A, 0x1F3888, 0x2C4CA3, 0x4365B7, 0x6785C8], fall(0.6), grain(0.6), clump(2.0), fleck((0x4A3C9A, 0.12)), sheen(0.45);
-    ALABASTER "alabaster" [0xAF9F80, 0xC1B294, 0xD1C4A9, 0xE0D5BE, 0xEDE5D3, 0xF8F3E7], fall(0.45), grain(0.5), clump(2.4), fleck((0xDCBE92, 0.12)), sheen(0.35);
+    NIGHT_STONE "blue stone" [0x101A4C, 0x17286A, 0x1F3888, 0x2C4CA3, 0x4365B7, 0x6785C8], fall(0.6), grain(0.6), clump(2.0), fleck((0x3444A8, 0.12)), sheen(0.45);
+    ALABASTER "alabaster" [0xAF9F80, 0xC1B294, 0xD1C4A9, 0xE0D5BE, 0xEDE5D3, 0xF8F3E7], fall(0.45), grain(0.5), clump(2.4), fleck((0xDACBA6, 0.12)), sheen(0.35);
     CARNELIAN "red stone" [0x54140E, 0x751D12, 0x972A18, 0xB63C20, 0xCE5830, 0xDF7C50], fall(0.6), grain(0.5), edge(0.6), sheen(0.6);
     /// black wood from up the river; it sinks
     KINGS_EBONY "king's ebony" [0x15131A, 0x1F1C25, 0x2A2731, 0x36323E, 0x44404C, 0x54505C], fall(0.5), belly(1.2), weave(Weave::Grain), sheen(0.35);
@@ -87,22 +87,17 @@ fn fissures(k: &Skin, q: &Spot) -> Ink {
     if q.luck(nth, 9) < 0.2 { return LEAVE }
     if x.rem_euclid(n) == 0 { ONE } else if x.rem_euclid(n) == 1 && q.luck(q.t, nth) < 0.3 { TWO } else { LEAVE }
 }
-/// Barbs of a feather, both ways from the quill, pointing where it flies.
-fn barbs(k: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::End) || q.w < 5 {
+/// Feathers, laid like tiles along whatever is large enough: a light quill, a coloured tip.
+fn feathers(_: &Skin, q: &Spot) -> Ink {
+    if q.h < 5 || q.w < 6 || matches!(q.way, Facing::End | Facing::Under) {
         return LEAVE;
     }
-    let off = ((q.v as f32 - (q.h - 1) as f32 * 0.5).abs() + 0.5) as i32;
-    if q.h > 4 && off == 0 { TWO } else { one((q.s - off).rem_euclid(k.gap as i32 + 1) == 0) }
+    let row = q.v.div_euclid(3);
+    match ((q.u + (row & 1) * 3).rem_euclid(6), q.v.rem_euclid(3)) { (4, 0 | 2) | (5, 1) => ONE, (0..=3, 1) => Ink(0, 1), (_, 2) => Ink(0, -1), _ => LEAVE }
 }
-/// Reeds along the water: stalks from the foot of every face, no two next to one another as high, and a bud on the high ones.
-fn reeds(_: &Skin, q: &Spot) -> Ink {
-    if !matches!(q.way, Facing::Side | Facing::Upper | Facing::Lower) || q.h < 3 || q.w < 6 {
-        return LEAVE;
-    }
-    let high = match q.s.rem_euclid(6) { 0 => 0.85, 2 => 0.5, 4 => 0.7, _ => return LEAVE };
-    let top = q.h - (q.h as f32 * high).round() as i32;
-    if q.v == top && high > 0.6 { TWO } else { one(q.v >= top) }
+/// Which of its other colours shows best on the wood.
+fn on_wood(l: &Look) -> Mat {
+    [l.metal, l.trim, l.accent].into_iter().max_by(|a, b| a.apart(&l.wood).total_cmp(&b.apart(&l.wood))).unwrap_or(l.trim)
 }
 /// Water, as it has always been written: up and down, up and down. A second line of it where there is depth enough.
 fn water(k: &Skin, q: &Spot) -> Ink {
@@ -135,7 +130,7 @@ fn coffer(_: &Skin, q: &Spot) -> Ink {
 fn stars(_: &Skin, q: &Spot) -> Ink {
     let x = q.s;
     if q.h < 5 || matches!(q.way, Facing::Top | Facing::Under) {
-        return one(q.v == q.h / 2 && x.rem_euclid(5) == 0 && !matches!(q.way, Facing::End));
+        return one(q.w > 9 && q.v == q.h / 2 && x.rem_euclid(6) == 0 && !matches!(q.way, Facing::End));
     }
     let (row, y) = (q.v / 4, q.v % 4);
     let x = (x + (row & 1) * 3).rem_euclid(6);
@@ -148,8 +143,8 @@ const LOTUS: &[&str] = &[
     ".111...222.",
     "..1.....1..",
     "",
-    "1.1..2.",
-    ".1...1.",
+    "1.1",
+    ".1.",
 ];
 const KEY: &[&str] = &[
     "1111..",
@@ -166,8 +161,8 @@ const EYES: &[&str] = &[
     ".1111..",
     ".1..1..",
     "",
-    "11.",
-    "2..",
+    ".11.",
+    "1221",
 ];
 const BEADS: &[&str] = &["11.22."];
 const SIGNS: &[&str] = &[
@@ -195,10 +190,10 @@ const SMALL_SIGNS: &[&str] = &["1.1", "111", "11.", ".11", "111", ".1.", "1..", 
 
 const EYE: &[&str] = &[
     "..bbbbb..",
-    ".b#####b.",
-    "b##wv##bb",
-    ".b#vv#b..",
-    "..bbbb...",
+    ".b55##5b.",
+    "b555##55b",
+    ".b55##5b.",
+    "..bbbbb..",
     "..b..b...",
     ".bb...bb.",
 ];
@@ -268,19 +263,19 @@ const LILY: &[&str] = &[
 
 pub const COAT: Coat = Coat {
     book: &[
-        Page { name: "lotus and bud", weight: 1.3, least: 1, skin: |l, _| Skin::new(row, l.trim, l.accent).rows(LOTUS).gap(1.0).over(METAL | WOOD) },
-        Page { name: "stepped key", weight: 1.2, least: 0, skin: |l, _| Skin::new(row, l.trim, l.trim).rows(KEY).over(METAL | WOOD) },
-        Page { name: "eyes in a row", weight: 0.8, least: 2, skin: |l, _| Skin::new(row, l.trim, l.accent).rows(EYES).gap(1.0).over(METAL | WOOD) },
-        Page { name: "a string of beads", weight: 1.3, least: 0, skin: |l, _| Skin::new(skin::frieze, l.trim, l.accent).rows(BEADS).over(METAL | WOOD | DARK) },
-        Page { name: "water", weight: 1.1, least: 0, skin: |l, d| Skin::new(water, l.trim, l.trim).at(d.range(0.3, 0.7)).over(METAL | WOOD) },
-        Page { name: "barbs", weight: 1.0, least: 1, skin: |l, d| Skin::new(barbs, l.trim, l.accent).gap(*d.pick(&[2.0, 3.0])).over(WOOD | METAL) },
-        Page { name: "reeds", weight: 0.9, least: 0, skin: |l, _| Skin::new(reeds, l.trim, l.accent).over(METAL | WOOD) },
-        Page { name: "letters", weight: 1.0, least: 2, skin: |l, _| Skin::new(letters, l.trim, l.trim).rows(SIGNS).size(4.0).gap(1.0).over(METAL | WOOD) },
-        Page { name: "the headcloth", weight: 0.9, least: 1, skin: |l, d| Skin::new(banded, l.trim, l.accent).size(4.0).gap(2.0).at(d.range(0.3, 0.6)).over(METAL | WOOD) },
-        Page { name: "gilt corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL | DARK | WOOD) },
-        Page { name: "rings to the end", weight: 1.0, least: 0, skin: |l, d| Skin::new(skin::stripes, l.trim, l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(WOOD | METAL) },
-        Page { name: "a snake along it", weight: 0.9, least: 2, skin: |l, _| Skin::new(skin::serpent, l.trim, l.trim).size(1.0).gap(8.0).over(METAL | WOOD) },
-        Page { name: "dipped by the river", weight: 0.7, least: 0, skin: |l, d| Skin::new(skin::halves, l.trim, l.accent).lean(d.range(-1.0, 1.0)).at(d.range(0.62, 0.78)).over(WOOD | METAL) },
+        Page { name: "lotus and bud", weight: 1.3, least: 1, skin: |l, _| Skin::new(row, on_wood(l), l.accent).rows(LOTUS).gap(1.0).over(WOOD) },
+        Page { name: "stepped key", weight: 1.2, least: 0, skin: |l, _| Skin::new(row, on_wood(l), l.trim).rows(KEY).over(WOOD) },
+        Page { name: "eyes in a row", weight: 0.8, least: 2, skin: |l, _| Skin::new(row, on_wood(l), l.accent).rows(EYES).gap(1.0).over(WOOD) },
+        Page { name: "a string of beads", weight: 1.2, least: 0, skin: |l, _| Skin::new(skin::frieze, on_wood(l), l.accent).rows(BEADS).over(WOOD) },
+        Page { name: "water", weight: 1.1, least: 0, skin: |l, d| Skin::new(water, on_wood(l), l.trim).at(d.range(0.3, 0.7)).over(WOOD) },
+        Page { name: "letters", weight: 1.0, least: 2, skin: |l, _| Skin::new(letters, on_wood(l), l.trim).rows(SIGNS).size(4.0).gap(1.0).over(WOOD) },
+        Page { name: "the headcloth", weight: 0.9, least: 1, skin: |l, d| Skin::new(banded, on_wood(l), l.accent).size(4.0).gap(2.0).at(d.range(0.3, 0.6)).over(WOOD) },
+        Page { name: "rings to the end", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::stripes, on_wood(l), l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(WOOD) },
+        Page { name: "one good line", weight: 1.2, least: 0, skin: |l, d| Skin::new(skin::line, l.trim, l.accent).size(1.0).gap(0.0).at(d.range(0.3, 0.7)).over(METAL | WOOD) },
+        Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL) },
+        Page { name: "feathers", weight: 0.9, least: 2, skin: |l, _| Skin::new(feathers, l.trim, l.accent).over(METAL) },
+        Page { name: "dipped in it", weight: 0.8, least: 1, skin: |l, d| Skin::new(skin::halves, l.trim, l.accent).lean(d.range(-1.0, 1.0)).at(d.range(0.62, 0.78)).over(WOOD | METAL) },
+        Page { name: "a bowl of stars", weight: 0.7, least: 3, skin: |l, _| Skin::new(stars, on_wood(l), on_wood(l)).over(WOOD) },
     ],
     marks: &[
         Stamp::drawn(EYE).weight(1.4), Stamp::drawn(SUN).weight(1.2), Stamp::drawn(SMALL_SUN).weight(1.4), Stamp::drawn(BEETLE).weight(1.2), Stamp::drawn(ASP), Stamp::drawn(FEATHER).weight(1.3),
@@ -329,7 +324,7 @@ pub fn eclipse(d: &mut Dice) -> Look {
 pub fn striped_headcloth(d: &mut Dice) -> Look {
     let n = *d.pick(&[2.0, 3.0]);
     let cloth = Skin::new(skin::stripes, NIGHT_STONE, NIGHT_STONE).size(n).gap(n).at(d.f()).over(METAL | WOOD);
-    Look { metal: SUN_GOLD, dark: LAMP_SOOT, trim: CARNELIAN.toned(1.08, 1.1), wood: SUN_GOLD.toned(0.96, 1.0), wrap: LINEN, blade: PALE_GOLD, accent: FAIENCE.toned(1.15, 1.1), glow: NOON, bare: SUN_GOLD, skin: [cloth, Skin::none()], ..BARE }
+    Look { metal: SUN_GOLD, dark: LAMP_SOOT, trim: NIGHT_STONE.toned(1.08, 1.0), wood: SUN_GOLD.toned(0.96, 1.0), wrap: LINEN, blade: PALE_GOLD, accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SUN_GOLD, skin: [cloth, Skin::none()], ..BARE }
 }
 /// A box for somebody's sandals, painted so that he finds them again.
 pub fn painted_coffer(d: &mut Dice) -> Look {
@@ -359,7 +354,7 @@ pub fn scarab(d: &mut Dice) -> Look {
 /// Nobody else may have it. There is a man who goes round and looks.
 pub fn the_kings_red(d: &mut Dice) -> Look {
     let red = CARNELIAN.turned(d.range(-6.0, 4.0)).toned(1.05, 1.1).weave(Weave::Glass);
-    Look { metal: red, dark: LAMP_SOOT, trim: SUN_GOLD, wood: KINGS_EBONY, wrap: ALABASTER.weave(Weave::Wrap).sheen(0.1), blade: SUN_GOLD.toned(1.05, 1.0), accent: ALABASTER, glow: NOON, bare: SUN_GOLD, ..BARE }
+    Look { metal: red, dark: LAMP_SOOT, trim: SUN_GOLD, wood: KINGS_EBONY, wrap: LINEN, blade: SUN_GOLD.toned(1.05, 1.0), accent: ALABASTER, glow: NOON, bare: SUN_GOLD, ..BARE }
 }
 /// Written on all over. It is a list of what is owed.
 pub fn papyrus_and_ink(d: &mut Dice) -> Look {
@@ -397,7 +392,7 @@ pub fn hennaed(d: &mut Dice) -> Look {
 /// Cut out of the same quarry as the obelisk, on the same day, from what was left.
 pub fn rose_granite(d: &mut Dice) -> Look {
     let stone = ROSE_GRANITE.turned(d.range(-10.0, 8.0));
-    Look { metal: stone, dark: LAMP_SOOT, trim: *d.pick(&[SUN_GOLD, PALE_GOLD]), wood: KINGS_EBONY.toned(1.0, 0.6), wrap: KINGS_EBONY.weave(Weave::Wrap), blade: PALE_GOLD, accent: FAIENCE.toned(1.1, 1.0), glow: NOON, bare: stone, ..BARE }
+    Look { metal: stone, dark: LAMP_SOOT, trim: SUN_GOLD, wood: KINGS_EBONY.toned(1.0, 0.6), wrap: *d.pick(&[KINGS_EBONY.weave(Weave::Wrap), LINEN]), blade: PALE_GOLD, accent: FAIENCE.toned(1.1, 1.0), glow: NOON, bare: stone, ..BARE }
 }
 /// White above, blue below, as every house in the village. It keeps off flies and tax collectors.
 pub fn village_whitewash(d: &mut Dice) -> Look {
