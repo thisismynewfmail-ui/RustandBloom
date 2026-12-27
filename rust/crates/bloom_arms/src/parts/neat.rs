@@ -233,7 +233,7 @@ fn counter(b: &mut Bench, x: f32, y: f32, z: f32, size: f32, value: u32, n: u32)
 }
 
 /// What it means does not have to be explained to anybody twice.
-const WARNING: &[&str] = &["....5....", "...444...", "...4#4...", "..44#44..", "..4##44..", ".44###44.", ".444##44.", "4444#4444", "333333333"];
+const WARNING: &[&str] = &["....4....", "...444...", "...4##...", "..4##44..", "..4###4..", ".444##44.", ".444#444.", "444#44444", "333333333"];
 
 /// A cover with teeth along its lower edge, over a bar.
 fn teeth(b: &mut Bench, wide: f32, y: [f32; 2], z: [f32; 2], cut: &str, loose: f32, rows: &[&str]) {
@@ -3268,7 +3268,7 @@ pub fn stickers(b: &mut Bench, s: &mut Seat, k: &Spec) {
         &[".XX.XX.", "X33X33X", "X34333X", ".X333X.", "..X3X..", "...X..."],
         &["...X...", "..X4X..", "XX444XX", "X44444X", ".X444X.", ".X4X4X.", ".XX.XX."],
         &["XXXXXXX", "X44444X", "X4#4#4X", "X44444X", "X4###4X", "XXXXXXX"],
-        &[".XXXXX.", "X33#33X", "X3##33X", "X33##3X", "X33#33X", ".XXXXX."],
+        &[".XXXXX.", "X333#3X", "X33##3X", "X3###3X", "X3##33X", "X3#333X", ".XXXXX."],
         &["XXXXXXXX", "X#X##X#X", "X#X##X#X", "XXXXXXXX"],
         &[".XXXX..X", "X3#33XX3", "X333333X", "X3333XX3", ".XXXX..X"],
     ];

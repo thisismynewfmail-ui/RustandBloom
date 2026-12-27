@@ -35,7 +35,7 @@ mats! {
     /// what machines that sell things are made of
     VENDING "vending white" [0x9DA6AC, 0xB1B9BE, 0xC4CBCE, 0xD6DBDC, 0xE6E9E8, 0xF4F5F2], fall(0.45), grain(0.4), edge(0.6), sheen(0.5);
     VENDING_RED "vending red" [0x6A1419, 0x861A1E, 0xA32324, 0xBD322D, 0xCF4A3E, 0xDE6B58], fall(0.5), grain(0.4), edge(0.5), sheen(0.45);
-    VENDING_BLUE "vending blue" [0x12336E, 0x19438A, 0x2355A4, 0x336ABA, 0x4C82CB, 0x6E9DDA], fall(0.5), grain(0.4), edge(0.5), sheen(0.45);
+    VENDING_BLUE "vending blue" [0x12336E, 0x19438A, 0x2355A4, 0x336ABA, 0x4C82CB, 0x6896D4], fall(0.5), grain(0.4), edge(0.5), sheen(0.45);
     SIGN_CHROME "sign-maker's chrome" [0x474E5A, 0x626B78, 0x808A96, 0xA1AAB3, 0xC4CBD0, 0xE8ECED], fall(0.75), grain(0.4), belly(1.2), sheen(0.95);
     /// the board, and the tube on it
     AUBERGINE "aubergine" [0x2B1430, 0x391B3F, 0x48244F, 0x582F60, 0x6A3D72, 0x7E4F86], fall(0.5), grain(0.5), belly(1.2), sheen(0.45);
@@ -45,7 +45,7 @@ mats! {
     INDIGO "night blue" [0x171C46, 0x1F265A, 0x29336F, 0x364284, 0x475498, 0x5C6AAB], grain(0.5), fall(0.45), belly(1.2), sheen(0.4);
     TEAL "arcade teal" [0x0F5F66, 0x16767D, 0x208C92, 0x35A2A6, 0x55B8B8, 0x7DCDCA], grain(0.5), fall(0.45), sheen(0.35);
     /// the light goes round corners in it
-    PIANO_BLACK "piano black" [0x121318, 0x1C1E25, 0x282B34, 0x363A45, 0x484D5A, 0x5E6472], fall(0.7), grain(0.3), belly(1.6), edge(1.0), sheen(0.5);
+    PIANO_BLACK "piano black" [0x121318, 0x1C1E25, 0x282B34, 0x363A45, 0x464B57, 0x5A5F6D], fall(0.7), grain(0.3), belly(1.6), edge(1.0), sheen(0.5);
     /// the gate at the end of the arcade, repainted every spring
     GATE_RED "gate red" [0x6B1310, 0x871A13, 0xA42519, 0xBE3622, 0xD14F34, 0xDF6F4F], fall(0.5), grain(0.4), belly(1.1), edge(0.6), sheen(0.45);
     GATE_GOLD "gate gold" [0x7E4E18, 0x9E6820, 0xBC842C, 0xD6A243, 0xE8BF69, 0xF5DA99], fall(0.7), grain(0.5), sheen(0.75);
@@ -53,7 +53,7 @@ mats! {
     CABINET_GREY "lead grey" [0x4A5058, 0x596069, 0x69717A, 0x7A828B, 0x8D959D, 0xA2A9AF], fall(0.35), grain(0.5), sheen(0.3);
     /// the dullest paint in the world, by the tankerful
     TRANSFORMER "transformer green" [0x3F5248, 0x4D6156, 0x5C7166, 0x6C8276, 0x7F9488, 0x95A89C], fall(0.35), grain(0.6), sheen(0.2);
-    EXPRESS_BLUE "express blue" [0x14306B, 0x1B4085, 0x25529F, 0x3566B5, 0x4C7DC7, 0x6A98D7], fall(0.4), grain(0.3), sheen(0.45);
+    EXPRESS_BLUE "express blue" [0x14306B, 0x1B4085, 0x25529F, 0x3566B5, 0x4C7DC7, 0x6493D2], fall(0.4), grain(0.3), sheen(0.45);
     KOI_ORANGE "koi orange" [0xA33A12, 0xBE4B16, 0xD55F1F, 0xE67831, 0xF0934E, 0xF7B078], fall(0.4), grain(0.4), sheen(0.45);
     /// beige that was chosen by a committee
     CAPSULE_BEIGE "capsule beige" [0x9A8468, 0xAD9779, 0xBEA98B, 0xCEBB9F, 0xDCCCB4, 0xE9DDCB], fall(0.35), grain(0.4), sheen(0.2);
@@ -377,7 +377,7 @@ pub fn white_thunder(d: &mut Dice) -> Look {
 /// Nearly black, and two tubes along it: one follows them home.
 pub fn midnight_alley(d: &mut Dice) -> Look {
     let (a, b) = if d.chance(0.5) { (NEON_PINK, NEON_CYAN) } else { (NEON_CYAN, NEON_PINK) };
-    Look { metal: PIANO_BLACK.toned(1.25, 1.3), dark: CABLE_BLACK.toned(0.7, 0.9), trim: TURNED_STEEL, wood: AUBERGINE.toned(1.35, 1.05), wrap: CABLE_BLACK, blade: SIGN_CHROME, accent: SIGN_PINK, glow: a, skin: [Skin::new(tubing, a, b).over(METAL), Skin::none()], ..BARE }
+    Look { metal: PIANO_BLACK.toned(1.32, 1.4), dark: CABLE_BLACK.toned(0.6, 0.6), trim: TURNED_STEEL, wood: AUBERGINE.toned(1.35, 1.05), wrap: CABLE_BLACK, blade: SIGN_CHROME, accent: SIGN_PINK, glow: a, skin: [Skin::new(tubing, a, b).over(METAL), Skin::none()], ..BARE }
 }
 /// Open at four in the morning.
 pub fn corner_shop(d: &mut Dice) -> Look {
