@@ -61,7 +61,7 @@ pub struct BloomWorld {
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
     pub grip: crate::powers::Grip,
-    marks: crate::marks::Marks,
+    pub(crate) marks: crate::marks::Marks,
     /// frames that words have been kept waiting
     pub late: u8,
     engine_t: f32,

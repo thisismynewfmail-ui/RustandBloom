@@ -27,7 +27,8 @@ type Key = (u16, u16, u16);
 #[derive(Default)]
 pub struct Marks {
     puffs: Option<(Gd<MultiMeshInstance3D>, Gd<MultiMesh>, Gd<ShaderMaterial>)>,
-    signs: FxHashMap<Key, Board>,
+    /// names over doors, and what each says
+    signs: FxHashMap<Key, (Board, String)>,
     /// what is written on bills, cards and walls: by the number each hangs there under
     words: FxHashMap<u32, (Board, String)>,
     /// what the boards by the doors say, for as long as one is near enough to read them
@@ -148,7 +149,7 @@ impl Marks {
         self.on_corners(cam, parent, land, st);
         // neon burns by itself, for as long as somebody is there to have it on; paint is only as bright as what falls on it
         let mut r = Reader::new(&st.store);
-        for (b, neon) in self.signs.iter_mut().map(|(k, b)| { let lit = b.lit && on.contains(&(k.0, k.1)); (b, lit) }).chain(self.hours.values_mut().chain(self.words.values_mut()).map(|b| (&mut b.0, false))).chain(self.plates.values_mut().flatten().map(|b| (b, false))) {
+        for (b, neon) in self.signs.iter_mut().map(|(k, (b, _))| { let lit = b.lit && on.contains(&(k.0, k.1)); (b, lit) }).chain(self.hours.values_mut().chain(self.words.values_mut()).map(|b| (&mut b.0, false))).chain(self.plates.values_mut().flatten().map(|b| (b, false))) {
             if neon {
                 b.node.set_modulate(b.ink);
                 continue;
@@ -380,9 +381,10 @@ impl Marks {
     fn name(&mut self, mut v: Vec<(f32, Key, Vec3, i32, String, u8, bool)>, parent: &mut Gd<Node3D>, store: &Store) {
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         v.truncate(28);
-        let here: rustc_hash::FxHashSet<Key> = v.iter().map(|x| x.1).collect();
-        self.signs.retain(|k, n| {
-            let stay = here.contains(k);
+        // (a business may have another name than it had yesterday)
+        let here: FxHashMap<Key, &str> = v.iter().map(|x| (x.1, x.4.as_str())).collect();
+        self.signs.retain(|k, (n, says)| {
+            let stay = here.get(k).is_some_and(|t| t == says);
             if !stay {
                 n.node.queue_free();
             }
@@ -428,7 +430,12 @@ impl Marks {
             let p = at + Vec3::Y * 0.5 - out * if hung == 0 { 0.47 } else if board == block::CLAD_BLACK { -0.03 } else { 0.30 };
             n.set_transform(Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw + std::f32::consts::PI), conv::v3(p)));
             parent.add_child(&n);
-            self.signs.insert(k, Board { node: n, ink: paint, lit, at: cell });
+            self.signs.insert(k, (Board { node: n, ink: paint, lit, at: cell }, name));
         }
+    }
+
+    /// What can be read over the doors just now: which door, and what is painted there.
+    pub fn fronts(&self) -> impl Iterator<Item = ((u16, u16), &str)> {
+        self.signs.iter().map(|(k, (_, says))| ((k.0, k.1), says.as_str()))
     }
 }

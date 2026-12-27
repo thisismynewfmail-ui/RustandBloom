@@ -68,9 +68,26 @@ impl Library {
     }
 }
 
+/// Words that do not go on a wall that children walk past, nor into anything they may pick up. (In the other half of the alphabet,
+/// so that nobody trips over them here; a star is for whatever begins like that.)
+const UNFIT: &str = "shpx* fuvg* phag* pbpxfhpx* cbea* cravf* intvan* qvyqb* juber* fyhg* frk frkl frkhny frkhnyyl ahqr ahqrf ahqvgl anxrq oebgury* encr encrq encrf encvat encvfg encvfgf rebgvp* betl betvrf obbo obbof gvgf phz wvmm nany nahf ovgpu* avttre* avttn* snttbg* xvxr xvxrf fcvp fcvpf genaal genaavrf ergneq ergneqf ergneqrq cnxv cnxvf tbbx tbbxf anmv* uvgyre* urvy fjnfgvxn*";
+
+/// Could it be read out to a child?
+pub fn decent(t: &str) -> bool {
+    let turned = |c: char| if c.is_ascii_lowercase() { ((c as u8 - b'a' + 13) % 26 + b'a') as char } else { c };
+    !t.to_lowercase().split(|c: char| !c.is_alphabetic()).filter(|w| w.len() > 2).any(|w| {
+        let w: String = w.chars().map(turned).collect();
+        UNFIT.split(' ').any(|u| u.strip_suffix('*').map_or(w == u, |stem| w.starts_with(stem)))
+    })
+}
+
 /// How long it may be, in words. Whoever had little to say need not say more.
 fn length(g: &Page) -> (usize, usize) {
     let (least, most) = match g.paper {
+        Paper::Scrawl => (1, 16),
+        Paper::Stone => (3, 45),
+        Paper::Board => (4, 45),
+        Paper::Plaque => (10, 80),
         Paper::Note => (8, 60),
         Paper::Poster => (12, 90),
         Paper::Recipe => (40, 170),
@@ -79,7 +96,9 @@ fn length(g: &Page) -> (usize, usize) {
         Paper::News => (90, 380),
         _ => (110, 480),
     };
-    (least.min(g.text.split_whitespace().count() * 3 / 4).max(4), most)
+    let has = g.text.split_whitespace().count();
+    // (what is cut or scratched is short, unless there was more to be said)
+    if g.paper.headed() { (least.min(has * 3 / 4).max(4), most) } else { (least.min(has * 3 / 4).max(1), most.max(has * 5 / 4)) }
 }
 
 /// What came back, looked over before anybody else sees it: or why it will not do.
@@ -90,6 +109,9 @@ pub fn judge(draft: &Page, r: &Reply, lib: &Library, k: Key) -> Result<Page, Str
     }
     let t = t.trim_start_matches("```").trim_end_matches("```").trim();
     let (a, b) = t.split_once('\n').unwrap_or(("", t));
+    // (what is cut in stone or scratched into a wall has no heading: and if one was given to it all the same, it goes)
+    let bare = |x: &str| x.trim().trim_matches(['#', '*', '"', ':', ' ']).to_lowercase();
+    let (a, b) = if draft.paper.headed() { (a, b) } else if draft.paper != Paper::Stone && bare(a) == bare(&draft.title) { ("", b) } else { ("", t) };
     let title: String = a.trim().trim_start_matches(['#', '*', ' ']).trim_start_matches("Title:").trim().trim_matches(['"', '*', '_', ' ', '#']).chars().take(90).collect();
     // *emphasis* and # headings are nobody's handwriting
     let mut text: String = b.trim().lines().map(|l| l.trim_end().trim_start_matches(['#', '>']).trim_start_matches("- ").to_string()).collect::<Vec<_>>().join("\n").replace("**", "").replace("__", "").replace('*', "");
@@ -97,6 +119,15 @@ pub fn judge(draft: &Page, r: &Reply, lib: &Library, k: Key) -> Result<Page, Str
         text = text.replace("\n\n\n", "\n\n");
     }
     let mut text = text.trim().to_string();
+    if !draft.paper.headed() {
+        text = text.trim_matches(['"', '“', '”']).trim().to_string();
+    }
+    if draft.paper == Paper::Scrawl {
+        text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.chars().count() > (draft.text.chars().count() * 5 / 4).max(96) {
+            return Err("it does not go on the wall".into());
+        }
+    }
     let words = |t: &str| t.split_whitespace().count();
     let (least, most) = length(draft);
     if r.cut || words(&text) > most * 3 / 2 {
@@ -116,6 +147,9 @@ pub fn judge(draft: &Page, r: &Reply, lib: &Library, k: Key) -> Result<Page, Str
     }
     if ["as an ai", "language model", "i can't help", "i cannot help", "i'm sorry, but", "i am sorry, but i can", "[insert", "{name}", "[name]"].iter().any(|x| low.contains(x)) {
         return Err("it would not".into());
+    }
+    if !decent(&low) {
+        return Err("not with children about".into());
     }
     if let Some(m) = draft.must.iter().find(|m| !m.trim().is_empty() && !low.contains(&m.trim().to_lowercase())) {
         return Err(format!("it left out {m}"));
@@ -144,7 +178,15 @@ impl Stage {
         let town = s.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map_or(0, |t| t.place);
         let c = s.land.history.places[town as usize].culture.min(8);
         let own = s.land.history.lore.people(c).map_or(String::new(), |x| x.brief());
-        format!("You are the hand of {}, of {}. {own}", if g.hand.is_empty() { "somebody who did not sign" } else { &g.hand }, PEOPLES[c as usize])
+        let hand = match g.paper {
+            _ if !g.hand.is_empty() => g.hand.as_str(),
+            Paper::Stone => "the mason who cuts the stones in the graveyard, and is paid by the letter",
+            Paper::Plaque => "a mason who cuts letters into walls for the council, for good",
+            Paper::Scrawl => "somebody who writes on walls after dark, and would rather not be asked",
+            Paper::Board => "the teacher, five minutes before the children come in",
+            _ => "somebody who did not sign",
+        };
+        format!("You are the hand of {hand}, of {}. {own}", PEOPLES[c as usize])
     }
 
     /// Have this said better, if there is anybody to ask and it has not been asked.
@@ -161,8 +203,9 @@ impl Stage {
             self.hand_of(g)
         );
         let must = if g.must.is_empty() { String::new() } else { format!(" These have to stand in it exactly as they are: {}.", g.must.join("; ")) };
+        let head = if g.paper.headed() { "First line: its title, and nothing else." } else { "Give only the words that stand there: no heading, no quotation marks, nothing about them." };
         let ask = format!(
-            "Here is the bare sense of {what}. Write it again as they would really have put it, in {least} to {most} words. First line: its title, and nothing else. Keep every name, number, date, place and direction that is in it, and claim nothing that goes against it.{must}{}\n\n{}\n{}",
+            "Here is the bare sense of {what}. Write it again as they would really have put it, in {least} to {most} words. {head} Keep every name, number, date, place and direction that is in it, and claim nothing that goes against it.{must}{}\n\n{}\n{}",
             if before.is_empty() { String::new() } else { format!(" Do not begin like any of these, which have been used: \"{}\".", before.join("\"; \"")) },
             g.title,
             g.text
@@ -329,8 +372,14 @@ impl Paper {
     fn kind(self) -> &'static str {
         match self {
             Paper::Letter => "a private letter that lies about", Paper::Diary => "a few days of a diary", Paper::Note => "a note pinned to a door", Paper::Poster => "a bill on a wall", Paper::News => "today's edition of a small-town newspaper", Paper::Recipe => "a recipe on a card",
-            Paper::Notebook => "an explorer's notebook, kept from day to day", Paper::Ship => "a ship's papers and log", Paper::Chart => "directions to something, and a drawn map", _ => "two or three pages of a book",
+            Paper::Notebook => "an explorer's notebook, kept from day to day", Paper::Ship => "a ship's papers and log", Paper::Chart => "directions to something, and a drawn map",
+            Paper::Stone => "what is cut on a gravestone, name and years first, and then a line or two", Paper::Plaque => "an inscription, cut into a wall for everybody", Paper::Scrawl => "something scrawled on a wall in the night, in soot or chalk", Paper::Board => "what is on the blackboard of a school",
+            _ => "two or three pages of a book",
         }
+    }
+    /// Does it have a title of its own, which whoever writes it may choose?
+    fn headed(self) -> bool {
+        !matches!(self, Paper::Stone | Paper::Plaque | Paper::Scrawl | Paper::Board)
     }
 }
 
@@ -367,6 +416,60 @@ mod tests {
         assert!(g.text.ends_with("say to you.") && g.text.split_whitespace().count() <= 262);
         let g = judge(&d, &Reply { cut: true, ..reply(&format!("{GOOD} And if you think that")) }, &Library::default(), k).expect("up to the last full stop");
         assert!(g.text.ends_with("made soup."), "{}", g.text);
+    }
+
+    /// What is cut in stone or scratched into a wall is only words, without a heading; names and years stay what they are, and
+    /// nothing goes up that could not be read out to a child.
+    #[test]
+    fn stones_and_walls() {
+        let of = |paper: Paper, title: &str, text: &str, must: &[&str]| Page { paper, title: title.into(), text: text.into(), must: must.iter().map(|m| m.to_string()).collect(), ..Default::default() };
+        let (lib, k) = (Library::default(), (5, 1));
+        let try_ = |d: &Page, t: &str| judge(d, &reply(t), &lib, k).map(|g| (g.title, g.text));
+        let stone = of(Paper::Stone, "Ada Weir", "Ada Weir\nBaker\n540 to 602\n\nShe counted the loaves.", &["Ada Weir", "540", "602"]);
+        assert_eq!(try_(&stone, "Ada Weir\nbaker\n540 to 602\n\nThe oven is still warm."), Ok(("Ada Weir".into(), "Ada Weir\nbaker\n540 to 602\n\nThe oven is still warm.".into())));
+        assert_eq!(try_(&stone, "Ada Weir, baker, from 540. The oven is still warm."), Err("it left out 602".into()));
+        assert_eq!(try_(&stone, "A baker. 540 to 602. The oven is still warm."), Err("it left out Ada Weir".into()), "her name is on it, and not only over it");
+        let wall = of(Paper::Scrawl, "On the wall", "Tam was here", &["Tam"]);
+        assert_eq!(try_(&wall, "\"TAM WAS HERE\nand left\""), Ok(("On the wall".into(), "TAM WAS HERE and left".into())));
+        assert_eq!(try_(&wall, "On the wall:\nTam. Twice."), Ok(("On the wall".into(), "Tam. Twice.".into())));
+        assert_eq!(try_(&wall, &format!("Tam {}", "and somebody else's brother ".repeat(5))), Err("it does not go on the wall".into()));
+        assert_eq!(try_(&wall, "Tam is naked"), Err("not with children about".into()));
+        let cut = of(Paper::Plaque, "Clover End", "Elsie Greenhalgh built Clover End in 362 for people who had been burned out elsewhere.", &["Clover End", "Elsie Greenhalgh", "362"]);
+        assert_eq!(try_(&cut, "# Clover End\n\nIn 362 Elsie Greenhalgh put up Clover End, for whoever came with soot on them.").map(|x| x.1), Ok("In 362 Elsie Greenhalgh put up Clover End, for whoever came with soot on them.".into()));
+        for t in ["Raccoon & Sons", "The Sexton's Rapeseed", "Cumin and Shiitake", "The Weathercock", "Titmouse Analysis"] {
+            assert!(decent(t), "{t}");
+        }
+        // ---- and they are asked for, with everything that has to stand in them
+        use crate::llm::brain::tests::{said, staged};
+        use crate::llm::wire::{tests::serve, Dial};
+        use crate::world::props::p;
+        let (url, heard) = serve(|_, _| said("Hm.", vec![]));
+        let (mut st, _) = staged(1);
+        st.brain.set(true, false, Dial { url, ..Default::default() });
+        let place = st.soc.land.history.places[0].clone();
+        let mut held = 0;
+        for (i, kind) in [p::TOMBSTONE, p::PLAQUE, p::SCRAWL, p::BLACKBOARD].into_iter().enumerate() {
+            for seed in 1..30u32 {
+                let q = Prop { id: 9, kind, pos: [place.x as f32, 70.0, place.z as f32], yaw: 0.0, culture: 0, tier: 1, seed: seed * 31 + i as u32, fill: 1.0, owner: 0 };
+                let g = st.fresh(&q);
+                assert!(g.must.iter().all(|m| g.text.to_lowercase().contains(&m.to_lowercase())), "{g:?}");
+                assert!(judge(&g, &reply(&g.text), &Library::default(), k).is_ok(), "what it says already would do: {g:?}");
+                held += (!g.must.is_empty()) as usize;
+                if seed < 3 {
+                    assert!(st.have_told((q.seed, kind), &g), "nobody is asked for {}", crate::world::props::DEFS[kind as usize].name);
+                }
+            }
+        }
+        assert!(held > 60, "{held} of 116 have a name or a year in them");
+        let from = Instant::now();
+        while heard.lock().expect("log").len() < 8 && from.elapsed().as_secs() < 8 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let h: Vec<String> = heard.lock().expect("log").iter().map(|x| x.1.to_string()).collect();
+        for x in ["what is cut on a gravestone", "an inscription, cut into a wall", "something scrawled on a wall", "the blackboard of a school"] {
+            assert!(h.iter().any(|b| b.contains(x) && b.contains("Give only the words that stand there")), "{x}");
+        }
+        assert!(h.iter().any(|b| b.contains("These have to stand in it exactly as they are")));
     }
 
     /// Before anybody needs it, it is asked for; what comes back is what one reads, and goes on being that.

@@ -132,7 +132,8 @@ func _door() -> void:
 ## Books, boards, walls and letters: they open, there is something on them, and it is still there the next time.
 func _papers() -> void:
 	var w: BloomWorld = game.world
-	var words := func() -> String: return game.screen.text if game.screen and game.screen.get("page") == "book" else ""
+	# (what it says when the hand that writes it has stopped)
+	var words := func() -> String: return game.screen.text if game.screen and game.screen.get("page") == "book" and game.screen.due.is_empty() else ""
 	var here: Vector3 = w.player_spot()
 	# ---- a book, in the hand
 	await _hold_up("book")
@@ -207,6 +208,23 @@ func _papers() -> void:
 	await _wait(0.5)
 	# ---- and with somebody to ask, the words are their own
 	if game.args.has("mind"):
+		# what stands over the doors is what whoever keeps them would have there; and everybody has it from the same place
+		var told := func() -> Array: return w.fronts().filter(func(f): return f["told"])
+		_check("whoever keeps a business has been asked for its name", await _until(func(): return not told.call().is_empty() or w.mind_state()["log"].any(func(l): return l["what"].contains("over") and l["came"].contains("|")), 40.0))
+		# (nothing changes while one looks at it)
+		for go in 24:
+			game.player.yaw += PI * 0.5
+			await _wait(1.0)
+			if told.call().size() > 1:
+				break
+		await _wait(2.0)
+		var over: Array = told.call()
+		var plain := func(n: String) -> String: return n.trim_prefix("the ").to_lower()
+		_check("and it is up (%d of %d doors: %s)" % [over.size(), w.fronts().size(), ", ".join(over.slice(0, 4).map(func(f): return f["front"]))], not over.is_empty())
+		_check("what is painted there is what it is called", w.fronts().all(func(f): return f["name"] == "" or plain.call(f["front"]) == plain.call(f["name"])))
+		var plan: Dictionary = w.town_plan(over[0]["town"]) if not over.is_empty() else {}
+		_check("and the map says so too", not over.is_empty() and over.all(func(f): return f["town"] != over[0]["town"] or Array(plan["names"]).any(func(n): return String(n).begins_with(f["name"] + ","))))
+		_check("no two are called the same", over.map(func(f): return plain.call(f["name"])).size() == over.reduce(func(d, f): d[plain.call(f["name"])] = true; return d, {}).size())
 		_check("the model has been asked to write", await _until(func(): return w.papers().any(func(p): return p["told"]) or w.mind_state()["log"].any(func(l): return l["what"].contains("writ")), 30.0))
 		# whoever has to decide something is asked, and what they say leans on the scale
 		var n: int = w.show_questions()

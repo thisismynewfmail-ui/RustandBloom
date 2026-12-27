@@ -61,12 +61,21 @@ pub struct Firm {
     /// when somebody who works there last left off
     #[serde(default)]
     pub tended: f64,
+    /// who kept it when somebody was asked for its name (`llm::signs`); nobody, for what the grammar called it
+    #[serde(default)]
+    pub named: Id,
+    /// what stands under the name in small letters, when somebody has thought of something
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub says: String,
+    /// and what it was called before, for as long as that stands anywhere in writing
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub once: String,
 }
 impl Default for Firm {
     fn default() -> Firm {
         Firm {
             name: String::new(), owner: 0, staff: vec![], benches: vec![], stock: Bag::default(), coins: 0.0, open: (0.0, 0.0), trade: 0, took: 0.0, paid: 0.0, earn: 0.0, calls: 0, grade: 0, shares: vec![],
-            noon: (0.0, 0.0), rest: super::hours::NEVER, tended: 0.0,
+            noon: (0.0, 0.0), rest: super::hours::NEVER, tended: 0.0, named: 0, says: String::new(), once: String::new(),
         }
     }
 }

@@ -310,8 +310,13 @@ impl Stage {
                 None => {}
             }
         }
-        // what a model has said better by now
+        // what a model has said better by now: but nothing changes on a wall that somebody is looking at
+        let (eye, look) = (self.you.eye, self.you.look);
         for u in self.papers.values_mut().filter(|u| !u.page.told) {
+            let d = Vec3::from(u.q.pos) - eye;
+            if !u.label.is_empty() && d.length() < 26.0 && look.dot(d.normalize_or_zero()) > 0.4 && !self.brain.library.read.contains(&(u.q.seed, u.q.kind)) {
+                continue;
+            }
             if let Some(g) = self.brain.library.get((u.q.seed, u.q.kind)).filter(|g| g.told) {
                 (u.page, u.label) = (g.clone(), g.glance());
             } else if let Some(l) = self.soc.leaves.iter().find(|l| LEAF + l.id == u.q.seed && l.page.told) {

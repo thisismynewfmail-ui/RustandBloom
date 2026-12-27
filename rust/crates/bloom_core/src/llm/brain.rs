@@ -33,6 +33,8 @@ pub enum Aim {
     /// what to carry away from a conversation
     Reflect { with: Id },
     Write { key: (u32, u16) },
+    /// what stands over so many doors
+    Sign { of: Vec<super::signs::Door> },
     /// what is to be done, before it is
     Counsel { on: crate::life::advice::Matter },
     /// what goes through a head, for somebody who can hear it
@@ -157,6 +159,11 @@ pub struct Brain {
     pub scripts: FxHashMap<(Id, Id), VecDeque<(Id, String)>>,
     pub library: Library,
     pub(super) asked: FxHashSet<(u32, u16)>,
+    /// names over doors that are thought of and not yet painted, and how often each has been asked for
+    pub(super) signs: Vec<super::signs::Sign>,
+    pub(super) tried: FxHashMap<super::signs::Door, u8>,
+    /// whose turn it is, of papers and doors
+    doors_first: bool,
     /// seconds until somebody looks round for something to be read, and how long a page takes to be written
     reading: f32,
     pub(super) pace: f32,
@@ -252,7 +259,7 @@ impl Brain {
     }
 
     fn note_down(&mut self, j: &Job, r: &Result<Reply, String>, name: &str) {
-        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => if j.who > PLAYER { format!("{name}, writing") } else { "something written".into() }, Aim::Counsel { .. } => format!("{name}, asked what to do"), Aim::Muse => format!("{name}, to themselves") };
+        let what = match &j.aim { Aim::Talk => format!("{name}, to you"), Aim::Chat { .. } => format!("{name}, overheard"), Aim::Think => format!("{name}, thinking"), Aim::Reflect { .. } => format!("{name}, looking back"), Aim::Write { .. } => if j.who > PLAYER { format!("{name}, writing") } else { "something written".into() }, Aim::Sign { of } => format!("what stands over {}", if of.len() == 1 { "a door".to_string() } else { format!("{} doors", of.len()) }), Aim::Counsel { .. } => format!("{name}, asked what to do"), Aim::Muse => format!("{name}, to themselves") };
         let (came, used) = match r {
             Ok(r) => {
                 let mut v: Vec<String> = r.calls.iter().map(|c| format!("{}({})", c.name, c.args.as_object().map_or(String::new(), |m| m.values().map(|v| v.as_str().map_or(v.to_string(), str::to_string)).collect::<Vec<_>>().join(", ")))).collect();
@@ -324,7 +331,13 @@ impl Stage {
         self.brain.t -= dt;
         self.brain.reading -= dt;
         self.gather_answers();
-        if self.brain.t > 0.0 || !self.brain.up() || self.brain.talking() || self.you.in_talk {
+        if self.brain.t > 0.0 {
+            return;
+        }
+        if !self.brain.signs.is_empty() {
+            self.hang_out();
+        }
+        if !self.brain.up() || self.brain.talking() || self.you.in_talk {
             return;
         }
         self.brain.t = 0.25;
@@ -348,7 +361,10 @@ impl Stage {
         }
         // ---- something lies about that is going to be read
         if self.brain.reading <= 0.0 && queued == 0 {
-            self.brain.reading = if self.look_ahead() { 2.5 } else { 1.0 };
+            // (in turn: in a town there is no end to either)
+            self.brain.doors_first = !self.brain.doors_first;
+            let asked = if self.brain.doors_first { self.ask_names() || self.look_ahead() } else { self.look_ahead() || self.ask_names() };
+            self.brain.reading = if asked { 2.5 } else { 1.0 };
             if busy + 1 >= most {
                 return;
             }
@@ -381,10 +397,11 @@ impl Stage {
                     if self.brain.fails == 1 {
                         self.brain.trouble = Some(e.clone());
                     }
-                    match j.aim {
+                    match &j.aim {
                         // it may be asked for again, when somebody answers
-                        Aim::Write { key } => { self.brain.asked.remove(&key); }
-                        Aim::Counsel { on } => self.take_counsel(on, None),
+                        Aim::Write { key } => { self.brain.asked.remove(key); }
+                        Aim::Sign { of } => of.iter().for_each(|d| { self.brain.tried.remove(d); }),
+                        Aim::Counsel { on } => self.take_counsel(*on, None),
                         _ => {}
                     }
                 }
@@ -601,6 +618,7 @@ impl Stage {
                 self.brain.pace = self.brain.pace * 0.7 + j.since.elapsed().as_secs_f32() * 0.3;
                 self.put_in_words(key, &r)
             }
+            Aim::Sign { of } => self.hear_names(&of, &r),
             Aim::Counsel { on } => self.take_counsel(on, Some(&r)),
             Aim::Talk | Aim::Muse => {}
         }

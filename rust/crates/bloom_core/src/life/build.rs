@@ -487,6 +487,8 @@ impl Society {
             f.trade = a;
             f.open = role.shift();
             f.name = format!("{given}'s {name}");
+            // (whatever stood here before had a name of its own)
+            (f.named, f.says, f.once) = (0, String::new(), String::new());
         }
     }
 

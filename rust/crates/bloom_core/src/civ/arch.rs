@@ -130,6 +130,11 @@ pub fn kin(a: u16) -> u16 {
     ARCHES.get(a as usize).and_then(|q| q.own).map_or(a, |o| o.like)
 }
 
+/// Is it a business that somebody had to find a name for? What is only called what it is, is not.
+pub fn signed(a: u16) -> bool {
+    matches!(ARCHES[a as usize].cat, Cat::Shop | Cat::Craft) || matches!(kin(a), TAVERN | CLUB | WINERY | BREWERY | CAFE | RESTAURANT | NOODLES | TEAHOUSE | STREETFOOD | INN | HOTEL | LODGING)
+}
+
 /// Does such a place keep hours, and have a door to say so on?
 pub fn keeps_hours(a: u16) -> bool {
     let q = &ARCHES[a as usize];

@@ -56,7 +56,7 @@ impl Paper {
     }
     /// Is it worth asking for in somebody's own words?
     pub fn wordy(self) -> bool {
-        matches!(self, Paper::Book | Paper::Letter | Paper::Diary | Paper::Note | Paper::Poster | Paper::News | Paper::Recipe | Paper::Notebook | Paper::Ship)
+        matches!(self, Paper::Book | Paper::Letter | Paper::Diary | Paper::Note | Paper::Poster | Paper::News | Paper::Recipe | Paper::Notebook | Paper::Ship | Paper::Stone | Paper::Plaque | Paper::Scrawl | Paper::Board)
     }
     pub fn of(kind: u16) -> Option<Paper> {
         Some(match kind {
@@ -337,6 +337,17 @@ impl<'a> Desk<'a> {
     fn page(&self, paper: Paper, title: impl Into<String>, text: impl Into<String>) -> Page {
         Page { paper, title: title.into(), text: text.into(), when: self.s.clock.t, ..Default::default() }
     }
+    /// However it is put by whoever puts it better: names stay what they are, and so do years.
+    fn held(&self, mut g: Page, names: &[&str]) -> Page {
+        let years = g.text.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty());
+        let v: Vec<String> = names.iter().copied().filter(|n| n.chars().count() > 1 && g.text.contains(*n)).chain(years).map(str::to_string).collect();
+        for x in v {
+            if !g.must.contains(&x) {
+                g.must.push(x);
+            }
+        }
+        g
+    }
     /// What lies about in this town that gives away another, on such a thing: in one copy out of so many.
     fn clue(&self, b: Bearer, seed: u32, of: u32) -> Option<&'a Secret> {
         if seed % of != 0 {
@@ -348,7 +359,7 @@ impl<'a> Desk<'a> {
     fn clued(&self, mut q: Page, k: &Secret) -> Page {
         q.gives = k.place + 1;
         q.must = vec![self.s.land.history.places[k.place as usize].name.clone()];
-        q
+        if matches!(q.paper, Paper::Stone | Paper::Plaque | Paper::Scrawl) { self.held(q, &[]) } else { q }
     }
 
     // ------------------------------------------------------------- letters
@@ -705,7 +716,8 @@ impl<'a> Desk<'a> {
         if q.purpose == "graveyard" || q.culture >= 9 {
             let (a, b) = (self.r.int(1, 40), self.r.int(1, 99));
             let cut = if self.r.chance(0.3) { "The grass on this one has been cut." } else { "No name." };
-            return self.page(Paper::Stone, format!("Row {a}"), format!("{b}\n\n({cut} It is the same hand on all of them, and it has not got tired.)"));
+            let g = self.page(Paper::Stone, format!("Row {a}"), format!("{b}\n\n({cut} It is the same hand on all of them, and it has not got tired.)"));
+            return self.held(g, &["the same hand"]);
         }
         let gone: Vec<&Person> = s.people.iter().skip(2).filter(|a| !a.alive() && a.town == self.place).collect();
         let c = &s.clock;
@@ -720,9 +732,8 @@ impl<'a> Desk<'a> {
             let who = a.ties.iter().map(|t| t.who).find(|i| *i > PLAYER && s.p(*i).alive()).map_or("The town".to_string(), |i| s.p(i).given.clone());
             let cause = if a.cause.is_empty() { "an ordinary thing" } else { &a.cause };
             let t = text(self, &a.name(), &a.given, if matches!(a.role, Role::None | Role::Child) { "" } else { a.role.title() }, year(a.born), year(died), cause, &who);
-            let mut g = self.page(Paper::Stone, a.name(), t);
-            g.when = died;
-            return g;
+            let g = self.page(Paper::Stone, a.name(), t);
+            return Page { when: died, ..self.held(g, &[&a.name()]) };
         }
         if seed % 9 == 0 {
             let l = self.say(inkwell::UNKNOWN, &[]);
@@ -733,7 +744,8 @@ impl<'a> Desk<'a> {
         let cause = *self.r.pick(&["a fever", "the winter", "a kick from a horse", "standing too near", "stairs"]);
         let kin = self.ancestor().1;
         let t = text(self, &name, &given, trade, from, to, cause, &kin);
-        self.page(Paper::Stone, name, t)
+        let g = self.page(Paper::Stone, name.clone(), t);
+        self.held(g, &[&name])
     }
 
     /// Cut into something, for good.
@@ -748,14 +760,17 @@ impl<'a> Desk<'a> {
         let souls: Vec<&Soul> = l.souls_of(self.place).filter(|s| s.fame != Fame::Crime).collect();
         if !souls.is_empty() && seed % 3 != 0 {
             let q = souls[(seed / 3) as usize % souls.len()];
-            return self.page(Paper::Plaque, q.name.clone(), format!("{}\n\nPut up by the people of {here}.", q.text));
+            let g = self.page(Paper::Plaque, q.name.clone(), format!("{}\n\nPut up by the people of {here}.", q.text));
+            return self.held(g, &[&q.name, &here]);
         }
         let wards = &self.s.land.towns[self.place as usize];
         if let Some((w, t)) = wards.ward_ix(self.at[0] as i32, self.at[2] as i32).and_then(|i| Some((wards.wards[i].name.clone(), crate::civ::annals::ward_tale(&self.s.land.history, wards, i)?))) {
-            return self.page(Paper::Plaque, w, t);
+            let g = self.page(Paper::Plaque, w.clone(), t);
+            return self.held(g, &[&w, &here]);
         }
         let t = l.founding(self.place).unwrap_or("Here something happened. It has been decided not to say what.").to_string();
-        self.page(Paper::Plaque, here, t)
+        let g = self.page(Paper::Plaque, here.clone(), t);
+        self.held(g, &[&here])
     }
 
     fn poster(&mut self) -> Page {
@@ -830,7 +845,8 @@ impl<'a> Desk<'a> {
         let own = ward.is_some() && self.r.chance(0.6);
         let l = if own { inkwell::scrawls(ward) } else { inkwell::SCRAWLS };
         let x = crate::civ::phrase::phrase(&mut self.r, l, &[("a", &a), ("b", &b), ("given", &given), ("inn", inn.trim_start_matches("the ")), ("near", &near), ("who", &head), ("place", &here), ("year", &year)]);
-        self.page(Paper::Scrawl, "On the wall", x)
+        let g = self.page(Paper::Scrawl, "On the wall", x);
+        self.held(g, &[&a, &b, &given, inn.trim_start_matches("the "), &near, &head, &here])
     }
 
     /// Over the door of a business: its name, whose it is, and when one may come.
@@ -853,7 +869,10 @@ impl<'a> Desk<'a> {
             v.push(format!("Open from {} until {}{noon}.{rest}{}", clock_time(a), clock_time(b), if s.keeps_open(l, s.clock.t) { " It is open now.".to_string() } else { format!(" It is shut now{}.", s.feast(l.0).filter(|_| f.open_at(s.clock.t)).map_or(String::new(), |d| format!(", for {}", d.name))) }));
         }
         let m = self.say(inkwell::motto(s.drawn(l)), &[]);
-        v.push(m);
+        v.push(if f.says.is_empty() { m } else { tidy(&f.says) });
+        if !f.once.is_empty() {
+            v.push(format!("(Under the paint one can still read: {}.)", f.once));
+        }
         self.page(Paper::Sign, f.name.clone(), v.join("\n\n"))
     }
 
@@ -1070,7 +1089,8 @@ impl<'a> Desk<'a> {
         let custom = self.s.land.history.lore.people(self.c).and_then(|q| q.customs.first().map(|c| c.1.clone())).unwrap_or_default();
         // (what is on a blackboard is as it is, capitals or none)
         let x = crate::civ::phrase::phrase(&mut self.r, inkwell::TAUGHT, &[("near", &near), ("way", way), ("n", &n), ("custom", &custom)]);
-        self.page(Paper::Board, "On the board", x)
+        let g = self.page(Paper::Board, "On the board", x);
+        self.held(g, &[&near])
     }
 
     /// The notebook of somebody who went to see what is there: one that was brought home to this place.

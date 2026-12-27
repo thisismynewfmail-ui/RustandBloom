@@ -37,7 +37,14 @@ while the player is near and are nobody's work: they are not saved with the grou
 
 **With a language model** the draft goes to it with whoever is supposed to have written it, before anybody needs it: letters that are on their way to the
 player, then what hangs in the street ahead, then what lies about in the room (`look_ahead`). What comes back is looked over (`judge`): every name and number still in it, a length one can read, no excuses,
-and not like anything that has been read before. Otherwise the draft stands. What has been read never changes.
+and not like anything that has been read before. Otherwise the draft stands. What has been read never changes, and nothing changes on a wall that somebody is looking at.
+What is cut in stone, scratched into a wall or chalked on a blackboard has no heading and is short; the names and the years in it are in `must` (`Desk::held`).
+
+**What stands over a door** (`llm/signs.rs`) is `Firm::name`, and everybody takes it from there: the front (`marks.rs`), the map, whoever speaks of it. The grammar gives every
+business one on the first day (`life/folk.rs`). With a model, whoever keeps one near the player is asked (`unsigned`: first what has changed hands, then what is nearest, four at a time) with the
+trade, the keeper, their people and the street. `fits` lets nothing up that is too long for the board, that is somebody else's name already, or that could not be read out to a
+child (`decent`); two tries, and then the old one stays. It goes up when nobody is looking, or at once if there is a new keeper (`hang_out`). `Firm::once` is what it was called
+before, for as long as that stands anywhere in writing, and can still be read under the paint. Nobody names what is the player's.
 
 ## Adding to it
 
@@ -51,8 +58,9 @@ and not like anything that has been read before. Otherwise the draft stands. Wha
 * write a love letter, a threat or an insult from or to anybody who is not grown. `take_up_pen` turns it into an ordinary letter, whoever asks.
 * change the words of something that has been read.
 * leave a name or a number that matters out of `must`: a model will.
+* keep the name of a business anywhere but in `Firm::name`.
 * put more on a wall than there is wall. `bare_wall` looks for it.
 
 ## Tests
 
-`cargo test -p bloom_core life::pen life::post life::papers llm::quill`. In the game: `drill=papers`, and with `mind=` the same with somebody to say it better.
+`cargo test -p bloom_core life::pen life::post life::papers llm::quill llm::signs`. In the game: `drill=papers`, and with `mind=` the same with somebody to say it better.
