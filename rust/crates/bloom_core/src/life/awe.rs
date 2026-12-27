@@ -142,15 +142,18 @@ impl Stage {
         a.minds_t -= dt;
         let tick = (self.time * 20.0) as u32 + a.id;
         // put away what is not needed any more; and whoever stands guard stands there with something in their hands
-        if tick % 10 == 0 && a.react.is_none() && a.calm > 5.0 {
+        if tick % 10 == 0 && (a.react.is_none() || matches!(a.react, React::Follow { .. })) && a.calm > 5.0 {
             if a.wield.ready() {
                 self.at_ease(a);
             } else if a.wield.piece.is_none() && a.chat.is_none() && !a.busy_with_you && a.hold[1] == 0 && self.on_duty(a) {
                 self.shoulder(a);
             }
         }
-        // nobody runs, or begs, with it still at their cheek
-        if a.wield.what.raised() && matches!(a.react, React::Flee { .. } | React::Cower { .. } | React::Yield { .. } | React::Help { .. } | React::Follow { .. }) {
+        // nobody runs, or begs, with it still at their cheek; and nobody goes on holding it on anybody when there is no
+        // quarrel any more. (Whoever goes about with somebody fights without leaving off going about with them: while it
+        // lasts there is no calm)
+        let quarrel = matches!(a.react, React::Fight { .. } | React::Arrest { .. }) || a.calm < 0.3 || matches!(a.plan.front(), Some(Step::Goad { .. }));
+        if a.wield.what.raised() && (!quarrel || matches!(a.react, React::Flee { .. } | React::Cower { .. } | React::Yield { .. } | React::Help { .. })) {
             a.wield.begin(Do::Carry, 0.0);
         }
         if tick % 4 != 0 {
@@ -321,8 +324,8 @@ impl Stage {
         let long = a.wield.class().is_some_and(|c| c.is_long());
         if long && self.on_duty(a) {
             a.wield.go_on(Do::Carry);
-        } else if matches!(a.wield.what, Do::Admire | Do::Puzzle | Do::Offer) {
         } else {
+            // (also one that they were turning over when something else came up)
             a.wield.stow();
         }
         (a.fumble, a.burst, a.warned) = (0.0, 0, 0);
@@ -535,5 +538,58 @@ pub trait Short {
 impl Short for Class {
     fn reach_is_short(self) -> bool {
         !self.flies()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::ropes::tests::floor;
+    use super::super::society::tests::world;
+    use super::*;
+
+    /// Somebody grown, of no particular trade, on a level floor, with nothing on them but this.
+    fn somebody(st: &mut Stage, at: Vec3, p: Piece) -> Id {
+        let c = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
+        st.live.push(Some(Box::new(Live::new(id, at, 0.0, 1.7, 7))));
+        st.at.insert(id, st.live.len() - 1);
+        st.soc.live.insert(id);
+        let q = st.soc.p_mut(id);
+        (q.bag, q.lore) = (Bag::sized(12), Default::default());
+        q.ties.clear();
+        q.bag.add(Stack::armed(p));
+        id
+    }
+
+    /// However a quarrel has ended, by a word, by a bribe, or because there is nobody left to have it with, the weapon is
+    /// not held on anybody a moment later, and is put away after a while. So is one that they were turning over when
+    /// something else came up; and whoever goes about with somebody does not go about with a rifle at their cheek.
+    #[test]
+    fn it_is_put_away_in_the_end() {
+        let mut st = Stage::new(world(5), floor());
+        let p = Piece::plain(Class::Rifle);
+        let id = somebody(&mut st, Vec3::new(5.0, 64.0, 5.0), p);
+        for react in [React::None, React::Follow { who: PLAYER }] {
+            for what in [Do::Aim, Do::Warn, Do::Block, Do::Fire, Do::Ready, Do::Admire, Do::Puzzle, Do::Offer] {
+                let mut a = st.live[0].take().expect("there");
+                a.wield.take(p, 3, 9.0);
+                a.wield.begin(what, 0.0);
+                (a.react, a.calm) = (react, 0.0);
+                let mut held = 0.0f32;
+                for k in 0..200 {
+                    a.react = react;
+                    st.time += 0.05;
+                    st.handle_arms(&mut a, 0.05);
+                    st.under_arms(&mut a, 0.05);
+                    if a.wield.what.raised() {
+                        held = (k + 1) as f32 * 0.05;
+                    }
+                }
+                assert!(held < 0.5, "{what:?}, {react:?}: held up for {held} s, with nobody there");
+                assert!(a.wield.piece.is_none(), "{what:?}, {react:?}: ten seconds later {:?}", a.wield.what);
+                st.live[0] = Some(a);
+            }
+        }
+        assert!(st.soc.p(id).bag.iter().any(|s| s.piece == Some(p) && s.data == 3));
     }
 }

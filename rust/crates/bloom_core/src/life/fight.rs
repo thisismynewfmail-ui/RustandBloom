@@ -522,7 +522,8 @@ impl Stage {
     pub(super) fn swung(&mut self, a: &mut Live, s: Swing) {
         let muscle = self.soc.p(a.id).muscle;
         let arm = self.arm_in_hand(a, muscle);
-        let foe = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } => who, _ => 0 };
+        // (whoever has taken up the quarrel of the one they go about with has their eyes on them)
+        let foe = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } => who, _ => a.focus.who };
         let skill = self.soc.p(a.id).skill(Skill::Fight);
         let charge = a.wield.charge;
         let k = (0.75 + 0.5 * muscle + 0.3 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.6);
@@ -1260,6 +1261,53 @@ mod tests {
                 }
             }
             assert_eq!(had, adult, "grown: {adult}");
+        }
+    }
+
+    /// Whoever goes about with the player takes up their quarrel, and uses what they have as anybody does: a blow that is
+    /// begun arrives, and a bolt has to be worked before there is another shot.
+    #[test]
+    fn a_companion_fights_as_anybody_does() {
+        for c in [Class::Sword, Class::Stick, Class::Rifle, Class::Smg, Class::Bow] {
+            let mut st = stage();
+            let friend = put(&mut st, 5.0, true, &[]);
+            let foe = put(&mut st, if c.flies() { 19.0 } else { 8.0 }, true, &[friend]);
+            let (p, at) = (Piece::plain(c), Vec3::new(if c.flies() { 19.0 } else { 7.0 }, 64.0, 5.0));
+            {
+                let q = st.soc.p_mut(friend);
+                (q.role, q.follows, q.muscle) = (Role::Soldier, PLAYER, 0.7);
+                q.skills = [0.8; 16];
+                q.lore.learn(&p, 1.0);
+            }
+            for i in [friend, foe] {
+                st.soc.p_mut(i).fate.deathless = true;
+            }
+            give(&mut st, friend, p, true);
+            st.god = true;
+            st.you = You { pos: Vec3::new(3.0, 64.0, 3.0), eye: Vec3::new(3.0, 65.6, 3.0), here: true, ..Default::default() };
+            let (mut shots, mut hits, mut last, mut least) = (0, 0, -9.0f32, 9.0f32);
+            for _ in 0..600 {
+                st.get_mut(friend).expect("there").react = React::Follow { who: PLAYER };
+                // (whoever it is stands there and means it, whatever is done to them)
+                st.soc.p_mut(foe).body = Default::default();
+                let l = st.get_mut(foe).expect("there");
+                (l.react, l.pos, l.vel, l.stance, l.daze, l.knee) = (React::Fight { foe: PLAYER, t: 1.0 }, at, Vec3::ZERO, crate::anim::Stance::Stand, 0.0, 0.0);
+                st.glance_for_test();
+                st.sit_in_loud(0.05);
+                for e in std::mem::take(&mut st.events) {
+                    match e {
+                        Event::Fired { by, .. } if by == friend => {
+                            least = least.min(st.time - last);
+                            (last, shots) = (st.time, shots + 1);
+                        }
+                        Event::Strike { who, .. } if who == foe => hits += 1,
+                        _ => {}
+                    }
+                }
+            }
+            eprintln!("{c:?}: {shots} shots, {hits} hits, {least:.2} s between two of them at the least, {:?} at last", st.get(friend).map(|a| a.wield.what));
+            assert!(hits > 5 && (shots > 5 || !c.flies()), "{c:?}: {shots} shots, {hits} hits");
+            assert!(least > p.facts().pace - 0.06, "{c:?}: one every {least} s, and it takes {}", p.facts().pace);
         }
     }
 

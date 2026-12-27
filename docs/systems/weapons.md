@@ -97,6 +97,9 @@ All of it is in `Person.lore` (`life/arms.rs`):
 `life/awe.rs` is what they do about it: `covered` when one is pointed at them, `looks_it_over` when one is carried past, `eye_arms`, `pick_arm` and `strip` for what is lying
 about, `up_again` when they are on their feet again and whoever did it is still there, `turn_over` when it is in their hands and they have to make something of it.
 
+It is lowered as soon as there is no quarrel any more, and put away a few seconds later (`under_arms`, `at_ease`). `Live.calm` counts them: whatever uses a weapon
+sets it back to nought at every step, and whoever is to go on holding one starts below nought.
+
 `kit` says who has anything at all. It is worked out from the person, takes nobody's dice, and never gives anything to anybody under eighteen.
 
 ## Adding to it
@@ -126,4 +129,4 @@ about, `up_again` when they are on their feet again and whoever did it is still 
 
 ## Tests
 
-`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core -- life::arms life::wield life::fight anim::`.
+`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core -- life::arms life::awe life::wield life::fight anim::`.
