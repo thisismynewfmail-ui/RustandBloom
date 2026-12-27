@@ -82,6 +82,23 @@ fn coffins(k: &mut Work) {
             k.put(x, 8, z1 + 2, st(STONE_BRICK, shape::STAIR + N as u16));
         }
     }
+    // (on the other side of it are the people who could afford to stay in theirs)
+    for x in 1..w - 1 {
+        for y in [2, 4, 6, 8] {
+            if x % 8 == 4 || (x + y / 2) % 2 == 0 {
+                continue;
+            }
+            let m = [ASHLAR_WHITE, BLACK_MARBLE, ASHLAR_GREY, BASALT, BRASS][k.r.weighted(&[6.0, 3.0, 5.0, 1.0, 0.6])];
+            k.put(x, y, z1 + 2, st(m, shape::PLATE + N as u16));
+        }
+        if x % 8 == 0 {
+            let m = k.pick(&[DEAD_BUSH, DEAD_BUSH, BONE_FLOWER]);
+            k.put(x, 1, z1 + 2, m);
+        }
+    }
+    for x in [12, 28] {
+        k.put(x, 9, z1 + 2, st(LANTERN, 0));
+    }
     // a little one at one end; the rest lean that way
     let left = k.r.chance(0.5);
     let (first, tip) = if left { (10, -1) } else { (4, 1) };
@@ -195,7 +212,7 @@ fn coffin(k: &mut Work, cx: i32, (z0, z1): (i32, i32), h: i32, tip: i32, wood: I
 fn candles(k: &mut Work) {
     // wax as high as houses, in an iron pan. They were alight when the first people came
     k.sheet(50, 8);
-    let wax = if k.o.tier == 0 { BONE_BRICK } else { SHROOM_STEM };
+    let wax = if k.o.tier == 0 { PLASTER_CREAM } else { SHROOM_STEM };
     let (px, pz) = (11.0f32, 12.0f32);
     let big = k.r.int(30, 33);
     // middle, half as wide, how high; and whether anybody lives in it
@@ -718,6 +735,23 @@ fn cellars(k: &mut Work) {
         k.put(cx + q * 2, 4, front - 1, st(BARS, shape::PANE));
         k.prop(p::BARREL, (cx + q * 5) as f32 + 0.5, 1.0, 3.5, 0.0);
     }
+    // at the other end the maker burned his mark in it, as wide as a door, and somebody has cut two windows by it
+    for a in -2..=2i32 {
+        for b in -2..=2i32 {
+            let q = (a as f32).hypot(b as f32);
+            if q > 1.7 && q < 2.5 || a == 0 || b == a {
+                k.put(cx + a, 6 + b, back, TARRED);
+            }
+        }
+        if a.abs() == 2 {
+            k.fill((cx + a * 2, 8, back), (cx + a * 2, 9, back), GLASS_AMBER);
+        }
+    }
+    k.put(cx, 2, back + 1, st(LANTERN, 0));
+    k.put(cx, 1, back + 1, st(DARK_LOG, shape::POST));
+    k.prop(p::BARREL, cx as f32 + 2.6, 1.0, back as f32 + 2.4, 0.0);
+    k.prop(p::BARREL, cx as f32 + 3.6, 1.0, back as f32 + 2.6, 0.3);
+    k.prop(p::CART, cx as f32 - 3.0, 1.0, back as f32 + 2.6, 1.0);
     k.supper(p::TABLE, 2.6, 1.0, 2.6, true, p::STOOL, &[p::TANKARD, p::TANKARD]);
     k.fill((cx + 3, 12, 15), (cx + 3, 16, 15), DARK_BRICK);
     k.put(cx + 3, 17, 15, st(DARK_BRICK, shape::WALL));
