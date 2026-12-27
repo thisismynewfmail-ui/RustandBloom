@@ -158,6 +158,41 @@ static func _hue(g: int) -> Color:
 	return [Color("8a7a78"), Color("b4452e"), Color("d08030"), Color("d8c04a"), Color("8ec06a"), Color("6ad0c8")][clampi(g, 0, 5)]
 
 
+## The shelf of sprays: every colour there is, and before them the one it came in, which has a stroke through it.
+func _swatches(r: Rect2, all: Array, at: int, fn: Callable) -> void:
+	var n := all.size() + 1
+	var cols := 9
+	var w := (r.size.x - UI.GAP * 2.0 * cols) / cols
+	var h := minf((r.size.y - 4.0) / ceilf(n / float(cols)) - 5.0, 30.0)
+	for i in n:
+		var b := UI.snap(Rect2(r.position + Vector2(2.0 + (i % cols) * (w + UI.GAP * 2.0), 2.0 + (i / cols) * (h + 5.0)), Vector2(w, h)))
+		var k := "coat%d" % i
+		var tone: Color = all[i - 1]["hue"] if i > 0 else Color("0a1a16")
+		draw_rect(b.grow(1.0), Color("04110d"))
+		UI.ramp(self, b, tone.lightened(0.12), tone.darkened(0.12))
+		if i == 0:
+			draw_line(b.position + Vector2(5, b.size.y - 5), Vector2(b.end.x - 5, b.position.y + 5), UI.DIM, 2.0, true)
+		if i == at:
+			UI.frame(self, b.grow(2.0), UI.GLOW, 2.0)
+		elif warm(k) > 0.3:
+			UI.frame(self, b.grow(1.0), UI.ICE, 1.0)
+		hot(k, b, fn.bind(i), sentence(all[i - 1]["name"]) if i > 0 else "As it came")
+
+
+## What one has to spend, in the jar it is kept in.
+func _purse(c: Rect2, coins: float) -> void:
+	UI.plate(self, "cell", c)
+	UI.emblem(self, c.position + Vector2(22, 18), "jar%d" % (0 if coins < 1.0 else (1 if coins < 40.0 else (2 if coins < 250.0 else 3))), 26.0)
+	UI.lit(self, Vector2(c.end.x - 12, c.position.y + 24.5), _coins(coins), 18, UI.AMBER, "label", 2, 122)
+
+
+## One window of a house for another of the same.
+func _swap(what: String, lot: Vector2i) -> void:
+	var g := game
+	close()
+	g.open(what, {"lot": lot})
+
+
 static func _coins(v: float) -> String:
 	return "¤%.2f" % v if absf(v) < 100.0 else "¤%.0f" % v
 

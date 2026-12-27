@@ -10,6 +10,8 @@ const PAGES := [
 	["pages", {"page": "people"}], ["pages", {"page": "standing"}], ["pages", {"page": "party"}], ["pages", {"page": "phone"}], ["pages", {"page": "board"}], ["pages", {"page": "book", "title": "A test", "text": "Words. ", "seed": 7, "kind": 0}],
 	["pages", {"page": "book", "title": "Ada to Tom", "text": "Tom,\n\nWords, and more of them.\n\nAda", "paper": "Letter", "sign": "letter"}], ["pages", {"page": "book", "title": "By Nell, eight", "text": "this is us", "paper": "Drawing", "sign": "heart"}],
 	["pages", {"page": "book", "title": "Tom Marsh", "text": "Tom Marsh\n560 to 611\n\nMind the step.", "paper": "Gravestone", "sign": "skull"}],
+	# (these want somebody, or somewhere: `_meant`)
+	["droid", {}], ["droid", {"tab": 1}], ["works", {}], ["works", {"page": 1}], ["showroom", {}], ["yard", {}], ["yard", {"page": 1}], ["yard", {"page": 2}],
 ]
 const WALKS := ["forward", "forward", "forward", "back", "left", "right"]
 ## Buttons that would end the test, leave the machine, or change how it is played for good.
@@ -113,7 +115,7 @@ func _process(dt: float) -> void:
 				note("met somebody")
 		10, 11:
 			var o: Array = PAGES[r.randi_range(0, PAGES.size() - 1)]
-			game.open(o[0], o[1].duplicate())
+			game.open(o[0], _meant(o[0], o[1].duplicate()))
 			note("opened " + o[0])
 		12:
 			var items: Array = w.all_items()
@@ -173,6 +175,30 @@ func _process(dt: float) -> void:
 				game.screen._set_off(false)
 				note("set out for somewhere")
 				_next = 6.0
+
+
+## The pages about androids are about somebody, or some house: the nearest there is; and if there is nobody of that sort about,
+## one is set down, with a part of somebody else to play with.
+func _meant(n: String, o: Dictionary) -> Dictionary:
+	var w: BloomWorld = game.world
+	if n in ["works", "showroom", "yard"]:
+		for q: String in (["recycling centre", "reclamation yard"] if n == "yard" else ["android factory", "android works"]):
+			var l: Dictionary = w.lot_near(q, -1)
+			if not l.is_empty():
+				o["lot"] = Vector2i(l["town"], l["lot"])
+				break
+	elif n == "droid":
+		for k in 12:
+			var id: int = w.who_near(k)
+			if id > 1 and w.person(id).get("droid", false) and w.person(id)["alive"]:
+				o["id"] = id
+				break
+		if not o.has("id"):
+			var c: String = ["basic", "fembot", "nandroid", "labor", "misc"][r.randi_range(0, 4)]
+			var lose: String = ["", "torso", "left_arm", "left_leg,right_leg", "right_arm"][r.randi_range(0, 4)]
+			o["id"] = w.droid_make({"class": c, "lose": lose, "mine": r.randf() < 0.7, "worn": r.randi_range(0, 12)}, w.settle(w.player_spot() + game.player.look_dir() * Vector3(2, 0, 2)))
+		w.part_gain(w.part_new({"class": "basic", "model": r.randi_range(0, 9), "seat": ["torso", "left_arm", "right_leg"][r.randi_range(0, 2)], "grade": r.randi_range(0, 5), "seed": r.randi()})["lump"])
+	return o
 
 
 ## Did any of it come to anything?

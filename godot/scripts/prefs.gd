@@ -9,7 +9,7 @@ const PATH := "user://prefs.json"
 const COMMANDS := [
 	["forward", "Walk forward", "W", "Up"], ["back", "Walk back", "S", "Down"], ["left", "Step left", "A", "Left"], ["right", "Step right", "D", "Right"],
 	["jump", "Jump", "Space", ""], ["sprint", "Run", "Shift", ""], ["crouch", "Crouch and crawl", "Ctrl", "C"],
-	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig; fire or swing a weapon", "mouse1", ""], ["alt", "Place, eat; aim a weapon, or ward off", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
+	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig; fire or swing a weapon", "mouse1", ""], ["alt", "Place, eat; aim a weapon, or ward off", "mouse2", ""], ["other", "Second thing to do with it; look an android over", "F", ""],
 	["drop", "Drop what is held", "Q", ""], ["shape", "Load a weapon (held: look it over); block shape", "R", ""], ["stow", "Put a weapon away, or take it out again", "X", ""], ["turn", "Turn what is being placed", "T", ""],
 	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],

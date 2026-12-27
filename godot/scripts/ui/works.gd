@@ -4,7 +4,6 @@ extends DroidPage
 ## that costs and how long they take over it. One may choose one part or a dozen; they are done one after the other.
 
 const TABS := [["Mend", "toolbox"], ["Spray", "spark"]]
-const COLS := 8  # so many colours beside each other
 const ONE := 0.8  # seconds at the bench for each, as long as one stands and watches
 const NOISES := ["hammer", "servo", "zap", "metal"]
 
@@ -26,6 +25,7 @@ var _took := 0.0
 var _done := 0.0
 var _t := 0.0
 var _want := 0  # whoever one has come about
+var spray := [6.0, 0.5]  # what a coat of paint costs, as far as one knows: whoever sprays says so when it is done
 
 
 func begin(o: Dictionary) -> void:
@@ -89,6 +89,8 @@ func _one(p: Dictionary) -> void:
 	else:
 		_spent += b["coins"]
 		_took += b["hours"]
+		if tab == 1:
+			spray = [b["coins"], b["hours"]]
 		chosen.erase(_key(p))
 		game.sound("coin", 0.4)
 		if _job.is_empty():
@@ -118,27 +120,11 @@ func paint() -> void:
 	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The works")), 15, "title", 380.0), "toolbox", "lamp" if _job.is_empty() else "lamp_ice")
 	r.position = q.position - Vector2(23, 24)
 	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(300, 34)), TABS, tab, func(i): tab = i; said = "")
-	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36))
-	button("room", Rect2(q.end.x - 374, q.position.y + 3, 194, 36), "The showroom", func(): _swap("showroom"), {"emblem": "plinth", "size": 15, "off": not d.get("makes", false)})
+	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36), d.get("coins", 0.0))
+	button("room", Rect2(q.end.x - 374, q.position.y + 3, 194, 36), "The showroom", func(): _swap("showroom", lot), {"emblem": "plinth", "size": 15, "off": not d.get("makes", false)})
 	var z := Rect2(q.position + Vector2(0, 50), Vector2(588, q.size.y - 50))
 	_found(z, r)
 	_bench(Rect2(z.end.x + 14, z.position.y, q.end.x - z.end.x - 14, z.size.y))
-
-
-## What one has to spend, in the jar it is kept in.
-func _purse(c: Rect2) -> void:
-	var coins: float = d.get("coins", 0.0)
-	UI.plate(self, "cell", c)
-	UI.emblem(self, c.position + Vector2(22, 18), "jar%d" % (0 if coins < 1.0 else (1 if coins < 40.0 else (2 if coins < 250.0 else 3))), 26.0)
-	UI.lit(self, Vector2(c.end.x - 12, c.position.y + 24.5), _coins(coins), 18, UI.AMBER, "label", 2, 122)
-
-
-## One window of a house for another of the same.
-func _swap(what: String) -> void:
-	var g := game
-	var l := lot
-	close()
-	g.open(what, {"lot": l})
 
 
 func _shown() -> Array:
@@ -301,28 +287,7 @@ func _grades(r: Rect2) -> void:
 ## Every colour on the shelf, and the one it came in.
 func _colours(r: Rect2) -> void:
 	UI.text(self, r.position + Vector2(2, 13), "Sprayed %s" % (String(sprays[coat - 1]["name"]) if coat > 0 else "as it came"), 14, NAME, "label")
-	_swatches(self, Rect2(r.position + Vector2(0, 22), r.size - Vector2(0, 22)), sprays, coat, func(i): coat = i; said = "")
-
-
-## (The showroom has the same shelf.) The first is as it came, and has a stroke through it.
-static func _swatches(p: DroidPage, r: Rect2, all: Array, at: int, fn: Callable) -> void:
-	var n := all.size() + 1
-	var cols := 9
-	var w := (r.size.x - UI.GAP * 2.0 * cols) / cols
-	var h := minf((r.size.y - 4.0) / ceilf(n / float(cols)) - 5.0, 30.0)
-	for i in n:
-		var b := UI.snap(Rect2(r.position + Vector2(2.0 + (i % cols) * (w + UI.GAP * 2.0), 2.0 + (i / cols) * (h + 5.0)), Vector2(w, h)))
-		var k := "coat%d" % i
-		var tone: Color = all[i - 1]["hue"] if i > 0 else Color("0a1a16")
-		p.draw_rect(b.grow(1.0), Color("04110d"))
-		UI.ramp(p, b, tone.lightened(0.12), tone.darkened(0.12))
-		if i == 0:
-			p.draw_line(b.position + Vector2(5, b.size.y - 5), b.end - Vector2(5, b.size.y - 5), UI.DIM, 2.0, true)
-		if i == at:
-			UI.frame(p, b.grow(2.0), UI.GLOW, 2.0)
-		elif p.warm(k) > 0.3:
-			UI.frame(p, b.grow(1.0), UI.ICE, 1.0)
-		p.hot(k, b, fn.bind(i), sentence(all[i - 1]["name"]) if i > 0 else "As it came")
+	_swatches(Rect2(r.position + Vector2(0, 22), r.size - Vector2(0, 22)), sprays, coat, func(i): coat = i; said = "")
 
 
 ## What it comes to, and the key that has it done.
@@ -332,8 +297,8 @@ func _deed(r: Rect2, some: Array) -> void:
 	var due := []
 	for p: Dictionary in some:
 		if tab == 1:
-			coins += 6.0
-			hours += 0.5
+			coins += spray[0]
+			hours += spray[1]
 			due.append(p)
 			continue
 		for m: Dictionary in p["mend"]:
