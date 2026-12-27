@@ -669,10 +669,10 @@ pub fn morse_torso(k: &mut Kit) {
     f.pad(k, [0.0, -0.35, 5.4, 3.0], 0.30, 0.30, Dab::ShellDark);
     let g = f.go(0.0, -0.35, 0.30);
     g.corners(k, [0.0, 0.0, 4.7, 2.3], 0.18, Dab::Trim);
-    // (a lever on its side, rocking between two short posts, with a black button that a finger has worn a hollow in)
-    for y in [-0.62f32, 0.62] { g.slab(k, [-0.75, y, 0.62, 0.40], 0.0, 0.85, Dab::Trim) }
-    k.rod(g.at(-0.75, -0.75, 0.62), g.at(-0.75, 0.75, 0.62), 0.14 * u, Dab::Joint, W::one(B::Chest));
-    g.slab(k, [-0.15, 0.0, 3.9, 0.50], 0.48, 0.76, Dab::Trim);
+    // (a lever on its side, rocking on a block, with a black button that a finger has worn a hollow in)
+    g.slab(k, [-0.65, 0.0, 1.30, 1.50], 0.0, 0.30, Dab::Black);
+    g.slab(k, [-0.65, 0.0, 0.70, 0.86], 0.30, 0.50, Dab::JointDark);
+    g.slab(k, [-0.15, 0.0, 3.9, 0.46], 0.50, 0.78, Dab::Trim);
     k.coil(g.at(0.45, 0.0, 0.5), g.at(0.45, 0.0, 0.0), 0.32 * u, 2.5, 0.10 * u, Dab::Joint, W::one(B::Chest));
     g.cup(k, 1.55, 0.0, [0.98, 0.82], [0.76, 1.18], 12, Dab::Black, Dab::Black);
     g.pie(k, [1.55, 0.0], [0.0, 0.42], [0.0, 360.0], 1.20, Dab::ShellLight, WHITE);
