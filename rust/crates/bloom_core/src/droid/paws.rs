@@ -946,9 +946,14 @@ pub fn burro_face(m: &Mask, st: &FaceState) -> Canvas {
                 if e > 1.0 { continue }
                 let u = (fx - home) / 8.6;
                 let inn = -u * out;
+                if d.merry {
+                    // (shut, and pushed up from below, as when one has been scratched where one cannot reach)
+                    let a = fy - 14.6 - 6.4 * u * u;
+                    c.set(x, y, if a.abs() < 1.6 { Rgb::hex(0x1E1814) } else if a < 0.0 { t.shell.scale(0.92) } else if a < 2.8 { pale.scale(0.80) } else { pale });
+                    continue;
+                }
                 let top = 8.0 + 18.6 * (1.0 - lid) + 1.8 * u * u + d.slant * inn * 4.6 - d.brow * 1.6;
-                let low = 27.4 - d.squint * 6.5 - if d.merry { 9.0 - 8.0 * u * u } else { d.smile.max(0.0) * 2.6 };
-                let top = if d.merry { 15.0 + 4.0 * u * u } else { top };
+                let low = 27.4 - d.squint * 6.5 - d.smile.max(0.0) * 2.6;
                 if fy < top || fy > low {
                     let k = top - fy;
                     let col = t.shell.scale(0.92);

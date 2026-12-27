@@ -823,29 +823,25 @@ fn light_head(k: &mut Kit) {
     k.lathe(v(0.0, 12.1, 0.0), no, &r(&[(2.2, 0.12), (1.75, 0.46), (1.3, 0.46), (1.05, 0.24), (0.95, 0.9), (0.62, 1.45), (0.5, 1.2), (0.1, 1.05), (-0.2, 1.15)]), 8, Dab::Trim, h);
     // the burner
     k.lathe(v(0.0, 2.3, 0.0), no, &r(&[(1.25, 0.42), (1.0, 0.95), (0.5, 0.75), (0.3, 1.3), (0.0, 1.5)]), 8, Dab::Trim, h);
-    // ---- and the flame, bent round the middle of it, so that one sees it from anywhere but behind; and from there one
-    // sees that there is somebody in front of it
-    let (wide, tall, f) = (2.95f32, 6.9f32, FACE as f32);
-    let mut sheet = |k: &mut Kit, g: [f32; 2], x: [f32; 2], deep: f32| {
-        let p = |g: f32, y: f32| v(-g.sin() * deep, 2.95 + tall * y, -g.cos() * deep * 0.72);
-        let q = [(p(g[0], 1.0), x[0], 0.0), (p(g[0], 0.0), x[0], f - 0.02), (p(g[1], 0.0), x[1], f - 0.02), (p(g[1], 1.0), x[1], 0.0)].map(|(p, a, b)| V { p, uv: Vec2::new(a, b), w: h, c: WHITE });
-        if deep < wide { k.f.quad(q[3], q[2], q[1], q[0]) } else { k.f.quad(q[0], q[1], q[2], q[3]) }
-    };
-    for i in 0..10 {
-        let (a, b) = ((i as f32 / 10.0 - 0.5) * 3.5, ((i + 1) as f32 / 10.0 - 0.5) * 3.5);
-        let x = |g: f32| ((0.5 + 0.5 * g.sin()) * f).clamp(2.2, f - 0.1);
-        sheet(k, [a, b], [x(a), x(b)], wide);
-        // (behind, the edges of it are the same; across the middle, where they are looking out of the other side, there is a
-        // strip of the picture kept for this)
-        let c = 0.5236f32;
-        if i < 4 {
-            let e = [-1.75f32, -1.40, -1.05, -0.78, -c];
-            let x = |g: f32| ((0.5 - 0.5 * g.sin().abs()) * f).max(2.2);
-            sheet(k, [e[i], e[i + 1]], [x(e[i]), x(e[i + 1])], wide - 0.12);
-            sheet(k, [-e[i + 1], -e[i]], [x(e[i + 1]), x(e[i])], wide - 0.12);
-        } else if i < 7 {
-            let g = |j: usize| -c + 2.0 * c * j as f32 / 3.0;
-            sheet(k, [g(i - 4), g(i - 3)], [1.0, 1.0], wide - 0.12);
+    k.cone(v(0.0, 4.55, 0.0), v(0.0, 3.4, 0.0), 0.15 * u, 0.24 * u, 5, Dab::Black, Dab::Black, h);
+    // ---- and the flame. The face is on a sheet bent round the front of it, that draws in toward the tip and is lined, so that
+    // nobody sees its eyes from behind; and in it stand two more, crossed, which are what there is of it from the side. On
+    // these and on the lining is a flame with nobody in it
+    let (tall, deep, px) = (6.9f32, 2.1f32, 2.95f32 / 26.0);
+    let at = |y: f32| 2.95 + tall * y;
+    let quad = |k: &mut Kit, p: [(Vec3, f32, f32); 4]| { let q = p.map(|(p, a, b)| V { p, uv: Vec2::new(a, b * (FACE as f32 - 0.02)), w: h, c: WHITE }); k.f.quad(q[0], q[1], q[2], q[3]) };
+    const BELLY: [(f32, f32); 6] = [(0.0, 0.78), (0.2, 1.0), (0.4, 0.92), (0.6, 0.68), (0.8, 0.36), (1.0, 0.10)];
+    for (r, i) in BELLY.windows(2).flat_map(|r| (0..16).map(move |i| (r, i))) {
+        let (i, lining) = (i % 8, i > 7);
+        let slim = if lining { 0.93 } else { 1.0 };
+        // (so many columns of the picture from the middle of it, and so far round)
+        let p = |j: usize, (y, swell): (f32, f32)| { let x = (j as f32 / 4.0 - 1.0) * 19.0; let c = (1.0 - (x / 26.0).powi(2)).sqrt(); (v(-x * px * slim, at(y), -deep * c * swell * slim), if lining { 47.0 + (x.abs() / 3.8).min(4.98) } else { 26.0 + x }, 1.0 - y) };
+        quad(k, [p(i + 1, r[1]), p(i + 1, r[0]), p(i, r[0]), p(i, r[1])]);
+    }
+    for (side, z) in [(Vec3::Z * 0.86, 0.0f32), (Vec3::X * 0.90, 0.5)] {
+        for s in [-1.0f32, 1.0] {
+            let p = |out: f32, y: f32| (v(0.0, at(y), z) + side * (s * out * 18.6 * px * u), 46.02 + 5.96 * out, 1.0 - y);
+            quad(k, [p(0.0, 1.0), p(0.0, 0.0), p(1.0, 0.0), p(1.0, 1.0)]);
         }
     }
     // ---- moths. One has settled on the glass, two go round, and one is where moths end up
@@ -869,8 +865,8 @@ pub fn light_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 let g = |up: f32| Some(Ink::new(Rgb::hex(0xF0E8CC), Stuff::Glass).lit(up));
                 if n(px + o.gx / 16 * 20, py, 1) < (1.6 - py as f32) * 0.30 + 0.04 * old || py > 13 && n(o.gx, py, 2) < 0.14 + 0.08 * old { return Some(Ink::new(Rgb::hex(0x2E2A24), Stuff::Cloth)) }
                 if old >= 2.0 && (crate::noise::tile_value(q.seed ^ 0x5C, o.gx as f32 / 6.0, py as f32 / 5.0, 64) - 0.5).abs() < 0.018 { return g(2.0) }
-                // (one long light down every pane, and a short one beside it; in front only the short one)
-                if front { if px == 3 && (3..8).contains(&py) { g(1.4) } else { None } } else if px == 4 && (2..12).contains(&py) || px == 5 && (2..8).contains(&py) { g(1.2) } else { None }
+                // (one long light down every pane, and a short one beside it; but none in front, where it is looked in the face)
+                if !front && (px == 4 && (2..12).contains(&py) || px == 5 && (2..8).contains(&py)) { g(1.2) } else { None }
             });
             // (copper goes green where the rain stands, and stays brown where it runs)
             plot(c, q, ROOF, 0.4, &|o| {
@@ -911,11 +907,14 @@ pub fn light_face(m: &Mask, st: &FaceState) -> Canvas {
     let fear = ((d.lid[0] + d.lid[1]) * 0.5 - 1.05).max(0.0) * 5.0;
     let sleep = 1.0 - ((d.lid[0] + d.lid[1]) * 0.5 / 0.25).clamp(0.0, 1.0);
     let sleep = if d.merry { 0.0 } else { sleep };
+    // the last six columns are for what one sees of it from the side and from behind: half a flame, from its middle to its
+    // edge, at a third of the width and with nobody in it
+    const ASIDE: i32 = FACE - 6;
     all(|x, y, _, _| c.put(x, y, [40, 30, 18, 1]));
     if !m.on || d.power <= 0.0 {
-        // out: a wick, a thread of smoke, and what one had taken for a face
-        for y in 42..FACE { for x in 24..28 { c.set(x, y, Rgb::hex(if y == 42 { 0x6A2A14 } else { 0x1E1A16 })) } }
-        for y in 4..41 { let x = 26.0 + (y as f32 * 0.32).sin() * (1.0 + (41 - y) as f32 * 0.10); if (y / 2) % 5 != 4 { c.set(x as i32, y, Rgb::hex(0x8A8880)); if y < 24 { c.set(x as i32 + 1, y, Rgb::hex(0x6E6C66)) } } }
+        // out: the end of the wick, a little smoke, and where one had taken something for a face one sees through to the wall
+        c.set(ASIDE, 40, Rgb::hex(0x9A3A18));
+        for y in 8..37 { if y % 7 < if y < 22 { 2 } else { 3 } { c.set(ASIDE, y, Rgb::hex(if y < 22 { 0x7C7A74 } else { 0x9C9A92 })) } }
         return c;
     }
     // how high it stands
@@ -933,16 +932,18 @@ pub fn light_face(m: &Mask, st: &FaceState) -> Canvas {
     };
     let mid = |y: f32| { let t = ((base - y) / tall).clamp(0.0, 1.0); 26.0 + lean * t * t + (t * 5.0 + 0.6).sin() * 2.0 * t };
     // orange outside, yellow in that, and white where it is hottest; blue at the foot, and more of that the lower it burns
-    let outer = glow.mix(Rgb::hex(0xE0401A), 0.32 + 0.45 * rage).mix(Rgb::hex(0x4A6AD8), woe * 0.62 + fear.min(1.0) * 0.30);
-    let inner = Rgb::hex(0xFFC858).mix(Rgb::hex(0xFF8A30), rage * 0.7).mix(Rgb::hex(0x9AB8F4), woe * 0.55 + fear.min(1.0) * 0.35);
-    let white = Rgb::hex(0xFFF6D2).mix(Rgb::hex(0xE4F0FF), woe * 0.6);
+    // (half way from the one to the other is the colour of nothing that burns, and so it does not stay there)
+    let cold = ((woe - 0.12) * 2.6).clamp(0.0, 1.0);
+    let outer = glow.mix(Rgb::hex(0xE0401A), 0.32 + 0.45 * rage).mix(Rgb::hex(0x2E56D0), cold).mix(Rgb::hex(0x8A9AD0), fear.min(1.0) * 0.45);
+    let inner = Rgb::hex(0xFFC858).mix(Rgb::hex(0xFF8A30), rage * 0.7).mix(Rgb::hex(0x6C9CFF), cold).mix(Rgb::hex(0xDCE4FF), fear.min(1.0) * 0.60);
+    let white = Rgb::hex(0xFFF6D2).mix(Rgb::hex(0xC8DEFF), cold);
     let (ey, my) = (base - (tall * 0.50).clamp(9.0, 21.0) - 1.5, base - (tall * 0.20).clamp(4.5, 9.0));
     all(|x, y, fx, fy| {
-        let (w, cx) = (half(fy), mid(fy));
-        let e = (fx - cx).abs() / w.max(0.01);
+        let w = half(fy);
+        let e = if x < ASIDE { (fx - mid(fy)).abs() } else { (fx - ASIDE as f32) * 3.1 } / w.max(0.01);
         if w < 0.6 || e > 1.0 || fy < base - tall {
             // sparks
-            if (rage > 0.3 || d.smile > 0.5) && m.h(x as i64 / 2, y as i64 / 2 + 900) < 0.012 && (fx - 26.0).abs() < 20.0 { lit(&mut c, x, y, Rgb::hex(0xFFB84A)) }
+            if (rage > 0.3 || d.smile > 0.5) && m.h(x as i64 / 2, y as i64 / 2 + 900) < 0.012 && (fx - 26.0).abs() < 18.0 { lit(&mut c, x, y, Rgb::hex(0xFFB84A)) }
             return;
         }
         let t = (base - fy) / tall;
@@ -950,11 +951,6 @@ pub fn light_face(m: &Mask, st: &FaceState) -> Canvas {
         if t < 0.13 { col = col.mix(Rgb::hex(0x3E62E0), 0.72 * (1.0 - t / 0.13) + 0.20) }
         lit(&mut c, x, y, col.scale(0.62 + 0.38 * d.power));
     });
-    // (what one sees of it from behind, wherever it is broad enough for a face)
-    for y in 0..FACE {
-        let t = (base - y as f32 - 0.5) / tall;
-        if half(y as f32 + 0.5) > 11.5 && t < 1.0 { for x in 0..2 { lit(&mut c, x, y, if t < 0.13 { inner.mix(Rgb::hex(0x3E62E0), 0.7) } else { inner.mix(white, 0.35) }.scale(0.62 + 0.38 * d.power)) } }
-    }
     // ---- the dark places
     let soot = Rgb::hex(0x34160A).mix(Rgb::hex(0x141C44), woe * 0.7);
     for i in 0..2 {
