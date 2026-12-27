@@ -1,7 +1,9 @@
 //! Peoples and what they build.
+pub mod annals;
 pub mod arch;
 pub mod atlas;
 pub mod canvas;
+pub mod creed;
 pub mod face;
 pub mod fallen;
 pub mod grow;
@@ -12,6 +14,7 @@ pub mod land;
 pub mod mover;
 pub mod names;
 pub mod own;
+pub mod phrase;
 pub mod place;
 pub mod plan;
 pub mod rooms;
@@ -20,6 +23,7 @@ pub mod site;
 pub mod special;
 pub mod streets;
 pub mod style;
+pub mod telling;
 pub mod town;
 pub mod ward;
 pub mod ways;

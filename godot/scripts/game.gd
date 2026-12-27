@@ -170,7 +170,8 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	folder = opts.get("name", "")
 	lore = opts.has("lore")
 	if lore:
-		opts["lore"] = Prefs.mind()
+		# whoever tells the past begins with the people one is born among
+		opts["lore"] = Prefs.mind().merged({"first": int(who.get("culture", 0))})
 	world = BloomWorld.new()
 	add_child(world)
 	move_child(world, 0)
@@ -178,6 +179,13 @@ func start(opts: Dictionary, who: Dictionary) -> void:
 	opts["pace"] = 1440.0 / (maxf(Prefs.v["day"], 1.0) * 60.0)
 	world.begin(opts)
 	making = true
+
+
+## Leave off making a world. Whatever is still at work on it finishes by itself.
+func abandon() -> void:
+	if making and world:
+		world.give_up()
+		drop_world()
 
 
 func drop_world() -> void:
@@ -262,6 +270,7 @@ func _arrive() -> void:
 	free_mouse(false)
 	var slip: String = world.slip()
 	if slip != "":
+		print(slip)
 		hud.toast(slip, "warn")
 	if args.has("shot"):
 		_photograph()

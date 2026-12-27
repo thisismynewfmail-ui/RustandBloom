@@ -457,7 +457,9 @@ impl Keeper {
     /// The land, with its towns as they were when this world began. A world put away before
     /// they were kept is laid out afresh, by the same planner that made it.
     pub fn land(&self, map: Arc<Map>, say: &(dyn Fn(&str, f32) + Sync)) -> Result<Land, String> {
-        let h = self.history()?;
+        let mut h = self.history()?;
+        // (a world put away before its places had anything to tell)
+        crate::civ::annals::reckon(&mut h, &map);
         match fs::read(self.dir.join("towns.lz4")) {
             Ok(b) => {
                 let (towns, roads) = atlas::read(&b)?;
