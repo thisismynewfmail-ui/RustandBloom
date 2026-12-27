@@ -195,6 +195,24 @@ finishes! {
     "not yet cold" Cinderlock 0.4 2 (cool 0.05) cinderlock::not_yet_cold;
     "mother lode" Cinderlock 0.35 4 (value 1.8, cool 0.14) cinderlock::mother_lode;
     // ---- Hob, more
+    "cart blue" Hob 0.8 1 (value 1.05, cool 0.03) hob::cart_blue;
+    "barn red" Hob 0.8 0 () hob::barn_red;
+    "the second-best china" Hob 0.7 3 (value 1.5, cool 0.08) hob::the_second_best_china;
+    "picnic cloth" Hob 0.5 1 (value 1.05, cool -0.02) hob::picnic_cloth;
+    "dower chest" Hob 0.7 2 (value 1.2, cool 0.05) hob::dower_chest;
+    "harvest home" Hob 0.7 1 (value 1.1, cool 0.03) hob::harvest_home;
+    "bramble" Hob 0.6 1 (value 1.05, cool 0.04) hob::bramble;
+    "first frost" Hob 0.6 2 (value 1.15, cool 0.06) hob::first_frost;
+    "milk churn" Hob 0.7 0 (weight 1.02) hob::milk_churn;
+    "grandfather's" Hob 0.8 2 (value 1.3, cool 0.07) hob::grandfathers;
+    "hips and haws" Hob 0.5 1 (value 1.05) hob::hips_and_haws;
+    "whitewashed" Hob 0.6 0 (value 0.9) hob::whitewashed;
+    "whatever was in the shed" Hob 0.7 0 (value 0.75, cool -0.04) hob::whatever_was_in_the_shed;
+    "heifer" Hob 0.45 1 (value 1.1, cool 0.02) hob::heifer;
+    "duck egg" Hob 0.6 1 () hob::duck_egg;
+    "the good waistcoat" Hob 0.5 2 (value 1.15, cool 0.04) hob::the_good_waistcoat;
+    "first prize" Hob 0.7 4 (value 1.9, cool 0.14, weight 1.03) hob::first_prize;
+    "what the eldest made" Hob 0.8 4 (value 2.3, cool 0.16) hob::what_the_eldest_made;
     // ---- (so much for Hob)
     // ---- Verrier, more
     // ---- (so much for Verrier)
