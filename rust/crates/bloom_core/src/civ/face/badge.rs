@@ -50,7 +50,7 @@ const SHOWS: &[(u16, &str, &[Give])] = &[
     (BOATYARD, "ship", &[]), (GENERATOR, "bolt", &[steam]), (GARAGE, "spanner", &[great_doors, hoist]),
     (STABLE, "shoe", &[]), (COOP, "hen", &[]), (GRANARY, "wheat", &[hoist]), (WATERMILL, "wheel", &[]),
     (GREENHOUSE, "leaf", &[]), (DAIRY, "cheese", &[]), (BARN, "cow", &[barn_doors, hoist]), (WINERY, "grapes", &[]),
-    (FISHERY, "fish", &[]), (SMOKEHOUSE, "sausage", &[]), (BREWERY, "barrel", &[great_doors, still]),
+    (FISHERY, "fish", &[]), (SMOKEHOUSE, "smoked", &[]), (BREWERY, "barrel", &[great_doors, still]),
     (WATCHTOWER, "eye", &[beacon]), (OBSERVATORY, "saturn", &[telescope]),
 ];
 /// Pictures of things that go round, and do.
@@ -59,14 +59,15 @@ const TURN: [&str; 3] = ["gear", "blade", "wheel"];
 /// The pictures, each under its name, one square to a block. A dot is the dark ground of a sign and a comma the pale
 /// one, and a picture keeps to one of them; the letters are colours, in `INKS`.
 const SHEET: &str = "
-shield  arms   lock   heart  mortar   coin   helmet  hive   globe  paper    books  cross    couple  envelope
-bbbbb   yyyyy  .sss.  rr.rr  ....nn.  .yyy.  ..r..   ..y..  .bgb.  wwwwwww  rrrrr  ,ggggg,  b,,,r   wwwwwwwww
-bbybb   ybywy  s...s  rrrrr  ...nn..  yyoyy  .sss.   .yyy.  bggbb  wkkkkkw  .wwwr  gggwggg  bb,rr   wkwwwwwkw
-byyyb   yyyyy  yyyyy  rrrrr  yyyyyyy  yoooy  sssss   .nnn.  bbgbg  wwwwwww  bbbbb  gggwggg  bb,rr   wwkwwwkww
-bbybb   ywyby  yykyy  .rrr.  .yygyy.  yyoyy  sksks   yyyyy  bgbgg  wkkwbbw  bwww.  gwwwwwg  b,,,r   wwwkwkwww
-.bbb.   .yyy.  yyyyy  ..r..  .ygggy.  .yyy.  sssss   nnnnn  .bbg.  wwwwbbw  ggggg  gggwggg  b,,,r   wwwwrwwww
-..b..   ..y..                ..ygy..         .s.s.   yykyy         wwwwwww  .wwwg  gggwggg          wwwwwwwww
-                             .yyyyy.                                               ,ggggg,
+shield  arms     lock   heart  mortar  coin   helmet   hive   globe  paper    books  cross    couple   envelope
+bbbbb   yyyyyyy  .sss.  rr.rr  ...nn   .yyy.  ...r...  ..y..  .bgb.  wwwwwww  rrrrr  ,ggggg,  .w...w.  rrrrrrr
+bbybb   ybbywwy  s...s  rrrrr  yyyyy   yyoyy  ..rrr..  .yyy.  bggbb  wkkkkkw  .wwwr  gggwggg  .......  wrrrrrw
+byyyb   ybbywwy  yyyyy  rrrrr  yygyy   yoooy  .sssss.  .nnn.  bbgbg  wwwwwww  bbbbb  gggwggg  bbb.rrr  wwrrrww
+bbybb   yyyyyyy  yykyy  .rrr.  ygggy   yyoyy  sssssss  yyyyy  bgbgg  wkkwbbw  bwww.  gwwwwwg  bbb.rrr  wwwrwww
+.bbb.   ywwybby  yyyyy  ..r..  yygyy   .yyy.  skkkkks  nnnnn  .bbg.  wwwwbbw  ggggg  gggwggg  bbb.rrr  wwwwwww
+..b..   ywwybby                .yyy.          sssksss  yykyy         wwwwwww  .wwwg  gggwggg  .b..rrr  wwwwwww
+        .ywyby.                               sssksss                                ,ggggg,  .b...r.
+        ..yyy..                               .sssss.
 
 scales     book       abc          owl      skull      flame    horse     loaf     ham     apple  kettle  scissors
 ....y....  .www.www.  rrr.bb..ggg  n.....n  ..wwwwww.  ...r...  ,,,,,nn,  ,nnnnn,  ..pp..  ...g.  .sss..  s.....s
@@ -79,53 +80,56 @@ yyy.y.yyy  rsswksswr  r.r.bbb.ggg  nykykyn  wwwwwwwww  rrroorr  ,nnnnn,,  ,nnnnn
 ..yyyyy..                          nwwwwwn  .w.w.w.ww  ..yyo..  ,rrrrr,,
                                    .n...n.  wwwwwwww.
 
-boot   ring   flower  whiskers  pole   bear   chair  key    swords   balls    always   telly   gift     basket
-nn,,,  .bbb.  .r.r.   n,,,,,n   yyyyy  n,,,n  n,,,   .yyy.  s.....s  ...n...  ggg.g.g  s...s.  .rr.rr.  ,nnn,
-nn,,,  .bwb.  rrrrr   nn,n,nn   .rwb.  nnnnn  n,,,   .y.y.  .s...s.  nnnnnnn  ..g.g.g  .s.s..  ..rrr..  n,,,n
-nnn,,  ..b..  .ryr.   ,nnnnn,   .wbw.  nknkn  nrrr   .yyy.  ..s.s..  yy.n.yy  ggg.ggg  nnnnnn  bbbrbbb  rrgyy
-nnnnn  .yyy.  rrrrr   ,,n,n,,   .bwr.  nwkwn  nnnn   ..y..  y..s..y  yy.n.yy  g.....g  nbwbyn  bbbrbbb  nnnnn
-nnnnn  y...y  .r.r.             .wrw.  ,nwn,  n,,n   ..yy.  .ys.sy.  ..yyy..  ggg...g  nbbbnn  rrrrrrr  nynyn
-kk,kk  y...y  ..g..             .rwb.         n,,n   ..y..  .n.y.n.  ..yyy..           nnnnnn  bbbrbbb  ,nnn,
-       .yyy.  .ggg.             yyyyy                ..yy.                                     bbbrbbb
+boot   ring   flower  pole   bear   chair  key    swords   balls    always   telly   gift     basket  cup
+nn,,,  .bbb.  .r.r.   yyyyy  n,,,n  n,,,   .yyy.  s.....s  nnnnnnn  ggg.g.g  s...s.  .rr.rr.  ,nnn,   .w..w..
+nn,,,  .bwb.  rrrrr   .rwb.  nnnnn  n,,,   .y.y.  .s...s.  .n.n.n.  ..g.g.g  .s.s..  ..rrr..  n,,,n   ..w..w.
+nnn,,  ..b..  .ryr.   .wbw.  nknkn  nrrr   .yyy.  ..s.s..  yy.n.yy  ggg.ggg  nnnnnn  bbbrbbb  rrgyy   rrrrr..
+nnnnn  .yyy.  rrrrr   .bwr.  nwkwn  nnnn   ..y..  y..s..y  yy.n.yy  g.....g  nbwbyn  bbbrbbb  nnnnn   rrrrrrr
+nnnnn  y...y  .r.r.   .wrw.  ,nwn,  n,,n   ..yy.  .ys.sy.  ...n...  ggg...g  nbbbnn  rrrrrrr  nynyn   rrrrr.r
+kk,kk  y...y  ..g..   .rwb.         n,,n   ..y..  .n.y.n.  ..yyy..           nnnnnn  bbbrbbb  ,nnn,   rrrrrr.
+       .yyy.  .ggg.   yyyyy                ..yy.           ..yyy..                   bbbrbbb          .rrr...
+                                                                                                      wwwwwww
 
-cup     tankard   moon    bed       trunk  fork    bowl     teapot    skewer  glass  dice   masks        notes
-.w.w..  .ww.ww..  .yyy..  n,,,,,,n  ,nnn,  s.s.ss  ....n.n  ...g....  .n.     p...r  rrrrr  wwwww.yyyyy  .yyyyy
-..w.w.  wwwwwww.  yy..w.  nww,,,,n  ,n,n,  s.s.ss  ...n.n.  .ggggg..  rrr     ppppp  rwrwr  wkwkw.ykyky  .y...y
-wwwww.  yyyyyyyy  y..www  nwwrrrrn  nnnnn  sss.ss  .yyyyy.  gggggg.g  rrr     .ppp.  rrrrr  wwwww.yyyyy  .y...y
-wnnwww  yyyyyy.y  y...w.  nrrrrrrn  nyyyn  .s...s  yywywyy  gggggggg  .n.     ..p..  rwrwr  kwwwk.ykkky  .y...y
-wwww.w  yyyyyy.y  yy....  nnnnnnnn  nnnnn  .s...s  rrrrrrr  g.ggggg.  yyy     ..p..  rrrrr  wkkkw.kyyyk  yy..yy
-wwwwww  yyyyyyyy  .yyyy.  n,,,,,,n  nnnnn  .s...s  rwrwrwr  ..ggg...  yyy     .ppp.         .www...yyy.  yy..yy
-.ww...  yyyyyy..                                   .rrrrr.            .n.
+tankard   moon    bed       trunk  fork      bowl     teapot      skewer  glass  dice   masks        notes   stick
+.ww.ww..  .yyy..  n,,,,,,n  ,nnn,  ........  ....n.n  ..........  .n.     p...r  rrrrr  wwwww.yyyyy  .yyyyy  .rrr.
+wwwwwww.  yy..w.  nww,,,,n  ,n,n,  .s.s.ss.  ...n.n.  ....g.....  rrr     ppppp  rwrwr  wkwkw.ykyky  .y...y  .rwr.
+yyyyyyyy  y..www  nwwrrrrn  nnnnn  .s.s.ss.  .yyyyy.  ..ggggg...  rrr     .ppp.  rrrrr  wwwww.yyyyy  .y...y  .rrr.
+yyyyyy.y  y...w.  nrrrrrrn  nyyyn  .sss.ss.  yywywyy  .gggggg.g.  .n.     ..p..  rwrwr  kwwwk.ykkky  .y...y  ..s..
+yyyyyy.y  yy....  nnnnnnnn  nnnnn  ..s...s.  rrrrrrr  .gggggggg.  yyy     ..p..  rrrrr  wkkkw.kyyyk  yy..yy  ..s..
+yyyyyyyy  .yyyy.  n,,,,,,n  nnnnn  ..s...s.  rwrwrwr  .g.ggggg..  yyy     .ppp.         .www...yyy.  yy..yy  nnnnn
+yyyyyy..                           ..s...s.  .rrrrr.  ...ggg....  .n.                                        nnnnn
 
-stick  bath       weights  anvil     saw        blade      jug    spool  hide    gear       pot       crate  goblet
-.rrr.  .r..r..r.  s.....s  ...oo...  ,,,,,,,nn  .s..s..s.  ,nnn,  nnnnn  n,,,,n  ...sss...  ..s.s...  nnnnn  b...b
-.rwr.  ..r..r..r  ss...ss  ...oo...  ssssssnnn  ..sssss..  n,n,n  .rrr.  nnnnnn  .s.sss.s.  .s...s..  nyynn  bbwbb
-.rrr.  .r..r..r.  sssssss  ssssssss  ssssssn,n  .sssssss.  ,yyy,  .rwr.  ,nknk,  ..sssss..  sssssss.  nynyn  .bbb.
-..s..  r..r..r..  ss...ss  .sssssss  ,sssssnnn  .sss.sss.  ,nnn,  .rrr.  ,nnnn,  ssss.ssss  sooyoos.  nnyyn  ..b..
-..s..  r.......r  s.....s  ...sss..  ,s,s,s,,,  sss.y.sss  ,yyy,  nnnnn  nnnnnn  sss...sss  sosoooss  nnnnn  ..b..
-nnnnn  rr.....rr           ..sssss.             .sss.sss.  ,,n,,         n,,,,n  ssss.ssss  .sssss..         .bbb.
-nnnnn  .rrrrrrr.                                .sssssss.                        ..sssss..
-       ..rrrrr..                                ..sssss..                        .s.sss.s.
-                                                .s..s..s.                        ...sss...
+bath       weights    anvil       saw          blade      jug    spool  hide     gear       pot       crate  goblet
+.r..r..r.  .........  ..........  ...........  .s..s..s.  ,nnn,  nnnnn  n,,,,,n  ...sss...  ..s.s...  nnnnn  b...b
+..r..r..r  .s.....s.  ....oo....  ........nn.  ..sssss..  n,n,n  .rrr.  nnnonnn  .s.sss.s.  .s...s..  nyynn  bbwbb
+.r..r..r.  ss.....ss  ....oo....  .ssssssnnn.  .sssssss.  ,yyy,  .rwr.  ,nnonn,  ..sssss..  sssssss.  nynyn  .bbb.
+r..r..r..  sssssssss  .ssssssss.  .ssssssn.n.  .sss.sss.  ,nnn,  .rrr.  ,nnonn,  ssss.ssss  sooyoos.  nnyyn  ..b..
+r.......r  ss.....ss  ..sssssss.  .ssssssnnn.  sss.y.sss  ,yyy,  nnnnn  ,nnonn,  sss...sss  sosoooss  nnnnn  ..b..
+rr.....rr  .s.....s.  ....sss...  .s.s.s.....  .sss.sss.  ,,n,,         nnnonnn  ssss.ssss  .sssss..         .bbb.
+.rrrrrrr.  .........  ...sssss..  ...........  .sssssss.                n,,,,,n  ..sssss..
+..rrrrr..                                      ..sssss..                         .s.sss.s.
+                                               .s..s..s.                         ...sss...
 
-scroll  arch   candle  flask  ship     bolt   spanner  cow        shoe   hen     wheat  leaf   cheese  grapes
-nnnnnn  .wyw.  ..o..   .www.  ...n...  ..yyy  s..s     w.......w  s...s  ..r...  ..y..  ..ggg  ...yy.  ..n.g
-.wkkw.  wwyww  ..y..   ..w..  .wnww..  .yyy.  s..s     wwnnnnnww  s...s  .ww..w  y.y.y  .ggyg  .yyyyy  ..ngg
-.wwww.  ww.ww  .www.   .w.w.  wwnwww.  yyyyy  ssss     .nknnnkn.  s...s  oww.ww  yyyyy  gggyg  yyyoyy  bbbbb
-.wkkw.  w...w  .www.   .wgw.  wwnwwww  ...yy  .ss.     .nnnnnnn.  ss.ss  .wwwww  .yyy.  ggygg  yyyyyy  bwbwb
-.wwww.  w...w  .www.   wgggw  ...n...  ..yy.  .ss.     ..nnnnn..  .sss.  .wwww.  y.y.y  .yggg  yoyyoy  .bbb.
-nnnnnn  w...w  nnnnn   wwwww  rrrrrrr  .yy..  .ss.     ..ppppp..         ..o.o.  yyyyy  y....          ..b..
-                              .rrrrr.  .y...  ssss     ..pkpkp..                 .yyy.
-                                                       ..ppppp..                 ..y..
+scroll  arch   candle  flask  ship     bolt   spanner  cow        shoe   hen     wheat    leaf   cheese  grapes
+nnnnnn  .wyw.  ..o..   .www.  ...n...  ..yyy  s..s     w.......w  s...s  ..r...  y.y.y.y  ..ggg  ...yy.  ...n.gg
+.wkkw.  wwyww  ..y..   ..w..  ...nw..  .yyy.  s..s     wwnnnnnww  s...s  .ww..w  yyyyyyy  .ggyg  .yyyyy  ...ngg.
+.wwww.  ww.ww  .www.   .w.w.  .w.nww.  yyyyy  ssss     .nknnnkn.  s...s  oww.ww  .yyyyy.  gggyg  yyyoyy  .bbbbb.
+.wkkw.  w...w  .www.   .wgw.  ww.nwww  ...yy  .ss.     .nnnnnnn.  ss.ss  .wwwww  ..rrr..  ggygg  yyyyyy  .bwbbb.
+.wwww.  w...w  .www.   wgggw  ...n...  ..yy.  .ss.     ..nnnnn..  .sss.  .wwww.  ..yyy..  .yggg  yoyyoy  .bbbbb.
+nnnnnn  w...w  nnnnn   wwwww  bbbbbbb  .yy..  .ss.     ..ppppp..         ..o.o.  .yyyyy.  y....          ..bbw..
+                              .bbbbb.  .y...  ssss     ..pkpkp..                 y.yyy.y                 ...b...
+                                                       ..ppppp..
 
-fish     barrel  sausage  wheel    eye      saturn     palette  star     sun
-.ooo..o  ,nnn,   nnnnn    ,,nnn,,  .wwwww.  ...yyy...  ,nnnnn,  ...y...  y..y..y
-okoooo.  sssss   r,r,r    ,n,n,n,  wwbbbww  ..yyyyy.o  nrnbnnn  ...y...  .y.y.y.
-ooooooo  nnnnn   r,r,r    n,,n,,n  wbbkbbw  ..yyyyoo.  nnnnngn  yyyyyyy  ..yyy..
-.ooo..o  nnynn   ,,r,,    nnnnnnn  wwbbbww  .oyyooy..  nynnnnn  .yyyyy.  yyyyyyy
-         nnnnn   r,r,r    n,,n,,n  .wwwww.  o.ooyyy..  nnwnn,n  .yyyyy.  ..yyy..
-         sssss   r,r,r    ,n,n,n,           ...yyy...  ,nnnn,,  .yy.yy.  .y.y.y.
-         ,nnn,   ,,r,,    ,,nnn,,                               yy...yy  y..y..y";
+fish     barrel  smoked   wheel      eye      saturn     palette
+.ooo..o  ,nnn,   ...b...  ,,nnnnn,,  .wwwww.  ...yyy...  ,nnnnn,
+okoooo.  sssss   ..bbb..  ,n,,n,,n,  wwbbbww  ..yyyyy.o  nrnbnnn
+ooooooo  nnnnn   ..bkb..  n,n,n,n,n  wbbkbbw  ..yyyyoo.  nnnnngn
+.ooo..o  nnynn   ..bbb..  n,,nnn,,n  wwbbbww  .oyyooy..  nynnnnn
+         nnnnn   ...b...  nnnnnnnnn  .wwwww.  o.ooyyy..  nnwnn,n
+         sssss   ..b.b..  n,,nnn,,n           ...yyy...  ,nnnn,,
+         ,nnn,   o..r..o  n,n,n,n,n
+                 oorroro  ,n,,n,,n,
+                 .rryrr.  ,,nnnnn,,";
 /// The two grounds, then yellow, red, blue, green, white, black, brown, grey, orange, pink.
 const INKS: &str = ".,yrbgwknsop";
 
@@ -226,6 +230,7 @@ struct Dresser<'a> {
     sh: &'a Shell,
     r: Rng,
     hand: &'static Hand,
+    arch: u16,
     /// where somebody stands who is about to go in
     door: (i32, i32, i32),
     /// what is being put up hangs on a wall, and needs no legs
@@ -239,8 +244,8 @@ pub fn wear(c: &mut Canvas, sh: &Shell, arch: u16, r: &mut Rng) {
     let (Some(hand), Some((_, name, gives))) = (HANDS.get(sh.st.culture as usize), SHOWS.iter().find(|q| q.0 == arch)) else { return };
     let door = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or((c.w / 2, 1, 0), |m| m.at);
     // (the furniture after us falls as it always fell)
-    let mut d = Dresser { c, sh, r: r.clone(), hand, door, held: false, sign: None };
-    let shown = pictures().iter().find(|q| q.name == *name).is_some_and(|q| d.show(q));
+    let mut d = Dresser { c, sh, r: r.clone(), hand, arch, door, held: false, sign: None };
+    let shown = d.sketch(name);
     #[cfg(test)]
     tests::note(arch, sh.st.culture, shown);
     let _ = shown;
@@ -283,6 +288,11 @@ impl Dresser<'_> {
             self.c.soft(x, y - k + 1, z + k, v);
             self.c.put(x, y - k, z + k, v);
         }
+    }
+    /// A lantern on an arm, one block out from something, to see it by.
+    fn lamp(&mut self, x: i32, y: i32, z: i32, arm: State) {
+        self.c.put(x, y, z - 1, arm);
+        self.c.put(x, y - 1, z - 1, st(LANTERN, 1));
     }
     /// Is this cell in one of the rooms?
     fn within(&self, x: i32, y: i32, z: i32) -> bool {
@@ -374,21 +384,28 @@ impl Dresser<'_> {
         best.map(|q| q.1)
     }
 
-    /// The board of a picture and what is on it: columns from the left as one reads, rows from the bottom.
-    fn board(&self, pic: &Picture, cut: Cut) -> Vec<(i32, i32, Id)> {
+    /// The board of a picture and what is on it, `big` blocks to a square: columns from the left as one reads, rows from the
+    /// bottom.
+    fn board(&self, pic: &Picture, cut: Cut, big: i32) -> Vec<(i32, i32, Id)> {
         let (w, h) = (pic.w, pic.rows.len() as i32);
-        let at = |i: i32, j: i32| if i >= 0 && j >= 0 && i < w && j < h { pic.rows[(h - 1 - j) as usize][i as usize] } else { 0 };
-        let drawn = |i: i32, j: i32| !matches!(at(i, j), 0 | b'.' | b',');
-        let ground = self.paint(if pic.rows.iter().any(|r| r.contains(&b',')) { b',' } else { b'.' });
+        let small = |i: i32, j: i32| if i >= 0 && j >= 0 && i < w && j < h { pic.rows[(h - 1 - j) as usize][i as usize] } else { 0 };
+        let ink = |i: i32, j: i32| !matches!(small(i, j), 0 | b'.' | b',');
+        // the ground a picture has to spare is for frames; without one the board is cut to what is drawn
+        let all = || (0..h).flat_map(move |j| (0..w).map(move |i| (i, j)));
+        let (x0, y0, x1, y1) = if cut == Cut::Square { (0, 0, w, h) } else { all().filter(|q| ink(q.0, q.1)).fold((w, h, 0, 0), |a, q| (a.0.min(q.0), a.1.min(q.1), a.2.max(q.0 + 1), a.3.max(q.1 + 1))) };
+        let at = |i: i32, j: i32| small((i + x0 * big).div_euclid(big), (j + y0 * big).div_euclid(big));
+        let drawn = |i: i32, j: i32| ink((i + x0 * big).div_euclid(big), (j + y0 * big).div_euclid(big));
+        let (w, h) = ((x1 - x0) * big, (y1 - y0) * big);
+        let ground = self.ground(pic);
         let (mx, my) = ((w - 1) as f32 * 0.5, (h - 1) as f32 * 0.5);
         let far = |i: i32, j: i32| (i as f32 - mx).hypot(j as f32 - my);
         let r = (0..h).flat_map(|j| (0..w).map(move |i| (i, j))).filter(|q| drawn(q.0, q.1)).map(|q| far(q.0, q.1)).fold(0.0, f32::max) + 0.75;
-        let out = if cut == Cut::Round { 3 } else { 1 };
+        let out = match cut { Cut::Round => 3 * big, Cut::Square => 0, _ => 1 };
         let mut v = vec![];
         for j in -out..h + out {
             for i in -out..w + out {
                 let on = drawn(i, j) || match cut {
-                    Cut::Square => at(i, j) != 0,
+                    Cut::Square => true,
                     Cut::Soft => !((i < 0 || i >= w) && (j < 0 || j >= h)),
                     Cut::Round => far(i, j) < r,
                     Cut::Close => (-1..=1).any(|a| (-1..=1).any(|b| drawn(i + a, j + b))),
@@ -402,13 +419,30 @@ impl Dresser<'_> {
         let (a, b) = v.iter().fold((99, 99), |q, c| (q.0.min(c.0), q.1.min(c.1)));
         v.iter().map(|c| (c.0 - a, c.1 - b, c.2)).collect()
     }
+    fn ground(&self, pic: &Picture) -> Id {
+        self.paint(if pic.rows.iter().any(|r| r.contains(&b',')) { b',' } else { b'.' })
+    }
 
+    fn sketch(&mut self, name: &str) -> bool {
+        pictures().iter().find(|q| q.name == name).is_some_and(|q| self.show(q))
+    }
     /// Hang the picture out: in its frame, or if there is no room for that, without.
     fn show(&mut self, pic: &Picture) -> bool {
-        self.fit(pic, self.hand.cut, false) || self.fit(pic, Cut::Close, true) || self.fit(pic, Cut::Square, true)
+        let wide = self.sh.wings.iter().map(|g| g.size().0).max().unwrap_or(0);
+        if let (CROWN, Some(t)) = (self.sh.st.culture, super::letters::word(self.arch)) {
+            // a picture says it better than the word somebody put up there
+            if let Some(g) = self.sh.wings.iter().filter(|g| g.size().0 >= super::letters::wide(t) && !self.sh.mask(g.to, (g.x0 + g.x1) / 2, g.z0)).min_by_key(|g| (g.z0, -g.to)).filter(|_| self.wrote()) {
+                super::letters::write(self.c, t, (g.x0 + g.x1) / 2, self.sh.ys[g.to as usize] + 3, g.z0 - 1, N, KEEP, Some((2, KEEP)));
+            }
+        }
+        (self.sh.storeys() >= 5 && wide >= pic.w * 2 + 5 && self.fit(pic, self.hand.cut, false, 2)) || self.fit(pic, self.hand.cut, false, 1) || self.fit(pic, Cut::Close, true, 1) || self.fit(pic, Cut::Square, true, 1)
     }
-    fn fit(&mut self, pic: &Picture, cut: Cut, bare: bool) -> bool {
-        let cells = self.board(pic, cut);
+    /// Did the Crownlands write a word on this roof (`crown::top`)?
+    fn wrote(&self) -> bool {
+        self.sh.st.tier >= 2 && matches!(ARCHES[self.arch as usize].cat, Cat::Play | Cat::Table | Cat::Works) || self.arch == DEPARTMENT
+    }
+    fn fit(&mut self, pic: &Picture, cut: Cut, bare: bool, big: i32) -> bool {
+        let cells = self.board(pic, cut, big);
         let (w, h) = cells.iter().fold((0, 0), |q, c| (q.0.max(c.0 + 1), q.1.max(c.1 + 1)));
         let (side, foot, head) = if bare { (0, 0, 0) } else { (if matches!(self.hand.cut, Cut::Square | Cut::Round) { 1 } else { 0 }, self.hand.foot, self.hand.head) };
         let Some(Spot { x, y, z, wall }) = self.place(w + side * 2, h + foot + head) else { return false };
@@ -428,7 +462,7 @@ impl Dresser<'_> {
                 }
             }
         }
-        let ground = self.paint(if pic.rows.iter().any(|r| r.contains(&b',')) { b',' } else { b'.' });
+        let ground = self.ground(pic);
         let turns = TURN.contains(&pic.name);
         let (mx, my) = ((b.x0 + b.x1 + 1) as f32 * 0.5, (b.y0 + b.y1 + 1) as f32 * 0.5);
         let mut wheel = vec![];
@@ -460,7 +494,7 @@ impl Dresser<'_> {
 /// Between two posts, under a small roof of its own.
 fn painted(d: &mut Dresser, b: Board) {
     let (s, x) = (&d.sh.st, (b.x0 - 1, b.x1 + 1));
-    let (post, roof) = (if s.tier == 0 { DEAD_LOG } else { DARK_LOG }, s.roof);
+    let (post, roof) = (if s.tier == 0 { DEAD_LOG } else { DARK_LOG }, if fast()[s.roof as usize].kind == Kind::Glass { ROOF_WOOD } else { s.roof });
     for q in [x.0, x.1] {
         for y in b.y0 - 1..=b.y1 + 1 {
             d.c.put(q, y, b.z, post);
@@ -493,6 +527,9 @@ fn carved(d: &mut Dresser, b: Board) {
     d.row(x, b.y0 - 1, b.z - 1, st(stone, shape::STAIR_TOP + S as u16));
     d.row(x, b.y1 + 1, b.z, stone);
     d.row(x, b.y1 + 1, b.z - 1, st(stone, shape::STAIR_TOP + S as u16));
+    for q in [x.0, x.1] {
+        d.c.put(q, b.y1, b.z - 1, st(LANTERN, 1));
+    }
     let n = b.x1 - b.x0;
     for (k, i) in [(2, 1), (3, n / 3)] {
         for q in b.x0 + i..=b.x1 - i {
@@ -607,6 +644,7 @@ fn riveted(d: &mut Dresser, b: Board) {
         d.c.put(q, y, b.z + 1, st(PIPES_BRASS, shape::POST));
     }
     d.c.mark(MarkKind::Smoke, q, b.y1 + 3, b.z + 1, 0);
+    d.lamp(q, b.y1 + 2, b.z, st(PIPES_BRASS, shape::BEAM_Z));
 }
 /// Nailed to two poles, with a rope between them and a lantern on one.
 fn planked(d: &mut Dresser, b: Board) {
@@ -640,6 +678,9 @@ fn glazed(d: &mut Dresser, b: Board) {
             d.c.put(q, y, b.z + 1, SANDSTONE_BRICK);
         }
         d.leg(q, b.y0 - 2, b.z + 1, SANDSTONE_BRICK);
+    }
+    for q in [x.0, x.1] {
+        d.lamp(q, b.y1 + 1, b.z, st(BRASS, shape::BEAM_Z));
     }
     if d.held {
         return;
@@ -704,7 +745,7 @@ impl Dresser<'_> {
     /// Somewhere on the roof for a thing that reaches so far from its middle, high up and clear of the sign: the middle of it,
     /// and the highest of what it would stand on.
     fn perch(&self, reach: i32) -> Option<(i32, i32, i32)> {
-        let has = |f: &str| ARCHES[self.sh.arch as usize].feat.contains(f);
+        let has = |f: &str| ARCHES[self.arch as usize].feat.contains(f);
         let mid = self.sh.wings[0];
         let mut best: Option<(f32, (i32, i32, i32))> = None;
         for g in &self.sh.wings {
@@ -830,7 +871,11 @@ fn mast(d: &mut Dresser) {
     let r = if s.tier == 0 { 3 } else { 4 };
     // over the front if the roof there will have it, or wherever it will
     let front = d.place(r * 2 + 1, r * 2 + 4).filter(|p| !p.wall).map(|p| (p.x + r, p.z + r)).filter(|q| d.sh.mask(0, q.0, q.1)).and_then(|(x, z)| (z - r..=z + r).filter_map(|k| peak(d.c, x, k)).max().map(|y| (x, y, z)));
-    let Some((x, y, z)) = front.or_else(|| d.perch(3)).or_else(|| d.perch(1)) else { return };
+    let Some((x, y, z)) = front.or_else(|| d.perch(3)).or_else(|| d.perch(1)) else {
+        // no roof for it: then flat, like everybody else's
+        d.sketch("cross");
+        return;
+    };
     let (rim, core) = (if s.culture == GRAU { STEEL_DARK } else { d.paint(b'g') }, if matches!(s.culture, METRO | KURO) || s.tier >= 3 { LAMP } else { LAMP_WARM });
     let c = y + 3 + r;
     for (a, b) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
@@ -929,38 +974,36 @@ fn hoses(d: &mut Dresser) {
     }
 }
 /// The tall doors of a place something is brought out of, folded back against the wall on either hand.
-fn leaves(d: &mut Dresser, m: Id, brace: Option<Id>) {
+fn leaves(d: &mut Dresser, m: Id, rail: Id) {
     let (px, py, z) = d.door;
-    for (a, b) in [(px + 3, px + 5), (px - 5, px - 3)] {
-        for x in a..=b {
-            for y in py..=py + 3 {
-                let cross = brace.is_some() && ((x - a) == (y - py).min(2) || (b - x) == (y - py).min(2));
-                let lamp = d.c.get(x, y, z);
-                if lamp != KEEP && fast()[id(lamp) as usize].kind == Kind::Lantern {
-                    d.c.put(x, y, z, AIR);
-                    d.hang(x, py + 4, z, lamp);
-                }
-                d.hang(x, y, z, st(if cross { brace.unwrap_or(m) } else { m }, shape::PANEL + S as u16));
-            }
+    for x in (px - 5..=px - 3).chain(px + 3..=px + 5) {
+        // (they swallow the lamp that was there, and give it back over the lintel)
+        if let Some(y) = (py..py + 4).find(|y| d.c.get(x, *y, z) != KEEP && fast()[id(d.c.get(x, *y, z)) as usize].kind == Kind::Lantern) {
+            let lamp = d.c.get(x, y, z);
+            d.c.put(x, y, z, AIR);
+            d.hang(x, py + 4, z, lamp);
+        }
+        for y in py..py + 4 {
+            d.hang(x, y, z, st(if y == py || y == py + 3 { rail } else { m }, shape::PANEL + S as u16));
         }
     }
 }
 fn red_doors(d: &mut Dresser) {
     let m = if d.old() { BATTEN_RED } else { CLAD_RED };
-    leaves(d, m, None);
+    leaves(d, m, m);
 }
 fn barn_doors(d: &mut Dresser) {
-    let w = if d.sh.st.tier >= 1 { SIDING_WHITE } else { GREY_WOOD };
-    leaves(d, if d.sh.st.tier >= 1 { BATTEN_RED } else { BATTEN_DARK }, Some(w));
+    let (m, rail) = if d.sh.st.tier >= 1 { (BATTEN_RED, SIDING_WHITE) } else { (BATTEN_DARK, GREY_WOOD) };
+    leaves(d, m, rail);
 }
 fn great_doors(d: &mut Dresser) {
-    let m = match d.sh.st.culture { METRO | KURO => ROLLER, DEEP => RIVETED, OSSU => TEAK, SALT => SHUTTER_GREEN, GRAU => BATTEN_TAR, YUKI => BATTEN_DARK, _ => SHUTTER_GREEN };
-    leaves(d, m, None);
+    let m = match d.sh.st.culture { METRO | KURO => ROLLER, DEEP => RIVETED, OSSU => TEAK, GRAU => BATTEN_TAR, YUKI => BATTEN_DARK, _ => SHUTTER_GREEN };
+    leaves(d, m, m);
 }
 /// The steel ring of a strongroom, as high as the porch: one goes in through the lock.
 fn vault(d: &mut Dresser) {
     let (px, py, pz) = d.door;
-    let (steel, bolt) = match d.sh.st.culture { CROWN | OSSU => (BLACK_MARBLE, GILT), YUKI => (LACQUER_BLACK, GILT), HEARTH | SALT => (DARK_OAK, IRON), GRAU => (STEEL_DARK, IRON), DEEP => (RIVETED, BRASS), _ => (STEEL, BRASS) };
+    let (steel, bolt) = match d.sh.st.culture { CROWN | OSSU => (BLACK_MARBLE, GILT), YUKI => (LACQUER_BLACK, GILT), GRAU => (STEEL_DARK, BRASS), HEARTH | SALT => (IRON, BRASS), DEEP => (RIVETED, BRASS), _ => (STEEL, BRASS) };
     let (cx, cy) = (px as f32, py as f32 + 1.6);
     let ring: Vec<(i32, i32, bool)> = (1..=py + 7)
         .flat_map(|y| (px - 6..=px + 6).map(move |x| (x, y)))
@@ -982,13 +1025,16 @@ fn vault(d: &mut Dresser) {
         }
     }
 }
-/// Lamps all round the sign, every other one: something is on tonight.
+/// Lamps all round the sign, at every other place: something is on tonight. (In Grauholt the sign is a lamp already.)
 fn bulbs(d: &mut Dresser) {
-    let Some(b) = d.sign else { return };
-    let gold = d.paint(b'y');
-    let edge: Vec<(i32, i32)> = (b.y0 - 1..=b.y1 + 1).flat_map(|y| (b.x0 - 1..=b.x1 + 1).map(move |x| (x, y))).filter(|(x, y)| d.c.is_solid(*x, *y, b.z) && [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().any(|(a, k)| { let (x, y) = (x + a, y + k); x < b.x0 - 1 || x > b.x1 + 1 || y < b.y0 - 1 || y > b.y1 + 1 || d.open(x, y, b.z) })).collect();
-    for (x, y) in edge {
-        d.c.put(x, y, b.z, if (x + y) % 2 == 0 { st(LAMP_WARM, 0) } else { gold });
+    let Some(b) = d.sign.filter(|_| d.sh.st.culture != GRAU) else { return };
+    let beyond = |x: i32, y: i32| x < b.x0 - 1 || x > b.x1 + 1 || y < b.y0 - 1 || y > b.y1 + 1;
+    for y in b.y0 - 1..=b.y1 + 1 {
+        for x in b.x0 - 1..=b.x1 + 1 {
+            if (x + y) % 2 == 0 && d.c.is_solid(x, y, b.z) && [(0, 1), (0, -1), (1, 0), (-1, 0)].iter().any(|(a, k)| beyond(x + a, y + k) || d.open(x + a, y + k, b.z)) {
+                d.c.put(x, y, b.z, LAMP_WARM);
+            }
+        }
     }
 }
 /// A shelf of books each as tall as a child, along the edge of the roof on either side of the sign.
@@ -1173,7 +1219,7 @@ fn hides(d: &mut Dresser) {
 /// Two boxes for two people with nothing to do but look straight ahead.
 fn sentries(d: &mut Dresser) {
     let (px, _, pz) = d.door;
-    let (a, b) = (d.paint(b'r'), d.paint(b'w'));
+    let (a, b) = match d.sh.st.culture { METRO | KURO => (HAZARD, CLAD_BLACK), GRAU => (BATTEN_TAR, IRON), DEEP => (HAZARD, RIVETED), _ => (d.paint(b'r'), d.paint(b'w')) };
     let z = (pz - 3).max(1);
     for x in [px + 4, px - 4] {
         let cells = || (z..z + 2).flat_map(move |k| (x - 1..=x + 1).map(move |q| (q, k)));
@@ -1338,13 +1384,13 @@ mod tests {
                 }
             }
         }
-        let seen = SEEN.with(|s| s.borrow().clone());
+        let seen: Vec<_> = SEEN.with(|s| s.borrow().iter().filter(|q| SHOWS.iter().any(|w| w.0 == q.0 && !w.1.is_empty())).copied().collect());
         let part = |f: &dyn Fn(&&(u16, u8, bool)) -> bool| { let v: Vec<_> = seen.iter().filter(f).collect(); v.iter().filter(|q| q.2).count() as f32 / v.len().max(1) as f32 };
         eprintln!("{} buildings, {:.0}% wear their picture", seen.len(), part(&|_| true) * 100.0);
         for c in 0..9 {
             eprintln!("  {:12} {:3.0}%", PEOPLES[c as usize], part(&|q| q.1 == c) * 100.0);
         }
-        let mut poor: Vec<_> = SHOWS.iter().map(|q| (part(&|s| s.0 == q.0), ARCHES[q.0 as usize].name)).collect();
+        let mut poor: Vec<_> = SHOWS.iter().filter(|q| !q.1.is_empty()).map(|q| (part(&|s| s.0 == q.0), ARCHES[q.0 as usize].name)).collect();
         poor.sort_by(|a, b| a.0.total_cmp(&b.0));
         eprintln!("  {}", poor.iter().take(24).map(|q| format!("{} {:.0}%", q.1, q.0 * 100.0)).collect::<Vec<_>>().join(", "));
     }
