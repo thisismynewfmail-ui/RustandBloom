@@ -105,7 +105,7 @@ pub const FIRST: [Model; 10] = [
         teta teta_paint teta_face),
     rover!("drain" "Drain" "Corporation Works" 720.0 5.0 "Was let down a manhole on the end of a line by two men who then went to lunch. It has done the whole of the north side since. It says one gets used to the dark, and that it is not really quiet."
         ["steady" "loner" "stubborn" "superstitious"] [Labourer Miner Caretaker Engineer] [METRO SALT KURO] Tracks false It
-        Build { tall: 76.3, kilos: 88.0, mould: Some(&DRAIN_CAST), neck: 2.3 * 53.0 / DRAIN, } Paint { shell: 0xC65F24, second: 0x5A625E, trim: 0xD8B038, joint: 0x9AA29E, rubber: 0x1E201E, glow: 0xDCFFD4, }
+        Build { tall: 73.1, kilos: 88.0, mould: Some(&DRAIN_CAST), neck: 2.3 * 53.0 / DRAIN, } Paint { shell: 0xC65F24, second: 0x5A625E, trim: 0xD8B038, joint: 0x9AA29E, rubber: 0x1E201E, glow: 0xDCFFD4, }
         Can { speed: 0.50, lift: 0.7, guard: 0.72, sight: 0.8, hearing: 1.7, hit: 1.3, } Mind { consc: 0.80, open: 0.46, extra: 0.16, agree: 0.52, neuro: 0.42, self_control: 0.78, bond: 0.66, novelty: 0.40, }
         drain drain_paint drain_face),
     rover!("burro" "Burro" "Alforja Hermanos" 560.0 6.0 "Goes up over the pass with salt, and comes down with wool. It carries its own leading-rope, coiled, in case somebody should ever care to walk with it."
@@ -328,7 +328,6 @@ pub fn belt(k: &mut Kit, x: f32, wheels: &[[f32; 3]], wide: f32, thick: f32, lin
     let (uv, h) = (k.dab(Dab::Rubber), wide * 0.5);
     for i in 0..links {
         let (a, b) = (line[i], line[(i + 1) % links]);
-        let along_ = (b - a).normalize_or(Vec2::X);
         let nrm = |p: Vec2, q: Vec2| { let n = (q - p).perp().normalize_or(Vec2::Y); if n.dot((p + q) * 0.5 - mid) < 0.0 { -n } else { n } };
         let (n0, n1) = (nrm(line[(i + links - 1) % links], b), nrm(a, line[(i + 2) % links]));
         let p = |q: Vec2, n: Vec2, x: f32, t: f32| Vec3::new(x, q.y + n.y * t, q.x + n.x * t);
@@ -345,7 +344,6 @@ pub fn belt(k: &mut Kit, x: f32, wheels: &[[f32; 3]], wide: f32, thick: f32, lin
             let m = (a + b) * 0.5 + out * (thick + 0.02);
             k.plate(Vec3::new(x, m.y, m.x), Vec3::new(wide * 0.94, 0.30 * thick, a.distance(b) * 0.56), Quat::from_rotation_x(out.x.atan2(out.y)), Dab::Black, w);
         }
-        let _ = along_;
     }
 }
 /// A wheel: a plate with its rim broken and a hub on it, seen from the side `out` is on. `bolts` are what one sees it turn by.
@@ -477,7 +475,7 @@ pub fn stock(k: &mut Kit) {
     } else {
         let l = k.leg();
         let [th, sh, ..] = l.bones;
-        let x = |p: Vec3| Vec3::new(l.x * side.signum() * side, p.y, 0.0);
+        let x = |p: Vec3| Vec3::new(l.x, p.y, 0.0);
         k.knuckle(x(l.hip), Vec3::X, 1.35 * u, 3.0 * u, W::one(th));
         for (p, q, w) in [(x(l.hip), x(l.knee), th), (x(l.knee), x(l.ankle), sh)] {
             let long = (p.y - q.y - 2.2 * u).max(0.6 * u);

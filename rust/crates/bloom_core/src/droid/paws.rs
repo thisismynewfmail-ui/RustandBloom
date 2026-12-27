@@ -28,7 +28,7 @@ pub static PANE_CAST: Mould = { const G: f32 = 53.0 / PANE; Mould {
     arm: &[[0.0, 0.8 * G, 0.8 * G], [20.0, 0.5 * G, 0.5 * G]], leg: &[[0.0, 0.8 * G, 0.8 * G, 0.8 * G, 3.3 * G], [26.0, 0.5 * G, 0.5 * G, 0.5 * G, 3.3 * G]],
     head: [7.6 * G, 8.0 * G, 7.6 * G], shoulder: 23.2 * G, hip: 13.6 * G, crotch: 12.6 * G, knee: 7.6 * G, ankle: 1.9 * G, joint: 1.3 * G, elbow: 7.2 * G, wrist: 12.9 * G, hand: 2.0 * G, reach: 3.6 * G, foot: [4.4 * G, 4.4 * G], neck: 0.7 * G,
 } };
-const SHELL5: Skin = Skin { x: 0, y: 0, front: 11, side: 7, rows: 12 };
+const FLOAT: Skin = Skin { x: 0, y: 0, front: 11, side: 7, rows: 12 };
 const PAIL: Skin = Skin { x: 0, y: 12, front: 9, side: 9, rows: 6 };
 
 pub fn pane(k: &mut Kit) {
@@ -45,7 +45,7 @@ fn pane_body(k: &mut Kit) {
     }
     // ---- a shell like a swimming float, with a white belly
     let lift = |c: [Cut; 6]| cuts(u, c).map(|mut c| { c[1] += y0; c });
-    wall(k, SHELL5, &lift([[0.0, 23.4, 1.5, 1.0, 1.0, 0.4], [1.2, 22.6, 2.5, 1.7, 1.6, 0.7], [4.0, 20.4, 2.9, 2.0, 1.9, 0.8], [8.0, 15.6, 2.9, 2.0, 1.9, 0.8], [10.6, 13.2, 2.4, 1.6, 1.6, 0.7], [11.9, 12.4, 1.5, 1.0, 1.0, 0.4]]), [Some(Dab::ShellLight), Some(Dab::ShellDark)], on);
+    wall(k, FLOAT, &lift([[0.0, 23.4, 1.5, 1.0, 1.0, 0.4], [1.2, 22.6, 2.5, 1.7, 1.6, 0.7], [4.0, 20.4, 2.9, 2.0, 1.9, 0.8], [8.0, 15.6, 2.9, 2.0, 1.9, 0.8], [10.6, 13.2, 2.4, 1.6, 1.6, 0.7], [11.9, 12.4, 1.5, 1.0, 1.0, 0.4]]), [Some(Dab::ShellLight), Some(Dab::ShellDark)], on);
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let (a, l) = (k.s.arm_at(side), k.s.leg_at(side));
         k.boss(v(side * 2.8, 21.9, 0.0), Vec3::X * side, 2.2 * u, 2.4 * u, 0.5 * u, 0.2 * u, Dab::Second, on);
@@ -107,7 +107,7 @@ fn plunger(k: &mut Kit, c: Vec3, u: f32, w: W) {
 }
 fn pane_fore(k: &mut Kit) {
     let a = k.arm();
-    let (u, side, no) = (unit(k, PANE), k.side(), Quat::IDENTITY);
+    let (u, side) = (unit(k, PANE), k.side());
     let [_, up, fo, ha, fi, _] = a.upper;
     let d = |x: f32, y: f32, z: f32| Vec3::new(x, y, z) * u;
     k.ball(a.shoulder, Vec3::splat(1.15 * u), Dab::Shell, W::one(up));
@@ -130,7 +130,6 @@ fn pane_fore(k: &mut Kit) {
         for i in -3i32..=3 { k.hub(bar + d(i as f32 * 0.74, 0.12 * (i % 2) as f32, 0.0), Vec3::X, (0.86 + 0.07 * (i % 2) as f32) * u, 0.78 * u, 8, Dab::Own, Dab::Own, W::one(fi)); }
         for x in [-2.75f32, 2.75] { k.hub(bar + d(x, 0.0, 0.0), Vec3::X, 0.5 * u, 0.3 * u, 8, Dab::Shell, Dab::Shell, W::one(fi)); }
     }
-    let _ = no;
 }
 fn pane_hind(k: &mut Kit) {
     let l = k.leg();
@@ -186,10 +185,10 @@ pub fn pane_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let white = Ink::new(t.second, Stuff::Plastic);
     match seat {
         Seat::Torso => {
-            plot(c, q, SHELL5, 0.35, &|o| {
+            plot(c, q, FLOAT, 0.35, &|o| {
                 if o.face == 0 { return Some(white.seam((o.y - 6.0).abs() + 0.4)) }
                 if o.face == 2 { return Some(blue.seam((o.x.abs() - 3.6).abs() + 0.3)) }
-                Some(patched(q, o, SHELL5.rows, blue.seam((o.half - o.x.abs()) + 0.4)))
+                Some(patched(q, o, FLOAT.rows, blue.seam((o.half - o.x.abs()) + 0.4)))
             });
             plot(c, q, PAIL, 0.5, &|o| {
                 // enamel: white, a blue band, and chipped at the foot
@@ -615,13 +614,13 @@ pub fn mutt_face(m: &Mask, st: &FaceState) -> Canvas {
         c.over(x, b + 1, Rgb::hex(0x1C1E20), 0.65);
         if lift + drop > 2.6 {
             // (a long one near the front on either side)
-            let p = (x as i32 - 26).abs();
+            let p = (x - 26).abs();
             let fang = (6..9).contains(&p);
             let n = if fang { [1, 0, 1][(p - 6) as usize] } else { [0, 1, 0, 2][(p % 4) as usize] };
             let long = (if fang { 6.0 } else { 3.4 }) * ((lift + drop) / 9.0).min(1.0);
             for j in 0..(long as i32 - n).max(0) { c.set(x, a + j, iron.scale(1.0 - 0.10 * j as f32)) }
             for j in 0..(long as i32 - 1 - (2 - n).abs()).max(0) { c.set(x, b - j, iron.scale(0.86 - 0.08 * j as f32)) }
-        } else if p_mod(x, 6) == 3 {
+        } else if x.rem_euclid(6) == 3 {
             c.set(x, a - 3, t.joint);
         }
     }
@@ -637,9 +636,6 @@ pub fn mutt_face(m: &Mask, st: &FaceState) -> Canvas {
     }
     visage::wear(&mut c, m, st, false);
     c
-}
-fn p_mod(a: i32, b: i32) -> i32 {
-    a.rem_euclid(b)
 }
 
 // ---------------------------------------------------------------- 9 Burro
@@ -681,7 +677,7 @@ fn burro_body(k: &mut Kit) {
     for (i, (g, x, z, wide)) in turn.into_iter().enumerate() {
         let q = ry(-g);
         let at = (RUG.0 + 4 * i as i32, RUG.1, 4, RUG.3);
-        board(k, v(x, 27.6, z) + q * d(0.0, 0.0, 0.25), q * Vec3::NEG_X * -1.0, Vec3::Y, Vec2::new(wide, 11.4) * u, 0.24 * u, at, Dab::Trim, on);
+        board(k, v(x, 27.6, z) + q * d(0.0, 0.0, 0.25), q * Vec3::X, Vec3::Y, Vec2::new(wide, 11.4) * u, 0.24 * u, at, Dab::Trim, on);
     }
     // ---- the saddle: two crosses of ash, a rail along either side, and a girth
     for y in [31.6f32, 23.8] {
@@ -697,18 +693,15 @@ fn burro_body(k: &mut Kit) {
     for side in [-1.0f32, 1.0] {
         // (toward the end there is one basket, and what is left of that)
         if !there(k, 10 + side as i64, 0.35) || !whole && side > 0.0 { continue }
-        set(k, v(side * 6.9, 27.7, -0.6), rx(90.0) * ry(0.0), |k| {
-            // (stood on its own feet, as it was packed: up is up)
-            let (x0, tilt) = (0.0, rz(-side * 3.0));
-            set(k, d(x0, 0.0, 0.0), tilt, |k| {
-                wall(k, BASKET, &cuts(u, [[0.0, 3.6, 1.7, 4.4, 4.4, 0.4], [0.9, 3.2, 1.95, 4.8, 4.8, 0.5], [8.6, -4.0, 1.65, 4.2, 4.2, 0.5], [9.9, -4.4, 1.4, 3.8, 3.8, 0.4]]), [Some(Dab::Own), Some(Dab::Trim)], on);
-                k.block(d(0.0, 3.75, 0.0), d(4.3, 0.5, 10.0), no, 0.18 * u, Dab::Trim, on);
-                for z in [-2.4f32, 2.4] {
-                    k.plate(d(side * 1.02, 1.0, z) + d(side * 0.98, 0.0, 0.0), d(0.16, 6.4, 0.8), rz(side * 2.4), Dab::Trim, on);
-                    k.plate(d(0.0, 4.06, z), d(4.0, 0.16, 0.8), no, Dab::Trim, on);
-                    k.block(d(side * 2.14, 1.6, z), d(0.24, 0.9, 1.1), rz(side * 2.4), 0.06 * u, Dab::Glass, on);
-                }
-            });
+        // (stood on its own feet, as it was packed, and leaning a little outward)
+        set(k, v(side * 6.9, 27.7, -0.6), rx(90.0) * rz(-side * 3.0), |k| {
+            wall(k, BASKET, &cuts(u, [[0.0, 3.6, 1.7, 4.4, 4.4, 0.4], [0.9, 3.2, 1.95, 4.8, 4.8, 0.5], [8.6, -4.0, 1.65, 4.2, 4.2, 0.5], [9.9, -4.4, 1.4, 3.8, 3.8, 0.4]]), [Some(Dab::Own), Some(Dab::Trim)], on);
+            k.block(d(0.0, 3.75, 0.0), d(4.3, 0.5, 10.0), no, 0.18 * u, Dab::Trim, on);
+            for z in [-2.4f32, 2.4] {
+                k.plate(d(side * 2.0, 1.0, z), d(0.16, 6.4, 0.8), rz(side * 2.4), Dab::Trim, on);
+                k.plate(d(0.0, 4.06, z), d(4.0, 0.16, 0.8), no, Dab::Trim, on);
+                k.block(d(side * 2.14, 1.6, z), d(0.24, 0.9, 1.1), rz(side * 2.4), 0.06 * u, Dab::Glass, on);
+            }
         });
     }
     // ---- the canvas, rolled, across the two crosses, and strapped to them
@@ -830,7 +823,7 @@ fn burro_head(k: &mut Kit) {
     }
     // the back of the skull, round; then all of the front of it one long slope, and a pale nose at the end of that
     let cut = |r: f32, y: f32, hw: f32, f: f32, b: f32, ch: f32| [r, o.y + y * u, hw * u, f * u, b * u, ch * u];
-    set(k, Vec3::new(0.0, 0.0, o.z), no, |k| wall(k, SKULL9, &[cut(0.0, 10.6, 2.6, 0.6, 2.2, 0.8), cut(1.2, 9.9, 3.5, 1.6, 3.2, 1.1), cut(4.2, 7.0, 3.8, 2.4, 3.6, 1.2), cut(7.0, 3.8, 3.3, 2.4, 3.2, 1.1), cut(8.9, 1.6, 2.2, 1.4, 2.4, 0.8)], [Some(Dab::ShellLight), Some(Dab::ShellDark)], h));
+    set(k, Vec3::new(0.0, 0.0, o.z), no, |k| wall(k, SKULL, &[cut(0.0, 10.6, 2.6, 0.6, 2.2, 0.8), cut(1.2, 9.9, 3.5, 1.6, 3.2, 1.1), cut(4.2, 7.0, 3.8, 2.4, 3.6, 1.2), cut(7.0, 3.8, 3.3, 2.4, 3.2, 1.1), cut(8.9, 1.6, 2.2, 1.4, 2.4, 0.8)], [Some(Dab::ShellLight), Some(Dab::ShellDark)], h));
     let face = [v(3.7, 10.1, -1.75), v(-3.7, 10.1, -1.75), v(-3.15, 4.6, -3.7), v(3.15, 4.6, -3.7)];
     k.hull(v(0.0, 7.35, -2.55), rx(19.5) * rx(90.0), &[[0.7, 3.7, 3.0, 0.0, 0.0], [-0.02, 3.75, 3.0, 0.0, 0.0]].map(|q: [f32; 5]| q.map(|n| n * u)), 0.30, Dab::Shell, &|_| h);
     k.screen(face.map(|p| p + d(0.0, 0.05, -0.14)), [0.0, 1.0], [0.0, 0.62]);
@@ -872,7 +865,6 @@ fn burro_head(k: &mut Kit) {
     // a forelock, of the same brush as the mane
     for i in 0..3 { k.wedge(v(-0.9 + 0.9 * i as f32, 10.6, -1.5 - 0.15 * (i % 2) as f32), d(0.8, 1.9 - 0.4 * (i % 2) as f32, 0.7), rx(-24.0) * rz(-8.0 + 8.0 * i as f32), Vec2::new(0.6, 0.6), if i == 1 { Dab::Rubber } else { Dab::Black }, h); }
 }
-const SKULL9: Skin = Skin { x: 0, y: 46, front: 12, side: 12, rows: 9 };
 
 pub fn burro_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let t = q.t;
@@ -880,7 +872,7 @@ pub fn burro_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
     let n = |x: i32, y: i32, k: i64| hash01(q.seed ^ 0xB0A5, &[x as i64, y as i64, k]);
     match seat {
         Seat::Head => {
-            plot(c, q, SKULL9, 0.3, &|o| Some(Ink::new(t.shell, Stuff::Enamel).seam((o.y - 4.2).abs() + 0.4)));
+            plot(c, q, SKULL, 0.3, &|o| Some(Ink::new(t.shell, Stuff::Enamel).seam((o.y - 4.2).abs() + 0.4)));
             q.dabs(c, seat, Stuff::Enamel, t.trim);
         }
         Seat::Torso => {
@@ -980,7 +972,7 @@ pub fn burro_face(m: &Mask, st: &FaceState) -> Canvas {
         }
         // lashes, past the edge of it
         if !d.merry && lid > 0.05 {
-            let y = (8.0 + 18.6 * (1.0 - lid) + 1.8 - d.slant * 4.0 * 1.0 - d.brow * 1.6).round() as i32;
+            let y = (8.0 + 18.6 * (1.0 - lid) + 1.8 - d.slant * 4.0 - d.brow * 1.6).round() as i32;
             for j in 0..3 { let x = (home + out * (8.4 + j as f32)).floor() as i32; c.set(x, y + j / 2, Rgb::hex(0x1E1814)); }
         }
     }

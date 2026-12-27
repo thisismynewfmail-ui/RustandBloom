@@ -133,13 +133,11 @@ fn gutter_body(k: &mut Kit) {
     k.bellows(v(-3.4, 13.4, 14.0), v(-3.4, 3.4, 14.5), 1.15 * u, 0.24 * u, 11, &|_| on);
     k.hub(v(-3.4, 13.8, 13.4), Vec3::new(0.0, 0.5, 1.0), 1.3 * u, 1.4 * u, 10, Dab::Black, Dab::Black, on);
     k.block(v(-3.4, 2.9, 14.0), v(3.0, 1.4, 1.8), no, 0.3 * u, Dab::Black, on);
-    for (x, w, h) in [(4.9f32, 1.9f32, 3.2f32)] {
-        for (dx, dy, sx, sy) in [(-w * 0.5, 0.0, 0.42, h), (w * 0.5, 0.0, 0.42, h), (0.0, h * 0.5, w + 0.4, 0.42), (0.0, 0.0, w, 0.42), (0.0, -h * 0.5, w + 0.4, 0.42)] {
-            k.plate(v(x + dx, 8.2 + dy, 14.3), v(sx, sy, 0.42), no, Dab::JointDark, on);
-        }
-        for dy in [-1.0f32, 1.0] {
-            k.plate(v(x, 8.2 + dy * 1.2, 13.7), v(0.5, 0.42, 1.2), no, Dab::JointDark, on);
-        }
+    for (dx, dy, wide, high) in [(-0.95f32, 0.0f32, 0.42f32, 3.2f32), (0.95, 0.0, 0.42, 3.2), (0.0, 1.6, 2.3, 0.42), (0.0, 0.0, 1.9, 0.42), (0.0, -1.6, 2.3, 0.42)] {
+        k.plate(v(4.9 + dx, 8.2 + dy, 14.3), v(wide, high, 0.42), no, Dab::JointDark, on);
+    }
+    for y in [7.0f32, 9.4] {
+        k.plate(v(4.9, y, 13.7), v(0.5, 0.42, 1.2), no, Dab::JointDark, on);
     }
     // ---- the neck: a boot, a black pipe, pleats round the top of it, and two cables up the outside
     let (low, high) = (11.8 * u, k.s.chin);
@@ -875,7 +873,7 @@ pub fn path_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 let (x, y) = (o.px - 3, o.py - 4);
                 if o.face == 1 && (0..20).contains(&x) && (0..8).contains(&y) && y % 4 < 3 && x / 7 + y / 4 * 3 < 5 {
                     let (gx, gy) = (x % 7, y % 4);
-                    if gx < 5 && (gx % 2 == 0 && gx < 7 || gy == 2 - gx / 2) { return Some(Ink::new(Rgb::hex(0x4A2E14), Stuff::Metal)) }
+                    if gx < 5 && (gx % 2 == 0 || gy == 2 - gx / 2) { return Some(Ink::new(Rgb::hex(0x4A2E14), Stuff::Metal)) }
                 }
                 Some(dusty(q, foil(o.gx, o.py), red, o.gx, o.py, 0.14 + 0.05 * o.y + 0.05 * old))
             });

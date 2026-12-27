@@ -234,7 +234,7 @@ fn teta_head(k: &mut Kit) {
     }
     let r = rx_ / 52.0 * 8.5;
     set(k, c, Quat::from_rotation_x(-TAU * 0.25), |k| {
-        k.lathe(Vec3::ZERO, no, &[(0.7 * u, (r + 0.05) * u), (0.62 * u, (r + 0.42) * u), (0.1 * u, (r + 0.50) * u), (-0.2 * u, (r + 0.1) * u)].map(|q| q), 16, Dab::Joint, h);
+        k.lathe(Vec3::ZERO, no, &[(0.7 * u, (r + 0.05) * u), (0.62 * u, (r + 0.42) * u), (0.1 * u, (r + 0.50) * u), (-0.2 * u, (r + 0.1) * u)], 16, Dab::Joint, h);
     });
     // the gauge, that somebody screwed on
     let g = at(41.0, 15.5, -3.1);
@@ -416,11 +416,11 @@ pub fn teta_face(m: &Mask, st: &FaceState) -> Canvas {
 // ---------------------------------------------------------------- 8 Drain
 // A length of pipe that goes down pipes. Its belts are set at a slant because where it works the floor is; its lamps stand
 // in a ring round the one eye it needs; and it is a cleaner orange above a certain line than below it.
-pub const DRAIN: f32 = 24.4;
+pub const DRAIN: f32 = 23.4;
 pub static DRAIN_CAST: Mould = { const G: f32 = 53.0 / DRAIN; Mould {
     torso: &[[0.0, 3.4 * G, 4.0 * G, 19.0 * G], [10.0, 4.0 * G, 4.4 * G, 20.0 * G], [20.0, 3.0 * G, 4.0 * G, 19.0 * G]], arm: &[[0.0, 0.9 * G, 0.9 * G], [20.0, 0.7 * G, 0.7 * G]],
     leg: &[[0.0, 1.5 * G, 2.9 * G, 2.9 * G, 5.8 * G], [24.0, 1.5 * G, 2.9 * G, 2.9 * G, 5.8 * G], [26.0, 1.0 * G, 2.9 * G, 2.9 * G, 2.0 * G]],
-    head: [9.4 * G, 9.8 * G, 8.0 * G], shoulder: 11.4 * G, hip: 4.0 * G, crotch: 3.0 * G, knee: 3.2 * G, ankle: 19.0 * G, joint: 2.8 * G, elbow: 6.6 * G, wrist: 10.0 * G, hand: 2.4 * G, reach: 5.6 * G, foot: [19.05 * G, 2.0 * G], neck: 1.1 * G,
+    head: [8.2 * G, 8.6 * G, 7.0 * G], shoulder: 11.4 * G, hip: 4.0 * G, crotch: 3.0 * G, knee: 3.2 * G, ankle: 19.0 * G, joint: 2.8 * G, elbow: 6.6 * G, wrist: 10.0 * G, hand: 2.4 * G, reach: 5.6 * G, foot: [19.05 * G, 2.0 * G], neck: 1.1 * G,
 } };
 const PIPE: Skin = Skin { x: 0, y: 0, front: 11, side: 11, rows: 20 };
 const DRUM: Skin = Skin { x: 0, y: 46, front: 13, side: 13, rows: 6 };
@@ -759,7 +759,7 @@ fn light_body(k: &mut Kit) {
         for i in 0..n {
             let g = |i: usize| i as f32 / n as f32 * TAU;
             let at = |g: f32| v(2.35, 19.2, 0.0) + v(0.0, g.cos() * 1.5, g.sin() * 1.5);
-            let thin = 0.34 - 0.17 * (-(g(i) + 0.22 - TAU * 0.5).cos() * -1.0).max(0.0);
+            let thin = 0.34 - 0.17 * (g(i) + 0.22 - TAU * 0.5).cos().max(0.0);
             k.rod(at(g(i)), at(g(i + 1)), thin * u, Dab::Trim, sp);
         }
     }
@@ -810,7 +810,8 @@ fn light_head(k: &mut Kit) {
     k.turned(o, hex, &r(&[(high.0, high.1), (low.0, low.1)]), 6, (PANES.x as f32, PANES.y as f32), 48.0, PANES.rows as f32, 1.0, h);
     for i in 0..6 {
         k.cone(six(i, high.1 + 0.05, high.0), six(i, low.1 + 0.05, low.0), 0.26 * u, 0.26 * u, 4, Dab::Shell, Dab::Shell, h);
-        strap(k, (six(i, high.1, high.0 - 0.1) * 0.97) + (six(i + 1, high.1, high.0 - 0.1) * 0.03), six(i, high.1, high.0 - 0.1) * 0.03 + six(i + 1, high.1, high.0 - 0.1) * 0.97, (six(i, 1.0, 0.0) + six(i + 1, 1.0, 0.0) - o * 2.0) * Vec3::new(1.0, 0.0, 1.0), 0.55 * u, 0.3 * u, Dab::Shell, h);
+        let (p, q) = (six(i, high.1, high.0 - 0.1), six(i + 1, high.1, high.0 - 0.1));
+        strap(k, p.lerp(q, 0.03), p.lerp(q, 0.97), ((p + q) * 0.5 - o) * Vec3::new(1.0, 0.0, 1.0), 0.55 * u, 0.3 * u, Dab::Shell, h);
         // a crown of little iron flames along the eaves
         let (a, b) = (six(i, 5.45, 9.95), six(i + 1, 5.45, 9.95));
         for t in [0.0f32, 0.5] { let c = a.lerp(b, t); let n = ((c - o) * Vec3::new(1.0, 0.0, 1.0)).normalize_or(Vec3::X); if there(k, 20 + i as i64 * 2 + (t > 0.0) as i64, 0.8) { k.wedge(c + Vec3::Y * 0.62 * u, Vec3::new(if t > 0.0 { 0.8 } else { 0.6 }, if t > 0.0 { 1.2 } else { 1.7 }, 0.22) * u, facing(Vec3::Y, n) * rz(180.0), Vec2::new(0.15, 1.0), Dab::Shell, h); } }
@@ -847,7 +848,7 @@ fn light_head(k: &mut Kit) {
         }
     }
     // ---- moths. One has settled on the glass, two go round, and one is where moths end up
-    moth(k, six(1, 4.35, 7.0).lerp(six(2, 4.35, 7.0), 0.45) * 1.0, Vec3::new(0.1, 1.0, 0.0), Vec3::new(1.0, -0.2, 0.0), 2.0 * u, 0.10, h);
+    moth(k, six(1, 4.35, 7.0).lerp(six(2, 4.35, 7.0), 0.45), Vec3::new(0.1, 1.0, 0.0), Vec3::new(1.0, -0.2, 0.0), 2.0 * u, 0.10, h);
     if there(k, 40, 0.8) { moth(k, v(6.8, 8.2, -3.2), Vec3::new(-0.75, 0.62, 0.2), Vec3::new(0.30, 0.42, -0.85), 2.3 * u, 0.42, W::one(B::LockR1)); }
     if there(k, 41, 0.8) { moth(k, v(-6.2, 11.6, -3.2), Vec3::new(0.85, 0.35, 0.2), Vec3::new(-0.20, 0.55, -0.80), 1.9 * u, 0.30, W::one(B::Ahoge)); }
     moth(k, v(1.5, 2.65, -1.7), Vec3::new(1.0, 0.0, 0.4), Vec3::Y, 1.3 * u, 0.05, h);
