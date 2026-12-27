@@ -430,7 +430,9 @@ mod tests {
         let seat = spots(&q).iter().position(|s| s.what == SpotKind::Seat).expect("a seat") as u16;
         s.p_mut(baker).post = Some(Post { spot: seat, ..q });
         s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| b.1 == baker).for_each(|b| b.0 = seat);
-        assert_eq!(s.mend_places(), 2);
+        // (whoever minds two ovens has two benches to find)
+        let held = s.lots[&(q.town, q.lot)].benches.iter().filter(|b| b.1 == baker).count();
+        assert_eq!(s.mend_places(), 1 + held);
         let (h, q) = (s.p(sleeper).home.expect("a home"), s.p(baker).post.expect("a post"));
         assert!(matches!(spots(&h)[h.spot as usize].what, SpotKind::Bed(_)));
         assert!(matches!(spots(&q)[q.spot as usize].what, SpotKind::Bench(b) if folk::role_at(b, s.arch((q.town, q.lot))) == Role::Baker));
