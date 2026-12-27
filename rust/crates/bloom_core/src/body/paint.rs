@@ -16,6 +16,8 @@ pub const ATLAS: i32 = 256;
 pub const QUAD: i32 = 128;
 /// Texels with this alpha glow in the dark.
 pub const GLOW: u8 = 245;
+/// And of what is only lit from behind: an eye of glass with somebody at home.
+pub const GLIMMER: u8 = 215;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {

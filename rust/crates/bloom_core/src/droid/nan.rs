@@ -12,7 +12,7 @@ use super::wig::{Lock, Made, Pin, Sway, Wig};
 use super::Seat;
 use crate::body::face::{FaceState, Glint, FACE};
 use crate::body::mesh::W;
-use crate::body::paint::{Part, Tx};
+use crate::body::paint::{Part, Tx, GLIMMER};
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
 use crate::civ::style::{DEEP, KURO, METRO, YUKI};
@@ -1168,7 +1168,8 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
             } else if lid < 0.9 && py - tp < 2.4 {
                 col = col.scale(0.90);
             }
-            c.set(x, y, dark(col));
+            let col = dark(col);
+            c.put(x, y, [col.0, col.1, col.2, if m.charge > 0.02 { GLIMMER } else { 255 }]);
         }
     }
     // light in them
