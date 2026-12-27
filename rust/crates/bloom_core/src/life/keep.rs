@@ -520,7 +520,7 @@ mod tests {
         let mut st = stage();
         let c = st.soc.clock;
         let town = st.soc.p(PLAYER).town;
-        let friends: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && p.adult(&c) && p.role != Role::Stock && !p.role.law() }).take(3).collect();
+        let friends: Vec<Id> = st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock && !p.role.law() }).take(3).collect();
         let kinds = [Class::Rifle, Class::Sword, Class::Ray];
         let e = st.soc.land.street_by(st.you.pos.x as i32, st.you.pos.z as i32).expect("a street");
         st.you.pos = Vec3::from(e);

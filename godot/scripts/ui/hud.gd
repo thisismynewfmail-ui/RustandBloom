@@ -487,7 +487,9 @@ func _read(a: Dictionary) -> void:
 	var does: PackedStringArray = a["verbs"] if a["kind"] != "person" else PackedStringArray()
 	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary and not does.has("Pick up"):
 		keys += ["Shift " + Prefs.hint("alt") if a["kind"] == "person" else Prefs.hint("alt"), a["hand"].to_lower()]
-	if a.get("kick", false) and not hold.get("arm", false) and not does.has("Kick it"):
+	# (and with a weapon's place chosen on the belt the button belongs to the weapon: `_hands` in `player.gd`)
+	var held = me["belt"][_slot]
+	if a.get("kick", false) and not (held is Dictionary and held.get("kind", "") == "weapon") and not does.has("Kick it"):
 		keys += [Prefs.hint("attack"), "kick it"]
 	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
 

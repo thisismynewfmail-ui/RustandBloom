@@ -609,7 +609,7 @@ mod tests {
     fn a_knife_off_an_old_board() {
         let mut s = world(5);
         let ti = (0..s.towns.len()).max_by_key(|t| s.towns[*t].folk.len()).expect("a town") as u16;
-        let two: Vec<Id> = s.towns[ti as usize].folk.iter().copied().filter(|i| s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).take(2).collect();
+        let two: Vec<Id> = s.towns[ti as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).coins > 40.0 && s.p(*i).post.is_none() && s.p(*i).adult(&s.clock)).take(2).collect();
         let (by, who) = (two[0], two[1]);
         for l in s.lots.values_mut() {
             l.stock.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.id == KNIFE)).for_each(|s| *s = None);

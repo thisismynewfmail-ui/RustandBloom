@@ -575,7 +575,7 @@ mod tests {
     /// Somebody grown, of no particular trade, on a level floor, with nothing on them but this.
     fn somebody(st: &mut Stage, at: Vec3, p: Piece) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, at, 0.0, 1.7, 7))));
         st.at.insert(id, st.live.len() - 1);
         st.soc.live.insert(id);
