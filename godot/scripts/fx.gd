@@ -156,6 +156,10 @@ func take(v: Array) -> void:
 					burst(e["at"], Vector3.UP, 14, TINTS[e["name"]], 2.6, 0.6, 2.0)
 			"step":
 				game.ears.at("stone_step", e["at"], clampf(e["loud"], 0.1, 0.6) * 0.5)
+				if e["heavy"] > 20.0:
+					# a leg that weighs as much as a child is felt before it is heard, and raises whatever lies there
+					game.ears.at("thud", e["at"], clampf(e["heavy"] / 60.0, 0.35, 0.9))
+					burst(e["at"], Vector3.UP, 7, Color(0.56, 0.51, 0.45), 1.2, 0.45, 0.7)
 			"blood":
 				var k: float = Prefs.v["blood"]
 				if k > 0.0:
