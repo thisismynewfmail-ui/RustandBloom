@@ -1,67 +1,211 @@
-//! Basic humanoids: a placeholder.
+//! Basic humanoids: two arms, two legs, and nothing on its face that anybody put there on purpose.
+//!
+//! The commonest androids there are. They were made by whoever made typewriters, vending machines, shop fittings and
+//! crash barriers, each in the shape of what else came out of that works, and given for a face whatever it had lying
+//! about: a tube, a price display, two dials. Nobody thought that there would be anything to show on it.
+//!
+//! This is the catalogue, and the moulds. How they are drawn is in `droid/basic_art.rs` and `droid/basic_more.rs`, what
+//! with in `droid/basic_kit.rs`, and their faces in `droid/basic_face.rs`.
 
+use super::basic_art as one;
+use super::basic_face as face_of;
 use super::book::*;
-use super::kit::*;
-use super::shell::{Coat, Ink, Stuff};
-use super::visage::{self, Mask};
+use super::kit::Kit;
+use super::shell::Coat;
+use super::visage::Mask;
 use super::Seat;
-use crate::body::face::{FaceState, FACE};
-use crate::body::mesh::W;
-use crate::body::paint::Part;
-use crate::body::skeleton::B;
-use crate::color::{Canvas, Rgb};
+use crate::body::face::FaceState;
+use crate::civ::style::{DEEP, GRAU, HEARTH, KURO, METRO, SALT, YUKI};
+use crate::color::Canvas;
 use crate::life::person::Role;
-use glam::{Quat, Vec3};
 
+/// What draws one: its four sorts of part, what is painted on them, and its face.
 #[derive(Debug)]
 pub struct Art {
+    /// (none of them has any. It is what whoever dresses heads looks for)
     pub wig: Option<&'static super::wig::Wig>,
     pub hair: u32,
+    pub head: fn(&mut Kit),
+    pub torso: fn(&mut Kit),
+    pub arm: fn(&mut Kit),
+    pub leg: fn(&mut Kit),
+    pub paint: fn(&mut Canvas, &Coat, Seat),
+    pub face: fn(&Mask, &FaceState) -> Canvas,
 }
 
-pub static MODELS: [Model; 1] = [Model {
-    id: "stub_basic", name: "Stub basic", maker: "Nobody", blurb: "A placeholder that is about to be replaced by something that is worth looking at.",
-    build: HIM, paint: Paint { shell: 0xE8B820, second: 0x3A3E46, trim: 0xB83028, joint: 0x9AA0A8, rubber: 0x1E1F24, glow: 0x9AFFE0, livery: Livery::Plain, badge: Badge::None },
-    can: CAN, mind: MIND, tags: &["plain"], jobs: &[Role::Labourer], homes: &[], price: 400.0, common: 1.0, gear: Gear::Legs, arms: true, voice: Voice::It,
-    art: super::book::Art::Basic({ static A: Art = Art { wig: None, hair: 0 }; &A }),
-}];
-
+fn art(l: &super::Limb) -> &'static Art {
+    match l.model().art { super::book::Art::Basic(a) => a, _ => match MODELS[0].art { super::book::Art::Basic(a) => a, _ => unreachable!("it is one of these") } }
+}
 pub fn part(k: &mut Kit) {
-    match k.seat {
-        Seat::Head => {
-            let h = W::one(B::Head);
-            let c = k.head(0.0, 6.5, 0.0);
-            let hk = k.hk();
-            k.block(c, Vec3::new(12.6, 12.6, 12.6) * hk, Quat::IDENTITY, 0.8 * hk, Dab::Shell, h);
-            let c = k.head(0.0, 6.5, -6.6);
-            k.bulge(c, glam::Vec2::new(11.0, 10.0) * hk, 0.6 * hk, 6);
-        }
-        Seat::Torso => { k.shell(Part::Torso, 0.0, 20.0, &|_| 0.0); k.lid(Part::Torso, 0.0, 0.0, true, Dab::ShellLight); k.lid(Part::Torso, 20.0, 0.0, false, Dab::ShellDark); }
-        Seat::ArmL | Seat::ArmR => { let p = Part::Arm(k.side() as i8); k.shell(p, 0.0, 9.0, &|_| 0.0); k.shell(p, 10.0, 20.0, &|_| 0.0); let a = k.arm(); let u = k.k; super::nan::hand(k, a.wrist, a.hand, u, Dab::Shell, Dab::ShellDark); }
-        Seat::LegL | Seat::LegR => { let p = Part::Leg(k.side() as i8); k.shell(p, 0.0, 12.0, &|_| 0.0); k.shell(p, 13.0, 25.0, &|_| 0.0); let s = k.side(); super::nan::foot(k, s, 1.0); }
-    }
+    let a = art(&k.l);
+    match k.seat { Seat::Head => (a.head)(k), Seat::Torso => (a.torso)(k), Seat::ArmL | Seat::ArmR => (a.arm)(k), _ => (a.leg)(k) }
 }
 pub fn paint(c: &mut Canvas, q: &Coat, seat: Seat) {
-    let i = |_: &crate::body::paint::Tx| Ink::new(q.t.shell, Stuff::Enamel);
-    let sd = seat.side() as i8;
-    match seat {
-        Seat::Head => q.part(c, Part::Head, &i),
-        Seat::Torso => { q.part(c, Part::Torso, &i); q.part(c, Part::Neck, &i) }
-        Seat::ArmL | Seat::ArmR => { q.part(c, Part::Arm(sd), &i); q.part(c, Part::Hand(sd), &i) }
-        _ => { q.part(c, Part::Leg(sd), &i); q.part(c, Part::Foot(sd), &i) }
-    }
-    q.dabs(c, seat, Stuff::Enamel, q.t.trim);
+    (art(q.l).paint)(c, q, seat)
 }
 pub fn face(m: &Mask, st: &FaceState) -> Canvas {
-    let mut c = Canvas::new(FACE, FACE);
-    visage::ground(&mut c, m, Rgb::hex(0x20242A), 0.03);
-    let (lid, _, g) = visage::mien(st);
-    for side in [-1i32, 1] {
-        let h = (6.0 * lid) as i32 + 1;
-        c.rect(26 + side * 10 - 4 + (g[0] * 4.0) as i32, 24 - h / 2, 8, h, if m.on { m.tints().glow } else { Rgb::hex(0x30343A) });
-    }
-    let n = (st.smile * 4.0) as i32;
-    c.rect(18, 40 - n / 2, 16, 1 + (st.open * 6.0) as i32, m.tints().glow);
-    visage::wear(&mut c, m, st, false);
-    c
+    (art(&m.head).face)(m, st)
 }
+
+// ---------------------------------------------------------------- moulds
+// Heights and widths are texels of a body fifty-three high. A shirt is cut to these: so where there is only a stalk of
+// rubber for a waist the mould goes on as a body would, and the stalk is drawn inside it.
+
+/// Square as a computer: a chest, a stalk, a bowl, and four boxes to a side.
+static CLERK: Mould = Mould {
+    torso: &[[0.0, 7.10, 3.80, 3.80], [11.0, 7.10, 3.80, 3.80], [11.8, 6.60, 3.65, 3.65], [13.0, 5.90, 3.50, 3.50], [14.6, 5.35, 3.60, 3.60], [16.5, 5.10, 3.50, 3.55], [18.7, 4.45, 3.00, 3.10], [20.0, 4.20, 2.70, 2.80]],
+    arm: &[[0.0, 2.15, 2.25], [8.5, 2.25, 2.35], [10.0, 1.95, 2.10], [12.0, 2.00, 2.15], [18.0, 1.92, 2.05], [20.0, 1.50, 1.60]],
+    leg: &[
+        [0.0, 2.20, 2.40, 2.40, 2.45], [2.0, 2.28, 2.50, 2.50, 2.45], [11.0, 2.28, 2.50, 2.45, 2.45], [12.5, 2.05, 2.15, 2.15, 2.45], [14.2, 2.18, 2.30, 2.50, 2.45], [21.0, 2.12, 2.20, 2.45, 2.45], [23.2, 2.05, 2.10, 2.30, 2.45],
+        [24.6, 1.25, 1.25, 1.25, 2.45], [26.0, 1.20, 1.20, 1.20, 2.45],
+    ],
+    head: [10.8, 9.9, 10.0], shoulder: 41.4, hip: 24.0, crotch: 23.4, knee: 12.7, ankle: 3.1, joint: 2.45, elbow: 11.0, wrist: 18.7, hand: 4.7, reach: 9.55, foot: [6.6, 4.2], neck: 1.70,
+};
+/// A cabinet that somebody was meant to sit in front of: short in the leg, and all of a piece as far as the hips.
+static TERMINAL: Mould = Mould {
+    torso: &[[0.0, 5.50, 2.50, 3.20], [0.8, 6.10, 3.00, 3.50], [4.0, 6.25, 3.45, 3.60], [8.5, 6.25, 4.00, 3.60], [10.8, 6.10, 3.95, 3.50], [12.4, 5.50, 3.55, 3.35], [14.0, 5.15, 3.40, 3.35], [16.4, 5.00, 3.40, 3.50], [18.8, 4.45, 3.00, 3.10], [20.0, 4.10, 2.70, 2.80]],
+    arm: &[[0.0, 1.62, 1.75], [3.0, 1.62, 1.75], [8.5, 1.55, 1.68], [12.0, 1.62, 1.75], [16.0, 1.70, 1.82], [19.0, 1.62, 1.72], [20.0, 1.30, 1.40]],
+    leg: &[
+        [0.0, 2.10, 2.30, 2.40, 2.35], [2.0, 2.18, 2.38, 2.45, 2.35], [8.0, 2.10, 2.30, 2.30, 2.35], [12.5, 1.95, 2.05, 2.05, 2.35], [15.0, 2.05, 2.10, 2.30, 2.35], [20.0, 2.15, 2.20, 2.40, 2.35], [23.4, 2.25, 2.30, 2.45, 2.35],
+        [24.8, 1.30, 1.30, 1.30, 2.35], [26.0, 1.25, 1.25, 1.25, 2.35],
+    ],
+    head: [12.6, 11.1, 12.0], shoulder: 40.4, hip: 22.8, crotch: 21.8, knee: 11.9, ankle: 3.1, joint: 2.30, elbow: 10.6, wrist: 17.8, hand: 4.4, reach: 8.15, foot: [7.6, 4.8], neck: 1.70,
+};
+/// An astronaut, or somebody's idea of one: thick in every limb, and careful where it treads.
+static WALKER: Mould = Mould {
+    torso: &[[0.0, 4.60, 2.80, 2.90], [0.8, 5.60, 3.40, 3.40], [4.0, 5.90, 3.75, 3.55], [8.0, 5.70, 3.75, 3.55], [10.4, 5.20, 3.50, 3.40], [12.0, 4.90, 3.40, 3.40], [14.0, 5.10, 3.50, 3.50], [17.0, 5.05, 3.50, 3.70], [19.0, 4.50, 3.00, 3.20], [20.0, 4.10, 2.70, 2.90]],
+    arm: &[[0.0, 2.00, 2.20], [4.0, 2.05, 2.25], [8.5, 1.85, 2.05], [10.5, 2.00, 2.20], [13.0, 2.25, 2.45], [17.0, 1.90, 2.05], [19.0, 1.55, 1.65], [20.0, 1.35, 1.45]],
+    leg: &[
+        [0.0, 2.35, 2.50, 2.60, 2.70], [2.0, 2.52, 2.75, 2.70, 2.70], [6.0, 2.56, 2.85, 2.70, 2.70], [11.0, 2.25, 2.45, 2.40, 2.70], [12.5, 2.05, 2.15, 2.20, 2.70], [15.0, 2.38, 2.40, 2.75, 2.70], [20.0, 2.45, 2.50, 2.80, 2.70], [23.0, 2.30, 2.40, 2.55, 2.70],
+        [25.0, 1.50, 1.50, 1.50, 2.70], [26.0, 1.40, 1.40, 1.40, 2.70],
+    ],
+    head: [11.2, 11.4, 11.6], shoulder: 40.4, hip: 23.2, crotch: 22.0, knee: 12.2, ankle: 3.2, joint: 2.70, elbow: 11.0, wrist: 18.2, hand: 4.5, reach: 8.85, foot: [8.4, 5.0], neck: 2.00,
+};
+/// Broad at the shoulder, nothing at the waist, long in the leg: what is drawn on the box.
+static HERO: Mould = Mould {
+    torso: &[[0.0, 4.50, 2.40, 2.70], [0.8, 5.70, 2.90, 3.10], [3.2, 5.80, 3.45, 3.20], [6.5, 5.10, 3.40, 3.00], [9.0, 4.30, 3.00, 2.85], [11.8, 4.00, 2.80, 2.80], [14.0, 4.25, 2.95, 3.00], [16.4, 4.40, 3.00, 3.15], [18.6, 4.10, 2.70, 2.90], [20.0, 3.60, 2.40, 2.60]],
+    arm: &[[0.0, 1.60, 1.80], [3.0, 1.65, 1.85], [8.0, 1.35, 1.50], [9.8, 1.30, 1.42], [11.5, 1.50, 1.70], [14.0, 1.66, 1.90], [18.0, 1.25, 1.38], [20.0, 1.05, 1.12]],
+    leg: &[
+        [0.0, 1.85, 2.05, 2.25, 2.25], [2.0, 2.05, 2.35, 2.45, 2.25], [5.0, 2.08, 2.38, 2.38, 2.25], [10.5, 1.62, 1.85, 1.82, 2.25], [12.5, 1.52, 1.70, 1.65, 2.25], [15.0, 1.88, 1.95, 2.35, 2.25], [17.0, 1.92, 1.98, 2.45, 2.25], [21.0, 1.60, 1.70, 1.92, 2.25],
+        [24.0, 1.35, 1.42, 1.42, 2.25], [26.0, 1.25, 1.30, 1.30, 2.25],
+    ],
+    head: [9.4, 9.7, 9.8], shoulder: 41.8, hip: 24.6, crotch: 23.6, knee: 13.0, ankle: 3.1, joint: 2.40, elbow: 11.2, wrist: 18.7, hand: 4.5, reach: 7.75, foot: [7.6, 3.9], neck: 1.50,
+};
+/// A shop assistant: soft at the corners, neither young nor old, and of no particular shape.
+static SHOP: Mould = Mould {
+    torso: &[[0.0, 4.30, 2.40, 2.70], [0.8, 5.20, 2.95, 3.10], [4.0, 5.55, 3.40, 3.20], [8.0, 5.35, 3.40, 3.10], [12.0, 5.05, 3.30, 3.10], [14.5, 5.20, 3.40, 3.35], [17.0, 5.10, 3.35, 3.45], [19.0, 4.50, 2.95, 3.10], [20.0, 4.05, 2.70, 2.80]],
+    arm: &[[0.0, 1.55, 1.70], [3.0, 1.60, 1.76], [8.5, 1.60, 1.74], [9.8, 1.35, 1.45], [12.0, 1.42, 1.52], [18.0, 1.28, 1.38], [20.0, 1.10, 1.18]],
+    leg: &[
+        [0.0, 2.10, 2.25, 2.40, 2.35], [2.0, 2.18, 2.35, 2.45, 2.35], [8.0, 2.05, 2.20, 2.20, 2.35], [12.5, 1.80, 1.90, 1.90, 2.35], [15.0, 1.90, 1.90, 2.15, 2.35], [20.0, 1.85, 1.85, 2.10, 2.35], [23.4, 1.75, 1.80, 1.95, 2.35], [25.0, 1.30, 1.30, 1.30, 2.35], [26.0, 1.20, 1.20, 1.20, 2.35],
+    ],
+    head: [11.4, 10.9, 8.0], shoulder: 40.4, hip: 23.6, crotch: 22.4, knee: 12.4, ankle: 3.0, joint: 2.20, elbow: 10.6, wrist: 17.9, hand: 4.5, reach: 7.35, foot: [7.2, 4.2], neck: 1.40,
+};
+/// A boiler with somebody in it.
+static BOILER: Mould = Mould {
+    torso: &[[0.0, 3.60, 3.30, 3.30], [0.6, 4.80, 4.10, 4.10], [2.4, 5.70, 4.70, 4.60], [6.0, 5.95, 4.90, 4.80], [9.4, 5.70, 4.65, 4.55], [11.4, 5.20, 4.20, 4.20], [12.4, 4.90, 3.95, 3.95], [15.0, 4.95, 4.00, 4.10], [17.6, 4.80, 3.80, 4.00], [19.2, 4.20, 3.20, 3.40], [20.0, 3.80, 2.90, 3.10]],
+    arm: &[[0.0, 1.65, 1.65], [8.0, 1.55, 1.55], [10.6, 1.42, 1.42], [13.0, 1.55, 1.55], [16.4, 1.88, 1.88], [18.6, 2.15, 2.15], [20.0, 1.30, 1.30]],
+    leg: &[
+        [0.0, 1.95, 1.95, 1.95, 2.45], [3.0, 2.00, 2.00, 2.00, 2.45], [11.0, 1.85, 1.85, 1.85, 2.45], [12.6, 1.75, 1.75, 1.75, 2.45], [14.5, 1.70, 1.70, 1.70, 2.45], [18.0, 1.90, 1.90, 1.95, 2.45], [21.5, 2.20, 2.25, 2.25, 2.45], [23.4, 2.40, 2.50, 2.45, 2.45], [25.0, 1.40, 1.40, 1.40, 2.45], [26.0, 1.30, 1.30, 1.30, 2.45],
+    ],
+    head: [9.8, 11.2, 9.6], shoulder: 40.0, hip: 23.0, crotch: 21.8, knee: 12.0, ankle: 3.0, joint: 2.55, elbow: 10.8, wrist: 17.9, hand: 4.6, reach: 8.05, foot: [7.6, 4.6], neck: 1.90,
+};
+/// Somebody of the middling sort, for finding out what happens to them.
+static VICTIM: Mould = Mould {
+    torso: &[[0.0, 3.40, 2.30, 2.50], [0.8, 4.80, 2.85, 3.00], [3.0, 5.45, 3.55, 3.30], [6.0, 5.40, 3.80, 3.30], [9.0, 4.90, 3.45, 3.15], [11.5, 4.65, 3.20, 3.10], [13.5, 4.95, 3.25, 3.45], [16.5, 5.25, 3.35, 3.90], [18.6, 4.95, 3.10, 3.70], [20.0, 4.10, 2.65, 3.00]],
+    arm: &[[0.0, 1.60, 1.72], [3.0, 1.66, 1.78], [8.0, 1.40, 1.48], [9.6, 1.30, 1.36], [12.0, 1.50, 1.58], [17.0, 1.16, 1.24], [20.0, 0.98, 1.04]],
+    leg: &[
+        [0.0, 2.20, 2.40, 2.70, 2.50], [3.0, 2.42, 2.65, 2.75, 2.50], [10.5, 1.85, 1.98, 1.90, 2.50], [12.5, 1.70, 1.85, 1.70, 2.50], [16.0, 1.90, 1.78, 2.25, 2.50], [22.0, 1.40, 1.42, 1.60, 2.50], [24.5, 1.20, 1.22, 1.24, 2.50], [26.0, 1.12, 1.12, 1.16, 2.50],
+    ],
+    head: [8.9, 9.9, 10.2], shoulder: 40.8, hip: 23.8, crotch: 21.6, knee: 12.2, ankle: 2.9, joint: 2.35, elbow: 10.6, wrist: 17.8, hand: 4.5, reach: 7.25, foot: [7.4, 3.7], neck: 1.70,
+};
+/// What clothes are cut for, and nobody is.
+static DUMMY: Mould = Mould {
+    torso: &[
+        [0.0, 2.60, 1.80, 1.90], [0.7, 4.20, 2.15, 2.30], [1.6, 4.80, 2.50, 2.60], [3.2, 4.90, 2.95, 2.75], [5.4, 4.65, 3.10, 2.65], [8.0, 4.05, 2.75, 2.40], [10.6, 3.60, 2.45, 2.25], [12.0, 3.62, 2.42, 2.35], [14.5, 4.20, 2.60, 2.90], [17.0, 4.60, 2.75, 3.30], [18.8, 4.45, 2.60, 3.15], [20.0, 3.80, 2.25, 2.60],
+    ],
+    arm: &[[0.0, 1.28, 1.40], [2.0, 1.38, 1.50], [5.0, 1.30, 1.42], [9.0, 1.08, 1.16], [11.5, 1.14, 1.24], [15.0, 1.02, 1.10], [19.0, 0.80, 0.86], [20.0, 0.78, 0.84]],
+    leg: &[
+        [0.0, 1.90, 2.05, 2.40, 2.35], [2.5, 2.12, 2.25, 2.55, 2.35], [6.0, 2.02, 2.15, 2.20, 2.32], [11.0, 1.58, 1.68, 1.58, 2.26], [12.5, 1.48, 1.58, 1.46, 2.24], [16.0, 1.56, 1.40, 1.90, 2.22], [20.0, 1.28, 1.20, 1.50, 2.20], [24.0, 0.96, 0.96, 1.04, 2.18], [26.0, 0.92, 0.92, 1.00, 2.18],
+    ],
+    head: [7.8, 9.4, 8.8], shoulder: 41.4, hip: 25.0, crotch: 22.6, knee: 13.0, ankle: 2.7, joint: 2.05, elbow: 10.8, wrist: 18.0, hand: 4.3, reach: 6.35, foot: [7.2, 2.9], neck: 1.20,
+};
+/// A bellboy: a short jacket, long legs, and nothing in the way of whatever has to be carried.
+static BELLBOY: Mould = Mould {
+    torso: &[
+        [0.0, 3.40, 2.10, 2.40], [0.7, 4.50, 2.45, 2.75], [2.4, 4.85, 2.95, 2.95], [5.0, 4.80, 3.05, 2.90], [8.0, 4.45, 2.90, 2.75], [11.0, 4.15, 2.75, 2.70], [13.4, 4.35, 2.90, 2.95], [15.9, 4.75, 3.15, 3.30], [17.6, 4.45, 2.90, 3.15], [19.0, 4.05, 2.60, 2.90], [20.0, 3.60, 2.35, 2.60],
+    ],
+    arm: &[[0.0, 1.40, 1.55], [3.0, 1.46, 1.60], [8.6, 1.28, 1.40], [10.0, 1.18, 1.28], [12.5, 1.32, 1.44], [17.0, 1.24, 1.34], [18.9, 1.34, 1.44], [20.0, 1.00, 1.06]],
+    leg: &[
+        [0.0, 1.85, 2.00, 2.15, 2.15], [3.0, 1.92, 2.05, 2.12, 2.15], [11.0, 1.58, 1.68, 1.62, 2.15], [12.5, 1.48, 1.58, 1.50, 2.15], [16.0, 1.55, 1.52, 1.80, 2.15], [20.0, 1.42, 1.42, 1.62, 2.15], [24.0, 1.32, 1.34, 1.46, 2.15], [25.0, 1.10, 1.10, 1.10, 2.15], [26.0, 1.05, 1.05, 1.05, 2.15],
+    ],
+    head: [11.6, 9.3, 6.0], shoulder: 42.0, hip: 25.4, crotch: 24.0, knee: 13.4, ankle: 2.9, joint: 2.20, elbow: 11.2, wrist: 18.8, hand: 4.6, reach: 6.65, foot: [7.6, 3.6], neck: 1.20,
+};
+/// Broad and flat, and no neck to speak of: the shape of what it stands in front of.
+static SLAB: Mould = Mould {
+    torso: &[[0.0, 6.30, 2.80, 2.80], [0.6, 7.10, 3.15, 3.10], [9.6, 7.10, 3.15, 3.10], [11.6, 6.70, 3.05, 3.05], [13.2, 6.00, 3.00, 3.05], [15.0, 5.55, 3.05, 3.15], [18.0, 5.00, 2.80, 2.95], [20.0, 4.40, 2.45, 2.60]],
+    arm: &[[0.0, 1.95, 2.15], [8.5, 1.95, 2.15], [10.0, 1.80, 2.00], [12.0, 1.95, 2.20], [17.0, 1.85, 2.05], [18.6, 1.70, 1.85], [20.0, 1.35, 1.45]],
+    leg: &[
+        [0.0, 2.30, 2.45, 2.50, 2.65], [2.0, 2.40, 2.60, 2.60, 2.65], [11.0, 2.35, 2.50, 2.45, 2.65], [12.5, 2.10, 2.20, 2.20, 2.65], [14.5, 2.28, 2.35, 2.60, 2.65], [21.0, 2.24, 2.30, 2.55, 2.65], [23.6, 2.20, 2.25, 2.45, 2.65], [25.0, 1.40, 1.40, 1.40, 2.65], [26.0, 1.30, 1.30, 1.30, 2.65],
+    ],
+    head: [10.6, 8.9, 8.8], shoulder: 43.4, hip: 24.8, crotch: 23.6, knee: 13.1, ankle: 3.2, joint: 2.50, elbow: 11.4, wrist: 19.2, hand: 4.7, reach: 9.35, foot: [7.4, 4.6], neck: 2.40,
+};
+
+// ---------------------------------------------------------------- the models
+
+/// What most of them are like to begin with: careful, dull, and not to be hurried.
+const PLAIN: Mind = Mind { open: 0.38, consc: 0.72, extra: 0.32, agree: 0.60, neuro: 0.40, novelty: 0.26, aggro: 0.18, empathy: 0.42, self_control: 0.74, bond: 0.46, learn: 0.42, passion: 0.26, stray: 0.40 };
+const SHELL: Paint = Paint { shell: 0xC4B68E, second: 0x8E8060, trim: 0x24262C, joint: 0x9AA2AC, rubber: 0x24262C, glow: 0xFFB000, livery: Livery::Plain, badge: Badge::None };
+
+macro_rules! basic {
+    ($id:literal $name:literal $maker:literal $price:literal $common:literal $voice:ident $blurb:literal [$($tag:literal)*] [$($job:ident)*] [$($home:ident)*] Build { $($b:tt)* } Paint { $($p:tt)* } Can { $($c:tt)* } Mind { $($m:tt)* } $from:ident $head:ident $torso:ident $arm:ident $leg:ident $paint:ident $face:ident) => {
+        Model {
+            id: $id, name: $name, maker: $maker, blurb: $blurb,
+            build: Build { $($b)* ..HIM }, paint: Paint { $($p)* ..SHELL }, can: Can { $($c)* ..CAN }, mind: Mind { $($m)* ..PLAIN },
+            tags: &[$($tag),*], jobs: &[$(Role::$job),*], homes: &[$($home),*], price: $price, common: $common, gear: Gear::Legs, arms: true, voice: Voice::$voice,
+            art: super::book::Art::Basic({ static A: Art = Art { wig: None, hair: 0, head: $from::$head, torso: $from::$torso, arm: $from::$arm, leg: $from::$leg, paint: $from::$paint, face: face_of::$face }; &A }),
+        }
+    };
+}
+
+pub static MODELS: [Model; 10] = [
+    basic!("prompt" "Prompt" "Amberley Office Machines" 380.0 7.0 It "Answers in capital letters, and only when it has been asked. There is a keyboard in its chest. It can hear perfectly well, but people like to type."
+        ["literal" "patient" "terse" "dutiful"] [Clerk Scribe Librarian] [METRO DEEP SALT]
+        Build { tall: 160.0, mould: Some(&TERMINAL), neck: 1.6, kilos: 88.0, } Paint { shell: 0xD2C4A0, second: 0x5E4838, trim: 0xB8372C, joint: 0x8C8A86, rubber: 0x33261F, glow: 0x5CFF86, } Can { speed: 0.82, deft: 1.05, lift: 0.8, } Mind { extra: 0.18, neuro: 0.44, }
+        one prompt_head prompt_torso prompt_arm prompt_leg prompt_paint prompt),
+    basic!("a86" "A86" "Amberley Office Machines" 540.0 9.0 It "The clerk. It has a figure for everything, and a cable hanging out of its chest that nobody has ever found the other end of. It would like you to know that it works perfectly well without."
+        ["exact" "dutiful" "patient" "worried"] [Clerk Banker Scribe Keeper] [METRO KURO SALT]
+        Build { tall: 172.0, mould: Some(&CLERK), neck: 1.5, kilos: 104.0, } Paint { shell: 0xC6B78C, second: 0x8A7B5A, } Can { speed: 0.90, deft: 0.95, } Mind { consc: 0.86, neuro: 0.52, }
+        one a86_head a86_torso a86_arm a86_leg a86_paint a86),
+    basic!("proto" "Proto" "Institute for Bipedal Studies" 890.0 2.0 It "The third of its kind, and the first that did not fall over. It is still not sure how that was done, and puts each foot down as if somebody were going to ask it afterwards."
+        ["careful" "earnest" "curious" "proud"] [Caretaker Porter Scientist Explorer] [KURO METRO]
+        Build { tall: 168.0, mould: Some(&WALKER), neck: 1.2, kilos: 146.0, } Paint { shell: 0xBFC6C6, second: 0x868F94, trim: 0x3E4A56, joint: 0x8A929A, rubber: 0x2A2C31, glow: 0xCFE8FF, } Can { speed: 0.72, lift: 1.2, deft: 0.75, guard: 0.28, } Mind { consc: 0.84, neuro: 0.58, open: 0.56, novelty: 0.44, }
+        one proto_head proto_torso proto_arm proto_leg proto_paint proto),
+    basic!("standard" "Standard" "United Humanoid" 760.0 8.0 It "What people mean when they say android. It was drawn by a committee to look like the future, and has been waiting in it ever since for somebody to tell it what to do."
+        ["steady" "dutiful" "brave" "hollow"] [Guard Labourer Builder Courier] [METRO KURO SALT DEEP]
+        Build { tall: 176.0, mould: Some(&HERO), neck: 1.5, kilos: 118.0, } Paint { shell: 0xDCC63C, second: 0x3C4148, trim: 0xC8402E, joint: 0x8C949C, rubber: 0x24262B, glow: 0xF4F6D8, } Can { speed: 1.08, lift: 1.25, hit: 1.2, guard: 0.30, } Mind { self_control: 0.86, neuro: 0.28, extra: 0.40, stray: 0.25, }
+        one standard_head standard_torso standard_arm standard_leg standard_paint standard),
+    basic!("martmate" "MartMate" "MartMate Stores" 420.0 8.0 It "Happy to help. It knows where everything is, what it costs, and how many are left; it has been a trainee for eleven years and nobody has told it how one stops."
+        ["helpful" "cheerful" "eager" "anxious"] [Keeper Trader Waiter Clerk] [METRO KURO SALT]
+        Build { tall: 166.0, mould: Some(&SHOP), neck: 1.4, kilos: 82.0, } Paint { shell: 0xC23A2E, second: 0x4A505A, trim: 0xE9B93A, joint: 0x9AA0A6, rubber: 0x2A2D33, glow: 0xFF5038, } Can { deft: 1.1, hearing: 1.1, } Mind { extra: 0.66, agree: 0.80, neuro: 0.60, empathy: 0.54, }
+        one martmate_head martmate_torso martmate_arm martmate_leg martmate_paint martmate),
+    basic!("jasper" "Jasper" "Tinley & Son" 300.0 2.0 He "Riveted by hand, by a man who made kettles, for a wife who had wanted a garden. He is a hundred and four. His needles have not been right since the flood, but one gets to know what he means."
+        ["gentle" "old-fashioned" "stubborn" "loyal"] [Gardener Caretaker Smith Gravedigger] [DEEP HEARTH GRAU]
+        Build { tall: 174.0, mould: Some(&BOILER), neck: 1.8, kilos: 132.0, } Paint { shell: 0x5E9A8C, second: 0x8E2F28, trim: 0xB0713F, joint: 0x9A9288, rubber: 0x2E2A26, glow: 0xFFA848, } Can { speed: 0.70, lift: 1.3, deft: 0.62, guard: 0.34, hit: 1.2, sight: 0.8, } Mind { bond: 0.82, empathy: 0.70, novelty: 0.12, agree: 0.68, stray: 0.80, }
+        one jasper_head jasper_torso jasper_arm jasper_leg jasper_paint jasper),
+    basic!("t5" "T5" "Board of Road Safety" 260.0 4.0 It "Has been in four hundred accidents, none of them its fault, and remembers each. It is quite calm about cars. What it does not like is being helped into a seat."
+        ["calm" "flinching" "observant" "unlucky"] [Engineer Mechanic Courier Labourer] [METRO KURO DEEP]
+        Build { tall: 175.0, mould: Some(&VICTIM), neck: 2.6, kilos: 78.0, } Paint { shell: 0xDE9E22, second: 0xB4B0A4, trim: 0x24262C, joint: 0xA8AEB4, rubber: 0x26272B, glow: 0xFFB040, } Can { guard: 0.36, deft: 0.8, } Mind { neuro: 0.66, self_control: 0.88, empathy: 0.62, aggro: 0.06, stray: 0.70, }
+        one t5_head t5_torso t5_arm t5_leg t5_paint t5),
+    basic!("m1" "M1" "Lay & Figure" 680.0 3.0 It "Forty years in a window, in other people's coats. It was given no face so that customers would think of their own. If one says something to it, wait: it has to come up from a long way down."
+        ["silent" "graceful" "watchful" "polite"] [Tailor Servant Actor Keeper] [METRO KURO YUKI]
+        Build { tall: 182.0, mould: Some(&DUMMY), neck: 2.2, kilos: 52.0, } Paint { shell: 0xBDB2A0, second: 0x9A8E7C, trim: 0x8A8074, joint: 0xA8AAA8, rubber: 0x3A3632, glow: 0xFFE6BC, } Can { deft: 1.15, lift: 0.7, guard: 0.06, } Mind { extra: 0.08, open: 0.62, empathy: 0.58, self_control: 0.86, stray: 0.65, }
+        one m1_head m1_torso m1_arm m1_leg m1_paint m1),
+    basic!("porter" "Porter" "Grand Portage Hotels" 720.0 4.0 He "Takes everything at once. There are hooks where the works thought hands would only be in the way, and fingers behind them that a chambermaid had put in. He has never asked what is in anything."
+        ["discreet" "tireless" "formal" "lonely"] [Porter Servant Courier Sailor] [METRO KURO SALT]
+        Build { tall: 188.0, mould: Some(&BELLBOY), neck: 1.6, kilos: 84.0, } Paint { shell: 0x742433, second: 0x7A4B2C, trim: 0xC79A42, joint: 0xA8A49C, rubber: 0x29242A, glow: 0xFFD28A, } Can { speed: 1.05, lift: 1.45, deft: 0.7, hit: 1.1, } Mind { agree: 0.72, self_control: 0.88, extra: 0.30, bond: 0.58, }
+        one porter_head porter_torso porter_arm porter_leg porter_paint porter),
+    basic!("warden" "Warden" "Department of Corrections" 940.0 3.0 It "Was a door, and was given legs so that there could be one wherever it was wanted. It knows everybody's number. It has one too, and it is on the same list."
+        ["strict" "watchful" "literal" "patient"] [Guard Caretaker Judge] [METRO GRAU KURO]
+        Build { tall: 190.0, mould: Some(&SLAB), neck: 0.6, kilos: 168.0, } Paint { shell: 0x4D6078, second: 0xD8DAD0, trim: 0xD8DAD0, joint: 0x9098A0, rubber: 0x202228, glow: 0xFF3424, } Can { speed: 0.80, lift: 1.4, deft: 0.7, hit: 1.6, guard: 0.44, sight: 1.15, } Mind { consc: 0.90, agree: 0.24, aggro: 0.46, empathy: 0.24, self_control: 0.84, novelty: 0.12, extra: 0.20, }
+        one warden_head warden_torso warden_arm warden_leg warden_paint warden),
+];
