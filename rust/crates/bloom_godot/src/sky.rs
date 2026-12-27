@@ -466,7 +466,7 @@ impl BloomSky {
         let mut amb = l3(a.amb, b.amb, t);
         let g = (amb[0] + amb[1] + amb[2]) / 3.0;
         amb = l3(amb, [g * 0.95, g, g * 1.06], over * 0.8);
-        let dim = 1.0 - 0.20 * over - 0.26 * storm;
+        let dim = 1.0 - 0.10 * over - 0.22 * storm;
         amb = amb.map(|v| v * dim);
         amb = l3(amb, [g * 1.18, g * 0.86, g * 0.60], smooth(0.05, 0.8, l.dust) * 0.75);
         amb = l3(amb, [g * 0.66, g * 0.62, g * 0.62], l.ash * 0.7);
@@ -533,7 +533,7 @@ impl BloomSky {
         self.smooth_sky += (inside - self.smooth_sky) * (dt * 1.6).min(1.0);
         // The eye opens in the dark and shuts before a field of snow, not all the way, and takes its time:
         // longer to get used to the dark than to the light.
-        let open = (0.20 / glare.max(1e-3)).powf(0.27).clamp(0.62, 1.55);
+        let open = (0.20 / glare.max(1e-3)).powf(0.32).clamp(0.62, 1.60);
         self.pupil += (open - self.pupil) * if snap { 1.0 } else { 1.0 - (-dt * if open < self.pupil { 1.5 } else { 0.55 }).exp() };
         if let Some(env) = &mut self.env {
             env.set_fog_density(dens);

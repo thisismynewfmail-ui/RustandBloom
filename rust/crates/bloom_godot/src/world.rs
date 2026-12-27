@@ -675,6 +675,8 @@ impl BloomWorld {
             let day = (st.soc.clock.t / DAY).floor() * DAY;
             st.soc.clock.t = day + hour as f64 * HOUR;
             self.clock = st.soc.clock;
+        } else {
+            self.clock.t = (self.clock.t / DAY).floor() * DAY + hour as f64 * HOUR;
         }
     }
 
