@@ -566,8 +566,17 @@ func _note(r: Rect2) -> void:
 		s = "%s is dead: %s." % [who["given"], who["cause"]] if not who["alive"] else "%s does not know you are there." % who["given"]
 	draw_rect(r, back)
 	draw_rect(Rect2(r.position, Vector2(3, r.size.y)), tone)
-	UI.icon(self, r.position + Vector2(20, r.size.y * 0.5), icon, 17, tone)
-	UI.text(self, r.position + Vector2(36, r.size.y * 0.5 + 5.5), s, 15, tone, "text", 0, room)
+	var it: Dictionary = asks[0].get("item", {}) if asks.size() > 0 else {}
+	if it.has("id"):
+		# what is being talked about, and all there is to know of it for whoever points at it
+		var b := Rect2(r.position + Vector2(6, 2), Vector2(28, 28))
+		UI.slot(self, b, false, false)
+		UI.stack(self, b, it, world)
+		if Rect2(r.position, Vector2(room + 36.0, r.size.y)).has_point(mouse):
+			_card = [it, ""]
+	else:
+		UI.icon(self, r.position + Vector2(20, r.size.y * 0.5), icon, 17, tone)
+	UI.text(self, r.position + Vector2(40 if it.has("id") else 36, r.size.y * 0.5 + 5.5), s, 15, tone, "text", 0, room)
 	if asks.size() > 0:
 		_press("yes", Rect2(r.end.x - 164, r.position.y + 3, 78, 26), "AGREE", "", _settle.bind(asks[0]["id"], true), "akey")
 		_press("no", Rect2(r.end.x - 82, r.position.y + 3, 79, 26), "REFUSE", "", _settle.bind(asks[0]["id"], false), "rkey")
@@ -814,7 +823,7 @@ func _shelf(r: Rect2, v: Array, mine: bool) -> void:
 			UI.stack(self, q, v[i], world)
 			if mode == "trade":
 				var ok: bool = v[i]["price"] <= (goods["purse"] if mine else goods["coins"])
-				UI.text(self, Vector2(q.get_center().x, q.end.y + 16), "%.1f" % v[i]["price"], 13, UI.AMBER if ok else UI.RED, "label", 1)
+				UI.text(self, Vector2(q.get_center().x, q.end.y + 16), ("%.1f" if v[i]["price"] < 999.5 else "%.0f") % v[i]["price"], 13, UI.AMBER if ok else UI.RED, "label", 1)
 			if over == k:
 				_card = [v[i], ""]
 			hot(k, q, _swap.bind(i, mine, 1), "", _swap.bind(i, mine, 999)))

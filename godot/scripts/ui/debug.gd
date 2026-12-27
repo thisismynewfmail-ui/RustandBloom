@@ -285,6 +285,9 @@ func _plans(r: Rect2) -> void:
 	if _d.has("eye"):
 		_say(Vector2(x, y), "%s, %s, %s, light %.2f" % [_d["stance"], _d["act"], _d["react"], _d["lit"]], 14, UI.TEXT, 0, q.size.x)
 		y += 18
+	if _d.has("arm"):
+		_say(Vector2(x, y), "armed: %s" % _d["arm"], 14, UI.ICE, 0, q.size.x)
+		y += 17
 	if _d.has("room"):
 		var where := "free to go" if _d["free"] else "%d squares, %d doors shut to them" % [_d["room"], _d["doors"]]
 		_say(Vector2(x, y), "%s; %d alike, %.0f%% had enough" % [where, _d["alike"], _d["crowded"] * 100.0], 14, UI.TEXT, 0, q.size.x)

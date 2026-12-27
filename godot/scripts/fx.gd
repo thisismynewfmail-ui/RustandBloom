@@ -217,18 +217,40 @@ func _process(dt: float) -> void:
 	for k in _loose:
 		var q: Dictionary = _loose[k]
 		var n: MeshInstance3D = q["node"]
+		if q.has("pose"):
+			_lie(q, dt)
+			continue
 		q["at"] = (q["at"] as Vector3).lerp(q["to"], 1.0 - exp(-dt * 18.0))
 		n.global_position = q["at"] + Vector3(0, 0.05 + 0.05 * sin(t * 2.4 + k), 0)
 		n.rotation.y = t * 1.1 + k
 
 
-## Loose items turn slowly where they lie.
+## Loose items turn slowly where they lie. A weapon is no such thing: it lies on its side, as long as it is, and
+## nobody has it until they bend down for it.
 func _things() -> void:
+	var all = world.loose_things()
+	if all == null:
+		# (the simulation is in the middle of a thought: everything is where it was)
+		return
 	var here := {}
-	for e in world.loose_things():
-		here[e["id"]] = true
-		if _loose.has(e["id"]):
-			_loose[e["id"]]["to"] = e["at"]
+	for e: Dictionary in all:
+		var k: int = e["id"]
+		here[k] = true
+		var q: Dictionary = _loose.get(k, {})
+		if not q.is_empty():
+			q["to"] = e["at"]
+			if e.has("pose"):
+				q["pose"] = e["pose"]
+				q["rest"] = e["rest"]
+				if q["node"] == null:
+					_put(q, e)
+				elif (Engine.get_process_frames() + k) % 40 < 2:
+					_glint(q)
+			continue
+		if e.has("pose"):
+			q = {"node": null, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "roll": 0.0 if e["rest"] else 1.0}
+			_loose[k] = q
+			_put(q, e)
 			continue
 		var m := MeshInstance3D.new()
 		m.mesh = world.item_mesh(e["item"])
@@ -236,16 +258,56 @@ func _things() -> void:
 		var big := m.mesh.get_aabb().get_longest_axis_size()
 		m.scale = Vector3.ONE * (0.30 / maxf(big, 0.30))
 		m.set_instance_shader_parameter("cell_light", world.light_at(e["at"]))
-		_loose[e["id"]] = {"node": m, "at": e["at"], "to": e["at"]}
+		_loose[k] = {"node": m, "at": e["at"], "to": e["at"]}
 	for k in _loose.keys():
 		if not here.has(k):
-			_loose[k]["node"].queue_free()
+			if _loose[k]["node"] != null:
+				_loose[k]["node"].queue_free()
 			_loose.erase(k)
+
+
+## The weapon itself, as soon as the gunsmith has finished it.
+func _put(q: Dictionary, e: Dictionary) -> void:
+	var mesh = world.arm_mesh(e["look"])
+	if mesh == null:
+		return
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	add_child(m)
+	q["node"] = m
+	m.global_transform = q["was"]
+	_glint(q)
+
+
+## The light it lies in. (Weapons are lit as people are, and lamps would make them brighter than the floor.)
+func _glint(q: Dictionary) -> void:
+	var l: Vector4 = world.light_at(q["to"] + Vector3(0, 0.25, 0))
+	var lamp := func(v: float) -> float: return 0.9 * v / (3.4 - 2.4 * v)
+	q["node"].set_instance_shader_parameter("cell_light", Vector4(lamp.call(l.x), lamp.call(l.y), lamp.call(l.z), l.w))
+
+
+## Falling, it turns over; lying, it lies.
+func _lie(q: Dictionary, dt: float) -> void:
+	if q["node"] == null:
+		return
+	var k := 1.0 - exp(-dt * 18.0)
+	q["was"] = (q["was"] as Transform3D).interpolate_with(q["pose"], k)
+	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] else 1.0, dt * (7.0 if q["rest"] else 3.0))
+	var at: Transform3D = q["was"]
+	if q["roll"] > 0.0:
+		q["turn"] = float(q.get("turn", 0.0)) + dt * 7.0 * q["roll"]
+		# (about its own middle, and not about its grip)
+		var mid: Vector3 = at * q["node"].mesh.get_aabb().get_center()
+		var spin := Basis(Vector3(0.36, 0.1, 0.93).normalized(), sin(q["turn"]) * 0.9 * q["roll"])
+		at = Transform3D(Basis.IDENTITY, mid) * Transform3D(spin, Vector3.ZERO) * Transform3D(Basis.IDENTITY, -mid) * at
+	q["node"].global_transform = at
 
 
 ## Ropes are rows of short rods; chains the same, with every other link turned.
 func _ropes() -> void:
-	var all: Array = world.ropes()
+	var all = world.ropes()
+	if all == null:
+		return
 	var n := [0, 0]
 	for r in all:
 		n[1 if r["chain"] else 0] += r["pts"].size() - 1 + r["tails"].size() / 2 * TAIL

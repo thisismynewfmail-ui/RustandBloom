@@ -61,6 +61,9 @@ var _mini_life := []
 var _mini_pins := []
 var _mini_signs := {}
 var _seen_t := 0.0
+var _astray := 0.0  # where a shot may go just now, in units of the page round the crosshair
+var _near := 0.0  # 1 when what is looked at is within reach of what is in the hand
+var _lessons := {}  # which sorts of weapon one has been told the keys of, and how often
 
 
 func _init() -> void:
@@ -120,6 +123,7 @@ func _process(dt: float) -> void:
 	if me["slot"] != _slot:
 		_slot = me["slot"]
 		_name_t = 2.2
+		_lesson()
 	for i in 9:
 		_belt[i] = lerpf(_belt[i], 1.0 if i == _slot else 0.0, 1.0 - exp(-dt * 14.0))
 	if me["town"] != _town:
@@ -128,6 +132,7 @@ func _process(dt: float) -> void:
 	jar.step(dt, me["creative"])
 	_flower = move_toward(_flower, 1.0 if me["creative"] else 0.0, dt * 4.0)
 	_look(dt)
+	_steady(dt)
 	_beat += dt * (1.1 + 1.6 * (1.0 - me["wind"]) + 1.2 * me["pain"] + (1.0 if me["foes"] > 0 else 0.0))
 	queue_redraw()
 
@@ -140,11 +145,14 @@ func _look(dt: float) -> void:
 	if not on:
 		return
 	var b: AABB = aim["box"]
+	# (what lies askew has corners of its own)
+	var pts: PackedVector3Array = aim.get("corners", PackedVector3Array())
+	for i in 8 if pts.is_empty() else 0:
+		pts.append(b.get_endpoint(i))
 	var lo := Vector2.INF
 	var hi := -Vector2.INF
 	var s: Vector2 = size / get_viewport().get_visible_rect().size
-	for i in 8:
-		var p := b.get_endpoint(i)
+	for p in pts:
 		if cam.is_position_behind(p):
 			return
 		var q := cam.unproject_position(p) * s
@@ -168,8 +176,10 @@ func _draw() -> void:
 	_notes()
 	if _quiet > 0.98 and not (game.busy() and game.screen.keeps_dials):
 		return
-	if not scoped and _quiet < 0.1:
-		_cross()
+	if _quiet < 0.1:
+		if not scoped:
+			_cross()
+		_works()
 	# everything slides off its own edge when something else wants the room
 	var off := _quiet * _quiet * 220.0
 	var dials: float = 0.0 if game.busy() and game.screen.keeps_dials and size.x > 1500.0 else off
@@ -417,14 +427,14 @@ func _belt_draw() -> void:
 	var it = v[_slot]
 	if it is Dictionary:
 		if _name_t > 0.0:
-			var a := clampf(_name_t * 2.0, 0.0, 1.0)
-			UI.over(self, Vector2(size.x * 0.5, r.position.y - 20), String(it["name"]).capitalize(), 20, Color(UI.GLOW, a), "label", 1)
-		if hold.get("gun", false):
-			# what is in the magazine, on a counter of its own
-			var q := Rect2(r.end.x + 12, r.end.y - 52, 104, 42)
-			UI.plate(self, "strip", q)
-			UI.icon(self, q.position + Vector2(25, 21), "gun", 25, UI.AMBER)
-			UI.lit(self, q.position + Vector2(92, 31), str(hold["load"]), 26, UI.AMBER, "label", 2)
+			_named(it, r.position.y - 20.0, clampf(_name_t * 2.0, 0.0, 1.0))
+		if it.has("tone"):
+			# (with the interface at its largest there is no room for a picture on this side of the body)
+			var room := size.x - 198.0 - r.end.x
+			var fed: bool = it["most"] > 0
+			var broad := (268.0 if room > 280.0 else 124.0) if fed else (150.0 if room > 162.0 else 0.0)
+			if broad > 0.0:
+				_gun(Rect2(r.end.x + 12, r.end.y - 84, broad, 76), it)
 		elif it["cut"]:
 			UI.over(self, Vector2(r.end.x + 16, r.end.y - 18), "%s  [%s]" % [me["form"], Prefs.hint("shape")], 15, UI.TEXT, "label")
 
@@ -440,12 +450,8 @@ func _cross() -> void:
 	if Prefs.v["crosshair"]:
 		var kind: String = aim.get("kind", "none")
 		var col := UI.GLOW if kind != "person" else UI.ROSE
-		var s := 5.0 + spread * 9.0
-		if hold.get("raised", false):
-			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-				draw_line(c + d * s, c + d * (s + 8.0), Color(0, 0.05, 0.04, 0.8), 4.0)
-				draw_line(c + d * s, c + d * (s + 8.0), col, 1.8)
-			draw_rect(Rect2(c - Vector2.ONE, Vector2(2, 2)), col)
+		if hold.get("arm", false) and hold.get("cross", "hand") != "hand":
+			_reticle(c, UI.ROSE if kind in ["person", "beast"] else UI.GLOW)
 		else:
 			# a small cross with a gap in it
 			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -457,7 +463,14 @@ func _cross() -> void:
 		var q := Rect2(c + Vector2(-34, 20), Vector2(68, 9))
 		UI.inset(self, q)
 		UI.column(self, Rect2(q.position, Vector2(maxf(q.size.x * dig, 0.5), q.size.y)), 1.0, UI.AMBER)
-	if aim.get("name", "") != "" and aim["kind"] != "block" and not hold.get("raised", false):
+	var busy: bool = hold.get("raised", false)
+	if not busy and not UI.arm(aim.get("item"), world).is_empty():
+		# a weapon lying there: all there is to know of it, held against what is in the hand
+		var mine = me["belt"][_slot] if me["belt"].size() == 9 else null
+		var h := UI.arm_card(null, c, aim["item"], world, mine)
+		UI.arm_card(self, Vector2(c.x + 96.0 + 40.0 * (1.0 - _seen_t), clampf(c.y - h * 0.5, 60.0, maxf(size.y - h - 130.0, 60.0))), aim["item"], world, mine)
+		_keys(Vector2(c.x, c.y + 54.0), [[Prefs.hint("use"), aim["verbs"][0]]] if aim["verbs"].size() > 0 else [], 16)
+	elif not busy and aim.get("name", "") != "" and aim["kind"] != "block":
 		var y := c.y + 44.0
 		if aim["kind"] == "person":
 			# a name is worth a plate of its own
@@ -735,3 +748,163 @@ func _notes() -> void:
 		for k in v.size():
 			UI.text(self, r.position + Vector2(45, 21 + k * 20), v[k], 16, Color(UI.TEXT, a))
 		y += (h + 10) * a
+
+
+# ------------------------------------------------------------- the weapon in the hand
+
+## What has just been taken in hand, over the belt; and of a weapon, whose work it is, and what the keys do with it.
+func _named(it: Dictionary, y: float, a: float) -> void:
+	var c := size.x * 0.5
+	if not it.has("tone"):
+		UI.over(self, Vector2(c, y), String(it["name"]).capitalize(), 20, Color(UI.GLOW, a), "label", 1)
+		return
+	var arm := UI.arm(it, world)
+	UI.over(self, Vector2(c, y - 20.0), UI.title(it["name"]), 21, Color(it["tone"], a), "label", 1)
+	# (somebody who has no idea what they are holding ought to be told that first)
+	var doubt := ""
+	for m: Array in arm.get("mind", []):
+		if m[1] and doubt == "":
+			doubt = m[0]
+	UI.over(self, Vector2(c, y), doubt if doubt != "" else arm.get("about", ""), 15, Color(UI.AMBER if doubt != "" else UI.TEXT, a), "text", 1)
+	if _lessons.get(it["sign"], 9) <= 2 and a > 0.9:
+		var shoots: bool = it["sign"] in ["gun", "bow"]
+		var hums: bool = it["sign"] == "bolt"
+		var v := [[Prefs.hint("attack"), "fire" if shoots else ("touch; hold to wind it up" if hums else "strike; hold to swing from further back")], [Prefs.hint("alt"), "aim" if shoots else ("hold it out in warning" if hums else "ward off")]]
+		if it["most"] > 0:
+			v.append([Prefs.hint("shape"), "load; hold to look it over"])
+		else:
+			v.append([Prefs.hint("shape"), "hold to look it over"])
+		_keys(Vector2(c, y - 62.0), v, 14)
+
+
+## The keys of a sort of weapon are shown the first few times one takes one in hand, and not for ever.
+func _lesson() -> void:
+	var b: Array = me.get("belt", [])
+	var it = b[_slot] if b.size() == 9 else null
+	if it is Dictionary and it.has("sign"):
+		_lessons[it["sign"]] = _lessons.get(it["sign"], 0) + 1
+
+
+## Its picture, what is in it, what there is to put in it, how hot it is and how far it is wound up.
+func _gun(q: Rect2, it: Dictionary) -> void:
+	var a := UI.arm(it, world)
+	var hue: Color = a.get("hue", UI.AMBER)
+	var fed: bool = it["most"] > 0
+	UI.plate(self, "strip", q)
+	var p := Rect2(q.position + Vector2(9, 8), Vector2(q.size.x - (132.0 if fed else 18.0), 60))
+	if p.size.x > 40.0:
+		UI.arm_picture(self, p, it, world)
+		var signs: Array = a.get("signs", [])
+		if not signs.is_empty():
+			UI.beacon(self, p.position + Vector2(9, 11), signs[-1]["glyph"], 16, signs[-1]["hue"], 0.5)
+	if not fed:
+		return
+	var out: bool = hold.get("arm", false)
+	var left: int = hold["load"] if out else it["load"]
+	var most: int = maxi(it["most"], 1)
+	var spare: int = hold.get("spare", -1) if out else -1
+	var stuck: bool = hold.get("jammed", false)
+	var low := clampf(1.0 - 4.0 * left / float(most), 0.0, 1.0)
+	var col := UI.AMBER.lerp(UI.RED, 1.0 if stuck else low * (0.6 + 0.4 * sin(_clock * 8.0)))
+	if hold.get("loading", false):
+		col = UI.ICE.darkened(0.25 + 0.25 * sin(_clock * 9.0))
+	var x := q.end.x - 56.0
+	UI.lit(self, Vector2(x, q.position.y + 38), "--" if stuck else str(left), 32 if left < 100 else 26, col, "label", 2)
+	UI.text(self, Vector2(x + 6, q.position.y + 24), "/ %d" % most, 13, UI.DIM, "label")
+	if spare >= 0:
+		UI.text(self, Vector2(x + 6, q.position.y + 39), "+%d" % spare, 14, UI.TEXT if spare > 0 else UI.RED, "label")
+	var bars := []
+	if hold.get("hot", false):
+		bars.append([hold["heat"], UI.AMBER.lerp(UI.RED, hold["heat"])])
+	if hold.get("charge", 0.0) > 0.01 or it["sign"] == "bolt":
+		bars.append([hold.get("charge", 0.0), hue])
+	for i in bars.size():
+		var b := Rect2(q.end.x - 116, q.position.y + 48 + i * 10, 104, 6)
+		UI.inset(self, b)
+		UI.column(self, Rect2(b.position, Vector2(maxf(b.size.x * clampf(bars[i][0], 0.0, 1.0), 0.5), b.size.y)), 1.0, bars[i][1])
+
+
+## How far off the middle a shot may land, eased; and whether what one looks at is within reach.
+func _steady(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var to := 0.0
+	if cam != null and hold.has("astray"):
+		to = tan(deg_to_rad(minf(hold["astray"], 40.0))) / tan(deg_to_rad(cam.fov) * 0.5) * size.y * 0.5
+	_astray = lerpf(_astray, to, 1.0 - exp(-dt * (30.0 if to > _astray else 12.0)))
+	var close: bool = aim.get("kind", "") in ["person", "beast"] and aim.get("dist", 99.0) < hold.get("reach", 0.0) + 0.5
+	_near = move_toward(_near, 1.0 if close else 0.0, dt * 8.0)
+
+
+## A crosshair that says what the weapon is like: how far it scatters, and what it wants pointing at.
+func _reticle(c: Vector2, col: Color) -> void:
+	var a := 1.0 if hold.get("raised", false) else 0.72
+	var ink := Color(col, 0.95 * a)
+	var dark := Color(0, 0.05, 0.04, 0.72 * a)
+	var line := func(p: Vector2, q: Vector2, w := 1.8) -> void:
+		draw_line(p, q, dark, w + 2.2)
+		draw_line(p, q, ink, w)
+	var bend := func(r: float, from: float, to: float, w := 1.8) -> void:
+		UI.arc(self, c, r, from, to, w + 2.2, dark)
+		UI.arc(self, c, r, from, to, w, ink)
+	var dot := func(r: float) -> void:
+		draw_rect(Rect2(c - Vector2(r, r) - Vector2.ONE, Vector2(r, r) * 2.0 + Vector2(2, 2)), dark)
+		draw_rect(Rect2(c - Vector2(r, r), Vector2(r, r) * 2.0), ink)
+	var s := clampf(_astray, 5.0, 220.0)
+	match hold["cross"]:
+		"ring":
+			# all of it goes somewhere in here
+			s = maxf(s, 11.0)
+			for i in 4:
+				bend.call(s, i * PI * 0.5 + 0.22, (i + 1) * PI * 0.5 - 0.22)
+			dot.call(1.0)
+		"dot":
+			dot.call(1.5)
+			for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
+				line.call(c + d * (s + 6.0), c + d * (s + 12.0), 1.2)
+		"prod":
+			# two jaws, which close on what is near enough to be touched
+			var w := 19.0 - 7.0 * _near
+			for d in [-1.0, 1.0]:
+				draw_polyline(PackedVector2Array([c + Vector2(d * (w - 6.0), -11), c + Vector2(d * w, -11), c + Vector2(d * w, 11), c + Vector2(d * (w - 6.0), 11)]), dark, 4.0)
+				draw_polyline(PackedVector2Array([c + Vector2(d * (w - 6.0), -11), c + Vector2(d * w, -11), c + Vector2(d * w, 11), c + Vector2(d * (w - 6.0), 11)]), ink, 1.8)
+			dot.call(1.0)
+		"cone":
+			s = maxf(s, 17.0)
+			bend.call(s, -0.75, 0.75)
+			bend.call(s, PI - 0.75, PI + 0.75)
+			dot.call(1.0)
+		"lob":
+			for d in [Vector2.LEFT, Vector2.RIGHT]:
+				line.call(c + d * s, c + d * (s + 9.0))
+			# what it throws comes down again: marks for further and further off
+			for i in 3:
+				line.call(c + Vector2(-7.0 + i * 1.8, 12.0 + i * 11.0), c + Vector2(7.0 - i * 1.8, 12.0 + i * 11.0), 1.4)
+			dot.call(1.0)
+		_:
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				line.call(c + d * s, c + d * (s + 8.0))
+			dot.call(1.0)
+
+
+## Round the middle of the view, through a sight as well: heat climbs on the left, a charge on the right, and a sign
+## says when it has stuck.
+func _works() -> void:
+	if not hold.get("arm", false):
+		return
+	var c := size * 0.5
+	var heat: float = hold.get("heat", 0.0) if hold.get("hot", false) else 0.0
+	var charge: float = hold.get("charge", 0.0)
+	var r := 38.0
+	for g: Array in [[heat, PI * 0.75, PI * 0.5, UI.AMBER.lerp(UI.RED, heat)], [charge, PI * 0.25, -PI * 0.5, hold.get("hue", UI.ICE)]]:
+		if g[0] > 0.02:
+			UI.arc(self, c, r, g[1], g[1] + g[2], 6.0, Color(0, 0.05, 0.04, 0.45))
+			UI.arc(self, c, r, g[1], g[1] + g[2] * minf(g[0], 1.0), 3.0, g[3])
+			if g[0] > 0.98:
+				# all there is
+				UI.arc(self, c, r, g[1], g[1] + g[2], 7.0, Color(g[3], 0.25 + 0.2 * sin(_clock * 20.0)))
+	if hold.get("jammed", false):
+		UI.beacon(self, c + Vector2(0, -56), "warn", 22, UI.RED, 0.5 + 0.4 * sin(_clock * 9.0))
+		_keys(c + Vector2(0, -88), [[Prefs.hint("shape"), "clear it"]], 14)
+	elif hold.get("most", 0) > 0 and hold["load"] == 0 and not hold.get("loading", false):
+		# empty: whether there is anything to be done about it
+		_keys(c + Vector2(0, 92), [[Prefs.hint("shape"), "load"]] if hold.get("spare", 0) > 0 else [], 14)

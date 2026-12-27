@@ -567,6 +567,20 @@ func _photograph() -> void:
 		for g in String(args["give"]).split(","):
 			var kv := g.split(":")
 			world.gain(kv[0].replace("_", " "), int(kv[1]) if kv.size() > 1 else 1)
+	# weapons in particular: `arm=rifle:cinderlock:3:7,ray_pistol::4` are a sort, a maker, a grade and a number. The
+	# first goes to the first place on the belt, and so on
+	var place := 0
+	for g in String(args.get("arm", "")).split(",", false):
+		var it := _piece(g)
+		if it.is_empty():
+			print("nobody makes ", g)
+			continue
+		world.arm_gain(it["look"])
+		print("given: ", it["name"])
+		var from: int = world.slots(null).find_custom(func(q): return q is Dictionary and q.get("look", 0) == it["look"])
+		if from > place:
+			world.move_item(null, from, null, place, 1)
+		place += 1
 	if args.has("third"):
 		player.third = int(args["third"])
 	player.yaw = deg_to_rad(float(args.get("yaw", "0")))
@@ -741,12 +755,26 @@ func _photograph() -> void:
 			if met > 0 and world.head_of(met) != Vector3.ZERO:
 				player.look_at_point(world.head_of(met) - Vector3(0, float(args.get("low", "0.35")), 0))
 			await get_tree().process_frame
+	if args.has("lay"):
+		# weapons on the ground a step ahead, side by side, `row=3` of them: as `arm`, or `lay=12` for so many of anything
+		var v: Array = Array(String(args["lay"]).split(",", false)).map(_piece) if not String(args["lay"]).is_valid_int() else range(int(args["lay"])).map(func(i): return _piece("::%d:%d" % [i % 6, i + 1]))
+		var ahead := (player.look_dir() * Vector3(1, 0, 1)).normalized()
+		var row := int(args.get("row", "3"))
+		for i in v.size():
+			if not v[i].is_empty():
+				var at: Vector3 = world.player_spot() + ahead * (float(args.get("off", "1.8")) + (i / row) * 0.8) + ahead.cross(Vector3.UP) * (i % row - (row - 1) * 0.5) * 1.1
+				world.arm_lay(v[i]["look"], world.settle(at + Vector3(0, 0.5, 0)))
+				print("laid down: ", v[i]["name"])
+		await _linger(4.0)
 	if args.has("tour"):
 		await _tour()
 		return
+	for k in String(args.get("press", "")).split(",", false):
+		# keys held down while the picture is taken: `press=alt`
+		Input.action_press(k)
 	if args.has("screen"):
 		var o := {}
-		for k in ["page", "tab", "bench", "id"]:
+		for k in ["page", "tab", "bench", "id", "tool"]:
 			if args.has(k):
 				o[k] = int(args[k]) if String(args[k]).is_valid_int() else args[k]
 		if args.has("near") and not o.has("id"):
@@ -774,6 +802,26 @@ func _photograph() -> void:
 	get_viewport().get_texture().get_image().save_png(args["shot"])
 	print("photographed; %d people on screen" % world.cast_size().x)
 	get_tree().quit()
+
+
+## A weapon by its sort, maker, grade and number, as `class:maker:grade:seed`, and how worn it is (0 to 100) after that:
+## any of them may be left out.
+func _piece(s: String) -> Dictionary:
+	var v := s.split(":")
+	var l: Dictionary = world.arm_lists()
+	var o := {}
+	for i in 3:
+		var k: String = ["class", "maker", "grade"][i]
+		var n: String = v[i].replace("_", " ").to_lower() if i < v.size() else ""
+		o[k] = 0
+		if k == "grade" and n.is_valid_int():
+			o[k] = int(n) + 1
+		elif n != "":
+			for j in l[k].size():
+				if String(l[k][j]).to_lower().contains(n) and (o[k] == 0 or String(l[k][j]).length() < String(l[k][o[k]]).length()):
+					o[k] = j
+	o["worn"] = int(v[4]) if v.size() > 4 else 0
+	return world.arm_roll(o, int(v[3]) if v.size() > 3 else 1)
 
 
 ## On the pavement of a street at least `street=7` metres wide, looking along it, until `carts=2` of them go
@@ -876,6 +924,18 @@ func _tour() -> void:
 				screen.dist = float(o.get("dist", 14))
 			t0 = Time.get_ticks_msec()
 			while Time.get_ticks_msec() - t0 < 1500:
+				await get_tree().process_frame
+		if o.has("at"):
+			# the pointer over something, and long enough for what is said of it to be drawn: `at~640x300`
+			var xy := String(o["at"]).split("x")
+			screen.pointer = Vector2(float(xy[0]), float(xy[1]))
+			await _linger(2.5)
+		if o.has("asks"):
+			# as if they had just offered one of these for sale: `meet:asks~rifle-cinderlock-3-3`
+			var it := _piece(String(o["asks"]).replace("-", ":"))
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 3000:
+				screen.asks = [{"id": 0, "from": id, "text": "%s would sell you the %s for 120 coins" % [screen.who["given"], it["name"]], "item": it.merged({"price": 120.0}), "work": false}]
 				await get_tree().process_frame
 		if o.has("say"):
 			screen._say(int(o["say"]))

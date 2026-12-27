@@ -47,6 +47,7 @@ static var _shadows := {}
 static var _scan: Texture2D
 static var _wide := {}
 static var _aura: Texture2D
+static var _cards := {}
 
 
 ## To be called before anything is drawn: what is drawn next will be looked at in this many
@@ -450,14 +451,24 @@ static func aura(c: CanvasItem, r: Rect2, tone := Color("1f7a68")) -> void:
 	c.draw_texture_rect(_aura, r, false, Color(tone, 0.62))
 
 
-## What is in a slot: its picture, how many, and what state it is in.
+## What is in a slot: its picture, how many, and what state it is in. A weapon stands in the light of how good it is.
 static func stack(c: CanvasItem, r: Rect2, s: Variant, world: Object, dim := false) -> void:
 	if not s is Dictionary:
 		return
-	var t: Texture2D = world.icon(s["id"], s.get("look", 0))
+	var q := minf(r.size.x, r.size.y) * 0.86
+	var t: Texture2D
+	if s.has("tone"):
+		t = world.arm_icon(s["look"], roundi(q * k))
+		aura(c, r, s["tone"].darkened(0.42))
+		c.draw_rect(Rect2(r.position.x, r.end.y - 2.0, r.size.x, 2.0), Color(s["tone"], 0.35 if dim else 0.9))
+		if t == null:
+			# (it is being drawn: until then, what sort of thing it is)
+			icon(c, r.get_center(), s["sign"], q * 0.56, Color(s["tone"], 0.30))
+	else:
+		t = world.icon(s["id"], s.get("look", 0))
+		if t:
+			aura(c, r)
 	if t:
-		aura(c, r)
-		var q := minf(r.size.x, r.size.y) * 0.86
 		c.draw_texture_rect(t, Rect2(r.get_center() - Vector2(q, q) * 0.5, Vector2(q, q)), false, Color(1, 1, 1, 0.35 if dim else 1.0))
 	if s["max"] == 1:
 		# how much wear there is left in it
@@ -555,3 +566,171 @@ static func curve(a: Vector2, u: Vector2, b: Vector2, v: Vector2, n := 26) -> Pa
 	for i in n + 1:
 		out.append(a.bezier_interpolate(a + u, b + v, b, i / float(n)))
 	return out
+
+
+# ------------------------------------------------------------- weapons
+
+const LEAF := 356.0  # how wide a weapon's card is
+
+
+## What there is to say of a weapon (`arm_card` in `bloom_godot/src/cards.rs`): asked for once, and again every so often, for
+## what one makes of it may change while one looks. Nothing, for whatever did not come off a gunsmith's bench.
+static func arm(s: Variant, world: Object) -> Dictionary:
+	if not s is Dictionary or not s.has("tone"):
+		return {}
+	var at: int = s["look"]
+	var had: Array = _cards.get(at, [])
+	var now := Time.get_ticks_msec()
+	if had.is_empty() or now - had[1] > 1500:
+		var d: Dictionary = world.arm_card(at)
+		if d.is_empty():
+			return {} if had.is_empty() else had[0]
+		if not d.has("mind") and not had.is_empty():
+			# (nobody had a moment to say)
+			for w in ["mind", "know", "feed"]:
+				if had[0].has(w):
+					d[w] = had[0][w]
+		if _cards.size() > 300:
+			_cards.clear()
+		_cards[at] = [d, now]
+	return _cards[at][0]
+
+
+## With a capital where a name begins, and otherwise as whoever gave it to it wrote it.
+static func title(n: String) -> String:
+	return n.left(1).to_upper() + n.substr(1)
+
+
+## Its picture, lying in `r`; and as long as that is being drawn, what sort of thing it is.
+static func arm_picture(c: CanvasItem, r: Rect2, s: Dictionary, world: Object) -> void:
+	aura(c, r.grow_individual(-r.size.x * 0.10, 0, -r.size.x * 0.10, 0), s["tone"].darkened(0.5))
+	var t: Texture2D = world.arm_picture(s["look"], roundi(r.size.x * k), roundi(r.size.y * k))
+	if t:
+		c.draw_texture_rect(t, r, false)
+	else:
+		icon(c, r.get_center(), s["sign"], minf(r.size.y * 0.7, 60.0), Color(s["tone"], 0.16 + 0.06 * sin(Time.get_ticks_msec() * 0.006)))
+
+
+## How good it is, as so many lozenges in a row, the last of them ending at `p`.
+static func pips(c: CanvasItem, p: Vector2, grade: int, tone: Color) -> void:
+	for i in 6:
+		var m := p + Vector2((i - 5) * 10.0 - 4.0, 0)
+		var q := PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)])
+		c.draw_colored_polygon(q, tone if i <= grade else Color(0, 0, 0, 0.45))
+		if i > grade:
+			q.append(q[0])
+			c.draw_polyline(q, Color(tone, 0.28), 1.0, true)
+
+
+## The card of a weapon, its upper left corner at `at`, held against `other`. Returns how tall it is; with no `c` it
+## only measures. (Plain rectangles and no plate: a new size of plate takes 10 ms to mill, and 60 on a large screen.)
+static func arm_card(c: CanvasItem, at: Vector2, s: Dictionary, world: Object, other: Variant = null, extra := "") -> float:
+	var a := arm(s, world)
+	if a.is_empty():
+		return 0.0
+	var b := arm(other, world) if not (other is Dictionary and other.get("look", 0) == s["look"]) else {}
+	var tone: Color = s["tone"]
+	var wide := LEAF - 24.0
+	var called: String = s["name"]
+	# (lines that do not fit are folded, and hang under their pictogram)
+	var notes := []
+	if s.has("ticket"):
+		# sold for something else, by somebody who had no idea. One either sees through that, or one does not
+		var sees: bool = a.get("know", 0.0) >= 0.3
+		if not sees:
+			a = a.merged({"about": "whatever it is", "stats": [], "lines": [], "words": "", "signs": [], "worn": "second hand", "grade": 1}, true)
+			a.erase("feed")
+			b = {}
+		else:
+			called = a["name"]
+			tone = a["tone"]
+			notes.append(["book", AMBER, flow("The ticket says: %s" % s["ticket"], 14, wide - 18.0), AMBER])
+	var says := flow(a["words"], 14, wide - 4.0) if a["words"] != "" else PackedStringArray()
+	for l: Array in a["lines"]:
+		notes.append([l[0], DIM, flow(l[1], 14, wide - 18.0), TEXT])
+	if a.has("feed"):
+		notes.append(["rounds", DIM, flow(a["feed"], 14, wide - 18.0), RED if a["feed"].ends_with(" none") else TEXT])
+	for m: Array in a.get("mind", []):
+		notes.append(["mind", AMBER if m[1] else GLOW, flow(m[0], 14, wide - 18.0), AMBER if m[1] else GLOW])
+	if extra != "":
+		notes.append(["hand", AMBER, flow(extra, 14, wide - 18.0), AMBER])
+	var rows := says.size()
+	for l in notes:
+		rows += l[2].size()
+	var h: float = 48.0 + 112.0 + 6.0 + a["stats"].size() * 20.0 + 5.0 + rows * 18.0 + (8.0 if says.size() > 0 else 0.0) + 32.0
+	if c == null:
+		return h
+	var r := snap(Rect2(at, Vector2(LEAF, h)))
+	c.draw_rect(r.grow(4.0), Color(0, 0, 0, 0.45))
+	c.draw_rect(r.grow(1.6), Color("7c7f8d"))
+	c.draw_rect(r.grow(0.6), Color("24252c"))
+	c.draw_rect(r, ROW_LOW)
+	# what it is called, and whose work it is
+	var x := r.position.x + 12.0
+	c.draw_rect(Rect2(r.position, Vector2(LEAF, 48)), tone.darkened(0.74))
+	c.draw_rect(Rect2(r.position, Vector2(4, 48)), tone)
+	lit(c, Vector2(x, r.position.y + 21), title(called), 18, tone, "label", 0, wide - 72.0)
+	pips(c, Vector2(r.end.x - 10.0, r.position.y + 15.0), a["grade"], tone)
+	text(c, Vector2(x, r.position.y + 40), a["about"], 14, TEXT, "text", 0, wide)
+	# its picture, what it hurts with, and what it costs
+	var p := Rect2(r.position + Vector2(0, 48), Vector2(LEAF, 112))
+	c.draw_rect(p, BLACK)
+	arm_picture(c, p.grow(-6.0), s, world)
+	scan(c, p, 0.6)
+	for i in a["signs"].size():
+		var g: Dictionary = a["signs"][i]
+		var row: float = p.position.y + 18.0 + i * 24.0
+		beacon(c, Vector2(p.position.x + 20, row), g["glyph"], 21 if i == 0 else 18, g["hue"], 0.5)
+		over(c, Vector2(p.position.x + 37, row + 5), g["word"], 14, g["hue"], "bold")
+	var cost: float = s.get("price", s["value"])
+	var price := ("%.1f" if cost < 9.95 else "%.0f") % cost
+	icon(c, Vector2(p.end.x - 16, p.position.y + 18), "coin", 15, AMBER)
+	over(c, Vector2(p.end.x - 28, p.position.y + 24), price, 16, AMBER, "label", 2)
+	# what it does, and what the other does
+	var y := p.end.y + 6.0
+	for i in a["stats"].size():
+		var q: Dictionary = a["stats"][i]
+		c.draw_rect(Rect2(r.position.x, y, LEAF, 20.0), ROW if i % 2 == 0 else ROW_LOW)
+		text(c, Vector2(x, y + 15), q["name"], 14, DIM)
+		var g := Rect2(x + 78.0, y + 6.0, 142.0, 8.0)
+		c.draw_rect(g, Color(0, 0, 0, 0.8))
+		c.draw_rect(Rect2(g.position, Vector2(g.size.x * q["v"], g.size.y)), GLOW.darkened(0.25))
+		var col := GLOW
+		for o: Dictionary in b.get("stats", []):
+			var d: float = q["v"] - o["v"]
+			if o["k"] == q["k"] and absf(d) > 0.01:
+				col = GLOW if (d > 0.0) == q["more"] else RED
+				c.draw_rect(Rect2(g.position.x + g.size.x * minf(q["v"], o["v"]), g.position.y, g.size.x * absf(d), g.size.y), Color(col, 0.6))
+				hair(c, Rect2(g.position.x + g.size.x * o["v"] - 0.7, g.position.y - 2.0, 1.4, g.size.y + 4.0), SILVER)
+				icon(c, Vector2(r.end.x - 15.0, y + 10.0), "up" if d > 0.0 else "down", 10, col)
+		var says_so: String = q["text"]
+		if q["k"] == "load" and s.has("load") and str(s["load"]) != says_so:
+			says_so = "%d of %s" % [s["load"], says_so]
+		text(c, Vector2(r.end.x - 27.0, y + 15), says_so, 14, col, "label", 2, 100.0)
+		y += 20.0
+	y += 3.0
+	# what its parts and its maker have done for it, what goes into it, and what one makes of it
+	for l: Array in notes:
+		icon(c, Vector2(x + 5.0, y + 11.0), l[0], 12, l[1])
+		for w: String in l[2]:
+			text(c, Vector2(x + 18.0, y + 15), w, 14, l[3])
+			y += 18.0
+	# and what is said of it
+	y += 6.0 if says.size() > 0 else 0.0
+	for l in says:
+		text(c, Vector2(x, y + 13), l, 14, tone.lerp(TEXT, 0.35))
+		y += 18.0
+	y += 8.0
+	hair(c, Rect2(x, y, wide, 1.0), FAINT)
+	text(c, Vector2(x, y + 17), "%s, %.1f kg" % [a["worn"], s["weight"]], 14, DIM)
+	if not b.is_empty():
+		text(c, Vector2(r.end.x - 12.0, y + 17), "beside: %s" % title(other["name"]), 13, SILVER.darkened(0.2), "text", 2, 200.0)
+	return h
+
+
+## The same beside the pointer, wherever there is room for all of it.
+static func arm_tip(c: CanvasItem, at: Vector2, s: Dictionary, world: Object, other: Variant = null, extra := "") -> void:
+	var view: Vector2 = c.get_viewport_rect().size
+	var h := arm_card(null, at, s, world, other, extra)
+	var x := at.x + 20.0 if at.x + 20.0 + LEAF < view.x - 10.0 else maxf(at.x - 20.0 - LEAF, 10.0)
+	arm_card(c, Vector2(x, clampf(at.y + 14.0, 10.0, maxf(view.y - h - 10.0, 10.0))), s, world, other, extra)

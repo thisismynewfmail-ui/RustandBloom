@@ -12,7 +12,7 @@ use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::{Affine3A, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
-use godot::classes::{ArrayMesh, MeshInstance3D, RenderingServer, ShaderMaterial, ImageTexture};
+use godot::classes::{ArrayMesh, MeshInstance3D, RenderingServer, ShaderMaterial};
 use godot::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::RefCell;
@@ -98,7 +98,6 @@ struct Rack {
     jobs: Sender<(u64, Piece)>,
     done: Receiver<(u64, Cooked)>,
     waiting: Vec<(u64, Cooked)>,
-    pictures: FxHashMap<(u64, i32, i32), Gd<ImageTexture>>,
     rounds: FxHashMap<u16, Look>,
     clock: u64,
 }
@@ -115,7 +114,7 @@ impl Rack {
                 }
             }
         });
-        Rack { ready: Default::default(), asked: Default::default(), jobs, done, waiting: vec![], pictures: Default::default(), rounds: Default::default(), clock: 0 }
+        Rack { ready: Default::default(), asked: Default::default(), jobs, done, waiting: vec![], rounds: Default::default(), clock: 0 }
     }
 }
 thread_local! {
@@ -459,31 +458,4 @@ pub fn brief(p: &Piece) -> VarDictionary {
     let f = p.facts();
     let hue = |h: u32| Color::from_rgba8((h >> 16) as u8, (h >> 8) as u8, h as u8, 255);
     vdict! { "class" => p.class as i64, "maker" => p.maker as i64, "how" => f.harm as i64, "flies" => p.class.flies(), "hue" => hue(f.hue), "full" => f.load as i64, "noise" => f.noise, "base" => p.class.base().noise, "kick" => f.kick, "pellets" => f.pellets as i64, "load" => p.load as i64, "action" => f.action as i64, "reload" => f.reload }
-}
-
-/// A picture of one, from the side, `w` by `h`: for bags, shops and cards.
-pub fn picture(p: &Piece, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
-    let key = (p.look_key(), w, h);
-    if let Some(t) = rack(|r| r.pictures.get(&key).cloned()) {
-        return Some(t);
-    }
-    let c = portrait(&p.model(), w, h);
-    let t = conv::texture(&c, true);
-    rack(|r| {
-        if r.pictures.len() > 600 {
-            r.pictures.clear();
-        }
-        r.pictures.insert(key, t.clone());
-    });
-    Some(t)
-}
-/// The same as plain colours: may be done on any thread.
-pub fn portrait(m: &Model, w: i32, h: i32) -> Canvas {
-    // (what is swung stands on its hilt in its own space, and what is fired lies along the page)
-    let stood = m.at.edge.is_some() && m.at.muzzle == Vec3::ZERO;
-    let square = w < h * 3 / 2;
-    let roll = match (stood, square) { (true, true) => -45.0, (true, false) => -84.0, (false, true) => 32.0, (false, false) => 4.0 };
-    let v = bloom_arms::draw::View { yaw: if stood { 64.0 } else { 24.0 }, pitch: if stood { 0.0 } else { 10.0 }, roll, near: 2.4, fill: 0.94, dim: 1.0 };
-    let q = m.picture(w, h, &v, |_| Affine3A::IDENTITY);
-    Canvas { w: q.w, h: q.h, px: q.px }
 }

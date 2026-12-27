@@ -59,7 +59,8 @@ is for makes the player and everybody else use it. It is an item too, by itself.
 
 **A thing for the pocket.** A line at the end of `things!` in `life/item.rs`: name, kind, stack, value, weight,
 two colours. Its shape is an arm in `thing()` in `world/things.rs` (texels, handle at the origin, working end
-up); the picture in the bag is taken from the shape. If it is a tool that does something new, a `Tool` and
+up), or, for what goes into weapons, a few solids on the gunsmith's bench and a line in `how` in `world/rounds.rs`; the picture
+in the bag is taken from the shape. If it is a tool that does something new, a `Tool` and
 an arm in `place` or `attack` in `bloom_godot/src/play.rs`.
 
 **A recipe.** A line in `recipes!` in `life/item.rs`: bench (0 for by hand), what it takes, what it makes,

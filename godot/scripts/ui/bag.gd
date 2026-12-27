@@ -59,7 +59,7 @@ func _process(dt: float) -> void:
 			making = -1.0
 			if world.make(made["index"]):
 				game.sound("pop", 0.7)
-				game.hud.toast("Made %s." % made["name"], "hammer")
+				game.hud.toast(made.get("done", "Made %s." % made["name"]), "hammer")
 			refresh()
 
 
@@ -193,7 +193,7 @@ func _craft(r: Rect2) -> void:
 		if k >= 0:
 			for c in recipes:
 				if c["index"] == k:
-					UI.stack(self, out, {"id": c["id"], "n": c["n"], "max": 99, "q": 1}, world)
+					UI.stack(self, out, c.get("item", {"id": c["id"], "n": c["n"], "max": 99, "q": 1}), world)
 					hot("lap/out", out, _make.bind(c), "Make %s" % c["name"])
 		top += 172
 	elif not place.is_empty():
@@ -202,14 +202,26 @@ func _craft(r: Rect2) -> void:
 	toggle("only", Rect2(r.position.x, top - 4, r.size.x, 26), "Only what I can make", only, func(v): only = v)
 	var v := recipes.filter(func(c): return c["can"] or not only)
 	pick = clampi(pick, 0, maxi(v.size() - 1, 0))
+	# (several ways to the same thing are told apart by what goes into them)
+	var ways := {}
+	for c in v:
+		ways[c["id"]] = ways.get(c["id"], 0) + 1
 	rows("recipes", Rect2(r.position.x, top + 30, r.size.x, h - 30), v.size(), 42.0, func(i: int, b: Rect2):
 		var c: Dictionary = v[i]
 		var id := "r%d" % i
 		UI.row(self, b, i, i == pick, warm(id) > 0.3)
-		var t: Texture2D = world.icon(c["id"], 0)
+		var t: Texture2D = world.icon(c["id"], c.get("look", 0))
 		if t:
 			draw_texture_rect(t, Rect2(b.position + Vector2(8, 3), Vector2(36, 36)), false, Color(1, 1, 1, 1.0 if c["can"] else 0.4))
-		UI.text(self, b.position + Vector2(52, 27), "%s%s" % [String(c["name"]).capitalize(), "  x%d" % c["n"] if c["n"] > 1 else ""], 16, (UI.GLOW if i == pick else UI.TEXT) if c["can"] else UI.DIM.darkened(0.2), "text", 0, b.size.x - 84)
+		if c.has("item"):
+			# something of one's own that wants seeing to
+			draw_rect(Rect2(b.position, Vector2(3, b.size.y)), c["item"]["tone"])
+			if b.has_point(mouse):
+				_card = [c["item"], ""]
+		var more: String = "  x%d" % c["n"] if c["n"] > 1 else ""
+		if ways[c["id"]] > 1 and c["need"].size() > 0:
+			more += "  (%s)" % c["need"][0]["name"]
+		UI.text(self, b.position + Vector2(52, 27), UI.title(c["name"]) if c.has("item") else String(c["name"]).capitalize() + more, 16, (UI.GLOW if i == pick else UI.TEXT) if c["can"] else UI.DIM.darkened(0.2), "text", 0, b.size.x - 84)
 		if c["can"]:
 			UI.icon(self, Vector2(b.end.x - 15, b.get_center().y), "check", 13, UI.GLOW)
 		hot(id, b, func(): pick = i))
@@ -234,7 +246,7 @@ func _craft(r: Rect2) -> void:
 	if making >= 0.0:
 		UI.bar(self, Rect2(r.position.x, r.end.y - 42, r.size.x, 32), making / minf(made["secs"] * 0.4, 5.0), "amber")
 	else:
-		button("make", Rect2(r.position.x, r.end.y - 48, r.size.x, 48), "Make it", _make.bind(c), {"icon": "hammer", "off": not c["can"], "tone": "amber", "size": 19})
+		button("make", Rect2(r.position.x, r.end.y - 48, r.size.x, 48), "Put it right" if c.has("item") else "Make it", _make.bind(c), {"icon": "hammer", "off": not c["can"], "tone": "amber", "size": 19})
 
 
 ## Whose bench it is, how good it is, and how trade goes. Returns the height it took.

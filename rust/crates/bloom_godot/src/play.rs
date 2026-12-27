@@ -93,6 +93,8 @@ pub struct Play {
     pub trig: crate::trigger::Trigger,
     /// how well they shoot, and how well they fight
     pub skill: [f32; 2],
+    /// how much there is in the bag of whatever the weapon in the hand is fed with
+    spare: u32,
     /// the same weapon in the hands of each of one's bodies: the arms one sees, and the whole of one
     arms: [crate::arms::Arm; 2],
     slung: [crate::arms::Arm; 2],
@@ -278,9 +280,12 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
         What::Weapon(a) if a.ammo != 0 => format!("harm {:.0}, {} in it", a.damage * a.pellets as f32, s.data),
         What::Weapon(a) => format!("harm {:.0}, reach {:.1} m", a.damage, a.reach),
         What::Wear => { let g = &wardrobe::DEFS[(s.id - WEAR0) as usize]; format!("warmth {:.0}, protection {:.0}", g.warm * 100.0, g.armor * 100.0) }
+        What::Ammo | What::Material => crate::cards::good_for(s.id).to_string(),
         _ => String::new(),
     };
-    vdict! { "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() }
+    let mut out = vdict! { "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
+    crate::cards::tell(s, &mut out);
+    out
 }
 
 impl BloomWorld {
@@ -378,7 +383,11 @@ impl BloomWorld {
         let tags: PackedStringArray = p.tags.iter().map(GString::from).collect::<Vec<_>>().into();
         let hurts: PackedStringArray = p.body.describe().iter().map(GString::from).collect::<Vec<_>>().into();
         let g = p.pheno.as_ref();
-        Some(vdict! {
+        // ---- what they could do with a weapon, if they had one; and what one has done to them
+        let knows: VarArray = Class::ALL.iter().filter(|c| c.flies() || c.base().harm == How::Shock).map(|c| vdict! { "name" => c.name(), "v" => p.know(&Piece::plain(*c).facts()) }.to_variant()).collect();
+        let scared: VarArray = p.lore.dread.iter().map(|d| (d, d.now(now))).filter(|d| d.1 > 0.04).map(|(d, v)| vdict! { "text" => format!("{}, in the {}{}", d.how.name(), d.part.name(), d.class.map_or(String::new(), |c| format!(", from a {}", c.name()))).as_str(), "v" => v, "times" => d.times as i64 }.to_variant()).collect();
+        let arm = st.get(id).and_then(|a| a.wield.piece).map_or(0, |p| crate::cards::note(&p));
+        let mut out = vdict! {
             "id" => id as i64, "name" => p.name().as_str(), "given" => p.given.as_str(), "male" => p.male, "age" => p.age(clock), "adult" => p.adult(clock), "alive" => p.alive(), "cause" => p.cause.as_str(),
             "role" => p.role.title(), "culture" => p.culture as i64, "town" => s.land.history.places[p.town as usize].name.as_str(), "coins" => p.coins, "class" => p.class() as i64,
             "status" => s.status(id).as_str(), "story" => story.as_str(), "dream" => p.dream.as_str(), "tags" => &tags, "hurts" => &hurts,
@@ -387,7 +396,11 @@ impl BloomWorld {
             "blood_type" => g.map_or(String::new(), |_| "".into()).as_str(), "height" => g.map_or(0.0, |g| g.height), "wanted" => p.wanted, "favourite" => p.favourite, "follows" => p.follows == PLAYER,
             "ties" => &ties, "memory" => &mem, "skills" => &skills, "needs" => &needs, "moods" => &moods, "bag" => &bag, "wear" => &wear, "standing" => p.tie(PLAYER).map_or(0.0, |t| t.like), "love" => p.tie(PLAYER).map_or(0.0, |t| t.love),
             "crowded" => p.crowded, "collared" => st.leash(id).is_some(), "riding" => st.get(id).is_some_and(|a| a.ride.is_some()), "plight" => &plight, "places" => &places, "dreads" => &dreads, "seen" => &seen, "fate" => &fate, "word" => word.as_str(), "warm" => social.map_or(0.5, |s| s.warm), "loud" => social.map_or(0.3, |s| s.loud),
-        })
+        };
+        out.set("knows", &knows);
+        out.set("scared", &scared);
+        out.set("arm", arm);
+        Some(out)
     }
 
     /// Take the consequences of a conversation.
@@ -827,12 +840,21 @@ impl BloomWorld {
         let (name, sub) = st.label(&a);
         let room = st.extent(&a);
         let hand = st.hand_does(&a).unwrap_or("");
+        // what lies there, as a slot would show it; and something long has corners of its own
+        let lying = if let Aim::Thing { id, .. } = &a { st.things.iter().find(|t| t.id == *id).map(|t| stack_dict(&t.stack)) } else { None };
+        let corners = st.corners(&a);
         drop(st);
         let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand };
         if let Some((lo, hi)) = room {
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
+        }
+        if let Some(q) = &lying {
+            d.set("item", q);
+        }
+        if let Some(q) = corners {
+            d.set("corners", &q.iter().map(|v| conv::v3(*v)).collect::<PackedVector3Array>());
         }
         match &a {
             Aim::Block { cell, dist, normal, .. } => {
@@ -1174,6 +1196,7 @@ impl BloomWorld {
             q.mood = p.mood;
             q.hurt = p.body.harm();
             q.skill = [p.skill(Skill::Aim), p.skill(Skill::Fight)];
+            q.spare = q.trig.wield.class().map_or(0, |c| p.bag.count(feed(c)));
             (q.woe, q.shock) = (bloom_core::anim::reel::Woe::of(&p.body), p.body.shock);
             q.hung = bloom_core::life::stage::slung(p, q.trig.wield.piece);
             if st.blow.map(|b| b.n) != q.blow.map(|b| b.n) {
@@ -1246,6 +1269,9 @@ impl BloomWorld {
             "ammo" => facts.as_ref().map_or(0, |f| feed(f.piece.class)) as i64, "loading" => armed.is_some_and(|g| matches!(g.what, bloom_core::anim::wield::Do::Load | bloom_core::anim::wield::Do::Clear)),
             "charge" => armed.map_or(0.0, |g| g.charge), "heat" => armed.map_or(0.0, |g| g.heat), "jammed" => q.trig.wield.jammed, "gait" => q.gait, "woe" => Vector4::new(q.woe.alight, q.woe.chill, q.woe.acid, q.woe.ring),
         };
+        if let Some(g) = &armed {
+            crate::cards::in_hand(g, q.spare, raise, flat.length(), q.skill[0], &mut out);
+        }
 
         // ---- the arms, in a space of their own below the eye
         {
@@ -1422,12 +1448,17 @@ impl BloomWorld {
     fn item_mesh(&self, id: i64) -> Option<Gd<godot::classes::ArrayMesh>> {
         Some(self.terrain.as_ref()?.bind().item(id as u16))
     }
-    /// The picture of an item. `look` picks out a particular garment.
+    /// The picture of an item. `look` picks out a particular garment, or a particular weapon: that one is drawn while one
+    /// waits, and there is nothing to be had until it is ready.
     #[func]
     fn icon(&mut self, id: i64, look: i64) -> Option<Gd<ImageTexture>> {
         let id = id as u16;
         if !item::exists(id) {
             return None;
+        }
+        if let Some(c) = class_of(id) {
+            // (lists that only know what sort of thing they mean ask with 0, and get the plainest there is)
+            return crate::cards::icon(&crate::cards::seen(look).unwrap_or_else(|| Piece::plain(c)), 64);
         }
         let k = (id, look as u64);
         if let Some(t) = self.play.icons.get(&k) {
@@ -1621,11 +1652,27 @@ impl BloomWorld {
             c.sitter = id as Id;
         }
     }
+    /// What lies about within forty metres: `id item at age`; and of a weapon, `look` (which one), `pose` (how it lies) and
+    /// `rest` (whether it still moves). Nothing at all when the simulation is in the middle of something: then
+    /// everything lies where it did a moment ago.
     #[func]
-    fn loose_things(&self) -> VarArray {
-        let Some(sim) = &self.sim else { return VarArray::new() };
-        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
-        st.things.iter().filter(|t| (t.pos - self.play.pos).length() < 40.0).map(|t| vdict! { "id" => t.id as i64, "item" => t.stack.id as i64, "at" => conv::v3(t.pos), "age" => t.age }.to_variant()).collect()
+    fn loose_things(&self) -> Variant {
+        let Some(st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return Variant::nil() };
+        let v: VarArray = st
+            .things
+            .iter()
+            .filter(|t| (t.pos - self.play.pos).length() < 40.0)
+            .map(|t| {
+                let mut d = vdict! { "id" => t.id as i64, "item" => t.stack.id as i64, "at" => conv::v3(t.pos), "age" => t.age };
+                if let (Some((at, ..)), Some(p)) = (t.lies(), t.stack.arms()) {
+                    d.set("look", crate::cards::note(&p));
+                    d.set("pose", conv::xf(&at, 1.0));
+                    d.set("rest", t.rest);
+                }
+                d.to_variant()
+            })
+            .collect();
+        v.to_variant()
     }
 
     // ------------------------------------------------------------- bags and benches
@@ -1749,13 +1796,21 @@ impl BloomWorld {
                 })
                 .collect();
         }
-        st.recipes(bench as u16)
-            .into_iter()
-            .map(|(i, can)| {
+        let need = |v: &[(u16, u16)]| -> VarArray { v.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.count(*id) as i64 }.to_variant()).collect() };
+        let mends = st.mends(bench as u16);
+        let mends = mends.iter().filter_map(|(i, slot, want, can)| {
+            let s = bag.slots[*slot].as_ref()?;
+            let mut d = vdict! { "index" => *i as i64, "id" => s.id as i64, "look" => s.arms().map_or(0, |p| crate::cards::note(&p)), "name" => format!("{}: {}", if bench > 0 { "put right" } else { "oil" }, s.name()).as_str(), "n" => 1, "need" => &need(want), "can" => *can, "secs" => if bench > 0 { 6.0 } else { 3.0 }, "skill" => "metalwork" };
+            d.set("done", format!("The {} is the better for it.", s.name()).as_str());
+            d.set("item", &stack_dict(s));
+            Some(d.to_variant())
+        });
+        mends
+            .chain(st.recipes(bench as u16).into_iter().map(|(i, can)| {
                 let r = &RECIPES[i];
                 let need: VarArray = r.take.iter().map(|(id, n)| vdict! { "id" => *id as i64, "n" => *n as i64, "name" => item::def(*id).name, "have" => bag.count(*id) as i64 }.to_variant()).collect();
                 vdict! { "index" => i as i64, "id" => r.make.0 as i64, "name" => item::def(r.make.0).name, "n" => r.make.1 as i64, "need" => &need, "can" => can, "secs" => r.secs, "skill" => r.skill.name() }.to_variant()
-            })
+            }))
             .collect()
     }
     #[func]

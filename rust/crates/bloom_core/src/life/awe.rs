@@ -453,7 +453,7 @@ impl Stage {
         true
     }
     /// It is in their hands. Now what is it?
-    fn has_got(&mut self, a: &mut Live, s: Stack) {
+    pub(super) fn has_got(&mut self, a: &mut Live, s: Stack) {
         let (Some(p), Some(f)) = (s.arms(), s.facts()) else { return };
         let now = self.soc.clock.t;
         self.events.push(Event::Sound { name: "arm.draw", at: a.pos + Vec3::Y, loud: 0.5 });

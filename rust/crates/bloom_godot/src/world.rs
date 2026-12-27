@@ -254,6 +254,8 @@ impl BloomWorld {
 
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
+        // (whatever the gunsmith has finished meanwhile, one of them a frame)
+        crate::arms::frame();
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
             let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
             let mut me: Gd<Node3D> = self.base().clone().upcast();

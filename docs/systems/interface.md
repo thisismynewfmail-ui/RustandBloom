@@ -18,6 +18,7 @@ one reads. Light on the glass means something:
 | red (`RED`, `WINE`) | trouble, and anything hostile |
 | pale blue (`ICE`) | what is under the pointer; slow facts, such as how well something is known |
 | rose (`ROSE`) | fondness, and spring |
+| grey, white, green, blue, violet, orange | how good a weapon is, from makeshift to storied, and nothing else: `GRADE_HUE` in `bloom_arms/src/piece.rs`, sent along as `tone` |
 
 Nothing is a picture that has been drawn once and is stretched to fit. `UI.tune` finds out how many pixels of the
 screen go to one unit of the page (`UI.k`), and every plate, frame and pictogram is worked out in Rust for exactly the
@@ -71,6 +72,19 @@ A name nobody has drawn shows as a crossed box, and the engine's log says which.
 Pictures of *things* are not pictograms. They are taken of the thing's own shape, by `icon` in `world/things.rs`, and lie
 in a slot on a faint light (`UI.stack`).
 
+## Weapons
+
+Whatever a screen shows comes to it as a dictionary from `stack_dict` in `bloom_godot/src/play.rs`. A weapon's has a `tone`
+and a `look`: the number by which its card and its pictures are asked for. So a weapon is shown the same way wherever it
+turns up, and a new screen has to do nothing for it but draw slots with `UI.stack` and set `_card` for whatever is under the
+pointer.
+
+* `UI.arm_card` draws the card and says how tall it is; `UI.arm_tip` puts it beside the pointer. Given another weapon it
+  holds the one against the other: a mark on every bar, green where this one is better and red where it is worse.
+* `UI.arm_picture`, and `UI.stack` for small ones. Pictures are drawn on a thread (`cards.rs`) and take a moment. Until one is
+  there `BloomWorld::arm_picture` has nothing to give, and the pictogram for that sort of weapon stands in its place.
+* What one makes of a weapon (`mind` on the card) is worked out by `Person::know`: it changes while one learns.
+
 ## Windows
 
 `sheet(rect, "Title", "icon")` draws one, with its title reading up the right side, a key above it that shuts it and a lamp
@@ -91,7 +105,10 @@ the body on the right, compass above, messages at the upper right: change how th
 * **The portrait** is not a camera on the player. A double of them stands in a world of its own (`studio` in
   `godot/scripts/player.gd`), always upright, with the same face, clothes, wounds and feelings, and turns its eyes when the
   player turns. Crouching, crawling or lying down does not move it.
-* **What is looked at** gets corners round it. `Stage::extent` in `life/hands.rs` says how large it is.
+* **What is looked at** gets corners round it. `Stage::extent` in `life/hands.rs` says how large it is, and `corners` where
+  the ends of something long are that lies askew. Names, corners and keys are out of the way while a weapon is raised.
+* **The weapon in the hand** stands beside the belt, with what is in it and what there is to put in it (`_gun`). The crosshair
+  goes by its kind (`_reticle`) and is as wide as its shots may stray; heat climbs on the left of it, a charge on the right.
 * **Speech bubbles** can be turned off: Settings, *Play* (`bubbles` in `godot/scripts/prefs.gd`).
 
 ## The map
