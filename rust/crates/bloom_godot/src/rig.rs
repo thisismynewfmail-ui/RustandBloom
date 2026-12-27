@@ -461,6 +461,10 @@ impl NpcRig {
             }
             signs.dead |= q.body.wits <= 0.0;
         }
+        if self.view.is_some() {
+            // (one's own arms are in a space of their own, and that stays where it is)
+            (stance, pos) = (Stance::Stand, glam::Vec3::ZERO);
+        }
         signs.dread = f("dread", 0.0);
         signs.scorn = f("scorn", 0.0);
         signs.awe = f("awe", 0.0);
@@ -556,8 +560,9 @@ impl NpcRig {
     #[func]
     fn wield(&mut self, d: VarDictionary) {
         use bloom_core::anim::wield::Do;
-        let Some(g) = &mut self.armed else { return };
         let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(or, |v| v as f32);
+        self.view = d.get("eye").and_then(|v| v.try_to::<Vector3>().ok()).map(|e| bloom_core::anim::wield::View { eye: conv::g3(e) * 32.0, sight: f("sight", 0.0), turn: [0.0; 2], run: f("run", 0.0) });
+        let Some(g) = &mut self.armed else { return };
         g.what = match d.get("what").map(|v| v.to_string()).unwrap_or_default().as_str() {
             "draw" => Do::Draw, "stow" => Do::Stow, "ready" => Do::Ready, "aim" => Do::Aim, "fire" => Do::Fire, "load" => Do::Load, "clear" => Do::Clear, "charge" => Do::Charge, "warn" => Do::Warn, "block" => Do::Block,
             "admire" => Do::Admire, "puzzle" => Do::Puzzle, "offer" => Do::Offer, "swing" => Do::Swing(f("n", 0.0) as u8), _ => Do::Carry,
@@ -571,7 +576,6 @@ impl NpcRig {
         (g.manner, g.left) = (f("manner", 0.0) as u8, f("left", 0.0) > 0.5);
         g.shots = f("shots", g.shots as f32) as u32;
         g.blood = f("blood", 0.0);
-        self.view = d.get("eye").and_then(|v| v.try_to::<Vector3>().ok()).map(|e| bloom_core::anim::wield::View { eye: conv::g3(e) * 32.0, sight: f("sight", 0.0), turn: [0.0; 2], run: f("run", 0.0) });
     }
     /// Draw it where the hands have it by now, at once.
     #[func]

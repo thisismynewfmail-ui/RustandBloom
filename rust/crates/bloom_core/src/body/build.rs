@@ -1198,9 +1198,10 @@ fn prongs(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
                 }
             }
         }
-        for (dx, dy) in [(0i32, 0i32), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 0), (-2, 0), (0, 2), (0, -2)] {
+        for (dx, dy) in (-2i32..=2).flat_map(|y| (-2i32..=2).map(move |x| (x, y))) {
             let (x, y) = (px + dx, py + dy);
             match (b.cloth, dx * dx + dy * dy) {
+                (_, 6..) => {}
                 (true, 0) => b.hole(x, y),
                 (true, 1) => b.soak(x, y, Rgb::hex(0x2A1C14), 0.85 * fresh),
                 (true, 2) => b.soak(x, y, Rgb::hex(0x5A4028), 0.35 * fresh),
@@ -1208,8 +1209,8 @@ fn prongs(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
                 // two craters on the day; two pale round spots with a rim for the rest of their life
                 (_, 0) => b.soak(x, y, Rgb::hex(0xE9DFD2).mix(Rgb::hex(0xFFF6EE), m.heal), 1.0),
                 (_, 1) => b.soak(x, y, Rgb::hex(0x6A1E1A).mix(Rgb::hex(0xFAE9DE), m.heal), 0.95),
-                (_, 2) => b.soak(x, y, Rgb::hex(0x8A3A34).mix(Rgb::hex(0xB07468), m.heal), 0.25 + 0.27 * m.heal),
-                _ => b.soak(x, y, Rgb::hex(0xB07468), 0.34 * m.heal),
+                (_, 2) => b.soak(x, y, Rgb::hex(0x8A3A34).mix(Rgb::hex(0xF3DDD0), m.heal), 0.25 + 0.55 * m.heal),
+                (_, d) => b.soak(x, y, Rgb::hex(0xA8685C), if d == 4 { 0.36 } else { 0.24 } * m.heal),
             }
         }
     }

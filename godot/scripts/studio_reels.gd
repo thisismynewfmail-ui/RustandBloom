@@ -6,8 +6,10 @@ extends RefCounted
 ## be lists: then there is a row of people for each, one behind the other. `power` is what a weapon has, `round` and `down`
 ## where on the part, `mark=1` leaves the wound on them, `stance=sit`, `do=aim`, `view`, `speed`, `male=1`, `who=7` for anybody.
 ## `how=none` strikes nobody: for what goes on by itself, `alight=1`, `chill=1`, `ring=1`, `cringe=1`, `limp_al=1`...
+## `own=1` shows one's own arms, as one sees them, at the first of the moments.
 
 const STEP := 1.0 / 60.0
+const EYE := Vector3(0, 1.52, 0)
 const WOES := ["limp_al", "limp_ar", "limp_ll", "limp_lr", "alight", "chill", "acid", "ring", "cringe"]
 
 
@@ -19,10 +21,13 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 	var hows := _some(args, "how", "shock")
 	var parts := _some(args, "part", "forearm_l")
 	var times := _some(args, "t", "0.05,0.2,0.6,1.5,3")
+	if args.has("own"):
+		_own(st, args, hows[0], parts[0], float(times[0]))
+		return
 	var rows := maxi(hows.size(), parts.size())
 	var n := times.size()
 	var wide := float(args.get("gap", "1.25"))
-	var deep := float(args.get("deep", "2.9"))
+	var deep := float(args.get("deep", "2.4"))
 	for j in rows:
 		var how := hows[mini(j, hows.size() - 1)]
 		var part := parts[mini(j, parts.size() - 1)]
@@ -32,8 +37,7 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 				r.build_random(int(args["who"]), args.get("male", "0") == "1", args.get("tag", "metro"), 0.5, 30.0)
 			else:
 				r.build_reference()
-			if args.has("holding"):
-				r.take_arms({"class": args["holding"], "maker": args.get("maker", ""), "grade": args.get("grade", "2"), "seed": args.get("seed", "1")})
+			_arm(r, args)
 			play(r, how, part, float(times[i]), args)
 			r.show_arms(Vector2(1, 0))
 			# (seen from in front: the first on the left)
@@ -44,14 +48,37 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		var up := float(args.get("up", "0.78"))
 		st._camera(Vector3(0, up + 0.40, -maxf(n * wide * 0.66, 3.0) / z), Vector3(0, up, 0), 38.0)
 	else:
-		var far := maxf(n * wide * 1.25, rows * deep * 1.3) / z
-		st._camera(Vector3(0, 0.56 * far, -0.95 * far), Vector3(0, 0.35, (rows - 1) * deep * 0.46), 38.0)
+		var far := maxf(n * wide * 0.80, rows * deep * 0.84) / z
+		st._camera(Vector3(0, 0.62 * far, -0.92 * far), Vector3(0, 0.45, (rows - 1) * deep * 0.40), 38.0)
+
+
+static func _arm(r: NpcRig, args: Dictionary) -> void:
+	if args.has("holding"):
+		r.take_arms({"class": args["holding"], "maker": args.get("maker", ""), "grade": args.get("grade", "2"), "seed": args.get("seed", "1")})
+
+
+static func _own(st: Node3D, args: Dictionary, how: String, part: String, till: float) -> void:
+	var lens := Vector2(1.45, 0.92)
+	var r: NpcRig = st._rig()
+	r.build_reference()
+	r.only_arms(lens)
+	_arm(r, args)
+	play(r, how, part, till, args)
+	r.show_arms(lens)
+	var c := Camera3D.new()
+	st.add_child(c)
+	c.near = 0.05
+	c.fov = 90.0
+	c.position = EYE
+	c.current = true
 
 
 ## One person: a moment to stand in, the blow, and so many seconds after it.
 static func play(r: NpcRig, how: String, part: String, till: float, args: Dictionary) -> void:
 	var o := {"gaze": Vector3(0.2, 1.45, -3.0), "stance": args.get("stance", "stand"), "seat": 0.45 if args.get("stance", "") == "sit" else 0.0}
 	var g := {"at": Vector3(0, 1.3, -9), "sure": 0.95, "manner": int(args.get("manner", "0")), "what": args.get("do", "carry")}
+	if args.has("own"):
+		g["eye"] = EYE
 	var woe := {}
 	for k in WOES:
 		if args.has(k):

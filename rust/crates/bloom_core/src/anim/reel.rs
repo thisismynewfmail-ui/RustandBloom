@@ -439,16 +439,16 @@ const ROWS: &[Row] = &[
     ]),
     // ---- an arrow stays. They look at it, and close a hand round it
     row(ARROW, ARM, E, &[
-        K(0.0, Be(&THROWN, 0.7)), K(0.0, Near(Arm::Flung)), K(0.24, Look(Place)), K(0.4, Be(&OVER_ARM, 0.9)), K(0.4, Near(Arm::At(&CRADLE))), K(0.7, Far(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(4.4, Over),
+        K(0.0, Be(&THROWN, 0.7)), K(0.0, Near(Arm::Flung)), K(0.24, Look(Place)), K(0.4, Be(&OVER_ARM, 0.9)), K(0.26, Far(HOVER)), K(0.4, Near(Arm::At(&CRADLE))), K(0.8, Far(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(4.4, Over),
     ]),
     row(ARROW, LEG, E, &[
-        K(0.0, Be(&LEG_OUT, 0.8)), K(0.0, Struck(Leg::Swept)), K(0.0, Far(Arm::At(&BALANCE))), K(0.26, Look(Place)), K(0.3, Struck(Leg::Light)), K(0.4, Be(&LAME, 1.1)), K(0.6, Near(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(1.0, Far(PRESS)), K(4.4, Over),
+        K(0.0, Be(&LEG_OUT, 0.8)), K(0.0, Struck(Leg::Swept)), K(0.0, Far(Arm::At(&BALANCE))), K(0.26, Look(Place)), K(0.26, Near(HOVER)), K(0.3, Struck(Leg::Light)), K(0.4, Be(&LAME, 1.1)), K(0.7, Near(SHAFT)), K(0.9, Shake(7.0, 0.9)), K(1.0, Far(PRESS)), K(4.4, Over),
     ]),
     row(ARROW, TRUNK, B_, &[
         K(0.0, Be(&ARCHED, 1.0)), K(0.0, Both(Arm::At(&FLAIL))), K(0.4, Near(Arm::At(&BEHIND))), K(0.4, Be(&STIFF_BACK, 1.2)), K(0.4, Look(Behind)), K(0.4, Far(Arm::Free)), K(1.8, Near(Arm::Free)), K(1.8, Far(Arm::At(&BEHIND))), K(3.6, Over),
     ]),
     row(ARROW, ANY, E, &[
-        K(0.0, Be(&THROWN, 0.8)), K(0.26, Look(Place)), K(0.4, Be(&CLUTCHING, 1.0)), K(0.55, Near(SHAFT)), K(1.0, Far(PRESS)), K(1.0, Shake(7.0, 0.9)), K(1.0, Heave(0.8)), K(4.6, Over),
+        K(0.0, Be(&THROWN, 0.8)), K(0.0, Both(Arm::Flung)), K(0.24, Both(HOVER)), K(0.26, Look(Place)), K(0.4, Be(&CLUTCHING, 1.0)), K(0.75, Near(SHAFT)), K(1.1, Far(PRESS)), K(1.0, Shake(7.0, 0.9)), K(1.0, Heave(0.8)), K(4.6, Over),
     ]),
     // ---- a stick, a board, a fist: the body goes along with it
     row(STICK, HEAD, E, &[
@@ -836,8 +836,9 @@ impl Busy {
 struct Flop {
     elbow: Vec3,
     wrist: Vec3,
-    /// where they were a moment ago
+    /// where they were a moment ago, and the shoulder
     was: [Vec3; 2],
+    from: Vec3,
     live: bool,
 }
 impl Flop {
@@ -845,10 +846,13 @@ impl Flop {
     fn step(&mut self, sh: Vec3, long: [f32; 2], front: Vec3, dt: f32, floor: f32, held: Option<(Vec3, f32)>, out: &dyn Fn(Vec3) -> Vec3) {
         let n = (dt * 150.0).ceil().clamp(1.0, 15.0);
         let h = dt / n;
-        let keep = (-2.1 * h).exp();
+        // (what they are walking with it does not hang back for)
+        let along = ((sh - self.from) / n).clamp_length_max(0.06);
+        self.from = sh;
+        let keep = (-2.6 * h).exp();
         for _ in 0..n as i32 {
             for (p, q) in [&mut self.elbow, &mut self.wrist].into_iter().zip(&mut self.was) {
-                let v = (*p - *q) * keep;
+                let v = (*p - *q - along) * keep + along;
                 *q = *p;
                 *p += v.clamp_length_max(0.10) + Vec3::NEG_Y * 9.8 * h * h;
             }
@@ -1729,7 +1733,7 @@ impl Animator {
             Arm::At(h) => Some(self.holding(h, st, fr, i, d)),
             Arm::Lift => Some(self.lifting(fr, i, d)),
             // (whoever turns over on the ground does not hold the other arm up in the air)
-            Arm::Free if d.stance == Stance::Down && st.busy.is_some_and(|b| b.t < 7.0) && st.fall.is_none_or(|f| f.t > f.secs + 0.3) => Some(self.laid(fr, i, d)),
+            Arm::Free if d.stance == Stance::Down && st.busy.is_some_and(|b| b.t < 7.0) && st.fall.is_none_or(|f| f.t > f.secs) => Some(self.laid(fr, i, d)),
             _ => None,
         };
         let fresh = a.on.x < 0.04;
@@ -1799,7 +1803,7 @@ impl Animator {
             if !a.flop.live || far {
                 // it starts from where it was, with whatever the blow gave it
                 let (e, h) = (world(was.pos(fa)), world(was.pos(ha)));
-                a.flop = Flop { elbow: e, wrist: h, was: [e, h], live: true };
+                a.flop = Flop { elbow: e, wrist: h, was: [e, h], from: world(sh), live: true };
                 if let Some(b) = st.busy.filter(|b| b.t < 0.2 && a.order == Arm::Flung) {
                     let hard = (0.6 + 1.5 * b.force) * if b.at & ARM != 0 && i == near { 2.2 } else { 1.0 };
                     let v = yaw * (Vec3::new(b.dir.x, 0.0, b.dir.z) * if b.at & ARM != 0 { 1.0 } else { -0.6 } + Vec3::new(side * 0.35, 0.45, 0.0)) * hard * dt;
@@ -2458,12 +2462,9 @@ mod tests {
                 bad.push(format!("{}: {low:.1}, hands {:.1} and {:.1}", what(), hands[0], hands[1]));
             }
         };
-        for (n, st) in [Stance::Stand, Stance::Sit, Stance::Kneel, Stance::Floor, Stance::Down].into_iter().enumerate() {
+        for st in [Stance::Stand, Stance::Sit, Stance::Kneel, Stance::Floor, Stance::Down, Stance::Lie] {
             for how in Harm::ALL {
                 for (i, part) in Part::ALL.into_iter().enumerate() {
-                    if n > 0 && (i + how as usize + n) % 3 != 0 {
-                        continue;
-                    }
                     let mut a = somebody((i + how as usize) % 2 == 0, 30.0);
                     let mut d = drive(&FLAT, st);
                     for _ in 0..6 {
