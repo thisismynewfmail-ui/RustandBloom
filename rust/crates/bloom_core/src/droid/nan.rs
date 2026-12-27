@@ -839,7 +839,7 @@ fn leg(k: &mut Kit) {
     let egg = |q: Sec, _: f32| Kit::cast(q, 0.46, 0.05);
     k.shell_of(p, 0.6, 11.72, &|_| 0.0, &egg);
     k.lid_of(&egg(k.s.leg(side, 0.6), 0.0), 0.0, true, Dab::ShellLight, W::one(th));
-    k.lid_of(&egg(k.s.leg(side, 11.7), 0.0), 0.0, false, Dab::Black, W::one(th));
+    k.lid_of(&egg(k.s.leg(side, 11.7), 0.0), 0.0, false, Dab::ShellDark, W::one(th));
     // the knee: a ball inside, a polished band round it, and a dark line where it meets what is over and under it
     let q = egg(k.s.leg(side, 12.6), 0.0);
     let mid = Vec3::new(q.cx, l.knee.y - 0.06 * u, (q.hb - q.hf) * 0.5);
@@ -1070,6 +1070,8 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let ruin = st.ruined[i].max(st.bruise[i] * 0.2);
     let rest = (a.lid + if a.lid > 0.1 { 0.045 * m.cast.lid } else { 0.0 }).clamp(0.0, 1.08);
     let lid = if a.lid < 0.1 { ((st.lid[i] - 1.02) / 0.2).clamp(0.0, 1.0) } else { (st.lid[i] * rest * (1.0 - 0.25 * st.tired)).clamp(0.0, 1.22) };
+    // (whoever goes about with them closed has them open when she is off: there is nobody to keep them shut)
+    let lid = if !m.on && a.lid < 0.1 { 0.46 } else { lid };
     // (one of them has stopped going all the way up)
     let lid = if m.age() > 2.6 && i == (m.seed / 2 % 2) as usize { lid.min(0.62) } else { lid };
     let squint = st.squint[i].clamp(0.0, 1.0);
@@ -1078,10 +1080,12 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let lid = if lid > 0.7 { lid.min(1.0 - 0.24 * ((f.abs() - 0.25) / 0.75).max(0.0)) } else { lid };
     let merry = st.smile > 0.45 && lid < 0.35;
     let shut = lid < 0.12;
+    // (she goes about with them closed; when she means it she closes them tighter)
+    let tight = if a.lid < 0.1 { (1.0 - st.lid[i]).clamp(0.0, 1.0) * 1.6 } else { 0.0 };
     // where the upper lid is: out of the way altogether when nothing is the matter
     let top = |x: f32| {
         let u = ((x - cx) / rx).clamp(-1.0, 1.0);
-        let base = cy + 0.58 * ry + (-1.70 * ry) * lid.min(1.0) - (lid - 1.0).max(0.0) * 6.0;
+        let base = cy + tight + 0.58 * ry + (-1.70 * ry) * lid.min(1.0) - (lid - 1.0).max(0.0) * 6.0;
         let arc = 1.0 - u * u;
         base + f * inn(x) * 2.9 - f.max(0.0) * -0.6 + if merry { -4.0 * arc * (1.0 - lid) } else { 1.9 * arc * (1.0 - lid).max(0.0) - 0.6 * arc * lid.min(1.0) }
     };
