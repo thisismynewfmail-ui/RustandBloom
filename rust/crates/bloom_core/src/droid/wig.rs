@@ -493,6 +493,29 @@ pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Opti
     }
 }
 
+/// Locks by themselves, to go with a wig or in place of one: for whoever has hair of more than one colour. They are combed and
+/// dyed like any others; what `tint` says of a place is laid over that. `keep` as for `build`.
+#[allow(clippy::too_many_arguments)]
+pub fn strands(b: &mut Builder, s: &Shape, locks: &[&[Lock]], rolled: bool, c: &Cast, seed: u64, keep: f32, tint: &dyn Fn(Vec3) -> [u8; 3]) {
+    let k = s.head_h / 13.0;
+    let from = b.v.len();
+    let mut m = Comb { b, s, k, top: s.chin + s.head_h * 1.04, span: 27.0 * k, r: Rng::new(seed ^ 0x7136), rolled };
+    let full = (1.0 + 0.05 * c.girth + 0.05 * c.wig_curl).clamp(0.86, 1.18);
+    for (i, l) in locks.iter().flat_map(|g| g.iter()).enumerate() {
+        for q in if l.pair { &[1.0f32, -1.0][..] } else { &[1.0f32][..] } {
+            if hash01(seed, &[i as i64, *q as i64, 0xBA1E]) <= keep {
+                m.lock(l, *q, full, c.wig_curl, c.wig_long);
+            }
+        }
+    }
+    for v in &mut b.v[from..] {
+        let t = tint(v.p);
+        for i in 0..3 {
+            v.c[i] = (v.c[i] as u16 * t[i] as u16 / 255) as u8;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{book, Class};
