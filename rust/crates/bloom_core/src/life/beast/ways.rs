@@ -46,7 +46,7 @@ impl Stage {
         // ---- the body's own books, by the day
         let day = dt * self.soc.pace / 1440.0;
         let asleep = c.doing == Doing::Sleep;
-        c.fed = (c.fed - day * if n.mass < 1.0 { 0.9 } else { 0.55 }).max(0.0);
+        c.fed = (c.fed - day * if n.mass < 1.0 { 0.9 } else if n.meat() { 0.75 } else { 0.55 }).max(0.0);
         c.water = (c.water - day * match c.kind { CAMEL | ORYX | GAZELLE | TORTOISE | MONITOR => 0.25, _ => 1.05 }).max(0.0);
         c.rest = (c.rest + day * if asleep { 3.2 } else { -0.85 }).clamp(0.0, 1.0);
         c.alarm = (c.alarm - dt * 0.13).max(0.0);
@@ -231,7 +231,7 @@ impl Stage {
                 let d = at + vel * 0.4 - c.pos;
                 let gap = flat(d);
                 c.look = at + Vec3::Y * tall * 0.6;
-                let spring = match c.kind { PITJAW => 2.6, CROCODILE => 5.0, HERON => 1.6, TICK => 5.0, VIPER | CINDER_ADDER => 1.6, _ => (run * n.wind * 0.16).clamp(4.0, 16.0) };
+                let spring = match c.kind { PITJAW => 2.6, CROCODILE => 5.0, HERON => 1.6, TICK => 5.0, VIPER | CINDER_ADDER => 1.6, _ if q.herd.1 > 2 => 13.0, _ => (run * 0.85).clamp(4.0, 9.0) };
                 let seen = is_beast(prey) && self.beast(prey).is_some_and(|o| o.alarm > 0.5);
                 if gap < spring || seen && gap < spring * 2.2 {
                     (c.urge, c.t, c.chase) = (Urge::Hunt(prey), 0.0, 0.0);
@@ -260,13 +260,17 @@ impl Stage {
                 c.look = at + Vec3::Y * tall * 0.7;
                 let reach = (q.reach + q.size[2] * 0.36 * size).max(0.7);
                 let leash = if n.way == Way::Fin { !self.waded(at) } else { n.wet == Wet::Dry && self.waded(at) && self.store.get(at.x as i32, (at.y + 1.2) as i32, at.z as i32).is_some_and(|s| fast()[block::id(s) as usize].kind == block::Kind::Liquid) };
-                if gap > 50.0 || c.chase > n.wind || leash && gap > reach || matches!(c.kind, PITJAW) && gap > 3.6 || c.kind == CROCODILE && gap > 9.0 {
+                // (what has taken to the air is gone, for whoever has no wings)
+                let flown = !c.air && gap > reach && is_beast(prey) && self.beast(prey).is_some_and(|o| o.air && o.pos.y > c.pos.y + 1.4);
+                if gap > 50.0 || flown || c.chase > n.wind || leash && gap > reach || matches!(c.kind, PITJAW) && gap > 3.6 || c.kind == CROCODILE && gap > 9.0 {
                     // let go: there will be another
                     (c.urge, c.t, c.pant) = (Urge::Rest, 0.0, 24.0 + c.rng(1) * 30.0);
                     c.goal = None;
                     c.fed = (c.fed - 0.03).max(0.0);
                     return none;
                 }
+                // the first few seconds are faster than anything that runs away; after that it is a matter of wind
+                let run = run * if c.chase < 3.6 { 1.38 } else if q.herd.1 > 2 && c.kin > 0.0 { 1.06 } else { 1.0 };
                 let high = (at.y + tall * 0.5 - c.pos.y).abs();
                 if gap > reach || high > reach.max(1.4) {
                     let side = Vec3::new(-d.z, 0.0, d.x) * if c.id % 2 == 0 { 0.32 } else { -0.32 };
@@ -630,7 +634,7 @@ impl Stage {
         let (cx, cz) = (x.floor() as i32, z.floor() as i32);
         let s = self.space.spans(&self.store, cx >> 5, cz >> 5)?;
         let need = ((tall * 8.0) as u8).clamp(4, 30);
-        s.at(cx, cz).iter().filter(|q| q.clear >= need && q.height() < y + 2.6).min_by(|a, b| (a.height() - y).abs().total_cmp(&(b.height() - y).abs())).map(|q| (q.height(), q.flags))
+        s.at(cx, cz).iter().filter(|q| q.clear >= need && q.height() < y + 2.6 && (tall < 0.4 || !self.leafy(cx, q.height(), cz))).min_by(|a, b| (a.height() - y).abs().total_cmp(&(b.height() - y).abs())).map(|q| (q.height(), q.flags))
     }
 
     /// Look where one is going, and go round what one would not go through.
@@ -676,6 +680,8 @@ impl Stage {
         let tall = q.size[1] * size;
         // long legs take a step a metre high in their stride
         let (step, climb) = if tall > 1.25 { (1.06, 1.3) } else if tall > 0.45 { (0.62, 1.25) } else { (0.56, 1.15) };
+        // and at a run whoever has legs at all takes it like that: nobody stops at every ledge with something after it
+        let step = if go.speed > 3.0 && tall > 0.42 { 1.06 } else { step };
         let mut to = go.to.normalize_or_zero();
         if go.speed > 0.1 && (((self.time * 20.0) as u32 + c.id) / every) % 4 == 0 {
             c.way = self.pick_a_way(c, n, to, go.speed, tall, climb);
@@ -709,8 +715,9 @@ impl Stage {
             }
             // over a wall or up a bank rather than along it for ever
             if speed > 0.1 && c.touch.ground {
-                let up = self.footing_by(c.pos.x + to.x * (0.45 + k.r + speed * 0.10), c.pos.z + to.z * (0.45 + k.r + speed * 0.10), c.pos.y, k.h).map_or(0.0, |f| f.0 - c.pos.y);
-                if c.touch.wall.length_squared() > 0.1 && climb > 1.0 || up > step && up <= climb && speed > 0.8 {
+                let next = self.footing_by(c.pos.x + to.x * (0.45 + k.r + speed * 0.10), c.pos.z + to.z * (0.45 + k.r + speed * 0.10), c.pos.y, k.h);
+                let up = next.map_or(0.0, |f| f.0 - c.pos.y);
+                if c.touch.wall.length_squared() > 0.1 && next.is_some_and(|_| up > 0.2) || up > step && up <= climb && speed > 0.8 {
                     c.vel.y = if tall > 0.7 { 7.0 } else { 6.6 };
                 }
             }

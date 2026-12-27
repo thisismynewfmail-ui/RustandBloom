@@ -57,8 +57,8 @@ pub fn dwellers(b: Biome) -> &'static [(u8, f32)] {
         Biome::OliveHills => &[(GOAT, 34.0), (HARE, 40.0), (BOAR, 24.0), (DEER, 20.0), (TORTOISE, 24.0), (FOX, 10.0), (LYNX, 4.0), (JACKAL, 5.0), (VIPER, 14.0), (EAGLE, 4.0), (VULTURE, 6.0), (FINCH, 44.0), (BEES, 20.0), (CROW, 20.0), (OWL, 6.0), (BUTTERFLY, 34.0), (STARLING, 20.0)],
         Biome::SaltFlat => &[(FLAMINGO, 90.0), (ORYX, 24.0), (GAZELLE, 14.0), (JACKAL, 8.0), (HYENA, 4.0), (VULTURE, 9.0), (GULL, 24.0), (VIPER, 6.0), (SOLIFUGE, 2.0)],
         Biome::Volcanic => &[(CINDER_ADDER, 24.0), (SALAMANDER, 14.0), (VENT_CRAB, 60.0), (IBEX, 16.0), (BAT, 50.0), (OSSIFRAGE, 5.0), (VULTURE, 8.0), (RUST_RAT, 14.0)],
-        Biome::BoneWaste => &[(CRACKER, 9.0), (HARE, 14.0), (SOLIFUGE, 14.0), (PITJAW, 24.0), (OSSIFRAGE, 14.0), (HYENA, 14.0), (SEXTON, 20.0), (VULTURE, 24.0), (ORYX, 14.0), (TORTOISE, 10.0), (GAZELLE, 14.0), (VIPER, 10.0)],
-        Biome::Rustfields => &[(NAILBACK, 20.0), (IRON_SNAIL, 24.0), (RUST_RAT, 90.0), (CROW, 60.0), (JACKAL, 10.0), (CRACKER, 3.0), (GOAT, 24.0), (HARE, 14.0), (VULTURE, 8.0), (MOTH, 24.0), (SOLIFUGE, 4.0), (OWL, 5.0)],
+        Biome::BoneWaste => &[(CRACKER, 14.0), (HARE, 14.0), (SOLIFUGE, 22.0), (PITJAW, 34.0), (OSSIFRAGE, 18.0), (HYENA, 14.0), (SEXTON, 28.0), (VULTURE, 24.0), (ORYX, 14.0), (TORTOISE, 10.0), (GAZELLE, 14.0), (VIPER, 10.0)],
+        Biome::Rustfields => &[(NAILBACK, 32.0), (IRON_SNAIL, 30.0), (RUST_RAT, 90.0), (CROW, 60.0), (JACKAL, 10.0), (CRACKER, 3.0), (GOAT, 24.0), (HARE, 14.0), (VULTURE, 8.0), (MOTH, 24.0), (SOLIFUGE, 4.0), (OWL, 5.0)],
         Biome::Blight => &[(RASPER, 24.0), (TICK, 34.0), (SEXTON, 34.0), (LANCET, 9.0), (TEAR_MOTH, 24.0), (CYST_SOW, 9.0), (CROW, 60.0), (RUST_RAT, 24.0)],
     }
 }
@@ -427,7 +427,9 @@ impl Stage {
                 continue;
             }
             let share = self.soc.wild.share(&land.map, kd, x, z) * about(kd, season, temp) * tide(kd, season) * if up { 1.0 } else if hides(n) { 0.12 } else { 0.8 };
-            let heads = dens * share * (SQUARE / 1000.0).powi(2) * LIVELY;
+            // (whoever hunts goes about, and is met with more often than there are of them)
+            let about = if n.meat() && n.way == Way::Foot && n.mass > 4.0 { 2.2 } else { 1.0 };
+            let heads = dens * share * (SQUARE / 1000.0).powi(2) * LIVELY * about;
             let mean = (q.herd.0 + q.herd.1) as f32 * 0.5;
             if heads <= 0.0 || !r.chance(heads / mean) {
                 continue;

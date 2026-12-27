@@ -54,8 +54,10 @@ impl Stage {
         let v = self.view(c, n, q, r, sun, asleep);
         // ---- nothing with a mother goes unguarded
         if let Some((d, id)) = v.foe {
-            if d < 9.0 && !matches!(c.urge, Urge::Hunt(_)) && c.hp > q.hp * 0.3 {
-                (c.urge, c.t, c.alarm, c.air) = (Urge::Hunt(id), 0.0, 1.0, c.air);
+            // (out of breath she stands in the way, and goes for it only if it comes right up to them)
+            if d < if c.pant > 0.0 { 3.5 } else { 9.0 } && !matches!(c.urge, Urge::Hunt(_)) && c.hp > q.hp * 0.3 {
+                // a short rush: she does not leave them alone for longer than that
+                (c.urge, c.t, c.alarm, c.chase) = (Urge::Hunt(id), 0.0, 1.0, (n.wind - 5.0).max(0.0));
                 self.cry(c, true);
                 return;
             }
@@ -91,6 +93,20 @@ impl Stage {
             c.chase = 0.0;
             c.urge = if matches!(c.kind, SOLIFUGE | RASPER | RUST_RAT | SHARK) { Urge::Hunt(id) } else { Urge::Stalk(id) };
         }
+    }
+
+    /// Is that one worth its while, and can it be got at?
+    fn fair_game(&self, c: &Creature, n: &Nature, q: &Kind, o: &Creature) -> bool {
+        let on = nature(o.kind);
+        let small = on.mass * (0.25 + 0.75 * o.grown(self.soc.clock.t));
+        let class = if on.way == Way::Fin { nature::FISH } else if small < 6.0 { SMALL } else if small < 75.0 { MIDDLING } else { LARGE };
+        let fits = n.eats & class != 0 && small < n.mass * if c.kin > 1.0 && q.herd.1 > 2 { 9.0 } else { 2.8 };
+        // (what only wants the blood does not ask how large it is)
+        let drinks = n.eats & BLOOD != 0 && small > 4.0 && on.eats & SORE == 0;
+        let away = (on.wet == Wet::Lives || o.depth > 0.6) && n.wet == Wet::Dry || o.air && !c.air && !n.flies();
+        // (a wolf does not get up for a finch, unless it has come to that)
+        let scrap = small < n.mass * 0.012 && c.fed > 0.15 && on.way != Way::Fin && n.eats & BUGS == 0;
+        (fits || drinks) && !away && !scrap && o.kind != c.kind && o.alive() && !o.kind().machine && (o.owner != PLAYER || c.fed < 0.25)
     }
 
     fn view(&self, c: &mut Creature, n: &Nature, q: &Kind, r: &mut Reader, sun: f32, asleep: bool) -> View {
@@ -134,7 +150,7 @@ impl Stage {
                     let bitter = matches!(c.kind, TICK | RASPER | LANCET | TEAR_MOTH | PITJAW | SOLIFUGE | CYST_SOW | CRACKER | SHARK | SLOUGH_EEL);
                     if (bad || bitter) && c.owner == 0 && grown && s.lit > 0.0 && c.pant <= 0.0 && age > 0.8 && c.trust < 0.3 {
                         // it knows what people are, and is only as brave as it is empty
-                        let keen = if bitter { 0.80 } else { 0.34 + if night { 0.16 } else { 0.0 } + if pack > 2.0 { 0.08 } else { 0.0 } };
+                        let keen = if bitter { 0.80 } else { 0.30 + if night { 0.12 } else { 0.0 } + if pack > 2.0 { 0.06 } else { 0.0 } };
                         let range = match c.kind { PITJAW => 3.2, CROCODILE => 7.0, TICK => 14.0, SHARK => 24.0, _ => 20.0 } * seen.min(1.2);
                         let wet = n.wet == Wet::Lives;
                         let out = if wet { self.waded(s.pos) } else { self.outside(s.pos) };
@@ -168,7 +184,6 @@ impl Stage {
                     }
                     let on = nature(o.kind);
                     let small = on.mass * (0.25 + 0.75 * o.grown(self.soc.clock.t));
-                    let class = if on.way == Way::Fin { nature::FISH } else if small < 6.0 { SMALL } else if small < 75.0 { MIDDLING } else { LARGE };
                     // ---- does it eat the likes of me?
                     let mine = n.mass * (0.25 + 0.75 * age);
                     let eats = on.meat() && o.owner == 0 && o.kind != c.kind && on.eats & n.class() != 0 && mine < on.mass * if o.kin > 1.0 { 8.0 } else { 3.0 };
@@ -188,13 +203,7 @@ impl Stage {
                         }
                     }
                     // ---- and do I eat the likes of it?
-                    let game = n.eats & class != 0 && small < n.mass * if pack > 2.0 && q.herd.1 > 2 { 9.0 } else { 2.8 };
-                    // (what only wants the blood does not ask how large it is)
-                    let drink = n.eats & BLOOD != 0 && small > 4.0 && on.eats & SORE == 0;
-                    if hungry && (game || drink) && o.kind != c.kind && (o.owner != PLAYER || c.fed < 0.25) {
-                        if (on.wet == Wet::Lives || o.depth > 0.6) && n.wet == Wet::Dry || o.air && !c.air && !n.flies() {
-                            continue;
-                        }
+                    if hungry && self.fair_game(c, n, q, o) {
                         // the slow, the small and the one that strays: that is all the choosing there is
                         let ease = d + o.hp / o.kind().hp * 7.0 + o.grown(self.soc.clock.t) * 7.0 + (o.kin * 0.5).min(4.0) + o.alarm * 5.0 - (o.limp > 0) as u8 as f32 * 7.0 + if self.near(o.pos, 9.0).any(|p| matches!(p.kind, Being::Person | Being::You)) { 16.0 } else { 0.0 };
                         let range = match c.kind { PITJAW => 3.0, CROCODILE => 9.0, HERON => 5.0, EAGLE | OWL | OSSIFRAGE => 40.0, _ => 32.0 };
@@ -367,7 +376,17 @@ impl Stage {
             if self.to_table(c, n, &mut g) {
                 return;
             }
-            if n.meat() && c.fed < 0.6 {
+            if n.meat() && c.fed < 0.62 {
+                // what it has in its nose it goes up to, as near as it may without being noticed; from there it is eyes
+                // and patience. (Whoever waits for its dinner to come by does not go looking for it)
+                if !matches!(c.kind, PITJAW | CROCODILE | HERON | VIPER) && c.pant <= 0.0 {
+                    let nose = if n.flies() { 135.0 } else { 115.0 };
+                    let scent = self.herd.iter().filter(|o| o.id != 0 && o.id != c.id && self.fair_game(c, n, q, o)).map(|o| (away(o.pos), o.pos)).filter(|e| e.0 < nose && (e.1 - c.home).length() < 175.0).min_by(|a, b| a.0.total_cmp(&b.0));
+                    if let Some((_, at)) = scent.filter(|e| e.0 > 25.0) {
+                        (c.urge, c.goal, c.t) = (Urge::Roam, Some(at + (me - at).normalize_or_zero() * 22.0), 0.0);
+                        return;
+                    }
+                }
                 // nothing here: it goes to look
                 let far = if c.kin > 1.0 { 60.0 } else { 44.0 };
                 let a = c.yaw + g.range(-0.9, 0.9);

@@ -1,11 +1,10 @@
 //! Watch a piece of country with nobody in it, or let years go by over it, without drawing any of it.
 //! `cargo run --example wild -- <seed> <country> [minutes] [hour] [season] [who]`: what is about, what it does, what
-//!  it costs. `who=walk` sends somebody through the middle of it.
+//!  it costs. `who=walk` sends somebody through the middle of it, `tell=hunts` tells of every hunt.
 //! `cargo run --example wild -- years <seed> <country> <years> [gone]`: the numbers of a range, season by season, after
 //!  that share of everything has been shot.
 use bloom_core::life::beast::{self, *};
 use bloom_core::life::stage::{Event, Stage};
-use bloom_core::rng::Rng;
 use bloom_core::time::{Clock, DAY};
 use bloom_core::world::chunk::Store;
 use bloom_core::world::gen::Generator;
@@ -98,12 +97,15 @@ fn main() {
     st.you.sky.temp = 16.0;
     st.soc.people[1].died = None;
     let walks = a.iter().any(|w| w == "who=walk");
+    let tells = a.iter().any(|w| w == "tell=hunts");
     let (mut sum, mut worst, mut n) = (0.0f32, 0.0f32, 0);
     let mut did: BTreeMap<String, BTreeMap<String, u32>> = BTreeMap::new();
     let (mut sounds, mut deaths) = (BTreeMap::new(), vec![]);
     let mut seen: BTreeMap<u32, (u8, Vec3, bool)> = BTreeMap::new();
-    let mut r = Rng::new(seed);
     let mut gone: BTreeMap<u32, f32> = BTreeMap::new();
+    // what becomes of every hunt: what each hunter was about a moment ago, and how often it came to what
+    let mut was: BTreeMap<u32, (Urge, f32)> = BTreeMap::new();
+    let mut hunts: BTreeMap<&str, [u32; 6]> = BTreeMap::new();
     for i in 0..(mins * 1200.0) as i32 {
         if walks {
             // somebody goes by, and comes back
@@ -126,6 +128,29 @@ fn main() {
                 *sounds.entry(name).or_insert(0) += 1;
             }
         }
+        for c in st.herd.iter().filter(|c| c.alive() && !c.kind().machine) {
+            let old = was.insert(c.id, (c.urge, c.fed)).unwrap_or((c.urge, c.fed));
+            let h = hunts.entry(kind(c.kind).name).or_default();
+            if tells && std::mem::discriminant(&old.0) != std::mem::discriminant(&c.urge) {
+                // how it began, and how it ended
+                let to = |id: u32| st.herd.iter().find(|o| o.id == id).map_or("somebody".to_string(), |o| format!("{} {:.0} m off, {:?}, {:.1} m/s{}{}", kind(o.kind).name, (o.pos - c.pos).length(), o.urge, o.vel.length(), if o.depth > 0.3 { ", in water" } else { "" }, if o.air { ", in the air" } else { "" }));
+                match (old.0, c.urge) {
+                    (Urge::Hunt(p) | Urge::Stalk(p), n) => println!("{:5} s  {} {}: {:?} -> {:?} after {:.1} s, fed {:.2}; {}", i / 20, kind(c.kind).name, c.id % 1000, old.0, n, c.chase, c.fed, to(p)),
+                    (o, Urge::Hunt(p) | Urge::Stalk(p)) => println!("{:5} s  {} {}: {:?} -> {:?}, fed {:.2}, {:.1} m/s; {}", i / 20, kind(c.kind).name, c.id % 1000, o, c.urge, c.fed, c.vel.length(), to(p)),
+                    _ => {}
+                }
+            }
+            match (old.0, c.urge) {
+                (a, Urge::Stalk(_)) if !matches!(a, Urge::Stalk(_)) => h[0] += 1,
+                (a, Urge::Hunt(_)) if !matches!(a, Urge::Hunt(_)) => h[1] += 1,
+                (Urge::Hunt(p), Urge::Feed(q)) if p == q => h[2] += 1,
+                (Urge::Hunt(_), Urge::Rest) if c.fed > old.1 + 0.2 => h[2] += 1,
+                (Urge::Hunt(_), a) if !matches!(a, Urge::Hunt(_)) => h[3] += 1,
+                (Urge::Stalk(_), a) if !matches!(a, Urge::Stalk(_) | Urge::Hunt(_)) => h[4] += 1,
+                (a, Urge::Feed(_)) if !matches!(a, Urge::Feed(_)) => h[5] += 1,
+                _ => {}
+            }
+        }
         if i % 20 == 0 {
             for c in &st.herd {
                 let q = kind(c.kind);
@@ -139,7 +164,6 @@ fn main() {
                 }
             }
         }
-        let _ = r.f32();
     }
     println!("{} creatures now, {} met; {:.3} ms a step on the average, {worst:.2} at worst", st.herd.len(), seen.len(), sum / n as f32);
     for (k, v) in did {
@@ -148,6 +172,10 @@ fn main() {
         let far = ids.iter().filter_map(|i| gone.get(i)).sum::<f32>() / ids.len().max(1) as f32;
         let all: u32 = v.values().sum();
         println!("  {k:16} {:3}  {far:6.0} m each   {}", ids.len(), v.iter().map(|(a, n)| format!("{a} {}%", n * 100 / all)).collect::<Vec<_>>().join(", "));
+    }
+    println!("hunts (stalked, ran at it, had it; ran in vain, let it be; came to a carcass):");
+    for (k, h) in hunts.iter().filter(|h| h.1.iter().sum::<u32>() > 0) {
+        println!("  {k:16} {:4} {:4} {:4}   {:4} {:4}   {:4}", h[0], h[1], h[2], h[3], h[4], h[5]);
     }
     println!("heard: {}", sounds.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "));
     println!("died: {}", if deaths.is_empty() { "nobody".into() } else { deaths.join("; ") });
