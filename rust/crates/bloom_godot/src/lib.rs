@@ -10,6 +10,7 @@ mod cast;
 mod conv;
 mod dash;
 mod drive;
+mod droids;
 mod gard;
 mod flock;
 mod herd;

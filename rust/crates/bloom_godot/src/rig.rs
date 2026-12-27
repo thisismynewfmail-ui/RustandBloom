@@ -308,7 +308,7 @@ impl NpcRig {
     }
 
     /// An android out of the book, for the studio: `class`, `model`, `grade`, `seed`; what is not there (`lose=left_arm,right_leg`, and
-    /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), and what it has on (`wear=nanuniform,lobecap`).
+    /// `lose=torso` for only a head), what is there instead (`mix=right_arm:labor:0`), what it has been sprayed with (`coat=5`), and what it has on (`wear=nanuniform,lobecap`).
     /// What it is called, what it is, and how tall.
     #[func]
     fn build_droid(&mut self, o: VarDictionary) -> VarDictionary {
@@ -334,6 +334,7 @@ impl NpcRig {
         for s in Seat::ALL {
             if let Some(l) = d.limb_mut(s) {
                 l.grade = n("grade", 5).min(5) as u8;
+                l.coat = n("coat", 0).min(24) as u8;
             }
         }
         let cast = Cast::of(&founder(class, &mut r));

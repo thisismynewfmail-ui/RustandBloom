@@ -318,6 +318,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     let room = s.arm().map_or(0, |a| a.load as i64);
     let mut out = vdict! { "load" => if room > 0 { s.data as i64 } else { 0 }, "room" => room, "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.cut == 0 && s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
     crate::cards::tell(s, &mut out);
+    crate::droids::tell(s, &mut out);
     out
 }
 
@@ -348,6 +349,10 @@ impl BloomWorld {
             Then::SleepAt { at, .. } => vdict! { "sleep" => conv::v3(at) },
             Then::Tune(n) => vdict! { "tune" => n },
             Then::OpenPhone => vdict! { "phone" => true },
+            Then::OpenDroid(i) => vdict! { "droid" => i as i64 },
+            Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
+            Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
+            Then::OpenYard { lot, page } => vdict! { "yard_of" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
         }
     }
 
@@ -435,6 +440,7 @@ impl BloomWorld {
         };
         out.set("knows", &knows);
         out.set("arm", arm);
+        crate::droids::about(p, &mut out);
         Some(out)
     }
 

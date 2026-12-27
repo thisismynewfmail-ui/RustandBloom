@@ -120,7 +120,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     // carts, bicycles and boats (`drive`)
     Mount, Shafts, Haul, Back, Mend, Launch, Harness, Strip,
     /// the coat off somebody's back
-    Coat }
+    Coat,
+    // where androids are made and unmade: what a thing there opens (`bidding::opens`)
+    Bench, Choose, Sift }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -140,6 +142,7 @@ impl Verb {
             Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them down", Verb::Back => "Look in the back", Verb::Mend => "Mend it", Verb::Launch => "Push it off",
             Verb::Coat => "Take their coat",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
+            Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -170,7 +173,9 @@ impl Verb {
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone,
+    /// the pages about androids: one of them; what a machine at a works finds; a showroom; a yard. (And which page of it to begin with)
+    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:

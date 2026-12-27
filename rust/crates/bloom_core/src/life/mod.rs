@@ -9,6 +9,7 @@ pub mod awe;
 pub mod bearings;
 pub mod beast;
 pub mod berth;
+pub mod bidding;
 pub mod board;
 pub mod bolts;
 pub mod build;
