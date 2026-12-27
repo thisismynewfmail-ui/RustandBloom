@@ -39,7 +39,7 @@ const int SNOWY = 4;
 const int FLAME = 8;
 const int MOLTEN = 16;
 const int ROOFING = 32;
-const int OPEN = 128;   // nothing between it and the sky
+const int OUTSIDE = 128; // nothing between it and the sky
 
 varying flat int layer;
 varying flat int flags;
@@ -230,7 +230,7 @@ vec3 trodden(vec3 eye) {
 
 // Rain darkens and gathers, frost and snow settle texel by texel, feet carry them off again.
 void settle(inout vec3 c, inout Skin k, vec3 n, vec3 eye) {
-	float open_sky = (marks & OPEN) != 0 ? 1.0 : 0.0;
+	float open_sky = (marks & OUTSIDE) != 0 ? 1.0 : 0.0;
 	float wet = ground_now.y * open_sky;
 	bool flat_ = n.y > 0.5;
 	vec3 tr = vec3(0.0);
