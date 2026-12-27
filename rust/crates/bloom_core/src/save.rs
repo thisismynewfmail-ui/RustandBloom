@@ -846,6 +846,8 @@ mod tests {
             w.wants.insert(tin[0], owners::Want { aim: owners::Aim::Fill, whom: tin[0], seat: Some(Seat::ArmL), much: 0.3, coins: 20.0, since: t, tried: 1 });
             w.belt.push((shop, scrap::Load::Part(arm)));
             w.unfelt.push(works::Unfelt { id: tin[0], by: 4000, what: Change::Lost, at: Seat::ArmL, limb: arm.limb, own: 0.5 });
+            // (and the watch has it, for something that it has done)
+            st.soc.custody.push(crate::life::custody::Custody { who: tin[0], lot: shop, at: [1.5, 64.0, 2.5], by: 4000, act: crate::life::person::Deed::Hit, to: 9001, since: t, due: 15.0, till: t + 900.0, grave: false, told: true, tried: 1 });
         }
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
@@ -894,6 +896,7 @@ mod tests {
             let (a, b) = (&st.soc.works, &s2.soc.works);
             assert!(b.stocked && a.jobs.len() == b.jobs.len() && !a.jobs.is_empty() && a.jobs == b.jobs && a.wants == b.wants && a.belt == b.belt && a.unfelt == b.unfelt && (a.next, a.seen) == (b.next, b.seen));
         }
+        assert_eq!((s2.soc.custody.len(), &s2.soc.custody), (1, &st.soc.custody), "it is still in the cell");
         assert!(s2.soc.p(tin[1]).put() && s2.soc.whereabouts(tin[1]) == s2.soc.whereabouts(4000) && s2.soc.p(tin[0]).droid.as_ref().is_some_and(|d| d.lacks().count() >= 2));
         assert_eq!(store.get(3 * 32 + 5, 70, -4 * 32 + 6), Some(crate::world::block::st(OAK, 3)));
         {

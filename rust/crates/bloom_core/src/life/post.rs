@@ -130,9 +130,11 @@ impl Society {
         };
         self.leaves.retain(|l| l.id != id);
         self.leaves.push(Leaf { id, why, to, page, spot, until: self.clock.t + days * DAY, read: false, news: None, sum: 0.0 });
-        if self.leaves.len() > KEPT {
+        // (as many as that of the one sort, and as many of the other: nobody's letter is cleared away sooner for one of those)
+        let theirs = |l: &Leaf| (l.id >= 0x8000) == aside;
+        if self.leaves.iter().filter(|l| theirs(l)).count() > KEPT {
             let now = self.clock.t;
-            let k = (0..self.leaves.len()).min_by(|a, b| { let v = |i: usize| { let l = &self.leaves[i]; (l.to == PLAYER && !l.read) as u8 as f64 * 90.0 + (l.page.paper == Paper::Notebook) as u8 as f64 * 20.0 + (l.until - now) / DAY - matches!(l.spot, Spot::Torn(_)) as u8 as f64 * 9.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
+            let k = (0..self.leaves.len()).filter(|i| theirs(&self.leaves[*i])).min_by(|a, b| { let v = |i: usize| { let l = &self.leaves[i]; (l.to == PLAYER && !l.read) as u8 as f64 * 90.0 + (l.page.paper == Paper::Notebook) as u8 as f64 * 20.0 + (l.until - now) / DAY - matches!(l.spot, Spot::Torn(_)) as u8 as f64 * 9.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
             self.leaves.remove(k);
         }
         id

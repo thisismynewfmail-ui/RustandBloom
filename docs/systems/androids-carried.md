@@ -63,7 +63,7 @@ Furniture that is broken, carried off or built over lets go of whoever was in it
 ## On a cart
 
 There is a seat beside whoever drives, boards in the back, a rack behind the saddle, a thwart: `nooks` in `life/aboard.rs` says where, for each make of vehicle, and which of those is a seat for people as well. Whoever is set there has a berth of
-`Rig`, and is wherever that is: `carries_heads` moves them in the same breath as the cart, `whereabouts` finds them by it out of sight. They look at the road, or back along it, and have something to say about what goes by
+`Rig`, and is wherever that is: `carries_heads` moves them in the same breath as the cart, `whereabouts` finds them by it out of sight. Where there is a crate in the way they stand on the crate (`carts::heaped`). They look at the road, or back along it, and have something to say about what goes by
 (`Cue::Along`). When it runs into something they are off it (`jolts_heads`); when it is gone, or on its side, they lie in the road; and whoever sits down where a head is puts it in the back (`mind_riders`).
 
 ## What they do there

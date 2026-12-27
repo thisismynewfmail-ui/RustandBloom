@@ -16,6 +16,7 @@ use super::society::Society;
 use super::stage::*;
 use super::tumble::{collar, Fall};
 use crate::droid::Berth;
+use crate::world::carts::heaped;
 use glam::{Affine3A, Quat, Vec3};
 
 /// Room for one head: where the end of its neck goes, in the texels of the vehicle, whether it looks back the way one has come, and
@@ -50,7 +51,9 @@ impl Vehicle {
         let k = nooks(self.make).get(i as usize)?;
         let q = Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.m.pitch) * Quat::from_rotation_z(self.m.roll);
         let q = if k.back { q * Quat::from_rotation_y(std::f32::consts::PI) } else { q };
-        Some(Affine3A::from_rotation_translation(q, self.point(k.at)))
+        // (on top of the crates, if there are any where it stands)
+        let [x, up, z] = heaped(&self.dress(), [k.at[0], k.at[2]]);
+        Some(Affine3A::from_rotation_translation(q, self.point([x, k.at[1] + up, z])))
     }
     /// Does somebody with legs sit there?
     fn sat_on(&self, i: u8) -> bool {

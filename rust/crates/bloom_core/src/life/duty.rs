@@ -61,7 +61,7 @@ impl Droid {
     pub fn gets_done(&self, role: Role) -> f32 {
         use Role::*;
         let able = crate::droid::Able { deft: self.handy(), ..self.able() };
-        let built = self.torso.is_some_and(|t| t.model().jobs.contains(&role));
+        let built = self.torso.is_some_and(|t| t.model().jobs.contains(&role)) && (able.hands > 0 || self.does_without());
         let hands = match able.hands { 0 if built => 0.75, 0 => 0.12, 1 => 0.62, _ => 1.0 };
         let sound = 0.35 + 0.65 * self.health();
         let v = match role {
@@ -75,6 +75,11 @@ impl Droid {
             _ => 0.45 + 0.55 * hands * able.deft.clamp(0.4, 1.2),
         };
         (v * sound * if built { 1.15 } else { 1.0 }).clamp(0.05, 2.6)
+    }
+    /// Is it on a body that never had hands to do its work with: brushes, a tank, four feet? (Whoever had them and has them no longer
+    /// is another matter.)
+    pub fn does_without(&self) -> bool {
+        self.torso.is_some_and(|t| { let m = t.model(); !m.arms || m.gear != book::Gear::Legs })
     }
     /// And how hard it is for one that is somebody's to get up and leave its place, for anything that nobody has told it to do.
     /// A thing can be wished for all night long, and there is the desk. With a loose governor it is only a desk.
@@ -2630,12 +2635,16 @@ pub mod tests {
             if d % 10 == 0 {
                 in_order(&s);
             }
+            // (on the day itself: people have been known to make it up)
+            let now = s.clock.t;
+            for n in s.towns.iter().flat_map(|t| t.news.iter().filter(|n| n.act == Deed::Fired && n.t == now)) {
+                let q = s.p(n.to);
+                assert!(!q.made() && q.mood.anger > 0.2 && q.role == Role::None && q.post.is_none() && q.ties.iter().any(|t| t.known >= 0.3 && s.p(t.who).made()), "{} has taken it very well", q.name());
+                fired.push(n.clone());
+            }
         }
         for id in &servants {
             out += (s.p(*id).role != Role::Servant) as usize;
-        }
-        for t in &s.towns {
-            fired.extend(t.news.iter().filter(|n| n.act == Deed::Fired).cloned());
         }
         eprintln!("{out} of {} let out by the day; {} let go:", servants.len(), fired.len());
         for n in fired.iter().take(4) {
@@ -2644,7 +2653,7 @@ pub mod tests {
         assert!(out > 0 && !fired.is_empty());
         for n in &fired {
             let q = s.p(n.to);
-            assert!(!q.made() && q.memory.iter().any(|m| m.act == Deed::Fired) && q.ties.iter().any(|t| t.like < 0.0 && s.p(t.who).made()), "{} has taken it very well", q.name());
+            assert!(q.memory.iter().any(|m| m.act == Deed::Fired), "{} has forgotten it", q.name());
             // (and it is not only this one that they think the worse of)
             assert!(q.stand < -0.05, "{}: {}", q.name(), q.stand);
         }

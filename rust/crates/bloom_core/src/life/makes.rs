@@ -212,7 +212,7 @@ pub static TINTS: [Tint; 100] = [
     t("josephine", "are cheerful, stubborn and practical, and think with your hands", "You mended your own left hand in the dark, and you put in something that was not there before.",
         &["Show me. No, show me. When did it last go? And what did you do to it then? Be honest.", "It was the clock, to begin with. Then I did my own left hand. After that one gets a name for it.", "There's nothing that can't be mended. There's what nobody's sat down in front of for long enough.", "They sent for a man. I'd done it by the time he'd found his glasses."],
         &[]),
-    t("lavinia", "speak in small images, romantically and a little sadly, and leave things unsaid", "All of the verses are to the same person, who has never found one.",
+    t("lavinia", "speak in small images, romantically and a little sadly, and leave things unsaid", "All of your verses are to the same person, who has never found one.",
         &["I left one under the butter. I don't think that anybody looked. It's gone, though.", "What rhymes with 'switched off'? I've got 'moth'. It isn't quite.", "There's a line that I can't finish. It's got a door in it. I don't know who's on the other side.", "Read it when I'm not here. I can't bear it when people's faces do something."],
         &[]),
     t("millicent", "are timid and apologise for everything, to everybody, and to furniture", "You still listen for one particular step on the stair.",

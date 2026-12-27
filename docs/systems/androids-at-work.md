@@ -86,7 +86,8 @@ and the wage go by that. What a shift takes off its parts is taken off by the ho
 
 ### Those they live with
 
-`Manner::of` says how somebody is with what belongs to them: kind, fair, careless or cruel, by temper and tags, and never by class or trade. Every night they share a house something may come of that (`lives_with`):
+`Manner::of` says how somebody is with what belongs to them: kind, fair, careless or cruel, by what they make of it (`clockwork::regard`), how loose their hand is and how much they keep in mind, and never by class or trade.
+So the same man is not the same to one that he has grown fond of and to one that he cannot stand, and what the years do to that is on [another page](androids-and-people.md). Every night they share a house something may come of that (`lives_with`):
 nearly always nothing. In sight they give it orders in passing (`gives_an_order`, `Msg::Bid`), and the cruel ones do not always leave it at words. What passes between two people in a house is remembered by both of
 them and told to nobody.
 

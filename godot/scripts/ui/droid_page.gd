@@ -80,7 +80,8 @@ func _watch(dt: float) -> void:
 		mid = Vector3(v[1].x, (h.y + 0.12 + minf(low.y, h.y)) * 0.5, v[1].z)
 		tall = clampf(h.y + 0.2 - low.y, _tall * 0.45, _tall * 1.05)
 	_mid = mid if not _mid.is_finite() or _mid.distance_to(mid) > 2.0 else _mid.lerp(mid, 1.0 - exp(-dt * 8.0))
-	face.face(_mid, world.yaw_of(_sitting), 1.95 * tall + 0.28, 0.0, 0.34 + turn, 32.0, dt)
+	# (with room round it for a head of hair that is as wide as whoever has it on)
+	face.face(_mid + Vector3(0, 0.03 * tall, 0), world.yaw_of(_sitting), 2.08 * tall + 0.32, 0.0, 0.34 + turn, 32.0, dt)
 
 
 ## Where a point of the world is on that glass, which lies at `f`.

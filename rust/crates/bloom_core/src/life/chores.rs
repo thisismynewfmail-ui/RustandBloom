@@ -395,7 +395,8 @@ impl Frame {
             up: if hands == 0 { 0.0 } else if down { 0.95 } else { tall * 1.12 },
             low: gear == Gear::Skirt || gear.rolls() && hands == 0 && tall < 1.15,
             stairs: able.stairs,
-            built: d.torso.is_some_and(|t| t.model().jobs.contains(&q.role)) || d.model().jobs.contains(&q.role) && hands > 0,
+            // (a pair of hands that is not there any more was what it was drawn with)
+            built: d.torso.is_some_and(|t| t.model().jobs.contains(&q.role)) && (hands > 0 || d.does_without()) || d.model().jobs.contains(&q.role) && hands > 0,
             down,
         })
     }
@@ -1543,7 +1544,9 @@ pub fn kerb(t: &Town, at: Vec3, way: Vec3, r: &mut Rng) -> Option<Vec3> {
             continue;
         }
         let Some(q) = to(x, z) else { continue };
-        let v = way.dot(Vec3::new(q.x - at.x, 0.0, q.z - at.z).normalize_or_zero()) * 2.0 + r.f32() * 0.5 - (q.y - at.y).abs() * 0.6;
+        // (along it, round the corner with it, and not across the corner of the pavement)
+        let off = (1..5).filter(|i| { let m = at.lerp(q, *i as f32 * 0.2); t.tile_at(m.x.floor() as i32, m.z.floor() as i32) != ROAD }).count() as f32;
+        let v = way.dot(Vec3::new(q.x - at.x, 0.0, q.z - at.z).normalize_or_zero()) * 2.0 + r.f32() * 0.5 - (q.y - at.y).abs() * 0.6 - off * 0.65;
         if best.is_none_or(|b| v > b.0) {
             best = Some((v, q));
         }

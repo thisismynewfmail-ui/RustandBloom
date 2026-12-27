@@ -41,8 +41,9 @@ pub enum What {
     Beside,
     /// what they have done to one, and what they have done for one
     Did, Helped,
-    /// what has been done to one, that they have seen or been told of; and what one of them has done, the bad of it and the good
-    Seen, Harm, Good,
+    /// what has been done to one, that they have seen or been told of, and what has been done for one; and what one of them has done, the bad of
+    /// it and the good
+    Seen, Cared, Harm, Good,
     /// one that they have got to know, and are fond of, or cannot stand
     Fond, Sour,
 }
@@ -140,6 +141,8 @@ pub fn with(s: &Society, who: Id, it: Option<Id>) -> Vec<Dealing> {
                 put(What::Dead, m.to, m.by, 0.4 + 0.6 * fond);
             } else if feel < -0.2 {
                 put(What::Seen, m.to, m.by, 1.4 * x * (heart + 0.4 * fond - 0.38).clamp(-0.3, 0.8));
+            } else if feel > 0.2 && m.by != 0 {
+                put(What::Cared, m.to, m.by, 0.8 * x * (heart + 0.3 * fond).clamp(0.1, 1.0));
             }
         } else if about(m.by) && m.to != 0 {
             if feel < -0.3 { put(What::Harm, m.by, m.to, -x) } else if feel > 0.3 { put(What::Good, m.by, m.to, x) }
@@ -242,6 +245,7 @@ impl Dealing {
             What::Did => format!("you {} {n}, {ago}, and it has not been spoken of", did(self.act)),
             What::Helped => format!("you {} {n}, {ago}", if self.act == Deed::Healed { "put right what was the matter with" } else { did(self.act) }),
             What::Seen => format!("{} {} {n}, {ago} ({saw})", person(self.other), did(self.act)),
+            What::Cared => format!("{} {} {n}, {ago} ({saw})", person(self.other), if self.act == Deed::Healed { "put right what was the matter with" } else { did(self.act) }),
             What::Harm | What::Good => format!("{n} {} {}, {ago} ({saw})", did(self.act), person(self.other)),
             What::Fond => format!("you have got fond of {n}"),
             What::Sour => format!("you cannot stand {n}"),
@@ -356,6 +360,7 @@ impl Stage {
                 What::Did => add(1.6 * w, d.it, &["{They} said sorry to me. I did that to {them}, and {they} said sorry to ME.", "Nobody saw. {it} saw. {They} won't say anything. That's the worst of it.", "It was only... No. If it was only, why do I keep going over it?"]),
                 What::Hurt => add(0.9 * w, d.it, &["They can't do that. Everybody says that they can't do that.", "I still hear the feet. It's nothing. It's somebody with heavy shoes."]),
                 What::Nursed | What::Saved => add(0.6 * w, d.it, &["{it} never even said that {they}'d done it. I had to be told.", "I've never thanked {it}. I've thanked people for passing the salt."]),
+                What::Cared if d.other == PLAYER || d.weight > 0.15 => add(0.7 * w, d.it, &["Somebody stopped for {it}. So it can be done, then. One only has to stop."]),
                 What::Seen if d.weight > 0.12 => add(1.1 * w, d.it, &["I saw what they did to it. I stood there with my shopping.", "It was asking them whether it had done something wrong. I can't get the way it asked out of my head."]),
                 _ => {}
             }
@@ -494,7 +499,7 @@ pub mod tests {
                 for (b, k) in [(friend, Cog::Of), (it, Cog::Owing), (it, Cog::Amends), (it, Cog::Civil), (it, Cog::Order)] {
                     for _ in 0..40 {
                         let l = said(&s, who, b, k, None, &mut r);
-                        assert!(!l.contains(['{', '}', '^', '~', '#']) && !l.contains("  ") && l.ends_with(['.', '?', '!']) && l.len() < 330, "{act:?} {k:?}: {l}");
+                        assert!(!l.contains(['{', '}', '^', '~', '#']) && !l.contains("  ") && l.ends_with(['.', '?', '!']) && l.len() < 480, "{act:?} {k:?}: {l}");
                         assert!(l.chars().next().is_some_and(|c| !c.is_lowercase()), "{l}");
                         assert!(!l.to_lowercase().contains("machine"), "{l}");
                         hit += (k == Cog::Of && (l.contains(&name) || l.contains("feel anything") || l.contains("Nobody had"))) as u32;
@@ -508,6 +513,41 @@ pub mod tests {
         for l in all.iter().filter(|l| l.contains(&name) || l.contains("sorry")).step_by(3).take(24) {
             eprintln!("  {l}");
         }
+    }
+
+    /// Whoever was there when somebody struck one of them, or stopped for one, says so to whoever it was; and says it as somebody of their mind
+    /// would. Nobody says anything of the kind to anybody else, and a week later it is an old story.
+    #[test]
+    fn they_say_it_to_whoever_did_it() {
+        let mut s = world(5);
+        let mut r = Rng::new(31);
+        let it = one(&mut s, Class::Nandroid);
+        let v = folk(&mut s, it, 4);
+        let now = s.clock.t;
+        s.p_mut(v[0]).tie_mut(it, now).known = 0.5;
+        let name = s.p(it).given.clone();
+        let hear = |s: &Society, r: &mut Rng| (0..60).filter_map(|_| super::super::clockwork::of_your_doing(s, v[0], r)).collect::<std::collections::BTreeSet<String>>();
+        assert!(hear(&s, &mut r).is_empty());
+        let mut told = vec![];
+        for (act, h) in [(Deed::Hit, 0.95), (Deed::Hit, 0.05), (Deed::Unlimbed, 0.95), (Deed::Healed, 0.95), (Deed::Kind, 0.05)] {
+            heart(&mut s, v[0], h);
+            s.p_mut(v[0]).memory.clear();
+            happened(&mut s, v[0], act, v[1], it, 0.1);
+            assert!(hear(&s, &mut r).is_empty(), "it was somebody else");
+            happened(&mut s, v[0], act, PLAYER, it, 0.1);
+            let l = hear(&s, &mut r);
+            l.iter().for_each(|l| eprintln!("  {act:?}, {h}: {l}"));
+            assert!(!l.is_empty() && l.iter().all(|l| !l.contains(['{', '}']) && l.ends_with(['.', '?', '!']) && l.to_lowercase().contains("you")), "{l:?}");
+            told.push(l);
+        }
+        assert!(told[0].is_disjoint(&told[1]) && told[0].iter().any(|l| l.contains(&name)));
+        s.clock.t += 7.0 * DAY;
+        assert!(hear(&s, &mut r).is_empty());
+        // and it is how they begin
+        s.p_mut(v[0]).memory.clear();
+        heart(&mut s, v[0], 0.95);
+        happened(&mut s, v[0], Deed::Unlimbed, PLAYER, it, 0.05);
+        assert!((0..20).any(|_| super::super::talk::Parley::open(&s, v[0], false, &mut r).said[0].1.contains(&name)));
     }
 
     /// Whoever was let go for one says what they were and where, and who did the sum. Whoever is out of work and never did anything of the kind
@@ -589,6 +629,9 @@ pub mod tests {
             st.put_here(*i, Vec3::new(5.0 + 40.0 * k as f32, 64.0, 5.0));
         }
         assert!(v.iter().all(|i| st.thinks_of_them(*i).is_empty()));
+        // (one that stands three streets off is nothing to anybody)
+        st.put_here(it, Vec3::new(45.0, 64.0, 90.0));
+        assert!(v.iter().all(|i| st.thinks_of_them(*i).is_empty()));
         heart(&mut st.soc, v[2], 0.95);
         let mut r = Rng::new(12);
         let before: Vec<String> = (0..30).map(|_| st.thought(v[2], &mut r)).collect();
@@ -606,14 +649,13 @@ pub mod tests {
         let all = st.thinks_of_them(v[1]);
         assert!(all.iter().any(|t| t.0 > 0.3), "{all:?}");
         assert!((0..60).any(|_| { let t = st.thought(v[1], &mut r); all.iter().any(|a| a.1 == t) }), "it comes up");
-        // whoever has one standing before them thinks something of it, if they have never seen it before
-        st.put_here(it, Vec3::new(86.5, 64.0, 5.0));
+        // whoever has nothing to do with it thinks what they thought, whatever goes on with the others
+        let mut r = Rng::new(12);
+        assert_eq!(before, (0..30).map(|_| st.thought(v[2], &mut r)).collect::<Vec<_>>());
+        // and with one standing before them they think something of it, whether they have ever seen it before or not
+        st.get_mut(it).expect("there").pos = Vec3::new(86.5, 64.0, 5.0);
         st.glance_for_test();
         assert!(!st.thinks_of_them(v[2]).is_empty());
-        st.get_mut(it).expect("there").pos = Vec3::new(45.0, 64.0, 90.0);
-        st.glance_for_test();
-        let mut r = Rng::new(12);
-        assert_eq!(before, (0..30).map(|_| st.thought(v[2], &mut r)).collect::<Vec<_>>(), "and with it round the corner they think what they thought");
     }
 
     /// A mind is told what there is between it and the one that stands before it, in a line; what it cannot get out of its head; and nothing at

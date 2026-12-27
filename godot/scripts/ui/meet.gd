@@ -675,6 +675,7 @@ func _label(d: Array) -> String:
 	match d[0]:
 		"give": return "GIVE HELD ITEM" if _held() is Dictionary else "GIVE..."
 		"join": return "PART WAYS" if who["follows"] else "ASK TO JOIN"
+		"tend": return "STOP THE LEAKS" if who["droid"] else d[1]
 	return d[1]
 
 
@@ -702,7 +703,7 @@ func _state(k: String) -> int:
 		"parts": return 1 if who["droid"] else -1
 		"lift": return -1 if phone or not who["droid"] or not who["portable"] else (1 if _body.get("near", "") == "" and _body.get("berth", "") != "held" else 0)
 		"mend": return -1 if phone or not who["droid"] else (1 if _body.get("house", {}).get("makes", false) else 0)
-		"tend": return 1 if "Tend wounds" in _verbs and not who["droid"] else -1
+		"tend": return 1 if ("Stop the leaks" if who["droid"] else "Tend wounds") in _verbs else -1
 		"search": return 1 if "Search" in _verbs else -1
 		"bind": return 1 if "Bind" in _verbs else -1
 		"free": return 1 if "Set free" in _verbs else -1
@@ -758,7 +759,9 @@ func _do(k: String) -> void:
 		"favour":
 			who["favourite"] = world.favour(id)
 			game.sound("pop", 0.5)
-		"tend": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Tend wounds")))
+		"tend":
+			var verb := "Stop the leaks" if who["droid"] else "Tend wounds"
+			_leave_to(func(g, i): g.outcome(g.world.do_to(i, verb)))
 		"search": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Search")))
 		"bind": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Bind")))
 		"free": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Set free")))

@@ -209,7 +209,7 @@ impl Society {
             }
         }
         let folk: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && self.p(*i).alive() && self.p(*i).role != Role::Stock).collect();
-        for id in folk {
+        for id in folk.iter().copied() {
             let q = self.p(id);
             let here = door(q.home).and_then(|k| home.get(&k)).into_iter().flatten().map(|i| (*i, true));
             let there = q.post.filter(|w| w.town as usize == ti).and_then(|w| work.get(&w.lot)).into_iter().flatten().map(|i| (*i, false));
@@ -227,6 +227,20 @@ impl Society {
                 self.outlook_of(id).with = has;
             }
             self.gets_used_to_it(id);
+        }
+        // ---- and what is in the air. Nobody has said anything in particular; but the neighbours do not turn round for them any more, or they have
+        // begun to again. (That is for whoever has had to do with them. Nobody else has noticed that there is any such air)
+        if !home.is_empty() || !work.is_empty() {
+            let some: Vec<Id> = folk.iter().copied().filter(|i| self.p(*i).adult(&self.clock)).step_by((folk.len() / 160).max(1)).collect();
+            let air = some.iter().map(|i| regard(self, *i, None).1).sum::<f32>() / some.len().max(1) as f32;
+            for id in folk {
+                if self.p(id).outlook.is_some() {
+                    let x = ((air - regard(self, id, None).1) * 0.01).clamp(-0.003, 0.003);
+                    if x.abs() > 0.0005 {
+                        self.outlook_of(id).shift(x);
+                    }
+                }
+            }
         }
     }
     /// Somebody, and one of them, a day under the same roof (or at the same work). What each of them comes to think of the other goes by how
@@ -427,13 +441,18 @@ pub fn years_of_it(all: &mut [Person], first: usize, clock: &Clock, seed: u64) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::live::{Live, Seen, Step};
     use super::super::made::tests::{corner, everyone, one};
+    use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
+    use super::super::stage::Stage;
     use super::*;
+    use crate::anim::clip::Act;
     use crate::civ::history::NOW;
     use crate::civ::style::*;
     use crate::droid::Class;
     use crate::genome::Temper;
+    use glam::Vec3;
 
     /// Somebody whom nobody would call anything in particular; and then whatever they are to be.
     fn of_such_a_mind(s: &mut Society, id: Id, f: impl Fn(&mut Temper)) {
@@ -685,6 +704,35 @@ mod tests {
         assert_eq!((s.p(child).stand, s.p(child).outlook.clone()), at);
     }
 
+    /// Two of the same mind, out of the same hills, who had one about the house when they were small. One of them has gone home; the other one lives where nobody
+    /// turns round for one. After a winter they are not of the same mind.
+    #[test]
+    fn what_is_in_the_air() {
+        let mut s = world(5);
+        let new = one(&mut s, Class::Basic);
+        let down = s.p(new).town as usize;
+        let [up, ..] = family(&s, GRAU);
+        let ti = s.p(up).town as usize;
+        // (somebody up there has one as well, or there would be nothing to be said about them)
+        let coal = one(&mut s, Class::Labor);
+        let host = grown(&s, ti, 40).into_iter().find(|i| *i != up).expect("somebody");
+        s.give_android(coal, host);
+        let there = grown(&s, down, 1)[0];
+        for i in [up, there] {
+            of_such_a_mind(&mut s, i, |_| {});
+            let p = s.p_mut(i);
+            p.culture = GRAU;
+            (p.post, p.partner, p.children) = (None, 0, vec![]);
+            p.ties.clear();
+            s.outlook_of(i).reared = coal;
+        }
+        let was = regard(&s, up, None).1;
+        for t in [ti, down] { nights(&mut s, t, 60) }
+        let (x, y) = (regard(&s, up, None).1, regard(&s, there, None).1);
+        eprintln!("{was:.2}; at home in the hills {x:.2}, among those who build them {y:.2}");
+        assert!(y < x - 0.06 && x <= was);
+    }
+
     /// How somebody is with theirs goes by what they make of it, and not only by what they are like: the same man, to one that he is fond of,
     /// and to one that he cannot stand.
     #[test]
@@ -704,6 +752,36 @@ mod tests {
         let t = s.p_mut(dear).tie_mut(PLAYER, now);
         (t.like, t.fear) = (-0.5, 0.7);
         assert_eq!(Manner::of(&s, PLAYER, Some(dear)), Manner::Cruel);
+    }
+
+    /// The same people in the same street, and the same thing is done to her. But in the one town it is a week since one of them killed a man there; and in the
+    /// other it is a week since one of them got a child out of the canal. In the one they laugh, and in the other they shout.
+    #[test]
+    fn the_same_street_on_another_day() {
+        let day = |stand: f32, uneasy: f32| {
+            let mut st = Stage::new(world(5), floor());
+            let (her, at) = (one(&mut st.soc, Class::Nandroid), Vec3::new(5.0, 64.0, 5.0));
+            st.put_here(her, at);
+            let v = grown(&st.soc, st.soc.p(her).town as usize, 41);
+            let (by, all) = (v[0], &v[1..]);
+            st.put_here(by, at - Vec3::X);
+            for (i, w) in all.iter().enumerate() {
+                st.soc.p_mut(*w).stand = stand;
+                st.soc.outlook_of(*w).uneasy = uneasy;
+                let t = i as f32 / all.len() as f32 * std::f32::consts::TAU;
+                st.put_here(*w, at + Vec3::new(7.0 * t.cos(), 0.0, 7.0 * t.sin()));
+                let a = st.get_mut(*w).expect("there");
+                a.plan = [Step::Do { act: Act::None, secs: 500.0, at: None }].into();
+                a.seen = vec![Seen { id: her, at, sure: 1.0, clear: 1.0, t: 0.0 }];
+            }
+            st.glance_for_test();
+            st.bystanders(her, by, at);
+            let n = |f: &dyn Fn(&Live) -> bool| all.iter().filter_map(|w| st.get(*w)).filter(|a| f(a)).count();
+            (n(&|a| a.spark.help.is_some_and(|h| h.0 == her)), n(&|a| matches!(a.plan.front(), Some(Step::Do { act: Act::Laugh, .. }))), all.len())
+        };
+        let (soured, mended) = (day(-0.8, 0.5), day(0.8, -0.3));
+        eprintln!("mean to do something, and laugh, of so many: {soured:?} where they have reason to be afraid, {mended:?} where they have reason not to");
+        assert!(soured.2 > 20 && mended.0 > soured.0 + 4 && soured.1 > mended.1 + 2);
     }
 
     /// A new world has all of it behind it. Whoever knows one has got used to it or has not; there are people of thirty who had one about when they

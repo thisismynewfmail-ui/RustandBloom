@@ -1819,6 +1819,9 @@ impl Animator {
             let made = self.works.is_some();
             if (self.clock * 8.3).fract() + 0.18 * (self.clock * 31.0).sin() > if made { 0.92 } else { 0.5 } {
                 (g.lid, g.squint, g.brow, g.furrow, g.smile) = ([0.0; 2], [1.0; 2], [-0.6; 2], [1.0; 2], -0.5);
+            } else if made {
+                // (and nobody shuts their eyes for pain in there. What does that is wired to something else)
+                (g.lid, g.squint, g.brow) = ([1.25; 2], [0.0; 2], [0.8; 2]);
             }
             if made && (self.clock * 0.83).fract() < 0.45 {
                 // what there is of a mouth is as wide as it goes

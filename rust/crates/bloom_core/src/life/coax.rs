@@ -22,7 +22,7 @@ use super::society::Society;
 use super::stage::*;
 use super::talk::{cap, line, Ask, Choice, Parley, Topic, Upshot};
 use super::works::Wanted;
-use crate::droid::{Berth, Change, Go, Seat};
+use crate::droid::{Berth, Change, Class, Go, Seat};
 use crate::rng::Rng;
 use crate::time::{DAY, HOUR};
 use glam::Vec3;
@@ -72,6 +72,8 @@ pub enum Come {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lean {
     pub odds: f32,
+    /// the same before it is cut off at next to nothing and at nearly certain
+    pub sum: f32,
     pub why: &'static str,
     pub not: &'static str,
 }
@@ -141,7 +143,7 @@ pub fn lean(s: &Society, id: Id, who: Id) -> Option<Lean> {
     let odds = 0.40 + s.p(who).skill(Skill::Talk) * 0.25 + v.iter().map(|x| x.0).sum::<f32>();
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     let pick = |x: Option<&(f32, &'static str)>, ok: fn(f32) -> bool| x.filter(|x| ok(x.0)).map_or("", |x| x.1);
-    Some(Lean { odds: odds.clamp(0.02, 0.97), why: pick(v.last(), |x| x > 0.05), not: pick(v.first(), |x| x < -0.05) })
+    Some(Lean { odds: odds.clamp(0.02, 0.97), sum: odds, why: pick(v.last(), |x| x > 0.05), not: pick(v.first(), |x| x < -0.05) })
 }
 
 /// The parts of it that anybody would ask about, the ones that are not there first.
@@ -212,6 +214,10 @@ impl Parley {
         let find = |a: Ask| v.iter().find(|c| c.ask == a).cloned();
         // (whoever has a head or an arm in their hand means that, as long as it is to be spoken of)
         if let Some(c) = super::shown::meant(t).and_then(find) {
+            return Some(c);
+        }
+        // (and whoever stands before one of the watch who has one of theirs in there)
+        if let Some(c) = super::custody::meant(t).and_then(find) {
             return Some(c);
         }
         meant(t).filter(|a| made || matches!(a, Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry)).and_then(find).or_else(|| super::talk::meant(t).and_then(find))
@@ -498,9 +504,26 @@ impl Parley {
                 let q = &s.land.history.places[town as usize];
                 let (qx, qz) = (q.x, q.z);
                 let n = s.androids_here(town as usize);
-                let us = match n { 0 | 1 => "And there is me.".into(), n => format!("And {} of us, whom nobody has counted. I have.", count(n as f32)) };
+                let class = s.p(id).droid.as_ref().map_or(Class::Basic, |d| d.model().class);
+                let n_ = count(n as f32);
+                let us = match (class, n) {
+                    (Class::Labor, 0 | 1) => "One of us.".into(),
+                    (_, 0 | 1) => "And there is me.".into(),
+                    (Class::Basic, _) => format!("Of my sort: {n_}. That figure is my own. Nobody else had one."),
+                    (Class::Fembot, _) => format!("And {n_} of us, whom nobody has counted. I have."),
+                    (Class::Nandroid, _) => format!("And {n_} of us, dear. Nobody's ever counted. I did it one night, for company."),
+                    (Class::Labor, _) => format!("{} of us. I counted.", cap(&n_)),
+                    (Class::Misc, _) => format!("And {n_} of us! I counted! I waited till they'd all gone past!"),
+                };
                 let near = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != crate::civ::history::Kind::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, super::talk::compass(p.x - qx, p.z - qz)));
-                let said_ = format!("{} has stood since the year {}. There are {} people. {us}", q.name, q.founded, s.souls(town as usize));
+                let (name, year, souls) = (&q.name, q.founded, s.souls(town as usize));
+                let said_ = match class {
+                    Class::Basic => format!("{name}. Founded in the year {year}. Population: {souls}. {us}"),
+                    Class::Fembot => format!("{name} has been here since the year {year}, and it tells everybody. {souls} people. {us}"),
+                    Class::Nandroid => format!("It's called {name}, and it's been here ever since the year {year}. There are {souls} people. {us}"),
+                    Class::Labor => format!("{name}. Year {year}. {souls} people. {us}"),
+                    Class::Misc => format!("This is {name}! It's been here since the year {year}! There are {souls} people in it, and they all drop things. {us}"),
+                };
                 let mut o = voice(said_, s.p(id), r);
                 if let Some((p, way)) = near {
                     let n = s.hear_of(p).unwrap_or_default();
@@ -698,7 +721,8 @@ impl Parley {
                 }
             }
         }
-        if new(Ask::Androids) && crate::droid::book::seen_among(s.land.towns.get(q.town as usize).map_or(q.culture, |t| t.culture)) > 4.0 {
+        // (where nobody has one there is nothing to ask; unless there is something that has happened to this one)
+        if new(Ask::Androids) && (crate::droid::book::seen_among(s.land.towns.get(q.town as usize).map_or(q.culture, |t| t.culture)) > 4.0 || !super::dealings::with(s, self.with, None).is_empty()) {
             v.push(Choice { ask: Ask::Androids, text: "What do you make of them? The androids.".into(), check: None });
         }
         if [Ask::Androids, Ask::Theirs, Ask::SellOne].iter().any(|a| self.used.contains(a)) && !self.used.iter().any(|a| matches!(a, Ask::Defend | Ask::Decry)) {
@@ -1016,7 +1040,8 @@ pub mod tests {
         // (somebody it has got to know, and thinks well of: or there would be nothing there that could be lost)
         let t = s.p_mut(id).tie_mut(PLAYER, 0.0);
         (t.known, t.like, t.trust) = (0.3, 0.3, 0.5);
-        let at = |s: &Society| lean(s, id, PLAYER).expect("one of them").odds;
+        // what there is in the balance, and not the odds, which cannot be less than next to nothing
+        let at = |s: &Society| lean(s, id, PLAYER).expect("one of them").sum;
         let plain = at(&s);
         s.p_mut(id).droid.as_deref_mut().expect("made").take(Seat::ArmL);
         let less = at(&s);
@@ -1178,7 +1203,9 @@ pub mod tests {
         for x in &p.said { eprintln!("{} {}", if x.0 { ">" } else { " " }, x.1) }
         assert!(s.p(id).droid.as_ref().expect("made").owner == PLAYER && (s.p(PLAYER).coins - (9000.0 - less)).abs() < 0.5);
         assert!(p.acts.contains(&Upshot::Droid(Come::Bought(id))));
-        assert_ne!(Parley::open(&s, o, false, &mut r).plainly(&s, "would you sell her").map(|c| c.ask), Some(Ask::SellOne), "there is nobody left to sell");
+        // (they may have another. This one is not theirs to sell any more)
+        let given = s.p(id).given.clone();
+        assert!(Parley::open(&s, o, false, &mut r).plainly(&s, "would you sell her").is_none_or(|c| c.ask != Ask::SellOne || !c.text.contains(&given)));
     }
 
     /// Everybody there is in the towns of those who build them, sorted by what they are and by where they have got to.

@@ -97,6 +97,7 @@ impl Society {
         let v: Vec<Id> = lot.map(|l| self.present(l).filter(|x| *x != id && !self.p(*x).made()).take(16).collect()).unwrap_or_default();
         // (and those who were made, for whoever does not like to have them about: `beheld`)
         let heads = v.iter().map(|w| bearing(self.p(id).tie(*w))).sum::<f32>() + self.tin_weighs(id, lot);
+        self.has_seen_them_there(id, lot);
         // at home there is a door to shut, and at work something else to look at
         let k = if goal == Goal::Sleep { 0.0 } else if lot == home { 0.35 } else if matches!(goal, Goal::Work | Goal::Learn | Goal::Guard) { 0.55 } else { 1.0 };
         let load = Social::weight(heads) * k;

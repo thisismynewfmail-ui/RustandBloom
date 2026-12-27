@@ -271,7 +271,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
 /// What it would come to if the person before it asked it to come away.
 pub fn asked_along(s: &Society, id: Id, who: Id) -> String {
     let Some(l) = lean(s, id, who).filter(|_| s.p(id).follows != who) else { return String::new() };
-    let Lean { odds, why, not } = l;
+    let Lean { odds, why, not, .. } = l;
     let on = |w: &str| match w {
         "papers" => "your papers", "trust" => "that they have kept their word to you", "misery" => "what it is like here", "bold" => "that you have been looking at that door for a long time", "free" => "that you need ask nobody", "kindness" => "that people have been good to you, on the whole", "fear" => "that you are afraid of them", "return" => "that they would bring you back", "mending" => "that they would have you mended",
         "duty" => "what you are for, which does not let go", "caution" => "that you are afraid of out there", "distrust" => "that you do not trust them", "broken" => "what they promised you before and did not do", "stranger" => "that you do not know them", "fond" => "those whom you would be leaving", "legs" => "what you have to walk on", "charge" => "how little there is in your cell", "held" => "the bracket under your jaw", _ => "",

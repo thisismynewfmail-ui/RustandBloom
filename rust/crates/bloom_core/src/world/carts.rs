@@ -337,6 +337,43 @@ fn goods(m: &mut M, d: &Dress, y: f32, x: [f32; 2], z: [f32; 2]) {
     }
 }
 
+/// Where something comes to stand that is put down on the boards there (`at`, across and along, texels): on top of the box or the sack that is
+/// in the way, if there is one, and well on it. For whoever is taken along in the back (`life/aboard.rs`). It goes through the
+/// same load as `goods`, by the same dice.
+pub fn heaped(d: &Dress, at: [f32; 2]) -> [f32; 3] {
+    let flat = [at[0], 0.0, at[1]];
+    let (x, z) = match d.make {
+        Make::HandCart => ([-12.4f32, 12.4f32], [-11.6f32, 27.6f32]),
+        Make::Wain => ([-17.5, 17.5], [-22.0, 48.0]),
+        // (what fits on the rack behind the saddle)
+        Make::Bicycle => return if d.load > 0.02 { [at[0], 5.2, at[1]] } else { flat },
+        _ => return flat,
+    };
+    if d.load < 0.02 || at[1] < z[0] {
+        return flat;
+    }
+    let (nx, nz) = (((x[1] - x[0]) / 12.5).floor().max(1.0) as i64, ((z[1] - z[0]) / 12.5).floor().max(1.0) as i64);
+    let (dx, dz) = ((x[1] - x[0]) / nx as f32, (z[1] - z[0]) / nz as f32);
+    let mut o = flat;
+    for layer in 0..2i64 {
+        for i in 0..nx {
+            for j in 0..nz {
+                let n = 200 + (layer * 64 + i * 16 + j) * 7;
+                let (px, pz) = (x[0] + (i as f32 + 0.5) * dx, z[0] + (j as f32 + 0.5) * dz);
+                if d.h(n) <= d.load * 1.25 - layer as f32 * 0.62 && (px - at[0]).abs() < 8.0 && (pz - at[1]).abs() < 7.0 {
+                    let tall = [10.0f32, 11.0, 9.4, 7.8, 8.8][((d.h(n + 4) * 5.0) as usize).min(4)];
+                    let y = layer as f32 * 9.5 + tall;
+                    if y > o[1] {
+                        // (a neck is some four texels wide, and a box ten)
+                        o = [at[0].clamp(px - 3.4, px + 3.4), y, at[1].clamp(pz - 3.4, pz + 3.4)];
+                    }
+                }
+            }
+        }
+    }
+    o
+}
+
 /// Where the front of a bicycle turns, and how far that leans back.
 pub const STEM: ([f32; 3], f32) = ([0.0, 25.0, -12.2], 0.30);
 /// Where the hands go: the right grip, measured from there.

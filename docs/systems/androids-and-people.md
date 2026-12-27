@@ -2,7 +2,7 @@
 
 **Code:** the one door to it, `clockwork::regard` in `life/clockwork.rs`; how far one of them is somebody to a person, and how an opinion goes round, `life/regard.rs`; how far it makes the hair stand up on
 their neck, what the years do, and who misses one, `life/outlook.rs`; what the sight of one does, and whether it is company, `life/beheld.rs`; what one hears of them, `life/tread.rs`; what one of them notices of
-people, `life/mindful.rs`; what somebody has been through with them, for whoever has to put it into words, `life/dealings.rs`; a head or an arm that is held out to them, `life/shown.rs`; the board, the paper, the walls and the
+people, `life/mindful.rs`; what somebody has been through with them, for whoever has to put it into words, `life/dealings.rs`; whose it is, and who says so, `life/whose.rs`; one that is with the watch, `life/custody.rs` (both under [the law](law.md)); a head or an arm that is held out to them, `life/shown.rs`; the board, the paper, the walls and the
 council, `life/petition.rs`.
 **Seen in the game:** whoever says good night to the one at the desk, and whoever hangs their coat on it. A street that has gone quiet about them since one of them struck a man outside the bakery. A child who asks
 where she is.
@@ -88,7 +88,8 @@ Under a pull of 0.12 there is a coat stand, and nothing comes of it; that is mos
 standing there and staring. The eye goes back to it for a quarter of a minute (`draws`, asked by `attend`): one has been taught to look away, and then one looks again. Whoever has a small child with them takes it by the hand, and whoever is
 small goes to whoever they came with (`keeps_close`). Whoever it makes uneasy walks round it and not past it (`gives_a_berth`, asked by `go`).
 
-It is once in a quarter of an hour for each of them, unless something has happened to it since. Every good look makes it a little better known (`knows_by_sight`), so that after a week it is only the one from the corner.
+It is once in a quarter of an hour for each of them, unless something has happened to it since. Every good look makes it a little better known (`knows_by_sight`; out of sight `has_seen_them_there` does the same for whoever has been where one of them
+was), so that after a week it is only the one from the corner. A child wants to see it from near by.
 
 What they say about it they say themselves, a breath later or not at all (`has_a_word_about_it`): of whatever there is about it that one cannot help seeing, to whoever is beside them; and if that is somebody grown they have an opinion,
 and so it goes round. Otherwise it is `remark_on`, as it was ([talking](androids-talking.md)), only that it is thought of by whoever says it and not by the android.
@@ -125,6 +126,7 @@ it is nothing new; and because everybody asks the same function it is the same s
 |---|---|
 | said, to its face and behind its back | `View::recalls` in `life/clockwork.rs`, in the words of `cogs::to_it` and `cogs::because`; before what anybody might say, and as often as it weighs |
 | thank you, and sorry | `has_to_say`: once for each time, by whoever has the heart for it (`Cog::Owing`, `Cog::Amends`). It remembers that (`has_been_said`) |
+| to the player, who has struck one where they could see it, or has stopped for one | `of_your_doing`, in the words of `cogs::of_you`: that is how they begin, for a day or two |
 | what goes through a head | `Stage::thinks_of_them` |
 | what a language model is told | `between` and `household` in `llm/clockwork.rs`: the one before them, those at home, and what they cannot get out of their head. A line or two each, and not a word for whoever has nothing to do with any |
 | what they put on paper | `petition::reason` |
@@ -165,6 +167,9 @@ read a cruel master is not standing there when it comes.
 
 A hand that goes up a yard and a half away is another matter (`minds_the_hand`). `has_learnt` is what it has had from that hand. Whoever has had nothing sees somebody waving. The others have stepped back; and whoever it was has
 seen that, and is ashamed, or is not.
+
+And it knows when somebody has jumped at the sight of it (`has_frightened_somebody`). It did not do anything; it never has to. Whoever has it in them says that they are only passing, and gives the other one the pavement, and it is
+a little less of a fright with a voice to it.
 
 ## Adding to it
 

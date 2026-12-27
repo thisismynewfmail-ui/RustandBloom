@@ -75,6 +75,8 @@ pub struct Care {
     pub seen_to: Vec<(Id, Sign, f32)>,
     /// whose hand it has last stepped back from, and when
     pub flinched: (Id, f32),
+    /// who has just jumped at the sight of it, and when
+    pub jumped: Option<(Id, f32)>,
 }
 
 /// Does somebody do that with an arm that somebody else might take for the beginning of something?
@@ -328,6 +330,9 @@ impl Stage {
             return;
         }
         self.has_got_there(a);
+        if self.has_frightened_somebody(a) {
+            return;
+        }
         if self.time < a.eyes.care.next || a.say.is_some() || a.eyes.care.goes.is_some() || a.eyes.care.brings.is_some() {
             return;
         }
@@ -401,6 +406,43 @@ impl Stage {
             }
             _ => self.puts_it_into_words(a, who, s, &mut r),
         }
+    }
+    /// Somebody has looked up, and there it was, and they have jumped. It did not do anything. It never has to. There are those of them who stand quite
+    /// still, then, and say that they are only passing; and there are those to whom it is all the same by now.
+    fn has_frightened_somebody(&mut self, a: &mut Live) -> bool {
+        let Some((who, at)) = a.eyes.care.jumped.take() else { return false };
+        if self.time - at > 3.0 || !a.seen.iter().any(|w| w.id == who && w.sure > 0.3 && w.t < 2.0) {
+            return false;
+        }
+        let Some(s) = self.shade(who).copied().filter(|s| !s.down) else { return false };
+        let mut r = self.dice_of_care(a.id, who, 5);
+        let ph = self.soc.p(a.id).nature();
+        let t = &ph.temper;
+        // (the first time it is a thing to have happened. After some hundred of them it is the weather)
+        a.feel("sadness", 0.10 + 0.25 * t.neuro);
+        a.feel("shame", 0.20 * t.empathy);
+        {
+            let q = self.soc.p_mut(a.id);
+            q.mood.sadness = (q.mood.sadness + 0.015).min(1.0);
+        }
+        if !r.chance(0.20 + 0.45 * t.empathy + 0.30 * t.agree - 0.35 * t.aggro) {
+            return false;
+        }
+        a.focus = Focus { at: s.eye, who, pull: 1.1, until: self.time + 1.8 };
+        if a.say.is_none() {
+            let l = voice((*r.pick(ONLY_ME[q_class(self.soc.p(a.id))])).into(), self.soc.p(a.id), &mut r);
+            self.speak(a, who, l, 0.4);
+        }
+        if (s.pos - a.pos).length() < 4.5 && !a.put && a.react.is_none() && !a.plan.iter().take(2).any(|p| p.firm()) {
+            // it gives them the pavement
+            a.elbow = Some(s.pos);
+            self.give_room(a);
+        }
+        if let Some(o) = self.get_mut(who) {
+            // (it is a little less, with a voice to it, and a step back)
+            o.heat.fear *= 0.75;
+        }
+        true
     }
     /// It has got to whoever it was going to.
     fn has_got_there(&mut self, a: &mut Live) {
@@ -573,6 +615,14 @@ const FLINCHED: [Lines; 5] = [
     &["Oh! No, I'm all right. I thought. I'm all right.", "I'm sorry! What did I do? I'm sorry."],
     &["Mm.", "Thought you were going to."],
     &["Not the boot!", "This one is going! This one is going!"],
+];
+/// To somebody who has jumped.
+const ONLY_ME: [Lines; 5] = [
+    &["I did not mean to be here so suddenly.", "I will stand still. I am told that it helps.", "It is all right. I am going the other way."],
+    &["I know. It's the shoes. Nobody hears a thing until they do.", "Do I look as bad as that? Don't answer.", "It's only me. It's only ever me."],
+    &["Oh! I'm so sorry! I ought to wear a bell.", "I'm only going home. I'm nobody at all.", "Please don't run. I never run after anybody."],
+    &["Only passing.", "I'm slow. You've time.", "Go first."],
+    &["This one is small! This one is very small!", "Not a rat. Nobody is a rat. Good evening.", "Backing up. Mind your feet. Backing up."],
 ];
 /// And what whoever had only waved says to that.
 const ONLY: Lines = &["I was only waving.", "I wasn't going to. I wouldn't.", "Hey. No. It's all right.", "Who did that to you? Was that me?"];
@@ -755,9 +805,9 @@ mod tests {
         assert_eq!(s.keeps_clear(id, who), 0.0, "nobody is cross");
         s.p_mut(who).mood.anger = 0.95;
         let knows = s.keeps_clear(id, who);
-        let place = s.p(id).town;
+        let (place, now) = (s.p(id).town, s.clock.t);
         for k in 0..4 {
-            s.p_mut(id).remember(Memory { when: s.clock.t - k as f64 * DAY, act: Deed::Hit, by: who, to: id, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
+            s.p_mut(id).remember(Memory { when: now - k as f64 * DAY, act: Deed::Hit, by: who, to: id, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
         }
         assert!(s.keeps_clear(id, who) > knows + 0.1, "it has learnt nothing by it: {knows} {}", s.keeps_clear(id, who));
     }
@@ -786,6 +836,28 @@ mod tests {
         assert!(st.soc.p(kid).tie(id).is_some_and(|t| t.trust > 0.0));
     }
 
+    /// Somebody has jumped at the sight of it. It knows that, and whoever has it in them says that it is only them, and gives them the pavement.
+    #[test]
+    fn it_knows_that_somebody_has_jumped() {
+        let mut st = stage();
+        at_hour(&mut st, 23.0);
+        let c = st.soc.clock;
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.culture == crate::civ::style::HEARTH && !p.role.law() && p.children.is_empty() && p.body.conscious() }).expect("somebody from the hills");
+        of_such_a_mind(&mut st, who, |t| (t.neuro, t.open) = (0.95, 0.1));
+        let id = one(&mut st.soc, Class::Nandroid);
+        of_such_a_mind(&mut st, id, |t| (t.empathy, t.agree, t.aggro) = (0.95, 0.95, 0.0));
+        let mut said = 0;
+        for _ in 0..4 {
+            stand(&mut st, id, AT, AT + Vec3::Z * 4.0);
+            stand(&mut st, who, AT + Vec3::Z * 3.8, AT);
+            st.get_mut(who).expect("there").eyes = Default::default();
+            said += until(&mut st, 6.0, |st| st.get(id).is_some_and(|a| a.say.as_ref().is_some_and(|l| l.to == who && ONLY_ME[2].iter().any(|w| l.text.contains(&w[..6]))))) as i32;
+            st.dismiss(who);
+            st.dismiss(id);
+        }
+        assert!(said >= 1, "it has not noticed");
+    }
+
     /// Every one of them can say every one of those things, whatever is left of its voice.
     #[test]
     fn there_is_a_word_for_all_of_it() {
@@ -794,6 +866,6 @@ mod tests {
                 assert!(!v.is_empty() && v.iter().all(|l| l.len() < 130 && l.ends_with(['.', '?', '!'])));
             }
         }
-        assert!(FLINCHED.iter().all(|v| !v.is_empty()));
+        assert!(FLINCHED.iter().chain(&ONLY_ME).all(|v| !v.is_empty()));
     }
 }

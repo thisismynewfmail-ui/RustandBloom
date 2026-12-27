@@ -10,6 +10,7 @@
 //! And it may not have been that one at all. All of one model have one face (`whose::alike`), and people name the one that comes to mind.
 //! Whoever was with that one at the time can say so, if they think that it is worth the bother ([`Society::stood_up_for`]).
 
+use super::berth::{soul_of, Bear};
 use super::clockwork::regard;
 use super::estate::Place;
 use super::fight::FINE;
@@ -82,12 +83,12 @@ impl Society {
     pub fn with_the_watch(&self, id: Id) -> Option<&Custody> {
         self.custody.iter().find(|c| c.who == id)
     }
-    /// The same in a few words, for whoever asks what it is doing.
+    /// The same in a few words, for whoever asks what it is doing. (It is told so itself in the same words, by whatever speaks for it.)
     pub(super) fn what_it_sits_for(&self, id: Id) -> Option<String> {
         let c = self.with_the_watch(id)?;
-        let to = if c.to == 0 { "somebody".to_string() } else if c.to == PLAYER { "you".into() } else { self.p(c.to).name() };
+        let over = if c.to == 0 { String::new() } else { format!(", over what happened to {}", self.p(c.to).name()) };
         let on = self.p(id).droid.as_ref().is_some_and(|d| d.on);
-        Some(format!("{} at {}: it {} {to}", if on { "in the cell" } else { "switched off, in the cell" }, self.house_of(c.lot), c.act.verb()))
+        Some(format!("{} at {}{over}", if on { "in the cell" } else { "switched off, in the cell" }, self.house_of(c.lot)))
     }
     /// Where a town puts whoever it has by the arm: in a cell, if somebody has drawn one; or wherever the watch hangs up its coats.
     pub(super) fn cell_in(&self, town: u16) -> Option<(Place, [f32; 3])> {
@@ -431,6 +432,14 @@ impl Society {
         q.note(now, "They have done something to the back of my head. It does not hurt. There was something that I was angry about, and I cannot find it.", 0.95, vec![]);
     }
 
+    /// It is nobody's shadow any more, and there is somewhere where it belongs.
+    fn sent_home(&mut self, id: Id) {
+        let q = self.p_mut(id);
+        let lot = q.home.map(|h| (h.town, h.lot));
+        (q.follows, q.told) = (0, None);
+        q.plan.insert(0, Intent { goal: Goal::Rest, lot, who: 0, hour: -1.0, why: "the watch has sent it home".into(), task: 0, at: None, from: 0.0 });
+    }
+
     // ------------------------------------------------------------- and with nobody looking
 
     /// What midnight is to one of them that has something to answer for: one of the watch who knows of it may have come across it in the course
@@ -444,6 +453,13 @@ impl Society {
                 self.hears_where_it_is(boss, id, c.by);
             }
             return;
+        }
+        // (whoever it went off with has been before the watch since, and it was not theirs: so it goes home)
+        let (now, with) = (self.clock.t, self.p(id).follows);
+        if with > PLAYER && now - self.p(with).squared < DAY && matches!(self.whose(id), Whose::Theirs(_)) && !self.of_its_house(with, id) {
+            self.sent_home(id);
+            self.drop_errand(id);
+            self.next(id);
         }
         if self.p(id).wanted <= MINOR || !self.rng.chance(0.25) {
             return;
@@ -483,6 +499,7 @@ impl Stage {
     /// goes along to the cell, and whoever has the papers hears of it. False: then it is its own, and answers for itself, like anybody.
     pub(super) fn takes_one_in(&mut self, a: &mut Live, who: Id) -> bool {
         if !self.soc.p(who).made() {
+            self.given_back(a.id, who);
             return false;
         }
         let there: Vec<Id> = self.near(a.pos, 16.0).filter(|s| s.kind == Being::Person && !s.down && s.id != a.id && s.id != who).map(|s| s.id).collect();
@@ -524,6 +541,36 @@ impl Stage {
         self.stand_down(a);
         true
     }
+    /// One of the watch has somebody by the arm who went off with one of them, and knows that. Whatever they have with them that is not theirs goes back to
+    /// where it belongs: on its own feet, if it has any, or under that one's arm. (They turn out one's bag as well.)
+    fn given_back(&mut self, guard: Id, who: Id) {
+        let town = self.soc.p(guard).town as usize;
+        let knows = |s: &Society, it: Id| s.blames(guard, who, it) || s.towns[town].book.iter().any(|c| c.who == who && !c.done && c.act == Deed::Stole && c.to != 0 && c.to == s.holder(it));
+        let mut v: Vec<Id> = self.live.iter().flatten().map(|a| a.id).filter(|i| self.soc.one_of_them(*i) && self.who_has(*i) == who).collect();
+        v.extend(self.soc.p(who).bag.iter().filter_map(|s| soul_of(Some(s))));
+        v.sort_unstable();
+        v.dedup();
+        for it in v {
+            if !matches!(self.soc.whose(it), Whose::Theirs(_)) || self.soc.of_its_house(who, it) || !knows(&self.soc, it) {
+                continue;
+            }
+            let (name, owner, goes) = { let q = self.soc.p(it); (q.given.clone(), q.droid.as_ref().map_or(0, |d| d.owner), q.droid.as_ref().is_some_and(|d| d.moves())) };
+            if goes {
+                self.unleash(it, true);
+                self.soc.sent_home(it);
+                if let Some(b) = self.get_mut(it) { b.bound = Bound::Free }
+                self.soc.let_go.push(it);
+            } else {
+                let mut r = self.rng.fork("given back");
+                self.leaves_the_stage(it);
+                self.soc.ticket_gone(who, it);
+                self.soc.brings(guard, it, Some(Bear::Return(owner)), &mut r);
+            }
+            if who == PLAYER {
+                self.toast(Tone::Warn, if goes { format!("They have sent {name} home.") } else { format!("They have taken {name} away from you, and {name} is going back to where you got {name}.") });
+            }
+        }
+    }
     /// Every other second or so, of one that is with the watch and is in sight: is it inside? Then, for the worst of it, somebody walks round
     /// behind it.
     pub(super) fn in_the_cell(&mut self, a: &mut Live) {
@@ -562,6 +609,16 @@ impl Stage {
 }
 
 // ---------------------------------------------------------------------------------------- over the desk
+
+/// The same in somebody's own words, who has typed them.
+pub(super) fn meant(t: &str) -> Option<Ask> {
+    let t = super::talk::bare(t);
+    let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
+    if has(&["it wasn't", "it was not", "wasn't her", "wasn't him", "was with me", "let me explain", "what happened", "are you sure", "speak for"]) {
+        return Some(Ask::Plead);
+    }
+    has(&["come for", "came for", "come to fetch", "here for", "pay for", "the fine", "bail", "let her go", "let him go", "let it go"]).then_some(Ask::Bail)
+}
 
 impl Parley {
     /// One of the player's that is with the watch here, for whoever is standing before one of the watch.
@@ -642,7 +699,7 @@ impl Parley {
 
 #[cfg(test)]
 mod tests {
-    use super::super::berth::tests::go_on;
+    use super::super::berth::tests::{go_on, head};
     use super::super::item::Stack;
     use super::super::made::tests::one;
     use super::super::ropes::tests::floor;
@@ -682,7 +739,7 @@ mod tests {
         assert_eq!((c.due, c.grave, s.p(id).coins, s.p(id).wanted), ((10.0 * FINE).round(), false, 3.0, 0.0));
         let l = s.what_it_sits_for(id).expect("it is in the cell");
         eprintln!("{l}");
-        assert!(l.contains("hit") && l.contains("cell"));
+        assert!(l.contains(&s.p(hurt).given) && l.contains("cell"));
         assert!(s.p(hurt).tie(boss).is_some_and(|t| t.trust < before - 0.05), "nobody blames whoever ought to have kept an eye on it");
         s.drop_errand(id);
         s.next(id);
@@ -808,6 +865,15 @@ mod tests {
         eprintln!("{:?}", p.said.last());
         assert!(s.with_the_watch(id).is_none() && (s.p(PLAYER).coins - (100.0 - c.due)).abs() < 0.01 && s.p(id).follows == PLAYER);
         assert!(bail(&p, &s).is_none());
+        // and in one's own words, as long as there is something to be had for them
+        let mut one = |t: &str| Parley::open(&s, guard, false, &mut r).plainly(&s, t).map(|c| c.ask);
+        assert_ne!(one("i have come for her"), Some(Ask::Bail));
+        s.clock.t += 60.0;
+        let (now, town) = (s.clock.t, s.p(guard).town);
+        s.p_mut(guard).remember(Memory { when: now, act: Deed::Hit, by: id, to: 0, place: town, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
+        s.takes_it_in(guard, id).expect("again");
+        let mut one = |t: &str| Parley::open(&s, guard, false, &mut r).plainly(&s, t).map(|c| c.ask);
+        assert_eq!((one("I've come for her. What is it?"), one("It wasn't her. They've all got that face.")), (Some(Ask::Bail), Some(Ask::Plead)));
     }
 
     /// Nobody there has a handset. It asks for a pencil, and writes home; and when that is there, whoever has the papers knows where it is.
@@ -852,6 +918,43 @@ mod tests {
                 s.it_was_another(guard, id, w);
                 assert_eq!(s.holds_against(guard, id), 0.0);
                 assert!(s.p(id).tie(friend).is_some_and(|t| t.trust > 0.2));
+            }
+        }
+    }
+
+    /// Whoever went off with somebody's android, and is taken by the arm for it, goes to the cell without it: on its own feet, or in two hands, it goes back
+    /// to where it belongs.
+    #[test]
+    fn it_is_given_back() {
+        for whole in [true, false] {
+            let mut st = Stage::new(world(5), floor());
+            let [mut id, boss, guard, thief] = four(&mut st.soc, Deed::Hit);
+            st.put_here(thief, Vec3::new(6.0, 64.0, 5.0));
+            st.put_here(guard, Vec3::new(8.0, 64.0, 5.0));
+            if whole {
+                st.put_here(id, Vec3::new(5.0, 64.0, 5.0));
+                st.soc.p_mut(id).follows = thief;
+                st.get_mut(id).expect("there").react = React::Follow { who: thief };
+            } else {
+                id = head(&mut st, Class::Nandroid, Vec3::new(5.4, 64.0, 5.0));
+                (droid(&mut st.soc, id).owner, droid(&mut st.soc, id).firm) = (boss, None);
+                st.lift(thief, id).expect("with both hands");
+            }
+            assert_eq!(st.who_has(id), thief);
+            let i = st.at.get(&guard).copied().expect("there");
+            let mut a = st.live[i].take().expect("there");
+            // one of the watch who knows of nothing lets them go on with it
+            assert!(!st.takes_one_in(&mut a, thief));
+            assert_eq!(st.who_has(id), thief);
+            st.soc.theft_of(thief, id, None, [5.0, 64.0, 5.0], &[guard]);
+            assert!(!st.takes_one_in(&mut a, thief), "they answer for that themselves");
+            st.live[i] = Some(a);
+            st.let_out_in_sight();
+            assert_eq!(st.who_has(id), 0);
+            let q = st.soc.p(id);
+            assert!(q.droid.as_ref().is_some_and(|d| d.owner == boss && d.berth.bearer().is_none()) && q.follows == 0);
+            if whole {
+                assert_eq!(st.soc.errands[id as usize].as_ref().and_then(|e| e.lot), q.home.map(|h| (h.town, h.lot)), "{}", st.soc.status(id));
             }
         }
     }

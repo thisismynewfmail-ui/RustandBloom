@@ -917,6 +917,10 @@ impl Parley {
         if let Some(l) = Parley::at_the_sight(s, with, arms.head, arms.part, r).filter(|_| !hostile) {
             return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
         }
+        // (and whoever was there when one of those who were made was struck, or was stopped for, has that to say to whoever it was)
+        if let Some(l) = clockwork::of_your_doing(s, with, r).filter(|_| !hostile) {
+            return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
+        }
         let t = if hostile { Topic::Threat } else { say::first_words(s, with, &arms, r).unwrap_or(Topic::Greet) };
         Parley { with, said: vec![(false, line(s, with, PLAYER, &t, r))], hostile, arms, ..Default::default() }
     }

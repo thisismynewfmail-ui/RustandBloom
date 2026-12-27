@@ -127,6 +127,8 @@ pub struct Eyes {
 
 /// For so long what one has seen has been seen, seconds: it has only been round the corner.
 const LATELY: f32 = 900.0;
+/// Less than that, and there is a coat stand, and it has said good morning.
+const NOTHING: f32 = 0.12;
 /// How well one can come to know anybody by only looking at them.
 const BY_SIGHT: f32 = 0.115;
 
@@ -136,7 +138,7 @@ pub(super) fn draws(v: &[Beheld], id: Id, now: f32) -> f32 {
 }
 /// What it does to the face of whoever is looking at one: dread, scorn, and the mouth coming open. Nothing, if they are looking at anything else.
 pub(super) fn on_the_face(a: &Live, now: f32) -> Option<[f32; 3]> {
-    let b = a.eyes.seen.iter().find(|b| b.id == a.focus.who && b.stir.pull >= 0.12)?;
+    let b = a.eyes.seen.iter().find(|b| b.id == a.focus.who && b.stir.pull >= NOTHING)?;
     let k = (-(now - b.at) / 9.0).exp();
     let cold = b.stir.disgust > b.stir.pity;
     Some([0.8 * (b.stir.eerie - 0.25).max(0.0) * k, if cold { 1.1 * b.stir.disgust * k } else { 0.0 }.min(0.9), if b.stir.wonder > b.stir.eerie { 1.2 * b.stir.wonder * k } else { 0.0 }.min(0.9)])
@@ -218,6 +220,20 @@ impl Society {
     /// How much those who were made and are there weigh on somebody, out of sight (`mixed`). Nothing at all, where there are none.
     pub(super) fn tin_weighs(&self, who: Id, l: Option<super::estate::Place>) -> f32 {
         l.map_or(0.0, |l| self.present(l).filter(|x| *x != who && self.p(*x).made()).take(6).map(|x| self.counts_as(who, x).1).sum())
+    }
+    /// There was one of them behind the counter, and they have looked at it, as they would have in sight (`beholds`): it is a little less of a sight
+    /// tomorrow.
+    pub(super) fn has_seen_them_there(&mut self, who: Id, l: Option<super::estate::Place>) {
+        let Some(l) = l else { return };
+        let v: Vec<Id> = self.present(l).filter(|x| *x != who && self.p(*x).wakeful()).take(3).collect();
+        for it in v {
+            let Some(d) = self.p(it).droid.as_deref() else { continue };
+            // (as tall as it was drawn: nobody has a tape with them)
+            let tall = d.torso.as_ref().map_or(0.3, |t| t.model().build.tall / 100.0);
+            if self.p(who).tie(it).is_none_or(|t| t.known < BY_SIGHT) && self.stirred_by(who, it, &Aspect::of(d), tall, false, false).pull >= NOTHING {
+                self.knows_by_sight(who, it);
+            }
+        }
     }
     /// They have been out among people, and everybody there was one of those. How much of an evening alone that was: 0 not in the least ..
     /// 1 as if nobody had been there. (With anybody there who was born the question does not arise.)
@@ -326,8 +342,7 @@ impl Stage {
         let st = self.soc.stirred_by(a.id, s.id, &look, s.tall, self.soc.clock.is_night(), alone);
         let mut r = self.dice_over(a.id, s.id, 1);
         a.eyes.seen.push(Beheld { id: s.id, at: now, stir: st, queer, word: now + r.range(0.7, 2.8) });
-        if st.pull < 0.12 {
-            // there is a coat stand, and it has said good morning
+        if st.pull < NOTHING {
             return false;
         }
         self.soc.knows_by_sight(a.id, s.id);
@@ -369,9 +384,21 @@ impl Stage {
             }
             a.react = React::Startle { t: 0.5 };
             self.soc.has_had_a_start(a.id, st.eerie);
+            // (and it has eyes. It knows that that was on its account: `mindful`)
+            if let Some(o) = self.get_mut(s.id) {
+                o.eyes.care.jumped = Some((a.id, now));
+            }
             return true;
         }
         let small = self.soc.p(a.id).age(&self.soc.clock) < 13.0;
+        if small && st.wonder > 0.18 && st.eerie < 0.45 && near > 3.4 && near < 14.0 && self.soc.p(a.id).age(&self.soc.clock) > 4.0 && r.chance(0.25 + 0.6 * st.wonder) {
+            // ---- whoever is small wants to see it from near by; not from quite so near that it could do anything
+            a.plan.push_front(Step::Do { act: Act::LookAround, secs: 1.6, at: Some(s.eye) });
+            a.plan.push_front(Step::Face(s.pos));
+            a.plan.push_front(Step::Near { who: s.id, gap: 2.4, pace: Pace::Brisk });
+            a.t = 0.0;
+            return true;
+        }
         let at_work = matches!(a.plan.front(), Some(Step::Stay(Stay::Serve | Stay::Bench | Stay::Teach | Stay::Tend | Stay::Field)));
         let stare = 0.10 + 0.60 * st.pull * (0.4 + 0.6 * t.novelty + 0.4 * t.open) + if small { 0.25 } else { 0.0 } - 0.25 * t.self_control;
         if near < 16.0 && st.pull > 0.28 && !at_work && r.chance(stare) {

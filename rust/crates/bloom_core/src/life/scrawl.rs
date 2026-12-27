@@ -250,11 +250,16 @@ impl Society {
         }
         let (town, now, given) = (self.p(boss).town, self.clock.t, q.given.clone());
         let words = self.wanted_words(id);
-        if self.p(boss).memory.iter().any(|m| m.act == Deed::Stole && now - m.when < 9.0 * DAY && m.note.contains(&given)) {
+        // (once is enough, and as long as the sheet hangs there. Whoever has seen who it was, or has been told, puts that on it)
+        let known = self.p(boss).memory.iter().rev().find(|m| m.act == Deed::Stole && now - m.when < 9.0 * DAY && m.note.contains(&given)).map(|m| m.by);
+        if known == Some(0) || self.notices.iter().any(|n| n.task == super::board::Task::Return { who: id }) {
             return;
         }
-        let like = self.p(boss).tie(id).map_or(0.0, |t| t.like);
-        self.p_mut(boss).remember(Memory { when: now, act: Deed::Stole, by: 0, to: boss, place: town, feel: -0.35 - 0.3 * like.max(0.0), sure: 1.0, from: 0, note: format!("{given} is gone, and the door was not forced") });
+        let words = match known { Some(w) => format!("{words} Last seen with {}.", self.name(w)), None => words };
+        if known.is_none() {
+            let like = self.p(boss).tie(id).map_or(0.0, |t| t.like);
+            self.p_mut(boss).remember(Memory { when: now, act: Deed::Stole, by: 0, to: boss, place: town, feel: -0.35 - 0.3 * like.max(0.0), sure: 1.0, from: 0, note: format!("{given} is gone, and the door was not forced") });
+        }
         let pay = (self.p(id).droid.as_ref().map_or(20.0, |d| d.worth()) * 0.08).clamp(4.0, 60.0).min(self.p(boss).coins * 0.5).round();
         if pay >= 1.0 {
             let _ = self.ask_for(boss, town, super::board::Task::Return { who: id }, pay, words, super::board::How::Board, 0);

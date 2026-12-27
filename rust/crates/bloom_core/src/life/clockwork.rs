@@ -1002,6 +1002,14 @@ pub struct View<'a> {
     seat: Seat,
 }
 impl<'a> View<'a> {
+    /// Is that one theirs, or about the house where they live?
+    pub fn is_theirs(&self, it: Id) -> bool {
+        self.with.iter().any(|d| d.it == it && matches!(d.what, dealings::What::Own | dealings::What::Roof))
+    }
+    /// Are they still small?
+    pub fn small(&self) -> bool {
+        self.me.age(&self.s.clock) < 13.0
+    }
     /// There is something that they have seen of them, or been told, and have not forgotten.
     pub fn has_seen(&self) -> bool {
         self.why.is_some()
@@ -1137,13 +1145,26 @@ pub fn said(s: &Society, a: Id, b: Id, k: Cog, seat: Option<Seat>, r: &mut Rng) 
         }
     }
 }
+/// What somebody says first to whoever has done something to one of them, or for one, before their eyes or so that they have been told, as long as
+/// it is fresh. Nobody throws dice for it who has nothing of the kind to say.
+pub(super) fn of_your_doing(s: &Society, who: Id, r: &mut Rng) -> Option<String> {
+    use dealings::What::*;
+    if s.p(who).made() {
+        return None;
+    }
+    let q = View::new(s, who, PLAYER, Cog::Of, None);
+    let days = |d: &Dealing| (s.clock.t - d.when) / DAY;
+    let d = q.with.iter().find(|d| d.other == PLAYER && matches!(d.what, Seen | Dead | Cared) && d.weight.abs() > 0.05 && days(d) < 4.0)?;
+    let l = cogs::of_you(d, &q);
+    (!l.is_empty() && r.chance((0.35 + 1.5 * d.weight.abs()).min(0.9) * 0.6f32.powf(days(d) as f32))).then(|| super::talk::tone(upper(&braces(r.pick(l), |k| q.word_of(k, d))), s.p(who), r))
+}
 /// What somebody says who has been asked what they make of them all: what it is that has made them think so, if they know that themselves; and
 /// then what anybody of their mind would say.
 pub(super) fn asked_of_them(s: &Society, who: Id, r: &mut Rng) -> String {
     use dealings::What::*;
     let q = View::new(s, who, PLAYER, Cog::Of, None);
     let open = q.warm < -0.12 || q.me.tie(PLAYER).is_some_and(|t| t.trust > 0.25);
-    let why = q.with.iter().filter(|d| d.other != PLAYER && !matches!(d.what, Own | Roof | Beside) && (open || d.what != Did)).map(|d| (d, cogs::because(d, &q))).find(|x| !x.1.is_empty());
+    let why = q.with.iter().filter(|d| !matches!(d.what, Own | Roof | Beside) && (open || d.what != Did)).map(|d| (d, if d.other == PLAYER && d.what != Replaced { cogs::of_you(d, &q) } else { cogs::because(d, &q) })).find(|x| !x.1.is_empty());
     let o = upper(&braces(pick(&cogs::folk(Cog::Of, &q), Some, r).unwrap_or("Hm."), |k| q.word(k)));
     match why { Some((d, l)) => format!("{} {o}", upper(&braces(r.pick(l), |k| q.word_of(k, d)))), None => o }
 }
@@ -1167,7 +1188,7 @@ pub(super) fn said_but(m: &Case, k: Cog, heard: &mut Vec<u32>, r: &mut Rng) -> S
     }
     if m.class == Class::Labor && k.chat() && m.gist().is_some_and(|g| m.now - g.spoke < HOUR) {
         // it has said its piece for this hour
-        p = Pool { v: cogs::GRUNTS.iter().map(|l| (1.0, *l)).collect() };
+        p = Pool { v: cogs::grunts(k).iter().map(|l| (1.0, *l)).collect() };
     }
     let key = |l: &str| l.bytes().fold(0x811C_9DC5u32, |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
     let l = pick(&p, |l| m.so(l).filter(|l| !heard.contains(&key(l))), r).or_else(|| pick(&p, |l| m.so(l), r)).unwrap_or_else(|| *r.pick(cogs::LAST[m.class as usize]));
@@ -1263,11 +1284,27 @@ fn own_way(t: &Topic) -> Option<(Cog, Option<Seat>)> {
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> Option<String> {
     match t {
         Topic::Droid(k, seat) => Some(said(s, a, b, *k, *seat, r)),
+        Topic::Tale(m) if s.p(a).made() && m.to == a && m.by != a && m.by != b && m.act.weigh().0 < 0.0 => Some(tells_of_itself(s, a, m, r)),
         _ if s.p(a).made() => own_way(t).map(|(k, seat)| said(s, a, b, k, seat, r)),
         // a child of the house, to theirs
         Topic::Greet | Topic::Small if s.p(b).made() && s.p(a).age(&s.clock) < 13.0 && s.p(a).age(&s.clock) >= 4.0 && lives_with(s, a, b) => Some(said(s, a, b, Cog::Child, None, r)),
         _ => None,
     }
+}
+/// What has been done to it, as it tells that itself. Who has made it fast, or taken it off what it stood on, is told as who has put it
+/// there, for as long as it is there.
+fn tells_of_itself(s: &Society, a: Id, m: &Memory, r: &mut Rng) -> String {
+    let p = s.p(a);
+    let d = p.droid.as_ref().expect("made");
+    let held = m.act == Deed::Seized && d.berth.fixed() && p.perch.as_ref().is_some_and(|q| q.by == m.by);
+    let l = *r.pick(cogs::done_to_it(d.model().class, held));
+    let o = braces(l, |k| match k {
+        "tale" => s.tell_as(m, a),
+        "since" => span(&s.clock, s.clock.t - m.when),
+        "by" => if m.by == 0 { "somebody".into() } else { s.name(m.by) },
+        _ => String::new(),
+    });
+    voice(o, p, r)
 }
 /// Are they under one roof, or is it the one that belongs to their people?
 fn lives_with(s: &Society, a: Id, it: Id) -> bool {
@@ -2452,7 +2489,9 @@ pub mod tests {
                             check(&l, &what);
                             assert!(failing(s.p(id)) > 0.03 || !twice(&l), "{what}: {l}");
                             let low = l.to_lowercase();
-                            assert!(*k == Cog::Machines || !low.contains("machine") || low.contains("service machine"), "{what}: {l}");
+                            // (there is a works that has the word over its gate)
+                            let of = |w: &str| s.p(id).droid.as_ref().expect("made").all().any(|q| q.1.model().maker.to_lowercase().contains(w));
+                            assert!(*k == Cog::Machines || !low.contains("machine") || low.contains("service machine") || of("machine"), "{what}: {l}");
                             n += 1;
                         }
                     }

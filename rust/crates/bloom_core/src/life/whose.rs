@@ -11,6 +11,7 @@
 //! it is what they are like.
 
 use super::berth::Bear;
+use super::board::Task;
 use super::clockwork::regard;
 use super::duty::Says;
 use super::live::*;
@@ -255,6 +256,10 @@ impl Society {
     /// That is theft from whoever has the papers. Whoever did it knows it, and so does whoever was there (`seen`: only those who know whose it
     /// is). Nobody else does, and whoever has the papers is among those only if they were there themselves.
     pub fn theft_of(&mut self, by: Id, it: Id, part: Option<&Limb>, at: [f32; 3], seen: &[Id]) {
+        if part.is_none() && self.has_it_fetched(by, it) {
+            // (they have been asked to. It hangs on the board)
+            return;
+        }
         let know: Vec<Id> = seen.iter().copied().filter(|w| *w != by && *w != it && *w > PLAYER && self.p(*w).alive()).collect();
         let fresh = !know.is_empty() && !know.iter().any(|w| self.blames(*w, by, it));
         let Some(m) = self.took(by, it, part) else { return };
@@ -286,6 +291,10 @@ impl Society {
         }
     }
 
+    /// Has whoever has the papers put it up that one is gone, and has that person said that they would look for it?
+    fn has_it_fetched(&self, by: Id, it: Id) -> bool {
+        by != 0 && self.notices.iter().any(|n| n.taker == by && n.task == Task::Return { who: it })
+    }
     /// It is not where it was, and whoever has the papers finds that out for themselves. Nobody has told them who it was.
     pub(super) fn finds_it_gone(&mut self, it: Id) {
         let boss = self.holder(it);
@@ -312,7 +321,8 @@ impl Society {
             let know: Vec<Id> = seen.iter().copied().filter(|w| self.knows_whose(*w, it)).collect();
             self.theft_of(by, it, None, at, &know);
         }
-        for w in seen.iter().copied().filter(|w| *w != by && *w != it && *w > PLAYER && self.p(*w).alive()) {
+        let saw: Vec<Id> = seen.iter().copied().filter(|w| *w != by && *w != it && *w > PLAYER && self.p(*w).alive()).collect();
+        for w in saw {
             let warm = regard(self, w, Some(it)).0;
             if self.p(w).made() || warm > 0.12 {
                 self.hear(w, &Memory { feel: -0.3 - 0.6 * warm.clamp(0.0, 1.0), ..m.clone() }, by);
@@ -463,6 +473,9 @@ const KEEP_IT: Lines = &["Says who?", "I found it. It's mine now.", "There's no 
 const TO_THE_WATCH: Lines = &["Right. We'll see what the watch says to that.", "I'm going for the watch. Don't you go anywhere with {him}.", "You'll hear about this. All of you saw it!"];
 /// It has come away from them.
 const COME_ON: Lines = &["There. That's it. Home.", "Come on. It's all right. I'm not angry with you.", "Good. In front of me, where I can see you."];
+/// They have had it put up on the board that it is gone, and here somebody comes with it.
+const FOUND: Lines = &["{name}! There you are! Where did you find {him}?", "Oh, you've brought {him}. You've brought {him}! I'd stopped putting the light on.", "That's {name}. That is {name}, isn't it? Bless you. Bless you, whoever you are."];
+const FOUND_IT: Lines = &["That's the one. That's the one on the board. Well, there are honest people, then.", "So it does work, putting up a sheet. Good. It's got a day's work to catch up on."];
 /// It has heard who is calling, and stays where it is.
 const STAYS: [Lines; 5] = [
     &["I HAVE BEEN ASKED ELSEWHERE. I HAVE SAID YES. PLEASE NOTE THE DATE.", "I HEARD YOU. I AM NOT COMING. I DID NOT KNOW THAT I COULD SAY THAT."],
@@ -546,6 +559,11 @@ impl Stage {
         let home = self.soc.p(g.it).droid.as_ref().is_some_and(|d| d.owner != 0);
         let fond = like > 0.25 || regard(&self.soc, me, Some(g.it)).0 > 0.40;
         let again = self.soc.blames(me, g.with, g.it);
+        if !again && made.is_none() && g.part.is_none() && self.soc.notices.iter().any(|n| (n.taker == 0 || n.taker == g.with) && n.task == Task::Return { who: g.it }) {
+            // (one does not ask whoever brings it where they have had it)
+            self.glad_of_it(a, s, &g, fond);
+            return true;
+        }
         // ---- what goes through them
         a.feel("surprise", if again { 0.3 } else { 0.7 });
         a.feel("anger", 0.30 + 0.45 * t.aggro);
@@ -605,6 +623,36 @@ impl Stage {
             (a.t, a.sub) = (0.0, 0.0);
         }
         true
+    }
+    /// There is a sheet of theirs on the board that asks for it, and here it comes behind somebody. On its own feet it goes home from here, and
+    /// whoever has brought it has done what the sheet asks for (`Society::brought_back`). A head is held out to them, or it is not (`shown`).
+    fn glad_of_it(&mut self, a: &mut Live, s: &Shade, g: &Gone, fond: bool) {
+        a.feel("surprise", 0.6);
+        a.feel("joy", if fond { 0.8 } else { 0.35 });
+        a.chat = None;
+        a.focus = Focus { at: s.eye, who: s.id, pull: 1.8, until: self.time + 4.0 };
+        let l = self.puts_it(a, if fond { FOUND } else { FOUND_IT }, g);
+        self.speak(a, g.with, l, 0.9);
+        let Some(i) = self.at.get(&g.it).copied() else { return };
+        let Some(mut b) = self.live[i].take() else { return };
+        let walks = !b.put && b.bound == Bound::Free;
+        if walks {
+            let q = self.soc.p_mut(g.it);
+            let lot = q.home.map(|h| (h.town, h.lot));
+            q.told = None;
+            q.plan.insert(0, Intent { goal: Goal::Rest, lot, who: 0, hour: -1.0, why: "it has been brought back".into(), task: 0, at: None, from: 0.0 });
+            b.focus = Focus { at: a.eye(), who: a.id, pull: 1.6, until: self.time + 2.5 };
+            self.goes_back(&mut b, g.with, Says::Back);
+        }
+        self.live[i] = Some(b);
+        if walks {
+            // (paid at the door, if this is the door; and otherwise as soon as it is at home, for whoever goes and asks for it)
+            let coins = self.soc.brought_back(g.it, g.with);
+            if g.with == PLAYER && coins > 0.5 {
+                let who = cap(&self.called(a.id).0);
+                self.toast(Tone::Gift, format!("{who} puts {coins:.0} coins into your hand."));
+            }
+        }
     }
     /// One of the lines, about that one.
     fn puts_it(&self, a: &mut Live, v: Lines, g: &Gone) -> String {
@@ -956,6 +1004,46 @@ mod tests {
         }
         assert!(st.soc.p(id).droid.as_ref().expect("made").on, "nobody has switched it on again");
         assert!(st.soc.p(id).tie(friend).is_some_and(|t| t.like > 0.1), "and it knows who that was");
+    }
+
+    /// It hangs on the board that she is gone, and somebody comes along the street with her. That is not a thief: she goes home, and nobody has to
+    /// go to the watch. If whoever has the papers saw them lead her off, it is not so.
+    #[test]
+    fn somebody_has_found_her() {
+        for thief in [false, true] {
+            let mut st = street();
+            let id = one(&mut st.soc, Class::Nandroid);
+            st.put_here(id, Vec3::new(5.0, 64.0, 6.0));
+            you_are_here(&mut st, Vec3::new(5.0, 64.0, 5.0));
+            let owner = somebody(&mut st, Vec3::new(10.0, 64.0, 7.0), &[]);
+            minded(&mut st, owner, false, true);
+            let now = st.soc.clock.t;
+            (droid(&mut st.soc, id).owner, droid(&mut st.soc, id).firm) = (owner, None);
+            (st.soc.p_mut(owner).coins, st.soc.p_mut(id).follows) = (300.0, PLAYER);
+            st.soc.p_mut(owner).tie_mut(id, now).like = 0.8;
+            st.soc.p_mut(owner).memory.clear();
+            if thief {
+                st.soc.theft_of(PLAYER, id, None, [5.0, 64.0, 5.0], &[owner]);
+            }
+            let words = st.soc.wanted_words(id);
+            st.soc.ask_for(owner, 0, Task::Return { who: id }, 12.0, words, super::super::board::How::Board, 0).expect("it hangs there");
+            if let Some(a) = st.get_mut(id) { a.react = React::Follow { who: PLAYER }; }
+            looks_at(&mut st, owner, &[id, PLAYER]);
+            assert!(beholds(&mut st, owner, id));
+            go_on(&mut st, 0.5);
+            eprintln!("thief: {thief}\n  {:?}\n  {:?}", said(&st, owner), said(&st, id));
+            assert!(!said(&st, owner).is_empty());
+            assert_eq!(st.soc.p(id).follows == 0, !thief);
+            assert_eq!(st.soc.p(owner).memory.iter().any(|m| m.act == Deed::Stole && m.by == PLAYER), thief);
+            if !thief {
+                assert!(st.soc.p(owner).word.is_none());
+                assert!(st.soc.notices.iter().all(|n| n.task != Task::Return { who: id } || n.taker == PLAYER), "nobody else is to be paid for it");
+                // and whoever has said that they would look for it may lead it off
+                let asked = st.soc.notices.iter().any(|n| n.taker == PLAYER);
+                st.soc.theft_of(PLAYER, id, None, [5.0, 64.0, 5.0], &[owner]);
+                assert_eq!(st.soc.blames(owner, PLAYER, id), !asked);
+            }
+        }
     }
 
     /// The player's own, on a chain: that is nobody's business, whatever they think of it. Somebody else's: whoever knows whose it is has

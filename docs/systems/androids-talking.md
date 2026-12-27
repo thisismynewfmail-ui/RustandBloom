@@ -71,6 +71,8 @@ what a language model that speaks for them is told. It is the sum of
 What somebody has been through with them themselves comes before any of that (`View::recalls`, out of `dealings::with`: [put into words](androids-and-people.md)): it is what they say when they are asked about them, and what they say to its
 face, thank you and sorry with it.
 
+How uneasy they make somebody is learnt apart from that, and so is what comes of living with one for years, or of having had one when one was small: [what people make of them](androids-and-people.md).
+
 So a village that has never seen one makes up its mind about all of them by what the first one does there. `regard::because` finds the thing that did it, and they say so.
 
 People who catch sight of one say something to it, or about it (`remark_on`, in their own time: [what the sight of one does](androids-and-people.md)), each people in its own way (`cogs::among`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet.
@@ -106,7 +108,8 @@ and if the day has gone by and it is not, it is broken. Both are remembered, and
 When it says no there are reasons to give (`Vouch`, `Danger`, `NoOrder`, `Return`, `Mend`), and then one may ask again. Each counts for as much as it touches this one. `Upshot::Droid(Come)` is what must then be
 done, by `Stage::come_of`, with the functions that anybody's hands use.
 
-Somebody else's, seen to walk off behind the player by whoever would know (`who_would_know`), has been stolen. Not seen, it is missed at midnight (`Society::missed`), and written up on the board; and if it was fond
+Somebody else's, seen to walk off behind the player by whoever would know (`who_would_know`), has been stolen. Not seen, it is missed at midnight (`Society::missed`), as is a head that has gone off in the
+player's bag, and written up on the board (`Task::Return`: it is paid for when it is back); and if it was fond
 of them there is a note on their door.
 
 ### On paper

@@ -805,9 +805,10 @@ mod tests {
         d.head.mend(5);
         p.refitted();
         assert_eq!(p.body.eyes(), [1.0; 2], "and there is somebody looking out of it again");
-        let goes = |c: Class| (0..200).filter(|k| { let (mut p, mut r) = one(c, 500 + k); p.hurt(Part::Chest, How::Shock, 13.0, 0.0, &mut r).blinded }).count();
+        let goes = |c: Class| (0..600).filter(|k| { let (mut p, mut r) = one(c, 500 + k); p.hurt(Part::Chest, How::Shock, 13.0, 0.0, &mut r).blinded }).count();
         let (nan, basic, labor) = (goes(Class::Nandroid), goes(Class::Basic), goes(Class::Labor));
-        assert!((8..60).contains(&nan) && basic < nan && labor <= basic, "{nan}, {basic} and {labor} of two hundred");
+        eprintln!("one touch in the back takes a lamp: {nan} of the finest, {basic} of the plain ones and {labor} loaders, of six hundred each");
+        assert!((55..135).contains(&nan) && basic < nan && labor <= basic, "{nan}, {basic} and {labor} of six hundred");
     }
 
     /// One touch of a baton, in the back: how long it has hold of each of them, whether the light goes out when it lets go, and

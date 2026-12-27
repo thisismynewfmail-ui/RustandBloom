@@ -8,6 +8,7 @@ use crate::world::BloomWorld;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::expr::Signs;
 use bloom_core::anim::links::Round;
+use bloom_core::anim::servo::Make;
 use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build;
 use bloom_core::body::skeleton::B;
@@ -116,6 +117,8 @@ pub struct Play {
     look_of: u32,
     /// whoever is between one's hands, or a piece of somebody
     pub palms: crate::palms::Palms,
+    /// what one is put together out of oneself, if one was
+    make: Option<Make>,
     /// and the piece of somebody on a rack that was last pointed at: which rack, which peg, and what it is
     peg: Option<(u32, u8, Lump)>,
     /// more of what that takes, in the bag
@@ -1506,7 +1509,9 @@ impl BloomWorld {
             }
             let p = st.soc.p(PLAYER);
             q.palms.part = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_deref().copied()).filter(|l| l.limb.soul == 0);
-            q.gait = p.body.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
+            q.gait = p.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
+            // (whoever one is by now may have been put together, and then the arms one sees of oneself are what they are)
+            q.make = p.droid.as_deref().map(|d| Make::of(d, &Boards::of(&p.genome)));
             q.item = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| (s.id, s.data)));
             q.look_of = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| s.look())).unwrap_or(0);
             q.spare = q.item.and_then(|i| class_of(i.0)).map_or(0, |c| p.bag.count(feed(c)));
@@ -1604,7 +1609,7 @@ impl BloomWorld {
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
                     mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: q.shock * 0.6, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip],
-                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, make: None, ground: &ground,
+                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
                 });
                 // nothing going on: hold what one holds where it can be seen
                 let free = q.act.is_none() && armed.is_none();
@@ -1695,7 +1700,7 @@ impl BloomWorld {
             if let Some(a) = &mut rig.anim {
                 a.update(dt, &Drive {
                     pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else if act == Act::None && bears && full_hands { Act::Behold } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: q.shock, seat, wind: Vec3::ZERO,
-                    hold: if bears { [0, !full_hands as u8] } else { [if grip == 2 { 2 } else { 0 }, grip] }, arm: armed.as_ref().filter(|_| perch.is_none()), view: None, reel: q.blow, woe: q.woe, make: None, ground: &ground,
+                    hold: if bears { [0, !full_hands as u8] } else { [if grip == 2 { 2 } else { 0 }, grip] }, arm: armed.as_ref().filter(|_| perch.is_none()), view: None, reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
                 });
                 if let Some(p) = &perch {
                     p.hold(a);
@@ -1764,7 +1769,7 @@ impl BloomWorld {
                 let eye = a.shape.h / 32.0 * 0.90;
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: Some(Vec3::new(q.glance.0 * 1.6, eye + q.glance.1, -2.2)), mood: q.mood, signs: q.signs, talk: 0.0,
-                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: None, ground: &flat,
+                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: q.make.as_ref(), ground: &flat,
                 });
                 // from the crown of the hat to the waist, and how far to one side the face is
                 out.set("bust", Vector2::new(top, a.shape.torso(10.5).y / 32.0));
