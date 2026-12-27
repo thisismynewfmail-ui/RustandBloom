@@ -18,7 +18,8 @@ something. What a place can build is what its people know how to draw and what i
 **The council** (`Society::deliberate`). A few places an evening put their heads together, never all at once. `wants` lists
 everything this people builds and weighs `MINDS` things about each: whether a place this size ought to have one, beds,
 what people went looking for and did not find (`lack`), prices, idle hands, fear, what the explorers found. The first network
-(`council`) turns that into how much it is wanted; `reason` says why in words, and the words stay with the building for good.
+(`council`) turns that into how much it is wanted; `reason` says why in words, and the words stay with the building for good. With a [language
+model](language-model.md) in charge the place is asked first, sleeps on it for an hour, and what is said leans on the scale.
 
 **The ground.** A plot that was set aside for such a thing is used first. Otherwise `growth::drafts` looks for a handful of
 places, along the streets there are or along a lane that nobody has worn yet, which feels its way round the hills

@@ -460,12 +460,12 @@ impl<'a> Desk<'a> {
             let p = self.page(Paper::Letter, "Old papers, tied with a bootlace", format!("Receipts, a lock of hair, a bill for a coat. And this:\n\n{}", k.clue));
             return self.clued(p, k);
         }
-        let ((a, given, _, died), (b, ..)) = (self.ancestor(), self.ancestor());
+        let ((a, given, _, died), (b, to, ..)) = (self.ancestor(), self.ancestor());
         let year = died - self.r.int(1, 16) as i64;
         let (near, day) = (self.near().1, self.weekday());
         let e = { let h = &self.s.land.history; let v: Vec<&crate::civ::history::Event> = h.events.iter().filter(|e| e.cultures.contains(&self.c) && (year - 12..=year).contains(&e.year)).collect(); (!v.is_empty()).then(|| v[self.r.below(v.len())].text.trim_end_matches('.').to_string()) };
         let mut v = vec![format!("{}, {day}, {}", self.here(), year)];
-        let d = self.say(inkwell::dear(self.c), &[("to", b.split(' ').next().unwrap_or("cousin")), ("season", "spring")]);
+        let d = self.say(inkwell::dear(self.c), &[("to", &to), ("season", "spring")]);
         v.push(d.trim_end_matches('.').to_string());
         v.push(self.say(inkwell::OPENING, &[("weekday", day), ("season", "spring"), ("place", &near)]));
         if let Some(e) = e {
@@ -567,7 +567,11 @@ impl<'a> Desk<'a> {
         // history, lives, a tale, cookery, a manual, a creed, the year, travels, proverbs, debts, the count
         let w = [1.5, 1.0, 1.4, 0.8, if work && !shop { 3.0 } else { 0.9 }, if holy { 4.0 } else { 0.5 }, if holy { 2.0 } else { 0.6 }, 1.0, 0.5, 0.9, 0.35];
         let g = self.r.weighted(&w);
-        let (by, author, year) = self.author();
+        let (by, author, mut year) = self.author();
+        if matches!(g, 0 | 1 | 9 | 10) {
+            // whoever writes about what has happened writes after it has
+            year = NOW - self.r.int(0, 8) as i64;
+        }
         let here = self.here().to_string();
         let preface = self.say(inkwell::PREFACE, &[("author", &author), ("place", &here), ("year", &year.to_string())]);
         let people = PEOPLES[self.c as usize].trim_start_matches("the ").to_string();

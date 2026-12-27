@@ -2,8 +2,10 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
+## From the front door, with a language model that tells the past (`tools/stand_in.py` will do), in any of its moods:
+##   godot --headless --path godot -- title drill mind=http://127.0.0.1:5080/v1 [mood=refuse] [hush]
 ## Ends with "drilled: 0 failed", or says what did.
 
 var game: Node
@@ -13,12 +15,17 @@ var bad := 0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Prefs.quiet = true
+	if game.args.has("title"):
+		await _door()
+		print("drilled: %d failed" % bad)
+		get_tree().quit(1 if bad > 0 else 0)
+		return
 	if not await _until(func(): return game.playing, 150.0):
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "keep": _keep, "air": _air}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "keep": _keep, "air": _air, "papers": _papers}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -57,6 +64,140 @@ func _air() -> void:
 	await _wait(1.0)
 	_check("and the eye bears all of it (%s)" % w.sky.eye(), w.sky.eye().y > 0.5 and w.sky.eye().y < 1.7)
 	w.free_weather()
+
+
+## In at the front door, with "Language model writes the lore" pressed, and out into a finished world: whatever whoever tells the
+## past makes of it. Leaving off half-way comes first.
+func _door() -> void:
+	var t: Screen = game.screen
+	if not _check("the front door opens", t != null and String(t.name) == "title"):
+		return
+	var mood: String = game.args.get("mood", "good")
+	Prefs.v["llm_url"] = game.args.get("mind", "http://127.0.0.1:9/v1")
+	Prefs.v["llm_key"] = ""
+	await _wait(0.4)
+	t.page = "new"
+	await _wait(0.3)
+	if not t.o["lore"]:
+		_push("lore")
+	await _wait(0.3)
+	_check("the storyteller is wanted", t.o["lore"])
+	_check("and one is told whether there is one (%s)" % t.signal_, await _until(func(): return t.signal_ not in ["", "..."], 15.0) and t.signal_.ends_with("listening.") == (mood != "refuse"))
+	print("        ", t.signal_)
+	t.o["seed"] = int(game.args.get("seed", "5"))
+	t.o["name"] = "Drill"
+	# ---- begun, and thought better of
+	_push("go")
+	_check("a world is begun", await _until(func(): return t.making and game.world != null, 3.0))
+	await _wait(1.5)
+	_push("leave")
+	_check("one can leave off", await _until(func(): return not t.making and game.world == null, 3.0) and t.page == "new")
+	await _wait(1.0)
+	# ---- and this time to the end
+	var begun := Time.get_ticks_msec()
+	_push("go")
+	await _wait(0.3)
+	if mood != "refuse":
+		_check("the panel says that somebody is being listened to", await _until(func(): return t.listening or game.playing, 90.0) and t.listening)
+	if game.args.has("hush") or mood in ["slow", "mute"]:
+		await _wait(2.0)
+		_check("one need not hear them out", t._hot.any(func(h): return h[1] == "hush"))
+		_push("hush")
+		_check("and it goes on at once", await _until(func(): return not t.listening, 8.0))
+	if not _check("the world opens all the same", await _until(func(): return game.playing, 240.0)):
+		print("        ", game.world.trouble() if game.world else "")
+		return
+	await _wait(1.0)
+	var n: int = game.world.woven()
+	print("         %d entries of the past were let in, %.0f s in all" % [n, (Time.get_ticks_msec() - begun) / 1000.0])
+	print("        ", game.world.trouble())
+	_check("what was told is in it" if mood in ["good", "malformed"] else "and nothing is in it that does not belong there", n > 20 if mood == "good" else (n > 0 if mood == "malformed" else n == 0))
+	# whoever told it: every place has something to say for itself
+	var dumb := 0
+	var his := 0
+	var v: Array = game.world.places()
+	for p in v:
+		if p["culture"] > 8 or p.get("hidden", false):
+			continue
+		var s: Dictionary = game.world.place_story(p["id"])
+		if s["began"].is_empty() and not p["gone"]:
+			dumb += 1
+		if ("".join(s["souls"]) + "".join(s["began"]) + "".join(s["bonds"])).contains("Nobody has found the door") or "".join(s["began"]).contains("The goat would not"):
+			his += 1
+	_check("every place says how it began (%d of %d do not)" % [dumb, v.size()], v.size() > 60 and dumb * 20 < v.size())
+	_check("and the storyteller is heard on the map (%d places)" % his, his > 8 if mood == "good" else true)
+
+
+## Books, boards, walls and letters: they open, there is something on them, and it is still there the next time.
+func _papers() -> void:
+	var w: BloomWorld = game.world
+	var words := func() -> String: return game.screen.text if game.screen and String(game.screen.name).begins_with("pages") else ""
+	# ---- a book, in the hand
+	await _hold_up("book")
+	game.player.pitch = 0.9
+	await _wait(0.3)
+	await _press("alt")
+	_check("a book opens in the hand", await _until(func(): return words.call().length() > 120, 9.0))
+	var first: String = words.call()
+	await _wait(0.5)
+	_push("done")
+	_check("and is put away", await _until(func(): return game.screen == null, 2.0))
+	await _press("alt")
+	_check("it says the same again", await _until(func(): return words.call() == first, 3.0))
+	_push("done")
+	await _until(func(): return game.screen == null, 2.0)
+	# ---- the board, and a letter for whoever is standing there
+	var id: int = w.show_letter()
+	_check("somebody has written to one", id > 0)
+	game.open("pages", {"page": "board"})
+	await _wait(0.5)
+	var d: Dictionary = w.board()
+	_check("it hangs at the board (%d for you, %d for everybody)" % [d["letters"].size(), d["pinned"].size()], d["letters"].size() > 0)
+	_push("l%d" % id)
+	_check("and opens", await _until(func(): return words.call().length() > 60 and game.screen.page == "book", 3.0))
+	print("         ", words.call().replace("\n", " / ").left(170))
+	_push("done")
+	_check("under it is the board again", await _until(func(): return game.screen and game.screen.page == "board", 2.0))
+	_check("the letter is in the bag", w.me().get("belt", []).any(func(s): return s is Dictionary and s["name"].contains("letter")) or w.has_letter(id))
+	game.shut(game.screen)
+	await _wait(0.4)
+	# ---- what hangs on the walls hereabouts
+	if not _check("something hangs on the walls", await _until(func(): return w.papers().size() > 0, 25.0)):
+		return
+	await _wait(4.0)
+	var all: Array = w.papers()
+	var sorts := {}
+	for p in all:
+		sorts[p["name"]] = sorts.get(p["name"], 0) + 1
+	print("         ", sorts)
+	_check("each of it says something", all.all(func(p): return String(p["text"]).length() > 3 or p["name"] == "travelling trunk"))
+	var read := 0
+	for sort in sorts:
+		for p in all.filter(func(q): return q["name"] == sort).slice(0, 3):
+			if sort == "travelling trunk":
+				continue
+			# stand in front of it, and look at it
+			var out := Vector3(-sin(p["yaw"]), 0, -cos(p["yaw"]))
+			w.player_at(p["at"] + out * 1.3 - Vector3(0, 1.3, 0))
+			await _wait(0.4)
+			game.player.look_at_point(p["at"] + Vector3(0, 0.18, 0))
+			await _wait(0.3)
+			if _at() != sort and not await _sight(sort):
+				continue
+			await _press("use")
+			var ok := await _until(func(): return words.call().length() > 3, 9.0)
+			_check("%s can be read: %s" % [sort, words.call().replace("\n", " / ").left(110)], ok)
+			_push("done")
+			await _until(func(): return game.screen == null, 2.0)
+			read += 1
+			break
+	_check("one can read what hangs there (%d sorts of %d)" % [read, sorts.size()], read > 0)
+	# ---- and with somebody to ask, the words are their own
+	if game.args.has("mind"):
+		_check("the model has been asked to write", await _until(func(): return w.papers().any(func(p): return p["told"]) or w.mind_state()["log"].any(func(l): return l["what"].contains("writ")), 30.0))
+		for l in w.mind_state()["log"].slice(0, 6):
+			print("          ", l["what"], ": ", String(l["came"]).left(120))
+
 
 
 ## The map, and everything on it that can be pressed; and then there and back again.

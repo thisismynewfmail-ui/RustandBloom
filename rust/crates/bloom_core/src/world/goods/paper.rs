@@ -116,7 +116,7 @@ pub fn ledger(m: &mut M, s: &Look, f: f32) {
 /// A card with what goes in, and a thumb of flour on it.
 pub fn recipe_card(m: &mut M, s: &Look, _: f32) {
     m.r(0.0, 0.2, 0.0, 6.4, 0.3, 4.4, [0.0, 7.0, 0.0], "paper", W);
-    m.r(-1.9, 0.42, -1.2, 1.7, 0.14, 1.2, [0.0, 24.0, 0.0], "plaster_white", hx(0xF4F0E8));
+    m.r(-1.9, 0.42, -1.2, 1.7, 0.14, 1.2, [0.0, 24.0, 0.0], "wax", hx(0xF4F0E8));
     m.r(1.8, 0.42, 1.1, 1.3, 0.14, 1.3, [0.0, 40.0, 0.0], "leather", if s.h(1) > 0.5 { hx(0x7A3A24) } else { hx(0xB08A3A) });
 }
 

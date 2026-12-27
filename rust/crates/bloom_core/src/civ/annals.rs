@@ -243,7 +243,15 @@ pub fn reckon(h: &mut History, map: &Map) {
         if p.kind == Kind::Outpost {
             let l = alone(&p.purpose);
             let l = t.worn.pick(1000 + hash(7, &[p.purpose.len() as i64, p.purpose.bytes().map(|b| b as i64).sum()]) as u32 % 900, l, &mut t.r);
-            v.push(sentence(&mut t.r, l, &slots));
+            // (two lonely places beside one town may have come to the same thing, but not in the same words)
+            let mut told = sentence(&mut t.r, l, &slots);
+            for _ in 0..6 {
+                if !h.lore.foundings.iter().any(|f| f.1 == told) {
+                    break;
+                }
+                told = sentence(&mut t.r, alone(&p.purpose), &slots);
+            }
+            v.push(told);
         } else {
             let first = if p.parent.is_some() { BEGUN } else { SEAT };
             let l = t.worn.pick(if p.parent.is_some() { 1 } else { 2 }, first, &mut t.r);
@@ -272,7 +280,7 @@ pub fn reckon(h: &mut History, map: &Map) {
                     break;
                 }
                 let o = &places[others[t.r.below(others.len())] as usize];
-                if let Some(b) = tie(h, &mut t, p, o, &of, &silent) {
+                if let Some(b) = tie(h, &mut t, p, o, &of, &silent).filter(|b| !h.lore.bonds.iter().any(|x| x.text == b.text)) {
                     h.lore.bonds.push(b);
                 }
             }
@@ -550,8 +558,8 @@ mod tests {
         let mut texts: Vec<&String> = l.foundings.iter().map(|f| &f.1).chain(l.bonds.iter().map(|b| &b.text)).chain(l.souls.iter().map(|b| &b.text)).collect();
         let all = texts.len();
         texts.sort();
-        texts.dedup();
-        assert_eq!(texts.len(), all, "told twice");
+        let twice: Vec<&&String> = texts.windows(2).filter(|w| w[0] == w[1]).map(|w| &w[0]).collect();
+        assert!(twice.is_empty(), "of {all}, told twice: {twice:?}");
         for t in own.iter().step_by(own.len() / 4) {
             eprintln!("\n{} ({:?}, {}):\n  {}", t.name, t.kind, PEOPLES[t.culture as usize], l.founding(t.id).unwrap_or(""));
             l.bonds_of(t.id).for_each(|b| eprintln!("  {}: {}", b.knot.text(), b.text));

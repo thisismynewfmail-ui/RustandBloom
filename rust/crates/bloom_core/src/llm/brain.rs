@@ -889,11 +889,18 @@ pub(crate) mod tests {
             assert_eq!(fit(&v, &Dial { context, ..Default::default() }, &kit), v);
             if context == 16384 {
                 eprintln!("{sys}");
-                for x in ["You have on", "People in your life", "Prices:", "a door in a hill", "What is told of", "That is", "What has passed between", "What you remember", "They have on"] {
+                for x in ["You have on", "People in your life", "Your family", "Prices:", "a door in a hill", "What is told of", "What has passed between", "What you remember"] {
                     assert!(sys.contains(x), "nothing about: {x}");
                 }
             }
         }
+        // and everybody knows which street their own door is on
+        let land = st.soc.land.clone();
+        let t = &land.towns[ti];
+        let v: Vec<Option<String>> = t.lots.iter().filter(|l| l.plot == 0).map(|l| prompt::address(t, l.entry[0] as f32, l.entry[2] as f32)).collect();
+        let (all, both) = (v.iter().flatten().count(), v.iter().flatten().filter(|a| a.contains(", in ")).count());
+        eprintln!("of {} doors {all} are somewhere with a name, and {both} on a street that has one: {:?}", v.len(), v.iter().flatten().filter(|a| a.contains(", in ")).step_by(both / 3 + 1).collect::<Vec<_>>());
+        assert!(all * 10 > v.len() * 9 && both > 10);
         // something that was never measured is cut where it hurts least
         let long = Turn::new(Who::System, format!("You are Ada. {} Stay in character always.", "And so on. ".repeat(3000)));
         let v = fit(&[long], &Dial { context: 2048, ..Default::default() }, &[]);

@@ -78,7 +78,9 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
 | `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |
-| `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |
+| `civ/annals.rs`, `civ/telling.rs`, `civ/creed.rs`, `civ/phrase.rs` | what is remembered of those six centuries, and by whom | [what is remembered](systems/lore.md) |
+| `life/pen.rs`, `life/inkwell.rs`, `life/post.rs`, `life/papers.rs` | everything that can be read, who wrote it and why; letters; what hangs on walls | [whatever is written](systems/written-things.md) |
+| `llm/`, `life/advice.rs` | a language model as somebody's voice, or their whole mind; and as a word in the ear of whoever has to decide | [the language model](systems/language-model.md) |
 | `save.rs`, `ledger.rs` | a world as a folder; what must never be renumbered | [saves](SAVES.md) |
 
 To add to any of it, read [EXTENDING](EXTENDING.md) first. To check it, [TESTING](TESTING.md).

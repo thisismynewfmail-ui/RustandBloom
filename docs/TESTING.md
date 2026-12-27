@@ -75,7 +75,8 @@ seconds pass before the picture. `folk=10 near=0` puts somebody in front of the 
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
-A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`, `air`).
+A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`, `air`, `papers`).
+Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md).
 
 ## Budgets
 

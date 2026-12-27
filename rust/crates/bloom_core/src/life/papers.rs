@@ -50,7 +50,7 @@ fn number(n: u32) -> u32 {
 /// How much of a wall in such a quarter is papered, and how much of it is scratched.
 fn habits(q: Option<Quarter>) -> (f32, f32) {
     match q {
-        Some(Quarter::Heart) => (0.34, 0.08),
+        Some(Quarter::Heart) => (0.34, 0.12),
         Some(Quarter::Market) => (0.46, 0.14),
         Some(Quarter::Night) => (0.50, 0.36),
         Some(Quarter::Slum) => (0.20, 0.50),
@@ -63,7 +63,7 @@ fn habits(q: Option<Quarter>) -> (f32, f32) {
         Some(Quarter::Villas) => (0.03, 0.02),
         Some(Quarter::Edge) => (0.08, 0.10),
         Some(Quarter::Homes) => (0.13, 0.12),
-        None => (0.14, 0.10),
+        None => (0.14, 0.14),
     }
 }
 
@@ -136,7 +136,7 @@ impl Stage {
                     if let (Some(u), Some(f)) = (self.papers.get_mut(&card), self.soc.lots.get(&key)) {
                         // (it is turned round when the shop is shut)
                         let (a, b) = f.open;
-                        u.label = format!("{}\n{}", if open { "OPEN" } else { "SHUT" }, if b - a >= 23.5 { "day and night".to_string() } else { format!("{:.0} to {:.0}", a.rem_euclid(24.0), if b == 24.0 { 24.0 } else { b.rem_euclid(24.0) }) });
+                        u.label = format!("{}\n{}", if open { "OPEN" } else { "SHUT" }, if b - a >= 23.5 { "day and night".to_string() } else { format!("{} to {}", hour_of(a), hour_of(b)) });
                     }
                     // whoever ought to be behind the counter, and is not
                     let there = self.soc.present(key).any(|i| self.soc.lots[&key].staff.contains(&i) || i == owner);
@@ -211,8 +211,10 @@ impl Stage {
         let along = (-out.1, out.0);
         let [ex, ey, ez] = l.entry;
         let get = |x: i32, y: i32, z: i32| self.store.get(x, y, z);
+        // (each sort of thing has its own place beside a door; where there is little wall, whatever is left)
         let mut left = nth;
-        for k in [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7] {
+        let mut last = None;
+        for k in (1..=10).flat_map(|k| [k, -k]) {
             for j in -1..4 {
                 let (x, z) = (ex + along.0 * k - out.0 * j, ez + along.1 * k - out.1 * j);
                 let Some(here) = get(x, ey + 1, z) else { break };
@@ -230,15 +232,16 @@ impl Stage {
                 let at = Vec3::new(x as f32 + 0.5 - out.0 as f32 * off, ey as f32 + mid - size[1] * 0.5, z as f32 + 0.5 - out.1 as f32 * off);
                 let free = here == AIR && high && self.find_prop(at + Vec3::Y * 0.3, 0.62, |q| q.def().size[1] > 30.0 || q.def().tags.contains(&"onwall")).is_none();
                 if free {
+                    last = Some((at, l.stand.yaw(0.0)));
                     if left == 0 {
-                        return Some((at, l.stand.yaw(0.0)));
+                        return last;
                     }
                     left -= 1;
                 }
                 break;
             }
         }
-        None
+        last
     }
 
     /// Put it there, without its being anybody's work.
@@ -435,6 +438,11 @@ impl Stage {
     }
 }
 
+/// 8, 18.30, 24.
+fn hour_of(h: f32) -> String {
+    let h = if h > 24.0 { h - 24.0 } else { h };
+    if h.fract() > 0.2 && h.fract() < 0.8 { format!("{}.30", h as i32) } else { format!("{:.0}", h) }
+}
 fn close(l: &Lot, me: Vec3) -> bool {
     (l.entry[0] as f32 - me.x).hypot(l.entry[2] as f32 - me.z) < NEAR
 }
@@ -463,8 +471,8 @@ mod tests {
         let (cx, cz) = (q.x >> 5, q.z >> 5);
         let store = Arc::new(Store::default());
         let gen = Generator { map: s.land.map.clone(), over: Some(s.land.clone()) };
-        for x in cx - 2..=cx + 2 {
-            for z in cz - 2..=cz + 2 {
+        for x in cx - 3..=cx + 3 {
+            for z in cz - 3..=cz + 3 {
                 store.insert(gen.column(x, z));
             }
         }
@@ -490,7 +498,7 @@ mod tests {
         }
         // and round the block, looking at the walls
         let mut all = std::collections::BTreeMap::new();
-        for (dx, dz) in [(40.0, 0.0), (40.0, 40.0), (0.0, 40.0), (-40.0, 40.0), (-40.0, 0.0), (-40.0, -40.0), (0.0, -40.0), (0.0, 0.0)] {
+        for (dx, dz) in [(52.0, 0.0), (52.0, 52.0), (0.0, 52.0), (-52.0, 52.0), (-52.0, 0.0), (-52.0, -52.0), (0.0, -52.0), (0.0, 0.0)] {
             st.you.pos = Vec3::new(me.x + dx, me.y, me.z + dz);
             for _ in 0..25 {
                 st.put_up_papers(2.0);
@@ -520,12 +528,14 @@ mod tests {
             eprintln!("  [{}] {}", u.label, u.page.text.replace('\n', " / "));
         }
         assert!(sorts.len() >= 5 && all.len() > 25, "{sorts:?}");
+        assert!(all.values().filter(|u| u.q.kind == p::SCRAWL).count() >= 2, "{sorts:?}");
         // the letter can be read, taken, and does not grow back
         let u = st.papers.values().find(|u| u.q.seed == LEAF + id).expect("the letter is on the door").clone();
         assert!(u.page.text.contains("in no hurry") && st.written_on(&u.q).text == u.page.text);
         let (cx, cz) = (u.q.pos[0] as i32 >> 5, u.q.pos[2] as i32 >> 5);
         let took = st.lift(u.q.id, cx, cz).expect("it comes off");
-        let s = st.bagged(&took);
+        let mut s = st.bagged(&took);
+        st.bind_text(&mut s, &took);
         assert!(s.text.as_ref().is_some_and(|t| t.contains("in no hurry")));
         st.put_up_papers(2.0);
         st.put_up_papers(2.0);
