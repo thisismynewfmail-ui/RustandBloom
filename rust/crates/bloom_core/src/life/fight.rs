@@ -558,7 +558,8 @@ impl Stage {
             .near(at, reach + 1.2)
             .filter(|q| q.id != by)
             .filter_map(|q| {
-                let d = q.pos - at;
+                // (a head in a lamp is over there and up there, whatever stands under it)
+                let d = if q.head { Vec3::new(q.eye.x, if q.kept { q.eye.y - 1.0 } else { q.pos.y }, q.eye.z) } else { q.pos } - at;
                 let far = Vec3::new(d.x, 0.0, d.z).length() - q.wide;
                 let ahead = Vec3::new(d.x, 0.0, d.z).normalize_or(dir).dot(dir);
                 (far < reach && d.y.abs() < 2.0 && ahead > if q.id == foe { 0.3 } else { 0.72 }).then_some((far - if q.id == foe { 10.0 } else { 0.0 }, *q))
@@ -699,7 +700,7 @@ impl Stage {
         let Some(s) = self.shade(who).copied() else { return };
         let mut r = self.rng.fork("wound");
         let part = part_at(h, side, turn, &mut r);
-        let at = s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2;
+        let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2 };
         let mut k = k;
         // caught on what they were holding up
         if arm.reach < 4.5 && !arm.flies && turn != turn.clamp(0.28, 0.72) && s.arm.is_some_and(|g| g.what == Do::Block) && r.chance(0.8) {
@@ -781,6 +782,10 @@ impl Stage {
             let n = self.blow.map_or(0, |r| r.n) + 1;
             self.blow = Some(Reel { part, how: arm.how, force, t: 0.0, dir, n, at: self.soc.p(PLAYER).body.place(part) });
             self.events.push(Event::Hurt { part, force: b.depth, how: arm.how });
+            if b.downed || b.killed || b.depth > 0.5 || matches!(part.region(), 2 | 3) && b.depth > 0.15 {
+                // (nobody holds on to anybody else through that)
+                self.lets_fall(PLAYER, dir * 1.8 + Vec3::Y);
+            }
             if b.killed {
                 self.soc.die(PLAYER, "violence", by);
                 self.events.push(Event::Died { who });
@@ -806,7 +811,9 @@ impl Stage {
         let ph = self.soc.p_mut(a.id).pheno();
         let t = &ph.temper;
         let how = arm.how;
-        self.dismount(a);
+        if a.lay.is_none() {
+            self.dismount(a);
+        }
         a.chat = None;
         let n = a.reel.map_or(0, |r| r.n) + 1;
         a.reel = Some(Reel { part, how, force, t: 0.0, dir, n, at: self.soc.p(a.id).body.place(part) });
@@ -829,6 +836,9 @@ impl Stage {
         let shove = match how { How::Force | How::Blast => 5.5, How::Heavy | How::Shot | How::Crush => 3.4, How::Shock => 0.7, How::Whip => 0.9, _ => 2.2 } * if arm.has(Trick::Knock) { 1.7 } else { 1.0 };
         a.vel += dir * (0.8 + shove * b.depth.min(1.0));
         a.halt();
+        if a.lay.is_some() {
+            self.jarred(a, by, how, b.depth);
+        }
         a.daze = a.daze.max(stunned(how, part, b) * (1.2 - 0.4 * t.self_control));
         // an arm that will not do as it is told lets go of what is in it
         let main = if a.wield.left { 0 } else { 1 };
@@ -836,6 +846,11 @@ impl Stage {
         if a.wield.piece.is_some() && (b.numbed == Some(main) || hurt_arm && a.rng.chance(0.15 + force) || how == How::Shock && !part.is_limb() || b.downed || b.killed) {
             let v = dir * 1.6 + Vec3::new(a.rng.range(-1.0, 1.0), 1.4, a.rng.range(-1.0, 1.0));
             self.drop_arm(a, v);
+        }
+        // and whoever has somebody in their hands has nobody in them now
+        if b.downed || b.killed || matches!(part.region(), 2 | 3) || a.rng.chance(0.3 + force) {
+            let v = dir * 1.4 + Vec3::new(a.rng.range(-0.8, 0.8), 0.8, a.rng.range(-0.8, 0.8));
+            self.lets_fall(a.id, v);
         }
         // a leg folds up
         if b.numbed.is_some_and(|l| l >= 2) {
@@ -857,7 +872,11 @@ impl Stage {
         } else {
             React::Flee { from: a.pos - dir * 2.0, t: 12.0 }
         };
-        if was && !b.killed && a.say.is_none() {
+        if a.lay.is_some() {
+            if was && !b.killed && a.say.is_none() {
+                self.cries(a, super::plaint::Cue::Struck, by, 0.9);
+            }
+        } else if was && !b.killed && a.say.is_none() {
             let again = self.soc.p(a.id).lore.dread.iter().any(|d| d.how == how && d.times > 1);
             let t = if again && a.rng.chance(0.5) { Topic::Arms(Say::Again, arm.piece.map_or(String::new(), |p| p.class.name().into())) } else { Topic::Pain };
             self.utter(a, by, &t);
@@ -872,6 +891,10 @@ impl Stage {
         let by = if super::beast::is_beast(by) { 0 } else { by };
         let seen = self.onlookers(&[by, who]);
         self.unleash(who, false);
+        for h in self.soc.borne_by(who) {
+            // (whoever they had with them is on the ground beside them)
+            self.drops(who, h, Vec3::Y * 0.4);
+        }
         self.soc.live.remove(&who);
         self.soc.die_before(who, how, by, &seen);
         for w in seen {
@@ -886,6 +909,10 @@ impl Stage {
         if let Some(a) = self.get_mut(who) {
             a.react = React::Down { t: 1e9 };
             a.plan.clear();
+        }
+        if self.soc.p(who).prone() {
+            // (for a while it is still somebody who has just died, and then it is what is left of them)
+            self.heads.gone.insert(who, self.time + 14.0);
         }
         self.events.push(Event::Died { who });
     }
@@ -996,6 +1023,12 @@ pub fn butt(a: &Arm) -> Arm {
 pub fn hull(s: &Shade) -> (Vec3, Vec3) {
     use crate::anim::Stance;
     let r = s.wide;
+    if s.head {
+        // (as large as it is, and where it is: nobody means the shelf below it)
+        let mid = if s.kept { s.eye - dir_of(s.yaw) * 0.13 } else { Vec3::new(s.pos.x, s.eye.y, s.pos.z) };
+        let low = if s.kept { mid.y - if r > 0.2 { 0.62 } else { 0.21 } } else { s.pos.y };
+        return (Vec3::new(mid.x - r, low, mid.z - r), Vec3::new(mid.x + r, (mid.y + 0.22).max(low + 0.2), mid.z + r));
+    }
     match s.stance {
         Stance::Lie | Stance::Side | Stance::Down => (s.pos - Vec3::new(0.75, 0.0, 0.75), s.pos + Vec3::new(0.75, 0.6 + (s.eye.y - s.pos.y).max(0.0) * 0.6, 0.75)),
         _ => (s.pos - Vec3::new(r, 0.0, r), Vec3::new(s.pos.x + r, s.eye.y + 0.16, s.pos.z + r)),

@@ -62,6 +62,8 @@ pub enum Step {
     Goad { id: Id, slot: usize },
     /// get somebody out of wherever they are shut in
     Rescue { who: Id },
+    /// do something with somebody who is only a head: pick them up, take them somewhere (`berth`)
+    Bear { who: Id, what: super::berth::Bear },
     /// what is felt, done with the whole body
     Show { act: Act, stance: Stance, secs: f32 },
     /// use a thing that stands here, as one uses such things (`pastime`)
@@ -101,7 +103,7 @@ pub enum Step {
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Bear { .. })
     }
 }
 
@@ -361,6 +363,8 @@ pub struct Live {
     /// and how it lies there, if it is only a head, or a head on a trunk: the space of its head (the end of the neck at
     /// nought, metres) in the world
     pub lie: Option<glam::Affine3A>,
+    /// what there is to it, for whoever lies there like that: how heavy, how round, and where it is off to (`berth`)
+    pub lay: Option<Box<super::berth::Lay>>,
 }
 
 /// How someone is held.
@@ -469,9 +473,14 @@ impl Live {
             quick: 1.0,
             put: false,
             lie: None,
+            lay: None,
         }
     }
     pub fn eye(&self) -> Vec3 {
+        if let Some(l) = &self.lay {
+            // (wherever the face has got to)
+            return l.eye();
+        }
         let h = match self.stance {
             Stance::Sit => self.seat + self.tall * 0.44,
             Stance::Floor => self.tall * 0.44,

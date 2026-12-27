@@ -193,6 +193,16 @@ pub struct Shade {
     pub wide: f32,
     /// a weapon, where everybody can see it
     pub arm: Option<Glimpse>,
+    /// only a head, or a head on a trunk (`berth`): where one stands to talk to it is `pos`, and that may be well below it
+    pub head: bool,
+    /// and it is in something, or in somebody's hands: it is in nobody's way
+    pub kept: bool,
+}
+impl Shade {
+    /// The middle of whoever it is, for whatever comes from somewhere else.
+    pub fn middle(&self, up: f32) -> Vec3 {
+        if self.head { self.eye } else { self.pos + Vec3::Y * self.tall * up }
+    }
 }
 /// What anybody can see of a weapon in somebody's hands.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -321,6 +331,8 @@ pub struct Stage {
     pub(super) asked: FxHashMap<(Id, Id), u8>,
     /// who has a light on (`lamps`)
     pub(super) lamps: super::lamps::Lamps,
+    /// whoever has to be carried, and whoever sits in a lamp (`berth`, `attended`)
+    pub(super) heads: super::berth::Minding,
     /// what the player has on, and how it sits (`attire`)
     pub yours: super::attire::Dress,
     pub(super) raid_t: f32,
@@ -505,6 +517,7 @@ impl Stage {
             ushered: FxHashMap::default(),
             asked: FxHashMap::default(),
             lamps: Default::default(),
+            heads: Default::default(),
             yours: Default::default(),
             raid_t: 30.0,
             news_t: 3.0,
@@ -606,6 +619,8 @@ impl Stage {
         self.fly(dt);
         self.bodies(dt);
         self.loose(dt);
+        self.strewn(dt);
+        self.mind_heads(dt);
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
@@ -655,6 +670,7 @@ impl Stage {
         }
         self.fly(dt);
         self.bodies(dt);
+        self.strewn(dt);
     }
     #[cfg(test)]
     pub(super) fn glance_for_test(&mut self) {
@@ -702,13 +718,15 @@ impl Stage {
         self.grid.clear();
         for a in self.live.iter().flatten() {
             let q = self.soc.p(a.id);
+            let lay = a.lay.as_deref();
             self.shades.push(Shade {
                 id: a.id,
-                pos: a.pos,
+                // (whoever wants to speak to somebody in a lamp comes and stands under it)
+                pos: lay.map_or(a.pos, |l| l.stood_before(a.pos)),
                 vel: if self.frozen { Vec3::ZERO } else { a.vel },
                 yaw: a.yaw,
                 eye: a.eye(),
-                tall: a.tall,
+                tall: lay.map_or(a.tall, |l| l.top() - l.stood_before(a.pos).y),
                 stance: a.stance,
                 drawn: a.drawn,
                 // (whoever goes on their belly because they have to is not hiding from anybody)
@@ -722,6 +740,8 @@ impl Stage {
                 lit: a.lit,
                 kind: Being::Person,
                 wide: if q.made() { a.bulk.r + 0.07 } else { 0.27 },
+                head: lay.is_some(),
+                kept: lay.is_some_and(|l| l.kept()),
                 arm: a.wield.piece.map(|piece| Glimpse { piece, what: a.wield.what, dir: a.wield.at.map_or(dir_of(a.yaw), |t| (t - a.eye()).normalize_or(dir_of(a.yaw))), charge: a.wield.charge }),
             });
         }
@@ -747,6 +767,8 @@ impl Stage {
                 lit: if self.hidden() { 0.0 } else { y.lit },
                 kind: Being::You,
                 wide: 0.27,
+                head: false,
+                kept: false,
                 arm: y.arm.map(|g| Glimpse { piece: g.piece, what: g.what, dir: y.look, charge: g.charge }),
             });
         }
@@ -811,7 +833,7 @@ impl Stage {
             reel: a.reel,
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
             lie: a.lie,
-            make: q.droid.as_ref().map(|d| crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome))),
+            make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
         }
     }
 
@@ -858,6 +880,15 @@ impl Stage {
                 }
             }
         }
+        // whoever has to be carried may have been carried anywhere
+        for id in self.soc.strays() {
+            if !self.at.contains_key(&id) && !self.soc.live.contains(&id) && v.iter().all(|x| x.1 != id) {
+                let w = self.soc.whereabouts(id);
+                if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                    v.push((0.0, id));
+                }
+            }
+        }
         // and whoever is a long way from their own door: explorers, and people looking for somewhere to live
         let t = self.soc.clock.t;
         let far = self.soc.treks.iter().map(|k| (k.at(t), &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), &q.who))));
@@ -884,7 +915,7 @@ impl Stage {
             }
             !drives
         });
-        let room = self.most.saturating_sub(self.at.len());
+        let room = self.most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put).count());
         // (for some there is no room where they say they are: they do not keep the others out)
         let mut left = room.min(12);
         for (_, id) in v.into_iter().take(room.min(12) * 3) {
@@ -916,6 +947,9 @@ impl Stage {
         let q = self.soc.p_mut(a.id);
         q.at = a.pos.into();
         q.yaw = a.yaw;
+        if let Some(l) = &a.lay {
+            q.perch_mut().turn = l.fall.turn.to_array();
+        }
         if q.alive() {
             // whoever cannot leave is still there when nobody is looking
             if a.scene.free && a.bound == Bound::Free {
@@ -1173,7 +1207,7 @@ impl Stage {
         let mut r = Reader::new(&store);
         for _ in 0..5 {
             let at = near[self.rng.below(near.len())];
-            let taken: Vec<Vec3> = self.near(at, 4.0).map(|s| s.pos).chain(self.live.iter().flatten().filter_map(|a| a.goal)).collect();
+            let taken: Vec<Vec3> = self.near(at, 4.0).filter(|s| !s.kept).map(|s| s.pos).chain(self.live.iter().flatten().filter_map(|a| a.goal)).collect();
             let k = self.rng.f32() * 6.0;
             let q = self.space.beside(&store, at, 2, |p| {
                 let crowd = taken.iter().filter(|t| (**t - p).length_squared() < 0.8).count() as f32;
@@ -1265,7 +1299,7 @@ impl Stage {
                     s.push_back(Step::Go { to: at, ok: 1.7, pace: brisk });
                     // the last thing one does is put out the lamp, unless somebody is up
                     let lamp = self.find_prop(at, 3.6, |q| matches!(props::DEFS[q.kind as usize].what, Use::Light) && q.fill > 0.5);
-                    if let Some(q) = lamp.filter(|_| !self.near(at, 5.0).any(|o| o.id != a.id && matches!(o.stance, Stance::Stand | Stance::Sit))) {
+                    if let Some(q) = lamp.filter(|_| !self.near(at, 5.0).any(|o| o.id != a.id && !o.head && matches!(o.stance, Stance::Stand | Stance::Sit))) {
                         s.push_back(Self::use_it(&q));
                     }
                     s.push_back(Step::Lie { at, yaw, h });
@@ -1647,6 +1681,10 @@ impl Stage {
         a.anchored = true;
         a.halt();
     }
+    /// Is there anything of them to sit down on, and would the chair have it?
+    pub(super) fn has_a_lap(&self, id: Id) -> bool {
+        self.soc.p(id).droid.as_ref().is_none_or(|d| matches!(d.go(), Go::Walk | Go::Hop) && d.tall() < 2.1)
+    }
     /// Nobody stays on a chair without meaning to. (In a bed is another matter.)
     pub fn slump(&mut self, a: &mut Live) {
         if a.stance == Stance::Sit {
@@ -1684,6 +1722,11 @@ impl Stage {
         a.dizzy = (a.dizzy - dt).max(0.0);
         let mut want = Vec3::ZERO;
         if !self.soc.p(a.id).alive() {
+            if a.lay.is_some() {
+                // (what there is left of somebody who was only a head goes on rolling for as long as it was going to)
+                self.lies(a, dt);
+                return;
+            }
             self.slump(a);
             a.stance = Stance::Down;
             a.act = Act::None;
@@ -1743,6 +1786,9 @@ impl Stage {
         } else {
             if a.anchored && a.stance == Stance::Sit {
                 self.turn(a, a.bearing, dt * 0.6);
+            }
+            if ((self.time * 20.0) as u32).wrapping_add(a.id) % 32 == 0 {
+                self.what_with_it(a);
             }
             want = self.follow_plan(a, dt);
         }
@@ -1848,6 +1894,7 @@ impl Stage {
         let mut done = false;
         let mut want = Vec3::ZERO;
         match &step {
+            Step::Bear { who, what } => (want, done) = self.bears(a, *who, *what, dt),
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
@@ -1901,7 +1948,8 @@ impl Stage {
                 done = self.turn(a, yaw_of(d), dt) || a.t > 1.5;
             }
             Step::Sit { at, yaw, h } => {
-                if self.free_seat(*at) || a.anchored {
+                // (there is no chair for whoever is three metres tall, or goes on tracks: they stand beside it)
+                if (self.free_seat(*at) || a.anchored) && self.has_a_lap(a.id) {
                     self.mount(a, *at, *yaw, *h, Stance::Sit);
                 }
                 done = true;
@@ -2411,7 +2459,18 @@ impl Stage {
             }
         }
         let climbs = q.droid.as_ref().map_or_else(|| q.body.arms().iter().any(|a| *a > 0.45), |d| d.able().ladders);
-        Legs { tall: a.tall, swim: a.go != Go::Roll, crawl: sound, jump: sound && loose, arms: loose && climbs, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false, scout: false }
+        let v = Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && loose, arms: loose && climbs, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, stairs: true, rungs: true, squeeze: false, scout: false };
+        let Some(d) = &q.droid else { return v };
+        let able = d.able();
+        // (what floats, swims; plate knows better than to try, until it is in there)
+        let v = Legs { stairs: able.stairs, rungs: able.ladders, swim: d.class() != crate::droid::Class::Labor || a.touch.water > 0.3, ..v };
+        match a.go {
+            // on its belly: under a good deal, over a kerb, and down no further than it can reach
+            Go::Drag => Legs { tall: a.tall.min(0.86), haul: a.haul.min(1.15), drop: 1.3, ..v },
+            // whatever goes on wheels takes a kerb, and that is all it takes
+            Go::Roll => Legs { swim: false, haul: 0.62, drop: 0.62, ..v },
+            _ => v,
+        }
     }
 
     /// The floor under a spot. Jars stand on shelves and voices come from head height, but what
@@ -2590,7 +2649,7 @@ impl Stage {
         let me = a.pos;
         if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
             let there = flat(to);
-            if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
+            if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && !s.head && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
                 a.queue += dt;
                 a.stuck = 0.0;
                 self.turn(a, yaw_of(there - flat(me)), dt);
@@ -2605,7 +2664,7 @@ impl Stage {
         // step round people, or when it is too tight for that, edge past them
         let ease = (1.15 - a.stuck * 1.3).clamp(0.10, 1.0);
         let mut push = Vec3::ZERO;
-        for s in self.near(me, 1.7).filter(|s| s.id != a.id && !matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - me.y).abs() < 1.2) {
+        for s in self.near(me, 1.7).filter(|s| s.id != a.id && !s.kept && !matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - me.y).abs() < 1.2) {
             let r = flat(me - s.pos);
             let q = r.length().max(0.05);
             let ahead = -r.dot(dir) / q;
@@ -2876,7 +2935,7 @@ impl Stage {
         });
         for c in shut {
             let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32, c.2 as f32 + 0.5);
-            if self.near(at, 1.1).any(|s| s.id != a.id) {
+            if self.near(at, 1.1).any(|s| s.id != a.id && !s.kept) {
                 a.doors.push((c, 1.0));
             } else {
                 self.swing(c, false);

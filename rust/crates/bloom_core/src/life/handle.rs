@@ -736,7 +736,7 @@ impl Stage {
                 self.start(q, 16.0);
                 self.hear("wood", at, 0.25);
                 self.gladden(at, 5.0, 0.2);
-                say(if self.near(q.pos.into(), 0.9).any(|s| s.tall < 1.0) { "The breathing slows. So does yours." } else { "There is nobody in it. It takes a while to stop." })
+                say(if self.near(q.pos.into(), 0.9).any(|s| s.tall < 1.0 && !s.head) { "The breathing slows. So does yours." } else { "There is nobody in it. It takes a while to stop." })
             }
             Verb::Kick => {
                 let Some(q) = self.lift_prop(q.id, col.0, col.1) else { return Then::Nothing };
@@ -1368,6 +1368,9 @@ impl Stage {
     }
     /// What `by_hand` would do just now, in a word or two.
     pub fn hand_does(&self, a: &Aim) -> Option<&'static str> {
+        if let Some(t) = self.head_does(self.you.slot, a) {
+            return Some(t);
+        }
         let s = self.stack_in_hand()?;
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {
@@ -1391,6 +1394,9 @@ impl Stage {
     /// Use what is in a slot: set it down where one is looking, or eat, drink, read, play, light
     /// or put it on. Nothing for what is not goods or food; those have ways of their own.
     pub fn by_hand(&mut self, slot: usize, a: &Aim, turn: f32) -> Option<Then> {
+        if let Some(t) = self.heads_by_hand(slot, a) {
+            return Some(t);
+        }
         let s = self.soc.p(PLAYER).bag.slots.get(slot)?.clone()?;
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {

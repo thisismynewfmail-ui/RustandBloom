@@ -235,7 +235,7 @@ impl Stage {
         s.known = if own { 1.0 } else if let Some(h) = lot.and_then(|l| q.place(l)) { h.firm(now) } else if lot.is_none() && self.soc.land.town_at(c.x, c.z).is_some_and(|t| t.place == q.town) { 0.6 } else { 0.0 };
         // ---- who is here
         let (mut arcs, me) = (0u16, a.pos);
-        let v: Vec<Shade> = self.near(me, 13.0).filter(|q| q.id != a.id && matches!(q.kind, Being::Person | Being::You)).copied().collect();
+        let v: Vec<Shade> = self.near(me, 13.0).filter(|q| q.id != a.id && !q.head && matches!(q.kind, Being::Person | Being::You)).copied().collect();
         for q in v {
             let d = (q.pos - me).length();
             if d > 3.0 && !a.seen.iter().any(|w| w.id == q.id && w.t < 3.0 && w.sure > 0.3) {
@@ -1083,7 +1083,7 @@ impl Stage {
         let v = Vec3::new(a.vel.x, 0.0, a.vel.z);
         if v.length() > 0.6 {
             let dir = v.normalize();
-            let behind = self.near(me, 15.0).filter(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && s.vel.length() > 0.5).find(|s| { let d = s.pos - me; let l = d.length(); l > 1.8 && d.dot(dir) / l < -0.45 && s.vel.normalize_or_zero().dot(dir) > 0.3 }).map(|s| s.id);
+            let behind = self.near(me, 15.0).filter(|s| s.id != a.id && !s.head && matches!(s.kind, Being::Person | Being::You) && s.vel.length() > 0.5).find(|s| { let d = s.pos - me; let l = d.length(); l > 1.8 && d.dot(dir) / l < -0.45 && s.vel.normalize_or_zero().dot(dir) > 0.3 }).map(|s| s.id);
             match behind {
                 Some(b) if a.tail.0 == b => a.tail.1 += secs,
                 Some(b) => a.tail = (b, 0.0),

@@ -247,6 +247,10 @@ impl Society {
             if let Some(w) = &mut p.lore.wish {
                 re(&mut w.whose);
             }
+            // who put them where they are
+            if let Some(k) = &mut p.perch {
+                re(&mut k.by);
+            }
             // whose they are, and whose arm that was
             if let Some(d) = &mut p.droid {
                 d.rename(re);

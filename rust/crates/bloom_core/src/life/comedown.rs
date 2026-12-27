@@ -1,0 +1,349 @@
+//! How somebody comes to be in a lamp.
+//!
+//! Nobody was made for that. They were bought for a house, or stood behind a counter, and then the hands went, or the money, and
+//! what was still good about them was sold off a piece at a time; and there was a head left over that knew the way to the station,
+//! and somebody had a use for that. So everybody who is in something when a world begins is an android like any other
+//! (`made::android`) to whom that has happened (`come_down_to`): with a name, a trade that they had, the year in which the body went,
+//! and somebody whose hands they remember.
+//!
+//! They come after everybody else, with dice of their own, so that nobody who was there before is anybody else for it. Worlds put
+//! away before there were any are given theirs when they are next opened (`save.rs`). And there is always somebody under a glass
+//! bell: who that is one finds out by looking.
+
+use super::berth::Perch;
+use super::estate::Place;
+use super::made::{self, Draft};
+use super::person::*;
+use super::society::Society;
+use super::stage::*;
+use crate::civ::arch::ARCHES;
+use crate::civ::history::Kind as Size;
+use crate::civ::land::Land;
+use crate::civ::own::machina;
+use crate::civ::style::HUSK;
+use crate::droid::book;
+use crate::droid::{Berth, Change, Class, Past, Seat};
+use crate::rng::{hash, Rng};
+use crate::time::{Clock, DAY};
+use crate::world::berths::{self, Trade};
+use crate::world::props::p;
+use glam::Quat;
+
+/// One place for one head, and how well off whoever put it there was.
+struct Placeholder {
+    prop: u32,
+    place: u8,
+    kind: u16,
+    at: [f32; 3],
+    yaw: f32,
+    tier: u8,
+}
+
+/// What somebody did before, whose head is in such a thing now; and what that is called.
+fn was_and_is(t: Trade, k: Class, r: &mut Rng) -> (Role, Role) {
+    use Role::*;
+    let was = *r.pick(match k {
+        Class::Nandroid => &[Servant, Servant, Librarian, Nurse, Teacher, Cook, Servant][..],
+        Class::Fembot => &[Waiter, Keeper, Clerk, Dancer, Barkeep, Nurse, Actor][..],
+        Class::Labor => &[Labourer, Miner, Porter][..],
+        Class::Misc => &[Caretaker, Gardener, Porter][..],
+        Class::Basic => &[Clerk, Porter, Keeper, Caretaker, Courier, Guard, Labourer][..],
+    });
+    let is = match t { Trade::Light | Trade::Signal => Caretaker, Trade::Reckon | Trade::Answer => Clerk, Trade::Till => Keeper, Trade::Door => Porter, Trade::Fortune => Minstrel, Trade::Wait | Trade::Show => None };
+    (was, is)
+}
+
+/// Whose head ends like that. Those above all who were bought for the house, and whose hands went first.
+fn sort_of(t: Trade, r: &mut Rng) -> Class {
+    // basic, fembot, nandroid, labour, service machines
+    let w = match t {
+        Trade::Show => [0.5, 3.0, 6.0, 0.4, 0.3],
+        Trade::Fortune => [0.8, 5.0, 3.0, 0.3, 0.8],
+        Trade::Reckon | Trade::Answer => [4.0, 1.5, 5.0, 0.4, 0.6],
+        Trade::Light | Trade::Signal => [3.0, 2.0, 5.0, 1.0, 0.8],
+        Trade::Till | Trade::Door => [3.0, 3.5, 4.0, 0.3, 0.5],
+        Trade::Wait => [3.6, 3.0, 5.0, 1.2, 1.0],
+    };
+    Class::ALL[r.weighted(&w)]
+}
+
+/// Somebody who has come down to a head, with whatever that took: the body went, and somebody had a use for the rest.
+#[allow(clippy::too_many_arguments)]
+fn come_down_to(id: Id, q: &Placeholder, town: u16, culture: u8, wealth: f32, clock: &Clock, r: &mut Rng) -> Person {
+    let t = berths::trade_of(q.kind).unwrap_or(Trade::Wait);
+    let class = sort_of(t, r);
+    let (was, is) = was_and_is(t, class, r);
+    // (one that is only being woken has never been anything)
+    let new = q.kind == p::WAKING_FRAME;
+    let year = clock.year_days() as f64 * DAY;
+    let years = if new { 0.0 } else { r.range(4.0, 26.0) };
+    let means = if new { made::NEW } else { (0.55 * q.tier as f32 + 0.45 * wealth + if t == Trade::Show { 1.6 } else { 0.0 } - if matches!(t, Trade::Wait) { 0.6 } else { 0.0 }).clamp(-0.4, 4.0) };
+    let mut m = made::android(id, &Draft { years, means, wretched: !new, ..Draft::new(class, was, town, culture) }, clock, r);
+    let since = if new { clock.t } else { clock.t - (years as f64 * r.range(0.08, 0.7) as f64 * year).max(3.0 * DAY) };
+    let temper = m.pheno().temper.clone();
+    if let Some(d) = &mut m.droid {
+        // ---- how it went: off with what still worked, one after another; or all of it at once
+        if !new && r.chance(0.7) {
+            d.remember(Past { when: since - r.range(2.0, 60.0) as f64 * DAY, what: Change::Sold, seat: None, limb: None, by: 0 });
+        }
+        let grade = d.head.grade;
+        let body = d.take(Seat::Torso);
+        d.head.grade = grade.max(1);
+        if let Some(b) = body.filter(|_| !new) {
+            d.remember(Past { when: since - 0.4 * DAY, what: Change::Lost, seat: Some(Seat::Torso), limb: Some(b.limb), by: 0 });
+        }
+        (d.on, d.boot, d.charge, d.away) = (true, 0.0, 1.0, 0.0);
+        d.berth = Berth::Set(q.prop, q.place);
+        d.price = None;
+        // (there are those who have lain in a heap for a year with nobody to switch them off, and those who were lucky)
+        if q.kind == p::HEAD_HEAP && r.chance(0.35) {
+            (d.on, d.charge) = (false, 0.0);
+        }
+        let long = ((clock.t - since) / year) as f32;
+        d.dread = if new { 0.1 } else { (0.62 + 0.10 * temper.neuro - 0.05 * long).clamp(0.12, 0.95) };
+        d.shadow(&mut m.body);
+    }
+    (m.wear, m.closet, m.trunk, m.garb) = Default::default();
+    m.role = if new { Role::None } else { is };
+    m.dressed = m.outfit_key();
+    (m.at, m.yaw) = (q.at, q.yaw);
+    let long = ((clock.t - since) / DAY) as f32;
+    let mute = if new { 0.0 } else { (long / 420.0 * (0.8 - 0.25 * temper.extra) * if t.spoken_to() { 0.35 } else { 1.0 } + r.range(-0.15, 0.15)).clamp(0.0, 0.92) };
+    m.perch = Some(Box::new(Perch { turn: Quat::from_rotation_y(q.yaw).to_array(), by: 0, since, quiet: r.range(0.0, 60.0) * (0.3 + mute), mute, done: (long * if t.work() { r.range(2.0, 9.0) } else { 0.0 }) as u32, kind: Some(q.kind), seen: clock.t }));
+    m.need = Needs { company: r.range(0.1, 0.6) * (1.0 - 0.5 * mute), fun: r.range(0.1, 0.5), purpose: if t.work() { r.range(0.4, 0.9) } else { r.range(0.05, 0.4) }, comfort: r.range(0.3, 0.7), safety: if t == Trade::Wait { r.range(0.3, 0.7) } else { 0.9 }, ..m.need };
+    m.dream = r.pick(&WOULD_LIKE).to_string();
+    m.refitted();
+    m
+}
+/// What there is left to wish for.
+const WOULD_LIKE: [&str; 12] = [
+    "to walk down one flight of stairs", "to be turned round, only once, to see what is behind", "to be asked in", "to have hands again, any hands", "to know what became of the rest", "to be put where there is a window",
+    "to be switched off at night, like other people", "to be remembered by the house", "to hear the end of a story that was being told two winters ago", "to hold a cup", "to be taken along, wherever it is", "to find that it has been a dream, and get up",
+];
+
+/// Whoever is in the lamps, tills and glass bells of the towns of those who build them, and on the shelves of the two houses: once
+/// in the life of a world, after everybody else, and with dice of its own. Nobody who was there before is any different for it, but
+/// for knowing a face or two more.
+pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk::Lots, clock: &Clock, seed: u64) {
+    for (ti, s) in land.history.places.iter().enumerate() {
+        let t = &land.towns[ti];
+        if s.ended.is_some() || s.kept() || s.culture >= HUSK || matches!(s.kind, Size::Ruin | Size::Works) || t.lots.is_empty() {
+            continue;
+        }
+        let modern = book::MAKERS.contains(&t.culture);
+        let folk: Vec<Id> = all.iter().skip(2).filter(|p| p.town as usize == ti && p.alive() && !p.made() && p.role != Role::Stock).map(|p| p.id).collect();
+        if folk.is_empty() {
+            continue;
+        }
+        let mut r = Rng::new(hash(seed, &[ti as i64, 0x4EAD5]));
+        let most = match (modern, s.kind) { (true, Size::Capital) => r.int(40, 62), (true, Size::Town) => r.int(14, 24), (true, Size::Village) => r.int(3, 7), (true, _) => 1, (false, Size::Capital) => 2, (false, Size::Town) => 1, _ => 0 } as usize;
+        if most == 0 {
+            continue;
+        }
+        let v = if modern { berths::of_town(land, ti as u16, most * 4) } else { berths::in_street(t) };
+        // ---- how likely each of them is to have somebody in it
+        let mut want: Vec<(f32, berths::Place)> = v.into_iter().map(|q| {
+            let yard = q.lot.is_some_and(|l| machina::unmakes(t.lots[l as usize].order.arch));
+            let k = match berths::trade_of(q.kind) {
+                _ if !modern => 0.6,
+                Some(Trade::Show) => 1.0,
+                Some(Trade::Wait) if q.kind == p::WAKING_FRAME => 0.3,
+                Some(Trade::Wait) if q.kind == p::HEAD_HEAP => 0.35,
+                Some(Trade::Wait) => if yard { 0.72 } else { 0.35 },
+                Some(Trade::Light | Trade::Signal | Trade::Till) => 0.52,
+                Some(Trade::Door) => 0.3,
+                _ => 0.5,
+            };
+            (k, q)
+        }).collect();
+        // (a third of them in the yard at the most: there are to be some in the streets as well)
+        r.shuffle(&mut want);
+        let (mut n, mut racked) = (0, 0);
+        for (k, q) in want {
+            if n >= most {
+                break;
+            }
+            let wait = berths::trade_of(q.kind) == Some(Trade::Wait);
+            if !r.chance(k) || wait && racked * 5 >= most * 2 {
+                continue;
+            }
+            racked += wait as usize;
+            n += 1;
+            let id = all.len() as Id;
+            let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
+            let culture = q.lot.map_or(t.culture, |l| t.lots[l as usize].order.culture);
+            let mut m = come_down_to(id, &slot, ti as u16, culture, t.wealth, clock, &mut r);
+            let home = q.lot.filter(|l| (*l as usize) < t.lots.len()).unwrap_or_else(|| town_house(land, ti as u16));
+            m.home = Some(Post { town: ti as u16, lot: home, spot: u16::MAX });
+            let boss = lots.get(&(ti as u16, home)).map_or(0, |f| f.owner);
+            let private = q.lot.is_some() && ARCHES[t.lots[home as usize].order.arch as usize].cat == crate::civ::arch::Cat::Home;
+            if let Some(d) = &mut m.droid {
+                let boss = all.get(boss as usize).filter(|p| p.id > PLAYER && p.alive() && !p.made()).map(|p| p.id);
+                (d.owner, d.firm) = match boss.filter(|_| private) { Some(o) => (o, None), None => (0, Some((ti as u16, home))) };
+            }
+            m.house = Some(q.tier.min(4));
+            all.push(m);
+            // ---- whom it knows: whoever goes past, and whoever put it there
+            let near: Vec<Id> = lots.get(&(ti as u16, home)).map(|f| f.staff.iter().copied().chain([f.owner]).filter(|i| *i > PLAYER && all.get(*i as usize).is_some_and(|p| p.alive())).take(4).collect()).unwrap_or_default();
+            let by = if near.is_empty() { *r.pick(&folk) } else { *r.pick(&near) };
+            faces(all, id, by, &near, &folk, clock, &mut r);
+        }
+    }
+}
+/// The house that keeps the town.
+fn town_house(land: &Land, ti: u16) -> u16 {
+    let t = &land.towns[ti as usize];
+    t.lots.iter().position(|l| crate::civ::arch::kin(l.order.arch) == crate::civ::arch::TOWN_HALL).or_else(|| t.lots.iter().position(|l| super::trade::civic(l.order.arch))).unwrap_or(0) as u16
+}
+fn faces(all: &mut [Person], id: Id, by: Id, near: &[Id], folk: &[Id], clock: &Clock, r: &mut Rng) {
+    let since = all[id as usize].perch.as_ref().map_or(clock.t, |k| k.since);
+    let place = all[id as usize].town;
+    let mut v: Vec<(Id, f32)> = near.iter().map(|i| (*i, 0.5)).collect();
+    for _ in 0..2 {
+        v.push((*r.pick(folk), 0.25));
+    }
+    v.push((by, 0.55));
+    v.dedup_by_key(|x| x.0);
+    let grown = all[by as usize].adult(clock);
+    for (o, known) in v {
+        if o == id || all[id as usize].tie(o).is_some() {
+            continue;
+        }
+        let last = clock.t - r.range(0.02, 3.0) as f64 * DAY;
+        let soft = all[o as usize].nature().temper.empathy;
+        let (like, back) = ((0.10 + 0.15 * soft + r.normal(0.0, 0.16)).clamp(-0.7, 0.8), (0.04 + 0.12 * soft + r.normal(0.0, 0.10)).clamp(-0.5, 0.6));
+        let like = if o == by { (like - 0.2).max(-0.8) } else { like };
+        for (a, b, like) in [(id, o, like), (o, id, back)] {
+            let t = all[a as usize].tie_mut(b, last);
+            (t.like, t.trust, t.known, t.last) = (like, (like * 0.7).clamp(-0.6, 0.6), known * r.range(0.7, 1.1f32), last);
+        }
+    }
+    if grown {
+        all[id as usize].perch_mut().by = by;
+        all[id as usize].remember(Memory { when: since.min(clock.t), act: Deed::Seized, by, to: id, place, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
+    }
+}
+
+impl Society {
+    /// Somebody for a place that nobody has looked into yet: they have been there for years.
+    fn somebody_for(&mut self, q: &Placeholder, l: Place) -> Id {
+        let mut r = Rng::new(hash(self.seed, &[q.prop as i64, q.place as i64, 0x6E11]));
+        let id = self.people.len() as Id;
+        let t = &self.land.towns[l.0 as usize];
+        let (culture, wealth) = (t.lots[l.1 as usize].order.culture, t.wealth);
+        let clock = self.clock;
+        let mut m = come_down_to(id, q, l.0, culture.min(8), wealth, &clock, &mut r);
+        m.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
+        m.house = Some(q.tier.min(4));
+        m.fate = self.decree;
+        let boss = self.lots.get(&l).map(|f| f.owner).filter(|o| *o > PLAYER && self.p(*o).alive() && !self.p(*o).made());
+        if let Some(d) = &mut m.droid {
+            (d.owner, d.firm) = match boss { Some(o) => (o, None), None => (0, Some(l)) };
+        }
+        self.people.push(m);
+        self.grow();
+        self.towns[l.0 as usize].folk.push(id);
+        let near: Vec<Id> = self.mortals(l.0 as usize).filter(|i| self.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)).take(4).collect();
+        let folk: Vec<Id> = self.mortals(l.0 as usize).collect();
+        if !folk.is_empty() {
+            let by = boss.unwrap_or_else(|| *r.pick(&folk));
+            faces(&mut self.people, id, by, &near, &folk, &clock, &mut r);
+        }
+        self.noted(id);
+        self.shown_round(id);
+        self.next(id);
+        id
+    }
+}
+
+impl Stage {
+    /// There is always somebody under a glass bell. Who it is has been settled for years, and is found out by looking.
+    fn under_glass(&mut self) {
+        if !self.you.here {
+            return;
+        }
+        let v = self.about(self.you.pos, 46.0, 14.0, |q| q.kind == p::HEAD_BELL && q.id >> 31 == 0);
+        for q in v {
+            if self.soc.heads.looked.contains(&q.id) {
+                continue;
+            }
+            self.soc.heads.looked.insert(q.id);
+            let Some(l) = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) else { continue };
+            if !self.whoever_is_in(q.id).is_empty() || self.soc.land.towns[l.0 as usize].culture >= HUSK || !self.soc.land.stands(l) {
+                continue;
+            }
+            let id = self.soc.somebody_for(&Placeholder { prop: q.id, place: 0, kind: q.kind, at: berths::placed(&q, 0).translation.into(), yaw: q.yaw, tier: q.tier }, l);
+            self.embody(id);
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::folk;
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::civ::history::NOW;
+    use crate::civ::style::{KURO, METRO};
+    use std::collections::BTreeMap;
+
+    /// Whoever is in something.
+    fn within(s: &Society) -> Vec<Id> {
+        s.people.iter().skip(2).filter(|p| p.alive() && p.droid.as_ref().is_some_and(|d| matches!(d.berth, Berth::Set(..)))).map(|p| p.id).collect()
+    }
+
+    /// In every town of those who build them there is somebody in the lamps, on the shelves and in the tills: some, and not a multitude.
+    /// Each has a place of its own, a past that says how it got there, and somebody who knows it. Nobody who was there before is anybody
+    /// else for it, and twice the same seed is twice the same heads.
+    #[test]
+    fn there_is_somebody_in_every_other_lamp() {
+        let s = world(5);
+        let v = within(&s);
+        let mut towns: BTreeMap<u16, Vec<Id>> = BTreeMap::new();
+        for i in &v {
+            towns.entry(s.p(*i).town).or_default().push(*i);
+        }
+        let mut trades: BTreeMap<String, usize> = BTreeMap::new();
+        let mut taken = std::collections::HashSet::new();
+        for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && s.souls(h.id as usize) > 0) {
+            let n = towns.get(&h.id).map_or(0, |v| v.len());
+            let ok = match h.kind { Size::Capital => (22..=62).contains(&n), Size::Town => (6..=24).contains(&n), Size::Village => n <= 7, _ => n <= 1 };
+            assert!(ok, "{} ({:?}) has {n}", h.name, h.kind);
+        }
+        for i in &v {
+            let p = s.p(*i);
+            let d = p.droid.as_ref().expect("made");
+            let Berth::Set(q, k) = d.berth else { unreachable!() };
+            assert!(taken.insert((q, k)), "two in one place");
+            assert!(p.prone() && d.torso.is_none() && p.put() && !d.head.broken() && p.wear.items.is_empty(), "{}", p.name());
+            let t = s.trade_there(*i).expect("it does something, or waits");
+            *trades.entry(format!("{t:?}")).or_default() += 1;
+            let k = p.perch.as_ref().expect("somebody put it there");
+            assert!(k.kind.is_some() && k.since > 0.0 && k.since <= s.clock.t && k.turned().is_some());
+            assert!(p.home.is_some_and(|h| h.town == p.town) && p.post.is_none());
+            assert!(!p.ties.is_empty() || s.mortals(p.town as usize).count() < 4, "nobody knows {}", p.name());
+            if k.since < s.clock.t - DAY {
+                assert!(d.past.iter().any(|x| x.what == Change::Lost && x.seat == Some(Seat::Torso)), "how did {} get there?", p.name());
+            }
+            assert!(!s.status(*i).is_empty() && !s.status(*i).contains("machine"));
+            // whoever it was that did it was grown
+            assert!(k.by == 0 || s.p(k.by).adult(&s.clock) || k.since < s.clock.t);
+        }
+        assert!(trades.len() >= 6 && trades.get("Light").is_some_and(|n| *n > 5), "{trades:?}");
+        let awake = v.iter().filter(|i| s.p(**i).wakeful()).count();
+        assert!(awake * 10 > v.len() * 8, "{awake} of {}", v.len());
+        // ---- the others are who they were
+        let clock = Clock::new(NOW, 4);
+        let (with, lots) = folk::populate(&s.land, &clock, 5, &|_, _| {});
+        let first = with.iter().position(|p| p.perch.is_some()).expect("some");
+        assert!(with[first..].iter().all(|p| p.perch.is_some()), "they come after everybody else");
+        let mut again = with[..first].to_vec();
+        people_the_places(&s.land, &mut again, &lots, &clock, 5);
+        assert_eq!(again.len(), with.len());
+        for (a, b) in with.iter().zip(&again).skip(first) {
+            assert!(a.given == b.given && a.droid == b.droid && a.perch == b.perch && a.at == b.at);
+        }
+        assert!(v.len() < 700, "{}", v.len());
+    }
+}

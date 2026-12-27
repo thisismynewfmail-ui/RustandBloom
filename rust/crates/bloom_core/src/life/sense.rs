@@ -72,6 +72,11 @@ impl Stage {
             // (there is nobody in to notice)
             return;
         }
+        if a.lay.is_some() {
+            // whoever goes nowhere has time to listen, and not much else (`attended`)
+            self.hearkens(a, noises, dt);
+            return;
+        }
         for s in &mut a.seen {
             s.sure -= dt * 0.07;
             s.t += dt;
@@ -112,7 +117,7 @@ impl Stage {
         // ---- skin
         if (tick + a.id) % 2 == 0 && !a.anchored {
             let me = a.pos;
-            let hit = self.near(me, 0.55).find(|s| s.id != a.id && (s.pos.y - me.y).abs() < 1.4 && s.vel.length() > 0.5).copied();
+            let hit = self.near(me, 0.55).find(|s| s.id != a.id && !s.kept && (s.pos.y - me.y).abs() < 1.4 && s.vel.length() > 0.5).copied();
             if let Some(s) = hit {
                 if !a.felt.iter().any(|f| f.by == s.id && f.t < 1.5) {
                     self.touched(a, Felt { part: side_part(a, s.pos), by: s.id, force: s.vel.length(), t: 0.0, kind: Feel::Bump });
@@ -126,15 +131,16 @@ impl Stage {
             let ahead = yaw_of(look);
             let store = self.store.clone();
             let mut r = Reader::new(&store);
-            // (of animals only a few at a glance: there are a great many of them, and most are sheep)
+            // (of animals only a few at a glance: there are a great many of them, and most are sheep. And whoever is on a shelf
+            // is easily missed, unless they say something)
             let turn = tick / 5 + a.id;
-            let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id && (s.kind != Being::Beast || (turn + s.id) % 4 == 0)).copied().collect();
+            let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id && (s.kind != Being::Beast && !s.head || (turn + s.id) % 4 == 0)).copied().collect();
             for s in v {
                 let c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
                 if c <= 0.02 {
                     continue;
                 }
-                let gain = c * 0.25 * 3.2 * if s.kind == Being::Beast { 3.0 } else { 1.0 };
+                let gain = c * 0.25 * 3.2 * if s.kind == Being::Beast || s.head { 3.0 } else { 1.0 };
                 let fresh = match a.seen.iter_mut().find(|q| q.id == s.id) {
                     Some(q) => {
                         let was = q.sure;
@@ -222,7 +228,7 @@ impl Stage {
     }
 
     /// Choose what to look at, and look at it.
-    fn attend(&mut self, a: &mut Live, dt: f32, asleep: bool) {
+    pub(super) fn attend(&mut self, a: &mut Live, dt: f32, asleep: bool) {
         let ahead = a.eye() + dir_of(a.yaw) * 6.0 - Vec3::Y * 0.25;
         if asleep || a.stance == Stance::Down {
             a.gaze = ahead;
@@ -292,7 +298,7 @@ impl Stage {
         let off = wrap(yaw_of(d) - a.yaw);
         if off.abs() > 1.28 {
             // the neck has turned as far as it goes: bring the body round, or let it be
-            let idle = a.vel.length() < 0.2 && !a.anchored && a.tgt.is_none();
+            let idle = a.vel.length() < 0.2 && !a.anchored && !a.put && a.tgt.is_none();
             if idle && a.focus.pull > 0.36 {
                 let y = yaw_of(d);
                 self.turn(a, y, dt * 0.6);
@@ -461,6 +467,10 @@ impl Stage {
             _ => {}
         }
         if self.soc.storming && !s.down && self.meet_raider(a, s, brave, grown) {
+            return;
+        }
+        if s.head {
+            self.meets_a_head(a, s, busy);
             return;
         }
         if s.down {
@@ -1040,7 +1050,7 @@ impl Stage {
                 let spot = e.and_then(|e| e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied());
                 // eyes on the door, a word for whoever comes
                 let me = a.pos;
-                let guest = self.near(me, 4.2).filter(|s| s.id != a.id && s.vel.length() < 0.6 && !matches!(s.stance, Stance::Sit | Stance::Lie)).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).copied();
+                let guest = self.near(me, 4.2).filter(|s| s.id != a.id && !s.head && s.vel.length() < 0.6 && !matches!(s.stance, Stance::Sit | Stance::Lie)).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).copied();
                 if let Some(g) = guest {
                     self.turn(a, yaw_of(g.pos - a.pos), dt);
                     let now = self.soc.clock.t;
@@ -1127,7 +1137,7 @@ impl Stage {
                     let to = home + Vec3::new(w.cos(), 0.0, w.sin()) * d;
                     // not into the thick of it, unless that is what they like
                     let warm = self.soc.social(a.id).warm;
-                    let all: Vec<Vec3> = self.near(to, 5.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
+                    let all: Vec<Vec3> = self.near(to, 5.0).filter(|s| s.id != a.id && !s.head).map(|s| s.pos).collect();
                     let press = |q: Vec3| all.iter().map(|p| (1.0 - (*p - q).length() / 3.0).max(0.0)).sum::<f32>() * (1.4 - 1.5 * warm).max(0.15);
                     let q = self.step_off(Vec3::new(to.x, home.y, to.z), 2, |q| (q - to).length() + press(q) * 2.0);
                     if let Some(q) = q.filter(|q| self.handy(a, *q, if k == Stay::Patrol { 3000 } else { 500 })) {
@@ -1210,7 +1220,7 @@ impl Stage {
                         a.act = *a.rng.pick(&[Act::Cheer, Act::Laugh, Act::Clap, Act::Wave]);
                     }
                     let e = self.soc.errands[a.id as usize].as_ref().map_or(me, |e| Vec3::from(e.to));
-                    let mate = self.near(me, 14.0).filter(|s| s.id != a.id && s.tall < 1.5).map(|s| s.pos).next();
+                    let mate = self.near(me, 14.0).filter(|s| s.id != a.id && !s.head && s.tall < 1.5).map(|s| s.pos).next();
                     let w = a.rng.f32() * std::f32::consts::TAU;
                     a.goal = None;
                     a.tgt = Some(mate.filter(|_| a.rng.chance(0.6)).unwrap_or(e + Vec3::new(w.cos(), 0.0, w.sin()) * a.rng.range(2.0, 8.0)));
@@ -1262,7 +1272,7 @@ impl Stage {
                 }
                 // found again. Up, and somewhere else
                 let me = a.pos;
-                if a.t > 5.0 && self.near(me, 7.0).any(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && a.seen.iter().any(|q| q.id == s.id && q.t < 1.0)) && self.soc.p(a.id).crowded > 0.45 && a.rng.chance(dt * 0.4) {
+                if a.t > 5.0 && self.near(me, 7.0).any(|s| s.id != a.id && !s.head && matches!(s.kind, Being::Person | Being::You) && a.seen.iter().any(|q| q.id == s.id && q.t < 1.0)) && self.soc.p(a.id).crowded > 0.45 && a.rng.chance(dt * 0.4) {
                     a.feel("anger", 0.15);
                     a.hold = [0; 2];
                     if let Some(q) = self.hideaway(a, me) {

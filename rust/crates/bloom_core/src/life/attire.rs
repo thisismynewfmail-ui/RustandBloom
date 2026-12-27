@@ -566,7 +566,8 @@ impl Stage {
         let (mut n, mut dear) = (0, false);
         let house = self.soc.p(id).home;
         for s in self.near(at, 15.0) {
-            if s.id == id || !matches!(s.kind, Being::Person | Being::You) || s.down || matches!(s.stance, Stance::Lie | Stance::Side) {
+            // (nobody counts the one on the shelf. The one on the shelf counts them)
+            if s.id == id || s.head || !matches!(s.kind, Being::Person | Being::You) || s.down || matches!(s.stance, Stance::Lie | Stance::Side) {
                 continue;
             }
             // (they look where they are going)

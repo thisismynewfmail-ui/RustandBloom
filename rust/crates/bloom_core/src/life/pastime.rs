@@ -74,7 +74,7 @@ impl Stage {
             }
         }
         v.sort_by(|x, y| y.0.total_cmp(&x.0));
-        let taken = |x: &Prop| self.near(x.pos.into(), 0.75).any(|s| s.id != a.id) || self.live.iter().flatten().any(|o| o.plan.iter().any(|s| matches!(s, Step::Handle { id, .. } | Step::Grab { id, .. } if *id == x.id)));
+        let taken = |x: &Prop| self.near(x.pos.into(), 0.75).any(|s| s.id != a.id && !s.kept) || self.live.iter().flatten().any(|o| o.plan.iter().any(|s| matches!(s, Step::Handle { id, .. } | Step::Grab { id, .. } if *id == x.id)));
         let v: Vec<Prop> = v.into_iter().map(|v| v.1).filter(|x| !taken(x)).take(4).collect();
         v.into_iter().find(|x| {
             let to = self.before(x);

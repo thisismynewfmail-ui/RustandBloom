@@ -570,7 +570,7 @@ impl Stage {
         let speed = v.m.speed();
         let o = v.other();
         let by = v.crew[0];
-        let near: Vec<(Id, Vec3, f32, Vec3, f32)> = self.near(v.pos, reach).map(|s| (s.id, s.pos, s.wide, s.vel, s.tall)).collect();
+        let near: Vec<(Id, Vec3, f32, Vec3, f32)> = self.near(v.pos, reach).filter(|s| !s.kept).map(|s| (s.id, s.pos, s.wide, s.vel, s.tall)).collect();
         for (id, at, wide, vel, tall) in near {
             if v.crew.contains(&id) || v.team.contains(&id) || at.y > o.hi || at.y + tall < o.lo {
                 continue;
@@ -609,6 +609,11 @@ impl Stage {
                 } else {
                     self.nudge(id, by);
                 }
+                continue;
+            }
+            if self.get(id).is_some_and(|a| a.lay.is_some()) {
+                // (a wheel goes over it, or sends it on ahead)
+                self.run_over(id, by, (out * 0.5 + v.m.vel.normalize_or_zero()).normalize_or(out), into, if hoof { 90.0 } else { v.spec().mass });
                 continue;
             }
             // ---- struck
@@ -758,6 +763,9 @@ impl Stage {
 
     /// Is something about to go by, right where somebody is about to step?
     pub(in crate::life) fn passing(&self, at: Vec3, step: Vec3) -> bool {
+        if self.waved_across(at) {
+            return false;
+        }
         let p = Vec2::new(at.x, at.z);
         let n = p + Vec2::new(step.x, step.z).normalize_or_zero() * 0.9;
         self.sweeps.iter().any(|s| {

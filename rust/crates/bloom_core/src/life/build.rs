@@ -842,7 +842,7 @@ impl Stage {
         let at = j.at;
         if !passable(j.what) {
             let lo = Vec3::new(at[0] as f32, at[1] as f32, at[2] as f32);
-            let hit = self.shades.iter().any(|q| q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < lo.x + 1.0 && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < lo.z + 1.0 && q.pos.y < lo.y + 0.98 && q.pos.y + q.tall > lo.y);
+            let hit = self.shades.iter().any(|q| !q.kept && q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < lo.x + 1.0 && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < lo.z + 1.0 && q.pos.y < lo.y + 0.98 && q.pos.y + q.tall > lo.y);
             if hit && j.t < 6.0 {
                 return false;
             }
