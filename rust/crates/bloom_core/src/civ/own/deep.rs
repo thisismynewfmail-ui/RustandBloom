@@ -15,21 +15,21 @@ use crate::world::props::{self, p};
 
 own! {
     super::yuki::END, DEEP;
-    PIT_BATHS "pit baths" Play (25, 25) (37, 37) (1, 1) (1, 4) "one:bathhall", "attendant*2,engineer", "", BATHHOUSE (30, 260) Inner baths;
-    STAMP_MILL "stamp mill" Craft (27, 27) (31, 31) (4, 4) (0, 3) "one:workshop", "labourer*4,foreman", "", FACTORY (40, 360) Outer stamps;
-    BEAM_ENGINE "beam engine house" Works (19, 19) (32, 32) (4, 4) (0, 4) "one:boiler", "engineer*2,labourer", "", GENERATOR (28, 300) Middle beam;
-    ORE_BRIDGE "ore bridge" Works (19, 19) (37, 37) (2, 2) (0, 3) "one:warehouse", "porter*3,foreman", "", WAREHOUSE (36, 320) Outer ore_bridge;
-    MUSHROOM_CELLARS "mushroom cellars" Farm (25, 25) (27, 27) (1, 1) (0, 3) "one:store", "farmhand*3", "", BARN (24, 200) Outer mushrooms;
-    LAMP_HOUSE "lamp house of the dead" Faith (19, 19) (22, 22) (4, 4) (0, 4) "one:shrine", "priest,keeper", "", SHRINE (24, 300) Middle dead_lamps;
-    POWDER_HOUSE "powder magazine" Works (27, 27) (27, 27) (1, 1) (0, 3) "one:store", "guard*2,labourer", "", WAREHOUSE (60, 600) Land powder;
-    GASWORKS "gasworks" Works (41, 41) (35, 35) (2, 2) (1, 4) "one:boiler", "engineer*2,labourer*3", "", GENERATOR (90, 900) Outer gasworks;
-    SKULL_TAVERN "skull tavern" Table (27, 27) (37, 37) (2, 2) (0, 3) "one:tavern", "waiter*2,minstrel", "", TAVERN (26, 170) Inner skull;
-    UNION_HALL "union hall" Civic (29, 29) (39, 39) (4, 4) (1, 4) "one:guild", "guildmaster,scribe,cook,caretaker", "", GUILDHALL (60, 600) Centre union_hall;
-    CANARY_HOUSE "canary house" Farm (19, 19) (22, 22) (2, 2) (0, 4) "one:coop", "herder,farmhand", "", COOP (24, 240) Middle canaries;
-    RESCUE_STATION "rescue station" Civic (25, 25) (28, 28) (3, 3) (1, 4) "one:enginebay", "firefighter*4,medic,nurse", "", FIRE_STATION (44, 420) Middle rescue;
+    PIT_BATHS "pit baths" Play (25, 25) (37, 37) (1, 1) (1, 4) "one:bathhall", "attendant*2,engineer", "", BATHHOUSE (48, 260) Inner baths;
+    STAMP_MILL "stamp mill" Craft (27, 27) (31, 31) (4, 4) (0, 3) "one:workshop", "labourer*4,foreman", "", FACTORY (60, 360) Outer stamps;
+    BEAM_ENGINE "beam engine house" Works (19, 19) (32, 32) (4, 4) (0, 4) "one:boiler", "engineer*2,labourer", "", GENERATOR (42, 300) Middle beam;
+    ORE_BRIDGE "ore bridge" Works (19, 19) (37, 37) (2, 2) (0, 3) "one:warehouse", "porter*3,foreman", "", WAREHOUSE (54, 320) Outer ore_bridge;
+    MUSHROOM_CELLARS "mushroom cellars" Farm (25, 25) (27, 27) (1, 1) (0, 3) "one:store", "farmhand*3", "", BARN (36, 200) Outer mushrooms;
+    LAMP_HOUSE "lamp house of the dead" Faith (19, 19) (22, 22) (4, 4) (0, 4) "one:shrine", "priest,keeper", "", SHRINE (26, 300) Middle dead_lamps;
+    POWDER_HOUSE "powder magazine" Works (27, 27) (27, 27) (1, 1) (0, 3) "one:store", "guard*2,labourer", "", WAREHOUSE (90, 600) Land powder;
+    GASWORKS "gasworks" Works (41, 41) (35, 35) (2, 2) (1, 4) "one:boiler", "engineer*2,labourer*3", "", GENERATOR (130, 900) Outer gasworks;
+    SKULL_TAVERN "skull tavern" Table (27, 27) (37, 37) (2, 2) (0, 3) "one:tavern", "waiter*2,minstrel", "", TAVERN (28, 170) Inner skull;
+    UNION_HALL "union hall" Civic (29, 29) (39, 39) (4, 4) (1, 4) "one:guild", "guildmaster,scribe,cook,caretaker", "", GUILDHALL (80, 600) Centre union_hall;
+    CANARY_HOUSE "canary house" Farm (19, 19) (22, 22) (2, 2) (0, 4) "one:coop", "herder,farmhand", "", COOP (30, 240) Middle canaries;
+    RESCUE_STATION "rescue station" Civic (25, 25) (28, 28) (3, 3) (1, 4) "one:enginebay", "firefighter*4,medic,nurse", "", FIRE_STATION (66, 420) Middle rescue;
     DRIFT_HOUSES "drift houses" Home (37, 37) (20, 20) (3, 3) (0, 2) "one:flat", "landlord", "", TENEMENT (22, 90) Outer drifts;
-    LISTENING_POST "listening post" Civic (23, 23) (28, 28) (2, 2) (1, 4) "one:signal", "clerk*3,scholar", "", OBSERVATORY (70, 700) Outer listening;
-    ASSAY_OFFICE "assay office" Shop (21, 21) (21, 21) (2, 2) (1, 4) "one:jeweller", "seller,guard,banker", "", JEWELLER (50, 380) Inner assay;
+    LISTENING_POST "listening post" Civic (23, 23) (28, 28) (2, 2) (1, 4) "one:signal", "clerk*3,scholar", "", OBSERVATORY (110, 700) Outer listening;
+    ASSAY_OFFICE "assay office" Shop (21, 21) (21, 21) (2, 2) (1, 4) "one:jeweller", "seller,guard,banker", "", JEWELLER (74, 380) Inner assay;
     FURNACE_CATHEDRAL "the Furnace Cathedral" Mega (65, 65) (91, 91) (6, 6) (3, 4) "one:nave", "ruler,priest*2,smelter*6,labourer*6,engineer*3,minstrel", "", MEGA_PIT (0, 1) Crown furnace;
     WALKER "the Walker" Mega (77, 77) (92, 92) (7, 7) (3, 4) "one:control", "ruler,engineer*6,labourer*6,miner*4,priest,teacher", "", MEGA_PIT (0, 1) Crown walker;
 }
@@ -87,8 +87,7 @@ fn bent(k: &mut Work, (x0, x1): (i32, i32), z: i32, y: i32, lean: i32, m: Id) {
     let mut q = 1;
     while q + 6 < h {
         let (a, b) = (lean - lean * q / h, lean - lean * (q + 6) / h);
-        k.strut((x0 - a, q, z), (x1 + b, q + 6, z), st(m, shape::POST));
-        k.strut((x1 + a, q, z), (x0 - b, q + 6, z), st(m, shape::POST));
+        if (q / 6) % 2 == 0 { k.strut((x0 - a, q, z), (x1 + b, q + 6, z), m) } else { k.strut((x1 + a, q, z), (x0 - b, q + 6, z), m) }
         k.fill((x0 - b, q + 6, z), (x1 + b, q + 6, z), st(m, shape::BEAM_X));
         q += 6;
     }
@@ -729,8 +728,7 @@ fn ore_bridge(k: &mut Work) {
             k.put(x + if x < 9 { -out } else { out }, q, z, timber);
             k.put(x + if x < 9 { -out } else { out }, q, z + 5, timber);
         }
-        k.strut((x, 3, z), (x, 9, z + 5), st(timber, shape::POST));
-        k.strut((x, 9, z + 5), (x, 13, z), st(timber, shape::POST));
+        k.strut((x, 7, z), (x, 13, z + 5), timber);
     }
     k.fill((a0, y - 1, 1), (a1, y - 1, 1), timber);
     k.fill((a0, y, 1), (a1, y, 1), boards);

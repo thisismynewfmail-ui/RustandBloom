@@ -17,19 +17,19 @@ own! {
     super::kuro::END, GRAU;
     COFFIN_ROW "coffin row" Home (33, 33) (17, 18) (3, 3) (0, 1) "one:living", "landlord", "", TENEMENT (30, 110) Outer coffins;
     CANDLE_HOUSE "candle house" Shop (27, 27) (24, 25) (5, 5) (0, 3) "one:chandlery", "seller,apprentice", "", SOAPWORKS (34, 240) Inner candles;
-    BELL_FOUNDRY "bell foundry" Craft (25, 25) (27, 27) (2, 2) (1, 4) "one:foundry", "smelter*3,foreman", "", FOUNDRY (80, 420) Middle foundry;
-    GIBBET_COURT "gibbet court" Civic (29, 29) (22, 22) (3, 3) (1, 4) "one:court", "judge,clerk,guard*3", "", COURTHOUSE (70, 500) Inner gibbets;
+    BELL_FOUNDRY "bell foundry" Craft (25, 25) (27, 27) (2, 2) (1, 4) "one:foundry", "smelter*3,foreman", "", FOUNDRY (90, 420) Middle foundry;
+    GIBBET_COURT "gibbet court" Civic (29, 29) (22, 22) (3, 3) (1, 4) "one:court", "judge,clerk,guard*3", "", COURTHOUSE (80, 500) Inner gibbets;
     CHARNEL_CHAPEL "charnel chapel" Faith (27, 27) (29, 29) (2, 2) (0, 4) "one:chapel", "priest,gravedigger", "", CHAPEL (30, 260) Middle charnel;
     CELLAR_TAVERN "cellar tavern" Table (19, 19) (24, 24) (4, 4) (0, 3) "one:tavern", "waiter*2,minstrel", "", TAVERN (28, 150) Inner cellars;
     PLAGUE_HOSPITAL "plague hospital" Civic (23, 23) (35, 35) (3, 3) (0, 3) "one:ward", "medic*2,nurse*3,gravedigger", "", HOSPITAL (60, 420) Middle plague;
-    FLYING_LIBRARY "flying library" Civic (27, 27) (31, 31) (4, 4) (2, 4) "one:library", "librarian*2,scribe*2", "", LIBRARY (90, 600) Centre flying;
+    FLYING_LIBRARY "flying library" Civic (27, 27) (31, 31) (4, 4) (2, 4) "one:library", "librarian*2,scribe*2", "", LIBRARY (110, 600) Centre flying;
     RAVEN_TOWER "raven tower" Farm (19, 19) (19, 19) (7, 7) (0, 3) "one:post", "courier*2,herder", "", POST_OFFICE (30, 300) Outer ravens;
-    AGES_CLOCK "clock of the ages" Works (23, 23) (23, 23) (7, 7) (2, 4) "one:workshop", "caretaker,engineer", "", CLOCK_TOWER (100, 900) Centre ages;
-    ANATOMIST "anatomist's theatre" Civic (25, 25) (28, 28) (4, 4) (2, 4) "one:lecture", "scholar*3,medic", "", ACADEMY (110, 700) Inner anatomist;
+    AGES_CLOCK "clock of the ages" Works (23, 23) (23, 23) (7, 7) (2, 4) "one:workshop", "caretaker,engineer", "", CLOCK_TOWER (130, 900) Centre ages;
+    ANATOMIST "anatomist's theatre" Civic (25, 25) (28, 28) (4, 4) (2, 4) "one:lecture", "scholar*3,medic", "", ACADEMY (140, 700) Inner anatomist;
     WITCH_ARCHIVE "witch-finder's archive" Civic (23, 23) (23, 24) (5, 5) (1, 4) "one:police", "guard*3,captain,scribe", "", WATCH_HOUSE (50, 420) Inner witchfinder;
     GRAVE_GATE "gravekeeper's gate" Faith (27, 27) (38, 40) (2, 2) (0, 3) "one:crypt", "gravedigger*2", "", GRAVEYARD (40, 320) Outer grave_gate;
     ALCHEMIST "alchemist's tower" Craft (19, 19) (18, 18) (5, 5) (1, 4) "one:apothecary", "scholar*2", "", LABORATORY (60, 420) Inner alchemist;
-    ORGAN_BUILDER "organ builder" Play (23, 23) (27, 29) (2, 2) (1, 4) "one:concert", "minstrel*2,usher", "", MUSIC_HALL (64, 340) Inner organ;
+    ORGAN_BUILDER "organ builder" Play (23, 23) (27, 29) (2, 2) (1, 4) "one:concert", "minstrel*2,usher", "", MUSIC_HALL (70, 340) Inner organ;
     BLACK_MINSTER "the Black Minster" Mega (61, 61) (92, 92) (6, 6) (3, 4) "one:nave", "priest*4,monk*6,minstrel*4,mason*3,caretaker", "", CATHEDRAL (0, 1) Crown minster;
     HANGING_KEEP "the Hanging Keep" Mega (73, 73) (73, 73) (6, 6) (4, 4) "one:throne", "ruler,guard*8,servant*4,cook*2", "", MEGA_KEEP (0, 1) Crown hanging;
 }

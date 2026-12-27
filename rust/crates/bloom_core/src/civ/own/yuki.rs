@@ -15,20 +15,20 @@ use crate::world::props::p;
 own! {
     super::grau::END, YUKI;
     THOUSAND_GATES "thousand gates" Faith (25, 25) (45, 46) (1, 1) (0, 4) "one:shrine", "priest,gardener", "", SHRINE (30, 280) Outer thousand;
-    OPEN_SPRINGS "outdoor springs" Play (29, 29) (35, 36) (1, 1) (0, 4) "one:bathhall", "attendant*3", "", BATHHOUSE (44, 320) Outer springs;
-    CEDAR_BREWERY "cedar-ball brewery" Farm (25, 25) (31, 31) (2, 2) (1, 4) "one:brewhouse", "brewer*2,seller", "", BREWERY (50, 340) Middle brewery;
-    DRUM_BRIDGE "drum bridge garden" Play (31, 31) (27, 28) (1, 1) (1, 4) "one:park", "gardener,hostess", "", PARK (70, 440) Middle drum_bridge;
-    WRESTLERS_RING "wrestlers' ring" Play (29, 29) (35, 35) (1, 1) (1, 4) "one:arena", "gladiator*4,usher,guard", "", ARENA (90, 600) Middle wrestlers;
-    SILK_HOUSE "silk house" Craft (19, 19) (26, 27) (4, 4) (0, 3) "one:weaving", "weaver*3", "", WEAVER (26, 170) Outer silk;
-    SWORD_HAMMER "swordsmith's hammer" Craft (25, 25) (22, 23) (1, 1) (1, 4) "one:smithy", "apprentice*2", "", SMITHY (46, 320) Outer hammer;
-    MOON_PAVILION "moon pavilion" Table (21, 21) (24, 24) (2, 2) (1, 4) "one:tearoom", "hostess*2", "", TEAHOUSE (50, 300) Inner moon;
-    ICE_HOUSE "ice house" Works (21, 21) (23, 23) (1, 1) (0, 3) "one:coldroom", "porter*2", "", GRANARY (28, 260) Outer ice;
-    DOLL_TEMPLE "doll temple" Faith (23, 23) (33, 34) (2, 2) (0, 4) "one:temple", "priest*2", "", TEMPLE (50, 420) Middle dolls;
+    OPEN_SPRINGS "outdoor springs" Play (29, 29) (35, 36) (1, 1) (0, 4) "one:bathhall", "attendant*3", "", BATHHOUSE (56, 320) Outer springs;
+    CEDAR_BREWERY "cedar-ball brewery" Farm (25, 25) (31, 31) (2, 2) (1, 4) "one:brewhouse", "brewer*2,seller", "", BREWERY (64, 340) Middle brewery;
+    DRUM_BRIDGE "drum bridge garden" Play (31, 31) (27, 28) (1, 1) (1, 4) "one:park", "gardener,hostess", "", PARK (90, 440) Middle drum_bridge;
+    WRESTLERS_RING "wrestlers' ring" Play (29, 29) (35, 35) (1, 1) (1, 4) "one:arena", "gladiator*4,usher,guard", "", ARENA (130, 600) Middle wrestlers;
+    SILK_HOUSE "silk house" Craft (19, 19) (26, 27) (4, 4) (0, 3) "one:weaving", "weaver*3", "", WEAVER (36, 170) Outer silk;
+    SWORD_HAMMER "swordsmith's hammer" Craft (25, 25) (22, 23) (1, 1) (1, 4) "one:smithy", "apprentice*2", "", SMITHY (50, 320) Outer hammer;
+    MOON_PAVILION "moon pavilion" Table (21, 21) (24, 24) (2, 2) (1, 4) "one:tearoom", "hostess*2", "", TEAHOUSE (70, 300) Inner moon;
+    ICE_HOUSE "ice house" Works (21, 21) (23, 23) (1, 1) (0, 3) "one:coldroom", "porter*2", "", GRANARY (44, 260) Outer ice;
+    DOLL_TEMPLE "doll temple" Faith (23, 23) (33, 34) (2, 2) (0, 4) "one:temple", "priest*2", "", TEMPLE (76, 420) Middle dolls;
     LANTERN_PIER "pier of lanterns" Faith (17, 17) (39, 40) (1, 1) (0, 4) "one:shrine", "priest,sailor", "", SHRINE (28, 300) Quay lantern_pier;
-    CRANE_HOUSE "house of the weaving crane" Shop (25, 25) (25, 25) (1, 1) (1, 4) "one:tailor", "weaver", "", TAILOR (44, 300) Inner crane_house;
-    SHADOW_THEATRE "shadow theatre" Play (25, 25) (31, 32) (1, 1) (1, 4) "one:auditorium", "actor*3,usher", "", THEATRE (80, 520) Inner shadows;
+    CRANE_HOUSE "house of the weaving crane" Shop (25, 25) (25, 25) (1, 1) (1, 4) "one:tailor", "weaver", "", TAILOR (60, 300) Inner crane_house;
+    SHADOW_THEATRE "shadow theatre" Play (25, 25) (31, 32) (1, 1) (1, 4) "one:auditorium", "actor*3,usher", "", THEATRE (110, 520) Inner shadows;
     LONG_HOUSES "lane of long houses" Home (21, 21) (36, 41) (2, 2) (0, 2) "one:flat", "landlord", "", TENEMENT (24, 90) Outer long_houses;
-    FIRE_WATCH "fire-watch tower" Civic (17, 17) (16, 16) (5, 5) (0, 4) "one:enginebay", "firefighter*3", "", FIRE_STATION (24, 260) Middle fire_watch;
+    FIRE_WATCH "fire-watch tower" Civic (17, 17) (16, 16) (5, 5) (0, 4) "one:enginebay", "firefighter*3", "", FIRE_STATION (26, 260) Middle fire_watch;
     WHITE_HERON "White Heron Castle" Mega (73, 73) (76, 76) (6, 6) (3, 4) "one:armoury", "ruler,guard*8,servant*3,soldier*4", "", MEGA_KEEP (0, 1) Crown heron;
     SEATED_GIANT "the Seated Giant" Mega (67, 67) (66, 66) (7, 7) (3, 4) "one:temple", "ruler,priest*4,monk*8,keeper", "", MEGA_TEMPLE (0, 1) Crown giant;
 }
@@ -2171,8 +2171,8 @@ fn heron(k: &mut Work) {
     k.fill((gx - 6, 6, 12), (gx + 6, 6, 17), DARK_LOG);
     white_house(k, (gx - 6, 12, gx + 6, 17), 6, 1, roof);
     k.door(gx - 3, 7, 17, S, DOOR_OAK);
-    k.room("guardpost", (gx - 5, 13, gx, 16), 7, 12);
-    k.room_from("armoury", (gx + 1, 13, gx + 5, 16), 7, 12, &[(gx, 14)]);
+    k.room_from("guardpost", (gx - 5, 13, gx - 1, 16), 7, 12, &[(gx - 1, 14), (gx - 1, 15)]);
+    k.room_from("armoury", (gx + 1, 13, gx + 5, 16), 7, 12, &[(gx + 1, 14), (gx + 1, 15)]);
     // ---- round the edge of the terrace, white walls, and a turret where they meet
     for (p, q) in [((a0, b0), (a1, b0)), ((a1, b0), (a1, b1)), ((a0, b1), (a1, b1)), ((a0, b0), (a0, b1))] {
         parapet(k, p, q, 7, roof);
@@ -2243,6 +2243,9 @@ fn heron(k: &mut Work) {
             let (px, pz) = (kx + a * 4, kz + b * 3);
             if f < 4 {
                 k.fill((px, y + 1, pz), (px, y + step - 1, pz), DARK_LOG);
+                if inner(f).1 < pz && pz < inner(f).3 {
+                    k.soft(px - a, y + step - 2, pz, st(PAPER_LANTERN, 1));
+                }
             }
         }
         for x in x0..=x1 {
@@ -2277,6 +2280,12 @@ fn heron(k: &mut Work) {
         k.supper(p::LOW_TABLE, kx as f32 + 9.6, ys[0] as f32 + 1.0, z0 as f32 + 2.5 + i as f32 * 4.6, true, p::CUSHION, &[p::NOODLES, p::TEACUP]);
     }
     k.bench(ST_STOVE, x1, ys[0] + 1, z1 - 1, W);
+    // whoever comes in walks between those who held it before. Nobody has dusted the last one
+    for i in 0..4 {
+        for q in [-1, 1] {
+            k.prop(p::ARMOUR, (kx + q * 3) as f32 + 0.5, ys[0] as f32 + 1.0, z0 as f32 + 1.0 + i as f32 * 1.8, if q < 0 { 1.0 } else { 3.0 });
+        }
+    }
     k.place("messhall", (kx + 5, z0, x1, z1), ys[0] + 1);
     k.room_from("store", (kx - 3, kz + 5, kx + 3, z1), ys[0] + 1, ys[1], &[(kx, kz + 4)]);
     let (x0, z0, x1, z1) = inner(1);
