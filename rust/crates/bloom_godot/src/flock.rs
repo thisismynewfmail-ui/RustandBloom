@@ -244,6 +244,14 @@ impl Flocks {
             stay
         });
         for s in v {
+            // (the same number, and another animal: a line-up for a picture)
+            if self.pups.get(&s.id).is_some_and(|p| p.kind != s.kind) {
+                if let Some(p) = self.pups.remove(&s.id) {
+                    if let (Some(f), Some(l)) = (self.kinds.get_mut(&p.kind), p.layer) {
+                        f.used[l as usize] = false;
+                    }
+                }
+            }
             match self.pups.get_mut(&s.id) {
                 Some(p) => {
                     let far = (s.pos - p.now.pos).length() > 4.0;
@@ -380,7 +388,7 @@ impl Flocks {
 }
 
 /// Animals lined up for the camera: see `BloomWorld::parade`.
-pub fn parade(herd: &mut crate::herd::Herd, at: Vec3, opts: &VarDictionary, ground: impl Fn(f32, f32) -> f32) -> VarArray {
+pub fn parade(herd: &mut crate::herd::Herd, at: Vec3, opts: &VarDictionary, mut ground: impl FnMut(f32, f32) -> f32) -> VarArray {
     use bloom_core::genome::{Genome, Population, BEAST};
     let num = |k: &str, d: f32| opts.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(d, |v| v as f32);
     let word = |k: &str| opts.get(k).and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default();

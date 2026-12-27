@@ -271,13 +271,13 @@ func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 	print("about: ", names)
 	var pick := {}
 	if args.has("beast"):
-		var k := String(args["beast"]).replace("_", " ")
-		for b in all:
-			if b["name"] == k and (not args.has("act") or String(args["act"]).to_lower() in String(b["doing"]).to_lower()) and b["age"] > 0.9:
-				pick = b
-				break
+		# (several names between commas: whichever of them is here, the first first)
+		for k in String(args["beast"]).replace("_", " ").split(","):
+			for b in all:
+				if pick.is_empty() and b["name"] == k and (not args.has("act") or String(args["act"]).to_lower() in String(b["doing"]).to_lower()) and b["age"] > 0.9:
+					pick = b
 		if pick.is_empty():
-			print("there is no %s here" % k)
+			print("there is no %s here" % args["beast"])
 		else:
 			print("%s, %s [%s] at %s" % [pick["name"], pick["doing"], pick["urge"], pick["at"]])
 	if args.has("herd"):
@@ -314,16 +314,18 @@ func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 
 ## `herd=<name>`: the most of a kind that stand together, seen from a little way off and above (`off`, `lift`).
 func _overlook(w: BloomWorld, cam: Camera3D, all: Array) -> void:
-	var k := String(args["herd"]).replace("_", " ")
 	var best := []
-	for a in all:
-		if a["name"] != k:
-			continue
-		var by: Array = all.filter(func(b): return b["name"] == k and b["at"].distance_to(a["at"]) < 22.0)
-		if by.size() > best.size():
-			best = by
+	for k in String(args["herd"]).replace("_", " ").split(","):
+		if best.size() > 1:
+			break
+		for a in all:
+			if a["name"] != k:
+				continue
+			var by: Array = all.filter(func(b): return b["name"] == k and b["at"].distance_to(a["at"]) < 22.0)
+			if by.size() > best.size():
+				best = by
 	if best.is_empty():
-		print("there is no %s here" % k)
+		print("there is no %s here" % args["herd"])
 		return
 	var mid := Vector3.ZERO
 	for b in best:
@@ -338,7 +340,7 @@ func _overlook(w: BloomWorld, cam: Camera3D, all: Array) -> void:
 	cam.position = eye + Vector3(-sin(way.x) * d, way.y * d, -cos(way.x) * d)
 	cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.6)
 	cam.look_at(mid + Vector3(0, num("aim", 0.4), 0))
-	print("%d of them round %s" % [best.size(), mid])
+	print("%d %s round %s" % [best.size(), best[0]["name"], mid])
 
 
 ## From which side something can be seen with nothing in between: round it by so much, and so steep.

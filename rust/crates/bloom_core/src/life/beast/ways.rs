@@ -46,7 +46,7 @@ impl Stage {
         // ---- the body's own books, by the day
         let day = dt * self.soc.pace / 1440.0;
         let asleep = c.doing == Doing::Sleep;
-        c.fed = (c.fed - day * if n.mass < 1.0 { 0.9 } else { 0.55 }).max(0.0);
+        c.fed = (c.fed - day * if n.mass < 1.0 { 0.9 } else if n.meat() { 0.75 } else { 0.55 }).max(0.0);
         c.water = (c.water - day * match c.kind { CAMEL | ORYX | GAZELLE | TORTOISE | MONITOR => 0.25, _ => 1.05 }).max(0.0);
         c.rest = (c.rest + day * if asleep { 3.2 } else { -0.85 }).clamp(0.0, 1.0);
         c.alarm = (c.alarm - dt * 0.13).max(0.0);
@@ -612,7 +612,7 @@ impl Stage {
         let (cx, cz) = (x.floor() as i32, z.floor() as i32);
         let s = self.space.spans(&self.store, cx >> 5, cz >> 5)?;
         let need = ((tall * 8.0) as u8).clamp(4, 30);
-        s.at(cx, cz).iter().filter(|q| q.clear >= need && q.height() < y + 2.6).min_by(|a, b| (a.height() - y).abs().total_cmp(&(b.height() - y).abs())).map(|q| (q.height(), q.flags))
+        s.at(cx, cz).iter().filter(|q| q.clear >= need && q.height() < y + 2.6 && (tall < 0.4 || !self.leafy(cx, q.height(), cz))).min_by(|a, b| (a.height() - y).abs().total_cmp(&(b.height() - y).abs())).map(|q| (q.height(), q.flags))
     }
 
     /// Look where one is going, and go round what one would not go through.
@@ -691,8 +691,9 @@ impl Stage {
             }
             // over a wall or up a bank rather than along it for ever
             if speed > 0.1 && c.touch.ground {
-                let up = self.footing_by(c.pos.x + to.x * (0.45 + k.r + speed * 0.10), c.pos.z + to.z * (0.45 + k.r + speed * 0.10), c.pos.y, k.h).map_or(0.0, |f| f.0 - c.pos.y);
-                if c.touch.wall.length_squared() > 0.1 && climb > 1.0 || up > step && up <= climb && speed > 0.8 {
+                let next = self.footing_by(c.pos.x + to.x * (0.45 + k.r + speed * 0.10), c.pos.z + to.z * (0.45 + k.r + speed * 0.10), c.pos.y, k.h);
+                let up = next.map_or(0.0, |f| f.0 - c.pos.y);
+                if c.touch.wall.length_squared() > 0.1 && next.is_some_and(|_| up > 0.2) || up > step && up <= climb && speed > 0.8 {
                     c.vel.y = if tall > 0.7 { 7.0 } else { 6.6 };
                 }
             }

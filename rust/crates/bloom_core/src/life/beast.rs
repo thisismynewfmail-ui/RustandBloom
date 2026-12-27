@@ -431,7 +431,7 @@ impl Stage {
         let q = kind(k);
         let n = nature(k);
         let c = Creature {
-            id, kind: k, pos, yaw: r.range(-3.1, 3.1), hp: q.hp, urge: if q.machine { Urge::Scan } else { Urge::Graze }, home: pos, pack: seed as u32 | 1, genes, born: self.soc.clock.t - r.range(n.grow * 1.1, n.span * 0.6) as f64 * DAY, fed: r.range(0.4, 1.0),
+            id, kind: k, pos, yaw: r.range(-3.1, 3.1), hp: q.hp, urge: if q.machine { Urge::Scan } else { Urge::Graze }, home: pos, pack: seed as u32 | 1, genes, born: self.soc.clock.t - r.range(n.grow * 1.1, n.span * 0.6) as f64 * DAY, fed: if n.meat() { r.range(0.30, 0.90) } else { r.range(0.4, 1.0) },
             t: r.range(0.0, 4.0), look: pos + Vec3::Y, water: r.range(0.45, 1.0), rest: r.range(0.5, 1.0), seek: r.range(0.0, 3.0), air: n.way == nature::Way::Cloud, ..Creature::nothing()
         };
         self.herd.push(c);
@@ -521,8 +521,14 @@ impl Stage {
     fn turf(&mut self, at: Vec3) -> Option<Vec3> {
         let store = self.store.clone();
         let s = self.space.spans(&store, at.x.floor() as i32 >> 5, at.z.floor() as i32 >> 5)?;
-        let s = s.at(at.x.floor() as i32, at.z.floor() as i32).iter().filter(|s| s.clear >= 13 && s.flags & space::DEEP == 0).max_by(|a, b| a.height().total_cmp(&b.height()))?;
+        let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+        let s = s.at(x, z).iter().filter(|s| s.clear >= 13 && s.flags & space::DEEP == 0 && !self.leafy(x, s.height(), z)).max_by(|a, b| a.height().total_cmp(&b.height()))?;
         Some(Vec3::new(at.x, s.height(), at.z))
+    }
+    /// Is it leaves that one would be standing on? A bush is no ground for anything heavier than a cat.
+    fn leafy(&self, x: i32, h: f32, z: i32) -> bool {
+        use crate::world::block;
+        self.store.get(x, (h - 0.05).floor() as i32, z).is_some_and(|s| block::fast()[block::id(s) as usize].kind == block::Kind::Leaves)
     }
 
     /// A step in the life of everything on four legs, or more, or none.

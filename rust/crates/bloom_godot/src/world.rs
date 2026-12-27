@@ -609,7 +609,13 @@ impl BloomWorld {
     fn parade(&mut self, at: Vector3, opts: VarDictionary) -> VarArray {
         let t = self.terrain.clone();
         self.herd.posed = true;
-        crate::flock::parade(&mut self.herd, conv::g3(at), &opts, |x, z| t.as_ref().map_or(at.y, |t| t.bind().ground_height(x, z)))
+        let store = t.as_ref().map(|t| t.bind().store.clone()).unwrap_or_default();
+        let mut r = bloom_core::world::chunk::Reader::new(&store);
+        crate::flock::parade(&mut self.herd, conv::g3(at), &opts, |x, z| {
+            let h = t.as_ref().map_or(at.y, |t| t.bind().ground_height(x, z));
+            // (as deep in the snow as a foot goes, and no deeper)
+            bloom_core::life::space::footing(&mut r, x, h + 1.4, z).0
+        })
     }
     /// Every animal about: what, where, how it is turned, how large, and what it is doing.
     #[func]
