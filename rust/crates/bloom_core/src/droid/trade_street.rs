@@ -23,7 +23,7 @@ use std::f32::consts::{PI, TAU};
 pub(super) static CRATE: Mould = Mould {
     torso: &[[0.0, 11.0, 15.0, 19.0], [3.0, 12.0, 18.0, 20.0], [12.0, 12.4, 20.0, 20.0], [18.0, 11.4, 19.0, 19.0], [20.0, 10.0, 17.0, 17.0]],
     leg: &[[0.0, 1.0, 1.0, 1.0, 14.6], [12.5, 1.0, 1.0, 1.0, 14.6], [24.0, 1.0, 1.0, 1.0, 14.6], [26.0, 1.0, 1.0, 1.0, 14.6]],
-    head: [24.0, 19.9, 12.0], shoulder: 29.5, hip: 12.0, crotch: 8.5, knee: 6.3, ankle: 21.0, joint: -11.5, reach: 18.6, foot: [32.6, 5.0], neck: 2.2, ..PLAIN
+    head: [24.0, 19.9, 12.0], shoulder: 29.5, hip: 12.0, crotch: 8.5, knee: 6.3, ankle: 21.0, joint: -20.5, reach: 18.6, foot: [32.6, 5.0], neck: 2.2, ..PLAIN
 };
 const HULL: Unwrap = Unwrap { x: 0.0, y: 20.0, front: 12.0, side: 19.0 };
 const HATCH: Cut = (62, 20, 12, 10);
@@ -189,22 +189,7 @@ fn crate_on_wheels(k: &mut Kit) {
         k.bellows(v3(0.0, y1, 0.2 * u), v3(0.0, y0 + 1.2 * u, 0.2 * u), 2.3 * u, 0.4 * u, 3, &|t| W::mix(B::Neck, B::Chest, t));
         k.cable(&[v3(2.0 * u, y1 - 0.6 * u, 1.4 * u), v3(2.9 * u, y0 + 3.0 * u, 2.6 * u), v3(2.6 * u, y0 + 0.4 * u, 3.6 * u)], 0.36 * u, 0, &|t| W::mix(B::Neck, B::Chest, t));
     }
-    for (i, s) in [-1.0f32, 1.0].into_iter().enumerate() {
-        if k.bare[1 + i] {
-            blank(k, p(s * 11.7, 27.4, 0.0), Vec3::X * s, 1.6 * u, Dab::Shell, CHEST);
-            continue;
-        }
-        // whoever has been given a pair all the same has them out of the way of the wheels, and off the ground: they hang from
-        // davits, as boats do
-        let j = v3(s * 16.6 * u, k.s.arm_at(s).joint, 0.0);
-        let way = [p(s * 12.2, 25.4, 0.0), p(s * 15.4, 30.4, 0.0), v3(s * 16.2 * u, j.y - 3.0 * u, 0.0), j];
-        k.block(p(s * 12.2, 26.4, 0.0), Vec3::new(1.4, 4.6, 5.6) * u, rz(s * 4.0), 0.4 * u, Dab::JointDark, CHEST);
-        for (a, b) in way.windows(2).map(|v| (v[0], v[1])) {
-            k.hub((a + b) * 0.5, b - a, 0.95 * u, (b - a).length() + 0.9 * u, 8, Dab::Trim, Dab::Trim, CHEST);
-        }
-        strap(k, p(s * 12.6, 27.4, 4.6), way[2], Vec3::X * s, 0.9 * u, 0.6 * u, Dab::JointDark, CHEST);
-        k.hub(j, Vec3::X, 1.7 * u, 2.2 * u, 10, Dab::JointDark, Dab::Joint, CHEST);
-    }
+    davits(k, p(11.7, 27.4, 0.0), 16.6 * u, 1.6 * u, (Dab::Shell, Dab::Trim), CHEST);
 }
 /// Lugs on a tyre.
 fn tread(k: &mut Kit, c: Vec3, r: f32, wide: f32, w: W) {

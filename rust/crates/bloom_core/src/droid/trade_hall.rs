@@ -21,7 +21,7 @@ use std::f32::consts::{PI, TAU};
 pub(super) static TEA: Mould = Mould {
     torso: &[[0.0, 4.4, 4.4, 4.4], [4.0, 4.6, 4.6, 4.6], [4.6, 8.8, 13.4, 10.4], [9.4, 8.6, 13.0, 10.2], [10.0, 7.4, 11.0, 9.4], [20.0, 7.2, 10.8, 9.2]],
     leg: &[[0.0, 1.0, 1.0, 1.0, 9.6], [12.5, 1.0, 1.0, 1.0, 9.6], [24.0, 1.0, 1.0, 1.0, 6.0], [26.0, 1.0, 1.0, 1.0, 5.6]],
-    head: [15.5, 22.4, 15.0], shoulder: 30.0, hip: 11.4, crotch: 9.4, knee: 10.4, ankle: 8.0, joint: 5.9, reach: 12.0, foot: [22.6, 4.0], neck: 1.9, ..PLAIN
+    head: [15.5, 22.4, 15.0], shoulder: 30.0, hip: 11.4, crotch: 9.4, knee: 10.4, ankle: 8.0, joint: 0.4, reach: 12.6, foot: [22.6, 4.0], neck: 1.9, ..PLAIN
 };
 const APRON: Unwrap = Unwrap { x: 0.0, y: 20.0, front: 14.0, side: 19.0 };
 const TRAY: Cut = (68, 20, 14, 19);
@@ -191,7 +191,7 @@ fn wagon(k: &mut Kit) {
         let y = k.s.chin;
         k.hub(v3(0.0, (y + 30.4 * u) * 0.5 + 0.3 * u, 0.2 * u), Vec3::Y, 1.5 * u, y - 30.0 * u + 0.8 * u, 10, Dab::Black, Dab::Black, W::one(B::Neck));
     }
-    shoulders(k, 8.6 * u, 1.5 * u, Dab::Joint, CHEST);
+    davits(k, p(8.6, 24.1, 0.0), 10.7 * u, 1.5 * u, (Dab::Joint, Dab::Joint), CHEST);
     // ---- on the tray: one for whoever is next, and a pot
     k.lathe(p(0.0, 25.0, -10.4), Quat::IDENTITY, &[(0.35 * u, 2.0 * u), (0.0, 1.2 * u)], 8, Dab::Own, CHEST);
     cup(k, p(0.0, 27.5, -10.4), 1.45 * u, 2.3 * u, v3(1.0, 0.0, -0.3), true, CHEST);

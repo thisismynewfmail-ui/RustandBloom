@@ -297,6 +297,26 @@ pub(super) fn blank(k: &mut Kit, c: Vec3, out: Vec3, r: f32, d: Dab, w: W) {
         k.bolt(c + o * r * 0.46 + Vec3::new(0.0, s * r * 0.42, 0.0), o, r * 0.14, Dab::Joint, w);
     }
 }
+/// The same for a body that nobody meant to have any, and that stands so low that an arm of ordinary length would drag on the
+/// ground: a plate at `at` (as it is on their left), and for whoever has been given a pair all the same two davits, such as
+/// boats hang from, that carry them `out` from the middle of it.
+pub(super) fn davits(k: &mut Kit, at: Vec3, out: f32, r: f32, (plate, post): (Dab, Dab), w: W) {
+    for (i, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let c = at * v3(s, 1.0, 1.0);
+        if k.bare[1 + i] {
+            blank(k, c, Vec3::X * s, r, plate, w);
+            continue;
+        }
+        let j = v3(s * out, k.s.arm_at(s).joint, 0.0);
+        let (foot, bend) = (c + v3(s * 0.2, -0.6, 0.0) * r, v3(j.x, c.y + (out - at.x) * 1.1, 0.0));
+        k.block(foot, v3(0.7, 2.7, 3.2) * r, Quat::IDENTITY, 0.2 * r, Dab::JointDark, w);
+        for (a, b) in [(foot, bend), (bend, j)] {
+            k.hub((a + b) * 0.5, b - a, 0.56 * r, (b - a).length() + 0.5 * r, 8, post, post, w);
+        }
+        strap(k, foot + v3(s * 0.3, 0.7, 1.3) * r, bend + Vec3::Y * 2.6 * r, Vec3::X * s, 0.5 * r, 0.36 * r, Dab::JointDark, w);
+        k.hub(j, Vec3::X, 1.0 * r, 1.3 * r, 10, Dab::JointDark, Dab::Joint, w);
+    }
+}
 /// What there is at either side of a body with nobody's arm on it: such a plate if it never had any, and if it had, the
 /// place where it was.
 pub(super) fn shoulders(k: &mut Kit, x: f32, r: f32, d: Dab, w: W) {
