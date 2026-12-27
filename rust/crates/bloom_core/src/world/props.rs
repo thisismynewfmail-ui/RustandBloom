@@ -675,7 +675,7 @@ props! {
     BASKET "basket" Store(3), true false [14.0 15.0 12.0] 4.0 0.1 ["supplies"] |m, s, f| { goods::plain::basket(m, s, f); }
     TRUNK "travelling trunk" Store(10), false true [32.0 20.0 18.0] 22.0 0.2 ["chest" "store"] |m, s, f| { goods::plain::trunk(m, s, f); }
     COAT_RACK "coat stand" Store(3), false true [16.0 59.0 17.0] 9.0 0.05 ["coats"] {ALL 1 3} |m, s, f| { goods::works::coat_stand(m, s, f); }
-    WEAPON_RACK "weapon rack" Store(4), false true [36.0 44.0 9.0] 50.0 0.2 ["arms"] |m, s, f| { for q in [-1.0, 1.0] { m.b(q * 16.0, 0.0, 1.0, 2.6, 42.0, 5.0, s.wood); } for y in [10.0, 32.0] { m.b(0.0, y, 1.0, 32.0, 2.4, 3.0, s.wood); } for i in 0..4 { let x = -11.0 + i as f32 * 7.4; if i % 2 == 0 { m.b(x, 3.0, -1.4, 1.4, 38.0, 1.4, "spruce_planks"); m.r(x, 42.0, -1.4, 3.0, 6.0, 0.9, [0.0, 0.0, 0.0], "brushed", W); } else { m.b(x, 14.0, -1.4, 2.6, 24.0, 0.8, "brushed"); m.b(x, 12.4, -1.4, 7.0, 1.6, 1.6, "brass"); m.b(x, 7.0, -1.4, 1.6, 6.0, 1.6, "leather"); } } }
+    WEAPON_RACK "weapon rack" Store(4), false true [36.0 44.0 9.0] 50.0 0.2 ["arms"] |m, s, f| { for q in [-1.0, 1.0] { m.b(q * 16.0, 0.0, 1.0, 2.6, 42.0, 5.0, s.wood); } for y in [10.0, 32.0] { m.b(0.0, y, 1.0, 32.0, 2.4, 3.0, s.wood); } for x in [-7.0, 7.0] { m.b(x, 2.6, -1.1, 2.4, 38.6, 1.2, s.wood2); for i in 0..5 { m.b(x, 7.6 + i as f32 * 7.5, -2.6, 0.9, 1.0, 1.9, s.metal); } } }
     LOCKER "locker" Store(6), false true [15.0 58.0 17.0] 18.0 -0.1 ["lockers"] |m, s, f| { goods::works::locker(m, s, f); }
     FILES "filing cabinet" Store(6), false true [17.0 42.0 26.0] 20.0 -0.05 ["files"] {TOWNS 0 4} |m, s, f| { goods::works::files(m, s, f); }
     SAFE "safe" Store(4), false true [20.0 24.0 24.0] 160.0 0.1 ["safe"] |m, s, f| { goods::works::safe(m, s, f); }
@@ -1311,6 +1311,12 @@ props! {
     VEINED_KETTLE "kettle with a heartbeat" Dread(0.4), true false [17.0 11.0 11.0] 9.0 0.0 ["odd" "kitchentop"] {ALL 0 4} goods::odd::veined_kettle;
     HAND_HOOKS "coat hooks like hands" Dread(0.45), false false [34.0 6.0 14.0] 12.0 0.0 ["odd" "coatwall"] {ALL 0 4} goods::odd::hand_hooks;
     SAC_LIGHT "light with something in it" Dread(0.5), false false [10.0 24.0 10.0] 16.0 0.1 ["odd" "hang"] {ALL 0 4} goods::odd::sac_light;
+    // ---- where nobody lives (no room asks for any of these)
+    STAR_NEST "nest of black glass" Store(1), false true [36.0 10.0 28.0] 60.0 0.7 ["fallen"] {ALL 0 4} goods::found::star_nest;
+    STAR_POD "husk that fell with the star" Store(3), false true [20.0 19.0 20.0] 90.0 0.6 ["fallen"] {ALL 0 4} goods::found::star_pod;
+    BIER "bier of black stone" Store(1), false true [47.0 25.0 18.0] 300.0 0.8 ["elder"] {ALL 0 4} goods::found::bier;
+    GOAD_RAIL "rail of goads" Store(5), false true [42.0 44.0 10.0] 30.0 -0.5 ["works"] {HUSK 0 4} goods::found::goad_rail;
+    STRONGBOX "strongbox" Store(6), false true [34.0 15.0 18.0] 40.0 0.0 ["buried"] {ALL 0 4} goods::found::strongbox;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

@@ -454,9 +454,15 @@ impl Stack {
     pub fn locked(&self) -> bool {
         self.id == COLLAR && self.data != 0
     }
+    /// What somebody who did not know what it was has written on the ticket, and what they want for it.
+    pub fn ticket(&self) -> Option<(&str, f32)> {
+        let t = self.text.as_deref().filter(|_| self.piece.is_some())?;
+        Some((t, 5.0 + (crate::rng::hash_str(3, t) % 38) as f32))
+    }
     pub fn name(&self) -> String {
         match &self.wear {
             Some(g) => g.label(),
+            None if self.ticket().is_some() => self.text.clone().unwrap_or_default(),
             None if self.piece.is_some() => self.facts().map_or_else(String::new, |w| w.name.clone()),
             None if self.drained() => props::empty(self.def().name),
             None => self.def().name.to_string(),
@@ -467,6 +473,9 @@ impl Stack {
         matches!(self.data, 0 | WASHED) && matches!(self.def().kind, What::Food { .. })
     }
     pub fn value(&self) -> f32 {
+        if let Some((_, v)) = self.ticket() {
+            return v;
+        }
         if let Some(w) = self.facts().filter(|_| self.piece.is_some()) {
             return w.value;
         }
@@ -481,6 +490,8 @@ impl Stack {
                 // (a good one is not half worn out for having been in a shop window)
                 p.worn = (p.worn + 4).min(100);
                 self.q = 1 + p.worn / 21;
+                // whatever it was sold as, whoever has it now can look at it for themselves
+                self.text = None;
             }
             if let Some(g) = &mut self.wear {
                 g.trade();
@@ -553,6 +564,24 @@ impl Bag {
             }
         }
         n - left
+    }
+    /// The same, but it is the things themselves one gets, and not so many of their kind.
+    pub fn pull(&mut self, id: u16, n: u16) -> Vec<Stack> {
+        let (mut left, mut out) = (n, vec![]);
+        for t in &mut self.slots {
+            if left == 0 {
+                break;
+            }
+            let Some(s) = t.as_mut().filter(|s| s.id == id) else { continue };
+            let k = s.n.min(left);
+            out.push(Stack { n: k, ..s.clone() });
+            s.n -= k;
+            left -= k;
+            if s.n == 0 {
+                *t = None;
+            }
+        }
+        out
     }
     pub fn weight(&self) -> f32 {
         self.iter().map(|s| s.def().weight * s.n as f32).sum()

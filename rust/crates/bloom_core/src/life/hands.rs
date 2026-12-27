@@ -1,6 +1,6 @@
 //! What the player's hands can do: point, take, use, break, build, make, trade.
 
-use super::folk::{self, Firm};
+use super::folk;
 use super::item::{self, *};
 use super::live::*;
 use super::med::Part;
@@ -284,7 +284,13 @@ impl Stage {
                 }
                 v.push(Verb::Look);
             }
-            Aim::Prop { prop, dist, .. } if near(*dist) => v = self.uses(prop),
+            Aim::Prop { prop, dist, at } if near(*dist) => {
+                v = self.uses(prop);
+                // what hangs on it can be had without going through everything else that is kept there
+                if self.pointed_at(prop, *at).is_some() {
+                    if self.kept_by(prop) == 0 { v.insert(0, Verb::Take) } else { v.push(Verb::Steal) }
+                }
+            }
             Aim::Thing { .. } => v.push(Verb::Take),
             Aim::Wheels { id, side, dist, .. } if near(*dist) => v.extend(self.wheel_verbs(*id, *side)),
             Aim::Beast { id, dist, .. } if near(*dist) => {
@@ -340,7 +346,10 @@ impl Stage {
                 let s = self.bed(prop.id).and_then(|b| self.soc.strain(b.strain));
                 (s.map_or("flower".into(), |s| s.name.clone()), if prop.fill < 0.95 { "not open yet".into() } else { String::new() })
             }
-            Aim::Prop { prop, .. } => {
+            Aim::Prop { prop, at, .. } => {
+                if let Some(w) = self.pointed_at(prop, *at) {
+                    return (prop.called(), w.facts().name.clone());
+                }
                 let o = self.whose(prop);
                 (prop.called(), if o != 0 { format!("belongs to {}", self.soc.p(o).given) } else { String::new() })
             }
@@ -377,13 +386,16 @@ impl Stage {
             Box_::Me => &mut self.soc.p_mut(PLAYER).bag,
             Box_::Person(id) => &mut self.soc.p_mut(id).bag,
             Box_::Lot(t, l) => {
-                let f = self.soc.lots.entry((t, l)).or_insert_with(Firm::default);
+                let f = self.soc.lift_the_lid((t, l));
                 if f.stock.slots.len() < 18 {
                     f.stock.slots.resize(18, None);
                 }
                 &mut f.stock
             }
-            Box_::Chest(x, y, z) => self.chests.entry((x, y, z)).or_insert_with(|| Bag::sized(27)),
+            Box_::Chest(x, y, z) => {
+                self.first_look((x, y, z));
+                self.chests.get_mut(&(x, y, z)).expect("just looked in")
+            }
             Box_::Cart(i) => {
                 // (it stays open for as long as somebody is rummaging in it)
                 let Some(v) = self.soc.fleet.all.get_mut(&i) else { return &mut self.soc.people[PLAYER as usize].bag };
@@ -419,7 +431,7 @@ impl Stage {
         let max = part.def().stack;
         let mut over = 0;
         match &mut b.slots[to.1] {
-            Some(t) if t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && max > 1 => {
+            Some(t) if t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && t.piece == part.piece && max > 1 => {
                 let room = (max - t.n.min(max)).min(part.n);
                 t.n += room;
                 over = part.n - room;
@@ -447,10 +459,14 @@ impl Stage {
         if theirs != 0 && to.0 == Box_::Me {
             self.caught(theirs, s.value() * k as f32);
         }
+        if to.0 == Box_::Me {
+            // (whatever the ticket says, whoever has it in their own hands can look at it)
+            self.me().bag.slots.iter_mut().flatten().filter(|s| s.ticket().is_some()).for_each(|s| s.text = None);
+        }
         true
     }
     /// Whose things are in a box, if taking them would be theft.
-    fn belongs(&self, b: Box_) -> Id {
+    pub(super) fn belongs(&self, b: Box_) -> Id {
         match b {
             Box_::Lot(t, l) => {
                 let s = &self.soc.land.towns[t as usize].lots[l as usize].stand;
@@ -838,7 +854,10 @@ impl Stage {
     pub fn enact(&mut self, v: Verb, a: &Aim) -> Then {
         match a {
             Aim::Person { id, .. } => self.with_person(v, *id),
-            Aim::Prop { prop, .. } => self.with_prop(v, prop),
+            Aim::Prop { prop, at, .. } => match self.pointed_at(prop, *at).filter(|_| matches!(v, Verb::Take | Verb::Steal)) {
+                Some(w) => self.off_the_wall(prop, &w),
+                None => self.with_prop(v, prop),
+            },
             Aim::Thing { id, .. } => {
                 self.pick_up(*id);
                 Then::Nothing
@@ -1269,6 +1288,12 @@ impl Stage {
         if s.locked() {
             return Err("That is round somebody's neck.".into());
         }
+        if matches!(s.def().kind, What::Weapon(_) | What::Ammo) && !self.soc.p(PLAYER).adult(&self.soc.clock) {
+            return Err("Not to somebody your age.".into());
+        }
+        if !selling && self.soc.p(id).on_loan(&s) {
+            return Err(format!("That is the town's. {} would have to answer for it.", self.soc.p(id).given));
+        }
         let n = n.min(s.n).max(1);
         let bill = self.price(id, &s, selling) * n as f32;
         if selling {
@@ -1321,6 +1346,10 @@ impl Stage {
     /// A present. They remember who gave it and what it was worth.
     pub fn gift(&mut self, id: Id, slot: usize) -> Option<String> {
         if self.me().bag.slots.get(slot)?.as_ref()?.locked() {
+            return None;
+        }
+        if matches!(self.me().bag.slots[slot].as_ref()?.def().kind, What::Weapon(_) | What::Ammo) && !self.soc.p(id).adult(&self.soc.clock) {
+            self.events.push(Event::Toast("Not to a child.".into()));
             return None;
         }
         let s = self.me().bag.slots.get_mut(slot)?.take()?;

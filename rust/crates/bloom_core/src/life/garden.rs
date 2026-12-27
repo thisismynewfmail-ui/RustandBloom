@@ -81,6 +81,7 @@ impl Society {
         p.at = at;
         p.fate = self.decree;
         folk::clothe(&mut p, &c, 0.3, &mut r);
+        super::arms::equip(&mut p, &c);
         self.people.push(p);
         self.grow();
         self.towns[town as usize].folk.push(id);

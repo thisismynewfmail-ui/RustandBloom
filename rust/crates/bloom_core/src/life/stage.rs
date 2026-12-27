@@ -1061,7 +1061,7 @@ impl Stage {
         let arch = e.lot.map(|l| self.soc.arch(l));
         let home = self.soc.p(a.id).home.map(|h| (h.town, h.lot));
         // nothing in particular to go to in there: anywhere but the doorway
-        let to = if spot.is_none() && matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Rest | Goal::Read | Goal::Worship | Goal::Learn | Goal::Shop) { e.lot.and_then(|l| self.floor_in(l)).unwrap_or(to) } else { to };
+        let to = if spot.is_none() && matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Rest | Goal::Read | Goal::Worship | Goal::Learn | Goal::Shop | Goal::Arm) { e.lot.and_then(|l| self.floor_in(l)).unwrap_or(to) } else { to };
         let mut s: VecDeque<Step> = VecDeque::new();
         let front = |sp: &crate::civ::town::Spot| {
             let d = DIR[sp.dir as usize % 4];
@@ -1287,6 +1287,24 @@ impl Stage {
                 } else {
                     s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk });
                 }
+                s.push_back(Step::Stay(Stay::Mill));
+            }
+            Goal::Arm => {
+                let l = e.lot.unwrap_or_default();
+                // what hangs on the wall first, and then whoever is standing in front of it
+                if let Some(q) = self.find_prop(to, 9.0, |q| matches!(q.kind, p::WEAPON_RACK | p::DISPLAY_CASE)) {
+                    s.push_back(Step::Go { to: q.pos.into(), ok: 1.5, pace: Pace::Walk });
+                    s.push_back(Step::Face(q.pos.into()));
+                    s.push_back(Step::Do { act: Act::Think, secs: 3.2, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.9) });
+                }
+                let keeper = self.soc.present(l).find(|w| *w != a.id && self.soc.lots.get(&l).is_some_and(|f| f.staff.contains(w)) && self.at.contains_key(w));
+                match (self.counter(l), keeper) {
+                    (Some((at, _)), _) => s.push_back(Step::Go { to: at, ok: 0.7, pace: Pace::Stroll }),
+                    // (a smith has no counter. One stands about until he looks up)
+                    (None, Some(who)) => s.push_back(Step::Near { who, gap: 1.5, pace: Pace::Walk }),
+                    _ => s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk }),
+                }
+                s.push_back(Step::Haggle { lot: l });
                 s.push_back(Step::Stay(Stay::Mill));
             }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
@@ -1556,10 +1574,12 @@ impl Stage {
         let poor = (1.0 - q.coins / 30.0).clamp(0.0, 1.0);
         let greed = 0.25 * q.has_tag("greedy") as u8 as f32 + 0.2 * q.has_tag("sly") as u8 as f32 + 0.1 * q.has_tag("thrifty") as u8 as f32 - 0.25 * q.has_tag("honest") as u8 as f32;
         let me = a.pos;
+        let grown = q.adult(&self.soc.clock);
         let best = q
             .haunts
             .iter()
             .filter_map(|h| if let About::Thing(i) = h.what { Some((h, i)) } else { None })
+            .filter(|h| grown || !matches!(item::def(h.1).kind, What::Weapon(_) | What::Ammo))
             .map(|(h, i)| {
                 let d = (Vec3::from(h.at) - me).length();
                 let use_ = match item::def(i).kind { What::Food { food, water, .. } => ((0.6 - q.need.food).max(0.0) * food * 4.0 + (0.6 - q.need.water).max(0.0) * water * 4.0).min(1.0), What::Heal(_) => q.body.plight(), _ => 0.0 };
@@ -1580,7 +1600,7 @@ impl Stage {
         a.t += dt;
         let now = self.soc.clock.t;
         let over = self.soc.errands[a.id as usize].as_ref().is_none_or(|e| now >= e.until && (a.arrived || now >= e.until + 90.0)) || self.pressing(a);
-        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) || a.plan.is_empty() {
+        if over && !matches!(a.plan.front(), Some(Step::Do { .. } | Step::Talk { .. } | Step::Order { .. } | Step::Haggle { .. } | Step::Try { .. } | Step::Show { .. } | Step::Tell | Step::Call | Step::Toll | Step::Rescue { .. })) || a.plan.is_empty() {
             self.turn_page(a);
             return Vec3::ZERO;
         }
@@ -1728,6 +1748,13 @@ impl Stage {
                 }
                 done = true;
             }
+            Step::Haggle { lot } => {
+                self.arrive(a);
+                done = self.haggle(a, *lot, dt);
+            }
+            Step::Try { piece, load, theirs } => done = self.change_hands(a, *piece, *load, *theirs, dt),
+            Step::Goad { id, slot } => (want, done) = self.urge_on(a, *id, *slot, dt),
+            Step::Stay(Stay::Field) if self.mind_the_herd(a) => return want,
             Step::Stay(k) => {
                 self.arrive(a);
                 want = self.stay(a, *k, dt);

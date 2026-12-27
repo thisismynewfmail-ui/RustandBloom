@@ -553,7 +553,10 @@ impl Person {
     }
     /// 0 destitute .. 4 rich, from what they own.
     pub fn class(&self) -> u8 {
-        let w = self.coins + self.bag.worth() * 0.3;
+        // (a rifle does not make a rich man of a guard, however good it is. And this is asked all day long: near
+        // enough will do)
+        let goods: f32 = self.bag.iter().map(|s| match &s.piece { Some(p) => super::arms::rough_worth(p).min(60.0), None => s.value() * s.n as f32 }).sum();
+        let w = self.coins + goods * 0.3;
         if w < 12.0 { 0 } else if w < 60.0 { 1 } else if w < 240.0 { 2 } else if w < 900.0 { 3 } else { 4 }
     }
     pub fn look(&mut self, c: &Clock) -> PersonLook {

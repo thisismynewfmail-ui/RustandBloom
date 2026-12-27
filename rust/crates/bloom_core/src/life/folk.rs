@@ -52,6 +52,12 @@ pub struct Firm {
     /// who else has money in it, and how large a part
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<(Id, f32)>,
+    /// how many weapons it has ever had in: no two of them are the same one (`armoury`)
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub had: u32,
+}
+fn is_none(n: &u32) -> bool {
+    *n == 0
 }
 impl Firm {
     pub fn is_open(&self, hour: f32) -> bool {
@@ -276,7 +282,7 @@ pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
         BAKERY => &[("loaf of bread", 14), ("pie", 5), ("cake", 3), ("pastry", 10), ("flour", 20)],
         BUTCHER => &[("cut of meat", 14), ("hanging ham", 4), ("salt", 8), ("bone", 6)],
         GROCER => &[("apple", 20), ("carrot", 18), ("tomato", 16), ("ear of maize", 12), ("egg", 16), ("milk", 10), ("wheel of cheese", 5), ("sugar", 8), ("honey", 4), ("preserve jar", 6)],
-        GENERAL => &[("rope", 6), ("torch", 24), ("lantern", 6), ("bucket", 3), ("knife", 2), ("travel ration", 10), ("candle", 10), ("bandage", 8), ("wheat seed", 16), ("carrot seed", 12), ("flint and steel", 3), ("soap", 6), ("map", 1), ("compass", 1), ("needle and thread", 2), ("fishing rod", 2)],
+        GENERAL => &[("rope", 6), ("torch", 24), ("lantern", 6), ("bucket", 3), ("travel ration", 10), ("candle", 10), ("bandage", 8), ("wheat seed", 16), ("carrot seed", 12), ("flint and steel", 3), ("soap", 6), ("map", 1), ("compass", 1), ("needle and thread", 2), ("fishing rod", 2)],
         TAILOR | WEAVER => &[("cloth", 24), ("thread", 30), ("dye", 8), ("needle and thread", 3)],
         COBBLER | TANNERY => &[("leather", 14), ("raw hide", 8), ("parchment", 6)],
         JEWELLER => &[("ruby", 2), ("sapphire", 2), ("gold ingot", 2), ("silver ingot", 4), ("compass", 2), ("goblet of wine", 3), ("wall clock", 2)],
@@ -286,10 +292,11 @@ pub fn wares(a: u16) -> &'static [(&'static str, u16)] {
         PHARMACY | CLINIC | HOSPITAL => &[("bandage", 20), ("painkillers", 12), ("antiseptic", 8), ("burn salve", 5), ("antibiotics", 5), ("healing herbs", 14), ("antidote", 3), ("suture kit", 4), ("splint", 6), ("tourniquet", 4), ("morphine", 2), ("bag of blood", 2)],
         TOYSHOP => &[("wooden toy", 12), ("chess set", 3), ("drum", 2)],
         FURNITURE | JOINERY => &[("chair", 4), ("stool", 4), ("table", 2), ("side table", 2), ("oak planks", 40), ("nails", 60)],
-        TOOLSHOP | SMITHY => &[("axe", 3), ("pickaxe", 3), ("shovel", 3), ("hoe", 2), ("hammer", 2), ("saw", 2), ("nails", 80), ("iron ingot", 12), ("coal", 24), ("knife", 3)],
-        ARMS => &[("arrow", 40), ("spear", 2), ("sword", 2), ("mace", 1), ("bow", 2), ("knife", 4), ("crossbow", 1), ("gunpowder", 10)],
-        BARRACKS | WATCH_HOUSE | PRISON => &[("handcuffs", 6), ("arrow", 40), ("sword", 2), ("spear", 3), ("bandage", 10), ("travel ration", 12)],
-        PAWN => &[("guitar", 1), ("radio", 1), ("trophy", 1), ("painting", 1), ("compass", 1), ("knife", 2), ("lockpick", 3), ("wall clock", 1), ("telephone", 1)],
+        TOOLSHOP | SMITHY => &[("axe", 3), ("pickaxe", 3), ("shovel", 3), ("hoe", 2), ("hammer", 2), ("saw", 2), ("nails", 80), ("iron ingot", 12), ("coal", 24)],
+        // (weapons are not wares like others, of which there are so many: see `armoury`)
+        ARMS => &[("arrow", 40), ("cartridge", 60), ("heavy cartridge", 30), ("shotgun shell", 24), ("powder and shot", 12), ("gunpowder", 10), ("gun oil", 5)],
+        BARRACKS | WATCH_HOUSE | PRISON => &[("handcuffs", 6), ("bandage", 10), ("travel ration", 12), ("gun oil", 2)],
+        PAWN => &[("guitar", 1), ("radio", 1), ("trophy", 1), ("painting", 1), ("compass", 1), ("lockpick", 3), ("wall clock", 1), ("telephone", 1)],
         MART => &[("travel ration", 14), ("bottle", 12), ("bowl of noodles", 10), ("painkillers", 6), ("newspaper", 8), ("power cell", 6), ("soap", 5)],
         ELECTRONICS => &[("handset", 3), ("radio", 3), ("computer", 2), ("power cell", 14), ("circuit board", 6), ("wire", 20), ("television", 2), ("telephone", 3)],
         DEPARTMENT => &[("cloth", 12), ("vase of flowers", 4), ("table lamp", 4), ("mirror", 3), ("wall clock", 3), ("soap", 8), ("wooden toy", 5)],
@@ -333,20 +340,21 @@ pub fn sells(a: u16) -> bool {
     matches!(d.cat, Cat::Shop | Cat::Table) || matches!(a, POTTERY | GLASSWORKS | SOAPWORKS | DAIRY | WINERY | FISHERY | SMITHY | JOINERY | CLUB | CASINO | PHARMACY | BINDERY | CAMP | MEGA_HULK)
 }
 
-pub fn arms_for(c: u8, role: Role, r: &mut Rng) -> &'static [u16] {
-    let v: &[&'static [u16]] = match (c, role) {
-        (METRO, _) => &[&[PISTOL, ROUND], &[BATON, CELL], &[CARBINE, ROUND]],
-        (KURO, _) => &[&[BATON, CELL], &[PISTOL, ROUND], &[CARBINE, ROUND], &[KATANA]],
-        (CROWN, _) => &[&[REVOLVER, ROUND], &[SWORD], &[RIFLE, ROUND]],
-        (DEEP, _) => &[&[SHOTGUN, SHELL], &[MACE], &[RIFLE, ROUND]],
-        (SALT, _) => &[&[REVOLVER, ROUND], &[SWORD], &[SHOTGUN, SHELL]],
-        (YUKI, Role::Hunter | Role::Explorer) => &[&[BOW, ARROW], &[SPEAR]],
-        (YUKI, _) => &[&[KATANA], &[BOW, ARROW], &[SPEAR]],
-        (GRAU, _) => &[&[SWORD], &[SPEAR], &[MACE], &[CROSSBOW, ARROW]],
-        (HEARTH, Role::Guard | Role::Captain | Role::Soldier) => &[&[SPEAR], &[CUDGEL], &[CROSSBOW, ARROW]],
-        _ => &[&[SPEAR], &[BOW, ARROW], &[SWORD]],
+/// Which of two or three weapons somebody had used to be a throw of these dice, and what there was to load it with
+/// another. They are thrown as they always were, and nobody looks: the same seed is to go on giving the same people.
+fn idle_throw(c: u8, role: Role, r: &mut Rng) {
+    let fed: &[bool] = match (c, role) {
+        (METRO, _) => &[true, true, true],
+        (KURO, _) => &[true, true, true, false],
+        (CROWN | DEEP | SALT, _) => &[true, false, true],
+        (YUKI, Role::Hunter | Role::Explorer) => &[true, false],
+        (GRAU, _) => &[false, false, false, true],
+        (HEARTH, Role::Guard | Role::Captain | Role::Soldier) => &[false, false, true],
+        _ => &[false, true, false],
     };
-    v[r.below(v.len())]
+    if fed[r.below(fed.len())] {
+        r.int(12, 36);
+    }
 }
 
 /// Tools and small things a person of this trade carries.
@@ -362,8 +370,11 @@ fn pockets(p: &mut Person, r: &mut Rng) {
         Role::Herder => SHEARS, Role::Tailor | Role::Weaver => NEEDLE, Role::Fisher => ROD, Role::Butcher | Role::Cook => CLEAVER, Role::Medic => SCALPEL, Role::Builder => HAMMER,
         Role::Explorer => COMPASS, Role::Gravedigger => SHOVEL, _ => 0,
     };
-    if tool != 0 {
-        p.bag.give(tool, 1);
+    match item::class_of(tool) {
+        // (somebody ground that edge, and put their name on it)
+        Some(c) => { let _ = p.bag.add(super::arms::tool(p, c)); }
+        None if tool != 0 => p.bag.give(tool, 1),
+        None => {}
     }
     if matches!(p.role, Role::Medic | Role::Nurse) {
         for (i, n) in [(BANDAGE, 8), (SUTURES, 3), (ANTISEPTIC, 2), (PAINKILLER, 4), (SPLINT, 2)] {
@@ -371,10 +382,7 @@ fn pockets(p: &mut Person, r: &mut Rng) {
         }
     }
     if p.role.armed() {
-        for i in arms_for(p.culture, p.role, r) {
-            let n = if matches!(item::def(*i).kind, What::Ammo) { r.int(12, 36) as u16 } else { 1 };
-            p.bag.give(*i, n);
-        }
+        idle_throw(p.culture, p.role, r);
         if p.role.law() {
             p.bag.give(CUFFS, 2);
         }
@@ -753,6 +761,10 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     }
 
     employ(&mut d.p, t, ti as u16, s.culture, clock, &mut lots, &mut r);
+    // not everybody who sits round a fire out there is only passing through
+    if s.purpose == "camp" && crate::rng::hash01(s.seed, &[0x4A1D]) < 0.4 {
+        d.p.iter_mut().filter(|p| p.role == Role::Wanderer && p.adult(clock)).for_each(|p| p.role = Role::Raider);
+    }
 
     // money, clothes and pockets follow the work
     let cold = chill(land, s.x, s.z);
@@ -774,6 +786,9 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         p.makeup = if p.male || !p.adult(clock) { 0.0 } else { (r.f32() * 0.5 + 0.1 * tier + if p.has_tag("vain") { 0.4 } else { 0.0 }).min(1.0) };
         clothe(p, clock, cold, &mut r);
         pockets(p, &mut r);
+        // and what they would not care to be without: nobody's dice, and most people have nothing of the kind
+        super::arms::equip(p, clock);
+        super::armoury::of_the_trade(p, p.post.map_or(0, |w| arch::kin(t.lots[w.lot as usize].order.arch)), clock);
         // some of the young couples already have news
         if !p.male && p.partner != 0 && (19.0..42.0).contains(&p.age(clock)) && r.chance(0.16) {
             let term = DAY * clock.month as f64 * 9.0;
@@ -807,13 +822,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             let Some(id) = item::by_name(n) else { continue };
             f.stock.give(id, ((*k as f32 * r.range(0.5, 1.3)).round() as u16).max(1));
         }
-        if matches!(arch::kin(a), ARMS | BARRACKS | WATCH_HOUSE) {
-            for _ in 0..3 {
-                for i in arms_for(s.culture, Role::Guard, &mut r) {
-                    f.stock.give(*i, if matches!(item::def(*i).kind, What::Ammo) { 40 } else { 1 });
-                }
-            }
-        }
+        super::armoury::lay_out(seed, (ti as u16, li as u16), f, s.culture, l.order.tier);
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
                 for g in super::trade::rail(a, s.culture, l.order.tier, cold, &mut r) {
@@ -1371,6 +1380,12 @@ mod tests {
             benches += n;
         }
         eprintln!("{benches} benches owned, {} lots", lots.len());
+        // the same town twice is the same town, down to what is in its pockets and hangs on its walls
+        let cap = land.history.capital(3).expect("a capital").id;
+        let (a, b) = (settle_town(&land, cap as usize, &clock, 5), settle_town(&land, cap as usize, &clock, 5));
+        assert!(a.0.len() > 100 && a.0.iter().zip(&b.0).all(|(p, q)| p.bag == q.bag && p.lore == q.lore));
+        assert!(a.1.iter().all(|(l, f)| f.stock == b.1[l].stock && f.stock == lots[l].stock));
+        assert!(a.0.iter().zip(v.iter().filter(|p| p.town == cap)).all(|(p, q)| p.bag == q.bag));
         for c in 0..9u8 {
             let cap = land.history.capital(c).expect("each people has a seat");
             let ruler = v.iter().find(|p| p.town == cap.id && p.role == Role::Ruler);

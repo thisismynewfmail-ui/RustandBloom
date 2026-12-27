@@ -1,4 +1,5 @@
 //! People and everything they do.
+pub mod armoury;
 pub mod arms;
 pub mod aware;
 pub mod awe;
@@ -10,6 +11,7 @@ pub mod build;
 pub mod capsule;
 pub mod closely;
 pub mod council;
+pub mod counter;
 pub mod drive;
 pub mod estate;
 pub mod face;

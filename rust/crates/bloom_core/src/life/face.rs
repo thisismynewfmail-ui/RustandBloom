@@ -225,6 +225,13 @@ impl Society {
                 Goal::Drinkup => "One. I'm only having one.",
                 Goal::Court => "Is my hair all right?",
                 Goal::Shop => "What was it I came out for?",
+                Goal::Arm => match q.lore.lack.map(|k| k.why) {
+                    Some(super::arms::Why::Fright) => "Just so that I have one. I needn't ever use it.",
+                    Some(super::arms::Why::Rounds) => "Click. That's all it would say. Click.",
+                    Some(super::arms::Why::Rid) => "It never did me any good, and it's worth a month's bread.",
+                    Some(super::arms::Why::Trade) => "I can't stand there with my hands in my pockets.",
+                    _ => "I only want to hold it. Only to see how it sits in the hand.",
+                },
                 Goal::Worship => "I never know whether anybody's listening.",
                 Goal::Guard => "Nothing. Nothing. Nothing. What's that? Nothing.",
                 Goal::Solitude => "Nobody. Lovely.",

@@ -52,6 +52,12 @@ pub enum Step {
     Strip { who: Id },
     /// turn over what one has in one's hand for a while
     Admire { secs: f32 },
+    /// at a counter, about a weapon
+    Haggle { lot: (u16, u16) },
+    /// hold one out over it, or have the one that is theirs now in both hands
+    Try { piece: super::item::Piece, load: u16, theirs: bool },
+    /// round behind a beast with a stick, and on
+    Goad { id: Id, slot: usize },
     /// get somebody out of wherever they are shut in
     Rescue { who: Id },
     /// what is felt, done with the whole body

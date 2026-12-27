@@ -15,6 +15,7 @@
 | `cast.rs`, `rig.rs` | people on screen |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
 | `terrain.rs`, `sky.rs` | the land and what is over it |
+| `racks.rs` | the weapons that stand in racks, lie under glass, or in the black glass of a crater: those that are really there |
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two

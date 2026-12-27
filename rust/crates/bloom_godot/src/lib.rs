@@ -18,6 +18,7 @@ mod plans;
 mod play;
 mod powers;
 mod quick;
+mod racks;
 mod rig;
 mod sim;
 mod sky;

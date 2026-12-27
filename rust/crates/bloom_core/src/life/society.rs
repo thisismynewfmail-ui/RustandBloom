@@ -236,6 +236,12 @@ pub struct Society {
     pub decree: Fate,
     /// everything with wheels, and the boats
     pub fleet: super::drive::Fleet,
+    /// weapons that are on some cart or other, between those who made them and those who will sell them
+    pub pack: Vec<Stack>,
+    /// where the weapons are that people tell stories about
+    pub tales: Vec<super::armoury::Tale>,
+    /// who has died with something on them that somebody will have to see to, and by whose hand
+    pub unsettled: Vec<(Id, Id)>,
 }
 
 /// What each kind of place is good for.
@@ -265,6 +271,7 @@ pub fn serves(a: u16) -> &'static [Goal] {
         GROCER | GENERAL | BUTCHER | TAILOR | COBBLER | MART | DEPARTMENT | FLORIST | TOYSHOP | JEWELLER | TOOLSHOP | FURNITURE | ELECTRONICS | FISHERY | DAIRY | SOAPWORKS => &[Shop],
         MEGA_DOME | MEGA_SPIRE | MEGA_KEEP | MEGA_HALL | MEGA_PIT => &[Stroll, Fun],
         ORCHARD | FIELD => &[Stroll, Forage],
+        ARMS | PAWN | SMITHY => &[Arm],
         _ => &[],
     }
 }
@@ -312,6 +319,7 @@ impl Society {
         // they have lived here all their lives, and know where the baker is
         s.settle_everybody();
         s.open_markets();
+        s.spread_tales();
         s.already_out();
         for i in 2..s.people.len() as Id {
             if s.people[i as usize].alive() && !s.march(i) {
@@ -427,6 +435,9 @@ impl Society {
             tolled: vec![],
             decree: Fate::default(),
             fleet: Default::default(),
+            pack: vec![],
+            tales: vec![],
+            unsettled: vec![],
             land,
         }
     }
@@ -992,7 +1003,7 @@ impl Society {
     pub(super) fn in_vain(&self, id: Id, g: Goal, lot: Option<(u16, u16)>, with: Id, when: f64) -> bool {
         let Some(l) = lot else { return false };
         match g {
-            Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Fun | Goal::Read | Goal::Drink | Goal::Wash | Goal::Heal => self.people[id as usize].home.is_none_or(|h| (h.town, h.lot) != l) && !self.received(l, when),
+            Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Fun | Goal::Read | Goal::Drink | Goal::Wash | Goal::Heal => self.people[id as usize].home.is_none_or(|h| (h.town, h.lot) != l) && !self.received(l, when),
             Goal::Visit => !self.present(l).any(|x| x == with || self.fond(id, x) > 0.1),
             _ => false,
         }
@@ -1059,7 +1070,8 @@ impl Society {
             let friends = q.haunts.iter().filter(|o| matches!(o.what, super::recall::About::Soul(_)) && o.lot == Some(l) && o.worth > 0.2 && now - o.when < 2.0 * DAY).count() as f32;
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
-            let s = r - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
+            let s = r - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8
+                + if g == Goal::Arm { self.deals_in(id, l) } else { 0.0 };
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
@@ -1136,7 +1148,7 @@ impl Society {
             }
         }
         let open = e.lot.is_none_or(|l| Some(l) == self.people[i].home.map(|h| (h.town, h.lot)) || self.received(l, e.arrive));
-        let shut = !open && matches!(e.goal, Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Fun | Goal::Read | Goal::Wash | Goal::Heal);
+        let shut = !open && matches!(e.goal, Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Fun | Goal::Read | Goal::Wash | Goal::Heal);
         let missed = e.goal == Goal::Visit && e.lot.is_some_and(|l| !self.present(l).any(|x| x == e.with || self.fond(id, x) > 0.1));
         if shut || missed {
             // a walk for nothing, and they will know better another time
@@ -1192,6 +1204,12 @@ impl Society {
                 }
             }
             Goal::Shop => self.shop(id, e.lot),
+            // (at the counter, in sight, it has been done already: then there is nothing left to be done)
+            Goal::Arm => {
+                if let Some(l) = e.lot {
+                    self.deal_in_arms(id, l);
+                }
+            }
             Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Play | Goal::Learn | Goal::Worship => {
                 if matches!(e.goal, Goal::Drinkup | Goal::Fun) {
                     let n = if e.goal == Goal::Drinkup { 2.2 } else { e.lot.map_or(0.0, |l| trade::fee(self.arch(l))) };
@@ -1224,7 +1242,12 @@ impl Society {
                 let role = if self.people[i].role == Role::Hunter { Role::Hunter } else { Role::Explorer };
                 let skill = self.people[i].skill(role.skill());
                 let mut f = Firm { stock: Bag::sized(8), ..Default::default() };
-                let _ = labour(role, 0, skill, hours, season, &mut f, &mut self.towns[town as usize].market, &mut self.rng);
+                // (nobody brings down a deer with their hands)
+                let with = if role != Role::Hunter { 1.0 } else { (0.25 + 0.4 * self.strength(id)).min(1.25) };
+                let _ = labour(role, 0, skill, hours * with, season, &mut f, &mut self.towns[town as usize].market, &mut self.rng);
+                if role == Role::Hunter && !self.live.contains(&id) {
+                    self.spend_rounds(id, 5);
+                }
                 let p = &mut self.people[i];
                 p.coins += f.coins;
                 for s in f.stock.slots.into_iter().flatten() {
@@ -1354,6 +1377,9 @@ impl Society {
         let brisk = self.lots.get(&l).map(|f| f.trade).map_or(0.0, |a| self.passing(a, hours));
         if let Some(f) = self.lots.get_mut(&l) {
             labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            if super::armoury::makes_arms(bench) {
+                super::armoury::sign(self.seed, l, f, self.people[i].culture, skill);
+            }
             f.coins += brisk;
             f.took += brisk;
             let own = f.owner == id;
@@ -1471,8 +1497,12 @@ impl Society {
             f.coins -= n;
             self.people[i].coins += n;
             let k = self.rng.below(f.stock.slots.len().max(1));
-            if let Some(s) = f.stock.slots.get_mut(k).and_then(|s| s.take()) {
-                let _ = self.people[i].bag.add(Stack { owner, ..s });
+            let grown = self.people[i].adult(&self.clock);
+            if let Some(s) = f.stock.slots.get_mut(k).filter(|s| grown || s.as_ref().is_some_and(|s| !matches!(s.def().kind, What::Weapon(_) | What::Ammo))).and_then(|s| s.take()) {
+                // (what will not go into the pockets stays where it was)
+                if let Some(s) = self.people[i].bag.add(Stack { owner, ..s }) {
+                    let _ = f.stock.add(s);
+                }
             }
         }
         self.people[i].practise(Skill::Stealth, 1.0);
@@ -1703,16 +1733,23 @@ impl Society {
         if blows {
             use super::med::Part;
             let part = [Part::Head, Part::Chest, Part::Belly, Part::UpArmL][self.rng.below(4)];
-            let y = self.p_mut(b).pheno();
-            let force = 9.0 + 10.0 * self.p(a).muscle;
-            let hit = self.people[b as usize].body.strike(part, How::Blunt, force, 0.0, &y.med, &mut self.rng);
-            self.deed(Deed::Hit, a, b, town, None, String::new());
+            // most of them have only their fists. (In sight, whoever means it reaches for it themselves)
+            let arm = if self.live.contains(&a) || self.live.contains(&b) { None } else { self.drawn_in_anger(a) };
+            let (act, note, dead) = match &arm {
+                Some((w, q)) => (if w.how == How::Shock { Deed::Shocked } else if w.flies { Deed::Shot } else { Deed::Hit }, q.class.name(), self.cut_down(a, b, w, q, part)),
+                None => {
+                    let y = self.p_mut(b).pheno();
+                    let force = 9.0 + 10.0 * self.p(a).muscle;
+                    let hit = self.people[b as usize].body.strike(part, How::Blunt, force, 0.0, &y.med, &mut self.rng);
+                    (Deed::Hit, "", hit.killed.then_some("a blow to the head"))
+                }
+            };
+            self.deed(act, a, b, town, None, note.to_string());
             let (lot, at) = (self.errands[a as usize].as_ref().and_then(|e| e.lot), self.p(b).at);
             let there: Vec<Id> = lot.map(|l| self.present(l).filter(|x| *x != a && *x != b).take(8).collect()).unwrap_or_default();
-            if hit.killed && !self.p(b).fate.deathless {
-                self.die_before(b, "a blow to the head", a, &there);
-            } else {
-                self.wrong(Deed::Hit, a, b, -0.5, at, &there);
+            match dead.filter(|_| !self.p(b).fate.deathless) {
+                Some(of) => self.die_before(b, of, a, &there),
+                None => { self.wrong(act, a, b, if act == Deed::Hit { -0.5 } else { act.weigh().0 }, at, &there); }
             }
         } else {
             for (i, j) in [(a, b), (b, a)] {
@@ -1895,6 +1932,7 @@ impl Society {
         if there == home {
             return;
         }
+        self.peddle(id, there);
         // whatever is dearest there and cheapest here crosses the hills
         let mut v: Vec<(f32, u16)> = self.towns[home as usize].market.goods.iter().filter(|(_, g)| g.stock > 8.0).map(|(i, g)| (self.towns[there as usize].market.price(*i) / g.price.max(0.01), *i)).collect();
         v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -1953,6 +1991,7 @@ impl Society {
                 self.overnight(id, year);
             }
             self.vacancies(ti);
+            self.see_to_arms(ti);
             self.itchy_feet(ti);
             self.ventures(ti);
             self.carts(ti);
@@ -1966,6 +2005,7 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        self.settle_estates();
         self.carts_home();
         self.keep_shop();
         self.share_out();
@@ -2202,6 +2242,8 @@ impl Society {
         let n = News { t: now, town, act, by: 0, to: id, text };
         self.towns[town as usize].news.push(n.clone());
         self.notable.push(n);
+        self.unsettled.push((id, hand));
+        self.settle_estates();
     }
     /// A few neighbours who would hear of it the same day.
     fn present_any(&mut self, town: u16, m: &Memory) -> Vec<Id> {
@@ -2316,7 +2358,8 @@ impl Society {
         let mut out: Vec<(f32, Id)> = self.towns[town as usize].folk.iter().copied().filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock)).map(|i| { let a = self.whereabouts(i); ((a[0] - s.x as f32).hypot(a[2] - s.z as f32), i) }).collect();
         out.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         out.truncate(24);
-        let arms = self.towns[town as usize].folk.iter().filter(|i| self.p(**i).role.law()).count() as f32;
+        // (the watch counts for what it has in its hands, and for knowing what to do with it)
+        let arms = self.towns[town as usize].folk.iter().filter(|i| self.p(**i).role.law()).map(|i| (self.strength(*i) / 2.0).min(1.6)).sum::<f32>();
         let n = (self.rng.int(1, 3) as f32 - arms * 0.12).max(0.0).round() as usize;
         // was anybody awake, and looking out? One of the watch on duty, most likely
         let up = |s: &Society, i: Id| s.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && e.arrive <= s.clock.t);
@@ -2369,6 +2412,7 @@ impl Society {
         self.leave_post(id);
         self.towns[from as usize].folk.retain(|x| *x != id);
         self.towns[works as usize].folk.push(id);
+        self.disarmed_by(id, works);
         let mut r = self.rng.fork("smock");
         let p = self.p_mut(id);
         p.town = works;
@@ -2454,7 +2498,7 @@ fn doing(g: Goal) -> Doing {
         Goal::Learn => Doing::Learning,
         Goal::Court => Doing::Courting,
         Goal::Visit => Doing::Visiting,
-        Goal::Shop => Doing::Shopping,
+        Goal::Shop | Goal::Arm => Doing::Shopping,
         Goal::Stroll => Doing::Walking,
         Goal::Explore | Goal::Forage => Doing::Exploring,
         Goal::Build => Doing::Building,
