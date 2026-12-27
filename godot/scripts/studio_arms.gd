@@ -26,7 +26,7 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 		else:
 			r.build_reference()
 		var pick := func(v: PackedStringArray) -> String: return v[mini(i, v.size() - 1)] if v.size() > 0 else ""
-		var name: String = r.take_arms({"story": pick.call(stories), "maker": pick.call(makers), "class": pick.call(kinds), "grade": args.get("grade", "2"), "seed": pick.call(seeds)})
+		var name: String = r.take_arms({"story": pick.call(stories).replace("_", " ").replace("-", ""), "maker": pick.call(makers), "class": pick.call(kinds), "grade": args.get("grade", "2"), "seed": pick.call(seeds)})
 		print(i, ": ", name)
 		pose(r, pick.call(deeds), args)
 		r.show_arms(Vector2(1, 0))
@@ -84,7 +84,7 @@ static func own(st: Node3D, args: Dictionary) -> void:
 	var r: NpcRig = st._rig()
 	r.build_reference()
 	r.only_arms(Vector2(1.45, 0.92))
-	var name: String = r.take_arms({"story": args.get("story", ""), "maker": args.get("maker", ""), "class": args.get("class", "rifle"), "grade": args.get("grade", "2"), "seed": args.get("seed", "1")})
+	var name: String = r.take_arms({"story": args.get("story", "").replace("_", " "), "maker": args.get("maker", ""), "class": args.get("class", "rifle"), "grade": args.get("grade", "2"), "seed": args.get("seed", "1")})
 	print(name)
 	var eye := 1.52
 	var b := args.duplicate()

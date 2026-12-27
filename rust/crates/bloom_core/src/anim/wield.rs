@@ -141,6 +141,8 @@ pub struct Wielding {
     fresh: bool,
     /// how far each arm belongs to it: left, right
     on: [Follow<f32>; 2],
+    /// how far each of one's own arms has been moved bodily to reach it, out of the picture
+    slip: [Vec3; 2],
     /// bent forward, right shoulder back, right side down: degrees
     body: Follow<Vec3>,
     head: Follow<Vec3>,
@@ -148,6 +150,8 @@ pub struct Wielding {
     spin: f32,
     turn: f32,
     lag: Follow<Vec3>,
+    /// the hips: down, and forward
+    pub(super) hips: Follow<Vec3>,
     /// for the moment after it has been put away
     last: Option<Grasp>,
     pub shown: Option<Shown>,
@@ -155,8 +159,8 @@ pub struct Wielding {
 impl Default for Wielding {
     fn default() -> Self {
         Wielding {
-            frame: None, piece: None, what: Do::Carry, t: 0.0, told: -1.0, since: 9.0, shots: 0, p: Follow::default(), q: Quat::IDENTITY, fresh: true, on: [Follow::default(); 2], body: Follow::default(), head: Follow::default(),
-            aim: Follow::default(), spin: 0.0, turn: 0.0, lag: Follow::default(), last: None, shown: None,
+            frame: None, piece: None, what: Do::Carry, t: 0.0, told: -1.0, since: 9.0, shots: 0, p: Follow::default(), q: Quat::IDENTITY, fresh: true, on: [Follow::default(); 2], slip: [Vec3::ZERO; 2], body: Follow::default(), head: Follow::default(),
+            aim: Follow::default(), spin: 0.0, turn: 0.0, lag: Follow::default(), hips: Follow::default(), last: None, shown: None,
         }
     }
 }
@@ -196,6 +200,21 @@ fn blade(tip: Vec3, edge: Vec3) -> Quat {
 }
 fn v3(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
+}
+
+/// How somebody stands to it. Metres, for legs of ordinary length.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Footing {
+    /// how far ahead of where it would be each foot is: left, right
+    pub ahead: [f32; 2],
+    pub wide: f32,
+    /// toes to the left, radians
+    pub turn: [f32; 2],
+    /// how far the hips go down, and forward: texels
+    pub sink: f32,
+    pub lunge: f32,
+    /// seconds for one step; none: as long as a step takes
+    pub quick: f32,
 }
 
 /// One moment of a blow: when; the fist from its own shoulder (outward, up, ahead, in lengths of that arm); where
@@ -314,8 +333,81 @@ impl Animator {
             w.turn = (w.turn + w.spin * dt * 9.0).fract();
             w.last = Some(*g);
         }
-        let (body, head) = (w.body.x, w.head.x);
+        let (mut body, mut head) = (w.body.x, w.head.x);
+        if let Some(g) = d.arm.filter(|g| g.what == Do::Fire && d.view.is_none()) {
+            // the shove of it goes through the whole of them, and is over at once
+            let kick = w.frame.as_ref().map_or(0.0, |f| f.works.kick).clamp(0.0, 16.0) * (1.25 - 0.5 * g.sure);
+            let k = (w.since / 0.035).min(1.0) * (-(w.since - 0.035).max(0.0) / 0.11).exp();
+            body += v3(-0.55, 0.65 * if g.left { -1.0 } else { 1.0 }, 0.1) * kick * k;
+            head += v3(0.30, 0.0, 0.0) * kick * k;
+        }
         ([body.x, body.y, body.z], [head.x, head.y, head.z])
+    }
+
+    /// Where the feet go for it. Nobody shoots a rifle with their heels together, and nobody who means it swings
+    /// anything without a step.
+    pub(super) fn footing(&self, d: &Drive) -> Option<Footing> {
+        let g = d.arm.filter(|_| d.view.is_none())?;
+        let c = g.piece.class;
+        let hold = c.hold();
+        // (whoever has never held one stands like somebody waiting for a coach)
+        let sure = 0.35 + 0.65 * (g.sure * 1.6).clamp(0.0, 1.0);
+        let side = if g.left { 1usize } else { 0 };
+        // the foot on the far side from the weapon ahead, or the one under it
+        let put = |lead: usize, front: f32, back: f32, wide: f32, out: f32, sink: f32| {
+            let (mut ahead, mut turn) = ([0.0; 2], [0.0; 2]);
+            (ahead[lead], ahead[1 - lead]) = (front * sure, -back * sure);
+            turn[1 - lead] = if lead == 0 { -out } else { out } * sure;
+            Footing { ahead, wide: wide * sure, turn, sink: sink * sure, lunge: 0.0, quick: 0.0 }
+        };
+        let far = side;
+        let near = 1 - side;
+        let heavy = matches!(c, Class::Sledge | Class::Board | Class::Great | Class::Mace);
+        let guard = match hold {
+            Hold::Shoulder => put(far, 0.15, 0.11, 0.03, 0.75, 0.8),
+            Hold::Hip => put(far, 0.17, 0.15, 0.06, 0.8, 1.7),
+            Hold::Bow => put(far, 0.13, 0.15, 0.02, 1.15, 0.3),
+            Hold::Pistol if g.manner % 5 == 4 => put(near, 0.14, 0.12, 0.0, 0.9, 0.2),
+            Hold::Pistol => put(far, 0.06, 0.05, 0.05, 0.35, 0.9),
+            Hold::Pole => put(far, 0.17, 0.15, 0.04, 0.8, 1.5),
+            Hold::Both if heavy => put(far, 0.13, 0.14, 0.05, 0.6, 1.0),
+            _ => put(near, 0.15, 0.13, 0.02, 0.75, 1.1),
+        };
+        let much = |k: f32| Footing { ahead: guard.ahead.map(|v| v * k), turn: guard.turn.map(|v| v * k), wide: guard.wide * k, sink: guard.sink * k, ..guard };
+        Some(match g.what {
+            Do::Aim | Do::Fire | Do::Charge => guard,
+            Do::Warn | Do::Block | Do::Clear => much(0.8),
+            Do::Ready => much(0.7),
+            Do::Load => much(0.45),
+            Do::Swing(n) => {
+                let u = if g.of > 0.0 { (self.arms.t / g.of).clamp(0.0, 1.0) } else { 0.0 };
+                let s = c.swings()[n as usize % c.swings().len()];
+                // which foot goes with it, how far, and how low it takes them
+                let (foot, step, sink) = match s {
+                    Swing::Thrust if hold == Hold::Pole => (far, 0.34, 2.6),
+                    Swing::Thrust => (near, 0.38, 2.8),
+                    Swing::Over => (far, 0.27, 3.0),
+                    Swing::Low => (near, 0.26, 4.4),
+                    Swing::Butt => (near, 0.20, 1.2),
+                    Swing::Lash => (near, 0.18, 0.8),
+                    _ => (near, 0.27, 1.9),
+                };
+                let mut f = guard;
+                f.quick = (g.of * 0.24).clamp(0.09, 0.24);
+                if (0.13..0.74).contains(&u) {
+                    f.ahead[foot] = step * sure;
+                    f.ahead[1 - foot] = -0.16 * sure;
+                }
+                // weight on the back foot, then all of it on the front one
+                let out = ease((u - 0.18) / (LANDS - 0.18)) * (1.0 - ease((u - 0.62) / 0.34));
+                let back = ease(u / 0.2) * (1.0 - ease((u - 0.24) / 0.14));
+                f.sink += (sink - f.sink) * out;
+                f.lunge = (out * step * 0.55 * 32.0 - back * 1.8) * sure;
+                f
+            }
+            Do::Draw => much(0.5),
+            _ => return None,
+        })
     }
 
     /// The place for it, in the body's own space, for one way of holding it.
@@ -370,8 +462,8 @@ impl Animator {
                 // brought up in front of the chest, where the eyes and the other hand can get at it
                 let long = c.is_long() && f.at.butt.is_some();
                 let (p, q) = match d.view {
-                    Some(v) if long => (v.eye + v3(3.6 * side, -5.6, -8.6), aimed(14.0, 8.0, 0.0)),
-                    Some(v) => (v.eye + v3(3.2 * side, -3.8, -12.5), aimed(10.0, 6.0, 0.0)),
+                    Some(v) if long => (v.eye + v3(4.6 * side, -7.4, -14.0), aimed(10.0, 10.0, 0.0)),
+                    Some(v) => (v.eye + v3(3.4 * side, -5.0, -14.0), aimed(10.0, 6.0, 0.0)),
                     None if long => (at(-0.34, -0.44, 0.40), level * aimed(18.0, 24.0, 0.0)),
                     None => (at(-0.46, -0.24, 0.62), level * aimed(12.0, 14.0, 0.0)),
                 };
@@ -392,11 +484,11 @@ impl Animator {
                 let low = hold == Hold::Hip;
                 // from the hip: to one side, so that one can see where one is going
                 let long = (f.at.muzzle.z.abs() * TEXEL).max(8.0);
-                let p = v.eye + if low { v3(6.4 * side, -8.6, -8.4) } else { v3(4.9 * side, -5.9 - (f.at.eye.y * TEXEL - 3.0).max(0.0) * 0.5, -(9.4 + (30.0 - long).clamp(-6.0, 10.0) * 0.12)) };
+                let p = v.eye + if low { v3(6.6 * side, -9.0, -17.0) } else { v3(5.6 * side, -6.9 - (f.at.eye.y * TEXEL - 3.4).max(0.0) * 0.35, -(12.4 + (24.0 - long).clamp(-6.0, 10.0) * 0.14)) };
                 let hip = spot(p, q, 1.0, [0.0; 3], [0.0; 3]);
                 // along the sights: the back sight a hand's breadth from the eye
                 let sights = f.at.eye * TEXEL;
-                let far = if low { 14.0 } else { 9.6 };
+                let far = if low { 15.0 } else { 12.0 };
                 let ads = spot(v.eye + v3(0.0, if low { -4.2 } else { 0.0 }, -far) - q * sights, q, 1.0, [0.0; 3], [0.0; 3]);
                 match what {
                     Do::Carry | Do::Stow | Do::Draw => spot(p + v3(-0.6 * side, -1.6, 1.2), q * aimed(-14.0 - 16.0 * v.run, 12.0 * side + 26.0 * v.run * side, 8.0 * side), 1.0, [0.0; 3], [0.0; 3]),
@@ -529,7 +621,7 @@ impl Animator {
                 // levelled at them, both hands
                 let up = if what == Do::Warn { 13.0 } else { 3.0 };
                 let back = if what == Do::Charge { 0.16 * g.charge } else { 0.0 };
-                let p = if own { at(-0.24, -0.20, 0.52 - back) } else { at(-0.10, -0.50, 0.24 - back) };
+                let p = if own { at(-0.20, -0.09, 0.78 - back) } else { at(-0.10, -0.50, 0.24 - back) };
                 spot(p, toward * aimed(up, 0.0, 0.0) * rx(-90.0) * hum, 1.0, [6.0, 26.0, 0.0])
             }
             Do::Aim | Do::Charge | Do::Warn if hold == Hold::Lash => spot(at(0.30, 0.10, 0.20), turn([0.25, 0.60, -0.70], [0.0, 0.7, 0.7]), 0.0, [-4.0, 18.0, 0.0]),
@@ -539,8 +631,11 @@ impl Animator {
                 spot(at(-0.12, -0.12, 0.80), toward * aimed(up, 0.0, 0.0) * rx(-90.0) * hum, 0.0, [2.0, -10.0, 0.0])
             }
             Do::Ready => match hold {
-                Hold::Pole if own => spot(at(-0.16, -0.24, 0.44), toward * aimed(5.0, 7.0 * side, 0.0) * rx(-90.0) * hum, 1.0, [0.0; 3]),
+                Hold::Pole if own => spot(at(-0.15, -0.13, 0.70), toward * aimed(7.0, 7.0 * side, 0.0) * rx(-90.0) * hum, 1.0, [0.0; 3]),
                 Hold::Pole => spot(at(-0.04, -0.66, 0.10), toward * aimed(11.0, 5.0 * side, 0.0) * rx(-90.0) * hum, 1.0, [6.0, 28.0, 0.0]),
+                // (one's own: where one can see the head of it, or the flat of the blade)
+                Hold::Both if own && heavy && c != Class::Great => spot(at(-0.05, -0.12, 0.78), turn([-0.16, 0.86, 0.34], [-0.3, -0.3, 0.9]), 1.0, [0.0; 3]),
+                Hold::Both if own => spot(at(-0.14, -0.12, 0.80), turn([-0.34, 0.80, 0.46], [-0.75, -0.40, 0.45]), 1.0, [0.0; 3]),
                 Hold::Both if heavy && c != Class::Great => spot(at(-0.20, -0.10, 0.34), turn([0.26, 0.82, -0.50], [0.0, 0.5, 0.9]), 1.0, [0.0, 24.0, 0.0]),
                 Hold::Both => spot(at(-0.46, -0.48, 0.56), turn([-0.12, 0.80, 0.58], [0.0, -0.5, 0.8]), 1.0, [2.0, 14.0, 0.0]),
                 Hold::Lash => spot(at(0.10, -0.40, 0.34), turn([0.20, 0.40, 0.70], [0.0, -0.6, 0.8]), 0.0, [2.0, 12.0, 0.0]),
@@ -549,8 +644,8 @@ impl Animator {
             },
             // ---- carried
             _ if own => match hold {
-                Hold::Pole => spot(at(-0.06, -0.44, 0.42), turn([-0.34, 0.62, 0.72], [0.0, -0.6, 0.8]) * hum, 1.0, [0.0; 3]),
-                Hold::Both => spot(at(-0.20, -0.42, 0.56), turn([-0.10, 0.90, 0.36], [0.0, -0.4, 0.9]), 1.0, [0.0; 3]),
+                Hold::Pole => spot(at(-0.06, -0.28, 0.62), turn([-0.34, 0.62, 0.72], [0.0, -0.6, 0.8]) * hum, 1.0, [0.0; 3]),
+                Hold::Both => spot(at(-0.10, -0.26, 0.74), turn([-0.26, 0.86, 0.30], [-0.6, -0.4, 0.6]), 1.0, [0.0; 3]),
                 _ => spot(at(0.02, -0.34, 0.72), turn([-0.20, 0.80, 0.52], [0.0, -0.5, 0.8]), 0.0, [0.0; 3]),
             },
             _ => match (hold, g.manner % 3) {
@@ -585,8 +680,11 @@ impl Animator {
         };
         let way = along(dir);
         let gun = c.flies();
+        let own = d.view.is_some();
         let one = |b: &Beat| {
-            let p = main + way * (v3(b.1[0] * side, b.1[1], -b.1[2]) * arm);
+            // (one's own fists never go behind one's own eyes)
+            let far = if own { 0.30 + 0.74 * b.1[2] } else { b.1[2] };
+            let p = main + way * (v3(b.1[0] * side, b.1[1], -far) * arm);
             let tip = way * v3(b.2[0] * side, b.2[1], -b.2[2]);
             let edge = way * v3(b.3[0] * side, b.3[1], -b.3[2]);
             // (of a gun it is the butt that lands: the bore looks where the tip would)
@@ -724,17 +822,17 @@ impl Animator {
         let to = |b: Bone, x: Vec3| f.moved(b, &share).transform_point3(x);
         let mut shown_mag = None;
         let mut cargo = [None, None];
-        let fists = |me: &Animator, fr: &Frames, r: Reach, right: bool, home: Option<(Vec3, Quat, f32)>, p: Vec3, q: Quat| -> Option<(Vec3, Quat, f32, f32)> {
-            let one = |w: Where| if w == Where::Home { home.map(|h| (h.0, h.1, h.2, 1.0)) } else { me.place(w, right, &f, p, q, &to, fr, d, bow) };
+        let fists = |me: &Animator, fr: &Frames, r: Reach, right: bool, home: Option<(Vec3, Quat)>, p: Vec3, q: Quat| -> Option<(Vec3, Quat, f32)> {
+            let one = |w: Where| if w == Where::Home { home } else { me.place(w, right, &f, p, q, &to, fr, d, bow) };
             match (one(r.from), one(r.to)) {
-                (Some(a), Some(b)) => { let k = r.k; Some((a.0.lerp(b.0, k), a.1.slerp(b.1, k), a.2 + (b.2 - a.2) * k, a.3 + (b.3 - a.3) * k)) }
-                (Some(a), None) => Some((a.0, a.1, a.2, a.3 * (1.0 - r.k))),
-                (None, Some(b)) => Some((b.0, b.1, b.2, b.3 * r.k)),
+                (Some(a), Some(b)) => Some((a.0.lerp(b.0, r.k), a.1.slerp(b.1, r.k), 1.0)),
+                (Some(a), None) => Some((a.0, a.1, 1.0 - r.k)),
+                (None, Some(b)) => Some((b.0, b.1, r.k)),
                 _ => None,
             }
         };
         let stood = c.action() == Action::Hand;
-        let fist = |p: Vec3, q: Quat| (p, q * rx(if stood { 90.0 } else { 90.0 - f.at.rake }), 0.92);
+        let fist = |p: Vec3, q: Quat| (p, q * rx(if stood { 90.0 } else { 90.0 - f.at.rake }));
         let hands = [m.left, m.right];
         // (`left` and `right` in `mech` are the hand that is free and the hand that has the grip)
         let (mr, or) = if main == 1 { (hands[1], hands[0]) } else { (hands[0], hands[1]) };
@@ -743,9 +841,10 @@ impl Animator {
         let side = |i: usize| if i == 1 { 1.0f32 } else { -1.0 };
         // the one that has the grip; and the weapon goes where that hand can go
         let reachable = d.hurt[2 + main] < 0.97;
-        if let Some((a, r, grip, w)) = fists(self, fr, mr, main == 1, Some(fist(p, q)), p, q) {
+        if let Some((a, r, w)) = fists(self, fr, mr, main == 1, Some(fist(p, q)), p, q) {
             let k = on(&mut st, main, if reachable { w } else { 0.0 }, dt);
-            let short = self.take(pose, fr, side(main), a, r, k, grip, self.elbow(c, g.what, true, side(main), fr), d.view.is_some());
+            let (short, slip) = self.take(pose, fr, side(main), a, r, k, self.elbow(c, g.what, true, side(main), fr), d.view.is_some());
+            st.slip[main] = slip;
             if hold && k > 0.6 {
                 p += short;
             }
@@ -753,13 +852,12 @@ impl Animator {
         let home = self.second(&f, p, q, &to, fr, other == 1, bow, m.shares.of(Bone::Pump).1);
         let need = now.two.max((m.work > 0.05 || m.post.abs() > 0.05) as i32 as f32);
         let free = matches!((or.from, or.to), (Where::Home, Where::Home));
-        if let Some((a, r, grip, w)) = fists(self, fr, or, other == 1, home, p, q) {
+        if let Some((a, r, w)) = fists(self, fr, or, other == 1, home, p, q) {
             let k = on(&mut st, other, if d.hurt[2 + other] > 0.85 { 0.0 } else if free { w * need } else { w }, dt);
-            if k > 0.01 {
-                self.take(pose, fr, side(other), a, r, k, grip, self.elbow(c, g.what, false, side(other), fr), d.view.is_some());
-            }
+            st.slip[other] = if k > 0.01 { self.take(pose, fr, side(other), a, r, k, self.elbow(c, g.what, false, side(other), fr), d.view.is_some()).1 } else { Vec3::ZERO };
         } else {
             on(&mut st, other, 0.0, dt);
+            st.slip[other] = Vec3::ZERO;
         }
         // ---- what is in them besides
         for i in 0..2 {
@@ -784,6 +882,7 @@ impl Animator {
         let st = &mut self.arms;
         st.shown = None;
         st.fresh = true;
+        st.slip = [Vec3::ZERO; 2];
         st.body.to(Vec3::ZERO, 0.14, dt);
         st.head.to(Vec3::ZERO, 0.14, dt);
         for o in &mut st.on {
@@ -812,14 +911,14 @@ impl Animator {
 
     /// Where the hand that does not have the grip belongs.
     #[allow(clippy::too_many_arguments)]
-    fn second(&self, f: &Frame, p: Vec3, q: Quat, to: &dyn Fn(Bone, Vec3) -> Vec3, fr: &Frames, right: bool, bow: bool, pumped: f32) -> Option<(Vec3, Quat, f32)> {
+    fn second(&self, f: &Frame, p: Vec3, q: Quat, to: &dyn Fn(Bone, Vec3) -> Vec3, fr: &Frames, right: bool, bow: bool, pumped: f32) -> Option<(Vec3, Quat)> {
         let side = if right { 1.0f32 } else { -1.0 };
         let c = f.weapon.piece.class;
         let model = |x: Vec3| p + q * (x * TEXEL);
         if bow {
             // two fingers on the string
             let at = model(to(Bone::StringU, f.at.bolt.or(f.at.gate).unwrap_or(v3(0.0, 0.0, 9.0))));
-            return Some((at, self.facing(q * Vec3::NEG_Z, q * v3(side * 0.2, 0.0, 1.0), side), 0.75));
+            return Some((at, self.facing(q * Vec3::NEG_Z, q * v3(side * 0.2, 0.0, 1.0), side)));
         }
         let thick = self.shape.s * 1.35;
         let Some((at, palm)) = f.at.fore else {
@@ -829,7 +928,7 @@ impl Animator {
             }
             let turn = q * rx(-f.at.rake);
             let at = p + turn * v3(side * 0.95, -0.5, -0.55) * self.shape.s;
-            return Some((at, self.facing(turn * v3(-side * 0.30, -0.16, -0.94), turn * v3(-side, -0.10, -0.12), side), 0.72));
+            return Some((at, self.facing(turn * v3(-side * 0.30, -0.16, -0.94), turn * v3(-side, -0.10, -0.12), side)));
         };
         let at = if pumped != 0.0 { to(Bone::Pump, at) } else { at };
         // no further out than the arm goes: a hand slides along a fore-end, or a haft
@@ -850,14 +949,14 @@ impl Animator {
         }
         let stood = c.action() == Action::Hand;
         Some(match palm {
-            Palm::Under => (point - q * Vec3::Y * thick * 0.75, self.facing(q * v3(-side * 0.72, 0.18, -0.67), q * Vec3::Y, side), 0.62),
-            Palm::Upright => (point, q * rx(90.0), 0.92),
-            Palm::Over => (point + q * v3(side * thick * 0.5, 0.0, 0.0), self.facing(q * v3(-side * 0.35, -0.10, -0.93), q * v3(-side, 0.0, -0.1), side), 0.75),
-            Palm::Top => (point, self.round(q * Vec3::NEG_Z, Vec3::NEG_Y, side), 0.92),
+            Palm::Under => (point - q * Vec3::Y * thick * 0.75, self.facing(q * v3(-side * 0.72, 0.18, -0.67), q * Vec3::Y, side)),
+            Palm::Upright => (point, q * rx(90.0)),
+            Palm::Over => (point + q * v3(side * thick * 0.5, 0.0, 0.0), self.facing(q * v3(-side * 0.35, -0.10, -0.93), q * v3(-side, 0.0, -0.1), side)),
+            Palm::Top => (point, self.round(q * Vec3::NEG_Z, Vec3::NEG_Y)),
             Palm::Shaft => {
                 let axis = q * if stood { Vec3::Y } else { Vec3::NEG_Z };
                 let elbow = fr.pos(if right { B::FArmR } else { B::FArmL });
-                (point, self.round(axis, point - (sh + elbow) * 0.5, side), 0.92)
+                (point, self.round(axis, point - (sh + elbow) * 0.5))
             }
         })
     }
@@ -871,16 +970,15 @@ impl Animator {
     }
     /// A fist closed round something that runs along `axis`, the thumb that way, and the back of the hand as nearly
     /// as may be in line with a forearm that points along `arm`.
-    fn round(&self, axis: Vec3, arm: Vec3, side: f32) -> Quat {
+    fn round(&self, axis: Vec3, arm: Vec3) -> Quat {
         let z = -axis.normalize_or(Vec3::Y);
         let y = -(arm - z * arm.dot(z)).normalize_or(Vec3::NEG_Y);
-        let _ = side;
         Quat::from_mat3(&Mat3::from_cols(y.cross(z), y, z))
     }
 
     /// Any other place a hand is sent to.
     #[allow(clippy::too_many_arguments)]
-    fn place(&self, w: Where, right: bool, f: &Frame, p: Vec3, q: Quat, to: &dyn Fn(Bone, Vec3) -> Vec3, fr: &Frames, d: &Drive, bow: bool) -> Option<(Vec3, Quat, f32, f32)> {
+    fn place(&self, w: Where, right: bool, f: &Frame, p: Vec3, q: Quat, to: &dyn Fn(Bone, Vec3) -> Vec3, fr: &Frames, d: &Drive, bow: bool) -> Option<(Vec3, Quat)> {
         let side = if right { 1.0f32 } else { -1.0 };
         let s = &self.shape;
         let k = s.s;
@@ -889,55 +987,55 @@ impl Animator {
         let mid = v3(0.0, (f.lo.y + f.hi.y) * 0.25, (at.muzzle.z * 0.25).min(-3.0));
         let on = |b: B, x: Vec3| fr.0[b.i()].transform_point3(x - self.rest.at(b));
         // palm toward the weapon, from its own side
-        let from = |x: Vec3, palm: Vec3, fingers: Vec3| (x, self.facing(q * fingers, q * palm, side), 0.55, 1.0);
+        let from = |x: Vec3, palm: Vec3, fingers: Vec3| (x, self.facing(q * fingers, q * palm, side));
         Some(match w {
             Where::Home => return None,
             Where::Mag | Where::Well => {
                 let m = at.mag.unwrap_or(v3(0.0, f.lo.y, 0.0));
                 let x = model(if w == Where::Mag { to(Bone::Mag, m) } else { m });
                 let (h, r) = (x - q * Vec3::Y * 0.5 * k, self.facing(q * v3(-side * 0.25, 0.55, -0.80), q * v3(-side * 0.35, 0.90, 0.25), side));
-                (h, r, 0.80, 1.0)
+                (h, r)
             }
             Where::Pouch => match d.view {
-                Some(v) => (v.eye + v3(side * 5.0, -17.0, -5.0), aimed(-60.0, 0.0, 0.0), 0.5, 1.0),
+                Some(v) => (v.eye + v3(side * 5.0, -17.0, -5.0), aimed(-60.0, 0.0, 0.0)),
                 None => {
                     let r = s.torso(12.6);
-                    (on(B::Pelvis, v3(side * r.hw * 0.74, r.y, r.cz - r.hf - 1.0 * k)), self.facing(v3(side * 0.10, -0.92, -0.36), v3(0.0, -0.3, 0.95), side), 0.55, 1.0)
+                    (on(B::Pelvis, v3(side * r.hw * 0.74, r.y, r.cz - r.hf - 1.0 * k)), self.facing(v3(side * 0.10, -0.92, -0.36), v3(0.0, -0.3, 0.95), side))
                 }
             },
             Where::Quiver => match d.view {
-                Some(v) => (v.eye + v3(side * 9.0, 2.5, 3.0), self.facing(v3(0.0, 0.2, 1.0), v3(-side, 0.0, 0.0), side), 0.7, 1.0),
+                Some(v) => (v.eye + v3(side * 9.0, 2.5, 3.0), self.facing(v3(0.0, 0.2, 1.0), v3(-side, 0.0, 0.0), side)),
                 None => {
                     let r = s.torso(1.5);
-                    (on(B::Chest, v3(side * s.shoulder_x * 0.62, r.y + 3.4 * k, r.cz + r.hb + 1.6 * k)), self.facing(v3(-side * 0.2, -0.75, 0.62), v3(-side * 0.4, 0.0, -0.9), side), 0.8, 1.0)
+                    (on(B::Chest, v3(side * s.shoulder_x * 0.62, r.y + 3.4 * k, r.cz + r.hb + 1.6 * k)), self.facing(v3(-side * 0.2, -0.75, 0.62), v3(-side * 0.4, 0.0, -0.9), side))
                 }
             },
             Where::Bolt => {
                 let b = at.bolt.unwrap_or(v3(side * 1.5, at.eye.y * 0.7, 3.0));
                 let x = model(to(Bone::Bolt, b));
                 // a slide is taken from above, a handle from its own side
-                if f.works.action == Action::Slide { (x + q * v3(0.0, 0.9 * k, 0.0), self.facing(q * v3(-side * 0.92, 0.0, -0.38), q * Vec3::NEG_Y, side), 0.7, 1.0) } else { from(x + q * v3(side * 0.6 * k, 0.0, 0.0), v3(-side, -0.25, 0.0), v3(-side * 0.30, 0.20, -0.93)) }
+                if f.works.action == Action::Slide { (x + q * v3(0.0, 0.9 * k, 0.0), self.facing(q * v3(-side * 0.92, 0.0, -0.38), q * Vec3::NEG_Y, side)) } else { from(x + q * v3(side * 0.6 * k, 0.0, 0.0), v3(-side, -0.25, 0.0), v3(-side * 0.30, 0.20, -0.93)) }
             }
             Where::Gate => {
                 let g = at.gate.or(at.eject).unwrap_or(mid);
                 let g = if matches!(f.works.action, Action::Wheel) { to(Bone::Cylinder, to(Bone::Crane, g)) } else { g };
                 let below = g.y < 0.0 || matches!(f.works.action, Action::Pump);
                 let x = model(g);
-                if below { (x - q * Vec3::Y * 0.8 * k, self.facing(q * v3(-side * 0.3, 0.5, -0.8), q * Vec3::Y, side), 0.6, 1.0) } else { (x + q * v3(side * 0.4, 1.0, 0.4) * k, self.facing(q * v3(-side * 0.35, -0.65, -0.68), q * v3(-side * 0.6, -0.5, -0.3), side), 0.6, 1.0) }
+                if below { (x - q * Vec3::Y * 0.8 * k, self.facing(q * v3(-side * 0.3, 0.5, -0.8), q * Vec3::Y, side)) } else { (x + q * v3(side * 0.4, 1.0, 0.4) * k, self.facing(q * v3(-side * 0.35, -0.65, -0.68), q * v3(-side * 0.6, -0.5, -0.3), side)) }
             }
             Where::Hammer => from(model(at.hammer.unwrap_or(v3(0.0, at.eye.y, 3.0))) + q * v3(0.0, 0.8, 0.5) * k, v3(-side * 0.3, -0.9, 0.0), v3(-side * 0.2, -0.3, -0.93)),
-            Where::Ram => (model(to(Bone::Ram, at.ram.unwrap_or(at.muzzle))), self.round(q * Vec3::NEG_Z, p - fr.pos(if right { B::UArmR } else { B::UArmL }), side), 0.92, 1.0),
+            Where::Ram => (model(to(Bone::Ram, at.ram.unwrap_or(at.muzzle))), self.round(q * Vec3::NEG_Z, p - fr.pos(if right { B::UArmR } else { B::UArmL }))),
             Where::Muzzle => from(model(at.muzzle + v3(0.0, 0.0, -2.4)), v3(-side * 0.4, -0.2, 0.9), v3(-side * 0.5, 0.0, 0.85)),
-            Where::Pump => return self.second(f, p, q, to, fr, right, bow, 1.0).map(|h| (h.0, h.1, h.2, 1.0)),
-            Where::Lever => { let x = model(to(Bone::Lever, Vec3::ZERO)); (x, q * rx(90.0 - at.rake), 0.85, 1.0) }
+            Where::Pump => return self.second(f, p, q, to, fr, right, bow, 1.0),
+            Where::Lever => { let x = model(to(Bone::Lever, Vec3::ZERO)); (x, q * rx(90.0 - at.rake)) }
             Where::Crank => from(model(to(Bone::Crank, at.bolt.unwrap_or(v3(side * 2.5, 1.0, 1.0)))) + q * v3(side * 0.8, 0.0, 0.0) * k, v3(-side, 0.0, 0.0), v3(0.0, -0.2, -0.98)),
             Where::String => {
                 if bow {
-                    return self.second(f, p, q, to, fr, right, true, 0.0).map(|h| (h.0, h.1, h.2, 1.0));
+                    return self.second(f, p, q, to, fr, right, true, 0.0);
                 }
                 // a crossbow: both hands, one either side of the stock
                 let n = at.gate.unwrap_or(v3(0.0, 2.0, -6.0));
-                (model(to(Bone::StringU, n) + v3(side * 3.0, 0.4, 0.0)), self.facing(q * v3(0.0, 0.1, -1.0), q * Vec3::NEG_Y, side), 0.8, 1.0)
+                (model(to(Bone::StringU, n) + v3(side * 3.0, 0.4, 0.0)), self.facing(q * v3(0.0, 0.1, -1.0), q * Vec3::NEG_Y, side))
             }
             Where::Wheel => from(model(at.gate.unwrap_or(mid)) + q * v3(side * 0.9, 0.0, 0.0) * k, v3(-side, 0.2, 0.0), v3(0.0, 0.2, -0.98)),
             Where::Side => from(model(mid) + q * v3(side * 1.7, 0.0, 0.0) * k, v3(-side, 0.0, 0.0), v3(0.0, 0.25, -0.97)),
@@ -962,7 +1060,7 @@ impl Animator {
     /// Take hold of something: the middle of the fist at `p`, the hand turned as `h`. Returns by how much the arm
     /// fell short of it.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn take(&self, pose: &mut Pose, fr: &mut Frames, side: f32, p: Vec3, h: Quat, w: f32, grip: f32, bend: Vec3, own: bool) -> Vec3 {
+    pub(super) fn take(&self, pose: &mut Pose, fr: &mut Frames, side: f32, p: Vec3, h: Quat, w: f32, bend: Vec3, own: bool) -> (Vec3, Vec3) {
         let [cl, ua, fa, ha, fi, tb] = B::arm(side);
         let ru = self.rest.at(fa) - self.rest.at(ua);
         let rl = self.rest.at(ha) - self.rest.at(fa);
@@ -995,9 +1093,9 @@ impl Animator {
         let tw = clamp_rot(Quat::IDENTITY.slerp(twist, 0.6), 1.6);
         to(&mut pose.rot[fa.i()], l.upper.inverse() * l.lower * tw);
         to(&mut pose.rot[ha.i()], clamp_rot(tw.inverse() * rel, 1.45));
-        let g = -side * (6.0 + 80.0 * grip);
-        to(&mut pose.rot[fi.i()], rz(g));
-        to(&mut pose.rot[tb.i()], rz(g * 0.45) * ry(side * 30.0 * grip));
+        // no fingers on a weapon: the hand is one block, and what it holds goes through the middle of it
+        to(&mut pose.rot[fi.i()], Quat::IDENTITY);
+        to(&mut pose.rot[tb.i()], Quat::IDENTITY);
         for b in [ua, fa, ha, fi, tb] {
             fr.one(&self.rest, pose, b.i());
         }
@@ -1006,7 +1104,30 @@ impl Animator {
                 fr.0[b.i()].translation += glam::Vec3A::from(slip * w);
             }
         }
-        l.end - wrist
+        (l.end - wrist, slip * w)
+    }
+
+    /// After everything has been solved once more: one's own arms are put where they were, and the thumb of a hand that
+    /// holds a weapon goes into the block that the hand is.
+    pub(super) fn close_fists(&mut self) {
+        for i in 0..2 {
+            let w = self.arms.on[i].x.clamp(0.0, 1.0);
+            if w < 0.02 {
+                continue;
+            }
+            let [_, ua, fa, ha, fi, tb] = B::arm(if i == 1 { 1.0 } else { -1.0 });
+            let slip = glam::Vec3A::from(self.arms.slip[i]);
+            for b in [ua, fa, ha, fi, tb] {
+                self.frames.0[b.i()].translation += slip;
+            }
+            let mid = self.rest.at(ha) + v3(0.0, -self.shape.hand_len * 0.25, 0.0);
+            let small = Affine3A::from_translation(mid) * Affine3A::from_scale(Vec3::splat((1.0 - w).max(1e-3))) * Affine3A::from_translation(-mid);
+            // (everything the thumb moves is drawn in toward the middle of the hand)
+            let hand = self.frames.skin(&self.rest, ha.i());
+            let own = self.frames.skin(&self.rest, tb.i());
+            let at = if w > 0.98 { hand * small } else { own * small };
+            self.frames.0[tb.i()] = at * Affine3A::from_translation(self.rest.at(tb));
+        }
     }
 
     /// Where the weapon in the hand is, for whoever draws it; and the last thing known of it.

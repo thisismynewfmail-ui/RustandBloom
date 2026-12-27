@@ -174,22 +174,27 @@ pub fn look(p: &Piece, now: bool) -> Option<Look> {
 }
 
 /// A cartridge, a shell, an arrow, a flask: what a hand has in it on the way to the weapon.
-fn round(feed: u16, empty: bool) -> Option<Look> {
-    let id = feed * 2 + empty as u16;
+pub fn round(feed: u16, flask: bool) -> Option<Look> {
+    let id = feed * 2 + flask as u16;
     rack(|r| {
         if let Some(l) = r.rounds.get(&id) {
             return Some(l.clone());
         }
-        let m = crate::arms::ammo_model(feed, empty)?;
+        let m = ammo_model(feed, flask)?;
         let l = serve(cook(&m));
         r.rounds.insert(id, l.clone());
         Some(l)
     })
 }
-/// The model of one of whatever a weapon is fed with.
-pub fn ammo_model(item: u16, empty: bool) -> Option<Model> {
-    let _ = (item, empty);
-    None
+/// The model of one of whatever a weapon is fed with, or of what that is made of; `flask`: of what the powder is in.
+/// (The gunsmith's name for each is the one it goes by in a bag.)
+pub fn ammo_model(item: u16, flask: bool) -> Option<Model> {
+    use bloom_arms::ammo::Ammo;
+    if flask {
+        return Some(Ammo::Powder.model());
+    }
+    let name = bloom_core::life::item::def(item).name;
+    Ammo::ALL.iter().find(|a| a.name() == name).map(|a| a.model())
 }
 
 /// One weapon in the scene: in a hand, on a back, on the ground.

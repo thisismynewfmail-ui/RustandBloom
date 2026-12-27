@@ -379,6 +379,18 @@ impl Body {
         } else if matches!(part, Part::Head) {
             self.wits = (self.wits - depth * if how == How::Whip { 0.3 } else { 0.75 }).max(0.02);
         }
+        // and there is only so much that one body can take, wherever it lands
+        let much = self.harmed();
+        if much > 72.0 && !b.killed {
+            let over = (much - 72.0) / 40.0;
+            self.shock = (self.shock + 0.12 + over * 0.45).min(1.0);
+            self.wits = (self.wits - over * 0.22).max(0.02);
+            if !matches!(how, How::Shock | How::Whip | How::Sonic | How::Blunt) && (much > 150.0 || r.chance(over * 0.45 - 0.30)) {
+                self.wits = 0.0;
+                self.blood = self.blood.min(0.32);
+                b.killed = true;
+            }
+        }
         self.feel(med);
         b.downed = self.wits < 0.18 || self.shock > 0.85;
         b

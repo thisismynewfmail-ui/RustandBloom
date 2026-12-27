@@ -120,6 +120,11 @@ impl Piece {
     pub fn action(&self) -> Action {
         part(self.part[0]).and_then(|p| p.action).unwrap_or(self.class.action())
     }
+    /// How much nearer things look through whatever is on top of it: 1 for sights one looks along and not through.
+    pub fn glass(&self) -> f32 {
+        const GLASS: [(&str, f32); 13] = [("telescope", 4.0), ("short glass", 2.2), ("long glass", 5.0), ("black glass", 5.0), ("night box", 3.5), ("slim glass", 4.0), ("opera glass", 2.2), ("spyglass", 3.0), ("sextant", 1.8), ("bottle glass", 2.4), ("copper spyglass", 3.0), ("little telescope", 3.0), ("eye on a stem", 2.6)];
+        part(self.part[Slot::Sight as usize]).and_then(|p| GLASS.iter().find(|g| g.0 == p.id)).map_or(1.0, |g| g.1)
+    }
     /// The colours one takes away from it: most of it, what the hands are on, and whatever catches the eye.
     pub fn hues(&self) -> [u32; 3] {
         let fin = &FINISHES[(self.finish as usize).min(FINISHES.len() - 1)];

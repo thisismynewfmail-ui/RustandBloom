@@ -118,6 +118,16 @@ fn trade(r: Role) -> f32 {
         _ => 0.04,
     }
 }
+/// How hard it is to make somebody of that trade run.
+pub fn nerve(r: Role) -> f32 {
+    match r {
+        Role::Soldier | Role::Captain | Role::Gladiator => 0.42,
+        Role::Guard | Role::Raider => 0.34,
+        Role::Hunter | Role::Explorer | Role::Smith | Role::Sailor => 0.14,
+        Role::Child => -0.6,
+        _ => 0.0,
+    }
+}
 /// And what one picks up by growing up somewhere.
 fn upbringing(culture: u8) -> f32 {
     match culture {

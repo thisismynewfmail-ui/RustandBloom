@@ -8,7 +8,7 @@ use super::person::{Id, *};
 use super::recall::{About, Haunt};
 use super::space;
 use super::stage::*;
-use super::talk::{self, Topic};
+use super::talk::{self, Say, Topic};
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::civ::arch::*;
@@ -436,17 +436,26 @@ impl Stage {
             a.react = React::Arrest { who: s.id, t: 0.0 };
             return;
         }
-        if s.drawn && !self.soc.p(s.id).role.law() && like < 0.5 {
-            a.feel("fear", (0.35 - brave * 0.3).clamp(0.0, 0.8));
-            if role.law() {
-                self.utter(a, s.id, &Topic::Halt);
-                a.react = React::Gawk { at: s.pos, who: s.id, t: 3.0 };
-            } else if brave < 0.0 && a.rng.chance(0.5) && !busy {
-                a.react = React::Flee { from: s.pos, t: 6.0 };
-            } else {
-                a.focus = Focus { at: s.eye, who: s.id, pull: 1.1, until: self.time + 3.0 };
+        if let Some(g) = s.arm.filter(|_| s.drawn && !self.soc.p(s.id).role.law() && like < 0.5) {
+            // a weapon in somebody's hand. Which one, and what are they doing with it?
+            let f = g.piece.facts();
+            let q = self.soc.p(a.id);
+            if q.sees_weapon(&f) {
+                let (dire, tool) = (f.dire + 0.9 * q.flinches(&f, now), g.piece.class.is_tool());
+                let up = g.what.raised() && !tool;
+                a.feel("fear", ((0.35 - brave * 0.3) * if up { 1.0 } else { 0.25 + 0.6 * dire }).clamp(0.0, 0.8));
+                if role.law() && !tool {
+                    self.utter(a, s.id, &if up { Topic::Halt } else { Topic::Arms(Say::PutAway, g.piece.class.name().into()) });
+                    a.react = React::Gawk { at: s.pos, who: s.id, t: 3.0 };
+                } else if brave < 0.0 && !busy && a.rng.chance(if up { 0.5 } else { 0.35 * dire }) {
+                    a.react = React::Flee { from: s.pos, t: 6.0 };
+                } else {
+                    a.focus = Focus { at: s.eye, who: s.id, pull: if up { 1.1 } else { 0.9 }, until: self.time + if up { 3.0 } else { 1.6 } };
+                }
+                if up || dire > 0.4 {
+                    return;
+                }
             }
-            return;
         }
         if s.foe != 0 && !role.armed() {
             a.feel("fear", 0.25);
@@ -836,7 +845,7 @@ impl Stage {
                 a.hold = [0; 2];
                 a.drawn = false;
                 let ok = self.soc.p(a.id).body.conscious();
-                a.react = if t - dt <= 0.0 && ok { a.stance = Stance::Stand; React::Startle { t: 0.6 } } else { React::Down { t: (t - dt).max(0.0) } };
+                a.react = if t - dt <= 0.0 && ok { a.stance = Stance::Stand; self.up_again(a) } else { React::Down { t: (t - dt).max(0.0) } };
             }
             React::Held { by } => {
                 if let Some(s) = self.shade(by).copied() {

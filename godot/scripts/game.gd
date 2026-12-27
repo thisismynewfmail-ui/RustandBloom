@@ -610,6 +610,10 @@ func _photograph() -> void:
 			player.look_at_point(gear["at"] + Vector3(0, float(args.get("gl", "0")), 0))
 		await get_tree().process_frame
 	_tick("the land is drawn")
+	if args.has("range"):
+		await preload("res://scripts/studio_range.gd").run(self, args)
+		get_tree().quit()
+		return
 	if args.has("trip") and not newborn.is_empty():
 		# there and back: keep the world, forget it, and open it again
 		folder = "review"
