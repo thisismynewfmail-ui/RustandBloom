@@ -859,7 +859,7 @@ fn scalp(k: &mut Kit, a: &Art) {
         for n in 0..3 {
             for side in [1.0f32, -1.0] {
                 // (the edge of it is painted, and comes no lower than a person's)
-                let m = |k: &Kit, i: usize, n: usize| { let (y, z) = F[i]; let (x, z) = col(y, z, n); V { p: k.head(side * x, y, z), uv: Vec2::new(un.x + 6.5 - side * x, un.y + ((13.62 - y) * 1.42).clamp(0.06, 12.9)), w: h, c: WHITE } };
+                let m = |k: &Kit, i: usize, n: usize| { let (y, z) = F[i]; let (x, z) = col(y, z, n); V { p: k.head(side * x, y, z), uv: Vec2::new(un.x + (6.5 - side * x).clamp(0.1, 12.9), un.y + ((13.62 - y) * 1.42).clamp(0.06, 12.9)), w: h, c: WHITE } };
                 let v = [m(k, i, n), m(k, i, n + 1), m(k, i + 1, n + 1), m(k, i + 1, n)];
                 if side > 0.0 { k.b.quad(v[0], v[1], v[2], v[3]) } else { k.b.quad(v[3], v[2], v[1], v[0]) }
             }
@@ -957,9 +957,62 @@ fn head(k: &mut Kit, a: &Art) {
         }
         ear(k, a.ear, side);
     }
+    if OWN_GLASSES && k.clad.lenses > 0 {
+        spectacles(k, &a.look);
+    }
     // the lower end of it, that goes over a neck
     let c = Vec3::new(0.0, k.s.chin - 0.10 * hk, 0.35 * k.k);
     k.hull(c, Quat::IDENTITY, &[[0.50 * hk, 2.10 * hk, 2.10 * hk, 0.0, 0.0], [-0.10 * hk, 2.24 * hk, 2.24 * hk, 0.0, 0.0], [-0.42 * hk, 1.96 * hk, 1.96 * hk, 0.0, 0.0]], 0.54, Dab::Black, &|_| h);
+}
+
+/// Whether she sees to her own glasses, as a nandroid does: her eyes are higher than a person's, and glasses that were ground for
+/// one sit on her mouth. `form::make` leaves them to her where this says so, or she would have two pairs on.
+pub const OWN_GLASSES: bool = true;
+
+/// A frame before each of her eyes (`Clad::lenses`): square, round or dark; or a single one, on a cord.
+fn spectacles(k: &mut Kit, l: &Looks) {
+    let (h, hk, of) = (W::one(B::Head), k.hk(), k.clad.lenses);
+    let d = if of == 3 { Dab::Black } else { Dab::Trim };
+    const OUT: f32 = 0.66;
+    for i in 0..2usize {
+        let side = if i == 0 { 1.0f32 } else { -1.0 };
+        if of == 4 && i == 1 {
+            continue;
+        }
+        let (u, v, w) = fem_face::eye_at(l, i);
+        let c = fem_face::spot(k, u, v - 0.4, OUT);
+        // (as wide as her eye and what is painted round it, and stopping short of her nose)
+        let x = (w * 0.25 + 0.34).min((u - 26.0).abs() * 0.25 - 0.40);
+        if of == 2 || of == 4 {
+            let r = x.min(2.0);
+            for j in 0..8 {
+                let t = (j as f32 + 0.5) / 8.0 * std::f32::consts::TAU;
+                k.plate(c + Vec3::new(t.sin() * r, t.cos() * r, 0.0) * hk, Vec3::new(r * 0.86, 0.26, 0.28) * hk, rz(-t.to_degrees()), d, h);
+            }
+        } else {
+            let y = 1.42;
+            for (o, s) in [(Vec3::Y * y, Vec3::new(x * 2.0 + 0.26, 0.28, 0.28)), (Vec3::Y * -y, Vec3::new(x * 2.0 + 0.26, 0.26, 0.28)), (Vec3::X * x, Vec3::new(0.26, y * 2.0, 0.28)), (Vec3::X * -x, Vec3::new(0.26, y * 2.0, 0.28))] {
+                k.plate(c + o * hk, s * hk, Quat::IDENTITY, d, h);
+            }
+            if of == 3 {
+                k.plate(c, Vec3::new(x * 2.0, y * 2.0, 0.10) * hk, Quat::IDENTITY, Dab::Glass, h);
+            }
+        }
+        let e = c + Vec3::X * side * x * hk;
+        if of == 4 {
+            // the cord of it, that goes behind her neck
+            k.hose(&[e - Vec3::Y * 0.4 * hk, k.head(6.7, 1.6, -4.4), k.head(5.6, 0.2, 1.0)], 0.10 * hk, Dab::Black, &|_| h);
+        } else {
+            // round the edge of the plate, and back over her ears
+            let y = (c.y - k.s.chin) / hk + 0.5;
+            fem_brush::rail(k, &[e + Vec3::Y * 0.5 * hk, k.head(side * 6.75, y, -5.1), k.head(side * 7.0, y - 0.1, 1.2), k.head(side * 6.8, y - 1.1, 2.0)], 0.14 * hk, d, h, false);
+        }
+    }
+    if of != 4 {
+        let (a, b) = (fem_face::eye_at(l, 0), fem_face::eye_at(l, 1));
+        let (p, q) = (fem_face::spot(k, a.0, a.1 - 1.6, OUT), fem_face::spot(k, b.0, b.1 - 1.6, OUT));
+        k.plate((p + q) * 0.5, Vec3::new(1.5, 0.26, 0.28) * hk, Quat::IDENTITY, d, h);
+    }
 }
 
 /// Hair, lock by lock, wherever it has to go: pressed flat under a hat, thinned out by the years, and gathered up where there is

@@ -188,6 +188,8 @@ pub(super) struct Going {
     rail_side: usize,
     rail_at: Option<(Vec3, Vec3)>,
     rail_t: f32,
+    /// leaning over to it, where it is a little further than an arm is long: degrees
+    heel: Follow<f32>,
     /// bent down far enough for the hands to reach the ground, degrees
     bow: Follow<f32>,
     bow_goal: f32,
@@ -423,7 +425,10 @@ impl Animator {
         a.tip[2] += 5.5 * side + 3.0 * near * (1.0 - 0.5 * go);
         a.tip[0] += 2.2 * drifts(t, 9.0) + 5.0 * wild * (t * 9.5).sin();
         a.back[2] += -2.5 * side - 6.5 * near - 5.0 * wild * (t * 9.5).cos();
-        a.head[2] += 2.5 * side + 3.0 * near;
+        let heel = g.heel.x * (g.rail_side as f32 * 2.0 - 1.0);
+        a.tip[2] += 0.35 * heel;
+        a.back[2] += 0.65 * heel;
+        a.head[2] += 2.5 * side + 3.0 * near - 0.7 * heel;
         a.hips.x += -0.5 * side;
         self.works = Some(w);
     }
@@ -456,7 +461,8 @@ impl Animator {
                     (from + out * (b + 0.07) + Vec3::Y * h, Vec3::Y)
                 };
                 let reach = p - (d.pos + out * q.x / 32.0 + Vec3::Y * sh);
-                return (reach.length() < long * 1.02).then_some((p, n));
+                // (one leans over to it as well, if one has to)
+                return (reach.length() < long * 1.02 + 0.15).then_some((p, n));
             }
             r += 0.07;
         }
@@ -475,9 +481,10 @@ impl Animator {
         } else if let Some((p, _)) = g.rail_at {
             // left behind, or in front of them: the next one, when they are off the ground
             let i = g.rail_side;
-            let sh = d.pos + Quat::from_rotation_y(d.yaw) * Vec3::new((i as f32 * 2.0 - 1.0) * self.shape.shoulder_x / 32.0, 0.0, 0.0);
+            let q = self.shape.arm_at(i as f32 * 2.0 - 1.0);
+            let sh = d.pos + Quat::from_rotation_y(d.yaw) * Vec3::new((i as f32 * 2.0 - 1.0) * q.x, q.joint, 0.0) / 32.0;
             let gone = (p - sh).dot(fwd);
-            if gone < -0.12 && self.phase >= DOWN || (p - sh).length() > self.span(i) / 32.0 * 1.7 || !free(self, i) || g.rail_t < 0.0 && v.length() < 0.1 {
+            if gone < -0.12 && self.phase >= DOWN || (p - sh).length() > self.span(i) / 32.0 * 1.10 + 0.17 || !free(self, i) || g.rail_t < 0.0 && v.length() < 0.1 {
                 g.rail_at = if free(self, i) { self.seek(d, i, fwd) } else { None };
                 g.rail_t = 0.8;
             }
@@ -503,9 +510,13 @@ impl Animator {
             q.at = q.at.lerp(p + n * (far * 0.35).min(0.07), r);
             q.from = n;
         }
-        if on > 0.01 {
+        if on < 0.01 {
+            g.heel = Follow::default();
+        } else {
             let side = if i == 0 { -1.0f32 } else { 1.0 };
             let q = g.treads[i];
+            let short = (local(q.at) - fr.pos(B::arm(side)[1])).length() - self.span(i) * 0.96;
+            g.heel.to((g.heel.x + 2.4 * short).clamp(0.0, 15.0) * g.rail_at.is_some() as i32 as f32, 0.12, dt);
             let (p, flat) = (local(q.at), q.from.y > 0.5);
             let thick = if flat { Vec3::Y } else { (Quat::from_rotation_y(d.yaw).inverse() * q.from).normalize_or(Vec3::Y) } * 0.9 * self.shape.s;
             if flat {
@@ -1767,28 +1778,5 @@ pub(super) mod tests {
         }
         let some: Vec<String> = bad.iter().step_by((bad.len() / 40).max(1)).cloned().collect();
         assert!(bad.is_empty(), "{} times, in texels:\n  {}", bad.len(), some.join("\n  "));
-    }
-
-    #[test]
-    fn zz_rail() {
-        let mut r = Rng::new(8);
-        for class in [Class::Basic, Class::Nandroid] {
-            for (wall, rail) in [(0.42f32, 3.0f32), (0.42, 0.76), (0.5, 3.0), (0.5, 0.9)] {
-                let g = |x: f32, _: f32, y: f32| (if x > wall { if rail > y + 0.62 { 1.0f32.min(rail) } else { rail } } else { 0.0 }, Vec3::Y);
-                let mut d = Droid::new(class, 0, &mut r);
-                d.take(Seat::LegR);
-                let (mut a, m) = one(&d, &Cast::plain(), 3);
-                let mut d = drive(&g, &m, Stance::Stand);
-                d.vel = Vec3::new(0.0, 0.0, -0.5);
-                let mut n = 0;
-                go(&mut a, &mut d, 2.0, &mut |a, d, t| {
-                    n += 1;
-                    if n % 24 == 0 {
-                        let w = a.works.as_ref().unwrap();
-                        println!("RAIL {class:?} {wall} {rail} t {t:.2}: seek {:?} rail_at {:?} on {:.2} hand {:.2} held {:.2?} span {:.2} joint {:.2} x {:.2}", a.seek(d, 1, Vec3::NEG_Z), w.gait.rail_at, w.gait.rail.x, d.pos + Vec3::from(a.grip(true).translation) / 32.0, w.gait.held, a.span(1) / 32.0, a.shape.arm_at(1.0).joint / 32.0, a.shape.arm_at(1.0).x / 32.0);
-                    }
-                });
-            }
-        }
     }
 }

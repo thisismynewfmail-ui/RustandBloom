@@ -3,7 +3,7 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-feca3030"
+const EDITION := "bloom-bridge-5657d969"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",

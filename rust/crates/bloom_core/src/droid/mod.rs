@@ -11,9 +11,15 @@
 //! a works has had it on the bench.
 
 pub mod basic;
+pub mod basic_art;
+pub mod basic_face;
+pub mod basic_kit;
+pub mod basic_more;
+pub mod basic_rest;
 pub mod bench;
 pub mod book;
 pub mod code;
+pub mod crawlers;
 pub mod fem;
 pub mod fem_art;
 pub mod fem_brush;
@@ -29,7 +35,9 @@ pub mod misc;
 pub mod names;
 pub mod nan;
 pub mod nights;
+pub mod paws;
 pub mod relief;
+pub mod rovers;
 pub mod shell;
 pub mod trade;
 pub mod trade_hall;
