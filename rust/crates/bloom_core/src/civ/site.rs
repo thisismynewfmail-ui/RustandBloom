@@ -45,11 +45,11 @@ impl Planner<'_> {
         // (its own dice: whatever is added to a table later does not move the rest of the town)
         for a in PLAIN as u16..COUNT as u16 {
             let q = &ARCHES[a as usize];
-            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega) else { continue };
+            let Some(own) = q.own.filter(|_| builds(c, a) && q.cat != Cat::Mega && !super::lately::due(c, a)) else { continue };
             let mut dice = Rng::new(self.s.seed).fork(q.name);
             let (from, per) = own.want;
             // a capital has one of each; elsewhere a place is known for some of them and not for others
-            let n = if people >= from && (capital || super::lately::due(c, a) || dice.chance(0.62)) { (1 + (people - from) / per.max(1)).min(4) } else { capital as u32 };
+            let n = if people >= from && (capital || dice.chance(0.62)) { (1 + (people - from) / per.max(1)).min(4) } else { capital as u32 };
             for _ in 0..n {
                 match own.site {
                     Site::Centre | Site::Crown => rows.push((a, 0)),

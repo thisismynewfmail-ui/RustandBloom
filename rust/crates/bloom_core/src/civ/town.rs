@@ -753,8 +753,8 @@ impl Planner<'_> {
         let mut own = own;
         own.sort_by_key(|(a, _)| { let q = &ARCHES[*a as usize]; std::cmp::Reverse(q.w.1 * q.d.1) });
         self.deal(&own, &fronts);
-        // (what a modern town is not to be without, and no street had room for, gets a road of its own)
-        let fronts = if self.owed() { self.fronts() } else { fronts };
+        // (and what a modern town is not to be without: on a street, or, if none had room for it, on one of its own)
+        let fronts = if self.owed(&fronts) { self.fronts() } else { fronts };
         // ---- the programme
         let mut jobs: Vec<(u16, u8)> = vec![];
         for (a, from, per, zone) in NEEDS {
@@ -870,7 +870,7 @@ impl Planner<'_> {
     }
 
     /// Give each trade in the list the best address still free.
-    fn deal(&mut self, jobs: &[(u16, u8)], fronts: &[Front]) {
+    pub(super) fn deal(&mut self, jobs: &[(u16, u8)], fronts: &[Front]) {
         let rad = self.t.radius;
         for (a, zone) in jobs {
             let zone = *zone;

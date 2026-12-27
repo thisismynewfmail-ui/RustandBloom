@@ -289,6 +289,8 @@ impl Society {
                 GLASSWORKS => st.yard.want[Stuff::Glass as usize] / 160.0,
                 FOUNDRY | SMITHY => st.yard.want[Stuff::Metal as usize] / 200.0,
                 FACTORY => st.yard.want[Stuff::Cement as usize] / 260.0,
+                // (no modern town can do without these two for long)
+                ANDROID_FACTORY | RECYCLER if has == 0.0 => 0.9,
                 RECYCLER => st.yard.want[Stuff::Metal as usize] / 260.0,
                 MASON => (st.yard.want[Stuff::Stone as usize] + st.yard.want[Stuff::Lime as usize]) / 300.0,
                 _ => 0.0,
@@ -1106,6 +1108,9 @@ fn benches_of(a: u16) -> &'static [block::Id] {
 
 /// Why, in the words of whoever stood up and said it.
 fn reason(x: &[f32; MINDS], a: u16, c: u8, beds: u32, g: Option<Goal>) -> String {
+    if let Some(s) = super::fitter::reason(a, beds) {
+        return s.into();
+    }
     let name = arch::title(a, c);
     let w = [0.75, 1.15, 0.55, 0.40, 0.22, 0.75, 0.25, 0.0, 0.45, 0.22, 0.20, 0.0, 0.0];
     let k = (0..MINDS).max_by(|p, q| (x[*p] * w[*p]).total_cmp(&(x[*q] * w[*q]))).unwrap_or(0);
