@@ -1286,6 +1286,8 @@ pub fn marks(layer: u16) -> u8 {
                 if n.starts_with("roof_") || n == "thatch" { v |= ROOFING }
                 v
             })
+            // (a lamp that is out neither shines nor burns)
+            .chain(lamps().iter().map(|_| 0))
             .collect()
     })
     // (a lamp that is out has a layer of its own behind all the others, and nothing in it shines)
@@ -1392,6 +1394,11 @@ mod tests {
             assert!(seen.insert(n), "duplicate {n}");
             assert!(c.px.iter().any(|p| p[3] > 0), "{n} is empty");
         }
+        // whatever has a picture has its marks, those of lamps that are out as well
+        for l in 0..a.len() as u16 {
+            assert!(marks(l) & SPARK == 0 || a[l as usize].px.iter().any(|p| p[3] == GLOW));
+        }
+        assert!(lamps().iter().all(|l| marks(*l) & SPARK != 0 && marks(out(*l)) == 0));
         // a relief for each, level on the whole
         let r = relief();
         assert_eq!(r.len(), a.len());
