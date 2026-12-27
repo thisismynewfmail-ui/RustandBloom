@@ -77,6 +77,8 @@ impl Maker {
             7 => &[(Wrackham, 1.0), (Hob, 0.12), (Tarnish, 0.12), (Verrier, 0.05)],
             8 => &[(Sethar, 1.0), (Wrackham, 0.08), (Verrier, 0.05)],
             9 => &[(Husbandry, 1.0)],
+            // whoever was here before all of them, and in a few places still is
+            11 => &[(Elder, 1.0)],
             _ => &[(Gutter, 1.0), (Tarnish, 0.7), (Nobody, 0.5)],
         }
     }

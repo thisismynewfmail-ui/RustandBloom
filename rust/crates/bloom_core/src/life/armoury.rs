@@ -786,7 +786,8 @@ impl Society {
             None => {
                 let town = self.people[i].town;
                 let mut d = Dice::new(hash(self.seed, &[id as i64, self.clock.day(), 0x1553]));
-                let q = off_the_rack(calling(role), self.land.towns[town as usize].culture, 1, d.chance(0.5), 0.0, &mut d);
+                let whose = if self.people[i].elder { arms::BEFORE } else { self.land.towns[town as usize].culture };
+                let q = off_the_rack(calling(role), whose, 1, d.chance(0.5), 0.0, &mut d);
                 let s = Stack::armed(q);
                 let bill = s.value() * 0.7;
                 let t = &mut self.towns[town as usize];
@@ -1390,11 +1391,18 @@ impl Society {
     /// Racks that nothing has been laid out for, because of what the house passes for, do not stay bare: not on the first
     /// morning, and not in a world that was put away before anybody thought of it. (With dice of their own.)
     fn fill_the_racks(&mut self) {
-        let land = self.land.clone();
+        let (land, first) = (self.land.clone(), self.tales.is_empty());
         for t in land.towns.iter() {
+            let dead = self.deserted(t.place);
             for (li, lot) in t.lots.iter().enumerate() {
-                let Some(r) = besides(lot.order.arch).filter(|_| !self.deserted(t.place)) else { continue };
                 let l = (t.place, li as u16);
+                if dead {
+                    if first && self.lots.contains_key(&l) {
+                        self.as_it_was(l, &lot.order);
+                    }
+                    continue;
+                }
+                let Some(r) = besides(lot.order.arch) else { continue };
                 let Some(f) = self.lots.get_mut(&l).filter(|f| f.had == 0) else { continue };
                 for _ in 0..r.due(lot.order.tier) {
                     let s = next_in(self.seed, l, f, &r, t.culture, lot.order.tier);
@@ -1403,6 +1411,22 @@ impl Society {
                 load_up(f);
             }
         }
+    }
+    /// A house that is lived in, in a city that everybody has down as dead. Nobody has ever come in there with anything: what
+    /// hangs in it was made by those who were here before, and on a bier lies what was laid on it.
+    fn as_it_was(&mut self, l: Place, o: &plan::Order) {
+        let mut v = if plan::bier(o) { self.left_behind(l) } else { vec![] };
+        let Some(f) = self.lots.get_mut(&l) else { return };
+        let n = stands(f);
+        f.stock.slots.iter_mut().filter(|s| s.as_ref().is_some_and(|s| s.piece.is_some() || matches!(s.def().kind, What::Ammo))).for_each(|s| *s = None);
+        if let Some(r) = rack(f.trade).filter(|r| r.kinds.iter().any(|k| Maker::Elder.can_make(k.0))) {
+            let r = Rack { used: 1.0, rough: 0.0, ..r };
+            v.extend((0..n).map(|_| next_in(self.seed, l, f, &r, arms::BEFORE, o.tier)));
+        }
+        for s in v {
+            let _ = f.stock.add(s);
+        }
+        load_up(f);
     }
     fn settle_tale(&mut self, k: u16) -> Lies {
         let s = &STORIES[k as usize];
@@ -1451,7 +1475,8 @@ impl Society {
         let (maker, class) = (STORIES[k as usize].maker, STORIES[k as usize].class);
         let clock = self.clock;
         let suits = |p: &Person| calling(p.role).iter().any(|c| c.0 == class && c.1 > 0.25) && matches!(p.role, Role::Captain | Role::Explorer | Role::Hunter | Role::Soldier | Role::Gladiator | Role::Raider | Role::Sailor | Role::Trader | Role::Banker | Role::Mayor | Role::Ruler | Role::Wanderer | Role::Judge);
-        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
+        // (and not somebody who has never been out, and to whom nobody has ever come in)
+        let v: Vec<Id> = self.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && !p.elder && maker.people().is_none_or(|c| c == p.culture) && suits(p) && !p.bag.iter().any(|s| s.piece.is_some_and(|q| q.story != 0))).map(|p| p.id).collect();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
         let p = &mut self.people[*d.pick(&v) as usize];
         // it hangs where the other one hung
@@ -1469,7 +1494,7 @@ impl Society {
     /// Or behind glass, with no price on it.
     fn in_a_window(&mut self, k: u16, d: &mut Dice) {
         let maker = STORIES[k as usize].maker;
-        let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| matches!(f.trade, ARMS) && !f.staff.is_empty() && maker.people().is_none_or(|c| self.land.towns[l.0 as usize].culture == c)).map(|x| *x.0).collect();
+        let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| matches!(f.trade, ARMS) && !f.staff.is_empty() && !self.deserted(l.0) && maker.people().is_none_or(|c| self.land.towns[l.0 as usize].culture == c)).map(|x| *x.0).collect();
         v.sort_unstable();
         let Some(s) = self.famous(k).filter(|_| !v.is_empty()) else { return };
         let f = self.lots.get_mut(d.pick(&v)).expect("one of them");
@@ -1704,7 +1729,7 @@ mod tests {
             (all, armed) = (all + 1, armed + has as u32);
             for q in v.iter().filter(|q| !q.class.is_tool()) {
                 *kinds.entry(q.class).or_insert(0) += 1;
-                own = (own.0 + Maker::of_people(p.culture).iter().any(|m| m.0 == q.maker) as u32, own.1 + 1);
+                own = (own.0 + Maker::of_people(p.arms_of()).iter().any(|m| m.0 == q.maker) as u32, own.1 + 1);
                 let it = feed(q.class);
                 assert!(it == 0 || !p.role.armed() || p.bag.count(it) > 0 || p.bag.iter().any(|s| s.piece == Some(*q) && s.data > 0), "{} has a {} and nothing to put in it", p.name(), q.class.name());
             }
@@ -1737,6 +1762,24 @@ mod tests {
         }
         eprintln!("{twice} guards have what another of the same town has; {sorts} sorts among {guards}");
         assert!(twice <= 3 && sorts * 2 > guards);
+        // where people have been all along to whom nobody ever came, there is nothing but what was made there (and a kitchen's
+        // knives), and on every bier in a house lies what was laid on it
+        let theirs = |q: &Piece| q.maker == Maker::Elder;
+        let (mut there, mut biers) = (0, 0);
+        for q in s.people.iter().filter(|p| p.elder).flat_map(|p| p.bag.iter()).filter_map(|s| s.piece) {
+            assert!(theirs(&q) || q.class.is_tool(), "{}", q.facts().name);
+            there += theirs(&q) as u32;
+        }
+        for (l, f) in s.lots.iter().filter(|x| s.deserted(x.0 .0)) {
+            assert!(f.stock.iter().filter_map(|s| s.piece).all(|q| theirs(&q)), "{}", f.name);
+            if plan::bier(&s.land.towns[l.0 as usize].lots[l.1 as usize].order) {
+                assert!(stands(f) > 0, "nothing lies on it in the {}", f.name);
+                biers += 1;
+            }
+        }
+        let kept = s.land.history.places.iter().filter(|p| p.kept()).count();
+        eprintln!("{kept} cities that were never empty: {there} weapons carried there, {biers} biers in houses that are lived in");
+        assert!(kept == 0 || there > 5);
         // ---- the shops
         let mut shops = FxHashMap::<u16, (u32, u32, u32)>::default();
         for f in s.lots.values() {
