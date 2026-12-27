@@ -2,7 +2,6 @@
 //! `droid/basic.rs`, their faces in `droid/basic_face.rs`, and what they are all drawn with in `droid/basic_kit.rs`.
 
 use super::basic_kit::*;
-use super::book::Badge;
 use super::kit::*;
 use super::shell::{self, Coat, Ink, Stuff};
 use super::Seat;
