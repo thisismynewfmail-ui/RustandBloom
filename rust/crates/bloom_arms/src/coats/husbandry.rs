@@ -35,7 +35,7 @@ mats! {
     /// gates, pails and hurdles
     GALVANISED "galvanised" [0x5C656A, 0x6A7377, 0x788184, 0x878F91, 0x969E9F, 0xA5ACAD], fall(0.4), grain(0.8), clump(2.6), sheen(0.45);
     YARD_MUD "yard mud" [0x332214, 0x3F2D1C, 0x4A3724, 0x56422C, 0x624E35, 0x6E5A3D], grain(0.8), sheen(0.05);
-    YARD_YELLOW "yard yellow" [0x86581D, 0x986618, 0xAA760C, 0xB88815, 0xC39B2D, 0xCFAE42], fall(0.6), grain(0.6), clump(2.0), sheen(0.22);
+    YARD_YELLOW "yard yellow" [0x986310, 0xAC7406, 0xC08604, 0xCF9716, 0xDBA934, 0xE6BB4E], fall(0.6), grain(0.6), clump(2.0), sheen(0.22);
     /// the colour one can see across a field, which is what it is for
     TAG_YELLOW "tag yellow" [0xB37F00, 0xC28F00, 0xD0A100, 0xDCB300, 0xE6C62F, 0xF0D94F], fall(0.4), grain(0.4), sheen(0.2);
     TAG_ORANGE "tag orange" [0xAC430E, 0xBF5202, 0xD16200, 0xDF7501, 0xE88B2D, 0xF1A048], fall(0.4), grain(0.4), sheen(0.2);
@@ -65,12 +65,15 @@ mats! {
     BRINDLE "brindle" [0x7F4726, 0x925528, 0xA4622A, 0xB37234, 0xBE8446, 0xCA9659], fall(0.5), grain(0.8), clump(2.4), sheen(0.2);
     /// a hide that has never been seen by day
     NIGHT_HIDE "night hide" [0x1E1213, 0x281A1A, 0x332222, 0x3D2A29, 0x483331, 0x543B39], fall(0.5), grain(0.7), clump(2.2), sheen(0.2);
+    /// the colour one goes when nobody has turned one over
+    HEART_LIVID "livid skin" [0x5E4D66, 0x6E5B76, 0x7E6A85, 0x8F7A94, 0x9F8BA2, 0xB09CB0], fall(0.5), grain(0.6), clump(2.6), belly(1.3), sheen(0.2);
+    HEART_PLUM "plum" [0x24131F, 0x301A2A, 0x3D2236, 0x4A2B42, 0x58354F, 0x66405C], fall(0.5), grain(0.7), clump(2.2), sheen(0.2);
     PULSE "pulse" [0x94001D, 0xAC161B, 0xC52914, 0xD84417, 0xE5612D, 0xF17C43], grain(0.5), glow(0.6);
     WASHED "washed iron" [0x4D5454, 0x5C6462, 0x6D7371, 0x7E8381, 0x8F9390, 0xA0A4A1], fall(0.5), grain(0.8), clump(2.2), sheen(0.5);
     CALF_GOLD "calf gold" [0x905B29, 0xA46D2B, 0xB9812D, 0xC8973E, 0xD4AE5C, 0xE0C579], fall(0.7), grain(0.7), belly(1.0), edge(0.5), sheen(0.75);
     /// what one wears for it
     APRON "rubber apron" [0x202F3F, 0x293B4C, 0x33475A, 0x3D5368, 0x465F76, 0x516C84], fall(0.5), grain(0.5), sheen(0.3);
-    LINEN "linen" [0xAAA497, 0xB7B2A5, 0xC5C0B4, 0xD2CEC3, 0xE0DDD2, 0xEEEBE1], fall(0.4), grain(0.5), sheen(0.05);
+    WARD_LINEN "linen" [0xAAA497, 0xB7B2A5, 0xC5C0B4, 0xD2CEC3, 0xE0DDD2, 0xEEEBE1], fall(0.4), grain(0.5), sheen(0.05);
     HORN "black horn" [0x211C17, 0x2C2720, 0x38322A, 0x443D35, 0x514940, 0x5D554B], fall(0.5), grain(0.8), clump(3.0), belly(1.3), sheen(0.5);
 }
 
@@ -125,19 +128,21 @@ fn stood_in(k: &Skin, q: &Spot) -> Ink {
     let x = q.up - (q.luck(q.s.div_euclid(3), 7) - 0.5) * k.size;
     if x < k.at { skin::ONE } else { skin::LEAVE }
 }
-/// A heart, as it is drawn by a machine that listens to one: nothing, nothing, up, down, and nothing.
+/// A heart, as it is drawn by a machine that listens to one: nothing, nothing, up, down, and nothing. On a tall box it runs
+/// below the windows.
 fn beating(k: &Skin, q: &Spot) -> Ink {
+    use crate::paint::Facing;
     let x = q.s.rem_euclid(k.gap.max(10.0) as i32);
     // (on a pole there is room for the beat and nothing else)
     if q.h < 4 {
         return skin::one(q.w > 8 && x == 2);
     }
-    if q.w < 8 || matches!(q.way, crate::paint::Facing::End | crate::paint::Facing::Under) {
+    if q.w < 6 || matches!(q.way, Facing::End | Facing::Under | Facing::Top) {
         return skin::LEAVE;
     }
-    let high = (q.h / 2 - 1).min(3);
-    let y = q.h / 2 - q.v;
-    skin::one(match x { 0 => y == 1, 1 => (0..=1).contains(&y), 2 => (0..=high).contains(&y), 3 => (1 - high..=high).contains(&y), 4 => (1 - high..=0).contains(&y), _ => y == 0 })
+    let high = if q.h < 6 { 1 } else { 2 };
+    let y = if q.h > 9 { q.h - 2 - high } else { q.h / 2 } - q.v;
+    skin::one(match x { 2 => (1..=high).contains(&y), 3 => (-high..=0).contains(&y), 4 => y == -1, _ => y == 0 })
 }
 /// A row of drawings, like `skin::frieze`, but on a large box it goes along the foot, out of the way of slots and windows;
 /// and never on top of one, where nobody would know which way up it is.
@@ -147,7 +152,7 @@ fn row(k: &Skin, q: &Spot) -> Ink {
     }
     let high = k.rows.len() as i32;
     // (a square of its own between it and a window, if there is one to be had)
-    let foot = if q.h < 8 + high { 0 } else { 1 };
+    let foot = if q.h < 7 + high { 0 } else { 1 };
     let low = if q.h > 9 { q.h - foot - high - (q.h - high) / 2 } else { 0 };
     skin::frieze(k, &Spot { v: q.v - low, ..*q })
 }
@@ -159,10 +164,12 @@ fn milled(k: &Skin, q: &Spot) -> Ink {
 
 const TAGS: &[&str] = &[".1.", "111", "1-1", "111"];
 const HOOVES: &[&str] = &["1.1", "1.1", "+.+"];
-const HERD: &[&str] = &["......1.", "11111111", "1111111.", "1.1..1.1"];
+const HERD: &[&str] = &["......1.1", "111111111", "1111111..", "1111111..", "11.2.11.."];
+/// What goes round the foot of a cup.
+const TRANSFER: &[&str] = &[".1...", "121.1", ".1..."];
 const TALLY: &[&str] = &["1.1.122", "1.122.1", "122.1.1", "2.1.1.1"];
 const BARS: &[&str] = &["1", "1", "1"];
-const HORNS: &[&str] = &["1...1", "11111", ".1.1.", ".111."];
+const HORNS: &[&str] = &["1.....1", ".11111.", ".1.1.1.", "..111..", "..111.."];
 
 const TAG_AND_NUMBER: &[&str] = &[
     "..wxw..",
@@ -196,10 +203,12 @@ const RING: &[&str] = &[
 const HOOF: &[&str] = &[
     "..w.w..",
     ".ww.ww.",
+    "wxw.wxw",
+    "wxw.wxw",
     "www.www",
-    "www.www",
-    "wwv.vww",
-    ".vv.vv.",
+    "vvv.vvv",
+    ".......",
+    "vv...vv",
 ];
 const SYRINGE: &[&str] = &[
     "w..xxxxx...",
@@ -207,11 +216,14 @@ const SYRINGE: &[&str] = &[
     "w..xxxxx...",
 ];
 const DROP: &[&str] = &[
-    "..w..",
-    ".www.",
-    "wxwww",
-    "wxwwv",
-    ".wwv.",
+    "...w...",
+    "..www..",
+    "..www..",
+    ".wwwww.",
+    "wxwwwww",
+    "wxwwwwv",
+    "wwwwwvv",
+    ".vvvvv.",
 ];
 const SCALE: &[&str] = &[
     "....w....",
@@ -222,26 +234,39 @@ const SCALE: &[&str] = &[
     "...vvv...",
 ];
 const OVAL: &[&str] = &[
-    ".vvvvvvvvv.",
-    "v.........v",
-    "v.vvv.v.v.v",
-    "v.v.v.vv..v",
-    "v.v.v.vv..v",
-    "v.vvv.v.v.v",
-    "v.........v",
-    ".vvvvvvvvv.",
+    "..wwwwwww..",
+    ".w.......w.",
+    "w.www.w.w.w",
+    "w.w.w.ww..w",
+    "w.www.w.w.w",
+    ".w.......w.",
+    "..wwwwwww..",
 ];
+/// Numbers that bring a plate along, for whatever is too busy to be written on.
+const PLATE_17: &[&str] = &["vwwwwwwwv", "ww#ww###w", "w##www#ww", "ww#ww#www", "ww#ww#www", "w###w#www", "uvvvvvvvu"];
+const PLATE_23: &[&str] = &["vwwwwwwwv", "w###w###w", "www#www#w", "w###ww##w", "w#wwwww#w", "w###w###w", "uvvvvvvvu"];
+const PLATE_64: &[&str] = &["vwwwwwwwv", "w###w#w#w", "w#www#w#w", "w###w###w", "w#w#www#w", "w###www#w", "uvvvvvvvu"];
+/// A slate, and on it in chalk what it costs.
+const PRICED: &[&str] = &["ggggggggggggg", "gLLLgggLgLLLg", "gggLgggLgLggg", "gLLLggLggLLLg", "gLggggLggLgLg", "gLLLgLgggLLLg", "ggggggggggggg"];
+/// Which cut that is. No line of the chart runs through it.
+const CUT_4: &[&str] = &["33s3s33", "33s3s33", "33sss33", "3333s33", "3333s33"];
+const CUT_7: &[&str] = &["33sss33", "3333s33", "333s333", "333s333", "333s333"];
+const CUT_2: &[&str] = &["33sss33", "3333s33", "33sss33", "33s3333", "33sss33"];
+/// First. It has a 1 on it, for those who cannot tell.
 const ROSETTE: &[&str] = &[
-    ".x.x.x.",
-    "xwwwwwx",
-    ".wdedw.",
-    "xwefewx",
-    ".wdedw.",
-    "xwwwwwx",
-    ".vx.xv.",
-    ".vv.vv.",
-    ".v...v.",
+    "..w.w.w..",
+    ".wxxxxxw.",
+    "..xe#ex..",
+    ".wxe#exw.",
+    "..xe#ex..",
+    ".wxxxxxw.",
+    "..w.w.w..",
+    "..vv.vv..",
+    "..v...v..",
 ];
+
+/// For a finish that has enough on it.
+const UNMARKED: Option<Stamp> = Some(Stamp::drawn(DROP).on(0));
 
 pub const COAT: Coat = Coat {
     book: &[
@@ -259,7 +284,7 @@ pub const COAT: Coat = Coat {
     ],
     marks: &[
         Stamp::drawn(TAG_AND_NUMBER).weight(1.4), Stamp::drawn(COW).least(1).weight(1.2), Stamp::drawn(RING).weight(1.2), Stamp::drawn(HOOF), Stamp::drawn(SYRINGE).least(1), Stamp::drawn(DROP), Stamp::drawn(SCALE).least(2), Stamp::drawn(OVAL).weight(0.8),
-        Stamp::drawn(ROSETTE).least(3), Stamp::number(4, 'w').weight(1.4), Stamp::number(2, 'w').weight(1.4), Stamp::words("HEAD 1", 'w'), Stamp::words("HOLD", 'w').weight(0.8), Stamp::words("OK", 'w').weight(1.2),
+        Stamp::drawn(ROSETTE).least(3), Stamp::number(4, 'w'), Stamp::number(2, 'w'), Stamp::drawn(PLATE_17), Stamp::drawn(PLATE_23), Stamp::drawn(PLATE_64), Stamp::words("HEAD 1", 'w'), Stamp::words("HOLD", 'w').weight(0.8), Stamp::words("OK", 'w').weight(1.2),
     ],
     laid: [10, 22, 46, 70, 90, 0],
     marked: [18, 42, 52, 62, 72, 0],
@@ -277,25 +302,25 @@ pub fn rusted_yard(d: &mut Dice) -> Look {
 /// Cream and green, as in a kitchen that nobody has cooked in for some time.
 pub fn chipped_enamel(d: &mut Dice) -> Look {
     let off = Skin::new(chipped, CHIP, HEAD_BLACK).size(d.range(2.2, 3.6)).at(d.range(0.10, 0.24)).over(METAL | ACCENT);
-    Look { metal: OLD_ENAMEL.toned(d.range(0.95, 1.04), 1.0), dark: HEAD_BLACK, trim: GALVANISED, wood: HEAD_LEATHER.toned(1.15, 1.1), wrap: RUBBER, blade: HEAD_EDGE, accent: GLAZED_GREEN.turned(d.range(-14.0, 10.0)), glow: MARROW, bare: CHIP, skin: [off, Skin::none()], ..BARE }
+    Look { metal: OLD_ENAMEL.toned(d.range(0.95, 1.04), 1.0), dark: HEAD_BLACK, trim: GALVANISED, wood: HEAD_LEATHER.toned(1.15, 1.1), wrap: CORD.toned(0.85, 0.9), blade: HEAD_EDGE, accent: GLAZED_GREEN.turned(d.range(-14.0, 10.0)), glow: MARROW, bare: CHIP, skin: [off, Skin::none()], ..BARE }
 }
 pub fn yard_yellow(d: &mut Dice) -> Look {
-    Look { metal: YARD_YELLOW.turned(d.range(-6.0, 4.0)), dark: HEAD_BLACK, trim: HEAD_GREY.toned(0.95, 0.6), wood: APRON.toned(0.9, 0.7), wrap: RUBBER, blade: HEAD_EDGE, accent: LINEN, glow: MARROW, ..BARE }
+    Look { metal: YARD_YELLOW.turned(d.range(-6.0, 4.0)), dark: HEAD_BLACK, trim: HEAD_GREY.toned(0.95, 0.6), wood: APRON.toned(0.9, 0.7), wrap: RUBBER, blade: HEAD_GREY.toned(1.15, 0.4).sheen(0.5), accent: WARD_LINEN, glow: MARROW, ..BARE }
 }
 /// Sewn on wet. The stitches are waxed.
 pub fn raw_hide(d: &mut Dice) -> Look {
     let thread = Skin::new(sewn, HEAD_LEATHER, HEAD_LEATHER).gap(1.0).over(METAL);
-    Look { metal: RAW_HIDE.turned(d.range(-6.0, 6.0)).toned(d.range(0.94, 1.06), 1.0), dark: HEAD_LEATHER.toned(0.85, 0.9), trim: HEAD_BRASS, wood: CHESTNUT.sheen(0.2), wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: BONE.toned(1.05, 0.8), glow: MARROW, skin: [thread, Skin::none()], ..BARE }
+    Look { metal: RAW_HIDE.turned(d.range(-6.0, 6.0)).toned(d.range(1.0, 1.10), 1.0), dark: COW_BLACK.toned(0.8, 1.0), trim: HORN.toned(1.35, 1.1), wood: HEAD_LEATHER, wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: BONE.toned(1.05, 0.8), glow: MARROW, skin: [thread, Skin::none()], ..BARE }
 }
 /// Warm, if one puts a hand on it.
 pub fn living(d: &mut Dice) -> Look {
     let a = d.range(-6.0, 8.0);
     let through = Skin::new(skin::serpent, FAT, FAT).size(2.0).gap(d.range(9.0, 13.0)).over(METAL);
     let meat = FLESH.glow(0.0).turned(a);
-    Look { metal: meat, dark: meat.toned(0.42, 0.8), trim: YARD_SKIN.turned(a), wood: meat.toned(0.70, 1.0), wrap: YARD_SKIN.turned(a).toned(0.80, 1.1), blade: BONE.toned(1.02, 0.8), accent: BONE.toned(1.04, 0.9), glow: MARROW, skin: [through, Skin::none()], ..BARE }
+    Look { metal: meat, dark: meat.toned(0.42, 0.8), trim: YARD_SKIN.turned(a), wood: meat.toned(0.70, 1.0), wrap: YARD_SKIN.turned(a).toned(0.80, 1.1), blade: BONE.toned(1.02, 0.8), accent: BONE.toned(1.04, 0.9), glow: MARROW, skin: [through, Skin::none()], mark: UNMARKED, ..BARE }
 }
 pub fn dairy_copper(d: &mut Dice) -> Look {
-    Look { metal: COPPER.turned(d.range(-5.0, 5.0)), dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.94, 1.0), wood: DAIRY_WHITE, wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: DAIRY_BLUE.toned(1.15, 0.9), glow: MARROW, ..BARE }
+    Look { metal: COPPER.turned(d.range(-5.0, 5.0)), dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.94, 1.0), wood: DAIRY_WHITE, wrap: HEAD_LEATHER, blade: STAINLESS.weave(Weave::Plain), accent: DAIRY_BLUE.toned(1.15, 0.9), glow: MARROW, ..BARE }
 }
 /// It has won, and it is going to be told so.
 pub fn best_in_show(d: &mut Dice) -> Look {
@@ -305,56 +330,56 @@ pub fn best_in_show(d: &mut Dice) -> Look {
 /// Pails.
 pub fn dairy_white(d: &mut Dice) -> Look {
     let blue = DAIRY_BLUE.turned(d.range(-8.0, 8.0));
-    Look { metal: DAIRY_WHITE, dark: HEAD_BLACK, trim: GALVANISED, wood: blue, wrap: RUBBER, blade: HEAD_EDGE, accent: RIBBON, glow: MARROW, skin: [Skin::new(skin::piping, blue, blue).over(METAL), Skin::none()], ..BARE }
+    Look { metal: DAIRY_WHITE, dark: HEAD_BLACK, trim: GALVANISED, wood: blue, wrap: blue.toned(0.7, 0.8).weave(Weave::Wrap), blade: blue.toned(1.15, 0.8), accent: ASH, glow: MARROW, skin: [Skin::new(skin::piping, blue, blue).over(METAL), Skin::none()], ..BARE }
 }
 /// No two are marked alike. That is how one tells them apart.
 pub fn show_cow(d: &mut Dice) -> Look {
     let coat = Skin::new(patches, if d.chance(0.75) { COW_BLACK } else { CHESTNUT }, COW_BLACK).size(d.range(5.5, 8.0)).at(d.range(0.46, 0.54)).over(METAL);
-    Look { metal: CHINA.sheen(0.2), dark: HEAD_BLACK, trim: HEAD_BRASS, wood: YARD_SKIN.toned(0.97, 0.9), wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: HORN.toned(1.1, 1.0), glow: MARROW, skin: [coat, Skin::none()], ..BARE }
+    Look { metal: CHINA.sheen(0.2), dark: HEAD_BLACK, trim: HEAD_BRASS, wood: YARD_SKIN.toned(0.97, 0.9), wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: HORN.toned(1.1, 1.0), glow: MARROW, skin: [coat, Skin::none()], mark: Some(Stamp::number(3, 'd')), ..BARE }
 }
 /// Somebody has looked at it, and it may go through.
 pub fn inspected_pink(d: &mut Dice) -> Look {
-    Look { metal: YARD_SKIN.turned(d.range(-8.0, 6.0)), dark: NIGHT_HIDE, trim: STAINLESS.weave(Weave::Plain).toned(0.8, 1.0), wood: LINEN, wrap: RUBBER, blade: HEAD_EDGE, accent: INSPECTORS, glow: MARROW, mark: Some(Stamp::drawn(OVAL)), ..BARE }
+    Look { metal: YARD_SKIN.turned(d.range(-8.0, 6.0)), dark: NIGHT_HIDE, trim: STAINLESS.weave(Weave::Plain).toned(0.8, 1.0), wood: WARD_LINEN, wrap: INSPECTORS.toned(0.8, 0.8).weave(Weave::Wrap), blade: STAINLESS.weave(Weave::Plain), accent: INSPECTORS, glow: MARROW, mark: Some(Stamp::drawn(OVAL)), ..BARE }
 }
 pub fn stainless(d: &mut Dice) -> Look {
-    Look { metal: STAINLESS.toned(d.range(0.96, 1.04), 1.0), dark: HEAD_BLACK, trim: HEAD_GREY, wood: RUBBER.toned(1.1, 1.0), wrap: RUBBER, blade: SILVER, accent: CHINA, glow: MARROW, ..BARE }
+    Look { metal: STAINLESS.toned(d.range(0.96, 1.04), 1.0), dark: HEAD_BLACK, trim: HEAD_GREY, wood: PLASTIC.toned(1.1, 1.0), wrap: AWNING_RED.toned(0.85, 0.95).weave(Weave::Ribs), blade: STAINLESS, accent: AWNING_RED, glow: MARROW, ..BARE }
 }
 pub fn butchers_awning(d: &mut Dice) -> Look {
     let red = AWNING_RED.turned(d.range(-4.0, 6.0));
     let wide = d.int(2, 3) as f32;
-    Look { metal: CHINA, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.88, 1.0), wood: ASH, wrap: RUBBER, blade: SILVER, accent: red, glow: MARROW, skin: [Skin::new(skin::stripes, red, red).size(wide).gap(wide).over(METAL), Skin::none()], ..BARE }
+    Look { metal: CHINA, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.88, 1.0), wood: ASH, wrap: RUBBER, blade: SILVER, accent: red, glow: MARROW, skin: [Skin::new(skin::stripes, red, red).size(wide).gap(wide).over(METAL), Skin::none()], mark: Some(Stamp::drawn(PRICED)), ..BARE }
 }
 pub fn surgery_green(d: &mut Dice) -> Look {
-    Look { metal: SURGERY_GREEN.turned(d.range(-10.0, 10.0)), dark: HEAD_BLACK, trim: DAIRY_WHITE, wood: APRON, wrap: RUBBER, blade: SILVER, accent: GLAZED_GREEN, glow: MARROW, ..BARE }
+    Look { metal: SURGERY_GREEN.turned(d.range(-10.0, 10.0)), dark: HEAD_BLACK, trim: DAIRY_WHITE, wood: APRON, wrap: SURGERY_GREEN.toned(0.62, 1.1).weave(Weave::Ribs), blade: SILVER, accent: GLAZED_GREEN, glow: MARROW, ..BARE }
 }
 /// Black, so that one can read the number.
 pub fn tagged(d: &mut Dice) -> Look {
     let tag = if d.chance(0.7) { TAG_YELLOW } else { TAG_ORANGE };
-    Look { metal: COW_BLACK.toned(1.35, 1.0), dark: COW_BLACK.toned(0.8, 1.0), trim: GALVANISED, wood: tag, wrap: RUBBER, blade: HEAD_EDGE, accent: BONE, glow: MARROW, mark: Some(Stamp::number(4, 'q')), ..BARE }
+    Look { metal: COW_BLACK.toned(1.35, 1.0), dark: COW_BLACK.toned(0.8, 1.0), trim: GALVANISED, wood: tag, wrap: RUBBER, blade: tag.toned(0.95, 0.95).sheen(0.4), accent: BONE, glow: MARROW, mark: Some(Stamp::number(3, 'q')), ..BARE }
 }
 /// Up to there it has been made safe.
 pub fn iodine(d: &mut Dice) -> Look {
     let wet = Skin::new(skin::fade, IODINE, IODINE).size(5.0).at(d.range(0.44, 0.62)).over(METAL | TRIM);
-    Look { metal: DAIRY_WHITE.toned(0.98, 0.6), dark: HEAD_BLACK, trim: GALVANISED, wood: LINEN.toned(0.86, 1.0), wrap: LINEN.weave(Weave::Wrap), blade: SILVER, accent: IODINE, glow: MARROW, skin: [wet, Skin::none()], ..BARE }
+    Look { metal: DAIRY_WHITE.toned(0.98, 0.6), dark: HEAD_BLACK, trim: GALVANISED, wood: WARD_LINEN.toned(0.86, 1.0), wrap: WARD_LINEN.weave(Weave::Wrap), blade: SILVER, accent: IODINE, glow: MARROW, skin: [wet, Skin::none()], mark: Some(Stamp::number(2, 'h')), ..BARE }
 }
 /// Every part of it has a number, and a price.
 pub fn cutting_chart(d: &mut Dice) -> Look {
     let ink = *d.pick(&[CHART_INK, CHART_INK, AWNING_RED.toned(0.9, 0.9)]);
-    Look { metal: PARCHMENT.toned(d.range(0.95, 1.03), 1.0), dark: HEAD_LEATHER.toned(0.85, 0.8), trim: HEAD_BRASS, wood: HEAD_LEATHER, wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: ink, glow: MARROW, skin: [Skin::new(cuts, ink, ink).gap(d.range(6.0, 9.0)).over(METAL), Skin::none()], ..BARE }
+    Look { metal: PARCHMENT.toned(d.range(0.95, 1.03), 1.0), dark: HEAD_LEATHER.toned(0.85, 0.8), trim: HEAD_BRASS, wood: HEAD_LEATHER, wrap: HEAD_LEATHER, blade: SILVER, accent: ink, glow: MARROW, skin: [Skin::new(cuts, ink, ink).gap(d.range(6.0, 9.0)).over(METAL), Skin::none()], mark: Some(Stamp::drawn(*d.pick(&[CUT_2, CUT_4, CUT_7]))), ..BARE }
 }
 /// Twenty-five kilos, net.
 pub fn feed_sack(d: &mut Dice) -> Look {
-    let mill = *d.pick(&[SACK_BLUE, SACK_BLUE, AWNING_RED.toned(0.85, 0.8)]);
-    Look { metal: SACKING, dark: IRON, trim: HEAD_GREY, wood: mill, wrap: CORD.toned(0.85, 1.0), blade: HEAD_EDGE, accent: LINEN, glow: MARROW, skin: [Skin::new(milled, mill, mill).gap(d.range(17.0, 23.0)).over(METAL), Skin::none()], ..BARE }
+    let mill = *d.pick(&[SACK_BLUE, SACK_BLUE, GLAZED_GREEN]);
+    Look { metal: SACKING, dark: IRON, trim: HEAD_GREY, wood: mill, wrap: CORD.toned(0.85, 1.0), blade: GALVANISED, accent: WARD_LINEN, glow: MARROW, skin: [Skin::new(milled, mill, mill).gap(d.range(17.0, 23.0)).over(METAL), Skin::none()], mark: Some(Stamp::words("NET", 'x')), ..BARE }
 }
 /// Second, then. There was a word with the judge.
 pub fn blue_ribbon(d: &mut Dice) -> Look {
     let sash = Skin::new(skin::regimental, RIBBON, DAIRY_WHITE).size(5.0).gap(d.range(13.0, 19.0)).lean(1.0).at(d.f()).over(METAL);
-    Look { metal: CHESTNUT, dark: COW_BLACK, trim: CALF_GOLD, wood: RIBBON, wrap: RIBBON.toned(0.7, 0.9).weave(Weave::Wrap), blade: SILVER, accent: DAIRY_WHITE, glow: MARROW, skin: [sash, Skin::none()], ..BARE }
+    Look { metal: CHESTNUT, dark: COW_BLACK, trim: CALF_GOLD, wood: RIBBON, wrap: RIBBON.toned(0.7, 0.9).weave(Weave::Wrap), blade: SILVER, accent: DAIRY_WHITE, glow: MARROW, skin: [sash, Skin::none()], mark: UNMARKED, ..BARE }
 }
 pub fn milk_and_slate(d: &mut Dice) -> Look {
     let milk = Skin::new(skin::halves, CHINA, HEAD_BLACK).at(d.range(0.40, 0.60)).lean(if d.chance(0.5) { 1.0 } else { -1.0 }).over(METAL);
-    Look { metal: MILKSHED, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.92, 1.0), wood: MILKSHED.toned(1.5, 1.0), wrap: RUBBER, blade: HEAD_EDGE, accent: CHINA, glow: MARROW, skin: [milk, Skin::none()], ..BARE }
+    Look { metal: MILKSHED, dark: HEAD_BLACK, trim: STAINLESS.weave(Weave::Plain).toned(0.92, 1.0), wood: MILKSHED.toned(1.5, 1.0), wrap: RUBBER, blade: MILKSHED.toned(1.25, 1.2).clump(2.4), accent: CHINA, glow: MARROW, skin: [milk, Skin::none()], mark: Some(Stamp::drawn(*d.pick(&[PLATE_17, PLATE_23, PLATE_64]))), ..BARE }
 }
 /// Nothing inside the blue is to be touched.
 pub fn sterile_field(d: &mut Dice) -> Look {
@@ -363,35 +388,35 @@ pub fn sterile_field(d: &mut Dice) -> Look {
 }
 /// For visitors.
 pub fn the_good_china(d: &mut Dice) -> Look {
-    let print = Skin::new(row, CHINA_RED, CHINA_RED).rows(HERD).gap(2.0).over(METAL);
+    let print = Skin::new(row, CHINA_RED, CALF_GOLD).rows(TRANSFER).gap(1.0).over(METAL);
     let gilt = if d.chance(0.5) { Skin::new(skin::corners, CALF_GOLD, CALF_GOLD).size(2.0) } else { Skin::new(skin::piping, CALF_GOLD, CALF_GOLD) };
-    Look { metal: CHINA, dark: CHINA_RED.toned(0.42, 0.8), trim: CALF_GOLD, wood: CHINA_RED.toned(0.62, 1.0), wrap: CHINA_RED.toned(0.5, 1.0), blade: SILVER, accent: CHINA_RED, glow: MARROW, skin: [print, gilt.over(METAL)], ..BARE }
+    Look { metal: CHINA, dark: CHINA_RED.toned(0.42, 0.8), trim: CALF_GOLD, wood: CHINA_RED.toned(0.62, 1.0), wrap: CHINA_RED.toned(0.5, 1.0), blade: CHINA.sheen(0.6), accent: CHINA_RED, glow: MARROW, skin: [print, gilt.over(METAL)], mark: UNMARKED, ..BARE }
 }
 /// They had been told not to.
 pub fn golden_calf(d: &mut Dice) -> Look {
-    Look { metal: CALF_GOLD.turned(d.range(-5.0, 5.0)), dark: COW_BLACK, trim: AWNING_RED.toned(0.9, 1.0), wood: COW_BLACK.toned(1.2, 1.0).sheen(0.5), wrap: AWNING_RED.toned(0.65, 1.0), blade: SILVER, accent: CHINA, glow: MARROW, ..BARE }
+    Look { metal: CALF_GOLD.turned(d.range(-5.0, 5.0)), dark: COW_BLACK, trim: AWNING_RED.toned(0.9, 1.0), wood: COW_BLACK.toned(1.2, 1.0).sheen(0.5), wrap: AWNING_RED.toned(0.65, 1.0), blade: CALF_GOLD, accent: CHINA, glow: MARROW, ..BARE }
 }
 pub fn brindle(d: &mut Dice) -> Look {
     let coat = Skin::new(skin::tiger, NIGHT_HIDE, NIGHT_HIDE).size(d.range(1.6, 2.4)).gap(d.range(1.6, 2.6)).over(METAL);
-    Look { metal: BRINDLE.turned(d.range(-8.0, 8.0)), dark: HEAD_BLACK, trim: HEAD_GREY.toned(1.0, 0.4), wood: HEAD_LEATHER, wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: BONE, glow: MARROW, skin: [coat, Skin::none()], ..BARE }
+    Look { metal: BRINDLE.turned(d.range(-8.0, 8.0)), dark: HEAD_BLACK, trim: HEAD_GREY.toned(1.0, 0.4), wood: HEAD_LEATHER, wrap: HEAD_LEATHER, blade: BONE.toned(1.02, 0.9), accent: BONE, glow: MARROW, skin: [coat, Skin::none()], mark: UNMARKED, ..BARE }
 }
 /// It has been in there since Tuesday.
 pub fn not_yet_hosed(d: &mut Dice) -> Look {
-    let muck = Skin::new(stood_in, YARD_MUD, YARD_MUD).size(0.16).at(d.range(0.40, 0.54)).over(METAL | DARK | TRIM | WOOD);
-    Look { metal: GALVANISED.toned(d.range(1.0, 1.1), 1.0), dark: IRON.toned(0.85, 0.8), trim: HEAD_GREY.toned(0.92, 0.6), wood: RUBBER, wrap: RUBBER, blade: EDGE_RUST, accent: BONE.toned(0.92, 0.9), glow: MARROW, skin: [muck, Skin::none()], ..BARE }
+    let muck = Skin::new(stood_in, YARD_MUD, YARD_MUD).size(0.14).at(d.range(0.24, 0.36)).over(METAL | DARK | TRIM);
+    Look { metal: GALVANISED.toned(d.range(0.92, 1.02), 1.0), dark: IRON.toned(0.85, 0.8), trim: HEAD_GREY.toned(0.92, 0.6), wood: GLAZED_GREEN.toned(0.95, 0.65).sheen(0.25), wrap: RUBBER, blade: HEAD_EDGE, accent: BONE.toned(1.05, 1.2), glow: MARROW, skin: [muck, Skin::none()], ..BARE }
 }
 /// Put an ear to it.
 pub fn it_has_a_pulse(d: &mut Dice) -> Look {
     let beat = Skin::new(beating, PULSE, PULSE).gap(d.range(11.0, 15.0)).over(METAL);
-    Look { metal: NIGHT_HIDE.toned(1.3, 1.2), dark: NIGHT_HIDE.toned(0.7, 0.7), trim: FLESH.glow(0.0), wood: FLESH.glow(0.0).toned(0.72, 1.0), wrap: NIGHT_HIDE, blade: BONE.toned(1.02, 0.8), accent: BONE, glow: MARROW, skin: [beat, Skin::none()], ..BARE }
+    Look { metal: HEART_LIVID.turned(d.range(-10.0, 14.0)), dark: HEART_PLUM.toned(0.6, 0.8), trim: WASHED.toned(0.72, 0.6), wood: HEART_PLUM.toned(1.1, 1.1), wrap: HEART_PLUM.weave(Weave::Wrap), blade: EDGE_DARK, accent: BONE, glow: MARROW, skin: [beat, Skin::none()], mark: UNMARKED, ..BARE }
 }
 /// There is a drain in the middle.
 pub fn wipes_clean(d: &mut Dice) -> Look {
     let wall = Skin::new(tiled, CHINA, CHINA).size(4.0).gap(4.0).over(METAL);
-    Look { metal: GLAZED_GREEN.turned(d.range(-16.0, 24.0)).toned(1.06, 1.0), dark: HEAD_BLACK, trim: CHINA, wood: COW_BLACK.toned(1.2, 1.0), wrap: RUBBER, blade: SILVER, accent: HEAD_BRASS, glow: MARROW, skin: [wall, Skin::none()], ..BARE }
+    Look { metal: GLAZED_GREEN.turned(d.range(-16.0, 24.0)).toned(1.06, 1.0), dark: HEAD_BLACK, trim: CHINA, wood: COW_BLACK.toned(1.2, 1.0), wrap: COW_BLACK.weave(Weave::Check), blade: SILVER, accent: HEAD_BRASS, glow: MARROW, skin: [wall, Skin::none()], ..BARE }
 }
 /// Black horn, rubbed with a thumb for a winter, and bone let into it.
 pub fn thumbed_horn(d: &mut Dice) -> Look {
     let let_in = Skin::new(row, BONE, BONE).rows(*d.pick(&[HOOVES, HORNS])).gap(2.0).over(METAL);
-    Look { metal: HORN.toned(1.15, 1.2), dark: COW_BLACK.toned(0.75, 1.0), trim: BONE, wood: CHESTNUT.toned(1.25, 1.1), wrap: HEAD_LEATHER, blade: HEAD_EDGE, accent: CALF_GOLD, glow: MARROW, skin: [let_in, Skin::none()], ..BARE }
+    Look { metal: HORN.toned(1.15, 1.2), dark: COW_BLACK.toned(0.75, 1.0), trim: BONE, wood: CHESTNUT.toned(1.25, 1.1), wrap: HEAD_LEATHER, blade: OLD_SILVER, accent: CALF_GOLD, glow: MARROW, skin: [let_in, Skin::none()], mark: UNMARKED, ..BARE }
 }
