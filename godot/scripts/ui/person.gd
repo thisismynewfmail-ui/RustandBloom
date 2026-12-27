@@ -168,15 +168,15 @@ func _mind(r: Rect2) -> void:
 	# company, both ways
 	y += UI.heading(self, Vector2(r.position.x, y), "Company", r.size.x)
 	y += meters(Vector2(r.position.x, y - 4), [{"name": "had enough", "v": who["crowded"], "tone": "red" if who["crowded"] > 0.6 else "amber"}, {"name": "sociable", "v": who["warm"], "tone": "ice"}], w) + 8
-	# what they flinch from, and what it did to them
-	var bad: Array = who.get("scared", [])
+	# what was done to them with a weapon, and how much of it is still there
+	var bad: Array = who["arms"]["sore"]
 	if not bad.is_empty():
-		y += UI.heading(self, Vector2(r.position.x, y), "Cannot forget", r.size.x, UI.RED)
+		y += UI.heading(self, Vector2(r.position.x, y), "Has not got over being", r.size.x, UI.RED)
 		for i in mini(bad.size(), 4):
 			var b := Rect2(r.position.x, y - 4, r.size.x, 24)
 			UI.row(self, b, i)
 			UI.icon(self, b.position + Vector2(13, 12), "warn", 13, UI.RED)
-			UI.text(self, b.position + Vector2(28, 17), bad[i]["text"] + (", %d times" % bad[i]["times"] if bad[i]["times"] > 1 else ""), 15, Color("ffc2cc"), "text", 0, r.size.x - 190.0)
+			UI.text(self, b.position + Vector2(28, 17), bad[i]["text"], 15, Color("ffc2cc"), "text", 0, r.size.x - 190.0)
 			UI.bar(self, Rect2(b.end.x - 150, b.position.y + 5, 142, 14), bad[i]["v"], "red")
 			y += 24.0
 		y += 12.0
@@ -269,7 +269,14 @@ func _skills(r: Rect2) -> void:
 	var v: Array = who.get("knows", []).duplicate()
 	v.sort_custom(func(a, b): return a["v"] > b["v"])
 	h += UI.heading(self, r.position + Vector2(0, h), "Weapons they could work", r.size.x)
-	meters(r.position + Vector2(0, h - 4), v.map(func(s): return {"name": s["name"], "v": s["v"], "tone": "green" if s["v"] > 0.55 else ("amber" if s["v"] >= 0.3 else "red")}), r.size.x * 0.5 - 12)
+	h += meters(r.position + Vector2(0, h - 4), v.map(func(s): return {"name": s["name"], "v": s["v"], "tone": "green" if s["v"] > 0.55 else ("amber" if s["v"] >= 0.3 else "red")}), r.size.x * 0.5 - 12) + 6
+	# the ones they have on them, and the one they cannot get out of their head
+	var x := r.position.x
+	for q in [["Carries", who["arms"]["own"], UI.TEXT], ["Would give a good deal for", who["arms"]["wish"], Color("ffd9a0")]]:
+		if q[1] != "":
+			UI.text(self, Vector2(x, r.position.y + h + 13), q[0].to_upper(), 12, UI.DIM, "label")
+			para(Vector2(x, r.position.y + h + 14), q[1], r.size.x * 0.5 - 12, 15, q[2], 2)
+		x += r.size.x * 0.5 + 8
 
 
 func _memory(r: Rect2) -> void:

@@ -1,4 +1,5 @@
 //! People and everything they do.
+pub mod after;
 pub mod armoury;
 pub mod arms;
 pub mod aware;
@@ -24,6 +25,7 @@ pub mod hands;
 pub mod item;
 pub mod law;
 pub mod leash;
+pub mod lines;
 pub mod live;
 pub mod market;
 pub mod med;
@@ -37,6 +39,7 @@ pub mod presence;
 pub mod recall;
 pub mod rooms;
 pub mod ropes;
+pub mod say;
 pub mod sense;
 pub mod settle;
 pub mod society;

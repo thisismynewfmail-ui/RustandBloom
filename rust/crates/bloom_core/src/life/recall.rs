@@ -171,9 +171,10 @@ impl Person {
     pub fn unlearn(&mut self, what: About, at: [f32; 3]) {
         self.haunts.retain(|h| h.what != what || (h.at[0] - at[0]).hypot(h.at[2] - at[2]) > 3.0);
     }
-    /// The nearest thing to dread within reach of a spot, 0 nothing .. 1 the worst.
+    /// The nearest thing to dread within reach of a spot, 0 nothing .. 1 the worst: somewhere something happened, or
+    /// where they last saw whoever did it.
     pub fn dreads(&self, at: [f32; 3], now: f64) -> f32 {
-        self.haunts.iter().filter(|h| h.what == About::Dread).map(|h| { let d = (h.at[0] - at[0]).hypot(h.at[2] - at[2]); h.firm(now) * -h.worth.min(0.0) * (1.0 - d / 26.0).max(0.0) }).fold(0.0, f32::max)
+        self.haunts.iter().filter(|h| h.what == About::Dread).map(|h| { let d = (h.at[0] - at[0]).hypot(h.at[2] - at[2]); h.firm(now) * -h.worth.min(0.0) * (1.0 - d / 26.0).max(0.0) }).fold(self.shuns(at, now), f32::max)
     }
 }
 

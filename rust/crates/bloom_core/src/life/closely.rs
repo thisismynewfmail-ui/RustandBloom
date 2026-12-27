@@ -389,7 +389,7 @@ impl Stage {
         let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map(|t| t.place as usize);
         let price = town.map(|t| self.soc.towns[t].market.price(s.id) * s.n as f32);
         let kilos = s.def().weight * s.n as f32;
-        format!("{}: {}{}.", capital(&item::some(s.n, &s.name())), if kilos >= 1.0 { format!("{kilos:.1} kilos") } else { format!("{:.0} grams", kilos * 1000.0) }, price.map_or(String::new(), |v| format!(", and worth {v:.1} here today")))
+        format!("{}: {}{}.", capital(&s.said()), if kilos >= 1.0 { format!("{kilos:.1} kilos") } else { format!("{:.0} grams", kilos * 1000.0) }, price.map_or(String::new(), |v| format!(", and worth {v:.1} here today")))
     }
 
     pub(super) fn answer(&mut self, q: &Prop) -> String {

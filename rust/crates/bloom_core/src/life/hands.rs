@@ -1522,7 +1522,7 @@ impl Stage {
         let hungry = q.need.food < 0.5 && matches!(one.def().kind, What::Food { .. });
         let joy = (0.05 + (worth + 1.0).ln() * 0.05 + if hungry { 0.15 } else { 0.0 }).min(0.4);
         q.mood.joy = (q.mood.joy + joy * 2.0).min(1.0);
-        let name = one.name();
+        let (name, said) = (one.name(), one.said());
         let _ = q.bag.add(one);
         let now = self.soc.clock.t;
         let t = self.soc.p_mut(id).tie_mut(PLAYER, now);
@@ -1533,11 +1533,11 @@ impl Stage {
         self.soc.p_mut(id).remember(Memory { when: now, act: Deed::Gift, by: PLAYER, to: id, place: town, feel: 0.3 + joy, sure: 1.0, from: 0, note: name.clone() });
         let given = self.soc.p(id).given.clone();
         let mut r = self.rng.fork("gift");
-        let said = super::talk::line(&self.soc, id, PLAYER, &super::talk::Topic::Thanks, &mut r);
+        let thanks = super::talk::line(&self.soc, id, PLAYER, &super::talk::Topic::Thanks, &mut r);
         let q = self.soc.p_mut(id);
-        q.keep_word(now, Voice::Deed, format!("You give {given} {}.", item::some(1, &name)));
+        q.keep_word(now, Voice::Deed, format!("You give {given} {said}."));
         if q.body.conscious() {
-            q.keep_word(now, Voice::Them, said);
+            q.keep_word(now, Voice::Them, thanks);
         }
         Some(name)
     }

@@ -276,30 +276,3 @@ mod tests {
         assert!(n > 160, "only {n} lines in all");
     }
 }
-
-/// About weapons, and to them. {thing} is what it is called.
-pub fn arms(k: super::talk::Say) -> &'static [&'static str] {
-    use super::talk::Say::*;
-    match k {
-        Covered => &["Please. Please, don't.", "All right. All right! My hands are up.", "You can have whatever I've got.", "Easy. Easy now.", "Don't. I've people waiting at home.", "I haven't done anything!"],
-        Again => &["Not that. Not that thing again. Please.", "No. No, no, no. Keep it away from me.", "I'll do it. Whatever it is, I'll do it, only put that away.", "Not again. I can still feel the last time."],
-        What => &["What is that supposed to be?", "Is that... what does it do?", "What's that you've got? A lamp?", "Pretty. Does it always hum like that?"],
-        Elsewhere => &["Would you mind pointing that somewhere else?", "Mind where you wave that, {you}.", "That's not funny, {you}. Put it down."],
-        Warn => &["You see this? One step more.", "I don't want to use it. I will, though.", "Back. Back, I said."],
-        Nice => &["That's a fine {thing} you have there.", "Where did you get that?", "Now that is what I call a {thing}.", "I'd give a month's pay for one like that."],
-        Ugly => &["You carry that about? On purpose?", "I wouldn't be buried with that.", "Somebody ought to put that out of its misery."],
-        Mine => &["Oh, you're coming home with me.", "Well now. Look at you.", "Finders keepers.", "That will do nicely."],
-        Puzzle => &["Which end does it come out of?", "What in the world...", "There's no trigger. Is this the trigger?", "It's warm. Why is it warm?", "How does one even hold it?"],
-        Dry => &["Loading!", "I'm out!", "Give me a moment!", "Empty!"],
-        Jam => &["Damn this thing!", "Oh, come on!", "Stuck. It's stuck!"],
-        Oops => &["It just went off!", "I didn't touch anything! I swear I didn't!", "Is everybody... is anybody hurt?"],
-        Numb => &["My {thing}. I can't feel my {thing}.", "It won't move. Why won't it move?", "My {thing}'s gone dead."],
-        Burning => &["Put it out! Put it out!", "I'm burning! Help me!", "Aaah! Water! Somebody!"],
-        Still => &["It still goes numb when the weather turns.", "You see that mark? That's from the {thing}.", "I can't hear one of those crackle without my teeth hurting."],
-        Dreamt => &["I dreamt of that {thing} again.", "I woke up and my arm was jumping by itself.", "I heard it crackle. In my sleep. I heard it."],
-        After => &["What is wrong with you?!", "Keep that thing away from me!", "Don't. Don't you dare come closer.", "I did nothing to you. Nothing!", "Not again. Not that {thing} again.", "Somebody! Somebody stop them!", "I can still feel it. Oh God, I can still feel it."],
-        PutAway => &["Put that away. Not in the street.", "The {thing}. Out of my sight, if you please.", "We carry those. You don't, not like that.", "I'll not ask twice about the {thing}."],
-        Offer => &["I've a {thing} I could part with.", "You look as if you could use a {thing}."],
-        Want => &["You wouldn't sell that {thing}, would you?", "I've had my eye on a {thing}."],
-    }
-}

@@ -153,8 +153,11 @@ impl Stage {
             v.push((2.6, x.into()));
         }
         if let Some(w) = &q.word {
-            v.push((1.5, format!("I have to tell somebody. {}.", capital(s.tell(&w.m).trim_end_matches('.')))));
+            v.push((1.5, format!("I have to tell somebody. {}.", capital(s.tell_as(&w.m, id).trim_end_matches('.')))));
         }
+        // what is pointed at them, what they are holding, and what was done to them with one
+        v.extend(self.thinks_of_arms(id, r));
+        v.extend(s.broods_on_arms(id, r));
         v.extend(s.on_their_mind(id));
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         v.truncate(5);
@@ -209,7 +212,7 @@ impl Society {
         }.into());
         // what will not leave them alone
         if let Some(k) = q.memory.iter().filter(|m| m.feel < -0.45).max_by(|a, b| a.vivid(now).total_cmp(&b.vivid(now))) {
-            add(k.vivid(now) * 1.4, format!("I keep going over it. {}.", capital(self.tell(k).trim_end_matches('.'))));
+            add(k.vivid(now) * 1.4, format!("I keep going over it. {}.", capital(self.tell_as(k, id).trim_end_matches('.'))));
         }
         if let Some(h) = q.haunts.iter().filter(|h| h.what == About::Dread && h.firm(now) > 0.4).max_by(|a, b| a.firm(now).total_cmp(&b.firm(now))) {
             add(0.8, format!("I'm not going near that place again. {}.", capital(&self.whereabouts_of(h, q.at))));
