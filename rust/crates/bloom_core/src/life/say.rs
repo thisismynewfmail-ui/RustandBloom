@@ -508,7 +508,7 @@ impl Stage {
         let mine = self.shade(PLAYER).and_then(|s| Some((s.eye, s.arm?)));
         let level = self.get(id).zip(mine).is_some_and(|(a, (eye, g))| g.at(eye, a.pos + Vec3::Y * a.tall * 0.66) || g.at(eye, a.eye()));
         let theirs = self.get(id).and_then(|a| a.wield.piece).filter(|p| !p.class.is_tool()).or_else(|| best(slung(self.soc.p(id), None)));
-        Carried { yours: hand.or_else(|| best(slung(self.soc.p(PLAYER), None))), out: hand.is_some(), level, theirs }
+        Carried { yours: hand.or_else(|| best(slung(self.soc.p(PLAYER), None))), out: hand.is_some(), level, theirs, head: self.in_hand(PLAYER).filter(|i| *i != id).unwrap_or(0), part: self.part_in_hand().filter(|l| l.limb.soul == 0).map(|l| l.limb) }
     }
 }
 
@@ -1032,7 +1032,7 @@ mod tests {
         let p = Piece::plain(Class::Stick);
         arm(&mut s, PLAYER, p);
         let id = grown(&s, 80, 7).into_iter().find(|i| !s.p(*i).role.armed()).expect("somebody");
-        let there = Carried { yours: Some(p), out: true, level: true, theirs: None };
+        let there = Carried { yours: Some(p), out: true, level: true, ..Default::default() };
         assert!(matches!(first_words(&s, id, &there, &mut r), Some(Topic::Arms(Say::Covered, _))));
         s.p_mut(id).brand(How::Shock, Some(&p), Part::ForeArmL, PLAYER, 0.7, now - DAY);
         assert!(matches!(first_words(&s, id, &there, &mut r), Some(Topic::Arms(Say::Again, _))));

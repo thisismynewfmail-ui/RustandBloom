@@ -23,7 +23,7 @@ const ASK := {
 	"Stow": "Put it away", "Deal": "Pay it", "Haggle": "Offer less", "PartWith": "Would you sell it?", "Best": "Your best one", "Carry": "Their weapon", "Show": "What is this?", "Advice": "About weapons", "Mark": "What happened?", "Sit": "Stay with them",
 	# to one of those who were made (`life/coax.rs`), and to those who have one
 	"Make": "What are you?", "Whose": "Whose are you?", "Before": "Before this", "Hurts": "Does it hurt?", "Want": "What do you want?", "Set": "Set down", "Vouch": "I'll answer for it", "Danger": "It isn't safe here", "NoOrder": "It isn't an order", "Return": "I'll bring you back",
-	"Mend": "I'll see to it", "Fit": "Put it on", "Off": "Switch off", "Wake": "Switch on", "Quiet": "Be quiet", "Free": "Tear up the papers", "Cost": "What do you cost?", "Buy": "Buy", "SellOne": "Would you sell?", "Theirs": "About theirs", "Defend": "There's somebody in there", "Decry": "They're only things", "Androids": "The androids",
+	"Mend": "I'll see to it", "Fit": "Put it on", "Off": "Switch off", "Wake": "Switch on", "Quiet": "Be quiet", "Free": "Tear up the papers", "Cost": "What do you cost?", "Buy": "Buy", "SellOne": "Would you sell?", "Theirs": "About theirs", "Defend": "There's somebody in there", "Decry": "They're only things", "Androids": "The androids", "Face": "Who is this?", "WhoseWas": "Whose was this?", "GiveBack": "Give it back",
 }
 ## The keys, line by line as they stand together: name, word, picture (`world/emblem.rs`, or a flat
 ## one of `glyph.rs` where nothing painted fits), hostile or not, which line it belongs to, and what
@@ -372,7 +372,7 @@ func _chips() -> Array:
 			var s: String = ASK[c[i]["ask"]]
 			if c[i]["odds"] >= 0.0:
 				s += "  %d%%" % int(c[i]["odds"] * 100)
-			var to: Array = last if c[i]["ask"] in ["Theirs", "SellOne", "Androids"] else v
+			var to: Array = last if c[i]["ask"] in ["Theirs", "SellOne", "Androids", "Defend", "Decry", "Face", "WhoseWas", "GiveBack"] else v
 			to.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay", "Stow"]})
 	return v + last
 

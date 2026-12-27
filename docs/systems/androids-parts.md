@@ -71,7 +71,8 @@ anybody is looking or not, nothing is done while the shop is empty, and all of i
 
 Whoever it is about lies on the bench for as long as it takes, or stands in a frame. In a good house they are switched off for it; in the
 others somebody says that it will not be long. In sight (`at_the_works`, `fitting`) they go over when it is their turn, whomever they came with
-(`called_over`), and lie down, and the fitter is bent over just that place, with an iron or a hammer, and it sparks.
+(`called_over`), and lie down, and the fitter is bent over just that place, with an iron or a hammer, and it sparks. What nobody has on is
+turned over under the lamp in the fitter's other hand (`bends_over`).
 
 How well it is done is the house's: `bench_of` has the best grade there is to be had, by how good a house it is and who works there. Without
 a fitter there is none. In a street that has no works there may be somebody who does it for six tenths of the money (`rough`): it
@@ -107,11 +108,12 @@ still on the shelves has seen it (`seen_from_the_shelves`), and it was the one f
 
 In sight the belt and the press are what they look like (`belts`). A belt has a bed and two cheeks, and the press is open at the top (`bed_of`):
 things fall on the one as they fall on anything (`life/tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
-over the top falls in. A head too. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
+over the top falls in. The slope is a stair that goes up with the bars, so that what is round is carried as well, and does not roll down again. A
+head too. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
 (`put_into_it`). The switch stops them, and what lies in the hopper lies there until it is thrown again.
 
-One in whom nothing does as it is told any more may be gone before anybody has turned round. And whoever is out of work and not
-too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
+One in whom nothing does as it is told any more may be gone before anybody has turned round, and in sight it runs when it sees whose turn it is
+(`walks_out`). And whoever is out of work and not too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
 
 ### Everybody else
 
@@ -159,4 +161,6 @@ town pays. There is no way to make any by carrying a part about:
 
 `cargo test -p bloom_core -- life::works life::bay life::scrap life::owners`. `somebody_is_on_the_bench_and_can_be_watched` does it in a real
 house with somebody standing beside it, `whatever_lies_on_it_goes_in` runs a belt, `what_one_has_less_another_has_more` counts
-the money, and `forty_days_of_it` leaves three towns to themselves and looks what has become of them.
+the money, and `forty_days_of_it` leaves three towns to themselves and looks what has become of them: with `-- --nocapture` it says what was in the
+tills, who stood in the window and how many hours nobody had anything to do. `what_is_not_there_is_made`, `the_smith_does_it_for_one_as_well`
+and `in_a_good_house_everything_matches` are the three ways to a new arm.

@@ -63,6 +63,8 @@ pub enum Come {
     /// it is paid for, at the desk; or whoever it belonged to has had the money
     Buy,
     Bought(Id),
+    /// out of the player's hands, and back to whoever has the papers, or lives with whoever has (`shown`)
+    Give(Id),
 }
 
 /// What it comes to when one of them is asked along: how likely it is to say yes, what speaks for it more than anything else, and
@@ -868,6 +870,7 @@ impl Stage {
                 }
                 String::new()
             }
+            Come::Give(to) => self.gives_back(to)?,
             Come::Lift => { self.lift(PLAYER, id)?; self.it_knows(id); String::new() }
             Come::SetDown => {
                 // (whoever is in the bag is taken out of it first)

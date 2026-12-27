@@ -1,7 +1,8 @@
 # What people make of androids, and androids of people
 
 **Code:** the one door to it, `clockwork::regard` in `life/clockwork.rs`; how far one of them is somebody to a person, and how an opinion goes round, `life/regard.rs`; how far it makes the hair stand up on
-their neck, what the years do, and who misses one, `life/outlook.rs`.
+their neck, what the years do, and who misses one, `life/outlook.rs`; what the sight of one does, and whether it is company, `life/beheld.rs`; what one hears of them, `life/tread.rs`; what one of them notices of
+people, `life/mindful.rs`.
 **Seen in the game:** whoever says good night to the one at the desk, and whoever hangs their coat on it. A street that has gone quiet about them since one of them struck a man outside the bakery. A child who asks
 where she is.
 
@@ -19,7 +20,7 @@ together. One can think the world of one's own, and lie awake when it stands in 
 
 | | warm | uneasy |
 |---|---|---|
-| brought along | heart, manners, an open mind, a loose hand | where they grew up: nought in Kurohama's streets, a good half in Grauholt; nerves, superstition |
+| brought along | heart, manners, an open mind, a loose hand | where they grew up: next to nought where they are built, a good half up in the hills; nerves, superstition |
 | this one | what it is (a nandroid sooner than a crane), whether they like it, how well they know it | how well they know it, whether they are afraid of it |
 | what has happened since | `Person::stand` | `Outlook::uneasy`, and a little of `stand` |
 
@@ -28,10 +29,11 @@ together. One can think the world of one's own, and lie awake when it stands in 
 ### What moves them
 
 * **What they live through, see or are told** (`Society::thinks_of_them`, which `hear` and `deed` ask): what one of them does is put down to all of them, and the bad of it sooner than the good (`regard::moved_by`,
-  `outlook::startled_by`). What is done to one moves whoever has it in them. It counts double if it was done to themselves, and less at second hand (`sure`).
+  `outlook::startled_by`). What is done to one moves whoever has it in them. It counts double if it was done to themselves, less at second hand (`sure`), and less every time that the same one does the same again (`news_in`): the first
+  plate that it brings of its own accord is a thing to tell people, and the tenth is a Tuesday.
 * **What they have done to one with their own hands** (`has_done_that`). There are those who are sorry, and it is somebody to them from then on; and there are those who would sooner not have hit anybody, and so it was nobody.
-* **Work that has gone to one** (`loses_a_post_to`).
-* **Talk.** Two who meet come some way towards one another (`of_one_mind`), as far as they listen to one another.
+* **Work that has gone to one** (`loses_a_post_to`), and one that has come round a corner at the wrong moment (`has_had_a_start`).
+* **Talk.** Two who meet come some way towards one another, as far as they listen to one another, in what they think of them (`of_one_mind`) and in what they are afraid of (`fear_is_catching`).
 * **The company they keep** (`sleeps_on_it`, `gets_used_to_it`, every night). Whoever knows some of them comes to think of them all as they do of those, in a month or two; children sooner. What nothing touches wears off, in a year or so.
 * **Their mother and father**, as long as they are not grown (`at_table`).
 
@@ -52,7 +54,7 @@ What it feels gets through to them as far as its make lets it (`Class::shows`, t
 them that sits on the kerb with its face in its hands.
 
 `Outlook::with` is those they had about them yesterday. If one of those is not there today, nobody has to say why: `misses` looks how fond of it they were. Then there is grief, as there is for anybody, a line in the diary,
-something that is told, and, if somebody under that roof has sold it, a grudge.
+something that they say and think and that a language model is told of them (`What::Missed` in `life/dealings.rs`), and, if somebody under that roof has sold it, a grudge.
 
 A new world begins with all that behind it (`years_of_it`): the children of whoever has had one for twelve years know it, wherever they live now.
 
@@ -64,12 +66,67 @@ A new world begins with all that behind it (`years_of_it`): the children of whoe
 | whether one laughs, shouts or looks away when it is beaten in the street | `looks_on` in `life/spark.rs` |
 | whether one stops for a head that lies in the gutter, and for what | `designs_on` in `life/finders.rs` |
 | whether one runs a lead to one that has stopped; whether one says good night | `mind_the_dark`, `goes_home_from` in `life/duty.rs` |
-| whether one would have one in the house at all, sees to it, or is rid of it | `life/owners.rs` |
+| whether one would have one in the house at all, sees to it, or is rid of it: whoever has begun to put a chair against the door at night sells it | `life/owners.rs` |
+| whether one goes over to one that sits there with its face in its hands | `moved_by` in `life/passion.rs` |
+
+### What the sight of one does
+
+`life/beheld.rs`. It is there before anybody has thought anything. Every android in sight has an `Aspect` in its `Shade`: its sort, whether what it has on belongs together, what is not there, how much of its face has come off. When
+somebody who was born makes one out (`appraise` in `life/sense.rs`), `beholds` asks `Society::stirred_by` what there is in that for them, and that is a `Stir`:
+
+| | comes of |
+|---|---|
+| `eerie` | how uneasy any of them makes them, more at night, more by themselves, more under three metres of it; less for every bit that they know this one |
+| `wonder` | that there is such a thing: where one sees none, in an open mind, in anybody small |
+| `pity`, `disgust` | a missing leg, half a face, somebody else's arm; the one or the other, by `warm` |
+| `pull` | all of it: how far one cannot help looking |
+
+Under a pull of 0.12 there is a coat stand, and nothing comes of it; that is most people in Metro, by day, with a whole one. Over it the heart goes first (`feel`), then the eyes (`Focus`), and then whatever is free to: a start, a step back,
+standing there and staring. The eye goes back to it for a quarter of a minute (`draws`, asked by `attend`): one has been taught to look away, and then one looks again. Whoever has a small child with them takes it by the hand, and whoever is
+small goes to whoever they came with (`keeps_close`). Whoever it makes uneasy walks round it and not past it (`gives_a_berth`, asked by `go`).
+
+It is once in a quarter of an hour for each of them, unless something has happened to it since. Every good look makes it a little better known (`knows_by_sight`), so that after a week it is only the one from the corner.
+
+What they say about it they say themselves, a breath later or not at all (`has_a_word_about_it`): of whatever there is about it that one cannot help seeing, to whoever is beside them; and if that is somebody grown they have an opinion,
+and so it goes round. Otherwise it is `remark_on`, as it was ([talking](androids-talking.md)), only that it is thought of by whoever says it and not by the android.
+
+All of the dice are `dice_over`: nobody throws any who has not got one of them before their eyes.
+
+### Somebody, somebody too near, or a coat stand
+
+`Society::counts_as` says what one of them is to somebody simply by being there: how far it is company, and how much it weighs on them. `Stage::mix` ([company](company.md)) asks `beside`, and so an evening with one's own is not an evening
+alone and nobody calls out of the window; whoever cannot stand them has had enough of the room an hour sooner, and moves a step off; and for whoever takes them for furniture nothing is different. Out of sight `tin_weighs` and
+`alone_among` say the same.
+
+### What one hears of them
+
+`life/tread.rs`. Whatever weighs four times what people do puts its feet down accordingly (`tread_of`), and at night what they do with a hammer is heard next door (`works_by_night`). Both are a `Noise` like any other, only with a
+`Plea::Weight`, so that `hears_it_about` can do what ears do with such a thing: turn the head once, before it has come round the corner, and then take no notice; and wake up.
+
+Whoever has been woken has it written down (`Person::woken`: by which, and how many nights). When it has been as many as somebody like them will put up with (`has_had_enough_of_it`: temper, and how fond they are of it), they go over to
+whoever it belongs to and say so (`has_it_out`), and what comes of it goes by the two of them. Some tell it to put its feet down slowly after dark (`Gist::soft`), and it does, for a month; some say that one can always shut the window. The player is
+only told. Somebody hot-tempered shouts out of the window there and then, and it has ears. Out of sight it is `through_the_wall` and `about_the_noise`, at midnight, and those who would sooner not say it to anybody's face put it under the door.
+
+### What comes for people, and has no use for them
+
+A Shepherd takes whoever is grown. One of those who were made it weighs on the way, and opens its hand (`let_fall`), from however high up that is, wherever it has got to by then. It is a fall, and whoever has a leg left walks home. Whoever saw it
+has something to tell, whose it is hears of it, and if it lies out in the fields somebody goes and looks (`looked_for`).
+
+### And the other way: what it notices of people
+
+`life/mindful.rs`. Every few seconds one that is awake looks at the face of somebody it knows, or lives with. `reads` says what it can tell by that: that they are cross, or low, or have had too much, or have not eaten, or that somebody
+small does not want to be found. How sure it is goes by how well it knows them, by what its eyes are still good for and by its heart, and by how much gets out of them. Then `moved_to` weighs what it would do, by its own lights: find something to
+see to at the other end of the house, go and stand beside them, bring them something out of the cupboard, say something, or leave it. Out of sight one evening of that is `minds_its_people`; and `keeps_clear` is why one that can
+read a cruel master is not standing there when it comes.
+
+A hand that goes up a yard and a half away is another matter (`minds_the_hand`). `has_learnt` is what it has had from that hand. Whoever has had nothing sees somebody waving. The others have stepped back; and whoever it was has
+seen that, and is ashamed, or is not.
 
 ## Adding to it
 
 1. **Something that people do about androids:** ask `regard`. If it is about whether something was done *to somebody*, ask `minds_for`. No sum of your own.
-2. **Something that ought to change what they think:** if it leaves a memory, write it through `deed` or `hear` and it does. If it leaves none, it hardly happened; `loses_a_post_to` shows how to do it by hand.
+2. **Something that ought to change what they think:** if it leaves a memory, write it through `deed`, `hear` or `lives_through`, and it does; through `Person::remember` alone it does not. If it leaves none, it hardly happened;
+   `loses_a_post_to` shows how to do it by hand.
 3. **A kind of deed:** its weight is in `Deed::weigh`. Whether it frightens as well is the list of raw deeds in `startled_by`.
 
 ## Do not
@@ -78,7 +135,9 @@ A new world begins with all that behind it (`years_of_it`): the children of whoe
   has either.
 * throw anybody's dice for it. Nothing here throws any.
 * set the figures because something has happened that the person does not know of.
+* push a `Noise` for whatever only androids do without `Plea::Weight`: every foot of a loader would have the whole street look round.
+* have one of them say what somebody else thinks of it, or throw its dice for that. It is their remark, and they make it when they look up.
 
 ## Tests
 
-`cargo test -p bloom_core -- life::outlook life::regard`.
+`cargo test -p bloom_core -- life::outlook life::regard life::beheld life::tread life::mindful`.

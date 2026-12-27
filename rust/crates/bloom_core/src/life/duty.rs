@@ -689,7 +689,8 @@ impl Society {
                     self.p_mut(id).note(now, format!("{given} left me on the balcony. It rained. I do not think it was on purpose."), 0.35, vec![owner]);
                 }
             }
-            Manner::Cruel if r.chance((0.035 + 0.10 * angry) * near) => {
+            // (and whoever has learnt what that face means is not standing there when it comes: `mindful`)
+            Manner::Cruel if r.chance((0.035 + 0.10 * angry) * near * (1.0 - self.keeps_clear(id, owner))) => {
                 if r.chance(0.45) {
                     let part = [Part::UpArmL, Part::Chest, Part::Head, Part::ForeArmR, Part::ThighL][r.below(5)];
                     let how = 9.0 + 14.0 * self.p(owner).muscle;
@@ -795,6 +796,10 @@ impl Society {
         if !r.chance(self.would_let_go(ti, owner)) {
             return;
         }
+        self.sends_home(ti, l, owner, tin, who);
+    }
+    /// Somebody is let go from such a place, and one of those who were made has it now. What that is to each of them; and it is in the paper.
+    pub(super) fn sends_home(&mut self, ti: usize, l: Place, owner: Id, tin: Id, who: Id) {
         let (now, town, place, role) = (self.clock.t, ti as u16, self.house_of(l), self.p(who).role);
         self.drop_errand(who);
         self.leave_post(who);

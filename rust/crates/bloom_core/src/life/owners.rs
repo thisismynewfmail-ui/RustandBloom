@@ -497,7 +497,9 @@ impl Society {
         };
         // ---- nobody means to have it for much longer
         if owner != 0 {
-            let done = (0.42 - health).max(0.0) * 0.10 + (-like - 0.3).max(0.0) * 0.02 + if self.p(owner).coins < 6.0 { 0.012 } else { 0.0 };
+            // (somebody may be fond of it, and there is nothing the matter with it, and they have begun to put a chair against the door at night)
+            let afraid = (super::clockwork::regard(self, owner, Some(id)).1 - 0.40).max(0.0) * 0.04;
+            let done = (0.42 - health).max(0.0) * 0.10 + (-like - 0.3).max(0.0) * 0.02 + if self.p(owner).coins < 6.0 { 0.012 } else { 0.0 } + afraid;
             if r.chance(done * (1.2 - soft).max(0.2) * (1.0 - like.max(0.0))) {
                 let grown = self.p(owner).adult(&self.clock) && !self.live.contains(&owner);
                 if grown && health < 0.34 && r.chance(0.45 - 0.05 * means) {

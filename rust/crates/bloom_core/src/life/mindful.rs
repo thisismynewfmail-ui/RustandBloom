@@ -180,8 +180,9 @@ impl Society {
         q.need.company = (q.need.company + 0.05).min(1.0);
         let t = q.tie_mut(by, now);
         (t.like, t.trust, t.known) = ((t.like + k).min(1.0), (t.trust + 0.6 * k).min(1.0), (t.known + 0.02).min(1.0));
-        if who > PLAYER && warm > -0.1 {
-            q.remember(Memory { when: now, act: Deed::Kind, by, to: who, place, feel: 0.25 + 0.2 * warm.max(0.0), sure: 1.0, from: 0, note: "noticed".into() });
+        // (one keeps the first of it, and not every evening)
+        if who > PLAYER && warm > -0.1 && !q.memory.iter().any(|m| m.act == Deed::Kind && m.by == by && now - m.when < 5.0 * DAY) {
+            self.lives_through(who, Memory { when: now, act: Deed::Kind, by, to: who, place, feel: 0.25 + 0.2 * warm.max(0.0), sure: 1.0, from: 0, note: "noticed".into() });
         }
         let o = self.p_mut(by);
         o.mood.joy = (o.mood.joy + 0.04).min(1.0);
@@ -573,6 +574,7 @@ const GOOD: Lines = &["It's learning.", "That's right. You remember that.", "Loo
 
 #[cfg(test)]
 mod tests {
+    use super::super::beheld::tests::{at_hour, stand};
     use super::super::duty::tests::{of_such_a_mind, until};
     use super::super::made::tests::one;
     use super::super::ropes::tests::floor;
@@ -584,8 +586,7 @@ mod tests {
 
     fn stage() -> Stage {
         let mut st = Stage::new(world(5), floor());
-        st.soc.clock.t = (st.soc.clock.t / DAY).floor() * DAY + 12.0 * crate::time::HOUR;
-        st.soc.pace = 0.0;
+        at_hour(&mut st, 12.0);
         st
     }
     fn born(st: &mut Stage, ages: std::ops::Range<f32>) -> Id {
@@ -595,13 +596,6 @@ mod tests {
         of_such_a_mind(st, id, |t| (t.agree, t.aggro, t.neuro, t.self_control, t.empathy, t.extra) = (0.6, 0.4, 0.5, 0.4, 0.6, 0.6));
         st.soc.p_mut(id).need = Needs { food: 0.9, water: 0.9, ..Default::default() };
         id
-    }
-    fn stand(st: &mut Stage, id: Id, at: Vec3, to: Vec3) {
-        st.put_here(id, at);
-        let a = st.get_mut(id).expect("there");
-        a.plan.clear();
-        a.plan.push_back(Step::Do { act: Act::None, secs: 500.0, at: None });
-        (a.yaw, a.gaze, a.arrived, a.react) = (yaw_of(to - at), to + Vec3::Y * 1.4, true, React::None);
     }
 
     /// Somebody waves. Whoever has never been struck by that hand sees somebody waving; whoever has been steps back; and whoever waved has seen it.

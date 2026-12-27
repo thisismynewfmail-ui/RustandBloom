@@ -46,7 +46,7 @@ fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
     vdict! {
         "id" => n.id as i64, "terms" => n.terms(s).as_str(), "text" => n.text.as_str(), "pay" => n.pay, "by" => s.p(n.by).name().as_str(), "who" => n.by as i64, "taken" => n.taker != 0, "mine" => me,
         "town" => s.land.history.places[n.town as usize].name.as_str(), "ready" => ready && !matches!(n.task, Task::Deliver { .. }), "days" => ((n.until - s.clock.t) / bloom_core::time::DAY) as f32,
-        "kind" => match n.task { Task::Fetch { .. } => "fetch", Task::Deliver { .. } => "letter", Task::Hunt { .. } => "hunt", Task::Rescue { .. } => "rescue", Task::Scout { .. } => "scout", Task::Work { .. } => "work", Task::Favour => "favour" },
+        "kind" => match n.task { Task::Fetch { .. } => "fetch", Task::Deliver { .. } => "letter", Task::Hunt { .. } => "hunt", Task::Rescue { .. } => "rescue", Task::Scout { .. } => "scout", Task::Work { .. } => "work", Task::Favour => "favour", Task::Return { .. } => "rescue" },
         "asked" => n.by == PLAYER,
     }
 }

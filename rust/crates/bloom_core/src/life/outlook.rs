@@ -16,6 +16,7 @@
 use super::clockwork::regard;
 use super::duty::Manner;
 use super::person::{Id, *};
+use super::regard::news_in;
 use super::society::Society;
 use crate::droid::{Change, Droid};
 use crate::rng::{hash, Rng};
@@ -94,7 +95,7 @@ pub fn startled_by(s: &Society, who: Id, m: &Memory) -> f32 {
         // whoever has had hold of one, and seen to it, has had hold of one
         x -= 0.06 * feel;
     }
-    x * m.sure
+    x * m.sure * news_in(q, m)
 }
 
 impl Society {
@@ -126,6 +127,32 @@ impl Society {
             _ => 1.0,
         }
     }
+    /// One of them has come round a corner, and somebody has jumped. That is nothing; and it is one more time.
+    pub(super) fn has_had_a_start(&mut self, who: Id, eerie: f32) {
+        if who > PLAYER && !self.p(who).made() {
+            self.outlook_of(who).shift(0.02 * eerie.clamp(0.0, 1.0));
+        }
+    }
+    /// Two people have been talking of them, and one of the two has reason to be more afraid of them than the other, or less. The other one comes some
+    /// way after, as far as they listen, and as far as their nerves go. Of those who have nothing to tell nobody hears anything.
+    pub(super) fn fear_is_catching(&mut self, a: Id, b: Id, k: f32) {
+        if self.p(a).made() || self.p(b).made() {
+            return;
+        }
+        let of = |s: &Society, i: Id| s.p(i).outlook.as_ref().map_or(0.0, |o| o.uneasy);
+        let (x, y) = (of(self, a), of(self, b));
+        if (x - y).abs() < 0.04 {
+            return;
+        }
+        for (i, j, far) in [(a, b, y - x), (b, a, x - y)] {
+            let q = self.p(i);
+            let heeds = q.tie(j).map_or(0.15, |t| 0.3 + 0.45 * t.trust + 0.25 * t.like).clamp(0.0, 1.0);
+            let step = far * (k * heeds * (0.5 + q.nature().temper.neuro)).clamp(0.0, 0.5);
+            if i > PLAYER && step.abs() > 0.001 {
+                self.outlook_of(i).uneasy += step;
+            }
+        }
+    }
     /// They had work, and it has gone to somebody who does not want paying.
     pub(super) fn loses_a_post_to(&mut self, who: Id, it: Id) {
         if who <= PLAYER || self.p(who).made() || !made(self, it) {
@@ -146,10 +173,17 @@ impl Society {
         }
         let (feel, _) = m.act.weigh();
         let heart = self.p(who).nature().temper.empathy;
-        let x = if feel < -0.2 { 0.20 * -feel * (heart - 0.58).clamp(-0.35, 0.3) } else { 0.08 * feel.max(0.0) };
+        let x = if feel < -0.2 { 0.20 * -feel * (heart - 0.58).clamp(-0.35, 0.3) } else { 0.08 * feel.max(0.0) } * news_in(self.p(who), m);
         let q = self.p_mut(who);
         q.stand = (q.stand + x * (1.0 - 0.5 * q.stand.abs())).clamp(-1.0, 1.0);
         self.shaken_by(who, m);
+    }
+
+    /// Something with one of them in it that somebody will remember who had a hand in it: they did it, or it was done to them. It is written
+    /// down with them, and it leaves something behind. (With none of them in it, it is only written down.)
+    pub fn lives_through(&mut self, who: Id, m: Memory) {
+        if m.by == who { self.has_done_that(&m) } else { self.thinks_of_them(who, &m) }
+        self.p_mut(who).remember(m);
     }
 
     // ------------------------------------------------------------- the years
@@ -249,7 +283,7 @@ impl Society {
             return;
         }
         let home = q.home.map(|h| (h.town, h.lot));
-        let v: Vec<Id> = [q.mother, q.father].into_iter().filter(|i| *i > PLAYER && { let o = self.p(*i); o.alive() && (o.stand != 0.0 || o.outlook.is_some()) && o.home.map(|h| (h.town, h.lot)) == home }).collect();
+        let v: Vec<Id> = [q.mother, q.father].into_iter().filter(|i| *i > PLAYER && { let o = self.p(*i); o.alive() && (o.stand.abs() > 0.05 || o.outlook.is_some()) && o.home.map(|h| (h.town, h.lot)) == home }).collect();
         if v.is_empty() {
             return;
         }

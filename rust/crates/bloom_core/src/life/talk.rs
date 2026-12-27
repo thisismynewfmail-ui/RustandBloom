@@ -775,6 +775,10 @@ pub enum Ask {
     /// and, when they have said what they make of them: that there is somebody in there; or that there is not
     Defend,
     Decry,
+    /// whoever, or whatever, one has in one's hands: who is this, and whose was this; and here, have it back (`shown`)
+    Face,
+    WhoseWas,
+    GiveBack,
 }
 
 /// The words of it, and a space between each and the next, and at either end.
@@ -877,6 +881,9 @@ pub struct Carried {
     pub level: bool,
     /// and the other's
     pub theirs: Option<Piece>,
+    /// one of those who were made, who is only a head, in the player's hands; or some other part that was somebody's (`shown`)
+    pub head: Id,
+    pub part: Option<crate::droid::Limb>,
 }
 /// One in particular that is being haggled over: what is asked for it, and how often it has been tried.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -901,6 +908,10 @@ impl Parley {
     /// rifle at one (`Stage::carried`).
     pub fn open_armed(s: &Society, with: Id, hostile: bool, arms: Carried, r: &mut Rng) -> Parley {
         if let Some(l) = Parley::it_begins(s, with, r).filter(|_| !hostile) {
+            return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
+        }
+        // whoever has somebody's head held under their nose does not begin with the weather
+        if let Some(l) = Parley::at_the_sight(s, with, arms.head, arms.part, r).filter(|_| !hostile) {
             return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
         }
         let t = if hostile { Topic::Threat } else { say::first_words(s, with, &arms, r).unwrap_or(Topic::Greet) };
@@ -934,7 +945,10 @@ impl Parley {
             return v;
         }
         if q.made() {
-            return self.of_it(s);
+            let mut v = self.of_it(s);
+            let at = v.len().saturating_sub(1);
+            v.splice(at..at, self.of_what_is_held(s));
+            return v;
         }
         // one does not ask a child what the granary's paying
         let age = q.age(&s.clock);
@@ -1047,6 +1061,9 @@ impl Parley {
             }
             add(Ask::Part, "This isn't working.".into(), None);
         }
+        for c in self.of_what_is_held(s) {
+            add(c.ask, c.text, c.check);
+        }
         add(Ask::Insult, "You're a waste of good boots.".into(), None);
         add(Ask::Threaten, "Empty your pockets.".into(), Some((Skill::Fight, odds(s, self.with, 0.12, Skill::Fight, t.fear * 0.4 - aggro * 0.1 + self.menace(s)))));
         add(Ask::Bye, "Goodbye.".into(), None);
@@ -1140,7 +1157,8 @@ impl Parley {
             return;
         }
         // those who were made answer for themselves; and so does whoever has one
-        if let Some(l) = if s.p(id).made() { self.it_answers(s, c.ask, won, r) } else { self.they_answer(s, c.ask, won, r) } {
+        let held = self.of_it_in_the_hand(s, c.ask, r);
+        if let Some(l) = if held.is_some() { held } else if s.p(id).made() { self.it_answers(s, c.ask, won, r) } else { self.they_answer(s, c.ask, won, r) } {
             self.said.push((false, l));
             if self.used.len() == 1 {
                 s.p_mut(id).remember(Memory { when: now, act: Deed::Talked, by: PLAYER, to: id, place: town, feel: 0.1, sure: 1.0, from: 0, note: String::new() });
@@ -1509,7 +1527,7 @@ impl Parley {
             Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }
             Ask::Pay => { feel(s, -0.05, -0.1); "You think that's what this is about?".into() }
             // (of these nobody is asked who does not know the answer: `coax`)
-            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry => "I don't know what you mean.".into(),
+            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry | Ask::Face | Ask::WhoseWas | Ask::GiveBack => "I don't know what you mean.".into(),
             Ask::Bye => {
                 self.over = true;
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }

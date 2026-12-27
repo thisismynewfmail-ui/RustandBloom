@@ -237,7 +237,7 @@ impl Society {
         self.p_mut(boss).remember(Memory { when: now, act: Deed::Stole, by: 0, to: boss, place: town, feel: -0.35 - 0.3 * like.max(0.0), sure: 1.0, from: 0, note: format!("{given} is gone, and the door was not forced") });
         let pay = (self.p(id).droid.as_ref().map_or(20.0, |d| d.worth()) * 0.08).clamp(4.0, 60.0).min(self.p(boss).coins * 0.5).round();
         if pay >= 1.0 {
-            let _ = self.ask_for(boss, town, super::board::Task::Favour, pay, words, super::board::How::Board, 0);
+            let _ = self.ask_for(boss, town, super::board::Task::Return { who: id }, pay, words, super::board::How::Board, 0);
         }
     }
 }

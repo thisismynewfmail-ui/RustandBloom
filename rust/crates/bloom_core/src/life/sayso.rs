@@ -4,7 +4,7 @@
 //! papers, and there are two people in the shop who come in at nine. All of them may tell it what to do, and nobody has ever told them
 //! that they may. How far the word of each of them goes is looked up in one place ([`Society::rank_with`]). What there is to say to
 //! one, over and above a job about the house (`chores`), is a short list ([`Order`]); and there is one door for all of it
-//! ([`Stage::tells`]), for whoever has a language model for a mind and whoever has not, so that what is seen of it, what is
+//! ([`Stage::gives_word`]), for whoever has a language model for a mind and whoever has not, so that what is seen of it, what is
 //! remembered of it and what it does between the two of them come by themselves.
 //!
 //! Nobody is made to give an order. The day brings it about. There is nothing left in the larder. It is past midnight, and here it
@@ -192,7 +192,7 @@ impl Society {
     /// It has done as it was told, or is about to. What that leaves behind between the two of them is how it was said (`Manner`), and hardly any of that.
     fn did_as_told(&mut self, by: Id, id: Id) {
         let now = self.clock.t;
-        let manner = if by > PLAYER && !self.p(by).made() { Manner::of(self.p(by)) } else { Manner::Fair };
+        let manner = if by > PLAYER && !self.p(by).made() { Manner::of(self, by, Some(id)) } else { Manner::Fair };
         let t = self.p_mut(id).tie_mut(by, now);
         (t.known, t.last) = ((t.known + 0.01).min(1.0), now);
         match manner {
@@ -358,11 +358,11 @@ impl Society {
         let e = self.errands[by as usize].as_ref();
         let still = e.is_some_and(|e| self.outing(self.p(by), e) && e.arrive <= self.clock.t && { let at = self.whereabouts(id); (e.to[0] - at[0]).hypot(e.to[2] - at[2]) < 60.0 });
         let day = (self.clock.t / DAY).floor() as i64;
-        !still && (old * 60.0) as i64 > 5 && hash01(self.seed, &[by as i64, id as i64, day, (old / 2.0) as i64, 0xF0]) < self.thinks_of_it(by)
+        !still && (old * 60.0) as i64 > 5 && hash01(self.seed, &[by as i64, id as i64, day, (old / 2.0) as i64, 0xF0]) < self.thinks_of_it(by, id)
     }
     /// How likely somebody is to remember that they had one with them.
-    fn thinks_of_it(&self, who: Id) -> f32 {
-        match Manner::of(self.p(who)) { Manner::Kind => 0.99, Manner::Fair => 0.94, Manner::Careless => 0.55, Manner::Cruel => 0.50 }
+    fn thinks_of_it(&self, who: Id, id: Id) -> f32 {
+        match Manner::of(self, who, Some(id)) { Manner::Kind => 0.99, Manner::Fair => 0.94, Manner::Careless => 0.55, Manner::Cruel => 0.50 }
     }
 
     /// It has found whoever the word was for, and has said it. That is worth something to both of them, and it was carried there by somebody.
@@ -421,13 +421,13 @@ impl Society {
     pub(super) fn puts_it_out(&self, who: Id, id: Id) -> f32 {
         let (warm, uneasy) = regard(self, who, Some(id));
         let q = self.p(who);
-        let by = match Manner::of(q) { Manner::Kind => 0.0, Manner::Fair => 0.09, Manner::Careless => 0.05, Manner::Cruel => 0.30 } + 0.12 * q.has_tag("thrifty") as u8 as f32;
+        let by = match Manner::of(self, who, Some(id)) { Manner::Kind => 0.0, Manner::Fair => 0.09, Manner::Careless => 0.05, Manner::Cruel => 0.30 } + 0.12 * q.has_tag("thrifty") as u8 as f32;
         ((by + 0.9 * (uneasy - 0.35).max(0.0)) * (1.0 - 1.3 * warm.max(0.0)).max(0.0) + if self.frightens_a_child(who, id) { 0.35 } else { 0.0 }).clamp(0.0, 0.95)
     }
     /// And how likely, when they come down in the morning and see it standing there, that they put it on again.
     pub(super) fn puts_it_on(&self, who: Id, id: Id) -> f32 {
         let (warm, uneasy) = regard(self, who, Some(id));
-        let by = match Manner::of(self.p(who)) { Manner::Kind => 0.97, Manner::Fair => 0.88, Manner::Careless => 0.55, Manner::Cruel => 0.66 };
+        let by = match Manner::of(self, who, Some(id)) { Manner::Kind => 0.97, Manner::Fair => 0.88, Manner::Careless => 0.55, Manner::Cruel => 0.66 };
         (by + 0.3 * warm.min(0.3) - 0.75 * (uneasy - 0.35).max(0.0) - if self.frightens_a_child(who, id) { 0.3 } else { 0.0 }).clamp(0.05, 0.99)
     }
     /// How likely somebody is to have it along for that: for its two hands, for its company, or because it is dark and a long way.
@@ -486,7 +486,7 @@ impl Society {
         let Some(d) = o.droid.as_deref().filter(|d| d.price.is_none() && d.berth == Berth::Free) else { return vec![] };
         let rank = self.rank_with(who, id);
         let (warm, uneasy) = regard(self, who, Some(id));
-        let manner = Manner::of(q);
+        let manner = Manner::of(self, who, Some(id));
         let hour = self.clock.hour();
         let place = |p: Option<Post>| p.map(|h| (h.town, h.lot));
         let here = { let a = self.whereabouts(id); self.land.lot_at(a[0].floor() as i32, a[2].floor() as i32) };
@@ -546,7 +546,7 @@ impl Society {
         }
         let Some(h) = self.people[who as usize].home.map(|h| (h.town, h.lot)) else { return };
         // (in most houses there is none, and that is all there is to it)
-        let v: Vec<Id> = self.here.get(&h).map_or(vec![], |v| v.iter().copied().filter(|i| self.people[*i as usize].made() && !self.live.contains(i)).collect());
+        let v: Vec<Id> = self.present(h).filter(|i| self.people[*i as usize].made() && !self.live.contains(i)).collect();
         if v.is_empty() || !self.p(who).adult(&self.clock) {
             return;
         }
@@ -652,7 +652,7 @@ impl Stage {
 
     /// Somebody tells it that, whoever they are and whatever has put it into their head; and it does it, or does not. This is the one door there is. Err:
     /// a whole sentence, why nothing has come of it.
-    pub fn tells(&mut self, by: Id, id: Id, o: Order, words: &str) -> Result<(), String> {
+    pub fn gives_word(&mut self, by: Id, id: Id, o: Order, words: &str) -> Result<(), String> {
         self.could_do(by, id, o)?;
         if !self.willing(by, id, o) {
             self.is_refused(by, id, o);
@@ -674,7 +674,7 @@ impl Stage {
             Order::Off => {
                 self.throw_switch(by, id, false)?;
                 self.soc.books_the_switch(by, id, false);
-                if by > PLAYER && matches!(Manner::of(self.soc.p(by)), Manner::Kind | Manner::Fair) && self.soc.p(id).tie(by).is_none_or(|t| t.trust < 0.45) {
+                if by > PLAYER && matches!(Manner::of(&self.soc, by, Some(id)), Manner::Kind | Manner::Fair) && self.soc.p(id).tie(by).is_none_or(|t| t.trust < 0.45) {
                     // (they say that it is only till the morning; and it holds them to that, until it has stopped having to)
                     self.soc.vow(id, by, Vowed::Wake);
                 }
@@ -785,7 +785,7 @@ impl Stage {
         if a.sub == 0.0 && a.t >= at {
             a.sub = 1.0;
             let was = self.soc.p(who).droid.as_ref().is_some_and(|d| d.on);
-            match self.tells(a.id, who, what, "") {
+            match self.gives_word(a.id, who, what, "") {
                 Ok(()) if !hand => self.answers_yes(who, a.id, what),
                 Ok(()) => {}
                 // (what cannot be done is not worth a word. What it will not do is)
@@ -813,7 +813,7 @@ impl Stage {
     }
     /// It has said no to them. There are those who think that it will have its reasons; and there are those who do not leave it at that.
     fn has_been_told_no(&mut self, a: &mut Live, who: Id, what: Order) {
-        let manner = Manner::of(self.soc.p(a.id));
+        let manner = Manner::of(&self.soc, a.id, Some(who));
         let (_, uneasy) = regard(&self.soc, a.id, Some(who));
         a.feel("surprise", 0.5);
         a.feel("fear", 0.35 * uneasy);
@@ -832,7 +832,7 @@ impl Stage {
     /// How they put it.
     fn in_their_words(&self, by: Id, id: Id, o: Order, r: &mut Rng) -> String {
         let of = match o { Order::Say(w) => if w == PLAYER { self.soc.p(PLAYER).given.clone() } else { self.soc.p(w).given.clone() }, _ => String::new() };
-        let l = r.pick(words(o)[Manner::of(self.soc.p(by)) as usize]);
+        let l = r.pick(words(o)[Manner::of(&self.soc, by, Some(id)) as usize]);
         cap(&l.replace("{name}", &self.soc.p(id).given).replace("{who}", &of))
     }
 
@@ -863,7 +863,7 @@ impl Stage {
             match told {
                 // it is where they left it; or it is where they left it, and they go the other way
                 Some(t) if t.what == Order::Stay && t.by == a.id => {
-                    if hash01(self.soc.seed, &[a.id as i64, id as i64, day, 0xF0]) < self.soc.thinks_of_it(a.id) && self.goes_and_tells(a, id, if self.soc.out_and_about(a.id) { Order::Along } else { Order::Home }) {
+                    if hash01(self.soc.seed, &[a.id as i64, id as i64, day, 0xF0]) < self.soc.thinks_of_it(a.id, id) && self.goes_and_tells(a, id, if self.soc.out_and_about(a.id) { Order::Along } else { Order::Home }) {
                         return;
                     }
                 }

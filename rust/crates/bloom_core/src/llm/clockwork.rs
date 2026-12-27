@@ -128,6 +128,22 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     // ---- whose it is
     let boss = if d.owner == PLAYER { "the traveller has your papers".to_string() } else if d.owner != 0 { format!("{} has your papers{}", s.p(d.owner).name(), q.tie(d.owner).map_or(String::new(), |t| format!(" ({})", prompt::feeling(t)))) } else if m.by_place() { "you belong to the place, like the chairs".into() } else if m.free() { "you belong to nobody: your papers were torn up".into() } else { "you belong to nobody, because nobody has come back for you".into() };
     o.say(1, format!("\nBy law {boss}.{}", d.price.map_or(String::new(), |p| format!(" There is a ticket on you: {p:.0} coins."))));
+    // ---- and what it has noticed about them, and about whoever was there before it. (Nobody has asked)
+    let mut v: Vec<String> = vec![];
+    if m.owner_known() {
+        let n = &s.p(d.owner).given;
+        for (yes, t) in [
+            (m.owner_has(&[Deed::Hit, Deed::Shot, Deed::Shocked, Deed::Unlimbed]), "has raised a hand to you lately, and you have worked out which evenings are like that"),
+            (m.owner_has(&[Deed::Kind, Deed::Praised, Deed::Gift, Deed::Healed]), "has been good to you lately, and you go over it when it is quiet"),
+            (m.owner_feels("grief") || m.owner_feels("sadness"), "is unhappy, and thinks that you have not seen it"),
+            (m.owner_feels("anger"), "is angry about something, and you keep the table between you"),
+            (m.owner_ill(), "is ill, and says that it is nothing"),
+        ] {
+            if yes { v.push(format!("{n} {t}")) }
+        }
+    }
+    if let Some(p) = m.instead_of() { v.push(format!("{} had your place before you, and was let go for you, which nobody asked you about", p.name())) }
+    if !v.is_empty() { o.say(2, format!(" What you have noticed about them: {}.", v.join("; "))) }
     // ---- how it talks
     o.say(1, format!(" {}", SPEECH[d.class() as usize]));
     let tint = makes::tint(model.id);
@@ -326,6 +342,11 @@ pub fn between(s: &Society, id: Id, near: &[Id], out: &mut Brief) {
     }
     let all = dealings::with(s, id, None);
     let mut told = 0;
+    if near.iter().any(|x| s.p(*x).made()) {
+        if let Some(p) = s.land.history.lore.people(q.culture).filter(|p| !p.built.is_empty() && !q.elder) {
+            out.say(5, format!(" Among your people it is told of androids: {}", p.built));
+        }
+    }
     for x in near.iter().copied().filter(|x| s.p(*x).made()) {
         let v: Vec<String> = all.iter().filter(|d| d.it == x && !matches!(d.what, What::Fond | What::Sour)).take(3).map(|d| d.put(s, id)).collect();
         let tie = q.tie(x).filter(|t| t.known > 0.06);

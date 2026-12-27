@@ -570,3 +570,225 @@ pub(super) fn drawn(s: &Society, kid: Id, r: &mut Rng) -> Option<String> {
         None => r.pick(&[format!("this is {pet}. {they} is this big and I am this big. {me} aged {age}"), format!("{pet} doing the voices. all of them are {pet}. By {me}"), format!("ME and {pet} and nobody is making {them} do anything. {me}, {age}")]).clone(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::dealings::tests::{folk, happened, heart, let_go};
+    use super::super::made::tests::{corner, one};
+    use super::super::society::tests::world;
+    use super::super::stage::Stage;
+    use super::*;
+    use crate::civ::phrase::whole;
+    use crate::droid::Class;
+    use crate::world::chunk::Store;
+    use crate::world::props::{p, Prop};
+    use std::sync::Arc;
+
+    /// Somebody writes it, if they have a reason, and it goes where it goes.
+    fn writes(s: &mut Society, id: Id) -> Option<(u32, f32)> {
+        let (w, why, m, spot, news) = reason(s, id)?;
+        Some((s.take_up_pen(id, why, m, spot, news), w))
+    }
+    /// So many more letters of one sort on the board, by people who have none there yet. (What is in them does not matter to whoever counts them.)
+    fn hang(s: &mut Society, by: &[Id], k: f32) {
+        for i in by {
+            let town = s.p(*i).town;
+            let page = Page { paper: Paper::Letter, title: "To the mayor".into(), text: "Here, today\n\nSir. It is as I say. It is not as they say.\n\nYours".into(), by: *i, hand: s.p(*i).name(), when: s.clock.t, ..Default::default() };
+            let n = s.leave_aside(true, Why::Complain, 0, page, Spot::Board(town), 6.0);
+            s.leaves.iter_mut().find(|l| l.id == n).expect("just hung up").sum = k;
+        }
+    }
+
+    /// Somebody has been let go for one, and it hangs on the board: what they were, where, and that it is not paid. The council hears of it.
+    /// It is not one of the things that a place can be short of; and nobody else's next letter reads otherwise for it.
+    #[test]
+    fn whoever_was_let_go_writes_to_the_mayor() {
+        let mut s = world(5);
+        let ((t, l), owner, who, it) = let_go(&mut s, Class::Basic);
+        let ti = t as usize;
+        let (place, job, lack, next) = (s.house_of((t, l)), dealings::trade_of(&s, who, it), s.towns[ti].lack.clone(), s.next_leaf);
+        s.p_mut(who).tags.clear();
+        assert_ne!(s.head_of(ti), who);
+        let (n, w) = writes(&mut s, who).expect("there is a reason");
+        let leaf = s.leaf(n).expect("written").clone();
+        eprintln!("{}\n\n{}\n", leaf.page.title, leaf.page.text);
+        assert!(w > 0.3 && leaf.why == Why::Complain && leaf.spot == Spot::Board(t) && whole(&leaf.page.text) && leaf.page.text.contains(&s.p(who).name()));
+        assert!([place.trim_start_matches("the "), job, &s.p(it).given].iter().any(|x| leaf.page.text.contains(x)), "{}", leaf.page.text);
+        assert!(s.towns[ti].lack == lack && s.next_leaf == next && n >= 0x8000);
+        assert!(leaf.news.is_some_and(|m| m.act == Deed::Fired && m.by == owner && m.to == who));
+        assert!(reason(&s, who).is_none_or(|r| r.1 != Why::Complain), "and one letter is enough, while it hangs there");
+        // whoever has the say has it on their desk, and anybody who is asked what to build is told
+        let head = s.head_of(ti);
+        assert!(s.p(head).journal.iter().any(|n| n.text.contains("let go")));
+        let said = s.what_is_said_of_them(ti);
+        eprintln!("{}", said.join("\n"));
+        assert!(said.iter().any(|x| x.contains(&s.name(who))) && said.len() >= 3);
+        // the paper has it as well, with the name
+        let v: Vec<String> = (0..12).flat_map(|k| column(&s, t, "the Fox", &mut Rng::new(k))).collect();
+        assert!(v.iter().any(|x| x.starts_with("LET GO") && x.contains(&s.name(who))) && v.iter().any(|x| x.starts_with("WE ASKED")) && v.iter().any(|x| x.starts_with("FROM A LETTER")), "{v:#?}");
+        assert!(v.iter().all(|x| whole(x)));
+    }
+
+    /// Every sort of sheet that somebody may write about one of them can be read, whoever writes it, and is about what is so.
+    #[test]
+    fn every_sheet_about_them_can_be_read() {
+        let mut s = world(5);
+        let it = one(&mut s, Class::Nandroid);
+        let v = folk(&mut s, it, 60);
+        let (owner, third) = (v[50], v[51]);
+        s.give_android(it, owner);
+        let now = s.clock.t;
+        let name = s.p(it).given.clone();
+        let mut kinds = std::collections::BTreeMap::new();
+        for (k, i) in v[..40].iter().copied().enumerate() {
+            heart(&mut s, i, 0.9);
+            s.p_mut(i).tie_mut(it, now).known = 0.5;
+            let (act, by, to) = [(Deed::Healed, it, i), (Deed::Unlimbed, third, it), (Deed::Hit, it, i), (Deed::Shot, it, third)][k % 4];
+            happened(&mut s, i, act, by, to, 1.0);
+            let Some((n, _)) = writes(&mut s, i) else { continue };
+            let l = s.leaf(n).expect("written");
+            assert!(whole(&l.page.text) && l.page.text.contains(&name) | l.page.text.contains("one of those who were made") | l.page.text.contains("One of those who were made") && l.page.by == i, "{}", l.page.text);
+            assert!(l.page.must.iter().all(|m| l.page.text.contains(m)));
+            if kinds.insert((l.why as u8, k % 4), ()).is_none() { eprintln!("--- {}\n{}\n", l.page.title, l.page.text) }
+        }
+        assert!(kinds.len() >= 4, "{kinds:?}");
+        // it is gone, and there is a sheet for that too
+        let i = v[45];
+        let t = s.p_mut(i).tie_mut(it, now);
+        (t.known, t.like) = (0.9, 0.8);
+        let t = s.p_mut(it).tie_mut(i, now);
+        (t.known, t.like) = (0.9, 0.8);
+        s.die(it, "a blow to the head", 0);
+        let (n, _) = writes(&mut s, i).expect("somebody ought to say so");
+        let l = s.leaf(n).expect("written");
+        eprintln!("--- {}\n{}\n", l.page.title, l.page.text);
+        assert!(l.why == Why::Missing && l.page.title == name && whole(&l.page.text) && l.page.text.contains("a blow to the head"));
+    }
+
+    /// Enough letters, and somebody with an ear for them: it is ruled that nobody is to be let go for one. Then nobody is; and whoever has been
+    /// has the place back. Somebody who is fonder of money than of people does not get round to it.
+    #[test]
+    fn there_is_a_rule_about_it_now() {
+        let mut s = world(5);
+        let ((t, l), owner, who, it) = let_go(&mut s, Class::Basic);
+        let ti = t as usize;
+        let v = folk(&mut s, it, 30);
+        let v: Vec<Id> = v.into_iter().filter(|i| ![who, owner, s.head_of(ti)].contains(i)).collect();
+        // (`folk` makes people forget; what happened to that one is put down again)
+        let now = s.clock.t;
+        s.p_mut(who).memory.retain(|m| m.act != Deed::Fired);
+        s.p_mut(who).remember(Memory { when: now, act: Deed::Fired, by: owner, to: who, place: t, feel: -0.7, sure: 1.0, from: 0, note: String::new() });
+        s.p_mut(who).note(now, "They have let me go.", 0.8, vec![owner, it]);
+        let head = s.head_of(ti);
+        let was = s.would_let_go(ti, owner);
+        hang(&mut s, &v[..4], PLACES);
+        assert!(was > 0.05 && s.would_let_go(ti, owner) < was, "with everybody reading it on the board one does not do it so soon again");
+        let nights = |s: &mut Society, n: usize| (0..n).find(|_| { s.clock.t += DAY; s.leaves.iter_mut().for_each(|l| l.until = s.clock.t + DAY); s.hears_them_out(ti); s.towns[ti].ruling.is_some() });
+        // somebody who does not care for it, and has a till of their own
+        s.p_mut(head).pheno();
+        let ph = |s: &mut Society, agree: f32| Arc::make_mut(s.p_mut(head).pheno.as_mut().expect("a nature")).temper.agree = agree;
+        ph(&mut s, 0.02);
+        s.p_mut(head).tags = vec!["greedy".into()];
+        assert!(nights(&mut s, 12).is_none());
+        ph(&mut s, 0.98);
+        s.p_mut(head).tags.clear();
+        let n = nights(&mut s, 40).expect("sooner or later");
+        let r = s.towns[ti].ruling.expect("a ruling");
+        eprintln!("after {n} nights: {}", r.rule.text());
+        assert!(r.rule == Rule::Places && r.by == head && s.would_let_go(ti, owner) == 0.0);
+        assert!(s.on_board(t).any(|l| l.page.title == "BY ORDER") && s.towns[ti].news.last().is_some_and(|n| n.text.contains("nobody is to be let go")));
+        assert!(s.what_is_said_of_them(ti).iter().any(|x| x.contains("It has been ruled")));
+        // back at work, and it kept the hook free
+        assert!(s.p(who).post.is_some_and(|w| (w.town, w.lot) == (t, l)) && s.p(who).role != Role::None && s.lots[&(t, l)].staff.contains(&who));
+        assert!(dealings::with(&s, who, Some(it)).iter().any(|d| d.what == What::Beside || d.what == What::Replaced));
+        // it comes down again, in the end
+        s.clock.t += 41.0 * DAY;
+        s.leaves.clear();
+        s.hears_them_out(ti);
+        assert!(s.towns[ti].ruling.is_none() && s.would_let_go(ti, owner) > 0.0);
+        // and it is all there after a night in a file
+        s.rules_on_them(ti, head, Rule::Care, &mut Rng::new(1));
+        let j = serde_json::to_string(&s.towns[ti]).expect("json");
+        assert!(serde_json::from_str::<super::super::society::TownState>(&j).expect("and back").ruling == s.towns[ti].ruling);
+    }
+
+    /// One that has raised its hand to somebody is seen to, and there is less of it afterwards.
+    #[test]
+    fn there_was_more_to_that_thought() {
+        let mut s = world(5);
+        let it = one(&mut s, Class::Labor);
+        let v = folk(&mut s, it, 6);
+        let ti = s.p(it).town as usize;
+        s.p_mut(it).droid.as_deref_mut().expect("made").govern = 0.2;
+        s.deed(Deed::Hit, it, v[0], ti as u16, None, String::new());
+        let harm = s.stands_with_them(ti).harm;
+        s.rules_on_them(ti, v[1], Rule::Tighten, &mut Rng::new(1));
+        let q = s.p(it);
+        assert!(harm == 1 && q.droid.as_ref().is_some_and(|d| d.govern > 0.9 && d.dread > 0.1) && q.journal.iter().any(|n| n.text.contains("where it stops")));
+    }
+
+    /// Where there are none of them there is nothing of this: not in the paper, not on a wall, not in the council.
+    #[test]
+    fn a_town_without_them_says_nothing() {
+        let mut s = world(5);
+        for i in 2..s.people.len() {
+            if s.people[i].made() { let t = s.people[i].town as usize; s.people[i].died = Some(0.0); s.towns[t].folk.retain(|x| *x != i as Id) }
+        }
+        for ti in (0..s.towns.len()).filter(|ti| s.towns[*ti].folk.len() > 30).take(6) {
+            assert!((0..40).all(|k| column(&s, ti as u16, "the Fox", &mut Rng::new(k)).is_empty() && chalked(&s, ti as u16, &mut Rng::new(k)).is_none()));
+            assert!(s.what_is_said_of_them(ti).is_empty() && s.leans_to_the_works(ti) == 0.0 && s.stands_with_them(ti) == Standing::default());
+            assert!(s.mortals(ti).take(60).all(|i| reason(&s, i).is_none()));
+        }
+    }
+
+    /// The books say what is paid for one, and to whom; and what is on the walls depends on what has happened.
+    #[test]
+    fn it_is_in_the_books_and_on_the_walls() {
+        let mut s = world(5);
+        let ((t, l), owner, who, it) = let_go(&mut s, Class::Basic);
+        // whoever has the papers has the shop as well, and pays nobody
+        assert!(wage_of(&s, Some((t, l)), it).contains("nothing by the day"));
+        let other = folk(&mut s, it, 9).into_iter().find(|i| *i != owner && *i != who).expect("somebody else");
+        s.p_mut(it).droid.as_deref_mut().expect("made").owner = other;
+        let x = wage_of(&s, Some((t, l)), it);
+        assert!(x.contains(&format!("to {}", s.name(other))), "{x}");
+        assert!(wage_of(&s, Some((t, l)), owner).ends_with(" a day"));
+        // chalk
+        let quiet = (0..200).filter(|k| chalked(&s, t, &mut Rng::new(*k)).is_some()).count();
+        for _ in 0..5 { s.deed(Deed::Hit, it, other, t, None, String::new()); s.clock.t += 0.1 * DAY }
+        let v: Vec<String> = (0..200).filter_map(|k| chalked(&s, t, &mut Rng::new(k))).collect();
+        eprintln!("{quiet} of two hundred walls, and then {}: {:?}", v.len(), &v[..v.len().min(8)]);
+        assert!(v.len() > quiet + 10 && v.iter().all(|l| !l.contains(['{', '}'])));
+        assert!(v.iter().any(|l| l.contains(&s.p(who).given)), "whoever had that job is on a wall by name");
+        // and the paper that lies on a table there is the paper
+        let c = &s.land.history.places[t as usize];
+        let at = [c.x as f32, 70.0, c.z as f32];
+        let st = Stage::new(s, Arc::new(Store::default()));
+        let q = |kind: u16, seed: u32| Prop { id: 5, kind, pos: at, yaw: 0.0, culture: 1, tier: 2, seed, fill: 1.0, owner: 0 };
+        let news = st.compose(&q(p::NEWSPAPER, 1));
+        eprintln!("{}", news.text);
+        assert!(news.text.contains("LET GO") && whole(&news.text));
+        assert!((0..60).any(|k| CHALK.iter().flat_map(|l| l.iter()).any(|l| !l.contains('{') && st.compose(&q(p::SCRAWL, k)).text == *l)));
+    }
+
+    /// Sixty days of three towns: people are let go, and write, and now and then somebody listens; and all the books agree with one another.
+    #[test]
+    fn sixty_days_of_it() {
+        let mut s = corner();
+        let to = s.clock.t + 40.0 * DAY;
+        s.advance(to);
+        let all: Vec<&super::super::post::Leaf> = s.leaves.iter().filter(|l| l.sum > NG as f32 && l.why == Why::Complain).collect();
+        let fired: usize = s.towns.iter().map(|t| t.news.iter().filter(|n| n.act == Deed::Fired).count()).sum();
+        let ruled = s.notable.iter().filter(|n| n.text.contains("It has been ruled")).count();
+        eprintln!("{fired} let go; {} letters hang there now; {ruled} rulings", all.len());
+        for l in all.iter().take(3) { eprintln!("---\n{}\n", l.page.text) }
+        super::super::made::tests::in_order(&s);
+        for ti in 0..s.towns.len() {
+            if s.towns[ti].folk.len() > 30 {
+                let st = s.stands_with_them(ti);
+                eprintln!("{}: {st:?}", s.land.history.places[ti].name);
+                assert!(st.asked == 0 || st.warm + st.cool <= st.asked);
+            }
+        }
+    }
+}

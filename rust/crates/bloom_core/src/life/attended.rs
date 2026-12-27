@@ -300,8 +300,10 @@ impl Stage {
         let ph = q.nature();
         let t = &ph.temper;
         let (made, prone) = (q.made(), q.prone());
-        let care = 0.5 * t.empathy + 0.3 * t.agree + 0.6 * q.tie(id).map_or(0.0, |t| t.like) - 0.4 * q.tie(by).map_or(0.0, |t| t.like + t.fear) + if made { 0.5 } else { 0.0 };
-        let hard = t.aggro - t.empathy;
+        // (whoever is one of them need not be asked what they make of it)
+        let warm = if made { 0.0 } else { super::clockwork::regard(&self.soc, w, Some(id)).0 };
+        let care = 0.38 + 0.35 * warm + 0.39 * q.tie(id).map_or(0.0, |t| t.like) - 0.4 * q.tie(by).map_or(0.0, |t| t.like + t.fear) + if made { 0.5 } else { 0.0 };
+        let hard = 0.62 * (t.aggro - 0.45) - 0.68 * warm;
         let grown = q.adult(&self.soc.clock);
         let secs = self.rng.range(0.4, 1.4);
         if let Some(a) = self.get_mut(w) {

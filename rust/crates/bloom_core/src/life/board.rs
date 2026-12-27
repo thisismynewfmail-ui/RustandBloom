@@ -26,6 +26,8 @@ pub enum Task {
     Work { role: Role, lot: (u16, u16), spot: u16 },
     /// anything else; whoever asked says when it is done
     Favour,
+    /// one of those who were made, which is not where it belongs: it is to be there again, and nobody else's shadow
+    Return { who: Id },
 }
 
 /// How word of it goes out.
@@ -68,6 +70,7 @@ impl Notice {
             }
             Task::Work { role, .. } => format!("Work as {} {}", if "aeiou".contains(&role.title()[..1]) { "an" } else { "a" }, role.title()),
             Task::Favour => "As asked".into(),
+            Task::Return { who } => format!("Bring {} back to {}", s.p(who).given, if self.by != 0 { s.p(self.by).name() } else { "where it belongs".into() }),
         }
     }
 }
@@ -151,6 +154,8 @@ impl Society {
                 Task::Hunt { .. } => vec![step(Goal::Forage, 0, None), step(Goal::Visit, n.by, None)],
                 Task::Rescue { .. } | Task::Scout { .. } => vec![step(Goal::Explore, 0, None)],
                 Task::Favour => vec![step(Goal::Visit, n.by, None)],
+                // (one goes about, and asks, and looks round corners)
+                Task::Return { .. } => vec![step(Goal::Stroll, 0, None), step(Goal::Visit, n.by, None)],
                 Task::Work { .. } => vec![],
             };
             self.p_mut(who).plan.extend(v);
@@ -165,6 +170,7 @@ impl Society {
             Task::Hunt { kind, n: k } => n.taker == PLAYER && self.kills.get(&kind).copied().unwrap_or(0) >= n.from + k as u32,
             Task::Rescue { who } => self.p(who).alive() && self.p(who).role != Role::Stock,
             Task::Scout { cell } => self.known.contains(&cell),
+            Task::Return { who } => self.back_again(who),
             Task::Deliver { .. } | Task::Work { .. } | Task::Favour => false,
         }
     }
@@ -183,7 +189,31 @@ impl Society {
                 let _ = b.add(Stack { owner: 0, ..s });
             }
         }
+        if let Task::Return { who } = n.task {
+            // (somebody who had it all along, and is known to have, has the pleasure of bringing it back, and nothing else)
+            let now = self.clock.t;
+            if self.p(n.by).memory.iter().any(|m| m.act == Deed::Stole && m.by == n.taker && m.to == n.by && now - m.when < 40.0 * DAY) {
+                let given = self.p(who).given.clone();
+                self.notices.retain(|x| x.id != n.id);
+                self.p_mut(n.by).coins += n.pay;
+                self.p_mut(n.by).note(now, format!("{given} is back. So is whoever had {given}, with a hand held out. I looked at the hand."), 0.5, vec![n.taker, who]);
+                return Ok(0.0);
+            }
+        }
         Ok(self.pay_for(&n))
+    }
+    /// Is one that was gone where it belongs again, and nobody's shadow?
+    pub(super) fn back_again(&self, who: Id) -> bool {
+        let q = self.p(who);
+        let near = |h: Post| { let (e, at) = (self.entry((h.town, h.lot)), self.whereabouts(who)); (e[0] - at[0]).hypot(e[2] - at[2]) < 40.0 };
+        q.alive() && super::dealings::gone_with(self, who).is_none() && q.post.or(q.home).is_some_and(near)
+    }
+    /// It has been brought back by somebody who may never have looked at the board. What was put by for whoever did is theirs.
+    pub(super) fn brought_back(&mut self, who: Id, by: Id) -> f32 {
+        let Some(n) = self.notices.iter_mut().find(|n| n.task == Task::Return { who } && (n.taker == 0 || n.taker == by) && n.by != by) else { return 0.0 };
+        n.taker = by;
+        let id = n.id;
+        self.hand_in(id).unwrap_or(0.0)
     }
 
     fn pay_for(&mut self, n: &Notice) -> f32 {
@@ -362,6 +392,22 @@ impl Society {
                 self.known.insert(cell);
                 self.pay_for(&n);
             }
+            Task::Return { who } if e.goal == Goal::Stroll => {
+                // whoever goes about asking comes across it, or does not. (Nobody takes it out of the traveller's hands who has only been
+                // round the houses, nor from before their eyes)
+                let mut r = crate::rng::Rng::new(crate::rng::hash(self.seed, &[id as i64, who as i64, self.clock.t as i64, 0x2E7]));
+                let out = self.live.contains(&who) || super::dealings::gone_with(self, who) == Some(PLAYER);
+                let odds = 0.12 + 0.3 * skill + if self.p(who).town == self.p(id).town { 0.15 } else { 0.0 };
+                if self.back_again(who) {
+                    self.pay_for(&n);
+                } else if !out && self.p(who).alive() && r.chance(odds) {
+                    self.p_mut(who).follows = 0;
+                    self.brings(id, who, Some(super::berth::Bear::Return(self.p(who).droid.as_ref().map_or(0, |d| d.owner))), &mut r);
+                    self.pay_for(&n);
+                } else {
+                    give_up(self);
+                }
+            }
             Task::Deliver { .. } if e.goal != Goal::Forage => { self.pay_for(&n); }
             Task::Fetch { .. } | Task::Hunt { .. } if e.with == n.by && self.done(&n) => { let _ = self.hand_in(n.id); }
             _ => {}
@@ -376,7 +422,7 @@ impl Society {
         let clock = self.clock;
         for n in std::mem::take(&mut self.notices) {
             let over = now > n.until || !self.p(n.by).alive() || n.taker > PLAYER && !self.p(n.taker).alive();
-            let moot = match n.task { Task::Rescue { who } => !self.p(who).alive() || n.taker == 0 && self.p(who).role != Role::Stock, Task::Deliver { to } => !self.p(to).alive(), _ => false };
+            let moot = match n.task { Task::Rescue { who } => !self.p(who).alive() || n.taker == 0 && self.p(who).role != Role::Stock, Task::Deliver { to } => !self.p(to).alive(), Task::Return { who } => !self.p(who).alive() || n.taker == 0 && self.back_again(who), _ => false };
             if n.town == ti && (over || moot) {
                 self.p_mut(n.by).coins += n.pay;
                 if n.taker > PLAYER {

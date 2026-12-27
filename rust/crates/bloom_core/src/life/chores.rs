@@ -718,10 +718,16 @@ impl Stage {
             if !r.sound.is_empty() && (a.pos - self.you.pos).length() < 26.0 {
                 self.events.push(Event::Sound { name: r.sound, at, loud: 0.3 });
             }
+            // (and whoever is asleep next door has it too: `tread`)
+            self.works_by_night(a, r.sound);
             if r.none {
                 self.points_out(a, &j);
             }
             self.opens_with(a, &j, r);
+        }
+        if matches!(j.act, Act::Hammer | Act::Saw | Act::Mine | Act::Dig | Act::Chop | Act::Swing) && j.leg == 1 && a.hands > 0 {
+            // (a hammer is a hammer, whoever has hold of it)
+            self.clang(a);
         }
         if r.vacant() {
             // (it is the same nothing, with a view)

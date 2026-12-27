@@ -1894,7 +1894,7 @@ impl Society {
             let mut mood = self.p(j).mood;
             // (what gets out of one of those who were made goes by its make, and by whether one knows where to look: a nandroid's grief fills a
             // kitchen. Everybody else has a face)
-            let out = self.gets_through(j, i);
+            let through = self.gets_through(j, i);
             if self.p(j).made() && !self.p(i).made() {
                 mood.sadness = mood.sadness.max(mood.grief);
             }
@@ -1913,9 +1913,9 @@ impl Society {
                 t.kin = Kin::Rival;
             }
             // moods are catching
-            p.mood.joy += (mood.joy - p.mood.joy) * 0.12 * (1.0 + 0.4 * me.temper.empathy).max(0.2) * out;
-            p.mood.fear += (mood.fear - p.mood.fear) * 0.10 * out;
-            p.mood.sadness += (mood.sadness - p.mood.sadness) * 0.06 * (1.0 + me.temper.empathy).max(0.2) * out;
+            p.mood.joy += (mood.joy - p.mood.joy) * 0.12 * (1.0 + 0.4 * me.temper.empathy).max(0.2) * through;
+            p.mood.fear += (mood.fear - p.mood.fear) * 0.10 * through;
+            p.mood.sadness += (mood.sadness - p.mood.sadness) * 0.06 * (1.0 + me.temper.empathy).max(0.2) * through;
             p.mood.clamp();
         }
         // coughs travel with company
@@ -2234,6 +2234,8 @@ impl Society {
             Deed::Died => format!("{b} died in {place}{}", if m.note.is_empty() { String::new() } else { format!(" of {}", m.note) }),
             Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
             Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
+            // (whoever was made is weighed, and let fall: `beheld`)
+            Deed::Machine if m.note == super::beheld::LET_FALL => format!("a machine picked {y} up in {place}, and weighed {0}, and let {0} fall", if who != 0 && who == m.to { me } else { self.p(m.to).spoken_of()[1] }),
             Deed::Machine => format!("the machines came to {place} and took {b}"),
             Deed::Beast if m.to == 0 => format!("there is {} about near {place}", super::item::some(1, &m.note)),
             Deed::Beast => format!("{} was set upon by {} near {place}", one(m.to, i), super::item::some(1, &m.note)),
@@ -2441,6 +2443,9 @@ impl Society {
             self.other_dice(id);
             self.night_of(id);
             self.day_with(id);
+            // (what it has noticed of those it lives with; and what whoever sleeps next door has noticed of it: `mindful`, `tread`)
+            self.minds_its_people(id);
+            self.through_the_wall(id);
             self.other_dice(id);
             return;
         }
@@ -2487,6 +2492,7 @@ impl Society {
             }
         }
         self.bad_night(id);
+        self.about_the_noise(id);
         // a first day of work
         if age >= 18.0 && self.people[i].role == Role::Child {
             self.people[i].role = Role::None;

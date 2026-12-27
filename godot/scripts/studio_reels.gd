@@ -9,7 +9,8 @@ extends RefCounted
 ## `own=1` shows one's own arms, as one sees them, at the first of the moments.
 ##
 ## `droid=nandroid` (`model`, `grade`, `lose`, `mix`, `wear`) does it to somebody who was put together, and `fit=0.7` is current that has
-## hold of them and is not letting go. The whole of it, with somebody in there, is to be had in the game: `studio_range.gd`.
+## hold of them and is not letting go. `whole=14.6/11.2` is one touch of a baton from beginning to end: for so many seconds it has hold of
+## her, and for so many more there is nobody in. With somebody in there it is to be had in the game: `studio_range.gd`.
 
 const STEP := 1.0 / 60.0
 const EYE := Vector3(0, 1.52, 0)
@@ -47,7 +48,10 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 			else:
 				r.build_reference()
 			_arm(r, args)
-			play(r, how, part, float(times[i]), args)
+			if args.has("whole"):
+				_whole(r, float(times[i]), args)
+			else:
+				play(r, how, part, float(times[i]), args)
 			r.show_arms(Vector2(1, 0))
 			# (seen from in front: the first on the left)
 			r.position += Vector3(((n - 1) * 0.5 - i) * wide, 0, j * deep)
@@ -80,6 +84,31 @@ static func _own(st: Node3D, args: Dictionary, how: String, part: String, till: 
 	c.fov = 90.0
 	c.position = EYE
 	c.current = true
+
+
+## Current, from the touch to the time when she can stand again: as `life/spark.rs` has it happen, and with nobody in there to say so.
+static func _whole(r: NpcRig, till: float, args: Dictionary) -> void:
+	var span := String(args["whole"]).split("/")
+	var fit := float(span[0])
+	var dark := float(span[1]) if span.size() > 1 else 0.0
+	var slack := float(args.get("slack", "0.85"))
+	var o := {"gaze": Vector3(0.2, 1.45, -3.0), "stance": "stand"}
+	for k in 80:
+		r.puppet(STEP, o)
+	r.hurt_with({"how": "shock", "part": args.get("part", "chest"), "power": 0.1})
+	var t := 0.0
+	while t < till:
+		t += STEP
+		var held := t < fit
+		var out := t - fit
+		var limp := 0.0 if held else maxf(slack - 0.022 * maxf(out - dark, 0.0), 0.0)
+		r.suffer({"fit": float(args.get("fit", "0.75")) if held else 0.0, "smoke": clampf(t / fit, 0.0, 0.45) if held else maxf(0.45 - out / 70.0, 0.0), "limp_al": limp, "limp_ar": limp * 0.92, "limp_ll": limp * 0.80, "limp_lr": limp * 0.86})
+		o["dark"] = 1.0 if not held and out < dark else 0.0
+		o["boot"] = maxf(dark - out, 0.0) if not held else 0.0
+		o["stance"] = "down" if not held and dark > 0.0 and out < dark + 0.4 else "stand"
+		o["shock"] = 0.8 if held else maxf(0.8 - out * 0.22, 0.0)
+		o["mood"] = {"pain": 0.9, "fear": 0.8} if held else {"fear": 0.6, "sadness": 0.4}
+		r.puppet(STEP, o)
 
 
 ## One person: a moment to stand in, the blow, and so many seconds after it.

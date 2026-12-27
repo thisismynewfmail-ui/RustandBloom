@@ -550,7 +550,7 @@ impl Stage {
                 t.like = (t.like + 0.04 + (worth + 1.0).ln() * 0.03).min(1.0);
                 let town = self.soc.p(who).town;
                 if i != PLAYER {
-                    self.soc.p_mut(i).remember(Memory { when: now, act: Deed::Gift, by: who, to: i, place: town, feel: 0.35, sure: 1.0, from: 0, note: what.clone() });
+                    self.soc.lives_through(i, Memory { when: now, act: Deed::Gift, by: who, to: i, place: town, feel: 0.35, sure: 1.0, from: 0, note: what.clone() });
                 } else {
                     let g = self.soc.p(who).given.clone();
                     self.toast(Tone::Gift, format!("{g} gives you {what}."));

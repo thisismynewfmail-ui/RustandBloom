@@ -16,6 +16,7 @@
 
 use super::person::*;
 use super::society::Society;
+use crate::time::DAY;
 
 /// (Whoever has never had to do with one has nothing written down about it.)
 pub fn nought(v: &f32) -> bool {
@@ -36,7 +37,7 @@ pub fn moved_by(s: &Society, who: Id, m: &Memory) -> f32 {
     let q = s.p(who);
     let ph = q.nature();
     let t = &ph.temper;
-    let (feel, _) = m.act.weigh();
+    let (feel, tell) = m.act.weigh();
     let care = q.tie(m.to).map_or(0.0, |t| t.like.max(0.0));
     let mut x = 0.0;
     if by && m.by != who {
@@ -48,7 +49,13 @@ pub fn moved_by(s: &Society, who: Id, m: &Memory) -> f32 {
         // and what is done to one of them: there are those who hear somebody scream, and those who hear a noise
         x += 0.22 * -feel * (t.empathy + 0.4 * care - 0.42).clamp(-0.25, 0.7);
     }
-    x * m.sure
+    // (a plate that has been brought is not a life that has been saved; and the tenth plate is a Tuesday)
+    x * m.sure * (0.4 + 0.6 * tell) * news_in(q, m)
+}
+/// How much there still is in it that is new: 1 the first time that has been done, by the same hands to the same one, and less every time after.
+pub fn news_in(q: &Person, m: &Memory) -> f32 {
+    let before = q.memory.iter().filter(|o| o.act == m.act && o.by == m.by && o.to == m.to && (90.0..12.0 * DAY).contains(&(m.when - o.when))).count();
+    1.0 / (1.0 + 2.0 * before as f32)
 }
 
 /// What somebody would come to think of all of them who knew so many of them so well (`n`: all of that together), and liked them so much, if it
@@ -92,6 +99,8 @@ impl Society {
     /// Two people have been talking, and one of them thinks more of those than the other, or less. Each comes some way towards the other: as far
     /// as they listen to them, and as far as they are given to agreeing. If neither has ever thought about it, neither does now.
     pub(super) fn of_one_mind(&mut self, a: Id, b: Id, k: f32) {
+        // (and what one of them is afraid of the other one has had described to them)
+        self.fear_is_catching(a, b, k);
         let (x, y) = (self.p(a).stand, self.p(b).stand);
         if (x - y).abs() < 0.02 || self.p(a).made() || self.p(b).made() {
             return;

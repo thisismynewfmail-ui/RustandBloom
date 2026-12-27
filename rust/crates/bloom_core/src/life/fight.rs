@@ -955,7 +955,7 @@ impl Stage {
         }
         if by > 0 && !self.soc.p(by).role.law() {
             let (town, now) = (self.soc.p(who).town, self.soc.clock.t);
-            self.soc.p_mut(by).remember(Memory { when: now, act: Deed::Killed, by, to: who, place: town, feel: -0.6, sure: 1.0, from: 0, note: how.into() });
+            self.soc.lives_through(by, Memory { when: now, act: Deed::Killed, by, to: who, place: town, feel: -0.6, sure: 1.0, from: 0, note: how.into() });
         }
         if let Some(a) = self.get_mut(who) {
             a.react = React::Down { t: 1e9 };

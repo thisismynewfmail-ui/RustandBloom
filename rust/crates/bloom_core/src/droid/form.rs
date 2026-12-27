@@ -38,9 +38,10 @@ impl Figure {
     pub fn of(d: &Droid, cast: Cast, charge: f32) -> Figure {
         Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread }
     }
-    /// Something with nobody in it.
+    /// Something with nobody in it. (A head may have, and then one sees that: the lamps behind its eyes are lit.)
     pub fn lump(l: &Lump) -> Figure {
-        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: false, charge: 0.0, dread: 0.0 };
+        let awake = l.limb.soul != 0;
+        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0 };
         match l.limb.seat {
             Seat::Head => f.head = Some(l.limb),
             Seat::Torso => (f.torso, f.limbs) = (Some(l.limb), l.on),

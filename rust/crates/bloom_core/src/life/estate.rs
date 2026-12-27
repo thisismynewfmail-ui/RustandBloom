@@ -258,6 +258,9 @@ impl Society {
             if let Some(g) = &mut p.gist {
                 g.rename(re);
             }
+            if let Some(w) = &mut p.woken {
+                re(&mut w.by);
+            }
             // and who told it what
             if let Some(t) = &mut p.told {
                 t.rename(re);

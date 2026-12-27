@@ -208,8 +208,8 @@ impl Society {
             return;
         }
         // ---- in writing
-        let (given, [they, ..]) = (self.p(it).given.clone(), self.p(it).spoken_of());
-        let what = [format!("It is {given}, at night. I can hear {they} through the wall"), "I do not know what it does in there at three in the morning, and I do not want to know. I want to sleep".into(), format!("Yours goes past my window at two, and at four, and at five. {} does not sleep. I do", cap(they)), "I counted it. Forty steps, and then forty back".into()][r.below(4)].clone();
+        let (given, [they, them, ..]) = (self.p(it).given.clone(), self.p(it).spoken_of());
+        let what = [format!("It is {given}, at night. I can hear {them} through the wall"), "I do not know what it does in there at three in the morning, and I do not want to know. I want to sleep".into(), format!("Yours goes past my window at two, and at four, and at five. {} does not sleep. I do", cap(they)), "I counted it. Forty steps, and then forty back".into()][r.below(4)].clone();
         let home = self.p(boss).home.filter(|h| h.town == town);
         let m = Matter { to: boss, what, place: home.map_or("your own street".into(), |h| format!("number {}", h.lot % 40 + 1)), ..Default::default() };
         let spot = match home.filter(|_| boss > PLAYER) { Some(h) => Spot::Door(town, h.lot), None => Spot::Sent(now + 5.0 * HOUR) };
@@ -419,6 +419,7 @@ const NOT_SORRY: Lines = &["I have to be somewhere at night. Where would you lik
 
 #[cfg(test)]
 mod tests {
+    use super::super::beheld::tests::{at_hour, stand};
     use super::super::duty::tests::{of_such_a_mind, until};
     use super::super::made::tests::one;
     use super::super::ropes::tests::floor;
@@ -429,8 +430,7 @@ mod tests {
     const AT: Vec3 = Vec3::new(5.0, 64.0, 5.0);
 
     fn night(st: &mut Stage) {
-        st.soc.clock.t = (st.soc.clock.t / DAY).floor() * DAY + 2.0 * HOUR;
-        st.soc.pace = 0.0;
+        at_hour(st, 2.0);
         assert!(st.soc.clock.is_night());
     }
     fn born(st: &mut Stage, n: usize) -> Vec<Id> {
@@ -444,21 +444,20 @@ mod tests {
     }
     /// Asleep, in a bed that stands there.
     fn abed(st: &mut Stage, id: Id, at: Vec3) {
-        st.put_here(id, at);
+        stand(st, id, at, at + Vec3::Z);
         let a = st.get_mut(id).expect("there");
         (a.plan, a.anchored, a.stance, a.seat, a.arrived, a.react) = ([Step::Stay(Stay::Bed)].into(), true, Stance::Lie, 0.5, true, React::None);
         a.sub = 500.0;
     }
     /// Up and down the street, for as long as it takes.
     fn walks(st: &mut Stage, id: Id, from: Vec3, to: Vec3) {
-        st.put_here(id, from);
+        stand(st, id, from, to);
         let a = st.get_mut(id).expect("there");
         a.plan.clear();
         for _ in 0..6 {
             a.plan.push_back(Step::Go { to, ok: 0.5, pace: Pace::Walk });
             a.plan.push_back(Step::Go { to: from, ok: 0.5, pace: Pace::Walk });
         }
-        (a.arrived, a.react) = (true, React::None);
     }
 
     /// A loader goes past under the window at two in the morning, and somebody is awake; a nandroid goes past, and nobody is.
@@ -469,7 +468,8 @@ mod tests {
             let mut st = Stage::new(world(5), floor());
             night(&mut st);
             let who = born(&mut st, 1)[0];
-            abed(&mut st, who, AT + Vec3::X * 2.6);
+            of_such_a_mind(&mut st, who, |t| t.neuro = 0.9);
+            abed(&mut st, who, AT + Vec3::X * 1.8);
             let id = one(&mut st.soc, class);
             assert_eq!(tread_of(st.soc.p(id).droid.as_ref().expect("made")) > 2.0, class == Class::Labor);
             walks(&mut st, id, AT - Vec3::Z * 9.0, AT + Vec3::Z * 9.0);
@@ -486,13 +486,8 @@ mod tests {
         night(&mut st);
         let who = born(&mut st, 1)[0];
         let id = one(&mut st.soc, Class::Labor);
-        st.put_here(who, AT);
-        {
-            // (looking the other way)
-            let a = st.get_mut(who).expect("there");
-            (a.plan, a.yaw, a.arrived) = ([Step::Do { act: Act::None, secs: 500.0, at: None }].into(), yaw_of(Vec3::X), true);
-            a.gaze = AT + Vec3::X * 5.0;
-        }
+        // (looking the other way)
+        stand(&mut st, who, AT, AT + Vec3::X * 5.0);
         walks(&mut st, id, AT - Vec3::X * 12.0, AT - Vec3::X * 5.0);
         let mut turns = 0;
         let mut on = false;
@@ -514,8 +509,7 @@ mod tests {
     fn one_has_a_word_with_whoever_it_belongs_to() {
         for (agree, aggro, gives) in [(1.0, 0.0, true), (0.0, 1.0, false)] {
             let mut st = Stage::new(world(5), floor());
-            st.soc.pace = 0.0;
-            st.soc.clock.t = (st.soc.clock.t / DAY).floor() * DAY + 12.0 * HOUR;
+            at_hour(&mut st, 12.0);
             let v = born(&mut st, 2);
             let (who, boss) = (v[0], v[1]);
             of_such_a_mind(&mut st, boss, |t| (t.agree, t.aggro, t.empathy) = (agree, aggro, agree));
@@ -523,11 +517,8 @@ mod tests {
             st.soc.give_android(id, boss);
             let now = st.soc.clock.t;
             st.soc.p_mut(who).woken = Some(Woken { by: id, nights: 6, last: now - 0.4 * DAY, said: 0.0 });
-            for (i, at) in [(who, AT), (boss, AT + Vec3::X * 7.0)] {
-                st.put_here(i, at);
-                let a = st.get_mut(i).expect("there");
-                (a.plan, a.arrived) = ([Step::Do { act: Act::None, secs: 500.0, at: None }].into(), true);
-            }
+            stand(&mut st, who, AT, AT + Vec3::X * 7.0);
+            stand(&mut st, boss, AT + Vec3::X * 7.0, AT);
             let (mut said, mut back) = (None, None);
             until(&mut st, 14.0, |st| {
                 said = said.take().or_else(|| st.get(who)?.say.as_ref().filter(|l| l.to == boss).map(|l| l.text.clone()));

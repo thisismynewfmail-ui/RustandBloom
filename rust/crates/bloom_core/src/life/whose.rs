@@ -220,7 +220,7 @@ impl Society {
         let m = Memory { when: now, act: Deed::Stilled, by, to: it, place: town, feel, sure: 1.0, from: 0, note: String::new() };
         self.p_mut(it).remember(Memory { feel: 1.6 * feel, ..m.clone() });
         if by > PLAYER {
-            self.p_mut(by).remember(Memory { feel: 0.4 * feel, ..m });
+            self.lives_through(by, Memory { feel: 0.4 * feel, ..m });
         }
         self.wrong_iron(Deed::Stilled, by, it, false, at, seen);
     }

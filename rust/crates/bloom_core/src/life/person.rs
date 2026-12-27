@@ -520,6 +520,9 @@ pub struct Person {
     /// about them every day; and which of them they grew up with (`outlook`)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outlook: Option<Box<super::outlook::Outlook>>,
+    /// which of those who were made has got them out of their sleep, and how often (`tread`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub woken: Option<super::tread::Woken>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }

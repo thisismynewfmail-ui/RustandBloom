@@ -56,7 +56,11 @@ impl Society {
                     let indoors = self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32);
                     let home = self.p(id).home.map(|h| (h.town, h.lot));
                     // (it may be a long way from where anybody knows it. It is who lives there that finds it)
-                    let Some(here) = self.land.town_at(at[0].floor() as i32, at[2].floor() as i32).map(|t| t.place as usize) else { continue };
+                    let Some(here) = self.land.town_at(at[0].floor() as i32, at[2].floor() as i32).map(|t| t.place as usize) else {
+                        // (nobody lives out there. Somebody has to have heard of it, and go and look: `beheld`)
+                        self.looked_for(id, &mut r);
+                        continue;
+                    };
                     if indoors.is_some() && indoors == home {
                         continue;
                     }
@@ -220,7 +224,7 @@ impl Society {
     }
 
     /// And does it, with nobody looking.
-    fn brings(&mut self, who: Id, id: Id, what: Option<Bear>, r: &mut Rng) {
+    pub(super) fn brings(&mut self, who: Id, id: Id, what: Option<Bear>, r: &mut Rng) {
         let now = self.clock.t;
         let held = self.p(id).droid.as_ref().is_some_and(|d| d.berth.bearer() == Some(who));
         self.p_mut(id).tie_mut(who, now).known += 0.05;
@@ -788,7 +792,7 @@ impl Stage {
         }
     }
     /// Behind a door, where one does not see what becomes of it. (Where it is now, it will be seen to be, by whoever goes in.)
-    fn leaves_the_stage(&mut self, id: Id) {
+    pub(super) fn leaves_the_stage(&mut self, id: Id) {
         if let Some(i) = self.at.remove(&id) {
             self.live[i] = None;
             self.soc.live.remove(&id);

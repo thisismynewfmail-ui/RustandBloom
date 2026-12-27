@@ -718,6 +718,11 @@ impl Stage {
             } else {
                 c.grab = 0;
             }
+            // (one of those who were made is weighed on the way, and there is nothing in there that it came for: `beheld`)
+            if c.grab != 0 && c.urge == Urge::Haul && self.finds_no_flesh(who, c.id, c.t) {
+                (c.grab, c.urge, c.stun, c.t) = (0, Urge::Scan, 1.5, 0.0);
+                self.let_fall(who, c.id, dir_of(c.yaw));
+            }
             let gone = c.urge == Urge::Haul && ((c.home - c.pos).length() < 6.0 || away && c.t > 25.0);
             if gone && c.grab != 0 {
                 c.grab = 0;
@@ -893,6 +898,11 @@ impl Stage {
         let Some(works) = places.iter().filter(|p| p.kind == Size::Works && p.ended.is_none()).min_by_key(|p| ((p.x as f32 - at.x).hypot(p.z as f32 - at.z)) as i32).map(|p| p.id) else { return };
         if who == PLAYER {
             self.events.push(Event::Taken { works });
+            return;
+        }
+        if self.soc.p(who).made() {
+            // (it has got as far as this with it, and it has no use for it here either)
+            self.let_fall(who, 0, Vec3::X);
             return;
         }
         self.soc.live.remove(&who);
@@ -1478,6 +1488,66 @@ mod tests {
         assert_eq!(st.get(man).expect("there").bound, Bound::Free);
         while !st.hurt_beast(m, PLAYER, 60.0, Vec3::X) {}
         assert!(st.things.iter().any(|t| t.stack.id == SCRAP));
+    }
+
+    /// One of those who were made is weighed on the way, and there is nothing in there that it came for. It is let fall, some way off, and it is the worse
+    /// for it, and it is still whose it was; and whoever saw that has something to tell.
+    #[test]
+    fn it_has_no_use_for_whoever_was_made() {
+        let mut st = Stage::new(world(5), field());
+        st.soc.pace = 0.0;
+        let clock = st.soc.clock;
+        let id = super::super::made::tests::one(&mut st.soc, crate::droid::Class::Basic);
+        let town = st.soc.p(id).town;
+        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.adult(&clock) && p.alive() && !p.made() && p.town == town }).expect("a grown person");
+        let from = Vec3::new(20.0, 64.0, 3.0);
+        st.put_here(id, from);
+        for (k, i) in [who].into_iter().enumerate() {
+            let mut l = Live::new(i, Vec3::new(20.0, 64.0, 9.0 + k as f32), 0.0, 1.6, 5);
+            l.posed = true;
+            st.at.insert(i, st.live.len());
+            st.live.push(Some(Box::new(l)));
+        }
+        let m = st.spawn(SHEPHERD, from - Vec3::X, 11);
+        st.beast_mut(m).expect("there").home = Vec3::new(-300.0, 64.0, 3.0);
+        st.pluck(id);
+        let c = st.beast_mut(m).expect("there");
+        (c.grab, c.urge, c.t) = (id, Urge::Haul, 0.0);
+        let sound = st.soc.p(id).health();
+        let mut i = 0;
+        while st.beast(m).expect("there").grab == id && i < 600 {
+            // (they are looking on, the whole time)
+            let at = st.get(id).expect("in its hand").pos;
+            if let Some(w) = st.get_mut(who) {
+                w.seen = vec![Seen { id, at, sure: 1.0, clear: 1.0, t: 0.0 }];
+            }
+            step(&mut st, 1);
+            i += 1;
+        }
+        let a = st.get(id).expect("it is still here");
+        assert!((160..600).contains(&i) && (a.pos - from).length() > 12.0, "after {i} steps, {:.1} m off", (a.pos - from).length());
+        assert!(a.bound == Bound::Free && st.soc.p(id).health() < sound - 3.0, "{} of {sound}", st.soc.p(id).health());
+        let q = st.soc.p(id);
+        assert!(q.role != Role::Stock && q.town == town && q.alive(), "it has been taken all the same");
+        let had = |i: Id| st.soc.p(i).memory.iter().find(|m| m.act == Deed::Machine && m.to == id).cloned();
+        assert!(had(id).is_some() && had(who).is_some(), "nobody has anything to tell of it");
+        let told = st.soc.tell_as(&had(who).expect("just seen"), who);
+        assert!(told.contains("let") && told.contains("fall") && !told.contains("took"), "{told}");
+        // ---- and if it cannot get up, somebody goes out for it who has heard
+        let far = [st.soc.land.history.places[town as usize].x as f32 + 3000.0, 64.0, 0.0];
+        for s in [crate::droid::Seat::LegL, crate::droid::Seat::LegR, crate::droid::Seat::ArmL, crate::droid::Seat::ArmR] {
+            st.soc.p_mut(id).droid.as_deref_mut().expect("made").take(s);
+        }
+        st.dismiss(id);
+        st.dismiss(who);
+        st.soc.give_android(id, who);
+        st.soc.put_android(id, crate::droid::Berth::Free, far);
+        let mut r = Rng::new(4);
+        for _ in 0..12 {
+            st.soc.looked_for(id, &mut r);
+        }
+        let at = st.soc.whereabouts(id);
+        assert!((at[0] - far[0]).hypot(at[2] - far[2]) > 500.0, "it is still lying there");
     }
 
     #[test]

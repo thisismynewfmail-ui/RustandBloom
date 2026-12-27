@@ -70,7 +70,7 @@ what a language model that speaks for them is told. It is the sum of
 
 So a village that has never seen one makes up its mind about all of them by what the first one does there. `regard::because` finds the thing that did it, and they say so.
 
-People who catch sight of one say something to it, or about it (`remark_on`), each people in its own way (`cogs::among`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet.
+People who catch sight of one say something to it, or about it (`remark_on`, in their own time: [what the sight of one does](androids-and-people.md)), each people in its own way (`cogs::among`); what they say to a head depends on whether it is in a lamp, in somebody's hands or in the wet.
 
 The other way about: `of_people` is what one of them expects of people, going by all of those that it knows. It counts when a stranger asks it to come along.
 

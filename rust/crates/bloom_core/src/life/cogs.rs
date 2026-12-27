@@ -181,6 +181,8 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.low(), &["Goodbye. If I'm dark when you come by again, it isn't that I'm not listening."]);
         }
         Cog::Work => {
+            // (whose place it was it has been told, or has found out)
+            v.when(m.instead_of().is_some(), &["There was somebody here before me. {envied}. {envied} goes by, now and then, and looks in. The apron's still on the hook, where it can be seen from there.", "This was {envied}'s. Nobody told me so. There was a comb in the drawer.", "They said that there was a place empty. It wasn't empty. It was {envied}'s. I should have liked to be told that first."]);
             v.v.extend(trade(m.me.role).iter().map(|l| (1.4, *l)));
             v.class(m, [
                 &["I do what is on the list. When there is nothing on the list I read the list.", "I am correct nine hundred and ninety-eight times in a thousand. People ask about the two.", "They said it was temporary. That was {years} ago."],
@@ -383,6 +385,11 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 &["Your house. Good walls. That lintel wants watching."],
                 &["You keep me by the door. I like it by the door. Everything has to come in past me.", "%You've got crumbs. I don't mind. I look forward to them."],
             ]);
+            // (what they are like it knows from what they have done, and from what is in their faces)
+            v.when(m.owner_known() && m.owner_has(&[Deed::Hit, Deed::Shot, Deed::Shocked, Deed::Unlimbed]), &["~{owner} has a hard hand, and is sorry about it afterwards. I stand where the table is between us. Nobody has remarked on it.", "^There's a noise that {owner}'s keys make, on some evenings. I put the good cups away first, and then me."]);
+            v.when(m.owner_known() && m.owner_has(&[Deed::Kind, Deed::Praised, Deed::Gift, Deed::Healed]), &["{owner} asked me how the day had been, and then waited to hear. I hadn't got anything ready.", "{owner} says good night to me. I've never told anybody what I do with those. I keep them."]);
+            v.when(m.owner_known() && (m.owner_feels("sadness") || m.owner_feels("grief")), &["{owner} walks about at night. I make a little more noise than I need to, so that there's somebody else in the house.", "Something's the matter with {owner}. It comes in at the door with {owner}, and it sits down when {owner} does. Nobody has told me what it is."]);
+            v.when(m.owner_known() && m.owner_ill(), &["{owner} isn't well, and says that it's nothing. I've been listening to it being nothing for days.", "^{owner} isn't well. I've moved the chair to where there's sun on it."]);
             v.when(m.kids(), &["There are children in the house. They grow. I've marked it on the door. I haven't had to move my own mark at all.", "They want the voice, when I read to them. I do all the voices. I do one for myself, too, but they think that's the narrator."]);
             v.so(m.by_place(), m, [
                 &["I belong to {place}. It says so on a plate. The plate also belongs to {place}."],
@@ -1090,7 +1097,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.portable() && m.you_hands(), &["You've got hands. Would you wipe my eye? The left. Thank you. Oh, look at that. That's a tree."]);
         }
         // (what people say has a table of its own)
-        Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
+        Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
     }
     p
 }
@@ -1630,6 +1637,8 @@ pub fn folk(k: Cog, q: &View) -> Pool {
             v.when(q.stand > 0.12 && q.has_seen(), &["{seen}. I've said 'who' ever since, and not 'which'.", "{seen}. You can't have that in your head and go on thinking of it as the thing that does the stairs.", "I'd never given it a thought. Then: {seen}. I've thought about it a good deal since."]);
             v.when(q.stand < -0.12 && q.has_seen(), &["{seen}. So don't tell me that there's nothing in there. And don't tell me that it's something good.", "{seen}. I've put a second bolt on the door. I couldn't tell you which side of it I'm more afraid of.", "People say that they can't help it. {seen}. Well, then. I can't help it either."]);
             v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge."]);
+            // (what is handed down about them where one comes from; and nobody has ever checked)
+            v.put(1.3, &["{built} That's how I was told it.", "My gran had it like this. {built} She'd never seen one."]);
             v.when(q.works, &["They've a new one in the window at the works. It waved. Somebody'd told it to. I hope that somebody'd told it to."]);
         }
         // about one's own
@@ -1699,6 +1708,7 @@ pub fn because(d: &Dealing, q: &View) -> Lines {
         What::Raised => &["We always had one, at home. {it}. {They} did the voices. I was quite big before I found out that other people's mothers did those.", "{it} put me on the door with a pencil, every birthday. {They} never asked to be put on it. I've thought about that, lately.", "When I was small I thought that everybody had one, and that they all went home somewhere at night."],
         What::Gone => &["{it}'s gone. The door wasn't forced. I've left it on the latch, which is foolish.", "You've not seen {it}? {They}'d have said good day to you. {They} says it to everybody.", "Somebody has walked off with ours. Or {they}'s walked off with somebody. I don't know which of those I'd sooner."],
         What::Dead if d.act == Deed::Unmade => &["They took {it} to pieces. They gave me a receipt. It says 'various'.", "{it} went up the belt, {ago}. I'd only gone to ask."],
+        What::Missed => &["We don't have {it} any more. I came in on Tuesday, and I'd said good evening before I'd noticed.", "{it} was let go, or sold. I was told in the same breath as the price of coal.", "They say that {it} has a good place now. They say that about dogs."],
         What::Dead => &["We don't have {it} any more. I still step round where {they} used to stand.", "'You can get another,' they say. You can. They all say 'you can get another'."],
         What::Beside if d.weight < 0.0 => &["I work next to {it}, at {place}. {They} never makes a mistake, and {they} never mentions mine. I'd sooner that {they} mentioned mine."],
         What::Beside => &["I work next to {it}, at {place}. {They} never sits down. So now I don't like to.", "{it} does the lifting, at {place}, and I do the complaining. It's worked out very well.", "I told {it} that I might be late, once. {They} said, 'Shall I worry?' I said, if {they} liked. And {they} DID."],

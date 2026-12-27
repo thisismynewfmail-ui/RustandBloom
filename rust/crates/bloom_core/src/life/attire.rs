@@ -754,7 +754,7 @@ impl Stage {
         }
         let now = clock.t;
         let place = self.soc.p(to).town;
-        self.soc.p_mut(to).remember(Memory { when: now, act: Deed::Kind, by: from, to, place, feel: 0.6, sure: 1.0, from: 0, note: format!("a {what}, when I had nothing on my back") });
+        self.soc.lives_through(to, Memory { when: now, act: Deed::Kind, by: from, to, place, feel: 0.6, sure: 1.0, from: 0, note: format!("a {what}, when I had nothing on my back") });
         let t = self.soc.p_mut(to).tie_mut(from, now);
         (t.like, t.trust) = ((t.like + 0.25).min(1.0), (t.trust + 0.2).min(1.0));
         for i in [from, to] {

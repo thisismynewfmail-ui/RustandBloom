@@ -16,15 +16,18 @@
 //! Dice are thrown only by whoever has one of them before their eyes, and they are dice of their own.
 
 use super::clockwork::regard;
+use super::item::{Arm, How};
 use super::live::*;
 use super::person::{Id, *};
 use super::society::Society;
 use super::stage::*;
 use super::talk::Topic;
+use super::tidings::Tone;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::droid::{book, Class, Droid, Seat};
-use crate::rng::{hash, Rng};
+use crate::rng::{hash, hash01, Rng};
+use crate::time::DAY;
 use glam::Vec3;
 
 type Lines = &'static [&'static str];
@@ -106,9 +109,20 @@ pub struct Eyes {
     /// whichever of them they would sooner have further off, and how far
     pub shun: Option<(Id, f32)>,
     /// something they are about to say: when, to whom, and what
-    pub owes: Option<(f32, Id, &'static str)>,
+    pub owes: Option<(f32, Id, String)>,
     /// they have had their say, until then
     pub quiet: f32,
+    // ---- what they have in their ears (`tread`)
+    /// whom they have heard coming, and when they last did
+    pub heard: Vec<(Id, f32)>,
+    /// they have been got out of their sleep, and are not to be got out of it again before then
+    pub woken: f32,
+    /// when they will next look round for whoever it belongs to
+    pub word: f32,
+    /// how far somebody heavy has gone since a foot last came down, metres
+    pub paced: f32,
+    /// what one of those has on its mind of the people round it (`mindful`)
+    pub care: super::mindful::Care,
 }
 
 /// For so long what one has seen has been seen, seconds: it has only been round the corner.
@@ -119,6 +133,13 @@ const BY_SIGHT: f32 = 0.115;
 /// How much there still is in one of them that brings the eye back to it. One has been taught to look away; and then one looks again.
 pub(super) fn draws(v: &[Beheld], id: Id, now: f32) -> f32 {
     v.iter().find(|b| b.id == id).map_or(0.0, |b| 0.75 * b.stir.pull * (-(now - b.at) / 16.0).exp())
+}
+/// What it does to the face of whoever is looking at one: dread, scorn, and the mouth coming open. Nothing, if they are looking at anything else.
+pub(super) fn on_the_face(a: &Live, now: f32) -> Option<[f32; 3]> {
+    let b = a.eyes.seen.iter().find(|b| b.id == a.focus.who && b.stir.pull >= 0.12)?;
+    let k = (-(now - b.at) / 9.0).exp();
+    let cold = b.stir.disgust > b.stir.pity;
+    Some([0.8 * (b.stir.eerie - 0.25).max(0.0) * k, if cold { 1.1 * b.stir.disgust * k } else { 0.0 }.min(0.9), if b.stir.wonder > b.stir.eerie { 1.2 * b.stir.wonder * k } else { 0.0 }.min(0.9)])
 }
 /// How far off somebody would sooner have it, metres; nought, if it is all the same to them.
 fn berth(uneasy: f32, queer: f32) -> f32 {
@@ -347,6 +368,7 @@ impl Stage {
                 a.t = 0.0;
             }
             a.react = React::Startle { t: 0.5 };
+            self.soc.has_had_a_start(a.id, st.eerie);
             return true;
         }
         let small = self.soc.p(a.id).age(&self.soc.clock) < 13.0;
@@ -388,7 +410,7 @@ impl Stage {
         // (and whoever is held on to looks up, to see what it is about)
         self.mail.push((kid.id, Msg::Look { at: a.eye(), who: a.id, pull: 1.1 }));
         if a.say.is_none() && r.chance(0.45) {
-            a.eyes.owes = Some((self.time + r.range(0.5, 1.4), kid.id, *r.pick(CLOSER)));
+            a.eyes.owes = Some((self.time + r.range(0.5, 1.4), kid.id, (*r.pick(CLOSER)).into()));
         }
         true
     }
@@ -399,10 +421,10 @@ impl Stage {
             return;
         }
         let now = self.time;
-        if let Some((at, to, text)) = a.eyes.owes.filter(|o| now >= o.0) {
-            a.eyes.owes = None;
-            if now - at < 5.0 && self.shade(to).is_some_and(|s| (s.pos - a.pos).length() < 9.0) {
-                self.speak(a, to, text.into(), 0.45);
+        if a.eyes.owes.as_ref().is_some_and(|o| now >= o.0) {
+            let Some((at, to, text)) = a.eyes.owes.take() else { return };
+            if now - at < 5.0 && self.shade(to).is_some_and(|s| (s.pos - a.pos).length() < 14.0) {
+                self.speak(a, to, text, 0.45);
             }
             return;
         }
@@ -450,7 +472,7 @@ impl Stage {
                 let l = *r.pick(if uneasy > 0.35 { TOLD_UNEASY } else if warm > 0.1 { TOLD_WARM } else { TOLD });
                 let at = self.time + a.say.as_ref().map_or(1.6, |l| l.secs) + 0.5;
                 if let Some(o) = self.get_mut(to) {
-                    o.eyes.owes = Some((at, a.id, l));
+                    o.eyes.owes = Some((at, a.id, l.into()));
                 }
             }
             return;
@@ -483,6 +505,82 @@ impl Stage {
     }
 }
 
+// ---------------------------------------------------------------------------------------- what comes at night, and has no use for them
+
+/// What is written down of it, and goes from mouth to mouth.
+pub const LET_FALL: &str = "it was weighed, and there was nothing in it";
+
+impl Stage {
+    /// It has had hold of somebody for so long. Whoever was born it takes along; whoever was made it weighs on the way, and something in there
+    /// does not come out as it should.
+    pub(super) fn finds_no_flesh(&self, who: Id, by: Id, secs: f32) -> bool {
+        who > PLAYER && self.soc.p(who).made() && secs > 8.0 + 9.0 * hash01(self.soc.seed, &[who as i64, by as i64, 0xF1E5])
+    }
+    /// So it opens its hand, wherever that is, and from however high up. It was held by the middle, by nobody who minds how; and then there
+    /// is the ground. Whoever saw it knows what they saw.
+    pub(super) fn let_fall(&mut self, who: Id, by: Id, dir: Vec3) {
+        let seen: Vec<Id> = self.onlookers(&[who, by]).into_iter().filter(|w| *w != who && *w > PLAYER).collect();
+        let Some(a) = self.get_mut(who) else { return };
+        (a.bound, a.stance, a.act, a.react) = (Bound::Free, Stance::Stand, Act::None, React::None);
+        a.halt();
+        a.plan.clear();
+        a.vel = dir * 1.2;
+        a.feel("fear", 1.0);
+        let mut r = self.dice_over(who, by, 5);
+        for (h, how, hard) in [(0.62, How::Crush, 46.0), (0.30, How::Blunt, 64.0), (0.10, How::Blunt, 64.0)] {
+            let arm = Arm { how, damage: hard * r.range(0.7, 1.3), reach: 2.0, ..Arm::BARE };
+            self.wound(who, by, h, r.range(-0.6, 0.6), &arm, 1.0, if how == How::Crush { dir } else { Vec3::Y });
+        }
+        let name = super::talk::cap(&self.called(who).0);
+        self.toast(Tone::Omen, format!("{name} has been weighed, and there is nothing in there that it wants. It opens its hand."));
+        self.soc.was_let_fall(who, &seen);
+    }
+}
+
+impl Society {
+    /// It goes round, like everything that comes out of the dark; and it is nothing that whoever it was done to will forget.
+    pub(super) fn was_let_fall(&mut self, id: Id, seen: &[Id]) {
+        let (now, town) = (self.clock.t, self.p(id).town);
+        self.deed(Deed::Machine, 0, id, town, None, LET_FALL.into());
+        let m = Memory { when: now, act: Deed::Machine, by: 0, to: id, place: town, feel: 0.0, sure: 1.0, from: 0, note: LET_FALL.into() };
+        for w in seen {
+            self.hear(*w, &m, 0);
+        }
+        let q = self.p_mut(id);
+        q.mood.fear = 1.0;
+        if let Some(d) = q.droid.as_deref_mut() {
+            d.dread = (d.dread + 0.25).min(1.0);
+        }
+        let t = &mut self.towns[town as usize];
+        t.alarm = (t.alarm + 0.15).min(1.0);
+    }
+    /// It lies out in the fields, where nobody goes by, and cannot get up. Somebody has to go and look; and that is whoever has heard what became of
+    /// it, and would sooner have it back than not: whose it is first of all, and then whoever is fond of it. (At midnight, `heads_by_night`.)
+    pub(super) fn looked_for(&mut self, id: Id, r: &mut Rng) {
+        let (now, town) = (self.clock.t, self.p(id).town as usize);
+        let boss = self.holder(id);
+        let heard = |s: &Society, w: Id| s.p(w).memory.iter().any(|m| m.act == Deed::Machine && m.to == id && now - m.when < 14.0 * DAY);
+        let known: Vec<Id> = self.towns[town].folk.iter().copied().filter(|w| *w != id && *w > PLAYER && self.p(*w).alive() && heard(self, *w)).collect();
+        // (whoever it belongs to is told by the evening, if there is anybody who could tell them)
+        if boss > PLAYER && self.p(boss).alive() && !known.contains(&boss) {
+            let Some(from) = known.first().copied().filter(|_| r.chance(0.7)) else { return };
+            let m = Memory { when: now, act: Deed::Machine, by: 0, to: id, place: town as u16, feel: 0.0, sure: 0.8, from, note: LET_FALL.into() };
+            self.hear(boss, &m, from);
+        }
+        let goes = |s: &Society, w: Id| { let q = s.p(w); !s.live.contains(&w) && q.adult(&s.clock) && q.role != Role::Stock && q.body.conscious() && q.gait() > 0.5 && !q.put() && !s.is_away(w) };
+        let of = |s: &Society, w: Id| if w == boss { 0.45 } else { 0.0 } + s.p(w).tie(id).map_or(0.0, |t| 0.7 * t.like + 0.1 * t.known);
+        let who = known.into_iter().chain([boss]).filter(|w| *w > PLAYER && goes(self, *w)).map(|w| (of(self, w), w)).max_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((much, who)) = who.filter(|w| w.0 > 0.12) else { return };
+        if r.chance((0.15 + 0.9 * much).min(0.9)) {
+            // (carried in, over the fields, before it is light)
+            self.takes_home(if boss > PLAYER && self.p(boss).alive() { boss } else { who }, id, r);
+            if who != boss {
+                self.deed(Deed::Saved, who, id, town as u16, None, String::new());
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------------------- the words
 
 const EERIE: Lines = &["Oh. It's one of those.", "Walk on this side. No, this side.", "Let it go first.", "They say that one gets used to them. When?", "I don't care for that. I don't care for that at all.", "It stands there as if it were waiting for something. What's it waiting for?"];
@@ -505,14 +603,16 @@ const TOLD_UNEASY: Lines = &["Don't look at it.", "Come away from there. Now, pl
 const CLOSER: Lines = &["Stay by me.", "Hold my hand.", "This side. Walk on this side.", "Come here a moment. No reason."];
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::duty::tests::{of_such_a_mind, until};
     use super::super::made::tests::one;
+    use super::super::mind::{Errand, Goal};
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
     use crate::civ::style::{HEARTH, METRO};
-    use crate::time::{DAY, HOUR};
+    use crate::life::person::Needs;
+    use crate::time::HOUR;
 
     const AT: Vec3 = Vec3::new(5.0, 64.0, 5.0);
 
@@ -527,15 +627,22 @@ mod tests {
         }
         v
     }
-    fn stand(st: &mut Stage, id: Id, at: Vec3, to: Vec3) {
-        st.put_here(id, at);
+    /// There they are, with nothing to do and nowhere to be, for as long as anybody likes; and that is where they are looking.
+    pub fn stand(st: &mut Stage, id: Id, at: Vec3, to: Vec3) {
+        let now = st.soc.clock.t;
+        st.soc.drop_errand(id);
+        let goal = if st.soc.p(id).made() { Goal::Work } else { Goal::Rest };
+        st.soc.errands[id as usize] = Some(Errand { goal, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, from: at.into(), to: at.into(), why: String::new(), task: 0, haste: false });
+        if st.get(id).is_none() {
+            st.put_here(id, at);
+        }
         let a = st.get_mut(id).expect("there");
-        a.plan.clear();
-        a.plan.push_back(Step::Do { act: Act::None, secs: 500.0, at: None });
-        (a.yaw, a.gaze) = (yaw_of(to - at), to + Vec3::Y * 1.4);
+        a.plan = [Step::Do { act: Act::None, secs: 5000.0, at: None }].into();
+        (a.pos, a.yaw, a.gaze) = (at, yaw_of(to - at), to + Vec3::Y * 1.4);
         (a.arrived, a.react) = (true, React::None);
     }
-    fn by_day(st: &mut Stage, hour: f64) {
+    /// It is such an hour, and stays that.
+    pub fn at_hour(st: &mut Stage, hour: f64) {
         st.soc.clock.t = (st.soc.clock.t / DAY).floor() * DAY + hour * HOUR;
         st.soc.pace = 0.0;
     }
@@ -546,7 +653,7 @@ mod tests {
         let (mut starts, mut stares, mut fear) = (0.0, 0.0, 0.0);
         const N: usize = 14;
         let mut st = Stage::new(world(5), floor());
-        by_day(&mut st, hour);
+        at_hour(&mut st, hour);
         let v = born(&mut st, N + mates, culture);
         for k in 0..N {
             let id = one(&mut st.soc, Class::Basic);
@@ -582,5 +689,180 @@ mod tests {
         assert!(hills.0 >= 7.0 && hills.2 > 0.35, "nobody starts: {hills:?}");
         assert!(day.0 < hills.0 && day.2 < hills.2 * 0.75, "it is no different by day, with people about: {day:?} {hills:?}");
         assert!(town.0 == 0.0 && town.2 < 0.08, "they jump at their own caretaker: {town:?}");
+    }
+
+    /// It has come to work with somebody else's arm on and half its face gone: and those who would not have looked up do. It is what one sees of it
+    /// that does that, and whoever has a heart is sorry, and whoever has not is put off their dinner.
+    #[test]
+    fn half_a_face_is_looked_at_twice() {
+        let mut st = Stage::new(world(5), floor());
+        at_hour(&mut st, 12.0);
+        let v = born(&mut st, 2, METRO);
+        of_such_a_mind(&mut st, v[0], |t| (t.empathy, t.agree) = (0.95, 0.8));
+        of_such_a_mind(&mut st, v[1], |t| (t.empathy, t.agree, t.aggro) = (0.1, 0.2, 0.8));
+        let id = one(&mut st.soc, Class::Nandroid);
+        let look = |st: &Stage| Aspect::of(st.soc.p(id).droid.as_ref().expect("made"));
+        let stir = |st: &Stage, w: Id| st.soc.stirred_by(w, id, &look(st), 1.6, false, false);
+        let was = [stir(&st, v[0]), stir(&st, v[1])];
+        assert!(look(&st).queer() < 0.05 && was.iter().all(|s| s.pull < 0.12), "{was:?}");
+        {
+            let mut other = Droid::new(Class::Labor, 0, &mut Rng::new(3));
+            let arm = other.take(Seat::ArmR).expect("an arm");
+            let d = st.soc.p_mut(id).droid.as_deref_mut().expect("made");
+            d.take(Seat::ArmR).expect("she had one");
+            d.head.grade = 1;
+            d.fit(arm, Seat::ArmR).expect("it goes on");
+        }
+        let now = [stir(&st, v[0]), stir(&st, v[1])];
+        eprintln!("{:?}: {now:?}", look(&st));
+        assert!(now[0].pull > 0.3 && now[0].pity > now[0].disgust, "{now:?}");
+        assert!(now[1].pull > 0.3 && now[1].disgust > now[1].pity, "{now:?}");
+        // and in the street the eyes go back to it
+        stand(&mut st, id, AT, AT + Vec3::Z * 4.0);
+        stand(&mut st, v[0], AT + Vec3::Z * 4.0, AT);
+        let mut looks = 0;
+        let mut on = false;
+        until(&mut st, 14.0, |st| {
+            let a = st.get(v[0]).expect("there");
+            looks += (a.focus.who == id && !on) as i32;
+            on = a.focus.who == id;
+            false
+        });
+        assert!(looks >= 1 && st.get(v[0]).is_some_and(|a| a.eyes.seen.len() == 1), "{looks}");
+        assert!(st.soc.p(v[0]).tie(id).is_some_and(|t| t.known > 0.0 && t.known < BY_SIGHT));
+    }
+
+    /// Whoever it makes uneasy goes round it, and whoever it does not goes past.
+    #[test]
+    fn a_wider_berth() {
+        let mut least = vec![];
+        for culture in [HEARTH, METRO] {
+            let mut st = Stage::new(world(5), floor());
+            at_hour(&mut st, 23.0);
+            let who = born(&mut st, 1, culture)[0];
+            let id = one(&mut st.soc, Class::Basic);
+            stand(&mut st, id, AT + Vec3::new(1.1, 0.0, 0.0), AT - Vec3::Z * 9.0);
+            stand(&mut st, who, AT - Vec3::Z * 12.0, AT);
+            let a = st.get_mut(who).expect("there");
+            a.plan = [Step::Go { to: AT + Vec3::Z * 12.0, ok: 0.5, pace: Pace::Walk }, Step::Do { act: Act::None, secs: 5000.0, at: None }].into();
+            let mut near = f32::MAX;
+            let past = until(&mut st, 60.0, |st| {
+                let (a, b) = (st.get(who).expect("there").pos, st.get(id).expect("there").pos);
+                near = near.min((a - b).length());
+                a.z > AT.z + 6.0
+            });
+            assert!(past, "they never got there: {near}");
+            least.push(near);
+        }
+        eprintln!("how near they went: {least:?}");
+        assert!(least[0] > least[1] + 0.5, "{least:?}");
+    }
+
+    /// Somebody who cannot be by themselves is by themselves of an evening, and calls out of the window. With one of them in the room of whom they
+    /// are fond they do not; with one in the room that is a coat stand to them they do.
+    #[test]
+    fn an_evening_with_ones_own() {
+        let mut calls = vec![];
+        let mut alone = vec![];
+        for with in [None, Some(0.8f32), Some(0.0)] {
+            let mut st = Stage::new(world(5), floor());
+            at_hour(&mut st, 20.0);
+            let who = born(&mut st, 1, METRO)[0];
+            of_such_a_mind(&mut st, who, |t| (t.extra, t.bond, t.empathy, t.self_control) = (1.0, 0.9, if with == Some(0.0) { 0.1 } else { 0.6 }, 0.1));
+            st.soc.p_mut(who).tags = vec!["outgoing".into(), "life of the party".into()];
+            st.soc.p_mut(who).need = Needs { food: 0.9, water: 0.9, company: 0.02, ..Default::default() };
+            stand(&mut st, who, AT, AT + Vec3::Z * 2.0);
+            if let Some(like) = with {
+                let id = one(&mut st.soc, Class::Basic);
+                let now = st.soc.clock.t;
+                let t = st.soc.p_mut(who).tie_mut(id, now);
+                (t.like, t.known) = (like, like);
+                stand(&mut st, id, AT + Vec3::Z * 2.0, AT);
+            }
+            st.get_mut(who).expect("there").alone = 0.2;
+            st.soc.pace = 1.0;
+            let mut n = 0;
+            until(&mut st, 60.0, |st| {
+                n += st.noises.iter().filter(|n| n.by == who && n.plea == Plea::Company).count();
+                false
+            });
+            calls.push(n);
+            alone.push(st.get(who).expect("there").alone);
+        }
+        eprintln!("called out {calls:?} times; alone for {alone:?} hours");
+        assert!(calls[0] > 0 && calls[2] > 0 && calls[1] == 0, "{calls:?}");
+        assert!(alone[1] == 0.0 && alone[0] > 0.5 && alone[2] > 0.5, "{alone:?}");
+    }
+
+    /// And somebody who cannot stand them has had enough of the room, and moves off.
+    #[test]
+    fn too_near_for_some() {
+        let mut st = Stage::new(world(5), floor());
+        at_hour(&mut st, 12.0);
+        let v = born(&mut st, 1, HEARTH);
+        let id = one(&mut st.soc, Class::Basic);
+        stand(&mut st, id, AT, AT + Vec3::Z);
+        stand(&mut st, v[0], AT + Vec3::Z * 1.2, AT);
+        st.soc.p_mut(v[0]).crowded = 0.3;
+        st.soc.pace = 1.0;
+        until(&mut st, 20.0, |_| false);
+        let (c, a) = (st.soc.p(v[0]).crowded, st.get(v[0]).expect("there").elbow);
+        assert!(c > 0.3 && a.is_some(), "it is all the same to them: {c}, {a:?}");
+        // where there is none nothing is any different
+        st.dismiss(id);
+        until(&mut st, 20.0, |_| false);
+        assert!(st.soc.p(v[0]).crowded < c && st.get(v[0]).expect("there").elbow.is_none());
+        assert_eq!((st.soc.tin_weighs(v[0], None), st.soc.alone_among(v[0], &[v[0]])), (0.0, 0.0));
+    }
+
+    /// There is a child with them. The hand is held a little tighter.
+    #[test]
+    fn a_hand_held_tighter() {
+        let mut st = Stage::new(world(5), floor());
+        at_hour(&mut st, 21.5);
+        let c = st.soc.clock;
+        let (who, kid) = (20..9000).find_map(|i| { let p = st.soc.p(i); let ok = p.alive() && !p.made() && p.adult(&c) && p.culture == HEARTH && !p.role.law() && p.body.conscious(); let k = p.children.iter().copied().find(|k| st.soc.p(*k).alive() && (3.0..8.0).contains(&st.soc.p(*k).age(&c)))?; ok.then_some((i, k)) }).expect("somebody with a child");
+        of_such_a_mind(&mut st, who, |t| (t.neuro, t.open, t.self_control) = (0.8, 0.3, 0.5));
+        let id = one(&mut st.soc, Class::Labor);
+        stand(&mut st, id, AT, AT + Vec3::Z * 9.0);
+        stand(&mut st, kid, AT + Vec3::new(2.4, 0.0, 8.0), AT);
+        stand(&mut st, who, AT + Vec3::Z * 8.0, AT);
+        let held = until(&mut st, 12.0, |st| {
+            let (a, k) = (st.get(who).expect("there"), st.get(kid).expect("there"));
+            a.act == Act::HoldHands && (a.pos - k.pos).length() < 1.4
+        });
+        assert!(held, "{:?}", st.get(who).map(|a| (a.pos, a.act, a.plan.clone())));
+    }
+
+    /// What people have to say about it is their own remark: said by them, and never put into anybody's mouth who has not looked up.
+    #[test]
+    fn the_remark_is_theirs() {
+        let mut st = Stage::new(world(5), floor());
+        at_hour(&mut st, 12.0);
+        let v = born(&mut st, 10, HEARTH);
+        for i in &v {
+            of_such_a_mind(&mut st, *i, |t| t.extra = 0.95);
+        }
+        let id = one(&mut st.soc, Class::Nandroid);
+        stand(&mut st, id, AT, AT + Vec3::Z);
+        for (k, i) in v.iter().enumerate() {
+            let w = k as f32 * 0.628;
+            // (half of them have their backs to it)
+            let at = AT + Vec3::new(w.sin(), 0.0, w.cos()) * 5.0;
+            stand(&mut st, *i, at, if k % 2 == 0 { AT } else { AT + (at - AT) * 4.0 });
+        }
+        let mut said: Vec<(Id, String)> = vec![];
+        until(&mut st, 30.0, |st| {
+            for i in &v {
+                let a = st.get(*i).expect("there");
+                if let Some(l) = a.say.as_ref().filter(|l| l.t < 0.06) {
+                    said.push((*i, l.text.clone()));
+                    assert!(a.eyes.seen.iter().any(|b| b.id == id) || a.seen.iter().any(|s| s.id == id), "they had not seen it: {}", l.text);
+                }
+            }
+            false
+        });
+        eprintln!("{said:#?}");
+        assert!(!said.is_empty(), "nobody had anything to say");
     }
 }

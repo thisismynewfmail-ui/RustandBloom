@@ -261,7 +261,7 @@ pub struct Noise {
 }
 /// What somebody shouting is asking for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Plea { #[default] None, /** anybody at all */ Company, /** to be let out */ Help }
+pub enum Plea { #[default] None, /** anybody at all */ Company, /** to be let out */ Help, /** nothing: that is only the weight of somebody's feet, or of their work (`tread`) */ Weight }
 
 pub struct Stage {
     pub soc: Society,
@@ -852,6 +852,10 @@ impl Stage {
                 // and the one they would give a year's wages for, in somebody else's hand
                 let theirs = q.lore.wish.is_some_and(|w| w.whose != 0 && w.whose == a.focus.who && w.want > 0.45) && a.focus.until > self.time;
                 s.awe = if theirs && fear < 0.4 { 0.85 } else { 0.0 };
+                // (and what the sight of one of those who were made does to a face, for as long as it is that that they are looking at)
+                if let Some([dread, scorn, awe]) = super::beheld::on_the_face(a, self.time) {
+                    (s.dread, s.scorn, s.awe) = (s.dread.max(dread), s.scorn.max(scorn), s.awe.max(awe));
+                }
                 s
             },
             talk,
@@ -1910,6 +1914,8 @@ impl Stage {
             want = glam::Quat::from_rotation_y(w) * want * 0.65;
         }
         self.drift(a, want, dt);
+        // (and there are those whom one hears coming: `tread`)
+        self.treads(a, dt);
         self.shut_doors(a, dt);
         self.live_through(a, dt);
     }

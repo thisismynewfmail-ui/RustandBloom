@@ -256,6 +256,9 @@ pub struct Gist {
     pub asked: Option<Vowed>,
     /// it has been told to be quiet, until then
     pub hush: f64,
+    /// and to put its feet down slowly after dark, for the sake of whoever sleeps there (`tread`)
+    #[serde(skip_serializing_if = "never")]
+    pub soft: f64,
     /// when it last said more than two words together
     pub spoke: f64,
     // ---- what it sees and hears just now, and need not remember
@@ -275,6 +278,10 @@ pub struct Gist {
     /// the part that it has seen in the player's hand, and has said something about
     #[serde(skip)]
     pub spied: u32,
+}
+
+fn never(t: &f64) -> bool {
+    *t == 0.0
 }
 
 impl Person {
@@ -718,6 +725,27 @@ impl<'a> Case<'a> {
         let o = self.d.owner;
         o != 0 && (o as usize) < self.s.people.len() && self.s.p(o).children.iter().any(|c| { let q = self.s.p(*c); q.alive() && q.age(&self.s.clock) < 13.0 && q.home.map(|h| (h.town, h.lot)) == self.s.p(o).home.map(|h| (h.town, h.lot)) })
     }
+    /// What whoever has the papers has done to it of late.
+    pub fn owner_has(&self, w: &[Deed]) -> bool {
+        let o = self.d.owner;
+        o != 0 && self.me.memory.iter().any(|m| m.by == o && m.to == self.me.id && w.contains(&m.act) && self.now - m.when < 12.0 * DAY)
+    }
+    /// And how they are, for somebody who has their face before it every day: which feeling is in it, and are they ill?
+    pub fn owner_feels(&self, f: &str) -> bool {
+        self.owner().is_some_and(|q| q.mood.get(f) > 0.4)
+    }
+    pub fn owner_ill(&self) -> bool {
+        self.owner().is_some_and(|q| q.body.ill > 0.12)
+    }
+    fn owner(&self) -> Option<&'a Person> {
+        let o = self.d.owner;
+        (o != 0 && (o as usize) < self.s.people.len()).then(|| self.s.p(o)).filter(|q| q.alive())
+    }
+    /// Whoever had its place before it, and was let go for it, as far as anybody has told it.
+    pub fn instead_of(&self) -> Option<&'a Person> {
+        let let_go = |q: &Person| !q.made() && q.alive() && q.memory.iter().any(|m| m.act == Deed::Fired && m.to == q.id);
+        self.me.ties.iter().filter(|t| t.known >= 0.3).map(|t| self.s.p(t.who)).find(|q| let_go(q) && dealings::with(self.s, q.id, Some(self.me.id)).iter().any(|d| d.what == dealings::What::Replaced))
+    }
     pub fn yard_town(&self) -> bool {
         let t = self.me.town as usize;
         self.s.land.towns.get(t).is_some_and(|w| w.lots.iter().enumerate().any(|(i, l)| machina::unmakes(l.order.arch) && self.s.land.stands((t as u16, i as u16))))
@@ -868,6 +896,7 @@ impl<'a> Case<'a> {
             "owner" => if d.owner != 0 { name(d.owner) } else { lot(d.firm).unwrap_or("nobody".into()) },
             "place" => lot(d.firm).or_else(|| lot(me.post.map(|p| (p.town, p.lot)))).or_else(|| lot(me.home.map(|p| (p.town, p.lot)))).unwrap_or("the place".into()),
             "town" => s.land.history.places[me.town as usize].name.clone(),
+            "envied" => self.instead_of().map_or("somebody".into(), |q| q.given.clone()),
             "window" => self.window().unwrap_or("the shop".into()),
             "souls" => count(s.souls(me.town as usize) as f32),
             "thing" => thing(set_in(me)).into(),
@@ -1008,7 +1037,7 @@ impl<'a> View<'a> {
                 Cog::Civil | Cog::Pity => to && matches!(d.what, Raised | Beside | Seen | Fond) && !(d.what == Seen && d.weight < 0.0),
                 Cog::Order => to && matches!(d.what, Hurt | Sour),
                 Cog::Envy => d.what == Replaced && (to || self.it.is_none_or(|q| q.id == d.it)),
-                Cog::OfOurs => !to && matches!(d.what, Gone | Dead | Raised | Nursed | Saved | Kind | Did) && (d.what == Dead || self.it.is_some_and(|q| q.id == d.it)),
+                Cog::OfOurs => !to && matches!(d.what, Gone | Dead | Missed | Raised | Nursed | Saved | Kind | Did) && (matches!(d.what, Dead | Missed) || self.it.is_some_and(|q| q.id == d.it)),
                 // (whose it is comes up when they are asked about theirs; and nobody owns up to somebody whom they do not trust)
                 Cog::Of | Cog::Eyed => !to && (d.what != Did || self.warm < -0.12 || self.me.tie(self.b).is_some_and(|t| t.trust > 0.25)),
                 _ => false,
@@ -1064,6 +1093,7 @@ impl<'a> View<'a> {
             "pet" => it.map_or("you".into(), |q| pet_name(self.me.id, q)),
             "seen" => self.why.map_or("I've seen one".into(), |m| self.s.tell_as(m, self.me.id).trim_end_matches('.').to_string()),
             "day" => match self.s.clock.hour() { h if (4.0..12.0).contains(&h) => "morning", h if (12.0..18.0).contains(&h) => "afternoon", _ => "evening" }.into(),
+            "built" => self.s.land.history.lore.people(self.me.culture).map(|p| p.built.clone()).filter(|t| !t.is_empty()).unwrap_or("They say that the first of them walked in by itself.".into()),
             "you" => if self.b == 0 { "you".into() } else { self.you.given.clone() },
             _ => String::new(),
         }
@@ -1095,7 +1125,7 @@ pub fn said(s: &Society, a: Id, b: Id, k: Cog, seat: Option<Seat>, r: &mut Rng) 
             let q = View::new(s, a, b, k, seat);
             let k = match k {
                 Cog::Order | Cog::Civil | Cog::Child | Cog::Eyed if q.it.is_none() => Cog::Of,
-                Cog::OfOurs | Cog::Seller | Cog::Selling if q.it.is_none() && !q.with.iter().any(|d| d.what == dealings::What::Dead) => Cog::Of,
+                Cog::OfOurs | Cog::Seller | Cog::Selling if q.it.is_none() && !q.with.iter().any(|d| matches!(d.what, dealings::What::Dead | dealings::What::Missed)) => Cog::Of,
                 k => k,
             };
             if let Some(l) = q.recalls(k, r) {

@@ -95,6 +95,11 @@ impl Stage {
             }
             let d = (n.at - a.pos).length();
             let heard = n.loud / (1.0 + d * d * 0.05) * if asleep { 0.25 } else { 1.0 };
+            if n.plea == Plea::Weight {
+                // (one of those who were made, going by, or at work in the middle of the night)
+                self.hears_it_about(a, n, heard, asleep);
+                continue;
+            }
             if n.plea != Plea::None && heard > 0.30 && !asleep && a.react.is_none() && a.chat.is_none() && !a.busy_with_you && self.soc.p(n.by).alive() {
                 match n.plea {
                     Plea::Company if a.rng.chance(0.55) => self.heed(a, n),
@@ -116,6 +121,10 @@ impl Stage {
         }
         self.minds_iron(a);
         let tick = (self.time * 20.0) as u32;
+        if (tick + a.id) % 5 == 2 && self.soc.p(a.id).made() {
+            // (whoever has learnt what a hand can be for does not wait to see what this one is for: `mindful`)
+            self.minds_the_hand(a);
+        }
         // ---- skin
         if (tick + a.id) % 2 == 0 && !a.anchored {
             let me = a.pos;
@@ -200,6 +209,11 @@ impl Stage {
             self.mind_the_dark(a);
             self.has_it_about(a);
             self.has_a_word_about_it(a);
+            // ---- whoever has been kept awake by one of them; and one of them, that has eyes for people (`tread`, `mindful`)
+            self.has_it_out(a);
+            if self.soc.p(a.id).made() {
+                self.minds_them(a);
+            }
         }
     }
 
@@ -1376,13 +1390,14 @@ impl Stage {
     }
 
     /// Work can be heard down the street.
-    fn clang(&mut self, a: &mut Live) {
+    pub(super) fn clang(&mut self, a: &mut Live) {
         let n = match a.act { Act::Hammer => "hammer", Act::Saw => "saw", Act::Mine => "pick", Act::Dig | Act::Hoe => "dig", Act::Swing => "chop", Act::Chop => "knife", _ => return };
         let beat = match a.act { Act::Hammer | Act::Saw => 0.9, Act::Chop => 0.56, _ => 1.25 };
         a.air_t += 0.05;
         if a.air_t >= beat {
             a.air_t = 0.0;
             self.events.push(Event::Sound { name: n, at: a.pos + Vec3::Y, loud: 0.5 });
+            self.works_by_night(a, n);
         }
     }
 

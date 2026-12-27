@@ -116,12 +116,15 @@ static func _icons(st: Node3D, args: Dictionary) -> void:
 			at = Vector2(16, at.y + 124.0)
 
 
-## A head at such a place, lying as `way` has it: 0 on its neck, then on either cheek, on its face, on the back of it, on its crown, askew.
+## A head whose middle is over such a place on the ground, lying as `way` has it: 0 on its neck, then on either cheek, on its face, on the
+## back of it, on its crown, askew.
 static func _way(way: int, at: Vector3, turned: float) -> Transform3D:
 	var tips := [Vector3.ZERO, Vector3(0, 0, 88), Vector3(0, 0, -90), Vector3(-90, 0, 0), Vector3(84, 0, 0), Vector3(180, 0, 0), Vector3(-14, 0, 62)]
 	var e: Vector3 = tips[way % tips.size()]
-	var b := Basis.from_euler(Vector3(deg_to_rad(e.x), 0, deg_to_rad(e.z)))
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(turned)) * b, at)
+	var b := Basis(Vector3.UP, deg_to_rad(turned)) * Basis.from_euler(Vector3(deg_to_rad(e.x), 0, deg_to_rad(e.z)))
+	# (as far up as it is broad that way)
+	var up: float = [0.20, 0.17, 0.17, 0.18, 0.18, 0.20, 0.24][way % tips.size()]
+	return Transform3D(b, at + Vector3(0, up, 0) - b * Vector3(0, 0.20, 0))
 
 
 static func _lying(st: Node3D, args: Dictionary) -> void:
@@ -133,9 +136,7 @@ static func _lying(st: Node3D, args: Dictionary) -> void:
 			var r: NpcRig = st._rig()
 			v[i]["lose"] = args.get("lose", "torso")
 			r.build_droid(v[i])
-			# (the edge that is under it is to be on the ground: as far up as it is broad)
-			var up: float = [0.0, 0.17, 0.17, 0.18, 0.18, 0.40, 0.14][w % 7]
-			r.lay(_way(w, Vector3(((ways - 1) * 0.5 - w) * cell, up, i * cell * 1.4), float(args.get("view", "22"))))
+			r.lay(_way(w, Vector3(((ways - 1) * 0.5 - w) * cell, 0.0, i * cell * 1.4), float(args.get("view", "22"))))
 			for k in int(float(args.get("t", "1.5")) * 60.0):
 				r.puppet(STEP, {"gaze": Vector3(0, 0.7, -3.0), "act": args.get("do", "")})
 	if args.has("night"):

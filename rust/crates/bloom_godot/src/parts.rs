@@ -270,9 +270,13 @@ pub fn frame() {
     BENCH.with(|r| if let Some(b) = r.borrow_mut().as_mut() { b.turn() });
 }
 
+/// What tells two of them apart that do not look the same. (Somebody who is in a head looks out of it.)
+fn which(l: &Lump) -> u64 {
+    l.key() ^ (l.limb.soul != 0) as u64
+}
 /// What a part looks like in the round, if that is ready. Asking for it is asking for it to be made.
 pub fn look(l: &Lump) -> Option<Look> {
-    let k = l.key();
+    let k = which(l);
     bench(|b| {
         b.turn();
         if let Some(q) = b.forms.get_mut(&k) {
@@ -285,7 +289,7 @@ pub fn look(l: &Lump) -> Option<Look> {
 }
 /// A picture of it, `w` by `h`. Nothing, for as long as it takes to draw: ask again.
 pub fn picture(l: &Lump, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
-    let want = Want::Picture(l.key(), w.clamp(16, 1024), h.clamp(16, 1024));
+    let want = Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024));
     bench(|b| {
         b.turn();
         if let Some(q) = b.hung.get_mut(&want) {
@@ -331,7 +335,7 @@ impl Bit {
             self.clear();
             return false;
         };
-        let key = l.key();
+        let key = which(l);
         if self.key != key || self.node.is_none() {
             let Some(q) = look(l) else {
                 if self.key != key {
