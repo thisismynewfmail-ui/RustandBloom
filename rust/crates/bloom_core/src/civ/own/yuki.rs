@@ -1554,32 +1554,17 @@ fn crane_house(k: &mut Work) {
     let cx = w / 2;
     let (z0, z1) = (7, d - 4);
     let white = PLASTER_WHITE;
-    // ---- wings: a roof that goes up on both sides instead of down, longest feathers last
-    let lift = |a: f32| 6.6 + (a / 11.5).powf(1.7) * 9.5;
-    for x in 0..w {
-        let a = (x - cx).abs() as f32;
-        let (from, to) = (z0 as f32 - 2.0 + a * 0.42, z1 as f32 + 1.5 - a * 0.12);
-        for z in 0..d {
-            if (z as f32) < from || z as f32 > to {
-                continue;
-            }
-            let droop = ((z as f32 - from) / (to - from)).powi(2) * a * 0.22;
-            let y = lift(a) - droop;
-            let tip = a > 8.0 && z as f32 > to - 5.0 || a > 10.0;
-            let feather = (z - z0).rem_euclid(3) == 0 && a > 4.0;
-            let up = (y * 2.0).round() as i32;
-            let m = if tip { SIDING_BLACK } else if feather { ASHLAR_GREY } else { white };
-            let yy = up.div_euclid(2);
-            k.put(x, yy, z, if up % 2 == 0 { st(m, shape::SLAB) } else { m });
-            k.put(x, yy - 1, z, m);
-        }
-    }
+    let (fx, mz) = (cx as f32 + 0.5, (z0 + z1) as f32 * 0.5 + 0.5);
+    // ---- she has settled over the house, and it is warm in there
+    let body = |x: i32, y: i32, z: i32| y >= 6 && ((x - cx) as f32 / 9.3).abs().powf(3.0) + ((z as f32 + 0.5 - mz) / 9.0).abs().powf(3.0) + ((y as f32 - 5.6) / 5.0).max(0.0).powf(2.0) <= 1.0;
+    k.hull((0, 6, 2), (w - 1, 12, d - 1), body, |x, y, z| if (z + (x - cx).abs() / 2 + y).rem_euclid(4) == 0 { ASHLAR_GREY } else { white });
+    k.soften((0, 6, 2), (w - 1, 13, d - 1));
     // ---- the house under them
     for z in z0..=z1 {
         for x in cx - 8..=cx + 8 {
             let a = (x - cx).abs();
             let edge = a == 8 || z == z0 || z == z1;
-            let roof = (1..30).find(|y| k.c.is_solid(x, *y, z)).unwrap_or(8);
+            let roof = (1..30).find(|y| k.c.is_solid(x, *y, z)).unwrap_or(6);
             for y in 1..roof {
                 let post = edge && (a == 8 && (z - z0) % 4 == 0 || a != 8 && a % 4 == 0 || a == 8 && (z == z0 || z == z1));
                 k.put(x, y, z, if post { DARK_LOG } else if edge { if y == 1 { FIELD_STONE } else if z == z0 && y <= 4 { SHOJI } else if y == 5 { DARK_LOG } else if y > 5 && (x + z) % 2 == 0 { KUMIKO } else { white } } else { AIR });
@@ -1587,27 +1572,49 @@ fn crane_house(k: &mut Work) {
             k.put(x, 0, z, if edge { DARK_LOG } else { TATAMI });
         }
     }
-    // ---- the neck, and the head with its red cap, looking back over one shoulder
-    let side = if k.r.chance(0.5) { 1.0f32 } else { -1.0 };
-    let fx = cx as f32 + 0.5;
-    k.curve(&[(v(fx, 7.0, z0 as f32 + 1.5), 2.4), (v(fx, 9.4, z0 as f32 - 1.6), 1.7), (v(fx + side * 0.6, 13.0, z0 as f32 - 4.0), 1.0), (v(fx + side * 0.2, 17.4, z0 as f32 - 4.0), 0.8), (v(fx - side * 0.6, 21.0, z0 as f32 - 2.6), 0.95)], white);
-    k.curve(&[(v(fx + side * 0.6, 12.6, z0 as f32 - 5.0), 0.75), (v(fx + side * 0.3, 17.0, z0 as f32 - 4.8), 0.7), (v(fx - side * 0.3, 19.6, z0 as f32 - 3.8), 0.6)], SIDING_BLACK);
-    k.ball(v(fx + side * 0.6, 21.4, z0 as f32 - 2.6), v(1.7, 1.5, 1.5), white);
-    k.curve(&[(v(fx + side * 1.6, 21.2, z0 as f32 - 2.6), 0.85), (v(fx + side * 5.6, 20.0, z0 as f32 - 2.4), 0.4)], SIDING_BLACK);
-    k.put(cx + side as i32, 23, z0 - 3, CARPET_RED);
-    k.put(cx, 23, z0 - 3, CARPET_RED);
-    k.put(cx + side as i32, 21, z0 - 5, BASALT);
-    k.put(cx + side as i32, 21, z0 - 2, BASALT);
-    k.soften((cx - 4, 7, 0), (cx + 4, 24, z0));
-    // tail, black and white, spread
-    for a in -4..=4i32 {
-        let long = 4 - a.abs() / 2;
-        for i in 0..long {
-            let z = z1 + 1 + i;
-            if z < d {
-                k.put(cx + a, 7 - i / 2, z, if i > 1 || a.abs() == 4 { SIDING_BLACK } else { white });
+    for z in z0 - 1..=z1 + 1 {
+        for x in cx - 9..=cx + 9 {
+            // (where she does not reach, there is a course of tiles)
+            if (6..14).all(|y| k.free(x, y, z)) {
+                k.put(x, 6, z, st(ROOF_ASH, shape::SLAB));
             }
         }
+    }
+    // ---- wings, half open, the way they are when one of them is about to dance. Every feather by itself at the end
+    for q in [-1.0f32, 1.0] {
+        for i in 0..9 {
+            let f = i as f32;
+            let root = v(fx + q * 6.4, 9.6 - f * 0.12, z0 as f32 + 3.0 + f * 1.1);
+            let tip = v(fx + q * (11.4 - f * 0.45), 23.0 - f * 1.25, z0 as f32 + 0.5 + f * 1.75);
+            let elbow = root.lerp(tip, 0.45) + v(q * 2.0, 0.6, 0.0);
+            let black = 0.52 + f * 0.015;
+            let at = |t: f32| root * ((1.0 - t) * (1.0 - t)) + elbow * (2.0 * t * (1.0 - t)) + tip * (t * t);
+            for j in 0..26 {
+                let t = j as f32 / 25.0;
+                let p = at(t);
+                let r = 0.85 - (t - 0.6).max(0.0) * 0.7;
+                k.ball(p, v(0.62, r.max(0.55), r.max(0.6)), if t > black { SIDING_BLACK } else { white });
+            }
+        }
+    }
+    // ---- the neck, thin as it is, and the head turned to see who is at the door
+    let side = if k.r.chance(0.5) { 1.0f32 } else { -1.0 };
+    let zf = z0 as f32;
+    k.curve(&[(v(fx, 9.0, zf + 1.5), 2.2), (v(fx, 11.0, zf - 1.4), 1.5), (v(fx, 14.4, zf - 3.4), 0.95), (v(fx, 18.4, zf - 3.2), 0.75), (v(fx, 22.2, zf - 2.2), 0.75)], white);
+    k.curve(&[(v(fx, 13.4, zf - 4.2), 0.62), (v(fx, 16.6, zf - 4.2), 0.62), (v(fx, 20.4, zf - 3.6), 0.6)], SIDING_BLACK);
+    k.ball(v(fx + side * 0.3, 23.2, zf - 2.4), v(1.5, 1.1, 1.05), white);
+    k.curve(&[(v(fx + side * 1.6, 23.0, zf - 2.4), 0.6), (v(fx + side * 4.0, 22.5, zf - 2.4), 0.5), (v(fx + side * 6.6, 21.6, zf - 2.4), 0.45)], DRIPSTONE);
+    let (hx, hz) = (cx, z0 - 3);
+    let top = (20..28).rev().find(|y| k.c.is_solid(hx, *y, hz)).unwrap_or(24);
+    k.put(hx, top + 1, hz, st(GLAZED_OXBLOOD, shape::CARPET));
+    k.put(hx + side as i32, top + 1, hz, st(GLAZED_OXBLOOD, shape::CARPET));
+    k.put(hx + side as i32, top, hz, GLAZED_OXBLOOD);
+    k.put(hx + side as i32, top - 1, hz - 1, st(BASALT, shape::PANEL + S as u16));
+    // ---- behind, black plumes that hang over the back of the house
+    for i in -4..=4i32 {
+        let x = fx + i as f32 * 1.15;
+        let long = 3.4 - (i as f32).abs() * 0.4;
+        k.curve(&[(v(x * 0.9 + fx * 0.1, 9.4, z1 as f32 - 1.6), 0.8), (v(x, 9.0, z1 as f32 + 1.4), 0.75), (v(x + i as f32 * 0.12, 8.2 - long, z1 as f32 + 2.6), 0.5)], SIDING_BLACK);
     }
     // ---- the shop: bolts of it, a till, a glass, somewhere to be measured
     k.fill((cx - 1, 1, z0), (cx + 1, 4, z0), DARK_LOG);
@@ -1619,6 +1626,7 @@ fn crane_house(k: &mut Work) {
         k.put(cx + q, 3, z0 - 1, st(hue, shape::PLATE + S as u16));
     }
     let mid = z0 + 7;
+    k.level((cx - 7, z0 + 1, cx + 7, z1 - 1), 6, white);
     for x in cx - 7..=cx + 7 {
         for y in 1..=6 {
             if k.c.get(x, y, mid) == AIR {
@@ -1657,8 +1665,8 @@ fn crane_house(k: &mut Work) {
     k.entry(cx, 0);
     k.sign(cx, 5, z0 - 1, N);
     k.far([cx - 8, 0, z0], [cx + 9, 8, z1 + 1], 0.0, white, white, true);
-    k.far([0, 8, z0], [6, 16, z1], 0.5, white, SIDING_BLACK, false);
-    k.far([w - 6, 8, z0], [w, 16, z1], 0.5, white, SIDING_BLACK, false);
+    k.far([1, 10, z0], [5, 21, z1 - 4], 0.5, white, SIDING_BLACK, false);
+    k.far([w - 5, 10, z0], [w - 1, 21, z1 - 4], 0.5, white, SIDING_BLACK, false);
     k.far([cx - 1, 7, z0 - 5], [cx + 2, 23, z0 - 1], 0.0, white, CARPET_RED, false);
 }
 
@@ -1780,6 +1788,55 @@ fn shadows(k: &mut Work) {
     k.place("auditorium", (x0 + 1, z0 + 1, x1 - 1, sheet - 1), 1);
     k.place("backstage", (x0 + 1, sheet + 1, x1 - 1, z1 - 1), 1);
     k.paper((x0 + 1, z0 + 1, x1 - 1, sheet - 1), 1, 8, if k.o.tier >= 2 { SCREEN_CRANE } else { BATTEN_DARK });
+    // ---- down both sides, for people who cannot pay, one long sheet of paper each, with old pieces cut out and pasted
+    // on it: the night they all went home in a row; and the boat that came for the moon
+    let row = ["X.X..X....X...X.X", "XXX..X..X.X...XXX", ".X..XX..X.XX...XX", "XXXXXX.XXXX..XXXX", ".XXX....X...XXXXX", ".X.X...X.X..X.X.X"];
+    let boat = ["......XX......XX.", ".X...XXXX....XXXX", "XXX..XXXX....XXXX", ".X.....X......XX.", "XXX.XXXXXXX......", ".X...XXXXX...XXXX"];
+    let turn = k.r.below(2);
+    for (s, (x, out)) in [(x0, -1), (x1, 1)].into_iter().enumerate() {
+        let cut = if s == turn { row } else { boat };
+        for z in z0 + 1..z1 {
+            for y in 2..=9 {
+                let edge = z == z0 + 1 || z == z1 - 1 || y == 2 || y == 9;
+                k.put(x, y, z, if edge { DARK_LOG } else { SHOJI });
+                let a = z - z0 - 2;
+                let ink = !edge && (0..17).contains(&a) && cut[(8 - y) as usize].as_bytes()[a as usize] == b'X';
+                k.put(x + out, y, z, if ink { st(BASALT, shape::PLATE + if out < 0 { E } else { W } as u16) } else { KEEP });
+            }
+            if z % 4 == 0 {
+                k.put(x + out, 1, z, st(STONE_BRICK, shape::SLAB));
+                k.put(x + out, 9, z, st(PAPER_LANTERN, 1));
+            }
+        }
+    }
+    // and on the back wall a paper moon, and the one with the arms, who is not in any of the pieces
+    for y in 1..=9 {
+        for x in cx - 4..=cx + 4 {
+            let q = ((x - cx) as f32).hypot(y as f32 - 5.0);
+            if q <= 4.6 {
+                k.put(x, y, z1, if q > 3.7 { DARK_LOG } else { SHOJI });
+                k.put(x, y, z1 + 1, KEEP);
+            }
+        }
+    }
+    let ink = |k: &mut Work, a: i32, y: i32, v: u16| k.put(cx + a, y, z1 + 1, st(BASALT, v));
+    for y in 2..=7 {
+        ink(k, 0, y, if y == 7 { shape::POST } else { shape::PLATE + N as u16 });
+    }
+    for q in [-1, 1] {
+        ink(k, q, 2, shape::PLATE + N as u16);
+        for (y, n, up) in [(6, 2, 1), (5, 3, -1), (4, 2, 1), (3, 3, 0)] {
+            for a in 1..n {
+                ink(k, q * a, y, shape::BEAM_X);
+            }
+            if up != 0 {
+                ink(k, q * n, y + up.min(0), shape::THIN);
+                ink(k, q * n, y + up.max(0), shape::THIN);
+            } else {
+                ink(k, q * n, y, shape::BEAM_X);
+            }
+        }
+    }
     k.floor((cx - 2, 0, cx + 2, fz), 0, |_, _| STONE_BRICK);
     k.entry(cx, 0);
     k.far([cx - 11, 1, fz], [cx + 12, 17, fz + 4], 0.35, SHOJI, gild, false);
