@@ -150,8 +150,12 @@ pub struct Society {
     pub notable: Vec<News>,
     pub rain: f32,
     pub cold: f32,
+    /// sand or ash in the air, 0..1: nobody stays out in that either
+    pub choke: f32,
     /// animals lost from each farm, until they are bred back
     pub culled: FxHashMap<(u16, u16), u8>,
+    /// how many of each kind there are in the valleys where somebody has interfered
+    pub wild: super::beast::Wild,
     /// blocks laid since the stage last looked: where, and what
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
     /// and buildings finished, with what is to be stood about them
@@ -236,6 +240,24 @@ pub struct Society {
     pub decree: Fate,
     /// everything with wheels, and the boats
     pub fleet: super::drive::Fleet,
+    /// what has been written by somebody to somebody, wherever it is by now
+    pub leaves: Vec<super::post::Leaf>,
+    pub next_leaf: u32,
+    /// people to whom something has just happened that one writes about
+    pub minded: std::collections::VecDeque<Id>,
+    /// what people have done that nobody knows of: who, to whom, when, what
+    pub guilt: Vec<super::post::Guilt>,
+    /// towns that fell silent of which the player knows something, and those of which they know all there is to know
+    pub clues: Vec<u16>,
+    pub truths: Vec<u16>,
+    /// and those where what was left behind has been put where it lies
+    pub dug: Vec<u16>,
+    /// until which hour the post has been round
+    pub(super) posted: i64,
+    /// how much better or worse two places stand with one another for what is between them
+    pub bonds: FxHashMap<(u16, u16), f32>,
+    /// whoever is asked before something is decided
+    pub ear: super::advice::Ear,
     /// doors that somebody forgot to lock behind them (`hours`)
     pub ajar: FxHashSet<(u16, u16)>,
     /// what each people thinks one can go out in (`attire`); empty until somebody asks
@@ -388,7 +410,9 @@ impl Society {
             notable: vec![],
             rain: 0.0,
             cold: 0.3,
+            choke: 0.0,
             culled: Default::default(),
+            wild: Default::default(),
             premises: vec![],
             next_room: 0,
             dead_ends: Default::default(),
@@ -435,6 +459,16 @@ impl Society {
             tolled: vec![],
             decree: Fate::default(),
             fleet: Default::default(),
+            leaves: vec![],
+            next_leaf: 0,
+            minded: Default::default(),
+            guilt: vec![],
+            clues: vec![],
+            truths: vec![],
+            dug: vec![],
+            posted: (clock.t / HOUR) as i64,
+            bonds: land.history.lore.bonds.iter().fold(FxHashMap::default(), |mut m, b| { let v = m.entry((b.a.min(b.b), b.a.max(b.b))).or_insert(0.0f32); *v = (*v + b.lean).clamp(-0.45, 0.45); m }),
+            ear: Default::default(),
             ajar: Default::default(),
             mores: vec![],
             land,
@@ -634,6 +668,9 @@ impl Society {
         let gone = ((to - from) / HOUR).max(0.0) as f32;
         // a few places at a time put their heads together, so that midnight does not take all night
         self.brisk = gone > 0.02;
+        if !self.ear.asked.is_empty() {
+            self.wait_no_longer();
+        }
         if self.out_looking.as_ref().is_some_and(|h| self.brisk || h.is_finished()) {
             if let Some(Ok((ti, c))) = self.out_looking.take().map(|h| h.join()) {
                 self.looked(ti, c);
@@ -658,6 +695,12 @@ impl Society {
         }
         self.carters();
         self.roll_on();
+        self.postman();
+    }
+
+    /// The council of a place is to sit next.
+    pub(super) fn recall_moot(&mut self, ti: u16) {
+        self.moot.push_front(ti);
     }
 
     /// Look in on them again at such a time.
@@ -716,7 +759,7 @@ impl Society {
         Moment {
             hour: self.clock.hour(),
             weekday: self.clock.weekday(),
-            rain: self.rain,
+            rain: self.rain.max(self.choke * 0.9),
             cold: self.cold,
             dark: self.clock.is_night(),
             sweetheart: dear,
@@ -765,11 +808,22 @@ impl Society {
             self.set(id, e);
             return;
         }
+        if self.time_to_go(id) {
+            if let Some(e) = self.arrange(id, Goal::Work, "it is nearly time") {
+                self.set(id, e);
+                return;
+            }
+        }
         let ph = self.people[i].pheno();
         let m = self.moment(id);
         let net = &self.nets[(self.people[i].culture as usize).min(9)];
         let t = net.think(senses(&self.people[i], &ph, &self.clock, &m));
-        let list = weigh(&self.people[i], &ph, &self.clock, &m, &t);
+        let mut list = weigh(&self.people[i], &ph, &self.clock, &m, &t);
+        if self.ear.bent.contains_key(&id) {
+            // somebody has had words with them, or they with themselves
+            list.iter_mut().for_each(|g| g.1 += self.bend(id, g.0));
+            list.sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
         let before = wellbeing(&self.people[i].need, &self.people[i].mood);
         self.thoughts[i] = Some(Box::new((t, before)));
         for (g, _, why) in list.iter().take(9) {
@@ -1007,7 +1061,12 @@ impl Society {
         if vain {
             span = 0.06;
         }
-        let until = if g == Goal::Work || g == Goal::Learn || g == Goal::Sleep { (now + span as f64 * HOUR).max(arrive + 20.0) } else { arrive + span as f64 * HOUR };
+        let until = match g {
+            Goal::Work | Goal::Learn | Goal::Sleep => (now + span as f64 * HOUR).max(arrive + 20.0),
+            Goal::Trade | Goal::Heal | Goal::Hide | Goal::Report => arrive + span as f64 * HOUR,
+            // whoever has a door to open keeps an eye on the clock
+            _ => self.by_the_clock(id, to, arrive, arrive + span as f64 * HOUR),
+        };
         Some(Errand { goal: g, lot, spot, with, set_out: now, arrive, until, from: at, to, why: why.to_string(), task: 0, haste: false })
     }
 
@@ -1265,6 +1324,9 @@ impl Society {
                 let skill = self.people[i].skill(role.skill());
                 let mut f = Firm { stock: Bag::sized(8), ..Default::default() };
                 let _ = labour(role, 0, skill, hours, season, &mut f, &mut self.towns[town as usize].market, &mut self.rng);
+                if role == Role::Hunter {
+                    self.bagged(town, hours, skill, &mut f);
+                }
                 let p = &mut self.people[i];
                 p.coins += f.coins;
                 for s in f.stock.slots.into_iter().flatten() {
@@ -1382,6 +1444,22 @@ impl Society {
         }
     }
 
+    /// What a hunter brings home was running about in that valley this morning, and is not there now.
+    fn bagged(&mut self, town: u16, hours: f32, skill: f32, f: &mut Firm) {
+        let land = self.land.clone();
+        let Some(home) = land.history.places.get(town as usize) else { return };
+        let a = self.rng.range(0.0, std::f32::consts::TAU);
+        let (x, z) = (home.x as f32 + a.cos() * 420.0, home.z as f32 + a.sin() * 420.0);
+        if !self.rng.chance(hours * (0.05 + 0.10 * skill)) {
+            return;
+        }
+        if let Some(k) = self.wild.hunt(&land.map, x, z, super::beast::nature::MIDDLING | super::beast::nature::LARGE, &mut self.rng) {
+            for (i, n) in super::beast::kind(k).drops {
+                let _ = f.stock.add(Stack::new(*i, *n as u16));
+            }
+        }
+    }
+
     fn toil(&mut self, id: Id, e: &Errand, hours: f32) {
         let i = id as usize;
         let (role, town) = (self.people[i].role, self.people[i].town);
@@ -1394,6 +1472,12 @@ impl Society {
         let brisk = self.lots.get(&l).map(|f| f.trade).map_or(0.0, |a| self.passing(a, hours));
         if let Some(f) = self.lots.get_mut(&l) {
             labour(role, bench, skill, hours, season, f, &mut self.towns[town as usize].market, &mut self.rng);
+            if trade::civic(f.trade) {
+                // (what the town keeps, the town pays for: whatever its workshops use up as well)
+                let n = std::mem::take(&mut f.paid).min(self.towns[town as usize].treasury.max(0.0));
+                self.towns[town as usize].treasury -= n;
+                f.coins += n;
+            }
             f.coins += brisk;
             f.took += brisk;
             let own = f.owner == id;
@@ -1518,12 +1602,20 @@ impl Society {
         self.people[i].practise(Skill::Stealth, 1.0);
         self.people[i].mood.shame = (self.people[i].mood.shame + 0.2).min(1.0);
         if seen {
+            self.slighted(id, 0, "has been seen with a hand in somebody else's till");
             let there: Vec<Id> = self.present(l).filter(|x| *x != id).take(6).collect();
             let at = e.to;
             self.deed(Deed::Stole, id, owner, l.0, None, String::new());
             self.wrong(Deed::Stole, id, owner, -0.45, at, &there);
         } else if owner != 0 {
             let now = self.clock.t;
+            if owner != id {
+                // nobody saw. But they know it themselves
+                self.guilt.push(super::post::Guilt { who: id, to: owner, when: now, act: Deed::Stole, what: "it was I who took the money out of your till, and what was on the shelf beside it".into() });
+                let k = self.guilt.len().saturating_sub(240);
+                self.guilt.drain(..k);
+                self.minded.push_back(id);
+            }
             self.people[owner as usize].remember(Memory { when: now, act: Deed::Stole, by: 0, to: owner, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: "whoever it was knew the locks".into() });
         }
     }
@@ -1760,6 +1852,9 @@ impl Society {
                 let t = p.tie_mut(j, now);
                 t.like = (t.like - 0.12).max(-1.0);
                 p.remember(Memory { when: now, act: Deed::Insult, by: j, to: i, place: town, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
+                let n = self.name(j);
+                self.slighted(i, j, &format!("has had words with {n}, in front of people"));
+                self.minded.push_back(i);
             }
         }
     }
@@ -1815,6 +1910,7 @@ impl Society {
                 p.mood.fear = (p.mood.fear + 0.35 * m.sure).min(1.0);
                 p.need.safety = (p.need.safety - 0.15 * m.sure).max(0.0);
             }
+            Deed::Beast => p.mood.fear = (p.mood.fear + if m.to != 0 { 0.18 } else { 0.08 } * m.sure).min(1.0),
             Deed::Died | Deed::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
             Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
             _ => {}
@@ -1873,6 +1969,8 @@ impl Society {
             Deed::Killed if m.by == 0 => format!("{b} was killed in {place}"),
             Deed::Vanished => format!("{b} went out one night near {place} and has not been seen since"),
             Deed::Machine => format!("the machines came to {place} and took {b}"),
+            Deed::Beast if m.to == 0 => format!("there is {} about near {place}", super::item::some(1, &m.note)),
+            Deed::Beast => format!("{b} was set upon by {} near {place}", super::item::some(1, &m.note)),
             Deed::Stole => format!("{a} was caught stealing from {b} in {place}"),
             Deed::Found => format!("{a} found {}", m.note),
             Deed::Arrested => format!("{b} was arrested in {place}"),
@@ -2009,6 +2107,8 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        let land = self.land.clone();
+        self.wild.pass(&land.map, &self.clock);
         self.carts_home();
         self.keep_shop();
         self.share_out();
@@ -2204,6 +2304,13 @@ impl Society {
                 }
             }
         }
+        // somebody will write to those who grieve
+        let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.people[*w as usize].alive() && self.people[*w as usize].mood.grief > 0.4).take(2).collect();
+        for w in left {
+            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.people[t.who as usize].alive()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
+                self.minded.push_back(f);
+            }
+        }
         // what they leave behind goes to whoever is left
         let heirs: Vec<Id> = std::iter::once(partner).chain(kids).filter(|h| *h > 1 && self.people[*h as usize].alive()).collect();
         if let Some(h) = heirs.first().copied() {
@@ -2397,6 +2504,10 @@ impl Society {
             return;
         }
         let from = self.p(id).town;
+        // (and somebody will put up a bill with their name on it)
+        if let Some(w) = self.p(id).ties.iter().filter(|t| t.who > 1 && !matches!(t.kin, Kin::None | Kin::Colleague | Kin::Boss | Kin::Rival | Kin::Ex) && self.p(t.who).alive()).map(|t| t.who).next() {
+            self.minded.push_back(w);
+        }
         if seen {
             self.deed(Deed::Machine, 0, id, from, None, "it knew my weight".into());
         } else {
@@ -2523,13 +2634,44 @@ pub mod tests {
     use crate::civ::history::{History, NOW};
     use crate::world::map::Map;
 
+    /// A world on its first morning. It is made once for each seed; everybody who asks gets one of their own.
     pub fn world(seed: u64) -> Society {
-        let m = Arc::new(Map::generate(seed));
-        let h = History::write(&m);
-        let land = Arc::new(Land::settle(m, h, &|_, _| {}));
+        type Made = Arc<(Land, Vec<Person>, Lots)>;
+        static MADE: parking_lot::Mutex<Vec<(u64, Made)>> = parking_lot::Mutex::new(vec![]);
         let clock = Clock::new(NOW, 4);
-        let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
-        Society::new(land, clock, people, lots, seed)
+        let made = {
+            // (whoever comes first makes it, and the others wait)
+            let mut all = MADE.lock();
+            match all.iter().find(|m| m.0 == seed) {
+                Some(m) => m.1.clone(),
+                None => {
+                    let m = Arc::new(Map::generate(seed));
+                    let h = History::write(&m);
+                    let land = Land::settle(m, h, &|_, _| {});
+                    let (people, lots) = folk::populate(&land, &clock, seed, &|_, _| {});
+                    let made = Arc::new((land, people, lots));
+                    all.push((seed, made.clone()));
+                    made
+                }
+            }
+        };
+        Society::new(Arc::new(made.0.twin()), clock, made.1.clone(), made.2.clone(), seed)
+    }
+
+    /// One's own world is one's own: what somebody does to theirs is not seen in another.
+    #[test]
+    fn a_world_each() {
+        let (a, b) = (world(5), world(5));
+        let ti = 0;
+        let n = b.land.towns[ti].lots.len();
+        let was = b.land.towns[ti].tile.at(5);
+        a.land.gone.lock().insert((0, 0));
+        a.land.towns[ti].tile.set(5, was ^ 1);
+        assert!(!b.land.gone.lock().contains(&(0, 0)) && b.land.towns[ti].tile.at(5) == was && a.land.towns[ti].tile.at(5) != was);
+        assert_eq!((a.people.len(), a.lots.len(), a.land.roads.count()), (b.people.len(), b.lots.len(), b.land.roads.count()));
+        assert_eq!(n, b.land.towns[ti].lots.len());
+        let here = |s: &Society| s.people.iter().skip(2).take(400).map(|p| (p.name(), p.home.map(|h| (h.town, h.lot)), p.coins.to_bits())).collect::<Vec<_>>();
+        assert_eq!(here(&a), here(&b), "the same morning twice");
     }
 
     #[test]

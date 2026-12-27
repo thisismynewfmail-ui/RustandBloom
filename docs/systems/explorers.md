@@ -32,6 +32,9 @@ as many trips as there is something left; `Call`, on a people nobody here had me
 cold look; `Raid`, if the place is hard, hungry or angry enough; or a founding party. The council would sooner build a mine if there is iron to mine,
 on the side of town where it is.
 
+**The notebook** goes home with whoever wrote it, is copied and sold, and can be read; if they do not come home it lies where they lie
+([whatever is written](written-things.md)).
+
 **Paths.** Every party wears the ground a little (`wear_path`). Where enough have gone, the next road is dug.
 
 **Seen and unseen.** Out of sight a party is one line in `Society::treks`, moved by the hour. Come near it and they are people on a road
@@ -42,7 +45,7 @@ with an errand like any other (`Stage`), and when one leaves them they go on fro
 * **Something to find:** an arm in `spy` for what is in the ground, or in `look_over` for what stands on it, with a `Sort` at the end of the
   list if none fits, and what `ventures` should do about it.
 * **Something to weigh:** a number at the end of what `onward` collects, and its weight in `wise`.
-* **A line for the notebook:** in `note`'s callers. It is their voice: short, dry, and true.
+* **A line for the notebook:** in `life/inkwell.rs` (`NIGHT`, `MET`, `SEEN`), or in `note`'s callers. It is their voice: short, dry, and true.
 
 ## Do not
 

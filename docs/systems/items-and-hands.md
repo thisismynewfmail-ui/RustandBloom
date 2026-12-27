@@ -20,6 +20,13 @@ and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in
 use what is in the hand on what is under the crosshair. What furniture and goods are for, with a verb or in the hand, is
 `life/handle.rs`: [props](props.md).
 
+## Making
+
+`RECIPES` in `life/item.rs`: a bench (or nought for one's own lap), what it takes, what it makes. Boards are boards: whatever
+asks for oak takes any of them (`will_do`, `Bag::enough`, `Bag::spend`), or nobody could make a workbench where only redwoods
+grow. In one's lap nothing but what lies there says what is meant: no two recipes there may ask for just the same, and of
+two that both fit the larger is meant. A test holds that, and that every log can be split into something to build with.
+
 ## Adding to it
 
 * **An item, a recipe, a gift for new players:** the recipes in [EXTENDING](../EXTENDING.md).

@@ -314,6 +314,37 @@ impl Society {
         let q = self.p(id);
         q.alive() && q.role != Role::Stock && q.follows == 0 && q.plight.as_ref().is_none_or(|p| p.sure < 0.5) && q.body.ill < 0.6 && self.trek_of(id).is_none()
     }
+    /// When somebody whom a place cannot open without has next to be there: in the morning, or after the dinner hour.
+    pub fn due(&self, id: Id) -> Option<f64> {
+        let q = self.p(id);
+        let (r, w, t) = (q.rota?, q.post?, self.clock.t);
+        if w.town != q.town || r.to - r.from > 23.0 {
+            return None;
+        }
+        let day = (t / DAY).floor();
+        let noon = (r.noon.1 > r.noon.0).then_some(r.noon.1);
+        (0..2)
+            .flat_map(|d| [Some(r.from), noon].into_iter().flatten().map(move |h| (day + d as f64, h)))
+            .filter(|(d, _)| !super::mind::day_off(q, (*d as i64).rem_euclid(7) as usize))
+            .map(|(d, h)| d * DAY + h as f64 * HOUR)
+            .find(|x| *x > t)
+            .filter(|x| !(super::nights::spared(q.role) && self.feast_at(q.town, *x).is_some()))
+    }
+    /// The latest they can leave a place and be at their own door in time. The careless cut it fine.
+    fn leave_by(&self, id: Id, there: [f32; 3]) -> Option<f64> {
+        let (due, w, q) = (self.due(id)?, self.p(id).post?, self.p(id));
+        let slack = if q.has_tag("careless") { 16.0 } else if q.has_tag("diligent") { -8.0 } else { 0.0 };
+        Some(due - self.walk(there, self.entry((w.town, w.lot))) + slack)
+    }
+    /// Until when they can go on with something at such a place, if they have to be at work after it.
+    pub(super) fn by_the_clock(&self, id: Id, there: [f32; 3], arrive: f64, until: f64) -> f64 {
+        self.leave_by(id, there).map_or(until, |t| until.min(t.max(arrive + 4.0)))
+    }
+    /// Is it time to put everything down and go? (Not with a house on fire, or for somebody who has to be excused.)
+    pub(super) fn time_to_go(&self, id: Id) -> bool {
+        let q = self.p(id);
+        self.leave_by(id, q.at).is_some_and(|t| self.clock.t >= t - 2.0) && self.able(id) && self.towns[q.town as usize].alarm < 0.3 && [q.need.food, q.need.water, q.need.relief, q.need.sleep].iter().all(|n| *n > 0.13) && q.mood.grief < 0.6
+    }
     /// Does it keep open house at such a time? What is so, and not what anybody thinks. A shop whose keeper has been
     /// carried off stays shut, whatever its board says.
     pub fn keeps_open(&self, l: Place, t: f64) -> bool {

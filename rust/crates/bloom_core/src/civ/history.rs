@@ -101,9 +101,9 @@ pub struct History {
     /// what has happened since the story began
     #[serde(default)]
     pub since: Grow<Event>,
-    /// what a language model has added to it, if one was asked
+    /// what is told of it: by `annals`, or by a language model if one was asked
     #[serde(default)]
-    pub lore: crate::llm::lore::Lore,
+    pub lore: super::annals::Lore,
 }
 
 /// How much a people likes the look of a piece of land.
@@ -246,6 +246,7 @@ impl History {
         }
         h.settle_accounts(map, &mut r);
         h.events.sort_by_key(|e| e.year);
+        super::annals::reckon(&mut h, map);
         h
     }
 

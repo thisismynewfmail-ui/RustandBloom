@@ -90,6 +90,8 @@ struct Books {
     #[serde(default)]
     culled: Vec<((u16, u16), u8)>,
     #[serde(default)]
+    wild: crate::life::beast::Wild,
+    #[serde(default)]
     ropes: Vec<Rope>,
     #[serde(default)]
     bonds: Vec<(Id, Bound)>,
@@ -121,7 +123,7 @@ struct Books {
     messages: Vec<crate::llm::tools::Message>,
     /// what a language model has written for books and letters
     #[serde(default)]
-    library: crate::llm::brain::Library,
+    library: crate::llm::quill::Library,
     #[serde(default)]
     leashes: Vec<crate::life::leash::Leash>,
     #[serde(default)]
@@ -185,6 +187,9 @@ struct Books {
     /// everything with wheels, and the boats
     #[serde(default)]
     fleet: crate::life::drive::Ledger,
+    /// letters, bills, notebooks, and what the player has learned from them
+    #[serde(default)]
+    desk: crate::life::post::Satchel,
     /// doors that somebody forgot to lock
     #[serde(default)]
     ajar: Vec<(u16, u16)>,
@@ -261,7 +266,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         .values()
         .filter_map(|c| {
             let c = c.read();
-            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().chain(&c.wheels).map(|q| q.at_rest()).collect() })
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().filter(|q| !crate::life::papers::hung(q.id)).chain(&c.wheels).map(|q| q.at_rest()).collect() })
         })
         .collect();
     let mut people = s.people.clone();
@@ -311,6 +316,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             cells: st.cells.iter().copied().collect(),
             next_beast: st.next_beast,
             culled: s.culled.iter().map(|(k, v)| (*k, *v)).collect(),
+            wild: s.wild.clone(),
             ropes: st.ropes.clone(),
             bonds: st.live.iter().flatten().filter(|a| !matches!(a.bound, Bound::Free | Bound::Led)).map(|a| (a.id, a.bound)).chain(st.bonds.iter().map(|(k, v)| (*k, *v))).collect(),
             premises: s.premises.clone(),
@@ -327,6 +333,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             next_offer: st.next_offer,
             messages: st.messages.iter().rev().take(300).rev().cloned().collect(),
             library: st.brain.library.clone(),
+            desk: crate::life::post::Satchel { taken: st.taken.iter().copied().collect(), ..s.satchel() },
             leashes: st.leashes.clone(),
             canister: st.canister.clone(),
             creative: st.creative,
@@ -465,7 +472,9 @@ impl Keeper {
     /// The land, with its towns as they were when this world began. A world put away before
     /// they were kept is laid out afresh, by the same planner that made it.
     pub fn land(&self, map: Arc<Map>, say: &(dyn Fn(&str, f32) + Sync)) -> Result<Land, String> {
-        let h = self.history()?;
+        let mut h = self.history()?;
+        // (a world put away before its places had anything to tell)
+        crate::civ::annals::reckon(&mut h, &map);
         match fs::read(self.dir.join("towns.lz4")) {
             Ok(b) => {
                 let (towns, roads) = atlas::read(&b)?;
@@ -587,6 +596,7 @@ impl Keeper {
         }
         (soc.owed, soc.owed_t) = (b.owed, b.owed_t);
         soc.culled = b.culled.into_iter().collect();
+        soc.wild = b.wild;
         soc.strains = b.strains;
         (soc.premises, soc.next_room, soc.fresh) = (b.premises, b.next_room, b.fresh);
         (soc.notices, soc.next_notice, soc.kills) = (b.notices, b.next_notice, b.kills.into_iter().collect());
@@ -630,7 +640,9 @@ impl Keeper {
         st.ropes = b.ropes;
         st.bonds = b.bonds.into_iter().collect();
         (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
-        st.brain.library = b.library;
+        st.brain.library = b.library.grown();
+        st.taken = b.desk.taken.iter().copied().collect();
+        st.soc.unpack(b.desk);
         st.pitched = b.pitched.into_iter().collect();
         st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);
@@ -710,6 +722,15 @@ mod tests {
         st.soc.fleet.scrap(lost);
         let boat = crate::world::props::Prop { id: 0x8000_0005, kind: crate::world::props::p::BOAT, pos: [100.5, 71.0, -90.5], yaw: 0.5, culture: 7, tier: 1, seed: 9, fill: 0.0, owner: 0 };
         st.store.col(3, -4).expect("there").write().props.push(boat.clone());
+        // a letter in the post, a page that has been read, something on somebody's conscience, and a bill that only hangs there for now
+        let letter = st.soc.take_up_pen(4000, crate::life::pen::Why::Chat, crate::life::pen::Matter { to: PLAYER, ..Default::default() }, crate::life::post::Spot::Waiting(town), None);
+        st.brain.library.keep((77, crate::world::props::p::BOOK), crate::life::pen::Page { title: "Kept".into(), text: "And found again.".into(), ..Default::default() });
+        st.brain.library.read.insert((77, crate::world::props::p::BOOK));
+        st.soc.guilt.push(crate::life::post::Guilt { who: 4000, to: 9001, when: st.soc.clock.t, act: crate::life::person::Deed::Stole, what: "it was I".into() });
+        (st.soc.clues, st.soc.truths, st.soc.dug) = (vec![3, 5], vec![5], vec![5]);
+        let bill = 0x7A00_0002;
+        assert!(crate::life::papers::hung(bill));
+        st.store.col(3, -4).expect("there").write().props.push(crate::world::props::Prop { id: bill, kind: crate::world::props::p::BILL, pos: [101.5, 71.0, -91.5], yaw: 0.0, culture: 1, tier: 1, seed: 9, fill: 1.0, owner: 0 });
         let fleet = (st.soc.fleet.all.len(), st.soc.fleet.trips.len());
         assert!(fleet.0 > 500 && fleet.1 > 0);
         let t = std::time::Instant::now();
@@ -754,6 +775,10 @@ mod tests {
         }
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
+        assert_eq!((s2.soc.leaf(letter), s2.soc.next_leaf), (st.soc.leaf(letter), st.soc.next_leaf), "the letter is still waiting");
+        assert_eq!((&s2.soc.guilt, &s2.soc.clues, &s2.soc.truths, &s2.soc.dug), (&st.soc.guilt, &st.soc.clues, &st.soc.truths, &st.soc.dug));
+        assert!(s2.brain.library.get((77, crate::world::props::p::BOOK)).is_some_and(|g| g.text == "And found again.") && s2.brain.library.read.len() == 1);
+        assert!(s2.store.cols.read().values().all(|c| c.read().props.iter().all(|q| q.id != bill)), "and nobody has built the bill into the ground");
         assert_eq!(s2.herd.iter().map(|c| (c.id, c.owner)).collect::<Vec<_>>(), [(cow, PLAYER)], "the cow is kept, the machine is not");
         assert_eq!(s2.herd[0].genes, st.herd[0].genes);
         assert!(s2.ropes.len() == 1 && s2.ropes[0].chain);

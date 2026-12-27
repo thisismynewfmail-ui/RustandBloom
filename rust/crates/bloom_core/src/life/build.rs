@@ -614,6 +614,7 @@ impl Stage {
         self.survey_ground();
         self.catch_up_land();
         self.make_camp(dt);
+        self.put_up_papers(dt);
         self.call_t -= dt;
         if self.call_t <= 0.0 {
             self.call_t = 6.0;

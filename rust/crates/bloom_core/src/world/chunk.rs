@@ -134,8 +134,18 @@ impl Column {
                             }
                         }
                     }
-                    if dims(self.get(x, y, z)) > 0 {
+                    let v = self.get(x, y, z);
+                    if dims(v) > 0 {
                         break;
+                    }
+                    // a slab or a stair has its own cell open to the sky, and nothing below it
+                    match if v == AIR { 0 } else { closes(v) } {
+                        c if c & 16 != 0 => break,
+                        c if c & 32 != 0 => {
+                            y -= 1;
+                            break;
+                        }
+                        _ => {}
                     }
                     y -= 1;
                 }

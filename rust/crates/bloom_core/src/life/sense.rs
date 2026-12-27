@@ -123,13 +123,15 @@ impl Stage {
             let ahead = yaw_of(look);
             let store = self.store.clone();
             let mut r = Reader::new(&store);
-            let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id).copied().collect();
+            // (of animals only a few at a glance: there are a great many of them, and most are sheep)
+            let turn = tick / 5 + a.id;
+            let v: Vec<Shade> = self.near(a.pos, 34.0).filter(|s| s.id != a.id && (s.kind != Being::Beast || (turn + s.id) % 4 == 0)).copied().collect();
             for s in v {
                 let c = self.clarity(&mut r, eye, look, &s) * by_eyes(eyes, wrap(yaw_of(s.eye - eye) - ahead));
                 if c <= 0.02 {
                     continue;
                 }
-                let gain = c * 0.25 * 3.2;
+                let gain = c * 0.25 * 3.2 * if s.kind == Being::Beast { 3.0 } else { 1.0 };
                 let fresh = match a.seen.iter_mut().find(|q| q.id == s.id) {
                     Some(q) => {
                         let was = q.sure;
@@ -400,7 +402,10 @@ impl Stage {
                 a.react = if brave > 0.7 && role.armed() { React::Fight { foe: s.id, t: 0.0 } } else { React::Flee { from: s.pos, t: 14.0 } };
                 return;
             }
-            Being::Beast => return,
+            Being::Beast => {
+                self.meet_beast(a, s, brave);
+                return;
+            }
             _ => {}
         }
         if s.down {

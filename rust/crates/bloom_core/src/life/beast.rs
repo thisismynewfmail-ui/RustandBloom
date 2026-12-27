@@ -1,5 +1,9 @@
 //! Whatever moves and is not a person: wild things, livestock, pets, and the machines
 //! that keep the rest of us.
+//!
+//! This is the table of kinds, one creature, and what people have to do with it. What each kind is like is in
+//! `nature`, who lives where in `web`; `lay` is the land as they see it, `wits` what they notice and want,
+//! `ways` how they get about. What they look like is `world/fauna.rs`.
 
 use super::item::*;
 use super::live::*;
@@ -12,11 +16,20 @@ use crate::genome::{Coat, Genome, Population, BEAST};
 use crate::rng::{hash, hash01, Rng};
 use crate::time::DAY;
 use crate::world::chunk::Reader;
-use crate::world::map::Biome;
 use crate::world::props::p;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+mod folk;
+pub mod lay;
+pub mod nature;
+mod ways;
+pub mod web;
+mod wits;
+pub use lay::Lay;
+pub use nature::nature;
+pub use web::Wild;
 
 /// Numbers from here up belong to animals and machines, never to people.
 pub const BEAST0: Id = 1 << 24;
@@ -62,16 +75,16 @@ macro_rules! kinds {
     };
 }
 kinds! {
-    DEER "deer" [0.55 1.45 1.40] 60.0 1.1 8.2 0.02 (2 6) Grass 4.0 1.2 [(g(p::MEAT), 4), (HIDE, 2), (BONE, 2)] "" 0.0 false;
+    DEER "deer" [0.55 1.45 1.40] 60.0 1.1 8.2 0.02 (2 6) Grass 4.0 1.2 [(g(p::MEAT), 4), (HIDE, 2), (BONE, 2)] "deer" 0.0 false;
     BOAR "boar" [0.55 0.85 1.15] 80.0 1.0 6.4 0.45 (1 4) Any 16.0 1.2 [(g(p::MEAT), 4), (HIDE, 1), (BONE, 1)] "grunt" 0.0 false;
-    RABBIT "rabbit" [0.22 0.30 0.36] 8.0 0.9 7.0 0.0 (1 4) Grass 0.0 0.4 [(g(p::MEAT), 1), (HIDE, 1)] "" 0.0 false;
+    RABBIT "rabbit" [0.22 0.30 0.36] 8.0 0.9 7.0 0.0 (1 4) Grass 0.0 0.4 [(g(p::MEAT), 1), (HIDE, 1)] "thump" 0.0 false;
     FOX "fox" [0.30 0.50 0.75] 22.0 1.2 7.2 0.10 (1 2) Meat 7.0 0.9 [(HIDE, 1), (BONE, 1)] "yip" 0.0 false;
     WOLF "wolf" [0.42 0.85 1.20] 55.0 1.4 8.4 0.80 (2 5) Meat 18.0 1.3 [(HIDE, 1), (BONE, 2)] "howl" 0.0 false;
     BEAR "bear" [0.95 1.25 1.75] 190.0 1.0 7.0 0.70 (1 1) Any 38.0 1.7 [(g(p::MEAT), 7), (HIDE, 3), (BONE, 3)] "roar" 0.0 false;
     GOAT "goat" [0.42 0.85 0.95] 40.0 1.0 5.6 0.15 (2 5) Grass 7.0 1.0 [(g(p::MEAT), 2), (HIDE, 1), (WOOL, 1)] "bleat" 0.0 false;
-    SHEEP "sheep" [0.60 0.95 1.05] 36.0 0.7 4.6 0.0 (3 7) Grass 0.0 0.8 [(g(p::MEAT), 2), (WOOL, 3)] "bleat" 0.0 false;
+    SHEEP "sheep" [0.60 0.95 1.05] 36.0 0.7 4.6 0.0 (3 7) Grass 0.0 0.8 [(g(p::MEAT), 2), (WOOL, 3)] "baa" 0.0 false;
     COW "cow" [0.80 1.45 1.90] 120.0 0.7 4.8 0.05 (2 5) Grass 9.0 1.3 [(g(p::MEAT), 7), (HIDE, 3)] "moo" 0.0 false;
-    PIG "pig" [0.55 0.75 1.15] 60.0 0.8 4.4 0.05 (2 5) Any 4.0 0.9 [(g(p::MEAT), 5), (HIDE, 1)] "grunt" 0.0 false;
+    PIG "pig" [0.55 0.75 1.15] 60.0 0.8 4.4 0.05 (2 5) Any 4.0 0.9 [(g(p::MEAT), 5), (HIDE, 1)] "oink" 0.0 false;
     HEN "hen" [0.24 0.42 0.34] 6.0 0.7 3.4 0.0 (3 8) Any 0.0 0.4 [(g(p::MEAT), 1), (FEATHER, 2)] "cluck" 0.0 false;
     HORSE "horse" [0.60 1.75 1.95] 110.0 1.4 10.5 0.05 (1 3) Grass 14.0 1.4 [(g(p::MEAT), 5), (HIDE, 3)] "neigh" 0.0 false;
     DOG "dog" [0.32 0.62 0.85] 34.0 1.5 7.0 0.35 (1 1) Any 10.0 1.0 [(BONE, 1)] "bark" 0.0 false;
@@ -81,6 +94,88 @@ kinds! {
     HOUND "thresher" [0.70 1.10 1.70] 130.0 1.6 7.6 1.0 (1 3) Count 24.0 1.5 [(SCRAP, 4), (GEAR, 2), (SPRING, 2), (MARROW, 1)] "servo" 0.0 true;
     COUNTER "counter" [0.60 0.60 0.60] 40.0 1.6 4.2 0.3 (1 1) Count 0.0 0.5 [(CELL, 1), (BOARD, 1), (NERVE, 1)] "servo" 6.5 true;
     SUTURE "suture" [1.10 1.35 1.10] 160.0 1.1 4.6 0.9 (1 2) Count 20.0 1.9 [(SCRAP, 4), (SPRING, 4), (MARROW, 2)] "servo" 0.0 true;
+    // ---- (from here on whoever was let into the country later. Saved herds go by number: add at the end)
+    HARE "hare" [0.20 0.44 0.48] 10.0 1.0 12.0 0.0 (1 2) Grass 0.0 0.4 [(g(p::MEAT), 1), (PELT, 1)] "hare" 0.0 false;
+    SQUIRREL "squirrel" [0.10 0.20 0.24] 4.0 0.9 4.6 0.0 (1 2) Any 0.0 0.3 [(PELT, 1)] "chitter" 0.0 false;
+    MOOSE "moose" [0.70 2.25 2.50] 240.0 1.2 8.4 0.35 (1 2) Grass 36.0 1.8 [(g(p::MEAT), 14), (HIDE, 5), (ANTLER, 2), (TALLOW, 2)] "moose" 0.0 false;
+    ELK "elk" [0.55 1.85 2.10] 150.0 1.2 10.0 0.08 (4 9) Grass 20.0 1.6 [(g(p::MEAT), 9), (HIDE, 3), (ANTLER, 2), (SINEW, 1)] "bugle" 0.0 false;
+    REINDEER "reindeer" [0.48 1.45 1.75] 95.0 1.1 9.4 0.05 (6 13) Grass 10.0 1.3 [(g(p::MEAT), 6), (HIDE, 3), (ANTLER, 1), (SINEW, 1)] "reindeer" 0.0 false;
+    IBEX "ibex" [0.42 1.20 1.30] 70.0 1.0 7.2 0.10 (3 8) Grass 16.0 1.1 [(g(p::MEAT), 4), (HIDE, 1), (HORN, 2)] "ibex" 0.0 false;
+    CHAMOIS "chamois" [0.34 1.00 1.10] 46.0 1.0 8.2 0.02 (3 8) Grass 6.0 0.9 [(g(p::MEAT), 3), (HIDE, 1), (HORN, 1)] "whistle" 0.0 false;
+    BISON "bison" [0.88 1.95 2.60] 330.0 1.0 8.8 0.40 (5 11) Grass 46.0 1.9 [(g(p::MEAT), 16), (HIDE, 6), (HORN, 2), (TALLOW, 3)] "bellow" 0.0 false;
+    TARPAN "wild horse" [0.50 1.60 1.90] 110.0 1.4 11.6 0.05 (4 9) Grass 16.0 1.4 [(g(p::MEAT), 6), (HIDE, 3), (SINEW, 1)] "wildhorse" 0.0 false;
+    GAZELLE "gazelle" [0.28 0.95 1.00] 32.0 1.1 13.0 0.0 (6 13) Grass 3.0 0.8 [(g(p::MEAT), 2), (HIDE, 1), (HORN, 1)] "bleat" 0.0 false;
+    GIRAFFE "giraffe" [0.80 4.90 2.20] 300.0 1.4 9.6 0.10 (2 5) Grass 42.0 2.2 [(g(p::MEAT), 15), (HIDE, 6), (SINEW, 3)] "hum" 0.0 false;
+    ELEPHANT "elephant" [1.45 3.10 3.60] 950.0 1.2 6.8 0.45 (3 7) Grass 90.0 2.8 [(g(p::MEAT), 30), (HIDE, 10), (IVORY, 2), (TALLOW, 4)] "trumpet" 0.0 false;
+    MAMMOTH "mammoth" [1.60 3.50 3.70] 1050.0 1.1 6.4 0.50 (3 6) Grass 95.0 2.9 [(g(p::MEAT), 32), (HIDE, 10), (IVORY, 3), (WOOL, 6)] "mammoth" 0.0 false;
+    ORYX "oryx" [0.44 1.45 1.70] 95.0 1.2 9.6 0.20 (3 8) Grass 30.0 1.6 [(g(p::MEAT), 6), (HIDE, 2), (HORN, 2)] "oryx" 0.0 false;
+    BUFFALO "buffalo" [0.85 1.65 2.50] 300.0 0.9 7.6 0.45 (3 9) Grass 48.0 1.8 [(g(p::MEAT), 14), (HIDE, 6), (HORN, 2), (TALLOW, 2)] "buffalo" 0.0 false;
+    ZEBRA "zebra" [0.48 1.55 1.90] 105.0 1.4 11.4 0.08 (4 9) Grass 18.0 1.4 [(g(p::MEAT), 6), (HIDE, 3)] "bray" 0.0 false;
+    CAMEL "camel" [0.60 2.15 2.30] 170.0 1.2 8.0 0.10 (2 6) Grass 18.0 1.5 [(g(p::MEAT), 9), (HIDE, 4), (WOOL, 2)] "groan_beast" 0.0 false;
+    TAPIR "tapir" [0.50 1.00 1.60] 90.0 0.9 6.6 0.05 (1 2) Grass 9.0 1.0 [(g(p::MEAT), 5), (HIDE, 2)] "tapir" 0.0 false;
+    TORTOISE "tortoise" [0.42 0.40 0.66] 70.0 0.18 0.34 0.0 (1 2) Grass 0.0 0.4 [(g(p::MEAT), 1), (CARAPACE, 1)] "grunt" 0.0 false;
+    MARMOT "marmot" [0.22 0.26 0.50] 12.0 0.7 4.6 0.0 (3 7) Grass 0.0 0.4 [(PELT, 1), (TALLOW, 1)] "whistle" 0.0 false;
+    BEAVER "beaver" [0.32 0.36 0.70] 30.0 0.6 3.2 0.05 (1 3) Grass 7.0 0.6 [(PELT, 1), (MUSK, 1), (g(p::MEAT), 1)] "slap" 0.0 false;
+    LYNX "lynx" [0.26 0.70 0.86] 42.0 1.1 9.6 0.30 (1 1) Meat 16.0 1.1 [(PELT, 1), (CLAW, 1), (BONE, 1)] "yowl" 0.0 false;
+    SNOW_LEOPARD "snow leopard" [0.32 0.70 1.20] 62.0 1.1 10.0 0.45 (1 1) Meat 22.0 1.3 [(PELT, 2), (CLAW, 1), (BONE, 2)] "snowcat" 0.0 false;
+    LEOPARD "leopard" [0.34 0.76 1.26] 68.0 1.1 10.2 0.65 (1 1) Meat 26.0 1.3 [(PELT, 2), (CLAW, 1), (BONE, 2)] "cough" 0.0 false;
+    TIGER "tiger" [0.48 1.05 1.90] 160.0 1.2 10.4 0.85 (1 1) Meat 48.0 1.7 [(PELT, 3), (CLAW, 2), (BONE, 3)] "tiger" 0.0 false;
+    LION "lion" [0.48 1.15 1.80] 150.0 1.2 10.6 0.85 (2 5) Meat 42.0 1.6 [(PELT, 3), (CLAW, 2), (BONE, 3)] "roar_cat" 0.0 false;
+    ICE_BEAR "white bear" [0.90 1.45 2.20] 270.0 1.1 7.8 0.95 (1 1) Meat 50.0 1.9 [(g(p::MEAT), 9), (PELT, 4), (CLAW, 2), (TALLOW, 4)] "whitebear" 0.0 false;
+    HYENA "hyena" [0.38 0.92 1.20] 78.0 1.3 9.8 0.62 (3 6) Meat 24.0 1.3 [(HIDE, 1), (BONE, 2)] "whoop" 0.0 false;
+    JACKAL "jackal" [0.22 0.52 0.76] 22.0 1.3 8.8 0.15 (1 3) Meat 8.0 0.9 [(PELT, 1), (BONE, 1)] "jackal" 0.0 false;
+    BADGER "badger" [0.32 0.38 0.74] 46.0 0.8 5.2 0.42 (1 2) Any 14.0 0.8 [(PELT, 1), (TALLOW, 1)] "snarl" 0.0 false;
+    OTTER "otter" [0.20 0.28 0.76] 20.0 1.0 4.6 0.12 (1 3) Meat 6.0 0.6 [(PELT, 1)] "otter" 0.0 false;
+    WOLVERINE "wolverine" [0.28 0.44 0.82] 54.0 1.0 6.4 0.72 (1 1) Meat 24.0 1.0 [(PELT, 1), (CLAW, 1), (BONE, 1)] "wolverine" 0.0 false;
+    MONITOR "monitor lizard" [0.28 0.34 1.70] 64.0 0.6 5.4 0.45 (1 2) Meat 18.0 1.0 [(SCALY, 1), (VENOM, 1), (g(p::MEAT), 2)] "hiss" 0.0 false;
+    CROCODILE "crocodile" [0.60 0.55 3.40] 230.0 0.6 5.6 0.90 (1 3) Meat 62.0 1.9 [(SCALY, 4), (g(p::MEAT), 7), (BONE, 2)] "croc" 0.0 false;
+    VIPER "viper" [0.08 0.08 0.90] 7.0 0.4 1.7 0.30 (1 1) Meat 5.0 0.8 [(VENOM, 1), (SCALY, 1)] "viper" 0.0 false;
+    HERON "heron" [0.26 1.00 0.80] 14.0 0.7 9.0 0.0 (1 2) Meat 4.0 0.8 [(FEATHER, 4), (g(p::MEAT), 1)] "croak" 7.0 false;
+    CRANE "crane" [0.28 1.35 0.95] 20.0 0.9 11.0 0.02 (2 8) Any 5.0 0.8 [(FEATHER, 5), (g(p::MEAT), 2)] "crane" 9.0 false;
+    FLAMINGO "flamingo" [0.24 1.30 0.80] 14.0 0.6 10.0 0.0 (7 14) Any 0.0 0.5 [(FEATHER, 5), (g(p::MEAT), 1)] "flamingo" 8.0 false;
+    DUCK "duck" [0.22 0.34 0.44] 8.0 0.5 12.0 0.0 (3 9) Any 0.0 0.3 [(FEATHER, 3), (g(p::MEAT), 1)] "quack" 7.0 false;
+    GOOSE "goose" [0.28 0.74 0.70] 16.0 0.7 13.0 0.10 (5 12) Grass 3.0 0.5 [(FEATHER, 5), (g(p::MEAT), 2), (TALLOW, 1)] "honk" 14.0 false;
+    GULL "gull" [0.18 0.34 0.42] 7.0 0.7 11.0 0.02 (3 9) Any 1.0 0.3 [(FEATHER, 2)] "gull" 9.0 false;
+    EAGLE "eagle" [0.24 0.80 0.80] 24.0 0.6 15.0 0.10 (1 2) Meat 9.0 0.7 [(FEATHER, 6), (CLAW, 1)] "eagle" 26.0 false;
+    VULTURE "vulture" [0.30 0.85 0.90] 26.0 0.6 12.0 0.05 (2 6) Meat 5.0 0.7 [(FEATHER, 5), (BONE, 1)] "vulture" 30.0 false;
+    OWL "owl" [0.24 0.52 0.40] 12.0 0.4 9.0 0.05 (1 1) Meat 4.0 0.5 [(FEATHER, 3)] "owl" 6.0 false;
+    GROUSE "grouse" [0.22 0.38 0.46] 8.0 0.8 11.0 0.0 (2 6) Any 0.0 0.3 [(FEATHER, 3), (g(p::MEAT), 1)] "grouse" 2.6 false;
+    STARLING "starlings" [0.90 0.50 0.90] 14.0 0.6 12.0 0.0 (4 8) Any 0.0 0.3 [(FEATHER, 2)] "chatter" 11.0 false;
+    FINCH "finches" [0.80 0.40 0.80] 9.0 0.6 8.0 0.0 (1 3) Any 0.0 0.3 [(FEATHER, 1)] "bird" 5.0 false;
+    BAT "bats" [0.90 0.50 0.90] 10.0 0.5 9.0 0.0 (1 3) Meat 0.0 0.3 [(GUANO, 1)] "bat" 5.0 false;
+    TROUT "trout" [0.10 0.16 0.50] 6.0 0.5 5.0 0.0 (2 5) Meat 0.0 0.3 [(g(p::FISH), 1)] "plop" 0.0 false;
+    PIKE "pike" [0.14 0.20 0.95] 14.0 0.4 7.0 0.0 (1 1) Meat 4.0 0.4 [(g(p::FISH), 2)] "plop" 0.0 false;
+    CARP "carp" [0.16 0.26 0.60] 12.0 0.35 3.6 0.0 (2 6) Any 0.0 0.3 [(g(p::FISH), 2)] "plop" 0.0 false;
+    EEL "eel" [0.08 0.08 0.90] 9.0 0.4 3.0 0.0 (1 2) Meat 1.0 0.3 [(g(p::FISH), 1), (TALLOW, 1)] "plop" 0.0 false;
+    MINNOW "minnows" [0.80 0.40 0.80] 6.0 0.4 4.0 0.0 (1 3) Any 0.0 0.2 [(g(p::FISH), 1)] "" 0.0 false;
+    MACKEREL "mackerel" [1.60 0.90 1.60] 24.0 0.9 7.0 0.0 (2 5) Any 0.0 0.3 [(g(p::FISH), 3)] "" 0.0 false;
+    SHARK "shark" [0.50 0.60 2.80] 200.0 0.9 8.5 0.85 (1 1) Meat 58.0 1.7 [(g(p::FISH), 9), (SCALY, 3)] "plop" 0.0 false;
+    JELLYFISH "jellyfish" [0.36 0.80 0.36] 5.0 0.12 0.3 0.0 (3 8) Any 6.0 0.5 [(VENOM, 1)] "" 0.0 false;
+    CRAB "crab" [0.34 0.18 0.26] 9.0 0.4 2.4 0.0 (2 6) Any 3.0 0.3 [(g(p::FISH), 1), (CHITIN, 1)] "tick" 0.0 false;
+    FROG "frog" [0.10 0.10 0.13] 2.0 0.4 2.8 0.0 (2 6) Meat 0.0 0.2 [] "frog" 0.0 false;
+    BEES "wild bees" [0.80 0.80 0.80] 8.0 0.6 5.5 0.20 (1 1) Any 5.0 0.8 [(HONEY, 2), (WAX, 1)] "buzz" 1.6 false;
+    BUTTERFLY "butterflies" [0.90 0.60 0.90] 2.0 0.5 2.0 0.0 (1 3) Any 0.0 0.2 [] "" 0.9 false;
+    FIREFLY "fireflies" [1.60 1.00 1.60] 2.0 0.3 1.4 0.0 (2 4) Any 0.0 0.2 [] "" 1.1 false;
+    MOTH "moths" [0.60 0.60 0.60] 2.0 0.4 2.2 0.0 (1 2) Any 0.0 0.2 [] "flutter" 2.2 false;
+    SEAL "seal" [0.50 0.60 1.70] 110.0 0.5 3.4 0.02 (3 9) Meat 9.0 0.9 [(g(p::MEAT), 5), (PELT, 2), (TALLOW, 4)] "seal" 0.0 false;
+    // ---- what has eaten in the bad places for six centuries
+    RASPER "rasper" [0.40 0.80 1.25] 70.0 1.3 9.0 0.90 (3 6) Meat 20.0 1.3 [(HIDE, 1), (SINEW, 2), (BONE, 1)] "rasp" 0.0 false;
+    TICK "calf tick" [0.70 0.55 0.90] 90.0 0.5 3.2 0.90 (1 4) Meat 26.0 1.1 [(CHITIN, 3), (VENOM, 1)] "click_beast" 0.0 false;
+    SEXTON "sexton beetle" [0.40 0.34 0.70] 40.0 0.8 3.4 0.30 (3 8) Meat 10.0 0.7 [(CHITIN, 2)] "click_beast" 0.0 false;
+    LANCET "lancet" [0.40 2.10 1.10] 60.0 0.9 7.0 0.85 (1 2) Meat 40.0 2.2 [(BONE, 3), (SINEW, 2), (IVORY, 1)] "clatter" 0.0 false;
+    TEAR_MOTH "tear moths" [0.90 0.50 0.70] 16.0 0.5 3.4 0.55 (1 3) Any 2.0 0.6 [(CHITIN, 1), (VENOM, 1)] "keen" 2.4 false;
+    SLOUGH_EEL "slough eel" [0.22 0.22 1.90] 60.0 0.7 4.2 0.80 (1 3) Meat 18.0 1.0 [(SINEW, 2), (TALLOW, 1)] "gurgle" 0.0 false;
+    OSSIFRAGE "ossifrage" [0.32 1.05 1.10] 46.0 0.7 14.0 0.50 (1 3) Meat 18.0 1.0 [(FEATHER, 6), (BONE, 4), (CLAW, 1)] "scream_bird" 28.0 false;
+    SOLIFUGE "wind scorpion" [0.60 0.50 1.10] 60.0 1.6 9.4 0.95 (1 2) Meat 28.0 1.2 [(CHITIN, 3), (CLAW, 1)] "stridor" 0.0 false;
+    PITJAW "pit jaw" [0.70 0.45 1.10] 90.0 0.3 1.6 1.00 (1 1) Meat 44.0 1.4 [(CHITIN, 4), (VENOM, 1)] "click_beast" 0.0 false;
+    CRACKER "bone cracker" [0.55 1.25 1.70] 170.0 1.2 8.4 0.90 (1 3) Meat 46.0 1.6 [(HIDE, 3), (BONE, 5), (CLAW, 1)] "whoop" 0.0 false;
+    NAILBACK "nailback" [0.50 0.62 0.85] 80.0 0.7 3.6 0.40 (1 2) Any 22.0 0.9 [(QUILL, 5), (SCRAP, 3), (NAILS, 12)] "rattle_beast" 0.0 false;
+    IRON_SNAIL "iron snail" [0.55 0.80 1.10] 260.0 0.10 0.16 0.0 (1 3) Any 0.0 0.5 [(IRON_PLATE, 3), (CARAPACE, 1)] "grind" 0.0 false;
+    RUST_RAT "rust rat" [0.18 0.24 0.46] 12.0 1.0 6.4 0.62 (4 9) Any 7.0 0.6 [(PELT, 1)] "squeak" 0.0 false;
+    CINDER_ADDER "cinder adder" [0.12 0.12 1.50] 16.0 0.5 2.4 0.55 (1 2) Meat 9.0 1.1 [(VENOM, 2), (SCALY, 1)] "adder" 0.0 false;
+    SALAMANDER "ember salamander" [0.60 0.55 2.40] 150.0 0.5 3.0 0.55 (1 2) Meat 30.0 1.3 [(SCALY, 2), (VENOM, 2), (SULFUR, 2)] "salamander" 0.0 false;
+    VENT_CRAB "vent crab" [0.80 0.45 0.60] 90.0 0.5 2.6 0.35 (2 6) Any 24.0 0.9 [(CHITIN, 4), (g(p::FISH), 3)] "clatter" 0.0 false;
+    CYST_SOW "cyst sow" [0.80 1.15 1.70] 260.0 0.8 6.4 0.85 (1 2) Any 40.0 1.4 [(g(p::MEAT), 5), (TALLOW, 6), (HIDE, 2)] "squeal" 0.0 false;
 }
 pub fn kind(k: u8) -> &'static Kind {
     &KINDS[(k as usize).min(KINDS.len() - 1)]
@@ -101,6 +196,21 @@ pub enum Urge {
     /// sweeping a street with its light
     Scan,
     Dead,
+    // ---- what only the living do
+    Rest,
+    Drink,
+    /// standing with its head up, looking there
+    Alert(Vec3),
+    Stalk(Id),
+    /// at a carcass
+    Feed(Id),
+    /// the young one after its mother
+    Follow(Id),
+    /// two of a kind, and one of them too many
+    Spar(Id),
+    /// round and round on open wings
+    Soar,
+    Perch,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -150,16 +260,85 @@ pub struct Creature {
     /// what it is harnessed to, if anything: it goes where that goes
     #[serde(default, skip_serializing_if = "loose")]
     pub hitch: u32,
+    /// lately drunk, and lately slept, 1 for just now
+    #[serde(default = "whole")]
+    pub water: f32,
+    #[serde(default = "whole")]
+    pub rest: f32,
+    /// of a dead one: how much of it is still there
+    #[serde(default = "whole")]
+    pub left: f32,
+    #[serde(default, skip_serializing_if = "loose")]
+    pub mother: Id,
+    /// a leg it does not put its weight on, from 1
+    #[serde(default)]
+    pub limp: u8,
+    #[serde(default)]
+    pub air: bool,
+    #[serde(default)]
+    pub perch: bool,
+    // ---- of the moment, and not worth writing down
+    #[serde(skip)]
+    pub doing: Doing,
+    /// something else to do for a while, and for how long
+    #[serde(skip)]
+    pub busy: Doing,
+    #[serde(skip)]
+    pub busy_t: f32,
+    /// 0 at ease .. 1 running for its life, and from what
+    #[serde(skip)]
+    pub alarm: f32,
+    #[serde(skip)]
+    pub from: Vec3,
+    /// until it asks itself again what it wants
+    #[serde(skip)]
+    pub seek: f32,
+    /// seconds at its best pace, and until it has its breath back
+    #[serde(skip)]
+    pub chase: f32,
+    #[serde(skip)]
+    pub pant: f32,
+    #[serde(skip)]
+    pub voice: f32,
+    #[serde(skip)]
+    pub mute: f32,
+    /// how deep it stands in water
+    #[serde(skip)]
+    pub depth: f32,
+    /// round what is in the way: by how much, and which way that comes to
+    #[serde(skip)]
+    pub steer: f32,
+    #[serde(skip)]
+    pub way: Vec3,
+    /// how high it flies over whatever is under it
+    #[serde(skip)]
+    pub up: f32,
+    /// its own kind round about: how many, where, going which way, and what share of them on the wing
+    #[serde(skip)]
+    pub kin: f32,
+    #[serde(skip)]
+    pub kin_at: Vec3,
+    #[serde(skip)]
+    pub kin_vel: Vec3,
+    #[serde(skip)]
+    pub kin_up: f32,
+    /// down its hole
+    #[serde(skip)]
+    pub gone: bool,
 }
 fn loose(h: &u32) -> bool {
     *h == 0
+}
+fn whole() -> f32 {
+    1.0
 }
 impl Creature {
     /// Stands in the herd's list while the real one is thinking.
     fn nothing() -> Creature {
         Creature {
             id: 0, kind: 0, pos: Vec3::ZERO, yaw: 0.0, hp: 0.0, urge: Urge::Dead, home: Vec3::ZERO, pack: 0, owner: 0, trust: 0.0, genes: Genome { mat: vec![], pat: vec![], dev: 0, male: false, mt: 0, y: 0 }, born: 0.0, name: String::new(),
-            fed: 0.0, young: None, vel: Vec3::ZERO, coat: None, touch: Touch::default(), t: 0.0, cool: 0.0, stun: 0.0, goal: None, look: Vec3::ZERO, grab: 0, strike: 0.0, pen: 0.0, hitch: 0,
+            fed: 0.0, young: None, vel: Vec3::ZERO, coat: None, touch: Touch::default(), t: 0.0, cool: 0.0, stun: 0.0, goal: None, look: Vec3::ZERO, grab: 0, strike: 0.0, pen: 0.0, hitch: 0, water: 1.0, rest: 1.0, left: 1.0, mother: 0, limp: 0, air: false, perch: false,
+            doing: Doing::Stand, busy: Doing::Stand, busy_t: 0.0, alarm: 0.0, from: Vec3::ZERO, seek: 0.0, chase: 0.0, pant: 0.0, voice: 0.0, mute: 0.0, depth: 0.0, steer: 0.0, way: Vec3::ZERO, up: 0.0, kin: 0.0, kin_at: Vec3::ZERO, kin_vel: Vec3::ZERO, kin_up: 0.0, gone: false,
         }
     }
     pub fn kind(&self) -> &'static Kind {
@@ -168,18 +347,29 @@ impl Creature {
     pub fn alive(&self) -> bool {
         self.urge != Urge::Dead
     }
-    /// 0.3 newborn .. 1 grown, in a tenth of a year.
+    /// 0 newborn .. 1 grown.
     pub fn grown(&self, now: f64) -> f32 {
-        if self.kind().machine { 1.0 } else { (0.35 + ((now - self.born) / (DAY * 5.0)) as f32 * 0.65).clamp(0.35, 1.0) }
+        if self.kind().machine { 1.0 } else { (((now - self.born) / DAY) as f32 / nature(self.kind).grow).clamp(0.0, 1.0) }
     }
     pub fn coat(&mut self) -> Arc<Coat> {
         self.coat.get_or_insert_with(|| Arc::new(Coat::of(&self.genes))).clone()
     }
     pub fn size(&mut self, now: f64) -> f32 {
-        let c = if self.kind().machine { 1.0 } else { self.coat().size };
-        c * self.grown(now)
+        if self.kind().machine {
+            return 1.0;
+        }
+        let own = self.coat().size;
+        nature(self.kind).size(&self.genes, own, self.grown(now))
+    }
+    /// The same from outside, as far as its coat has been looked at yet.
+    pub fn stature(&self, now: f64) -> f32 {
+        if self.kind().machine { 1.0 } else { nature(self.kind).size(&self.genes, self.coat.as_ref().map_or(1.0, |c| c.size), self.grown(now)) }
     }
 }
+
+/// What the body is about, as far as anybody can see.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Doing { #[default] Stand, Graze, Browse, Drink, Eat, Alert, Stalk, Lie, Sleep, Scratch, Shake, Groom, Howl, Rut, Dig, Perch, Soar, Swim, Dead }
 
 /// One animal as the screen needs it.
 #[derive(Clone, Debug)]
@@ -192,29 +382,32 @@ pub struct Shape {
     pub look: Vec3,
     pub size: f32,
     pub coat: Arc<Coat>,
-    pub male: bool,
+    /// which hide it wears
+    pub hide: crate::world::fauna::Look,
     pub urge: Urge,
+    pub doing: Doing,
     pub strike: f32,
     pub stun: f32,
+    /// share of its strength it has left
     pub hp: f32,
     pub grab: Id,
-}
-
-/// Who lives where, by day and by night.
-fn wild(b: Biome, night: bool, r: &mut Rng) -> Option<u8> {
-    let v: &[(u8, f32)] = match b {
-        Biome::Meadow | Biome::Lavender => &[(RABBIT, 3.0), (DEER, 2.0), (FOX, 0.8), (CROW, 1.2), (HORSE, 0.3)],
-        Biome::Oakwood | Biome::Birchwood | Biome::MapleWood | Biome::CherryGrove => &[(DEER, 2.6), (BOAR, 1.4), (RABBIT, 1.6), (FOX, 1.0), (WOLF, 0.5), (BEAR, 0.25), (CROW, 0.8)],
-        Biome::Darkwood => &[(WOLF, 1.6), (BOAR, 1.4), (DEER, 1.2), (BEAR, 0.7), (CROW, 1.4)],
-        Biome::Taiga | Biome::SnowTaiga | Biome::Tundra => &[(WOLF, 1.6), (DEER, 2.0), (RABBIT, 1.2), (BEAR, 0.7), (FOX, 0.8)],
-        Biome::Steppe | Biome::Badlands => &[(HORSE, 1.2), (GOAT, 1.4), (RABBIT, 1.4), (WOLF, 0.6), (CROW, 0.8)],
-        Biome::Alpine | Biome::Peaks => &[(GOAT, 3.0), (WOLF, 0.5), (CROW, 0.6)],
-        Biome::Marsh => &[(BOAR, 1.4), (CROW, 2.0), (FOX, 0.6)],
-        Biome::Blight => &[(CROW, 2.0), (HOUND, 0.8), (COUNTER, 0.8)],
-        _ => &[(CROW, 1.0), (RABBIT, 0.6)],
-    };
-    let w: Vec<f32> = v.iter().map(|(k, w)| w * match (kind(*k).diet, night) { (Diet::Meat, true) => 1.8, (Diet::Meat, false) => 0.45, (Diet::Grass, true) => 0.5, _ => 1.0 }).collect();
-    Some(v[r.weighted(&w)].0)
+    /// 0 newborn .. 1 grown
+    pub age: f32,
+    /// 0 at ease .. 1 running for its life
+    pub alarm: f32,
+    /// which leg it spares, from 1; nought for none
+    pub limp: u8,
+    /// how deep it stands in water, as a share of its height
+    pub water: f32,
+    /// on the wing
+    pub air: bool,
+    pub perch: bool,
+    /// 1 as it calls, falling
+    pub voice: f32,
+    /// how far its horns are grown, or whatever else it wears on its head
+    pub horn: f32,
+    /// how lately it has eaten
+    pub full: f32,
 }
 
 impl Stage {
@@ -226,16 +419,20 @@ impl Stage {
     }
 
     pub fn spawn(&mut self, k: u8, pos: Vec3, seed: u64) -> Id {
+        self.spawn_as(k, pos, seed, None)
+    }
+    pub fn spawn_as(&mut self, k: u8, pos: Vec3, seed: u64, male: Option<bool>) -> Id {
         self.next_beast += 1;
         let id = BEAST0 + self.next_beast;
         let mut r = Rng::new(seed ^ 0xBEA57);
-        let male = r.chance(0.5);
+        let toss = r.chance(0.5);
+        let male = male.unwrap_or(toss);
         let genes = Genome::founder(&BEAST, &Population::default(), male, &mut r);
         let q = kind(k);
+        let n = nature(k);
         let c = Creature {
-            id, kind: k, pos, yaw: r.range(-3.1, 3.1), hp: q.hp, urge: if q.machine { Urge::Scan } else { Urge::Graze }, home: pos, pack: seed as u32 | 1, owner: 0, trust: 0.0, genes,
-            born: self.soc.clock.t - r.range(4.0, 160.0) as f64 * DAY, name: String::new(), fed: r.range(0.4, 1.0), young: None, vel: Vec3::ZERO, coat: None, touch: Touch::default(), t: r.range(0.0, 4.0), cool: 0.0, stun: 0.0,
-            goal: None, look: pos + Vec3::Y, grab: 0, strike: 0.0, pen: 0.0, hitch: 0,
+            id, kind: k, pos, yaw: r.range(-3.1, 3.1), hp: q.hp, urge: if q.machine { Urge::Scan } else { Urge::Graze }, home: pos, pack: seed as u32 | 1, genes, born: self.soc.clock.t - r.range(n.grow * 1.1, n.span * 0.6) as f64 * DAY, fed: r.range(0.4, 1.0),
+            t: r.range(0.0, 4.0), look: pos + Vec3::Y, water: r.range(0.45, 1.0), rest: r.range(0.5, 1.0), seek: r.range(0.0, 3.0), air: n.way == nature::Way::Cloud, ..Creature::nothing()
         };
         self.herd.push(c);
         id
@@ -244,54 +441,23 @@ impl Stage {
     /// Fill the country round the player, and let what is far behind go.
     pub fn stock(&mut self) {
         let c = self.you.pos;
-        let now = self.soc.clock.t;
-        let night = self.soc.clock.is_night();
         let far = |p: Vec3| (p.x - c.x).hypot(p.z - c.z);
-        self.herd.retain(|b| b.owner == PLAYER || far(b.pos) < 128.0 && (b.alive() && b.hitch == 0 || b.hitch != 0 && self.soc.fleet.get(b.hitch).is_some_and(|v| v.team.contains(&b.id)) || !b.alive() && b.t < 240.0));
+        self.herd.retain(|b| {
+            b.owner == PLAYER
+                || far(b.pos) < 176.0
+                    && !b.gone
+                    && (b.alive() && b.hitch == 0 || b.hitch != 0 && self.soc.fleet.get(b.hitch).is_some_and(|v| v.team.contains(&b.id)) || !b.alive() && b.t < if b.kind().machine { 240.0 } else if b.left > 0.0 { 1500.0 } else { 90.0 })
+        });
         let here: rustc_hash::FxHashSet<Id> = self.herd.iter().map(|b| b.id).collect();
         self.pens.retain(|_, v| {
             v.retain(|i| here.contains(i));
             !v.is_empty()
         });
-        self.cells.retain(|k| ((k.0 as f32 + 0.5) * 48.0 - c.x).abs() < 170.0 && ((k.1 as f32 + 0.5) * 48.0 - c.z).abs() < 170.0);
+        self.cells.retain(|k| ((k.0 as f32 + 0.5) * 48.0 - c.x).abs() < 218.0 && ((k.1 as f32 + 0.5) * 48.0 - c.z).abs() < 218.0);
+        self.relay(c.x, c.z);
         let store = self.store.clone();
         let land = self.soc.land.clone();
-        // ---- the wild, cell by cell
-        if self.herd.iter().filter(|b| b.owner == 0 && b.pen == 0.0).count() < 26 {
-            let (cx, cz) = ((c.x / 48.0).floor() as i32, (c.z / 48.0).floor() as i32);
-            for dz in -2..=2 {
-                for dx in -2..=2 {
-                    let k = (cx + dx, cz + dz);
-                    if self.cells.contains(&k) {
-                        continue;
-                    }
-                    let (x, z) = ((k.0 as f32 + 0.5) * 48.0, (k.1 as f32 + 0.5) * 48.0);
-                    let d = (x - c.x).hypot(z - c.z);
-                    if d < 34.0 || !store.loaded(x as i32, z as i32) {
-                        continue;
-                    }
-                    self.cells.insert(k);
-                    // the same cell holds different company from one day to the next
-                    let mut r = Rng::new(hash(self.soc.seed, &[k.0 as i64, k.1 as i64, (now / DAY) as i64, night as i64]));
-                    if land.town_at(x as i32, z as i32).is_some() || !r.chance(0.42) {
-                        continue;
-                    }
-                    let b = land.map.biome_at(x, z);
-                    let Some(what) = wild(b, night, &mut r) else { continue };
-                    let n = r.int(kind(what).herd.0, kind(what).herd.1);
-                    let seed = r.next_u64();
-                    for i in 0..n {
-                        let at = Vec3::new(x + r.range(-9.0, 9.0), 0.0, z + r.range(-9.0, 9.0));
-                        if let Some(at) = self.turf(at) {
-                            let id = self.spawn(what, at, hash(seed, &[i as i64]));
-                            if let Some(b) = self.beast_mut(id) {
-                                b.pack = seed as u32 | 1;
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        self.settle_wild(c, &land, &store);
         // ---- farms, and the machines about their own houses
         let Some(t) = land.towns.iter().find(|t| (t.x0 + t.n / 2 - c.x as i32).abs() < t.radius as i32 + 130 && (t.z0 + t.n / 2 - c.z as i32).abs() < t.radius as i32 + 130) else { return };
         for (li, l) in t.lots.iter().enumerate() {
@@ -361,35 +527,61 @@ impl Stage {
 
     /// A step in the life of everything on four legs, or more, or none.
     pub fn roam(&mut self, dt: f32) {
+        self.lay.left = 5;
         self.stock_t -= dt;
         if self.stock_t <= 0.0 {
             self.stock_t = 1.5;
             if self.you.here {
+                self.lay.left = 24;
                 self.stock();
             }
             self.breed();
         }
         self.raiders(dt);
+        self.hearken();
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         let mut sol = Solid::default();
         let now = self.soc.clock.t;
-        let night = self.soc.clock.is_night();
         for i in 0..self.herd.len() {
             let mut c = std::mem::replace(&mut self.herd[i], Creature::nothing());
-            self.creature(&mut c, i, dt, now, night, &mut r, &mut sol);
+            if c.kind().machine || c.hitch != 0 && c.alive() {
+                self.engine(&mut c, i, dt, now, &mut r, &mut sol);
+            } else {
+                self.animal(&mut c, dt, now, &mut r, &mut sol);
+            }
             self.herd[i] = c;
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn creature(&mut self, c: &mut Creature, ix: usize, dt: f32, now: f64, night: bool, r: &mut Reader, sol: &mut Solid) {
+    /// A shot, a scream, a wall coming down: whatever has ears is off.
+    fn hearken(&mut self) {
+        for n in std::mem::take(&mut self.din) {
+            let wide = n.loud * 1.25;
+            for i in 0..self.herd.len() {
+                let c = &self.herd[i];
+                if c.id == 0 || c.id == n.by || !c.alive() || c.kind().machine || c.hitch != 0 || c.owner != 0 && c.pen < 0.0 || (c.pos - n.at).length() > wide || nature(c.kind).way == nature::Way::Fin {
+                    continue;
+                }
+                let mut c = std::mem::replace(&mut self.herd[i], Creature::nothing());
+                let near = 1.0 - (c.pos - n.at).length() / wide;
+                if near > 0.12 || nature(c.kind).way == nature::Way::Wing {
+                    self.startle(&mut c, n.at, 0.7 + near * 0.3);
+                } else if c.alarm < 0.4 {
+                    (c.urge, c.t, c.alarm) = (Urge::Alert(n.at), 0.0, 0.45);
+                }
+                self.herd[i] = c;
+            }
+        }
+    }
+
+    /// Iron, and whatever is between the shafts of a cart.
+    fn engine(&mut self, c: &mut Creature, ix: usize, dt: f32, now: f64, r: &mut Reader, sol: &mut Solid) {
         let q = c.kind();
         c.t += dt;
         c.cool = (c.cool - dt).max(0.0);
         c.stun = (c.stun - dt).max(0.0);
         c.strike = (c.strike - dt * 3.0).max(0.0);
-        c.fed = (c.fed - dt * self.soc.pace / (60.0 * 40.0)).max(0.0);
         let size = c.size(now);
         let tick = (self.time * 20.0) as u32 + ix as u32;
         let mut want = Vec3::ZERO;
@@ -399,6 +591,7 @@ impl Stage {
             let up = Vec3::Y * q.size[1] * size * if c.vel.length_squared() > 0.3 { 0.75 } else { 0.55 };
             c.look = c.pos + dir_of(c.yaw + (self.time * 0.31 + c.id as f32).sin() * 0.4) * 3.0 + up;
             c.urge = if c.vel.length_squared() > 0.3 { Urge::Roam } else { Urge::Graze };
+            (c.doing, c.alarm, c.depth) = (Doing::Stand, 0.0, 0.0);
             if self.soc.fleet.get(c.hitch).is_none_or(|v| v.m.asleep) {
                 c.vel = Vec3::ZERO;
             }
@@ -406,68 +599,33 @@ impl Stage {
         }
         if c.alive() && c.stun <= 0.0 {
             if tick % 6 == 0 {
-                self.instinct(c, night);
+                self.instinct(c);
             }
             let mut rng = Rng::new(hash(c.id as u64, &[tick as i64]));
             let eye = c.pos + Vec3::Y * q.size[1] * size * 0.8;
             match c.urge {
-                Urge::Dead => {}
-                Urge::Sleep => c.look = c.pos + dir_of(c.yaw) + Vec3::Y * 0.1,
-                Urge::Graze | Urge::Scan => {
-                    let down = if q.machine { -2.0 } else { -q.size[1] * 0.7 };
-                    if q.machine {
-                        // the light goes back and forth along the street
-                        let a = c.yaw + (self.time * 0.7 + c.id as f32).sin() * 0.9;
-                        c.look = eye + dir_of(a) * 6.0 + Vec3::Y * (down - 3.0);
-                    } else {
-                        c.look = eye + dir_of(c.yaw + (self.time * 0.4 + c.id as f32).sin() * 0.5) * 0.9 + Vec3::Y * down;
-                    }
-                    if rng.chance(dt * if q.machine { 0.30 } else { 0.12 }) {
-                        let reach = if c.pen > 0.0 { c.pen } else if q.machine { 26.0 } else { 13.0 };
+                Urge::Scan => {
+                    // the light goes back and forth along the street
+                    let a = c.yaw + (self.time * 0.7 + c.id as f32).sin() * 0.9;
+                    c.look = eye + dir_of(a) * 6.0 - Vec3::Y * 5.0;
+                    if rng.chance(dt * 0.30) {
                         let a = rng.range(0.0, std::f32::consts::TAU);
-                        let mid = if c.pen > 0.0 || q.machine { c.home } else { c.pos };
-                        c.goal = Some(mid + Vec3::new(a.cos(), 0.0, a.sin()) * rng.range(0.3, 1.0) * reach);
-                        if !q.machine {
-                            c.urge = Urge::Roam;
-                        }
+                        c.goal = Some(c.home + Vec3::new(a.cos(), 0.0, a.sin()) * rng.range(0.3, 1.0) * 26.0);
                     }
-                    if let Some(to) = c.goal.filter(|_| q.machine) {
+                    if let Some(to) = c.goal {
                         let d = to - c.pos;
                         if d.x.hypot(d.z) < 1.5 { c.goal = None } else { (want, speed) = (d, q.walk) }
                     }
                 }
-                Urge::Roam => match c.goal {
-                    Some(to) => {
-                        let d = to - c.pos;
-                        c.look = eye + d.normalize_or_zero() * 3.0;
-                        if d.x.hypot(d.z) < 1.0 || c.t > 14.0 {
-                            c.goal = None;
-                            c.urge = Urge::Graze;
-                        } else {
-                            (want, speed) = (d, q.walk);
-                        }
-                    }
-                    None => c.urge = Urge::Graze,
-                },
-                Urge::Flee(from) => {
-                    let d = c.pos - from;
-                    (want, speed) = (d + dir_of(c.yaw) * 0.5, q.run);
-                    c.look = eye + d.normalize_or_zero() * 4.0;
-                    if c.t > 5.0 || d.x.hypot(d.z) > 34.0 {
-                        c.urge = Urge::Graze;
-                        c.home = c.pos;
-                    }
-                }
                 Urge::Hunt(prey) => match self.target(prey) {
-                    None => c.urge = Urge::Roam,
+                    None => c.urge = Urge::Scan,
                     Some((at, vel, tall)) => {
                         let d = at + vel * 0.3 - c.pos;
                         let flat = d.x.hypot(d.z);
                         c.look = at + Vec3::Y * tall * 0.7;
-                        if flat > 46.0 || c.t > 40.0 && !q.machine {
-                            c.urge = Urge::Roam;
+                        if flat > 46.0 {
+                            c.urge = Urge::Scan;
                         } else if flat > (q.reach + q.size[2] * 0.4 * size).max(0.9) {
-                            // wolves come round the side
                             let side = Vec3::new(-d.z, 0.0, d.x) * if c.id % 2 == 0 { 0.35 } else { -0.35 };
                             (want, speed) = (d + if q.herd.1 > 2 && flat > 5.0 { side } else { Vec3::ZERO }, q.run);
                         } else if c.cool <= 0.0 {
@@ -478,56 +636,33 @@ impl Stage {
                         }
                     }
                 },
-                Urge::Heel(who) => match self.target(who) {
-                    None => c.urge = Urge::Roam,
-                    Some((at, vel, tall)) => {
-                        let d = at - c.pos;
-                        let flat = d.x.hypot(d.z);
-                        c.look = at + Vec3::Y * tall * 0.9;
-                        if flat > 40.0 && who == PLAYER {
-                            // nothing loyal is ever left behind for good
-                            if let Some(p) = self.turf(at - vel.normalize_or(Vec3::X) * 6.0) {
-                                c.pos = p;
-                            }
-                        } else if flat > 2.3 {
-                            (want, speed) = (d, if flat > 6.0 { q.run * 0.8 } else { (vel.length() + 0.6).max(q.walk) });
-                        }
-                    }
-                },
                 Urge::Haul => {
                     let d = c.home - c.pos;
                     c.look = eye + d.normalize_or_zero() * 5.0;
                     (want, speed) = (d, q.walk * 1.5);
                 }
+                Urge::Dead => {}
+                _ => c.urge = Urge::Scan,
             }
         }
-        // ---- together, but not on top of one another
+        // ---- not on top of one another
         if speed > 0.0 && c.alive() {
-            let (mut near, mut mid, mut n, mut off) = (Vec3::ZERO, Vec3::ZERO, 0.0f32, Vec3::ZERO);
+            let mut off = Vec3::ZERO;
             for o in self.herd.iter().filter(|o| o.id != c.id && o.id != 0 && o.alive()) {
                 let d = c.pos - o.pos;
                 let l = d.x.hypot(d.z);
                 if l < q.size[2] * size * 1.1 && l > 0.01 {
                     off += Vec3::new(d.x, 0.0, d.z) / (l * l);
                 }
-                if o.pack == c.pack && l < 24.0 {
-                    near += o.vel;
-                    mid += o.pos;
-                    n += 1.0;
-                }
             }
-            let mut w = Vec3::new(want.x, 0.0, want.z).normalize_or_zero();
-            if n > 0.0 && !matches!(c.urge, Urge::Hunt(_) | Urge::Heel(_)) {
-                w += (mid / n - c.pos).normalize_or_zero() * 0.25 + (near / n).normalize_or_zero() * 0.45;
-            }
-            w += off * 0.8;
+            let w = Vec3::new(want.x, 0.0, want.z).normalize_or_zero() + off * 0.8;
             want = Vec3::new(w.x, 0.0, w.z).normalize_or_zero();
         }
         // ---- feet
         let k = Bulk { r: (q.size[0] * 0.5 * size).clamp(0.12, 0.55), h: (q.size[1] * size).min(if q.size[1] > 3.0 { 1.9 } else { 9.0 }) };
         if q.fly > 0.0 && c.alive() {
             let g = self.turf(c.pos).map_or(c.pos.y - q.fly, |p| p.y);
-            let high = if matches!(c.urge, Urge::Graze) && !q.machine { 0.0 } else { q.fly } + (self.time * 0.9 + c.id as f32).sin() * 0.25;
+            let high = q.fly + (self.time * 0.9 + c.id as f32).sin() * 0.25;
             let up = ((g + high - c.pos.y) * 1.6).clamp(-4.0, 4.0);
             let v = want * speed;
             c.vel += (Vec3::new(v.x, up, v.z) - c.vel) * (dt * 3.0).min(1.0);
@@ -577,7 +712,7 @@ impl Stage {
         }
         // a voice now and then
         if c.alive() && !q.call.is_empty() && hash01(c.id as u64, &[tick as i64, 7]) < dt * if matches!(c.urge, Urge::Hunt(_)) { 0.5 } else { 0.035 } {
-            self.events.push(Event::Sound { name: q.call, at: c.pos + Vec3::Y * q.size[1] * 0.8, loud: if q.machine { 0.8 } else { 0.45 } });
+            self.events.push(Event::Sound { name: q.call, at: c.pos + Vec3::Y * q.size[1] * 0.8, loud: 0.8 });
         }
     }
 
@@ -592,56 +727,23 @@ impl Stage {
         self.get(id).filter(|_| self.soc.p(id).alive()).map(|a| (a.pos, a.vel, a.tall))
     }
 
-    /// What it notices, and what that makes it want.
-    fn instinct(&mut self, c: &mut Creature, night: bool) {
+    /// What a machine notices, and what that sets it on.
+    fn instinct(&mut self, c: &mut Creature) {
         let q = c.kind();
         if matches!(c.urge, Urge::Haul) {
             return;
         }
         let me = c.pos;
-        let tame = c.coat().tame;
         let mut prey: Option<(f32, Id)> = None;
-        let mut fear: Option<(f32, Vec3)> = None;
-        let grown = |st: &Stage, id: Id| st.soc.p(id).adult(&st.soc.clock);
-        for s in self.near(me, if q.machine { 38.0 } else { 20.0 }).filter(|s| s.id != c.id) {
+        for s in self.near(me, 38.0).filter(|s| s.id != c.id && matches!(s.kind, Being::Person | Being::You)) {
             let d = (s.pos - me).length();
             // stillness, and going low, are both a kind of invisibility
-            let seen = d < 5.0 || s.vel.length() > 0.3 || q.machine;
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
-            match s.kind {
-                Being::Person | Being::You => {
-                    if q.machine {
-                        // it takes nobody under age, and nobody behind a wall
-                        let fit = !s.down && (s.id == PLAYER || grown(self, s.id)) && self.soc.p(s.id).role != Role::Stock;
-                        let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
-                        if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
-                            prey = Some((v, s.id));
-                        }
-                    } else if s.id != c.owner {
-                        let calm = if s.id == PLAYER { c.trust } else if c.owner != 0 { 0.8 } else { 0.0 } + tame * 0.3;
-                        let edge = (3.0 + s.vel.length() * 2.2) * (1.0 - calm).max(0.0) * hid;
-                        if c.pen <= 0.0 && seen && d < edge * 2.2 && q.bold < 0.4 && fear.is_none_or(|f| d < f.0) {
-                            fear = Some((d, s.pos));
-                        }
-                        if q.bold > 0.6 && c.owner == 0 && c.fed < 0.55 + if night { 0.25 } else { 0.0 } && d < 17.0 * hid && self.outside(s.pos) && grown(self, s.id) && prey.is_none_or(|p| d < p.0) {
-                            prey = Some((d, s.id));
-                        }
-                    }
-                }
-                Being::Machine if !q.machine => fear = Some((0.0, s.pos)),
-                Being::Beast if !q.machine => {
-                    let o = self.beast(s.id).map(|o| (o.kind, o.owner));
-                    if let Some((ok, owner)) = o {
-                        let k = kind(ok);
-                        if q.diet == Diet::Meat && c.owner == 0 && c.fed < 0.6 && k.size[1] < q.size[1] * 1.9 && k.diet != Diet::Meat && k.bold < 0.5 && prey.is_none_or(|p| d < p.0) {
-                            prey = Some((d, s.id));
-                        }
-                        if k.diet == Diet::Meat && owner == 0 && k.bold > q.bold && k.size[1] > q.size[1] * 0.45 && d < 13.0 {
-                            fear = Some((d, s.pos));
-                        }
-                    }
-                }
-                _ => {}
+            // it takes nobody under age, and nobody behind a wall
+            let fit = !s.down && (s.id == PLAYER || self.soc.p(s.id).adult(&self.soc.clock)) && self.soc.p(s.id).role != Role::Stock;
+            let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
+            if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
+                prey = Some((v, s.id));
             }
         }
         if q.kind_is(COUNTER) {
@@ -663,43 +765,13 @@ impl Stage {
             return;
         }
         if let Urge::Hunt(h) = c.urge {
-            if self.target(h).is_some() && (q.machine || c.hp > q.hp * 0.3) {
+            if self.target(h).is_some() {
                 return;
             }
-        }
-        if !q.machine && c.hp < q.hp * 0.35 {
-            c.urge = Urge::Flee(self.you.pos);
-            return;
-        }
-        if let Some((_, from)) = fear {
-            if !matches!(c.urge, Urge::Flee(_)) {
-                c.t = 0.0;
-                c.urge = Urge::Flee(from);
-                // one bolts, all bolt
-                for o in self.herd.iter_mut().filter(|o| o.pack == c.pack && o.id != 0 && (o.pos - me).length() < 16.0 && o.alive() && o.owner == 0) {
-                    o.urge = Urge::Flee(from);
-                    o.t = 0.0;
-                }
-            }
-            return;
         }
         if let Some((_, id)) = prey {
             c.t = 0.0;
             c.urge = Urge::Hunt(id);
-            return;
-        }
-        if c.owner != 0 && c.pen < 0.0 || c.owner == PLAYER {
-            if !matches!(c.urge, Urge::Heel(_) | Urge::Sleep) || c.t > 30.0 {
-                c.urge = Urge::Heel(c.owner);
-                c.t = 0.0;
-            }
-        } else if night != matches!(q.diet, Diet::Meat) && !q.machine && matches!(c.urge, Urge::Graze) && c.t > 20.0 {
-            c.urge = Urge::Sleep;
-            c.t = 0.0;
-        } else if c.urge == Urge::Sleep && c.t > 25.0 && night == matches!(q.diet, Diet::Meat) {
-            c.urge = Urge::Graze;
-        } else if q.diet == Diet::Grass && matches!(c.urge, Urge::Graze) {
-            c.fed = (c.fed + 0.004).min(1.0);
         }
     }
     fn outside(&self, at: Vec3) -> bool {
@@ -712,12 +784,24 @@ impl Stage {
         c.strike = 1.0;
         c.cool = if q.machine { 1.5 } else { 1.1 };
         self.events.push(Event::Sound { name: if q.machine { "slash" } else { "flesh" }, at: c.pos + Vec3::Y * q.size[1] * 0.6, loud: 0.8 });
+        let n = nature(c.kind);
         if is_beast(prey) {
-            let dead = self.hurt_beast(prey, c.id, q.harm, dir);
+            let dead = self.hurt_beast(prey, c.id, q.harm * c.size(self.soc.clock.t).max(0.5), dir);
+            if n.eats & nature::BLOOD != 0 {
+                c.fed = (c.fed + 0.25).min(1.0);
+            }
             if dead {
-                c.fed = 1.0;
-                c.urge = Urge::Graze;
-                c.t = 0.0;
+                (c.urge, c.t, c.chase) = (if n.meat() || n.eats & nature::CARRION != 0 { Urge::Feed(prey) } else { Urge::Graze }, 0.0, 0.0);
+                if let Some(o) = self.beast(prey).filter(|o| nature(o.kind).mass < n.mass * 0.16) {
+                    // down in one, or carried off
+                    let (at, id) = (o.pos, o.id);
+                    c.fed = (c.fed + 0.45).min(1.0);
+                    c.urge = Urge::Rest;
+                    if let Some(o) = self.beast_mut(id) {
+                        o.left = 0.0;
+                    }
+                    self.events.push(Event::Sound { name: "crunch", at, loud: 0.4 });
+                }
             }
             return;
         }
@@ -733,9 +817,29 @@ impl Stage {
         let h = (q.size[1] * 0.6 / self.target(prey).map_or(1.7, |t| t.2)).clamp(0.12, 0.9);
         let side = self.rng.range(-0.7, 0.7);
         self.wound(prey, c.id, h, side, &arm, 1.0, dir);
+        if !q.machine {
+            self.bitten(prey, c.kind);
+        }
+        if n.venom > 0.0 && !q.machine {
+            let b = &mut self.soc.p_mut(prey).body;
+            b.toxin = (b.toxin + n.venom).min(1.6);
+            if prey == PLAYER {
+                self.events.push(Event::Toast(format!("The bite of the {} burns.", q.name)));
+            }
+        }
+        if n.eats & nature::BLOOD != 0 && !q.machine {
+            c.fed = (c.fed + 0.22).min(1.0);
+            if c.fed > 0.95 {
+                // it has what it came for
+                (c.urge, c.t, c.pant) = (Urge::Flee(c.pos + dir * 2.0), 0.0, 60.0);
+            }
+        }
         if !self.soc.p(prey).alive() || !self.soc.p(prey).body.conscious() {
+            // nobody is eaten where anybody can see it: it goes off, and is not hungry any more
             c.fed = 1.0;
+            c.t = 0.0;
             c.urge = if q.machine { Urge::Scan } else { Urge::Graze };
+            c.pant = 40.0;
         }
     }
 
@@ -790,6 +894,14 @@ impl Stage {
         let q = c.kind();
         c.hp -= harm;
         c.vel += dir * (harm * 1.4 / q.hp.sqrt()).min(5.0);
+        if !q.machine {
+            c.alarm = 1.0;
+            c.perch = false;
+            if harm > q.hp * 0.16 && c.limp == 0 && c.hp < q.hp * 0.7 && nature(c.kind).way == nature::Way::Foot {
+                // it goes on three legs from here
+                c.limp = 1 + (hash01(id as u64, &[(c.t * 10.0) as i64, 88]) * 4.0) as u8;
+            }
+        }
         let at = c.pos + Vec3::Y * q.size[1] * 0.55;
         self.events.push(if q.machine { Event::Spark { at } } else { Event::Blood { at, dir, amount: (harm / 40.0).min(1.0) } });
         let mut dropped = 0;
@@ -808,7 +920,18 @@ impl Stage {
         } else if by != 0 && c.owner != by {
             c.trust = 0.0;
             c.t = 0.0;
-            c.urge = if q.bold > 0.3 { Urge::Hunt(by) } else { Urge::Flee(c.pos - dir * 3.0) };
+            c.chase = 0.0;
+            let n = nature(c.kind);
+            let fights = q.machine || q.bold > 0.3 && (c.hp > q.hp * 0.45 || q.bold > 0.85) && q.harm > 0.0;
+            c.from = c.pos - dir * 3.0;
+            c.urge = if fights { Urge::Hunt(by) } else { Urge::Flee(c.from) };
+            if n.way == nature::Way::Wing && c.kind != HEN && !fights {
+                c.air = true;
+            }
+            if !q.machine && !q.call.is_empty() && c.mute <= 0.0 {
+                (c.mute, c.voice) = (1.2, 1.0);
+                self.events.push(Event::Sound { name: q.call, at, loud: 0.9 });
+            }
         }
         let (owner, pen, pos) = (c.owner, c.pen, c.pos);
         if dropped != 0 {
@@ -818,7 +941,19 @@ impl Stage {
             if by == PLAYER {
                 *self.soc.kills.entry(self.herd[i].kind).or_insert(0) += 1;
             }
-            self.events.push(Event::Sound { name: if q.machine { "metal" } else { "thud" }, at, loud: 1.0 });
+            self.events.push(Event::Sound { name: if q.machine { "metal" } else { "thud" }, at, loud: if q.size[1] > 0.6 { 1.0 } else { 0.4 } });
+            if !q.machine && owner == 0 {
+                // one fewer of them in this valley
+                let land = self.soc.land.clone();
+                self.soc.wild.count(&land.map, self.herd[i].kind, pos.x, pos.z, -1.0);
+                if by > PLAYER && !is_beast(by) {
+                    // whoever brought it down has the best of it home before the crows come
+                    for (item, n) in q.drops {
+                        let _ = self.soc.p_mut(by).bag.add(Stack::new(*item, *n as u16));
+                    }
+                    self.herd[i].left = 0.4;
+                }
+            }
             if q.machine {
                 for (item, n) in q.drops {
                     let v = Vec3::new(self.rng.range(-2.0, 2.0), 4.0, self.rng.range(-2.0, 2.0));
@@ -917,38 +1052,52 @@ impl Stage {
 
     // ------------------------------------------------------------- husbandry, the old kind
 
-    /// Kept animals of a kind, well fed and left together, have young that take after both.
+    /// Those of a kind that are well fed and left together have young that take after both: the kept ones
+    /// whenever they like, the wild ones when it is time.
     fn breed(&mut self) {
         let now = self.soc.clock.t;
+        let season = self.soc.clock.season();
         let hours = 1.5 * self.soc.pace / 60.0;
         let mut born = vec![];
         for i in 0..self.herd.len() {
             let c = &self.herd[i];
-            if c.owner == 0 || !c.alive() || c.kind().machine || c.grown(now) < 0.95 {
+            if !c.alive() || c.kind().machine || c.grown(now) < 0.95 || c.id == 0 {
+                continue;
+            }
+            let n = nature(c.kind);
+            if matches!(n.way, nature::Way::Cloud | nature::Way::Fin) {
                 continue;
             }
             if let Some((due, father)) = &c.young {
                 if now >= *due {
                     let mut r = self.rng.fork("litter");
-                    let kid = Genome::cross(&BEAST, &c.genes, father, &mut r);
-                    born.push((c.kind, c.pos, kid, c.owner, c.pack, c.home, c.pen, i));
+                    let many = if c.owner != 0 { 1 } else { r.int(n.litter.0 as i32, (n.litter.1 as i32).min(3)) };
+                    for _ in 0..many {
+                        born.push((c.kind, c.pos, Genome::cross(&BEAST, &c.genes, father, &mut r), c.owner, c.pack, c.home, c.pen, i, c.id));
+                    }
                 }
                 continue;
             }
-            if c.genes.male || c.fed < 0.6 {
+            let rut = n.rut < 0.0 || { let d = (season - n.rut).rem_euclid(4.0); d.min(4.0 - d) < 0.4 };
+            if c.genes.male || c.fed < 0.6 || !rut {
                 continue;
             }
             let crowd = self.herd.iter().filter(|o| o.kind == c.kind && o.alive() && (o.pos - c.pos).length() < 16.0).count();
             let mate = self.herd.iter().find(|o| o.kind == c.kind && o.genes.male && o.alive() && o.fed > 0.5 && o.grown(now) > 0.95 && (o.pos - c.pos).length() < 9.0).map(|o| o.genes.clone());
-            if let Some(m) = mate.filter(|_| crowd < 9 && self.rng.chance(hours * 0.05)) {
-                self.herd[i].young = Some((now + DAY * 6.0, m));
+            if let Some(m) = mate.filter(|_| crowd < if c.owner != 0 { 9 } else { 14 } && self.rng.chance(hours * if c.owner != 0 { 0.05 } else { 0.12 })) {
+                self.herd[i].young = Some((now + DAY * n.carry as f64, m));
             }
         }
-        for (k, pos, genes, owner, pack, home, pen, i) in born {
+        let land = self.soc.land.clone();
+        for (k, pos, genes, owner, pack, home, pen, i, mother) in born {
             self.herd[i].young = None;
             let id = self.spawn(k, pos, 0);
             if let Some(b) = self.beast_mut(id) {
-                (b.genes, b.owner, b.pack, b.home, b.pen, b.born, b.coat) = (genes, owner, pack, home, pen, now, None);
+                (b.genes, b.owner, b.pack, b.home, b.pen, b.born, b.coat, b.mother) = (genes, owner, pack, home, pen, now, None, mother);
+                b.urge = Urge::Follow(mother);
+            }
+            if owner == 0 {
+                self.soc.wild.count(&land.map, k, pos.x, pos.z, 1.0);
             }
             if owner == PLAYER {
                 self.events.push(Event::Toast(format!("There is a new {}.", kind(k).name)));
@@ -963,13 +1112,23 @@ impl Stage {
         let meat = item == goods(p::MEAT) || item == goods(p::FISH) || item == goods(p::HAM);
         let likes = match c.kind().diet { Diet::Grass => !meat, Diet::Meat => meat, _ => true };
         let name = c.kind().name;
+        let n = nature(c.kind);
+        if n.tame <= 0.0 {
+            return Some(format!("The {name} takes no notice of it. You are the one it is looking at."));
+        }
         if !likes {
             return Some(format!("The {name} sniffs at it and turns away."));
         }
         let tame = c.coat().tame;
         c.fed = (c.fed + food * 2.0 + 0.2).min(1.0);
-        c.trust = (c.trust + 0.12 + 0.22 * tame).min(1.0);
+        // some can be had for an apple, and some for a winter of apples
+        c.trust = (c.trust + (0.12 + 0.22 * tame) * (n.tame * 1.6).min(1.0)).min(1.0);
         c.hp = (c.hp + c.kind().hp * 0.1).min(c.kind().hp);
+        c.alarm = 0.0;
+        if c.trust > 0.6 && n.tame < 0.12 {
+            c.urge = Urge::Graze;
+            return Some(format!("The {name} eats, and lets you live. More than that it will never do."));
+        }
         if c.trust > 0.6 && c.owner == 0 {
             c.owner = PLAYER;
             c.urge = Urge::Heel(PLAYER);
@@ -987,26 +1146,35 @@ impl Stage {
         let q = c.kind();
         let coat = c.coat();
         if !c.alive() {
-            let k = c.grown(now);
+            // what the others have left of it: the flesh goes first, and the bones last
+            let (k, left, male) = (0.25 + 0.75 * c.grown(now), c.left, c.genes.male);
+            let horned = nature(c.kind).horn(&c.genes, c.grown(now));
             let i = self.herd.iter().position(|c| c.id == id)?;
             let at = self.herd[i].pos;
             self.herd.remove(i);
+            let mut got = 0;
             for (item, n) in q.drops {
-                let n = ((*n as f32 * k).ceil() as u16).max(1);
-                self.give(Stack::new(*item, n));
+                let keeps = matches!(*item, BONE | ANTLER | HORN | IVORY | CLAW | CARAPACE | IRON_PLATE | SCRAP | NAILS | QUILL);
+                let share = if matches!(*item, ANTLER | HORN | IVORY) { horned } else if keeps { 1.0 } else if left < 0.08 { 0.0 } else { left.sqrt() };
+                let n = (*n as f32 * k * share).round() as u16;
+                if n > 0 {
+                    self.give(Stack::new(*item, n));
+                    got += n;
+                }
             }
+            let _ = male;
             self.me().practise(Skill::Animals, 0.5);
             self.events.push(Event::Sound { name: "knife", at, loud: 0.6 });
-            return Some(format!("You take what the {} has left.", q.name));
+            return Some(if got == 0 { format!("There is nothing left on the {} worth having.", q.name) } else { format!("You take what the {} has left.", q.name) });
         }
         if c.cool > 0.0 {
             return None;
         }
         let kind = c.kind;
         let what = match kind {
-            COW | GOAT if !c.genes.male => (MILK, (2.0 * coat.milk).round() as u16),
+            COW | GOAT | CAMEL | REINDEER | BUFFALO | TARPAN if !c.genes.male => (MILK, (2.0 * coat.milk).round() as u16),
             SHEEP => (WOOL, (3.0 * coat.wool).round() as u16),
-            HEN if !c.genes.male => (EGG, (1.6 * coat.egg).round() as u16),
+            HEN | DUCK | GOOSE | GROUSE if !c.genes.male => (EGG, (1.6 * coat.egg).round() as u16),
             _ => return Some(format!("The {} looks back at you.", q.name)),
         };
         if c.fed < 0.35 {
@@ -1023,20 +1191,38 @@ impl Stage {
         let now = self.soc.clock.t;
         self.herd
             .iter_mut()
+            .filter(|c| !c.gone)
             .map(|c| {
                 let (size, coat) = (c.size(now), c.coat());
-                Shape { id: c.id, kind: c.kind, pos: c.pos, yaw: c.yaw, vel: c.vel, look: c.look, size, coat, male: c.genes.male, urge: c.urge, strike: c.strike, stun: c.stun, hp: c.hp / c.kind().hp, grab: c.grab }
+                let n = nature(c.kind);
+                let age = c.grown(now);
+                let dead = !c.alive();
+                let winter = self.soc.clock.season() > 2.6 && self.soc.clock.season() < 3.75;
+                let hide = crate::world::fauna::Look {
+                    male: c.genes.male, age: if age < 0.80 { 0 } else if self.soc.clock.since(c.born) > n.span as f64 * 0.62 { 2 } else { 1 }, winter, seed: (c.genes.dev >> 11) as u32,
+                    eaten: if !dead || n.mass < 4.0 { 0 } else if c.left > 0.90 { 0 } else if c.left > 0.66 { 1 } else if c.left > 0.40 { 2 } else if c.left > 0.12 { 3 } else { 4 },
+                };
+                Shape {
+                    id: c.id, kind: c.kind, pos: c.pos, yaw: c.yaw, vel: c.vel, look: c.look, size, coat, hide, urge: c.urge, doing: if dead { Doing::Dead } else { c.doing }, strike: c.strike, stun: c.stun, hp: (c.hp / c.kind().hp).clamp(0.0, 1.0), grab: c.grab, age,
+                    alarm: c.alarm, limp: c.limp, water: c.depth, air: c.air, perch: c.perch, voice: c.voice, horn: n.horn(&c.genes, age), full: c.fed,
+                }
             })
             .collect()
     }
     /// How animals look to everything else on the stage.
     pub(super) fn shade_beasts(&mut self) {
+        let now = self.soc.clock.t;
         for c in &self.herd {
             let q = c.kind();
+            // (nobody takes aim at a butterfly)
+            if c.gone || matches!(c.kind, BUTTERFLY | FIREFLY | MOTH | MINNOW) {
+                continue;
+            }
+            let size = c.stature(now);
             self.shades.push(Shade {
                 worn: Default::default(),
-                id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * 0.85, tall: q.size[1], stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
-                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5,
+                id: c.id, pos: c.pos, vel: c.vel, yaw: c.yaw, eye: c.pos + Vec3::Y * q.size[1] * size * 0.85, tall: q.size[1] * size, stance: crate::anim::Stance::Stand, drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, foe: 0,
+                down: !c.alive(), lit: 1.0, kind: if q.machine { Being::Machine } else { Being::Beast }, wide: q.size[0].max(q.size[2] * 0.6) * 0.5 * size,
             });
         }
     }

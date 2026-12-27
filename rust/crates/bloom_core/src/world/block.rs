@@ -778,6 +778,28 @@ pub fn dims(s: State) -> u16 {
     }
 }
 
+/// Which sides of its cell a cut block closes, so that no light gets past it there: bit 0 to 3 north,
+/// east, south, west, 4 above, 5 below. A roof is mostly stairs, and a wall between two rooms may be a
+/// board.
+#[inline]
+pub fn closes(s: State) -> u8 {
+    let q = &fast()[id(s) as usize];
+    if q.kind != Kind::Mat || q.flags & f::OPAQUE == 0 || q.flags & f::CUT != 0 {
+        return 0;
+    }
+    match meta(s) & 31 {
+        shape::CUBE => 63,
+        shape::SLAB | shape::CARPET => 32,
+        shape::SLAB_TOP | shape::CEIL => 16,
+        v @ 3..=6 => 32 | 1 << (v - shape::STAIR),
+        v @ 7..=10 => 16 | 1 << (v - shape::STAIR_TOP),
+        v @ 11..=14 => 1 << (v - shape::PANEL),
+        v @ 22..=25 => 1 << (v - shape::PLATE),
+        v @ 28..=31 => { let k = v - shape::PLATE_L; 1 << k | 1 << ((k + 1) % 4) }
+        _ => 0,
+    }
+}
+
 /// Axis-aligned pieces of a block, unit cube coordinates. `c` marks which of the
 /// four sides (N E S W) a fence, wall or pane should connect to; for stairs it
 /// carries the corner form (see `stair_form`).

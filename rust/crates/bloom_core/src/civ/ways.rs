@@ -377,7 +377,7 @@ fn cut(c: &mut Canvas, way: &[(Cell, bool)], own: Option<usize>) {
 }
 
 /// Set right what later work has left hanging in the air or walled in, and forget rooms whose
-/// floor is gone. Says how many things had to go.
+/// floor is gone. Says how many things had to go, or be hung elsewhere: what stood on those has nothing under it now.
 fn tidy(c: &mut Canvas) -> usize {
     let holds = |x: f32, y: f32, z: f32| !passable(real(c, x.floor() as i32, y.floor() as i32, z.floor() as i32));
     let boxes: Vec<[f32; 6]> = c.props.iter().map(prop_box).collect();
@@ -405,7 +405,7 @@ fn tidy(c: &mut Canvas) -> usize {
             (0..3).find_map(|k| DIR.iter().find(|(a, z)| holds(p[0] + *a as f32 * (0.7 + k as f32), mid, p[2] + *z as f32 * (0.7 + k as f32))).map(|(a, z)| [p[0] + (a * k) as f32, p[1], p[2] + (z * k) as f32]))
         })
         .collect();
-    let n = place.iter().filter(|p| p.is_none()).count();
+    let n = place.iter().zip(&c.props).filter(|(p, q)| **p != Some(q.pos)).count();
     let mut at = place.into_iter();
     c.props.retain_mut(|q| match at.next().flatten() {
         Some(p) => {

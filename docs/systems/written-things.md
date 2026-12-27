@@ -1,0 +1,55 @@
+# Whatever is written
+
+**Code:** `life/pen.rs` (`Page`, `Desk`: who writes what), `life/inkwell.rs` (the words), `life/post.rs` (letters, and reasons for writing them), `life/papers.rs` (what
+hangs on walls, and what lies in a ruin), `llm/quill.rs` (what has been read is kept; said better by a model), `world/goods/paper.rs` and `world/tex/paper.rs` (what it looks
+like), `bloom_godot/src/marks.rs` (as much as can be read from the street), `godot/scripts/ui/leaf.gd` and `godot/scripts/ui/pages.gd` (on the screen).
+**Seen in the game:** E on anything with writing on it; the notice board; the walls.
+
+## The idea
+
+Nothing that can be read is only decoration. The ledger lies in the shop whose stock is in it. The stone is over one of the dead. The drawing is by a child who lives in the
+house, and the letter is from somebody, to somebody, about something they both remember. Whoever finds it out can use it.
+
+## How it works
+
+**A page** (`Page`) is a title, a text, whose hand it is in, when, and three things that make it matter: `gives`, a ruin it gives away;
+`finds`, what it tells the way to; and `must`, the names and numbers that have to be in it however it is said.
+
+**Written by** `Desk`: somebody sitting down at a certain spot. `Stage::compose` looks at what kind of thing it is (`Paper::of`) and who lives, works or
+is buried there. `fresh` is the same, but not in the words of anything else that is about.
+
+**Kept** in `Library` from the first time it is read or hung up, by the number of the copy and the kind of thing, so that it says the same tomorrow. What is true only
+today (prices, hours, orders) is said anew each time (`Paper::fleeting`). A thing that is picked up takes its words with it (`bind_text`), and lays them down
+again with itself.
+
+**Letters** (`Leaf`) are the ones that are from somebody in particular. Once an hour `postman` lets those to whom something has happened (`minded`), and a few others, look for a
+`reason`: fondness (both grown, and free), a debt, an invitation, a warning, something on their conscience (`Guilt`: a theft nobody saw), a complaint, thanks, a death, somebody who has
+not come home, a feud over a drain, something found. The letter is then somewhere (`Spot`), and when it arrives it does something: a debt is paid, two people are at the inn at
+eight, the council hears about the bread. Letters to the player wait at the notice board of the town they are in.
+
+**On walls** (`put_up_papers`) hang the hours of every shop, bills, scratches, letters on doors, and in the middle of a quarter why it is called that. They are there
+while the player is near and are nobody's work: they are not saved with the ground, and the ground does not count as changed (`hung`). Quarters have their habits.
+
+**Notebooks** of explorers are sold by whoever sells books (`publish`), or lie where their owner lay down (`left_behind`). What was found is in them, and goes on the player's map.
+
+**With a language model** the draft goes to it with whoever is supposed to have written it, before anybody needs it: letters that are on their way to the
+player, then what hangs in the street ahead, then what lies about in the room (`look_ahead`). What comes back is looked over (`judge`): every name and number still in it, a length one can read, no excuses,
+and not like anything that has been read before. Otherwise the draft stands. What has been read never changes.
+
+## Adding to it
+
+* **A line:** to a list in `life/inkwell.rs`. `{who}` and the like are filled in by whoever uses the list.
+* **A new kind of written thing:** a line at the end of `props!` with `Read`, a shape in `world/goods/paper.rs`, an arm in `Paper::of` and in `Stage::compose`, what it looks like in
+  `KINDS` in `godot/scripts/ui/leaf.gd`, and a tag that some room asks for (`ROOMS` in `civ/arch.rs`). The test fails for anything one can read and nobody writes.
+* **A reason to write:** a `Why`, its lines in `life/inkwell.rs`, when somebody has it in `reason`, and what it does in `arrives`. If it comes of something that happens, push whoever it happened to into `minded` there.
+
+## Do not
+
+* write a love letter, a threat or an insult from or to anybody who is not grown. `take_up_pen` turns it into an ordinary letter, whoever asks.
+* change the words of something that has been read.
+* leave a name or a number that matters out of `must`: a model will.
+* put more on a wall than there is wall. `bare_wall` looks for it.
+
+## Tests
+
+`cargo test -p bloom_core life::pen life::post life::papers llm::quill`. In the game: `drill=papers`, and with `mind=` the same with somebody to say it better.

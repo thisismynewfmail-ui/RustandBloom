@@ -580,6 +580,24 @@ impl BloomWorld {
             })
             .collect()
     }
+    /// What is at a spot, by its name.
+    #[func]
+    fn block_at(&self, at: Vector3) -> GString {
+        let Some(t) = &self.terrain else { return GString::new() };
+        let store = t.bind().store.clone();
+        store.get(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32).map_or(GString::new(), |s| GString::from(block::BLOCKS[(block::id(s) as usize).min(block::BLOCKS.len() - 1)].name))
+    }
+    /// For testing: three blocks one on another in the air, that nobody else would have put there.
+    #[func]
+    fn show_marks(&self, at: Vector3) {
+        self.stage(|st| {
+            for (k, b) in [block::RED_BRICK, block::OAK_LOG, block::GLASS].into_iter().enumerate() {
+                let c = (at.x.floor() as i32, at.y.floor() as i32 + k as i32, at.z.floor() as i32);
+                space::put(&st.store, c.0, c.1, c.2, b);
+                st.changed(c);
+            }
+        });
+    }
 
     // ------------------------------------------------------------- under the skin
 

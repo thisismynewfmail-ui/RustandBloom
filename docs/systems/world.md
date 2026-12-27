@@ -2,12 +2,14 @@
 
 **Code:** `world/mod.rs`; `world/map.rs` (the continent) and `world/old.rs` (the one before it), `world/gen.rs` (columns),
 `world/deep.rs` (caves), `world/wonders.rs` (landmarks), `world/flora.rs` (trees and undergrowth), `world/block.rs`,
-`world/chunk.rs` (storage), `world/light.rs`, `world/mesh.rs`, `world/far.rs` (the horizon), `world/tex.rs` (textures, with
-`world/tex/build.rs` for what is built and `world/tex/wild.rs` for what grows), `world/props.rs` (furniture),
-`world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title), `world/glyph.rs` and
-`world/plate.rs` (the interface), `noise.rs`, `rng.rs`, `time.rs`. On screen: `bloom_godot/src/terrain.rs`,
-`bloom_godot/src/sky.rs`, and the shaders `godot/shaders/voxel.gdshaderinc`, `godot/shaders/far.gdshader`,
-`godot/shaders/sky.gdshader`, `godot/shaders/clouds.gdshader`.
+`world/chunk.rs` (storage), `world/light.rs`, `world/lit.rs` (light on whatever moves), `world/tread.rs` (footprints),
+`world/mesh.rs`, `world/far.rs` (the horizon), `world/tex.rs` (textures, with `world/tex/build.rs` for what is built,
+`world/tex/wild.rs` for what grows and `world/tex/run.rs` for what runs, creeps and cracks through it), `world/props.rs`
+(furniture), `world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title),
+`world/glyph.rs` and `world/plate.rs` (the interface), `noise.rs`, `rng.rs`, `time.rs`. On screen:
+`bloom_godot/src/terrain.rs`, `bloom_godot/src/sky.rs`, and the shaders `godot/shaders/light.gdshaderinc`,
+`godot/shaders/voxel.gdshaderinc`, `godot/shaders/far.gdshader`, `godot/shaders/sky.gdshader`,
+`godot/shaders/clouds.gdshader`, `godot/shaders/fall.gdshader`.
 
 ## The idea
 
@@ -61,19 +63,52 @@ Each `Tree` has fourteen looks, worked out once (`form`) and set down in quarter
 crossing of the five-metre lattice; the big ones want several crossings to themselves (`elbow`). `OUTLINE` is how each
 looks from far away. `cover` is what stands between them, in drifts of one flower at a time.
 
-## Snow
+## Weather
 
-The weather keeps how deep the snow lies (`Weather::snow`). The shader whitens whatever faces the sky as it comes down, and
-`Column::white` tells the mesher to lay real layers on it: a few columns at a time (`BloomTerrain::whiten`), so it comes on
-in patches while it falls and goes the same way in a thaw. Lamps keep their surroundings clear and people tread it off
-what they walk on. It is only drawn: nobody's column counts as changed by it.
+`world/weather.rs` moves the air over the whole continent every six minutes of its own time. `Weather::at` says what it is
+doing at one spot (`Local`): warmth, cloud, rain, whether that falls as snow, wind, fog, thunder, lying snow, wet ground, sand
+on the wind and falling ash. A gale lifts dry ground (`loose`) and drops it farther on; ash comes down on a burning mountain
+and in a plume to leeward of it. People who would rather not be rained on do not go out in either (`Society::choke`).
 
-## Light and air
+Nothing on screen takes any of that at once. `BloomSky::ease` reaches every number a little at a time, and the picture of the
+whole land (`Weather::picture`: snow, wet, cloud, rain) goes the same way, so a sky clouds over, a shower begins with single
+drops, and rain turns to snow flake by flake. One picture serves everybody: the cloud decks are cut from it
+(`godot/shaders/clouds.gdshader`), the shadows under them (`under_clouds`), the puddles, the white on the hills.
 
-`sky.rs` writes a handful of shader globals each frame (`sun_state`, `sun_colour`, `cloud_state`, `sky_ambient`, `weather`),
+**Snow** first whitens whatever faces the sky, texel by texel (`settle` in `godot/shaders/voxel.gdshaderinc`). Then
+`Column::white` tells the mesher to lay real layers: a few columns at a time (`BloomTerrain::whiten`), so it comes on in
+patches while it falls and goes the same way in a thaw. On whole blocks and crowns it is a layer; between grass it lies round
+the stalks; on stairs, slabs, rails and posts `cap` in `world/mesh.rs` lays it by the piece. Lamps keep their surroundings
+clear, and people tread it off what they walk on. It is only drawn: nobody's column counts as changed by it.
+
+**Prints.** Feet, hooves and wheels press into a picture of the ground round the viewer (`world/tread.rs`), which snow, rain
+and wind fill again.
+
+**What falls** is one shader (`godot/shaders/fall.gdshader`) in several swarms: rain and its splashes, snow, sand flying level,
+and one for whatever drifts in this country and season, one sort at a time: petals, leaves, pollen, spores, fireflies, ash,
+sparks.
+
+## Light
+
+Blocks carry lamplight and sky in their corners (`world/light.rs` floods both, `world/mesh.rs` smooths them). A roof of stairs
+and a wall one board thick stop light as they should (`closes`). Whatever moves is lit by the same numbers, read between the
+cells round it: `Lit::feel` in `world/lit.rs` says how bright, from which side the lamps shine, whether the sun is on it or a
+house in its way, and how wet, snowed on and dusty it has got by being out. The bridge hands that over with `conv::lit`.
+
+**Every shader asks `godot/shaders/light.gdshaderinc`** (`light_on` for walls, `light_round` for whatever moves, `lie_on` for what
+has come down on it). That is what keeps a face, a cart and the wall behind them in one picture. A shader with a light of its
+own will be right at noon and wrong everywhere else.
+
+`sky.rs` writes a handful of shader globals each frame (`sun_state`, `sun_colour`, `cloud_state`, `sky_ambient`, `weather`, `air`),
 and every material reads the same ones, so a cloud, its shadow on the field and the glint on the river agree.
-`finery` is how much of it the player's machine is asked for: 0 plain, 1 relief and sheen, 2 also mirrors in water and
-puddles, 3 also light standing in the air.
+
+**The eye** opens in a cellar and narrows before a field of snow, not all the way. `lit::glance` looks at a few spots of what is
+in front of the viewer, a few a frame, and the exposure follows, more slowly into the dark than out of it. **The grade** is the
+last thing: what a printer would do to a photograph of this hour, this weather and this country (`Grade`), handed over as a table.
+
+`finery` is how much of all this the player's machine is asked for (Settings, *Picture*; `BloomSky::dress`): 0 plain walls,
+coarse hard shadows and half the rain; 1 relief, sheen, halos and splashes; 2 also mirrors in water and puddles, which is how it
+comes; 3 also light standing in the air, softer shadows and smoother edges.
 
 ## Changing the ground
 
@@ -90,8 +125,13 @@ as somebody's; the second tells the mesher, the pathfinder, the water and the pe
   `REACH`; a test says so.
 * **A landmark:** `Sight` in `world/wonders.rs`, where it may stand in `scatter`, its shape in `stamp`, its boxes in `outline`,
   its names in `Wonder::name`.
-* **A sort of weather:** it all comes out of pressure, heat and moisture in `world/weather.rs`. What it looks like is in
-  `bloom_godot/src/sky.rs`.
+* **A sort of weather:** it all comes out of pressure, heat and moisture in `world/weather.rs`: a number in `Local`, eased in
+  `BloomSky::ease`, and what it looks like in `drive`. Look at it in a time-lapse ([testing](../TESTING.md)).
+* **Something that drifts in a country's air:** a sort in `godot/shaders/fall.gdshader` and an arm in `BloomSky::falling`.
+* **Something that moves:** `cell_light`, `lamp_from` and `weathered` in its shader, `light_round` and `lie_on` out of
+  `godot/shaders/light.gdshaderinc`, a `Lit` beside it in the bridge, and `conv::lit` a few times a second.
+* **A texture:** a painter in `world/tex.rs` or beside it. Lines that wander are `veins`, not noise crossing a half. What the
+  shader must know of it (it shines, feet mark it, it burns) is in `tex::marks`.
 
 ## Do not
 
@@ -100,10 +140,11 @@ as somebody's; the second tells the mesher, the pathfinder, the water and the pe
   houses. New things on the surface are safe; new heights are not. If heights must change, raise `VERSION` in `save.rs`
   and keep the old recipe, as `world/old.rs` does.
 * write 32768, 384 or 12 anywhere. They are `SIZE`, `HEIGHT` and `SECTIONS`.
-* trust a mark in alpha (`GLOW`, `TINT`) that was read from a mipmap. In the smaller versions of a picture two
-  ordinary texels average to anything, also to the mark: people had burning edges, and far hillsides glittered at night.
-  `godot/shaders/person.gdshader` reads it with `textureLod(.., 0.0)`; block textures have it cleaned out by `unlit` in
-  `bloom_godot/src/terrain.rs`, which costs nothing while drawing.
+* trust a mark in alpha (`GLOW`, `TINT`) that was read from a mipmap. In the smaller versions of a picture, and between two of
+  them, ordinary texels average to anything, also to the mark: people had burning edges, and dry grass sparkled at night.
+  The shaders read it with `textureLod(.., 0.0)`, and only of pictures where something shines (`tex::SPARK`).
+* take slopes of a place in the world (`dFdx(wpos)`). Thirty kilometres from the corner of the map it is known to two
+  millimetres, and close to a wall that is noise. Take them of the place as seen from the eye (`VERTEX`), and turn them.
 
 ## Tests
 

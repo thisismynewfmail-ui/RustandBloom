@@ -118,6 +118,11 @@ pub fn given(culture: u8, male: bool, r: &mut Rng) -> &'static str {
     let p = PEOPLE[(culture as usize).min(8)];
     r.pick(if male { p.1 } else { p.0 })
 }
+/// Is that a man's name among these people? For somebody of whom only the name is left.
+pub fn a_man(culture: u8, full: &str) -> bool {
+    let p = PEOPLE[(culture as usize).min(8)];
+    full.split(' ').any(|w| p.1.contains(&w)) && !full.split(' ').any(|w| p.0.contains(&w))
+}
 pub fn family(culture: u8, r: &mut Rng) -> &'static str {
     r.pick(PEOPLE[(culture as usize).min(8)].2)
 }

@@ -355,11 +355,22 @@ impl BloomWorld {
         let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
         let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
         let p = &l.history.places[id as usize];
-        // what a storyteller added, if one was asked to
+        // what is told of it (`civ::annals`): how it began, who came of it, how it stands with the others, and what is only said
         let w = &l.history.lore;
-        let said: PackedStringArray = w.legends.iter().filter(|q| q.0 == id as u16).map(|q| GString::from(q.1.as_str())).collect::<Vec<_>>().into();
+        let id = id as u16;
+        let list = |v: Vec<String>| -> PackedStringArray { v.iter().map(|s| GString::from(s.as_str())).collect::<Vec<_>>().into() };
+        let said = list(w.legends_of(id).map(str::to_string).collect());
+        let began = list(w.founding(id).map(str::to_string).into_iter().collect());
+        let souls = list(w.souls_of(id).map(|q| q.text.clone()).collect());
+        let bonds = list(w.bonds_of(id).map(|b| b.text.clone()).collect());
+        // and what the player has found out that nobody will say
+        let secret = self.stage(|st| {
+            let k = w.secret_of(id)?;
+            if st.soc.truths.contains(&id) { Some(vec![k.truth.clone()]) } else if st.soc.clues.contains(&id) { Some(vec![format!("{} Something may still lie {}.", k.clue, k.spot)]) } else { None }
+        }).flatten().unwrap_or_default();
+        let secret = list(secret);
         let folk: PackedStringArray = w.peoples.iter().filter(|q| q.culture == p.culture).flat_map(|q| q.lines()).map(|s| GString::from(&s)).collect::<Vec<_>>().into();
-        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "ruler" => l.history.ruler(p.culture) }
+        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "began" => &began, "souls" => &souls, "bonds" => &bonds, "secret" => &secret, "ruler" => l.history.ruler(p.culture) }
     }
 
     // ------------------------------------------------------------- what one has written on it
@@ -422,6 +433,21 @@ impl BloomWorld {
         .flatten()
         .unwrap_or(-1)
     }
+    /// For testing: somebody who comes along wherever one goes.
+    #[func]
+    fn show_friend(&self, id: i64) {
+        self.stage(|st| {
+            let id = id as Id;
+            if st.soc.people.get(id as usize).is_some_and(|p| p.alive()) {
+                st.soc.p_mut(id).follows = PLAYER;
+                st.soc.drop_errand(id);
+                if let Some(a) = st.get_mut(id) {
+                    a.halt();
+                    a.react = bloom_core::life::live::React::Follow { who: PLAYER };
+                }
+            }
+        });
+    }
     /// For testing: know a place as well as this (0 not, 1 told, 2 seen, 3 been).
     #[func]
     fn map_learn(&self, place: i64, ken: i64) {
@@ -473,6 +499,11 @@ impl BloomWorld {
             d
         })
         .unwrap_or_default()
+    }
+    /// Turn round. One is where one was, some hours later.
+    #[func]
+    fn travel_off(&self) -> bool {
+        self.stage(|st| st.turn_back()).unwrap_or(false)
     }
     /// One is there and there is ground to stand on: get down. Where one has come to, and what there is to tell of the road.
     #[func]

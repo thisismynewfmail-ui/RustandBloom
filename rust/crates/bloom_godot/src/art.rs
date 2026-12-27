@@ -83,7 +83,30 @@ impl BloomArt {
     #[func]
     fn sound(name: GString, take: i32) -> Gd<AudioStreamWav> {
         let n = name.to_string();
-        wav(&sound::make(&n, take as u32), sound::LOOPS.contains(&n.as_str()))
+        wav(&sound::make(&n, take as u32), sound::round(&n))
+    }
+    /// The same, but an animal's voice (or a morning full of them) takes a while to make and is made on another
+    /// thread: nothing, until it is ready.
+    #[func]
+    fn noise(name: GString, take: i32) -> Variant {
+        static ASKED: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+        let n = name.to_string();
+        if sound::voices::carry(&n).is_none() {
+            return Self::sound(name, take).to_variant();
+        }
+        let t = format!("noise {n} {take}");
+        if let Some(Work::Noise(v, round)) = DONE.lock().remove(&t) {
+            return wav(&v, round).to_variant();
+        }
+        if ASKED.lock().insert(t.clone()) {
+            begin(&t, move || Work::Noise(sound::make(&n, take as u32), sound::round(&n)));
+        }
+        Variant::nil()
+    }
+    /// How far off an animal can be heard, metres; nought for whatever is no animal.
+    #[func]
+    fn carry(name: GString) -> f32 {
+        sound::voices::carry(&name.to_string()).unwrap_or(0.0)
     }
     /// One syllable of speech at a middling pitch.
     #[func]
@@ -103,6 +126,7 @@ impl BloomArt {
         match DONE.lock().remove(&ticket.to_string()) {
             None => Variant::nil(),
             Some(Work::Music(v)) => wav(&v, true).to_variant(),
+            Some(Work::Noise(v, round)) => wav(&v, round).to_variant(),
             Some(Work::Server(Err(e))) => vdict! { "error" => e.as_str() }.to_variant(),
             Some(Work::Server(Ok(a))) => {
                 let mut s = VarDictionary::new();
@@ -151,7 +175,7 @@ impl BloomDiorama {
         // a mild spring everywhere
         let flat = |c: Color| Image::create(2, 2, false, godot::classes::image::Format::RGBA8).and_then(|mut i| { i.fill(c); ImageTexture::create_from_image(&i) });
         let (climate, ground) = (flat(Color::from_rgba(0.5, 0.6, 0.3, 0.0)), flat(Color::from_rgba(0.0, 0.0, 0.0, 0.0)));
-        let tiles = BloomTerrain::textures();
+        let (tiles, relief) = (BloomTerrain::textures(), BloomTerrain::reliefs());
         let mats = ["solid", "cut", "blend"].map(|n| {
             let mut m = ShaderMaterial::new_gd();
             if let Some(s) = ResourceLoader::singleton().load(&format!("res://shaders/voxel_{n}.gdshader")).and_then(|r| r.try_cast::<Shader>().ok()) {
@@ -159,6 +183,9 @@ impl BloomDiorama {
             }
             if let Some(t) = &tiles {
                 m.set_shader_parameter("tiles", &t.to_variant());
+            }
+            if let Some(t) = &relief {
+                m.set_shader_parameter("relief", &t.to_variant());
             }
             if let Some(t) = &climate {
                 m.set_shader_parameter("climate", &t.to_variant());
@@ -195,6 +222,8 @@ impl BloomDiorama {
 /// Things made off the main thread, waiting under their tickets.
 enum Work {
     Music(Vec<i16>),
+    /// and whether it goes round
+    Noise(Vec<i16>, bool),
     Server(Result<wire::About, String>),
 }
 static DONE: Mutex<BTreeMap<String, Work>> = Mutex::new(BTreeMap::new());

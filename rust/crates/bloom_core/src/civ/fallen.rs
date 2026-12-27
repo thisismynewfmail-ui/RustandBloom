@@ -79,11 +79,48 @@ pub fn plan_fallen(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
         p::BARREL | p::CRATE_S | p::CART | p::SIGNPOST | p::BENCH => r.chance((0.62 - most).max(0.0)),
         _ => false,
     }).collect();
+    if lost {
+        for k in finds(&t, &mut Rng::new(s.seed).fork("finds")) {
+            t.kit.push(k);
+        }
+    }
     t.trees = std::mem::take(&mut t.trees).iter().copied().filter(|_| r.chance(0.5)).collect();
     t.wards = Default::default();
     t.chart = super::grow::Field::all(0, 0);
     (t.kind, t.wealth) = (Kind::Ruin, s.wealth);
     t
+}
+
+/// What lies about in a city nobody has swept for a thousand years: what people had on them, what fell
+/// out of windows, one or two great things in the open where the squares were, and here and there something
+/// that ought not to have been made.
+fn finds(t: &Town, r: &mut Rng) -> Vec<(u16, f32, f32, f32)> {
+    const SMALL: [u16; 13] = [p::LUCKY_COIN, p::SCARAB, p::LOCKET, p::GOBLET, p::VASE, p::SCRIMSHAW, p::GEODE, p::MINIATURE, p::ASTROLABE, p::TROPHY, p::LUCKY_COIN, p::VASE, p::MUSIC_BOX];
+    const GREAT: [u16; 5] = [p::ORRERY, p::WATER_CLOCK, p::RELIQUARY, p::BUST, p::CANOPIC];
+    const WRONG: [u16; 4] = [p::SOFT_BOOK, p::TOOTHED_DOLL, p::VEINED_KETTLE, p::PULSE_CLOCK];
+    let mut v: Vec<(u16, f32, f32, f32)> = vec![];
+    let want = r.int(20, 30) as usize;
+    for _ in 0..6000 {
+        if v.len() >= want {
+            break;
+        }
+        let i = r.below((t.n * t.n) as usize);
+        let (x, z) = (t.x0 + i as i32 % t.n, t.z0 + i as i32 / t.n);
+        // on open ground that is dry and level, and not where two lie already
+        let tile = t.tile.at(i);
+        let level = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(a, b)| t.ix(x + a, z + b).is_some_and(|j| t.h2.at(j) == t.h2.at(i) && t.tile.at(j) != LOT));
+        if !matches!(tile, ROAD | WALK | PLAZA_T | GREEN | WILD) || t.wet.at(i) || t.hold.at(i) != 0 || !level {
+            continue;
+        }
+        let near = ((x - t.x0 - t.n / 2) as f32).hypot((z - t.z0 - t.n / 2) as f32);
+        if near > t.radius * 0.9 || v.iter().any(|q| (q.1 - x as f32).hypot(q.2 - z as f32) < 7.0) {
+            continue;
+        }
+        let k = v.len();
+        let what = if k < 3 && matches!(tile, PLAZA_T | ROAD) { GREAT[r.below(GREAT.len())] } else if k % 9 == 8 { WRONG[r.below(WRONG.len())] } else { SMALL[r.below(SMALL.len())] };
+        v.push((what, x as f32 + r.range(0.3, 0.7), z as f32 + r.range(0.3, 0.7), r.range(0.0, 4.0)));
+    }
+    v
 }
 
 /// Give the ground of a plot back.
@@ -108,5 +145,34 @@ pub fn elder_name(r: &mut Rng) -> String {
         0 => format!("{}-{}{}", r.pick(&a), names::cap(r.pick(&b)), r.pick(&c)),
         1 => format!("{}{}{}", r.pick(&a), r.pick(&b), r.pick(&c)),
         _ => format!("{} {}", r.pick(&a), names::cap(r.pick(&b))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::history::History;
+    use super::*;
+
+    #[test]
+    fn a_lost_city_is_worth_the_walk() {
+        let m = Map::generate(5);
+        let h = History::write(&m);
+        let lost: Vec<_> = h.places.iter().filter(|s| elder(s)).take(3).collect();
+        assert!(!lost.is_empty(), "nobody has lost a city");
+        for s in lost {
+            let t = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
+            let again = plan_town(&m, s, &[(1.0, 0.0), (0.0, -1.0)]);
+            assert!(t.kit.iter().zip(again.kit.iter()).all(|(a, b)| a == b), "{}: it lies somewhere else the second time", s.name);
+            let wrong = |k: u16| [p::SOFT_BOOK, p::TOOTHED_DOLL, p::VEINED_KETTLE, p::PULSE_CLOCK].contains(&k);
+            let worth = |k: u16| wrong(k) || [p::LUCKY_COIN, p::SCARAB, p::LOCKET, p::GOBLET, p::VASE, p::SCRIMSHAW, p::GEODE, p::MINIATURE, p::ASTROLABE, p::TROPHY, p::MUSIC_BOX, p::ORRERY, p::WATER_CLOCK, p::RELIQUARY, p::BUST, p::CANOPIC].contains(&k);
+            let found: Vec<_> = t.kit.iter().filter(|k| worth(k.0)).collect();
+            eprintln!("{}: {} things lie about, {} of them wrong", s.name, found.len(), found.iter().filter(|k| wrong(k.0)).count());
+            assert!(found.len() >= 12, "{}: only {}", s.name, found.len());
+            assert!(found.iter().any(|k| wrong(k.0)), "{}: nothing there that ought not to be", s.name);
+            for k in found {
+                let i = t.ix(k.1.floor() as i32, k.2.floor() as i32).expect("off the plan");
+                assert!(t.tile.at(i) != LOT && !t.wet.at(i), "{}: one lies under a house or in the water", s.name);
+            }
+        }
     }
 }

@@ -11,6 +11,7 @@ use bloom_core::life::drive::{How, Make, Power, Shape, Vid};
 use bloom_core::life::live::wrap;
 use bloom_core::world::carts::{self, Dress, Joint, GRIPS, INSIDE, LOCK, LOOM, STEM};
 use bloom_core::world::chunk::{Reader, Store};
+use bloom_core::world::lit::{Air, Lit};
 use bloom_core::world::props::{Quad, Q_BLEND};
 use glam::{Mat3, Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -117,7 +118,8 @@ struct Doll {
     was: Shape,
     now: Shape,
     at: f64,
-    told: [Vector4; 2],
+    told: [Vector4; 3],
+    lit: Lit,
     lantern: f32,
     snow: f32,
     beat: u32,
@@ -128,6 +130,8 @@ struct Doll {
     /// where it was drawn last
     pos: Vec3,
     turn: Quat,
+    /// and where each wheel last left a mark
+    ran: [Vec3; 4],
 }
 
 /// How somebody sits in one of them at this instant.
@@ -189,12 +193,15 @@ pub struct Yard {
     pub mine: Vid,
     /// it has been moved on already, for this picture
     ahead: bool,
+    pub air: Air,
+    /// what wheels have rolled over since anybody asked: from, to, how wide
+    pub ruts: Vec<(Vec3, Vec3, f32)>,
 }
 
 impl Doll {
     fn new(s: &Shape) -> Doll {
         let node = Node3D::new_alloc();
-        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beam: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::splat(9.0); 2], lantern: -1.0, snow: -1.0, loose: 0.0, stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY };
+        let mut d = Doll { node, dress: s.dress, parts: vec![], whole: None, apart: false, beam: None, was: s.clone(), now: s.clone(), at: 0.0, told: [Vector4::splat(9.0); 3], lit: Lit::default(), lantern: -1.0, snow: -1.0, loose: 0.0, stroke: -1.0, beat: s.id % 8, pos: s.pos, turn: Quat::IDENTITY, ran: [Vec3::ZERO; 4] };
         d.build(true);
         d
     }
@@ -211,7 +218,7 @@ impl Doll {
         }
         let v = carts::build(&self.dress);
         self.apart = !whole;
-        self.told = [Vector4::splat(9.0); 2];
+        self.told = [Vector4::splat(9.0); 3];
         (self.snow, self.lantern) = (-1.0, -1.0);
         let half = self.half();
         if whole {
@@ -442,16 +449,28 @@ impl Yard {
                 d.pose(&now, k);
             }
             if d.beat % 8 == 1 || d.snow < 0.0 {
-                let p = pos + Vec3::Y * 1.3;
-                let l = r.light(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32);
-                let q = |s: u32| (l >> s & 15) as f32 / 15.0;
-                d.tell(0, "cell_light", Vector4::new(q(8), q(4), q(0), q(12)));
+                d.lit.feel(&mut r, pos + Vec3::Y * 1.3, dt * 8.0, &self.air);
+                let (c, f) = (d.lit.cell, d.lit.from);
+                d.tell(0, "cell_light", Vector4::new(c[0], c[1], c[2], c[3]));
+                d.tell(2, "lamp_from", Vector4::new(f.x, f.y, f.z, d.lit.sun));
                 let seed = (now.dress.seed % 977) as f32 / 977.0;
                 d.tell(1, "worn", Vector4::new(now.worn[0], now.worn[1], now.worn[2], seed));
                 let snow = (d.snow.max(0.0) + if now.still { 0.02 } else { -0.10 }).clamp(0.0, 1.0);
                 if (snow - d.snow).abs() > 0.001 {
                     d.snow = snow;
                     d.meshes().for_each(|m| m.set_instance_shader_parameter("stood", &snow.to_variant()));
+                }
+            }
+            // ---- what it leaves behind it
+            if far < 28.0 && !now.still {
+                let spec = d.dress.make.spec();
+                for i in (0..4).filter(|i| !spec.floats() && (!spec.leans() || i % 2 == 0)) {
+                    let [x, z] = spec.wheel(i);
+                    let w = pos + q * Vec3::new(x, 0.0, z) / 32.0;
+                    if (w - d.ran[i]).length() > 0.10 {
+                        self.ruts.push((d.ran[i], w, (spec.axle[5] / 32.0).clamp(0.05, 0.16)));
+                        d.ran[i] = w;
+                    }
                 }
             }
             // ---- what is under it, and what the oars do

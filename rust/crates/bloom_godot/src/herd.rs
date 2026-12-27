@@ -1,18 +1,18 @@
 //! Animals and machines on screen.
 //!
-//! An animal is a handful of boxes that swing from their joints. A machine is a model
-//! whose joints are found by name and moved here: feet stay where they were put until
-//! the body has left them behind, and then they take a step.
+//! What an animal looks like at a moment is worked out by the core (`anim/beast.rs`); drawing them all is
+//! in `flock.rs`. A machine is a model whose joints are found by name and moved here: feet stay where they
+//! were put until the body has left them behind, and then they take a step.
 
 use crate::conv;
-use crate::terrain::BloomTerrain;
+use crate::flock::Flocks;
 use bloom_core::anim::ik;
 use bloom_core::life::beast::*;
 use bloom_core::life::live::{wrap, yaw_of};
 use bloom_core::life::person::Id;
 use bloom_core::life::space;
 use bloom_core::world::chunk::{Reader, Store};
-use bloom_core::world::fauna::{self, Joint};
+use bloom_core::world::lit::{Air, Lit};
 use glam::{Mat3, Quat, Vec3};
 use godot::classes::{MeshInstance3D, OmniLight3D, PackedScene, ResourceLoader, Shader, ShaderMaterial, SpotLight3D, Texture2D};
 use godot::prelude::*;
@@ -87,9 +87,9 @@ impl Rig {
         }
         Some(Rig { node, joints, meshes, legs })
     }
-    pub fn light(&mut self, v: Vector4, life: f32, beat: f32) {
+    pub fn light(&mut self, v: &Lit, life: f32, beat: f32) {
         for m in &mut self.meshes {
-            m.set_instance_shader_parameter("cell_light", &v.to_variant());
+            conv::lit(m, v);
             m.set_instance_shader_parameter("life", &life.to_variant());
             m.set_instance_shader_parameter("beat", &beat.to_variant());
         }
@@ -114,17 +114,12 @@ impl Rig {
     }
 }
 
-enum Body {
-    Beast(Vec<(Joint, Vec3, Gd<MeshInstance3D>)>),
-    Machine(Box<Rig>),
-}
 struct Doll {
     node: Gd<Node3D>,
-    body: Body,
+    rig: Box<Rig>,
     was: Shape,
     now: Shape,
     at: f64,
-    phase: f32,
     lamp: Option<Gd<SpotLight3D>>,
     glow: Option<Gd<OmniLight3D>>,
     /// 0 up .. 1 down for good
@@ -133,18 +128,26 @@ struct Doll {
     beat: u32,
     pos: Vec3,
     lift: f32,
+    lit: Lit,
 }
 
 #[derive(Default)]
 pub struct Herd {
     dolls: FxHashMap<Id, Doll>,
+    /// everything that is not made of iron
+    pub flocks: Flocks,
     latest: Vec<Shape>,
     clock: f64,
     pub steps: Vec<(Vec3, f32, bool)>,
+    pub air: Air,
+    /// where a hoof or a foot came down: how it was turned, and how large it is
+    pub prints: Vec<(Vec3, f32, f32)>,
 }
 
 impl Herd {
     pub fn hear(&mut self, v: Vec<Shape>) {
+        let (v, alive): (Vec<Shape>, Vec<Shape>) = v.into_iter().partition(|s| kind(s.kind).machine);
+        self.flocks.hear(alive, self.clock);
         let here: rustc_hash::FxHashSet<Id> = v.iter().map(|s| s.id).collect();
         for s in &v {
             if let Some(d) = self.dolls.get_mut(&s.id) {
@@ -166,54 +169,39 @@ impl Herd {
         self.latest = v;
     }
 
-    fn make(s: &Shape, terrain: &Gd<BloomTerrain>) -> Option<Doll> {
+    fn make(s: &Shape) -> Option<Doll> {
         let k = kind(s.kind);
+        let rig = Rig::load(match s.kind { SHEPHERD => "shepherd", HOUND => "thresher", COUNTER => "counter", _ => "suture" })?;
+        let node = rig.node.clone();
         let mut lamp = None;
-        let mut glow = None;
-        let (node, body) = if k.machine {
-            let r = Rig::load(match s.kind { SHEPHERD => "shepherd", HOUND => "thresher", COUNTER => "counter", _ => "suture" })?;
-            let node = r.node.clone();
-            if matches!(s.kind, COUNTER | SHEPHERD) {
-                let mut l = SpotLight3D::new_alloc();
-                l.set_color(if s.kind == COUNTER { Color::from_rgb(1.0, 0.78, 0.45) } else { Color::from_rgb(1.0, 0.24, 0.16) });
-                l.set_param(godot::classes::light_3d::Param::RANGE, if s.kind == COUNTER { 20.0 } else { 13.0 });
-                l.set_param(godot::classes::light_3d::Param::SPOT_ANGLE, if s.kind == COUNTER { 17.0 } else { 26.0 });
-                l.set_param(godot::classes::light_3d::Param::ENERGY, if s.kind == COUNTER { 9.0 } else { 4.0 });
-                l.set_shadow(s.kind == COUNTER);
-                node.clone().add_child(&l);
-                lamp = Some(l);
-            }
-            let mut g = OmniLight3D::new_alloc();
-            g.set_color(Color::from_rgb(1.0, 0.35, 0.2));
-            g.set_param(godot::classes::light_3d::Param::RANGE, 4.5);
-            g.set_param(godot::classes::light_3d::Param::ENERGY, 0.9);
-            g.set_position(Vector3::new(0.0, k.size[1] * 0.8 * (k.fly == 0.0) as u8 as f32, 0.0));
-            node.clone().add_child(&g);
-            glow = Some(g);
-            (node, Body::Machine(Box::new(r)))
-        } else {
-            let mut node = Node3D::new_alloc();
-            let t = terrain.bind();
-            let v = fauna::build(s.kind, &s.coat, s.male)
-                .into_iter()
-                .map(|p| {
-                    let mut m = MeshInstance3D::new_alloc();
-                    m.set_mesh(&t.quads(&p.quads));
-                    node.add_child(&m);
-                    (p.joint, p.at / 32.0, m)
-                })
-                .collect();
-            (node, Body::Beast(v))
-        };
-        Some(Doll { node, body, was: s.clone(), now: s.clone(), at: 0.0, phase: 0.0, lamp, glow, fall: 0.0, look: s.look, beat: s.id % 7, pos: s.pos, lift: 0.0 })
+        if matches!(s.kind, COUNTER | SHEPHERD) {
+            let mut l = SpotLight3D::new_alloc();
+            l.set_color(if s.kind == COUNTER { Color::from_rgb(1.0, 0.78, 0.45) } else { Color::from_rgb(1.0, 0.24, 0.16) });
+            l.set_param(godot::classes::light_3d::Param::RANGE, if s.kind == COUNTER { 20.0 } else { 13.0 });
+            l.set_param(godot::classes::light_3d::Param::SPOT_ANGLE, if s.kind == COUNTER { 17.0 } else { 26.0 });
+            l.set_param(godot::classes::light_3d::Param::ENERGY, if s.kind == COUNTER { 9.0 } else { 4.0 });
+            l.set_shadow(s.kind == COUNTER);
+            node.clone().add_child(&l);
+            lamp = Some(l);
+        }
+        let mut g = OmniLight3D::new_alloc();
+        g.set_color(Color::from_rgb(1.0, 0.35, 0.2));
+        g.set_param(godot::classes::light_3d::Param::RANGE, 4.5);
+        g.set_param(godot::classes::light_3d::Param::ENERGY, 0.9);
+        g.set_position(Vector3::new(0.0, k.size[1] * 0.8 * (k.fly == 0.0) as u8 as f32, 0.0));
+        node.clone().add_child(&g);
+        Some(Doll { node, rig: Box::new(rig), was: s.clone(), now: s.clone(), at: 0.0, lamp, glow: Some(g), fall: 0.0, look: s.look, beat: s.id % 7, pos: s.pos, lift: 0.0, lit: Lit::default() })
     }
 
-    pub fn show(&mut self, dt: f32, cam: Vec3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>, frozen: bool) {
+    pub fn show(&mut self, dt: f32, cam: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>, frozen: bool) {
         self.clock += dt as f64;
+        self.flocks.show(if frozen { 0.0 } else { dt }, self.clock, cam, parent, store, &self.air);
+        self.steps.append(&mut self.flocks.steps);
+        self.prints.append(&mut self.flocks.prints);
         // one new body a frame is plenty
         let new = self.latest.iter().filter(|s| !self.dolls.contains_key(&s.id)).min_by(|a, b| (a.pos - cam).length_squared().total_cmp(&(b.pos - cam).length_squared())).cloned();
         if let Some(s) = new {
-            if let Some(mut d) = Self::make(&s, terrain) {
+            if let Some(mut d) = Self::make(&s) {
                 d.at = self.clock;
                 parent.add_child(&d.node);
                 self.dolls.insert(s.id, d);
@@ -238,49 +226,27 @@ impl Herd {
             let dead = d.now.urge == Urge::Dead;
             d.fall = (d.fall + if dead { dt * 1.6 } else { -dt * 2.0 }).clamp(0.0, 1.0);
             d.look += (d.now.look - d.look) * (1.0 - (-dt * 6.0).exp());
-            if d.beat % 8 == 1 {
-                let l = r.light(pos.x.floor() as i32, (pos.y + 0.8).floor() as i32, pos.z.floor() as i32);
-                let q = |s: u32| (l >> s & 15) as f32 / 15.0;
-                let v = Vector4::new(q(8), q(4), q(0), q(12));
-                match &mut d.body {
-                    Body::Beast(p) => p.iter_mut().for_each(|p| p.2.set_instance_shader_parameter("cell_light", &v.to_variant())),
-                    Body::Machine(g) => g.light(v, if dead { 0.0 } else { 1.0 }, d.now.strike),
-                }
+            if d.beat % if far < 14.0 { 3 } else { 8 } == 1 {
+                d.lit.feel(&mut r, pos + Vec3::Y * (kind(d.now.kind).size[1] * d.now.size * 0.7).clamp(0.3, 2.2), dt * if far < 14.0 { 3.0 } else { 8.0 }, &self.air);
+                d.rig.light(&d.lit, if dead { 0.0 } else { 1.0 }, d.now.strike);
             }
             let speed = Vec3::new(d.now.vel.x, 0.0, d.now.vel.z).length();
-            match &mut d.body {
-                Body::Beast(p) => {
-                    let q = kind(d.now.kind);
-                    let stride = q.size[1] * 1.1 * d.now.size;
-                    let was = d.phase;
-                    d.phase += speed * dt / stride.max(0.2);
-                    if (was * 2.0).floor() != (d.phase * 2.0).floor() && speed > 0.5 && far < 20.0 && q.size[1] > 0.7 {
-                        self.steps.push((pos, (q.size[1] * 0.2).min(0.4), false));
-                    }
-                    pose_beast(p, &d.now, d.phase, speed, time, d.fall, pos, yaw, d.look);
-                    let tip = if q.fly > 0.0 { 0.0 } else { d.fall * d.fall * 1.5 };
-                    let b = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(tip);
-                    let sink = Vec3::Y * d.fall * q.size[0] * 0.32 * d.now.size;
-                    d.node.set_transform(place(pos + sink, b, d.now.size));
+            let steps = pose_machine(&mut d.rig, &d.now, dt, speed, time, d.fall, pos, yaw, d.look, &mut d.lift, &mut r);
+            for s in steps {
+                self.prints.push((s, yaw, if d.now.kind == SHEPHERD { 0.34 } else { 0.16 }));
+                self.steps.push((s, if d.now.kind == SHEPHERD { 1.0 } else { 0.35 }, true));
+            }
+            if let Some(l) = &mut d.lamp {
+                l.set_visible(!dead);
+                let from = pos + Vec3::Y * if d.now.kind == COUNTER { 0.0 } else { 3.6 };
+                let to = d.look - from;
+                if to.length() > 0.2 {
+                    let up = if to.normalize().y.abs() > 0.97 { Vector3::FORWARD } else { Vector3::UP };
+                    l.look_at_from_position_ex(conv::v3(from + to.normalize() * 0.4), conv::v3(from + to)).up(up).done();
                 }
-                Body::Machine(g) => {
-                    let steps = pose_machine(g, &d.now, dt, speed, time, d.fall, pos, yaw, d.look, &mut d.lift, &mut r);
-                    for s in steps {
-                        self.steps.push((s, if d.now.kind == SHEPHERD { 1.0 } else { 0.35 }, true));
-                    }
-                    if let Some(l) = &mut d.lamp {
-                        l.set_visible(!dead);
-                        let from = pos + Vec3::Y * if d.now.kind == COUNTER { 0.0 } else { 3.6 };
-                        let to = d.look - from;
-                        if to.length() > 0.2 {
-                            let up = if to.normalize().y.abs() > 0.97 { Vector3::FORWARD } else { Vector3::UP };
-                            l.look_at_from_position_ex(conv::v3(from + to.normalize() * 0.4), conv::v3(from + to)).up(up).done();
-                        }
-                    }
-                    if let Some(l) = &mut d.glow {
-                        l.set_visible(!dead);
-                    }
-                }
+            }
+            if let Some(l) = &mut d.glow {
+                l.set_visible(!dead);
             }
         }
     }
@@ -289,55 +255,6 @@ impl Herd {
 fn place(pos: Vec3, q: Quat, size: f32) -> Transform3D {
     let m = Mat3::from_quat(q) * size;
     Transform3D::new(Basis::from_cols(conv::v3(m.x_axis), conv::v3(m.y_axis), conv::v3(m.z_axis)), conv::v3(pos))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn pose_beast(p: &mut [(Joint, Vec3, Gd<MeshInstance3D>)], s: &Shape, phase: f32, speed: f32, time: f32, fall: f32, pos: Vec3, yaw: f32, look: Vec3) {
-    use std::f32::consts::TAU;
-    let q = kind(s.kind);
-    let run = ((speed - q.walk * 1.3) / (q.run * 0.5)).clamp(0.0, 1.0);
-    let go = (speed / q.walk.max(0.3)).clamp(0.0, 1.0) * (1.0 - fall);
-    let a = phase * TAU;
-    let fly = q.fly > 0.0 && pos.y - s.look.y > -9.0 && s.vel.y.abs() + speed > 0.4;
-    // the back rises and falls with the gait; asleep it only breathes
-    let bob = (a * 2.0).sin() * 0.015 * go + (a).sin() * 0.05 * run + (time * 1.7 + s.id as f32).sin() * 0.004;
-    let lie = if s.urge == Urge::Sleep { 1.0 } else { 0.0 };
-    let sink = -lie * p.iter().find(|p| p.0 == Joint::Body).map_or(0.0, |b| b.1.y) * 0.42;
-    let pitch = (a + 0.9).sin() * 0.11 * run - s.strike * 0.16;
-    let body = Quat::from_rotation_x(pitch);
-    let mid = p.iter().find(|p| p.0 == Joint::Body).map_or(Vec3::ZERO, |b| b.1);
-    // where the head wants to point, in the animal's own space
-    let to = Quat::from_rotation_y(-yaw) * (look - pos - Vec3::Y * q.size[1] * 0.8 * s.size);
-    let turn = wrap(yaw_of(to)).clamp(-1.1, 1.1);
-    let nod = (to.y / to.length().max(0.3)).asin().clamp(-0.95, 0.7);
-    for (j, at, m) in p {
-        let (o, r) = match *j {
-            Joint::Body => (Vec3::ZERO, body),
-            Joint::Head => (Vec3::ZERO, body * Quat::from_rotation_y(turn * (1.0 - fall)) * Quat::from_rotation_x(nod * (1.0 - fall) * if s.urge == Urge::Sleep { 0.0 } else { 1.0 } - lie * 0.5 - s.strike * 0.4)),
-            Joint::Leg(i) => {
-                // walk in fours, trot on the diagonal, gallop front and back
-                let w = [0.0, 0.5, 0.75, 0.25][i as usize % 4];
-                let g = [0.0, 0.08, 0.5, 0.58][i as usize % 4];
-                let two = matches!(s.kind, HEN | CROW);
-                let f = if two { [0.0, 0.5][i as usize % 2] } else { w + (g - w) * run };
-                let sw = (a + f * TAU).sin() * (0.42 + 0.42 * run) * go;
-                let fold = lie * if i < 2 { -1.35 } else { 1.35 };
-                (Vec3::ZERO, Quat::from_rotation_x(sw + fold + if fly { 1.2 } else { 0.0 } + fall * 0.2))
-            }
-            Joint::Tail => {
-                let wag = if s.kind == DOG && matches!(s.urge, Urge::Heel(_)) { (time * 14.0).sin() * 0.7 } else { (time * 1.9 + s.id as f32).sin() * 0.22 };
-                let up = match s.kind { FOX | WOLF => -0.35, DOG => 0.7, CAT => 0.9, PIG => 0.3, _ => 0.0 };
-                (Vec3::ZERO, body * Quat::from_rotation_y(wag * (1.0 - fall)) * Quat::from_rotation_x(up + run * 0.4))
-            }
-            Joint::Wing(side) => {
-                let f = if fly { (time * 17.0 + s.id as f32).sin() * 0.95 + 0.5 } else if run > 0.2 { (time * 22.0).sin() * 0.4 + 0.4 } else { 0.0 };
-                (Vec3::ZERO, body * Quat::from_rotation_z(side as f32 * f * (1.0 - fall)))
-            }
-        };
-        // every joint rides on the back
-        let base = mid + body * (*at - mid);
-        m.set_transform(place(base + o + Vec3::Y * (bob + sink), r, 1.0));
-    }
 }
 
 /// Returns where feet came down this frame.
@@ -455,6 +372,8 @@ struct Engine {
     at: Vec3,
     seed: f32,
     was: f32,
+    lit: Lit,
+    look: f32,
 }
 
 #[derive(Default)]
@@ -463,6 +382,7 @@ pub struct Engines {
     t: f32,
     /// noises made since last asked: name, where, how loud
     pub noise: Vec<(&'static str, Vec3, f32)>,
+    pub air: Air,
 }
 
 impl Engines {
@@ -484,7 +404,7 @@ impl Engines {
             let Some(mut rig) = Rig::load(name) else { continue };
             rig.node.set_transform(place(at, Quat::from_rotation_y(yaw), 1.0));
             parent.add_child(&rig.node);
-            self.all.insert(k, Engine { rig, what, at, seed: (k.1 as f32 * 0.37 + k.2 as f32 * 1.7).fract() * 10.0, was: 0.0 });
+            self.all.insert(k, Engine { rig, what, at, seed: (k.1 as f32 * 0.37 + k.2 as f32 * 1.7).fract() * 10.0, was: 0.0, lit: Lit::default(), look: 0.0 });
             // one at a time: loading is not free
             return;
         }
@@ -618,7 +538,15 @@ impl Engines {
                 }
                 _ => {}
             }
-            g.light(Vector4::new(q(8), q(4), q(0), q(12)), 1.0, beat);
+            let mut l = e.lit;
+            if e.look <= 0.0 {
+                e.look = 0.25;
+                l.feel(&mut r, e.at + Vec3::Y * 2.5, 0.25, &self.air);
+                l.cell = [q(8), q(4), q(0), q(12)];
+                e.lit = l;
+            }
+            e.look -= dt;
+            g.light(&l, 1.0, beat);
         }
     }
 }

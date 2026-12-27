@@ -36,7 +36,7 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
     sc.lit.resize(n, 0);
     sc.q.clear();
 
-    // copy the neighbourhood: attenuation in the low nibble, emission above it
+    // copy the neighbourhood: attenuation in the low nibble, closed sides above it
     let ft = fast();
     let mut emit: Vec<(u32, u16)> = vec![];
     for z in 0..S {
@@ -51,11 +51,11 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
                 if let Sec::Same(v) = sec {
                     let d = dims(*v);
                     let e = ft[id(*v) as usize].light;
-                    if d == 0 && e == 0 {
+                    if d == 0 && e == 0 && closes(*v) == 0 {
                         continue;
                     }
                     for y in y0..y1 {
-                        sc.cell[at(x, y, z)] = d;
+                        sc.cell[at(x, y, z)] = d | (closes(*v) as u16) << 8;
                     }
                     continue;
                 }
@@ -65,7 +65,7 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
                         continue;
                     }
                     let i = at(x, y, z);
-                    sc.cell[i] = dims(v);
+                    sc.cell[i] = dims(v) | (closes(v) as u16) << 8;
                     let e = ft[id(v) as usize].light;
                     if e != 0 && !unlit(v) {
                         emit.push((i as u32, e));
@@ -94,7 +94,7 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
             let y = (p.pos[1] + def.size[1] / 32.0 * 0.86) as i32;
             if (0..S).contains(&x) && (0..S).contains(&z) && (0..h).contains(&y) {
                 let i = at(x, y, z);
-                if sc.cell[i] < 15 {
+                if sc.cell[i] & 15 < 15 {
                     emit.push((i as u32, pack_light(e)));
                 }
             }
@@ -125,23 +125,30 @@ pub fn solve(near: &[ColRef; 9], sc: &mut Scratch) -> [Sec; SECTIONS] {
         sc.q.push(i);
     }
     // breadth-first, one ring at a time; channels travel together
-    let steps: [(i32, i32, i32); 6] = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)];
+    // (with the side it leaves by, and the one it comes in by, as `closes` counts them)
+    let steps: [((i32, i32, i32), u16, u16); 6] = [((1, 0, 0), 1, 3), ((-1, 0, 0), 3, 1), ((0, 1, 0), 4, 5), ((0, -1, 0), 5, 4), ((0, 0, 1), 2, 0), ((0, 0, -1), 0, 2)];
     let mut ring = 0;
     while !sc.q.is_empty() && ring < 64 {
         ring += 1;
         sc.next.clear();
         for &i in &sc.q {
             let v = sc.lit[i as usize];
+            let shut = sc.cell[i as usize] >> 8;
+            // (a block that shines does so out of every side it has)
+            let shut = if shut == 63 { 0 } else { shut };
             let i = i as i32;
             let (x, z, y) = (i % S, (i / S) % S, i / (S * S));
-            for (dx, dy, dz) in steps {
+            for ((dx, dy, dz), out_by, in_by) in steps {
+                if shut >> out_by & 1 != 0 {
+                    continue;
+                }
                 let (nx, ny, nz) = (x + dx, y + dy, z + dz);
                 if !(0..S).contains(&nx) || !(0..S).contains(&nz) || !(0..h).contains(&ny) {
                     continue;
                 }
                 let j = at(nx, ny, nz);
-                let a = sc.cell[j];
-                if a >= 15 {
+                let a = sc.cell[j] & 15;
+                if a >= 15 || sc.cell[j] >> (8 + in_by) & 1 != 0 {
                     continue;
                 }
                 let have = sc.lit[j];
@@ -216,5 +223,52 @@ mod tests {
         assert_eq!(at(4, 20, 4), 0, "rock is dark");
         assert_eq!(at(4, 60, 4) >> 12, 15);
         eprintln!("light: {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
+    }
+
+    #[test]
+    fn thin_walls_and_stair_roofs_keep_light_in_and_out() {
+        // two rooms side by side under a roof of stairs, with a board between them and a lamp in one
+        let build = |roof: State, wall: State| -> [ColRef; 9] {
+            std::array::from_fn(|i| {
+                let mut c = Column::empty(i as i32 % 3 - 1, i as i32 / 3 - 1);
+                for z in 0..32 {
+                    for x in 0..32 {
+                        c.set(x, 0, z, STONE);
+                    }
+                }
+                if i == 4 {
+                    for z in 4..20 {
+                        for x in 4..20 {
+                            // (a slab that hangs from the top of its cell leaves a gap over a wall that ends below
+                            // it: these go all the way up)
+                            c.set(x, 6, z, if x == 4 || x == 12 || x == 19 || z == 4 || z == 19 { STONE } else { roof });
+                            for y in 1..6 {
+                                if x == 4 || x == 19 || z == 4 || z == 19 {
+                                    c.set(x, y, z, STONE);
+                                } else if x == 12 {
+                                    c.set(x, y, z, wall);
+                                }
+                            }
+                        }
+                    }
+                    c.set(8, 3, 10, NEON_PINK);
+                }
+                c.rebuild_top();
+                Arc::new(RwLock::new(c))
+            })
+        };
+        for roof in [st(OAK, shape::STAIR), st(OAK, shape::STAIR + 2), st(OAK, shape::SLAB), st(OAK, shape::SLAB_TOP), st(OAK, shape::CEIL)] {
+            for wall in [st(OAK, shape::PLATE + 1), st(OAK, shape::PANEL + 3), STONE] {
+                let l = solve(&build(roof, wall), &mut Scratch::default());
+                let at = |x: i32, y: i32, z: i32| l[(y >> 5) as usize].get(ix(x, y, z));
+                assert_eq!(at(9, 3, 10) >> 8 & 15, 14, "the lamp lights its own room");
+                assert_eq!(at(9, 2, 10) >> 12, 0, "no daylight through the roof");
+                assert_eq!(at(14, 3, 10), 0, "and nothing next door");
+                assert_eq!(at(9, 7, 10) >> 12, 15);
+            }
+        }
+        // glass is another matter
+        let l = solve(&build(GLASS, st(GLASS, shape::PLATE + 1)), &mut Scratch::default());
+        assert!(l[0].get(ix(9, 2, 10)) >> 12 == 15 && l[0].get(ix(14, 3, 10)) >> 8 & 15 > 6);
     }
 }

@@ -420,9 +420,18 @@ impl Society {
             raided = folk.iter().copied().find(|i| matches!(self.p(*i).role, Role::Farmer | Role::Herder) && self.p(*i).coins > 45.0);
         }
         if let Some(by) = raided.filter(|_| made < room && !self.notices.iter().any(|n| n.town == ti && matches!(n.task, Task::Hunt { .. }))) {
-            let (kind, n) = *self.rng.pick(&[(beast::WOLF, 3), (beast::FOX, 3), (beast::BEAR, 1), (beast::BOAR, 3)]);
-            let text = format!("Something has been at my animals and the prints say {}. I want it seen to before there is nothing left to feed.", beast::kind(kind).name);
-            let pay = 22.0 + self.rng.range(0.0, 20.0);
+            // whoever lives round here and does that sort of thing
+            let land = self.land.clone();
+            let home = &land.history.places[ti as usize];
+            let kind = beast::web::nuisance(&land.map, &self.wild, home.x as f32, home.z as f32, &mut self.rng).unwrap_or(beast::WOLF);
+            let q = beast::kind(kind);
+            let n = if q.herd.1 > 2 { 3 } else if q.hp > 60.0 { 1 } else { 2 };
+            let text = if beast::nature(kind).meat() {
+                format!("Something has been at my animals and the prints say {}. I want it seen to before there is nothing left to feed.", q.name)
+            } else {
+                format!("Something has been in my field every night this week and it is {}. I grow it to eat it myself.", q.name)
+            };
+            let pay = 22.0 + self.rng.range(0.0, 20.0) + q.hp * q.bold * 0.25;
             made += self.ask_for(by, ti, Task::Hunt { kind, n }, pay, text, How::Board, 0).is_some() as usize;
         }
         // ---- people elsewhere who are thought of

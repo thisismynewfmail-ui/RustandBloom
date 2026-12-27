@@ -249,6 +249,21 @@ impl Society {
             f.shares.iter_mut().for_each(|b| re(&mut b.0));
         }
         self.fleet.rename(re);
+        // letters are still from whoever wrote them, and to whomever they were for
+        for l in &mut self.leaves {
+            re(&mut l.to);
+            re(&mut l.page.by);
+            l.page.finds.iter_mut().for_each(|f| re(&mut f.by));
+            if let super::post::Spot::With(i) = &mut l.spot {
+                re(i);
+            }
+            if let Some(m) = &mut l.news {
+                [&mut m.by, &mut m.to, &mut m.from].into_iter().for_each(re);
+            }
+        }
+        self.guilt.iter_mut().for_each(|g| { re(&mut g.who); re(&mut g.to) });
+        self.minded.clear();
+        self.ear = Default::default();
         for t in &mut self.towns {
             t.folk.retain(|x| *x != id);
             for c in &mut t.book {
@@ -389,7 +404,10 @@ mod tests {
         let id = *s.towns[town as usize].folk.iter().find(|i| s.p(**i).partner > 1 && s.p(**i).adult(&s.clock)).expect("a married person");
         let (name, spouse) = (s.p(id).name(), s.p(id).partner);
         s.people[1].died = Some(s.clock.t);
+        let sent = super::super::post::Spot::Sent(s.clock.t + 1e6);
+        let letter = s.take_up_pen(id, super::super::pen::Why::Chat, super::super::pen::Matter { to: spouse, ..Default::default() }, sent, None);
         s.inhabit(id);
+        assert_eq!(s.leaf(letter).map(|l| (l.page.by, l.to)), Some((PLAYER, spouse)), "it is one's own letter now");
         assert_eq!((s.p(PLAYER).name(), s.p(PLAYER).partner, s.p(PLAYER).id), (name, spouse, PLAYER));
         assert_eq!(s.p(spouse).partner, PLAYER);
         assert!(s.p(PLAYER).alive() && !s.p(id).alive());
@@ -412,7 +430,9 @@ mod tests {
         let seat = spots(&q).iter().position(|s| s.what == SpotKind::Seat).expect("a seat") as u16;
         s.p_mut(baker).post = Some(Post { spot: seat, ..q });
         s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| b.1 == baker).for_each(|b| b.0 = seat);
-        assert_eq!(s.mend_places(), 2);
+        // (whoever minds two ovens has two benches to find)
+        let held = s.lots[&(q.town, q.lot)].benches.iter().filter(|b| b.1 == baker).count();
+        assert_eq!(s.mend_places(), 1 + held);
         let (h, q) = (s.p(sleeper).home.expect("a home"), s.p(baker).post.expect("a post"));
         assert!(matches!(spots(&h)[h.spot as usize].what, SpotKind::Bed(_)));
         assert!(matches!(spots(&q)[q.spot as usize].what, SpotKind::Bench(b) if folk::role_at(b, s.arch((q.town, q.lot))) == Role::Baker));

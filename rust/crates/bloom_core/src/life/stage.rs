@@ -234,6 +234,10 @@ pub struct Stage {
     /// squares of country already given their animals
     pub cells: rustc_hash::FxHashSet<(i32, i32)>,
     pub next_beast: u32,
+    /// the country as the animals see it
+    pub(super) lay: super::beast::Lay,
+    /// what was loud enough to frighten them, since the last step
+    pub(super) din: Vec<Noise>,
     pub(super) stock_t: f32,
     doors_t: f32,
     /// the street doors of every lot that has been looked at (`hours`)
@@ -286,6 +290,11 @@ pub struct Stage {
     pub(super) lie: super::drive::Lie,
     /// stretches of road with something coming along them
     pub(super) sweeps: Vec<super::drive::Sweep>,
+    /// what hangs on the walls round the player for the time being, by the number it hangs there under
+    pub papers: FxHashMap<u32, super::papers::Up>,
+    pub(super) papers_t: f32,
+    /// and what somebody has torn down
+    pub taken: FxHashSet<u32>,
 }
 
 /// What a body's state does to its face.
@@ -383,6 +392,8 @@ impl Stage {
             pens: FxHashMap::default(),
             cells: Default::default(),
             next_beast: 0,
+            lay: Default::default(),
+            din: vec![],
             stock_t: 0.0,
             doors_t: 1.0,
             fronts: FxHashMap::default(),
@@ -415,6 +426,9 @@ impl Stage {
             yard_t: 0.0,
             lie: Default::default(),
             sweeps: vec![],
+            papers: FxHashMap::default(),
+            papers_t: 0.0,
+            taken: FxHashSet::default(),
         }
     }
 
@@ -455,6 +469,7 @@ impl Stage {
         }
         t.lap(2);
         let noises = std::mem::take(&mut self.noises);
+        self.din.extend(noises.iter().filter(|n| n.loud >= 15.0));
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
             self.notice(&mut a, &noises, dt);
@@ -1756,7 +1771,7 @@ impl Stage {
                 }
             }
             Step::Along { who, lot } => {
-                let (v, over) = self.go_along(a, *who, *lot, dt);
+                let (v, over) = self.bring_home(a, *who, *lot, dt);
                 (want, done) = (v, over);
                 if done {
                     (a.act, a.tgt) = (Act::None, None);

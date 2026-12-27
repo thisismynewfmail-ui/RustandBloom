@@ -163,6 +163,13 @@ impl NpcRig {
         }
     }
 
+    /// The same with where the lamps are, whether the sun is on them, and what has come down on them.
+    pub fn lit(&mut self, l: &bloom_core::world::lit::Lit) {
+        if let Some(i) = &mut self.inst {
+            conv::lit(i, l);
+        }
+    }
+
     /// Which cameras see this body.
     pub fn layers(&mut self, m: u32) {
         if self.layer != m {

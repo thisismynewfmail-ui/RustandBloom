@@ -48,7 +48,8 @@ pub struct Sim {
     pub paused: AtomicBool,
     /// how many times faster than life, as bits of an f32
     speed: AtomicU32,
-    pub climate: Mutex<(f32, f32)>,
+    /// rain, cold, and what else is in the air
+    pub climate: Mutex<(f32, f32, f32)>,
 }
 
 impl Sim {
@@ -60,7 +61,7 @@ impl Sim {
             stop: AtomicBool::new(false),
             paused: AtomicBool::new(true),
             speed: AtomicU32::new(1f32.to_bits()),
-            climate: Mutex::new((0.0, 0.3)),
+            climate: Mutex::new((0.0, 0.3, 0.0)),
         });
         let t = s.clone();
         bloom_core::crew::deep("life", 8 << 20, move || t.run());
@@ -87,9 +88,7 @@ impl Sim {
             {
                 let mut st = self.stage.lock();
                 st.you = self.you.lock().clone();
-                let (rain, cold) = *self.climate.lock();
-                st.soc.rain = rain;
-                st.soc.cold = cold;
+                (st.soc.rain, st.soc.cold, st.soc.choke) = *self.climate.lock();
                 st.tick(STEP);
                 self.publish(&mut st, &mut sent, t0);
             }
@@ -109,7 +108,11 @@ impl Sim {
         let mut sent = FxHashMap::default();
         let mut st = self.stage.lock();
         st.you = self.you.lock().clone();
-        for _ in 0..n {
+        for i in 0..n {
+            // (an audience that nobody on the stage can see still wants something to look at)
+            if !st.you.here && i % 30 == 0 && st.soc.land.towns.is_empty() {
+                st.stock();
+            }
             st.tick(STEP);
         }
         self.publish(&mut st, &mut sent, Instant::now());

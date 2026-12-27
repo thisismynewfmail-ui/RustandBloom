@@ -357,7 +357,7 @@ impl Stage {
         self.live[i] = Some(b);
     }
     /// Beside somebody until they are at their door.
-    pub(super) fn go_along(&mut self, a: &mut Live, who: Id, l: Place, dt: f32) -> (Vec3, bool) {
+    pub(super) fn bring_home(&mut self, a: &mut Live, who: Id, l: Place, dt: f32) -> (Vec3, bool) {
         let Some(s) = self.shade(who).copied() else { return (Vec3::ZERO, true) };
         let door = Vec3::from(self.soc.entry(l));
         let drunk = self.soc.p(who).body.drunk;

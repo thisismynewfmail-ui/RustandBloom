@@ -9,7 +9,6 @@ use super::person::{Id, *};
 use super::space::{self, Solid};
 use super::stage::*;
 use crate::anim::clip::Act;
-use crate::rng::hash;
 use crate::world::block::{self, *};
 use crate::world::chunk::Reader;
 use crate::world::props::{self, p, Prop, Use};
@@ -105,7 +104,7 @@ impl Verb {
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -776,7 +775,8 @@ impl Stage {
             let q = c.props.remove(i);
             c.version += 1;
             c.ground += 1;
-            c.edited = true;
+            // (a bill off a wall is nobody's work, and the wall is as it was)
+            c.edited |= !super::papers::hung(q.id);
             q
         };
         self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
@@ -1049,7 +1049,8 @@ impl Stage {
                 let owner = self.whose(q);
                 if let Some(q) = self.lift(q.id, cx, cz) {
                     // (an empty cup is still a cup, and a gilt one is still gilt)
-                    let s = self.bagged(&q);
+                    let mut s = self.bagged(&q);
+                    self.bind_text(&mut s, &q);
                     let worth = s.value();
                     self.give(s);
                     self.events.push(Event::Sound { name: "pop", at, loud: 0.4 });
@@ -1185,55 +1186,20 @@ impl Stage {
         }
     }
 
-    /// What is written in a book, letter or paper: always the same for the same copy.
-    pub fn text_of(&self, seed: u32, kind: u16) -> (String, String) {
-        let h = &self.soc.land.history;
-        let mut r = crate::rng::Rng::new(hash(self.soc.seed, &[seed as i64, kind as i64]));
-        let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map_or(0, |t| t.place);
-        let c = h.places[town as usize].culture;
-        if kind == p::NEWSPAPER {
-            let mut v: Vec<&super::society::News> = self.soc.notable.iter().rev().take(30).collect();
-            v.truncate(8);
-            return (format!("The {} Crier", h.places[town as usize].name), if v.is_empty() { "Fair weather, and nothing to report.".into() } else { v.iter().map(|n| format!("{}.", n.text)).collect::<Vec<_>>().join("\n\n") });
-        }
-        if kind == p::LETTER {
-            let f = &self.soc.towns[town as usize].folk;
-            if f.len() > 2 {
-                let a = self.soc.p(*r.pick(f));
-                let to = a.ties.iter().max_by(|x, y| (x.like + x.love).total_cmp(&(y.like + y.love))).map(|t| self.soc.p(t.who).given.clone()).unwrap_or("whoever finds this".into());
-                let m = a.memory.iter().max_by(|x, y| x.feel.abs().total_cmp(&y.feel.abs())).map(|m| self.soc.tell(m)).unwrap_or_default();
-                return (format!("A letter from {}", a.given), format!("{to},\n\n{}{}I have been thinking that I would like {}. Do not laugh.\n\nCome and see me when the road is dry.\n\n{}", m, if m.is_empty() { "" } else { ". I think of it more than I say. " }, a.dream, a.given));
-            }
-        }
-        let tales: Vec<_> = h.lore.tales.iter().filter(|t| t.culture == c || r.chance(0.2)).collect();
-        if !tales.is_empty() && r.chance(0.45) {
-            let t = r.pick(&tales);
-            return (t.title.clone(), t.text.clone());
-        }
-        let mine: Vec<_> = h.events.iter().filter(|e| e.cultures.contains(&c) || r.chance(0.12)).collect();
-        if mine.is_empty() {
-            return ("An empty book".into(), "Somebody meant to write in this.".into());
-        }
-        let k = r.below(mine.len());
-        let span: Vec<String> = mine.iter().cycle().skip(k).take(6).map(|e| format!("In the year {}. {}", e.year, e.text)).collect();
-        let title = match r.below(4) { 0 => format!("A Short History of {}", h.places[town as usize].name), 1 => "What the Old People Said".into(), 2 => format!("{} and Its Enemies", crate::civ::style::PEOPLES[c as usize]), _ => "The Chronicle, Abridged".into() };
-        (title, span.join("\n\n"))
-    }
-
     // ------------------------------------------------------------- making
 
     /// Everything a bench offers, and whether the bag can supply it.
     pub fn recipes(&self, bench: block::Id) -> Vec<(usize, bool)> {
         let bag = &self.soc.p(PLAYER).bag;
-        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.count(*id) >= *n as u32))).collect()
+        RECIPES.iter().enumerate().filter(|(_, r)| r.station == bench || r.station == 0 && bench == 0).map(|(i, r)| (i, r.take.iter().all(|(id, n)| bag.enough(*id) >= *n as u32))).collect()
     }
     pub fn make(&mut self, recipe: usize) -> bool {
         let Some(r) = RECIPES.get(recipe) else { return false };
-        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.count(*id) >= *n as u32) {
+        if !r.take.iter().all(|(id, n)| self.soc.p(PLAYER).bag.enough(*id) >= *n as u32) {
             return false;
         }
         for (id, n) in r.take {
-            self.me().bag.take(*id, *n);
+            self.me().bag.spend(*id, *n);
         }
         let skill = self.me().skill(r.skill);
         let g = if r.station == 0 { 0.0 } else { self.at_bench.map_or(0, |c| self.grade(c)) as f32 };
@@ -1260,7 +1226,10 @@ impl Stage {
         if have.is_empty() {
             return None;
         }
-        RECIPES.iter().position(|r| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| h.0 == *i && h.1 >= *n as u32)))
+        // (the largest thing it could be: a log less, and it might have been something smaller)
+        let fits = |r: &&item::Recipe| r.station == 0 && r.take.len() == have.len() && r.take.iter().all(|(i, n)| have.iter().any(|h| item::will_do(*i, h.0) && h.1 >= *n as u32));
+        let best = RECIPES.iter().filter(fits).max_by_key(|r| (r.take.iter().all(|(i, _)| have.iter().any(|h| h.0 == *i)), r.take.iter().map(|t| t.1).sum::<u16>()))?;
+        RECIPES.iter().position(|r| std::ptr::eq(r, best))
     }
 
     /// Cut and sew a garment at a tailor's table.

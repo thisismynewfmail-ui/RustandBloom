@@ -1,4 +1,5 @@
 //! People and everything they do.
+pub mod advice;
 pub mod attire;
 pub mod aware;
 pub mod bearings;
@@ -18,6 +19,7 @@ pub mod groundwork;
 pub mod handle;
 pub mod hands;
 pub mod hours;
+pub mod inkwell;
 pub mod item;
 pub mod lamps;
 pub mod law;
@@ -29,9 +31,12 @@ pub mod mind;
 pub mod nights;
 pub mod passion;
 pub mod pastime;
+pub mod papers;
 pub mod patter;
+pub mod pen;
 pub mod person;
 pub mod plant;
+pub mod post;
 pub mod presence;
 pub mod recall;
 pub mod rooms;

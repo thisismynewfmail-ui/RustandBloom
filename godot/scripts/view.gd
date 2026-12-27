@@ -20,18 +20,81 @@ func _ready() -> void:
 	var opts := {"seed": int(num("seed", 5)), "view": int(num("view", 6))}
 	if not (args.has("place") or args.has("settled") or args.has("lot")):
 		opts["wild"] = 1
-	for k in ["exhibit", "first", "count", "tier", "vary", "wide"]:
+	for k in ["exhibit", "first", "count", "tier", "vary", "wide", "empty"]:
 		if args.has(k):
 			opts[k] = int(num(k, 0))
 	if args.has("only"):
 		opts["only"] = args["only"]
+	if args.has("beasts"):
+		opts["beasts"] = 1
 	w.open(opts)
-	w.set_time(num("hour", 10.0), num("season", 0.8))
+	_air(w)
+	var at := _spot(w)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = num("fov", 75.0)
+	cam.far = 9000.0
+	cam.near = 0.05
+	cam.position = at + Vector3(0, num("up", 2.0), 0)
+	cam.rotation_degrees = Vector3(num("pitch", -6.0), num("yaw", 30.0), 0)
+	cam.current = true
+	w.face(-cam.global_basis.z)
+	if args.has("exhibit"):
+		_frame_exhibit(w, cam)
+	if args.has("wheels"):
+		_frame_wheels(w, cam)
+	var t0 := Time.get_ticks_msec()
+	RenderingServer.render_loop_enabled = false # nothing to look at until the ground exists
+	var left := 1
+	var calm := 0
+	while calm < 3 and Time.get_ticks_msec() - t0 < 100000:
+		left = w.frame(0.016, cam.position)
+		calm = calm + 1 if left == 0 else 0
+		await get_tree().process_frame
+	print("streamed in %d ms, left %d, at %s, %s" % [Time.get_ticks_msec() - t0, left, at, w.weather_text(at)])
+	RenderingServer.render_loop_enabled = true
+	if args.has("folk"):
+		await _folk(w, cam)
+	if args.has("parade"):
+		await _parade(w, cam, at)
+	if args.has("beasts"):
+		await _beasts(w, cam)
+	# let particles and clouds take their places
+	for i in 4:
+		w.frame(1.3 if not (args.has("folk") or args.has("beasts") or args.has("parade")) else 0.001, cam.position)
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("%d draw calls, %d k primitives" % [
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
+	if args.has("budget"):
+		await _count(w)
+	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
+	if args.has("shots"):
+		await _more(w, cam, at)
+	if args.has("tour"):
+		await _tour(w, cam)
+	get_tree().quit()
+
+
+## The hour, the season and the weather that the words ask for.
+func _air(w: BloomWorld) -> void:
+	if args.has("stay"):
+		w.set_hour(num("hour", 10.0)) # only the light moves on
+	else:
+		w.set_time(num("hour", 10.0), num("season", 0.8))
 	if not args.has("live"):
 		w.pin_weather({"cloud": num("cloud", 0.35), "rain": num("rain", 0.0), "temp": num("temp", 14.0), "wind": num("wind", 5.0),
-			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0)})
+			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0),
+			"dust": num("dust", 0.0), "ash": num("ash", 0.0), "slow": 1 if args.has("slow") else 0})
 	w.sky.shadow_distance(num("shadow", 150.0))
 	w.sky.dress(int(num("finery", 2)))
+	for t in String(args.get("tune", "")).split(",", false):
+		w.sky.tune(t.get_slice(":", 0), float(t.get_slice(":", 1)))
+
+
+## And the place.
+func _spot(w: BloomWorld) -> Vector3:
 	var at: Vector3
 	if args.has("place"):
 		# place=capital culture=1 dx=.. dz=..
@@ -49,44 +112,73 @@ func _ready() -> void:
 		at = w.terrain.find_sight(String(args["sight"]).replace("_", " ")) + Vector3(num("dx", 0), 0, num("dz", 0))
 	else:
 		at = w.terrain.find_biome(String(args.get("biome", "meadow")).replace("_", " "))
-	var cam := Camera3D.new()
-	add_child(cam)
-	cam.fov = num("fov", 75.0)
-	cam.far = 9000.0
-	cam.near = 0.05
-	cam.position = at + Vector3(0, num("up", 2.0), 0)
-	cam.rotation_degrees = Vector3(num("pitch", -6.0), num("yaw", 30.0), 0)
-	cam.current = true
-	if args.has("exhibit"):
-		_frame_exhibit(w, cam)
-	if args.has("wheels"):
-		_frame_wheels(w, cam)
-	var t0 := Time.get_ticks_msec()
-	RenderingServer.render_loop_enabled = false # nothing to look at until the ground exists
-	var left := 1
-	var calm := 0
-	while calm < 3 and Time.get_ticks_msec() - t0 < 100000:
-		left = w.frame(0.016, cam.position)
-		calm = calm + 1 if left == 0 else 0
-		await get_tree().process_frame
-	print("streamed in %d ms, left %d, at %s, %s" % [Time.get_ticks_msec() - t0, left, at, w.weather_text(at)])
-	RenderingServer.render_loop_enabled = true
-	if args.has("folk"):
-		await _folk(w, cam)
-	# let particles and clouds take their places
-	for i in 4:
-		w.frame(1.3 if not args.has("folk") else 0.001, cam.position)
-		await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	print("%d draw calls, %d k primitives" % [
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
-	if args.has("budget"):
-		await _count(w)
-	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
-	if args.has("shots"):
-		await _more(w, cam, at)
-	get_tree().quit()
+	return at
+
+
+## Many pictures out of one world: `tour=<file>`, one line to a picture: its name, and then the same words
+## as on the command line (those hold where a line says nothing). `go=8` lets eight seconds pass before the
+## picture, and with `slow` the weather changes towards what the line says while they do, as it would in the game.
+## `stay` leaves the camera and the people where the last picture had them.
+func _tour(w: BloomWorld, cam: Camera3D) -> void:
+	var base := args.duplicate()
+	var dir := String(args.get("out", "user://view.png")).get_base_dir()
+	for line in FileAccess.get_file_as_string(args["tour"]).split("\n", false):
+		var words := line.strip_edges().split(" ", false)
+		if words.is_empty() or words[0].begins_with("#"):
+			continue
+		args = base.duplicate()
+		for i in range(1, words.size()):
+			var kv := words[i].split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+		_air(w)
+		cam.fov = num("fov", 75.0)
+		if args.has("stay"):
+			pass
+		elif args.has("exhibit"):
+			_frame_exhibit(w, cam) # and the camera with it: `room=kitchen`, or `yaw`, `up`, `back` round the outside
+		elif args.has("cam"):
+			var c := String(args["cam"]).split_floats(",")
+			cam.position = Vector3(c[0], c[1], c[2])
+		else:
+			var p := _spot(w)
+			if args.has("hug"):
+				p.y = maxf(w.terrain.ground_height(p.x, p.z), p.y)
+			cam.position = p + Vector3(0, num("up", 2.0), 0)
+		if not (args.has("stay") or args.has("exhibit")):
+			cam.rotation_degrees = Vector3(num("pitch", -6.0), num("yaw", 30.0), 0)
+		w.face(-cam.global_basis.z)
+		RenderingServer.render_loop_enabled = false
+		var calm := 0
+		var t0 := Time.get_ticks_msec()
+		while calm < 3 and Time.get_ticks_msec() - t0 < 60000:
+			calm = calm + 1 if w.frame(0.0 if args.has("slow") else 0.016, cam.position) == 0 else 0
+			await get_tree().process_frame
+		if args.has("folk") and not args.has("stay"):
+			await _folk(w, cam)
+			RenderingServer.render_loop_enabled = false
+		var go := num("go", 5.2)
+		while go > 0.0:
+			w.frame(minf(go, 0.25), cam.position)
+			go -= 0.25
+		if args.has("bolt"):
+			# bolt=dx,dz: lightning, just now
+			var b := String(args["bolt"]).split_floats(",")
+			w.sky.strike_at(Vector3(b[0], 0, b[1]))
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
+			w.frame(0.02, cam.position)
+			await get_tree().process_frame
+		if args.has("tone"):
+			# try another way of bringing the light down to what a screen can show
+			var e: Environment = w.sky.environment()
+			e.tonemap_mode = int(num("tone", 3)) as Environment.ToneMapper
+			e.tonemap_exposure *= num("expose", 1.0)
+			e.tonemap_white = num("white", 7.0)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(words[0] + ".png"))
+		print("%s: %d ms, %s, eye %s, %d draw calls, %d k primitives" % [words[0], Time.get_ticks_msec() - t0, cam.position, w.sky.eye(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 
 
 ## Several pictures of one place: `shots=<file>:dx,up,dz,yaw,pitch[,hour[,cloud,rain,temp,snow,wet,fog]];<file>:...`.
@@ -118,6 +210,129 @@ func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(dir.path_join(kv[0] + ".png"))
+
+
+## `parade` stands one of each animal in rows before the camera: see `BloomWorld.parade` for the words that go with
+## it (`names`, `first`, `count`, `doing`, `gait`, `age`, `sex`...), and `dist`, `rise`, `swing`, `aim` for the camera.
+func _parade(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
+	var opts := {}
+	for k: String in args:
+		opts[k] = float(args[k]) if String(args[k]).is_valid_float() else args[k]
+	var all: Array = w.parade(at, opts)
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for v in all:
+		lo = lo.min(v["at"])
+		hi = hi.max(v["at"] + Vector3(0, v["tall"], 0))
+	var mid := (lo + hi) * 0.5
+	var a := deg_to_rad(num("swing", 0.0))
+	var d := num("dist", maxf(hi.x - lo.x, 3.0) * 0.75 + (hi.z - lo.z) * 0.6)
+	cam.position = mid + Vector3(sin(a) * d, num("rise", d * 0.3), cos(a) * d)
+	cam.look_at(mid + Vector3(0, num("aim", 0.0), 0))
+	RenderingServer.render_loop_enabled = false
+	for i in 600:
+		w.frame(1.0 / 60.0, cam.position)
+		await get_tree().process_frame
+		if w.herd_size().y == 0 and i > int(num("frames", 90)):
+			break
+	RenderingServer.render_loop_enabled = true
+	print("%d of them, %s hides wet" % [all.size(), w.herd_size().y])
+
+
+## Animals in their own country, with nobody else in the world: `beasts=<seconds to let them live first>`, `beast=<name>` to
+## stand before the nearest of a kind (`off`, `orbit`, `lift`, `aim`), `act=<part of what it is doing>` to choose among them,
+## `herd=<name>` to look over the most of them that stand together.
+func _beasts(w: BloomWorld, cam: Camera3D) -> void:
+	w.face(-cam.global_basis.z)
+	RenderingServer.render_loop_enabled = false
+	w.rehearse(cam.position, num("beasts", 20.0))
+	var all: Array = w.beasts()
+	all.sort_custom(func(a, b): return a["at"].distance_to(cam.position) < b["at"].distance_to(cam.position))
+	var names := {}
+	for b in all:
+		names[b["name"]] = names.get(b["name"], 0) + 1
+	print("about: ", names)
+	var pick := {}
+	if args.has("beast"):
+		var k := String(args["beast"]).replace("_", " ")
+		for b in all:
+			if b["name"] == k and (not args.has("act") or String(args["act"]).to_lower() in String(b["doing"]).to_lower()) and b["age"] > 0.9:
+				pick = b
+				break
+		if pick.is_empty():
+			print("there is no %s here" % k)
+		else:
+			print("%s, %s [%s] at %s" % [pick["name"], pick["doing"], pick["urge"], pick["at"]])
+	if args.has("herd"):
+		_overlook(w, cam, all)
+	# the ground where they are has to be there, and their hides dry
+	var way := Vector2(deg_to_rad(num("orbit", 40.0)), num("lift", 0.25))
+	for i in 900:
+		if i % 3 == 0:
+			w.rehearse(cam.position, 0.05)
+		if pick.size() > 0:
+			for b in w.beasts():
+				if b["id"] == pick["id"]:
+					var d := num("off", 1.6) * maxf(b["long"], b["tall"]) + 0.4
+					var eye: Vector3 = b["at"] + Vector3(0, b["tall"] * num("eye", 0.55), 0)
+					if i < 40:
+						way = _clear_way(w, eye, b["yaw"], d)
+					var a: float = b["yaw"] + way.x
+					cam.position = eye + Vector3(-sin(a) * d, way.y * d, -cos(a) * d)
+					cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.4)
+					cam.look_at(eye + Vector3(0, num("aim", 0.0), 0))
+		var left: int = w.frame(0.05 / 3.0, cam.position)
+		await get_tree().process_frame
+		if i > 60 and w.herd_size().y == 0 and left == 0:
+			break
+	RenderingServer.render_loop_enabled = true
+	print("%s drawn, still wet %s" % [w.herd_size().x, w.herd_size().y])
+
+
+## `herd=<name>`: the most of a kind that stand together, seen from a little way off and above (`off`, `lift`).
+func _overlook(w: BloomWorld, cam: Camera3D, all: Array) -> void:
+	var k := String(args["herd"]).replace("_", " ")
+	var best := []
+	for a in all:
+		if a["name"] != k:
+			continue
+		var by: Array = all.filter(func(b): return b["name"] == k and b["at"].distance_to(a["at"]) < 22.0)
+		if by.size() > best.size():
+			best = by
+	if best.is_empty():
+		print("there is no %s here" % k)
+		return
+	var mid := Vector3.ZERO
+	for b in best:
+		mid += b["at"]
+	mid /= best.size()
+	var wide := 2.0
+	for b in best:
+		wide = maxf(wide, b["at"].distance_to(mid) + b["long"])
+	var d := num("off", 1.5) * wide + 2.0
+	var eye := mid + Vector3(0, num("eye", 1.0), 0)
+	var way := _clear_way(w, eye, 0.0, d)
+	cam.position = eye + Vector3(-sin(way.x) * d, way.y * d, -cos(way.x) * d)
+	cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.6)
+	cam.look_at(mid + Vector3(0, num("aim", 0.4), 0))
+	print("%d of them round %s" % [best.size(), mid])
+
+
+## From which side something can be seen with nothing in between: round it by so much, and so steep.
+func _clear_way(w: BloomWorld, eye: Vector3, yaw: float, d: float) -> Vector2:
+	for lift: float in [num("lift", 0.25), 0.4, 0.6, 0.9]:
+		for turn: float in [num("orbit", 40.0), -num("orbit", 40.0), 75.0, -75.0, 110.0, -110.0, 20.0, 150.0, -150.0]:
+			var a := yaw + deg_to_rad(turn)
+			var by := Vector3(-sin(a) * d, lift * d, -cos(a) * d)
+			var open := true
+			for k in range(1, 9):
+				var p := eye + by * k / 8.0
+				if w.terrain.ground_height(p.x, p.z) > p.y - 0.15:
+					open = false
+					break
+			if open:
+				return Vector2(deg_to_rad(turn), lift)
+	return Vector2(deg_to_rad(num("orbit", 40.0)), 1.0)
 
 
 ## People the stage: `folk=<seconds to rehearse>`, `near=<n>` to stand before the nth nearest,

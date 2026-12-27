@@ -17,6 +17,7 @@ var _stain_mat := ShaderMaterial.new()
 var _quad := QuadMesh.new()
 var _line_mat := StandardMaterial3D.new()
 var _cords: Array[MultiMeshInstance3D] = []
+var _cord_lit := Color(0, 0, 0, 1)
 
 
 func _ready() -> void:
@@ -45,11 +46,13 @@ func _ready() -> void:
 	for k in 2:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
 		var b := BoxMesh.new()
 		b.size = Vector3(0.045, 0.045, 1.0) if k == 0 else Vector3(0.075, 0.028, 1.0)
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.66, 0.52, 0.34) if k == 0 else Color(0.42, 0.36, 0.34)
-		m.roughness = 1.0
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/cord.gdshader")
+		m.set_shader_parameter("colour", Color(0.66, 0.52, 0.34) if k == 0 else Color(0.42, 0.36, 0.34))
+		m.set_shader_parameter("laid", k == 0)
 		b.material = m
 		mm.mesh = b
 		var n := MultiMeshInstance3D.new()
@@ -305,6 +308,11 @@ func _link(k: int, at: Array, a: Vector3, b: Vector3, i: int) -> void:
 	if k == 1 and i % 2 == 1:
 		t = t.rotated(d / l, PI * 0.5)
 	_cords[k].multimesh.set_instance_transform(at[k], Transform3D(t.scaled_local(Vector3(1, 1, l * 1.06)), (a + b) * 0.5))
+	# (light is asked for now and then along it: it changes slowly, and there may be hundreds of links)
+	if at[k] % 5 == 0:
+		var v: Vector4 = world.light_at((a + b) * 0.5 + Vector3(0, 0.1, 0))
+		_cord_lit = Color(v.x, v.y, v.z, v.w)
+	_cords[k].multimesh.set_instance_custom_data(at[k], _cord_lit)
 	at[k] += 1
 
 
