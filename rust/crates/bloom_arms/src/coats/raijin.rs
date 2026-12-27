@@ -18,7 +18,7 @@ mats! {
     /// and of its doors
     CUPBOARD "switch-cupboard grey" [0x56656F, 0x66757E, 0x758489, 0x8B9598, 0x9FA4A7, 0xB5BABB], fall(0.3), grain(0.8), clump(1.4), sheen(0.25);
     /// what prongs are made of, and magazines
-    PRONG_BLACK "prong black" [0x242020, 0x2D2927, 0x36322F, 0x3F3B37, 0x4A4440, 0x57504B], fall(0.3), grain(0.7), clump(1.4), sheen(0.22);
+    PRONG_BLACK "prong black" [0x272321, 0x2F2B29, 0x383431, 0x3F3B37, 0x4A4440, 0x57504B], fall(0.3), grain(0.7), clump(1.4), sheen(0.22);
     /// rubber, but one can still see which way it is up
     CABLE_BLACK "cable black" [0x191A1F, 0x24262D, 0x31343C, 0x3F434C, 0x4E535D, 0x5F656F], fall(0.4), grain(0.5), sheen(0.3);
     /// what one sees the charge through
@@ -50,6 +50,8 @@ mats! {
     GATE_RED "gate red" [0x6B1310, 0x871A13, 0xA42519, 0xBE3622, 0xD14F34, 0xDF6F4F], fall(0.5), grain(0.4), belly(1.1), edge(0.6), sheen(0.45);
     GATE_GOLD "gate gold" [0x7E4E18, 0x9E6820, 0xBC842C, 0xD6A243, 0xE8BF69, 0xF5DA99], fall(0.7), grain(0.5), sheen(0.75);
     THUNDER_WHITE "thunderhead white" [0xA5A9BF, 0xB9BCCE, 0xCCCEDB, 0xDDDEE6, 0xEBECF0, 0xF8F8F8], fall(0.5), grain(0.5), belly(1.2), sheen(0.5);
+    /// what the thunder itself is said to sit on
+    THUNDERCLOUD "thundercloud" [0x2A1852, 0x37236A, 0x463080, 0x574195, 0x6A54A7, 0x7F6AB7], fall(0.45), grain(0.4), belly(1.1), sheen(0.4);
     CABINET_GREY "lead grey" [0x4A5058, 0x596069, 0x69717A, 0x7A828B, 0x8D959D, 0xA2A9AF], fall(0.35), grain(0.5), sheen(0.3);
     /// the dullest paint in the world, by the tankerful
     TRANSFORMER "transformer green" [0x3F5248, 0x4D6156, 0x5C7166, 0x6C8276, 0x7F9488, 0x95A89C], fall(0.35), grain(0.6), sheen(0.2);
@@ -108,13 +110,11 @@ const SOCKET: &[&str] = &[
     "SVVVVVS",
 ];
 const ARROW: &[&str] = &[
-    "...e...",
-    "...ee..",
+    "....e..",
     "eeeeee.",
     "eeeeeee",
     "dddddd.",
-    "...dd..",
-    "...d...",
+    "....d..",
 ];
 /// on, and it stays on
 const SWITCH: &[&str] = &[
@@ -125,13 +125,13 @@ const SWITCH: &[&str] = &[
     "V#XXV",
     "UUUUU",
 ];
-/// strokes that look like writing. Nobody has asked what it says
+/// strokes that look like writing, and are: the front half of the name. The other half was on the box
 const NOTICE: &[&str] = &[
-    "..e...eeeee",
-    "eeeee.e...e",
-    ".e.e..e.e.e",
-    "e.e.e.e...e",
-    "..e...eeeee",
+    "eeeee.....e",
+    "........ee.",
+    "eeeee.ee.e.",
+    "....e....e.",
+    "..ee.....e.",
 ];
 const GUEST: &[&str] = &[
     "d.....d",
@@ -161,20 +161,16 @@ const CROSS: &[&str] = &[
 
 // (most of these come in several sizes, one below the other with an empty row between them: `fitted` takes the largest that goes on)
 
-/// traces on a board, each with a pad at either end
-const TRACES: &[&str] = &[
-    "2111.......",
-    "....1...112",
-    "211..111...",
-    "...1.......",
-    "....111112.",
+/// what is on the screen in there, and what one gets for singing
+const HEARTS: &[&str] = &[
+    ".11.11.",
+    ".11111.",
+    "..111..",
+    "...1...",
     "",
-    "211...1112",
-    "...1.1....",
-    "....1.....",
-    "",
-    "2111....2",
-    "....1111.",
+    "1.1.",
+    "111.",
+    ".1..",
 ];
 /// the pattern on noodle bowls, and on drums that thunder is made with
 const NOODLE: &[&str] = &[
@@ -184,12 +180,9 @@ const NOODLE: &[&str] = &[
     "1.11.1",
     "1.....",
     "",
-    "111.",
-    "1.1.",
-    "1.11",
-    "",
-    "11..",
-    "..11",
+    "1111.",
+    "1..1.",
+    "1.11.",
 ];
 const GUESTS: &[&str] = &[
     "1...1",
@@ -202,18 +195,11 @@ const GUESTS: &[&str] = &[
     "1.1",
     "1.1",
 ];
-/// an arcade carpet: whatever was left over from the last one
-const CARPET: &[&str] = &[
-    "1..", ".1.", "1..",
-    ".2.", "2.2", ".2.",
-    "11.", ".1.", ".11",
-    "2..", "22.", "222",
-];
 
 /// One row of a drawing along the middle of a face, as many as go on it whole, in the largest size there is room for.
 /// `gap` is how many there may be at the most, if it is anything.
 fn fitted(k: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::End | Facing::Under) {
+    if matches!(q.way, Facing::End | Facing::Under) || q.h < 4 {
         return skin::LEAVE;
     }
     let Some(rows) = k.rows.split(|r| r.is_empty()).find(|r| r.len() as i32 + (r.len() > 3) as i32 <= q.h) else { return skin::LEAVE };
@@ -225,20 +211,39 @@ fn fitted(k: &Skin, q: &Spot) -> Ink {
     }
     match rows[y as usize].as_bytes()[(x % w) as usize] { b'1' => skin::ONE, b'2' => skin::TWO, _ => skin::LEAVE }
 }
-/// Up and down in even teeth, `size` high, and again `gap` rows further down.
-fn zigzag(k: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::End | Facing::Under | Facing::Top) || q.h < 3 {
+/// What one sees on the screen of the thing one tests the others with: up, along, down, along.
+fn square_wave(k: &Skin, q: &Spot) -> Ink {
+    if matches!(q.way, Facing::End | Facing::Under | Facing::Upper | Facing::Lower) || q.h < 4 || q.w < 6 {
         return skin::LEAVE;
     }
-    let deep = k.size as i32;
-    skin::one((q.v - 1 - (q.s.rem_euclid(deep * 2) - deep).abs()).rem_euclid(k.gap as i32) == 0)
+    let n = k.size as i32;
+    let (high, from) = (q.h.min(4) - 1, (q.h - q.h.min(4)) / 2);
+    let (x, v) = (q.s.rem_euclid(n * 2), q.v - from);
+    skin::one((0..=high).contains(&v) && (x % n == 0 || v == if x < n { 0 } else { high }))
+}
+/// Traces on a board: dead straight, seven squares and one to spare, with a pad of the second colour at either end. One row of
+/// them, or two where the face has room, and then the lower ones begin where the upper ones are half way.
+fn traces(_: &Skin, q: &Spot) -> Ink {
+    if matches!(q.way, Facing::End | Facing::Under) || q.h < 3 || q.w < 5 {
+        return skin::LEAVE;
+    }
+    let lane = |v: i32, late: i32| match (q.u + late).rem_euclid(8) { _ if q.v != v => skin::LEAVE, 7 => skin::LEAVE, 0 | 6 => skin::TWO, _ => skin::ONE };
+    if q.h < 6 { lane(q.h / 2, 0) } else if q.v < q.h / 2 { lane(1, 0) } else { lane(q.h - 2, 4) }
+}
+/// A key pattern where a face has room for one, and where it has not, an edge of the same gold.
+fn fretted(k: &Skin, q: &Spot) -> Ink {
+    if q.h >= 4 { fitted(k, q) } else { skin::one(q.v == 0 && q.w > 5 && matches!(q.way, Facing::Side | Facing::Upper)) }
+}
+/// Barrier tape, red and white, once round the whole of it, `lean` of its length.
+fn barrier(k: &Skin, q: &Spot) -> Ink {
+    if (q.along - k.at).abs() > k.lean * 0.5 { skin::LEAVE } else { hands_off(&Skin { at: 0.0, ..*k }, q) }
 }
 fn all_of_it(_: &Skin, _: &Spot) -> Ink {
     skin::ONE
 }
 /// Lightning: it has to get from one end to the other, and does not go straight. Every `size` squares it thinks again.
 fn lightning(k: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::End | Facing::Under) || q.h < 4 || q.w < 9 {
+    if matches!(q.way, Facing::End | Facing::Under) || q.h < 4 || q.w < 7 {
         return skin::LEAVE;
     }
     let n = k.size.max(2.0) as i32;
@@ -248,21 +253,20 @@ fn lightning(k: &Skin, q: &Spot) -> Ink {
     // (from where it is to where it goes next, both ends of that, or it would only hang together by its corners)
     if (a.min(b)..=a.max(b)).contains(&q.v) { Ink(1, 1) } else { skin::LEAVE }
 }
-/// Strips of tape, put on by somebody in a hurry, always at the same slant.
+/// Tape, a turn of it here and a turn of it there.
 fn taped(k: &Skin, q: &Spot) -> Ink {
     let n = (k.size + k.gap) as i32;
-    let x = q.s + q.t + (k.at * 16.0) as i32;
-    let i = x.div_euclid(n);
-    let r = x.rem_euclid(n);
-    if r >= k.size as i32 || q.luck(i, 5) > 0.6 { skin::LEAVE } else if r == 0 { Ink(1, 1) } else { skin::ONE }
+    skin::one((q.s + (k.at * 16.0) as i32).rem_euclid(n) < k.size as i32)
 }
-/// Stripes of both colours, but only from `at` of the way on: for the end that one had better not touch.
+/// Stripes of both colours, but only from `at` of the way on: for the end that one had better not touch. At a slant where there
+/// is room for a slant; on whatever is thin they are rings, or nobody could tell them from spots.
 fn hands_off(k: &Skin, q: &Spot) -> Ink {
-    if q.along < k.at { skin::LEAVE } else if skin::stripes(k, q) == skin::ONE { skin::ONE } else { skin::TWO }
+    let x = q.s + if q.h > 4 { q.t } else { 0 };
+    if q.along < k.at { skin::LEAVE } else if x.rem_euclid((k.size + k.gap) as i32) < k.size as i32 { skin::ONE } else { skin::TWO }
 }
 /// Two tubes along the piece, one above the other; where there is only room for one, that.
 fn tubing(_: &Skin, q: &Spot) -> Ink {
-    if matches!(q.way, Facing::End | Facing::Under | Facing::Lower) || q.h < 3 || q.u == 0 || q.u == q.w - 1 {
+    if matches!(q.way, Facing::End | Facing::Under | Facing::Lower) || q.h < 2 || q.w < 6 || q.u == 0 || q.u == q.w - 1 {
         return skin::LEAVE;
     }
     let top = if q.h > 4 { 1 } else { q.h / 2 };
@@ -285,7 +289,11 @@ fn banded(k: &Skin, q: &Spot) -> Ink {
 }
 /// A thin line along everything that is long enough for one to be a line.
 fn lined(_: &Skin, q: &Spot) -> Ink {
-    skin::one(q.w > 6 && q.h > 2 && q.v == q.h / 2 && !matches!(q.way, Facing::End | Facing::Under))
+    skin::one(q.w > 6 && q.h > 1 && q.v == q.h / 2 && !matches!(q.way, Facing::End | Facing::Under))
+}
+/// A square of it round either end of every piece that is worth it.
+fn bound(_: &Skin, q: &Spot) -> Ink {
+    skin::one(q.w > 7 && q.h > 1 && (q.u == 0 || q.u == q.w - 1) && q.way != Facing::End)
 }
 /// What to draw in on this housing: its panels' paint, or the black, or white; never the copper, or one could not tell a line
 /// from a coil.
@@ -302,22 +310,21 @@ fn loud(l: &Look, d: &mut Dice) -> Mat {
 
 pub const COAT: Coat = Coat {
     book: &[
-        Page { name: "keep back", weight: 1.4, least: 0, skin: |l, d| Skin::new(hands_off, l.dark, if l.metal.apart(&SIGNAL) < 0.14 { VENDING } else { SIGNAL }).size(2.0).gap(2.0).lean(1.0).at(d.range(0.70, 0.80)).over(METAL | WOOD) },
+        Page { name: "keep back", weight: 1.4, least: 0, skin: |l, d| Skin::new(hands_off, l.dark, if l.metal.apart(&SIGNAL) < 0.14 { VENDING } else { SIGNAL }).size(2.0).gap(2.0).at(d.range(0.62, 0.76)).over(METAL | WOOD) },
         Page { name: "two colours", weight: 1.2, least: 0, skin: |l, d| { let m = second(l, d); Skin::new(skin::halves, m, m).lean(1.0).at(d.range(0.40, 0.60)).over(METAL) } },
         Page { name: "up to there", weight: 1.0, least: 0, skin: |l, d| { let m = second(l, d); Skin::new(skin::dip, m, l.dark).at(d.range(0.40, 0.55)).over(METAL) } },
         Page { name: "a band round it", weight: 1.0, least: 0, skin: |l, d| Skin::new(banded, second(l, d), l.dark).size(0.10).at(d.range(0.34, 0.66)).over(METAL | WOOD | DARK) },
-        Page { name: "lined", weight: 1.1, least: 0, skin: |l, d| { let m = second(l, d); Skin::new(lined, m, m).over(METAL) } },
-        Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| { let m = second(l, d); Skin::new(skin::corners, m, m).size(d.range(2.0, 4.0)).over(METAL | WOOD) } },
-        Page { name: "somebody else's magazine", weight: 1.2, least: 0, skin: |l, d| { let m = loud(l, d); Skin::new(all_of_it, m, m).over(DARK | WOOD).only(skin::slot(Slot::Mag)) } },
+        Page { name: "lined", weight: 1.1, least: 0, skin: |l, d| { let m = loud(l, d); Skin::new(lined, m, m).over(METAL | WOOD) } },
+        Page { name: "bound at the ends", weight: 1.0, least: 1, skin: |l, d| { let m = loud(l, d); Skin::new(bound, m, m).over(METAL | WOOD) } },
+        Page { name: "somebody else's magazine", weight: 1.2, least: 0, skin: |l, d| { let m = loud(l, d); Skin::new(all_of_it, m, m).over(METAL | DARK | WOOD).only(skin::slot(Slot::Mag) | skin::slot(Slot::Stock)) } },
         Page { name: "somebody else's barrel", weight: 0.9, least: 0, skin: |l, d| { let m = second(l, d); Skin::new(all_of_it, m, m).over(METAL).only(skin::slot(Slot::Barrel)) } },
         Page { name: "panels off the good one", weight: 1.0, least: 1, skin: |l, d| { let m = loud(l, d); Skin::new(all_of_it, m, m).over(WOOD) } },
         Page { name: "every other turn", weight: 1.0, least: 1, skin: |l, d| { let m = loud(l, d); Skin::new(skin::stripes, m, m).size(2.0).gap(2.0).over(TRIM) } },
-        Page { name: "taped up", weight: 0.6, least: 0, skin: |l, d| Skin::new(taped, l.dark, l.dark).size(2.0).gap(d.range(7.0, 11.0)).at(d.range(0.0, 1.0)).over(METAL | WOOD | TRIM) },
-        // (a coil box is no place for small drawings, there is always something in front of them: a magazine is)
-        Page { name: "zigzag", weight: 0.9, least: 1, skin: |l, d| { let m = loud(l, d); Skin::new(zigzag, m, m).size(2.0).gap(5.0).over(DARK | WOOD).only(skin::slot(Slot::Mag) | skin::slot(Slot::Stock)) } },
-        Page { name: "guests from above", weight: 1.0, least: 2, skin: |l, _| Skin::new(fitted, l.glow, l.glow).rows(GUESTS).gap(1.0).over(DARK | WOOD).only(skin::slot(Slot::Mag) | skin::slot(Slot::Stock)) },
-        Page { name: "it is on", weight: 1.4, least: 2, skin: |l, _| Skin::new(tubing, l.glow, l.glow).over(METAL) },
-        Page { name: "struck", weight: 1.2, least: 3, skin: |l, d| Skin::new(lightning, l.glow, l.glow).size(d.range(3.0, 5.9)).over(METAL) },
+        Page { name: "taped up", weight: 0.6, least: 0, skin: |l, d| Skin::new(taped, l.dark, l.dark).size(2.0).gap(d.range(8.0, 13.9).floor()).at(d.range(0.0, 1.0)).over(METAL | WOOD | TRIM) },
+        Page { name: "square wave", weight: 0.6, least: 1, skin: |l, _| Skin::new(square_wave, l.glow, l.glow).size(4.0).over(METAL | WOOD) },
+        Page { name: "guests from above", weight: 1.0, least: 2, skin: |l, _| Skin::new(fitted, l.glow, l.glow).rows(GUESTS).gap(1.0).over(METAL | DARK | WOOD).only(skin::slot(Slot::Frame) | skin::slot(Slot::Mag) | skin::slot(Slot::Stock)) },
+        Page { name: "it is on", weight: 1.4, least: 2, skin: |l, _| Skin::new(tubing, l.glow, l.glow).over(METAL | WOOD) },
+        Page { name: "struck", weight: 1.2, least: 3, skin: |l, d| Skin::new(lightning, l.glow, l.glow).size(d.range(3.0, 5.9)).over(METAL | WOOD) },
     ],
     marks: &[
         Stamp::drawn(BOLT).weight(1.4), Stamp::drawn(DANGER).weight(1.2), Stamp::drawn(SOCKET).weight(1.2), Stamp::drawn(ARROW), Stamp::drawn(SWITCH), Stamp::drawn(NOTICE).weight(1.2), Stamp::drawn(GUEST).least(1), Stamp::drawn(BATTERY),
@@ -338,17 +345,18 @@ pub fn coil_and_drab(_: &mut Dice) -> Look {
     let plain = Skin::new(skin::nothing, HOUSING_DRAB, HOUSING_DRAB);
     Look { metal: HOUSING_DRAB, dark: PRONG_BLACK, trim: WINDING, wood: CUPBOARD, wrap: CUPBOARD.toned(1.05, 1.0), blade: SILVER, accent: CHARGE, glow: PILOT, skin: [plain, Skin::none()], mark: Some(Stamp::drawn(&[])), ..BARE }
 }
-/// The same housing off the second line, a little browner, and with whatever the last one who had it thought it needed.
+/// The same housing off the second line, a little browner; its doors are off something else, and it did not come with them.
 pub fn second_hand_drab(d: &mut Dice) -> Look {
     let m = HOUSING_DRAB.turned(d.range(-10.0, 12.0)).toned(d.range(0.88, 1.0), 1.05);
-    Look { metal: m, dark: PRONG_BLACK, trim: *d.pick(&[WINDING, COPPER, TURNED_STEEL]), wood: *d.pick(&[CUPBOARD, CABINET_GREY.toned(0.75, 0.8), CREAM_PRIMER.toned(0.92, 1.0)]), wrap: PRONG_BLACK.weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: *d.pick(&[PILOT, STANDBY, WHITE_ARC]), ..BARE }
+    let door = *d.pick(&[GATE_RED.toned(0.86, 0.72), EXPRESS_BLUE.toned(0.9, 0.62), CREAM_PRIMER, TEAL.toned(0.85, 0.7)]);
+    Look { metal: m, dark: PRONG_BLACK, trim: TURNED_STEEL, wood: door, wrap: PRONG_BLACK.weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: *d.pick(&[PILOT, STANDBY, WHITE_ARC]), ..BARE }
 }
 pub fn site_yellow(d: &mut Dice) -> Look {
     Look { metal: DIGGER_YELLOW.toned(d.range(0.92, 1.05), 0.95), dark: PRONG_BLACK, trim: TURNED_STEEL, wood: CABINET_GREY.toned(0.72, 0.8), wrap: PRONG_BLACK.toned(1.1, 1.0).weave(Weave::Ribs), blade: STEEL, accent: KOI_ORANGE, glow: STANDBY, ..BARE }
 }
-/// White above, and the colour of whatever it sold below.
+/// White above, and the colour of whatever it sold below: something cold, or coffee, which comes out warm.
 pub fn vending_machine_white(d: &mut Dice) -> Look {
-    let (c, lit) = if d.chance(0.5) { (VENDING_RED, NEON_CYAN) } else { (VENDING_BLUE, NEON_PINK) };
+    let (c, lit) = if d.chance(0.6) { (VENDING_RED, NEON_CYAN) } else { (CAPSULE_BROWN.toned(0.95, 1.15), STANDBY) };
     let foot = Skin::new(skin::dip, c, c).at(d.range(0.36, 0.48)).over(METAL);
     Look { metal: VENDING, dark: CABLE_BLACK, trim: SIGN_CHROME, wood: c, wrap: CABLE_BLACK, blade: SILVER, accent: c.toned(1.15, 1.1), glow: lit, skin: [foot, Skin::none()], ..BARE }
 }
@@ -358,21 +366,21 @@ pub fn pink_sign(d: &mut Dice) -> Look {
 pub fn green_sign(d: &mut Dice) -> Look {
     Look { metal: SIGN_GREEN.turned(d.range(-10.0, 14.0)).toned(1.05, 1.0), dark: CABLE_BLACK.toned(0.9, 1.0), trim: GATE_GOLD, wood: SIGN_MINT, wrap: CABLE_BLACK, blade: SILVER, accent: EARTH_GREEN, glow: NEON_GREEN, ..BARE }
 }
-/// The carpet has been taken along as well.
+/// Night blue, and round it the one stripe by which one finds the machine again in the dark.
 pub fn night_arcade(d: &mut Dice) -> Look {
-    let (a, b) = if d.chance(0.5) { (SIGN_PINK, TEAL) } else { (SIGNAL, SIGN_PINK) };
-    let carpet = Skin::new(skin::strewn, a, b).rows(CARPET).size(3.0).gap(3.0).at(0.62).over(METAL);
-    Look { metal: INDIGO.turned(d.range(-14.0, 14.0)), dark: CABLE_BLACK, trim: SIGN_PINK, wood: TEAL.turned(d.range(-10.0, 10.0)), wrap: INDIGO.toned(1.25, 0.9).weave(Weave::Check), blade: SIGN_CHROME, accent: SIGNAL, glow: if d.chance(0.6) { NEON_PINK } else { NEON_CYAN }, skin: [carpet, Skin::none()], ..BARE }
+    let art = Skin::new(banded, SIGNAL, SIGN_PINK).size(d.range(0.05, 0.08)).at(d.range(0.30, 0.66)).over(METAL | WOOD);
+    Look { metal: INDIGO.turned(d.range(-14.0, 14.0)), dark: CABLE_BLACK, trim: SIGN_PINK, wood: TEAL.turned(d.range(-10.0, 10.0)), wrap: INDIGO.toned(1.25, 0.9).weave(Weave::Check), blade: SIGN_CHROME, accent: SIGNAL, glow: if d.chance(0.6) { NEON_PINK } else { NEON_CYAN }, skin: [art, Skin::none()], ..BARE }
 }
 /// Red and gold, and on whatever is black the pattern of thunder. Somebody hangs a lantern in front.
 pub fn thunder_gate(d: &mut Dice) -> Look {
-    let fret = Skin::new(fitted, GATE_GOLD, GATE_GOLD).gap(0.0).rows(NOODLE).over(WOOD | DARK).only(skin::slot(Slot::Frame) | skin::slot(Slot::Mag) | skin::slot(Slot::Barrel));
+    let fret = Skin::new(fretted, GATE_GOLD, GATE_GOLD).gap(0.0).rows(NOODLE).over(WOOD | DARK).only(skin::slot(Slot::Frame) | skin::slot(Slot::Mag) | skin::slot(Slot::Barrel));
     Look { metal: GATE_RED.turned(d.range(-4.0, 6.0)), dark: PIANO_BLACK, trim: GATE_GOLD, wood: PIANO_BLACK.toned(1.1, 1.0), wrap: RAY, blade: SILVER, accent: CREAM_PRIMER.toned(1.08, 1.0), glow: STANDBY, skin: [fret, Skin::none()], ..BARE }
 }
-/// White, and struck from one end to the other. In gold, of course.
+/// White, on a bank of violet cloud, and struck from one end to the other. In gold, of course.
 pub fn white_thunder(d: &mut Dice) -> Look {
-    let strike = Skin::new(lightning, GATE_GOLD, GATE_GOLD).size(d.range(3.0, 5.0)).over(METAL | WOOD);
-    Look { metal: THUNDER_WHITE, dark: INDIGO.toned(0.9, 0.9), trim: GATE_GOLD, wood: INDIGO.toned(1.2, 1.1), wrap: INDIGO.toned(1.1, 1.0).weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: WHITE_ARC, skin: [strike, Skin::none()], ..BARE }
+    let bank = Skin::new(skin::dip, THUNDERCLOUD, THUNDERCLOUD).at(d.range(0.26, 0.36)).over(METAL);
+    let strike = Skin::new(lightning, GATE_GOLD, GATE_GOLD).size(d.range(3.0, 5.0)).over(METAL);
+    Look { metal: THUNDER_WHITE, dark: THUNDERCLOUD.toned(0.72, 0.8), trim: GATE_GOLD, wood: THUNDERCLOUD, wrap: THUNDERCLOUD.toned(0.9, 0.9).weave(Weave::Check), blade: SILVER, accent: CELL_VIOLET, glow: WHITE_ARC, skin: [bank, strike], ..BARE }
 }
 /// Nearly black, and two tubes along it: one follows them home.
 pub fn midnight_alley(d: &mut Dice) -> Look {
@@ -381,14 +389,14 @@ pub fn midnight_alley(d: &mut Dice) -> Look {
 }
 /// Open at four in the morning.
 pub fn corner_shop(d: &mut Dice) -> Look {
-    let (a, b) = *d.pick(&[(TEAL, VENDING_RED), (EXPRESS_BLUE, SIGNAL), (EARTH_GREEN, EXPRESS_BLUE)]);
+    let (a, b) = *d.pick(&[(TEAL, VENDING_RED), (TEAL, KOI_ORANGE), (EARTH_GREEN, SIGN_PINK)]);
     let bands = Skin::new(skin::line, a, b).size(1.0).gap(1.0).at(0.34).over(METAL);
     Look { metal: VENDING.toned(0.98, 0.6), dark: CABLE_BLACK, trim: b, wood: a, wrap: CABLE_BLACK, blade: SILVER, accent: a, glow: WHITE_ARC, skin: [bands, Skin::none()], ..BARE }
 }
 /// The dullest green there is, and yellow and black where it stops being dull.
 pub fn substation(d: &mut Dice) -> Look {
-    let bars = Skin::new(hands_off, PRONG_BLACK, SIGNAL).size(2.0).gap(2.0).lean(1.0).at(d.range(0.62, 0.72)).over(METAL | WOOD);
-    Look { metal: TRANSFORMER.toned(d.range(0.92, 1.06), 1.0), dark: PRONG_BLACK, trim: WINDING, wood: CABINET_GREY.toned(1.45, 0.8), wrap: PRONG_BLACK, blade: STEEL, accent: SIGNAL, glow: STANDBY, skin: [bars, Skin::none()], ..BARE }
+    let bars = Skin::new(hands_off, PRONG_BLACK, SIGNAL).size(2.0).gap(2.0).at(d.range(0.62, 0.72)).over(METAL | WOOD);
+    Look { metal: TRANSFORMER.toned(d.range(0.92, 1.06), 1.0), dark: PRONG_BLACK, trim: TIN_LEAD.toned(0.92, 0.8), wood: CABINET_GREY.toned(1.45, 0.8), wrap: PRONG_BLACK, blade: STEEL, accent: SIGNAL, glow: WHITE_ARC, skin: [bars, Skin::none()], ..BARE }
 }
 /// White, and one line from end to end. It has not been late since 1964.
 pub fn first_express(d: &mut Dice) -> Look {
@@ -418,30 +426,32 @@ pub fn maintenance_green(d: &mut Dice) -> Look {
 }
 /// Everybody has to do one.
 pub fn all_night_karaoke(d: &mut Dice) -> Look {
-    let spots = Skin::new(skin::dots, VENDING, VENDING).size(4.0).over(METAL);
-    Look { metal: BUBBLEGUM.turned(d.range(-8.0, 10.0)), dark: AUBERGINE.toned(0.85, 0.9), trim: GATE_GOLD, wood: *d.pick(&[TEAL, AUBERGINE.toned(1.3, 1.1), SIGN_MINT]), wrap: AUBERGINE, blade: SIGN_CHROME, accent: TEAL, glow: NEON_CYAN, skin: [spots, Skin::none()], ..BARE }
+    let hearts = Skin::new(fitted, VENDING, VENDING).rows(HEARTS).gap(3.0).over(METAL);
+    Look { metal: BUBBLEGUM.turned(d.range(-8.0, 10.0)), dark: AUBERGINE.toned(0.85, 0.9), trim: GATE_GOLD, wood: *d.pick(&[TEAL, AUBERGINE.toned(1.3, 1.1), SIGN_MINT]), wrap: AUBERGINE, blade: SIGN_CHROME, accent: TEAL, glow: NEON_CYAN, skin: [hearts, Skin::none()], ..BARE }
 }
 /// Everything that ought to be inside it, outside.
 pub fn printed_circuit(d: &mut Dice) -> Look {
-    let etched = Skin::new(fitted, GATE_GOLD, TIN_LEAD).gap(0.0).rows(TRACES).over(METAL);
+    let etched = Skin::new(traces, GATE_GOLD, TIN_LEAD).over(METAL);
     Look { metal: BOARD_GREEN.turned(d.range(-8.0, 8.0)), dark: CABLE_BLACK, trim: TIN_LEAD, wood: CABLE_BLACK.toned(1.25, 0.8), wrap: CABLE_BLACK, blade: SILVER, accent: GATE_GOLD, glow: RED_EYE, skin: [etched, Skin::none()], ..BARE }
 }
-/// A notice says that somebody has been told.
+/// A notice says that somebody has been told, and there is tape round it until he comes.
 pub fn out_of_order(d: &mut Dice) -> Look {
-    let strips = Skin::new(taped, PARCEL_TAPE, PARCEL_TAPE).size(2.0).gap(d.range(7.0, 10.0)).at(d.range(0.0, 1.0)).over(METAL | WOOD);
-    Look { metal: CABINET_GREY.toned(d.range(0.92, 1.08), 0.7), dark: PRONG_BLACK, trim: WINDING.stained(0x4A4038, 0.4), wood: CABINET_GREY.toned(0.66, 0.6), wrap: PRONG_BLACK, blade: STEEL, accent: VENDING_RED, glow: STANDBY, skin: [strips, Skin::none()], mark: Some(Stamp::drawn(CROSS)), ..BARE }
+    let tape = Skin::new(barrier, VENDING_RED, VENDING).size(2.0).gap(2.0).lean(0.15).at(d.range(0.42, 0.62)).over(METAL | WOOD);
+    Look { metal: CABINET_GREY.toned(d.range(1.12, 1.26), 0.7), dark: PRONG_BLACK, trim: TIN_LEAD.toned(1.08, 0.7), wood: CABINET_GREY.toned(0.78, 0.6), wrap: PRONG_BLACK, blade: STEEL, accent: VENDING_RED, glow: STANDBY, skin: [tape, Skin::none()], mark: Some(Stamp::drawn(CROSS)), ..BARE }
 }
 /// Green and yellow: the one wire nobody is supposed to cut.
 pub fn earth_wire(d: &mut Dice) -> Look {
     let wire = Skin::new(skin::stripes, EARTH_GREEN.toned(d.range(0.85, 1.0), 1.0), EARTH_GREEN).size(2.0).gap(2.0).at(d.range(0.0, 1.0)).over(TRIM);
-    Look { metal: CABLE_BLACK.toned(1.35, 0.8), dark: CABLE_BLACK.toned(0.75, 0.8), trim: SIGNAL.toned(1.05, 1.1), wood: CABINET_GREY, wrap: CABLE_BLACK, blade: SILVER, accent: EARTH_GREEN, glow: PILOT, skin: [wire, Skin::none()], ..BARE }
+    Look { metal: CABLE_BLACK.toned(1.35, 0.8), dark: CABLE_BLACK.toned(0.75, 0.8), trim: SIGNAL.toned(1.05, 1.1), wood: EARTH_GREEN.toned(0.84, 0.9), wrap: CABLE_BLACK, blade: SILVER, accent: EARTH_GREEN, glow: PILOT, skin: [wire, Skin::none()], ..BARE }
 }
-/// Every light in the ward went out, bar one.
+/// Every light in the ward went out, bar one, and what is wound round it is still hot. (Nothing is laid over this one either: a
+/// blue stock would give it away.)
 pub fn blackout(_: &mut Dice) -> Look {
-    Look { metal: BLACKOUT_BLACK.toned(1.15, 0.8), dark: BLACKOUT_BLACK.toned(0.72, 0.6), trim: TURNED_STEEL.toned(0.95, 0.7), wood: BLACKOUT_BLACK.toned(1.6, 0.8), wrap: BLACKOUT_BLACK.weave(Weave::Pebble), blade: TURNED_STEEL, accent: VENDING_RED, glow: RED_EYE, ..BARE }
+    let plain = Skin::new(skin::nothing, BLACKOUT_BLACK, BLACKOUT_BLACK);
+    Look { metal: BLACKOUT_BLACK.toned(1.15, 0.8), dark: BLACKOUT_BLACK.toned(0.72, 0.6), trim: VENDING_RED.toned(0.78, 0.95), wood: BLACKOUT_BLACK.toned(1.6, 0.8), wrap: BLACKOUT_BLACK.weave(Weave::Pebble), blade: TURNED_STEEL, accent: VENDING_RED, glow: RED_EYE, skin: [plain, Skin::none()], ..BARE }
 }
 /// For those who say that one can hear the difference.
 pub fn gold_contacts(d: &mut Dice) -> Look {
-    let fine = Skin::new(skin::corners, GATE_GOLD, GATE_GOLD).size(3.0).over(METAL | WOOD);
+    let fine = Skin::new(skin::corners, GATE_GOLD, GATE_GOLD).size(2.0).over(METAL | WOOD);
     Look { metal: PIANO_BLACK.turned(d.range(-20.0, 20.0)).toned(1.3, 1.1), dark: PIANO_BLACK.toned(0.75, 0.6), trim: GATE_GOLD.toned(1.04, 1.0), wood: *d.pick(&[THUNDER_WHITE, VENDING_RED.toned(0.8, 0.9), CHERRY]), wrap: PIANO_BLACK, blade: GATE_GOLD, accent: THUNDER_WHITE, glow: LAMP, skin: [fine, Skin::none()], ..BARE }
 }

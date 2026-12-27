@@ -817,6 +817,7 @@ fn hv_rubbed(m: Mat, much: f32) -> Mat {
 /// are worn nearly white.
 fn hv_horns(b: &mut Bench, x: f32, y: f32, z: f32) {
     let m = hv_rubbed(hv_lit(b.look.metal, 1.45), 0.75);
+    let m = Mat { ramp: { let mut r = m.ramp; r[5] = crate::paint::blend(r[5], 0xFFFFF0, 0.85); r }, ..m };
     b.both(|b| {
         b.plate_at([x + 3.04, y + 5.34, z + 1.27], [-0.76, 0.0, -0.3175], [0.0, -0.89, 0.0], &["2...", "25..", "1455", ".134", "..12", "..00"], m);
     });
@@ -904,8 +905,8 @@ pub fn wound(b: &mut Bench, s: &mut Seat, _: &Spec) {
     hv_figure(c, &l, F::Front, &["233", "343", "333", "232", "222", "121"]);
     b.on(Bone::Coil, |b| {
         for z in [7.32, 5.35, 3.38] {
-            let c = hv_figure(hv_block(b, 3.3, [-2.07, 1.41], [z, z - 0.98], l.trim), &l, on, &["2", "3", "3", "3"]);
-            hv_figure(c, &l, F::Front, &["222", "333", "333", "333"]);
+            let c = hv_figure(hv_block(b, 3.3, [-2.07, 1.41], [z, z - 0.98], l.trim), &l, on, &["2", "4", "4", "3"]);
+            hv_figure(c, &l, F::Front, &["222", "444", "444", "333"]);
         }
     });
     b.on(Bone::Bolt, |b| hv_lever(b, -1.2, 1.06, 1.01, l.wood, 0.95));
@@ -954,8 +955,8 @@ pub fn coilback(b: &mut Bench, s: &mut Seat, _: &Spec) {
     hv_bar(b, 0.55, 1.8, [9.45, 8.3], l.metal);
     b.on(Bone::Coil, |b| {
         for z in [7.24, 5.24, 3.25] {
-            let c = hv_figure(hv_block(b, 3.3, [-1.18, 2.22], [z, z - 0.98], l.trim), &l, on, &["2", "3", "3"]);
-            hv_figure(c, &l, F::Front, &["222", "333", "333"]);
+            let c = hv_figure(hv_block(b, 3.3, [-1.18, 2.22], [z, z - 0.98], l.trim), &l, on, &["2", "4", "3"]);
+            hv_figure(c, &l, F::Front, &["222", "444", "444"]);
         }
     });
     b.on(Bone::Bolt, |b| hv_lever(b, -1.2, 1.92, 0.88, l.wood, 1.05));
@@ -2382,7 +2383,7 @@ pub fn cell_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.at.butt = Some([0.0, y - 0.9, far + 0.9].into());
 }
 
-/// Two thin rods, and the cable has been hung over them in loops because it is longer than the way.
+/// Two thin rods, and the cable has been wound round the upper one because it is longer than the way.
 pub fn cable_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y, _] = s.tail;
@@ -2391,9 +2392,12 @@ pub fn cable_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     hv_figure(hv_block(b, 2.0, [y - 1.6, y + 1.5], [z + 0.9, z - 0.7], l.wood), &l, F::Sides, &["33", "23", "12"]);
     hv_bar(b, y + 0.7, 1.05, [far, z - 0.5], l.metal);
     b.rod([0.0, y - 0.9, z + 0.4], [0.0, y - 3.2, far], 0.75, false, l.metal);
-    for (x, q) in [(0.62, z + 1.6), (-0.62, z + 5.0)] {
-        b.plate_at([x, y + 1.6, q + 4.6], [0.0, 0.0, -0.82], [0.0, -0.82, 0.0], &[".343..", "3...3.", "2...3.", "2....3", ".2..2.", "..22.."], l.dark);
+    // four turns, two and two, and a post between the rods where they would otherwise bend
+    for q in [z + 1.9, z + 3.2, far - 4.0, far - 2.7] {
+        hv_figure(hv_figure(hv_bar(b, y + 0.7, 1.75, [q + 0.95, q], l.dark), &l, F::Upper, &["4", "3"]), &l, F::Lower, &["2", "1"]);
     }
+    let mid = (z + far) * 0.5;
+    hv_figure(hv_block(b, 0.7, [y - 2.2, y + 0.5], [mid + 0.45, mid - 0.55], l.wood), &l, F::Sides, &["3", "2", "1"]);
     let c = hv_figure(hv_block(b, 2.2, [y - 4.0, y + 1.7], [far + 0.95, far - 0.1], l.metal), &l, F::Sides, &["4", "3", "3", "2", "2", "1"]);
     hv_coat(c, F::Front, hv_lit(l.metal, 1.4));
     hv_figure(hv_figure(hv_block(b, 2.0, [y - 3.7, y + 1.4], [far + 1.6, far + 0.85], l.dark), &l, F::Sides, &["2", "1", "2", "1", "2"]), &l, F::Back, &["33", "11", "33", "11", "33"]);
@@ -2744,7 +2748,7 @@ pub fn long_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let deep = 5.6 + k.load as f32 * 0.055;
     // (`G` is where it has begun: brown, whatever the housing is painted in)
     let was = b.look;
-    b.look.metal = was.dark.stained(0x7A4A28, 0.32);
+    b.look.metal = was.dark.toned(1.45, 1.0).stained(0x6A5638, 0.42);
     hv_box_mag(b, s, [1.95, deep, 3.38], &["011", "011", "2G3", "012", "222", "112", "22G", "010"], &["22", "22", "2G", "22", "G3", "22", "2G", "11"]);
     b.look = was;
 }
@@ -3247,10 +3251,25 @@ pub fn triangle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     }
 }
 
+/// Where on the flank there is room for something `tall` and `long`, both halved, near where it ought to go: on plain sheet, and
+/// nothing standing out in front of it.
+fn hv_room(b: &Bench, [x, y, z]: [f32; 3], tall: f32, long: f32) -> Option<[f32; 2]> {
+    let boxes: Vec<(Vec3, Vec3, f32)> = b.faces.iter().map(|f| (f.p.iter().fold(Vec3::MAX, |a, p| a.min(*p)), f.p.iter().fold(Vec3::MIN, |a, p| a.max(*p)), f.n.x)).collect();
+    let free = |y: f32, z: f32| {
+        let behind = |v: f32, w: f32| boxes.iter().any(|(lo, hi, n)| *n > 0.95 && (hi.x - x.abs()).abs() < 0.3 && lo.y <= v && hi.y >= v && lo.z <= w && hi.z >= w);
+        let before = |(lo, hi, _): &(Vec3, Vec3, f32)| hi.x > x.abs() + 0.45 && lo.y < y + tall && hi.y > y - tall && lo.z < z + long && hi.z > z - long;
+        behind(y + tall * 0.6, z) && behind(y - tall * 0.4, z) && !boxes.iter().any(before)
+    };
+    let mut tries: Vec<[f32; 2]> = (-4..=4).flat_map(|v| (-10..=10).map(move |w| [v as f32 * 0.5, w as f32 * 0.5])).collect();
+    tries.sort_by(|a, b| (a[0].powi(2) * 2.0 + a[1].powi(2)).total_cmp(&(b[0].powi(2) * 2.0 + b[1].powi(2))));
+    tries.into_iter().map(|t| [y + t[0], z + t[1]]).find(|t| free(t[0], t[1]))
+}
+
 /// Little figures in a black window: so many, and counting.
 pub fn counter_plate(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    let [x, y, z] = s.flank;
+    let x = s.flank[0];
+    let [y, z] = hv_room(b, s.flank, 1.0, 1.7).unwrap_or([s.flank[1], s.flank[2]]);
     let wide = x.abs() * 2.0;
     hv_figure(hv_block(b, wide + 0.3, [y - 1.0, y + 1.0], [z + 1.8, z - 1.8], l.wood), &l, F::Sides, &["3443", "1221"]);
     let n = 2 + (k.whim[0] * 1.99) as u32;
@@ -3279,8 +3298,14 @@ pub fn stickers(b: &mut Bench, s: &mut Seat, k: &Spec) {
             break;
         }
         let w = k.whim[i % 4] + k.whim[3] * (i as f32 + 1.0);
+        // (the first goes on whatever there is; a second only where there is room for two)
+        let room = hv_room(b, [x, y + dy, z + dz], 1.3, 1.5);
+        if i == 1 && room.is_none() {
+            break;
+        }
+        let [y, z] = room.unwrap_or([y + dy, z + dz]);
         for side in [x.abs() + 0.06 + i as f32 * 0.02, -x.abs() - 0.06 - i as f32 * 0.02] {
-            sign(b, side, y + dy, z + dz, 0.42, sheet[pick(w, 6)], paint[pick(w * 1.7, 5)]);
+            sign(b, side, y, z, 0.42, sheet[pick(w, 6)], paint[pick(w * 1.7, 5)]);
         }
     }
 }
