@@ -260,7 +260,7 @@ impl BloomWorld {
             Then::OpenTalk(i) => vdict! { "talk" => i as i64 },
             Then::OpenTrade(i) => vdict! { "trade" => i as i64 },
             Then::OpenMirror => vdict! { "mirror" => true },
-            Then::OpenBook { title, text, key } => vdict! { "book" => title.as_str(), "text" => text.as_str(), "seed" => key.map_or(0, |k| k.0 as i64), "kind" => key.map_or(0, |k| k.1 as i64) },
+            Then::OpenBook { title, text, paper, key } => vdict! { "book" => title.as_str(), "text" => text.as_str(), "paper" => paper.text(), "sign" => paper.sign(), "seed" => key.map_or(0, |k| k.0 as i64), "kind" => key.map_or(0, |k| k.1 as i64) },
             Then::OpenBoard => vdict! { "board" => true },
             Then::SitAt { at, yaw, h } => {
                 self.play.seat = Some((at, yaw, h));

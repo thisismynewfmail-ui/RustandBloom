@@ -960,6 +960,7 @@ func _choose(p: Dictionary, of: String) -> void:
 		quote = world.travel_quote(p["id"])
 		if p["ken"] >= 1:
 			story = world.place_story(p["id"])
+		roll_to("story", 0)
 
 
 func _bookmark() -> void:
@@ -1034,25 +1035,44 @@ func _way(x: float, y: float, w: float) -> float:
 	return y + 3.0
 
 
+var _telling := []  # what is told of the place that is picked, line by line, and for how wide a column it was cut
+var _told_of := ""
+
+
+## Everything that is told of a place, cut into lines: how it began, whom it owes, who came of it, and what is only said.
 func _story(s: Rect2) -> void:
-	var y := s.position.y
-	UI.text(self, Vector2(s.position.x, y + 13), "Founded in the year %d" % pick["founded"], 13, UI.DIM)
-	y += 18.0
-	if ["news", "said", "folk", "past"].all(func(k): return story.get(k, PackedStringArray()).is_empty()):
-		para(Vector2(s.position.x, y), "Nobody has written anything down about it.", s.size.x, 14, UI.DIM)
-	for part in [["Lately", "news", UI.TEXT], ["They say", "said", UI.AMBER], ["The people", "folk", UI.TEXT], ["What is remembered", "past", UI.DIM]]:
-		var v: PackedStringArray = story.get(part[1], PackedStringArray())
-		# (what is new in a place one has only been told of has not reached one)
-		if v.is_empty() or y > s.end.y - 50.0 or part[1] == "news" and pick["ken"] < 2:
-			continue
-		y += UI.heading(self, Vector2(s.position.x, y), part[0], s.size.x) - 3.0
-		for e in v:
-			var n := UI.flow(e, 14, s.size.x - 12.0).size()
-			if y + n * 19.3 > s.end.y:
-				break
-			draw_rect(Rect2(s.position.x, y + 8, 3, 3), part[2])
-			y += para(Vector2(s.position.x + 10, y - 2), e, s.size.x - 12.0, 14, part[2]) + 2.0
-		y += 6.0
+	var wide := s.size.x - 16.0
+	var key := "%s %d %d" % [pick["name"], int(wide), story.hash()]
+	if key != _told_of:
+		_told_of = key
+		_telling = [["dim", "Founded in the year %d" % pick["founded"]]]
+		for part in [["What became of it", "secret", "rose"], ["Lately", "news", "text"], ["How it began", "began", "text"], ["Its neighbours", "bonds", "text"], ["Whom they speak of", "souls", "text"], ["They say", "said", "amber"], ["The people", "folk", "text"], ["What is remembered", "past", "dim"]]:
+			var v: PackedStringArray = story.get(part[1], PackedStringArray())
+			# (what is new in a place one has only been told of has not reached one)
+			if v.is_empty() or part[1] == "news" and pick["ken"] < 2:
+				continue
+			_telling.append(["gap", ""])
+			_telling.append(["head", part[0]])
+			for e in v:
+				var first := true
+				for l in UI.flow(e, 14, wide - 12.0):
+					_telling.append([part[2] + ("*" if first else ""), l])
+					first = false
+		if _telling.size() == 1:
+			_telling.append(["dim", "Nobody has written anything down about it."])
+	rows("story", s, _telling.size(), 18.0, _story_row)
+
+
+func _story_row(i: int, b: Rect2) -> void:
+	var l: Array = _telling[i]
+	var kind: String = l[0]
+	if kind == "head":
+		UI.heading(self, b.position + Vector2(0, -1), l[1], b.size.x - 4.0)
+		return
+	var tone: Color = {"rose": UI.ROSE, "amber": UI.AMBER, "dim": UI.DIM}.get(kind.trim_suffix("*"), UI.TEXT)
+	if kind.ends_with("*"):
+		draw_rect(Rect2(b.position.x, b.position.y + 7, 3, 3), tone)
+	UI.text(self, b.position + Vector2(0 if i == 0 else 10, 13), l[1], 14, tone)
 
 
 # ------------------------------------------------------------- the road

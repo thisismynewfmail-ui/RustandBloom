@@ -1,5 +1,8 @@
 //! What a mind is told before it is asked anything: who it is, where it stands, what it
-//! remembers that bears on the moment.
+//! remembers that bears on the moment, and what anybody knows who lives there (`known`).
+//!
+//! It comes in pieces, each with how soon one could do without it (`Brief`), because no model holds everything: with little
+//! room somebody forgets what bread costs before they forget who they are, and never the rules.
 
 use crate::civ::history::Kind as Size;
 use crate::civ::style::PEOPLES;
@@ -25,7 +28,37 @@ const VOICE: [&str; 10] = [
     "Flat and careful, like somebody who has been numbered; you count things under your breath.",
 ];
 
-const WORLD: &str = "The year is 612. Nine peoples share this land, and none of them remembers how it came to be here. People bake, marry, quarrel and die in towns ringed by walls and bells. Some nights machines come out of the dark, half rust and half flesh; they count people, and they take some of them away. Most would rather not talk about it.";
+const WORLD: &str = "Nine peoples share this land, and none of them remembers how it came to be here. People bake, marry, quarrel and die in towns ringed by walls and bells. Some nights machines come out of the dark, half rust and half flesh; they count people, and they take some of them away. Most would rather not talk about it.";
+
+/// What somebody is told, in pieces: how soon each can be done without (0 never), and what it says, with the space before it.
+#[derive(Clone, Debug, Default)]
+pub struct Brief(pub Vec<(u8, String)>);
+impl Brief {
+    pub fn say(&mut self, k: u8, t: impl Into<String>) {
+        let t = t.into();
+        if !t.trim().is_empty() {
+            self.0.push((k, t));
+        }
+    }
+    pub fn len(&self) -> usize {
+        self.0.iter().map(|x| x.1.len()).sum()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn whole(&self) -> String {
+        self.0.iter().map(|x| x.1.as_str()).collect::<String>().trim().to_string()
+    }
+    /// As much of it as there is room for. The least needful goes first, and of those the longest; what can never be done
+    /// without is said even if there is none.
+    pub fn fit(mut self, room: usize) -> String {
+        while self.len() > room {
+            let Some(i) = (0..self.0.len()).filter(|i| self.0[*i].0 > 0).max_by_key(|i| (self.0[*i].0, self.0[*i].1.len())) else { break };
+            self.0.remove(i);
+        }
+        self.whole()
+    }
+}
 
 fn word(v: f32, w: [&'static str; 5]) -> &'static str {
     w[((v.clamp(0.0, 0.999)) * 5.0) as usize]
@@ -58,50 +91,56 @@ pub fn called(s: &Society, by: Id, who: Id) -> String {
 
 /// Who somebody is, said to them.
 pub fn card(s: &Society, id: Id) -> String {
+    let mut o = Brief::default();
+    who(s, id, &mut o);
+    o.whole()
+}
+pub fn who(s: &Society, id: Id, o: &mut Brief) {
     let q = s.p(id);
     let c = &s.clock;
     let town = &s.land.history.places[q.town as usize];
     let age = q.age(c);
-    let who = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
+    let sort = match (q.male, age < 18.0) { (true, false) => "a man", (false, false) => "a woman", (true, true) => "a boy", (false, true) => "a girl" };
     let kind = match town.kind { Size::Capital => "great city", Size::Town => "town", Size::Works => "holding pen", _ => "village" };
-    let mut o = format!("{WORLD}\n\nYou are {}, {who} of {}, {} in {}, a {kind} of {}.", q.name(), age as i32, if q.role == Role::None { "out of work".into() } else { format!("a {}", q.role.title()) }, town.name, PEOPLES[(q.culture as usize).min(8)]);
+    o.say(3, format!("The year is {}. {WORLD}\n\n", c.year()));
+    o.say(0, format!("You are {}, {sort} of {}, {} in {}, a {kind} of {}.", q.name(), age as i32, if q.role == Role::None { "out of work".into() } else { crate::civ::phrase::an(q.role.title()) }, town.name, PEOPLES[(q.culture as usize).min(8)]));
     if q.role == Role::Stock {
-        o += " You were taken by the machines. You wear a tag in your ear and you live in a pen.";
+        o.say(0, " You were taken by the machines. You wear a tag in your ear and you live in a pen.");
     }
     if !q.tags.is_empty() {
-        o += &format!(" By nature you are {}.", folk::traits(&q.tags));
+        o.say(1, format!(" By nature you are {}.", folk::traits(&q.tags)));
     }
-    o += &format!(" {}", VOICE[(q.culture as usize).min(9)]);
+    o.say(2, format!(" {}", VOICE[(q.culture as usize).min(9)]));
     if !q.dream.is_empty() {
-        o += &format!(" You hope {}.", q.dream);
+        o.say(4, format!(" You hope {}.", q.dream));
     }
     if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == q.culture) {
-        o += &format!(" {}", l.brief());
+        o.say(4, format!(" {}", l.brief()));
         if !l.sayings.is_empty() {
-            o += &format!(" Among you people say: {}", l.sayings.join(" / "));
+            o.say(6, format!(" Among you people say: {}", l.sayings.join(" / ")));
         }
     }
     if let Some(p) = q.post {
         if let Some(f) = s.lots.get(&(p.town, p.lot)) {
             let (a, b) = q.role.shift();
-            o += &format!(" You {} {}, from {:.0}:00 to {:.0}:00.", if f.owner == id { "own and run" } else { "work at" }, f.name, a % 24.0, b % 24.0);
+            o.say(3, format!(" You {} {}, from {:.0}:00 to {:.0}:00.", if f.owner == id { "own and run" } else { "work at" }, f.name, a % 24.0, b % 24.0));
         }
     }
     if let Some(v) = s.fleet.of(id).iter().filter_map(|v| s.fleet.get(*v)).max_by(|a, b| a.spec().price.total_cmp(&b.spec().price)) {
-        o += &format!(" You own a {}{}.", v.title(), if v.wear() > 0.35 { ", what is left of it" } else { "" });
+        o.say(6, format!(" You own a {}{}.", v.title(), if v.wear() > 0.35 { ", what is left of it" } else { "" }));
     }
     let class = ["You have next to nothing", "Money is tight", "You get by", "You are comfortable", "You are rich"][q.class() as usize];
-    o += &format!(" {class}: {:.0} coins.", q.coins);
+    o.say(4, format!(" {class}: {:.0} coins.", q.coins));
     let mut ties: Vec<&Tie> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive()).collect();
     ties.sort_by(|a, b| (b.like.abs() + b.love + b.known + if b.kin != Kin::None { 0.5 } else { 0.0 }).total_cmp(&(a.like.abs() + a.love + a.known + if a.kin != Kin::None { 0.5 } else { 0.0 })));
+    let line = |v: &[&Tie]| v.iter().map(|t| format!("{} ({}, {}{})", s.p(t.who).name(), kin(t.kin), s.p(t.who).role.title(), if t.kin == Kin::None { format!("; {}", feeling(t)) } else { String::new() })).collect::<Vec<_>>().join("; ");
     if !ties.is_empty() {
-        o += "\nPeople in your life: ";
-        o += &ties.iter().take(7).map(|t| format!("{} ({}, {}{})", s.p(t.who).name(), kin(t.kin), s.p(t.who).role.title(), if t.kin == Kin::None { format!("; {}", feeling(t)) } else { String::new() })).collect::<Vec<_>>().join("; ");
-        o += ".";
+        o.say(2, format!("\nPeople in your life: {}.", line(&ties[..ties.len().min(4)])));
+        o.say(5, format!(" And: {}.", line(ties.get(4..ties.len().min(8)).unwrap_or(&[]))).replace(" And: .", ""));
     }
     let taken: Vec<String> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && s.p(t.who).role == Role::Stock && q.role != Role::Stock).map(|t| s.p(t.who).given.clone()).collect();
     if !taken.is_empty() {
-        o += &format!(" The machines have taken {}.", folk::list(&taken));
+        o.say(1, format!(" The machines have taken {}.", folk::list(&taken)));
     }
     // ---- the body
     let n = &q.need;
@@ -116,15 +155,18 @@ pub fn card(s: &Society, id: Id) -> String {
     if !wounds.is_empty() { state.push(format!("hurt ({})", wounds.join(", "))) }
     let mut mood: Vec<(&str, f32)> = crate::mood::Mood::NAMES.iter().map(|m| (*m, q.mood.get(m))).filter(|m| m.1 > 0.18).collect();
     mood.sort_by(|a, b| b.1.total_cmp(&a.1));
-    o += &format!("\nRight now you are {}.", if state.is_empty() { "well enough".into() } else { folk::list(&state) });
+    o.say(1, format!("\nRight now you are {}.", if state.is_empty() { "well enough".into() } else { folk::list(&state) }));
     if !mood.is_empty() {
-        o += &format!(" You feel {}.", folk::list(&mood.iter().take(3).map(|(m, v)| format!("{} {m}", word(*v, ["a trace of", "some", "real", "strong", "overwhelming"]))).collect::<Vec<_>>()));
+        o.say(1, format!(" You feel {}.", folk::list(&mood.iter().take(3).map(|(m, v)| format!("{} {m}", word(*v, ["a trace of", "some", "real", "strong", "overwhelming"]))).collect::<Vec<_>>())));
+    }
+    let wear: Vec<String> = q.wear.items.iter().filter(|g| !q.wear.off.contains(&g.slot())).take(9).map(|g| g.label()).collect();
+    if !wear.is_empty() {
+        o.say(3, format!(" You have on {}.", folk::list(&wear)));
     }
     let bag: Vec<String> = q.bag.iter().take(12).map(|x| crate::life::item::some(x.n, &x.name())).collect();
     if !bag.is_empty() {
-        o += &format!(" You are carrying {}.", folk::list(&bag));
+        o.say(5, format!(" You are carrying {}.", folk::list(&bag)));
     }
-    o
 }
 
 /// The rules every mind keeps, whatever it is asked.
@@ -141,11 +183,16 @@ pub fn rules(s: &Society, id: Id) -> String {
 
 /// Where somebody is and what is round them.
 pub fn scene(st: &Stage, id: Id) -> String {
+    let mut o = Brief::default();
+    here(st, id, &mut o);
+    o.whole()
+}
+pub fn here(st: &Stage, id: Id, out: &mut Brief) {
     let s = &st.soc;
     let c = &s.clock;
     let q = s.p(id);
     let at: Vec3 = st.get(id).map_or(s.whereabouts(id).into(), |a| a.pos);
-    let mut o = format!("It is {} on {}, {}{}.", c.clock(), c.date(), c.season_name(), if s.rain > 0.5 { ", and raining hard" } else if s.rain > 0.05 { ", with a little rain" } else if s.cold > 0.75 { ", bitterly cold" } else { "" });
+    let mut o = format!("\n\nIt is {} on {}, {}{}.", c.clock(), c.date(), c.season_name(), if s.rain > 0.5 { ", and raining hard" } else if s.rain > 0.05 { ", with a little rain" } else if s.cold > 0.75 { ", bitterly cold" } else { "" });
     let lot = s.land.lot_at(at.x as i32, at.z as i32);
     let town = s.land.town_at(at.x as i32, at.z as i32).map(|t| s.land.history.places[t.place as usize].name.clone());
     o += &match (lot.and_then(|l| s.lots.get(&l)).map(|f| f.name.clone()).filter(|n| !n.is_empty()), town) {
@@ -153,11 +200,16 @@ pub fn scene(st: &Stage, id: Id) -> String {
         (None, Some(t)) => format!(" You are in the streets of {t}."),
         _ => " You are out in the open country.".into(),
     };
-    o += &format!(" You are {}.", s.status(id));
+    out.say(0, o);
+    if let Some(a) = s.land.town_at(at.x as i32, at.z as i32).and_then(|t| address(t, at.x, at.z)) {
+        out.say(3, format!(" That is {a}."));
+    }
+    let mut o = format!(" You are {}.", s.status(id));
     if let Some(v) = st.get(id).and_then(|a| a.ride).and_then(|r| s.fleet.get(r.0).map(|v| (v, r.1))) {
         let with: Vec<String> = v.0.aboard().filter(|c| c.1 != id).map(|c| if c.1 == PLAYER { "the traveller".to_string() } else { s.p(c.1).given.clone() }).collect();
         o += &format!(" You are {} a {}{}.", if v.1 == 0 { "driving" } else { "riding in" }, v.0.title(), if with.is_empty() { String::new() } else { format!(", with {}", with.join(" and ")) });
     }
+    out.say(1, o);
     // ---- who is here
     let mut near: Vec<_> = st.near(at, 16.0).filter(|x| x.id != id).collect();
     near.sort_by(|a, b| (a.pos - at).length_squared().total_cmp(&(b.pos - at).length_squared()));
@@ -181,21 +233,129 @@ pub fn scene(st: &Stage, id: Id) -> String {
             format!("{} {how}{w}", called(s, id, x.id))
         })
         .collect();
-    o += &if v.is_empty() { " Nobody is near.".to_string() } else { format!(" Here with you: {}.", v.join("; ")) };
+    out.say(1, if v.is_empty() { " Nobody is near.".to_string() } else { format!(" Here with you: {}.", v.join("; ")) });
     let t = &s.towns[q.town as usize];
     if t.alarm > 0.4 {
-        o += " The town is on edge; the bell has been ringing.";
+        out.say(1, " The town is on edge; the bell has been ringing.");
     }
-    o += &straits(st, id);
+    straits(st, id, out);
     if !q.plan.is_empty() {
-        o += &format!("\nYou have been meaning to: {}.", q.plan.iter().take(5).map(|p| format!("{} ({})", p.goal.text(), p.why)).collect::<Vec<_>>().join("; "));
+        out.say(2, format!("\nYou have been meaning to: {}.", q.plan.iter().take(5).map(|p| format!("{} ({})", p.goal.text(), p.why)).collect::<Vec<_>>().join("; ")));
     }
-    o
+}
+
+/// Which street a spot is on, and in which quarter: as much of it as has a name.
+pub fn address(t: &crate::civ::town::Town, x: f32, z: f32) -> Option<String> {
+    let near = |s: &crate::civ::town::Street| {
+        let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
+        let k = (((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz).max(0.01)).clamp(0.0, 1.0);
+        (x - s.a[0] - dx * k).hypot(z - s.a[1] - dz * k) - s.half - s.walk
+    };
+    let street = t.streets.iter().filter(|s| s.name > 0).map(|s| (near(s), s.name)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|s| s.0 < 16.0).and_then(|s| t.ways.get(s.1 as usize - 1)).cloned();
+    let ward = t.ward_at(x as i32, z as i32).map(|w| format!("in {}{}, {}", w.name, if w.quarter.is_empty() || w.quarter == w.name { String::new() } else { format!(", which is part of {}", w.quarter) }, w.kind.says()));
+    match (street, ward) {
+        (Some(a), Some(b)) => Some(format!("{a}, {b}")),
+        (a, b) => a.or(b),
+    }
+}
+
+/// What anybody knows who lives there, without having to be told: what is being built and why, what those who went to look have
+/// brought home, who is away, what bread costs, how their own people are, what has happened, and what is told of the place.
+pub fn known(st: &Stage, id: Id, o: &mut Brief) {
+    let s = &st.soc;
+    let q = s.p(id);
+    let now = s.clock.t;
+    let ti = q.town as usize;
+    let t = &s.towns[ti];
+    if q.role == Role::Stock || s.land.towns[ti].culture >= 9 || q.age(&s.clock) < 5.0 {
+        return;
+    }
+    let h = &s.land.history;
+    let days = |t: f64| ((now - t) / crate::time::DAY).max(0.0);
+    let since = |t: f64| match days(t) { d if d < 1.0 => "today".to_string(), d if d < 2.0 => "yesterday".into(), d => format!("{d:.0} days ago") };
+    // ---- their own people, and where those are
+    let mut kin_: Vec<&Tie> = q.ties.iter().filter(|t| t.who > PLAYER && s.p(t.who).alive() && matches!(t.kin, Kin::Spouse | Kin::Child | Kin::Parent | Kin::Sibling | Kin::Sweetheart)).collect();
+    kin_.sort_by_key(|t| match t.kin { Kin::Spouse | Kin::Sweetheart => 0, Kin::Child => 1, Kin::Parent => 2, _ => 3 });
+    let fam: Vec<String> = kin_.iter().take(5).map(|t| {
+        let x = s.p(t.who);
+        let ill = if x.body.ill > 0.05 { format!(", and ill with {}", x.body.illness) } else if x.body.plight() > 0.15 { ", and hurt".into() } else { String::new() };
+        let far = if x.town != q.town { format!(", lives in {}", h.places[x.town as usize].name) } else { format!(", {}", s.status(t.who)) };
+        format!("your {}, {}, {}{far}{ill}", kin(t.kin), x.given, x.age(&s.clock) as i32)
+    }).collect();
+    if !fam.is_empty() {
+        o.say(2, format!("\nYour family: {}.", fam.join("; ")));
+    }
+    // ---- what is going up, and why
+    let sites: Vec<String> = t.sites.iter().take(3).map(|x| {
+        let a = crate::civ::arch::title(s.drawn((q.town, x.lot)), s.land.towns[ti].culture);
+        let short = x.short.first().map_or(String::new(), |k| format!(", and waiting for {}", k.what.text()));
+        format!("{} ({:.0} parts in a hundred done{short}{})", crate::civ::arch::some(a), x.done * 100.0, if x.why.is_empty() { String::new() } else { format!("; because {}", x.why) })
+    }).collect();
+    if !sites.is_empty() {
+        o.say(3, format!("\nBeing built in {}: {}.", h.places[ti].name, sites.join("; ")));
+    }
+    // ---- those who are out there, and what they have brought home
+    let out: Vec<String> = s.treks.iter().filter(|k| k.home == q.town).take(3).map(|k| format!("{} went out {}, {}", folk::list(&k.who.iter().take(3).map(|i| s.p(*i).given.clone()).collect::<Vec<_>>()), k.aim.text(s), since(k.since)))
+        .chain(s.parties.iter().filter(|p| p.from == q.town).take(2).map(|p| format!("{} and {} others have left to begin a village, {}", s.p(p.lead).given, p.who.len().saturating_sub(1), p.name)))
+        .collect();
+    if !out.is_empty() {
+        o.say(3, format!("\nAway from home: {}.", out.join("; ")));
+    }
+    let finds: Vec<String> = t.finds.iter().rev().filter(|f| days(f.t) < 40.0).take(3).map(|f| format!("{}, {} of here{}", f.what, compass(f.at[0] - h.places[ti].x, f.at[2] - h.places[ti].z), if f.by > PLAYER { format!(" ({} found it)", s.p(f.by).given) } else { String::new() })).collect();
+    if !finds.is_empty() {
+        o.say(4, format!("\nWhat the explorers have found: {}.", finds.join("; ")));
+    }
+    // ---- what it costs
+    let m = &t.market;
+    let mut dear: Vec<(f32, u16, f32)> = m.goods.iter().filter(|(i, g)| g.want > 0.5 && crate::life::item::def(**i).value > 0.4).map(|(i, g)| (g.price / crate::life::item::def(*i).value, *i, g.price)).collect();
+    dear.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut prices: Vec<String> = crate::life::item::by_name("loaf of bread").and_then(|b| m.goods.get(&b)).map(|g| format!("a loaf is {:.1} coins", g.price)).into_iter().collect();
+    if let (Some(a), Some(b)) = (dear.first(), dear.last().filter(|_| dear.len() > 1)) {
+        prices.push(format!("{} is dear at {:.1}", crate::life::item::def(a.1).name, a.2));
+        prices.push(format!("{} is cheap at {:.1}", crate::life::item::def(b.1).name, b.2));
+    }
+    if !prices.is_empty() {
+        o.say(4, format!("\nPrices: {}.", prices.join("; ")));
+    }
+    // ---- what has happened
+    let news: Vec<String> = t.news.iter().rev().filter(|n| days(n.t) < 12.0 && n.by != id && n.to != id).take(3).map(|n| format!("{}: {}", since(n.t), n.text.trim_end_matches('.'))).collect();
+    if !news.is_empty() {
+        o.say(4, format!("\nTown news. {}.", news.join(". ")));
+    }
+    // ---- a letter on their mind
+    if let Some(l) = s.leaves.iter().rev().find(|l| l.to == id && matches!(l.spot, crate::life::post::Spot::With(w) if w == id)) {
+        let text: String = l.page.text.lines().filter(|x| x.len() > 40).take(1).collect::<String>().chars().take(170).collect();
+        o.say(4, format!("\nYou have a letter in your pocket{}: \"{text}\"", if l.page.by > 0 { format!(" from {}", s.name(l.page.by)) } else { String::new() }));
+    }
+    // ---- and what is told of the place, not all of it by everybody
+    let r = crate::rng::hash(s.seed, &[id as i64, 0x7E11]);
+    let l = &h.lore;
+    let mut past: Vec<&str> = l.founding(q.town).into_iter().collect();
+    past.extend(l.bonds_of(q.town).map(|b| b.text.as_str()));
+    past.extend(l.souls_of(q.town).map(|x| x.text.as_str()));
+    past.extend(l.legends_of(q.town));
+    if !past.is_empty() {
+        let n = past.len();
+        let some: Vec<&str> = (0..n.min(3)).map(|k| past[(r as usize).wrapping_add(k * 7 + k) % n]).collect::<Vec<_>>();
+        let mut told = vec![];
+        for x in some {
+            if !told.contains(&x) { told.push(x) }
+        }
+        o.say(5, format!("\nWhat is told of {}: {}", h.places[ti].name, told.join(" ")));
+    }
+}
+
+/// What somebody looks like to anybody who looks: the clothes, from the outside.
+pub fn looks(s: &Society, id: Id) -> String {
+    use crate::body::wardrobe::Slot;
+    let q = s.p(id);
+    let v: Vec<String> = [Slot::Hat, Slot::Jacket, Slot::OuterTop, Slot::OuterBottom, Slot::FeetOuter].iter().filter_map(|k| q.wear.get(*k)).map(|g| g.label()).collect();
+    if v.is_empty() { String::new() } else { format!(" They have on {}.", folk::list(&v)) }
 }
 
 /// Whatever their own senses have told them about the spot they are in, and what they know
 /// of the town: the same knowledge they act on without a model.
-fn straits(st: &Stage, id: Id) -> String {
+fn straits(st: &Stage, id: Id, out: &mut Brief) {
     let s = &st.soc;
     let q = s.p(id);
     let now = s.clock.t;
@@ -216,17 +376,17 @@ fn straits(st: &Stage, id: Id) -> String {
     if let Some(w) = &q.word {
         o += &format!("\nYou have something urgent to tell {}: {}", if w.ring { "everybody" } else { "the watch" }, s.tell(&w.m));
     }
+    out.say(1, o);
     let mut v: Vec<_> = q.haunts.iter().filter(|h| h.what == crate::life::recall::About::Place && h.firm(now) > 0.35 && Some((h.lot.map_or(0, |l| l.0), h.lot.map_or(0, |l| l.1))) != q.home.map(|h| (h.town, h.lot))).collect();
     v.sort_by(|a, b| b.firm(now).total_cmp(&a.firm(now)));
     let known: Vec<String> = v.iter().take(7).filter_map(|h| Some(format!("{} ({})", s.lots.get(&h.lot?)?.name, s.whereabouts_of(h, q.at)))).filter(|n| !n.starts_with(" (")).collect();
     if !known.is_empty() {
-        o += &format!("\nPlaces you know well: {}.", known.join("; "));
+        out.say(5, format!("\nPlaces you know well: {}.", known.join("; ")));
     }
     let dread: Vec<String> = q.haunts.iter().filter(|h| h.what == crate::life::recall::About::Dread && h.firm(now) > 0.35).take(3).map(|h| s.whereabouts_of(h, q.at)).collect();
     if !dread.is_empty() {
-        o += &format!(" You keep away from somewhere {}.", dread.join(", and from somewhere "));
+        out.say(3, format!(" You keep away from somewhere {}.", dread.join(", and from somewhere ")));
     }
-    o
 }
 
 fn stems(t: &str) -> Vec<String> {

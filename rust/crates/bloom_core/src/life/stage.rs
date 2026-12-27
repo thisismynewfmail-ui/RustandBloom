@@ -273,6 +273,11 @@ pub struct Stage {
     pub(super) lie: super::drive::Lie,
     /// stretches of road with something coming along them
     pub(super) sweeps: Vec<super::drive::Sweep>,
+    /// what hangs on the walls round the player for the time being, by the number it hangs there under
+    pub papers: FxHashMap<u32, super::papers::Up>,
+    pub(super) papers_t: f32,
+    /// and what somebody has torn down
+    pub taken: FxHashSet<u32>,
 }
 
 /// What a body's state does to its face.
@@ -398,6 +403,9 @@ impl Stage {
             yard_t: 0.0,
             lie: Default::default(),
             sweeps: vec![],
+            papers: FxHashMap::default(),
+            papers_t: 0.0,
+            taken: FxHashSet::default(),
         }
     }
 

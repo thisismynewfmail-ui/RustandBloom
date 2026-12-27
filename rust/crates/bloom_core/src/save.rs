@@ -121,7 +121,7 @@ struct Books {
     messages: Vec<crate::llm::tools::Message>,
     /// what a language model has written for books and letters
     #[serde(default)]
-    library: crate::llm::brain::Library,
+    library: crate::llm::quill::Library,
     #[serde(default)]
     leashes: Vec<crate::life::leash::Leash>,
     #[serde(default)]
@@ -185,6 +185,9 @@ struct Books {
     /// everything with wheels, and the boats
     #[serde(default)]
     fleet: crate::life::drive::Ledger,
+    /// letters, bills, notebooks, and what the player has learned from them
+    #[serde(default)]
+    desk: crate::life::post::Satchel,
     /// how many cells wide the map was when `trail` was numbered
     #[serde(default = "first_width")]
     wide: u32,
@@ -255,7 +258,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
         .values()
         .filter_map(|c| {
             let c = c.read();
-            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().chain(&c.wheels).map(|q| q.at_rest()).collect() })
+            c.edited.then(|| Patch { at: (c.cx, c.cz), sec: c.sec.iter().map(slab).collect(), props: c.props.iter().filter(|q| !crate::life::papers::hung(q.id)).chain(&c.wheels).map(|q| q.at_rest()).collect() })
         })
         .collect();
     let mut people = s.people.clone();
@@ -321,6 +324,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             next_offer: st.next_offer,
             messages: st.messages.iter().rev().take(300).rev().cloned().collect(),
             library: st.brain.library.clone(),
+            desk: crate::life::post::Satchel { taken: st.taken.iter().copied().collect(), ..s.satchel() },
             leashes: st.leashes.clone(),
             canister: st.canister.clone(),
             creative: st.creative,
@@ -622,7 +626,9 @@ impl Keeper {
         st.ropes = b.ropes;
         st.bonds = b.bonds.into_iter().collect();
         (st.offers, st.next_offer, st.messages) = (b.offers, b.next_offer, b.messages);
-        st.brain.library = b.library;
+        st.brain.library = b.library.grown();
+        st.taken = b.desk.taken.iter().copied().collect();
+        st.soc.unpack(b.desk);
         st.pitched = b.pitched.into_iter().collect();
         st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);

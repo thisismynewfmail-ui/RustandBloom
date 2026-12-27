@@ -354,7 +354,7 @@ pub const LOST: &[(Bearer, &str, &str, &str)] = &[
     (Bearer::Book, "The [travels|dreams] of {who}, printed at {at} in {year} and laughed at, give a whole chapter to a place called {ruin}, 'where every door is a hand's breadth too tall, and the cradles are the right size'",
         "They were as many as we are, and as sure of themselves. The last wall they built has a row of pegs along it, for cloaks, and under every peg a name, and under every name a weight. The weights go up from left to right. Then the wall stops, in the middle of a peg",
         "under the last peg but one"),
-    (Bearer::Stone, "One of the paving stones in the market at {at} has letters on its underside. A mason called {who} found it in {year}, copied them, and put it back. He thought that they said: WE WERE THE NINTH",
+    (Bearer::Stone, "One of the paving stones in the market at {at} has letters on its underside. A mason called {who} found it in {year}, copied them, and put it back. He thought that they said: WE WERE THE NINTH. THE WAY TO {ruin} IS UNDER YOU",
         "It is a farm. It was always a farm. They found it out, at {ruin}, and wrote it down on the only thing that would last, which was the floor. Then they put carpets over it. The floor says how many there were before them",
         "in the great hall, where the carpets have rotted through"),
     (Bearer::Wall, "In the prison at {at} there was a man, {who}, who had been to {ruin} and come back. He drew it on the wall in {year}: a city, and over it something like a lid. He was asked what the lid was for. 'So that they do not get cold,' he said",

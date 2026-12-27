@@ -42,6 +42,8 @@ pub struct Want {
     pub score: f32,
     pub x: [f32; MINDS],
     pub why: String,
+    /// how much of the score is somebody's word, and not the network's
+    pub moved: f32,
 }
 
 /// A decision, and what everybody thought at the time, kept until it is clear whether it was a good one.
@@ -316,7 +318,7 @@ impl Society {
             ];
             let score = net.run(&x);
             let why = reason(&x, a, c, (roofless + crowded) as u32, serves(a).iter().copied().max_by(|p, q| { let l = |g: &Goal| st.lack.get(*g as usize).copied().unwrap_or(0.0); l(p).total_cmp(&l(q)) }));
-            v.push(Want { arch: a, score, x, why });
+            v.push(Want { arch: a, score, x, why, moved: 0.0 });
         }
         v.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.arch.cmp(&b.arch)));
         v
@@ -360,7 +362,11 @@ impl Society {
 
     /// Once a day or so, wherever there is somebody to do the work: is there something they want enough to begin?
     pub fn deliberate(&mut self, ti: usize) {
-        self.learn(ti);
+        // (whoever sits again because somebody has answered has done the rest of the evening's business)
+        let again = self.ear.answered(super::advice::Matter::Build(ti as u16));
+        if !again {
+            self.learn(ti);
+        }
         let t = self.land.towns[ti].clone();
         let people = self.towns[ti].folk.len();
         if t.culture >= HUSK || people < 4 {
@@ -371,10 +377,12 @@ impl Society {
         if kind != t.kind {
             self.outgrow(ti, kind);
         }
-        self.billet(ti);
-        self.hands(ti);
-        self.foreman(ti);
-        if (self.clock.day() + ti as i64) % 3 == 0 {
+        if !again {
+            self.billet(ti);
+            self.hands(ti);
+            self.foreman(ti);
+        }
+        if !again && (self.clock.day() + ti as i64) % 3 == 0 {
             self.upkeep(ti);
         }
         let busy = self.towns[ti].sites.len() + self.chosen.iter().filter(|c| c.town() as usize == ti).count();
@@ -382,7 +390,26 @@ impl Society {
         if crew == 0 || busy > people / 90 || self.towns[ti].treasury < 35.0 {
             return;
         }
-        let wants = self.wants(ti);
+        let mut wants = self.wants(ti);
+        let Some(first) = wants.first() else { return };
+        // (it is only worth talking over if anybody wants anything)
+        if first.score + self.towns[ti].zeal * 0.35 + 0.22 >= 0.42 {
+            match self.talk_it_over(ti, &wants) {
+                Some(None) => return,
+                Some(Some(a)) => {
+                    for w in &mut wants {
+                        w.moved = a.toward(w.arch as i64);
+                        w.score += w.moved;
+                        if w.moved > 0.05 && !a.said.is_empty() && a.lean.iter().all(|l| l.0 == w.arch as i64 || l.1 <= a.toward(w.arch as i64) / super::advice::MOST) {
+                            // whoever spoke up for it is remembered as having said why
+                            w.why = a.said.trim_end_matches('.').to_string();
+                        }
+                    }
+                    wants.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.arch.cmp(&b.arch)));
+                }
+                None => {}
+            }
+        }
         let Some(best) = wants.first() else { return };
         // content is content: most nights nothing is wanted badly enough
         let keen = best.score + self.towns[ti].zeal * 0.35 + self.rng.range(0.0, 0.22);
@@ -392,6 +419,8 @@ impl Society {
         let floor = best.score - 0.16;
         let near: Vec<Want> = wants.into_iter().take_while(|w| w.score >= floor).take(4).collect();
         let w = near[self.rng.below(near.len())].clone();
+        let what = format!("What {} builds next", self.land.history.places[ti].name);
+        self.verdict(&what, arch::some(arch::title(w.arch, t.culture)));
         let home = ARCHES[w.arch as usize].cat == Cat::Home;
         let (a, tier) = if home { match self.dwelling(ti) { Some((a, c)) => (a, Some(c)), None => return } } else { (w.arch, None) };
         let foreman = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).role == Role::Builder).max_by(|x, y| self.p(*x).skill(Skill::Build).total_cmp(&self.p(*y).skill(Skill::Build))).unwrap_or(0);
@@ -414,6 +443,26 @@ impl Society {
         } else {
             self.out_looking = std::thread::Builder::new().name("surveyor".into()).spawn(move || (look.ti, look.round())).ok();
         }
+    }
+
+    /// Before anything is decided it is talked over, if there is anybody to talk it over with (`advice.rs`).
+    fn talk_it_over(&mut self, ti: usize, wants: &[Want]) -> Option<Option<super::advice::Advice>> {
+        use super::advice::*;
+        if !self.worth_asking(ti as u16) {
+            return None;
+        }
+        self.advised(Matter::Build(ti as u16), 1.0, |s| {
+            let q = &s.land.history.places[ti];
+            let (t, c) = (&s.towns[ti], s.land.towns[ti].culture);
+            let (beds, jobs) = s.openings(ti);
+            let mut facts = vec![format!("{} people live there, {} beds are free, {} benches stand idle, and there are {:.0} coins in the chest.", t.folk.len(), beds.max(0), jobs.max(0), t.treasury)];
+            if t.alarm > 0.3 { facts.push("People are afraid; the bell has been ringing.".into()) }
+            facts.extend(t.finds.iter().rev().take(3).map(|f| format!("The explorers have found {}.", f.what)));
+            facts.extend(s.on_board(ti as u16).filter(|l| l.why == super::pen::Why::Complain).take(2).map(|l| format!("There is a letter on the board: \"{}\"", l.page.text.lines().nth(2).unwrap_or(&l.page.text).chars().take(160).collect::<String>())));
+            facts.extend(s.land.history.lore.bonds_of(q.id).take(2).map(|b| b.text.clone()));
+            let ways = wants.iter().take(7).map(|w| Way { key: w.arch as i64, text: format!("{} ({})", arch::some(arch::title(w.arch, c)), w.why), own: w.score }).collect();
+            Some(Question { matter: Matter::Build(ti as u16), who: s.head_of(ti), about: format!("What {} builds next", q.name), facts, ways, asked: 0.0, until: 0.0, sent: false })
+        })
     }
 
     /// The whole of an evening's talk at once, and the ground looked at while everybody waits.
@@ -982,6 +1031,13 @@ impl Society {
             let text = format!("carts came in from {} with {}", self.land.history.places[o as usize].name, k.text());
             self.towns[ti].news.push(News { t: self.clock.t, town: ti as u16, act: Deed::Paid, by: 0, to: 0, text });
         }
+    }
+}
+
+impl Society {
+    /// A place that was waiting to be told something puts its heads together again.
+    pub(super) fn sit_again(&mut self, ti: u16) {
+        self.recall_moot(ti);
     }
 }
 

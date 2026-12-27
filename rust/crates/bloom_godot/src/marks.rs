@@ -1,4 +1,5 @@
-//! Small signs of life on buildings: smoke from whatever is lit, and names over doors.
+//! Small signs of life on buildings: smoke from whatever is lit, names over doors, and as much of what hangs on the
+//! walls as one can read in passing (`life/papers.rs` says what hangs there).
 
 use crate::conv;
 use bloom_core::civ::arch::{self, Cat, ARCHES};
@@ -27,6 +28,8 @@ type Key = (u16, u16, u16);
 pub struct Marks {
     puffs: Option<(Gd<MultiMeshInstance3D>, Gd<MultiMesh>, Gd<ShaderMaterial>)>,
     signs: FxHashMap<Key, Board>,
+    /// what is written on bills, cards and walls: by the number each hangs there under
+    words: FxHashMap<u32, (Board, String)>,
     t: f32,
     clock: f32,
 }
@@ -125,9 +128,10 @@ impl Marks {
         }
         self.stack(stacks, parent);
         self.name(names, parent, &st.store);
+        self.write(cam, parent, st);
         // neon burns by itself; paint is only as bright as what falls on it
         let mut r = Reader::new(&st.store);
-        for b in self.signs.values_mut().filter(|b| !b.lit) {
+        for b in self.signs.values_mut().chain(self.words.values_mut().map(|w| &mut w.0)).filter(|b| !b.lit) {
             let l = r.light(b.at.0, b.at.1, b.at.2);
             let (sky, lamp) = ((l >> 12 & 15) as f32 / 15.0, |k: u16| (l >> k & 15) as f32 / 15.0);
             let by = |a: f32, k: u16| (a * sky * 1.15 + lamp(k) * 0.9 + 0.03).min(1.0);
@@ -168,6 +172,82 @@ impl Marks {
             }
         }
         mm.set_visible_instance_count((v.len() * PUFFS) as i32);
+    }
+
+    /// Whatever hangs there and can be read from the street: the heading of a bill, the hours on a card, all that is on a wall.
+    fn write(&mut self, cam: Vec3, parent: &mut Gd<Node3D>, st: &Stage) {
+        use bloom_core::world::props::p;
+        let reach = |k: u16| match k { p::SCRAWL | p::BILL => 30.0, p::PLAQUE => 18.0, _ => 9.0 };
+        let mut v: Vec<(f32, u32)> = st.papers.iter().filter(|(_, u)| !u.label.is_empty()).map(|(id, u)| ((Vec3::from(u.q.pos) - cam).length(), *id, u.q.kind)).filter(|x| x.0 < reach(x.2)).map(|x| (x.0, x.1)).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        v.truncate(36);
+        let here: rustc_hash::FxHashSet<u32> = v.iter().map(|x| x.1).collect();
+        self.words.retain(|k, (n, t)| {
+            let stay = here.contains(k) && st.papers.get(k).is_some_and(|u| u.label == *t);
+            if !stay {
+                n.node.queue_free();
+            }
+            stay
+        });
+        for (_, id) in v {
+            if self.words.contains_key(&id) {
+                continue;
+            }
+            let Some(u) = st.papers.get(&id) else { continue };
+            let d = &bloom_core::world::props::DEFS[u.q.kind as usize];
+            let (wide, high) = (d.size[0] / 32.0, d.size[1] / 32.0);
+            let soot = bloom_core::world::props::soot(&u.q);
+            // where on it, how much of it, in what letters
+            let (font, share, at, big, paint) = match u.q.kind {
+                p::SCRAWL => ("CoveredByYourGrace", [1.12, 1.25], 0.5, 0.15, if soot { 0x1E1A1A } else { 0xF2EDE0 }),
+                p::BILL => ("PirataOne", [0.88, 0.24], 0.865, 0.13, 0x2A221E),
+                p::PLAQUE => ("PirataOne", [0.80, 0.30], 0.66, 0.11, 0x2A1E10),
+                p::HOURS_CARD => ("PirataOne", [0.74, 0.62], 0.47, 0.075, 0x241E1C),
+                _ => ("Caveat-Medium", [0.80, 0.70], 0.52, 0.042, 0x26243A),
+            };
+            // cut into lines that make the letters as large as they will go
+            let words: Vec<&str> = u.label.split_whitespace().collect();
+            let lines = |most: usize| {
+                let mut v = vec![String::new()];
+                for part in u.label.split('\n') {
+                    if !v.last().is_some_and(|l| l.is_empty()) { v.push(String::new()) }
+                    for w in part.split_whitespace() {
+                        let l = v.last_mut().expect("a line");
+                        if !l.is_empty() && l.chars().count() + w.chars().count() + 1 > most { v.push(w.into()) } else { if !l.is_empty() { l.push(' ') } l.push_str(w) }
+                    }
+                }
+                v
+            };
+            let size_of = |v: &[String]| { let n = v.iter().map(|l| l.chars().count()).max().unwrap_or(1).max(1) as f32; (wide * share[0] / (n * 0.46)).min(high * share[1] / (v.len() as f32 * 1.12)).min(big) };
+            let long = words.iter().map(|w| w.chars().count()).max().unwrap_or(4).max(4);
+            let best = (long..=long.max(44)).step_by(3).map(lines).max_by(|a, b| size_of(a).total_cmp(&size_of(b))).unwrap_or_default();
+            let size = size_of(&best);
+            let px = 48;
+            let paint = Color::from_rgb((paint >> 16 & 255) as f32 / 255.0, (paint >> 8 & 255) as f32 / 255.0, (paint & 255) as f32 / 255.0);
+            let mut n = Label3D::new_alloc();
+            n.set_text(&best.join("\n"));
+            if let Some(f) = ResourceLoader::singleton().load(&format!("res://assets/fonts/{font}.ttf")).and_then(|r| r.try_cast::<Font>().ok()) {
+                n.set_font(&f);
+            }
+            n.set_font_size(px);
+            n.set_outline_size(0);
+            n.set_line_spacing(-6.0);
+            n.set_modulate(paint);
+            n.set_pixel_size(size / px as f32);
+            n.set_billboard_mode(BillboardMode::DISABLED);
+            n.set_draw_flag(godot::classes::label_3d::DrawFlags::DOUBLE_SIDED, false);
+            n.set_draw_flag(godot::classes::label_3d::DrawFlags::SHADED, false);
+            n.set_visibility_range_end(reach(u.q.kind) + 2.0);
+            n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            let out = Vec3::new(-u.q.yaw.sin(), 0.0, -u.q.yaw.cos());
+            let at3 = Vec3::from(u.q.pos) + Vec3::Y * high * at + out * (d.size[2] / 64.0 + 0.012);
+            let lean = if u.q.kind == p::SCRAWL { (u.q.seed % 7) as f32 * 0.02 - 0.06 } else { 0.0 };
+            let b = Basis::from_axis_angle(Vector3::UP, u.q.yaw + std::f32::consts::PI) * Basis::from_axis_angle(Vector3::new(0.0, 0.0, 1.0), lean);
+            n.set_transform(Transform3D::new(b, conv::v3(at3)));
+            parent.add_child(&n);
+            let cell = at3 + out * 0.3;
+            self.words.insert(id, (Board { node: n, ink: paint, lit: false, at: (cell.x.floor() as i32, cell.y.floor() as i32, cell.z.floor() as i32) }, u.label.clone()));
+        }
     }
 
     fn name(&mut self, mut v: Vec<(f32, Key, Vec3, i32, String, u8, bool)>, parent: &mut Gd<Node3D>, store: &Store) {

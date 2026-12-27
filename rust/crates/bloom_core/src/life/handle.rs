@@ -322,7 +322,8 @@ impl Stage {
     /// Whatever has gone into the bag from a table: a stack that remembers what it is.
     pub(super) fn bagged(&self, q: &Prop) -> Stack {
         let d = q.def();
-        let mut s = Stack::new(goods(q.kind), 1);
+        // (what has been taken off a wall is a sheet of paper)
+        let mut s = Stack::new(goods(if matches!(q.kind, p::PINNED_NOTE | p::BILL) { p::LETTER } else { q.kind }), 1);
         s.owner = if q.owner != 0 && q.owner != PLAYER { q.owner } else { self.whose(q) };
         let food = matches!(s.def().kind, What::Food { .. });
         if food {
@@ -361,7 +362,7 @@ impl Stage {
         (-3..=3).any(|x| (-3..=3).any(|z| (-2..=0).any(|y| self.store.get(c.x + x, c.y + y, c.z + z).is_some_and(|s| id(s) == WATER)))).then_some(None)
     }
     /// Everything within so many metres, and no more than `up` above or below.
-    pub(super) fn about(&self, at: Vec3, r: f32, up: f32, ok: impl Fn(&Prop) -> bool) -> Vec<Prop> {
+    pub fn about(&self, at: Vec3, r: f32, up: f32, ok: impl Fn(&Prop) -> bool) -> Vec<Prop> {
         let mut v = vec![];
         for cx in ((at.x - r).floor() as i32) >> 5..=((at.x + r).floor() as i32) >> 5 {
             for cz in ((at.z - r).floor() as i32) >> 5..=((at.z + r).floor() as i32) >> 5 {
@@ -510,8 +511,7 @@ impl Stage {
                 self.enjoy(q);
                 self.hear(sound, at, 0.4);
                 self.start(q, 12.0);
-                let (title, text) = self.written_on(q);
-                Then::OpenBook { title, text, key: self.page_due(q.seed, q.kind).then_some((q.seed, q.kind)) }
+                self.open_page(q)
             }
             Verb::Play => {
                 self.enjoy(q);
@@ -565,7 +565,9 @@ impl Stage {
             Verb::Store => {
                 self.start(q, 9.0);
                 self.hear(sound, at, 0.5);
-                Then::OpenBox(match self.soc.land.lot_at(q.pos[0] as i32, q.pos[2] as i32) { Some((t, l)) => Box_::Lot(t, l), None => Box_::Chest(q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32) })
+                // (somebody's own box, even in somebody else's house)
+                let c = (q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32);
+                Then::OpenBox(match self.soc.land.lot_at(c.0, c.2) { Some((t, l)) if !self.chests.contains_key(&c) => Box_::Lot(t, l), _ => Box_::Chest(c.0, c.1, c.2) })
             }
             Verb::Switch | Verb::SwitchOn | Verb::SwitchOff | Verb::Kindle | Verb::Douse => {
                 let lit = q.fill > 0.5;
@@ -1313,6 +1315,7 @@ impl Stage {
             // off the table and across the room
             if let Some(q) = self.lift(q.id, col.0, col.1) {
                 let mut s = self.bagged(&q);
+                self.bind_text(&mut s, &q);
                 s.owner = owner;
                 let v = self.you.look * 2.6 + Vec3::Y * 1.6;
                 self.drop_at(s, at + Vec3::Y * 0.1, v);
@@ -1394,6 +1397,7 @@ impl Stage {
             let Some(mut q) = self.unbagged(&s, at, yaw) else { return Some(Then::Nothing) };
             // (what is stolen is still stolen when it stands on somebody's shelf)
             q.owner = PLAYER;
+            self.unbind_text(&s, &mut q);
             if self.stand_prop(q) {
                 self.take_from(slot);
                 self.hear(if props::brittle(k) { "tick" } else { "knock" }, at, 0.35);
@@ -1413,10 +1417,18 @@ impl Stage {
             self.enjoy(&q);
             self.hear("page", q.pos.into(), 0.4);
             let (title, text) = t.split_once('\n').unwrap_or(("", t));
-            return Some(Then::OpenBook { title: title.into(), text: text.into(), key: None });
+            return Some(self.open_words(k, title, text.trim_start_matches('\n')));
         }
         let v = self.uses(&q);
         let verb = *v.first()?;
+        if verb == Verb::Read {
+            // from now on it says this, wherever it is read
+            let mut one = s.clone();
+            self.bind_text(&mut one, &q);
+            if let Some(Some(x)) = self.me().bag.slots.get_mut(slot) {
+                x.text = one.text;
+            }
+        }
         let t = match verb {
             v if waits(v) => Then::Say(format!("Put the {} down first.", d.name)),
             Verb::Store => self.unpack(slot, &s),

@@ -314,6 +314,9 @@ pub fn reckon(h: &mut History, map: &Map) {
         }
         h.lore.souls.extend(told);
     }
+    // (nobody is remembered in the same words twice)
+    let mut said = rustc_hash::FxHashSet::default();
+    h.lore.souls.retain(|s| said.insert(s.text.clone()));
 
     // ---- what the ruins keep to themselves
     let had: rustc_hash::FxHashSet<u16> = h.lore.secrets.iter().map(|s| s.place).collect();

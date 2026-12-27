@@ -11,6 +11,7 @@ use rustc_hash::FxHashMap;
 use std::sync::OnceLock;
 
 mod build;
+mod paper;
 mod wild;
 
 pub const N: i32 = 32;
@@ -1084,7 +1085,7 @@ fn art(p: &mut P, k: i32) {
 
 /// Every painting there is: the first ones here, then what is built with and what grows.
 fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
-    LIST.iter().chain(build::LIST).chain(wild::LIST)
+    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST)
 }
 
 /// All textures in layer order.

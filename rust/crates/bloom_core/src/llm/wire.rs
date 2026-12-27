@@ -94,6 +94,11 @@ pub struct Tool {
     pub args: &'static [(&'static str, &'static str, &'static str)],
 }
 impl Tool {
+    /// How much there is to read about it.
+    pub fn size(&self) -> usize {
+        // (what is written round every one of them, and round every argument)
+        100 + self.name.len() + self.about.len() + self.args.iter().map(|a| a.0.len() * 2 + if a.1.contains('|') { a.1.len() + a.1.matches('|').count() * 2 + 10 } else { 0 } + a.2.len() + 44).sum::<usize>()
+    }
     fn wire(&self) -> Value {
         let mut props = Map::new();
         for (n, kind, about) in self.args {

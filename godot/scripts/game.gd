@@ -528,7 +528,7 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("mirror"):
 		open("bag", {"mirror": true})
 	elif d.has("book"):
-		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
+		open("pages", {"page": "book", "title": d["book"], "text": d["text"], "paper": d.get("paper", "Book"), "sign": d.get("sign", "book"), "seed": d.get("seed", 0), "kind": d.get("kind", 0)})
 	elif d.has("board"):
 		open("pages", {"page": "board"})
 	elif d.has("talk"):
