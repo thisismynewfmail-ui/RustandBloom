@@ -315,7 +315,14 @@ impl BloomWorld {
             use bloom_core::civ::arch::*;
             matches!(kin(l.towns[a as usize].lots[b as usize].order.arch), TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
         });
-        if p.kind == Size::Works { "8".into() } else if gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
+        // and all night in the street where the lights are, for as long as there is a door open in it
+        let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
+        let late = (19.0..24.0).contains(&h) || h < 4.0;
+        let lit = late && l.towns[t as usize].ward_at(x, z).is_some_and(|w| w.kind == bloom_core::civ::ward::Quarter::Night)
+            && self.sim.as_ref().and_then(|s| s.stage.try_lock()).is_none_or(|st| {
+                l.towns[t as usize].lots.iter().enumerate().any(|(i, q)| bloom_core::life::hours::merry(q.order.arch) && (q.entry[0] - x).pow(2) + (q.entry[2] - z).pow(2) < 40 * 40 && st.soc.keeps_open((t, i as u16), st.soc.clock.t))
+            });
+        if p.kind == Size::Works { "8".into() } else if lit || gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
     }
 
     // ------------------------------------------------------------- money

@@ -1545,7 +1545,7 @@ pub fn brittle(kind: u16) -> bool {
 }
 /// Is that writing on a wall done with the burnt end of a stick? Otherwise it is chalk (`goods/paper.rs`).
 pub fn soot(q: &Prop) -> bool {
-    Look::new(q.culture, q.tier, q.seed).h(1) <= 0.5
+    q.fill <= goods::paper::SOOT
 }
 /// For grown people only: strong drink, tobacco, and what was made to hurt somebody.
 pub fn grown(kind: u16) -> bool {

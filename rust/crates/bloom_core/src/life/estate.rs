@@ -346,12 +346,19 @@ impl Society {
             if f.benches.iter().all(|(s, who)| fits(*s, *who)) {
                 continue;
             }
+            let owner = f.owner;
             let (mut kept, moved): (Vec<_>, Vec<_>) = f.benches.iter().copied().partition(|(s, who)| fits(*s, *who));
             for (spot, who) in moved.into_iter().filter(|m| m.1 != 0) {
                 let role = self.people.get(who as usize).map_or(Role::None, |p| p.role);
-                let to = nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(b) if folk::role_at(b, arch) == role) && !kept.iter().any(|k| k.0 == i as u16));
+                let free = |i: usize| !kept.iter().any(|k| k.0 == i as u16);
+                let own = nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(b) if folk::role_at(b, arch) == role) && free(i));
+                // (whoever owns the place minds the till as well as the oven, and is to be found at the oven)
+                let to = own.or_else(|| if who == owner { nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(_)) && free(i)) } else { None });
+                let placed = kept.iter().any(|k| k.1 == who);
                 if let Some(h) = self.people.get_mut(who as usize).and_then(|p| p.post.as_mut()).filter(|h| (h.town, h.lot) == l) {
-                    h.spot = to.unwrap_or(u16::MAX);
+                    if own.is_some() || !placed {
+                        h.spot = to.unwrap_or(u16::MAX);
+                    }
                     n += 1;
                 }
                 kept.extend(to.map(|t| (t, who)));
@@ -429,8 +436,10 @@ mod tests {
         let q = s.p(baker).post.expect("a bench");
         let seat = spots(&q).iter().position(|s| s.what == SpotKind::Seat).expect("a seat") as u16;
         s.p_mut(baker).post = Some(Post { spot: seat, ..q });
-        s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| **b == (q.spot, baker)).for_each(|b| b.0 = seat);
-        assert_eq!(s.mend_places(), 2);
+        s.lots.get_mut(&(q.town, q.lot)).expect("a firm").benches.iter_mut().filter(|b| b.1 == baker).for_each(|b| b.0 = seat);
+        // (whoever minds two ovens has two benches to find)
+        let held = s.lots[&(q.town, q.lot)].benches.iter().filter(|b| b.1 == baker).count();
+        assert_eq!(s.mend_places(), 1 + held);
         let (h, q) = (s.p(sleeper).home.expect("a home"), s.p(baker).post.expect("a post"));
         assert!(matches!(spots(&h)[h.spot as usize].what, SpotKind::Bed(_)));
         assert!(matches!(spots(&q)[q.spot as usize].what, SpotKind::Bench(b) if folk::role_at(b, s.arch((q.town, q.lot))) == Role::Baker));

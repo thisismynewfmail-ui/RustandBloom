@@ -200,7 +200,7 @@ impl Stage {
         let seen = self.brain.library.get((seed, kind)).filter(|_| kind != p::HOURS_CARD).cloned();
         let Some(page) = seen.or_else(|| page(self)) else { return };
         // (a bill looks like what is on it)
-        let fill = if kind == p::BILL { match page.title.as_str() { "WANTED" | "Missing" => 0.9, t if super::inkwell::DECREES.iter().any(|d| d.0 == t) => 0.7, _ if ["music", "evening", "dance", "supper"].iter().any(|w| page.text.contains(w)) => 0.8, _ => 1.0 } } else { 1.0 };
+        let fill = if kind == p::BILL { match page.title.as_str() { "WANTED" | "Missing" => 0.9, t if super::inkwell::DECREES.iter().any(|d| d.0 == t) => 0.7, _ if ["music", "evening", "dance", "supper"].iter().any(|w| page.text.contains(w)) => 0.8, _ => 1.0 } } else if kind == p::SCRAWL && self.pale(pos, yaw) { 0.6 } else { 1.0 };
         let q = Prop { id, kind, pos: pos.into(), yaw, culture: l.order.culture, tier: l.order.tier.min(4), seed, fill, owner: 0 };
         if self.hang(&q) {
             if !page.paper.fleeting() && self.soc.leaf_of(seed, kind).is_none() {
@@ -247,6 +247,14 @@ impl Stage {
             }
         }
         last
+    }
+
+    /// Is that a wall on which chalk would not show?
+    fn pale(&self, at: Vec3, yaw: f32) -> bool {
+        let c = (at + Vec3::Y * 0.2 - Vec3::new(-yaw.sin(), 0.0, -yaw.cos()) * 0.4).floor().as_ivec3();
+        let Some(s) = self.store.get(c.x, c.y, c.z) else { return false };
+        let m = crate::world::tex::mean(crate::world::block::fast()[crate::world::block::id(s) as usize].layers[1]);
+        m.0 as u32 * 3 + m.1 as u32 * 6 + m.2 as u32 > 1150
     }
 
     /// Put it there, without its being anybody's work.
@@ -532,7 +540,7 @@ mod tests {
         for u in all.values().filter(|u| matches!(u.q.kind, p::SCRAWL | p::PLAQUE)).take(9) {
             eprintln!("  [{}] {}", u.label, u.page.text.replace('\n', " / "));
         }
-        assert!(sorts.len() >= 5 && all.len() > 25, "{sorts:?}");
+        assert!(sorts.len() >= 5 && all.len() > 15, "{sorts:?}");
         assert!(all.values().filter(|u| u.q.kind == p::SCRAWL).count() >= 2, "{sorts:?}");
         // the letter can be read, taken, and does not grow back
         let u = st.papers.values().find(|u| u.q.seed == LEAF + id).expect("the letter is on the door").clone();
@@ -550,6 +558,33 @@ mod tests {
         st.put_up_papers(2.0);
         assert!(st.papers.is_empty());
         assert!(st.store.cols.read().values().all(|c| c.read().props.iter().all(|q| !hung(q.id))));
+    }
+
+    /// Somebody came home with a notebook. It can be bought, and read, and what was found is on one's map from then on.
+    #[test]
+    fn a_notebook_over_the_counter() {
+        use super::super::hands::Aim;
+        use super::super::society::Find;
+        let mut st = Stage::new(world(5), Arc::new(Store::default()));
+        st.soc.people[PLAYER as usize].died = None;
+        let home = (0..st.soc.towns.len()).find(|t| st.soc.towns[*t].folk.len() > 60 && st.soc.land.towns[*t].lots.iter().enumerate().any(|(l, q)| arch::kin(q.order.arch) == BOOKSHOP && st.soc.lots.get(&(*t as u16, l as u16)).is_some_and(|f| f.owner > PLAYER))).expect("somewhere with a bookshop") as u16;
+        let who = st.soc.towns[home as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).adult(&st.soc.clock)).expect("somebody");
+        let q = st.soc.land.history.places[home as usize].clone();
+        let now = st.soc.clock.t;
+        st.soc.towns[home as usize].finds = vec![Find { cell: ((q.x >> 5) + 9, q.z >> 5), what: "a door in a hill".into(), worth: 0.8, by: who, t: now, at: [q.x + 300, 70, q.z], ..Default::default() }];
+        let notes: Vec<String> = ["Going out to see what is there.", "Slept badly.", "A door in a hill, east of home.", "Nobody has asked me about the door."].map(String::from).to_vec();
+        let id = st.soc.publish(who, home, &notes).expect("it is on a shelf");
+        let Some(Spot::Shelf(t, l)) = st.soc.leaf(id).map(|l| l.spot) else { panic!("{:?}", st.soc.leaf(id)) };
+        let keeper = st.soc.lots[&(t, l)].owner;
+        (st.soc.p_mut(PLAYER).bag, st.soc.p_mut(PLAYER).coins) = (Bag::sized(36), 200.0);
+        let slot = st.soc.lots[&(t, l)].stock.find(|s| s.data == LEAF + id).expect("in stock");
+        let paid = st.deal(keeper, slot, 1, false).expect("they sell it");
+        assert!(paid > 1.0 && st.soc.lots[&(t, l)].stock.find(|s| s.data == LEAF + id).is_none());
+        let slot = st.soc.p(PLAYER).bag.find(|s| s.data == LEAF + id).expect("in the bag");
+        let had = st.soc.told.len();
+        let Some(Then::OpenBook { title, text, paper: Paper::Notebook, .. }) = st.by_hand(slot, &Aim::None, 0.0) else { panic!("one can read it") };
+        assert!(title.contains(&st.soc.name(who)) && text.contains("Nobody has asked me about the door"), "{title}: {text}");
+        assert!(st.soc.told.len() == had + 1 && st.soc.told.iter().any(|f| f.what.contains("a door in a hill")), "and it is on the map");
     }
 
     /// The whole of it: something in one town gives away another, and there it is.

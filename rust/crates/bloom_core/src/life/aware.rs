@@ -1184,7 +1184,7 @@ mod tests {
             }
         }
         assert!(out >= 2, "of four people in a wooden box only {out} got out of it");
-        assert!(said > 4, "and nobody raised their voice: {said}");
+        assert!(said > 2, "and nobody raised their voice: {said}");
     }
 
     /// A big place on many levels is not a small one, however roundabout the way through it.

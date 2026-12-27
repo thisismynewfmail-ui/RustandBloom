@@ -229,6 +229,10 @@ mod tests {
     fn thin_walls_and_stair_roofs_keep_light_in_and_out() {
         // two rooms side by side under a roof of stairs, with a board between them and a lamp in one
         let build = |roof: State, wall: State| -> [ColRef; 9] {
+            // A slab that hangs from the top of its cell, or a ceiling, leaves half a metre open over a wall that
+            // ends below it, and light is right to come in there: under those the walls go all the way up. Whatever
+            // is closed underneath has to keep it out by itself, over the walls as well.
+            let hangs = super::super::block::closes(roof) & 32 == 0;
             std::array::from_fn(|i| {
                 let mut c = Column::empty(i as i32 % 3 - 1, i as i32 / 3 - 1);
                 for z in 0..32 {
@@ -239,9 +243,8 @@ mod tests {
                 if i == 4 {
                     for z in 4..20 {
                         for x in 4..20 {
-                            // (a slab that hangs from the top of its cell leaves a gap over a wall that ends below
-                            // it: these go all the way up)
-                            c.set(x, 6, z, if x == 4 || x == 12 || x == 19 || z == 4 || z == 19 { STONE } else { roof });
+                            let over_a_wall = x == 4 || x == 12 || x == 19 || z == 4 || z == 19;
+                            c.set(x, 6, z, if hangs && over_a_wall { STONE } else { roof });
                             for y in 1..6 {
                                 if x == 4 || x == 19 || z == 4 || z == 19 {
                                     c.set(x, y, z, STONE);
@@ -257,13 +260,13 @@ mod tests {
                 Arc::new(RwLock::new(c))
             })
         };
-        for roof in [st(OAK, shape::STAIR), st(OAK, shape::STAIR + 2), st(OAK, shape::SLAB), st(OAK, shape::SLAB_TOP), st(OAK, shape::CEIL)] {
+        for roof in [st(OAK, shape::STAIR), st(OAK, shape::STAIR + 1), st(OAK, shape::STAIR + 2), st(OAK, shape::STAIR + 3), st(OAK, shape::SLAB), st(OAK, shape::SLAB_TOP), st(OAK, shape::CEIL)] {
             for wall in [st(OAK, shape::PLATE + 1), st(OAK, shape::PANEL + 3), STONE] {
                 let l = solve(&build(roof, wall), &mut Scratch::default());
                 let at = |x: i32, y: i32, z: i32| l[(y >> 5) as usize].get(ix(x, y, z));
                 assert_eq!(at(9, 3, 10) >> 8 & 15, 14, "the lamp lights its own room");
-                assert_eq!(at(9, 2, 10) >> 12, 0, "no daylight through the roof");
-                assert_eq!(at(14, 3, 10), 0, "and nothing next door");
+                assert_eq!(at(9, 2, 10) >> 12, 0, "no daylight through the roof (shape {})", meta(roof));
+                assert_eq!(at(14, 3, 10), 0, "and nothing next door (shape {} over {})", meta(roof), meta(wall));
                 assert_eq!(at(9, 7, 10) >> 12, 15);
             }
         }

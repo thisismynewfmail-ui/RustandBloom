@@ -562,8 +562,9 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     let year = clock.year_days() as f64 * DAY;
     let born = |age: f32, r: &mut Rng| clock.t - (age as f64 + r.f32() as f64) * year;
     let mixing = match s.culture { METRO => 0.30, KURO | SALT => 0.16, DEEP => 0.10, _ => 0.05 };
-    let near = |r: &mut Rng| -> u8 {
-        if r.chance(mixing) { r.below(9) as u8 } else { s.culture }
+    // (in a street that somebody from elsewhere built, people from there live, and a few who like it better than their own)
+    let near = |r: &mut Rng, of: u8| -> u8 {
+        if of != s.culture && of < 9 { if r.chance(0.10) { s.culture } else { of } } else if r.chance(mixing) { r.below(9) as u8 } else { s.culture }
     };
 
     if t.kind == Kind::Works {
@@ -572,7 +573,8 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     let mut hs = homes(t);
     let target = (s.people as usize).max(1);
     // best homes are settled first so the rich have somewhere to be rich in
-    hs.sort_by_key(|h| (h.bunk, hash(seed, &[ti as i64, h.lot as i64, h.beds[0].0 as i64])));
+    // (and strangers do not leave half their own street empty)
+    hs.sort_by_key(|h| (h.bunk, t.lots[h.lot as usize].order.culture == s.culture, hash(seed, &[ti as i64, h.lot as i64, h.beds[0].0 as i64])));
     let family_homes = hs.iter().filter(|h| !h.bunk).count();
     let elders = (family_homes as f32 * 0.24).ceil() as usize;
     // grown children who have not yet found a household
@@ -613,12 +615,13 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             continue;
         }
         let cap = h.room as usize;
+        let of = t.lots[h.lot as usize].order.culture;
         if h.bunk {
             // soldiers, monks, orphans, hands: people without a hearth of their own
             let a = t.lots[h.lot as usize].order.arch;
             let n = cap.min(target - d.p.len()).min(18);
             for k in 0..n {
-                let c = near(&mut r);
+                let c = near(&mut r, of);
                 let male = r.chance(if a == BARRACKS { 0.6 } else { 0.5 });
                 let age = if a == ORPHANAGE { r.range(4.0, 16.5) } else { r.range(19.0, 46.0) };
                 let g = founder(c, male, seed, &mut r);
@@ -629,14 +632,14 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             continue;
         }
         let elder = hi < elders;
-        let c = near(&mut r);
+        let c = near(&mut r, of);
         // the couple, or whoever keeps the house
         let mut heads: Vec<usize> = vec![];
         if elder {
             let age = r.range(54.0, 80.0);
             let fam = names::family(c, &mut r).to_string();
             let f = newborn(founder(c, false, seed, &mut r), c, &fam, born(age, &mut r), ti as u16, &mut r);
-            let c2 = if r.chance(0.85) { c } else { near(&mut r) };
+            let c2 = if r.chance(0.85) { c } else { near(&mut r, of) };
             let m = newborn(founder(c2, true, seed, &mut r), c2, &fam, born((age + r.normal(1.5, 3.0)).max(50.0), &mut r), ti as u16, &mut r);
             let (gf, gm) = (f.genome.clone(), m.genome.clone());
             let fb = push(&mut d, f, h, 0);
@@ -662,11 +665,11 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         } else {
             let couple = cap >= 2 && r.chance(if cap >= 3 { 0.86 } else { 0.62 });
             let mut draw = |male: bool, not: Option<(Id, Id)>, about: Option<f32>, r: &mut Rng| -> Person {
-                let i = grown.iter().position(|g| g.male == male && not.is_none_or(|n| n.0 == 0 || g.mother != n.0) && about.is_none_or(|a| (g.age(clock) - a).abs() < 11.0));
+                let i = grown.iter().position(|g| g.male == male && (of == s.culture || g.culture == of) && not.is_none_or(|n| n.0 == 0 || g.mother != n.0) && about.is_none_or(|a| (g.age(clock) - a).abs() < 11.0));
                 match i {
                     Some(i) if r.chance(0.85) => grown.swap_remove(i),
                     _ => {
-                        let c = near(r);
+                        let c = near(r, of);
                         let age = match about {
                             Some(a) => (a + r.normal(0.0, 3.5)).clamp(19.0, 60.0),
                             None => r.range(20.0, 50.0),
@@ -728,7 +731,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
         // lodgers fill what is left of a big house
         while n < cap && d.p.len() < target && r.chance(if elder { 0.35 } else { 0.55 }) {
-            let c = near(&mut r);
+            let c = near(&mut r, of);
             let male = r.chance(0.5);
             let g = founder(c, male, seed, &mut r);
             let fam = names::family(c, &mut r);
@@ -830,14 +833,14 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
         if matches!(arch::kin(a), ARMS | BARRACKS | WATCH_HOUSE) {
             for _ in 0..3 {
-                for i in arms_for(s.culture, Role::Guard, &mut r) {
+                for i in arms_for(l.order.culture, Role::Guard, &mut r) {
                     f.stock.give(*i, if matches!(item::def(*i).kind, What::Ammo) { 40 } else { 1 });
                 }
             }
         }
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
-                for g in super::trade::rail(a, s.culture, l.order.tier, cold, &mut r) {
+                for g in super::trade::rail(a, l.order.culture, l.order.tier, cold, &mut r) {
                     let _ = f.stock.add(Stack::garment(g));
                 }
             }
@@ -935,6 +938,7 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
     free.retain(|i| people[*i].role == Role::None);
 
     // each step fills the place whose trade is furthest behind its due
+    let home: Vec<u8> = t.lots.iter().map(|l| l.order.culture).collect();
     let mut filled: FxHashMap<Role, f32> = FxHashMap::default();
     while !free.is_empty() && !open.is_empty() {
         let due = |o: &Opening| (filled.get(&o.role).copied().unwrap_or(0.0) + 0.5) / share(o.role) + o.rank as f32 * 0.4;
@@ -961,7 +965,10 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             let same = if h.lot == o.lot { 4.0 } else { 0.0 };
             let old = if o.rank == 0 { (p.age(clock) - 20.0) * 0.03 } else { 0.0 };
             let far = (p.at[0] - o.at[0]).hypot(p.at[2] - o.at[1]) / 120.0;
-            let s = bent * 0.5 + same + old - far + r.f32() * 0.4;
+            // a shop of theirs is kept by one of theirs
+            let of = home[o.lot as usize];
+            let kin = if of == culture { 0.0 } else if p.culture == of { 2.4 } else { -0.8 };
+            let s = bent * 0.5 + same + old - far + kin + r.f32() * 0.4;
             if s > best.0 {
                 best = (s, k);
             }
@@ -1016,6 +1023,8 @@ fn employ(people: &mut [Person], t: &Town, ti: u16, culture: u8, clock: &Clock, 
             _ => (o, c),
         };
         let mut n = r.fork(&format!("sign {li}"));
+        // (lettered as they letter it who built it)
+        let culture = l.order.culture;
         let kind = match arch::kin(a) { TAVERN | CLUB | WINERY | BREWERY => "drink", CAFE | RESTAURANT | NOODLES | TEAHOUSE | STREETFOOD => "food", INN | HOTEL | LODGING => "sleep", _ => "shop" };
         let d = &ARCHES[a as usize];
         f.name = if kind != "shop" {
@@ -1399,5 +1408,38 @@ mod tests {
             let p = v.iter().filter(|p| p.town == cap.id).nth(12).expect("a capital has people");
             eprintln!("{} | {}", story(p, &land, &v, &clock), p.wear.items.iter().map(|g| g.label()).collect::<Vec<_>>().join(", "));
         }
+    }
+
+    /// In the quarter that people from elsewhere built live people from there: their names, their faces, their shops.
+    #[test]
+    fn strangers_live_among_their_own() {
+        use crate::civ::ward::Quarter;
+        let s = super::super::society::tests::world(5);
+        let (mut quarters, mut souls, mut own, mut shops, mut kept, mut wrong) = (0, 0, 0, 0, 0, 0);
+        for t in s.land.towns.iter().filter(|t| t.culture < 9 && t.wards.iter().any(|w| w.kind == Quarter::Foreign)) {
+            for w in t.wards.iter().filter(|w| w.kind == Quarter::Foreign) {
+                quarters += 1;
+                assert!(w.culture != t.culture && w.culture < 9);
+                let there = |l: u16| { let q = &t.lots[l as usize]; q.order.culture == w.culture && t.ward_at(q.stand.x + q.stand.w / 2, q.stand.z + q.stand.d / 2).is_some_and(|x| x.name == w.name) };
+                let mut names = vec![];
+                for p in s.towns[t.place as usize].folk.iter().map(|i| s.p(*i)).filter(|p| p.home.is_some_and(|h| there(h.lot))) {
+                    souls += 1;
+                    own += (p.culture == w.culture) as i32;
+                    if p.culture == w.culture && names.len() < 4 { names.push(p.name()); }
+                }
+                for l in (0..t.lots.len() as u16).filter(|l| there(*l)) {
+                    let Some(f) = s.lots.get(&(t.place, l)).filter(|f| !f.staff.is_empty()) else { continue };
+                    shops += 1;
+                    kept += f.staff.iter().any(|i| s.p(*i).culture == w.culture) as i32;
+                }
+                if t.kind == Kind::Capital {
+                    eprintln!("{} in {}: {}", w.name, s.land.history.places[t.place as usize].name, names.join(", "));
+                }
+            }
+            wrong += t.lots.iter().filter(|l| l.order.culture != t.culture && t.ward_at(l.stand.x + l.stand.w / 2, l.stand.z + l.stand.d / 2).is_some_and(|w| w.culture == t.culture)).count();
+        }
+        eprintln!("{quarters} quarters: {own} of {souls} who live there are of the people that built them, {kept} of {shops} shops kept by one of them; {wrong} houses strayed over the border");
+        assert!(quarters >= 9 && souls > 45 && own * 100 > souls * 75, "{own} of {souls}");
+        assert!(shops > 15 && kept * 10 > shops * 6, "{kept} of {shops}");
     }
 }

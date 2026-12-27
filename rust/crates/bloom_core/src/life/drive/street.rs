@@ -147,7 +147,7 @@ fn gets_there(culture: u8, power: Power, least: f32) {
         for l in 0..lots {
             let to = st.soc.entry((place, l));
             let far = (to[0] - from.x).hypot(to[2] - from.z);
-            if (90.0..170.0).contains(&far) && (to[0] - c.x).hypot(to[2] - c.z) < 95.0 && st.soc.land.stands((place, l)) {
+            if (90.0..210.0).contains(&far) && (to[0] - c.x).hypot(to[2] - c.z) < 125.0 && st.soc.land.stands((place, l)) {
                 // (whoever is out of sight does not ride off in front of whoever is looking: so, in sight)
                 st.soc.p_mut(who).at = from.into();
                 let new = st.soc.live.insert(who);

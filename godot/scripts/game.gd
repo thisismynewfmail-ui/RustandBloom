@@ -570,6 +570,14 @@ func _photograph_title() -> void:
 		screen._sketch()
 	if args.has("screen"):
 		open(args["screen"], {"tab": int(args.get("tab", "0"))})
+	if args.has("mind"):
+		Prefs.v["llm_url"] = args["mind"]
+	if args.has("lore"):
+		screen.o["lore"] = true
+	if args.has("making"):
+		# a world on its way, `making=20` seconds in (with `lore mind=`: while somebody tells its past)
+		screen._begin()
+		await get_tree().create_timer(float(args["making"])).timeout
 	for i in 90:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -624,6 +632,16 @@ func _photograph() -> void:
 			var back := float(args.get("back", "9"))
 			stand = l["entry"] + out * back + out.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "0.6")), 0)
 			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
+			world.garden(not args.has("live"))
+			world.god(true)
+	# or in the street of a quarter: `ward=Night` (Homes, Harbour, ...), `up` above it, `turn` degrees round
+	if args.has("ward"):
+		var q: Dictionary = world.quarter_near(String(args["ward"]))
+		if not q.is_empty():
+			print("ward ", args["ward"], ": ", q["name"], " in ", q["town"])
+			var along: Vector3 = Vector3(q["along"]).rotated(Vector3.UP, deg_to_rad(float(args.get("turn", "0"))))
+			stand = q["at"] - along * float(args.get("back", "10")) + along.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "2.2")), 0)
+			gear = {"at": q["at"] + along * 10.0 + Vector3(0, float(args.get("gl", "2.0")), 0)}
 			world.garden(not args.has("live"))
 			world.god(true)
 	while Time.get_ticks_msec() - t < float(args.get("after", "8")) * 1000.0 or world.frame(0.0, player.cam.global_position) > 0 and Time.get_ticks_msec() - t < 150000:

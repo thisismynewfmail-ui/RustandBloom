@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers town). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## From the front door, with a language model that tells the past (`tools/stand_in.py` will do), in any of its moods:
 ##   godot --headless --path godot -- title drill mind=http://127.0.0.1:5080/v1 [mood=refuse] [hush]
@@ -25,7 +25,8 @@ func _ready() -> void:
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "keep": _keep, "air": _air, "papers": _papers}
+		# (the map goes last: when it is done one is somewhere else, with nobody in it)
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "air": _air, "keep": _keep, "map": _chart}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -376,6 +377,90 @@ func _chart() -> void:
 
 
 ## What time it is, as soon as anybody will say.
+## A town by day and by night: what its parts are called, shops that shut, where the lights are, and what one has on.
+func _town() -> void:
+	var w: BloomWorld = game.world
+	w.god(true)
+	# ---- names
+	var night: Dictionary = w.quarter_near("Night")
+	var homes: Dictionary = w.quarter_near("Homes")
+	if not _check("there is a quarter that lives at night and one that does not (%s, %s)" % [night.get("name", "none"), homes.get("name", "none")], not night.is_empty() and not homes.is_empty()):
+		return
+	await _stand(homes["at"])
+	var me: Dictionary = w.me()
+	_check("one is told where one has come to: %s, %s" % [me["ward"], me["ward_is"]], me["ward"] == homes["name"] and me["ward_is"] != "")
+	_check("the town is written under it, and the street: %s" % me["street"], game.hud._ward == homes["name"] and me["street"] != "")
+	var plan: Dictionary = w.town_plan(homes["place"])
+	_check("the map has them too (%d quarters, %d streets)" % [plan["wards"].size(), plan["ways"].size()], plan["wards"].size() > 5 and plan["ways"].size() > 8)
+	# ---- a shop, in the morning and in the small hours
+	var shop: Dictionary = {}
+	for k in ["tailor", "grocer", "general store", "butcher", "bookshop"]:
+		if shop.is_empty() or not w.premises(shop["town"], shop["lot"]).get("open", false):
+			w.set_time(11.0, 0.8)
+			shop = w.lot_near(k, -1)
+	var door: Vector3 = shop["entry"]
+	await _stand(door + (door - shop["mid"]).normalized() * 5.0)
+	await _until(func(): return w.premises(shop["town"], shop["lot"])["lamps"] > 0, 12.0)
+	await _wait(6.0)
+	var p: Dictionary = w.premises(shop["town"], shop["lot"])
+	_check("%s keeps hours: %s" % [shop["name"], p["hours"]], p["hours"] != "" and p["board"] >= 0.0)
+	_check("at eleven it is open, or its board says why not", (p["board"] > 0.5 and not p["bolted"]) if p["open"] and p["manned"] else p["board"] < 0.5)
+	w.set_time(2.5, 0.8)
+	await _until(func(): return w.premises(shop["town"], shop["lot"])["bolted"], 25.0)
+	p = w.premises(shop["town"], shop["lot"])
+	_check("at half past two in the night it is locked", p["bolted"] and p["barred"])
+	_check("the board is turned and the lamps are out (%d of %d burn)" % [p["lit"], p["lamps"]], p["board"] < 0.5 and await _until(func(): return w.premises(shop["town"], shop["lot"])["lit"] == 0, 20.0))
+	game.player.look_at_point(p["door"] + Vector3(0, 1.1, 0))
+	await _wait(0.4)
+	_check("and the door says so itself: %s" % game.player.aimed.get("sub", "nothing"), String(game.player.aimed.get("sub", "")).begins_with("locked") or game.player.aimed.get("kind", "") != "block")
+	# ---- eleven at night, in the one street and in the other
+	w.set_time(22.9, 0.8)
+	await _stand(night["at"])
+	await _wait(14.0)
+	var out: Dictionary = w.out_and_about(45.0)
+	var loud := 0
+	for k in out:
+		loud += out[k]
+	await _stand(homes["at"])
+	await _wait(14.0)
+	var still: Dictionary = w.out_and_about(45.0)
+	var calm := 0
+	for k in still:
+		calm += still[k]
+	_check("at eleven there are people in the street in %s (%d: %s) and hardly any in %s (%d: %s)" % [night["name"], loud, out, homes["name"], calm, still], loud >= calm)
+	# ---- what one has on
+	w.set_time(12.0, 0.8)
+	var id: int = await _find()
+	await _up_to(id)
+	var had := {}
+	for g in w.person(1)["wear"]:
+		if g["slot"] in ["OuterTop", "OuterBottom", "Jacket"] and g.has("item"):
+			had[g["item"]["name"]] = true
+	w.wear(1, "OuterTop", -1)
+	w.wear(1, "Jacket", -1)
+	w.wear(1, "OuterBottom", -1)
+	await _until(func(): return not w.me().is_empty() and w.me()["dress"]["shame"] > 0.3, 8.0)
+	me = w.me()
+	_check("without one's %s one stands there in %s, and feels it (%.2f, %d looking)" % [", ".join(had.keys()), me["dress"]["in"], me["dress"]["shame"], me["dress"]["eyes"]], me["dress"]["shame"] > 0.25)
+	var bag: Array = w.person(1)["bag"]
+	for i in bag.size():
+		if bag[i] is Dictionary and had.has(bag[i]["name"]):
+			w.wear(1, "", i)
+	await _wait(2.5)
+	_check("and dressed again it passes (%.2f)" % w.me()["dress"]["shame"], w.me()["dress"]["shame"] < 0.25)
+	w.god(false)
+
+
+## Stand somewhere, once the ground is there to stand on.
+func _stand(at: Vector3) -> void:
+	game.world.player_at(at + Vector3(0, 2, 0))
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < 20000 and (Time.get_ticks_msec() - t < 1500 or game.world.frame(0.0, game.player.cam.global_position) > 0):
+		await get_tree().process_frame
+	game.world.player_at(game.world.settle(at))
+	await _wait(2.0)
+
+
 func _time() -> float:
 	await _until(func(): return not game.world.me().is_empty(), 5.0)
 	return game.hud.me["t"] if game.world.me().is_empty() else game.world.me()["t"]
@@ -589,7 +674,8 @@ func _jar() -> void:
 	var id: int = await _find()
 	await _up_to(id)
 	await _press("capsule")
-	_check("J draws them into the jar", await _until(func(): return w.canister().size() == 1, 2.0))
+	if not _check("J draws them into the jar", await _until(func(): return w.canister().size() == 1, 2.0)):
+		print("         because: somebody %d, %.1f m off, looking at %s, screen %s, at %s, %s" % [id, _gap(id), game.player.aimed.get("name", "nothing"), game.screen, w.player_spot(), w.whereabouts() if w.has_method("whereabouts") else ""])
 	_check("and they are not in the street any more", w.who_near(0) != id)
 	await _wait(1.5)
 	await _press("back", 1.0)

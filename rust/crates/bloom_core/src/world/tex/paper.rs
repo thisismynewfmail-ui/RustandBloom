@@ -27,6 +27,11 @@ fn stroke(x: i32, y: i32, a: (f32, f32), b: (f32, f32), w: f32) -> bool {
     let t = ((px * dx + py * dy) / (dx * dx + dy * dy).max(0.01)).clamp(0.0, 1.0);
     (px - dx * t).hypot(py - dy * t) < w
 }
+/// The line under the last word, and what crumbled off.
+fn smear(p: &P, x: i32, y: i32) -> bool {
+    let line = |at: f32, k: i64| (y as f32 - at - (x as f32 * 0.21 + k as f32).sin() * 0.8).abs() < 0.8 && p.h(x / 2, y, k) > 0.22;
+    line(28.0, 1) && x > 1 || line(30.0, 2) && x > 9 && x < 27 || y < 26 && p.h(x, y, 5) > 0.985
+}
 /// Wax on rough paper: it does not take everywhere.
 fn wax(p: &P, x: i32, y: i32, c: Rgb, under: Rgb) -> Rgb {
     if p.h(x, y, 71) > 0.16 { c.scale(0.94 + p.h(x, y, 72) * 0.12) } else { under }
@@ -109,17 +114,9 @@ pub(super) static LIST: &[(&str, Paint)] = &[
             c
         })
     }),
-    // what was scratched there, and rubbed, and scratched again: the plaster shows through
-    ("scrawl_chalk", |p| p.each(|p, x, y| {
-        let v = p.n(x, y, 5, 1) * 0.6 + p.h(x, y, 2) * 0.4;
-        let edge = (rim(x, y) as f32 / 6.0).min(1.0);
-        if v * edge > 0.52 { hx(0xE6E0D2).scale(0.9 + 0.2 * p.h(x, y, 4)).a(255) } else { [0; 4] }
-    })),
-    ("scrawl_soot", |p| p.each(|p, x, y| {
-        let v = p.n(x, y, 4, 1) * 0.65 + p.h(x, y, 2) * 0.35;
-        let edge = (rim(x, y) as f32 / 6.0).min(1.0);
-        if v * edge > 0.54 { hx(0x37302C).scale(0.8 + 0.5 * p.h(x, y, 4)).a(255) } else { [0; 4] }
-    })),
+    // what a hand leaves round the words when it writes on a wall: a line drawn under them, twice, and crumbs
+    ("scrawl_chalk", |p| p.each(|p, x, y| if smear(p, x, y) { hx(0xE6E0D2).scale(0.9 + 0.2 * p.h(x, y, 4)).a(255) } else { [0; 4] })),
+    ("scrawl_soot", |p| p.each(|p, x, y| if smear(p, x, y) { hx(0x37302C).scale(0.8 + 0.5 * p.h(x, y, 4)).a(255) } else { [0; 4] })),
     // ---- crayon: the sun, the house, and everybody who lives in it
     ("crayon_home", |p| {
         p.plaster(hx(0xF2EBD8), 0.4);

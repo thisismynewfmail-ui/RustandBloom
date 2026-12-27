@@ -193,7 +193,9 @@ impl Society {
         // under one roof, if there is a roof with room for all of them
         let mut by: FxHashMap<u16, usize> = FxHashMap::default();
         free.iter().for_each(|f| *by.entry(f.lot).or_insert(0) += 1);
-        free.sort_by_key(|f| { let n = by[&f.lot]; (n < who.len(), arch::kin(t.lots[f.lot as usize].order.arch) == CAMP, n, f.lot, f.spot) });
+        // and among their own, if there are any of them there
+        let own = self.p(head).culture;
+        free.sort_by_key(|f| { let n = by[&f.lot]; let o = t.lots[f.lot as usize].order.culture; (n < who.len(), o != own && (o != t.culture || t.wards.iter().any(|w| w.culture == own)), arch::kin(t.lots[f.lot as usize].order.arch) == CAMP, n, f.lot, f.spot) });
         let now = self.clock.t;
         for (k, id) in who.iter().copied().enumerate() {
             self.drop_errand(id);

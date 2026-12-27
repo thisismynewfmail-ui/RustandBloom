@@ -68,9 +68,9 @@ impl Library {
     }
 }
 
-/// How long it may be, in words.
-fn length(p: Paper) -> (usize, usize) {
-    match p {
+/// How long it may be, in words. Whoever had little to say need not say more.
+fn length(g: &Page) -> (usize, usize) {
+    let (least, most) = match g.paper {
         Paper::Note => (8, 60),
         Paper::Poster => (12, 90),
         Paper::Recipe => (40, 170),
@@ -78,7 +78,8 @@ fn length(p: Paper) -> (usize, usize) {
         Paper::Diary | Paper::Ship => (70, 320),
         Paper::News => (90, 380),
         _ => (110, 480),
-    }
+    };
+    (least.min(g.text.split_whitespace().count() * 3 / 4).max(4), most)
 }
 
 /// What came back, looked over before anybody else sees it: or why it will not do.
@@ -97,7 +98,7 @@ pub fn judge(draft: &Page, r: &Reply, lib: &Library, k: Key) -> Result<Page, Str
     }
     let mut text = text.trim().to_string();
     let words = |t: &str| t.split_whitespace().count();
-    let (least, most) = length(draft.paper);
+    let (least, most) = length(draft);
     if r.cut || words(&text) > most * 3 / 2 {
         // as far as it goes, to the end of a sentence
         let mut end = 0;
@@ -151,7 +152,7 @@ impl Stage {
         if !self.brain.up() || g.told || !g.paper.wordy() || self.brain.library.read.contains(&k) || !self.brain.asked.insert(k) {
             return false;
         }
-        let (least, most) = length(g.paper);
+        let (least, most) = length(g);
         let what = self.soc.leaves.iter().find(|l| LEAF + l.id == k.0).map_or(g.paper.kind(), |l| l.why.text());
         let before: Vec<String> = self.brain.library.kept.iter().rev().filter(|x| x.1.told && x.1.paper == g.paper).take(5).map(|x| x.1.text.chars().take(60).collect::<String>().replace('\n', " ")).collect();
         let sys = format!(
@@ -340,7 +341,7 @@ mod tests {
     use super::*;
 
     fn draft() -> Page {
-        Page { paper: Paper::Letter, title: "Ada to Tom".into(), text: "Weir, 3 Greening.\n\nTom, you owe me 22 coins. Ada".into(), must: vec!["22".into()], ..Default::default() }
+        Page { paper: Paper::Letter, title: "Ada to Tom".into(), text: "Weir, 3 Greening.\n\nTom, you owe me 22 coins, and have since the snow. I would not write if I did not need them. The roof is what it was. Bring them on Restday, or bring a reason. Ada".into(), must: vec!["22".into()], ..Default::default() }
     }
     const GOOD: &str = "# Ada to Tom\n\nTom, I was not going to write this, and then I counted the jar again, and it is still twenty-two short, which is to say 22 coins, which is to say you. I know about the roof. Everybody has a roof. Bring it on Restday and we will not speak of it, and I will have made soup.\n\nAda";
 
@@ -362,6 +363,54 @@ mod tests {
         assert!(g.text.ends_with("say to you.") && g.text.split_whitespace().count() <= 262);
         let g = judge(&d, &Reply { cut: true, ..reply(&format!("{GOOD} And if you think that")) }, &Library::default(), k).expect("up to the last full stop");
         assert!(g.text.ends_with("made soup."), "{}", g.text);
+    }
+
+    /// Before anybody needs it, it is asked for; what comes back is what one reads, and goes on being that.
+    #[test]
+    fn asked_for_in_time() {
+        use crate::life::hands::Then;
+        use crate::life::pen::{Matter, Why};
+        use crate::llm::brain::tests::{said, staged, until};
+        use crate::llm::wire::{tests::serve, Dial};
+        use crate::world::props::p;
+        // the first time it says it well, the second time it forgets whom it is about, and then it says it well again
+        let n = std::sync::atomic::AtomicUsize::new(0);
+        let (url, heard) = serve(move |_, b| {
+            let last = b["messages"].as_array().and_then(|m| m.last()).and_then(|m| m["content"].as_str()).unwrap_or("").to_string();
+            if !last.contains("bare sense of") {
+                return said("Hm.", vec![]);
+            }
+            let draft = last.split_once("\n\n").map_or("", |x| x.1).to_string();
+            let (title, text) = draft.split_once('\n').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or_default();
+            match n.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+                1 => said("A letter\n\nI owe you something, and I have forgotten what it was, and how much, and I hope that you have as well, because there is a goose in the kitchen and it is looking at me while I write, and I do not think that it is ours.", vec![]),
+                k => said(&format!("{title}\n\n{text}\n\nI have written this {k} times over, and burned the others."), vec![]),
+            }
+        });
+        let (mut st, ids) = staged(3);
+        let town = st.soc.p(ids[0]).town;
+        let sent = |st: &mut Stage, by: usize, sum: f32| { let who = ids[by]; st.soc.take_up_pen(who, Why::Debt, Matter { to: PLAYER, sum, ..Default::default() }, Spot::Waiting(town), None) };
+        let (a, b) = (sent(&mut st, 0, 31.0), 0);
+        st.brain.set(true, false, Dial { url, ..Default::default() });
+        assert!(until(&mut st, |st| st.soc.leaf(a).is_some_and(|l| l.page.told)), "nobody has said it better");
+        let g = st.soc.leaf(a).expect("the letter").page.clone();
+        assert!(g.text.contains("burned the others") && g.text.contains("31 coins") && g.by == ids[0], "{}", g.text);
+        // ---- the next one comes back without the sum in it, and stays as it was
+        let b = b + sent(&mut st, 1, 47.0);
+        assert!(until(&mut st, |st| st.brain.log.iter().any(|l| l.came.starts_with("Not used, it left out 47"))), "{:?}", st.brain.log);
+        assert!(st.soc.leaf(b).is_some_and(|l| !l.page.told && l.page.text.contains("47 coins")));
+        // ---- a book that is opened before the words are there: one waits for them, a little
+        st.brain.library.kept.clear();
+        let q = Prop { id: 9, kind: p::BOOK, pos: [2.0, 64.0, 2.0], yaw: 0.0, culture: 1, tier: 2, seed: 4242, fill: 1.0, owner: 0 };
+        let Then::OpenBook { text: draft, key: Some(k), paper: Paper::Book, .. } = st.open_page(&q) else { panic!("somebody is writing it") };
+        assert_eq!(k, (4242, p::BOOK));
+        assert!(until(&mut st, |st| !st.page_due(k.0, k.1)));
+        let g = st.page(k.0, k.1, false).expect("the words");
+        assert!(g.told && g.text.contains("burned the others") && g.text != draft);
+        // and it is the same tomorrow, whoever would like to say it otherwise
+        assert_eq!(st.written_on(&q).text, g.text);
+        assert!(matches!(st.open_page(&q), Then::OpenBook { text, key: None, .. } if text == g.text));
+        assert!(!st.have_told(k, &g) && heard.lock().expect("log").len() >= 3);
     }
 
     #[test]
