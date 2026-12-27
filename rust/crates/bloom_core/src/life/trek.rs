@@ -1966,11 +1966,13 @@ mod tests {
         let watch = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| s.p(**i).role.law() && s.trek_of(**i).is_none()).count();
         let to = (0..s.towns.len()).filter(|t| s.land.towns[*t].culture < HUSK && s.land.towns[*t].kind == Size::Town && watch(&s, *t) >= 2).max_by_key(|t| shops(&s, *t)).expect("a town with a watch") as u16;
         // ---- far away, where nobody sees it
-        let fit = |s: &Society, t: usize| s.towns[t].folk.iter().filter(|i| { let p = s.p(**i); p.adult(&s.clock) && matches!(p.role, Role::Soldier | Role::Raider | Role::Gladiator | Role::Guard | Role::Hunter) && s.trek_of(**i).is_none() }).count();
-        let home = (0..s.towns.len()).filter(|t| fit(&s, *t) >= 12 && *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).min_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) }).expect("somewhere with people to spare") as u16;
-        let send = |s: &mut Society| {
+        let mut near: Vec<usize> = (0..s.towns.len()).filter(|t| *t != to as usize && s.land.towns[*t].culture < HUSK && s.land.towns[*t].culture != s.land.towns[to as usize].culture && s.towns[*t].folk.len() > 60).collect();
+        near.sort_by_key(|t| { let (a, b) = (&s.land.history.places[*t], &s.land.history.places[to as usize]); (a.x - b.x).pow(2) + (a.z - b.z).pow(2) });
+        let send = |s: &mut Society, home: usize| {
             let q = s.land.history.places[to as usize].clone();
-            assert!(s.send(home as usize, Aim::Raid(to), (q.x >> 5, q.z >> 5)), "nobody will go");
+            if !s.send(home, Aim::Raid(to), (q.x >> 5, q.z >> 5)) {
+                return None;
+            }
             let k = s.treks.len() - 1;
             // they lie in the grass at the edge of it, and it is half past one
             let (m, r) = (s.middle(to), s.land.towns[to as usize].radius);
@@ -1982,10 +1984,12 @@ mod tests {
             for i in t.who.clone() {
                 s.p_mut(i).at = edge;
             }
-            k
+            Some(k)
         };
         s.advance((s.clock.t / DAY).floor() * DAY + DAY + 1.5 * HOUR);
         s.p_mut(PLAYER).at = [100.0, 70.0, 100.0];
+        // the nearest that has people for such a thing, and a way there
+        let (home, k) = near.iter().find_map(|t| send(&mut s, *t).map(|k| (*t as u16, k))).expect("nobody will go");
         let before = s.between(home, to);
         // (whoever comes somewhere new may stop to look at something first)
         let go_in = |s: &mut Society, id: u32| {
@@ -2000,7 +2004,6 @@ mod tests {
                 s.onward(k);
             }
         };
-        let k = send(&mut s);
         let id = s.treks[k].id;
         go_in(&mut s, id);
         assert!(!s.storming && s.between(home, to) < before - 0.2, "{} and then {}", before, s.between(home, to));
@@ -2019,7 +2022,7 @@ mod tests {
         }
         st.soc.p_mut(PLAYER).at = y.into();
         let before = st.soc.between(home, to);
-        let k = send(&mut st.soc);
+        let k = send(&mut st.soc, home as usize).expect("and nobody a second time");
         let (id, who) = (st.soc.treks[k].id, st.soc.treks[k].who.clone());
         go_in(&mut st.soc, id);
         assert!(st.soc.storming, "{:?}", st.soc.treks.iter().find(|t| t.id == id).map(|t| (t.leg, t.back, t.who.len())));

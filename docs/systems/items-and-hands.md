@@ -26,7 +26,7 @@ use what is in the hand on what is under the crosshair. What furniture and goods
 
 **What is marked, and how.** Masonry has its edges drawn, just as it is cut and joined (`block::edges`, `aim_frame`). Whatever hangs on
 it, stands on it or can be used is a thing (`block::apart`) and has corners round the room it really takes up (`Stage::extent`), like
-furniture. No edges are drawn for a cell that furniture stands in (`Stage::crowded`): they would run right through it.
+furniture. No edges are drawn for a cell that furniture stands in or before (`Stage::crowded`): they would run right through it.
 
 **Breaking.** Everything gives to whoever keeps at it, with bare hands if need be: `dig` in the bridge, `Stage::holds_out` and `Stage::undo`
 in `life/wreck.rs`. What a thing is made of, and how much of that there is, is read off its own faces; so a new thing can be broken,

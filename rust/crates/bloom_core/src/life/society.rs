@@ -823,6 +823,13 @@ impl Society {
         }
         // (whoever has just seen something dreadful does not keep an appointment first, nor go to work)
         if self.people[i].word.as_ref().is_none_or(|w| w.tried > 0) {
+            // (and what one has promised somebody waits until the shop is shut)
+            if self.last_hour(id) {
+                if let Some(e) = self.arrange(id, Goal::Work, "there is a door to be shut") {
+                    self.set(id, e);
+                    return;
+                }
+            }
             if let Some(e) = self.intend(id) {
                 self.set(id, e);
                 return;

@@ -84,7 +84,7 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
         Stuff::Glass
     } else if any(&["screen", "oled", "circuit", "dial", "burner", "reel", "police_blue"]) || on(&["neon_"]) {
         Stuff::Works
-    } else if any(&["iron", "steel", "steel_dark", "brushed", "rust_plate", "rust_heavy", "copper", "verdigris", "brass", "gold", "grate", "bars", "vent", "pipes", "tin", "chain", "coin", "sluice", "hazard", "roof_copper", "roof_gold", "clock"]) || on(&["corrugated", "cladding"]) {
+    } else if any(&["iron", "steel", "steel_dark", "brushed", "rust_plate", "rust_heavy", "copper", "verdigris", "brass", "gold", "grate", "bars", "vent", "pipes", "tin", "chain", "coin", "sluice", "hazard", "roof_copper", "roof_gold", "clock", "engraved"]) || on(&["corrugated", "cladding"]) {
         Stuff::Metal
     } else if has(&["porcelain", "terracotta", "ceramic", "delft", "zellige", "crackle", "clay"]) {
         Stuff::Clay
@@ -95,7 +95,7 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
     } else if any(&["rubber", "plastic"]) || on(&["plaster"]) {
         // (on a thing it is paint, over whatever is cheapest)
         Stuff::Plastic
-    } else if on(&["art_", "scroll_", "ledger_"]) || any(&["paper", "books", "map", "menu", "sign", "label", "stave", "saint", "seachart", "playbill", "poster_neon", "shoji"]) {
+    } else if on(&["art_", "scroll_", "ledger_", "bill_", "crayon_", "sketch_", "scrawl_"]) || any(&["paper", "books", "map", "menu", "sign", "label", "stave", "saint", "seachart", "playbill", "poster_neon", "shoji"]) {
         Stuff::Paper
     } else if any(&["hay", "thatch", "rush", "rope", "wicker", "tatami", "cork", "hair", "dry_grass"]) {
         Stuff::Straw
@@ -349,6 +349,10 @@ impl Stage {
         match a {
             Aim::Block { cell, state, .. } => {
                 let at = Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32);
+                // (what grows has no faces to crack)
+                if matches!(fast()[id(*state) as usize].kind, Kind::Plant | Kind::Crop | Kind::Vine | Kind::Leaves) {
+                    return None;
+                }
                 if fast()[id(*state) as usize].kind == Kind::Model {
                     let (yaw, q) = crate::world::mesh::stands_so(*state);
                     let mid = Vec3::new(0.5, 0.0, 0.5);
@@ -441,7 +445,7 @@ mod tests {
         }
         eprintln!("{n} sorts of things, {left} of them leave something; the {} holds out longest: {:.1} s", long.1, long.0);
         assert!(strange.is_empty(), "made of what? {strange:?}");
-        assert!(n > 700 && left * 2 > n);
+        assert!(n > 550 && left * 2 > n);
     }
 
     /// The washing line: hit once it only rattles, and whoever keeps at it has it down.

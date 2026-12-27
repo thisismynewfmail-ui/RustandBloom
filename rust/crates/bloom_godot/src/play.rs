@@ -819,9 +819,9 @@ impl BloomWorld {
         // line goes through a piece of furniture
         let (mut piece, mut frame, mut key) = (false, false, 0u64);
         match &a {
-            Aim::Block { cell, state, .. } => {
+            Aim::Block { cell, next, state, .. } => {
                 piece = block::apart(*state) || !verbs.is_empty();
-                frame = !piece && !st.crowded(*cell);
+                frame = !piece && !st.crowded(*cell) && !st.crowded(*next);
                 key = bloom_core::rng::hash(*state as u64, &[cell.0 as i64, cell.1 as i64, cell.2 as i64]);
                 for v in st.shape_of(*cell, *state).iter().flatten() {
                     key = bloom_core::rng::hash(key, &[(v * 64.0) as i64]);
