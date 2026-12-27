@@ -14,42 +14,42 @@ mats! {
     /// two sorts of iron hammered into one, and etched to show it
     WATERED "watered steel" [0x2A2E31, 0x3C4348, 0x4F595F, 0x646F75, 0x7C868B, 0x959EA0], fall(0.6), belly(1.2), grain(0.7), weave(Weave::Damask), sheen(0.75);
     /// noon, beaten thin: pale where it falls and orange-brown at the foot
-    SUN_GOLD "sun gold" [0x7C4312, 0xA05E16, 0xC47F1E, 0xE2A02F, 0xF3C253, 0xFCE28F], fall(0.8), grain(0.6), belly(1.0), edge(0.5), sheen(0.75);
+    SUN_GOLD "sun gold" [0x90521F, 0xAD681F, 0xC78221, 0xDF9D2D, 0xEEBD4F, 0xF7DD8B], fall(0.8), grain(0.6), belly(1.0), edge(0.5), sheen(0.75);
     /// with a third of silver in it, for those who have enough of the other
-    PALE_GOLD "pale gold" [0x8C6A2C, 0xAB863A, 0xC8A34C, 0xDFBE68, 0xEFD78C, 0xFAEDBB], fall(0.7), grain(0.6), edge(0.5), sheen(0.75);
+    PALE_GOLD "pale gold" [0x947132, 0xAF893D, 0xC8A34C, 0xDFBE68, 0xEFD78C, 0xFAEDBB], fall(0.7), grain(0.6), edge(0.5), sheen(0.75);
     /// what the soldiers get: bronze, rubbed with sand
-    SAND_BRONZE "sand-rubbed bronze" [0x5E2F14, 0x7A411A, 0x975724, 0xB06F31, 0xC58A45, 0xD6A563], fall(0.75), grain(0.8), belly(1.0), sheen(0.55);
+    SAND_BRONZE "sand-rubbed bronze" [0x6B381C, 0x83471F, 0x9A5926, 0xAD6D2F, 0xBD8440, 0xCB9B5B], fall(0.75), grain(0.8), belly(1.0), sheen(0.55);
     /// blue glaze, as on hippopotamuses
-    FAIENCE "blue glaze" [0x0C4654, 0x12606E, 0x1A7C87, 0x2A989E, 0x4DB4B2, 0x86CFC3], fall(0.65), grain(0.5), clump(2.2), edge(0.6), sheen(0.7);
+    FAIENCE "blue glaze" [0x175262, 0x196876, 0x1C7E8A, 0x28959B, 0x46ABA9, 0x78BEB3], fall(0.65), grain(0.5), clump(2.2), edge(0.6), sheen(0.7);
     /// the night sky, dug up
-    NIGHT_STONE "blue stone" [0x101A4C, 0x17286A, 0x1F3888, 0x2C4CA3, 0x4365B7, 0x6785C8], fall(0.6), grain(0.6), clump(2.0), fleck((0x3444A8, 0.12)), sheen(0.45);
+    NIGHT_STONE "blue stone" [0x121C4F, 0x182A6D, 0x20398A, 0x2B4BA1, 0x3E5FAF, 0x5874B2], fall(0.6), grain(0.6), clump(2.0), fleck((0x3444A8, 0.12)), sheen(0.45);
     ALABASTER "alabaster" [0xAF9F80, 0xC1B294, 0xD1C4A9, 0xE0D5BE, 0xEDE5D3, 0xF8F3E7], fall(0.45), grain(0.5), clump(2.4), fleck((0xDACBA6, 0.12)), sheen(0.35);
-    CARNELIAN "red stone" [0x54140E, 0x751D12, 0x972A18, 0xB63C20, 0xCE5830, 0xDF7C50], fall(0.6), grain(0.5), edge(0.6), sheen(0.6);
+    CARNELIAN "red stone" [0x611C15, 0x7E2217, 0x9A2C19, 0xB33A1E, 0xC6532B, 0xCF7046], fall(0.6), grain(0.5), edge(0.6), sheen(0.6);
     /// black wood from up the river; it sinks
     KINGS_EBONY "king's ebony" [0x15131A, 0x1F1C25, 0x2A2731, 0x36323E, 0x44404C, 0x54505C], fall(0.5), belly(1.2), weave(Weave::Grain), sheen(0.35);
     /// the same, for whatever ought not to be looked at
-    LAMP_SOOT "lamp soot" [0x131116, 0x1B181E, 0x242027, 0x2E2A32, 0x39353D, 0x46424A], fall(0.5), grain(0.6), sheen(0.2);
-    FIRED_CLAY "fired clay" [0x6B2C1C, 0x843924, 0x9D492F, 0xB35D3D, 0xC57651, 0xD5936C], fall(0.6), grain(0.8), clump(2.0), sheen(0.08);
+    LAMP_SOOT "lamp soot" [0x161419, 0x1F1C22, 0x28242B, 0x322E36, 0x3D3941, 0x4A464E], fall(0.5), grain(0.6), sheen(0.2);
+    FIRED_CLAY "fired clay" [0x6D2E1D, 0x863A25, 0x9E4A2F, 0xB25C3C, 0xC1734F, 0xCC8C66], fall(0.6), grain(0.8), clump(2.0), sheen(0.08);
     LIMEWASH "limewash" [0xA8A69E, 0xBAB8AF, 0xCAC8C0, 0xD9D8D0, 0xE7E6DF, 0xF4F3EE], fall(0.4), grain(0.7), clump(2.2), sheen(0.08);
     /// what is left over when the dyer has done with the cloth
-    WASH_BLUE "washing blue" [0x2A4A78, 0x355A8B, 0x426B9D, 0x537DAD, 0x6A92BD, 0x86A9CD], fall(0.45), grain(0.6), sheen(0.1);
+    WASH_BLUE "washing blue" [0x2A4A78, 0x355A8B, 0x426B9D, 0x537DAD, 0x6890BB, 0x81A3C6], fall(0.45), grain(0.6), sheen(0.1);
     /// river reed, tied while it was green and forgotten in the sun
-    RIVER_REED "river reed" [0x6A6A2C, 0x7F7F36, 0x949342, 0xA8A652, 0xBAB768, 0xCBC785], fall(0.45), weave(Weave::Flute), belly(1.2), sheen(0.15);
+    RIVER_REED "river reed" [0x6E6E2F, 0x808037, 0x949342, 0xA8A652, 0xBAB768, 0xCBC785], fall(0.45), weave(Weave::Flute), belly(1.2), sheen(0.15);
     LINEN "linen" [0x9E957F, 0xB1A993, 0xC3BCA7, 0xD3CDBB, 0xE1DCCD, 0xEEEBE0], fall(0.4), weave(Weave::Wrap), sheen(0.05);
-    PAPYRUS "papyrus" [0x9A7C44, 0xAF9152, 0xC2A663, 0xD3BA79, 0xE1CC92, 0xEDDDAE], fall(0.35), weave(Weave::Brush), sheen(0.08);
+    PAPYRUS "papyrus" [0x9D7F46, 0xB09253, 0xC2A663, 0xD3BA79, 0xE1CC92, 0xEDDDAE], fall(0.35), weave(Weave::Brush), sheen(0.08);
     DESERT_SAND "sand" [0xA07B4C, 0xB58F5B, 0xC8A36D, 0xD8B682, 0xE5C99B, 0xF0DBB6], fall(0.35), grain(0.8), sheen(0.05);
     /// the wing-case of whoever rolls the sun along in the morning
-    WING_CASE "beetle green" [0x063A2C, 0x0B543C, 0x126F4B, 0x208C59, 0x46A968, 0x86C67C], fall(0.8), belly(1.5), grain(0.5), clump(2.6), fleck((0x2A6CA0, 0.24)), sheen(0.95);
-    CROCODILE "crocodile" [0x2B3A1A, 0x3A4C22, 0x4A5F2B, 0x5C7336, 0x718745, 0x8A9C5B], fall(0.45), belly(0.8), weave(Weave::Scale), sheen(0.2);
+    WING_CASE "beetle green" [0x124939, 0x145D44, 0x15734E, 0x1D8856, 0x3C9C5E, 0x71AC67], fall(0.8), belly(1.5), grain(0.5), clump(2.6), fleck((0x2A6CA0, 0.24)), sheen(0.95);
+    CROCODILE "crocodile" [0x2D3C1C, 0x3B4E23, 0x4B602C, 0x5B7235, 0x6F8443, 0x849656], fall(0.45), belly(0.8), weave(Weave::Scale), sheen(0.2);
     /// what the river leaves on the fields, and on anybody who stands still
     RIVER_MUD "river mud" [0x2C2622, 0x3A322C, 0x494038, 0x594E45, 0x6A5E53, 0x7C7064], fall(0.4), grain(0.9), clump(2.2), sheen(0.05);
     /// the stone that obelisks are made of
-    ROSE_GRANITE "rose granite" [0x6E4642, 0x855752, 0x9C6A64, 0xB27E77, 0xC5958D, 0xD6AEA5], fall(0.4), belly(0.8), weave(Weave::Stone), fleck((0x8E8088, 0.16)), sheen(0.45);
-    TOMB_STONE "tomb limestone" [0x7E715C, 0x92856F, 0xA69983, 0xB8AC96, 0xC9BEAA, 0xD9D0BF], fall(0.4), grain(0.6), weave(Weave::Plate), sheen(0.08);
-    LOTUS_PINK "lotus pink" [0x9C4560, 0xB65A74, 0xCD738A, 0xDF90A2, 0xEDAFBB, 0xF7D0D6], fall(0.4), grain(0.4), sheen(0.3);
-    HENNA "henna" [0x4C1E12, 0x642A18, 0x7D3921, 0x954A2C, 0xAB5F3B, 0xBE7850], fall(0.45), grain(0.6), sheen(0.12);
+    ROSE_GRANITE "rose granite" [0x734A46, 0x885A55, 0x9D6B65, 0xB17D76, 0xC1928A, 0xCFA89F], fall(0.4), belly(0.8), weave(Weave::Stone), fleck((0x8E8088, 0.16)), sheen(0.45);
+    TOMB_STONE "tomb limestone" [0x81745E, 0x938670, 0xA69983, 0xB8AC96, 0xC9BEAA, 0xD9D0BF], fall(0.4), grain(0.6), weave(Weave::Plate), sheen(0.08);
+    LOTUS_PINK "lotus pink" [0xA94E69, 0xBE607A, 0xD0758C, 0xDC8EA0, 0xE5A8B4, 0xEAC4CA], fall(0.4), grain(0.4), sheen(0.3);
+    HENNA "henna" [0x4F2014, 0x672C19, 0x7E3A21, 0x94492C, 0xA75C39, 0xB7724B], fall(0.45), grain(0.6), sheen(0.12);
     /// the moon's, who gets little of it
-    MOON_SILVER "moon silver" [0x5C6474, 0x788292, 0x96A0AF, 0xB3BCC8, 0xCFD6DE, 0xECF0F3], fall(0.7), grain(0.5), edge(0.5), sheen(0.95);
+    MOON_SILVER "moon silver" [0x5E6676, 0x798393, 0x96A0AF, 0xB3BCC8, 0xCFD6DE, 0xECF0F3], fall(0.7), grain(0.5), edge(0.5), sheen(0.95);
     /// noon, kept in a jar
     NOON "bottled noon" [0xE78335, 0xF39A2D, 0xFBB434, 0xFCD058, 0xFCE590, 0xFCF7DA], fall(0.3), grain(0.7), glow(0.95);
     /// noon, behind something
@@ -108,6 +108,10 @@ fn water(k: &Skin, q: &Spot) -> Ink {
     let from = ((q.h - if q.h > 7 { 6 } else { 3 }) as f32 * k.at).round() as i32;
     if q.v == from + y { ONE } else if q.h > 7 && q.v == from + y + 3 { TWO } else { LEAVE }
 }
+/// One line, on whatever is long enough for one. (On a ring or a knob it would only be a spot.)
+fn seam(k: &Skin, q: &Spot) -> Ink {
+    if q.w < 7 { LEAVE } else { skin::line(k, q) }
+}
 /// Stripes, but only over so much of the length, from `at` on.
 fn banded(k: &Skin, q: &Spot) -> Ink {
     if q.along < k.at || q.along > k.at + 0.24 { LEAVE } else { skin::regimental(k, q) }
@@ -126,15 +130,15 @@ fn coffer(_: &Skin, q: &Spot) -> Ink {
     if edge { return ONE }
     match q.s.rem_euclid(8) { 0 | 1 => ONE, 4 | 5 => TWO, _ => LEAVE }
 }
-/// Stars in rows, each a cross of five, every other row between those of the last; on what is thin, a single one.
+/// Stars in rows, a square to each, every other row between those of the last; on what is thin, one row.
 fn stars(_: &Skin, q: &Spot) -> Ink {
-    let x = q.s;
-    if q.h < 5 || matches!(q.way, Facing::Top | Facing::Under) {
-        return one(q.w > 9 && q.v == q.h / 2 && x.rem_euclid(6) == 0 && !matches!(q.way, Facing::End));
+    if matches!(q.way, Facing::End) || q.w < 5 {
+        return LEAVE;
     }
-    let (row, y) = (q.v / 4, q.v % 4);
-    let x = (x + (row & 1) * 3).rem_euclid(6);
-    match (x, y) { (1, 1) => Ink(1, 1), (0 | 2, 1) | (1, 0 | 2) if q.h > 4 => ONE, _ => LEAVE }
+    if q.h < 5 {
+        return one(q.w > 9 && q.v == q.h / 2 && q.s.rem_euclid(6) == 0);
+    }
+    if q.v % 3 == 1 && (q.s + (q.v / 3 & 1) * 3).rem_euclid(6) == 0 { Ink(1, 1) } else { LEAVE }
 }
 
 const LOTUS: &[&str] = &[
@@ -207,9 +211,9 @@ const SUN: &[&str] = &[
     "b..b..b",
 ];
 const SMALL_SUN: &[&str] = &[
-    ".w.",
+    "www",
     "wvw",
-    ".w.",
+    "www",
 ];
 const BEETLE: &[&str] = &[
     "..www..",
@@ -271,7 +275,7 @@ pub const COAT: Coat = Coat {
         Page { name: "letters", weight: 1.0, least: 2, skin: |l, _| Skin::new(letters, on_wood(l), l.trim).rows(SIGNS).size(4.0).gap(1.0).over(WOOD) },
         Page { name: "the headcloth", weight: 0.9, least: 1, skin: |l, d| Skin::new(banded, on_wood(l), l.accent).size(4.0).gap(2.0).at(d.range(0.3, 0.6)).over(WOOD) },
         Page { name: "rings to the end", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::stripes, on_wood(l), l.trim).size(1.0).gap(*d.pick(&[4.0, 6.0])).over(WOOD) },
-        Page { name: "one good line", weight: 1.2, least: 0, skin: |l, d| Skin::new(skin::line, l.trim, l.accent).size(1.0).gap(0.0).at(d.range(0.3, 0.7)).over(METAL | WOOD) },
+        Page { name: "one good line", weight: 1.2, least: 0, skin: |l, d| Skin::new(seam, l.trim, l.accent).size(1.0).gap(0.0).at(d.range(0.3, 0.7)).over(METAL | WOOD) },
         Page { name: "corners", weight: 1.0, least: 1, skin: |l, d| Skin::new(skin::corners, l.trim, l.trim).size(d.range(2.0, 4.0)).over(METAL) },
         Page { name: "feathers", weight: 0.9, least: 2, skin: |l, _| Skin::new(feathers, l.trim, l.accent).over(METAL) },
         Page { name: "dipped in it", weight: 0.8, least: 1, skin: |l, d| Skin::new(skin::halves, l.trim, l.accent).lean(d.range(-1.0, 1.0)).at(d.range(0.62, 0.78)).over(WOOD | METAL) },
@@ -289,11 +293,11 @@ pub const COAT: Coat = Coat {
 
 /// What the soldiers get.
 pub fn desert_bronze(d: &mut Dice) -> Look {
-    Look { metal: SAND_BRONZE.toned(d.range(0.94, 1.08), 1.0), dark: LAMP_SOOT, trim: FAIENCE.toned(0.95, 0.8), wood: LIMEWASH.stained(0xC8A878, d.range(0.4, 0.6)).weave(Weave::Grain), wrap: LAMP_SOOT.toned(1.2, 1.0).weave(Weave::Wrap), blade: SAND_BRONZE.toned(1.18, 1.0), accent: CARNELIAN, glow: NOON, bare: SUN_GOLD, ..BARE }
+    Look { metal: SAND_BRONZE.toned(d.range(0.94, 1.08), 1.0), dark: LAMP_SOOT, trim: FAIENCE.toned(0.95, 0.8), wood: LIMEWASH.stained(0xC8A878, d.range(0.4, 0.6)).weave(Weave::Grain), wrap: LAMP_SOOT.toned(1.2, 1.0).weave(Weave::Wrap), blade: SAND_BRONZE.toned(1.18, 1.0), accent: CARNELIAN, glow: NOON, bare: SAND_BRONZE, ..BARE }
 }
 /// Gold, on blue. The house's own, and everybody else's idea of it.
 pub fn sun_gold(d: &mut Dice) -> Look {
-    Look { metal: SUN_GOLD, dark: KINGS_EBONY.toned(0.9, 1.0), trim: FAIENCE.toned(1.08, 1.05), wood: NIGHT_STONE.turned(d.range(-6.0, 6.0)), wrap: KINGS_EBONY, blade: SUN_GOLD.toned(1.05, 0.95), accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SUN_GOLD, ..BARE }
+    Look { metal: SUN_GOLD, dark: KINGS_EBONY.toned(0.9, 1.0), trim: FAIENCE.toned(1.08, 1.05), wood: NIGHT_STONE.turned(d.range(-6.0, 6.0)), wrap: KINGS_EBONY, blade: SUN_GOLD.toned(1.05, 0.95), accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SAND_BRONZE, ..BARE }
 }
 pub fn reed_and_clay(d: &mut Dice) -> Look {
     Look { metal: FIRED_CLAY.turned(d.range(-4.0, 6.0)), dark: RIVER_MUD.toned(0.7, 0.8), trim: ALABASTER.toned(0.95, 1.1).sheen(0.1), wood: RIVER_REED.turned(d.range(-6.0, 10.0)), wrap: CORD, blade: SAND_BRONZE.toned(1.15, 0.9), accent: WASH_BLUE, glow: NOON, bare: ALABASTER, ..BARE }
@@ -305,11 +309,11 @@ pub fn blue_glaze(d: &mut Dice) -> Look {
 }
 pub fn ebony_and_gold(d: &mut Dice) -> Look {
     let gem = *d.pick(&[FAIENCE.toned(1.15, 1.1), CARNELIAN.toned(1.15, 1.1), ALABASTER]);
-    Look { metal: KINGS_EBONY.toned(1.35, 0.9), dark: LAMP_SOOT.toned(0.75, 0.8), trim: SUN_GOLD, wood: KINGS_EBONY.toned(0.85, 1.0), wrap: *d.pick(&[LINEN, CARNELIAN.weave(Weave::Wrap).sheen(0.1)]), blade: SUN_GOLD.toned(1.04, 1.0), accent: gem, glow: NOON, bare: SUN_GOLD, ..BARE }
+    Look { metal: KINGS_EBONY.toned(1.35, 0.9), dark: LAMP_SOOT.toned(0.75, 0.8), trim: SUN_GOLD, wood: KINGS_EBONY.toned(0.85, 1.0), wrap: *d.pick(&[LINEN, CARNELIAN.weave(Weave::Wrap).sheen(0.1)]), blade: SUN_GOLD.toned(1.04, 1.0), accent: gem, glow: NOON, bare: SAND_BRONZE, ..BARE }
 }
 /// The sky at night, with gold for whoever is buried under it.
 pub fn blue_stone(d: &mut Dice) -> Look {
-    Look { metal: NIGHT_STONE.turned(d.range(-8.0, 6.0)), dark: LAMP_SOOT, trim: SUN_GOLD, wood: ALABASTER, wrap: NIGHT_STONE.toned(0.7, 0.9).weave(Weave::Wrap), blade: SUN_GOLD.toned(1.05, 1.0), accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SUN_GOLD, ..BARE }
+    Look { metal: NIGHT_STONE.turned(d.range(-8.0, 6.0)), dark: LAMP_SOOT, trim: SUN_GOLD, wood: ALABASTER, wrap: NIGHT_STONE.toned(0.7, 0.9).weave(Weave::Wrap), blade: SUN_GOLD.toned(1.05, 1.0), accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SAND_BRONZE, ..BARE }
 }
 /// White, and gold, and one blue. It is washed every morning.
 pub fn temple_alabaster(d: &mut Dice) -> Look {
@@ -324,20 +328,20 @@ pub fn eclipse(d: &mut Dice) -> Look {
 pub fn striped_headcloth(d: &mut Dice) -> Look {
     let n = *d.pick(&[2.0, 3.0]);
     let cloth = Skin::new(skin::stripes, NIGHT_STONE, NIGHT_STONE).size(n).gap(n).at(d.f()).over(METAL | WOOD);
-    Look { metal: SUN_GOLD, dark: LAMP_SOOT, trim: NIGHT_STONE.toned(1.08, 1.0), wood: SUN_GOLD.toned(0.96, 1.0), wrap: LINEN, blade: PALE_GOLD, accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SUN_GOLD, skin: [cloth, Skin::none()], ..BARE }
+    Look { metal: SUN_GOLD, dark: LAMP_SOOT, trim: NIGHT_STONE.toned(1.08, 1.0), wood: SUN_GOLD.toned(0.96, 1.0), wrap: LINEN, blade: PALE_GOLD, accent: CARNELIAN.toned(1.1, 1.1), glow: NOON, bare: SAND_BRONZE, skin: [cloth, Skin::none()], ..BARE }
 }
 /// A box for somebody's sandals, painted so that he finds them again.
 pub fn painted_coffer(d: &mut Dice) -> Look {
     let cream = ALABASTER.stained(0xE8C888, 0.4).sheen(0.2);
-    let (red, green) = (CARNELIAN.sheen(0.2), FAIENCE.turned(d.range(24.0, 44.0)).toned(0.95, 1.0).sheen(0.2));
-    let rows = Skin::new(coffer, red, green).over(METAL | WOOD);
-    Look { metal: cream, dark: NIGHT_STONE.toned(0.7, 0.8), trim: red, wood: cream.toned(0.82, 1.1), wrap: LEATHER.toned(0.8, 0.9), blade: SAND_BRONZE.toned(1.2, 1.0), accent: green, glow: NOON, bare: cream, skin: [rows, Skin::none()], ..BARE }
+    let (red, blue) = (CARNELIAN.sheen(0.2), NIGHT_STONE.turned(d.range(-14.0, 6.0)).toned(1.1, 0.95).sheen(0.2));
+    let rows = Skin::new(coffer, red, blue).over(METAL | WOOD);
+    Look { metal: cream, dark: NIGHT_STONE.toned(0.7, 0.8), trim: red, wood: cream.toned(0.82, 1.1), wrap: LEATHER.toned(0.8, 0.9), blade: SAND_BRONZE.toned(1.2, 1.0), accent: blue, glow: NOON, bare: cream, skin: [rows, Skin::none()], ..BARE }
 }
 /// Still water, and what opens on it in the morning.
 pub fn lotus_pool(d: &mut Dice) -> Look {
     let pool = FAIENCE.turned(d.range(-24.0, -4.0)).toned(0.98, 1.0);
-    let open = Skin::new(skin::strewn, *d.pick(&[LOTUS_PINK, ALABASTER.toned(1.04, 0.6)]), SUN_GOLD.toned(1.05, 1.0)).rows(POND).size(3.0).gap(3.0).at(0.75).over(METAL | WOOD);
-    Look { metal: pool, dark: WING_CASE.toned(0.6, 0.8).sheen(0.3), trim: LOTUS_PINK, wood: WING_CASE.toned(1.05, 0.8).fleck((0, 0.0)).sheen(0.3), wrap: LINEN, blade: ALABASTER, accent: SUN_GOLD, glow: NOON, bare: ALABASTER, skin: [open, Skin::none()], ..BARE }
+    let open = Skin::new(skin::strewn, *d.pick(&[LOTUS_PINK, ALABASTER.toned(1.04, 0.6)]), PALE_GOLD).rows(POND).size(3.0).gap(3.0).at(0.75).over(METAL | WOOD);
+    Look { metal: pool, dark: WING_CASE.toned(0.6, 0.8).sheen(0.3), trim: LOTUS_PINK, wood: WING_CASE.toned(1.05, 0.8).fleck((0, 0.0)).sheen(0.3), wrap: WING_CASE.toned(0.8, 0.8).fleck((0, 0.0)).sheen(0.1).weave(Weave::Wrap), blade: ALABASTER, accent: ALABASTER.toned(1.04, 0.6), glow: NOON, bare: ALABASTER, skin: [open, Skin::none()], ..BARE }
 }
 /// It was black when he went in. Three days, he says; the side that was turned to it says four.
 pub fn sandstorm(d: &mut Dice) -> Look {
@@ -348,13 +352,13 @@ pub fn sandstorm(d: &mut Dice) -> Look {
 /// Green, unless one tilts it.
 pub fn scarab(d: &mut Dice) -> Look {
     let case = WING_CASE.turned(d.range(-10.0, 24.0));
-    let seam = Skin::new(skin::line, SUN_GOLD, SUN_GOLD).size(1.0).gap(0.0).at(0.5).over(METAL);
-    Look { metal: case, dark: LAMP_SOOT, trim: SUN_GOLD, wood: LAMP_SOOT.toned(1.1, 1.0), wrap: case.toned(0.75, 0.9).weave(Weave::Scale), blade: SUN_GOLD.toned(1.05, 1.0), accent: NIGHT_STONE.toned(1.3, 1.2), glow: NOON, bare: SUN_GOLD, skin: [seam, Skin::none()], ..BARE }
+    let back = Skin::new(seam, SUN_GOLD, SUN_GOLD).size(1.0).gap(0.0).at(0.5).over(METAL);
+    Look { metal: case, dark: LAMP_SOOT, trim: SUN_GOLD, wood: LAMP_SOOT.toned(1.1, 1.0), wrap: case.toned(0.75, 0.9).weave(Weave::Scale), blade: SUN_GOLD.toned(1.05, 1.0), accent: NIGHT_STONE.toned(1.3, 1.2), glow: NOON, bare: SAND_BRONZE, skin: [back, Skin::none()], ..BARE }
 }
 /// Nobody else may have it. There is a man who goes round and looks.
 pub fn the_kings_red(d: &mut Dice) -> Look {
     let red = CARNELIAN.turned(d.range(-6.0, 4.0)).toned(1.05, 1.1).weave(Weave::Glass);
-    Look { metal: red, dark: LAMP_SOOT, trim: SUN_GOLD, wood: KINGS_EBONY, wrap: LINEN, blade: SUN_GOLD.toned(1.05, 1.0), accent: ALABASTER, glow: NOON, bare: SUN_GOLD, ..BARE }
+    Look { metal: red, dark: LAMP_SOOT, trim: SUN_GOLD, wood: KINGS_EBONY, wrap: LINEN, blade: SUN_GOLD.toned(1.05, 1.0), accent: ALABASTER, glow: NOON, bare: SAND_BRONZE, ..BARE }
 }
 /// Written on all over. It is a list of what is owed.
 pub fn papyrus_and_ink(d: &mut Dice) -> Look {
@@ -407,5 +411,5 @@ pub fn silver_under_protest(d: &mut Dice) -> Look {
 /// Up to there the river came. It was a good year.
 pub fn a_good_year(d: &mut Dice) -> Look {
     let mud = Skin::new(skin::dip, RIVER_MUD, WING_CASE.toned(1.1, 0.8).sheen(0.1)).at(d.range(0.42, 0.62)).over(METAL | WOOD | TRIM);
-    Look { metal: FIRED_CLAY.stained(0xE0B080, 0.45), dark: RIVER_MUD.toned(0.6, 0.8), trim: PAPYRUS, wood: PAPYRUS.toned(0.9, 1.0).weave(Weave::Grain), wrap: LINEN.toned(0.8, 1.1), blade: SAND_BRONZE.toned(1.15, 0.9), accent: WING_CASE.toned(1.1, 0.8).sheen(0.2), glow: NOON, bare: FIRED_CLAY, skin: [mud, Skin::none()], ..BARE }
+    Look { metal: FIRED_CLAY.stained(0xE0B080, 0.45), dark: RIVER_MUD.toned(0.6, 0.8), trim: PAPYRUS, wood: PAPYRUS.toned(0.9, 1.0).weave(Weave::Grain), wrap: LINEN.toned(0.8, 1.1), blade: SAND_BRONZE.toned(1.15, 0.9), accent: WING_CASE.toned(1.1, 0.8).sheen(0.6), glow: NOON, bare: FIRED_CLAY, skin: [mud, Skin::none()], ..BARE }
 }

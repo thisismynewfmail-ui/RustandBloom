@@ -2023,7 +2023,7 @@ pub fn temple_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: Vec<String> = (-5..=5i32).map(|v| (0..n).map(|u| {
         let (r, left) = (half(u).round() as i32, n - u);
         let bite = left <= 3 && v.abs() < r - left;
-        if v.abs() >= r || bite { '.' } else if v.abs() == r - 1 && u > n / 5 { '-' } else if v == 0 && u > 2 && left > 6 { 'b' } else { '@' }
+        if v.abs() >= r || bite { '.' } else if v.abs() == r - 1 && u > n / 5 { '-' } else if v == 0 && u > 2 && left > 6 { 'c' } else { '@' }
     }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     let z = s.nose;
@@ -2110,7 +2110,7 @@ pub fn ray_crest(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.port[2] + 2.6;
     let y = s.port[1] - 0.6;
-    let rows: &[&str] = if k.whim[1] < 0.5 { &["-...-...-", ".-..-..-.", "..*.*.*..", "..*cvc*..", ".*@@@@@*."] } else { &["....-....", ".-..*..-.", "..*.*.*..", "-.*c*c*.-", ".*@@@@@*."] };
+    let rows: &[&str] = if k.whim[1] < 0.5 { &["-...-...-", "--..-..--", ".-*.*.*-.", "..*cvc*..", ".*@@@@@*."] } else { &["....-....", ".-..-..-.", ".--.*.--.", "..*cvc*..", ".*@@@@@*."] };
     // (a hair to one side, or its thin parts and the blade's would lie in each other)
     forge(b, [0.2, y + 5.0, z], 0.8, l.metal, rows);
     file(b);
@@ -2553,17 +2553,18 @@ pub fn sunlit_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn written_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.7);
-    // a sign, a sign, a sign, and a line across: it is a list
+    // two signs between two lines, and then a stretch of nothing, for whatever comes next
     const SIGNS: [[&str; 3]; 6] = [["#.", "##", ".#"], ["##", "#.", "##"], [".#", "##", "#."], ["##", "##", "#."], ["#.", "#.", "##"], ["##", ".#", ".#"]];
     let shift = (k.whim[0] * 6.0) as usize;
-    b.bar([0.0, 0.0], 2.7, tail, nose, l.metal).draw(F::Flanks, |t, _| {
+    let ink = if l.metal.apart(&l.dark) > 0.14 { l.dark } else { l.trim };
+    b.bar([0.0, 0.0], 2.7, tail, nose, l.metal.grain(0.2).fleck((0, 0.0)).weave(Weave::Plain)).draw(F::Flanks, |t, _| {
         for u in 1..t.w - 1 {
-            let (n, x) = ((u - 1) as usize / 10, (u - 1) as usize % 10);
+            let (n, x) = ((u - 1) as usize / 17, (u - 1) as usize % 17);
             for v in 0..t.h.min(3) {
-                if x == 9 {
+                if x == 0 || x == 9 {
                     t.put(u, v, l.trim.at(3 - v));
-                } else if x % 3 < 2 && SIGNS[(n * 3 + x / 3 * 5 + shift) % 6][v as usize].as_bytes()[x % 3] == b'#' {
-                    t.put(u, v, l.metal.at(1 - v / 2));
+                } else if (2..8).contains(&x) && x % 4 > 1 && SIGNS[(n * 3 + x / 4 * 5 + shift) % 6][v as usize].as_bytes()[x % 4 - 2] == b'#' {
+                    t.put(u, v, ink.at(3 - v));
                 }
             }
         }
@@ -3088,7 +3089,7 @@ pub fn engine_piston(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn sun_disc(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let rows: &[&str] = if k.whim[2] < 0.5 {
-        &["......-......", ".-....-....-.", "..-.*****.-..", "...*ccccc*...", "..*c@@@@@c*..", "..*c@@@@@c*..", "--*c@@@@@c*--", "..*c@@@@@c*..", "..*c@@@@@c*..", "...*ccccc*...", "..-.*****.-..", ".-....-....-.", "......-......"]
+        &["......-......", ".--...-...--.", "..--*****--..", "...*ccccc*...", "..*c@@@@@c*..", "..*c@@@@@c*..", "--*c@@@@@c*--", "..*c@@@@@c*..", "..*c@@@@@c*..", "...*ccccc*...", "..--*****--..", ".--...-...--.", "......-......"]
     } else {
         &["...-..-..-...", "...-..-..-...", "....*****....", "--.*ccccc*.--", "..*c@@@@@c*..", "..*c@@@@@c*..", "--*c@@@@@c*--", "..*c@@@@@c*..", "..*c@@@@@c*..", "--.*ccccc*.--", "....*****....", "...-..-..-...", "...-..-..-..."]
     };
@@ -3124,10 +3125,8 @@ pub fn falcon_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([1.82, -0.6, c + 0.8], [0.3, 0.8, 1.8], l.trim);
         b.cube([1.82, -1.9, c + 0.1], [0.3, 1.2, 0.8], l.trim);
     });
-    let disc = round(6, |d, _| if d > 1.02 { '.' } else if d > 0.7 { '*' } else { 'v' });
-    let rows: Vec<&str> = disc.iter().map(|r| r.as_str()).collect();
     if k.whim[2] < 0.7 {
-        forge(b, [0.0, 3.6, c - 2.4], 1.2, l.metal, &rows);
+        forge(b, [0.0, 3.6, c - 2.4], 1.2, l.metal, &[".****.", "*vvvv*", "*vvvv*", "*vvvv*", "*vvvv*", ".****."]);
     }
     mace_done(b, s, z - 1.0, c - if k.whim[2] < 0.7 { 8.2 } else { 2.6 }, 5.4);
     s.port = [0.0, 1.8, z + 2.6];
@@ -3706,9 +3705,7 @@ pub fn boat_hook(b: &mut Bench, s: &mut Seat, _: &Spec) {
 pub fn sun_spear(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = socket(b, s, l.metal);
-    let disc = round(7, |d, _| if d > 1.02 { '.' } else if d > 0.62 { '*' } else if d > 0.3 { 'b' } else { 'v' });
-    let rows: Vec<&str> = disc.iter().map(|r| r.as_str()).collect();
-    forge(b, [0.0, 3.5, z + 0.8], 1.1, l.metal, &rows);
+    forge(b, [0.0, 3.5, z + 0.8], 1.1, l.metal, &["..***..", ".*ccc*.", "*cvvvc*", "*cvvvc*", "*cvvvc*", ".*ccc*.", "..***.."]);
     let n = 13 + (k.whim[2] * 3.0) as i32;
     let end = blade(b, z - 5.4, n, 0.8, l.blade, Ground::Fuller, |u| {
         let left = n - u;
