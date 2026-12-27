@@ -3,15 +3,15 @@
 //! that was down there, a room where people sit in the dark and listen. And two that are worth a journey: the
 //! Furnace Cathedral, and the Walker, which people live on.
 
-use super::kit::{birds, outline, v, Work};
+use super::kit::{outline, v, Work};
 use super::own;
 use crate::civ::canvas::*;
 use crate::civ::face::peak;
-use crate::civ::mover::{Motion, Mover};
+use crate::civ::mover::Motion;
 use crate::civ::shell::{Front, Wing};
 use crate::civ::style::*;
 use crate::world::block::*;
-use crate::world::props::{self, p};
+use crate::world::props::p;
 
 own! {
     super::yuki::END, DEEP;
@@ -316,7 +316,7 @@ fn baths(k: &mut Work) {
 fn stamps(k: &mut Work) {
     // eight iron feet, and never all of them off the ground at once. Whoever lives near it wakes up when it stops
     k.sheet(48, 4);
-    let (w, d) = (k.w, k.d);
+    let w = k.w;
     let cx = w / 2;
     let poor = k.o.tier < 2;
     let wall = if poor { k.pick(&[CORRUGATED_RUST, GREY_WOOD, SIDING_PEELING]) } else { k.pick(&[BATTEN_DARK, SPRUCE, RIVETED]) };
@@ -1499,7 +1499,7 @@ fn skull(k: &mut Work) {
     // the ninth level broke into it. It took two years to bring up, and four of them sleep in it still. There was a
     // third eye, over the other two; that one was shut from inside, and has been riveted over from without
     k.sheet(32, 6);
-    let (w, d) = (k.w, k.d);
+    let w = k.w;
     let cx = w / 2;
     let fx = cx as f32;
     let (bone, dark, tooth) = (k.pick(&[BIO_BONE, LIMESTONE, ADOBE_WHITE]), DRIPSTONE, CHALK);
