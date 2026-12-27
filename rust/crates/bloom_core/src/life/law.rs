@@ -57,6 +57,7 @@ pub fn price(m: &Memory) -> f32 {
             Deed::Shot => 22.0,
             Deed::Robbed => 18.0,
             Deed::Wrecked => 9.0,
+            Deed::Menaced => 7.0,
             Deed::Stole => 30.0 * m.feel.abs(),
             Deed::Hit | Deed::Shocked => 10.0,
             Deed::Trespass => 5.0,
@@ -109,7 +110,9 @@ impl Society {
     pub fn wrong(&mut self, act: Deed, by: Id, to: Id, feel: f32, at: [f32; 3], seen: &[Id]) -> usize {
         let now = self.clock.t;
         let place = self.p(if to != 0 { to } else { by }).town;
-        let m = Memory { when: now, act, by, to, place, feel, sure: 1.0, from: 0, note: String::new() };
+        // with what: whoever it was done to has only just found out, and whoever did it knows
+        let with = [to, by].into_iter().filter(|i| *i != 0).flat_map(|i| self.p(i).memory.iter().rev()).find(|m| m.by == by && m.to == to && now - m.when < 1.5 && !m.note.is_empty());
+        let m = Memory { when: now, act, by, to, place, feel, sure: 1.0, from: 0, note: with.map_or(String::new(), |m| m.note.clone()) };
         let mut know: Vec<Id> = seen.iter().copied().filter(|w| *w != by && *w != to && *w > 1 && self.p(*w).alive()).collect();
         for w in &know {
             self.hear(*w, &m, by);
@@ -386,7 +389,9 @@ impl Society {
         let me = w.m.to == id;
         let who = |i: Id| if i == 0 { "Somebody".to_string() } else if self.p(id).tie(i).is_some_and(|t| t.known > 0.05) { self.p(i).name() } else if i == PLAYER { "A stranger".into() } else { format!("A {}", self.p(i).role.title()) };
         let to = if me { "me".to_string() } else if w.m.to == 0 { "somebody".into() } else { self.p(w.m.to).name() };
-        let what = format!("{} {} {to}.", who(w.m.by), w.m.act.verb());
+        // with one of those cattle prods, if that is what they would call it
+        let with = super::say::with_kind(self, id, &w.m.note).and_then(|k| super::say::did(&w.m, &who(w.m.by), &to, &k));
+        let what = format!("{}.{}", with.unwrap_or_else(|| format!("{} {} {to}", who(w.m.by), w.m.act.verb())), if me { super::after::numb(self.p(id)).map_or(String::new(), |l| format!(" I can't feel my {l}.")) } else { String::new() });
         if hot { format!("Come quickly! {what}{at}") } else { format!("I want to report something. {what}{at}") }
     }
 }

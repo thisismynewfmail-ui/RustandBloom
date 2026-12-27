@@ -97,7 +97,7 @@ func _process(dt: float) -> void:
 			p.yaw += r.randf_range(-2.0, 2.0)
 			p.pitch = r.randf_range(-1.2, 0.8)
 		5:
-			_tap(["jump", "crouch", "sprint", "shape", "turn", "view", "drop", "vitals", "minimap"][r.randi_range(0, 8)])
+			_tap(["jump", "crouch", "sprint", "shape", "stow", "turn", "view", "drop", "vitals", "minimap"][r.randi_range(0, 9)])
 		6, 7:
 			_tap(["use", "other", "attack", "alt"][r.randi_range(0, 3)])
 		8:
@@ -218,7 +218,7 @@ func _compare() -> void:
 	var me: Dictionary = game.world.me()
 	if me.is_empty():
 		return
-	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"]] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in capsules": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
+	var now := {"name": me["name"], "coins": "%.2f" % me["coins"], "bag": game.world.slots(null).map(func(s): return [s["id"], s["n"], s.get("look", 0)] if s else null), "wearing": game.world.person(1).get("wear", []).filter(func(q): return q.has("item")).map(func(q): return q["item"]["id"]), "souls": game.world.vitals().get("souls", 0), "in capsules": game.world.canister().size(), "on the chain": game.world.chained(), "switches": game.world.decrees()}
 	if _back != tally.get("came back", 0):
 		_back = tally["came back"]
 		for k in now:

@@ -15,8 +15,12 @@
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |
 | `cast.rs`, `rig.rs` | people on screen |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
+| `blaze.rs` | what weapons throw about: every spark, spent case, puff of smoke and bolt of current, and the marks on walls, in pools of a fixed size. `godot/scripts/blaze_mixes.gd` says what each shot and blow is mixed from, `godot/scripts/blaze.gd` which of them and where |
 | `terrain.rs`, `sky.rs` | the land and what is over it |
+| `racks.rs` | the weapons that stand in racks, lie under glass, or in the black glass of a crater: those that are really there |
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
+| `trigger.rs`, `arms.rs` | the player's finger on a weapon; a weapon in the scene, in anybody's hands |
+| `cards.rs` | weapons on the page: what a card says of one, its picture, what the screen shows of the one in the hand, the weapons of F6 |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what
@@ -79,6 +83,48 @@ pressed: `press` and `under` in `godot/scripts/ui/hud.gd`, explained in [the int
 
 **Code:** `sound.rs` makes them from noise, springs and air; `crew.rs` is the threads. In the simulation push
 `Event::Sound { name, at, loud }`; in a script `game.sound("tick", 0.4)` or `game.ears.at("chain", where, 0.6)`.
+
+What weapons say, and people they are used on, is made in `sound/arms.rs` and played by `godot/scripts/arms_noise.gd`. Names begin with
+`arm.` or `cry.` and go on with small numbers: `arm.shot.1.7.1` is a heavy bullet (1) out of the Cinderlock works (7) through a long
+barrel (1); the head of the file lists them all. Every maker has a metal and a manner of its own (`hand`, `manner`), and a test holds
+that any two of them are further apart than two shots out of the same barrel. Scripts do not deal in names; they say what happens:
+
+| `game.ears.arms.` | When |
+|---|---|
+| `shot(weapon, at, own)` | one goes off: `weapon` is what `brief` says of it. Beyond some 30 m one hears less and less of the edge of it and more of what the houses make of it, and later than one sees it |
+| `burst(how, at, size)` | something goes off where it has landed |
+| `hit(how, block, at, force)`, `flesh(how, at, force)` | it meets a wall, or somebody. A load of shot is one blow, and the plain sound the simulation sends for the same blow is left out |
+| `cry(who, how, force, at)` | it hurts. In the pitch of whoever it is (`throat`); children are startled, shortly, and that is all |
+| `works(name, weapon, at)` | hands at work: the name of a `Cue` |
+| `hum(id, kind, at, level)` | goes on for as long as this is called every frame: `HUMS` has the kinds, `charge` for a shock stick held down. What is in one's own hands, what crackles in somebody else's, and whoever is alight are looked after without it |
+| `whizz(from, to)`, `fall(kind, at)` | one goes past one's head; a case comes down |
+
+Nothing of this is made while somebody waits for it. While a world is being made a thread makes what every fight is made of and what every
+weapon says when it goes off (`commotion`), a second or two of work and some 25 MB; the rest of a weapon is ordered when one like it is first seen (`kit`).
+Until it is there the nearest thing to it is played. A gun has two or three players and no more, however fast it goes.
+
+## What weapons do, made visible
+
+**Code:** `blaze.rs` (what moves and is drawn), `godot/scripts/blaze.gd` (what happens when), `godot/scripts/blaze_mixes.gd` (what it is mixed from),
+`godot/scripts/blaze_harm.gd` with `godot/shaders/harm.gdshader` (what the struck player sees).
+
+The simulation says `fired`, `loosed`, `landed`, `arced`, `burst`, `scar`, `strike`, `worked`; the script makes one or two **mixtures** of each. A mixture is
+a list of ingredients: so many sparks, chips, cases, puffs, flames or lights, how large, how fast, how wide, how long, in the weapon's colour, in
+one of their own or in that of the block. To add one, write it down in `ALL`, and throw it with `_toss(name, where, which way, hue, how hard)`; `_keep`
+goes on throwing it, from a point or from a part of somebody. Whatever is thrown bounces, drifts with the wind, is lit by the lamps where it is and goes
+back to its pool. The pools do not grow: in a crowd the oldest makes room, and however many shoot, it is a dozen draws and a millisecond or two.
+
+* A colour above one shines. Nothing here is soft or round: cubes, and flat plates with a picture on them of squares.
+* What hangs on somebody (flames, frost, arrows, current) follows their limbs: `Cast::limbs` and `Cast::bone`.
+* Bodies are tinted by `blaze::wash`, through `NpcRig::wash`: a flash for current, soot, frost, sour patches.
+* `Prefs.v["flicker"]` below one half stops everything that goes on and off quickly, on the screen and on bodies. Mind it when you add some.
+
+Look at each of them by itself, and at several moments of it; the same events are made up by hand in `godot/scripts/studio_blaze.gd`:
+
+```bash
+tools/shot.sh out.png 1000x600 -- mode=blaze what=shock t=0.02,0.1,0.4,1.2 cols=2 night=1   # prongs stick chain rain woe struck hits scars
+tools/shot.sh out.png 1000x600 -- mode=blaze what=own class=rifle maker=union t=0.01,0.05    # flashes powder cases fly beam rail blast fight screen
+```
 
 ## Do not
 

@@ -20,6 +20,7 @@ const INK := Color("d4efe8")
 const ASK := {
 	"Calm": "Easy, now", "Apologise": "Apologise", "Threaten": "Threaten", "Pay": "Pay them off", "Name": "Who are you?", "Work": "Your work", "Town": "This place", "News": "Any news?", "Rumour": "Secrets", "Machines": "The machines",
 	"Feelings": "How are you?", "Heal": "Treat me", "Rest": "A bed", "Tithe": "What I owe", "Job": "Work for me?", "Date": "An evening out", "Marry": "Marry me", "Child": "A child?", "Part": "Break it off", "Joke": "A joke", "Bye": "Goodbye",
+	"Stow": "Put it away", "Deal": "Pay it", "Haggle": "Offer less", "PartWith": "Would you sell it?", "Best": "Your best one", "Carry": "Their weapon", "Show": "What is this?", "Advice": "About weapons", "Mark": "What happened?", "Sit": "Stay with them",
 }
 ## The keys, line by line as they stand together: name, word, picture (`world/emblem.rs`, or a flat
 ## one of `glyph.rs` where nothing painted fits), hostile or not, which line it belongs to, and what
@@ -360,7 +361,7 @@ func _chips() -> Array:
 			var s: String = ASK[c[i]["ask"]]
 			if c[i]["odds"] >= 0.0:
 				s += "  %d%%" % int(c[i]["odds"] * 100)
-			v.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay"]})
+			v.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay", "Stow"]})
 	return v
 
 
@@ -487,6 +488,9 @@ func _answered(d: Dictionary) -> void:
 		game.hud.toast(talk["say"], "word", "toolbox")
 	if talk.has("paid"):
 		game.hud.toast("%.0f coins change hands." % talk["paid"], "word", "coin")
+	if talk.has("stow"):
+		# what frightened them goes back to where it hangs
+		game.player.put_away(talk["stow"])
 	_look()
 
 
@@ -599,7 +603,14 @@ func _note(r: Rect2) -> void:
 	var k: Array = Notes.KINDS[kind]
 	r = UI.snap(r)
 	Notes.strip(self, r, k[1], k[2], k[3])
-	UI.emblem(self, Vector2(r.position.x + 15.5, r.get_center().y), icon, 18.0)
+	var it = asks[0].get("item") if asks.size() > 0 else null
+	if it is Dictionary and it.has("id"):
+		# what is being talked about, and all there is to know of it for whoever points at it
+		UI.stack(self, UI.snap(Rect2(r.position + Vector2(3, 1), Vector2(27, 29))), it, world)
+		if Rect2(r.position, Vector2(room + 37.0, r.size.y)).has_point(mouse):
+			_card = [it, ""]
+	else:
+		UI.emblem(self, Vector2(r.position.x + 15.5, r.get_center().y), icon, 18.0)
 	UI.saying(self, r.position.x + 37.0, r.get_center().y, s, 15 if UI.width(s, 15) <= room else 13, 14.0, room, k[4])
 	if asks.size() > 0:
 		_press("yes", Rect2(r.end.x - 168, r.position.y + 3, 78, 25), "AGREE", "", _settle.bind(asks[0]["id"], true), "akey")

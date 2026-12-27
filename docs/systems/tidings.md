@@ -32,12 +32,14 @@ A line stays nine seconds. Said again while it is there, it is not written twice
 * **News.** `hear_news` looks at what `Society` has found `notable` in the town the player is in, and tells one thing at a
   time: not what is older than three hours of the world, not what the player had a part in, and nothing that happened
   before they came.
-* **Blows.** `say_blow` puts into words what the player does and what is done to them. What others do to one another they
-  can see.
+* **Blows.** `say_blow` puts into words what the player does and what is done to them, and has some for every kind of harm there
+  is, in both directions. What others do to one another they can see. One shot is one line, however many pellets there were
+  in it and whoever else stood in the way; what comes in a stream, a flame or a machine gun, is told when it begins and then
+  every few seconds (`tells`); and what goes on burning by itself is nobody's blow.
 * **Omens.** `forebode`, when a raid has really set out for where the player is, and only under the open sky.
 * **Names.** `called` is how the player would call somebody: by name if either knows the other a little, otherwise by what
   they are ("the baker"). Use it in every line about a person.
-* **What somebody is about.** `about` says it in two or three words, and `faces` lists everybody near enough to be told
+* **What somebody is about.** `Stage::doing` says it in two or three words, and `faces` lists everybody near enough to be told
   apart: name, doing, health, whether they are after the player. The bridge leaves out whoever is behind a wall. Names
   over heads and the dots on the small map come from this.
 
@@ -62,8 +64,8 @@ the newspaper. A `Deed` that weighs enough gets there by itself ([memory of even
    behind it at the left and at the right, its letters.
 3. One of them in the list for `log=1` in `_photograph` in `godot/scripts/game.gd`, and look at it beside the others.
 
-**Something somebody can be seen doing.** An arm in `about`: what has hold of them first (`React`), then what they have in
-mind (`doing`). Three words at most: it stands under a name in the street.
+**Something somebody can be seen doing.** An arm in `Stage::doing`: what has hold of them first (`React`), then what they have
+in mind (`doing` in `life/society.rs`). Three words at most: it stands under a name in the street.
 
 ## Do not
 
@@ -73,5 +75,5 @@ mind (`doing`). Three words at most: it stands under a name in the street.
 
 ## Tests
 
-`cargo test -p bloom_core life::tidings`: news is told once and in turn; a blow can be told; a face has a name once one
-knows it.
+`cargo test -p bloom_core life::tidings`: news is told once and in turn; a blow can be told, with every kind of harm, and one
+shot is one line; a face has a name once one knows it.

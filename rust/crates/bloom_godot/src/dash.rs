@@ -161,6 +161,8 @@ impl BloomWorld {
                 What::Wear => d.set("wear", true),
                 What::Use(Tool::Map) => d.set("map", true),
                 What::Use(Tool::Phone) => d.set("phone", true),
+                // (whatever anybody has written on its ticket)
+                What::Weapon(_) if i != slot => d.set("hand", st.shift((Box_::Me, i), (Box_::Me, slot), s.n)),
                 _ => match &s.text {
                     Some(t) => {
                         d.set("book", s.name().as_str());

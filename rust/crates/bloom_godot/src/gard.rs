@@ -54,6 +54,12 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Toll => "ring the bell".into(),
         Step::Vain { .. } => "tries a door that will not open".into(),
         Step::Fetch { item: i, .. } => format!("see whether the {} is still there", item::def(*i).name),
+        Step::Arm { .. } => "pick up the weapon that is lying there".into(),
+        Step::Strip { who: w } => format!("see what {} had on them", who(w)),
+        Step::Admire { .. } => "turn over what they have in their hands".into(),
+        Step::Haggle { .. } => "see what there is in the way of weapons".into(),
+        Step::Try { piece, theirs, .. } => if *theirs { format!("turn over the {}, which is theirs now", piece.class.name()) } else { format!("part with the {}", piece.class.name()) },
+        Step::Goad { .. } => "get behind one of the animals with a stick".into(),
         Step::Rescue { who: w } => format!("get {} out of there", who(w)),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
@@ -503,11 +509,7 @@ impl BloomWorld {
                 st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos: [at.x, at.y, at.z], yaw: turn, culture: culture as u8, tier: tier as u8, seed, fill: 1.0, owner: 0 })
             }
             None => {
-                let mut s = Stack::new(id, 1);
-                if let What::Weapon(a) = s.def().kind {
-                    s.data = a.load as u32;
-                }
-                st.drop_at(s, conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
+                st.drop_at(Stack::new(id, 1), conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
                 true
             }
         })
@@ -539,11 +541,11 @@ impl BloomWorld {
     fn untie(&self, rope: i64) {
         self.stage(|st| st.untie(rope as u32));
     }
+    /// Every rope there is; nothing at all when the simulation is in the middle of something.
     #[func]
-    fn ropes(&self) -> VarArray {
-        let Some(sim) = &self.sim else { return VarArray::new() };
-        let Some(st) = sim.stage.try_lock() else { return VarArray::new() };
-        st.ropes
+    fn ropes(&self) -> Variant {
+        let Some(st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return Variant::nil() };
+        let v: VarArray = st.ropes
             .iter()
             .map(|r| {
                 let pts: PackedVector3Array = r.pts.iter().map(|p| conv::v3(*p)).collect::<Vec<_>>().into();
@@ -551,7 +553,8 @@ impl BloomWorld {
                 let tails: PackedVector3Array = r.tails(&st).into_iter().flatten().map(conv::v3).collect::<Vec<_>>().into();
                 vdict! { "id" => r.id as i64, "pts" => &pts, "tails" => &tails, "chain" => r.chain, "len" => r.len, "strain" => r.strain, "who" => who }.to_variant()
             })
-            .collect()
+            .collect();
+        v.to_variant()
     }
     /// What is at a spot, by its name.
     #[func]
@@ -648,6 +651,11 @@ impl BloomWorld {
         d.set("plan", &plan);
         let eyes = p.body.eyes();
         d.set("eyes", Vector2::new(eyes[1], eyes[0]));
+        if let Some(f) = a.wield.facts() {
+            let w = &a.wield;
+            let what = format!("{:?}", w.what).split('(').next().unwrap_or("").to_lowercase();
+            d.set("arm", format!("{}, {what}{}{}, knows it {:.0}%", f.name, if f.load > 0 { format!(", {} of {} in it", w.load, f.load) } else { String::new() }, if w.jammed { ", stuck" } else { "" }, p.know(&f) * 100.0).as_str());
+        }
         // ---- where they take themselves to be
         d.set("room", a.scene.room as i64);
         d.set("free", a.scene.free);

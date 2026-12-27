@@ -37,6 +37,8 @@ pub struct FaceLook {
     pub lipstick: Option<Rgb>,
     pub stubble: f32,
     pub mole: Option<(i32, i32)>,
+    /// wounds and scars on the front of the head
+    pub marks: Vec<super::build::Mark>,
     pub seed: u64,
 }
 
@@ -197,6 +199,10 @@ pub fn paint(look: &FaceLook, st: &FaceState) -> Canvas {
         }
     }
     cheeks(&mut c, look, st);
+    // (under the eyes and the mouth, not over them)
+    for m in &look.marks {
+        super::build::on_face(&mut c, m);
+    }
 
     // a whisper of a nose
     let na = 0.30 + 0.16 * look.nose.clamp(-1.0, 2.0) + if look.male { 0.12 } else { 0.0 };

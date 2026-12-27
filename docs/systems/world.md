@@ -48,7 +48,8 @@ part of their picture on every block, so a hillside does not repeat.
 A `Wonder` has a kind (`Sight`), a place, a reach, a seed and a name. `Map::sights` finds the ones that touch a rectangle,
 `Map::sight_at` says whether a spot belongs to one: nothing is planted, laid or built there. `stamp` sets the part that
 falls in a column; `outline` is the same thing in a few boxes for the horizon. A `Cavern` is a hall under the ground with
-a passage that can be walked, and a test walks it.
+a passage that can be walked, and a test walks it. What stands in one that can be opened (the black glass in a crater, a
+box in a carcass) `Wonder::holders` says, and what is in it `Society::out_there` in `life/armoury.rs`.
 
 ## Under the ground
 

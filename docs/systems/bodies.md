@@ -14,7 +14,12 @@ that, age, fat and muscle into cross-sections for every part. `build::build` lof
 face, grows the hair and cuts the clothes to fit. It runs on a worker thread and is made again whenever `look_key`
 changes.
 
-Skin, shirt and coat share one layout on the atlas, so a wound lands on all of them in the same place.
+Skin, shirt and coat share one layout on the atlas, so a wound lands on all of them in the same place. On the skin it is painted
+by `mark` in `body/build.rs` (on the front of the head by `on_face`), from fresh to healed; a scar is as large as the wound was
+(`Wound::worst`) and lies where the wound lay. What it went through on the way in keeps a hole of its own (`Garment::torn`): it is
+there when somebody else wears the coat, and a new coat has none. Look at them with
+`tools/shot.sh out.png 1600x700 -- mode=marks how=shock,gun`: on the day, a week later and healed; `bare=1` for the skin under the clothes. What
+the body does about a blow is in [animation](animation.md#being-struck).
 
 Everybody has an under-layer, `InnerTop` and `InnerBottom`. No slot, tool, skin or command takes it off, and those under
 eighteen have a body plan of their own.

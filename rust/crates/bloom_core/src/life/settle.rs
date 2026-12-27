@@ -191,9 +191,14 @@ impl Society {
         free.iter().for_each(|f| *by.entry(f.lot).or_insert(0) += 1);
         free.sort_by_key(|f| { let n = by[&f.lot]; (n < who.len(), arch::kin(t.lots[f.lot as usize].order.arch) == CAMP, n, f.lot, f.spot) });
         let now = self.clock.t;
+        let armoury = self.armouries(from as usize).first().copied();
         for (k, id) in who.iter().copied().enumerate() {
             self.drop_errand(id);
             self.leave_post(id);
+            if self.p(id).lore.lent.is_some() {
+                // (the watch counts them before anybody goes)
+                self.hand_back(id, armoury);
+            }
             self.towns[from as usize].folk.retain(|x| *x != id);
             self.towns[to as usize].folk.push(id);
             let bed = free.get(k).copied();

@@ -21,6 +21,7 @@ is what one reads. Light on the glass means something:
 | pale blue (`ICE`) | what is under the pointer; slow facts, such as how well something is known |
 | blue-green (`CYAN`) | what people say |
 | rose (`ROSE`) | fondness, and whoever is being looked at |
+| grey, white, green, blue, violet, orange | how good a weapon is, from makeshift to storied, and nothing else: `GRADE_HUE` in `bloom_arms/src/piece.rs`, sent along as `tone` |
 
 No picture files. Every plate, frame and icon is worked out in Rust for exactly the size it will be seen at, once, and
 kept. `UI.tune` finds out how many pixels of the screen go to one unit of the page (`UI.k`) and throws the old ones away
@@ -58,7 +59,8 @@ The layout is a decision of the game's owner, down to the unit. Change how a thi
   lying down does not move it. The bag shows the same double.
 * **What gets corners** is decided in one place, `framed`: people, animals, furniture, loose things, and blocks that can
   be used. Nothing else goes round those; a plain block gets a thin black box instead (`_mark` in
-  `godot/scripts/player.gd`). `Stage::extent` in `life/hands.rs` says how large a thing is.
+  `godot/scripts/player.gd`). `Stage::extent` in `life/hands.rs` says how large a thing is, and `corners` where the ends of
+  something long are that lies askew.
 * **What can be switched off:** names, bubbles, what is said written out, the window over the console, the small map, the
   crosshair. Settings, *Play*; they are `names`, `bubbles`, `subtitles`, `vitals`, `minimap` and `crosshair` in
   `godot/scripts/prefs.gd`.
@@ -131,6 +133,29 @@ Two sorts, in one language: outlines, strokes, boxes and rings, one line of text
 `UI.badge` takes the painted one by a name if there is one, and the milled one if not. A name nobody has drawn shows as a
 cross, and the engine's log says which. Pictures of *things* are neither: they are taken of the thing's own shape, by
 `icon` in `world/things.rs`.
+
+## Weapons
+
+Whatever a screen shows comes to it as a dictionary from `stack_dict` in `bloom_godot/src/play.rs`. A weapon's has a `tone`
+and a `look`: the number by which its card and its pictures are asked for. So a weapon is shown the same way wherever it
+turns up, and a new screen has to do nothing for it but draw slots with `UI.stack` and set `_card` for whatever is under the
+pointer.
+
+**The card** (`godot/scripts/ui/arms_card.gd`). `ArmsCard.card` draws it and says how tall it is; `ArmsCard.tip` puts it
+beside the pointer. Given another weapon it holds the one against the other: a mark on every bar, green where this one is
+better and red where it is worse. Pictures are drawn on a thread (`bloom_godot/src/cards.rs`) and take a moment. Until one is there
+`BloomWorld::arm_picture` has nothing to give, and the flat pictogram for that sort of weapon stands in its place; whatever
+is painted only when it changes has `ArmsCard.stamp` in its list, and is painted again when the picture is dry. What one makes
+of a weapon (`mind` on the card) is worked out by `Person::know`: it changes while one learns.
+
+**The one in the hand** (`godot/scripts/ui/arms_hud.gd`). The screen in the right console says what is in it, how much there is
+to put in it, how hot it is and how far it is wound up. The crosshair goes by its kind (`reticle`) and is as wide as its shots may stray;
+round it heat climbs on the left and a charge on the right, and a sign says when it has stuck. Taken up, it says over the belt what
+it is called and whose work it is, and the first two times what the keys do with it. One that lies there shows its card beside it. Names, corners
+and keys are out of the way while a weapon is raised. All of it is hung among the page's own pieces by `Hud`, and asked for from there.
+
+**The rest:** what somebody could work and what was done to them, `godot/scripts/ui/arms_page.gd`; the overseer's tool,
+`godot/scripts/ui/arms_bench.gd`; what one sees through a glass, `godot/scripts/ui/eyeglass.gd`.
 
 ## Windows
 

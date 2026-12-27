@@ -21,8 +21,8 @@ who is near. The ten needs and the body are the same as anybody's, and so is wha
   after itself. Outside that it drifts from its 36.8, over hours and not minutes, and below 34 the mind begins to go.
 * **Rest.** Sitting and lying down give comfort, standing about does not, and freezing takes it away.
 * **Water.** Standing in a river does for a bath. Wells and fountains never run dry.
-* **Fear.** `threat` adds up who is after one, the dark when one is alone in it, a price on one's head in the town one is
-  in, and bad wounds. Safety falls to what is left at once and comes back slowly.
+* **Fear.** `threat` adds up who is after one, a weapon held on one, the dark when one is alone in it, a price on one's head in
+  the town one is in, and bad wounds. Safety falls to what is left at once and comes back slowly.
 * **Company.** Each answer one gets in a conversation counts (`jot` in `life/face.rs`).
 * **Fevers.** Once an hour chance has its say (`ail`): what somebody close by has, or a chill if one is cold. It goes in a
   day or so if one eats, drinks, sleeps and keeps warm, and hangs about if one does not.
@@ -52,4 +52,5 @@ In creative mode and in one's own God Mode none of this happens.
 ## Tests
 
 `cargo test -p bloom_core life::keep`: clothes, fires, roofs and rivers; a night mends, and nobody sleeps through bleeding
-to death; a chair, a river and the dark; work is paid once an hour; hours behind bars; fevers come and go.
+to death; a chair, a river and the dark; somebody with a pistol, and where it points; work is paid once an hour; hours behind
+bars; fevers come and go.

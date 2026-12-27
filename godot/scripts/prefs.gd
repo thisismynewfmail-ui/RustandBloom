@@ -9,8 +9,8 @@ const PATH := "user://prefs.json"
 const COMMANDS := [
 	["forward", "Walk forward", "W", "Up"], ["back", "Walk back", "S", "Down"], ["left", "Step left", "A", "Left"], ["right", "Step right", "D", "Right"],
 	["jump", "Jump", "Space", ""], ["sprint", "Run", "Shift", ""], ["crouch", "Crouch and crawl", "Ctrl", "C"],
-	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig, fire", "mouse1", ""], ["alt", "Place, eat, aim", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
-	["drop", "Drop what is held", "Q", ""], ["shape", "Reload, or change block shape", "R", ""], ["turn", "Turn what is being placed", "T", ""],
+	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig; fire or swing a weapon", "mouse1", ""], ["alt", "Place, eat; aim a weapon, or ward off", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
+	["drop", "Drop what is held", "Q", ""], ["shape", "Load a weapon (held: look it over); block shape", "R", ""], ["stow", "Put a weapon away, or take it out again", "X", ""], ["turn", "Turn what is being placed", "T", ""],
 	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
 	["vitals", "What the body wants: show or hide", "V", ""], ["minimap", "Small map: show or hide", "B", ""], ["pointer", "Free the pointer while held", "Alt", ""], ["help", "What everything is, and every key", "F1", ""], ["say", "Say something aloud", "Y", ""],
@@ -27,6 +27,7 @@ const SHARED := [["vitals", "chase"], ["people", "capsule"]]
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
 	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "names": true, "crosshair": true, "vitals": true, "minimap": true,
+	"flicker": 1.0,  # how much there may be of flashes, and of whatever jumps about on the picture
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
 	"llm_on": false, "llm_all": false, "llm_url": "http://10.0.0.125:5080/v1", "llm_model": "", "llm_key": "", "llm_context": 8192, "llm_temp": 0.8, "llm_top_p": 0.95,
 	"llm_top_k": 40, "llm_min_p": 0.05, "llm_repeat": 1.05, "llm_think": 0, "llm_max": 400, "llm_abreast": 2,

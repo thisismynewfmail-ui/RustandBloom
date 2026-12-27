@@ -149,13 +149,16 @@ pub fn labour(role: Role, bench: block::Id, skill: f32, hours: f32, season: f32,
     }
     // a craftsman makes whatever is wanted most out of what can be had
     let mut time = hours * 60.0 * deft;
+    let mut arms = f.stock.iter().filter(|s| s.piece.is_some()).count();
     let lack = |f: &Firm, i: u16, n: u16| n - f.stock.count(i).min(n as u32) as u16;
     while time > 0.0 {
         let mut best: Option<(f32, f32, &Recipe)> = None;
         for q in item::made_at(bench) {
             let out = item::def(q.make.0);
-            let cap = if out.stack > 1 { out.stack as u32 } else { 4 };
-            if f.stock.count(q.make.0) >= cap {
+            // (one sword on the wall is an advertisement. Four are a worry)
+            let arm = super::armoury::is_arm(q.make.0);
+            let cap = if out.stack > 1 { out.stack as u32 } else if arm { 1 } else { 4 };
+            if f.stock.count(q.make.0) >= cap || arm && arms >= 6 {
                 continue;
             }
             // what must be bought in, and whether anyone has it
@@ -193,6 +196,7 @@ pub fn labour(role: Role, bench: block::Id, skill: f32, hours: f32, season: f32,
             f.stock.take(*i, n - k);
         }
         f.stock.give(q.make.0, q.make.1);
+        arms += super::armoury::is_arm(q.make.0) as usize;
         worth += item::def(q.make.0).value * q.make.1 as f32;
         last = q.make.0;
         time -= q.secs * 5.0;

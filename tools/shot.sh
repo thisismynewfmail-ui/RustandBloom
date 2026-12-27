@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Render a scene off-screen and save a PNG. Works on machines with no GPU.
 #   tools/shot.sh out.png [width height] -- mode=turn ...
+# SHOT_FPS=20 lets every picture be a twentieth of a second of its own time, however long it takes to draw.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$1"; shift
@@ -17,4 +18,4 @@ done
 [[ -n "${BLOOM_DEBUG:-}" ]] && cp -u "$root/rust/target/debug/libbloom_godot.so" "$root/godot/bin/"
 export LP_NUM_THREADS="${LP_NUM_THREADS:-4}"
 exec timeout "${SHOT_TIMEOUT:-150}" xvfb-run -a -s "-screen 0 ${w}x${h}x24" \
-  godot --path "$root/godot" --rendering-driver vulkan --audio-driver Dummy --resolution "${w}x${h}" "$scene" -- "out=$out" "$@"
+  godot --path "$root/godot" --rendering-driver vulkan --audio-driver Dummy ${SHOT_FPS:+--fixed-fps "$SHOT_FPS"} --resolution "${w}x${h}" "$scene" -- "out=$out" "$@"

@@ -1,8 +1,9 @@
 # Items, hands and crafting
 
 **Code:** `life/item.rs` (what there is, recipes, bags), `life/hands.rs` (what the player's hands do), `world/things.rs`
-(shapes and pictures); the bridge, `bloom_godot/src/play.rs` and `bloom_godot/src/dash.rs`; the keys,
-`godot/scripts/player.gd`; the bag, `godot/scripts/ui/bag.gd`; the belt, `godot/scripts/ui/hud.gd` (`_belts`).
+(shapes and pictures), `world/rounds.rs` (the shapes of what weapons are fed with, and of what that is made of); the bridge,
+`bloom_godot/src/play.rs` and `bloom_godot/src/dash.rs`; the keys, `godot/scripts/player.gd`; the bag,
+`godot/scripts/ui/bag.gd`; the belt, `godot/scripts/ui/hud.gd` (`_belts`).
 **Seen in the game:** Tab; the belt and the screen at its right.
 
 ## Numbers
@@ -24,6 +25,13 @@ use what is in the hand on what is under the crosshair. What furniture and goods
 Whatever can be used is shown with corners of light round it, and its first two verbs on the strip under the compass, with
 their keys (`_aimed` in `godot/scripts/ui/hud.gd`). What belongs to somebody says so there, and `Take` is called `Steal`.
 
+## Lying about
+
+What is dropped is a `Thing`: it falls, comes to rest, and is swept up by whoever walks over it. A weapon is not. It lies on
+its flattest side at its full length (`Thing::lies`: the crosshair, the corners round it and the picture of it all go by
+that), and stays there until somebody bends down for it. Litter is gone after half an hour, a plain weapon after an hour and
+a half; a fine one lies there until somebody wants it.
+
 ## The bag
 
 Thirty-six places (`BAG`), of which the first nine are the belt (`BELT`). In the window:
@@ -34,11 +42,18 @@ Thirty-six places (`BAG`), of which the first nine are the belt (`BELT`). In the
 | the right button | half of it |
 | twice | the obvious thing (`use_from`): eat, treat oneself, put on, read, open the map; or take it in the hand |
 | outside the window | it is thrown out |
-| SORT | `Bag::tidy`: what one reaches for first, like with like, half-empty stacks poured together. The belt is left as it is |
+| SORT | `Bag::tidy`: what one reaches for first, like with like, half-empty stacks poured together. A weapon stays the one it is, with what is in it. The belt is left as it is |
 
 What can be made by hand is found by laying things in the four squares (`Stage::lap`) or in the list beside them
 (`recipes`); at a bench the same window shows what that bench makes. `stack_dict` in `bloom_godot/src/play.rs` is all a
-script ever learns about a thing: name, number, grade, weight, what is in a gun and how much would go in.
+script ever learns about a thing: name, number, grade, weight, what is in a gun and how much would go in; and which weapon it
+is, by a number that everything else about it is asked by (`tell` in `bloom_godot/src/cards.rs`).
+
+## Making and mending
+
+A bench offers what is in `RECIPES`. Weapons that come off one are pieces of their own (`smithed`), better with skill and with
+the bench. What has been used and is worn can be oiled in one's lap or put right at a bench (`mends`), and brass that has
+been fired once can be filled again.
 
 ## Adding to it
 
@@ -56,6 +71,7 @@ script ever learns about a thing: name, number, grade, weight, what is in a gun 
 
 ## Tests
 
-`cargo test -p bloom_core life::item`. `life/hands.rs` has no tests of its own: the collar is tested in `life::leash`, a
-bench in a room of one's own in `life::rooms`, an errand from the board in `life::board`. The rest is only tried by the
-clumsy player of [the tests](../TESTING.md), who presses everything.
+`cargo test -p bloom_core -- life::item life::hands`: a bag can be put in order; a weapon lies where it fell and is not
+litter, is made and mended, and goes into somebody's hands. The collar is tested in `life::leash`, a bench in a room of
+one's own in `life::rooms`, an errand from the board in `life::board`. The rest is only tried by the clumsy player of
+[the tests](../TESTING.md), who presses everything.

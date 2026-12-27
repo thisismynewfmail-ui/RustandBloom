@@ -158,6 +158,10 @@ impl Stage {
         if self.herd.iter().any(|b| b.alive() && b.urge == Urge::Hunt(PLAYER)) {
             t += 0.75;
         }
+        // a weapon held on one, whoever it is and whatever they mean by it
+        if self.shades.iter().any(|s| s.id != PLAYER && s.arm.is_some_and(|g| (g.piece.class.flies() || (s.pos - c).length() < 4.0) && (g.at(s.eye, self.you.eye) || g.at(s.eye, c + Vec3::Y)))) {
+            t += 0.6;
+        }
         // alone, in the dark
         let friend = |a: &super::live::Live| (a.pos - c).length() < 14.0 && self.soc.p(a.id).tie(PLAYER).is_some_and(|t| t.like > 0.15);
         if self.soc.clock.is_night() && self.you.lit < 0.25 && !self.live.iter().flatten().any(|a| friend(a)) {
@@ -486,6 +490,34 @@ mod tests {
         st.soc.p_mut(PLAYER).wanted = 0.0;
         run(&mut st, 12.0);
         assert!(st.me().need.safety < 0.55, "{}", st.me().need.safety);
+    }
+
+    /// Somebody with a pistol: as long as it points at the floor that is their business.
+    #[test]
+    fn a_weapon_held_on_one() {
+        use crate::anim::wield::Do;
+        use crate::life::item::{Class, Piece};
+        use crate::life::live::Live;
+        let mut st = stage();
+        st.soc.clock.t = (st.soc.clock.t / crate::time::DAY).floor() * crate::time::DAY + 12.0 * 60.0;
+        st.soc.p_mut(PLAYER).wanted = 0.0;
+        st.you.eye = st.you.pos + Vec3::Y * 1.6;
+        let c = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let mut a = Live::new(id, st.you.pos + Vec3::X * 7.0, 0.0, 1.7, 3);
+        a.wield.take(Piece::plain(Class::Pistol), 9, 9.0);
+        st.live.push(Some(Box::new(a)));
+        st.at.insert(id, 0);
+        let eye = st.you.eye;
+        let mut threat = |what: Do, at: Vec3| {
+            let a = st.get_mut(id).expect("there");
+            (a.wield.what, a.wield.at) = (what, Some(at));
+            st.glance_for_test();
+            st.threat()
+        };
+        assert_eq!(threat(Do::Ready, eye), 0.0);
+        assert!(threat(Do::Aim, eye) > 0.5);
+        assert_eq!(threat(Do::Aim, eye + Vec3::new(0.0, 0.0, 9.0)), 0.0, "past them, at something else");
     }
 
     #[test]

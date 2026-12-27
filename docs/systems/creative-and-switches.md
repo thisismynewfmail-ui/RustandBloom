@@ -75,6 +75,15 @@ that file).
   (`godot/shaders/person.gdshader`). To the world the roofs are still there: `lid_to` says how far along a line of sight
   one gets below the cut, so that the pointer does not press what cannot be seen.
 
+## The gunsmith's bench (F6, *Weapons*)
+
+`godot/scripts/ui/arms_bench.gd`. A weapon by its sort, its maker, how good it is and what it is loaded with, any of them left
+to chance: `arm_roll` in `bloom_godot/src/cards.rs`. Beside it stands a rack: with no maker chosen, one from everybody who makes
+such a thing; with a maker, one of everything they make; with both, one of every grade. It goes into the bag, onto the ground, or
+into the hands of whoever is chosen: `Stage::press_on` gives it to them as it would to anybody (grown, with a hand and a pocket
+free), and what they make of it is up to them. What they would say to that stands on the card before one does it. *Give* finds
+one by its words, too: "cinderlock rifle".
+
 ## Adding to it
 
 **A new switch**

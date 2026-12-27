@@ -5,7 +5,7 @@ doors, cushions, candles to build with), `world/goods/plain.rs`, `world/goods/wo
 has), `world/goods/purse.rs`, `world/goods/small.rs` (poor, middling and rich), `world/goods/hearth.rs`, `world/goods/crown.rs`,
 `world/goods/metro.rs`, `world/goods/kuro.rs`, `world/goods/grau.rs`, `world/goods/yuki.rs`, `world/goods/deep.rs`,
 `world/goods/salt.rs`, `world/goods/ossu.rs` (one people's own), `world/goods/husk.rs` (the sheds), `world/goods/odd.rs` (what
-nobody remembers buying); who does what with it, `life/handle.rs` (the player), `life/closely.rs` (the words),
+nobody remembers buying), `world/goods/found.rs` (what stands where nobody lives); who does what with it, `life/handle.rs` (the player), `life/closely.rs` (the words),
 `life/pastime.rs` (everybody else); rooms, `civ/rooms.rs` and `ROOMS` in `civ/arch.rs`; what moves, on screen,
 `rust/crates/bloom_godot/src/quick.rs`.
 **To look at them:** `cargo run -p bloom_core --example goods -- sheet.ppm 5 3 fits` draws everything Yukimori's rich would

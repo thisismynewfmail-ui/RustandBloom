@@ -485,6 +485,8 @@ class Talk:
 			game.hud.toast(d["say"], "word", "toolbox")
 		if d.has("paid"):
 			game.hud.toast("%.0f coins change hands." % d["paid"], "word", "coin")
+		if d.has("stow"):
+			game.player.put_away(d["stow"])
 		if d["hostile"] and calm and not d["over"]:
 			game.hud.toast("They mean to hurt you. Talk them round, or get ready.", "harm", "foes")
 		for o: Dictionary in world.offers(who):

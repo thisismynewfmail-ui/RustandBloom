@@ -356,6 +356,9 @@ impl Society {
                 let bench = q.benches.get(k).copied().unwrap_or(q.benches[0]);
                 let mut r = self.rng.fork("hand");
                 market::labour(role, bench.1, skill, 8.0, season, &mut q.firm, &mut self.towns[town as usize].market, &mut r);
+                if super::armoury::makes_arms(bench.1) {
+                    super::armoury::sign(self.seed, (u16::MAX, q.id as u16), &mut q.firm, self.p(h).culture, skill);
+                }
                 self.p_mut(h).practise(role.skill(), 8.0);
                 let wage = role.wage() * (0.6 + 0.8 * skill);
                 if q.firm.coins >= wage {
@@ -399,18 +402,34 @@ impl Society {
                 let k = self.rng.below(q.firm.stock.slots.len().max(1));
                 let Some(s) = q.firm.stock.slots.get(k).and_then(|s| s.as_ref()) else { continue };
                 let price = self.towns[town as usize].market.price(s.id) * s.value() / s.def().value.max(0.01) * 1.12;
-                let n = ((self.p(who).coins * 0.2 / price.max(0.05)) as u16).clamp(0, 4).min(s.n);
+                let arm = s.piece.is_some();
+                let n = if arm { 1 } else { ((self.p(who).coins * 0.2 / price.max(0.05)) as u16).clamp(0, 4).min(s.n) };
                 if n == 0 || who == PLAYER || self.p(who).tie(PLAYER).is_some_and(|t| t.like < -0.4) {
                     continue;
                 }
                 let bill = price * n as f32;
                 let it = s.id;
-                q.firm.stock.take(it, n);
+                // a weapon is not sold to a child, nor to somebody who only came in out of the rain
+                if arm && !super::armoury::would_have(self, who, &s.clone(), price) {
+                    continue;
+                }
+                // (what they take home is what stood there, and not another of the same kind)
+                let mut one = Stack { n, ..s.clone() };
+                if s.n > n {
+                    q.firm.stock.slots[k].iter_mut().for_each(|s| s.n -= n);
+                } else {
+                    q.firm.stock.slots[k] = None;
+                }
+                one.trade();
                 self.p_mut(who).coins -= bill;
                 if self.p(who).need.food < 0.6 && matches!(item::def(it).kind, What::Food { .. }) {
                     self.p_mut(who).need.food = (self.p(who).need.food + 0.3).min(1.0);
                 } else {
-                    self.p_mut(who).bag.give(it, n);
+                    if arm {
+                        let lore = &mut self.p_mut(who).lore;
+                        (lore.wish, lore.lack) = (None, None);
+                    }
+                    let _ = self.p_mut(who).bag.add(one);
                 }
                 q.firm.coins += bill;
                 took += bill;

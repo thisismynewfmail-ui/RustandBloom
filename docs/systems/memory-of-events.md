@@ -23,6 +23,10 @@ better or worse of whoever is in it, by how much they trust the teller. What wei
 in a book, and in time is lore. A murder nobody saw is known to one person. The player hears the news of the town they are
 standing in, one thing at a time: [tidings](tidings.md).
 
+`tell` puts a memory into a sentence. `tell_as` puts it into the mouth of one of them: who was there says *me*, and
+what it was done with (the `note` of a deed with a weapon is the kind of weapon) is what *they* would call it, *one of those
+cattle prods* if they never saw a baton. The watch is told in the same words (`report_line`).
+
 ## What it changes
 
 Everything that asks how somebody feels about somebody: prices, who sits with whom, who is let in, whether they

@@ -176,10 +176,12 @@ impl Society {
             return Err("It isn't done yet.".into());
         }
         if let Task::Fetch { item, n: k } = n.task {
-            self.p_mut(n.taker).bag.take(item, k);
+            let got = self.p_mut(n.taker).bag.pull(item, k);
             let shop = self.p(n.by).post.map(|p| (p.town, p.lot)).filter(|l| self.lots.get(l).is_some_and(|f| f.owner == n.by));
             let b = match shop { Some(l) => &mut self.lots.get_mut(&l).expect("just seen").stock, None => &mut self.p_mut(n.by).bag };
-            b.give(item, k);
+            for s in got {
+                let _ = b.add(Stack { owner: 0, ..s });
+            }
         }
         Ok(self.pay_for(&n))
     }
@@ -282,7 +284,7 @@ impl Society {
     pub fn answer(&mut self, id: Id, e: &Errand) {
         let Some(n) = self.notice(e.task).cloned().filter(|n| n.taker == id) else { return };
         let q = self.p(id);
-        let (skill, fight) = (q.skill(Skill::Endure).max(q.skill(Skill::Trade)), q.skill(Skill::Fight));
+        let skill = q.skill(Skill::Endure).max(q.skill(Skill::Trade));
         let give_up = |s: &mut Society| {
             if let Some(n) = s.notices.iter_mut().find(|x| x.id == e.task) {
                 n.taker = 0;
@@ -301,10 +303,12 @@ impl Society {
                 let bill = item::def(item).value * 1.2 * short as f32;
                 if let Some(l) = from.filter(|_| bill < n.pay && self.p(id).coins >= bill) {
                     let f = self.lots.get_mut(&l).expect("just found");
-                    f.stock.take(item, short);
+                    let got = f.stock.pull(item, short);
                     f.coins += bill;
                     self.p_mut(id).coins -= bill;
-                    self.p_mut(id).bag.give(item, short);
+                    for s in got {
+                        let _ = self.p_mut(id).bag.add(s);
+                    }
                 } else if self.rng.chance(0.30 + 0.55 * skill) {
                     self.p_mut(id).bag.give(item, short);
                 } else {
@@ -312,7 +316,10 @@ impl Society {
                 }
             }
             Task::Hunt { .. } if e.goal == Goal::Forage => {
-                if self.rng.chance(0.30 + 0.6 * fight) {
+                // (and by what they have to do it with)
+                let odds = (0.14 + 0.24 * self.strength(id)).min(0.92);
+                self.spend_rounds(id, 8);
+                if self.rng.chance(odds) {
                     self.p_mut(id).practise(Skill::Fight, 1.5);
                     self.pay_for(&n);
                     self.p_mut(id).plan.retain(|p| p.task != e.task);
@@ -327,7 +334,7 @@ impl Society {
                 }
             }
             Task::Rescue { who } => {
-                let odds = 0.10 + 0.45 * fight + 0.15 * self.p(id).skill(Skill::Stealth) + if e.with > 1 { 0.12 } else { 0.0 };
+                let odds = 0.06 + 0.16 * self.strength(id).min(3.2) + 0.15 * self.p(id).skill(Skill::Stealth) + if e.with > 1 { 0.12 } else { 0.0 };
                 let works = self.p(who).town;
                 if self.rng.chance(odds) {
                     self.free(who, id);

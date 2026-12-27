@@ -662,7 +662,7 @@ mod tests {
         Animator::new(s, Style::default(), true, 1)
     }
     fn drive<'a>(g: Ground<'a>) -> Drive<'a> {
-        Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None, mood: Mood::default(), signs: Signs::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], ground: g }
+        Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: None, mood: Mood::default(), signs: Signs::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: g }
     }
     fn knots(a: &Animator) -> Vec<Vec3> {
         (0..COLS).flat_map(|c| (1..=ROWS).map(move |r| B::knot(c, r))).map(|b| a.frames.pos(b)).collect()

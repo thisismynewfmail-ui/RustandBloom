@@ -12,6 +12,7 @@ and people. The people do not know. Some have started to notice.
 | Layer | Where | Rule |
 |---|---|---|
 | Simulation | `rust/crates/bloom_core` | No engine types. Deterministic from a seed. Unit tested. |
+| Gunsmith | `rust/crates/bloom_arms` | No engine and no people. Any weapon follows from a handful of numbers. |
 | Binding | `rust/crates/bloom_godot` | Thin. Converts core data to Godot meshes, textures, events. |
 | Presentation | `godot/` | Input, camera, UI, shaders, sound. Never owns game state. |
 | Hero assets | `tools/blender/` | Python scripts that build the Husbandry's machines and export GLB. |
@@ -77,6 +78,9 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/space.rs` | walking, climbing, crawling, swimming, finding the way. `civ/ways.rs` walks finished drawings by the same rules, so a drawing and the world cannot disagree | [walking](systems/walking.md) |
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
 | `life/hands.rs`, `life/item.rs` | what the player's hands do; what there is, recipes, bags | [items](systems/items-and-hands.md) |
+| `life/wield.rs`, `life/bolts.rs`, `life/fight.rs`, `life/med.rs` | a weapon in somebody's hands, what comes out of it, a fight, a wound | [weapons](systems/weapons.md), [health](systems/health-and-fighting.md) |
+| `life/arms.rs`, `life/awe.rs`, `life/after.rs` | what people know of weapons, and what one does to a mind | [weapons](systems/weapons.md) |
+| `life/armoury.rs`, `life/counter.rs` | weapons in the world: dealt in, lent, left behind, found | [economy](systems/economy.md) |
 | `life/keep.rs` | the player's own body: warmth, rest, fear, fevers, pay, sleep, the cell | [keeping yourself](systems/keeping-yourself.md) |
 | `life/tidings.rs` | what the player is told, and what can be read off somebody at a glance | [tidings](systems/tidings.md) |
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |

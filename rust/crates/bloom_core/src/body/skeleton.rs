@@ -190,6 +190,10 @@ impl Frames {
             self.0[i] = self.0[par] * Affine3A::from_rotation_translation(pose.rot[i], off);
         }
     }
+    /// Re-solve one bone, its parent being where it is.
+    pub fn one(&mut self, rest: &Rest, pose: &Pose, i: usize) {
+        self.0[i] = self.0[PARENT[i].i()] * Affine3A::from_rotation_translation(pose.rot[i], rest.local(i));
+    }
     #[inline]
     pub fn pos(&self, b: B) -> Vec3 {
         self.0[b.i()].translation.into()

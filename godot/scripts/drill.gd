@@ -9,7 +9,9 @@ extends Node
 ##   xvfb-run -a godot --display-driver x11 --rendering-driver dummy --audio-driver Dummy --path godot -- play drill
 ##
 ## Its world is written down in a folder of its own, which it takes away again at the end; the
-## settings are played with as they come with the game, and put back as they were found.
+## settings are played with as they come with the game, and put back as they were found. What there is
+## to try about weapons is in `drill_arms.gd`. (`patience=900`: so many seconds may go by before the world
+## has to be there, and as many more before all of it is done, on a machine that is busy with something else.)
 
 const LONGEST := 480.0  # seconds. Whatever is still going on then has got stuck
 const WRITTEN := "The world is written down."
@@ -25,9 +27,11 @@ var _found := []  # the settings and the keys, as they were
 var _shelf := ""  # the folder the world is kept in
 var _held := {}  # which keys are down
 var _ear := Ear.new()
+var _late := 150.0
 
 
 func _ready() -> void:
+	_late = float(game.args.get("patience", "150"))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	OS.add_logger(_ear)
 	Prefs.quiet = true
@@ -38,13 +42,16 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		# (without a screen the page is a small square: this is the one everything is laid out for)
 		get_window().size = Vector2i(1600, 900)
-	if not await _until(func(): return game.playing, 150.0):
+	if not await _until(func(): return game.playing, _late):
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
 		_shelf = Worlds.free_name("drill %d" % OS.get_process_id())
 		game.folder = _shelf
 		var all: Array[Callable] = [_keys, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wheels, _switches, _gardener, _glass, _map, _gun, _cell, _keep]
+		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
+		for part: Callable in more.parts():
+			all.insert(all.find(_cell), part)
 		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
 		for part: Callable in all if some.is_empty() else some:
 			_part = String(part.get_method()).substr(1)
@@ -62,7 +69,7 @@ func _process(dt: float) -> void:
 	if _over:
 		return
 	# somebody has to notice when nothing happens any more
-	if Time.get_ticks_msec() > LONGEST * 1000.0 and not game.args.has("far"):
+	if Time.get_ticks_msec() > (LONGEST + maxf(_late - 150.0, 0.0)) * 1000.0 and not game.args.has("far"):
 		_check("it gets to the end in time (this far: %s)" % _part, false)
 		_end()
 		return
@@ -574,7 +581,7 @@ func _gun() -> void:
 		var spare := _count("cartridge")
 		await how[1].call()
 		# (or more than that, if it has gone off once again for being pressed)
-		_check("%s (%d of %d)" % [how[0], room - left, spare], left < room and await _until(func(): return rounds.call() == room, 2.0) and _count("cartridge") <= spare - (room - left))
+		_check("%s (%d of %d)" % [how[0], room - left, spare], left < room and await _until(func(): return rounds.call() == room, 8.0) and _count("cartridge") <= spare - (room - left))
 
 
 ## What becomes of whoever does that. No key opens the door of a cell before the time is up.

@@ -31,11 +31,11 @@ how to begin, what everything on the screen is, and every key as it is bound now
 | W A S D, Space, Shift | walk, jump, run | Tab | bag, crafting, clothes |
 | Ctrl | crouch; at a one-block gap, crawl | M | map, with each place's history; travel |
 | E | use, talk, pick up | J, K, O | people you know, your standing, your party |
-| Left mouse | strike, dig, fire | N, P | prices and shares, handset |
-| Right mouse | place, eat, aim | F2 | look into the person you are facing |
+| Left mouse | strike, dig; with a weapon in hand, fire or swing (hold to wind up) | N, P | prices and shares, handset |
+| Right mouse | place, eat; with a weapon in hand, aim or ward off | F2 | look into the person you are facing |
 | F | second thing to do with it | F5, F12 | see yourself, take a picture |
-| R, T | reload or change block shape, turn it | V, B | what your body wants, the small map: show or hide |
-| 1 to 9, Q | belt, drop | Alt, held | free the pointer, and press what is at the edges |
+| R, T | load or clear a weapon (hold: look it over), or change block shape; turn it | V, B | what your body wants, the small map: show or hide |
+| 1 to 9, Q, X | belt, drop, put a weapon away (and take it out again) | Alt, held | free the pointer, and press what is at the edges |
 | Y | say something to whoever is in front of you | **F4** | creative mode |
 | F1 | the handbook | **F6**, **F7** | the overseer's view (admin), under the skin (debug) |
 
@@ -83,11 +83,20 @@ afterwards, is up to them. Other people have eyes.
 
 ![The collar and its chain](docs/img/chain.jpg)
 
+**Weapons.** The one in slot 7 is a Shock Stick, for cattle. With a weapon in your hand both mouse
+buttons belong to it: the left lets it off or swings it, and winds it up if you hold it; the right
+aims, or wards off a blow. R loads it, or clears it when it has stuck; hold R to turn it over and
+look at it; X puts it away. What is in it, and what you have left, stands on the console at the
+right. A weapon on the ground lies there until you bend down for it. Look at one, there or in any
+bag or shop, and a card says whose work it is, what it does and what you make of it, held against
+the one in your hand: green is better, red is worse.
+
 **F6, the overseer's view**, looks down from above with the roofs off, while life goes on below,
 stands still, or runs faster than life. Drag people about, pose them, tie ropes and chains, set
-ages and moods, dress them, raise buildings, lay blocks, let animals and machines loose, and
-change the hour, the season and the weather. Each person has three switches there, and there is
-one of each for everybody:
+ages and moods, dress them, raise buildings, lay blocks, let animals and machines loose, have any
+weapon made that anybody makes, for yourself, for the ground or for their hands, and change the
+hour, the season and the weather. Each person has three switches there, and there is one of each
+for everybody:
 
 * **God Mode**: they are hurt like anybody and mend a point a second, never fall below one, and never faint.
 * **Paused**: their meters stand still. Nothing else about them changes, and they do not know.

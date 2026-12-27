@@ -64,8 +64,8 @@ func finish() -> void:
 
 func refresh() -> void:
 	recipes = world.recipes(maxi(bench, 0))
-	# what can be made first, and the rest by name
-	recipes.sort_custom(func(a, b): return a["can"] if a["can"] != b["can"] else a["name"] < b["name"])
+	# whatever of one's own wants seeing to, then what can be made, and the rest by name
+	recipes.sort_custom(func(a, b): return a.has("item") if a.has("item") != b.has("item") else (a["can"] if a["can"] != b["can"] else a["name"] < b["name"]))
 	_look = world.person(1)
 	place = world.bench_info() if bench > 0 else {}
 	stale()
@@ -86,7 +86,7 @@ func _process(dt: float) -> void:
 			making = -1.0
 			if world.make(made["index"]):
 				game.sound("pop", 0.7)
-				game.hud.toast("Made %s." % made["name"], "gift", "toolbox")
+				game.hud.toast(made.get("done", "Made %s." % made["name"]), "gift", "toolbox")
 			refresh()
 
 
@@ -297,13 +297,22 @@ func _craft(r: Rect2) -> void:
 	elif not c.is_empty():
 		_result(out, c, 1.0 if ready_ else 0.35)
 		if ready_:
-			hot("lap/out", out, _make.bind(c), "Make %s" % c["name"])
-	var word := "Making it" if making >= 0.0 else ("Make it" if ready_ else ("Not enough" if not c.is_empty() else ""))
+			hot("lap/out", out, _make.bind(c), "Make %s" % c["name"] if not c.has("item") else _meant(c))
+	var word := "Making it" if making >= 0.0 else (_meant(c) if ready_ else ("Not enough" if not c.is_empty() else ""))
 	UI.text(self, Vector2(out.get_center().x, out.end.y + 15.0), word, 11, UI.AMBER if making >= 0.0 else UI.SILVER, "label", 1)
 
 
+## The picture of what a recipe comes to: a weapon of one's own that is put right is that very one.
+func _drawing(c: Dictionary, px: float) -> Texture2D:
+	return UI.pic(c["item"], world, px) if c.has("item") else world.icon(c["id"], 0)
+
+
+func _meant(c: Dictionary) -> String:
+	return "Put it right" if c.has("item") else "Make it"
+
+
 func _result(b: Rect2, c: Dictionary, a: float) -> void:
-	var t: Texture2D = world.icon(c["id"], 0)
+	var t := _drawing(c, b.size.x - 8.0)
 	if t:
 		draw_texture_rect(t, b.grow(-4.0), false, Color(1, 1, 1, a))
 	if c["n"] > 1:
@@ -375,9 +384,13 @@ func _recipe(i: int, b: Rect2, v: Array) -> void:
 	var q := Rect2(b.position + Vector2(4, 4.7), Vector2(30, 30))
 	draw_rect(q, UI.BLACK)
 	UI.frame(self, q, Color("0a4a3a") if can else Color("05281f"), 1.0)
-	var t: Texture2D = world.icon(c["id"], 0)
+	var t := _drawing(c, 26.0)
 	if t:
 		draw_texture_rect(t, q.grow(-2.0), false, Color(1, 1, 1, 1.0 if can else 0.55))
+	if c.has("item"):
+		UI.hair(self, Rect2(b.position, Vector2(3, b.size.y)), c["item"]["tone"])
+		if over == id:
+			_card = [c["item"], ""]
 	UI.text(self, b.position + Vector2(43, 16.4), "%s%s" % [UI.titled(c["name"]), " ×%d" % c["n"] if c["n"] > 1 else ""], 15, Color("2fe0ae") if can else Color("4b8674"), "label", 0, b.size.x - 52.0)
 	# what goes into it: in red whatever there is not enough of
 	var x := b.position.x + 43.0
@@ -390,7 +403,7 @@ func _recipe(i: int, b: Rect2, v: Array) -> void:
 			break
 		UI.text(self, Vector2(x, b.position.y + 32.6), s, 13, Color("8fcdb8") if n["have"] >= n["n"] else Color("e8687e"))
 		x += w
-	hot(id, b, _choose.bind(c), "" if can else "What is red is missing")
+	hot(id, b, _choose.bind(c), "" if can or c.has("item") else "What is red is missing")
 
 
 ## Lay a recipe out; pressed again, make it.
@@ -500,7 +513,7 @@ func _about(r: Rect2) -> void:
 	UI.card(self, r, UI.CARD_LOW, UI.EDGE)
 	var q := Rect2(r.position + Vector2(10, 10), Vector2(64, 64))
 	draw_rect(q, UI.BLACK)
-	var t: Texture2D = world.icon(c["id"], 0)
+	var t := _drawing(c, 56.0)
 	if t:
 		UI.aura(self, q)
 		draw_texture_rect(t, q.grow(-4.0), false)
@@ -508,7 +521,7 @@ func _about(r: Rect2) -> void:
 	UI.text(self, r.position + Vector2(86, 49), "Practises %s. Takes %s." % [c.get("skill", "craft"), "a moment" if c["secs"] < 5.0 else ("a little while" if c["secs"] < 12.0 else "some time")], 14, UI.DIM)
 	if making >= 0.0:
 		UI.bar(self, Rect2(r.position + Vector2(86, 58), Vector2(r.size.x - 240, 16)), making / _long(), "amber")
-	button("make", Rect2(r.end.x - 142, r.position.y + 12, 132, 44), "Make it", _make.bind(c), {"emblem": "toolbox", "off": not c["can"] or making >= 0.0, "size": 16})
+	button("make", Rect2(r.end.x - 142, r.position.y + 12, 132, 44), _meant(c), _make.bind(c), {"emblem": "toolbox", "off": not c["can"] or making >= 0.0, "size": 16})
 	var y := r.position.y + 84.0
 	for n in c["need"]:
 		var enough: bool = n["have"] >= n["n"]

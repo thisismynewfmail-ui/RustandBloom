@@ -117,7 +117,7 @@ pub fn placed(d: &Draft) -> [f32; PLACES] {
 
 /// Wants a building could meet, and nothing else could.
 fn asks(g: Goal) -> bool {
-    matches!(g, Goal::Eat | Goal::Drinkup | Goal::Fun | Goal::Read | Goal::Worship | Goal::Learn | Goal::Play | Goal::Shop | Goal::Heal | Goal::Wash | Goal::Mourn | Goal::Drink)
+    matches!(g, Goal::Eat | Goal::Drinkup | Goal::Fun | Goal::Read | Goal::Worship | Goal::Learn | Goal::Play | Goal::Shop | Goal::Arm | Goal::Heal | Goal::Wash | Goal::Mourn | Goal::Drink)
 }
 
 /// How many heads make a hamlet into a village and a village into a town.
@@ -1030,6 +1030,7 @@ fn reason(x: &[f32; MINDS], a: u16, c: u8, beds: u32, g: Option<Goal>) -> String
             Some(Goal::Learn) => "the children are learning things from one another".into(),
             Some(Goal::Wash) => "it can be told that there is nowhere to wash".into(),
             Some(Goal::Shop) => "it is half a day's walk for a paper of pins".into(),
+            Some(Goal::Arm) => "whoever would sleep better with something by the bed has a day's walk to get it".into(),
             Some(Goal::Fun | Goal::Play) => "there is nothing to do of an evening".into(),
             _ => format!("people keep asking where the {name} is"),
         },

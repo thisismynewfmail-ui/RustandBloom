@@ -16,6 +16,7 @@ const TOOLS := [
 	["house", "homestead", "Raise a building", "Building", "Press the ground. R turns it."],
 	["blocks", "bricks", "Lay blocks", "Blocks", "Drag out a floor plan."],
 	["items", "box", "Furniture and things", "Things", "Press where it should stand. R turns it."],
+	["arms", "pistol", "Weapons", "Weapons", "Press the ground to lay it there, or somebody to choose them."],
 	["erase", "bin", "Take away", "", "Press what should go."],
 ]
 const FOLK := ["Hearth", "Crown", "Metro", "Kuro", "Grau", "Yuki", "Deep", "Salt", "Ossu"]
@@ -96,6 +97,7 @@ var weather := 0
 var sky := {"cloud": 0.3, "rain": 0.0, "wind": 4.0, "temp": 14.0, "fog": 0.0, "snow": 0.0}
 
 var leaf := 0  # how somebody is, or what they wear
+var bench := ArmsBench.new()  # the tool for weapons
 
 var _ghost := MeshInstance3D.new()
 var _from = null
@@ -105,6 +107,7 @@ var _t := 0.0
 var _lid_t := 0.0
 var _aim := {}
 var _side := 0.0  # how far right the page of a tool reaches
+var _cords := []  # all the ropes there are, as they were when anybody last had time to say
 
 
 func begin(o: Dictionary) -> void:
@@ -132,6 +135,7 @@ func begin(o: Dictionary) -> void:
 	_ghost.visible = false
 	world.add_child(_ghost)
 	tool = o.get("tool", tool)
+	bench.begin(self)
 	if o.get("id", 0) > 0:
 		_choose(o["id"])
 	_run(run)
@@ -213,6 +217,7 @@ func _process(dt: float) -> void:
 			var w: Dictionary = world.person(chosen)
 			if not w.is_empty():
 				who = w
+			bench.think()
 	if held_id > 0:
 		world.carry(held_id, _point() + Vector3(0, 0.75 + 0.06 * sin(age * 4.0), 0))
 	_show_ghost()
@@ -260,9 +265,9 @@ func _show_ghost() -> void:
 			_ghost.visible = true
 			_ghost.scale = (hi - lo) + Vector3.ONE * 0.02
 			_ghost.global_position = (lo + hi) * 0.5
-		"people", "items", "beasts":
+		"people", "items", "beasts", "arms":
 			_ghost.visible = true
-			_ghost.scale = Vector3(0.5, 1.7, 0.5) if tool == "people" else Vector3(0.4, 0.4, 0.4)
+			_ghost.scale = {"people": Vector3(0.5, 1.7, 0.5), "arms": Vector3(0.9, 0.12, 0.9)}.get(tool, Vector3(0.4, 0.4, 0.4))
 			_ghost.global_position = p + Vector3(0, _ghost.scale.y * 0.5, 0)
 
 
@@ -357,6 +362,11 @@ func _press() -> void:
 			if v.size() > 0:
 				world.stand(v[mini(item, v.size() - 1)]["id"], _point(), turn + quarter * PI * 0.5, culture, tier)
 				game.sound("wood", 0.5)
+		"arms":
+			if kind == "person":
+				_choose(_aim["id"])
+			else:
+				bench.lay(_point())
 		"erase":
 			world.erase()
 
@@ -381,6 +391,7 @@ func _choose(id: int) -> void:
 	chosen = id
 	who = world.person(id)
 	age_text = "%d" % int(who.get("age", 0.0))
+	bench.think()
 
 
 func _found() -> Array:
@@ -596,7 +607,7 @@ func _giving(r: Rect2) -> void:
 	if give.length() < 2 or not (_fields["give"] as LineEdit).has_focus():
 		return
 	var w := give.to_lower()
-	var v := items.filter(func(i): return String(i["name"]).to_lower().contains(w)).slice(0, 9)
+	var v := (items.filter(func(i): return String(i["name"]).to_lower().contains(w)) + bench.called(w)).slice(0, 9)
 	var y := r.end.y + 4.0
 	if v.is_empty():
 		return
@@ -606,11 +617,11 @@ func _giving(r: Rect2) -> void:
 		var b := Rect2(r.position.x, y + i * 32.0, r.size.x, 32.0)
 		var k := "give%d" % i
 		draw_rect(b, Color("00705a") if warm(k) > 0.3 else (Color("002c23") if i % 2 == 0 else Color("00261e")))
-		var t: Texture2D = world.icon(v[i]["id"], v[i].get("look", 0))
+		var t := UI.pic(v[i], world, 26.0)
 		if t:
 			draw_texture_rect(t, Rect2(b.position + Vector2(4, 3), Vector2(26, 26)), false)
 		UI.text(self, b.position + Vector2(36, 21), UI.titled(v[i]["name"]), 14, UI.TEXT, "label", 0, b.size.x - 42.0)
-		hot(k, b, _hand_over.bind(v[i]["name"]))
+		hot(k, b, _hand_over.bind(v[i]["name"]) if not v[i] in bench.called(w) else bench.pocket.bind(v[i]))
 
 
 func _hand_over(s: String) -> void:
@@ -722,7 +733,7 @@ func _cultures(at: Vector2, w: float) -> float:
 func _panel(r: Rect2) -> void:
 	if tool in ["look", "hand", "erase"]:
 		return
-	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "sky": 396.0}[tool]
+	var h: float = {"pose": 610.0, "rope": 344.0, "people": 600.0, "beasts": 560.0, "house": 640.0, "blocks": 640.0, "items": 640.0, "arms": 560.0, "sky": 396.0}[tool]
 	r.size.y = minf(h, size.y - r.position.y - 124.0)
 	_side = r.end.x
 	var name := "Weather"
@@ -748,7 +759,10 @@ func _panel(r: Rect2) -> void:
 			for i in 4:
 				button("pt%d" % i, Rect2(x + (i % 2) * (w * 0.5 + 3), y + (i / 2) * 38, w * 0.5 - 3, 33), PARTS[i].capitalize(), func(): part = i, {"on": part == i, "size": 15})
 			toggle("chain", Rect2(x, y + 84, w, 30), "Chain rather than rope", chain, func(v): chain = v)
-			var all: Array = world.ropes()
+			var got = world.ropes()
+			if got != null:
+				_cords = got
+			var all := _cords
 			y += 128.0
 			y += UI.heading(self, Vector2(x, y), "Tied: %d" % all.size(), w)
 			var k := 0
@@ -812,6 +826,8 @@ func _panel(r: Rect2) -> void:
 					hot(id, c, func(): item = n, UI.titled(v[n]["name"])))
 			if v.size() > 0:
 				button("mine", Rect2(x, q.end.y - 38, w, 38), "Put one in my bag", func(): _hand_over(v[mini(item, v.size() - 1)]["name"]), {"emblem": "gift", "size": 16})
+		"arms":
+			bench.paint(q)
 		"sky":
 			var k := 0
 			for n: Array in [["cloud", "cloudy", "Cloud", 0.0, 1.2, "%.2f"], ["rain", "rain", "Rain", 0.0, 1.0, "%.2f"], ["wind", "windy", "Wind", 0.0, 26.0, "%.0f m/s"], ["temp", "warmth", "Warmth", -20.0, 38.0, "%.0f°C"], ["fog", "foggy", "Fog", 0.0, 1.0, "%.2f"], ["snow", "snowing", "Snow", 0.0, 1.0, "%.2f"]]:

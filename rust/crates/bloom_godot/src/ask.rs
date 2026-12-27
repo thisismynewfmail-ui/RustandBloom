@@ -219,12 +219,7 @@ impl BloomWorld {
         let n16 = n.clamp(1, 999) as u16;
         let Some(id) = item::by_name(&name.to_string()) else { return false };
         self.stage(|st| {
-            let mut s = Stack::new(id, n16.min(item::def(id).stack));
-            if let What::Weapon(a) = s.def().kind {
-                s.data = a.load as u32;
-            }
-            s.q = 1;
-            st.give(s);
+            st.give(Stack::new(id, n16.min(item::def(id).stack)));
         });
         true
     }

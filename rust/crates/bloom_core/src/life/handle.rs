@@ -716,7 +716,7 @@ impl Stage {
                 self.refill(q, 1.0);
                 self.me().need.add("purpose", 0.02);
                 self.hear("rattle", at, 0.5);
-                Then::Say(format!("Good riddance to {}.", item::some(1, &s.name())))
+                Then::Say(format!("Good riddance to {}.", Stack { n: 1, ..s }.said()))
             }
             Verb::Rummage => self.rummage(q, at),
             Verb::Post => self.post(at),
@@ -768,7 +768,7 @@ impl Stage {
                     let (mut r, m) = (self.rng.fork("trap"), self.me());
                     let ph = m.pheno();
                     m.body.strike(Part::HandR, How::Blunt, 5.0, 0.0, &ph.med, &mut r);
-                    self.events.push(Event::Hurt { part: Part::HandR, force: 0.2 });
+                    self.events.push(Event::Hurt { part: Part::HandR, force: 0.2, how: How::Blunt });
                     return say("It has you by the finger. It is a very good trap.");
                 }
                 Then::Nothing
@@ -1302,7 +1302,7 @@ impl Stage {
             if cut {
                 let ph = m.pheno();
                 m.body.strike(Part::HandR, How::Edge, 7.0, 0.0, &ph.med, &mut r);
-                self.events.push(Event::Hurt { part: Part::HandR, force: 0.25 });
+                self.events.push(Event::Hurt { part: Part::HandR, force: 0.25, how: How::Edge });
             }
             if owner != 0 {
                 self.caught(owner, d.value);

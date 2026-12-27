@@ -36,7 +36,7 @@ Say, letters that people write to one another:
 | `llm/prompt.rs`, `llm/tools.rs` | what a model is told of it, and a tool to do it with |
 | `save.rs` | its books, with a default, and a line in the save test |
 | `life/estate.rs` | `re` for every person's number it keeps |
-| `life/tidings.rs` | if somebody can be seen doing it, a word for it in `about`; what the player is told goes through `toast` |
+| `life/tidings.rs` | if somebody can be seen doing it, a word for it in `doing`; what the player is told goes through `toast` |
 | `bloom_godot/src/` | a `#[func]` to ask, in a file of its own |
 | `godot/scripts/` | something to look at |
 | `docs/systems/post.md` | a page |
@@ -60,8 +60,11 @@ is for makes the player and everybody else use it. It is an item too, by itself.
 
 **A thing for the pocket.** A line at the end of `things!` in `life/item.rs`: name, kind, stack, value, weight,
 two colours. Its shape is an arm in `thing()` in `world/things.rs` (texels, handle at the origin, working end
-up); the picture in the bag is taken from the shape. If it is a tool that does something new, a `Tool` and
+up), or, for what goes into weapons, a few solids on the gunsmith's bench and a line in `how` in `world/rounds.rs`; the picture
+in the bag is taken from the shape. If it is a tool that does something new, a `Tool` and
 an arm in `place` or `attack` in `bloom_godot/src/play.rs`.
+
+**A weapon: a part, a finish, a maker, a kind, a kind of harm.** [Weapons](systems/weapons.md) has a recipe for each.
 
 **A recipe.** A line in `recipes!` in `life/item.rs`: bench (0 for by hand), what it takes, what it makes,
 seconds, skill.
@@ -135,7 +138,9 @@ began earlier get it when they come back.
 **A switch in F6:** [switches](systems/creative-and-switches.md).
 
 **A sound.** An arm in `make` in `sound.rs`, and its name in `Event::Sound { name: "yours", .. }`. A test fails if the
-simulation asks for one nobody has made.
+simulation asks for one nobody has made. What belongs to weapons is an arm of `recipe` in `sound/arms.rs` instead, and
+stands in `common` if it has to be ready before a fight; how the work of a new maker sounds is in `hand` and `manner` there.
+`cargo run --profile quick -p bloom_core --example hear` writes any of them to a file.
 
 **A line at the upper left, or a new sort of line.** `toast` with a `Tone`: [tidings](systems/tidings.md).
 

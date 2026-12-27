@@ -609,6 +609,16 @@ struct PlanCache {
     order: std::collections::VecDeque<(u16, u16)>,
 }
 
+#[cfg(test)]
+impl Land {
+    /// Another just like it, for a test that means to build on it. (As it was settled: nothing that has been added
+    /// since.)
+    pub fn twin(&self) -> Land {
+        let roads = Roads { links: self.roads.links.iter().cloned().collect(), near: self.roads.near.clone(), graph: self.roads.graph.clone(), first_door: self.roads.first_door.iter().copied().collect(), ..Default::default() };
+        // (a town that grows does so where it is: each of them needs its own)
+        Land::of(self.map.clone(), (*self.history).clone(), roads, self.towns.iter().map(|t| Arc::new((**t).clone())).collect())
+    }
+}
 impl Land {
     /// Settle a world. `say` hears how it is going: a line of history and how far along.
     pub fn settle(map: Arc<Map>, history: History, say: &(dyn Fn(&str, f32) + Sync)) -> Land {

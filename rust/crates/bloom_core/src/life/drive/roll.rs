@@ -517,7 +517,7 @@ impl Stage {
 
     /// Blunt harm with nobody's name on it, or with somebody's. `how` is what the stone will say.
     pub(in crate::life) fn bruise(&mut self, who: Id, by: Id, h: f32, harm: f32, dir: Vec3, how: &str) {
-        let arm = Arm { how: Harms::Blunt, damage: harm, reach: 1.0, pace: 1.0, ammo: 0, load: 0, spread: 0.0, pellets: 1, two: false, noise: 4.0 };
+        let arm = Arm { how: Harms::Blunt, damage: harm, reach: 1.0, pace: 1.0, ..Arm::BARE };
         let was = is_beast(who) || self.soc.p(who).alive();
         let side = self.rng.range(-1.0, 1.0);
         self.wound(who, by, h, side, &arm, 1.0, dir);

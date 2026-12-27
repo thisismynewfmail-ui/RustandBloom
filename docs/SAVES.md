@@ -30,7 +30,8 @@ and an old world opens with nobody crowded. Without it, no old world opens at al
 right start, name a function: `#[serde(default = "one")]`.
 
 **2. What is saved by number is added to at the end.** Blocks, furniture, things, garments, beasts,
-skills, goals and senses are written as numbers. Put a new line in the middle of one of those tables and
+skills, goals and senses are written as numbers, and so are the parts, finishes, quirks and stories a weapon
+is put together from (`bloom_arms`). Put a new line in the middle of one of those tables and
 every wall, pocket and wardrobe in every saved world turns into its neighbour. `ledger/` holds the lists
 as they were promised, and `ledger::tests::nothing_has_been_renumbered` fails the moment one is broken.
 After adding something:

@@ -10,8 +10,8 @@ extends Control
 ## something on it has changed: `_arrange` tells each of them every frame what stands on it and
 ## where it hangs.
 ##
-## The metal is `UI` and `world/plate.rs`; the lines on the left are `Notes`, the map is `Mini`
-## and the tray of capsules is `Canister`.
+## The metal is `UI` and `world/plate.rs`; the lines on the left are `Notes`, the map is `Mini`,
+## the tray of capsules is `Canister`, and whatever is only there for weapons is `ArmsHud`.
 
 ## Every need and its picture (`world/emblem.rs`), in the order the world counts them.
 const NEEDS := [["food", "food"], ["water", "water"], ["sleep", "energy3"], ["relief", "bladder"], ["wash", "hygiene"], ["company", "company"], ["fun", "fun"], ["comfort", "comfort"], ["safety", "safety"], ["purpose", "purpose"]]
@@ -48,6 +48,7 @@ var portrait: Texture2D
 var notes := Notes.new()
 var mini := Mini.new()
 var jar := Canister.new()
+var arms := ArmsHud.new()
 var dig := -1.0
 var spread := 0.0
 var compass := 0.0
@@ -121,8 +122,6 @@ var _seen := Rect2()  # what is looked at, as it lies on the page
 var _seen_t := 0.0
 var _seen_of := {}  # what `aim` said of it
 var _says := []  # its name, a word more, and the keys for it
-var _load_t := 0.0  # seconds of loading left, of
-var _load_all := 1.0
 
 
 ## A piece of the page with a canvas of its own, that stays as it was painted. `keep` is told
@@ -178,9 +177,12 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	arms.hud = self
+	arms.glass = _pane(arms.paint_glass)
 	_veil = _pane(_paint_veil)
 	add_child(_heads)
 	_middle = _pane(_paint_middle)
+	arms.works = _pane(arms.paint_works)
 	_sign = _pane(_paint_sign)
 	_strip = _pane(_paint_strip)
 	_roof = _pane(_paint_roof)
@@ -198,10 +200,12 @@ func _init() -> void:
 	_beam = _pane(_paint_beam, _tube)
 	_left = _pane(_paint_left)
 	_belts = _pane(_paint_belts)
+	arms.plate = _pane(arms.paint_plate)
 	_right = _pane(_paint_right)
 	_lamps = [_pane(_paint_lamp.bind(64.0), _left), _pane(_paint_lamp.bind(58.2), _right), _pane(_paint_ember, _vitals)]
 	_chips = _pane(notes.paint_chips)
 	_said = _pane(notes.paint_said)
+	arms.leaf = _pane(arms.paint_leaf)
 	for c: Pane in jar.panes:
 		_panes.append(c)
 		add_child(c)
@@ -270,12 +274,6 @@ func hurt(v: float) -> void:
 	_hurt = minf(_hurt + v, 1.0)
 
 
-## The magazine is being changed, and that takes so long.
-func loading(secs: float) -> void:
-	_load_t = secs
-	_load_all = maxf(secs, 0.05)
-
-
 func _process(dt: float) -> void:
 	# (while one world is being put away and the next is not there yet, there is nobody to look out for)
 	if not is_instance_valid(world) or world.is_queued_for_deletion():
@@ -296,12 +294,12 @@ func _process(dt: float) -> void:
 	_away = move_toward(_away, 1.0 if s != null and s.keeps == "" else 0.0, dt * 6.0)
 	_alone = move_toward(_alone, 1.0 if _above() else 0.0, dt * 6.0)
 	_hurt = move_toward(_hurt, 0.0, dt * 0.8)
-	_load_t = maxf(_load_t - dt, 0.0)
 	_town_t = maxf(_town_t - dt, 0.0)
 	if me.is_empty():
 		return
 	_follow(dt)
 	_notice(dt)
+	arms.step(dt)
 	jar.step(dt, me["creative"])
 	mini.step(dt, Prefs.v["minimap"] and _quiet < 1.0)
 	_look(dt)
@@ -337,7 +335,7 @@ func _follow(dt: float) -> void:
 		if _belt[i] != to:
 			_belt[i] = lerpf(_belt[i], to, 1.0 - exp(-dt * 16.0)) if absf(_belt[i] - to) > 0.01 else to
 			_belt_moves = true
-	var up: bool = hold.get("gun", false) or hold.get("raised", false)
+	var up := arms.drawn()
 	if up != _drawn:
 		_drawn = up
 		notes.state(_state(), 430.0)
@@ -411,8 +409,10 @@ func _look(dt: float) -> void:
 	var lo := Vector2.INF
 	var hi := -Vector2.INF
 	var s: Vector2 = size / get_viewport().get_visible_rect().size
+	# (what lies askew has corners of its own)
+	var own: PackedVector3Array = aim.get("corners", PackedVector3Array())
 	for i in 8:
-		var p := b.get_endpoint(i)
+		var p := b.get_endpoint(i) if own.is_empty() else own[i]
 		if cam.is_position_behind(p):
 			return
 		var q := cam.unproject_position(p) * s
@@ -499,7 +499,8 @@ func _arrange() -> void:
 	_middle.visible = not scoped and _quiet < 0.1
 	if _middle.visible:
 		var box := UI.snap(_seen) if _seen_t > 0.02 else Rect2()
-		_middle.keep([roundi(spread * 7.0 * UI.k), aim.get("kind", "") == "person", hold.get("raised", false), roundi(dig * 66.0), mode, box, roundi(_seen_t * 24.0)])
+		_middle.keep([roundi(spread * 7.0 * UI.k), aim.get("kind", "") == "person", hold.get("raised", false), roundi(dig * 66.0), mode, box, roundi(_seen_t * 24.0), arms.aim_now()])
+	arms.arrange(gone)
 	var there := gone < 1.0
 	_roof.visible = there
 	_strip.fade(_seen_t if there else 0.0)
@@ -537,9 +538,9 @@ func _arrange() -> void:
 	_right.visible = side < 170.0
 	if side < 170.0:
 		_belts.hang(Vector2(0, side))
-		_belts.keep([_load, _slot, _clock if _belt_moves else 0.0, _touch(_belts), _good_for()])
+		_belts.keep([_load, _slot, _clock if _belt_moves else 0.0, _touch(_belts), _good_for(), ArmsCard.wet()])
 		_right.hang(Vector2(0, side))
-		_right.keep([_load, _slot, _drawn, hold.get("spare", 0), roundi(_load_t / _load_all * 68.0), me["form"], me["creative"], _touch(_right)])
+		_right.keep([_load, _slot, _drawn, arms.hand_now(), me["form"], me["creative"], _touch(_right)])
 		var b := 0.94 + 0.06 * sin(_clock * 1.9 + 2.0)
 		_lamps[1].modulate = Color(b, b, b)
 	# what is said, between the lines above it and the plates below
@@ -563,7 +564,7 @@ func _arrange() -> void:
 	jar.arrange(Vector2(size.x - 126.0 + gone * 160.0, size.y - 388.0), aim.get("kind", "") if there else "", there)
 	_hint.visible = _tip != ""
 	if _hint.visible:
-		_hint.keep([_tip, _mouse])
+		_hint.keep([_tip, _mouse, arms.hint_now(_over)])
 
 
 ## How far something that throbs has got, in eight steps: for less than one of them nothing is
@@ -1076,6 +1077,8 @@ func _good_for() -> Array:
 	var it = me["belt"][_slot]
 	if not it is Dictionary or dig >= 0.0 or _quiet >= 0.1:
 		return []
+	if it.has("tone"):
+		return arms.keys(it)
 	if it["name"] != "NPC collar":
 		return [[Prefs.hint("alt"), aim["hand"]]] if aim.get("hand", "") != "" else []
 	if me["chain"] != "":
@@ -1105,10 +1108,13 @@ func _place(c: Pane, i: int, p: Vector2, s: Variant) -> void:
 		var q := UI.snap(r.grow(-5.0))
 		if gun and not on:
 			ramp(c, q, Color("02160f"), Color("06452f"))
-		var icon: Texture2D = world.icon(s["id"], s.get("look", 0))
-		if icon:
+		var w := r.size.x * 0.84
+		var icon := UI.pic(s, world, w)
+		if s.has("tone"):
+			ArmsCard.glow(c, r, s, icon == null)
+		elif icon:
 			UI.aura(c, r, Color("2a9484") if on else Color("173f39"))
-			var w := r.size.x * 0.84
+		if icon:
 			c.draw_texture_rect(icon, Rect2(r.get_center() - Vector2(w, w) * 0.5, Vector2(w, w)), false)
 		if gun:
 			# how much is in it
@@ -1167,10 +1173,13 @@ func _held(c: Pane, r: Rect2) -> void:
 		UI.icon(c, r.position + Vector2(25.5, 27.5), "hand", 32.0, Color(UI.GLOW, 0.22))
 		UI.text(c, r.position + Vector2(6.0, 60.4), "Empty hands", px(11), UI.DIM, "label")
 		return
-	var icon: Texture2D = world.icon(it["id"], it.get("look", 0))
+	var icon := UI.pic(it, world, 43.0)
+	var arm: bool = it.has("tone")
+	if arm:
+		arms.held(c, r, it)
 	if icon:
 		var q := Rect2(r.position + Vector2(4.0, 5.5), Vector2(43, 43))
-		UI.aura(c, q, Color("173f39"))
+		UI.aura(c, q, Color("173f39") if not arm else it["tone"].darkened(0.42))
 		c.draw_texture_rect(icon, q, false)
 	var x := r.position.x + 54.0
 	var base := r.position.y + 29.6
@@ -1179,10 +1188,14 @@ func _held(c: Pane, r: Rect2) -> void:
 	var small := ""
 	var tone := UI.GLOW
 	if it["room"] > 0:
-		var n: int = it["load"]
+		var n := arms.left(it)
 		big = str(n)
 		small = "/%d +%d" % [it["room"], hold.get("spare", 0)]
 		tone = UI.GLOW if n * 4 > it["room"] else (UI.AMBER if n > 0 else UI.RED)
+		if hold.get("jammed", false):
+			big = "JAM"
+			small = ""
+			tone = UI.RED
 		if _drawn:
 			UI.text(c, Vector2(x, row), "DRAWN", mini(px(9), 10), Color("f0a43c"), "label", 0, 37.0)
 		_reload(c, Rect2(r.position.x + 91.0, r.position.y + 32.6, 70.4, 17.4), n, it["room"])
@@ -1204,20 +1217,24 @@ func _held(c: Pane, r: Rect2) -> void:
 	UI.lit(c, Vector2(x, base), big, 22, tone, "head")
 	var on := UI.width(big, 22, "head") + 3.6
 	UI.text(c, Vector2(x + on, base), small, px(11), Color("57b69a"), "label", 0, r.end.x - x - on - 3.0)
-	UI.text(c, r.position + Vector2(6.0, 60.4), UI.titled(it["name"]), px(11), Color("86d8bd"), "label", 0, r.size.x - 14.0)
+	# (weapons are called all sorts of things, and at length)
+	var called := UI.titled(it["name"])
+	UI.text(c, r.position + Vector2(6.0, 60.4), called, px(11) if UI.width(called, px(11), "label") < r.size.x - 14.0 else px(9), Color("86d8bd") if not arm else it["tone"], "label", 0, r.size.x - 14.0)
 
 
 func _reload(c: Pane, r: Rect2, n: int, room: int) -> void:
 	r = UI.snap(r)
-	var busy := _load_t > 0.0
-	var can: bool = n < room and hold.get("spare", 0) > 0 and not busy
+	var busy: bool = hold.get("loading", false)
+	var stuck: bool = hold.get("jammed", false)
+	var can: bool = hold.get("arm", false) and (stuck or n < room and hold.get("spare", 0) > 0) and not busy
 	var warm := _over == "reload" and can
 	c.draw_rect(r, Color("0fbf90") if can else Color("0d5b46"))
 	c.draw_rect(r.grow(-1.0 / UI.k if UI.k > 1.0 else -1.0), Color("0b8565") if warm else (Color("06654d") if can else Color("06382b")))
 	if busy:
-		c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2((r.size.x - 2.0) * (1.0 - _load_t / _load_all), r.size.y - 2.0)), Color(UI.GLOW, 0.45))
-	UI.text(c, Vector2(r.get_center().x, r.end.y - 5.2), "RELOAD", px(9) if UI.k > 0.9 else 11, Color("8ff7da") if can or busy else Color("2f9d7d"), "head" if UI.k > 0.9 else "label", 1)
-	c.spot("reload", r, game.player.reload if can else Callable(), "Reload (%s)" % Prefs.hint("shape") if can else ("It is full" if n >= room else ("One moment" if busy else "Nothing left to put in it")))
+		c.draw_rect(Rect2(r.position + Vector2(1, 1), Vector2((r.size.x - 2.0) * hold.get("done", 0.5), r.size.y - 2.0)), Color(UI.GLOW, 0.45))
+	UI.text(c, Vector2(r.get_center().x, r.end.y - 5.2), "RELOAD" if not stuck else "CLEAR IT", px(9) if UI.k > 0.9 else 11, Color("8ff7da") if can or busy else Color("2f9d7d"), "head" if UI.k > 0.9 else "label", 1)
+	var word := "Reload (%s)" % Prefs.hint("shape") if not stuck else "It has stuck: clear it (%s)" % Prefs.hint("shape")
+	c.spot("reload", r, game.player.reload if can else Callable(), word if can else ("One moment" if busy else ("It is full" if n >= room else "Nothing left to put in it")))
 
 
 # ------------------------------------------------------------- what hangs from above
@@ -1425,7 +1442,7 @@ func _paint_middle(c: Pane) -> void:
 	if _seen_t > 0.02:
 		UI.brackets(c, _seen.grow(1.0), Color(0, 0.05, 0.04, 0.55 * _seen_t), 15.0, 4.0)
 		UI.brackets(c, _seen, Color(tone, 0.95 * _seen_t), 14.0, 2.0)
-	if Prefs.v["crosshair"]:
+	if Prefs.v["crosshair"] and not arms.reticle(c, at, UI.ROSE if aim.get("kind", "") in ["person", "beast"] else Color("35e2b2")):
 		# four short strokes and a dot, dark round the edge so that they show on anything
 		var off := roundf((6.0 + spread * 7.0) * UI.k) / UI.k
 		var strokes := [Rect2(at - Vector2.ONE, Vector2(2, 2))]
@@ -1473,7 +1490,7 @@ static func cap(c: CanvasItem, r: Rect2, s: String, px := 13) -> void:
 
 ## A word about whatever the pointer is on.
 func _paint_hint(c: Pane) -> void:
-	if _tip != "":
+	if _tip != "" and not arms.hint(c, _over, _mouse):
 		UI.hint(c, _mouse, _tip)
 
 
@@ -1566,7 +1583,7 @@ func _solid() -> Array:
 		v.append(Rect2(size.x * 0.5 - 165.0, 55.0, 330.0, 30.0))
 	if Prefs.v["minimap"]:
 		v.append(Rect2(size.x - 208.0, 8.0, 200.0, 188.0))
-	return v
+	return v + arms.solid()
 
 
 ## Find room for something over a head at `p`, `gap` above it, clear of all that hangs already.
@@ -1677,6 +1694,7 @@ func _state() -> Array:
 		v.append(["wings", "Flying", 0.0])
 	add.call("foes", "%d after you" % me["foes"], me["foes"] * 0.6)
 	add.call("alarm", "The bell is ringing", me["alarm"])
+	arms.woes(add)
 	add.call("bleeding", "Bleeding", me["bleeding"] * 5.0)
 	add.call("pain", "In pain", (me["pain"] - 0.15) * 1.6)
 	add.call("poison", "Poisoned", me["toxin"] * 1.6)

@@ -1,6 +1,7 @@
 //! What a mind is told before it is asked anything: who it is, where it stands, what it
 //! remembers that bears on the moment.
 
+use super::iron;
 use crate::civ::history::Kind as Size;
 use crate::civ::style::PEOPLES;
 use crate::life::folk;
@@ -120,11 +121,11 @@ pub fn card(s: &Society, id: Id) -> String {
     if !mood.is_empty() {
         o += &format!(" You feel {}.", folk::list(&mood.iter().take(3).map(|(m, v)| format!("{} {m}", word(*v, ["a trace of", "some", "real", "strong", "overwhelming"]))).collect::<Vec<_>>()));
     }
-    let bag: Vec<String> = q.bag.iter().take(12).map(|x| crate::life::item::some(x.n, &x.name())).collect();
+    let bag: Vec<String> = q.bag.iter().take(12).map(|x| x.said()).collect();
     if !bag.is_empty() {
         o += &format!(" You are carrying {}.", folk::list(&bag));
     }
-    o
+    o + &iron::schooled(s, id)
 }
 
 /// The rules every mind keeps, whatever it is asked.
@@ -174,7 +175,7 @@ pub fn scene(st: &Stage, id: Id) -> String {
             let mut w = String::new();
             if x.down { w += if q.alive() { ", lying on the ground" } else { ", dead" } }
             if x.hurt > 0.2 && !x.down { w += ", hurt" }
-            if x.drawn { w += ", weapon drawn" }
+            w += &iron::on(st, id, x, d < 7.0);
             if let Some(a) = st.get(x.id) {
                 match a.react { React::Fight { .. } => w += ", fighting", React::Flee { .. } => w += ", running away", React::Cower { .. } => w += ", cowering", _ => {} }
             }
@@ -186,6 +187,7 @@ pub fn scene(st: &Stage, id: Id) -> String {
     if t.alarm > 0.4 {
         o += " The town is on edge; the bell has been ringing.";
     }
+    o += &iron::beset(st, id);
     o += &straits(st, id);
     if !q.plan.is_empty() {
         o += &format!("\nYou have been meaning to: {}.", q.plan.iter().take(5).map(|p| format!("{} ({})", p.goal.text(), p.why)).collect::<Vec<_>>().join("; "));
@@ -214,7 +216,7 @@ fn straits(st: &Stage, id: Id) -> String {
         o += "\nYou have had more than enough of other people for now, and want to be left alone.";
     }
     if let Some(w) = &q.word {
-        o += &format!("\nYou have something urgent to tell {}: {}", if w.ring { "everybody" } else { "the watch" }, s.tell(&w.m));
+        o += &format!("\nYou have something urgent to tell {}: {}", if w.ring { "everybody" } else { "the watch" }, s.told(&w.m, id, ["you", "you"]));
     }
     let mut v: Vec<_> = q.haunts.iter().filter(|h| h.what == crate::life::recall::About::Place && h.firm(now) > 0.35 && Some((h.lot.map_or(0, |l| l.0), h.lot.map_or(0, |l| l.1))) != q.home.map(|h| (h.town, h.lot))).collect();
     v.sort_by(|a, b| b.firm(now).total_cmp(&a.firm(now)));
@@ -258,7 +260,7 @@ pub fn recall(s: &Society, id: Id, about: &[Id], words: &str, n: usize) -> Vec<S
         })
         .collect();
     v.extend(q.memory.iter().map(|m| {
-        let t = s.tell(m).replace(&q.name(), "you");
+        let t = s.told(m, id, ["you", "you"]).replace(&q.name(), "you").replace("you was ", "you were ");
         let k = m.vivid(now) + if about.contains(&m.by) || about.contains(&m.to) { 0.6 } else { 0.0 } + hits(&t) * 2.0;
         (k, m.when, format!("{}: {t}{}", ago(m.when), if m.from != 0 { format!(" ({} told you)", s.p(m.from).given) } else { String::new() }))
     }));

@@ -4,7 +4,7 @@
 //! the interface gives each its own colour and picture. Nothing here decides what happens: it is
 //! only the telling of it.
 
-use super::item::How;
+use super::item::{Arm, How};
 use super::live::{Bound, React};
 use super::med::Part;
 use super::person::{Id, *};
@@ -48,6 +48,20 @@ pub struct Face {
     pub far: f32,
 }
 
+/// Somebody has had a blow from somebody: when the last of it came, and when there was a line about it.
+#[derive(Clone, Copy, Debug)]
+pub struct Told {
+    who: Id,
+    by: Id,
+    last: f32,
+    said: f32,
+}
+/// What comes in a stream (so many seconds from one to the next, or less) is told when it begins, and again when it has
+/// gone on for this long; and it is over when there has been nothing for a moment.
+const STREAM: f32 = 0.2;
+const AGAIN: f32 = 4.0;
+const OVER: f32 = 0.5;
+
 /// How long after one piece of news the next may come, seconds.
 const PAUSE: f32 = 14.0;
 /// How old news may be and still be news, in minutes of the world.
@@ -77,21 +91,57 @@ impl Stage {
         if known { (q.given.clone(), true) } else { (format!("the {}", q.stranger(&self.soc.clock)), false) }
     }
 
+    /// Is this a blow of its own? A dozen pellets are one shot, and so is a bomb with six people round it, and current
+    /// that jumps from one to the next; and a flame is one long one. (`gap`: how long there has to be nothing before
+    /// the next one is another.)
+    pub(super) fn tells(&mut self, who: Id, by: Id, gap: f32) -> bool {
+        let now = self.time;
+        self.told.retain(|t| now - t.last < AGAIN);
+        let same = self.told.iter().any(|t| t.by == by && t.who != who && t.last == now);
+        let Some(t) = self.told.iter_mut().find(|t| t.who == who && t.by == by) else {
+            self.told.push(Told { who, by, last: now, said: now });
+            return !same;
+        };
+        let more = now == t.last || now - t.last < gap && now - t.said < AGAIN;
+        t.last = now;
+        if !same && !more {
+            t.said = now;
+        }
+        !same && !more
+    }
+    /// Whatever has just come out of a weapon into somebody, if there is a line in it.
+    pub(super) fn tell_blow(&mut self, who: Id, by: Id, arm: &Arm, part: Part) {
+        if (who == PLAYER || by == PLAYER) && self.tells(who, by, if arm.pace < STREAM { OVER } else { 0.0 }) {
+            self.say_blow(who, by, arm.how, part);
+        }
+    }
+
     /// One blow in words, when the player gives or takes it.
     pub(super) fn say_blow(&mut self, who: Id, by: Id, how: How, part: Part) {
-        let at = part.name();
-        let line = if who == PLAYER {
-            let verb = match how { How::Edge => "cuts you in", How::Point => "gets you in", How::Shock => "burns you in", How::Gun => "shoots you in", How::Bow => "puts an arrow in", How::Blunt => "hits you in" };
-            let n = self.called(by).0;
-            let n = n[..1].to_uppercase() + &n[1..];
-            if how == How::Bow { format!("{n} {verb} your {at}.") } else { format!("{n} {verb} the {at}.") }
+        // (# is whoever is not the player)
+        let (line, them) = if who == PLAYER && by == PLAYER {
+            (match how { How::Blast => "You catch yourself in the @ with your own blast.", _ => "You hurt yourself in the @." }, by)
+        } else if who == PLAYER {
+            let line = match how {
+                How::Edge => "# cuts you in the @.", How::Point => "# gets you in the @.", How::Shock => "# burns you in the @.", How::Gun | How::Heavy => "# shoots you in the @.", How::Shot => "# puts a load of shot in your @.",
+                How::Bow => "# puts an arrow in your @.", How::Blunt => "# hits you in the @.", How::Club => "# clubs you across the @.", How::Crush => "# brings something heavy down on your @.", How::Whip => "# lashes you across the @.",
+                How::Fire => "# sets fire to your @.", How::Cold => "# freezes your @.", How::Acid => "# gets acid on your @.", How::Plasma => "# sears your @.", How::Beam => "# draws a line of light across your @.",
+                How::Sonic => "# sends a sound through your @.", How::Force => "# knocks you in the @ from where they stand.", How::Toxin => "# stings you in the @.", How::Blast => "# catches you in the @ with a blast.",
+            };
+            (line, by)
         } else if by == PLAYER {
-            let verb = match how { How::Edge => "cut", How::Point => "stab", How::Shock => "shock", How::Gun | How::Bow => "shoot", How::Blunt => "hit" };
-            format!("You {verb} {} in the {at}.", self.called(who).0)
+            let line = match how {
+                How::Edge => "You cut # in the @.", How::Point => "You stab # in the @.", How::Shock => "You shock # in the @.", How::Gun | How::Heavy | How::Shot | How::Bow => "You shoot # in the @.",
+                How::Blunt => "You hit # in the @.", How::Club => "You club # across the @.", How::Crush => "You bring it down on #'s @.", How::Whip => "You lash # across the @.",
+                How::Fire => "You set fire to #'s @.", How::Cold => "You freeze #'s @.", How::Acid => "You get acid on #'s @.", How::Plasma => "You sear #'s @.", How::Beam => "You draw a line of light across #'s @.",
+                How::Sonic => "You send a sound through #'s @.", How::Force => "You knock # in the @ from where you stand.", How::Toxin => "You sting # in the @.", How::Blast => "You catch # in the @ with a blast.",
+            };
+            (line, who)
         } else {
             return;
         };
-        self.toast(Tone::Harm, line);
+        let line = line.replace('@', part.name()).replace('#', &self.called(them).0);
+        self.toast(Tone::Harm, super::talk::cap(&line));
     }
 
     /// Whatever goes before a raid, if one is out of doors to notice.
@@ -250,6 +300,81 @@ mod tests {
         let v = told(&mut st);
         let what = st.soc.p(id).stranger(&c);
         assert_eq!(v, [(Tone::Harm, format!("You cut the {what} in the chest.")), (Tone::Harm, format!("The {what} hits you in the left thigh."))]);
+    }
+
+    /// Every kind of harm there is has words of its own, whoever gives it and whoever gets it.
+    #[test]
+    fn there_are_words_for_every_harm() {
+        let mut st = Stage::new(world(5), floor());
+        let c = st.soc.clock;
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let what = st.soc.p(id).stranger(&c).to_string();
+        for how in How::ALL {
+            for (who, by) in [(id, PLAYER), (PLAYER, id), (PLAYER, PLAYER), (PLAYER, 0)] {
+                st.say_blow(who, by, how, Part::ForeArmL);
+                let v = told(&mut st);
+                let [(Tone::Harm, line)] = v.as_slice() else { panic!("{how:?}: {v:?}") };
+                assert!(line.contains("left forearm") && line.ends_with('.') && line.starts_with(char::is_uppercase) && !line.contains(['#', '@']), "{how:?}: {line}");
+                assert_eq!(line.to_lowercase().contains(&what), who != by && by != 0, "{how:?}: {line}");
+                eprintln!("{line}");
+            }
+        }
+    }
+
+    /// One shot is one line, whatever there was in it and whoever else was in the way. A flame is told when it begins, and
+    /// not twelve times a second; and what goes on burning by itself is nobody's blow.
+    #[test]
+    fn one_shot_is_one_line() {
+        use super::super::item::{Class, Piece, Stack};
+        let mut st = Stage::new(world(5), floor());
+        let c = st.soc.clock;
+        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).take(2).collect();
+        for (k, id) in ids.iter().enumerate() {
+            st.soc.p_mut(*id).fate.deathless = true;
+            st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 0.5 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
+            st.at.insert(*id, k);
+            st.soc.live.insert(*id);
+        }
+        let step = |st: &mut Stage, dt: f32| { st.time += dt; st.glance_for_test() };
+        let arm = |c: Class| Stack::armed(Piece::plain(c)).arm().expect("a weapon");
+        let hits = |st: &Stage| st.events.iter().filter(|e| matches!(e, Event::Strike { .. })).count();
+        // a load of shot, from close by
+        step(&mut st, 1.0);
+        let (from, to) = (Vec3::new(3.25, 65.2, 8.0), Vec3::new(0.0, 0.0, -1.0));
+        st.discharge(PLAYER, &arm(Class::Shotgun), from, to, 0.0, 1.0, 0.0);
+        assert!(hits(&st) > 3);
+        assert_eq!(told(&mut st).len(), 1);
+        // a revolver, as fast as it will go: each of them counts
+        for _ in 0..3 {
+            step(&mut st, 0.45);
+            st.wound(ids[0], PLAYER, 0.7, 0.0, &arm(Class::Revolver), 1.0, to);
+        }
+        assert_eq!(told(&mut st).len(), 3);
+        // current that jumps from one to the other, for a second and a half
+        step(&mut st, 6.0);
+        for _ in 0..10 {
+            step(&mut st, 0.15);
+            st.discharge(PLAYER, &arm(Class::Arc), from, to, 0.0, 1.0, 0.0);
+        }
+        assert!(hits(&st) > 12);
+        assert_eq!(told(&mut st).len(), 1);
+        // six seconds of a flame thrower, over the player
+        step(&mut st, 6.0);
+        st.me().fate.deathless = true;
+        for _ in 0..60 {
+            step(&mut st, 0.1);
+            st.shades[0].id = PLAYER;
+            st.wound(PLAYER, ids[1], 0.6, 0.0, &arm(Class::Flamer), 1.0, to);
+        }
+        let v = told(&mut st);
+        assert!((1..=2).contains(&v.len()), "{v:?}");
+        assert!(st.me().body.alight > 0.2);
+        // and afterwards
+        for _ in 0..40 {
+            step(&mut st, 0.05);
+            st.bodies(0.05);
+        }
+        assert!(told(&mut st).is_empty());
     }
 
     /// Whoever is a stranger is what they are, and whoever is not has a name; and it can be seen

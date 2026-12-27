@@ -2,23 +2,26 @@
 //!
 //! Models stand with the working end up and point toward -Z, handle at the origin, in
 //! texels. The same shapes make the thing on the ground, in the fist and in the bag.
+//!
+//! Weapons are the gunsmith's (`bloom_arms`), and so is what they are fed with (`rounds.rs`): both come with
+//! paintings of their own, which are laid out here in small tiles for whoever needs quads.
 
 use super::block::{self, *};
 use super::props::{self, Quad, M, Q_CUT, Q_GLOW, W};
+use super::rounds;
 use super::tex;
 use crate::body::wardrobe::{Garment, Outfit};
 use crate::color::{Canvas, Rgb};
 use crate::life::item::{self, *};
-use glam::{Mat3, Vec2, Vec3};
+use bloom_arms::draw::View;
+use bloom_arms::{Action, Model};
+use glam::{Affine3A, Mat3, Vec2, Vec3};
+use std::sync::OnceLock;
 
 /// Where along the model a hand takes hold, texels above its foot.
 pub fn hold_at(id: u16) -> f32 {
     match id {
         AXE | PICKAXE | SHOVEL | HOE => 9.0,
-        SPEAR => 20.0,
-        GREATSWORD | KATANA => 4.0,
-        BOW => 16.0,
-        BATON | PROD | CUDGEL | MACE => 3.0,
         COLLAR => 5.0,
         CHAIN_END => 0.0,
         ROD => 4.0,
@@ -26,6 +29,8 @@ pub fn hold_at(id: u16) -> f32 {
             let d = &props::DEFS[(id - PROP0) as usize];
             (d.size[1] * 0.45).min(8.0)
         }
+        // (a weapon has its own grip where the fist is)
+        _ if item::class_of(id).is_some() => 0.0,
         _ => 2.5,
     }
 }
@@ -152,11 +157,6 @@ fn thing(id: u16, m: &mut M) {
                 m.b(x, 0.7, z, w, 1.0, 1.8, "steel_dark");
             }
             m.t(0.0, 0.7, 3.0, 8.0, 0.4, 0.6, "gold", b);
-        }
-        CELL => {
-            m.drum(0.0, 0.0, 0.0, 1.9, 6.0, "steel", "plastic", b);
-            m.glow(0.0, 2.0, 0.0, 3.9, 1.4, 3.9, "screen", a);
-            m.b(0.0, 6.0, 0.0, 1.6, 0.8, 1.6, "brass");
         }
         AMBER | NERVE => {
             m.drum(0.0, 0.0, 0.0, 2.4, 6.6, "steel", "glass", W);
@@ -303,124 +303,6 @@ fn thing(id: u16, m: &mut M) {
             m.t(0.0, 0.0, 0.0, 4.0, 7.6, 0.9, "plastic", a);
             m.glow(0.0, 1.0, -0.5, 3.4, 5.8, 0.2, "screen", b);
         }
-        // ---- blades and blunt things
-        KNIFE | SCALPEL => {
-            grip(m, 4.4);
-            let (w, h) = if id == SCALPEL { (0.8, 3.6) } else { (1.9, 8.0) };
-            if id == KNIFE {
-                m.b(0.0, 4.4, 0.0, 1.6, 0.6, 2.8, "steel_dark");
-            }
-            m.b(0.0, 4.9, 0.0, 0.5, h, w, "steel");
-            m.r(0.0, 4.9 + h, 0.3, 0.45, 1.4, w * 0.6, [18.0, 0.0, 0.0], "brushed", W);
-        }
-        CLEAVER => {
-            grip(m, 4.6);
-            m.b(0.0, 4.8, -0.8, 0.6, 8.0, 5.0, "steel");
-            m.b(0.0, 4.8, -3.6, 0.35, 8.0, 0.8, "brushed");
-        }
-        SWORD | GREATSWORD | KATANA => {
-            let (g, h, w) = match id { GREATSWORD => (8.0, 34.0, 3.2), KATANA => (7.6, 25.0, 1.7), _ => (5.0, 23.0, 2.4) };
-            m.t(0.0, 0.0, 0.0, 1.4, g, 1.8, "leather", b);
-            m.b(0.0, -1.0, 0.0, 2.0, 1.2, 2.4, "brass");
-            if id == KATANA {
-                m.b(0.0, g, 0.0, 3.0, 0.6, 3.6, "brass");
-                for k in 0..5 {
-                    m.b(0.0, g + 0.6 + k as f32 * 5.0, -(k as f32).powi(2) * -0.10, 0.6, 5.1, w, "steel");
-                }
-            } else {
-                m.b(0.0, g, 0.0, 1.7, 1.2, w * 3.6, "brass");
-                m.b(0.0, g + 1.2, 0.0, 0.7, h, w, "steel");
-                m.b(0.0, g + 1.2, 0.0, 0.9, h * 0.8, w * 0.28, "steel_dark");
-                m.b(0.0, g + 1.2 + h, 0.0, 0.6, 1.6, w * 0.55, "brushed");
-            }
-        }
-        MACE => {
-            shaft(m, 14.0, 1.5);
-            m.b(0.0, 13.0, 0.0, 4.0, 5.0, 4.0, "steel_dark");
-            for q in 0..4 {
-                m.r(0.0, 15.5, 0.0, 7.0, 3.4, 0.9, [0.0, q as f32 * 45.0, 0.0], "steel", W);
-            }
-        }
-        CUDGEL => {
-            m.b(0.0, 0.0, 0.0, 1.7, 9.0, 1.7, "oak_log");
-            m.b(0.0, 8.0, 0.0, 2.6, 8.0, 2.6, "oak_log");
-        }
-        SPEAR => {
-            shaft(m, 50.0, 1.2);
-            m.b(0.0, 50.0, 0.0, 0.8, 6.0, 2.6, "steel");
-            m.b(0.0, 56.0, 0.0, 0.6, 2.4, 1.2, "brushed");
-            m.t(0.0, 47.0, 0.0, 2.0, 3.0, 2.0, "cloth_rib", hue(0x9A3A32));
-        }
-        BATON | PROD => {
-            let h = if id == PROD { 26.0 } else { 14.0 };
-            m.t(0.0, 0.0, 0.0, 1.8, 5.0, 1.8, "plastic", W);
-            m.t(0.0, 5.0, 0.0, 1.5, h, 1.5, if id == PROD { "rust_plate" } else { "plastic" }, a);
-            for q in [-1.0, 1.0] {
-                m.b(q * 0.7, 5.0 + h, 0.0, 0.5, 2.4, 0.5, "copper");
-            }
-            m.glow(0.0, 5.0 + h - 1.6, 0.0, 1.8, 1.2, 1.8, "screen", b);
-        }
-        BOW => {
-            for q in [-1.0f32, 1.0] {
-                m.r(0.0, 16.0 + q * 4.6, -0.6, 1.2, 9.4, 1.4, [q * 8.0, 0.0, 0.0], "teak_planks", W);
-                m.r(0.0, 16.0 + q * 12.4, 1.8, 1.0, 8.0, 1.2, [q * 32.0, 0.0, 0.0], "teak_planks", W);
-            }
-            m.t(0.0, 1.6, 4.0, 0.2, 28.8, 0.2, "plaster_white", W);
-            m.t(0.0, 13.6, -0.8, 1.6, 4.8, 1.9, "leather", hue(0x6A4028));
-        }
-        CROSSBOW => {
-            m.b(0.0, 2.4, -3.0, 1.8, 2.4, 20.0, wood);
-            m.r(0.0, 0.4, 3.6, 1.6, 5.0, 2.0, [-16.0, 0.0, 0.0], wood, W);
-            m.b(0.0, 3.6, -11.6, 17.0, 1.2, 1.6, "steel_dark");
-            m.b(0.0, 4.9, -5.0, 0.6, 0.6, 12.0, "birch_planks");
-            for q in [-1.0, 1.0] {
-                m.r(q * 4.2, 4.2, -8.0, 9.6, 0.25, 0.25, [0.0, q * 40.0, 0.0], "plaster_white", W);
-            }
-        }
-        // ---- firearms: handle down, barrel forward
-        PISTOL | REVOLVER => {
-            m.r(0.0, 1.4, 0.8, 1.7, 5.2, 2.6, [-12.0, 0.0, 0.0], if id == REVOLVER { wood } else { "plastic" }, W);
-            m.b(0.0, 3.6, -3.4, 1.7, 2.4, 10.0, if id == REVOLVER { "steel" } else { "steel_dark" });
-            if id == REVOLVER {
-                m.drum(0.0, 3.4, -1.6, 1.8, 2.8, "steel", "steel", W);
-                m.b(0.0, 4.4, -8.6, 1.1, 1.2, 5.0, "steel");
-            }
-            m.b(0.0, 1.8, -1.6, 0.5, 1.8, 2.6, "steel_dark");
-            m.b(0.0, 6.0, -7.6, 0.5, 0.8, 0.8, "steel");
-        }
-        RIFLE | SHOTGUN | CARBINE => {
-            let dark = id == CARBINE;
-            m.r(0.0, 1.6, 5.0, 1.8, 3.6, 9.0, [-7.0, 0.0, 0.0], if dark { "plastic" } else { wood }, if dark { hue(0x2E3038) } else { W });
-            m.r(0.0, 0.8, 0.8, 1.6, 4.4, 2.0, [-14.0, 0.0, 0.0], if dark { "plastic" } else { wood }, W);
-            m.b(0.0, 3.0, -4.0, 1.9, 2.6, 10.0, "steel_dark");
-            let n = if id == RIFLE { 18.0 } else { 13.0 };
-            m.b(0.0, 4.0, -9.0 - n * 0.5, 1.0, 1.0, n, "steel");
-            if id == SHOTGUN {
-                m.b(0.0, 2.6, -14.0, 1.1, 1.1, 12.0, "steel");
-                m.b(0.0, 2.0, -12.6, 2.2, 2.2, 5.0, wood);
-            } else if dark {
-                m.b(0.0, -1.8, -4.4, 1.3, 5.4, 2.6, "steel_dark");
-                m.b(0.0, 2.6, -12.0, 2.0, 2.0, 6.0, "plastic");
-                m.b(0.0, 5.6, -4.0, 1.0, 1.4, 5.0, "steel_dark");
-            } else {
-                m.b(0.0, 2.4, -12.0, 1.8, 1.8, 9.0, wood);
-                m.b(1.4, 4.4, -1.6, 1.8, 0.8, 0.8, "steel");
-            }
-        }
-        ARROW => {
-            m.b(0.0, 0.0, 0.0, 0.6, 18.0, 0.6, "birch_planks");
-            m.b(0.0, 18.0, 0.0, 1.3, 2.2, 0.5, "steel");
-            m.t(0.0, 0.6, 0.0, 2.6, 3.4, 0.3, "plaster_white", b);
-            m.t(0.0, 0.6, 0.0, 0.3, 3.4, 2.6, "plaster_white", b);
-        }
-        ROUND | SHELL => {
-            let r = if id == SHELL { 1.5 } else { 1.0 };
-            m.drum(0.0, 0.0, 0.0, r, 1.6, "brass", "brass", W);
-            m.drum(0.0, 1.6, 0.0, r * 0.94, 3.6, "plaster_white", if id == SHELL { "plaster_white" } else { "brass" }, if id == SHELL { a } else { W });
-            if id == ROUND {
-                m.b(0.0, 5.2, 0.0, 1.2, 1.4, 1.2, "copper");
-            }
-        }
         // ---- medicine
         BANDAGE => {
             m.drum(0.0, 0.0, 0.0, 3.0, 4.0, "plaster_white", "cloth", a);
@@ -552,6 +434,12 @@ pub fn model(id: u16, culture: u8, tier: u8) -> Vec<Quad> {
         let (c, t) = props::proper(k, culture, tier);
         return props::posed(k, c, t, 3, 1.0);
     }
+    if let Some(c) = item::class_of(id) {
+        return tiled(&Piece::plain(c).model(), 32.0 / 48.0, false);
+    }
+    if let Some(q) = rounds::made(id) {
+        return tiled(&q, rounds::FINE, true);
+    }
     let mut m = M::fresh(culture, 2, 3);
     if (THING0..WEAR0).contains(&id) {
         thing(id, &mut m);
@@ -618,6 +506,64 @@ fn card(q: &mut Vec<Quad>, layer: u16, z: f32) {
         let o = Vec3::new(0.0, s, z);
         q.push(Quad { p: [o - r + u, o - r - u, o + r - u, o + r + u], n, uv: [Vec2::ZERO, Vec2::Y, Vec2::ONE, Vec2::X], layer, tint: [255; 3], flags: Q_CUT });
     }
+}
+
+/// The palest square of plain plaster there is: where it lies, and what colour it has. A tile that shows only that,
+/// dyed, is a tile of any colour.
+fn blank() -> (u16, Vec2, [f32; 3]) {
+    static B: OnceLock<(u16, Vec2, [f32; 3])> = OnceLock::new();
+    *B.get_or_init(|| {
+        let layer = tex::id("plaster_white");
+        let t = &tex::all()[layer as usize];
+        let (x, y) = (0..32 * 32).map(|i| (i % 32, i / 32)).max_by_key(|(x, y)| { let c = t.get(*x, *y); c[0].min(c[1]).min(c[2]) }).unwrap_or((0, 0));
+        let c = t.get(x, y);
+        (layer, (Vec2::new(x as f32, y as f32) + 0.5) / 32.0, [0, 1, 2].map(|i| c[i].max(1) as f32))
+    })
+}
+/// Whatever comes off the gunsmith's bench, in the world's own way of making things: a small tile for each square of
+/// its painting, `k` of the world's texels to a side. Not `fine`: one for each face, for what is only seen in passing.
+pub fn tiled(m: &Model, k: f32, fine: bool) -> Vec<Quad> {
+    let (layer, at, pale) = blank();
+    let look = |uv: Vec2| m.px[((uv.y * m.h as f32) as i32).clamp(0, m.h - 1) as usize * m.w as usize + ((uv.x * m.w as f32) as i32).clamp(0, m.w - 1) as usize];
+    let mut out = vec![];
+    for part in &m.parts {
+        for f in (0..part.pos.len()).step_by(4) {
+            let (p, uv, n) = ([0, 1, 2, 3].map(|i| part.pos[f + i] * k), [0, 1, 2, 3].map(|i| part.uv[f + i]), part.nrm[f]);
+            let span = |a: usize, b: usize| ((uv[a] - uv[b]) * Vec2::new(m.w as f32, m.h as f32)).length().round().max(1.0) as i32;
+            // so many across, so many down
+            let (w, h) = (span(0, 3).max(span(1, 2)), span(0, 1).max(span(3, 2)));
+            let on = |v: [Vec3; 4], a: f32, b: f32| v[0].lerp(v[3], a).lerp(v[1].lerp(v[2], a), b);
+            let paint = |a: f32, b: f32| look(uv[0].lerp(uv[3], a).lerp(uv[1].lerp(uv[2], a), b));
+            let mut lay = |x: [f32; 2], y: [f32; 2], c: [f32; 3], glow: bool| {
+                let q = [on(p, x[0], y[0]), on(p, x[0], y[1]), on(p, x[1], y[1]), on(p, x[1], y[0])];
+                let ahead = (q[1] - q[0]).cross(q[2] - q[0]).dot(n) >= 0.0;
+                let tint = [0, 1, 2].map(|i| (c[i] / pale[i] * 255.0).clamp(0.0, 255.0) as u8);
+                out.push(Quad { p: if ahead { q } else { [q[0], q[3], q[2], q[1]] }, n, uv: [at; 4], layer, tint, flags: if glow { Q_GLOW } else { 0 } });
+            };
+            let mut sum = [0.0f32; 4];
+            for j in 0..h {
+                let y = [j as f32 / h as f32, (j + 1) as f32 / h as f32];
+                for i in 0..w {
+                    let x = [i as f32 / w as f32, (i + 1) as f32 / w as f32];
+                    let c = paint((x[0] + x[1]) * 0.5, (y[0] + y[1]) * 0.5);
+                    if c[3] < 64 {
+                        continue;
+                    }
+                    let rgb = [0, 1, 2].map(|i| c[i] as f32);
+                    if fine {
+                        lay(x, y, rgb, c[3] < 230);
+                    } else {
+                        sum = [sum[0] + rgb[0], sum[1] + rgb[1], sum[2] + rgb[2], sum[3] + 1.0];
+                    }
+                }
+            }
+            // (thin sheet with more holes than metal is left out)
+            if !fine && sum[3] * 2.0 > (w * h) as f32 {
+                lay([0.0, 1.0], [0.0, 1.0], [0, 1, 2].map(|i| sum[i] / sum[3]), false);
+            }
+        }
+    }
+    out
 }
 
 // ------------------------------------------------------------------ pictures
@@ -710,7 +656,7 @@ pub fn portrait(quads: &[Quad], size: i32, yaw: f32, pitch: f32) -> Canvas {
 /// A dark edge sets small pictures off from whatever is behind them. What is nearly black itself
 /// (coal, a crow's feather, mourning clothes) is lifted a little and gets a pale edge instead,
 /// or it would be lost on the black glass of a slot.
-fn outline(c: &mut Canvas) {
+pub fn outline(c: &mut Canvas) {
     let solid: Vec<f32> = c.px.iter().filter(|p| p[3] > 200).map(|p| p[0] as f32 * 0.30 + p[1] as f32 * 0.59 + p[2] as f32 * 0.11).collect();
     let mean = solid.iter().sum::<f32>() / solid.len().max(1) as f32;
     let k = ((62.0 - mean) / 34.0).clamp(0.0, 1.0);
@@ -732,12 +678,52 @@ fn outline(c: &mut Canvas) {
     }
 }
 
+/// A picture of something off the gunsmith's bench. It is drawn twice as large and brought down, so that a barrel two
+/// squares thick is not a row of teeth.
+pub fn drawn(m: &Model, w: i32, h: i32, v: &View) -> Canvas {
+    const K: i32 = 2;
+    let q = m.picture(w * K, h * K, v, |_| Affine3A::IDENTITY);
+    let mut c = Canvas::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sum, mut n) = ([0u32; 3], 0);
+            for (i, j) in (0..K * K).map(|i| (i % K, i / K)) {
+                let p = q.get(x * K + i, y * K + j);
+                if p[3] > 0 {
+                    n += 1;
+                    (0..3).for_each(|t| sum[t] += p[t] as u32);
+                }
+            }
+            if n * 2 >= (K * K) as u32 {
+                c.put(x, y, [(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, 255]);
+            }
+        }
+    }
+    outline(&mut c);
+    c
+}
+/// How a weapon lies in its picture: across the corner of a square one, along a wide one.
+pub fn posed(c: Class, w: i32, h: i32) -> View {
+    // (what is swung stands on its hilt in its own space, and what is fired lies along the page)
+    let stood = c.action() == Action::Hand;
+    let square = w < h * 3 / 2;
+    // (a bow is as tall as a sword is long: on a wide page it lies on its back, with the arrow upward)
+    let roll = match (stood, square) { (true, true) => -45.0, (true, false) => -84.0, (false, true) => 32.0, (false, false) if c == Class::Bow => 84.0, (false, false) => 4.0 };
+    View { yaw: if stood { 64.0 } else { 24.0 }, pitch: if stood { 0.0 } else { 10.0 }, roll, near: 2.4, fill: 0.94, dim: 1.0 }
+}
+
 /// The picture of an item.
 pub fn icon(id: u16, culture: u8, size: i32) -> Canvas {
     if id >= WEAR0 {
         let d = (id - WEAR0) as usize;
         let mut r = crate::rng::Rng::new(id as u64 * 7 + 1);
         return wear_icon(&Garment::make(d as u16, 1, &mut r), size);
+    }
+    if let Some(c) = item::class_of(id) {
+        return drawn(&Piece::plain(c).model(), size, size, &posed(c, size, size));
+    }
+    if let (Some(m), Some(v)) = (rounds::made(id), rounds::view(id)) {
+        return drawn(&m, size, size, &v);
     }
     let q = model(id, culture, 2);
     let flat = id != 0 && id < PROP0 && matches!(BLOCKS[(id as usize).min(BLOCKS.len() - 1)].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Ladder | block::Kind::Vine | block::Kind::Chain | block::Kind::Rail | block::Kind::Flat | block::Kind::Door);

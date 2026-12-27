@@ -21,8 +21,8 @@ const KIN := {"Spouse": "heart", "Sweetheart": "heart", "Ex": "heartbreak", "Par
 ## What can be wrong with a body, by a word in how it is put (`Body::describe`); any other word is
 ## the name of an illness.
 const AILS := [
-	["missing", "anatomy"], ["gunshot", "pistol"], ["electrical", "storm"], ["burn to", "hot"], ["bite", "paw"], ["fracture", "anatomy"], ["bruise", "pain"], ["graft", "medkit"], ["cut to", "bleeding"], ["stab", "bleeding"], ["of their blood", "bleeding"],
-	["poisoned", "poison"], ["drunk", "drunk"],
+	["missing", "anatomy"], ["frostbite", "cold"], ["shot wound", "pistol"], ["exit wound", "pistol"], ["electrical", "storm"], ["acid", "poison"], ["seared", "hot"], ["burn to", "hot"], ["bite", "paw"], ["fracture", "anatomy"], ["welt", "pain"], ["bruise", "pain"],
+	["graft", "medkit"], ["cut to", "bleeding"], ["stab", "bleeding"], ["of their blood", "bleeding"], ["poisoned", "poison"], ["drunk", "drunk"],
 ]
 const FAMILY := ["Spouse", "Sweetheart", "Parent", "Child", "Sibling"]
 const DEPTHS := {"slight": 0.12, "bad": 0.28, "deep": 0.55, "grievous": 0.9}  # how badly, by the first word
@@ -42,6 +42,7 @@ const MONEY := UI.COIN
 
 var id := 0
 var tab := 0
+var leaf := 0  # what they are good at, or that with a weapon in their hands
 var who := {}
 var face: Mirror
 var turn := 0.0
@@ -61,6 +62,7 @@ func begin(o: Dictionary) -> void:
 	keeps = "desk"
 	above = o.get("above", false)
 	tab = clampi(int(o.get("tab", 0)), 0, TABS.size() - 1)
+	leaf = int(o.get("leaf", 0))
 	face = Mirror.new(Vector2i(GLASS * 2.0), false)
 	add_child(face)
 	_sit(o["id"])
@@ -200,7 +202,7 @@ func paint() -> void:
 		2: _mind(z)
 		3: _flesh(z, r)
 		4: _ties(z, r)
-		5: _skills(z)
+		5: ArmsPage.skills(self, z)
 		6: _memory(z, r)
 		7: _places(z, r)
 		8: _journal(z, r)
@@ -307,7 +309,8 @@ func _gauge(b: Rect2, i: int, icon: String, name: String, v: float, kind: String
 	b = UI.snap(Rect2(b.position, b.size - Vector2(0, 2)))
 	var m := b.get_center().y
 	draw_rect(b, LINE if i % 2 == 0 else LINE_LOW)
-	UI.sign_at(self, Vector2(b.position.x + 17, m), icon, 18.0, tone_of(icon), 0.45 if dull else 1.0)
+	if icon != "":
+		UI.sign_at(self, Vector2(b.position.x + 17, m), icon, 18.0, tone_of(icon), 0.45 if dull else 1.0)
 	UI.text(self, Vector2(b.position.x + 35, m + 5), name, 14, PALE if dull else NAME, "label", 0, 112.0)
 	var x := clampf(v, 0.0, 1.0) * clampf((age - _turned - 0.05 - i * 0.02) / 0.35, 0.0, 1.0)
 	UI.bar(self, Rect2(b.position.x + 150, m - 7, b.size.x - 208, 14), x, kind)
@@ -337,7 +340,7 @@ func _pockets(r: Rect2, whole: Rect2) -> void:
 				UI.stack(self, b, v[i], world)
 				hot(k, b, Callable())
 				if over == k and v[i] is Dictionary:
-					_card = [v[i], "It belongs to %s." % who["given"]]
+					_card = [v[i], ("It belongs to %s. %s" % [who["given"], ArmsPage.mind_of(self, v[i])]).strip_edges()]
 		for i in range(v.size(), 24):
 			UI.stud(self, Rect2(g + Vector2((i % 8) * step, (i / 8) * step), Vector2(PX, PX)))
 	# what one carries oneself, to pass things across; or why not
@@ -361,6 +364,9 @@ func _pockets(r: Rect2, whole: Rect2) -> void:
 		UI.emblem(self, c.position + Vector2(38, 40), "palm", 34.0)
 		UI.lit(self, c.position + Vector2(70, 34), "Not yours to take", 16, NAME, "label")
 		para(c.position + Vector2(70, 40), "Whoever walks with you shares what they carry, and from the dead one simply takes it. With anybody else it is trade, a gift, or trouble.", c.size.x - 92.0, 15, SUB, 4)
+	if _card is Array and _card[1] == "" and not own:
+		# (one of theirs, or one of yours: what they make of it)
+		_card[1] = ArmsPage.mind_of(self, _card[0])
 	var used := 252.0 if open else 3.0 * step + 48.0
 	_goods(Rect2(r.position + Vector2(0, used), r.size - Vector2(0, used)), whole)
 
@@ -394,7 +400,7 @@ func _goods(r: Rect2, whole: Rect2) -> void:
 			var s: Dictionary = v[row * 2 + j][0]
 			var c := _line(Rect2(b.position + Vector2(j * (half + 12.0), 0), Vector2(half, b.size.y)))
 			var q := _cell(c)
-			var t: Texture2D = world.icon(s["id"], s.get("look", 0))
+			var t := UI.pic(s, world, q.size.x - 4.0)
 			if t:
 				draw_texture_rect(t, q.grow(-2.0), false)
 			UI.text(self, c.position + Vector2(43, 16.4), "%s%s" % [UI.titled(s["name"]), " ×%d" % s["n"] if s["n"] > 1 else ""], 15, NAME, "label", 0, half - 130)
@@ -488,6 +494,8 @@ func _mind(r: Rect2) -> void:
 		_gauge(Rect2(x, top + i * h, w, h), i, FEELS.get(n, "fair"), n.capitalize(), v, "green" if n in PLEASANT else ("red" if n in HARD else "amber"), v < 0.03)
 	var p: Dictionary = who["plight"]
 	if p.is_empty() or p["sure"] < 0.05:
+		y = maxf(y, top + moods.size() * h) + 12.0
+		ArmsPage.sore(self, Rect2(r.position.x, y, r.size.x, r.end.y - y))
 		return
 	# held against their will, and beginning to see it
 	y = maxf(y, top + moods.size() * h) + 12.0

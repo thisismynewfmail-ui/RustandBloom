@@ -155,12 +155,13 @@ static func _by(command: String) -> String:
 
 
 func _picture(z: Rect2) -> void:
-	var g := _panel(Rect2(z.position, Vector2(z.size.x, _high(4))), "How much is drawn")
+	var g := _panel(Rect2(z.position, Vector2(z.size.x, _high(5))), "How much is drawn")
 	_slide(_line(g, 0, "Near distance", "How far the world is there in full"), "view", 4.0, 16.0, "%d columns", 1.0)
 	_slide(_line(g, 1, "Shadows reach", "How far off things still cast one"), "shadows", 40.0, 260.0, "%d m", 5.0)
 	_slide(_line(g, 2, "People drawn", "The nearest first"), "folk", 30.0, 220.0, "%d", 5.0)
 	_slide(_line(g, 3, "Sharpness", "Over 1 is finer than the screen"), "scale", 0.5, 1.5, "%.2f", 0.05)
-	var y := z.position.y + _high(4) + 8.0
+	_slide(_line(g, 4, "Flashes and flicker", "Of weapons, and of being struck by one"), "flicker", 0.0, 1.0, "%.2f", 0.05)
+	var y := z.position.y + _high(5) + 8.0
 	var at := _pair(z, y, z.end.y - y)
 	g = _panel(Rect2(at[0].position, Vector2(at[0].size.x, _high(2))), "The screen")
 	_switch(_line(g, 0), "vsync", "Wait for the screen", "No tearing, and the picture a little later")
