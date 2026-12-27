@@ -240,6 +240,8 @@ pub struct Live {
     pub heat: Mood,
     pub react: React,
     pub met: FxHashMap<Id, f64>,
+    /// what the eyes rest on, when it is neither a person nor an animal
+    pub spotted: Option<super::findings::Spotted>,
     // ---- speaking
     pub say: Option<Line>,
     pub chat: Option<Chat>,
@@ -358,6 +360,7 @@ impl Live {
             heat: Mood::default(),
             react: React::None,
             met: FxHashMap::default(),
+            spotted: None,
             say: None,
             chat: None,
             busy_with_you: false,

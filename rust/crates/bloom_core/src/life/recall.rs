@@ -29,6 +29,8 @@ pub enum About {
     Ground,
     /// something there to keep away from
     Dread,
+    /// something in the ground or against the sky that was worth stopping for (`findings::code`)
+    Sight(u32),
 }
 
 /// One thing somebody could find again.
@@ -60,7 +62,7 @@ const NOWHERE: u32 = u32::MAX;
 
 impl From<Haunt> for Row {
     fn from(h: Haunt) -> Row {
-        let (k, v) = match h.what { About::Place => (0, 0), About::Thing(i) => (1, i as u32), About::Soul(i) => (2, i), About::Ground => (3, 0), About::Dread => (4, 0) };
+        let (k, v) = match h.what { About::Place => (0, 0), About::Thing(i) => (1, i as u32), About::Soul(i) => (2, i), About::Ground => (3, 0), About::Dread => (4, 0), About::Sight(i) => (5, i) };
         let d = |x: f32| (x * 10.0).round() as i32;
         let lot = h.lot.map_or(NOWHERE, |l| (l.0 as u32) << 16 | l.1 as u32);
         (k, v, lot, d(h.at[0]), d(h.at[1]), d(h.at[2]), (h.sure * 200.0).round() as u8, (h.worth * 100.0).round() as i8, h.when.round() as i64, h.times, h.open, h.shut, h.heads.round().clamp(0.0, 255.0) as u8, h.from)
@@ -68,7 +70,7 @@ impl From<Haunt> for Row {
 }
 impl From<Row> for Haunt {
     fn from(r: Row) -> Haunt {
-        let what = match r.0 { 0 => About::Place, 1 => About::Thing(r.1 as u16), 2 => About::Soul(r.1), 3 => About::Ground, _ => About::Dread };
+        let what = match r.0 { 0 => About::Place, 1 => About::Thing(r.1 as u16), 2 => About::Soul(r.1), 3 => About::Ground, 5 => About::Sight(r.1), _ => About::Dread };
         let lot = (r.2 != NOWHERE).then_some(((r.2 >> 16) as u16, r.2 as u16));
         Haunt { what, lot, at: [r.3 as f32 / 10.0, r.4 as f32 / 10.0, r.5 as f32 / 10.0], sure: r.6 as f32 / 200.0, worth: r.7 as f32 / 100.0, when: r.8 as f64, times: r.9, open: r.10, shut: r.11, heads: r.12 as f32, from: r.13 }
     }
@@ -87,6 +89,8 @@ impl Haunt {
             About::Thing(_) => 2.5 + self.times as f32,
             // a fright is not worn down like an address
             About::Dread => 14.0 + 8.0 * self.times as f32,
+            // nobody forgets where the gold was
+            About::Sight(_) => 40.0 + 10.0 * self.times as f32,
             _ => 2.5 + 3.5 * self.times as f32,
         };
         self.sure * (-days / lasts).exp()
@@ -102,10 +106,10 @@ impl Haunt {
     }
     /// How many of a kind there is room for in one head.
     fn most(&self) -> usize {
-        match self.what { About::Place => 24, About::Soul(_) => 9, About::Thing(_) => 5, About::Ground => 3, About::Dread => 5 }
+        match self.what { About::Place => 24, About::Soul(_) => 9, About::Thing(_) => 5, About::Ground => 3, About::Dread => 5, About::Sight(_) => 6 }
     }
     fn kind(&self) -> u8 {
-        match self.what { About::Place => 0, About::Thing(_) => 1, About::Soul(_) => 2, About::Ground => 3, About::Dread => 4 }
+        match self.what { About::Place => 0, About::Thing(_) => 1, About::Soul(_) => 2, About::Ground => 3, About::Dread => 4, About::Sight(_) => 5 }
     }
 }
 
@@ -467,6 +471,11 @@ impl Society {
         }
         // a warning
         let tip = tip.or_else(|| pa.haunts.iter().filter(|h| h.what == About::Dread && h.firm(now) > 0.4 && !known(h)).max_by(|x, y| x.firm(now).total_cmp(&y.firm(now))).map(|h| Tip { h: *h, goal: None }));
+        // something they have seen that is not on anybody's map
+        let seen = if tip.is_none() { self.pass_on(a, b) } else { None };
+        let (pa, pb) = (self.p(a), self.p(b));
+        let known = |h: &Haunt| pb.haunts.iter().any(|o| o.is(h) && o.firm(now) > 0.25);
+        let tip = tip.or(seen.map(|h| Tip { h, goal: None }));
         // or somewhere they cannot stop talking about
         let tip = tip.or_else(|| pa.haunts.iter().filter(|h| h.what == About::Place && h.worth > 0.42 && h.firm(now) > 0.4 && !known(h)).max_by(|x, y| x.worth.total_cmp(&y.worth)).map(|h| Tip { h: *h, goal: h.lot.and_then(|l| serves(self.arch(l)).first().copied()) }))?;
         let trust = pb.tie(a).map_or(0.45, |t| (0.5 + 0.4 * t.trust + 0.2 * t.like).clamp(0.1, 1.0));
@@ -479,6 +488,9 @@ impl Society {
     pub fn put(&self, t: &Tip, from: [f32; 3]) -> super::talk::Topic {
         use super::talk::Topic;
         let way = self.whereabouts_of(&t.h, from);
+        if let About::Sight(c) = t.h.what {
+            return Topic::Sight(super::findings::words(c).into(), way);
+        }
         match t.h.lot.filter(|_| t.h.what == About::Place) {
             None => Topic::Avoid(way),
             Some(l) => {

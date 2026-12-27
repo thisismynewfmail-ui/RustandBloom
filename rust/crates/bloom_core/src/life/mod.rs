@@ -39,6 +39,7 @@ pub mod person;
 pub mod plant;
 pub mod post;
 pub mod presence;
+pub mod findings;
 pub mod recall;
 pub mod rooms;
 pub mod ropes;

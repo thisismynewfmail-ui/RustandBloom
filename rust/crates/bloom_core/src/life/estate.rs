@@ -249,6 +249,7 @@ impl Society {
             f.shares.iter_mut().for_each(|b| re(&mut b.0));
         }
         self.fleet.rename(re);
+        self.unsaid.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1.by) });
         // letters are still from whoever wrote them, and to whomever they were for
         for l in &mut self.leaves {
             re(&mut l.to);

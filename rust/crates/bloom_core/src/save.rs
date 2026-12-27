@@ -161,6 +161,8 @@ struct Books {
     #[serde(default)]
     treks: Vec<Trek>,
     #[serde(default)]
+    unsaid: Vec<(Id, crate::life::society::Find)>,
+    #[serde(default)]
     lost: Vec<Trek>,
     #[serde(default)]
     next_trek: u32,
@@ -349,6 +351,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             parties: s.parties.clone(),
             pitched: st.pitched.iter().map(|(k, v)| (*k, v.clone())).collect(),
             treks: s.treks.clone(),
+            unsaid: s.unsaid.clone(),
             lost: s.lost.clone(),
             next_trek: s.next_trek,
             next_find: s.next_find,
@@ -573,6 +576,7 @@ impl Keeper {
         }
         (soc.mine, soc.away, soc.fetching) = (b.mine.into_iter().collect(), b.away.into_iter().collect(), b.fetching.into_iter().collect());
         soc.parties = b.parties;
+        soc.unsaid = b.unsaid;
         (soc.treks, soc.lost, soc.next_trek, soc.next_find, soc.camps, soc.whispers, soc.journals) = (b.treks, b.lost, b.next_trek, b.next_find, b.camps, b.whispers, b.journals);
         soc.storming = soc.treks.iter().any(|t| t.leg == crate::life::trek::Leg::Fall);
         (soc.tracks, soc.pacts) = (b.tracks.into_iter().collect(), b.pacts.into_iter().collect());
