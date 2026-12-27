@@ -682,7 +682,8 @@ impl BloomWorld {
     /// or with `slow` it becomes so, as weather does.
     #[func]
     fn pin_weather(&mut self, d: VarDictionary) {
-        let f = |k: &str, v: f32| d.get(k).and_then(|x| x.try_to::<f64>().ok()).map_or(v, |x| x as f32);
+        // (whole numbers come out of a script as whole numbers)
+        let f = |k: &str, v: f32| d.get(k).and_then(|x| x.try_to::<f64>().ok().or_else(|| x.try_to::<i64>().ok().map(|n| n as f64))).map_or(v, |x| x as f32);
         let l = Local {
             temp: f("temp", 14.0), humid: f("humid", 0.6), cloud: f("cloud", 0.3), rain: f("rain", 0.0), snowing: f("temp", 14.0) < 0.8,
             wind: glam::Vec2::new(f("wind", 4.0), f("wind", 4.0) * 0.3), fog: f("fog", 0.0), thunder: f("thunder", 0.0), snow: f("snow", 0.0), wet: f("wet", 0.0), front: 0.0,

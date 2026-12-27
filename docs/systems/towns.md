@@ -44,7 +44,8 @@ and whoever was still reading the old one can finish (`civ::land::Towns`).
 and boarded windows, which is what a poor street has; then the roof, the floors and the tops of the walls, with the rubble
 round their feet and a tree in it. A place the chronicle says fell silent (`Kind::Ruin`) is planned as it stood on its last
 evening and then aged by the years since (`civ/fallen.rs`). The few whose purpose is `lost` are older than the nine peoples:
-all their ways of building at once, in black stone (`style::ELDER`), and nobody knows where they are until somebody goes.
+all their ways of building at once, in black stone (`style::ELDER`), and nobody knows where they are until somebody goes. What
+their people had on them still lies about there (`finds`), and a few things that ought not to have been made.
 
 To look at towns without the game: `cargo run --profile quick -p bloom_core --example town -- 5 out.ppm capital` (or `town`,
 `village`, `hamlet`), with `purse` after it to see who has money, or `scan` instead to count beds in every place there is.

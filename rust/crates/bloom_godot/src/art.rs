@@ -151,7 +151,7 @@ impl BloomDiorama {
         // a mild spring everywhere
         let flat = |c: Color| Image::create(2, 2, false, godot::classes::image::Format::RGBA8).and_then(|mut i| { i.fill(c); ImageTexture::create_from_image(&i) });
         let (climate, ground) = (flat(Color::from_rgba(0.5, 0.6, 0.3, 0.0)), flat(Color::from_rgba(0.0, 0.0, 0.0, 0.0)));
-        let tiles = BloomTerrain::textures();
+        let (tiles, relief) = (BloomTerrain::textures(), BloomTerrain::reliefs());
         let mats = ["solid", "cut", "blend"].map(|n| {
             let mut m = ShaderMaterial::new_gd();
             if let Some(s) = ResourceLoader::singleton().load(&format!("res://shaders/voxel_{n}.gdshader")).and_then(|r| r.try_cast::<Shader>().ok()) {
@@ -159,6 +159,9 @@ impl BloomDiorama {
             }
             if let Some(t) = &tiles {
                 m.set_shader_parameter("tiles", &t.to_variant());
+            }
+            if let Some(t) = &relief {
+                m.set_shader_parameter("relief", &t.to_variant());
             }
             if let Some(t) = &climate {
                 m.set_shader_parameter("climate", &t.to_variant());

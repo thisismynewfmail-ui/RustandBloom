@@ -55,7 +55,9 @@ takes half a step back with it when somebody is nose to nose with one.
 ## Sounds
 
 **Code:** `sound.rs` makes them from noise, springs and air; `crew.rs` is the threads. In the simulation push
-`Event::Sound { name, at, loud }`; in a script `game.sound("tick", 0.4)` or `game.ears.at("chain", where, 0.6)`.
+`Event::Sound { name, at, loud }`; in a script `game.sound("tick", 0.4)` or `game.ears.at("chain", where, 0.6)`. What the air
+itself sounds like (wind, rain, sand, crickets, and what calls in each country by day and by night) is `air` in
+`bloom_godot/src/ask.rs`, and `_air` in `godot/scripts/sounds.gd` plays it.
 
 ## Do not
 

@@ -59,7 +59,7 @@ varying float cloud_now;
 vec3 foliage(vec4 c, bool grass, float season) {
 	// (roots go deeper than grass: a tree in dry country keeps its green)
 	float t = c.r, r = grass ? c.g : max(c.g, 0.36);
-	vec3 lush = mix(vec3(0.18, 0.36, 0.19), vec3(0.25, 0.42, 0.10), smoothstep(0.12, 0.62, t));
+	vec3 lush = mix(vec3(0.18, 0.36, 0.19), vec3(0.215, 0.40, 0.10), smoothstep(0.12, 0.62, t));
 	vec3 dry = mix(vec3(0.29, 0.43, 0.13), vec3(0.62, 0.48, 0.15), smoothstep(0.38, 0.78, t));
 	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
 	// spring 0, summer 1, autumn 2, winter 3

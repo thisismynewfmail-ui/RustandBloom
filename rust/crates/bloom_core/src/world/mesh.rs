@@ -862,6 +862,52 @@ mod tests {
     }
 
     #[test]
+    fn snow_lies_on_rails_and_roofs_and_between_the_grass() {
+        let n = field(|x, y, z| match (x, y, z) {
+            (_, y, _) if y < 4 => GRASS,
+            (4, 4, 4) => TALL_GRASS,
+            (8, 4, 4) => st(OAK, shape::FENCE),
+            (12, 4, 4) => st(ROOF_RED, shape::STAIR),
+            // and one that has a lid on it
+            (20, 4, 20) => st(ROOF_RED, shape::STAIR),
+            (18..=22, 9, 18..=22) => STONE,
+            _ => AIR,
+        });
+        let white = |n: &[ColRef; 9]| {
+            let snow = crate::world::tex::id("snow");
+            let m = build(n, 0).unwrap().solid;
+            // how high it reaches over each cell, from the triangles that look up
+            let mut top = FxHashMap::<(i32, i32), f32>::default();
+            for q in 0..m.pos.len() / 4 {
+                let i = q * 4;
+                if m.info[i][0] as u16 | (m.info[i][1] as u16) << 8 != snow || m.nrm[i][1] < 0.5 {
+                    continue;
+                }
+                let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+                for p in &m.pos[i..i + 4] {
+                    (lo, hi) = ([lo[0].min(p[0]), lo[1].min(p[2])], [hi[0].max(p[0]), hi[1].max(p[2])]);
+                }
+                for z in (lo[1] + 0.1).floor() as i32..=(hi[1] - 0.1).floor() as i32 {
+                    for x in (lo[0] + 0.1).floor() as i32..=(hi[0] - 0.1).floor() as i32 {
+                        let t = top.entry((x, z)).or_insert(0.0);
+                        *t = t.max(m.pos[i][1]);
+                    }
+                }
+            }
+            top
+        };
+        assert!(white(&n).is_empty());
+        n.iter().for_each(|c| c.write().white = 6);
+        let t = white(&n);
+        let at = |x: i32, z: i32| t.get(&(x, z)).copied().unwrap_or(0.0);
+        assert!(at(30, 30) > 4.1, "on open ground");
+        assert!(at(4, 4) > 4.1, "round the stalks of the grass");
+        assert!(at(8, 4) > 5.0, "on the post of a fence: {}", at(8, 4));
+        assert!(at(12, 4) > 5.0, "on the upper step of a stair: {}", at(12, 4));
+        assert!(at(20, 20) == 0.0 || at(20, 20) > 9.0, "nothing under a roof: {}", at(20, 20));
+    }
+
+    #[test]
     fn everything_meshes() {
         let n = field(|x, y, z| {
             if y != 4 || !(0..32).contains(&x) || !(0..32).contains(&z) {
