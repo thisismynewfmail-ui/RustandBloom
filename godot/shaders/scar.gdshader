@@ -8,11 +8,13 @@ render_mode cull_disabled, skip_vertex_transform, specular_disabled, ambient_lig
 // green, blue, four bits each), what (`LEFT` in `blaze.rs`). Colour: that of the block, and seconds until it is gone
 uniform float clock = 0.0;
 global uniform vec3 sky_ambient;
+#include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 lit;
 varying flat vec4 own; // age, which, what, how long it lasts
 varying flat vec3 mid; // the middle of the mark along both sides, and half its size
 varying vec2 spot;     // in the world, along both sides
+varying vec3 here;     // and altogether
 varying vec3 dye;
 
 float hash12(vec2 p) {
@@ -57,12 +59,15 @@ void vertex() {
 	own = vec4(clock - INSTANCE_CUSTOM.x, INSTANCE_CUSTOM.y * 83.0, INSTANCE_CUSTOM.w, COLOR.a);
 	mid = vec3(vec2(dot(at, a), dot(at, b)) + MODEL_MATRIX[2].xy, MODEL_MATRIX[2].z * 0.5);
 	spot = vec2(dot(w, a), dot(w, b));
+	here = w;
 	dye = COLOR.rgb;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(n, 0.0)).xyz;
 }
 
 void fragment() {
+	// (where the wall has been taken away, what was on it goes too)
+	if (cut_off(here, false)) discard;
 	const float FINE = 64.0;
 	vec2 cell = floor(spot * FINE);
 	vec2 q = ((cell + 0.5) / FINE - mid.xy) / mid.z;

@@ -222,11 +222,11 @@ impl Society {
         let new = self.people[i].pheno().temper.novelty;
         let grown = age >= 18.0;
         let minor = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Play, Goal::Learn, Goal::Heal, Goal::Worship, Goal::Stroll];
-        let adult = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Shop, Goal::Drinkup, Goal::Heal, Goal::Worship, Goal::Stroll, Goal::Chat, Goal::Fun, Goal::Read, Goal::Guard, Goal::Mourn, Goal::Arm];
+        let adult = [Goal::Eat, Goal::Drink, Goal::Relieve, Goal::Wash, Goal::Shop, Goal::Drinkup, Goal::Heal, Goal::Worship, Goal::Stroll, Goal::Chat, Goal::Fun, Goal::Read, Goal::Guard, Goal::Mourn];
         let mut know: Vec<(u16, f32)> = vec![];
-        for g in if grown { &adult[..] } else { &minor[..] } {
-            // the two nearest of each kind, more or less
-            let mut v: Vec<(f32, u16)> = self.towns[town as usize].uses[*g as usize]
+        // the two nearest of each kind, more or less
+        let near = |g: Goal| {
+            let mut v: Vec<(f32, u16)> = self.towns[town as usize].uses[g as usize]
                 .iter()
                 .map(|l| {
                     let e = t.lots[*l as usize].entry;
@@ -234,14 +234,20 @@ impl Society {
                 })
                 .collect();
             v.sort_by(|a, b| a.0.total_cmp(&b.0));
-            know.extend(v.into_iter().take(2).map(|(d, l)| (l, d)));
+            v.into_iter().take(2).map(|(d, l)| (l, d)).collect::<Vec<_>>()
+        };
+        for g in if grown { &adult[..] } else { &minor[..] } {
+            know.extend(near(*g));
         }
-        // and some they simply came across
-        for _ in 0..(2.0 + 3.0 * (1.0 + new).max(0.0) + (age / 20.0).min(3.0)) as usize {
+        // and some they simply came across. (Where a blade or a gun is to be had is among those: there is only so much
+        // room in a head, and nobody forgets for it where the watch is)
+        let arms = if grown { near(Goal::Arm) } else { vec![] };
+        for _ in arms.len()..(2.0 + 3.0 * (1.0 + new).max(0.0) + (age / 20.0).min(3.0)) as usize {
             let l = self.rng.below(t.lots.len());
             let e = t.lots[l].entry;
             know.push((l as u16, (e[0] as f32 - at[0]).hypot(e[2] as f32 - at[2])));
         }
+        know.extend(arms);
         let post = self.people[i].post.filter(|p| p.town == town).map(|p| p.lot);
         for (l, d) in know {
             let k = (town, l);

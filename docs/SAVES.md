@@ -8,7 +8,7 @@ A world is a folder. Everything a person might want to read is plain text.
 |---|---|---|
 | `world.json` | the title page's card, the seed, `version` | name |
 | `history.json` | six centuries | name |
-| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches... | name |
+| `society.json` | the `Books`: clock, towns, minds, errands, ropes, leashes, capsules, switches, the places one has been to... | name |
 | `economy.json` | every business and home | name |
 | `npcs/<town>/<id> <name>.json` | one person each; the dead lie in `graves` | name |
 | `towns.lz4` | streets, plots and benches as they were first laid out | name |
@@ -82,7 +82,7 @@ under the prop's `id`, as `chests` and `beds` do.
 
 ## When you have changed something
 
-1. `cargo test -p bloom_core save ledger civ::atlas life::estate`. The first puts a world away and opens it again, and
+1. `cargo test -p bloom_core -- save ledger civ::atlas life::estate`. The first puts a world away and opens it again, and
    looks at everything in turn. **Add your new field to what it checks.**
 2. Keep a world saved before your change (they are in the worlds folder of Godot's user directory), and look at it:
    `cargo run --release -p bloom_core --example reopen -- "<folder>"` says whether towns, beds and benches are where they

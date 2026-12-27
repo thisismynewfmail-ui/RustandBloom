@@ -5,6 +5,8 @@ render_mode unshaded, cull_disabled, shadows_disabled;
 
 // colour: its own, and how strongly it shines. Custom: how much of its time is over, which one it is, nothing, and
 // what (`PICTURES` in `blaze.rs`). 64 more: it belongs to one's own hands
+#include "res://shaders/lid.gdshaderinc"
+
 varying flat vec4 own;    // time gone, which, what, strength
 varying flat vec2 squares;
 varying vec3 dye;
@@ -24,6 +26,7 @@ void vertex() {
 	squares = clamp(floor(size * 52.0), vec2(5.0), vec2(26.0));
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	if (w >= 64) POSITION.z = mix(POSITION.z, POSITION.w, 0.92);
+	if (cut_off(MODEL_MATRIX[3].xyz, false)) POSITION = vec4(2.0, 2.0, 2.0, 1.0); // (above the cut, with the roofs off)
 }
 
 void fragment() {

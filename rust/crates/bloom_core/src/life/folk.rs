@@ -357,6 +357,26 @@ fn idle_throw(c: u8, role: Role, r: &mut Rng) {
     }
 }
 
+/// The same for shops, from when a sword was a ware like any other: so many sorts of them there used to be there. The next shop
+/// along is to go on having the same loaves and the same coats.
+fn idle_wares(a: u16, r: &mut Rng) {
+    let n = match arch::kin(a) { GENERAL | TOOLSHOP | SMITHY | PAWN => 1, PRISON => 2, ARMS => 4, BARRACKS | WATCH_HOUSE => 5, _ => 0 };
+    (0..n).for_each(|_| { r.next_u64(); });
+}
+/// Somebody who passed for a wanderer is one of those who live off them: dressed for it, used to it, and with something in
+/// their hands. (With dice of their own.)
+fn turn_out(p: &mut Person, clock: &Clock, cold: f32) {
+    p.role = Role::Raider;
+    let mut r = Rng::new(hash(p.genome.dev, &[0x4A1D]));
+    let years = (p.age(clock) - 17.0).clamp(0.0, 45.0);
+    p.skills[Skill::Aim as usize] += 0.25;
+    p.skills[Skill::Fight as usize] = (p.skills[Skill::Fight as usize] + 0.22 + years * 0.013).clamp(0.15, 0.98) + 0.2;
+    p.coins = p.coins.max(p.role.wage() * r.range(0.6, 2.4));
+    clothe(p, clock, cold, &mut r);
+    p.bag.give(BANDAGE, 2);
+    super::arms::equip(p, clock);
+}
+
 /// Tools and small things a person of this trade carries.
 fn pockets(p: &mut Person, r: &mut Rng) {
     if p.role == Role::Stock {
@@ -527,7 +547,8 @@ impl Drafts {
         for (x, y, k) in [(a, b, ab), (b, a, ba)] {
             let like = match k { Kin::Spouse => r.normal(0.62, 0.22), Kin::Parent | Kin::Child => r.normal(0.6, 0.25), _ => r.normal(0.42, 0.3) }.clamp(-0.6, 1.0);
             let love = if k == Kin::Spouse { (like * r.range(0.5, 1.1)).clamp(0.0, 1.0) } else { 0.0 };
-            let id = y as Id;
+            // (by local id, which counts from one, like everything else here)
+            let id = y as Id + 1;
             if self.p[x].tie(id).is_some() {
                 continue;
             }
@@ -726,7 +747,24 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         }
     }
 
-    // parent and child, brother and sister
+    // brothers and sisters, none of them called after another
+    let mut sibs: FxHashMap<Id, Vec<usize>> = FxHashMap::default();
+    for (i, p) in d.p.iter().enumerate() {
+        if p.mother > 0 {
+            sibs.entry(p.mother).or_default().push(i);
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = sibs.into_values().collect();
+    groups.sort();
+    for g in &groups {
+        for k in 1..g.len() {
+            let taken: Vec<String> = g[..k].iter().map(|i| d.p[*i].given.clone()).collect();
+            let p = &mut d.p[g[k]];
+            p.given = names::unlike(p.culture, p.male, &p.given, &taken);
+        }
+    }
+
+    // parent and child
     let n = d.p.len();
     for i in 0..n {
         for q in [d.p[i].mother, d.p[i].father] {
@@ -741,14 +779,6 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             }
         }
     }
-    let mut sibs: FxHashMap<Id, Vec<usize>> = FxHashMap::default();
-    for (i, p) in d.p.iter().enumerate() {
-        if p.mother > 0 {
-            sibs.entry(p.mother).or_default().push(i);
-        }
-    }
-    let mut groups: Vec<Vec<usize>> = sibs.into_values().collect();
-    groups.sort();
     for g in groups {
         for a in 0..g.len() {
             for b in a + 1..g.len() {
@@ -761,10 +791,10 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     }
 
     employ(&mut d.p, t, ti as u16, s.culture, clock, &mut lots, &mut r);
-    // not everybody who sits round a fire out there is only passing through
-    if s.purpose == "camp" && crate::rng::hash01(s.seed, &[0x4A1D]) < 0.4 {
-        d.p.iter_mut().filter(|p| p.role == Role::Wanderer && p.adult(clock)).for_each(|p| p.role = Role::Raider);
-    }
+    // not everybody who sits round a fire out there is only passing through. (They pass for it until all the dice are
+    // thrown: the same seed is to go on giving the same people)
+    let band = s.purpose == "camp" && crate::rng::hash01(s.seed, &[0x4A1D]) < 0.4;
+    let preys = |p: &Person| band && p.role == Role::Wanderer && p.adult(clock);
 
     // money, clothes and pockets follow the work
     let cold = chill(land, s.x, s.z);
@@ -787,8 +817,10 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         clothe(p, clock, cold, &mut r);
         pockets(p, &mut r);
         // and what they would not care to be without: nobody's dice, and most people have nothing of the kind
-        super::arms::equip(p, clock);
-        super::armoury::of_the_trade(p, p.post.map_or(0, |w| arch::kin(t.lots[w.lot as usize].order.arch)), clock);
+        if !preys(p) {
+            super::arms::equip(p, clock);
+            super::armoury::of_the_trade(p, p.post.map_or(0, |w| arch::kin(t.lots[w.lot as usize].order.arch)), clock);
+        }
         // some of the young couples already have news
         if !p.male && p.partner != 0 && (19.0..42.0).contains(&p.age(clock)) && r.chance(0.16) {
             let term = DAY * clock.month as f64 * 9.0;
@@ -809,6 +841,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
     }
     acquaint(&mut d.p, clock, &mut r);
     recall(&mut d.p, land, ti, clock, &mut r);
+    d.p.iter_mut().filter(|p| preys(p)).for_each(|p| turn_out(p, clock, cold));
 
     // what each house and shop has in it
     for (li, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
@@ -822,6 +855,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
             let Some(id) = item::by_name(n) else { continue };
             f.stock.give(id, ((*k as f32 * r.range(0.5, 1.3)).round() as u16).max(1));
         }
+        idle_wares(a, &mut r);
         super::armoury::lay_out(seed, (ti as u16, li as u16), f, s.culture, l.order.tier);
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
@@ -1172,10 +1206,7 @@ pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) 
                 shift(f);
             }
             p.children.iter_mut().for_each(shift);
-            for t in &mut p.ties {
-                // kin were recorded by position, everyone else by local id
-                t.who += if matches!(t.kin, Kin::Spouse | Kin::Parent | Kin::Child | Kin::Sibling) { base + 1 } else { base };
-            }
+            p.ties.iter_mut().for_each(|t| t.who += base);
             if let Some(e) = &mut p.expecting {
                 shift(&mut e.1);
             }
@@ -1349,9 +1380,13 @@ mod tests {
             if minor {
                 assert!(p.partner == 0 && p.ties.iter().all(|t| t.love == 0.0) && p.wear.items.iter().all(|g| g.def().for_minors()));
             }
-            for t in &p.ties {
+            for (k, t) in p.ties.iter().enumerate() {
                 let q = &v[t.who as usize];
-                assert!(q.id > 1);
+                assert!(q.id > 1 && q.id != p.id);
+                assert!(p.ties[..k].iter().all(|o| o.who != t.who), "{} knows {} twice", p.name(), q.name());
+                if t.kin == Kin::Sibling && p.mother != 0 && p.mother == q.mother && p.male == q.male && p.culture == q.culture {
+                    assert_ne!(p.given, q.given, "two of the {}s", p.family);
+                }
                 if t.kin == Kin::Parent {
                     assert!(p.mother == q.id || p.father == q.id);
                 }

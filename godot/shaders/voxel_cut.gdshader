@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled, ambient_light_disabled;
 #include "res://shaders/voxel.gdshaderinc"
 
 void fragment() {
+	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 	vec3 n = normalize(wnrm);
 	if ((flags & MODEL) == 0 && !FRONT_FACING) n = -n;
 	Skin k = skin(UV, n);
@@ -25,7 +26,7 @@ void fragment() {
 	} else {
 		settle(c, k, n);
 	}
-	float shine = max(float(flags & GLOW), shines(k.tex.a));
+	float shine = max(float(flags & GLOW), lit_texel(k.tex.a, vec3(k.at, float(layer))));
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	metal_now = thin ? 1.0 : 0.0;

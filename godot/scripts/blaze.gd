@@ -72,8 +72,8 @@ func _keep(mix: String, rate: float, secs: float, at: Vector3, way := Vector3.UP
 
 ## Say it to whoever makes the noises, if they know the word.
 func _ear(what: String, a: Array) -> bool:
-	if game and game.ears and game.ears.has_method(what):
-		game.ears.callv(what, a)
+	if game and game.ears and game.ears.arms.has_method(what):
+		game.ears.arms.callv(what, a)
 		return true
 	return false
 

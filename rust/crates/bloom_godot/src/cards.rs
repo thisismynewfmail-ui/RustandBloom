@@ -377,6 +377,8 @@ pub fn in_hand(g: &Grasp, spare: u32, sight: f32, speed: f32, skill: f32, out: &
         out.set("most", f.load as i64);
         out.set("spare", spare as i64);
     }
+    // how far what is being done with it has got: a magazine on its way in, a jam being cleared
+    out.set("done", if g.of > 0.0 { (g.t / g.of).clamp(0.0, 1.0) } else { 0.0 });
     out.set("hot", g.piece.has(Trick::Heat) || g.heat > 0.12);
     // degrees to either side that a shot may go astray just now (as `Trigger::shoots` reckons it)
     out.set("astray", (f.spread * (1.5 - 0.9 * sight) + speed.min(5.0) * 0.5 + 3.0 * (1.0 - skill) * (1.0 - 0.6 * sight) + g.heat * 2.2).max(0.0));

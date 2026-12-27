@@ -19,15 +19,26 @@ pub struct Clock {
     /// A season pinned in place; less than nothing while the year turns freely.
     #[serde(default = "free")]
     pub hold: f32,
+    /// How many times as fast as the calendar the seasons go by, since when, and how far ahead of
+    /// it they were then. (See `race`.)
+    #[serde(default = "steady")]
+    pub turn: f32,
+    #[serde(default)]
+    pub from: f64,
+    #[serde(default)]
+    pub ahead: f32,
 }
 fn free() -> f32 {
     -1.0
+}
+fn steady() -> f32 {
+    1.0
 }
 
 impl Clock {
     pub fn new(year: i64, month: u32) -> Clock {
         // start the story on a spring morning
-        Clock { t: ((year as f64 * 12.0 + 2.0) * month as f64) * DAY + 7.0 * HOUR, month, hold: free() }
+        Clock { t: ((year as f64 * 12.0 + 2.0) * month as f64) * DAY + 7.0 * HOUR, month, hold: free(), turn: steady(), from: 0.0, ahead: 0.0 }
     }
     pub fn day(&self) -> i64 {
         (self.t / DAY).floor() as i64
@@ -56,8 +67,24 @@ impl Clock {
         if self.hold >= 0.0 {
             return self.hold;
         }
+        let since = if self.turn == 1.0 { 0.0 } else { self.ahead as f64 + self.seasons(self.t - self.from) * (self.turn as f64 - 1.0) };
+        (self.by_the_calendar() + since).rem_euclid(4.0) as f32
+    }
+    /// What the season would be if nobody had meddled with it.
+    fn by_the_calendar(&self) -> f64 {
         let y = (self.t / DAY).rem_euclid(self.year_days() as f64) / self.year_days() as f64;
-        ((y * 4.0 + 3.5) % 4.0) as f32
+        (y * 4.0 + 3.5) % 4.0
+    }
+    fn seasons(&self, minutes: f64) -> f64 {
+        minutes / (DAY * self.year_days() as f64) * 4.0
+    }
+    /// Let the seasons go by so many times as fast as the calendar has them, beginning with the
+    /// one it is now. Once is with the calendar again, and at the season it says. The date is not
+    /// touched, and nobody grows older for it.
+    pub fn race(&mut self, times: f32) {
+        let now = self.season() as f64;
+        (self.hold, self.turn) = (free(), times.max(1.0));
+        (self.from, self.ahead) = if self.turn == 1.0 { (0.0, 0.0) } else { (self.t, (now - self.by_the_calendar()) as f32) };
     }
     pub fn season_name(&self) -> &'static str {
         season_name(self.season())
@@ -118,5 +145,28 @@ mod tests {
         assert_eq!(c.season_name(), "spring", "the thaw opens the year");
         assert!((c.age(c.t - DAY * 48.0 * 20.0) - 20.0).abs() < 1e-3);
         assert!(sun_height(12.0, 1.0) > sun_height(12.0, 3.0));
+    }
+
+    #[test]
+    fn seasons_can_race() {
+        let mut c = Clock::new(600, 4);
+        let (spring, day) = (c.season(), c.date());
+        c.race(12.0);
+        assert!((c.season() - spring).abs() < 1e-4, "nothing jumps when it begins");
+        c.t += DAY;
+        assert!((c.season() - spring - 1.0).abs() < 1e-3, "a season a day");
+        // from one held where it is, and faster still
+        c.hold = 3.25;
+        c.race(288.0);
+        assert!((c.season() - 3.25).abs() < 1e-3 && c.season_name() == "winter");
+        c.t += HOUR * 2.0;
+        assert!((c.season() - 1.25).abs() < 1e-2, "two hours, two seasons: {}", c.season());
+        assert!(c.date() != day && c.month_index() == 2, "the date goes its own way");
+        // and with the calendar again
+        c.race(1.0);
+        assert!(c.season() < 0.3 && c.season_name() == "spring");
+        // an old world knows nothing of all this
+        let old: Clock = serde_json::from_str(r#"{"t": 1.0, "month": 4}"#).unwrap();
+        assert!(old.turn == 1.0 && old.hold < 0.0);
     }
 }

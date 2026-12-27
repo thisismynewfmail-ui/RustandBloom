@@ -52,7 +52,7 @@ One's own arms go through the same rows, without a head or a back to be seen. Lo
 * **A stance:** a variant at the end of `Stance`; if it is not a way of standing or sitting, an arm in `special_pose`;
   its eye height in `Live::eye`, neck height in `Live::neck`, bulk in `life/stage.rs`. A test plays every act in every
   stance.
-* **Something else that dangles** from the head: a chain in `anim/chain.rs`. From the hips: [cloth](cloth.md).
+* **Something else that dangles** from the head: a line in `Chains::new` in `anim/chain.rs`. From the hips: [cloth](cloth.md).
 * **Something fastened to the throat:** ask `Animator::below_chin` where it is. Under a bowed head it lies further down.
 
 ## Tests

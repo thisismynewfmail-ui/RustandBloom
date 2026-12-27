@@ -1,7 +1,9 @@
 # Wrongdoing and the watch
 
-**Code:** `life/law.rs`; what is seen on the stage, `life/sense.rs`; walking up and saying it,
-`Step::Tell`, `Step::Call`, `Step::Toll` in `life/stage.rs`; bells, `ring` in `life/hands.rs`.
+**Code:** `life/law.rs`; what is seen on the stage, `life/sense.rs`; walking up and saying it, `Step::Tell`, `Step::Call`,
+`Step::Toll` in `life/stage.rs`; bells, `with_prop` in `life/hands.rs` and `hear_bells` in `life/stage.rs`; being taken by
+the arm, `take_in` in `life/fight.rs`.
+**Seen in the game:** a plate under the small map while there is a bounty; K; F2 on somebody, page *Life*.
 
 ## The idea
 
@@ -23,6 +25,12 @@ whoever it was done to and whoever saw. Everything after that is somebody's deci
 
 `holds_against(guard, who)` is what *that* guard has seen, been told or read. A guard who knows
 nothing does nothing. `wanted` is only the sum of the books; `settle_up` closes them.
+
+**How it ends.** One of the watch who has somebody by the arm takes a fine, half as much again as the books say
+(`Stage::bounty` is what it would cost the player now), and the books are closed. Whoever has too little owes the rest in
+hours: a neighbour walks to the cell, and for the player `serve` in `life/keep.rs` lets them go by. The player can also talk down whoever is
+after them, or pay them to forget it (`Upshot::StandDown`). Left alone, every line in a book loses a little each night
+(`overnight_law`), and small matters are forgotten first.
 
 ## Adding to it
 

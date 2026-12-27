@@ -17,6 +17,7 @@ use bloom_core::life::ropes::End;
 use bloom_core::life::sense;
 use bloom_core::life::space;
 use bloom_core::life::stage::CHORES;
+use bloom_core::life::tidings::Tone;
 use bloom_core::world::block;
 use bloom_core::world::chunk::Reader;
 use glam::Vec3;
@@ -330,7 +331,7 @@ impl BloomWorld {
             }
             st.at_bench = Some((c.x, c.y, c.z - 2));
             if let Some(t) = st.reckon((c.x, c.y, c.z - 2)) {
-                st.events.push(bloom_core::life::stage::Event::Toast(t));
+                st.toast(Tone::Word, t);
                 return true;
             }
             false
@@ -431,6 +432,40 @@ impl BloomWorld {
         self.stage(|st| st.send_raid(at) as i64).unwrap_or(0)
     }
 
+    /// Ring the bell of the town a point is in. False where there is none.
+    #[func]
+    fn toll_at(&self, at: Vector3) -> bool {
+        let Some(t) = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map(|t| t.place) else { return false };
+        self.stage(|st| st.soc.toll(t, PLAYER)).is_some()
+    }
+    /// Everybody in the town a point is in feels something all at once. Says how many.
+    #[func]
+    fn stir(&self, at: Vector3, what: GString, v: f32) -> i64 {
+        let Some(t) = self.land.as_ref().and_then(|l| l.town_at(at.x as i32, at.z as i32)).map(|t| t.place) else { return 0 };
+        let who = self.stage(|st| st.soc.towns[t as usize].folk.clone()).unwrap_or_default();
+        let n = who.len() as i64;
+        for id in who {
+            self.tweak(id as i64, what.clone(), v);
+        }
+        n
+    }
+    /// Let the seasons go by so many times as fast as the calendar has them, from the one it is
+    /// now; once is with the calendar again.
+    #[func]
+    fn race(&mut self, times: f32) {
+        if let Some(c) = self.stage(|st| {
+            st.soc.clock.race(times);
+            st.soc.clock
+        }) {
+            self.clock = c;
+        }
+    }
+    /// Bring the night shift down on somewhere else than the player.
+    #[func]
+    fn raid_at(&self, at: Vector3) -> i64 {
+        self.stage(|st| st.send_raid(conv::g3(at)) as i64).unwrap_or(0)
+    }
+
     /// The buildings a people puts up: names in the order `raise_house` takes them.
     #[func]
     fn designs(culture: i64) -> VarArray {
@@ -474,11 +509,7 @@ impl BloomWorld {
                 st.stand_prop(bloom_core::world::props::Prop { id: 0, kind: k, pos: [at.x, at.y, at.z], yaw: turn, culture: culture as u8, tier: tier as u8, seed, fill: 1.0, owner: 0 })
             }
             None => {
-                let mut s = Stack::new(id, 1);
-                if let What::Weapon(a) = s.def().kind {
-                    s.data = a.load as u32;
-                }
-                st.drop_at(s, conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
+                st.drop_at(Stack::new(id, 1), conv::g3(at) + Vec3::Y * 0.3, Vec3::ZERO);
                 true
             }
         })
@@ -524,6 +555,24 @@ impl BloomWorld {
             })
             .collect();
         v.to_variant()
+    }
+    /// What is at a spot, by its name.
+    #[func]
+    fn block_at(&self, at: Vector3) -> GString {
+        let Some(t) = &self.terrain else { return GString::new() };
+        let store = t.bind().store.clone();
+        store.get(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32).map_or(GString::new(), |s| GString::from(block::BLOCKS[(block::id(s) as usize).min(block::BLOCKS.len() - 1)].name))
+    }
+    /// For testing: three blocks one on another in the air, that nobody else would have put there.
+    #[func]
+    fn show_marks(&self, at: Vector3) {
+        self.stage(|st| {
+            for (k, b) in [block::RED_BRICK, block::OAK_LOG, block::GLASS].into_iter().enumerate() {
+                let c = (at.x.floor() as i32, at.y.floor() as i32 + k as i32, at.z.floor() as i32);
+                space::put(&st.store, c.0, c.1, c.2, b);
+                st.changed(c);
+            }
+        });
     }
 
     // ------------------------------------------------------------- under the skin

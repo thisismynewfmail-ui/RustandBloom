@@ -36,6 +36,14 @@ occlusion_culling/use_occlusion_culling=false
 
 [shader_globals]
 
+lid_at={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lid_land={
+"type": "sampler2D",
+"value": ""
+}
 sky_ambient={
 "type": "vec3",
 "value": Vector3(0.40, 0.43, 0.50)

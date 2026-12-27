@@ -1301,7 +1301,9 @@ impl Society {
         let mut v: Vec<(f32, Id)> = vec![];
         for i in self.towns[ti].folk.clone() {
             let p = self.p(i);
-            if i <= PLAYER || !p.adult(&clock) || p.age(&clock) > 60.0 || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
+            // (whoever has lived off other people all their life does not leave off at sixty)
+            let old = if p.role == Role::Raider { 70.0 } else { 60.0 };
+            if i <= PLAYER || !p.adult(&clock) || p.age(&clock) > old || self.live.contains(&i) || p.follows != 0 || p.plight.is_some() || p.body.plight() > 0.2 || self.trek_ix(i).is_some() || self.is_away(i) || matches!(p.role, Role::Stock | Role::Ruler) {
                 continue;
             }
             let t = p.nature().temper;

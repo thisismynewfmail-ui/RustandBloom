@@ -4,7 +4,6 @@ use crate::conv;
 use crate::play::stack_dict;
 use crate::world::BloomWorld;
 use bloom_core::civ::history::Kind as Size;
-use bloom_core::civ::style::PEOPLES;
 use bloom_core::body::hair::{Back, Beard, Fringe, HairStyle};
 use bloom_core::body::guise::Guise;
 use bloom_core::life::hands::Aim;
@@ -16,7 +15,6 @@ use bloom_core::life::stage::Stage;
 use bloom_core::world::chunk::Reader;
 use bloom_core::civ::land;
 use glam::Vec3;
-use godot::classes::ImageTexture;
 use godot::prelude::*;
 
 const BACKS: [Back; 14] = [Back::Bald, Back::Shaved, Back::Mohawk, Back::Short, Back::Pixie, Back::Curly, Back::Bob, Back::Topknot, Back::Bun, Back::Ponytail, Back::HighTail, Back::Twin, Back::Braid, Back::Long];
@@ -221,12 +219,7 @@ impl BloomWorld {
         let n16 = n.clamp(1, 999) as u16;
         let Some(id) = item::by_name(&name.to_string()) else { return false };
         self.stage(|st| {
-            let mut s = Stack::new(id, n16.min(item::def(id).stack));
-            if let What::Weapon(a) = s.def().kind {
-                s.data = a.load as u32;
-            }
-            s.q = 1;
-            st.give(s);
+            st.give(Stack::new(id, n16.min(item::def(id).stack)));
         });
         true
     }
@@ -481,7 +474,7 @@ impl BloomWorld {
         self.stage(|st| {
             let s = &st.soc;
             let lord = here.map(|t| s.land.history.places[t as usize].culture).map_or("nobody", |c| s.land.history.ruler(c));
-            vdict! { "wanted" => s.p(PLAYER).wanted, "lord" => lord, "owed" => s.owed }
+            vdict! { "wanted" => st.bounty(), "lord" => lord, "owed" => s.owed }
         })
         .unwrap_or_default()
     }

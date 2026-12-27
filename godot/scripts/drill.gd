@@ -2,35 +2,710 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things arms gardener glass wheels map blaze). With `far`
-## the map is tried for every capital there is, which takes a few minutes.
-## Ends with "drilled: 0 failed", or says what did.
+## Ends with "drilled: 0 failed", or says what did. With `drill=map,jar` it does only those parts of
+## it, with `tell` it says how long each of them took, and with `far` the map is tried for every
+## capital there is, which takes a few minutes. In a window it looks at the pointer as
+## well; where there is no screen, that is
+##   xvfb-run -a godot --display-driver x11 --rendering-driver dummy --audio-driver Dummy --path godot -- play drill
+##
+## Its world is written down in a folder of its own, which it takes away again at the end; the
+## settings are played with as they come with the game, and put back as they were found. What there is
+## to try about weapons is in `drill_arms.gd`. (`patience=900`: so many seconds may go by before the world
+## has to be there, and as many more before all of it is done, on a machine that is busy with something else.)
+
+const LONGEST := 480.0  # seconds. Whatever is still going on then has got stuck
+const WRITTEN := "The world is written down."
+const WATCH := ["guard", "captain of the watch", "soldier"]  # who comes for one
 
 var game: Node
 var bad := 0
+var _part := "waiting for the world"
+var _over := false
+var _guilty := false  # has one done anything the watch would come for?
+var _watch_t := 0.0
+var _found := []  # the settings and the keys, as they were
+var _shelf := ""  # the folder the world is kept in
+var _held := {}  # which keys are down
+var _ear := Ear.new()
+var _late := 150.0
 
 
 func _ready() -> void:
+	_late = float(game.args.get("patience", "150"))
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	OS.add_logger(_ear)
 	Prefs.quiet = true
-	# (`patience=900` seconds, for a machine that is busy with something else)
-	if not await _until(func(): return game.playing, float(game.args.get("patience", "150"))):
+	_found = [Prefs.v.duplicate(true), Prefs.keys.duplicate(true)]
+	Prefs.reset_keys()
+	for k in ["vitals", "minimap", "names", "subtitles", "bubbles", "hold_crouch"]:
+		Prefs.v[k] = true
+	if DisplayServer.get_name() == "headless":
+		# (without a screen the page is a small square: this is the one everything is laid out for)
+		get_window().size = Vector2i(1600, 900)
+	if not await _until(func(): return game.playing, _late):
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
-		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "arms": _arms, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "blaze": _blaze}
-		for k: String in all:
-			if k in part or not part.any(func(q): return all.has(q)):
-				await all[k].call()
+		_shelf = Worlds.free_name("drill %d" % OS.get_process_id())
+		game.folder = _shelf
+		var all: Array[Callable] = [_keys, _consoles, _edges, _lines, _frames, _pack, _menu, _iron, _jar, _wings, _words, _aloud, _things, _wheels, _switches, _gardener, _glass, _map, _gun, _cell, _keep]
+		var more: RefCounted = preload("res://scripts/drill_arms.gd").new(self)
+		for part: Callable in more.parts():
+			all.insert(all.find(_cell), part)
+		var some := all.filter(func(c): return String(c.get_method()).substr(1) in (String(game.args.get("only", "")) + "," + String(game.args.get("drill", ""))).split(","))
+		for part: Callable in all if some.is_empty() else some:
+			_part = String(part.get_method()).substr(1)
+			var t := Time.get_ticks_msec()
+			await part.call()
+			if _over:
+				return
+			_tidy()
+			if game.args.has("tell"):
+				_because("(%s took %.1f s)" % [_part, (Time.get_ticks_msec() - t) * 0.001])
+	_end()
+
+
+func _process(dt: float) -> void:
+	if _over:
+		return
+	# somebody has to notice when nothing happens any more
+	if Time.get_ticks_msec() > (LONGEST + maxf(_late - 150.0, 0.0)) * 1000.0 and not game.args.has("far"):
+		_check("it gets to the end in time (this far: %s)" % _part, false)
+		_end()
+		return
+	_watch_t -= dt
+	if _guilty and _watch_t <= 0.0:
+		_watch_t = 0.3
+		_look_away()
+
+
+## However a part of it ended: nothing held down, no window open, and one is flesh and blood.
+func _tidy() -> void:
+	for a: String in _held.keys():
+		_key(a, false)
+	game.shut_all()
+	if game.world.is_creative():
+		game.creative(false)
+
+
+func _end() -> void:
+	_over = true
+	_check("and nothing went wrong in the scripts meanwhile%s" % _ear.said(), _ear.heard.is_empty())
+	OS.remove_logger(_ear)
+	if _shelf != "":
+		# (whoever still has something to write there begins as soon as the last one is done)
+		for i in 2:
+			await _until(func(): return not game._keeping, 30.0)
+			await _wait(0.1)
+		game.folder = ""
+		Worlds.remove(_shelf)
+	Prefs.v = _found[0]
+	Prefs.keys = _found[1]
+	Prefs.bind_all()
 	print("drilled: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
 
 
 # ------------------------------------------------------------- what is checked
 
+## The key that opens a window shuts it again.
+func _keys() -> void:
+	for v: Array in [["help", "the handbook"], ["bag", "the bag"]]:
+		var k := Prefs.hint(v[0])
+		await _press(v[0])
+		_check("%s opens %s" % [k, v[1]], await _until(_shows.bind(v[0]), 2.0))
+		await _press(v[0])
+		_check("and %s shuts it" % k, await _until(_shows.bind(""), 2.0))
+		game.shut_all()
+	var odd := []
+	var n := 0
+	for c: String in Game.KEYS:
+		# (whoever is saying something is typing, and there a letter is a letter)
+		if c in ["help", "bag", "say"]:
+			continue
+		n += 1
+		await _press(c)
+		if not await _until(_shows.bind(Game.KEYS[c][0], Game.KEYS[c][1].get("page")), 2.0):
+			odd.append("%s does not open" % Prefs.hint(c))
+		await _press(c)
+		if not await _until(_shows.bind(""), 2.0):
+			odd.append("%s does not shut" % Prefs.hint(c))
+		game.shut_all()
+	_check("and so it is with every other window (%d of them) %s" % [n, ", ".join(odd)], odd.is_empty() and n > 6)
+
+
+## What is let into the consoles can be pressed, while the pointer is free.
+func _consoles() -> void:
+	var k := Prefs.hint("pointer")
+	if DisplayServer.has_feature(DisplayServer.FEATURE_MOUSE):
+		_check("walking about, the pointer is caught", await _until(func(): return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, 1.0))
+		_key("pointer", true)
+		_check("holding %s down frees it" % k, await _until(func(): return Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, 1.0))
+		_key("pointer", false)
+		_check("and letting go catches it again", await _until(func(): return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, 1.0))
+	else:
+		print("        (there is no pointer in a run without a window: that %s frees it was not looked at)" % k)
+	# (eyes up: while the pointer is lent to one, the button may still be a blow as well, see `_gun`)
+	game.player.pitch = 1.3
+	await _tap("map")
+	_check("the MAP key in the console opens the map", await _until(_shows.bind("map"), 2.0))
+	# (it takes up the whole page, and the consoles make room for it)
+	await _press("map")
+	_check("and %s shuts it" % Prefs.hint("map"), await _until(_shows.bind(""), 2.0))
+	# what stands over the left console slides down past it whenever a window opens or shuts: here
+	# it is held half way
+	var hud: Hud = game.hud
+	hud.set_process(false)
+	hud._quiet = 0.5
+	hud._open = 0.5
+	hud._arrange()
+	await _wait(0.1)
+	var met: String = hud.under(_spot("map").get_center())
+	hud.set_process(true)
+	if not _check("and what slides away past it does not get in the way of the pointer", met == "map"):
+		_because("half way down, \"%s\" lies over it" % met)
+	await _tap("side2")
+	_check("the other console opens the bag", await _until(_shows.bind("bag"), 2.0))
+	await _tap("map")
+	_check("and with the bag open, the MAP key turns to the map", await _until(_shows.bind("map"), 2.0))
+	game.shut_all()
+	await _tap("belt4")
+	_check("a place on the belt that is pressed is what is in the hand", await _until(func(): return game.hud.me["slot"] == 4, 2.0))
+	await _tap("belt0")
+
+
+## What stands over the left console, and the small map, can be put away.
+func _edges() -> void:
+	var hud: Hud = game.hud
+	var k := Prefs.hint("vitals")
+	await _press("vitals")
+	_check("%s puts away what the body wants" % k, await _until(func(): return not Prefs.v["vitals"] and hud._open == 0.0 and not _stands("shut"), 2.0))
+	await _press("vitals")
+	_check("and %s brings it back" % k, await _until(func(): return Prefs.v["vitals"] and hud._open == 1.0 and _stands("shut"), 2.0))
+	k = Prefs.hint("minimap")
+	await _press("minimap")
+	_check("%s puts away the small map" % k, await _until(func(): return not Prefs.v["minimap"] and not _stands("mini"), 2.0))
+	await _press("minimap")
+	_check("and %s brings it back" % k, await _until(func(): return Prefs.v["minimap"] and _stands("mini"), 2.0))
+
+
+## What has happened is told at the upper left.
+func _lines() -> void:
+	var hud: Hud = game.hud
+	hud.notes.rows.clear()
+	var odd := []
+	for k: String in Notes.KINDS:
+		hud.toast("This is what %s looks like." % k, k)
+		if hud.notes.rows[-1]["kind"] != k or hud.notes.rows[-1]["n"] != 1:
+			odd.append(k)
+	var n: int = hud.notes.rows.size()
+	_check("a line of every sort can be told (%s)%s" % [", ".join(Notes.KINDS.keys()), " but not %s" % ", ".join(odd) if not odd.is_empty() else ""], odd.is_empty() and n == Notes.KINDS.size())
+	hud.toast("This is what %s looks like." % Notes.KINDS.keys()[-1], Notes.KINDS.keys()[-1])
+	_check("the same again is the same line, and says how often", hud.notes.rows.size() == n and hud.notes.rows[-1]["n"] == 2)
+	_check("and they stand one under another", await _until(func(): return hud.notes.deep > n * 24.0, 2.0))
+	hud.notes.rows.clear()
+
+
+## What can be used has corners of light round it. Everything else has a box, and nothing has both.
+func _frames() -> void:
+	var p: Player = game.player
+	var hud: Hud = game.hud
+	var boxed := func() -> bool: return _plain() and p._outline.visible and p._outline.global_position == Vector3(p.aimed["cell"]) + Vector3.ONE * 0.5
+	if not _check("a bit of ground has a black box round it, and no corners of light", await _ground() and await _until(func(): return boxed.call() and not Hud.framed(p.aimed) and hud._seen_t == 0.0, 2.0)):
+		_because("looking at %s" % p.aimed)
+		return
+	for what: String in ["workbench", "chest", "oak door", "vending machine"]:
+		var there := false
+		for go in 6:
+			if there or not await _take(what) or not await _ground():
+				break
+			var c := Vector3(p.aimed["cell"])
+			await _press("alt")
+			there = await _until(func(): return p.aimed.get("name", "") == what, 0.5)
+			if not there:
+				# (it stands to one side of where one was looking, or there was somebody in the way)
+				p.look_at_point(c + Vector3(0.5, 1.5, 0.5))
+				there = await _until(func(): return p.aimed.get("name", "") == what, 0.5)
+			if there and p.aimed["verbs"].is_empty():
+				# a hand's breadth out of reach
+				await _press("forward", 0.25)
+				p.look_at_point(c + Vector3(0.5, 1.5, 0.5))
+				there = await _until(func(): return p.aimed.get("name", "") == what, 0.5)
+			if not there:
+				p.yaw += 0.9
+		if not _check("a%s %s has corners of light, and no box" % ["n" if what[0] in "aeiou" else "", what], there and await _until(func(): return Hud.framed(p.aimed) and hud._seen_t == 1.0 and not p._outline.visible, 2.0)):
+			_because("%s, looking at %s, box %s, corners %.1f" % ["it stands there" if there else "it could not be put down", p.aimed, p._outline.visible, hud._seen_t])
+		if there:
+			game.world.erase()
+
+
+## What one carries: put in order, and eaten out of the bag.
+func _pack() -> void:
+	var w: BloomWorld = game.world
+	# a mess: one sort of thing in two places, and holes in between
+	w.gain("egg", 5)
+	w.move_item("me", _slot("egg"), "me", 27, 99)
+	w.gain("stick", 10)
+	w.move_item("me", _slot("stick"), "me", 33, 4)
+	w.move_item("me", _slot("stick"), "me", 20, 99)
+	var was: Array = w.slots("me")
+	await _press("bag")
+	await _click("sort")
+	await _until(func(): return w.slots("me") != was, 1.0)
+	var now: Array = w.slots("me")
+	if not _check("SORT loses nothing out of the bag, and leaves the belt alone", _tally(now) == _tally(was) and now.slice(0, 9) == was.slice(0, 9)):
+		_because("it was %s and is %s" % [_tally(was), _tally(now)])
+	var pack := now.slice(9)
+	_check("and what is alike lies together, with no holes in between", pack.filter(func(s): return s and s["name"] == "stick").size() == 1 and pack.slice(pack.find(null)).all(func(s): return s == null))
+	w.tweak(1, "food", 0.3)
+	var n := _count("loaf of bread")
+	await _click("me/%d" % _slot("loaf of bread"), 2)
+	# (half of it; the other half is still a loaf)
+	if not _check("bread that is pressed twice is eaten", await _until(func(): return _count("loaf of bread") <= n and game.hud.me["needs"][0] > 0.35, 2.0) and game.screen.held.is_empty()):
+		_because("%d loaves were there and %d are, and one is %.2f full" % [n, _count("loaf of bread"), game.hud.me["needs"][0]])
+
+
+## Save game: the menu goes away, life goes on, and meanwhile the world is written down.
+func _menu() -> void:
+	await _press("menu")
+	if not _check("%s opens the menu" % Prefs.hint("menu"), await _until(_shows.bind("pause"), 2.0)):
+		return
+	await _wait(0.3)
+	var h := _hour()
+	await _wait(0.3)
+	var still := _hour() == h
+	game.hud.notes.rows.clear()
+	var t := int(Time.get_unix_time_from_system())
+	await _click("p1")
+	_check("Save game puts it away", await _until(_shows.bind(""), 1.0))
+	_check("and life goes on, which had stood still", still and await _until(func(): return _hour() > h, 3.0))
+	_check("while the world is written down, and one is told", await _until(func(): return _told(WRITTEN) and not game._keeping, 60.0))
+	var f := "%s/%s/world.json" % [Worlds.ROOT, _shelf]
+	_check("and there it is, on the shelf", FileAccess.file_exists(f) and FileAccess.get_modified_time(f) >= t and Worlds.all().any(func(q): return q["folder"] == _shelf))
+
+
+func _iron() -> void:
+	var w: BloomWorld = game.world
+	_guilty = true
+	var id := 0
+	await _press("slot8")
+	_check("the collar is in slot 8", game.player._holds("NPC collar"))
+	for go in 3:
+		id = await _find()
+		await _press_at(id, "alt")
+		if await _until(func(): return w.chained() == id, 1.0):
+			break
+	if not _check("right mouse closes it round their neck", w.chained() == id):
+		_because(_view(id))
+	_check("and they know it", w.person(id)["collared"])
+	# off down the street with them
+	w.god(true)
+	game.player.yaw += PI
+	var from: Vector3 = w.player_spot()
+	# (the strong and the stubborn haul back: it is how far one got that counts, not where one ends)
+	var got := 0.0
+	for i in 10:
+		await _press("forward", 0.5)
+		got = maxf(got, from.distance_to(w.player_spot()))
+	var gap: float = _gap(id)
+	_check("walking off, they are never further than the chain is long (%.1f m)" % gap, gap < 3.9)
+	_check("and one does get somewhere (%.1f m)" % got, got > 0.6)
+	await _press("attack", 3.0)
+	if not _check("held, the left button hauls them in (%.1f m)" % _gap(id), _gap(id) < 2.1):
+		_because(_view(id))
+	await _press("attack")
+	await _press("drop")
+	_check("Q lets go of the end", w.chained() == 0 and w.person(id)["collared"])
+	await _press("drop")
+	_check("and picks it up again", w.chained() == id)
+	await _press_at(id, "alt")
+	if not _check("right mouse takes it off", await _until(func(): return w.chained() == 0 and not w.person(id)["collared"], 2.0)):
+		_because(_view(id))
+	_check("and it is remembered", w.talk_log(id).any(func(e): return e["by"] == "deed"))
+	var child: int = await _find(false)
+	if child > 0:
+		await _press_at(child, "alt")
+		_check("never a child", w.chained() == 0)
+
+
+func _jar() -> void:
+	var w: BloomWorld = game.world
+	var jar: Canister = game.hud.jar
+	_check("there is no tray of capsules out of creative mode", jar.shown() == 0.0)
+	# (nothing but the flower is to keep one from harm now)
+	w.god(false)
+	await _press("creative")
+	_check("F4 is creative mode", w.is_creative())
+	var full := func(): return Array(game.hud.me["needs"]).min() > 0.99 and game.hud.me["wind"] > 0.99
+	_check("and everything is full", await _until(full, 2.0))
+	_check("and the tray slides in", await _until(func(): return jar.shown() == 1.0, 2.0))
+	var id := 0
+	for go in 3:
+		# (whoever has just gone in at a door is not there to be drawn)
+		id = await _find()
+		await _press_at(id, "capsule")
+		if await _until(func(): return w.canister().size() == 1, 1.0):
+			break
+	if not _check("J draws them into the jar", w.canister().size() == 1):
+		_because(_view(id))
+	_check("and they are not in the street any more", w.who_near(0) != id)
+	await _press("creative")
+	_check("with F4 off the tray is gone, though somebody is still inside", await _until(func(): return jar.shown() == 0.0, 2.0) and w.canister().size() == 1)
+	await _press("capsule")
+	_check("and J is the list of people again", await _until(_shows.bind("pages", "people"), 2.0) and w.canister().size() == 1)
+	game.shut_all()
+	await _press("creative")
+	_check("with F4 on it comes back, with the same one in it", await _until(func(): return jar.shown() == 1.0 and jar.inside.map(func(e): return e["id"]) == [id], 2.0))
+	await _wait(0.5)
+	await _press("back", 1.0)
+	# at the ground a step or two ahead, and at nobody: J at somebody would draw them in too
+	for go in 12:
+		game.player.pitch = -0.75
+		await _wait(0.12)
+		if game.player.aimed.get("kind", "") != "person":
+			break
+		game.player.yaw += 0.6
+	await _press("capsule")
+	if not _check("J sets them down again", await _until(func(): return w.canister().is_empty(), 2.0)):
+		_because("%s, looking at %s from %s" % [w.capsule(), game.player.aimed.get("kind", "nothing"), w.player_spot()])
+	_check("where one is looking (%.1f m)" % _gap(id), await _until(func(): return _gap(id) < 4.5, 1.0))
+	await _press("creative")
+	_check("F4 again, and it is over", not w.is_creative())
+	w.god(true)
+
+
+## Off the ground, in creative mode and at no other time, and back to it.
+func _wings() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	var high := func() -> float: return w.player_spot().y
+	w.god(false)
+	await _outside()
+	await _twice("jump")
+	_check("out of creative mode, jumping twice is only that", not p.aloft)
+	await _wait(1.0)
+	await _press("creative")
+	game.hud.notes.rows.clear()
+	await _press("vitals")
+	_check("there one's body wants nothing, and %s says so" % Prefs.hint("vitals"), Prefs.v["vitals"] and game.hud.notes.rows.any(func(r): return "nothing to show" in r["text"]))
+	await _twice("jump")
+	_check("%s twice, and one flies" % Prefs.hint("jump"), p.aloft)
+	var from: float = high.call()
+	await _press("jump", 1.2)
+	await _wait(0.6)
+	var up: float = high.call()
+	await _wait(0.6)
+	_check("up (%.1f m), and there one stays" % (up - from), up - from > 3.0 and absf(high.call() - up) < 0.05)
+	await _press("creative")
+	var landed: bool = await _until(func(): return not p.aloft and p.move.get("ground", false), 8.0)
+	await _wait(0.3)
+	if not _check("without creative mode one comes down, and unhurt", landed and game.hud.me["pain"] < 0.05 and game.hud.me["bleeding"] == 0.0):
+		_because("landed: %s, from %.1f m to %.1f m, pain %.2f" % [landed, up, high.call(), game.hud.me["pain"]])
+	await _press("creative")
+	await _twice("jump")
+	await _press("jump", 0.4)
+	_key("crouch", true)
+	_check("whoever comes down to the ground stands on it", await _until(func(): return not p.aloft and p.move.get("ground", false), 8.0))
+	_key("crouch", false)
+	await _press("creative")
+	w.god(true)
+
+
+func _words() -> void:
+	var w: BloomWorld = game.world
+	var id: int = await _find()
+	await _press_at(id, "use")
+	if not _check("E opens the talk window", await _until(func(): return game.screen != null and String(game.screen.name).begins_with("meet"), 2.0)):
+		return
+	await _wait(0.5)
+	game.screen.words = "Good day to you."
+	game.screen._type()
+	_check("what is typed is on the page", await _until(func(): return w.talk_log(id).any(func(e): return e["text"] == "Good day to you."), 2.0))
+	_check("and is answered", await _until(func(): return w.talk_log(id)[-1]["by"] == "them", 20.0))
+	var n: int = w.talk_log(id).size()
+	game.shut_all()
+	await _wait(0.6)
+	_check("it shuts", game.screen == null)
+	game.meet(id)
+	await _wait(0.6)
+	_check("and what was said is still there (%d lines)" % n, w.talk_log(id).size() >= n and game.screen.log.size() >= n)
+	game.shut_all()
+	await _wait(0.4)
+
+
+## Something said aloud in the middle of everything, to whoever hears it.
+func _aloud() -> void:
+	const LINE := "Fine weather for it."
+	var w: BloomWorld = game.world
+	var id: int = await _find()
+	await _up_to(id)
+	await _press("say")
+	if not _check("%s gives one a line to say something on" % Prefs.hint("say"), await _until(_shows.bind("say"), 2.0)):
+		return
+	# (a third of a second more than it says just now)
+	var h := _hour() + 0.0035
+	_check("and life goes on meanwhile", await _until(func(): return _hour() > h, 3.0) and _shows("say"))
+	# (whoever has somewhere to go has walked on, and one turns after them)
+	for go in 20:
+		if _gap(id) > 2.5:
+			w.player_at(w.beside(id, 1.3))
+			await get_tree().process_frame
+		_face(id, go % 2 == 1)
+		await _wait(0.2)
+		if game.screen.whom == id:
+			break
+	game.screen.words = LINE
+	game.screen._type()
+	var whom: int = game.screen.whom
+	# (they say good day as well, but that is no answer)
+	var answered := func() -> bool:
+		var v: Array = w.talk_log(whom)
+		return v.size() > 1 and v[-1]["by"] == "them" and v.slice(-5).any(func(e): return e["by"] == "you" and e["text"] == LINE)
+	_check("what one says stands at the left", await _until(func(): return game.hud.notes.said.any(func(l): return l["text"] == LINE and l["tone"] == 2), 2.0))
+	if not _check("and whoever hears it answers", await _until(answered, 20.0)):
+		_because("%s; between us: %s" % [_view(whom), w.talk_log(whom).slice(-4).map(func(e): return "%s: %s" % [e["by"], e["text"]])])
+	await _press("menu")
+	_check("%s puts the line away" % Prefs.hint("menu"), await _until(_shows.bind(""), 2.0))
+	_check("and they go about their business again", await _until(func(): return w.talk_now().is_empty(), 20.0))
+
+
+## Names over people's heads, and what is said written out: whoever does not want them can do without.
+func _switches() -> void:
+	var hud: Hud = game.hud
+	var id: int = await _find()
+	await _up_to(id)
+	var named := func() -> bool: return hud._tags.has(id) and hud._tags[id]["on"]
+	var heard := func(s: String) -> bool:
+		hud.said({"who": id, "to": 1, "name": "somebody", "text": s, "secs": 2.0, "loud": 1.0, "at": game.world.head_of(id)})
+		return hud.notes.said.any(func(l): return l["text"] == s)
+	_check("whoever one looks at has a name over their head", await _until(named, 3.0))
+	_check("and what they say to one is written out", heard.call("One, two."))
+	for k in ["names", "subtitles", "bubbles"]:
+		await _throw(k)
+	_check("both can be switched off, and speech bubbles", not Prefs.v["names"] and not Prefs.v["subtitles"] and not Prefs.v["bubbles"])
+	game.shut_all()
+	await _up_to(id)
+	await _until(func(): return hud._quiet == 0.0, 2.0)
+	await _wait(0.6)
+	_check("then there are no names, and nothing is written out", hud._tags.is_empty() and not heard.call("Three, four."))
+	for k in ["names", "subtitles", "bubbles"]:
+		await _throw(k)
+	_check("and on again", Prefs.v["names"] and Prefs.v["subtitles"] and Prefs.v["bubbles"])
+	game.shut_all()
+	await _up_to(id)
+	_check("and there it all is again", await _until(named, 3.0) and heard.call("Five, six."))
+
+
+func _gardener() -> void:
+	var w: BloomWorld = game.world
+	await _press("admin")
+	if not _check("F6 opens the gardener's view", await _until(func(): return game.screen != null and String(game.screen.name).begins_with("admin"), 2.0)):
+		return
+	var id: int = w.who_near(0)
+	game.screen._choose(id)
+	await _wait(0.4)
+	for k in ["god", "paused", "sated"]:
+		game.screen._ordain(id, k)
+		await _wait(0.2)
+		_check("%s, for one of them" % k, w.person(id)["fate"][k])
+		_check("%s, and not for everybody" % k, not w.decrees()[k])
+		game.screen._ordain(id, k)
+		await _wait(0.2)
+		_check("%s, and off again" % k, not w.person(id)["fate"][k])
+	game.shut_all()
+	await _wait(0.4)
+
+
+## What is on the screen: one's face in its window, every window there is and every page of it.
+func _glass() -> void:
+	var p: Player = game.player
+	await _wait(0.5)
+	var bust: Vector2 = p.hold.get("bust", Vector2.ZERO)
+	var eye: float = p.cam.global_position.y - game.world.player_spot().y
+	_key("crouch", true)
+	await _wait(1.0)
+	var ducked: Vector2 = p.hold.get("bust", Vector2.INF)
+	var low: float = p.cam.global_position.y - game.world.player_spot().y
+	_key("crouch", false)
+	await _wait(0.4)
+	if p._low:
+		await _press("crouch")
+	_check("ducking, one's eyes go down (%.2f m)" % (eye - low), eye - low > 0.2)
+	_check("and the face in the window stays in the middle of it (%.3f m)" % bust.distance_to(ducked), bust.x > 0.4 and bust.distance_to(ducked) < 0.05)
+	var id: int = await _find()
+	var bare := []
+	var n := 0
+	for s: Array in [["bag", {}], ["map", {}], ["market", {}], ["settings", {}], ["pause", {}], ["sleep", {}], ["help", {}], ["person", {"id": id}], ["admin", {}], ["pages", {"page": "book", "title": "On bread", "text": "Flour, water, salt and time."}]] + ["people", "party", "phone", "board", "standing"].map(func(q): return ["pages", {"page": q}]):
+		game.open(s[0], s[1])
+		await _until(func(): return game.screen != null and game.screen._hot.size() > 1, 1.0)
+		var v: Screen = game.screen
+		if v == null:
+			bare.append(s[0])
+			continue
+		# its first page, and then whatever its tabs lead to
+		var tabs := v._hot.filter(func(h): return h[2].is_valid() and _leaf(h[1]) != "").map(func(h): return h[1])
+		for t: String in [""] + tabs:
+			if t != "":
+				await _click(t)
+				await _wait(0.05)
+			n += 1
+			if game.screen != v or v._hot.size() < 2 or t != "" and not _turned(v, t):
+				bare.append("%s %s" % [s[0], t])
+		game.shut_all()
+		await _wait(0.1)
+	_check("every window opens, turns its pages and shuts (%d of them) %s" % [n, ", ".join(bare)], bare.is_empty() and n > 50 and game.screen == null)
+
+
+## Last, for it is heard all over town.
+func _gun() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	w.gain("cartridge", 20)
+	if not _check("a pistol can be held", await _take("pistol") and await _until(func(): return p.hold.get("gun", false), 2.0)):
+		return
+	p.pitch = 1.3
+	var at := _slot("pistol")
+	var rounds := func() -> int: return w.slots("me")[at]["load"]
+	var room: int = rounds.call()
+	await _tap("belt%d" % at)
+	if not _check("a press on the console is not a pull of the trigger as well", rounds.call() == room):
+		_because("there were %d in it, and now there are %d" % [room, rounds.call()])
+	for how: Array in [["%s puts what is missing out of the bag into the gun" % Prefs.hint("shape"), _press.bind("shape")], ["and so does the key in the console", _tap.bind("reload")]]:
+		for i in 2:
+			var was: int = rounds.call()
+			_key("attack", true)
+			await _until(func(): return rounds.call() < was, 4.0)
+			_key("attack", false)
+			await _wait(0.1)
+		var left: int = rounds.call()
+		var spare := _count("cartridge")
+		await how[1].call()
+		# (or more than that, if it has gone off once again for being pressed)
+		_check("%s (%d of %d)" % [how[0], room - left, spare], left < room and await _until(func(): return rounds.call() == room, 8.0) and _count("cartridge") <= spare - (room - left))
+
+
+## What becomes of whoever does that. No key opens the door of a cell before the time is up.
+func _cell() -> void:
+	const OWED := 2.0
+	var h := _hour()
+	game.jailed(OWED)
+	await _wait(0.4)
+	await _press("menu")
+	_check("%s does not get one out of a cell" % Prefs.hint("menu"), _shows("sleep"))
+	await _until(_shows.bind(""), 60.0)
+	var gone := fposmod(_hour() - h, 24.0)
+	_check("the hours one owes do (%.1f)" % gone, absf(gone - OWED) < 0.2 and game.screen == null)
+
+
+## Furniture and goods: out of the bag and onto the ground, a cup set on a table, drunk up and
+## broken, a lamp put out, a chair sat in.
+func _things() -> void:
+	var w: BloomWorld = game.world
+	await _outside()
+	if not _check("there is a bit of ground to furnish", await _open_ground()):
+		return
+	await _take("table")
+	await _press("alt")
+	_check("right mouse stands a table there", await _sight("table"))
+	_check("and it is out of the bag", not _has("table"))
+	await _take("mug of coffee")
+	_check("over a table a mug would be put down (%s)" % game.player.aimed.get("hand", ""), game.player.aimed.get("hand", "") == "Put it down")
+	await _press("alt")
+	_check("and it stands on it", await _sight("mug of coffee"))
+	await _press("use")
+	await _press("use")
+	_check("E drinks it, in two swallows", await _until(func(): return _at() == "empty mug", 1.5))
+	await _press("attack")
+	_check("and the left button breaks it", not await _sight("empty mug"))
+	await _sight("table")
+	await _take("candelabra")
+	await _press("alt")
+	_check("there is room for a light", await _sight("candelabra"))
+	var was: String = _verb()
+	await _press("use")
+	_check("it is put out (%s, %s)" % [was, _verb()], await _until(func(): return _verb() != was and _verb() != "", 1.5))
+	await _press("other")
+	_check("and picked up again", await _until(func(): return _has("candelabra"), 1.5))
+	game.player.yaw += PI
+	if await _open_ground():
+		await _take("armchair")
+		await _press("alt")
+		if _check("an armchair goes where one looks", await _sight("armchair")):
+			await _press("use")
+			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
+			await _press("forward", 0.4)
+			_check("and gets up again", await _until(func(): return not w.is_seated(), 2.0))
+
+
+## A thing to ride, and everything one does with it.
+func _wheels() -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	var c: int = int(game.args.get("culture", "0"))
+	var kind: String = ["cart", "coach", "bicycle", "bicycle", "cart", "handcart", "cart", "handcart", "cart", "handcart"][c]
+	await _outside()
+	# somewhere with room for it: the first clear spot round about
+	var from: Vector3 = w.player_spot()
+	var id := 0
+	for go in 60:
+		var a := go * 0.79
+		var at: Vector3 = w.settle(from + Vector3(cos(a), 0, sin(a)) * (4.0 + go * 0.7))
+		# facing wherever there is the longest stretch of road, if there is any
+		var room := 0.0
+		for k in 16:
+			var b := k * TAU / 16.0
+			var far := minf(w.clear_to(at + Vector3(0, 0.7, 0), Vector3(-sin(b), 0, -cos(b)), 12.0), w.clear_to(at + Vector3(0, 0.7, 0), Vector3(sin(b), 0, cos(b)), 12.0) * 3.0)
+			if far > room:
+				room = far
+				a = b
+		if room < 8.0:
+			continue
+		id = w.loose_wheels(kind, at, a, c, 2, 77 + go)
+		if await _until(func(): return int(w.wheels_near(at, kind).get("id", 0)) == id, 3.0):
+			break
+	var it: Dictionary = w.wheels_near(from, kind)
+	if not _check("a %s stands there" % kind, id > 0 and not it.is_empty()):
+		return
+	it = w.wheels_near(w.player_spot(), kind)
+	w.player_at(w.settle(it["door"]))
+	await _wait(0.25)
+	p.look_at_point(it["sill"])
+	await _wait(0.25)
+	_check("one can point at it: %s" % p.aimed.get("name", "nothing"), p.aimed.get("kind", "") == "wheels")
+	await _press("use")
+	if not _check("E gets on", await _until(func(): return p.move.get("riding", false), 2.0)):
+		_because("it offers %s and says %s" % [p.aimed.get("verbs", []), game.hud.notes.rows.map(func(r): return r["text"])])
+		return
+	await _wait(0.4)
+	_check("and it is one's own to drive", p.ride.get("seat", 9) == 0 and p.ride["name"] == kind)
+	var was: Vector3 = w.player_spot()
+	var got := 0.0
+	# forwards, and if there is a wall there, backwards
+	for k in ["forward", "back"]:
+		await _press(k, 4.0)
+		got = maxf(got, was.distance_to(w.player_spot()))
+	if not _check("W and S drive it (%.1f m)" % got, got > 1.0):
+		print("        ", w.all_about(w.player_spot()), " at ", w.player_spot(), " room ", w.clear_to(p.move["eye"], Vector3(-sin(p.move["yaw"]), 0, -cos(p.move["yaw"])), 12.0), " ", p.ride)
+	await _press("jump", 1.2)
+	_check("Space holds it", await _until(func(): return p.move.get("speed", 9.0) < 0.4, 4.0))
+	var lit: bool = p.ride["lit"]
+	await _press("lantern")
+	_check("L is the lantern", await _until(func(): return p.ride["lit"] != lit, 1.0))
+	await _press("bell")
+	await _press("chase")
+	# (as far behind as there is room)
+	_check("V looks on from behind", p.third == 1 and await _until(func(): return p.cam.global_position.distance_to(p.move["eye"]) > 0.6, 1.5))
+	await _press("chase")
+	await _press("use")
+	if _check("E gets off again", await _until(func(): return not p.move.get("riding", false), 2.0)):
+		await _wait(0.4)
+		var here: Vector3 = w.player_spot()
+		_check("beside it, and not in a wall", here.distance_to(w.settle(here)) < 0.8 and here.distance_to(w.wheels_near(here, kind)["at"]) < 5.0)
+	_check("and it stays where it was left", w.wheels_near(w.player_spot(), kind).get("id", 0) == id)
+
+
 ## The map, and everything on it that can be pressed; and then there and back again.
-func _chart() -> void:
+func _map() -> void:
 	var w: BloomWorld = game.world
 	await _press("map")
 	var m: Screen = game.screen
@@ -45,7 +720,7 @@ func _chart() -> void:
 	var under: Vector2 = m._at(spot)
 	var was: float = m.zoom
 	for i in 3:
-		_mouse(spot, MOUSE_BUTTON_WHEEL_UP)
+		_button(spot, MOUSE_BUTTON_WHEEL_UP)
 		await _wait(0.1)
 	await _wait(0.7)
 	_check("the wheel looks closer (%.1f to %.1f)" % [was, m.zoom], m.zoom > was * 1.5)
@@ -60,8 +735,19 @@ func _chart() -> void:
 	_check("and the key with the glass on it closer", m.zoom > was * 1.3)
 	# ---- pushed about
 	var mid: Vector2 = m.mid
-	await _drag(m._v.get_center() + Vector2(60, 60), Vector2(150, -90))
-	_check("dragging pushes it along", m.mid.x < mid.x and m.mid.y > mid.y)
+	# (toward the middle of the world: at the edge of it there is nothing to push it to)
+	var way := Vector2(1.0 if mid.x > 0.5 else -1.0, 1.0 if mid.y > 0.5 else -1.0)
+	# (by a bit of the country, and not by the sign of a town)
+	var grip: Vector2 = m._v.get_center() + Vector2(60, 60)
+	for go in 40:
+		var at := grip
+		var on: Array = m._hot.filter(func(h): return h[0].has_point(at))
+		if on.is_empty() or on[-1][1] == "map":
+			break
+		grip = m._v.get_center() + Vector2.from_angle(go * 2.4) * (40.0 + go * 4.0)
+	await _drag(grip, way * Vector2(150, 90))
+	if not _check("dragging pushes it along", (m.mid - mid).sign() == -way):
+		_because("from %s to %s, at %.1f" % [mid, m.mid, m.zoom])
 	_push("centre")
 	await _wait(0.6)
 	_check("and a key brings one back", at_me.call())
@@ -100,12 +786,12 @@ func _chart() -> void:
 	_push("centre")
 	await _wait(0.6)
 	var by: Vector2 = m._v.get_center() + Vector2(24, 170)
-	_mouse(by, MOUSE_BUTTON_RIGHT)
+	_button(by, MOUSE_BUTTON_RIGHT)
 	await _wait(0.3)
 	_check("the right button puts a pin in", w.map_pins().size() == pins + 1)
 	await _wait(1.2)
 	_check("which shows on the compass", game.marks().any(func(q): return q["icon"] == "pin" and String(q["name"]).begins_with("Pin")))
-	_mouse(by, MOUSE_BUTTON_RIGHT)
+	_button(by, MOUSE_BUTTON_RIGHT)
 	await _wait(0.3)
 	_check("and takes it out again", w.map_pins().size() == pins)
 	var told: Array = m.places.filter(func(p): return p["ken"] == 1 and not p["gone"])
@@ -134,7 +820,14 @@ func _chart() -> void:
 	await _wait(0.5)
 	_check("opened again it is as close as it was (%.1f), and one is in the middle" % m.zoom, absf(m.zoom - 7.0) < 0.2 and at_me.call())
 	# ---- and off
-	var id: int = await _collared()
+	# (somebody led by the neck through the streets brings the watch, and with the watch after one one does not travel)
+	game.shut_all()
+	await _wait(0.3)
+	await _calm()
+	var id: int = await _find()
+	w.show_friend(id)
+	await _press("map")
+	await _wait(0.4)
 	m = game.screen
 	var to := []
 	for k in [["metropolis", 1 if not game.args.has("far") else 9], ["city", 1 if not game.args.has("far") else 9], ["village", 1], ["hamlet", 1]]:
@@ -159,12 +852,15 @@ func _chart() -> void:
 		await _wait(0.2)
 		if not _check("one can go to %s, a %s of %s: %s" % [there.get("name", "?"), there.get("what", "?"), there.get("people_name", "?"), m.quote.get("why", "")], m.quote.get("why", "x") == ""):
 			continue
+		game.hud.notes.rows.clear()
 		var t0: float = await _time()
 		var hours: float = m.quote["foot"]
 		_push("walk")
 		var ok := await _until(func(): return game.screen == null, 240.0)
 		var took: float = (await _time() - t0) / 60.0
 		_check("and gets there, in %.0f hours of the world's time" % hours, ok and absf(took - hours) < 1.5)
+		if i == 0:
+			_check("where the world is written down at once", await _until(func(): return _told(WRITTEN) and not game._keeping, 60.0) and _written_here())
 		await _wait(1.2)
 		var a: Vector3 = w.player_spot()
 		var d: float = Vector2(a.x, a.z).distance_to(Vector2(there["at"].x, there["at"].z))
@@ -173,40 +869,12 @@ func _chart() -> void:
 		# (whoever is on the other end of a chain may have tugged one off the kerb)
 		var b: Vector3 = w.player_spot()
 		_check("and not falling", b.distance_to(a) < 5.0 and absf(b.y - w.settle(b).y) < 0.6)
-		_check("with the sky overhead", w.clear_to(a + Vector3(0, 1.7, 0), Vector3.UP, 40.0) > 30.0)
+		# (a tree or an awning is no house)
+		_check("and out of doors", [Vector3.ZERO, Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)].any(func(o): return w.clear_to(a + Vector3(0, 1.7, 0) + o, Vector3.UP, 40.0) > 30.0))
 		if i == 0 and id > 0:
-			_check("and whoever one led comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
+			_check("and whoever walks with one comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
 	game.shut_all()
 	await _wait(0.4)
-
-
-## Everything that weapons do to the air, to walls and to people, all of it at once and in front of one: whatever is
-## missing from it says so, and it may not cost much.
-func _blaze() -> void:
-	var w: BloomWorld = game.world
-	var b = game.fx.blaze
-	var air: BloomBlaze = b.air
-	var at: Vector3 = game.player.cam.global_position + game.player.look_dir() * Vector3(3, 0, 3)
-	var how: Dictionary = b.How
-	var ground := int(air.under(w, at).x)
-	for k in b.Mixes.ALL:
-		b._toss(k, at, Vector3.UP, Color.SKY_BLUE, 1.0, 0, ground)
-	await _wait(0.15)
-	var n: Dictionary = air.count()
-	_check("a hundred mixtures are thrown (%d grains, %d puffs, %d plates)" % [n["grains"], n["puffs"], n["plates"]], n["grains"] > 200 and n["puffs"] > 200)
-	var floor_at: Vector3 = w.settle(at)
-	for h in how.values():
-		b.take({"kind": "scar", "at": floor_at + Vector3((h % 5) * 0.8 - 1.6, 0, (h / 5) * 0.8), "normal": Vector3.UP, "on": ground, "how": h, "size": 0.7})
-		b.take({"kind": "strike", "who": 0, "part": "chest", "dir": Vector3.FORWARD, "force": 0.5, "how": h, "at": at})
-		b.take({"kind": "hurt", "part": "chest", "force": 0.3, "how": h})
-	await _wait(0.4)
-	_check("and leave their marks (%d pieces)" % air.count()["scars"], air.count()["scars"] > 10)
-	b.take({"kind": "burst", "at": at, "how": how["BLAST"], "size": 3.0})
-	b.air.leap(PackedVector3Array([at, at + Vector3(2, 0, 0), at + Vector3(2, 0, 2)]), 0, Color.SKY_BLUE, 1.0, 0.4)
-	await _wait(0.2)
-	_check("current goes from one to the next (%d bolts)" % air.count()["bolts"], air.count()["bolts"] > 0)
-	await _wait(1.5)
-	_check("and all of it is done in %.2f ms a frame" % air.count()["ms"], air.count()["ms"] < 4.0)
 
 
 ## What time it is, as soon as anybody will say.
@@ -215,23 +883,272 @@ func _time() -> float:
 	return game.hud.me["t"] if game.world.me().is_empty() else game.world.me()["t"]
 
 
-## Somebody on the end of a chain, to be taken along.
-func _collared() -> int:
-	game.shut_all()
-	await _wait(0.3)
-	var id: int = await _find()
-	await _press("slot8")
-	await _up_to(id)
-	await _press("alt")
-	await _until(func(): return game.world.chained() == id, 2.0)
-	var on: int = game.world.chained()
+## Everything that matters, before the world is put away and after it has been opened again.
+func _whole() -> Dictionary:
+	var w: BloomWorld = game.world
+	await _until(func(): return not w.me().is_empty(), 5.0)
+	var me: Dictionary = w.me()
+	var c: Dictionary = {}
+	await _until(func(): c.merge(w.council(), true); return not c.is_empty(), 5.0)
+	return {
+		"where one stands": w.player_spot().round(), "what is on the belt": me["belt"].map(func(s): return "%s %d" % [s["name"], s["n"]] if s is Dictionary else ""), "coins": snappedf(me["coins"], 0.1),
+		"how many live": w.vitals().get("souls", 0), "every place": w.places().map(func(p): return [p["name"], p["kind"], p["folk"]]), "what one knows of": w.map_places().map(func(p): return [p["id"], p["ken"]]),
+		"addresses": w.map_books(), "pins": w.map_pins(), "how close one looked": snappedf(w.map_zoom(0.0), 0.01), "explorers": w.treks(0.0).map(func(t): return [t["id"], t["lead"], t["leg"], t["found"]]),
+		"what the council wants": c.get("wants", []).map(func(q): return q["name"]), "the yard": c.get("yard", []).map(func(q): return int(q["have"])), "building sites": c.get("sites", []).map(func(s): return [s["name"], s["why"], s["foreman"]]),
+		"what was laid": range(4).map(func(i): return w.block_at(_laid + Vector3(0, i, 0))), "roads": w.map_lines()["roads"],
+	}
+
+
+var _laid := Vector3.ZERO
+
+
+func _keep() -> void:
+	var w: BloomWorld = game.world
+	# leave some marks on the world
+	w.show_new_place()
+	w.break_ground()
+	var p: Array = w.map_places()
+	w.map_book(p[1]["id"], Vector2(p[1]["at"].x, p[1]["at"].z), p[1]["name"])
+	w.map_pin(Vector2(w.player_spot().x + 60.0, w.player_spot().z), 1.0)
+	w.map_learn(p[2]["id"], 3)
+	w.map_zoom(9.25)
+	w.gain("rope", 3)
+	_laid = w.player_spot().floor() + Vector3(3, 4, 0)
+	w.show_marks(_laid)
+	await _wait(6.0)
+	await _until(func(): return not game._keeping, 60.0)
+	game.folder = Worlds.free_name("Drill")
+	var name_was: String = game.folder
+	w.life(false)
+	await _wait(0.5)
+	var was: Dictionary = await _whole()
+	await game.keep(true)
+	_check("the world is put away", w.saving() != "busy" and not String(w.saving()).begins_with("failed"))
+	var old := w.get_instance_id()
+	w = null
+	game.resume(name_was)
+	_check("and opened again", await _until(func(): return game.playing and game.world.get_instance_id() != old, 200.0))
+	game.world.life(false)
+	await _wait(1.0)
+	var is_now: Dictionary = await _whole()
+	for k: String in was:
+		var same: bool = (was[k] as Vector3).distance_to(is_now[k]) < 1.6 if was[k] is Vector3 else var_to_str(was[k]) == var_to_str(is_now[k])
+		if not _check("as it was: %s" % k, same):
+			print("        was ", var_to_str(was[k]).left(400), "\n        is  ", var_to_str(is_now[k]).left(400))
+	game.world.life(true)
+	game.folder = _shelf
+	Worlds.remove(name_was)
+
+
+# ------------------------------------------------------------- what there is to see
+
+## Is that the window that is open? With "": is none?
+func _shows(n: String, page: Variant = null) -> bool:
+	var s: Screen = game.screen
+	if n == "":
+		return s == null
+	return s != null and String(s.name).begins_with(n) and (page == null or s.get("page") == page)
+
+
+## Where something stands at the edges of the page, if it does.
+func _spot(id: String) -> Rect2:
+	for i in range(game.hud._spots.size() - 1, -1, -1):
+		if game.hud._spots[i][1] == id:
+			return game.hud._spots[i][0]
+	return Rect2()
+
+
+func _stands(id: String) -> bool:
+	return _spot(id).size.x > 0.0
+
+
+## For whoever has to find out why: what one looks at, instead of at somebody.
+func _view(id: int) -> String:
+	var a: Dictionary = game.player.aimed
+	var w: BloomWorld = game.world
+	return "looking at %s %s %s, %.1f m, for %d who is %.1f m away: %s, %s; standing at %s, with %s in the hand; told: %s" % [a.get("kind", "nothing"), a.get("name", ""), a.get("id", ""), a.get("dist", 0.0), id, _gap(id), w.person(id).get("status", "nobody"), w.inner(id).get("react", ""), w.player_spot(), game.player._held().get("name", "nothing"), game.hud.notes.rows.map(func(r): return r["text"])]
+
+
+func _told(s: String) -> bool:
+	return game.hud.notes.rows.any(func(r): return r["text"] == s)
+
+
+func _hour() -> float:
+	return game.hud.me["hour"]
+
+
+## Is somebody beside one, and of a mind to stay there?
+func _with_me(id: int) -> bool:
+	var w: BloomWorld = game.world
+	return w.feet_of(id) != Vector3.ZERO and w.feet_of(id).distance_to(w.player_spot()) < 6.0 and w.faces(12.0).any(func(f): return f["id"] == id and f["doing"] == "with you")
+
+
+## Does the world on the shelf know where one stands, and what time it is?
+func _written_here() -> bool:
+	var dir := "%s/%s" % [Worlds.ROOT, _shelf]
+	var card = JSON.parse_string(FileAccess.get_file_as_string(dir + "/world.json"))
+	if not card is Dictionary:
+		return false
+	var at := String(card["when"]).get_slice(", ", 2).split_floats(":")
+	if at.size() != 2 or absf(at[0] + at[1] / 60.0 - _hour()) > 0.2:
+		_because("it was written down at %s, and it is %s" % [card["when"], game.hud.me["time"]])
+		return false
+	for d in DirAccess.get_directories_at(dir + "/npcs"):
+		for f in DirAccess.get_files_at("%s/npcs/%s" % [dir, d]):
+			if f.begins_with("1 "):
+				var q = JSON.parse_string(FileAccess.get_file_as_string("%s/npcs/%s/%s" % [dir, d, f]))
+				var spot := Vector3(q["at"][0], q["at"][1], q["at"][2])
+				if spot.distance_to(game.world.player_spot()) < 60.0:
+					return true
+				_because("as it is written, one stands at %s, and not at %s" % [spot, game.world.player_spot()])
+				return false
+	return false
+
+
+## Which page a tab of a window leads to: its number or its name, or nothing if it is no tab.
+static func _leaf(k: String) -> String:
+	for t in ["page", "tool", "t"]:
+		if k.begins_with(t):
+			var s := k.substr(t.length())
+			return s if t == "tool" or s.is_valid_int() else ""
+	return ""
+
+
+## Has the window turned to it?
+static func _turned(v: Screen, k: String) -> bool:
+	var at = v.get("tool") if k.begins_with("tool") else (v.get("page") if k.begins_with("page") else v.get("tab"))
+	# (or is it something else that is called so)
+	return at == null or str(at) == _leaf(k)
+
+
+# ------------------------------------------------------------- what one carries
+
+## Where in the bag something is.
+func _slot(what: String) -> int:
+	var v: Array = game.world.slots("me")
+	for i in v.size():
+		if v[i] is Dictionary and v[i]["name"] == what:
+			return i
+	return -1
+
+
+func _count(what: String) -> int:
+	var n := 0
+	for s in game.world.slots("me"):
+		if s is Dictionary and s["name"] == what:
+			n += s["n"]
+	return n
+
+
+## So many of everything.
+func _tally(v: Array) -> Dictionary:
+	var d := {}
+	for s in v:
+		if s is Dictionary:
+			var k := "%s, grade %d, %d in it" % [s["name"], s["q"], s["load"]]
+			d[k] = d.get(k, 0) + s["n"]
+	return d
+
+
+## One of those in the hand: out of the bag, or out of the air if there is none.
+func _take(what: String) -> bool:
+	var w: BloomWorld = game.world
+	if _slot(what) < 0:
+		w.gain(what, 1)
+	var i := _slot(what)
+	if i > 8:
+		var free: int = w.slots("me").slice(0, 9).find(null)
+		w.move_item("me", i, "me", free if free >= 0 else 8, 999)
+		i = _slot(what)
+	if i < 0 or i > 8:
+		return false
+	await _press("slot%d" % (i + 1))
+	return await _until(func(): return game.player._holds(what), 2.0)
+
+
+# ------------------------------------------------------------- hands and eyes
+
+## Is there a key called that on the open window, and is it lit?
+func _lit(k: String) -> bool:
+	return game.screen != null and game.screen._hot.any(func(h): return h[1] == k and h[2].is_valid())
+
+
+## Press it, where it stands on the page: once, or twice running. False if there is no such key, or
+## it stays dark.
+func _click(k: String, times := 1) -> bool:
+	# (a window that has only just been opened is still sliding in)
+	if not await _until(func(): return _lit(k) and game.screen.age > 0.25, 2.0):
+		return false
+	for h: Array in game.screen._hot:
+		if h[1] == k and h[2].is_valid():
+			await _mouse(h[0].get_center(), times)
+			break
+	return true
+
+
+## Press what stands at the edge of the page. With no window open, that wants the pointer key.
+func _tap(k: String) -> bool:
+	var hud: Hud = game.hud
+	# (whoever presses something waits until it stands still, and is lit)
+	if not await _until(func(): return hud._quiet in [0.0, 1.0] and hud._open in [0.0, 1.0] and hud._away in [0.0, 1.0] and hud._spots.any(func(s): return s[1] == k and s[2].is_valid()), 3.0):
+		_because("there is nothing called %s to press" % k)
+		return false
+	var lend: bool = not game.busy()
+	if lend:
+		_key("pointer", true)
+		await get_tree().process_frame
+	await _mouse(_spot(k).get_center())
+	if lend:
+		_key("pointer", false)
+	await get_tree().process_frame
+	return true
+
+
+## The left button, down and up again at a point of the page.
+func _mouse(p: Vector2, times := 1) -> void:
+	var at: Vector2 = get_viewport().get_final_transform() * p
+	if DisplayServer.has_feature(DisplayServer.FEATURE_MOUSE):
+		Input.warp_mouse(at)
+		await _wait(0.1)
+	for i in times:
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = down
+			e.double_click = down and i % 2 == 1
+			e.position = at
+			e.global_position = at
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+			await get_tree().process_frame
+
+
+## One of the switches on the first page of the settings.
+func _throw(k: String) -> void:
+	if not _shows("settings"):
+		game.open("settings", {"tab": 0})
+	await _click(k)
+
+
+## The map, and a place on it. False if there is no map.
+func _point_at(to: Dictionary) -> bool:
 	await _press("map")
-	await _wait(0.4)
-	return on
+	if not await _until(_shows.bind("map"), 2.0):
+		return false
+	game.screen._choose(to)
+	return true
+
+
+## Press whatever is called that on the open window.
+func _push(k: String) -> void:
+	for h in game.screen._hot:
+		if h[1] == k and h[2].is_valid():
+			h[2].call()
+			return
 
 
 ## The mouse itself: one press of a button somewhere on the open window.
-func _mouse(at: Vector2, b: MouseButton, down := true, up := true) -> void:
+func _button(at: Vector2, b: MouseButton, down := true, up := true) -> void:
 	for v in [true, false]:
 		if v and not down or not v and not up:
 			continue
@@ -245,7 +1162,7 @@ func _mouse(at: Vector2, b: MouseButton, down := true, up := true) -> void:
 
 func _drag(at: Vector2, by: Vector2) -> void:
 	var m: Screen = game.screen
-	_mouse(at, MOUSE_BUTTON_LEFT, true, false)
+	_button(at, MOUSE_BUTTON_LEFT, true, false)
 	for i in 8:
 		var e := InputEventMouseMotion.new()
 		e.position = at + by * (i + 1) / 8.0
@@ -254,7 +1171,7 @@ func _drag(at: Vector2, by: Vector2) -> void:
 		m.pointer = e.position
 		await get_tree().process_frame
 		await get_tree().process_frame
-	_mouse(at + by, MOUSE_BUTTON_LEFT, false, true)
+	_button(at + by, MOUSE_BUTTON_LEFT, false, true)
 	m.pointer = Vector2.INF
 
 
@@ -265,258 +1182,6 @@ func _type(k: Key) -> void:
 		e.keycode = k
 		e.pressed = v
 		Input.parse_input_event(e)
-
-
-## A thing to ride, and everything one does with it.
-func _wheels() -> void:
-	var w: BloomWorld = game.world
-	var p: Player = game.player
-	var c: int = int(game.args.get("culture", "0"))
-	var kind: String = ["cart", "coach", "bicycle", "bicycle", "cart", "handcart", "cart", "handcart", "cart", "handcart"][c]
-	# somewhere with room for it: the first clear spot round about
-	var from: Vector3 = w.player_spot()
-	var id := 0
-	for go in 16:
-		var a := go * 0.79
-		var at: Vector3 = w.settle(from + Vector3(cos(a), 0, sin(a)) * (4.0 + go * 0.7))
-		id = w.loose_wheels(kind, at, a, c, 2, 77 + go)
-		if await _until(func(): return int(w.wheels_near(at, kind).get("id", 0)) == id, 3.0):
-			break
-	var it: Dictionary = w.wheels_near(from, kind)
-	if not _check("a %s stands there" % kind, id > 0 and not it.is_empty()):
-		return
-	it = w.wheels_near(w.player_spot(), kind)
-	w.player_at(w.settle(it["door"]))
-	await _wait(0.25)
-	p.look_at_point(it["sill"])
-	await _wait(0.25)
-	_check("one can point at it: %s" % p.aimed.get("name", "nothing"), p.aimed.get("kind", "") == "wheels")
-	await _press("use")
-	if not _check("E gets on", await _until(func(): return p.move.get("riding", false), 2.0)):
-		print("        it offers ", p.aimed.get("verbs", []), " and says ", game.hud.toasts)
-		return
-	await _wait(0.4)
-	_check("and it is one's own to drive", p.ride.get("seat", 9) == 0 and p.ride["name"] == kind)
-	var was: Vector3 = w.player_spot()
-	var got := 0.0
-	# forwards, and if there is a wall there, backwards
-	for k in ["forward", "back"]:
-		await _press(k, 2.6)
-		got = maxf(got, was.distance_to(w.player_spot()))
-	_check("W and S drive it (%.1f m)" % got, got > 1.0)
-	await _press("jump", 1.2)
-	_check("Space holds it", await _until(func(): return p.move.get("speed", 9.0) < 0.4, 4.0))
-	var lit: bool = p.ride["lit"]
-	await _press("lantern")
-	_check("L is the lantern", await _until(func(): return p.ride["lit"] != lit, 1.0))
-	await _press("bell")
-	await _press("chase")
-	_check("V looks on from behind", p.third == 1 and p.cam.global_position.distance_to(p.move["eye"]) > 1.0)
-	await _press("chase")
-	await _press("use")
-	if _check("E gets off again", await _until(func(): return not p.move.get("riding", false), 2.0)):
-		await _wait(0.4)
-		var here: Vector3 = w.player_spot()
-		_check("beside it, and not in a wall", here.distance_to(w.settle(here)) < 0.8 and here.distance_to(w.wheels_near(here, kind)["at"]) < 5.0)
-	_check("and it stays where it was left", w.wheels_near(w.player_spot(), kind).get("id", 0) == id)
-
-
-func _iron() -> void:
-	var w: BloomWorld = game.world
-	var id: int = await _find()
-	await _press("slot8")
-	_check("the collar is in slot 8", game.player._holds("NPC collar"))
-	await _up_to(id)
-	await _press("alt")
-	_check("right mouse closes it round their neck", await _until(func(): return w.chained() == id, 2.0))
-	_check("and they know it", w.person(id)["collared"])
-	# off down the street with them
-	w.god(true)
-	game.player.yaw += PI
-	var from: Vector3 = w.player_spot()
-	# (the strong and the stubborn haul back: it is how far one got that counts, not where one ends)
-	var got := 0.0
-	for i in 10:
-		await _press("forward", 0.5)
-		got = maxf(got, from.distance_to(w.player_spot()))
-	var gap: float = _gap(id)
-	_check("walking off, they are never further than the chain is long (%.1f m)" % gap, gap < 3.9)
-	_check("and one does get somewhere (%.1f m)" % got, got > 0.6)
-	await _press("attack", 3.0)
-	_check("held, the left button hauls them in (%.1f m)" % _gap(id), _gap(id) < 2.1)
-	await _press("attack")
-	await _press("drop")
-	_check("Q lets go of the end", w.chained() == 0 and w.person(id)["collared"])
-	await _press("drop")
-	_check("and picks it up again", w.chained() == id)
-	await _up_to(id)
-	await _press("alt")
-	if not _check("right mouse takes it off", await _until(func(): return w.chained() == 0 and not w.person(id)["collared"], 2.0)):
-		print("        looking at ", game.player.aimed.get("kind", "nothing"), " ", game.player.aimed.get("name", ""), ", ", snappedf(game.player.aimed.get("dist", 0.0), 0.1), " m, for ", id, " who is ", snappedf(_gap(id), 0.1), " m away: ", w.person(id)["status"], "; standing at ", w.player_spot())
-	_check("and it is remembered", w.talk_log(id).any(func(e): return e["by"] == "deed"))
-	var child: int = await _find(false)
-	if child > 0:
-		await _up_to(child)
-		await _press("alt")
-		_check("never a child", w.chained() == 0)
-
-
-func _jar() -> void:
-	var w: BloomWorld = game.world
-	await _press("creative")
-	_check("F4 is creative mode", w.is_creative())
-	var full := func(): return Array(w.me()["needs"]).min() > 0.99 and w.me()["wind"] > 0.99
-	_check("and everything is full", await _until(full, 2.0))
-	var id: int = await _find()
-	await _up_to(id)
-	await _press("capsule")
-	_check("J draws them into the jar", await _until(func(): return w.canister().size() == 1, 2.0))
-	_check("and they are not in the street any more", w.who_near(0) != id)
-	await _wait(1.5)
-	await _press("back", 1.0)
-	# at the ground a step or two ahead, and at nobody: J at somebody would draw them in too
-	for go in 12:
-		game.player.pitch = -0.75
-		await _wait(0.12)
-		if game.player.aimed.get("kind", "") != "person":
-			break
-		game.player.yaw += 0.6
-	await _press("capsule")
-	if not _check("J sets them down again", await _until(func(): return w.canister().is_empty(), 2.0)):
-		print("        because: ", w.capsule(), " looking at ", game.player.aimed.get("kind", "nothing"), " from ", w.player_spot())
-	_check("where one is looking (%.1f m)" % _gap(id), await _until(func(): return _gap(id) < 4.5, 1.0))
-	await _press("creative")
-	_check("F4 again, and it is over", not w.is_creative())
-
-
-func _words() -> void:
-	var w: BloomWorld = game.world
-	var id: int = await _find()
-	await _up_to(id)
-	await _press("use")
-	if not _check("E opens the talk window", await _until(func(): return game.screen != null and String(game.screen.name).begins_with("meet"), 2.0)):
-		return
-	await _wait(0.5)
-	game.screen.words = "Good day to you."
-	game.screen._type()
-	_check("what is typed is on the page", await _until(func(): return w.talk_log(id).any(func(e): return e["text"] == "Good day to you."), 2.0))
-	_check("and is answered", await _until(func(): return w.talk_log(id)[-1]["by"] == "them", 20.0))
-	var n: int = w.talk_log(id).size()
-	game.shut_all()
-	await _wait(0.6)
-	_check("it shuts", game.screen == null)
-	game.meet(id)
-	await _wait(0.6)
-	_check("and what was said is still there (%d lines)" % n, w.talk_log(id).size() >= n and game.screen.log.size() >= n)
-	game.shut_all()
-	await _wait(0.4)
-
-
-## Furniture and goods: out of the bag and onto the ground, a cup set on a table, drunk up and
-## broken, a lamp put out, a chair sat in.
-func _things() -> void:
-	var w: BloomWorld = game.world
-	if not _check("there is a bit of ground to furnish", await _ground()):
-		return
-	await _hold_up("table")
-	await _press("alt")
-	_check("right mouse stands a table there", await _sight("table"))
-	_check("and it is out of the bag", not _has("table"))
-	await _hold_up("mug of coffee")
-	_check("over a table a mug would be put down (%s)" % game.player.aimed.get("hand", ""), game.player.aimed.get("hand", "") == "Put it down")
-	await _press("alt")
-	_check("and it stands on it", await _sight("mug of coffee"))
-	await _press("use")
-	await _press("use")
-	_check("E drinks it, in two swallows", await _until(func(): return _at() == "empty mug", 1.5))
-	await _press("attack")
-	_check("and the left button breaks it", not await _sight("empty mug"))
-	await _sight("table")
-	await _hold_up("candelabra")
-	await _press("alt")
-	_check("there is room for a light", await _sight("candelabra"))
-	var was: String = _verb()
-	await _press("use")
-	_check("it is put out (%s, %s)" % [was, _verb()], await _until(func(): return _verb() != was and _verb() != "", 1.5))
-	await _press("other")
-	_check("and picked up again", await _until(func(): return _has("candelabra"), 1.5))
-	# (there is one place left on the belt, and it is wanted)
-	await _sight("table")
-	await _press("alt")
-	game.player.yaw += PI
-	if await _ground():
-		await _hold_up("armchair")
-		await _press("alt")
-		if _check("an armchair goes where one looks", await _sight("armchair")):
-			await _press("use")
-			_check("and one sits down in it", await _until(func(): return w.is_seated(), 1.5))
-			await _press("forward", 0.4)
-			_check("and gets up again", await _until(func(): return not w.is_seated(), 2.0))
-
-
-## A weapon: in the hand, let off, loaded, thrown down, looked at where it lies, left there, and picked up again.
-func _arms() -> void:
-	var w: BloomWorld = game.world
-	var p: Player = game.player
-	await _press("slot7")
-	_check("the shock stick is in slot 7, and comes to hand", await _until(func(): return p.hold.get("arm", false) and p.hold.get("cross", "") == "prod", 3.0))
-	_check("it hums when the button is held down", await _held_down("attack", func(): return p.hold.get("charge", 0.0) > 0.5))
-	# a rifle in particular, and what goes into it
-	var l: Dictionary = w.arm_lists()
-	var it: Dictionary = w.arm_roll({"class": Array(l["class"]).find("rifle"), "maker": 0, "grade": 4, "load": 0}, 11)
-	if not _check("somebody makes rifles: %s" % it.get("name", "nobody"), it.has("tone")):
-		return
-	_check("its card says what it does", UI.arm(it, w).get("stats", []).size() > 6 and UI.arm_card(null, Vector2.ZERO, it, w) > 200.0)
-	_check("and there is a picture of it", await _until(func(): return w.arm_picture(it["look"], 344, 100) != null and w.arm_icon(it["look"], 50) != null, 5.0))
-	w.arm_gain(it["look"])
-	if not _check("it is on the belt", await _until(func(): return _has(it["name"]), 2.0)):
-		return
-	await _take(it["name"])
-	_check("and in the hand", await _until(func(): return p.hold.get("gun", false) and int(p.hold.get("look", 0)) == it["look"], 3.0))
-	_check("the right button brings it up to the eye", await _held_down("alt", func(): return p.hold.get("raised", false) and game.hud.scoped))
-	var was: int = p.hold["load"]
-	p.pitch = 0.5
-	_check("the left one lets it off (%d in it)" % was, await _held_down("attack", func(): return p.hold["load"] < was))
-	await _wait(1.6)
-	await _press("shape")
-	_check("R loads it", await _until(func(): return p.hold["load"] == was, 9.0))
-	# down with it
-	if not _check("there is a bit of ground to put it on", await _ground()):
-		return
-	await _press("drop")
-	await _wait(1.4)
-	_check("thrown away, it is out of the hand", not p.hold.get("arm", false) and not _has(it["name"]))
-	var seen := 0
-	for i in 40:
-		var v = w.loose_things()
-		seen += int(v == null or v.any(func(t): return t.get("look", 0) == it["look"]))
-		await get_tree().process_frame
-	_check("and lies there without going away (%d of 40 looks)" % seen, seen == 40)
-	_check("one can look at it", await _sight(it["name"]) and p.aimed.get("item", {}).get("look", 0) == it["look"])
-	var eyes := Vector2(p.pitch, p.yaw)
-	await _press("forward", 0.5)
-	await _wait(1.5)
-	_check("and walk over it, and it stays where it is", not _has(it["name"]))
-	await _press("back", 0.6)
-	p.pitch = eyes.x
-	p.yaw = eyes.y
-	await _sight(it["name"])
-	await _press("use")
-	_check("until E picks it up", await _until(func(): return _has(it["name"]), 1.5))
-	# (and out of the way of whatever comes after)
-	await _take(it["name"])
-	await _press("drop")
-	await _press("slot1")
-	await _wait(0.6)
-
-
-## Hold a button down until something comes of it, or does not.
-func _held_down(a: String, f: Callable, secs := 2.5) -> bool:
-	_key(a, true)
-	var ok: bool = await _until(f, secs)
-	_key(a, false)
-	await _wait(0.3)
-	return ok
 
 
 ## Cast about a little until the crosshair is on something of that name.
@@ -549,7 +1214,7 @@ func _has(n: String) -> bool:
 
 
 ## Look at open ground a step or two ahead, whichever way there is some.
-func _ground() -> bool:
+func _open_ground() -> bool:
 	for go in 24:
 		game.player.pitch = -0.85
 		await _wait(0.12)
@@ -562,122 +1227,14 @@ func _ground() -> bool:
 	return false
 
 
-## One of these, and in the hand.
-func _hold_up(n: String) -> void:
-	game.world.gain(n, 1)
-	await _until(func(): return _has(n), 1.0)
-	await _take(n)
-
-
-## Whatever it is on the belt, in the hand.
-func _take(n: String) -> void:
-	# (as the screen has it: the simulation may be busy, and says nothing then)
-	var at := func() -> int: return Array(game.hud.me.get("belt", [])).find_custom(func(q): return q is Dictionary and q["name"] == n)
-	if await _until(func(): return at.call() >= 0, 1.5):
-		await _press("slot%d" % (at.call() + 1))
-	await _wait(0.2)
-
-
-func _gardener() -> void:
-	var w: BloomWorld = game.world
-	var id: int = await _find()
-	await _press("admin")
-	if not _check("F6 opens the gardener's view", await _until(func(): return game.screen != null and String(game.screen.name).begins_with("admin"), 2.0)):
-		return
-	game.screen._choose(id)
-	await _wait(0.4)
-	for k in ["god", "paused", "sated"]:
-		game.screen._ordain(id, k)
-		await _wait(0.2)
-		_check("%s, for one of them" % k, w.person(id)["fate"][k])
-		_check("%s, and not for everybody" % k, not w.decrees()[k])
-		game.screen._ordain(id, k)
-		await _wait(0.2)
-		_check("%s, and off again" % k, not w.person(id)["fate"][k])
-	# ---- the gunsmith's bench
-	_push("toolarms")
-	await _wait(0.3)
-	var s: Screen = game.screen
-	_check("the weapons have a page of their own, with %d to choose from" % s.rack.size(), s.tool == "arms" and s.rack.size() > 10 and s.piece.has("tone"))
-	for k in ["more class", "more maker", "less maker", "more grade", "less class", "less grade", "another", "rack/3"]:
-		_push(k)
-		await _wait(0.1)
-	_check("one can choose sort, maker and grade: %s" % s.piece.get("name", "nothing"), s.piece.has("tone"))
-	s._choose(id)
-	await _wait(0.4)
-	_push("give")
-	await _wait(0.4)
-	_check("and put it into somebody's hands", int(w.person(id).get("arm", 0)) == s.piece["look"])
-	_push("rack")
-	await _wait(0.5)
-	var v = w.loose_things()
-	_check("or lay them all out", v == null or v.filter(func(t): return t.has("look")).size() > 9)
-	game.shut_all()
-	await _wait(0.4)
-
-
-## What is on the screen: the face in the dial, every window and every page of it, a switch.
-func _glass() -> void:
-	var p: Player = game.player
-	await _wait(0.5)
-	var bust: Vector2 = p.hold.get("bust", Vector2.ZERO)
-	var eye: float = p.cam.global_position.y - game.world.player_spot().y
-	_key("crouch", true)
-	await _wait(1.0)
-	var ducked: Vector2 = p.hold.get("bust", Vector2.INF)
-	var low: float = p.cam.global_position.y - game.world.player_spot().y
-	_key("crouch", false)
-	await _wait(0.4)
-	if p._low:
-		await _press("crouch")
-	_check("ducking, one's eyes go down (%.2f m)" % (eye - low), eye - low > 0.2)
-	_check("and the face in the dial stays in the middle of it (%.3f m)" % bust.distance_to(ducked), bust.x > 0.4 and bust.distance_to(ducked) < 0.05)
-	var id: int = await _find()
-	var bare := []
-	var n := 0
-	for s: Array in [["bag", {}], ["map", {}], ["market", {}], ["settings", {}], ["pause", {}], ["sleep", {}], ["person", {"id": id}], ["admin", {}], ["pages", {"page": "book", "title": "On bread", "text": "Flour, water, salt and time."}]] + ["people", "party", "phone", "board", "standing"].map(func(q): return ["pages", {"page": q}]):
-		game.open(s[0], s[1])
-		await _wait(0.35)
-		var v: Screen = game.screen
-		# its first page, and then whatever its tabs lead to
-		var tabs := v._hot.filter(func(h): return h[2].is_valid() and (String(h[1]).begins_with("t") and String(h[1]).substr(1).is_valid_int() or String(h[1]).begins_with("tool"))).map(func(h): return h[1])
-		for t in [""] + tabs:
-			if t != "":
-				_push(t)
-				await _wait(0.2)
-			n += 1
-			if game.screen != v or v._hot.size() < 2:
-				bare.append("%s %s" % [s[0], t])
-		game.shut_all()
-		await _wait(0.2)
-	_check("every window opens, turns its pages and shuts (%d of them) %s" % [n, ", ".join(bare)], bare.is_empty() and n > 30 and game.screen == null)
-	game.open("settings", {"tab": 0})
-	await _wait(0.4)
-	var was: bool = Prefs.v["bubbles"]
-	_push("bubbles")
-	await _wait(0.2)
-	_check("speech bubbles can be switched off", Prefs.v["bubbles"] != was)
-	_push("bubbles")
-	await _wait(0.2)
-	_check("and on again", Prefs.v["bubbles"] == was)
-	game.shut_all()
-	await _wait(0.4)
-
-
-# ------------------------------------------------------------- hands and eyes
-
-## Press whatever is called that on the open window.
-func _push(k: String) -> void:
-	for h in game.screen._hot:
-		if h[1] == k and h[2].is_valid():
-			h[2].call()
-			return
-
-
 func _check(what: String, ok: bool) -> bool:
 	print("%s %s" % ["ok     " if ok else "FAILED ", what])
 	bad += 0 if ok else 1
 	return ok
+
+
+func _because(what: Variant) -> void:
+	print("        ", what)
 
 
 func _wait(secs: float) -> void:
@@ -701,12 +1258,26 @@ func _press(a: String, secs := 0.08) -> void:
 	await _wait(0.15)
 
 
+## The same key twice running, as fast as a finger can.
+func _twice(a: String) -> void:
+	for i in 2:
+		for down: bool in [true, false]:
+			_key(a, down)
+			await get_tree().process_frame
+			await get_tree().process_frame
+
+
 func _key(a: String, down: bool) -> void:
 	var e: InputEvent = InputMap.action_get_events(a)[0].duplicate()
 	e.pressed = down
 	if e is InputEventMouse:
 		e.position = get_viewport().get_visible_rect().size * 0.5
+		e.global_position = e.position
 	Input.parse_input_event(e)
+	if down:
+		_held[a] = true
+	else:
+		_held.erase(a)
 
 
 func _gap(id: int) -> float:
@@ -722,21 +1293,129 @@ func _find(grown := true) -> int:
 			if id < 2:
 				break
 			var p: Dictionary = game.world.person(id)
-			if p.get("adult", false) == grown and p.get("alive", false) and not p["collared"] and not p.get("riding", false) and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
+			if p.get("adult", false) == grown and p.get("alive", false) and not String(p.get("status", "")).begins_with("sleep") and not p["collared"] and not p.get("riding", false) and not p["role"] in WATCH and "Talk" in game.world.verbs_for(id) and game.world.head_of(id) != Vector3.ZERO:
 				return id
 		await _wait(0.5)
 	return 0
 
 
-## In front of them, and looking at them.
-func _up_to(id: int) -> void:
-	for go in 12:
-		var h: Vector3 = game.world.head_of(id)
-		if h != Vector3.ZERO:
-			if go % 4 == 0 and _gap(id) > 2.0:
-				game.world.player_at(game.world.beside(id, 1.3))
-				await get_tree().process_frame
-			game.player.look_at_point(game.world.head_of(id) - Vector3(0, 0.25, 0))
-		await _wait(0.12)
-		if game.player.aimed.get("kind", "") == "person" and int(game.player.aimed.get("id", 0)) == id and game.player.aimed.get("dist", 9.0) < 3.0:
+## The watch stands still and sees nothing: what comes to whoever is caught is another story, and a
+## long one.
+func _look_away() -> void:
+	for q: Dictionary in game.world.people():
+		if q["role"] in WATCH and not game.world.is_posed(q["id"]):
+			game.world.pose(q["id"], "standing", "None")
+
+
+## Away from whoever is after one: a few streets on, until nobody near by is.
+func _calm() -> void:
+	var w: BloomWorld = game.world
+	for go in 8:
+		var me: Vector3 = w.player_spot()
+		var v: Array = w.people().filter(func(q): return w.inner(q["id"]).get("react", "") in ["Arrest", "Fight"] and w.feet_of(q["id"]).distance_to(me) < 80.0)
+		if v.is_empty():
 			return
+		w.player_at(w.settle(me + Vector3(sin(go * 2.1), 0, cos(go * 2.1)) * 120.0))
+		await _until(w.player_ready, 10.0)
+		w.player_at(w.settle(w.player_spot()))
+		await _wait(1.0)
+
+
+## Does the crosshair rest on them, and near enough?
+func _sees(id: int) -> bool:
+	var a: Dictionary = game.player.aimed
+	return a.get("kind", "") == "person" and int(a.get("id", 0)) == id and a.get("dist", 9.0) < 3.0
+
+
+## Turn to where they are. (Whoever walks is a little ahead of the picture there is of them.)
+func _face(id: int, ahead := false) -> void:
+	var h: Vector3 = game.world.head_of(id)
+	var f: Vector3 = game.world.feet_of(id) if ahead else h
+	if h != Vector3.ZERO and f != Vector3.ZERO:
+		game.player.look_at_point(Vector3(f.x, h.y - 0.25, f.z))
+
+
+## In front of them, and looking at them. They have places to go to, so it may take a few goes.
+func _up_to(id: int) -> void:
+	var w: BloomWorld = game.world
+	for go in 36:
+		var to: Vector3 = w.beside(id, 1.3)
+		if to != Vector3.ZERO and (go % 4 == 0 and _gap(id) > 2.0 or go % 12 == 11):
+			w.player_at(to)
+			await get_tree().process_frame
+		_face(id, go % 2 == 1)
+		await _wait(0.12)
+		if _sees(id):
+			return
+
+
+## Go up to somebody and press that with one's eyes on them. Somebody who has walked on in the same
+## moment has not had it, and one goes after them.
+func _press_at(id: int, a: String) -> void:
+	for go in 6:
+		await _up_to(id)
+		if not _sees(id) and go < 5 and game.world.head_of(id) != Vector3.ZERO:
+			# somebody else has stepped in between, and is not meant
+			continue
+		_key(a, true)
+		for i in 2:
+			_face(id, true)
+			await get_tree().process_frame
+		var met := _sees(id)
+		await _wait(0.06)
+		_key(a, false)
+		await _wait(0.15)
+		if met or game.busy():
+			return
+
+
+## Is it only a bit of ground one is looking at, near enough to put something on?
+func _plain() -> bool:
+	var a: Dictionary = game.player.aimed
+	return a.get("kind", "") == "block" and a["verbs"].is_empty() and a["dist"] < 3.2 and absf(a["cell"].y + 1.0 - game.world.player_spot().y) < 1.1
+
+
+## Somewhere near, with nothing but the sky overhead.
+func _outside() -> void:
+	var w: BloomWorld = game.world
+	var from: Vector3 = w.player_spot()
+	for go in 60:
+		if w.clear_to(w.player_spot() + Vector3(0, 1.9, 0), Vector3.UP, 30.0) > 29.0:
+			return
+		var far := 3.0 + go * 0.7
+		w.player_at(w.settle(from + Vector3(sin(go * 2.4) * far, 0.5, cos(go * 2.4) * far)))
+		await _wait(0.15)
+
+
+## Turn round until it is.
+func _ground() -> bool:
+	for go in 16:
+		game.player.pitch = -0.7
+		await _wait(0.12)
+		if _plain():
+			return true
+		game.player.yaw += 0.45
+	return false
+
+
+## Hears whatever goes wrong in the scripts, on any thread.
+class Ear:
+	extends Logger
+
+	var heard := {}  # what, and how often
+	var _one := Mutex.new()
+
+	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _editor: bool, kind: int, _trail: Array[ScriptBacktrace]) -> void:
+		# (where nothing is drawn, there is nothing to take a picture of)
+		if kind == ERROR_TYPE_WARNING or file.contains("/dummy/"):
+			return
+		var s := "%s (%s:%d, %s)" % [rationale if rationale != "" else code, file.get_file(), line, function]
+		_one.lock()
+		heard[s] = heard.get(s, 0) + 1
+		_one.unlock()
+
+	func said() -> String:
+		if heard.is_empty():
+			return ""
+		var v := heard.keys().map(func(k): return "%s ×%d" % [k, heard[k]])
+		return ": " + "; ".join(v.slice(0, 5)) + (" and %d more" % (v.size() - 5) if v.size() > 5 else "")

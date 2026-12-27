@@ -6,6 +6,7 @@ use crate::conv;
 use crate::world::BloomWorld;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::links::Round;
+use bloom_core::body::shape::{Condition, Shape};
 use bloom_core::life::capsule;
 use bloom_core::life::face::Move;
 use bloom_core::life::garden::SWITCHES;
@@ -150,7 +151,7 @@ impl BloomWorld {
         let v = self.stage(|st| {
             let c = st.soc.clock;
             let n = st.canister.len();
-            st.canister.iter().enumerate().map(|(i, k)| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str(), "hours" => ((c.t - k.when) / 60.0) as f32, "next" => i == pick.min(n - 1) }.to_variant()).collect::<VarArray>()
+            st.canister.iter().enumerate().map(|(i, k)| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str(), "tall" => { let (fat, muscle) = (st.soc.p(k.who).fat, st.soc.p(k.who).muscle); let (ph, age) = { let p = st.soc.p_mut(k.who); (p.pheno(), p.age(&c)) }; Shape::new(&ph, &Condition { age, fat, muscle, pregnant: 0.0 }).h / 32.0 }, "hours" => ((c.t - k.when) / 60.0) as f32, "next" => i == pick.min(n - 1) }.to_variant()).collect::<VarArray>()
         });
         v.unwrap_or_default()
     }

@@ -4,7 +4,8 @@
 `anim/wield.rs`; what comes out of it, `life/bolts.rs`; what it does to a body, `life/fight.rs`, `life/med.rs`, `anim/reel.rs`;
 what it does to a mind, `life/arms.rs`, `life/awe.rs`; on the screen, `bloom_godot/src/arms.rs`, `bloom_godot/src/trigger.rs`,
 `godot/scripts/blaze.gd`.
-**Seen in the game:** the Shock Stick, seventh on the belt of everybody who begins. F6, tool *Weapons*, makes any other.
+**Seen in the game:** the Shock Stick, seventh on the belt of everybody who begins; F1, page *Weapons*. F6, tool *Weapons*,
+makes any other. How one is shown on the page: [the interface](interface.md).
 
 ## The idea
 
@@ -98,8 +99,10 @@ about, `up_again` when they are on their feet again and whoever did it is still 
 * **A finish, a quirk, a story:** a line at the end of its table, for the same reason.
 * **A maker or a kind:** a line in `makers!` or `classes!` (saved by name); then the compiler asks for the rest. A kind also needs an item (`things!` in `life/item.rs`), `id_of`, `feed`, and its
   ways of being swung (`Class::swings`) if it is not fired.
-* **A kind of harm:** `Harm`, its row in `way` (`life/med.rs`), its reaction (`anim/reel.rs`), its sound (`thud` in `life/fight.rs`), its look (`godot/scripts/blaze.gd`).
+* **A kind of harm:** `Harm`, its row in `way` (`life/med.rs`), its reaction (`anim/reel.rs`), its sound (`thud` in `life/fight.rs`), its look (`godot/scripts/blaze.gd`),
+  and the words for it, given and taken (`say_blow` in `life/tidings.rs`).
 * **Something people do with a weapon:** a `Do`, its place in `Animator::spot`, and whoever begins it.
+* **To have it all tried:** `godot --headless --path godot -- play drill=bench,arms,blaze` ([tests](../TESTING.md)).
 * **To look at one closely:** `tools/shot.sh /abs/out.png -- mode=arms class=rifle do=carry,ready,aim,load@0.8` (`row=9` for a wall of them), one's own with `mode=own`, and
   `tools/blender/arms.py` for a Blender scene with its parts, joints, painting and movements.
 * **To see what comes of it:** the range, `godot/scripts/studio_range.gd`: the game itself with somebody to try it on, step by step, however slow the machine is.
@@ -116,4 +119,4 @@ about, `up_again` when they are on their feet again and whoever did it is still 
 
 ## Tests
 
-`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core life::arms life::wield life::fight anim::`.
+`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core -- life::arms life::wield life::fight anim::`.

@@ -293,7 +293,7 @@ impl Stage {
     /// News from the shop, once a day.
     pub fn read_ledger(&mut self) {
         for t in std::mem::take(&mut self.soc.ledger) {
-            self.events.push(Event::Toast(t));
+            self.toast(super::tidings::Tone::Gift, t);
         }
     }
 }

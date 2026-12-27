@@ -443,7 +443,9 @@ impl Animator {
     }
 
     pub fn update(&mut self, dt: f32, d: &Drive) {
-        let dt = dt.clamp(1e-4, 0.1);
+        // (hair and cloth have to know how long it really was)
+        let long = dt.max(1e-4);
+        let dt = long.min(0.1);
         self.clock += dt;
         self.footfall = None;
         self.beat = false;
@@ -531,7 +533,7 @@ impl Animator {
         self.pose = pose;
         self.frames = Frames::solve(&self.rest, &self.pose);
         self.close_fists();
-        self.secondary(dt, d);
+        self.secondary(long, d);
         self.express(dt, d);
         self.own_arm(0);
         self.own_arm(1);
