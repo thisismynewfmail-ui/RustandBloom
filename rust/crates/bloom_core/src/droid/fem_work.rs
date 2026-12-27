@@ -46,14 +46,17 @@ pub fn pixel(k: &mut Kit) {
             for s in [1.0f32, -1.0] {
                 let (l1, l2) = if s > 0.0 { (B::LockR1, B::LockR2) } else { (B::LockL1, B::LockL2) };
                 const CUBE: [(f32, f32, f32, f32); 6] = [(8.4, 10.4, 1.2, 2.7), (10.1, 7.6, 1.5, 3.3), (10.6, 4.2, 1.7, 2.9), (10.1, 1.3, 1.7, 2.3), (9.5, -1.0, 1.6, 1.7), (9.8, -2.8, 1.5, 1.1)];
-                for (i, (x, y, z, side)) in CUBE.into_iter().enumerate() {
+                // (they are strung, and not stiff: on a table the lower ones lie beside her)
+                let cube = |k: &Kit, i: usize| { let (x, y, z, d) = CUBE[i]; let low = if alone(k) { (d * 0.5 - 0.4 - y).max(0.0) } else { 0.0 }; (x + low * 0.75, y + low, z, d) };
+                for i in 0..CUBE.len() {
+                    let (x, y, z, side) = cube(k, i);
                     let w = [HEAD, W::one(l1), W::one(l1), W::mix(l1, l2, 0.5), W::one(l2), W::one(l2)][i];
                     // (one colour to a cube, as it would have been)
                     let g = [204u8, 255, 224, 255, 214, 255][i];
                     k.b.block(k.head(s * x, y, z), Vec3::splat(side * hk), Quat::IDENTITY, Vec2::ONE, dyed(2.0 + 1.3 * i as f32), (0.45, 0.45, 0.45), [g, g, g, 255], &|_| w);
                     if (1..4).contains(&i) {
                         // (and a light in the joints)
-                        let (x1, y1, z1, s1) = CUBE[i + 1];
+                        let (x1, y1, z1, s1) = cube(k, i + 1);
                         let c = k.head(s * (x + x1) * 0.5, (y - side * 0.5 + y1 + s1 * 0.5) * 0.5, (z + z1) * 0.5);
                         k.plate(c, Vec3::new(1.3, 0.5, 1.3) * hk, Quat::IDENTITY, Dab::Glow, w);
                     }
@@ -420,6 +423,8 @@ pub fn dahlia(k: &mut Kit) {
                     if !open || h(1) > keep || k.clad.hat && t.cos() > 0.2 && n < 6 {
                         continue;
                     }
+                    // (with nothing left for it to stand in, it is stuck in the seams)
+                    let (r, z) = if k.l.grade < 2 { (r * 0.86, z * 0.86) } else { (r, z) };
                     let c = k.head(t.sin() * r, 7.8 + t.cos() * r * 0.92, z);
                     let o = Vec3::new(t.sin(), t.cos() + 0.06, back * (0.92 + 0.16 * h(2))).normalize();
                     let up = Vec3::new(-t.sin() * back, -t.cos() * back, 1.0) * if n < 3 { -1.0 } else { 1.0 };

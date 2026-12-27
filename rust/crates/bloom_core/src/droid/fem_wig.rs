@@ -25,8 +25,8 @@ const fn l(p: &'static [[f32; 3]], w: [f32; 3], t: f32, out: [f32; 3], made: Mad
     Lock { p, w, t, out, made, shade, sway, pair }
 }
 use Sway::{Head, Side, Tail};
-/// What is set in rolls has a corner of the dye to itself, so that the `Wig` has to know of it; all the rest is laid on by
-/// `fem::head`, which can press it flat under a hat and gather it up when there is only a head.
+/// Her hair itself is laid on by `fem::head`, which can press it flat under a hat and gather it up when there is only a head. All
+/// that is left for a `Wig` to say is how it is dyed.
 const fn wig(up: bool, locks: &'static [&'static [Lock]]) -> Wig {
     // (what they are sewn to is `fem::scalp`, and not the box a nandroid has)
     Wig { cap: 0.0, up, locks, pins: &[] }
@@ -57,13 +57,12 @@ pub static HALCYON: &[&[Lock]] = &[&[
     l(&[[3.4, 13.8, -0.6], [7.0, 11.2, -0.6], [7.3, 7.6, 1.8], [6.6, 5.4, 4.6]], [4.6, 5.2, 3.4], 0.85, OVER, POINT, 0.94, Head, true),
     l(&[[3.0, 13.8, 2.8], [6.4, 11.4, 4.2], [6.4, 7.6, 5.6], [5.4, 5.4, 6.2]], [4.4, 4.8, 3.8], 0.85, OVER, POINT, 1.0, Head, true),
     l(&[[1.9, 13.7, 3.8], [2.4, 10.8, 7.0], [2.4, 7.2, 7.5], [2.2, 5.2, 7.2]], [4.6, 4.9, 4.4], 0.85, NAPE, POINT, 0.97, Head, true),
-]];
-pub static HALCYON_ROLLS: Wig = wig(true, &[&[
+], &[
     // the roll: five turned blocks of it from ear to ear
     l(&[[-1.7, 3.9, 8.1], [1.7, 3.9, 8.1]], [3.2, 3.4, 3.2], 2.0, BACK, Made::Ringlet(0.5), 1.04, Head, false),
     l(&[[1.5, 3.9, 8.1], [4.9, 4.1, 7.0]], [3.2, 3.4, 3.0], 2.0, BACK, Made::Ringlet(0.5), 0.95, Head, true),
     l(&[[4.6, 4.1, 7.2], [7.0, 4.8, 4.2]], [3.0, 3.1, 2.4], 2.0, BACK, Made::Ringlet(0.5), 1.0, Head, true),
-]]);
+]];
 
 /// Auburn, and pressed into waves with a wet comb while it set.
 pub static ROSALIND: &[&[Lock]] = &[&[
@@ -72,15 +71,14 @@ pub static ROSALIND: &[&[Lock]] = &[&[
     l(&[[3.4, 13.9, 0.0], [7.0, 11.2, 0.0], [7.5, 7.6, 0.0], [7.3, 4.6, 0.2]], [4.2, 4.8, 4.4], 0.80, OVER, Made::Waved(0.42, 2.0), 0.95, Head, true),
     l(&[[3.0, 13.8, 3.2], [6.6, 11.2, 4.2], [7.0, 7.4, 4.6], [6.6, 4.2, 4.6]], [4.2, 4.8, 4.4], 0.80, OVER, Made::Waved(0.42, 2.0), 1.02, Head, true),
     l(&[[2.2, 13.7, 3.8], [2.6, 10.6, 7.1], [2.7, 7.0, 7.5], [2.5, 3.8, 7.0]], [4.8, 5.2, 4.8], 0.80, NAPE, Made::Waved(0.42, 2.0), 0.96, Head, true),
-]];
-pub static ROSALIND_ROLLS: Wig = wig(false, &[&[
+], &[
     // and the ends pinned up in flat curls
     l(&[[7.5, 4.8, -4.4], [7.5, 2.8, -4.4]], [2.3, 2.5, 2.3], 1.2, [1.0, 0.0, 0.0], Made::Ringlet(0.5), 1.0, Head, true),
     l(&[[7.6, 4.1, -1.2], [7.6, 2.0, -1.2]], [2.5, 2.7, 2.5], 1.2, [1.0, 0.0, 0.0], Made::Ringlet(0.5), 0.92, Head, true),
     l(&[[7.3, 3.8, 2.2], [7.3, 1.7, 2.2]], [2.5, 2.7, 2.5], 1.2, [1.0, 0.0, 0.0], Made::Ringlet(0.5), 1.0, Head, true),
     l(&[[5.6, 3.4, 5.9], [5.6, 1.4, 5.7]], [2.6, 2.8, 2.6], 1.2, BACK, Made::Ringlet(0.5), 0.94, Head, true),
     l(&[[2.0, 3.2, 7.4], [2.0, 1.2, 7.1]], [2.8, 3.0, 2.8], 1.2, BACK, Made::Ringlet(0.5), 1.0, Head, true),
-]]);
+]];
 
 /// Copper, cropped by herself, and still going the way she was when she stopped.
 pub static KESTREL: &[&[Lock]] = &[&[
@@ -115,23 +113,21 @@ pub static SAFFRON: &[&[Lock]] = &[&[
     l(&[[2.0, 3.6, 6.4], [2.6, 7.6, 7.3], [2.2, 11.6, 6.4], [1.0, 14.2, 4.4]], [4.4, 5.2, 3.2], 0.80, BACK, POINT, 1.0, Head, true),
     // what will not stay in it
     l(&[[6.8, 9.2, -5.4], [7.5, 6.4, -5.7], [7.1, 3.6, -5.6]], [0.9, 1.0, 0.5], 0.5, [0.8, 0.0, -0.6], POINT, 1.0, Side, true),
-]];
-pub static SAFFRON_ROLLS: Wig = wig(true, &[&[
+], &[
     // the knot
     l(&[[-1.9, 16.2, 3.4], [1.9, 16.2, 3.4]], [4.0, 4.6, 4.0], 2.0, [0.0, 1.0, 0.0], Made::Ringlet(1.0), 1.04, Head, false),
     l(&[[0.0, 18.0, 3.4], [0.0, 14.6, 3.4]], [3.6, 4.4, 4.0], 2.0, BACK, Made::Ringlet(1.0), 0.95, Head, false),
-]]);
+]];
 
 /// Steel grey, set on Sundays, and not to come out from under the cap.
 pub static JUNO: &[&[Lock]] = &[&[
     l(&[[0.7, 12.4, -6.8], [2.8, 13.6, -5.8], [5.6, 12.4, -5.6], [7.1, 9.8, -4.2], [7.2, 7.0, -1.8]], [3.4, 4.4, 3.8], 0.95, [0.46, 0.52, -0.72], Made::Waved(0.32, 2.0), 1.04, Head, true),
     l(&[[3.6, 13.7, 0.2], [7.0, 11.2, 0.8], [7.3, 7.8, 2.4], [6.6, 5.2, 4.8]], [4.6, 5.0, 3.8], 0.85, OVER, Made::Waved(0.30, 1.5), 0.95, Head, true),
     l(&[[2.4, 13.7, 3.8], [2.8, 10.6, 7.0], [2.8, 7.2, 7.4], [2.6, 5.0, 7.0]], [4.9, 5.3, 4.8], 0.85, NAPE, Made::Waved(0.30, 1.5), 1.0, Head, true),
-]];
-pub static JUNO_ROLLS: Wig = wig(true, &[&[
+], &[
     l(&[[-2.6, 4.0, 7.8], [2.6, 4.0, 7.8]], [3.5, 3.9, 3.5], 2.0, BACK, Made::Ringlet(1.0), 0.98, Head, false),
     l(&[[2.6, 4.0, 7.6], [6.2, 4.6, 5.4]], [3.2, 3.4, 2.8], 2.0, BACK, Made::Ringlet(0.5), 0.93, Head, true),
-]]);
+]];
 
 /// Silver, straight as a rule, and it does not move when she turns her head.
 pub static ONYX: &[&[Lock]] = &[&[
@@ -228,10 +224,9 @@ pub static SERAPH: &[&[Lock]] = &[&[
     l(&[[0.5, 13.7, -2.4], [2.2, 13.9, -5.2], [5.2, 12.7, -5.7], [7.0, 9.6, -4.3], [7.3, 6.4, -1.4], [6.4, 4.4, 3.4]], [3.0, 4.0, 3.4], 0.90, [0.62, 0.42, -0.66], COMB, 1.03, Head, true),
     l(&[[3.6, 13.8, 0.0], [7.0, 11.4, 0.0], [7.5, 8.2, 1.4], [6.6, 5.4, 4.8]], [4.4, 5.0, 3.8], 0.80, OVER, COMB, 0.95, Head, true),
     l(&[[2.4, 13.7, 3.6], [2.8, 10.6, 7.0], [2.7, 7.2, 7.4], [1.8, 4.8, 7.4]], [5.0, 5.4, 4.0], 0.80, NAPE, COMB, 1.0, Head, true),
-]];
-pub static SERAPH_ROLLS: Wig = wig(true, &[&[
+], &[
     l(&[[-2.2, 3.6, 8.3], [2.2, 3.6, 8.3]], [3.8, 4.4, 3.8], 2.0, BACK, Made::Ringlet(1.0), 0.96, Head, false),
-]]);
+]];
 
 /// Navy: a fringe like a peak, and what is over tied at the back with the string from a bundle of tickets.
 pub static COBALT: &[&[Lock]] = &[&[
@@ -274,8 +269,6 @@ pub static BRONWEN: &[&[Lock]] = &[&[
 
 /// Dark, and drawn up at the back into one long roll that was in fashion the year they carried her out of the window.
 pub static SABLE: &[&[Lock]] = &[&[
-    // one curl of it on her forehead, stuck down
-    l(&[[-2.4, 12.8, -7.0], [-3.8, 11.8, -7.6], [-5.0, 10.6, -7.3], [-4.4, 9.9, -7.4], [-3.6, 10.4, -7.6]], [1.1, 1.0, 0.5], 0.55, F, POINT, 1.0, Head, false),
     l(&[[-2.6, 13.7, -2.4], [0.4, 14.4, -5.6], [3.9, 13.4, -6.8], [6.5, 10.2, -5.9], [7.2, 7.6, -3.0], [6.8, 7.0, 0.8]], [3.6, 4.8, 3.0], 1.0, [0.46, 0.46, -0.76], COMB, 1.05, Head, false),
     l(&[[-2.8, 13.7, -2.4], [-4.6, 13.6, -5.0], [-6.7, 11.3, -4.8], [-7.1, 8.8, -2.2]], [3.4, 4.2, 3.0], 0.85, [-0.52, 0.48, -0.70], COMB, 0.97, Head, false),
     l(&[[3.6, 13.8, 0.4], [6.9, 11.4, 0.4], [7.1, 8.4, 2.2], [4.6, 8.0, 6.2]], [4.4, 4.8, 3.4], 0.80, OVER, POINT, 0.94, Head, true),
@@ -287,6 +280,11 @@ pub static SABLE: &[&[Lock]] = &[&[
     l(&[[-0.8, 14.0, 5.6], [-1.2, 10.8, 8.0], [-1.1, 6.8, 8.3], [-0.6, 4.0, 7.4]], [2.2, 3.0, 1.8], 1.4, BACK, POINT, 0.86, Head, false),
 ]];
 
-/// Nothing of it is rolled: then there is only the dye, for hair that stops over the ears, and for hair that does not.
+/// The dye by itself: for hair that stops over the ears and for hair that does not, and the same where some of it has been set.
 pub static UP: Wig = wig(true, &[]);
 pub static DOWN: Wig = wig(false, &[]);
+pub static UP_SET: Wig = wig(true, PAPERS);
+pub static DOWN_SET: Wig = wig(false, PAPERS);
+/// What is set in curls has a corner of the dye to itself, and a `Wig` only knows of that if it has a curl in it. It has one, no
+/// larger than a point, in the middle of her head.
+const PAPERS: &[&[Lock]] = &[&[l(&[[0.0, 7.0, 0.0], [0.0, 6.9, 0.0]], [0.0; 3], 0.0, BACK, Made::Ringlet(0.5), 1.0, Head, false)]];

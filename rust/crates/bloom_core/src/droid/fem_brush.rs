@@ -171,6 +171,10 @@ pub fn blots(q: &Coat, a: &At, w: f32, h: f32, k: u64) -> f32 {
 pub fn kept(k: &Kit, n: i64) -> bool {
     hash01(k.l.seed as u64 ^ 0x4E97, &[n]) < match k.l.grade { 0 | 1 => 0.34, 2 => 0.72, _ => 1.0 }
 }
+/// How much further down a hat sits when there is no hair left under it, in thirteenths of the head.
+pub fn sunk(k: &Kit) -> f32 {
+    if k.l.grade < 2 { 1.0 } else { 0.0 }
+}
 /// Is this a head, and nothing else?
 pub fn alone(k: &Kit) -> bool {
     k.s.hip == 0.0

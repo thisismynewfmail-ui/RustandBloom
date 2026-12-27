@@ -253,7 +253,7 @@ pub fn paint(l: &Looks, m: &Mask, st: &FaceState) -> Canvas {
     ground(&mut c, m, l, skin);
     (l.mark)(&mut c, m, st, 0);
     let mut lit = Lamps(vec![]);
-    flush(&mut c, m, l, st);
+    flush(&mut c, &mut lit, m, l, st);
     nose(&mut c, l, skin);
     for i in 0..2 {
         eye(&mut c, &mut lit, m, l, st, i, skin);
@@ -305,8 +305,8 @@ fn ground(c: &mut Canvas, m: &Mask, l: &Looks, skin: Rgb) {
     }
 }
 
-/// Lamps behind the plate, where there would be blood.
-fn flush(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState) {
+/// Lamps behind the plate, where there would be blood. A little of it is paint, and always there; the rest comes on.
+fn flush(c: &mut Canvas, lit: &mut Lamps, m: &Mask, l: &Looks, st: &FaceState) {
     let (h, w) = (l.lamps.len() as i32, l.lamps[0].len() as i32);
     let col = Rgb::hex(l.flush);
     let k = if m.on { (0.16 + 0.02 * m.cast.rouge + 0.78 * st.blush - 0.14 * st.pallor).clamp(0.03, 0.95) } else { 0.05 };
@@ -317,7 +317,11 @@ fn flush(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState) {
                 let px = 26.0 + (l.cheek[0] + x as f32 - w as f32 * 0.5) * if s == 0 { -1.0 } else { 1.0 };
                 let py = l.cheek[1] + y as f32 - h as f32 * 0.5;
                 let (px, py) = (px.floor() as i32, py.floor() as i32);
-                c.over(px, py, if st.blush > 0.5 { col.mix(Rgb::hex(0xFFB0A0), 0.18 * st.blush) } else { col }, k * v);
+                c.over(px, py, col, k * v);
+                if m.on && st.blush * v > 0.42 {
+                    let p = c.get(px, py);
+                    lit.put(c, px, py, Rgb(p[0], p[1], p[2]).lerp(Rgb::hex(0xFFC4AE), 0.22 * st.blush * v));
+                }
             }
         }
     }
@@ -356,12 +360,15 @@ fn eye(c: &mut Canvas, lit: &mut Lamps, m: &Mask, l: &Looks, st: &FaceState, i: 
     let w = w * big;
     let ruin = st.ruined[i].max(st.bruise[i] * 0.2);
     let f = st.furrow[i].clamp(-1.0, 1.0);
-    let squint = st.squint[i].clamp(0.0, 1.0);
+    // (a smile pushes them up from below, if it is meant)
+    let squint = (st.squint[i].max(0.0) + 0.42 * st.smile.max(0.0)).min(1.0);
     let low_charge = if m.on { ((0.16 - m.charge) / 0.16).clamp(0.0, 1.0) } else { 1.0 };
     let rest = (l.lid + if l.lid > 0.2 { 0.04 * m.cast.lid.clamp(-2.0, 2.0) } else { 0.0 }).clamp(0.05, 1.08);
     // (one that is off stops wherever its lids happened to be, and not both at the same place)
     let open = if m.on { (st.lid[i] * rest * (1.0 - 0.28 * st.tired) * (1.0 - 0.45 * low_charge)).clamp(0.0, 1.3) } else { (st.lid[i] * [0.62, 0.50][(i + m.seed as usize) % 2]).min(0.7) };
     let open = if m.age() > 2.6 && i == (m.seed / 2 % 2) as usize { open.min(0.58) } else { open };
+    // (nothing comes down over nine lamps while they are saying something)
+    let open = if e.sight == Sight::Nine && m.on && open > 0.2 && (st.smile > 0.5 || st.teeth > 0.45) { 1.0 } else { open };
     let wide = (open - 1.0).max(0.0) * 4.0;
     let shut = open < 0.13;
     let merry = st.smile > 0.5 && open < 0.5;
@@ -643,7 +650,7 @@ fn mouth(c: &mut Canvas, m: &Mask, l: &Looks, st: &FaceState, skin: Rgb) {
     let open = if m.on { (l.apart + st.open * (1.0 - l.apart)).clamp(0.0, 1.0) } else { 0.12 };
     let teeth = st.teeth > 0.45 && open < 0.5;
     let gap = if teeth { 3.0 } else { open * 6.4 };
-    let stretch = 1.0 + 0.16 * smile.abs() + 0.14 * st.wide * open + if teeth { 0.12 } else { 0.0 } - if open > 0.25 && st.wide < 0.25 { 0.22 } else { 0.0 };
+    let stretch = 1.0 + if smile > 0.0 { 0.32 } else { 0.10 } * smile.abs() + 0.14 * st.wide * open + if teeth { 0.12 } else { 0.0 } - if open > 0.25 && st.wide < 0.25 { 0.22 } else { 0.0 };
     let half = w as f32 * 0.5 * stretch;
     let (up, low) = (Rgb::hex(l.rouge[0]), Rgb::hex(l.rouge[1]));
     // (paint that has been on for years)

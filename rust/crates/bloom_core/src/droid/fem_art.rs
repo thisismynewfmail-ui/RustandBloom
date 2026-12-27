@@ -9,7 +9,6 @@ use super::fem_brush::*;
 use super::fem_wig as wigs;
 use super::kit::{self, *};
 use super::shell::{written, Coat, Ink, Stuff};
-use super::wig;
 use super::Seat;
 use crate::body::mesh::{V, W, WHITE};
 use crate::body::paint::Part;
@@ -94,11 +93,9 @@ pub fn vesper(k: &mut Kit) {
         }
         Seat::Head => {
             let hk = k.hk();
-            if !k.clad.hat && k.l.grade >= 2 {
-                let from = k.b.v.len();
-                wig::strands(k.b, k.s, &[wigs::VESPER_GOLD], false, &k.cast, k.l.seed as u64, 1.0, &|_| [255; 3]);
-                recolour(k, from, Dab::Trim);
-            }
+            let from = k.b.v.len();
+            lay(k, &[wigs::VESPER_GOLD], false, |_| [255; 3]);
+            recolour(k, from, Dab::Trim);
             if kept(k, 2) {
                 // one earring, on the side where there is an ear to see
                 let (a, b) = (k.head(7.0, 5.0, 0.6), k.head(7.2, 3.2, 0.6));
@@ -171,7 +168,7 @@ pub fn halcyon(k: &mut Kit) {
         Seat::Head if !k.clad.hat && kept(k, 1) => {
             // a cap no larger than it need be, on one side
             let hk = k.hk();
-            let (c, q) = (k.head(1.7, 14.2, -0.8), rz(-10.0) * rx(5.0));
+            let (c, q) = (k.head(1.7, 14.2 - sunk(k), -0.8), rz(-10.0) * rx(5.0));
             k.hull(c, q, &[[1.60 * hk, 3.3 * hk, 3.2 * hk, 0.0, 0.0], [1.35 * hk, 3.6 * hk, 3.5 * hk, 0.0, 0.0], [-0.50 * hk, 3.75 * hk, 3.65 * hk, 0.0, 0.0]], 0.56, Dab::Second, &|_| HEAD);
             k.hull(c, q, &[[-0.48 * hk, 3.90 * hk, 3.80 * hk, 0.0, 0.0], [-1.30 * hk, 3.94 * hk, 3.84 * hk, 0.0, 0.0]], 0.56, Dab::Trim, &|_| HEAD);
             let o = c + q * Vec3::new(0.0, 0.5, -3.72) * hk;
@@ -656,7 +653,7 @@ pub fn juno(k: &mut Kit) {
             // starched, folded in front, and it has frightened inspectors
             let hk = k.hk();
             let (w, d) = (k.s.head_w / 13.0, k.s.head_d / 13.0);
-            let c = k.head(0.0, 0.0, 0.0);
+            let c = k.head(0.0, -0.8 * sunk(k), 0.0);
             let top = move |t: f32| { let s = t * 2.0 - 1.0; [(7.55 + 0.25 * s * s) * w, (8.1 - 0.3 * s * s) * d, (15.9 - 1.5 * s * s) * hk] };
             ruff(k, c, (-1.52, 1.52), 10, [7.15 * w, 7.55 * d, 12.3 * hk], &top, 0.26 * hk, [Dab::Own, Dab::Own], HEAD);
             let edge = move |t: f32| { let [x, z, y] = top(t); [x + 0.02 * hk, z + 0.02 * hk, y + 0.05 * hk] };
@@ -671,7 +668,7 @@ pub fn juno(k: &mut Kit) {
             let uv = k.dab(Dab::Own);
             for i in 0..N {
                 let p = |i: usize| { let t = i as f32 / N as f32; let a = -1.52 + 3.04 * t; c + Vec3::new(-a.sin() * 7.1 * w, (14.6 - 0.7 * (t * 2.0 - 1.0).powi(2)) * hk, -a.cos() * 7.5 * d) };
-                let m = [i, i + 1].map(|i| { let t = i as f32 / N as f32 * 2.0 - 1.0; k.head(-t * 5.4, 14.9 - 1.1 * t * t, 4.6 - 1.6 * t.abs()) });
+                let m = [i, i + 1].map(|i| { let t = i as f32 / N as f32 * 2.0 - 1.0; k.head(-t * 5.4, 14.9 - 1.1 * t * t - 0.8 * sunk(k), 4.6 - 1.6 * t.abs()) });
                 let v = [p(i), p(i + 1), m[1], m[0]];
                 k.flat(v, [uv + Vec2::new(0.5, 0.5), uv + Vec2::new(3.0, 0.5), uv + Vec2::new(3.0, 6.0), uv + Vec2::new(0.5, 6.0)], Vec3::Y, HEAD, WHITE);
                 let low = |p: Vec3| p + Vec3::new(0.0, -2.2, 1.1) * hk;
@@ -773,7 +770,7 @@ pub fn onyx(k: &mut Kit) {
         Seat::Head if !k.clad.hat && !k.clad.face && kept(k, 1) => {
             // a saucer of a hat, and what hangs from it, over the side that people try to look at
             let hk = k.hk();
-            let (c, q) = (k.head(3.4, 14.5, -3.2), rz(-24.0) * rx(12.0));
+            let (c, q) = (k.head(3.4, 14.5 - sunk(k), -3.2), rz(-24.0) * rx(12.0));
             k.hull(c, q, &[[0.42 * hk, 2.9 * hk, 2.9 * hk, 0.0, 0.0], [0.18 * hk, 3.7 * hk, 3.7 * hk, 0.0, 0.0], [-0.14 * hk, 3.5 * hk, 3.5 * hk, 0.0, 0.0]], 0.56, Dab::Shell, &|_| HEAD);
             k.hull(c, q, &[[0.20 * hk, 3.78 * hk, 3.78 * hk, 0.0, 0.0], [0.04 * hk, 3.78 * hk, 3.78 * hk, 0.0, 0.0]], 0.56, Dab::Trim, &|_| HEAD);
             k.ball(c + q * Vec3::new(0.0, 0.62, 0.0) * hk, Vec3::new(0.8, 0.44, 0.8) * hk, Dab::Trim, HEAD);
@@ -1034,7 +1031,7 @@ pub fn isolde(k: &mut Kit) {
             for s in [1.0f32, -1.0] {
                 // (pushed in, when there is only the head of her)
                 let up = if alone(k) { 0.34 } else { 1.0 };
-                let a = k.head(s * 1.7, 14.6, 1.2);
+                let a = k.head(s * 1.7, 14.6 - 1.6 * sunk(k), 1.2);
                 let b = a.lerp(k.head(s * 6.6, 24.6, 3.4), up);
                 for (t0, t1, r) in [(0.0f32, 0.42f32, 0.24f32), (0.40, 0.74, 0.17), (0.72, 1.0, 0.11)] {
                     k.cone(a.lerp(b, t1), a.lerp(b, t0), r * hk, r * hk, 6, Dab::Joint, Dab::Trim, HEAD);

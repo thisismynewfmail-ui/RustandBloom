@@ -565,6 +565,8 @@ pub const SABLE: Looks = Looks {
                     c.over(if px < 26 { px - 1 } else { px + 1 }, y + 1, Rgb::hex(0x2A1C16), 0.6);
                 }
             }
+            // one curl of her hair, stuck down with sugar and water and then varnished over
+            put(c, &["..XXXX.", ".X....X", "X..XX.X", "X.X..xX", "X.XX.X.", ".X..x..", "..XX..."], 35, 2, |v| match v { b'X' => Some(Rgb::hex(0x4A2E20)), b'x' => Some(Rgb::hex(0x7A5644)), _ => None });
             // it had come open at the jaw, and she had the thread
             for (x, y) in [(44i32, 34i32), (44, 37), (43, 40), (41, 43), (39, 45)] {
                 for d in -1..=1 { c.set(x + d, y + d, Rgb::hex(0x9E2E34)) }
