@@ -346,12 +346,19 @@ impl Society {
             if f.benches.iter().all(|(s, who)| fits(*s, *who)) {
                 continue;
             }
+            let owner = f.owner;
             let (mut kept, moved): (Vec<_>, Vec<_>) = f.benches.iter().copied().partition(|(s, who)| fits(*s, *who));
             for (spot, who) in moved.into_iter().filter(|m| m.1 != 0) {
                 let role = self.people.get(who as usize).map_or(Role::None, |p| p.role);
-                let to = nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(b) if folk::role_at(b, arch) == role) && !kept.iter().any(|k| k.0 == i as u16));
+                let free = |i: usize| !kept.iter().any(|k| k.0 == i as u16);
+                let own = nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(b) if folk::role_at(b, arch) == role) && free(i));
+                // (whoever owns the place minds the till as well as the oven, and is to be found at the oven)
+                let to = own.or_else(|| if who == owner { nearest(v, spot, &|i, s| matches!(s.what, SpotKind::Bench(_)) && free(i)) } else { None });
+                let placed = kept.iter().any(|k| k.1 == who);
                 if let Some(h) = self.people.get_mut(who as usize).and_then(|p| p.post.as_mut()).filter(|h| (h.town, h.lot) == l) {
-                    h.spot = to.unwrap_or(u16::MAX);
+                    if own.is_some() || !placed {
+                        h.spot = to.unwrap_or(u16::MAX);
+                    }
                     n += 1;
                 }
                 kept.extend(to.map(|t| (t, who)));
