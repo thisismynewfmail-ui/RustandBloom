@@ -41,6 +41,10 @@ fn ink(l: &Look, c: char, own: &Mat) -> Option<Rgba> {
 fn told(k: &Spec, l: &Look) -> Option<Look> {
     (k.grade >= 5).then_some(*l)
 }
+/// And made of what it is made of there.
+fn theirs(k: &Spec, l: Look) -> Look {
+    if k.grade >= 5 { crate::coats::gutter::as_in_the_picture(l) } else { l }
+}
 trait Drawn {
     /// Square for square as it is in the picture, on those that are in one.
     fn drawn(self, l: Option<Look>, on: F, rows: &[&str]) -> Self;
@@ -256,13 +260,17 @@ macro_rules! looked_over {
         pub mod done {
             use super::*;
             $(pub fn $f(b: &mut Bench, s: &mut Seat, k: &Spec) {
-                let from = b.faces.len();
+                let (from, was) = (b.faces.len(), b.look);
+                b.look = theirs(k, was);
                 super::$f(b, s, k);
+                b.look = was;
                 hairs(b, from);
             })*
             $(pub fn $g(b: &mut Bench, s: &mut Seat, k: &Spec) {
-                let from = b.faces.len();
+                let (from, was) = (b.faces.len(), b.look);
+                b.look = theirs(k, was);
                 b.on(if goes_with(k) == Bone::Hinge { Bone::Hinge } else { Bone::Body }, |b| super::$g(b, s, k));
+                b.look = was;
                 hairs(b, from);
             })*
         }

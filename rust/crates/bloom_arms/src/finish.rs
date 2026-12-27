@@ -213,6 +213,22 @@ finishes! {
     // ---- Sethar, more
     // ---- (so much for Sethar)
     // ---- Gutter, more
+    "out in the garden all winter" Gutter 0.6 0 (value 0.8) gutter::out_all_winter;
+    "hospital corridor" Gutter 0.6 0 () gutter::hospital_corridor;
+    "pink primer" Gutter 0.5 0 (value 0.95) gutter::pink_primer;
+    "whatever was left in the tins" Gutter 0.6 0 () gutter::left_in_the_tins;
+    "mostly tape" Gutter 0.55 0 (weight 1.04, value 0.85) gutter::mostly_tape;
+    "double yellow lines" Gutter 0.5 1 () gutter::double_yellow_lines;
+    "it said stop" Gutter 0.5 1 (value 1.05) gutter::it_said_stop;
+    "chopped tomatoes" Gutter 0.5 1 (weight 0.96) gutter::chopped_tomatoes;
+    "refrigerator white" Gutter 0.45 1 (cool 0.05) gutter::refrigerator_white;
+    "out of the toy box" Gutter 0.45 1 (value 1.1) gutter::out_of_the_toy_box;
+    "somebody's front door" Gutter 0.5 1 (weight 1.03, value 1.15) gutter::somebodys_front_door;
+    "under the railway bridge" Gutter 0.45 2 (value 1.1) gutter::under_the_railway_bridge;
+    "it has teeth" Gutter 0.45 2 (value 1.3) gutter::it_has_teeth;
+    "flames down the side" Gutter 0.4 2 (value 1.35) gutter::flames_down_the_side;
+    "all-night diner" Gutter 0.35 3 (value 1.6, cool 0.05) gutter::all_night_diner;
+    "roll up, roll up" Gutter 0.35 4 (value 2.2) gutter::roll_up_roll_up;
     // ---- (so much for Gutter)
     // ---- Tarnish, more
     // ---- (so much for Tarnish)
