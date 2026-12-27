@@ -51,9 +51,9 @@ To look at towns without the game: `cargo run --profile quick -p bloom_core --ex
 
 ## A town that grows
 
-`Society` notices what a town lacks and opens a `Site`. Builders (`life/build.rs`) lay it block by block, each choosing
-the next with a small network, drawn by the scent of what was just laid. Passers-by form an opinion, and the people's
-eye learns from it.
+All of the above is only where a place starts from. What it does next, who decides it and out of what it is built:
+[settlements](settlements.md). Builders lay everything block by block, and passers-by form an opinion, which the people's eye
+learns from.
 
 ## A player's own building
 

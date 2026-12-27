@@ -1,5 +1,6 @@
 //! The voxel world: materials, terrain, light, meshes.
 pub mod block;
+pub mod carts;
 pub mod chart;
 pub mod chunk;
 pub mod deep;
@@ -15,6 +16,7 @@ pub mod mesh;
 pub mod old;
 pub mod plate;
 pub mod props;
+pub mod seals;
 pub mod scene;
 pub mod tex;
 pub mod things;

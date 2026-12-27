@@ -52,6 +52,10 @@ pub enum Step {
     Handle { id: u32, kind: u16, at: Vec3, yaw: f32 },
     /// pick one up, and keep it in the hand
     Grab { id: u32, kind: u16, at: Vec3 },
+    /// into the driver's seat of whatever one is standing beside
+    Board(u32),
+    /// and off, to the kerb nearest to where the errand is
+    Drive(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -255,6 +259,13 @@ pub struct Live {
     pub show_t: f32,
     /// what they last took up to pass the time, and before that
     pub whim: [u16; 2],
+    // ---- wheels (`drive`)
+    /// sitting in something: which, and in which seat
+    pub ride: Option<(u32, u8)>,
+    /// jumping out of the way: how fast, from when, and until when
+    pub leap: Option<(Vec3, f32, f32)>,
+    /// when they will next look out for whatever is coming
+    pub leap_t: f32,
 }
 
 /// How someone is held.
@@ -338,6 +349,9 @@ impl Live {
             stumble: 0.0,
             show_t: 6.0,
             whim: [u16::MAX; 2],
+            ride: None,
+            leap: None,
+            leap_t: 0.0,
         }
     }
     pub fn eye(&self) -> Vec3 {

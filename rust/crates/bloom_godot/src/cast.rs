@@ -388,7 +388,7 @@ impl Cast {
         }
     }
 
-    pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>) {
+    pub fn show(&mut self, dt: f32, cam: Vector3, look: Vector3, parent: &mut Gd<Node3D>, terrain: &Gd<BloomTerrain>, store: &Arc<Store>, yard: &crate::carts::Yard) {
         self.clock += dt as f64;
         while let Ok((id, key, look, mesh)) = self.done.try_recv() {
             if id == PLAYER {
@@ -501,6 +501,11 @@ impl Cast {
                 }
                 part = Some(p);
             }
+            // in a seat they are wherever the seat has got to, and lean with it
+            let perch = d.now.ride.and_then(|(v, s)| yard.perch(v, s as usize));
+            if let Some(p) = &perch {
+                (pos, yaw) = (p.pos, p.yaw);
+            }
             d.vel = d.vel.lerp((pos - d.pos) / dt.max(1e-3), 0.3).clamp_length_max(8.0);
             d.pos = pos;
             d.yaw = yaw;
@@ -511,15 +516,21 @@ impl Cast {
             let behind = dist > 5.0 && to.dot(eye) < 0.0;
             let every = if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
             // the body follows every frame even when the joints do not
-            d.rig.set_position(conv::v3(pos));
-            d.rig.set_rotation(Vector3::new(0.0, yaw, 0.0));
+            match &perch {
+                Some(p) => d.rig.set_transform(p.node),
+                None => {
+                    d.rig.set_position(conv::v3(pos));
+                    d.rig.set_rotation(Vector3::new(0.0, yaw, 0.0));
+                }
+            }
             if d.beat % every != 0 {
                 continue;
             }
             let p = part.as_ref().unwrap_or(&d.now);
             let step = std::mem::take(&mut d.owed).min(0.25);
             let cell = std::cell::RefCell::new(&mut r);
-            let ground = |x: f32, z: f32, y: f32| space::footing(&mut cell.borrow_mut(), x, y, z);
+            let within = perch.as_ref().filter(|p| p.stance == Stance::Sit).map(|p| p.floor());
+            let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
             let mut rig = d.rig.bind_mut();
             let mut fell = None;
             if let Some(a) = &mut rig.anim {
@@ -528,8 +539,8 @@ impl Cast {
                     &Drive {
                         pos, yaw,
                         vel: p.vel,
-                        stance: p.stance,
-                        act: p.act,
+                        stance: match &perch { Some(q) if p.stance != Stance::Down => q.stance, _ => p.stance },
+                        act: if perch.is_some() { Act::None } else { p.act },
                         rate: p.rate,
                         tgt: p.tgt,
                         gaze: Some(p.gaze),
@@ -544,7 +555,10 @@ impl Cast {
                         ground: &ground,
                     },
                 );
-                fell = a.footfall;
+                fell = a.footfall.filter(|_| within.is_none());
+                if let Some(q) = perch.as_ref().filter(|_| p.stance != Stance::Down) {
+                    q.hold(a);
+                }
             }
             if let Some((_, v)) = fell.filter(|_| dist < 24.0) {
                 self.steps.push((*id, pos, v));

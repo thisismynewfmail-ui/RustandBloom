@@ -28,6 +28,9 @@ pub const LOT: u8 = 4;
 pub const WALL_T: u8 = 5;
 pub const GREEN: u8 = 6;
 
+/// `Lot::plot` of whatever was decided on after the story began.
+pub const LATER: u8 = 255;
+
 /// Somewhere inside a building that matters to the people who use it.
 #[derive(Clone, Copy, Debug)]
 pub struct Spot {
@@ -58,7 +61,8 @@ pub struct Lot {
     /// its shape on the horizon
     pub mass: Vec<Mass>,
     /// Nought for what stands when the story opens. Otherwise the number of an empty
-    /// plot: every design that might one day fill it carries the same one.
+    /// plot: every design that might one day fill it carries the same one. `LATER` for
+    /// what somebody has thought of since.
     pub plot: u8,
     /// has machinery of its own that somebody must draw
     pub geared: bool,
@@ -84,6 +88,7 @@ pub struct Street {
     pub name: u8,
 }
 
+#[derive(Clone)]
 pub struct Town {
     pub place: u16,
     pub culture: u8,
@@ -107,14 +112,14 @@ pub struct Town {
     pub radius: f32,
     pub seed: u64,
     /// its neighbourhoods; the first is the heart of it
-    pub wards: Vec<super::ward::Ward>,
+    pub wards: Grow<super::ward::Ward>,
     /// which of them each few metres belong to
-    pub chart: Vec<u8>,
+    pub chart: Field<u8>,
     /// names of streets
-    pub ways: Vec<String>,
+    pub ways: Grow<String>,
 }
 
-fn radius(s: &Settlement) -> f32 {
+pub(super) fn radius(s: &Settlement) -> f32 {
     match s.kind {
         Kind::Capital => if matches!(s.culture, METRO | KURO) { 205.0 } else { 220.0 },
         Kind::Town => 128.0,
@@ -127,8 +132,8 @@ fn radius(s: &Settlement) -> f32 {
 
 /// One line of the building programme: what, from how many people, one per how many
 /// more, and how far out it belongs (0 centre .. 4 outside).
-type Need = (u16, u32, u32, u8);
-const NEEDS: &[Need] = &[
+pub(crate) type Need = (u16, u32, u32, u8);
+pub(crate) const NEEDS: &[Need] = &[
     (TOWN_HALL, 60, 900, 0), (TAVERN, 12, 80, 0), (TEMPLE, 90, 220, 0), (CHAPEL, 26, 170, 1), (SHRINE, 14, 150, 2), (CATHEDRAL, 280, 900, 0),
     (GENERAL, 18, 110, 1), (BAKERY, 28, 90, 1), (WATCH_HOUSE, 28, 170, 1), (CLINIC, 34, 170, 1), (SMITHY, 20, 130, 2), (SCHOOL, 40, 190, 2),
     (INN, 40, 190, 1), (GROCER, 45, 120, 1), (BUTCHER, 42, 130, 1), (JOINERY, 34, 150, 2), (MARKET_HALL, 80, 320, 0), (CAFE, 58, 90, 0),
@@ -144,7 +149,7 @@ const NEEDS: &[Need] = &[
     (POTTERY, 48, 210, 2), (WEAVER, 48, 190, 2), (TANNERY, 60, 230, 3), (SAWMILL, 36, 260, 3), (MASON, 66, 260, 3), (SOAPWORKS, 66, 260, 2),
     (GLASSWORKS, 118, 420, 2), (BINDERY, 108, 420, 2), (LABORATORY, 118, 320, 2), (FACTORY, 100, 180, 3), (FOUNDRY, 118, 320, 3), (WAREHOUSE, 66, 180, 3),
     (GENERATOR, 80, 420, 3), (BREWERY, 58, 260, 3), (WINERY, 58, 320, 3), (SMOKEHOUSE, 40, 260, 3), (DAIRY, 38, 220, 3), (GRANARY, 22, 150, 3),
-    (GARAGE, 58, 200, 2), (CARPARK, 150, 420, 2), (STATION, 118, 900, 3), (WATER_TOWER, 58, 420, 3), (RADIO_MAST, 88, 900, 3), (WATCHTOWER, 58, 220, 3),
+    (GARAGE, 58, 200, 2), (BIKE_TOWER, 150, 420, 1), (STATION, 118, 900, 3), (WATER_TOWER, 58, 420, 3), (RADIO_MAST, 88, 900, 3), (WATCHTOWER, 58, 220, 3),
     (TRAM_STOP, 118, 130, 1), (GREENHOUSE, 76, 260, 3), (MINE_HEAD, 30, 260, 3),
     (STABLE, 22, 140, 3), (BARN, 10, 60, 4), (COOP, 10, 90, 4), (WINDMILL, 24, 180, 4), (GRAVEYARD, 28, 420, 4), (APIARY, 30, 220, 4),
     (FIELD, 6, 14, 4), (PASTURE, 18, 60, 4), (ORCHARD, 22, 90, 4),
@@ -158,11 +163,13 @@ pub(super) struct Planner<'a> {
     pub(super) s: &'a Settlement,
     pub(super) t: Town,
     pub(super) r: Rng,
-    good: (f32, f32),
+    pub(super) good: (f32, f32),
     /// squares that people gather in: middle and half the side
     pub(super) squares: Vec<(i32, i32, i32)>,
     /// its streets, while there are still some to be taken up again
     pub(super) lanes: Vec<Street>,
+    /// the town stands already, and this is somebody adding to it
+    pub(super) later: bool,
 }
 
 /// `ways` are unit vectors toward the roads that arrive here.
@@ -181,12 +188,13 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
         s,
         t: Town {
             place: s.id, culture: s.culture, wealth: s.wealth, kind: s.kind, x0: s.x - n / 2, z0: s.z - n / 2, n, tile: Field::all(WILD, cells), h2: Field::all(0, cells),
-            hold: Field::all(0, cells), wet: Field::all(false, cells), lots: Grow::new(), streets: Grow::new(), kit: Grow::new(), trees: Grow::new(), radius: rad, seed, wards: vec![], chart: vec![], ways: vec![],
+            hold: Field::all(0, cells), wet: Field::all(false, cells), lots: Grow::new(), streets: Grow::new(), kit: Grow::new(), trees: Grow::new(), radius: rad, seed, wards: Grow::new(), chart: Field::all(0, 0), ways: Grow::new(),
         },
         r,
         good: (a.cos(), a.sin()),
         squares: vec![],
         lanes: vec![],
+        later: false,
     };
     p.survey();
     match s.kind {
@@ -197,6 +205,7 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
             p.plan_streets(ways);
             p.square();
             p.build(ways);
+            p.rejoin();
             p.dress();
         }
     }
@@ -219,7 +228,7 @@ impl Planner<'_> {
     }
 
     /// Read the land and decide how level it can be made.
-    fn survey(&mut self) {
+    pub(super) fn survey(&mut self) {
         let n = self.t.n;
         let step = 4;
         let m = n / step + 2;
@@ -355,7 +364,7 @@ impl Planner<'_> {
                 }
                 if d <= half {
                     self.t.tile.set(i, ROAD);
-                } else if d <= r && self.t.tile.at(i) == WILD {
+                } else if d <= r && self.open(self.t.tile.at(i)) {
                     self.t.tile.set(i, WALK);
                 }
             }
@@ -545,19 +554,38 @@ impl Planner<'_> {
         self.s.wealth + (side * 1.35 + near * 1.1 + patch * 0.9) * spread + self.r.range(-0.35, 0.35)
     }
 
+    /// Ground that is nobody's yet. (The leftover middles of blocks are anybody's, later on.)
+    #[inline]
+    pub(super) fn open(&self, tile: u8) -> bool {
+        tile == WILD || self.later && tile == GREEN
+    }
+
     /// Try to stand a plot against the street at `u` along it. `f` is the way it faces.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn place(&mut self, o: &Order, f: usize, u: i32, line: i32, reach: i32, limit: f32) -> Option<(i32, i32)> {
-        let (w, d) = plan::footprint(o);
-        // v grows away from the street
-        let cell = |u: i32, v: i32| -> (i32, i32) {
-            match f {
-                0 => (u, line + v),
-                2 => (u, line - v),
-                3 => (line + v, u),
-                _ => (line - v, u),
+        let (stand, front) = self.fit(o, f, u, line, reach, limit)?;
+        self.pave_gap(f, u, line, stand.w, front);
+        self.claim(o, stand);
+        Some((stand.w, front))
+    }
+    /// Pave the gap between a front and its street.
+    pub(super) fn pave_gap(&mut self, f: usize, u: i32, line: i32, w: i32, front: i32) {
+        for a in 0..w {
+            for v in 0..front {
+                let (x, z) = from_line(f, line, u + a, v);
+                if let Some(i) = self.i(x, z) {
+                    if self.open(self.t.tile.at(i)) {
+                        self.t.tile.set(i, WALK);
+                    }
+                }
             }
-        };
+        }
+    }
+    /// Would it stand there? Where exactly, and how far back from the line of the street.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn fit(&self, o: &Order, f: usize, u: i32, line: i32, reach: i32, limit: f32) -> Option<(Stand, i32)> {
+        let (w, d) = plan::footprint(o);
+        let cell = |u: i32, v: i32| from_line(f, line, u, v);
         let mut front = 0;
         let mut least = i32::MAX;
         for a in 0..w {
@@ -566,7 +594,7 @@ impl Planner<'_> {
             loop {
                 let (x, z) = cell(u + a, v);
                 match self.at(x, z) {
-                    WILD => break,
+                    t if self.open(t) => break,
                     LOT | WALL_T | 255 => return None,
                     _ => {}
                 }
@@ -586,7 +614,7 @@ impl Planner<'_> {
             for a in 0..w {
                 let (x, z) = cell(u + a, v);
                 let i = self.i(x, z)?;
-                if self.t.tile.at(i) != WILD || self.t.wet.at(i) {
+                if !self.open(self.t.tile.at(i)) || self.t.wet.at(i) {
                     return None;
                 }
                 lo = lo.min(self.t.h2.at(i));
@@ -606,20 +634,7 @@ impl Planner<'_> {
         // sit level with the street at the door
         let (sx, sz) = cell(u + w / 2, front - 1);
         let y = (self.i(sx, sz).map_or(lo, |i| self.t.h2.at(i)) as i32).div_euclid(2);
-        let stand = Stand { x, y, z, rot: f as u8, w, d };
-        // pave the gap between front and street
-        for a in 0..w {
-            for v in 0..front {
-                let (x, z) = cell(u + a, v);
-                if let Some(i) = self.i(x, z) {
-                    if self.t.tile.at(i) == WILD {
-                        self.t.tile.set(i, WALK);
-                    }
-                }
-            }
-        }
-        self.claim(o, stand);
-        Some((w, front))
+        Some((Stand { x, y, z, rot: f as u8, w, d }, front))
     }
 
     /// Take the ground, raise the plan once to learn what is inside, and move on.
@@ -642,7 +657,7 @@ impl Planner<'_> {
     }
 
     /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.
-    fn order_at(&mut self, arch: u16, tier: f32, x: f32, z: f32) -> Order {
+    pub(super) fn order_at(&mut self, arch: u16, tier: f32, x: f32, z: f32) -> Order {
         let mut o = self.order(arch, tier);
         if let Some((look, culture)) = self.t.ward_at(x as i32, z as i32).map(|w| (w.look, w.culture)) {
             if culture != o.culture && builds(culture, arch) {
@@ -652,21 +667,35 @@ impl Planner<'_> {
             }
             // and as well kept as its street
             let t = self.t.tier_of(x as i32, z as i32);
-            if t < 1.6 && !matches!(ARCHES[arch as usize].cat, Cat::Farm | Cat::Mega) {
+            if t < 1.6 && !self.later && !matches!(ARCHES[arch as usize].cat, Cat::Farm | Cat::Mega) {
                 o.wear = ((1.6 - t) * 17.0 + self.r.range(-6.0, 9.0)).clamp(0.0, 34.0) as u8;
             }
         }
         o
     }
     /// The quarter a spot is in, if the town has any.
-    fn quarter(&self, x: f32, z: f32) -> Option<Quarter> {
+    pub(super) fn quarter(&self, x: f32, z: f32) -> Option<Quarter> {
         self.t.ward_at(x as i32, z as i32).map(|w| w.kind)
     }
 
     /// All the street fronts, nearest the middle first: facing, line, range, reach.
-    fn fronts(&self) -> Vec<Front> {
+    pub(super) fn fronts(&self) -> Vec<Front> {
+        let mut v = self.fronts_of(&self.lanes);
+        // and the sides of the squares
+        for (x, z, q) in &self.squares {
+            let d = self.dist(*x as f32, *z as f32) + *q as f32;
+            for (f, line) in [(0usize, z + q - 1), (2, z - q + 1), (3, x + q - 1), (1, x - q + 1)] {
+                let c = if f % 2 == 0 { x } else { z };
+                v.push((f, line, c - q - 4, c + q + 4, 3, d));
+            }
+        }
+        v.sort_by(|a, b| a.5.total_cmp(&b.5));
+        v
+    }
+    /// Both sides of some streets.
+    pub(super) fn fronts_of(&self, lanes: &[Street]) -> Vec<Front> {
         let mut v = vec![];
-        for s in &self.lanes {
+        for s in lanes {
             let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
             let along_x = dx.abs() >= dz.abs();
             let r = (s.half + s.walk).ceil() as i32;
@@ -684,15 +713,6 @@ impl Planner<'_> {
                 }
             }
         }
-        // and the sides of the squares
-        for (x, z, q) in &self.squares {
-            let d = self.dist(*x as f32, *z as f32) + *q as f32;
-            for (f, line) in [(0usize, z + q - 1), (2, z - q + 1), (3, x + q - 1), (1, x - q + 1)] {
-                let c = if f % 2 == 0 { x } else { z };
-                v.push((f, line, c - q - 4, c + q + 4, 3, d));
-            }
-        }
-        v.sort_by(|a, b| a.5.total_cmp(&b.5));
         v
     }
 
@@ -1161,7 +1181,7 @@ impl Planner<'_> {
                         hi = hi.max(self.t.h2.at(i));
                     }
                 }
-                if !ok || hi - lo > 9 {
+                if !ok || hi - lo > 9 || (0..d).any(|v| (0..w).any(|u| { let (px, pz) = s.cell(u, v); !matches!(self.at(px, pz), WILD | WALK) })) {
                     continue;
                 }
                 // how much of the bank lies along the wheel's side
@@ -1204,6 +1224,13 @@ impl Planner<'_> {
 
     /// Join a plot that stands apart to the nearest street.
     pub(super) fn lane_to(&mut self, e: (i32, i32)) {
+        // round other people's houses, as anybody would walk
+        if let Some(way) = self.way_between(e, 110.0) {
+            for w in super::streets::simplify(&way, 0.9).windows(2) {
+                self.street(w[0], w[1], 1.6, 0.0);
+            }
+            return;
+        }
         let mut best = (f32::MAX, (self.s.x as f32, self.s.z as f32));
         for s in &self.lanes {
             for k in 0..=8 {
@@ -1271,22 +1298,6 @@ impl Planner<'_> {
                 }
                 t += every * 0.5;
                 k += 1;
-            }
-            if modern && s.half >= 3.0 {
-                // something parked at the kerb
-                let mut t = 12.0;
-                while t < len - 8.0 {
-                    if self.r.chance(0.16) {
-                        let side = if self.r.chance(0.5) { 1.0 } else { -1.0 };
-                        let off = s.half - 1.2;
-                        let (x, z) = (s.a[0] + ux * t - uz * off * side, s.a[1] + uz * t + ux * off * side);
-                        if self.at(x as i32, z as i32) == ROAD && clear(&put, x, z, 6.0) {
-                            put.push((x, z));
-                            kit.push((props::p::CAR, x, z, if ux.abs() > uz.abs() { 1.0 } else { 0.0 }));
-                        }
-                    }
-                    t += 9.0;
-                }
             }
         }
         // the square: stalls, seats, a board for notices
@@ -1392,16 +1403,17 @@ impl Planner<'_> {
 
     /// Feather the levelled ground into the land around it.
     fn settle_edges(&mut self) {
+        let built: Vec<usize> = (0..self.t.tile.len()).filter(|i| self.t.tile.at(*i) != WILD).collect();
+        self.feather(built);
+    }
+    /// The same, for some of it.
+    pub(super) fn feather(&mut self, built: Vec<usize>) {
         let n = self.t.n;
         const REACH: i32 = 12;
         let mut near: Vec<(i32, i16)> = vec![(i32::MAX, 0); (n * n) as usize];
         let mut queue = std::collections::VecDeque::new();
-        for i in 0..(n * n) as usize {
-            let t = self.t.tile.at(i);
-            if t == WILD {
-                continue;
-            }
-            if self.t.wet.at(i) && t != LOT {
+        for i in built {
+            if self.t.wet.at(i) && self.t.tile.at(i) != LOT {
                 continue; // bridges leave the water alone
             }
             self.t.hold.set(i, 255);
@@ -1440,15 +1452,29 @@ impl Planner<'_> {
             }
             if d > 0 && d <= REACH && !self.t.wet.at(i) {
                 let k = 1.0 - d as f32 / (REACH + 1) as f32;
-                self.t.hold.set(i, (k * k * (3.0 - 2.0 * k) * 255.0) as u8);
-                self.t.h2.set(i, h);
+                let hold = (k * k * (3.0 - 2.0 * k) * 255.0) as u8;
+                // (what was levelled before, or lies nearer to something that was, stays as it is)
+                if hold > self.t.hold.at(i) {
+                    self.t.hold.set(i, hold);
+                    self.t.h2.set(i, h);
+                }
             }
         }
     }
 }
 
+/// A cell so far along the line of a street and so far back from it, on the side that faces `f`.
+pub(super) fn from_line(f: usize, line: i32, u: i32, v: i32) -> (i32, i32) {
+    match f {
+        0 => (u, line + v),
+        2 => (u, line - v),
+        3 => (line + v, u),
+        _ => (line - v, u),
+    }
+}
+
 /// What stands about at the side of a street, which is most of what one remembers of it.
-fn kerbside(q: Option<Quarter>, modern: bool) -> &'static [u16] {
+pub(super) fn kerbside(q: Option<Quarter>, modern: bool) -> &'static [u16] {
     use props::p::*;
     match (q, modern) {
         (Some(Quarter::Heart), true) => &[BENCH, POT_PLANT, ROAD_SIGN, POT_PLANT, STATUE, TRASH],

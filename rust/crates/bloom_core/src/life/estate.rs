@@ -248,6 +248,7 @@ impl Society {
             f.benches.iter_mut().for_each(|b| re(&mut b.1));
             f.shares.iter_mut().for_each(|b| re(&mut b.0));
         }
+        self.fleet.rename(re);
         for t in &mut self.towns {
             t.folk.retain(|x| *x != id);
             for c in &mut t.book {

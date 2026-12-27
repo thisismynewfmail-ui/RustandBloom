@@ -41,6 +41,15 @@ var _sick := 0.0
 var _low_hands := 0.0
 var _drag := Vector2.ZERO  # how far a chain has pulled the view round
 var _pull_t := 0.0  # how long the hauling button has been down
+var ride := {}  # what one sits in or walks in front of; empty on foot
+var _heading := 0.0  # which way it pointed a frame ago
+var _eyes := 0  # what one looked through before getting on
+var _ways := 0.0  # seconds left in which to be told what the keys are
+var _still_t := 0.0  # since the mouse was last moved
+var _bump := Vector3.ZERO  # what the springs let through
+var _bump_v := Vector3.ZERO
+var _pace := Vector3.ZERO
+var _far := 0.0  # how far back the eye behind has got
 
 
 func _ready() -> void:
@@ -116,6 +125,7 @@ func inhabit(w: BloomWorld) -> void:
 	hand.add_child(rigs[0])
 	w.add_child(rigs[1])
 	w.add_child(rigs[2])
+	w.add_child(rigs[4])
 	portrait.add_child(rigs[3])
 	alive = true
 
@@ -128,6 +138,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		yaw = wrapf(yaw - e.relative.x * k, -PI, PI)
 		pitch = clampf(pitch - e.relative.y * k * (-1.0 if Prefs.v["invert"] else 1.0), -1.54, 1.54)
 		_lean += e.relative * 0.0011
+		_still_t = 0.0
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			world.belt(posmod(int(game.hud.me.get("slot", 0)) - 1, 9))
@@ -153,6 +164,7 @@ func look_dir() -> Vector3:
 func _process(dt: float) -> void:
 	if not alive:
 		return
+	world.carry_on(dt)
 	dt = minf(dt, 0.1)
 	var me: Dictionary = game.hud.me
 	var up: bool = me.get("alive", true) and me.get("awake", true)
@@ -160,7 +172,9 @@ func _process(dt: float) -> void:
 	var wish := Vector3.ZERO
 	var jump := false
 	var run := false
-	if free:
+	if not ride.is_empty():
+		_drive(dt, free)
+	elif free:
 		var i := Input.get_vector("left", "right", "forward", "back")
 		wish = Basis(Vector3.UP, yaw) * Vector3(i.x, 0, i.y)
 		if fly:
@@ -181,6 +195,7 @@ func _process(dt: float) -> void:
 	move = world.player_move(dt, wish, jump, mode)
 	if move.is_empty():
 		return
+	_aboard(dt)
 	_feel(dt, me)
 	if not hovering:
 		_place_camera(dt, me)
@@ -192,6 +207,8 @@ func _process(dt: float) -> void:
 	if _aim_t <= 0.0 and free:
 		_aim_t = 0.05
 		aimed = world.aim(4.6)
+		if not ride.is_empty() and aimed.get("kind", "") != "person":
+			aimed = {}
 	if move.get("held", false) and up:
 		# something has you off the ground
 		game.hud.mode = "%s to struggle" % Prefs.hint("jump")
@@ -200,9 +217,15 @@ func _process(dt: float) -> void:
 			_land = 0.05
 			if world.struggle():
 				game.hud.mode = ""
+	elif _ways > 0.0 and not ride.is_empty():
+		# what the keys are, for a moment
+		_ways -= dt
+		game.hud.mode = "%s to get off, %s to look on from behind" % [Prefs.hint("use"), Prefs.hint("chase")]
 	elif game.hud.mode != "":
 		game.hud.mode = ""
-	if free:
+	if free and not ride.is_empty():
+		_seated()
+	elif free:
 		_hands(dt)
 	else:
 		_stop_digging()
@@ -215,9 +238,137 @@ func _process(dt: float) -> void:
 	game.hud.compass = -yaw
 
 
+# ------------------------------------------------------------- in the saddle, on the box, at the oars
+
+## Getting on and off changes what one looks through, and which way is ahead.
+func _aboard(dt: float) -> void:
+	var was: bool = not ride.is_empty()
+	ride = world.aboard() if move.get("riding", false) else {}
+	var on: bool = not ride.is_empty()
+	if on and not was:
+		_eyes = third
+		_low = false
+		_heading = move["yaw"]
+		_stop_digging()
+		yaw = move["yaw"]
+		pitch = -0.05
+		_still_t = 9.0
+		_ways = 5.0
+		_far = 0.0
+		_pace = move["vel"]
+		_bump = Vector3.ZERO
+		_bump_v = Vector3.ZERO
+	elif was and not on:
+		third = _eyes
+	if not on:
+		return
+	# the world goes by outside, and one's head stays where it is in here
+	yaw = wrapf(yaw + wrapf(move["yaw"] - _heading, -PI, PI), -PI, PI)
+	_heading = move["yaw"]
+	_still_t += dt
+	if third == 0:
+		# as far round as a neck goes
+		yaw = _heading + clampf(wrapf(yaw - _heading, -PI, PI), -2.45, 2.45)
+	elif third == 1 and _still_t > 1.1 and move["speed"] > 1.5:
+		yaw = lerp_angle(yaw, _heading, 1.0 - exp(-dt * 1.7))
+		pitch = lerpf(pitch, -0.05, 1.0 - exp(-dt * 0.9))
+	# springs: what the road does to it reaches the head a little late, and a little less
+	var v: Vector3 = move["vel"]
+	var g := ((v - _pace) / maxf(dt, 0.004)).limit_length(30.0)
+	_pace = v
+	var h := minf(dt, 0.03)
+	_bump_v += (-_bump * 130.0 - _bump_v * 15.0 - g * 0.55) * h
+	_bump = (_bump + _bump_v * h).limit_length(0.13)
+
+
+## What the keys mean here.
+func _drive(dt: float, free: bool) -> void:
+	var way := Input.get_vector("left", "right", "forward", "back") if free and ride.get("seat", 1) == 0 else Vector2.ZERO
+	world.player_drive(dt, -way.y, -way.x, free and Input.is_action_pressed("jump"))
+
+
+func _seated() -> void:
+	_stop_digging()
+	for i in 9:
+		if Input.is_action_just_pressed("slot%d" % (i + 1)):
+			world.belt(i)
+			game.hud.me["slot"] = i
+			game.sound("tick", 0.3)
+	if Input.is_action_just_pressed("use"):
+		game.outcome(world.player_leave())
+		return
+	if Input.is_action_just_pressed("other") and aimed.get("kind", "") == "person":
+		game.meet(aimed["id"])
+		return
+	if ride.get("seat", 1) == 0:
+		if Input.is_action_just_pressed("bell"):
+			world.player_bell()
+		if Input.is_action_just_pressed("lantern"):
+			var s: String = world.player_lantern()
+			if s != "":
+				game.hud.toast(s, "cart")
+	# one hand is enough for a bun
+	if Input.is_action_just_pressed("alt") and _held().get("kind", "") in ["food", "medicine"]:
+		game.outcome(world.place(yaw))
+
+
+## From the seat, or from behind.
+func chase() -> void:
+	if not ride.is_empty():
+		third = 1 if third == 0 else 0
+		_still_t = 0.0 if third == 0 else 9.0
+
+
+## Something hard, felt through the seat.
+func jolt(force: float) -> void:
+	_bump_v += Vector3(randf_range(-0.6, 0.6), 1.0, randf_range(-0.6, 0.6)) * minf(force * 0.35, 3.0)
+	_land = minf(_land + force * 0.012, 0.2)
+
+
+## The eye of somebody sitting in it, or following it about.
+func _ride_camera(dt: float, me: Dictionary) -> void:
+	var b: Basis = move["basis"]
+	# how it leans, whichever way it points
+	var lean := b * Basis(Vector3.UP, -float(move["yaw"]))
+	var t := Time.get_ticks_msec() * 0.001
+	var shake: float = me.get("shock", 0.0) * 0.05
+	var sway := Vector3(sin(t * 1.1) * _sick * 0.04 + randf_range(-shake, shake), sin(t * 0.7) * _sick * 0.05 + randf_range(-shake, shake), sin(t * 0.8) * _sick * 0.10)
+	var fov: float = Prefs.v["fov"]
+	var rush := clampf(float(ride["speed"]) / maxf(ride["top"], 1.0), 0.0, 1.0)
+	cam.cull_mask = 1 | 4 | (2 if third > 0 else 0)
+	if third == 0:
+		if ride["leans"]:
+			# a rider's head stays nearly level
+			lean = Basis.IDENTITY.slerp(lean.orthonormalized(), 0.45)
+		cam.basis = lean * Basis.from_euler(Vector3(pitch, yaw, 0) + sway)
+		# (forward and up as far as it likes, but never back and down into one's own collar)
+		var heading := Basis(Vector3.UP, float(move["yaw"]))
+		var b1 := heading.inverse() * _bump * float(Prefs.v["bob"])
+		b1 = Vector3(clampf(b1.x, -0.07, 0.07), clampf(b1.y - _land * 0.15, -0.025, 0.07), clampf(b1.z, -0.11, 0.015))
+		cam.position = move["eye"] + heading * b1
+		fov += rush * 7.0
+	else:
+		var look := Basis.from_euler(Vector3(clampf(pitch - 0.17, -1.45, 1.2), yaw + (PI if third == 2 else 0.0), 0) + sway * 0.5)
+		var mid: Vector3 = world.aboard_at() + Vector3(0, float(ride["tall"]) * 0.62 + 0.55, 0)
+		var want: float = 1.9 + float(ride["long"]) * 1.02 + rush * 1.3
+		var d := look.z
+		var room: float = world.clear_to(mid, d, want)
+		# in at once where there is a wall, and out again slowly
+		_far = minf(lerpf(_far if _far > 0.0 else want, want, 1.0 - exp(-dt * 2.6)), maxf(room - 0.25, 0.4))
+		cam.basis = look
+		cam.position = mid + d * _far + _bump * 0.5
+		fov = lerpf(fov, 75.0, 0.6) + rush * 9.0
+	cam.fov = lerpf(cam.fov, fov, 1.0 - exp(-dt * 6.0))
+	world.face(-cam.global_basis.z)
+	if world.sky:
+		cam.attributes = null
+
+
 ## Step, landing and breath, as felt through the head.
 func _feel(dt: float, me: Dictionary) -> void:
 	var speed: float = move["speed"]
+	if not ride.is_empty():
+		speed = 0.0
 	if move["ground"]:
 		_stride += dt * speed * (1.9 if speed > 4.0 else 2.35)
 	if move["fell"] > 2.5:
@@ -232,6 +383,10 @@ func _feel(dt: float, me: Dictionary) -> void:
 
 
 func _place_camera(dt: float, me: Dictionary) -> void:
+	if not ride.is_empty() and me.get("alive", true):
+		_raise = 0.0
+		_ride_camera(dt, me)
+		return
 	var k: float = Prefs.v["bob"] * clampf(move["speed"] / 3.0, 0.0, 1.4) * (1.0 if move["ground"] else 0.0)
 	var b := Vector3(cos(_stride) * 0.022 * k, -absf(sin(_stride)) * 0.036 * k, 0)
 	var eye: Vector3 = move["eye"] + Basis(Vector3.UP, yaw) * b - Vector3(0, _land, 0)
@@ -281,7 +436,7 @@ func _dress(dt: float) -> void:
 	at.y -= _low_hands * 0.55
 	hand.position = at
 	hand.rotation = Vector3(s.y * 0.9, -s.x * 0.9, -s.x * 0.6)
-	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true)
+	hand.visible = third == 0 and not hovering and not fly and game.hud.me.get("alive", true) and ride.is_empty()
 	if hold.has("bust"):
 		# always the same picture: from the top of the hat to the waist
 		var b: Vector2 = hold["bust"]

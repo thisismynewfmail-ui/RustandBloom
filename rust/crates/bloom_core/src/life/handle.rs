@@ -1579,7 +1579,8 @@ pub mod tests {
             (q.need.list(), q.mood.list(), q.body.clone(), q.bag.slots.clone(), q.coins, st.about(Vec3::new(4.5, 64.0, 3.5), 9.0, 4.0, |_| true), st.things.len())
         };
         let (mut words, mut idle) = (std::collections::BTreeMap::<&str, usize>::new(), vec![]);
-        for (k, d) in DEFS.iter().enumerate() {
+        // (what has wheels or floats is not furniture: `drive`)
+        for (k, d) in DEFS.iter().enumerate().filter(|k| !crate::life::drive::fleet::is_vehicle(k.0 as u16)) {
             for fill in [1.0, 0.0] {
                 let mut n = 1;
                 let mut i = 0;

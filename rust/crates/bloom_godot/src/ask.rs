@@ -191,6 +191,14 @@ impl BloomWorld {
             if let Some(f) = s.people.iter().skip(2).find(|p| p.favourite && p.alive()) {
                 add("heart", s.whereabouts(f.id), Color::from_rgb(1.0, 0.55, 0.7), &f.given);
             }
+            // where one left what one rides
+            for v in s.fleet.of(PLAYER).iter().filter_map(|i| s.fleet.get(*i)).filter(|v| v.crew[0] != PLAYER && (v.pos - self.play.pos).length() > 9.0).take(4) {
+                add("cart", v.pos.into(), Color::from_rgb(0.60, 0.86, 0.95), &v.title());
+            }
+            // what one has stuck into the map
+            for p in s.bearings.pins.iter().rev().take(12) {
+                add("pin", [p.at[0], self.play.pos.y, p.at[1]], Color::from_rgb(1.0, 0.72, 0.30), &p.name);
+            }
             let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
             let away = s.land.town_at(x, z).is_none();
             if let Some(p) = s.land.history.living().filter(|p| away && !matches!(p.kind, Size::Outpost | Size::Works)).min_by_key(|p| ((p.x - x) as i64).pow(2) + ((p.z - z) as i64).pow(2)) {
@@ -277,96 +285,6 @@ impl BloomWorld {
             matches!(kin(l.towns[a as usize].lots[b as usize].order.arch), TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
         });
         if p.kind == Size::Works { "8".into() } else if gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
-    }
-
-    // ------------------------------------------------------------- the map
-
-    /// The chart of a part of the world: from `x`, `z` on, `step` metres to a pixel, `w` by `h`
-    /// pixels.
-    #[func]
-    fn map_chart(&self, x: f32, z: f32, step: f32, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
-        use bloom_core::world::chart::{self, View};
-        let g = self.terrain.as_ref()?.bind().gen.clone()?;
-        let mut roads = vec![];
-        if let Some(l) = &self.land {
-            let at = |i: usize| { let p = land::node(g.map.seed, i); [p.0, p.1] };
-            roads = l.roads.graph.iter().flat_map(|(a, bs)| bs.iter().filter(move |b| **b > *a).map(move |b| (at(*a), at(*b)))).collect();
-        }
-        Some(conv::texture(&chart::draw(&g.map, &View { x, z, step: step.max(0.05), w: w.clamp(8, 4096), h: h.clamp(8, 4096) }, &roads), false))
-    }
-    /// The ground plan of a settlement: `houses` (four numbers each: where its corner is, how wide
-    /// and how deep), `names` and `signs` to go with them, and `streets` (five each: from where to
-    /// where, and how wide).
-    #[func]
-    fn town_plan(&self, id: i64) -> VarDictionary {
-        use bloom_core::civ::arch::Cat;
-        let Some(t) = self.land.as_ref().and_then(|l| l.towns.get(id as usize)) else { return VarDictionary::new() };
-        let (mut houses, mut names, mut signs) = (PackedFloat32Array::new(), PackedStringArray::new(), PackedStringArray::new());
-        let called: Vec<String> = self.stage(|st| (0..t.lots.len()).map(|i| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).collect()).unwrap_or_default();
-        for (i, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
-            let (w, d) = l.stand.span();
-            for v in [l.stand.x as f32, l.stand.z as f32, w as f32, d as f32] {
-                houses.push(v);
-            }
-            let a = l.arch();
-            let n = called.get(i).filter(|n| !n.is_empty()).map_or_else(|| a.name.to_string(), |n| format!("{n}, {}", a.name));
-            names.push(&GString::from(&n));
-            let sign = match (a.cat, a.name) {
-                (_, "bakery" | "grocer" | "butcher" | "fishmonger" | "greengrocer") => "food",
-                (_, "apothecary" | "clinic" | "hospital" | "surgery") => "bandage",
-                (_, "tailor") => "shirt",
-                (_, "bookshop" | "library" | "school" | "university") => "book",
-                (_, "gunsmith" | "armourer" | "barracks") => "gun",
-                (_, "smithy" | "blacksmith" | "forge") => "hammer",
-                (_, "jail" | "prison" | "constabulary" | "police station") => "cuffs",
-                (_, "florist") => "bloom",
-                (_, "bank") => "coin",
-                (Cat::Home, _) => "",
-                (Cat::Shop, _) => "bag",
-                (Cat::Table, _) => "food",
-                (Cat::Civic, _) => "crown",
-                (Cat::Faith, _) => "star",
-                (Cat::Craft, _) => "hammer",
-                (Cat::Farm, _) => "grow",
-                (Cat::Works, _) => "gear",
-                (Cat::Play, _) => "music",
-                (Cat::Mega, _) => "globe",
-                (Cat::Husk, _) => "hook",
-            };
-            signs.push(sign);
-        }
-        let streets: PackedFloat32Array = t.streets.iter().flat_map(|s| [s.a[0], s.a[1], s.b[0], s.b[1], s.half * 2.0]).collect::<Vec<_>>().into();
-        vdict! { "houses" => &houses, "names" => &names, "signs" => &signs, "streets" => &streets, "at" => Vector2::new(t.x0 as f32, t.z0 as f32), "wide" => t.n as f32 }
-    }
-    /// Everywhere with a name.
-    #[func]
-    fn places(&self) -> VarArray {
-        let Some(l) = &self.land else { return VarArray::new() };
-        let folk: Vec<usize> = self.stage(|st| st.soc.towns.iter().map(|t| t.folk.len()).collect()).unwrap_or_default();
-        l.history
-            .places
-            .iter()
-            .map(|p| {
-                vdict! {
-                    "id" => p.id as i64, "name" => p.name.as_str(), "kind" => format!("{:?}", p.kind).as_str(), "culture" => p.culture as i64, "people_name" => PEOPLES[(p.culture as usize).min(9)], "at" => Vector3::new(p.x as f32, 0.0, p.z as f32),
-                    "founded" => p.founded, "gone" => p.ended.is_some(), "folk" => folk.get(p.id as usize).copied().unwrap_or(0) as i64, "wealth" => p.wealth, "purpose" => p.purpose.as_str(),
-                }
-                .to_variant()
-            })
-            .collect()
-    }
-    /// What is remembered of a place, and what has lately happened there.
-    #[func]
-    fn place_story(&self, id: i64) -> VarDictionary {
-        let Some(l) = &self.land else { return VarDictionary::new() };
-        let past: PackedStringArray = l.history.about(id as u16).iter().map(|e| GString::from(&format!("{}. {}", e.year, e.text))).collect::<Vec<_>>().into();
-        let news: PackedStringArray = self.stage(|st| st.soc.towns[id as usize].news.iter().rev().take(8).map(|n| GString::from(n.text.as_str())).collect::<Vec<_>>()).unwrap_or_default().into();
-        let p = &l.history.places[id as usize];
-        // what a storyteller added, if one was asked to
-        let w = &l.history.lore;
-        let said: PackedStringArray = w.legends.iter().filter(|q| q.0 == id as u16).map(|q| GString::from(q.1.as_str())).collect::<Vec<_>>().into();
-        let folk: PackedStringArray = w.peoples.iter().filter(|q| q.culture == p.culture).flat_map(|q| q.lines()).map(|s| GString::from(&s)).collect::<Vec<_>>().into();
-        vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "ruler" => l.history.ruler(p.culture) }
     }
 
     // ------------------------------------------------------------- money

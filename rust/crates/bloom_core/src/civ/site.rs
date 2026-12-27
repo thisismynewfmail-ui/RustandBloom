@@ -227,7 +227,7 @@ impl Planner<'_> {
                     }
                 }
             }
-            if taken || good < bad * 5 {
+            if taken || good < bad * 5 || (0..d).any(|v| (0..w).any(|u| { let (px, pz) = s.cell(u, v); !matches!(self.at(px, pz), WILD | WALK) })) {
                 continue;
             }
             let shore = if quay { 0.0 } else {
@@ -275,7 +275,8 @@ impl Planner<'_> {
                         hi = hi.max(self.t.h2.at(i));
                     }
                 }
-                if !ok || hi - lo > 30 {
+                // (every third step is enough to see that a place is no good, and not enough to see that it is)
+                if !ok || hi - lo > 30 || !self.vacant(&s, |t| t == WILD) {
                     continue;
                 }
                 // near a street, and turned to face it
@@ -318,7 +319,7 @@ impl Planner<'_> {
                     hi = hi.max(self.t.h2.at(i));
                 }
             }
-            if !ok || hi - lo > 16 {
+            if !ok || hi - lo > 16 || !self.vacant(&s, |t| matches!(t, WILD | WALK)) {
                 continue;
             }
             let far = self.dist((x + sw / 2) as f32, (z + sd / 2) as f32);
@@ -330,6 +331,18 @@ impl Planner<'_> {
         let Some((_, s)) = best else { return false };
         self.settle(&o, s);
         true
+    }
+
+    /// Is all of it free, to the last metre, and dry, with room to step out of the door?
+    pub(super) fn vacant(&self, s: &Stand, free: impl Fn(u8) -> bool) -> bool {
+        let (w, d) = s.span();
+        let (dx, dz) = DIR[s.rot as usize];
+        let (cx, cz) = (s.x + w / 2, s.z + d / 2);
+        let step = (1..=4).all(|k| (-1..=1).all(|q| {
+            let (x, z) = if dx == 0 { (cx + q, if dz > 0 { s.z + d - 1 + k } else { s.z - k }) } else { (if dx > 0 { s.x + w - 1 + k } else { s.x - k }, cz + q) };
+            self.i(x, z).is_some_and(|i| !matches!(self.t.tile.at(i), super::town::LOT | super::town::WALL_T) && !self.t.wet.at(i))
+        }));
+        step && (s.z..s.z + d).all(|z| (s.x..s.x + w).all(|x| self.i(x, z).is_some_and(|i| free(self.t.tile.at(i)) && !self.t.wet.at(i))))
     }
 
     /// Give a plot that stands apart its lane, and take the ground.

@@ -43,6 +43,12 @@ pub struct Firm {
     /// what a day has lately left over
     #[serde(default)]
     pub earn: f32,
+    /// how many have been in since the doors opened
+    #[serde(default)]
+    pub calls: u32,
+    /// how good the benches are: 0 plain .. 3 a master's
+    #[serde(default)]
+    pub grade: u8,
     /// who else has money in it, and how large a part
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<(Id, f32)>,

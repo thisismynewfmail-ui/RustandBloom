@@ -87,6 +87,8 @@ impl Spans {
                 furn.push((prop_box(q), q.id));
             }
         }
+        // (carts left standing are in everybody's way as much as tables are)
+        furn.extend(c.guests.iter().map(|g| (g.1, 0)));
         let mine = furn.len();
         furn.extend(over.iter().map(|b| (*b, 0)));
         let mut start = Box::new([0u16; 1025]);

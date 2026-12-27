@@ -506,6 +506,14 @@ impl M {
         face(Vec3::Y, Vec3::NEG_X, Vec3::Z, ids[0], ft);
         face(Vec3::NEG_Y, Vec3::NEG_X, Vec3::NEG_Z, ids[2], fb);
     }
+    /// A whole cart, bicycle or boat, standing still: they are built elsewhere (`world/carts.rs`).
+    fn wheels(&mut self, q: Vec<Quad>) {
+        self.q.extend(q);
+    }
+    /// What a wheelwright of this people and purse works in: frame, boards, iron and cloth.
+    pub(crate) fn stock(&self) -> (&'static str, &'static str, &'static str, Rgb) {
+        (self.s.wood, self.s.wood2, self.s.metal, self.s.cloth)
+    }
     /// Box by bottom centre.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn b(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, t: &str) {
@@ -809,11 +817,11 @@ props! {
     STRETCHER "examination bed" Sleep(0.3), false true [28.0 26.0 60.0] 50.0 -0.1 ["clinic"] |m, s, f| { m.legs(26.0, 56.0, 17.0, 2.0); m.b(0.0, 17.0, 0.0, 27.0, 2.4, 58.0, "brushed"); m.t(0.0, 19.4, 0.0, 25.0, 3.0, 57.0, "cloth", Rgb::hex(0xDCECE8)); m.t(0.0, 22.0, 22.0, 15.0, 2.6, 9.0, "cloth", W); }
     TRASH "waste bin" Bin, false true [17.0 20.0 15.0] 4.0 -0.2 ["bin"] |m, s, f| { goods::plain::bin(m, s, f); }
     MAILBOX "post box" Post, false true [14.0 37.0 12.0] 12.0 0.1 ["street"] |m, s, f| { goods::gear::postbox(m, s, f); }
-    BICYCLE "bicycle" Tool, false false [40.0 26.0 8.0] 40.0 0.2 ["street" "garage" "modern"] |m, s, f| { for q in [-1.0, 1.0] { for i in 0..8 { let a = i as f32 * 0.785; m.r(q * 12.0 + a.cos() * 7.0, 7.6 + a.sin() * 7.0, 0.0, 1.2, 6.0, 1.2, [0.0, 0.0, a.to_degrees()], "steel_dark", W); } m.b(q * 12.0, 6.8, 0.0, 1.6, 1.6, 2.4, "brushed"); } m.r(-4.0, 13.0, 0.0, 14.0, 1.4, 1.4, [0.0, 0.0, -30.0], "plastic", s.cloth); m.r(4.0, 13.0, 0.0, 15.0, 1.4, 1.4, [0.0, 0.0, 36.0], "plastic", s.cloth); m.b(0.0, 17.0, 0.0, 16.0, 1.4, 1.4, "plastic"); m.r(10.6, 15.0, 0.0, 1.4, 16.0, 1.4, [0.0, 0.0, 12.0], "plastic", s.cloth); m.b(-8.0, 20.0, 0.0, 6.0, 1.6, 3.6, "leather"); m.b(9.0, 23.0, 0.0, 1.2, 1.2, 12.0, "steel_dark"); }
-    CART "handcart" Store(8), false true [32.0 26.0 52.0] 26.0 0.1 ["farm" "market" "mine" "street"] |m, s, f| { m.b(0.0, 12.0, 4.0, 26.0, 2.0, 36.0, s.wood2); for q in [-1.0, 1.0] { m.b(q * 13.0, 14.0, 4.0, 1.6, 8.0, 36.0, s.wood); m.b(q * 9.0, 14.0, -24.0, 2.0, 2.0, 20.0, s.wood); for i in 0..4 { m.r(q * 15.4, 9.0, 6.0, 1.8, 17.0, 5.0, [i as f32 * 45.0, 0.0, 0.0], s.wood, W); } } m.b(0.0, 14.0, 22.0, 26.0, 8.0, 1.6, s.wood); m.b(0.0, 14.0, -13.0, 26.0, 8.0, 1.6, s.wood); if f > 0.05 { m.b(0.0, 14.0, 4.0, 24.0, 8.0 * f, 34.0, "hay"); } }
-    CAR "motor car" Hide, false true [56.0 46.0 116.0] 900.0 0.3 ["street" "garage" "modern"] |m, s, f| { let c = s.cloth; m.t(0.0, 10.0, 0.0, 54.0, 16.0, 114.0, "plastic", c); m.t(0.0, 26.0, 6.0, 48.0, 15.0, 58.0, "plastic", c); m.b(0.0, 27.0, -23.4, 44.0, 12.0, 0.8, "glass_dark"); m.b(0.0, 27.0, 35.4, 44.0, 12.0, 0.8, "glass_dark"); for q in [-1.0, 1.0] { m.b(q * 24.4, 28.0, 6.0, 0.8, 10.0, 50.0, "glass_dark"); for p in [-1.0, 1.0] { m.b(q * 24.0, 0.0, p * 36.0, 8.0, 18.0, 18.0, "steel_dark"); m.b(q * 28.2, 5.0, p * 36.0, 0.6, 8.0, 8.0, "brushed"); } m.glow(q * 19.0, 16.0, -57.4, 9.0, 5.0, 0.6, "lamp_white", W); m.glow(q * 20.0, 16.0, 57.4, 8.0, 4.0, 0.6, "ember", Rgb::hex(0xFF6050)); } m.b(0.0, 11.0, -57.6, 26.0, 7.0, 0.8, "grate"); m.b(0.0, 8.0, 0.0, 56.0, 3.0, 116.0, "steel_dark"); }
+    BICYCLE "bicycle" Tool, false false [40.0 26.0 8.0] 40.0 0.2 ["street" "garage" "modern"] |m, s, f| { m.wheels(super::carts::kerbside(p::BICYCLE, s.culture, s.tier, s.seed, f)); }
+    CART "handcart" Store(8), false true [32.0 26.0 52.0] 26.0 0.1 ["farm" "market" "mine" "street"] |m, s, f| { m.wheels(super::carts::kerbside(p::CART, s.culture, s.tier, s.seed, f)); }
+    TARPED "covered load" Hide, false true [52.0 45.0 104.0] 30.0 0.0 ["mine" "wharf"] |m, s, f| { goods::gear::covered_load(m, s, f); }
     HYDRANT "hydrant" Spout, false true [14.0 23.0 11.0] 10.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { goods::works::hydrant(m, s, f); }
-    CONE "traffic cone" Kick, true false [10.0 16.0 10.0] 2.0 -0.1 ["street"] {MODERN 0 4} |m, s, f| { goods::gear::traffic_cone(m, s, f); }
+    CONE "warning cone" Kick, true false [10.0 16.0 10.0] 2.0 -0.1 ["street"] {MODERN 0 4} |m, s, f| { goods::gear::warning_cone(m, s, f); }
     SIGNPOST "signpost" Read(0.1), false true [34.0 50.0 31.0] 6.0 0.0 ["street"] |m, s, f| { goods::gear::signpost(m, s, f); }
     TOMBSTONE "gravestone" Read(0.1), false true [18.0 26.0 15.0] 20.0 0.0 ["grave"] |m, s, f| { goods::gear::gravestone(m, s, f); }
     SCARECROW "scarecrow" Dread(0.1), false true [33.0 52.0 13.0] 6.0 0.0 ["farm"] |m, s, f| { goods::gear::scarecrow(m, s, f); }
@@ -882,9 +890,9 @@ props! {
     ORE_CART "mine cart" Store(8), false true [24.0 24.0 32.0] 26.0 0.0 ["mine"] |m, s, f| { m.b(0.0, 6.0, 0.0, 22.0, 2.0, 30.0, "rust_plate"); for q in [-1.0, 1.0] { m.b(q * 10.6, 8.0, 0.0, 1.6, 13.0, 31.0, "rust_plate"); m.b(0.0, 8.0, q * 15.0, 22.0, 13.0, 1.6, "rust_plate"); for z in [-10.0, 10.0] { m.b(q * 10.0, 0.0, z, 2.4, 7.0, 7.0, "steel_dark"); } } if f > 0.05 { m.b(0.0, 14.0, 0.0, 19.0, 6.0 * f, 28.0, ["ore_coal", "ore_iron", "ore_copper"][(s.h(830) * 3.0) as usize % 3]); } }
     STREET_LAMP "street lamp" Light, false false [14.0 113.0 58.0] 20.0 0.3 ["street"] |m, s, f| { goods::gear::street_lamp(m, s, f); }
     ROAD_SIGN "road sign" Read(0.05), false false [18.0 72.0 3.0] 6.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { m.b(0.0, 0.0, 0.0, 2.0, 70.0, 2.0, "brushed"); m.t(0.0, 52.0, -1.4, 17.0, 17.0, 0.8, "plastic", [Rgb::hex(0xD83030), Rgb::hex(0x2E62C0), Rgb::hex(0xF0C020)][(s.h(840) * 3.0) as usize % 3]); m.b(0.0, 58.0, -2.0, 11.0, 4.0, 0.6, "plastic"); }
-    TRAFFIC_LIGHT "traffic light" Light, false false [13.0 95.0 14.0] 30.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { goods::gear::traffic_light(m, s, f); }
+    TRAM_SIGNAL "tram signal" Light, false false [13.0 95.0 14.0] 30.0 0.0 ["street"] {MODERN 0 4} |m, s, f| { goods::gear::tram_signal(m, s, f); }
     BUS_SHELTER "tram shelter" Sit(0.3), false true [92.0 74.0 34.0] 40.0 0.1 ["street"] |m, s, f| { for q in [-1.0, 1.0] { m.b(q * 44.0, 0.0, 14.0, 2.4, 70.0, 2.4, s.metal); m.b(q * 44.0, 0.0, -12.0, 2.4, 70.0, 2.4, s.metal); m.b(q * 44.0, 12.0, 1.0, 0.8, 50.0, 24.0, "glass"); } m.b(0.0, 12.0, 14.0, 86.0, 50.0, 0.8, "glass"); m.b(0.0, 70.0, 0.0, 94.0, 3.0, 36.0, s.metal); m.b(-8.0, 13.0, 9.0, 56.0, 2.0, 9.0, s.wood2); for x in [-30.0, 14.0] { m.b(x, 0.0, 9.0, 2.4, 13.0, 7.0, s.metal); } m.b(34.0, 26.0, 13.0, 16.0, 24.0, 0.6, "map"); }
-    BOAT "rowing boat" Tool, false true [40.0 20.0 104.0] 40.0 0.3 ["dock"] |m, s, f| { m.b(0.0, 1.0, 0.0, 24.0, 3.0, 78.0, s.wood); for q in [-1.0, 1.0] { m.r(q * 15.0, 9.0, 0.0, 2.4, 15.0, 80.0, [0.0, 0.0, q * -16.0], s.wood2, W); m.r(q * 8.6, 9.0, -44.0, 2.4, 14.0, 24.0, [0.0, q * 32.0, 0.0], s.wood2, W); m.b(q * 17.0, 16.0, 0.0, 3.0, 2.0, 82.0, s.wood); m.r(q * 6.0, 18.0, 6.0, 1.8, 1.8, 58.0, [2.0, q * 6.0, 0.0], "birch_planks", W); } m.b(0.0, 3.0, 40.0, 30.0, 14.0, 2.4, s.wood2); for z in [-18.0, 12.0] { m.b(0.0, 10.0, z, 30.0, 2.0, 9.0, s.wood); } }
+    BOAT "rowing boat" Tool, false true [40.0 20.0 104.0] 40.0 0.3 ["dock"] |m, s, f| { m.wheels(super::carts::kerbside(p::BOAT, s.culture, s.tier, s.seed, f)); }
     // ---- the Husbandry -----------------------------------------------------
     HOOK "meat hook" Dread(0.6), false false [12.0 30.0 3.0] 12.0 -0.9 ["hooks"] |m, s, f| { goods::husk::hook(m, s, f); }
     BONE_PILE "sorted bones" Dread(0.7), false true [29.0 8.0 27.0] 4.0 -0.9 ["husk"] {HUSK 0 4} |m, s, f| { goods::husk::bones(m, s, f); }

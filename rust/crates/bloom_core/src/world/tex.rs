@@ -17,6 +17,17 @@ pub const N: i32 = 32;
 pub const TINT: u8 = 200;
 pub const GLOW: u8 = 245;
 
+/// Across a tram rail, a texel at a time from one side of the block to the other.
+fn tram_rail(q: i32, h: f32, c: Rgb) -> Rgb {
+    match q {
+        11 | 21 => c.scale(0.55),
+        12..=14 => hx(0xC4C8CC).scale(0.88 + h * 0.2),
+        15..=17 => hx(0x15161A),
+        18 | 19 => hx(0x8E9298).scale(0.85 + h * 0.2),
+        20 => hx(0x5A4636),
+        _ => c,
+    }
+}
 fn hx(v: u32) -> Rgb {
     Rgb::hex(v)
 }
@@ -723,6 +734,9 @@ textures! {
     "asphalt" => |p| p.soil(hx(0x46474B), 0.55, 0.06);
     "asphalt_line" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if (13..19).contains(&x) && p.h(x / 2, y / 2, 5) > 0.08 { hx(0xE8E4D4) } else { c }) };
     "crosswalk" => |p| { p.soil(hx(0x46474B), 0.55, 0.06); p.over(|p, x, y, c| if x % 16 < 8 && p.h(x / 2, y / 2, 5) > 0.06 { hx(0xE6E4DC) } else { c }) };
+    // a grooved rail let into the setts, worn bright on top and never quite dry in the groove
+    "tram_rail_x" => |p| { p.tiles(hx(0x6A6A70), hx(0x424248), 8, 0.9, false); p.over(|p, x, y, c| tram_rail(y, p.h(x / 3, y, 7), c)) };
+    "tram_rail_z" => |p| { p.tiles(hx(0x6A6A70), hx(0x424248), 8, 0.9, false); p.over(|p, x, y, c| tram_rail(x, p.h(y / 3, x, 7), c)) };
     "paver" => |p| p.tiles(hx(0xB9B6B0), hx(0x86837E), 11, 1.0, false);
     "paver_dark" => |p| p.tiles(hx(0x6A6A70), hx(0x424248), 16, 0.9, false);
     "paver_warm" => |p| p.brick(hx(0xB48C74), hx(0x8E7462), 8, 16, 0.9);
@@ -979,6 +993,8 @@ textures! {
     "bio_tag" => |p| { p.plaster(hx(0xD8D2BE), 0.6); p.over(|p, x, y, c| if (4..28).contains(&x) && (8..20).contains(&y) && p.h(x, 0, 1) < 0.5 { hx(0x1C1C20) } else if (22..25).contains(&y) && (6..26).contains(&x) && x % 3 != 0 { hx(0x8E1E24) } else { c }) };
     "hide" => |p| { p.flesh(hx(0xD8AE98), 0.5); p.over(|_, x, y, c| if (x == 15 && y % 4 < 2) || (y == 15 && x % 4 < 2) { hx(0x3A2420) } else { c }) };
     "skull" => |p| { p.cobble(hx(0xCDBE9C), hx(0x3E322A), 3); p.over(|p, x, y, c| { let (_, _, ox, oy) = p.cell(x, y, 3, 0.55); if (oy + 0.02).abs() < 0.10 && (ox.abs() - 0.17).abs() < 0.085 { hx(0x1C1412) } else if (0.20..0.30).contains(&oy) && ox.abs() < 0.16 && x % 2 == 0 { hx(0x4A3A30) } else { c } }) };
+    // ---- carts and bicycles
+    "rubber" => |p| p.each(|p, x, y| { let k = (x + if y % 8 < 4 { y % 4 } else { 3 - y % 4 }) % 5; let v = ((if k == 0 { 0.62 } else { 0.90 + 0.08 * p.h(x, y, 1) }) * 255.0) as u8; [v, v, v, 255] });
 }
 
 fn ore(p: &mut P, a: Rgb, b: Rgb) {
@@ -1112,13 +1128,13 @@ fn feel(name: &str) -> (f32, f32, f32) {
         (2.2, 0.62, 0.0)
     } else if is(&["cobble", "mossy_cobble", "deep_cobble", "field_stone", "gravel", "bark", "barnacles", "cinder", "moss_rock", "lichen_rock", "slate_rock", "cracked_earth", "rustic", "blind_arch", "quatrefoil"]) || name.ends_with("_log") {
         (2.6, 0.84, 0.0)
-    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel", "dressed", "dentil", "frieze", "capital", "medallion", "baluster", "herring_", "namako", "concrete_rib", "board_concrete"]) {
+    } else if name.contains("brick") || is(&["paver", "plaza", "curb", "sandstone_glyph", "gothic_trim", "stone_trim", "column", "concrete_panel", "dressed", "dentil", "frieze", "capital", "medallion_dark", "stone_face", "baluster", "herring_", "namako", "concrete_rib", "board_concrete"]) {
         (2.2, 0.76, 0.0)
     } else if name.ends_with("_planks") || is(&["beam", "crate", "barrel", "frame", "sign", "books", "siding", "batten", "shutter", "tarred", "hull", "driftwood", "mashrab", "mine_timber", "fin_wood"]) {
         (1.8, 0.70, 0.0)
     } else if is(&["snow"]) {
         (0.7, 0.88, 0.0)
-    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "roof_moss", "roof_sedum", "hay", "tatami", "reed_mat", "rug", "damask", "paper", "rope", "sailcloth", "leaves", "hedge", "moss", "green_wall", "litter", "needles"]) {
+    } else if is(&["cloth", "wool", "fur", "fleece", "carpet", "gingham", "awning", "plume", "thatch", "roof_moss", "roof_sedum", "hay", "tatami", "reed_mat", "rug", "damask", "medallion", "kilim", "paper", "rope", "sailcloth", "leaves", "hedge", "moss", "green_wall", "litter", "needles"]) {
         (1.4, 0.97, 0.0)
     } else {
         (1.8, 0.92, 0.0)

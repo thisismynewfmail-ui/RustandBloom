@@ -29,7 +29,7 @@ impl Planner<'_> {
     pub(super) fn plan_streets(&mut self, ways: &[(f32, f32)]) {
         let capital_of = self.s.culture;
         let mut r = self.r.fork("wards");
-        self.t.wards = ward::lay_out(&self.t, ways, capital_of, &mut r);
+        self.t.wards = ward::lay_out(&self.t, ways, capital_of, &mut r).into();
         self.t.chart = ward::chart(&self.t);
         if self.t.wards.is_empty() {
             return self.streets(ways);
@@ -123,8 +123,7 @@ impl Planner<'_> {
     fn prune(&mut self) {
         for _ in 0..2 {
             let ends: Vec<bool> = self
-                .t
-                .streets
+                .lanes
                 .iter()
                 .enumerate()
                 .map(|(k, s)| {
@@ -407,13 +406,18 @@ impl Planner<'_> {
     }
 
     /// Which cells of road and square can be walked to from the middle of town.
-    fn reached(&self) -> Vec<bool> {
+    pub(super) fn reached(&self) -> Vec<bool> {
         let n = self.t.n;
         let mut seen = vec![false; (n * n) as usize];
         let mut open = vec![];
-        if let Some(i) = self.i(self.s.x, self.s.z) {
-            seen[i] = true;
-            open.push(i as i32);
+        // (from anywhere in the square: there may be a monument in the middle of it)
+        for z in -21..=21 {
+            for x in -21..=21 {
+                if let Some(i) = self.i(self.s.x + x, self.s.z + z).filter(|i| (x, z) == (0, 0) || self.t.tile.at(*i) == PLAZA_T) {
+                    seen[i] = true;
+                    open.push(i as i32);
+                }
+            }
         }
         while let Some(i) = open.pop() {
             let (x, z) = (i % n, i / n);
@@ -464,7 +468,7 @@ impl Planner<'_> {
 }
 
 /// Leave out the corners that are hardly corners.
-fn simplify(p: &[(f32, f32)], most: f32) -> Vec<(f32, f32)> {
+pub(super) fn simplify(p: &[(f32, f32)], most: f32) -> Vec<(f32, f32)> {
     let (a, b) = (p[0], p[p.len() - 1]);
     let (dx, dz) = (b.0 - a.0, b.1 - a.1);
     let l = dx.hypot(dz).max(1e-3);

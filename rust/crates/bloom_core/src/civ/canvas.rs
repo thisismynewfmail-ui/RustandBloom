@@ -85,6 +85,13 @@ impl Canvas {
             self.b[i] = s;
         }
     }
+    /// One material for another, from some height up, whatever has been cut from it.
+    pub fn swap(&mut self, from: crate::world::block::Id, to: crate::world::block::Id, y: i32) {
+        let at = (((y + self.below).max(0)) * self.d * self.w) as usize;
+        for s in self.b.iter_mut().skip(at).filter(|s| **s != KEEP && crate::world::block::id(**s) == from) {
+            *s = crate::world::block::st(to, crate::world::block::meta(*s));
+        }
+    }
     /// Only where nothing solid was drawn yet.
     pub fn soft(&mut self, x: i32, y: i32, z: i32, s: State) {
         let g = self.get(x, y, z);

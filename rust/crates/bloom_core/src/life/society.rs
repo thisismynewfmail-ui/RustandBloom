@@ -38,14 +38,32 @@ pub struct News {
     pub text: String,
 }
 
-/// A place someone has walked to and come back from.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A place someone has walked to and come back from, or rung up about.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Find {
     pub cell: (i32, i32),
     pub what: String,
     pub worth: f32,
     pub by: Id,
     pub t: f64,
+    #[serde(default)]
+    pub id: u32,
+    #[serde(default)]
+    pub sort: super::trek::Sort,
+    /// the very spot
+    #[serde(default)]
+    pub at: [i32; 3],
+    /// what could be carried home from it, and how much is left
+    #[serde(default)]
+    pub item: u16,
+    #[serde(default)]
+    pub left: f32,
+    /// a settlement, counted from 1
+    #[serde(default)]
+    pub place: u16,
+    /// how often somebody has been back for more
+    #[serde(default)]
+    pub trips: u16,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -71,6 +89,30 @@ pub struct TownState {
     /// what the watch has been told, and has written down
     #[serde(default)]
     pub book: Vec<super::law::Charge>,
+    /// what there is to build with
+    #[serde(default)]
+    pub yard: super::yard::Yard,
+    /// how often of late somebody looked for somewhere to do each thing and found nowhere
+    #[serde(default)]
+    pub lack: Vec<f32>,
+    /// decisions whose worth is not known yet
+    #[serde(default)]
+    pub trials: Vec<super::council::Trial>,
+    /// 0 another day like the last .. 1 everybody wants to be in on it: what a cartload of good stone does
+    #[serde(default)]
+    pub zeal: f32,
+    /// blocks' worth of what has been given to the place since the story began
+    #[serde(default)]
+    pub gifts: f32,
+    /// when its map was last drawn larger
+    #[serde(default)]
+    pub grown: f64,
+    /// a road it is bringing somewhere
+    #[serde(default)]
+    pub road: Option<super::settle::Roadworks>,
+    /// the places its people know of; empty until somebody asks
+    #[serde(default)]
+    pub met: Vec<u16>,
 }
 
 pub struct Society {
@@ -112,8 +154,63 @@ pub struct Society {
     pub culled: FxHashMap<(u16, u16), u8>,
     /// blocks laid since the stage last looked: where, and what
     pub laid: Vec<([i32; 3], crate::world::block::State)>,
+    /// and buildings finished, with what is to be stood about them
+    pub opened: Vec<(super::build::Place, Vec<crate::world::props::Prop>, super::build::Work)>,
     /// each people's eye for a building
     pub eyes: Vec<crate::nn::Mlp>,
+    /// their sense of what a place wants, and of where to put it
+    pub councils: Vec<crate::nn::Mlp>,
+    pub surveyors: Vec<crate::nn::Mlp>,
+    /// what has been decided on and is waiting for the ground to be looked at; and whether there is anybody
+    /// to look at it, or the ground may simply be taken
+    pub chosen: std::collections::VecDeque<super::council::Choice>,
+    pub staged: bool,
+    /// places that have still to put their heads together since midnight
+    moot: std::collections::VecDeque<u16>,
+    /// hours are being got through, rather than lived: nobody is waiting, and everything is done on the spot
+    pub(super) brisk: bool,
+    /// somebody has gone to look at the ground, and will say
+    pub(super) out_looking: Option<std::thread::JoinHandle<(usize, Option<super::council::Choice>)>>,
+    /// ground that the player has dug or built on, in squares of four metres
+    pub mine: FxHashSet<(i32, i32)>,
+    /// where one can take a cart from each place, once it has been asked
+    pub near: FxHashMap<u16, Vec<u16>>,
+    /// who has gone out for a load of what
+    pub fetching: FxHashMap<Id, super::yard::Stuff>,
+    /// who had to leave a building that is to make way for another, and whether they lived there
+    pub away: FxHashMap<super::build::Place, Vec<Id>>,
+    /// lots that somebody has seen to, or let go, and how worn they are to be
+    pub mending: std::collections::VecDeque<(super::build::Place, u8, super::build::Idea)>,
+    /// people a long way from home, and those who have not come back
+    pub treks: Vec<super::trek::Trek>,
+    pub lost: Vec<super::trek::Trek>,
+    pub next_trek: u32,
+    pub next_find: u32,
+    /// fires out in the country, lit and cold
+    pub camps: Vec<super::trek::Camp>,
+    /// what explorers have told one another over them: where, and how much it sounded worth
+    pub whispers: Vec<((i32, i32), f32)>,
+    /// how many feet have gone from one cell of the map to the next
+    pub tracks: FxHashMap<(u32, u32), f32>,
+    /// notebooks brought home: whose, where to, when
+    pub journals: Vec<(Id, u16, f64, Vec<String>)>,
+    /// how places stand with one another, once anything has passed between them
+    pub pacts: FxHashMap<(u16, u16), f32>,
+    /// a nose for country
+    pub nose: crate::nn::Mlp,
+    /// when each of them last came home
+    pub back_since: FxHashMap<Id, f64>,
+    /// what the player has been told of, out there
+    pub told: Vec<Find>,
+    /// what the player knows of the country, and has written on their map
+    pub bearings: super::bearings::Bearings,
+    /// what whole towns are talking about, since the stage last listened
+    pub cries: Vec<(u16, String)>,
+    /// people on their way to begin somewhere
+    pub parties: Vec<super::settle::Party>,
+    /// stretches of road laid since the stage last looked, and places that were not there before
+    pub paved: Vec<(usize, usize)>,
+    pub founded: Vec<u16>,
     /// places the player has built and put to use
     pub premises: Vec<super::rooms::Premises>,
     pub next_room: u32,
@@ -137,6 +234,8 @@ pub struct Society {
     pub tolled: Vec<(u16, Id)>,
     /// switches thrown for everybody: whoever is new is born under them
     pub decree: Fate,
+    /// everything with wheels, and the boats
+    pub fleet: super::drive::Fleet,
 }
 
 /// What each kind of place is good for.
@@ -201,20 +300,46 @@ pub struct Memory2 {
 impl Society {
     pub fn new(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
         let mut s = Society::bare(land, clock, people, lots, seed);
+        s.fleet.stock(&s.land, &mut s.people, &s.clock);
         s.index();
+        s.common_knowledge();
+        // not everybody has just been, and not everybody is just going
+        for i in 2..s.people.len() as Id {
+            if s.people[i as usize].alive() && s.people[i as usize].role == Role::Explorer {
+                s.back_since.insert(i, s.clock.t - crate::rng::hash01(seed, &[0xb007, i as i64]) as f64 * 8.0 * DAY);
+            }
+        }
         // they have lived here all their lives, and know where the baker is
         s.settle_everybody();
+        s.open_markets();
+        s.already_out();
         for i in 2..s.people.len() as Id {
-            if s.people[i as usize].alive() {
+            if s.people[i as usize].alive() && !s.march(i) {
                 s.first(i);
             }
         }
         // the boards have been filling up since before you came
-        s.open_markets();
         for t in 0..s.towns.len() as u16 {
             s.pin_up(t);
         }
         s
+    }
+
+    /// Everybody has been over the hill behind their own house.
+    fn common_knowledge(&mut self) {
+        for p in self.land.history.living() {
+            let r = match p.kind { Size::Capital => 27, Size::Town => 20, Size::Village => 13, Size::Hamlet => 9, _ => 4 };
+            let (cx, cz) = (p.x >> 5, p.z >> 5);
+            for z in -r..=r {
+                for x in -r..=r {
+                    // (and further along the ways that are easy to walk)
+                    let k = crate::rng::hash01(self.seed ^ 0x60, &[(cx + x) as i64 >> 2, (cz + z) as i64 >> 2]) * 0.5 + 0.75;
+                    if ((x * x + z * z) as f32) < (r as f32 * k).powi(2) {
+                        self.known.insert((cx + x, cz + z));
+                    }
+                }
+            }
+        }
     }
 
     fn bare(land: Arc<Land>, clock: Clock, people: Vec<Person>, lots: Lots, seed: u64) -> Society {
@@ -222,7 +347,13 @@ impl Society {
         let towns: Vec<TownState> = land
             .towns
             .iter()
-            .map(|t| TownState { treasury: 120.0 + 260.0 * t.wealth, ..Default::default() })
+            .enumerate()
+            .map(|(i, t)| {
+                // something has been put by, of what there is plenty of
+                let n = 80.0 + 7.0 * land.history.places[i].people as f32;
+                let yard = super::yard::Yard { have: super::yard::gives(&land, i).map(|g| g * n), ..Default::default() };
+                TownState { treasury: 120.0 + 260.0 * t.wealth, yard, ..Default::default() }
+            })
             .collect();
         Society {
             seed,
@@ -260,11 +391,42 @@ impl Society {
             next_notice: 0,
             kills: Default::default(),
             laid: vec![],
+            opened: vec![],
             eyes: (0..10).map(|c| super::build::eye(hash(seed, &[c, 0xE7E]))).collect(),
+            councils: (0..10).map(|c| super::council::council(hash(seed, &[c, 0xC0C]))).collect(),
+            surveyors: (0..10).map(|c| super::council::surveyor(hash(seed, &[c, 0x5EE]))).collect(),
+            chosen: Default::default(),
+            staged: false,
+            moot: Default::default(),
+            brisk: true,
+            out_looking: None,
+            mine: Default::default(),
+            near: Default::default(),
+            fetching: Default::default(),
+            away: Default::default(),
+            mending: Default::default(),
+            treks: vec![],
+            lost: vec![],
+            next_trek: 0,
+            next_find: 0,
+            camps: vec![],
+            whispers: vec![],
+            tracks: Default::default(),
+            journals: vec![],
+            pacts: Default::default(),
+            nose: super::trek::nose(hash(seed, &[0x9053])),
+            back_since: Default::default(),
+            told: vec![],
+            bearings: Default::default(),
+            cries: vec![],
+            parties: vec![],
+            paved: vec![],
+            founded: vec![],
             owed: 0.0,
             owed_t: 0.0,
             tolled: vec![],
             decree: Fate::default(),
+            fleet: Default::default(),
             land,
         }
     }
@@ -434,6 +596,7 @@ impl Society {
 
     /// Carry the world forward. Returns how many appointments came due.
     pub fn advance(&mut self, to: f64) -> usize {
+        let from = self.clock.t;
         let mut n = 0;
         while let Some(Reverse((t, id))) = self.queue.peek().copied() {
             let t = t as f64 / 64.0;
@@ -457,6 +620,22 @@ impl Society {
             }
         }
         self.pass(to);
+        let gone = ((to - from) / HOUR).max(0.0) as f32;
+        // a few places at a time put their heads together, so that midnight does not take all night
+        self.brisk = gone > 0.02;
+        if self.out_looking.as_ref().is_some_and(|h| self.brisk || h.is_finished()) {
+            if let Some(Ok((ti, c))) = self.out_looking.take().map(|h| h.join()) {
+                self.looked(ti, c);
+            }
+        }
+        let k = if self.moot.is_empty() || self.out_looking.is_some() { 0 } else { 1 + (self.moot.len() as f32 * gone / 5.0) as usize };
+        for _ in 0..k {
+            let Some(ti) = self.moot.pop_front() else { break };
+            self.deliberate(ti as usize);
+            if self.out_looking.is_some() {
+                break;
+            }
+        }
         n
     }
 
@@ -467,6 +646,12 @@ impl Society {
             self.midnight();
         }
         self.carters();
+        self.roll_on();
+    }
+
+    /// Look in on them again at such a time.
+    pub(super) fn expect(&mut self, id: Id, at: f64) {
+        self.queue.push(Reverse((ticks(at), id)));
     }
 
     /// Put someone back in the diary after they have been in sight.
@@ -504,6 +689,9 @@ impl Society {
         if self.live.contains(&id) || e.arrive <= e.set_out {
             return p.at;
         }
+        if let Some(t) = self.fleet.trips.get(&id).filter(|t| t.set_out == e.set_out) {
+            return t.whereabouts(self.clock.t);
+        }
         let k = ((self.clock.t - e.set_out) / (e.arrive - e.set_out)).clamp(0.0, 1.0) as f32;
         [e.from[0] + (e.to[0] - e.from[0]) * k, e.from[1] + (e.to[1] - e.from[1]) * k, e.from[2] + (e.to[2] - e.from[2]) * k]
     }
@@ -524,7 +712,20 @@ impl Society {
             friend,
             alarm: t.alarm,
             sites: !t.sites.is_empty(),
+            call: self.call(p.town),
+            handy: if t.sites.is_empty() || p.role == Role::Builder { 0.0 } else { self.handy(id) },
         }
+    }
+
+    /// How badly a place wants hands for what it is building, 0..1. Whoever comes makes it a little less.
+    pub fn call(&self, town: u16) -> f32 {
+        let t = &self.towns[town as usize];
+        let (mut want, mut have) = (0.0f32, 0.0f32);
+        for s in &t.sites {
+            want += 5.0 + 4.0 * t.zeal;
+            have += self.here.get(&(town, s.lot)).map_or(0, |v| v.len()) as f32;
+        }
+        if want == 0.0 { 0.0 } else { ((want - have) / want).clamp(0.0, 1.0) * (0.6 + 0.4 * t.zeal) }
     }
 
     /// Decide what to do now and set about it.
@@ -543,6 +744,9 @@ impl Society {
             self.set(id, Errand { goal: Goal::Captive, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until, from: at, to: at, why: "there is no way out".into(), task: 0, haste: false });
             return;
         }
+        if self.march(id) {
+            return;
+        }
         if let Some(e) = self.intend(id) {
             self.set(id, e);
             return;
@@ -559,6 +763,7 @@ impl Society {
                 self.set(id, e);
                 return;
             }
+            self.unmet(id, *g);
         }
         let at = self.people[i].at;
         let now = self.clock.t;
@@ -578,6 +783,7 @@ impl Society {
     pub fn arrange(&mut self, id: Id, g: Goal, why: &str) -> Option<Errand> {
         let now = self.clock.t;
         let hour = self.clock.hour();
+        let round = if g == Goal::Work { self.round(id) } else { None };
         let q = &self.people[id as usize];
         let (town, home, at) = (q.town, q.home, q.at);
         let homely = home.map(|h| (h.town, h.lot));
@@ -595,6 +801,10 @@ impl Society {
                 span = if asleep_hours(hour, (bed, up)) { left.max(1.0) } else { span.min(3.0) };
                 let h = home?;
                 place = Some(((h.town, h.lot), h.spot));
+            }
+            Goal::Work if round.is_some() => {
+                span = 0.1;
+                place = round.map(|l| (l, u16::MAX));
             }
             Goal::Work => {
                 let w = q.post?;
@@ -623,7 +833,18 @@ impl Society {
             }
             Goal::Build => {
                 let v = &self.towns[town as usize].sites;
-                let l = v.get(id as usize % v.len().max(1))?.lot;
+                let s = v.get(id as usize % v.len().max(1))?;
+                let l = s.lot;
+                // no use standing about at a site that has nothing left to build with: somebody has to go for it
+                let out = s.short.iter().filter(|q| self.towns[town as usize].yard.have[q.what as usize] < 12.0).max_by(|a, b| a.wish.total_cmp(&b.wish)).map(|q| q.what);
+                if let Some(k) = out.filter(|_| self.rng.chance(0.6)) {
+                    let (r, s) = (self.land.towns[town as usize].radius, &self.land.history.places[town as usize]);
+                    let c = [s.x as f32, s.z as f32];
+                    let to = self.open_country(c, r + 12.0, r + 110.0)?;
+                    self.fetching.insert(id, k);
+                    let arrive = now + self.walk(at, to);
+                    return Some(Errand { goal: Goal::Forage, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive, until: arrive + span as f64 * HOUR, from: at, to, why: format!("there is no {} left", k.text()), task: 0, haste: false });
+                }
                 place = Some(((town, l), u16::MAX));
             }
             Goal::Visit => {
@@ -664,22 +885,12 @@ impl Society {
                     self.finish(with);
                     let from = self.people[with as usize].at;
                     let to = self.entry(l);
-                    let arrive = now + self.walk(from, to);
+                    let arrive = now + self.journey(with, from, to, g, false);
                     let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into(), task: 0, haste: false };
                     self.set(with, e);
                 }
             }
-            Goal::Explore => {
-                let (cell, far) = self.frontier(id)?;
-                let x = (cell.0 as f32 + 0.5) * CELL as f32;
-                let z = (cell.1 as f32 + 0.5) * CELL as f32;
-                let y = self.land.level(x, z);
-                to = Some([x, y, z]);
-                // a day or two out there, with a fire at night
-                span = far / 1.4 * self.pace / 60.0 + self.rng.range(9.0, 40.0);
-                // the wise do not go alone
-                with = self.companion(id).unwrap_or(0);
-            }
+            Goal::Explore => return self.set_out(id),
             Goal::Trade => {
                 let t = self.trade_partner(town)?;
                 let l = self.pick_any(t)?;
@@ -763,7 +974,7 @@ impl Society {
             (None, Some(l)) => self.spot(l, spot).map(|s| s.at).unwrap_or_else(|| self.entry(l)),
             _ => return None,
         };
-        let arrive = now + self.walk(at, to);
+        let arrive = now + self.journey(id, at, to, g, false);
         // nobody waits long outside a locked shop, or in an empty parlour
         let vain = self.in_vain(id, g, lot, with, arrive);
         if g == Goal::Report {
@@ -831,6 +1042,8 @@ impl Society {
         // so many heads a place is likely to have in it, and whether that is what they want
         let taste = (social.warm - 0.42) * 0.11 - q.crowded * 0.12;
         let lively = matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat | Goal::Play);
+        // (the town is smaller for whoever has a bicycle at the door)
+        let reach = self.reach(id);
         let mut best: Option<(f32, (u16, u16))> = None;
         for h in q.haunts.iter().filter(|h| h.what == super::recall::About::Place) {
             let Some(l) = h.lot.filter(|l| l.0 == town) else { continue };
@@ -846,7 +1059,7 @@ impl Society {
             let friends = q.haunts.iter().filter(|o| matches!(o.what, super::recall::About::Soul(_)) && o.lot == Some(l) && o.worth > 0.2 && now - o.when < 2.0 * DAY).count() as f32;
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
-            let s = r - d / 130.0 - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
+            let s = r - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8;
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
             }
@@ -946,6 +1159,9 @@ impl Society {
         }
         // and what they saw while they were there, they may see again
         self.been(id, &e, hours, went);
+        if let Some(f) = e.lot.filter(|_| hours > 0.02 && !shut && e.goal != Goal::Work).and_then(|l| self.lots.get_mut(&l)) {
+            f.calls += 1;
+        }
         if self.people[i].role.law() && e.lot.is_some_and(|l| serves(self.arch(l)).contains(&Goal::Guard)) {
             self.brief(id);
         }
@@ -992,8 +1208,17 @@ impl Society {
                 }
                 self.company(id, e, hours);
             }
-            Goal::Explore => self.explored(id, e),
+            // (a party that set out of its own accord sees for itself: `trek`)
+            Goal::Explore if e.task != 0 => self.explored(id, e),
+            Goal::Explore => {}
             Goal::Trade => self.traded(id, e),
+            Goal::Forage if self.fetching.contains_key(&id) || matches!(self.people[i].role, Role::Labourer | Role::Builder | Role::Woodcutter) && self.rng.chance(0.7) => {
+                let k = self.fetching.remove(&id);
+                self.haul(id, town, hours, k);
+                self.people[i].practise(Skill::Endure, hours);
+                self.people[i].coins += Role::Labourer.wage() * hours / 8.0;
+                self.towns[town as usize].treasury -= Role::Labourer.wage() * hours / 8.0;
+            }
             Goal::Forage => {
                 let season = self.clock.season();
                 let role = if self.people[i].role == Role::Hunter { Role::Hunter } else { Role::Explorer };
@@ -1010,7 +1235,12 @@ impl Society {
             Goal::Build => {
                 let k = self.people[i].skill(Skill::Build);
                 if !self.live.contains(&id) {
-                    self.labour_on(town, e.lot.map(|l| l.1), hours * (14.0 + 26.0 * k));
+                    let n = hours * (14.0 + 26.0 * k) * (1.0 + 0.5 * self.towns[town as usize].zeal);
+                    let idle = self.labour_on(town, e.lot.map(|l| l.1), n);
+                    if idle > n * 0.3 {
+                        // the rest of the afternoon went on looking for something to go on with
+                        self.haul(id, town, hours * idle / n * 0.6, None);
+                    }
                 }
                 self.people[i].practise(Skill::Build, hours);
                 self.people[i].coins += Role::Builder.wage() * hours / 8.0;
@@ -1143,6 +1373,10 @@ impl Society {
             }
         }
         self.people[i].practise(k, hours);
+        // some of what they get out of the ground or make of it goes to the yard, if it is any use to a builder
+        if matches!(role, Role::Woodcutter | Role::Miner | Role::Mason | Role::Carpenter | Role::Shipwright | Role::Smith | Role::Mechanic | Role::Farmer | Role::Herder | Role::Weaver) {
+            self.haul(id, town, hours * 0.4, None);
+        }
         if role.law() {
             self.towns[town as usize].alarm = (self.towns[town as usize].alarm - 0.02 * hours).max(0.0);
         }
@@ -1643,113 +1877,15 @@ impl Society {
         Some((c, d))
     }
 
-    /// A friend with itchy feet and nothing better to do.
-    fn companion(&mut self, id: Id) -> Option<Id> {
-        let town = self.people[id as usize].town;
-        let clock = self.clock;
-        let c: Vec<Id> = self.people[id as usize]
-            .ties
-            .iter()
-            .filter(|t| t.like > 0.3)
-            .map(|t| t.who)
-            .filter(|w| *w > 1 && {
-                let p = &self.people[*w as usize];
-                p.alive() && p.town == town && p.adult(&clock) && !self.live.contains(w) && matches!(p.role, Role::Explorer | Role::None | Role::Hunter | Role::Wanderer) && self.free_for(*w, id)
-            })
-            .collect();
-        if c.is_empty() {
-            return None;
-        }
-        let w = *self.rng.pick(&c);
-        self.finish(w);
-        self.people[w as usize].alive().then_some(w)
-    }
-
+    /// Somebody who was asked to go and see has been, and seen.
     fn explored(&mut self, id: Id, e: &Errand) {
-        let (cx, cz) = ((e.to[0] as i32) >> 5, (e.to[2] as i32) >> 5);
-        let i = mi(cx.clamp(0, MAP - 1), cz.clamp(0, MAP - 1));
-        let fresh = self.known.insert((cx, cz));
-        for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-            self.known.insert((cx + a, cz + b));
-        }
-        let town = self.people[id as usize].town;
-        let b = Biome::from_u8(self.land.map.biome[i]);
-        // is somebody already there?
-        let near = self.land.history.places.iter().filter(|s| (s.x >> 5).abs_diff(cx) < 4 && (s.z >> 5).abs_diff(cz) < 4 && s.id != town).map(|s| (s.id, s.kind, s.name.clone())).next();
-        let r = &mut self.rng;
-        let (what, worth) = match near {
-            Some((_, Size::Works, _)) => ("a place where the ground hums and nothing grows".to_string(), -0.8),
-            Some((_, Size::Ruin, n)) => (format!("the ruins of {n}"), 0.6),
-            Some((_, _, n)) => (format!("the road to {n}"), 0.4),
-            None => {
-                let v: &[(&str, f32)] = match b {
-                    Biome::Alpine | Biome::Badlands => &[("a seam of iron in the cliffs", 0.8), ("copper staining the rocks", 0.7), ("a cave that breathes", 0.5), ("nothing but wind", 0.05)],
-                    Biome::Desert | Biome::Beach => &[("sulphur springs", 0.5), ("bones too large to name", 0.4), ("nothing but sand", 0.05), ("a dry well with steps going down", 0.6)],
-                    Biome::Marsh => &[("reeds thick enough to roof a town", 0.4), ("lights over the water", 0.3), ("clay fit for the kiln", 0.6)],
-                    Biome::Taiga | Biome::SnowTaiga => &[("good timber, and wolves in it", 0.6), ("tracks of something that walks on three feet", -0.3), ("a frozen lake full of fish", 0.5)],
-                    _ => &[("deer beyond counting", 0.6), ("a meadow thick with healing herbs", 0.7), ("wild bees", 0.5), ("old foundations under the grass", 0.4), ("a good place to camp", 0.2)],
-                };
-                let x = r.pick(v);
-                (x.0.to_string(), x.1)
-            }
-        };
-        // the wild takes its share
-        let ph = self.people[id as usize].pheno();
-        if worth < 0.0 && self.rng.chance(0.10) || self.rng.chance(0.006) {
-            use super::med::Part;
-            let part = *self.rng.pick(&[Part::ShinL, Part::ShinR, Part::ForeArmR, Part::Belly]);
-            let force = self.rng.range(8.0, 34.0);
-            let hit = self.people[id as usize].body.strike(part, How::Point, force, 0.0, &ph.med, &mut self.rng);
-            if hit.killed {
-                self.die(id, "something in the wild", 0);
-                return;
-            }
-        }
-        // a trail worth following grows stronger, one that is not fades
-        for (a, b) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)] {
-            let j = mi((cx + a).clamp(0, MAP - 1), (cz + b).clamp(0, MAP - 1));
-            self.trail[j] = (self.trail[j] + worth * 0.5).clamp(-1.0, 3.0);
-        }
-        let p = &mut self.people[id as usize];
-        p.practise(Skill::Endure, 6.0);
-        p.need.purpose = (p.need.purpose + 0.3 * worth.max(0.0)).min(1.0);
-        p.mood.pride = (p.mood.pride + 0.3 * worth.max(0.0)).min(1.0);
-        if worth > 0.3 {
-            for (i, n) in [(HERBS, 3), (HIDE, 1), (BERRIES, 4)] {
-                p.bag.give(i, n);
-            }
-        }
-        let t = &mut self.towns[town as usize];
-        t.finds.push(Find { cell: (cx, cz), what: what.clone(), worth, by: id, t: self.clock.t });
-        if t.finds.len() > 40 {
-            t.finds.remove(0);
-        }
-        if worth < -0.5 {
-            t.alarm = (t.alarm + 0.15).min(1.0);
-        } else if worth > 0.6 {
-            // good news sets others moving: hands to the harvest, goods to market
-            let id = if what.contains("iron") { ORE_IRON } else if what.contains("copper") { ORE_COPPER } else if what.contains("herb") { HERBS } else if what.contains("timber") { SPRUCE_LOG } else { item::goods(p::MEAT) };
-            t.market.good(id).stock += 24.0;
-        }
-        if fresh && worth.abs() > 0.55 {
-            self.deed(Deed::Explored, id, 0, town, None, what);
-        }
+        let c = ((e.to[0] as i32) >> 5, (e.to[2] as i32) >> 5);
+        self.look_over(id, c);
     }
 
     /// The neighbour worth the walk.
     fn trade_partner(&mut self, town: u16) -> Option<u16> {
-        let c = self.land.history.places[town as usize].culture as usize;
-        let v: Vec<u16> = self
-            .land
-            .roads
-            .links
-            .iter()
-            .filter_map(|l| if l.a == town as usize { Some(l.b as u16) } else if l.b == town as usize { Some(l.a as u16) } else { None })
-            .filter(|t| {
-                let s = &self.land.history.places[*t as usize];
-                s.ended.is_none() && s.people > 4 && s.culture < 9 && (s.culture as usize == c || self.land.history.ties[c][s.culture as usize] > -0.4)
-            })
-            .collect();
+        let v: Vec<u16> = self.neighbours(town as usize).into_iter().filter(|t| self.towns[*t as usize].folk.len() > 4 && self.between(town, *t) > -0.4).collect();
         (!v.is_empty()).then(|| *self.rng.pick(&v))
     }
 
@@ -1817,7 +1953,11 @@ impl Society {
                 self.overnight(id, year);
             }
             self.vacancies(ti);
-            self.works(ti);
+            self.itchy_feet(ti);
+            self.ventures(ti);
+            self.carts(ti);
+            self.roads(ti);
+            self.moot.push_back(ti as u16);
             self.gardens(ti as u16);
             if (self.today + ti as i64) % 2 == 0 {
                 self.pin_up(ti as u16);
@@ -1826,10 +1966,14 @@ impl Society {
         if self.today % 3 == 0 {
             self.culled.retain(|_, n| { *n -= 1; *n > 0 });
         }
+        self.carts_home();
         self.keep_shop();
         self.share_out();
         self.levy();
         self.raids();
+        self.fade();
+        self.drift();
+        self.go_forth();
     }
 
     fn overnight(&mut self, id: Id, year: f32) {
@@ -2093,7 +2237,7 @@ impl Society {
         self.notable.push(News { t: self.clock.t, town, act: Deed::Won, by: n, to: id, text });
     }
 
-    fn leave_post(&mut self, id: Id) {
+    pub(super) fn leave_post(&mut self, id: Id) {
         if let Some(b) = self.p(id).post {
             if let Some(f) = self.lots.get_mut(&(b.town, b.lot)) {
                 f.staff.retain(|x| *x != id);

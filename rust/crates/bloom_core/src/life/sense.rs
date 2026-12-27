@@ -849,6 +849,10 @@ impl Stage {
                 }
             }
             React::Follow { who } => {
+                if let Some(v) = self.fall_in(a, who, dt) {
+                    // into whatever the other has got into
+                    return v;
+                }
                 let Some(s) = self.shade(who).copied() else { return want };
                 let d = s.pos - a.pos;
                 let l = Vec3::new(d.x, 0.0, d.z).length();
