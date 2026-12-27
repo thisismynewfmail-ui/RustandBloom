@@ -1935,10 +1935,10 @@ impl Stage {
                 let v = self.pitched.remove(&key).unwrap_or_default();
                 let mut keep = vec![];
                 for (i, (id, at)) in v.into_iter().enumerate() {
-                    if i == 0 { keep.push((id, at)) } else { self.lift(id, at.0, at.1); }
+                    if i == 0 { keep.push((id, at)) } else { self.lift_prop(id, at.0, at.1); }
                 }
                 if let Some((id, at)) = keep.first().copied() {
-                    if let Some(f) = self.lift(id, at.0, at.1) {
+                    if let Some(f) = self.lift_prop(id, at.0, at.1) {
                         self.stand_prop(Prop { fill: 0.0, ..f });
                     }
                 }
@@ -1957,7 +1957,7 @@ impl Stage {
         let old: Vec<u32> = self.pitched.keys().copied().filter(|k| !live.contains(k)).collect();
         for k in old {
             for (id, at) in self.pitched.remove(&k).unwrap_or_default() {
-                self.lift(id, at.0, at.1);
+                self.lift_prop(id, at.0, at.1);
             }
         }
     }

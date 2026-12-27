@@ -317,14 +317,14 @@ impl Stage {
         if q.owner == PLAYER { 0 } else { self.landlord(q.pos[0].floor() as i32, q.pos[2].floor() as i32) }
     }
     /// What the player has in the hand.
-    pub fn in_hand(&self) -> Option<&Stack> {
+    pub fn stack_in_hand(&self) -> Option<&Stack> {
         self.soc.p(PLAYER).bag.slots.get(self.you.slot)?.as_ref()
     }
     /// The best thing to eat in the bag that would look well on a plate.
     fn morsel(&self) -> Option<Stack> {
         let good = |s: &&Stack| !s.drained() && item::prop_of(s.id).is_some_and(|k| matches!(props::DEFS[k as usize].what, Use::Eat(_)));
         let mine = &self.soc.p(PLAYER).bag;
-        self.in_hand().filter(good).or_else(|| mine.iter().filter(good).max_by(|a, b| a.def().value.total_cmp(&b.def().value))).cloned()
+        self.stack_in_hand().filter(good).or_else(|| mine.iter().filter(good).max_by(|a, b| a.def().value.total_cmp(&b.def().value))).cloned()
     }
     /// Whatever has gone into the bag from a table: a stack that remembers what it is.
     pub(super) fn bagged(&self, q: &Prop) -> Stack {
@@ -436,7 +436,7 @@ impl Stage {
             Use::Hide => vec![Verb::Hide],
             Use::Dread(_) => super::closely::disguise(q),
             Use::Dress => vec![if on { Verb::Wear } else { Verb::Dress }],
-            Use::Bin => vec![if self.in_hand().is_some_and(rubbish) { Verb::Throw } else { Verb::Rummage }],
+            Use::Bin => vec![if self.stack_in_hand().is_some_and(rubbish) { Verb::Throw } else { Verb::Rummage }],
             Use::Post if q.kind == p::DRONE_DOCK => vec![Verb::Buy],
             Use::Post => vec![if me.bag.count(goods(p::LETTER)) + me.bag.count(PAPER_SHEET) > 0 { Verb::Post } else { Verb::Collect }],
             Use::Rock => vec![Verb::Rock],
@@ -606,7 +606,7 @@ impl Stage {
                 let v = self.leavings(q);
                 let (n, owner) = (v.len(), self.whose(q));
                 for x in &v {
-                    if let Some(x) = self.lift(x.id, (x.pos[0].floor() as i32) >> 5, (x.pos[2].floor() as i32) >> 5) {
+                    if let Some(x) = self.lift_prop(x.id, (x.pos[0].floor() as i32) >> 5, (x.pos[2].floor() as i32) >> 5) {
                         // (nobody minds that they are carried off to the sink)
                         let s = Stack { owner: 0, ..self.bagged(&x) };
                         self.give(s);
@@ -721,7 +721,7 @@ impl Stage {
                 Then::Nothing
             }
             Verb::Throw => {
-                let Some(s) = self.in_hand().cloned() else { return Then::Nothing };
+                let Some(s) = self.stack_in_hand().cloned() else { return Then::Nothing };
                 self.me().bag.take(s.id, 1);
                 self.refill(q, 1.0);
                 self.me().need.add("purpose", 0.02);
@@ -739,7 +739,7 @@ impl Stage {
                 say(if self.near(q.pos.into(), 0.9).any(|s| s.tall < 1.0) { "The breathing slows. So does yours." } else { "There is nobody in it. It takes a while to stop." })
             }
             Verb::Kick => {
-                let Some(q) = self.lift(q.id, col.0, col.1) else { return Then::Nothing };
+                let Some(q) = self.lift_prop(q.id, col.0, col.1) else { return Then::Nothing };
                 let mut to = Vec3::from(q.pos);
                 let dir = Vec3::new(self.you.look.x, 0.0, self.you.look.z).normalize_or(Vec3::NEG_Z);
                 let store = self.store.clone();
@@ -1278,7 +1278,7 @@ impl Stage {
             let m = self.me();
             m.mood.fear = (m.mood.fear + 0.25).min(1.0);
             if self.rng.chance(0.4) {
-                self.lift(q.id, col.0, col.1);
+                self.lift_prop(q.id, col.0, col.1);
                 self.hear("scream", at, 0.5);
                 let of = if self.rng.chance(0.5) { AMBER } else { MARROW };
                 self.drop_at(Stack::new(of, 1), at, Vec3::Y * 2.0);
@@ -1293,13 +1293,13 @@ impl Stage {
             _ => {}
         }
         if props::brittle(q.kind) {
-            let Some(q) = self.lift(q.id, col.0, col.1) else { return Then::Nothing };
+            let Some(q) = self.lift_prop(q.id, col.0, col.1) else { return Then::Nothing };
             self.hear("glass", at, 0.9);
             self.events.push(Event::Spark { at });
             if matches!(d.what, Use::Drink(..)) && q.fill > 0.1 {
                 self.hear("splash", at, 0.3);
             }
-            let bare = self.in_hand().is_none_or(|s| !matches!(s.def().kind, What::Use(_) | What::Weapon(_)));
+            let bare = self.stack_in_hand().is_none_or(|s| !matches!(s.def().kind, What::Use(_) | What::Weapon(_)));
             let mirror = matches!(d.what, Use::Groom(_));
             let (mut r, m) = (self.rng.fork("shards"), self.me());
             m.mood.anger *= 0.8;
@@ -1319,7 +1319,7 @@ impl Stage {
         }
         if d.carry {
             // off the table and across the room
-            if let Some(q) = self.lift(q.id, col.0, col.1) {
+            if let Some(q) = self.lift_prop(q.id, col.0, col.1) {
                 let mut s = self.bagged(&q);
                 self.bind_text(&mut s, &q);
                 s.owner = owner;
@@ -1368,7 +1368,7 @@ impl Stage {
     }
     /// What `by_hand` would do just now, in a word or two.
     pub fn hand_does(&self, a: &Aim) -> Option<&'static str> {
-        let s = self.in_hand()?;
+        let s = self.stack_in_hand()?;
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {
             return None;

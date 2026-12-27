@@ -8,7 +8,7 @@ pub mod aware;
 pub mod awe;
 pub mod bearings;
 pub mod beast;
-// pub mod berth;
+pub mod berth;
 pub mod board;
 pub mod bolts;
 pub mod build;

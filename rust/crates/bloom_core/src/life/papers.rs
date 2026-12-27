@@ -557,7 +557,7 @@ mod tests {
         let u = st.papers.values().find(|u| u.q.seed == LEAF + id).expect("the letter is on the door").clone();
         assert!(u.page.text.contains("in no hurry") && st.written_on(&u.q).text == u.page.text);
         let (cx, cz) = (u.q.pos[0] as i32 >> 5, u.q.pos[2] as i32 >> 5);
-        let took = st.lift(u.q.id, cx, cz).expect("it comes off");
+        let took = st.lift_prop(u.q.id, cx, cz).expect("it comes off");
         let mut s = st.bagged(&took);
         st.bind_text(&mut s, &took);
         assert!(s.text.as_ref().is_some_and(|t| t.contains("in no hurry")));

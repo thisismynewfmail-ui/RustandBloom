@@ -168,7 +168,7 @@ impl BloomWorld {
         let Some(a) = self.play.last_pointed() else { return };
         self.stage(|st| match a {
             Aim::Block { cell, .. } => { st.smash(cell, 0, false); }
-            Aim::Prop { prop, .. } => { st.lift(prop.id, (prop.pos[0].floor() as i32) >> 5, (prop.pos[2].floor() as i32) >> 5); }
+            Aim::Prop { prop, .. } => { st.lift_prop(prop.id, (prop.pos[0].floor() as i32) >> 5, (prop.pos[2].floor() as i32) >> 5); }
             Aim::Thing { id, .. } => st.things.retain(|t| t.id != id),
             _ => {}
         });
