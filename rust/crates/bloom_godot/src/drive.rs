@@ -127,11 +127,13 @@ impl BloomWorld {
         let Some(s) = self.yard.nearest(conv::g3(at), &kind.to_string()) else { return VarDictionary::new() };
         let spec = s.dress.make.spec();
         let seat = spec.seat(0, s.dress.culture);
+        // (between the shafts there is nothing to point at: the nearest bit of the cart)
+        let z = seat.at[2].clamp(spec.hull[0][2] + 4.0, spec.hull[0][5] - 4.0) / 32.0;
         let q = glam::Quat::from_rotation_y(s.yaw);
         let out = q * Vec3::X * if seat.at[0] > 0.0 { 1.0 } else { -1.0 };
-        let sill = s.pos + q * Vec3::from(seat.at) / 32.0;
+        let sill = s.pos + q * Vec3::new(seat.at[0] / 32.0, 0.0, z);
         vdict! {
-            "id" => s.id as i64, "name" => spec.name, "at" => conv::v3(s.pos), "yaw" => s.yaw, "out" => conv::v3(out), "door" => conv::v3(s.pos + q * Vec3::new(0.0, 0.0, seat.at[2] / 32.0) + out * (spec.half().x + 0.6)),
+            "id" => s.id as i64, "name" => spec.name, "at" => conv::v3(s.pos), "yaw" => s.yaw, "out" => conv::v3(out), "door" => conv::v3(s.pos + q * Vec3::new(0.0, 0.0, z) + out * (spec.half().x + 0.6)),
             "sill" => conv::v3(Vec3::new(sill.x, s.pos.y + spec.half().y * 0.5, sill.z)), "speed" => s.vel.length(), "sort" => sort(spec.power), "crewed" => !s.still,
         }
     }

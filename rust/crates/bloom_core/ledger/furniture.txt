@@ -191,3 +191,5 @@ holding cage
 restraint chair
 feeding nozzle
 herding bell
+fuel pump
+charging post

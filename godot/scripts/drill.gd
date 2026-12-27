@@ -15,12 +15,12 @@ func _ready() -> void:
 		_check("the world opens", false)
 	else:
 		await _wait(3.0)
-		await _wheels()
 		await _iron()
 		await _jar()
 		await _words()
 		await _gardener()
 		await _glass()
+		await _wheels()
 	print("drilled: %d failed" % bad)
 	get_tree().quit(1 if bad > 0 else 0)
 

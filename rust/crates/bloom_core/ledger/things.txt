@@ -114,3 +114,5 @@ mushroom
 travel ration
 nutrient slurry
 NPC collar
+keys
+fuel can

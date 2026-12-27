@@ -22,7 +22,7 @@ them. `Store::insert` takes them out of the furniture as the ground arrives and 
 peoples keep by the kerb and what the watch, the hospital, the fire house and the post office have.
 
 `Spec` is the one place that says how big a thing is, in texels from the ground under its middle: `world/wheels.rs` builds
-the body to those numbers and `motion.rs` moves and bumps it by them. What is seen and what is run into cannot come apart.
+the body to those numbers and `life/drive/motion.rs` moves and bumps it by them. What is seen and what is run into cannot come apart.
 
 ## How it moves
 
@@ -112,9 +112,16 @@ sight.
 
 ## Tests
 
-`cargo test -p bloom_core drive:: world::wheels world::carts` (after `--`, all four at once). On a flat field: it settles, steers, stops,
-climbs a kerb and no wall, goes through nothing at top speed, slides on ice, floods. In a town: a picture of a car becomes
-one car, a bend is one street however it is laid, somebody drives to a door and gets out, whoever is run over is hurt and was seen to be, no child drives.
+`cargo test -p bloom_core -- drive:: world::wheels world::carts`.
+
+On a flat field (`life/drive/tests.rs`): it settles, steers, stops, climbs a kerb and no wall, goes through nothing at top
+speed, slides on ice, floods; a bend is one street however it is laid. In a town (`life/drive/street.rs`): a picture of a car
+becomes one car, somebody drives to a door and gets out, whoever is run over is hurt and was seen to be, an ambulance comes,
+no child drives, and a hundred parked cost nothing.
 
 `cargo run --example traffic -- 5 3 capital 4 9` watches four minutes of a town's traffic and says what held everybody up;
-`TRACE=<number>` follows one of them.
+`TRACE=<number>` follows one of them. The drill (`godot/scripts/drill.gd`) puts one down beside the player and does with it
+everything there is a key for.
+
+Pictures: `play drive=city_car` sits down in one (`lamps`, `go=2` seconds of the pedal, `chase=1`, `side=60`), `play street=6
+traffic=3` stands on a pavement until so many are to be seen. Both are in `godot/scripts/game.gd`.
