@@ -77,6 +77,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
+| `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |
 | `llm/` | a language model as somebody's voice, or their whole mind | [the language model](systems/language-model.md) |
 | `save.rs`, `ledger.rs` | a world as a folder; what must never be renumbered | [saves](SAVES.md) |
 

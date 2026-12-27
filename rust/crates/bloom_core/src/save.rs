@@ -180,6 +180,8 @@ struct Books {
     back_since: Vec<(Id, f64)>,
     #[serde(default)]
     told: Vec<crate::life::society::Find>,
+    #[serde(default)]
+    bearings: crate::life::bearings::Bearings,
     /// everything with wheels, and the boats
     #[serde(default)]
     fleet: crate::life::drive::Ledger,
@@ -345,6 +347,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             nose: Some(s.nose.clone()),
             back_since: s.back_since.iter().map(|(k, v)| (*k, *v)).collect(),
             told: s.told.clone(),
+            bearings: s.bearings.clone(),
             wide: MAP as u32,
             fleet: s.fleet.ledger(),
         },
@@ -551,7 +554,7 @@ impl Keeper {
         soc.parties = b.parties;
         (soc.treks, soc.lost, soc.next_trek, soc.next_find, soc.camps, soc.whispers, soc.journals) = (b.treks, b.lost, b.next_trek, b.next_find, b.camps, b.whispers, b.journals);
         (soc.tracks, soc.pacts) = (b.tracks.into_iter().collect(), b.pacts.into_iter().collect());
-        (soc.back_since, soc.told) = (b.back_since.into_iter().collect(), b.told);
+        (soc.back_since, soc.told, soc.bearings) = (b.back_since.into_iter().collect(), b.told, b.bearings);
         if let Some(n) = b.nose {
             soc.nose = n;
         }

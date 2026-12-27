@@ -1,27 +1,67 @@
 extends Screen
-## The world on black glass: a chart (`chart.rs`) that is drawn afresh for wherever one looks, names
-## on plates, and close to, the ground plan of a town.
+## The world on black glass. The chart itself is drawn by `chart.rs` for exactly the piece of glass it is seen
+## through, on a thread of its own; everything that can be pointed at is laid over it here. On the left the book of
+## addresses and the key, which is also how one says what one wants to see; on the right whatever has been pointed at,
+## and the way there.
 
-const WORLD := 32768.0
-const CLOSEST := 64.0
-## What stands for what, and how big it is written: the kinds of places there are.
-const KINDS := {"Capital": 4, "Town": 3, "Works": 2, "Village": 2, "Ruin": 1, "Hamlet": 1, "Outpost": 1}
+static var WORLD: float = BloomWorld.map_wide()
+const CLOSEST := 72.0
+const SIDE := 280.0
 
+## The pages of the key, and what can be found on each: [word, pictogram, colour].
+const PAGES := [["towns", "Towns", "at_village"], ["places", "Places", "wonder"], ["routes", "Routes", "road"], ["life", "Life", "people"], ["realms", "Realms", "crown"]]
+const PLACES := {
+	"wonder": ["Landmark", "wonder", Color("ffd98a")], "cave": ["Cave", "cave", Color("b8c4d8")], "ore": ["Ore", "pick", Color("ff9a52")], "gem": ["Gems", "gem", Color("9fd8ff")],
+	"wood": ["Timber", "pine", Color("7fe0a0")], "herb": ["Herbs", "leaf", Color("b8f07a")], "fish": ["Fish", "fish", Color("66dcec")], "room": ["Good earth", "sprout", Color("d8e07a")],
+	"camp": ["Camp", "tent", Color("ffb45e")], "home": ["Home", "house", Color("fff0b0")], "work": ["Work", "hammer", Color("c8d0ff")], "shop": ["Yours", "bag", Color("a8ffd8")],
+}
+const ROUTES := {
+	"roads": ["Road", "road", Color("cee4e2")], "paths": ["Worn path", "path", Color("ecc468")], "rivers": ["River", "river", Color("58c4e8")], "trade": ["Trade", "swap", Color("ff9ad0")], "trail": ["Your way", "boots", Color("ff8db4")],
+}
+const LIFE := {
+	"party": ["Explorers", "party", Color("d8fff2")], "cart": ["Carts, coaches", "cart", Color("ffd9a0")], "with": ["With you", "person", Color("9ef59e")], "dear": ["Dear to you", "heart", Color("ff8fb8")],
+	"tame": ["Your animals", "paw", Color("e6d49a")], "herd": ["Wild herds", "paw", Color("c8b478")], "machine": ["Machines", "claw", Color("ff5a5a")], "mine": ["Your wheels", "boat", Color("9adcf2")],
+}
+const MARKS := [["been", "Visited: travel there", "boots", Color("ffd34e")], ["hidden", "A hidden people's town", "eye", Color("c79aff")], ["gone", "Ruined, or empty", "ringgone", Color("a8b8b4")]]
+
+# kept while the game runs, so that the map is as one left it
+static var page := 0
+static var only := {"towns": {}, "places": {}, "routes": {}, "life": {}, "realms": {}, "marks": {}}
+static var shut := {}
 static var _whole := {}  # the chart of all of it, once for each world
+static var _signs := {}
 
-var all := []
+var places := []
+var finds := []
+var life := []
+var lines := {}
+var books := []
+var pins := []
+var realms := []
+var sorts := PackedStringArray()
+
 var zoom := 1.0
+var want := 1.0  # where the zoom is going
+var hold_at := Vector2.ZERO  # and about which point of the glass
 var mid := Vector2(0.5, 0.5)
-var pick := {}
+var glide := Vector2(-1, -1)  # a place the map is sliding to
+var pick := {}  # what has been pointed at, and what of: `of` is place, find, life or spot
 var story := {}
-var plan := {}  # of the town one is looking at closely, and which that is
+var quote := {}
+var plan := {}
 var plan_of := -1
+var going := {}  # a journey, while there is one
+var _arrive := -1.0
 
-var _near: Texture2D  # the part one looks at, drawn for just these pixels
+var _near: Texture2D
 var _near_at := Rect2()
+var _asked := []
 var _still := 0.0
-var _was := []
 var _board: Texture2D
+var _v := Rect2()
+var _t := 0.0
+var _click := ["", -9.0]
+var _moved := false
 
 
 func begin(o: Dictionary) -> void:
@@ -29,76 +69,295 @@ func begin(o: Dictionary) -> void:
 	if not _whole.has(k):
 		_whole = {k: world.map_chart(0, 0, WORLD / 1024.0, 1024, 1024)}
 	_board = BloomArt.circuit(256)
-	all = world.places()
-	all.sort_custom(func(a, b): return KINDS.get(a["kind"], 1) > KINDS.get(b["kind"], 1))
-	for p in all:
-		if p["name"] == o.get("pick", ""):
-			_choose(p)
+	sorts = BloomWorld.map_sorts()
+	realms = BloomWorld.map_realms()
+	_look()
 	_home()
-	zoom = float(o.get("zoom", 3.2))
+	var z: float = world.map_zoom(0.0)
+	zoom = float(o.get("zoom", z if z > 0.5 else 5.0))
+	want = zoom
+	if o.has("page"):
+		page = int(o["page"])
+	for p in places:
+		if p["name"] == o.get("pick", "") or p["id"] == o.get("place", -1):
+			_choose(p, "place")
+			_go(Vector2(p["at"].x, p["at"].z))
+
+
+func finish() -> void:
+	world.map_zoom(want)
+
+
+## Ask again what there is. (People walk, towns are founded.)
+func _look() -> void:
+	places = world.map_places()
+	# the large ones first: they keep their room on the glass
+	places.sort_custom(func(a, b): return _weight(a) > _weight(b))
+	finds = world.map_finds()
+	life = world.map_life()
+	lines = world.map_lines()
+	books = world.map_books()
+	pins = world.map_pins()
+	if not pick.is_empty():
+		var v: Array = {"place": places, "life": life, "find": finds}.get(pick["of"], [])
+		for p in v:
+			if p.get("id", p["name"]) == pick.get("id", pick["name"]) and p.get("kind", "") == pick.get("kind", ""):
+				var of: String = pick["of"]
+				pick = p
+				pick["of"] = of
+				break
+
+
+static func _weight(p: Dictionary) -> float:
+	return p["size"] * 10.0 + (60.0 if p["mine"] else 0.0) + (4.0 if p["ken"] == 3 else 0.0) + minf(p["folk"], 900.0) * 0.01 - (12.0 if p["gone"] else 0.0)
+
+
+func _me() -> Vector3:
+	return world.player_spot()
 
 
 func _home() -> void:
-	var p: Vector3 = world.player_spot()
+	var p := _me()
 	mid = Vector2(p.x, p.z) / WORLD
+	glide = Vector2(-1, -1)
 
+
+func _go(at: Vector2) -> void:
+	glide = at / WORLD
+
+
+func _process(dt: float) -> void:
+	super(dt)
+	_t -= dt
+	if _t <= 0.0:
+		_t = 1.0
+		_look()
+	var typing_now := typing()
+	if going.is_empty() and not typing_now:
+		var d := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
+		d += Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
+		if d.length() > 0.1:
+			mid += d.limit_length(1.0) * dt * 0.75 / zoom
+			glide = Vector2(-1, -1)
+	if glide.x >= 0.0:
+		mid = mid.lerp(glide, 1.0 - exp(-dt * 9.0))
+		if mid.distance_to(glide) * zoom < 0.0008:
+			mid = glide
+			glide = Vector2(-1, -1)
+	if absf(want - zoom) > 0.001 * zoom:
+		var was := zoom
+		zoom = lerpf(zoom, want, 1.0 - exp(-dt * 14.0))
+		if absf(want - zoom) < 0.004 * zoom:
+			zoom = want
+		# the point under the pointer stays under it
+		if hold_at != Vector2.ZERO and _v.size.y > 0.0:
+			mid += (hold_at - _v.get_center()) / _v.size.y * (1.0 / was - 1.0 / zoom)
+	if not going.is_empty():
+		_travel_on(dt)
+
+
+# ------------------------------------------------------------- hands
 
 func wheel(d: int) -> void:
-	_zoom(0.82 if d > 0 else 1.22)
+	if _v.has_point(mouse) and not _panels().any(func(r): return r.has_point(mouse)):
+		_zoom(0.80 if d > 0 else 1.25, mouse)
 
 
-func _zoom(k: float) -> void:
-	zoom = clampf(zoom * k, 1.0, CLOSEST)
+func _zoom(k: float, about := Vector2.ZERO) -> void:
+	want = clampf(want * k, 1.0, CLOSEST)
+	hold_at = about
+	glide = Vector2(-1, -1)
+	world.map_zoom(want)
 
+
+func key(e: InputEventKey) -> bool:
+	if not going.is_empty():
+		return true
+	if typing():
+		return false
+	var k := e.physical_keycode if e.physical_keycode != 0 else e.keycode
+	if k in [KEY_EQUAL, KEY_KP_ADD, KEY_PAGEUP, KEY_E]:
+		_zoom(1.5)
+	elif k in [KEY_MINUS, KEY_KP_SUBTRACT, KEY_PAGEDOWN, KEY_Q]:
+		_zoom(1.0 / 1.5)
+	elif k in [KEY_C, KEY_HOME]:
+		_home()
+	elif k == KEY_X:
+		_everything()
+	elif k == KEY_TAB:
+		page = (page + (PAGES.size() - 1 if e.shift_pressed else 1)) % PAGES.size()
+	elif k == KEY_B:
+		if not pick.is_empty():
+			_bookmark()
+	elif k == KEY_P:
+		_pin(mid * WORLD)
+	elif k == KEY_BACKSPACE:
+		only = {"towns": {}, "places": {}, "routes": {}, "life": {}, "realms": {}, "marks": {}}
+	elif k in [KEY_ENTER, KEY_KP_ENTER]:
+		if pick.get("of", "") == "place" and quote.get("why", "x") == "":
+			_set_off(false)
+	else:
+		return k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]
+	return true
+
+
+func _everything() -> void:
+	want = 1.0
+	hold_at = Vector2.ZERO
+	glide = Vector2(0.5, 0.5)
+
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton:
+		if e.button_index == MOUSE_BUTTON_LEFT and e.double_click and over == "map" and going.is_empty():
+			_home()
+		if e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+			_moved = false
+	elif e is InputEventMouseMotion and _down == "map" and e.position.distance_to(_down_at) > 3.0:
+		_moved = true
+	super(e)
+
+
+# ------------------------------------------------------------- the whole of it
 
 func paint() -> void:
 	dim(0.4)
-	var r := Rect2((size - Vector2(1320, 760)) * 0.5, Vector2(1320, 760))
-	var q := sheet(r, "The known world", "map", "lamp_green")
-	var v := UI.snap(Rect2(q.position, Vector2(q.size.x - 336, q.size.y)))
-	hot("map", v, Callable())
-	if _down == "map":
-		mid -= (mouse - _down_at) / (v.size.y * zoom)
+	var full := size - Vector2(56, 44)
+	var r := Rect2((size - full) * 0.5, full)
+	var q := sheet(r, "World map", "map", "lamp_green")
+	q = q.grow_individual(8, 8, 6, 6)
+	var v := UI.snap(Rect2(q.position, Vector2(q.size.x, q.size.y - 27.0)))
+	_v = v
+	hot("map", v, Callable(), "", func(): _pin_here())
+	if _down == "map" and going.is_empty():
+		if _moved:
+			mid -= (mouse - _down_at) / (v.size.y * zoom)
+			glide = Vector2(-1, -1)
 		_down_at = mouse
 	var half := v.size / (v.size.y * zoom) * 0.5
-	mid = mid.clamp(half.min(Vector2(0.5, 0.5)), (Vector2.ONE - half).max(Vector2(0.5, 0.5)))
+	# (a little of the dark round the edge may be seen, so that nothing at the edge is under a panel)
+	var slack := Vector2(minf(half.x * 0.72, 0.42), minf(half.y * 0.5, 0.2))
+	mid = mid.clamp((half - slack).min(Vector2(0.5, 0.5)), (Vector2.ONE - half + slack).max(Vector2(0.5, 0.5)))
 	_chart(v, half)
 	var to := func(x: float, z: float) -> Vector2: return v.get_center() + (Vector2(x, z) / WORLD - mid) * v.size.y * zoom
+	draw_set_transform(Vector2.ZERO)
 	_town(v, to)
+	_routes(v, to)
+	_things(v, to)
+	_folk(v, to)
 	_places(v, to)
-	var me: Vector3 = world.player_spot()
-	_marks(v, to, me)
-	_edge(v)
-	_legend(v)
-	_told(Rect2(v.end.x + 16, q.position.y, q.end.x - v.end.x - 16, q.size.y), me)
+	_marks(v, to)
+	UI.frame(self, v, Color(UI.EDGE, 1.0), 1.5)
+	_scale(v)
+	if going.is_empty():
+		_left(v)
+		_keys(v)
+		if not pick.is_empty():
+			_told(v)
+	else:
+		_road(v)
+	_foot(Rect2(q.position.x, v.end.y + 5.0, q.size.x, 22.0))
 
 
-## The chart itself. While it is being moved about it is the picture of the whole, enlarged; as soon
-## as it lies still, one drawn for exactly these pixels.
+## Where the panels lie, so that the wheel does not turn the map under them.
+func _panels() -> Array:
+	var v: Array = [Rect2(_v.position, Vector2(SIDE + 14.0, _left_h))]
+	if not pick.is_empty():
+		v.append(Rect2(_v.end.x - 312.0, _v.position.y, 312.0, _told_h + 14.0))
+	return v
+
+
+## The chart itself. While it is being moved about it is the last one there was, pushed and stretched; as soon as it lies
+## still, one drawn for exactly these pixels.
 func _chart(v: Rect2, half: Vector2) -> void:
 	draw_rect(v, UI.BLACK)
 	draw_texture_rect(_board, v, true)
-	var now := [mid, zoom, v.size, UI.k]
-	if now != _was:
-		_was = now
+	var got: Dictionary = world.map_got(0)
+	if not got.is_empty():
+		_near = got["image"]
+		_near_at = got["at"]
+	var what := 8
+	for i in 3:
+		var k: String = ["rivers", "roads", "paths"][i]
+		if _shown("routes", k):
+			what |= 1 << i
+	var seen := Rect2((mid - half) * WORLD, half * 2.0 * WORLD)
+	var now := [mid, zoom, v.size, UI.k, what, lines.get("roads", 0), lines.get("paths", 0)]
+	if now != _asked:
+		_asked = now
 		_still = age
-	var seen := Rect2(mid - half, half * 2.0)
-	if (_near == null or _near_at != seen) and age - _still > 0.10:
-		var step := WORLD / (v.size.y * zoom * UI.k)
-		_near = world.map_chart(seen.position.x * WORLD, seen.position.y * WORLD, step, roundi(v.size.x * UI.k), roundi(v.size.y * UI.k))
-		_near_at = seen
-	if _near != null and _near_at == seen:
-		draw_texture_rect(_near, v, false)
-	else:
-		var t: Texture2D = _whole.values()[0]
-		var s := t.get_size()
-		var part := Rect2(seen.position * s, seen.size * s)
-		# (what lies past the edge of the world is simply not there)
-		var cutp := part.intersection(Rect2(Vector2.ZERO, s))
-		var k := v.size / part.size
-		draw_texture_rect_region(t, Rect2(v.position + (cutp.position - part.position) * k, cutp.size * k), cutp)
-	UI.scan(self, v, 0.6)
+	elif _still >= 0.0 and age - _still > 0.06:
+		_still = -1.0
+		world.map_ask(0, seen.position.x, seen.position.y, WORLD / (v.size.y * zoom * UI.k), roundi(v.size.x * UI.k), roundi(v.size.y * UI.k), what)
+	# the picture of the whole underneath, and the last good one over it, both where they belong
+	var place := func(at: Rect2) -> Rect2: return Rect2(v.position + (at.position - seen.position) / seen.size * v.size, at.size / seen.size * v.size)
+	_lay(_whole.values()[0], place.call(Rect2(0, 0, WORLD, WORLD)), v)
+	if _near != null:
+		_lay(_near, place.call(_near_at), v)
+	UI.scan(self, v, 0.45)
 
+
+## A picture that may hang out over the edge of the glass, cut off at it.
+func _lay(t: Texture2D, r: Rect2, v: Rect2) -> void:
+	var c := r.intersection(v)
+	if c.size.x < 1.0 or c.size.y < 1.0:
+		return
+	var s := t.get_size() / r.size
+	draw_texture_rect_region(t, c, Rect2((c.position - r.position) * s, c.size * s))
+
+
+# ------------------------------------------------------------- what is shown
+
+## Is a kind of thing to be shown? If nothing has been asked for, everything is.
+func _shown(p: String, k: Variant) -> bool:
+	return only[p].is_empty() or only[p].has(k)
+
+
+func _ask(p: String, k: Variant) -> void:
+	var id := "%s:%s" % [p, k]
+	if _click[0] == id and age - _click[1] < 0.35:
+		# twice: that and nothing else
+		only[p] = {k: true}
+		_click = ["", -9.0]
+		return
+	_click = [id, age]
+	if only[p].has(k):
+		only[p].erase(k)
+	else:
+		only[p][k] = true
+
+
+func _place_shown(p: Dictionary) -> bool:
+	if not _shown("towns", p["sort"]) or not _shown("realms", p["culture"]):
+		return false
+	var m: Dictionary = only["marks"]
+	if m.is_empty():
+		return true
+	return m.has("been") and p["ken"] == 3 or m.has("hidden") and p["hidden"] or m.has("gone") and p["gone"]
+
+
+func _life_of(k: String) -> int:
+	return life.reduce(func(a, f): return a + int(f["kind"] == k), 0)
+
+
+## The sign of a settlement, `px` across.
+func _sign(p: Dictionary, c: Vector2, px: float, a := 1.0) -> void:
+	var n := maxi(roundi(px * UI.k), 9)
+	var k := "%d %d %d %d %s %d" % [p["sort"], p["size"], p["culture"], p["ken"], p["gone"], n]
+	if not _signs.has(k):
+		_signs[k] = BloomArt.seal(p["sort"], p["size"], p["culture"], p["ken"], p["gone"], n)
+	var s := n / UI.k
+	draw_texture_rect(_signs[k], Rect2(((c - Vector2(s, s) * 0.5) * UI.k).round() / UI.k, Vector2(s, s)), false, Color(1, 1, 1, a))
+
+
+const SPAN := [0.74, 0.78, 0.88, 1.0, 1.18, 1.36]
+
+
+func _span(p: Dictionary) -> float:
+	return clampf(20.0 + 5.0 * log(maxf(zoom, 1.0)), 20.0, 34.0) * SPAN[p["size"]]
+
+
+# ------------------------------------------------------------- towns
 
 ## Streets and houses, once one is close enough to tell them apart.
 func _town(v: Rect2, to: Callable) -> void:
@@ -106,9 +365,9 @@ func _town(v: Rect2, to: Callable) -> void:
 		return
 	var best := {}
 	var far := 420.0
-	for p in all:
+	for p in places:
 		var d := Vector2(p["at"].x, p["at"].z).distance_to(mid * WORLD)
-		if d < far and not p["gone"]:
+		if d < far and not p["gone"] and p["ken"] >= 2:
 			far = d
 			best = p
 	if best.is_empty():
@@ -125,7 +384,7 @@ func _town(v: Rect2, to: Callable) -> void:
 		var p: Vector2 = to.call(s[i * 5], s[i * 5 + 1])
 		var q: Vector2 = to.call(s[i * 5 + 2], s[i * 5 + 3])
 		if v.grow(-3).intersects(Rect2(p, q - p).abs().grow(1.0)):
-			_clip_line(v.grow(-2), p, q, Color(UI.EDGE, 0.35 * a), maxf(s[i * 5 + 4] * scale, 1.0))
+			_clip_line(v.grow(-2), p, q, Color("0c3a36", 0.9 * a), maxf(s[i * 5 + 4] * scale, 1.0))
 	var h: PackedFloat32Array = plan["houses"]
 	for i in h.size() / 4:
 		var p: Vector2 = to.call(h[i * 4], h[i * 4 + 1])
@@ -135,7 +394,7 @@ func _town(v: Rect2, to: Callable) -> void:
 		var sign_name: String = plan["signs"][i]
 		var id := "house%d" % i
 		var on := warm(id) > 0.4
-		draw_rect(b, Color(UI.CARD_HIGH if on or sign_name != "" else UI.CARD_LOW, 0.9 * a))
+		draw_rect(b, Color(UI.CARD_HIGH if on or sign_name != "" else UI.CARD_LOW, 0.94 * a))
 		UI.frame(self, b, Color(UI.ICE if on else UI.GLOW, (0.95 if sign_name != "" else 0.55) * a), 1.0)
 		if sign_name != "" and minf(b.size.x, b.size.y) > 11.0:
 			UI.icon(self, b.get_center(), sign_name, clampf(minf(b.size.x, b.size.y) * 0.62, 9.0, 26.0), Color(UI.GLOW, a))
@@ -160,184 +419,712 @@ func _clip_line(v: Rect2, p: Vector2, q: Vector2, col: Color, w: float) -> void:
 		draw_line(p + d * t0, p + d * t1, col, w)
 
 
-## Everywhere with a name. The large ones come first, and a name is only written where there is
-## still room for it.
-func _places(v: Rect2, to: Callable) -> void:
-	# (what stands in the corners of the glass is in the way as well)
-	var taken: Array[Rect2] = [_small(v).grow(6), Rect2(v.end.x - 300, v.end.y - 52, 300, 52), Rect2(v.end.x - 190, v.position.y, 190, 56)]
-	var named := []
-	for p in all:
-		var rank: int = KINDS.get(p["kind"], 1)
-		var chosen: bool = pick.get("id", -1) == p["id"]
-		if zoom < [0.0, 5.0, 2.4, 1.0, 1.0][rank] and not chosen:
+## The same in dashes, which may walk along it.
+func _dashes(v: Rect2, p: Vector2, q: Vector2, col: Color, w: float, each := 9.0, walk := 0.0) -> void:
+	var l := p.distance_to(q)
+	if l < 1.0 or l > 9000.0 or not v.intersects(Rect2(p, q - p).abs().grow(1.0)):
+		return
+	var d := (q - p) / l
+	var x := fposmod(walk, each) - each
+	while x < l:
+		var a := p + d * maxf(x, 0.0)
+		var b := p + d * minf(x + each * 0.55, l)
+		if x + each * 0.55 > 0.0 and v.has_point(a) and v.has_point(b):
+			draw_line(a, b, col, w)
+		x += each
+
+
+# ------------------------------------------------------------- lines
+
+func _routes(v: Rect2, to: Callable) -> void:
+	var g := v.grow(-2.0)
+	if _shown("routes", "trade"):
+		var t: PackedVector2Array = lines.get("trade", PackedVector2Array())
+		var a := 0.75 if only["routes"].has("trade") else 0.16
+		for i in t.size() / 2:
+			var p: Vector2 = to.call(t[i * 2].x, t[i * 2].y)
+			var q: Vector2 = to.call(t[i * 2 + 1].x, t[i * 2 + 1].y)
+			_dashes(g, p, q, Color(ROUTES["trade"][2], a), 1.2, 11.0, age * 12.0)
+	if _shown("routes", "trail"):
+		var t: PackedVector2Array = lines.get("trail", PackedVector2Array())
+		var a := 0.9 if only["routes"].has("trail") else 0.45
+		for i in range(1, t.size()):
+			var p: Vector2 = to.call(t[i - 1].x, t[i - 1].y)
+			var q: Vector2 = to.call(t[i].x, t[i].y)
+			if t[i].distance_to(t[i - 1]) < 200.0 and g.has_point(q) and p.distance_to(q) > 0.4:
+				draw_rect(Rect2(q - Vector2(1.1, 1.1), Vector2(2.2, 2.2)), Color(ROUTES["trail"][2], a))
+	# the way to whatever has been chosen
+	if going.is_empty() and pick.get("of", "") == "place" and not quote.is_empty():
+		_line(g, to, quote["line"], UI.AMBER, 1.0)
+
+
+func _line(v: Rect2, to: Callable, l: PackedVector2Array, col: Color, upto: float) -> void:
+	var walk := age * 16.0
+	for i in range(1, l.size()):
+		if float(i) / l.size() > upto:
+			break
+		var p: Vector2 = to.call(l[i - 1].x, l[i - 1].y)
+		var q: Vector2 = to.call(l[i].x, l[i].y)
+		_dashes(v, p, q, col, 2.0, 8.0, walk)
+		walk -= p.distance_to(q)
+
+
+# ------------------------------------------------------------- things and people
+
+func _spot(c: Vector2, icon: String, px: float, tone: Color, on: bool) -> void:
+	var b := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px)).grow(3.0)
+	draw_rect(b, Color(0.0, 0.05, 0.05, 0.86))
+	UI.frame(self, b, Color(UI.AMBER if on else tone, 1.0 if on else 0.75), 1.0)
+	UI.icon(self, c, icon, px, tone)
+
+
+func _things(v: Rect2, to: Callable) -> void:
+	var taken: Array[Rect2] = []
+	for i in finds.size():
+		var f: Dictionary = finds[i]
+		var k: String = f["kind"]
+		if not _shown("places", k):
 			continue
-		var c: Vector2 = to.call(p["at"].x, p["at"].z)
+		var asked: bool = only["places"].has(k)
+		var own := k in ["home", "work", "shop"]
+		var chosen: bool = pick.get("of", "") == "find" and pick["name"] == f["name"] and pick["at"] == f["at"]
+		if not asked and not own and not chosen and zoom < (3.0 if k == "wonder" else 7.0):
+			continue
+		var c: Vector2 = to.call(f["at"].x, f["at"].z)
 		if not v.grow(-10).has_point(c):
 			continue
-		var id := "at%d" % p["id"]
-		var on := chosen or warm(id) > 0.4
-		var tone: Color = UI.AMBER if chosen else (UI.ICE if on else Color("52e0cc"))
-		if p["gone"]:
-			tone = Color(tone, 0.6)
-		if zoom < 20.0:
-			if p["kind"] == "Works":
-				UI.icon(self, c, "hook", 17, UI.RED)
-			elif p["gone"]:
-				UI.icon(self, c, "skull", 13, tone)
-			else:
-				var b := 2.5 + rank * 1.4
-				draw_rect(Rect2(c - Vector2(b + 2, b + 2), Vector2(b + 2, b + 2) * 2.0), Color(0, 0.05, 0.05, 0.9))
-				UI.frame(self, Rect2(c - Vector2(b, b), Vector2(b, b) * 2.0), tone, 1.5)
-				if rank > 2:
-					draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), tone)
-			taken.append(Rect2(c - Vector2(8, 8), Vector2(16, 16)))
-		hot(id, Rect2(c - Vector2(9, 9), Vector2(18, 18)), _choose.bind(p), "" if rank > 2 or zoom > 4.0 else p["name"])
-		if rank > 2 or zoom >= [0.0, 9.0, 4.2][mini(rank, 2)] or on:
-			named.append([p, c, rank, tone, on, id])
-	for n in named:
-		# the plate it is written on
-		var c: Vector2 = n[1]
-		var tone: Color = n[3]
-		var px := [0, 10, 11, 12, 14][n[2]] as int
-		var s := String(n[0]["name"]).to_upper()
-		var w := UI.width(s, px, "head") + 12.0
-		var h := px + 7.0
-		var plate := Rect2()
-		for d: Vector2 in [Vector2(13, -h - 9), Vector2(-w - 13, -h - 9), Vector2(13, 9), Vector2(-w - 13, 9), Vector2(-w * 0.5, -h - 14), Vector2(-w * 0.5, 14)]:
-			var b := Rect2(c + d, Vector2(w, h))
-			if v.grow(-4).encloses(b) and not taken.any(func(t): return t.intersects(b)):
-				plate = b
-				break
-		if plate.size.x < 1.0:
+		var px := clampf(8.0 + 3.0 * log(zoom), 9.0, 17.0)
+		var b := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px)).grow(2.0)
+		if not own and not chosen and taken.any(func(t): return t.intersects(b)):
 			continue
-		taken.append(plate.grow(4.0))
-		var from := Vector2(clampf(c.x, plate.position.x, plate.end.x), plate.end.y if plate.position.y < c.y else plate.position.y)
-		draw_line(c + (from - c).normalized() * 7.0, from, Color(tone, 0.8), 1.0)
-		draw_rect(plate.grow(2.5), Color(0, 0.05, 0.05, 0.85))
-		UI.frame(self, plate.grow(2.5), Color(tone, 0.75), 1.0)
-		draw_rect(plate, Color(tone, 0.92 if n[2] > 2 or n[4] else 0.72))
-		draw_string(UI.font("head"), Vector2(plate.position.x + 6, plate.position.y + px + 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("00201c"))
-		hot(n[5], plate, _choose.bind(n[0]))
+		taken.append(b)
+		var id := "find%d" % i
+		_spot(c, PLACES[k][1], px, PLACES[k][2], chosen or warm(id) > 0.4)
+		hot(id, b.grow(3.0), _choose.bind(f, "find"), "%s\n%s" % [f["name"], f["note"]])
 
 
-## Oneself, what one is looking for, and the way to the place one has chosen.
-func _marks(v: Rect2, to: Callable, me: Vector3) -> void:
+func _folk(v: Rect2, to: Callable) -> void:
+	var taken: Array[Rect2] = []
+	for i in life.size():
+		var f: Dictionary = life[i]
+		var k: String = f["kind"]
+		if not _shown("life", k) or f.has("culture") and not _shown("realms", f["culture"]):
+			continue
+		var asked: bool = only["life"].has(k)
+		var chosen: bool = pick.get("of", "") == "life" and pick["kind"] == k and pick["id"] == f["id"]
+		var from: float = {"party": 2.2, "cart": 8.0, "herd": 30.0, "machine": 14.0}.get(k, 0.0)
+		if zoom < from and not asked and not chosen:
+			continue
+		var c: Vector2 = to.call(f["at"].x, f["at"].z)
+		if not v.grow(-10).has_point(c):
+			continue
+		var id := "life%s%d" % [k, f["id"]]
+		var on := chosen or warm(id) > 0.4
+		var px := clampf(8.0 + 2.6 * log(zoom), 9.0, 16.0)
+		if k == "party":
+			# the way they have come, in little steps
+			var l: PackedVector2Array = f["path"]
+			if zoom > 4.0 or on:
+				for j in range(maxi(l.size() - (26 if on else 7), 1), l.size()):
+					var p: Vector2 = to.call(l[j].x, l[j].y)
+					if v.grow(-4).has_point(p):
+						draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color(f["tone"], 0.8 if on else 0.45))
+		var b := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px)).grow(2.0)
+		if not on and k in ["party", "cart", "herd"] and taken.any(func(t): return t.intersects(b)):
+			continue
+		taken.append(b)
+		UI.icon(self, c, "ringback", px + 7.0, Color(0, 0.05, 0.05, 0.8))
+		if on:
+			UI.icon(self, c, "ring1", px + 9.0, UI.AMBER)
+		UI.icon(self, c, LIFE[k][1], px, f["tone"])
+		if k in ["party", "with", "dear"] and (zoom > 5.0 or on or asked):
+			var s: String = f["name"] + (" +%d" % f["more"] if f["more"] > 0 else "")
+			UI.over(self, c + Vector2(px * 0.5 + 6.0, 4.5), s, 12, Color("d8fff2") if not on else UI.AMBER, "text")
+		hot(id, b.grow(4.0), _choose.bind(f, "life"), f["note"])
+
+
+# ------------------------------------------------------------- settlements
+
+## Everywhere one knows of. The large ones come first; a sign that would lie on a larger one waits until one looks closer, and
+## a name is only written where there is still room for it.
+func _places(v: Rect2, to: Callable) -> void:
+	var taken: Array[Rect2] = []
+	for r in _panels():
+		taken.append(r)
+	taken.append(Rect2(v.end.x - 176, v.end.y - 230, 176, 230))
+	taken.append(Rect2(v.get_center().x - 130, v.end.y - 44, 260, 44))
+	var named := []
+	var signs: Array[Rect2] = []
+	var close := v.size.y * zoom / WORLD
+	for p in places:
+		var chosen: bool = pick.get("of", "") == "place" and pick["id"] == p["id"]
+		if not chosen and not _place_shown(p):
+			continue
+		var asked: bool = only["towns"].has(p["sort"]) or not only["realms"].is_empty() or not only["marks"].is_empty()
+		if not chosen and not asked and not p["mine"] and zoom < [6.0, 4.5, 2.6, 1.4, 0.0, 0.0][p["size"]] * (1.3 if p["gone"] else 1.0):
+			continue
+		var c: Vector2 = to.call(p["at"].x, p["at"].z)
+		if not v.grow(-12).has_point(c):
+			continue
+		# close to one sees the houses, and the sign stands aside
+		var a := clampf(1.0 - (zoom - 22.0) / 14.0, 0.0, 1.0) if p["ken"] >= 2 and not p["gone"] else 1.0
+		var px := _span(p)
+		var b := Rect2(c - Vector2(px, px) * 0.5, Vector2(px, px))
+		var on := chosen
+		if not chosen and signs.any(func(t): return t.grow(-px * 0.22).intersects(b)):
+			continue
+		signs.append(b)
+		var id := "at%d" % p["id"]
+		on = on or warm(id) > 0.4
+		if a > 0.02:
+			if on:
+				UI.icon(self, c, "ringback", px + 12.0, Color(UI.AMBER, 0.30 * a))
+			_sign(p, c, px * (1.10 if on else 1.0), a)
+			if p["ken"] == 3 and not p["gone"]:
+				# been there: one can go again
+				var d := c + Vector2(px * 0.36, -px * 0.36)
+				draw_colored_polygon([d + Vector2(0, -4.6), d + Vector2(4.6, 0), d + Vector2(0, 4.6), d + Vector2(-4.6, 0)], Color(0, 0.04, 0.04, a))
+				draw_colored_polygon([d + Vector2(0, -3.1), d + Vector2(3.1, 0), d + Vector2(0, 3.1), d + Vector2(-3.1, 0)], Color(Color("ffd34e"), a))
+			if chosen:
+				UI.icon(self, c, "target", px + 16.0 + 3.0 * sin(age * 4.0), UI.AMBER)
+			taken.append(b)
+			hot(id, b.grow(2.0), _choose.bind(p, "place"), "" if zoom > 4.0 and p["size"] > 1 else "%s\n%s of %s" % [p["name"], sentence(p["what"]), p["people_name"]])
+		if p["size"] >= 4 or zoom >= [16.0, 11.0, 6.5, 2.6, 0.0, 0.0][p["size"]] or on or p["mine"] or asked and zoom > 3.0:
+			named.append([p, c, on, id, px])
+	for n in named:
+		_name(v, n, taken)
+
+
+## The plate a name is written on.
+func _name(v: Rect2, n: Array, taken: Array[Rect2]) -> void:
+	var p: Dictionary = n[0]
+	var c: Vector2 = n[1]
+	var tone := Color("52e0cc")
+	if p["hidden"]:
+		tone = Color("b98cff")
+	elif p["what"] == "works":
+		tone = Color("ff6464")
+	elif p["gone"]:
+		tone = Color("8fa8a2")
+	if n[2]:
+		tone = UI.AMBER
+	elif p["ken"] == 1:
+		tone = Color(tone, 0.72)
+	var px: int = [10, 10, 11, 12, 13, 14][p["size"]]
+	var s := String(p["name"]).to_upper()
+	var w := UI.width(s, px, "head") + 12.0
+	var h := px + 7.0
+	var o: float = n[4] * 0.5 + 3.0
+	var plate := Rect2()
+	for d: Vector2 in [Vector2(o, -h * 0.5), Vector2(-w - o, -h * 0.5), Vector2(-w * 0.5, -h - o), Vector2(-w * 0.5, o), Vector2(o - 4, -h - 9), Vector2(-w - o + 4, -h - 9), Vector2(o - 4, 9), Vector2(-w - o + 4, 9)]:
+		var b := Rect2(c + d, Vector2(w, h))
+		if v.grow(-4).encloses(b) and not taken.any(func(t): return t.intersects(b)):
+			plate = b
+			break
+	if plate.size.x < 1.0:
+		return
+	taken.append(plate.grow(2.0))
+	draw_rect(plate.grow(2.5), Color(0, 0.05, 0.05, 0.85))
+	UI.frame(self, plate.grow(2.5), Color(tone, 0.75), 1.0)
+	draw_rect(plate, Color(tone, 0.92 if p["size"] > 2 or n[2] else 0.72))
+	draw_string(UI.font("head"), Vector2(plate.position.x + 6, plate.position.y + px + 2), s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("00201c"))
+	hot(n[3], plate, _choose.bind(p, "place"))
+
+
+# ------------------------------------------------------------- oneself, and one's pins
+
+func _marks(v: Rect2, to: Callable) -> void:
+	for p in pins:
+		var c: Vector2 = to.call(p["at"].x, p["at"].y)
+		if v.grow(-10).has_point(c):
+			var id := "pin%d" % p["id"]
+			UI.icon(self, c + Vector2(0, -9), "pin", 23.0, Color(0, 0.04, 0.04, 0.9))
+			UI.icon(self, c + Vector2(0, -9), "pin", 18.0, UI.AMBER if warm(id) < 0.4 else UI.ICE)
+			hot(id, Rect2(c - Vector2(9, 20), Vector2(18, 22)), _unpin.bind(p["at"]), "%s: press to take it out" % p["name"], _unpin.bind(p["at"]))
+	if not going.is_empty():
+		return
+	var me := _me()
 	var c: Vector2 = to.call(me.x, me.z)
-	if not pick.is_empty():
-		var q: Vector2 = to.call(pick["at"].x, pick["at"].z)
-		var n := int(c.distance_to(q) / 12.0)
-		for i in n:
-			var p := c.lerp(q, (i + fmod(age * 1.4, 1.0)) / maxf(n, 1.0))
-			if v.grow(-6).has_point(p):
-				draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), UI.AMBER)
-	for m in game.marks():
-		var p: Vector2 = to.call(m["at"].x, m["at"].z)
-		if v.grow(-12).has_point(p):
-			draw_rect(Rect2(p - Vector2(12, 12), Vector2(24, 24)), Color(0, 0.05, 0.05, 0.85))
-			UI.frame(self, Rect2(p - Vector2(12, 12), Vector2(24, 24)), m.get("tone", UI.GLOW))
-			UI.icon(self, p, m["icon"], 16, m.get("tone", UI.GLOW))
 	if v.grow(-10).has_point(c):
-		var d := Vector2(-sin(game.player.yaw), -cos(game.player.yaw))
-		var n := Vector2(-d.y, d.x)
-		var ping := fmod(age * 0.7, 1.0)
+		_arrow(c, game.player.yaw, 1.0)
 		if v.grow(-34).has_point(c):
+			var ping := fmod(age * 0.7, 1.0)
 			draw_arc(c, 8.0 + ping * 24.0, 0, TAU, 32, Color(UI.ROSE, 0.7 * (1.0 - ping)), 1.6, true)
-		draw_colored_polygon([c + d * 17, c - d * 11 + n * 11, c - d * 5, c - d * 11 - n * 11], Color("200410"))
-		draw_colored_polygon([c + d * 13, c - d * 7.5 + n * 7.5, c - d * 3, c - d * 7.5 - n * 7.5], UI.ROSE)
+		if zoom > 2.0:
+			UI.over(self, c + Vector2(0, 30), "you are here", 12, UI.ROSE, "label", 1)
+	else:
+		# which way one is, if one has pushed oneself off the glass
+		var d := (c - v.get_center())
+		var g := v.grow(-26)
+		var k := minf(g.size.x * 0.5 / maxf(absf(d.x), 0.01), g.size.y * 0.5 / maxf(absf(d.y), 0.01))
+		var e := v.get_center() + d * k
+		UI.icon(self, e, "ringback", 24.0, Color(0, 0.05, 0.05, 0.85))
+		_arrow(e, atan2(-d.x, -d.y), 0.7)
+		hot("lost", Rect2(e - Vector2(13, 13), Vector2(26, 26)), _home, "You are this way")
 
 
-## A scale round the glass, and the keys that belong to it.
-func _edge(v: Rect2) -> void:
-	UI.frame(self, v, Color(UI.EDGE, 1.0), 1.5)
-	var metres := v.size.y / (v.size.y * zoom) * WORLD
+func _arrow(c: Vector2, yaw: float, k: float) -> void:
+	var d := Vector2(-sin(yaw), -cos(yaw)) * k
+	var n := Vector2(-d.y, d.x)
+	draw_colored_polygon([c + d * 17, c - d * 11 + n * 11, c - d * 5, c - d * 11 - n * 11], Color("200410"))
+	draw_colored_polygon([c + d * 13, c - d * 7.5 + n * 7.5, c - d * 3, c - d * 7.5 - n * 7.5], UI.ROSE)
+
+
+func _at(p: Vector2) -> Vector2:
+	return (mid + (p - _v.get_center()) / (_v.size.y * zoom)) * WORLD
+
+
+func _pin_here() -> void:
+	if going.is_empty():
+		_pin(_at(mouse))
+
+
+func _unpin(at: Vector2) -> void:
+	world.map_pin(at, 5.0)
+	game.sound("pop", 0.5)
+	_look()
+
+
+func _pin(at: Vector2) -> void:
+	var on: bool = world.map_pin(at, 16.0 * WORLD / (_v.size.y * zoom))
+	game.sound("tick" if on else "pop", 0.5)
+	_look()
+
+
+# ------------------------------------------------------------- the left: addresses and the key
+
+static var _left_h := 200.0
+static var _told_h := 0.0
+
+
+func _head(id: String, r: Rect2, title: String, icon: String) -> bool:
+	var open: bool = not shut.get(id, false)
+	draw_rect(r, Color("52e0cc") if warm(id) < 0.4 else Color("8ff2e4"))
+	UI.icon(self, r.position + Vector2(17, r.size.y * 0.5), icon, 16.0, Color("00201c"))
+	draw_string(UI.font("head"), r.position + Vector2(34, 17), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("00201c"))
+	UI.icon(self, Vector2(r.end.x - 15, r.get_center().y), "up" if open else "down", 11.0, Color("00201c"))
+	hot(id, r, func(): shut[id] = open, "Fold it up" if open else "Unfold it")
+	return open
+
+
+func _left(v: Rect2) -> void:
+	var x := v.position.x + 8.0
+	var y := v.position.y + 8.0
+	var top := y
+	var room := v.size.y - 16.0
+	# the key first says how much room it wants; the addresses have the rest
+	var key_h := 25.0 + (0.0 if shut.get("key", false) else _key_h())
+	# ---- addresses
+	var n := books.size()
+	var fit := clampi(int((room - key_h - 25.0 - 14.0) / 23.0), 2, 8)
+	var h := 0.0
+	if not shut.get("books", false):
+		h = minf(n, fit) * 23.0 + 8.0 if n > 0 else 62.0
+	var r := Rect2(x, y, SIDE, 25.0 + h)
+	_glass(r, "booksheet")
+	if _head("books", Rect2(x, y, SIDE, 25), "BOOKMARKS", "ribbon"):
+		if n == 0:
+			UI.icon(self, Vector2(x + 20, y + 50), "ribbon", 18.0, UI.DIM)
+			para(Vector2(x + 38, y + 28), "No addresses yet. Choose a place on the map and press Bookmark under its name.", SIDE - 46.0, 13, UI.TEXT)
+		else:
+			rows("books", Rect2(x + 4, y + 29, SIDE - 8, minf(n, fit) * 23.0), n, 23.0, func(i: int, b: Rect2): _address(i, b))
+	y = r.end.y + 7.0
+	# ---- the key
+	r = Rect2(x, y, SIDE, minf(key_h, v.end.y - 8.0 - y))
+	_glass(r, "keysheet")
+	if _head("key", Rect2(x, y, SIDE, 25), "MAP KEY", "map"):
+		_key(Rect2(x, y + 25, SIDE, r.size.y - 25))
+	_left_h = r.end.y - top + 10.0
+
+
+func _glass(r: Rect2, id: String) -> void:
+	draw_rect(r.grow(3.0), Color(0, 0.05, 0.05, 0.90))
+	UI.frame(self, r.grow(3.0), Color("52e0cc", 0.8), 1.0)
+	hot(id, r.grow(3.0), Callable())
+
+
+func _address(i: int, b: Rect2) -> void:
+	var a: Dictionary = books[i]
+	var id := "book%d" % i
+	var on := warm(id) > 0.3
+	if on:
+		draw_rect(b, UI.CARD)
+	var p := _by_id(a["place"])
+	if not p.is_empty():
+		_sign(p, Vector2(b.position.x + 13, b.get_center().y), 19.0)
+	else:
+		UI.icon(self, Vector2(b.position.x + 13, b.get_center().y), "pin", 14.0, UI.AMBER)
+	var far := Vector2(a["at"]).distance_to(Vector2(_me().x, _me().z)) / 1000.0
+	UI.text(self, Vector2(b.position.x + 27, b.get_center().y + 5), a["name"], 14, UI.GLOW if on else UI.TEXT, "text", 0, b.size.x - 92)
+	UI.text(self, Vector2(b.end.x - 24, b.get_center().y + 5), "%.1f km" % far, 12, UI.DIM, "label", 2)
+	hot(id, b, _open_at.bind(a), "Go there on the map")
+	var k := Rect2(b.end.x - 19, b.position.y + 3, 16, 17)
+	UI.icon(self, k.get_center(), "cross", 10.0, UI.RED if warm(id + "x") > 0.3 else UI.DIM)
+	hot(id + "x", k, func(): world.map_book(a["place"], a["at"], a["name"]); _look(), "Strike it out")
+
+
+func _open_at(a: Dictionary) -> void:
+	_go(a["at"])
+	want = maxf(want, 5.0)
+	hold_at = Vector2.ZERO
+	var p := _by_id(a["place"])
+	if not p.is_empty():
+		_choose(p, "place")
+		return
+	for f in finds:
+		if f["name"] == a["name"] and Vector2(f["at"].x, f["at"].z).distance_to(a["at"]) < 24.0:
+			_choose(f, "find")
+
+
+func _by_id(id: int) -> Dictionary:
+	for p in places:
+		if p["id"] == id:
+			return p
+	return {}
+
+
+## What the page of the key that is open has to say: [kind, word, pictogram, colour, how many].
+func _entries() -> Array:
+	var v := []
+	match PAGES[page][0]:
+		"towns":
+			var n := {}
+			for p in places:
+				n[p["sort"]] = n.get(p["sort"], 0) + 1
+			for i in sorts.size():
+				v.append([i, sentence(sorts[i]), "", UI.GLOW, n.get(i, 0)])
+		"places":
+			for k in PLACES:
+				v.append([k, PLACES[k][0], PLACES[k][1], PLACES[k][2], finds.reduce(func(a, f): return a + int(f["kind"] == k), 0)])
+		"routes":
+			for k in ROUTES:
+				var n: int = {"trade": lines.get("trade", PackedVector2Array()).size() / 2, "trail": lines.get("trail", PackedVector2Array()).size()}.get(k, lines.get(k, 0))
+				v.append([k, ROUTES[k][0], ROUTES[k][1], ROUTES[k][2], n])
+		"life":
+			for k in LIFE:
+				v.append([k, LIFE[k][0], LIFE[k][1], LIFE[k][2], life.reduce(func(a, f): return a + int(f["kind"] == k), 0)])
+		"realms":
+			for i in realms.size():
+				v.append([i, realms[i]["name"].trim_prefix("the ").capitalize(), "crest%d" % i, realms[i]["tone"], places.reduce(func(a, p): return a + int(p["culture"] == i), 0)])
+	return v
+
+
+const HELP := {
+	"towns": "Only the settlements you have been to, seen or been told of are on your map. The ring says how large one is, and its colour whose it is (Realms).",
+	"places": "What you have stood in front of, and what others have told you is there. Ask explorers what they have seen.",
+	"routes": "Paths are worn by those who walk them. Where enough have gone, somebody lays a road.",
+	"life": "Who is abroad, from the places you know of. Point at anybody to hear where they are going.",
+	"realms": "Each people has a colour and a sign. Choose some to see only what is theirs.",
+}
+
+
+func _key_h() -> float:
+	var p: String = PAGES[page][0]
+	var n := ceili(_entries().size() / 2.0) * 23.0
+	var h := 46.0 + 8.0 + n
+	if p == "towns":
+		h += 24.0 + MARKS.size() * 22.0 + 22.0
+	return h + (UI.flow(HELP[p], 12, SIDE - 20.0).size() + 2) * 14.5 + 16.0
+
+
+func _key(r: Rect2) -> void:
+	# the tabs
+	var each := r.size.x / PAGES.size()
+	for i in PAGES.size():
+		var b := Rect2(r.position.x + i * each, r.position.y, each, 44)
+		var id := "page%d" % i
+		var on := i == page
+		draw_rect(b, UI.CARD if on else Color(0, 0.03, 0.03, 0.6))
+		if on:
+			UI.hair(self, Rect2(b.position, Vector2(b.size.x, 2)), UI.GLOW)
+		UI.hair(self, Rect2(b.end.x - 1, b.position.y + 4, 1, 36), Color(UI.EDGE, 0.5))
+		var tone := UI.GLOW if on else (UI.ICE if warm(id) > 0.4 else UI.DIM)
+		UI.icon(self, b.position + Vector2(each * 0.5, 16), PAGES[i][2], 18.0, tone)
+		UI.text(self, b.position + Vector2(each * 0.5, 38), PAGES[i][1].to_upper(), 11, tone, "label", 1)
+		if not only[PAGES[i][0]].is_empty() or i == 0 and not only["marks"].is_empty():
+			UI.icon(self, b.position + Vector2(each - 8, 9), "party", 8.0, UI.AMBER)
+		hot(id, b, func(): page = i)
+	var p: String = PAGES[page][0]
+	var y := r.position.y + 50.0
+	var v := _entries()
+	var half := (r.size.x - 10.0) * 0.5
+	for i in v.size():
+		_entry(p, v[i], Rect2(r.position.x + 5.0 + (i % 2) * half, y + (i / 2) * 23.0, half, 22.0))
+	y += ceili(v.size() / 2.0) * 23.0 + 5.0
+	if p == "towns":
+		UI.text(self, Vector2(r.position.x + 10, y + 13), "MARKS ON A SETTLEMENT", 11, UI.GLOW, "head")
+		UI.hair(self, Rect2(r.position.x + 8, y + 18, r.size.x - 16, 1), UI.EDGE)
+		y += 21.0
+		for m in MARKS:
+			var n: int = places.reduce(func(a, q): return a + int(q["ken"] == 3 if m[0] == "been" else q[m[0]]), 0)
+			_entry("marks", [m[0], m[1], m[2], m[3], n], Rect2(r.position.x + 5.0, y, r.size.x - 10.0, 21.0))
+			y += 22.0
+		var chosen := Rect2(r.position.x + 5.0, y, r.size.x - 10.0, 21.0)
+		UI.icon(self, Vector2(chosen.position.x + 13, chosen.get_center().y), "target", 16.0, UI.AMBER)
+		UI.text(self, Vector2(chosen.position.x + 27, chosen.get_center().y + 5), "Chosen to travel to", 13, UI.TEXT if pick.get("of", "") == "place" else UI.DIM)
+		y += 24.0
+	for l in UI.flow(HELP[p], 12, r.size.x - 20.0) + PackedStringArray(["Click to show only that kind (more clicks add", "more), double-click: that kind alone."]):
+		UI.text(self, Vector2(r.position.x + 10, y + 11), l, 12, UI.DIM)
+		y += 14.5
+
+
+func _entry(p: String, e: Array, b: Rect2) -> void:
+	var id := "key:%s:%s" % [p, e[0]]
+	var on: bool = only[p].has(e[0])
+	var hover := warm(id) > 0.3
+	var there: bool = e[4] > 0
+	var a := 1.0 if there or on else 0.42
+	if on or hover:
+		draw_rect(b, UI.CARD_HIGH if on else UI.CARD)
+	if on:
+		UI.hair(self, Rect2(b.position, Vector2(2, b.size.y)), UI.AMBER)
+	var c := Vector2(b.position.x + 13, b.get_center().y)
+	if p == "towns":
+		var z: int = [5, 4, 3, 2, 1, 2, 2, 2, 2, 2, 2, 0, 2, 3][e[0]]
+		_sign({"sort": e[0], "size": z, "culture": 9 if e[0] == 13 else 7, "ken": 2, "gone": e[0] == 12}, c, 21.0, a)
+	else:
+		UI.icon(self, c, e[2], 16.0, Color(e[3], a))
+	var box := Rect2(b.end.x - 27, b.position.y + 3, 23, b.size.y - 6)
+	var fs := 13
+	while UI.width(e[1], fs) > b.size.x - 57 and fs > 10:
+		fs -= 1
+	UI.text(self, Vector2(b.position.x + 27, b.get_center().y + 5), e[1], fs, Color(UI.GLOW if on or hover else UI.TEXT, a), "text", 0, b.size.x - 57)
+	draw_rect(box, Color(0, 0.03, 0.03, 0.8))
+	UI.frame(self, box, Color(UI.EDGE, a), 1.0)
+	UI.text(self, Vector2(box.get_center().x, box.get_center().y + 4), str(e[4]) if e[4] < 10000 else "%dk" % (e[4] / 1000), 11, Color(UI.GLOW, a), "label", 1)
+	hot(id, b, _ask.bind(p, e[0]))
+
+
+# ------------------------------------------------------------- the lower edge
+
+## How long is that? Right at any distance.
+func _scale(v: Rect2) -> void:
+	var metre := v.size.y * zoom / WORLD
 	var each := 8000.0
-	for s in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 4000.0]:
-		if metres / s < 9.0:
+	for s in [5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0]:
+		if s * metre > 62.0:
 			each = s
 			break
-	var px := each / WORLD * v.size.y * zoom
-	var x := fposmod(-(mid.x * WORLD / each) * px + v.size.x * 0.5, px)
-	while x < v.size.x:
-		UI.hair(self, Rect2(v.position.x + x, v.position.y, 1, 7), UI.GLOW)
-		UI.hair(self, Rect2(v.position.x + x, v.end.y - 7, 1, 7), UI.GLOW)
-		x += px
-	var y := fposmod(-(mid.y * WORLD / each) * px + v.size.y * 0.5, px)
-	while y < v.size.y:
-		UI.hair(self, Rect2(v.position.x, v.position.y + y, 7, 1), UI.GLOW)
-		UI.hair(self, Rect2(v.end.x - 7, v.position.y + y, 7, 1), UI.GLOW)
-		y += px
-	# how long that is
-	var b := Rect2(v.end.x - px - 22, v.position.y + 16, px, 6)
-	draw_rect(b.grow_individual(8, 6, 8, 22), Color(0, 0.05, 0.05, 0.72))
-	draw_polyline([b.position, Vector2(b.position.x, b.end.y), b.end, Vector2(b.end.x, b.position.y)], UI.GLOW, 1.5)
-	UI.text(self, Vector2(b.get_center().x, b.end.y + 15), "%d m" % int(each) if each < 1000.0 else "%d km" % int(each / 1000.0), 13, UI.GLOW, "label", 1)
-	var k := Rect2(v.end.x - 176, v.end.y - 42, 164, 32)
-	button("centre", k, "WHERE I AM", func(): _home(); zoom = maxf(zoom, 6.0), {"icon": "target", "size": 14})
-	button("in", Rect2(k.position.x - 84, k.position.y, 36, 32), "", _zoom.bind(1.5), {"icon": "plus", "tip": "Closer"})
-	button("out", Rect2(k.position.x - 44, k.position.y, 36, 32), "", _zoom.bind(1.0 / 1.5), {"icon": "minus", "tip": "Further off"})
+	var px := each * metre
+	var b := Rect2(v.get_center().x - px, v.end.y - 24.0, px * 2.0, 5.0)
+	draw_rect(b.grow_individual(22, 20, 34, 9), Color(0, 0.05, 0.05, 0.80))
+	draw_polyline([b.position + Vector2(0, -2), b.position + Vector2(0, 5), b.end, Vector2(b.end.x, b.position.y - 2)], UI.GLOW, 1.4)
+	UI.hair(self, Rect2(b.get_center().x - 0.7, b.position.y - 2, 1.4, 7), UI.GLOW)
+	for i in 3:
+		var m := each * i
+		UI.text(self, Vector2(b.position.x + px * i, b.position.y - 6), "0" if i == 0 else ("%d m" % int(m) if m < 1000.0 else ("%.1f km" % (m / 1000.0)).replace(".0 ", " ")), 12, UI.GLOW, "label", 1)
 
 
-## Where the small print goes.
-static func _small(v: Rect2) -> Rect2:
-	return Rect2(v.position.x + 12, v.end.y - 128, 212, 116)
+func _keys(v: Rect2) -> void:
+	var x := v.end.x - 25.0
+	var y := v.end.y - 206.0
+	for k: Array in [["in", "zoomin", _zoom.bind(1.6), "Closer (+)"], ["out", "zoomout", _zoom.bind(1.0 / 1.6), "Further off (-)"], ["centre", "target", _home, "Where you are (C)"], ["all", "globe", _everything, "The whole world (X)"]]:
+		knob(k[0], Vector2(x, y), 17.0, k[1], k[2], false, k[3])
+		y += 39.0
+	var on: bool = Prefs.v["minimap"]
+	button("mini", Rect2(v.end.x - 142, v.end.y - 40, 134, 32), "MINIMAP", func(): Prefs.v["minimap"] = not on; Prefs.save(); Prefs.changed.emit(), {"icon": "check" if on else "radar", "on": on, "size": 14, "tip": "The small map in the corner, while one walks (%s)" % Prefs.hint("minimap")})
 
 
-## What the signs mean.
-func _legend(v: Rect2) -> void:
-	var b := _small(v)
-	draw_rect(b.grow(3.0), Color(0, 0.05, 0.05, 0.86))
-	UI.frame(self, b.grow(3.0), Color("52e0cc"), 1.0)
-	draw_rect(Rect2(b.position, Vector2(b.size.x, 19)), Color("52e0cc"))
-	draw_string(UI.font("head"), b.position + Vector2(7, 14), "SURVEY CHART", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("00201c"))
-	UI.icon(self, b.position + Vector2(b.size.x - 13, 9.5), "globe", 14, Color("00201c"))
-	var n := 0
-	for k in [["town or city", "box", Color("52e0cc")], ["ruin", "skull", Color("52e0cc")], ["Works", "hook", UI.RED], ["road", "road", UI.AMBER], ["water", "road", Color("58c4e8")], ["you", "play", UI.ROSE]]:
-		var p := b.position + Vector2(8 + (n % 2) * 104, 36 + (n / 2) * 25)
-		match k[1]:
-			"box": UI.frame(self, Rect2(p + Vector2(1, -5), Vector2(11, 11)), k[2], 1.5)
-			"road": draw_rect(Rect2(p + Vector2(0, -0.5), Vector2(14, 2)), k[2])
-			_: UI.icon(self, p + Vector2(7, 0), k[1], 13, k[2])
-		UI.text(self, p + Vector2(20, 5), k[0], 14, UI.TEXT)
-		n += 1
+## What is going on in the world, and what one can do with one's hands.
+func _foot(r: Rect2) -> void:
+	var y := r.get_center().y + 5.0
+	var x := r.position.x + 4.0
+	var out := _life_of("party")
+	var towns: int = places.reduce(func(a, p): return a + int(p["what"] != "works" and not p["gone"]), 0)
+	var been: int = places.reduce(func(a, p): return a + int(p["ken"] == 3), 0)
+	var works: int = places.reduce(func(a, p): return a + int(p["what"] == "works"), 0)
+	var w: String = lines.get("sky", "")
+	for s: Array in [["party", "%d parties of explorers away from home" % out], ["at_village", "%d places on your map, %d visited" % [towns, been]], ["at_works", "%d works of the Husbandry known" % works if works != 1 else "one works of the Husbandry known"], ["cloud", w]]:
+		if s[1] == "":
+			continue
+		UI.icon(self, Vector2(x + 7, y - 5), s[0], 13.0, UI.GLOW)
+		UI.text(self, Vector2(x + 19, y), s[1], 13, UI.TEXT)
+		x += 19.0 + UI.width(s[1], 13) + 18.0
+	var t := "Drag to pan · wheel to zoom · double-click to centre on you · right-click: set a marker · click a town you have visited to travel there"
+	if x + UI.width(t, 12) > r.end.x:
+		t = "Drag · wheel · double-click: you · right-click: marker · click a town to travel"
+	if x + UI.width(t, 12) < r.end.x:
+		UI.text(self, Vector2(r.end.x - 4, y), t, 12, UI.DIM, "text", 2)
 
 
-## What is known of the place that was pointed at.
-func _told(s: Rect2, me: Vector3) -> void:
-	if pick.is_empty():
-		UI.prompt(self, Rect2(s.position, Vector2(s.size.x, 40)), "No place selected")
-		var y := s.position.y + 56.0
-		for t in [["Drag", "to move about"], ["Wheel", "to look closer; close enough, and houses can be told apart"], ["Press a place", "to hear what is known of it"]]:
-			UI.text(self, Vector2(s.position.x + 2, y + 14), t[0], 15, UI.GLOW, "label")
-			y += 18.0 + para(Vector2(s.position.x + 2, y + 16), t[1], s.size.x - 4, 15, UI.DIM) + 8.0
+# ------------------------------------------------------------- what has been pointed at
+
+func _choose(p: Dictionary, of: String) -> void:
+	if p.is_empty():
 		return
-	var c := Rect2(s.position, Vector2(s.size.x, 126))
-	UI.card(self, c)
-	UI.beacon(self, c.position + Vector2(48, 62), "crest%d" % clampi(pick["culture"], 0, 9), 76, UI.GLOW if not pick["gone"] else UI.DIM, 0.5)
-	var x := c.position.x + 98
-	UI.lit(self, Vector2(x, c.position.y + 34), pick["name"], 22, UI.GLOW, "label", 0, c.end.x - x - 8)
-	var what := String(pick["kind"]).to_lower() if pick["purpose"] == "" else String(pick["purpose"])
-	UI.text(self, Vector2(x, c.position.y + 57), "%s of %s" % [what.capitalize(), pick["people_name"]], 15, UI.TEXT, "text", 0, c.end.x - x - 8)
-	UI.text(self, Vector2(x, c.position.y + 77), "Founded in the year %d" % pick["founded"], 15, UI.TEXT, "text", 0, c.end.x - x - 8)
-	UI.text(self, Vector2(x, c.position.y + 97), "Nobody lives here" if pick["gone"] else "%d people" % pick["folk"], 15, UI.TEXT, "text", 0, c.end.x - x - 8)
-	var d := (Vector2(pick["at"].x, pick["at"].z) - Vector2(me.x, me.z)).length()
-	UI.text(self, Vector2(x, c.position.y + 117), "%.1f km away" % (d / 1000.0), 15, UI.AMBER, "label")
-	var y := c.end.y + 10.0
+	pick = p
+	pick["of"] = of
+	story = {}
+	quote = {}
+	if of == "place":
+		quote = world.travel_quote(p["id"])
+		if p["ken"] >= 1:
+			story = world.place_story(p["id"])
+
+
+func _bookmark() -> void:
+	var on: bool = world.map_book(pick["id"] if pick["of"] == "place" else -1, Vector2(pick["at"].x, pick["at"].z), pick["name"])
+	game.sound("open" if on else "close", 0.5)
+	_look()
+
+
+func _booked() -> bool:
+	return books.any(func(b): return b["place"] == pick["id"] if pick["of"] == "place" else b["place"] < 0 and Vector2(b["at"]).distance_to(Vector2(pick["at"].x, pick["at"].z)) < 24.0)
+
+
+func _told(v: Rect2) -> void:
+	var w := 296.0
+	var at := Vector2(v.end.x - w - 8.0, v.position.y + 8.0)
+	var h := minf(v.size.y - 240.0, 560.0) if pick["of"] == "place" else 168.0
+	var r := Rect2(at, Vector2(w, h))
+	_glass(r, "toldsheet")
+	_told_h = h
+	var town: bool = pick["of"] == "place"
+	var c := Rect2(at, Vector2(w, 82.0))
+	draw_rect(c, UI.CARD_LOW)
+	var x := at.x + 74.0
+	var far := Vector2(pick["at"].x, pick["at"].z).distance_to(Vector2(_me().x, _me().z)) / 1000.0
+	if town:
+		_sign(pick, at + Vector2(38, 41), 46.0)
+		UI.lit(self, Vector2(x, at.y + 27), pick["name"], 19, UI.GLOW, "label", 0, w - 100)
+		UI.text(self, Vector2(x, at.y + 46), "%s of %s" % [sentence(pick["what"]), pick["people_name"]], 14, UI.TEXT, "text", 0, w - 80)
+		var folk := "Nobody lives here" if pick["gone"] or pick["folk"] == 0 else "%d people" % pick["folk"]
+		UI.text(self, Vector2(x, at.y + 63), "%s, %.1f km away" % [folk, far], 13, UI.AMBER, "text", 0, w - 80)
+		UI.icon(self, Vector2(r.end.x - 18, at.y + 66), "crest%d" % clampi(pick["culture"], 0, 9), 22.0, pick["tone"])
+		UI.text(self, Vector2(x, at.y + 78), ["", "You have only been told of it", "You have seen it from a way off", "You have been there"][pick["ken"]], 12, UI.DIM)
+	else:
+		var d: Array = PLACES.get(pick["kind"], LIFE.get(pick["kind"], ["", "pin", UI.GLOW]))
+		UI.beacon(self, at + Vector2(38, 41), d[1], 38.0, pick.get("tone", d[2]), 0.5)
+		var v2 := UI.flow(pick["name"], 17, w - 104.0, "label")
+		for i in mini(v2.size(), 2):
+			UI.lit(self, Vector2(x, at.y + 25 + i * 20), v2[i], 17, UI.GLOW, "label")
+		UI.text(self, Vector2(x, at.y + 72), "%s, %.1f km away" % [d[0], far], 13, UI.AMBER, "text", 0, w - 80)
+	shut_key("unpick", Rect2(r.position + Vector2(8, -2), Vector2(w - 1, 40)), func(): pick = {}, "Put it away")
+	var y := c.end.y + 7.0
+	var half := (w - 21.0) * 0.5
+	var on := _booked()
+	button("bookmark", Rect2(at.x + 7, y, half, 30), "BOOKMARKED" if on else "BOOKMARK", _bookmark, {"icon": "ribbon", "size": 13, "on": on, "tip": "Strike it out of the book" if on else "Write it into the book, on the left"})
+	button("pinit", Rect2(at.x + 14 + half, y, half, 30), "MARKER", func(): _pin(Vector2(pick["at"].x, pick["at"].z)), {"icon": "pin", "size": 13, "tone": "metal", "tip": "Put a pin in, or take it out. It shows on the compass."})
+	y += 37.0
+	if not town:
+		para(Vector2(at.x + 9, y), pick["note"], w - 18.0, 14, UI.TEXT, 3)
+		return
+	y = _way(at.x + 7, y, w - 14.0)
+	_story(Rect2(at.x + 9, y, w - 18, r.end.y - y - 8))
+
+
+## Going there: how far, how long, how, and why not.
+func _way(x: float, y: float, w: float) -> float:
+	if quote.is_empty():
+		return y
+	var why: String = quote["why"]
+	var ok := why == ""
+	var hours := func(h: float) -> String: return "%d min" % int(h * 60.0) if h < 1.0 else ("%.0f h" % h if h < 48.0 else "%.1f days" % (h / 24.0))
+	UI.hair(self, Rect2(x, y, w, 1), UI.EDGE)
+	UI.text(self, Vector2(x + 2, y + 17), "%.1f km by road" % (quote["far"] / 1000.0) if quote["line"].size() > 2 else "%.1f km across country" % (quote["far"] / 1000.0), 13, UI.DIM)
+	y += 23.0
+	button("walk", Rect2(x, y, w, 36), ("TRAVEL THERE, RIDING: " if quote["wheels"] else "TRAVEL THERE ON FOOT: ") + hours.call(quote["foot"]).to_upper(), _set_off.bind(false), {"icon": "boots", "size": 14, "off": not ok, "tip": why if not ok else "The world goes on in the meantime. Whoever is with you comes too."})
+	y += 40.0
+	var no: String = quote["no_coach"]
+	var coach: bool = ok and quote["coach"] > 0.0 and no == ""
+	button("ride", Rect2(x, y, w, 32), "BY COACH: %s, %d COINS" % [hours.call(quote["coach"]).to_upper(), int(quote["fare"])] if quote["coach"] > 0.0 else "BY COACH", _set_off.bind(true), {"icon": "cart", "size": 13, "tone": "amber", "off": not coach, "tip": why if not ok else (no if no != "" else "Paid when one gets in.")})
+	y += 37.0
+	if not ok:
+		y += para(Vector2(x + 2, y - 4), why, w - 4.0, 14, UI.ROSE, 3) + 4.0
+	return y + 3.0
+
+
+func _story(s: Rect2) -> void:
+	var y := s.position.y
+	UI.text(self, Vector2(s.position.x, y + 13), "Founded in the year %d" % pick["founded"], 13, UI.DIM)
+	y += 18.0
 	if ["news", "said", "folk", "past"].all(func(k): return story.get(k, PackedStringArray()).is_empty()):
-		para(Vector2(s.position.x + 2, y), "Nobody has written anything down about it.", s.size.x - 4, 15, UI.DIM)
+		para(Vector2(s.position.x, y), "Nobody has written anything down about it.", s.size.x, 14, UI.DIM)
 	for part in [["Lately", "news", UI.TEXT], ["They say", "said", UI.AMBER], ["The people", "folk", UI.TEXT], ["What is remembered", "past", UI.DIM]]:
 		var v: PackedStringArray = story.get(part[1], PackedStringArray())
-		if v.is_empty() or y > s.end.y - 66.0:
+		# (what is new in a place one has only been told of has not reached one)
+		if v.is_empty() or y > s.end.y - 50.0 or part[1] == "news" and pick["ken"] < 2:
 			continue
 		y += UI.heading(self, Vector2(s.position.x, y), part[0], s.size.x) - 3.0
 		for e in v:
-			var n := UI.flow(e, 15, s.size.x - 12.0).size()
-			if y + n * 20.7 > s.end.y:
+			var n := UI.flow(e, 14, s.size.x - 12.0).size()
+			if y + n * 19.3 > s.end.y:
 				break
-			draw_rect(Rect2(s.position.x, y + 9, 3, 3), part[2])
-			y += para(Vector2(s.position.x + 10, y - 2), e, s.size.x - 12.0, 15, part[2]) + 3.0
-		y += 7.0
+			draw_rect(Rect2(s.position.x, y + 8, 3, 3), part[2])
+			y += para(Vector2(s.position.x + 10, y - 2), e, s.size.x - 12.0, 14, part[2]) + 2.0
+		y += 6.0
 
 
-func _choose(p: Dictionary) -> void:
-	pick = p
-	story = world.place_story(p["id"])
+# ------------------------------------------------------------- the road
+
+func _set_off(coach: bool) -> void:
+	var e: String = world.travel(pick["id"], coach)
+	if e != "":
+		game.hud.toast(e, "warn")
+		game.sound("click", 0.6)
+		quote = world.travel_quote(pick["id"])
+		return
+	going = {"name": pick["name"], "done": 0.0, "line": quote["line"], "where": quote["line"][0], "time": "", "notes": PackedStringArray(), "coach": coach, "left": 0.0, "hours": 1.0, "with": 0}
+	_arrive = -1.0
+	game.sound("door_shut" if coach else "soil_step", 0.7)
+	world.life(true)
+
+
+func _travel_on(dt: float) -> void:
+	if _arrive >= 0.0:
+		_arrive += dt
+		if _arrive < 90.0 and (_arrive < 0.8 or not world.player_ready()):
+			world.budget_ms = 30.0
+			return
+		world.budget_ms = 3.0
+		var at: Vector3 = world.settle(going["at"])
+		var d: Dictionary = world.travel_end(at)
+		var notes: PackedStringArray = d.get("notes", PackedStringArray())
+		going = {}
+		game.hud.toast("%s. %s" % [d.get("name", ""), sentence(", then ".join(notes)) + "." if not notes.is_empty() else "It is %s." % world.me().get("time", "")], "at_village")
+		game.sound("door_open", 0.6)
+		close()
+		return
+	var t: Dictionary = world.travelling()
+	if not t.get("on", false):
+		if not t.is_empty():
+			going = {}
+		return
+	for k in t:
+		going[k] = t[k]
+	# the map goes along
+	mid = mid.lerp(Vector2(t["where"]) / WORLD, 1.0 - exp(-dt * 5.0))
+	if t.has("at"):
+		# there. The ground has still to come.
+		_arrive = 0.0
+		world.player_at(t["at"])
+
+
+## The strip that is shown instead of everything else while one is on the way.
+func _road(v: Rect2) -> void:
+	var to := func(x: float, z: float) -> Vector2: return v.get_center() + (Vector2(x, z) / WORLD - mid) * v.size.y * zoom
+	_line(v.grow(-3), to, going["line"], UI.AMBER, 1.0)
+	var c: Vector2 = to.call(going["where"].x, going["where"].y)
+	if v.grow(-12).has_point(c):
+		UI.icon(self, c, "ringback", 34.0, Color(0, 0.05, 0.05, 0.9))
+		UI.icon(self, c, "ring2", 34.0, UI.AMBER)
+		UI.icon(self, c, "cart" if going["coach"] else "boots", 19.0, UI.GLOW)
+	var r := Rect2(v.get_center().x - 300, v.position.y + 14, 600, 92)
+	_glass(r, "roadsheet")
+	UI.lit(self, Vector2(r.position.x + 16, r.position.y + 26), "On the road to %s" % going["name"], 19, UI.GLOW, "label", 0, 380)
+	UI.text(self, Vector2(r.end.x - 16, r.position.y + 26), going["time"], 15, UI.AMBER, "label", 2)
+	UI.bar(self, Rect2(r.position + Vector2(16, 38), Vector2(r.size.x - 32, 16)), 1.0 if _arrive >= 0.0 else float(going["done"]), "green")
+	var n: PackedStringArray = going["notes"]
+	var s: String = "There it is." if _arrive >= 0.0 else (sentence(n[n.size() - 1]) + "." if not n.is_empty() else ("The horses know the way." if going["coach"] else "One foot, and then the other."))
+	if going["with"] > 0:
+		s += " %d with you." % going["with"]
+	UI.text(self, Vector2(r.position.x + 16, r.position.y + 76), s, 14, UI.TEXT, "text", 0, 440)
+	if _arrive < 0.0:
+		UI.text(self, Vector2(r.end.x - 16, r.position.y + 76), "%.0f hours to go" % ceilf(going["left"]), 14, UI.DIM, "text", 2)
+	if _arrive >= 0.0:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.0, 0.015, 0.02, clampf(_arrive * 1.6, 0.0, 1.0)))
+
+
+func close() -> void:
+	if going.is_empty():
+		super()

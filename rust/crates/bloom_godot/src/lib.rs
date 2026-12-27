@@ -1,6 +1,7 @@
 //! Godot binding for Rust & Bloom.
 mod art;
 mod ask;
+mod bearings;
 mod carts;
 mod cast;
 mod conv;

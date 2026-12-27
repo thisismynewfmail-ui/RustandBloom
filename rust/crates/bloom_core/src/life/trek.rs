@@ -652,6 +652,42 @@ impl Society {
         self.treks[k].to = to;
     }
 
+    /// The story does not begin with everybody at home. Some of them left on one of the last few days, and are on the
+    /// road this very morning, a good way along it.
+    pub(super) fn already_out(&mut self) {
+        let all: Vec<Id> = (PLAYER + 1..self.people.len() as Id).filter(|i| self.p(*i).alive() && self.p(*i).role == Role::Explorer).collect();
+        let now = self.clock.t;
+        for i in all {
+            if self.trek_ix(i).is_some() || self.set_out(i).is_none() {
+                continue;
+            }
+            let k = self.trek_ix(i).expect("they have just packed");
+            let gone = (self.treks[k].way.len() as f32 * self.rng.range(0.15, 0.85)) as usize;
+            let t = &mut self.treks[k];
+            let walked: Vec<(i32, i32)> = t.way.drain(..gone.max(1).min(t.way.len())).collect();
+            let Some(last) = walked.last().copied() else { continue };
+            let days = walked.len() as f32 * CELL / 1100.0;
+            t.food = (t.food - days).max(0.5);
+            t.nights = days as u8;
+            t.since = now - (days as f64 + 0.05) * DAY;
+            t.path.extend(&walked);
+            self.known.extend(walked);
+            let (from, next) = (self.footing(last), self.treks[k].way.first().copied().unwrap_or(last));
+            let to = self.footing(next);
+            let t = &mut self.treks[k];
+            if !t.way.is_empty() {
+                t.way.remove(0);
+            }
+            (t.leg, t.from, t.to) = (Leg::Walk, from, to);
+            let (began, until) = (now - 6.0, now + self.rng.range(8.0, 50.0) as f64);
+            let t = &mut self.treks[k];
+            (t.began, t.until) = (began, until);
+            for w in t.who.clone() {
+                self.p_mut(w).at = from;
+            }
+        }
+    }
+
     /// From where they stand: somewhere near that looks worth the walk.
     fn next_hill(&mut self, id: Id, from: (i32, i32), left: f32) -> Option<((i32, i32), Vec<f32>)> {
         let home = { let s = &self.land.history.places[self.p(id).town as usize]; (s.x >> 5, s.z >> 5) };

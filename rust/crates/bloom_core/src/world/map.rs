@@ -357,6 +357,11 @@ fn weathered(seed: u64, s: u32) -> Vec<f32> {
     h
 }
 
+/// How far a river has wandered from its course here.
+fn bank(s: u32, x: f32, z: f32) -> (f32, f32) {
+    (x + perlin2(s ^ 51, x * 0.034, z * 0.034) * 7.0 + perlin2(s ^ 53, x * 0.012, z * 0.012) * 9.0, z + perlin2(s ^ 52, x * 0.034, z * 0.034) * 7.0 + perlin2(s ^ 54, x * 0.012, z * 0.012) * 9.0)
+}
+
 impl Map {
     pub(super) fn empty(seed: u64) -> Map {
         let n = (MAP * MAP) as usize;
@@ -824,8 +829,7 @@ impl Map {
         }
         // rivers, with a wandering bank
         if !near.is_empty() {
-            let wx = x + perlin2(s ^ 51, x * 0.034, z * 0.034) * 7.0 + perlin2(s ^ 53, x * 0.012, z * 0.012) * 9.0;
-            let wz = z + perlin2(s ^ 52, x * 0.034, z * 0.034) * 7.0 + perlin2(s ^ 54, x * 0.012, z * 0.012) * 9.0;
+            let (wx, wz) = bank(s, x, z);
             // the lowest bed over this spot; failing that, the bank that lies nearest
             let (mut bed, mut shore) = (f32::MAX, (1.0f32, 0.0f32));
             for &k in near {
@@ -873,6 +877,15 @@ impl Map {
             water = SEA;
         }
         (h.clamp(4.0, TOP), water)
+    }
+    /// Where on the ground a point of the straight course of a river comes to lie.
+    pub fn on_river(&self, x: f32, z: f32) -> (f32, f32) {
+        let (mut a, mut b) = (x, z);
+        for _ in 0..5 {
+            let w = bank(self.seed as u32, a, b);
+            (a, b) = (a + (x - w.0), b + (z - w.1));
+        }
+        (a, b)
     }
     /// The level a fire stands at here, inside a mountain that has one.
     pub fn fire(&self, x: f32, z: f32) -> Option<f32> {

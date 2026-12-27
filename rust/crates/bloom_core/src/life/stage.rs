@@ -187,7 +187,7 @@ pub struct Stage {
     pub shades: Vec<Shade>,
     pub grid: FxHashMap<(i32, i32), Vec<u16>>,
     pub time: f32,
-    muster_t: f32,
+    pub(super) muster_t: f32,
     paths: i32,
     sol: Solid,
     pub most: usize,
@@ -202,6 +202,9 @@ pub struct Stage {
     pub chests: FxHashMap<(i32, i32, i32), item::Bag>,
     /// a piece of ground being looked at, before anybody breaks it
     pub looking: Option<Box<super::groundwork::Look>>,
+    /// the player is on the road, and the world goes by
+    pub trip: Option<Box<super::bearings::Trip>>,
+    about_t: f32,
     /// what has been put up at each camp near here, and in which column it stands
     pub pitched: FxHashMap<u32, Vec<(u32, (i32, i32))>>,
     pub(super) camp_t: f32,
@@ -351,6 +354,8 @@ impl Stage {
             things: vec![],
             chests: FxHashMap::default(),
             looking: None,
+            trip: None,
+            about_t: 0.0,
             pitched: Default::default(),
             camp_t: 0.0,
             behind: Default::default(),
@@ -411,6 +416,10 @@ impl Stage {
             self.glance();
             return;
         }
+        if self.trip.is_some() {
+            self.travel_on();
+            return;
+        }
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
@@ -452,6 +461,11 @@ impl Stage {
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
+        self.about_t -= dt;
+        if self.about_t <= 0.0 {
+            self.about_t = 1.0;
+            self.get_bearings();
+        }
         self.doors_t -= dt;
         if self.doors_t <= 0.0 {
             self.doors_t = 5.0;

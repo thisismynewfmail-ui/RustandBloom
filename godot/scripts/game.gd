@@ -103,6 +103,9 @@ func leave() -> void:
 func keep(wait := false) -> void:
 	if not playing or folder == "" or (args.has("shot") and not args.has("trip")):
 		return
+	if world.travelling().get("on", false):
+		# nobody is anywhere just now: when they get there
+		return
 	while world.saving() == "busy":
 		await get_tree().process_frame
 	var dir := ProjectSettings.globalize_path("%s/%s" % [Worlds.ROOT, folder])
@@ -439,6 +442,9 @@ func _input(e: InputEvent) -> void:
 		player.chase()
 	elif e.is_action("photo"):
 		_photo()
+	elif e.is_action("minimap"):
+		Prefs.v["minimap"] = not Prefs.v["minimap"]
+		Prefs.save()
 	else:
 		for k in KEYS:
 			if e.is_action(k):
@@ -523,6 +529,9 @@ func outcome(d: Dictionary) -> void:
 	elif d.has("sleep"):
 		open("sleep")
 	elif d.has("map"):
+		var n: int = world.map_unfold()
+		if n > 0:
+			hud.toast("You compare your map with the one on somebody's wall. %s now." % ("One more place is on it" if n == 1 else "%d more places are on it" % n), "map")
 		open("map")
 	elif d.has("phone"):
 		open("pages", {"page": "phone"})
@@ -814,6 +823,8 @@ func _in_the_saddle() -> void:
 ## Many screens in one go: `tour=bag,meet,talk,...`, each saved beside the first.
 func _tour() -> void:
 	var id: int = world.who_near(int(args.get("near", "0")))
+	# (windows are photographed a good deal quicker with nothing going on behind them)
+	_blind(args.has("blind"))
 	for t in String(args["tour"]).split(","):
 		var p := t.split(":")
 		var n := p[0]

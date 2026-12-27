@@ -50,6 +50,8 @@ pub struct BloomWorld {
     /// parts of buildings that turn
     movers: crate::movers::Movers,
     pub yard: crate::carts::Yard,
+    /// maps being drawn
+    pub charts: crate::bearings::Charts,
     /// chains, link by link
     pub iron: crate::iron::Iron,
     /// the player's end of them, and the capsules
@@ -603,6 +605,7 @@ impl BloomWorld {
         if self.sim.is_none() {
             self.clock.t += dt * self.time_scale;
         }
+        self.charts.ways_t -= dt as f32;
         let (Some(t), Some(s)) = (self.terrain.clone(), self.sky.clone()) else { return 0 };
         let (mut t, mut s) = (t, s);
         let left = t.bind_mut().stream(cam, self.budget_ms);

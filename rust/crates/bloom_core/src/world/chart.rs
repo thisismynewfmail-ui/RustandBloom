@@ -3,9 +3,13 @@
 //! It is worked out afresh for whatever part of the world is looked at, for every pixel of the
 //! glass, and so its lines are equally fine from the whole continent down to one street. Where
 //! there is nothing to show it lets through what lies behind it (`plate::circuit`).
+//!
+//! On top of what can be measured somebody has drawn what cannot be missed: mountains with snow on them, woods with the
+//! right sort of tree, dunes, reeds. They belong to the land and not to the picture of it (`signs`).
 
-use super::map::{mi, Biome, Map, CELL, SEA};
+use super::map::{mi, Biome, Map, CELL, MAP, SEA};
 use crate::color::Canvas;
+use crate::rng::hash01;
 use glam::Vec2;
 
 /// What part of the world, and how much of it to a pixel.
@@ -20,7 +24,8 @@ pub struct View {
 
 const COAST: [f32; 3] = [64.0, 230.0, 214.0];
 const WATER: [f32; 3] = [88.0, 196.0, 232.0];
-const ROAD: [f32; 3] = [255.0, 164.0, 46.0];
+const ROAD: [f32; 3] = [206.0, 228.0, 226.0];
+const PATH: [f32; 3] = [236.0, 196.0, 104.0];
 
 /// Lay a colour over a pixel.
 fn over(p: &mut [u8; 4], c: [f32; 3], a: f32) {
@@ -80,8 +85,26 @@ fn near(d: f32, wide: f32) -> f32 {
     (wide * 0.5 + 0.5 - d.abs()).clamp(0.0, 1.0)
 }
 
-/// `roads`: from where to where, in metres.
-pub fn draw(map: &Map, v: &View, roads: &[([f32; 2], [f32; 2])]) -> Canvas {
+/// What is drawn on it besides the land.
+#[derive(Clone, Copy, Debug)]
+pub struct Layers {
+    pub rivers: bool,
+    pub roads: bool,
+    pub paths: bool,
+    /// hills, trees and dunes, as somebody would draw them
+    pub signs: bool,
+}
+impl Default for Layers {
+    fn default() -> Self {
+        Layers { rivers: true, roads: true, paths: true, signs: true }
+    }
+}
+
+/// A stretch of road, from node to node, in metres, before the land has bent it (`civ::land::node`).
+pub type Way = ([f32; 2], [f32; 2]);
+
+/// `roads` are laid, `paths` only worn.
+pub fn draw(map: &Map, v: &View, roads: &[Way], paths: &[Way], show: Layers) -> Canvas {
     let (w, h) = (v.w.max(1), v.h.max(1));
     let row = (w + 1) as usize;
     let at = |i: i32, j: i32| (v.x + (i as f32 + 0.5) * v.step, v.z + (j as f32 + 0.5) * v.step);
@@ -112,12 +135,11 @@ pub fn draw(map: &Map, v: &View, roads: &[([f32; 2], [f32; 2])]) -> Canvas {
                     let (a, b, d) = (tall[o], tall[o + 1], tall[o + row]);
                     let slope = (b - a).hypot(d - a).max(1e-4);
                     let (x, z) = at(i, j);
-                    let cell = mi((x / CELL) as i32, (z / CELL) as i32);
                     let shore = (a - SEA) / slope;
                     if a <= SEA {
                         // the sea: darkness, a glow along the coast, and lines for how deep it is
-                        over(p, [0.0, 12.0, 18.0], 0.55);
-                        over(p, COAST, 0.26 * (shore / 9.0).exp());
+                        over(p, [0.0, 9.0, 15.0], 0.62);
+                        over(p, COAST, 0.34 * (shore / 7.0).exp() + 0.10 * (shore / 26.0).exp());
                         let l = (SEA - a) / 14.0;
                         over(p, WATER, 0.13 * near((l - l.round()) * 14.0 / slope, 0.8) * (l > 0.5) as i32 as f32);
                     } else {
@@ -131,68 +153,334 @@ pub fn draw(map: &Map, v: &View, roads: &[([f32; 2], [f32; 2])]) -> Canvas {
                         let near4 = |a: i32, b: i32| mi(iu as i32 + a, iq as i32 + b);
                         let mut tone = [0.0f32; 3];
                         let mut lake = 0.0f32;
+                        // near enough to see it, a border wanders just as it does on the ground
+                        let true_edge = v.step < 24.0;
+                        if true_edge {
+                            tone = tint(map.biome_at(x, z));
+                        }
                         for (a, b, k) in [(0, 0, (1.0 - fu) * (1.0 - fq)), (1, 0, fu * (1.0 - fq)), (0, 1, (1.0 - fu) * fq), (1, 1, fu * fq)] {
                             let i = near4(a, b);
-                            let t = tint(Biome::from_u8(map.biome[i]));
-                            (0..3).for_each(|n| tone[n] += t[n] * k);
+                            if !true_edge {
+                                let t = tint(Biome::from_u8(map.biome[i]));
+                                (0..3).for_each(|n| tone[n] += t[n] * k);
+                            }
                             lake = lake.max(map.lake[i]);
                         }
-                        let k = (0.85 + 1.3 * up) * (1.0 + 0.45 * lit);
-                        over(p, tone.map(|t| t * k), 0.80);
-                        // woods are stippled
-                        if matches!(Biome::from_u8(map.biome[cell]), Biome::Oakwood | Biome::Birchwood | Biome::Darkwood | Biome::Taiga | Biome::SnowTaiga | Biome::MapleWood | Biome::CherryGrove) && (i + j * 3) % 7 == 0 && (i / 2 + j) % 3 == 0 {
-                            over(p, [40.0, 190.0, 130.0], 0.26);
-                        }
+                        // a grain in it, as if it had been laid on with a stiff brush
+                        let grain = 0.94 + 0.12 * hash01(77, &[(x / v.step.max(1.0) * 0.5) as i64, (z / v.step.max(1.0) * 0.5) as i64]);
+                        let k = (0.72 + 0.62 * up) * (1.0 + 0.55 * lit) * grain;
+                        over(p, tone.map(|t| t * k), 0.92);
+                        // the land takes a little of the light of its coast
+                        over(p, COAST, 0.16 * (-shore / 8.0).exp());
                         let l = (a - SEA) / every;
                         let n = l.round();
                         // (where they would run into one another they are left out)
                         let room = (1.0 - slope / every * 2.6).clamp(0.0, 1.0);
                         if n > 0.0 {
                             let main = n as i32 % 5 == 0;
-                            over(p, COAST, near((l - n) * every / slope, 0.7) * if main { 0.42 } else { 0.17 } * room);
+                            over(p, COAST, near((l - n) * every / slope, 0.7) * if main { 0.26 } else { 0.09 } * room);
                         }
                         if lake > 0.0 {
                             // standing water, up to where the ground rises out of it
                             let deep = (lake - a) / slope;
                             if deep > 0.0 {
-                                over(p, WATER, 0.30);
+                                over(p, [4.0, 26.0, 38.0], 0.86);
+                                over(p, COAST, 0.30 * (-deep / 5.0).exp());
                             }
                             over(p, WATER, 0.8 * near(deep, 1.2));
                         }
                     }
-                    over(p, COAST, near(shore, 1.8));
+                    over(p, COAST, near(shore, 2.0));
                 }
             });
         }
     });
     let to = |q: [f32; 2]| Vec2::new((q[0] - v.x) / v.step, (q[1] - v.z) / v.step);
     let none = || Lines { w, h, on: vec![0.0; (w * h) as usize] };
-    let (mut water, mut road) = (none(), none());
-    for r in &map.reaches {
-        line(&mut water, to(r.a), to(r.b), ((r.wa + r.wb) * 0.5 / v.step).clamp(0.7, 80.0));
-    }
-    for (a, b) in roads {
-        line(&mut road, to(*a), to(*b), (5.0 / v.step).clamp(1.3, 9.0));
-    }
-    for (p, (a, b)) in c.px.iter_mut().zip(water.on.iter().zip(&road.on)) {
-        if *a > 0.0 {
-            over(p, WATER, a * 0.60);
+    if show.rivers {
+        let mut water = none();
+        for r in &map.reaches {
+            let wide = ((r.wa + r.wb) * 0.5 / v.step).clamp(0.7, 80.0);
+            along(v, r.a, r.b, |x, z| map.on_river(x, z), |a, b| line(&mut water, to(a), to(b), wide));
         }
-        if *b > 0.0 {
-            over(p, ROAD, b * 0.74);
+        ink(&mut c, &water, WATER, 0.66);
+    }
+    if show.signs {
+        signs(map, v, &mut c);
+    }
+    if show.paths && !paths.is_empty() {
+        let mut worn = none();
+        for (a, b) in paths {
+            along(v, *a, *b, |x, z| crate::civ::land::unbend(map.seed, x, z), |a, b| line(&mut worn, to(a), to(b), (2.0 / v.step).clamp(1.1, 4.0)));
         }
+        // only here and there does one see where they went
+        for (n, a) in worn.on.iter_mut().enumerate() {
+            let (i, j) = (n as i32 % w, n as i32 / w);
+            let (x, z) = at(i, j);
+            *a *= (((x + z) / v.step / 5.0).rem_euclid(1.0) < 0.55) as i32 as f32;
+        }
+        ink(&mut c, &worn, PATH, 0.80);
+    }
+    if show.roads {
+        let (mut under, mut road) = (none(), none());
+        let wide = (5.0 / v.step).clamp(1.4, 9.0);
+        for (a, b) in roads {
+            along(v, *a, *b, |x, z| crate::civ::land::unbend(map.seed, x, z), |a, b| {
+                line(&mut under, to(a), to(b), wide + 2.4);
+                line(&mut road, to(a), to(b), wide);
+            });
+        }
+        // paved in lengths, and one sees the joints
+        for (n, a) in road.on.iter_mut().enumerate() {
+            let (x, z) = at(n as i32 % w, n as i32 / w);
+            if ((x - z) / v.step / 7.0).rem_euclid(1.0) < 0.24 {
+                *a *= 0.45;
+            }
+        }
+        ink(&mut c, &under, [2.0, 16.0, 18.0], 0.80);
+        ink(&mut c, &road, ROAD, 0.92);
     }
     c
 }
 
-fn tint(b: Biome) -> [f32; 3] {
+/// A straight line of the plan as it lies on the ground, where nothing runs quite straight: `bend` says where a point of it
+/// comes to lie. From far off nobody sees the difference, and what is not on the glass is not worked out.
+fn along(v: &View, a: [f32; 2], b: [f32; 2], bend: impl Fn(f32, f32) -> (f32, f32), mut f: impl FnMut([f32; 2], [f32; 2])) {
+    let r = 40.0;
+    if a[0].max(b[0]) + r < v.x || a[1].max(b[1]) + r < v.z || a[0].min(b[0]) - r > v.x + v.w as f32 * v.step || a[1].min(b[1]) - r > v.z + v.h as f32 * v.step {
+        return;
+    }
+    let n = if v.step > 12.0 { 1 } else { ((a[0] - b[0]).hypot(a[1] - b[1]) / (v.step * 7.0).clamp(4.0, 24.0)).ceil().clamp(1.0, 14.0) as i32 };
+    let at = |t: f32| { let q = bend(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); [q.0, q.1] };
+    let mut was = at(0.0);
+    for i in 1..=n {
+        let q = at(i as f32 / n as f32);
+        f(was, q);
+        was = q;
+    }
+}
+
+fn ink(c: &mut Canvas, l: &Lines, tone: [f32; 3], a: f32) {
+    for (p, k) in c.px.iter_mut().zip(&l.on) {
+        if *k > 0.0 {
+            over(p, tone, k * a);
+        }
+    }
+}
+
+/// A filled shape, its corners in order.
+fn fill(c: &mut Canvas, v: &[Vec2], tone: [f32; 3], a: f32) {
+    let (lo, hi) = v.iter().fold((Vec2::MAX, Vec2::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+    for y in (lo.y.floor() as i32).max(0)..(hi.y.ceil() as i32).min(c.h) {
+        for x in (lo.x.floor() as i32).max(0)..(hi.x.ceil() as i32).min(c.w) {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+            let (mut inside, mut d) = (false, f32::MAX);
+            for (i, b) in v.iter().enumerate() {
+                let a = v[(i + v.len() - 1) % v.len()];
+                let (e, w) = (*b - a, p - a);
+                d = d.min((w - e * (w.dot(e) / e.length_squared().max(1e-6)).clamp(0.0, 1.0)).length());
+                if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+                    inside = !inside;
+                }
+            }
+            let k = (if inside { d } else { -d } + 0.5).clamp(0.0, 1.0);
+            if k > 0.0 {
+                over(&mut c.px[(y * c.w + x) as usize], tone, a * k);
+            }
+        }
+    }
+}
+
+/// A thin stroke straight onto the glass.
+fn stroke(c: &mut Canvas, a: Vec2, b: Vec2, wide: f32, tone: [f32; 3], al: f32) {
+    let r = wide * 0.5 + 1.0;
+    let (lo, hi) = (a.min(b) - Vec2::splat(r), a.max(b) + Vec2::splat(r));
+    let d = b - a;
+    let l2 = d.length_squared().max(1e-4);
+    for y in (lo.y.floor() as i32).max(0)..(hi.y.ceil() as i32).min(c.h) {
+        for x in (lo.x.floor() as i32).max(0)..(hi.x.ceil() as i32).min(c.w) {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+            let t = ((p - a).dot(d) / l2).clamp(0.0, 1.0);
+            let k = near((p - a - d * t).length(), wide);
+            if k > 0.0 {
+                over(&mut c.px[(y * c.w + x) as usize], tone, al * k);
+            }
+        }
+    }
+}
+
+/// Hills, trees, dunes and reeds, drawn where there are any. They sit on the land and not on the glass, so they stay
+/// where they are when the map is pushed about; and there are always about as many of them to look at.
+fn signs(map: &Map, v: &View, c: &mut Canvas) {
+    // so many metres from one to the next: doubled each time one steps back
+    let want = v.step * 23.0;
+    let gap = 2f32.powf((want / 32.0).log2().round()) * 32.0;
+    // (one that close sees the hill itself)
+    let faint = ((v.step - 0.9) / 1.6).clamp(0.0, 1.0);
+    if faint <= 0.0 {
+        return;
+    }
+    let (i0, j0) = ((v.x / gap).floor() as i64 - 1, (v.z / gap).floor() as i64 - 1);
+    let (i1, j1) = (((v.x + v.w as f32 * v.step) / gap).ceil() as i64 + 1, ((v.z + v.h as f32 * v.step) / gap).ceil() as i64 + 1);
+    let px = gap / v.step;
+    for j in j0..=j1 {
+        for i in i0..=i1 {
+            let r = |k: i64| hash01(map.seed ^ 0x516, &[i, j, k]);
+            let (x, z) = ((i as f32 + 0.5 + (r(1) - 0.5) * 0.7) * gap, (j as f32 + 0.5 + (r(2) - 0.5) * 0.6) * gap);
+            if x < 0.0 || z < 0.0 || x >= MAP as f32 * CELL || z >= MAP as f32 * CELL {
+                continue;
+            }
+            let k = mi((x / CELL) as i32, (z / CELL) as i32);
+            let h = map.h[k];
+            if h <= SEA + 1.5 || map.lake[k] > 0.0 {
+                continue;
+            }
+            let b = Biome::from_u8(map.biome[k]);
+            let p = Vec2::new((x - v.x) / v.step, (z - v.z) / v.step);
+            let s = (px * 0.44).clamp(5.0, 15.0) * (0.8 + 0.4 * r(3));
+            let t = tint(b);
+            let lift = |k: f32, add: f32| t.map(|c| (c * k + add).min(255.0));
+            let hill = (h - SEA) / 150.0;
+            let rocky = matches!(b, Biome::Peaks | Biome::Alpine | Biome::Volcanic) || hill > 0.62 || map.rough[k] > 0.62 && hill > 0.30;
+            if rocky && r(4) < 0.86 {
+                // a mountain: its dark side, its lit side, and snow if it is high enough
+                let s = s * (0.8 + 0.7 * hill.min(1.1));
+                let (top, l, q) = (p + Vec2::new((r(5) - 0.5) * s * 0.3, -s * 1.05), p + Vec2::new(-s * 0.92, s * 0.42), p + Vec2::new(s * 0.92, s * 0.42));
+                let mid = p + Vec2::new(s * 0.10, s * 0.42);
+                fill(c, &[top, q, mid], [6.0, 22.0, 26.0], 0.86 * faint);
+                fill(c, &[top, mid, l], lift(0.85, 26.0), 0.92 * faint);
+                let edge = if b == Biome::Volcanic { [255.0, 112.0, 70.0] } else { [176.0, 226.0, 230.0] };
+                stroke(c, l, top, 1.1, edge, 0.85 * faint);
+                stroke(c, top, q, 1.1, edge, 0.55 * faint);
+                stroke(c, top.lerp(mid, 0.10), top.lerp(mid, 0.62), 0.8, edge, 0.30 * faint);
+                if h > 150.0 || matches!(b, Biome::Peaks | Biome::Glacier) {
+                    let (a, d) = (top.lerp(l, 0.40), top.lerp(q, 0.34));
+                    fill(c, &[top, d, top.lerp(mid, 0.26), top.lerp(mid, 0.48).lerp(a, 0.35), a], [232.0, 246.0, 250.0], 0.95 * faint);
+                }
+                continue;
+            }
+            let leaf = match b {
+                Biome::CherryGrove => [255.0, 150.0, 190.0],
+                Biome::MapleWood => [255.0, 130.0, 50.0],
+                Biome::GoldenWood => [250.0, 200.0, 70.0],
+                Biome::Jacaranda => [180.0, 130.0, 255.0],
+                Biome::SnowTaiga => [176.0, 220.0, 226.0],
+                Biome::Redwood => [206.0, 128.0, 82.0],
+                Biome::Blight => [230.0, 60.0, 70.0],
+                Biome::Bamboo => [150.0, 226.0, 110.0],
+                Biome::OliveHills => [170.0, 190.0, 110.0],
+                _ => [52.0, 170.0, 122.0],
+            };
+            let a = 0.80 * faint;
+            match b {
+                Biome::Taiga | Biome::SnowTaiga | Biome::Darkwood | Biome::Redwood | Biome::Pinewood => {
+                    for (n, o) in [Vec2::new(-0.55, 0.1), Vec2::new(0.45, 0.32), Vec2::new(0.05, -0.35)].iter().enumerate().take(2 + (r(6) < 0.6) as usize) {
+                        let (q, s) = (p + *o * s * 1.2, s * 0.46 * (0.85 + 0.3 * r(7 + n as i64)));
+                        fill(c, &[q + Vec2::new(0.0, -s * 1.5), q + Vec2::new(s * 0.72, s * 0.5), q + Vec2::new(-s * 0.72, s * 0.5)], leaf, a * 0.62);
+                        stroke(c, q + Vec2::new(0.0, s * 0.5), q + Vec2::new(0.0, s * 0.95), 1.0, leaf, a * 0.7);
+                    }
+                }
+                Biome::Oakwood | Biome::Birchwood | Biome::CherryGrove | Biome::MapleWood | Biome::GoldenWood | Biome::Jacaranda | Biome::Jungle | Biome::Mangrove | Biome::Bamboo | Biome::OliveHills => {
+                    for (n, o) in [Vec2::new(-0.55, 0.1), Vec2::new(0.5, 0.3), Vec2::new(0.05, -0.4)].iter().enumerate().take(2 + (r(6) < 0.6) as usize) {
+                        let (q, s) = (p + *o * s * 1.2, s * 0.40 * (0.85 + 0.3 * r(7 + n as i64)));
+                        let ball: Vec<Vec2> = (0..7).map(|k| { let w = k as f32 * std::f32::consts::TAU / 7.0; q + Vec2::new(w.cos(), w.sin() * 0.9 - 0.3) * s * 0.82 }).collect();
+                        fill(c, &ball, leaf, a * 0.58);
+                        stroke(c, q + Vec2::new(0.0, s * 0.35), q + Vec2::new(0.0, s * 1.05), 1.0, leaf, a * 0.7);
+                    }
+                }
+                Biome::PalmCoast | Biome::Savanna if r(6) < 0.5 => {
+                    let q = p + Vec2::new(0.0, s * 0.4);
+                    stroke(c, q, q + Vec2::new(s * 0.12, -s * 0.8), 1.0, lift(1.2, 60.0), a);
+                    for d in [-0.7f32, -0.3, 0.35, 0.75] {
+                        stroke(c, q + Vec2::new(s * 0.12, -s * 0.8), q + Vec2::new(s * (0.12 + d * 0.8), -s * (0.8 - d.abs() * 0.28)), 1.0, leaf, a * 0.9);
+                    }
+                }
+                Biome::Desert | Biome::Beach | Biome::SaltFlat if r(6) < 0.7 => {
+                    let k = lift(1.3, 40.0);
+                    let q = |t: f32| p + Vec2::new((t - 0.5) * s * 1.7, -(t * std::f32::consts::PI).sin() * s * 0.34);
+                    (0..6).for_each(|n| stroke(c, q(n as f32 / 6.0), q((n + 1) as f32 / 6.0), 1.0, k, a * 0.7));
+                }
+                Biome::Badlands if r(6) < 0.75 => {
+                    let k = lift(1.3, 46.0);
+                    let e = [Vec2::new(-0.9, 0.35), Vec2::new(-0.55, -0.4), Vec2::new(0.4, -0.4), Vec2::new(0.85, 0.35)].map(|o| p + o * s);
+                    fill(c, &e, lift(0.7, 6.0), a * 0.8);
+                    e.windows(2).for_each(|w| stroke(c, w[0], w[1], 1.0, k, a * 0.8));
+                }
+                Biome::Marsh => {
+                    let k = [90.0, 200.0, 190.0];
+                    stroke(c, p + Vec2::new(-s * 0.7, 0.0), p + Vec2::new(s * 0.7, 0.0), 1.0, k, a * 0.6);
+                    for d in [-0.35f32, 0.0, 0.35] {
+                        stroke(c, p + Vec2::new(d * s, -1.0), p + Vec2::new(d * s * 1.5, -s * 0.6), 0.9, k, a * 0.7);
+                    }
+                }
+                Biome::Heath | Biome::FlowerSea | Biome::Lavender | Biome::Meadow | Biome::Steppe => {
+                    let k = match b { Biome::Heath => [226.0, 110.0, 200.0], Biome::FlowerSea => [255.0, 170.0, 210.0], Biome::Lavender => [180.0, 140.0, 255.0], Biome::Steppe => [226.0, 206.0, 90.0], _ => [70.0, 190.0, 130.0] };
+                    for n in 0..if b == Biome::Meadow { 2 } else { 4 } {
+                        let q = p + Vec2::new(r(8 + n) - 0.5, r(18 + n) - 0.5) * px * 0.8;
+                        stroke(c, q, q + Vec2::new(0.0, -s * 0.24), 1.1, k, a * if b == Biome::Meadow { 0.45 } else { 0.75 });
+                    }
+                }
+                Biome::Blight => {
+                    for d in [-0.6f32, -0.2, 0.2, 0.6] {
+                        let q = p + Vec2::new(d * s, s * 0.3);
+                        stroke(c, q, q + Vec2::new(d * s * 0.5, -s * (0.9 - d.abs() * 0.6)), 1.2, leaf, a * 0.8);
+                    }
+                }
+                Biome::BoneWaste | Biome::Rustfields if r(6) < 0.6 => {
+                    let k = if b == Biome::BoneWaste { [226.0, 216.0, 190.0] } else { [220.0, 130.0, 80.0] };
+                    stroke(c, p + Vec2::new(-s, -s) * 0.35, p + Vec2::new(s, s) * 0.35, 1.0, k, a * 0.6);
+                    stroke(c, p + Vec2::new(s, -s) * 0.35, p + Vec2::new(-s, s) * 0.35, 1.0, k, a * 0.6);
+                }
+                Biome::Glacier => {
+                    let k = [210.0, 240.0, 250.0];
+                    stroke(c, p + Vec2::new(-s * 0.8, -s * 0.2), p + Vec2::new(-s * 0.1, s * 0.1), 1.0, k, a * 0.6);
+                    stroke(c, p + Vec2::new(-s * 0.1, s * 0.1), p + Vec2::new(s * 0.7, -s * 0.3), 1.0, k, a * 0.6);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The colour of a country on the glass.
+pub fn tint(b: Biome) -> [f32; 3] {
     match b {
-        Biome::Blight => [58.0, 10.0, 18.0],
-        Biome::Desert | Biome::Badlands | Biome::Steppe | Biome::Beach | Biome::PalmCoast => [34.0, 34.0, 18.0],
-        Biome::Tundra | Biome::SnowTaiga | Biome::Peaks | Biome::Alpine => [18.0, 42.0, 52.0],
-        Biome::CherryGrove | Biome::MapleWood | Biome::Lavender => [30.0, 24.0, 34.0],
-        Biome::Marsh => [6.0, 30.0, 34.0],
-        _ => [2.0, 34.0, 27.0],
+        Biome::Ocean => [2.0, 19.0, 23.0],
+        Biome::Beach => [69.0, 75.0, 50.0],
+        Biome::Meadow => [11.0, 68.0, 51.0],
+        Biome::Oakwood => [9.0, 55.0, 41.0],
+        Biome::Birchwood => [18.0, 64.0, 46.0],
+        Biome::Darkwood => [5.0, 41.0, 35.0],
+        Biome::CherryGrove => [71.0, 46.0, 62.0],
+        Biome::MapleWood => [82.0, 51.0, 27.0],
+        Biome::Taiga => [9.0, 52.0, 51.0],
+        Biome::SnowTaiga => [45.0, 81.0, 86.0],
+        Biome::Tundra => [54.0, 81.0, 78.0],
+        Biome::Steppe => [73.0, 75.0, 34.0],
+        Biome::Desert => [97.0, 83.0, 44.0],
+        Biome::Badlands => [107.0, 60.0, 30.0],
+        Biome::Marsh => [13.0, 55.0, 58.0],
+        Biome::PalmCoast => [55.0, 83.0, 53.0],
+        Biome::Alpine => [29.0, 64.0, 61.0],
+        Biome::Peaks => [67.0, 96.0, 102.0],
+        Biome::Lavender => [63.0, 52.0, 98.0],
+        Biome::Blight => [83.0, 21.0, 29.0],
+        Biome::Redwood => [56.0, 46.0, 33.0],
+        Biome::Jungle => [8.0, 66.0, 36.0],
+        Biome::Mangrove => [15.0, 61.0, 46.0],
+        Biome::Bamboo => [28.0, 77.0, 44.0],
+        Biome::Savanna => [83.0, 75.0, 37.0],
+        Biome::Jacaranda => [58.0, 49.0, 102.0],
+        Biome::GoldenWood => [91.0, 78.0, 30.0],
+        Biome::SaltFlat => [94.0, 100.0, 95.0],
+        Biome::Volcanic => [49.0, 36.0, 36.0],
+        Biome::Glacier => [79.0, 115.0, 123.0],
+        Biome::Heath => [82.0, 44.0, 78.0],
+        Biome::FlowerSea => [88.0, 57.0, 86.0],
+        Biome::BoneWaste => [78.0, 78.0, 70.0],
+        Biome::Rustfields => [79.0, 55.0, 41.0],
+        Biome::Pinewood => [24.0, 58.0, 42.0],
+        Biome::OliveHills => [65.0, 78.0, 43.0],
     }
 }
 
@@ -206,16 +494,17 @@ mod tests {
         let side = super::super::map::MAP as f32 * CELL;
         let t = std::time::Instant::now();
         let v = View { x: 0.0, z: 0.0, step: side / 512.0, w: 512, h: 512 };
-        let c = draw(&m, &v, &[([4000.0, 4000.0], [9000.0, 7000.0])]);
+        let c = draw(&m, &v, &[([4000.0, 4000.0], [9000.0, 7000.0])], &[], Layers::default());
         eprintln!("the world in {:?}", t.elapsed());
         assert!(c.get(2, 2)[3] < 200, "the sea at its edge hides what is behind it");
         let shining = c.px.iter().filter(|p| p[1] > 150).count();
         assert!((3_000..90_000).contains(&shining), "{shining} bright points");
-        assert!(c.px.iter().any(|p| p[0] > 180 && p[2] < 110), "no road");
+        let bare = draw(&m, &v, &[], &[], Layers { roads: false, ..Default::default() });
+        assert!(c.px.iter().zip(&bare.px).filter(|(a, b)| a != b).count() > 300, "no road");
         // close to, there is as much to see
         let r = m.reaches.iter().max_by(|a, b| a.wa.total_cmp(&b.wa)).expect("a river");
         let t = std::time::Instant::now();
-        let near = draw(&m, &View { x: r.a[0] - 300.0, z: r.a[1] - 200.0, step: 0.75, w: 800, h: 560 }, &[]);
+        let near = draw(&m, &View { x: r.a[0] - 300.0, z: r.a[1] - 200.0, step: 0.75, w: 800, h: 560 }, &[], &[], Layers::default());
         eprintln!("close to in {:?}", t.elapsed());
         assert!(near.px.iter().filter(|p| p[2] > 120).count() > 400, "a wide river, seen from close by, is not there");
     }

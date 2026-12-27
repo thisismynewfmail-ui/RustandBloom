@@ -47,6 +47,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [money, work and property](systems/economy.md)
 
 **The player**
+[the map, and getting about](systems/map.md) ·
 [items, hands and crafting](systems/items-and-hands.md) ·
 [furniture, goods and what they are for](systems/props.md) ·
 [creative mode, capsules and the switches](systems/creative-and-switches.md) ·

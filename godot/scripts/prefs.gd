@@ -11,7 +11,7 @@ const COMMANDS := [
 	["jump", "Jump", "Space", ""], ["sprint", "Run", "Shift", ""], ["crouch", "Crouch and crawl", "Ctrl", "C"],
 	["use", "Use, talk, pick up", "E", "Enter"], ["attack", "Strike, dig, fire", "mouse1", ""], ["alt", "Place, eat, aim", "mouse2", ""], ["other", "Second thing to do with it", "F", ""],
 	["drop", "Drop what is held", "Q", ""], ["shape", "Reload, or change block shape", "R", ""], ["turn", "Turn what is being placed", "T", ""],
-	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
+	["bag", "Bag and hand crafting", "Tab", "I"], ["people", "People you know", "J", ""], ["map", "Map", "M", ""], ["minimap", "The small map", "B", ""], ["standing", "What they say of you", "K", ""], ["market", "Prices and shares", "N", ""],
 	["phone", "Handset", "P", ""], ["party", "Those who walk with you", "O", ""], ["view", "See yourself", "F5", ""],
 	["bell", "Riding: the bell", "H", ""], ["lantern", "Riding: the lantern", "L", ""], ["chase", "Riding: from the seat, or from behind", "V", ""],
 	["inspect", "Look into someone", "F2", ""], ["creative", "Creative mode", "F4", ""], ["capsule", "Capsule (creative mode): somebody in, or out", "J", ""], ["admin", "The gardener's view", "F6", ""], ["debug", "Under the skin", "F7", ""], ["photo", "Take a picture", "F12", ""],
@@ -22,7 +22,7 @@ const COMMANDS := [
 
 var v := {
 	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
-	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "crosshair": true,
+	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "crosshair": true, "minimap": true,
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
 	"llm_on": false, "llm_all": false, "llm_url": "http://10.0.0.125:5080/v1", "llm_model": "", "llm_key": "", "llm_context": 8192, "llm_temp": 0.8, "llm_top_p": 0.95,
 	"llm_top_k": 40, "llm_min_p": 0.05, "llm_repeat": 1.05, "llm_think": 0, "llm_max": 400, "llm_abreast": 2,

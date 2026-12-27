@@ -8,7 +8,7 @@ use bloom_core::rng::Rng;
 use bloom_core::sound;
 use bloom_core::world::mesh;
 use bloom_core::world::scene;
-use bloom_core::world::{glyph, plate};
+use bloom_core::world::{glyph, plate, seals};
 use godot::classes::audio_stream_wav::{Format, LoopMode};
 use godot::classes::{ArrayMesh, AudioStreamWav, Image, ImageTexture, MeshInstance3D, ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
@@ -32,6 +32,15 @@ impl BloomArt {
             godot_error!("no pictogram is called {n}");
         }
         conv::texture(&match how { 1 => glyph::stamp(&n, size), 2 => glyph::halo(&n, size), _ => glyph::draw(&n, size) }, false)
+    }
+
+    /// What stands for a settlement on the map (`seals.rs`): its sort, size, realm, how well it is known (0..3), and
+    /// whether anybody still lives there.
+    #[func]
+    fn seal(sort: i32, size: i32, realm: i32, ken: i32, gone: bool, px: i32) -> Gd<ImageTexture> {
+        use bloom_core::life::bearings::{Ken, Sort};
+        let k = [Ken::Not, Ken::Told, Ken::Seen, Ken::Been][ken.clamp(0, 3) as usize];
+        conv::texture(&seals::seal(Sort::ALL[sort.clamp(0, 13) as usize], size.clamp(0, 5) as u8, realm.clamp(0, 9) as u8, k, gone, px), false)
     }
 
     /// A piece of metalwork (`plate.rs`), so many units across, at so many pixels to the unit.

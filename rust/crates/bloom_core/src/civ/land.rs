@@ -364,6 +364,13 @@ impl Roads {
             }
         }
     }
+    /// How many lengths of road there are, and all of them: from which cell to which.
+    pub fn count(&self) -> usize {
+        self.links.len()
+    }
+    pub fn all(&self) -> Vec<(usize, usize)> {
+        self.links.iter().map(|l| (l.a, l.b)).collect()
+    }
     /// Where one can go from a road cell by road.
     pub fn onward(&self, cell: usize) -> Vec<usize> {
         let mut v = self.graph.get(&cell).cloned().unwrap_or_default();
@@ -788,6 +795,13 @@ impl Land {
     pub fn level(&self, x: f32, z: f32) -> f32 {
         let (i, k) = (x.floor() as i32, z.floor() as i32);
         self.map_at(i, k).and_then(|t| Some(t.h2.at(t.ix(i, k)?) as f32 * 0.5 + 1.0)).unwrap_or_else(|| self.map.ground(x, z).0)
+    }
+    /// Level dry ground that nobody has built on, this far from a spot or farther.
+    pub fn open_ground(&self, by: (i32, i32), far: f32) -> Option<(i32, i32)> {
+        (0..500).map(|i| { let a = i as f32 * 2.4; let r = far + i as f32 * 9.0; (by.0 + (a.cos() * r) as i32, by.1 + (a.sin() * r) as i32) }).find(|(x, z)| {
+            let h = |a: i32, b: i32| self.map.ground((x + a) as f32, (z + b) as f32);
+            *x > 200 && *z > 200 && *x < MAP * 32 - 200 && *z < MAP * 32 - 200 && self.map_at(*x, *z).is_none() && [(0, 0), (30, 0), (-30, 0), (0, 30), (0, -30)].iter().all(|(a, b)| { let (g, w) = h(*a, *b); g > SEA + 3.0 && w <= 0.0 && (g - h(0, 0).0).abs() < 5.0 })
+        })
     }
     /// The nearest dry bit of street to a spot in a town, and how high it lies: where anybody
     /// is who is somewhere in the streets and nobody has been watching.

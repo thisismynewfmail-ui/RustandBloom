@@ -53,6 +53,8 @@ of one place. The head of `godot/scripts/view.gd` has the rest.
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
+A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`).
+
 ## Budgets
 
 | | Average | Worst, now and then |

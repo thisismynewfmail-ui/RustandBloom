@@ -759,7 +759,14 @@ impl Parley {
                 let e = s.land.history.about(town);
                 let told: Vec<&String> = s.land.history.lore.legends.iter().filter(|l| l.0 == town).map(|l| &l.1).collect();
                 let past = if !told.is_empty() && r.chance(0.6) { format!(" {}", r.pick(&told)) } else if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
-                format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len())
+                let (qx, qz) = (q.x, q.z);
+                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len());
+                // and the next place along, if one has not heard of it
+                let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != Size::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
+                match next {
+                    Some((id, way)) => { let n = s.hear_of(id).unwrap_or_default(); format!("{said} {n} is {way} of here, if that's where you're going.") }
+                    None => said,
+                }
             }
             Ask::News => {
                 let v: Vec<Memory> = s.p(id).memory.iter().filter(|m| m.act.weigh().1 >= 0.3 && !s.p(PLAYER).memory.iter().any(|o| o.act == m.act && o.by == m.by && o.to == m.to)).cloned().collect();
@@ -863,6 +870,9 @@ impl Parley {
                         let d = ((f.at[0] - h.x) as f32).hypot((f.at[2] - h.z) as f32) / 1000.0;
                         // and now the player knows of it too
                         s.told.push(f.clone());
+                        if f.place > 0 {
+                            s.hear_of(f.place - 1);
+                        }
                         let k = s.told.len().saturating_sub(300);
                         s.told.drain(..k);
                         feel(s, 0.03, 0.04);
@@ -940,7 +950,8 @@ impl Parley {
     }
 }
 
-pub(super) fn cap(s: &str) -> String {
+/// With a capital where a sentence begins.
+pub fn cap(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str())
 }

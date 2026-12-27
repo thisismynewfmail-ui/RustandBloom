@@ -16,6 +16,7 @@ pub mod mesh;
 pub mod old;
 pub mod plate;
 pub mod props;
+pub mod seals;
 pub mod scene;
 pub mod tex;
 pub mod things;

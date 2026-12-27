@@ -202,6 +202,8 @@ pub struct Society {
     pub back_since: FxHashMap<Id, f64>,
     /// what the player has been told of, out there
     pub told: Vec<Find>,
+    /// what the player knows of the country, and has written on their map
+    pub bearings: super::bearings::Bearings,
     /// what whole towns are talking about, since the stage last listened
     pub cries: Vec<(u16, String)>,
     /// people on their way to begin somewhere
@@ -309,13 +311,14 @@ impl Society {
         }
         // they have lived here all their lives, and know where the baker is
         s.settle_everybody();
+        s.open_markets();
+        s.already_out();
         for i in 2..s.people.len() as Id {
-            if s.people[i as usize].alive() {
+            if s.people[i as usize].alive() && !s.march(i) {
                 s.first(i);
             }
         }
         // the boards have been filling up since before you came
-        s.open_markets();
         for t in 0..s.towns.len() as u16 {
             s.pin_up(t);
         }
@@ -414,6 +417,7 @@ impl Society {
             nose: super::trek::nose(hash(seed, &[0x9053])),
             back_since: Default::default(),
             told: vec![],
+            bearings: Default::default(),
             cries: vec![],
             parties: vec![],
             paved: vec![],
