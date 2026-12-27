@@ -204,7 +204,7 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
         paint::hat(&mut cloth, g);
     }
     // (glasses are ground for eyes where a person has them; hers are as large as saucers, and she sees to it herself)
-    if let Some(g) = shown(Slot::Face).filter(|_| clad.lenses == 0 || f.head.is_none_or(|h| h.class != Class::Nandroid)) {
+    if let Some(g) = shown(Slot::Face).filter(|_| clad.lenses == 0 || f.head.is_none_or(|h| !(h.class == Class::Nandroid || h.class == Class::Fembot && super::fem::OWN_GLASSES))) {
         build::face_wear(&mut b, &s, g);
     }
     let _ = seed;

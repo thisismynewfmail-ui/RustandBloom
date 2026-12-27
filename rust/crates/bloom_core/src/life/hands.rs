@@ -880,7 +880,7 @@ impl Stage {
         for q in v {
             let (h, _) = space::footing(&mut r, q.pos[0], q.pos[1], q.pos[2]);
             if h < q.pos[1] - 0.2 {
-                self.lift(q.id, c.0 >> 5, c.2 >> 5);
+                self.lift_prop(q.id, c.0 >> 5, c.2 >> 5);
                 self.stand_prop(Prop { pos: [q.pos[0], h.max(1.0), q.pos[2]], ..q });
             }
         }
@@ -991,7 +991,7 @@ impl Stage {
         true
     }
     /// Take a prop out of the world.
-    pub fn lift(&mut self, id: u32, cx: i32, cz: i32) -> Option<Prop> {
+    pub fn lift_prop(&mut self, id: u32, cx: i32, cz: i32) -> Option<Prop> {
         let c = self.store.col(cx, cz)?;
         let q = {
             let mut c = c.write();
@@ -1294,7 +1294,7 @@ impl Stage {
         match v {
             Verb::Take | Verb::Steal => {
                 let owner = self.whose(q);
-                if let Some(q) = self.lift(q.id, cx, cz) {
+                if let Some(q) = self.lift_prop(q.id, cx, cz) {
                     // (an empty cup is still a cup, and a gilt one is still gilt)
                     let mut s = self.bagged(&q);
                     self.bind_text(&mut s, &q);
@@ -1333,7 +1333,7 @@ impl Stage {
                     Use::Drink(..) if !d.carry => self.start(q, 4.0),
                     // what came on a plate leaves the plate
                     Use::Eat(_) if left <= 0.01 && d.carry => {
-                        if let Some(q) = self.lift(q.id, cx, cz).filter(|_| d.tags.contains(&"dish")) {
+                        if let Some(q) = self.lift_prop(q.id, cx, cz).filter(|_| d.tags.contains(&"dish")) {
                             let k = props::choose("plate", q.culture, q.tier, &[], &mut self.rng.fork("plate"), &|_| true).unwrap_or(p::PLATE);
                             self.stand_prop(Prop { id: 0, kind: k, fill: 0.0, ..q });
                         }

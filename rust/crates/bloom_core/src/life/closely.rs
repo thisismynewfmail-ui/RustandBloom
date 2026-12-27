@@ -338,7 +338,7 @@ impl Stage {
     }
 
     pub(super) fn weighed(&mut self) -> String {
-        let Some(s) = self.in_hand().cloned() else { return "The pans hang level. You put your hand in one of them, and then take it out again.".into() };
+        let Some(s) = self.stack_in_hand().cloned() else { return "The pans hang level. You put your hand in one of them, and then take it out again.".into() };
         let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map(|t| t.place as usize);
         let price = town.map(|t| self.soc.towns[t].market.price(s.id) * s.n as f32);
         let kilos = s.mass();

@@ -110,7 +110,8 @@ impl Turn<'_> {
         let (warm, span) = (self.n("warm", 2.0), self.n("span", 1.6));
         let wall = self.n("wall", 0.0);
         let rail = self.n("rail", 3.0);
-        let ground = |x: f32, _z: f32, y: f32| (if wall != 0.0 && (x - wall) * wall.signum() > 0.0 { if rail > y + 0.62 { 1.0f32.min(rail) } else { rail } } else { 0.0 }, Vec3::Y);
+        // (as `space::footing` has it: a wall is made of blocks, and one sees the top of whichever one could step up to)
+        let ground = |x: f32, _z: f32, y: f32| (if wall != 0.0 && (x - wall) * wall.signum() > 0.0 { if rail > y + 0.62 { (y + 0.62).floor() } else { rail } } else { 0.0 }, Vec3::Y);
         let stance = match self.o.get("stance").copied().unwrap_or("") { "crouch" => Stance::Crouch, "crawl" => Stance::Crawl, "sit" => Stance::Sit, "floor" => Stance::Floor, "kneel" => Stance::Kneel, "lie" => Stance::Lie, "down" => Stance::Down, "hang" => Stance::Hang, "fall" => Stance::Fall, "climb" => Stance::Climb, "swim" => Stance::Swim, "side" => Stance::Side, _ => Stance::Stand };
         let blow: Vec<&str> = self.o.get("blow").map_or(vec![], |b| b.split(':').collect());
         let (boot, dark) = (self.n("boot", 0.0), self.n("dark", 0.0) > 0.5);

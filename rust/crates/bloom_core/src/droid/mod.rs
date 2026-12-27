@@ -11,20 +11,41 @@
 //! a works has had it on the bench.
 
 pub mod basic;
+pub mod basic_art;
+pub mod basic_face;
+pub mod basic_kit;
+pub mod basic_more;
+pub mod basic_rest;
 pub mod bench;
 pub mod book;
 pub mod code;
+pub mod crawlers;
 pub mod fem;
+pub mod fem_art;
+pub mod fem_brush;
+pub mod fem_face;
+pub mod fem_look;
+pub mod fem_wig;
+pub mod fem_work;
 pub mod form;
+pub mod gang;
 pub mod kit;
 pub mod labor;
 pub mod misc;
 pub mod names;
 pub mod nan;
+pub mod nights;
+pub mod paws;
+pub mod relief;
+pub mod rovers;
 pub mod shell;
 pub mod trade;
+pub mod trade_hall;
+pub mod trade_night;
+pub mod trade_street;
 pub mod visage;
 pub mod wig;
+pub mod yard;
 
 use crate::body::skeleton::B;
 use crate::genome::{Genome, Population, DROID};
