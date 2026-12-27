@@ -701,8 +701,10 @@ impl Net {
             } else if d1.dot(d2) > 0.0 {
                 out.push(((b + c) * 0.5, p));
             } else {
-                out.push((b, p));
-                out.push((c, 2.5));
+                // round, and back the way one came: well before the end of the street, where there is still room in front
+                let short = d1 * ((b - a).length() * 0.6).min((e - c).length() * 0.6).min(7.0);
+                out.push((b - short, p));
+                out.push((c - short, 2.5));
             }
         }
         let (_, b, p) = lines[lines.len() - 1];
