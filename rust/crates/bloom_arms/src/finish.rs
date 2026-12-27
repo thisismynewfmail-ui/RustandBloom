@@ -219,6 +219,26 @@ finishes! {
     // ---- Visitor, more
     // ---- (so much for Visitor)
     // ---- Husbandry, more
+    "dairy white" Husbandry 0.8 0 () husbandry::dairy_white;
+    "show cow" Husbandry 0.6 1 (value 1.1) husbandry::show_cow;
+    "inspected pink" Husbandry 0.55 0 (value 0.95) husbandry::inspected_pink;
+    "stainless" Husbandry 0.8 1 (value 1.1) husbandry::stainless;
+    "butcher's awning" Husbandry 0.55 1 (value 1.1) husbandry::butchers_awning;
+    "surgery green" Husbandry 0.7 0 () husbandry::surgery_green;
+    "tagged and counted" Husbandry 0.7 0 () husbandry::tagged;
+    "iodine" Husbandry 0.6 0 (value 0.95) husbandry::iodine;
+    "cutting chart" Husbandry 0.5 1 (value 1.1, weight 0.97) husbandry::cutting_chart;
+    "feed sack" Husbandry 0.6 0 (value 0.8, cool -0.05, weight 0.96) husbandry::feed_sack;
+    "blue ribbon" Husbandry 0.4 3 (value 1.7, cool 0.10) husbandry::blue_ribbon;
+    "milk and slate" Husbandry 0.55 1 (value 1.05, weight 1.02) husbandry::milk_and_slate;
+    "sterile field" Husbandry 0.6 1 (value 1.05) husbandry::sterile_field;
+    "the good china" Husbandry 0.35 3 (value 1.8, cool 0.10) husbandry::the_good_china;
+    "golden calf" Husbandry 0.25 4 (value 2.4, cool 0.18, weight 1.06) husbandry::golden_calf;
+    "brindle" Husbandry 0.55 1 (value 1.1, cool 0.03) husbandry::brindle;
+    "not yet hosed" Husbandry 0.6 0 (value 0.7, cool -0.10) husbandry::not_yet_hosed;
+    "it has a pulse" Husbandry 0.35 3 (value 1.5, cool 0.12, odd 0.03) husbandry::it_has_a_pulse;
+    "wipes clean" Husbandry 0.5 2 (value 1.2, cool 0.04) husbandry::wipes_clean;
+    "thumbed horn" Husbandry 0.4 2 (value 1.35, cool 0.06) husbandry::thumbed_horn;
     // ---- (so much for Husbandry)
     // ---- Elder, more
     // ---- (so much for Elder)
