@@ -107,7 +107,7 @@ impl Stage {
             }
             // what stands there now is carried out before anything is pulled down
             for (id, cx, cz) in out {
-                self.lift(id, cx, cz);
+                self.lift_prop(id, cx, cz);
             }
             // from the top down with what goes, and from the bottom up with what comes
             dig.sort_by_key(|(at, v)| if *v == AIR || passable(*v) && !solid_ish(*v) { (0, -at[1], at[0], at[2]) } else { (1, at[1], at[0], at[2]) });
