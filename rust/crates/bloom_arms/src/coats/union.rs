@@ -8,11 +8,13 @@ use super::*;
 
 mats! {
     /// six greys and browns off the two pictures of police guns
-    SERVICE_IRON "service iron" [0x211D1C, 0x2F2926, 0x3D3530, 0x4C413B, 0x5A4F46, 0x695C52], fall(0.4), grain(0.95), clump(1.6), belly(1.0), fleck((0x474542, 0.24));
+    SERVICE_IRON "service iron" [0x221E1C, 0x2F2A27, 0x3D3632, 0x4C433D, 0x5B514A, 0x6B6058], fall(0.4), grain(0.95), clump(1.6), belly(1.0), fleck((0x474747, 0.26));
     /// the same where sleeves and holsters have been at it
-    SERVICE_PALE "worn bright" [0x372E28, 0x483D36, 0x5A4D45, 0x6C5D53, 0x7F6E63, 0x927F72], fall(0.5), clump(2.0), belly(1.4), fleck((0x67625D, 0.18)), sheen(0.5);
-    SERVICE_BLACK "stove black" [0x141211, 0x1D1A19, 0x262221, 0x2F2B29, 0x393431, 0x433D3A], fall(0.45), clump(1.8), fleck((0x2B2B2F, 0.2));
-    SERVICE_WOOD "service walnut" [0x24110D, 0x341A12, 0x442317, 0x532D1D, 0x623924, 0x71452C], fall(0.45), grain(1.0), clump(1.8), belly(1.2), fleck((0x571F1A, 0.2)), sheen(0.15);
+    SERVICE_PALE "worn bright" [0x453B34, 0x574C43, 0x6A5D54, 0x7E6F64, 0x928175, 0xA69487], fall(0.5), clump(2.0), belly(1.4), fleck((0x7A7570, 0.18)), sheen(0.5);
+    SERVICE_BLACK "stove black" [0x141211, 0x1C1A19, 0x252322, 0x2E2C2A, 0x383533, 0x433F3D], fall(0.45), clump(1.8), fleck((0x26282C, 0.18));
+    SERVICE_WOOD "service walnut" [0x21130D, 0x301A12, 0x3D2418, 0x4B2F1F, 0x5A3B27, 0x6B4831], fall(0.45), grain(1.0), clump(1.8), belly(1.2), fleck((0x4A2118, 0.34)), sheen(0.15);
+    /// the redder end of the same plank, cut in squares for the hand
+    SERVICE_CHEQUER "service walnut, cut" [0x220F0E, 0x2F1614, 0x3C1E1A, 0x4A2820, 0x593228, 0x6A3F31], fall(0.35), grain(0.6), weave(Weave::Check), fleck((0x492B1E, 0.3)), sheen(0.15);
     SERVICE_EDGE "bayonet steel" [0x383431, 0x4B4540, 0x5D5753, 0x706A66, 0x83807C, 0x989590], fall(0.6), clump(2.6), belly(1.6), sheen(0.6);
     SERVICE_BRASS "cartridge brass" [0x5C3D23, 0x74522A, 0x8D6731, 0xA57E3D, 0xBC9650, 0xD3AF63], fall(0.75), grain(0.95), belly(0.9), sheen(0.65);
     /// zinc phosphate: grey with a breath of green in it, and as dull as Tuesday
@@ -196,7 +198,7 @@ pub const COAT: Coat = Coat {
 
 /// As it left the works, and as nobody has since found a reason to change it.
 pub fn service_walnut(_: &mut Dice) -> Look {
-    Look { metal: SERVICE_IRON, dark: SERVICE_BLACK, trim: SERVICE_PALE, wood: SERVICE_WOOD, wrap: SERVICE_WOOD.weave(Weave::Check).grain(0.6), blade: SERVICE_EDGE, accent: SERVICE_BRASS, glow: LAMP, ..BARE }
+    Look { metal: SERVICE_IRON, dark: SERVICE_BLACK, trim: SERVICE_PALE, wood: SERVICE_WOOD, wrap: SERVICE_CHEQUER, blade: SERVICE_EDGE, accent: SERVICE_BRASS, glow: LAMP, ..BARE }
 }
 /// Dull green-grey, brown barrel, and what the hands touch is black.
 pub fn parkerised(d: &mut Dice) -> Look {
@@ -209,7 +211,7 @@ pub fn impounded(d: &mut Dice) -> Look {
 /// Black on black, and between the blacks a grey, so that one can find the magazine.
 pub fn black_polymer(d: &mut Dice) -> Look {
     let grey = GRAPHITE.toned(d.range(0.94, 1.1), 1.0);
-    Look { metal: POLYMER.toned(1.12, 0.8), dark: grey, trim: STEEL.toned(1.05, 0.5), wood: grey, wrap: RUBBER.weave(Weave::Check), blade: EDGE.toned(0.9, 0.6), accent: *d.pick(&[ENGINE_RED, SERVICE_WHITE, CONE_ORANGE]), glow: LAMP, ..BARE }
+    Look { metal: POLYMER.toned(1.12, 0.8), dark: grey, trim: STEEL.toned(1.05, 0.5), wood: POLYMER.toned(1.35, 0.7), wrap: RUBBER.weave(Weave::Check), blade: EDGE.toned(0.9, 0.6), accent: *d.pick(&[ENGINE_RED, SERVICE_WHITE, CONE_ORANGE]), glow: LAMP, ..BARE }
 }
 pub fn olive_drab(d: &mut Dice) -> Look {
     Look { metal: SERVICE_OLIVE.turned(d.range(-6.0, 6.0)).toned(d.range(0.96, 1.08), 1.0), dark: SERVICE_BLACK, trim: SERVICE_IRON.toned(0.95, 0.7), wood: SERVICE_WOOD.toned(1.2, 1.1), wrap: WEBBING, blade: SERVICE_EDGE, accent: CAB_YELLOW, glow: LAMP, ..BARE }
