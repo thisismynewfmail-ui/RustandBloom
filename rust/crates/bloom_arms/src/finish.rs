@@ -231,6 +231,21 @@ finishes! {
     // ---- Quietline, more
     // ---- (so much for Quietline)
     // ---- Raijin, more
+    "second-hand drab" Raijin 1.0 0 (value 0.95) raijin::second_hand_drab;
+    "midnight alley" Raijin 0.4 2 (value 1.3, cool 0.13) raijin::midnight_alley;
+    "corner shop" Raijin 0.6 0 (value 0.95) raijin::corner_shop;
+    "substation" Raijin 0.8 0 (value 0.95) raijin::substation;
+    "first express" Raijin 0.45 2 (value 1.35, cool 0.09) raijin::first_express;
+    "koi" Raijin 0.35 3 (value 1.7, cool 0.15) raijin::koi;
+    "storm front" Raijin 0.5 1 (value 1.15, cool 0.07) raijin::storm_front;
+    "capsule hotel" Raijin 0.65 0 (value 0.85, cool -0.02) raijin::capsule_hotel;
+    "maintenance green" Raijin 0.7 0 (value 0.85) raijin::maintenance_green;
+    "all-night karaoke" Raijin 0.4 1 (value 1.1, cool 0.06, noise 1.04) raijin::all_night_karaoke;
+    "printed circuit" Raijin 0.4 2 (value 1.3, cool 0.10) raijin::printed_circuit;
+    "out of order" Raijin 0.55 0 (value 0.7, cool -0.04) raijin::out_of_order;
+    "earth wire" Raijin 0.55 1 (value 1.05, cool 0.04) raijin::earth_wire;
+    "blackout" Raijin 0.35 3 (value 1.5, cool 0.12) raijin::blackout;
+    "gold contacts" Raijin 0.3 4 (value 2.2, cool 0.2) raijin::gold_contacts;
     // ---- (so much for Raijin)
     // ---- Eisenbart, more
     // ---- (so much for Eisenbart)
