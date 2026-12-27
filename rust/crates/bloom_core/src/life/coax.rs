@@ -504,7 +504,7 @@ impl Parley {
                 let q = &s.land.history.places[town as usize];
                 let (qx, qz) = (q.x, q.z);
                 let n = s.androids_here(town as usize);
-                let class = s.p(id).droid.as_ref().map_or(Class::Basic, |d| d.model().class);
+                let class = s.p(id).droid.as_ref().map_or(Class::Basic, |d| d.class());
                 let n_ = count(n as f32);
                 let us = match (class, n) {
                     (Class::Labor, 0 | 1) => "One of us.".into(),
@@ -872,6 +872,9 @@ impl Stage {
             Come::Along => {
                 let q = self.soc.p(id);
                 let Some(d) = q.droid.as_ref().filter(|d| d.moves()) else { return Err(format!("{name} does not get far on that.")) };
+                if self.soc.with_the_watch(id).is_some() {
+                    return Err(format!("{name} would come. There is a door, and one of the watch has the key to it."));
+                }
                 let theirs = d.owned() && d.owner != PLAYER;
                 let boss = if d.owner != 0 { d.owner } else { d.firm.and_then(|l| self.soc.lots.get(&l)).map_or(0, |f| f.owner) };
                 self.soc.p_mut(id).follows = PLAYER;

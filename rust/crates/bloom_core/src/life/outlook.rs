@@ -838,6 +838,39 @@ mod tests {
         assert_eq!(o, Outlook { uneasy: 0.1, with: vec![7, 1], reared: 1 });
     }
 
+    /// Nobody's idea of what is right: only to be read. What three towns make of them, week by week, when nothing in particular happens, or as much of it as
+    /// `DAYS` says. `cargo test -p bloom_core -- --ignored --nocapture what_becomes_of_an_opinion`
+    #[test]
+    #[ignore = "to be read, and not to be passed"]
+    fn what_becomes_of_an_opinion() {
+        let days: usize = std::env::var("DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(56);
+        let mut s = corner();
+        let c = s.clock;
+        for d in 0..=days {
+            if d % 7 == 0 {
+                let of = |f: &dyn Fn(&Person) -> bool| {
+                    let v: Vec<&Person> = s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && f(p)).collect();
+                    let n = v.len().max(1) as f32;
+                    let (stand, more) = (v.iter().map(|p| p.stand).sum::<f32>() / n, v.iter().filter_map(|p| p.outlook.as_ref()).map(|o| o.uneasy).sum::<f32>() / n);
+                    let r = v.iter().map(|p| regard(&s, p.id, None)).fold((0.0, 0.0), |a, b| (a.0 + b.0 / n, a.1 + b.1 / n));
+                    format!("{} of them, stand {stand:+.3}, uneasy {more:+.3}; in all {:+.3} {:.3}", v.len(), r.0, r.1)
+                };
+                let about = |p: &Person| p.outlook.as_ref().is_some_and(|o| !o.with.is_empty());
+                eprintln!("day {d:3}: has one about: {}\n         has not:       {}\n         children:      {}", of(&|p| about(p)), of(&|p| !about(p)), of(&|p| p.age(&c) < 13.0));
+                let mut n: std::collections::BTreeMap<&str, usize> = Default::default();
+                for p in s.people.iter().skip(2).filter(|p| p.alive() && p.droid.as_ref().is_some_and(|d| d.owner > PLAYER && d.on)) {
+                    *n.entry(match Manner::of(&s, p.droid.as_ref().expect("made").owner, Some(p.id)) { Manner::Kind => "kind", Manner::Fair => "fair", Manner::Careless => "careless", Manner::Cruel => "cruel" }).or_default() += 1;
+                }
+                let missed = s.people.iter().skip(2).flat_map(|p| p.memory.iter().filter(|m| m.act == Deed::Parted && m.by == p.id && made(&s, m.to) && s.clock.t - m.when < 7.0 * DAY)).count();
+                eprintln!("         how theirs are treated: {n:?}; missed by somebody this week: {missed}");
+            }
+            let to = s.clock.t + DAY;
+            let at = std::time::Instant::now();
+            s.advance(to);
+            if d % 14 == 0 { eprintln!("         (a day in {:.1} s)", at.elapsed().as_secs_f32()) }
+        }
+    }
+
     /// One of them has killed a man outside a shop, and four people saw it. That is all that happens. In a week the town has turned against all of
     /// them, by the doors that all news goes through: whoever thinks worse of them has been told by somebody. In another town it was somebody
     /// whom one of them got out of the canal.

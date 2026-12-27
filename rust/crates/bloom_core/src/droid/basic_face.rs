@@ -68,11 +68,13 @@ impl Feel {
         // (it does not go out evenly)
         let sag = if low { 0.24 + 0.46 * (m.charge / 0.16).clamp(0.0, 1.0) - if m.h((s.clock * 5.0) as i64, 7) < 0.25 { 0.10 } else { 0.0 } } else { 1.0 };
         let old = ((m.age() - 2.2) * 0.16).clamp(0.0, 0.42);
+        // (and a tube that somebody has been at has not much of a picture left: half of it, or next to none)
+        let tube = [1.0, 0.55, 0.14][s.ruined.iter().filter(|r| **r > 0.35).count()];
         Feel {
             mood, lid: lid.clamp(0.0, 1.3), lids: s.lid.map(|v| v.clamp(0.0, 1.3)), slant, squint: squint.clamp(0.0, 1.0), brow, smile: s.smile.clamp(-1.0, 1.0),
             gaze: [mean([s.gaze[0][0], s.gaze[1][0]]).clamp(-1.0, 1.0), mean([s.gaze[0][1], s.gaze[1][1]]).clamp(-1.0, 1.0)],
             open: s.open.clamp(0.0, 1.0), wide: s.wide, teeth: s.teeth, blush: s.blush, tears: s.tears, sweat: s.sweat, tired: s.tired,
-            power: sag * (1.0 - old) * (1.0 - 0.30 * s.tired.clamp(0.0, 1.0)), low, clock: s.clock,
+            power: tube * sag * (1.0 - old) * (1.0 - 0.30 * s.tired.clamp(0.0, 1.0)), low, clock: s.clock,
         }
     }
     /// Is it saying something?

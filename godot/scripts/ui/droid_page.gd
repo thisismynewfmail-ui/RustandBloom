@@ -15,13 +15,18 @@ const LACK := Color("e8687e")
 ## The kinds, by the library's word for them, and their pictures.
 const KINDS := {"basic": "droid", "fembot": "droid", "nandroid": "droid", "labor": "toolbox", "misc": "cog"}
 const SURE := 3.0  # seconds in which a second press is still an answer to the first
+const FOV := 32.0
 
 var face: Mirror
 var turn := 0.0
+var _lamp := OmniLight3D.new()  # it falls on whoever that is and on nobody else, for it is dark in some of the places they stand in
+var _room := AABB()  # how much of the world they take up, as of late
 var _sitting := 0  # who is behind the glass
 var _tall := 1.65
 var _there := false  # near enough to be seen at all?
 var _mid := Vector3.INF
+var _word := ""  # why the last thing one tried was not done
+var _word_t := 0.0
 var _sure := ""  # what has been pressed once
 var _sure_t := 0.0
 var _by_keys := false  # is the pointer where the keys have taken it?
@@ -31,8 +36,13 @@ var _by_keys := false  # is the pointer where the keys have taken it?
 func _glass_for(px: Vector2) -> void:
 	face = Mirror.new(Vector2i(px * 2.0), false)
 	# (three metres of somebody stand a good way back)
-	face.cam.far = 16.0
+	face.cam.far = 18.0
 	add_child(face)
+	_lamp.light_cull_mask = 8
+	_lamp.omni_range = 12.0
+	_lamp.omni_attenuation = 0.5
+	_lamp.light_color = Color(1.0, 0.97, 0.92)
+	face.add_child(_lamp)
 
 
 func _sit(i: int, tall: float) -> void:
@@ -40,6 +50,7 @@ func _sit(i: int, tall: float) -> void:
 	if i == _sitting:
 		return
 	_sitting = i
+	_room = AABB()
 	_mid = Vector3.INF
 	_there = false
 	world.sitter(i)
@@ -55,6 +66,7 @@ func finish() -> void:
 
 func _process(dt: float) -> void:
 	super(dt)
+	_word_t -= dt
 	_sure_t -= dt
 	if _sure_t <= 0.0:
 		_sure = ""
@@ -62,26 +74,36 @@ func _process(dt: float) -> void:
 		_watch(dt)
 
 
-## Keep them in the middle of the glass, and as large as it is: from the soles to the crown, or whatever there is of them.
+## Keep them in the middle of the glass, and as large as it is: whatever there is of them, from the treads or the soles to whatever stands up
+## on top. (`droid_room` is how much of the world that is just now. It follows at leisure, so that nobody grows and shrinks who only lifts an arm.)
 func _watch(dt: float) -> void:
 	_there = false
 	if _sitting == 0:
 		return
 	var h: Vector3 = world.face_of(_sitting)
-	if h == Vector3.ZERO:
+	var b: AABB = world.droid_room(_sitting)
+	if h == Vector3.ZERO or not b.has_volume():
 		return
 	_there = true
-	var v: PackedVector3Array = world.droid_joints(_sitting)
-	var mid := h
-	var tall := _tall
-	if v.size() == 6 and _tall > 0.6:
-		# (somewhere between the crown and what it stands on; and whoever lies there is as long as they are)
-		var low: Vector3 = world.feet_of(_sitting)
-		mid = Vector3(v[1].x, (h.y + 0.12 + minf(low.y, h.y)) * 0.5, v[1].z)
-		tall = clampf(h.y + 0.2 - low.y, _tall * 0.45, _tall * 1.05)
+	# (hair is not in it, and there is a good deal of that on some of them)
+	b = b.expand(h + Vector3(0, 0.10 + 0.05 * _tall, 0))
+	if not _room.has_volume() or _room.get_center().distance_to(b.get_center()) > 2.0:
+		_room = b
+	else:
+		var k := 1.0 - exp(-dt * 5.0)
+		_room = AABB(_room.position.lerp(b.position, k), _room.size.lerp(b.size, k))
+	var mid := _room.get_center()
+	# whichever of the two is the tighter: how high they are, or how broad, seen from anywhere round about
+	var px := Vector2(face.size)
+	var half := tan(deg_to_rad(FOV * 0.5))
+	var broad := Vector2(_room.size.x, _room.size.z).length() * 0.5
+	var far := maxf(_room.size.y * 0.5 / half, broad / (half * px.x / px.y)) * 1.08 + broad * 0.6
 	_mid = mid if not _mid.is_finite() or _mid.distance_to(mid) > 2.0 else _mid.lerp(mid, 1.0 - exp(-dt * 8.0))
-	# (with room round it for a head of hair that is as wide as whoever has it on)
-	face.face(_mid + Vector3(0, 0.03 * tall, 0), world.yaw_of(_sitting), 2.08 * tall + 0.32, 0.0, 0.34 + turn, 32.0, dt)
+	face.face(_mid, world.yaw_of(_sitting), maxf(far, 0.9), 0.0, 0.34 + turn, FOV, dt)
+	var c := face.cam.global_transform
+	_lamp.global_position = c.origin + c.basis.x * -0.7 * far * 0.4 + c.basis.y * far * 0.35
+	# (the less light there is out there, the more it takes)
+	_lamp.light_energy = lerpf(2.4, 0.55, clampf(float(game.hud.me.get("lit", 1.0)) * 1.4, 0.0, 1.0))
 
 
 ## Where a point of the world is on that glass, which lies at `f`.
@@ -105,6 +127,7 @@ func _behind_glass(f: Rect2, why: String) -> void:
 		UI.hair(self, Rect2(f.position.x, y, f.size.x, 1.0), Color(0.0, 0.05, 0.12, 0.17))
 		y += 3.0
 	UI.frame(self, f, Color(0.02, 0.07, 0.10, 0.9), 1.0)
+	_why_not(f)
 	hot("spin", f, Callable(), "Drag to turn" if _there else "")
 	if _down == "spin":
 		turn += (mouse.x - _down_at.x) * 0.01
@@ -209,12 +232,26 @@ static func _hours(v: float) -> String:
 
 # ------------------------------------------------------------- done, and not done
 
-## Why not, on a line at the edge of the page; or the noise of its having been done. True if it was.
+## Why not, across the foot of the glass, where one is looking anyway; or the noise of its having been done. True if it was.
 func _heard(word: String, noise: String) -> bool:
-	if word != "":
-		game.hud.toast(word, "warn", "droid")
+	_word = word
+	_word_t = 2.5 + word.length() * 0.05
 	game.sound(noise if word == "" else "click", 0.6)
 	return word == ""
+
+
+## What has just been said about that, as long as it takes to read it.
+func _why_not(f: Rect2) -> void:
+	if _word == "" or _word_t <= 0.0:
+		return
+	var v := UI.flow(_word, 14, f.size.x - 34.0)
+	var a := clampf(_word_t / 0.4, 0.0, 1.0)
+	var b := UI.snap(Rect2(f.position.x + 1.0, f.end.y - v.size() * 18.0 - 15.0, f.size.x - 2.0, v.size() * 18.0 + 14.0))
+	draw_rect(b, Color(0.06, 0.04, 0.0, 0.88 * a))
+	UI.hair(self, Rect2(b.position, Vector2(b.size.x, 2)), Color(UI.AMBER, a))
+	UI.emblem(self, Vector2(b.position.x + 13, b.position.y + 16), "warn", 14.0, a)
+	for i in v.size():
+		UI.text(self, Vector2(b.position.x + 26, b.position.y + 20 + i * 18.0), v[i], 14, Color(UI.AMBER, a))
 
 
 ## A key for something that cannot be undone: the first press only asks. `sure` is what stands on it then.

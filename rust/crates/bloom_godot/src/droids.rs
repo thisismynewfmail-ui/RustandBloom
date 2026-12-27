@@ -127,6 +127,17 @@ fn part_dict(l: Lump) -> VarDictionary {
     d
 }
 
+/// A head with somebody in it, as a slot would show it. Behind the eyes of whoever is switched off it is dark, and that is another picture
+/// (`form::Figure::lump` goes by whether there is anybody in it).
+fn head_dict(d: &Droid) -> VarDictionary {
+    let l = Lump::from(d.head);
+    let mut q = part_dict(l);
+    if !d.on {
+        q.set("lump", note(&Lump { limb: Limb { soul: 0, ..d.head }, ..l }));
+    }
+    q
+}
+
 /// What everybody who is told of somebody has to know if that is an android: that it is one, what it is called by those who
 /// make them, how full it is and how whole. (`person`, `party`)
 pub fn about(p: &Person, d: &mut VarDictionary) {
@@ -145,6 +156,7 @@ pub fn about(p: &Person, d: &mut VarDictionary) {
     d.set("height", q.tall() * 100.0);
     d.set("wears", q.class().wears() && q.torso.is_some());
     d.set("portable", q.portable());
+    d.set("face", &head_dict(q));
 }
 /// A class in one word, for the scripts.
 fn key_of(c: Class) -> &'static str {
@@ -462,7 +474,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     let mut parts = VarDictionary::new();
     for (seat, l) in d.all() {
         // (a head with somebody in it is not a thing in a box. It is only shown like one)
-        let mut q = part_dict(Lump::from(*l));
+        let mut q = if seat == Seat::Head { head_dict(d) } else { part_dict(Lump::from(*l)) };
         q.set("own", if seat == Seat::Head { 1.0 } else { d.own[seat as usize - 1] });
         q.set("mine", l.first == id || seat == Seat::Head);
         q.set("askew", l.seat != seat);
@@ -670,7 +682,9 @@ impl BloomWorld {
                     let p = st.soc.p(id);
                     let mut d = vdict! { "id" => id as i64, "name" => p.name().as_str(), "role" => p.role.title(), "like" => p.tie(PLAYER).map_or(0.0, |t| t.like), "status" => st.soc.status(id).as_str(), "near" => st.get(id).is_some(), "elsewhere" => true };
                     let berth = st.berth_words(id);
-                    d.set("where", if berth.is_empty() { st.post_words(id) } else { berth }.as_str());
+                    // (in a town one is not in oneself, that is what one would like to know of it first)
+                    let far = if st.get(id).is_some() { String::new() } else { format!("in {}", st.soc.land.history.places[p.town as usize].name) };
+                    d.set("where", if berth.is_empty() { far } else { berth }.as_str());
                     d.set("follow", st.would_bid(PLAYER, id, Bid::Follow).err().unwrap_or_default().as_str());
                     about(p, &mut d);
                     d.to_variant()
@@ -696,6 +710,13 @@ impl BloomWorld {
         let Some(c) = &self.cast else { return PackedVector3Array::new() };
         let v: Vec<Vector3> = [B::Head, B::Chest, B::UArmL, B::UArmR, B::ThighL, B::ThighR].into_iter().filter_map(|b| c.bone(id as Id, b)).map(|m| conv::v3(m.translation.into())).collect();
         if v.len() == 6 { PackedVector3Array::from(v) } else { PackedVector3Array::new() }
+    }
+
+    /// The room it takes up in the world as it stands, sits or lies there now, arms, treads and all: for a camera to stand back from. Nothing,
+    /// if it cannot be seen.
+    #[func]
+    fn droid_room(&self, id: i64) -> Aabb {
+        self.cast.as_ref().and_then(|c| c.extent(id as Id)).map_or(Aabb::default(), |(lo, hi)| Aabb::new(conv::v3(lo), conv::v3(hi - lo)))
     }
 
     // ---- one part
@@ -870,7 +891,7 @@ impl BloomWorld {
             let one = |id: Id, price: f32| {
                 let p = st.soc.p(id);
                 let d = p.droid.as_deref()?;
-                let mut q = part_dict(Lump::from(d.head));
+                let mut q = head_dict(d);
                 q.set("id", id as i64);
                 q.set("price", price);
                 q.set("called", p.name().as_str());

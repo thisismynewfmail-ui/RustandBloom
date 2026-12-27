@@ -1297,7 +1297,7 @@ fn tells_of_itself(s: &Society, a: Id, m: &Memory, r: &mut Rng) -> String {
     let p = s.p(a);
     let d = p.droid.as_ref().expect("made");
     let held = m.act == Deed::Seized && d.berth.fixed() && p.perch.as_ref().is_some_and(|q| q.by == m.by);
-    let l = *r.pick(cogs::done_to_it(d.model().class, held));
+    let l = *r.pick(cogs::done_to_it(d.class(), held));
     let o = braces(l, |k| match k {
         "tale" => s.tell_as(m, a),
         "since" => span(&s.clock, s.clock.t - m.when),

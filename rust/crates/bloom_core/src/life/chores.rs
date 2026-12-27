@@ -587,9 +587,12 @@ impl Stage {
         let v = self.at_it(a, j, dt);
         if a.chore.is_none() {
             a.hold = [0; 2];
-            // (whoever has sent it is told; and so they are if it could not be got at)
-            let k = if of(self, a.id) > was { Says::Done } else { Says::Cannot };
-            a.tend.owes = Some((self.time + 0.4, PLAYER, k));
+            // (whoever has sent it is told; and so they are if it could not be got at. If there is something to be said about it, that is
+            // being said)
+            if a.say.is_none() {
+                let k = if of(self, a.id) > was { Says::Done } else { Says::Cannot };
+                a.tend.owes = Some((self.time + 0.4, PLAYER, k));
+            }
             if a.react.is_none() {
                 a.react = std::mem::take(&mut a.tend.then);
             }
@@ -1889,6 +1892,15 @@ mod tests {
                 assert!(spent(&cup));
                 let id = at_work(&mut st, c, Role::Waiter, C + Vec3::Z * 2.0);
                 st.get_mut(id).expect("there").rng = Rng::new(n + 77);
+                if c == Class::Labor {
+                    // (the one of them that was made for girders, from head to foot: the hands of most of the others are neat enough for a cup)
+                    let all = book::models(c);
+                    let m = (0..all.len()).max_by(|a, b| all[*a].can.lift.total_cmp(&all[*b].can.lift)).expect("a book of them") as u8;
+                    let d = st.soc.p_mut(id).droid.as_mut().expect("made");
+                    d.head.model = m;
+                    d.torso.iter_mut().chain(d.limbs.iter_mut().flatten()).for_each(|l| l.model = m);
+                    assert!(Frame::of(st.soc.p(id)).expect("made").breaks() > 0.15);
+                }
                 let done = until(&mut st, 90.0, |st| st.soc.p(id).mood.shame > 0.05 || seen_to(st, id, "clearing away") > 0.0);
                 let q = st.about(cup.pos.into(), 6.0, 2.0, |q| q.id == cup.id).pop().expect("it is somewhere");
                 if seen_to(&st, id, "clearing away") > 0.0 {

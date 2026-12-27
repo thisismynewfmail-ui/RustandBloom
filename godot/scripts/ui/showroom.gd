@@ -29,7 +29,8 @@ class Stand:
 	var cam := Camera3D.new()
 	var is_ := ""  # which one stands on it
 	var tall := 1.65
-	var turn := 0.0
+	var top := 1.65  # with whatever is on the crown of it
+	var turn := 0.0  # so far has it been turned by hand
 	var _t := 0.0
 	var _act := ""
 	var _next := 2.0
@@ -74,6 +75,8 @@ class Stand:
 		is_ = k
 		var what: Dictionary = rig.build_droid(o)
 		tall = float(what.get("tall", 1.65))
+		top = maxf(tall, float(what.get("top", tall)))
+		_t = 0.0
 		_act = "wave" if o["class"] != "misc" else ""
 		_next = 1.8
 
@@ -82,16 +85,17 @@ class Stand:
 			return
 		_t += dt
 		_next -= dt
-		turn += dt * 0.35
+		# (to and fro, and never with its back to whoever is thinking of buying it)
+		var to := turn + 0.85 * sin(_t * 0.42)
 		if _next <= 0.0:
 			_act = "" if _act != "" else ["SelfTest", "WristRound", "Curtsy" if is_.contains("nandroid") else "Scan", "wave"][randi() % 4]
 			_next = randf_range(1.6, 2.6) if _act != "" else randf_range(3.0, 6.0)
-		var far := maxf(1.95 * tall + 0.45, 1.6)
-		cam.position = Vector3(0, tall * 0.60, -far)
-		cam.look_at(Vector3(0, tall * 0.48, 0))
+		var far := maxf(2.08 * top + 0.5, 1.7)
+		cam.position = Vector3(0, top * 0.60, -far)
+		cam.look_at(Vector3(0, top * 0.48, 0))
 		# (it looks at whoever looks at it, as far as its neck goes)
-		rig.puppet(dt, {"act": _act, "gaze": Vector3(0, tall * 0.9, -far).rotated(Vector3.UP, -turn), "mood": {"joy": 0.3, "calm": 0.4}})
-		rig.rotation.y = turn
+		rig.puppet(dt, {"act": _act, "gaze": Vector3(0, tall * 0.9, -far).rotated(Vector3.UP, -to), "mood": {"joy": 0.3, "calm": 0.4}})
+		rig.rotation.y = to
 
 
 func begin(o: Dictionary) -> void:
@@ -175,7 +179,7 @@ func paint() -> void:
 		_begun(Rect2(f.position.x, f.end.y + 6.0, f.size.x, z.end.y - f.end.y - 6.0), made_)
 	elif f.end.y + 34.0 < z.end.y:
 		var here := _those(0).size()
-		para(Vector2(f.position.x + 2, f.end.y + 6), ("There %s on a plinth." % ("is one of them" if here == 1 else "are %d of them" % here) if here > 0 else "Nobody stands on the plinths just now.") + " Whoever is ordered is put together here.", f.size.x - 6.0, 14, UI.DIM, 3)
+		para(Vector2(f.position.x + 2, f.end.y + 6), (("One of them stands here with a ticket on." if here == 1 else "%d of them stand here with a ticket on." % here) if here > 0 else "Nobody stands on the plinths just now.") + " Whoever is ordered is put together in the next room.", f.size.x - 6.0, 14, UI.DIM, 3)
 
 
 ## Whoever is being put together for one, back there. From the first hour on they are somebody.

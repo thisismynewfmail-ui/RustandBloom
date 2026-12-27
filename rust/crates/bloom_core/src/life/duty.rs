@@ -1414,7 +1414,12 @@ impl Stage {
         let q = self.soc.p(who);
         let name = match &q.droid {
             _ if !q.alive() => return None,
-            Some(d) if !d.on && d.charge <= 0.0 && !d.head.broken() && d.price.is_none() => "putting the lead in for somebody",
+            Some(d) if !d.on && d.charge <= 0.0 && !d.head.broken() && d.price.is_none() => {
+                if !self.shade(who).is_some_and(|s| self.lead_near(s.pos)) {
+                    return None;
+                }
+                "putting the lead in for somebody"
+            }
             Some(d) if q.put() && d.berth.bearer().is_none() => "wiping somebody's face",
             None if q.body.plight() > 0.15 || q.body.ill > 0.15 => "seeing to a patient",
             _ => return None,

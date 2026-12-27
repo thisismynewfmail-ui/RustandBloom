@@ -1183,9 +1183,11 @@ impl Society {
                 self.leave_post(id);
                 self.towns[from as usize].folk.retain(|x| *x != id);
                 self.towns[to as usize].folk.push(id);
+                // (whoever lives over a shop now has no household there that anybody could be posted to)
+                let household = ARCHES[self.arch((home.town, home.lot)) as usize].cat == Cat::Home;
                 let p = self.p_mut(id);
                 (p.town, p.home) = (to, Some(Post { spot: u16::MAX, ..home }));
-                p.post = p.home;
+                p.post = p.home.filter(|_| household);
                 let at = p.at;
                 self.set(id, Errand { with: *o, from: at, ..e.clone() });
             }
@@ -1754,7 +1756,7 @@ pub mod tests {
                 assert!(there(&w), "{} works in another town", p.name());
                 let f = &s.lots[&(w.town, w.lot)];
                 let home = ARCHES[s.arch((w.town, w.lot)) as usize].cat == Cat::Home && p.role == Role::Servant;
-                assert_eq!(f.staff.iter().filter(|i| **i == p.id).count(), !home as usize, "{} and the staff of {}", p.name(), f.name);
+                assert_eq!(f.staff.iter().filter(|i| **i == p.id).count(), !home as usize, "{} and the staff of {}, which is a {}: a {} with a post {w:?} and a home {:?}, whose papers {} has or {:?}", p.name(), f.name, ARCHES[f.trade as usize].name, p.role.title(), p.home, d.owner, d.firm);
                 assert!(w.spot == u16::MAX || f.benches.contains(&(w.spot, p.id)));
             }
         }

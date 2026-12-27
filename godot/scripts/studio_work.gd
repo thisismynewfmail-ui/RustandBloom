@@ -6,7 +6,8 @@ extends RefCounted
 ## `work=wiping_a_table`; with nothing after it, any android there is. They are waited for, `for=90` seconds at the most; then one stands `off=2.6`
 ## metres in front of them, `round=35` degrees to the side, and goes on looking for `watch=1.5` seconds. `frames=4` makes that many pictures, `every=0.8`
 ## seconds apart: out_0.png, out_1.png and so on. `speed=4` lets the hours go by faster until they are found. What everybody in sight is doing is
-## printed whenever that changes, and what they say, so that one knows what there is to ask for.
+## printed whenever that changes, so that one knows what there is to ask for. All of it is counted in the time of the game, and nothing is drawn
+## while nobody is looking: with SHOT_FPS=20 before the command it goes as fast as the machine can think, and not as fast as it can draw.
 
 
 static func run(game: Node, args: Dictionary) -> void:
@@ -18,22 +19,28 @@ static func run(game: Node, args: Dictionary) -> void:
 	world.live(true, float(args.get("speed", "1")))
 	var known := {}
 	var found := 0
-	var t := Time.get_ticks_msec()
-	while found == 0 and Time.get_ticks_msec() - t < float(args.get("for", "90")) * 1000.0:
-		found = _look(world, words, within, known, (Time.get_ticks_msec() - t) * 0.001)
+	var t := 0.0
+	RenderingServer.render_loop_enabled = false
+	while found == 0 and t < float(args.get("for", "90")):
+		found = _look(world, words, within, known, t)
 		await game.get_tree().process_frame
+		t += game.get_process_delta_time()
 	world.live(true, 1.0)
+	RenderingServer.render_loop_enabled = true
 	if found == 0:
 		print("nobody here is at that")
 		return
 	var n := int(args.get("frames", "1"))
 	for i in n:
-		var t1 := Time.get_ticks_msec()
-		var secs := float(args.get("watch", "1.5")) if i == 0 else float(args.get("every", "0.8"))
-		while Time.get_ticks_msec() - t1 < secs * 1000.0:
+		var upto := t + (float(args.get("watch", "1.5")) if i == 0 else float(args.get("every", "0.8")))
+		while t < upto:
+			# (the last few of them are drawn, so that whatever turns up in its own time has turned up)
+			RenderingServer.render_loop_enabled = t > upto - 0.25
 			_stand(game, found, args)
-			_look(world, words, within, known, (Time.get_ticks_msec() - t) * 0.001)
+			_look(world, words, within, known, t)
 			await game.get_tree().process_frame
+			t += game.get_process_delta_time()
+		RenderingServer.render_loop_enabled = true
 		if n > 1:
 			await RenderingServer.frame_post_draw
 			game.get_viewport().get_texture().get_image().save_png(String(args["shot"]).replace(".png", "_%d.png" % i))

@@ -311,7 +311,14 @@ func _companion(i: int, b: Rect2) -> void:
 	var p: Dictionary = data[i]
 	var g := _panel(b.grow_individual(0, 0, 0, -8), "%s, %s" % [p["name"], p["role"]])
 	var face := _face({"alive": true, "love": 0.0, "like": p["like"]})
-	_shown(Rect2(g.position + Vector2(8, 8), Vector2(g.size.y - 16, g.size.y - 16)), face[0], true, face[1])
+	var sq := UI.snap(Rect2(g.position + Vector2(8, 8), Vector2(g.size.y - 16, g.size.y - 16)))
+	if p["droid"]:
+		# (whoever was made has a face of their own there, whatever has become of the rest of them)
+		draw_rect(sq, UI.BLACK)
+		DroidCard.picture(self, sq.grow(-3.0), p["face"], world, 1.0 if p["on"] else 0.5)
+		UI.frame(self, sq, Color("0a4a3a"), 1.0)
+	else:
+		_shown(sq, face[0], true, face[1])
 	var x := g.position.x + g.size.y + 4.0
 	UI.text(self, Vector2(x, g.position.y + 23), sentence(p["status"]), 14, Color("8fcdb8"), "text", 0, 320.0 if p.get("elsewhere", false) else (580.0 if p["near"] else 480.0))
 	var away: bool = p.get("elsewhere", false)

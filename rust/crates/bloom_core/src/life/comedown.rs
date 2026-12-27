@@ -348,11 +348,13 @@ mod tests {
         // ---- the others are who they were
         let clock = Clock::new(NOW, 4);
         let (with, lots) = folk::populate(&s.land, &clock, 5, &|_, _| {});
-        let first = with.iter().position(|p| p.perch.is_some()).expect("some");
-        assert!(with[first..].iter().all(|p| p.perch.is_some()), "they come after everybody else");
+        let (first, last) = (with.iter().position(|p| p.perch.is_some()).expect("some"), with.iter().rposition(|p| p.perch.is_some()).expect("some"));
+        assert!(with[first..=last].iter().all(|p| p.perch.is_some()), "they come after everybody else");
+        // (and after them nobody but whoever stands in a window with a ticket on: `bay::open_houses`)
+        assert!(with[last + 1..].iter().all(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())));
         let mut again = with[..first].to_vec();
         people_the_places(&s.land, &mut again, &lots, &clock, 5);
-        assert_eq!(again.len(), with.len());
+        assert_eq!(again.len(), last + 1);
         for (a, b) in with.iter().zip(&again).skip(first) {
             assert!(a.given == b.given && a.droid == b.droid && a.perch == b.perch && a.at == b.at);
         }

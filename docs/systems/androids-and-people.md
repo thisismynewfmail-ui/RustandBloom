@@ -37,6 +37,8 @@ together. One can think the world of one's own, and lie awake when it stands in 
 * **Talk.** Two who meet come some way towards one another, as far as they listen to one another, in what they think of them (`of_one_mind`) and in what they are afraid of (`fear_is_catching`).
 * **The company they keep** (`sleeps_on_it`, `gets_used_to_it`, every night). Whoever knows some of them comes to think of them all as they do of those, in a month or two; children sooner. What nothing touches wears off, in a year or so.
 * **Their mother and father**, as long as they are not grown (`at_table`).
+* **What is in the air** (the end of `among_them`): nobody has said anything in particular, but the neighbours do not turn round for one any more, or they have begun to again. Whoever has had to do with them comes
+  slowly after. So somebody out of the hills who lives where they are built is not of the same mind for long as a brother who has gone home.
 
 ### Told of it
 
@@ -146,7 +148,8 @@ The bill for one that is gone from home is `Task::Return` in `life/board.rs`. It
 
 A place has no opinion. The people in it have, and some of them take up a pen: somebody who was let go for one writes to the mayor, somebody who saw what was done to one, somebody who was good to by one that belongs to the people
 opposite and thinks that they ought to be told. It hangs on the board, or comes under the door, like anything that is [written](written-things.md), and `Leaf::sum` says which of the three things it is about (`PLACES`, `CRUELTY`,
-`SAFETY`; none of them is anything that a place can be short of).
+`SAFETY`; none of them is anything that a place can be short of). Where it has happened to more than one, the one asks the other to a table at the inn, with an invitation like any other (`Why::Invite`); they are there at eight, and what they write to
+the mayor after that is from all of them.
 
 `Society::stands_with_them` counts: how many there are, who has been let go, who has been hurt by whom, and what twenty people answer who are stopped in the street. Out of that come
 
@@ -193,3 +196,5 @@ a little less of a fright with a voice to it.
 ## Tests
 
 `cargo test -p bloom_core -- life::outlook life::regard life::beheld life::tread life::mindful`.
+
+To read what three towns come to make of them, week by week, when nothing in particular happens: `cargo test -p bloom_core -- --ignored --nocapture what_becomes_of_an_opinion`, with `DAYS=112` for longer.

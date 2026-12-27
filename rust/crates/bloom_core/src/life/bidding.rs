@@ -158,6 +158,10 @@ impl Stage {
         if d.berth != Berth::Free {
             return Err(format!("{} goes where it is carried.", q.given));
         }
+        if let Some(c) = self.soc.with_the_watch(id) {
+            // (it would come, if it were for it to say: `custody`)
+            return Err(format!("{} is with the watch, at {}. Nobody there opens a door because somebody says so.", q.given, self.soc.house_of(c.lot)));
+        }
         if by == PLAYER && (self.get(id).is_none() || (self.stands_at(id) - self.stands_at(by)).length() > VOICE) {
             return Err(format!("{} is too far off to hear that.", q.given));
         }

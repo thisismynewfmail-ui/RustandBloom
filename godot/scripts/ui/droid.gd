@@ -187,7 +187,7 @@ func _place(p: Array, f: Rect2, g: Rect2, joints: PackedVector3Array) -> void:
 	UI.text(self, Vector2(c, b.end.y + 30.0), word, 14, tone, "bold", 1, BIG + 8.0)
 	var tip := ""
 	if not s is Dictionary:
-		tip = "%s has no %s." % [who["given"], DroidCard.called(at)] if can else "That body has no socket for one: it goes %s." % who["goes"]
+		tip = "%s has no %s." % [who["given"], DroidCard.called(at)] if can else ("That body has no socket for one: it goes %s." % who["goes"] if who["parts"].has("torso") else "There is no body to fit one to.")
 	hot(k, b, _part.bind(at), tip)
 	if over == k and s is Dictionary and held.is_empty():
 		_card = [s, _told(at, s)]
@@ -478,7 +478,7 @@ func _parts(r: Rect2) -> void:
 			var can: bool = who["sockets"].has(at)
 			UI.icon(self, q.get_center(), DroidCard.SIGN[at], q.size.y * 0.7, Color(UI.RED, 0.6) if can else UI.FAINT)
 			UI.text(self, Vector2(x, c.position.y + 21), sentence(DroidCard.called(at)), 15, LACK if can else PALE, "label")
-			UI.text(self, Vector2(x, c.position.y + 41), "There is none." if can else "That body has no socket for one.", 13, LACK if can else PALE)
+			UI.text(self, Vector2(x, c.position.y + 41), "There is none." if can else ("That body has no socket for one." if who["parts"].has("torso") else "There is no body to fit one to."), 13, LACK if can else PALE)
 
 
 ## Its own pack, to be filled and emptied like one's own; and what it has on. A shell is not a garment: whatever is moulded to it does not
@@ -732,7 +732,7 @@ func _key(n: String, b: Rect2) -> void:
 			var in_it: bool = who["berth"] == "bagged" and who["with"] == 1
 			button(n, b, "Into the bag", _stow, {"icon": "bag", "left": true, "size": 15, "off": in_it or who["near"] != "", "tip": "That is where it is" if in_it else (who["near"] if who["near"] != "" else "It is dark in there")})
 		"into": button(n, b, "Look into it", func(): game.open("person", {"id": id}), {"emblem": "lens", "left": true, "size": 15, "tip": "What it needs, feels, knows and remembers (%s)" % Prefs.hint("inspect")})
-		"talk": button(n, b, "Talk", _talk, {"emblem": "talk", "left": true, "size": 15, "off": not on, "tip": "" if on else "There is nobody in to talk to"})
+		"talk": button(n, b, "Talk", _talk, {"emblem": "talk", "left": true, "size": 15, "off": not on or who["near"] != "", "tip": "There is nobody in to talk to" if not on else who["near"]})
 		"mend": button(n, b, "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})
 		"sell": _twice_over(n, b, "Sell it, %s" % _coins(offer) if offer >= 0.0 else "Sell it", "Sell %s?" % who["given"], _sell, {"emblem": "coin", "left": true, "size": 15, "off": offer < 0.0 or not mine, "tip": ("It will stand there with a ticket on it, and know what it was to you" if makes else "When it is its turn they take it to pieces. The head goes onto a shelf, and stays awake") if offer >= 0.0 else String(who.get("offer_not", "Nobody here deals in androids. An android factory does, or a yard."))})
 		"free": _twice_over(n, b, "Set it free", "Tear them up?", _free, {"emblem": "wings", "left": true, "size": 15, "off": not mine, "tip": "The papers are torn up, and it does as it likes from then on" if mine else "One tears up papers that one has"})

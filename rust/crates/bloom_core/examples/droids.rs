@@ -10,6 +10,11 @@
 //! the parts with those numbers) `[wall=0.5]` (something to hold on to there, `[rail=1]` high), and what happens to them as the strip begins: `[blow=shock:chest:0.9] [dark=1] [boot=3] [stop=1] [start=1] [throw=1]`.
 //! `[follow=1]` keeps on the same side of whoever turns.
 //! `mix=torso:none` leaves only a head, `mix=leg_l:none` one leg.
+//!
+//! What is done to them (`life/iron`): `[whole=14.6/11.2]` is one touch of a baton from beginning to end, for so many seconds it has hold of them
+//! and for so many more there is nobody in; `[when=0.7,3,6,9,12,15,20,27]` are the moments themselves, and `[falls=99]` keeps the strip from laying them
+//! down. `[loose=arm_l] [shut=0,0.5,1] [view=side,side,side]` is an arm that does not know yet that it has come off, with its hand so far closed;
+//! `[ruined=0,1] [at=head]` an eye behind which the lamp has gone.
 use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::anim::servo::Make;
 use bloom_core::anim::{expr::Signs, Animator, Drive, Stance, Style};
@@ -121,6 +126,9 @@ impl Turn<'_> {
         let mut fall = 0.0f32;
         let mut out = vec![];
         let every = span / (shots.max(2) - 1) as f32;
+        let list = |k: &str, by: char| -> Vec<f32> { self.o.get(k).map_or(vec![], |w| w.split(by).filter_map(|x| x.parse().ok()).collect()) };
+        let (whole, when) = (list("whole", '/'), list("when", ','));
+        let grip = self.n("fit", 0.75);
         while out.len() < shots {
             let on = t >= 0.0;
             let run = if self.n("stop", 0.0) > 0.5 && t > span * 0.3 || self.n("start", 0.0) > 0.5 && t < span * 0.2 { 0.0 } else { self.n("speed", 0.0) };
@@ -146,14 +154,29 @@ impl Turn<'_> {
             });
             let shock = if reel.is_some_and(|r| r.how == bloom_arms::Harm::Shock) { (0.95 - 0.22 * t).max(0.0) } else { 0.0 };
             let down = self.n("falls", 9.0);
+            let (mut woe, mut shock, mut mood, mut stance) = (Woe::default(), shock, mood, stance);
+            if whole.len() > 1 && on {
+                let (fit, dk) = (whole[0], whole[1]);
+                let (held, past) = (t < fit, t - fit);
+                let limp = if held { 0.0 } else { (self.n("slack", 0.85) - 0.022 * (past - dk).max(0.0)).max(0.0) };
+                woe.fit = if held { grip } else { 0.0 };
+                woe.limp = [limp, limp * 0.92, limp * 0.8, limp * 0.86];
+                woe.smoke = if held { (t / fit).min(0.45) } else { (0.45 - past / 70.0).max(0.0) };
+                make.on = held || past >= dk;
+                make.boot = if held { 0.0 } else { (dk - past).max(0.0) };
+                if !held && dk > 0.0 && past < dk + 0.4 { stance = Stance::Down; }
+                shock = if held { 0.8 } else { (0.8 - past * 0.22).max(0.0) };
+                mood = Mood::default();
+                for (k, v) in if held { [("pain", 0.9), ("fear", 0.8)] } else { [("fear", 0.6), ("sadness", 0.4)] } { mood.add(k, v); }
+            }
             let turned = Quat::from_rotation_y(yaw);
             let gaze = self.v("gaze").map_or(turned * Vec3::new(0.0, self.shape_h * 0.9, -4.0), |g| turned * g) + pos;
             an.update(dt, &Drive {
                 pos, yaw, vel, stance: if on && t > down { Stance::Down } else { stance }, act: if on || self.n("act_late", 1.0) < 0.5 { bloom_core::anim::Act::from_name(self.o.get("act").copied().unwrap_or("")) } else { bloom_core::anim::Act::None }, rate: 1.0,
                 tgt: self.v("tgt").map(|g| turned * g + pos), gaze: Some(gaze), mood, signs: Signs { light: 1.0, ..Default::default() }, talk: self.n("talk", 0.0), hurt: [0.0; 6], shock, seat: self.n("seat", if stance == Stance::Sit { 0.45 } else { 0.0 }), wind: Vec3::ZERO, hold: [0, 0],
-                arm: None, view: None, reel, woe: Woe::default(), make: Some(&make), ground: &ground,
+                arm: None, view: None, reel, woe, make: Some(&make), ground: &ground,
             });
-            if on && t >= every * out.len() as f32 - 1e-4 {
+            if on && t >= when.get(out.len()).copied().unwrap_or(every * out.len() as f32) - 1e-4 {
                 out.push(((0..NB).map(|b| an.frames.skin(rest, b)).collect(), an.face, pos, yaw));
             }
             t += dt;
@@ -189,7 +212,7 @@ fn main() {
     let grades: Vec<u8> = o.get("grade").copied().unwrap_or("5").split(',').filter_map(|g| g.parse().ok()).collect();
     let (cw, ch) = o.get("cell").and_then(|c| c.split_once('x')).map_or(if o.contains_key("frames") { (190, 260) } else { (300, 420) }, |(a, b)| (a.parse().unwrap_or(300), b.parse().unwrap_or(420)));
     let shots: Vec<(usize, u8, &str)> = list.iter().flat_map(|m| grades.iter().flat_map(|g| views.iter().map(|v| (*m, *g, *v)).collect::<Vec<_>>()).collect::<Vec<_>>()).collect();
-    let frames = n("frames", 0.0) as usize;
+    let frames = o.get("when").map_or(n("frames", 0.0) as usize, |w| w.split(',').count());
     let cols = if frames > 0 { frames as i32 } else { n("cols", (shots.len() as f32).min(5.0)).max(1.0) as i32 };
     let rows = if frames > 0 { shots.len() as i32 } else { (shots.len() as i32 + cols - 1) / cols };
     let mut p = Pic { w: cols * cw, h: rows * ch, px: vec![[0x70, 0x72, 0x64]; (cols * cw * rows * ch) as usize], z: vec![f32::MIN; (cols * cw * rows * ch) as usize] };
@@ -233,7 +256,15 @@ fn main() {
         if let Some(w) = o.get("loose") {
             let s = match *w { "arm_l" => Seat::ArmL, "arm_r" => Seat::ArmR, "leg_l" => Seat::LegL, "leg_r" => Seat::LegR, "torso" => Seat::Torso, _ => Seat::Head };
             let l = if s == Seat::Head { Lump::from(d.head) } else if let Some(l) = d.limb(s).copied() { if s == Seat::Torso && n("whole", 0.0) > 0.5 { d.take(s).expect("a body") } else { l.into() } } else { continue };
-            let q = form::loose(&l);
+            let mut q = form::loose(&l);
+            if o.contains_key("shut") {
+                // (the hand that opens and shuts, so far closed in this picture)
+                let k: f32 = o["shut"].split(',').nth(i).and_then(|x| x.parse().ok()).unwrap_or(0.0);
+                let c = form::clenched(&l, &q);
+                assert_eq!(c.len(), q.body.pos.len());
+                for (a, b) in q.body.pos.iter_mut().zip(&c) { *a = (Vec3::from(*a) * (1.0 - k) + b.0 * k).into(); }
+                for (a, b) in q.body.nrm.iter_mut().zip(&c) { *a = (Vec3::from(*a) * (1.0 - k) + b.1 * k).normalize_or(Vec3::Y).into(); }
+            }
             let big = (q.hi - q.lo).max_element().max(0.1);
             let sc = ch.min(cw) as f32 * 0.86 / big * n("zoom", 1.0);
             draw(&mut p, (ox, oy), (cw, ch), &q.body, &q.atlas, None, view, Vec3::ZERO, sc);
@@ -278,6 +309,7 @@ fn main() {
         }
         let mut st: FaceState = an.face;
         if o.contains_key("lid") { st.lid = [n("lid", 1.0); 2]; }
+        if let Some(w) = o.get("ruined") { for (e, w) in st.ruined.iter_mut().zip(w.split(',')) { *e = w.parse().unwrap_or(0.0); } }
         if o.contains_key("smile") { st.smile = n("smile", 0.0); }
         if o.contains_key("open") { st.open = n("open", 0.0); }
         if o.contains_key("tears") { st.tears = n("tears", 0.0); }

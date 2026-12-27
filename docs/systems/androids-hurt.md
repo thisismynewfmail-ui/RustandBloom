@@ -41,7 +41,8 @@ comes off. And **current** is not done to a part at all. It is done to whoever i
 5. **Whether anybody is still in.** A knock on the head is some seconds of darkness (`Droid::boot`). The end is a head at nought.
 6. **The lamps.** Behind each eye there is one, and it goes when it is struck, or when current gets as far as that (`Wires::bursts`).
    From then on that eye is as good as none (`Body::eyes`), for the face, for what they notice and for what they can be told is there,
-   until a works has put in another. Both of them can go.
+   until a works has put in another. Both of them can go. (`FaceState::ruined`: porcelain has a hole there with a wire in it, a loader a
+   dark lamp, and whoever has a screen for a face has not much of a picture left.)
 
 What is frozen through (`Body::chill`) is worth half as much against a blow, whoever made it.
 
@@ -144,6 +145,13 @@ The names of the noises are in the head of `sound/arms/iron.rs`. Every class has
 is never asked for.
 
 ## Looking at it
+
+The body and the face, without the engine and in a second (`rust/crates/bloom_core/examples/droids.rs`):
+
+```bash
+cargo run --profile quick -p bloom_core --example droids -- out.ppm class=nandroid model=0 wear=nanuniform+lobecap \
+  whole=14.6/11.2 falls=99 when=0.7,2.3,3.2,5,8,11,14.3,14.9,15.5,20,27,30 pitch=0.12
+```
 
 The real thing, step by step, with everybody in it, in a street of a real town (`godot/scripts/studio_range.gd`):
 

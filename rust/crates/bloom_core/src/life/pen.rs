@@ -180,7 +180,7 @@ pub struct Desk<'a> {
     pub at: [f32; 3],
 }
 
-fn clock_time(h: f32) -> String {
+pub(super) fn clock_time(h: f32) -> String {
     let h = h.rem_euclid(24.0);
     let m = ((h.fract() * 60.0) / 30.0).round() as i32 * 30;
     let (h, m) = if m == 60 { (h as i32 + 1, 0) } else { (h as i32, m) };

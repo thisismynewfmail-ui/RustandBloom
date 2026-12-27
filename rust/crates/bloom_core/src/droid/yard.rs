@@ -591,8 +591,11 @@ pub struct Look {
     pub power: f32,
     pub age: f32,
     pub clock: f32,
+    /// which of the lamps have been put out, by a blow or by too much current (`life::iron`)
+    pub blown: [bool; 2],
 }
 pub fn look(m: &Mask, st: &FaceState) -> Look {
+    let blown = st.ruined.map(|r| r > 0.35);
     let lid = [0, 1].map(|i| (st.lid[i] * (1.0 - 0.45 * st.squint[i].clamp(0.0, 1.0)) * (1.0 - 0.22 * st.tired)).clamp(0.0, 1.25));
     let slant = st.furrow.map(|f| f.clamp(-1.0, 1.0));
     let (l, s) = ((lid[0] + lid[1]) * 0.5, (slant[0] + slant[1]) * 0.5);
@@ -600,15 +603,15 @@ pub fn look(m: &Mask, st: &FaceState) -> Look {
     let low = ((0.16 - m.charge) / 0.16).clamp(0.0, 1.0);
     let flick = if low > 0.0 || a > 2.6 { 0.12 * ((st.clock * 11.0).sin() * (st.clock * 4.7 + m.seed as f32 % 7.0).sin()).max(0.0) } else { 0.0 };
     Look {
-        on: m.on, lid, slant, gaze: [(st.gaze[0][0] + st.gaze[1][0]) * 0.5, (st.gaze[0][1] + st.gaze[1][1]) * 0.5], smile: st.smile, open: st.open.clamp(0.0, 1.0), wide: st.wide, teeth: st.teeth, tears: st.tears,
+        on: m.on, lid: [0, 1].map(|i| if blown[i] { 0.0 } else { lid[i] }), slant, blown, gaze: [(st.gaze[0][0] + st.gaze[1][0]) * 0.5, (st.gaze[0][1] + st.gaze[1][1]) * 0.5], smile: st.smile, open: st.open.clamp(0.0, 1.0), wide: st.wide, teeth: st.teeth, tears: st.tears,
         fear: ((l - 1.04) * 6.0).clamp(0.0, 1.0) * (0.35 - s).clamp(0.0, 1.0).max(if st.smile < 0.0 { 0.6 } else { 0.0 }), pain: ((0.45 - l) * 3.0).clamp(0.0, 1.0) * ((st.teeth - 0.3) * 2.0).clamp(0.0, 1.0),
-        power: if m.on { (1.0 - 0.58 * low - 0.06 * (a - 1.0).max(0.0) - flick).clamp(0.18, 1.0) } else { 0.0 }, age: a, clock: st.clock,
+        power: if m.on { (1.0 - 0.58 * low - 0.06 * (a - 1.0).max(0.0) - flick).clamp(0.18, 1.0) * if blown == [true; 2] { 0.20 } else { 1.0 } } else { 0.0 }, age: a, clock: st.clock,
     }
 }
 impl Look {
-    /// Is one of the lamps gone, with an old one? -1 neither, else which.
+    /// Is one of the lamps gone, with an old one, or with one that somebody has been at? -1 neither, else which.
     pub fn gone(&self, m: &Mask) -> i32 {
-        if self.age > 3.6 && m.h(5, 61) < 0.62 { (m.seed % 2) as i32 } else { -1 }
+        if self.blown[0] { 0 } else if self.blown[1] { 1 } else if self.age > 3.6 && m.h(5, 61) < 0.62 { (m.seed % 2) as i32 } else { -1 }
     }
 }
 /// A point of a lamp, `k` as bright as it can be: whatever is bright is seen in the dark.

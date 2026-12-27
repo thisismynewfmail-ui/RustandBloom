@@ -408,6 +408,9 @@ impl NpcRig {
             l.outfit.put(wardrobe::Garment::named(id, hue, 0xE8E4DC, wardrobe::Pattern::Solid, 1));
         }
         l.droid = Some(std::sync::Arc::new(Figure::of(&d, cast, 0.9)));
+        if self.body_material.is_none() {
+            self.dress_defaults();
+        }
         self.set_look(l);
         // (`tall` from the soles to the crown, and `top` with whatever is on that: hair, aerials, a cap)
         vdict! { "name" => d.model().name, "about" => d.describe().as_str(), "tall" => d.tall(), "top" => self.top }

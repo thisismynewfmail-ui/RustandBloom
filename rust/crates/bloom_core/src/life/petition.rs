@@ -17,7 +17,7 @@
 use super::clockwork::{regard, span};
 use super::dealings::{self, named, What};
 use super::inkwell;
-use super::mind::NG;
+use super::mind::{Goal, NG};
 use super::pen::{Desk, Matter, Page, Paper, Why};
 use super::person::{Id, *};
 use super::post::Spot;
@@ -131,6 +131,13 @@ pub(super) fn reason(s: &Society, id: Id) -> Option<Reason> {
         match d.what {
             What::Replaced if days < 14.0 => {
                 let place = dealings::place_of(s, d.it);
+                // (when one has had a night or two to think about it, there are the others to whom it has happened)
+                let others = have_been_let_go(s, town as usize);
+                let one = others.iter().copied().filter(|i| *i != id && s.p(*i).role == Role::None && s.p(*i).plan.is_empty()).max_by(|a, b| { let k = |i: Id| q.tie(i).map_or(0.0, |t| t.known + t.like); k(*a).total_cmp(&k(*b)) });
+                if let (Some(o), Some(inn)) = (one.filter(|_| days > 1.0 && q.role == Role::None && !has_sat_down(s, id, &others, 0.0)), table(s, town)) {
+                    let day = if s.clock.hour() > 11.0 { 1 } else { 0 };
+                    v.push((0.36 + forward + 0.1 * t.extra.max(0.0), Why::Invite, Matter { to: o, tin, inn, hour: 20.0, day, ..Default::default() }, Spot::Sent(now + 5.0 * HOUR), None));
+                }
                 if may(PLACES) {
                     v.push(board(0.50 + forward + 0.2 * t.aggro, PLACES, format!("they were let go at {place} for one of those who were made, and it is not paid"), Memory { by: d.other, to: id, ..told.clone() }));
                 }
@@ -166,13 +173,55 @@ pub(super) fn reason(s: &Society, id: Id) -> Option<Reason> {
     Some(v.swap_remove(k))
 }
 
+/// Who has been let go in a place for one of them of late, and lives there still.
+fn have_been_let_go(s: &Society, ti: usize) -> Vec<Id> {
+    let mut v: Vec<Id> = vec![];
+    for n in s.towns[ti].news.iter().filter(|n| n.act == Deed::Fired && s.clock.t - n.t < LATELY * DAY) {
+        if s.p(n.to).alive() && s.p(n.to).town as usize == ti && !v.contains(&n.to) {
+            v.push(n.to);
+        }
+    }
+    v
+}
+/// Where people sit down with one another there: the first house that pours and has a name.
+fn table(s: &Society, town: u16) -> Option<String> {
+    let l = s.towns[town as usize].uses.get(Goal::Drinkup as usize)?.iter().copied().find(|l| s.lots.get(&(town, *l)).is_some_and(|f| !f.name.is_empty()))?;
+    let n = s.lots[&(town, l)].name.trim_start_matches("The ").trim_start_matches("the ").to_string();
+    Some(if n.contains("'s ") { n } else { format!("the {n}") })
+}
+/// How a note ends that is about having asked somebody to that table.
+const TABLE: &str = " of us now.";
+/// Have they sat down with somebody to whom it has happened as well, or been asked to? So many days ago at least.
+fn has_sat_down(s: &Society, id: Id, others: &[Id], ago: f64) -> bool {
+    let about = |i: Id| s.p(i).journal.iter().rev().take(80).any(|n| n.text.ends_with(TABLE) && (i == id || n.who.first() == Some(&id)) && s.clock.t - n.when > ago * DAY);
+    about(id) || others.iter().any(|i| *i != id && about(*i))
+}
+impl Society {
+    /// Somebody has asked another to whom it has happened to sit down with them.
+    pub(super) fn asks_to_the_table(&mut self, by: Id, to: Id, inn: &str) {
+        let (now, n) = (self.clock.t, have_been_let_go(self, self.p(by).town as usize).len());
+        let line = format!("I have asked {} to {inn}. There are {}{TABLE}", self.p(to).given, number(n));
+        self.p_mut(by).note(now, line, 0.4, vec![to]);
+    }
+}
+
 // ----------------------------------------------------------------------- what is on the sheet
 
 /// `{job}` `{place}` `{it}` `{other}` `{ago}` `{inn}` `{home}`
 const LET_GO: Lines = &[
     "To the mayor, or whoever opens these. I was a {job} at {place}. There is one of those who were made there now, by day and by night, and it is not paid for it, and so I was too dear. I should like to be told [what I ought to have cost|how much less than nothing I ought to have asked for]. I [can start on Moonday|still have the key]",
     "Sir, or Madam. {other} has let me go from {place}, and has something in my place that does not eat. {home}. I have nothing against it. It [held the door for me|said that it was sorry to hear it]. But it pays no tithe, and I did, and [I should like that to be written down somewhere|somebody ought to have noticed]",
-    "With respect. It is about {it}, at {place}. It does what I did, and it does it without looking up, and that is not what I am writing about. I am writing about who is to buy what it sells, when nobody has been paid. We have talked about it at {inn}, those of us [whom it has happened to|who have the time to], and [there were more of us than last time|we have had to get another chair]",
+    "With respect. It is about {it}, at {place}. It does what I did, and it does it without looking up, and that is not what I am writing about. I am writing about who is to buy what it sells, when nobody has been paid",
+];
+/// From somebody who has sat down with the others.
+const WE_HAVE_TALKED: Lines = &[
+    "With respect. We have talked about it at {inn}, those of us whom it has happened to. There are {n} of us in this town. I was a {job}, at {place}. We do not want anything broken. We want to be told who is to buy what they sell, when nobody has been paid, and [we have the time to wait for the answer|we would come and hear it, if there were chairs]",
+    "Sir, or Madam. There are {n} of us who have been let go here for one of those who were made, and we have sat at a table about it, at {inn}. It is [no quarrel with them|nothing against them]. It was not they who did the sums. Will you ask those who did [to come and sit there as well|what they think that we do all day]",
+];
+/// To somebody else to whom it has happened. `{n}` `{inn}` `{on}` `{hour}`
+const COME_ALONG: Lines = &[
+    "I was a {job} at {place}, and there is one of those who were made there now. It has happened to you as well, and so I am asking you. {on}, {hour}, at {inn}. Nobody is going to [break|do] anything. I should only like to sit at a table with somebody who [does not tell me that there are other places|still wakes up in time for it]",
+    "There are {n} of us now whom they have let go for one of those who were made. I have counted. {on}, {hour}, at {inn}. [Bring whoever else it has happened to|I shall have my back to the wall and my old apron on]. If it comes to nothing we shall have sat somewhere warm",
 ];
 /// The same, from somebody whose patience was the first thing to go.
 const LET_GO_HARD: Lines = &[
@@ -227,12 +276,17 @@ pub(super) fn letter(d: &mut Desk, by: Id, why: Why, m: &Matter) -> Page {
     let (place, inn, whom) = (dealings::place_of(s, it), d.inn(), person(x.other));
     let whom = if x.what == What::Hurt { "me".to_string() } else { whom };
     let up = cap(they);
-    let slots: Vec<(&str, &str)> = vec![("They", &up), ("job", dealings::trade_of(s, by, it)), ("place", &place), ("it", &name), ("they", they), ("them", them), ("other", &whom), ("whom", &whom), ("did", dealings::did(x.act)), ("ago", &ago), ("inn", &inn), ("home", &home), ("long", &long), ("cause", &cause)];
+    let others = have_been_let_go(s, q.town as usize);
+    let (n, on) = (number(others.len().max(1)), crate::time::DAYS[(s.clock.day() + m.day as i64).rem_euclid(7) as usize]);
+    let (inn, hour) = (if m.inn.is_empty() { table(s, q.town).unwrap_or(inn) } else { m.inn.clone() }, super::pen::clock_time(m.hour));
+    let slots: Vec<(&str, &str)> = vec![("n", &n), ("on", on), ("hour", &hour), ("They", &up), ("job", dealings::trade_of(s, by, it)), ("place", &place), ("it", &name), ("they", they), ("them", them), ("other", &whom), ("whom", &whom), ("did", dealings::did(x.act)), ("ago", &ago), ("inn", &inn), ("home", &home), ("long", &long), ("cause", &cause)];
     let hard = ph.temper.aggro > 0.6 || q.has_tag("hot-tempered") || q.has_tag("blunt");
     let lines = match (why, what) {
         (Why::Feud, _) => YOUR_SUM,
         (Why::Thanks, _) => YOURS_WAS_GOOD,
         (Why::Missing, _) => NO_FLOWERS,
+        (Why::Invite, _) => COME_ALONG,
+        (_, What::Replaced) if others.len() > 1 && has_sat_down(s, by, &others, 1.0) => WE_HAVE_TALKED,
         (_, What::Replaced) => if hard { LET_GO_HARD } else { LET_GO },
         (_, What::Seen) => ILL_USED,
         _ => RAISED_A_HAND,
@@ -241,21 +295,24 @@ pub(super) fn letter(d: &mut Desk, by: Id, why: Why, m: &Matter) -> Page {
     let to = if m.to > 0 { s.p(m.to).given.clone() } else { String::new() };
     let c = q.culture.min(8);
     let mut v = vec![];
-    if matches!(why, Why::Complain | Why::Thanks) {
+    if matches!(why, Why::Complain | Why::Thanks | Why::Invite) {
         v.push(format!("{here}, {}", d.date(s.clock.t)));
     }
-    if why == Why::Thanks {
+    if matches!(why, Why::Thanks | Why::Invite) {
         v.push(sentence(&mut d.r, inkwell::dear(c), &[("to", &to), ("season", s.clock.season_name())]).trim_end_matches('.').to_string());
     }
     v.push(body);
     match why {
-        Why::Complain => v.push(q.name()),
+        Why::Complain | Why::Invite => v.push(q.name()),
         Why::Thanks => v.push(q.given.clone()),
         _ => {}
     }
     let title = match why { Why::Complain => format!("To the mayor of {here}"), Why::Missing => o.given.clone(), Why::Feud => format!("To {to}"), _ => format!("{} to {to}", q.given) };
     let text = v.join("\n\n");
-    let must = if text.contains(&o.given) { vec![o.given.clone()] } else { vec![] };
+    let mut must = if text.contains(&o.given) { vec![o.given.clone()] } else { vec![] };
+    if why == Why::Invite {
+        must.extend([on.to_string(), inn.trim_start_matches("the ").to_string()]);
+    }
     Page { paper: match why { Why::Missing => Paper::Poster, Why::Feud => Paper::Note, _ => Paper::Letter }, title, text, by, hand: q.name(), when: s.clock.t, must, ..Default::default() }
 }
 
@@ -352,13 +409,12 @@ impl Society {
         }
         let made = |i: Id| i != 0 && (i as usize) < self.people.len() && self.p(i).made();
         for n in t.news.iter().filter(|n| now - n.t < LATELY * DAY) {
-            if n.act == Deed::Fired {
-                if self.p(n.to).alive() && self.p(n.to).town as usize == ti && !st.let_go.contains(&n.to) { st.let_go.push(n.to) }
-            } else if n.act.weigh().0 < -0.3 {
+            if n.act != Deed::Fired && n.act.weigh().0 < -0.3 {
                 st.harm += (made(n.by) && n.to != 0 && !made(n.to)) as usize;
                 st.wronged += (made(n.to) && !made(n.by)) as usize;
             }
         }
+        st.let_go = have_been_let_go(self, ti);
         // twenty people, and tomorrow twenty others
         let folk: Vec<Id> = self.mortals(ti).filter(|i| *i > PLAYER && self.p(*i).adult(&self.clock) && self.p(*i).role != Role::Stock).collect();
         let step = (folk.len() / 20).max(1);
@@ -627,6 +683,48 @@ mod tests {
         let v: Vec<String> = (0..12).flat_map(|k| column(&s, t, "the Fox", &mut Rng::new(k))).collect();
         assert!(v.iter().any(|x| x.starts_with("LET GO") && x.contains(&s.name(who))) && v.iter().any(|x| x.starts_with("WE ASKED")) && v.iter().any(|x| x.starts_with("FROM A LETTER")), "{v:#?}");
         assert!(v.iter().all(|x| whole(x)));
+    }
+
+    /// Two of them have been let go. The one writes to the mayor, and when that has been hanging there for some days, to the other; and there they are,
+    /// at a table, on the evening that it says. The next letter to the mayor is from all of them.
+    #[test]
+    fn they_sit_down_about_it() {
+        let mut s = world(5);
+        let ((t, _), _, a, _) = let_go(&mut s, Class::Basic);
+        s.clock.t += 0.1 * DAY;
+        let (l, _, b, it) = let_go(&mut s, Class::Labor);
+        assert!(l.0 == t && a != b);
+        for i in [a, b] {
+            s.p_mut(i).tags.clear();
+            s.p_mut(i).plan.clear();
+            // (somebody hot-tempered would have written to whoever did the sum, first)
+            s.p_mut(i).pheno();
+            Arc::make_mut(s.p_mut(i).pheno.as_mut().expect("a nature")).temper.aggro = 0.2;
+        }
+        assert!(reason(&s, b).is_some_and(|r| r.1 == Why::Complain), "first things first");
+        let first = writes(&mut s, b).expect("a letter").0;
+        s.clock.t += 3.5 * DAY;
+        let inn = table(&s, t).expect("somewhere that pours");
+        let (n, _) = writes(&mut s, b).expect("and another");
+        let l = s.leaf(n).expect("written").clone();
+        eprintln!("{}\n\n{}\n", l.page.title, l.page.text);
+        assert!(l.why == Why::Invite && l.to == a && whole(&l.page.text) && l.page.text.contains(&inn) && l.page.must.iter().all(|m| l.page.text.contains(m)));
+        assert!(!s.leaf(first).expect("it still hangs there").page.text.contains(&inn));
+        // both of them mean to be there, at the same hour
+        s.clock.t += 0.4 * DAY;
+        s.postman();
+        let at = |s: &Society, i: Id| s.p(i).plan.iter().find(|p| p.goal == Goal::Drinkup).map(|p| (p.lot, p.hour));
+        assert!(at(&s, b).is_some() && at(&s, a) == at(&s, b), "{:?} {:?}", at(&s, a), at(&s, b));
+        // (and nobody is asked twice)
+        s.clock.t += 6.0 * DAY;
+        s.leaves.clear();
+        for i in [a, b] {
+            let (n, _) = writes(&mut s, i).expect("there is still a reason");
+            let l = s.leaf(n).expect("written").clone();
+            eprintln!("{}\n", l.page.text);
+            assert!(l.why == Why::Complain && l.page.text.contains(&inn), "{}", l.page.text);
+        }
+        let _ = it;
     }
 
     /// Every sort of sheet that somebody may write about one of them can be read, whoever writes it, and is about what is so.

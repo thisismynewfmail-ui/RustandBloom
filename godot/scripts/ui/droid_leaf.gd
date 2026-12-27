@@ -27,7 +27,7 @@ static func parts(p: Screen, r: Rect2) -> void:
 			var can: bool = d["sockets"].has(at)
 			UI.icon(p, q.get_center(), DroidCard.SIGN[at], q.size.y * 0.66, Color(UI.RED, 0.6) if can else UI.FAINT)
 			UI.text(p, Vector2(x, mid - 3), p.sentence(DroidCard.called(at)), 15, p.LACK if can else p.PALE, "label")
-			UI.text(p, Vector2(x, mid + 15), "There is none." if can else "That body has no socket for one.", 13, p.LACK if can else p.PALE)
+			UI.text(p, Vector2(x, mid + 15), "There is none." if can else ("That body has no socket for one." if d["parts"].has("torso") else "There is no body to fit one to."), 13, p.LACK if can else p.PALE)
 			continue
 		UI.stack(p, q, s, p.world)
 		var a := DroidCard.about(s, p.world)

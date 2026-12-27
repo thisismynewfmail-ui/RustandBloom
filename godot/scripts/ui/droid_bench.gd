@@ -60,7 +60,7 @@ func paint(q: Rect2) -> void:
 	y += 108.0
 	var v: Array = book[kind]["models"]
 	y += UI.heading(p, Vector2(x, y), "Which model", w)
-	var long := clampf(floorf((q.end.y - y - 300.0) / 44.0), 3.0, 8.0) * 44.0
+	var long := clampf(floorf((q.end.y - y - 236.0) / 44.0), 3.0, 9.0) * 44.0
 	p.rows("models", Rect2(x, y, w, long), v.size(), 44.0, func(i: int, b: Rect2):
 		var k := "model%d" % i
 		UI.row(p, b, i, model == i, p.warm(k) > 0.3)

@@ -59,6 +59,9 @@ pub struct Leaf {
     /// coins, where it is about coins
     #[serde(default)]
     pub sum: f32,
+    /// it is by one of those who were made, or about one of them
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tin: bool,
 }
 
 /// What somebody has on their conscience.
@@ -129,12 +132,11 @@ impl Society {
             self.next_leaf
         };
         self.leaves.retain(|l| l.id != id);
-        self.leaves.push(Leaf { id, why, to, page, spot, until: self.clock.t + days * DAY, read: false, news: None, sum: 0.0 });
+        self.leaves.push(Leaf { id, why, to, page, spot, until: self.clock.t + days * DAY, read: false, news: None, sum: 0.0, tin: aside });
         // (as many as that of the one sort, and as many of the other: nobody's letter is cleared away sooner for one of those)
-        let theirs = |l: &Leaf| (l.id >= 0x8000) == aside;
-        if self.leaves.iter().filter(|l| theirs(l)).count() > KEPT {
+        if self.leaves.iter().filter(|l| l.tin == aside).count() > KEPT {
             let now = self.clock.t;
-            let k = (0..self.leaves.len()).filter(|i| theirs(&self.leaves[*i])).min_by(|a, b| { let v = |i: usize| { let l = &self.leaves[i]; (l.to == PLAYER && !l.read) as u8 as f64 * 90.0 + (l.page.paper == Paper::Notebook) as u8 as f64 * 20.0 + (l.until - now) / DAY - matches!(l.spot, Spot::Torn(_)) as u8 as f64 * 9.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
+            let k = (0..self.leaves.len()).filter(|i| self.leaves[*i].tin == aside).min_by(|a, b| { let v = |i: usize| { let l = &self.leaves[i]; (l.to == PLAYER && !l.read) as u8 as f64 * 90.0 + (l.page.paper == Paper::Notebook) as u8 as f64 * 20.0 + (l.until - now) / DAY - matches!(l.spot, Spot::Torn(_)) as u8 as f64 * 9.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
             self.leaves.remove(k);
         }
         id
@@ -312,6 +314,9 @@ impl Society {
                 self.guilt.retain(|g| !(g.who == id && g.to == m.to));
             }
             Why::Invite => {
+                if m.tin.is_some() {
+                    self.asks_to_the_table(id, m.to, &m.inn);
+                }
                 // whoever asks somebody to supper is there
                 if let Some(l) = self.towns[town].uses.get(Goal::Drinkup as usize).and_then(|u| u.iter().copied().find(|l| self.lots.get(&(town as u16, *l)).is_some_and(|f| [&f.name, &f.once].iter().any(|n| !n.is_empty() && n.ends_with(m.inn.trim_start_matches("the ")))))) {
                     let step = Intent { goal: Goal::Drinkup, lot: Some((town as u16, l)), who: 0, hour: m.hour, why: format!("they asked {} to be there", self.p(m.to).given), task: 0, at: None, from: (clock.day() + m.day as i64) as f64 * DAY };

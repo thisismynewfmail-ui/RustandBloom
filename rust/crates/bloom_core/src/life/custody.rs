@@ -922,6 +922,46 @@ mod tests {
         }
     }
 
+    /// A good many of them have each hit somebody, in front of three people, and then nobody does anything about it but those who live there. Some of
+    /// it never gets as far as the watch. Whatever does get there comes to an end, one way or another; and nobody is forgotten in a cell.
+    #[test]
+    fn a_week_of_it() {
+        let mut s = super::super::made::tests::corner();
+        let clock = s.clock;
+        let v: Vec<Id> = s.people.iter().filter(|p| p.made() && p.alive() && !p.put() && s.holder(p.id) > PLAYER).map(|p| p.id).collect();
+        let (mut did, mut at_desk) = (vec![], vec![]);
+        for id in v {
+            let (town, at) = (s.p(id).town as usize, s.whereabouts(id));
+            let boss = s.holder(id);
+            let mut near: Vec<(f32, Id)> = s.towns[town].folk.iter().copied().filter(|i| { let q = s.p(*i); *i > PLAYER && *i != boss && q.alive() && !q.made() && !q.role.law() && q.role != Role::Stock && q.adult(&clock) }).map(|i| { let w = s.whereabouts(i); ((w[0] - at[0]).hypot(w[2] - at[2]), i) }).collect();
+            near.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if near.len() < 4 || !s.towns[town].folk.iter().any(|i| s.p(*i).role.law()) || did.len() == 24 {
+                continue;
+            }
+            s.wrong(Deed::Hit, id, near[0].1, -0.7, at, &[near[1].1, near[2].1, near[3].1]);
+            did.push(id);
+        }
+        for _ in 0..7 * 24 {
+            s.advance(s.clock.t + HOUR);
+            for c in &s.custody {
+                assert!(s.p(c.who).alive() && s.p(c.who).made(), "{c:?}");
+                if !at_desk.contains(&c.who) { at_desk.push(c.who) }
+            }
+        }
+        let (mut fetched, mut let_go) = (0, 0);
+        for i in &at_desk {
+            let q = s.p(*i);
+            let end = q.journal.iter().rev().find(|n| n.text.contains("came for me") || n.text.starts_with("They let me go")).map_or("(still there)", |n| n.text.as_str());
+            fetched += end.contains("came for me") as i32;
+            let_go += end.starts_with("They let") as i32;
+            eprintln!("{} ({}): {end}", q.name(), if did.contains(i) { "it was that one" } else { "it was another" });
+        }
+        eprintln!("{} of them hit somebody; {} were in a cell, {} of those for nothing; {fetched} were fetched, {let_go} let go", did.len(), at_desk.len(), at_desk.iter().filter(|i| !did.contains(i)).count());
+        assert!(did.len() > 8 && !at_desk.is_empty(), "nobody has ever told the watch");
+        assert!(s.custody.iter().all(|c| s.clock.t < c.till + 3.0 * HOUR), "somebody has been forgotten in there: {:?}", s.custody);
+        assert!(fetched + let_go + s.custody.len() as i32 >= at_desk.len() as i32);
+    }
+
     /// Whoever went off with somebody's android, and is taken by the arm for it, goes to the cell without it: on its own feet, or in two hands, it goes back
     /// to where it belongs.
     #[test]
@@ -963,7 +1003,7 @@ mod tests {
     #[test]
     fn taken_along() {
         let mut st = Stage::new(world(5), floor());
-        let [id, _, guard, _] = four(&mut st.soc, Deed::Hit);
+        let [id, boss, guard, _] = four(&mut st.soc, Deed::Hit);
         st.put_here(id, Vec3::new(5.0, 64.0, 5.0));
         st.put_here(guard, Vec3::new(8.0, 64.0, 5.0));
         if let Some(a) = st.get_mut(id) { a.react = React::Yield { to: guard, t: 9.0 } }
@@ -977,6 +1017,9 @@ mod tests {
         assert_eq!(c.by, guard);
         assert_eq!(st.soc.errands[id as usize].as_ref().map(|e| (e.lot, e.to)), Some((Some(c.lot), c.at)));
         assert!(st.get(id).is_some_and(|a| matches!(a.plan.front(), Some(Step::Go { .. } | Step::Stay(_)))), "{:?}", st.get(id).map(|a| a.plan.front().cloned()));
+        // nobody has it out of there by telling it to come along, whoever's it is
+        assert!(st.could_bid(boss, id, super::super::bidding::Bid::Follow).is_err_and(|e| e.contains("watch")));
+        assert!(st.come_of(id, super::super::coax::Come::Along).is_err() && st.soc.p(id).follows == 0);
         assert_eq!(st.soc.holds_against(guard, id), 0.0);
     }
 }
