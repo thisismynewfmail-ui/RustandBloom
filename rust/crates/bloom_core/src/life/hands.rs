@@ -1402,18 +1402,8 @@ impl Stage {
 
     /// Close one's eyes and let the hours go by.
     pub fn sleep(&mut self, hours: f32) {
-        for i in 0..self.live.len() {
-            if let Some(a) = self.live[i].take() {
-                self.at.remove(&a.id);
-                let id = a.id;
-                self.soc.p_mut(id).at = a.pos.into();
-                if self.soc.p(id).alive() {
-                    self.soc.resume(id);
-                }
-            }
-        }
         let t = self.soc.clock.t + hours as f64 * 60.0;
-        self.soc.advance(t);
+        self.let_pass(t);
         let ph = self.me().pheno();
         super::mind::spend(self.me(), &ph, Goal::Sleep, hours);
         // a good bed is worth an hour or two; a heap of rags costs them

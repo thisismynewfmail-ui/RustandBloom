@@ -777,6 +777,24 @@ impl Stage {
         }
     }
 
+    /// Hours go by at once: the player has slept through them, or somebody has moved the clock. Whoever was in sight lives through
+    /// them like everybody else and is wherever they are by then, and so are the doors and the lamps.
+    pub fn let_pass(&mut self, to: f64) {
+        for i in 0..self.live.len() {
+            if let Some(a) = self.live[i].take() {
+                self.at.remove(&a.id);
+                self.retire(*a);
+            }
+        }
+        self.soc.advance(to);
+        self.look_again();
+    }
+    /// It is not the hour it was a moment ago: see at once to whatever goes by the hour.
+    pub fn look_again(&mut self) {
+        (self.doors_t, self.muster_t) = (0.0, 0.0);
+        self.lamps.hurry();
+    }
+
     /// Give someone from the diary a body and a place to put it.
     pub fn embody(&mut self, id: Id) {
         if self.at.contains_key(&id) || !self.soc.p(id).alive() || id < 2 {

@@ -462,6 +462,9 @@ pub struct Person {
     /// 0 dry .. 1 wet through
     #[serde(default)]
     pub soaked: f32,
+    /// the calling their work clothes were made for
+    #[serde(default)]
+    pub suited: Option<Role>,
     /// when they are wanted at work, when that is not simply as their trade usually has it (`hours`)
     #[serde(skip)]
     pub rota: Option<super::hours::Rota>,
