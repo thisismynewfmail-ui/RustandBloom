@@ -219,7 +219,7 @@ pub fn gives(land: &Land, ti: usize) -> [f32; STUFFS] {
     let size = (t.lots.len() as f32 / 40.0).max(1.0);
     for (a, k, v) in [
         (SAWMILL, Stuff::Timber, 1.0), (JOINERY, Stuff::Timber, 0.3), (QUARRY, Stuff::Stone, 1.4), (MASON, Stuff::Stone, 0.5), (MASON, Stuff::Lime, 0.5), (MINE_HEAD, Stuff::Stone, 0.7), (MINE_HEAD, Stuff::Metal, 0.9),
-        (POTTERY, Stuff::Clay, 0.8), (GLASSWORKS, Stuff::Glass, 1.2), (SMITHY, Stuff::Metal, 0.25), (FOUNDRY, Stuff::Metal, 1.1), (FACTORY, Stuff::Cement, 1.0), (FACTORY, Stuff::Metal, 0.5), (FACTORY, Stuff::Glass, 0.4),
+        (POTTERY, Stuff::Clay, 0.8), (GLASSWORKS, Stuff::Glass, 1.2), (SMITHY, Stuff::Metal, 0.25), (FOUNDRY, Stuff::Metal, 1.1), (RECYCLER, Stuff::Metal, 0.7), (RECYCLER, Stuff::Fine, 0.1), (FACTORY, Stuff::Cement, 1.0), (FACTORY, Stuff::Metal, 0.5), (FACTORY, Stuff::Glass, 0.4),
         (WEAVER, Stuff::Fibre, 0.5), (FIELD, Stuff::Fibre, 0.12), (PASTURE, Stuff::Fibre, 0.15), (JEWELLER, Stuff::Fine, 0.15),
     ] {
         g[k as usize] += made.get(&a).map_or(0.0, |n| v * n.min(4.0) / size);

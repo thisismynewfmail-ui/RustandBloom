@@ -1332,6 +1332,55 @@ props! {
     SKETCH_MAP "map drawn by hand" Read(0.5), true false [11.5 0.7 10.0] 4.0 0.15 ["sketch"] {ALL 0 4} goods::paper::sketch_map;
     // ---- by the door of a shop -----------------------------------------------
     DOOR_BOARD "board by the door" Read(0.05), false false [15.0 17.0 2.0] 2.0 0.1 ["doorboard"] {ALL 0 4} goods::small::door_board;
+    // ---- with a place in it for somebody's head (`world/berths.rs` says where) --------------
+    HEAD_SHELF "head rack" Store(6), false true [66.0 70.0 19.0] 90.0 -0.3 ["headrack"] {MODERN 0 4} goods::heads::head_shelf;
+    WAKING_FRAME "waking frame" Study(0.5), false true [71.0 74.0 24.0] 900.0 -0.1 ["waking"] {MODERN 0 4} goods::heads::waking_frame;
+    HEAD_CRADLE "attended terminal" Study(0.6), false true [42.0 62.0 28.0] 420.0 0.0 ["attended"] {MODERN 0 4} goods::heads::head_cradle;
+    HEAD_LAMP "attended light" Light, false false [24.0 114.0 24.0] 160.0 0.1 ["street"] {MODERN 0 4} goods::heads::head_lamp;
+    HEAD_KIOSK "question post" Read(0.1), false true [28.0 82.0 24.0] 260.0 0.1 ["street"] {MODERN 0 4} goods::heads::head_kiosk;
+    HEAD_SIGNAL "attended signal" Light, false false [60.0 80.0 14.0] 240.0 0.0 ["street"] {MODERN 0 4} goods::heads::head_signal;
+    HEAD_BELL "glass bell on a stand" Admire(0.5), false true [21.0 56.0 21.0] 340.0 0.3 ["underglass"] {ALL 3 4} goods::heads::head_bell;
+    HEAD_TILL "attended till" Weigh, false true [32.0 50.0 28.0] 300.0 0.0 ["attendedtill"] {MODERN 0 4} goods::heads::head_till;
+    DOOR_NICHE "answering box" Ring, false false [23.0 27.0 18.0] 120.0 0.0 ["answering"] {MODERN 0 4} goods::heads::door_niche;
+    FORTUNE_BOX "fortune box" Play(0.6), false true [28.0 69.0 25.0] 180.0 0.4 ["fortune"] {TOWNS 1 4} goods::heads::fortune_box;
+    // ---- where androids are made and mended ---------------------------------------------------
+    ASSEMBLY_BENCH "assembly bench" Bench(ST_WORKBENCH), false true [66.0 68.0 40.0] 1400.0 0.0 ["fitbench"] {MODERN 0 4} goods::fitter::assembly_bench;
+    ARM_RACK "rack of arms" Store(6), false true [66.0 72.0 17.0] 120.0 -0.2 ["partrack"] {MODERN 0 4} goods::fitter::arm_rack;
+    LEG_RACK "rack of legs" Store(6), false true [66.0 69.0 21.0] 120.0 -0.2 ["partrack"] {MODERN 0 4} goods::fitter::leg_rack;
+    TRUNK_RAIL "rail of bodies" Store(4), false true [88.0 77.0 25.0] 160.0 -0.4 ["trunkrail"] {MODERN 0 4} goods::fitter::trunk_rail;
+    STRAPPED_RIG "sack-truck with straps" Latch, false true [28.0 60.0 36.0] 60.0 -0.4 ["rig"] {MODERN 0 4} goods::fitter::strapped_rig;
+    CHARGING_POST "charging post" Tool, false true [26.0 82.0 26.0] 380.0 0.0 ["charger"] {MODERN 0 4} goods::fitter::charging_post;
+    PLINTH "showroom plinth" Tool, false true [40.0 32.0 38.0] 90.0 0.3 ["plinth"] {MODERN 0 4} goods::fitter::plinth;
+    CONVEYOR "conveyor" Tool, false true [100.0 28.0 29.0] 260.0 -0.3 ["belt"] {MODERN 0 4} goods::fitter::conveyor;
+    CLIMBING_BELT "climbing belt" Tool, false true [106.0 62.0 34.0] 320.0 -0.3 ["belt"] {MODERN 0 4} goods::fitter::climbing_belt;
+    CRUSHER "crusher" Bin, false true [85.0 79.0 71.0] 2600.0 -0.8 ["crusher"] {MODERN 0 4} goods::fitter::crusher;
+    GANTRY "gantry" Tool, false false [148.0 122.0 34.0] 1200.0 -0.1 ["gantry"] {MODERN 0 4} goods::fitter::gantry;
+    PAINT_BOOTH "paint booth" Tool, false true [72.0 89.0 48.0] 700.0 0.0 ["paintbooth"] {MODERN 0 4} goods::fitter::paint_booth;
+    DIAGNOSTIC_FRAME "diagnostic frame" Study(0.5), false true [57.0 90.0 38.0] 1100.0 0.1 ["diagnostic"] {MODERN 0 4} goods::fitter::diagnostic_frame;
+    TOOL_TROLLEY "tool trolley" Store(4), false true [30.0 34.0 20.0] 60.0 0.0 ["fitkit"] {MODERN 0 4} goods::fitter::tool_trolley;
+    PARTS_CABINET "cabinet of small parts" Store(8), false true [46.0 66.0 22.0] 110.0 0.1 ["fitkit" "cabinet"] {MODERN 0 4} goods::fitter::parts_cabinet;
+    OIL_PUMP "drum of oil with a pump" Chore(Skill::Craft), false true [24.0 44.0 26.0] 40.0 -0.2 ["fitkit"] {MODERN 0 4} goods::fitter::oil_pump;
+    CELL_RACK "rack of cells" Tool, false true [42.0 70.0 15.0] 260.0 0.0 ["fitkit" "cells"] {MODERN 0 4} goods::fitter::cell_rack;
+    WANTED_BOARD "wanted-parts board" Read(0.15), false true [46.0 66.0 10.0] 12.0 0.0 ["wanted"] {MODERN 0 4} goods::fitter::wanted_board;
+    PART_SCALE "platform scale" Weigh, false true [33.0 57.0 32.0] 70.0 0.0 ["partscale"] {MODERN 0 4} goods::fitter::part_scale;
+    MELTER "melting furnace" Warm(1.2), false true [46.0 111.0 56.0] 600.0 -0.2 ["melter"] {MODERN 0 4} goods::fitter::melter;
+    PACKING_CASE "case for sending somebody in" Store(2), false true [38.0 85.0 30.0] 30.0 -0.1 ["packing"] {MODERN 0 4} goods::fitter::packing_case;
+    // ---- and what is left of them -------------------------------------------------------------
+    PART_HEAP "heap of arms and legs" Bin, false true [66.0 34.0 62.0] 20.0 -0.7 ["partheap"] {MODERN 0 4} goods::limbs::part_heap;
+    HEAD_HEAP "heap of heads" Dread(0.5), false true [62.0 30.0 54.0] 30.0 -0.9 ["partheap"] {MODERN 0 4} goods::limbs::head_heap;
+    PART_BIN "bin of parts" Store(6), false true [36.0 40.0 27.0] 18.0 -0.4 ["partbin"] {MODERN 0 4} goods::limbs::part_bin;
+    SCRAP_BALE "pressed bale" Dread(0.25), false true [28.0 23.0 23.0] 9.0 -0.5 ["bale"] {MODERN 0 4} goods::limbs::scrap_bale;
+    PART_BLANKET "cloth with parts laid out on it" Bin, false false [54.0 6.0 40.0] 6.0 -0.2 ["partcloth"] {MODERN 0 2} goods::limbs::part_blanket;
+    HUNG_TRUNK "body on a hook" Dread(0.15), false false [16.0 40.0 12.0] 40.0 -0.4 ["hungparts"] {MODERN 0 4} goods::limbs::hung_trunk;
+    HUNG_LIMBS "limbs on a bar" Dread(0.15), false false [47.0 48.0 12.0] 40.0 -0.4 ["hungparts"] {MODERN 0 4} goods::limbs::hung_limbs;
+    LIMB_STAND "arm on a stand" Admire(0.4), false true [17.0 56.0 17.0] 140.0 0.4 ["limbstand"] {MODERN 1 4} goods::limbs::limb_stand;
+    OPEN_HAND "hand with its back off" Study(0.3), true false [14.0 5.0 9.0] 16.0 0.0 ["fittop"] {MODERN 0 4} goods::limbs::open_hand;
+    EYE_TRAY "tray of eyes" Admire(0.25), true false [15.0 4.0 10.0] 24.0 0.2 ["fittop"] {MODERN 0 4} goods::limbs::eye_tray;
+    SOLDER_IRON "soldering iron" Tool, true false [12.0 12.0 9.0] 9.0 0.0 ["fittop"] {MODERN 0 4} goods::limbs::solder_iron;
+    SHOWPIECE "android hung up in its parts" Admire(0.5), false true [41.0 96.0 34.0] 620.0 0.3 ["showpiece"] {MODERN 0 4} goods::fitter::showpiece;
+    HAND_BOARD "hands to choose from" Admire(0.3), false false [47.0 34.0 6.0] 90.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::hand_board;
+    FACE_BOARD "faces to choose from" Admire(0.4), false false [58.0 34.0 5.0] 130.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::face_board;
+    WALL_CHART "chart of what is in one" Study(0.25), false false [32.0 44.0 2.0] 14.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::wall_chart;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

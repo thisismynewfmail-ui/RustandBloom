@@ -21,6 +21,7 @@ pub mod elders;
 pub mod estate;
 pub mod face;
 pub mod fight;
+pub mod fitter;
 pub mod folk;
 pub mod garden;
 pub mod groundwork;

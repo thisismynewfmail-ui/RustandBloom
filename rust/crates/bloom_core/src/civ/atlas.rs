@@ -282,6 +282,7 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                 ways: t.ways.into(),
             };
             town.chart = if t.chart.is_empty() { super::ward::chart(&town) } else { unroll(&t.chart).map(|v| v as u8).collect() };
+            super::lately::streets(&mut town);
             Ok(town)
         })
         .collect::<Result<Vec<Town>, String>>()?;

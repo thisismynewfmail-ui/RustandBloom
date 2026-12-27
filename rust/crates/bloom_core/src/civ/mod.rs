@@ -11,6 +11,7 @@ pub mod growth;
 pub mod history;
 pub mod husk;
 pub mod land;
+pub mod lately;
 pub mod mover;
 pub mod names;
 pub mod own;

@@ -5,8 +5,9 @@
 //! burn or are used up; `gear.rs` has tools, machines and what stands in the street, `paper.rs` what is written on, `husk.rs`
 //! what the Husbandry keeps in its sheds; `purse.rs` and `small.rs` what the poor, the middling and the rich have
 //! for the same need; the nine after them what only one people has; `odd.rs` what nobody
-//! remembers buying, and `found.rs` what stands where nobody lives. What each of them is for, and who has it, stands in the table in
-//! `world/props.rs`.
+//! remembers buying, and `found.rs` what stands where nobody lives. `limbs.rs` has the parts of androids that nobody is using,
+//! `heads.rs` whatever has a place in it for one of their heads, and `fitter.rs` what there is in the works where they are made.
+//! What each of them is for, and who has it, stands in the table in `world/props.rs`.
 //!
 //! Lengths are texels, 32 to the metre. A piece stands on y = 0 about its own middle and looks
 //! towards -z; behind it, at +z, is the wall. No two faces may lie in one plane, and nothing may
@@ -21,12 +22,15 @@ pub(crate) use super::props::{sheer, M, W};
 
 pub mod crown;
 pub mod deep;
+pub mod fitter;
 pub mod found;
 pub mod gear;
 pub mod grau;
+pub mod heads;
 pub mod hearth;
 pub mod husk;
 pub mod kuro;
+pub mod limbs;
 pub mod metro;
 pub mod odd;
 pub mod ossu;
