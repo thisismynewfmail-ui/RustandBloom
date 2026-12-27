@@ -157,4 +157,5 @@ sets it back to nought at every step, and whoever is to go on holding one starts
 
 ## Tests
 
-`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began), `cargo test -p bloom_core -- life::arms life::awe life::wield life::fight anim::`.
+`cargo test -p bloom_arms` (every maker's every kind holds together, loading ends where it began; every ramp goes up in even steps, metal, dark and trim can be told
+apart in every finish, all of it is as clean as the pictures, a stripe lies under the light, wear stays on the edges, nothing flickers), `cargo test -p bloom_core -- life::arms life::awe life::wield life::fight anim::`.

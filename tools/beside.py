@@ -179,18 +179,23 @@ def fit(tool, name, w, h, mask, start):
     lean = start[2] if len(start) > 2 else 0.0
     tries = [(y + s, p, n, lean, 1.0, 0.0, 0.0) for s in ((0, 180) if start[0] < 90 and lean == 0 else (0,)) for y in (start[0] - 10, start[0], start[0] + 14) for p in (start[1] - 3, start[1] + 6) for n in (0.8, 1.6)]
     with ThreadPoolExecutor(4) as pool:
-        best = min(zip(pool.map(miss, tries), tries))
-        step = np.array([8.0, 5.0, 0.4, 3.0, 0.06, 0.04, 0.04])
+        first = sorted(zip(pool.map(miss, tries), tries))
         ways = [np.eye(7)[i] * s for i in range(7) for s in (1, -1)] + [np.array(d + (0,) * 5) for d in ((1, 1), (-1, -1), (1, -1), (-1, 1))]
-        for _ in range(16):
-            near = [tuple(np.array(best[1]) + step * d) for d in ways]
-            now = min(zip(pool.map(miss, near), near))
-            if now[0] < best[0] - 1e-4:
-                best = now
-            elif step[0] < 0.6:
-                break
-            else:
-                step /= 2
+        ends = []
+        # (from the three best of them, and not all from the same corner: the nearest hill is not always the highest)
+        for best in [first[0]] + [f for f in first[1:] if abs(f[1][0] - first[0][1][0]) > 8 or f[1][2] != first[0][1][2]][:2]:
+            step = np.array([8.0, 5.0, 0.4, 3.0, 0.06, 0.04, 0.04])
+            for _ in range(18):
+                near = [tuple(np.array(best[1]) + step * d) for d in ways]
+                now = min(zip(pool.map(miss, near), near))
+                if now[0] < best[0] - 1e-4:
+                    best = now
+                elif step[0] < 0.6:
+                    break
+                else:
+                    step /= 2
+            ends.append(best)
+        best = min(ends)
     return best[1]
 
 
