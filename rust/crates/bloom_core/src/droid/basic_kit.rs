@@ -395,6 +395,10 @@ impl Skull {
         let e = match k.m.build.mould { Some(m) => k.s.head_h / (m.head[1] * k.m.build.head[1]), None => k.hk() };
         Skull { o: Vec3::new(0.0, k.s.chin, -0.25 * e), e }
     }
+    /// The same one, drawn smaller. (Its mould has to say so too, for hats)
+    pub fn by(self, f: f32) -> Skull {
+        Skull { e: self.e * f, ..self }
+    }
     pub fn p(&self, x: f32, y: f32, z: f32) -> Vec3 {
         self.o + Vec3::new(x, y, z) * self.e
     }
@@ -623,6 +627,29 @@ impl Limbs {
         casting(k, p, self.up, self.end, a, ENDS, &cut);
         casting(k, p, self.low, self.end, b, ENDS, &cut);
     }
+}
+
+// ---------------------------------------------------------------- feet
+
+/// A foot as the bench makes them, and an ankle that goes into it however far above it it stands.
+pub fn shoe(k: &mut Kit, high: f32, top: Dab) {
+    let (l, u) = (k.leg(), k.k);
+    k.sole(l.foot, l.wide, high * u, top);
+    k.hub(Vec3::new(l.ankle.x, l.sole + (high - 0.05) * u, l.ankle.z), Vec3::Y, 0.80 * u, 1.0 * u, 8, Dab::Rubber, Dab::Black, W::one(l.bones[2]));
+}
+/// A block of a foot with its top cut flat, on a thin black sole that stands out all round it, as the oldest of them have.
+pub fn brick(k: &mut Kit, high: f32, top: Dab) {
+    let (l, u) = (k.leg(), k.k);
+    let [_, sh, ft, toe] = l.bones;
+    let (c, z0) = (Vec3::new(l.ankle.x, l.sole, 0.0), k.rest.at(toe).z);
+    let on = |p: Vec3| W::mix(ft, toe, ((z0 - p.z) / (1.2 * u) + 0.5).clamp(0.0, 1.0));
+    // from the top down: how high, half as wide, half as long, and where its middle is
+    let cut = |y: f32, w: f32, z: [f32; 2]| [y, w * l.wide, (z[0] - z[1]) * 0.5 * l.foot, 0.0, (z[0] + z[1]) * 0.5 * l.foot];
+    k.hull(c, Quat::IDENTITY, &[cut(high * u, 0.36, [0.24, -0.28]), cut((high - 0.16) * u, 0.40, [0.27, -0.33]), cut(0.62 * u, 0.48, [0.31, -0.60]), cut(0.26 * u, 0.49, [0.32, -0.63])], 0.20, top, &on);
+    k.hull(c, Quat::IDENTITY, &[cut(0.30 * u, 0.55, [0.36, -0.69]), cut(0.0, 0.55, [0.36, -0.69])], 0.16, Dab::Black, &on);
+    k.hub(Vec3::new(l.ankle.x, (l.ankle.y + l.sole + high * u) * 0.5, l.ankle.z), Vec3::Y, 0.78 * u, l.ankle.y - l.sole - high * u + 0.7 * u, 8, Dab::Rubber, Dab::Black, W::one(ft));
+    k.hub(l.ankle + Vec3::Y * 0.55 * u, Vec3::Y, 0.86 * u, 0.42 * u, 8, Dab::Joint, Dab::JointDark, W::one(ft));
+    k.hub(l.ankle + Vec3::Y * 1.0 * u, Vec3::Y, 0.62 * u, 1.0 * u, 8, Dab::Joint, Dab::JointDark, W::one(sh));
 }
 
 // ---------------------------------------------------------------- hands

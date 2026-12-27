@@ -1226,15 +1226,12 @@ pub fn franks(m: &Mask, s: &FaceState) -> Canvas {
             }
         }
     }
-    // a seal, that nobody has broken
-    let wax = Rgb::hex(0x6E2A28);
-    for y in -5i32..=5 {
-        for x in -5i32..=5 {
-            let d = (x as f32).hypot(y as f32) + if m.h(x as i64, y as i64 + 300) < 0.3 { 0.5 } else { 0.0 };
-            if d < 4.3 { c.set(26 + x, 26 + y, wax.shift(if d > 3.0 { -0.05 } else if x + y < -2 { 0.05 } else { 0.0 } + 0.10 * f.blush, 1.0, 0.0)) }
+    // the horn they used to blow, so that people would come out. It is all the nose he has
+    for (y, row) in ["..kkk....", ".k...k..k", "k.....kkk", "k.....kkk", ".k...k..k", "..kkk...."].iter().enumerate() {
+        for (x, b) in row.bytes().enumerate() {
+            if b == b'k' && m.h(x as i64, y as i64 + 300) > 0.06 { c.over(22 + x as i32, 24 + y as i32, ink.lerp(red, 0.5 * f.blush), 0.92) }
         }
     }
-    for (x, y) in [(25, 24), (26, 24), (27, 24), (25, 25), (25, 26), (26, 26), (25, 27), (25, 28)] { c.set(x, y, wax.scale(0.62)) }
     // the slot. What is put in there it takes away with it
     let gape = if m.on { 1.4 + f.open * 5.0 } else { 1.0 };
     for x in 10..42 {
