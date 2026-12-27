@@ -156,6 +156,10 @@ mod tests {
             n += 1;
         }
         eprintln!("{n} hides in {:?}", t.elapsed());
+        // a lioness is not a lion, and neither is a cub
+        let g = Coat::of(&Genome::founder(&BEAST, &Population::default(), true, &mut r));
+        let there = |male: bool, age: u8| skin(LION, &g, &Look { male, age, seed: 1, ..Default::default() }).expect("a lion").px.chunks(4).filter(|p| p[3] > 200).count();
+        assert!(there(true, 1) > there(false, 1) + 500 && there(true, 1) > there(true, 0) + 500 && there(true, 1) == there(true, 2));
         // two horses are not one horse
         let two: Vec<Vec<u8>> = (0..2).map(|k| skin(HORSE, &Coat::of(&Genome::founder(&BEAST, &Population::default(), true, &mut r)), &Look { seed: k, age: 1, ..Default::default() }).expect("a horse").px).collect();
         assert_ne!(two[0], two[1]);

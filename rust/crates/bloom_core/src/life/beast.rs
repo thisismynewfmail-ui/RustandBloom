@@ -1306,6 +1306,9 @@ mod tests {
             st.live.push(Some(Box::new(l)));
             st.at.insert(id, k);
         }
+        step(&mut st, 1);
+        // (whoever is not there cannot be bitten, and that would prove nothing)
+        assert!(st.shade(man).is_some() && st.shade(kid).is_some());
         for k in [WOLF, BEAR, LION, CROCODILE, VIPER, SHARK, RASPER, TICK, LANCET, PITJAW, CYST_SOW, HOUND, SUTURE] {
             let b = st.spawn(k, Vec3::new(3.0, 64.0, 3.0), 7);
             let mut c = st.beast(b).expect("just made").clone();

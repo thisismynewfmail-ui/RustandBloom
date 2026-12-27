@@ -79,6 +79,8 @@ pub struct Pelt {
     pub wet: bool,
     /// a ring of teeth where the nose would be
     pub maw: bool,
+    /// only a grown male has the mane
+    pub his: bool,
     /// the last word, for whatever only this kind has
     pub mark: fn(&At, &Look, Rgb) -> Rgb,
 }
@@ -87,7 +89,7 @@ pub fn plain(_: &At, _: &Look, c: Rgb) -> Rgb {
 }
 pub const FUR: Pelt = Pelt {
     back: 0x8A5E38, side: 0xA8703E, belly: 0xE8D8BC, low: 0.22, soft: 0.16, leg: 0x9A6636, sock: 0.7, face: 0x9A6838, muzzle: 0x6A4A30, ring: 0, ear: 0xD8B8A0, ear_tip: 0, tail: 0x9A6636, tip: 0x9A6636, tip_at: 0.7,
-    rump: (0, 0.0), mane: 0x6A4A30, line: (0, 0.0), pat: Pat::Plain, young: Pat::Plain, winter: None, horn: 0xC8B48E, hoof: 0x2A211C, nose: 0x1E1618, skin: 0xC89A88, eye: 0x20140E, slit: Slit::Round, grain: 0.20, vary: 0.12, wet: false, maw: false, mark: plain,
+    rump: (0, 0.0), mane: 0x6A4A30, line: (0, 0.0), pat: Pat::Plain, young: Pat::Plain, winter: None, horn: 0xC8B48E, hoof: 0x2A211C, nose: 0x1E1618, skin: 0xC89A88, eye: 0x20140E, slit: Slit::Round, grain: 0.20, vary: 0.12, wet: false, maw: false, his: false, mark: plain,
 };
 
 /// Which of its kind this one is.
@@ -472,6 +474,7 @@ fn texel(a: &At, f: &Face, q: &Pelt, coat: &Coat, own: Rgb, l: &Look, e: &Easel,
             if q.wet { v.a(WET) } else { v.a(255) }
         }
         Reg::Down | Reg::Wing | Reg::Under | Reg::Fold | Reg::Fan => c.scale(1.0 + (hash(xy.0, xy.1, 19, s) - 0.5) * q.grain * 0.7).a(255),
+        Reg::Mane if q.his && (!l.male || l.age == 0) => [0; 4],
         Reg::Mane => c.a(255),
         _ => { let v = solid(c, q.grain * 0.6); [v[0], v[1], v[2], gloss] }
     }

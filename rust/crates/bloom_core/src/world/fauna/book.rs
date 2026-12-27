@@ -536,7 +536,7 @@ pub fn entry(k: u8) -> (Plan, Pelt) {
         ),
         LION => f(
             Four { leg: 18.0, deep: 16.0, wide: 12.6, long: 44.0, loin: 0.80, rump: 0.90, neck: [7.6, 30.0, 14.4, 11.6], slim: 0.84, skull: [11.8, 10.8, 9.2], snout: [7.8, 6.6, 3.9, 0.4], droop: 8.0, limb: [8.6, 5.4, 12.0, 5.4], ear: [3.8, 3.6, 30.0], tail: (Tail::Tuft, 28.0, 2.4), mane: (Mane::Lion, 6.4), eye: 1.6, flex: 0.9, ..PAWED },
-            Pelt { back: 0xA87E46, side: 0xBE9456, belly: 0xE0CCA4, leg: 0xBE9456, sock: 0.3, face: 0xB88E52, muzzle: 0xD8C096, mane: 0x6E4424, tail: 0xB48A50, tip: 0x2A1C14, young: Pat::Spots(0x8A6032, 2.6, 0.5), eye: 0xC8923A, grain: 0.12, vary: 0.06, mark: lion, ..FUR },
+            Pelt { back: 0xA87E46, side: 0xBE9456, belly: 0xE0CCA4, leg: 0xBE9456, sock: 0.3, face: 0xB88E52, muzzle: 0xD8C096, mane: 0x6E4424, tail: 0xB48A50, tip: 0x2A1C14, young: Pat::Spots(0x8A6032, 2.6, 0.5), eye: 0xC8923A, grain: 0.12, vary: 0.06, his: true, mark: lion, ..FUR },
         ),
         BEAR => f(
             Four { leg: 15.0, deep: 22.0, wide: 19.0, long: 46.0, loin: 0.94, rump: 0.88, hump: 3.6, slope: 1.0, round: 0.28, neck: [7.0, 6.0, 19.0, 14.6], slim: 0.82, skull: [13.4, 12.4, 11.0], snout: [6.8, 5.9, 6.0, 0.6], droop: 10.0, limb: [11.0, 7.2, 13.6, 7.0], foot: Foot::Bear, ear: [4.0, 3.6, 30.0], tail: (Tail::Stub, 2.6, 3.4), eye: 1.2, flex: 0.45, ..PAWED },
@@ -605,7 +605,7 @@ pub fn entry(k: u8) -> (Plan, Pelt) {
         ),
         FROG => f(
             Four { fine: 8.0, leg: 0.35, deep: 1.7, wide: 2.5, long: 3.4, loin: 0.9, rump: 0.7, slope: 0.2, round: 0.32, neck: [0.2, 14.0, 1.5, 1.4], slim: 1.3, skull: [2.2, 1.3, 1.5], snout: [1.7, 0.9, 0.7, 0.05], droop: 4.0, limb: [0.5, 0.34, 0.9, 0.42], splay: 0.9, foot: Foot::Web, ear: [0.0, 0.0, 0.0], tail: (Tail::None, 0.0, 0.0), eye: 0.45, hunts: false, flex: 0.2, ..PAWED },
-            Pelt { back: 0x5A7A2E, side: 0x6E8A38, belly: 0xE4E0B8, low: 0.36, leg: 0x5E7A32, sock: 0.0, face: 0x5E7E30, muzzle: 0x6E8A3A, eye: 0xD8A83A, slit: Slit::Flat, wet: true, grain: 0.08, vary: 0.0, mark: frog, ..FUR },
+            Pelt { back: 0x5A7A2E, side: 0x6E8A38, belly: 0xE4E0B8, low: 0.36, leg: 0x5E7A32, sock: 0.0, face: 0x5E7E30, muzzle: 0x6E8A3A, nose: 0x5A7A30, eye: 0xD8A83A, slit: Slit::Flat, wet: true, grain: 0.08, vary: 0.0, mark: frog, ..FUR },
         ),
         VIPER => (P::Snake(Snake { fine: 4.0, long: 30.0, thick: 1.9, head: [2.2, 1.6, 2.8], fin: 0.0, maw: false }), Pelt { back: 0x8A7A5A, side: 0x9A8A68, belly: 0x4A4438, low: 0.16, pat: Pat::Scale(0.8), eye: 0xC83A1E, slit: Slit::Tall, grain: 0.06, vary: 0.0, mark: adder, ..FUR }),
         // ------------------------------------------------------------- birds
