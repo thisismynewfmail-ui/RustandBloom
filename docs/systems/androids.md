@@ -25,7 +25,7 @@ people. It belongs to somebody. What it earns is theirs.
 |---|---|
 | `Droid.head` | who it is: `soul` is the number of the person. At grade 0 there is nobody left |
 | `torso`, `limbs` | parts with a class, a model, a grade, wear, soil, holes. `first` says whose each was when it was new |
-| `own` | how much each has become its own: a strange hand is got used to, in years |
+| `own` | how much each has become its own: a strange hand is got used to, in a year or so ([parts](androids-parts.md)) |
 | `owner`, `firm` | who has the papers: a person, or a place; or nobody |
 | `berth` | where it is, when it is not going about: in hands, in a bag, in a socket of something that stands there or drives |
 | `on`, `boot`, `charge` | is anybody in; are they coming round; how long will the cell last |
@@ -51,7 +51,7 @@ work there go home at the hour they always did. One that is its own keeps the ho
 A household's works in the house. Hired out, or set behind somebody's counter, it earns what anybody would, and the wage goes to whoever has the papers (`purse_of`); nobody pays for the use of
 what is theirs. It has no coins, no bed, no vote, no dole and no office: whatever asks how many people there are asks `Society::souls`, and whatever looks for somebody to house, feed,
 tax or promote goes through `Society::mortals`. When an owner dies it goes to the heirs, and if there are none to the town; when they move away it goes along; when somebody has a building of theirs pulled down, it is
-in the new one. Every night (`night_of`) use takes a little off it, an owner with money has the worst of it mended, and it comes to terms with what it is made of, or does not.
+in the new one. Every night (`night_of`) use takes a little off it, it comes to terms with what it is made of, or does not, and whoever has the papers thinks about whether anything is to be done about it ([parts](androids-parts.md)).
 
 | `Society::` | what it does |
 |---|---|

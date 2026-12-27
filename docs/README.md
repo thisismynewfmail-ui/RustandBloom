@@ -40,6 +40,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [weapons: who makes them, who holds them, what they do](systems/weapons.md) ·
 [androids: what one is, and whose](systems/androids.md) ·
 [whoever has to be carried: heads](systems/androids-carried.md) ·
+[parts: what comes off, what goes on, and who has it done](systems/androids-parts.md) ·
 [how androids are drawn](systems/androids-drawn.md)
 
 **The world**

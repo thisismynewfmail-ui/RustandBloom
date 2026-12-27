@@ -383,6 +383,9 @@ pub struct Stage {
     pub(super) lie: super::drive::Lie,
     /// stretches of road with something coming along them
     pub(super) sweeps: Vec<super::drive::Sweep>,
+    /// the belts and presses near enough to matter, and when they are next looked for (`scrap`)
+    pub(super) moving: Vec<props::Prop>,
+    pub(super) belt_t: f32,
     /// what hangs on the walls round the player for the time being, by the number it hangs there under
     pub papers: FxHashMap<u32, super::papers::Up>,
     pub(super) papers_t: f32,
@@ -548,6 +551,8 @@ impl Stage {
             yard_t: 0.0,
             lie: Default::default(),
             sweeps: vec![],
+            moving: vec![],
+            belt_t: 0.0,
             papers: FxHashMap::default(),
             papers_t: 0.0,
             taken: FxHashSet::default(),
@@ -576,6 +581,7 @@ impl Stage {
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
+        self.stirred();
         t.lap(0);
         self.muster_t -= dt;
         if self.muster_t <= 0.0 {
@@ -622,6 +628,7 @@ impl Stage {
         self.loose(dt);
         self.strewn(dt);
         self.mind_heads(dt);
+        self.at_the_works(dt);
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
@@ -1532,6 +1539,41 @@ impl Stage {
                 s.push_back(Step::Haggle { lot: l });
                 s.push_back(Step::Stay(Stay::Mill));
             }
+            Goal::Forage if e.lot.is_some_and(|l| self.soc.arch(l) == RECYCLER) => {
+                // with both arms in it, up to the elbow, and then in the next
+                let heaps = self.about(to, 26.0, 6.0, |q| matches!(q.kind, p::PART_HEAP | p::PART_BIN));
+                for _ in 0..3 {
+                    let Some(q) = (!heaps.is_empty()).then(|| self.rng.pick(&heaps).clone()) else { break };
+                    s.push_back(Step::Go { to: q.pos.into(), ok: 1.5, pace: Pace::Walk });
+                    s.push_back(Step::Face(q.pos.into()));
+                    s.push_back(Step::Do { act: Act::Gather, secs: 9.0, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.5) });
+                }
+                s.push_back(Step::Stay(Stay::Mill));
+            }
+            Goal::Refit => {
+                let l = e.lot.unwrap_or_default();
+                // whoever it is about, and is standing about here, is told to come along
+                if self.get(e.with).is_some_and(|b| !b.put && b.bound == Bound::Free) {
+                    let door = self.counter(l).map_or(to, |c| c.0);
+                    self.over_to(e.with, door, l);
+                }
+                // whoever has it on them goes to the side where it is seen to; whoever comes about somebody else goes to the counter
+                let own = self.soc.p(a.id).made();
+                if !own {
+                    // (and first of all along the window)
+                    if let Some(q) = self.find_prop(to, 14.0, |q| matches!(q.kind, p::PLINTH | p::HEAD_SHELF)) {
+                        s.push_back(Step::Go { to: q.pos.into(), ok: 1.9, pace: Pace::Stroll });
+                        s.push_back(Step::Face(q.pos.into()));
+                        s.push_back(Step::Do { act: Act::Think, secs: 3.4, at: Some(Vec3::from(q.pos) + Vec3::Y * 1.4) });
+                    }
+                }
+                match self.counter(l) {
+                    Some((at, _)) => s.push_back(Step::Go { to: at, ok: 0.8, pace: Pace::Walk }),
+                    None => s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk }),
+                }
+                s.push_back(Step::Haggle { lot: l });
+                s.push_back(Step::Stay(if own { Stay::Still } else { Stay::Mill }));
+            }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: if e.goal == Goal::Stroll { Pace::Stroll } else { Pace::Walk } });
                 let work = e.goal == Goal::Forage || self.soc.trek_of(a.id).is_some_and(|t| t.leg == super::trek::Leg::Look && matches!(t.aim, super::trek::Aim::Fetch(_)));
@@ -1562,6 +1604,14 @@ impl Stage {
                 s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                 s.push_back(Step::Go { to, ok: 2.4, pace: Pace::Run });
                 s.push_back(Step::Stay(Stay::Still));
+            }
+            Goal::Steal if e.with > PLAYER && self.soc.p(e.with).made() => {
+                // up to somebody who does not move, with a spanner; and away
+                s.push_back(Step::Go { to, ok: 2.6, pace: Pace::Sneak });
+                s.push_back(Step::Near { who: e.with, gap: 0.8, pace: Pace::Sneak });
+                s.push_back(Step::Strip { who: e.with });
+                s.push_back(Step::Go { to: Vec3::from(home.map_or(e.from, |h| self.soc.entry(h))), ok: 2.4, pace: Pace::Brisk });
+                s.push_back(Step::Stay(Stay::Mill));
             }
             Goal::Steal => {
                 s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Sneak });
@@ -2187,6 +2237,7 @@ impl Stage {
                 }
             }
             Step::Arm { thing } => done = self.pick_arm(a, *thing, dt),
+            Step::Strip { who } if self.soc.p(*who).made() => done = self.unscrew(a, *who, dt),
             Step::Strip { who } => done = self.strip(a, *who, dt),
             Step::Admire { secs } => done = self.turn_over(a, *secs, dt),
             Step::Fetch { item, at } => {

@@ -447,6 +447,10 @@ impl Stage {
         if self.outsider(a, s) {
             return;
         }
+        if self.soc.p(a.id).made() && self.soc.p(s.id).made() && self.soc.own_on_another(a.id, s.id) {
+            // it is on somebody else, and it moves
+            a.focus = Focus { at: s.eye, who: s.id, pull: 1.3, until: self.time + 6.0 };
+        }
         match s.kind {
             Being::Machine => {
                 a.feel("fear", 0.9);
@@ -1015,6 +1019,10 @@ impl Stage {
                 }
             }
             Stay::Bench => {
+                // (whoever has somebody lying there is over there with them)
+                if let Some(v) = self.fitting(a, dt) {
+                    return v;
+                }
                 let e = self.soc.errands[a.id as usize].clone();
                 let mut spot = e.as_ref().and_then(|e| e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied());
                 if let Some(e) = e.as_ref().filter(|e| e.lot.is_none() && e.goal == Goal::Work) {
@@ -1311,6 +1319,10 @@ impl Stage {
         a.sub = a.rng.range(2.5, 7.0);
         if a.act != Act::None {
             a.act = Act::None;
+            return;
+        }
+        if let Some((act, secs)) = self.at_its_own_hands(a) {
+            (a.act, a.sub) = (act, secs);
             return;
         }
         let q = self.soc.p(a.id);

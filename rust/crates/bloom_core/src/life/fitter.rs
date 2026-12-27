@@ -7,7 +7,9 @@
 use super::pen::{Page, Paper};
 use super::society::Society;
 use crate::anim::Act;
-use crate::droid::{book, Class, Limb, Seat};
+use super::works::{resale, GIVES};
+use crate::civ::arch::RECYCLER;
+use crate::droid::{book, Class, Limb, Lump, Seat};
 use crate::rng::{hash, Rng};
 use crate::world::props::{p, Prop};
 
@@ -87,22 +89,28 @@ pub(super) fn reason(a: u16, beds: u32) -> Option<&'static str> {
 }
 
 /// What a yard is short of this week, as the board by the gate has it. The same for everybody who reads it before
-/// Monday, and dearer where there has been less brought in.
+/// Monday; and it is so: whoever brings one of these gets that for it (`Society::short_of`, `gives_for`). A board that hangs where
+/// there is no yard says what they would like to have in the next town.
 pub(super) fn wanted(s: &Society, q: &Prop) -> Page {
     let week = (s.clock.t / (7.0 * crate::time::DAY)).floor() as i64;
     let mut r = Rng::new(hash(q.seed as u64, &[week, 0xB0A2]));
+    let yard = s.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32).filter(|l| s.lots.get(l).is_some_and(|f| f.trade == RECYCLER));
+    let short = match yard {
+        Some(l) => s.short_of(l),
+        None => [Seat::ArmL, Seat::LegR, Seat::ArmR, Seat::Torso, Seat::LegL].into_iter().enumerate().filter_map(|(n, seat)| {
+            let class = [Class::Basic, Class::Basic, Class::Fembot, Class::Nandroid, Class::Labor, Class::Misc][r.below(6)];
+            (n < 2 || !r.chance(0.42)).then_some((seat, class, 2 + r.below(3) as u8))
+        }).collect(),
+    };
     let mut lines = vec![];
-    for (n, seat) in [Seat::ArmL, Seat::LegR, Seat::ArmR, Seat::Torso, Seat::LegL].into_iter().enumerate() {
-        if n > 1 && r.chance(0.42) {
-            continue;
-        }
-        let class = [Class::Basic, Class::Basic, Class::Fembot, Class::Nandroid, Class::Labor, Class::Misc][r.below(6)];
+    for (seat, class, grade) in short {
         let model = book::pick(class, q.culture, &mut r);
-        let l = Limb { grade: 2 + r.below(3) as u8, ..Limb::new(class, model, seat, r.next_u64() as u32) };
+        let l = Limb { grade, ..Limb::new(class, model, seat, r.next_u64() as u32) };
+        let x = Lump::from(l);
         // (what is given here is a good deal less than what is asked at the other end of the same counter)
-        let give = (l.worth() * r.range(0.42, 0.66)).round().max(1.0);
+        let give = yard.map_or(resale(&l) * GIVES, |y| s.gives_for(y, &x)).round().max(1.0);
         let much = r.pick(if seat.arm() { &["", ", with the hand", ", any number", ", today"] } else { &["", "", ", any number", ", today"] });
-        lines.push(format!("{}{much}: {give:.0} {}", capital(&l.label()), if give == 1.0 { "coin" } else { "coins" }));
+        lines.push(format!("{}, or better{much}: {give:.0} {}", capital(&l.label()), if give == 1.0 { "coin" } else { "coins" }));
     }
     let last = r.pick(&[
         "Hands by the dozen. Bring the screws.",

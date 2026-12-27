@@ -69,6 +69,8 @@ goals! {
     Busk "play in the street" (0.8 2.4) [fun 0.12, purpose 0.12, company 0.10];
     // (only those who run on a cell: `made`)
     Charge "find a socket" (0.5 3.0) [comfort 0.2];
+    // (`owners`)
+    Refit "see about a part" (0.4 2.0) [purpose 0.05];
 }
 pub const NG: usize = Goal::ALL.len();
 
@@ -119,6 +121,10 @@ pub struct Moment {
     pub eve: f32,
     /// it is market day
     pub market: bool,
+    /// there is something to be seen to, on them or on somebody of theirs, or they would like to have one (`owners`): 0..1
+    pub part: f32,
+    /// somebody is standing about somewhere with a good arm on, and nobody in
+    pub prey: f32,
 }
 
 const NI: usize = 42;
@@ -294,6 +300,8 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let poor = if cell.is_some() { 0.0 } else { (1.0 - p.coins / 14.0).clamp(0.0, 1.0) };
     // and what it is there for pulls at whoever has a governor, the more the longer they have been away from it
     let bound = cell.map_or(0.0, |d| d.compelled(q.consc, q.agree) * (0.3 + 0.35 * d.away).min(1.4));
+    // what it does to them to go about in a body that is not all theirs, or not all there
+    let bent = cell.map_or(Default::default(), |d| super::works::Bent::of(d, q));
     let ill = p.body.plight();
     // what is left of their patience with other people, and what is over the brim
     let (full, over) = (p.crowded, (p.crowded - 0.5).max(0.0) * 2.0);
@@ -301,6 +309,9 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let mut out: Vec<(Goal, f32, &'static str)> = Vec::with_capacity(NG);
     for g in Goal::ALL.iter().copied() {
         let (u, why): (f32, &'static str) = match g {
+            Goal::Refit if m.part <= 0.0 || minor => continue,
+            // (whoever is sent, goes; and nobody gets up earlier than somebody who has been saving for it since the spring)
+            Goal::Refit => (if cell.is_some() { 1.05 + 1.5 * m.part } else { 0.12 + 0.80 * m.part - if shift { 0.5 } else { 0.0 } - if (8.5..18.0).contains(&m.hour) { 0.0 } else { 0.9 } - ill }, "there is something to be seen to"),
             Goal::Charge => match cell { Some(d) => (pang(d.charge) * 1.7 - 0.2, if d.charge < super::made::LOW { "the lamps are going yellow" } else { "the cell is running down" }), None => continue },
             // what one has to have a body for, or a purse
             Goal::Sleep | Goal::Eat | Goal::Drink | Goal::Relieve | Goal::Wash | Goal::Drinkup | Goal::Court | Goal::Heal | Goal::Shop | Goal::Beg | Goal::Steal | Goal::Arm if cell.is_some() => continue,
@@ -349,7 +360,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Beg if minor || p.coins > 6.0 => continue,
             Goal::Beg => (poor * 0.4 + pang(n.food) * 0.4 + if p.role == Role::Beggar { 0.35 } else { -0.35 } - f.shame * 0.3 - 0.1 * q.consc, "nothing left to sell"),
             Goal::Steal if minor => continue,
-            Goal::Steal => (0.30 + poor * 0.55 + pang(n.food) * 0.5 - 0.30 * (q.self_control + 0.8) - 0.22 * (q.empathy + 0.5) - 0.35 * f.shame - if shift { 0.3 } else { 0.0 } + if p.has_tag("sly") || p.has_tag("greedy") { 0.25 } else { 0.0 } + m.dark as u8 as f32 * 0.12, "nobody would notice"),
+            Goal::Steal => (0.30 + poor * 0.55 + pang(n.food) * 0.5 - 0.30 * (q.self_control + 0.8) - 0.22 * (q.empathy + 0.5) - 0.35 * f.shame - if shift { 0.3 } else { 0.0 } + if p.has_tag("sly") || p.has_tag("greedy") { 0.25 } else { 0.0 } + m.dark as u8 as f32 * 0.12 + m.prey * if m.dark { 1.1 } else { -0.2 }, "nobody would notice"),
             Goal::Mourn if f.grief < 0.15 => continue,
             Goal::Mourn => (f.grief * 0.9 - if shift { 0.2 } else { 0.0 }, "someone is missing"),
             Goal::Heal if ill < 0.12 => continue,
@@ -374,7 +385,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Hide => ((1.0 - n.safety) * 0.9 + m.alarm * (1.2 - if p.role.armed() { 1.0 } else if p.goes_armed() { 0.4 } else { 0.0 }) + 0.2 * q.neuro, "it is not safe out there"),
         };
         let habit = p.habit.get(g as usize).copied().unwrap_or(0.0);
-        out.push((g, u + t.y[g as usize] * 0.30 + habit * 0.35, why));
+        out.push((g, u + bent.on(g) + t.y[g as usize] * 0.30 + habit * 0.35, why));
     }
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out

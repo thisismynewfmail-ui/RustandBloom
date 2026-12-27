@@ -1,0 +1,142 @@
+# Parts: what comes off, what goes on, and who has it done
+
+**Code:** `life/works.rs` (taking off and putting on, with whose leave, what that is like, and what is asked for a part), `life/bay.rs`
+(the works: benches, tickets, new ones, the window), `life/scrap.rs` (the yard: scales, shelves, belt and press),
+`life/owners.rs` (what everybody else has to do with it). What a part is: `droid/mod.rs`. The board by the gate:
+`life/fitter.rs`.
+**Seen in the game:** at the android works and the recycling yard of every town and capital of Meridian and Kurogane; in a
+poor street, at whichever garage or pawnbroker has somebody with a soldering iron; and on everybody who was made.
+
+## The idea
+
+Any part fits anybody, and nothing comes off without being the worse for it. That is all there is by way of rules; the rest is people.
+Somebody has the papers and not much money. Somebody is saving up for a leg. Somebody has a spanner, and it is dark. What
+is done to a body is never a scene: it is written into what they feel, whom they trust, what they remember and how much of
+themselves they take themselves for, and whatever else in the world goes by those goes by that as well.
+
+So nobody draws up what a town's androids look like. In a good street what is worn is mended before it shows. In a bad one it
+is put off until it is an arm that is missing, and then it is whatever arm there was.
+
+## How it works
+
+### Off and on
+
+`Droid::take` and `Droid::fit` hold the rule of who pays (`droid/mod.rs`). Everybody else comes through `Society::comes_off`
+and `goes_on`, or, with their own hands and in sight, through `Stage::fit_part`, `strip_part`, `shift_part` and
+`throw_switch`.
+
+**With whose leave** is one question, asked in one place (`with_leave`), and it has five answers:
+
+| `Leave::` | when |
+|---|---|
+| `Own` | by their own hands. One hand is enough for that, and it cannot be the one it is about |
+| `Trust` | a friend; or whoever has with them just what is missing. Nobody turns down an arm who has only one |
+| `Papers` | whoever has the papers, as long as there is anything in them that does as it is told |
+| `Dark` | nobody was in |
+| `Force` | they were tied, or on the ground, or had no hand to lift against it |
+
+and otherwise it is no, and why. For somebody else it takes two hands. What one takes without a right to it has the owner's name on
+it in the bag, and whoever saw it has seen a theft.
+
+**What it is like** (`felt`) goes by that, by how much of its own the part had become (`Droid::own`), and by what it is: fear and
+grief at a loss, more for one's own than for one that never was; nothing much for a wreck of an arm that one had for a week; joy
+at a good one, disgust at a dirty one, and nothing like the joy at one's own. Whoever was switched off feels none of it. It is
+kept for them (`Unfelt`), and when they are on again they count (`finds_out`). They know whose hand it was if it was
+the one on the switch.
+
+**Afterwards.** Every night a strange part is a little less strange (`settles`): half of it is theirs in a season, and nearly all in a year,
+sooner if it is a good one and later for whoever is easily frightened. Until then they look at the hand, and try it (`at_its_own_hands`), and now and
+then it does what it did for years on somebody else (`habit`); and it still knows how, and they learn a little of that
+(`learns_from_the_hand`). A face to look at that has something missing would sooner not be looked at, and an arm that is made for carrying wants to
+carry (`Bent`, added to what they would like to do next in `life/mind.rs`). When their own arm goes by on somebody else, they know
+it (`own_on_another`); two who are friends give them back (`give_back`).
+
+`Droid::about` says what there is to say of one part to whoever has it on: whose it is, how strong and clever against what they were drawn with,
+whether it is on the wrong side, and the number that is stencilled on it. `clumsy` is how likely a cup is to break in that hand,
+`fit_for` how far this body will do for such a trade.
+
+### Benches
+
+Work is written on a ticket (`Job`): whose it is, what is to be done (`Ask`: mend, spray, fit, make, undo), and how many hours
+of that are left. It is the clock that does it. Every quarter of an hour (`the_two_houses`, out of `Society::advance`) whoever
+stands at a bench and knows how gets on with what they have in hand, or takes up the next: whoever has paid first, in the
+order they came, and if nobody has asked for anything, the worst of what hangs on the wall. So it is the same whether
+anybody is looking or not, nothing is done while the shop is empty, and all of it is kept with the world.
+
+Whoever it is about lies on the bench for as long as it takes, or stands in a frame. In a good house they are switched off for it; in the
+others somebody says that it will not be long. In sight (`at_the_works`, `fitting`) they go over when it is their turn and lie down, and
+the fitter is bent over just that place, with an iron or a hammer, and it sparks.
+
+How well it is done is the house's: `bench_of` has the best grade there is to be had, by how good a house it is and who works there. Without
+a fitter there is none. In a street that has no works there may be somebody who does it for six tenths of the money (`rough`): it
+holds, there is solder down the side, and it is half way back again before it has left the bench.
+
+**A new one** is somebody from the first quarter of an hour. The head is made first and woken early, for somebody has to say
+whether it can feel its hands; then the body, then one limb after another. The first face it sees is the fitter's. If somebody has paid
+for it, it is theirs from the beginning; if not, it gets a ticket and stands in the window.
+
+**The window** is a row of people on round lights. They are on, they know each other, and every night the ticket is written
+again and is a little lower (`window_at_night`). They can read. At half of what they are worth they are sent to the yard.
+
+### The yard
+
+A yard gives money for anything and does not ask. Somebody whose papers were handed over the counter (`sent_to_the_yard`) is laid on the
+sorting belt and taken to pieces, awake if they were awake. What can still be sold is hung up, the rest goes on the belt
+(`kept_or_not`), and the head is put on a shelf with a price on it, because it is worth more than the rest and there is somebody in
+it. There it waits, facing the press. Somebody may buy it, and has bought somebody (`Stage::buy_droid`); the town takes one now and
+then for a lamp or a till (`one_for_the_town`); and when the shelves are full the ones that would bring least go up
+(`in_the_yard`). Whoever is still on the shelves has seen it (`seen_from_the_shelves`), and it was the one from the next
+place but two.
+
+In sight the belt and the press are what they look like (`belts`): whatever lies on the one is carried to the other, whoever put it there, and what
+comes over the top falls in. A head too. The switch stops them.
+
+One in whom nothing does as it is told any more may be gone before anybody has turned round. And whoever is out of work and not
+too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
+
+### Everybody else
+
+At midnight whoever has the papers looks at the state it is in, and whoever is their own looks at themselves (`thinks_of`). What
+comes of that is a `Want`: to have something mended, to have one put on, to swap a good one for a bad one and keep the
+difference, to be rid of somebody, to buy one, to sell what is in the bag, or to lift an arm off somebody at night. It goes by money,
+by how fond they are of them, and by temper. Whoever has not got the money saves up, and the want is there meanwhile and says so (`much`,
+under a half). Then somebody has to go: `Goal::Refit` is an errand like any other, and what is agreed on at its end is agreed on in one place,
+seen or unseen (`about_a_part`; at the counter, `over_a_part`).
+
+Some are put out in the night (`put_out`), and some are left where they stopped, until the cart comes.
+
+### Money
+
+Every coin goes out of one purse and into another. What the works takes in is in its till; the yard belongs to the town, and the
+town pays. There is no way to make any by carrying a part about:
+
+* a house asks `ASKS` of what a part is worth, or more, by the season (`tide`: legs in winter, a builder's arms at harvest);
+* a buyer goes by the grade *under* the one it has, whatever the wear (`resale`), and gives at the very most `MOST` of that;
+* a grade costs more at the bench than it adds to that, at either sort of bench.
+
+`prices_leave_no_way_round` tries all of it, in six seasons, on the cheapest and the dearest model of every class.
+
+## Adding to it
+
+* **Something else that can be done at a bench.** A new `Ask` at the end of the list, what it does in `finished`, what it says in
+  `Job::label`, and a door to it beside `Stage::mend_part`. Take the money there, once.
+* **Something else that people may want to do about it.** A new `Aim` at the end, what brings them to it in `thinks_of` or
+  `parts_overnight`, where they go for it in `where_about_parts`, and what is agreed on in `about_a_part`. It is then done in both
+  halves of the world.
+* **A new way of losing a limb.** Call `comes_off` with the right `Leave`, and nothing else. The feelings, the memory and the arm that is
+  found on somebody else next spring come by themselves.
+* **Somewhere else that mends.** A line in `bench_of`, and in `benches_in`.
+
+## Do not
+
+* call `Droid::take` and leave it at that. Nobody will have felt it, nobody will remember it, and nobody will look for it.
+* pay anybody more than `resale` times `MOST`, or let the bench be cheaper. Somebody will carry one arm from counter to counter until the
+  town has no money.
+* do any of the work in `Stage`. What gets on only while somebody watches is finished sooner for being watched.
+* make a head a part. It has somebody in it; `Lump` with a `soul` cannot be put on anybody, sold by weight, or thrown away.
+
+## Tests
+
+`cargo test -p bloom_core -- life::works life::bay life::scrap life::owners`. `somebody_is_on_the_bench_and_can_be_watched` does it in a real
+house with somebody standing beside it, `whatever_lies_on_it_goes_in` runs a belt, `what_one_has_less_another_has_more` counts
+the money, and `forty_days_of_it` leaves three towns to themselves and looks what has become of them.
