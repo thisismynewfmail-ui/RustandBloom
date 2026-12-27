@@ -200,15 +200,14 @@ pub fn here(st: &Stage, id: Id, out: &mut Brief) {
     let town = s.land.town_at(at.x as i32, at.z as i32).map(|t| s.land.history.places[t.place as usize].name.clone());
     // (and which part of it, for a town is not one place)
     let on = { let a = s.address(at.into(), 14.0); if a.is_empty() { a } else { format!(", {a}") } };
-    let part = s.land.map_at(at.x as i32, at.z as i32).and_then(|t| t.ward_at(at.x as i32, at.z as i32)).map_or(String::new(), |w| format!(" Of {} one says: {}.", w.name, w.kind.says()));
     o += &match (lot.and_then(|l| s.lots.get(&l)).map(|f| f.name.clone()).filter(|n| !n.is_empty()), town) {
-        (Some(f), Some(t)) => if lot == q.home.map(|h| (h.town, h.lot)) { format!(" You are at home in {t}{on}.") } else { format!(" You are at {f} in {t}{on}.{part}") },
-        (None, Some(t)) => format!(" You are in the streets of {t}{on}.{part}"),
+        (Some(f), Some(t)) => if lot == q.home.map(|h| (h.town, h.lot)) { format!(" You are at home in {t}{on}.") } else { format!(" You are at {f} in {t}{on}.") },
+        (None, Some(t)) => format!(" You are in the streets of {t}{on}."),
         _ => " You are out in the open country.".into(),
     };
     out.say(0, o);
-    if let Some(a) = s.land.town_at(at.x as i32, at.z as i32).and_then(|t| address(t, at.x, at.z)) {
-        out.say(3, format!(" That is {a}."));
+    if let Some(w) = s.land.map_at(at.x as i32, at.z as i32).and_then(|t| t.ward_at(at.x as i32, at.z as i32)) {
+        out.say(3, format!(" Of {} one says: {}{}.", w.name, w.kind.says(), if w.quarter.is_empty() || w.quarter == w.name { String::new() } else { format!("; it is part of {}", w.quarter) }));
     }
     let mut o = format!(" You are {}.", s.status(id));
     if let Some(v) = st.get(id).and_then(|a| a.ride).and_then(|r| s.fleet.get(r.0).map(|v| (v, r.1))) {
@@ -250,21 +249,6 @@ pub fn here(st: &Stage, id: Id, out: &mut Brief) {
     }
 }
 
-/// Which street a spot is on, and in which quarter: as much of it as has a name.
-pub fn address(t: &crate::civ::town::Town, x: f32, z: f32) -> Option<String> {
-    let near = |s: &crate::civ::town::Street| {
-        let (dx, dz) = (s.b[0] - s.a[0], s.b[1] - s.a[1]);
-        let k = (((x - s.a[0]) * dx + (z - s.a[1]) * dz) / (dx * dx + dz * dz).max(0.01)).clamp(0.0, 1.0);
-        (x - s.a[0] - dx * k).hypot(z - s.a[1] - dz * k) - s.half - s.walk
-    };
-    let street = t.streets.iter().filter(|s| s.name > 0).map(|s| (near(s), s.name)).min_by(|a, b| a.0.total_cmp(&b.0)).filter(|s| s.0 < 16.0).and_then(|s| t.ways.get(s.1 as usize - 1)).cloned();
-    let ward = t.ward_at(x as i32, z as i32).map(|w| format!("in {}{}, {}", w.name, if w.quarter.is_empty() || w.quarter == w.name { String::new() } else { format!(", which is part of {}", w.quarter) }, w.kind.says()));
-    match (street, ward) {
-        (Some(a), Some(b)) => Some(format!("{a}, {b}")),
-        (a, b) => a.or(b),
-    }
-}
-
 /// What anybody knows who lives there, without having to be told: what is being built and why, what those who went to look have
 /// brought home, who is away, what bread costs, how their own people are, what has happened, and what is told of the place.
 pub fn known(st: &Stage, id: Id, o: &mut Brief) {
@@ -290,6 +274,10 @@ pub fn known(st: &Stage, id: Id, o: &mut Brief) {
     }).collect();
     if !fam.is_empty() {
         o.say(2, format!("\nYour family: {}.", fam.join("; ")));
+    }
+    // ---- what day it is going to be
+    if let Some((k, f)) = (0..7).find_map(|k| Some((k, s.feast_at(q.town, (s.clock.day() as f64 + k as f64 + 0.5) * crate::time::DAY)?))) {
+        o.say(3, format!("\n{} it is {}. What one says of it: {}", match k { 0 => "Today".to_string(), 1 => "Tomorrow".into(), k => format!("In {k} days") }, f.name, f.says));
     }
     // ---- what is going up, and why
     let sites: Vec<String> = t.sites.iter().take(3).map(|x| {

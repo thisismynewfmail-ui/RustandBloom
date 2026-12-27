@@ -10,6 +10,7 @@
 use super::inkwell::{self, why};
 use super::item::{self, *};
 use super::mind::Goal;
+use super::nights::{Feast, Mood_, FEASTS};
 use super::person::{Id, *};
 use super::society::*;
 use super::stage::Stage;
@@ -261,6 +262,11 @@ impl<'a> Desk<'a> {
     }
     fn weekday(&mut self) -> &'static str {
         WEEK[self.r.below(7)]
+    }
+    /// The next day that is kept here, within so many: how far off it is, and which.
+    fn kept(&self, within: i64) -> Option<(i64, &'static Feast)> {
+        let noon = (self.s.clock.day() as f64 + 0.5) * DAY;
+        (0..=within).find_map(|k| Some((k, self.s.feast_at(self.place, noon + k as f64 * DAY)?)))
     }
     /// So many days ago, in the daytime.
     fn ago(&mut self, days: f32) -> f64 {
@@ -629,6 +635,7 @@ impl<'a> Desk<'a> {
                 let mut c = q.customs.clone();
                 c.sort();
                 let mut v: Vec<String> = c.into_iter().map(|c| c.1).collect();
+                v.extend(FEASTS.iter().filter(|f| f.culture == self.c).enumerate().map(|(i, f)| format!("On the {} of {} it is {}. {} \"{}\"", f.day, MONTHS[f.month], f.name, ["I asked what it was for.", "Somebody old explained it to me.", "This I had from a child."][i % 3], f.says)));
                 v.push(format!("The year begins with {} and ends with {}. That is the custom, and nobody remembers agreeing to it.", MONTHS[0], MONTHS[11]));
                 (self.say(&["The Year in {p}", "Feasts, Fasts and What to Wear to Them", "Days to Be Careful On"], &[("p", &people)]).trim_end_matches('.').into(), v)
             }
@@ -770,6 +777,21 @@ impl<'a> Desk<'a> {
             g.must = vec![q.given.clone()];
             return g;
         }
+        // a day that is kept is on every other wall before it comes
+        if let Some((k, f)) = self.kept(5) {
+            if self.r.chance(0.55) {
+                let c = Clock { t: s.clock.t + k as f64 * DAY, ..s.clock };
+                let what = match f.mood {
+                    Mood_::Dance => "There will be music in the square, for as long as anybody is standing. Bring a cup",
+                    Mood_::Remember => "One light to a house, from the evening on. Bring a name",
+                    Mood_::Table => "There will be a table in the street, and supper on it. Bring a chair, and a dish that is not soup",
+                };
+                let (head, day) = (self.head(), format!("{} of {}", c.month_day(), MONTHS[c.month_index()]));
+                let mut g = self.page(Paper::Poster, f.name.to_uppercase(), format!("{}, the {day}.\n\n{what}.\n\nThe shops will be shut, or most of them.\n\n{head}, for {here}", WEEK[c.weekday()]));
+                g.must = vec![day];
+                return g;
+            }
+        }
         // what they do in this month
         let custom = s.land.history.lore.people(self.c).and_then(|q| q.custom(s.clock.month_index())).map(str::to_string);
         if self.r.chance(0.35) {
@@ -825,8 +847,10 @@ impl<'a> Desk<'a> {
         if b - a >= 23.5 {
             v.push("Open day and night. Ring, if nobody comes.".into());
         } else if a != b {
-            let shut = ["", " Not on Restday.", " Shut on Restday, and on Ashday if the wind is wrong."][self.r.below(3)];
-            v.push(format!("Open from {} until {}.{shut}{}", clock_time(a), clock_time(b), if f.is_open(s.clock.hour()) { " It is open now." } else { " It is shut now." }));
+            // (the same as the board by the door, for it is the same door)
+            let noon = if f.noon.1 > f.noon.0 { format!(", and shut from {} until {}", clock_time(f.noon.0), clock_time(f.noon.1)) } else { String::new() };
+            let rest = if f.rest < super::hours::NEVER { format!(" Not on {}{}.", crate::time::DAYS[f.rest as usize], ["", ", so do not ring", ". Bring your troubles the day after"][self.r.below(3)]) } else { String::new() };
+            v.push(format!("Open from {} until {}{noon}.{rest}{}", clock_time(a), clock_time(b), if s.keeps_open(l, s.clock.t) { " It is open now.".to_string() } else { format!(" It is shut now{}.", s.feast(l.0).filter(|_| f.open_at(s.clock.t)).map_or(String::new(), |d| format!(", for {}", d.name))) }));
         }
         let m = self.say(inkwell::motto(s.drawn(l)), &[]);
         v.push(m);
@@ -982,6 +1006,9 @@ impl<'a> Desk<'a> {
         let here = self.here().to_string();
         let t = &s.towns[self.place as usize];
         let mut v = vec![format!("{}. Price: one coin, or what you have heard.", s.clock.date())];
+        if let Some((k, f)) = self.kept(3) {
+            v.push(format!("{} IT IS {}. \"{}\" The shops will be shut, or most of them.", ["TODAY", "TOMORROW", "THE DAY AFTER TOMORROW", "IN THREE DAYS"][k as usize], f.name.to_uppercase(), f.says));
+        }
         let mut own: Vec<&News> = t.news.iter().rev().take(5).collect();
         let far: Vec<&News> = s.notable.iter().rev().filter(|n| n.town != self.place && !own.iter().any(|o| o.text == n.text)).take(3).collect();
         own.truncate(4);
@@ -1026,6 +1053,12 @@ impl<'a> Desk<'a> {
                 }
             }
         }
+        let s = self.s;
+        let days: Vec<String> = FEASTS.iter().filter(|f| f.culture == self.c).map(|f| format!("{} {}: {}. \"{}\"", f.day, MONTHS[f.month], cap(f.name), f.says)).collect();
+        if !days.is_empty() {
+            v.push(format!("Days that are kept.\n{}", days.join("\n")));
+        }
+        v.push(format!("The market is on {}. {} is for resting.", WEEK[s.market_day(self.place)], WEEK[super::hours::rest_day(self.c) as usize]));
         v.push("Sow above the ground when the moon grows, and below it when she shrinks.\nDo not cut hair on Ashday.\nIf the hens are quiet, count them.\nIf the hens are quiet and the number is right, look up.".into());
         self.page(Paper::Almanac, "The almanac", v.join("\n\n"))
     }
@@ -1261,6 +1294,50 @@ mod tests {
         let at = [q.x as f32, 70.0, q.z as f32];
         let name = st.soc.p(id).name();
         assert!((0..40).any(|s| { let g = st.compose(&lying(p::TOMBSTONE, at, s)); g.title == name && g.text.contains(&name) }), "{name} has no stone");
+    }
+
+    /// What is written about a day or an hour is what is so: the calendar people really keep, and the hours the door really keeps.
+    #[test]
+    fn the_paper_and_the_door_say_the_same() {
+        let mut st = stage();
+        let (at, k) = inside(&st, |a| a == BAKERY);
+        let c = st.soc.land.towns[k.0 as usize].culture;
+        let f = FEASTS.iter().find(|f| f.culture == c).expect("they keep something");
+        let set = |st: &mut Stage, off: i64, hour: f64| {
+            let m = st.soc.clock.month as i64;
+            st.soc.clock.t = ((st.soc.clock.year() * 12 + f.month as i64) * m + f.day.min(m) - 1 - off) as f64 * DAY + hour * crate::time::HOUR;
+        };
+        set(&mut st, 2, 10.0);
+        let read = |st: &Stage, kind: u16, seed: u32| st.compose(&lying(kind, at, seed));
+        let day = format!("{} of {}", f.day, MONTHS[f.month]);
+        let g = read(&st, p::ALMANAC, 1);
+        assert!(g.text.contains(&cap(f.name)) && g.text.contains(MONTHS[f.month]), "{}", g.text);
+        let g = read(&st, p::NEWSPAPER, 1);
+        assert!(g.text.contains(&format!("THE DAY AFTER TOMORROW IT IS {}.", f.name.to_uppercase())), "{}", g.text);
+        let bills: Vec<Page> = (0..40).map(|s| read(&st, p::BILL, s)).filter(|g| g.title == f.name.to_uppercase()).collect();
+        assert!(bills.len() > 6 && bills.iter().all(|g| g.text.contains(&day) && whole(&g.text)), "{} bills: {:?}", bills.len(), bills.first());
+        eprintln!("{}\n\n{}", bills[0].title, bills[0].text);
+        set(&mut st, 30, 10.0);
+        assert!((0..40).all(|s| read(&st, p::BILL, s).title != f.name.to_uppercase()), "a month too early");
+        // ---- and the shop
+        let staff = st.soc.lots[&k].staff.clone();
+        assert!(!staff.is_empty());
+        let day = st.soc.clock.weekday();
+        {
+            let f = st.soc.lots.get_mut(&k).expect("a baker");
+            (f.open, f.noon, f.rest) = ((8.0, 18.0), (12.0, 14.0), ((day + 1) % 7) as u8);
+        }
+        let g = read(&st, p::HOURS_CARD, 3);
+        eprintln!("{}\n{}", g.title, g.text);
+        assert!(g.text.contains("from eight in the morning until six in the evening, and shut from noon until two in the afternoon") && g.text.contains(&format!("Not on {}", WEEK[(day + 1) % 7])) && g.text.contains("It is open now"), "{}", g.text);
+        st.soc.clock.t += 3.0 * crate::time::HOUR;
+        assert!(read(&st, p::HOURS_CARD, 3).text.contains("It is shut now."), "at one everybody eats");
+        st.soc.clock.t += 21.0 * crate::time::HOUR;
+        assert!(read(&st, p::HOURS_CARD, 3).text.contains("It is shut now."), "and tomorrow nobody comes");
+        set(&mut st, 0, 10.0);
+        st.soc.lots.get_mut(&k).expect("a baker").rest = super::super::hours::NEVER;
+        let g = read(&st, p::HOURS_CARD, 3);
+        assert_eq!(g.text.contains(&format!("It is shut now, for {}.", f.name)), !super::super::nights::serves_feasts(st.soc.arch(k)), "{}", g.text);
     }
 
     #[test]

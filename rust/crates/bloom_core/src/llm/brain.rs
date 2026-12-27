@@ -10,7 +10,6 @@ use super::quill::Library;
 use super::tools;
 use super::wire::{self, Dial, Reply, Tool, Turn, Who};
 use crate::life::beast;
-use crate::life::item::*;
 use crate::life::live::React;
 use crate::life::person::{Id, *};
 use crate::life::stage::Stage;
@@ -742,6 +741,7 @@ impl Stage {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::life::item::*;
     use crate::life::live::Live;
     use crate::life::mind::Goal;
     use crate::life::ropes::tests::floor;
@@ -897,12 +897,15 @@ pub(crate) mod tests {
             }
         }
         // and everybody knows which street their own door is on
-        let land = st.soc.land.clone();
-        let t = &land.towns[ti];
-        let v: Vec<Option<String>> = t.lots.iter().filter(|l| l.plot == 0).map(|l| prompt::address(t, l.entry[0] as f32, l.entry[2] as f32)).collect();
-        let (all, both) = (v.iter().flatten().count(), v.iter().flatten().filter(|a| a.contains(", in ")).count());
-        eprintln!("of {} doors {all} are somewhere with a name, and {both} on a street that has one: {:?}", v.len(), v.iter().flatten().filter(|a| a.contains(", in ")).step_by(both / 3 + 1).collect::<Vec<_>>());
+        let v: Vec<String> = st.soc.land.towns[ti].lots.iter().filter(|l| l.plot == 0).map(|l| st.soc.address([l.entry[0] as f32, l.entry[1] as f32, l.entry[2] as f32], 14.0)).collect();
+        let (all, both) = (v.iter().filter(|a| !a.is_empty()).count(), v.iter().filter(|a| a.contains(", in ")).count());
+        eprintln!("of {} doors {all} are somewhere with a name, and {both} on a street that has one: {:?}", v.len(), v.iter().filter(|a| a.contains(", in ")).step_by(both / 3 + 1).collect::<Vec<_>>());
         assert!(all * 10 > v.len() * 9 && both > 10);
+        // and in the street they know where they are, and are told it once
+        let door = st.soc.land.towns[ti].lots.iter().filter(|l| l.plot == 0).map(|l| [l.entry[0] as f32, l.entry[1] as f32, l.entry[2] as f32]).find(|a| st.soc.address(*a, 14.0).contains(", in ")).expect("a street with a name");
+        st.get_mut(who).expect("somebody").pos = door.into();
+        let (at, sees) = (st.soc.address(door, 14.0), prompt::scene(&st, who));
+        assert!(sees.contains(&format!(", {at}.")) && sees.matches(" one says: ").count() == 1, "{at}: {sees}");
         // something that was never measured is cut where it hurts least
         let long = Turn::new(Who::System, format!("You are Ada. {} Stay in character always.", "And so on. ".repeat(3000)));
         let v = fit(&[long], &Dial { context: 2048, ..Default::default() }, &[]);

@@ -27,7 +27,10 @@ again with itself.
 not come home, a feud over a drain, something found. The letter is then somewhere (`Spot`), and when it arrives it does something: a debt is paid, two people are at the inn at
 eight, the council hears about the bread. Letters to the player wait at the notice board of the town they are in.
 
-**On walls** (`put_up_papers`) hang the hours of every shop, bills, scratches, letters on doors, and in the middle of a quarter why it is called that. They are there
+**Days and hours are the real ones.** The almanac, the book about the year, the newspaper and the bills take the days that are kept from `FEASTS` (`life/nights.rs`), and the
+sign and the card by the door take what `life/hours.rs` has: the noon break, the day of rest, and whether it is open just now, and for what feast it is not.
+
+**On walls** (`put_up_papers`) hang the hours of every shop that has no board by its door, bills, scratches, letters on doors, and in the middle of a quarter why it is called that. They are there
 while the player is near and are nobody's work: they are not saved with the ground, and the ground does not count as changed (`hung`). Quarters have their habits.
 
 **Notebooks** of explorers are sold by whoever sells books (`publish`), or lie where their owner lay down (`left_behind`). What was found is in them, and goes on the player's map.
