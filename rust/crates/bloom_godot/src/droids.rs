@@ -27,6 +27,7 @@ use bloom_core::life::item::Stack;
 use bloom_core::life::made::Draft;
 use bloom_core::life::mind::Goal;
 use bloom_core::life::person::{Id, Person, Role, PLAYER};
+use bloom_core::life::sayso::Order;
 use bloom_core::life::stage::Stage;
 use bloom_core::life::works::{Wanted, Which};
 use bloom_core::rng::Rng;
@@ -52,6 +53,10 @@ fn lot_of(l: Vector2i) -> Place {
 /// The name of a socket as the scripts write it: `left_arm`.
 fn seat_name(s: Seat) -> String {
     s.name().replace(' ', "_")
+}
+/// What it can be sent out for, as the scripts call it; `w` is whom it is about, if it is about anybody.
+fn errand(what: &str, w: Id) -> Option<Order> {
+    Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), _ => return None })
 }
 /// Done, or why not.
 fn said(r: Option<Result<(), String>>) -> GString {
@@ -484,6 +489,8 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     let names = |v: Vec<Seat>| -> PackedStringArray { v.into_iter().map(|s| GString::from(&seat_name(s))).collect::<Vec<_>>().into() };
     let past: VarArray = s.parts_history(id).into_iter().map(|(t, w)| vdict! { "when" => ((now - t) / DAY).max(0.0), "text" => w.as_str() }.to_variant()).collect();
     let bids = Bid::ALL.into_iter().fold(VarDictionary::new(), |mut v, b| { v.set(b.name(), st.would_bid(PLAYER, id, b).err().unwrap_or_default().as_str()); v });
+    // (and what it can be sent out for, if it is one's own to send)
+    let bids = ["food", "fill"].into_iter().fold(bids, |mut v, k| { v.set(k, errand(k, 0).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default().as_str()); v });
     let spare: VarArray = p.bag.slots.iter().enumerate().filter_map(|(i, x)| { let x = x.as_ref()?; x.lump.as_ref()?; let mut q = stack_dict(x); tell(x, &mut q); q.set("at", i as i64); Some(q.to_variant()) }).collect();
     let wears = d.class().wears() && d.torso.is_some();
     let wear: VarArray = if wears { p.wear.items.iter().filter(|g| !matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom)).map(|g| { let mut q = stack_dict(&Stack::garment(g.clone())); q.set("slot", format!("{:?}", g.slot()).as_str()); q.set("off", p.wear.off.contains(&g.slot())); q.to_variant() }).collect() } else { VarArray::new() };
@@ -621,6 +628,35 @@ impl BloomWorld {
     fn droid_bid(&self, id: i64, what: GString) -> GString {
         let Some(b) = Bid::by_name(&what.to_string()) else { return "It does not know what that means.".into() };
         said(self.stage(|st| st.bid(PLAYER, id as Id, b)))
+    }
+    /// It is sent out: for something to eat (`food`), to a socket (`fill`), with a word for somebody (`say`), or to see somebody home who is still
+    /// out (`fetch`). `to` is whoever that is.
+    #[func]
+    fn droid_send(&self, id: i64, what: GString, to: i64, words: GString) -> GString {
+        let Some(o) = errand(&what.to_string(), to.max(0) as Id) else { return "It does not know what that means.".into() };
+        said(self.stage(|st| {
+            if to.max(0) as usize >= st.soc.people.len() {
+                return Err("There is nobody called that.".into());
+            }
+            st.gives_word(PLAYER, id as Id, o, words.to_string().trim())
+        }))
+    }
+    /// Whom it could be sent to: those one knows in that town, whom one knows best first; and why it could not go there with a word (`say`),
+    /// or to see them home (`fetch`).
+    #[func]
+    fn droid_errands(&self, id: i64) -> VarArray {
+        let id = id as Id;
+        self.stage(|st| {
+            let s = &st.soc;
+            if id <= PLAYER || id as usize >= s.people.len() {
+                return VarArray::new();
+            }
+            let town = s.p(id).town;
+            let mut v: Vec<(f32, Id)> = s.p(PLAYER).ties.iter().filter(|t| t.who > PLAYER && t.who != id && (t.who as usize) < s.people.len()).filter(|t| { let q = s.p(t.who); q.alive() && q.town == town && q.droid.as_ref().is_none_or(|d| d.on) }).map(|t| (t.known + 0.3 * t.like.abs(), t.who)).collect();
+            v.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+            let no = |o: &str, w: Id| errand(o, w).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default();
+            v.into_iter().take(14).map(|(_, w)| vdict! { "id" => w as i64, "name" => s.p(w).name().as_str(), "say" => no("say", w).as_str(), "fetch" => no("fetch", w).as_str() }.to_variant()).collect()
+        }).unwrap_or_default()
     }
     /// It stands still to be looked over, or need not any longer.
     #[func]

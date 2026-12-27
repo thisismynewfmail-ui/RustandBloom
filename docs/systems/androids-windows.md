@@ -29,14 +29,14 @@ at another socket, which is one step (`Stage::shift_part`) and costs one grade.
 | `parts` | by the name of the socket, each like a slot of a bag and with `own` (how much it has become its own), `mine` (it was made with it), `askew` (a left arm in a right shoulder) |
 | `sockets`, `lacks` | where something could go; where nothing is |
 | `may`, `near` | why one may not touch it, and that it is too far off; empty if neither |
-| `bids` | why it would not do as it is told, for `follow`, `wait`, `home`, `work`; empty if it would |
+| `bids` | why it would not do as it is told, for `follow`, `wait`, `home`, `work`, and why it cannot be sent out for `food` or to a socket (`fill`); empty if it would |
 | `able`, `bars`, `person` | what it can do, against a person's 1; how long the bar for that is; and how long a person's would be |
 | `lasts` | hours that are left in the cell |
 | `say` | what it makes of itself, in its own words; nothing, if there is nobody in |
 | `today` | what it has done since midnight, in a sentence (`Society::so_far_today`) |
 | `house`, `offer` | the house one is standing in, if that deals in androids, and what they would give |
 
-Everything that does something (`droid_fit`, `droid_strip`, `droid_shift`, `droid_switch`, `droid_cell`, `droid_bid`, `droid_name`, `droid_free`, `droid_lift`, `droid_down`,
+Everything that does something (`droid_fit`, `droid_strip`, `droid_shift`, `droid_switch`, `droid_cell`, `droid_bid`, `droid_send`, `droid_name`, `droid_free`, `droid_lift`, `droid_down`,
 `droid_stow`) gives back nothing if it is done, or why not.
 
 While the page is open, whoever it is about stands still for it (`Stage::attend_to`), unless they are running or fighting, and goes on afterwards with what they were at or with
@@ -48,6 +48,10 @@ what they have been told.
 (`Droid::compelled`), and that is usually enough; those of the same house, and those who work for the place that has it, have a little less of it, and whoever stands at the same counter less again
 (`rank_with`, [on whose say-so](androids-and-people.md)). Where it is worn, and where whoever is asking has given it reason, it is not: then it has heard one, and stays where it is.
 `Bid::Work` looks for something to do in the house one is standing in: a bench of one's own, work about one's own house, or a bench nobody sits at.
+
+One's own can be sent out as well, as anybody sends theirs, and through the same door (`droid_send`, `Stage::gives_word`): *Get some food* sends it to whoever has any to sell at that hour. *Send it to ...*
+opens a list in the place of the keys below, with those one knows in that town (`droid_errands`, whom one knows best first). It goes to whoever is picked with what one has written there, or, if nothing is written, with whatever
+it finds to say; and somebody who is still out in the middle of the night it goes to look for, and sees home. What is said to them they remember, and who sent it, and which of them it was that came.
 
 `speaks_of_itself` finds what is foremost (an empty cell, a leg that is not there, somebody else's hand, a ticket round its neck, dark and quiet, or nothing much) and has each
 class put that in its own way.

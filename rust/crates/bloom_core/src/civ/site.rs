@@ -172,15 +172,24 @@ impl Planner<'_> {
     }
     /// The same, for as much as somebody means to spend on it.
     pub(super) fn apart(&mut self, a: u16, tier: f32) -> bool {
+        self.somewhere(a, tier, 28, &[0.44, 0.54, 0.64, 0.74, 0.84, 0.94], 6, 24)
+    }
+    /// And for what the town is not to be without: if there is no good ground for it, then looked for step by step, and on ground that is
+    /// none too good, some of it steep, and some of it filled in.
+    pub(super) fn apart_somehow(&mut self, a: u16, tier: f32) -> bool {
+        self.apart(a, tier) || self.somewhere(a, tier, 96, &[0.36, 0.42, 0.48, 0.54, 0.60, 0.66, 0.72, 0.78, 0.84, 0.90, 0.96, 1.02], 60, 48)
+    }
+    /// So many ways round and so far out each time (shares of its radius), with at most so much water, and so much of a slope.
+    fn somewhere(&mut self, a: u16, tier: f32, ways: i32, out: &[f32], damp: i32, steep: i16) -> bool {
         let o = self.order(a, tier);
         let (w, d) = plan::footprint(&o);
         let (cx, cz, rad) = (self.s.x, self.s.z, self.t.radius);
         const PAD: i32 = 5;
         let turn = self.r.f32() * std::f32::consts::TAU;
         let mut best: Option<(f32, Stand)> = None;
-        for k in 0..28 {
-            let t = turn + k as f32 / 28.0 * std::f32::consts::TAU;
-            for far in [0.44, 0.54, 0.64, 0.74, 0.84, 0.94] {
+        for k in 0..ways {
+            let t = turn + k as f32 / ways as f32 * std::f32::consts::TAU;
+            for far in out.iter().copied() {
                 let (mx, mz) = (cx + (t.cos() * far * rad) as i32, cz + (t.sin() * far * rad) as i32);
                 // it looks toward the middle of town
                 let (dx, dz) = (cx - mx, cz - mz);
@@ -201,7 +210,7 @@ impl Planner<'_> {
                         hi = hi.max(self.t.h2.at(i));
                     }
                 }
-                if !ok || wet > 6 || hi - lo > 24 {
+                if !ok || wet > damp || hi - lo > steep {
                     continue;
                 }
                 let score = -(wet as f32) * 5.0 - (hi - lo) as f32 * 1.6 - road as f32 * 0.35 - (far - 0.66).abs() * 14.0;

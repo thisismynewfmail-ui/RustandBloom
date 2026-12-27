@@ -149,7 +149,7 @@ func _choose(q: Dictionary) -> void:
 
 
 func _dress_stand() -> void:
-	stand.show_one({"class": pick["class_of"], "model": str(pick["model"]), "grade": "5", "seed": "1", "coat": str(coat), "wear": "nanuniform,lobecap" if pick["class_of"] == "nandroid" else ""})
+	stand.show_one({"class": pick["class_of"], "model": str(pick["model"]), "grade": "5", "seed": "1", "coat": str(coat), "wear": "nanuniform:4a66c4,lobecap:f2f0ec" if pick["class_of"] == "nandroid" else ""})
 
 
 # ------------------------------------------------------------- the page

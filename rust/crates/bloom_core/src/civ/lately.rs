@@ -475,7 +475,7 @@ impl Planner<'_> {
             if !self.t.lots.iter().any(|l| l.order.arch == a) {
                 // (the ones who make them are shown the better ground)
                 let tier = if machina::makes(a) { self.s.wealth + 0.5 } else { self.s.wealth - 0.5 };
-                any |= self.apart(a, tier.clamp(0.0, 4.0));
+                any |= self.apart_somehow(a, tier.clamp(0.0, 4.0));
             }
         }
         self.r = theirs;

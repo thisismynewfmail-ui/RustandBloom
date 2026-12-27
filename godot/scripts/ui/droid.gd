@@ -18,6 +18,8 @@ const BIDS := [
 	["follow", "Follow", "newcomer", "It comes along, and keeps up as well as it can"], ["wait", "Wait here", "hourglass", "It stays where it is until it is told something else"],
 	["home", "Go home", "homestead", "Back to where it lives, and to whatever it does there"], ["work", "Work here", "toolbox", "It has work in this house from now on. The wages are yours"],
 ]
+## What one's own can be sent out for by a single press; anything else has somebody at the end of it (`_errand`).
+const FETCH := "It goes to whoever has something to eat to sell, and comes home with it"
 const ABLE := [["speed", "Pace"], ["lift", "Lifts"], ["deft", "Fine work"], ["hit", "A blow"], ["sight", "Sight"], ["hearing", "Hearing"]]
 const WORTH := ["finished", "hardly more than a frame", "failing", "worn", "sound", "as good as new"]
 
@@ -26,6 +28,10 @@ var who := {}
 var tab := 0
 var words := ""  # what it is to be called, while somebody is writing that
 var naming := false
+var sending := false  # is there somebody being picked for it to go to?
+var whom := []  # those there are, as the library has them
+var to := 0
+var line := ""  # and what it is to say there
 var _writes := false  # is the cursor to go into that line as soon as there is one?
 var _t := 0.0
 
@@ -69,6 +75,7 @@ func key(e: InputEventKey) -> bool:
 	if typing():
 		if e.keycode == KEY_ESCAPE:
 			naming = false
+			sending = false
 			return true
 		return false
 	if super(e):
@@ -697,11 +704,20 @@ func _keys(r: Rect2) -> void:
 		h = minf((r.end.y - y) / 4.0, 44.0)
 	else:
 		y += UI.heading(self, r.position, "What it can be told", r.size.x)
-		h = minf((r.end.y - y - 24.0) / 6.0, 42.0)
+		h = minf((r.end.y - y - 24.0) / 7.0, 42.0)
 		for i in BIDS.size():
 			var q: Array = BIDS[i]
 			var no: String = who["bids"][q[0]]
 			button("bid_" + q[0], Rect2(r.position.x + (i % 2) * (w + 6.0), y + (i / 2) * h, w, h - 5.0), q[1], _tell.bind(q[0]), {"emblem": q[2], "left": true, "size": 15, "off": no != "", "tip": no if no != "" else q[3], "on": q[0] == "follow" and who["follows"] and no == "" and who["status"].begins_with("with you")})
+		# (and out of the house, with something to do there)
+		var hungry: String = who["bids"].get("food", "It does not know how")
+		button("food", Rect2(r.position.x, y + 2.0 * h, w, h - 5.0), "Get some food", _send.bind("food", 0), {"icon": "bag", "left": true, "size": 15, "off": hungry != "", "tip": hungry if hungry != "" else FETCH})
+		var stays: String = who["bids"].get("wait", "")
+		button("send", Rect2(r.position.x + w + 6.0, y + 2.0 * h, w, h - 5.0), "Send it to ...", _sends, {"emblem": "letter", "left": true, "size": 15, "off": stays != "", "on": sending, "tip": stays if stays != "" else "With a word for somebody, or to see them home"})
+		y += h
+		if sending and stays == "":
+			_errand(Rect2(r.position.x, y + 2.0 * h + 2.0, r.size.x, r.end.y - y - 2.0 * h - 2.0))
+			return
 		y += 2.0 * h + 2.0
 		y += UI.heading(self, Vector2(r.position.x, y), "What can be done with it", r.size.x) - 2.0
 		names = ["switch", "cell", "lift", "into", "talk", "mend", "sell", "free"]
@@ -736,6 +752,51 @@ func _key(n: String, b: Rect2) -> void:
 		"mend": button(n, b, "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})
 		"sell": _twice_over(n, b, "Sell it, %s" % _coins(offer) if offer >= 0.0 else "Sell it", "Sell %s?" % who["given"], _sell, {"emblem": "coin", "left": true, "size": 15, "off": offer < 0.0 or not mine, "tip": ("It will stand there with a ticket on it, and know what it was to you" if makes else "When it is its turn they take it to pieces. The head goes onto a shelf, and stays awake") if offer >= 0.0 else String(who.get("offer_not", "Nobody here deals in androids. An android factory does, or a yard."))})
 		"free": _twice_over(n, b, "Set it free", "Tear them up?", _free, {"emblem": "wings", "left": true, "size": 15, "off": not mine, "tip": "The papers are torn up, and it does as it likes from then on" if mine else "One tears up papers that one has"})
+
+
+## Whom it goes to, and what it is to say there; and whoever is still out in the middle of the night can be seen home by it.
+func _errand(r: Rect2) -> void:
+	var y := r.position.y + UI.heading(self, r.position, "Who it is to go to", r.size.x)
+	var w := (r.size.x - 6.0) * 0.5
+	if whom.is_empty():
+		UI.text(self, Vector2(r.position.x + 8.0, y + 18.0), "You know nobody in this town.", 15, SUB, "text", 0, r.size.x - 16.0)
+		return
+	field("line", Rect2(r.position.x, y, r.size.x, 28), line, func(s): line = s, "what to say; it finds something if you do not", false, _send.bind("say", 1), {"size": 15})
+	y += 34.0
+	var rows_ := maxi(int((r.end.y - y - 38.0) / 27.0), 1)
+	var at := {}
+	for p: Dictionary in whom:
+		if p["id"] == to:
+			at = p
+	for i in mini(whom.size(), rows_ * 2):
+		var p: Dictionary = whom[i]
+		var no: String = p["say"] if p["fetch"] != "" else ""
+		button("to/%d" % p["id"], Rect2(r.position.x + (i % 2) * (w + 6.0), y + (i / 2) * 27.0, w, 24.0), p["name"], _pick.bind(p["id"]), {"left": true, "size": 14, "on": to == p["id"], "off": no != "", "tip": no})
+	var b := UI.snap(Rect2(r.position.x, r.end.y - 34.0, w, 34.0))
+	for k: Array in [["say", "Say it to them", "talk", "It goes round, and says it"], ["fetch", "See them home", "homestead", "It goes and looks for them, and asks them home"]]:
+		var no: String = "Pick somebody" if at.is_empty() else at[k[0]]
+		button("go/" + k[0], b, k[1], _send.bind(k[0], 1), {"emblem": k[2], "left": true, "size": 15, "off": no != "", "tip": no if no != "" else k[3]})
+		b.position.x += w + 6.0
+
+
+func _sends() -> void:
+	sending = not sending
+	whom = world.droid_errands(id) if sending else []
+	to = int(whom[0]["id"]) if not whom.is_empty() else 0
+	stale()
+
+
+func _pick(n: int) -> void:
+	to = n
+	stale()
+
+
+## (`one`: is there somebody at the end of it?)
+func _send(what: String, one: int) -> void:
+	if _heard(world.droid_send(id, what, to if one == 1 else 0, line if what == "say" else ""), "tick"):
+		sending = false
+		line = ""
+	_look()
 
 
 func _tell(what: String) -> void:
