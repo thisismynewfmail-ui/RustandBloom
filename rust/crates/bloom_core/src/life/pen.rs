@@ -1103,10 +1103,8 @@ impl Stage {
                 d.page(Paper::Book, if q.kind == p::GLOBE { "The globe" } else { "An atlas" }, format!("You put your finger on {}, and look what lies about it.\n\n{}\n\nSomebody has drawn small circles round eleven of the towns, in red. You cannot find what they have in common.", d.here(), v.join("\n")))
             }
             p::SIGNPOST | p::ROAD_SIGN => {
-                // (where one is, and then where one might go)
-                let here = self.soc.address(q.pos, 12.0);
-                let list = self.round_about(me, 4).join("\n");
-                d.page(Paper::Post, "The signpost", if here.is_empty() { list } else { format!("You are {here}.\n\n{list}") })
+                let (here, round) = (self.soc.address(q.pos, 12.0), self.round_about(me, 4).join("\n"));
+                d.page(Paper::Post, "The signpost", if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
             }
             p::OLD_PAPERS => d.old_papers(q.seed),
             p::DATA_SLATE => {

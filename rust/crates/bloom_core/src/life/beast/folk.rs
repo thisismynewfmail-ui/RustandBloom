@@ -102,6 +102,10 @@ impl Stage {
             return;
         }
         let town = p.town;
+        if self.soc.land.history.places.get(town as usize).is_none() {
+            // there is nobody to tell
+            return;
+        }
         self.soc.deed(Deed::Beast, 0, who, town, None, kind(k).name.into());
     }
 }

@@ -314,7 +314,8 @@ impl Society {
         let q = self.p(id);
         q.alive() && q.role != Role::Stock && q.follows == 0 && q.plight.as_ref().is_none_or(|p| p.sure < 0.5) && q.body.ill < 0.6 && self.trek_of(id).is_none()
     }
-    /// When somebody whom a place cannot open without has next to be there: in the morning, or after the dinner hour.
+    /// When somebody whom a place cannot open without has next to be there: in the morning, after the dinner hour, and
+    /// when the lamps have to be seen to and the key turned.
     pub fn due(&self, id: Id) -> Option<f64> {
         let q = self.p(id);
         let (r, w, t) = (q.rota?, q.post?, self.clock.t);
@@ -324,7 +325,7 @@ impl Society {
         let day = (t / DAY).floor();
         let noon = (r.noon.1 > r.noon.0).then_some(r.noon.1);
         (0..2)
-            .flat_map(|d| [Some(r.from), noon].into_iter().flatten().map(move |h| (day + d as f64, h)))
+            .flat_map(|d| [Some(r.from), noon, (r.to < 24.0).then_some(r.to - 0.75)].into_iter().flatten().map(move |h| (day + d as f64, h)))
             .filter(|(d, _)| !super::mind::day_off(q, (*d as i64).rem_euclid(7) as usize))
             .map(|(d, h)| d * DAY + h as f64 * HOUR)
             .find(|x| *x > t)

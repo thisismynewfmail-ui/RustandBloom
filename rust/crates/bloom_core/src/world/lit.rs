@@ -336,6 +336,7 @@ mod tests {
         let air = Air::default();
         let mut mean = |p: Vec3, d: Vec3| (0..34).map(|n| glance(&mut r, p, d, &air, n, 0.9).max(1e-3).ln()).sum::<f32>() / 34.0;
         let (field, room) = (mean(Vec3::new(20.5, 61.6, 10.5), Vec3::X), mean(Vec3::new(9.5, 61.6, 18.5), Vec3::Z));
-        assert!(field > room + 0.6, "{field} {room}");
+        // (a room with a fire in it is not half as bright)
+        assert!(field > room + std::f32::consts::LN_2, "{field} {room}");
     }
 }

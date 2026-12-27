@@ -41,9 +41,21 @@ and picks a place out of `Lay`, a coarse map of where grass, cover, water and cr
 walls, water and drops, and moves the body by the same rules as anybody else. Whoever is far off lives in longer steps.
 
 **How it looks doing it.** `shapes` says what is to be seen of each. The bridge gives every kind one draw: all its bodies
-in one buffer, bones in a texture, a hide each. `Walker::step` plants feet on the ground there is, picks the gait
+in one buffer, a hide each, and on one sheet of numbers for all of them the light they stand in, how wet or white
+they are, and their bones. `Walker::step` plants feet on the ground there is, picks the gait
 from speed and leg length (a mouse gallops at a pace an elephant strolls), bends legs to steps and slopes, beats and folds
-wings, turns necks and ears. Hides are painted on a thread of their own.
+wings, turns necks and ears. Feet leave prints in snow and sand like anybody's. Hides, and every voice, are made on
+threads of their own: until a hide is dry the animal is not shown, and until a voice is ready it is not heard.
+
+**What it sounds like.** `voice` in `sound/voices.rs` makes each call out of a throat (cords that beat unevenly, a pipe that
+rings in two or three places); `LIKE` lends one kind's voice to another, higher or longer. `carry` is how far off it can
+be heard. `talk` in `life/beast/ways.rs` says when: finches at dawn, frogs at dusk and in the rain, elk in autumn, wolves
+together. `choir` is everybody else, who is not on the stage at all, and `from_afar` is somebody over the hill.
+
+**What people do about it.** `meet_beast` in `life/beast/folk.rs`: whoever sees something dangerous runs, or stands, and says
+so; it is remembered as a `Deed::Beast` and told to others like any other news, and whoever has been told is afraid sooner.
+Farmers and herders shout deer out of the crops. Hunters with a bow or a gun use it. What a hunter brings home while nobody
+is looking (`bagged`) is missing from the valley, and the notice board asks for what lives nearby (`nuisance`).
 
 **The frightening ones** live by the same tables. What the Blight, the bone waste, the rust and the burning
 mountains have in them eats something and is eaten by something; most of them want nothing of people but their blood,
@@ -71,9 +83,13 @@ under eighteen, and carry them to the works, where a person's `Role` becomes `St
 
 * put a kind anywhere but at the end of `kinds!`: saves count by it;
 * give an animal a mind of its own in `life/beast/ways.rs`. If it should behave differently, it has a different nature;
-* let a hunter take a child. `look_about_beast` and `bite` see to it, and so must whatever is added.
+* let anything bite a child. Nothing picks one, and `bite` refuses whoever sent it; a test holds it to that.
 
 ## Tests
 
-`cargo test -p bloom_core --lib life::beast world::fauna anim::beast`. `cargo run -p bloom_core --example wild` watches
-a piece of country without drawing it, or lets years go by over a valley.
+`cargo test -p bloom_core --lib life::beast world::fauna sound::voices`: every kind has a body that stands, a hide, a voice,
+something to eat and somewhere to live; and in no country does anybody die out or overrun the place, in twelve years, from
+half, from double, or from nearly none.
+
+`cargo run -p bloom_core --example wild` watches a piece of country without drawing it and says who is about, what
+they do and what it costs, or lets years go by over a valley. `--example voices` writes the voices out as files.

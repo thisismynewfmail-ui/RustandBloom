@@ -296,10 +296,14 @@ impl Stage {
                         v.push(Verb::Gather);
                     } else if !c.kind().machine {
                         let food = self.soc.p(PLAYER).bag.iter().any(|s| matches!(s.def().kind, What::Food { .. }));
-                        if food {
+                        // (nobody strokes a snail with plates on, or an adder)
+                        let kind = super::beast::nature(c.kind).tame > 0.0 || c.owner != 0;
+                        if food && kind {
                             v.push(Verb::Feed);
                         }
-                        v.push(Verb::Pet);
+                        if kind {
+                            v.push(Verb::Pet);
+                        }
                         if c.owner != 0 {
                             v.push(Verb::Gather);
                         }
@@ -883,8 +887,15 @@ impl Stage {
             _ => {
                 self.me().need.comfort = (self.me().need.comfort + 0.05).min(1.0);
                 self.me().need.company = (self.me().need.company + 0.05).min(1.0);
+                let me = self.you.pos;
                 self.beast_mut(id).map(|c| {
                     let shy = c.trust < 0.25 && c.owner != PLAYER;
+                    if shy && super::beast::nature(c.kind).dread > 0.3 {
+                        // that was a mistake
+                        (c.alarm, c.urge, c.t) = (0.8, super::beast::Urge::Alert(me), 2.4);
+                        c.trust = 0.0;
+                        return format!("The {} shows you every tooth it has.", c.kind().name);
+                    }
                     if shy { c.trust = (c.trust - 0.02).max(0.0) } else { c.trust = (c.trust + 0.05).min(1.0) }
                     if shy { format!("The {} shies away.", c.kind().name) } else { format!("The {} leans into it.", c.kind().name) }
                 })

@@ -110,6 +110,12 @@ last thing: what a printer would do to a photograph of this hour, this weather a
 coarse hard shadows and half the rain; 1 relief, sheen, halos and splashes; 2 also mirrors in water and puddles, which is how it
 comes; 3 also light standing in the air, softer shadows and smoother edges.
 
+**What it costs.** Under each picture of a tour stands how much was drawn for it, shadows and all. With four to six columns of
+near distance a meadow is some 300 to 400 draw calls and 1.2 to 1.4 million triangles, a wood up to 850 and 3.8 million, the
+middle of a town 600 to 1000 and 3 to 5 million. Lying snow adds between a third and three quarters to the triangles, so a snowed-in
+town is the picture to try a slow machine with. A column is made in about 6 ms and lit in 2, a busy section meshed in 7, none
+of it on the main thread.
+
 ## Changing the ground
 
 Always `space::put(&store, x, y, z, state)` and then `stage.changed((x, y, z))`. The first writes it and marks the column

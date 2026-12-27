@@ -80,6 +80,8 @@ pub struct Flocks {
     pub steps: Vec<(Vec3, f32, bool)>,
     /// where a foot has been set down, which way it points, and how large it is
     pub prints: Vec<(Vec3, f32, f32)>,
+    /// milliseconds a frame of them takes, smoothed, and the most it took
+    pub ms: (f32, f32),
 }
 impl Default for Flocks {
     fn default() -> Flocks {
@@ -94,7 +96,7 @@ impl Default for Flocks {
                 }
             }
         });
-        Flocks { kinds: Default::default(), pups: Default::default(), sheet: None, rows: 0, numbers: vec![], jobs, dry, clock: 0.0, steps: vec![], prints: vec![] }
+        Flocks { kinds: Default::default(), pups: Default::default(), sheet: None, rows: 0, numbers: vec![], jobs, dry, clock: 0.0, steps: vec![], prints: vec![], ms: (0.0, 0.0) }
     }
 }
 
@@ -266,6 +268,7 @@ impl Flocks {
     }
 
     pub fn show(&mut self, dt: f32, clock: f64, cam: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>, air: &Air) {
+        let began = std::time::Instant::now();
         self.clock = clock;
         // ---- hides that are dry: a few a frame
         for _ in 0..3 {
@@ -371,6 +374,8 @@ impl Flocks {
             let (lo, hi) = (lo - Vec3::splat(far), hi + Vec3::splat(far));
             f.node.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         }
+        let ms = began.elapsed().as_secs_f32() * 1e3;
+        self.ms = (self.ms.0 + (ms - self.ms.0) * 0.05, self.ms.1.max(ms));
     }
 }
 
