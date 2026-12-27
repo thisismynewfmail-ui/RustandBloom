@@ -213,6 +213,45 @@ pub static RIG: Mould = Mould {
     head: [8.6, 9.0, 8.6], shoulder: 43.0, hip: 23.6, crotch: 22.0, knee: 12.8, ankle: 3.0, joint: 2.00, elbow: 12.4, wrist: 21.8, hand: 6.2, reach: 9.80, foot: [8.4, 5.4], neck: 1.90,
 };
 
+/// Rings, all the way down.
+pub static DIVER: Mould = Mould {
+    torso: &[
+        [0.0, 5.60, 4.60, 4.60], [1.6, 6.30, 5.00, 5.00], [4.0, 6.50, 5.10, 5.10], [6.8, 6.20, 4.90, 4.90], [8.0, 5.60, 4.50, 4.50], [13.0, 5.60, 4.50, 4.50], [15.5, 5.80, 4.70, 4.80], [17.4, 5.40, 4.40, 4.60], [18.5, 4.00, 3.20, 3.40], [20.0, 3.40, 2.80, 3.00],
+    ],
+    arm: &[[0.0, 2.20, 2.30], [3.0, 2.25, 2.35], [8.6, 2.10, 2.20], [9.5, 1.90, 2.00], [11.6, 2.10, 2.20], [14.0, 2.20, 2.30], [17.4, 1.95, 2.05], [20.0, 1.50, 1.60]],
+    leg: &[
+        [0.0, 2.50, 2.60, 2.60, 3.05], [2.0, 2.60, 2.70, 2.70, 3.05], [5.0, 2.60, 2.75, 2.70, 3.05], [8.4, 2.50, 2.60, 2.55, 3.05], [12.5, 2.20, 2.20, 2.20, 3.05],
+        [15.4, 2.35, 2.35, 2.40, 3.05], [20.6, 2.25, 2.25, 2.35, 3.05], [24.0, 1.90, 1.90, 1.90, 3.05], [26.0, 1.80, 1.80, 1.80, 3.05],
+    ],
+    head: [12.4, 12.6, 12.4], shoulder: 40.2, hip: 21.6, crotch: 19.8, knee: 11.8, ankle: 3.4, joint: 1.90, elbow: 11.0, wrist: 19.4, hand: 5.0, reach: 9.30, foot: [8.2, 5.2], neck: 2.90,
+};
+/// The front end of an engine, stood up on its driving wheels.
+pub static ENGINE: Mould = Mould {
+    torso: &[
+        [0.0, 6.40, 4.60, 5.00], [1.6, 7.10, 5.20, 5.60], [5.0, 7.30, 5.40, 5.80], [8.0, 7.00, 5.20, 5.50], [10.0, 6.40, 4.60, 5.00], [10.2, 3.00, 2.70, 2.70], [12.6, 3.00, 2.70, 2.70],
+        [12.8, 5.80, 3.90, 3.90], [16.8, 5.00, 3.40, 3.50], [18.0, 3.60, 2.60, 2.80], [20.0, 3.20, 2.40, 2.60],
+    ],
+    arm: &[[0.0, 2.00, 2.20], [3.0, 2.00, 2.20], [8.3, 1.95, 2.15], [9.5, 1.65, 1.75], [11.0, 2.05, 2.20], [14.0, 2.10, 2.30], [18.9, 1.80, 1.95], [20.0, 1.40, 1.50]],
+    leg: &[
+        [0.0, 2.15, 2.30, 2.30, 2.90], [2.0, 2.25, 2.45, 2.45, 2.90], [6.0, 2.25, 2.50, 2.45, 2.90], [10.8, 2.10, 2.30, 2.25, 2.90], [12.5, 1.80, 1.80, 1.80, 2.90],
+        [15.2, 2.15, 2.15, 2.25, 2.90], [19.0, 2.25, 2.20, 2.40, 2.90], [23.4, 2.10, 2.05, 2.15, 2.90], [24.5, 1.30, 1.30, 1.30, 2.90], [26.0, 1.30, 1.30, 1.30, 2.90],
+    ],
+    head: [9.0, 10.2, 7.8], shoulder: 42.0, hip: 22.2, crotch: 20.6, knee: 12.0, ankle: 2.8, joint: 2.20, elbow: 11.6, wrist: 20.4, hand: 5.0, reach: 9.90, foot: [8.0, 4.8], neck: 2.00,
+};
+/// What is left of a hill.
+pub static TOR: Mould = Mould {
+    torso: &[
+        [0.0, 7.80, 4.80, 5.20], [2.0, 8.70, 5.30, 5.60], [6.0, 8.20, 5.10, 5.30], [9.8, 7.00, 4.60, 4.80], [10.0, 3.60, 3.20, 3.20], [12.4, 3.60, 3.20, 3.20],
+        [12.6, 6.40, 4.20, 4.20], [16.8, 5.70, 3.80, 3.80], [18.0, 4.00, 2.80, 3.00], [20.0, 3.60, 2.60, 2.80],
+    ],
+    arm: &[[0.0, 2.40, 2.60], [3.0, 2.40, 2.60], [8.3, 2.40, 2.55], [9.5, 1.90, 2.00], [11.0, 2.65, 2.85], [14.0, 2.75, 2.95], [19.0, 2.55, 2.75], [20.0, 1.80, 1.90]],
+    leg: &[
+        [0.0, 2.75, 2.85, 2.85, 3.60], [2.0, 2.85, 3.00, 3.00, 3.60], [10.9, 2.75, 2.90, 2.80, 3.60], [12.5, 2.20, 2.20, 2.20, 3.60],
+        [15.0, 2.80, 2.75, 2.90, 3.60], [19.0, 2.95, 2.90, 3.10, 3.60], [23.6, 2.90, 2.85, 3.00, 3.60], [24.5, 1.60, 1.60, 1.60, 3.60], [26.0, 1.60, 1.60, 1.60, 3.60],
+    ],
+    head: [9.0, 11.0, 9.4], shoulder: 41.4, hip: 20.6, crotch: 19.0, knee: 10.9, ankle: 3.0, joint: 2.60, elbow: 13.0, wrist: 22.8, hand: 6.2, reach: 11.90, foot: [8.8, 6.2], neck: 2.30,
+};
+
 // ---------------------------------------------------------------- the list
 
 /// What they are made of when nobody has said otherwise.
@@ -234,7 +273,7 @@ macro_rules! lab {
 }
 use super::book::Art as Art_;
 
-pub static MODELS: [Model; 14] = [
+pub static MODELS: [Model; 17] = [
     lab!("yellowback" "Yellowback" "Hallam & Rudge" 1900.0 9.0 It "Lifts what four men lift, and does not go home at five. They were painted yellow so that nobody would walk into one, and they are the ones who are walked into."
         ["dutiful" "steady" "gentle" "plain-spoken"] [Labourer Builder Porter] []
         LIFTER Build { tall: 190.0, neck: 0.9, kilos: 260.0, } Paint { shell: 0xDAAE22, livery: Livery::Hazard, badge: Badge::Number, } Can { lift: 4.2, } Mind { empathy: 0.62, }
@@ -304,6 +343,21 @@ pub static MODELS: [Model; 14] = [
         RIG Build { tall: 242.0, neck: 0.9, kilos: 270.0, } Paint { shell: 0x8E9A4E, second: 0x4A4E54, trim: 0xB82C22, joint: 0xA6AEB6, rubber: 0x232428, glow: 0x7CFFA0, livery: Livery::Rivets, badge: Badge::None, }
         Can { speed: 1.05, lift: 6.0, deft: 0.72, hit: 3.6, guard: 0.30, sight: 1.1, } Mind { bond: 0.94, agree: 0.80, neuro: 0.62, extra: 0.28, novelty: 0.20, passion: 0.50, empathy: 0.70, }
         relief::hollow, relief::hollow_paint, relief::hollow_face),
+    lab!("fathom" "Fathom" "Saltmarch Salvage" 3800.0 3.0 It "Goes down where the light stops, and walks about. It says that it is quiet there, and then it says that it is not."
+        ["dreamy" "gentle" "patient" "superstitious"] [Fisher Sailor Shipwright Labourer] [SALT METRO KURO]
+        DIVER Build { tall: 200.0, neck: 0.2, kilos: 440.0, } Paint { shell: 0xB4703E, second: 0x6E7278, trim: 0x4A3626, joint: 0xA8A294, rubber: 0x26282C, glow: 0xCFFFE0, livery: Livery::Bands, badge: Badge::Anchor, }
+        Can { speed: 0.66, lift: 4.0, deft: 0.50, hit: 3.0, guard: 0.66, sight: 0.8, hearing: 1.6, } Mind { open: 0.74, extra: 0.22, neuro: 0.42, novelty: 0.56, self_control: 0.72, passion: 0.48, }
+        relief::fathom, relief::fathom_paint, relief::fathom_face),
+    lab!("sleeper" "Sleeper" "Midland Junction Works" 3600.0 4.0 It "Runs on time. Where there are no trains any more it still goes out at six and stands beside the line, in case."
+        ["punctual" "loyal" "disciplined" "early bird"] [Porter Engineer Mechanic Labourer] [METRO DEEP KURO]
+        ENGINE Build { tall: 224.0, neck: 0.7, kilos: 520.0, } Paint { shell: 0x6A1F2A, second: 0x9A2A22, trim: 0x1C1D21, joint: 0xA8B0B8, rubber: 0x222328, glow: 0x3CF08A, livery: Livery::Piping, badge: Badge::Wheel, }
+        Can { speed: 0.98, lift: 5.6, deft: 0.50, hit: 4.0, guard: 0.66, hearing: 1.2, } Mind { consc: 0.96, novelty: 0.10, agree: 0.60, neuro: 0.40, bond: 0.72, extra: 0.36, stray: 0.40, }
+        relief::sleeper, relief::sleeper_paint, relief::sleeper_face),
+    lab!("basalt" "Basalt" "Tor & Whinfell Quarries" 4400.0 2.5 It "Was cut out of the hill it works in. It is taking the rest of that away, a block at a time, and has not said what it means to do when it has finished."
+        ["patient" "reserved" "stubborn" "steady"] [Miner Mason Labourer] [DEEP METRO YUKI]
+        TOR Build { tall: 266.0, neck: 0.6, kilos: 980.0, } Paint { shell: 0x76766E, second: 0x5E7238, trim: 0xB0402A, joint: 0x9AA0A0, rubber: 0x24241F, glow: 0xB8D86A, livery: Livery::Plain, badge: Badge::None, }
+        Can { speed: 0.58, lift: 9.0, deft: 0.30, hit: 6.0, guard: 0.95, sight: 0.8, hearing: 0.7, } Mind { neuro: 0.12, extra: 0.08, novelty: 0.12, self_control: 0.94, open: 0.40, passion: 0.18, aggro: 0.16, }
+        relief::basalt, relief::basalt_paint, relief::basalt_face),
 ];
 fn art(l: &super::Limb) -> &'static Art {
     match l.model().art { Art_::Labor(a) => a, _ => match MODELS[0].art { Art_::Labor(a) => a, _ => unreachable!("it is one of these") } }
