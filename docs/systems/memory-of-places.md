@@ -55,7 +55,11 @@ person knows of for that*.
    somebody's life.
 
 **A new use for a building** needs nothing here: add it to `serves` in `life/society.rs` and
-people begin to find it, recommend it and grow fond of it.
+people begin to find it, recommend it and grow fond of it. If whoever has lived there all their life
+should know it from the start: `settle_in` gives them the two nearest of each kind, and there is
+room for 24. One kind more in its lists, and some of them no longer know where the watch is. Do it
+as `know_the_armourer` in `life/armoury.rs` does, after everything else, and in the place of
+somewhere they can do without.
 
 ## Do not
 

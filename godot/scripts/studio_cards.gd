@@ -2,6 +2,7 @@ extends RefCounted
 ## Weapons as the interface shows them, with no world to go with them: cards, slots, and what is on the screen of whoever
 ## has one in hand. A few seconds a picture.
 ##   tools/shot.sh /abs/out.png 1600x900 -- mode=cards class=rifle maker=cinderlock grade=3 seed=1
+##   tools/shot.sh /abs/out.png 1600x900 -- mode=cards ticket=some_sort_of_lamp know=0.9
 ##   tools/shot.sh /abs/out.png 1600x900 -- mode=hud class=shotgun charge=0.6 heat=0.3 jam lying=pistol named ui=0.8
 ##   tools/shot.sh /abs/out.png 1600x900 -- mode=hud class=long aim glass=2 near=4
 
@@ -101,8 +102,13 @@ static func fill(st: Node3D, args: Dictionary) -> void:
 			if not some.is_empty():
 				o[k] = some[i % some.size()]
 		var p := piece(w, o, n + i)
-		if not p.is_empty():
-			v.append(p)
+		if p.is_empty():
+			continue
+		if args.has("ticket"):
+			# second hand, from somebody who had no idea; and how much one knows of such things oneself
+			p.merge({"ticket": String(args["ticket"]).replace("_", " "), "name": String(args["ticket"]).replace("_", " "), "tone": Color("d8d4cc")}, true)
+			ArmsCard.about(p, w)["know"] = float(args.get("know", "0"))
+		v.append(p)
 	var c := _page(st, func(q: Control) -> void:
 		q.draw_rect(Rect2(Vector2.ZERO, q.size), Color("2a3a36"))
 		var across := int((q.size.x - 80.0) / (ArmsCard.WIDE + 14.0))

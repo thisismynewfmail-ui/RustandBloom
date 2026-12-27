@@ -8,7 +8,7 @@ use super::{rooms, special, ways};
 use crate::color::Rgb;
 use crate::rng::{hash, Rng};
 use crate::world::block::*;
-use crate::world::props::p;
+use crate::world::props::{p, Prop};
 use crate::world::tex;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,7 +94,7 @@ fn indoors(o: &Order) -> bool {
 
 pub fn build(o: &Order) -> Plan {
     let mut p = raise(o);
-    // (where it stands is settled while there are still rooms to choose from)
+    // (where it might stand is settled while there are still rooms to choose from)
     let left = if bier(o) { Some(p::BIER) } else if strongbox(o) { Some(p::STRONGBOX) } else { None };
     let left = left.map(|k| (k, inmost(&p.c)));
     if o.wear > 0 {
@@ -106,31 +106,48 @@ pub fn build(o: &Order) -> Plan {
             p.bulk.iter_mut().for_each(|b| { b.hi[1] = b.lo[1] + (((b.hi[1] - b.lo[1]) as f32 * k) as i32).max(1); b.windows = false; });
         }
     }
-    if let Some((k, at)) = left {
+    if let Some((k, v)) = left {
+        let at = bare(&p.c, k, &v);
         set_down(&mut p.c, o, k, at);
     }
     p
 }
 
-/// Somewhere to stand, as near as can be to the middle of the largest room on the ground, or of the plot, where there
-/// is no saying what is a room.
-fn inmost(c: &Canvas) -> (i32, i32, i32) {
+/// Everywhere it could stand, the nearest to the middle of the largest room on the ground first, or to that of the plot,
+/// where there is no saying what is a room.
+fn inmost(c: &Canvas) -> Vec<(i32, i32, i32)> {
     let low = c.rooms.iter().map(|r| r.y).filter(|y| *y > 0).min().unwrap_or(1);
     let large = c.rooms.iter().filter(|r| r.y == low && r.x1 - r.x0 >= 2 && r.z1 - r.z0 >= 2).max_by_key(|r| ((r.x1 - r.x0) * (r.z1 - r.z0), -r.x0, -r.z0));
     let (x, y, z) = large.map_or((c.w / 2, 1, c.d / 2), |r| ((r.x0 + r.x1) / 2, r.y, (r.z0 + r.z1) / 2));
     let free = |x: i32, y: i32, z: i32| round_about(x, z).all(|(a, b)| (y..y + 3).all(|q| matches!(c.get(a, q, b), AIR | KEEP)) && (c.is_solid(a, y - 1, b) || y == 1 && c.get(a, 0, b) == KEEP));
     let at = |n: i32| (-n..=n).flat_map(move |b| (-n..=n).filter(move |a| a.abs().max(b.abs()) == n).map(move |a| (x + a, z + b)));
-    (0..c.w.max(c.d) / 2 - 2).flat_map(at).filter(|q| q.0 > 1 && q.1 > 1 && q.0 < c.w - 2 && q.1 < c.d - 2).find_map(|(a, b)| (y..y + 4).find(|q| free(a, *q, b)).map(|q| (a, q, b))).unwrap_or((x, y, z))
+    let mut v: Vec<_> = (0..c.w.max(c.d) / 2 - 2).flat_map(at).filter(|q| q.0 > 1 && q.1 > 1 && q.0 < c.w - 2 && q.1 < c.d - 2).filter_map(|(a, b)| (y..y + 4).find(|q| free(a, *q, b)).map(|q| (a, q, b))).collect();
+    // (under what is left of the roof, if any of it is)
+    let indoors = |q: &(i32, i32, i32)| c.rooms.iter().any(|r| q.0 > r.x0 && q.0 < r.x1 && q.2 > r.z0 && q.2 < r.z1 && (r.y - q.1).abs() <= 1);
+    if v.iter().any(indoors) {
+        v.retain(indoors);
+    }
+    if v.is_empty() { vec![(x, y, z)] } else { v }
+}
+/// Which of those: nothing has to make way for it, as long as there is a bare bit of floor.
+fn bare(c: &Canvas, k: u16, v: &[(i32, i32, i32)]) -> (i32, i32, i32) {
+    // (where the floor has gone, it has gone with it)
+    let down = |q: &(i32, i32, i32)| (q.0, (2..=q.1).rev().find(|y| round_about(q.0, q.2).any(|(a, b)| c.is_solid(a, y - 1, b))).unwrap_or(q.1.min(1)), q.2);
+    let spot = |room: f32| v.iter().map(down).find(|at| !c.props.iter().any(|q| in_the_way(q, *at, room)));
+    spot(1.6).or_else(|| spot(room(k))).unwrap_or(down(&v[0]))
+}
+/// So far from the middle of it nothing else can stand: a box is a block wide, and a bier longer than that.
+fn room(k: u16) -> f32 {
+    if k == p::BIER { 1.6 } else { 0.95 }
+}
+fn in_the_way(q: &Prop, (x, y, z): (i32, i32, i32), room: f32) -> bool {
+    (q.pos[0] - x as f32 - 0.5).abs().max((q.pos[2] - z as f32 - 0.5).abs()) <= room && (q.pos[1] - y as f32).abs() <= 3.0
 }
 fn round_about(x: i32, z: i32) -> impl Iterator<Item = (i32, i32)> {
     (-1..=1).flat_map(move |b| (-1..=1).map(move |a| (x + a, z + b)))
 }
 /// Somebody cleared the rubble from round it once, or it has kept it off itself.
-fn set_down(c: &mut Canvas, o: &Order, k: u16, (x, mut y, z): (i32, i32, i32)) {
-    // (where the floor has gone, it has gone with it)
-    while y > 1 && !round_about(x, z).any(|(a, b)| c.is_solid(a, y - 1, b)) {
-        y -= 1;
-    }
+fn set_down(c: &mut Canvas, o: &Order, k: u16, (x, y, z): (i32, i32, i32)) {
     for (a, b) in round_about(x, z) {
         for q in y..y + 3 {
             if c.get(a, q, b) != KEEP {
@@ -141,7 +158,7 @@ fn set_down(c: &mut Canvas, o: &Order, k: u16, (x, mut y, z): (i32, i32, i32)) {
             c.put(a, y - 1, b, if k == p::BIER { BLACK_MARBLE } else { COBBLE });
         }
     }
-    c.props.retain(|q| (q.pos[0] - x as f32 - 0.5).abs().max((q.pos[2] - z as f32 - 0.5).abs()) > 1.6 || (q.pos[1] - y as f32).abs() > 3.0);
+    c.props.retain(|q| !in_the_way(q, (x, y, z), room(k)));
     let s = hash(o.seed, &[k as i64]);
     c.prop(k, x as f32 + 0.5, y as f32, z as f32 + 0.5, (s % 4) as f32, o.culture, o.tier, (s >> 32) as u32);
 }
@@ -985,11 +1002,12 @@ fn escape(l: &mut Lot) {
 mod tests {
     use super::*;
 
-    /// Where somebody was laid to rest, or hid what they had, there is a floor to stand on and room to stoop; and in
-    /// a house that people live in there is neither.
+    /// Where somebody was laid to rest, or hid what they had, there is a floor to stand on and room to stoop, and hardly
+    /// ever has anything else had to make way for it; and in a house that people live in there is neither.
     #[test]
     fn what_was_left_behind_stands_free() {
         let mut n = [0; 2];
+        let mut gone = vec![];
         for a in 0..crate::civ::arch::COUNT as u16 {
             let q = &ARCHES[a as usize];
             let Some(culture) = (0..9u8).find(|c| builds(*c, a)) else { continue };
@@ -1005,6 +1023,9 @@ mod tests {
                     let v: Vec<_> = p.c.props.iter().filter(|q| matches!(q.kind, p::BIER | p::STRONGBOX)).collect();
                     assert_eq!(v.len(), 1, "{}", q.name);
                     n[(v[0].kind == p::BIER) as usize] += 1;
+                    let mut was = raise(&o);
+                    super::super::wear::age(&mut was.c, &o);
+                    gone.extend(was.c.props.iter().filter(|x| !p.c.props.iter().any(|y| (y.kind, y.pos, y.seed) == (x.kind, x.pos, x.seed))).map(|x| (q.name, crate::world::props::DEFS[x.kind as usize].name)));
                     let (x, y, z) = (v[0].pos[0].floor() as i32, v[0].pos[1] as i32, v[0].pos[2].floor() as i32);
                     for (a, b) in round_about(x, z) {
                         assert!((y..y + 2).all(|h| matches!(p.c.get(a, h, b), AIR | KEEP)), "{}: something is on top of it", q.name);
@@ -1013,7 +1034,7 @@ mod tests {
                 }
             }
         }
-        eprintln!("{} boxes, {} biers", n[0], n[1]);
-        assert!(n[0] > 30 && n[1] > 20);
+        eprintln!("{} boxes, {} biers; for them there went {gone:?}", n[0], n[1]);
+        assert!(n[0] > 30 && n[1] > 20 && gone.len() * 50 < n[0] + n[1]);
     }
 }

@@ -1197,7 +1197,7 @@ func _held(c: Pane, r: Rect2) -> void:
 			small = ""
 			tone = UI.RED
 		if _drawn:
-			UI.text(c, Vector2(x, row), "DRAWN", mini(px(9), 10), Color("f0a43c"), "label", 0, 37.0)
+			UI.text(c, Vector2(x - 2.0, row), "DRAWN", mini(px(9), 10), Color("f0a43c"), "label", 0, 38.5)
 		_reload(c, Rect2(r.position.x + 91.0, r.position.y + 32.6, 70.4, 17.4), n, it["room"])
 	elif it["max"] > 1 or it["n"] > 1:
 		big = str(it["n"])
@@ -1216,6 +1216,9 @@ func _held(c: Pane, r: Rect2) -> void:
 		UI.text(c, Vector2(x, row), "round a neck" if it["locked"] else ["as good as new", "well kept", "worn", "in a bad way", "ruined"][q - 1], px(11), UI.AMBER if it["locked"] else UI.DIM, "label")
 	UI.lit(c, Vector2(x, base), big, 22, tone, "head")
 	var on := UI.width(big, 22, "head") + 3.6
+	if small.begins_with("/") and UI.width(small, px(11), "label") > r.end.x - x - on - 3.0:
+		# (a tank takes more than there is room to say: how full it is, the belt shows as well)
+		small = small.get_slice(" ", 1)
 	UI.text(c, Vector2(x + on, base), small, px(11), Color("57b69a"), "label", 0, r.end.x - x - on - 3.0)
 	# (weapons are called all sorts of things, and at length)
 	var called := UI.titled(it["name"])

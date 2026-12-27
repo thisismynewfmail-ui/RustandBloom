@@ -397,8 +397,8 @@ impl Society {
                 packed.push((i, n as u16));
             }
         }
-        if got < need * 0.35 {
-            // the shelves are bare. Another week
+        if got < need * 0.35 && !matches!(aim, Aim::Raid(_)) {
+            // the shelves are bare. Another week. (Whoever comes down out of the hills at night comes because they are)
             return None;
         }
         let bill = 0.4 * need;
@@ -473,6 +473,17 @@ impl Society {
         }
         self.set(id, e);
         true
+    }
+
+    /// Whoever was carried off from round their fire has other things to see to, and never says where the others were
+    /// going. An expedition that nobody is left of is one that people wonder about.
+    pub(super) fn never_heard_of(&mut self) {
+        for k in (0..self.treks.len()).rev() {
+            if self.treks[k].who.iter().all(|i| { let p = self.p(*i); !p.alive() || p.role == Role::Stock }) {
+                let t = self.treks.swap_remove(k);
+                self.lost.push(t);
+            }
+        }
     }
 
     fn leg(&mut self, k: usize, leg: Leg, hours: f64) {
@@ -588,7 +599,8 @@ impl Society {
             let home = { let s = &self.land.history.places[self.treks[k].home as usize]; (s.x >> 5, s.z >> 5) };
             let far = ((c.0 - home.0) as f32).hypot((c.1 - home.1) as f32) * CELL * 1.25;
             let days = far / 1100.0;
-            let slack = self.treks[k].food - days;
+            // (there is bread where a raid is going)
+            let slack = if matches!(self.treks[k].aim, Aim::Raid(_)) { 1.0 } else { self.treks[k].food - days };
             let nerve = 0.55 + 0.25 * mind.novelty - 0.2 * mind.neuro + 0.1 * (who.len() as f32 - 1.0) - self.treks[k].worth.min(1.5) * 0.18;
             if slack < 0.45 - nerve * 0.3 || hurt > 0.3 || self.treks[k].worth > 1.7 && self.rng.chance(0.4) || self.treks[k].nights > 9 {
                 self.turn_back(k);

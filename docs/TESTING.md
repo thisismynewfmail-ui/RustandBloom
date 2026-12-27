@@ -8,7 +8,7 @@ Everything here runs without a graphics card.
 cd rust && cargo test -p bloom_core
 ```
 
-About 200 tests; three or four minutes. They need no engine. Name a part to run only that:
+About 340 tests; ten or fifteen minutes on four cores. They need no engine. Name a part to run only that:
 `cargo test -p bloom_core life::law`; or several, after two dashes: `cargo test -p bloom_core -- life::law life::med`. A
 change to anything people do should also survive `life::society`, `life::board` and `life::trade`, which live through days
 at a time.

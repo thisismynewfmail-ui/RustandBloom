@@ -103,6 +103,12 @@ static func picture(c: CanvasItem, r: Rect2, s: Dictionary, world: Object) -> vo
 		UI.icon(c, r.get_center(), s["sign"], minf(r.size.y * 0.6, 60.0), Color(tone, 0.16 + 0.06 * sin(Time.get_ticks_msec() * 0.006)))
 
 
+## Which sort of thing it is, out of what was said of it. (That begins with how good it is, in one word.)
+static func sort(a: Dictionary) -> String:
+	var s: String = String(a.get("about", "")).get_slice(", ", 0)
+	return s.substr(s.find(" ") + 1)
+
+
 ## What stands under the numbers: [picture, its colour, the lines, their colour] each. Lines that do not fit are folded, and
 ## hang under their picture.
 static func _notes(a: Dictionary, s: Dictionary, sees: bool, extra: String, wide: float) -> Array:
@@ -153,12 +159,8 @@ static func card(c: CanvasItem, at: Vector2, s: Dictionary, world: Object, other
 	var r := UI.snap(Rect2(at, Vector2(WIDE, high)))
 	UI.shadow(c, r.grow_individual(0, -12, 0, 0), 12)
 	UI.plate(c, "help", r, TAB)
-	var sort := "second hand"
-	if sees:
-		# (that begins with how good it is, in one word)
-		sort = String(a["about"]).get_slice(", ", 0)
-		sort = sort.substr(sort.find(" ") + 1)
-	UI.emboss(c, r.position + Vector2(13, 17), sort.to_upper(), PX if UI.width(sort.to_upper(), PX, "head") < TAB - 24.0 else PX - 3, 0, TAB - 20.0)
+	var what := (sort(a) if sees else "second hand").to_upper()
+	UI.emboss(c, r.position + Vector2(13, 17), what, PX if UI.width(what, PX, "head") < TAB - 24.0 else PX - 3, 0, TAB - 20.0)
 	var q := Rect2(r.position + Vector2(11, 26), r.size - Vector2(22, 37))
 	var x := q.position.x + 11.0
 	# ---- what it is called, whose work it is, and how good
@@ -167,7 +169,8 @@ static func card(c: CanvasItem, at: Vector2, s: Dictionary, world: Object, other
 	UI.hair(c, Rect2(g.position, Vector2(3, HEAD)), tone)
 	UI.hair(c, Rect2(g.position.x, g.end.y - 1.0, wide, 1.0), Color(tone, 0.30))
 	UI.lit(c, Vector2(x, g.position.y + 21.0), UI.titled(called), 17, tone.lightened(0.12), "label", 0, wide - 78.0)
-	pips(c, Vector2(g.end.x - 8.0, g.position.y + 15.0), a["grade"], tone)
+	if sees:
+		pips(c, Vector2(g.end.x - 8.0, g.position.y + 15.0), a["grade"], tone)
 	UI.text(c, Vector2(x, g.position.y + 39.0), Screen.sentence(a["about"]), PX, tone.lerp(Color("d8efe6"), 0.72), "text", 0, wide - 20.0)
 	# ---- its picture, what it hurts with, and what it costs. (Whatever is left over of the height is room for it)
 	var p := UI.snap(Rect2(g.position.x, g.end.y, wide, HIGH + high - h))
