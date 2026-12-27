@@ -2541,13 +2541,6 @@ fn lace(b: &mut Bench, y: f32, from: f32, to: f32, every: usize, mat: Mat) {
     let lo: String = (0..n).map(|i| if (i + 1) % every != 0 || every < 3 { '2' } else { '1' }).collect();
     b.plate(0.0, y, from, &[&hi, &lo], mat);
 }
-/// A cross of four arms laid against both flanks.
-fn cross(b: &mut Bench, x: f32, y: f32, z: f32, size: f32, mat: Mat) {
-    b.both(|b| {
-        b.cube([x + 0.1, y, z], [0.24, size, size * 0.27], mat);
-        b.cube([x + 0.11, y + size * 0.14, z], [0.36, size * 0.27, size * 0.72], mat);
-    });
-}
 /// The head of a raven that strikes: beak forward, eye of red glass, the thumb goes on the nape.
 fn raven_hammer(b: &mut Bench, z: f32, y: f32) {
     let l = b.look;
@@ -2612,7 +2605,7 @@ pub fn chapel_pistol(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Trigger, |b| { b.plate(0.0, -3.1, 3.4, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -3.1, 2.9], [1.0, 0.0, 0.0], 20.0);
     pointed_guard(b, 5.4, -3.1, if k.whim[0] < 0.5 { 5 } else { 6 }, l.dark);
-    cross(b, 1.25, -2.2, 1.2, 1.7, l.trim);
+    b.gem(1.25, -2.2, 1.2, 1.1, 0.25, l.trim);
     *s = Seat { nose: 0.0, face: -0.2, chin: [-0.8, -2.55], tail: [9.5, -0.6, 3.6], hand: [6.9, -3.1], well: [9.4, -10.2], crown: [8.6, 0.6, 2.2], flank: [1.27, -2.2, 4.0], wide: 2.9, port: [1.5, 1.0, 2.4], bore: 2.9 };
 }
 
@@ -2634,7 +2627,7 @@ pub fn knee_joint(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Trigger, |b| { b.plate(0.0, -2.75, 3.6, &["3", "2"], l.trim); });
     b.swings(Bone::Trigger, [0.0, -2.75, 3.1], [1.0, 0.0, 0.0], 20.0);
     pointed_guard(b, 5.4, -2.75, 5, l.dark);
-    cross(b, 1.15, -1.0, 7.0, 1.6, l.trim);
+    b.gem(1.15, -1.0, 7.0, 1.1, 0.25, l.trim);
     if k.whim[1] < 0.4 { b.gem(1.05, -2.3, 2.2, 0.9, 0.2, l.accent); }
     *s = Seat { nose: -2.55, face: -2.6, chin: [-2.7, -1.5], tail: [8.2, -1.4, 2.8], hand: [6.4, -2.7], well: [9.4, -9.6], crown: [3.9, -1.8, 1.7], flank: [1.17, -1.0, 1.0], wide: 2.3, port: [0.0, 1.6, 1.6], bore: 1.9 };
 }
@@ -3086,7 +3079,7 @@ pub fn pew_end(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
 }
 
-/// What is set to the shoulder is a small coffin, with a cross on the lid and a silver handle.
+/// What is set to the shoulder is a small coffin, with a plate for the name and a silver handle.
 pub fn coffin_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
@@ -3099,7 +3092,7 @@ pub fn coffin_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let edge = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for u in 0..t.w { t.put(u, 0, l.trim.at(3)); t.put(u, t.h - 1, l.trim.at(2)) };
         b.slab(&[[e + 7.0, c + 3.3], [e, c + 1.7], [e, c - 1.7], [e + 7.0, c - 3.3]], -1.5, 1.5, l.wood).draw(F::Sides, edge);
         b.slab(&[[e + 9.6, c + 2.2], [e + 7.02, c + 3.28], [e + 7.02, c - 3.28], [e + 9.6, c - 2.2]], -1.46, 1.46, l.wood).draw(F::Sides, edge);
-        cross(b, 1.5, c, e + 5.2, 4.2, l.trim);
+        b.both(|b| { b.cube([1.6, c + 0.6, e + 6.0], [0.3, 1.8, 3.6], l.trim).print(F::R, 1, 1, &["ab"]); });
         chapel_heel(b.cube([0.0, c, e + 9.9], [2.7, 4.7, 0.8], l.dark), l);
         b.both(|b| { b.cube([1.62, c - 2.0, e + 2.6], [0.3, 0.5, 1.8], l.trim); });
         if k.whim[1] < 0.5 { b.cube([0.0, c + 3.2, e + 6.6], [1.3, 0.6, 2.4], l.wrap); }
@@ -3183,14 +3176,16 @@ pub fn wired_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
 }
 
-/// Two slabs of black wood with a silver cross let into each, spreading toward the foot.
+/// Two slabs of wood that spread toward the foot, tied down crosswise with silver.
 pub fn crossed_slabs(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
         let [z, y] = s.hand;
         b.turned([0.0, y, z], [-20.0, 0.0, 0.0], |b| {
             cut_back(b.cube([0.0, y - 3.4, z], [2.1, 7.4, 4.0], l.dark));
-            b.hull([[-1.55, y - 6.9, z + 1.9], [1.55, y - 6.9, z + 1.9], [1.35, y - 0.2, z + 1.5], [-1.35, y - 0.2, z + 1.5], [-1.55, y - 6.9, z - 1.6], [1.55, y - 6.9, z - 1.6], [1.35, y - 0.2, z - 1.4], [-1.35, y - 0.2, z - 1.4]], l.wood).draw(F::Sides, |t, _| { let u = t.w / 2; for v in 1..t.h - 1 { t.put(u, v, l.trim.at(if v < 4 { 3 } else { 2 })) } for x in -1..=1 { t.put(u + x, 2, l.trim.at(3)) } });
+            b.hull([[-1.55, y - 6.9, z + 1.9], [1.55, y - 6.9, z + 1.9], [1.35, y - 0.2, z + 1.5], [-1.35, y - 0.2, z + 1.5], [-1.55, y - 6.9, z - 1.6], [1.55, y - 6.9, z - 1.6], [1.35, y - 0.2, z - 1.4], [-1.35, y - 0.2, z - 1.4]], l.wood);
+            for (q, x) in [(24.0, 1.48), (-24.0, 1.52)] { b.both(|b| { b.cube_r([x, y - 3.5, z + 0.1], [0.36, 6.4, 0.62], [q, 0.0, 0.0], l.trim); }); }
+            b.gem(1.6, y - 3.5, z + 0.1, 1.2, 0.3, l.trim);
             b.cube([0.0, y - 7.3, z + 0.2], [3.2, 0.7, 4.4], l.trim);
             b.at.grip = b.spot([0.0, y - 3.3, z]);
             foot(b, s, k, y - 7.7, z);
@@ -3222,7 +3217,7 @@ fn ahead(s: &Seat, k: &Spec) -> bool {
     !matches!(k.class, Class::Pistol | Class::Revolver) || s.well[0] < s.hand[0] - 2.0
 }
 
-/// Shaped like what it leads to: narrow, then wide at the shoulder, then narrower again. A cross on each side.
+/// Shaped like what it leads to: narrow, then wide at the shoulder, then narrower again. A plate for the name on each side, and a handle.
 pub fn coffin_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
@@ -3240,7 +3235,10 @@ pub fn coffin_mag(b: &mut Bench, s: &mut Seat, k: &Spec) {
             let edge = |t: &mut crate::paint::Tile, _: &mut crate::dice::Dice| for v in 0..t.h { let c = l.trim.at(3 - (v > 1) as i32); t.put(0, v, c); t.put(t.w - 1, v, c) };
             b.slab(&[[z + 1.8, y - 0.3], [z - 1.8, y - 0.3], [z - 2.7, y - n * 0.42], [z + 2.7, y - n * 0.42]], -1.1, 1.1, l.dark).draw(F::Sides, edge);
             b.slab(&[[z + 2.68, y - n * 0.42], [z - 2.68, y - n * 0.42], [z - 1.7, y - n], [z + 1.7, y - n]], -1.06, 1.06, l.dark).draw(F::Sides, edge);
-            cross(b, 1.1, y - n * 0.5, z, n * 0.52, l.trim);
+            b.both(|b| {
+                b.cube([1.15, y - n * 0.46, z], [0.3, 1.3, 2.6], l.trim);
+                b.cube([1.2, y - n * 0.78, z], [0.4, 0.4, 1.8], l.trim);
+            });
             b.cube([0.0, y - n - 0.2, z], [2.4, 0.6, 3.8], l.metal);
             b.at.mag = Some(b.spot([0.0, y - n * 0.7, z]));
         });
@@ -4173,7 +4171,7 @@ pub fn black_ribbon(b: &mut Bench, s: &mut Seat, k: &Spec) {
     });
 }
 
-/// Ten beads and one, and a cross at the end of them, worn smooth.
+/// Ten beads and one, and a medal at the end of them, worn smooth.
 pub fn rosary(b: &mut Bench, s: &mut Seat, k: &Spec) {
     fit(b, s, k, |b, s, k| {
         let l = b.look;
@@ -4181,8 +4179,7 @@ pub fn rosary(b: &mut Bench, s: &mut Seat, k: &Spec) {
         loop_for(b, k, [x, y, z]);
         dangles(b, carried(k), [x, y, z], 28.0, |b| {
             b.plate_at([x + 0.15, y + 0.2, z + 1.2], [0.0, 0.0, -0.4], [0.0, -0.4, 0.0], &["_2_2_2_", "2_____2", "_______", "2_____2", "_2___2_", "__2_2__", "___3___"], l.accent);
-            b.cube([x + 0.15, y - 3.5, z], [0.26, 1.9, 0.42], l.trim);
-            b.cube([x + 0.15, y - 3.2, z], [0.36, 0.42, 1.3], l.trim);
+            b.cube_r([x + 0.15, y - 3.4, z], [0.3, 1.3, 1.3], [45.0, 0.0, 0.0], l.trim);
             b.cube([x + 0.05, y + 0.1, z], [0.4, 0.3, 2.0], l.dark);
             b.cube([x + 0.1, y - 1.2, z], [0.12, 2.9, 0.12], l.trim);
         });
