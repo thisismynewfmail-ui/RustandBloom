@@ -459,9 +459,13 @@ pub fn made(story: &str, maker: &str, class: &str, grade: u8, seed: u64) -> Opti
     Some(Piece::forge(m, c, grade, &mut d))
 }
 
+/// A colour out of a book, for the scripts.
+pub fn hue(h: u32) -> Color {
+    Color::from_rgba8((h >> 16) as u8, (h >> 8) as u8, h as u8, 255)
+}
+
 /// A weapon in few words, for the parts of the screen that only want to know what sort it is.
 pub fn brief(p: &Piece) -> VarDictionary {
     let f = p.facts();
-    let hue = |h: u32| Color::from_rgba8((h >> 16) as u8, (h >> 8) as u8, h as u8, 255);
     vdict! { "class" => p.class as i64, "maker" => p.maker as i64, "how" => f.harm as i64, "flies" => p.class.flies(), "hue" => hue(f.hue), "full" => f.load as i64, "noise" => f.noise, "base" => p.class.base().noise, "kick" => f.kick, "pellets" => f.pellets as i64, "load" => p.load as i64, "action" => f.action as i64, "reload" => f.reload }
 }

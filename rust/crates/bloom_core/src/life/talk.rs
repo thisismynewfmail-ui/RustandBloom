@@ -582,7 +582,7 @@ fn tone(o: String, p: &Person, r: &mut Rng) -> String {
         o = o.replace("st", "sht").replace(". ", "... ");
     }
     // what current does to a jaw, and cold
-    let teeth = (p.body.shock * 1.4).max(p.body.chill).min(1.0);
+    let teeth = if p.made() { 0.0 } else { (p.body.shock * 1.4).max(p.body.chill).min(1.0) };
     if (p.mood.fear > 0.6 || p.has_tag("shy")) && teeth < 0.25 && r.chance(0.35) {
         if let Some(c) = o.chars().next().filter(|c| c.is_alphabetic()) {
             o = format!("{c}-{}", c.to_lowercase().collect::<String>() + &o[c.len_utf8()..]);
@@ -619,7 +619,8 @@ fn tone(o: String, p: &Person, r: &mut Rng) -> String {
     if teeth > 0.25 {
         out = say::chatter(&out, teeth, r);
     }
-    out
+    // (whoever was made has a voice box, and that goes wrong in its own way)
+    super::spark::voice(&out, p, r)
 }
 
 /// What two people would talk about just now.

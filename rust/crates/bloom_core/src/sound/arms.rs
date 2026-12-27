@@ -20,9 +20,12 @@
 //! | `arm.case.<x>.<on>` | something small comes down: 0 brass, 1 paper, 2 a magazine, 3 a cell; on 0 stone, 1 boards, 2 earth, 3 iron. `cases` is a handful |
 //! | `arm.on.<what>` | goes on until told to stop: see [`ONGOING`] |
 //! | `cry.<what>.<z>` | `shock burn gut lash cold choke hit cut last start`; `z` 0 a low voice, 1 a high one, 2 a child, who only ever cries out once and shortly |
+//! | `arm.iron.<what>`, `cry.iron.<class>.<what>` | the same of whoever was put together and not born: see [`iron`] |
 //!
 //! And by themselves: `touch spit` (current), `whip lash crunch clash heave`, `burn freeze fizz hum sear shove sting catch` (what the rest
 //! of them do to people), `skip` (off a wall and away).
+
+pub mod iron;
 
 use super::{Tape, RATE};
 use crate::rng::{hash_str, Rng};
@@ -33,8 +36,9 @@ use std::f32::consts::{PI, TAU};
 /// What goes on for as long as somebody keeps it going: a transformer in a handle, sparks jumping the gap, a
 /// capacitor filling, current through the air, a ray that is held on something, burning fuel under pressure, somebody
 /// or something alight, acid at its work, a bundle of barrels turning, a bow being drawn, hot metal letting off steam;
-/// what the Visitors', the Husbandry's and the old ones' things do when they are left alone; and one's own ears afterwards.
-pub const ONGOING: [&str; 16] = ["hum", "crackle", "whine", "arc", "beam", "wave", "jet", "burn", "fizz", "spin", "creak", "steam", "star", "wet", "stone", "ears"];
+/// what the Visitors', the Husbandry's and the old ones' things do when they are left alone; one's own ears afterwards; and
+/// somebody who runs on current, for as long as somebody else's has hold of them.
+pub const ONGOING: [&str; 17] = ["hum", "crackle", "whine", "arc", "beam", "wave", "jet", "burn", "fizz", "spin", "creak", "steam", "star", "wet", "stone", "ears", "seize"];
 
 /// Does it go on until it is told to stop?
 pub fn round(name: &str) -> bool {
@@ -160,6 +164,7 @@ pub fn common() -> Vec<String> {
     add("arm.with.", &["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     add("arm.burst.", &["11", "3", "12", "13", "14", "16", "17"]);
     add("arm.far.", &["0", "1", "2", "3"]);
+    v.extend(iron::common());
     v
 }
 /// What all the weapons anybody makes say when they go off, those of one people's makers first.
@@ -974,6 +979,9 @@ fn trim(mut v: Vec<i16>) -> Vec<i16> {
 }
 fn recipe(name: &str, take: u32) -> Option<Vec<i16>> {
     let seed = hash_str(0, name) ^ (take as u64) << 40;
+    if name.starts_with("cry.iron.") || name.starts_with("arm.iron.") {
+        return iron::make(name, seed);
+    }
     if let Some(n) = name.strip_prefix("cry.") {
         let (what, who) = n.split_once('.').unwrap_or((n, "0"));
         let mut a = cry(what, who.parse().unwrap_or(0), seed)?;
@@ -1355,6 +1363,7 @@ fn ongoing(what: &str, seed: u64) -> Option<Vec<i16>> {
         "stone" => { let mut a = t(4.6); for i in 0..16 { let f = v(60.0, 120.0); a.hiss(i as f32 * 0.28, 0.6, f, f * v(0.8, 1.2), 0.4, 0.2, v(0.3, 0.8)); } let mut a = a.looped(0.6); for (f, w, m) in [(34.5, 0.8, 0.25), (41.0, 0.5, 0.5), (69.0, 0.45, 0.25), (103.5, 0.30, 0.75), (138.0, 0.16, 0.5), (207.0, 0.08, 0.25)] { drone(&mut a, f, 0.0, w, m); } a.done(0.44) }
         // what is left of hearing for a while
         "ears" => { let mut a = t(2.0); for (f, w) in [(4180.0, 0.5), (5266.0, 0.5), (5274.0, 0.3), (6890.0, 0.2)] { drone(&mut a, f, 0.0, w, 0.0); } a.done(0.22) }
+        "seize" => iron::held(seed),
         _ => return None,
     })
 }
@@ -1428,7 +1437,7 @@ mod tests {
     }
 
     /// How a sound is made up: how much of it lies in each of eight octaves, in the first moment, in the next and after that, in decibels.
-    fn shape(v: &[i16]) -> Vec<f32> {
+    pub(super) fn shape(v: &[i16]) -> Vec<f32> {
         let mut o = vec![];
         for b in 0..8 {
             let k = (2.0 * (PI * 80.0 * 2f32.powi(b) / RATE).sin()).min(1.2);

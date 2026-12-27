@@ -56,13 +56,21 @@ pub struct Woe {
     pub ring: f32,
     /// dread of what is being pointed at them, or of what was
     pub cringe: f32,
+    // ---- and of somebody who was put together (`life/spark`)
+    /// current has hold of it, and is not letting go: how hard, 0..1
+    pub fit: f32,
+    /// torn ends that spit, by the socket they hang out of, in the order of `droid::Seat::ALL`
+    pub torn: [f32; 6],
+    /// something burns on in there
+    pub smoke: f32,
 }
 impl Woe {
     pub fn of(b: &crate::life::med::Body) -> Woe {
-        Woe { limp: b.limp, alight: b.alight, chill: b.chill, acid: b.acid, ring: b.ring, cringe: 0.0 }
+        let w = b.wires.as_deref();
+        Woe { limp: b.limp, alight: b.alight, chill: b.chill, acid: b.acid, ring: b.ring, cringe: 0.0, fit: w.map_or(0.0, |w| if w.fit > 0.0 { w.grip.max(0.35) } else { 0.0 }), torn: w.map_or([0.0; 6], |w| w.torn), smoke: w.map_or(0.0, |w| w.smoulder) }
     }
     fn any(&self) -> bool {
-        self.limp.iter().any(|l| *l > 0.02) || self.alight > 0.02 || self.chill > 0.02 || self.acid > 0.02 || self.ring > 0.02 || self.cringe > 0.02
+        self.fit > 0.0 || self.limp.iter().any(|l| *l > 0.02) || self.alight > 0.02 || self.chill > 0.02 || self.acid > 0.02 || self.ring > 0.02 || self.cringe > 0.02
     }
 }
 
@@ -716,6 +724,14 @@ const IRON: &[Iron] = &[
     ]),
 ];
 
+/// What somebody who runs on current goes through again and again for as long as it has hold of them: the orders, and how much
+/// of them that is. (What comes after is for when it has let go.)
+fn seizure(m: &super::servo::Make) -> Option<(&'static [K], f32)> {
+    IRON.iter().find(|q| q.who >> m.class as u8 & 1 == 1 && q.how >> Harm::Shock as u32 & 1 == 1 && q.at == ANY).map(|q| (q.v, q.grips.max(0.35)))
+}
+/// How fast it goes through that.
+const THROES: f32 = 0.92;
+
 /// How each kind of harm shoves: degrees the back gives at full force, degrees the head does, texels the hips do and
 /// the whole of them off the ground; how fast they swing back (times a second) and how soon that dies down.
 #[derive(Clone, Copy, Debug)]
@@ -1104,13 +1120,15 @@ pub(super) struct Reeling {
     lit: bool,
     /// awake enough to mind
     minds: Follow<f32>,
+    /// for how long the current has had hold of them, if it has and will not let go (`Woe::fit`)
+    fitting: f32,
     pub(super) take: Take,
 }
 impl Default for Reeling {
     fn default() -> Self {
         Reeling {
             on: false, clock: 0.0, busy: None, orders: Orders::NONE, woe: Woe::default(), be: [Follow::default(); 16], push: push(Harm::Blunt), jolt: Wobble::default(), skull: Wobble::default(), hips: Wobble::default(), lift: (9.0, 0.0),
-            shove: Wobble::default(), twist: Wobble::default(), arms: [Side::default(); 2], legs: [Shank::default(); 2], stoop: Follow::default(), squat: Follow::default(), stood: Stance::Stand, up: true, fall: None, prone: false, rise: None, known: false, own: false, main: None, both: false, fist: [[Quat::IDENTITY; 2]; 2], out: [0.0; 2], held: [0.0; 2], shy: 1.0, lit: false, minds: Follow::at(1.0), take: Take::default(),
+            shove: Wobble::default(), twist: Wobble::default(), arms: [Side::default(); 2], legs: [Shank::default(); 2], stoop: Follow::default(), squat: Follow::default(), stood: Stance::Stand, up: true, fall: None, prone: false, rise: None, known: false, own: false, main: None, both: false, fist: [[Quat::IDENTITY; 2]; 2], out: [0.0; 2], held: [0.0; 2], shy: 1.0, lit: false, minds: Follow::at(1.0), fitting: 0.0, take: Take::default(),
         }
     }
 }
@@ -1263,12 +1281,16 @@ impl Animator {
         (st.on, st.own, st.woe) = (true, d.view.is_some(), d.woe);
         let speed = Vec3::new(d.vel.x, 0.0, d.vel.z).length();
         let minds = st.minds.to((!d.signs.dead && d.signs.dazed < 0.86) as i32 as f32, 0.08, dt).clamp(0.0, 1.0);
-        let m = st.side();
+        // (while it has hold of them it is over and over again, now to the one side and now to the other)
+        st.fitting = if d.woe.fit > 0.0 { st.fitting + dt } else { 0.0 };
+        let held = d.make.filter(|_| st.fitting > 0.0).and_then(seizure);
+        let rounds = held.map_or(0.0, |(_, long)| st.fitting * THROES / long);
+        let m = if held.is_none() { st.side() } else if rounds as i32 % 2 == 0 { 1.0 } else { -1.0 };
         let since = st.busy.map_or(99.0, |b| b.t);
-        let read = st.busy.and_then(|b| Orders::at(b.v, b.u()));
+        let read = match held { Some((v, long)) => Orders::at(v, rounds.fract() * long), None => st.busy.and_then(|b| Orders::at(b.v, b.u())) };
         let idle = read.is_none();
         let mut o = read.unwrap_or(Orders::NONE);
-        let much = st.busy.map_or(1.0, |b| b.much);
+        let much = if held.is_some() { 0.9 + 0.3 * d.woe.fit } else { st.busy.map_or(1.0, |b| b.much) };
 
         // ---- on their feet, or off them. Whoever has current in them cannot fall: every string is pulled at once;
         // and a leg kicks out before it folds
@@ -1451,7 +1473,7 @@ impl Animator {
                 }
             }
             // (current asks nobody, not even the dead)
-            let will = if seized { 1.0 } else { minds };
+            let will = if seized || held.is_some() { 1.0 } else { minds };
             for w in &mut want {
                 *w *= will;
             }
@@ -1486,7 +1508,7 @@ impl Animator {
             }
         }
         // shaking: what they are told to do, what is left of the current, cold, dread
-        let left = d.shock * d.shock * 5.0 * if seized { 1.0 } else { 0.35 + 0.65 * fits(t, 0.0) };
+        let left = d.shock * d.shock * 5.0 * if seized || held.is_some() { 1.0 } else { 0.35 + 0.65 * fits(t, 0.0) };
         let (hz, deg) = [o.shake, (11.0, left * 0.8 * (since > 0.1) as i32 as f32), (9.0, 2.0 * d.woe.chill * minds), (10.0, 0.9 * wary)].into_iter().fold((9.0f32, 0.0f32), |a, b| if b.1 > a.1 { b } else { a });
         if deg > 0.01 {
             for n in 0..3 {
@@ -1568,6 +1590,9 @@ impl Animator {
         if let Some(b) = st.busy.filter(|b| b.how == Harm::Shock && !d.signs.dead) {
             let on = if d.make.is_some() { b.grips } else if b.at & (ARM | LEG) != 0 { 0.62 } else { 0.95 };
             s.current = s.current.max((1.0 - ((b.u() - on) / 0.5).max(0.0)).clamp(0.0, 1.0) * if b.at & (ARM | LEG) != 0 { 0.8 } else { 1.0 });
+        }
+        if held.is_some() {
+            s.current = 1.0;
         }
         if !d.signs.dead {
             s.burning = s.burning.max((d.woe.alight * 1.6).min(1.0));

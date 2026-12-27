@@ -424,7 +424,7 @@ impl Stage {
                     if q.role == Role::Stock {
                         v.push(Verb::Free);
                     }
-                    if q.body.bleeding() > 0.01 || q.body.pain > 0.1 {
+                    if q.body.bleeding() > 0.01 || q.body.pain > 0.1 || self.soc.wants_seeing_to(*id) {
                         v.push(Verb::Tend);
                     }
                     if q.post.is_some_and(|p| folk::sells(self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
@@ -1174,6 +1174,7 @@ impl Stage {
                 Then::Say(format!("You take the {what} off {name}."))
             }
             Verb::Search => Then::OpenBox(Box_::Person(id)),
+            Verb::Tend if self.soc.p(id).made() => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
             Verb::Tend => {
                 let k = self.me().skill(Skill::Medicine);
                 let mut used = 0;

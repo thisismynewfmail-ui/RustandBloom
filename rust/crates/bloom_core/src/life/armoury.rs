@@ -900,6 +900,9 @@ impl Society {
         if arm.flies {
             self.spend_rounds(a, 2);
         }
+        if blow.killed && self.p(b).made() {
+            return Some(super::spark::ended(arm.how));
+        }
         blow.killed.then_some(match arm.how { How::Gun | How::Heavy | How::Shot => "a gunshot", How::Edge | How::Point => "a blade", How::Bow => "an arrow", How::Shock => "the current", How::Whip => "a whipping", _ => "a beating" })
     }
 

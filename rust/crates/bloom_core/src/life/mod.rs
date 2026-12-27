@@ -60,6 +60,7 @@ pub mod sense;
 pub mod settle;
 pub mod society;
 pub mod space;
+pub mod spark;
 pub mod stage;
 pub mod talk;
 pub mod tidings;

@@ -163,6 +163,9 @@ impl Person {
         }
         self.need = d.needs(self.need);
         d.shadow(&mut self.body);
+        if !still {
+            self.seep(hours);
+        }
     }
     /// Its parts are not the ones they were: whatever else about it goes by them.
     pub fn refitted(&mut self) {
@@ -1012,6 +1015,7 @@ impl Society {
                 g.quality = (g.quality + 1).min(5);
             }
         }
+        self.night_inside(id, house);
         self.people[i].refitted();
     }
     /// Whoever it belongs to pays for having it mended, if they have it to spare and there is anybody who can.
@@ -1385,6 +1389,7 @@ impl Society {
         let of = |s: &mut Stack| if let Some(l) = &mut s.lump { l.rename(re) };
         for p in &mut self.people {
             p.bag.slots.iter_mut().flatten().chain(&mut p.hand).for_each(of);
+            p.body.wires.iter_mut().for_each(|w| w.rename(re));
         }
         self.lots.values_mut().flat_map(|f| f.stock.slots.iter_mut().flatten()).for_each(of);
         self.pack.iter_mut().for_each(of);
@@ -1438,6 +1443,7 @@ impl Stage {
             }
             (d.on, d.boot, d.charge) = (true, 0.0, 1.0);
         }
+        self.soc.p_mut(id).body.wires = None;
         self.refit(id);
     }
     fn sit_tight(&mut self, a: &mut Live, fixed: bool) {

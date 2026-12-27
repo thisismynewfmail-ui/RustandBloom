@@ -179,7 +179,7 @@ impl Stage {
                     let far = v.length();
                     let off = if n == 0 { v.normalize_or_zero().dot(dir) } else { 1.0 };
                     // iron draws it from further off
-                    let far = far * if q.kind == Being::Machine { 0.6 } else { 1.0 };
+                    let far = far * if q.kind == Being::Machine || q.kind == Being::Person && self.soc.p(q.id).made() { 0.6 } else { 1.0 };
                     (far < reach && off > 0.93).then_some((far - off * 2.0, *q, at))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0));
@@ -353,7 +353,9 @@ pub fn whereabouts(s: &Shade, at: Vec3, r: &mut Rng) -> (f32, f32, f32) {
     let h = ((q.y + low) / s.tall.max(0.4)).clamp(0.02, 0.99);
     let (x, z) = (q.dot(right), q.dot(ahead));
     let turn = (x.atan2(z) / std::f32::consts::TAU).rem_euclid(1.0);
-    (h, (x / 0.26).clamp(-1.0, 1.0), turn)
+    // (somebody three metres tall has rather more to them than that)
+    let half = if s.wide > 0.27 { s.wide * 0.963 } else { 0.26 };
+    (h, (x / half).clamp(-1.0, 1.0), turn)
 }
 
 /// A direction a little off this one.

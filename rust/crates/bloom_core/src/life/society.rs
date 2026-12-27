@@ -1268,6 +1268,7 @@ impl Society {
                     self.die(id, "what had been done to it", 0);
                     return;
                 }
+                self.gather_up(id);
             } else if p.body != Default::default() && !done {
                 let mut left = (walked + hours) * 3600.0;
                 while left > 0.0 {
@@ -1714,6 +1715,7 @@ impl Society {
         let i = id as usize;
         if self.people[i].made() {
             // (there is nothing on it that a bandage would stay on)
+            self.sits_with(id, by);
             return;
         }
         for d in [Dose::Tourniquet, Dose::Antiseptic, Dose::Suture, Dose::Suture, Dose::Bandage, Dose::Bandage, Dose::Splint, Dose::Antibiotic] {
@@ -1924,7 +1926,7 @@ impl Society {
             self.part(a, b);
             return;
         }
-        let blows = heat > 0.55 && self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock) && self.rng.chance(0.4);
+        let blows = heat > 0.55 && self.p(a).adult(&self.clock) && self.p(b).adult(&self.clock) && self.rng.chance(0.4) && self.may_strike(a, b);
         for i in [a, b] {
             self.p_mut(i).mood.anger = (self.p(i).mood.anger + 0.3).min(1.0);
         }
@@ -1938,14 +1940,20 @@ impl Society {
                 None => {
                     let force = 9.0 + 10.0 * self.p(a).muscle;
                     let hit = self.people[b as usize].hurt(part, How::Blunt, force, 0.0, &mut self.rng);
-                    (Deed::Hit, "", hit.killed.then_some("a blow to the head"))
+                    (Deed::Hit, "", hit.killed.then_some(if self.p(b).made() { super::spark::ended(How::Blunt) } else { "a blow to the head" }))
                 }
             };
+            let made = self.p(b).made();
+            if made {
+                self.people[b as usize].bears_it(a, if act == Deed::Shocked { How::Shock } else { How::Blunt }, 0.35);
+                self.gather_up(b);
+            }
             self.deed(act, a, b, town, None, note.to_string());
             let (lot, at) = (self.errands[a as usize].as_ref().and_then(|e| e.lot), self.p(b).at);
             let there: Vec<Id> = lot.map(|l| self.present(l).filter(|x| *x != a && *x != b).take(8).collect()).unwrap_or_default();
             match dead.filter(|_| !self.p(b).fate.deathless) {
                 Some(of) => self.die_before(b, of, a, &there),
+                None if made => { self.wrong_iron(act, a, b, act != Deed::Hit, at, &there); }
                 None => { self.wrong(act, a, b, if act == Deed::Hit { -0.5 } else { act.weigh().0 }, at, &there); }
             }
         } else {
@@ -2442,7 +2450,9 @@ impl Society {
         self.people[i].plight = None;
         self.people[i].word = None;
         let at = self.people[i].at;
-        if by != 0 {
+        if by != 0 && made {
+            self.wrong_iron(Deed::Killed, by, id, true, at, seen);
+        } else if by != 0 {
             self.wrong(Deed::Killed, by, id, -0.95, at, seen);
         }
         // those who loved them hear first: that it happened, and not whose hand it was
@@ -2461,6 +2471,9 @@ impl Society {
                     q.fear = (q.fear + 0.4).min(1.0);
                 }
             }
+        }
+        if made {
+            self.all_who_knew(id, &m);
         }
         // somebody will write to those who grieve
         let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.people[*w as usize].alive() && self.people[*w as usize].mood.grief > 0.4).take(2).collect();

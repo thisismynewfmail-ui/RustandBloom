@@ -209,12 +209,15 @@ pub struct Body {
     /// ears ringing, and everything far away
     #[serde(default)]
     pub ring: f32,
+    /// what goes on inside somebody who was put together and not born (`spark`). Nobody else has any of it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wires: Option<Box<super::spark::Wires>>,
 }
 impl Default for Body {
     fn default() -> Self {
         Body {
             blood: 1.0, wounds: vec![], lost: 0, grafted: 0, pain: 0.0, shock: 0.0, wits: 1.0, air: 1.0, heat: 36.8, wind: 1.0, drunk: 0.0, toxin: 0.0, numb: 0.0,
-            awake: 0.0, drowsy: 0.0, ill: 0.0, illness: String::new(), nausea: 0.0, scars: vec![], limp: [0.0; 4], alight: 0.0, acid: 0.0, chill: 0.0, ring: 0.0,
+            awake: 0.0, drowsy: 0.0, ill: 0.0, illness: String::new(), nausea: 0.0, scars: vec![], limp: [0.0; 4], alight: 0.0, acid: 0.0, chill: 0.0, ring: 0.0, wires: None,
         }
     }
 }

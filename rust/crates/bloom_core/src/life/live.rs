@@ -190,13 +190,15 @@ pub enum React {
     /// somebody is speaking to them: stand still and listen
     Held { by: Id },
     Follow { who: Id },
+    /// in front of somebody, and between them and somebody else (`spark`)
+    Shield { who: Id, from: Id, t: f32 },
 }
 impl React {
     pub fn is_none(&self) -> bool {
         *self == React::None
     }
     pub fn urgent(&self) -> bool {
-        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. })
+        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. } | React::Shield { .. })
     }
 }
 
@@ -361,6 +363,8 @@ pub struct Live {
     /// and how it lies there, if it is only a head, or a head on a trunk: the space of its head (the end of the neck at
     /// nought, metres) in the world
     pub lie: Option<glam::Affine3A>,
+    /// what they have on their mind of what is done to those who were made, whoever they are (`spark`)
+    pub spark: super::spark::Jolt,
 }
 
 /// How someone is held.
@@ -469,6 +473,7 @@ impl Live {
             quick: 1.0,
             put: false,
             lie: None,
+            spark: Default::default(),
         }
     }
     pub fn eye(&self) -> Vec3 {

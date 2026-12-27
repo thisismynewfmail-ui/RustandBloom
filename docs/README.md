@@ -39,7 +39,8 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [wounds, sickness and fighting](systems/health-and-fighting.md) ·
 [weapons: who makes them, who holds them, what they do](systems/weapons.md) ·
 [androids: what one is, and whose](systems/androids.md) ·
-[how androids are drawn](systems/androids-drawn.md)
+[how androids are drawn](systems/androids-drawn.md) ·
+[what is done to an android, and what comes of it](systems/androids-hurt.md)
 
 **The world**
 [blocks, land, light and weather](systems/world.md) ·
