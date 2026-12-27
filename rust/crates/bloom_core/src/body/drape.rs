@@ -62,7 +62,7 @@ impl Drape {
             let Some(g) = worn(slot) else { continue };
             let q = g.def().cut;
             let d = if q.skirt > 0.0 {
-                Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, stiff: g.def().fabric.body(), under, bell: q.extra == Extra::Pinafore }
+                Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, stiff: g.def().fabric.body(), under, bell: q.extra.uniform() }
             } else if q.extra == Extra::Cape {
                 Drape { from: 13.0, len: ((s.torso(13.0).y - s.knee + 4.0 * s.s) / row(s)).max(6.0), flare: 0.3, stiff: g.def().fabric.body(), under, bell: false }
             } else {

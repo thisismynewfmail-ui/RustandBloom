@@ -74,6 +74,9 @@ pub struct Clad {
     pub gloves: bool,
     pub hat: bool,
     pub face: bool,
+    /// what it has before its eyes, for those whose eyes are not where a person's are: 0 nothing, 1 square glasses, 2 round
+    /// ones, 3 dark ones, 4 a single one on a cord
+    pub lenses: u8,
     /// a skirt or a coat hangs over the thighs
     pub skirt: bool,
 }

@@ -547,10 +547,11 @@ fn head(k: &mut Kit, a: &Art) {
 fn pins(k: &mut Kit, a: &Art) {
     let h = W::one(B::Head);
     let hk = k.hk();
-    if k.clad.hat || k.l.grade <= 1 {
+    if k.l.grade <= 1 {
         return;
     }
-    for p in a.wig.pins {
+    let shown = if k.clad.hat { &[][..] } else { a.wig.pins };
+    for p in shown {
         match *p {
             Pin::Bow(at, size) => {
                 let side = if at[0].abs() < 3.0 { 0.0 } else { at[0].signum() };
@@ -607,17 +608,50 @@ fn pins(k: &mut Kit, a: &Art) {
             Pin::Specs => {}
         }
     }
-    if a.specs {
-        let zf = k.s.head(6.0).cz - k.s.head(6.0).hf - 0.85 * hk;
-        for side in [1.0f32, -1.0] {
-            let c = Vec3::new(side * 2.72 * k.s.head_w / 13.0, k.s.chin + 6.4 * hk, zf);
-            for (d, s) in [(Vec3::Y * 2.7, Vec3::new(5.0, 0.34, 0.34)), (Vec3::Y * -2.7, Vec3::new(5.0, 0.34, 0.34)), (Vec3::X * 2.35, Vec3::new(0.34, 5.4, 0.34)), (Vec3::X * -2.35, Vec3::new(0.34, 5.4, 0.34))] {
-                k.plate(c + d * hk, s * hk, Quat::IDENTITY, Dab::Trim, h);
-            }
-            let t = k.head(side * 6.9, 6.9, -2.8);
-            k.plate(t, Vec3::new(0.3, 0.4, 8.6) * hk, Quat::IDENTITY, Dab::Trim, h);
+    match k.clad.lenses {
+        0 if a.specs => spectacles(k, 1),
+        0 => {}
+        n => spectacles(k, n),
+    }
+}
+
+/// A frame before each of her lenses: square, round or dark; or a single one, on a cord.
+fn spectacles(k: &mut Kit, of: u8) {
+    let h = W::one(B::Head);
+    let hk = k.hk();
+    let (ex, ey) = on_plate(EYE.0, EYE.1);
+    let zf = k.head(0.0, 0.0, PLATE).z - 0.55 * hk;
+    for side in [1.0f32, -1.0] {
+        if of == 4 && side < 0.0 {
+            continue;
         }
-        k.plate(Vec3::new(0.0, k.s.chin + 6.9 * hk, zf), Vec3::new(1.2, 0.34, 0.34) * hk, Quat::IDENTITY, Dab::Trim, h);
+        let mut c = k.head(ex.abs() * side, ey, 0.0);
+        c.z = zf;
+        if of == 2 || of == 4 {
+            for i in 0..8 {
+                let a = (i as f32 + 0.5) / 8.0 * std::f32::consts::TAU;
+                k.plate(c + Vec3::new(a.sin() * 2.66, a.cos() * 2.82, 0.0) * hk, Vec3::new(2.36, 0.32, 0.32) * hk, Quat::from_rotation_z(-a), Dab::Trim, h);
+            }
+        } else {
+            for (d, s) in [(Vec3::Y * 2.8, Vec3::new(5.1, 0.34, 0.34)), (Vec3::Y * -2.8, Vec3::new(5.1, 0.34, 0.34)), (Vec3::X * 2.40, Vec3::new(0.34, 5.6, 0.34)), (Vec3::X * -2.40, Vec3::new(0.34, 5.6, 0.34))] {
+                k.plate(c + d * hk, s * hk, Quat::IDENTITY, if of == 3 { Dab::Black } else { Dab::Trim }, h);
+            }
+            if of == 3 {
+                k.plate(c, Vec3::new(4.6, 5.4, 0.12) * hk, Quat::IDENTITY, Dab::Glass, h);
+            }
+        }
+        if of == 4 {
+            // the cord of it, that goes behind her neck
+            let (a, b, e) = (c + Vec3::new(2.6, -0.6, 0.1) * hk, k.head(6.9, 1.4, -3.4), k.head(5.4, 0.2, 2.0));
+            k.hose(&[a, b, e], 0.10 * hk, Dab::Black, &|_| h);
+        } else {
+            let t = k.head(side * 6.9, ey, -2.8);
+            k.plate(t, Vec3::new(0.3, 0.4, 8.8) * hk, Quat::IDENTITY, if of == 3 { Dab::Black } else { Dab::Trim }, h);
+        }
+    }
+    if of != 4 {
+        let c = k.head(0.0, ey + 0.4, 0.0);
+        k.plate(Vec3::new(c.x, c.y, zf), Vec3::new(1.3, 0.34, 0.34) * hk, Quat::IDENTITY, if of == 3 { Dab::Black } else { Dab::Trim }, h);
     }
 }
 

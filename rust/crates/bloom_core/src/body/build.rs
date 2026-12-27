@@ -422,7 +422,7 @@ pub(crate) fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn 
                     b.cap(&end, t, false, W::one(B::Pelvis), Sw::MainDark.uv(l), Vec2::splat(6.5));
                 }
             }
-            if matches!(q.neck, Neckline::Turtle | Neckline::High) && q.top >= 0.0 && !matches!(q.extra, Extra::Cape | Extra::Pinafore) {
+            if matches!(q.neck, Neckline::Turtle | Neckline::High) && q.top >= 0.0 && q.extra != Extra::Cape && !q.extra.uniform() {
                 b.loft(&rows(0.0, 4.0, 1.0), &|r| s.neck(r), &|r| t * 0.75 + r * 0.10 * k, &|r, _| W::mix(B::Neck, B::Chest, (r - 1.0) / 2.0), l.uv(paint::NECK), None);
             }
             if matches!(q.neck, Neckline::Collar | Neckline::Cowl | Neckline::Wrap) {
@@ -453,10 +453,10 @@ pub(crate) fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn 
                 }
             }
             if q.skirt > 0.0 {
-                skirt(b, cx, Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, bell: q.extra == Extra::Pinafore, ..Drape::default() }, t + 0.05 * k, l);
+                skirt(b, cx, Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, bell: q.extra.uniform(), ..Drape::default() }, t + 0.05 * k, l);
             }
-            if q.extra == Extra::Pinafore {
-                super::gown::pinafore(b, cx, l, t, gone);
+            if q.extra.uniform() {
+                super::gown::fittings(b, cx, l, t, gone, q.extra);
             }
             extra(b, cx, q.extra, l, t, d.slot != Slot::OuterBottom || !matches!(q.extra, Extra::Belt) || o.get(Slot::OuterTop).is_none_or(|x| x.def().cut.hem < 12.5));
         }
@@ -535,7 +535,7 @@ fn skirt(b: &mut Builder, cx: &Ctx, cut: Drape, t: f32, l: Layer) {
         }
     }
     if cut.bell {
-        // the edge of the gown itself, that one sees between the apron and the lace
+        // the edge of the gown itself, that one sees between the apron and the lace, or between two hems
         let at = |r: f32| -> Vec<Vec3> { let q = cut.ring(s, r, t + 0.07 * s.s); (0..N).map(|i| Drape::at(&q, round(i))).collect() };
         let (p, q) = (at(len.ceil() - 3.14), at(len.ceil() - 2.90));
         let sw = Sw::Main.uv(l) + Vec2::splat(3.0);
@@ -739,7 +739,7 @@ pub(crate) fn extra(b: &mut Builder, cx: &Ctx, e: Extra, l: Layer, t: f32, show:
                 b.cut(c + rot * Vec3::new(dx, 8.0, dz) * k, Vec3::new(0.7, 3.4, 0.7) * k, rot, Vec2::ONE, Sw::White.uv(l), WHITE, &w);
             }
         }
-        Extra::Suspenders | Extra::Pinafore => {}
+        Extra::Suspenders | Extra::Pinafore | Extra::Reading | Extra::Ward => {}
         Extra::Pendant => {
             for side in [1.0f32, -1.0] {
                 strip(b, cx, 0.2, 3.0, side * 1.4, 0.18, t + 0.25 * k, Sw::MetalLight.uv(l), false, 255);
@@ -931,6 +931,7 @@ pub(crate) fn hat_mesh(b: &mut Builder, s: &Shape, g: &Garment) {
             b.slab(at(0.0, 13.2, -7.6), sz(1.4, 1.4, 0.7), Quat::from_rotation_z(0.785), Vec2::ONE, sec, WHITE, &w);
         }
         Form::Lobes => super::gown::lobes(b, s, a, a_d),
+        Form::Folded => super::gown::folded(b, s, a, a_d),
         Form::Headset => {
             b.slab(at(0.0, 14.2, 0.0), sz(15.6, 0.9, 2.0), id, Vec2::ONE, a, WHITE, &w);
             for q in [1.0f32, -1.0] {

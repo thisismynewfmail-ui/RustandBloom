@@ -1,6 +1,7 @@
 //! The uniform the works sends its nandroids out in, and anybody else may put on: a gown with puffed sleeves and
 //! turned-back cuffs, a pinafore over it with ruffles on its straps and a bow behind, a skirt cut like a bell with lace
-//! under the hem of it, a headpiece in five lobes and a pair of shoes with a heel.
+//! under the hem of it, a headpiece in five lobes and a pair of shoes with a heel. Two more are cut from the same
+//! pattern: a librarian's, with a waistcoat, a ribbon at the neck and a stamp on a chain; and a ward sister's.
 //!
 //! It is cut to whoever is in it, like everything else in the wardrobe (`wardrobe`, `build::wear`): the only thing about
 //! it that is particular is how many pieces there are.
@@ -11,6 +12,7 @@ use super::mesh::*;
 use super::paint::{Layer, Sw};
 use super::shape::Shape;
 use super::skeleton::B;
+use super::wardrobe::Extra;
 use glam::{Mat3, Quat, Vec2, Vec3};
 use std::f32::consts::TAU;
 
@@ -19,17 +21,25 @@ fn grey(v: u8) -> [u8; 4] {
     [v, v, v, 255]
 }
 
-/// Everything there is to the gown but the gown.
-pub(crate) fn pinafore(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn Fn(B) -> bool) {
+/// Everything there is to one of these gowns but the gown.
+pub(crate) fn fittings(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn Fn(B) -> bool, of: Extra) {
     let s = cx.s;
     let k = s.s;
     let (white, dark) = (Sw::Second.uv(l), Sw::SecondDark.uv(l));
+    let (house, desk, sick) = (of == Extra::Pinafore, of == Extra::Reading, of == Extra::Ward);
     for side in [1.0f32, -1.0] {
         let [_, up, fore, ..] = B::arm(side);
         if !gone(up) {
-            puff(b, cx, l, side);
+            let own = if desk { [Sw::Second, Sw::SecondDark, Sw::Second] } else { [Sw::Main, Sw::MainDark, Sw::MainLight] };
+            puff(b, cx, own.map(|w| w.uv(l)), side, if desk { 0.80 } else if sick { 0.90 } else { 1.0 });
+            if !house {
+                // a garter to keep the ink off, or the white band a short sleeve ends in
+                let (r0, r1, sw, out) = if desk { (6.9, 7.7, Sw::Black, 0.12) } else { (6.6, 8.1, Sw::Second, 0.22) };
+                let sw = sw.uv(l);
+                b.loft(&[r0, r1], &|r| s.arm(side, r), &|_| t * 0.72 + out * k, &|r, _| cx.w_arm(side, r), Unwrap { x: sw.x, y: sw.y - r0, front: 1.75, side: 1.6 }, None);
+            }
         }
-        if !gone(fore) {
+        if !gone(fore) && !sick {
             cuff(b, cx, l, t, side);
         }
     }
@@ -42,40 +52,65 @@ pub(crate) fn pinafore(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn F
     };
     let chest = |_: Vec3| W::one(B::Chest);
     for side in [1.0f32, -1.0] {
-        ribbon(b, cx, false, &[(0.1, 3.55 * side), (2.0, 3.65 * side), (4.4, 3.75 * side)], 0.62, t + 0.14 * k, white, 246);
-        for (i, r) in [0.95f32, 2.55, 4.15].into_iter().enumerate() {
-            let c = front(r, side * (3.72 + 0.10 * i as f32), 0.42);
-            let q = Quat::from_rotation_y(side * 0.42) * Quat::from_rotation_z(side * (0.34 - 0.06 * i as f32));
-            b.slab(c, Vec3::new(1.72, 0.86, 0.62) * k, q, Vec2::new(0.94, 0.9), white, grey(252), &chest);
-            b.slab(c + q * Vec3::new(side * 0.98, 0.16, 0.05) * k, Vec3::new(0.36, 0.46, 0.44) * k, q, Vec2::ONE, white, grey(230), &chest);
+        if house {
+            ribbon(b, cx, false, &[(0.1, 3.55 * side), (2.0, 3.65 * side), (4.4, 3.75 * side)], 0.62, t + 0.14 * k, white, 246);
+            for (i, r) in [0.95f32, 2.55, 4.15].into_iter().enumerate() {
+                let c = front(r, side * (3.72 + 0.10 * i as f32), 0.42);
+                let q = Quat::from_rotation_y(side * 0.42) * Quat::from_rotation_z(side * (0.34 - 0.06 * i as f32));
+                b.slab(c, Vec3::new(1.72, 0.86, 0.62) * k, q, Vec2::new(0.94, 0.9), white, grey(252), &chest);
+                b.slab(c + q * Vec3::new(side * 0.98, 0.16, 0.05) * k, Vec3::new(0.36, 0.46, 0.44) * k, q, Vec2::ONE, white, grey(230), &chest);
+            }
         }
         // a wing of the collar
         let (a, o) = (front(0.0, side * 0.14, 0.30), front(0.0, side * 1.95, 0.05));
         let (a, o) = (a + Vec3::Y * 0.62 * k, o + Vec3::new(0.0, 0.40, 0.25) * k);
-        let tip = front(2.1, side * 1.16, 0.42);
+        let tip = front(if sick { 1.5 } else { 2.1 }, side * if sick { 1.5 } else { 1.16 }, 0.42);
         let inn = front(0.75, side * 0.10, 0.36);
         sheet(b, [a, o, tip, inn], 0.20 * k, side, white, 255, &chest);
     }
-    for r in [0.95f32, 2.0] {
-        b.slab(front(r, 0.0, 0.16), Vec3::new(0.50, 0.50, 0.28) * k, Quat::IDENTITY, Vec2::ONE, Sw::Black.uv(l), WHITE, &chest);
+    if house {
+        for r in [0.95f32, 2.0] {
+            b.slab(front(r, 0.0, 0.16), Vec3::new(0.50, 0.50, 0.28) * k, Quat::IDENTITY, Vec2::ONE, Sw::Black.uv(l), WHITE, &chest);
+        }
+        // the band the whole of it is tied with
+        band(b, cx, 10.6, 12.4, t + 0.24 * k, white);
+    } else if desk {
+        desk_things(b, cx, l, t, &front);
+    } else {
+        // a cross on the bib, and a watch that hangs the wrong way up for everybody but her
+        let c = front(4.4, 0.0, 0.14);
+        for size in [Vec3::new(2.3, 0.78, 0.22), Vec3::new(0.78, 2.3, 0.22)] {
+            b.slab(c, size * k, Quat::from_rotation_x(0.10), Vec2::ONE, Sw::Red.uv(l), WHITE, &chest);
+        }
+        let c = front(3.1, -3.7, 0.20);
+        b.slab(c, Vec3::new(1.0, 0.34, 0.26) * k, Quat::from_rotation_y(-0.35), Vec2::ONE, Sw::MetalLight.uv(l), GILT, &chest);
+        b.slab(c - Vec3::Y * 0.95 * k, Vec3::new(0.92, 0.92, 0.30) * k, Quat::from_rotation_y(-0.35), Vec2::new(0.9, 1.0), Sw::MetalLight.uv(l), GILT, &chest);
+        b.slab(c - Vec3::new(0.0, 0.95, 0.16) * k, Vec3::new(0.62, 0.62, 0.14) * k, Quat::from_rotation_y(-0.35), Vec2::ONE, Sw::White.uv(l), WHITE, &chest);
+        band(b, cx, 10.7, 12.3, t + 0.22 * k, white);
+        let q = s.torso(11.5);
+        b.slab(Vec3::new(0.0, q.y, -(q.hf + t) - 0.36 * k), Vec3::new(1.9, 1.5, 0.30) * k, Quat::IDENTITY, Vec2::ONE, Sw::MetalLight.uv(l), WHITE, &|p| cx.w_torso(p));
     }
-    // the band the whole of it is tied with
-    band(b, cx, 10.6, 12.4, t + 0.24 * k, white);
+    if desk {
+        return;
+    }
     // behind: two straps that come together, a bow, and its ends lying on the skirt
     for side in [1.0f32, -1.0] {
-        ribbon(b, cx, true, &[(0.9, 2.45 * side), (4.0, 2.05 * side), (7.5, 1.45 * side), (10.8, 0.95 * side)], 0.52, t + 0.16 * k, white, 214);
+        // (hers cross, so that they stay up when she lifts somebody)
+        let way = if sick { [(0.6, 3.2 * side), (4.0, 1.5 * side), (7.5, -0.6 * side), (10.8, -2.4 * side)] } else { [(0.9, 2.45 * side), (4.0, 2.05 * side), (7.5, 1.45 * side), (10.8, 0.95 * side)] };
+        ribbon(b, cx, true, &way, 0.52, t + (0.16 + if side > 0.0 && sick { 0.05 } else { 0.0 }) * k, white, 214);
     }
     let q = s.torso(11.4);
     let c = Vec3::new(0.0, q.y, q.hb + t + 0.55 * k);
     let w = |p: Vec3| cx.w_torso(p);
+    let big = if sick { 0.72 } else { 1.0 };
     for side in [1.0f32, -1.0] {
         // a loop: narrow at the knot, wide where it is folded over, and cut on the slant
-        let at = |x: f32, y: f32, z: f32| c + Vec3::new(side * x, y, z) * k;
+        let at = |x: f32, y: f32, z: f32| c + Vec3::new(side * x * big, y * big, z) * k;
         let (p, r) = ([at(0.45, 0.80, 0.18), at(4.75, 2.35, -0.05), at(4.30, -2.20, -0.10), at(0.45, -0.80, 0.10)], side);
         sheet(b, p, 0.62 * k, r, white, 255, &w);
         sheet(b, [at(0.6, 0.42, 0.36), at(3.7, 0.95, 0.30), at(3.4, -0.65, 0.26), at(0.6, -0.36, 0.32)], 0.14 * k, r, dark, 250, &w);
     }
-    b.slab(c + Vec3::Z * 0.12 * k, Vec3::new(1.36, 1.72, 0.92) * k, Quat::IDENTITY, Vec2::new(0.9, 1.0), white, WHITE, &w);
+    b.slab(c + Vec3::Z * 0.12 * k, Vec3::new(1.36, 1.72, 0.92) * k * big, Quat::IDENTITY, Vec2::new(0.9, 1.0), white, WHITE, &w);
     if let Some(net) = &s.drape {
         for side in [1.0f32, -1.0] {
             tail(b, cx, net, side, t + 0.30 * k, white);
@@ -83,8 +118,87 @@ pub(crate) fn pinafore(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn F
     }
 }
 
+/// What a librarian has about her: a ribbon at the neck, two buttons, a pocket with cards in it, a belt, and a date stamp
+/// and a pencil on a chain, that swing against her skirt.
+fn desk_things(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, front: &dyn Fn(f32, f32, f32) -> Vec3) {
+    let s = cx.s;
+    let k = s.s;
+    let chest = |_: Vec3| W::one(B::Chest);
+    let (main, dark, gilt) = (Sw::Main.uv(l), Sw::MainDark.uv(l), Sw::MetalLight.uv(l));
+    let c = front(1.3, 0.0, 0.52);
+    for side in [1.0f32, -1.0] {
+        let at = |x: f32, y: f32, z: f32| c + Vec3::new(side * x, y, z) * k;
+        sheet(b, [at(0.2, 0.30, 0.0), at(1.75, 0.80, 0.18), at(1.60, -0.62, 0.20), at(0.2, -0.30, 0.0)], 0.26 * k, side, main, 255, &chest);
+        sheet(b, [at(0.05, -0.2, 0.02), at(0.62, -0.2, 0.04), at(1.02, -2.5, -0.30), at(0.36, -2.2, -0.28)], 0.16 * k, side, main, 236, &chest);
+    }
+    b.slab(c, Vec3::new(0.62, 0.72, 0.44) * k, Quat::IDENTITY, Vec2::ONE, dark, WHITE, &chest);
+    for r in [8.2f32, 9.7] {
+        b.slab(front(r, 0.0, 0.14), Vec3::new(0.46, 0.46, 0.26) * k, Quat::IDENTITY, Vec2::ONE, gilt, GILT, &|p| cx.w_torso(p));
+    }
+    // cards, in a pocket
+    let c = front(5.6, -3.1, 0.16);
+    let q = Quat::from_rotation_y(-0.22);
+    for (x, y, g) in [(-0.22f32, 0.95f32, 255u8), (0.20, 0.72, 228)] {
+        b.slab(c + Vec3::new(x, y, 0.03) * k, Vec3::new(1.15, 0.9, 0.10) * k, q, Vec2::ONE, Sw::White.uv(l), grey(g), &chest);
+    }
+    b.slab(c, Vec3::new(1.9, 1.5, 0.26) * k, q, Vec2::new(0.94, 1.0), dark, WHITE, &chest);
+    band(b, cx, 11.0, 12.2, t + 0.20 * k, Sw::LeatherDark.uv(l));
+    let q = s.torso(11.6);
+    b.slab(Vec3::new(0.0, q.y, -(q.hf + t) - 0.34 * k), Vec3::new(1.5, 1.45, 0.26) * k, Quat::IDENTITY, Vec2::ONE, gilt, GILT, &|p| cx.w_torso(p));
+    // the chain, down over the hip
+    let Some(net) = &s.drape else { return };
+    let on = |x: f32, r: f32, out: f32| {
+        let q = net.ring(s, r, t + out * k);
+        let f = Drape::round(&q, x * k, false);
+        let p = Drape::at(&q, f.rem_euclid(1.0));
+        let (seam, mut v) = net.carry(s, f, p.y);
+        if seam > 0.0 {
+            v[0] = (B::Pelvis, seam);
+            v[1].1 = 0.0;
+        }
+        (p, W::four(v))
+    };
+    for (x, long, stamp) in [(3.9f32, 5.4f32, true), (4.9, 3.6, false)] {
+        for i in 0..4 {
+            let ((p, w), (q, _)) = (on(x, long * i as f32 / 4.0, 0.34), on(x, long * (i + 1) as f32 / 4.0, 0.34));
+            b.slab((p + q) * 0.5, Vec3::new(0.16, (p - q).length(), 0.16) + Vec3::splat(0.02), Quat::from_rotation_arc(Vec3::NEG_Y, (q - p).normalize_or(Vec3::NEG_Y)), Vec2::ONE, gilt, GILT, &|_| w);
+        }
+        let (p, w) = on(x, long + 0.6, 0.55);
+        if stamp {
+            b.slab(p, Vec3::new(0.62, 1.3, 0.62) * k, Quat::IDENTITY, Vec2::new(0.7, 0.7), Sw::Leather.uv(l), WHITE, &|_| w);
+            b.slab(p - Vec3::Y * 0.95 * k, Vec3::new(1.2, 0.7, 0.9) * k, Quat::IDENTITY, Vec2::ONE, Sw::Metal.uv(l), WHITE, &|_| w);
+            b.slab(p - Vec3::Y * 1.38 * k, Vec3::new(1.1, 0.22, 0.8) * k, Quat::IDENTITY, Vec2::ONE, Sw::Red.uv(l), WHITE, &|_| w);
+        } else {
+            b.slab(p, Vec3::new(0.30, 2.1, 0.30) * k, Quat::IDENTITY, Vec2::new(0.6, 0.6), Sw::Rope.uv(l), GILT, &|_| w);
+        }
+    }
+}
+
+/// A cap for the wards: a stiff band folded up at both ends, with a cross on the front of it.
+pub(crate) fn folded(b: &mut Builder, s: &Shape, sw: Vec2, dark: Vec2) {
+    let k = s.head_h / 13.0;
+    let w = |_: Vec3| W::one(B::Head);
+    let at = |x: f32, y: f32, z: f32| Vec3::new(x * s.head_w / 13.0, s.chin + y * k, (z - 0.35) * k);
+    // front, two wings going back, and the fold behind
+    let (y0, y1) = (13.9f32, 17.4f32);
+    let p = [(-5.2f32, -2.6f32), (-3.2, -4.2), (0.0, -4.7), (3.2, -4.2), (5.2, -2.6)];
+    for v in p.windows(2) {
+        let ((xa, za), (xb, zb)) = (v[0], v[1]);
+        let lift = |x: f32| y1 - 0.055 * x * x;
+        sheet(b, [at(xa, lift(xa), za + 0.5), at(xb, lift(xb), zb + 0.5), at(xb * 0.93, y0, zb), at(xa * 0.93, y0, za)], 0.42 * k, -1.0, sw, if xa < 0.0 { 255 } else { 244 }, &w);
+    }
+    for side in [1.0f32, -1.0] {
+        sheet(b, [at(5.2 * side, y1 - 1.5, -2.1), at(7.4 * side, y1 + 0.2, 1.6), at(5.2 * side, y0 + 0.4, 2.0), at(4.8 * side, y0, -2.6)], 0.40 * k, -side, sw, 232, &w);
+    }
+    sheet(b, [at(4.8, y0 + 1.0, 1.8), at(-4.8, y0 + 1.0, 1.8), at(-4.2, y0 - 0.2, 1.4), at(4.2, y0 - 0.2, 1.4)], 0.40 * k, -1.0, dark, 238, &w);
+    let red = sw * 0.0 + Sw::Red.uv(Layer::Skin);
+    for size in [Vec3::new(1.9, 0.62, 0.20), Vec3::new(0.62, 1.9, 0.20)] {
+        b.slab(at(0.0, 15.7, -4.75), size * k, Quat::from_rotation_x(0.12), Vec2::ONE, red, WHITE, &w);
+    }
+}
+
 /// A sleeve gathered into a ball at the shoulder: ten gores of it, the light on every other one.
-fn puff(b: &mut Builder, cx: &Ctx, l: Layer, side: f32) {
+fn puff(b: &mut Builder, cx: &Ctx, [main, dark, light]: [Vec2; 3], side: f32, size: f32) {
     let s = cx.s;
     let a = s.arm_at(side);
     let k = s.s.min(a.s * 1.15);
@@ -92,7 +206,7 @@ fn puff(b: &mut Builder, cx: &Ctx, l: Layer, side: f32) {
     let q = s.arm(side, 2.4);
     let grow = (q.hw / (1.44 * k)).clamp(0.92, 1.6);
     let c = Vec3::new(side * (a.x + 0.55 * k), a.joint - 0.35 * k, 0.0);
-    let (rx, ry, rz) = (2.86 * k * grow, 3.10 * k, 3.20 * k * grow);
+    let (rx, ry, rz) = (2.86 * k * grow * size, 3.10 * k * size, 3.20 * k * grow * size);
     const N: usize = 10;
     // how high, and how far out
     let rows = [(0.93f32, 0.36f32), (0.70, 0.76), (0.14, 1.0), (-0.42, 0.94), (-0.86, 0.60), (-1.02, 0.44)];
@@ -104,7 +218,7 @@ fn puff(b: &mut Builder, cx: &Ctx, l: Layer, side: f32) {
     };
     let w = |p: Vec3| W::mix(up, B::Chest, (0.30 * ((p.y - a.joint) / (2.0 * k))).clamp(0.0, 0.30));
     for i in 0..rows.len() - 1 {
-        let sw = match i { 0 => Sw::MainLight, 4 => Sw::MainDark, _ => Sw::Main }.uv(l);
+        let sw = match i { 0 => light, 4 => dark, _ => main };
         for j in 0..N {
             let e = (j + 1) % N;
             // two strips to a gore, one of them in the shadow of the other
@@ -119,8 +233,7 @@ fn puff(b: &mut Builder, cx: &Ctx, l: Layer, side: f32) {
     }
     let top: Vec<Vec3> = (0..N).map(|j| at(0, j)).collect();
     let mid = top.iter().copied().sum::<Vec3>() / N as f32 + Vec3::Y * 0.06 * k;
-    let sw = Sw::MainLight.uv(l);
-    let m = |p: Vec3, x: f32| V { p, uv: sw + Vec2::new(x, 2.0), w: w(p), c: WHITE };
+    let m = |p: Vec3, x: f32| V { p, uv: light + Vec2::new(x, 2.0), w: w(p), c: WHITE };
     for j in (0..N).step_by(2) {
         b.quad(m(mid, 3.0), m(top[(j + 2) % N], 5.0), m(top[j + 1], 3.0), m(top[j], 1.0));
     }

@@ -152,6 +152,7 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     let clad = Clad {
         chest: top.is_some_and(|c| c.hem > 6.0), hips: low.is_some() || skirt, sleeve: sleeve as u8, legs: low.map_or(0.0, |c| c.legs.max(0.0)) as u8, shoes: shown(Slot::FeetOuter).is_some_and(|g| g.def().form != Form::Sandal), gloves: shown(Slot::Hands).is_some(),
         hat: hat.is_some_and(|h| h.1 > 0.5), face: shown(Slot::Face).is_some(), skirt,
+        lenses: shown(Slot::Face).map_or(0, |g| match g.def().form { Form::Glasses => 1, Form::Round => 2, Form::Shades => 3, Form::Monocle => 4, _ => 0 }),
     };
     let bare = [f.head.is_none(), f.limbs[0].is_none(), f.limbs[1].is_none(), f.limbs[2].is_none(), f.limbs[3].is_none()];
     let legless = f.torso.is_some_and(|t| !t.model().gear.legs());
@@ -202,7 +203,8 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
         build::hat_mesh(&mut b, &s, g);
         paint::hat(&mut cloth, g);
     }
-    if let Some(g) = shown(Slot::Face) {
+    // (glasses are ground for eyes where a person has them; hers are as large as saucers, and she sees to it herself)
+    if let Some(g) = shown(Slot::Face).filter(|_| clad.lenses == 0 || f.head.is_none_or(|h| h.class != Class::Nandroid)) {
         build::face_wear(&mut b, &s, g);
     }
     let _ = seed;

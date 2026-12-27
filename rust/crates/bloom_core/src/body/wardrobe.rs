@@ -45,10 +45,16 @@ pub enum Pattern {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Neckline { Crew, Vee, Scoop, Square, Collar, Turtle, Strap, Wrap, High, Cowl }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Front { Plain, Buttons, Zip, Laces, Wrap, Double, Bib, Open, Tabard, Pinny }
+pub enum Front { Plain, Buttons, Zip, Laces, Wrap, Double, Bib, Open, Tabard, Pinny, Reading, Ward }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Extra {
-    None, Sash, Belt, Tail, Hood, Pads, Bow, Tie, Scarf, Cape, Apron, Pack, Quiver, Suspenders, Obi, Pendant, Cables, Tag, Pinafore,
+    None, Sash, Belt, Tail, Hood, Pads, Bow, Tie, Scarf, Cape, Apron, Pack, Quiver, Suspenders, Obi, Pendant, Cables, Tag, Pinafore, Reading, Ward,
+}
+impl Extra {
+    /// One of the gowns that go with a post (`gown`)?
+    pub fn uniform(self) -> bool {
+        matches!(self, Extra::Pinafore | Extra::Reading | Extra::Ward)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
@@ -56,7 +62,7 @@ pub enum Form {
     // shoes
     Flat, Sneaker, Boot, TallBoot, Heel, Sandal, Clog, Sabaton, Court,
     // hats
-    Cap, Beanie, WideBrim, Straw, TopHat, Helmet, Hard, Kabuto, Beret, Bonnet, HoodUp, Crown, Headset, Tricorn, Coif, Fedora, Lobes,
+    Cap, Beanie, WideBrim, Straw, TopHat, Helmet, Hard, Kabuto, Beret, Bonnet, HoodUp, Crown, Headset, Tricorn, Coif, Fedora, Lobes, Folded,
     // faces
     Glasses, Round, Shades, Goggles, Monocle, Patch, Mask, Visor, Bandana, Respirator, Makeup,
     // hands
@@ -138,6 +144,10 @@ const LINEN: &[u32] = &[0xE3D7B8];
 const FIRE: &[u32] = &[0x9E3420];
 const HOUSE: &[u32] = &[0x6A7EDC, 0x6A7EDC, 0x6A7EDC, 0x2B3046, 0x26262E];
 const STARCH: &[u32] = &[0xEFECE6];
+// a library, an archive, a counter; and the wards
+const READING: &[u32] = &[0x2F4A40, 0x5A2E36, 0x3A4058, 0x54402E];
+const BLOUSE: &[u32] = &[0xE6DECC, 0xDFE2E4];
+const WARDS: &[u32] = &[0x8CA6C2, 0x93B3A6, 0xA39EBA];
 const COURT: &[u32] = &[0x4A57AE, 0x4A57AE, 0x2A2C38];
 const LEGGING: &[u32] = &[0x1F2026, 0x3B3E4C, 0x50364A, 0x2C4744, 0x5A5D66, 0x6B4A5C];
 
@@ -320,6 +330,9 @@ defs! {
     nanuniform "nandroid's uniform" OuterTop Cloth [top 0.0, hem 12.0, sleeve 19.0, skirt 20.0, flare 0.44, ease 0.0, neck N::High, front Fr::Pinny, extra X::Pinafore] Canvas HOUSE STARCH [Solid] F ["nandroid"] 0.75 0.4 0.0 46.0;
     lobecap "starched headpiece" Hat Lobes [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 9.0;
     courtshoes "heeled shoes" FeetOuter Court [legs 21.0] Leather COURT INK [Solid] F ["nandroid"] 0.8 0.2 0.0 38.0;
+    librarygown "librarian's gown" OuterTop Cloth [top 0.0, hem 12.0, sleeve 19.0, skirt 21.0, flare 0.36, ease 0.0, neck N::High, front Fr::Reading, extra X::Reading] Canvas READING BLOUSE [Solid] F ["nandroid"] 0.8 0.45 0.0 52.0;
+    wardgown "ward sister's gown" OuterTop Cloth [top 0.0, hem 12.0, sleeve 8.0, skirt 19.0, flare 0.38, ease 0.0, neck N::High, front Fr::Ward, extra X::Ward] Canvas WARDS STARCH [Solid] F ["nandroid"] 0.75 0.35 0.0 48.0;
+    foldedcap "folded cap" Hat Folded [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 8.0;
 }
 
 pub fn def(id: &str) -> Option<u16> {
