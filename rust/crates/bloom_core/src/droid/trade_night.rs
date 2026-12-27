@@ -254,7 +254,7 @@ pub(super) fn nickel_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 // a sun coming up, with her name across it
                 let (dx, dy) = (x as f32 - 25.5, 27.0 - y as f32);
                 let a = dy.atan2(dx);
-                if (8..15).contains(&(y - 7)) && within(x, y, (12, 15, 28, 8)) {
+                if within(x, y, (12, 15, 28, 7)) {
                     if shell::written("NICKEL", x - 14, y - 17) { return cream }
                     return black;
                 }
@@ -268,7 +268,7 @@ pub(super) fn nickel_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 let (dx, dy) = (x as f32 - 11.5, y as f32 - 11.5);
                 let r = dx.hypot(dy);
                 let base = Rgb::hex(0xA8AEB4);
-                let five = |x: i32, y: i32| (0..15).contains(&(x)) && shell::written("5", x / 3, y / 3);
+                let five = |x: i32, y: i32| (0..15).contains(&x) && shell::written("5", x / 3, y / 3);
                 if five(x - 7, y - 5) { Ink::new(base.scale(0.42), Stuff::Enamel) } else if r > 9.6 && (dy.atan2(dx) * 8.0).sin() > 0.0 { Ink::new(base.scale(0.70), Stuff::Enamel) } else { Ink::new(base, Stuff::Enamel).lit(if dx + dy < 0.0 { 1.0 } else { -0.4 }) }
             });
             q.dabs(c, seat, Stuff::Enamel, t.trim);
