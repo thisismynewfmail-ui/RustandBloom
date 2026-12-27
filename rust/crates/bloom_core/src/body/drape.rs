@@ -28,7 +28,7 @@ pub struct Drape {
     /// how thick whatever is worn beneath it is, over the thighs and over the shins (texels of a
     /// body of the usual size)
     pub under: [f32; 2],
-    /// cut like a bell: out over the hips at once, and then nearly straight down
+    /// cut like a bell: out over the hips in one long curve, and straight down at the end of it
     pub bell: bool,
 }
 
@@ -108,16 +108,19 @@ impl Drape {
         let a = s.torso(self.from);
         // over the widest of the hips, and from there as it was cut
         let hips = s.torso(17.5);
-        let e = (r / if self.bell { 6.6 } else { 4.5 }).min(1.0);
-        let e = if self.bell { e * (1.55 - 0.55 * e) } else { e };
         let v = (r / self.len.max(1.0)).clamp(0.0, 1.0);
-        let open = self.flare * 0.34 * k * if self.bell { self.len * (1.0 - (1.0 - v).powf(1.7)) } else { r };
-        let to = |a: f32, h: f32| a + (h.max(a) - a) * e + t + open + 0.45 * k * e;
         if self.bell {
-            // (there is as much of it in front and behind as there is at the sides, once it is past the hips)
-            let deep = |a: f32, h: f32| to(a, h) + (to(a.max(0.1), hips.hw) - to(a, h)).max(0.0) * 0.62 * v.min(0.8) / 0.8;
-            return Ring { y: a.y - r * row(s), wide: to(a.hw, hips.hw), fore: deep(a.hf, hips.hf), back: deep(a.hb, hips.hb), round: 0.46 + 0.34 * (v / 0.6).min(1.0) };
+            // in one long curve from the waist to the hem, clear of the hips on its way over them; and at the hem there is nearly
+            // as much of it in front and behind as there is at the sides
+            let fall = 1.0 - (1.0 - v).powf(1.9);
+            let (on, out) = (s.torso((self.from + r).min(18.0)), t + 0.45 * k + self.flare * 0.34 * k * self.len);
+            let go = |a: f32, on: f32, hem: f32| (a + t + (hem - a - t) * fall).max(if self.from + r < 18.0 { on + t + 0.10 * k } else { 0.0 });
+            let deep = |h: f32| h + (hips.hw - h).max(0.0) * 0.86 + out;
+            return Ring { y: a.y - r * row(s), wide: go(a.hw, on.hw, hips.hw + out), fore: go(a.hf, on.hf, deep(hips.hf)), back: go(a.hb, on.hb, deep(hips.hb)), round: 0.46 + 0.34 * (v / 0.6).min(1.0) };
         }
+        let e = (r / 4.5).min(1.0);
+        let open = self.flare * 0.34 * k * r;
+        let to = |a: f32, h: f32| a + (h.max(a) - a) * e + t + open + 0.45 * k * e;
         Ring {
             y: a.y - r * row(s),
             wide: to(a.hw, hips.hw),

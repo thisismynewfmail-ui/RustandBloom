@@ -73,7 +73,7 @@ pub(crate) fn fittings(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn F
             b.slab(front(r, 0.0, 0.16), Vec3::new(0.50, 0.50, 0.28) * k, Quat::IDENTITY, Vec2::ONE, Sw::Black.uv(l), WHITE, &chest);
         }
         // the band the whole of it is tied with
-        band(b, cx, 10.6, 12.4, t + 0.24 * k, white);
+        band(b, cx, 9.9, 11.7, t + 0.24 * k, white);
     } else if desk {
         desk_things(b, cx, l, t, &front);
     } else {
@@ -86,8 +86,8 @@ pub(crate) fn fittings(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn F
         b.slab(c, Vec3::new(1.0, 0.34, 0.26) * k, Quat::from_rotation_y(-0.35), Vec2::ONE, Sw::MetalLight.uv(l), GILT, &chest);
         b.slab(c - Vec3::Y * 0.95 * k, Vec3::new(0.92, 0.92, 0.30) * k, Quat::from_rotation_y(-0.35), Vec2::new(0.9, 1.0), Sw::MetalLight.uv(l), GILT, &chest);
         b.slab(c - Vec3::new(0.0, 0.95, 0.16) * k, Vec3::new(0.62, 0.62, 0.14) * k, Quat::from_rotation_y(-0.35), Vec2::ONE, Sw::White.uv(l), WHITE, &chest);
-        band(b, cx, 10.7, 12.3, t + 0.22 * k, white);
-        let q = s.torso(11.5);
+        band(b, cx, 10.0, 11.6, t + 0.22 * k, white);
+        let q = s.torso(10.8);
         b.slab(Vec3::new(0.0, q.y, -(q.hf + t) - 0.36 * k), Vec3::new(1.9, 1.5, 0.30) * k, Quat::IDENTITY, Vec2::ONE, Sw::MetalLight.uv(l), WHITE, &|p| cx.w_torso(p));
     }
     if desk {
@@ -96,10 +96,10 @@ pub(crate) fn fittings(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn F
     // behind: two straps that come together, a bow, and its ends lying on the skirt
     for side in [1.0f32, -1.0] {
         // (hers cross, so that they stay up when she lifts somebody)
-        let way = if sick { [(0.6, 3.2 * side), (4.0, 1.5 * side), (7.5, -0.6 * side), (10.8, -2.4 * side)] } else { [(0.9, 2.45 * side), (4.0, 2.05 * side), (7.5, 1.45 * side), (10.8, 0.95 * side)] };
+        let way = if sick { [(0.6, 3.2 * side), (4.0, 1.5 * side), (7.2, -0.6 * side), (10.1, -2.4 * side)] } else { [(0.9, 2.45 * side), (4.0, 2.05 * side), (7.2, 1.45 * side), (10.1, 0.95 * side)] };
         ribbon(b, cx, true, &way, 0.52, t + (0.16 + if side > 0.0 && sick { 0.05 } else { 0.0 }) * k, white, 214);
     }
-    let q = s.torso(11.4);
+    let q = s.torso(10.7);
     let c = Vec3::new(0.0, q.y, q.hb + t + 0.55 * k);
     let w = |p: Vec3| cx.w_torso(p);
     let big = if sick { 0.72 } else { 1.0 };
@@ -142,8 +142,8 @@ fn desk_things(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, front: &dyn Fn(f32, 
         b.slab(c + Vec3::new(x, y, 0.03) * k, Vec3::new(1.15, 0.9, 0.10) * k, q, Vec2::ONE, Sw::White.uv(l), grey(g), &chest);
     }
     b.slab(c, Vec3::new(1.9, 1.5, 0.26) * k, q, Vec2::new(0.94, 1.0), dark, WHITE, &chest);
-    band(b, cx, 11.0, 12.2, t + 0.20 * k, Sw::LeatherDark.uv(l));
-    let q = s.torso(11.6);
+    band(b, cx, 10.3, 11.5, t + 0.20 * k, Sw::LeatherDark.uv(l));
+    let q = s.torso(10.9);
     b.slab(Vec3::new(0.0, q.y, -(q.hf + t) - 0.34 * k), Vec3::new(1.5, 1.45, 0.26) * k, Quat::IDENTITY, Vec2::ONE, gilt, GILT, &|p| cx.w_torso(p));
     // the chain, down over the hip
     let Some(net) = &s.drape else { return };
@@ -305,7 +305,7 @@ fn ribbon(b: &mut Builder, cx: &Ctx, back: bool, way: &[(f32, f32)], half: f32, 
 fn tail(b: &mut Builder, cx: &Ctx, net: &Drape, side: f32, t: f32, sw: Vec2) {
     let s = cx.s;
     let k = s.s;
-    let r0 = (s.torso(net.from).y - s.torso(12.0).y).max(0.0) / row(s);
+    let r0 = (s.torso(net.from).y - s.torso(11.2).y).max(0.0) / row(s);
     let long = (8.6 * k / row(s)).min(net.len * 0.6);
     let at = |i: usize, e: f32| {
         let v = i as f32 / 4.0;

@@ -659,7 +659,7 @@ mod tests {
         ("gown", Drape { from: 13.0, len: 23.0, flare: 0.65, stiff: 0.05, under: [0.0; 2], bell: false }),
         ("pencil", Drape { from: 14.0, len: 12.5, flare: 0.0, stiff: 0.55, under: [0.0; 2], bell: false }),
         ("kimono", Drape { from: 13.0, len: 22.0, flare: 0.12, stiff: 0.05, under: [0.0; 2], bell: false }),
-        ("uniform", Drape { from: 12.0, len: 20.0, flare: 0.44, stiff: 0.75, under: [0.0; 2], bell: true }),
+        ("uniform", Drape { from: 11.2, len: 20.8, flare: 0.44, stiff: 0.75, under: [0.0; 2], bell: true }),
     ];
 
     fn wearing(d: Drape, seed: u64) -> Animator {
