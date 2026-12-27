@@ -322,6 +322,23 @@ finishes! {
     "half mourning" Eisenbart 0.6 2 (value 1.25, cool 0.06) eisenbart::half_mourning;
     // ---- (so much for Eisenbart)
     // ---- Shirakawa, more
+    "indigo waves" Shirakawa 0.7 1 (value 1.1, cool 0.03) shirakawa::indigo_waves;
+    "hemp leaf" Shirakawa 0.5 2 (value 1.25, cool 0.05) shirakawa::hemp_leaf;
+    "mended with gold" Shirakawa 0.4 3 (value 1.7, cool 0.10) shirakawa::mended_with_gold;
+    "fallen maples" Shirakawa 0.6 1 (value 1.1, cool 0.03) shirakawa::fallen_maples;
+    "plum by night" Shirakawa 0.5 2 (value 1.2, cool 0.05) shirakawa::plum_by_night;
+    "crane" Shirakawa 0.4 3 (value 1.5, cool 0.09, weight 0.98) shirakawa::crane;
+    "wisteria" Shirakawa 0.5 2 (value 1.2, cool 0.04) shirakawa::wisteria;
+    "tea green" Shirakawa 0.7 0 (value 0.9) shirakawa::tea_green;
+    "river stone" Shirakawa 0.7 0 (value 0.85, weight 1.02) shirakawa::river_stone;
+    "the fox's wedding" Shirakawa 0.4 3 (value 1.5, cool 0.09) shirakawa::the_foxs_wedding;
+    "moonless" Shirakawa 0.5 2 (value 1.2, cool 0.07) shirakawa::moonless;
+    "festival drum" Shirakawa 0.6 1 (weight 1.02) shirakawa::festival_drum;
+    "paper lantern" Shirakawa 0.6 0 (value 0.85, weight 0.95) shirakawa::paper_lantern;
+    "the temple carp" Shirakawa 0.35 3 (value 1.6, cool 0.10) shirakawa::the_temple_carp;
+    "persimmon stain" Shirakawa 0.8 0 (value 0.8) shirakawa::persimmon_stain;
+    "the gold screen" Shirakawa 0.3 4 (value 2.2, cool 0.17, weight 1.03) shirakawa::the_gold_screen;
+    "shell in black" Shirakawa 0.35 4 (value 2.0, cool 0.15) shirakawa::shell_in_black;
     // ---- (so much for Shirakawa)
     // ---- Wrackham, more
     // ---- (so much for Wrackham)
