@@ -2,9 +2,10 @@
 
 **Code:** `life/iron.rs` (the blow: what it costs, what it opens, what it takes off), `life/spark.rs` (everything afterwards: what
 goes on inside, what they say, what lies in the road, who may raise a hand, what the street does), `sound/arms/iron.rs` (what one
-hears of it). **On the screen:** the rows of `IRON` and `seizure` in `anim/reel.rs`, `shorts` in `bloom_godot/src/blaze.rs`,
-`_rent` in `godot/scripts/blaze.gd`, the last part of `godot/scripts/blaze_mixes.gd`, `_pool` in `godot/scripts/fx.gd`,
-`iron` and `_grille` in `godot/scripts/arms_noise.gd`, the tint in `godot/shaders/stain.gdshader`.
+hears of it). **On the screen:** the rows of `IRON`, `THROE` and `STRUGGLE` in `anim/reel.rs`, `shorts` in `bloom_godot/src/blaze.rs`,
+`bloom_godot/src/restless.rs` (an arm that does not know it yet), `_rent` in `godot/scripts/blaze.gd`, the last part of
+`godot/scripts/blaze_mixes.gd`, `_pool` and `_stir` in `godot/scripts/fx.gd`, `iron` and `_grille` in `godot/scripts/arms_noise.gd`,
+the tint in `godot/shaders/stain.gdshader`. **To look at it:** `godot/scripts/studio_range.gd`, see below.
 
 ## The idea
 
@@ -38,6 +39,9 @@ comes off. And **current** is not done to a part at all. It is done to whoever i
    seconds: a load of shot is one good tug. A joint holds as long as what hangs from it is any good. The neck is a joint like any
    other; whoever loses the trunk is a head on the ground, and awake.
 5. **Whether anybody is still in.** A knock on the head is some seconds of darkness (`Droid::boot`). The end is a head at nought.
+6. **The lamps.** Behind each eye there is one, and it goes when it is struck, or when current gets as far as that (`Wires::bursts`).
+   From then on that eye is as good as none (`Body::eyes`), for the face, for what they notice and for what they can be told is there,
+   until a works has put in another. Both of them can go.
 
 What is frozen through (`Body::chill`) is worth half as much against a blow, whoever made it.
 
@@ -54,11 +58,17 @@ what it leaves behind.
 | labour | hm | turns round. Slowly |
 | service | everything it does, all at once, round and round | |
 
+One touch of a baton is a quarter of a minute to a nandroid. It does not go round and round: it comes in waves (`THROE`), and between two of
+them she stands there on her toes as if somebody had stopped a clock, and the head goes round a tooth at a time. Whatever is lit in a face
+is white for as long as it lasts (`FaceState::power` above 1), whosever face it is. A fembot gets herself in hand twice, and it has her
+again twice (`STRUGGLE`).
+
 The order matters: **nobody is out while it has hold of them.** `Wires::fit` runs first, and only then `boot`. However often it is
 done and with whatever, `fit` is never more than `LONGEST`, and all of it comes to an end.
 
-A nandroid does not forget that sound. `never_forgets` sees to how deep it goes, `knows_that_sound` to its not wearing off, and
-`hears_that` to what it does to her when somebody lets one crackle at the other end of the street.
+A nandroid does not forget that sound. `never_forgets` sees to how deep it goes, `still_dreads` to its not wearing off as other dreads do,
+and `hears_that` to what it does to her when somebody lets one crackle at the other end of the street. How deep anything goes that
+is done to one of them with a weapon goes by the class as well (`takes_it`): to a crane it is news.
 
 ## Afterwards (`Wires`)
 
@@ -71,18 +81,29 @@ A nandroid does not forget that sound. `never_forgets` sees to how deep it goes,
 | `torn` | the end of a cable, spitting | the valves shut: `SHUT` |
 | `smoulder` | what has caught in there, and goes on when the flames are out | burns out: `OUT`; or somebody puts their hand in |
 | `low`, `plugs`, `holes` | how much has run out, and what somebody has stopped up | an oil can, or a works |
+| `blind`, `then` | which of its lamps have gone | a works; an owner who notices |
 | `drain` | a hole in the cell: it is off when the charge is | another cell |
 | `enough`, `by` | how much of this it has had, and whose hand it was | very slowly |
 | `off` | what has come away and is not lying anywhere yet | see below |
 
 Everything that goes by itself is worked out for any length of time at once (`Droid::run`, `Wires::burnt`), so an hour out of sight
 comes to the same as an hour of being looked at. What runs out runs out by the hour (`Person::seep`), and what runs dry is slow
-(`hale`) and grinds at night.
+(`hale`) and grinds at night. All of it has a sentence (`ails`), for whoever has one of them on the bench, for the page an android has in
+the windows, and for a language model that is speaking for one.
 
 **Nothing is ever lost.** `Droid::take` gives the limb to `Wires::off`, and there it stays until somebody has put it somewhere: in sight
 `Stage::shed` lets it fall where they stand; out of sight `Society::gather_up` puts it in its owner's own bag, if there is a hand
 left to do that with, and `put_back` puts it on again some night. What lies in the road twitches for up to a minute (`Stage::quick`
-says how much, for whoever draws its fingers).
+says how much), and opens and shuts its hand meanwhile.
+
+**It is the same loss, whoever took it off.** An arm that has been shot off is gone in the same way as one that somebody has unscrewed:
+`counts_its_losses` says so once, in the one place where it is known what that is to them (`works::felt`). Whoever was not in when it
+happened finds out when they come round.
+
+**It wants it back.** Once whoever did it is not standing there any more with the thing in their hand, it goes and gets its arm out of the
+road (`misses_it`, `Step::Regain`), holds it to its shoulder until it holds, and looks at the hand; one that has lost a leg sits down
+where it is and sees to that (`Step::Refit`). It is a grade the worse for it. What is past mending goes into the bag. And whoever cannot
+do that for want of hands has to have somebody who means well (`kneels_by`).
 
 ## What they do about it (`answers`)
 
@@ -101,6 +122,9 @@ is hard in them. Some shout, and come and help when there is no current in it an
 who is not grown laughs. The watch asks whose it is. Whoever is made themselves looks, and goes on looking, and has a little less
 patience left.
 
+And there may be somebody there whose it is. They do not look the other way. If it is somebody to them they say so, at the top of their
+voice, and come between, and see to it afterwards; if it is something they paid for they say what it cost.
+
 What it comes to in law is in `wrong_iron`: one's own is nobody's business, somebody else's has to be paid for (`Deed::Broke`), and there
 is no line in the book for one that is nobody's. When the head is at nought everybody who knew it hears (`all_who_knew`).
 
@@ -113,6 +137,20 @@ about oil. While `Woe::fit` is more than nothing the body goes through its row o
 
 The names of the noises are in the head of `sound/arms/iron.rs`. Every class has a voice that comes out of a grille, and a human throat
 is never asked for.
+
+## Looking at it
+
+The real thing, step by step, with everybody in it, in a street of a real town (`godot/scripts/studio_range.gd`):
+
+```bash
+SHOT_FPS=20 tools/shot.sh out.png 640x480 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bare=1 cols=4 \
+  range=nandroid/0/5 smite=3/0.62/0/13 eye=3.2/1.2/24 for=0.1,0.6,1.6,3,5,8,12,14,15.5,18,26,32 tell=1
+```
+
+is one touch of a baton in the back, through the whole of it. `range="soldier/2/baton nandroid/0/4"` has somebody do it;
+`smite=7/0.68/0.98/60` is a load of shot at the right shoulder. By class, and only what flies off them:
+`mode=blaze what=iron how=club off=1`, `mode=blaze what=seize` (`studio_blaze.gd`); only what the body does: `mode=reels droid=nandroid
+how=none fit=0.8` (`studio_reels.gd`).
 
 ## Adding to it
 

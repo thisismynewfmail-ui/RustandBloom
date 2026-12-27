@@ -166,6 +166,8 @@ pub struct Matter {
     /// days from now
     pub day: u32,
     pub find: Option<Find>,
+    /// it is about one of those who were made: what there was between them, and which (`petition`)
+    pub tin: Option<(super::dealings::What, Id)>,
 }
 
 /// Somebody at a table with a pen.
@@ -250,7 +252,7 @@ impl<'a> Desk<'a> {
     fn folk(&self) -> &'a [Id] {
         &self.s.towns[self.place as usize].folk
     }
-    fn date(&self, t: f64) -> String {
+    pub(super) fn date(&self, t: f64) -> String {
         Clock { t, ..self.s.clock }.date()
     }
     fn weekday(&mut self) -> &'static str {
@@ -265,6 +267,10 @@ impl<'a> Desk<'a> {
     fn ago(&mut self, days: f32) -> f64 {
         let d = self.r.range(0.0, days) as f64;
         self.s.clock.t - d * DAY
+    }
+    /// The same desk with other dice, for whatever is only there because of those who were made: the rest is to read as it would have.
+    fn aside(&self) -> Desk<'a> {
+        Desk { s: self.s, r: self.r.clone().fork("made"), place: self.place, c: self.c, lot: self.lot, at: self.at }
     }
     fn say(&mut self, l: &[&str], slots: &[(&str, &str)]) -> String {
         sentence(&mut self.r, l, slots)
@@ -303,7 +309,7 @@ impl<'a> Desk<'a> {
         if h > PLAYER { self.s.p(h).name() } else { "nobody".into() }
     }
     /// Somewhere to sit down in, by name.
-    fn inn(&mut self) -> String {
+    pub(super) fn inn(&mut self) -> String {
         let v: Vec<&String> = self.s.towns[self.place as usize].uses.get(Goal::Drinkup as usize).into_iter().flatten().filter_map(|l| self.s.lots.get(&(self.place, *l))).map(|f| &f.name).filter(|n| !n.is_empty()).collect();
         if v.is_empty() { "the well".into() } else { named(v[self.r.below(v.len())]) }
     }
@@ -391,6 +397,9 @@ impl<'a> Desk<'a> {
         let q = s.p(by);
         if q.made() {
             return super::scrawl::letter(self, by, why, m);
+        }
+        if m.tin.is_some() {
+            return super::petition::letter(self, by, why, m);
         }
         let to = if m.to > 0 { s.p(m.to).given.clone() } else { "whoever finds this".into() };
         let c = q.culture.min(8);
@@ -885,6 +894,9 @@ impl<'a> Desk<'a> {
             return self.clued(p, k);
         }
         let s = self.s;
+        if let Some(l) = super::petition::chalked(s, self.place, &mut self.aside().r) {
+            return self.page(Paper::Scrawl, "On the wall", l);
+        }
         let c = s.clock;
         let ward = s.land.towns[self.place as usize].ward_at(self.at[0] as i32, self.at[2] as i32).map(|w| w.kind);
         // (two who are fond of each other, and of age)
@@ -1010,7 +1022,7 @@ impl<'a> Desk<'a> {
         let (name, owner) = f.map_or((format!("A business at {}", self.here()), 0), |f| (f.name.clone(), f.owner));
         let mut v = vec![format!("{}\nIn the till: {:.0}. Taken since midnight: {:.0}. Paid out: {:.0}.", s.clock.date(), f.map_or(0.0, |f| f.coins), f.map_or(0.0, |f| f.took), f.map_or(0.0, |f| f.paid))];
         if let Some(f) = f {
-            let w: Vec<String> = f.staff.iter().filter(|i| **i != f.owner && **i > 0).take(5).map(|i| format!("{}, {}, {:.0} a day", s.name(*i), s.p(*i).role.title(), s.p(*i).role.wage())).collect();
+            let w: Vec<String> = f.staff.iter().filter(|i| **i != f.owner && **i > 0).take(5).map(|i| super::petition::wage_of(s, self.lot, *i)).collect();
             if !w.is_empty() {
                 v.push(format!("Wages:\n{}", w.join("\n")));
             }
@@ -1065,7 +1077,7 @@ impl<'a> Desk<'a> {
         let sib = kid.and_then(|i| s.p(i).ties.iter().find(|t| t.kin == Kin::Sibling && s.p(t.who).alive())).map_or("the baby".to_string(), |t| s.p(t.who).given.clone());
         let age = number(age.max(3) as usize);
         // (children of that age write as they please, and nobody corrects it)
-        let x = crate::civ::phrase::phrase(&mut self.r, inkwell::CRAYON, &[("mum", &mum), ("dad", &dad), ("sib", &sib), ("me", &me), ("age", &age)]);
+        let x = kid.and_then(|k| super::petition::drawn(s, k, &mut self.aside().r)).unwrap_or_else(|| crate::civ::phrase::phrase(&mut self.r, inkwell::CRAYON, &[("mum", &mum), ("dad", &dad), ("sib", &sib), ("me", &me), ("age", &age)]));
         let mut g = self.page(Paper::Drawing, format!("By {me}, {age}"), x);
         (g.by, g.hand) = (kid.unwrap_or(0), me);
         g
@@ -1087,6 +1099,10 @@ impl<'a> Desk<'a> {
         }
         v.extend(own.iter().map(|n| tidy(&n.text)));
         v.extend(far.iter().map(|n| format!("FROM ELSEWHERE. {}", tidy(&n.text))));
+        // what there is to say about those who were made, where there is anything
+        let mut tin = self.aside();
+        let inn = tin.inn();
+        v.extend(super::petition::column(s, self.place, &inn, &mut tin.r));
         // what everything costs
         let mut dear: Vec<(f32, u16, f32)> = t.market.goods.iter().filter(|(i, g)| g.want > 0.5 && item::def(**i).value > 0.4).map(|(i, g)| (g.price / item::def(*i).value, *i, g.price)).collect();
         dear.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));

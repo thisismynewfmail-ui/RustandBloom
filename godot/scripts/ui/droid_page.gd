@@ -198,6 +198,10 @@ static func _coins(v: float) -> String:
 	return "¤%.2f" % v if absf(v) < 100.0 else "¤%.0f" % v
 
 
+static func long(hours: float) -> String:
+	return "%d hours" % roundi(hours) if hours < 60.0 else "%d days" % roundi(hours / 24.0)
+
+
 static func _hours(v: float) -> String:
 	return "a few minutes" if v < 0.4 else ("an hour" if v < 1.4 else ("%d hours" % roundi(v)))
 

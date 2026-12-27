@@ -640,7 +640,7 @@ func _who(r: Rect2) -> void:
 	# ---- how it is
 	var c: float = who["charge"]
 	var left: float = who["lasts"]
-	var cell := "empty: it has stopped" if c <= 0.0 else ("about %s left" % _long(left) if who["on"] else "%d%%, and switched off" % roundi(c * 100.0))
+	var cell := "empty: it has stopped" if c <= 0.0 else ("about %s left" % long(left) if who["on"] else "%d%%, and switched off" % roundi(c * 100.0))
 	var whole: float = who["health"]
 	_meter(Rect2(r.position.x, y, r.size.x, 29), 0, "energy%d" % clampi(ceili(c * 3.0), 0, 3), "Cell", c, UI.tone(c), cell)
 	_meter(Rect2(r.position.x, y + 29, r.size.x, 29), 1, "part", "Whole", whole, UI.tone(whole), WORTH[clampi(ceili(whole * 5.0 - 0.05), 0, 5)])
@@ -679,10 +679,6 @@ func _leaning(b: Rect2, i: int, t: Array, v: float) -> void:
 		UI.either(self, g, v)
 	var how: String = t[4] if v > 0.6 else (t[3] if v < -0.45 else ["does", "somewhat", "hardly", "not much"][0 if v > 0.35 else (1 if v > 0.12 else (2 if v > -0.12 else 3))])
 	UI.text(self, Vector2(g.end.x + 10, m + 5), how, 14, SUB, "text", 0, b.size.x - 146.0 - g.size.x)
-
-
-static func _long(hours: float) -> String:
-	return "%d hours" % roundi(hours) if hours < 60.0 else "%d days" % roundi(hours / 24.0)
 
 
 ## Everything there is to press about it: what it can be told, and what can be done with it. Nobody tells a head to come along; what one does

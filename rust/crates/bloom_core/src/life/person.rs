@@ -153,6 +153,8 @@ impl Deed {
             Deed::Worn => (-0.10, 0.4),
             Deed::Stilled => (-0.30, 0.4),
             Deed::Balked => (-0.10, 0.35),
+            // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
+            Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
         }
     }

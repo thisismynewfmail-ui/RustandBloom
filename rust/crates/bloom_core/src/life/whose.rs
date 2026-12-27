@@ -384,7 +384,7 @@ mod tests {
                 if !st.soc.p(id).alive() || st.punt(by, id, Vec3::X).is_err() { break }
                 worse |= st.soc.p(id).droid.as_ref().map(|d| d.head.grade) < was.map(|w| w.0);
                 st.soc.clock.t += 100.0;
-                if let Some(a) = st.get_mut(id) { a.pos = Vec3::new(5.0, 64.1, 5.0); if let Some(l) = &mut a.lay { l.stand_at(Vec3::new(5.0, 64.1, 5.0)) } }
+                st.put_android(id, crate::droid::Berth::Free, Vec3::new(5.0, 64.0, 5.0));
                 st.glance_for_test();
             }
             assert!(worse, "it has had fourteen boots, and there is not a mark on it");

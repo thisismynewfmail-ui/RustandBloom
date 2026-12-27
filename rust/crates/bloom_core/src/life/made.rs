@@ -1055,7 +1055,7 @@ impl Society {
         self.thinks_of(id);
     }
     /// Whoever it belongs to pays for having it mended, if they have it to spare and there is anybody who can.
-    fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {
+    pub(super) fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {
         let Some(d) = &self.p(id).droid else { return };
         let (owner, town, now) = (d.owner, self.p(id).town, self.clock.t);
         let Some(l) = d.limb(s).copied() else { return };

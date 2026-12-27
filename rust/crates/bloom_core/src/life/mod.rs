@@ -63,6 +63,7 @@ pub mod papers;
 pub mod patter;
 pub mod pen;
 pub mod person;
+pub mod petition;
 pub mod plaint;
 pub mod plant;
 pub mod porter;

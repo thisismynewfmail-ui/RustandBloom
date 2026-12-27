@@ -831,6 +831,10 @@ impl Society {
         self.p_mut(id).body.wires = Some(w).filter(|w| !w.quiet());
         did
     }
+    /// Has current hold of them at this moment? Whoever touches them now has it as well.
+    pub fn live_wire(&self, id: Id) -> bool {
+        self.p(id).body.wires.as_ref().is_some_and(|w| w.fit > 0.0)
+    }
     /// Is there anything about it that somebody with an oil can could see to?
     pub fn wants_seeing_to(&self, id: Id) -> bool {
         let p = self.p(id);
@@ -886,6 +890,8 @@ pub struct Jolt {
 /// What there is of it lying about, and hanging in the air.
 #[derive(Clone, Debug, Default)]
 pub struct Sparks {
+    /// who has put out a hand to somebody who has current in them, and has not had time to think better of it
+    pub holds: Vec<(Id, Id)>,
     /// where current has just been put through somebody, by whom, and when (stage seconds). It is a sound one knows again
     pub buzz: Vec<(Vec3, Id, f32)>,
     /// pieces that have not been told yet: which thing, and when they will have stopped
@@ -1341,6 +1347,8 @@ impl Stage {
             let held = q.body.wires.as_ref().is_some_and(|w| w.fit > 0.0);
             if self.time > till || !q.alive() {
                 a.spark.help = None;
+            } else if held && a.react.is_none() && a.bound == Bound::Free && !a.put && a.go == Go::Walk && a.hands > 0 {
+                self.cannot_watch(a, who);
             } else if !held && a.react.is_none() && a.bound == Bound::Free && !a.put {
                 a.spark.help = None;
                 a.react = React::Help { who, t: 0.0 };
@@ -1358,6 +1366,27 @@ impl Stage {
         }
         if turn % 24 == 5 {
             self.misses_it(a);
+        }
+    }
+    /// It has hold of somebody they are fond of, and it goes on and on. Most people stand there with their hands out and do not touch
+    /// them, and they are right. There are those who cannot do that.
+    fn cannot_watch(&mut self, a: &mut Live, who: Id) {
+        if ((self.time * 20.0) as u32).wrapping_add(a.id) % 10 != 0 || a.plan.iter().any(|s| matches!(s, Step::Near { who: w, .. } if *w == who)) {
+            return;
+        }
+        let Some(s) = self.shade(who).copied() else { return };
+        let ph = self.soc.p_mut(a.id).pheno();
+        let t = &ph.temper;
+        let like = self.soc.p(a.id).tie(who).map_or(0.0, |t| t.like.max(t.love));
+        if like + 0.45 * t.empathy + 0.25 * t.bond - 0.35 * t.neuro - 0.30 * t.self_control < 0.52 {
+            return;
+        }
+        a.feel("fear", 0.4);
+        if (s.pos - a.pos).length() < 1.5 {
+            self.sparks.holds.push((a.id, who));
+        } else {
+            a.plan.push_front(Step::Near { who, gap: 0.9, pace: Pace::Run });
+            a.t = 0.0;
         }
     }
     /// That sound. Whoever has had it done to them hears it through two walls, and for a moment there is nothing else.
@@ -1681,6 +1710,11 @@ impl Stage {
         // (a thing like that is heard whether it has touched anybody or not)
         let spits: Vec<Vec3> = self.events.iter().filter_map(|e| match e { Event::Sound { name: "arm.spit" | "arm.touch", at, .. } => Some(*at), _ => None }).collect();
         self.sparks.buzz.extend(spits.into_iter().map(|at| (at, 0, now)));
+        for (by, id) in std::mem::take(&mut self.sparks.holds) {
+            if self.soc.live_wire(id) && self.shade(by).zip(self.shade(id)).is_some_and(|(a, b)| (a.pos - b.pos).length() < 2.0) {
+                self.takes_hold(by, id);
+            }
+        }
         while let Some(i) = self.sparks.falls.iter().position(|f| f.1 <= now) {
             let (id, _) = self.sparks.falls.swap_remove(i);
             self.has_come_down(id);
@@ -1883,6 +1917,27 @@ impl Stage {
     /// How much there is still going on in a piece that lies about, for whoever draws its fingers: 0 it has stopped .. 1.
     pub fn quick(&self, thing: u32) -> f32 {
         self.sparks.quick.iter().find(|q| q.0 == thing).map_or(0.0, |q| ((q.1 - self.time) / 30.0).clamp(0.0, 1.0))
+    }
+
+    /// A hand on somebody who has current in them. Nobody lets go of that by wanting to; but it has another way out now, and is over
+    /// the sooner. They will know that somebody did that, and who. What came of it, for whoever did it to read.
+    pub(super) fn takes_hold(&mut self, by: Id, id: Id) -> String {
+        let name = self.soc.p(id).given.clone();
+        let (Some(s), Some(o)) = (self.shade(id).copied(), self.shade(by).copied()) else { return format!("{name} is too far away.") };
+        let grip = self.soc.p(id).body.wires.as_ref().map_or(0.0, |w| w.grip);
+        if let Some(w) = &mut self.soc.p_mut(id).body.wires {
+            w.fit = (w.fit * 0.45).min(3.0).max(0.4);
+        }
+        let now = self.soc.clock.t;
+        let t = self.soc.p_mut(id).tie_mut(by, now);
+        (t.like, t.trust, t.known) = ((t.like + 0.18).min(1.0), (t.trust + 0.20).min(1.0), (t.known + 0.1).min(1.0));
+        let town = self.soc.p(id).town;
+        self.soc.deed(Deed::Kind, by, id, town, None, String::new());
+        let way = Vec3::new(o.pos.x - s.pos.x, 0.0, o.pos.z - s.pos.z).normalize_or(Vec3::Z);
+        let arm = Arm { how: How::Shock, damage: 3.0 + 5.0 * grip, reach: 1.2, ..Arm::BARE };
+        // (it comes up the arm that was put out)
+        self.wound_at(by, 0, 0.62, 0.92, 0.1, &arm, 1.0, way);
+        format!("You take hold of {name}, and it has hold of you as well. Then it lets go of both of you.")
     }
 
     /// Somebody sees to one of them where it stands, or lies. What was done, for whoever did it to read; or why nothing was.

@@ -114,9 +114,14 @@ impl Society {
     }
     /// Put a sheet somewhere, for so many days.
     pub fn leave(&mut self, why: Why, to: Id, page: Page, spot: Spot, days: f64) -> u32 {
+        let aside = self.p(page.by).made();
+        self.leave_aside(aside, why, to, page, spot, days)
+    }
+    /// The same for one that is by somebody who was made, or about one of them (`aside`).
+    pub(super) fn leave_aside(&mut self, aside: bool, why: Why, to: Id, page: Page, spot: Spot, days: f64) -> u32 {
         // (numbers go round, long after anybody remembers the first. What somebody who was born writes is thrown for with the number it
         // gets: so those who were made have theirs from the upper half, and nobody's next letter reads otherwise for one of them)
-        let id = if self.p(page.by).made() {
+        let id = if aside {
             let n = crate::rng::hash(page.by as u64, &[(self.clock.t / HOUR) as i64]) as u32 % 0x7FF0;
             (0..0x7FF0).map(|k| 0x8000 + (n + k) % 0x7FF0).find(|n| !self.leaves.iter().any(|l| l.id == *n)).unwrap_or(0xFFF0)
         } else {
@@ -264,6 +269,8 @@ impl Society {
             let m = q.memory.iter().filter(|m| m.act.weigh().1 >= 0.3 && m.to != x.who && m.by != x.who).max_by(|a, b| a.vivid(now).total_cmp(&b.vivid(now))).cloned();
             v.push((0.26 + 0.1 * t.bond, Why::Chat, Matter { to: x.who, ..Default::default() }, post(self, x.who), m));
         }
+        // ---- and whatever they have been through with one of those who were made, if they have
+        v.extend(super::petition::reason(self, id));
         let k = (0..v.len()).max_by(|a, b| v[*a].0.total_cmp(&v[*b].0))?;
         Some(v.swap_remove(k))
     }
@@ -277,7 +284,8 @@ impl Society {
         let page = Desk::of(self, id, self.next_leaf as u64 * 7919 + clock.day() as u64).letter(id, why, &m);
         self.next_leaf -= 1;
         let days = match why { Why::Invite => 1.5, Why::Shut => 0.4, Why::Complain | Why::Warn | Why::Feud => 6.0, Why::Missing => 12.0, Why::Farewell => 10.0, _ => 25.0 };
-        let n = self.leave(why, m.to, page, spot, days);
+        let aside = m.tin.is_some() || self.p(id).made();
+        let n = self.leave_aside(aside, why, m.to, page, spot, days);
         if let Some(l) = self.leaves.iter_mut().find(|l| l.id == n) {
             (l.news, l.sum) = (news, m.sum);
         }

@@ -2349,7 +2349,7 @@ impl BloomWorld {
             let a = Aim::Person { id: id as Id, at: self.play.pos, dist: 1.0, h: 0.5, side: 0.0 };
             st.verbs(&a).into_iter().find(|v| v.text() == w).map(|v| st.enact(v, &a))
         });
-        self.play.act = match w.as_str() { "Shove" => Some((Act::Push, 0.4)), "Tend wounds" => Some((Act::Sew, 1.6)), _ => Some((Act::PickUp, 0.5)) };
+        self.play.act = match w.as_str() { "Shove" => Some((Act::Push, 0.4)), "Tend wounds" | "Stop the leaks" => Some((Act::Sew, 1.6)), _ => Some((Act::PickUp, 0.5)) };
         t.flatten().map_or_else(VarDictionary::new, |t| self.then(t))
     }
     #[func]

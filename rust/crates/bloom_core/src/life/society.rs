@@ -114,6 +114,9 @@ pub struct TownState {
     /// in a city that nobody had found: who was the first to come in from outside, and when
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first: Option<(Id, f64)>,
+    /// what whoever has the say has decided about those who were made, if anything (`petition`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ruling: Option<super::petition::Ruling>,
 }
 
 pub struct Society {
@@ -2238,6 +2241,7 @@ impl Society {
             Deed::Stole => format!("{x} was caught stealing from {y} in {place}"),
             Deed::Found => format!("{x} found {}", m.note),
             Deed::Arrested => format!("{} was arrested in {place}", one(m.to, i)),
+            Deed::Fired => format!("{x} let {y} go in {place}, for one of those who were made"),
             Deed::Nightmare if !m.note.is_empty() => format!("{x} dreamt of {}", super::say::with_kind(self, who, &m.note).unwrap_or(m.note.clone())),
             Deed::Built => format!("{} has been finished in {place}", m.note),
             Deed::Exposed => format!("{x} was seen about {place} in {}", if m.note.is_empty() { "a state" } else { &m.note }),

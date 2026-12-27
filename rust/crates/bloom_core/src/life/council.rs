@@ -242,6 +242,8 @@ impl Society {
         let dear: FxHashMap<u16, f32> = st.market.goods.iter().map(|(i, g)| (*i, (g.price / item::def(*i).value.max(0.05) - 1.0).clamp(0.0, 2.0) * 0.5)).collect();
         let wealthy = (st.treasury / 900.0).min(1.0);
         let net = &self.councils[(c as usize).min(9)];
+        // (nought, where there are none of those who were made: `petition`)
+        let tilt = self.leans_to_the_works(ti);
         let mut v = vec![];
         for a in 0..ARCHES.len() as u16 {
             let q = &ARCHES[a as usize];
@@ -324,7 +326,7 @@ impl Society {
                 bent.clamp(0.0, 1.0),
                 st.trials.iter().filter(|r| (clock.t - r.opened) < 40.0 * DAY && t.lots.get(r.lot as usize).is_some_and(|l| l.order.arch == a)).count().min(2) as f32 * if home { 0.12 } else { 0.5 },
             ];
-            let score = net.run(&x);
+            let score = net.run(&x) + if k == ANDROID_FACTORY { tilt } else { 0.0 };
             let why = reason(&x, a, c, (roofless + crowded) as u32, serves(a).iter().copied().max_by(|p, q| { let l = |g: &Goal| st.lack.get(*g as usize).copied().unwrap_or(0.0); l(p).total_cmp(&l(q)) }));
             v.push(Want { arch: a, score, x, why, moved: 0.0 });
         }
@@ -468,6 +470,7 @@ impl Society {
             if t.alarm > 0.3 { facts.push("People are afraid; the bell has been ringing.".into()) }
             facts.extend(t.finds.iter().rev().take(3).map(|f| format!("The explorers have found {}.", f.what)));
             facts.extend(s.on_board(ti as u16).filter(|l| l.why == super::pen::Why::Complain).take(2).map(|l| format!("There is a letter on the board: \"{}\"", l.page.text.lines().nth(2).unwrap_or(&l.page.text).chars().take(160).collect::<String>())));
+            facts.extend(s.what_is_said_of_them(ti));
             facts.extend(s.land.history.lore.bonds_of(q.id).take(2).map(|b| b.text.clone()));
             let ways = wants.iter().take(7).map(|w| Way { key: w.arch as i64, text: format!("{} ({})", arch::some(arch::title(w.arch, c)), w.why), own: w.score }).collect();
             Some(Question { matter: Matter::Build(ti as u16), who: s.head_of(ti), about: format!("What {} builds next", q.name), facts, ways, asked: 0.0, until: 0.0, sent: false })

@@ -390,3 +390,376 @@ pub fn years_of_it(all: &mut [Person], first: usize, clock: &Clock, seed: u64) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::made::tests::{corner, everyone, one};
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::civ::history::NOW;
+    use crate::civ::style::*;
+    use crate::droid::Class;
+    use crate::genome::Temper;
+
+    /// Somebody whom nobody would call anything in particular; and then whatever they are to be.
+    fn of_such_a_mind(s: &mut Society, id: Id, f: impl Fn(&mut Temper)) {
+        s.p_mut(id).pheno();
+        s.p_mut(id).tags.clear();
+        let t = &mut std::sync::Arc::make_mut(s.p_mut(id).pheno.as_mut().expect("a nature")).temper;
+        *t = Temper { open: 0.5, consc: 0.5, extra: 0.5, agree: 0.5, neuro: 0.5, novelty: 0.5, aggro: 0.5, empathy: 0.5, self_control: 0.5, bond: 0.5, chrono: 0.5, learn: 0.5, passion: 0.5 };
+        f(t);
+    }
+    /// A mother, a father and somebody small behind one door, who have never had to do with any of them; of the people of that name.
+    fn family(s: &Society, culture: u8) -> [Id; 3] {
+        let c = s.clock;
+        let new = |i: Id| { let p = s.p(i); p.alive() && p.stand == 0.0 && p.outlook.is_none() };
+        let at = |i: Id| s.p(i).home.map(|h| (h.town, h.lot));
+        s.people.iter().skip(2).filter(|p| !p.made() && p.culture == culture && p.home.is_some() && (4.0..8.0).contains(&p.age(&c)) && p.mother > PLAYER && p.father > PLAYER).find(|p| [p.id, p.mother, p.father].into_iter().all(|i| new(i) && at(i) == at(p.id))).map(|p| [p.mother, p.father, p.id]).expect("a family")
+    }
+    /// So many nights go by in one place, and nothing else happens.
+    fn nights(s: &mut Society, ti: usize, n: usize) {
+        for _ in 0..n {
+            s.clock.t += DAY;
+            for i in s.towns[ti].folk.clone() {
+                s.sleeps_on_it(i);
+            }
+            s.among_them(ti);
+        }
+    }
+    fn grown(s: &Society, ti: usize, n: usize) -> Vec<Id> {
+        let c = s.clock;
+        s.mortals(ti).filter(|i| *i > PLAYER && { let p = s.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock && !p.role.law() && p.stand == 0.0 && p.outlook.is_none() }).take(n).collect()
+    }
+    fn seen(s: &Society, act: Deed, by: Id, to: Id) -> Memory {
+        Memory { when: s.clock.t, act, by, to, place: s.p(if to != 0 { to } else { by }).town, feel: act.weigh().0, sure: 1.0, from: 0, note: String::new() }
+    }
+
+    /// She belongs to the mother. After a winter the father and the child know her as well, and she them; the neighbours do not. And the child is
+    /// not afraid of the next one that it meets, then or twelve years later.
+    #[test]
+    fn the_whole_house_gets_to_know_her() {
+        let mut s = world(5);
+        let [mother, father, child] = family(&s, HEARTH);
+        let ti = s.p(mother).town as usize;
+        let her = one(&mut s, Class::Nandroid);
+        s.give_android(her, mother);
+        let next: Vec<Id> = grown(&s, ti, 60).into_iter().filter(|i| s.p(*i).home.map(|h| h.lot) != s.p(mother).home.map(|h| h.lot)).collect();
+        let was: Vec<(f32, f32)> = [child, next[0]].iter().map(|i| regard(&s, *i, None)).collect();
+        nights(&mut s, ti, 60);
+        let known = |s: &Society, a: Id, b: Id| s.p(a).tie(b).map_or(0.0, |t| t.known);
+        for i in [father, child] {
+            assert!(known(&s, i, her) > 0.4 && known(&s, her, i) > 0.4, "{} and {}", known(&s, i, her), known(&s, her, i));
+            assert_eq!(s.p(i).outlook.as_ref().map(|o| o.with.clone()), Some(vec![her]));
+        }
+        assert!(next.iter().all(|i| s.p(*i).tie(her).is_none() && s.p(*i).outlook.is_none() && s.p(*i).stand == 0.0), "one of the neighbours has had it from somewhere");
+        let now = regard(&s, child, None);
+        eprintln!("a child of the hearth, of all of them: {:?} and after one winter {now:?}", was[0]);
+        assert!(was[0].1 > 0.35 && now.1 < was[0].1 - 0.12);
+        // twelve years on, and the house is a long way off
+        s.p_mut(child).born -= 12.0 * s.clock.year_days() as f64 * DAY;
+        s.p_mut(child).ties.retain(|t| t.who != her);
+        s.p_mut(child).outlook.as_deref_mut().expect("it has one").with.clear();
+        assert!(s.p(child).outlook.as_ref().is_some_and(|o| o.reared == her));
+        for _ in 0..200 {
+            s.sleeps_on_it(child);
+            s.gets_used_to_it(child);
+        }
+        assert!(regard(&s, child, None).1 < was[0].1 - 0.08, "{:?}", regard(&s, child, None));
+    }
+
+    /// The mother has sold her. Nobody tells the others anything: they notice. Whoever was fond of her grieves, and has it against the mother;
+    /// whoever could not stand her sleeps better; and it is once and not every night.
+    #[test]
+    fn she_is_not_there_any_more() {
+        let mut s = world(5);
+        let [mother, father, child] = family(&s, HEARTH);
+        let ti = s.p(mother).town as usize;
+        let her = one(&mut s, Class::Nandroid);
+        s.give_android(her, mother);
+        nights(&mut s, ti, 40);
+        let now = s.clock.t;
+        s.p_mut(child).tie_mut(her, now).like = 0.6;
+        s.p_mut(father).tie_mut(her, now).like = -0.4;
+        for i in [father, child] { s.p_mut(i).mood = Default::default() }
+        let mum = |s: &Society| s.p(child).tie(mother).map_or(0.0, |t| t.like);
+        let was = mum(&s);
+        // (as `owners` has it, when somebody is had off to the counter)
+        let m = Memory { act: Deed::Parted, ..seen(&s, Deed::Parted, mother, her) };
+        s.p_mut(her).remember(m);
+        let other = grown(&s, ti, 200).into_iter().find(|i| s.p(*i).home.is_some_and(|h| h.lot != s.p(mother).home.expect("a home").lot)).expect("somebody else");
+        s.give_android(her, other);
+        nights(&mut s, ti, 1);
+        let q = s.p(child);
+        eprintln!("{}: grief {:.2}, and in the diary: {:?}; {:.2} and then {:.2} for the mother", q.name(), q.mood.grief, q.journal.last().map(|n| &n.text), was, mum(&s));
+        assert!(q.mood.grief > 0.35 && q.journal.last().is_some_and(|n| n.who == [her]) && q.memory.iter().any(|m| m.act == Deed::Parted && m.to == her && m.feel < -0.3));
+        assert!(mum(&s) < was - 0.05);
+        assert!(s.p(father).mood.grief == 0.0 && s.p(father).mood.joy > 0.0);
+        let g = s.p(child).mood.grief;
+        nights(&mut s, ti, 1);
+        assert!(s.p(child).mood.grief <= g && s.p(child).outlook.as_ref().is_some_and(|o| !o.with.contains(&her)));
+        // ---- and one that is taken to pieces is mourned when they are told of it, and not again at midnight
+        let his = one(&mut s, Class::Labor);
+        s.give_android(his, father);
+        nights(&mut s, ti, 40);
+        let now = s.clock.t;
+        s.p_mut(child).tie_mut(his, now).like = 0.6;
+        s.p_mut(child).mood = Default::default();
+        s.scrap_android(his, other);
+        let g = s.p(child).mood.grief;
+        assert!(g > 0.2, "nobody has said a word to the child: {g}");
+        nights(&mut s, ti, 1);
+        assert_eq!(s.p(child).mood.grief, g);
+    }
+
+    /// Two of them have lost the same thing on the same day. One evening beside the nandroid and one is as low as she is; of the loader one has
+    /// noticed nothing, unless one has known it for years. And between people nothing has changed hands but what always did.
+    #[test]
+    fn a_grief_that_fills_a_kitchen() {
+        let mut s = world(5);
+        let [a, b, _] = family(&s, METRO);
+        for i in [a, b] { of_such_a_mind(&mut s, i, |_| {}) }
+        let (her, him) = (one(&mut s, Class::Nandroid), one(&mut s, Class::Labor));
+        let mut evening = |it: Id, known: f32| {
+            let now = s.clock.t;
+            let p = s.p_mut(it);
+            p.mood = crate::mood::Mood { grief: 0.9, fear: 0.8, ..Default::default() };
+            s.p_mut(a).mood = Default::default();
+            let t = s.p_mut(a).tie_mut(it, now);
+            (t.like, t.known) = (0.2, known);
+            s.meet(a, it, 2.0);
+            (s.p(a).mood.sadness, s.p(a).mood.fear)
+        };
+        let (kitchen, yard, years) = (evening(her, 0.0), evening(him, 0.0), evening(him, 0.95));
+        eprintln!("beside her {kitchen:?}, beside a loader {yard:?}, and beside one that one has worked with for years {years:?}");
+        assert!(kitchen.0 > 2.5 * yard.0 && kitchen.0 > 0.03 && years.1 > 2.5 * yard.1 && years.0 > 2.5 * yard.0);
+        assert!(s.gets_through(b, a) == 1.0 && s.gets_through(a, her) == 1.0);
+        // it is nobody to somebody to whom it is a thing, however it looks
+        of_such_a_mind(&mut s, a, |t| t.empathy = 0.05);
+        s.p_mut(a).ties.retain(|t| t.who != her);
+        assert!(s.gets_through(her, a) < 0.35);
+    }
+
+    /// Somebody has struck one of them, and that is told to two people. To one of them it was done to somebody. That somebody has struck a
+    /// neighbour is the same to both of them, and what it always was.
+    #[test]
+    fn it_was_done_to_somebody_or_to_something() {
+        let mut s = world(5);
+        let it = one(&mut s, Class::Basic);
+        let v = grown(&s, s.p(it).town as usize, 5);
+        let (soft, hard, by, neighbour, from) = (v[0], v[1], v[2], v[3], v[4]);
+        of_such_a_mind(&mut s, soft, |t| (t.empathy, t.agree) = (0.9, 0.8));
+        of_such_a_mind(&mut s, hard, |t| (t.empathy, t.agree) = (0.15, 0.3));
+        let mut told = |to: Id| {
+            let m = Memory { sure: 0.84, from, ..seen(&s, Deed::Hit, by, to) };
+            [soft, hard].map(|w| {
+                s.p_mut(w).ties.retain(|t| ![by, to, from].contains(&t.who));
+                s.hear(w, &m, from);
+                (s.p(w).tie(by).expect("they think something of them now").like, s.p(w).memory.iter().find(|x| x.to == to && x.act == Deed::Hit).expect("they have been told").feel, s.p(w).stand, s.p(w).outlook.is_some())
+            })
+        };
+        let ([x, y], [p, q]) = (told(it), told(neighbour));
+        eprintln!("struck an android: {x:?} {y:?}; struck a neighbour: {p:?} {q:?}");
+        assert!(x.0 < 3.0 * y.0 && y.0 < 0.0 && x.1 < y.1 - 0.2 && x.2 > 0.0 && y.2 <= 0.0);
+        let plain = -0.5f32 * 0.84 * 0.3 * 0.16;
+        assert!((p.0 - plain).abs() < 1e-6 && p.0 == q.0 && p.1 == q.1 && p.1 == -0.5, "{} {}", p.0, plain);
+        assert!((p.2, p.3) == (x.2, x.3) && (q.2, q.3) == (y.2, y.3), "that somebody has struck a neighbour has nothing to do with them");
+    }
+
+    /// Up in the hills nobody has one, and a man there is given one all the same. By the spring he does not turn round for it any more. If he has been
+    /// given reason to be afraid of it, he does.
+    #[test]
+    fn one_gets_used_to_it() {
+        let mut s = world(5);
+        let [a, b, _] = family(&s, GRAU);
+        for i in [a, b] { of_such_a_mind(&mut s, i, |_| {}) }
+        let was = regard(&s, a, None).1;
+        assert!(was > 0.5, "{was}");
+        let it = one(&mut s, Class::Basic);
+        s.give_android(it, a);
+        let ti = s.p(a).town as usize;
+        let now = s.clock.t;
+        for i in [a, b] { s.p_mut(i).tie_mut(it, now).known = 0.5 }
+        s.p_mut(b).tie_mut(it, now).fear = 0.9;
+        nights(&mut s, ti, 70);
+        let (x, y) = (regard(&s, a, None).1, regard(&s, b, None).1);
+        eprintln!("{was:.2}; a winter later {x:.2}, and with something to be afraid of {y:.2}");
+        assert!(x < was - 0.08 && y > x + 0.1);
+        assert!(regard(&s, a, Some(it)).1 < x - 0.2, "and this one least of all");
+        assert!(regard(&s, b, Some(it)).1 > regard(&s, a, Some(it)).1 + 0.3);
+    }
+
+    /// One of them has struck somebody. Whoever saw that lies awake, and whoever is told of it does too, a little less. One that has stolen a
+    /// loaf is a thief, and nobody lies awake for a thief; and one that has got somebody out of the canal is no better sleep, but it is some.
+    #[test]
+    fn whoever_saw_that_lies_awake() {
+        let mut s = world(5);
+        let it = one(&mut s, Class::Labor);
+        let v = grown(&s, s.p(it).town as usize, 7);
+        for i in &v { of_such_a_mind(&mut s, *i, |_| {}) }
+        let mut after = |k: usize, act: Deed, sure: f32| {
+            let m = Memory { sure, from: if sure < 1.0 { v[6] } else { 0 }, ..seen(&s, act, it, v[6]) };
+            s.hear(v[k], &m, v[6]);
+            s.p(v[k]).outlook.as_ref().map_or(0.0, |o| o.uneasy)
+        };
+        let (saw, told, thief, saved) = (after(0, Deed::Hit, 1.0), after(1, Deed::Hit, 0.6), after(2, Deed::Stole, 1.0), after(3, Deed::Saved, 1.0));
+        eprintln!("saw it {saw:.3}, was told {told:.3}; a thief {thief:.3}; saved somebody {saved:.3}");
+        assert!(saw > 0.05 && told > 0.03 && told < saw && thief < 0.3 * saw && saved < -0.03);
+        // and it is not all the same to whoever has done it
+        for (heart, up) in [(0.9, true), (0.2, false)] {
+            let w = v[if up { 4 } else { 5 }];
+            of_such_a_mind(&mut s, w, |t| t.empathy = heart);
+            s.deed(Deed::Hit, w, it, s.p(it).town, None, String::new());
+            assert!((s.p(w).stand > 0.01) == up && (s.p(w).stand < -0.01) != up, "{}", s.p(w).stand);
+        }
+    }
+
+    /// The work is gone, and there is one of them that has it. That is not forgotten when the next one says good morning.
+    #[test]
+    fn it_has_the_work_they_had() {
+        let mut s = world(5);
+        let it = one(&mut s, Class::Basic);
+        let v = grown(&s, s.p(it).town as usize, 2);
+        let was = v.iter().map(|i| regard(&s, *i, None)).collect::<Vec<_>>();
+        s.loses_a_post_to(v[0], it);
+        let is = v.iter().map(|i| regard(&s, *i, None)).collect::<Vec<_>>();
+        assert!(is[0].0 < was[0].0 - 0.06 && is[0].1 >= was[0].1 && is[1] == was[1], "{was:?} {is:?}");
+    }
+
+    /// What is said of them at table is what the children think, who have never seen one; and nobody who is grown thinks so because their mother does.
+    #[test]
+    fn what_is_said_at_table() {
+        let mut s = world(5);
+        let [mother, _, child] = family(&s, METRO);
+        let ti = s.p(mother).town as usize;
+        for i in [mother, child] { of_such_a_mind(&mut s, i, |_| {}) }
+        s.p_mut(child).ties.retain(|t| t.kin != Kin::None);
+        s.p_mut(mother).stand = -0.8;
+        s.outlook_of(mother).uneasy = 0.5;
+        let was = regard(&s, child, None);
+        for _ in 0..40 {
+            // (she is as sure of it every evening)
+            s.p_mut(mother).stand = -0.8;
+            s.outlook_of(mother).uneasy = 0.5;
+            nights(&mut s, ti, 1);
+        }
+        let is = regard(&s, child, None);
+        eprintln!("the child: {was:?} and then {is:?}; the mother {:?}", regard(&s, mother, None));
+        assert!(is.0 < was.0 - 0.1 && is.1 > was.1 + 0.1);
+        s.p_mut(child).born -= 14.0 * s.clock.year_days() as f64 * DAY;
+        let at = (s.p(child).stand, s.p(child).outlook.clone());
+        s.at_table(child);
+        assert_eq!((s.p(child).stand, s.p(child).outlook.clone()), at);
+    }
+
+    /// How somebody is with theirs goes by what they make of it, and not only by what they are like: the same man, to one that he is fond of,
+    /// and to one that he cannot stand.
+    #[test]
+    fn how_they_are_with_theirs() {
+        let mut s = world(5);
+        let (dear, sore) = (one(&mut s, Class::Fembot), one(&mut s, Class::Fembot));
+        let who = grown(&s, s.p(dear).town as usize, 1)[0];
+        of_such_a_mind(&mut s, who, |t| t.aggro = 0.66);
+        let now = s.clock.t;
+        for (it, like) in [(dear, 0.6), (sore, -0.8)] {
+            let t = s.p_mut(who).tie_mut(it, now);
+            (t.like, t.known) = (like, 0.6);
+        }
+        assert_eq!((Manner::of(&s, who, Some(dear)), Manner::of(&s, who, Some(sore)), Manner::of(&s, who, None)), (Manner::Kind, Manner::Cruel, Manner::Fair));
+        // and the player's is what it has had from them
+        assert_eq!(Manner::of(&s, PLAYER, Some(dear)), Manner::Fair);
+        let t = s.p_mut(dear).tie_mut(PLAYER, now);
+        (t.like, t.fear) = (-0.5, 0.7);
+        assert_eq!(Manner::of(&s, PLAYER, Some(dear)), Manner::Cruel);
+    }
+
+    /// A new world has all of it behind it. Whoever knows one has got used to it or has not; there are people of thirty who had one about when they
+    /// were small, and live on the other side of the town now; and of whoever has never had to do with one there is nothing written down.
+    #[test]
+    fn a_new_world_has_it_behind_it() {
+        let s = world(5);
+        let c = Clock::new(NOW, 4);
+        let ties = |p: &Person| p.ties.iter().filter(|t| made(&s, t.who)).count();
+        let (mut used, mut reared, mut away) = (0, 0, 0);
+        for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made()) {
+            if ties(p) == 0 {
+                assert!(p.stand == 0.0 && p.outlook.is_none(), "{} has never seen one", p.name());
+            }
+            let Some(o) = &p.outlook else { continue };
+            used += (o.uneasy < -0.05) as usize;
+            if o.reared != 0 {
+                reared += 1;
+                assert!(p.tie(o.reared).is_some_and(|t| t.known > 0.3) && s.p(o.reared).tie(p.id).is_some(), "{} and whoever it was do not know one another", p.name());
+                away += (p.age(&c) > 18.0 && p.home.map(|h| (h.town, h.lot)) != s.p(o.reared).home.map(|h| (h.town, h.lot))) as usize;
+            }
+        }
+        eprintln!("{used} have got used to them; {reared} grew up with one, {away} of them grown and gone");
+        assert!(used > 100 && reared > 20 && away > 3);
+        assert!(everyone(&s).all(|p| p.stand == 0.0 && p.outlook.is_none()), "what one of them makes of the others is not written down here");
+    }
+
+    /// Where there are none, a night is what it was, to the letter: of the people of a place that has never had one every line in the books is the
+    /// same afterwards. And what somebody has of it is still there in the morning, out of a file.
+    #[test]
+    fn nobody_else_is_any_different() {
+        let mut s = world(5);
+        let none = |s: &Society, ti: usize| s.mortals(ti).count() > 40 && s.towns[ti].folk.iter().all(|i| !s.p(*i).made() && s.p(*i).outlook.is_none() && s.p(*i).stand == 0.0 && !s.p(*i).ties.iter().any(|t| made(s, t.who)));
+        let ti = (0..s.towns.len()).find(|t| none(&s, *t)).expect("a place without any");
+        let book = |s: &Society| s.towns[ti].folk.iter().map(|i| serde_json::to_string(s.p(*i)).expect("json")).collect::<Vec<_>>();
+        let dice = s.rng.clone().next_u64();
+        let was = book(&s);
+        for i in s.towns[ti].folk.clone() { s.sleeps_on_it(i) }
+        s.among_them(ti);
+        assert!(book(&s) == was && s.rng.clone().next_u64() == dice);
+        assert!(!was[0].contains("outlook") && !was[0].contains("stand"));
+        // two of them talk about somebody who has struck somebody
+        let v = grown(&s, ti, 4);
+        let m = seen(&s, Deed::Hit, v[2], v[3]);
+        s.hear(v[0], &m, v[2]);
+        s.meet(v[0], v[1], 1.0);
+        assert!(v.iter().all(|i| s.p(*i).outlook.is_none() && s.p(*i).stand == 0.0));
+        // ---- and what there is of it is kept
+        let p = s.people.iter().find(|p| p.outlook.as_ref().is_some_and(|o| o.reared != 0)).expect("somebody who grew up with one");
+        let back: Person = serde_json::from_str(&serde_json::to_string(p).expect("json")).expect("and back");
+        assert!(back.outlook == p.outlook && back.stand == p.stand);
+        let mut o = Outlook { uneasy: 0.1, with: vec![7, 9], reared: 9 };
+        o.rename(|x| if *x == 9 { *x = 1 });
+        assert_eq!(o, Outlook { uneasy: 0.1, with: vec![7, 1], reared: 1 });
+    }
+
+    /// One of them has killed a man outside a shop, and four people saw it. That is all that happens. In a week the town has turned against all of
+    /// them, by the doors that all news goes through: whoever thinks worse of them has been told by somebody. In another town it was somebody
+    /// whom one of them got out of the canal.
+    #[test]
+    fn one_bad_night_goes_round_a_town() {
+        let week = |what: Option<Deed>| {
+            let mut s = corner();
+            let new = one(&mut s, Class::Basic);
+            let t = s.p(new).town as usize;
+            let c = s.clock;
+            let it = s.towns[t].folk.iter().copied().find(|i| s.p(*i).tireless() && !s.p(*i).put() && s.p(*i).droid.as_ref().is_some_and(|d| d.owned())).expect("one of them");
+            let v: Vec<Id> = s.mortals(t).filter(|i| *i > PLAYER && s.p(*i).adult(&c) && s.p(*i).role != Role::Stock && !s.p(*i).role.law()).take(400).collect();
+            let (man, saw) = (v[0], &v[1..5]);
+            match what {
+                Some(Deed::Killed) => s.die_before(man, "a blow to the head", it, saw),
+                Some(d) => {
+                    s.deed(d, it, man, t as u16, None, String::new());
+                    let m = seen(&s, d, it, man);
+                    saw.iter().for_each(|w| s.hear(*w, &m, it));
+                }
+                None => {}
+            }
+            let to = s.clock.t + 7.0 * DAY;
+            s.advance(to);
+            let about = |m: &Memory| m.by == it && m.to == man && Some(m.act) == what;
+            let told: Vec<Id> = v[5..].iter().copied().filter(|i| s.p(*i).alive() && s.p(*i).memory.iter().any(|m| about(m) && m.from != 0)).collect();
+            let all: Vec<Id> = v[5..].iter().copied().filter(|i| s.p(*i).alive()).collect();
+            let mean = |w: &[Id]| w.iter().map(|i| regard(&s, *i, None)).fold((0.0, 0.0), |a, b| (a.0 + b.0 / w.len().max(1) as f32, a.1 + b.1 / w.len().max(1) as f32));
+            (told.len(), all.len(), mean(&told), mean(&all))
+        };
+        let (plain, bad, good) = (week(None), week(Some(Deed::Killed)), week(Some(Deed::Saved)));
+        eprintln!("an ordinary week {plain:?}\nafter the one night {bad:?}\nafter the canal {good:?}");
+        assert!(plain.0 == 0 && bad.0 > 40 && good.0 > 20);
+        assert!(bad.3.0 < plain.3.0 - 0.02 && bad.3.1 > plain.3.1 + 0.02, "the town as a whole");
+        assert!(good.3.0 > plain.3.0 + 0.005);
+    }
+}

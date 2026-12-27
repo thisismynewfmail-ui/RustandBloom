@@ -10,6 +10,7 @@ var lot := Vector2i.ZERO
 var d := {}
 var tab := 0
 var pick := 0  # which head, or whoever is to go onto the belt
+var them := {}  # and all there is to know of whoever that is
 var said := ""
 var bad := false
 var _t := 0.0
@@ -31,11 +32,8 @@ func _look() -> void:
 	var v: Array = d.get("heads" if tab == 1 else "with", [])
 	if tab == 0 or not v.any(func(h): return int(h["id"]) == pick):
 		pick = int(v[0]["id"]) if tab > 0 and not v.is_empty() else 0
-	if pick > 0:
-		var who: Dictionary = world.droid(pick)
-		_sit(pick if who.get("in_sight", false) else 0, who.get("tall", 0.4))
-	else:
-		_sit(0, 0.4)
+	them = world.droid(pick) if pick > 0 else {}
+	_sit(pick if them.get("in_sight", false) else 0, them.get("tall", 0.4))
 
 
 func _process(dt: float) -> void:
@@ -222,6 +220,13 @@ func _one(r: Rect2, h: Dictionary, belt: bool) -> void:
 	var id := int(h["id"])
 	var w := (r.size.x - 8.0) * 0.5
 	var foot := r.end.y - 48.0
+	# ---- how long it can go on being awake there, and how it bears that
+	y = b.end.y + 8.0
+	if int(them.get("id", 0)) == id and y + 87.0 < foot - 44.0:
+		var c: float = them["charge"]
+		_meter(Rect2(r.position.x, y, r.size.x, 29), 0, "energy%d" % clampi(ceili(c * 3.0), 0, 3), "Cell", c, UI.tone(c), "empty" if c <= 0.0 else ("about %s left" % long(them["lasts"]) if them["on"] else "switched off"))
+		_meter(Rect2(r.position.x, y + 29, r.size.x, 29), 1, "part", "Whole", them["health"], UI.tone(them["health"]), them["grade_name"])
+		_meter(Rect2(r.position.x, y + 58, r.size.x, 29), 2, "uneasy" if them["dread"] > 0.3 else "comfort", "Bears it", 1.0 - them["dread"], UI.tone(1.0 - them["dread"]), them["bears"])
 	button("ask", Rect2(r.position.x, foot - 42, w, 36), "Talk", func(): game.open("meet", {"id": id, "talk": true}), {"emblem": "talk", "size": 15, "off": not h["on"]})
 	button("over", Rect2(r.position.x + w + 8.0, foot - 42, w, 36), "Look it over", func(): game.open("droid", {"id": id}), {"emblem": "lens", "size": 15})
 	if belt:

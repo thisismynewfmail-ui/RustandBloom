@@ -772,6 +772,7 @@ impl Society {
                 break;
             }
         }
+        self.hears_them_out(ti);
         self.lets_somebody_go(ti, &mut r);
     }
     /// It does not eat, it does not go home, and it costs nothing by the week. Somebody has done the sum.
@@ -790,6 +791,10 @@ impl Society {
             (f.staff.iter().filter(|i| !self.p(**i).made()).count() > 1).then_some((l, f.owner, tin, who))
         });
         let Some((l, owner, tin, who)) = found else { return };
+        // (whether it comes to that is a matter of who has done the sum, and of what the place has to say about it: `petition`)
+        if !r.chance(self.would_let_go(ti, owner)) {
+            return;
+        }
         let (now, town, place, role) = (self.clock.t, ti as u16, self.house_of(l), self.p(who).role);
         self.drop_errand(who);
         self.leave_post(who);
@@ -2628,6 +2633,8 @@ pub mod tests {
         for n in &fired {
             let q = s.p(n.to);
             assert!(!q.made() && q.memory.iter().any(|m| m.act == Deed::Fired) && q.ties.iter().any(|t| t.like < 0.0 && s.p(t.who).made()), "{} has taken it very well", q.name());
+            // (and it is not only this one that they think the worse of)
+            assert!(q.stand < -0.05, "{}: {}", q.name(), q.stand);
         }
         in_order(&s);
     }

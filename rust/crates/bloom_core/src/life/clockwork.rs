@@ -1013,7 +1013,7 @@ impl<'a> View<'a> {
                 Cog::Of | Cog::Eyed => !to && (d.what != Did || self.warm < -0.12 || self.me.tie(self.b).is_some_and(|t| t.trust > 0.25)),
                 _ => false,
             } && (d.other != self.b || d.what == Replaced || d.other == 0);
-            let l = if !ok { &[] } else if to { cogs::to_it(d, self) } else { cogs::because(d, self) };
+            let l: cogs::Lines = if !ok { &[] } else if to { cogs::to_it(d, self) } else { cogs::because(d, self) };
             (!l.is_empty()).then(|| (d.weight.abs() + 0.06, d, l))
         }).collect();
         if fit.is_empty() {

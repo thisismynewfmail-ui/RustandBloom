@@ -138,7 +138,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     // where androids are made and unmade: what a thing there opens (`bidding::opens`)
     Bench, Choose, Sift,
     /// whoever one has with one, and has the papers for, sees to it (`duty`)
-    Send }
+    Send,
+    /// something to stop a hole with, a length of wire, an oil can: what can be done on the spot for somebody who was made (`spark`)
+    Patch }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -160,6 +162,7 @@ impl Verb {
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
             Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
+            Verb::Patch => "Stop the leaks",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -169,7 +172,7 @@ impl Verb {
             Verb::Eat => (Act::Eat, 1.2),
             Verb::Drink => (Act::Drink, 1.6),
             Verb::Shove | Verb::Push | Verb::Rock => (Act::Push, 0.6),
-            Verb::Tend | Verb::Dose => (Act::Sew, 1.6),
+            Verb::Tend | Verb::Dose | Verb::Patch => (Act::Sew, 1.6),
             Verb::Play | Verb::Work | Verb::Turn | Verb::Use | Verb::Craft | Verb::Cook => (Act::Operate, 1.6),
             Verb::Wash | Verb::Wipe | Verb::Rinse | Verb::Hang => (Act::Scrub, 1.6),
             Verb::Kindle | Verb::Serve | Verb::Throw | Verb::Post | Verb::Right | Verb::Dress | Verb::Weigh | Verb::Bank | Verb::Down | Verb::In | Verb::On => (Act::Place, 0.6),
@@ -449,17 +452,20 @@ impl Stage {
                 if !q.alive() {
                     v.push(Verb::Search);
                 } else if matches!(kin, React::Down { .. }) || !q.body.conscious() {
-                    v.extend([Verb::Tend, Verb::Search, Verb::Bind]);
+                    v.extend([if q.made() { Verb::Patch } else { Verb::Tend }, Verb::Search, Verb::Bind]);
                     if self.has_coat(*id) {
                         v.push(Verb::Coat);
                     }
+                } else if self.soc.live_wire(*id) {
+                    // (there is current in them. One can put out a hand, and that is all; and one had better not)
+                    v.push(Verb::Comfort);
                 } else {
                     v.push(Verb::Talk);
                     if q.role == Role::Stock {
                         v.push(Verb::Free);
                     }
                     if q.body.bleeding() > 0.01 || q.body.pain > 0.1 || self.soc.wants_seeing_to(*id) {
-                        v.push(Verb::Tend);
+                        v.push(if q.made() { Verb::Patch } else { Verb::Tend });
                     }
                     if q.post.is_some_and(|p| folk::sells(self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
                         v.push(Verb::Trade);
@@ -1232,7 +1238,7 @@ impl Stage {
             }
             Verb::Bench => self.mends_for_one(id).map_or(Then::Nothing, |lot| Then::OpenWorks { lot, page: 0 }),
             Verb::Search => Then::OpenBox(Box_::Person(id)),
-            Verb::Tend if self.soc.p(id).made() => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
+            Verb::Patch => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
             Verb::Tend => {
                 let k = self.me().skill(Skill::Medicine);
                 let mut used = 0;
@@ -1270,6 +1276,7 @@ impl Stage {
                 self.soc.p_mut(id).follows = PLAYER;
                 Then::Say(format!("{} is free, and staying close to you.", self.soc.p(id).given))
             }
+            Verb::Comfort if self.soc.live_wire(id) => Then::Say(self.takes_hold(PLAYER, id)),
             Verb::Comfort => {
                 self.mail.push((id, Msg::Felt(Felt { part: Part::UpArmR, by: PLAYER, force: 0.2, t: 0.0, kind: Feel::Pat })));
                 let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
