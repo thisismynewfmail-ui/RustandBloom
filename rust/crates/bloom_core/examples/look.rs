@@ -6,7 +6,7 @@
 //!
 //! `arch` one or several names (underscores for blanks), side by side; `culture` and `tier` may be lists too, and then
 //! every combination stands in the row. `yaw pitch zoom` move the eye, `hour` the sun; `cut=y` takes the roof off at that
-//! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow`; `row=1` builds
+//! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow|sea` (`sea`: water beyond the first six rows); `row=1` builds
 //! them as a street, wall to wall, and `look=3` in the third family their people have; `t` is the moment, for what moves; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
 use bloom_core::civ::{arch::*, canvas::KEEP, plan};
 use bloom_core::world::{block::*, props, tex};
@@ -260,6 +260,9 @@ fn main() {
         for x in 0..n[0] {
             for y in 0..=G { w.put(x, y, z, if y < G { DIRT } else if z < EDGE + 5 && z > EDGE - 1 { if row || top != GRASS { PAVER } else { PATH } } else { top }) }
         }
+    }
+    if opt("ground").as_deref() == Some("sea") {
+        for z in EDGE + 12..n[2] { for x in 0..n[0] { for y in 0..=G { w.put(x, y, z, if y == G { AIR } else if y == 0 { SAND } else { WATER }) } } }
     }
     let mut x0 = EDGE;
     let (mut tallest, mut blocks) = (0, 0);

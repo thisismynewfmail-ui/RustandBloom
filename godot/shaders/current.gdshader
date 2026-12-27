@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, blend_add, shadows_disabled, depth_draw_nev
 // colour: its own, and how strongly it shines. Custom: how long it is, metres, which one, how much of its time is over, and what: 0 a piece
 // of current, 1 a dash on its way, 2 a beam, 3 a beam with something running along it. 64 more: it belongs to one's own hands
 uniform float clock = 0.0;
+#include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 own; // length, which, what, strength
 varying flat float gone;
@@ -29,6 +30,7 @@ void vertex() {
 	VERTEX.y *= mix(1.0, w % 64 == 1 ? 3.4 : 7.0, sheet);
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	if (w >= 64) POSITION.z = mix(POSITION.z, POSITION.w, 0.92);
+	if (cut_off(MODEL_MATRIX[3].xyz, false)) POSITION = vec4(2.0, 2.0, 2.0, 1.0); // (above the cut, with the roofs off)
 }
 
 void fragment() {

@@ -16,8 +16,10 @@ global uniform vec3 sky_ambient;
 global uniform vec3 sky_horizon;
 global uniform vec3 sky_zenith;
 global uniform vec4 weather;
+#include "res://shaders/lid.gdshaderinc"
 
 varying vec3 world_n;
+varying flat float upstairs;
 varying vec3 wpos;
 varying float far_out; // 0 at the fist .. 1 where it ends
 varying float polish;  // of this face, 0 wood .. 1 bright metal
@@ -33,6 +35,9 @@ float grain(vec2 p, float k) {
 }
 
 void vertex() {
+	// with the roofs off nobody is shown who is above the cut (`person.gdshader`), and what they have in their hands is not
+	// left in the air: a hand's height above their feet, more or less
+	upstairs = float(cut_off(MODEL_MATRIX[3].xyz - vec3(0.0, 0.85, 0.0), false));
 	far_out = COLOR.r;
 	polish = COLOR.g;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -45,7 +50,7 @@ void vertex() {
 void fragment() {
 	// (holes and light from the picture at its full size: in a smaller one alpha is an average, and means nothing)
 	float mark = textureLod(atlas, UV, 0.0).a;
-	if (mark < 0.25) discard;
+	if (mark < 0.25 || upstairs > 0.5) discard;
 	vec3 paint = texture(atlas, UV).rgb;
 	float on = clamp((0.99608 - mark) / 0.49412, 0.0, 1.0);
 	vec2 px = floor(UV * vec2(textureSize(atlas, 0)));

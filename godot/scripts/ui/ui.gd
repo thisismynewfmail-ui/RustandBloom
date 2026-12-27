@@ -1,11 +1,12 @@
 class_name UI
 extends RefCounted
 ## Gunmetal, black glass and green light: the palette and the brushes everything is painted with.
-## The metal is worked out in Rust (`world/plate.rs`), and so are the pictograms
-## (`world/glyph.rs`); here they are cut to size, laid down and lit.
+## The metal is worked out in Rust (`world/plate.rs`), and so are the pictograms: flat ones that
+## take any colour (`world/glyph.rs`) and painted ones (`world/emblem.rs`). Here they are cut to
+## size, laid down and lit.
 
 # light on a screen: what matters, what is read, what is said quietly, what is hardly there
-const GLOW := Color("04fac0")
+const GLOW := Color("1ee8b4")
 const TEXT := Color("6fe9c2")
 const DIM := Color("35a485")
 const FAINT := Color("1a5c4b")
@@ -24,6 +25,7 @@ const ROW_LOW := Color("12131c")
 # signals: look here, trouble, chosen, fondness
 const AMBER := Color("ffa42e")
 const EMBER := Color("7c4310")
+const COIN := Color("e8a33c")  # sums of money
 const RED := Color("ff3a5e")
 const WINE := Color("4a0416")
 const ICE := Color("9adcf2")
@@ -34,30 +36,35 @@ const WIRE := Color("3aa8ff")
 
 ## How thick a window's frame is: left, above, right beside the title, below, right under it.
 ## (`FRAME` in `plate.rs`)
-const FRAME := [20.0, 16.0, 44.0, 14.0, 20.0]
-const GAP := 3.0  # between two slots
+const FRAME := [13.0, 14.0, 54.0, 11.0, 11.0]
+const GAP := 2.0  # between two slots
+## Where a window's title begins, and how much room its sign takes above it. (`plate.rs`)
+const TITLE := 52.0
+const SIGN := 34.0
 
 static var k := 1.0  # pixels to the unit
 
 static var _fonts := {}
 static var _glyphs := {}
+static var _emblems := {}
+static var _halos := {}
 static var _plates := {}
 static var _frames := {}
 static var _shadows := {}
 static var _scan: Texture2D
 static var _wide := {}
 static var _aura: Texture2D
-static var _cards := {}
 
 
 ## To be called before anything is drawn: what is drawn next will be looked at in this many
 ## pixels.
 static func tune(c: CanvasItem) -> void:
 	var s: float = clampf(c.get_viewport().get_final_transform().get_scale().x, 0.5, 4.0)
-	if absf(s - k) > 0.001 or _plates.size() > 900 or _glyphs.size() > 1200:
+	if absf(s - k) > 0.001 or _plates.size() > 900 or _glyphs.size() > 1200 or _emblems.size() > 900:
 		k = s
 		_plates.clear()
 		_glyphs.clear()
+		_emblems.clear()
 		_frames.clear()
 
 
@@ -70,15 +77,19 @@ static func snap(r: Rect2) -> Rect2:
 # ------------------------------------------------------------- letters
 
 ## `text` to read, `bold` for what stands out in it, `label` for names of things, keys and
-## numbers, `head` for titles, `mono` for what a machine says.
+## small numbers, `head` for large numbers and headings, `wide` for the largest, `title` for the
+## names of windows, `mono` for what a machine says.
 static func font(kind := "text") -> Font:
 	if not _fonts.has(kind):
 		var q: Array = {
-			"text": ["BarlowSemiCondensed-Medium", 0, 0.0], "bold": ["BarlowSemiCondensed-SemiBold", 0, 0.0], "label": ["Signal", 0, 0.35], "head": ["Michroma", 0, 1.35], "mono": ["Terminal", 0, 0.0],
+			"text": ["Text-Medium", 0, 0.0], "bold": ["Text-SemiBold", 0, 0.0], "label": ["Signal", 0, 0.35], "head": ["Michroma", 0, 0.0], "wide": ["Michroma", 0, 0.7], "title": ["Michroma", -1, 0.15], "mono": ["Terminal", 0, 0.0],
 		}[kind]
 		var f := FontVariation.new()
 		f.base_font = load("res://assets/fonts/%s.ttf" % q[0])
 		f.spacing_glyph = q[1]
+		if kind == "title":
+			# (letters that stand so close would close up over a single space)
+			f.spacing_space = 5
 		f.variation_embolden = q[2]
 		_fonts[kind] = f
 	return _fonts[kind]
@@ -117,8 +128,8 @@ static func text(c: CanvasItem, p: Vector2, s: String, px := 16, col := TEXT, ki
 static func lit(c: CanvasItem, p: Vector2, s: String, px := 18, col := GLOW, kind := "label", align := 0, wide := -1.0) -> void:
 	s = fit(s, px, kind, wide)
 	var q := _from(p, s, px, kind, align)
-	c.draw_string_outline(font(kind), q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 8, Color(col, col.a * 0.10))
-	c.draw_string_outline(font(kind), q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color(col, col.a * 0.14))
+	c.draw_string_outline(font(kind), q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 7, Color(col, col.a * 0.07))
+	c.draw_string_outline(font(kind), q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 3, Color(col, col.a * 0.10))
 	c.draw_string(font(kind), q, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
 
 
@@ -141,7 +152,7 @@ static func emboss(c: CanvasItem, p: Vector2, s: String, px := 15, align := 0, w
 ## The same, reading upwards from `p`.
 static func upright(c: CanvasItem, p: Vector2, s: String, px := 15) -> void:
 	c.draw_set_transform(p, -PI * 0.5)
-	emboss(c, Vector2.ZERO, s, px)
+	emboss(c, Vector2.ZERO, s, px, 0, -1.0, SILVER, "title")
 	c.draw_set_transform(Vector2.ZERO)
 
 
@@ -196,7 +207,61 @@ static func stamp(c: CanvasItem, p: Vector2, n: String, px: float, tint := Color
 	_glyph_at(c, p, n, px * 1.2, 1, tint)
 
 
+## Painted, in its own colours. `tone` is for what comes in any colour: what is in a test tube.
+static func emblem(c: CanvasItem, p: Vector2, n: String, px: float, a := 1.0, tone := GLOW) -> void:
+	var q := clampi(roundi(px * k), 8, 512)
+	var key := "%s %d %s" % [n, q, tone.to_html(false)]
+	if not _emblems.has(key):
+		_emblems[key] = BloomArt.emblem(n, q, tone)
+	var s := q / k
+	c.draw_texture_rect(_emblems[key], Rect2(((p - Vector2(s, s) * 0.5) * k).round() / k, Vector2(s, s)), false, Color(1, 1, 1, a))
+
+
 # ------------------------------------------------------------- metal and glass
+
+## A rectangle that goes from one colour above to another below; or, `across`, from left to right.
+static func ramp(c: CanvasItem, r: Rect2, a: Color, b: Color, across := false) -> void:
+	r = snap(r)
+	c.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([a, b, b, a] if across else [a, a, b, b]))
+
+
+## The light round something that shines, `far` across.
+static func halo(c: CanvasItem, r: Rect2, col: Color, far := 6) -> void:
+	var key := "%s %d" % [col.to_html(), far]
+	if not _halos.has(key):
+		if _halos.size() > 160:
+			_halos.clear()
+		var b := StyleBoxFlat.new()
+		b.bg_color = Color(col, 0.0)
+		b.draw_center = false
+		b.shadow_color = col
+		b.shadow_size = far
+		_halos[key] = b
+	c.draw_style_box(_halos[key], r)
+
+
+## The light in a lamp: how far out, how broad it still is there, and its colour.
+const FLARE := [
+	[0.0, 0.62, Color("fffcca")], [0.19, 0.58, Color("ffe9ac")], [0.34, 0.52, Color("ffd589")], [0.50, 0.44, Color("e3a858")], [0.66, 0.34, Color("b5762f")], [0.80, 0.24, Color("8c4f19")], [0.92, 0.14, Color("6b3f1a80")], [1.0, 0.06, Color("4a352600")],
+]
+
+## The lamp in a hump or on a page that is open, and what it sheds on the metal round it.
+static func flare(c: CanvasItem, r: Rect2, bright := 1.0) -> void:
+	aura(c, r.grow_individual(4.0, r.size.y * 0.8, 4.0, r.size.y * 1.1), Color(1.0, 0.62, 0.20, 0.55 * bright))
+	# a thread of light, broad in the middle and running out at both ends
+	var m := r.get_center()
+	for i in FLARE.size() - 1:
+		var a: Array = FLARE[i]
+		var b: Array = FLARE[i + 1]
+		for side: float in [-1.0, 1.0]:
+			var x0: float = m.x + side * a[0] * r.size.x * 0.5
+			var x1: float = m.x + side * b[0] * r.size.x * 0.5
+			var h0: float = r.size.y * 0.5 * a[1]
+			var h1: float = r.size.y * 0.5 * b[1]
+			var from := Color(a[2], bright)
+			var to := Color(b[2], bright)
+			c.draw_polygon([Vector2(x0, m.y - h0), Vector2(x1, m.y - h1), Vector2(x1, m.y + h1), Vector2(x0, m.y + h0)], [from, to, to, from])
+
 
 ## A plate by its name in `plate.rs`. `cast`: the size it is made at, when it is shown larger or
 ## smaller than that for a moment.
@@ -219,7 +284,9 @@ static func shadow(c: CanvasItem, r: Rect2, far := 12, a := 0.55) -> void:
 	var key := "%d %.2f" % [far, a]
 	if not _shadows.has(key):
 		var b := StyleBoxFlat.new()
-		b.bg_color = Color(0, 0, 0, a)
+		# (only the shadow: what throws it is drawn over it, and has corners of its own)
+		b.bg_color = Color(0, 0, 0, 0)
+		b.set_corner_radius_all(10)
 		b.shadow_color = Color(0, 0, 0, a)
 		b.shadow_size = far
 		b.shadow_offset = Vector2(far * 0.12, far * 0.36)
@@ -230,7 +297,7 @@ static func shadow(c: CanvasItem, r: Rect2, far := 12, a := 0.55) -> void:
 ## The black glass of a screen.
 static func glass(c: CanvasItem, r: Rect2, tone := BLACK) -> void:
 	c.draw_rect(r, tone)
-	scan(c, r)
+	scan(c, r, 0.35)
 
 
 ## The lines a picture tube draws in.
@@ -302,32 +369,41 @@ static func inset(c: CanvasItem, r: Rect2, edge := Color("4a4d58")) -> void:
 	c.draw_rect(r, BLACK)
 
 
-## The frame of a window over its black glass. Its title reads upwards on the right; the key that
-## closes it goes above that. Returns the glass one may draw on.
-static func window(c: CanvasItem, r: Rect2, title: String, icon_name := "", lamp := "lamp", bright := 1.0) -> Rect2:
+## The frame of a window over its black glass. Its title reads upwards on the right, under its sign
+## (a painted one, if there is one by that name); the key that closes it goes above that. Returns
+## the glass one may draw on.
+static func window(c: CanvasItem, r: Rect2, title: String, icon_name := "", lamp := "lamp", bright := 1.0, below := 0.0) -> Rect2:
 	r = snap(r)
-	title = title.to_upper()
+	title = cut(title)
 	var px := 15
-	var reach := minf(width(title, px, "head") + (84.0 if icon_name != "" else 70.0) + 14.0, r.size.y - 60.0)
+	var head := TITLE + (SIGN if icon_name != "" else 0.0)
+	var reach := minf(width(title, px, "title") + head + 18.0, r.size.y - maxf(below, 60.0))
 	shadow(c, r, 22)
 	glass(c, Rect2(r.position + Vector2(FRAME[0] - 2.0, FRAME[1] - 2.0), r.size - Vector2(FRAME[0] + FRAME[4] - 4.0, FRAME[1] + FRAME[3] - 4.0)))
-	var key := "%d %d %d" % [roundi(r.size.x * k), roundi(r.size.y * k), roundi(reach)]
+	var key := "%d %d %d %s" % [roundi(r.size.x * k), roundi(r.size.y * k), roundi(reach), icon_name != ""]
 	if not _frames.has(key):
-		_frames[key] = BloomArt.frame(r.size.x, r.size.y, reach, k)
+		_frames[key] = BloomArt.frame(r.size.x, r.size.y, reach, k, icon_name != "")
 	var f: Array = _frames[key]
 	for i in 4:
 		c.draw_texture_rect(f[i][1], Rect2(r.position + f[i][0].position, f[i][0].size), false)
-	var x := r.end.x - FRAME[2] + 6.0 + 12.2
-	var foot := r.position.y + reach - 13.0
+	var x := r.end.x - FRAME[2] + 25.0
 	if icon_name != "":
-		stamp(c, Vector2(x, foot - 7.0), icon_name, 17.0)
-		foot -= 23.0
-	upright(c, Vector2(x + px * 0.36, foot), fit(title, px, "head", foot - r.position.y - 60.0), px)
+		badge(c, Vector2(x, r.position.y + TITLE + SIGN * 0.5 - 2.0), icon_name, 24.0)
+	upright(c, Vector2(x + px * 0.38, r.position.y + reach - 9.0), fit(title, px, "title", reach - head - 10.0), px)
 	if f[4] != null:
-		var q := Rect2(r.end.x - 5.6, r.position.y + f[4].x, 4.0, f[4].y - f[4].x)
+		var q := Rect2(r.end.x - FRAME[4] * 0.62 - 1.7, r.position.y + f[4].x, 3.4, f[4].y - f[4].x)
+		var tone: Color = {"lamp": Color("ff9a2a"), "lamp_red": RED, "lamp_green": GLOW, "lamp_ice": ICE}.get(lamp, AMBER)
+		aura(c, q.grow_individual(9, 0, 7, 0), Color(tone, 0.75 * bright))
 		plate(c, lamp, q, 0.0, Color(bright, bright, bright))
-		c.draw_rect(q.grow_individual(7, 0, 0, 0), Color(1.0, 0.6, 0.15, 0.05 * bright) if lamp == "lamp" else Color(1, 1, 1, 0.03))
 	return inside(r)
+
+
+## A sign on metal: painted, if there is a painted one by that name, and milled if there is not.
+static func badge(c: CanvasItem, p: Vector2, n: String, px: float, a := 1.0) -> void:
+	if BloomArt.has_emblem(n):
+		emblem(c, p, n, px, a)
+	else:
+		stamp(c, p, n, px * 0.85, Color(1, 1, 1, a))
 
 
 ## Where one may draw in a window of this size, with a finger's width to spare.
@@ -339,10 +415,17 @@ static func inside(r: Rect2) -> Rect2:
 static func popup(c: CanvasItem, r: Rect2, title := "") -> Rect2:
 	r = snap(r)
 	shadow(c, r.grow_individual(0, -12, 0, 0), 12)
-	plate(c, "help", r, width(title, 14, "head") + 26.0 if title != "" else 40.0)
+	plate(c, "help", r, width(title.to_upper(), 14, "head") + 32.0 if title != "" else 40.0)
 	if title != "":
 		emboss(c, r.position + Vector2(13, 17), title.to_upper(), 14)
 	return Rect2(r.position + Vector2(11, 26), r.size - Vector2(22, 37))
+
+
+## The key that puts a window away.
+static func shut(c: CanvasItem, r: Rect2, hot := false, down := false) -> void:
+	var q := Rect2(r.position + Vector2(0, 1.0 if down else 0.0), r.size)
+	plate(c, "lkey_hot" if hot else "lkey", q)
+	emblem(c, q.get_center(), "shut", minf(r.size.x, r.size.y) * 0.74)
 
 
 ## Lines of a list: every second one is darker.
@@ -404,9 +487,22 @@ static func column(c: CanvasItem, r: Rect2, v: float, col: Color) -> void:
 		c.draw_rect(Rect2(q.position, Vector2(q.size.x, 1.5)), col.lightened(0.7))
 
 
-## Part of a ring.
-static func arc(c: CanvasItem, p: Vector2, r: float, from: float, to: float, w: float, col: Color) -> void:
-	c.draw_arc(p, r, from, to, maxi(6, int(absf(to - from) * r / 5.0)), col, w, true)
+## A key of green glass with a painted picture on it, for the tools of whoever sees everything.
+## `state`: 0 as it is, 1 under the finger, 2 chosen, 3 dead.
+static func pane_key(c: CanvasItem, r: Rect2, name: String, state := 0, px := 0.0, light := Color.TRANSPARENT) -> void:
+	r = snap(r)
+	c.draw_rect(r.grow(1.0), Color("04110d"))
+	if state == 2:
+		ramp(c, r, Color("16c795"), Color("0a7d5e"))
+		frame(c, r, Color("9ff5dc"), 1.5)
+	else:
+		ramp(c, r, Color("005a45") if state == 1 else Color("004535"), Color("003f31") if state == 1 else Color("002c22"))
+		frame(c, r, Color("8fd8f2") if state == 1 else Color("0c7a5c"), 1.0)
+	var s := px if px > 0.0 else minf(r.size.x, r.size.y) * 0.62
+	if light.a > 0.0:
+		icon(c, r.get_center(), name, s, light)
+	else:
+		badge(c, r.get_center(), name, s, 0.35 if state == 3 else 1.0)
 
 
 ## A square key of metal with a pictogram on it. `state`: 0 as it is, 1 under the finger, 2 on,
@@ -422,14 +518,117 @@ static func key(c: CanvasItem, r: Rect2, name: String, state := 0, light := GLOW
 
 ## A place for one thing: black, in a thin frame of metal. Side by side they make a rack.
 static func slot(c: CanvasItem, r: Rect2, on := false, hot := false) -> void:
-	c.draw_rect(r.grow(GAP * 0.5), Color("6d707e"))
-	hair(c, Rect2(r.position - Vector2(GAP, GAP) * 0.5, Vector2(r.size.x + GAP, 0.8)), Color("a9acb8"))
+	c.draw_rect(r.grow(GAP * 0.5), Color("666976"))
+	hair(c, Rect2(r.position - Vector2(GAP, GAP) * 0.5, Vector2(r.size.x + GAP, 0.8)), Color("8f929f"))
 	c.draw_rect(r, CARD_LOW if hot else BLACK)
 	if hot and not on:
 		frame(c, r, Color(ICE, 0.8), 1.0)
 	if on:
-		c.draw_rect(r, Color(CARD, 0.55))
-		brackets(c, r.grow(-2.0), GLOW, 9.0, 2.0)
+		ramp(c, r, Color("1b8376"), Color("0b5a50"))
+		frame(c, r, Color("8fd8f2"), 1.5)
+
+
+## A piece of metal things are let into, with its name in the upper left. Returns what is left of
+## it under the name.
+static func panel(c: CanvasItem, r: Rect2, title := "", px := 13) -> Rect2:
+	r = snap(r)
+	plate(c, "panel", r)
+	if title == "":
+		return r.grow(-6.0)
+	emboss(c, r.position + Vector2(12.0, 18.0), cut(title), px, 0, r.size.x - 20.0, SILVER, "title")
+	return Rect2(r.position + Vector2(6.0, 26.0), r.size - Vector2(12.0, 32.0))
+
+
+# ------------------------------------------------------------- racks, gauges and lines
+
+## A picture by its name: painted if anybody has painted it, and otherwise flat, in `tone`.
+static func sign_at(c: CanvasItem, p: Vector2, n: String, px: float, tone := GLOW, a := 1.0) -> void:
+	if BloomArt.has_emblem(n):
+		emblem(c, p, n, px, a)
+	else:
+		icon(c, p, n, px * 0.94, Color(tone, tone.a * a))
+
+
+## The name of a thing as it stands on a label: "Loaf of Bread".
+static func titled(s: String) -> String:
+	var v := s.replace("_", " ").split(" ")
+	for i in v.size():
+		if i == 0 or not v[i] in ["of", "the", "a", "an", "in", "on", "with", "and", "for", "to", "or", "from", "at"]:
+			v[i] = Screen.sentence(v[i])
+	return " ".join(v)
+
+
+## A name as it is cut into metal: in capitals, and with an apostrophe that is still there when the
+## letters stand so close.
+static func cut(s: String) -> String:
+	return s.replace("'", "’").to_upper()
+
+
+## The head of a rack: its name in the metal, a few words on a strip of glass, and the money.
+static func rack(c: CanvasItem, r: Rect2, title: String, words: String, sum: String) -> void:
+	panel(c, r)
+	var m := width(sum, 14, "label")
+	var name := fit(cut(title), 13, "title", r.size.x - m - 150.0)
+	emboss(c, r.position + Vector2(12.0, 18.0), name, 13, 0, -1.0, SILVER, "title")
+	text(c, Vector2(r.end.x - 9.0, r.position.y + 18.0), sum, 14, COIN, "label", 2)
+	var x := r.position.x + 24.0 + width(name, 13, "title")
+	var s := snap(Rect2(x, r.position.y + 4.0, r.end.x - 21.0 - m - x, 18.0))
+	ramp(c, s, Color("00503c"), Color("003d2e"))
+	hair(c, Rect2(s.position, Vector2(s.size.x, 1)), Color("001c15"))
+	c.draw_polyline([s.position + Vector2(8, 5), s.position + Vector2(12, 9), s.position + Vector2(8, 13)], DIM, 1.6, true)
+	text(c, s.position + Vector2(19, 13.6), words, 13, Color("2fae88"), "label", 0, s.size.x - 24.0)
+
+
+## How many places are taken, and what it all weighs.
+static func load_of(v: Array) -> String:
+	var n := 0
+	var kg := 0.0
+	for s in v:
+		if s is Dictionary:
+			n += 1
+			kg += s["weight"]
+	return "%d of %d, %.1f kg" % [n, v.size(), kg]
+
+
+## What somebody said or did, in the middle of a line that is `mid` down: in one row if there is room
+## for it, and in no more than two, `step` apart, if there is not.
+static func saying(c: CanvasItem, x: float, mid: float, s: String, px: int, step: float, wide: float, col: Color) -> void:
+	var v := flow(s, px, wide)
+	if v.size() == 1:
+		text(c, Vector2(x, mid + px * 0.36), s, px, col)
+		return
+	text(c, Vector2(x, mid + px * 0.36 - step * 0.5), v[0], px, col)
+	text(c, Vector2(x, mid + px * 0.36 + step * 0.5), " ".join(v.slice(1)), px, col, "text", 0, wide)
+
+
+## A gauge that can go below nothing: two of the usual ones back to back, green to the right of the
+## middle and red to the left of it.
+static func either(c: CanvasItem, r: Rect2, v: float) -> void:
+	r = snap(r)
+	var half := Vector2(r.size.x * 0.5, r.size.y)
+	bar(c, Rect2(r.position + Vector2(half.x, 0), half), v, "green")
+	c.draw_set_transform(Vector2(r.position.x + half.x, 0), 0.0, Vector2(-1, 1))
+	bar(c, Rect2(Vector2(0, r.position.y), half), -v, "red")
+	c.draw_set_transform(Vector2.ZERO)
+	hair(c, Rect2(r.get_center().x - 0.6, r.position.y - 1.0, 1.2, r.size.y + 2.0), SILVER)
+
+
+## A thread of light, for how much there is of something. `mid`: it can be less than nothing, and
+## begins in the middle.
+static func thread(c: CanvasItem, r: Rect2, v: float, tone: Color, dark := Color("00251c"), mid := false) -> void:
+	r = snap(r)
+	c.draw_rect(r, dark)
+	var q := Rect2(r.position, Vector2(r.size.x * clampf(v, 0.0, 1.0), r.size.y))
+	if mid:
+		var m := r.get_center().x
+		var w := clampf(v, -1.0, 1.0) * r.size.x * 0.5
+		q = Rect2(minf(m, m + w), r.position.y, absf(w), r.size.y)
+	q = snap(q)
+	if q.size.x > 0.5:
+		halo(c, q, Color(tone, 0.16), 4)
+		ramp(c, q, tone.lightened(0.30), tone.darkened(0.08))
+	if mid:
+		hair(c, Rect2(r.get_center().x - 0.6, r.position.y - 1.5, 1.2, r.size.y + 3.0), SILVER)
 
 
 ## A place that is not to be had.
@@ -451,33 +650,38 @@ static func aura(c: CanvasItem, r: Rect2, tone := Color("1f7a68")) -> void:
 	c.draw_texture_rect(_aura, r, false, Color(tone, 0.62))
 
 
-## What is in a slot: its picture, how many, and what state it is in. A weapon stands in the light of how good it is.
+## How much wear is left in a thing, 1 fine to 5 ruined: a short bar for each grade. Of something
+## with nothing wrong with it there is nothing to say.
+static func wear(c: CanvasItem, r: Rect2, q: int) -> void:
+	if q <= 1:
+		return
+	var n := 5 - clampi(q - 1, 0, 4)
+	var h := clampf(r.size.y * 0.088, 3.0, 6.0)
+	for i in 5:
+		c.draw_rect(snap(Rect2(r.end.x - 5.0, r.end.y - 4.0 - (i + 1) * h, 2.6, h - 1.2)), GRADES[5 - n] if i < n else Color(1, 1, 1, 0.13))
+
+
+## The picture of a thing, for so many units across: of a weapon, that very one (nothing, while it is being drawn).
+static func pic(s: Dictionary, world: Object, px: float) -> Texture2D:
+	return ArmsCard.icon(s, world, px) if s.has("tone") else world.icon(s["id"], s.get("look", 0))
+
+
+## What is in a slot: its picture, how many, and what state it is in.
 static func stack(c: CanvasItem, r: Rect2, s: Variant, world: Object, dim := false) -> void:
 	if not s is Dictionary:
 		return
 	var q := minf(r.size.x, r.size.y) * 0.86
-	var t: Texture2D
+	var t := pic(s, world, q)
 	if s.has("tone"):
-		t = world.arm_icon(s["look"], roundi(q * k))
-		aura(c, r, s["tone"].darkened(0.42))
-		c.draw_rect(Rect2(r.position.x, r.end.y - 2.0, r.size.x, 2.0), Color(s["tone"], 0.35 if dim else 0.9))
-		if t == null:
-			# (it is being drawn: until then, what sort of thing it is)
-			icon(c, r.get_center(), s["sign"], q * 0.56, Color(s["tone"], 0.30))
-	else:
-		t = world.icon(s["id"], s.get("look", 0))
-		if t:
-			aura(c, r)
+		ArmsCard.glow(c, r, s, t == null, dim)
+	elif t:
+		aura(c, r)
 	if t:
 		c.draw_texture_rect(t, Rect2(r.get_center() - Vector2(q, q) * 0.5, Vector2(q, q)), false, Color(1, 1, 1, 0.35 if dim else 1.0))
 	if s["max"] == 1:
-		# how much wear there is left in it
-		var n := 5 - clampi(s["q"] - 1, 0, 4)
-		var h := minf(r.size.y * 0.09, 6.0)
-		for i in 5:
-			c.draw_rect(Rect2(r.end.x - 5.0, r.end.y - 4.0 - (i + 1) * h, 2.6, h - 1.2), GRADES[5 - n] if i < n else Color(1, 1, 1, 0.13))
+		wear(c, r, s["q"])
 	elif s["n"] > 1:
-		over(c, Vector2(r.end.x - 4, r.end.y - 4), str(s["n"]), clampi(int(r.size.y * 0.29), 11, 17), GLOW, "label", 2)
+		over(c, Vector2(r.end.x - 4, r.end.y - 5), str(s["n"]), clampi(int(r.size.y * 0.27), 11, 16), Color("f4fffb"), "label", 2)
 	if s.get("stolen", false):
 		icon(c, r.position + Vector2(9, 10), "hand", 13, RED)
 
@@ -566,171 +770,3 @@ static func curve(a: Vector2, u: Vector2, b: Vector2, v: Vector2, n := 26) -> Pa
 	for i in n + 1:
 		out.append(a.bezier_interpolate(a + u, b + v, b, i / float(n)))
 	return out
-
-
-# ------------------------------------------------------------- weapons
-
-const LEAF := 356.0  # how wide a weapon's card is
-
-
-## What there is to say of a weapon (`arm_card` in `bloom_godot/src/cards.rs`): asked for once, and again every so often, for
-## what one makes of it may change while one looks. Nothing, for whatever did not come off a gunsmith's bench.
-static func arm(s: Variant, world: Object) -> Dictionary:
-	if not s is Dictionary or not s.has("tone"):
-		return {}
-	var at: int = s["look"]
-	var had: Array = _cards.get(at, [])
-	var now := Time.get_ticks_msec()
-	if had.is_empty() or now - had[1] > 1500:
-		var d: Dictionary = world.arm_card(at)
-		if d.is_empty():
-			return {} if had.is_empty() else had[0]
-		if not d.has("mind") and not had.is_empty():
-			# (nobody had a moment to say)
-			for w in ["mind", "know", "feed"]:
-				if had[0].has(w):
-					d[w] = had[0][w]
-		if _cards.size() > 300:
-			_cards.clear()
-		_cards[at] = [d, now]
-	return _cards[at][0]
-
-
-## With a capital where a name begins, and otherwise as whoever gave it to it wrote it.
-static func title(n: String) -> String:
-	return n.left(1).to_upper() + n.substr(1)
-
-
-## Its picture, lying in `r`; and as long as that is being drawn, what sort of thing it is.
-static func arm_picture(c: CanvasItem, r: Rect2, s: Dictionary, world: Object) -> void:
-	aura(c, r.grow_individual(-r.size.x * 0.10, 0, -r.size.x * 0.10, 0), s["tone"].darkened(0.5))
-	var t: Texture2D = world.arm_picture(s["look"], roundi(r.size.x * k), roundi(r.size.y * k))
-	if t:
-		c.draw_texture_rect(t, r, false)
-	else:
-		icon(c, r.get_center(), s["sign"], minf(r.size.y * 0.7, 60.0), Color(s["tone"], 0.16 + 0.06 * sin(Time.get_ticks_msec() * 0.006)))
-
-
-## How good it is, as so many lozenges in a row, the last of them ending at `p`.
-static func pips(c: CanvasItem, p: Vector2, grade: int, tone: Color) -> void:
-	for i in 6:
-		var m := p + Vector2((i - 5) * 10.0 - 4.0, 0)
-		var q := PackedVector2Array([m + Vector2(0, -4), m + Vector2(4, 0), m + Vector2(0, 4), m + Vector2(-4, 0)])
-		c.draw_colored_polygon(q, tone if i <= grade else Color(0, 0, 0, 0.45))
-		if i > grade:
-			q.append(q[0])
-			c.draw_polyline(q, Color(tone, 0.28), 1.0, true)
-
-
-## The card of a weapon, its upper left corner at `at`, held against `other`. Returns how tall it is; with no `c` it
-## only measures. (Plain rectangles and no plate: a new size of plate takes 10 ms to mill, and 60 on a large screen.)
-static func arm_card(c: CanvasItem, at: Vector2, s: Dictionary, world: Object, other: Variant = null, extra := "") -> float:
-	var a := arm(s, world)
-	if a.is_empty():
-		return 0.0
-	var b := arm(other, world) if not (other is Dictionary and other.get("look", 0) == s["look"]) else {}
-	var tone: Color = s["tone"]
-	var wide := LEAF - 24.0
-	var called: String = s["name"]
-	# (lines that do not fit are folded, and hang under their pictogram)
-	var notes := []
-	if s.has("ticket"):
-		# sold for something else, by somebody who had no idea. One either sees through that, or one does not
-		var sees: bool = a.get("know", 0.0) >= 0.3
-		if not sees:
-			a = a.merged({"about": "whatever it is", "stats": [], "lines": [], "words": "", "signs": [], "worn": "second hand", "grade": 1}, true)
-			a.erase("feed")
-			b = {}
-		else:
-			called = a["name"]
-			tone = a["tone"]
-			notes.append(["book", AMBER, flow("The ticket says: %s" % s["ticket"], 14, wide - 18.0), AMBER])
-	var says := flow(a["words"], 14, wide - 4.0) if a["words"] != "" else PackedStringArray()
-	for l: Array in a["lines"]:
-		notes.append([l[0], DIM, flow(l[1], 14, wide - 18.0), TEXT])
-	if a.has("feed"):
-		notes.append(["rounds", DIM, flow(a["feed"], 14, wide - 18.0), RED if a["feed"].ends_with(" none") else TEXT])
-	for m: Array in a.get("mind", []):
-		notes.append(["mind", AMBER if m[1] else GLOW, flow(m[0], 14, wide - 18.0), AMBER if m[1] else GLOW])
-	if extra != "":
-		notes.append(["hand", AMBER, flow(extra, 14, wide - 18.0), AMBER])
-	var rows := says.size()
-	for l in notes:
-		rows += l[2].size()
-	var h: float = 48.0 + 112.0 + 6.0 + a["stats"].size() * 20.0 + 5.0 + rows * 18.0 + (8.0 if says.size() > 0 else 0.0) + 32.0
-	if c == null:
-		return h
-	var r := snap(Rect2(at, Vector2(LEAF, h)))
-	c.draw_rect(r.grow(4.0), Color(0, 0, 0, 0.45))
-	c.draw_rect(r.grow(1.6), Color("7c7f8d"))
-	c.draw_rect(r.grow(0.6), Color("24252c"))
-	c.draw_rect(r, ROW_LOW)
-	# what it is called, and whose work it is
-	var x := r.position.x + 12.0
-	c.draw_rect(Rect2(r.position, Vector2(LEAF, 48)), tone.darkened(0.74))
-	c.draw_rect(Rect2(r.position, Vector2(4, 48)), tone)
-	lit(c, Vector2(x, r.position.y + 21), title(called), 18, tone, "label", 0, wide - 72.0)
-	pips(c, Vector2(r.end.x - 10.0, r.position.y + 15.0), a["grade"], tone)
-	text(c, Vector2(x, r.position.y + 40), a["about"], 14, TEXT, "text", 0, wide)
-	# its picture, what it hurts with, and what it costs
-	var p := Rect2(r.position + Vector2(0, 48), Vector2(LEAF, 112))
-	c.draw_rect(p, BLACK)
-	arm_picture(c, p.grow(-6.0), s, world)
-	scan(c, p, 0.6)
-	for i in a["signs"].size():
-		var g: Dictionary = a["signs"][i]
-		var row: float = p.position.y + 18.0 + i * 24.0
-		beacon(c, Vector2(p.position.x + 20, row), g["glyph"], 21 if i == 0 else 18, g["hue"], 0.5)
-		over(c, Vector2(p.position.x + 37, row + 5), g["word"], 14, g["hue"], "bold")
-	var cost: float = s.get("price", s["value"])
-	var price := ("%.1f" if cost < 9.95 else "%.0f") % cost
-	icon(c, Vector2(p.end.x - 16, p.position.y + 18), "coin", 15, AMBER)
-	over(c, Vector2(p.end.x - 28, p.position.y + 24), price, 16, AMBER, "label", 2)
-	# what it does, and what the other does
-	var y := p.end.y + 6.0
-	for i in a["stats"].size():
-		var q: Dictionary = a["stats"][i]
-		c.draw_rect(Rect2(r.position.x, y, LEAF, 20.0), ROW if i % 2 == 0 else ROW_LOW)
-		text(c, Vector2(x, y + 15), q["name"], 14, DIM)
-		var g := Rect2(x + 78.0, y + 6.0, 142.0, 8.0)
-		c.draw_rect(g, Color(0, 0, 0, 0.8))
-		c.draw_rect(Rect2(g.position, Vector2(g.size.x * q["v"], g.size.y)), GLOW.darkened(0.25))
-		var col := GLOW
-		for o: Dictionary in b.get("stats", []):
-			var d: float = q["v"] - o["v"]
-			if o["k"] == q["k"] and absf(d) > 0.01:
-				col = GLOW if (d > 0.0) == q["more"] else RED
-				c.draw_rect(Rect2(g.position.x + g.size.x * minf(q["v"], o["v"]), g.position.y, g.size.x * absf(d), g.size.y), Color(col, 0.6))
-				hair(c, Rect2(g.position.x + g.size.x * o["v"] - 0.7, g.position.y - 2.0, 1.4, g.size.y + 4.0), SILVER)
-				icon(c, Vector2(r.end.x - 15.0, y + 10.0), "up" if d > 0.0 else "down", 10, col)
-		var says_so: String = q["text"]
-		if q["k"] == "load" and s.has("load") and str(s["load"]) != says_so:
-			says_so = "%d of %s" % [s["load"], says_so]
-		text(c, Vector2(r.end.x - 27.0, y + 15), says_so, 14, col, "label", 2, 100.0)
-		y += 20.0
-	y += 3.0
-	# what its parts and its maker have done for it, what goes into it, and what one makes of it
-	for l: Array in notes:
-		icon(c, Vector2(x + 5.0, y + 11.0), l[0], 12, l[1])
-		for w: String in l[2]:
-			text(c, Vector2(x + 18.0, y + 15), w, 14, l[3])
-			y += 18.0
-	# and what is said of it
-	y += 6.0 if says.size() > 0 else 0.0
-	for l in says:
-		text(c, Vector2(x, y + 13), l, 14, tone.lerp(TEXT, 0.35))
-		y += 18.0
-	y += 8.0
-	hair(c, Rect2(x, y, wide, 1.0), FAINT)
-	text(c, Vector2(x, y + 17), "%s, %.1f kg" % [a["worn"], s["weight"]], 14, DIM)
-	if not b.is_empty():
-		text(c, Vector2(r.end.x - 12.0, y + 17), "beside: %s" % title(other["name"]), 13, SILVER.darkened(0.2), "text", 2, 200.0)
-	return h
-
-
-## The same beside the pointer, wherever there is room for all of it.
-static func arm_tip(c: CanvasItem, at: Vector2, s: Dictionary, world: Object, other: Variant = null, extra := "") -> void:
-	var view: Vector2 = c.get_viewport_rect().size
-	var h := arm_card(null, at, s, world, other, extra)
-	var x := at.x + 20.0 if at.x + 20.0 + LEAF < view.x - 10.0 else maxf(at.x - 20.0 - LEAF, 10.0)
-	arm_card(c, Vector2(x, clampf(at.y + 14.0, 10.0, maxf(view.y - h - 10.0, 10.0))), s, world, other, extra)

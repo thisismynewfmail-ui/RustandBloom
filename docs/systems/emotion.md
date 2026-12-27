@@ -42,5 +42,5 @@ F2 and F6 pages pick it up by themselves.
 
 ## Tests
 
-`cargo test -p bloom_core anim:: life::passion`: every act solves in every stance without a joint
+`cargo test -p bloom_core -- anim:: life::passion`: every act solves in every stance without a joint
 bending the wrong way; feet do not slide; there is a way out for every feeling.

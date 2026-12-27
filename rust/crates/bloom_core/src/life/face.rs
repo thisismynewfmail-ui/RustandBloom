@@ -106,6 +106,11 @@ impl Stage {
         let now = self.soc.clock.t;
         for (mine, x) in t.said.iter().skip(t.kept) {
             self.soc.p_mut(t.with).keep_word(now, if *mine { Voice::You } else { Voice::Them }, x.clone());
+            if !mine {
+                // being talked to is what one is lonely for
+                let n = &mut self.me().need;
+                (n.company, n.fun) = ((n.company + 0.05).min(1.0), (n.fun + 0.015).min(1.0));
+            }
         }
         t.kept = t.said.len();
     }

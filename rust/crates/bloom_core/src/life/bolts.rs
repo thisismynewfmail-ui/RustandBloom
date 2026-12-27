@@ -9,7 +9,7 @@ use super::fight::hull;
 use super::item::*;
 use super::live::*;
 use super::med::Part;
-use super::person::{Id, *};
+use super::person::Id;
 use super::space;
 use super::stage::*;
 use crate::anim::Stance;

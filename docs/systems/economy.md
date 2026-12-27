@@ -3,7 +3,8 @@
 **Code:** `life/market.rs` (goods, prices, what a day's work makes), `life/trade.rs` (carters, wages, fees),
 `life/estate.rs` (what can be owned), `life/rooms.rs` (a player's own business), `life/board.rs` (work wanted),
 `life/armoury.rs` (weapons: who deals in them, buys them, is lent or left one), `life/counter.rs` (the same in sight).
-**Seen in the game:** N for prices and shares; the notice board; the talk window's TRADE; a bench of your own.
+**Seen in the game:** the purse on the left console; N for prices and shares; the notice board; the talk window's TRADE; a
+bench of your own.
 
 ## The idea
 
@@ -49,5 +50,5 @@ had on them goes to whoever killed them, to whoever is left and would have it, o
 
 ## Tests
 
-`cargo test -p bloom_core life::market life::trade life::board life::estate life::rooms life::armoury life::counter`, and
+`cargo test -p bloom_core -- life::market life::trade life::board life::estate life::rooms life::armoury life::counter`, and
 `--example years` with a purse near 130 and food near a half after a year or two.

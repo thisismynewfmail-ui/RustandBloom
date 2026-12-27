@@ -80,5 +80,5 @@ F7 shows the same count in the game.
 
 ## Tests
 
-`cargo test -p bloom_core life::space life::stage civ::ways`. The last walks into every room of every building of every
+`cargo test -p bloom_core -- life::space life::stage civ::ways`. The last walks into every room of every building of every
 people; the second gets people out of canals, off shelving shores, and up a step with a broken leg.

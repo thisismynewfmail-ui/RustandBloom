@@ -15,8 +15,9 @@ use crate::life::item::*;
 use crate::life::live::*;
 use crate::life::person::{Id, *};
 use crate::life::society::Society;
-use crate::life::stage::{slung, Event, Shade, Stage};
+use crate::life::stage::{slung, Shade, Stage};
 use crate::life::talk::Parley;
+use crate::life::tidings::Tone;
 use bloom_arms::name::called;
 use bloom_arms::Weapon;
 use glam::Vec3;
@@ -293,7 +294,7 @@ impl Stage {
             if !you {
                 let g = self.soc.p(who).given.clone();
                 let _ = self.tell(who, PLAYER, &if sells { format!("Would you take {what} for {price:.0} coins?") } else { format!("Would you let me have {} for {price:.0} coins?", bloom_arms::name::the(&f)) });
-                self.events.push(Event::Toast(format!("{g} makes you an offer.")));
+                self.toast(Tone::Word, format!("{g} makes you an offer."));
             }
             return "They are thinking about it.".into();
         }
@@ -324,7 +325,7 @@ impl Stage {
         self.out_of_hand(who, p);
         if to == PLAYER {
             let g = self.soc.p(who).given.clone();
-            self.events.push(Event::Toast(format!("{g} gives you {what}.")));
+            self.toast(Tone::Gift, format!("{g} gives you {what}."));
         }
         format!("You hand over {what}.")
     }
@@ -354,7 +355,7 @@ impl Stage {
         let the = bloom_arms::name::the(&p.facts());
         if by == PLAYER {
             let g = self.soc.p(who).given.clone();
-            self.events.push(Event::Toast(format!("{g} gives {the} back to you.")));
+            self.toast(Tone::Gift, format!("{g} gives {the} back to you."));
         }
         format!("You give {the} back.")
     }

@@ -10,7 +10,8 @@
 | `sim.rs` | the simulation's thread, and the snapshot it leaves (`Out`) |
 | `play.rs` | the player: feet, eyes, hands, arms, conversation |
 | `powers.rs` | creative mode, capsules, the collar, the switches, hugs and thoughts |
-| `gard.rs` | F6 and F7 |
+| `dash.rs` | what the instruments at the edges go by: where one is and what one is there, the weather's picture, whose faces can be seen, the small map; the bag put in order; travelling |
+| `gard.rs`, `lid.rs` | F6 and F7; and the roofs, taken off for F6 |
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |
 | `cast.rs`, `rig.rs` | people on screen |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
@@ -18,15 +19,18 @@
 | `terrain.rs`, `sky.rs` | the land and what is over it |
 | `racks.rs` | the weapons that stand in racks, lie under glass, or in the black glass of a crater: those that are really there |
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
+| `trigger.rs`, `arms.rs` | the player's finger on a weapon; a weapon in the scene, in anybody's hands |
 | `cards.rs` | weapons on the page: what a card says of one, its picture, what the screen shows of the one in the hand, the weapons of F6 |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
-snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what is
-seen and heard.
+snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what
+is seen and heard; what is written comes from [tidings](tidings.md).
 
 To add something for scripts to call: a `#[func]` in the file it belongs to (a new `impl` block in a new file needs
 `#[godot_api(secondary)]`). For something asked once, `self.stage(|st| ..)`. For something asked every frame,
-`sim.stage.try_lock()`, and do without if it is busy. Arguments cannot be tuples. Only the main thread may touch the engine.
+`sim.stage.try_lock()`, and do without if it is busy. For something that takes longer than a moment, a thread from
+`crew::run` and a second function to fetch it with, as `mini_draw` and `mini_drawn` are. Arguments cannot be tuples. Only
+the main thread may touch the engine.
 
 ## Screens
 
@@ -40,20 +44,40 @@ A screen paints itself every frame and says, while painting, what can be pressed
 extends Screen
 
 func begin(o: Dictionary) -> void:
-	stops = true            # the world stands still
+	keeps = "desk"          # the consoles and the belt stay; leave it out and they go
 
 func paint() -> void:
-	var at := (size - Vector2(800, 500)) * 0.5
-	var glass := sheet(Rect2(at, Vector2(800, 500)), "Letters", "letter")
+	var glass := sheet(middle(800, 500), "Letters", "letter")
 	button("send", Rect2(glass.position, Vector2(140, 36)), "Send", _send, {"icon": "pen", "tone": "amber"})
 ```
 
 `begin(o)` gets whatever opened it; `finish()` is called once at the end; `key(e)` returns true to swallow a key. Anything
-can be made pressable with `hot`, and `warm` says (0 to 1) how long the mouse has been on it. Set `keeps_dials` to leave the
-two round ones in the corners. Then its name in `SCREENS`, and in `KEYS` if a key opens it.
+can be made pressable with `hot`, and `warm` says (0 to 1) how long the mouse has been on it. What a screen may say about
+itself, in `begin`:
 
-While a window that `stops` the world is open, the player stands still too; `Player.nudge` moves them anyway. The talk window
-takes half a step back with it when somebody is nose to nose with one.
+| | |
+|---|---|
+| `stops` | the world stands still while it is open. The player does too; `Player.nudge` moves them anyway (the talk window takes half a step back with it when somebody is nose to nose with one) |
+| `keeps` | what stays of the page beside it, and can be pressed: [the interface](interface.md) |
+| `frees` | does it want the pointer? Yes, if it says nothing |
+| `moves` | does it move things about? Then the belt is a rack like any other |
+
+To have it opened: its name and file in `SCREENS` in `godot/scripts/game.gd`, and then `game.open("name", {...})` from
+wherever it belongs. If a key opens it, the key in `COMMANDS` in `godot/scripts/prefs.gd` and a line in `KEYS` in
+`godot/scripts/game.gd`; the same key shuts it again. Escape shuts whatever is on top, and what lay under it comes back. A
+screen opened by another one waits for it (`under`); `game.shut_all()` clears the lot.
+
+Last, put it in the lists that `godot/scripts/drill.gd` and `godot/scripts/soak.gd` go through, so that it is opened,
+turned over and shut by both players of the [tests](../TESTING.md).
+
+## Keys and the pointer
+
+A key is a line in `COMMANDS`: its name, what the settings call it, and the two keys it starts with. Scripts ask for it by
+name (`e.is_action("map")`, `Input.is_action_pressed("jump")`), and show it with `Prefs.hint("map")`. The handbook (F1,
+`godot/scripts/ui/help.gd`) lists every line there is by itself, and its texts take keys in braces: `{map}`.
+
+In play the mouse belongs to the eyes. `pointer` (Alt) lends it for as long as it is held, and then the page can be
+pressed: `press` and `under` in `godot/scripts/ui/hud.gd`, explained in [the interface](interface.md).
 
 ## Sounds
 
@@ -65,7 +89,7 @@ What weapons say, and people they are used on, is made in `sound/arms.rs` and pl
 barrel (1); the head of the file lists them all. Every maker has a metal and a manner of its own (`hand`, `manner`), and a test holds
 that any two of them are further apart than two shots out of the same barrel. Scripts do not deal in names; they say what happens:
 
-| `game.ears.` | When |
+| `game.ears.arms.` | When |
 |---|---|
 | `shot(weapon, at, own)` | one goes off: `weapon` is what `brief` says of it. Beyond some 30 m one hears less and less of the edge of it and more of what the houses make of it, and later than one sees it |
 | `burst(how, at, size)` | something goes off where it has landed |
@@ -106,3 +130,4 @@ tools/shot.sh out.png 1000x600 -- mode=blaze what=own class=rifle maker=union t=
 
 * keep game state in a script. If it matters tomorrow, it lives in the core and is saved.
 * call `Input` for something in Settings by its key. Use the action's name; people rebind.
+* write a key into a text. `Prefs.hint` knows what it is now.

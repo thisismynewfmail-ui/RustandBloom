@@ -12,7 +12,7 @@ use super::person::{Id, *};
 use crate::body::wardrobe::{Outfit, Pattern, Slot};
 use crate::civ::style::*;
 use crate::color::Rgb;
-use crate::rng::{hash, hash01, Rng};
+use crate::rng::{hash, hash01};
 use crate::time::{Clock, DAY};
 use bloom_arms::dice::Dice;
 use bloom_arms::{Era, Weapon};
@@ -615,11 +615,12 @@ pub fn worth_taking(p: &mut Person, s: &Stack, clock: &Clock, danger: f32) -> f3
 mod tests {
     use super::*;
     use crate::life::folk;
+    use crate::rng::Rng;
 
     fn someone(culture: u8, role: Role, seed: u64) -> (Person, Clock) {
         let mut r = Rng::new(seed);
         let g = folk::founder(culture, seed % 2 == 0, 5, &mut r);
-        let clock = Clock { t: 1.0e7, month: 4, hold: -1.0 };
+        let clock = Clock { t: 1.0e7, ..Clock::new(0, 4) };
         let mut p = folk::newborn(g, culture, "Test", clock.t - 30.0 * 48.0 * DAY, 0, &mut r);
         p.role = role;
         (p, clock)

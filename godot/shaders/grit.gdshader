@@ -6,6 +6,7 @@ render_mode cull_back, ambient_light_disabled, specular_disabled;
 // colour: its own, and how much of its time is left. Custom: the light of its cell (sky, red, green, blue, four bits
 // each), how strongly it shines, which one it is, and what (`Stuff`; 20 an arrow). 64 more: it belongs to one's own hands
 global uniform vec3 sky_ambient;
+#include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 lit;
 varying flat vec4 own; // how strongly it shines, which, what, time left
@@ -30,6 +31,7 @@ void vertex() {
 	world_n = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	if (w >= 64) POSITION.z = mix(POSITION.z, POSITION.w, 0.92);
+	if (cut_off(MODEL_MATRIX[3].xyz, false)) POSITION = vec4(2.0, 2.0, 2.0, 1.0); // (above the cut, with the roofs off)
 }
 
 void fragment() {

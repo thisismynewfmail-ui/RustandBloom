@@ -1,7 +1,8 @@
 # Senses
 
-**Code:** `life/sense.rs`, walls and sight lines in `life/space.rs`. **Seen in the game:** F7 twice, looking at
-somebody: the cone of sight, everybody they have noticed, every touch, and where their eyes are drawn.
+**Code:** `life/sense.rs`, walls and sight lines in `life/space.rs`.
+**Seen in the game:** F7 twice, looking at somebody: the cone of sight, everybody they have noticed, every touch, and
+where their eyes are drawn.
 
 ## What there is
 
@@ -31,4 +32,6 @@ before the mind has caught up.
 
 ## Tests
 
-`cargo test -p bloom_core life::sense life::space`.
+`cargo test -p bloom_core -- life::space life::aware`: one sees through a window and not through a wall; somebody who
+calls from inside one is heard outside, and somebody comes. `life/sense.rs` has no tests of its own: look at what it does
+with F7.

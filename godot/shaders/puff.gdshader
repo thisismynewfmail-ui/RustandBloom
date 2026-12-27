@@ -8,6 +8,7 @@ render_mode unshaded, cull_back, shadows_disabled, depth_draw_never;
 global uniform vec3 sky_ambient;
 global uniform vec4 sun_state;
 global uniform vec3 sun_colour;
+#include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 own;  // time gone, heat, which, thickness
 varying flat float squares;
@@ -38,6 +39,7 @@ void vertex() {
 	far = length(seen.xyz);
 	POSITION = PROJECTION_MATRIX * seen;
 	if (near) POSITION.z = mix(POSITION.z, POSITION.w, 0.92);
+	if (cut_off(MODEL_MATRIX[3].xyz, false)) POSITION = vec4(2.0, 2.0, 2.0, 1.0); // (above the cut, with the roofs off)
 }
 
 void fragment() {

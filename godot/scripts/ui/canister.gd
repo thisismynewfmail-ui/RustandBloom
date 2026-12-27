@@ -1,24 +1,29 @@
 class_name Canister
 extends SubViewport
-## The glass jar at the edge of the picture, and whoever is in it. The people themselves
-## hang on a shelf far under the ground (`cast.rs`, `SHELF`); this is the only eye down there.
+## The tray of capsules at the right edge of the picture, while creative mode is on, and whoever
+## is in them. The people themselves hang on a shelf far under the ground (`cast.rs`, `SHELF`);
+## this is the only eye down there.
 
 const SHELF := Vector3(0, -600, 0)
 const GAP := 2.1
-const PX := 66.0
+const CELL := 160  # pixels for each of them
+const SIZE := Vector2(109, 263)
+const FACE := 0.72  # how much of them is shown, in metres: the head and the shoulders
 
 var world: BloomWorld
-var game: Node
 var inside := []
 var pulse := 0.0
+var panes: Array[Hud.Pane] = []  # the tray, and the faces on it
 var _eye := Camera3D.new()
 var _t := 0.0
 var _open := 0.0
+var _aimed := ""
+var _dolls := []  # the figure of each of them
 var _room: int = BloomWorld.canister_room()
 
 
 func _init() -> void:
-	size = Vector2i(120, 120 * _room)
+	size = Vector2i(CELL, CELL * _room)
 	transparent_bg = true
 	msaa_3d = Viewport.MSAA_4X
 	positional_shadow_atlas_size = 0
@@ -35,75 +40,134 @@ func _init() -> void:
 	env.background_mode = Environment.BG_CLEAR_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_eye.environment = env
+	for paint: Callable in [_paint_tray, _paint_faces]:
+		panes.append(Hud.Pane.new(paint))
 
 
-## Is there anything to show, and how far has it slid in? 0..1
+## How far it has slid in, 0..1. It is there in creative mode and at no other time, whoever is
+## still inside.
 func shown() -> float:
 	return _open
 
 
 func step(dt: float, creative: bool) -> void:
-	_t -= dt
 	pulse = maxf(pulse - dt * 1.6, 0.0)
-	if _t <= 0.0:
-		_t = 0.2
-		var v: Array = world.canister()
-		if v.size() > inside.size():
-			pulse = 1.0
-		inside = v
-	_open = move_toward(_open, 1.0 if creative or inside.size() > 0 else 0.0, dt * 4.0)
-	render_target_update_mode = SubViewport.UPDATE_ALWAYS if _open > 0.0 and inside.size() > 0 else SubViewport.UPDATE_DISABLED
+	var out := _open > 0.0
+	_open = move_toward(_open, 1.0 if creative else 0.0, dt * 4.0)
+	if _open > 0.0:
+		_t -= dt
+		if _t <= 0.0 or not out:
+			_t = 0.2
+			var v: Array = world.canister()
+			if out and v.size() > inside.size():
+				pulse = 1.0
+			inside = v
+			_find()
+	var eye := SubViewport.UPDATE_ALWAYS if _open > 0.0 and inside.size() > 0 else SubViewport.UPDATE_DISABLED
+	if eye != render_target_update_mode:
+		render_target_update_mode = eye
 
 
-## Draw it on `c` with its right edge at `x` and its middle at `y`.
-func paint(c: CanvasItem, x: float, y: float, clock: float, aim_kind: String, creative: bool) -> void:
+## Whose figure is whose: down there they hang one under another, in the order they came.
+func _find() -> void:
+	_dolls.clear()
+	_dolls.resize(inside.size())
+	if inside.is_empty():
+		return
+	for n in world.get_children():
+		if n is Node3D and n.position.y < SHELF.y and n.visible:
+			var i := int((SHELF.y - n.position.y) / GAP)
+			if i < _dolls.size():
+				_dolls[i] = n
+
+
+## Hang it with its upper left corner at `p`. `aimed`: what sort of thing is looked at. `there`: is
+## there a page for it to be on?
+func arrange(p: Vector2, aimed: String, there: bool) -> void:
+	_aimed = aimed
 	var k := 1.0 - pow(1.0 - _open, 3.0)
-	var w := PX + 20.0
-	var h := PX * _room
-	var r := Rect2(x - w + (1.0 - k) * (w + 60.0), y - h * 0.5, w, h)
-	# a cylinder of glass between two caps, and what little light there is in it
-	var whole := r.grow_individual(6, 16, 6, 16)
-	c.draw_rect(Rect2(whole.position + Vector2(4, 8), whole.size), Color(0, 0, 0, 0.30))
-	UI.plate(c, "tube", whole)
-	c.draw_rect(r.grow(-2.0), Color(0.0, 0.36, 0.28, 0.30))
-	for i in 9:
-		var f := fposmod(clock * (0.05 + 0.017 * (i % 4)) + i * 0.37, 1.0)
-		var p := Vector2(r.position.x + w * (0.2 + 0.6 * fposmod(i * 0.618, 1.0)) + sin(clock * 1.3 + i) * 3.0, r.end.y - 8.0 - f * (h - 16.0))
-		c.draw_circle(p, 1.4 + (i % 3) * 0.8, Color(0.6, 1.0, 0.9, 0.28 * sin(f * PI)), true, -1, true)
-	var t := get_texture()
-	for i in _room:
-		var q := Rect2(r.position + Vector2(10, i * PX), Vector2(PX, PX))
-		if i < inside.size():
-			var e: Dictionary = inside[i]
-			var grow := 1.0
-			if i == inside.size() - 1 and pulse > 0.0:
-				grow = 1.0 - pulse * pulse * 0.7
-				c.draw_circle(q.get_center(), PX * (0.35 + 0.5 * (1.0 - pulse)), Color(0.4, 1.0, 0.85, 0.35 * pulse), true, -1, true)
-			var b := Rect2(q.get_center() - q.size * grow * 0.5, q.size * grow)
-			c.draw_texture_rect_region(t, b, Rect2(0, i * 120, 120, 120))
-			if e["next"]:
-				UI.brackets(c, q.grow(1), UI.AMBER, 10.0, 2.0)
+	for c in panes:
+		c.visible = there and _open > 0.0
+		c.hang(p + Vector2((1.0 - k) * 170.0, 0))
+	if there and _open > 0.0:
+		panes[0].keep([inside.map(func(e: Dictionary) -> Array: return [e["id"], e["next"]]), _what()])
+		# (they turn about in there, and never hold still)
+		if inside.size() > 0:
+			panes[1].queue_redraw()
 		else:
-			UI.icon(c, q.get_center(), "person", 26, Color(UI.GLOW, 0.13))
-		if i > 0:
-			# a hoop between one and the next
-			c.draw_rect(Rect2(r.position.x - 4, q.position.y - 2.5, w + 8, 5), Color("2c2e35"))
-			UI.hair(c, Rect2(r.position.x - 4, q.position.y - 2.5, w + 8, 1.2), Color("8d90a0"))
-	# where the light catches it
-	c.draw_rect(Rect2(r.position + Vector2(5, 6), Vector2(4, h - 12)), Color(0.8, 1, 0.95, 0.16))
-	c.draw_rect(Rect2(r.position + Vector2(w - 9, 6), Vector2(2, h - 12)), Color(0.8, 1, 0.95, 0.09))
-	UI.scan(c, r.grow(-1.0))
-	var lid := Rect2(r.position.x - 9, r.position.y - 17, w + 18, 17)
-	var foot := Rect2(r.position.x - 9, r.end.y, w + 18, 17)
-	for q in [lid, foot]:
-		UI.plate(c, "slab", q)
-	UI.plate(c, "lamp_green" if creative else "lamp", Rect2(lid.position + Vector2(16, 7), Vector2(lid.size.x - 32, 3)))
-	UI.beacon(c, Vector2(r.get_center().x, lid.position.y - 15), "bloom", 22, UI.ROSE if creative else Color(UI.ROSE, 0.5), 0.6 if creative else 0.2)
+			panes[1].visible = false
+
+
+func _cell(i: int) -> Rect2:
+	return UI.snap(Rect2(Vector2(9.0, 29.0 + i * 33.0), Vector2(91, 30)))
+
+
+func _paint_tray(c: Hud.Pane) -> void:
+	var r := UI.snap(Rect2(Vector2.ZERO, SIZE))
+	Hud.shade(c, r.grow(-2.0))
+	UI.plate(c, "panel", r)
+	UI.emblem(c, Vector2(15.4, 15.0), "capsule", 13.0)
+	UI.emboss(c, Vector2(25.0, 18.6), "CAPSULES", 10, 0, 81.0)
+	for i in _room:
+		var q := _cell(i)
+		if i >= inside.size():
+			_empty(c, q)
+			continue
+		UI.plate(c, "cell", q)
+		UI.text(c, q.position + Vector2(36.0, 19.2), inside[i]["name"], 11, UI.GLOW if inside[i]["next"] else UI.DIM, "label", 0, 52.0)
+	# what the key would do just now
+	var v := UI.flow(_what(), 11, SIZE.x - 14.0)
+	for i in mini(v.size(), 2):
+		UI.text(c, Vector2(r.get_center().x, r.end.y - 18.0 + i * 12.5 - (0.0 if v.size() > 1 else -5.0)), v[i], 11, UI.SILVER, "text", 1)
+
+
+## A place with nobody in it: black glass, and a disc turned shut.
+static func _empty(c: Hud.Pane, q: Rect2) -> void:
+	c.draw_rect(q, Color("060709"))
+	Hud.ramp(c, q.grow(-1.0), Color("0d0e12"), Color("121318"))
+	UI.hair(c, Rect2(q.position.x, q.end.y - 1.0, q.size.x, 1.0), Color("3a3c44"))
+	var m := q.get_center()
+	c.draw_circle(m, 7.6, Color("08090b"), true, -1, true)
+	c.draw_circle(m, 6.6, Color("202227"), true, -1, true)
+	c.draw_line(m + Vector2(-4.6, 4.6), m + Vector2(4.6, -4.6), Color("0a0b0d"), 1.8, true)
+
+
+## The head and shoulders of whoever it is, wherever they have floated to.
+func _paint_faces(c: Hud.Pane) -> void:
+	var t := get_texture()
+	var dot := CELL / GAP
 	for i in inside.size():
-		if inside[i]["next"]:
-			UI.over(c, Vector2(r.position.x - 17, r.position.y + (i + 0.5) * PX + 5), inside[i]["name"], 15, UI.GLOW, "label", 2)
-	if creative:
-		var s := "take in" if aim_kind == "person" else ("set down" if inside.size() > 0 else "")
-		if s != "":
-			Hud.cap(c, Rect2(r.position.x - 4, r.end.y + 26, 24, 23), Prefs.hint("capsule"), 13)
-			UI.over(c, Vector2(r.position.x + 27, r.end.y + 43), s, 14, UI.TEXT, "label")
+		var e: Dictionary = inside[i]
+		var q := _cell(i)
+		var f := Rect2(q.position + Vector2(1, 1), Vector2(30, 28))
+		var head := SHELF + Vector3(0, -GAP * i + e["tall"] * 0.33, 0)
+		if i < _dolls.size() and is_instance_valid(_dolls[i]):
+			head = _dolls[i].transform * Vector3(0, e["tall"] * 0.82, 0)
+		var at := Vector2(CELL * 0.5 + (head.x - SHELF.x) * dot, (SHELF.y + GAP * 0.5 - head.y) * dot)
+		var span := Vector2(FACE * f.size.x / f.size.y, FACE) * dot
+		at.y = clampf(at.y, i * CELL + span.y * 0.5, (i + 1) * CELL - span.y * 0.5)
+		var grow := 1.0
+		if i == inside.size() - 1 and pulse > 0.0:
+			grow = 1.0 - pulse * pulse * 0.7
+			UI.aura(c, q.grow(14.0 * pulse), Color(UI.GLOW, 0.9 * pulse))
+		Hud.ramp(c, f, Color("0a5a4c"), Color("032a24"))
+		c.draw_texture_rect_region(t, Rect2(f.get_center() - f.size * grow * 0.5, f.size * grow), Rect2(at - span * 0.5, span))
+		UI.scan(c, f, 0.8)
+		if e["next"]:
+			UI.frame(c, q, UI.AMBER, 1.5)
+
+
+func _what() -> String:
+	var what := "look at someone to catch them"
+	if _aimed == "person":
+		what = "catch them" if inside.size() < _room else "they are all full"
+	elif inside.size() > 0:
+		what = "set %s down" % _next()
+	return "%s  %s" % [Prefs.hint("capsule"), what]
+
+
+func _next() -> String:
+	for e: Dictionary in inside:
+		if e["next"]:
+			return e["name"]
+	return ""

@@ -45,7 +45,7 @@ pub fn realm_colour(c: u8) -> Color {
 
 impl BloomWorld {
     /// Every road and every path there is just now.
-    fn ways(&mut self) -> Option<Arc<(usize, Vec<Way>, Vec<Way>)>> {
+    pub(crate) fn ways(&mut self) -> Option<Arc<(usize, Vec<Way>, Vec<Way>)>> {
         let l = self.land.clone()?;
         let n = l.roads.count();
         let fresh = self.charts.ways.as_ref().is_some_and(|w| w.0 == n) && self.charts.ways_t > 0.0;
@@ -405,6 +405,21 @@ impl BloomWorld {
         })
         .flatten()
         .unwrap_or(-1)
+    }
+    /// For testing: somebody who comes along wherever one goes.
+    #[func]
+    fn show_friend(&self, id: i64) {
+        self.stage(|st| {
+            let id = id as Id;
+            if st.soc.people.get(id as usize).is_some_and(|p| p.alive()) {
+                st.soc.p_mut(id).follows = PLAYER;
+                st.soc.drop_errand(id);
+                if let Some(a) = st.get_mut(id) {
+                    a.halt();
+                    a.react = bloom_core::life::live::React::Follow { who: PLAYER };
+                }
+            }
+        });
     }
     /// For testing: know a place as well as this (0 not, 1 told, 2 seen, 3 been).
     #[func]

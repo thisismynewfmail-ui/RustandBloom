@@ -8,9 +8,10 @@ Everything here runs without a graphics card.
 cd rust && cargo test -p bloom_core
 ```
 
-About 190 tests; three or four minutes. They need no engine. Name a part to run only that:
-`cargo test -p bloom_core life::law`. A change to anything people do should also survive
-`life::society life::board life::trade`, which live through days at a time.
+About 200 tests; three or four minutes. They need no engine. Name a part to run only that:
+`cargo test -p bloom_core life::law`; or several, after two dashes: `cargo test -p bloom_core -- life::law life::med`. A
+change to anything people do should also survive `life::society`, `life::board` and `life::trade`, which live through days
+at a time.
 
 The rule for a new system: a test for the plain case, one for the case where it must *not* happen, and one
 that would have caught the bug you just fixed.
@@ -28,9 +29,10 @@ that would have caught the bug you just fixed.
 | `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
 | `ledger` | | see [saves](SAVES.md) |
 
-Four more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (every key, frame and dial of
-the interface), `glyphs -- out.ppm` (every pictogram), `tiles -- out.ppm 0 200` (block textures, as they lie on a wall),
-`map 42 out.ppm` (the chart of a world).
+Five more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (the metal of the
+interface, laid out as it is in the game), `emblems -- out.ppm` (every painted icon, in four sizes), `glyphs -- out.ppm`
+(every flat one), `tiles -- out.ppm 0 200` (block textures, as they lie on a wall), `map -- 42 out.ppm` (the chart of a
+world).
 
 `hear -- folder arm.shot.1.7.1 cry.burn.1 thunder` writes sounds to files, to be played or looked at; with no names, all of what weapons say.
 
@@ -55,7 +57,9 @@ of one place. The head of `godot/scripts/view.gd` has the rest.
 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
-A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `arms`, `gardener`, `glass`, `wheels`, `map`).
+A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `menu`,
+`iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wheels`, `switches`, `gardener`, `glass`, `map`, `gun`, `bench`, `arms`,
+`blaze`, `cell`, `keep`).
 
 ## Budgets
 
@@ -80,13 +84,16 @@ tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=
 ```
 
 The last one starts a world, walks up to somebody and opens a screen. Other things it knows: `hour=22`,
-`lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `bare=1` (no dials), `view=2` (see
-less, and be ready sooner). `tour=bag,map:zoom~22,meet:press~do_trade,person:tab~2,admin:tool~house` photographs many
-windows in one go, and presses things in them. `arm=rifle:cinderlock:3:7` puts a weapon in the bag by its sort, maker, grade and
-number, `lay=8` as many of all sorts on the ground, and `press=alt` holds a key down while the picture is taken. Do it at 1280x720 as well as 1600x900. They are all in `_photograph` in
-`godot/scripts/game.gd`: add your own beside them. It takes some 25 seconds without a graphics card and says
-where they went. Wait with `_linger(seconds)`, not by counting frames, and leave the engine's frames running:
-one that draws none never gets back the memory it uploads with, and then everything takes ten times as long.
+`lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `give=rope:3,pistol` (into the
+bag), `arm=rifle:cinderlock:3:7` (a weapon in the bag, by its sort, maker, grade and number), `lay=8` (as many of all sorts
+on the ground), `slot=2` (the third on the belt: they are counted from nought), `tweak=relief:0,wanted:60,coins:120` (how one is),
+`log=1` (a line of every sort at the left), `wait=4` (let it live for so many seconds), `press=alt` (hold a key down while the
+picture is taken), `bare=1` (nothing of the interface), `view=2` (see less, and be ready sooner).
+`tour=bag,map:zoom~22,meet:press~do_trade,person:tab~2,admin:tool~house` photographs many windows in one go, and presses
+things in them. Do it at 1280x720 as well as 1600x900, and once on a square page. They are all in `_photograph` in
+`godot/scripts/game.gd`: add your own beside them. It takes some 25 seconds without a graphics card and says where they
+went. Wait with `_linger(seconds)`, not by counting frames, and leave the engine's frames running: one that draws none
+never gets back the memory it uploads with, and then everything takes ten times as long.
 
 ## An exact player
 
@@ -94,10 +101,25 @@ one that draws none never gets back the memory it uploads with, and then everyth
 godot --headless --path godot -- play drill seed=5 culture=0
 ```
 
-presses the real keys in order and looks at what came of each: collar on, away down the street, hauled, let go,
-picked up, off; into the jar and out; a rifle fired, loaded, thrown down and fetched back; the talk window and its memory; the switches in F6; the face in the dial, which must
-not move when one ducks; every window and every page of it. A minute; it ends with `drilled: 0 failed`. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is
-where things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`.**
+presses the real keys in order and looks at what came of each: every window by its key, and the keys in the consoles; the
+bag put in order, and eaten from; Save game; the collar on, away down the street, hauled, let go, picked up, off; into a
+capsule and out; up in the air and down; the talk window and its memory, and a line said aloud; furniture stood up, drunk
+from, broken and sat in; a cart or a bicycle ridden; the switches in F6 and in the settings; the face over the left
+console, which must not move when one ducks; every window and every page of it; a pistol; the Shock Stick, and a rifle aimed,
+fired, loaded, thrown down, looked at where it lies and fetched back; the gunsmith's bench; every spark that weapons can
+throw, and what that costs; a cell; the map and everything on
+it, and journeys, in company; and the world put away, opened again and compared. An error in a script counts as a failure
+too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,jar` it does only those parts of it, with
+`tell` it says how long each took, with `patience=900` it gives a machine that is busy with something else more time, and if
+it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
+things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
+about weapons is in `godot/scripts/drill_arms.gd`), and spoil what you have added once, to see that the line notices.
+
+The pointer cannot be seen without a screen. To have that looked at as well:
+
+```bash
+xvfb-run -a godot --display-driver x11 --rendering-driver dummy --audio-driver Dummy --path godot -- play drill
+```
 
 ## A clumsy player
 

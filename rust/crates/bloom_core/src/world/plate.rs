@@ -13,8 +13,9 @@ use glam::Vec2;
 /// Everything `sheets` knows how to build. `w` and `h` are in units of the page. `t` means
 /// something different to each: see there.
 pub const KINDS: &[&str] = &[
-    "window", "help", "tray", "belt", "strip", "dial", "scope", "well", "inset", "stud", "cap", "cap_hot", "mkey", "mkey_hot", "mkey_on", "mkey_off", "lkey", "lkey_hot", "gkey", "gkey_hot", "gkey_on", "gkey_off", "akey", "akey_hot",
-    "rkey", "rkey_hot", "tab", "tab_hot", "tab_on", "bar", "bar_green", "bar_red", "bar_amber", "bar_ice", "lamp", "lamp_red", "lamp_green", "lamp_ice", "slab", "tube",
+    "window", "signed", "help", "panel", "console", "belt", "roof", "lintel", "jamb", "bezel", "strip", "well", "inset", "cell", "stud", "cap", "cap_hot", "mkey", "mkey_hot", "mkey_on", "mkey_off", "ckey", "ckey_hot", "ckey_on", "lkey", "lkey_hot", "gkey", "gkey_hot",
+    "gkey_on", "gkey_off", "akey", "akey_hot", "rkey", "rkey_hot", "card", "card_hot", "card_red", "card_amber", "bar", "bar_green", "bar_red", "bar_amber", "bar_ice", "lamp", "lamp_red",
+    "lamp_green", "lamp_ice", "slab",
 ];
 
 /// Where the light is.
@@ -37,12 +38,13 @@ fn v(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
 }
 
-/// What a sheet gives off by itself: along its longer side brightest in the middle.
+/// What a sheet gives off by itself.
 #[derive(Clone, Copy)]
-struct Lamp {
-    dark: C3,
-    glow: C3,
-    core: C3,
+enum Light {
+    /// along its longer side brightest in the middle: dark, glowing, white-hot
+    Lamp(C3, C3, C3),
+    /// a bar of light: brighter along the middle, and dimmer towards its right end
+    Beam,
 }
 
 struct Sheet {
@@ -63,13 +65,11 @@ struct Sheet {
     /// a dark line round the outside, so wide
     line: f32,
     a: f32,
-    lamp: Option<Lamp>,
-    /// a bar of light: brighter along the middle, and dimmer towards its right end
-    beam: bool,
+    light: Option<Light>,
 }
 
 fn sheet(edge: Vec<Vec2>, top: u32, foot: u32) -> Sheet {
-    Sheet { edge, hole: vec![], top: of(top), foot: of(foot), bevel: 1.1, flat: true, hi: 0.5, lo: 0.8, rim: 0.0, line: 0.0, a: 1.0, lamp: None, beam: false }
+    Sheet { edge, hole: vec![], top: of(top), foot: of(foot), bevel: 1.1, flat: true, hi: 0.5, lo: 0.8, rim: 0.0, line: 0.0, a: 1.0, light: None }
 }
 impl Sheet {
     fn hole(mut self, h: Vec<Vec2>) -> Sheet {
@@ -92,13 +92,12 @@ impl Sheet {
         self.line = w;
         self
     }
-    fn lamp(mut self, dark: u32, glow: u32, core: u32) -> Sheet {
-        self.lamp = Some(Lamp { dark: of(dark), glow: of(glow), core: of(core) });
+    fn light(mut self, l: Light) -> Sheet {
+        self.light = Some(l);
         self
     }
-    fn beam(mut self) -> Sheet {
-        self.beam = true;
-        self
+    fn lamp(self, dark: u32, glow: u32, core: u32) -> Sheet {
+        self.light(Light::Lamp(of(dark), of(glow), of(core)))
     }
 }
 
@@ -128,47 +127,51 @@ fn ring(c: Vec2, r: f32, n: usize, turn: f32) -> Vec<Vec2> {
 
 /// The parts of a window's frame, for whoever draws in it: how thick it is at the left, above, at
 /// the right beside the title, at the foot, and at the right below the title.
-pub const FRAME: [f32; 5] = [20.0, 16.0, 44.0, 14.0, 20.0];
+pub const FRAME: [f32; 5] = [13.0, 14.0, 54.0, 11.0, 11.0];
+/// Where a window's title begins, under the key that shuts it, and how much room a sign takes.
+const TITLE: f32 = 52.0;
+const SIGN: f32 = 34.0;
 
-const RAIL: u32 = 0x787787;
-const RAIL_FOOT: u32 = 0x36383E;
-const GROOVE: u32 = 0x15171D;
 const STEEL: u32 = 0x33353B;
 const STEEL_FOOT: u32 = 0x222329;
 
-/// Dark ends of the frame round a window. `t` is how far down the title reaches.
-fn window(w: f32, h: f32, t: f32) -> Vec<Sheet> {
+/// The frame round a window. `t` is how far down its title reaches, and `from` where it begins.
+fn window(w: f32, h: f32, t: f32, from: f32) -> Vec<Sheet> {
     let [l, up, r, dn, thin] = FRAME;
-    let c = 13.0f32.min(h * 0.2);
-    let (a, b) = ((w * 0.22).clamp(34.0, 96.0), (w * 0.26).clamp(r + 8.0, 112.0));
-    let t = t.clamp(40.0, (h - dn - thin - 12.0).max(40.0));
-    let step = 5.0;
-    let glass = |g: f32| vec![v(l - g, up - g), v(w - r + g, up - g), v(w - r + g, t + g * 0.4), v(w - thin + g, t + (r - thin) + g * 0.4), v(w - thin + g, h - dn + g), v(l - g, h - dn + g)];
+    let c = 11.0f32.min(h * 0.2);
+    let (a, b) = ((w * 0.22).clamp(34.0, 118.0), (w * 0.17).clamp(r + 20.0, 92.0));
+    let t = t.clamp(40.0, (h - dn - 60.0).max(40.0));
+    let step = 6.0;
+    // how far the foot of the title plate runs down slantwise
+    let slant = (r - thin - 6.0).min(h - dn - t - 6.0).max(8.0);
+    let glass = |g: f32| vec![v(l - g, up - g), v(w - r + g, up - g), v(w - r + g, t + g * 0.4), v(w - thin - 6.0 + g, t + slant + g * 0.4), v(w - thin + g, t + slant + g * 0.4), v(w - thin + g, h - dn + g), v(l - g, h - dn + g)];
     let whole = vec![v(0.0, c), v(c, 0.0), v(a, 0.0), v(a, step), v(w - b, step), v(w - b, 0.0), v(w - c, 0.0), v(w, c), v(w, h - c), v(w - c, h), v(c, h), v(0.0, h - c)];
-    let e = 0.7;
-    let side = 8.8;
-    let inner = vec![
-        v(side, c - side + e * 1.4), v(c + e * 0.4, e), v(a - e, e), v(a - e, step + e), v(w - b + e, step + e), v(w - b + e, e), v(w - c - e * 0.4, e), v(w - side, c - side + e * 1.4),
-        v(w - side, h - c + side - e * 1.4), v(w - c - e * 0.4, h - e), v(c + e * 0.4, h - e), v(side, h - c + side - e * 1.4),
-    ];
+    let side = 5.0; // the outer facet, turned away
+    let lid = vec![v(side, c - side), v(c, 0.0), v(a, 0.0), v(a, step), v(w - b, step), v(w - b, 0.0), v(w - c, 0.0), v(w - side, c - side), v(w - side, h - c + side), v(w - c, h), v(c, h), v(side, h - c + side)];
     let mut o = vec![
-        sheet(whole, GROOVE, 0x0B0C10).hole(glass(0.0)).plain(),
-        sheet(vec![v(e, c + e * 0.4), v(side - 1.8, c - side + 1.8 + e * 1.4), v(side - 1.8, h - c + side - 1.8 - e * 1.4), v(e, h - c - e * 0.4)], RAIL, RAIL_FOOT).bevel(1.2, 0.32, 0.4),
-        sheet(vec![v(w - side + 1.8, c - side + 1.8 + e * 1.4), v(w - e, c + e * 0.4), v(w - e, h - c - e * 0.4), v(w - side + 1.8, h - c + side - 1.8 - e * 1.4)], RAIL, RAIL_FOOT).bevel(1.2, 0.32, 0.4),
-        sheet(inner, 0x73758A, 0x34363C).hole(glass(1.6)).bevel(1.3, 0.62, 0.5),
-        // the inner lip of the left side, rounded
-        sheet(rect(l - 4.6, up + 4.0, l - 1.9, h - dn - 2.0), 0x9A9FAC, 0x54565B).plain(),
+        sheet(whole, 0x4E505C, 0x15161A).hole(glass(0.0)).bevel(1.2, 0.45, 0.6).line(1.0),
+        // the outer facets are in the dark, with a line of light where they turn
+        sheet(vec![v(0.8, c + 0.6), v(side - 0.8, c - side + 2.0), v(side - 0.8, h - c + side - 2.0), v(0.8, h - c - 0.6)], 0x5A5C6E, 0x101115).bevel(0.8, 0.3, 0.6),
+        sheet(vec![v(w - side + 0.8, c - side + 2.0), v(w - 0.8, c + 0.6), v(w - 0.8, h - c - 0.6), v(w - side + 0.8, h - c + side - 2.0)], 0x44465A, 0x101115).bevel(0.8, 0.3, 0.6),
+        sheet(lid, 0x54565F, 0x1A1B20).hole(glass(1.0)).bevel(1.6, 0.80, 0.55),
+        // the left side is rounded, and lighter above
+        sheet(rect(side + 1.0, up - 2.0, l - 1.6, h - dn + 2.0), 0x61636E, 0x292A30).bevel(0.9, 0.35, 0.5),
+        sheet(rect(l - 1.6, up - 1.0, l, h - dn + 1.0), 0x1A1B20, 0x0A0B0D).plain(),
     ];
-    // where the title goes
-    o.push(sheet(rect(w - r + 6.0, 53.0, w - side - 5.0, t - 5.0), 0x23252F, 0x16171C).bevel(1.0, -0.35, -0.5));
-    o.push(sheet(rect(w - r + 7.6, 54.6, w - side - 6.6, t - 6.6), 0x6E7084, 0x50525E).bevel(0.9, 0.25, 0.25));
-    // a hinge, and the slot for the lamp
-    let (s0, s1) = (t + r - thin + 26.0, h - dn - 34.0);
-    if s1 - s0 > 50.0 {
-        let s0 = s0.max(s1 - 170.0);
-        o.push(sheet(cut(w - side - 7.6, s0 - 13.0, w - 2.0, s0 - 5.0, [0.0, 3.0, 0.0, 0.0]), 0x5C5F6C, 0x3A3C44).bevel(1.2, 0.5, 0.7).line(1.0));
-        o.push(sheet(rect(w - 7.0, s0 - 5.0, w - 0.6, s1 + 5.0), 0x101116, 0x0A0B0D).bevel(1.0, -0.3, -0.6));
-        o.push(sheet(cut(w - side - 7.6, s1 + 5.0, w - 2.0, s1 + 13.0, [0.0, 0.0, 3.0, 0.0]), 0x4A4C56, 0x33353C).bevel(1.2, 0.5, 0.7).line(1.0));
+    // (no light gets down to the foot of the glass)
+    o.push(sheet(rect(l - 0.6, h - dn - 1.2, w - thin + 0.6, h - dn + 3.6), 0x121317, 0x17181D).plain());
+    // the plate the title is on, down to its slanting foot
+    let x0 = w - r;
+    let x1 = w - thin + 1.0;
+    let plate = vec![v(x0, 6.8), v(x1, 6.8), v(x1, t + slant), v(x1 - 7.0, t + slant), v(x0, t)];
+    o.push(sheet(plate, 0x8A8C9E, 0x3E4048).bevel(1.4, 0.42, 0.62));
+    o.push(sheet(rect(x0 + 8.0, from, x1 - 6.0, t - 3.0), 0x2A2C36, 0x1C1D23).plain());
+    o.push(sheet(rect(x0 + 9.0, from + 1.0, x1 - 6.0, t - 3.0), 0x9A9CAC, 0x565862).plain());
+    o.push(sheet(rect(x0 + 9.0, from + 1.0, x1 - 7.0, t - 4.0), 0x6A6C79, 0x43454D).plain());
+    // the slot for the lamp
+    if let Some((s0, s1)) = lamp_slot(h, t) {
+        let m = w - thin * 0.62;
+        o.push(sheet(vec![v(m - 3.4, s0 + 6.0), v(m, s0 - 2.0), v(m + 3.4, s0 + 6.0), v(m + 3.4, s1 - 6.0), v(m, s1 + 2.0), v(m - 3.4, s1 - 6.0)], 0x101116, 0x0A0B0D).plain());
     }
     o
 }
@@ -177,9 +180,43 @@ fn window(w: f32, h: f32, t: f32) -> Vec<Sheet> {
 /// window is too low to have one.
 pub fn lamp_slot(h: f32, t: f32) -> Option<(f32, f32)> {
     let [_, _, r, dn, thin] = FRAME;
-    let t = t.clamp(40.0, (h - dn - thin - 12.0).max(40.0));
-    let (s0, s1) = (t + r - thin + 26.0, h - dn - 34.0);
-    (s1 - s0 > 50.0).then(|| (s0.max(s1 - 170.0), s1))
+    let t = t.clamp(40.0, (h - dn - 60.0).max(40.0));
+    let slant = (r - thin - 6.0).min(h - dn - t - 6.0).max(8.0);
+    let (s0, s1) = (t + slant - 28.0, h - dn - 13.0);
+    (s1 - s0 > 34.0).then(|| { let long = (s1 - s0).min(178.0).min(h * 0.42); let mid = (s0 + s1) * 0.5 + (s1 - s0 - long) * 0.25; (mid - long * 0.5, mid + long * 0.5) })
+}
+
+/// A key with four slopes round its face, `b` wide: broad ones if it is set deep in a console.
+fn deep_key(w: f32, h: f32, b: f32, slopes: [[u32; 2]; 4], face: [u32; 2]) -> Vec<Sheet> {
+    let b = b.min(h * 0.17).min(w * 0.17);
+    let (x1, y1) = (w - 1.0, h - 1.0);
+    let side = |p: Vec<Vec2>, c: [u32; 2]| sheet(p, c[0], c[1]).plain();
+    vec![
+        sheet(rect(0.0, 0.0, w, h), 0x06070A, 0x050608).plain(),
+        side(vec![v(1.0, 1.0), v(1.0 + b, 1.0 + b), v(1.0 + b, y1 - b), v(1.0, y1)], slopes[3]),
+        side(vec![v(x1, 1.0), v(x1, y1), v(x1 - b, y1 - b), v(x1 - b, 1.0 + b)], slopes[1]),
+        side(vec![v(1.0 + b, y1 - b), v(x1 - b, y1 - b), v(x1, y1), v(1.0, y1)], slopes[2]),
+        side(vec![v(1.0, 1.0), v(x1, 1.0), v(x1 - b, 1.0 + b), v(1.0 + b, 1.0 + b)], slopes[0]),
+        side(rect(1.0 + b, 1.0 + b, x1 - b, y1 - b), face),
+    ]
+}
+
+/// A card of glass in a thin frame of light, with a dark line inside it.
+fn card(w: f32, h: f32, frame: [u32; 4], face: [u32; 2]) -> Vec<Sheet> {
+    let side = |p: Vec<Vec2>, c: u32| sheet(p, c, c).plain();
+    let b = 2.0;
+    vec![
+        side(rect(0.0, 0.0, w, h), frame[2]),
+        side(vec![v(0.0, 0.0), v(b, b), v(b, h - b), v(0.0, h)], frame[3]),
+        side(vec![v(w, 0.0), v(w, h), v(w - b, h - b), v(w - b, b)], frame[1]),
+        side(vec![v(0.0, 0.0), v(w, 0.0), v(w - b, b), v(b, b)], frame[0]),
+        side(rect(b, b, w - b, h - b), dark(face[0])),
+        sheet(rect(b + 1.0, b + 1.0, w - b - 1.0, h - b - 1.0), face[0], face[1]).plain(),
+    ]
+}
+/// Half as light.
+fn dark(c: u32) -> u32 {
+    (c >> 1) & 0x7F7F7F
 }
 
 fn key(w: f32, h: f32, top: u32, foot: u32, b: f32, hi: f32, lo: f32) -> Vec<Sheet> {
@@ -209,18 +246,21 @@ fn pinch(w: f32, h: f32, g: f32) -> Vec<Vec2> {
     vec![v(g, g), v(a, g), v(a, n + g), v(b, n + g), v(b, g), v(w - g, g), v(w - g, h - g), v(b, h - g), v(b, h - n - g), v(a, h - n - g), v(a, h - g), v(g, h - g)]
 }
 
-/// Where the ten slots of a `dial` are: how far out, half as long and half as wide, for a dial of
-/// radius 1.
-pub const DIAL: [f32; 3] = [0.755, 0.185, 0.052];
-/// The screen of a `scope`, half as wide and half as high; and its two slots: how far to the side,
-/// half as wide, half as high. For one that is 2 wide.
-pub const SCOPE: [f32; 5] = [0.53, 0.76, 0.74, 0.075, 0.42];
+/// How far down a `console` its lower lid edge, its seam and the foot of its body are.
+pub const CONSOLE: [f32; 3] = [14.0, 23.0, 95.5];
+/// The first place of a `belt`, how large each is, and how far from one to the next.
+pub const BELT: [f32; 4] = [10.0, 14.0, 50.0, 52.0];
+/// The three screens of a `roof`: from and to, across and down. For one that is 681 wide.
+pub const ROOF: [[f32; 4]; 3] = [[10.0, 183.0, 3.6, 37.4], [198.0, 483.0, 5.0, 34.4], [498.0, 671.0, 3.6, 37.4]];
 
 /// How a plate is put together. `t`: how far down a window's title reaches; how wide the tab of
-/// a `help` is; on which side a `tray` carries its lamp (-1, 0, 1).
+/// a `help` is; at which end a `console` carries its lamp (-1, 1); whether a `cell` is black (0) or
+/// grey (1).
 fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
     match kind {
-        "window" => window(w, h, t),
+        "window" => window(w, h, t, TITLE),
+        // the same with room for a sign above its title
+        "signed" => window(w, h, t, TITLE + SIGN),
         "help" => {
             let (tab, up, m) = (t.clamp(20.0, w - 30.0), 15.0, 9.0);
             let whole = vec![v(0.0, 0.0), v(tab, 0.0), v(tab + up, up), v(w, up), v(w, h), v(0.0, h)];
@@ -229,57 +269,80 @@ fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
                 sheet(rect(m, up + m, w - m, h - m), 0x0B0A15, 0x0B0B14).bevel(1.0, -0.5, -0.4),
             ]
         }
-        "tray" => {
-            // the long bars at the foot of the page
-            let c = 8.0f32.min(h * 0.25);
-            let (n0, n1) = (w * 0.20, w * 0.32);
-            let s = 4.0;
-            let hump = 9.0;
-            let top = hump;
-            let mut up = vec![v(0.0, top + c), v(c, top)];
-            let (hx0, hx1) = if t < 0.0 { (c, (w * 0.30).clamp(60.0, 130.0)) } else { (w - (w * 0.30).clamp(60.0, 130.0), w - c) };
-            if t < 0.0 {
-                up = vec![v(0.0, top + c), v(0.0, top), v(hump, 0.0), v(hx1 - hump, 0.0), v(hx1, top)];
-            } else {
-                up.extend([v(n0, top), v(n0, top + s), v(n1, top + s), v(n1, top)]);
-            }
+        // a flat piece of the same metal, with a bright upper edge: things are let into it
+        "panel" => vec![sheet(rect(0.0, 0.0, w, h), 0x62646F, 0x292A30).bevel(1.3, 0.62, 0.55).line(1.0)],
+        // the instruments at the foot of the page. A lid above and one below, notched, and a hump
+        // for the lamp; between them the body everything is let into, `CONSOLE` high
+        "console" => {
+            let (a, b) = if t > 0.0 { (88.5, 151.0) } else { (w - 125.5, w - 63.0) };
+            let [top, seam, foot] = CONSOLE;
+            let c = 11.5;
+            let mut up = vec![];
             if t > 0.0 {
-                up.extend([v(hx0, top), v(hx0 + hump, 0.0), v(w - hump, 0.0), v(w, top)]);
+                up.extend([v(0.0, seam), v(c, top), v(a, top), v(a, top + 7.0), v(b, top + 7.0), v(b, top), v(w - 161.0, top), v(w - 147.0, 0.0), v(w - 13.0, 0.0), v(w, 11.5), v(w, seam)]);
             } else {
-                if t < 0.0 {
-                    up.extend([v(w - n1, top), v(w - n1, top + s), v(w - n0, top + s), v(w - n0, top)]);
-                }
-                up.push(v(w - c, top));
+                up.extend([v(0.0, seam), v(0.0, 11.5), v(12.0, 0.0), v(135.0, 0.0), v(148.5, top), v(a, top), v(a, top + 7.0), v(b, top + 7.0), v(b, top), v(w - c, top), v(w, seam)]);
             }
-            up.push(v(w, top + c));
-            let mut whole = up;
-            whole.extend([v(w, h - c), v(w - c, h), v(w * 0.68, h), v(w * 0.68, h - s), v(w * 0.56, h - s), v(w * 0.56, h), v(c, h), v(0.0, h - c)]);
+            let low = vec![v(0.0, foot), v(w, foot), v(w - c, h), v(b, h), v(b, h - 7.5), v(a, h - 7.5), v(a, h), v(c, h)];
+            let mut whole = up.clone();
+            whole.extend([v(w, foot), v(w - c, h), v(b, h), v(b, h - 7.5), v(a, h - 7.5), v(a, h), v(c, h), v(0.0, foot)]);
+            let (x0, x1) = if t > 0.0 { (w - 140.0, w - 16.0) } else { (14.0, 126.5) };
+            vec![
+                sheet(whole, 0x08090B, 0x060709).plain().line(1.4),
+                sheet(up, 0x50525D, 0x2C2D33).bevel(1.9, 0.80, 0.55),
+                sheet(rect(0.6, seam + 2.0, w - 0.6, foot - 1.2), 0x3F414A, 0x25262B).bevel(1.3, 0.62, 0.30),
+                sheet(low, 0x33353C, 0x1D1E23).bevel(1.1, 0.42, 0.75),
+                // where the lamp is
+                sheet(vec![v(x0 + 7.0, 5.4), v(x1 - 7.0, 5.4), v(x1, 14.0), v(x0, 14.0)], 0x26211F, 0x1A1512).bevel(0.8, -0.2, -0.4),
+            ]
+        }
+        // what is carried in reach: nine places side by side
+        "belt" => {
+            let (c, g) = (7.0, 92.5);
+            let up = vec![v(0.0, 9.0), v(c, 0.6), v(g, 0.6), v(g, 5.6), v(w - g, 5.6), v(w - g, 0.6), v(w - c, 0.6), v(w, 9.0)];
+            let mut whole = up.clone();
+            whole.extend([v(w, h - c), v(w - c, h), v(c, h), v(0.0, h - c)]);
+            let body = vec![v(0.6, 10.6), v(w - 0.6, 10.6), v(w - 0.6, h - c - 0.2), v(w - c - 0.2, h - 1.0), v(c + 0.2, h - 1.0), v(0.6, h - c - 0.2)];
+            let [x, y, px, pitch] = BELT;
+            let n = 9.0;
             let mut o = vec![
-                sheet(whole, 0x3A3C43, STEEL_FOOT).bevel(1.4, 0.75, 0.8).line(1.2),
-                sheet(rect(3.0, top + 9.5, w - 3.0, h - 8.5), GROOVE, 0x0C0D11).plain(),
-                sheet(rect(4.2, top + 11.0, w - 4.2, h - 10.0), 0x2B2D33, STEEL_FOOT).bevel(1.0, 0.35, 0.6),
+                sheet(whole, 0x08090B, 0x060709).plain().line(1.4),
+                sheet(up, 0x4C4E59, 0x34363D).bevel(1.7, 0.80, 0.55),
+                sheet(body, 0x4A4C57, 0x1F2025).bevel(1.3, 0.62, 0.55),
+                sheet(rect(x - 0.6, y - 0.6, x + pitch * n - (pitch - px) + 1.4, y + px + 1.6), 0x7E808C, 0x868894).plain(),
+                sheet(rect(x - 0.6, y - 0.6, x + pitch * n - (pitch - px) + 0.2, y + px + 0.4), 0x000000, 0x000000).plain(),
             ];
-            if t != 0.0 {
-                o.push(sheet(cut(hx0 + if t < 0.0 { 6.0 } else { hump + 2.0 }, 3.4, hx1 - if t < 0.0 { hump + 2.0 } else { 2.0 }, 7.4, [2.0, 2.0, 0.0, 0.0]), 0x121215, 0x0C0C0E).bevel(0.9, -0.3, -0.5));
+            for i in 1..9 {
+                let at = x + i as f32 * pitch - (pitch - px);
+                o.push(sheet(rect(at, y, at + pitch - px, y + px), 0x737582, 0x5A5C67).plain());
             }
             o
         }
-        // what is carried in reach: a rack with a lamp at either end
-        "belt" => {
-            let (c, up, g) = (9.0, 10.0, 122.0f32.min(w * 0.3));
-            let whole = vec![
-                v(0.0, up + c), v(c, up), v(c + 3.0, up), v(c + 3.0 + up * 0.8, 1.0), v(g - 6.0, 1.0), v(g + up * 0.6, up), v(w - g - up * 0.6, up), v(w - g + 6.0, 1.0), v(w - c - 3.0 - up * 0.8, 1.0), v(w - c - 3.0, up), v(w - c, up), v(w, up + c),
-                v(w, h - c), v(w - c, h), v(w * 0.62, h), v(w * 0.62 - 4.0, h - 4.0), v(w * 0.38 + 4.0, h - 4.0), v(w * 0.38, h), v(c, h), v(0.0, h - c),
-            ];
-            let mut o = vec![
-                sheet(whole, 0x5E606D, 0x26282D).bevel(1.4, 0.75, 0.8).line(1.2),
-                sheet(cut(5.0, up + 5.0, w - 5.0, h - 7.0, [5.0; 4]), GROOVE, 0x0B0C10).plain(),
-                sheet(cut(6.4, up + 6.6, w - 6.4, h - 8.4, [4.4; 4]), 0x34363D, STEEL_FOOT).bevel(1.0, 0.35, 0.6),
-            ];
-            for x in [18.0, w - 106.0] {
-                o.push(sheet(rect(x, 3.0, x + 88.0, 8.8), 0x101013, 0x0A0A0C).bevel(0.9, -0.3, -0.5));
+        // what hangs down from the upper edge of the page: the hour, the way one faces, the sky
+        "roof" => {
+            let whole = vec![v(0.0, -4.0), v(w, -4.0), v(w, h - 20.0), v(w - 11.6, h - 8.2), v(w - 181.0, h - 8.2), v(w - 190.4, h), v(190.4, h), v(181.0, h - 8.2), v(11.6, h - 8.2), v(0.0, h - 20.0)];
+            let cell = |x0: f32, x1: f32, y0: f32, y1: f32| {
+                vec![sheet(rect(x0, y0, x1 + 1.0, y1 + 1.0), 0x54565F, 0x868892).plain(), sheet(rect(x0, y0, x1, y1), 0x020504, 0x000000).plain()]
+            };
+            let mut o = vec![sheet(whole, 0x45474F, 0x1F2024).bevel(1.2, 0.36, 0.9).line(1.6)];
+            for [x0, x1, y0, y1] in ROOF {
+                o.extend(cell(x0, x1, y0, y1));
             }
             o
+        }
+        // a broad one for a whole row of keys, or two
+        "lintel" => vec![sheet(vec![v(0.0, -4.0), v(w, -4.0), v(w, h - 17.0), v(w - 14.0, h), v(14.0, h), v(0.0, h - 17.0)], 0x474952, 0x26282D).bevel(1.6, 0.42, 0.85).line(1.6)],
+        // and one that stands at the left edge of the page
+        "jamb" => vec![sheet(vec![v(-4.0, 0.0), v(w - 12.0, 0.0), v(w, 12.0), v(w, h - 12.0), v(w - 12.0, h), v(-4.0, h)], 0x54565F, 0x26282D).bevel(1.6, 0.55, 0.75).line(1.4)],
+        // a small screen with two of its corners cut off
+        "bezel" => {
+            let c = 9.0;
+            let whole = |g: f32| vec![v(g, g), v(w - c - g * 0.4, g), v(w - g, c + g * 0.4), v(w - g, h - g), v(c + g * 0.4, h - g), v(g, h - c - g * 0.4)];
+            let glass = |g: f32| rect(5.2 - g, 5.0 - g, w - 4.8 + g, h - 5.6 + g);
+            vec![
+                sheet(whole(0.0), 0x9A9CB0, 0x1C1D22).hole(glass(0.0)).bevel(1.6, 0.35, 0.72).line(1.0),
+                sheet(glass(1.2), 0x1F8F72, 0x0F5A47).hole(glass(0.0)).plain(),
+            ]
         }
         // a short bar with a hole for something in it
         "strip" => {
@@ -289,54 +352,16 @@ fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
                 sheet(cut(3.6, 3.6, w - 3.6, h - 3.6, [c - 2.0; 4]), 0x08090C, 0x050507).bevel(1.0, -0.4, -0.7),
             ]
         }
-        // where the needs are read: ten sides, each with its own slot, and a round of glass in the
-        // middle. (`DIAL` says where the slots are)
-        "dial" => {
-            let c = v(w * 0.5, h * 0.5);
-            let r = w * 0.5;
-            let deca = |r: f32| ring(c, r, 10, 0.0);
-            let mut o = vec![
-                sheet(deca(r), 0x7B7D8E, 0x2E3036).hole(ring(c, r * 0.60, 40, 0.5)).bevel(1.6, 0.8, 0.8).line(1.4),
-                sheet(deca(r - 5.0), GROOVE, 0x0B0C10).hole(deca(r - 6.8)).plain(),
-                sheet(deca(r - 6.8), 0x5C5E6B, 0x2B2D33).hole(ring(c, r * 0.635, 40, 0.5)).bevel(1.2, 0.45, 0.6),
-                sheet(ring(c, r * 0.635, 40, 0.5), 0x17181E, 0x0C0D11).hole(ring(c, r * 0.615, 40, 0.5)).plain(),
-                sheet(ring(c, r * 0.615, 40, 0.5), 0x8E90A0, 0x4C4E58).hole(ring(c, r * 0.585, 40, 0.5)).bevel(0.9, 0.5, 0.6),
-            ];
-            let [at, half, thick] = DIAL.map(|q| q * r);
-            for i in 0..10 {
-                let a = (i as f32 + 0.5) / 10.0 * std::f32::consts::TAU;
-                let (out, along) = (v(a.sin(), -a.cos()), v(a.cos(), a.sin()));
-                let m = c + out * at;
-                let quad = |g: f32| vec![m + out * (thick + g) - along * (half + g), m + out * (thick + g) + along * (half + g), m - out * (thick + g) + along * (half + g), m - out * (thick + g) - along * (half + g)];
-                o.push(sheet(quad(1.4), 0x3E4048, 0x24262B).bevel(1.0, 0.4, 0.6));
-                o.push(sheet(quad(0.0), 0x050608, 0x030304).plain());
-            }
-            o
-        }
-        // eight sides round a tall screen, with a slot to the left of it and one to the right
-        "scope" => {
-            let c = v(w * 0.5, h * 0.5);
-            let r = w * 0.5 / (std::f32::consts::PI / 8.0).cos();
-            let oct = |r: f32| ring(c, r, 8, 0.5);
-            let [sx, sy, gx, gw, gy] = SCOPE.map(|q| q * w * 0.5);
-            let screen = |g: f32| cut(c.x - sx - g, c.y - sy - g, c.x + sx + g, c.y + sy + g, [9.0 + g * 0.6; 4]);
-            let mut o = vec![
-                sheet(oct(r), 0x7B7D8E, 0x2E3036).hole(screen(0.0)).bevel(1.6, 0.8, 0.8).line(1.4),
-                sheet(oct(r - 5.0), GROOVE, 0x0B0C10).hole(oct(r - 6.8)).plain(),
-                sheet(oct(r - 6.8), 0x5C5E6B, 0x2B2D33).hole(screen(3.4)).bevel(1.2, 0.45, 0.6),
-                sheet(screen(3.4), 0x15161B, 0x0B0C10).hole(screen(1.8)).plain(),
-            ];
-            for m in [-1.0f32, 1.0] {
-                let x = c.x + gx * m;
-                o.push(sheet(rect(x - gw - 1.6, c.y - gy - 1.6, x + gw + 1.6, c.y + gy + 1.6), 0x3E4048, 0x24262B).bevel(1.0, 0.4, 0.6));
-                o.push(sheet(rect(x - gw, c.y - gy, x + gw, c.y + gy), 0x050608, 0x030304).plain());
-            }
-            o
-        }
         // sunk into a tray, for a picture to lie in
         "well" => vec![sheet(rect(0.0, 0.0, w, h), 0x3C3F46, 0x26282D).bevel(1.0, 0.3, 0.5), sheet(rect(1.6, 1.6, w - 1.6, h - 1.6), 0x141519, 0x1D1F24).bevel(1.6, -0.35, -0.8)],
         // black glass for numbers
         "inset" => vec![sheet(rect(0.0, 0.0, w, h), 0x000000, 0x020202).bevel(1.0, -0.5, -0.4)],
+        // the same let into a console: a line of light along its lower and its right edge
+        "cell" => vec![
+            sheet(rect(0.0, 0.0, w, h), 0x6A6C77, 0x868894).plain(),
+            sheet(rect(0.0, 0.0, w - 1.0, h - 1.0), 0x07080A, 0x07080A).plain(),
+            if t > 0.5 { sheet(rect(1.0, 1.0, w - 1.0, h - 1.0), 0x191A1E, 0x1E2024).plain() } else { sheet(rect(0.6, 0.6, w - 1.0, h - 1.0), 0x000000, 0x010101).plain() },
+        ],
         // a place that is not to be had: a disc turned shut
         "stud" => {
             let (c, r) = (v(w * 0.5, h * 0.5), w.min(h) * 0.41);
@@ -356,8 +381,11 @@ fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
         "mkey_hot" => key(w, h, 0x3E424C, 0x30333A, 4.5f32.min(h * 0.16), 0.62, 0.95),
         "mkey_on" => key(w, h, 0x0F4A3A, 0x0A3529, 4.5f32.min(h * 0.16), 0.40, 1.0),
         "mkey_off" => key(w, h, 0x1C1E23, 0x17191D, 4.5f32.min(h * 0.16), 0.16, 0.8),
-        "lkey" => key(w, h, 0x7C7E8E, 0x62646F, 2.6, 0.75, 0.75),
-        "lkey_hot" => key(w, h, 0xA0A3B4, 0x82859A, 2.6, 0.9, 0.7),
+        "ckey" => deep_key(w, h, 5.0, [[0x9395A4, 0x5B5D69], [0x1C1D22, 0x111216], [0x101115, 0x0B0C0F], [0x45474F, 0x2C2D33]], [0x2F3138, 0x232429]),
+        "ckey_hot" => deep_key(w, h, 5.0, [[0xBFC2D0, 0x7C7F8D], [0x2A2C33, 0x1A1B20], [0x181A1F, 0x101115], [0x62646F, 0x3E4048]], [0x41444E, 0x31333A]),
+        "ckey_on" => deep_key(w, h, 5.0, [[0x8CFFE0, 0x1FC79A], [0x06523E, 0x04382B], [0x032A20, 0x021C15], [0x0E8F6D, 0x086048]], [0x0B6A51, 0x074A38]),
+        "lkey" => deep_key(w, h, 2.9, [[0xC0C3D2, 0xA2A5B4], [0x74768A, 0x5E606C], [0x5C5E6A, 0x4C4E58], [0xA6A9B8, 0x7E8090]], [0x8E90A2, 0x6B6D7A]),
+        "lkey_hot" => deep_key(w, h, 2.9, [[0xEEF0F8, 0xD0D3E0], [0x9A9DB0, 0x82859A], [0x7C7F92, 0x6A6D7C], [0xD2D5E2, 0xA6A9BA]], [0xB4B7C8, 0x8E91A2]),
         "gkey" => glass_key(w, h, [0x0BB98A, 0x058661, 0x00492F, 0x047553], [0x00402F, 0x00402F]),
         "gkey_hot" => glass_key(w, h, [0xA8E2F4, 0x6DB6D2, 0x3B7F98, 0x7CC4DC], [0x1B5A63, 0x134A52]),
         "gkey_on" => glass_key(w, h, [0x7CFFDF, 0x12D3A0, 0x068C68, 0x1ADDAA], [0x12B98C, 0x0C9C76]),
@@ -366,21 +394,15 @@ fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
         "akey_hot" => glass_key(w, h, [0xFFE6B4, 0xFFAE48, 0xC86A10, 0xFFB450], [0xF08A20, 0xD0700E]),
         "rkey" => glass_key(w, h, [0xF0405C, 0xB00C30, 0x5A0216, 0xC41438], [0x5C0418, 0x4A0212]),
         "rkey_hot" => glass_key(w, h, [0xFF8C9C, 0xE82C50, 0x8E0A28, 0xF03C5E], [0x9A0C2C, 0x7E0622]),
-        // pages of a window
-        "tab" | "tab_hot" | "tab_on" => {
-            let c = 8.0f32.min(h * 0.35);
-            let (top, foot, hi) = match kind {
-                "tab" => (0x2A2D34, 0x1F2127, 0.42),
-                "tab_hot" => (0x464A55, 0x33363E, 0.6),
-                _ => (0x006247, 0x00412F, 0.55),
-            };
-            vec![sheet(cut(0.0, 0.0, w, h, [0.0, c, 0.0, 0.0]), 0x08090B, 0x06070A).plain(), sheet(cut(0.8, 0.8, w - 0.8, h, [0.0, c - 0.4, 0.0, 0.0]), top, foot).bevel(1.6, hi, 0.8)]
-        }
+        "card" => card(w, h, [0x1FA77F, 0x117E5D, 0x0C5B44, 0x178E6A], [0x00402F, 0x004432]),
+        "card_hot" => card(w, h, [0xA8E2F4, 0x6DB6D2, 0x3B7F98, 0x7CC4DC], [0x005C44, 0x00664C]),
+        "card_red" => card(w, h, [0xFF647C, 0xB01E44, 0x5E1228, 0xD02A50], [0x640A26, 0x54061C]),
+        "card_amber" => card(w, h, [0xFFC46A, 0xB06A14, 0x6A3E0A, 0xD08420], [0x4A2A06, 0x402204]),
         "bar" => vec![sheet(rect(0.0, 0.0, w, h), 0x35373E, 0x26282D).plain(), sheet(pinch(w, h, 0.8), 0x061812, 0x04120D).bevel(1.0, -0.4, -0.8)],
-        "bar_green" => vec![sheet(pinch(w, h, 0.8), 0x05C294, 0x05C294).plain().beam()],
-        "bar_red" => vec![sheet(pinch(w, h, 0.8), 0xE20138, 0xE20138).plain().beam()],
-        "bar_amber" => vec![sheet(pinch(w, h, 0.8), 0xF08A18, 0xF08A18).plain().beam()],
-        "bar_ice" => vec![sheet(pinch(w, h, 0.8), 0x58B4D4, 0x58B4D4).plain().beam()],
+        "bar_green" => vec![sheet(pinch(w, h, 0.8), 0x05C294, 0x05C294).plain().light(Light::Beam)],
+        "bar_red" => vec![sheet(pinch(w, h, 0.8), 0xE20138, 0xE20138).plain().light(Light::Beam)],
+        "bar_amber" => vec![sheet(pinch(w, h, 0.8), 0xF08A18, 0xF08A18).plain().light(Light::Beam)],
+        "bar_ice" => vec![sheet(pinch(w, h, 0.8), 0x58B4D4, 0x58B4D4).plain().light(Light::Beam)],
         "lamp" => vec![sheet(rect(0.0, 0.0, w, h), 0, 0).plain().lamp(0x3A2412, 0xFF9A1F, 0xFFF4CC)],
         "lamp_red" => vec![sheet(rect(0.0, 0.0, w, h), 0, 0).plain().lamp(0x3A0A10, 0xF0143C, 0xFFD8D0)],
         "lamp_green" => vec![sheet(rect(0.0, 0.0, w, h), 0, 0).plain().lamp(0x06281E, 0x06D29C, 0xD8FFF0)],
@@ -389,15 +411,6 @@ fn sheets(kind: &str, w: f32, h: f32, t: f32) -> Vec<Sheet> {
         "slab" => {
             let c = 6.0f32.min(h * 0.3);
             vec![sheet(cut(0.0, 0.0, w, h, [c, c, c, c]), 0x5C5E6B, STEEL).bevel(1.4, 0.7, 0.7).line(1.0)]
-        }
-        // a glass cylinder between two caps, standing up
-        "tube" => {
-            let q = 7.0f32.min(h * 0.14);
-            vec![
-                sheet(rect(2.0, q * 0.6, w - 2.0, h - q * 0.6), 0x0A1512, 0x06100D).round(w * 0.36, 0.22),
-                sheet(cut(0.0, 0.0, w, q, [2.0, 2.0, 0.0, 0.0]), 0x80828F, 0x50525C).bevel(1.2, 0.7, 0.7).line(0.8),
-                sheet(cut(0.0, h - q, w, h, [0.0, 0.0, 2.0, 2.0]), 0x5A5C66, 0x34363C).bevel(1.2, 0.6, 0.8).line(0.8),
-            ]
         }
         _ => vec![sheet(rect(0.0, 0.0, w, h), 0xFF00FF, 0xFF00FF).plain()],
     }
@@ -461,19 +474,23 @@ fn lay(s: &Sheet, bounds: (Vec2, Vec2), p: Vec2, px: f32, under: &mut (C3, f32))
     let u = (p - lo) / size;
     let down = 1.0 - (1.0 - u.y.clamp(0.0, 1.0)).powi(2);
     let mut col = mix(s.top, s.foot, down);
-    if let Some(l) = s.lamp {
-        let (along, across) = if size.x > size.y { (u.x, u.y) } else { (u.y, u.x) };
-        let k = (-((along - 0.5) / 0.27).powi(2)).exp();
-        let q = 1.0 - (2.0 * across - 1.0).powi(2);
-        col = mix(l.dark, l.glow, (k * 1.35).min(1.0) * (0.55 + 0.45 * q));
-        col = mix(col, l.core, soft(0.45, 1.0, k * q));
-    } else if s.beam {
-        let mid = 1.0 - (2.0 * u.y - 1.0).abs();
-        let bright = (1.12 - 0.62 * u.x) * (0.34 + 0.66 * soft(0.0, 0.85, mid));
-        col = col.map(|c| (c * bright).min(255.0));
-        // the line of light along the middle
-        let core = (1.0 - ((p.y - (lo.y + hi.y) * 0.5).abs() - 0.35).max(0.0) * 1.6).clamp(0.0, 1.0);
-        col = mix(col, [205.0, 255.0, 238.0].map(|c: f32| c.min(col.iter().sum::<f32>() * 0.55 + 95.0)), core * 0.62);
+    match s.light {
+        Some(Light::Lamp(dark, glow, core)) => {
+            let (along, across) = if size.x > size.y { (u.x, u.y) } else { (u.y, u.x) };
+            let k = (-((along - 0.5) / 0.27).powi(2)).exp();
+            let q = 1.0 - (2.0 * across - 1.0).powi(2);
+            col = mix(dark, glow, (k * 1.35).min(1.0) * (0.55 + 0.45 * q));
+            col = mix(col, core, soft(0.45, 1.0, k * q));
+        }
+        Some(Light::Beam) => {
+            let mid = 1.0 - (2.0 * u.y - 1.0).abs();
+            let bright = (1.12 - 0.62 * u.x) * (0.34 + 0.66 * soft(0.0, 0.85, mid));
+            col = col.map(|c| (c * bright).min(255.0));
+            // the line of light along the middle
+            let core = (1.0 - ((p.y - (lo.y + hi.y) * 0.5).abs() - 0.35).max(0.0) * 1.6).clamp(0.0, 1.0);
+            col = mix(col, [205.0, 255.0, 238.0].map(|c: f32| c.min(col.iter().sum::<f32>() * 0.55 + 95.0)), core * 0.62);
+        }
+        None => {}
     }
     if s.bevel > 0.0 {
         let t = (1.0 + d / s.bevel).clamp(0.0, 1.0);
@@ -488,12 +505,11 @@ fn lay(s: &Sheet, bounds: (Vec2, Vec2), p: Vec2, px: f32, under: &mut (C3, f32))
             col = mix(col, [3.0, 4.0, 6.0], -lit * lo * t);
         }
     }
-    // metal is brushed, a little, and old: rust has got into it here and there
-    if s.lamp.is_none() && !s.beam && s.top[0] > 30.0 && (s.top[0] - s.top[1]).abs() < 24.0 {
+    // metal is brushed, a little, and handled: it is not everywhere equally clean
+    if s.light.is_none() && s.top[0] > 30.0 && (s.top[0] - s.top[1]).abs() < 24.0 {
         let g = crate::rng::hash01(7, &[(p.y * px) as i64, (p.x * 0.05) as i64]) - 0.5;
-        col = col.map(|c| c * (1.0 + g * 0.03));
-        let r = soft(0.60, 0.95, blotch(p * 0.045)) * (0.35 + 0.65 * soft(-7.0, 0.0, d)) * 0.30;
-        col = mix(col, [col[0] * 0.95 + 16.0, col[1] * 0.62, col[2] * 0.42], r);
+        let grime = soft(0.55, 0.95, blotch(p * 0.045)) * (0.4 + 0.6 * soft(-7.0, 0.0, d));
+        col = col.map(|c| c * (1.0 + g * 0.03 - grime * 0.07));
     }
     let a = cover + under.1 * (1.0 - cover);
     under.0 = mix(under.0, col, cover / a.max(1e-3));
@@ -607,15 +623,17 @@ mod tests {
     fn every_plate_is_made() {
         for k in KINDS {
             let (w, h) = match *k {
-                "window" => (600.0, 400.0),
+                "window" | "signed" => (600.0, 400.0),
                 "help" => (220.0, 90.0),
-                "dial" | "scope" => (200.0, 200.0),
-                "tray" => (300.0, 72.0),
-                "belt" => (600.0, 92.0),
+                "console" => (495.0, 107.0),
+                "belt" => (488.5, 75.0),
+                "roof" | "lintel" => (681.0, 53.0),
+                "jamb" => (76.0, 400.0),
+                "bezel" => (200.0, 154.0),
                 _ => (90.0, 30.0),
             };
-            let c = draw(k, w, h, if *k == "help" { 80.0 } else if *k == "tray" { 1.0 } else { 160.0 }, 2.0);
-            assert_eq!((c.w, c.h), ((w * 2.0) as i32, (h * 2.0) as i32));
+            let c = draw(k, w, h, if *k == "help" { 80.0 } else { 160.0 }, 2.0);
+            assert_eq!((c.w, c.h), ((w * 2.0f32).round() as i32, (h * 2.0f32).round() as i32));
             assert!(c.px.iter().any(|p| p[3] == 255), "{k} is not there");
             assert!(!c.px.iter().any(|p| p[0] == 255 && p[1] == 0 && p[2] == 255), "nobody has said how {k} is built");
         }

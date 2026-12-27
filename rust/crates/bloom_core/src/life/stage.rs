@@ -52,6 +52,9 @@ pub struct You {
     pub hand: Vec3,
     /// hauling in a chain
     pub reel: bool,
+    /// how deep in water, 0 dry .. 1 over the head; and whether they are sitting, or lying down
+    pub wet: f32,
+    pub seat: bool,
     /// which place on the belt is in the hand
     pub slot: usize,
     /// what the weather is doing where they are, for whatever tells it
@@ -69,7 +72,7 @@ impl You {
 }
 impl Default for You {
     fn default() -> Self {
-        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, slot: 0, sky: Default::default(), drive: None, arm: None }
+        You { pos: Vec3::ZERO, eye: Vec3::Y * 1.6, vel: Vec3::ZERO, yaw: 0.0, look: Vec3::NEG_Z, crouch: false, tall: 1.7, held: 0, drawn: false, lit: 1.0, in_talk: false, here: false, noise: 0.0, hand: Vec3::Y, reel: false, wet: 0.0, seat: false, slot: 0, sky: Default::default(), drive: None, arm: None }
     }
 }
 
@@ -85,7 +88,8 @@ pub enum Event {
     Blood { at: Vec3, dir: Vec3, amount: f32 },
     Shot { from: Vec3, to: Vec3, by: Id },
     Spark { at: Vec3 },
-    Toast(String),
+    /// a line for the player, and what sort of line it is
+    Toast(super::tidings::Tone, String),
     /// the player is hurt: where, how badly, and with what
     Hurt { part: Part, force: f32, how: How },
     /// a body jolted by a blow, for whoever is drawing it: what was in the blow, and where it came in
@@ -111,6 +115,8 @@ pub enum Event {
     Carried { at: Vec3 },
     /// and has been taken all the way back with it
     Taken { works: u16 },
+    /// the player owes the law more than money, and will be so many hours paying
+    Jailed { hours: f32 },
     /// somebody has been drawn into a capsule, or let out of one
     Sucked { who: Id, at: Vec3 },
     Popped { who: Id, at: Vec3 },
@@ -291,6 +297,11 @@ pub struct Stage {
     /// the street door of every lot that has been looked at
     fronts: FxHashMap<(u16, u16), Option<(i32, i32, i32)>>,
     pub(super) raid_t: f32,
+    /// until there may be news again, and how much of it has been heard
+    pub(super) news_t: f32,
+    pub(super) heard: Option<usize>,
+    /// whose blows there has been a line about lately
+    pub(super) told: Vec<super::tidings::Told>,
     pub brain: crate::llm::brain::Brain,
     pub flood: super::water::Flood,
     /// how good each improved bench has been made
@@ -315,6 +326,8 @@ pub struct Stage {
     pub god: bool,
     /// all their meters stand at full, and people can be carried about in capsules
     pub creative: bool,
+    /// how the player's body is doing where it stands
+    pub keep: super::keep::Kept,
     /// what the player has already been given for nothing: a bit for each thing
     pub gifts: u32,
     pub next_thing: u32,
@@ -453,6 +466,9 @@ impl Stage {
             doors_t: 1.0,
             fronts: FxHashMap::default(),
             raid_t: 30.0,
+            news_t: 3.0,
+            heard: None,
+            told: vec![],
             brain: Default::default(),
             flood: Default::default(),
             grades: Default::default(),
@@ -468,6 +484,7 @@ impl Stage {
             messages: vec![],
             god: false,
             creative: false,
+            keep: Default::default(),
             gifts: 0,
             next_thing: 0,
             going: vec![],
@@ -538,6 +555,7 @@ impl Stage {
         self.swing_ropes(dt);
         self.pull_chains(dt);
         self.hear_bells();
+        self.hear_news(dt);
         t.lap(5);
         self.fly(dt);
         self.bodies(dt);
@@ -603,8 +621,8 @@ impl Stage {
             let at = self.get(by).map(|a| a.pos).or_else(|| (by == PLAYER).then_some(c)).unwrap_or_else(|| self.soc.p(by).at.into());
             if self.soc.land.town_at(c.x as i32, c.z as i32).is_some_and(|t| t.place == town) {
                 self.events.push(Event::Sound { name: "bell", at: at + Vec3::Y * 9.0, loud: 1.4 });
-                let who = if by == PLAYER { "You ring the bell. Everybody in town hears it.".to_string() } else { "The bell. Somebody has seen them coming.".to_string() };
-                self.events.push(Event::Toast(who));
+                let line = if by == PLAYER { "You ring the bell. Everybody in town hears it." } else { "The bell. Somebody has seen them coming." };
+                self.toast(super::tidings::Tone::Warn, line);
             }
             for i in 0..self.live.len() {
                 let Some(mut a) = self.live[i].take() else { continue };
@@ -774,6 +792,16 @@ impl Stage {
                 }
             }
         }
+        // whoever walks with the player is beside them wherever that is, and not only near home
+        for q in &self.soc.people {
+            if q.follows == PLAYER && q.alive() && !self.at.contains_key(&q.id) && !self.soc.live.contains(&q.id) {
+                let w = self.soc.whereabouts(q.id);
+                if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                    v.retain(|x| x.1 != q.id);
+                    v.push((0.0, q.id));
+                }
+            }
+        }
         // and whoever is a long way from their own door: explorers, and people looking for somewhere to live
         let t = self.soc.clock.t;
         let far = self.soc.treks.iter().map(|k| (k.at(t), &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), &q.who))));
@@ -940,6 +968,10 @@ impl Stage {
         a.was = a.pos;
         a.gaze = a.pos + dir_of(a.yaw) * 5.0 + Vec3::Y * a.tall;
         a.look_key = self.soc.p(id).look_key();
+        if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free {
+            // they said they would come along, and that was before the night or the journey
+            a.react = React::Follow { who: PLAYER };
+        }
         let i = self.live.iter().position(|l| l.is_none()).unwrap_or_else(|| {
             self.live.push(None);
             self.live.len() - 1

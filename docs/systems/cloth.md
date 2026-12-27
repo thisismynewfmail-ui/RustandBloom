@@ -34,6 +34,12 @@ A tight skirt shortens the step (`Drape::stride`). What a skirt hides (`Drape::h
 It costs about 0.1 to 0.15 ms a person in a build that has not been optimised. Whoever is far away or behind the player is
 animated less often, and their clothes with them.
 
+**Long steps.** At ten frames a second somebody who runs is half a metre further on in the next one. Were the body there from
+the first moment, everything that hangs from it would be thrown up. A skirt is therefore carried along by most of what the
+hips have done (`WITH`), and what swings by itself (an apron, a ponytail, the ends of a sash: `Chains::step` in
+`anim/chain.rs`) is worked out in short steps through which limbs and shoulders *move*, from where they were to where they
+are. Of a step longer than a tenth of a second, both simply come along for the rest of the way.
+
 ## Adding to it
 
 **A garment that hangs.** In its line in `defs!` in `body/wardrobe.rs`, `skirt` in its cut is the length, in rows of a leg (25 is
@@ -58,6 +64,8 @@ chain of its own: it would swing through what it lies on.
 `cargo test -p bloom_core cloth`:
 
 * `over_the_legs_and_never_through`, `it_hangs`, `it_has_weight`;
+* `long_steps_do_not_lift_it`, and `long_steps_do_not_lift_what_swings` for aprons, tails and sashes: at two frames a second
+  they hang as they do at sixty;
 * `nothing_shows_through`: ten outfits in seven ways of moving, with their real meshes. Less than 2.5 % of the skin that
   a skirt covers may show. Nearly everywhere it is 0.00 %; the worst is a short pleated skirt at a run, 1.7 %;
 * `a_ballroom_is_cheap`.

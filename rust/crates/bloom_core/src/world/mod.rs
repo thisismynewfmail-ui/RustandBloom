@@ -4,6 +4,7 @@ pub mod carts;
 pub mod chart;
 pub mod chunk;
 pub mod deep;
+pub mod emblem;
 pub mod far;
 pub mod fauna;
 pub mod flora;

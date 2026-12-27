@@ -424,7 +424,8 @@ fn is_zero(v: &u32) -> bool {
 }
 impl Stack {
     pub fn new(id: u16, n: u16) -> Stack {
-        let data = match def(id).kind { What::Weapon(a) => a.load as u32, What::Food { .. } => 100, _ => 0 };
+        // (a weapon that nobody has said anything more about is a plain one, and as full as those are)
+        let data = match def(id).kind { What::Weapon(_) => class_of(id).map_or(0, |c| Piece::plain(c).facts().load as u32), What::Food { .. } => 100, _ => 0 };
         Stack { id, n, q: 1, data, wear: None, text: None, owner: 0, make: None, piece: None }
     }
     /// A weapon out of the smith's hands, with as much in it as it holds.
@@ -586,6 +587,35 @@ impl Bag {
             }
         }
         out
+    }
+    /// Put everything from a slot on in order: like with like, what one reaches for first, and
+    /// half-empty stacks poured together.
+    pub fn tidy(&mut self, from: usize) {
+        let from = from.min(self.slots.len());
+        let mut v: Vec<Stack> = self.slots[from..].iter_mut().filter_map(Option::take).collect();
+        let rank = |w: What| match w {
+            What::Weapon(_) => 0, What::Ammo => 1, What::Use(_) => 2, What::Heal(_) => 3, What::Food { .. } => 4, What::Block => 5, What::Goods => 6, What::Material => 7, What::Seed(_) => 8, What::Wear => 9, What::Coin => 10,
+        };
+        // (one revolver is not like another: by what it is called, then, and the fuller of two first)
+        let own = |s: &Stack| s.piece.map(|p| (s.name(), std::cmp::Reverse(s.data), p.seed));
+        v.sort_by(|a, b| (rank(a.def().kind), a.def().name, a.id, a.q).cmp(&(rank(b.def().kind), b.def().name, b.id, b.q)).then(b.n.cmp(&a.n)).then_with(|| own(a).cmp(&own(b))));
+        let mut out: Vec<Stack> = vec![];
+        for mut s in v {
+            let max = s.def().stack.max(1);
+            for t in &mut out {
+                if t.joins(&s) && t.n < max {
+                    let k = (max - t.n).min(s.n);
+                    t.n += k;
+                    s.n -= k;
+                }
+            }
+            if s.n > 0 {
+                out.push(s);
+            }
+        }
+        for (t, s) in self.slots[from..].iter_mut().zip(out) {
+            *t = Some(s);
+        }
     }
     pub fn weight(&self) -> f32 {
         self.iter().map(|s| s.def().weight * s.n as f32).sum()
@@ -898,6 +928,56 @@ mod tests {
         for (n, a, b) in [(1, "fishing rod", "a fishing rod"), (9, "loaf of bread", "nine loaves of bread"), (4, "flour", "four measures of flour"), (2, "knife", "two knives"), (3, "pastry", "three pastries"), (20, "tomato", "20 tomatoes"), (1, "egg", "an egg"), (3, "wolf", "three wolves"), (5, "fish", "five fish")] {
             assert_eq!(some(n, a), b);
         }
+    }
+    /// Sorting a bag loses nothing, pours together what will go together, and leaves the belt alone.
+    #[test]
+    fn a_bag_can_be_tidied() {
+        let (bread, rope) = (by_name("loaf of bread").expect("bread"), by_name("rope").expect("rope"));
+        let mut b = Bag::sized(20);
+        for (i, (id, n, q)) in [(bread, 3, 1), (rope, 1, 1), (bread, 60, 1), (KNIFE, 1, 3), (bread, 2, 2), (bread, 5, 1), (KNIFE, 1, 1)].into_iter().enumerate() {
+            b.slots[[2, 9, 11, 12, 14, 17, 19][i]] = Some(Stack { q, ..Stack::new(id, n) });
+        }
+        let count = |b: &Bag, id| (b.count(id), b.iter().filter(|s| s.id == id && s.q == 2).map(|s| s.n).sum::<u16>());
+        let was = [bread, rope, KNIFE].map(|i| count(&b, i));
+        b.tidy(9);
+        assert_eq!([bread, rope, KNIFE].map(|i| count(&b, i)), was);
+        assert_eq!(b.slots[2], Some(Stack::new(bread, 3)), "the belt is as one left it");
+        let v: Vec<(u16, u16, u8)> = b.slots[9..].iter().flatten().map(|s| (s.id, s.n, s.q)).collect();
+        let max = def(bread).stack;
+        assert_eq!(v[..2], [(KNIFE, 1, 1), (KNIFE, 1, 3)], "what one reaches for first");
+        let loaves: Vec<_> = v.iter().filter(|s| s.0 == bread).collect();
+        assert!(loaves.iter().filter(|s| s.2 == 1 && s.1 < max).count() <= 1 && loaves.last().is_some_and(|s| s.2 == 2), "{v:?}");
+        assert!(b.slots[9 + v.len()..].iter().all(|s| s.is_none()), "no gaps");
+        let once = b.clone();
+        b.tidy(9);
+        assert_eq!(b, once);
+    }
+    /// Two revolvers are two revolvers: each of them stays the one it is, with what there is in it, and comes before the
+    /// bread. Whichever way round they were, they come out the same.
+    #[test]
+    fn a_weapon_stays_itself_in_a_tidy_bag() {
+        let one = Stack { data: 2, ..Stack::armed(Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, 5)) };
+        let other = Stack { data: 6, ..Stack::armed(Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, 6)) };
+        let plain = Stack { data: 0, ..Stack::armed(Piece::plain(Class::Pistol)) };
+        assert!(one.piece != other.piece);
+        let bread = by_name("loaf of bread").expect("bread");
+        let mut out = vec![];
+        for order in [[0, 1, 2, 3, 4], [4, 3, 2, 1, 0], [2, 4, 1, 0, 3]] {
+            let v = [Stack::new(bread, 2), one.clone(), Stack::new(HEAVY_ROUND, 9), other.clone(), plain.clone()];
+            let mut b = Bag::sized(16);
+            for (at, k) in [10, 11, 13, 14, 15].into_iter().zip(order) {
+                b.slots[at] = Some(v[k].clone());
+            }
+            b.tidy(9);
+            let got: Vec<Stack> = b.slots[9..].iter().flatten().cloned().collect();
+            assert_eq!(got.len(), 5);
+            for s in [&one, &other, &plain] {
+                assert!(got[..3].contains(s), "{} with {} in it: {got:?}", s.name(), s.data);
+            }
+            assert_eq!((got[3].id, got[3].n, got[4].id, got[4].n), (HEAVY_ROUND, 9, bread, 2));
+            out.push(got);
+        }
+        assert!(out.iter().all(|v| *v == out[0]));
     }
     #[test]
     fn items_and_recipes_are_sound() {

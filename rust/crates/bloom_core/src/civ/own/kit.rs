@@ -17,6 +17,7 @@ use crate::civ::style::*;
 use crate::rng::Rng;
 use crate::world::block::*;
 use crate::world::flora::{self, Tree};
+use crate::world::props;
 use crate::world::tex;
 use glam::Vec3;
 
@@ -185,6 +186,15 @@ impl<'a> Work<'a> {
         let s = self.s.clone();
         rooms::fit(&mut self.c, &s, kind, q, y, top, self.r);
     }
+    /// The same for a space with no door of its own: somebody comes into it at these places. They stay clear, and
+    /// so does a way from there to everything else in it.
+    pub fn room_from(&mut self, kind: &'static str, q: Rect, y: i32, top: i32, at: &[(i32, i32)]) {
+        let was: Vec<State> = at.iter().map(|(x, z)| self.c.get(*x, y, *z)).collect();
+        // (whoever furnishes a room knows to leave the foot of a ladder alone)
+        at.iter().for_each(|(x, z)| self.c.put(*x, y, *z, st(LADDER, 0)));
+        self.room(kind, q, y, top);
+        at.iter().zip(was).for_each(|((x, z), s)| self.c.put(*x, y, *z, s));
+    }
     /// Say what a space is for, without putting anything in it.
     pub fn place(&mut self, kind: &'static str, (x0, z0, x1, z1): Rect, y: i32) {
         self.c.rooms.push(Room { kind, x0, z0, x1, z1, y, unit: 0 });
@@ -304,6 +314,45 @@ impl<'a> Work<'a> {
         }
         flights % 2 == 1
     }
+    /// A ramp winding up round a middle in half steps, filling the ring from `r0` to `r1`: from the floor `y0`
+    /// to the floor `y1`, up by `rise` (five or more) each time round. It sets out at the share `at` of the way
+    /// round from the front and goes clockwise as a map would show it. `under` is what it stands on: one course
+    /// of it, or solid down to the turn below with `solid`. Says at what share of the way round it arrives.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spiral(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), rise: f32, at: f32, m: Id, under: State, solid: bool) -> f32 {
+        let turns = (y1 - y0) as f32 / rise;
+        let r = r1.ceil() as i32 + 1;
+        let (ix, iz) = (cx.round() as i32, cz.round() as i32);
+        for n in 0..=turns.floor() as i32 {
+            for z in iz - r..=iz + r {
+                for x in ix - r..=ix + r {
+                    let (dx, dz) = (x as f32 - cx, z as f32 - cz);
+                    let q = dx.hypot(dz);
+                    if q < r0 - 0.35 || q > r1 + 0.35 {
+                        continue;
+                    }
+                    let t = (dx.atan2(-dz) / std::f32::consts::TAU - at).rem_euclid(1.0) + n as f32;
+                    if t > turns + 0.02 {
+                        continue;
+                    }
+                    // half blocks climbed so far, and the block the feet are on
+                    let h = (t * rise * 2.0).round() as i32;
+                    let y = y0 + 1 + h.div_euclid(2);
+                    for k in 0..=3 {
+                        self.c.put(x, y + k, z, AIR);
+                    }
+                    if h % 2 == 1 {
+                        self.c.put(x, y, z, st(m, shape::SLAB));
+                    }
+                    let foot = if solid { y0 + 1 } else { y - 1 };
+                    for k in foot..y {
+                        self.c.put(x, k, z, if k == y - 1 && h % 2 == 0 { m } else { under });
+                    }
+                }
+            }
+        }
+        (at + turns).rem_euclid(1.0)
+    }
     /// A ladder on the face of whatever is on its `dir` side.
     pub fn ladder(&mut self, x: i32, z: i32, y0: i32, y1: i32, dir: usize) {
         for y in y0..=y1 {
@@ -330,6 +379,27 @@ impl<'a> Work<'a> {
         for q in 0..wide {
             for k in 0..high {
                 self.c.put(x + sx * q, y + k, z + sz * q, AIR);
+            }
+        }
+    }
+
+    /// A rail wherever the floor under one's feet at height `y` ends in the air. Where it is only a step down, or a
+    /// stair begins, it stays open.
+    pub fn verge(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: Id) {
+        let gone = |k: &Self, x: i32, h: i32, z: i32| match k.c.get(x, h, z) { AIR => true, KEEP => h > 0, _ => false };
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if gone(self, x, y - 1, z) || !self.free(x, y, z) {
+                    continue;
+                }
+                let open: Vec<u16> = (0..4).filter(|d| (0..3).all(|q| gone(self, x + DIR[*d].0, y - q, z + DIR[*d].1))).map(|d| d as u16).collect();
+                let s = match open[..] {
+                    [d] => shape::PLATE + d,
+                    [a, b, ..] if b == a + 1 => shape::PLATE_L + a,
+                    [0, 3] => shape::PLATE_L + 3,
+                    _ => continue,
+                };
+                self.c.put(x, y, z, st(m, s));
             }
         }
     }
@@ -387,6 +457,110 @@ impl<'a> Work<'a> {
     pub fn turned(&mut self, cx: f32, y: i32, cz: f32, h: i32, m: Id, r: impl Fn(f32) -> f32) {
         self.c.turn(cx, y, cz, h, 1.0, |k| r(k / h as f32), m, None);
     }
+    /// A skin laid in steps of half a block over whatever shape is asked for: thatch that swells, a hill, a wave, a
+    /// tent. `h` is how high the top of it is over a column, if there is any of it there. (A straight roof is better
+    /// as a `roof`, which has treads.)
+    pub fn drape(&mut self, (x0, z0, x1, z1): Rect, m: Id, h: impl Fn(i32, i32) -> Option<f32>) {
+        let at = |x: i32, z: i32| if x < x0 || z < z0 || x > x1 || z > z1 { None } else { h(x, z).map(|v| (v * 2.0).round() as i32) };
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let Some(t) = at(x, z) else { continue };
+                let y = t.div_euclid(2);
+                // down to the lowest beside it, or one would see in between the steps
+                for k in DIR.iter().filter_map(|(a, b)| at(x + a, z + b)).fold(t, i32::min).div_euclid(2).min(y - 1)..y {
+                    self.c.put(x, k, z, m);
+                }
+                if t & 1 == 1 {
+                    self.c.put(x, y, z, st(m, shape::SLAB));
+                }
+            }
+        }
+    }
+    /// A stair winding between two radii in steps of half a block, which can be taken any way one likes: from the floor
+    /// `y0`, `from` so much of the way round from the front, up to the floor `y1`; `rise` blocks to a turn, sunwise if
+    /// that is positive. Draw the floors first: it cuts its own way through them, and puts `rail` where there is a drop.
+    #[allow(clippy::too_many_arguments)]
+    pub fn snail(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), from: f32, rise: f32, m: Id, rail: Id) {
+        let on = |x: i32, z: i32| { let q = (x as f32 - cx).hypot(z as f32 - cz); q > r0 - 0.35 && q <= r1 + 0.35 };
+        let (n, foot) = (r1.ceil() as i32 + 1, (y0 + 1) * 2);
+        let mut treads = vec![];
+        for z in cz as i32 - n..=cz as i32 + n {
+            for x in cx as i32 - n..=cx as i32 + n {
+                if !on(x, z) {
+                    continue;
+                }
+                let turn = (x as f32 - cx).atan2(cz - z as f32) / std::f32::consts::TAU;
+                let part = ((turn - from) * rise.signum()).rem_euclid(1.0);
+                for lap in 0.. {
+                    let up = ((part + lap as f32) * rise.abs() * 2.0).round() as i32;
+                    if up > (y1 - y0) * 2 {
+                        break;
+                    }
+                    treads.push((x, foot + up, z));
+                }
+            }
+        }
+        for (x, t, z) in &treads {
+            // half a block, or a whole one; the same thickness either way
+            let y = t.div_euclid(2);
+            if *t > foot {
+                if t & 1 == 1 {
+                    self.c.put(*x, y - 1, *z, st(m, shape::SLAB_TOP));
+                    self.c.put(*x, y, *z, st(m, shape::SLAB));
+                } else {
+                    self.c.put(*x, y - 1, *z, m);
+                }
+            }
+            for k in 0..3 {
+                self.c.put(*x, (t + 1).div_euclid(2) + k, *z, AIR);
+            }
+        }
+        if rail == AIR {
+            return;
+        }
+        for (x, t, z) in treads {
+            let y = (t + 1).div_euclid(2);
+            let open: Vec<u16> = (0..4).filter(|d| { let (a, b) = (x + DIR[*d].0, z + DIR[*d].1); !on(a, b) && (1..=2).all(|k| self.free(a, y - k, b)) && self.free(a, y, b) }).map(|d| d as u16).collect();
+            match open[..] {
+                [d] => self.c.put(x, y, z, st(rail, shape::PLATE + d)),
+                [a, b] if (a + b) % 2 == 1 => self.c.put(x, y, z, st(rail, shape::PLATE_L + if (a, b) == (0, 3) { 3 } else { a })),
+                _ => {}
+            }
+        }
+    }
+    /// A barrel vault a block thick, springing from `y` along both long sides, `rise` higher in the middle. `m` is told
+    /// how far along it is and how far across, so that there can be ribs.
+    pub fn barrel_vault(&mut self, (x0, z0, x1, z1): Rect, along_x: bool, y: i32, rise: f32, m: impl Fn(i32, i32) -> State) {
+        let (span, long) = if along_x { (z1 - z0, x1 - x0) } else { (x1 - x0, z1 - z0) };
+        let up = |c: i32| { let t = (c as f32 * 2.0 - span as f32) / (span as f32 + 1.0); (rise * (1.0 - t * t).max(0.0).sqrt()).round() as i32 };
+        for c in 0..=span {
+            let out = c.min(span - c) - 1;
+            for k in (if out < 0 { 0 } else { up(out) + 1 }).min(up(c))..=up(c) {
+                for i in 0..=long {
+                    let (x, z) = if along_x { (x0 + i, z0 + c) } else { (x0 + c, z0 + i) };
+                    self.c.put(x, y + k, z, m(i, c));
+                }
+            }
+        }
+    }
+    /// The face of a clock on a wall that looks toward `dir`: its middle, its radius, what it is of, its edge, its hours.
+    /// The `hands` go a block in front of it.
+    pub fn dial(&mut self, (x, y, z): (i32, i32, i32), dir: usize, r: i32, face: State, rim: State, hours: State) {
+        let (sx, sz) = DIR[(dir + 1) % 4];
+        for a in -r..=r {
+            for b in -r..=r {
+                let q = (a as f32).hypot(b as f32);
+                if q <= r as f32 + 0.35 {
+                    self.c.put(x + sx * a, y + b, z + sz * a, if q > r as f32 - 0.65 { rim } else { face });
+                }
+            }
+        }
+        for h in (0..12).step_by(if r < 5 { 3 } else { 1 }) {
+            let (a, q) = (h as f32 / 12.0 * std::f32::consts::TAU, r as f32 - 1.0);
+            let (a, b) = ((a.sin() * q).round() as i32, (a.cos() * q).round() as i32);
+            self.c.put(x + sx * a, y + b, z + sz * a, hours);
+        }
+    }
 
     // ---------------------------------------------------------------- sculpture
 
@@ -422,6 +596,64 @@ impl<'a> Work<'a> {
     pub fn curve(&mut self, pts: &[(Vec3, f32)], m: State) {
         for (a, b) in along(pts) {
             self.limb(a.0, b.0, a.1, b.1, m);
+        }
+    }
+
+    /// Anything smooth, drawn to half a block: `f` says how far a place is from the skin of it, less than
+    /// nought inside, and every block takes whichever shape (whole, half, step, panel) fits best what is in
+    /// it. What is as large as a house then looks carved and not stacked.
+    pub fn sculpt(&mut self, a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id) {
+        let edge = Vec3::new(self.w as f32, self.c.h as f32, self.d as f32) - 0.5;
+        let (lo, hi) = (a.min(b).max(Vec3::new(0.0, -self.c.below as f32, 0.0)), a.max(b).min(edge));
+        let c = &mut self.c;
+        moulded(lo, hi, false, f, m, |x, y, z, s| if meta(s) == shape::CUBE || !c.is_solid(x, y, z) { c.put(x, y, z, s) });
+    }
+    /// Lumps pressed together until they have run into one another by `melt` blocks: figures, beasts, whatever
+    /// has muscles. Each keeps its own colour up to the seam.
+    pub fn model(&mut self, v: &[Lump], melt: f32) {
+        self.model_as(v, melt, Vec3::ZERO, glam::Quat::IDENTITY);
+    }
+    /// The same, the whole of it turned about a place: what has fallen over, or looks to one side.
+    pub fn model_as(&mut self, v: &[Lump], melt: f32, about: Vec3, turn: glam::Quat) {
+        let (a, b) = span(v, melt);
+        let (mut lo, mut hi) = (Vec3::splat(1e6), Vec3::splat(-1e6));
+        for i in 0..8 {
+            let q = about + turn * (Vec3::new(if i & 1 == 0 { a.x } else { b.x }, if i & 2 == 0 { a.y } else { b.y }, if i & 4 == 0 { a.z } else { b.z }) - about);
+            (lo, hi) = (lo.min(q), hi.max(q));
+        }
+        let edge = Vec3::new(self.w as f32, self.c.h as f32, self.d as f32) - 0.5;
+        let (lo, hi) = (lo.max(Vec3::new(0.0, -self.c.below as f32, 0.0)), hi.min(edge));
+        let back = turn.inverse();
+        let c = &mut self.c;
+        moulded(lo, hi, true, |p| melted(v, melt, about + back * (p - about)), |p| skin(v, about + back * (p - about)), |x, y, z, s| if meta(s) == shape::CUBE || !c.is_solid(x, y, z) { c.put(x, y, z, s) });
+    }
+    /// An outline turned about a line: jars, horns, bells, domes with a waist. `at` is the middle of its foot;
+    /// `axis` which way it stands, as in `mover` (1 is upright, 4 hangs down). `wall` thick if it is to be
+    /// hollow, and then what was inside it is gone.
+    pub fn lathe(&mut self, at: Vec3, axis: u8, line: &Line, wall: Option<f32>, m: impl Fn(Vec3) -> Id) {
+        let (w, h) = (line.wide(), line.high());
+        let u = [Vec3::X, Vec3::Y, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y, Vec3::NEG_Z][axis as usize % 6];
+        let round = (Vec3::ONE - u.abs()) * w;
+        let far = |p: Vec3| { let q = p - at; let y = q.dot(u); line.far((q - u * y).length(), y, !line.bare) };
+        self.drawn((at - round).min(at + u * h - round), (at + round).max(at + u * h + round), far, |_| -9.0, wall, m);
+    }
+    /// An outline drawn out into a vault, along x or z, from one end `a` of the middle line of its floor to the
+    /// other. It has no floor and no ends.
+    pub fn vault(&mut self, a: Vec3, b: Vec3, line: &Line, wall: Option<f32>, m: impl Fn(Vec3) -> Id) {
+        let along_x = (b.x - a.x).abs() > (b.z - a.z).abs();
+        let side = if along_x { Vec3::Z } else { Vec3::X } * line.wide();
+        let far = |p: Vec3| line.far(if along_x { p.z - a.z } else { p.x - a.x }.abs(), p.y - a.y, false);
+        let (e0, e1) = if along_x { (a.x.min(b.x), a.x.max(b.x)) } else { (a.z.min(b.z), a.z.max(b.z)) };
+        let ends = |p: Vec3| { let t = if along_x { p.x } else { p.z }; (e0 - t).max(t - e1) };
+        self.drawn(a.min(b) - side, a.max(b) + side + Vec3::Y * line.high(), far, ends, wall, m);
+    }
+    fn drawn(&mut self, lo: Vec3, hi: Vec3, far: impl Fn(Vec3) -> f32, ends: impl Fn(Vec3) -> f32, wall: Option<f32>, m: impl Fn(Vec3) -> Id) {
+        match wall {
+            None => self.sculpt(lo, hi, |p| far(p).max(ends(p)), m),
+            Some(t) => {
+                self.carve(lo, hi, |p| far(p) < -t * 0.6 && ends(p) < 0.0, |_| AIR);
+                self.sculpt(lo, hi, |p| { let q = far(p); q.max(-t - q).max(ends(p)) }, m);
+            }
         }
     }
 
@@ -590,6 +822,26 @@ impl<'a> Work<'a> {
     pub fn trade_word(&self) -> Option<&'static str> {
         face::letters::word(crate::civ::arch::kin(self.o.arch))
     }
+    /// A table somebody has laid: what kind, its middle, how far it is turned; a seat on each of these sides of it (as they
+    /// are before it is turned), and what stands on it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn laid(&mut self, table: u16, x: f32, y: f32, z: f32, turn: f32, seat: u16, sides: &[usize], on: &[u16]) {
+        let size = crate::world::props::DEFS[table as usize].size.map(|v| v / 32.0);
+        self.prop(table, x, y, z, turn);
+        let (s, c) = (turn * std::f32::consts::FRAC_PI_2).sin_cos();
+        let spin = |a: f32, b: f32| (x + a * c - b * s, z + a * s + b * c);
+        for d in sides {
+            let far = if d % 2 == 0 { size[2] } else { size[0] } * 0.5 + 0.34;
+            let (px, pz) = spin(DIR[*d].0 as f32 * far, DIR[*d].1 as f32 * far);
+            self.prop(seat, px, y, pz, (*d as f32 + 2.0 + turn) % 4.0);
+        }
+        for (i, t) in on.iter().enumerate() {
+            let a = if on.len() == 1 { 0.0 } else { (i as f32 / (on.len() - 1) as f32 - 0.5) * (size[0] - 0.4) };
+            let (px, pz) = spin(a, if i % 2 == 0 { 0.12 } else { -0.12 } * size[2]);
+            let r = self.r.f32() * 4.0;
+            self.prop(*t, px, y + size[1], pz, r);
+        }
+    }
 
     // ---------------------------------------------------------------- what moves
 
@@ -625,6 +877,330 @@ impl<'a> Work<'a> {
             self.mover(at, Motion::Hand { axis, minutes }, b);
         }
     }
+    /// The same with furniture on it: what, where from the still point, and which way it faces.
+    pub fn carry(&mut self, at: Vec3, motion: Motion, b: Vec<([i16; 3], State)>, with: &[(u16, [f32; 3], f32)]) {
+        let props = with
+            .iter()
+            .map(|(kind, pos, dir)| crate::world::props::Prop { id: 0, kind: *kind, pos: *pos, yaw: -dir * std::f32::consts::FRAC_PI_2, culture: self.o.culture, tier: self.o.tier, seed: self.r.next_u64() as u32, fill: 1.0, owner: 0 })
+            .collect();
+        self.c.movers.push(Mover { at: at.into(), motion, b, props, works: false });
+    }
+    /// Arms about a hub, standing across `axis` (0 or 2): how many, where the cloth on them begins and how long they are,
+    /// how wide it is to one side of the spar. Sails, fans, the hammers of a watch.
+    #[allow(clippy::too_many_arguments)]
+    pub fn arms(&mut self, at: Vec3, axis: u8, n: i32, (near, long): (f32, f32), wide: f32, motion: Motion, spar: Id, cloth: Id) {
+        let e = (long + wide).ceil() as i32 + 1;
+        let side = if axis == 0 { W } else { N } as u16;
+        let mut b = vec![];
+        for a in -e..=e {
+            for c in -e..=e {
+                let best = (0..n).filter_map(|i| {
+                    let (s, q) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
+                    // along the arm, and off to the side of it
+                    let (u, v) = (a as f32 * s + c as f32 * q, a as f32 * q - c as f32 * s);
+                    if u < -0.5 || u > long + 0.3 { None } else if v.abs() <= 0.55 { Some((0, spar)) } else if u >= near && v > 0.0 && v <= wide + 0.5 { Some((1, if (u - near).rem_euclid(3.0) < 0.7 || v > wide - 0.5 { spar } else { cloth })) } else { None }
+                }).min();
+                let Some((k, m)) = best else { continue };
+                let s = if a.abs().max(c.abs()) <= 1 { m } else { st(m, if k == 0 { shape::PANEL } else { shape::PLATE } + side) };
+                b.push((if axis == 0 { [0, c as i16, a as i16] } else { [a as i16, c as i16, 0] }, s));
+            }
+        }
+        self.mover(at, motion, b);
+    }
+    /// A wheel for water to push at: two rims so far apart, spokes, and boards between.
+    pub fn paddles(&mut self, at: Vec3, axis: u8, r: i32, wide: i32, rate: f32, m: Id, board: Id) {
+        let n = r * 3;
+        let mut b = vec![];
+        for a in -r..=r {
+            for c in -r..=r {
+                let q = (a as f32).hypot(c as f32);
+                if q > r as f32 + 0.35 {
+                    continue;
+                }
+                let turn = (c as f32).atan2(a as f32) / std::f32::consts::TAU;
+                let rim = q > r as f32 - 0.75;
+                let paddle = q > r as f32 - 1.6 && (turn * n as f32).rem_euclid(1.0) < 0.55;
+                for w in 0..wide {
+                    let end = w == 0 || w == wide - 1;
+                    let s = if end && rim || q < 0.8 { m } else if paddle { board } else if end && (a == 0 || c == 0) { st(m, if axis == 0 { if a == 0 { shape::POST } else { shape::BEAM_Z } } else if a == 0 { shape::POST } else { shape::BEAM_X }) } else { continue };
+                    let w = (w - wide / 2) as i16;
+                    b.push((if axis == 0 { [w, c as i16, a as i16] } else { [a as i16, c as i16, w] }, s));
+                }
+            }
+        }
+        self.mover(at, Motion::Spin { axis, rate }, b);
+    }
+
+    // ---------------------------------------------------------------- hollow things of any shape
+
+    /// A shell round any shape there is: `inside` says which blocks belong to it, `m` what its skin is made of
+    /// there. What lies behind the skin is air. The bottom is left open: lay a floor.
+    pub fn hull(&mut self, a: (i32, i32, i32), b: (i32, i32, i32), inside: impl Fn(i32, i32, i32) -> bool, m: impl Fn(i32, i32, i32) -> State) {
+        for y in a.1..=b.1 {
+            for z in a.2..=b.2 {
+                for x in a.0..=b.0 {
+                    if inside(x, y, z) {
+                        let skin = DIR.iter().any(|(p, q)| !inside(x + p, y, z + q)) || y == b.1 || !inside(x, y + 1, z) || y > a.1 && !inside(x, y - 1, z);
+                        self.c.put(x, y, z, if skin { m(x, y, z) } else { AIR });
+                    }
+                }
+            }
+        }
+    }
+    /// A floor in something hollow: wherever there is air at that height within the rectangle.
+    pub fn level(&mut self, (x0, z0, x1, z1): Rect, y: i32, m: State) {
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                if self.c.get(x, y, z) == AIR {
+                    self.c.put(x, y, z, m);
+                }
+            }
+        }
+    }
+    /// A stair up the outside of something square, clockwise from its north-west corner: the middle, half the
+    /// width of what it goes round, the floor it leaves and the height it may reach, how long the landing at each
+    /// corner is (three, for a door at the end of it). Says where a door could be: the wall beside the last step
+    /// of each landing, its foot, and which way it would open.
+    #[allow(clippy::too_many_arguments)]
+    pub fn round_stair(&mut self, (cx, cz): (i32, i32), half: i32, y0: i32, y1: i32, flat: i32, m: Id, rail: Id) -> Vec<(i32, i32, i32, usize)> {
+        let r = half + 1;
+        let mut doors = vec![];
+        let mut y = y0;
+        'up: loop {
+            for (sx, sz, d) in [(-r, -r, E), (r, -r, S), (r, r, W), (-r, r, N)] {
+                let ((dx, dz), out) = (DIR[d], (d + 3) % 4);
+                let inward = DIR[(d + 1) % 4];
+                for i in 0..2 * r {
+                    let (x, z) = (cx + sx + dx * i, cz + sz + dz * i);
+                    for k in 1..=3 {
+                        self.c.put(x, y + k, z, AIR);
+                    }
+                    if i < flat {
+                        if y > y0 {
+                            self.c.put(x, y, z, m);
+                            self.c.soft(x, y - 1, z, st(m, shape::STAIR_TOP + (d as u16 + 1) % 4));
+                            let v = if i == 0 { shape::PLATE_L + ((d + 2) % 4) as u16 } else { shape::PLATE + out as u16 };
+                            self.c.put(x, y + 1, z, st(rail, v));
+                        }
+                        if i == flat - 1 {
+                            doors.push((x + inward.0, y + 1, z + inward.1, out));
+                        }
+                    } else {
+                        if y >= y1 {
+                            break 'up;
+                        }
+                        self.c.put(x, y + 1, z, st(m, shape::STAIR + d as u16));
+                        self.c.soft(x, y, z, st(m, shape::STAIR_TOP + (d as u16 + 2) % 4));
+                        self.c.put(x, y + 2, z, st(rail, shape::PLATE + out as u16));
+                        self.c.put(x, y + 4, z, AIR);
+                        y += 1;
+                    }
+                }
+                if y >= y1 && flat >= 2 * r {
+                    break 'up;
+                }
+            }
+        }
+        doors
+    }
+    /// A trumpet: a tube along a smooth line, `r0` thick, that opens at its far end into a mouth `r1` wide. One can
+    /// look into it.
+    pub fn horn(&mut self, pts: &[Vec3], r0: f32, r1: f32, m: Id, lip: Id) {
+        let line: Vec<(Vec3, f32)> = pts.iter().map(|q| (*q, 0.0)).collect();
+        let bits = along(&line);
+        let n = bits.len() as f32;
+        for (i, (a, b)) in bits.iter().enumerate() {
+            let dir = (b.0 - a.0).normalize_or_zero();
+            for q in 0..6 {
+                let t = (i as f32 + q as f32 / 6.0) / n;
+                let (at, r) = (a.0.lerp(b.0, q as f32 / 6.0), r0 + (r1 - r0) * ((t - 0.45).max(0.0) / 0.55).powf(2.2));
+                let last = t > 1.0 - 0.75 / n;
+                self.carve(at - r - 1.0, at + r + 1.0, |p| { let e = p - at; e.dot(dir).abs() <= 0.55 && (e - dir * e.dot(dir)).length() <= r + 0.1 }, |p| {
+                    let e = p - at;
+                    let q = (e - dir * e.dot(dir)).length();
+                    if q < r - 0.95 && r > 1.5 { if t > 0.72 { KEEP } else { BASALT } } else if last { lip } else { m }
+                });
+            }
+        }
+    }
+    /// Take the steps out of something sculpted: where two of its faces meet in a corner that is open to the
+    /// weather, half a block of the same is laid into it. Nothing indoors is touched.
+    pub fn soften(&mut self, a: (i32, i32, i32), b: (i32, i32, i32)) {
+        let mut put = vec![];
+        let hard = |c: &Canvas, x: i32, y: i32, z: i32| { let g = c.get(x, y, z); g != KEEP && full_opaque(g) && fast()[id(g) as usize].kind == Kind::Mat && fast()[id(g) as usize].flags & f::GLOW == 0 };
+        for y in a.1..=b.1 {
+            for z in a.2..=b.2 {
+                for x in a.0..=b.0 {
+                    if !self.c.inside(x, y, z) || self.c.get(x, y, z) != KEEP {
+                        continue;
+                    }
+                    let by: Vec<usize> = (0..4).filter(|d| hard(&self.c, x + DIR[*d].0, y, z + DIR[*d].1)).collect();
+                    // (a corner of it only comes near, or it goes round one)
+                    let (d, by) = match by[..] {
+                        [d] => (d, DIR[d]),
+                        [p, q] if (p + q) % 2 == 1 => (p, DIR[p]),
+                        [] => match [(1, -1), (1, 1), (-1, 1), (-1, -1)].into_iter().find(|(p, q)| hard(&self.c, x + p, y, z + q)) { Some(q) => (if q.1 < 0 { N } else { S }, q), None => continue },
+                        _ => continue,
+                    };
+                    let (up, down) = (hard(&self.c, x, y + 1, z), hard(&self.c, x, y - 1, z));
+                    if up != down {
+                        let m = id(self.c.get(x + by.0, y, z + by.1));
+                        put.push((x, y, z, st(m, if down { shape::STAIR } else { shape::STAIR_TOP } + d as u16)));
+                    }
+                }
+            }
+        }
+        for (x, y, z, s) in put {
+            self.c.put(x, y, z, s);
+        }
+    }
+    /// A stair that goes round and round between two radii: from the floor `y0` up to the floor `y1`, `per`
+    /// higher with every turn, clockwise from `at` (a share of the way round from the front), half a step at
+    /// a time. For the inside of a drum, or the outside of a tower.
+    #[allow(clippy::too_many_arguments)]
+    pub fn helix(&mut self, (cx, cz): (f32, f32), (r0, r1): (f32, f32), (y0, y1): (i32, i32), per: f32, at: f32, m: Id, under: State) {
+        self.round(cx, cz, r1, |c, x, z, q| {
+            if q <= r0 + 0.35 {
+                return;
+            }
+            let turn = ((x as f32 - cx).atan2(cz - z as f32) / std::f32::consts::TAU - at).rem_euclid(1.0);
+            for n in 0.. {
+                let h = ((turn + n as f32) * per * 2.0).floor() as i32;
+                if h > (y1 - y0) * 2 {
+                    break;
+                }
+                let y = y0 + 1 + h / 2;
+                for k in 0..=3 {
+                    c.put(x, y + k, z, AIR);
+                }
+                if h % 2 == 1 {
+                    c.put(x, y, z, st(m, shape::SLAB));
+                    if under != KEEP {
+                        c.put(x, y - 1, z, under);
+                    }
+                } else {
+                    c.put(x, y - 1, z, m);
+                }
+            }
+        });
+    }
+    /// A table somebody has set, along x or across it: what kind, its middle, what people sit on down both sides of
+    /// it, and what there is to eat.
+    #[allow(clippy::too_many_arguments)]
+    pub fn supper(&mut self, table: u16, x: f32, y: f32, z: f32, along_x: bool, seat: u16, on: &[u16]) {
+        let [l, h, w] = props::DEFS[table as usize].size.map(|s| s / 32.0);
+        self.prop(table, x, y, z, if along_x { 0.0 } else { 1.0 });
+        let at = |a: f32, b: f32| if along_x { (x + a, z + b) } else { (x - b, z + a) };
+        let n = l.round().max(1.0) as i32;
+        for i in 0..n {
+            let a = ((i as f32 + 0.5) / n as f32 - 0.5) * l;
+            for (side, dir) in [(-1.0, 2.0), (1.0, 0.0)] {
+                let (px, pz) = at(a, side * (w * 0.5 + 0.40));
+                self.prop(seat, px, y, pz, if along_x { dir } else { dir + 1.0 });
+            }
+        }
+        for (i, t) in on.iter().enumerate() {
+            let (px, pz) = at(((i as f32 + 0.5) / on.len() as f32 - 0.5) * (l - 0.2), if i % 2 == 0 { -0.18 } else { 0.18 });
+            let turn = self.r.f32() * 4.0;
+            self.prop(*t, px, y + h, pz, turn);
+        }
+    }
+    /// Paper, panelling or tiles on the inside of the walls of a space, a finger thick. After it is furnished.
+    pub fn paper(&mut self, (x0, z0, x1, z1): Rect, y0: i32, y1: i32, m: Id) {
+        for y in y0..=y1 {
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    if self.c.get(x, y, z) != AIR {
+                        continue;
+                    }
+                    let by: Vec<usize> = (0..4).filter(|d| self.c.is_solid(x + DIR[*d].0, y, z + DIR[*d].1)).collect();
+                    let v = match by[..] {
+                        [p, q, ..] if (p + q) % 2 == 1 => shape::PLATE_L + if (p, q) == (0, 3) { 3 } else { p as u16 },
+                        [d, ..] => shape::PLATE + d as u16,
+                        [] => continue,
+                    };
+                    self.c.put(x, y, z, st(m, v));
+                }
+            }
+        }
+    }
+    /// A wheel with boards or buckets on it, standing on edge: its still point, how far out, how many blocks wide,
+    /// which way the axle lies (0 or 2), turns a second. For water to push, or to dig with.
+    #[allow(clippy::too_many_arguments)]
+    pub fn bucket_wheel(&mut self, at: Vec3, r: i32, wide: i32, axis: u8, rate: f32, m: Id, board: State) {
+        let mut b = vec![];
+        let n = (r * 2).max(8);
+        for w in 0..wide {
+            let w0 = w - wide / 2;
+            for a in -r - 1..=r + 1 {
+                for c in -r - 1..=r + 1 {
+                    let q = (a as f32).hypot(c as f32);
+                    let turn = ((c as f32).atan2(a as f32) / std::f32::consts::TAU * n as f32).rem_euclid(1.0);
+                    let face = w == 0 || w == wide - 1;
+                    let s = if q < 0.8 { m } else if q > r as f32 - 0.6 && q <= r as f32 + 0.4 && face { m } else if q > r as f32 - 0.6 && q < r as f32 + 1.3 && (turn < 0.34 || turn > 0.9) { board } else if q <= r as f32 && face && (a == 0 || c == 0 || r > 4 && a.abs() == c.abs()) { m } else { continue };
+                    b.push((if axis == 0 { [w0 as i16, a as i16, c as i16] } else { [a as i16, c as i16, w0 as i16] }, s));
+                }
+            }
+        }
+        self.mover(at, Motion::Spin { axis, rate }, b);
+    }
+
+    /// A flame half so wide, standing on its wick and leaning about.
+    pub fn flame(&mut self, at: Vec3, r: i16) {
+        let mut b = vec![];
+        let h = r * 3 + 1;
+        for y in 0..=h {
+            let q = outline(&[(0.0, 0.3), (0.3, 1.0), (0.55, 0.8), (1.0, 0.0)], y as f32 / h as f32) * r as f32;
+            for x in -r..=r {
+                for z in -r..=r {
+                    let l = (x as f32).hypot(z as f32);
+                    if l <= q + 0.3 {
+                        b.push(([x, y, z], if l > q - 0.6 { FIRE } else { LAMP_WARM }));
+                    }
+                }
+            }
+        }
+        let (every, late) = (self.r.range(2.3, 3.6), self.r.f32());
+        self.mover(at, Motion::Swing { axis: 2, far: 0.07, every, late }, b);
+    }
+    /// A rail wherever the floor at this height ends over a drop: round the hole a stair comes up by, along a broken
+    /// edge. Where the stair itself arrives it stays open.
+    pub fn brink(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: State) {
+        let mut put = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let drop = |(a, b): &(i32, i32)| self.free(x + a, y, z + b) && self.free(x + a, y - 1, z + b) && self.free(x + a, y + 1, z + b);
+                if full_opaque(self.c.get(x, y, z)) && self.free(x, y + 1, z) && self.free(x, y + 2, z) && DIR.iter().any(drop) {
+                    put.push((x, z));
+                }
+            }
+        }
+        for (x, z) in put {
+            self.c.put(x, y + 1, z, rail);
+        }
+    }
+
+    /// The same where there is no room for posts: thin, on the edge of the floor itself.
+    pub fn hem(&mut self, (x0, z0, x1, z1): Rect, y: i32, rail: Id) {
+        let mut put = vec![];
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let g = self.c.get(x, y, z);
+                if g == KEEP || meta(g) & 31 != shape::CUBE || !matches!(fast()[id(g) as usize].kind, Kind::Mat | Kind::Glass) || !self.free(x, y + 1, z) {
+                    continue;
+                }
+                let by: Vec<usize> = (0..4).filter(|d| { let (a, b) = (x + DIR[*d].0, z + DIR[*d].1); (-1..=1).all(|q| self.free(a, y + q, b)) }).collect();
+                match by[..] {
+                    [p, q, ..] if (p + q) % 2 == 1 => put.push((x, z, shape::PLATE_L + if (p, q) == (0, 3) { 3 } else { p as u16 })),
+                    [p, ..] => put.push((x, z, shape::PLATE + p as u16)),
+                    [] => {}
+                }
+            }
+        }
+        for (x, z, v) in put {
+            self.c.put(x, y + 1, z, st(rail, v));
+        }
+    }
 
     // ---------------------------------------------------------------- knowing oneself
 
@@ -634,6 +1210,248 @@ impl<'a> Work<'a> {
     pub fn name(&self) -> &'static str {
         ARCHES[self.o.arch as usize].name
     }
+}
+
+/// A line through some points `(how far along, how much)`, read off somewhere between: the outline of a bell,
+/// a hat, a coffin.
+pub fn outline(p: &[(f32, f32)], t: f32) -> f32 {
+    let k = p.iter().position(|q| q.0 >= t).unwrap_or(p.len() - 1);
+    if k == 0 {
+        return p[0].1;
+    }
+    let (a, b) = (p[k - 1], p[k]);
+    a.1 + (b.1 - a.1) * ((t - a.0) / (b.0 - a.0).max(1e-6)).clamp(0.0, 1.0)
+}
+
+/// How far out a place is, if one goes by eight sides instead of round: for `hull`, instead of a radius.
+pub fn oct(x: f32, z: f32) -> f32 {
+    x.abs().max(z.abs()).max((x.abs() + z.abs()) * 0.7072)
+}
+
+/// A bell hanging by its crown from the still point, for something that swings: half the width of its mouth,
+/// what it is cast in, and its tongue, if nobody has taken it out.
+pub fn bell(r: i32, m: Id, tongue: Option<Id>) -> Vec<([i16; 3], State)> {
+    let h = r * 2;
+    let mut b = vec![([0, 0, 0], st(DARK_OAK, shape::BEAM_X))];
+    for y in 0..=h {
+        let t = y as f32 / h as f32;
+        let q = r as f32 * (0.44 + 0.24 * (t * 1.7).min(1.0) + 0.32 * t.powi(5));
+        for x in -r..=r {
+            for z in -r..=r {
+                let l = (x as f32).hypot(z as f32);
+                if l <= q + 0.3 && (y == 0 || l > q - 0.75) {
+                    b.push(([x as i16, -1 - y as i16, z as i16], m));
+                }
+            }
+        }
+    }
+    if let Some(t) = tongue {
+        b.extend((2..=h as i16 + 1).map(|y| ([0, -1 - y, 0], st(t, if y > h as i16 - 1 { shape::POST } else { shape::THIN }))));
+    }
+    b
+}
+
+/// Birds on the wing, for something that turns about an upright axis: where each is as a share of the way
+/// round, how far out, how high.
+pub fn birds(at: &[(f32, f32, i16)], m: Id) -> Vec<([i16; 3], State)> {
+    let mut b = vec![];
+    for (turn, r, y) in at {
+        let a = turn * std::f32::consts::TAU;
+        let (x, z) = ((a.sin() * r).round() as i16, (-a.cos() * r).round() as i16);
+        // it flies along the ring, and its wings lie across it
+        let along_x = a.cos().abs() > a.sin().abs();
+        b.push(([x, *y, z], st(m, if along_x { shape::BEAM_X } else { shape::BEAM_Z })));
+        for q in [-1i16, 1] {
+            b.push((if along_x { [x, *y, z + q] } else { [x + q, *y, z] }, st(m, shape::SLAB)));
+            b.push((if along_x { [x, *y, z + 2 * q] } else { [x + 2 * q, *y, z] }, st(m, shape::CEIL)));
+        }
+    }
+    b
+}
+
+/// A lump of something to model with (`Work::model`): a limb, an egg, or a block with its edges worn off.
+#[derive(Clone, Copy)]
+pub struct Lump {
+    a: Vec3,
+    b: Vec3,
+    r: Vec3,
+    kind: u8,
+    m: Id,
+}
+impl Lump {
+    /// Round at both ends, as thick as `r0` at one and `r1` at the other.
+    pub fn limb(a: Vec3, b: Vec3, r0: f32, r1: f32, m: Id) -> Lump {
+        Lump { a, b, r: Vec3::new(r0, r1, 0.0), kind: 0, m }
+    }
+    pub fn egg(at: Vec3, r: Vec3, m: Id) -> Lump {
+        Lump { a: at, b: at, r, kind: 1, m }
+    }
+    /// From corner to corner, `worn` off every edge.
+    pub fn block(lo: Vec3, hi: Vec3, worn: f32, m: Id) -> Lump {
+        Lump { a: lo, b: hi, r: Vec3::splat(worn), kind: 2, m }
+    }
+    fn span(&self) -> (Vec3, Vec3) {
+        let r = match self.kind { 0 => Vec3::splat(self.r.x.max(self.r.y)), 1 => self.r, _ => Vec3::ZERO } + 1.0;
+        (self.a.min(self.b) - r, self.a.max(self.b) + r)
+    }
+    /// How far a place is from the skin of it.
+    fn far(&self, p: Vec3) -> f32 {
+        match self.kind {
+            0 => {
+                let e = self.b - self.a;
+                let t = ((p - self.a).dot(e) / e.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                (p - self.a - e * t).length() - self.r.x - (self.r.y - self.r.x) * t
+            }
+            1 => {
+                let q = (p - self.a) / self.r;
+                let k = q.length();
+                k * (k - 1.0) / (q / self.r).length().max(1e-4)
+            }
+            _ => {
+                let half = (self.b - self.a) * 0.5 - self.r.x;
+                let q = (p - (self.a + self.b) * 0.5).abs() - half;
+                q.max(Vec3::ZERO).length() + q.max_element().min(0.0) - self.r.x
+            }
+        }
+    }
+}
+
+/// How far round about some lumps one has to look.
+fn span(v: &[Lump], melt: f32) -> (Vec3, Vec3) {
+    v.iter().fold((Vec3::splat(1e6), Vec3::splat(-1e6)), |(a, b), l| { let (p, q) = l.span(); (a.min(p - melt * 0.5), b.max(q + melt * 0.5)) })
+}
+/// How far a place is from the skin of lumps that have run together.
+fn melted(v: &[Lump], melt: f32, p: Vec3) -> f32 {
+    v.iter().fold(1e6, |a, l| {
+        let b = l.far(p);
+        let h = (melt - (a - b).abs()).max(0.0) / melt.max(1e-3);
+        a.min(b) - h * h * melt * 0.25
+    })
+}
+fn skin(v: &[Lump], p: Vec3) -> Id {
+    v.iter().map(|l| (l.far(p), l.m)).fold((f32::MAX, AIR), |a, b| if b.0 < a.0 { b } else { a }).1
+}
+/// The same as `sculpt`, for a part that moves: its blocks, counted from the one the still point is in, whose
+/// middle is at (0.5, 0.5, 0.5).
+pub fn cast(a: Vec3, b: Vec3, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id) -> Vec<([i16; 3], State)> {
+    let mut v = vec![];
+    moulded(a, b, false, f, m, |x, y, z, s| v.push(([x as i16, y as i16, z as i16], s)));
+    v
+}
+/// Lumps run together (`Work::model`), for a part that moves.
+pub fn cast_model(v: &[Lump], melt: f32) -> Vec<([i16; 3], State)> {
+    let (lo, hi) = span(v, melt);
+    cast(lo, hi, |p| melted(v, melt, p), |p| skin(v, p))
+}
+/// Every block of something smooth, and the shape it takes. `true` if `f` really is a distance, or never more:
+/// then what is far from the skin is settled four blocks at a time.
+fn moulded(a: Vec3, b: Vec3, sure: bool, f: impl Fn(Vec3) -> f32, m: impl Fn(Vec3) -> Id, mut put: impl FnMut(i32, i32, i32, State)) {
+    let (lo, hi) = (a.min(b).floor().as_ivec3(), a.max(b).ceil().as_ivec3());
+    const LUMP: usize = 4;
+    for by in (lo.y..hi.y).step_by(LUMP) {
+        for bz in (lo.z..hi.z).step_by(LUMP) {
+            for bx in (lo.x..hi.x).step_by(LUMP) {
+                if sure && f(Vec3::new(bx as f32, by as f32, bz as f32) + LUMP as f32 * 0.5) > LUMP as f32 * 0.87 + 0.6 {
+                    continue;
+                }
+                for y in by..(by + LUMP as i32).min(hi.y) {
+                    for z in bz..(bz + LUMP as i32).min(hi.z) {
+                        for x in bx..(bx + LUMP as i32).min(hi.x) {
+                            let p = Vec3::new(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
+                            let far = f(p);
+                            if far > 1.0 {
+                                continue;
+                            }
+                            let form = if far < -1.0 { Some(shape::CUBE) } else {
+                                // which eighths of the block are inside: bit 0 east, bit 1 south, bit 2 up
+                                let part = |i: i32, k: i32| if i >> k & 1 == 1 { 0.25 } else { -0.25 };
+                                fitting((0..8).filter(|i| f(p + Vec3::new(part(*i, 0), part(*i, 2), part(*i, 1))) < 0.0).fold(0u8, |w, i| w | 1 << i))
+                            };
+                            if let Some(form) = form {
+                                put(x, y, z, st(m(p), form));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A smooth line through some points as lumps to model with, as thick at each as it says.
+pub fn lumps(pts: &[(Vec3, f32)], m: Id) -> impl Iterator<Item = Lump> {
+    along(pts).into_iter().map(move |(a, b)| Lump::limb(a.0, b.0, a.1, b.1, m))
+}
+
+/// An outline from the foot up: how far out it is at each height. To be turned (`lathe`) or drawn out
+/// (`vault`), or asked.
+#[derive(Clone)]
+pub struct Line {
+    p: Vec<(f32, f32)>,
+    /// no lid on it, no floor under it
+    open: bool,
+    bare: bool,
+}
+impl Line {
+    /// Through these points, rounded.
+    pub fn new(p: &[(f32, f32)]) -> Line {
+        let v: Vec<(Vec3, f32)> = p.iter().map(|q| (Vec3::new(q.0, q.1, 0.0), 0.0)).collect();
+        let mut out = vec![p[0]];
+        for (_, b) in along(&v) {
+            // (never folded back on itself)
+            let y = b.0.y.max(out[out.len() - 1].1 + 0.01);
+            out.push((b.0.x.max(0.0), y));
+        }
+        Line { p: out, open: false, bare: false }
+    }
+    pub fn open(mut self) -> Line {
+        self.open = true;
+        self
+    }
+    /// For what stands on a floor of its own.
+    pub fn bare(mut self) -> Line {
+        self.bare = true;
+        self
+    }
+    pub fn wide(&self) -> f32 {
+        self.p.iter().fold(0.0, |a, q| a.max(q.0))
+    }
+    pub fn high(&self) -> f32 {
+        self.p[self.p.len() - 1].1
+    }
+    /// How far out it is at a height.
+    pub fn at(&self, y: f32) -> f32 {
+        let k = self.p.partition_point(|q| q.1 <= y).clamp(1, self.p.len() - 1);
+        let (a, b) = (self.p[k - 1], self.p[k]);
+        a.0 + (b.0 - a.0) * ((y - a.1) / (b.1 - a.1)).clamp(0.0, 1.0)
+    }
+    /// How far a place is from the line, less than nought inside. With or without a floor to it.
+    pub fn far(&self, x: f32, y: f32, floor: bool) -> f32 {
+        let (first, last) = (self.p[0], self.p[self.p.len() - 1]);
+        let to = |a: (f32, f32), b: (f32, f32)| {
+            let (ex, ey, px, py) = (b.0 - a.0, b.1 - a.1, x - a.0, y - a.1);
+            let t = ((px * ex + py * ey) / (ex * ex + ey * ey).max(1e-6)).clamp(0.0, 1.0);
+            (px - ex * t).hypot(py - ey * t)
+        };
+        let mut d = self.p.windows(2).map(|w| to(w[0], w[1])).fold(f32::MAX, f32::min);
+        if floor {
+            d = d.min(to((0.0, first.1), first));
+        }
+        if !self.open {
+            d = d.min(to((0.0, last.1), last));
+        }
+        if y > first.1 && y < last.1 && x < self.at(y) { -d } else { d }
+    }
+}
+
+/// The shape that fits best the eighths of a block that are to be filled (see `sculpt`), or nothing.
+fn fitting(w: u8) -> Option<u16> {
+    // the half of a level that lies on each side: N E S W
+    const SIDE: [u8; 4] = [0b0011, 0b1010, 0b1100, 0b0101];
+    let whole = [(0xFF, shape::CUBE), (0x0F, shape::SLAB), (0xF0, shape::SLAB_TOP)].into_iter();
+    let part = (0..4u16).flat_map(|d| { let s = SIDE[d as usize]; [(0x0F | s << 4, shape::STAIR + d), (0xF0 | s, shape::STAIR_TOP + d), (s | s << 4, shape::PANEL + d)] });
+    let (c, form) = whole.chain(part).min_by_key(|(c, _)| (c ^ w).count_ones())?;
+    ((c ^ w).count_ones() < w.count_ones()).then_some(form)
 }
 
 fn wash(i: Id) -> crate::color::Rgb {

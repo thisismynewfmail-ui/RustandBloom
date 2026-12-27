@@ -328,6 +328,19 @@ func told(n: String, p: Vector3) -> bool:
 	return not _told.is_empty() and n in BLOWS and _heard(p)
 
 
+## Is that something to be said here? Whatever is called `arm.` or `cry.` is; and what has been told better a moment ago is
+## not said again. (`Sounds` asks before it says anything. `flat`: it has no place, and is only heard.)
+func takes(n: String, p: Vector3, loud := 1.0, pitch := 1.0, flat := false) -> bool:
+	if not flat and told(n, p):
+		return true
+	if n.begins_with("arm.") or n.begins_with("cry."):
+		at(n, p, loud, pitch)
+		return true
+	if n == "swish" and not flat:
+		swung(p)
+	return false
+
+
 ## Anything by its name: what the simulation asks for by itself comes this way.
 func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0) -> void:
 	var d := ear().distance_to(p)
@@ -809,6 +822,11 @@ func _cry(q: Dictionary) -> bool:
 ## How little one hears just now of anything that is not loud, 0 to 1.
 func deaf() -> float:
 	return _stun
+
+
+## And how much is left of wind and rain and voices for a while after a shot: of everything but one's own heart.
+func dulls(n: String) -> float:
+	return 1.0 - 0.8 * _stun if n != "heart" else 1.0
 
 
 ## The air round one's ears: how open the sky is.
