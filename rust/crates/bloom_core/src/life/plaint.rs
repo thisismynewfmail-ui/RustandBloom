@@ -200,6 +200,10 @@ pub fn lines(c: Cue, k: Class, t: Option<Trade>) -> Vec<&'static str> {
 /// One line of it, from `id` to `to`, or to nobody.
 pub fn line(s: &Society, id: Id, to: Id, c: Cue, r: &mut Rng) -> String {
     let p = s.p(id);
+    // (what only this one would say, about whose hands those are and where it was until now, is in `clockwork`)
+    if let Some(l) = super::clockwork::cue(s, id, to, c, r) {
+        return l;
+    }
     let k = p.droid.as_ref().map_or(Class::Basic, |d| d.class());
     let v = lines(c, k, s.trade_there(id));
     let l = *r.pick(&v);

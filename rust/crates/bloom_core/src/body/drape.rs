@@ -119,7 +119,7 @@ impl Drape {
             return Ring { y: a.y - r * row(s), wide: go(a.hw, on.hw, hips.hw + out), fore: go(a.hf, on.hf, deep(hips.hf)), back: go(a.hb, on.hb, deep(hips.hb)), round: 0.46 + 0.34 * (v / 0.6).min(1.0) };
         }
         let e = (r / 4.5).min(1.0);
-        let open = self.flare * 0.34 * k * r;
+        let open = self.flare * r * 0.34 * k;
         let to = |a: f32, h: f32| a + (h.max(a) - a) * e + t + open + 0.45 * k * e;
         Ring {
             y: a.y - r * row(s),

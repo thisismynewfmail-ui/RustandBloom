@@ -52,11 +52,17 @@ pub enum Who {
     Lone,
     /// has just come in
     Comer,
+    /// goes nowhere by itself, and can be got at: a head on a shelf, somebody on a plinth with a ticket on, somebody who has stopped
+    Still,
+    /// the same, awake, and however far up that is: in a lamp, over a door
+    Aloft,
+    /// is small, and awake, and has nobody to talk to
+    Small,
 }
 impl Who {
     /// How near one comes to them for it. (One has a look at somebody from where one is, and not down their collar.)
     fn arm(self) -> f32 {
-        if self == Who::Comer { 3.4 } else { 0.95 }
+        match self { Who::Comer => 3.4, Who::Still => 0.6, Who::Aloft => 1.5, Who::Small => 1.3, _ => 0.95 }
     }
 }
 /// Where a job is done, or what there has to be for it.
@@ -117,6 +123,12 @@ pub enum End {
     Kept,
     /// there is more on the heap at the building site
     Heaped,
+    /// somebody has had their face wiped, who could not have done it
+    Wiped,
+    /// and somebody has been asked how the night is going
+    Greeted,
+    /// it was a good one, and it was about a bear
+    Told,
 }
 /// When there is any call for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,12 +180,14 @@ pub struct Row {
     pub when: When,
     pub out: Out,
     pub end: End,
+    /// what one of them is worth to whoever does it, besides having been of use: there are jobs that are nearly a rest
+    pub good: &'static [(&'static str, f32)],
     /// what one hears of it
     pub sound: &'static str,
 }
 const ROW: Row = Row {
     name: "", of: &[], at: At::Here, to: None, hold: Hold::Nothing, act: Act::None, then: Act::Place, secs: (4.0, 8.0), times: (1, 1), hands: 1, deft: 0.0, lift: 0.0, bare: false, none: false, low: false, kneel: false, when: When::Any,
-    out: Out::In, end: End::Nothing, sound: "",
+    out: Out::In, end: End::Nothing, good: &[], sound: "",
 };
 
 fn tagged(q: &Prop, v: &[&str]) -> bool {
@@ -236,8 +250,12 @@ fn grave(q: &Prop) -> bool {
 fn game(q: &Prop) -> bool {
     matches!(q.kind, p::SLOTS | p::POOL_TABLE | p::FORTUNE_BOX) || matches!(q.def().what, Use::Play(_)) && !q.def().carry
 }
+/// One that has to be wound, or looks as if it had.
+fn clock(q: &Prop) -> bool {
+    matches!(q.def().what, Use::Tell(crate::world::props::Fact::Hour)) && tagged(q, &["clock", "tallclock", "topclock"]) && !q.def().carry
+}
 
-use Role::{Apothecary, Baker, Banker, Barber, Barista, Barkeep, Beekeeper, Brewer, Builder, Butcher, Captain, Caretaker, Carpenter, Chandler, Clerk, Cook, Courier, Dairy, Dealer, Engineer, Firefighter, Gardener, Glazier, Gravedigger, Guard, Hunter, Jeweller, Judge, Keeper, Labourer, Librarian, Mason, Mechanic, Medic, Miller, Miner, Monk, Nurse, Painter, Porter, Potter, Priest, Printer, Reporter, Sailor, Scholar, Scientist, Scribe, Servant, Shipwright, Smith, Soldier, Tailor, Tanner, Teacher, Trader, Waiter, Weaver};
+use Role::{Apothecary, Baker, Banker, Barber, Barista, Barkeep, Beekeeper, Brewer, Builder, Butcher, Captain, Caretaker, Carpenter, Chandler, Clerk, Cook, Courier, Dairy, Dealer, Engineer, Firefighter, Gardener, Glazier, Gravedigger, Guard, Hunter, Jeweller, Judge, Keeper, Labourer, Librarian, Mason, Mechanic, Medic, Miller, Miner, Monk, Nurse, Painter, Porter, Potter, Priest, Printer, Reporter, Sailor, Scholar, Scientist, Scribe, Servant, Shipwright, Smith, Soldier, Tailor, Tanner, Teacher, Trader, Waiter, Weaver, Woodcutter};
 /// Whatever there is to do. The first that fits is not the one that is done: they are weighed, by whose work it is, by how
 /// near it is and by what was done last.
 pub static ROWS: &[Row] = &[
@@ -245,13 +263,14 @@ pub static ROWS: &[Row] = &[
     Row { name: "putting a book back", of: &[(Librarian, 3.2), (Scholar, 1.4), (Scribe, 1.4), (Teacher, 0.6), (Keeper, 0.5), (Servant, 0.5), (Caretaker, 0.3)], at: At::Thing(loose_book), to: Some(At::Thing(bookcase)), hold: Hold::It, act: Act::PickUp, then: Act::Shelve, secs: (3.2, 3.2), deft: 0.25, bare: true, end: End::Shelved, sound: "knock", ..ROW },
     Row { name: "putting a shelf in order", of: &[(Librarian, 2.0), (Scribe, 0.7), (Scholar, 0.5), (Keeper, 0.2)], at: At::Thing(bookcase), to: Some(At::Thing(bookcase)), hold: Hold::A(goods(p::BOOK)), act: Act::PickUp, then: Act::Shelve, secs: (3.2, 3.2), times: (1, 3), deft: 0.3, sound: "knock", ..ROW },
     Row { name: "saying where it goes", of: &[(Librarian, 3.0), (Scribe, 1.6), (Scholar, 1.4), (Servant, 0.5), (Clerk, 0.5)], at: At::Thing(loose_book), act: Act::None, secs: (4.0, 8.0), hands: 0, none: true, ..ROW },
+    Row { name: "reading a page of it", of: &[(Librarian, 0.8), (Scholar, 1.6), (Scribe, 0.6), (Teacher, 0.6), (Servant, 0.25), (Keeper, 0.2), (Monk, 0.5), (Clerk, 0.15)], at: At::Thing(bookcase), hold: Hold::A(goods(p::BOOK)), act: Act::Read, secs: (12.0, 28.0), deft: 0.25, when: When::Quiet, good: &[("fun", 0.030), ("comfort", 0.010)], sound: "page", ..ROW },
     // ---- with a cloth
     Row { name: "dusting", of: &[(Servant, 1.6), (Librarian, 0.9), (Caretaker, 0.9), (Keeper, 0.6), (Clerk, 0.3), (Barista, 0.3), (Nurse, 0.3), (Monk, 0.8), (Priest, 0.4), (Jeweller, 0.6), (Waiter, 0.3)], at: At::Thing(dusty), hold: Hold::A(FEATHER), act: Act::Dust, secs: (4.0, 9.0), times: (1, 3), sound: "cloth", ..ROW },
-    Row { name: "wiping the counter down", of: &[(Keeper, 1.3), (Barkeep, 1.6), (Barista, 1.4), (Waiter, 0.7), (Clerk, 0.4), (Baker, 0.8), (Cook, 0.7), (Apothecary, 0.8), (Librarian, 0.3), (Dealer, 0.5), (Butcher, 0.9), (Banker, 0.3)], at: At::Bench, hold: Hold::A(CLOTH), act: Act::Scrub, secs: (4.0, 8.0), sound: "cloth", ..ROW },
-    Row { name: "wiping a table", of: &[(Waiter, 1.6), (Servant, 1.2), (Barista, 1.0), (Caretaker, 0.5), (Nurse, 0.3), (Cook, 0.4), (Barkeep, 0.7), (Librarian, 0.2)], at: At::Thing(table), hold: Hold::A(CLOTH), act: Act::Scrub, secs: (4.0, 7.0), sound: "cloth", ..ROW },
+    Row { name: "wiping the counter down", of: &[(Keeper, 1.3), (Barkeep, 1.6), (Barista, 1.4), (Waiter, 0.7), (Clerk, 0.4), (Baker, 0.8), (Cook, 0.7), (Apothecary, 0.8), (Librarian, 0.3), (Dealer, 0.5), (Butcher, 0.9), (Banker, 0.3), (Scientist, 0.6), (Medic, 0.4), (Barber, 0.6), (Dairy, 0.7)], at: At::Bench, hold: Hold::A(CLOTH), act: Act::Scrub, secs: (4.0, 8.0), sound: "cloth", ..ROW },
+    Row { name: "wiping a table", of: &[(Waiter, 1.6), (Servant, 1.2), (Barista, 1.0), (Caretaker, 0.5), (Nurse, 0.3), (Cook, 0.4), (Barkeep, 0.7), (Librarian, 0.2), (Dealer, 0.6)], at: At::Thing(table), hold: Hold::A(CLOTH), act: Act::Scrub, secs: (4.0, 7.0), sound: "cloth", ..ROW },
     Row { name: "cleaning a window", of: &[(Caretaker, 1.2), (Servant, 0.8), (Glazier, 2.0), (Painter, 0.8), (Keeper, 0.25)], at: At::Pane, hold: Hold::A(CLOTH), act: Act::Scrub, secs: (6.0, 11.0), times: (1, 3), when: When::Day, sound: "cloth", ..ROW },
     // ---- cups, and what goes into them
-    Row { name: "clearing away", of: &[(Waiter, 2.6), (Servant, 1.9), (Barista, 1.7), (Barkeep, 1.3), (Nurse, 0.5), (Cook, 0.7), (Caretaker, 0.4)], at: At::Thing(spent), to: Some(At::Thing(basin)), hold: Hold::It, act: Act::PickUp, then: Act::Scrub, secs: (3.0, 6.0), end: End::Washed, sound: "rattle", ..ROW },
+    Row { name: "clearing away", of: &[(Waiter, 2.6), (Servant, 1.9), (Barista, 1.7), (Barkeep, 1.3), (Nurse, 0.5), (Cook, 0.7), (Caretaker, 0.4), (Dealer, 0.4)], at: At::Thing(spent), to: Some(At::Thing(basin)), hold: Hold::It, act: Act::PickUp, then: Act::Scrub, secs: (3.0, 6.0), end: End::Washed, sound: "rattle", ..ROW },
     Row { name: "taking the tray round", of: &[(Waiter, 2.2), (Barista, 1.2), (Barkeep, 0.8), (Servant, 0.7), (Nurse, 0.5)], at: At::Thing(urn), to: Some(At::One(Who::Thirsty)), hold: Hold::A(goods(p::TEACUP)), act: Act::Pour, then: Act::Serve, secs: (2.6, 2.6), hands: 1, bare: true, when: When::Tea, end: End::Served, sound: "pour", ..ROW },
     // ---- what grows, and what burns
     Row { name: "watering", of: &[(Gardener, 3.0), (Servant, 0.8), (Caretaker, 0.5), (Librarian, 0.25), (Keeper, 0.3), (Nurse, 0.2), (Clerk, 0.15)], at: At::Thing(green), hold: Hold::A(goods(p::WATERING_CAN)), act: Act::Water, secs: (4.0, 7.0), times: (1, 4), bare: true, out: Out::Both, sound: "pour", ..ROW },
@@ -259,25 +278,33 @@ pub static ROWS: &[Row] = &[
     Row { name: "seeing to the candles", of: &[(Monk, 3.0), (Priest, 2.0), (Caretaker, 0.5), (Gravedigger, 0.8)], at: At::Thing(candle), act: Act::Open, secs: (2.4, 4.5), times: (1, 4), bare: true, out: Out::Both, end: End::Lit, sound: "match", ..ROW },
     Row { name: "seeing to a grave", of: &[(Gravedigger, 3.0), (Gardener, 0.8), (Caretaker, 0.8), (Monk, 0.6), (Priest, 0.3)], at: At::Thing(grave), hold: Hold::A(CLOTH), act: Act::Scrub, secs: (6.0, 12.0), kneel: true, out: Out::Both, sound: "cloth", ..ROW },
     // ---- the floor
-    Row { name: "sweeping", of: &[(Caretaker, 2.0), (Servant, 1.4), (Waiter, 0.6), (Keeper, 0.5), (Baker, 0.5), (Labourer, 0.7), (Porter, 0.6), (Barkeep, 0.4), (Gravedigger, 0.5), (Cook, 0.4), (Mechanic, 0.4), (Butcher, 0.5), (Monk, 0.6), (Librarian, 0.15), (Firefighter, 0.8)], at: At::Floor, hold: Hold::A(goods(p::BROOM)), act: Act::Sweep, secs: (4.0, 8.0), times: (2, 5), sound: "sweep", ..ROW },
+    Row { name: "sweeping", of: &[(Caretaker, 2.0), (Servant, 1.4), (Waiter, 0.6), (Keeper, 0.5), (Baker, 0.5), (Labourer, 0.7), (Porter, 0.6), (Barkeep, 0.4), (Gravedigger, 0.5), (Cook, 0.4), (Mechanic, 0.4), (Butcher, 0.5), (Monk, 0.6), (Librarian, 0.15), (Firefighter, 0.8), (Miner, 0.4), (Woodcutter, 0.6), (Carpenter, 0.6), (Smith, 0.4), (Tailor, 0.4), (Weaver, 0.4), (Potter, 0.5), (Mason, 0.5), (Tanner, 0.4), (Miller, 0.6), (Barber, 0.9), (Shipwright, 0.5), (Dairy, 0.5), (Sailor, 0.7), (Printer, 0.4), (Beekeeper, 0.4), (Brewer, 0.5), (Chandler, 0.4), (Glazier, 0.4)], at: At::Floor, hold: Hold::A(goods(p::BROOM)), act: Act::Sweep, secs: (4.0, 8.0), times: (2, 5), sound: "sweep", ..ROW },
     Row { name: "scrubbing the floor", of: &[(Caretaker, 0.9), (Servant, 0.9), (Nurse, 0.5), (Waiter, 0.3), (Butcher, 0.8), (Cook, 0.3)], at: At::Floor, hold: Hold::A(CLOTH), act: Act::Scrub, secs: (6.0, 10.0), times: (1, 3), kneel: true, sound: "cloth", ..ROW },
     Row { name: "going over the floor", of: &[(Servant, 3.0), (Caretaker, 2.6), (Waiter, 1.0), (Labourer, 1.2), (Porter, 0.5), (Nurse, 0.5)], at: At::Floor, act: Act::None, secs: (0.4, 1.6), times: (5, 12), hands: 0, low: true, sound: "servo", ..ROW },
     // ---- beds
     Row { name: "making a bed", of: &[(Nurse, 1.5), (Servant, 1.0), (Porter, 0.3), (Caretaker, 0.2)], at: At::Thing(bed), act: Act::Scrub, secs: (5.0, 9.0), sound: "cloth", ..ROW },
     Row { name: "seeing to a patient", of: &[(Nurse, 3.6), (Medic, 3.2), (Apothecary, 0.8), (Servant, 0.4), (Monk, 0.3)], at: At::One(Who::Poorly), act: Act::Sew, secs: (5.0, 9.0), bare: true, end: End::Nursed, ..ROW },
     // ---- papers
-    Row { name: "filling something in", of: &[(Clerk, 3.0), (Scribe, 2.6), (Librarian, 1.1), (Banker, 3.0), (Scholar, 2.0), (Judge, 2.0), (Reporter, 2.0), (Keeper, 0.5), (Teacher, 0.5), (Nurse, 0.2), (Captain, 0.6)], at: At::Bench, act: Act::Write, secs: (8.0, 18.0), deft: 0.3, sound: "scribble", ..ROW },
-    Row { name: "fetching a file", of: &[(Clerk, 1.6), (Scribe, 1.2), (Banker, 0.8), (Librarian, 0.3), (Judge, 0.5), (Reporter, 0.5)], at: At::Thing(files), to: Some(At::Bench), hold: Hold::A(PAPER_SHEET), act: Act::Open, then: Act::Place, secs: (1.4, 1.4), sound: "drawer", ..ROW },
+    Row { name: "filling something in", of: &[(Clerk, 3.0), (Scribe, 2.6), (Librarian, 1.1), (Banker, 3.0), (Scholar, 2.0), (Judge, 2.0), (Reporter, 2.0), (Keeper, 0.5), (Teacher, 0.5), (Nurse, 0.2), (Captain, 0.6), (Scientist, 1.6), (Medic, 0.6), (Engineer, 0.5)], at: At::Bench, act: Act::Write, secs: (8.0, 18.0), deft: 0.3, sound: "scribble", ..ROW },
+    Row { name: "fetching a file", of: &[(Clerk, 1.6), (Scribe, 1.2), (Banker, 0.8), (Librarian, 0.3), (Judge, 0.5), (Reporter, 0.5), (Scientist, 0.6), (Medic, 0.4)], at: At::Thing(files), to: Some(At::Bench), hold: Hold::A(PAPER_SHEET), act: Act::Open, then: Act::Place, secs: (1.4, 1.4), sound: "drawer", ..ROW },
     // ---- goods
     Row { name: "filling the shelves", of: &[(Keeper, 2.2), (Porter, 0.7), (Apothecary, 1.0), (Labourer, 0.3), (Baker, 0.7), (Trader, 1.0), (Jeweller, 0.6), (Barkeep, 0.4)], at: At::Thing(stores), to: Some(At::Thing(shelf)), hold: Hold::Ware, act: Act::PickUp, then: Act::Shelve, secs: (3.2, 3.2), times: (1, 3), sound: "knock", ..ROW },
-    Row { name: "shifting crates", of: &[(Porter, 3.0), (Labourer, 3.0), (Builder, 1.4), (Miner, 0.6), (Courier, 0.8), (Shipwright, 1.0), (Sailor, 1.2), (Soldier, 0.4), (Mechanic, 0.3), (Trader, 0.8)], at: At::Thing(crate_), to: Some(At::Thing(crate_)), hold: Hold::It, act: Act::PickUp, then: Act::Place, secs: (1.4, 1.4), times: (1, 4), hands: 2, lift: 0.55, bare: true, out: Out::Both, end: End::Heaped, sound: "wood", ..ROW },
-    Row { name: "at the bench", of: &[(Mechanic, 3.0), (Engineer, 3.0), (Cook, 3.0), (Baker, 3.0), (Smith, 3.2), (Carpenter, 3.0), (Tailor, 3.0), (Weaver, 3.0), (Potter, 3.0), (Butcher, 2.6), (Barber, 3.0), (Scientist, 3.0), (Labourer, 1.8), (Jeweller, 2.6), (Printer, 3.0), (Brewer, 3.0), (Dairy, 3.0), (Chandler, 3.0), (Glazier, 1.4), (Miller, 3.0), (Tanner, 3.0), (Medic, 1.0), (Barista, 1.4), (Barkeep, 1.0), (Shipwright, 2.6), (Apothecary, 1.6), (Painter, 2.6), (Mason, 3.0), (Beekeeper, 3.0)], at: At::Bench, hold: Hold::Tool, act: Act::Operate, secs: (9.0, 24.0), ..ROW },
+    Row { name: "shifting crates", of: &[(Porter, 3.0), (Labourer, 3.0), (Builder, 1.4), (Miner, 2.0), (Courier, 0.8), (Shipwright, 1.0), (Sailor, 1.2), (Soldier, 0.4), (Mechanic, 0.3), (Trader, 0.8), (Woodcutter, 1.2), (Mason, 0.6), (Miller, 0.6), (Brewer, 0.4)], at: At::Thing(crate_), to: Some(At::Thing(crate_)), hold: Hold::It, act: Act::PickUp, then: Act::Place, secs: (1.4, 1.4), times: (1, 4), hands: 2, lift: 0.55, bare: true, out: Out::Both, end: End::Heaped, sound: "wood", ..ROW },
+    Row { name: "at the bench", of: &[(Mechanic, 3.0), (Engineer, 3.0), (Cook, 3.0), (Baker, 3.0), (Smith, 3.2), (Carpenter, 3.0), (Tailor, 3.0), (Weaver, 3.0), (Potter, 3.0), (Butcher, 2.6), (Barber, 3.0), (Scientist, 3.0), (Labourer, 1.8), (Jeweller, 2.6), (Printer, 3.0), (Brewer, 3.0), (Dairy, 3.0), (Chandler, 3.0), (Glazier, 1.4), (Miller, 3.0), (Tanner, 3.0), (Medic, 1.0), (Barista, 1.4), (Barkeep, 1.0), (Shipwright, 2.6), (Apothecary, 1.6), (Painter, 2.6), (Mason, 3.0), (Beekeeper, 3.0), (Woodcutter, 3.0), (Miner, 0.8)], at: At::Bench, hold: Hold::Tool, act: Act::Operate, secs: (9.0, 24.0), ..ROW },
+    Row { name: "laying the tools out", of: &[(Mechanic, 0.8), (Engineer, 0.8), (Smith, 0.6), (Carpenter, 0.8), (Mason, 0.6), (Shipwright, 0.6), (Woodcutter, 0.6), (Glazier, 0.6), (Printer, 0.6), (Tailor, 0.7), (Weaver, 0.4), (Potter, 0.4), (Jeweller, 0.9), (Barber, 0.8), (Tanner, 0.5), (Scientist, 0.8), (Medic, 0.8), (Miner, 0.5), (Painter, 0.7), (Beekeeper, 0.6), (Chandler, 0.5), (Butcher, 0.6), (Cook, 0.4), (Firefighter, 0.8)], at: At::Bench, hold: Hold::Tool, act: Act::Place, secs: (3.0, 5.0), times: (2, 4), deft: 0.2, sound: "knock", ..ROW },
+    Row { name: "counting what is in the till", of: &[(Keeper, 0.7), (Dealer, 0.9), (Banker, 1.6), (Barkeep, 0.5), (Barista, 0.4), (Baker, 0.3), (Butcher, 0.3), (Apothecary, 0.3), (Trader, 0.5), (Waiter, 0.2)], at: At::Bench, hold: Hold::A(COIN), act: Act::Operate, secs: (5.0, 11.0), deft: 0.3, sound: "coin", ..ROW },
     Row { name: "emptying a bin", of: &[(Caretaker, 1.5), (Servant, 0.6), (Labourer, 0.6), (Porter, 0.3), (Waiter, 0.3), (Nurse, 0.2)], at: At::Thing(bin), hold: Hold::A(goods(p::BUCKET)), act: Act::Gather, secs: (4.0, 6.0), bare: true, out: Out::Both, end: End::Emptied, sound: "rattle", ..ROW },
     Row { name: "dealing", of: &[(Dealer, 3.6)], at: At::Thing(game), act: Act::Operate, secs: (8.0, 16.0), bare: true, sound: "rattle", ..ROW },
+    Row { name: "winding the clock", of: &[(Servant, 0.25), (Caretaker, 0.3), (Librarian, 0.25), (Keeper, 0.2), (Clerk, 0.2), (Monk, 0.2), (Waiter, 0.1)], at: At::Thing(clock), act: Act::Operate, secs: (4.0, 6.5), deft: 0.25, sound: "tick", ..ROW },
     // ---- the door, and whoever comes in at it
     Row { name: "minding the door", of: &[(Guard, 3.0), (Captain, 2.0), (Soldier, 2.2), (Porter, 0.8), (Servant, 0.3), (Caretaker, 0.25), (Firefighter, 1.0), (Hunter, 2.0)], at: At::Door, act: Act::None, secs: (16.0, 42.0), hands: 0, ..ROW },
     Row { name: "going round the house", of: &[(Guard, 1.6), (Soldier, 1.6), (Captain, 0.8), (Caretaker, 0.3), (Hunter, 1.2), (Firefighter, 0.4)], at: At::Corner, act: Act::LookAround, secs: (2.0, 4.0), times: (3, 5), hands: 0, ..ROW },
-    Row { name: "having a look at somebody", of: &[(Guard, 2.4), (Soldier, 1.6), (Captain, 1.0), (Reporter, 2.0), (Hunter, 1.0)], at: At::One(Who::Comer), act: Act::Scan, secs: (4.8, 4.8), hands: 0, ..ROW },
+    Row { name: "having a look at somebody", of: &[(Guard, 2.4), (Soldier, 1.6), (Captain, 1.0), (Reporter, 2.0), (Hunter, 1.0), (Dealer, 0.8)], at: At::One(Who::Comer), act: Act::Scan, secs: (4.8, 4.8), hands: 0, ..ROW },
+    // ---- those who cannot get up, and those who are not supposed to be up
+    Row { name: "wiping somebody's face", of: &[(Nurse, 1.4), (Servant, 1.0), (Caretaker, 1.0), (Mechanic, 0.9), (Librarian, 0.6), (Keeper, 0.5), (Clerk, 0.3), (Waiter, 0.3), (Porter, 0.25), (Gardener, 0.3), (Monk, 0.6)], at: At::One(Who::Still), hold: Hold::A(CLOTH), act: Act::Dust, secs: (5.0, 9.0), bare: true, out: Out::Both, end: End::Wiped, good: &[("company", 0.030)], sound: "cloth", ..ROW },
+    Row { name: "having a word with somebody", of: &[(Caretaker, 1.3), (Guard, 1.0), (Porter, 0.8), (Courier, 0.8), (Labourer, 0.6), (Librarian, 0.5), (Keeper, 0.4), (Nurse, 0.8), (Servant, 0.5), (Miner, 0.4), (Clerk, 0.3), (Mechanic, 0.4), (Gardener, 0.6), (Firefighter, 0.4)], at: At::One(Who::Aloft), act: Act::None, secs: (6.0, 10.0), hands: 0, when: When::Night, out: Out::Both, end: End::Greeted, good: &[("company", 0.050)], ..ROW },
+    Row { name: "telling a story", of: &[(Servant, 1.2), (Nurse, 0.8), (Librarian, 0.9), (Monk, 0.3), (Caretaker, 0.1)], at: At::One(Who::Small), hold: Hold::A(goods(p::BOOK)), act: Act::Read, secs: (14.0, 30.0), hands: 0, end: End::Told, good: &[("company", 0.080), ("fun", 0.040), ("purpose", 0.030)], sound: "page", ..ROW },
+    Row { name: "standing at the window", of: &[(Librarian, 0.5), (Servant, 0.5), (Nurse, 0.5), (Clerk, 0.35), (Keeper, 0.35), (Waiter, 0.3), (Barista, 0.3), (Caretaker, 0.2), (Apothecary, 0.3), (Scientist, 0.3), (Scribe, 0.4), (Dealer, 0.2), (Tailor, 0.3)], at: At::Pane, act: Act::None, secs: (16.0, 44.0), hands: 0, when: When::Quiet, good: &[("comfort", 0.015)], ..ROW },
     // ---- the street
     Row { name: "going along the gutter", of: &[(Caretaker, 4.0), (Labourer, 4.0), (Servant, 3.0), (Miner, 3.0), (Engineer, 1.0), (Mechanic, 1.0), (Gardener, 1.5), (Porter, 1.0), (Guard, 0.6), (Courier, 0.8)], at: At::Kerb, hold: Hold::A(goods(p::BROOM)), act: Act::Sweep, secs: (0.8, 2.6), times: (6, 14), hands: 0, out: Out::Street, sound: "sweep", ..ROW },
     Row { name: "picking up what is lying there", of: &[(Caretaker, 6.0), (Labourer, 3.0), (Servant, 4.0), (Miner, 2.0), (Porter, 1.0), (Waiter, 0.6)], at: At::Dropped, act: Act::PickUp, secs: (1.4, 1.4), hands: 0, out: Out::Both, end: End::Kept, ..ROW },
@@ -304,6 +331,10 @@ impl Row {
     pub fn suits(&self, f: &Frame) -> bool {
         let hands = f.hands >= self.hands || f.hands == 1 && self.hands == 2 && f.lift > 1.6 || self.bare && f.built && !self.none;
         hands && (!self.none || f.hands == 0) && (!self.low || f.low) && (f.hands == 0 || f.deft >= self.deft * 0.6) && (f.lift >= self.lift || self.bare && f.built)
+    }
+    /// Is it nothing at all, only somewhere in particular?
+    pub fn vacant(&self) -> bool {
+        self.when == When::Quiet && self.act == Act::None
     }
     /// How long it takes by the clock, all told, one after another and there and back.
     pub fn takes(&self) -> f32 {
@@ -334,6 +365,8 @@ pub struct Frame {
     /// into which of them things go: 0 the left, 1 the right
     pub main: usize,
     pub deft: f32,
+    /// how likely the hand that things go into is to come down harder than it was meant to (`Droid::clumsy`)
+    pub clumsy: f32,
     pub lift: f32,
     /// how high off the floor they reach, metres
     pub up: f32,
@@ -357,6 +390,7 @@ impl Frame {
             hands,
             main: right as usize,
             deft: able.deft,
+            clumsy: d.clumsy(if right { Seat::ArmR } else { Seat::ArmL }),
             lift: able.lift,
             up: if hands == 0 { 0.0 } else if down { 0.95 } else { tall * 1.12 },
             low: gear == Gear::Skirt || gear.rolls() && hands == 0 && tall < 1.15,
@@ -371,7 +405,7 @@ impl Frame {
     }
     /// How likely something thin is to come to grief in them.
     pub fn breaks(&self) -> f32 {
-        if self.hands == 0 { 0.0 } else { ((0.62 - self.deft) * 0.5 + (self.lift - 2.5).max(0.0) * 0.02).clamp(0.0, 0.4) }
+        if self.hands == 0 { 0.0 } else { ((0.62 - self.deft) * 0.5 + (self.lift - 2.5).max(0.0) * 0.02).max(0.34 * self.clumsy - 0.05).clamp(0.0, 0.4) }
     }
 }
 
@@ -535,7 +569,7 @@ impl Stage {
                 Some(s) if (s.pos - a.pos).length() < 22.0 => {
                     let d = a.pos - s.pos;
                     let at = s.pos + d.normalize_or_zero() * d.length().min(arm);
-                    let hand = s.pos + Vec3::Y * if matches!(s.stance, Stance::Lie | Stance::Side | Stance::Down) { 0.6 } else { s.tall * 0.62 };
+                    let hand = if matches!(kind, Who::Still | Who::Aloft) { s.eye - Vec3::Y * 0.03 } else { s.pos + Vec3::Y * if matches!(s.stance, Stance::Lie | Stance::Side | Stance::Down) { 0.6 } else { s.tall * 0.62 } };
                     if j.leg < 2 { (j.from, j.at) = (at, hand) } else { (j.to, j.on) = (at, hand) }
                     if j.leg % 2 == 1 && d.length() > arm + 1.7 {
                         (j.leg, j.t) = (j.leg - 1, 0.0);
@@ -611,6 +645,11 @@ impl Stage {
             if r.none {
                 self.points_out(a, &j);
             }
+            self.opens_with(a, &j, r);
+        }
+        if r.vacant() {
+            // (it is the same nothing, with a view)
+            self.soc.nothing(a.id, dt * self.soc.pace / 60.0);
         }
         if r.kneel && last && a.go != Go::Drag {
             a.stance = Stance::Kneel;
@@ -725,6 +764,7 @@ impl Stage {
             End::Nursed => self.nurses(a, j.id),
             End::Woken => { self.puts_the_lead_in(a.id, j.id); }
             End::Home => self.walks_home_with(a, j.id),
+            End::Wiped | End::Greeted | End::Told => self.does_them_good(a, j.id, r.end),
             End::Kept => self.keeps(a, j.id),
             End::Heaped => {
                 if let Some(at) = self.out_of_the_way(a.pos, j.on) {
@@ -790,6 +830,61 @@ impl Stage {
         }
         self.soc.solace(who, a.id, 0.05);
         self.soc.p_mut(who).need.add("comfort", 0.10);
+    }
+    /// There are jobs one does not do in silence.
+    fn opens_with(&mut self, a: &mut Live, j: &Chore, r: &Row) {
+        let of = |st: &Stage, id: Id| Slots { you: st.soc.p(id).given.clone(), ..Default::default() };
+        let quiet = a.say.is_none() && a.chat.is_none();
+        match r.end {
+            End::Wiped | End::Greeted => {
+                let s = of(self, j.id);
+                self.it_says(a, j.id, if r.end == End::Wiped { Says::Face } else { Says::Evening }, &s, 0.4);
+                if self.soc.p(j.id).wakeful() {
+                    self.mail.push((j.id, Msg::Look { at: a.eye(), who: a.id, pull: 1.2 }));
+                    // (whoever has been spoken to at last has an answer; and does not get it out at once)
+                    let secs = 0.6 + a.say.as_ref().map_or(2.0, |l| l.secs);
+                    self.mail.push((j.id, Msg::Say { from: a.id, topic: if r.end == End::Wiped { Topic::Thanks } else { Topic::Greet }, secs }));
+                }
+            }
+            End::Told => {
+                self.it_says(a, j.id, Says::Story, &Slots::default(), 0.45);
+                self.mail.push((j.id, Msg::Look { at: a.eye(), who: a.id, pull: 1.3 }));
+            }
+            // (to nobody. It is only that there is a voice, and nothing to use it for)
+            _ if r.act == Act::Read && quiet && a.rng.chance(0.4) => self.it_says(a, 0, Says::Page, &Slots::default(), 0.28),
+            _ if r.vacant() && j.row != IDLE && quiet && a.alone > 0.05 && a.rng.chance(0.35) => self.it_says(a, 0, Says::Glass, &Slots::default(), 0.25),
+            _ => {}
+        }
+    }
+    /// Nobody pays for it, and it is not written down anywhere.
+    fn does_them_good(&mut self, a: &mut Live, who: Id, what: End) {
+        a.tend.sees_to(who, self.time);
+        let now = self.soc.clock.t;
+        let q = self.soc.p_mut(who);
+        if let Some(d) = q.droid.as_deref_mut().filter(|_| what == End::Wiped) {
+            d.head.soil = d.head.soil.map(|v| v.saturating_sub(5));
+        }
+        if q.made() && !q.wakeful() {
+            return;
+        }
+        let (company, comfort, fun, like) = match what { End::Wiped => (0.10, 0.18, 0.0, 0.035), End::Greeted => (0.14, 0.02, 0.04, 0.020), _ => (0.12, 0.08, 0.22, 0.030) };
+        q.need.add("company", company);
+        q.need.add("comfort", comfort);
+        q.need.add("fun", fun);
+        if let Some(k) = q.perch.as_deref_mut() {
+            // (somebody has had a word for it)
+            (k.quiet, k.mute) = (0.0, (k.mute - 0.04).max(0.0));
+        }
+        let t = q.tie_mut(a.id, now);
+        (t.like, t.known, t.last) = ((t.like + like).min(1.0), (t.known + 0.03).min(1.0), now);
+        let t = self.soc.p_mut(a.id).tie_mut(who, now);
+        (t.like, t.known, t.last) = ((t.like + like * 0.6).min(1.0), (t.known + 0.03).min(1.0), now);
+        let key = self.soc.p(who).look_key();
+        if let Some(o) = self.get_mut(who) {
+            o.feel("joy", if what == End::Greeted { 0.12 } else { 0.22 });
+            o.look_key = key;
+        }
+        a.feel("joy", 0.08);
     }
     /// It has something for company, and the road is not so long.
     fn walks_home_with(&mut self, a: &mut Live, who: Id) {
@@ -1020,6 +1115,11 @@ impl Stage {
                     continue;
                 }
             }
+            if let At::One(who) = r.at {
+                if self.somebody(a, who, &g, &f).is_none() {
+                    continue;
+                }
+            }
             // (one does not dust the same shelf all day, whatever it is like)
             let again = a.tend.last.iter().filter(|k| **k == i as u8).count() as f32;
             v.push((w * a.rng.range(0.4, 1.6) / (1.0 + again * 0.7), i as u8));
@@ -1071,6 +1171,9 @@ impl Stage {
             if act.clip().is_some_and(|c| !c.right.is_empty() || !c.left.is_empty()) {
                 act = Act::None;
             }
+        }
+        if matches!(r.at, At::One(Who::Comer)) {
+            a.tend.sees_to(x.id, self.time);
         }
         let secs = a.rng.range(r.secs.0, r.secs.1.max(r.secs.0 + 0.01)) / if f.hands > 0 { f.pace() } else { 1.0 };
         let left = r.times.0 + a.rng.below((r.times.1 - r.times.0 + 1) as usize) as u8;
@@ -1154,7 +1257,7 @@ impl Stage {
             }
             At::Pane => self.pane(a, g, f).map(|(stand, hand)| Found { stand, hand, ok: 0.4, id: 0, kind: 0 }),
             At::One(who) => {
-                let id = self.somebody(a, who, g)?;
+                let id = self.somebody(a, who, g, f)?;
                 let s = self.shade(id).copied()?;
                 let stand = s.pos + (me - s.pos).normalize_or_zero() * (me - s.pos).length().min(who.arm());
                 (f.stairs || (s.pos.y - me.y).abs() < 1.0).then_some(())?;
@@ -1244,7 +1347,7 @@ impl Stage {
     }
 
     /// Is there anybody here who wants it?
-    fn somebody(&mut self, a: &mut Live, who: Who, g: &Ground) -> Option<Id> {
+    fn somebody(&self, a: &Live, who: Who, g: &Ground, f: &Frame) -> Option<Id> {
         let (me, now) = (a.pos, self.time);
         let v: Vec<Shade> = self.near(me, if who == Who::Lone { 22.0 } else { 14.0 }).filter(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && (who == Who::Lone || g.has(s.pos)) && (s.pos.y - me.y).abs() < 1.6).copied().collect();
         let been = |s: &Shade, secs: f32| a.tend.been_to(s.id, now, secs);
@@ -1260,13 +1363,13 @@ impl Stage {
                     going && !q.made() && q.home.is_some() && s.vel.length() > 0.3 && !been(s, 390.0) && !self.near(s.pos, 3.2).any(|o| o.id != s.id && o.id != a.id && o.vel.length() > 0.3)
                 }
                 Who::Comer => s.vel.length() > 0.2 && !been(s, 300.0) && a.seen.iter().any(|w| w.id == s.id && w.sure > 0.5),
+                // (not up to somebody whom somebody else has in their arms)
+                Who::Still => q.alive() && q.put() && q.droid.as_ref().is_some_and(|d| d.berth.bearer().is_none()) && s.eye.y - me.y < f.up.max(1.1) + 0.1 && !been(s, 700.0),
+                Who::Aloft => q.alive() && q.put() && q.wakeful() && q.droid.as_ref().is_some_and(|d| d.berth.bearer().is_none()) && !been(s, 420.0),
+                Who::Small => s.kind == Being::Person && !q.made() && (3.0..12.5).contains(&q.age(&self.soc.clock)) && s.vel.length() < 0.5 && !matches!(s.stance, Stance::Lie | Stance::Side | Stance::Down) && !been(s, 520.0) && self.get(s.id).is_some_and(|o| o.react.is_none() && o.chat.is_none()),
             }
         };
-        let id = v.iter().filter(ok).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).map(|s| s.id)?;
-        if who == Who::Comer {
-            a.tend.sees_to(id, now);
-        }
-        Some(id)
+        v.iter().filter(ok).min_by(|x, y| (x.pos - me).length().total_cmp(&(y.pos - me).length())).map(|s| s.id)
     }
 
     /// There is nothing. It does what its make does with nothing to do, and the time goes by.
@@ -1274,6 +1377,14 @@ impl Stage {
         self.soc.nothing(a.id, dt * self.soc.pace / 60.0);
         if a.sub > 0.0 {
             return;
+        }
+        // (whoever has not spoken to anybody since last night finds something to say to the first who stands still)
+        if self.soc.p(a.id).need.company < 0.6 {
+            self.strike_up(a, 0.22);
+            if matches!(a.plan.front(), Some(Step::Talk { .. })) {
+                (a.act, a.tgt, a.hold) = (Act::None, None, [0; 2]);
+                return;
+            }
         }
         if a.act != Act::None {
             (a.act, a.tgt, a.hold) = (Act::None, None, [0; 2]);
@@ -1396,7 +1507,7 @@ mod tests {
             assert!((0..24).any(|h| r.at_hour(h as f32 + 0.5) > 0.0));
         }
         assert_eq!(IDLE as usize, ROWS.len() - 1);
-        let whole = Frame { class: Class::Basic, hands: 2, main: 1, deft: 0.9, lift: 1.0, up: 1.9, low: false, stairs: true, built: false, down: false };
+        let whole = Frame { class: Class::Basic, hands: 2, main: 1, deft: 0.9, clumsy: 0.0, lift: 1.0, up: 1.9, low: false, stairs: true, built: false, down: false };
         let mut roles: BTreeSet<u8> = BTreeSet::new();
         for a in 0..ARCHES.len() as u16 {
             for (role, ..) in made::calls_for(a) {

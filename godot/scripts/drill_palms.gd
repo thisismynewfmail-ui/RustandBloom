@@ -67,7 +67,8 @@ func _palms() -> void:
 	d._check("the box round it is no larger than a head", p.aimed.has("corners") and AABB(p.aimed["corners"][0], Vector3.ZERO).expand(p.aimed["corners"][7]).size.length() < 1.1)
 	d._check("the strip says what each button would do", p.aimed["lift"] and p.aimed["kick"] and await d._until(func(): return "pick it up" in hud._says[2] and "kick it" in hud._says[2] and "talk" in hud._says[2], 1.0))
 	await d._press("alt")
-	d._check("%s takes it up" % Prefs.hint("alt"), await d._until(_bears.bind(id), 2.0))
+	d._check("%s opens it: what it is made of, and what it carries" % Prefs.hint("alt"), await d._until(d._shows.bind("droid"), 2.0) and game.screen.id == id)
+	d._check("and there is a key to pick it up with", await d._click("lift") and await d._until(_bears.bind(id), 2.0) and await d._until(func(): return not game.busy(), 1.0))
 	var at: int = hud.me.get("slot", -1)
 	d._check("its ticket is in the place on the belt that is chosen", await d._until(func(): return hud.me["belt"][hud.me["slot"]] is Dictionary and hud.me["belt"][hud.me["slot"]].get("soul", 0) == id, 1.0))
 	at = hud.me["slot"]

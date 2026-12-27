@@ -204,6 +204,11 @@ func twice(id: String) -> bool:
 	var i := int(id.get_slice("/", 1))
 	# (the first press has picked it up)
 	held = {}
+	var s = things("me")[i] if i < things("me").size() else null
+	if DroidCard.is_part(s) and s["somebody"]:
+		# (that is no thing in a bag, but somebody one is carrying about)
+		game.open("droid", {"id": s["soul"]})
+		return true
 	var d: Dictionary = world.use_from(i)
 	if d.has("wear"):
 		if world.wear(1, "", i):
@@ -241,6 +246,8 @@ func _pack(r: Rect2) -> void:
 	grid("me", g, 9, 27, 9, PX - 0.95, box)
 	var b := g + Vector2(0, 3 * (PX + 1.05) + 7.0)
 	grid("me", b, 0, 9, 9, PX - 0.95, box)
+	if _card is Array and DroidCard.is_part(_card[0]) and _card[0]["somebody"]:
+		_card[1] = "Press twice for the page about it."
 	for i in 9:
 		UI.text(self, b + Vector2(i * (PX + 1.05) + 3.0, 10.5), str(i + 1), 10, Color("2aa583"), "label")
 

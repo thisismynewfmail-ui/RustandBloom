@@ -1860,7 +1860,7 @@ impl Stage {
             self.live_through(a, dt);
             return;
         }
-        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).follows == PLAYER {
+        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).follows == PLAYER && !self.soc.called_over(a.id) {
             // (they have looked at whatever it was, and are still coming along)
             a.react = React::Follow { who: PLAYER };
         }
@@ -2231,6 +2231,8 @@ impl Stage {
             }
             Step::Lead { who } => done = self.leads(a, *who, dt),
             Step::Cuff { who } => done = self.cuffs(a, *who, dt),
+            Step::Regain { thing } => (want, done) = self.regains(a, *thing, dt),
+            Step::Refit { leg } => done = self.puts_on(a, *leg),
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)

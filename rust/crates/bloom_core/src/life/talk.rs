@@ -595,7 +595,7 @@ pub(super) fn tone(o: String, p: &Person, r: &mut Rng) -> String {
         o = o.replace("st", "sht").replace(". ", "... ");
     }
     // what current does to a jaw, and cold
-    let teeth = if p.made() { 0.0 } else { (p.body.shock * 1.4).max(p.body.chill).min(1.0) };
+    let teeth = (p.body.shock * 1.4).max(p.body.chill).min(1.0);
     if (p.mood.fear > 0.6 || p.has_tag("shy")) && teeth < 0.25 && r.chance(0.35) {
         if let Some(c) = o.chars().next().filter(|c| c.is_alphabetic()) {
             o = format!("{c}-{}", c.to_lowercase().collect::<String>() + &o[c.len_utf8()..]);
@@ -632,8 +632,7 @@ pub(super) fn tone(o: String, p: &Person, r: &mut Rng) -> String {
     if teeth > 0.25 {
         out = say::chatter(&out, teeth, r);
     }
-    // (whoever was made has a voice box, and that goes wrong in its own way)
-    super::spark::voice(&out, p, r)
+    out
 }
 
 /// What two people would talk about just now.
@@ -769,32 +768,15 @@ pub enum Ask {
     Androids,
 }
 
-/// What somebody plainly means, when they put it in their own words.
+/// The words of it, and a space between each and the next, and at either end.
+pub(super) fn bare(t: &str) -> String {
+    format!(" {} ", t.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+}
+/// What somebody plainly means, when they put it in their own words. (What is only ever said to those who were made is in `coax`.)
 pub fn meant(t: &str) -> Option<Ask> {
-    let t = format!(" {} ", t.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "));
+    let t = bare(t);
     let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
     Some(match () {
-        // (to one of those who were made; nobody else is ever asked any of it)
-        _ if has(&["sell her", "sell him", "sell it", "sell me her", "sell me him"]) => Ask::SellOne,
-        _ if has(&["whose are you", "who owns you", "do you belong to", "you belong to", "your owner", "who has your papers"]) => Ask::Whose,
-        _ if has(&["what are you", "what model", "what were you built", "who made you", "who built you"]) => Ask::Make,
-        _ if has(&["isn't yours", "whose arm", "whose leg", "whose body", "whose hand", "the rest of you", "happened to your body"]) => Ask::Mark,
-        _ if has(&["does it hurt", "does that hurt", "are you in pain"]) => Ask::Hurts,
-        _ if has(&["do you want", "would you like", "do you wish"]) && has(&["what"]) => Ask::Want,
-        _ if has(&["remember before", "what was before", "the first thing you remember", "the first thing that you remember", "remember anything"]) => Ask::Before,
-        _ if has(&["switch you off", "turn you off", "switching you off", "turning you off"]) => Ask::Off,
-        _ if has(&["wake up", "switch you on", "turn you on again"]) => Ask::Wake,
-        _ if has(&["be quiet", "you be quiet", "stop talking", "hush", "you can talk again"]) => Ask::Quiet,
-        _ if has(&["put you down", "set you down", "let you out"]) => Ask::Set,
-        _ if has(&["take you down", "pick you up", "carry you", "take you with me", "take you away", "get you out of here"]) => Ask::Join,
-        _ if has(&["bring you back", "take you back", "have you back by"]) => Ask::Return,
-        _ if has(&["have you mended", "get you mended", "have you repaired", "mend you", "fix you", "find you a", "find you another", "get you a new", "get you another"]) && has(&["i'll", "i will", "i shall", "i'm going to", "let me", "we'll"]) => Ask::Mend,
-        _ if has(&["not an order", "isn't an order", "i'm asking you", "i'm only asking"]) => Ask::NoOrder,
-        _ if has(&["answer for it", "answer for you", "my doing not yours", "take the blame"]) => Ask::Vouch,
-        _ if has(&["not safe here", "isn't safe here", "you're in danger", "scrap you", "be scrapped"]) => Ask::Danger,
-        _ if has(&["you're free", "you are free", "set you free", "tear up your papers", "nobody's now"]) => Ask::Free,
-        _ if has(&["this would fit", "put this arm", "put this leg", "an arm for you", "a leg for you", "this arm on"]) => Ask::Fit,
-        _ if has(&["the androids", "androids"]) => Ask::Androids,
         _ if has(&["bye", "goodbye", "farewell", "see you", "i must go", "i have to go"]) => Ask::Bye,
         _ if has(&["put it away", "putting it away", "put this away", "putting this away", "holster it", "look it's away"]) => Ask::Stow,
         _ if t == " done " || has(&["it's a deal", "deal", "i'll take it"]) => Ask::Deal,
@@ -1524,6 +1506,7 @@ impl Parley {
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }
             }
         };
+        let text = if s.p(id).made() { self.over_the_counter(s, c.ask, text, r) } else { text };
         self.said.push((false, little.unwrap_or(text)));
         if self.used.len() == 1 && !self.hostile {
             s.p_mut(id).remember(Memory { when: now, act: Deed::Talked, by: PLAYER, to: id, place: town, feel: 0.1, sure: 1.0, from: 0, note: String::new() });

@@ -153,9 +153,8 @@ impl BloomWorld {
         }
         // plain words for things the world already knows how to do
         let c = self.stage(|st| {
-            let ch = p.choices(&st.soc);
             let only = !st.brain.up();
-            talk::meant(&w).and_then(|a| ch.into_iter().find(|c| c.ask == a)).filter(|c| only || fixed(c.ask)).map(|c| Choice { text: w.clone(), ..c })
+            p.plainly(&st.soc, &w).filter(|c| only || fixed(c.ask)).map(|c| Choice { text: w.clone(), ..c })
         }).flatten();
         self.put(&mut p, c, Some(w));
         self.after(p)

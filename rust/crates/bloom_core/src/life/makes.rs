@@ -40,6 +40,10 @@ pub struct Tint {
 pub fn tint(id: &str) -> Option<&'static Tint> {
     TINTS.iter().find(|t| t.id == id)
 }
+/// Does it live by picking up what other people let fall? (An urn on wheels does not talk about kerbs.)
+pub fn gathers(id: &str) -> bool {
+    matches!(id, "gutterbrush" | "skimmer" | "drain" | "binny" | "tetanus")
+}
 
 const fn t(id: &'static str, how: &'static str, keeps: &'static str, says: Lines, whole: Lines) -> Tint {
     Tint { id, manner: Manner::Plain, how, keeps, says, whole }

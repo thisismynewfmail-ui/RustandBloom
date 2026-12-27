@@ -462,7 +462,8 @@ pub fn clothe(p: &mut Person, of: u8, cold: f32, r: &mut Rng) {
     (p.wear, p.closet, p.trunk, p.garb) = Default::default();
     p.suited = Some(p.role);
     let Some(d) = &p.droid else { return };
-    if !d.class().wears() || d.torso.is_none() {
+    // (a gown hangs on a body, and not on whoever is on top of it: there is no gown for a street sweeper)
+    if !d.class().wears() || d.torso.is_none_or(|t| !t.class.wears()) {
         return;
     }
     let quality = (4.6 - 0.9 * p.class() as f32 + r.normal(0.0, 0.5)).round().clamp(1.0, 5.0) as u8;
@@ -985,6 +986,7 @@ impl Society {
     pub(super) fn night_of(&mut self, id: Id) {
         let i = id as usize;
         self.see_whose(id);
+        self.gives_it_up(id);
         let house = self.means(id);
         self.people[i].house = house;
         let looked_after = self.looks_after(id);
@@ -1420,6 +1422,7 @@ impl Society {
         }
         p.refitted();
         self.noted(id);
+        self.gives_it_up(id);
         if !self.live.contains(&id) {
             self.next(id);
         }
@@ -1429,6 +1432,7 @@ impl Society {
     pub fn refit(&mut self, id: Id) {
         self.p_mut(id).refitted();
         self.noted(id);
+        self.gives_it_up(id);
         // (and nobody sends the player anywhere)
         if !self.p(id).made() || !self.p(id).alive() || self.live.contains(&id) || id <= PLAYER {
             return;
@@ -1453,11 +1457,6 @@ impl Society {
 }
 
 // ---------------------------------------------------------------------------------------- where it can be seen
-
-/// How whoever has nothing to stand on is told to the screen, as long as nothing has knocked them over: on the end of the neck.
-pub(super) fn upright(pos: Vec3, yaw: f32) -> glam::Affine3A {
-    glam::Affine3A::from_rotation_translation(glam::Quat::from_rotation_y(yaw), pos)
-}
 
 /// What people do because they are warm and wet inside.
 pub fn flesh(a: Act) -> bool {
@@ -1624,6 +1623,7 @@ impl Stage {
             self.soc.refit(id);
             return;
         };
+        self.soc.gives_it_up(id);
         let Some(mut a) = self.live[i].take() else { return };
         let was = a.put;
         self.as_it_stands(&mut a);
@@ -1852,7 +1852,7 @@ pub mod tests {
         let mut n = 0;
         for p in everyone(&s) {
             let d = p.droid.as_ref().expect("made");
-            let theirs = d.class().wears() && d.torso.is_some() && coated(p.role);
+            let theirs = d.class().wears() && d.torso.is_some_and(|t| t.class.wears()) && coated(p.role);
             assert!(!worn(p).posing && coat(p) == theirs, "{} the {}: {:?}", p.name(), p.role.title(), p.wear.items.iter().map(|g| g.def().id).collect::<Vec<_>>());
             assert!(!theirs || !p.role.law() || worn(p).garb == Garb::Uniform);
             assert!(!p.wear.items.iter().any(under) && (d.class().wears() || p.wear.items.is_empty()));
@@ -1914,7 +1914,7 @@ pub mod tests {
                     assert!(!flesh.contains(&e.goal), "{} means to {}", p.name(), e.goal.text());
                     *did.entry(format!("{:?}", e.goal)).or_insert(0) += 1;
                 }
-                assert!(!p.tireless() || p.coins == 0.0, "{} has {} coins of its own", p.name(), p.coins);
+                assert!(!p.tireless() || p.coins == 0.0, "{} has {} coins of its own: a {} with {:?}, by way of {:?}", p.name(), p.coins, p.role.title(), s.errands[*i as usize].as_ref().map(|e| e.goal), p.droid.as_ref().map(|d| (d.owner, d.firm, d.price, d.past.iter().rev().take(3).map(|x| x.what).collect::<Vec<_>>())));
             }
         }
         let (gone, off) = (ids.iter().filter(|i| !s.p(**i).alive()).count(), everyone(&s).filter(|p| p.droid.as_ref().is_some_and(|d| !d.on)).count());

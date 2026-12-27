@@ -5,7 +5,7 @@ extends DroidPage
 ## somewhere to go it has not come off, for whatever comes off is worth a grade less from then on.
 
 ## The pages under the pack, and their pictures.
-const TABS := [["Able", "medal"], ["Parts", "part"], ["Dress", "suit"], ["Past", "hourglass"], ["Make", "doc"]]
+const TABS := [["Able", "medal"], ["Parts", "part"], ["Bag", "knapsack"], ["Past", "hourglass"], ["Make", "doc"]]
 const GLASS := Vector2(252, 452)  # what the figure stands behind
 const BIG := 78.0  # a place on the figure
 const PX := 47.95  # and one for anything else
@@ -101,7 +101,7 @@ func paint() -> void:
 	match tab:
 		0: _can(z)
 		1: _parts(z)
-		2: _wears(z)
+		2: _carries(z)
 		3: _past(z)
 		4: _make(z)
 	_who(Rect2(x + 475.0, q.position.y, q.end.x - x - 475.0, q.size.y))
@@ -278,10 +278,24 @@ func _off(at: String, slot: int) -> void:
 ## A place in the pack or on the belt. (`box_of` would take "part" for the player's own bag.)
 func _grab(b: Variant, i: int, send: Variant, half: bool) -> void:
 	var from := _lifted()
+	if b is int and not _its_pack():
+		held = {}
+		_heard("What it has on it is for whoever has it to say.", "")
+		return
 	if from == "":
+		if b is int and not held.is_empty() and not held["box"] is int and not who["parts"].has("torso"):
+			held = {}
+			_heard("There is nothing left of it that could carry that.", "")
+			return
 		super(b, i, send, half)
 		return
 	held = {}
+	if b is int:
+		# (into its own pack, by its own hand, if it has one to do it with)
+		if _hands_on():
+			_heard(world.droid_strip(id, from, i, true), "servo")
+		_look()
+		return
 	_off(from, i)
 
 
@@ -382,9 +396,11 @@ func _into_bag() -> void:
 func _pack(r: Rect2) -> void:
 	UI.rack(self, r, "Pack", "You carry " + UI.load_of(things("me")), "¤%.2f" % game.hud.me.get("coins", 0.0))
 	var g := r.position + Vector2(7, 27)
-	grid("me", g, 9, 27, 9, PX)
+	# (with its own pack open below, Shift and a press sends a thing across)
+	var to = id if tab == 2 and _its_pack() else null
+	grid("me", g, 9, 27, 9, PX, to)
 	var b := g + Vector2(0, 3.0 * (PX + UI.GAP) + 7.0)
-	grid("me", b, 0, 9, 9, PX)
+	grid("me", b, 0, 9, 9, PX, to)
 	for i in 9:
 		UI.text(self, b + Vector2(i * (PX + UI.GAP) + 3.0, 10.5), str(i + 1), 10, Color("2aa583"), "label")
 
@@ -453,35 +469,56 @@ func _parts(r: Rect2) -> void:
 			UI.text(self, Vector2(x, c.position.y + 41), "There is none." if can else "That body has no socket for one.", 13, LACK if can else PALE)
 
 
-## What it has on. A shell is not a garment: whatever is moulded to it does not come off.
-func _wears(r: Rect2) -> void:
+## Its own pack, to be filled and emptied like one's own; and what it has on. A shell is not a garment: whatever is moulded to it does not
+## come off.
+func _carries(r: Rect2) -> void:
+	var may := _its_pack()
+	var body: bool = who["parts"].has("torso")
+	var y := r.position.y + UI.heading(self, r.position, "What it carries", r.size.x)
+	var v := things(id)
+	var some := v.any(func(s): return s != null)
+	if not may:
+		y += para(Vector2(r.position.x + 2, y - 4), "What it has on it is for whoever has it to say, and nobody has turned out its pockets for you.", r.size.x - 8.0, 15, SUB, 2) + 10.0
+	elif not body and not some:
+		y += para(Vector2(r.position.x + 2, y - 4), "There is nothing left of it that could carry anything.", r.size.x - 8.0, 15, SUB, 2) + 10.0
+	else:
+		var n := mini(v.size(), 27)
+		grid(id, Vector2(r.position.x + 1.0, y), 0, n, 9, PX, "me")
+		if _card is Array and over.begins_with("%d/" % id):
+			_card[1] = "Shift and a press, and you have it."
+		y += ceili(n / 9.0) * (PX + UI.GAP) + 8.0
+	# ---- and what it has on
+	y += UI.heading(self, Vector2(r.position.x, y), "What it has on", r.size.x)
 	if not who["wears"]:
-		nothing(r, "part_torso", "What covers it is bolted on, and nobody sews for such a body." if who["parts"].has("torso") else "There is nothing left that could be dressed.")
+		para(Vector2(r.position.x + 2, y - 4), "What covers it is bolted on, and nobody sews for such a body." if body else "There is nothing left that could be dressed.", r.size.x - 8.0, 15, SUB, 2)
 		return
-	var v: Array = who["wear"]
-	var may: bool = who["owner"] == 1 or who["follows"]
-	var y := r.position.y + UI.heading(self, r.position, "What it has on", r.size.x)
-	if v.is_empty():
-		y += para(Vector2(r.position.x + 2, y - 4), "Nothing over the shell. Half of them go about like that, and nobody thinks anything of it.", r.size.x - 8.0, 15, SUB, 2) + 8.0
-	var cols := 8
-	var px := (r.size.x - UI.GAP * cols) / cols
-	for i in v.size():
-		var s: Dictionary = v[i]
+	var on: Array = who["wear"]
+	if on.is_empty():
+		y += para(Vector2(r.position.x + 2, y - 4), "Nothing over the shell. Half of them go about like that, and nobody thinks anything of it.", r.size.x - 8.0, 15, SUB, 2) + 6.0
+	for i in on.size():
+		var s: Dictionary = on[i]
 		var k := "wear/%d" % i
-		var b := Rect2(Vector2(r.position.x + 1.0 + (i % cols) * (px + UI.GAP), y + (i / cols) * (px + UI.GAP)), Vector2(px, px))
+		var b := Rect2(Vector2(r.position.x + 1.0 + (i % 9) * (PX + UI.GAP), y + (i / 9) * (PX + UI.GAP)), Vector2(PX, PX))
 		UI.slot(self, b, false, warm(k) > 0.3)
 		UI.stack(self, b, s, world, s["off"])
 		hot(k, b, _undress.bind(s["slot"]) if may else Callable())
 		if over == k and held.is_empty():
 			_card = [s, "Press to take it off." if may else ""]
-	y += ceili(v.size() / float(cols)) * (px + UI.GAP) + 8.0
-	var z := Rect2(r.position.x, y, r.size.x, 58)
+	y += ceili(on.size() / 9.0) * (PX + UI.GAP) + 6.0
+	var z := Rect2(r.position.x, y, r.size.x, minf(r.end.y - y, 46.0))
+	if z.size.y < 30.0:
+		return
 	var garb: bool = not held.is_empty() and held["item"]["kind"] == "clothing"
 	draw_rect(z, LINE_LOW if garb else LINE_DEAD)
 	UI.frame(self, z, Color(UI.GLOW, 0.5 + 0.3 * sin(age * 6.0)) if garb else Color("05281f"), 1.0)
-	UI.icon(self, z.position + Vector2(28, 29), "shirt", 28.0, UI.GLOW if garb else UI.DIM)
-	para(z.position + Vector2(54, 5), "Drag something to wear here, and it puts it on." if may else "What it puts on is for whoever has it to say.", z.size.x - 66.0, 14, SUB, 2)
+	UI.icon(self, z.position + Vector2(24, z.size.y * 0.5), "shirt", 24.0, UI.GLOW if garb else UI.DIM)
+	UI.text(self, Vector2(z.position.x + 46, z.get_center().y + 5), "Let go of something to wear here, and it puts it on." if may else "What it puts on is for whoever has it to say.", 14, SUB, "text", 0, z.size.x - 54.0)
 	hot("wear/on", z, _dress if may else Callable())
+
+
+## Is what it has on it one's own to turn out? Whoever has the papers for it, or has it with them, has the run of its pockets.
+func _its_pack() -> bool:
+	return who["owner"] == 1 or who["follows"]
 
 
 ## Out of one's bag into theirs, and on with it.

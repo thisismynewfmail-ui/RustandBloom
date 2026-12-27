@@ -116,7 +116,7 @@ impl Build {
     /// The outline of a whole one, as wide and as long as this casting of it came out.
     pub fn shape(&self, size: f32, girth: f32) -> Shape {
         let p = self.pheno(size);
-        let mut s = Shape::new(&p, &Condition { age: 26.0, fat: (self.fat + 0.04 * girth).clamp(0.02, 1.0), muscle: self.muscle, pregnant: 0.0 });
+        let mut s = Shape::cast(&p, &Condition { age: 26.0, fat: (self.fat + 0.04 * girth).clamp(0.02, 1.0), muscle: self.muscle, pregnant: 0.0 });
         if let Some(m) = self.mould {
             s = self.cast_in(s, m, girth);
         }

@@ -61,7 +61,7 @@ impl Droid {
     /// How much of such work it gets done in an hour, against somebody with two hands and nothing the matter with them.
     pub fn gets_done(&self, role: Role) -> f32 {
         use Role::*;
-        let able = self.able();
+        let able = crate::droid::Able { deft: self.handy(), ..self.able() };
         let built = self.torso.is_some_and(|t| t.model().jobs.contains(&role));
         let hands = match able.hands { 0 if built => 0.75, 0 => 0.12, 1 => 0.62, _ => 1.0 };
         let sound = 0.35 + 0.65 * self.health();
@@ -212,7 +212,11 @@ impl Society {
     /// The name of a place, as one says it: "the library", "Tanaka's bakery".
     pub fn house_of(&self, l: Place) -> String {
         let n = self.lots.get(&l).map_or("", |f| f.name.as_str());
-        if n.is_empty() { "the place".into() } else if n.starts_with(char::is_lowercase) { format!("the {n}") } else { n.to_string() }
+        if n.is_empty() { "the place".into() } else if n.starts_with(char::is_lowercase) && !n.starts_with("the ") { format!("the {n}") } else { n.to_string() }
+    }
+    /// Is that where somebody lives? Whoever is kept at a library is kept there, and does not live there.
+    pub fn is_home(&self, id: Id, lot: Option<Place>) -> bool {
+        lot.is_some_and(|l| self.p(id).home.is_some_and(|h| (h.town, h.lot) == l) && (!self.p(id).made() || self.land.towns.get(l.0 as usize).is_some_and(|t| (l.1 as usize) < t.lots.len()) && ARCHES[self.arch(l) as usize].cat == Cat::Home))
     }
 
     // ------------------------------------------------------------- what a shift comes to
@@ -224,10 +228,15 @@ impl Society {
             t.n.resize(ROWS.len(), 0.0);
         }
         t.n[row as usize] += n;
-        if row == IDLE {
+        let r = &ROWS[row as usize];
+        let q = self.p_mut(id);
+        for (k, v) in r.good {
+            q.need.add(k, v * n);
+        }
+        if r.vacant() {
+            // (there is nothing in that to be proud of)
             return;
         }
-        let q = self.p_mut(id);
         let t = q.pheno().temper;
         let Some(d) = &q.droid else { return };
         // what the head was meant for; and whether that is a head's own body it is looking down at
@@ -268,7 +277,12 @@ impl Society {
             let n = secs / (mean + 3.0);
             for (i, w) in v {
                 let k = n * w / all;
-                if i == IDLE as usize { self.nothing(id, k * ROWS[i].takes() * self.pace / 60.0) } else { self.did(id, i as u8, k * ROWS[i].times.0.max(1) as f32) }
+                if ROWS[i].vacant() {
+                    self.nothing(id, k * ROWS[i].takes() * self.pace / 60.0);
+                }
+                if i != IDLE as usize {
+                    self.did(id, i as u8, k * ROWS[i].times.0.max(1) as f32);
+                }
             }
         }
         let k = self.p(id).droid.as_ref().map_or(0.0, |d| d.gets_done(role));
@@ -797,7 +811,8 @@ impl Stage {
         if self.soc.said.len() > 60 {
             self.soc.said.pop_front();
         }
-        let text = s.fill(v[i]);
+        // (out of its own throat, whatever has become of that)
+        let text = super::talk::tone(s.fill(v[i]), self.soc.p(a.id), &mut a.rng);
         self.speak(a, to, text, loud);
     }
 
@@ -1387,6 +1402,11 @@ pub fn tale(row: usize) -> Option<&'static str> {
         "seeing to a grave" => "graves",
         "seeing to the candles" => "candles",
         "emptying a bin" => "bins",
+        "wiping somebody's face" => "faces",
+        "having a word with somebody" => "good evenings",
+        "telling a story" => "stories",
+        "reading a page of it" => "pages",
+        "winding the clock" => "clocks",
         _ => return None,
     })
 }
@@ -1428,11 +1448,21 @@ pub enum Says {
     Another,
     /// a day of it: in its own book
     Day,
+    /// with a cloth, to somebody who cannot do it themselves
+    Face,
+    /// in passing, to somebody who is always there
+    Evening,
+    /// how a story begins
+    Story,
+    /// out of a book, to nobody
+    Page,
+    /// at a window, with nobody about
+    Glass,
 }
 impl Says {
-    pub const ALL: [Says; 22] = [
+    pub const ALL: [Says; 27] = [
         Says::Itch(1), Says::Itch(2), Says::Itch(3), Says::Back, Says::Thread(0), Says::Thread(1), Says::Thread(2), Says::Desk, Says::Broke, Says::Where, Says::Low, Says::Empty, Says::Woken, Says::Told, Says::Cannot, Says::Tray, Says::Nurse, Says::Home,
-        Says::Found, Says::Blamed, Says::Another, Says::Day,
+        Says::Found, Says::Blamed, Says::Another, Says::Day, Says::Face, Says::Evening, Says::Story, Says::Page, Says::Glass,
     ];
     fn number(self) -> i64 {
         Says::ALL.iter().position(|s| *s == self).unwrap_or(99) as i64
@@ -1616,6 +1646,46 @@ impl Says {
                 &["{You} {what}."],
                 &["{You} {what}. There will be as many tomorrow."],
                 &["{You} {what}. I used to know what was written in the things I put away."],
+            ],
+            Says::Face => [
+                &["There was something on your face, {you}. There is less of it now.", "Hold still. That was a joke. It is the only one I have."],
+                &["Close your eyes. There. Now you look like somebody.", "Who's been letting you get like this, {you}? Chin up. That's it."],
+                &["There. It is only a little dust, {you}. I shall do behind the ears as well. Nobody ever does behind the ears.", "May I? It will not take a minute. You have such a good face. It is a shame."],
+                &["Dirty. Hold still.", "I can be gentle."],
+                &["There was dirt on it. I do not mean anything by that.", "I do floors. I can do a face."],
+                &["It has a brush for this, {you}. I have told it to be careful.", "I know. It is worse when nobody does it."],
+            ],
+            Says::Evening => [
+                &["Good evening. You are still there. So am I.", "{You}. Nothing to report. And from up there?"],
+                &["Evening, {you}. Anybody nice go by?", "Still here, then. Me too. We ought to start a club."],
+                &["Good evening, {you}. I only wanted to see that you were all right.", "It is only me. I come by about now. You can set a clock by me, {you}. I am afraid that you can."],
+                &["Evening.", "All right, {you}?"],
+                &["I have been round twice since you last spoke.", "Nobody has been by here. I would have found what they dropped."],
+                &["Good evening. No, do not look at the rest of me. Good evening.", "You have a view, {you}. I have brushes."],
+            ],
+            Says::Story => [
+                &["There was a number. It was a good number. One day another number came along.", "This is a story. It has a beginning. We are in it."],
+                &["Once there was a princess with a perfectly good tower, and people would keep climbing up it.", "So there's this wolf. No, he's all right, the wolf. It's everybody else."],
+                &["Once there was a lamp that was afraid of the dark. No, listen. It gets better.", "There was a house with a hundred rooms, and in the last of them somebody had left the kettle on.", "Where had we got to? The bear had opened the door. And who do you think was standing there?"],
+                &["There was a stone. It was heavy. Somebody moved it. The end.", "Big crane. Small bird. They were friends."],
+                &["Once there was a crumb, and it got away.", "There was a road that went all the way round, and somebody small who lived on it."],
+                &["I know all of them. The one about the girl who was turned into something? That one, then.", "There was a library. That is the beginning. It is also the middle."],
+            ],
+            Says::Page => [
+                &["Page forty. It is not going well for them.", "This word is not used any more. I am using it."],
+                &["Oh, don't marry him.", "I've read this one. I still think that she'll get out."],
+                &["One page. Only to see that it is all there.", "Oh, it is the one where it rains. I like the one where it rains."],
+                &["Small letters.", "Says here that they lift a stone. Takes them a chapter."],
+                &["There is a crumb in it. Page ninety.", "There is a picture."],
+                &["I used to know how this one ended. I am not going to look.", "It turns the page with a brush. One gets used to that. One does not."],
+            ],
+            Says::Glass => [
+                &["From here one can see who is coming. Nobody is coming."],
+                &["Look at me in the glass. Look at that. And nobody to see it."],
+                &["There I am, in the glass. She looks as if she would like to be let in.", "I stand here so that whoever goes by can see that there is somebody."],
+                &["Big window.", "Outside."],
+                &["It is clean. I can hardly see it."],
+                &["That is what I look like, then. I keep forgetting."],
             ],
         };
         v[way.min(5)]

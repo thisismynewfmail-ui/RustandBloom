@@ -577,8 +577,9 @@ impl Person {
         self.ties.last_mut().expect("just pushed")
     }
     pub fn remember(&mut self, m: Memory) {
-        // one memory per deed: the surer account wins
-        if let Some(o) = self.memory.iter_mut().find(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0) {
+        // one memory per deed: the surer account wins. (An arm, and then the other arm, are two deeds, however soon the one came after the other)
+        let same = |o: &Memory| m.act != Deed::Unlimbed || o.note == m.note || o.note.is_empty() || m.note.is_empty();
+        if let Some(o) = self.memory.iter_mut().find(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0 && same(o)) {
             if m.sure > o.sure {
                 *o = m;
             }

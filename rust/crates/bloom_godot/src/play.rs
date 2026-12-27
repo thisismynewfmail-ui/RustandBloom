@@ -384,6 +384,21 @@ impl BloomWorld {
             None => VarDictionary::new(),
         }
     }
+    /// Whoever is between one's hands goes into the bag at one's own word, from some page or other. The belt turns away from their place in
+    /// the same moment: whoever's ticket lies in the place that is chosen is in one's hands, and they would be out again before the bag
+    /// was shut (`Stage::mind_the_hand`).
+    pub fn put_away(&mut self, id: Id) -> Option<Result<(), String>> {
+        let (sim, slot) = (self.sim.clone()?, self.play.slot);
+        let r = self.stage(|st| {
+            st.stow(PLAYER, id)?;
+            let to = st.mind_the_hand(slot, Some(id)).1;
+            // (the next step of the simulation reads it there)
+            st.you.slot = to;
+            sim.you.lock().slot = to;
+            Ok(to)
+        })?;
+        Some(r.map(|to| (self.play.slot, self.play.palms.id) = (to, None)))
+    }
     /// Put somebody centre stage, speaking for a while.
     pub fn stage_scene(&mut self, id: Id, talk: f32) {
         let mood = self.stage(|st| st.soc.p(id).mood).unwrap_or_default();

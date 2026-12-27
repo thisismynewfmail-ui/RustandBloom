@@ -257,6 +257,24 @@ impl Lay {
         self.fall.at = Vec3::new(pos.x - c.x, pos.y - self.stone.low(self.fall.turn), pos.z - c.z);
     }
 }
+impl Live {
+    /// What they lie on has moved, and has taken them along: a belt does that.
+    pub(super) fn taken_along(&mut self, by: Vec3) {
+        self.pos += by;
+        if let Some(l) = &mut self.lay {
+            (l.fall.at, l.told.0, l.foot) = (l.fall.at + by, l.told.0 + by, l.foot + by.y);
+            self.lie = Some(l.fall.lie());
+        }
+    }
+    /// They have been laid there just so, by somebody who will see to it that they stay: the lowest of them at that place.
+    pub(super) fn laid_down(&mut self, pos: Vec3, turn: Quat) {
+        let Some(l) = &mut self.lay else { return };
+        l.fall = Fall::new(Vec3::ZERO, turn);
+        l.stand_at(pos);
+        (l.rest, l.told, l.foot) = (true, (l.pos(), Vec3::ZERO), pos.y);
+        (self.pos, self.yaw, self.lie) = (l.told.0, l.yaw(), Some(l.fall.lie()));
+    }
+}
 
 /// The measurements of somebody as they are just now: of a head by itself, or of the head and what it is on.
 pub(super) fn measured(d: &Droid) -> crate::body::shape::Shape {
@@ -436,6 +454,11 @@ impl Stage {
         sol.gather(r, None, lo, hi);
         let mut v = std::mem::take(&mut sol.b);
         for q in self.about(c, far + 1.7, 4.5, |q| q.fill > props::AWAY) {
+            if let Some(bed) = super::scrap::bed_of(&q) {
+                // (what is thrown on a belt lies on the belt, and not on the crate it was delivered in)
+                v.extend(bed.into_iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y));
+                continue;
+            }
             let mut b = space::prop_box(&q);
             match props::top(q.kind, q.culture, q.tier) {
                 // (a lamp on a table is no part of the table)

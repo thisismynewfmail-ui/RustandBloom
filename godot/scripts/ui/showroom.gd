@@ -275,7 +275,7 @@ func _brochure(r: Rect2) -> void:
 		draw_rect(b, LINE_LOW)
 		UI.text(self, b.position + Vector2(10, 19), "And as it stands there", 13, UI.DIM)
 		_six(b.position + Vector2(b.size.x - 112.0, 8), pick["grades"], 15.0)
-		UI.text(self, b.position + Vector2(10, 43), sentence(pick["body"]), 14, UI.AMBER if String(pick["body"]).contains("no ") else SUB, "text", 0, b.size.x - 20.0)
+		UI.text(self, b.position + Vector2(10, 43), sentence(pick["body"]), 14, UI.AMBER if String(pick["body"]).contains("missing") else SUB, "text", 0, b.size.x - 20.0)
 		y = b.end.y + 8.0
 	var does: Array = pick["does"]
 	for i in does.size():

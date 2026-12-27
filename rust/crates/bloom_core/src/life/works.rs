@@ -10,7 +10,7 @@
 //! else has to do with parts, who own somebody and are short of money, or are their own and are saving up for a leg, is `owners`.
 
 use super::bay::{Ask, Held, Job};
-use super::item::Stack;
+use super::item::{Skill, Stack};
 use super::live::{Bound, Live, React};
 use super::made::strain;
 use super::mind::Goal;
@@ -205,28 +205,22 @@ impl Droid {
             number: (!mine && l.model().paint.badge == crate::droid::book::Badge::Number).then_some((l.seed % 90 + 10) as u8),
         })
     }
-    /// How likely a hand of it is to come down harder than it was meant to: 0 a watchmaker's .. 1 a cup is not safe with it. Strength
-    /// it was not drawn for is most of it; then what is worn out, and what it is not used to yet.
+    /// How likely a hand of it is to come down harder than it was meant to: 0 a watchmaker's .. 1 a cup is not safe with it. It is what the
+    /// arm was not drawn for, strength first of all; and what it is not used to yet, for one learns to hold back; and what is worn out.
     pub fn clumsy(&self, at: Seat) -> f32 {
         let Some(a) = self.about(at).filter(|a| a.limb.grade > 0) else { return 0.0 };
-        (0.22 * (a.strong - 1.2).max(0.0) + 0.45 * (1.0 - a.deft).max(0.0) + 0.30 * (1.0 - a.own) + 0.25 * (0.4 - a.limb.sound()).max(0.0)).clamp(0.0, 1.0)
+        let strong = 0.10 * (a.strong - 1.2).clamp(0.0, 4.0) * (1.0 - 0.65 * a.own);
+        let blunt = 0.45 * (1.0 - a.deft).max(0.0) * (1.0 - 0.3 * a.own);
+        (strong + blunt + 0.30 * (1.0 - a.own) + 0.25 * (0.4 - a.limb.sound()).max(0.0)).clamp(0.0, 1.0)
     }
-    /// How far this body will do for a line of work, 1 being one that was drawn for it: whether there are hands enough, and clever
-    /// or strong enough ones, and whether it gets about.
-    pub fn fit_for(&self, role: Role) -> f32 {
-        use Role::*;
-        let a = self.able();
-        let (hands, fine, strong, legs) = match role {
-            Librarian | Scribe | Clerk | Scholar | Banker | Tailor | Jeweller | Mechanic | Engineer | Printer | Scientist => (0.45, 0.45, 0.0, 0.10),
-            Nurse | Medic | Apothecary | Teacher | Barber => (0.40, 0.40, 0.05, 0.15),
-            Servant | Waiter | Keeper | Cook | Baker | Barkeep | Barista | Dealer => (0.45, 0.25, 0.05, 0.25),
-            Porter | Labourer | Miner | Mason | Builder | Smith | Woodcutter | Shipwright | Farmer | Firefighter => (0.35, 0.05, 0.45, 0.15),
-            Guard | Soldier | Captain | Gladiator => (0.30, 0.10, 0.30, 0.30),
-            Courier | Trader | Explorer | Dancer => (0.10, 0.10, 0.05, 0.75),
-            _ => (0.35, 0.20, 0.15, 0.30),
-        };
-        let of = |v: f32| v.clamp(0.0, 1.3);
-        hands * (a.hands as f32 / 2.0) + fine * of(a.deft) + strong * of(a.lift) + legs * of(a.speed)
+    /// What its two hands are worth between them for whatever wants doing neatly, 1 being an ordinary pair. (`Able::deft` is the better of
+    /// them by itself. But most things take the one to hold and the other to do it; and what has come to grief has to be swept up.)
+    pub fn handy(&self) -> f32 {
+        let of = |s: Seat| self.limb(s).filter(|l| l.grade > 0).map(|l| l.model().can.deft * (0.3 + 0.7 * l.sound()) * (1.0 - 0.45 * self.clumsy(s)));
+        match (of(Seat::ArmL), of(Seat::ArmR)) {
+            (Some(a), Some(b)) => 0.6 * a.max(b) + 0.4 * a.min(b),
+            (a, b) => 0.62 * a.or(b).unwrap_or(0.0),
+        }
     }
 }
 
@@ -378,6 +372,18 @@ impl Society {
         if bound > 0.36 { Ok(Leave::Papers) } else { Err(format!("{} would rather {it} were asked first, and by somebody {it} knew.", p.given)) }
     }
 
+    /// How long it takes to have a part off somebody, or to put one on, seconds: whoever has done it often is half as long about it, a body takes
+    /// longer than an arm, what has rusted in comes hard, and nobody holds still for it who has not said yes.
+    pub fn takes(&self, by: Id, id: Id, at: Seat, how: Leave) -> f32 {
+        let q = self.p(by);
+        let knows = q.skill(Skill::Metal).max(q.skill(Skill::Craft) * 0.9);
+        let d = self.p(id).droid.as_deref();
+        let rust = d.and_then(|d| d.limb(at)).map_or(0.0, |l| l.soil(Soil::Rust));
+        let first = if at == Seat::Torso { 9.0 } else if at.leg() { 6.5 } else { 5.0 };
+        let still = match how { Leave::Own => 1.5, Leave::Force => 1.35, Leave::Papers => 1.0, Leave::Trust | Leave::Dark => 0.85 };
+        first * (1.25 - 0.7 * knows) * (1.0 + 0.6 * rust) * still
+    }
+
     /// Something has been done to somebody's body. What they make of it is in what they feel, whom they trust, what they
     /// remember, and how much of themselves they take themselves for. `own` is how much of its own the part was that is gone, or
     /// how much it is of the one that has come; `empty`, that there was nothing there before.
@@ -390,6 +396,7 @@ impl Society {
         let me = id;
         let size = if at == Seat::Torso { 1.0 } else if at.leg() { 0.72 } else { 0.62 };
         let used = strain(role, at).min(1.3);
+        let words = self.what_it_writes(id, by, how, what, at, l, empty);
         let p = &mut self.people[i];
         let Some(d) = p.droid.as_deref_mut() else { return };
         if how == Leave::Dark || !d.on {
@@ -474,9 +481,33 @@ impl Society {
         if let Some((act, feel)) = told {
             p.remember(Memory { when: now, act, by, to: id, place: town, feel, sure: 1.0, from: 0, note: l.plain() });
         }
+        if let Some((text, weight)) = words {
+            p.note(now, text, weight, if by > PLAYER && by != id { vec![by] } else { vec![] });
+        }
         if self.live.contains(&id) {
             self.works.stirred.push((id, h));
         }
+    }
+    /// What it would write down about it in the evening, if it is worth the ink: which part, whose it was, and whose hands those were.
+    #[allow(clippy::too_many_arguments)]
+    fn what_it_writes(&self, id: Id, by: Id, how: Leave, what: Change, at: Seat, l: &Limb, empty: bool) -> Option<(String, f32)> {
+        let (mine, part) = (l.first == id, if at == Seat::Torso { "body" } else { at.name() });
+        let hand = if by != 0 && by != id { self.p(by).name() } else { "Somebody".to_string() };
+        // (whoever had it before, if that can be told from the number on it)
+        let of = Some(l.first).filter(|f| *f != 0 && !mine).and_then(|f| self.people.get(f as usize)).map_or(String::new(), |q| format!(" It was {}'s before.", q.given));
+        let kind = l.model().name;
+        Some(match (what, how) {
+            (Change::Lost, Leave::Own) => (format!("I took the {part} off myself. It takes one hand, and one has to look."), 0.45),
+            (Change::Lost, _) if !mine => (format!("{hand} has the {part} that I had on. It was a {kind}. I had only just stopped looking at it."), 0.4),
+            (Change::Lost, Leave::Trust) => (format!("{hand} took my {part} off. I said yes. It is still a strange thing to say."), 0.55),
+            (Change::Lost, Leave::Force) => (format!("{hand} took my {part}. I was there for all of it."), 0.9),
+            (Change::Lost, _) => (format!("{hand} had my {part} taken off. Nobody asked me. There is a draught where it was."), 0.8),
+            (Change::Fitted, _) if mine => (format!("I have my own {part} back. It knew where to go."), 0.85),
+            (Change::Fitted, Leave::Own) => (format!("I have a {part} again. It is a {kind}.{of} I paid for it, and I put it on, and I walked up and down.", kind = l.label()), 0.8),
+            (Change::Fitted, _) if empty => (format!("There is a {part} on me again. It is a {kind}.{of}"), 0.65),
+            (Change::Fitted, _) => (format!("They have put another {part} on me. It is a {kind}.{of} It does as I say, and then a little more."), 0.6),
+            _ => return None,
+        })
     }
 
     /// Whoever was off when something was done to them, and is not any more, finds out. They do not know whose hand it was,
@@ -1046,6 +1077,25 @@ mod tests {
         st.fit_part(PLAYER, id, Seat::ArmL, slot).expect("a gift");
     }
 
+    /// A thief with a spanner is longer about a leg than about an arm, and somebody who has done nothing else for years is out of the street
+    /// again before either has begun. Whoever fights it is no help.
+    #[test]
+    fn it_takes_as_long_as_it_takes() {
+        let mut s = world(5);
+        let id = one(&mut s, Class::Basic);
+        let v: Vec<Id> = (20..9000).filter(|i| { let q = s.p(*i); q.alive() && !q.made() && q.adult(&s.clock) }).take(2).collect();
+        (s.p_mut(v[0]).skills[Skill::Metal as usize], s.p_mut(v[0]).skills[Skill::Craft as usize]) = (0.05, 0.05);
+        s.p_mut(v[1]).skills[Skill::Metal as usize] = 0.95;
+        let secs = |s: &Society, by: usize, at: Seat, how: Leave| s.takes(v[by], id, at, how);
+        assert!(secs(&s, 1, Seat::ArmL, Leave::Dark) < 0.6 * secs(&s, 0, Seat::ArmL, Leave::Dark));
+        assert!(secs(&s, 0, Seat::ArmL, Leave::Dark) < secs(&s, 0, Seat::LegL, Leave::Dark) && secs(&s, 0, Seat::LegL, Leave::Dark) < secs(&s, 0, Seat::Torso, Leave::Dark));
+        assert!(secs(&s, 0, Seat::ArmL, Leave::Force) > secs(&s, 0, Seat::ArmL, Leave::Papers));
+        let clean = secs(&s, 0, Seat::ArmL, Leave::Dark);
+        s.p_mut(id).droid.as_mut().and_then(|d| d.limb_mut(Seat::ArmL)).expect("an arm").get_on(Soil::Rust, 1.0);
+        assert!(secs(&s, 0, Seat::ArmL, Leave::Dark) > 1.3 * clean);
+        assert!(v.iter().all(|by| Seat::ALL.iter().all(|at| (1.0..20.0).contains(&s.takes(*by, id, *at, Leave::Force)))));
+    }
+
     /// One hand holds, and one turns. Whoever does it to themselves needs only one, and it cannot be the one it is about.
     #[test]
     fn it_takes_hands() {
@@ -1198,8 +1248,8 @@ mod tests {
         assert!(l.mine && l.own == 1.0 && !r.mine && r.own < 0.3 && r.strong > 1.5 * l.strong && r.deft < l.deft);
         assert!((10..100).contains(&r.number.expect("a number")) && l.number.is_none());
         assert!(d.clumsy(Seat::ArmR) > d.clumsy(Seat::ArmL) + 0.2);
-        for (role, better) in [(Role::Servant, false), (Role::Nurse, false), (Role::Porter, true), (Role::Labourer, true)] {
-            assert_eq!(d.fit_for(role) > was.fit_for(role), better, "{}: {} and then {}", role.title(), was.fit_for(role), d.fit_for(role));
+        for (role, better) in [(Role::Servant, false), (Role::Nurse, false), (Role::Tailor, false), (Role::Porter, true), (Role::Labourer, true)] {
+            assert_eq!(d.gets_done(role) > was.gets_done(role), better, "{}: {} and then {}", role.title(), was.gets_done(role), d.gets_done(role));
         }
         let q = s.p(id).nature().temper.clone();
         let (new, all) = (Bent::of(&d, &q), Bent::of(&was, &q));
@@ -1271,7 +1321,7 @@ mod tests {
     fn every_number_in_the_order_book_changes_places() {
         let mut w = Works { stocked: true, ..Works::default() };
         let l = Limb { first: 40, ..Limb::new(Class::Basic, 0, Seat::ArmL, 3) };
-        w.jobs.push(Job { id: 1, lot: (0, 0), who: 40, what: Held::On(40, Seat::ArmL), ask: Ask::Fit(Lump::from(l)), coins: 1.0, hours: 1.0, left: 1.0, taken: 0.0, hands: 40, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: 0, wake: false });
+        w.jobs.push(Job { id: 1, lot: (0, 0), who: 40, what: Held::On(40, Seat::ArmL), ask: Ask::Fit(Lump::from(l)), coins: 1.0, hours: 1.0, left: 1.0, taken: 0.0, hands: 40, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: 0, wake: false, way: 0.0 });
         w.jobs.push(Job { what: Held::New(40, vec![(Seat::ArmL, l)]), ask: Ask::Make, ..w.jobs[0].clone() });
         w.wants.insert(40, super::super::owners::Want { aim: super::super::owners::Aim::Mend, whom: 40, seat: None, much: 1.0, coins: 0.0, since: 0.0, tried: 0 });
         w.belt.push(((0, 0), super::super::scrap::Load::Head(40)));

@@ -25,7 +25,7 @@ use super::person::{Id, *};
 use super::say::{art, count, whom};
 use super::society::Society;
 use super::stage::*;
-use super::talk::{self, cap, Say, Topic};
+use super::talk::{cap, Say, Topic};
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::civ::own::machina;
@@ -108,6 +108,8 @@ cogs! {
     Cowed, Defied,
     /// given a reason
     Sway,
+    // ---- over a counter: what there is; hold still; a bed; and something that is for it
+    Serve, Tend, Lodge, Gift,
     // ---- to one another, when nobody is by who was born
     Aside, Kindred,
     // ---- what people say: to a thing, and to somebody
@@ -229,6 +231,8 @@ pub struct Gist {
     pub nods: u16,
     pub today: u16,
     pub day: i64,
+    /// and how long it was where it was before this, minutes
+    pub spent: f64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub vows: Vec<Vow>,
     /// how many have been kept, how many have not, and which was the last of either
@@ -599,6 +603,10 @@ impl<'a> Case<'a> {
         let since = Some(put_there(self.me).0).filter(|t| *t > 0.0).or_else(|| self.d.past.iter().rev().find(|p| p.what == Change::Lost && p.seat == Some(Seat::Torso)).map(|p| p.when));
         since.map_or(0.0, |t| ((self.now - t) / DAY).max(0.0))
     }
+    /// How many days it was where it was before.
+    pub fn days_spent(&self) -> f64 {
+        self.gist().map_or(0.0, |g| g.spent / DAY)
+    }
     pub fn put_by_you(&self) -> bool {
         self.b != 0 && put_there(self.me).1 == self.b
     }
@@ -721,8 +729,8 @@ impl<'a> Case<'a> {
     /// Is that a thing this one can say? Nobody without a hand says what their hands do; and the line as it is said.
     fn so(&self, l: &'static str) -> Option<&'static str> {
         let mut t = l;
-        while let Some(c) = t.chars().next().filter(|c| matches!(c, '^' | '~' | '#')) {
-            let ok = match c { '^' => self.hands() > 0, '~' => self.goes(), _ => !self.bodiless() };
+        while let Some(c) = t.chars().next().filter(|c| matches!(c, '^' | '~' | '#' | '%')) {
+            let ok = match c { '^' => self.hands() > 0, '~' => self.goes(), '%' => makes::gathers(self.d.model().id), _ => !self.bodiless() };
             if !ok {
                 return None;
             }
@@ -732,6 +740,15 @@ impl<'a> Case<'a> {
         if self.b == 0 && t.contains("{you}") { None } else { Some(t) }
     }
 
+    /// What it did before it was put where it is. That is written down nowhere; but of the things that it was drawn for there is one
+    /// that it can still do better than the rest.
+    pub fn trade_before(&self) -> Option<Role> {
+        if !self.fixed() && !self.portable() {
+            return None;
+        }
+        let can = |r: &Role| self.me.skill(r.skill());
+        self.d.model().jobs.iter().copied().filter(|r| *r != self.me.role).max_by(|a, b| can(a).total_cmp(&can(b)))
+    }
     /// What there is still to do, wherever it ought to be: the more of it, the longer it has been away.
     fn waiting(&self) -> String {
         use Role::*;
@@ -829,7 +846,9 @@ impl<'a> Case<'a> {
             "find" => cogs::FINDS[r.below(cogs::FINDS.len())].into(),
             "dream" => self.dream(),
             "day" => match s.clock.hour() { h if (4.0..12.0).contains(&h) => "morning", h if (12.0..18.0).contains(&h) => "afternoon", _ => "evening" }.into(),
-            "sky" => talk::sky(s, r).into(),
+            "sky" => { let v = cogs::sky(s); v[r.below(v.len())].into() }
+            "today" => crate::time::DAYS[s.clock.weekday()].into(),
+            "spent" => span(&s.clock, self.gist().map_or(0.0, |g| g.spent)),
             "vow" | "vowed" | "do" => { let [a, b, c] = self.vow(of).map_or(Vowed::Mend, |v| v.what).words(); match k { "vow" => a, "vowed" => b, _ => c } }
             _ => String::new(),
         }
@@ -888,6 +907,8 @@ pub struct View<'a> {
     pub uneasy: f32,
     /// it is theirs
     pub mine: bool,
+    /// where it is; or on its feet, and so for all of them
+    pub perch: Perch,
     /// only a head, or put into something
     pub head: bool,
     pub lack: bool,
@@ -911,7 +932,7 @@ impl<'a> View<'a> {
         let has = |f: fn(u16) -> bool| t.is_some_and(|t| t.lots.iter().enumerate().any(|(i, l)| f(l.order.arch) && s.land.stands((me.town, i as u16))));
         let seat = seat.or_else(|| Some(notable(d?, it?))).unwrap_or(Seat::ArmL);
         View {
-            s, me, you, b, warm, uneasy, it: it.map(|i| s.p(i)), mine: d.is_some_and(|d| d.owner == a), head: d.is_some_and(|d| d.torso.is_none() || d.berth.fixed()), lack: d.is_some_and(|d| d.torso.is_some() && d.lacks().next().is_some()),
+            s, me, you, b, warm, uneasy, perch: it.map_or(Perch::About, |i| perch(s.p(i))), it: it.map(|i| s.p(i)), mine: d.is_some_and(|d| d.owner == a), head: d.is_some_and(|d| d.torso.is_none() || d.berth.fixed()), lack: d.is_some_and(|d| d.torso.is_some() && d.lacks().next().is_some()),
             odd: d.is_some_and(|d| d.limb(seat).is_some_and(|l| Some(l.first) != it)), yard: matches!(k, Cog::Of) && has(machina::unmakes), works: matches!(k, Cog::Of) && has(machina::makes),
             kids: me.children.iter().any(|c| s.p(*c).alive() && s.p(*c).age(&s.clock) < 13.0), seat,
         }
@@ -974,7 +995,12 @@ pub fn said(s: &Society, a: Id, b: Id, k: Cog, seat: Option<Seat>, r: &mut Rng) 
     }
 }
 /// The same for a case that has been looked into already.
-pub(super) fn said_by(m: &Case, k: Cog, r: &mut Rng) -> String {
+fn said_by(m: &Case, k: Cog, r: &mut Rng) -> String {
+    said_but(m, k, &mut vec![], r)
+}
+/// The same, and nothing that it has said already since they began to talk, as long as there is anything else. (What has been said is
+/// kept as it stands in the table: a voice that sticks does not say the same thing twice in the same way.)
+pub(super) fn said_but(m: &Case, k: Cog, heard: &mut Vec<u32>, r: &mut Rng) -> String {
     let k = apt(m, k);
     let mut p = cogs::lines(k, m);
     // what only this model would say, as readily as the rest of its class together
@@ -990,7 +1016,12 @@ pub(super) fn said_by(m: &Case, k: Cog, r: &mut Rng) -> String {
         // it has said its piece for this hour
         p = Pool { v: cogs::GRUNTS.iter().map(|l| (1.0, *l)).collect() };
     }
-    let l = pick(&p, |l| m.so(l), r).unwrap_or_else(|| *r.pick(cogs::LAST[m.class as usize]));
+    let key = |l: &str| l.bytes().fold(0x811C_9DC5u32, |h, c| (h ^ c as u32).wrapping_mul(0x0100_0193));
+    let l = pick(&p, |l| m.so(l).filter(|l| !heard.contains(&key(l))), r).or_else(|| pick(&p, |l| m.so(l), r)).unwrap_or_else(|| *r.pick(cogs::LAST[m.class as usize]));
+    // ("yes" may be said as often as anybody likes)
+    if l.len() > 14 {
+        heard.push(key(l));
+    }
     voice(m.fill(l, k, r), m.me, r)
 }
 fn pick(p: &Pool, ok: impl Fn(&'static str) -> Option<&'static str>, r: &mut Rng) -> Option<&'static str> {
@@ -1022,6 +1053,8 @@ fn apt(m: &Case, k: Cog) -> Cog {
         Cog::Low => m.d.charge < 0.4 || m.plugged(),
         Cog::Worn => m.grade() <= 3 || m.worst() < 0.6,
         Cog::Town | Cog::House if m.talk == Talk::Nobody => false,
+        // (there is no weather in a bag)
+        Cog::Weather => !matches!(m.perch, Perch::Bag(_)),
         Cog::Kindred => m.talk == Talk::Made,
         _ => true,
     };
@@ -1032,6 +1065,7 @@ fn apt(m: &Case, k: Cog) -> Cog {
         Cog::Missing | Cog::Strange | Cog::Worn if !whole => if m.lacking() { Cog::Missing } else { Cog::Strange },
         Cog::Lifted | Cog::Aired | Cog::InHand | Cog::InBag | Cog::Placed | Cog::PutIn | Cog::Dropped if m.portable() || m.fixed() => match m.perch { Perch::Hand(_) => Cog::InHand, Perch::Bag(_) => Cog::InBag, Perch::About | Perch::Rig => Cog::Small, _ => Cog::Placed },
         Cog::Kindred => Cog::Hello,
+        Cog::Weather => Cog::InBag,
         Cog::Back => Cog::Work,
         Cog::Torn | Cog::Ticket | Cog::Owed | Cog::Astride | Cog::Low | Cog::Down | Cog::Missing | Cog::Strange | Cog::Worn => Cog::Small,
         Cog::Vowed | Cog::Kept | Cog::Mended | Cog::Fitted => Cog::Thanks,
@@ -1049,6 +1083,7 @@ fn own_way(t: &Topic) -> Option<(Cog, Option<Seat>)> {
         Topic::Agree => Cog::Yes, Topic::Refuse | Topic::NoCoat | Topic::Flirt => Cog::No, Topic::Sorry => Cog::Sorry, Topic::Laugh => Cog::Laugh, Topic::Joke => Cog::Joke, Topic::Compliment => Cog::Praise, Topic::Comfort | Topic::Safe => Cog::Comfort,
         Topic::Insult => Cog::Insult, Topic::Town => Cog::Town, Topic::Family => Cog::House, Topic::Fear => Cog::Fear, Topic::Pain => Cog::Pain, Topic::Yield => Cog::Yield, Topic::Threat => Cog::Threat, Topic::Beg | Topic::LendMe => Cog::Beg, Topic::Pray => Cog::Pray,
         Topic::Lonely | Topic::Whoses => Cog::Lonely, Topic::Mutter | Topic::Leave | Topic::Nobody => Cog::Mutter, Topic::Touched(_, true) => Cog::Touched, Topic::Touched(_, false) => Cog::Shrunk, Topic::Held(_) | Topic::Shut => Cog::Held, Topic::Plea | Topic::Beseech => Cog::Plead,
+        Topic::Sell => Cog::Serve,
         Topic::Collared(_) => Cog::Collared, Topic::Loosed(_) => Cog::Shrunk, Topic::Adrift => Cog::Adrift, Topic::Need | Topic::Hunger => Cog::Low, Topic::InLine => Cog::Small, Topic::Freed => Cog::Laugh,
         Topic::Burst(f, _) => match *f { "fear" => Cog::Fear, "pain" => Cog::Pain, _ => Cog::Mood },
         Topic::Arms(k, x) => match k {
@@ -1201,6 +1236,29 @@ pub fn touched(p: &Person, hug: bool, well: bool) -> String {
         (false, true) => format!("You put a hand on {n}'s shoulder. {up} leaves it there."),
         (false, false) => format!("You touch {n}. {up} moves out from under it."),
     }
+}
+
+/// The same matter as one of the cues for whoever is carried about (`plaint`), for as far as it has anything to say of its own there:
+/// about whose hands those are, and where it was until now. It comes to mind as often as what any of them would say.
+pub(super) fn cue(s: &Society, id: Id, to: Id, c: super::plaint::Cue, r: &mut Rng) -> Option<String> {
+    use super::plaint::Cue::*;
+    let alone = s.p(id).gist().is_none_or(|g| g.about == 0);
+    let k = match c {
+        Lifted => Cog::Lifted,
+        TakenOut => Cog::Lifted,
+        OutOfBag => Cog::Aired,
+        SetDown | Dropped => Cog::Dropped,
+        Kicked | Thrown => Cog::Rolled,
+        PutIn => Cog::PutIn,
+        Alone => Cog::Lonely,
+        Mutter => Cog::Mutter,
+        Beg => Cog::Down,
+        Greets => if r.chance(0.5) { Cog::Hello } else { Cog::Placed },
+        Mate => if alone && r.chance(0.6) { Cog::Aside } else { Cog::Kindred },
+        _ => return None,
+    };
+    // (a labour robot that has said its piece for this hour says it all the same if it is dropped)
+    r.chance(0.5).then(|| said(s, id, to, k, None, r))
 }
 
 /// How loudly it is said, 0 .. 1.
@@ -1765,6 +1823,7 @@ impl Stage {
             (g.since, g.by) = (long, 0);
         }
         if was != berth {
+            g.spent = if g.since > 0.0 { (now - g.since).max(0.0) } else { 0.0 };
             (g.since, g.by, g.passed, g.nods, g.today, g.was) = (now, put, 0, 0, 0, wk);
         }
         if g.day != day {
@@ -2084,12 +2143,18 @@ pub mod tests {
         (g.berth, g.kind, g.since, g.by) = (b, kind, now - 9.0 * DAY, 30);
     }
     fn check(l: &str, what: &str) {
-        assert!(!l.contains(['{', '}', '^', '~', '#']), "{what}: {l}");
+        assert!(!l.contains(['{', '}', '^', '~', '#', '%']), "{what}: {l}");
         assert!(!l.contains("  ") && l.chars().count() > 1 && l.chars().count() < 330, "{what}: {l}");
         assert!(l.ends_with(['.', '?', '!', '\'', ']']), "{what}: {l}");
-        assert!(!l.contains(" ,") && !l.contains("..!") && !l.contains("a a ") && !l.contains("the the place"), "{what}: {l}");
+        assert!(!l.contains(" ,") && !l.contains("..!"), "{what}: {l}");
         let low = l.to_lowercase();
         assert!(!FLESH.iter().any(|f| low.contains(f)), "{what}, and it was never born: {l}");
+    }
+    /// The same word twice running: "the the place". That is how a worn voice sounds, and out of a sound one it is a gap that has been
+    /// filled in by somebody who did not look at what stood on either side of it.
+    fn twice(l: &str) -> bool {
+        let v: Vec<String> = l.split(' ').map(|w| w.to_lowercase()).collect();
+        v.windows(2).any(|w| w[0] == w[1] && w[0].chars().all(|c| c.is_alphabetic())) || l.contains(" a an ") || l.contains(" the a ")
     }
 
     /// Everything there is to be said can be said, by every sort of them, however far gone, wherever they have been put, with
@@ -2163,6 +2228,7 @@ pub mod tests {
                             let l = said(&s, id, who, *k, seat, &mut r);
                             let what = format!("{k:?} by a {} ({}), grade {grade}, {:?}", class.name(), s.p(id).droid.as_ref().expect("made").model().name, perch(s.p(id)));
                             check(&l, &what);
+                            assert!(failing(s.p(id)) > 0.03 || !twice(&l), "{what}: {l}");
                             let low = l.to_lowercase();
                             assert!(*k == Cog::Machines || !low.contains("machine") || low.contains("service machine"), "{what}: {l}");
                             n += 1;
@@ -2362,6 +2428,8 @@ pub mod tests {
         st.put_here(id, Vec3::new(5.0, 64.0, 5.0));
         st.you = You { pos: Vec3::new(6.0, 64.0, 5.0), eye: Vec3::new(6.0, 65.6, 5.0), here: true, ..Default::default() };
         let look = |st: &mut Stage| {
+            // (nothing is done to anybody at the very moment at which something else is)
+            st.soc.clock.t += 0.2;
             st.glance_for_test();
             let i = st.at[&id];
             let mut a = st.live[i].take().expect("there");
@@ -2414,6 +2482,8 @@ pub mod tests {
         st.lift(PLAYER, id).expect("up");
         st.stow(PLAYER, id).expect("in");
         assert!(st.get(id).is_none());
+        // (whatever it said on being picked up was said in the open)
+        st.events.clear();
         let mut heard = vec![];
         for _ in 0..200 {
             st.soc.clock.t += 7.0;
@@ -2427,6 +2497,22 @@ pub mod tests {
         }
         eprintln!("{heard:#?}");
         assert!(heard.len() > 3 && st.soc.p(id).words.len() >= heard.len().min(200));
+        // into the light again: it says so, whichever of the two has the word for it
+        let was = st.soc.p(id).words.len();
+        st.lift(PLAYER, id).expect("out");
+        st.glance_for_test();
+        let i = st.at[&id];
+        let mut a = st.live[i].take().expect("in one's hands");
+        if let Some(l) = a.say.take() {
+            eprintln!("out of the bag: {}", l.text);
+        } else {
+            st.notion(&mut a);
+            eprintln!("out of the bag: {}", a.say.as_ref().expect("one or the other").text);
+        }
+        st.live[i] = Some(a);
+        assert!(st.soc.p(id).words.len() > was);
+        st.stow(PLAYER, id).expect("and in again");
+        st.events.clear();
         // told to be quiet, it is
         st.soc.p_mut(id).gist_mut().hush = st.soc.clock.t + 1e6;
         for _ in 0..100 {

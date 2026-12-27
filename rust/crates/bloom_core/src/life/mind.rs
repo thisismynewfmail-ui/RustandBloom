@@ -300,6 +300,8 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let poor = if cell.is_some() { 0.0 } else { (1.0 - p.coins / 14.0).clamp(0.0, 1.0) };
     // and what it is there for pulls at whoever has a governor, the more the longer they have been away from it
     let bound = cell.map_or(0.0, |d| d.pull(q.consc, q.agree));
+    // (and it holds whoever has a place to be: one does not get up from the desk because one is lonely)
+    let tether = cell.filter(|_| p.post.is_some()).map_or(0.0, |d| d.tether(q.consc, q.agree));
     // what it does to them to go about in a body that is not all theirs, or not all there
     let bent = cell.map_or(Default::default(), |d| super::works::Bent::of(d, q));
     let ill = p.body.plight();
@@ -386,7 +388,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Hide => ((1.0 - n.safety) * 0.9 + m.alarm * (1.2 - if p.role.armed() { 1.0 } else if p.goes_armed() { 0.4 } else { 0.0 }) + 0.2 * q.neuro, "it is not safe out there"),
         };
         let habit = p.habit.get(g as usize).copied().unwrap_or(0.0);
-        out.push((g, u + bent.on(g) + t.y[g as usize] * 0.30 + habit * 0.35, why));
+        out.push((g, u + bent.on(g) + t.y[g as usize] * 0.30 + habit * 0.35 - if super::duty::leaves_for(g) { tether } else { 0.0 }, why));
     }
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out

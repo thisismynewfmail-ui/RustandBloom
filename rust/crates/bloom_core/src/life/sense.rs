@@ -942,7 +942,7 @@ impl Stage {
                     if a.sub > 5.0 {
                         a.sub = 0.0;
                         let k = self.soc.p(a.id).skill(Skill::Medicine) + if matches!(self.soc.p(a.id).role, Role::Medic | Role::Nurse) { 0.2 } else { 0.0 };
-                        self.soc.mend(who, a.id, k);
+                        if self.soc.p(who).made() { self.kneels_by(who, a.id) } else { self.soc.mend(who, a.id, k) }
                         a.stance = Stance::Stand;
                         a.act = Act::None;
                         a.tgt = None;
@@ -1306,7 +1306,7 @@ impl Stage {
     }
 
     /// Now and then, someone with time on their hands speaks to whoever is standing near.
-    fn strike_up(&mut self, a: &mut Live, chance: f32) {
+    pub(super) fn strike_up(&mut self, a: &mut Live, chance: f32) {
         // whoever has had enough of people does not go looking for another
         let q = self.soc.p(a.id);
         if a.chat.is_some() || !a.rng.chance(chance * (1.5 - 1.6 * q.crowded).max(0.0) * (1.3 - q.need.company)) || q.need.company > 0.92 {

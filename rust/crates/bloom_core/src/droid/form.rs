@@ -241,28 +241,29 @@ pub struct Loose {
     /// the box it fills, metres, standing or hanging as it does on a body; the middle of it is at nought
     pub lo: Vec3,
     pub hi: Vec3,
+    /// and where that middle is on the body it was cut to
+    pub mid: Vec3,
 }
 
-pub fn loose(l: &Lump) -> Loose {
-    let f = Figure::lump(l);
-    let m = make(&f, None, l.limb.seed as u64);
+/// How whatever there is of it hangs, when what held it straight is not holding it any more. `shut`: how far something in it is
+/// closing its hand, or drawing up its foot, 0..1.
+fn hung(l: &Lump, f: &Figure, shut: f32) -> Pose {
     let mut pose = Pose::default();
     let mut r = Rng::new(l.limb.seed as u64 ^ 0x1005E);
-    // whatever held it straight is not holding it now
     let hang = |pose: &mut Pose, s: Seat, r: &mut Rng, k: f32| {
         let q = s.side();
         if s.arm() {
             let [_, ua, fa, ha, fi, th] = B::arm(q);
             pose.rot[ua.i()] = Quat::from_rotation_z(q * 0.14 * k) * Quat::from_rotation_x(0.10 * k);
-            pose.rot[fa.i()] = Quat::from_rotation_x((0.35 + 0.5 * r.f32()) * k);
-            pose.rot[ha.i()] = Quat::from_rotation_x((r.f32() - 0.3) * 0.7 * k) * Quat::from_rotation_z(-q * 0.2 * k);
-            pose.rot[fi.i()] = Quat::from_rotation_z(-q * (0.5 + 0.7 * r.f32()));
-            pose.rot[th.i()] = Quat::from_rotation_z(-q * 0.3);
+            pose.rot[fa.i()] = Quat::from_rotation_x((0.35 + 0.5 * r.f32()) * k + 0.10 * shut);
+            pose.rot[ha.i()] = Quat::from_rotation_x((r.f32() - 0.3) * 0.7 * k + 0.32 * shut) * Quat::from_rotation_z(-q * 0.2 * k);
+            pose.rot[fi.i()] = Quat::from_rotation_z(-q * (0.5 + 0.7 * r.f32() + 0.95 * shut));
+            pose.rot[th.i()] = Quat::from_rotation_z(-q * (0.3 + 0.75 * shut));
         } else {
             let [t, s2, ft, _] = B::leg(q);
             pose.rot[t.i()] = Quat::from_rotation_z(q * 0.08 * k) * Quat::from_rotation_x((0.05 + 0.25 * r.f32()) * k);
-            pose.rot[s2.i()] = Quat::from_rotation_x(-(0.15 + 0.55 * r.f32()) * k);
-            pose.rot[ft.i()] = Quat::from_rotation_x(-0.45 * r.f32() * k);
+            pose.rot[s2.i()] = Quat::from_rotation_x(-(0.15 + 0.55 * r.f32()) * k - 0.16 * shut);
+            pose.rot[ft.i()] = Quat::from_rotation_x(-0.45 * r.f32() * k + 0.55 * shut);
         }
     };
     for s in Seat::LIMBS {
@@ -270,6 +271,35 @@ pub fn loose(l: &Lump) -> Loose {
             hang(&mut pose, s, &mut r, if l.limb.seat == Seat::Torso { 0.8 } else { 1.0 });
         }
     }
+    pose
+}
+
+/// Something in it has not heard yet. Where every corner of `q.body` is when it has closed its hand, or drawn up its foot, as far as it
+/// goes, and which way the skin looks there: for a while it goes to and fro between the two (`life::spark`, `Stage::quick`).
+pub fn clenched(l: &Lump, q: &Loose) -> Vec<(Vec3, Vec3)> {
+    let f = Figure::lump(l);
+    let rest = Rest::new(&f.shape());
+    let [a, b] = [0.0, 1.0].map(|shut| Frames::solve(&rest, &hung(l, &f, shut)));
+    let goes: Vec<glam::Affine3A> = (0..NB).map(|i| b.skin(&rest, i) * a.skin(&rest, i).inverse()).collect();
+    let s = &q.body;
+    (0..s.pos.len()).map(|i| {
+        let (at, n) = ((Vec3::from(s.pos[i]) + q.mid) * PX, Vec3::from(s.nrm[i]));
+        let (mut to, mut looks) = (Vec3::ZERO, Vec3::ZERO);
+        for k in 0..4 {
+            let (g, w) = (&goes[s.bone[i][k] as usize], s.wgt[i][k]);
+            if w > 0.0 {
+                to += g.transform_point3(at) * w;
+                looks += g.transform_vector3(n) * w;
+            }
+        }
+        (to / PX - q.mid, looks.normalize_or(n))
+    }).collect()
+}
+
+pub fn loose(l: &Lump) -> Loose {
+    let f = Figure::lump(l);
+    let m = make(&f, None, l.limb.seed as u64);
+    let pose = hung(l, &f, 0.0);
     let fr = Frames::solve(&m.rest, &pose);
     let skin: Vec<glam::Affine3A> = (0..NB).map(|i| fr.skin(&m.rest, i)).collect();
     let bake = |b: &Builder, tex: f32| {
@@ -294,7 +324,7 @@ pub fn loose(l: &Lump) -> Loose {
     }
     let look = face_of(&f, l.limb.seed as u64);
     let mien = if f.head.is_some() { crate::body::face::paint(&look, &Default::default()) } else { Canvas::filled(1, 1, Rgb::BLACK) };
-    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid }
+    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid }
 }
 
 #[cfg(test)]
@@ -306,6 +336,30 @@ mod tests {
     fn look(f: &Figure, o: Outfit) -> PersonLook {
         let p = f.head.unwrap().model().build.person(0.0);
         PersonLook { pheno: p, cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None }
+    }
+
+    /// An arm that lies there and does not know it yet closes its hand; what is nearest to the shoulder stays where it is. A leg draws up
+    /// its foot. And whoever only looks at one sees it as it always lay.
+    #[test]
+    fn a_hand_that_closes_by_itself() {
+        for c in Class::ALL {
+            for s in [Seat::ArmL, Seat::ArmR, Seat::LegL, Seat::LegR] {
+                for i in 0..book::models(c).len() as u8 {
+                    let m = book::model(c, i);
+                    if s.arm() && !m.arms || s.leg() && !m.gear.legs() {
+                        continue;
+                    }
+                    let l = Lump::from(Limb::new(c, i, s, 40 + i as u32));
+                    let q = loose(&l);
+                    let v = clenched(&l, &q);
+                    assert_eq!(v.len(), q.body.pos.len());
+                    let far: Vec<(f32, f32)> = v.iter().zip(&q.body.pos).map(|(a, b)| (b[1], (a.0 - Vec3::from(*b)).length())).collect();
+                    let most = far.iter().map(|f| f.1).fold(0.0, f32::max);
+                    let still = far.iter().filter(|f| f.0 > q.hi.y - 0.05).map(|f| f.1).fold(0.0, f32::max);
+                    assert!(v.iter().all(|a| a.0.is_finite() && (a.1.length() - 1.0).abs() < 0.01) && most > 0.015 && most < 0.60 * (q.hi - q.lo).length() && still < 0.012 + 0.2 * most, "{} {}: {most:.3} at the most, {still:.3} at the top", m.id, s.name());
+                }
+            }
+        }
     }
 
     /// Every model of every class can be built, whole and in pieces, at every grade, in clothes and out of them.

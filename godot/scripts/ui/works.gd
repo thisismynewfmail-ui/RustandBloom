@@ -205,7 +205,7 @@ func _found(r: Rect2, whole: Rect2) -> void:
 			_card = [s, ""]
 		if tab == 1:
 			# (here it is what colour it is that one wants to know)
-			var had: int = s.get("coat", 0)
+			var had: int = s.get("spray", 0)
 			var dab := UI.snap(Rect2(c.end.x - 40.0, c.position.y + 11.0, 28.0, c.size.y - 22.0))
 			draw_rect(dab, sprays[had - 1]["hue"] if had > 0 else Color("0a1a16"))
 			UI.frame(self, dab, UI.EDGE, 1.0)

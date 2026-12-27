@@ -93,12 +93,10 @@ impl Stage {
         if by == id || d.berth.bearer() == Some(by) {
             return Ok(());
         }
-        let far = (Vec3::from(self.soc.whereabouts(id)) - self.where_stands(by)).length();
+        // (whoever is in sight is where one sees them, and not where the books have them)
+        let far = (self.stands_at(id) - self.stands_at(by)).length();
         // (three metres of loader can be got hold of from further off than a head can)
         if far <= REACH + 0.4 * self.get(id).map_or(1.0, |a| a.tall) { Ok(()) } else { Err(format!("{} is too far off for that.", self.soc.p(id).given)) }
-    }
-    fn where_stands(&self, by: Id) -> Vec3 {
-        if by == PLAYER && self.you.here { self.you.pos } else { self.soc.whereabouts(by).into() }
     }
 
     // ------------------------------------------------------------- whose word counts
@@ -155,7 +153,7 @@ impl Stage {
     /// What there would be for it to do where that one is standing, and in whose house: at a bench of their own, about their own
     /// house, or anywhere there is a bench nobody sits at.
     fn work_here(&self, by: Id, id: Id) -> Result<(Option<u32>, Place, Role), String> {
-        let at = self.where_stands(by);
+        let at = self.stands_at(by);
         let c = (at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32);
         if by == PLAYER {
             if let Some((room, _, role)) = self.soc.want_hand().filter(|w| self.soc.premises.iter().any(|q| q.id == w.0 && q.holds(c))) {
@@ -255,7 +253,7 @@ impl Stage {
         if self.soc.p_mut(by).bag.take(CELL, 1) == 0 {
             return Err("It takes a power cell, and there is none in the bag.".into());
         }
-        let at: Vec3 = self.soc.whereabouts(id).into();
+        let at = self.stands_at(id);
         if let Some(left) = self.soc.p_mut(by).bag.add(Stack::new(SPENT_CELL, 1)) {
             self.drop_at(left, at + Vec3::Y * 0.6, Vec3::ZERO);
         }
@@ -372,7 +370,7 @@ impl Stage {
     pub fn berth_words(&self, id: Id) -> String {
         let Ok(d) = self.its_body(id) else { return String::new() };
         let who = |w: Id| if w == PLAYER { "your".to_string() } else { format!("{}'s", self.soc.p(w).given) };
-        let at: Vec3 = self.soc.whereabouts(id).into();
+        let at = self.stands_at(id);
         let house = || self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).and_then(|l| self.soc.lots.get(&l)).map(|f| the(&f.name));
         // (whoever is being seen to is not there as a piece of furniture)
         if let Some(j) = self.soc.works.jobs.iter().find(|j| j.whom() == Some(id) && !j.ready() && j.stand != 0 && d.berth == Berth::Set(j.stand, 0)) {

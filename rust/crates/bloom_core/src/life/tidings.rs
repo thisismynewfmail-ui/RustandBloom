@@ -228,10 +228,14 @@ impl Stage {
             return w.into();
         }
         let Some(e) = &self.soc.errands[id as usize] else { return p.doing.text().into() };
-        let home = e.lot.is_some() && e.lot == p.home.map(|h| (h.town, h.lot));
+        let home = self.soc.is_home(id, e.lot);
         if self.soc.clock.t < e.arrive && a.is_none_or(|a| !a.arrived) {
             let to = e.lot.and_then(|l| self.soc.lots.get(&l)).map(|f| f.name.trim_start_matches("the ").to_string()).filter(|n| !n.is_empty());
             return if home { "going home".into() } else { to.map_or("out walking".into(), |n| format!("off to the {}", n.trim_start_matches("The "))) };
+        }
+        if e.goal == super::mind::Goal::Charge {
+            // (with a lead in its side; or with its face to a wall, and no lead)
+            return if a.is_none_or(|a| a.tend.fed) { "on the lead" } else { "looking for a socket" }.into();
         }
         let what = doing(e.goal);
         if what == Doing::Sleeping && e.lot.is_none() {

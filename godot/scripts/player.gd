@@ -604,6 +604,9 @@ func _hands(dt: float) -> void:
 	if collar:
 		if Input.is_action_just_pressed("alt"):
 			_collar(kind)
+	elif Input.is_action_just_pressed("alt") and _opens(kind):
+		_use_t = -9.0
+		made_of(aimed["id"])
 	else:
 		_use_t -= dt
 		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once, and so is a head, which is not put down
@@ -697,6 +700,12 @@ func way() -> Vector3:
 ## Who is between one's own hands: somebody who is nothing but a head, or a head on a trunk. Nobody, mostly.
 func bears() -> int:
 	return hold.get("bears", 0)
+
+
+## An empty hand and the right button open whoever was put together, wherever they are and however little there is of them: what they are
+## made of, what they carry, and a key to pick them up with. (Shift does without the page, and takes a head straight into both hands.)
+func _opens(kind: String) -> bool:
+	return kind == "person" and aimed.get("droid", false) and aimed.get("dist", 9.0) < 3.4 and _held().is_empty() and not Input.is_key_pressed(KEY_SHIFT)
 
 
 ## What somebody is put together out of.

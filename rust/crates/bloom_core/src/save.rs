@@ -837,7 +837,7 @@ mod tests {
             let arm = Lump::from(Limb { grade: 2, wear: 31, ..Limb::new(crate::droid::Class::Labor, 0, Seat::ArmL, 77) });
             let w = &mut st.soc.works;
             w.next += 1;
-            w.jobs.push(bay::Job { id: w.next, lot: shop, who: 1, what: bay::Held::Part(arm), ask: bay::Ask::Mend(4), coins: 9.0, hours: 1.4, left: 0.6, taken: t, hands: 0, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: 3, wake: false });
+            w.jobs.push(bay::Job { id: w.next, lot: shop, who: 1, what: bay::Held::Part(arm), ask: bay::Ask::Mend(4), coins: 9.0, hours: 1.4, left: 0.6, taken: t, hands: 0, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: 3, wake: false, way: 0.0 });
             w.wants.insert(tin[0], owners::Want { aim: owners::Aim::Fill, whom: tin[0], seat: Some(Seat::ArmL), much: 0.3, coins: 20.0, since: t, tried: 1 });
             w.belt.push((shop, scrap::Load::Part(arm)));
             w.unfelt.push(works::Unfelt { id: tin[0], by: 4000, what: Change::Lost, at: Seat::ArmL, limb: arm.limb, own: 0.5 });

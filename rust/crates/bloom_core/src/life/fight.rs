@@ -874,7 +874,7 @@ impl Stage {
             self.drop_arm(a, v);
         }
         // and whoever has somebody in their hands has nobody in them now
-        if b.downed || b.killed || matches!(part.region(), 2 | 3) || a.rng.chance(0.3 + force) {
+        if self.in_hand(a.id).is_some() && (b.downed || b.killed || matches!(part.region(), 2 | 3) || a.rng.chance(0.3 + force)) {
             let v = dir * 1.4 + Vec3::new(a.rng.range(-0.8, 0.8), 0.8, a.rng.range(-0.8, 0.8));
             self.lets_fall(a.id, v);
         }

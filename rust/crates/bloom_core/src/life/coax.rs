@@ -13,7 +13,7 @@
 //!
 //! What was agreed is then done to the world by [`Stage::come_of`]: the same functions as for anybody's hands.
 
-use super::clockwork::{perch, regard, said, said_by, span, voice, Case, Cog, Perch, Vowed};
+use super::clockwork::{perch, regard, said, said_but, span, voice, Case, Cog, Perch, Vowed};
 use super::item::Skill;
 use super::live::React;
 use super::person::{Id, *};
@@ -41,6 +41,8 @@ pub struct Coax {
     pub seats: Vec<Seat>,
     /// one of theirs that the player would buy: which, what is asked for it, and how often it has been tried for less
     pub ware: Option<(Id, f32, u8)>,
+    /// what it has said already, so that it does not say it twice
+    pub heard: Vec<u32>,
 }
 
 /// Something that has to be done with it, or to it, as soon as it has been said.
@@ -165,7 +167,44 @@ pub fn one_of_theirs(s: &Society, owner: Id) -> Option<Id> {
     v.iter().copied().find(known).or_else(|| v.into_iter().find(|i| near(*i)))
 }
 
+/// What somebody plainly means who says that to one of those who were made, or about one.
+pub fn meant(t: &str) -> Option<Ask> {
+    let t = super::talk::bare(t);
+    let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
+    Some(match () {
+        _ if has(&["sell her", "sell him", "sell it", "sell me her", "sell me him"]) => Ask::SellOne,
+        _ if has(&["whose are you", "who owns you", "do you belong to", "you belong to", "your owner", "who has your papers"]) => Ask::Whose,
+        _ if has(&["what are you", "what model", "what were you built", "who made you", "who built you"]) => Ask::Make,
+        _ if has(&["isn't yours", "whose arm", "whose leg", "whose body", "whose hand", "the rest of you", "happened to your body"]) => Ask::Mark,
+        _ if has(&["does it hurt", "does that hurt", "are you in pain"]) => Ask::Hurts,
+        _ if has(&["do you want", "would you like", "do you wish"]) && has(&["what"]) => Ask::Want,
+        _ if has(&["remember before", "what was before", "the first thing you remember", "the first thing that you remember", "remember anything"]) => Ask::Before,
+        _ if has(&["switch you off", "turn you off", "switching you off", "turning you off"]) => Ask::Off,
+        _ if has(&["wake up", "switch you on", "turn you on again"]) => Ask::Wake,
+        _ if has(&["be quiet", "you be quiet", "stop talking", "hush", "you can talk again"]) => Ask::Quiet,
+        _ if has(&["put you down", "set you down", "let you out"]) => Ask::Set,
+        _ if has(&["take you down", "pick you up", "carry you", "take you with me", "take you away", "get you out of here"]) => Ask::Join,
+        _ if has(&["bring you back", "take you back", "have you back by"]) => Ask::Return,
+        _ if has(&["have you mended", "get you mended", "have you repaired", "mend you", "fix you", "find you a", "find you another", "get you a new", "get you another"]) && has(&["i'll", "i will", "i shall", "i'm going to", "let me", "we'll"]) => Ask::Mend,
+        _ if has(&["not an order", "isn't an order", "i'm asking you", "i'm only asking"]) => Ask::NoOrder,
+        _ if has(&["answer for it", "answer for you", "my doing not yours", "take the blame"]) => Ask::Vouch,
+        _ if has(&["not safe here", "isn't safe here", "you're in danger", "scrap you", "be scrapped"]) => Ask::Danger,
+        _ if has(&["you're free", "you are free", "set you free", "tear up your papers", "nobody's now"]) => Ask::Free,
+        _ if has(&["this would fit", "put this arm", "put this leg", "an arm for you", "a leg for you", "this arm on"]) => Ask::Fit,
+        _ if has(&["the androids", "androids"]) => Ask::Androids,
+        _ => return None,
+    })
+}
+
 impl Parley {
+    /// Which of the things that there are to say just now somebody plainly means, when they put it in their own words. To anybody who was
+    /// born they mean what they always meant, unless it is about one that is theirs.
+    pub fn plainly(&self, s: &Society, t: &str) -> Option<Choice> {
+        let v = self.choices(s);
+        let made = s.p(self.with).made();
+        let find = |a: Ask| v.iter().find(|c| c.ask == a).cloned();
+        meant(t).filter(|a| made || matches!(a, Ask::SellOne | Ask::Theirs | Ask::Androids)).and_then(find).or_else(|| super::talk::meant(t).and_then(find))
+    }
     /// Is it standing before one, or at least to be got at? (Nobody is lifted out of a lamp down a wire.)
     fn here(&self) -> bool {
         !self.phone
@@ -400,7 +439,8 @@ impl Parley {
             (t.like, t.trust, t.last) = ((t.like + like).clamp(-1.0, 1.0), (t.trust + trust).clamp(-1.0, 1.0), now);
         };
         let mood = |s: &mut Society, f: &str, x: f32| s.p_mut(id).mood.add(f, x);
-        let of = |s: &Society, k: Cog, seat: Option<Seat>, r: &mut Rng| said(s, id, PLAYER, k, seat, r);
+        let heard = std::cell::RefCell::new(std::mem::take(&mut self.coax.heard));
+        let of = |s: &Society, k: Cog, seat: Option<Seat>, r: &mut Rng| Case::new(s, id, PLAYER, seat).map_or("...".into(), |m| said_but(&m, k, &mut heard.borrow_mut(), r));
         // somebody whom it does not trust an inch is told nothing about itself
         let shut = s.p(id).tie(PLAYER).is_some_and(|t| t.trust < -0.35);
         let text = match ask {
@@ -470,11 +510,11 @@ impl Parley {
                     feel(s, 0.04, 0.03);
                     self.acts.push(Upshot::Droid(if carried { Come::Lift } else { Come::Along }));
                     self.over = true;
-                    said_by(&Case::new(s, id, PLAYER, None)?.because(l.why, 0), Cog::Come, r)
+                    said_but(&Case::new(s, id, PLAYER, None)?.because(l.why, 0), Cog::Come, &mut heard.borrow_mut(), r)
                 } else {
                     self.coax.refused += 1;
                     self.coax.fresh = false;
-                    said_by(&Case::new(s, id, PLAYER, None)?.because(l.not, (near > 0.28) as u8 + (near > 0.45) as u8), Cog::Stay, r)
+                    said_but(&Case::new(s, id, PLAYER, None)?.because(l.not, (near > 0.28) as u8 + (near > 0.45) as u8), Cog::Stay, &mut heard.borrow_mut(), r)
                 }
             }
             Ask::Set => { self.acts.push(Upshot::Droid(Come::SetDown)); self.over = true; of(s, Cog::Yes, None, r) }
@@ -490,7 +530,7 @@ impl Parley {
                 let l = lean(s, id, PLAYER)?;
                 self.coax.sway = (self.coax.sway + k).min(0.7);
                 self.coax.fresh = true;
-                let o = said_by(&Case::new(s, id, PLAYER, None)?.because(l.why, if warm { 2 } else { 0 }), Cog::Sway, r);
+                let o = said_but(&Case::new(s, id, PLAYER, None)?.because(l.why, if warm { 2 } else { 0 }), Cog::Sway, &mut heard.borrow_mut(), r);
                 if ask == Ask::Danger && won { mood(s, "fear", 0.2) }
                 if ask == Ask::NoOrder { feel(s, 0.03, 0.03) }
                 o
@@ -575,7 +615,21 @@ impl Parley {
             Ask::Bye => { self.over = true; self.acts.push(Upshot::Leave); of(s, Cog::Bye, None, r) }
             _ => return None,
         };
+        self.coax.heard = heard.into_inner();
         Some(text)
+    }
+    /// What is settled over a counter is settled by the same rules, whoever it is that stands behind it (`talk`), and `text` is what
+    /// anybody would have said to it. One of them has a way of its own of saying the same.
+    pub(super) fn over_the_counter(&self, s: &Society, ask: Ask, text: String, r: &mut Rng) -> String {
+        let k = match (ask, self.acts.last()) {
+            (Ask::Heal, Some(Upshot::Healed)) => Cog::Tend,
+            (Ask::Rest, Some(Upshot::Rent(_))) => Cog::Lodge,
+            (Ask::Gift, _) => Cog::Gift,
+            // (these have been put into its own words already)
+            (Ask::Wares | Ask::Trade, _) => return text,
+            _ => return voice(text, s.p(self.with), r),
+        };
+        said(s, self.with, PLAYER, k, None, r)
     }
     /// That part has been spoken of; the next time it is another one's turn.
     fn next_part(&mut self, s: &Society) {
@@ -912,7 +966,9 @@ pub mod tests {
         let id = one(&mut s, Class::Nandroid);
         owner(&mut s, id);
         of_mind(&mut s, id, 0.5, 0.5, 0.6, 0.6);
-        s.p_mut(id).tie_mut(PLAYER, 0.0).known = 0.3;
+        // (somebody it has got to know, and thinks well of: or there would be nothing there that could be lost)
+        let t = s.p_mut(id).tie_mut(PLAYER, 0.0);
+        (t.known, t.like, t.trust) = (0.3, 0.3, 0.5);
         let at = |s: &Society| lean(s, id, PLAYER).expect("one of them").odds;
         let plain = at(&s);
         s.p_mut(id).droid.as_deref_mut().expect("made").take(Seat::ArmL);
@@ -966,7 +1022,7 @@ pub mod tests {
                             p.say(&mut s, &Choice { check: ch.check.map(|(k, _)| (k, if won { 1.0 } else { 0.0 })), ..ch.clone() }, &mut r);
                             (*s.p_mut(id), *s.p_mut(PLAYER)) = (was, me_was);
                             let (me, l) = p.said.last().expect("something is said");
-                            assert!(!me && !l.contains(['{', '}', '^', '~', '#']) && !l.is_empty() && !l.contains("  "), "{:?}: {l}", ch.ask);
+                            assert!(!me && !l.contains(['{', '}', '^', '~', '#', '%']) && !l.is_empty() && !l.contains("  "), "{:?}: {l}", ch.ask);
                             let low = l.to_lowercase();
                             assert!(!["my breath", "my teeth", "my coat", "the loan of my", "starve"].iter().any(|f| low.contains(f)), "{:?}: {l}", ch.ask);
                         }
@@ -1075,19 +1131,125 @@ pub mod tests {
         for x in &p.said { eprintln!("{} {}", if x.0 { ">" } else { " " }, x.1) }
         assert!(s.p(id).droid.as_ref().expect("made").owner == PLAYER && (s.p(PLAYER).coins - (9000.0 - less)).abs() < 0.5);
         assert!(p.acts.contains(&Upshot::Droid(Come::Bought(id))));
-        assert!(talk::meant("would you sell her").is_some());
+        assert_ne!(Parley::open(&s, o, false, &mut r).plainly(&s, "would you sell her").map(|c| c.ask), Some(Ask::SellOne), "there is nobody left to sell");
+    }
+
+    /// Everybody there is in the towns of those who build them, sorted by what they are and by where they have got to.
+    fn all_sorts(s: &Society) -> std::collections::BTreeMap<String, Vec<Id>> {
+        let mut v = std::collections::BTreeMap::<String, Vec<Id>>::new();
+        for p in s.people.iter().skip(2).filter(|p| p.alive()) {
+            let Some(d) = p.droid.as_ref().filter(|d| d.on && d.boot <= 0.0) else { continue };
+            let whose = if d.price.is_some() { "for sale" } else if d.owner != 0 { "somebody's" } else if d.firm.is_some() { "of the house" } else if d.past.iter().any(|x| x.what == Change::Freed) { "its own" } else { "nobody's" };
+            let at = match perch(p) { Perch::About => whose.to_string(), Perch::In(t) => format!("in a {t:?}"), w => format!("{w:?}") };
+            v.entry(format!("{:>18}, {at}", d.class().name())).or_default().push(p.id);
+        }
+        v
+    }
+
+    /// What they are like to talk to: one or two of every sort, wherever they have got to, from the first word to the last. `SORT` narrows
+    /// it down ("nandroid, in a Light"), `EACH` says how many of each, `SKIP` which to begin with.
+    #[test]
+    #[ignore = "to be read, not a test"]
+    fn read_aloud() {
+        let get = |k: &str| std::env::var(k).ok();
+        let (sort, each, skip) = (get("SORT").unwrap_or_default(), get("EACH").and_then(|v| v.parse().ok()).unwrap_or(1usize), get("SKIP").and_then(|v| v.parse().ok()).unwrap_or(0usize));
+        let mut s = world(5);
+        let mut r = Rng::new(100 + skip as u64);
+        s.people[PLAYER as usize].died = None;
+        s.p_mut(PLAYER).bag.slots.resize(20, None);
+        s.p_mut(PLAYER).coins = 60.0;
+        s.clock.t += 3.0 * DAY + 9.0 * HOUR;
+        let order = [
+            Ask::Name, Ask::Make, Ask::Whose, Ask::Work, Ask::Mark, Ask::Hurts, Ask::Before, Ask::Feelings, Ask::Want, Ask::News, Ask::Rumour, Ask::Town, Ask::Machines, Ask::Join, Ask::Vouch, Ask::Join, Ask::NoOrder, Ask::Danger, Ask::Return, Ask::Mend, Ask::Join, Ask::Compliment, Ask::Joke, Ask::Insult,
+            Ask::Apologise, Ask::Threaten, Ask::Quiet, Ask::Off, Ask::Bye,
+        ];
+        for (k, ids) in all_sorts(&s).into_iter().filter(|q| q.0.contains(&sort)) {
+            for id in ids.into_iter().skip(skip * each).take(each) {
+                let (p, d) = (s.p(id).clone(), s.p(id).droid.clone().expect("made"));
+                println!("\n======== {k}: {}, {} ({}); {}; {}", p.name(), d.describe(), d.model().name, p.role.title(), p.tags.join(" "));
+                println!("         charge {:.2}, dread {:.2}, govern {:.2}, away {:.0}; {}", d.charge, d.dread, d.govern, d.away, s.status(id));
+                let l = lean(&s, id, PLAYER).expect("one of them");
+                println!("         asked along by a stranger: {:.2}, for it {}, against it {}", l.odds, l.why, l.not);
+                // what it says by itself, to whoever is there
+                let other = s.p(id).ties.iter().map(|t| t.who).find(|w| *w > PLAYER && s.p(*w).alive() && !s.p(*w).made() && s.p(*w).adult(&s.clock)).unwrap_or(PLAYER);
+                for to in [other, other, PLAYER, PLAYER, 0] {
+                    let t = if to == 0 { Topic::Droid(Cog::Mutter, None) } else { talk::topic(&s, id, to, &mut r) };
+                    let what = format!("{t:?}").chars().take(34).collect::<String>();
+                    let l = s.small_talk(id, to, &t, &mut r);
+                    println!("   .. {l}   [{what}]");
+                }
+                let mut p = Parley::open(&s, id, false, &mut r);
+                println!("   {}", p.said[0].1);
+                for a in order {
+                    let Some(c) = p.choices(&s).into_iter().find(|c| c.ask == a) else { continue };
+                    let n = p.said.len();
+                    p.say(&mut s, &c, &mut r);
+                    println!("   > {}{}\n     {}", p.said[n].1, c.check.map_or(String::new(), |c| format!("  ({:.0} in the hundred)", c.1 * 100.0)), p.said[n + 1].1);
+                    if p.over && a == Ask::Join {
+                        println!("     (it comes)");
+                    }
+                    (p.over, p.acts) = (false, vec![]);
+                }
+            }
+        }
+    }
+
+    /// How far each sort is from the door: how many in the hundred would say yes to somebody who has only just come up to them, and to the same
+    /// person when they have said everything there is to be said; and what stands in the way.
+    #[test]
+    #[ignore = "a table to look at, not a test"]
+    fn how_far_they_are_from_the_door() {
+        let mut s = world(5);
+        s.people[PLAYER as usize].died = None;
+        s.clock.t += 9.0 * HOUR;
+        println!("{:>34} {:>5} {:>6} {:>6} {:>7}  against", "", "", "at once", "", "reasons");
+        for (k, ids) in all_sorts(&s) {
+            let (mut first, mut last, mut not) = (vec![], vec![], std::collections::BTreeMap::<&str, u32>::new());
+            for id in ids.iter().copied() {
+                let was = s.p(id).clone();
+                let l = lean(&s, id, PLAYER).expect("one of them");
+                first.push(l.odds);
+                *not.entry(l.not).or_default() += 1;
+                let mut r = Rng::new(id as u64);
+                let mut p = Parley { with: id, coax: Coax { refused: 1, ..Default::default() }, ..Default::default() };
+                for a in [Ask::Vouch, Ask::Danger, Ask::NoOrder, Ask::Return, Ask::Mend] {
+                    if let Some(c) = p.choices(&s).into_iter().find(|c| c.ask == a) {
+                        p.say(&mut s, &c, &mut r);
+                    }
+                }
+                last.push(p.choices(&s).into_iter().find(|c| c.ask == Ask::Join).and_then(|c| c.check).map_or(0.0, |c| c.1));
+                *s.p_mut(id) = was;
+            }
+            let of = |v: &mut Vec<f32>, k: f32| { v.sort_by(f32::total_cmp); v[((v.len() - 1) as f32 * k) as usize] * 100.0 };
+            println!("{k:>34} {:>5} {:>3.0} {:>3.0} {:>3.0}  {:>3.0} {:>3.0} {:>3.0}  {not:?}", ids.len(), of(&mut first, 0.1), of(&mut first, 0.5), of(&mut first, 0.9), of(&mut last, 0.1), of(&mut last, 0.5), of(&mut last, 0.9));
+        }
     }
 
     /// Plain words are understood, for whoever has no list before them.
     #[test]
     fn plain_words_to_one_of_them() {
+        // what is said to one of them, and nothing of what has always been said to anybody
+        let of = |t: &str| meant(t).or_else(|| talk::meant(t));
         for (t, a) in [
             ("whose are you?", Ask::Whose), ("Whose arm is that?", Ask::Mark), ("what happened to your body?", Ask::Mark), ("does it hurt", Ask::Hurts), ("what do you want?", Ask::Want), ("shall I take you down from there?", Ask::Join), ("I'll have you mended.", Ask::Mend),
             ("I'll find you a new arm", Ask::Mend), ("be quiet", Ask::Quiet), ("I'm going to switch you off", Ask::Off), ("come with me", Ask::Join), ("I'll bring you back", Ask::Return), ("do you remember what was before", Ask::Before), ("what are you?", Ask::Make),
             ("shall I put you down here", Ask::Set), ("wake up", Ask::Wake), ("you're free", Ask::Free), ("would you sell her?", Ask::SellOne), ("who are you", Ask::Name), ("it isn't an order", Ask::NoOrder), ("I'll answer for it", Ask::Vouch), ("it isn't safe here", Ask::Danger),
         ] {
-            assert_eq!(talk::meant(t), Some(a), "{t}");
+            assert_eq!(of(t), Some(a), "{t}");
         }
+        // somebody who was born, and is told the same, is told what they were always told
+        let mut s = world(5);
+        s.people[PLAYER as usize].died = None;
+        let c = s.clock;
+        let who = (20..9000).find(|i| { let p = s.p(*i); p.alive() && !p.made() && p.adult(&c) && one_of_theirs(&s, *i).is_none() }).expect("somebody who has none");
+        let mut p = Parley::open(&s, who, false, &mut Rng::new(3));
+        p.used.clear();
+        for t in ["I'll get you out of here", "what are you?", "I'll find you a doctor", "would you sell it", "be quiet"] {
+            assert_eq!(p.plainly(&s, t).map(|c| c.ask), talk::meant(t).and_then(|a| p.choices(&s).into_iter().find(|c| c.ask == a)).map(|c| c.ask), "{t}");
+        }
+        let id = one(&mut s, Class::Nandroid);
+        let p = Parley::open(&s, id, false, &mut Rng::new(3));
+        assert_eq!(p.plainly(&s, "Be quiet, would you.").map(|c| c.ask), Some(Ask::Quiet));
     }
 
     /// One that has been led off is missed: it is written up, once, and with the arm that is not its own.

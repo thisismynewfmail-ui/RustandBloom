@@ -17,9 +17,10 @@ use super::prompt::{self, Brief};
 use super::tools;
 use super::wire::{Call, Tool};
 use crate::civ::phrase::an;
-use crate::life::clockwork::{failing, perch, regard, span, thing, word, Case, Perch, Vowed};
+use crate::life::clockwork::{failing, perch, put_there, regard, set_in, span, thing, word, Case, Perch, Vowed};
 use crate::life::coax::{lean, pull, Come, Lean};
 use crate::life::folk;
+use crate::life::item::Stack;
 use crate::life::live::React;
 use crate::life::makes;
 use crate::life::mind::Goal;
@@ -205,14 +206,15 @@ pub fn spot(st: &Stage, id: Id) -> String {
     let Some(d) = &q.droid else { return String::new() };
     let what = if d.torso.is_none() { "only a head" } else { "a head and a trunk, and nothing to stand on" };
     let g = q.gist().cloned().unwrap_or_default();
-    let long = span(&s.clock, (s.clock.t - if g.since > 0.0 { g.since } else { s.clock.t - DAY }).max(1.0));
+    let (since, by) = put_there(q);
+    let long = span(&s.clock, (s.clock.t - if since > 0.0 { since } else { s.clock.t - DAY }).max(1.0));
     let name = |i: Id| if i == PLAYER { "the traveller".to_string() } else { s.p(i).given.clone() };
-    let put = if g.by != 0 { format!(" {} put you there.", name(g.by)) } else { String::new() };
+    let put = if by != 0 { format!(" {} put you there.", name(by)) } else { String::new() };
     let seen = if g.passed > 0 { format!(" Since then {} people have gone by, and {} of them had a word for you.", g.passed, if g.nods == 0 { "none".into() } else { g.nods.to_string() }) } else { String::new() };
     match perch(q) {
         Perch::Hand(w) => format!(" You are {what}, and {} is holding you in both hands. You go where they go, and see what they turn you to.", name(w)),
         Perch::Bag(w) => format!(" You are {what}, and you are in {}'s bag, and have been for {long}. It is dark. You hear everything, you can be heard a little, and you see nothing.", name(w)),
-        Perch::In(t) => format!(" You are {what}, set into {}, and have been for {long}.{put} {} You cannot turn, reach for anything, or leave; somebody would have to take you out.{seen}", an(thing(g.kind)), match t {
+        Perch::In(t) => format!(" You are {what}, set into {}, and have been for {long}.{put} {} You cannot turn, reach for anything, or leave; somebody would have to take you out.{seen}", an(thing(set_in(q))), match t {
             Trade::Light => "You are the lamp: it is lit from you, and you may not close your eyes.",
             Trade::Signal => "You are the signal: you say when people may cross.",
             Trade::Reckon => "They use you to reckon with: figures go in at one side, and you cannot help knowing the answer.",
@@ -261,7 +263,7 @@ pub fn seen(s: &Society, x: Id) -> String {
     match perch(q) {
         Perch::Hand(PLAYER) => o += ", held in the traveller's hands",
         Perch::Hand(w) => o += &format!(", held in {}'s hands", s.p(w).given),
-        Perch::In(_) => o += &format!(", set into {}", an(thing(q.gist().map_or(0, |g| g.kind)))),
+        Perch::In(_) => o += &format!(", set into {}", an(thing(set_in(q)))),
         Perch::Shelf => o += ", on a shelf",
         Perch::Heap => o += ", on a heap of them",
         Perch::Left => o += ", lying there",
@@ -576,14 +578,20 @@ pub fn act(st: &mut Stage, who: Id, c: &Call, talk: &mut Option<&mut Parley>) ->
             if let Err(e) = st.strip_part(who, who, at, None) {
                 return Some(e);
             }
-            let slot = st.soc.p(who).bag.slots.iter().position(|s| s.as_ref().and_then(|s| s.lump.as_ref()).is_some_and(|x| x.limb == l || x.limb.seed == l.seed))?;
+            let of = |s: &Option<Stack>| s.as_ref().and_then(|s| s.lump.as_ref()).is_some_and(|x| x.limb == l || x.limb.seed == l.seed);
+            let slot = st.soc.p(who).bag.slots.iter().position(of)?;
             let name = st.soc.p(i).given.clone();
             // onto somebody who lacks it; or into their hands
             let lacks = st.soc.p(i).droid.as_ref().and_then(|d| d.place_for(st.soc.p(who).bag.slots[slot].as_ref()?.lump.as_deref()?).ok());
-            let fitted = lacks.is_some_and(|s| st.fit_part(who, i, s, slot).is_ok());
+            let mut fitted = lacks.is_some_and(|s| st.fit_part(who, i, s, slot).is_ok());
             if !fitted {
                 let part = st.soc.p_mut(who).bag.slots[slot].take()?;
-                if i == PLAYER { st.give(part) } else { let _ = st.soc.p_mut(i).bag.add(part); }
+                if i == PLAYER { st.give(part) } else {
+                    let _ = st.soc.p_mut(i).bag.add(part);
+                    // (it takes two hands, and there are two: one of theirs and one of its own)
+                    let theirs = st.soc.p(i).bag.slots.iter().position(of);
+                    fitted = lacks.zip(theirs).is_some_and(|(s, k)| st.fit_part(i, i, s, k).is_ok());
+                }
             }
             st.soc.p_mut(who).note(now, format!("I gave my {} to {name}. It came off quite easily.", word(at)), 0.9, vec![i]);
             let t = st.soc.p_mut(i).tie_mut(who, now);

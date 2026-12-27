@@ -232,7 +232,7 @@ impl Stage {
         self.loose_part(a).then(|| self.into_the_hand(|st| st.enact(Verb::Take, a)))
     }
     /// The same for one that hangs on a rack (`off_the_peg`): if it is somebody's, that is what it looks like.
-    pub fn take_down(&mut self, prop: u32, peg: u8) -> Result<(), String> {
+    pub fn off_a_peg(&mut self, prop: u32, peg: u8) -> Result<(), String> {
         self.into_the_hand(|st| st.off_the_peg(PLAYER, prop, peg))
     }
     /// Whatever somebody takes who has nothing in their hand is in their hand, and not at the bottom of the bag.

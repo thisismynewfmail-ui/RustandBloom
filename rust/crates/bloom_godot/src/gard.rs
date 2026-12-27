@@ -85,6 +85,8 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         } },
         Step::Lead { who: w } => format!("run a lead to {}", who(w)),
         Step::Cuff { who: w } => format!("hit {}", who(w)),
+        Step::Regain { .. } => "fetch what has come off them".into(),
+        Step::Refit { leg } => format!("put {} on again", if *leg { "the leg" } else { "the arm" }),
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),

@@ -112,7 +112,8 @@ pub fn tell(s: &Stack, d: &mut VarDictionary) {
     put("broken", q.broken().to_variant());
     put("wear", (q.wear as i64).to_variant());
     put("holes", (q.holes as i64).to_variant());
-    put("coat", (q.coat as i64).to_variant());
+    // (which can it was: nought is the colour it came in, and `coat` is what that is called)
+    put("spray", (q.coat as i64).to_variant());
     put("mass", l.mass().to_variant());
     put("coins", coins.to_variant());
     put("hours", hours.to_variant());
@@ -652,8 +653,8 @@ impl BloomWorld {
     }
     /// Into the bag, where it is dark.
     #[func]
-    fn droid_stow(&self, id: i64) -> GString {
-        said(self.stage(|st| st.stow(PLAYER, id as Id)))
+    fn droid_stow(&mut self, id: i64) -> GString {
+        said(self.put_away(id as Id))
     }
     /// Whom one has in one's hands, and in one's bag: their numbers, the one in the hands first (nought, if there is none).
     #[func]

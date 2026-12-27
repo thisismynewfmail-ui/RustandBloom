@@ -17,7 +17,7 @@ use super::item::{Bag, Skill, Stack, HAMMER};
 use super::live::{yaw_of, Live, Pace, React, Stay, Step};
 use super::made::{self, android, Draft};
 use super::mind::{Errand, Goal};
-use super::person::{Id, Person, Post, Role, PLAYER};
+use super::person::{Deed, Id, Person, Post, Role, PLAYER};
 use super::scrap;
 use super::society::Society;
 use super::stage::{Event, Reach, Stage};
@@ -29,6 +29,7 @@ use crate::anim::Stance;
 use crate::civ::arch::{self, *};
 use crate::civ::land::Land;
 use crate::droid::{book, Berth, Change, Class, Droid, Limb, Lump, Past, Seat};
+use crate::mood::Mood;
 use crate::rng::{hash, hash01, Rng};
 use crate::time::{Clock, DAY, HOUR};
 use crate::world::berths;
@@ -103,6 +104,9 @@ pub struct Job {
     /// they were on when they came, and will be on when they go
     #[serde(default)]
     pub wake: bool,
+    /// seconds they have been on the way over to it, where that can be seen
+    #[serde(skip)]
+    pub way: f32,
 }
 impl Job {
     pub fn whom(&self) -> Option<Id> {
@@ -248,6 +252,14 @@ impl Society {
         if civic(f.trade) { self.towns[l.0 as usize].treasury -= n } else { (f.coins, f.paid) = (f.coins - n, f.paid + n) }
         n
     }
+    /// What whoever has a business leaves in the till of it, whatever they draw for themselves. One that is to buy in half a dozen people's worth of
+    /// steel every month is not run out of a cigar box.
+    pub(super) fn left_in_the_till(&self, l: Place) -> f32 {
+        match self.lots.get(&l) {
+            Some(f) if f.trade == ANDROID_FACTORY => 0.7 * behind_it(self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier),
+            _ => 25.0,
+        }
+    }
     pub(super) fn into_the_till(&mut self, l: Place, n: f32) {
         let Some(f) = self.lots.get_mut(&l) else { return };
         if civic(f.trade) { self.towns[l.0 as usize].treasury += n } else { (f.coins, f.took) = (f.coins + n, f.took + n) }
@@ -259,12 +271,16 @@ impl Society {
         self.works.next += 1;
         let id = self.works.next;
         let taken = self.clock.t;
-        self.works.jobs.push(Job { id, lot: l, who, what, ask, coins: bill.coins, hours: bill.hours.max(0.05), left: bill.hours.max(0.05), taken, hands: 0, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: u16::MAX, wake: false });
+        self.works.jobs.push(Job { id, lot: l, who, what, ask, coins: bill.coins, hours: bill.hours.max(0.05), left: bill.hours.max(0.05), taken, hands: 0, stand: 0, kind: 0, at: [0.0; 3], yaw: 0.0, slot: u16::MAX, wake: false, way: 0.0 });
         id
     }
     /// Has that been left somewhere already?
     pub(super) fn being_seen_to(&self, id: Id, at: Option<Seat>) -> bool {
         self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
+    }
+    /// Is somebody wanted at a bench just now? (Then they go over there, whomever they came with.)
+    pub(super) fn called_over(&self, id: Id) -> bool {
+        self.works.jobs.iter().any(|j| j.stand != 0 && !j.ready() && j.has(id))
     }
     /// Is whoever it is about where they can be got at?
     fn on_it(&self, j: &Job) -> bool {
@@ -283,7 +299,9 @@ impl Society {
         let mut taken: Vec<u32> = self.works.jobs.iter().filter(|j| j.lot == l).map(|j| j.stand).collect();
         taken.extend(self.towns[l.0 as usize].folk.iter().filter_map(|i| match self.p(*i).droid.as_ref()?.berth { Berth::Set(q, _) => Some(q), _ => None }));
         let door = Vec3::from(self.entry(l));
-        let far = |q: &Prop| (Vec3::from(q.pos) - door).length() + 100.0 * kinds.iter().position(|k| *k == q.kind).unwrap_or(9) as f32;
+        // (the one next to whoever it is about, for whoever stands there already; in the books that is the one next to the door)
+        let from = if self.live.contains(&id) { Vec3::from(self.p(id).at) } else { door };
+        let far = |q: &Prop| (Vec3::from(q.pos) - from).length() + 100.0 * kinds.iter().position(|k| *k == q.kind).unwrap_or(9) as f32;
         self.furniture(l, |k| kinds.contains(&k)).into_iter().filter(|q| !taken.contains(&q.id) && (q.pos[1] - door.y).abs() < 2.5).min_by(|a, b| far(a).total_cmp(&far(b)))
     }
     /// Whoever it is about goes onto it. (Those in sight go there on their own feet: `Stage::at_the_works`.)
@@ -452,6 +470,7 @@ impl Society {
                 if !rough && id != PLAYER {
                     let Some(q) = self.free_stand(l, id) else { continue };
                     self.works.jobs[k].hands = f;
+                    self.sees_it_coming(k);
                     self.lay_on(k, &q);
                 }
             }
@@ -459,6 +478,34 @@ impl Society {
             return Some(k);
         }
         self.on_its_own_account(l, f)
+    }
+    /// It is their turn, and they know what for. How they take it goes by what it is, by who it is that is waiting for them there, and by what was
+    /// done to them the last time: the lamp over a bench is the same everywhere.
+    fn sees_it_coming(&mut self, k: usize) {
+        let j = &self.works.jobs[k];
+        let (Some(id), f) = (j.whom(), j.hands) else { return };
+        let what = match (&j.ask, &j.what) {
+            (_, Held::New(..)) => return,
+            (Ask::Undo, _) => 1.0,
+            (Ask::Mend(_), Held::On(_, Seat::Head)) => 0.6,
+            (Ask::Fit(_), _) => 0.45,
+            (Ask::Mend(_), _) => 0.25,
+            _ => 0.06,
+        };
+        let q = self.p(id);
+        if !q.wakeful() {
+            return;
+        }
+        let once = q.memory.iter().filter(|m| m.to == id && m.act == Deed::Unlimbed).map(|m| -m.feel).fold(0.0f32, f32::max);
+        let calm = q.tie(f).map_or(0.0, |t| 0.5 * t.trust + 0.2 * t.known).max(0.0);
+        let fear = (what * (0.25 + 0.6 * q.nature().temper.neuro + 0.5 * once) * (1.0 - calm)).clamp(0.0, 0.9);
+        let h = Mood { fear, surprise: 0.2 * fear, ..Mood::default() };
+        let q = &mut self.people[id as usize];
+        q.mood.fear = (q.mood.fear + 0.7 * fear).min(1.0);
+        q.need.safety = (q.need.safety - 0.25 * fear).max(0.0);
+        if self.live.contains(&id) {
+            self.works.stirred.push((id, h));
+        }
     }
     /// Nobody has asked for anything. There is always the worst of what hangs on the wall; and now and then there is an empty place in
     /// the window, and enough in the till to fill it.
@@ -795,6 +842,11 @@ impl Society {
 
 /// How much of the price of a new one goes into it: what is bought in. The rest is wages, and what is left.
 const STUFF: f32 = 0.5;
+/// What a house that makes them has behind it, by how good a house it is. What stands in its window costs what some people see in a year, and
+/// all of that has to be bought in before anybody buys any of it.
+fn behind_it(tier: u8) -> f32 {
+    600.0 + 500.0 * tier.min(4) as f32
+}
 
 /// How many hours it takes one pair of hands to make a new one of a model that costs so much.
 pub fn put_together(price: f32) -> f32 {
@@ -916,6 +968,7 @@ pub fn open_houses(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &
         if f.trade != ANDROID_FACTORY {
             continue;
         }
+        f.coins += behind_it(o.tier);
         let mut r = Rng::new(hash(seed, &[l.0 as i64, l.1 as i64, 0x57A9D]));
         let place = &land.history.places[l.0 as usize];
         let cold = super::folk::chill(land, place.x, place.z);
@@ -1206,8 +1259,14 @@ impl Stage {
                         self.put_android(id, Berth::Free, w.into());
                     }
                 } else if self.lift(by, id).is_err() {
-                    // (no hand free for them: then they are where they were, and somebody's)
-                    self.refit(id);
+                    // it is fetched down off the shelf for whoever has paid; and if they have no hand free for it, it is set down
+                    // beside them
+                    let (here, yaw) = if by == PLAYER { (self.you.pos, self.you.yaw) } else { (self.soc.p(by).at.into(), self.soc.p(by).yaw) };
+                    let beside = here + Quat::from_rotation_y(yaw) * Vec3::new(0.35, 0.0, -0.55);
+                    self.put_android(id, Berth::Free, beside + Vec3::Y * 0.1);
+                    if self.lift(by, id).is_err() {
+                        self.refit(id);
+                    }
                 }
                 Ok(id)
             }
@@ -1286,8 +1345,20 @@ impl Stage {
             if !there {
                 let foot = Vec3::from(q.pos) + Quat::from_rotation_y(q.yaw) * Vec3::new(0.0, 0.0, -1.0);
                 let far = (pos - foot).length();
-                if moves && on && !new && far > 1.3 && far < 40.0 {
-                    self.over_to(id, foot, l);
+                let Some(j) = self.soc.works.jobs.iter_mut().find(|j| j.stand == q.id && j.has(id) && !j.ready()) else { continue };
+                if far > 40.0 {
+                    // (gone, with whoever they came with. Then it is somebody else's turn, and theirs when they are back)
+                    (j.stand, j.hands, j.way) = (0, 0, 0.0);
+                    continue;
+                }
+                let was = j.way;
+                j.way += dt;
+                // over there on their own feet; and whoever cannot get through to it is lifted across in the end
+                if moves && on && !new && far > 1.3 && was < 50.0 {
+                    // (told once, and again if anything has come between)
+                    if was <= 0.0 || (was / 3.0) as i32 != ((was + dt) / 3.0) as i32 {
+                        self.over_to(id, foot, l);
+                    }
                     continue;
                 }
                 // one gets up on it by oneself, or is lifted
@@ -1300,15 +1371,21 @@ impl Stage {
             }
             let on = on && self.soc.p(id).droid.as_ref().is_some_and(|d| d.on);
             let Some(a) = self.get_mut(id) else { continue };
+            if a.lay.is_some() {
+                // a head stands in the hollow at the end of it; and one with a trunk to it lies on its back
+                let turn = Quat::from_rotation_y(yaw);
+                let (to, turn) = high.map_or((at, turn), |h| (at + Vec3::Y * h, turn * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)));
+                if (a.pos - to).length_squared() > 0.02 || a.lay.as_ref().is_some_and(|l| !l.rest) {
+                    a.laid_down(to, turn);
+                }
+                continue;
+            }
             (a.pos, a.yaw, a.bearing) = (at, yaw, yaw);
             match high {
                 Some(h) => (a.stance, a.seat) = (Stance::Lie, h),
                 None => (a.stance, a.seat) = (Stance::Stand, 0.0),
             }
             a.act = if on && high.is_some() && hands != 0 { Act::Serviced } else { Act::None };
-            if a.put && high.is_none() && a.go == crate::droid::Go::Not {
-                a.lie = Some(made::upright(at, yaw));
-            }
         }
         // ---- it has been ready for a while, and here is whoever it belongs to
         if self.you.here && ((self.time * 20.0) as u32) % 20 == 0 {
@@ -1588,6 +1665,35 @@ pub(super) mod tests {
         assert!(by.iter().all(|(t, v)| v.iter().all(|b| *b >= if *t >= 3 { 5 } else { 3 })) && by.len() > 1);
         let rough: Vec<Bench> = s.lots.keys().filter_map(|l| s.bench_of(*l)).filter(|b| b.rough).collect();
         assert!(rough.len() > 3 && rough.iter().all(|b| (2..=3).contains(&b.best)), "{rough:?}");
+    }
+
+    /// The lamp over a bench is the same everywhere. Whoever has lost an arm under one knows it again; with somebody they trust it is not so bad;
+    /// whoever is to be taken to pieces knows what for; and whoever is off knows nothing.
+    #[test]
+    fn they_see_it_coming() {
+        let (mut s, w, _) = both();
+        let f = s.fitters(w)[0];
+        let (at, culture, now) = (s.entry(w), s.land.towns[w.0 as usize].lots[w.1 as usize].order.culture, s.clock.t);
+        let id = s.make_android(&Draft::new(Class::Fembot, Role::None, w.0, culture), at);
+        let fear = |s: &mut Society, ask: Ask| {
+            s.p_mut(id).mood.fear = 0.0;
+            s.book_in(w, 0, Held::On(id, Seat::ArmL), ask, Bill { coins: 0.0, hours: 1.0 });
+            let k = s.works.jobs.len() - 1;
+            s.works.jobs[k].hands = f;
+            s.sees_it_coming(k);
+            s.works.jobs.pop();
+            s.p(id).mood.fear
+        };
+        let (coat, mend, undo) = (fear(&mut s, Ask::Spray(3)), fear(&mut s, Ask::Mend(5)), fear(&mut s, Ask::Undo));
+        assert!(coat < mend && mend * 2.5 < undo && undo > 0.2, "{coat} {mend} {undo}");
+        s.p_mut(id).remember(super::super::person::Memory { when: now, act: Deed::Unlimbed, by: 0, to: id, place: w.0, feel: -0.9, sure: 1.0, from: 0, note: "left arm".into() });
+        let again = fear(&mut s, Ask::Mend(5));
+        let t = s.p_mut(id).tie_mut(f, now);
+        (t.trust, t.known) = (0.9, 0.9);
+        let friend = fear(&mut s, Ask::Mend(5));
+        assert!(again > mend * 1.3 && friend < again * 0.6, "{mend}, {again} the second time, {friend} with a friend");
+        s.switch_android(id, false, 0);
+        assert_eq!(fear(&mut s, Ask::Undo), 0.0);
     }
 
     /// One is made to order. There is somebody there from the first quarter of an hour, who is asked whether they can feel that, and can.

@@ -126,8 +126,11 @@ impl Society {
     fn both_in(&self, town: u16) -> Vec<Place> {
         [true, false].into_iter().filter_map(|m| self.house_in(town, m)).collect()
     }
-    /// What would be got for the least money for such a place on such a body, in any of those houses: in which, what it is, and what is asked for it.
-    fn cheapest(&self, houses: &[Place], d: &Droid, at: Seat, most: f32) -> Option<(Place, Lump, f32)> {
+    /// What would be got for such a place on such a body, in any of those houses: in which, what it is, and what is asked for it. `means`,
+    /// 0..4, is how well off whoever pays for it is: a poor house buys what is cheap, and a good one buys what is good, and what goes with
+    /// the rest.
+    fn best_buy(&self, houses: &[Place], d: &Droid, at: Seat, most: f32, means: u8) -> Option<(Place, Lump, f32)> {
+        let care = means.min(4) as f32 / 4.0;
         let mut best: Option<(f32, Place, Lump, f32)> = None;
         for l in houses.iter().copied() {
             for x in self.lots.get(&l).into_iter().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref()) {
@@ -139,7 +142,7 @@ impl Society {
                     continue;
                 }
                 // (one that goes with the rest is worth something to anybody; and so is one that is a left one)
-                let v = price * if x.limb.same_make(&d.head) { 0.55 } else if x.limb.class == d.class() { 0.8 } else { 1.0 } * if x.limb.seat == at { 1.0 } else { 1.25 } / (0.4 + 0.2 * x.limb.grade as f32);
+                let v = price.powf(1.0 - 0.75 * care) * if x.limb.same_make(&d.head) { 0.55 } else if x.limb.class == d.class() { 0.8 } else { 1.0 } * if x.limb.seat == at { 1.0 } else { 1.25 } / (0.4 + 0.2 * x.limb.grade as f32).powf(1.0 + 2.0 * care);
                 if best.as_ref().is_none_or(|b| v < b.0) {
                     best = Some((v, l, *x, price));
                 }
@@ -159,7 +162,7 @@ impl Society {
         let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
             Aim::Mend => self.bench_for(w.whom, w.coins),
-            Aim::Fill => { let d = self.p(w.whom).droid.as_deref()?; self.cheapest(&self.both_in(town), d, w.seat?, self.spare(self.purse(w.whom)).max(1.0)).map(|c| c.0) }
+            Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
             // (what can stand in a window again goes to the works. They give no more for it, but one need not look)
             Aim::Sell if self.p(w.whom).droid.as_ref().is_some_and(|d| d.health() > 0.62) => self.house_in(town, true).or_else(|| self.house_in(town, false)),
             Aim::Swap | Aim::Sell | Aim::Hawk => self.house_in(town, false),
@@ -273,8 +276,8 @@ impl Society {
         let at = w.seat?;
         let of = self.purse(w.whom);
         let spare = self.spare(of);
-        let d = self.p(w.whom).droid.as_deref()?;
-        let (_, x, price) = self.cheapest(&[l], d, at, spare)?;
+        let q = self.p(w.whom);
+        let (_, x, price) = self.best_buy(&[l], q.droid.as_deref()?, at, spare, q.class())?;
         let own = hands_of(self.p(w.whom), Some(at)) > 0 && at != Seat::Torso;
         let fitter = self.bench_of(l).is_some();
         // by whoever has a hand free: they themselves, or whoever has brought them, or somebody who works there and has nothing better to do
@@ -307,7 +310,8 @@ impl Society {
         let mut off = good;
         off.limb.taken_off();
         let gets = self.gives_for(l, &off);
-        let (_, x, price) = self.cheapest(&[l], d, at, gets * 0.6)?;
+        // (whatever is cheapest: that is the point of it)
+        let (_, x, price) = self.best_buy(&[l], d, at, gets * 0.6, 0)?;
         if x.limb.worth() > good.limb.worth() * 0.6 || self.till(l) < gets || hands_of(self.p(id), None) < 2 {
             return None;
         }
@@ -510,7 +514,9 @@ impl Society {
         if let Some(s) = lack {
             let q = self.p(id);
             let d = q.droid.as_deref().expect("it was made");
-            let any = self.cheapest(&self.both_in(q.town), d, s, f32::MAX);
+            let houses = self.both_in(q.town);
+            // (what there is money for; and if there is none for anything, what there would have to be)
+            let any = self.best_buy(&houses, d, s, spare, q.class()).or_else(|| self.best_buy(&houses, d, s, f32::MAX, 0));
             if let Some((_, _, price)) = any {
                 let can = price <= spare;
                 if free {
@@ -538,7 +544,7 @@ impl Society {
         if past_it {
             // cheaper to have another
             let d = self.p(id).droid.as_deref().expect("it was made");
-            if let Some((_, _, price)) = self.cheapest(&self.both_in(self.p(id).town), d, s, spare) {
+            if let Some((_, _, price)) = self.best_buy(&self.both_in(self.p(id).town), d, s, spare, self.p(id).class()) {
                 want(self, goer, Aim::Fill, Some(s), 0.85, price);
             }
             return;
@@ -849,12 +855,13 @@ impl Stage {
             // it has felt something
             self.mail.push((whom, Msg::Look { at: a.eye(), who: a.id, pull: 1.4 }));
         }
-        if a.t < if on { 3.2 } else { 6.0 } {
+        let Some(s) = self.soc.best_of(whom) else { return true };
+        let how = if on { Leave::Force } else { Leave::Dark };
+        if a.t < self.soc.takes(a.id, whom, s, how) {
             return false;
         }
         (a.act, a.tgt) = (Act::None, None);
         self.soc.works.wants.remove(&a.id);
-        let Some(s) = self.soc.best_of(whom) else { return true };
         if on {
             // whoever is awake, and has a hand, has something to say about it
             let hit = self.soc.p(whom).droid.as_ref().map_or(0.0, |d| d.able().hit);
@@ -870,7 +877,6 @@ impl Stage {
         }
         // (whoever does it is not on the stage while they are at it: it is done in the books, and they are told)
         let owner = self.soc.says_mine(whom);
-        let how = if on { Leave::Force } else { Leave::Dark };
         let seen: Vec<Id> = self.onlookers(&[a.id, whom]).into_iter().filter(|w| *w != a.id && *w != whom).collect();
         let Some(x) = self.soc.comes_off(whom, a.id, how, s) else { return true };
         self.refit(whom);
@@ -1019,7 +1025,11 @@ mod tests {
         let d = droid(&s, id);
         eprintln!("after {took:.1} hours: {}; {:.1} left of {:.1}", d.describe(), s.p(id).coins, jar.coins * 1.4);
         assert!(d.moves() && d.berth == Berth::Free && d.on && s.p(id).coins < jar.coins * 1.4 && !s.works.wants.contains_key(&id));
-        assert!(s.p(id).memory.iter().any(|m| m.act == Deed::Healed));
+        // (either somebody at a bench saw to it, or she went to the yard, where nobody does that for anybody, and did it herself. She has it down
+        // either way)
+        let q = s.p(id);
+        assert!(q.memory.iter().any(|m| m.act == Deed::Healed) || d.past.last().is_some_and(|p| p.what == Change::Fitted && p.by == id));
+        assert!(q.journal.iter().any(|n| n.text.contains("right leg") && n.weight > 0.6), "{:?}", q.journal);
         in_order(&s);
     }
 
@@ -1135,10 +1145,15 @@ mod tests {
         s.goes_on(id, 0, Leave::Own, Seat::ArmL, x).map_err(|e| e.1).expect("it fits");
         let k = Role::Nurse.skill();
         let was = s.p(id).skill(k);
+        // (the first evening it is only an arm. What it knows it gives away as it becomes theirs, a night at a time)
+        s.learns_from_the_hand(id);
+        assert!((s.p(id).skill(k) - was).abs() < 1e-4);
         for _ in 0..40 {
-            s.learns_from_the_hand(id);
+            s.clock.t += DAY;
+            s.night_of(id);
         }
-        assert!(s.p(id).skill(k) > was, "{was} and then {}", s.p(id).skill(k));
+        let own = droid(&s, id).own[1];
+        assert!(own > 0.4 && s.p(id).skill(k) > was + 0.05, "{was} and then {}, and {own} its own", s.p(id).skill(k));
     }
 
     /// Forty days of it, with nobody looking. Work is taken in and done, whoever is sold is sold, arms change hands; every list says the same thing;
@@ -1154,9 +1169,15 @@ mod tests {
         let mut minds: std::collections::BTreeMap<String, usize> = Default::default();
         let mut gone = std::collections::BTreeMap::<String, usize>::new();
         let alive: Vec<Id> = everyone(&s).map(|q| q.id).collect();
+        let works: Vec<Place> = s.houses().into_iter().filter(|h| h.1).map(|h| h.0).collect();
+        let mut week = 0;
         while s.clock.t < start + 40.0 * DAY {
             let t = s.clock.t + 60.0;
             s.advance(t);
+            if (s.clock.t - start) / DAY >= week as f64 * 5.0 {
+                week += 1;
+                eprintln!("day {:>2}: {}", (week - 1) * 5, works.iter().map(|l| format!("{:.0} in the till, {} in the window, {} on the pegs", s.till(*l), s.on_offer(*l).len(), s.lots[l].stock.iter().filter(|x| x.lump.is_some()).count())).collect::<Vec<_>>().join("; "));
+            }
             for j in &s.works.jobs {
                 let k = format!("{:?}", j.ask);
                 let k = k.split('(').next().unwrap_or("").to_string() + match j.what { Held::Part(_) => " a part", Held::On(..) => " on somebody", Held::New(..) => " somebody" };

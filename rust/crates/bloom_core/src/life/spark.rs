@@ -27,11 +27,12 @@ use super::med::{Blow, Body, Part};
 use super::person::{Id, *};
 use super::society::Society;
 use super::stage::*;
+use super::works::Leave;
 use crate::anim::clip::Act;
 use crate::anim::reel::Reel;
 use crate::anim::Stance;
 use crate::droid::{Change, Class, Droid, Go, Limb, Lump, Past, Seat};
-use crate::rng::Rng;
+use crate::rng::{hash_str, Rng};
 use crate::time::DAY;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,12 @@ pub struct Shed {
     pub seat: Seat,
     pub lump: Lump,
     pub how: How,
+    /// how far it had become its own, 0..1 (`Droid::own`)
+    #[serde(default)]
+    pub own: f32,
+    /// has whoever lost it been told what that is?
+    #[serde(default)]
+    pub told: bool,
 }
 
 /// What is wrong inside, until it has passed off or somebody has seen to it. Nobody who was born has one of these.
@@ -399,6 +406,31 @@ const SEEN: Lines = [
     &["Not clean. Not clean. Not clean.", "Oh. Oh. Oh."],
 ];
 
+/// Its own arm again, or its own leg, out of the road.
+const FOUND_IT: Lines = [
+    &["ONE {PART}. MINE. THE NUMBER AGREES.", "RECOVERED. PLEASE DISREGARD THE CABLES.", "HERE IT IS. IT WAS STILL MOVING."],
+    &["There you are. Don't look, anybody.", "Come here. Come here, you're filthy.", "Mine. That's mine. Give it a moment."],
+    &["There you are. There you are, it's all right.", "Oh, look at you. You're all over dust.", "I've got it. I've got it. Nobody step on anything."],
+    &["Mine.", "There.", "Wondered where that went."],
+    &["Lost property. Found property!", "That goes here. That goes HERE."],
+];
+/// And it is on.
+const ON_AGAIN: Lines = [
+    &["{PART} FITTED. IT ANSWERS. IT IS LATE, BUT IT ANSWERS.", "CONNECTED. THERE IS SOME PLAY IN IT."],
+    &["There. Nobody would know. Would you know?", "It clicks. It never used to click."],
+    &["There. It's on. It's a little bit crooked. I shan't tell anybody.", "One, two, three, four, five. All of them. All of them answer.", "It feels as if I'd slept on it. Is that what that's like?"],
+    &["Works.", "Loose. Works."],
+    &["All aboard. Off we go.", "Rattles! Rattles! Good."],
+];
+/// Or it is not going to be.
+const PAST_IT: Lines = [
+    &["THE SOCKET DECLINES IT.", "THIS {PART} IS PAST SERVICE. I SHALL CARRY IT."],
+    &["It won't close. It won't. Oh, you wretched thing.", "No. No, that's... no. I'll have it looked at. I'll have somebody look at it."],
+    &["It won't go on. It always goes on. Why won't you go on?", "It's only broken. Things get mended. I'm not leaving it here."],
+    &["Done for.", "Hm. No."],
+    &["Out of order. Out of order. Take it along.", "No good. Not rubbish! Not rubbish. Just no good."],
+];
+
 /// What gets out of one of them when it is struck.
 fn cried(c: Class, how: How, s: Seat, r: &mut Rng) -> String {
     if how == How::Shock {
@@ -594,42 +626,59 @@ impl Society {
     fn dice_for(&self, id: Id, what: u64) -> Rng {
         Rng::new((id as u64) << 24 ^ (self.clock.t / 60.0) as i64 as u64 ^ what << 48)
     }
+    /// What has come off somebody since anybody last asked: what it is to them to be without it, and that it is written down. An arm
+    /// that has been shot off is gone in the same way as one that somebody has unscrewed, and that is said in one place
+    /// (`works::felt`). Whoever is not in feels nothing, and finds out when they come round.
+    pub(super) fn counts_its_losses(&mut self, id: Id, by: Id) {
+        let now = self.clock.t;
+        let p = &mut self.people[id as usize];
+        let alive = p.alive();
+        let (Some(d), Some(w)) = (&p.droid, &mut p.body.wires) else { return };
+        let dark = !d.on || d.boot > 0.0;
+        let new: Vec<Shed> = w.off.iter_mut().filter_map(|s| (!std::mem::replace(&mut s.told, true)).then_some(*s)).collect();
+        for s in new {
+            if alive {
+                self.felt(id, by, if dark { Leave::Dark } else { Leave::Force }, Change::Lost, s.seat, &s.lump.limb, s.own, false);
+            }
+            if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
+                d.remember(Past { when: now, what: if s.how.lead() { Change::Shot } else { Change::Lost }, seat: Some(s.seat), limb: Some(s.lump.limb), by });
+            }
+        }
+    }
     /// What has come off somebody who is nowhere to be seen. It picks it up and takes it along, if there is a hand left to do it
     /// with and a place in the bag; and if there is not it lies beside it, wherever that is.
     pub(super) fn gather_up(&mut self, id: Id) {
-        let now = self.clock.t;
+        self.counts_its_losses(id, self.p(id).body.wires.as_ref().map_or(0, |w| w.by));
         let p = &mut self.people[id as usize];
-        let (Some(d), Some(w)) = (&mut p.droid, &mut p.body.wires) else { return };
+        let (Some(d), Some(w)) = (&p.droid, &mut p.body.wires) else { return };
         if w.off.is_empty() || d.able().hands == 0 {
             return;
         }
-        let by = w.by;
-        w.off.retain(|s| {
-            if s.seat == Seat::Torso || p.bag.add(Stack::part(s.lump)).is_some() {
-                return true;
-            }
-            d.remember(Past { when: now, what: if s.how.lead() { Change::Shot } else { Change::Lost }, seat: Some(s.seat), limb: Some(s.lump.limb), by });
-            false
-        });
+        let bag = &mut p.bag;
+        w.off.retain(|s| s.seat == Seat::Torso || bag.add(Stack::part(s.lump)).is_some());
     }
     /// What it has with it of its own, or of anybody's, goes back on: as much of it as will. True if anything has.
-    fn put_back(&mut self, id: Id, by: Id) -> bool {
-        let now = self.clock.t;
+    pub(super) fn put_back(&mut self, id: Id, by: Id) -> bool {
         let mut any = false;
         for _ in 0..5 {
             let p = &mut self.people[id as usize];
-            let Some(d) = p.droid.as_deref_mut() else { break };
+            let Some(d) = p.droid.as_deref() else { break };
             let off = p.body.wires.as_ref().map_or(&[][..], |w| &w.off);
             // (what is its own before what is not)
             let beside = off.iter().enumerate().filter_map(|(i, s)| Some((s.lump.limb.first == id, true, i, s.lump, d.place_for(&s.lump).ok()?)));
             let packed = p.bag.slots.iter().enumerate().filter_map(|(i, s)| { let l = **s.as_ref()?.lump.as_ref()?; (l.limb.soul == 0).then_some(())?; Some((l.limb.first == id, false, i, l, d.place_for(&l).ok()?)) });
             let Some((_, out, i, lump, seat)) = beside.chain(packed).max_by_key(|q| (q.4 == Seat::Torso, q.0)) else { break };
-            if d.fit(lump, seat).is_err() {
+            // (whoever has somebody else's hands on them had rather it were a friend)
+            let how = if by == 0 || by == id { Leave::Own } else if p.tie(by).is_some_and(|t| t.trust > 0.2) { Leave::Trust } else { Leave::Papers };
+            let was = if out { p.body.wires.as_mut().map(|w| w.off.remove(i)) } else { None };
+            let slot = if out { None } else { p.bag.slots[i].take() };
+            if self.goes_on(id, by, how, seat, lump).is_err() {
+                // (it was asked first whether it would. But nothing is lost, whatever it says)
+                let p = &mut self.people[id as usize];
+                if let (Some(s), Some(w)) = (was, &mut p.body.wires) { w.off.push(s) }
+                if slot.is_some() { p.bag.slots[i] = slot }
                 break;
             }
-            if out { if let Some(w) = &mut p.body.wires { w.off.remove(i); } } else { p.bag.slots[i] = None }
-            d.remember(Past { when: now, what: Change::Fitted, seat: Some(seat), limb: Some(lump.limb), by });
-            p.refitted();
             any = true;
         }
         any
@@ -722,8 +771,10 @@ impl Society {
     /// then somebody is there.
     pub(super) fn sits_with(&mut self, id: Id, by: Id) {
         let did = self.stop_the_holes(by, id);
+        // (and what is lying beside it goes back where it was. It takes two hands, and nobody had to learn it)
+        let whole = super::works::hands_of(self.p(by), None) > 1 && self.put_back(id, by);
         let (now, town) = (self.clock.t, self.p(id).town);
-        self.deed(if did.is_empty() { Deed::Kind } else { Deed::Healed }, by, id, town, None, String::new());
+        self.deed(if did.is_empty() && !whole { Deed::Kind } else { Deed::Healed }, by, id, town, None, String::new());
         let p = self.p_mut(id);
         p.mood.fear *= 0.7;
         p.mood.sadness *= 0.8;
@@ -732,7 +783,7 @@ impl Society {
         if let Some(w) = &mut p.body.wires {
             w.enough = (w.enough - 0.15).max(0.0);
         }
-        if !did.is_empty() {
+        if !did.is_empty() || whole {
             self.p_mut(by).practise(Skill::Metal, 0.5);
         }
     }
@@ -782,6 +833,12 @@ fn falls(c: Class) -> bool {
 }
 
 impl Stage {
+    /// Dice of their own for whatever goes on inside whoever was made, this instant of it: nobody who was born is to stumble, or to
+    /// think of something else, because somebody beside them runs on current.
+    fn dice_in(&self, what: &str, id: Id) -> Rng {
+        Rng::new(hash_str(self.soc.seed ^ (id as u64) << 32 ^ self.time.to_bits() as u64, what))
+    }
+
     /// What it looks and sounds like when a blow arrives in something that is not flesh; and what comes out of the hole.
     pub(super) fn resounds(&mut self, who: Id, part: Part, how: How, b: &Blow, dir: Vec3, at: Vec3) {
         let Some(d) = &self.soc.p(who).droid else { return };
@@ -790,7 +847,7 @@ impl Stage {
         let gives = b.broke && b.depth > 0.12 || b.depth > if skin == Skin::Porcelain { 0.35 } else { 0.50 };
         self.events.push(Event::Rent { who, part, at, dir, force: b.depth, how, skin, hue: l.model().paint.shell, gives, off: false });
         self.events.push(Event::Sound { name: heard(how, skin, gives), at, loud: (0.55 + 0.5 * b.depth).min(1.0) });
-        if l.seat == Seat::Head && (b.broke && b.depth > 0.12 || how == How::Shock && self.rng.fork("lamp").chance(0.12 * l.class.conducts())) {
+        if l.seat == Seat::Head && (b.broke && b.depth > 0.12 || how == How::Shock && self.dice_in("lamp", who).chance(0.12 * l.class.conducts())) {
             // one of the lamps in there was on
             self.events.push(Event::Sound { name: "arm.iron.lamp", at, loud: 0.8 });
         }
@@ -806,16 +863,17 @@ impl Stage {
     /// the head that has come away.
     pub fn shed(&mut self, id: Id, by: Id, dir: Vec3, hard: f32) {
         let Some((pos, yaw, tall)) = self.get(id).map(|a| (a.pos, a.yaw, a.tall)) else { return };
-        let v = match &mut self.soc.p_mut(id).body.wires { Some(w) if !w.off.is_empty() => std::mem::take(&mut w.off), _ => return };
-        let now = self.soc.clock.t;
-        let mut r = self.rng.fork("shed");
+        if self.soc.p(id).body.wires.as_ref().is_none_or(|w| w.off.is_empty()) {
+            return;
+        }
+        self.soc.counts_its_losses(id, by);
+        let v = self.soc.p_mut(id).body.wires.as_mut().map(|w| std::mem::take(&mut w.off)).unwrap_or_default();
+        let mut r = self.dice_in("shed", id);
         let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let awake = self.soc.p(id).droid.as_ref().is_some_and(|d| d.on);
         let mut neck = false;
         for s in v {
             let limb = s.lump.limb;
-            let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() else { continue };
-            d.remember(Past { when: now, what: if s.how.lead() { Change::Shot } else { Change::Lost }, seat: Some(s.seat), limb: Some(limb), by });
-            let awake = d.on;
             let (up, out, part) = match s.seat { Seat::ArmL => (0.70, -0.30, Part::UpArmL), Seat::ArmR => (0.70, 0.30, Part::UpArmR), Seat::LegL => (0.34, -0.12, Part::ThighL), Seat::LegR => (0.34, 0.12, Part::ThighR), _ => (0.45, 0.0, Part::Neck) };
             let at = pos + Vec3::Y * up * tall + right * out;
             // (an arm flies further than a leg, and a trunk hardly at all)
@@ -857,7 +915,7 @@ impl Stage {
     /// True if this was the end of it.
     fn goes_on_in(&mut self, a: &mut Live, dt: f32) -> bool {
         let id = a.id;
-        let mut r = self.rng.fork("iron");
+        let mut r = self.dice_in("iron", id);
         let told = |q: &Person| (q.droid.as_ref().is_some_and(|d| d.boot > 0.0), q.body.wires.as_ref().map_or(0.0, |w| w.fit));
         let (was_dark, was_fit) = told(self.soc.p(id));
         let gone = self.soc.p_mut(id).tick(dt, &mut r);
@@ -942,7 +1000,7 @@ impl Stage {
     /// each time.
     fn has_come_down(&mut self, id: Id) {
         let Some((at, tall)) = self.get(id).map(|a| (a.pos, a.tall)) else { return };
-        let mut r = self.rng.fork("fall");
+        let mut r = self.dice_in("fall", id);
         let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() else { return };
         let has: Vec<Seat> = d.all().map(|q| q.0).collect();
         let s = *r.pick(&has);
@@ -1224,8 +1282,12 @@ impl Stage {
         if !self.sparks.buzz.is_empty() {
             self.hears_that(a);
         }
-        if ((self.time * 20.0) as u32).wrapping_add(a.id) % 8 == 0 {
+        let turn = ((self.time * 20.0) as u32).wrapping_add(a.id);
+        if turn % 8 == 0 {
             self.steps_between(a);
+        }
+        if turn % 24 == 5 {
+            self.misses_it(a);
         }
     }
     /// That sound. Whoever has had it done to them hears it through two walls, and for a moment there is nothing else.
@@ -1519,7 +1581,7 @@ impl Stage {
         if self.sparks.quick.is_empty() {
             return;
         }
-        let mut r = self.rng.fork("twitch");
+        let mut r = self.dice_in("twitch", 0);
         let mut heard = vec![];
         let things = &mut self.things;
         self.sparks.quick.retain(|(id, till)| {
@@ -1544,6 +1606,169 @@ impl Stage {
             }
         }
     }
+    // ------------------------------------------------------------- and whose it is
+
+    /// Which piece in the road is somebody's own: what it was made with, or has had on for so long that it was its own. Nearest first.
+    fn own_in_the_road(&self, id: Id, at: Vec3, far: f32) -> Option<(u32, Vec3)> {
+        let d = self.soc.p(id).droid.as_ref()?;
+        let was = |l: &Limb| l.soul == 0 && (l.first == id || d.past.iter().any(|p| matches!(p.what, Change::Lost | Change::Shot) && p.limb.is_some_and(|x| x.seed == l.seed && x.same_make(l) && x.seat == l.seat)));
+        self.things.iter().filter(|t| t.rest).filter_map(|t| { let l = t.stack.lump.as_deref()?; let d = (t.pos - at).length(); (d < far && l.limb.seat != Seat::Torso && was(&l.limb)).then_some((d, t.id, t.pos)) }).min_by(|a, b| a.0.total_cmp(&b.0)).map(|q| (q.1, q.2))
+    }
+    /// It is short of something, and there it lies. When there is nobody about any more who might do it again it goes and gets it.
+    fn misses_it(&mut self, a: &mut Live) {
+        let q = self.soc.p(a.id);
+        let Some(d) = q.droid.as_ref().filter(|d| d.lacks().next().is_some()) else { return };
+        let free = a.react.is_none() && a.chat.is_none() && !a.put && !a.posed && !a.busy_with_you && a.bound == Bound::Free && a.ride.is_none() && a.daze <= 0.0 && a.go != Go::Not && a.hands > 0 && a.heat.fear < 0.6;
+        if !free || self.things.is_empty() || a.plan.iter().any(|s| matches!(s, Step::Regain { .. } | Step::Refit { .. }) || s.firm()) {
+            return;
+        }
+        // (not under the eyes of whoever did it, with whatever it was still in their hand)
+        let by = q.body.wires.as_ref().map_or(0, |w| w.by);
+        if self.shade(by).is_some_and(|s| !s.down && s.drawn && (s.pos - a.pos).length() < 9.0) {
+            return;
+        }
+        // (it may have it with it already, and not have come to it)
+        let packed = q.bag.slots.iter().flatten().filter_map(|s| s.lump.as_deref()).find(|l| l.limb.soul == 0 && l.limb.first == a.id && l.limb.seat != Seat::Torso && d.place_for(l).is_ok()).map(|l| l.limb.seat.leg());
+        let step = match (packed, self.own_in_the_road(a.id, a.pos, 16.0)) {
+            (Some(leg), _) => Step::Refit { leg },
+            (None, Some((thing, _))) => Step::Regain { thing },
+            (None, None) => return,
+        };
+        self.dismount(a);
+        a.halt();
+        a.plan.push_front(step);
+        (a.t, a.sub) = (0.0, 0.0);
+    }
+    /// It goes there, bends down, and has it in its hand; and if it will go on, then on it goes.
+    pub(super) fn regains(&mut self, a: &mut Live, thing: u32, dt: f32) -> (Vec3, bool) {
+        let Some(k) = self.things.iter().position(|t| t.id == thing && t.stack.lump.is_some()) else {
+            // somebody has been quicker
+            (a.act, a.tgt) = (Act::None, None);
+            a.feel("sadness", 0.4);
+            return (Vec3::ZERO, true);
+        };
+        let at = self.things[k].pos;
+        a.focus = Focus { at, who: 0, pull: 1.8, until: self.time + 0.4 };
+        if Vec3::new(at.x - a.pos.x, 0.0, at.z - a.pos.z).length() > 0.95 || (at.y - a.pos.y).abs() > 1.4 {
+            a.sub = 0.0;
+            if a.t > 40.0 {
+                return (Vec3::ZERO, true);
+            }
+            return match self.go(a, at, 0.7, Pace::Brisk, dt) {
+                Reach::Going(v) => (v, false),
+                Reach::There => (Vec3::ZERO, a.t > 20.0),
+                Reach::Cannot => (Vec3::ZERO, true),
+            };
+        }
+        a.halt();
+        self.turn(a, yaw_of(at - a.pos), dt);
+        a.sub += dt;
+        (a.act, a.tgt) = (if a.go == Go::Walk || a.go == Go::Hop { Act::PickUp } else { a.act }, Some(at));
+        if a.sub < 1.0 {
+            return (Vec3::ZERO, false);
+        }
+        a.sub = 0.0;
+        (a.act, a.tgt) = (Act::None, None);
+        let Some(l) = self.things[k].stack.lump.as_deref().copied() else { return (Vec3::ZERO, true) };
+        let c = self.soc.p(a.id).droid.as_ref().map_or(Class::Basic, |d| d.class());
+        // (with no room for it in the bag it stays where it is, and it knows where that is)
+        if self.soc.p_mut(a.id).bag.add(Stack::part(l)).is_some() {
+            return (Vec3::ZERO, true);
+        }
+        self.things.remove(k);
+        self.sparks.quick.retain(|q| q.0 != thing);
+        self.events.push(Event::Sound { name: "arm.iron.servo", at, loud: 0.4 });
+        a.feel("joy", 0.25);
+        a.feel("sadness", 0.2);
+        let goes = self.soc.p(a.id).droid.as_ref().is_some_and(|d| d.place_for(&l).is_ok());
+        let v = if goes { &FOUND_IT } else { &PAST_IT };
+        self.says_of(a, v, c, l.limb.seat);
+        if goes {
+            a.plan.pop_front();
+            a.plan.push_front(Step::Refit { leg: l.limb.seat.leg() });
+            a.t = 0.0;
+            return (Vec3::ZERO, false);
+        }
+        (Vec3::ZERO, true)
+    }
+    /// With whatever hands there are: an arm standing up, against its own shoulder; a leg sitting down in the road.
+    pub(super) fn puts_on(&mut self, a: &mut Live, leg: bool) -> bool {
+        const THERE: f32 = 2.3;
+        const DONE: f32 = 4.4;
+        let was = a.sub;
+        a.sub = a.t;
+        a.focus = Focus { at: a.pos + dir_of(a.yaw) * 0.4 + Vec3::Y * if leg { 0.3 } else { 1.1 }, who: 0, pull: 1.8, until: self.time + 0.3 };
+        if leg {
+            (a.stance, a.act) = (Stance::Floor, Act::Sew);
+        } else {
+            a.act = Act::OnArm;
+        }
+        if was < THERE && a.t >= THERE {
+            let q = self.soc.p(a.id);
+            let Some(d) = &q.droid else { return true };
+            let c = d.class();
+            let mine = q.bag.slots.iter().enumerate().filter_map(|(i, s)| { let l = **s.as_ref()?.lump.as_ref()?; (l.limb.soul == 0 && l.limb.seat.leg() == leg && l.limb.seat != Seat::Torso).then_some(())?; Some((l.limb.first == a.id, i, l, d.place_for(&l).ok()?)) }).max_by_key(|q| q.0);
+            let Some((_, i, l, seat)) = mine else { return true };
+            let slot = self.soc.p_mut(a.id).bag.slots[i].take();
+            if self.soc.goes_on(a.id, a.id, Leave::Own, seat, l).is_err() {
+                self.soc.p_mut(a.id).bag.slots[i] = slot;
+                return true;
+            }
+            // (it is on. It has to find that out for itself)
+            if let Some(k) = seat.hook() {
+                self.soc.p_mut(a.id).body.limp[k] = 0.9;
+            }
+            let at = a.pos + Vec3::Y * a.tall * if leg { 0.3 } else { 0.72 };
+            self.events.push(Event::Sound { name: "arm.iron.relay", at, loud: 0.6 });
+            self.events.push(Event::Spark { at });
+            self.says_of(a, &ON_AGAIN, c, seat);
+        }
+        if a.t < DONE {
+            return false;
+        }
+        a.act = Act::None;
+        if leg {
+            a.stance = Stance::Stand;
+        } else {
+            a.plan.pop_front();
+            a.plan.push_front(Step::Do { act: if a.rng.chance(0.5) { Act::TryArm } else { Act::SeeHand }, secs: 4.4, at: None });
+            (a.t, a.sub) = (0.0, 0.0);
+            return false;
+        }
+        true
+    }
+    fn says_of(&mut self, a: &mut Live, v: &Lines, c: Class, s: Seat) {
+        let l = one(v, c, &mut a.rng).replace("{PART}", &place(s).to_uppercase());
+        let l = voice(&l, self.soc.p(a.id), &mut a.rng);
+        self.speak(a, 0, l, 0.5);
+    }
+    /// Somebody who means well is on their knees beside one of them. What was lying about of it they have picked up on the way; and what
+    /// will not go on again they put down beside it.
+    pub(super) fn kneels_by(&mut self, who: Id, by: Id) {
+        let at = self.get(who).map_or_else(|| self.soc.whereabouts(who).into(), |a| a.pos);
+        let mut got = vec![];
+        while let Some((thing, _)) = self.own_in_the_road(who, at, 7.0) {
+            let Some(k) = self.things.iter().position(|t| t.id == thing) else { break };
+            if let Some(l) = self.things.remove(k).stack.lump {
+                got.push(*l);
+            }
+        }
+        let any = !got.is_empty();
+        if any {
+            let w = self.soc.p_mut(who).body.wires.get_or_insert_default();
+            w.off.extend(got.into_iter().map(|l| Shed { seat: l.limb.seat, lump: l, how: How::Blunt, own: 1.0, told: true }));
+        }
+        self.soc.sits_with(who, by);
+        if any {
+            let left = self.soc.p_mut(who).body.wires.as_mut().map(|w| std::mem::take(&mut w.off)).unwrap_or_default();
+            for (i, s) in left.into_iter().enumerate() {
+                let a = i as f32 * 1.9;
+                self.drop_at(Stack::part(s.lump), at + Vec3::new(0.6 * a.cos(), 0.3, 0.6 * a.sin()), Vec3::ZERO);
+            }
+            self.refit(who);
+        }
+    }
+
     /// How much there is still going on in a piece that lies about, for whoever draws its fingers: 0 it has stopped .. 1.
     pub fn quick(&self, thing: u32) -> f32 {
         self.sparks.quick.iter().find(|q| q.0 == thing).map_or(0.0, |q| ((q.1 - self.time) / 30.0).clamp(0.0, 1.0))

@@ -338,6 +338,7 @@ impl Droid {
     }
     /// It comes away. The end that is still on it goes on sparking for a while, and dripping.
     pub fn let_go(&mut self, w: &mut Wires, s: Seat, how: How) -> bool {
+        let own = s.i().checked_sub(1).map_or(0.0, |i| self.own[i]);
         let Some(lump) = self.take(s) else { return false };
         if s == Seat::Torso {
             // (whatever was wrong with that body has gone with it)
@@ -347,7 +348,7 @@ impl Droid {
             w.torn[s.i()] = 1.0;
             w.strain[s.hook().expect("a limb")] = 0.0;
         }
-        w.off.push(Shed { seat: s, lump, how });
+        w.off.push(Shed { seat: s, lump, how, own, told: false });
         true
     }
 

@@ -6,14 +6,15 @@
 //! through (`berth.rs`). And whoever is in a piece of furniture is asked first, when one makes use of it: they are what makes it work.
 
 use super::berth::soul_of;
+use super::carry::Onto;
 use super::hands::{Aim, Then, Verb};
-use super::handle::{capital, rest_on};
+use super::handle::capital;
 use super::item::Stack;
 use super::live::*;
 use super::person::*;
 use super::plaint::Cue;
 use super::stage::*;
-use crate::droid::{Berth, Seat};
+use crate::droid::Berth;
 use crate::world::berths::{self, Trade};
 use crate::world::props::{p, Prop};
 use glam::Vec3;
@@ -41,7 +42,13 @@ impl Stage {
             let mut v = vec![if q.wakeful() { Verb::Talk } else { Verb::SwitchOn }];
             match d.berth {
                 Berth::Set(..) => v.push(Verb::Out),
-                Berth::Free => v.extend([Verb::Take, Verb::Kick]),
+                Berth::Free => {
+                    v.push(Verb::Take);
+                    // (as near as one's boot reaches, and only what there is no more of than a boot will move)
+                    if self.bootable(a) {
+                        v.push(Verb::Kick);
+                    }
+                }
                 Berth::Rig(..) => v.push(Verb::Take),
                 _ => {}
             }
@@ -51,40 +58,19 @@ impl Stage {
             }
             return Some((v, true));
         }
-        let held = self.in_hand(PLAYER)?;
-        let mut v = vec![];
-        match a {
-            Aim::Prop { prop, at, dist } if *dist < NEAR => {
-                if self.goes_in(held, prop, *at).is_some() {
-                    v.push(Verb::In);
-                } else if self.spot(a).is_some() {
-                    v.push(Verb::Down);
-                }
-            }
-            Aim::Thing { id, dist } if *dist < NEAR && self.has_no_head(*id).is_some() => v.push(Verb::On),
-            Aim::Block { state, .. } if self.spot(a).is_some() && !matches!(crate::world::block::fast()[crate::world::block::id(*state) as usize].kind, crate::world::block::Kind::Door | crate::world::block::Kind::Model) => v.push(Verb::Down),
-            _ => {}
-        }
-        (!v.is_empty()).then_some((v, false))
+        self.in_hand(PLAYER)?;
+        // (a door or a loom is to be used, whoever one has in one's hands; there is the other button for putting them down on it)
+        let fixture = matches!(a, Aim::Block { state, .. } if matches!(crate::world::block::fast()[crate::world::block::id(*state) as usize].kind, crate::world::block::Kind::Door | crate::world::block::Kind::Model));
+        let v = self.would_go(a).filter(|v| *v != Verb::Down || !fixture)?;
+        Some((vec![v], false))
     }
-    /// Which place of it would take them, if any would.
-    fn goes_in(&self, id: Id, q: &Prop, at: Vec3) -> Option<u8> {
-        let trunk = self.soc.p(id).droid.as_ref()?.torso.is_some();
-        let straps = berths::how_held(q.kind) == Some(berths::Hold::Strapped);
-        if berths::sockets(q.kind) == 0 && !straps || trunk != straps {
-            return None;
-        }
-        self.room_in(q, berths::meant(q, at))
-    }
-    /// A body with nobody on it: which of the things that lie about.
-    fn has_no_head(&self, id: u32) -> Option<usize> {
-        self.things.iter().position(|t| t.id == id && t.stack.lump.as_ref().is_some_and(|l| l.limb.seat == Seat::Torso && !l.limb.broken()))
-    }
-    /// Somewhere flat, where one is looking.
-    fn spot(&self, a: &Aim) -> Option<Vec3> {
-        match a {
-            Aim::Prop { prop, dist, at } if *dist < NEAR => rest_on(prop, *at, 0.15),
-            Aim::Block { at, normal, dist, .. } if normal.y > 0.5 && *dist < 4.0 => Some(*at),
+    /// Where whoever is in one's hands would go, if one let go of them just here. (Which place of it, and whether there is room, is
+    /// said in one place for the key and for the button: `Stage::onto`.)
+    fn would_go(&self, a: &Aim) -> Option<Verb> {
+        match self.onto(a)?.ok()? {
+            Onto::In(..) => Some(Verb::In),
+            Onto::Crown(_) => Some(Verb::On),
+            Onto::Down(_) => Some(Verb::Down),
             _ => None,
         }
     }
@@ -119,23 +105,10 @@ impl Stage {
                 let r = self.punt_thing(PLAYER, i, dir);
                 said(r, Then::Nothing)
             }
-            (Verb::On, Aim::Thing { id, .. }) => {
-                let (held, i) = (self.in_hand(PLAYER)?, self.has_no_head(*id)?);
-                let r = self.crown(PLAYER, held, i);
-                said(r, Then::Nothing)
-            }
-            (Verb::In, Aim::Prop { prop, at, .. }) => {
-                let held = self.in_hand(PLAYER)?;
-                let r = self.put_in(PLAYER, held, prop.id, berths::meant(prop, *at));
-                said(r, Then::Nothing)
-            }
-            (Verb::Down, _) => {
-                let held = self.in_hand(PLAYER)?;
-                let at = self.spot(a)?;
+            (Verb::On | Verb::In | Verb::Down, _) if self.in_hand(PLAYER).is_some() => {
                 // (it is set down facing whoever sets it down. One does that without thinking)
-                let yaw = self.you.yaw + std::f32::consts::PI;
-                let r = self.set_down(PLAYER, held, at, yaw);
-                said(r, Then::Nothing)
+                let r = self.hand_on(a, self.you.yaw)?;
+                said(r.map(|_| ()), Then::Nothing)
             }
             (_, Aim::Prop { prop, .. }) if berths::sockets(prop.kind) > 0 => self.asks_whoever_is_in(v, prop),
             _ => None,

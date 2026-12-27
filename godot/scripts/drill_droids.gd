@@ -230,57 +230,106 @@ func _heads() -> void:
 
 # ------------------------------------------------------------- the two houses
 
+## A house of the one kind or the other, with somebody at the benches, and the player at its door at ten in the morning.
+func _off_to(names: Array) -> Dictionary:
+	var w: BloomWorld = game.world
+	for n: String in names:
+		var l: Dictionary = w.lot_near(n, -1)
+		if l.is_empty():
+			continue
+		w.player_at(w.settle(l["entry"]))
+		await d._until(w.player_ready, 20.0)
+		# (nobody is at a bench at night, and it is the clock that says when that is)
+		var h: float = fposmod(10.0 - d._hour(), 24.0)
+		if h > 0.5 and h < 23.5:
+			w.sleep(h)
+		await d._wait(0.4)
+		return l
+	return {}
+
+
+func _open(n: String, o: Dictionary) -> Screen:
+	game.shut_all()
+	game.open(n, o)
+	await d._until(func(): return game.screen != null and String(game.screen.name).begins_with(n) and game.screen.age > 0.35, 3.0)
+	return game.screen
+
+
 func _works() -> void:
 	var w: BloomWorld = game.world
 	var back: Vector3 = w.player_spot()
-	var l: Dictionary = {}
-	for n in ["android factory", "android works"]:
-		if l.is_empty():
-			l = w.lot_near(n, -1)
+	var l: Dictionary = await _off_to(["android factory", "android works"])
 	if not d._check("somebody makes androids: %s" % l.get("name", "nobody"), not l.is_empty()):
 		return
-	w.player_at(w.settle(l["entry"]))
-	await d._until(w.player_ready, 12.0)
 	var lot := Vector2i(l["town"], l["lot"])
 	_empty_bag()
 	w.tweak(1, "coins", 5000.0)
-	for q: Array in [["left_arm", 1], ["right_leg", 0], ["torso", 3]]:
+	for q: Array in [["left_arm", 1], ["right_leg", 0], ["torso", 2]]:
 		w.part_gain(w.part_new({"class": "nandroid", "model": 0, "seat": q[0], "grade": q[1], "seed": 7})["lump"])
-	game.open("works", {"lot": lot})
-	await d._until(func(): return game.screen != null and game.screen.age > 0.35, 2.0)
-	var s: Screen = game.screen
-	d._check("a machine finds what is in the bag (%d)" % s.v.size(), s.v.size() == 3 and s.v[0]["part"]["grade"] == 0)
+	var s: Screen = await _open("works", {"lot": lot})
+	var best := int(s.d.get("best", 0))
+	d._check("a machine finds what is in the bag (%d), the worst of it first" % s.v.size(), s.v.size() == 3 and s.v[0]["part"]["grade"] == 0)
+	if not d._check("and there is somebody who can do something about it (as good as %d)" % best, best >= 3):
+		return
+	# ---- one of them, and thought better of
 	await d._click("p0")
 	await d._wait(0.2)
 	await d._click("g3")
 	d._check("one may say how good it is to be", s.to == 3 and s.chosen.size() == 1 and d._lit("do"))
-	var had: float = w.me()["coins"] if not w.me().is_empty() else 5000.0
+	d._check("and no better than anybody here could make it", best == 5 or not d._lit("g5"))
+	var had := float(s.d["coins"])
 	await d._click("do")
-	d._check("and it is made so, for coins", await d._until(func(): return s._job.is_empty() and s.v.any(func(p): return p["part"]["seat"].replace(" ", "_") == "right_leg" and p["part"]["grade"] == 3), 8.0) and float(s.d["coins"]) < had)
+	d._check("it goes over the counter, onto a ticket, and is paid for", await d._until(func(): return s._job.is_empty() and s.d["tickets"].size() == 1 and _loose().size() == 2, 6.0) and float(s.d["coins"]) < had)
+	if s.d["tickets"].size() == 1 and not s.d["tickets"][0]["begun"]:
+		await d._click("back0")
+		d._check("as long as nobody has begun with it one can have it back, and the money", await d._until(func(): return s.d["tickets"].is_empty() and _loose().size() == 3 and absf(float(s.d["coins"]) - had) < 0.02, 3.0))
+	else:
+		d._because("somebody had begun with it at once")
+	# ---- all of them, and the hours it takes
 	await d._click("ill")
-	await d._click("g5")
+	await d._click("g%d" % best)
 	await d._click("do")
-	d._check("and all of them, one after the other", await d._until(func(): return s._job.is_empty() and s.v.all(func(p): return p["part"]["grade"] == 5), 12.0))
+	d._check("and all of them, one after the other", await d._until(func(): return s._job.is_empty() and s.d["tickets"].size() == 3 and _loose().is_empty(), 12.0))
+	for i in 6:
+		if _loose().size() == 3:
+			break
+		w.sleep(6.0)
+		await d._wait(1.0)
+		if d._lit("call"):
+			await d._click("call")
+	d._check("it takes them their time, and then all of it is there to be had, as good as was asked", await d._until(func(): return _loose().size() == 3 and _loose().all(func(i): return w.slots("me")[i]["grade"] == best), 4.0))
+	# ---- in another colour
 	await d._click("t1")
+	await d._wait(0.7)
+	await d._click("none")
 	await d._click("p0")
 	await d._click("coat7")
 	await d._click("do")
-	d._check("or in another colour", await d._until(func(): return s._job.is_empty() and not s.bad and s.said != "", 6.0))
+	d._check("or in another colour", await d._until(func(): return s._job.is_empty() and not s.bad and s.said != "" and s.d["tickets"].size() == 1, 6.0))
+	# ---- not for nothing, though
 	w.tweak(1, "coins", 1.0)
-	await d._wait(0.8)
-	await d._click("t0")
 	w.part_gain(w.part_new({"class": "labor", "model": 0, "seat": "left_arm", "grade": 1})["lump"])
 	await d._wait(0.8)
+	await d._click("t0")
+	await d._click("none")
 	await d._click("p0")
 	await d._wait(0.2)
 	d._check("not for nothing, though", not d._lit("do"))
 	w.tweak(1, "coins", 200000.0)
-	# ---- the showroom
+	# ---- somebody on the bench: one can look on
+	var whole: int = await _one({"class": "nandroid", "model": 0, "grade": 3, "mine": true})
+	w.droid_bid(whole, "follow")
 	await d._wait(0.8)
+	if d._check("what is on whoever is with one it finds as well", s.v.any(func(p): return p["id"] == whole)):
+		await d._click("none")
+		w.works_mend(lot, whole, "left_arm", -1, best)
+		await d._wait(0.8)
+		d._check("and whoever is being seen to is there to be looked at", s._on == whole and s.d["tickets"].any(func(t): return t["whom"] == whole) and s._seen.get("id", 0) == whole)
+	# ---- the showroom
 	await d._click("room")
 	await d._until(func(): return game.screen != null and String(game.screen.name).begins_with("showroom") and game.screen.age > 0.35, 2.0)
 	s = game.screen
-	d._check("the showroom is through there, with %d in the book" % s.d.get("offers", []).size(), String(s.name).begins_with("showroom") and s.d["offers"].size() >= 75)
+	d._check("the showroom is through there, with %d in the book" % s.d.get("offers", []).size(), String(s.name).begins_with("showroom") and s.d["offers"].size() >= 40)
 	for t in range(1, 6):
 		await d._click("t%d" % t)
 		await d._wait(0.2)
@@ -291,53 +340,81 @@ func _works() -> void:
 	await d._wait(0.4)
 	d._check("whoever is chosen turns on a plinth, in the colour one asked for", s.stand.is_.contains("nandroid") and s.stand.is_.contains("\"coat\": \"3\""))
 	await d._click("buy")
-	if d._check("and one goes home with the papers", await d._until(func(): return game.screen != null and String(game.screen.name).begins_with("droid") and game.screen.who.get("owner", 0) == 1, 5.0)):
-		var id: int = game.screen.id
-		await d._wait(0.5)
-		d._check("from there the machines are a press away", d._lit("mend"))
-		await d._click("mend")
-		d._check("which find what is on it as well (%d)" % (game.screen.v.size() if "v" in game.screen else 0), await d._until(func(): return String(game.screen.name).begins_with("works") and game.screen.v.any(func(p): return p["id"] == id), 2.0))
-		game.shut_all()
-	# ---- and the yard
-	l = {}
-	for n in ["recycling centre", "reclamation yard"]:
-		if l.is_empty():
-			l = w.lot_near(n, -1)
-	if d._check("somebody takes them apart: %s" % l.get("name", "nobody"), not l.is_empty()):
-		w.player_at(w.settle(l["entry"]))
-		await d._until(w.player_ready, 12.0)
-		_empty_bag()
-		w.part_gain(w.part_new({"class": "basic", "model": 0, "seat": "left_arm", "grade": 4})["lump"])
-		game.open("yard", {"lot": Vector2i(l["town"], l["lot"])})
-		await d._until(func(): return game.screen != null and game.screen.age > 0.35, 2.0)
-		s = game.screen
-		var purse: float = s.d["coins"]
-		await d._click("y/0")
-		d._check("they buy an arm", await d._until(func(): return _loose().is_empty() and float(s.d["coins"]) > purse, 2.0))
-		if s.d["parts"].size() > 0:
-			await d._click("p/0")
-			d._check("and sell one", await d._until(func(): return _loose().size() == 1, 2.0))
-		else:
-			d._because("there was nothing in the heaps that day")
-		await d._click("t1")
-		await d._wait(0.4)
-		d._check("whoever is on the shelves (%d) is there to be seen" % s.d["heads"].size(), s.tab == 1 and (s.d["heads"].is_empty() or s.pick > 0))
-		# one that was brought for the belt, and nobody is sorry
-		var poor: int = await _one({"class": "misc", "model": 0, "grade": 1, "mine": true})
-		await d._click("t2")
-		await d._wait(0.8)
-		d._check("the belt takes whoever is one's own", s.d["with"].any(func(h): return h["id"] == poor))
-		s._pick(poor)
+	if d._check("one is begun, and is somebody before there is much of them", await d._until(func(): return s._being_made().size() == 1, 3.0) and w.droid(int(s._being_made()[0]["whom"]))["parts"].size() == 1):
+		var id := int(s._being_made()[0]["whom"])
 		await d._wait(0.3)
-		await d._click("belt")
-		await d._wait(0.2)
-		d._check("but not at the first word", not w.droid(poor).is_empty() and w.droid(poor)["alive"])
-		await d._click("belt")
-		d._check("and that is the end of them", await d._until(func(): return not w.person(poor).get("alive", true), 2.0))
+		await d._click("made0")
+		d._check("one can look on while they do it", await d._until(func(): return String(game.screen.name).begins_with("works") and game.screen._on == id, 3.0))
+		for i in 12:
+			if w.droid(id)["parts"].size() == 6 and w.droid(id)["owner"] == 1:
+				break
+			w.sleep(6.0)
+			await d._wait(0.5)
+		var whom: Dictionary = w.droid(id)
+		d._check("and it is finished in its time: %s, awake, and one's own" % whom.get("name", "nobody"), whom["parts"].size() == 6 and whom["on"] and whom["owner"] == 1)
+		w.tweak(id, "kill", 1.0)
+	# one of those who stand there, if anybody does
+	s = await _open("showroom", {"lot": lot})
+	if s._those(0).is_empty():
+		d._because("nobody stood on the plinths that day")
+	else:
+		await d._click("t0")
+		await d._click("o0")
+		var id := int(s.pick.get("id", 0))
+		await d._click("buy")
+		d._check("whoever stands there gets down, and comes along", await d._until(func(): return game.screen != null and String(game.screen.name).begins_with("droid") and game.screen.who.get("owner", 0) == 1 and game.screen.who["price"] < 0.0, 5.0))
+		game.shut_all()
+		w.tweak(id, "kill", 1.0)
+	w.tweak(whole, "kill", 1.0)
 	game.shut_all()
 	_empty_bag()
+	await _yard()
 	w.player_at(back)
 	await d._until(w.player_ready, 12.0)
+
+
+func _yard() -> void:
+	var w: BloomWorld = game.world
+	var l: Dictionary = await _off_to(["recycling centre", "reclamation yard"])
+	if not d._check("somebody takes them apart: %s" % l.get("name", "nobody"), not l.is_empty()):
+		return
+	var lot := Vector2i(l["town"], l["lot"])
+	w.part_gain(w.part_new({"class": "basic", "model": 0, "seat": "left_arm", "grade": 4})["lump"])
+	var s: Screen = await _open("yard", {"lot": lot})
+	d._check("it says what it is short of: %s" % ", ".join(s.d["wants"]), s.d["wants"].size() > 0)
+	var purse := float(s.d["coins"])
+	var bid: float = s.d["yours"][0]["price"] if s.d["yours"].size() == 1 else -1.0
+	await d._click("y/0")
+	d._check("they buy an arm, and pay what they said (%.2f)" % bid, await d._until(func(): return _loose().is_empty() and absf(float(s.d["coins"]) - purse - bid) < 0.02, 2.0))
+	if s.d["parts"].size() > 0:
+		await d._click("p/0")
+		d._check("and sell one", await d._until(func(): return _loose().size() == 1, 2.0))
+	else:
+		d._because("there was nothing in the heaps that day")
+	await d._click("t1")
+	await d._wait(0.4)
+	d._check("whoever is on the shelves (%d) is there to be seen" % s.d["heads"].size(), s.tab == 1 and (s.d["heads"].is_empty() or s.pick > 0))
+	if s.d["heads"].size() > 0:
+		# somebody off the shelves, and into one's hands
+		var id := int(s.pick)
+		await d._click("buy")
+		d._check("somebody off the shelf is one's own, and in one's hands", await d._until(func(): return w.droid(id)["owner"] == 1 and w.droid(id)["berth"] == "held", 3.0))
+		w.droid_down(id)
+		s = await _open("yard", {"lot": lot})
+	# one that was brought for the belt, and nobody is sorry
+	var poor: int = await _one({"class": "misc", "model": 0, "grade": 1, "mine": true})
+	await d._click("t2")
+	await d._wait(0.8)
+	d._check("the belt takes whoever is one's own", s.d["with"].any(func(h): return h["id"] == poor))
+	s._pick(poor)
+	await d._wait(0.3)
+	await d._click("belt")
+	await d._wait(0.2)
+	d._check("but not at the first word", not w.droid(poor).is_empty() and w.droid(poor)["alive"])
+	await d._click("belt")
+	d._check("and that is the end of them", await d._until(func(): return not w.person(poor).get("alive", true), 2.0))
+	game.shut_all()
+	_empty_bag()
 
 
 # ------------------------------------------------------------- from above

@@ -1328,7 +1328,9 @@ impl Society {
             p.at = e.to;
             // a body in one piece needs no watching
             if p.made() {
-                if !done && p.tick((walked + hours) * 3600.0, &mut self.rng) {
+                // (with dice of its own)
+                let mut dice = Rng::new((id as u64) << 24 ^ (now / 60.0) as i64 as u64 ^ 0x1205u64 << 48);
+                if !done && p.tick((walked + hours) * 3600.0, &mut dice) {
                     self.drop_errand(id);
                     self.die(id, "what had been done to it", 0);
                     return;
@@ -1378,6 +1380,10 @@ impl Society {
         self.been(id, &e, hours, went);
         if let Some(f) = e.lot.filter(|_| hours > 0.02 && !shut && e.goal != Goal::Work).and_then(|l| self.lots.get_mut(&l)) {
             f.calls += 1;
+        }
+        if self.people[i].made() {
+            // (whatever somebody has put into its hand is theirs who have it: `duty`)
+            self.gives_it_up(id);
         }
         if self.people[i].role.law() && e.lot.is_some_and(|l| serves(self.arch(l)).contains(&Goal::Guard)) {
             self.brief(id);
@@ -1630,6 +1636,7 @@ impl Society {
         // (where somebody in the terminal has it all added up already, less of the day goes on adding up)
         let reckoned = self.reckoned(l);
         self.shift(id, Some(l), hours);
+        let float = self.left_in_the_till(l);
         if let Some(f) = self.lots.get_mut(&l) {
             labour(role, bench, skill, hours * pace * reckoned, season, f, &mut self.towns[town as usize].market, &mut self.rng);
             if super::armoury::makes_arms(bench) {
@@ -1648,7 +1655,7 @@ impl Society {
             let public = trade::civic(f.trade) || role.law();
             let house = !public && role == Role::Servant && f.owner != 0 && !own;
             let from = if public { &mut self.towns[town as usize].treasury } else if house { &mut self.people[f.owner as usize].coins } else { &mut f.coins };
-            let n = if own && !public { ((*from - 25.0) * 0.12).clamp(0.0, wage * 3.0) } else { wage.min(from.max(0.0)) };
+            let n = if own && !public { ((*from - float) * 0.12).clamp(0.0, wage * 3.0) } else { wage.min(from.max(0.0)) };
             *from -= n;
             if !public && !house {
                 f.paid += n;
@@ -2871,10 +2878,10 @@ impl Society {
             return self.how_it_is_with(id);
         }
         let Some(e) = &self.errands[id as usize] else { return p.doing.text().into() };
-        let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());
+        let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) && !f.name.starts_with("the ") { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());
         let going = self.clock.t < e.arrive;
-        let what = if going { e.goal.text() } else { doing(e.goal).text() };
-        let at = if e.lot.is_some() && e.lot == p.home.map(|h| (h.town, h.lot)) { " at home".to_string() } else { place.map_or(String::new(), |n| format!(" at {n}")) };
+        let what = if going { e.goal.text() } else if e.goal == Goal::Charge { "on the lead" } else { doing(e.goal).text() };
+        let at = if self.is_home(id, e.lot) { " at home".to_string() } else { place.map_or(String::new(), |n| format!(" at {n}")) };
         let who = if e.with > 1 { format!(" with {}", self.p(e.with).given) } else { String::new() };
         format!("{}{what}{at}{who}: {}", if going { "on the way to " } else { "" }, e.why)
     }

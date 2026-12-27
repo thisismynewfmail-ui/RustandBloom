@@ -65,6 +65,8 @@ var _sign: Pane
 var _part: Pane  # the quarter one has come to,
 var _lane: Pane  # and the street
 var _strip: Pane
+var _piece: Pane  # a piece of somebody that one looks at, and all there is to know of it,
+var _piece_high := 0.0  # which takes up so much of the page
 var _roof: Pane
 var _dial: Control
 var _sweep: Pane
@@ -215,6 +217,7 @@ func _init() -> void:
 	_chips = _pane(notes.paint_chips)
 	_said = _pane(notes.paint_said)
 	arms.leaf = _pane(arms.paint_leaf)
+	_piece = _pane(_paint_piece)
 	for c: Pane in jar.panes:
 		_panes.append(c)
 		add_child(c)
@@ -454,7 +457,8 @@ func _read(a: Dictionary) -> void:
 		if a.get("dist", 0.0) < 3.4:
 			keys = [Prefs.hint("use"), "talk"]
 			if a.get("droid", false):
-				keys += [Prefs.hint("other"), "what it is made of"]
+				# (the right button does the same, for a hand with nothing in it)
+				keys += [Prefs.hint("other") if me["belt"][_slot] is Dictionary else Prefs.hint("alt"), "what it is made of"]
 	else:
 		var verbs: PackedStringArray = a["verbs"]
 		# (a thing has three uses at most: the third wants the key for the second, and Shift)
@@ -463,7 +467,7 @@ func _read(a: Dictionary) -> void:
 			keys.append(verbs[i].to_lower())
 	# (what the right button does with whatever is in the hand is said over the belt; with nothing in it, it is said here)
 	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary:
-		keys += [Prefs.hint("alt"), a["hand"].to_lower()]
+		keys += ["Shift " + Prefs.hint("alt") if a["kind"] == "person" else Prefs.hint("alt"), a["hand"].to_lower()]
 	if a.get("kick", false) and not hold.get("arm", false):
 		keys += [Prefs.hint("attack"), "kick it"]
 	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
@@ -528,6 +532,7 @@ func _arrange() -> void:
 		var box := UI.snap(_seen) if _seen_t > 0.02 else Rect2()
 		_middle.keep([roundi(spread * 7.0 * UI.k), aim.get("kind", "") == "person", hold.get("raised", false), roundi(dig * 66.0), mode, box, roundi(_seen_t * 24.0), arms.aim_now()])
 	arms.arrange(gone)
+	_lay_open(gone)
 	var there := gone < 1.0
 	_roof.visible = there
 	_strip.fade(_seen_t if there else 0.0)
@@ -592,6 +597,25 @@ func _arrange() -> void:
 	_hint.visible = _tip != ""
 	if _hint.visible:
 		_hint.keep([_tip, _mouse, arms.hint_now(_over)])
+
+
+## A piece of somebody that lies there, or hangs on a rack: whose it was, what it can do and what mending it would cost, beside it, as with
+## a weapon.
+func _lay_open(gone: float) -> void:
+	var s = aim.get("item")
+	var a := _seen_t if gone < 0.1 and DroidCard.is_part(s) and not s.get("somebody", false) and not DroidCard.about(s, world).is_empty() else 0.0
+	_piece.fade(a)
+	if _piece.visible:
+		_piece.keep([s["lump"], s["grade"], ArmsCard.wet()])
+		_piece_high = DroidCard.card(null, Vector2.ZERO, s, world)
+		# (clear of a word of welcome above it, and of the belt below)
+		_piece.hang(Vector2(size.x * 0.5 + 160.0 + 40.0 * (1.0 - a), clampf((size.y - _piece_high) * 0.5, 92.0, maxf(size.y - _piece_high - 130.0, 92.0))))
+
+
+func _paint_piece(c: Pane) -> void:
+	var s = aim.get("item")
+	if DroidCard.is_part(s):
+		DroidCard.card(c, Vector2.ZERO, s, world)
 
 
 ## How far something that throbs has got, in eight steps: for less than one of them nothing is
@@ -1659,6 +1683,8 @@ func _solid() -> Array:
 		v.append(Rect2(size.x * 0.5 - 165.0, 55.0, 330.0, 30.0))
 	if Prefs.v["minimap"]:
 		v.append(Rect2(size.x - 208.0, 8.0, 200.0, 188.0))
+	if _piece.visible:
+		v.append(Rect2(_piece.position, Vector2(DroidCard.WIDE, _piece_high)))
 	return v + arms.solid()
 
 

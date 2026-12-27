@@ -104,11 +104,16 @@ pub enum Step {
     Lead { who: Id },
     /// a blow, for what is one's own and has to put up with it
     Cuff { who: Id },
+    // ---- what has come off somebody (`spark`)
+    /// one's own arm is lying there: go and get it
+    Regain { thing: u32 },
+    /// and put it on
+    Refit { leg: bool },
 }
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::Bear { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. })
     }
 }
 

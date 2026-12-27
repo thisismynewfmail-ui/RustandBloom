@@ -1287,7 +1287,7 @@ pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) 
 }
 
 /// Everybody who had a mother.
-pub(crate) fn born(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
+pub fn born(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) + Sync)) -> (Vec<Person>, Lots) {
     let n = land.towns.len();
     let next = std::sync::atomic::AtomicUsize::new(0);
     type Out = parking_lot::Mutex<Option<(Vec<Person>, Lots)>>;
