@@ -30,6 +30,7 @@ own! {
     DRIFT_HOUSES "drift houses" Home (37, 37) (20, 20) (3, 3) (0, 2) "one:flat", "landlord", "", TENEMENT (22, 90) Outer drifts;
     LISTENING_POST "listening post" Civic (23, 23) (28, 28) (2, 2) (1, 4) "one:signal", "clerk*3,scholar", "", OBSERVATORY (70, 700) Outer listening;
     ASSAY_OFFICE "assay office" Shop (21, 21) (21, 21) (2, 2) (1, 4) "one:jeweller", "seller,guard,banker", "", JEWELLER (50, 380) Inner assay;
+    FURNACE_CATHEDRAL "the Furnace Cathedral" Mega (65, 65) (91, 91) (6, 6) (3, 4) "one:nave", "ruler,priest*2,smelter*6,labourer*6,engineer*3,minstrel", "", MEGA_PIT (0, 1) Crown furnace;
 }
 
 /// A round chimney: its middle, half its width, from here to there, of what, and what its hoops are. It smokes.
@@ -2607,4 +2608,747 @@ fn assay(k: &mut Work) {
     }
     k.entry(cx, 0);
     k.storeys = 2;
+}
+
+fn furnace(k: &mut Work) {
+    // it has not been out since it was lit, and it was lit before the town. Four hundred feed it and call that a service.
+    // The first of every tapping is run into a mould by itself and set aside: it is always the same weight. They asked
+    // a doctor once what that is the weight of, and he told them
+    k.sheet(104, 14);
+    let (w, d) = (k.w, k.d);
+    let cx = w / 2;
+    let fx = cx as f32;
+    let (zf, ze) = (10, 57);
+    let fz = 72.0f32;
+    let brick = k.pick(&[DARK_BRICK, BLACK_BRICK, BROWN_BRICK]);
+    let (iron, trim) = (RIVETED, if k.o.tier >= 4 { BRASS } else { COPPER });
+    let roof = if k.o.tier >= 4 { ROOF_COPPER } else { VERDIGRIS };
+    let bays = [14, 22, 30, 38, 46, 54];
+    // ---- the ground it stands on
+    k.floor((2, 0, w - 3, d - 2), 0, |x, z| if (x * 7 + z * 5) % 13 < 3 { CINDER } else if (x + z) % 2 == 0 { PAVER_DARK } else { COBBLE });
+    // ---- the nave: ribs of iron, with brick between them, sprung from both sides and meeting in a point
+    let spring = 32;
+    let arch = |a: i32| spring + (14.4 * (1.0 - (a.abs().min(13) as f32 / 13.4).powf(1.55)).powf(0.82)).round() as i32;
+    for z in zf..=ze {
+        let rib = bays.contains(&z) || z == zf || z == ze;
+        for x in cx - 13..=cx + 13 {
+            let a = (x - cx).abs();
+            let t = arch(a);
+            let from = if a == 13 { spring } else { arch(a + 1).min(t - 1) + 1 };
+            for y in 1..=t + 1 {
+                let s = if y == t + 1 {
+                    if rib || a == 0 { trim } else { roof }
+                } else if y >= from.min(t) {
+                    if rib { iron } else if a < 5 && (z % 8 == 1 || z % 8 == 3) { GLASS_AMBER } else { iron }
+                } else if a == 13 {
+                    if rib { iron } else { brick }
+                } else if rib && y >= from - 2 && a > 0 && y > spring - 1 {
+                    trim
+                } else {
+                    AIR
+                };
+                k.put(x, y, z, s);
+            }
+            k.put(x, 0, z, if a > 11 { RUSTIC_DARK } else if a < 7 { if (x + z) % 2 == 0 { TREAD_PLATE } else { TILE_SLATE } } else { HERRING_STONE });
+        }
+    }
+    // tall windows over the aisles, and buttresses of pipe from outside
+    for (i, z) in bays.into_iter().enumerate() {
+        for q in [-1, 1] {
+            k.fill((cx + q * 13, 1, z - 1), (cx + q * 12, spring, z + 1), iron);
+            for y in [1, 2, 11, 12, 22, 23, spring] {
+                k.fill((cx + q * 13, y, z - 1), (cx + q * 12, y, z + 1), if y < 3 { RUSTIC_DARK } else { trim });
+            }
+            k.put(cx + q * 11, 8, z, st(iron, shape::STAIR_TOP + if q < 0 { W } else { E } as u16));
+            k.put(cx + q * 11, 7, z, st(LANTERN, 1));
+            if i < 5 {
+                for a in 2..=6 {
+                    for y in 25..=31 {
+                        if y < 31 || (a - 4i32).abs() < 2 {
+                            k.put(cx + q * 13, y, z + a, if a == 4 && y < 31 { iron } else { GLASS_AMBER });
+                        }
+                    }
+                }
+            }
+            // (in at the wall, out over the aisle, and down into the ground)
+            let o = |x: f32, y: f32| v(fx + 0.5 + q as f32 * x, y, z as f32 + 0.5);
+            k.curve(&[(o(13.6, 30.0), 0.9), (o(19.0, 28.6), 1.0), (o(25.0, 24.0), 1.1), (o(28.4, 15.0), 1.2), (o(28.6, 1.0), 1.4)], if i % 2 == 0 { iron } else { trim });
+            for y in [4, 10, 16] {
+                k.about(fx + q as f32 * 28.4, z as f32, 1.2, 12, 0.0, |c, x, z, _| c.put(x, y, z, trim));
+            }
+        }
+    }
+    // ---- the aisles: work below, and those who work asleep above it
+    let (g, up) = (12, 13);
+    for q in [-1, 1] {
+        let (out, inn) = (cx + q * 25, cx + q * 14);
+        let (x0, x1) = (out.min(inn), out.max(inn));
+        for z in zf..=ze - 1 {
+            for x in x0..=x1 {
+                let a = (x - cx).abs();
+                let t = 19 + (25 - a) / 2;
+                let edge = a == 25 || z == zf || z == ze - 1;
+                for y in 0..=t + 1 {
+                    let post = bays.contains(&z) || z == zf || z == ze - 1;
+                    let bay = (z - 14).rem_euclid(8);
+                    let glass = a == 25 && (2..=6).contains(&bay) && ((3..=8).contains(&y) || (14..=17).contains(&y)) && bay != 4;
+                    k.put(x, y, z, if y > t { if (25 - a) % 2 == 0 { st(roof, shape::SLAB) } else { roof } } else if y == t { iron } else if y == 0 { if edge { RUSTIC_DARK } else if (x + z) % 2 == 0 { PAVER_DARK } else { BLACK_BRICK } } else if y == g { if edge { trim } else { DARK_OAK } } else if edge { if post { iron } else if glass { GLASS_AMBER } else if y == 1 { RUSTIC_DARK } else { brick } } else { AIR });
+                }
+            }
+        }
+        // arches through to the nave, and a gallery that looks down into it
+        for (i, z) in bays[..5].iter().enumerate() {
+            for a in 2..=6 {
+                let h = 9 + [0, 1, 2, 1, 0][a as usize - 2];
+                k.fill((cx + q * 13, 1, z + a), (cx + q * 13, h, z + a), AIR);
+                k.put(cx + q * 13, h + 1, z + a, trim);
+                k.fill((cx + q * 13, up + 1, z + a), (cx + q * 13, up + 4, z + a), AIR);
+                k.put(cx + q * 13, up, z + a, st(trim, shape::FENCE));
+            }
+            for x in [15, 16, 17, 18, 19, 20, 21, 22, 23, 24] {
+                if i > 0 {
+                    k.fill((cx + q * x, 1, *z), (cx + q * x, g - 1, *z), brick);
+                    if x > 18 {
+                        k.fill((cx + q * x, up, *z), (cx + q * x, 22, *z), brick);
+                    }
+                }
+            }
+            if i > 0 {
+                k.fill((cx + q * 15, 1, *z), (cx + q * 16, 3, *z), AIR);
+            }
+            // rooms behind the gallery, each with its door
+            k.fill((cx + q * 19, up, z + 1), (cx + q * 19, 22, z + 7), brick);
+            k.door(cx + q * 19, up, z + 4, if q < 0 { E } else { W }, DOOR_STEEL);
+        }
+        for z in [zf + 1, zf + 2, zf + 3] {
+            k.fill((cx + q * 14, up, z), (cx + q * 24, 17, z), AIR);
+        }
+        k.fill((cx + q * 19, up, 54), (cx + q * 19, 22, ze - 2), brick);
+        k.fill((cx + q * 20, up, 54), (cx + q * 24, 22, 54), brick);
+    }
+    let rect = |q: i32, a: i32, b: i32, z0: i32, z1: i32| ((cx + q * a).min(cx + q * b), z0, (cx + q * a).max(cx + q * b), z1);
+    let below = [["smithy", "foundry", "workshop", "armoury"], ["messhall", "kitchen", "surgery", "warehouse"]];
+    let above = [["dorm", "dorm", "monkcell", "library", "dorm"], ["office", "study", "guestroom", "dorm", "council"]];
+    for (s, q) in [-1, 1].into_iter().enumerate() {
+        for (i, z) in bays[..5].iter().enumerate() {
+            if i < 4 {
+                k.room_from(below[s][i], rect(q, 14, 24, z + 1, z + 7), 1, g, &[(cx + q * 14, z + 4), (cx + q * 14, z + 3)]);
+            }
+            k.room(above[s][i], rect(q, 20, 24, z + 1, z + 7), up, 19);
+            k.soft(cx + q * 16, 11, z + 4, st(LANTERN, 1));
+            k.soft(cx + q * 16, 18, z + 4, st(LANTERN, 1));
+        }
+    }
+    // ---- the front: eight chimneys in a row, short to tall to short, and the mouth between them
+    k.fill((4, 0, 3), (w - 5, 7, zf), RUSTIC_DARK);
+    k.fill((4, 8, 3), (w - 5, 8, zf), trim);
+    for i in 0..4 {
+        for q in [-1, 1] {
+            let x = cx + q * (7 + i * 5 + (i > 0) as i32);
+            let h = 78 - i * 11;
+            for y in 1..=h {
+                let r = if y > h - 4 { 2.9 } else if y < 10 { 2.7 } else { 2.35 };
+                k.disc(x as f32, 6.0, r, y, if y > h - 4 && y < h || (y - 10) % 9 == 0 { trim } else if y < 10 { RUSTIC_DARK } else if (x * 3 + y * 5) % 17 == 0 { RUST_PLATE } else { iron });
+            }
+            k.disc(x as f32, 6.0, 1.5, h, AIR);
+            k.disc(x as f32, 6.0, 1.5, h - 1, EMBER);
+            k.smoke(x, h + 2, 6);
+            // it is stoked from the street, by whoever is owing
+            for y in 2..=5 {
+                for a in -1..=1i32 {
+                    if y < 5 || a == 0 {
+                        k.put(x + a, y, 3, if y == 5 || a != 0 && y == 4 { trim } else if a == 0 || y < 4 { AIR } else { trim });
+                        k.put(x + a, y, 4, if y < 4 || a == 0 && y < 5 { EMBER } else { trim });
+                    }
+                }
+            }
+            k.fill((x - 1, 2, 3), (x + 1, 2, 3), st(iron, shape::SLAB));
+            k.put(x, 3, 3, st(GRATE, shape::PANEL + N as u16));
+            // the lip a pipe has, that makes it sing
+            for y in 0..3 {
+                for a in -1..=1i32 {
+                    if (a.abs() + y) < 3 {
+                        k.put(x + a, 14 + y, 4, if y == 0 { trim } else { BASALT });
+                    }
+                }
+            }
+        }
+    }
+    for y in 9..=46 {
+        for x in cx - 5..=cx + 5 {
+            if y <= arch(x - cx) {
+                k.put(x, y, zf - 1, if y % 8 == 0 || (x - cx).abs() == 5 { trim } else { iron });
+            }
+        }
+    }
+    let my = 29;
+    for a in -8..=8i32 {
+        for b in -8..=8i32 {
+            let q = (a as f32).hypot(b as f32);
+            if q <= 8.3 {
+                let bar = a.rem_euclid(3) == 0 || b.rem_euclid(3) == 0;
+                for z in 4..=zf {
+                    let deep = z == zf;
+                    if q > 6.6 && z >= 5 {
+                        k.put(cx + a, my + b, z, if z == 5 { trim } else { iron });
+                    } else if q <= 6.6 {
+                        k.put(cx + a, my + b, z, if deep { iron } else if z == zf - 1 { if (a * 3 + b * 5).rem_euclid(4) == 0 { EMBER } else { MAGMA } } else if z == 6 && bar { st(STEEL_DARK, 0) } else { AIR });
+                    }
+                }
+            }
+        }
+    }
+    // the door under it
+    for y in 1..=14 {
+        for x in cx - 5..=cx + 5 {
+            for z in 3..=zf {
+                let e = (x - cx).abs();
+                let step = (z - 3) / 2;
+                let open = e as f32 <= (4.6 - step as f32 * 0.5) * (1.0 - ((y - 7).max(0) as f32 / 7.0).powf(1.6)).max(0.0).sqrt();
+                if open {
+                    k.put(x, y, z, if y > 7 && z == zf { GLASS_AMBER } else { AIR });
+                } else {
+                    k.put(x, y, z, if (z - 3) % 2 == 0 { trim } else { iron });
+                }
+            }
+        }
+    }
+    k.fill((cx - 3, 0, 0), (cx + 3, 0, zf), TREAD_PLATE);
+    k.fill((cx - 3, 7, zf), (cx + 3, 7, zf), trim);
+    for q in [-1, 1] {
+        for y in 1..=6 {
+            for z in 7..=9 {
+                k.put(cx + q * 3, y, z, st(iron, shape::PLATE + if q < 0 { W } else { E } as u16));
+            }
+        }
+    }
+    // ---- what runs down the middle of it: from the hearth, under three bridges, to the beds of sand by the door
+    for z in 15..=61 {
+        for x in cx - 2..=cx + 2 {
+            k.fill((x, -2, z), (x, 0, z), BLACK_BRICK);
+            if (x - cx).abs() <= 1 {
+                k.put(x, 0, z, LAVA);
+            } else if z > 27 {
+                k.put(x, 1, z, st(iron, shape::SLAB));
+            }
+        }
+    }
+    for z in 15..=27 {
+        for x in cx - 7..=cx + 7 {
+            let e = (x - cx).abs();
+            if e > 1 {
+                k.put(x, -1, z, BLACK_BRICK);
+                k.put(x, 0, z, if z % 2 == 0 && e < 7 && z > 15 && z < 27 { if e == 6 { MAGMA } else { LAVA } } else { SAND });
+            }
+        }
+    }
+    k.rail((cx - 8, 14, cx + 8, 28), 1, st(iron, shape::FENCE));
+    for z in [30, 42, 54] {
+        for x in cx - 3..=cx + 3 {
+            for a in -1..=1i32 {
+                let e = (x - cx).abs();
+                k.put(x, 1, z + a, if e == 3 { st(iron, shape::STAIR + if x < cx { E } else { W } as u16) } else { TREAD_PLATE });
+                if e < 3 && a != 0 {
+                    k.put(x, 2, z + a * 2, AIR);
+                    k.put(x, 1, z + a * 2, if e < 2 { st(iron, shape::SLAB_TOP) } else { st(iron, shape::SLAB) });
+                    k.put(x, 2, z + a * 2, st(trim, shape::FENCE));
+                }
+            }
+        }
+    }
+    for x in cx - 7..=cx + 7 {
+        for z in [28, 29] {
+            if (x - cx).abs() > 3 {
+                k.put(x, 0, z, TREAD_PLATE);
+            }
+        }
+    }
+    // the ladle goes up and down over everybody's heads
+    for q in [-1, 1] {
+        k.fill((cx + q * 11, 23, zf + 1), (cx + q * 11, 23, ze - 1), st(iron, shape::SLAB_TOP));
+        k.fill((cx + q * 11, 24, zf + 1), (cx + q * 11, 24, ze - 1), st(trim, shape::BEAM_Z));
+        for z in bays {
+            k.put(cx + q * 11, 22, z, st(iron, shape::STAIR_TOP + if q < 0 { W } else { E } as u16));
+        }
+    }
+    let mut b = vec![];
+    for x in -11..=11i16 {
+        for z in [-1, 1] {
+            b.push(([x, 0, z], if x.abs() % 4 == 3 { trim } else { STEEL_DARK }));
+        }
+        if x.abs() % 3 == 0 {
+            b.push(([x, 0, 0], st(STEEL_DARK, shape::BEAM_Z)));
+        }
+    }
+    for y in 1..=4 {
+        for (x, z) in [(-2, 0), (2, 0)] {
+            b.push(([x, -y, z], CHAIN));
+        }
+    }
+    for y in 0..=5i16 {
+        for x in -3..=3i16 {
+            for z in -3..=3i16 {
+                let q = (x as f32).hypot(z as f32);
+                let r = 2.6 + (y == 0) as i32 as f32 * 0.5 - (y == 5) as i32 as f32 * 0.6;
+                if q <= r {
+                    b.push(([x, -5 - y, z], if q > r - 1.0 || y == 5 { if y == 0 || y == 3 { trim } else { RUST_PLATE } } else if y == 0 { continue } else if y == 1 { EMBER } else { continue }));
+                }
+            }
+        }
+    }
+    k.mover(v(fx + 0.5, 25.5, 20.5), Motion::Slide { axis: 2, far: 30.0, every: 96.0, rest: 0.10, late: 0.0 }, b);
+    // seats, in rows, on both sides of the river
+    for z in (32..=52).step_by(3) {
+        if (40..=44).contains(&z) || z == 53 {
+            continue;
+        }
+        for q in [-1.0f32, 1.0] {
+            for a in [5.6, 8.4] {
+                k.prop(p::PEW, fx + 0.5 + q * a, 1.0, z as f32 + 0.5, 2.0);
+            }
+        }
+    }
+    k.bench(ST_ALTAR, cx - 5, 1, ze - 1, N);
+    k.bench(ST_ANVIL, cx + 5, 1, ze - 1, N);
+    k.focus(cx - 5, 1, ze - 2, N);
+    for q in [-1, 1] {
+        k.prop(p::BRAZIER, (cx + q * 8) as f32 + 0.5, 1.0, ze as f32 - 0.5, 0.0);
+    }
+    k.place("nave", (cx - 10, 31, cx + 10, 53), 1);
+    // ---- over the door a loft, where the pipes are played: that is what the chimneys are
+    k.fill((cx - 12, g, zf + 1), (cx + 12, g, zf + 4), DARK_OAK);
+    for x in cx - 12..=cx + 12 {
+        k.put(x, g, zf + 4, trim);
+        k.put(x, up, zf + 4, st(trim, shape::FENCE));
+    }
+    for q in [-1, 1] {
+        k.fill((cx + q * 13, up, zf + 1), (cx + q * 13, up + 3, zf + 2), AIR);
+        for i in 0..5 {
+            let x = cx + q * (4 + i * 2);
+            k.fill((x, up + 1, zf + 1), (x, up + 14 - i * 2, zf + 1), st(BRASS, shape::POST));
+            k.put(x, up, zf + 1, BRASS);
+        }
+    }
+    k.fill((cx - 2, up, zf + 1), (cx + 2, up + 1, zf + 1), GREEBLE_DARK);
+    k.put(cx, up + 1, zf + 1, st(GAUGES, 0));
+    k.bench(ST_STAGE, cx + 1, up, zf + 2, S);
+    k.prop(p::BENCH, fx - 1.2, up as f32, zf as f32 + 3.0, 0.0);
+    k.place("concert", (cx - 3, zf + 2, cx + 3, zf + 3), up);
+    // a pulpit on one of the piers, for whoever calls the shifts
+    let py = 6;
+    k.fill((cx - 11, py - 1, 37), (cx - 9, py - 1, 39), trim);
+    k.fill((cx - 10, py - 2, 38), (cx - 10, py - 2, 38), st(trim, shape::STAIR_TOP + W as u16));
+    k.rail((cx - 11, 37, cx - 9, 39), py, st(trim, shape::FENCE));
+    k.flight((cx - 11, 1, 44), N, 5, 1, iron, KEEP);
+    k.put(cx - 11, py - 1, 39, trim);
+    k.put(cx - 11, py, 39, AIR);
+    k.put(cx - 10, py, 39, AIR);
+    k.bench(ST_LECTERN, cx - 9, py, 38, W);
+    k.fill((cx - 11, py + 4, 37), (cx - 9, py + 4, 39), st(trim, shape::SLAB_TOP));
+
+    // ---- the hearth itself. It stands where the altar would, and goes up through the roof
+    let body = |y: f32| outline(&[(0.0, 10.8), (9.0, 10.6), (12.0, 8.8), (16.0, 8.8), (24.0, 11.2), (30.0, 10.8), (44.0, 8.4), (60.0, 6.2), (66.0, 5.6)], y);
+    let near = |x: i32, z: i32| (x as f32 - fx).hypot(z as f32 - fz);
+    // a ring to walk in, all the way round, and its roof
+    for z in ze - 2..d {
+        for x in 0..w {
+            let q = near(x, z);
+            if q > 17.4 || z < ze {
+                continue;
+            }
+            let t = 20 + ((17.4 - q) * 0.8) as i32;
+            for y in 0..=t + 1 {
+                let turn = ((x as f32 - fx).atan2(z as f32 - fz) / std::f32::consts::TAU * 16.0).rem_euclid(1.0);
+                k.put(x, y, z, if y == t + 1 { roof } else if y == t { iron } else if y == 0 { if (x + z) % 2 == 0 { TREAD_PLATE } else { BLACK_BRICK } } else if q > 16.2 { if y == 1 || y > 17 { RUSTIC_DARK } else if turn < 0.22 || turn > 0.78 { iron } else if (4..=15).contains(&y) { GLASS_AMBER } else { brick } } else { AIR });
+            }
+        }
+    }
+    k.fill((cx - 11, 1, ze - 2), (cx + 11, 21, ze + 3), AIR);
+    // (the wall over the arch, where the nave stops)
+    for x in cx - 13..=cx + 13 {
+        for y in 20..=arch(x - cx) {
+            let e = (x - cx).abs();
+            let gap = (e as f32 / 11.6).powi(2) + ((y - 14) as f32 / 13.0).powi(2) <= 1.0;
+            for z in [ze - 1, ze] {
+                if gap { k.put(x, y, z, AIR) } else { k.put(x, y, z, if (e as f32 / 12.6).powi(2) + ((y - 14) as f32 / 14.2).powi(2) <= 1.0 { trim } else { brick }) }
+            }
+        }
+    }
+    let skin = |x: i32, y: i32, z: i32| {
+        let crack = ((x * 3 + z * 5) as f32 * 0.31 + (y as f32 * 0.55).sin() * 2.2).sin().abs() < 0.10 && (12..=34).contains(&y);
+        if crack { MAGMA } else if y % 6 == 0 { trim } else if (x * 5 + y * 3 + z * 7).rem_euclid(13) < 2 { RUST_PLATE } else { iron }
+    };
+    k.hull((0, 1, 40), (w - 1, 66, d - 1), |x, y, z| (1..=66).contains(&y) && near(x, z) <= body(y as f32), skin);
+    k.disc(fx, fz, 9.6, 1, BLACK_BRICK);
+    // where it is tapped
+    let tz = (fz - 10.8) as i32;
+    for y in 0..=9 {
+        for x in cx - 4..=cx + 4 {
+            let e = (x - cx).abs();
+            let hole = (e as f32 / 2.4).powi(2) + (y as f32 / 6.0).powi(2) <= 1.0;
+            for z in tz - 1..=tz + 3 {
+                if hole {
+                    k.put(x, y, z, if y == 0 || y == 1 && z > tz { LAVA } else if z == tz + 3 { MAGMA } else { AIR });
+                } else if z <= tz + 1 && (e as f32 / 4.4).powi(2) + (y as f32 / 9.0).powi(2) <= 1.0 {
+                    k.put(x, y, z, if z == tz - 1 { trim } else { BLACK_BRICK });
+                }
+            }
+        }
+    }
+    for z in tz - 3..tz {
+        for x in cx - 1..=cx + 1 {
+            k.put(x, 0, z, LAVA);
+            k.put(x, 1, z, AIR);
+        }
+        for x in [cx - 2, cx + 2] {
+            k.put(x, 0, z, BLACK_BRICK);
+            k.put(x, 1, z, st(iron, shape::SLAB));
+        }
+    }
+    // the ring that gives it breath
+    for i in 0..120 {
+        let a = i as f32 / 120.0 * std::f32::consts::TAU;
+        k.ball(v(fx + 0.5 + a.sin() * 13.2, 13.6, fz + 0.5 - a.cos() * 13.2), v(1.3, 1.3, 1.3), if i % 15 < 2 { trim } else { COPPER });
+    }
+    for i in 0..10 {
+        let a = (i as f32 + 0.5) / 10.0 * std::f32::consts::TAU;
+        k.curve(&[(v(fx + 0.5 + a.sin() * 13.0, 12.6, fz + 0.5 - a.cos() * 13.0), 0.8), (v(fx + 0.5 + a.sin() * 11.6, 10.4, fz + 0.5 - a.cos() * 11.6), 0.7), (v(fx + 0.5 + a.sin() * 9.8, 9.6, fz + 0.5 - a.cos() * 9.8), 0.7)], trim);
+        let (x, z) = ((fx + a.sin() * 15.2).round() as i32, (fz - a.cos() * 15.2).round() as i32);
+        if k.free(x, 9, z) {
+            k.put(x, 9, z, st(LANTERN, 1));
+            let mut y = 10;
+            while k.free(x, y, z) && y < 24 {
+                k.put(x, y, z, CHAIN);
+                y += 1;
+            }
+        }
+    }
+    for (i, a) in [0.30f32, 0.44, 0.56, 0.70].into_iter().enumerate() {
+        let a = a * std::f32::consts::TAU;
+        let (x, z) = (fx + 0.5 + a.sin() * 15.0, fz + 0.5 - a.cos() * 15.0);
+        k.prop(p::BENCH, x, 1.0, z, if i == 0 { 3.0 } else if i == 3 { 1.0 } else { 0.0 });
+    }
+    k.place("foundry", (cx - 15, 78, cx + 15, 86), 1);
+    // ---- four posts by two all round it, and a stair that goes round between
+    let (r0, r1, y0, y1) = (9.8f32, 12.0f32, 36, 60);
+    k.about(fx, fz, 13.0, 10, 0.05, |c, x, z, _| {
+        for y in 22..=y1 + 1 {
+            c.put(x, y, z, if y % 12 == 0 { trim } else { iron });
+        }
+    });
+    for y in [y0, y1] {
+        k.ring(fx, fz, if y == y0 { 9.6 } else { 5.4 }, 12.9, y, TREAD_PLATE);
+        k.ring(fx, fz, 12.3, 13.3, y, iron);
+    }
+    k.ring(fx, fz, 12.3, 13.3, 48, iron);
+    let at = 0.90;
+    k.helix((fx, fz), (r0, r1), (y0, y1), 25.4, at, TREAD_PLATE, KEEP);
+    for z in (fz - 15.0) as i32..=(fz + 15.0) as i32 {
+        for x in cx - 15..=cx + 15 {
+            let q = near(x, z);
+            if q <= r1 + 0.35 || q > r1 + 1.35 {
+                continue;
+            }
+            // a string and a handrail for it
+            let turn = ((x as f32 - fx).atan2(fz - z as f32) / std::f32::consts::TAU - at).rem_euclid(1.0);
+            let h = turn * 25.4;
+            if h < (y1 - y0) as f32 {
+                k.soft(x, y0 + 1 + h as i32, z, st(iron, 0));
+                k.soft(x, y0 + 2 + h as i32, z, st(trim, shape::FENCE));
+            }
+            k.soft(x, y1 + 1, z, st(trim, shape::FENCE));
+        }
+    }
+    k.brink((cx - 12, (fz - 12.0) as i32, cx + 12, (fz + 12.0) as i32), y1, st(trim, shape::FENCE));
+    // the throat of it. One can look in
+    for y in y1 + 1..=66 {
+        k.disc(fx, fz, 6.0, y, KEEP);
+    }
+    k.disc(fx, fz, 5.4, y1 - 1, MAGMA);
+    k.disc(fx, fz, 5.8, y1, iron);
+    k.disc(fx, fz, 4.4, y1, EMBER);
+    k.ring(fx, fz, 4.4, 5.6, y1 + 1, st(trim, shape::WALL));
+    k.flame(v(fx + 0.5, y1 as f32 + 1.0, fz + 0.5), 4);
+    k.smoke(cx, y1 + 16, fz as i32);
+    for q in [-1, 1] {
+        k.prop(p::BENCH, fx + 0.5 + q as f32 * 9.0, y1 as f32 + 1.0, fz + 0.5, if q < 0 { 1.0 } else { 3.0 });
+    }
+    // and behind, over the hoist, the hut of the one who says how much, and when
+    let (h0, h1) = (fz as i32 + 11, fz as i32 + 16);
+    k.fill((cx - 4, y1, h0), (cx + 4, y1, h1), DARK_OAK);
+    k.walls((cx - 4, h0, cx + 4, h1), y1 + 1, y1 + 5, brick);
+    k.hollow((cx - 3, h0 + 1, cx + 3, h1 - 1), y1 + 1, y1 + 5);
+    for x in [cx - 4, cx + 4] {
+        k.fill((x, y1 + 2, h0 + 2), (x, y1 + 4, h0 + 3), GLASS_AMBER);
+        for z in [h0, h1] {
+            k.fill((x, y1 + 1, z), (x, y1 + 5, z), iron);
+        }
+    }
+    k.fill((cx - 2, y1 + 2, h0), (cx + 2, y1 + 4, h0), GLASS_AMBER);
+    k.roof((cx - 4, h0, cx + 4, h1), y1 + 6, Roof::Hip, roof, 1);
+    k.fill((cx - 4, y1 + 6, h0), (cx + 4, y1 + 6, h1), DARK_OAK);
+    k.door(cx - 3, y1 + 1, h0, N, DOOR_STEEL);
+    for z in h0 - 2..h0 {
+        for x in cx - 4..=cx - 2 {
+            if k.free(x, y1, z) || k.c.get(x, y1, z) == iron {
+                k.put(x, y1, z, TREAD_PLATE);
+            }
+            k.fill((x, y1 + 1, z), (x, y1 + 3, z), AIR);
+        }
+    }
+    k.bench(ST_LEVER, cx + 1, y1 + 1, h0 + 1, S);
+    k.prop(p::BED, cx as f32 + 2.6, y1 as f32 + 1.0, h1 as f32 - 1.1, 0.0);
+    k.prop(p::DESK, cx as f32 - 1.0, y1 as f32 + 1.0, h1 as f32 - 0.6, 0.0);
+    k.hang(cx, y1 + 5, h0 + 2, 0, st(LANTERN, 1));
+    k.place("keeper", (cx - 3, h0 + 1, cx + 3, h1 - 1), y1 + 1);
+    for x in [cx - 2, cx + 2] {
+        for z in [d - 3, d - 1] {
+            k.fill((x, 0, z), (x, y1 + 11, z), iron);
+        }
+        for y in (6..y1 + 10).step_by(9) {
+            k.put(x, y, d - 2, trim);
+            k.fill((cx - 1, y, d - 1), (cx + 1, y, d - 1), st(iron, shape::BEAM_X));
+        }
+    }
+    k.fill((cx - 2, y1 + 11, d - 3), (cx + 2, y1 + 11, d - 1), iron);
+    k.mover(v(fx + 0.5, 2.0, d as f32 - 1.6), Motion::Slide { axis: 1, far: y1 as f32 + 1.0, every: 40.0, rest: 0.14, late: 0.0 }, (-1..=1).flat_map(|x| (0..=2).map(move |y| ([x, y, 0], if y == 2 { ORE_COAL } else { RUST_PLATE }))).chain((3..=6).map(|y| ([0, y, 0], CHAIN))).collect());
+    k.mover(v(fx + 0.5, y1 as f32 + 13.5, d as f32 - 1.6), Motion::Swing { axis: 0, far: 9.0, every: 40.0, late: 0.0 }, wheel(2, RUST_HEAVY, trim));
+
+    // ---- two stoves, that heat the wind for it. At the foot of each there is a chapel
+    for (s, q) in [-1i32, 1].into_iter().enumerate() {
+        let (sx, sz) = (cx + q * 18, 82);
+        let (sf, zf) = (sx as f32, sz as f32);
+        for y in 0..=40 {
+            k.drum(sf, zf, 5.0, y, y, if y == 0 { RUSTIC_DARK } else if y % 10 == 0 || y == 1 { trim } else if (y * 7) % 11 == 0 { RUST_PLATE } else { iron });
+        }
+        k.disc(sf, zf, 4.6, 0, BLACK_MARBLE);
+        k.disc(sf, zf, 4.6, 11, iron);
+        k.dome(sf, 41, zf, 5.4, 5, trim, Some(st(trim, shape::POST)));
+        k.smoke(sx, 48, sz);
+        let e = v(fx, 0.0, fz) - v(sf, 0.0, zf);
+        let u = e / e.length();
+        for t in 0..18 {
+            let p = v(sf, 0.0, zf) + u * (3.0 + t as f32 * 0.4);
+            for a in -1..=1 {
+                for y in 1..=4 {
+                    let (x, z) = ((p.x - u.z * a as f32).round() as i32, (p.z + u.x * a as f32).round() as i32);
+                    if near(x, z) > 14.0 {
+                        k.put(x, y, z, AIR);
+                        k.put(x, 0, z, BLACK_MARBLE);
+                    }
+                }
+            }
+        }
+        k.curve(&[(v(sf + 0.5, 44.0, zf + 0.5), 1.4), (v(sf + 0.5 + u.x * 3.0, 47.0, zf + u.z * 3.0), 1.5), (v(sf + u.x * 7.0, 40.0, zf + u.z * 7.0), 1.4), (v(fx + 0.5 - u.x * 9.6, 26.0, fz + 0.5 - u.z * 9.6), 1.4)], trim);
+        if s == 0 {
+            // whoever went in is in every rail and every nail since. There is no stone; there is this
+            k.bench(ST_ALTAR, sx - 2, 1, sz + 1, E);
+            k.prop(p::CANDLES, sf - 1.4, 1.0, zf + 3.4, 0.0);
+            k.prop(p::PEW, sf + 1.6, 1.0, zf + 2.6, 3.0);
+            k.place("chapel", (sx - 3, sz - 3, sx + 3, sz + 3), 1);
+        } else {
+            k.prop(p::STRETCHER, sf + 2.6, 1.0, zf + 1.0, 0.0);
+            k.prop(p::STRETCHER, sf + 0.4, 1.0, zf + 2.4, 0.0);
+            k.bench(ST_APOTHECARY, sx + 3, 1, sz - 2, W);
+            k.place("ward", (sx - 3, sz - 3, sx + 3, sz + 3), 1);
+        }
+        for (a, b) in [(-2, 0), (2, 0)] {
+            k.hang(sx + a, 10, sz + b, 5, st(LANTERN, 1));
+        }
+    }
+
+    // ---- a tower on each side, for the stairs, and for whoever has to live near it
+    for (s, q) in [-1, 1].into_iter().enumerate() {
+        let (x0, x1) = ((cx + q * 25).min(cx + q * 14), (cx + q * 25).max(cx + q * 14));
+        let (z0, z1) = (ze - 1, ze + 9);
+        let top = 50;
+        for y in 0..=top {
+            for z in z0..=z1 {
+                for x in x0..=x1 {
+                    let (a, b) = (x == x0 || x == x1, z == z0 || z == z1);
+                    let level = y % 12 == 0 && y < top;
+                    let i = if a { z - z0 } else { x - x0 };
+                    let post = a && b || (a || b) && i % 5 == 0;
+                    let glass = (a || b) && (4..=8).contains(&(y % 12)) && i % 5 != 0 && !(a && b) && (y > 12 || a);
+                    k.put(x, y, z, if a || b { if level || y == top { trim } else if post { iron } else if glass { GLASS_AMBER } else if y < 3 { RUSTIC_DARK } else { brick } } else if level { DARK_OAK } else { AIR });
+                }
+            }
+        }
+        let lane = if q < 0 { x0 + 2 } else { x1 - 1 };
+        k.switchback((lane, z0 + 1), S, 6, 0, 48, TREAD_PLATE, iron);
+        for y in [12, 24, 36] {
+            // (one gets off here)
+            let inner = if q < 0 { lane } else { lane - 1 };
+            k.put(inner, y + 1, z0 + 1, AIR);
+            if q < 0 {
+                k.put(lane - 1, y + 1, z0 + 1, st(iron, shape::PLATE_L + 3));
+            } else {
+                k.put(lane, y + 1, z0 + 1, st(iron, shape::PLATE_L));
+            }
+        }
+        let rail = if q < 0 { lane + 1 } else { lane - 2 };
+        for y in [12, 24, 36, 48] {
+            for z in z0 + 2..z1 {
+                k.soft(rail, y + 1, z, st(trim, shape::FENCE));
+            }
+        }
+        let room = if q < 0 { (rail + 1, z0 + 1, x1 - 1, z1 - 1) } else { (x0 + 1, z0 + 1, rail - 1, z1 - 1) };
+        let kinds = [["store", "servants", "armoury"], ["lobby", "study", "library"]][s];
+        let way = |z: i32| (if q < 0 { rail + 1 } else { rail - 1 }, z);
+        // doors: to the ring below, to the gallery, and at the third landing out to the stair that goes round
+        let face = if q < 0 { x1 } else { x0 };
+        for x in [face, face - q, face - 2 * q, face - 3 * q] {
+            for y in 1..=4 {
+                for z in 60..=62 {
+                    if near(x, z) > 11.4 {
+                        k.put(x, y, z, AIR);
+                    }
+                }
+            }
+            for z in 60..=62 {
+                k.put(x, 0, z, TREAD_PLATE);
+            }
+        }
+        k.fill((face, 1, 60), (face, 4, 60), iron);
+        k.fill((face, 1, 62), (face, 4, 62), iron);
+        k.put(face, 3, 61, iron);
+        k.put(face, 4, 61, iron);
+        k.door(face, 1, 61, if q < 0 { E } else { W }, DOOR_STEEL);
+        k.door(if q < 0 { x1 - 2 } else { x0 + 2 }, 13, z0, N, DOOR_STEEL);
+        k.fill((face, 37, 61), (face, 40, 63), iron);
+        k.door(face, 37, 62, if q < 0 { E } else { W }, DOOR_STEEL);
+        for x in 1..=9 {
+            let x = face - q * x;
+            for z in 61..=63 {
+                if near(x, z) > r0 + 0.35 && (k.free(x, 36, z) || k.c.get(x, 36, z) == iron) {
+                    k.put(x, 36, z, TREAD_PLATE);
+                }
+                if near(x, z) > r0 + 0.35 {
+                    k.fill((x, 37, z), (x, 39, z), AIR);
+                }
+            }
+            for z in [60, 64] {
+                if near(x, z) > 13.4 {
+                    k.put(x, 36, z, iron);
+                    k.put(x, 37, z, st(trim, shape::FENCE));
+                }
+            }
+        }
+        // a way out at the side
+        let side = if q < 0 { x0 } else { x1 };
+        k.door(side, 1, z1 - 2, if q < 0 { W } else { E }, DOOR_STEEL);
+        k.fill((side + if q < 0 { 1 } else { -1 }, 1, z1 - 2), (side + if q < 0 { 1 } else { -1 }, 3, z1 - 2), AIR);
+        for (i, kind) in kinds.into_iter().enumerate() {
+            let y = i as i32 * 12;
+            let at = if i == 0 { vec![(face + q, 61), way(z1 - 1)] } else { vec![way(z0 + 1), (if q < 0 { x1 - 2 } else { x0 + 2 }, z0 + 1)] };
+            if i > 0 || s == 0 {
+                k.room_from(kind, room, y + 1, y + 11, &at);
+            } else {
+                k.place(kind, room, 1);
+                k.bench(ST_DESK, x0 + 3, 1, z0 + 2, S);
+                k.prop(p::BENCH, x0 as f32 + 5.0, 1.0, z1 as f32 - 0.4, 0.0);
+            }
+        }
+        // under the roof, somewhere to look from
+        let ty = 49;
+        k.prop(p::TELESCOPE, (if q < 0 { x1 - 3 } else { x0 + 3 }) as f32 + 0.5, ty as f32, z0 as f32 + 2.4, 0.0);
+        k.prop(p::BENCH, (if q < 0 { x1 - 3 } else { x0 + 3 }) as f32 + 0.5, ty as f32, z1 as f32 - 0.4, 0.0);
+        k.place("observatory", room, ty);
+        k.fill((x0 - 1, top + 1, z0 - 1), (x1 + 1, top + 1, z1 + 1), iron);
+        k.hollow((x0 + 1, z0 + 1, x1 - 1, z1 - 1), 49, top + 5);
+        k.walls((x0, z0, x1, z1), top + 1, top + 5, AIR);
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let (a, b) = (x == x0 || x == x1, z == z0 || z == z1);
+                if a || b {
+                    let i = if a { z - z0 } else { x - x0 };
+                    let post = a && b || i % 5 == 0;
+                    k.fill((x, 49, z), (x, top + 5, z), if post { iron } else { AIR });
+                    k.put(x, 49, z, if post { iron } else { st(trim, shape::FENCE) });
+                    k.put(x, top + 5, z, trim);
+                }
+            }
+        }
+        k.cone((x0 + x1) as f32 / 2.0, top + 6, (z0 + z1) as f32 / 2.0, 7.4, 15, 0.0, roof, Some(st(trim, shape::THIN)));
+        for y in [10, 22, 34, 46] {
+            let x = (room.0 + room.2) / 2;
+            k.soft(x, y, (z0 + z1) / 2, st(LANTERN, 1));
+            k.soft(x, y + 1, (z0 + z1) / 2, CHAIN);
+        }
+    }
+
+    // ---- and down: what does not burn is brought here
+    let low = -12;
+    let (a0, a1, b0, b1) = (cx - 11, cx + 11, 18i32, 53i32);
+    for z in b0 - 1..=b1 + 1 {
+        for x in a0 - 1..=a1 + 1 {
+            let edge = x < a0 || x > a1 || z < b0 || z > b1;
+            for y in low..=-3 {
+                let bay = ((x - cx).rem_euclid(8) - 4).abs().max(((z - b0).rem_euclid(8) - 4).abs());
+                let vault = y >= -3 - (bay == 4) as i32 * 2 - (bay == 3) as i32;
+                k.put(x, y, z, if edge { if (x + y + z).rem_euclid(5) == 0 { MOSSY_BRICK } else { BLACK_BRICK } } else if vault { if (x - cx).abs() < 2 && (z * 3 + x).rem_euclid(5) < 2 { MAGMA } else { BLACK_BRICK } } else if y == low { if (x - cx).abs() < 2 { TILE_SLATE } else if (x * 5 + z * 3).rem_euclid(7) < 2 { ASH } else { RUSTIC_DARK } } else { AIR });
+            }
+            if !edge && (x - cx).rem_euclid(8) == 0 && (z - b0).rem_euclid(8) == 0 && (x - cx) != 0 {
+                k.fill((x, low + 1, z), (x, -3, z), iron);
+            }
+        }
+    }
+    for z in (b0 + 4..b1).step_by(4) {
+        for q in [-1.0f32, 1.0] {
+            k.prop(p::COFFIN, fx + 0.5 + q * 10.0, low as f32 + 1.0, z as f32 + 0.5, if q < 0.0 { 1.0 } else { 3.0 });
+            if z % 8 == 2 {
+                k.put((fx + q * 5.0) as i32, low + 1, z, st(ASH, shape::SLAB));
+                k.put((fx + q * 6.0) as i32, low + 1, z, ASH);
+            }
+        }
+    }
+    k.bench(ST_ALTAR, cx, low + 1, b1 - 1, N);
+    for q in [-1.0f32, 1.0] {
+        k.prop(p::CANDLES, fx + 0.5 + q * 1.6, low as f32 + 1.0, b1 as f32 - 0.6, 0.0);
+        k.prop(p::PEW, fx + 0.5 + q * 2.0, low as f32 + 1.0, b1 as f32 - 4.0, 2.0);
+    }
+    for z in (b0 + 2..b1).step_by(12) {
+        for q in [-4, 4] {
+            k.put(cx + q, -5, z, st(LANTERN, 1));
+            k.put(cx + q, -4, z, CHAIN);
+        }
+    }
+    k.place("crypt", (a0, b0, a1, b1), low + 1);
+    // (the last bay on the left has the stair to it)
+    k.fill((cx - 24, 0, 47), (cx - 14, 0, 53), PAVER_DARK);
+    for i in 0..12 {
+        k.fill((cx - 12 - i, low + 1 + i, 49), (cx - 12 - i, low + 6 + i, 52), if i < 1 { AIR } else { BLACK_BRICK });
+        k.fill((cx - 12 - i, low + 1 + i, 50), (cx - 12 - i, low + 5 + i, 51), AIR);
+    }
+    k.flight((cx - 12, low + 1, 51), W, 12, 2, STONE_BRICK, BLACK_BRICK);
+    for i in 0..12 {
+        for z in [50, 51] {
+            for y in low + 2 + i..=low + 5 + i {
+                k.put(cx - 12 - i, y, z, AIR);
+            }
+        }
+    }
+    k.brink((cx - 24, 48, cx - 14, 53), 0, st(trim, shape::FENCE));
+    k.prop(p::BENCH, fx - 19.0, 1.0, 47.6, 2.0);
+    k.place("lobby", (cx - 24, 47, cx - 14, 48), 1);
+
+    // ---- the square in front
+    for q in [-1, 1] {
+        for x in [9, 17, 25] {
+            k.fill((cx + q * x, 1, 1), (cx + q * x, 5, 1), st(iron, shape::WALL));
+            k.put(cx + q * x, 6, 1, st(LANTERN, 0));
+        }
+        k.prop(p::BENCH, (cx + q * 13) as f32 + 0.5, 1.0, 1.8, 2.0);
+        k.prop(p::BENCH, (cx + q * 21) as f32 + 0.5, 1.0, 1.8, 2.0);
+    }
+    k.entry(cx, 0);
+    k.storeys = 6;
+    k.far([cx - 13, 0, zf], [cx + 14, 46, ze], 0.16, brick, roof, true);
+    k.far([cx - 25, 0, zf], [cx + 26, 22, ze], 0.05, brick, roof, true);
+    k.far([cx - 11, 0, fz as i32 - 11], [cx + 12, 62, fz as i32 + 12], 0.35, iron, MAGMA, false);
+    for q in [-1, 1] {
+        k.far([(cx + q * 25).min(cx + q * 14), 0, ze - 1], [(cx + q * 25).max(cx + q * 14) + 1, 56, ze + 10], 0.0, brick, roof, true);
+        k.far([(cx + q * 10).min(cx + q * 5), 0, 4], [(cx + q * 10).max(cx + q * 5) + 1, 78, 9], 0.0, iron, iron, false);
+        k.far([(cx + q * 25).min(cx + q * 10), 0, 4], [(cx + q * 25).max(cx + q * 10) + 1, 56, 9], 0.2, iron, iron, false);
+    }
 }
