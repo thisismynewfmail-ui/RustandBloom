@@ -53,8 +53,9 @@ Every midnight `among_them` goes through whoever has one of them behind the same
 [at work](androids-at-work.md)). Each day of it they know it a little better, and it them; what they come to think of one another goes by `Manner`, which asks `regard` as well. Whoever is small when it is there has
 grown up with it (`Outlook::reared`), and is that much the less uneasy of any of them for good.
 
-And what an hour with one comes to goes by what they make of it (`takes_kindly`, asked by `Society::meet`). Everybody comes to be as fond of one as they can be of any such, being who they are, and the nearer they are to that the less
-another good morning does; whoever has the hair standing up on their neck is glad when it has gone. So people who live with them do not all come to love them, however many years it is. What it does for somebody is a deed, and counts in full.
+And what an hour with one comes to goes by what they make of it (`takes_kindly`, asked by `Society::meet`). Everybody comes to think of one what they can think of any such, being who they are, and stays there or thereabouts: the nearer
+they are to that, the less another good morning does; whoever has the hair standing up on their neck is glad when it has gone. So people who live with them do not all come to love them, however many years it is, and nobody comes to hate one
+for only standing there. What it does for somebody, or to them, is a deed, and counts in full.
 
 What it feels gets through to them as far as its make lets it (`Class::shows`, the same figure that its body is animated by), as far as they know it well enough to see, and as far as they take it for anybody
 (`gets_through`). A nandroid's grief fills the kitchen. What a loader is afraid of is known to the man who has worked beside it for nine years. In sight the same figure says whether anybody goes over to one of

@@ -196,19 +196,20 @@ func _pegs() -> void:
 	if d._check("one can point at one of them, and it is that and not the rack: %s" % p.aimed.get("name", "nothing"), not it.is_empty() and p.aimed["name"] == it["name"] and p.aimed.has("corners")):
 		var verbs := Array(p.aimed["verbs"])
 		var theirs := verbs.has("Steal")
+		var hangs := func() -> bool: return w.parts_up().any(func(q): return q["look"] == it["look"])
 		d._check("whoever takes it is told what that is (%s)" % ", ".join(verbs), theirs != verbs.has("Pick up") and (p.aimed["hand"] == "") == theirs)
-		var had: int = w.parts_hung()
 		if theirs:
 			await d._press("alt")
 			await d._wait(0.3)
-			d._check("nobody robs a shop with a slip of the wrong finger", w.parts_hung() == had and not d._has(it["name"]))
+			d._check("nobody robs a shop with a slip of the wrong finger", hangs.call() and not d._has(it["name"]))
 			game.shut_all()
 			await d._until(func(): return p.aimed.get("item", {}).get("look", 0) == it["look"], 1.0)
 			game.outcome(w.act(verbs.find("Steal")))
 		else:
 			await d._press("alt")
 		d._check("it is in one's hand", await d._until(func(): return _in_hand(it["look"]), 2.0))
-		d._check("and its peg is bare", await d._until(func(): return w.parts_hung() == had - 1, 4.0))
+		# (there may be something else on its peg by now: a house has more than it has room to show)
+		d._check("and it hangs there no more", await d._until(func(): return not hangs.call(), 4.0))
 		await d._press("drop")
 	game.shut_all()
 	w.player_at(back)
@@ -224,25 +225,28 @@ func _in_hand(look: int) -> bool:
 func _heads_up() -> void:
 	var w: BloomWorld = game.world
 	await _empty_handed()
-	w.life(false)
 	var v := []
 	var ahead: Vector3 = (game.player.look_dir() * Vector3(1, 0, 1)).normalized()
 	var side := ahead.cross(Vector3.UP)
-	var spent := func(n: int) -> float:
-		var t := Time.get_ticks_usec()
-		for i in n:
-			w.frame(0.016, game.player.cam.global_position)
-		return (Time.get_ticks_usec() - t) * 0.001 / n
+	# (what a frame takes when nothing else on the machine is in its way: the best of a few rounds)
+	var spent := func() -> float:
+		var best := INF
+		for k in 8:
+			var t := Time.get_ticks_usec()
+			for i in 12:
+				w.frame(0.016, game.player.cam.global_position)
+			best = minf(best, (Time.get_ticks_usec() - t) * 0.001 / 12.0)
+		return best
 	await d._wait(2.0)
-	var bare: float = spent.call(40)
+	var bare: float = spent.call()
 	for i in 60:
 		var at := w.player_spot() + ahead * (2.0 + (i / 10) * 0.6) + side * (i % 10 - 4.5) * 0.5
 		v.append(w.show_droid({"class": ["basic", "fembot", "nandroid", "labor", "misc"][i % 5], "model": str(i % 20), "lose": "torso", "seed": str(i + 1)}, w.settle(at + Vector3(0, 0.4, 0))))
 	var there := func() -> int: return v.filter(func(id): return w.head_of(id) != Vector3.ZERO).size()
-	d._check("sixty heads in one place, and every one of them can be seen", await d._until(func(): return there.call() == v.size(), 90.0))
+	var seen: bool = await d._until(func(): return there.call() == v.size(), 60.0)
+	d._check("sixty heads in one place, and every one of them can be seen (%d)" % there.call(), seen)
 	await d._wait(2.0)
-	var full: float = spent.call(60)
+	var full: float = spent.call()
 	d._check("they cost little: %.2f ms a frame, and %.2f without them" % [full, bare], full - bare < 4.0)
 	for id: int in v:
 		w.tweak(id, "kill", 1.0)
-	w.life(true)

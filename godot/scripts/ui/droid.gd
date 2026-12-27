@@ -353,6 +353,13 @@ func _spare(r: Rect2) -> void:
 		UI.emblem(self, Vector2(r.position.x + 9, y + 6), "warn", 15.0)
 		UI.text(self, Vector2(r.position.x + 22, y + 11), no, 14, UI.AMBER, "text", 0, r.size.x - 24.0)
 		y += 20.0
+	if v.is_empty():
+		var c := UI.snap(Rect2(r.position.x + 1.0, y, r.size.x - 2.0, minf(r.end.y - y, 96.0)))
+		draw_rect(c, LINE_DEAD)
+		UI.frame(self, c, Color("05281f"), 1.0)
+		UI.icon(self, c.position + Vector2(38, c.size.y * 0.5), "part_arm", 40.0, UI.FAINT)
+		para(Vector2(c.position.x + 76, c.get_center().y - 30.0), "Nothing. Yards sell loose parts, and they lie about wherever somebody has lost one.", c.size.x - 88.0, 14, UI.DIM, 3)
+		return
 	var cols := 8
 	var px := (r.size.x - UI.GAP * cols) / cols
 	var most := cols * maxi(int((r.end.y - y) / (px + UI.GAP)), 1)
@@ -371,10 +378,6 @@ func _spare(r: Rect2) -> void:
 		hot(k, b, _take_up.bind(e))
 		if over == k and held.is_empty():
 			_card = [e[2], ("%s carries it. " % who["given"] if e[0] is int else "") + "Drag it onto the figure, or press twice."]
-	if v.is_empty():
-		var c := Rect2(r.position.x + 20.0, y + 8.0, r.size.x - 40.0, 40.0)
-		draw_rect(c, Color(0, 0, 0, 0.85))
-		para(c.position + Vector2(4, 0), "Nothing. Yards sell loose parts, and they lie about wherever somebody has lost one.", c.size.x - 8.0, 14, UI.DIM, 2)
 
 
 func _take_up(e: Array) -> void:

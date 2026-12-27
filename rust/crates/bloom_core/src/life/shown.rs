@@ -474,6 +474,11 @@ mod tests {
         let mine = |s: &Society| s.notice(n.id).cloned().expect("it is in one's pocket");
         assert!(!s.done(&mine(&s)) && s.hand_in(n.id).is_err(), "it is still behind somebody");
         s.p_mut(it).follows = 0;
+        assert!(!s.done(&mine(&s)), "it is nobody's shadow any more, and stands in the square");
+        let h = s.p(it).post.or(s.p(it).home).expect("somewhere that it belongs");
+        let at = s.entry((h.town, h.lot));
+        s.errands[it as usize] = None;
+        s.p_mut(it).at = at;
         assert!(s.done(&mine(&s)), "it is at home, and nobody's shadow");
         assert!(s.hand_in(n.id).is_ok_and(|p| p == n.pay) && s.p(PLAYER).coins == n.pay && s.p(v[0]).tie(PLAYER).is_some_and(|t| t.trust > 0.1));
         // the same again, by somebody who is known to have led it away

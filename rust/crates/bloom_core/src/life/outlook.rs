@@ -127,17 +127,19 @@ impl Society {
             _ => 1.0,
         }
     }
-    /// How an hour with one of them is taken by somebody who was born: how much of what is pleasant about it counts with them, and how much they would
-    /// give to have it over. With anybody who was born all of it counts, and there is nothing of the other.
-    /// (Whoever says good morning to one every day for a year does not love it for that. Everybody comes to be as fond of one as they can be of any such,
-    /// being who they are, and the nearer they are to that the less another good morning does. What it does for them counts in full: that is a deed)
-    pub(super) fn takes_kindly(&self, who: Id, with: Id) -> (f32, f32) {
+    /// How an hour with one of them is taken by somebody who was born: how much of what is pleasant about it counts with them, how much of what is not,
+    /// and how much they would give to have it over. With anybody who was born all of it counts, and there is nothing of the last.
+    /// (Whoever says good morning to one every day for a year does not love it for that, and nobody comes to hate a coat stand for its standing there.
+    /// Everybody comes to think of one what they can think of any such, being who they are, and stays there or thereabouts. What it does for them, or to them,
+    /// counts in full: that is a deed)
+    pub(super) fn takes_kindly(&self, who: Id, with: Id) -> (f32, f32, f32) {
         if !made(self, with) || self.p(who).made() {
-            return (1.0, 0.0);
+            return (1.0, 1.0, 0.0);
         }
         let (warm, uneasy) = regard(self, who, Some(with));
         let like = self.p(who).tie(with).map_or(0.0, |t| t.like);
-        (((0.6 * warm - 0.02 - like) / 0.5).clamp(0.0, 1.0), 0.012 * uneasy)
+        let good = (warm - 2.0 * like).clamp(0.0, 1.0);
+        (good, 1.0 - good, 0.012 * uneasy)
     }
     /// One of them has come round a corner, and somebody has jumped. That is nothing; and it is one more time.
     pub(super) fn has_had_a_start(&mut self, who: Id, eerie: f32) {
@@ -654,19 +656,25 @@ mod tests {
         of_such_a_mind(&mut s, v[1], |t| t.empathy = 0.1);
         of_such_a_mind(&mut s, v[2], |t| t.neuro = 0.9);
         s.p_mut(v[2]).culture = GRAU;
-        assert_eq!(s.takes_kindly(v[0], v[3]), (1.0, 0.0));
-        assert_eq!(s.takes_kindly(it, v[0]), (1.0, 0.0));
+        assert_eq!(s.takes_kindly(v[0], v[3]), (1.0, 1.0, 0.0));
+        assert_eq!(s.takes_kindly(it, v[0]), (1.0, 1.0, 0.0));
         let like: Vec<f32> = v[..3].iter().map(|w| {
             // (what is thrown for falls one way and the other: ten of the same month)
             (0..10).map(|_| {
                 s.p_mut(*w).ties.retain(|t| t.who != it);
                 s.p_mut(it).ties.clear();
-                for _ in 0..30 { s.meet(*w, it, 1.0); }
+                for _ in 0..30 {
+                    // (there has been a night in between, and everybody has slept on it)
+                    for i in [*w, it] { s.p_mut(i).mood = Default::default() }
+                    s.meet(*w, it, 1.0);
+                }
                 s.p(*w).tie(it).map_or(0.0, |t| t.like)
             }).sum::<f32>() / 10.0
         }).collect();
         eprintln!("with a heart {:.2}, without {:.2}, and up in the hills {:.2}", like[0], like[1], like[2]);
         assert!(like[0] > like[1] + 0.08 && like[0] > like[2] + 0.08 && like[0] > 0.05);
+        // (and nobody comes to hate it for that)
+        assert!(like.iter().all(|x| x.abs() < 0.45));
     }
 
     /// Somebody has struck one of them, and that is told to two people. To one of them it was done to somebody. That somebody has struck a

@@ -1541,18 +1541,7 @@ pub mod tests {
             assert!(st.soc.p(id).mood.fear + a.heat.fear > 0.0);
             st.dismiss(id);
         }
-        assert!(cost[0] > 0.0, "{cost:?}");
-        // (one of them has been kicked, and the other thrown, more than once. One and the same knock costs porcelain more than plate)
-        let [porcelain, plate] = [Class::Nandroid, Class::Labor].map(|c| {
-            let id = head(&mut st, c, Vec3::new(9.5, 64.0, 8.5));
-            st.make_good(id);
-            let was = st.soc.p(id).droid.as_ref().expect("made").head;
-            st.soc.p_mut(id).hurt(Part::Head, How::Blunt, 8.0, 0.0, &mut Rng::new(7));
-            let now = st.soc.p(id).droid.as_ref().expect("made").head;
-            st.dismiss(id);
-            (was.grade as f32 + was.sound()) - (now.grade as f32 + now.sound())
-        });
-        assert!(porcelain > plate, "{porcelain} {plate}");
+        assert!(cost[0] > cost[1] && cost[0] > 0.0, "{cost:?}");
     }
 
     /// In the bag it goes where one goes: over land, into a file and out of it, and when whoever had the bag is dead it is lying there.
@@ -1817,7 +1806,9 @@ pub mod tests {
         st.wound(id, by, 0.9, 0.0, &club, 1.0, Vec3::NEG_X);
         st.dismiss(by);
         go_on(&mut st, 6.0);
-        assert!(!st.soc.p(id).alive() || st.whoever_is_in(q.id).is_empty() && lay(&st, id).pos().y < 64.1);
+        // (struck along the shelf it may come to lie on the boards of it. It is out of its collar all the same)
+        let l = lay(&st, id);
+        assert!(!st.soc.p(id).alive() || st.whoever_is_in(q.id).is_empty() && l.rest && l.pos().y < 66.0, "{} {:?} {}", l.pos(), st.soc.p(id).droid.as_ref().expect("made").berth, l.rest);
     }
 
     /// Porcelain floats. Plate does not. And water gets in at the neck of nobody who is only wet.
