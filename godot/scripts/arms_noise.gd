@@ -33,6 +33,13 @@ const HUMS := {
 	"stone": [["stone", 0.18, 0.60, 1.0, 1.0, 1.0, 2.4]],
 	"ears": [["ears", 0.0, 0.55, 1.0, 1.0, 1.0, 0.0]],
 }
+## Other words for the same.
+const ALSO := {"prong": "charge", "coil": "gather", "fire": "burn", "fizz": "acid", "crackle": "charge", "creak": "draw"}
+## What comes out in a stream: whoever says that somebody is shooting has said this too.
+const STREAMS := ["jet", "arc", "beam", "wave"]
+## What does not come in blows but goes on arriving: how long before it is worth hearing again in the same place, seconds
+## (and a bang is told of twice: that it has gone off, and what the ground looks like now)
+const LASTS := {SHOCK: 0.28, FIRE: 0.40, COLD: 0.45, ACID: 0.50, PLASMA: 0.12, BEAM: 0.34, SONIC: 0.40, BLAST: 0.06}
 ## What the simulation says of a blow by itself: enough, unless somebody has said it better a moment ago.
 const BLOWS := ["arm.touch", "arm.crunch", "arm.lash", "arm.burn", "arm.freeze", "arm.fizz", "arm.hum", "slash", "thud", "flesh"]
 
@@ -64,6 +71,7 @@ var _hands := []  # who has been shooting, and from where
 var _hurt := []  # those who have not cried out yet
 var _cried := {}  # until when somebody is busy doing so
 var _told := []  # blows that have been heard already
+var _sore := []  # and where something is still arriving
 var _begun := false
 var _t := 0.0
 var _stun := 0.0  # how much of one's hearing the last shot has taken
@@ -427,6 +435,8 @@ func _soon(d: float, q: Array) -> void:
 
 ## Something goes off where it has landed.
 func burst(how: int, at_: Vector3, size := 2.5) -> void:
+	if _still(BLAST, at_, true):
+		return
 	var d := ear().distance_to(at_)
 	var reach := clampf(14.0 + size * 5.0, 14.0, 40.0)
 	var pitch := clampf(1.18 - size * 0.06, 0.8, 1.15) * randf_range(0.96, 1.04)
@@ -440,10 +450,14 @@ func burst(how: int, at_: Vector3, size := 2.5) -> void:
 		_stun = minf(1.0, _stun + (1.0 - d / 14.0) * (0.7 if bus == "Walls" else 1.3))
 
 
-## A bullet, a blade or whatever it is meets a wall: what it is made of, how hard.
+## A bullet, a blade or whatever it is meets a wall: what it is made of, how hard. (What goes off does not need a wall for that, and
+## its force is how many metres across it is.)
 func hit(how: int, block: int, at_: Vector3, force := 0.5) -> void:
+	if how == BLAST:
+		burst(how, at_, force)
+		return
 	var d := ear().distance_to(at_)
-	if d > 60.0 or block <= 0:
+	if d > 60.0 or block <= 0 or _still(how, at_, true):
 		return
 	var on := String(BloomArt.stuff(block))
 	var loud := clampf(0.45 + force * 0.5, 0.35, 1.1)
@@ -481,8 +495,6 @@ func hit(how: int, block: int, at_: Vector3, force := 0.5) -> void:
 			most = 2
 		TOXIN:
 			n = "arm.sting"
-		BLAST:
-			return
 		_:
 			n = "arm.hit.%s.1" % on if on in ["flesh", "wood", "stone", "metal"] else "arm.hit." + on
 	_give(_near, n, at_, loud, REACH.get(_what(n), 5.0), randf_range(0.92, 1.09), "hit %s" % _what(n), most, _bus_for(at_, d))
@@ -492,7 +504,7 @@ func hit(how: int, block: int, at_: Vector3, force := 0.5) -> void:
 func flesh(how: int, at_: Vector3, force := 0.5, w := {}) -> void:
 	var again := _heard(at_)
 	_told.append([at_, _t])
-	if again:
+	if again or _still(how, at_, false):
 		# (a load of shot is one blow, and not eight)
 		return
 	var with: String = _says(w).get("blow", "")
@@ -523,6 +535,17 @@ func flesh(how: int, at_: Vector3, force := 0.5, w := {}) -> void:
 		_mine(n, loud * 0.8, randf_range(0.94, 1.07), "flesh", 3)
 	else:
 		_give(_near, n, at_, loud, REACH.get(_what(n), 5.0), randf_range(0.93, 1.08), "flesh", 5, _bus_for(at_, d))
+
+
+## Is one still hearing the last of it, here or close by?
+func _still(how: int, p: Vector3, wall: bool) -> bool:
+	if not LASTS.has(how):
+		return false
+	_sore = _sore.filter(func(q): return _t - q[2] < 0.5)
+	if _sore.any(func(q): return q[0] == how and q[3] == wall and _t - q[2] < LASTS[how] and q[1].distance_to(p) < (3.5 if how == BLAST else 1.6)):
+		return true
+	_sore.append([how, p, _t, wall])
+	return false
 
 
 ## Has this one been heard already?
@@ -568,9 +591,13 @@ func whizz(from: Vector3, to: Vector3, how := GUN) -> void:
 	_give(_near, n, p, clampf(1.15 - off / 3.4, 0.15, 1.0), REACH["whizz"], randf_range(0.9, 1.12), "whizz", 3, "World")
 
 
-## A case comes down: `brass`, `paper`, `mag` or `cell` (or 0 to 3), and on what block, if one knows.
+## Something small comes down: `case` (or `brass`), `hull` (`paper`), `mag`, `cell`, or 0 to 3; a `bomb` that has not gone off yet; and on what
+## block, if one knows.
 func fall(kind, at_: Vector3, on := -1) -> void:
-	var k: int = kind if kind is int else {"brass": 0, "paper": 1, "mag": 2, "cell": 3}.get(String(kind), 0)
+	var k: int = kind if kind is int else {"paper": 1, "hull": 1, "mag": 2, "bomb": 2, "cell": 3}.get(String(kind), 0)
+	if kind is String and kind == "bomb":
+		_give(_near, "arm.case.2", at_, 1.0, 5.0, randf_range(0.70, 0.80), "case", 5, "World")
+		return
 	var floor_ := 0
 	if on > 0:
 		match String(BloomArt.stuff(on)):
@@ -590,13 +617,32 @@ func fall(kind, at_: Vector3, on := -1) -> void:
 ## how much of it there is, 0 to 1.
 func hum(id: int, kind: String, at_: Vector3, level: float) -> void:
 	_called[id] = _t
+	kind = ALSO.get(kind, kind)
+	if kind in STREAMS and _streaming(at_):
+		return
+	if id == 1 and kind in ["gather", "charge"] and game.playing and game.player:
+		# (what is held back in one's own hand is known better here: it might be a bow)
+		kind = _says(game.player._trig.get("weapon", {})).get("held", kind)
+		if kind == "" or kind == "draw" and level > 0.99:
+			return
 	_hum(id, kind, at_, level)
+
+
+## Is there something coming out of somebody's weapon just here already? Then it goes on for a moment longer.
+func _streaming(p: Vector3) -> bool:
+	for k in _on:
+		var q: Dictionary = _on[k]
+		if q["shot"] and q["at"].distance_to(p) < 3.0:
+			q["till"] = maxf(q["till"], _t + 0.12)
+			q["at"] = p
+			return true
+	return false
 
 
 func _hum(id: int, kind: String, at_: Vector3, level: float) -> void:
 	for h in HUMS.get(kind, HUMS["hum"]):
 		var k := pow(clampf(level, 0.0, 1.0), h[5])
-		_keep("%d" % id, "arm.on." + h[0], at_, lerpf(h[1], h[2], k), 0.11, h[6], lerpf(h[3], h[4], k), kind)
+		_keep("%d" % id, "arm.on." + h[0], at_, lerpf(h[1], h[2], k), 0.17, h[6], lerpf(h[3], h[4], k), kind)
 
 
 ## What is in one's own hands is heard though nobody should ask for it, and so is whatever crackles in somebody else's.
@@ -651,7 +697,7 @@ func _keep(whose: String, n: String, at_: Vector3, loud: float, for_: float, rea
 		p.stream = s
 		p.pitch_scale = pitch
 		p.play(randf() * s.get_length() * 0.9)
-		_on[k] = {"node": p, "now": 0.0}
+		_on[k] = {"node": p, "now": 0.0, "shot": kind == ""}
 	var q: Dictionary = _on[k]
 	q["at"] = at_
 	q["loud"] = loud
