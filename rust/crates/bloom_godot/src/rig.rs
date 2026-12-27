@@ -39,7 +39,8 @@ pub struct NpcRig {
     /// for the studio: a weapon to hold, and an eye to hold it up to
     pub armed: Option<bloom_core::anim::wield::Grasp>,
     pub view: Option<bloom_core::anim::wield::View>,
-    arm: crate::arms::Arm,
+    pub arm: crate::arms::Arm,
+    washed: Vector4,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -97,6 +98,7 @@ impl NpcRig {
             let mut node = MeshInstance3D::new_alloc();
             node.set_layer_mask(self.layer);
             node.set_instance_shader_parameter("inset", &self.inset.to_variant());
+            node.set_instance_shader_parameter("wash", &self.washed.to_variant());
             if let Some(s) = self.shadow {
                 node.set_cast_shadows_setting(s);
             }
@@ -162,6 +164,17 @@ impl NpcRig {
     pub fn light(&mut self, v: Vector4) {
         if let Some(i) = &mut self.inst {
             i.set_instance_shader_parameter("cell_light", &v.to_variant());
+        }
+    }
+
+    /// What has been done to all of them at once, laid over their colours: scorched, frosted, lit up from inside by
+    /// what goes through them (`person.gdshader`, and [`crate::blaze::wash`] for what it comes from).
+    pub fn wash(&mut self, v: Vector4) {
+        if self.washed != v {
+            self.washed = v;
+            if let Some(i) = &mut self.inst {
+                i.set_instance_shader_parameter("wash", &v.to_variant());
+            }
         }
     }
 
@@ -439,6 +452,32 @@ impl NpcRig {
             arm.show(&mut on, s.as_ref(), Vector4::new(0.0, 0.0, 0.0, 1.0), lens, layer, true);
         }
         self.arm = arm;
+    }
+    /// Where the end of what they hold is, which way that looks, where cases come out of it, and between which points
+    /// sparks jump: all in the space of their feet.
+    #[func]
+    fn arm_points(&self) -> VarDictionary {
+        if self.arm.piece().is_none() {
+            return VarDictionary::new();
+        }
+        let v: VarArray = self.arm.prongs.iter().flat_map(|p| p.map(|v| conv::v3(v).to_variant())).collect();
+        vdict! { "muzzle" => conv::v3(self.arm.muzzle), "way" => conv::v3(self.arm.way), "eject" => conv::v3(self.arm.eject), "prongs" => &v }
+    }
+    /// And what it is, in few words.
+    #[func]
+    fn what_arms(&self) -> VarDictionary {
+        self.armed.map(|g| crate::arms::brief(&g.piece)).unwrap_or_default()
+    }
+    /// The colour of what has been done to them, for the studio: `how` the last blow was, `t` seconds ago, and what has
+    /// not passed off yet.
+    #[func]
+    fn blown(&mut self, how: i64, force: f32, t: f32, woe: VarDictionary) {
+        use bloom_core::anim::reel::{Reel, Woe};
+        let f = |k: &str| woe.get(k).and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.0) as f32;
+        let e = Woe { alight: f("alight"), chill: f("chill"), acid: f("acid"), ..Default::default() };
+        let how = bloom_core::life::item::How::ALL.get(how as usize).copied();
+        let r = how.map(|how| Reel { part: bloom_core::life::med::Part::Chest, how, force, t, dir: glam::Vec3::Z, n: 1 });
+        self.wash(crate::blaze::wash(&e, r.as_ref()));
     }
     /// Keep only the arms, seen through a longer lens: one's own.
     #[func]

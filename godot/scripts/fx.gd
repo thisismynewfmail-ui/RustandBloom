@@ -1,6 +1,6 @@
 class_name Fx
 extends Node3D
-## What happens, made visible: blood, sparks, tracers, things lying about.
+## What happens, made visible: blood, dust, things lying about. (What weapons do is `blaze.gd`.)
 
 var game: Node
 var world: BloomWorld
@@ -8,14 +8,12 @@ var world: BloomWorld
 var _bits: Array[CPUParticles3D] = []
 var _next := 0
 var _stains := []
-var _lines := []
 var _loose := {}
 var _loose_t := 0.0
 var _light := OmniLight3D.new()
 var _light_t := 0.0
 var _stain_mat := ShaderMaterial.new()
 var _quad := QuadMesh.new()
-var _line_mat := StandardMaterial3D.new()
 var _cords: Array[MultiMeshInstance3D] = []
 ## everything weapons do
 var blaze: Node3D = preload("res://scripts/blaze.gd").new()
@@ -25,10 +23,6 @@ func _ready() -> void:
 	_stain_mat.shader = load("res://shaders/stain.gdshader")
 	_quad.size = Vector2.ONE
 	_quad.material = _stain_mat
-	_line_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_line_mat.albedo_color = Color(1.0, 0.86, 0.5, 0.8)
-	_line_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_line_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	for i in 10:
 		var p := CPUParticles3D.new()
 		p.emitting = false
@@ -140,13 +134,8 @@ static func _petals() -> Gradient:
 	return _ramp
 
 
-## A weapon goes off, in one's own hand or in somebody else's: what it is, where the end of it is, which way it looks.
+## One's own weapon goes off: what it is, where the end of it is, which way it looks.
 func flash(weapon: Dictionary, at: Vector3, way: Vector3) -> void:
-	_light.light_color = weapon.get("hue", Color(1.0, 0.75, 0.4)) if int(weapon.get("load", 0)) > 0 else Color(1.0, 0.75, 0.4)
-	_light.global_position = at
-	_light.light_energy = 5.0
-	_light.visible = true
-	_light_t = 0.06
 	blaze.flash(weapon, at, way)
 
 
@@ -170,10 +159,6 @@ func take(v: Array) -> void:
 					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.48, 0.01, 0.02), 2.0 + 2.5 * e["amount"], 0.8)
 					for l in e["lands"]:
 						_stain(l["at"], l["normal"], l["size"], l["seed"])
-			"shot":
-				_tracer(e["from"], e["to"])
-			"spark":
-				burst(e["at"], Vector3.UP, 9, Color(1.0, 0.8, 0.4), 4.0, 0.3, 0.6)
 			"thrown":
 				game.hud.hurt(clampf(e["force"] * 0.06, 0.2, 0.9))
 				game.player.jolt(e["force"])
@@ -212,31 +197,11 @@ func _stain(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:
 		_stains.pop_front()[0].queue_free()
 
 
-func _tracer(a: Vector3, b: Vector3) -> void:
-	var d := b - a
-	if d.length() < 0.5:
-		return
-	var m := MeshInstance3D.new()
-	var c := BoxMesh.new()
-	c.size = Vector3(0.018, 0.018, d.length())
-	c.material = _line_mat
-	m.mesh = c
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(m)
-	m.global_transform = Transform3D(Basis.looking_at(d.normalized(), Vector3.UP if absf(d.normalized().y) < 0.95 else Vector3.RIGHT), (a + b) * 0.5)
-	_lines.append([m, 0.05])
-
-
 func _process(dt: float) -> void:
 	_storm(dt)
 	_light_t -= dt
 	if _light_t <= 0.0:
 		_light.visible = false
-	for l in _lines:
-		l[1] -= dt
-		if l[1] <= 0.0:
-			l[0].queue_free()
-	_lines = _lines.filter(func(l): return l[1] > 0.0)
 	var i := 0
 	for s in _stains:
 		s[1] += dt
