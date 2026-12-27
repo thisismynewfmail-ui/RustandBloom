@@ -33,6 +33,8 @@ pub struct Trigger {
     held: f32,
     /// it has been used for something since the finger came down
     spent: bool,
+    /// for how much longer a press that came while both hands were still at something else is meant all the same, seconds
+    early: f32,
     /// seconds since anything was done with it
     idle: f32,
     rng: Rng,
@@ -52,7 +54,7 @@ pub struct Trigger {
 }
 impl Default for Trigger {
     fn default() -> Self {
-        Trigger { wield: Wield::default(), stack: None, owed: vec![], held: 0.0, spent: false, idle: 0.0, rng: Rng::new(0x7216), sight: 0.0, look: Vec3::NEG_Z, turn: [0.0; 2], know: 1.0, climb: [0.0; 2], nudge: false, worked: 0.0, flashes: 0, ammo: 0 }
+        Trigger { wield: Wield::default(), stack: None, owed: vec![], held: 0.0, spent: false, early: 0.0, idle: 0.0, rng: Rng::new(0x7216), sight: 0.0, look: Vec3::NEG_Z, turn: [0.0; 2], know: 1.0, climb: [0.0; 2], nudge: false, worked: 0.0, flashes: 0, ammo: 0 }
     }
 }
 
@@ -79,7 +81,7 @@ impl Trigger {
                 let f = p.facts();
                 self.know = st.soc.p(PLAYER).know(&f);
                 self.wield.take(p, s.data as u16, 1.7);
-                (self.held, self.spent, self.idle) = (0.0, true, 0.0);
+                (self.held, self.spent, self.early, self.idle) = (0.0, true, 0.0, 0.0);
                 if self.know < 0.3 && st.soc.p(PLAYER).lore.hand(p.class) < 0.05 {
                     st.me().lore.learn(&p, 0.08);
                 }
@@ -219,6 +221,9 @@ impl Trigger {
         if first {
             self.spent = false;
         }
+        // (whoever is a little early means it: with the finger still on it, the first moment that will do is the one; and a
+        // tap is remembered for as long as it takes to notice that nothing came of it)
+        self.early = if first { f32::MAX } else if down { self.early } else { (self.early - dt).min(if gun { 0.22 } else { 0.40 }) };
         if down || let_go || alt {
             self.idle = 0.0;
         }
@@ -272,8 +277,8 @@ impl Trigger {
                 }
             } else {
                 let auto = matches!(f.action, Action::Auto | Action::Open | Action::Cell | Action::Tank) && arm.pace < 0.2;
-                if first || down && auto {
-                    self.shoots(&arm, eye, look, alt, speed, skill[0], out);
+                if (self.early > 0.0 || down && auto) && self.shoots(&arm, eye, look, alt, speed, skill[0], out) {
+                    self.early = 0.0;
                 }
             }
             if self.wield.ready() && !matches!(self.wield.what, Do::Charge | Do::Admire | Do::Puzzle) {
@@ -290,8 +295,8 @@ impl Trigger {
                     out.push(Event::Sound { name: "arm.spit", at: eye + look * 1.2, loud: 0.25 + 0.4 * self.wield.charge });
                 }
             }
-            if let_go && !self.spent && free {
-                self.spent = true;
+            if !down && free && (let_go && !self.spent || self.early > 0.0) {
+                (self.spent, self.early) = (true, 0.0);
                 let c = self.wield.charge;
                 if self.wield.swing(0.95 + 0.35 * skill[1]) {
                     self.wield.charge = c;
@@ -335,8 +340,9 @@ impl Trigger {
         }
     }
 
+    /// Says whether anything came of it, if only a click.
     #[allow(clippy::too_many_arguments)]
-    fn shoots(&mut self, arm: &Arm, eye: Vec3, look: Vec3, alt: bool, speed: f32, skill: f32, out: &mut Vec<Event>) {
+    fn shoots(&mut self, arm: &Arm, eye: Vec3, look: Vec3, alt: bool, speed: f32, skill: f32, out: &mut Vec<Event>) -> bool {
         self.spent = true;
         let charge = self.wield.charge;
         let mut r = self.rng.fork("trigger");
@@ -367,8 +373,9 @@ impl Trigger {
                 out.push(Event::Sound { name: "arm.dry", at: eye, loud: 0.7 });
                 out.push(Event::Worked { by: PLAYER, cue: Cue::Latch, at: eye });
             }
-            Pull::Not => {}
+            Pull::Not => return false,
         }
+        true
     }
 
     pub fn view(&self, eye: Vec3, speed: f32) -> View {
@@ -488,4 +495,71 @@ impl BloomWorld {
 /// The far end of it, as it is seen through one's own lens (`Play::fist`): the camera's space to the world's.
 pub fn seen_through(cam: Transform3D, lens: f32, p: Vector3) -> Vec3 {
     conv::g3(cam * Vector3::new(p.x * lens, p.y * lens, p.z))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bloom_arms::Piece;
+
+    /// Somebody with a plain one of these in the hand, so many shots in it and so many more in the bag.
+    fn holds(c: Class, load: u16, ammo: u32) -> Trigger {
+        let p = Piece::plain(c);
+        let mut t = Trigger { stack: Some(Stack { data: load as u32, ..Stack::armed(p) }), ammo, ..Trigger::default() };
+        t.wield.take(p, load, 2.0);
+        for _ in 0..90 {
+            t.wield.step(1.0 / 60.0);
+        }
+        t
+    }
+    /// So many seconds of it, with this finger down or not; says how often it went off, or came down on something.
+    fn go(t: &mut Trigger, secs: f32, pull: bool, load: bool) -> usize {
+        let mut out = vec![];
+        let was = t.owed.iter().filter(|o| !matches!(o, Owed::In(_))).count();
+        for i in 0..(secs * 60.0).round() as i32 {
+            t.frame(1.0 / 60.0, pull, false, load && i == 0, false, Vec3::Y * 1.6, Vec3::NEG_Z, 0.0, [0.5; 2], &mut out);
+            for o in &t.owed {
+                if let Owed::In(n) = o { t.wield.load += *n as u16 }
+            }
+            t.owed.retain(|o| !matches!(o, Owed::In(_)));
+        }
+        t.owed.iter().filter(|o| !matches!(o, Owed::In(_))).count() - was
+    }
+
+    /// The finger is on it before the last cartridge is home: it goes off as soon as it can, once, and not again until
+    /// it is pulled again.
+    #[test]
+    fn a_finger_that_is_early_is_not_forgotten() {
+        let mut t = holds(Class::Pistol, 3, 40);
+        assert_eq!(go(&mut t, 0.1, false, true), 0);
+        assert!(t.wield.what == Do::Load && t.wield.of > 0.5, "{:?} for {}", t.wield.what, t.wield.of);
+        assert_eq!(go(&mut t, 6.0, true, false), 1);
+        assert_eq!(go(&mut t, 0.5, false, false), 0);
+        assert_eq!(go(&mut t, 0.5, true, false), 1);
+    }
+    /// A tap just before a rifle is ready again counts; one long before that does not, or people would shoot when they
+    /// have thought better of it.
+    #[test]
+    fn a_tap_is_remembered_for_a_moment() {
+        let shots = |ahead: f32| {
+            let mut t = holds(Class::Rifle, 5, 40);
+            assert_eq!(go(&mut t, 0.1, true, false), 1);
+            let left = t.wield.of - t.wield.t;
+            assert!(left > 0.5, "a rifle is worked by hand: {left}");
+            assert_eq!(go(&mut t, left - ahead, false, false), 0);
+            go(&mut t, 0.05, true, false) + go(&mut t, 1.0, false, false)
+        };
+        assert_eq!((shots(0.15), shots(0.5)), (1, 0));
+    }
+    /// And so does a second blow while the first is still on its way.
+    #[test]
+    fn one_blow_follows_another() {
+        let mut t = holds(Class::Mace, 0, 0);
+        let mut n = go(&mut t, 0.05, true, false) + go(&mut t, 0.1, false, false);
+        let left = t.wield.of - t.wield.t;
+        assert!(matches!(t.wield.what, Do::Swing(_)) && left > 0.3);
+        n += go(&mut t, left - 0.25, false, false);
+        n += go(&mut t, 0.05, true, false) + go(&mut t, 2.0, false, false);
+        assert_eq!(n, 2);
+    }
 }
