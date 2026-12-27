@@ -10,6 +10,7 @@ use super::visage::{self, Mask};
 use super::Seat;
 use crate::body::face::{FaceState, FACE};
 use crate::body::mesh::{Unwrap, W, WHITE};
+use crate::body::paint::Part;
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
 use crate::color::{Canvas, Rgb};
@@ -267,7 +268,7 @@ pub(super) fn parcel_face(m: &Mask, st: &FaceState) -> Canvas {
     let hue = match how { Feel::Angry | Feel::Hurt => Rgb::hex(0xFF6A3A), Feel::Sad | Feel::Weeping => col.mix(Rgb::hex(0x9AC0FF), 0.62), Feel::Fond => col.mix(Rgb::hex(0xFF8AA0), 0.5), _ => col };
     let hue = back.lerp(hue, glow);
     let (lid, slant, g) = visage::mien(st);
-    let lid = lid * (1.0 - 0.25 * st.tired);
+    let lid = lid * awake(m, st);
     if m.on {
         for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
             // two blocks of dots for eyes: what is not lit is a lid
@@ -612,7 +613,7 @@ pub(super) fn plug_face(m: &Mask, st: &FaceState) -> Canvas {
     for (i, (cx, cy)) in holes.into_iter().enumerate() {
         let side = i as f32 * 2.0 - 1.0;
         let gone = st.ruined[i] > 0.35;
-        let lid = if gone { 1.0 } else { lid * (1.0 - 0.25 * st.tired) };
+        let lid = if gone { 1.0 } else { lid * awake(m, st) };
         let shut = lid < 0.12;
         let top = |px: f32| -7.0 + 14.0 * (1.0 - lid.min(1.0)) - slant * side * px * 0.62 + slant.abs() * 2.2;
         let low = 7.0 - 6.4 * ((st.squint[0] + st.squint[1]) * 0.5);
@@ -931,7 +932,7 @@ pub(super) fn bead_face(m: &Mask, st: &FaceState) -> Canvas {
     }
     // two shutters. One cannot frown with one eye; but they can be let down crooked
     let shell = m.tints().second;
-    let lid = lid * (1.0 - 0.3 * st.tired);
+    let lid = lid * awake(m, st);
     let squint = (st.squint[0] + st.squint[1]) * 0.5;
     let shut = lid < 0.12;
     for y in 3..49 {
@@ -1238,7 +1239,7 @@ pub(super) fn binny_face(m: &Mask, st: &FaceState) -> Canvas {
     let glow = bright(m, st);
     let how = feel(st);
     let (lid, slant, g) = visage::mien(st);
-    let lid = lid * (1.0 - 0.25 * st.tired);
+    let lid = lid * awake(m, st);
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         // off a bicycle, both of them, and not the same one
         let (cx, cy) = (26.0 + side * 12.0, 12.0);
@@ -1298,6 +1299,397 @@ pub(super) fn binny_face(m: &Mask, st: &FaceState) -> Canvas {
     if how == Feel::Glad && m.on || open > 0.3 {
         // yesterday's paper makes as good a tongue as any
         disc(&mut c, (27.0, 41.0 + 2.0 * open), (8.0, 2.8), &mut |c, x, y, d| c.set(x, y, if d > 0.8 { Rgb::hex(0x9A9484) } else if y % 2 == 0 && x % 4 != 0 { Rgb::hex(0x8A8678) } else { Rgb::hex(0xDDD8C8) }));
+    }
+    visage::wear(&mut c, m, st, false);
+    c
+}
+
+// ------------------------------------------------------------------------------------------------ sandwich
+
+/// Hardly anybody, between two boards.
+pub(super) static BOARDS: Mould = Mould {
+    torso: &[[0.0, 5.0, 3.6, 3.6], [1.0, 7.2, 5.0, 5.0], [18.0, 7.3, 6.4, 6.4], [20.0, 4.6, 3.4, 3.4]],
+    arm: &[[0.0, 1.05, 1.15], [3.0, 1.15, 1.25], [9.0, 1.0, 1.1], [11.0, 1.05, 1.15], [18.0, 0.95, 1.05], [20.0, 0.9, 1.0]],
+    leg: &[
+        [0.0, 1.5, 1.7, 1.7, 2.7], [2.0, 1.6, 1.8, 1.8, 2.7], [11.0, 1.35, 1.45, 1.45, 2.7], [12.5, 1.2, 1.2, 1.2, 2.7],
+        [14.0, 1.35, 1.4, 1.5, 2.7], [18.0, 1.55, 1.6, 1.8, 2.7], [23.5, 1.7, 1.8, 1.9, 2.7], [24.5, 1.0, 1.0, 1.0, 2.7], [26.0, 1.0, 1.0, 1.0, 2.7],
+    ],
+    head: [12.8, 12.6, 13.6], shoulder: 39.8, hip: 22.6, crotch: 20.6, knee: 12.4, ankle: 2.8, joint: 1.9, elbow: 11.4, wrist: 19.8, hand: 4.3, reach: 8.9, foot: [9.2, 4.0], neck: 1.3,
+};
+/// The two bills, laid on their sides: thirty texels long and twenty-one wide.
+const BILLS: [(i32, i32); 2] = [(68, 25), (98, 25)];
+const PLY: Unwrap = Unwrap { x: 0.0, y: 0.0, front: 13.0, side: 1.0 };
+const AMP: Unwrap = Unwrap { x: 28.0, y: 0.0, front: 5.0, side: 3.0 };
+const HORN: (f32, f32) = (0.0, 46.0);
+
+pub(super) fn sandwich(k: &mut Kit) {
+    match k.seat { Seat::Head => horn(k), Seat::Torso => boards(k), Seat::ArmL | Seat::ArmR => sleeve(k), Seat::LegL | Seat::LegR => trouser(k) }
+}
+
+/// A loudhailer. There is nothing to it but the mouth, a grip to hold it up by, and two lamps to say that it is on.
+fn horn(k: &mut Kit) {
+    let (g, y0) = (k.hk(), k.s.chin);
+    let p = |x: f32, y: f32, z: f32| v3(x * g, y0 + y * g, z * g);
+    let o = p(0.0, 7.0, 0.0);
+    let back = along(Vec3::Z);
+    k.turned(o, back, &[(3.0 * g, 1.75 * g), (1.4 * g, 1.85 * g), (-0.6 * g, 2.35 * g), (-2.6 * g, 3.30 * g), (-4.4 * g, 4.75 * g), (-5.6 * g, 6.05 * g)], 14, HORN, 52.0, 13.0, 1.0, HEAD);
+    // rolled over at the edge, and a rubber on it for when it is put down hard
+    hoop(k, o, Vec3::NEG_Z, &[(6.4 * g, 5.95 * g), (6.3 * g, 6.45 * g), (5.5 * g, 6.50 * g), (5.3 * g, 5.95 * g)], 14, Dab::Trim, HEAD);
+    // what one sees down the throat of it, and something dark at the back of that
+    dial(k, o - Vec3::Z * 5.7 * g, Vec2::splat(5.98 * g), -3.0 * g, 14);
+    k.cone(o - Vec3::Z * 5.5 * g, o - Vec3::Z * 2.3 * g, 5.9 * g, 1.7 * g, 14, Dab::Black, Dab::Black, HEAD);
+    // the works, behind: a drum, a knob, and a button that is only for emergencies
+    k.lathe(o, back, &[(6.4, 1.5), (6.2, 2.4), (5.2, 2.9), (3.2, 2.9), (2.8, 2.0)].map(|(y, r)| (y * g, r * g)), 12, Dab::Shell, HEAD);
+    k.hub(o + v3(0.0, 0.0, 6.5) * g, Vec3::Z, 0.95 * g, 0.7 * g, 10, Dab::Black, Dab::Joint, HEAD);
+    for s in [1.0f32, -1.0] {
+        k.hub(o + v3(s * 2.8, 0.6, 4.2) * g, Vec3::X, 0.7 * g, 0.7 * g, 8, if s > 0.0 { Dab::Trim } else { Dab::Black }, if s > 0.0 { Dab::Trim } else { Dab::Joint }, HEAD);
+    }
+    // a strap over the top, that somebody ought to have had round their neck
+    let strap_at = [p(0.0, 9.7, 5.0), p(0.0, 11.9, 4.0), p(0.0, 12.9, 0.8), p(0.0, 13.1, -2.4), p(0.0, 12.4, -4.5)];
+    for v in strap_at.windows(2) {
+        strap(k, v[0], v[1], Vec3::Y, 1.1 * g, 0.24 * g, Dab::Own, HEAD);
+    }
+    k.hub(p(0.0, 12.3, -4.6), Vec3::X, 0.4 * g, 1.6 * g, 8, Dab::Joint, Dab::Joint, HEAD);
+    // the grip that he stands on
+    let q = [p(0.0, 4.9, 4.4), p(0.0, 2.6, 2.6), p(0.0, 0.0, 0.6)];
+    for (v, t) in q.windows(2).zip([2.4f32, 2.6]) {
+        k.block((v[0] + v[1]) * 0.5, Vec3::new(2.0 * g, (v[0] - v[1]).length() * 1.16, t * g), facing(v[0] - v[1], Vec3::NEG_Z), 0.4 * g, Dab::Black, HEAD);
+    }
+    k.block(p(0.0, 3.1, 1.2), Vec3::new(0.9, 2.2, 0.8) * g, rx(-38.0), 0.2 * g, Dab::Trim, HEAD);
+    k.hose(&[p(0.6, 1.2, 1.9), p(2.0, 1.8, 3.6), p(2.6, 4.0, 4.6), p(2.0, 6.0, 4.6)], 0.24 * g, Dab::Rubber, &|_| HEAD);
+    k.hub(p(0.0, 0.0, 0.3), Vec3::Y, 2.0 * g, 0.9 * g, 10, Dab::Joint, Dab::Black, HEAD);
+}
+
+fn boards(k: &mut Kit) {
+    let u = k.k;
+    // (everything hangs from the shoulders, wherever those are)
+    let top = k.s.shoulder;
+    let p = |x: f32, y: f32, z: f32| v3(x * u, top + (y - 39.8) * u, z * u);
+    let (hips, old) = (W::one(B::Pelvis), shell::age(&k.l));
+    // ---- what there is of him: a pipe for a back, a box for a chest, a bar for hips
+    let sp = k.rest.at(B::Spine).y;
+    k.rod(p(0.0, 33.0, 0.2), v3(0.0, sp, 0.2 * u), 0.95 * u, Dab::JointDark, CHEST);
+    k.rod(v3(0.0, sp, 0.2 * u), p(0.0, 22.4, 0.2), 0.95 * u, Dab::JointDark, hips);
+    k.bellows(p(0.0, 31.6, 0.2), p(0.0, 25.6, 0.2), 1.7 * u, 0.3 * u, 5, &|t| W::mix(B::Chest, B::Pelvis, t));
+    k.block(p(0.0, 23.2, 0.0), Vec3::new(6.6, 3.4, 4.0) * u, Quat::IDENTITY, 0.6 * u, Dab::Shell, hips);
+    let q = |y: f32, hw: f32, hd: f32| Sec { y: top + (y - 39.8) * u, ..slice(0.0, hw * u, hd * u, hd * u, 0.6 * u) };
+    cased(k, AMP, &[(0.0, q(38.8, 3.2, 1.9)), (1.0, q(38.2, 3.8, 2.4)), (9.0, q(32.4, 3.8, 2.4)), (10.0, q(31.8, 3.2, 1.9))], CHEST);
+    k.lid_of(&q(38.8, 3.2, 1.9), 0.0, true, Dab::ShellLight, CHEST);
+    k.lid_of(&q(31.8, 3.2, 1.9), 0.0, false, Dab::ShellDark, CHEST);
+    k.hub(p(0.0, 37.4, 0.0), Vec3::X, 0.85 * u, 14.6 * u, 8, Dab::JointDark, Dab::JointDark, CHEST);
+    // ---- the boards, one before him and one behind, and the straps they hang by
+    for (n, z) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let from = k.b.v.len();
+        let c = p(0.0, 25.8, z * 5.2);
+        let at = |x: f32, y: f32, o: f32| c + v3(x, y, z * o) * u;
+        // plywood, five thin sheets of it, and a painted frame round that
+        let s = |y: f32| Sec { cz: c.z, y: c.y + y * u, ..slice(0.0, 7.0 * u, 0.45 * u, 0.45 * u, 0.05 * u) };
+        cased(k, PLY, &[(0.0, s(13.8)), (20.0, s(-13.8))], CHEST);
+        let gone = old > 1.2;
+        for (x, y, w, h) in [(0.0f32, 13.6f32, 14.6f32, 1.1f32), (0.0, -13.6, 14.6, 1.1), (6.8, 0.0, 1.1, 28.0), (-6.8, 0.0, 1.1, 28.0)] {
+            k.block(at(x, y, 0.35), Vec3::new(w, h, 1.3) * u, Quat::IDENTITY, 0.18 * u, Dab::Second, CHEST);
+        }
+        // the bill
+        let (bx, by) = BILLS[n];
+        let v = |x: f32, y: f32| Vec2::new(bx as f32 + 0.02 + y * 29.96, by as f32 + 0.02 + x * 20.96);
+        let r = Vec3::X * z * u; // right, as whoever reads it has it
+        let e = |x: f32, y: f32| at(0.0, y, 0.52) + r * x;
+        k.flat([e(-6.3, 13.0), e(-6.3, -13.0), e(6.3, -13.0), e(6.3, 13.0)], [v(0.0, 0.0), v(0.0, 1.0), v(1.0, 1.0), v(1.0, 0.0)], Vec3::Z * z, CHEST, WHITE);
+        if gone {
+            // it has begun to come away at one corner, and there is another underneath
+            let d = |x: f32, y: f32, o: f32| at(0.0, y, o) + r * x;
+            let uv = k.dab(Dab::SecondDark);
+            k.flat([d(6.3, 13.0, 1.7), d(2.6, 13.0, 0.56), d(6.3, 8.0, 0.56), d(6.3, 13.0, 1.7)], [uv + Vec2::splat(1.0), uv + Vec2::splat(3.0), uv + Vec2::splat(5.0), uv + Vec2::splat(1.0)], Vec3::Z * z + r, CHEST, WHITE);
+        }
+        for (x, y) in [(6.8f32, 13.6f32), (-6.8, 13.6), (6.8, -13.6), (-6.8, -13.6)] {
+            k.block(at(x, y, 0.5), Vec3::new(1.7, 1.7, 1.3) * u, Quat::IDENTITY, 0.2 * u, Dab::JointDark, CHEST);
+        }
+        // battens, on the side nobody reads
+        for y in [8.0f32, -8.0] {
+            k.plate(at(0.0, y, -0.75), Vec3::new(12.6, 1.6, 0.7) * u, Quat::IDENTITY, Dab::Second, CHEST);
+        }
+        turn(k, from, p(0.0, 39.4, z * 5.2), rx(z * -4.0));
+        // a lamp over the front one, for the evenings
+        if n == 0 && !lost(k, 3, 2.0) {
+            for s in [1.0f32, -1.0] {
+                k.block(p(s * 2.4, 39.9, -5.6), Vec3::new(0.8, 1.2, 1.4) * u, Quat::IDENTITY, 0.2 * u, Dab::JointDark, CHEST);
+                k.rod(p(s * 2.4, 40.0, -5.6), p(s * 2.4, 40.7, -7.4), 0.34 * u, Dab::JointDark, CHEST);
+            }
+            k.hub(p(0.0, 40.4, -7.5), Vec3::X, 0.80 * u, 6.8 * u, 8, Dab::Trim, Dab::Trim, CHEST);
+            k.plate(p(0.0, 39.75, -7.4), Vec3::new(6.0, 0.3, 0.8) * u, Quat::IDENTITY, Dab::Glow, CHEST);
+        }
+        for s in [1.0f32, -1.0] {
+            let v = [p(s * 4.6, 38.6, z * 5.3), p(s * 4.6, 40.6, z * 3.6), p(s * 4.6, 41.0, 0.0)];
+            for w in v.windows(2) {
+                strap(k, w[0], w[1], Vec3::Y + Vec3::Z * z * 0.3, 1.6 * u, 0.34 * u, Dab::Own, CHEST);
+            }
+            k.block(p(s * 4.6, 38.4, z * 5.9), Vec3::new(2.0, 1.4, 0.5) * u, Quat::IDENTITY, 0.12 * u, Dab::Joint, CHEST);
+        }
+    }
+    // ---- where the rest of him goes
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let c = v3(side * 7.3 * u, k.s.arm_at(side).joint, 0.0);
+        k.hub(c, Vec3::X, 1.3 * u, 0.9 * u, 10, Dab::Rubber, Dab::Black, CHEST);
+        if k.bare[1 + i] {
+            k.socket(c + Vec3::X * side * 0.3 * u, Vec3::X * side, 1.1 * u, CHEST);
+        }
+        let h = v3(side * k.s.leg_at(side).x, top - 18.0 * u, 0.0);
+        k.hub(h, Vec3::Y, 1.6 * u, 1.0 * u, 10, Dab::Rubber, Dab::Black, hips);
+        if k.bare[3 + i] {
+            k.socket(h, Vec3::NEG_Y, 1.3 * u, hips);
+        }
+    }
+    let y = k.s.chin;
+    k.cone(p(0.0, 39.8, 0.2), p(0.0, 38.6, 0.2), 1.6 * u, 2.4 * u, 10, Dab::JointDark, Dab::JointDark, CHEST);
+    if k.bare[0] {
+        k.socket(p(0.0, 39.8, 0.2), Vec3::Y, 1.5 * u, CHEST);
+    } else {
+        k.hub(v3(0.0, (y + top) * 0.5, 0.2 * u), Vec3::Y, 1.15 * u, y - top + 1.6 * u, 10, Dab::Rubber, Dab::Rubber, W::one(B::Neck));
+    }
+}
+
+/// A sleeve, a cuff and a glove, all of them painted on; and on the left one a tin that is supposed to have leaflets in it.
+fn sleeve(k: &mut Kit) {
+    let a = k.arm();
+    let (u, side) = (k.k, k.side());
+    let part = Part::Arm(side as i8);
+    let [_, up, fo, ..] = a.upper;
+    if shell::open(&k.l) {
+        k.arm_frame(Works::Scrap);
+    }
+    k.knuckle(a.shoulder, Vec3::X, 1.25 * u, 2.6 * u, W::one(up));
+    let cast = |q: Sec, _: f32| Kit::cast(q, 0.42, 0.0);
+    for (r0, r1, w) in [(1.6f32, 8.8f32, up), (10.4, 18.2, fo)] {
+        k.shell_of(part, r0, r1, &|_| 0.0, &cast);
+        k.lid_of(&cast(k.s.arm(side, r0), 0.0), 0.0, true, Dab::ShellLight, W::one(w));
+        k.lid_of(&cast(k.s.arm(side, r1), 0.0), 0.0, false, Dab::ShellDark, W::one(w));
+    }
+    k.knuckle(a.elbow, Vec3::X, 1.0 * u, 2.4 * u, W::one(fo));
+    // frayed, and turned once already
+    k.cone(a.wrist + Vec3::Y * 1.5 * u, a.wrist + Vec3::Y * 0.2 * u, 1.15 * u, 1.35 * u, 10, Dab::Second, Dab::Black, W::one(fo));
+    k.ball(a.wrist + v3(side * 1.25, 0.8 * u, 0.0) * v3(u, 1.0, 1.0), Vec3::splat(0.26 * u), Dab::Joint, W::one(fo));
+    super::nan::hand(k, a.wrist + Vec3::Y * 0.3 * u, a.hand, u, Dab::Second, Dab::SecondDark);
+    if k.made() < 0.0 {
+        let c = a.elbow.lerp(a.wrist, 0.50) + Vec3::X * side * 1.8 * u;
+        k.block(c, Vec3::new(1.7, 5.2, 3.6) * u, Quat::IDENTITY, 0.25 * u, Dab::Trim, W::one(fo));
+        k.plate(c - Vec3::Y * 2.62 * u, Vec3::new(1.0, 0.1, 2.9) * u, Quat::IDENTITY, Dab::Black, W::one(fo));
+        if !lost(k, 4, 1.0) {
+            k.plate(c - Vec3::Y * 3.5 * u, Vec3::new(0.18, 2.6, 2.6) * u, rz(side * 5.0) * rx(6.0), Dab::Second, W::one(fo));
+        }
+        k.stencil("TAKE", c + Vec3::X * side * 0.87 * u + Vec3::Y * 0.9 * u, v3(0.0, 0.0, -side), Vec3::Y, 0.9 * u, Dab::Second, W::one(fo));
+        k.stencil("ONE", c + Vec3::X * side * 0.87 * u - Vec3::Y * 0.5 * u, v3(0.0, 0.0, -side), Vec3::Y, 0.9 * u, Dab::Second, W::one(fo));
+    }
+}
+
+/// Pinstripes, down to a pair of shoes that have gone further than any others in the town.
+fn trouser(k: &mut Kit) {
+    let l = k.leg();
+    let (u, side) = (k.k, k.side());
+    let part = Part::Leg(side as i8);
+    let [th, sh, ft, toe] = l.bones;
+    if shell::open(&k.l) {
+        k.leg_frame(Works::Scrap);
+    }
+    let ax = |r: f32, v: Vec3| v3(k.s.leg(side, r).cx, v.y, 0.0);
+    let (hip, knee, an) = (ax(1.0, l.hip), ax(12.5, l.knee), ax(24.0, l.ankle));
+    k.knuckle(hip, Vec3::X, 1.35 * u, 2.9 * u, W::one(th));
+    let cast = |q: Sec, _: f32| Kit::cast(q, 0.42, 0.0);
+    for (r0, r1, w) in [(1.6f32, 11.6f32, th), (13.6, 24.0, sh)] {
+        k.shell_of(part, r0, r1, &|_| 0.0, &cast);
+        k.lid_of(&cast(k.s.leg(side, r0), 0.0), 0.0, true, Dab::ShellLight, W::one(w));
+        k.lid_of(&cast(k.s.leg(side, r1), 0.0), 0.0, false, Dab::Black, W::one(w));
+    }
+    k.knuckle(knee, Vec3::X, 1.25 * u, 3.0 * u, W::one(sh));
+    // the shoes: spats, buttons, and hardly anything left to walk on
+    let on = |p: Vec3| W::mix(ft, toe, ((k.rest.at(toe).z - p.z) / (1.2 * k.k) + 0.5).clamp(0.0, 1.0));
+    let (c, long, wide) = (v3(an.x, l.sole, 0.0), l.foot, l.wide);
+    let lie = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+    let cut = |z: f32, w: f32, top: f32, low: f32| [z * long, w * wide * 0.5, (top - low) * 0.5, 0.0, -(top + low) * 0.5];
+    let rests = [cut(0.24, 0.62, 2.2 * u, 0.3 * u), cut(0.16, 0.80, 2.5 * u, 0.3 * u), cut(-0.16, 0.84, 2.1 * u, 0.3 * u), cut(-0.42, 1.0, 1.5 * u, 0.3 * u), cut(-0.60, 0.92, 1.3 * u, 0.3 * u), cut(-0.70, 0.60, 0.9 * u, 0.3 * u)];
+    let mut kit = std::mem::take(k.b);
+    kit.slices(c, lie, &rests, 0.42, k.dab(Dab::Own), WHITE, &on);
+    kit.slices(c, lie, &[cut(0.26, 0.66, 0.42 * u, 0.0), cut(-0.42, 1.06, 0.36 * u, 0.0), cut(-0.72, 0.66, 0.36 * u, 0.0)], 0.40, k.dab(Dab::Black), WHITE, &on);
+    *k.b = kit;
+    k.hull(an, Quat::IDENTITY, &[[1.5 * u, 1.55 * u, 1.7 * u, 0.0, 0.0], [0.2 * u, 1.70 * u, 1.95 * u, 0.0, 0.0], [-1.0 * u, 1.75 * u, 2.5 * u, 0.0, -0.5 * u]], 0.40, Dab::Second, &|_| W::one(ft));
+    for i in 0..3 {
+        k.ball(an + v3(side * 1.75, 0.9 - 0.75 * i as f32, -0.5) * u, Vec3::splat(0.24 * u), Dab::Black, W::one(ft));
+    }
+}
+
+/// A letter so many times as large.
+fn great(s: &str, x: i32, y: i32, n: i32) -> bool {
+    x >= 0 && y >= 0 && shell::written(s, x / n, y / n)
+}
+/// What the boards say. The one in front has promised the same thing since before he was sent out; the one behind has been
+/// true every day for nine years.
+fn bill(n: usize, x: i32, y: i32, q: &Coat) -> Ink {
+    let ink = |c: u32| Ink::new(Rgb::hex(c), Stuff::Plastic);
+    let mid = |s: &str, k: i32| 21 - (shell::long(s) * k) / 2;
+    let (paper, navy, red) = (ink(0xEFE4C6), ink(0x22345E), ink(0xC43A2C));
+    let edge = x < 1 || y < 1 || x > 40 || y > 58;
+    if edge { return paper.lit(-0.8) }
+    if n == 0 {
+        if shell::written("SEE THE", x - mid("SEE THE", 1), y - 3) { return navy }
+        if great("SEA", x - mid("SEA", 3), y - 10, 3) { return red }
+        if great("SEA", x - mid("SEA", 3) - 1, y - 11, 3) { return navy }
+        if y >= 45 { return if shell::written("TRAINS", x - mid("TRAINS", 1), y - 46) || shell::written("DAILY", x - mid("DAILY", 1), y - 52) { paper } else { navy } }
+        if y >= 27 {
+            // a low sun, a sail, and more water than anybody here has seen
+            let (dx, dy) = (x as f32 - 27.0, y as f32 - 38.0);
+            let r = dx.hypot(dy);
+            if y >= 38 {
+                let glint = (dx.abs() < 7.0 - (y - 38) as f32 * 0.4) && (x + y * 3) % 5 < 3;
+                return if glint { ink(0xFFD070) } else if (x * 2 + y * 5) % 11 == 0 { ink(0x8AC0D0) } else if y > 41 { ink(0x1E5A7E) } else { ink(0x2E7A9A) };
+            }
+            let (sx, sy) = (x - 10, 37 - y);
+            if (0..9).contains(&sy) && sx >= 0 && sx < (9 - sy) * 2 / 3 + 1 || sy == 0 && (-2..8).contains(&sx) { return if sy == 0 { navy } else { ink(0xFBF6E8) } }
+            if r < 7.4 { return ink(0xF2B03A) }
+            if r < 13.0 && ((dy.atan2(dx) * 9.0).sin() > 0.0) { return ink(0xF4CF88) }
+            return if y < 31 { ink(0xF0B27A) } else { ink(0xF3C795) };
+        }
+        paper
+    } else {
+        if shell::written("EVERYTHING", x - mid("EVERYTHING", 1), y - 4) { return navy }
+        if great("MUST", x - mid("MUST", 2), y - 12, 2) { return red }
+        if great("GO", x - mid("GO", 4), y - 24, 4) { return red }
+        if great("GO", x - mid("GO", 4) - 1, y - 25, 4) { return navy }
+        // pasted across it, a little crooked, and never taken off again
+        let s = y - 47 - x / 14;
+        if (0..9).contains(&s) { return if s == 0 || s == 8 { ink(0xC89A20) } else if shell::written("LAST DAY", x - mid("LAST DAY", 1), s - 2) { ink(0x2A221C) } else { ink(0xF2CB3C) } }
+        let _ = q;
+        paper
+    }
+}
+
+pub(super) fn sandwich_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
+    let t = q.t;
+    let cream = Ink::new(t.second, Stuff::Enamel);
+    let cloth = |x: i32| { let i = Ink::new(t.shell, Stuff::Enamel); if x.rem_euclid(5) == 2 { Ink { c: i.c.mix(Rgb::hex(0xC8CCD4), 0.34), ..i } } else { i } };
+    let sd = seat.side() as i8;
+    match seat {
+        Seat::Head => {
+            field(c, q, (0, 46, 52, 13), 0.3, false, &|x, y| {
+                // (from the driver at the top of the picture to the rim at the bottom of it)
+                let i = cream;
+                if (20..=22).contains(&y) { return Ink::new(t.trim, Stuff::Enamel) }
+                if y == 19 || y == 23 { return i.seam(0.4) }
+                if x % 26 == 13 { return i.seam(0.4) }
+                i.lit(if y < 5 { -0.8 } else { 0.0 })
+            });
+            q.dabs(c, seat, Stuff::Enamel, t.trim);
+            q.own(c, seat, Rgb::hex(0x6A4428), Stuff::Cloth);
+        }
+        Seat::Torso => {
+            // plywood, that has been rained on
+            round(c, q, PLY, 20, 0.5, &|s| Ink::new(Rgb::hex(0xB08E5C), Stuff::Timber).lit(if s.y > 32 { -1.2 } else { -0.2 }));
+            round(c, q, AMP, 10, 0.3, &|s| {
+                let i = Ink::new(Rgb::hex(0x4A4E54), Stuff::Enamel);
+                if s.side % 2 == 1 && within(s.m, s.y, (-2, 5, 4, 10)) && s.y % 2 == 1 { i.lit(-2.6) } else if s.y == 4 { i.seam(0.4) } else { i }
+            });
+            // the bills lie on their sides: across is down, and down is across
+            let old = shell::age(q.l);
+            for (n, (bx, by)) in BILLS.into_iter().enumerate() {
+                field(c, q, (bx, by, 30, 21), 0.2, true, &|x, y| {
+                    let (px, py) = (y, x);
+                    let i = bill(n, px, py, q);
+                    // nine summers: the reds go first
+                    let fade = (0.10 + 0.13 * old).min(0.62);
+                    let [l, a, b] = i.c.lab();
+                    let i = Ink { c: Rgb::from_lab([l + (0.86 - l) * fade * 0.45, a * (1.0 - fade), b * (1.0 - fade * 0.4)]), ..i };
+                    // where the paste has dried in folds, and where it has come off
+                    let k = |j: i64| crate::rng::hash01(q.seed ^ 0xB111, &[n as i64, j]);
+                    let fold = (py as f32 - 12.0 - 30.0 * k(1) - (px as f32 * 0.21 + k(2) * 6.0).sin() * 1.4).abs();
+                    let tear = crate::noise::tile_value(q.seed ^ 0x7EA2 ^ n as u64, (px / 2) as f32 / 4.0, (py / 2) as f32 / 5.0, 64);
+                    if old > 0.8 && tear < 0.05 + 0.075 * old {
+                        return if tear < 0.02 + 0.05 * old { Ink::new(Rgb::hex(0xA8854F), Stuff::Timber) } else { Ink::new(Rgb::hex(if (px + py) % 7 < 3 { 0x8A3A34 } else { 0xD8CDB0 }), Stuff::Plastic) };
+                    }
+                    if fold < 0.7 { i.lit(-0.9) } else { i }
+                });
+            }
+            q.dabs(c, seat, Stuff::Enamel, t.trim);
+            q.own(c, seat, Rgb::hex(0x6A4428), Stuff::Cloth);
+        }
+        Seat::ArmL | Seat::ArmR => {
+            q.part(c, Part::Arm(sd), &|x| cloth(x.gx * 2 + x.sub[0]).seam(if x.row == 0 { 0.6 } else { 9.0 }));
+            q.part(c, Part::Hand(sd), &|_| cream);
+            q.dabs(c, seat, Stuff::Enamel, t.trim);
+        }
+        Seat::LegL | Seat::LegR => {
+            q.part(c, Part::Leg(sd), &|x| cloth(x.gx * 2 + x.sub[0]));
+            q.part(c, Part::Foot(sd), &|_| cream);
+            q.dabs(c, seat, Stuff::Enamel, t.trim);
+            q.own(c, seat, Rgb::hex(0x3A2A22), Stuff::Enamel);
+        }
+    }
+}
+
+/// Down a horn: rings, one inside the other, and at the end of them the only thing he has ever been asked for.
+pub(super) fn sandwich_face(m: &Mask, st: &FaceState) -> Canvas {
+    let t = m.tints();
+    let mut c = Canvas::filled(FACE, FACE, Rgb::hex(0x2A1614));
+    let glow = bright(m, st);
+    let how = feel(st);
+    let red = t.trim.mix(Rgb::hex(0x7A2A20), 0.35).scale(if m.on { 1.0 } else { 0.74 });
+    let (mx, my) = (26.0, 31.0);
+    let loud = st.open * if m.on { 1.0 } else { 0.0 };
+    for y in 0..FACE { for x in 0..FACE {
+        let (px, py) = (x as f32 + 0.5 - 26.0, y as f32 + 0.5 - 26.0);
+        let r = px.hypot(py);
+        // darker the further down it goes; and when he shouts one can see it go by
+        let ring = (r / 4.4).floor();
+        let wave = (0.5 + 0.5 * (r * 0.9 - st.clock * 26.0).sin()) * loud;
+        let k = 0.50 + 0.022 * r + if (ring as i32) % 2 == 0 { 0.05 } else { 0.0 } + if py < 0.0 { -0.05 } else { 0.06 } + 0.30 * wave;
+        c.set(x, y, red.scale(k.min(1.25)));
+        if (r / 4.4).fract() < 0.18 { c.over(x, y, Rgb::hex(0x2A0E0C), 0.35) }
+    } }
+    // two lamps: the one says that it is on, the other that somebody is listening
+    let (lid, slant, g) = visage::mien(st);
+    let lid = lid * 0.86 * awake(m, st);
+    for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let (cx, cy) = (26.0 + side * 10.4, 14.4 - 1.4 * st.brow[i]);
+        let gone = st.ruined[i] > 0.35;
+        let shut = lid < 0.12;
+        let sq = (st.squint[0] + st.squint[1]) * 0.5;
+        disc(&mut c, (cx, cy), (6.4, 6.4), &mut |c, x, y, d| {
+            let (px, py) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            if d > 0.80 { c.set(x, y, t.second.scale(if px + py < 0.0 { 1.0 } else { 0.55 })); return }
+            let top = -5.0 + 10.0 * (1.0 - lid.min(1.0)) - slant * side * px * 0.72 + slant.abs() * 1.7;
+            let low = 5.0 - 4.4 * sq;
+            let lie = if st.smile > 0.4 { px * px * 0.10 - 1.2 } else { 0.8 };
+            if shut || py < top || py > low {
+                let e = if shut { (py - lie).abs() < 0.8 } else { (py - top).abs() < 0.9 };
+                c.set(x, y, if e { Rgb::hex(0x241210) } else { red.scale(0.92) });
+                return;
+            }
+            let q = (px - g[0] * 1.8).hypot(py + g[1] * 1.8);
+            if gone || glow < 0.05 { c.set(x, y, Rgb::hex(0x3A332C)); return }
+            if q < 1.8 + 0.5 * st.pupil[i] { c.set(x, y, Rgb::hex(0x1E1410)) } else { lamp(c, x, y, Rgb::hex(0x4A3018).lerp(if i == 0 { t.glow } else { t.glow.mix(Rgb::hex(0xA8F07A), 0.35) }, glow * (1.0 - 0.25 * d))) }
+        });
+        if m.on && st.tears > 0.05 {
+            for j in 0..(5.0 + 14.0 * st.tears) as i32 { c.over((cx + side * 2.0) as i32, cy as i32 + 5 + j, Rgb::hex(0xA8D8E8), 0.7); }
+        }
+    }
+    // ---- the mouth
+    let smile = if m.on { (st.smile + 0.05).min(1.0) } else { 0.0 };
+    let (w, h) = (8.4 + 4.6 * st.wide + 2.6 * smile.max(0.0) - 3.4 * st.open * (1.0 - st.wide), 2.4 + 8.4 * st.open + 1.4 * smile.abs());
+    for y in 12..50 { for x in 6..46 {
+        let (px, py) = ((x as f32 + 0.5 - mx) / w, y as f32 + 0.5 - my);
+        if px.abs() > 1.24 { continue }
+        let mid = smile * 6.0 * (0.36 - px * px);
+        let f = (1.0 - (px * px).min(1.0)).sqrt();
+        let (tp, lo) = (mid - h * f * 0.62, mid + h * f);
+        let lip = 1.9 + 0.5 * f;
+        if px.abs() < 1.0 && py > tp && py < lo {
+            let teeth = st.teeth > 0.45 && m.on;
+            // behind it there is a cone, and that is what does the talking
+            let col = if teeth { if (x + (py > mid) as i32) % 4 == 0 { Rgb::hex(0x2A1A18) } else { Rgb::hex(0xE6DCC6) } } else if py > lo - h * 0.42 && st.open > 0.25 { Rgb::hex(0xA83A38) } else { Rgb::hex(0x120A0A) };
+            c.set(x, y, col);
+        } else if py > tp - lip && py < lo + lip && px.abs() < 1.0 + 1.4 / w {
+            c.set(x, y, if py < mid { red.scale(0.46) } else { t.trim.scale(if py > lo + lip - 1.2 { 0.62 } else { 1.22 }) });
+        }
+    } }
+    if how == Feel::Fond || st.blush > 0.4 {
+        for side in [-1.0f32, 1.0] { disc(&mut c, (26.0 + side * 16.0, 25.0), (4.0, 2.4), &mut |c, x, y, _| c.over(x, y, Rgb::hex(0xF08A70), 0.4)) }
     }
     visage::wear(&mut c, m, st, false);
     c

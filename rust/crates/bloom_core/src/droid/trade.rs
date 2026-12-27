@@ -10,7 +10,7 @@ use super::book::*;
 use super::kit::*;
 use super::shell::{self, Coat, Ink, Stuff, FINE};
 use super::visage::{self, Mask};
-use super::{trade_hall as hall, trade_street as street, Seat};
+use super::{trade_hall as hall, trade_night as night, trade_street as street, Seat};
 use crate::body::face::{FaceState, Glint, FACE};
 use crate::body::mesh::{Unwrap, V, W, WHITE};
 use crate::body::paint::GLOW;
@@ -393,6 +393,10 @@ pub(super) fn stroke(c: &mut Canvas, a: (f32, f32), b: (f32, f32), thick: f32, c
         }
     }
 }
+/// How far lids still go up: not all the way when the cell is nearly empty, and not when one is tired.
+pub(super) fn awake(m: &Mask, st: &FaceState) -> f32 {
+    (1.0 - 0.25 * st.tired) * (1.0 - 0.42 * ((0.16 - m.charge) / 0.16).clamp(0.0, 1.0) * m.on as i32 as f32)
+}
 /// How bright whatever is behind a face still is: nought when nobody is in, little when the cell is nearly empty, and an old
 /// one does not hold it.
 pub(super) fn bright(m: &Mask, st: &FaceState) -> f32 {
@@ -428,7 +432,7 @@ macro_rules! trade {
     };
 }
 
-pub const SECOND: [Model; 7] = [
+pub const SECOND: [Model; 10] = [
     trade!("samovar" "Samovar" "Vesna Brass" 740.0 5.0 Wheels false She "Comes round at eleven and at four and cannot be stopped. More has been confessed beside a Samovar than in any church, and she has heard all of it twice."
         ["warm" "nosy" "talkative" "loyal"] [Waiter Barista Servant] [METRO YUKI DEEP]
         Build { tall: 118.0, mould: Some(&hall::TEA), kilos: 46.0, } Paint { shell: 0xC08A2E, second: 0x6A1F1E, trim: 0x2E4C9C, joint: 0xD8A23C, glow: 0xFF9A38, }
@@ -464,4 +468,19 @@ pub const SECOND: [Model; 7] = [
         Build { tall: 146.0, mould: Some(&hall::STAND), neck: 1.2, kilos: 58.0, } Paint { shell: 0xCFE4D8, second: 0x5BA893, trim: 0xB4242A, joint: 0xB6C2C8, glow: 0x8CF5B4, badge: Badge::Cross, }
         Can { speed: 0.70, lift: 0.4, deft: 1.4, hit: 0.2, guard: 0.1, hearing: 1.4, } Mind { empathy: 0.95, agree: 0.88, bond: 0.88, consc: 0.90, neuro: 0.46, extra: 0.62, self_control: 0.84, aggro: 0.04, }
         hall::kidney, hall::kidney_paint, hall::kidney_face),
+    trade!("sandwich" "Sandwich" "Pomfret Outdoor" 340.0 5.0 Legs true He "Walks up and down between two boards and tells people what there is. The firm that sent him out was wound up nine years ago, and nobody thought to call him in."
+        ["loud" "loyal" "footsore" "hopeful"] [Trader Reporter Actor Wanderer] [METRO KURO DEEP SALT]
+        Build { tall: 172.0, mould: Some(&street::BOARDS), neck: 0.6, kilos: 48.0, } Paint { shell: 0x39455C, second: 0xE9DFC4, trim: 0xC23B2C, joint: 0x9AA2A8, glow: 0xFFD35A, badge: Badge::None, }
+        Can { speed: 0.95, lift: 0.5, deft: 0.7, hit: 0.6, guard: 0.25, sight: 0.6, hearing: 0.8, } Mind { extra: 0.92, agree: 0.60, neuro: 0.42, consc: 0.86, open: 0.40, bond: 0.70, novelty: 0.16, stray: 0.65, }
+        street::sandwich, street::sandwich_paint, street::sandwich_face),
+    trade!("nickel" "Nickel" "Fairweather Amusements" 1150.0 3.0 Wheels true She "She has never cheated anybody. She was built to pay eighty-four in the hundred, and does, and it upsets her more than it does them."
+        ["wry" "warm" "gambler" "honest"] [Dealer Barkeep Waiter] [KURO METRO SALT]
+        Build { tall: 126.0, mould: Some(&night::BANDIT), neck: 0.5, kilos: 84.0, } Paint { shell: 0xB02A2E, second: 0xEFE2C2, trim: 0xD8A83A, joint: 0xC2CAD2, glow: 0xFFD873, badge: Badge::Star, }
+        Can { speed: 0.58, lift: 0.5, deft: 0.4, hit: 1.1, guard: 0.5, } Mind { extra: 0.80, agree: 0.60, neuro: 0.55, novelty: 0.66, empathy: 0.66, passion: 0.62, self_control: 0.42, stray: 0.9, }
+        night::nickel, night::nickel_paint, night::nickel_face),
+    trade!("wick" "Wick" "Hallow & Sons, Founders" 610.0 2.5 Skirt true It "People light one for somebody and go home to their dinner. It stays, and keeps them going for as long as it can, and knows all the names."
+        ["devout" "quiet" "patient" "grieving"] [Monk Priest Caretaker Gravedigger] [METRO YUKI DEEP]
+        Build { tall: 112.0, mould: Some(&night::STAIR), neck: 1.0, kilos: 66.0, } Paint { shell: 0x2C2B2F, second: 0xEADDBA, trim: 0xA81E28, joint: 0x9C7A3C, glow: 0xFFB84A, badge: Badge::Flame, }
+        Can { speed: 0.45, lift: 0.3, deft: 0.9, hit: 0.7, guard: 0.4, hearing: 1.3, } Mind { open: 0.66, consc: 0.92, extra: 0.14, agree: 0.76, empathy: 0.86, bond: 0.92, neuro: 0.44, self_control: 0.88, stray: 0.7, }
+        night::wick, night::wick_paint, night::wick_face),
 ];

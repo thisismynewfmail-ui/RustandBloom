@@ -1,5 +1,5 @@
-//! Service machines that work under a roof: in a waiting room, a library, a ward, an arcade and a chapel (`droid/trade.rs` has
-//! the catalogue, and what all of them are put together with).
+//! Service machines that work under a roof: in a waiting room, a library and a ward (`droid/trade.rs` has the catalogue, and
+//! what all of them are put together with).
 
 use super::book::*;
 use super::kit::*;
@@ -332,7 +332,7 @@ pub(super) fn samovar_face(m: &Mask, st: &FaceState) -> Canvas {
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let (cx, cy) = (26.0 + side * 9.6, 22.0);
         let gone = st.ruined[i] > 0.35;
-        let lid = if gone { 0.4 } else { lid * 0.88 * (1.0 - 0.2 * st.tired) };
+        let lid = if gone { 0.4 } else { lid * 0.88 * awake(m, st) };
         let (shut, merry) = (lid < 0.12, st.smile > 0.4);
         // (let down, a shutter lies level; pulled about by its lever it does not)
         let top = |px: f32| -6.0 + 12.0 * (1.0 - lid.min(1.0)) - slant * side * px * 0.52 + slant.abs() * 1.6;
@@ -721,7 +721,7 @@ pub(super) fn dewey_face(m: &Mask, st: &FaceState) -> Canvas {
     }
     front(&mut c, (3, 28 + open, 46, 18));
     let (lid, slant, g) = visage::mien(st);
-    let lid = lid * (1.0 - 0.25 * st.tired);
+    let lid = lid * awake(m, st);
     let ink = Rgb::hex(0x241C2C);
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let (cx, cy) = (26.0 + side * 12.0, 16.4 - 1.4 * st.brow[i].max(0.0));
@@ -1095,7 +1095,7 @@ pub(super) fn kidney_face(m: &Mask, st: &FaceState) -> Canvas {
     let glow = bright(m, st);
     let how = feel(st);
     let (lid, slant, g) = visage::mien(st);
-    let lid = lid * 0.94 * (1.0 - 0.25 * st.tired);
+    let lid = lid * 0.94 * awake(m, st);
     // how fast they go is how she feels: hardly at all when she is low, and anyhow when she is frightened
     let rate = match how { Feel::Afraid | Feel::Startled | Feel::Hurt => 7.0, Feel::Angry => 4.6, Feel::Sad | Feel::Weeping | Feel::Tired => 0.7, _ => 1.9 };
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
@@ -1167,3 +1167,4 @@ pub(super) fn kidney_face(m: &Mask, st: &FaceState) -> Canvas {
     visage::wear(&mut c, m, st, false);
     c
 }
+
