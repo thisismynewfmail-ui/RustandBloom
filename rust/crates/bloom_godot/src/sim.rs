@@ -49,6 +49,8 @@ pub struct Sim {
     /// how many times faster than life, as bits of an f32
     speed: AtomicU32,
     pub climate: Mutex<(f32, f32)>,
+    /// whose looks have been handed over, when it is stepped by hand
+    sent: Mutex<FxHashMap<Id, u64>>,
 }
 
 impl Sim {
@@ -61,6 +63,7 @@ impl Sim {
             paused: AtomicBool::new(true),
             speed: AtomicU32::new(1f32.to_bits()),
             climate: Mutex::new((0.0, 0.3)),
+            sent: Mutex::default(),
         });
         let t = s.clone();
         bloom_core::crew::deep("life", 8 << 20, move || t.run());
@@ -106,7 +109,7 @@ impl Sim {
 
     /// Step by hand, for photographs and tests.
     pub fn step(&self, n: i32) {
-        let mut sent = FxHashMap::default();
+        let mut sent = self.sent.lock();
         let mut st = self.stage.lock();
         st.you = self.you.lock().clone();
         for _ in 0..n {

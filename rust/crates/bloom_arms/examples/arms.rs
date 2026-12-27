@@ -7,6 +7,7 @@
 //!   arms check [maker|all] [class|all] [how many]                           what is wrong with them
 //!   arms ammo out.png                                                      what goes into them
 //!   arms count                                                             how many there could be
+//!   arms blend <story|maker/class/grade/seed> dir                           everything Blender wants of one (`tools/blender/arms.py`)
 
 use bloom_arms::dice::Dice;
 use bloom_arms::draw::{Picture, View};
@@ -40,6 +41,38 @@ fn show(p: &Piece, out: &str, a: &[String]) {
     eprintln!("{}: {} triangles, painting {}x{}, {:.2} m; harm {:.0}x{}, {:.0} coins, {:?}", w.name, m.triangles(), m.w, m.h, m.long(), w.damage, w.pellets, w.value, p.part);
 }
 
+/// One weapon as plain files: its parts, its joints, its painting, and what all of it does while it is fired and loaded.
+fn blend(p: &Piece, dir: &str) {
+    use bloom_arms::kit::Bone;
+    use bloom_arms::mech::Works;
+    use glam::Vec3;
+    let m = p.model();
+    let w = p.weapon();
+    std::fs::create_dir_all(dir).expect("somewhere to put it");
+    std::fs::write(format!("{dir}/paint.png"), Picture { w: m.w, h: m.h, px: m.px.clone() }.png()).expect("written");
+    let v3 = |v: Vec3| format!("[{:.4},{:.4},{:.4}]", v.x, v.y, v.z);
+    let list = |v: Vec<String>| format!("[{}]", v.join(","));
+    let parts = list(m.parts.iter().map(|q| format!("{{\"bone\":\"{:?}\",\"pos\":{},\"uv\":{},\"idx\":{:?}}}", q.bone, list(q.pos.iter().map(|v| v3(*v)).collect()), list(q.uv.iter().map(|v| format!("[{:.6},{:.6}]", v.x, v.y)).collect()), q.idx)).collect());
+    let joints = list(m.joints.iter().map(|j| format!("{{\"bone\":\"{:?}\",\"on\":\"{:?}\",\"pivot\":{}}}", j.bone, j.on, v3(j.pivot))).collect());
+    // sampled thirty times a second: where each part is
+    let works = Works::of(&w);
+    let film = |secs: f32, at: &dyn Fn(f32) -> bloom_arms::mech::Moment| {
+        let n = (secs * 30.0).ceil() as i32;
+        list((0..=n).map(|i| {
+            let q = at(i as f32 / 30.0);
+            let share = |b: Bone| q.shares.of(b);
+            let t = list(m.joints.iter().map(|j| { let (_, r, t) = m.moved(j.bone, &share).to_scale_rotation_translation(); format!("[\"{:?}\",{:.5},{:.5},{:.5},{:.5},{:.4},{:.4},{:.4}]", j.bone, r.w, r.x, r.y, r.z, t.x, t.y, t.z) }).collect());
+            format!("{{\"tip\":{:?},\"push\":{:?},\"parts\":{t}}}", q.tip, q.push)
+        }).collect())
+    };
+    let load = works.loading(w.load.max(1));
+    let films = format!("{{\"fire\":{},\"load\":{}}}", film(w.pace.max(0.5), &|t| works.firing(t)), if w.load > 0 { film(load.secs(), &|t| load.at(t)) } else { "[]".into() });
+    let points = format!("{{\"grip\":{},\"muzzle\":{},\"eye\":{},\"fore\":{}}}", v3(m.at.grip), v3(m.at.muzzle), v3(m.at.eye), m.at.fore.map_or("null".into(), |f| v3(f.0)));
+    let out = format!("{{\"name\":{:?},\"class\":{:?},\"maker\":{:?},\"texel\":{},\"parts\":{parts},\"joints\":{joints},\"points\":{points},\"films\":{films}}}\n", w.name, p.class.name(), p.maker.of(), 1.0 / 48.0);
+    std::fs::write(format!("{dir}/weapon.json"), out).expect("written");
+    println!("{}", w.name);
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let s = |i: usize| a.get(i).map(|s| s.as_str()).unwrap_or("");
@@ -53,6 +86,17 @@ fn main() {
             let m = named(Maker::ALL, s(1), |m| format!("{m:?}")).expect("no such maker");
             let c = named(Class::ALL, s(2), |c| format!("{c:?}")).expect("no such kind");
             show(&Piece::forge(m, c, n(3, 2) as u8, &mut Dice::new(n(4, 1))), s(5), &a[6..]);
+        }
+        "blend" => {
+            let k = STORIES.iter().position(|q| q.name.eq_ignore_ascii_case(s(1)));
+            let p = k.map(|k| Piece::storied(k, &mut Dice::new(1))).unwrap_or_else(|| {
+                let v: Vec<&str> = s(1).split('/').collect();
+                let g = |i: usize| v.get(i).copied().unwrap_or("");
+                let m = named(Maker::ALL, g(0), |m| format!("{m:?}")).expect("no such maker, and no such story");
+                let c = named(Class::ALL, g(1), |c| format!("{c:?}")).expect("no such kind");
+                Piece::forge(m, c, g(2).parse().unwrap_or(2), &mut Dice::new(g(3).parse().unwrap_or(1)))
+            });
+            blend(&p, s(2));
         }
         "sheet" => {
             let m: Vec<Maker> = named(Maker::ALL, s(2), |m| format!("{m:?}")).map_or(Maker::ALL.to_vec(), |m| vec![m]);

@@ -6,7 +6,7 @@ use crate::conv;
 use bloom_arms::kit::Bone;
 use bloom_arms::mech::{Cargo, Kept, Shares};
 use bloom_arms::{Model, Piece};
-use bloom_core::anim::wield::Shown;
+use bloom_core::anim::wield::{Do, Shown};
 use bloom_core::color::Canvas;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::{Affine3A, Vec3};
@@ -178,22 +178,27 @@ pub fn look(p: &Piece, now: bool) -> Option<Look> {
 }
 
 /// A cartridge, a shell, an arrow, a flask: what a hand has in it on the way to the weapon.
-fn round(feed: u16, empty: bool) -> Option<Look> {
-    let id = feed * 2 + empty as u16;
+pub fn round(feed: u16, flask: bool) -> Option<Look> {
+    let id = feed * 2 + flask as u16;
     rack(|r| {
         if let Some(l) = r.rounds.get(&id) {
             return Some(l.clone());
         }
-        let m = crate::arms::ammo_model(feed, empty)?;
+        let m = ammo_model(feed, flask)?;
         let l = serve(cook(&m));
         r.rounds.insert(id, l.clone());
         Some(l)
     })
 }
-/// The model of one of whatever a weapon is fed with.
-pub fn ammo_model(item: u16, empty: bool) -> Option<Model> {
-    let _ = (item, empty);
-    None
+/// The model of one of whatever a weapon is fed with, or of what that is made of; `flask`: of what the powder is in.
+/// (The gunsmith's name for each is the one it goes by in a bag.)
+pub fn ammo_model(item: u16, flask: bool) -> Option<Model> {
+    use bloom_arms::ammo::Ammo;
+    if flask {
+        return Some(Ammo::Powder.model());
+    }
+    let name = bloom_core::life::item::def(item).name;
+    Ammo::ALL.iter().find(|a| a.name() == name).map(|a| a.model())
 }
 
 /// One weapon in the scene: in a hand, on a back, on the ground.
@@ -204,6 +209,8 @@ pub struct Arm {
     skel: Option<Rid>,
     moved: bool,
     cargo: [Option<(Cargo, Gd<MeshInstance3D>)>; 2],
+    /// a lash that is out
+    lash: Option<(Gd<MeshInstance3D>, Rid)>,
     /// where the end of it is, in the space of whatever it hangs on, metres; and which way it looks
     pub muzzle: Vec3,
     pub way: Vec3,
@@ -225,6 +232,7 @@ impl Arm {
         if let Some(s) = self.skel.take() {
             RenderingServer::singleton().free_rid(s);
         }
+        self.roll_up();
         for n in self.node.take().into_iter().chain(self.cargo.iter_mut().filter_map(|c| c.take()).map(|c| c.1)) {
             if n.is_instance_valid() {
                 n.clone().queue_free();
@@ -297,7 +305,10 @@ impl Arm {
             Kept::Gone => Some(Affine3A::from_scale(Vec3::splat(1e-4))),
             Kept::Hand => s.mag_at.map(|m| s.at.inverse() * m).or(Some(Affine3A::from_scale(Vec3::splat(1e-4)))),
         };
-        self.bend(&s.piece, &s.shares, mag);
+        // an arrow that has flown is not on the string; and nobody walks about with one on it
+        let bare = s.load == 0 && f.weapon.load > 0 || s.piece.class == bloom_arms::Class::Bow && matches!(s.what, Do::Carry | Do::Draw | Do::Stow | Do::Admire | Do::Puzzle | Do::Offer);
+        self.bend(&s.piece, &s.shares, mag, bare, s.lash.is_some());
+        self.unroll(on, s, light, inset, layer);
         // and whatever else is on its way to it
         for i in 0..2 {
             let want = s.cargo[i].filter(|c| !matches!(c.0, Cargo::Mag));
@@ -345,9 +356,65 @@ impl Arm {
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
     }
 
+    fn roll_up(&mut self) {
+        if let Some((n, s)) = self.lash.take() {
+            RenderingServer::singleton().free_rid(s);
+            if n.is_instance_valid() {
+                n.clone().queue_free();
+            }
+        }
+    }
+    /// A lash while it is out: each length of it from one point to the next.
+    fn unroll(&mut self, on: &mut Gd<Node3D>, s: &Shown, light: Vector4, inset: Vector2, layer: u32) {
+        let Some(v) = s.lash.as_ref().filter(|v| v.len() == bloom_arms::piece::LASH + 1) else {
+            self.roll_up();
+            return;
+        };
+        let long = (s.piece.facts().reach - 0.7).max(1.2);
+        let one = long / bloom_arms::piece::LASH as f32;
+        if self.lash.is_none() {
+            let key = s.piece.look_key() ^ 0x1A54;
+            let l = rack(|r| {
+                let t = r.clock;
+                if let Some(q) = r.ready.get_mut(&key) {
+                    q.1 = t;
+                    return Some(q.0.clone());
+                }
+                let l = serve(cook(&s.piece.lash(long / M)?));
+                r.ready.insert(key, (l.clone(), t));
+                Some(l)
+            });
+            let Some(l) = l else { return };
+            let mut rs = RenderingServer::singleton();
+            let k = rs.skeleton_create();
+            rs.skeleton_allocate_data(k, Bone::ALL.len() as i32);
+            let mut m = MeshInstance3D::new_alloc();
+            m.set_mesh(&l.mesh);
+            m.set_instance_shader_parameter("inset", &inset.to_variant());
+            if inset.y > 0.0 {
+                m.set_cast_shadows_setting(ShadowCastingSetting::OFF);
+            }
+            m.set_custom_aabb(Aabb::new(Vector3::ONE * -long * 1.6, Vector3::ONE * long * 3.2));
+            on.add_child(&m);
+            rs.instance_attach_skeleton(m.get_instance(), k);
+            self.lash = Some((m, k));
+        }
+        let Some((m, k)) = &mut self.lash else { return };
+        m.set_layer_mask(layer);
+        m.set_instance_shader_parameter("cell_light", &light.to_variant());
+        let mut rs = RenderingServer::singleton();
+        for i in 0..bloom_arms::piece::LASH {
+            let (a, b) = (v[i] / 32.0, v[i + 1] / 32.0);
+            let d = b - a;
+            let q = glam::Quat::from_rotation_arc(Vec3::Y, d.normalize_or(Vec3::Y));
+            let at = Affine3A::from_scale_rotation_translation(Vec3::new(1.0, (d.length() / one).max(0.02), 1.0), q, a);
+            rs.skeleton_bone_set_transform(*k, i as i32, conv::xf(&at, 1.0));
+        }
+    }
+
     /// Put each part where it has got to.
-    fn bend(&mut self, p: &Piece, shares: &Shares, mag: Option<Affine3A>) {
-        let still = mag.is_none() && shares.0.iter().all(|s| s.0 == 0.0 && s.1 == 0.0);
+    fn bend(&mut self, p: &Piece, shares: &Shares, mag: Option<Affine3A>, bare: bool, out: bool) {
+        let still = mag.is_none() && !bare && !out && shares.0.iter().all(|s| s.0 == 0.0 && s.1 == 0.0);
         if still && !self.moved {
             return;
         }
@@ -360,7 +427,7 @@ impl Arm {
             s
         });
         for (i, b) in Bone::ALL.iter().enumerate() {
-            let m = match (b, mag) { (Bone::Mag, Some(m)) => m, _ => f.moved(*b, &|b| shares.of(b)) };
+            let m = match (b, mag) { (Bone::Mag, Some(m)) => m, (Bone::Round, _) if bare => Affine3A::from_scale(Vec3::splat(1e-4)), (Bone::Cover, _) if out => Affine3A::from_scale(Vec3::splat(1e-4)), _ => f.moved(*b, &|b| shares.of(b)) };
             rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&m, M));
         }
         if !self.moved {

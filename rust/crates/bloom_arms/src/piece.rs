@@ -4,10 +4,11 @@
 use crate::class::{Action, Class, Era, Harm, Hold};
 use crate::dice::Dice;
 use crate::finish::{self, FINISHES};
-use crate::kit::{Bench, Palm};
+use crate::kit::{Bench, Bone, Joint, Palm};
 use crate::load::Load;
 use crate::maker::Maker;
 use crate::model::Model;
+use crate::paint::{Mat, Weave};
 use crate::parts::{Part, Seat, Slot, Spec, PARTS, SLOTS};
 use crate::quirk::{Trick, QUIRKS};
 use crate::story::STORIES;
@@ -18,6 +19,9 @@ use std::sync::OnceLock;
 pub const GRADES: [&str; 6] = ["makeshift", "plain", "good", "fine", "masterly", "storied"];
 /// The colour each grade is shown in.
 pub const GRADE_HUE: [u32; 6] = [0x9A948C, 0xD8D4CC, 0x6CC070, 0x5AA0E8, 0xB070E8, 0xF0A030];
+
+/// How many lengths a lash is in when it is out.
+pub const LASH: usize = 14;
 
 fn none() -> [u16; SLOTS] {
     [0; SLOTS]
@@ -120,6 +124,11 @@ impl Piece {
     pub fn action(&self) -> Action {
         part(self.part[0]).and_then(|p| p.action).unwrap_or(self.class.action())
     }
+    /// How much nearer things look through whatever is on top of it: 1 for sights one looks along and not through.
+    pub fn glass(&self) -> f32 {
+        const GLASS: [(&str, f32); 15] = [("gilt opera glass", 2.2), ("captain's spyglass", 3.0), ("telescope", 4.0), ("short glass", 2.2), ("long glass", 5.0), ("black glass", 5.0), ("night box", 3.5), ("slim glass", 4.0), ("opera glass", 2.2), ("spyglass", 3.0), ("sextant", 1.8), ("bottle glass", 2.4), ("copper spyglass", 3.0), ("little telescope", 3.0), ("eye on a stem", 2.6)];
+        part(self.part[Slot::Sight as usize]).and_then(|p| GLASS.iter().find(|g| g.0 == p.id)).map_or(1.0, |g| g.1)
+    }
     /// The colours one takes away from it: most of it, what the hands are on, and whatever catches the eye.
     pub fn hues(&self) -> [u32; 3] {
         let fin = &FINISHES[(self.finish as usize).min(FINISHES.len() - 1)];
@@ -153,10 +162,40 @@ impl Piece {
         let spec = Spec { class: self.class, action: self.action(), maker: self.maker, grade: self.grade, long: long(self.class) * w.range(0.86, 1.16), load: self.class.base().load, kind: self.load, whim: [w.f(), w.f(), w.f(), w.f()] };
         let mut seat = Seat::default();
         for p in self.part.iter().filter_map(|n| part(*n)) {
+            let from = b.faces.len();
             (p.make)(&mut b, &mut seat, &spec);
+            if self.class == Class::Whip && p.slot == Slot::Barrel {
+                // the coil is on a bone of its own, so that it can be out of the way when it unrolls (`lash`)
+                b.faces[from..].iter_mut().for_each(|f| f.bone = Bone::Cover);
+                if let Some(j) = b.joints.iter().find(|j| j.bone == Bone::Charm).copied() {
+                    b.joints.push(Joint { bone: Bone::Cover, ..j });
+                }
+            }
         }
         self.settle(&mut b, &seat);
         b
+    }
+    /// Of a whip, what unrolls: `LASH` lengths of it one after another, each standing on its own bone (`Bone::ALL`), so
+    /// long that they are this many squares together. In the colours of whatever it is coiled up out of.
+    pub fn lash(&self, long: f32) -> Option<Model> {
+        if self.class != Class::Whip {
+            return None;
+        }
+        let whole = self.build();
+        let mut hues: Vec<[u8; 4]> = whole.faces.iter().filter(|f| f.bone == Bone::Cover).flat_map(|f| whole.tiles[f.tile as usize].px.iter().copied()).filter(|p| p[3] > 200).collect();
+        if hues.is_empty() {
+            return None;
+        }
+        hues.sort_by_key(|p| p[0] as u32 * 3 + p[1] as u32 * 6 + p[2] as u32);
+        let n = hues.len() as f32 - 1.0;
+        let mat = Mat::new([0.06, 0.24, 0.44, 0.64, 0.84, 0.97].map(|k| { let p = hues[(n * k) as usize]; (p[0] as u32) << 16 | (p[1] as u32) << 8 | p[2] as u32 })).fall(0.5).grain(1.1).weave(Weave::Ribs);
+        let mut b = Bench::new(whole.look, self.dice("lash"));
+        let one = long / LASH as f32;
+        for i in 0..LASH {
+            let thick = 1.75 - 1.2 * i as f32 / LASH as f32;
+            b.on(Bone::ALL[i], |b| { b.rod([0.0; 3], [0.0, one + 0.12, 0.0], thick, false, mat); });
+        }
+        Some(Model::of(b))
     }
     /// Whatever the parts have not said about where hands and eyes go follows from where the parts
     /// are.

@@ -6,7 +6,7 @@
 //! for their own reasons: because theirs is worse, because it would fetch something, because it goes with the
 //! coat.
 
-use super::arms::{worth_taking, Wish};
+use super::arms::{best_slot, nerve, worth_taking, Wish};
 use super::item::*;
 use super::live::*;
 use super::person::{Id, *};
@@ -28,8 +28,45 @@ impl Live {
 }
 
 impl Stage {
-    /// For a moment after a blow nothing gets decided. True while that lasts.
-    pub(super) fn reeling(&mut self, a: &mut Live, dt: f32) -> bool {
+    /// On their feet again. Is whoever did it still about, and what does one do about that?
+    pub(super) fn up_again(&mut self, a: &mut Live) -> React {
+        let now = self.soc.clock.t;
+        let last = self.soc.p(a.id).lore.dread.iter().filter(|d| d.by != 0 && now - d.when < 240.0).max_by(|x, y| x.when.total_cmp(&y.when)).copied();
+        let Some(d) = last else { return React::Startle { t: 0.6 } };
+        let there = self.shade(d.by).copied().filter(|s| (s.pos - a.pos).length() < 24.0);
+        let ph = self.soc.p_mut(a.id).pheno();
+        let t = &ph.temper;
+        let deep = d.now(now);
+        let Some(s) = there else {
+            // gone. And only now does it come to them what that was
+            a.feel("fear", 0.3 + 0.4 * deep);
+            a.feel("sadness", 0.35 + 0.3 * deep);
+            return if a.rng.chance(0.3 + 0.5 * deep) { React::Cower { t: 3.0 + 5.0 * deep } } else { React::Startle { t: 0.8 } };
+        };
+        a.feel("fear", 0.35 + 0.5 * deep);
+        a.focus = Focus { at: s.eye, who: s.id, pull: 1.6, until: self.time + 3.0 };
+        let q = self.soc.p(a.id);
+        let grown = q.adult(&self.soc.clock);
+        let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
+        let bold = 0.4 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + nerve(q.role) - 0.65 - 1.1 * deep - 0.5 * (1.0 - q.body.health() / 100.0).clamp(0.0, 1.0);
+        if grown && bold > 0.1 && q.body.plight() < 0.6 {
+            a.feel("anger", 0.5);
+            return React::Fight { foe: s.id, t: 0.01 };
+        }
+        if a.say.is_none() && a.rng.chance(0.8) {
+            let what = d.class.map_or("thing", |c| c.name()).to_string();
+            self.utter(a, s.id, &Topic::Arms(Say::After, what));
+        }
+        let far = (s.pos - a.pos).length();
+        if far < 2.4 && s.drawn && a.rng.chance(0.2 + 0.4 * deep) {
+            // it is still being held over them
+            return if a.rng.chance(0.5) { React::Yield { to: s.id, t: 6.0 } } else { React::Cower { t: 5.0 } };
+        }
+        React::Flee { from: s.pos, t: 9.0 + 14.0 * deep }
+    }
+
+    /// For a moment after a blow nothing gets decided. While that lasts, where their feet take them.
+    pub(super) fn reeling(&mut self, a: &mut Live, dt: f32) -> Option<Vec3> {
         if let Some(r) = &mut a.reel {
             r.t += dt;
             if r.t > 40.0 {
@@ -44,8 +81,8 @@ impl Stage {
                 a.stance = if a.knee > 0.0 { Stance::Kneel } else { Stance::Stand };
             }
         }
-        if alight > 0.12 && !a.anchored && self.on_fire(a, alight, dt) {
-            return true;
+        if alight > 0.12 && !a.anchored {
+            return Some(self.on_fire(a, alight, dt));
         }
         // it takes a moment to find out that an arm is not answering
         if a.ache_t > 0.0 {
@@ -62,14 +99,14 @@ impl Stage {
             if !matches!(a.react, React::Down { .. }) {
                 a.act = Act::None;
                 a.tgt = None;
-                return true;
+                return Some(Vec3::ZERO);
             }
         }
-        false
+        None
     }
 
     /// Somebody burning runs, and then remembers what one is supposed to do.
-    fn on_fire(&mut self, a: &mut Live, alight: f32, dt: f32) -> bool {
+    fn on_fire(&mut self, a: &mut Live, alight: f32, dt: f32) -> Vec3 {
         if a.say.is_none() {
             self.utter(a, 0, &Topic::Arms(Say::Burning, String::new()));
         }
@@ -83,8 +120,8 @@ impl Stage {
             let v = dir_of(a.yaw + turn * dt * 3.0);
             self.turn(a, yaw_of(v), dt * 2.0);
             a.act = Act::None;
-            self.drift(a, v * 3.4, dt);
-            return true;
+            a.stance = Stance::Stand;
+            return v * 3.4;
         }
         // down, and over and over
         a.stance = Stance::Down;
@@ -96,7 +133,7 @@ impl Stage {
             a.sub = 0.0;
             a.react = React::Down { t: 1.4 };
         }
-        true
+        Vec3::ZERO
     }
 
     /// Weapons in sight: pointed at them, pointed at somebody else, or simply carried by.
@@ -104,9 +141,17 @@ impl Stage {
         a.calm += dt;
         a.minds_t -= dt;
         let tick = (self.time * 20.0) as u32 + a.id;
-        // put away what is not needed any more
-        if a.wield.ready() && a.react.is_none() && a.calm > 5.0 && tick % 10 == 0 {
-            self.at_ease(a);
+        // put away what is not needed any more; and whoever stands guard stands there with something in their hands
+        if tick % 10 == 0 && a.react.is_none() && a.calm > 5.0 {
+            if a.wield.ready() {
+                self.at_ease(a);
+            } else if a.wield.piece.is_none() && a.chat.is_none() && !a.busy_with_you && a.hold[1] == 0 && self.on_duty(a) {
+                self.shoulder(a);
+            }
+        }
+        // nobody runs, or begs, with it still at their cheek
+        if a.wield.what.raised() && matches!(a.react, React::Flee { .. } | React::Cower { .. } | React::Yield { .. } | React::Help { .. } | React::Follow { .. }) {
+            a.wield.begin(Do::Carry, 0.0);
         }
         if tick % 4 != 0 {
             return;
@@ -273,15 +318,27 @@ impl Stage {
     /// Nothing has happened for a while. Whoever carries one for a living has it in their hands all the same, when
     /// they are on duty; everybody else puts it away.
     fn at_ease(&mut self, a: &mut Live) {
-        let on_duty = matches!(a.plan.front(), Some(Step::Stay(Stay::Patrol))) || self.soc.errands[a.id as usize].as_ref().is_some_and(|e| e.goal == super::mind::Goal::Guard);
         let long = a.wield.class().is_some_and(|c| c.is_long());
-        if on_duty && long {
+        if long && self.on_duty(a) {
             a.wield.go_on(Do::Carry);
         } else if matches!(a.wield.what, Do::Admire | Do::Puzzle | Do::Offer) {
         } else {
             a.wield.stow();
         }
         (a.fumble, a.burst, a.warned) = (0.0, 0, 0);
+    }
+
+    /// Standing guard, walking a beat, out after game.
+    fn on_duty(&self, a: &Live) -> bool {
+        self.soc.p(a.id).role.armed() && a.bound == Bound::Free && !a.anchored && self.soc.errands[a.id as usize].as_ref().is_some_and(|e| matches!(e.goal, super::mind::Goal::Guard) || matches!(self.soc.p(a.id).role, Role::Hunter | Role::Raider) && matches!(e.goal, super::mind::Goal::Work | super::mind::Goal::Forage | super::mind::Goal::Explore))
+    }
+    /// The longest thing they have, in both hands and pointed at nobody.
+    fn shoulder(&mut self, a: &mut Live) {
+        let q = self.soc.p(a.id);
+        let best = q.bag.slots.iter().enumerate().filter_map(|(i, s)| { let p = s.as_ref()?.piece?; (p.class.is_long() && q.know(&p.facts()) > 0.3).then(|| (p.facts().value, i)) }).max_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, i)) = best {
+            self.draw(a, i);
+        }
     }
 
     // ------------------------------------------------------------- what is lying about

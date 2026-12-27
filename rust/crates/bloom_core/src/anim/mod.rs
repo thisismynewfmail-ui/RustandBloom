@@ -496,6 +496,7 @@ impl Animator {
         }
         self.pose = pose;
         self.frames = Frames::solve(&self.rest, &self.pose);
+        self.close_fists();
         self.secondary(dt, d);
         self.express(dt, d);
         self.last_vel = d.vel;
@@ -537,7 +538,10 @@ impl Animator {
         let sit = self.sit.to(seated as i32 as f32, 0.13, dt).clamp(0.0, 1.0);
 
         // ---- feet ----
-        self.step_feet(dt, d, v, run, crouch);
+        let foot = self.footing(d);
+        self.step_feet(dt, d, v, run, crouch, foot);
+        let hips = foot.map_or(Vec3::ZERO, |f| Vec3::new(f.sink * (1.0 - 0.7 * walk), f.lunge, 1.0)) * (1.0 - sit) * k;
+        let hips = self.arms.hips.to(hips, if foot.is_some_and(|f| f.quick > 0.0) { 0.035 } else { 0.10 }, dt);
 
         // ---- clips ----
         let mut bk = clip::Bk::default();
@@ -566,7 +570,7 @@ impl Animator {
             self.shift_goal = if self.shift_goal > 0.0 { -1.0 } else { 1.0 } * (0.45 + 0.55 * self.rng.f32());
             self.shift_t = 4.0 + 9.0 * self.rng.f32() * (1.4 - self.gait.fidget);
         }
-        let sway = self.shift.to(self.shift_goal * still * (1.0 - sit) * (1.0 - crouch), 0.45, dt);
+        let sway = self.shift.to(self.shift_goal * still * (1.0 - sit) * (1.0 - crouch) * if foot.is_some() { 0.15 } else { 1.0 }, 0.45, dt);
         let st = self.gait;
         let af = self.aff;
         // left foot leads the phase, so the body rides over it in the first half
@@ -581,7 +585,7 @@ impl Animator {
         let squat = self.squat.to(self.squat_goal, 0.12, dt);
         let mut drop = squat + crouch * 10.5 * k + bk.drop * k * (1.0 - sit) + (0.25 + 0.35 * run + 0.4 * slump + af.sag * (1.0 - 0.6 * run) - 0.8 * af.toes) * k + still * 0.18 * sway.abs() * k;
         let limp = (d.hurt[4].max(d.hurt[5])).clamp(0.0, 1.0);
-        drop += limp * 0.9 * k;
+        drop += limp * 0.9 * k + hips.x;
 
         // what the clip does with the feet, and how far the whole of them is off the ground
         let mut kick = [[0.0f32; 4]; 2];
@@ -658,7 +662,7 @@ impl Animator {
             roll_walk + 4.2 * sway * st.sway + limp_roll + bk.pel[2] + af.roll * (1.0 - sit),
         ]);
         pose.rot[B::Pelvis.i()] = pel;
-        pose.shift = Vec3::new(x_walk + sway * 1.05 * k * st.sway.max(0.5), py - hip_rest, -bk.fwd * k + crouch * 0.6 * k + sit * if d.stance == Stance::Sit { 1.0 * k } else { 0.0 });
+        pose.shift = Vec3::new(x_walk + sway * 1.05 * k * st.sway.max(0.5), py - hip_rest, -bk.fwd * k - hips.y + crouch * 0.6 * k + sit * if d.stance == Stance::Sit { 1.0 * k } else { 0.0 });
 
         // ---- spine ----
         self.breath += dt * TAU * (0.22 + 0.55 * d.signs.exertion + 0.35 * m.arousal());
@@ -786,19 +790,21 @@ impl Animator {
     }
 
     /// Keep feet planted where they land; choose where the next step falls.
-    fn step_feet(&mut self, dt: f32, d: &Drive, v: f32, run: f32, crouch: f32) {
+    fn step_feet(&mut self, dt: f32, d: &Drive, v: f32, run: f32, crouch: f32, foot: Option<wield::Footing>) {
         let s = &self.shape;
         let k = s.s / 32.0;
         let yawq = Quat::from_rotation_y(d.yaw);
         let fwd = if v > 0.05 { Vec3::new(d.vel.x, 0.0, d.vel.z) / v } else { yawq * Vec3::NEG_Z };
         let half = (s.leg(1.0, 24.0).cx / 32.0) * self.gait.width.max(0.7);
         let g = |p: Vec3, y: f32| (d.ground)(p.x, p.z, y);
+        let foot = foot.unwrap_or_default();
+        let length = s.hip / 24.0;
         let rest_at = |i: usize| -> Vec3 {
             let side = if i == 0 { -1.0f32 } else { 1.0 };
             // the unloaded foot turns out and slips forward a little
             let free = if (self.shift_goal > 0.0) == (i == 0) { 1.0 } else { 0.0 };
             let w = half * (1.0 + 0.9 * crouch) + 0.012 * free;
-            let mut p = d.pos + yawq * Vec3::new(side * w, 0.0, -0.035 * free + if crouch > 0.5 { side * 0.09 } else { 0.0 });
+            let mut p = d.pos + yawq * Vec3::new(side * (w + foot.wide * length), 0.0, -0.035 * free - foot.ahead[i] * length + if crouch > 0.5 { side * 0.09 } else { 0.0 });
             p.y = g(p, d.pos.y + 0.55).0;
             p
         };
@@ -901,7 +907,7 @@ impl Animator {
                     let mut q = f.from.lerp(goal, e);
                     q.y += (PI * f.t).sin() * 0.055;
                     f.pos = q;
-                    f.yaw = f.from_yaw + wrap(d.yaw + if i == 0 { 0.12 } else { -0.12 } - f.from_yaw) * e;
+                    f.yaw = f.from_yaw + wrap(d.yaw + foot.turn[i] + if i == 0 { 0.12 } else { -0.12 } - f.from_yaw) * e;
                     f.pitch = (1.0 - f.t) * 0.35 * (PI * f.t).sin();
                     if f.t >= 1.0 {
                         self.footfall = Some((i, 0.4));
@@ -910,12 +916,14 @@ impl Animator {
                     f.pitch *= (-dt / 0.06).exp();
                     let e = goal - f.pos;
                     let far = Vec3::new(e.x, 0.0, e.z).length();
-                    let twist = wrap(d.yaw - f.yaw).abs();
-                    if (far > 0.10 || twist > 0.55) && other.t >= 1.0 && !other.swing {
+                    let twist = wrap(d.yaw + foot.turn[i] - f.yaw).abs();
+                    // (in a fight both may be off the ground for a moment)
+                    let quick = foot.quick > 0.0;
+                    if (far > if quick { 0.07 } else { 0.10 } || twist > 0.55) && (quick || other.t >= 1.0) && !other.swing {
                         f.from = f.pos;
                         f.from_yaw = f.yaw;
                         f.t = 0.0;
-                        f.dur = 0.27;
+                        f.dur = if quick { foot.quick } else { 0.27 };
                     } else {
                         f.pos.y += (goal.y - f.pos.y) * (1.0 - (-dt / 0.05).exp());
                     }

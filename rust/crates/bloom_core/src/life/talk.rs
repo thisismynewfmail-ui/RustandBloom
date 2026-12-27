@@ -71,9 +71,13 @@ pub enum Say {
     Still,
     /// what they dreamt of
     Dreamt,
+    /// one of the watch, to somebody walking about with one in their hand
+    PutAway,
     /// selling one, and buying one
     Offer,
     Want,
+    /// on their feet again, to whoever did it
+    After,
 }
 
 type Lines = &'static [&'static str];

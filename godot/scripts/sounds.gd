@@ -20,6 +20,9 @@ var _wild_t := 6.0
 var _song_due := false
 var _wheels := {}  # which cart, which sound: its player, and how loud it means to be
 var _wheel_t := 0.0
+var _mute := {}  # who has no breath left for words, and until when
+## everything weapons say, and whoever they are used on
+var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
 
 
 func _ready() -> void:
@@ -48,9 +51,15 @@ func _ready() -> void:
 	_song.unit_size = 8.0
 	_song.max_distance = 60.0
 	add_child(_song)
+	arms.ears = self
+	arms.game = game
+	add_child(arms)
 
 
 func _get_sound(n: String) -> AudioStream:
+	var s: AudioStream = arms.ready_made(n)
+	if s:
+		return s
 	# three takes of each, so that no two steps are quite alike
 	var k := "%s%d" % [n, randi() % 3]
 	if not _cache.has(k):
@@ -59,6 +68,13 @@ func _get_sound(n: String) -> AudioStream:
 
 
 func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0) -> void:
+	if arms.told(n, p):
+		return
+	if n.begins_with("arm.") or n.begins_with("cry."):
+		arms.at(n, p, loud, pitch)
+		return
+	if n == "swish":
+		arms.swung(p)
 	var cam := get_viewport().get_camera_3d()
 	if cam and cam.global_position.distance_to(p) > 70.0 * maxf(loud, 0.4):
 		return
@@ -73,6 +89,9 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0) -> void:
 
 
 func flat(n: String, v := 1.0) -> void:
+	if n.begins_with("arm.") or n.begins_with("cry."):
+		arms.at(n, arms.ear(), v)
+		return
 	var a := _flat[_j]
 	_j = (_j + 1) % _flat.size()
 	a.stream = _get_sound(n)
@@ -81,9 +100,66 @@ func flat(n: String, v := 1.0) -> void:
 	a.play()
 
 
+# ------------------------------------------------------------- weapons (`arms_noise.gd` has all of it)
+
+## A weapon goes off: what it is (`brief` in `arms.rs`), where the end of it is, whether it is one's own, and how far it had
+## gathered itself.
+func shot(weapon: Dictionary, p: Vector3, own: bool, charge := 0.0) -> void:
+	arms.shot(weapon, p, own, charge)
+
+
+## Something meets a wall: which harm, which block, how hard (0 to 1).
+func hit(how: int, block_id: int, p: Vector3, force := 0.5) -> void:
+	arms.hit(how, block_id, p, force)
+
+
+## Something meets somebody.
+func flesh(how: int, p: Vector3, force := 0.5, weapon := {}) -> void:
+	arms.flesh(how, p, force, weapon)
+
+
+## And they cry out: in their own voice, and as it is with that sort of harm.
+func cry(who: int, how: int, force: float, p: Vector3) -> void:
+	arms.cry(who, how, force, p)
+
+
+## Hands at work: the name of a cue, and on which weapon, if one knows.
+func works(n: String, weapon: Dictionary, p: Vector3) -> void:
+	arms.works(n, weapon, p)
+
+
+## Called every frame while it lasts: `hum charge gather spin draw jet arc beam wave burn acid steam star wet stone`.
+func hum(id: int, kind: String, p: Vector3, level: float) -> void:
+	arms.hum(id, kind, p, level)
+
+
+## One goes past somewhere between these two points. Only what comes near one's head is heard.
+func whizz(from: Vector3, to: Vector3, how := 4) -> void:
+	arms.whizz(from, to, how)
+
+
+## A case comes down: `brass paper mag cell`; on which block, if one knows.
+func fall(kind, p: Vector3, on := -1) -> void:
+	arms.fall(kind, p, on)
+
+
+## Something goes off where it has landed, so many metres across.
+func burst(how: int, p: Vector3, size := 2.5) -> void:
+	arms.burst(how, p, size)
+
+
+## Somebody is busy crying out: what they were saying is broken off, and what they were going to say has to wait.
+func hush(who: int, secs: float) -> void:
+	_mute[who] = _t + secs
+	_speech = _speech.filter(func(s): return s["who"] != who or s["i"] == 0)
+	for s in _speech:
+		if s["who"] == who:
+			s["t"] = maxf(s["t"], secs)
+
+
 ## Speech is babble with the right length, tune and mood.
 func speak(e: Dictionary) -> void:
-	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": 0.0, "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"])})
+	_speech.append({"who": e["who"], "text": e["text"], "i": 0, "t": maxf(_mute.get(e["who"], 0.0) - _t, 0.0), "at": e["at"], "loud": e["loud"], "pitch": e["pitch"] if e.has("pitch") else game.world.voice(e["who"])})
 	if _speech.size() > 8:
 		_speech.pop_front()
 
@@ -155,6 +231,9 @@ func _process(dt: float) -> void:
 func _bed(n: String, v: float, dt: float) -> void:
 	var p: AudioStreamPlayer = _beds[n]
 	var now := db_to_linear(p.volume_db)
+	# (after a shot one hears nothing small for a while)
+	if n != "heart":
+		v *= 1.0 - 0.8 * arms.deaf()
 	now = move_toward(now, v, dt * 0.4)
 	if now < 0.002 and v < 0.002:
 		if p.playing:
@@ -175,6 +254,7 @@ func _air(dt: float) -> void:
 	if game.playing:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
+	arms.air(open)
 	_bed("wind", clampf(a.get("wind", 0.0) * 0.05, 0.0, 0.8) * (0.25 + 0.75 * open), dt)
 	_bed("rain", clampf(a.get("rain", 0.0) * 1.1, 0.0, 0.9) * (0.3 + 0.7 * open), dt)
 	_bed("crickets", a.get("crickets", 0.0) * open * 0.5, dt)

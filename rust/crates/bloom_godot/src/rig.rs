@@ -424,7 +424,7 @@ impl NpcRig {
     fn wield(&mut self, d: VarDictionary) {
         use bloom_core::anim::wield::Do;
         let Some(g) = &mut self.armed else { return };
-        let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok()).map_or(or, |v| v as f32);
+        let f = |k: &str, or: f32| d.get(k).and_then(|v| v.try_to::<f64>().ok().or_else(|| v.try_to::<i64>().ok().map(|i| i as f64))).map_or(or, |v| v as f32);
         g.what = match d.get("what").map(|v| v.to_string()).unwrap_or_default().as_str() {
             "draw" => Do::Draw, "stow" => Do::Stow, "ready" => Do::Ready, "aim" => Do::Aim, "fire" => Do::Fire, "load" => Do::Load, "clear" => Do::Clear, "charge" => Do::Charge, "warn" => Do::Warn, "block" => Do::Block,
             "admire" => Do::Admire, "puzzle" => Do::Puzzle, "offer" => Do::Offer, "swing" => Do::Swing(f("n", 0.0) as u8), _ => Do::Carry,

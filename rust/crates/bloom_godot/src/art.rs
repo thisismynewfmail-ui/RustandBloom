@@ -2,7 +2,10 @@
 
 use crate::conv;
 use crate::terrain::{upload, BloomTerrain};
+use crate::world::BloomWorld;
+use bloom_arms::{Class, Harm, Maker};
 use bloom_core::civ::names;
+use bloom_core::life::person::Id;
 use bloom_core::llm::wire;
 use bloom_core::rng::Rng;
 use bloom_core::sound;
@@ -13,7 +16,7 @@ use godot::classes::audio_stream_wav::{Format, LoopMode};
 use godot::classes::{ArrayMesh, AudioStreamWav, Image, ImageTexture, MeshInstance3D, ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
 use parking_lot::Mutex;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 #[derive(GodotClass)]
 #[class(init, base=RefCounted)]
@@ -83,12 +86,57 @@ impl BloomArt {
     #[func]
     fn sound(name: GString, take: i32) -> Gd<AudioStreamWav> {
         let n = name.to_string();
-        wav(&sound::make(&n, take as u32), sound::LOOPS.contains(&n.as_str()))
+        wav(&bytes(&sound::make(&n, take as u32)), sound::round(&n), sound::arms::rate(&n))
+    }
+    /// Have these made, three takes of each (one of what goes round), on a thread of their own, in this order. Nobody waits
+    /// for it: ask `prepared` now and then what is ready.
+    #[func]
+    fn prepare(names: PackedStringArray) {
+        let mut q = BENCH.lock();
+        q.owed.extend(names.as_slice().iter().map(|n| n.to_string()));
+        if !q.owed.is_empty() && !q.busy {
+            q.busy = true;
+            bloom_core::crew::run("artist", tinker);
+        }
+    }
+    /// What has been finished since, no more than so many: `name, take, sound`, one after another.
+    #[func]
+    fn prepared(most: i32) -> VarArray {
+        let v: Vec<Noise> = { let mut q = BENCH.lock(); let n = q.done.len().min(most.max(0) as usize); q.done.drain(..n).collect() };
+        v.into_iter().flat_map(|n| [n.name.to_variant(), (n.take as i64).to_variant(), wav(&n.bytes, sound::round(&n.name), sound::arms::rate(&n.name)).to_variant()]).collect()
+    }
+    /// The rest is not wanted any more.
+    #[func]
+    fn enough() {
+        BENCH.lock().owed.clear();
+    }
+    /// All that a fight among a people is made of, to be prepared before there is one: what is common to all of them, and
+    /// what every weapon there is says when it goes off.
+    #[func]
+    fn commotion(culture: i32) -> PackedStringArray {
+        names_of(sound::arms::common().into_iter().chain(sound::arms::reports(culture.clamp(0, 99) as u8)))
+    }
+    /// How a weapon is heard: when it goes off, `near far on pitch most` (`sound::arms::Report`; not for whatever is only held in
+    /// the hand); otherwise `size blow rest held` (`sound::arms::Habit`); and `kit`, the names of all it is going to need.
+    #[func]
+    fn report(class: i32, maker: i32, how: i32, hushed: bool) -> VarDictionary {
+        let (Some(c), Some(m), Some(h)) = (Class::ALL.get(class as usize), Maker::ALL.get(maker as usize), Harm::ALL.get(how as usize)) else { return VarDictionary::new() };
+        let q = sound::arms::habit(*c, *m);
+        let mut d = vdict! { "kit" => &names_of(sound::arms::kit(*c, *m, *h, hushed)), "size" => q.size, "blow" => q.blow, "rest" => q.rest, "held" => q.held };
+        if let Some(r) = sound::arms::report(*c, *m, *h, hushed) {
+            d.extend_dictionary(&vdict! { "near" => r.near.as_str(), "far" => r.far.as_str(), "on" => r.on, "pitch" => r.pitch, "most" => r.most as i64 }, true);
+        }
+        d
+    }
+    /// What a block is to whoever hears something strike it: `flesh wood stone metal glass water soil leaves plaster cloth`.
+    #[func]
+    fn stuff(block: i32) -> GString {
+        sound::arms::stuff(block.max(0) as u16).into()
     }
     /// One syllable of speech at a middling pitch.
     #[func]
     fn syllable(vowel: i32, take: i32) -> Gd<AudioStreamWav> {
-        wav(&sound::syllable(vowel.unsigned_abs() as usize, take as u32), false)
+        wav(&bytes(&sound::syllable(vowel.unsigned_abs() as usize, take as u32)), false, sound::RATE)
     }
     /// Set about half a minute of a people's music, on another thread. `collect` it
     /// under the same ticket.
@@ -102,7 +150,7 @@ impl BloomArt {
     fn collect(ticket: GString) -> Variant {
         match DONE.lock().remove(&ticket.to_string()) {
             None => Variant::nil(),
-            Some(Work::Music(v)) => wav(&v, true).to_variant(),
+            Some(Work::Music(v)) => wav(&bytes(&v), true, sound::RATE).to_variant(),
             Some(Work::Server(Err(e))) => vdict! { "error" => e.as_str() }.to_variant(),
             Some(Work::Server(Ok(a))) => {
                 let mut s = VarDictionary::new();
@@ -123,16 +171,72 @@ impl BloomArt {
     }
 }
 
-fn wav(v: &[i16], round: bool) -> Gd<AudioStreamWav> {
+fn names_of(v: impl IntoIterator<Item = String>) -> PackedStringArray {
+    v.into_iter().map(|n| GString::from(&n)).collect::<Vec<_>>().into()
+}
+fn bytes(v: &[i16]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+fn wav(v: &[u8], round: bool, rate: f32) -> Gd<AudioStreamWav> {
     let mut w = AudioStreamWav::new_gd();
     w.set_format(Format::FORMAT_16_BITS);
-    w.set_mix_rate(sound::RATE as i32);
-    w.set_data(&PackedByteArray::from(v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()));
+    w.set_mix_rate(rate as i32);
+    w.set_data(&PackedByteArray::from(v));
     if round {
         w.set_loop_mode(LoopMode::FORWARD);
-        w.set_loop_end(v.len() as i32);
+        w.set_loop_end(v.len() as i32 / 2);
     }
     w
+}
+
+/// Noises that are made before anybody needs them: what is still owed, and what is done and has not been fetched.
+struct Noise {
+    name: String,
+    take: u32,
+    bytes: Vec<u8>,
+}
+struct Bench {
+    owed: VecDeque<String>,
+    done: VecDeque<Noise>,
+    busy: bool,
+}
+static BENCH: Mutex<Bench> = Mutex::new(Bench { owed: VecDeque::new(), done: VecDeque::new(), busy: false });
+
+/// One after another until nothing is owed. There is never more than one at it.
+fn tinker() {
+    loop {
+        let name = {
+            let mut q = BENCH.lock();
+            let Some(n) = q.owed.pop_front() else {
+                q.busy = false;
+                return;
+            };
+            n
+        };
+        // (what goes round is always the same, and begins somewhere else every time)
+        for take in 0..if sound::round(&name) { 1 } else { 3 } {
+            let bytes = bytes(&sound::make(&name, take));
+            BENCH.lock().done.push_back(Noise { name: name.clone(), take, bytes });
+        }
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    /// Somebody's throat, for whoever has to give it a voice when it hurts: how `high` they speak, whether they are `grown`,
+    /// whether they are `awake` enough to cry out, and whether this was the `last` of them. Empty if the world is busy: ask again a
+    /// moment later.
+    #[func]
+    fn throat(&self, id: i64) -> VarDictionary {
+        let Some(mut st) = self.sim.as_ref().and_then(|s| s.stage.try_lock()) else { return VarDictionary::new() };
+        if id < 1 || id as usize >= st.soc.people.len() {
+            // (an animal, or a machine: they have their own ways)
+            return vdict! { "high" => 1.0f32, "grown" => false, "awake" => false, "last" => false };
+        }
+        let high = crate::play::voice_of(&mut st, id as Id);
+        let (p, clock) = (st.soc.p(id as Id), &st.soc.clock);
+        vdict! { "high" => high, "grown" => p.adult(clock), "awake" => p.alive() && p.body.conscious(), "last" => p.died.is_some_and(|t| clock.t - t < 1.0) }
+    }
 }
 
 /// The place behind the title, standing by itself with no world around it.

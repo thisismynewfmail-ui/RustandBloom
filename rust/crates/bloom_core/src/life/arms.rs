@@ -118,6 +118,16 @@ fn trade(r: Role) -> f32 {
         _ => 0.04,
     }
 }
+/// How hard it is to make somebody of that trade run.
+pub fn nerve(r: Role) -> f32 {
+    match r {
+        Role::Soldier | Role::Captain | Role::Gladiator => 0.42,
+        Role::Guard | Role::Raider => 0.34,
+        Role::Hunter | Role::Explorer | Role::Smith | Role::Sailor => 0.14,
+        Role::Child => -0.6,
+        _ => 0.0,
+    }
+}
 /// And what one picks up by growing up somewhere.
 fn upbringing(culture: u8) -> f32 {
     match culture {
@@ -205,7 +215,7 @@ impl Person {
         let tag = |s: &str| self.has_tag(s) as u8 as f32;
         let mut v = 0.55 * w.cool;
         // does it go with what they have on? It matters to some more than to others
-        let show = 0.10 + 0.30 * tag("vain") + 0.15 * tag("preppy") + 0.18 * tag("goth") + 0.10 * self.makeup + 0.10 * lean(t.extra).max(0.0);
+        let show = 0.24 + 0.55 * tag("vain") + 0.25 * tag("preppy") + 0.28 * tag("goth") + 0.16 * self.makeup + 0.16 * lean(t.extra).max(0.0);
         v += becomes(&self.wear, p) * show * 1.6;
         // home-made, or from as far away as can be had?
         let own = Maker::of_people(self.culture).iter().any(|q| q.0 == p.maker && q.1 >= 0.5);
@@ -231,7 +241,7 @@ impl Person {
         if p.story != 0 {
             v += 0.2;
         }
-        v += 0.12 * (hash01(self.genome.dev, &[p.seed as i64, p.class as i64]) - 0.5) * 2.0;
+        v += 0.08 * (hash01(self.genome.dev, &[p.seed as i64, p.class as i64]) - 0.5) * 2.0;
         (v - 1.3 * self.flinches(w, now)).clamp(-1.0, 1.0)
     }
 
@@ -597,5 +607,36 @@ mod tests {
             }
             assert!(own * 10 > all * 6, "people {c}: {own} of {all}");
         }
+    }
+
+    /// Eight revolvers of one maker, all as good as each other, laid out on a cloth. People take the one that goes with
+    /// their coat rather than another, and the vain more so; and nobody takes one like the one they were shot with.
+    #[test]
+    fn looks_count() {
+        let (mut gain, mut n) = ([0.0f32; 2], 0);
+        for seed in 0..220u64 {
+            let (mut p, clock) = someone(METRO, Role::Clerk, seed + 40);
+            folk::clothe(&mut p, &clock, 0.6, &mut Rng::new(seed));
+            let cloth: Vec<Piece> = (0..8).map(|k| Piece::of_number(Class::Revolver, Maker::Cinderlock, 2, seed * 8 + k)).collect();
+            let all = cloth.iter().map(|q| becomes(&p.wear, q)).sum::<f32>() / 8.0;
+            let most = cloth.iter().map(|q| becomes(&p.wear, q)).fold(-9.0f32, f32::max) - all;
+            if most < 0.02 {
+                continue;
+            }
+            for (k, vain) in [(0usize, false), (1, true)] {
+                p.tags = if vain { vec!["vain".into()] } else { vec!["practical".into()] };
+                let best = cloth.iter().copied().max_by(|a, b| p.fancy(&a.facts(), clock.t).total_cmp(&p.fancy(&b.facts(), clock.t))).expect("eight");
+                gain[k] += (becomes(&p.wear, &best) - all) / most;
+            }
+            // and then one of them is used on somebody
+            let one = cloth[(seed % 8) as usize];
+            let before = p.fancy(&one.facts(), clock.t);
+            p.brand(How::Heavy, Some(&one), Part::ThighL, 77, 0.8, clock.t);
+            assert!(p.fancy(&one.facts(), clock.t) < before - 0.1, "seed {seed}: {before}");
+            n += 1;
+        }
+        let gain = gain.map(|g| g / n as f32);
+        // (0: they do not look at all. 1: it is all they look at)
+        assert!(gain[0] > 0.08 && gain[1] > gain[0] * 1.4 && gain[1] < 0.95, "{gain:?} of {n}");
     }
 }

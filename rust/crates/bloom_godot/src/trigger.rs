@@ -10,7 +10,6 @@ use bloom_arms::mech::{Cue, Swing};
 use bloom_core::anim::wield::{Do, View};
 use bloom_core::life::hands::Aim;
 use bloom_core::life::item::*;
-use bloom_core::life::live::dir_of;
 use bloom_core::life::person::PLAYER;
 use bloom_core::life::stage::{Event, Stage};
 use bloom_core::life::wield::{Did, Pull, Wield};
@@ -388,7 +387,7 @@ impl BloomWorld {
         self.news.extend(out);
         let t = &mut self.play.trig;
         let shots = std::mem::take(&mut t.flashes);
-        let mut d = vdict! { "shots" => shots as i64, "climb" => t.climb[0], "swerve" => t.climb[1], "sight" => t.sight, "charge" => t.wield.charge, "heat" => t.wield.heat };
+        let mut d = vdict! { "shots" => shots as i64, "climb" => t.climb[0], "swerve" => t.climb[1], "sight" => t.sight, "charge" => t.wield.charge, "heat" => t.wield.heat, "glass" => t.wield.piece.map_or(1.0, |p| p.glass()) };
         if let Some(p) = t.wield.piece {
             d.set("weapon", &crate::arms::brief(&p));
         }
@@ -396,9 +395,87 @@ impl BloomWorld {
     }
 }
 
-/// Where a fist that is not holding anything in particular would strike from.
-pub fn ahead(yaw: f32) -> Vec3 {
-    dir_of(yaw)
+#[godot_api(secondary)]
+impl BloomWorld {
+    // ------------------------------------------------------------- for trying weapons on people
+
+    /// Give somebody a weapon, with enough to feed it, and have them take it in hand. Its name comes back.
+    #[func]
+    fn arm_person(&self, id: i64, o: VarDictionary) -> GString {
+        let st = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
+        let Some(p) = crate::arms::made(&st("story"), &st("maker"), &st("class"), st("grade").parse().unwrap_or(2), st("seed").parse().unwrap_or(1)) else { return GString::new() };
+        let id = id as bloom_core::life::person::Id;
+        self.stage(|s| {
+            let who = s.soc.p_mut(id);
+            for q in who.bag.slots.iter_mut().filter(|q| q.as_ref().is_some_and(|q| q.arms().is_some())) {
+                *q = None;
+            }
+            who.bag.add(Stack::armed(p));
+            let f = feed(p.class);
+            if f != 0 {
+                who.bag.give(f, 60);
+            }
+            if let Some(a) = s.get_mut(id) {
+                a.wield = Wield::default();
+                a.wield.take(p, p.facts().load as u16, 4.0);
+                a.hold = [0, id_of(p.class)];
+                a.calm = 0.0;
+            }
+            GString::from(&p.facts().name)
+        })
+        .unwrap_or_default()
+    }
+    /// Have somebody wait where they are, looking at whoever is there.
+    #[func]
+    fn wait_here(&self, id: i64) {
+        use bloom_core::life::live::{Stay, Step};
+        self.stage(|s| {
+            if let Some(e) = &mut s.soc.errands[id as usize] {
+                // (they have all day)
+                e.until = f64::MAX;
+            }
+            if let Some(a) = s.get_mut(id as u32) {
+                a.plan.clear();
+                a.plan.push_back(Step::Stay(Stay::Still));
+                a.t = 0.0;
+            }
+        });
+    }
+    /// How somebody is, in a line: for whoever is watching from outside.
+    #[func]
+    fn how_is(&self, id: i64) -> GString {
+        self.stage(|s| {
+            let clock = s.soc.clock;
+            let Some(a) = s.get(id as u32) else { return GString::from("nowhere") };
+            let q = s.soc.p(id as u32);
+            let b = &q.body;
+            let t = format!(
+                "{} {:?}/{:?}/{:?} daze {:.1} knee {:.1} | health {:.0} pain {:.2} shock {:.2} blood {:.2} limp {:.1?} alight {:.1} | {} fear {:.2} dread {:.2?} | {:?} {} in it{}",
+                if q.alive() { if b.conscious() { "awake" } else { "out cold" } } else { "dead" }, a.stance, a.react, a.act, a.daze, a.knee, b.health(), b.pain, b.shock, b.blood, b.limp, b.alight,
+                q.mood.top().0, q.mood.fear, q.lore.dread.first().map(|d| (d.now(clock.t), d.how)), a.wield.what, a.wield.load, a.say.as_ref().map_or(String::new(), |l| format!(" | \"{}\"", l.text)));
+            GString::from(&t)
+        })
+        .unwrap_or_default()
+    }
+    /// Set one of them on another.
+    #[func]
+    fn set_on(&self, id: i64, foe: i64) {
+        self.stage(|s| {
+            if let Some(a) = s.get_mut(id as u32) {
+                a.plan.clear();
+                a.react = bloom_core::life::live::React::Fight { foe: foe as u32, t: 0.0 };
+            }
+        });
+    }
+    /// Have somebody struck with something: which kind of harm, how high up them, how far to their right, how hard,
+    /// from which way.
+    #[func]
+    fn smite(&self, id: i64, how: i64, h: f32, side: f32, power: f32, dir: Vector3) {
+        use bloom_core::life::item::How;
+        let how = How::ALL[(how as usize).min(How::ALL.len() - 1)];
+        let arm = Arm { how, damage: power, reach: if matches!(how, How::Gun | How::Heavy | How::Shot | How::Bow | How::Plasma | How::Beam | How::Blast) { 40.0 } else { 2.0 }, ..Arm::BARE };
+        self.stage(|s| s.wound(id as u32, 0, h, side, &arm, 1.0, conv::g3(dir).normalize_or(Vec3::NEG_Z)));
+    }
 }
 
 /// The far end of it, as it is seen through one's own lens (`Play::fist`): the camera's space to the world's.
