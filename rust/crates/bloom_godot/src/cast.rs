@@ -19,6 +19,7 @@ use bloom_core::mood::Mood;
 use bloom_core::life::space;
 use bloom_core::life::stage::Puppet;
 use bloom_core::world::chunk::{Reader, Store};
+use bloom_core::world::lit::{Air, Lit};
 use bloom_core::world::things;
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::{Affine3A, Quat, Vec3};
@@ -39,7 +40,9 @@ struct Doll {
     /// when `now` arrived, seconds
     at: f64,
     hands: [Held; 2],
-    lit: Vector4,
+    lit: Lit,
+    /// seconds since that was looked at
+    stale: f32,
     owed: f32,
     beat: u32,
     pub pos: Vec3,
@@ -72,7 +75,7 @@ impl Held {
     }
     /// Show `id` in a grip of `rig`; 0 empties the hand.
     #[allow(clippy::too_many_arguments)]
-    pub fn show(&mut self, rig: &mut Gd<NpcRig>, id: u16, grip: &Affine3A, right: bool, terrain: &Gd<BloomTerrain>, light: Vector4, inset: Vector2, layer: u32) {
+    pub fn show(&mut self, rig: &mut Gd<NpcRig>, id: u16, grip: &Affine3A, right: bool, terrain: &Gd<BloomTerrain>, light: &Lit, inset: Vector2, layer: u32) {
         if self.id != id {
             self.id = id;
             if let Some(mut m) = self.node.take() {
@@ -92,7 +95,7 @@ impl Held {
         if let Some(m) = &mut self.node {
             m.set_layer_mask(layer);
             m.set_transform(conv::xf(&in_hand(grip, id, right), 1.0 / 32.0));
-            m.set_instance_shader_parameter("cell_light", &light.to_variant());
+            conv::lit(m, light);
         }
     }
 }
@@ -128,8 +131,12 @@ pub struct Cast {
     latest: Vec<Puppet>,
     clock: f64,
     pub wind: Vec3,
+    /// what comes down on people, and where the sun is
+    pub air: Air,
     /// footfalls since last asked: where, and how hard
     pub steps: Vec<(Id, Vec3, f32)>,
+    /// and the marks they leave: where, turned which way, how wide a foot
+    pub prints: Vec<(Vec3, f32, f32)>,
     /// the player's own body, when a new one is ready
     pub mine: Option<(Box<PersonLook>, Box<PersonMesh>)>,
     /// people being drawn into capsules, and how far along it is
@@ -162,7 +169,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, steps: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -353,7 +360,7 @@ impl Cast {
             let tall = mesh.shape.h / 32.0;
             rig.bind_mut().wear(*mesh, *look);
             let p = Puppet { id, tall, ..Default::default() };
-            self.inside.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: 0, pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, collar: None, born: None, now: p });
+            self.inside.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat: 0, pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, collar: None, born: None, now: p });
         }
         for (k, id) in self.kept.iter().enumerate() {
             let Some(d) = self.inside.get_mut(id) else { continue };
@@ -376,7 +383,7 @@ impl Cast {
                     pos, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Swim, act: Act::None, rate: 0.55, tgt: None, gaze: None, mood: d.now.mood, signs: d.now.signs, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0; 2], ground: &ground,
                 });
             }
-            rig.light(Vector4::new(0.74, 0.86, 0.90, 0.0));
+            rig.light(Vector4::new(0.92, 0.97, 0.98, 0.0));
             rig.layers(16);
             rig.show(true);
             rig.cast_shadow(ShadowCastingSetting::OFF);
@@ -414,7 +421,7 @@ impl Cast {
                     rig.bind_mut().dress_defaults();
                     parent.add_child(&rig);
                     rig.bind_mut().wear(*mesh, *look);
-                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Vector4::new(0.0, 0.0, 0.0, 1.0), owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, collar: None, born: None, now: p });
+                    self.dolls.insert(id, Doll { rig, key, was: p.clone(), at: self.clock, hands: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat: id % 5, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, collar: None, born: None, now: p });
                 }
             }
         }
@@ -562,14 +569,24 @@ impl Cast {
             }
             if let Some((_, v)) = fell.filter(|_| dist < 24.0) {
                 self.steps.push((*id, pos, v));
+                if let Some(a) = rig.anim.as_ref() {
+                    // whichever foot is the lower has just come down
+                    let feet = [-1.0f32, 1.0].map(|s| a.frames.pos(B::leg(s)[2]));
+                    let f = if feet[0].y < feet[1].y { feet[0] } else { feet[1] };
+                    self.prints.push((pos + Quat::from_rotation_y(yaw) * f / 32.0, yaw, 0.115 * (p.tall / 1.7)));
+                }
             }
-            if d.beat % 6 == 0 || d.beat < 8 {
-                let l = cell.borrow_mut().light(pos.x.floor() as i32, (pos.y + 1.0).floor() as i32, pos.z.floor() as i32);
-                let q = |s: u32| (l >> s & 15) as f32 / 15.0;
-                d.lit = Vector4::new(q(8), q(4), q(0), q(12));
+            d.stale += step;
+            if d.beat % if dist < 12.0 { 2 } else { 6 } == 0 || d.beat < 8 {
+                d.lit.feel(&mut cell.borrow_mut(), pos + Vec3::Y * (d.now.tall * 0.62).clamp(0.4, 1.3), std::mem::take(&mut d.stale), &self.air);
                 // whoever sits for the small window is seen, even at the bottom of a mine
-                let l = d.lit;
-                rig.light(if *id == self.sitter { Vector4::new(l.x.max(0.62), l.y.max(0.60), l.z.max(0.58), l.w) } else { l });
+                let mut l = d.lit;
+                if *id == self.sitter {
+                    for (v, least) in l.cell.iter_mut().zip([0.80, 0.78, 0.76, 0.0]) {
+                        *v = v.max(least);
+                    }
+                }
+                rig.lit(&l);
             }
             let layer = if *id == self.sitter { 1 | 8 } else { 1 };
             rig.layers(layer);
@@ -592,7 +609,7 @@ impl Cast {
                 let at = a.frames.0[B::Neck.i()] * Affine3A::from_translation(Vec3::Y * NECK * a.shape.neck_r);
                 c.set_transform(conv::xf(&at, 1.0 / 32.0));
                 c.set_layer_mask(layer);
-                c.set_instance_shader_parameter("cell_light", &d.lit.to_variant());
+                conv::lit(c, &d.lit);
             }
             // what is in the hands
             let grips = rig.anim.as_ref().map(|a| [a.grip(false), a.grip(true)]);
@@ -600,7 +617,7 @@ impl Cast {
             for s in 0..2 {
                 let want = if dist < 45.0 { p.hold[s] } else { 0 };
                 if let Some(g) = &grips {
-                    d.hands[s].show(&mut d.rig, want, &g[s], s == 1, terrain, d.lit, Vector2::new(1.0, 0.0), layer);
+                    d.hands[s].show(&mut d.rig, want, &g[s], s == 1, terrain, &d.lit, Vector2::new(1.0, 0.0), layer);
                 }
             }
         }

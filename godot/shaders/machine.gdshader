@@ -1,42 +1,46 @@
 // The Husbandry: pixel plates that shine where they are metal and burn where they see.
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_schlick_ggx;
+#include "res://shaders/light.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0);
+instance uniform vec4 weathered = vec4(0.0);
 instance uniform float life = 1.0;   // eyes and lamps go out with it
 instance uniform float beat = 0.0;
-global uniform vec3 sky_ambient;
-global uniform vec4 weather;
 
 varying vec3 world_n;
+varying float cloud;
 
 void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	cloud = under_clouds((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, air.x);
 }
 
 void fragment() {
 	vec4 t = texture(atlas, UV);
 	vec3 n = normalize(world_n) * (FRONT_FACING ? 1.0 : -1.0);
-	vec3 a = n * n;
-	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.05 : 0.55);
-	bool hot = t.a < 0.6;
-	float metal = hot ? 0.0 : smoothstep(0.995, 0.90, t.a);
+	float mark = textureLod(atlas, UV, 0.0).a;
+	bool hot = mark < 0.6;
+	float metal = hot ? 0.0 : smoothstep(0.995, 0.90, mark);
 	vec3 c = t.rgb;
-	c *= 1.0 - 0.25 * weather.x * max(n.y, 0.0);
+	if (!hot) lie_on(c, n, floor(UV * vec2(textureSize(atlas, 0))), weathered.xyz);
 	ALBEDO = c;
 	ROUGHNESS = mix(1.0, 0.34, metal);
 	SPECULAR = 0.6 * metal;
-	vec3 amb = sky_ambient * cell_light.a + cell_light.rgb * 1.2 + vec3(0.012, 0.010, 0.014);
-	EMISSION = c * amb * face;
+	vec3 r = reflect(-normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), n);
+	vec3 up = mix(sky_horizon, sky_zenith, smoothstep(0.0, 0.65, r.y)) * smoothstep(-0.15, 0.10, r.y) * cell_light.a * cell_light.a;
+	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) + c * up * metal * 0.35;
 	if (hot) EMISSION = c * (0.10 + life * (2.3 + 1.2 * beat));
 }
 
 void light() {
-	float d = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * ATTENUATION;
+	float s = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? cloud : 1.0);
+	float d = clamp((dot(NORMAL, LIGHT) + 0.08) / 1.08, 0.0, 1.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * d * s;
 	if (ROUGHNESS < 0.95) {
 		vec3 h = normalize(LIGHT + VIEW);
-		SPECULAR_LIGHT += LIGHT_COLOR * pow(max(dot(NORMAL, h), 0.0), 60.0) * (1.0 - ROUGHNESS) * ATTENUATION * 0.9;
+		SPECULAR_LIGHT += LIGHT_COLOR * pow(max(dot(NORMAL, h), 0.0), 60.0) * (1.0 - ROUGHNESS) * s * 0.9;
 	}
 }

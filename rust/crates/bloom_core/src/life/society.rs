@@ -150,6 +150,8 @@ pub struct Society {
     pub notable: Vec<News>,
     pub rain: f32,
     pub cold: f32,
+    /// sand or ash in the air, 0..1: nobody stays out in that either
+    pub choke: f32,
     /// animals lost from each farm, until they are bred back
     pub culled: FxHashMap<(u16, u16), u8>,
     /// blocks laid since the stage last looked: where, and what
@@ -380,6 +382,7 @@ impl Society {
             notable: vec![],
             rain: 0.0,
             cold: 0.3,
+            choke: 0.0,
             culled: Default::default(),
             premises: vec![],
             next_room: 0,
@@ -705,7 +708,7 @@ impl Society {
         Moment {
             hour: self.clock.hour(),
             weekday: self.clock.weekday(),
-            rain: self.rain,
+            rain: self.rain.max(self.choke * 0.9),
             cold: self.cold,
             dark: self.clock.is_night(),
             sweetheart: dear,

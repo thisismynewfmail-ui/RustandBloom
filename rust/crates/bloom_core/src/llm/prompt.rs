@@ -145,7 +145,7 @@ pub fn scene(st: &Stage, id: Id) -> String {
     let c = &s.clock;
     let q = s.p(id);
     let at: Vec3 = st.get(id).map_or(s.whereabouts(id).into(), |a| a.pos);
-    let mut o = format!("It is {} on {}, {}{}.", c.clock(), c.date(), c.season_name(), if s.rain > 0.5 { ", and raining hard" } else if s.rain > 0.05 { ", with a little rain" } else if s.cold > 0.75 { ", bitterly cold" } else { "" });
+    let mut o = format!("It is {} on {}, {}{}.", c.clock(), c.date(), c.season_name(), if s.choke > 0.35 { ", and the air is thick with dust" } else if s.rain > 0.5 { ", and raining hard" } else if s.rain > 0.05 { ", with a little rain" } else if s.cold > 0.75 { ", bitterly cold" } else { "" });
     let lot = s.land.lot_at(at.x as i32, at.z as i32);
     let town = s.land.town_at(at.x as i32, at.z as i32).map(|t| s.land.history.places[t.place as usize].name.clone());
     o += &match (lot.and_then(|l| s.lots.get(&l)).map(|f| f.name.clone()).filter(|n| !n.is_empty()), town) {
