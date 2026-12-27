@@ -138,15 +138,48 @@ pub fn as_in_the_picture(l: Look) -> Look {
 
 // ------------------------------------------------------------- drawings
 
-const JAW: &[&str] = &["1.1.", "11111111", "........", ".111.111", "..1...1."];
-const FANGS: &[&str] = &["111.", ".1.."];
-const TALLY: &[&str] = &["1.1.1.2", "1.1.2.1", "1.2.1.1", "2.1.1.1"];
-const STITCH: &[&str] = &["1..", "111", "1.."];
-const SPARK: &[&str] = &["..11", ".11.", "1111", "..11", ".11."];
+const JAW: &[&str] = &["111.", ".1..", "....", "1...", "11.1"];
 const STRUCK: &[&str] = &["1.11.1.11.", "2222222222", "11.1.11.1."];
 const WASHER: &[&str] = &["111", "1.1", "111"];
-const HEADS: &[&str] = &["3..", "-.."];
 const SCALLOP: &[&str] = &["11111", ".121.", "..1.."];
+
+/// (Most of what they have is a pipe two squares high, or three: these find something to do on that as well.)
+fn flank(q: &Spot) -> bool {
+    use crate::paint::Facing::*;
+    q.h > 1 && q.w > 3 && matches!(q.way, Side | Upper | Lower)
+}
+/// Teeth, hanging from the upper edge of everything that has one.
+fn fangs(_: &Skin, q: &Spot) -> Ink {
+    let x = q.s.rem_euclid(4);
+    skin::one(flank(q) && !matches!(q.way, crate::paint::Facing::Lower) && (q.v == 0 && x < 3 || q.v == 1 && x == 1))
+}
+/// Four strokes and one across them, as many times as there is room.
+fn tally(_: &Skin, q: &Spot) -> Ink {
+    let (rows, from) = (q.h.min(4), (q.h - q.h.min(4)) / 2);
+    let (n, y) = ((q.w + 1) / 11, q.v - from);
+    let u = q.u - (q.w - n * 11 + 2) / 2;
+    if !flank(q) || q.h < 3 || n < 1 || u < 0 || u >= n * 11 || !(0..rows).contains(&y) {
+        return skin::LEAVE;
+    }
+    let x = u % 11;
+    if (0..2).contains(&(x - (rows - 1 - y) * 6 / (rows - 1).max(1))) { skin::TWO } else { skin::one(x < 7 && x % 2 == 0) }
+}
+/// Sewn up along the middle, with whatever was in the needle.
+fn stitches(_: &Skin, q: &Spot) -> Ink {
+    let mid = (q.h - 1) / 2;
+    skin::one(flank(q) && if q.h < 4 { q.v == mid && q.s.rem_euclid(3) != 2 } else { q.v == mid || (q.v - mid).abs() == 1 && q.s.rem_euclid(4) == 0 })
+}
+/// One line, up and down, from the one end to the other: mind the current.
+fn zigzag(_: &Skin, q: &Spot) -> Ink {
+    let n = (q.h - 1).min(3);
+    let x = q.s.rem_euclid((n * 2).max(1));
+    skin::one(flank(q) && q.v - (q.h - 1 - n) / 2 == if x < n { x } else { n * 2 - x })
+}
+/// A bolt head in every fourth square, and the dark of it underneath.
+fn heads(_: &Skin, q: &Spot) -> Ink {
+    let mid = (q.h - 1) / 2;
+    if !flank(q) || q.s.rem_euclid(4) != 0 { skin::LEAVE } else if q.v == mid { Ink(1, 1) } else if q.v == mid + 1 { Ink(0, -2) } else { skin::LEAVE }
+}
 
 /// Three tins of paint that were not finished, one after the other, with a seam as straight as the masking tape.
 fn thirds(k: &Skin, q: &Spot) -> Ink {
@@ -208,26 +241,27 @@ fn wound(k: &Skin, q: &Spot) -> Ink {
 
 const SKULL: &[&str] = &[".WXW.", "W#X#W", "WXXXW", ".W#W.", ".V.V."];
 const CROWN: &[&str] = &["w.w.w", "wwwww", "vvvvv"];
-const ARROW: &[&str] = &["...w..", "wwwww.", "wwwwww", "wwwww.", "...w.."];
-const FIVE: &[&str] = &["W.W.W.w", "W.W.w.W", "W.w.W.W", "w.W.W.W"];
+const ARROW: &[&str] = &["....w..", "....ww.", "wwwwwww", "....vv.", "....v.."];
+const FIVE: &[&str] = &["W.W.W.ww", "W.W.wwW.", "W.wwW.W.", "wwW.W.W."];
+const MARROW: &[&str] = &["W.....W", "XWWWWWX", "W.....W"];
+const DICE: &[&str] = &["XXXXX", "X#X#X", "XXXXX", "W#W#W", "WWWWW"];
 const BITE: &[&str] = &["W.W.W.W", "WWWWWWW", "#######", "XXXXXXX", "X.X.X.X"];
 const RAT: &[&str] = &["...ggg.g.", "..ggggggg", "g.gggggWg", ".gg.g..g."];
 const KISS: &[&str] = &[".ww.ww.", "wwwwwww", "u#####u", ".vvvvv.", "..vvv.."];
 const EYE: &[&str] = &["XXXX", "X##X", "XX#X", ".XX."];
 const NOPE: &[&str] = &["w...w", ".w.w.", "..w..", ".w.w.", "w...w"];
-const PLATE: &[&str] = &["XXXXXXXXX", "X#X#XX##X", "X##XX#X#X", "XXXXXXXXX"];
 const HEART: &[&str] = &["ww.ww", "wxwww", ".www.", "..v.."];
 
 pub const COAT: Coat = Coat {
     book: &[
-        Page { name: "teeth", weight: 1.4, least: 0, skin: |_, _| Skin::new(skin::frieze, HEAP_CANINES, HEAP_CANINES).rows(FANGS).over(METAL | DARK) },
-        Page { name: "both jaws", weight: 0.9, least: 2, skin: |_, _| Skin::new(skin::frieze, HEAP_CANINES, HEAP_CANINES).rows(JAW).over(METAL | DARK) },
-        Page { name: "keeping count", weight: 1.2, least: 0, skin: |l, _| Skin::new(skin::frieze, l.blade, l.accent).rows(TALLY).gap(2.0).over(METAL | DARK | WOOD) },
-        Page { name: "stitched up", weight: 1.1, least: 1, skin: |l, _| Skin::new(skin::frieze, l.trim, l.trim).rows(STITCH).over(METAL | DARK | WOOD) },
-        Page { name: "sparks", weight: 0.8, least: 2, skin: |l, _| Skin::new(skin::frieze, l.accent, l.accent).rows(SPARK).gap(3.0).over(METAL | WOOD) },
-        Page { name: "struck out", weight: 0.8, least: 1, skin: |l, _| Skin::new(skin::frieze, l.blade, l.accent).rows(STRUCK).gap(2.0).over(METAL | DARK) },
-        Page { name: "washers", weight: 1.0, least: 1, skin: |l, _| Skin::new(skin::frieze, l.trim, l.trim).rows(WASHER).gap(2.0).over(METAL | DARK) },
-        Page { name: "bolt heads", weight: 1.3, least: 0, skin: |l, _| Skin::new(skin::frieze, l.trim, l.trim).rows(HEADS).over(METAL | DARK) },
+        Page { name: "teeth", weight: 1.4, least: 0, skin: |_, _| Skin::new(fangs, HEAP_CANINES, HEAP_CANINES).over(METAL | DARK) },
+        Page { name: "both jaws", weight: 0.6, least: 2, skin: |_, _| Skin::new(skin::frieze, HEAP_CANINES, HEAP_CANINES).rows(JAW).over(METAL | DARK | WOOD) },
+        Page { name: "keeping count", weight: 1.2, least: 0, skin: |l, _| Skin::new(tally, HEAP_CANINES, l.accent).over(METAL | DARK | WOOD) },
+        Page { name: "stitched up", weight: 1.1, least: 1, skin: |l, _| Skin::new(stitches, l.trim, l.trim).over(METAL | DARK | WOOD) },
+        Page { name: "mind the current", weight: 1.0, least: 1, skin: |l, _| Skin::new(zigzag, l.accent, l.accent).over(METAL | WOOD) },
+        Page { name: "struck out", weight: 0.6, least: 1, skin: |l, _| Skin::new(skin::frieze, HEAP_CANINES, l.accent).rows(STRUCK).gap(2.0).over(METAL | DARK | WOOD) },
+        Page { name: "washers", weight: 0.6, least: 1, skin: |l, _| Skin::new(skin::frieze, l.trim, l.trim).rows(WASHER).gap(2.0).over(METAL | DARK | WOOD) },
+        Page { name: "bolt heads", weight: 1.3, least: 0, skin: |l, _| Skin::new(heads, l.trim, l.trim).over(METAL | DARK) },
         Page { name: "barber's pole", weight: 0.9, least: 0, skin: |l, _| Skin::new(skin::stripes, l.accent, l.accent).size(2.0).gap(3.0).lean(1.0).over(METAL | DARK).only(skin::slot(Slot::Barrel)) },
         Page { name: "ran out of paint", weight: 1.1, least: 0, skin: |l, d| Skin::new(skin::halves, l.accent, l.dark).at(d.range(0.55, 0.75)).lean(d.range(-1.0, 1.0)).over(METAL | TRIM) },
         Page { name: "it dripped", weight: 0.9, least: 0, skin: |l, d| Skin::new(skin::drips, l.accent, l.accent).size(d.range(2.0, 4.0)).over(METAL | WOOD) },
@@ -237,7 +271,7 @@ pub const COAT: Coat = Coat {
     ],
     marks: &[
         Stamp::drawn(SKULL).weight(1.3), Stamp::drawn(CROWN).weight(1.4), Stamp::drawn(ARROW).weight(0.8), Stamp::drawn(FIVE).weight(1.4), Stamp::drawn(BITE), Stamp::drawn(RAT).weight(0.7), Stamp::drawn(KISS).weight(0.8),
-        Stamp::drawn(NOPE).weight(1.2), Stamp::drawn(PLATE).weight(0.9), Stamp::drawn(HEART).weight(0.8), Stamp::words("NO", 'w').weight(1.2), Stamp::words("OW", 'W').weight(0.8), Stamp::words("MINE", 'w').weight(0.9),
+        Stamp::drawn(NOPE).weight(1.2), Stamp::drawn(MARROW).weight(1.2), Stamp::drawn(DICE).weight(0.9), Stamp::drawn(HEART).weight(0.8), Stamp::words("NO", 'w').weight(1.2), Stamp::words("OW", 'W').weight(0.8), Stamp::words("MINE", 'w').weight(0.9),
         Stamp::words("OUT", 'W').weight(0.7), Stamp::number(2, 'W').weight(0.8),
     ],
     laid: [10, 24, 46, 70, 90, 0],
@@ -280,7 +314,7 @@ pub fn bath_enamel(d: &mut Dice) -> Look {
     Look { metal: suite, dark: HEAP_WIPED_BLACK, trim: HEAP_BUMPER.toned(0.9, 0.8), wood: CHAIR_LEG.toned(d.range(1.1, 1.4), 1.1), wrap: RUBBER, blade: EDGE, accent: HEAP_CHERRY_VINYL, glow: LAMP, skin: [knocks, Skin::none()], ..BARE }
 }
 pub fn chrome_and_teeth(d: &mut Dice) -> Look {
-    let bite = Skin::new(skin::frieze, HEAP_CANINES, HEAP_CANINES).rows(*d.pick(&[FANGS, JAW])).over(DARK | WOOD);
+    let bite = Skin::new(fangs, HEAP_CANINES, HEAP_CANINES).over(DARK | WOOD);
     Look { metal: HEAP_BUMPER, dark: HEAP_CHARCOAL.toned(0.95, 1.0), trim: HEAP_CHERRY_VINYL.toned(d.range(0.9, 1.1), 1.0), wood: HEAP_GLOSS_BLACK, wrap: LEATHER.toned(0.62, 0.8), blade: SILVER, accent: HEAP_CANINES, glow: RED_EYE, skin: [bite, Skin::none()], ..BARE }
 }
 /// Lined out in gold, as the machine was that made the curtains.

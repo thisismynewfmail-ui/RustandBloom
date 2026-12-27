@@ -1869,13 +1869,14 @@ pub fn road_sign(b: &mut Bench, s: &mut Seat, k: &Spec) {
         &["..@@@@@@@@@.", ".@@@@@@@@@@@", "@@@@@@@@@@@@", "@@@@@@@@@@@@", "@@@@@@@@@@@@", "@@@@@@@@@@@@", ".@@@@@@@@@@."],
     ];
     let which = (k.whim[0] * 2.99) as usize;
+    let sheet = Mat { glow: 0.0, ..l.accent };
     let z = s.nose + 0.6;
-    forge(b, [0.0, 2.4, z], 0.6, [TAG, TAG, LACQUER.weave(Weave::Plain)][which], rows[which]);
+    forge(b, [0.0, 2.4, z], 0.6, sheet, rows[which]);
     if which == 2 {
-        b.both(|b| { b.plate(0.36, 0.4, z - 1.0, &["4454545445", "3443434434"], PORCELAIN); });
+        b.both(|b| { b.plate(0.36, 0.4, z - 1.0, &["4444444444", "3333333333"], if l.accent.light() > 0.72 { l.dark } else { PORCELAIN }); });
     }
     // ground bare along the bottom, and filed
-    b.plate(0.0, -4.0, z, &["434344344343", "545455454554"], l.blade);
+    b.plate(0.0, -4.0, z, &["333344443333", "444555555444"], l.blade);
     // the bracket it hung by is what holds it now
     b.cube([0.0, 1.2, s.nose - 1.2], [1.6, 1.4, 4.4], l.dark);
     b.both(|b| for q in [0.2, -2.6] { b.cube([0.95, 1.2, s.nose + q], [0.5, 0.8, 0.8], l.trim); });
@@ -3066,12 +3067,12 @@ pub fn engine_piston(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose + 1.0;
     b.oct([0.0, 0.0], 2.0, z + 1.6, z + 0.2, l.dark);
-    b.taper([z + 0.4, 0.0, 1.6, 2.6], [z - 4.4, 0.0, 1.6, 3.6], STEEL);
+    b.taper([z + 0.4, 0.0, 1.6, 2.6], [z - 4.4, 0.0, 1.6, 3.6], l.blade);
     let r = 3.6 + k.whim[2] * 0.5;
-    b.oct([0.0, 0.0], r, z - 4.2, z - 6.6, STEEL);
-    b.oct([0.0, 0.0], r - 0.35, z - 6.5, z - 10.2, STEEL.toned(0.8, 1.0));
+    b.oct([0.0, 0.0], r, z - 4.2, z - 6.6, l.metal);
+    b.oct([0.0, 0.0], r - 0.35, z - 6.5, z - 10.2, l.dark);
     for q in [6.6, 7.9, 9.2] {
-        b.oct([0.0, 0.0], r + 0.05, z - q, z - q - 0.8, STEEL);
+        b.oct([0.0, 0.0], r + 0.05, z - q, z - q - 0.8, l.trim);
     }
     b.turned([0.0, 0.0, z - 5.4], [0.0, 90.0, 0.0], |b| { b.oct([0.0, 0.0], 1.0, z - 5.4 + r + 0.3, z - 5.4 - r - 0.3, l.dark); });
     mace_done(b, s, z - 4.0, z - 10.2, r);
@@ -3158,7 +3159,7 @@ pub fn valve_wheel(b: &mut Bench, s: &mut Seat, k: &Spec) {
         if d > 1.02 { '.' } else if d > 0.72 { '@' } else if d < 0.26 { '*' } else if spoke { '%' } else { '.' }
     });
     let rows: Vec<&str> = disc.iter().map(|r| r.as_str()).collect();
-    let paint = if k.whim[3] < 0.6 { LACQUER.weave(Weave::Plain).toned(0.75, 0.85) } else { l.metal };
+    let paint = if k.whim[3] < 0.6 { Mat { glow: 0.0, ..l.accent } } else { l.metal };
     let (z, m) = (s.nose + 1.6, n as f32 * 0.5);
     b.oct([0.0, 0.0], 2.0, z + 1.6, z - 0.4, l.dark);
     b.bar([0.0, 0.0], 2.2, z, z - 2.0, l.metal);
@@ -3749,7 +3750,7 @@ pub fn shear_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.nose;
     b.bar([0.0, 0.0], s.bore + 0.9, z + 5.4, z + 3.6, l.wrap);
-    b.bar([0.0, 0.0], s.bore + 1.0, z + 2.8, z + 0.6, TAPE);
+    b.bar([0.0, 0.0], s.bore + 1.0, z + 2.8, z + 0.6, l.dark);
     let n = 17 + (k.whim[2] * 3.0) as i32;
     let end = blade(b, z + 5.0, n, 0.8, l.blade, Ground::One, |u| {
         let left = n - u;
@@ -4310,11 +4311,11 @@ pub fn sign_post(b: &mut Bench, s: &mut Seat, k: &Spec) {
         &["...@@@@@...", ".@@@@@@@@@.", ".@@@@@@@@@.", "@@@@@@@@@@@", "@@@@@@@@@@@", "@@@@@@@@@@@", "@@@@@@@@@@@", "@@@@@@@@@@@", ".@@@@@@@@@.", ".@@@@@@@@@.", "...@@@@@..."],
         &["@@@@@@@@@@@", "@@@@@@@@@@@", "@@h@h@h@h@@", "@@h@h@h@h@@", "@@@@@@@@@@@", "@@hhhhhhh@@", "@@@@@@@@@@@"],
     ];
-    let m = [TAG, LACQUER.weave(Weave::Plain), WHITE.toned(0.9, 1.0)][which];
+    let m = [Mat { glow: 0.0, ..l.accent }, Mat { glow: 0.0, ..l.accent }, l.blade.toned(1.15, 0.8)][which];
     forge(b, [1.2, rows[which].len() as f32 * 0.5, z + 0.8], 0.5, m, rows[which]);
     if which == 1 {
-        b.plate(1.5, 1.0, z - 1.0, &["4545454"], PORCELAIN);
-        b.plate(1.5, 0.0, z - 1.0, &["3434343"], PORCELAIN);
+        // (white; and black on what is white itself)
+        b.plate(1.5, 1.0, z - 1.0, &["4444444", "3333333"], if l.accent.light() > 0.72 { l.dark } else { PORCELAIN });
     }
     for q in [-2.4, -7.0] {
         b.cube([1.6, 0.0, z + q], [0.5, 0.9, 0.9], l.trim);
@@ -4612,7 +4613,7 @@ pub fn bicycle_chain(b: &mut Bench, s: &mut Seat, k: &Spec) {
             let n = (p[0].distance(p[1]) / 1.25).round().max(1.0) as i32;
             for j in 0..n {
                 let (from, to, wide) = (j as f32 / n as f32, (j + 1) as f32 / n as f32, i % 2 == 0);
-                b.rod(p[0].lerp(p[1], from).to_array(), p[0].lerp(p[1], to + 0.02).to_array(), if wide { 1.5 } else { 0.9 }, false, if wide { STEEL } else { l.dark });
+                b.rod(p[0].lerp(p[1], from).to_array(), p[0].lerp(p[1], to + 0.02).to_array(), if wide { 1.5 } else { 0.9 }, false, if wide { l.metal } else { l.dark });
                 i += 1;
             }
         }
@@ -4983,7 +4984,7 @@ pub fn truss_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn bell_push_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = prodded(b, s, k);
-    b.bar([0.0, 0.0], 2.5, tail, -9.0, DRIFT);
+    b.bar([0.0, 0.0], 2.5, tail, -9.0, l.wood);
     b.bar([0.0, 0.0], 2.7, -8.8, nose - 0.4, l.metal);
     b.oct([0.0, 0.0], 2.2, -8.4, -10.4, l.dark);
     b.bar([0.0, 0.0], 3.1, -1.4, -4.6, TAPE);
@@ -4991,8 +4992,8 @@ pub fn bell_push_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 3.2, 10.8, 9.4, TAPE);
     b.bar([0.0, 0.0], 3.1, nose + 3.0, nose + 1.6, TAPE);
     // the bell-push, taped on where the finger is
-    b.cube([0.0, -2.4, 11.8], [2.2, 1.0, 2.4], PORCELAIN);
-    b.on(Bone::Trigger, |b| { b.cube([0.0, -3.0, 11.8], [1.1, 0.8, 1.1], LACQUER); });
+    b.cube([0.0, -2.4, 11.8], [2.2, 1.0, 2.4], l.blade);
+    b.on(Bone::Trigger, |b| { b.cube([0.0, -3.0, 11.8], [1.1, 0.8, 1.1], Mat { glow: 0.0, ..l.accent }); });
     b.slides(Bone::Trigger, [0.0, 0.4, 0.0]);
     b.cube([0.0, -0.6, 11.8], [2.9, 3.6, 0.7], TAPE);
     file(b);
@@ -5007,19 +5008,16 @@ pub fn exhaust_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 3.2, 10.7, 9.4, TAPE);
     b.bar([0.0, 0.0], 3.2, -1.2, -7.6, l.wrap);
     b.oct([0.0, 0.0], 1.9, -0.2, -1.2, l.dark);
-    // the silencer, with its seams and a hole that rust has made
+    // the silencer, with its seams
     let (a, e) = (-9.0 - k.whim[0], nose + 1.6);
-    b.oct([0.0, 0.0], 2.5, a, e, pipe.toned(0.85, 0.9)).draw(F::Upper, |t, d| {
-        let c = RUST.at(3);
-        for _ in 0..3 { let (u, v) = (d.int(1, (t.w - 2).max(1)), d.int(0, t.h - 1)); t.put(u, v, c); }
-    });
+    b.oct([0.0, 0.0], 2.5, a, e, l.trim);
     for z in [a + 0.2, e + 0.9] {
         b.oct([0.0, 0.0], 2.75, z, z - 1.0, l.dark);
     }
     // a clip, and what is left of a rubber mounting
     b.cube([0.0, 3.0, (a + e) * 0.5], [1.4, 1.4, 1.8], l.dark);
-    b.cube([0.0, -2.0, 11.8], [2.2, 1.2, 2.6], PLASTIC);
-    b.on(Bone::Trigger, |b| { b.cube([0.0, -2.7, 11.8], [1.1, 0.8, 1.2], TAG); });
+    b.cube([0.0, -2.0, 11.8], [2.2, 1.2, 2.6], l.dark);
+    b.on(Bone::Trigger, |b| { b.cube([0.0, -2.7, 11.8], [1.1, 0.8, 1.2], Mat { glow: 0.0, ..l.accent }); });
     b.slides(Bone::Trigger, [0.0, 0.4, 0.0]);
     file(b);
 }
@@ -5210,10 +5208,11 @@ pub fn violet_drum(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn car_battery(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let [z, y] = s.well;
+    let red = Mat { glow: 0.0, ..l.accent };
     b.on(Bone::Mag, |b| {
-        b.cube([0.0, y - 5.0, z + 0.2], [4.8, 5.6, 8.4], PLASTIC);
-        b.cube([0.0, y - 2.4, z + 0.2], [5.0, 0.9, 8.7], [LACQUER.weave(Weave::Plain).toned(0.8, 0.9), SLATE][(k.whim[0] * 1.99) as usize]);
-        b.both(|b| { b.plate(2.46, y - 4.0, z + 3.0, &["455554", "4h55h4"], TAG); });
+        b.cube([0.0, y - 5.0, z + 0.2], [4.8, 5.6, 8.4], l.dark);
+        b.cube([0.0, y - 2.4, z + 0.2], [5.0, 0.9, 8.7], if k.whim[0] < 0.6 { red } else { l.trim });
+        b.both(|b| { b.plate(2.46, y - 4.0, z + 3.0, &["444444", "4h44h4"], l.trim); });
         b.cube([1.4, y - 1.6, z + 2.8], [1.2, 1.2, 1.2], l.trim);
         b.cube([1.4, y - 1.6, z - 2.4], [1.2, 1.2, 1.2], l.trim);
         b.at.mag = Some([0.0, y - 6.6, z].into());
@@ -5224,7 +5223,7 @@ pub fn car_battery(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([0.0, y - 2.9, z + q], [5.3, 10.6, 1.3], TAPE);
     }
     // the leads come up over the top and go forward
-    for (x, m) in [(1.8, LACQUER.weave(Weave::Plain)), (2.6, TAPE)] {
+    for (x, m) in [(1.8, red), (2.6, TAPE)] {
         b.rod([x, y - 1.0, z - 2.4], [x, y + 1.6, z - 4.0], 0.8, false, m);
         b.rod([x, y + 1.6, z - 3.8], [1.0, y + 2.0, z - 8.6], 0.8, false, m);
     }
@@ -5395,10 +5394,10 @@ pub fn plug_head(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.turned([0.0, 0.0, z - 3.6], [0.0, 0.0, i as f32 * 120.0 + k.whim[1] * 60.0], |b| b.turned([0.0, 2.4, z - 3.6], [-62.0, 0.0, 0.0], |b| {
             // each points outward, and a little back
             let (y, q) = (2.4, z - 3.6);
-            b.oct([0.0, y], 1.3, q + 0.4, q - 1.0, STEEL);
+            b.oct([0.0, y], 1.3, q + 0.4, q - 1.0, l.blade);
             b.oct([0.0, y], 0.9, q - 0.9, q - 3.6, PORCELAIN);
-            b.cube([0.0, y, q - 4.1], [0.8, 0.8, 1.2], STEEL);
-            b.rod([0.0, y, q - 4.2], [0.0, y - 2.2, q - 6.0], 0.6, false, if i == 0 { LACQUER.weave(Weave::Plain) } else { TAPE });
+            b.cube([0.0, y, q - 4.1], [0.8, 0.8, 1.2], l.blade);
+            b.rod([0.0, y, q - 4.2], [0.0, y - 2.2, q - 6.0], 0.6, false, if i == 0 { Mat { glow: 0.0, ..l.accent } } else { TAPE });
         }));
     }
     s.nose = z - 6.3;
@@ -5860,15 +5859,15 @@ pub fn jump_leads(b: &mut Bench, s: &mut Seat, _: &Spec) {
         b.cube([0.0, y + 0.9, z - 4.0], [1.6, 0.8, 3.2], skin);
         b.cube([0.0, y + 1.7, z - 5.4], [1.2, 1.2, 1.0], l.metal);
         b.both(|b| {
-            b.plate(0.5, y + 3.0, z - 5.4, &["3443..", "..3434"], COPPER);
-            b.plate(0.5, y + 0.95, z - 5.4, &["..4343", "3432.."], COPPER);
+            b.plate(0.5, y + 3.0, z - 5.4, &["4433..", "..4.4."], l.trim);
+            b.plate(0.5, y + 0.95, z - 5.4, &["..4.4.", "4433.."], l.trim);
         });
-        b.cube([0.0, y + 2.7, z - 7.0], [0.9, 0.5, 3.4], COPPER);
-        b.cube([0.0, y - 0.7, z - 7.0], [0.9, 0.5, 3.4], COPPER);
+        b.cube([0.0, y + 2.7, z - 7.0], [0.9, 0.5, 3.4], l.trim);
+        b.cube([0.0, y - 0.7, z - 7.0], [0.9, 0.5, 3.4], l.trim);
     };
-    b.on(Bone::Prong, |b| clip(b, LACQUER.weave(Weave::Plain)));
+    b.on(Bone::Prong, |b| clip(b, Mat { glow: 0.0, ..l.accent }));
     b.swings(Bone::Prong, [0.0, y, z - 0.6], [1.0, 0.0, 0.0], 9.0);
-    b.turned([0.0, 0.0, z], [0.0, 0.0, 180.0], |b| clip(b, TAPE.weave(Weave::Plain)));
+    b.turned([0.0, 0.0, z], [0.0, 0.0, 180.0], |b| clip(b, l.dark));
     sparks(b, s, &[(y + 0.8, 11.0)]);
     file(b);
 }
@@ -5879,11 +5878,11 @@ pub fn roof_aerial(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 0.2;
     b.bar([0.0, 0.0], 2.6, z, z - 1.4, PORCELAIN);
     b.on(Bone::Prong, |b| {
-        b.cube([0.0, 0.0, z - 5.6], [0.8, 0.8, 9.0], SILVER);
+        b.cube([0.0, 0.0, z - 5.6], [0.8, 0.8, 9.0], l.blade);
         let n = 4;
         for i in 0..n {
             let (q, h) = (z - 2.6 - i as f32 * 2.3, 9.0 - i as f32 * (1.4 + 0.4 * k.whim[1]));
-            b.cube([0.0, 0.0, q], [0.45, h, 0.5], SILVER.toned(1.05, 1.0));
+            b.cube([0.0, 0.0, q], [0.45, h, 0.5], l.blade);
             b.cube([0.0, 0.0, q], [1.2, 1.2, 0.8], if i == 0 { l.dark } else { l.trim });
         }
     });
@@ -5917,7 +5916,7 @@ pub fn rubber_flange(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn funnel_guard(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let z = s.crown[1] + 0.9;
-    let tin = if k.whim[2] < 0.5 { l.trim } else { SILVER.toned(0.7, 0.8) };
+    let tin = if k.whim[2] < 0.5 { l.trim } else { l.blade };
     for (i, r) in [4.1, 3.4, 2.8].iter().enumerate() {
         b.oct([0.0, 0.0], *r, z + 0.05 - i as f32 * 0.8, z - 0.85 - i as f32 * 0.8, tin);
     }
