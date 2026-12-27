@@ -961,8 +961,10 @@ pub mod tests {
                         for ch in from.choices(&s) {
                             assert!(!ch.text.contains(['{', '}']) && ch.text.ends_with(['.', '?', '!', ')']), "{}", ch.text);
                             asked.insert(ch.ask);
-                            let (mut w, mut p) = (s.clone(), from.clone());
-                            p.say(&mut w, &Choice { check: ch.check.map(|(k, _)| (k, if won { 1.0 } else { 0.0 })), ..ch.clone() }, &mut r);
+                            // (as it was before anything was said is how those two are again afterwards)
+                            let (was, me_was, mut p) = (s.p(id).clone(), s.p(PLAYER).clone(), from.clone());
+                            p.say(&mut s, &Choice { check: ch.check.map(|(k, _)| (k, if won { 1.0 } else { 0.0 })), ..ch.clone() }, &mut r);
+                            (*s.p_mut(id), *s.p_mut(PLAYER)) = (was, me_was);
                             let (me, l) = p.said.last().expect("something is said");
                             assert!(!me && !l.contains(['{', '}', '^', '~', '#']) && !l.is_empty() && !l.contains("  "), "{:?}: {l}", ch.ask);
                             let low = l.to_lowercase();

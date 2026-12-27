@@ -23,7 +23,7 @@ use super::trade::civic;
 use crate::anim::clip::Act;
 use crate::anim::Stance;
 use crate::body::shape::PX;
-use crate::body::wardrobe;
+use crate::body::wardrobe::{self, Garment};
 use crate::civ::arch::{self, Cat, *};
 use crate::civ::history::Kind as Size;
 use crate::civ::land::Land;

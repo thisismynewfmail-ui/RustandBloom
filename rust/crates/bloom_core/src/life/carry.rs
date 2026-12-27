@@ -348,7 +348,7 @@ mod tests {
     fn an_arm_is_hung_up_where_one_is_at_home() {
         let (mut st, id) = stage(Class::Basic);
         let all = count(&st, id);
-        let q = st.soc.land.towns.iter().enumerate().find_map(|(t, q)| q.lots.first().map(|l| (t as u16, l.x + l.w / 2, l.z + l.d / 2))).expect("a house");
+        let q = st.soc.land.towns.iter().enumerate().find_map(|(t, q)| q.lots.first().map(|l| (t as u16, l.stand.x + l.stand.span().0 / 2, l.stand.z + l.stand.span().1 / 2))).expect("a house");
         let at = st.soc.land.lot_at(q.1, q.2).expect("somebody's");
         let rack = Prop { id: 78, kind: p::ARM_RACK, pos: [q.1 as f32 + 0.5, 64.0, q.2 as f32 + 0.5], yaw: 0.0, culture: 2, tier: 2, seed: 1, fill: 1.0, owner: 0 };
         let aim = Aim::Prop { prop: Box::new(rack.clone()), at: Vec3::from(rack.pos) + Vec3::Y, dist: 1.4 };

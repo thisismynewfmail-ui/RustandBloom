@@ -710,7 +710,7 @@ impl Society {
                 d.charge = d.charge.max(0.6);
             }
         }
-        self.p_mut(id).body.wires = Some(w).filter(|w| !w.quiet()).map(Box::new);
+        self.p_mut(id).body.wires = Some(w).filter(|w| !w.quiet());
         did
     }
     /// Is there anything about it that somebody with an oil can could see to?
@@ -783,7 +783,7 @@ fn falls(c: Class) -> bool {
 
 impl Stage {
     /// What it looks and sounds like when a blow arrives in something that is not flesh; and what comes out of the hole.
-    pub(super) fn rings(&mut self, who: Id, part: Part, how: How, b: &Blow, dir: Vec3, at: Vec3) {
+    pub(super) fn resounds(&mut self, who: Id, part: Part, how: How, b: &Blow, dir: Vec3, at: Vec3) {
         let Some(d) = &self.soc.p(who).droid else { return };
         let l = *d.limb(d.found(part)).unwrap_or(&d.head);
         let skin = Skin::of(l.class);
@@ -891,7 +891,7 @@ impl Stage {
                 self.speak(a, 0, l, 0.75);
             }
             if r.chance(dt * 0.9) {
-                self.crowd(id, by, a.pos);
+                self.bystanders(id, by, a.pos);
             }
         } else if was_fit > 0.0 {
             // it lets go; and everything it has been holding up comes down
@@ -950,7 +950,7 @@ impl Stage {
         let l = d.limb_mut(s).expect("it was counted");
         let skin = Skin::of(l.class);
         let gives = l.worn(6.0 * r.range(0.4, 1.6) * skin.gives(How::Blunt) * (tall / 1.7).clamp(0.2, 2.0), &mut r) > 0;
-        let (part, hue) = (match s { Seat::Head => Part::Head, Seat::Torso => Part::Back, Seat::ArmL => Part::UpArmL, Seat::ArmR => Part::UpArmR, Seat::LegL => Part::ThighL, Seat::LegR => Part::ThighR }, l.model().paint.shell);
+        let (part, hue) = (match s { Seat::Head => Part::Head, Seat::Torso => Part::Chest, Seat::ArmL => Part::UpArmL, Seat::ArmR => Part::UpArmR, Seat::LegL => Part::ThighL, Seat::LegR => Part::ThighR }, l.model().paint.shell);
         self.events.push(Event::Sound { name: "arm.iron.fall", at: at + Vec3::Y * 0.1, loud: (0.55 + kilos / 260.0).min(1.0) });
         if gives || skin == Skin::Porcelain {
             self.events.push(Event::Rent { who: id, part, at: at + Vec3::Y * 0.15, dir: Vec3::NEG_Y, force: 0.3, how: How::Blunt, skin, hue, gives, off: false });
@@ -1360,7 +1360,7 @@ impl Stage {
     // ------------------------------------------------------------- the street
 
     /// One of them is being hurt in front of people. Each makes up their own mind about it, once.
-    pub(super) fn crowd(&mut self, who: Id, by: Id, at: Vec3) {
+    pub(super) fn bystanders(&mut self, who: Id, by: Id, at: Vec3) {
         let now = self.time;
         for i in 0..self.live.len() {
             let Some(a) = &self.live[i] else { continue };
@@ -1378,7 +1378,7 @@ impl Stage {
             let Some(mut a) = self.live[i].take() else { continue };
             a.spark.saw.retain(|s| s.1 > now);
             a.spark.saw.push((who, now + 28.0));
-            self.takes_it(&mut a, who, by, at);
+            self.looks_on(&mut a, who, by, at);
             self.live[i] = Some(a);
         }
     }
@@ -1393,11 +1393,11 @@ impl Stage {
             a.spark.saw.retain(|q| q.1 > now);
             a.spark.saw.push((s.id, now + 28.0));
             let by = self.soc.p(s.id).body.wires.as_ref().map_or(0, |w| w.by);
-            self.takes_it(a, s.id, by, s.pos);
+            self.looks_on(a, s.id, by, s.pos);
         }
         true
     }
-    fn takes_it(&mut self, a: &mut Live, who: Id, by: Id, at: Vec3) {
+    fn looks_on(&mut self, a: &mut Live, who: Id, by: Id, at: Vec3) {
         let ph = self.soc.p_mut(a.id).pheno();
         let t = &ph.temper;
         let (q, v) = (self.soc.p(a.id), self.soc.p(who));
@@ -1914,7 +1914,7 @@ pub(super) mod tests {
                 a.seen = vec![Seen { id, at: Vec3::new(5.0, 64.0, 5.0), sure: 1.0, clear: 1.0, t: 0.0 }];
             }
         }
-        st.crowd(id, by, Vec3::new(5.0, 64.0, 5.0));
+        st.bystanders(id, by, Vec3::new(5.0, 64.0, 5.0));
         let (mut laughed, mut away, mut shouted, mut asked) = (0, 0, 0, 0);
         for w in &all {
             let Some(a) = st.get(*w) else { continue };
@@ -1932,7 +1932,7 @@ pub(super) mod tests {
         // each of them once
         let said = |st: &Stage| all.iter().filter_map(|w| st.get(*w)).map(|a| a.spark.saw.len()).sum::<usize>();
         let n = said(&st);
-        st.crowd(id, by, Vec3::new(5.0, 64.0, 5.0));
+        st.bystanders(id, by, Vec3::new(5.0, 64.0, 5.0));
         assert_eq!(said(&st), n);
     }
 
@@ -2027,7 +2027,7 @@ pub(super) mod tests {
         assert!(st.soc.p(id).body.wires.as_ref().is_some_and(|w| w.low == 1.0) && st.soc.p(id).gait() < quick * 0.8 && droid(&st, id).flow(&st.soc.p(id).body) == 0.0);
         // with nothing in the bag there is nothing to be done
         let by = born(&st, 1)[0];
-        st.soc.p_mut(by).bag = Bag::new(8);
+        st.soc.p_mut(by).bag = Bag::sized(8);
         assert!(st.patch(by, id).is_err());
         for i in [RUBBER, OIL, OIL] { st.soc.p_mut(by).bag.give(i, 1); }
         let said = st.patch(by, id).expect("now there is");

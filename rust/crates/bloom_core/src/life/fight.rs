@@ -759,7 +759,7 @@ impl Stage {
         if made {
             // (what is not flesh has a sound of its own, and what comes out of it another colour)
             self.soc.p_mut(who).bears_it(by, arm.how, b.depth);
-            self.rings(who, part, arm.how, &b, dir, at);
+            self.resounds(who, part, arm.how, &b, dir, at);
         }
         self.events.push(Event::Strike { who, part, dir, force: b.depth, how: arm.how, at });
         self.holed(who);
@@ -824,7 +824,7 @@ impl Stage {
         }
         if made {
             self.shed(who, by, dir, b.depth);
-            self.crowd(who, if person { by } else { 0 }, s.pos);
+            self.bystanders(who, if person { by } else { 0 }, s.pos);
         }
         if b.killed {
             self.kill(who, by, if made { super::spark::ended(arm.how) } else { died_of(arm.how, arm.class()) });

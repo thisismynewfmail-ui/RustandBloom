@@ -672,8 +672,8 @@ impl Society {
                     (d.on, d.charge) = (true, 1.0);
                 }
                 let s = &self.land.history.places[j.lot.0 as usize];
-                let cold = super::folk::chill(&self.land, s.x, s.z);
-                made::clothe(&mut self.people[id as usize], cold, &mut r);
+                let (of, cold) = (s.culture, super::folk::chill(&self.land, s.x, s.z));
+                made::clothe(&mut self.people[id as usize], of, cold, &mut r);
                 self.people[id as usize].refitted();
                 self.off_the_stand(id, &j);
                 if j.who != 0 && self.p(j.who).alive() {
@@ -927,7 +927,7 @@ pub fn open_houses(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &
             let means = if new { made::NEW } else { (0.5 * (t.wealth + o.tier as f32)).clamp(0.6, 3.6) };
             let id = all.len() as Id;
             let mut a = android(id, &Draft { years, means, ..Draft::new(c, Role::None, l.0, o.culture) }, clock, &mut r);
-            made::clothe(&mut a, cold, &mut r);
+            made::clothe(&mut a, o.culture, cold, &mut r);
             a.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
             a.house = Some(o.tier.min(4));
             let d = a.droid.as_deref_mut().expect("it was made");

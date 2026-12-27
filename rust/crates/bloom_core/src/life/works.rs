@@ -574,7 +574,7 @@ impl Society {
         Ok(())
     }
     /// Something of somebody's is not where it was, and nobody saw who had it.
-    pub(super) fn missed(&mut self, owner: Id, id: Id, l: &Limb) {
+    pub(super) fn part_missed(&mut self, owner: Id, id: Id, l: &Limb) {
         if owner <= PLAYER || !self.p(owner).alive() {
             return;
         }
@@ -646,7 +646,7 @@ impl Stage {
     }
 
     /// Once it has been done: what is to be seen and heard of it, and who was looking.
-    fn done_to(&mut self, by: Id, id: Id, how: Leave, what: Change, at: Seat, l: &Limb) {
+    fn what_it_meant(&mut self, by: Id, id: Id, how: Leave, what: Change, at: Seat, l: &Limb) {
         self.refit(id);
         let i = at.hook();
         // (a limb that has only just been put on hangs there until something in it has been round)
@@ -683,7 +683,7 @@ impl Stage {
         let owned = self.soc.p(id).droid.as_ref().is_some_and(|d| d.owned());
         if owned && owner != by && how != Leave::Trust {
             if seen.is_empty() {
-                self.soc.missed(owner, id, l);
+                self.soc.part_missed(owner, id, l);
             } else if by == PLAYER {
                 self.caught(owner, l.worth());
             } else {
@@ -723,7 +723,7 @@ impl Stage {
         }
         self.soc.goes_on(id, by, how, at, l).map_err(|e| e.1)?;
         self.soc.p_mut(by).bag.slots[slot] = None;
-        self.done_to(by, id, how, Change::Fitted, at, &l.limb);
+        self.what_it_meant(by, id, how, Change::Fitted, at, &l.limb);
         Ok(())
     }
     /// A part comes off, into somebody's bag: that place in it, or wherever there is one. What is more than they can hold lies where
@@ -752,7 +752,7 @@ impl Stage {
         } else {
             self.soc.p_mut(by).bag.slots[i] = Some(s);
         }
-        self.done_to(by, id, how, Change::Lost, at, &l.limb);
+        self.what_it_meant(by, id, how, Change::Lost, at, &l.limb);
         Ok(())
     }
     /// Across from one shoulder to the other; and if there is something there, the two change places. Whatever moves has been out of
@@ -779,7 +779,7 @@ impl Stage {
                 self.drop_at(Stack::part(l), place, Vec3::ZERO);
             }
         }
-        self.done_to(by, id, how, Change::Fitted, to, &a);
+        self.what_it_meant(by, id, how, Change::Fitted, to, &a);
         Ok(())
     }
     /// The switch at the back of the neck. Whoever is off does not object to being switched on; the other way about it is as with

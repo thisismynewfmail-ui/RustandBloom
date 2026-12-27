@@ -688,7 +688,7 @@ impl Society {
         let Some(x) = self.comes_off(whom, id, how, s) else { return };
         let at = self.whereabouts(whom);
         if seen.is_empty() {
-            self.missed(owner, whom, &x.limb);
+            self.part_missed(owner, whom, &x.limb);
             self.guilt.push(super::post::Guilt { who: id, to: owner, when: self.clock.t, act: Deed::Stole, what: format!("it was I who had the {} off {}, while there was nobody in", s.name(), self.p(whom).given) });
             let k = self.guilt.len().saturating_sub(240);
             self.guilt.drain(..k);
@@ -876,7 +876,7 @@ impl Stage {
         self.refit(whom);
         self.events.push(Event::Sound { name: "servo", at: pos + Vec3::Y * 1.2, loud: 0.5 });
         self.events.push(Event::Spark { at: pos + Vec3::Y * 1.2 });
-        if seen.is_empty() { self.soc.missed(owner, whom, &x.limb) } else { self.soc.wrong(Deed::Stole, a.id, owner, -0.45, pos.into(), &seen); }
+        if seen.is_empty() { self.soc.part_missed(owner, whom, &x.limb) } else { self.soc.wrong(Deed::Stole, a.id, owner, -0.45, pos.into(), &seen); }
         if on {
             self.soc.wrong(Deed::Unlimbed, a.id, whom, -0.7, pos.into(), &seen);
         }

@@ -434,7 +434,8 @@ impl Stage {
             f.t += dt;
         }
         a.felt.retain(|f| f.t < 6.0);
-        for n in noises.iter().filter(|n| n.by != a.id) {
+        let me = a.id;
+        for n in noises.iter().filter(|n| n.by != me) {
             let d = (n.at - a.pos).length_squared();
             let heard = n.loud / (1.0 + d * 0.05);
             if heard < 0.30 {

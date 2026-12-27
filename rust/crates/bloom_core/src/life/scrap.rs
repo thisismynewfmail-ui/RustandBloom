@@ -723,7 +723,7 @@ impl Stage {
         for id in eaten {
             let Some(k) = self.things.iter().position(|t| t.id == id) else { continue };
             let t = self.things.swap_remove(k);
-            self.goes_in(t.pos);
+            self.into_the_jaws(t.pos);
             let Some(l) = self.soc.land.lot_at(t.pos.x.floor() as i32, t.pos.z.floor() as i32) else { continue };
             match t.stack.lump {
                 Some(x) => self.soc.pressed(l, &x),
@@ -755,7 +755,7 @@ impl Stage {
             let Some(at) = self.get(id).map(|a| a.pos) else { continue };
             if press.iter().any(|q| on(q) && in_the_mouth(Quat::from_rotation_y(-q.yaw) * (at - Vec3::from(q.pos)))) {
                 let l = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).unwrap_or((self.soc.p(id).town, 0));
-                self.goes_in(at);
+                self.into_the_jaws(at);
                 self.soc.under_the_press(id, l);
                 if !self.soc.p(id).alive() {
                     self.gone_for_good(id);
@@ -804,7 +804,7 @@ impl Stage {
         }
     }
     /// It takes whatever there is of anybody.
-    fn goes_in(&mut self, at: Vec3) {
+    fn into_the_jaws(&mut self, at: Vec3) {
         self.events.push(Event::Sound { name: "crunch", at, loud: 1.0 });
         self.events.push(Event::Sound { name: "metal", at, loud: 0.9 });
         for k in 0..3 {

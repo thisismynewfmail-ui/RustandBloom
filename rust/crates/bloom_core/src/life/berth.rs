@@ -907,16 +907,15 @@ impl Stage {
         let flat = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::X);
         let speed = booted(self.soc.p(by).droid.as_ref().map_or(self.soc.p(by).muscle, |d| d.able().hit * 0.42), mass);
         self.on_stage(id);
+        // (never quite in the middle)
+        let off = (self.time * 7.3 + id as f32).sin();
         if let Some(a) = self.get_mut(id) {
-            let side = Vec3::new(-flat.z, 0.0, flat.x);
             if let Some(l) = &mut a.lay {
                 (l.by, l.t, l.rest) = (by, 0.0, false);
                 l.met.clear();
                 l.fall.still = 0.0;
                 l.fall.vel += flat * speed + Vec3::Y * speed * 0.36;
-                // (never quite in the middle)
-                let off = (self.time * 7.3 + id as f32).sin();
-                l.fall.spin += Vec3::Y.cross(flat) * speed * 1.7 + side * 0.0 + Vec3::Y * off * speed * 0.8;
+                l.fall.spin += Vec3::Y.cross(flat) * speed * 1.7 + Vec3::Y * off * speed * 0.8;
                 l.told.1 = l.fall.vel;
                 a.vel = l.fall.vel;
             }
@@ -1061,7 +1060,7 @@ impl Stage {
                 continue;
             }
             let s = Stone::part(&l);
-            let turn = t.turn.unwrap_or_else(|| {
+            let turn = t.turn.map(|q| q.0).unwrap_or_else(|| {
                 // (as it happened to come off)
                 let k = t.id as f32 * 2.399;
                 Quat::from_rotation_y(t.yaw) * Quat::from_rotation_x((k * 1.7).sin() * 1.2) * Quat::from_rotation_z((k * 0.9).cos() * 1.2)
@@ -1079,7 +1078,7 @@ impl Stage {
                 tumble(&s, &mut f, &mut Round { boxes: &boxes, posts: &posts, wet: &mut water }, dt, &mut knocks)
             };
             let t = &mut self.things[i];
-            (t.pos, t.turn, t.vel, t.spin, t.still, t.rest) = (f.at + Vec3::Y * s.low(f.turn), Some(f.turn), f.vel, f.spin, f.still, done);
+            (t.pos, t.turn, t.vel, t.spin, t.still, t.rest) = (f.at + Vec3::Y * s.low(f.turn), Some((f.turn, -s.low(f.turn))), f.vel, f.spin, f.still, done);
             if let Some(k) = knocks.first().filter(|k| k.speed > 1.3) {
                 self.events.push(Event::Sound { name: clack(class, k.speed), at: k.at, loud: (k.speed * 0.09).clamp(0.12, 0.9) });
             }
@@ -1197,7 +1196,8 @@ impl Stage {
                 for l in v {
                     self.drop_at(Stack::part(l), at + Vec3::Y * 0.02, Vec3::ZERO);
                     if let Some(t) = self.things.last_mut().filter(|t| t.stack.lump.as_ref().is_some_and(|l| l.limb.seat == Seat::Head)) {
-                        t.turn = turn;
+                        // (it lies as it lay, as high as that brings the middle of it)
+                        t.turn = turn.map(|q| (q, -Stone::part(&l).low(q)));
                     }
                 }
             }

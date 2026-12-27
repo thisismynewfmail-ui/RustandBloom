@@ -269,7 +269,7 @@ impl Person {
     pub fn gist(&self) -> Option<&Gist> {
         self.gist.as_deref()
     }
-    pub(super) fn gist_mut(&mut self) -> &mut Gist {
+    pub(crate) fn gist_mut(&mut self) -> &mut Gist {
         self.gist.get_or_insert_with(Default::default)
     }
 }

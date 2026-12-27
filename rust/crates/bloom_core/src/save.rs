@@ -978,6 +978,7 @@ mod tests {
         c.books.droids = false;
         // (and before there was anybody in a window with a ticket on)
         c.books.works = Default::default();
+        c.books.heads = false;
         let mut k = Keeper::new(&dir);
         k.write(&c).expect("written");
         let mut again = [0, 1].map(|_| Keeper::new(&dir).open(st.soc.land.clone(), Arc::default()).expect("an old world opens"));
@@ -985,8 +986,8 @@ mod tests {
         assert!(all(&again[0].soc).len() > 150 && again[0].soc.people[n..].iter().all(|p| p.made() && p.alive()));
         assert_eq!(all(&again[0].soc), all(&again[1].soc));
         // (most of them are the very ones, too. But people have come by money since, and a cook with money has a better one)
-        let (old, new) = (all(&again[0].soc), all(&new));
-        assert!(old.len() == new.len() && old.iter().zip(&new).filter(|(a, b)| a == b).count() * 5 > new.len() * 4);
+        let (old, fresh) = (all(&again[0].soc), all(&new));
+        assert!(old.len() == fresh.len() && old.iter().zip(&fresh).filter(|(a, b)| a == b).count() * 5 > fresh.len() * 4);
         let window = |s: &crate::life::society::Society| s.people[n..].iter().filter(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())).count();
         assert!(window(&again[0].soc) > 8 && again[0].soc.works.stocked && window(&again[0].soc) == window(&new));
         for p in &again[0].soc.people[n..] {

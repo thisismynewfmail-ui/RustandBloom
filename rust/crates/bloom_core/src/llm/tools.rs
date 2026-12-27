@@ -524,7 +524,7 @@ impl Stage {
                 let i = whom!("person");
                 // (one weapon is not like another: they give the one they mean)
                 if let Some(p) = iron::which(self.soc.p(who), text(c, "item")) {
-                    return if near(self, i, 5.0) { self.part_with(who, i, p) } else { "They are not close enough to hand anything to.".into() };
+                    return if near(self, i, 5.0) { self.gives_away(who, i, p) } else { "They are not close enough to hand anything to.".into() };
                 }
                 let Some(k) = thing(text(c, "item")) else { return format!("There is no such thing as \"{}\".", text(c, "item")) };
                 let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;

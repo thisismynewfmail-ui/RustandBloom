@@ -794,7 +794,7 @@ mod tests {
             assert!(p.body.conscious() && p.body.shock == 0.0 && p.body.limp == [0.0; 4]);
             (fit, dark, voice, dead, limp)
         };
-        let v = Class::ALL.map(|c| touch(c, Part::Back, 1));
+        let v = Class::ALL.map(|c| touch(c, Part::Chest, 1));
         for (c, q) in Class::ALL.iter().zip(&v) {
             eprintln!("{c:?}: held {:.1} s, dark until {:.1}, talks as before after {:.0}, limbs after {:.1}", q.0, q.1, q.2, q.3);
         }
@@ -805,7 +805,7 @@ mod tests {
         assert!(labor.0 < 1.2 && labor.1 == 0.0 && labor.2 < 15.0, "{labor:?}");
         assert!(misc.0 > 1.5 && misc.0 < 6.0, "{misc:?}");
         // and she has only so much will
-        assert!(touch(Class::Fembot, Part::Back, 3).1 > 0.0);
+        assert!(touch(Class::Fembot, Part::Chest, 3).1 > 0.0);
         // an arm keeps most of it to itself, and is numb
         let (mut p, mut r) = one(Class::Basic, 6);
         let b = p.hurt(Part::ForeArmR, How::Shock, 13.0, 0.0, &mut r);
@@ -821,7 +821,7 @@ mod tests {
             assert_eq!(arm.how, How::Shock, "{k:?}");
             let held = Class::ALL.map(|c| {
                 let (mut p, mut r) = one(c, 6);
-                p.hurt(Part::Back, arm.how, arm.damage, 0.0, &mut r);
+                p.hurt(Part::Chest, arm.how, arm.damage, 0.0, &mut r);
                 let w = wires(&p);
                 (w.fit, w.after, w.garble)
             });
@@ -839,7 +839,7 @@ mod tests {
         for c in Class::ALL {
             let (mut p, mut r) = one(c, 12);
             for i in 0..400 {
-                p.hurt([Part::Back, Part::Head, Part::HandL, Part::Neck][i % 4], How::Shock, 60.0, 0.0, &mut r);
+                p.hurt([Part::Chest, Part::Head, Part::HandL, Part::Neck][i % 4], How::Shock, 60.0, 0.0, &mut r);
                 p.tick(0.25, &mut r);
                 assert!(wires(&p).fit <= LONGEST && p.body.limp.iter().chain([&p.body.shock]).all(|v| (0.0..=1.0).contains(v)), "{c:?}");
                 if !droid(&p).on { break }

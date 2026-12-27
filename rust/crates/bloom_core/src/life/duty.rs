@@ -24,6 +24,7 @@ use super::made::{self, strain, Draft};
 use super::med::Part;
 use super::mind::{Errand, Goal};
 use super::person::*;
+use super::person::Id;
 use super::society::{serves, News, Society};
 use super::stage::*;
 use super::tidings::Tone;
@@ -543,9 +544,9 @@ impl Society {
         let q = self.p(id);
         if q.suited != Some(q.role) && q.tireless() && !q.put() && r.chance(0.35) {
             let s = &self.land.history.places[q.town as usize];
-            let cold = folk::chill(&self.land, s.x, s.z);
+            let (of, cold) = (s.culture, folk::chill(&self.land, s.x, s.z));
             let mut own = Rng::new(hash(self.seed, &[id as i64, self.clock.day(), 0xC107]));
-            made::clothe(self.p_mut(id), cold, &mut own);
+            made::clothe(self.p_mut(id), of, cold, &mut own);
         }
         let owner = self.p(id).droid.as_ref().filter(|d| d.on).map_or(0, |d| d.owner);
         if owner > PLAYER && self.p(owner).alive() && self.p(owner).adult(&self.clock) && self.p(owner).town == self.p(id).town && !self.live.contains(&owner) {
@@ -1151,12 +1152,12 @@ impl Stage {
         let line = what.fill(a.rng.pick(ORDERS[manner as usize]));
         self.speak(a, id, line, 0.55);
         a.focus = Focus { at: a.eye(), who: id, pull: 1.0, until: self.time + 1.6 };
-        self.bid(id, a.id, chores::row(t.0));
+        self.gives_order(id, a.id, chores::row(t.0));
         a.tend.bid = self.time + a.rng.range(60.0, 200.0);
     }
     /// Somebody tells it to see to something about the house: which line of the table (`chores::row`). What it says to that,
     /// and whether it can, is heard a moment later. (The player may do that, too, with what is theirs.)
-    pub fn bid(&mut self, id: Id, from: Id, row: u8) {
+    pub fn gives_order(&mut self, id: Id, from: Id, row: u8) {
         self.mail.push((id, Msg::Bid { from, row }));
     }
     /// It has been told, and says so, and does it.
@@ -1988,7 +1989,7 @@ pub mod tests {
             let at = st.get(id).expect("still there").pos;
             if k == 4 {
                 let q = st.step_off(at + Vec3::X * 2.0, 2, |q| (q - at).length()).unwrap_or(at);
-                st.things.push(super::super::hands::Thing { id: 991, stack: Stack::new(super::super::item::COIN, 7), pos: q, vel: Vec3::ZERO, age: 500.0, rest: true, yaw: 0.0 });
+                st.things.push(super::super::hands::Thing { id: 991, stack: Stack::new(super::super::item::COIN, 7), pos: q, vel: Vec3::ZERO, age: 500.0, rest: true, yaw: 0.0, turn: None, spin: Vec3::ZERO, still: 0.0 });
                 dropped = 1;
             }
             until(&mut st, 12.0, |st| {
@@ -2170,10 +2171,10 @@ pub mod tests {
         droid(&mut st.soc, id).owner = owner;
         st.get_mut(id).expect("there").tend.next = 1e9;
         let row = chores::row("watering");
-        st.bid(id, other, row);
+        st.gives_order(id, other, row);
         go_on(&mut st, 0.2);
         assert!(st.get(id).expect("there").chore.is_none(), "she takes orders from anybody");
-        st.bid(id, owner, row);
+        st.gives_order(id, owner, row);
         go_on(&mut st, 0.2);
         let a = st.get(id).expect("there");
         assert!(a.chore.is_some_and(|j| j.row == row && j.left == 1) && a.say.is_some(), "{:?} {:?}", a.chore, a.say);

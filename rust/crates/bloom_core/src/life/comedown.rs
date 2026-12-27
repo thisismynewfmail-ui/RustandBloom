@@ -258,7 +258,7 @@ impl Society {
 
 impl Stage {
     /// There is always somebody under a glass bell. Who it is has been settled for years, and is found out by looking.
-    fn under_glass(&mut self) {
+    pub(super) fn under_glass(&mut self) {
         if !self.you.here {
             return;
         }
