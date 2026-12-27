@@ -1343,6 +1343,9 @@ func _map() -> void:
 		var a: Vector3 = w.player_spot()
 		var d: float = Vector2(a.x, a.z).distance_to(Vector2(there["at"].x, there["at"].z))
 		_check("standing in it (%.0f m from the middle), on the ground, not in a wall" % d, d < there["radius"] + 30.0 and a.distance_to(w.settle(a)) < 0.8)
+		if not _check("with the ground there all round one, and lit", await _until(func(): return _gaps().is_empty(), 30.0)):
+			for g: String in _gaps().slice(0, 5):
+				_because(g)
 		await _wait(0.6)
 		# (whoever is on the other end of a chain may have tugged one off the kerb)
 		var b: Vector3 = w.player_spot()
@@ -1357,6 +1360,30 @@ func _map() -> void:
 			_check("and whoever walks with one comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
 	game.shut_all()
 	await _wait(0.4)
+
+
+## Ground round one that is not to be seen though it is there, and ground whose light nobody has worked out: what arrives while
+## somebody opens a door in it, or puts out a lamp, has to come as whole as the rest.
+func _gaps() -> Array:
+	var w: BloomWorld = game.world
+	var has := {}
+	for n in w.terrain.get_children():
+		if n is MeshInstance3D:
+			has[Vector3i((n.position / 32.0).round())] = true
+	var c: Vector3 = (w.player_spot() / 32.0).floor()
+	var out := []
+	for i in 49:
+		var o := Vector3(c.x + i % 7 - 3, 0, c.z + i / 7 - 3) * 32.0
+		for q in 16:
+			var at: Vector3 = o + Vector3(4.5 + q % 4 * 8, 0, 4.5 + q / 4 * 8)
+			at.y = w.terrain.ground_height(at.x, at.z) - 0.5
+			if w.block_at(at + Vector3.UP) == "air" and w.block_at(at) not in ["air", "water"] and not has.has(Vector3i((at / 32.0).floor())):
+				out.append("at %s there is %s, and one cannot see it" % [at, w.block_at(at)])
+				break
+		# (the sky does not shine at the bottom of the rock)
+		if w.light_at(o + Vector3(16.5, 1.5, 16.5)).w > 0.5:
+			out.append("round %s it is as light in the rock as in the open" % (o + Vector3(16, 0, 16)))
+	return out
 
 
 ## What time it is, as soon as anybody will say.
