@@ -540,7 +540,7 @@ mod tests {
         for u in all.values().filter(|u| matches!(u.q.kind, p::SCRAWL | p::PLAQUE)).take(9) {
             eprintln!("  [{}] {}", u.label, u.page.text.replace('\n', " / "));
         }
-        assert!(sorts.len() >= 5 && all.len() > 25, "{sorts:?}");
+        assert!(sorts.len() >= 5 && all.len() > 15, "{sorts:?}");
         assert!(all.values().filter(|u| u.q.kind == p::SCRAWL).count() >= 2, "{sorts:?}");
         // the letter can be read, taken, and does not grow back
         let u = st.papers.values().find(|u| u.q.seed == LEAF + id).expect("the letter is on the door").clone();

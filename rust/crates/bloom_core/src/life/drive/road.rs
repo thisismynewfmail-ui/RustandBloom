@@ -614,8 +614,9 @@ impl Net {
                 let go = q.a == at;
                 let e = dir(m) * if go { 1.0 } else { -1.0 };
                 let bend = d.dot(e);
-                // turning round in the road is a last resort
-                let turn = if m == l || bend < -0.85 { round } else { (1.0 - bend) * 5.0 };
+                // turning round in the road is a last resort, and with a horse in front there is only room for it where streets meet
+                let tight = if round > 20.0 && self.from[at as usize].len() < 3 { 2.5 } else { 1.0 };
+                let turn = if m == l || bend < -0.85 { round * tight } else { (1.0 - bend) * 5.0 };
                 let slow = 8.0 / pace(q.half);
                 let t = id(m, go);
                 if goal(m, go) {

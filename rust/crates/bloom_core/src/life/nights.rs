@@ -443,7 +443,7 @@ impl Stage {
         }
         a.sub = a.rng.range(3.4, 4.6);
         (a.act, a.hold) = (Act::Strum, [0, goods(p::GUITAR)]);
-        self.events.push(Event::Sound { name: "strum", at: a.pos + Vec3::Y, loud: 0.6 });
+        self.events.push(Event::Sound { name: "phrase_string", at: a.pos + Vec3::Y, loud: 0.6 });
         let (me, skill) = (a.pos, self.soc.p(a.id).skill(super::item::Skill::Art));
         let v: Vec<Id> = self.near(me, 9.0).filter(|s| s.id != a.id && s.kind == Being::Person && !s.down).map(|s| s.id).collect();
         let mut got = 0.0;
