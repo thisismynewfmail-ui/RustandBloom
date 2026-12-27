@@ -430,7 +430,7 @@ fn cabinet(k: &mut Kit) {
     k.hull(p(0.0, 0.0, 0.0), Quat::IDENTITY, &[[9.7 * g, 5.3 * g, 3.6 * g, 0.0, 0.0], [9.4 * g, 6.0 * g, 4.3 * g, 0.0, 0.0], [9.0 * g, 6.0 * g, 4.3 * g, 0.0, 0.0], [8.5 * g, 5.4 * g, 3.7 * g, 0.0, 0.0]], 0.10, Dab::Shell, &|_| HEAD);
     k.hull(p(0.0, 0.0, 0.0), Quat::IDENTITY, &[[1.5 * g, 5.4 * g, 3.7 * g, 0.0, 0.0], [1.1 * g, 5.9 * g, 4.1 * g, 0.0, 0.0], [0.5 * g, 5.9 * g, 4.1 * g, 0.0, 0.0]], 0.10, Dab::ShellDark, &|_| HEAD);
     k.hub(p(0.0, 0.2, 0.0), Vec3::Y, 2.3 * g, 0.9 * g, 12, Dab::Joint, Dab::Black, HEAD);
-    let e = |x: f32, y: f32| p(x, y, -3.66);
+    let e = |x: f32, y: f32| p(x, y, -3.70);
     k.screen([e(5.1, 8.5), e(-5.1, 8.5), e(-5.1, 1.4), e(5.1, 1.4)], [0.0, 1.0], [0.125, 0.875]);
     for s in [1.0f32, -1.0] {
         // what he is lifted by, when he is lifted
@@ -817,7 +817,7 @@ fn pumps(k: &mut Kit) {
     k.lid_of(&q(11.7, 5.2, 2.6, 2.4), 0.0, true, Dab::ShellLight, HEAD);
     k.lid_of(&q(0.9, 5.2, 2.6, 2.4), 0.0, false, Dab::ShellDark, HEAD);
     k.block(p(0.0, 6.3, -3.2), Vec3::new(11.0, 9.3, 0.7) * g, Quat::IDENTITY, 0.3 * g, Dab::Second, HEAD);
-    let e = |x: f32, y: f32| p(x, y, -3.58);
+    let e = |x: f32, y: f32| p(x, y, -3.65);
     k.screen([e(5.2, 10.7), e(-5.2, 10.7), e(-5.2, 1.9), e(5.2, 1.9)], [0.0, 1.0], [0.06, 0.91]);
     // the line: up one side, over the one pump, down between the two, over the other. People have always taken it for spectacles
     let mut line = vec![p(5.9, 0.9, -3.4), p(5.7, 3.6, -3.9)];

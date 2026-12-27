@@ -82,7 +82,7 @@ fn reels(k: &mut Kit) {
     }
     // ---- the glass, and what comes up behind it
     k.block(p(0.0, 4.6, -2.7), Vec3::new(8.9, 7.0, 0.6) * g, Quat::IDENTITY, 0.2 * g, Dab::Black, HEAD);
-    let e = |x: f32, y: f32| p(x, y, -3.02);
+    let e = |x: f32, y: f32| p(x, y, -3.09);
     k.screen([e(4.05, 7.75), e(-4.05, 7.75), e(-4.05, 1.5), e(4.05, 1.5)], [0.0, 1.0], [0.115, 0.885]);
     k.rod(p(-4.4, 7.95, -3.1), p(4.4, 7.95, -3.1), 0.20 * g, Dab::Joint, HEAD);
     k.rod(p(-4.4, 1.3, -3.1), p(4.4, 1.3, -3.1), 0.20 * g, Dab::Joint, HEAD);
@@ -164,7 +164,7 @@ fn carcass(k: &mut Kit) {
     }
     // ---- cherries down either side of her, and a door at the back with a good lock
     for s in [1.0f32, -1.0] {
-        pane(k, p(s * 7.85, 22.0, 0.0), Vec3::Z * s, Vec3::Y, (8.2 * u, 12.8 * u), CHERRIES, CHEST);
+        pane(k, p(s * 7.85, 22.0, 0.0), Vec3::NEG_Z * s, Vec3::Y, (8.2 * u, 12.8 * u), CHERRIES, CHEST);
     }
     k.hub(p(4.6, 22.0, 5.8), Vec3::Z, 0.9 * u, 0.6 * u, 8, Dab::Joint, Dab::Black, CHEST);
     let y = k.s.chin;

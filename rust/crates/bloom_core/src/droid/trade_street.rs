@@ -51,7 +51,7 @@ fn notice(k: &mut Kit) {
     k.lid_of(&q(1.5, 7.0, 2.5, 2.4), 0.0, false, Dab::SecondDark, HEAD);
     // the glass, let into a black frame, and the hood over it, that keeps the sun off
     k.block(p(0.0, 7.1, -3.0), Vec3::new(14.8, 9.0, 0.8) * g, Quat::IDENTITY, 0.35 * g, Dab::Black, HEAD);
-    let e = |x: f32, y: f32| hinge + up * (p(x, y, -3.46) - hinge);
+    let e = |x: f32, y: f32| hinge + up * (p(x, y, -3.50) - hinge);
     k.screen([e(6.9, 11.2), e(-6.9, 11.2), e(-6.9, 3.0), e(6.9, 3.0)], [0.0, 1.0], [0.20, 0.794]);
     k.plate(p(0.0, 12.1, -1.5), Vec3::new(16.8, 0.55, 7.0) * g, rx(-1.5), Dab::Shell, HEAD);
     for s in [1.0f32, -1.0] {
@@ -382,7 +382,7 @@ fn outlet(k: &mut Kit) {
     k.lid_of(&q(0.5, 5.4, 1.6, 2.6), 0.0, false, Dab::ShellDark, HEAD);
     k.block(p(0.0, 6.0, -2.4), Vec3::new(11.5, 10.1, 0.9) * g, Quat::IDENTITY, 0.4 * g, Dab::Rubber, HEAD);
     k.block(p(0.0, 6.0, -2.8), Vec3::new(11.0, 9.6, 1.0) * g, Quat::IDENTITY, 0.5 * g, Dab::Second, HEAD);
-    let e = |x: f32, y: f32| p(x, y, -3.34);
+    let e = |x: f32, y: f32| p(x, y, -3.42);
     k.screen([e(5.1, 10.4), e(-5.1, 10.4), e(-5.1, 1.6), e(5.1, 1.6)], [0.03, 0.97], [0.03, 0.97]);
     // the lid: two hinges, a lip all round, and a notice inside it that nobody has read
     if !lost(k, 1, 2.7) {
@@ -1415,13 +1415,13 @@ fn boards(k: &mut Kit) {
         let (bx, by) = BILLS[n];
         let v = |x: f32, y: f32| Vec2::new(bx as f32 + 0.02 + y * 29.96, by as f32 + 0.02 + x * 20.96);
         let r = Vec3::X * z * u; // right, as whoever reads it has it
-        let e = |x: f32, y: f32| at(0.0, y, 0.52) + r * x;
+        let e = |x: f32, y: f32| at(0.0, y, 0.60) + r * x;
         k.flat([e(-6.3, 13.0), e(-6.3, -13.0), e(6.3, -13.0), e(6.3, 13.0)], [v(0.0, 0.0), v(0.0, 1.0), v(1.0, 1.0), v(1.0, 0.0)], Vec3::Z * z, CHEST, WHITE);
         if gone {
             // it has begun to come away at one corner, and there is another underneath
             let d = |x: f32, y: f32, o: f32| at(0.0, y, o) + r * x;
             let uv = k.dab(Dab::SecondDark);
-            k.flat([d(6.3, 13.0, 1.7), d(2.6, 13.0, 0.56), d(6.3, 8.0, 0.56), d(6.3, 13.0, 1.7)], [uv + Vec2::splat(1.0), uv + Vec2::splat(3.0), uv + Vec2::splat(5.0), uv + Vec2::splat(1.0)], Vec3::Z * z + r, CHEST, WHITE);
+            k.flat([d(6.3, 13.0, 1.7), d(2.6, 13.0, 0.66), d(6.3, 8.0, 0.66), d(6.3, 13.0, 1.7)], [uv + Vec2::splat(1.0), uv + Vec2::splat(3.0), uv + Vec2::splat(5.0), uv + Vec2::splat(1.0)], Vec3::Z * z + r, CHEST, WHITE);
         }
         for (x, y) in [(6.8f32, 13.6f32), (-6.8, 13.6), (6.8, -13.6), (-6.8, -13.6)] {
             k.block(at(x, y, 0.5), Vec3::new(1.7, 1.7, 1.3) * u, Quat::IDENTITY, 0.2 * u, Dab::JointDark, CHEST);

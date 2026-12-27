@@ -103,11 +103,14 @@ pub(super) fn cased(k: &mut Kit, uv: Unwrap, p: &[(f32, Sec)], w: W) {
         k.b.v[n..].iter_mut().for_each(|v| v.c = [34, 31, 30, 255]);
     }
 }
-/// A picture on something flat: the middle of it, right and up as whoever looks at it has them, and how large.
+/// A picture on something flat: the middle of it, right and up as whoever looks at it has them, and how large. (It stands off
+/// a little further than it was told to: half a millimetre is not enough of a difference a mile from where the world begins.)
 pub(super) fn pane(k: &mut Kit, c: Vec3, right: Vec3, up: Vec3, size: (f32, f32), at: Cut, w: W) {
     let (r, u) = (right.normalize_or(Vec3::X) * size.0 * 0.5, up.normalize_or(Vec3::Y) * size.1 * 0.5);
     let t = |x: f32, y: f32| Vec2::new(at.0 as f32 + 0.02 + x * (at.2 as f32 - 0.04), at.1 as f32 + 0.02 + y * (at.3 as f32 - 0.04));
-    k.flat([c - r + u, c - r - u, c + r - u, c + r + u], [t(0.0, 0.0), t(0.0, 1.0), t(1.0, 1.0), t(1.0, 0.0)], right.cross(up), w, WHITE);
+    let out = right.cross(up).normalize_or(Vec3::Y);
+    let c = c + out * 0.05 * k.k;
+    k.flat([c - r + u, c - r - u, c + r - u, c + r + u], [t(0.0, 0.0), t(0.0, 1.0), t(1.0, 1.0), t(1.0, 0.0)], out, w, WHITE);
 }
 /// A picture on whatever closes the top of a casting, or the bottom of it.
 pub(super) fn lid(k: &mut Kit, q: &Sec, up: bool, at: Cut, w: W) {
