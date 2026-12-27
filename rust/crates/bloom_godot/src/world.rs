@@ -23,6 +23,7 @@ use bloom_core::world::map::{mi, Biome, Map, CELL, MAP};
 use bloom_core::world::weather::{Drifts, Local, Weather};
 use godot::classes::{ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
 
 #[derive(GodotClass)]
@@ -47,6 +48,9 @@ pub struct BloomWorld {
     pub quick: crate::quick::Quick,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
+    /// a storyteller is being listened to while the world waits; and: enough of that
+    listening: Arc<AtomicBool>,
+    enough: Arc<AtomicBool>,
     pub engines: crate::herd::Engines,
     /// parts of buildings that turn
     movers: crate::movers::Movers,
@@ -394,15 +398,21 @@ impl BloomWorld {
         let month = int("month", 4).clamp(1, 30) as u32;
         let pace = opts.get("pace").and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.6) as f32;
         let told = self.told.clone();
-        let lore = opts.get("lore").and_then(|v| v.try_to::<VarDictionary>().ok()).map(|d| crate::mind::dial(&d));
-        let slip = self.slip.clone();
+        let lore = opts.get("lore").and_then(|v| v.try_to::<VarDictionary>().ok()).map(|d| (crate::mind::dial(&d), d.get("first").and_then(|v| v.try_to::<i64>().ok()).unwrap_or(0) as u8));
+        self.enough = Arc::default();
+        let (slip, listening, enough) = (self.slip.clone(), self.listening.clone(), self.enough.clone());
+        slip.lock().clear();
+        listening.store(false, Relaxed);
         self.clock = Clock::new(612, month);
         let clock = self.clock;
         let from = opts.get("load").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string());
         self.opts = opts;
         self.trouble.clear();
+        *told.lock() = (String::new(), 0.0);
         self.making = Some(std::thread::spawn(move || {
-            let say = |t: &str, f: f32| *told.lock() = (t.to_string(), f);
+            // (a storyteller takes as long as all the rest of it put together)
+            let told_by = lore.is_some();
+            let say = |t: &str, f: f32| *told.lock() = (t.to_string(), if told_by && f > 0.14 { 0.55 + (f - 0.14) / 0.86 * 0.45 } else { f });
             if let Some(dir) = from {
                 let mut k = Keeper::new(dir);
                 let card = k.card()?;
@@ -433,11 +443,13 @@ impl BloomWorld {
             }
             say("six centuries begin", 0.14);
             let mut history = History::write(&map);
-            if let Some(d) = lore {
-                // the reckoning stands whatever the model says, or does not say
-                if let Err(e) = bloom_core::llm::lore::weave(&mut history, &d, &|t, f| say(t, 0.14 + 0.06 * f)) {
-                    *slip.lock() = format!("The language model added nothing to the lore: {e}");
-                }
+            if let Some((d, first)) = lore {
+                // the reckoning stands whatever the model says, or does not say, and nobody waits for it for ever
+                use bloom_core::llm::lore::{weave, Errand};
+                listening.store(true, Relaxed);
+                let w = weave(&mut history, &d, &|t, f| *told.lock() = (t.to_string(), 0.14 + 0.41 * f), &Errand { first, halt: enough.clone(), ..Default::default() });
+                listening.store(false, Relaxed);
+                *slip.lock() = w.slip;
             }
             for (i, e) in history.events.iter().enumerate() {
                 if i % 40 == 0 {
@@ -456,11 +468,30 @@ impl BloomWorld {
         }));
     }
 
-    /// How the making goes: a line of history, and how far along.
+    /// How the making goes: a line of history, how far along, and whether it is waiting for a storyteller (`hush`).
     #[func]
     fn progress(&self) -> VarDictionary {
         let t = self.told.lock();
-        vdict! { "text" => t.0.as_str(), "done" => t.1 as f64 }
+        vdict! { "text" => t.0.as_str(), "done" => t.1 as f64, "listening" => self.listening.load(Relaxed) }
+    }
+    /// Enough of the storyteller: go on with what has been told by now.
+    #[func]
+    fn hush(&self) {
+        self.enough.store(true, Relaxed);
+    }
+    /// Leave off making a world. Whatever is still at work on it finishes by itself, and nobody looks at it.
+    #[func]
+    fn give_up(&mut self) {
+        self.enough.store(true, Relaxed);
+        if let Some(h) = self.making.take() {
+            bloom_core::crew::watch(h);
+        }
+        self.trouble.clear();
+    }
+    /// How much of the lore a storyteller has told (0 if none was asked, or had anything to say).
+    #[func]
+    fn woven(&self) -> i64 {
+        self.land.as_ref().map_or(0, |l| l.history.lore.woven as i64)
     }
 
     /// True once the world stands.

@@ -238,6 +238,24 @@ pub struct Society {
     pub decree: Fate,
     /// everything with wheels, and the boats
     pub fleet: super::drive::Fleet,
+    /// what has been written by somebody to somebody, wherever it is by now
+    pub leaves: Vec<super::post::Leaf>,
+    pub next_leaf: u32,
+    /// people to whom something has just happened that one writes about
+    pub minded: std::collections::VecDeque<Id>,
+    /// what people have done that nobody knows of: who, to whom, when, what
+    pub guilt: Vec<super::post::Guilt>,
+    /// towns that fell silent of which the player knows something, and those of which they know all there is to know
+    pub clues: Vec<u16>,
+    pub truths: Vec<u16>,
+    /// and those where what was left behind has been put where it lies
+    pub dug: Vec<u16>,
+    /// until which hour the post has been round
+    pub(super) posted: i64,
+    /// how much better or worse two places stand with one another for what is between them
+    pub bonds: FxHashMap<(u16, u16), f32>,
+    /// whoever is asked before something is decided
+    pub ear: super::advice::Ear,
 }
 
 /// What each kind of place is good for.
@@ -430,6 +448,16 @@ impl Society {
             tolled: vec![],
             decree: Fate::default(),
             fleet: Default::default(),
+            leaves: vec![],
+            next_leaf: 0,
+            minded: Default::default(),
+            guilt: vec![],
+            clues: vec![],
+            truths: vec![],
+            dug: vec![],
+            posted: (clock.t / HOUR) as i64,
+            bonds: land.history.lore.bonds.iter().fold(FxHashMap::default(), |mut m, b| { let v = m.entry((b.a.min(b.b), b.a.max(b.b))).or_insert(0.0f32); *v = (*v + b.lean).clamp(-0.45, 0.45); m }),
+            ear: Default::default(),
             land,
         }
     }
@@ -626,6 +654,9 @@ impl Society {
         let gone = ((to - from) / HOUR).max(0.0) as f32;
         // a few places at a time put their heads together, so that midnight does not take all night
         self.brisk = gone > 0.02;
+        if !self.ear.asked.is_empty() {
+            self.wait_no_longer();
+        }
         if self.out_looking.as_ref().is_some_and(|h| self.brisk || h.is_finished()) {
             if let Some(Ok((ti, c))) = self.out_looking.take().map(|h| h.join()) {
                 self.looked(ti, c);
@@ -650,6 +681,12 @@ impl Society {
         }
         self.carters();
         self.roll_on();
+        self.postman();
+    }
+
+    /// The council of a place is to sit next.
+    pub(super) fn recall_moot(&mut self, ti: u16) {
+        self.moot.push_front(ti);
     }
 
     /// Look in on them again at such a time.
@@ -758,7 +795,12 @@ impl Society {
         let m = self.moment(id);
         let net = &self.nets[(self.people[i].culture as usize).min(9)];
         let t = net.think(senses(&self.people[i], &ph, &self.clock, &m));
-        let list = weigh(&self.people[i], &ph, &self.clock, &m, &t);
+        let mut list = weigh(&self.people[i], &ph, &self.clock, &m, &t);
+        if self.ear.bent.contains_key(&id) {
+            // somebody has had words with them, or they with themselves
+            list.iter_mut().for_each(|g| g.1 += self.bend(id, g.0));
+            list.sort_by(|a, b| b.1.total_cmp(&a.1));
+        }
         let before = wellbeing(&self.people[i].need, &self.people[i].mood);
         self.thoughts[i] = Some(Box::new((t, before)));
         for (g, _, why) in list.iter().take(9) {
@@ -1481,12 +1523,20 @@ impl Society {
         self.people[i].practise(Skill::Stealth, 1.0);
         self.people[i].mood.shame = (self.people[i].mood.shame + 0.2).min(1.0);
         if seen {
+            self.slighted(id, 0, "has been seen with a hand in somebody else's till");
             let there: Vec<Id> = self.present(l).filter(|x| *x != id).take(6).collect();
             let at = e.to;
             self.deed(Deed::Stole, id, owner, l.0, None, String::new());
             self.wrong(Deed::Stole, id, owner, -0.45, at, &there);
         } else if owner != 0 {
             let now = self.clock.t;
+            if owner != id {
+                // nobody saw. But they know it themselves
+                self.guilt.push(super::post::Guilt { who: id, to: owner, when: now, act: Deed::Stole, what: "it was I who took the money out of your till, and what was on the shelf beside it".into() });
+                let k = self.guilt.len().saturating_sub(240);
+                self.guilt.drain(..k);
+                self.minded.push_back(id);
+            }
             self.people[owner as usize].remember(Memory { when: now, act: Deed::Stole, by: 0, to: owner, place: l.0, feel: -0.5, sure: 1.0, from: 0, note: "whoever it was knew the locks".into() });
         }
     }
@@ -1723,6 +1773,9 @@ impl Society {
                 let t = p.tie_mut(j, now);
                 t.like = (t.like - 0.12).max(-1.0);
                 p.remember(Memory { when: now, act: Deed::Insult, by: j, to: i, place: town, feel: -0.35, sure: 1.0, from: 0, note: String::new() });
+                let n = self.name(j);
+                self.slighted(i, j, &format!("has had words with {n}, in front of people"));
+                self.minded.push_back(i);
             }
         }
     }
@@ -2164,6 +2217,13 @@ impl Society {
                 }
             }
         }
+        // somebody will write to those who grieve
+        let left: Vec<Id> = ties.iter().map(|t| t.who).filter(|w| *w > 1 && self.people[*w as usize].alive() && self.people[*w as usize].mood.grief > 0.4).take(2).collect();
+        for w in left {
+            if let Some(f) = self.people[w as usize].ties.iter().filter(|t| t.who > 1 && t.who != id && t.like > 0.25 && self.people[t.who as usize].alive()).max_by(|a, b| a.like.total_cmp(&b.like)).map(|t| t.who) {
+                self.minded.push_back(f);
+            }
+        }
         // what they leave behind goes to whoever is left
         let heirs: Vec<Id> = std::iter::once(partner).chain(kids).filter(|h| *h > 1 && self.people[*h as usize].alive()).collect();
         if let Some(h) = heirs.first().copied() {
@@ -2356,6 +2416,10 @@ impl Society {
             return;
         }
         let from = self.p(id).town;
+        // (and somebody will put up a bill with their name on it)
+        if let Some(w) = self.p(id).ties.iter().filter(|t| t.who > 1 && !matches!(t.kin, Kin::None | Kin::Colleague | Kin::Boss | Kin::Rival | Kin::Ex) && self.p(t.who).alive()).map(|t| t.who).next() {
+            self.minded.push_back(w);
+        }
         if seen {
             self.deed(Deed::Machine, 0, id, from, None, "it knew my weight".into());
         } else {

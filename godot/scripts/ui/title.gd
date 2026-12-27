@@ -14,7 +14,10 @@ var me := {"given": "", "family": "", "male": false, "culture": 0, "age": 24.0, 
 var making := false
 var told := []
 var done := 0.0
+var listening := false  # the world is waiting for a storyteller
 var word := ""
+var signal_ := ""  # what whoever would tell the lore says of itself
+var asked := ""
 
 
 func begin(_o: Dictionary) -> void:
@@ -34,7 +37,10 @@ func finish() -> void:
 
 
 func key(e: InputEventKey) -> bool:
-	if e.is_action("menu") and page != "" and not making:
+	if e.is_action("menu") and making:
+		_leave_off()
+		return true
+	if e.is_action("menu") and page != "":
 		page = ""
 		stage.recast(Prefs.v["favourite"])
 		return true
@@ -47,10 +53,26 @@ func _process(dt: float) -> void:
 	if making and game.world:
 		var p: Dictionary = game.world.progress()
 		done = lerpf(done, p["done"], 1.0 - exp(-dt * 3.0))
-		if told.is_empty() or told[-1] != p["text"]:
+		listening = p["listening"]
+		if p["text"] != "" and (told.is_empty() or told[-1] != p["text"]):
 			told.append(p["text"])
 			if told.size() > 9:
 				told.pop_front()
+	elif page == "new" and (o["lore"] or o["mind"]):
+		_sound_out()
+
+
+## Is there anybody at the other end of the wire? Asked once for every address, while the page is open.
+func _sound_out() -> void:
+	var at: String = str(Prefs.v["llm_url"]) + str(Prefs.v["llm_key"])
+	if asked != at:
+		asked = at
+		signal_ = "..."
+		BloomArt.inspect("title", Prefs.v["llm_url"], Prefs.v["llm_key"])
+	elif signal_ == "...":
+		var d = BloomArt.collect("title")
+		if d:
+			signal_ = "%s The world will tell its own past." % d["error"] if d.has("error") else "%s is listening." % (d["model"] if d.get("model", "") != "" else "It")
 
 
 func failed(why: String) -> void:
@@ -193,7 +215,14 @@ func _new() -> void:
 	y += 46
 	toggle("lore", Rect2(x, y, 330, 30), "Language model writes the lore", o["lore"], func(v): o["lore"] = v, "Histories, books and names are told by the model in Settings, on top of the world's own reckoning")
 	toggle("mind", Rect2(x + 358, y, 310, 30), "True LLM Mode", o["mind"], func(v): o["mind"] = v, "The model is everyone's mind. Slow, and strange.")
-	y += 44
+	y += 36
+	if o["lore"] or o["mind"]:
+		var ok := signal_.ends_with("listening.")
+		UI.icon(self, Vector2(x + 10, y + 12), "signal", 16, UI.GLOW if ok else UI.AMBER)
+		UI.text(self, Vector2(x + 26, y + 17), "%s: %s" % [Prefs.v["llm_url"], signal_ if signal_ != "" else "..."], 14, UI.TEXT if ok else UI.AMBER, "text", 0, wide - 170)
+		button("wire", Rect2(x + wide - 132, y - 2, 132, 28), "Change", func(): asked = ""; game.open("settings", {"tab": 5}), {"icon": "gear", "size": 13, "tone": "metal"})
+		y += 32
+	y += 8
 	y += UI.heading(self, Vector2(x, y), "You", wide)
 	field("given", Rect2(x, y, 226, 36), me["given"], func(t): me["given"] = t, "Given name")
 	field("family", Rect2(x + 238, y, 226, 36), me["family"], func(t): me["family"] = t, "Family name")
@@ -257,7 +286,22 @@ func _making() -> void:
 		UI.text(self, q.position + Vector2(0, 44 + i * 19), ("> " if last else "  ") + String(told[i]) + ("_" if last and fmod(age, 0.6) < 0.3 else ""), 17, Color(UI.CYAN if last else UI.WIRE, a), "mono", 0, q.size.x)
 	UI.bar(self, Rect2(q.position.x, q.end.y - 14, q.size.x, 22), done, "ice")
 	slant()
+	# (nobody has to sit it out)
+	var y := size.y - 62.0
+	button("leave", Rect2(640, y, 150, 38), "Leave off", _leave_off, {"icon": "back", "tone": "metal", "size": 16, "tip": "Back to the menu. Nothing has been made yet."})
+	if listening:
+		button("hush", Rect2(802, y, 262, 38), "Go on without the model", func(): game.world.hush(), {"icon": "chip", "tone": "amber", "size": 16, "tip": "What it has told by now is kept. The world tells the rest itself."})
 	UI.over(self, Vector2(74, size.y - 18), HINTS[int(age / 7.0) % HINTS.size()], 17, UI.TEXT)
+
+
+## Think better of it.
+func _leave_off() -> void:
+	game.abandon()
+	making = false
+	listening = false
+	told = []
+	page = "new" if o["name"] != "" else ""
+	_sketch()
 
 
 # ------------------------------------------------------------- going back

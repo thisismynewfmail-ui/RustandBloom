@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use std::io::Read;
 use std::time::Duration;
 
 /// Everything about how the model is asked.
@@ -81,16 +82,23 @@ pub struct Reply {
     pub thought: String,
     pub calls: Vec<Call>,
     pub used: (u32, u32),
+    /// it had not finished when it had to stop
+    pub cut: bool,
 }
 
 /// A tool as the model is told of it: name, what it is for, and its arguments as
-/// `name: kind - meaning`; kinds are `text number yes` or a list of choices `a|b|c`.
+/// `name: kind - meaning`; kinds are `text number yes list` or a list of choices `a|b|c`.
 pub struct Tool {
     pub name: &'static str,
     pub about: &'static str,
     pub args: &'static [(&'static str, &'static str, &'static str)],
 }
 impl Tool {
+    /// How much there is to read about it.
+    pub fn size(&self) -> usize {
+        // (what is written round every one of them, and round every argument)
+        100 + self.name.len() + self.about.len() + self.args.iter().map(|a| a.0.len() * 2 + if a.1.contains('|') { a.1.len() + a.1.matches('|').count() * 2 + 10 } else { 0 } + a.2.len() + 44).sum::<usize>()
+    }
     fn wire(&self) -> Value {
         let mut props = Map::new();
         for (n, kind, about) in self.args {
@@ -98,6 +106,7 @@ impl Tool {
                 "text" => json!({ "type": "string", "description": about }),
                 "number" => json!({ "type": "number", "description": about }),
                 "yes" => json!({ "type": "boolean", "description": about }),
+                "list" => json!({ "type": "array", "items": { "type": "string" }, "description": about }),
                 list => json!({ "type": "string", "enum": list.split('|').collect::<Vec<_>>(), "description": about }),
             };
             props.insert(n.to_string(), v);
@@ -113,15 +122,109 @@ fn agent(secs: u64) -> ureq::Agent {
 fn sign(r: ureq::Request, key: &str) -> ureq::Request {
     if key.is_empty() { r } else { r.set("Authorization", &format!("Bearer {key}")) }
 }
+/// No answer is longer than this, whatever the server thinks.
+const MOST: u64 = 4 << 20;
+
+/// What went wrong, in one line.
 fn plain(e: ureq::Error) -> String {
     match e {
         ureq::Error::Status(code, r) => {
-            let body = r.into_string().unwrap_or_default();
-            let why = serde_json::from_str::<Value>(&body).ok().and_then(|v| v["error"]["message"].as_str().or(v["error"].as_str()).map(str::to_string)).unwrap_or(body);
-            format!("The server answered {code}: {}", why.chars().take(300).collect::<String>())
+            let mut b = String::new();
+            let _ = r.into_reader().take(64 << 10).read_to_string(&mut b);
+            let why = serde_json::from_str::<Value>(&b).ok().and_then(|v| v["error"]["message"].as_str().or(v["error"].as_str()).or(v["message"].as_str()).map(str::to_string)).unwrap_or(b);
+            let why = one_line(&why, 180);
+            format!("The server answered {code}{}{why}", if why.is_empty() { "" } else { ": " })
         }
-        ureq::Error::Transport(t) => format!("Nobody answers there ({})", t.kind()),
+        ureq::Error::Transport(t) => {
+            let s = t.to_string();
+            if s.contains("timed out") { "It took too long to answer.".into() } else if s.contains("closed before") || s.contains("reset") || s.contains("Unexpected EOF") { "The answer broke off.".into() } else { format!("Nobody answers there ({}).", t.kind()) }
+        }
     }
+}
+/// For a screen with room for one.
+pub fn one_line(s: &str, most: usize) -> String {
+    let t = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() <= most { t } else { t.chars().take(most.saturating_sub(3)).collect::<String>() + "..." }
+}
+/// Read an answer to its end, or as far as anybody could be asked to.
+fn body(r: ureq::Response) -> Result<Value, String> {
+    let mut b = vec![];
+    if let Err(e) = r.into_reader().take(MOST + 1).read_to_end(&mut b) {
+        return Err(if matches!(e.kind(), std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) { "It took too long to answer.".into() } else { "The answer broke off.".into() });
+    }
+    if b.len() as u64 > MOST {
+        return Err("The answer went on and on.".into());
+    }
+    serde_json::from_slice(&b).map_err(|_| "The answer made no sense.".to_string())
+}
+
+/// The first object or list in a piece of text, whatever is wrapped round it, and as much of it as there is: commas too
+/// many are dropped, and if it was cut off, what had been said by then is kept.
+pub fn object(t: &str) -> Option<Value> {
+    let a = t.find(['{', '['])?;
+    whole_of(&t[a..]).map(|x| x.0)
+}
+/// Every one there is, one after the other.
+pub fn objects(t: &str) -> Vec<Value> {
+    let (mut v, mut t) = (vec![], t);
+    while let Some(a) = t.find('{') {
+        let Some((o, n)) = whole_of(&t[a..]) else { break };
+        v.push(o);
+        t = &t[(a + n.max(1)).min(t.len())..];
+        if v.len() > 60 {
+            break;
+        }
+    }
+    v
+}
+/// And how much of the text it took.
+fn whole_of(s: &str) -> Option<(Value, usize)> {
+    let mut it = serde_json::Deserializer::from_str(s).into_iter::<Value>();
+    if let Some(Ok(v)) = it.next() {
+        return Some((v, it.byte_offset()));
+    }
+    let mut o = String::with_capacity(s.len());
+    let (mut open, mut text, mut esc): (Vec<char>, bool, bool) = (vec![], false, false);
+    // wherever it could have stopped and still have been whole
+    let mut cuts: Vec<(usize, Vec<char>)> = vec![];
+    let tidy = |w: String| serde_json::from_str::<Value>(&w).ok();
+    let back = |o: &str, cuts: &[(usize, Vec<char>)]| cuts.iter().rev().take(80).find_map(|(n, st)| tidy(o[..*n].chars().chain(st.iter().rev().copied()).collect()));
+    for (i, c) in s.char_indices() {
+        if text {
+            match c {
+                _ if esc => { esc = false; o.push(c) }
+                '\\' => { esc = true; o.push(c) }
+                '"' => { text = false; o.push(c) }
+                '\n' => o.push_str("\\n"),
+                '\t' => o.push_str("\\t"),
+                c if (c as u32) < 32 => {}
+                c => o.push(c),
+            }
+            continue;
+        }
+        match c {
+            '"' => { text = true; o.push(c) }
+            '{' => { open.push('}'); o.push(c) }
+            '[' => { open.push(']'); o.push(c) }
+            '}' | ']' => {
+                // a comma too many is the commonest slip
+                while o.ends_with(|c: char| c.is_whitespace() || c == ',') { o.pop(); }
+                open.pop();
+                o.push(c);
+                if open.is_empty() {
+                    return tidy(o.clone()).or_else(|| back(&o, &cuts)).map(|v| (v, i + 1));
+                }
+            }
+            ',' => { cuts.push((o.len(), open.clone())); o.push(c) }
+            c => o.push(c),
+        }
+    }
+    // it was cut off: shut whatever is open
+    let mut w = o.clone();
+    if esc { w.pop(); }
+    if text { w.push('"') }
+    w.extend(open.iter().rev());
+    tidy(w).or_else(|| back(&o, &cuts)).map(|v| (v, s.len()))
 }
 
 /// Ask for the next thing to be said.
@@ -155,8 +258,22 @@ pub fn chat(d: &Dial, turns: &[Turn], tools: &[&Tool], secs: u64) -> Result<Repl
         }
         r => r,
     };
-    let v: Value = r.map_err(plain)?.into_json().map_err(|e| format!("The answer made no sense: {e}"))?;
-    read(&v)
+    let mut r = read(&body(r.map_err(plain)?)?)?;
+    // and others write them out as if they were an answer
+    if r.calls.is_empty() && !tools.is_empty() && r.text.contains("{") {
+        let mine = |n: &str| tools.iter().any(|t| t.name == n);
+        for o in objects(&r.text) {
+            let o = if o["function"].is_object() { o["function"].clone() } else { o };
+            let Some(n) = o["name"].as_str().or(o["tool"].as_str()).filter(|n| mine(n)) else { continue };
+            let a = [&o["arguments"], &o["parameters"], &o["args"]].into_iter().find(|a| !a.is_null()).cloned().unwrap_or(json!({}));
+            let a = match a { Value::String(s) => object(&s).unwrap_or(json!({})), a => a };
+            r.calls.push(Call { id: format!("call_{}", r.calls.len()), name: n.into(), args: a });
+        }
+        if !r.calls.is_empty() {
+            r.text = r.text[..r.text.find(['{', '[']).unwrap_or(0)].trim().trim_end_matches("```json").trim_end_matches("```").trim().to_string();
+        }
+    }
+    Ok(r)
 }
 
 fn read(v: &Value) -> Result<Reply, String> {
@@ -179,14 +296,14 @@ fn read(v: &Value) -> Result<Reply, String> {
         .enumerate()
         .filter_map(|(i, c)| {
             let f = &c["function"];
-            let args = match &f["arguments"] { Value::String(s) => serde_json::from_str(s).unwrap_or(json!({})), o => o.clone() };
+            let args = match &f["arguments"] { Value::String(s) => object(s).unwrap_or(json!({})), o => o.clone() };
             Some(Call { id: c["id"].as_str().map_or(format!("call_{i}"), str::to_string), name: f["name"].as_str()?.to_string(), args })
         })
         .collect();
     // and small models write their calls out as text
     while let Some(a) = text.find("<tool_call>") {
         let b = text[a..].find("</tool_call>").map_or(text.len(), |i| a + i);
-        if let Ok(j) = serde_json::from_str::<Value>(text[a + 11..b].trim()) {
+        if let Some(j) = object(&text[a + 11..b]) {
             if let Some(n) = j["name"].as_str() {
                 calls.push(Call { id: format!("call_{}", calls.len()), name: n.into(), args: j["arguments"].clone() });
             }
@@ -194,7 +311,8 @@ fn read(v: &Value) -> Result<Reply, String> {
         text.replace_range(a..(b + 12).min(text.len()), "");
     }
     let u = &v["usage"];
-    Ok(Reply { text: text.trim().to_string(), thought, calls, used: (u["prompt_tokens"].as_u64().unwrap_or(0) as u32, u["completion_tokens"].as_u64().unwrap_or(0) as u32) })
+    let cut = v["choices"][0]["finish_reason"] == "length";
+    Ok(Reply { text: text.trim().to_string(), thought, calls, cut, used: (u["prompt_tokens"].as_u64().unwrap_or(0) as u32, u["completion_tokens"].as_u64().unwrap_or(0) as u32) })
 }
 
 /// What a server says of itself.
@@ -211,7 +329,7 @@ pub struct About {
 pub fn inspect(url: &str, key: &str) -> Result<About, String> {
     let base = url.trim().trim_end_matches('/');
     let root = base.strip_suffix("/v1").unwrap_or(base);
-    let get = |u: String| -> Result<Value, String> { sign(agent(8).get(&u), key).call().map_err(plain)?.into_json().map_err(|e| e.to_string()) };
+    let get = |u: String| -> Result<Value, String> { body(sign(agent(8).get(&u), key).call().map_err(plain)?) };
     let mut a = About::default();
     let list = get(format!("{base}/models"))?;
     for m in list["data"].as_array().or(list["models"].as_array()).into_iter().flatten() {
@@ -241,7 +359,7 @@ pub fn inspect(url: &str, key: &str) -> Result<About, String> {
     if a.template.is_empty() && !a.model.is_empty() {
         // Ollama keeps its template with the model
         if let Ok(r) = sign(agent(8).post(&format!("{root}/api/show")), key).send_json(json!({ "model": a.model })) {
-            if let Ok(v) = r.into_json::<Value>() {
+            if let Ok(v) = body(r) {
                 a.template = v["template"].as_str().unwrap_or("").to_string();
                 if let Some(c) = v["model_info"].as_object().and_then(|m| m.iter().find(|(k, _)| k.ends_with("context_length"))).and_then(|(_, v)| v.as_u64()) {
                     a.context = c as u32;
@@ -264,45 +382,112 @@ pub fn inspect(url: &str, key: &str) -> Result<About, String> {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Read, Write};
+    use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
     use std::sync::{Arc, Mutex};
 
+    /// How a stand-in server may answer.
+    pub enum Answer {
+        Said(u16, Value),
+        /// these very bytes, and then it hangs up
+        Bytes(Vec<u8>),
+        /// after so long
+        Late(Duration, Value),
+        /// never
+        Mute,
+    }
+
     /// A stand-in server: answers each request with what `f` makes of its path and body.
-    pub fn serve(f: impl Fn(&str, &Value) -> (u16, Value) + Send + 'static) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
+    pub fn serve(f: impl Fn(&str, &Value) -> (u16, Value) + Send + Sync + 'static) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
+        serve_ill(move |p, v| { let (c, a) = f(p, v); Answer::Said(c, a) })
+    }
+    /// The same, with bad manners if need be.
+    pub fn serve_ill(f: impl Fn(&str, &Value) -> Answer + Send + Sync + 'static) -> (String, Arc<Mutex<Vec<(String, Value)>>>) {
         let l = TcpListener::bind("127.0.0.1:0").expect("a port");
         let at = format!("http://{}/v1", l.local_addr().expect("bound"));
         let heard: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
         let log = heard.clone();
+        let f = Arc::new(f);
         std::thread::spawn(move || {
             for s in l.incoming().flatten() {
-                let mut r = BufReader::new(s);
-                let mut line = String::new();
-                if r.read_line(&mut line).unwrap_or(0) == 0 {
-                    continue;
-                }
-                let path = line.split_whitespace().nth(1).unwrap_or("/").to_string();
-                let mut n = 0;
-                loop {
-                    let mut h = String::new();
-                    let _ = r.read_line(&mut h);
-                    if h.trim().is_empty() {
-                        break;
+                let (f, log) = (f.clone(), log.clone());
+                std::thread::spawn(move || {
+                    let mut r = BufReader::new(s);
+                    let mut line = String::new();
+                    if r.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
                     }
-                    if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
-                        n = v.trim().parse().unwrap_or(0);
+                    let path = line.split_whitespace().nth(1).unwrap_or("/").to_string();
+                    let mut n = 0;
+                    loop {
+                        let mut h = String::new();
+                        let _ = r.read_line(&mut h);
+                        if h.trim().is_empty() {
+                            break;
+                        }
+                        if let Some(v) = h.to_ascii_lowercase().strip_prefix("content-length:") {
+                            n = v.trim().parse().unwrap_or(0);
+                        }
                     }
-                }
-                let mut b = vec![0; n];
-                let _ = r.read_exact(&mut b);
-                let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
-                let (code, out) = f(&path, &v);
-                log.lock().expect("log").push((path, v));
-                let t = out.to_string();
-                let _ = write!(r.get_mut(), "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{t}", t.len());
+                    let mut b = vec![0; n];
+                    let _ = r.read_exact(&mut b);
+                    let v: Value = serde_json::from_slice(&b).unwrap_or(Value::Null);
+                    let a = f(&path, &v);
+                    log.lock().expect("log").push((path, v));
+                    let (code, out) = match a {
+                        Answer::Said(c, v) => (c, v),
+                        Answer::Late(d, v) => { std::thread::sleep(d); (200, v) }
+                        Answer::Mute => { std::thread::sleep(Duration::from_secs(600)); return }
+                        Answer::Bytes(b) => { let _ = r.get_mut().write_all(&b); return }
+                    };
+                    let t = out.to_string();
+                    let _ = write!(r.get_mut(), "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{t}", t.len());
+                });
             }
         });
         (at, heard)
+    }
+    /// What a server sends back when somebody has spoken.
+    pub fn spoken(text: &str) -> Value {
+        json!({ "choices": [{ "message": { "role": "assistant", "content": text } }], "usage": { "prompt_tokens": 900, "completion_tokens": 60 } })
+    }
+
+    #[test]
+    fn bad_manners_are_told_in_one_line() {
+        let ask = |a: fn() -> Answer, secs: u64| {
+            let (url, _) = serve_ill(move |_, _| a());
+            let t = std::time::Instant::now();
+            let r = chat(&Dial { url, ..Default::default() }, &[Turn::new(Who::User, "Well?")], &[], secs);
+            assert!(t.elapsed().as_secs() < secs + 4, "waited too long");
+            let e = r.expect_err("it could not have been understood");
+            assert!(!e.contains('\n') && e.len() < 260, "{e}");
+            e
+        };
+        assert!(ask(|| Answer::Said(500, json!({ "error": { "message": "out of\nmemory" } })), 4).contains("500: out of memory"));
+        assert!(ask(|| Answer::Said(200, json!({ "choices": [] })), 4).contains("empty"));
+        assert!(ask(|| Answer::Said(200, Value::String("no".into())), 4).contains("empty"));
+        assert_eq!(ask(|| Answer::Bytes(b"HTTP/1.1 200 OK\r\nContent-Length: 900\r\n\r\n{\"choices\": [{\"mess".to_vec()), 4), "The answer broke off.");
+        assert_eq!(ask(|| Answer::Bytes(b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n<html>hello.".to_vec()), 4), "The answer made no sense.");
+        assert!(ask(|| Answer::Bytes(b"what do you want\r\n\r\n".to_vec()), 4).starts_with("Nobody answers there"));
+        assert_eq!(ask(|| Answer::Mute, 1), "It took too long to answer.");
+        assert_eq!(ask(|| Answer::Said(200, spoken(&"no ".repeat(1_600_000))), 20), "The answer went on and on.");
+    }
+
+    #[test]
+    fn what_was_meant_is_got_out_of_it() {
+        let v = object("Here you are:\n```json\n{\"a\": [1, 2,], \"b\": \"two\nlines\",}\n``` Anything else?").expect("mended");
+        assert_eq!(v, json!({ "a": [1, 2], "b": "two\nlines" }));
+        // cut off in the middle of a word, of a name, of a list
+        assert_eq!(object("{\"a\": \"the end of the wor"), Some(json!({ "a": "the end of the wor" })));
+        assert_eq!(object("{\"a\": 1, \"b\": {\"c\": [1, 2, 3], \"d"), Some(json!({ "a": 1, "b": { "c": [1, 2, 3] } })));
+        assert_eq!(objects("{\"a\":1}\n{\"a\":2} and {\"a\":3").len(), 3);
+        assert!(object("I would rather not.").is_none() && object("{{{").is_none());
+        // written out as if it were an answer
+        const T: &[Tool] = &[Tool { name: "go", about: "walk somewhere", args: &[("place", "text", "where to"), ("with", "list", "whom to take")] }];
+        let (url, heard) = serve(|_, _| (200, spoken("I will. {\"name\": \"go\", \"arguments\": {\"place\": \"the well\"}} {\"name\": \"fly\"}")));
+        let r = chat(&Dial { url, ..Default::default() }, &[Turn::new(Who::User, "Well?")], &[&T[0]], 5).expect("an answer");
+        assert_eq!((r.text.as_str(), r.calls.len(), r.calls[0].args["place"].as_str()), ("I will.", 1, Some("the well")));
+        assert_eq!(heard.lock().expect("log")[0].1["tools"][0]["function"]["parameters"]["properties"]["with"]["type"], "array");
     }
 
     #[test]

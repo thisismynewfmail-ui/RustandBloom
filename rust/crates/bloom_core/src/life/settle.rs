@@ -36,6 +36,9 @@ pub struct Party {
     pub yard: Yard,
     /// why there, in the words of whoever had been
     pub why: String,
+    /// and why it is called that
+    #[serde(default)]
+    pub called: String,
 }
 
 /// A road being brought somewhere.
@@ -164,6 +167,7 @@ impl Society {
     pub fn remove_to(&mut self, who: &[Id], to: u16, why: &str) {
         let Some(head) = who.first().copied() else { return };
         let from = self.p(head).town;
+        let left = self.p(head).home.map(|h| (h.town, h.lot)).filter(|h| self.dwellers(*h).iter().all(|i| who.contains(i)) && self.p(head).adult(&self.clock));
         // beds first: whoever gets there and finds nothing has only themselves to blame
         let mut taken: FxHashMap<(u16, u16), u8> = FxHashMap::default();
         for i in &self.towns[to as usize].folk {
@@ -213,6 +217,11 @@ impl Society {
             self.set(id, Errand { goal: Goal::Rest, lot, spot: u16::MAX, with: if id == head { who.get(1).copied().unwrap_or(0) } else { head }, set_out: now, arrive, until: arrive + 1.5 * HOUR, from: at, to: dest, why: format!("they live in {place} now"), task: 0, haste: false });
         }
         let (a, b) = (self.land.history.places[from as usize].name.clone(), self.land.history.places[to as usize].name.clone());
+        // they leave a word on the door
+        if let Some(h) = left.filter(|h| h.0 == from) {
+            let what = super::talk::cap(&why.replace("for them where they were", "for us").replace("they wanted", "we wanted"));
+            self.take_up_pen(head, super::pen::Why::Farewell, super::pen::Matter { place: b.clone(), what, ..Default::default() }, super::post::Spot::Door(h.0, h.1), None);
+        }
         let who = if who.len() > 1 { format!("the {} family", self.p(head).family) } else { self.name(head) };
         self.towns[from as usize].news.push(News { t: now, town: from, act: Deed::Joined, by: head, to: 0, text: format!("{who} left for {b}: {why}") });
         self.towns[to as usize].news.push(News { t: now, town: to, act: Deed::Joined, by: head, to: 0, text: format!("{who} came from {a} to live here: {why}") });
@@ -356,8 +365,46 @@ impl Society {
         self.towns[ti].news.push(n.clone());
         self.cry(ti as u16, format!("{}.", n.text));
         self.notable.push(n);
-        self.parties.push(Party { lead, who, from: ti as u16, at, arrive, name, coins, yard, why });
+        let called = crate::civ::phrase::phrase(&mut self.rng.fork("called"), &["it was written on the side of the cart", "that was the first word anybody said there", "{who} had a [grandmother|cow] of that name", "nobody could think of anything better, and it was getting dark", "it is what one shouts there, and what comes back", "they drew it out of a hat, and it was the only one that was not somebody's surname"], &[("who", &self.p(lead).given.clone())]);
+        self.parties.push(Party { lead, who, from: ti as u16, at, arrive, name, coins, yard, why, called });
+        self.think_of_a_name(lead);
         true
+    }
+
+    /// What is it to be called? There is time to think about it, on the way.
+    pub(super) fn think_of_a_name(&mut self, lead: Id) {
+        use super::advice::*;
+        let Some(from) = self.parties.iter().find(|p| p.lead == lead).map(|p| p.from) else { return };
+        if !self.worth_asking(from) {
+            return;
+        }
+        self.advised(Matter::Name(lead), 9.0, |s| {
+            let q = s.parties.iter().find(|p| p.lead == lead)?;
+            let home = &s.land.history.places[q.from as usize];
+            let b = Biome::from_u8(s.land.map.biome[mi(q.at.0 >> 5, q.at.1 >> 5)]);
+            let others: Vec<String> = s.land.history.places.iter().filter(|p| p.culture == home.culture).take(24).map(|p| p.name.clone()).collect();
+            Some(Question {
+                matter: Matter::Name(lead), who: lead, about: format!("What {} calls the new place", s.p(lead).given),
+                facts: vec![format!("{} and {} others have left {} to begin a village of their own, {:.1} km to the {}, in {}.", s.name(lead), q.who.len() - 1, home.name, ((q.at.0 - home.x) as f32).hypot((q.at.1 - home.z) as f32) / 1000.0, super::talk::compass(q.at.0 - home.x, q.at.1 - home.z), b.name()), format!("Why there: {}.", q.why), format!("For the time being they call it {}.", q.name), format!("Other places of theirs are called {}. It must not be one of those.", others.join(", "))],
+                ways: vec![], asked: 0.0, until: 0.0, sent: false,
+            })
+        });
+    }
+    /// Somebody has thought of a better name. It has to be one, and nobody else's.
+    pub(super) fn christen(&mut self, lead: Id, name: &str, said: &str) {
+        let Some(name) = super::advice::a_name(name).filter(|n| !self.land.history.places.iter().any(|p| p.name.eq_ignore_ascii_case(n))) else { return };
+        let Some(k) = self.parties.iter().position(|p| p.lead == lead) else { return };
+        let old = std::mem::replace(&mut self.parties[k].name, name.clone());
+        if said.len() > 6 {
+            self.parties[k].called = said.trim_end_matches('.').to_string();
+        }
+        for i in self.parties[k].who.clone() {
+            if let Some(e) = self.errands[i as usize].as_mut() {
+                e.why = e.why.replace(&old, &name);
+            }
+        }
+        let about = format!("What {} calls the new place", self.p(lead).given);
+        self.verdict(&about, name);
     }
 
     /// They are there. Tents first.
@@ -421,6 +468,7 @@ impl Society {
         let far = ((home.x - q.at.0) as f32).hypot((home.z - q.at.1) as f32);
         let way = super::talk::compass(q.at.0 - home.x, q.at.1 - home.z);
         let text = format!("{} was founded by {} with {} from {}, {:.1} km to the {way}: {}", q.name, self.name(q.lead), if who.len() == 2 { "one other".into() } else { format!("{} others", who.len() - 1) }, home.name, far / 1000.0, q.why);
+        let text = if q.called.is_empty() { text } else { format!("{text}. It is called {} because {}", q.name, q.called.trim_start_matches("Because ").trim_start_matches("because ")) };
         self.land.history.since.push(Event { year: year.max(NOW), deed: Turn::Founding, cultures: vec![home.culture], place: Some(id), people: vec![self.name(q.lead)], text: text.clone() });
         let n = News { t: now, town: id, act: Deed::Built, by: q.lead, to: 0, text };
         self.towns[id as usize].news.push(n.clone());

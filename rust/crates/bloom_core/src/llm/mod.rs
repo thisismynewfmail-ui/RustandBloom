@@ -2,9 +2,12 @@
 //!
 //! `wire` talks to the server, `prompt` says who is speaking, `tools` is what they can do
 //! about it, `brain` keeps it all from ever holding anybody up, and `lore` lets the model
-//! have a hand in the six centuries before the story starts.
+//! have a hand in the six centuries before the story starts. `quill` has what is written put in
+//! the words of whoever wrote it, and `counsel` asks those who decide things before they do.
 pub mod brain;
+pub mod counsel;
 pub mod lore;
 pub mod prompt;
+pub mod quill;
 pub mod tools;
 pub mod wire;

@@ -95,6 +95,19 @@ pub struct Message {
 }
 
 /// The tools it makes sense to hand somebody now.
+/// What one can do without, when there is little room for being told about it: last first.
+const SPARE: [&str; 21] = ["remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_work", "call_watch", "recall", "hire", "look", "write"];
+
+/// As many of the tools as can be told of in so many letters.
+pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
+    let rank = |t: &Tool| SPARE.iter().position(|n| *n == t.name).unwrap_or(SPARE.len());
+    while v.len() > 8 && v.iter().map(|t| t.size()).sum::<usize>() > most {
+        let i = (0..v.len()).max_by_key(|i| (rank(v[*i]), *i)).unwrap_or(0);
+        v.remove(i);
+    }
+    v
+}
+
 pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     let s = &st.soc;
     let q = s.p(who);

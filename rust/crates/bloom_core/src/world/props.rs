@@ -374,7 +374,7 @@ pub(crate) const W: Rgb = Rgb(255, 255, 255);
 pub(crate) fn sheer(n: &str) -> u8 {
     if n.starts_with("glass") || matches!(n, "bio_membrane" | "ice" | "water" | "holo" | "steam") {
         Q_BLEND
-    } else if matches!(n, "bars" | "grate" | "chain" | "fire" | "leaves_oak" | "leaves_palm" | "fern" | "bio_grate" | "vine" | "reel") {
+    } else if matches!(n, "bars" | "grate" | "chain" | "fire" | "leaves_oak" | "leaves_palm" | "fern" | "bio_grate" | "vine" | "reel" | "scrawl_chalk" | "scrawl_soot") {
         Q_CUT
     } else {
         0
@@ -1311,6 +1311,19 @@ props! {
     VEINED_KETTLE "kettle with a heartbeat" Dread(0.4), true false [17.0 11.0 11.0] 9.0 0.0 ["odd" "kitchentop"] {ALL 0 4} goods::odd::veined_kettle;
     HAND_HOOKS "coat hooks like hands" Dread(0.45), false false [34.0 6.0 14.0] 12.0 0.0 ["odd" "coatwall"] {ALL 0 4} goods::odd::hand_hooks;
     SAC_LIGHT "light with something in it" Dread(0.5), false false [10.0 24.0 10.0] 16.0 0.1 ["odd" "hang"] {ALL 0 4} goods::odd::sac_light;
+    // ---- what is written on (`life/pen.rs` says what)
+    HOURS_CARD "card with the hours" Read(0.05), false false [10.0 13.0 1.0] 0.5 0.05 ["onwall"] {ALL 0 4} goods::paper::hours_card;
+    PINNED_NOTE "note on a nail" Read(0.1), true false [7.0 8.0 1.0] 0.1 0.0 ["onwall"] {ALL 0 4} goods::paper::pinned_note;
+    BILL "bill on the wall" Read(0.1), true false [18.0 24.0 1.0] 0.1 0.05 ["onwall"] {ALL 0 4} goods::paper::bill;
+    SCRAWL "writing on the wall" Read(0.05), false false [40.0 13.0 0.4] 0.0 -0.05 ["onwall"] {ALL 0 4} goods::paper::scrawl;
+    PLAQUE "inscription" Read(0.2), false false [26.0 17.0 2.0] 30.0 0.3 ["onwall"] {ALL 0 4} goods::paper::plaque;
+    WATCH_ORDERS "orders of the watch" Read(0.15), false false [21.0 26.0 2.0] 3.0 0.05 ["orders" "onwall"] {ALL 0 4} goods::paper::orders;
+    SHIP_PAPERS "ship's papers" Read(0.4), true false [10.0 2.0 11.0] 3.0 0.05 ["shippapers"] {ALL 0 4} goods::paper::ship_papers;
+    LEDGER "ledger" Read(0.2), true false [11.0 3.0 13.0] 5.0 0.05 ["ledger"] {ALL 0 4} goods::paper::ledger;
+    RECIPE_CARD "recipe on a card" Read(0.3), true false [7.0 0.5 5.0] 0.4 0.05 ["recipe"] {ALL 0 4} goods::paper::recipe_card;
+    CRAYON "child's drawing" Read(0.3), true false [11.0 1.1 9.0] 0.1 0.2 ["drawing"] {ALL 0 4} goods::paper::crayon;
+    NOTEBOOK "explorer's notebook" Read(0.8), true false [6.4 2.5 8.7] 9.0 0.15 ["notebook"] {ALL 0 4} goods::paper::notebook;
+    SKETCH_MAP "map drawn by hand" Read(0.5), true false [11.5 0.7 10.0] 4.0 0.15 ["sketch"] {ALL 0 4} goods::paper::sketch_map;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {
@@ -1527,6 +1540,10 @@ pub fn brittle(kind: u16) -> bool {
         return false;
     }
     d.carry && matches!(d.what, Use::Drink(..) | Use::Dish) || HARD.iter().any(|w| d.name.contains(w)) && !matches!(d.what, Use::Cook(_) | Use::Store(_) | Use::Bench(_) | Use::Bin | Use::Brew)
+}
+/// Is that writing on a wall done with the burnt end of a stick? Otherwise it is chalk (`goods/paper.rs`).
+pub fn soot(q: &Prop) -> bool {
+    Look::new(q.culture, q.tier, q.seed).h(1) <= 0.5
 }
 /// For grown people only: strong drink, tobacco, and what was made to hurt somebody.
 pub fn grown(kind: u16) -> bool {

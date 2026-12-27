@@ -2,7 +2,7 @@
 //!
 //! The pieces themselves are in the files beside this one, a function to a piece. `plain.rs` has
 //! what is in every house, in a form for each class, and `works.rs` those of them that open, run,
-//! burn or are used up; `gear.rs` has tools, machines and what stands in the street, `husk.rs`
+//! burn or are used up; `gear.rs` has tools, machines and what stands in the street, `paper.rs` what is written on, `husk.rs`
 //! what the Husbandry keeps in its sheds; `purse.rs` and `small.rs` what the poor, the middling and the rich have
 //! for the same need; the nine after them what only one people has; `odd.rs` what nobody
 //! remembers buying. What each of them is for, and who has it, stands in the table in
@@ -29,6 +29,7 @@ pub mod kuro;
 pub mod metro;
 pub mod odd;
 pub mod ossu;
+pub mod paper;
 pub mod plain;
 pub mod purse;
 pub mod salt;

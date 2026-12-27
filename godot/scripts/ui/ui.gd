@@ -69,11 +69,13 @@ static func snap(r: Rect2) -> Rect2:
 # ------------------------------------------------------------- letters
 
 ## `text` to read, `bold` for what stands out in it, `label` for names of things, keys and
-## numbers, `head` for titles, `mono` for what a machine says.
+## numbers, `head` for titles, `mono` for what a machine says. And what people write themselves (`leaf.gd`):
+## `hand` with a pen, `child` with a crayon, `scrawl` on a wall, `carved` into something.
 static func font(kind := "text") -> Font:
 	if not _fonts.has(kind):
 		var q: Array = {
 			"text": ["BarlowSemiCondensed-Medium", 0, 0.0], "bold": ["BarlowSemiCondensed-SemiBold", 0, 0.0], "label": ["Signal", 0, 0.35], "head": ["Michroma", 0, 1.35], "mono": ["Terminal", 0, 0.0],
+			"hand": ["Caveat-Medium", 0, 0.12], "child": ["GochiHand", 0, 0.0], "scrawl": ["CoveredByYourGrace", 1, 0.25], "carved": ["PirataOne", 1, 0.0],
 		}[kind]
 		var f := FontVariation.new()
 		f.base_font = load("res://assets/fonts/%s.ttf" % q[0])
