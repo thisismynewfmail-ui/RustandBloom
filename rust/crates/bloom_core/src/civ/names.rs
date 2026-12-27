@@ -127,6 +127,19 @@ pub fn family(culture: u8, r: &mut Rng) -> &'static str {
     r.pick(PEOPLE[(culture as usize).min(8)].2)
 }
 
+/// What people are called in the cities that nobody has found, and what their house has always looked after.
+const ELDER: (Parts, Parts, Parts) = (
+    &["Ysmara", "Thessa", "Oonith", "Aunelle", "Ulaia", "Qarune", "Ilmith", "Nahlia", "Vorenna", "Ebbath", "Zhaen", "Hyrille", "Mhoren", "Xethia"],
+    &["Uthren", "Ilmar", "Qaroth", "Vorun", "Zhael", "Hyrim", "Oomen", "Nahlos", "Ebbar", "Mhorin", "Aunis", "Thessur", "Xethan", "Ysander"],
+    &["Ninthstair", "Lowlamp", "Doorward", "Sweptcourt", "Bellcount", "Longwick", "Stillwell", "Underroot", "Ashkeep", "Hushgate", "Paleshutter", "Evenwater", "Lastcandle", "Firstkey"],
+);
+pub fn elder(male: bool, r: &mut Rng) -> &'static str {
+    r.pick(if male { ELDER.1 } else { ELDER.0 })
+}
+pub fn elder_house(r: &mut Rng) -> &'static str {
+    r.pick(ELDER.2)
+}
+
 /// Order of names follows the culture's custom.
 pub fn full(culture: u8, given: &str, family: &str) -> String {
     if matches!(culture, 3 | 5) { format!("{family} {given}") } else { format!("{given} {family}") }

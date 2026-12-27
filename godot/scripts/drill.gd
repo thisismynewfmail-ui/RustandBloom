@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers town). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air papers town lost). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## From the front door, with a language model that tells the past (`tools/stand_in.py` will do), in any of its moods:
 ##   godot --headless --path godot -- title drill mind=http://127.0.0.1:5080/v1 [mood=refuse] [hush]
@@ -26,7 +26,7 @@ func _ready() -> void:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
 		# (the map goes last: when it is done one is somewhere else, with nobody in it)
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "air": _air, "keep": _keep, "map": _chart}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "papers": _papers, "town": _town, "lost": _lost, "air": _air, "keep": _keep, "map": _chart}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -96,6 +96,17 @@ func _door() -> void:
 	_push("leave")
 	_check("one can leave off", await _until(func(): return not t.making and game.world == null, 3.0) and t.page == "new")
 	await _wait(1.0)
+	# ---- and once more, when it is made already and one is being set down in it (without the storyteller, who takes their time)
+	_push("lore")
+	await _wait(0.2)
+	_push("go")
+	if _check("it is made, and one is being set down in it", await _until(func(): return game.player != null and not game.playing, 200.0) and not game.playing):
+		_push("leave")
+		_check("one can leave off even then", await _until(func(): return not t.making and game.world == null, 3.0) and t.page == "new")
+		await _wait(3.0)
+		_check("and nobody is set down anywhere after all", not game.playing and game.world == null and game.screen == t)
+	_push("lore")
+	await _wait(0.2)
 	# ---- and this time to the end
 	var begun := Time.get_ticks_msec()
 	_push("go")
@@ -134,7 +145,9 @@ func _door() -> void:
 ## Books, boards, walls and letters: they open, there is something on them, and it is still there the next time.
 func _papers() -> void:
 	var w: BloomWorld = game.world
-	var words := func() -> String: return game.screen.text if game.screen and game.screen.get("page") == "book" else ""
+	# (what it says when the hand that writes it has stopped)
+	var words := func() -> String: return game.screen.text if game.screen and game.screen.get("page") == "book" and game.screen.due.is_empty() else ""
+	var here: Vector3 = w.player_spot()
 	# ---- a book, in the hand
 	await _hold_up("book")
 	game.player.pitch = 0.9
@@ -204,8 +217,27 @@ func _papers() -> void:
 			read += 1
 			break
 	_check("one can read what hangs there (%d sorts of %d)" % [read, sorts.size()], read > 0)
+	w.player_at(here)
+	await _wait(0.5)
 	# ---- and with somebody to ask, the words are their own
 	if game.args.has("mind"):
+		# what stands over the doors is what whoever keeps them would have there; and everybody has it from the same place
+		var told := func() -> Array: return w.fronts().filter(func(f): return f["told"])
+		_check("whoever keeps a business has been asked for its name", await _until(func(): return not told.call().is_empty() or w.mind_state()["log"].any(func(l): return l["what"].contains("over") and l["came"].contains("|")), 40.0))
+		# (nothing changes while one looks at it)
+		for go in 24:
+			game.player.yaw += PI * 0.5
+			await _wait(1.0)
+			if told.call().size() > 1:
+				break
+		await _wait(2.0)
+		var over: Array = told.call()
+		var plain := func(n: String) -> String: return n.trim_prefix("the ").to_lower()
+		_check("and it is up (%d of %d doors: %s)" % [over.size(), w.fronts().size(), ", ".join(over.slice(0, 4).map(func(f): return f["front"]))], not over.is_empty())
+		_check("what is painted there is what it is called", w.fronts().all(func(f): return f["name"] == "" or plain.call(f["front"]) == plain.call(f["name"])))
+		var plan: Dictionary = w.town_plan(over[0]["town"]) if not over.is_empty() else {}
+		_check("and the map says so too", not over.is_empty() and over.all(func(f): return f["town"] != over[0]["town"] or Array(plan["names"]).any(func(n): return String(n).begins_with(f["name"] + ","))))
+		_check("no two are called the same", over.map(func(f): return plain.call(f["name"])).size() == over.reduce(func(d, f): d[plain.call(f["name"])] = true; return d, {}).size())
 		_check("the model has been asked to write", await _until(func(): return w.papers().any(func(p): return p["told"]) or w.mind_state()["log"].any(func(l): return l["what"].contains("writ")), 30.0))
 		# whoever has to decide something is asked, and what they say leans on the scale
 		var n: int = w.show_questions()
@@ -307,14 +339,15 @@ func _chart() -> void:
 	await _wait(0.2)
 	_push("bookmark")
 	await _wait(0.2)
-	_check("a place can be written into the book", w.map_books().any(func(b): return b["place"] == told[0]["id"]))
+	var line: int = w.map_books().map(func(b): return b["place"]).find(told[0]["id"])
+	_check("a place can be written into the book", line >= 0)
 	m.pick = {}
-	_push("book0")
+	_push("book%d" % line)
 	await _wait(0.9)
 	_check("and the book finds it on the map", m.pick.get("id", -1) == told[0]["id"] and (m.mid * m.WORLD).distance_to(Vector2(told[0]["at"].x, told[0]["at"].z)) < 900.0)
 	_push("bookmark")
 	await _wait(0.2)
-	_check("and it can be struck out", w.map_books().is_empty())
+	_check("and it can be struck out", w.map_books().size() == had.size())
 	_push("walk")
 	await _wait(0.3)
 	_check("one cannot travel where one has never been: %s" % m.quote["why"], m.going.is_empty() and "never" in m.quote["why"])
@@ -364,6 +397,8 @@ func _chart() -> void:
 				var how: Dictionary = w.inner(whom) if whom > 1 else {}
 				if how.get("react", "") in ["Fight", "Arrest"]:
 					print("         %s, %s, %.0f m off: %s, %s" % [how["name"], w.person(whom).get("role", "?"), _gap(whom), how["react"], how["status"]])
+					for e in w.person(whom).get("memory", []).filter(func(q): return q["feel"] < -0.1 and q["sure"] > 0.3):
+						print("            because %s, %.1f days ago (%s, sure %.2f)" % [e["text"], e["days"], "saw it" if e["from"] == "" else "had it from " + e["from"], e["sure"]])
 			continue
 		var t0: float = await _time()
 		var hours: float = m.quote["foot"]
@@ -380,7 +415,11 @@ func _chart() -> void:
 		var b: Vector3 = w.player_spot()
 		_check("and not falling", b.distance_to(a) < 5.0 and absf(b.y - w.settle(b).y) < 0.6)
 		# (a tree or an awning is no house)
-		_check("and out of doors", [Vector3.ZERO, Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)].any(func(o): return w.clear_to(a + Vector3(0, 1.7, 0) + o, Vector3.UP, 40.0) > 30.0))
+		var round_: Array = [Vector3.ZERO, Vector3(1.6, 0, 0), Vector3(-1.6, 0, 0), Vector3(0, 0, 1.6), Vector3(0, 0, -1.6)].map(func(o): return a + Vector3(0, 1.7, 0) + o)
+		if not _check("and out of doors", round_.any(func(o): return w.clear_to(o, Vector3.UP, 40.0) > 30.0)):
+			for o: Vector3 in round_:
+				var up: float = w.clear_to(o, Vector3.UP, 40.0)
+				print("         at ", o, " there is ", w.block_at(o + Vector3(0, up + 0.05, 0)), " %.1f m up" % up)
 		if i == 0 and id > 0:
 			_check("and whoever walks with one comes too (%.1f m)" % _gap(id), _gap(id) < 4.5)
 	game.shut_all()
@@ -460,6 +499,36 @@ func _town() -> void:
 	await _wait(2.5)
 	_check("and dressed again it passes (%.2f)" % w.me()["dress"]["shame"], w.me()["dress"]["shame"] < 0.25)
 	w.god(false)
+
+
+## A city that is on nobody's map, and is not empty: somebody looks up, and has had the words ready for a very long time.
+func _lost() -> void:
+	var w: BloomWorld = game.world
+	var from: Vector3 = w.player_spot()
+	var at: Vector3 = w.find_place(-1, "kept")
+	if not _check("there is a city that nobody has found", at != Vector3.ZERO):
+		return
+	_check("and nothing on the map says so", not w.map_places().any(func(p): return p["hidden"]))
+	w.god(true)
+	w.set_time(10.0, 0.8)
+	await _stand(at)
+	var there := func() -> Array: return range(24).map(func(k): return w.who_near(k)).filter(func(i): return i > 1)
+	_check("there are people in it (%d in sight)" % there.call().size(), await _until(func(): return there.call().size() > 2, 30.0))
+	var said := func() -> Array:
+		var v := []
+		for i: int in there.call():
+			v.append_array(w.talk_log(i).filter(func(e): return e["by"] == "them").map(func(e): return "%s: %s" % [w.person(i)["name"], e["text"]]))
+		return v
+	# (whoever sees one first comes over; and if they are all indoors one goes and looks)
+	var heard: bool = await _until(func(): return not said.call().is_empty(), 25.0)
+	if not heard:
+		await _up_to(await _find())
+		heard = await _until(func(): return not said.call().is_empty(), 25.0)
+	_check("and somebody has a word for whoever comes in (%s)" % ("; ".join(said.call().slice(0, 3)) if heard else "nobody said anything"), heard)
+	var mark: Array = w.map_places().filter(func(p): return p["hidden"])
+	_check("from now on it is on one's own map: %s" % ", ".join(mark.map(func(p): return "%s, a %s of %s, %d people" % [p["name"], p["what"], p["people_name"], p["folk"]])), mark.size() == 1 and mark[0]["folk"] > 30 and not mark[0]["gone"])
+	w.god(false)
+	await _stand(from)
 
 
 ## Stand somewhere, once the ground is there to stand on.

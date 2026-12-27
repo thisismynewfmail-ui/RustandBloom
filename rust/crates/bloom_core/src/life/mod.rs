@@ -10,6 +10,7 @@ pub mod capsule;
 pub mod closely;
 pub mod council;
 pub mod drive;
+pub mod elders;
 pub mod estate;
 pub mod face;
 pub mod fight;

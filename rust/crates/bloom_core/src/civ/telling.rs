@@ -355,6 +355,19 @@ pub const SECRETS: &[(Bearer, &str, &str, &str)] = &[
         "at the river's edge, under a flat stone: a shawl, and what is in it"),
 ];
 /// Of the cities nobody remembers, there is nobody to ask. `{ruin} {at} {who} {year}`
+/// The same for those that are not empty: a rumour, and what is so.
+pub const LIVED_IN: &[(Bearer, &str, &str, &str)] = &[
+    (Bearer::Letter, "\"We went a day too far. There is a wall, and over the gate it says {ruin}, and behind it somebody was singing, and sweeping in time to it. I did not knock. {other} says that one does not, at our age.\" {who} of {at} wrote that in {year}, and was asked, kindly, what they had been eating",
+        "They never left {ruin}. They have always been told that whoever built it will want it back, and so they sweep it, every morning, from the middle outward, and have done for longer than there have been years. They are nearly finished. They have been nearly finished for as long as anybody can remember",
+        "in the middle, where the lamps are lit"),
+    (Bearer::Book, "The almanac for {year} has a line in it that nobody at {at} admits to: 'In {ruin} they set a place at table for whoever may come. Nobody has come. It is not the setting of it that tires one.' It was taken out in the next printing",
+        "There is one chair too many at every table in {ruin}. It is for somebody from outside. The children are taught what to say, in case it happens while they are the only ones at home: 'You are late. It does not matter. Sit down.'",
+        "at any table, on the side towards the door"),
+    (Bearer::Wall, "On the wall of the inn at {at} somebody called {who} wrote in {year}, in very good chalk: IN {ruin} THEY ASKED ME WHETHER IT WAS OVER. I SAID YES. I HOPE THAT WAS RIGHT",
+        "They went in, at {ruin}, to wait until it should be over. The gates stand open. Nobody has come in by them to say that it is, or what it was. They would come out if somebody asked them politely, and they have brooms",
+        "at the gate, on the inside, where the step is worn"),
+];
+
 pub const LOST: &[(Bearer, &str, &str, &str)] = &[
     (Bearer::Book, "The [travels|dreams] of {who}, printed at {at} in {year} and laughed at, give a whole chapter to a place called {ruin}, 'where every door is a hand's breadth too tall, and the cradles are the right size'",
         "They were as many as we are, and as sure of themselves. The last wall they built has a row of pegs along it, for cloaks, and under every peg a name, and under every name a weight. The weights go up from left to right. Then the wall stops, in the middle of a peg",

@@ -456,6 +456,9 @@ pub struct Person {
     pub garb: super::attire::Garb,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trunk: Vec<(super::attire::Garb, Vec<Garment>)>,
+    /// one of those who were here before anybody, out of a city that nobody has found (`civ::fallen`)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elder: bool,
     /// 0 dry .. 1 wet through
     #[serde(default)]
     pub soaked: f32,

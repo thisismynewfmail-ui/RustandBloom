@@ -2,7 +2,7 @@
 
 **Code:** `llm/wire.rs` (talking to the server), `llm/brain.rs` (what is asked, and what is done with it),
 `llm/prompt.rs` (what somebody is told), `llm/tools.rs` (what they can do), `llm/counsel.rs` with `life/advice.rs` (asked before
-something is decided), `llm/quill.rs` (what is written), `llm/lore.rs` (the past), `llm/mod.rs`.
+something is decided), `llm/quill.rs` (what is written), `llm/signs.rs` (what stands over a door), `llm/lore.rs` (the past), `llm/mod.rs`.
 **Seen in the game:** Settings, *Language model*; F7 shows what was asked and answered, and how far it moved anybody.
 
 ## The idea
@@ -23,7 +23,7 @@ if it does not come, they say what they would have said, and do what they would 
 
 `prompt::who` (who they are) + `here` (what is round them, which street it is, and `straits`: whether they think they are held, a collar, too many
 people, something they must report, places they know) + `known` (what anybody knows who lives there: what they have on, their family and where it is, what is going up and why, who is
-away and what has been brought home, prices, news, a letter in their pocket, a few of the things that are told of the place) + `recall` (the memories that bear on this) + `rules`. For a
+away and what has been brought home, which feast is coming, prices, news, a letter in their pocket, a few of the things that are told of the place) + `recall` (the memories that bear on this) + `rules`. For a
 conversation, also how they feel about the player, what the player looks like, and the end of the page kept with them. All of it is what *that person*
 could know. The same signs that drive them without a model are in it, in the same words.
 

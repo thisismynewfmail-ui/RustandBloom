@@ -375,7 +375,8 @@ impl Society {
         }
         let t = self.land.towns[ti].clone();
         let people = self.towns[ti].folk.len();
-        if t.culture >= HUSK || people < 4 {
+        // (in a city that was finished before there were years there is nothing to deliberate)
+        if t.culture >= HUSK || people < 4 || self.land.history.places[ti].kept() {
             return;
         }
         // a place that has grown is a larger sort of place
@@ -996,7 +997,15 @@ impl Society {
         if let Some(v) = self.near.get(&(ti as u16)) {
             return v.clone();
         }
-        let me = &self.land.history.places[ti];
+        let places = &self.land.history.places;
+        let me = &places[ti];
+        // whoever has come to an understanding with a city that nobody had found (`elders`): no road shows that
+        let mut found: Vec<u16> = self.pacts.iter().filter(|(_, v)| **v > 0.25).filter_map(|((a, b), _)| if *a == ti as u16 { Some(*b) } else if *b == ti as u16 { Some(*a) } else { None }).filter(|o| me.kept() || places[*o as usize].kept()).collect();
+        found.sort();
+        if me.kept() {
+            // (and otherwise there is nobody else)
+            return found;
+        }
         let mut v: Vec<(f64, u16)> = self.land.history.places.iter().filter(|s| s.id as usize != ti && s.ended.is_none() && s.culture < HUSK && matches!(s.kind, Size::Capital | Size::Town | Size::Village | Size::Hamlet)).map(|s| ((s.x - me.x).hypot2(s.z - me.z), s.id)).filter(|v| v.0 < 6400.0).collect();
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         let door = self.land.roads.door(ti);
@@ -1006,6 +1015,8 @@ impl Society {
         let mut agreed: Vec<u16> = self.pacts.iter().filter(|(k, v)| **v > AGREED && (k.0 == me || k.1 == me)).map(|(k, _)| if k.0 == me { k.1 } else { k.0 }).filter(|o| !v.contains(o) && !self.towns[*o as usize].folk.is_empty() && joined(*o)).collect();
         agreed.sort_unstable();
         v.extend(agreed);
+        let more: Vec<u16> = found.into_iter().filter(|o| !v.contains(o)).collect();
+        v.extend(more);
         v.retain(|o| self.pacts.get(&(me.min(*o), me.max(*o))).is_none_or(|p| *p > FOES));
         self.near.insert(me, v.clone());
         v

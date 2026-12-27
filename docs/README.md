@@ -45,6 +45,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [what only one people builds](systems/own-structures.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
+[lost cities, and who lives there](systems/lost-cities.md) ·
 [beasts and machines](systems/beasts.md) ·
 [carts, coaches, bicycles and boats](systems/carts-and-boats.md) ·
 [plants and water](systems/plants-and-water.md) ·

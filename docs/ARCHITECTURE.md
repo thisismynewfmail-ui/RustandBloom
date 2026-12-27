@@ -79,6 +79,7 @@ Everything is reached from `bloom_core/src/lib.rs`.
 | `life/market.rs`, `life/trade.rs`, `life/estate.rs`, `life/rooms.rs`, `life/board.rs` | goods, wages, property, a player's business, work wanted | [economy](systems/economy.md) |
 | `life/council.rs`, `life/yard.rs`, `life/build.rs`, `life/groundwork.rs`, `life/settle.rs`, `civ/growth.rs` | what a place wants, what it has to build with, the crews that put it up together, and new villages | [settlements](systems/settlements.md) |
 | `life/trek.rs` | explorers: going to see what is there, and telling | [explorers](systems/explorers.md) |
+| `life/elders.rs`, `civ/fallen.rs` | cities older than anybody, and the few of them that were never empty | [lost cities](systems/lost-cities.md) |
 | `life/bearings.rs`, `world/chart.rs`, `world/seals.rs` | what the player knows of the country; the map; going there | [the map](systems/map.md) |
 | `civ/annals.rs`, `civ/telling.rs`, `civ/creed.rs`, `civ/phrase.rs` | what is remembered of those six centuries, and by whom | [what is remembered](systems/lore.md) |
 | `life/pen.rs`, `life/inkwell.rs`, `life/post.rs`, `life/papers.rs` | everything that can be read, who wrote it and why; letters; what hangs on walls | [whatever is written](systems/written-things.md) |

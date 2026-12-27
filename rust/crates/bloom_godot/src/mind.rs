@@ -374,6 +374,19 @@ impl BloomWorld {
         self.stage(|st| st.papers.values().map(|u| vdict! { "id" => u.q.id as i64, "name" => bloom_core::world::props::DEFS[u.q.kind as usize].name, "at" => Vector3::new(u.q.pos[0], u.q.pos[1], u.q.pos[2]), "yaw" => u.q.yaw, "label" => u.label.as_str(), "title" => u.page.title.as_str(), "text" => u.page.text.as_str(), "told" => u.page.told }.to_variant()).collect()).unwrap_or_default()
     }
 
+    /// For testing: what is painted over every door one can see (`front`), and what the business is called by whoever speaks of
+    /// it (`name`), what stands under it, what it was once called, and whether somebody was asked for it.
+    #[func]
+    fn fronts(&self) -> VarArray {
+        self.stage(|st| {
+            self.marks.fronts().filter_map(|(k, front)| {
+                let f = st.soc.lots.get(&k)?;
+                Some(vdict! { "town" => k.0 as i64, "lot" => k.1 as i64, "front" => front, "name" => f.name.as_str(), "says" => f.says.as_str(), "once" => f.once.as_str(), "told" => f.named != 0, "signed" => bloom_core::civ::arch::signed(st.soc.drawn(k)), "owner" => f.owner as i64 }.to_variant())
+            }).collect()
+        })
+        .unwrap_or_default()
+    }
+
     /// What is in somebody's head, for whoever is allowed to look: their journal and plan.
     #[func]
     fn journal(&self, id: i64) -> VarDictionary {

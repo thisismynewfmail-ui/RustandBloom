@@ -28,7 +28,7 @@ compare notes. Some do not come back, and somebody goes looking.
 where, what, how good, how much is left. It is also in the finder's memory, and they will tell anybody who asks.
 
 **What comes of it** (`Aim`). In the evening each place looks at what it has been told (`ventures`) and may send somebody else: `Fetch`, for
-as many trips as there is something left; `Call`, on a people nobody here had met, which ends in a pact, a trade or a
+as many trips as there is something left; `Call`, on a people nobody here had met ([nor anybody else](lost-cities.md), if they are lucky), which ends in a pact, a trade or a
 cold look; `Raid`, if the place is hard, hungry or angry enough; or a founding party. The council would sooner build a mine if there is iron to mine,
 on the side of town where it is.
 

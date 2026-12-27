@@ -440,7 +440,7 @@ impl Society {
             let need: Vec<Slot> = [Slot::OuterTop, Slot::OuterBottom, Slot::FeetOuter].into_iter().filter(|s| q.wear.get(*s).is_none()).collect();
             let tag = super::folk::CULTURE_TAG[q.culture as usize % super::folk::CULTURE_TAG.len()];
             let mut r = Rng::new(q.genome.dev ^ clock.t as u64);
-            let old = wardrobe::dress(q.male, true, &[(tag, 1.0), ("poor", 0.8)], 0.12, 0.2, 0.4, &mut r);
+            let old = if q.elder { wardrobe::elder(q.male, true, &q.family, 0.0, 0.0, &mut r) } else { wardrobe::dress(q.male, true, &[(tag, 1.0), ("poor", 0.8)], 0.12, 0.2, 0.4, &mut r) };
             for mut g in old.items.into_iter().filter(|g| need.contains(&g.slot())) {
                 g.quality = g.quality.max(3);
                 q.wear.put(g);
@@ -482,7 +482,7 @@ impl Society {
             Garb::Best => {
                 let w = [0.2, 0.45, 0.62, 0.85, 1.0][q.class() as usize % 5];
                 let tag = super::folk::CULTURE_TAG[q.culture as usize % super::folk::CULTURE_TAG.len()];
-                let o = wardrobe::dress(q.male, true, &[(tag, 1.0), ("rich", 0.6), ("noble", 0.2 * w)], w, 0.86, 0.25 + self.cold * 0.4, &mut r);
+                let o = if q.elder { wardrobe::elder(q.male, true, &q.family, 0.85, 0.2 + self.cold * 0.4, &mut r) } else { wardrobe::dress(q.male, true, &[(tag, 1.0), ("rich", 0.6), ("noble", 0.2 * w)], w, 0.86, 0.25 + self.cold * 0.4, &mut r) };
                 o.items.into_iter().filter(|g| matches!(g.slot(), Slot::OuterTop | Slot::OuterBottom | Slot::FeetOuter | Slot::Jacket)).map(|mut g| { g.quality = g.quality.min(2); g }).collect()
             }
             _ => vec![],

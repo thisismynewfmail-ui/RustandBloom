@@ -263,7 +263,7 @@ impl Society {
             let ti = self.rng.below(n);
             let t = &self.land.towns[ti];
             let folk = self.towns[ti].folk.len();
-            if t.culture >= HUSK || folk < 22 || self.towns[ti].treasury < 220.0 {
+            if t.culture >= HUSK || self.land.history.places[ti].kept() || folk < 22 || self.towns[ti].treasury < 220.0 {
                 continue;
             }
             let near = ((t.x0 + t.n / 2) as f32 - you[0]).hypot((t.z0 + t.n / 2) as f32 - you[2]) < 3000.0;

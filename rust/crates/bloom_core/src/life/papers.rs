@@ -119,7 +119,7 @@ impl Stage {
             }
             // ---- what the place itself has on its walls
             let week = self.soc.clock.day().div_euclid(5);
-            let hour = self.soc.clock.hour();
+            let (now, hour) = (self.soc.clock.t, self.soc.clock.hour());
             for (li, l) in t.lots.iter().enumerate() {
                 let key = (ti, li as u16);
                 if !close(l, me) || !land.stands(key) || matches!(l.arch().cat, Cat::Husk | Cat::Farm) || self.soc.is_yours(l.stand.x + 2, l.stand.z + 2) {
@@ -129,8 +129,10 @@ impl Stage {
                 let chance = |slot: i64, turn: i64| hash01(t.seed, &[li as i64, slot, turn, 0x9A9]);
                 let ward = t.ward_at(l.entry[0], l.entry[2]).map(|w| w.kind);
                 let (bills, scratches) = habits(ward);
-                let shop = self.soc.lots.get(&key).filter(|f| !f.name.is_empty() && f.owner > 0 && !matches!(l.arch().cat, Cat::Home | Cat::Faith | Cat::Mega) && !matches!(arch::kin(l.order.arch), MONUMENT | ARCH | CLOCK_TOWER)).map(|f| (f.is_open(hour), f.owner));
-                if let Some((open, owner)) = shop {
+                let shop = self.soc.lots.get(&key).filter(|f| !f.name.is_empty() && f.owner > 0 && !matches!(l.arch().cat, Cat::Home | Cat::Faith | Cat::Mega) && !matches!(arch::kin(l.order.arch), MONUMENT | ARCH | CLOCK_TOWER)).map(|f| (f.open_at(now) && self.soc.feast_at(ti, now).is_none(), f.owner));
+                // (`ought` is what the board says; whether anybody has come to turn the key is another matter)
+                if let Some((ought, owner)) = shop {
+                    let open = ought && self.soc.keeps_open(key, now);
                     let card = number(0x10_0000 + (own(1, 0) & 0xF_FFFF));
                     // (where a board hangs by the door, it says all that)
                     if self.board_of(key).is_none() {
@@ -138,12 +140,13 @@ impl Stage {
                     }
                     if let (Some(u), Some(f)) = (self.papers.get_mut(&card), self.soc.lots.get(&key)) {
                         // (it is turned round when the shop is shut)
-                        let (a, b) = f.open;
-                        u.label = format!("{}\n{}", if open { "OPEN" } else { "SHUT" }, if b - a >= 23.5 { "day and night".to_string() } else { format!("{} to {}", hour_of(a), hour_of(b)) });
+                        let ((a, b), (x, y)) = (f.open, f.noon);
+                        let span = |a: f32, b: f32| format!("{} to {}", hour_of(a), hour_of(b));
+                        u.label = format!("{}\n{}", if open { "OPEN" } else { "SHUT" }, if b - a >= 23.5 { "day and night".to_string() } else if y > x { format!("{}\n{}", span(a, x), span(y, b)) } else { span(a, b) });
                     }
                     // whoever ought to be behind the counter, and is not
                     let there = self.soc.present(key).any(|i| self.soc.lots[&key].staff.contains(&i) || i == owner);
-                    if open && !there && owner > PLAYER && self.soc.p(owner).alive() && self.live_near(l) == 0 {
+                    if ought && !there && owner > PLAYER && self.soc.p(owner).alive() && self.live_near(l) == 0 {
                         let day = self.soc.clock.day();
                         let seed = own(2, day);
                         self.hang_up(number(0x20_0000 + (seed & 0xF_FFFF)), l, 1, p::PINNED_NOTE, seed, &mut todo, |st| {
@@ -307,8 +310,13 @@ impl Stage {
                 None => {}
             }
         }
-        // what a model has said better by now
+        // what a model has said better by now: but nothing changes on a wall that somebody is looking at
+        let (eye, look) = (self.you.eye, self.you.look);
         for u in self.papers.values_mut().filter(|u| !u.page.told) {
+            let d = Vec3::from(u.q.pos) - eye;
+            if !u.label.is_empty() && d.length() < 26.0 && look.dot(d.normalize_or_zero()) > 0.4 && !self.brain.library.read.contains(&(u.q.seed, u.q.kind)) {
+                continue;
+            }
             if let Some(g) = self.brain.library.get((u.q.seed, u.q.kind)).filter(|g| g.told) {
                 (u.page, u.label) = (g.clone(), g.glance());
             } else if let Some(l) = self.soc.leaves.iter().find(|l| LEAF + l.id == u.q.seed && l.page.told) {
@@ -590,7 +598,7 @@ mod tests {
     /// The whole of it: something in one town gives away another, and there it is.
     #[test]
     fn what_became_of_them() {
-        let (mut st, ti) = standing_in(|h, p| p.kind == Size::Ruin && p.purpose != "lost" && h.lore.secret_of(p.id).is_some());
+        let (mut st, ti) = standing_in(|h, p| p.kind == Size::Ruin && !p.lost() && h.lore.secret_of(p.id).is_some());
         let k = st.soc.land.history.lore.secret_of(ti).cloned().expect("it keeps something to itself");
         let l = st.soc.land.towns[ti as usize].clone();
         // walk about in it

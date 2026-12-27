@@ -20,6 +20,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SAID = ["You would think the geese ran this place.", "Mind the step. Everybody does, now.", "I had that from somebody who was there.", "It will rain by the evening. My knee is never wrong.", "Ask me again when I have eaten."]
 
 
+PATIENT = ["Patient", "Borrowed", "Second", "Careful", "Late", "Mended", "Honest", "Ninth", "Leaning", "Unlucky", "Early", "Dry", "Warm", "Lost", "Quiet", "Stubborn", "Last", "Upper", "Left", "Thankful"]
+KETTLE = ["Kettle", "Ladder", "Spoon", "Goose", "Button", "Latch", "Loaf", "Needle", "Bucket", "Chimney", "Apron", "Candle", "Boot", "Handle", "Shelf", "Whistle", "Stair", "Barrow", "Thimble", "Gate"]
+UNDER = ["mended while one waits", "we were here before the bridge", "weighed honestly, more or less", "no credit since the flood", "ask for the other door", "warm, when it is warm"]
+
+
 def listed(text, head):
     """What stands after a heading of the prompt, as a list."""
     m = re.search(r"^%s: (.*)$" % head, text, re.M)
@@ -69,6 +74,21 @@ def answer(body, mode):
         return "", [("weigh", {"weights": [f"{i + 1}: {r.choice([-0.8, -0.3, 0.2, 0.9])}" for i in range(n)], "why": r.choice(["Bread first, and pride when there is time.", "I have buried people over less than that.", "We said that we would, and people heard us say it."])})]
     if "name_it" in tools:
         return "", [("name_it", {"name": random.Random(len(sys_)).choice(["Low Ember", "Goat's Rest", "Latchford", "Nine Doors"]), "why": "Because that is what was there when we got there."})]
+    if "What is to stand over these doors?" in last:
+        # (one door after another; and in every round one that will not do: twice the same, or longer than the board)
+        r, out = random.Random(last), []
+        doors = [int(n) for n in re.findall(r"^(\d+)\. ", last, re.M)]
+        for i, n in enumerate(doors):
+            name = f"The {r.choice(PATIENT)} {r.choice(KETTLE)}"
+            if i == 3:
+                name = "The Same Name Over Every Single Door in This Street" if r.random() < 0.5 else out[0].split(" | ")[1]
+            out.append(f"{n} | {name} | {r.choice(UNDER)}")
+        return "\n".join(out), []
+    if "bare sense of" in last and "Give only the words that stand there" in last:
+        text = last.split("\n\n", 1)[1].partition("\n")[2].strip()
+        r = random.Random(text)
+        # (short things stay short, and one can still tell)
+        return f"{text} {'Ask' if r.random() < 0.5 else 'Tell'} {r.choice(['the well', 'nobody', 'the miller', 'whoever is up'])}.", []
     if "bare sense of" in last:
         title, _, text = last.split("\n\n", 1)[1].partition("\n")
         # (it says what it was given, and something of its own, so that one can tell)
