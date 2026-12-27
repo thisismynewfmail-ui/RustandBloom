@@ -498,6 +498,11 @@ impl Cloth<'_> {
 
     fn texel(&self, t: &Tx, edge: f32, x: i32, y: i32) -> [u8; 4] {
         let mut tone = self.tone(t, x, y);
+        if self.d.cut.front == Front::Pinny {
+            // starched and ironed: it lies in little flat places, and no two of them the same way
+            let h = |a: i32, b: i32, k: i64| crate::rng::hash01(self.seed ^ 0x9122, &[a as i64, b as i64, k]);
+            tone = 3.2 + (tone - 3.0) * 0.40 + (h(t.gx, t.row, 1) - 0.5) * 1.3 + (h(t.gx.div_euclid(2), t.row.div_euclid(2), 2) - 0.5) * 1.1 + (h(t.gx, 0, 3) - 0.5) * 1.2;
+        }
         let (k, glow) = self.pattern(t);
         if glow {
             let c = self.g.b;
@@ -683,8 +688,8 @@ fn pinny(t: &Tx, q: &Cut) -> Option<(f32, f32)> {
             }
             // it goes half the way round, and its lower corners are round
             let d = (t.gx as f32 + 0.5).min(63.5 - t.gx as f32);
-            let low = q.skirt.ceil() - 4.0 - ((d - 9.5).max(0.0) / 4.6).powi(2) * 2.4;
-            if d < 14.6 && r < low { (1.0, if r + 1.0 >= low || d > 13.4 { -0.9 } else { 0.0 }) } else { (0.0, 0.0) }
+            let low = q.skirt.ceil() - 3.0 - ((d - 9.5).max(0.0) / 4.6).powi(2) * 2.4;
+            if d < 14.6 && r < low { (1.0, if d > 13.4 { -0.9 } else { 0.0 }) } else { (0.0, 0.0) }
         }
         _ => (0.0, 0.0),
     })
@@ -705,8 +710,11 @@ pub fn garment_on(c: &mut Canvas, l: Layer, g: &Garment, on: &dyn Fn(Part) -> bo
     let k = Cloth {
         g,
         d,
-        a: if matches!(d.fabric, Fabric::Plate | Fabric::Mail | Fabric::Leather | Fabric::Rubber | Fabric::Silk) { Ramp::hard(g.a) } else { Ramp::new(g.a, 0.052, 0.45) },
-        b: Ramp::new(g.b, 0.052, 0.45),
+        a: if d.cut.front == Front::Pinny || d.cut.extra == Extra::Pinafore {
+            // (one dye, boiled every week: it is lighter or darker and never another colour)
+            Ramp::new(g.a, 0.040, 0.05)
+        } else if matches!(d.fabric, Fabric::Plate | Fabric::Mail | Fabric::Leather | Fabric::Rubber | Fabric::Silk) { Ramp::hard(g.a) } else { Ramp::new(g.a, 0.052, 0.45) },
+        b: if d.cut.front == Front::Pinny { Ramp::new(g.b, 0.046, 0.08) } else { Ramp::new(g.b, 0.052, 0.45) },
         seed: g.seed as u64 * 7919 + 13,
     };
     let (ox, oy) = l.at();

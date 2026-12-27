@@ -71,9 +71,9 @@ pub(crate) fn pinafore(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn F
     for side in [1.0f32, -1.0] {
         // a loop: narrow at the knot, wide where it is folded over, and cut on the slant
         let at = |x: f32, y: f32, z: f32| c + Vec3::new(side * x, y, z) * k;
-        let (p, r) = ([at(0.45, 0.72, 0.18), at(3.95, 2.05, -0.05), at(3.60, -1.85, -0.10), at(0.45, -0.72, 0.10)], side);
+        let (p, r) = ([at(0.45, 0.80, 0.18), at(4.75, 2.35, -0.05), at(4.30, -2.20, -0.10), at(0.45, -0.80, 0.10)], side);
         sheet(b, p, 0.62 * k, r, white, 255, &w);
-        sheet(b, [at(0.5, 0.40, 0.36), at(3.0, 0.85, 0.30), at(2.8, -0.55, 0.26), at(0.5, -0.34, 0.32)], 0.14 * k, r, dark, 250, &w);
+        sheet(b, [at(0.6, 0.42, 0.36), at(3.7, 0.95, 0.30), at(3.4, -0.65, 0.26), at(0.6, -0.36, 0.32)], 0.14 * k, r, dark, 250, &w);
     }
     b.slab(c + Vec3::Z * 0.12 * k, Vec3::new(1.36, 1.72, 0.92) * k, Quat::IDENTITY, Vec2::new(0.9, 1.0), white, WHITE, &w);
     if let Some(net) = &s.drape {
@@ -131,10 +131,10 @@ fn cuff(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, side: f32) {
     let s = cx.s;
     let a = s.arm_at(side);
     let k = a.s;
-    let (r0, r1) = (13.0f32, 18.7f32);
+    let (r0, r1) = (13.3f32, 18.8f32);
     let sw = Sw::Second.uv(l);
     let u = Unwrap { x: sw.x, y: sw.y - r0, front: 1.75, side: 1.6 };
-    let out = |r: f32| t * 0.72 + (0.72 - 0.56 * ((r - r0) / (r1 - r0)).clamp(0.0, 1.0)) * k;
+    let out = |r: f32| t * 0.72 + (0.40 - 0.24 * ((r - r0) / (r1 - r0)).clamp(0.0, 1.0)) * k;
     b.loft(&[r0, r0 + 0.9, 15.6, r1], &|r| s.arm(side, r), &out, &|r, _| cx.w_arm(side, r.max(13.0)), u, None);
     // its upper edge has a thickness, and one can see down inside it
     let q = s.arm(side, r0);
@@ -193,12 +193,12 @@ fn tail(b: &mut Builder, cx: &Ctx, net: &Drape, side: f32, t: f32, sw: Vec2) {
     let s = cx.s;
     let k = s.s;
     let r0 = (s.torso(net.from).y - s.torso(12.0).y).max(0.0) / row(s);
-    let long = (6.4 * k / row(s)).min(net.len * 0.6);
+    let long = (8.6 * k / row(s)).min(net.len * 0.6);
     let at = |i: usize, e: f32| {
         let v = i as f32 / 4.0;
         let r = r0 + long * v;
         let q = net.ring(s, r, t);
-        let x = side * (0.55 + 2.1 * v) * k + e * (0.62 + 0.24 * v) * k;
+        let x = side * (0.75 + 2.7 * v) * k + e * (0.78 + 0.34 * v) * k;
         let f = Drape::round(&q, x, true);
         let mut p = Drape::at(&q, f.rem_euclid(1.0));
         if i == 4 {
@@ -280,7 +280,7 @@ pub(crate) fn court(b: &mut Builder, cx: &Ctx, l: Layer, t: f32, gone: &dyn Fn(B
     for sd in [1i8, -1] {
         let side = side_of(sd);
         if !gone(B::leg(side)[2]) {
-            shoe(b, cx.s, cx.rest, side, t, 21.6, [Sw::Main.uv(l), Sw::MainDark.uv(l), Sw::MainLight.uv(l)]);
+            shoe(b, cx.s, cx.rest, side, t, 20.9, [Sw::Main.uv(l), Sw::MainDark.uv(l), Sw::Main.uv(l)]);
         }
     }
 }

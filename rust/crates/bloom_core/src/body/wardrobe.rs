@@ -317,7 +317,7 @@ defs! {
     firecoat "fire coat" OuterTop Cloth [top 0.0, hem 14.4, sleeve 18.0, skirt 7.0, flare 0.2, ease 0.75, neck N::High, front Fr::Double, extra X::Belt] Canvas FIRE BRASSY [Yoke] Any ["fire"] 0.35 0.6 0.2 60.0;
     firehelm "fire helmet" Hat Helmet [ease 0.0] Plate BRASSY FIRE [Solid] Any ["fire"] 0.3 0.2 0.5 58.0;
     // ---- what the works sends its nandroids out in (`gown`): nobody is dealt these either
-    nanuniform "nandroid's uniform" OuterTop Cloth [top 0.0, hem 12.0, sleeve 19.0, skirt 20.0, flare 0.64, ease 0.0, neck N::High, front Fr::Pinny, extra X::Pinafore] Canvas HOUSE STARCH [Solid] F ["nandroid"] 0.75 0.4 0.0 46.0;
+    nanuniform "nandroid's uniform" OuterTop Cloth [top 0.0, hem 12.0, sleeve 19.0, skirt 20.0, flare 0.44, ease 0.0, neck N::High, front Fr::Pinny, extra X::Pinafore] Canvas HOUSE STARCH [Solid] F ["nandroid"] 0.75 0.4 0.0 46.0;
     lobecap "starched headpiece" Hat Lobes [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 9.0;
     courtshoes "heeled shoes" FeetOuter Court [legs 21.0] Leather COURT INK [Solid] F ["nandroid"] 0.8 0.2 0.0 38.0;
 }

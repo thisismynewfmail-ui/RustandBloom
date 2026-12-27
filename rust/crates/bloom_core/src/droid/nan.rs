@@ -337,7 +337,7 @@ pub static MODELS: [Model; 20] = [
     nan!("beatrix" "Beatrix" 1890.0 4.0 "Head housekeeper. She runs a finger along the shelf, and then she looks at the finger, and then at you."
         ["bossy" "proud" "careful" "tidy"] [Servant Clerk Keeper] [METRO KURO]
         Build { tall: 165.0, shoulder: -0.3, } Paint { trim: 0xC8A048, } Mind { agree: 0.50, neuro: 0.44, aggro: 0.30, consc: 0.90, extra: 0.62, }
-        Art { wig: &BEATRIX, hair: 0xC89A20, iris: 0x4A60E0, ribbon: 0x2E3E8E, dress: 0x2E3A66, lashes: 4, }),
+        Art { wig: &BEATRIX, hair: 0xC6A222, iris: 0x4A60E0, ribbon: 0x2E3E8E, dress: 0x2E3A66, lashes: 4, }),
     nan!("tabitha" "Tabitha" 1640.0 6.0 "Does what she is asked, exactly what she is asked, and watches to see what happens."
         ["deadpan" "sly" "bookish" "loyal"] [Barkeep Dealer Librarian] [KURO METRO]
         Build { tall: 161.0, waist: -1.2, } Paint { trim: 0xB85A3A, } Mind { agree: 0.55, neuro: 0.42, open: 0.72, extra: 0.34, novelty: 0.62, }
@@ -470,7 +470,7 @@ fn head(k: &mut Kit, a: &Art) {
         const LASH: [([f32; 2], [f32; 2]); 6] = [([1.78, 1.92], [3.72, 3.44]), ([1.30, 2.56], [2.62, 4.40]), ([2.24, 1.20], [4.20, 1.86]), ([0.62, 2.92], [1.22, 4.42]), ([-0.35, 3.02], [-0.18, 4.10]), ([2.40, 0.50], [3.96, 0.62])];
         let n = (a.lashes as usize + (k.cast.lash > 1.0) as usize).min(6);
         let (cx, cy) = on_plate(EYE.0, EYE.1);
-        let grow = 1.0 + 0.10 * k.cast.lash.clamp(-1.5, 2.0);
+        let grow = 1.14 + 0.10 * k.cast.lash.clamp(-1.5, 2.0);
         for side in [1.0f32, -1.0] {
             for (f, t) in &LASH[..n] {
                 let at = |v: [f32; 2], g: f32| Vec3::new(side * (cx.abs() + f[0] + (v[0] - f[0]) * g), cy + 0.25 + f[1] + (v[1] - f[1]) * g, 0.0);
@@ -1021,7 +1021,7 @@ fn rouge(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState) {
 }
 
 /// Where an eye is on the plate, and how large: across, down, half its width and half its height.
-const EYE: (f32, f32, f32, f32) = (14.0, 26.0, 9.4, 10.8);
+const EYE: (f32, f32, f32, f32) = (14.0, 26.0, 9.8, 11.0);
 
 /// A lens as large as a saucer, two lids over it, and a brow.
 fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
@@ -1055,12 +1055,12 @@ fn eye(c: &mut Canvas, m: &Mask, a: &Art, st: &FaceState, i: usize) {
     let ir = if m.cast.ghost && i == 1 { base.shift(0.05, 0.9, 1.3) } else { base };
     let dim = if m.on { ((0.16 - m.charge) / 0.16).clamp(0.0, 1.0) * 0.6 } else { 0.0 } + if m.age() > 2.6 && i == (m.seed % 2) as usize { 0.35 + 0.3 * (st.clock * 9.0).sin().max(0.0) } else { 0.0 };
     let dark = |c: Rgb| if dim > 0.01 { c.lerp(Rgb::hex(0x1A1C24), dim.min(0.9)) } else { c };
-    let lid_c = t.shell.mix(Rgb::hex(0x9A9296), 0.30);
+    let lid_c = t.shell.mix(Rgb::hex(0x9A8E86), 0.46);
     let ink = Rgb::hex(0x211E20);
     // the glass, whatever its colour, is lit from behind: this is how pale it is where
     let [_, ia, ib] = ir.lab();
     let glass = |l: f32, k: f32| Rgb::from_lab([l, ia * k, ib * k]);
-    let (rim, ring, band, field) = (glass(0.655, 0.94), glass(0.772, 0.68), glass(0.800, 0.60), glass(0.778, 0.68));
+    let (rim, ring, band, field) = (glass(0.670, 0.98), glass(0.800, 0.70), glass(0.842, 0.58), glass(0.806, 0.70));
     let (navy, disc, hole) = (glass(0.385, 0.72), glass(0.545, 0.82), glass(0.275, 0.50));
     let g = st.gaze[i];
     let (ix, iy) = (cx + (g[0].clamp(-1.0, 1.0) * 4.0 * big).round(), cy - (g[1].clamp(-1.0, 1.0) * 4.0).round());

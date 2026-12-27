@@ -402,7 +402,7 @@ pub fn dye(c: &mut Canvas, col: Rgb, up: bool, rolled: bool, seed: u64, old: f32
         let n = h(&[who, 2]);
         let long = 16 + (h(&[who, 3]) * 30.0) as i64;
         let part = h(&[who, (y as i64 + (h(&[who, 4]) * 20.0) as i64).div_euclid(long), 5]);
-        let mut t = 6.0 + if n < 0.17 { -3.0 } else if n < 0.40 { -1.5 } else if n > 0.91 { 2.0 } else if n > 0.66 { 1.0 } else { 0.0 };
+        let mut t = 6.2 + if n < 0.15 { -2.2 } else if n < 0.40 { -1.1 } else if n > 0.91 { 1.7 } else if n > 0.66 { 0.9 } else { 0.0 };
         t += if part < 0.16 { -1.2 } else if part > 0.86 { 1.1 } else { 0.0 };
         t += (1.9 - 8.4 * down).max(-3.6);
         // (here and there one of them ends, or turns over)

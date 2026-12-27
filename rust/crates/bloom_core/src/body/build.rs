@@ -453,7 +453,7 @@ pub(crate) fn wear(b: &mut Builder, cx: &Ctx, g: &Garment, l: Layer, gone: &dyn 
                 }
             }
             if q.skirt > 0.0 {
-                skirt(b, cx, q.hem.min(14.0), q.skirt, q.flare, t + 0.05 * k, l);
+                skirt(b, cx, Drape { from: q.hem.min(14.0), len: q.skirt, flare: q.flare, bell: q.extra == Extra::Pinafore, ..Drape::default() }, t + 0.05 * k, l);
             }
             if q.extra == Extra::Pinafore {
                 super::gown::pinafore(b, cx, l, t, gone);
@@ -504,9 +504,9 @@ fn collar(b: &mut Builder, cx: &Ctx, l: Layer, n: Neckline, t: f32) {
 }
 
 /// A hanging shell of cloth from the hips, carried by the net that hangs there.
-fn skirt(b: &mut Builder, cx: &Ctx, from: f32, len: f32, flare: f32, t: f32, l: Layer) {
+fn skirt(b: &mut Builder, cx: &Ctx, cut: Drape, t: f32, l: Layer) {
     let s = cx.s;
-    let cut = Drape { from, len, flare, ..Drape::default() };
+    let len = cut.len;
     let net = s.drape.unwrap_or(cut);
     let uv = l.uv(paint::SKIRT);
     const N: usize = 24;
@@ -521,15 +521,28 @@ fn skirt(b: &mut Builder, cx: &Ctx, from: f32, len: f32, flare: f32, t: f32, l: 
         }
         W::four(v)
     };
-    let rs = rows(0.0, len.ceil(), 1.5);
+    let rs = rows(0.0, len.ceil(), if cut.bell { 1.0 } else { 1.5 });
     let rings: Vec<(Vec<Vec3>, f32)> = rs.iter().map(|r| { let q = cut.ring(s, *r, t); ((0..N).map(|i| Drape::at(&q, round(i))).collect(), *r) }).collect();
     for w in rings.windows(2) {
         let ((p, r0), (q, r1)) = (&w[0], &w[1]);
         for i in 0..N {
             let j = (i + 1) % N;
             let (u0, u1) = (i as f32 / N as f32 * 64.0, (i + 1) as f32 / N as f32 * 64.0);
-            let m = |v: Vec3, u: f32, r: f32, c: usize| V { p: v, uv: Vec2::new(uv.x + u.clamp(0.1, 63.9), uv.y + r), w: weight(c, v), c: WHITE };
+            // (a bell is made of gores, and every other one of them has its back to the light)
+            let g = if cut.bell { [255u8, 244, 251, 239][i % 4] } else { 255 };
+            let m = |v: Vec3, u: f32, r: f32, c: usize| V { p: v, uv: Vec2::new(uv.x + u.clamp(0.1, 63.9), uv.y + r), w: weight(c, v), c: [g, g, g, 255] };
             b.quad(m(p[i], u0, *r0, i), m(q[i], u0, *r1, i), m(q[j], u1, *r1, j), m(p[j], u1, *r0, j));
+        }
+    }
+    if cut.bell {
+        // the edge of the gown itself, that one sees between the apron and the lace
+        let at = |r: f32| -> Vec<Vec3> { let q = cut.ring(s, r, t + 0.07 * s.s); (0..N).map(|i| Drape::at(&q, round(i))).collect() };
+        let (p, q) = (at(len.ceil() - 3.14), at(len.ceil() - 2.90));
+        let sw = Sw::Main.uv(l) + Vec2::splat(3.0);
+        for i in 0..N {
+            let j = (i + 1) % N;
+            let m = |v: Vec3, c: usize| V { p: v, uv: sw, w: weight(c, v), c: [226, 226, 226, 255] };
+            b.quad(m(p[i], i), m(q[i], i), m(q[j], j), m(p[j], j));
         }
     }
 }
