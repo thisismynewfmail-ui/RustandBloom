@@ -28,7 +28,7 @@ const FILE: Skin = Skin { x: 0, y: 0, front: 13, side: 9, rows: 20 };
 const SIEVE: Skin = Skin { x: 0, y: 46, front: 13, side: 13, rows: 8 };
 const TIN: Skin = Skin { x: 78, y: 46, front: 13, side: 9, rows: 13 };
 const SIGN: (i32, i32, i32, i32) = (68, 25, 12, 12);
-const PLATE: (i32, i32, i32, i32) = (82, 25, 14, 5);
+const PLATE: (i32, i32, i32, i32) = (82, 25, 16, 5);
 
 pub fn teta(k: &mut Kit) {
     match k.seat { Seat::Head => teta_head(k), Seat::Torso => teta_body(k), Seat::ArmL | Seat::ArmR => teta_arm(k), _ => stock(k) }
@@ -312,7 +312,7 @@ pub fn teta_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 Some(tired(x + 60, y, i, 0.16 + 0.04 * old))
             });
             let num = format!("{} TET", number(q.l.seed, 3));
-            scene(c, q, PLATE, 0.5, &|x, y| Some(tired(x + 90, y, if x == 0 || y == 0 || x == 27 || y == 9 || shell::written(&num, x - 1, y - 2) { ink(0x1E1C1A, Stuff::Enamel) } else { ink(0xD8B038, Stuff::Enamel) }, 0.12)));
+            scene(c, q, PLATE, 0.5, &|x, y| Some(tired(x + 90, y, if x == 0 || y == 0 || x == 31 || y == 9 || shell::written(&num, x - 3, y - 2) { ink(0x1E1C1A, Stuff::Enamel) } else { ink(0xD8B038, Stuff::Enamel) }, 0.12)));
             q.dabs(c, seat, Stuff::Metal, Rgb::hex(0x7A5234));
             paints(c, q, Seat::LegL, Stuff::Enamel, Paint { shell: 0xD9D6D5, second: 0x3A3836, trim: 0x3E5E8A, ..q.l.model().paint }, 0xB06A44);
         }
@@ -465,7 +465,13 @@ fn drain_body(k: &mut Kit) {
         k.lathe(v(0.0, -10.0, 0.0), no, &r(&[(0.35, 4.3), (0.0, 4.55), (-0.7, 4.55), (-1.0, 4.1)]), 14, Dab::Second, on);
         for y in [-3.6f32, 4.4, 10.2] { k.hub(v(0.0, y, 0.0), Vec3::Y, 4.12 * u, 0.62 * u, 14, Dab::Second, Dab::Second, on); }
         for i in 0..10 { let g = (i as f32 + 0.5) / 10.0 * TAU; k.bolt(v(g.sin() * 4.15, -10.75, -g.cos() * 4.15), Vec3::NEG_Y, 0.34 * u, Dab::Joint, on); }
-        k.hub(v(0.0, -10.9, 0.0), Vec3::Y, 3.4 * u, 0.3 * u, 14, Dab::Black, Dab::Black, on);
+        k.hub(v(0.0, -11.0, 0.0), Vec3::Y, 3.6 * u, 0.1 * u, 14, Dab::Black, Dab::Black, on);
+        // (a grating, against rats. Something larger has been at it from the inside)
+        for (i, x) in [-2.3f32, -0.8, 0.8, 2.3].into_iter().enumerate() {
+            let long = (3.75f32 * 3.75 - x * x).sqrt();
+            let bow = [0.0f32, 0.3, 1.5, 0.2][i];
+            k.hose(&[v(x, -11.1, -long), v(x + bow * 0.55, -11.25 - bow * 0.6, 0.0), v(x, -11.1, long)], 0.24 * u, if i == 2 { Dab::Rust } else { Dab::JointDark }, &|_| on);
+        }
     });
     // on top a hatch, with a wheel to it, that somebody has shut from outside
     k.lathe(v(0.0, 11.3, 6.6), no, &r(&[(0.75, 1.7), (0.55, 2.15), (-0.4, 2.3)]), 12, Dab::Shell, on);
@@ -573,8 +579,8 @@ pub fn drain_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
             plot(c, q, PIPE, 0.5, &|o| {
                 let mut i = patched(q, o, PIPE.rows, orange.seam((o.y - 9.9).abs() + 0.3));
                 // which round of the town it was given, on either side of it
-                let (l, r) = ((28 - o.py, o.gx - 13), (o.py - 14, 75 - o.gx));
-                if shell::written("N-14", l.0, l.1) || shell::written("N-14", r.0, r.1) { i = Ink::new(Rgb::hex(0xE8E2D0), Stuff::Enamel) }
+                let (l, r) = ((27 - o.py, o.gx - 13), (o.py - 16, 75 - o.gx));
+                if shell::written("B14", l.0, l.1) || shell::written("B14", r.0, r.1) { i = Ink::new(Rgb::hex(0xE8E2D0), Stuff::Enamel) }
                 // two white bands, so that it may be seen by whoever is still looking
                 if (3.4..4.6).contains(&o.y) || (15.6..16.8).contains(&o.y) { i = Ink::new(Rgb::hex(0xD8D6CC), Stuff::Enamel) }
                 Some(slimed(o.gx, 88, o.py, -0.02, i))

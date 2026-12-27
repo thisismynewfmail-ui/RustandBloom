@@ -526,13 +526,14 @@ fn skim_head(k: &mut Kit) {
         k.boss(v(side * 3.0, 1.9, 0.6), Vec3::X * side, 1.5 * u, 1.9 * u, 0.36 * u, 0.2 * u, Dab::Joint, h);
         k.slots(v(side * 3.2, 1.9, 0.6), Vec3::Z * -side, Vec3::Y, 1.2 * u, 1.0 * u, 3, Dab::Black, h);
     }
-    // (it bends when something is lower than it thought)
+    // (it bends when something is lower than it thought; it leans out, so as to be the first to know)
     if there(k, 5, 0.9) {
         let w = W::one(B::Ahoge);
-        let a = Vec3::new(o.x - 1.9 * u, v(0.0, 3.55, 0.0).y, v(0.0, 0.0, 0.9).z);
-        k.coil(a + d(0.0, 0.75, 0.0), a, 0.17 * u, 3.0, 0.08 * u, Dab::Joint, h);
-        k.hose(&[a + d(0.0, 0.6, 0.0), a + d(0.0, 1.7, 0.12), a + d(0.0, 2.7, 0.55)], 0.07 * u, Dab::Black, &|_| w);
-        k.ball(a + d(0.0, 2.8, 0.6), Vec3::splat(0.24 * u), Dab::Trim, w);
+        let a = v(-2.35, 3.05, -0.4);
+        let lean = Vec3::new(-0.52, 1.0, -0.10).normalize();
+        k.coil(a + lean * 0.8 * u, a, 0.17 * u, 3.0, 0.08 * u, Dab::Joint, h);
+        k.hose(&[a + lean * 0.6 * u, a + lean * 1.9 * u, a + lean * 3.0 * u + d(0.0, 0.0, 0.5)], 0.07 * u, Dab::Black, &|_| w);
+        k.ball(a + lean * 3.1 * u + d(0.0, 0.0, 0.55), Vec3::splat(0.24 * u), Dab::Trim, w);
     }
 }
 
@@ -1073,7 +1074,7 @@ fn topi_body(k: &mut Kit) {
             k.lathe(v(0.0, 15.4, 6.3), no, &r(&[(2.5, 1.0), (2.4, 1.4), (1.9, 1.42), (1.85, 1.18), (0.0, 0.85)]), 8, Dab::Trim, on);
             for i in 0..9 { let a = i as f32 * 2.4; let q = Vec3::new(a.sin(), 0.7 + 0.12 * i as f32, a.cos()); leaf(k, v(0.0, 17.7, 6.3) + q * 0.5 * u, q, Vec3::Y, 1.5 * u, if i % 2 == 0 { Dab::Shell } else { Dab::ShellLight }, on); }
             wire(k, &[v(0.0, 17.6, 6.3), v(0.3, 19.6, 6.5), v(0.2, 21.2, 6.6)], 0.10 * u, false, Dab::ShellDark, &|_| on);
-            for i in 0..6 { let a = i as f32 * 1.05; k.block(v(0.2 + a.sin() * 0.55, 21.3 + (i % 2) as f32 * 0.4, 6.6 + a.cos() * 0.55), v(0.62, 0.55, 0.62), ry(i as f32 * 25.0), 0.1 * u, Dab::Wire, on); }
+            for i in 0..6 { let a = i as f32 * 1.05; k.block(v(0.2 + a.sin() * 0.55, 21.3 + (i % 2) as f32 * 0.4, 6.6 + a.cos() * 0.55), v(0.62, 0.55, 0.62), ry(i as f32 * 25.0), 0.1 * u, Dab::Own, on); }
         });
     }
     // ---- the neck: a wooden stake

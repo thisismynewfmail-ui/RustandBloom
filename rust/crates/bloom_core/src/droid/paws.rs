@@ -654,7 +654,7 @@ pub static BURRO_CAST: Mould = Mould {
 const BARREL: Skin = Skin { x: 0, y: 0, front: 11, side: 11, rows: 10 };
 const BASKET: Skin = Skin { x: 0, y: 10, front: 12, side: 10, rows: 10 };
 const ROLL: Skin = Skin { x: 68, y: 25, front: 5, side: 5, rows: 14 };
-const JERRY: Skin = Skin { x: 88, y: 25, front: 6, side: 4, rows: 10 };
+const JERRY: Skin = Skin { x: 88, y: 25, front: 7, side: 3, rows: 10 };
 const RUG: (i32, i32, i32, i32) = (108, 25, 20, 14);
 
 pub fn burro(k: &mut Kit) {
@@ -689,9 +689,8 @@ fn burro_body(k: &mut Kit) {
         k.bolt(v(0.0, y + 0.45, 6.4), Vec3::Y, 0.34 * u, Dab::Joint, on);
     }
     for side in [-1.0f32, 1.0] { k.rod(v(side * 2.5, 32.4, 3.9), v(side * 2.5, 23.0, 3.9), 0.46 * u, Dab::Own, on); }
-    for y in [30.6f32, 24.6] {
-        let p: Vec<Vec3> = (0..=8).map(|i| { let g = (i as f32 / 8.0 - 0.5) * 3.3; v(g.sin() * 5.0, y, -g.cos() * 5.4 + 0.2) }).collect();
-        for w in p.windows(2) { k.plate((w[0] + w[1]) * 0.5, Vec3::new(0.16 * u, 0.95 * u, w[0].distance(w[1]) * 1.06), Quat::from_rotation_arc(Vec3::Z, (w[1] - w[0]).normalize_or(Vec3::Z)), Dab::Trim, on); }
+    for (y, hw, hf, hb) in [(30.6f32, 4.51f32, 4.87f32, 3.75f32), (24.6, 4.48, 4.60, 3.80)] {
+        k.band(&crate::body::shape::Sec { y: y0 + y * u, cx: 0.0, cz: 0.0, hw: hw * u, hf: hf * u, hb: hb * u, ch: 1.55 * u, bu: 0.0 }, 0.16 * u, 1.0 * u, Dab::Trim, on);
     }
     let whole = shell::age(&k.l) < 3.3;
     // ---- a basket at either side, with a lid and two straps
@@ -907,7 +906,7 @@ pub fn burro_paint(c: &mut Canvas, q: &Coat, seat: Seat) {
                 // pressed with a cross, so that it can bulge; and what is in it, in white
                 let i = ink(0x33597E, Stuff::Enamel);
                 if o.face % 2 == 0 && o.says("H2O", 0.0, 6.2) { return Some(ink(0xE4E0D4, Stuff::Enamel)) }
-                let x = (o.x.abs() * 1.2 - (o.y - 4.0).abs() * 0.9).abs();
+                let x = (o.x.abs() * 1.05 - (o.y - 4.0).abs() * 0.9).abs();
                 Some(if o.face % 2 == 0 && x < 0.34 && (2.0..6.0).contains(&o.y) { i.lit(-1.5) } else { i }.seam((o.y - 0.8).abs() + 0.4))
             });
             scene(c, q, RUG, 0.4, &|x, y| {
