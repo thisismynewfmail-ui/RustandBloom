@@ -372,7 +372,9 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
 }
 
 fn sky(s: &Society, r: &mut Rng) -> &'static str {
-    let v: Lines = if s.rain > 0.5 {
+    let v: Lines = if s.choke > 0.35 {
+        &["Mouth shut, eyes half shut. That's all there is to do about it.", "It gets into the bread.", "You can taste the hills in it.", "My uncle walked out into one of these. He may be walking yet."]
+    } else if s.rain > 0.5 {
         &["Rain like that gets into the walls.", "I've never seen it come down so hard.", "The gutters are singing.", "I saw a hen go past. Floating."]
     } else if s.rain > 0.08 {
         &["It's only a bit of wet.", "Good for the fields, they say.", "Soft weather.", "Not enough to stay in for, too much to go out in."]

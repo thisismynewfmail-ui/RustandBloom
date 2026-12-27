@@ -12,16 +12,18 @@ uniform float hole = 0.0;     // half-width left empty for the finer lattice
 uniform float deck = 272.0;
 uniform vec2 drift = vec2(0.0);
 uniform float evolve = 0.0;
-uniform vec3 lit : source_color = vec3(1.0);
-uniform vec3 dim : source_color = vec3(0.70, 0.77, 0.88);
+uniform vec3 lit : source_color = vec3(1.0);              // the side the sun is on
+uniform vec3 dim : source_color = vec3(0.70, 0.77, 0.88); // the side it is not
+uniform vec3 belly : source_color = vec3(0.66, 0.72, 0.82); // what comes up from the land and the low sun
 uniform vec3 haze : source_color = vec3(0.70, 0.84, 0.97);
+uniform float murk = 0.0;     // how much of them fog and dust take, per metre
 uniform vec3 sun_dir = vec3(0.0, 1.0, 0.0);
 uniform vec3 rim : source_color = vec3(1.0, 0.9, 0.7);
-uniform float flash = 0.0;
+uniform vec3 bolt = vec3(0.0); // where it struck, and how bright that still is
 
 varying vec3 at;           // place within the box, metres up from its foot in y
 varying flat vec4 own;     // light from above, light on the flanks, storm, random
-varying flat vec2 far_off; // haze, thickness
+varying flat vec3 far_off; // haze, thickness, foot of the box next to this side
 varying vec3 wp;
 
 float hash21(vec2 p) {
@@ -34,7 +36,12 @@ float noise(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }
-// (the first two sums are repeated in voxel.gdshaderinc, for the shadows on the ground)
+// Whole steps, but gone up and down in a few seconds rather than at a blow.
+float steps(float x) {
+	float f = floor(x);
+	return f + smoothstep(0.80, 1.0, x - f);
+}
+// (the first two sums are repeated in light.gdshaderinc, for the shadows on the ground)
 float field(vec2 q, float cover) {
 	float d = noise(q + evolve * 0.10) * 0.52 + noise(q * 2.3 - evolve * 0.16 + 9.0) * 0.30 + noise(q * 5.1 + evolve * 0.22) * 0.18;
 	return d - mix(0.74, 0.18, smoothstep(0.0, 0.95, cover));
@@ -44,9 +51,16 @@ float heap(vec2 id, float t, float cover, float storm) {
 	vec2 q = id * cell / 210.0;
 	// turrets: here and there a column of warm air pushes through the top
 	float up = pow(noise(q * 3.7 + 21.0 - evolve * 0.3), 2.2);
-	float h = clamp(t * 3.4, 0.0, 1.0) * mix(13.0, 30.0, cover) * (0.55 + 1.25 * up);
+	// steep at the rim, so that even a small cloud has some depth to it
+	float body = 1.0 - pow(1.0 - clamp(t * 4.4, 0.0, 1.0), 2.0);
+	float h = 6.0 + body * mix(17.0, 26.0, cover) * (0.50 + 1.60 * up);
 	h += storm * clamp(t * 2.4 - 0.25, 0.0, 1.0) * (34.0 + 120.0 * up);
-	return floor(h / 4.0 + 0.5) * 4.0;
+	return steps(h / 4.0) * 4.0;
+}
+// Its foot. Alike over wide patches, and lower where the cloud is thick or heavy with rain.
+float foot(vec2 id, float t, float rain) {
+	vec2 q = id * cell / 210.0;
+	return deck - steps(rain * 8.0) * 4.0 - steps(noise(q * 0.9 + 40.0) * 2.6) * 4.0 - steps(clamp(t * 9.0, 0.0, 2.2)) * 4.0;
 }
 
 void vertex() {
@@ -59,21 +73,23 @@ void vertex() {
 	float edge = float(side) * cell * 0.5;
 	float r = length(mid - cam);
 	vec4 w = textureLod(ground_state, mid / 32768.0, 0.0);
-	vec2 q = id * cell / 210.0;
 	float cover = clamp(w.b, 0.0, 1.0);
 	float storm = clamp(w.a * 1.4 - 0.1, 0.0, 1.0);
-	float t = field(q, cover);
+	float t = field(id * cell / 210.0, cover);
 	float thick = heap(id, t, cover, storm);
 	// at the rim of the lattice they thin out
 	thick *= smoothstep(edge, edge * 0.86, r);
 	if (thick < 2.0 || (hole > 0.0 && max(off.x, off.y) < hole)) {
 		VERTEX = vec3(0.0);
 		own = vec4(0.0);
-		far_off = vec2(0.0);
+		far_off = vec3(0.0);
 	} else {
-		float base = deck - w.a * 30.0 - floor(noise(q * 1.7 + 40.0) * 3.0) * 4.0 - min(t * 18.0, 6.0);
+		float base = foot(id, t, w.a);
 		vec3 v = VERTEX + 0.5; // unit box 0..1
-		vec3 p = vec3(corner.x + v.x * cell, base + v.y * thick, corner.y + v.z * cell);
+		// it gathers out of nothing, and goes the same way: a box at the very edge is not a whole one
+		float grown = clamp(t * 55.0, 0.0, 1.0);
+		vec2 flat_ = mid + (v.xz - 0.5) * cell * grown;
+		vec3 p = vec3(flat_.x, base + v.y * thick, flat_.y);
 		at = vec3(v.x * cell, v.y * thick, v.z * cell);
 		wp = p;
 		VERTEX = p;
@@ -87,36 +103,53 @@ void vertex() {
 			veil += clamp((h - thick - climb * float(i) * 1.2) / 24.0 + 0.10 * step(1.0, h), 0.0, 0.45);
 		}
 		own = vec4(clamp(1.0 - veil * 0.55, 0.25, 1.0), clamp(1.0 - veil, 0.0, 1.0), storm, hash21(id));
-		far_off = vec2(smoothstep(600.0, 2600.0, r), thick);
+		// and what stands beside it: below the neighbour's foot one looks at the underside of the whole
+		float beside = -1e5;
+		if (abs(NORMAL.y) < 0.5) {
+			vec2 n = id + round(NORMAL.xz);
+			float tn = field(n * cell / 210.0, cover);
+			if (tn > 0.012) beside = foot(n, tn, w.a);
+		}
+		far_off = vec3(smoothstep(600.0, 2600.0, r), thick, beside);
 	}
 }
 
 void fragment() {
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	float cover_shade = clamp(far_off.y / 60.0, 0.0, 1.0);
+	float deep = clamp(far_off.y / 60.0, 0.0, 1.0);
 	// painted in steps of four metres, like everything else here
 	float up = floor(at.y / 4.0) * 4.0 / max(far_off.y, 1.0);
-	float bright;
+	float under = 1.0 - 0.42 * deep;
+	// a low sun reaches in underneath and sets it alight
+	float below = smoothstep(0.30, 0.02, sun_dir.y) * smoothstep(-0.16, -0.02, sun_dir.y) * (0.35 + 0.65 * own.y);
+	vec3 c;
 	if (n.y > 0.5) {
-		bright = own.x;
-	} else if (n.y < -0.5) {
-		// the belly: grey, greyer under a thick one; a low sun reaches in underneath and sets it alight
-		bright = 0.34 - 0.30 * cover_shade + 0.75 * smoothstep(0.22, 0.0, sun_dir.y) * (1.0 - 0.6 * cover_shade) * own.y;
+		c = mix(dim, lit, own.x);
+	} else if (n.y < -0.5 || wp.y < far_off.z + 0.2) {
+		// the belly: greyer under a thick one; and the steps in it, which are the same belly a little lower
+		// (each step down a shade darker, or a closed ceiling would have no shape at all)
+		c = mix(belly, dim, 0.35 + 0.35 * deep) * under * (1.08 - 0.032 * clamp((deck - wp.y) / 4.0, 0.0, 11.0));
+		c = mix(c, belly * 1.12, below * (1.0 - 0.5 * deep));
+		if (n.y > -0.5) c *= 1.045 + 0.05 * max(dot(n.xz, sun_dir.xz), 0.0);
 	} else {
 		float face = max(dot(n.xz, sun_dir.xz), 0.0);
-		bright = (0.34 + 0.36 * up + 0.55 * face * own.y) * mix(1.0, 0.8, cover_shade * (1.0 - up));
+		float bright = 0.16 + 0.44 * up + 0.62 * face * own.y;
 		// the lip that catches the light
-		bright += 0.22 * step(far_off.y - 4.0, at.y) * own.x;
+		bright += 0.24 * step(far_off.y - 4.0, at.y) * own.x;
+		c = mix(mix(dim, belly * under, 0.45 * (1.0 - up)), lit, clamp(bright, 0.0, 1.10));
 	}
-	bright += (own.w - 0.5) * 0.045;
-	vec3 c = mix(dim, lit, clamp(bright, 0.0, 1.15));
-	// from below one sees into their shade, the deeper the thicker they stand
-	if (n.y < -0.5) c *= mix(0.94, 0.70, cover_shade) * (0.96 + 0.08 * own.w);
-	c *= mix(1.0, 0.40 + 0.35 * clamp(bright, 0.0, 1.0), own.z);
-	vec3 e = normalize(wp - CAMERA_POSITION_WORLD);
-	float into = max(dot(e, sun_dir), 0.0);
+	// brushwork: a texel four metres wide, hardly seen
+	vec2 px = floor((abs(n.y) > 0.5 ? wp.xz - drift : vec2(abs(n.x) > 0.5 ? wp.z - drift.y : wp.x - drift.x, at.y)) / 4.0);
+	c *= 0.985 + 0.03 * hash21(px) + 0.02 * (noise(px * 0.21) - 0.5);
+	c *= mix(1.0, 0.44 + 0.26 * up, own.z);
+	vec3 e = wp - CAMERA_POSITION_WORLD;
+	float away = length(e);
+	float into = max(dot(e / away, sun_dir), 0.0);
 	// thin edges glow when the sun is behind them
-	c += rim * (pow(into, 10.0) * 0.55 + pow(into, 80.0) * 0.9) * (1.0 - own.z) * (1.0 - 0.75 * cover_shade);
-	c += flash * vec3(0.7, 0.8, 1.0) * (0.25 + 0.75 * own.w) * (0.3 + 0.7 * own.z);
-	ALBEDO = mix(c, haze, far_off.x * 0.88);
+	c += rim * (pow(into, 10.0) * 0.45 + pow(into, 80.0) * 0.8) * (1.0 - own.z) * (1.0 - 0.78 * deep);
+	// lightning lights them from inside, there where it is
+	float near = exp(-length(wp.xz - bolt.xy) / 420.0);
+	c += bolt.z * vec3(0.72, 0.80, 1.0) * (0.10 + 1.5 * near) * (0.55 + 0.45 * own.w) * (0.35 + 0.65 * own.z);
+	float gone = 1.0 - exp(-murk * min(away, 900.0));
+	ALBEDO = mix(c, haze, max(far_off.x * 0.88, gone));
 }

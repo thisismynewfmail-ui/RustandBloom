@@ -20,35 +20,14 @@ func _ready() -> void:
 	var opts := {"seed": int(num("seed", 5)), "view": int(num("view", 6))}
 	if not (args.has("place") or args.has("settled") or args.has("lot")):
 		opts["wild"] = 1
-	for k in ["exhibit", "first", "count", "tier", "vary", "wide"]:
+	for k in ["exhibit", "first", "count", "tier", "vary", "wide", "empty"]:
 		if args.has(k):
 			opts[k] = int(num(k, 0))
 	if args.has("only"):
 		opts["only"] = args["only"]
 	w.open(opts)
-	w.set_time(num("hour", 10.0), num("season", 0.8))
-	if not args.has("live"):
-		w.pin_weather({"cloud": num("cloud", 0.35), "rain": num("rain", 0.0), "temp": num("temp", 14.0), "wind": num("wind", 5.0),
-			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0)})
-	w.sky.shadow_distance(num("shadow", 150.0))
-	w.sky.dress(int(num("finery", 2)))
-	var at: Vector3
-	if args.has("place"):
-		# place=capital culture=1 dx=.. dz=..
-		at = w.find_place(int(num("culture", 0)), args["place"]) + Vector3(num("dx", 0), 0, num("dz", 0))
-	elif args.has("lot"):
-		# lot=eel_house culture=3 settled dx=.. dz=..: the nearest of them, measured from the middle of it
-		var l: Dictionary = w.lot_near(String(args["lot"]).replace("_", " "), int(num("culture", -1)))
-		print("%s: %s" % [args["lot"], l])
-		at = l.get("mid", Vector3.ZERO) + Vector3(num("dx", 0), 0, num("dz", 0))
-	elif args.has("at"):
-		var p := String(args["at"]).split(",")
-		at = Vector3(float(p[0]), 0, float(p[1]))
-		at.y = w.terrain.ground_height(at.x, at.z)
-	elif args.has("sight"):
-		at = w.terrain.find_sight(String(args["sight"]).replace("_", " ")) + Vector3(num("dx", 0), 0, num("dz", 0))
-	else:
-		at = w.terrain.find_biome(String(args.get("biome", "meadow")).replace("_", " "))
+	_air(w)
+	var at := _spot(w)
 	var cam := Camera3D.new()
 	add_child(cam)
 	cam.fov = num("fov", 75.0)
@@ -57,6 +36,7 @@ func _ready() -> void:
 	cam.position = at + Vector3(0, num("up", 2.0), 0)
 	cam.rotation_degrees = Vector3(num("pitch", -6.0), num("yaw", 30.0), 0)
 	cam.current = true
+	w.face(-cam.global_basis.z)
 	if args.has("exhibit"):
 		_frame_exhibit(w, cam)
 	if args.has("wheels"):
@@ -86,7 +66,113 @@ func _ready() -> void:
 	get_viewport().get_texture().get_image().save_png(args.get("out", "user://view.png"))
 	if args.has("shots"):
 		await _more(w, cam, at)
+	if args.has("tour"):
+		await _tour(w, cam)
 	get_tree().quit()
+
+
+## The hour, the season and the weather that the words ask for.
+func _air(w: BloomWorld) -> void:
+	if args.has("stay"):
+		w.set_hour(num("hour", 10.0)) # only the light moves on
+	else:
+		w.set_time(num("hour", 10.0), num("season", 0.8))
+	if not args.has("live"):
+		w.pin_weather({"cloud": num("cloud", 0.35), "rain": num("rain", 0.0), "temp": num("temp", 14.0), "wind": num("wind", 5.0),
+			"fog": num("fog", 0.0), "snow": num("snow", 0.0), "wet": num("wet", 0.0), "thunder": num("thunder", 0.0),
+			"dust": num("dust", 0.0), "ash": num("ash", 0.0), "slow": 1 if args.has("slow") else 0})
+	w.sky.shadow_distance(num("shadow", 150.0))
+	w.sky.dress(int(num("finery", 2)))
+	for t in String(args.get("tune", "")).split(",", false):
+		w.sky.tune(t.get_slice(":", 0), float(t.get_slice(":", 1)))
+
+
+## And the place.
+func _spot(w: BloomWorld) -> Vector3:
+	var at: Vector3
+	if args.has("place"):
+		# place=capital culture=1 dx=.. dz=..
+		at = w.find_place(int(num("culture", 0)), args["place"]) + Vector3(num("dx", 0), 0, num("dz", 0))
+	elif args.has("lot"):
+		# lot=eel_house culture=3 settled dx=.. dz=..: the nearest of them, measured from the middle of it
+		var l: Dictionary = w.lot_near(String(args["lot"]).replace("_", " "), int(num("culture", -1)))
+		print("%s: %s" % [args["lot"], l])
+		at = l.get("mid", Vector3.ZERO) + Vector3(num("dx", 0), 0, num("dz", 0))
+	elif args.has("at"):
+		var p := String(args["at"]).split(",")
+		at = Vector3(float(p[0]), 0, float(p[1]))
+		at.y = w.terrain.ground_height(at.x, at.z)
+	elif args.has("sight"):
+		at = w.terrain.find_sight(String(args["sight"]).replace("_", " ")) + Vector3(num("dx", 0), 0, num("dz", 0))
+	else:
+		at = w.terrain.find_biome(String(args.get("biome", "meadow")).replace("_", " "))
+	return at
+
+
+## Many pictures out of one world: `tour=<file>`, one line to a picture: its name, and then the same words
+## as on the command line (those hold where a line says nothing). `go=8` lets eight seconds pass before the
+## picture, and with `slow` the weather changes towards what the line says while they do, as it would in the game.
+## `stay` leaves the camera and the people where the last picture had them.
+func _tour(w: BloomWorld, cam: Camera3D) -> void:
+	var base := args.duplicate()
+	var dir := String(args.get("out", "user://view.png")).get_base_dir()
+	for line in FileAccess.get_file_as_string(args["tour"]).split("\n", false):
+		var words := line.strip_edges().split(" ", false)
+		if words.is_empty() or words[0].begins_with("#"):
+			continue
+		args = base.duplicate()
+		for i in range(1, words.size()):
+			var kv := words[i].split("=", true, 1)
+			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+		_air(w)
+		cam.fov = num("fov", 75.0)
+		if args.has("stay"):
+			pass
+		elif args.has("exhibit"):
+			_frame_exhibit(w, cam) # and the camera with it: `room=kitchen`, or `yaw`, `up`, `back` round the outside
+		elif args.has("cam"):
+			var c := String(args["cam"]).split_floats(",")
+			cam.position = Vector3(c[0], c[1], c[2])
+		else:
+			var p := _spot(w)
+			if args.has("hug"):
+				p.y = maxf(w.terrain.ground_height(p.x, p.z), p.y)
+			cam.position = p + Vector3(0, num("up", 2.0), 0)
+		if not (args.has("stay") or args.has("exhibit")):
+			cam.rotation_degrees = Vector3(num("pitch", -6.0), num("yaw", 30.0), 0)
+		w.face(-cam.global_basis.z)
+		RenderingServer.render_loop_enabled = false
+		var calm := 0
+		var t0 := Time.get_ticks_msec()
+		while calm < 3 and Time.get_ticks_msec() - t0 < 60000:
+			calm = calm + 1 if w.frame(0.0 if args.has("slow") else 0.016, cam.position) == 0 else 0
+			await get_tree().process_frame
+		if args.has("folk") and not args.has("stay"):
+			await _folk(w, cam)
+			RenderingServer.render_loop_enabled = false
+		var go := num("go", 5.2)
+		while go > 0.0:
+			w.frame(minf(go, 0.25), cam.position)
+			go -= 0.25
+		if args.has("bolt"):
+			# bolt=dx,dz: lightning, just now
+			var b := String(args["bolt"]).split_floats(",")
+			w.sky.strike_at(Vector3(b[0], 0, b[1]))
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
+			w.frame(0.02, cam.position)
+			await get_tree().process_frame
+		if args.has("tone"):
+			# try another way of bringing the light down to what a screen can show
+			var e: Environment = w.sky.environment()
+			e.tonemap_mode = int(num("tone", 3)) as Environment.ToneMapper
+			e.tonemap_exposure *= num("expose", 1.0)
+			e.tonemap_white = num("white", 7.0)
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(dir.path_join(words[0] + ".png"))
+		print("%s: %d ms, %s, eye %s, %d draw calls, %d k primitives" % [words[0], Time.get_ticks_msec() - t0, cam.position, w.sky.eye(),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 
 
 ## Several pictures of one place: `shots=<file>:dx,up,dz,yaw,pitch[,hour[,cloud,rain,temp,snow,wet,fog]];<file>:...`.

@@ -51,6 +51,19 @@ cargo run --profile quick -p bloom_core --example look -- out.ppm arch=bakery,ta
 landmark, `place=capital culture=4` a town; `shots=name:dx,up,dz,yaw,pitch,hour,cloud,rain,temp,snow,wet,fog;...` takes several pictures
 of one place. The head of `godot/scripts/view.gd` has the rest.
 
+Many pictures out of one world, wherever they are, take one minute and not ten: `tour=<file>`, a line to a picture, its name and
+then the same words. A time-lapse is a tour in which only the weather moves:
+
+```
+clear    biome=meadow up=3 hour=11 cloud=0.1
+first    stay slow cloud=1 rain=0.6 go=8
+wet      stay slow cloud=1 rain=0.6 wet=1 go=25
+drying   stay slow cloud=0.2 wet=0.3 go=30
+```
+
+`stay` keeps the camera and the people, `slow` lets the weather become what the line says instead of being it, `go` is how many
+seconds pass before the picture. `folk=10 near=0` puts somebody in front of the camera, `bolt=80,-200` a stroke of lightning.
+
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
 A part of the drill at a time: `drill=map`, or several with commas (`iron`, `jar`, `words`, `things`, `gardener`, `glass`, `wheels`, `map`).

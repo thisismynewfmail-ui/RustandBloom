@@ -16,6 +16,9 @@ uniform vec3 overcast_color : source_color = vec3(0.62, 0.66, 0.70);
 uniform float flash = 0.0;
 uniform float clock = 0.0;
 uniform float aurora = 0.0;
+uniform float murk = 0.0;      // fog, sand or ash between here and there
+uniform vec3 murk_color : source_color = vec3(0.7);
+uniform float bow = 0.0;       // sun in front of the rain
 
 float hash21(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -97,7 +100,26 @@ void sky() {
 		float ci = noise(q * vec2(0.7, 2.6) + vec2(clock * 0.006, 0.0)) * noise(q * vec2(2.0, 6.5) - clock * 0.004);
 		c = mix(c, horizon * 1.12, smoothstep(0.34, 0.70, ci) * 0.24 * smoothstep(0.02, 0.2, h) * (1.0 - overcast));
 	}
+	if (bow > 0.01 && h > -0.02) {
+		// opposite the sun, two and forty degrees round one's own shadow, in flat bands
+		float a = degrees(acos(clamp(dot(e, -sun_dir), -1.0, 1.0)));
+		vec3 band = vec3(0.0);
+		int k = int(floor((a - 38.6) / 0.62));
+		if (k >= 0 && k < 6) band = vec3[6](vec3(0.42, 0.22, 0.75), vec3(0.18, 0.42, 0.95), vec3(0.18, 0.78, 0.42), vec3(0.92, 0.88, 0.28), vec3(1.0, 0.56, 0.16), vec3(0.95, 0.22, 0.18))[k];
+		int o = int(floor((a - 50.5) / 0.8));
+		if (o >= 0 && o < 6) band = 0.30 * vec3[6](vec3(0.95, 0.22, 0.18), vec3(1.0, 0.56, 0.16), vec3(0.92, 0.88, 0.28), vec3(0.18, 0.78, 0.42), vec3(0.18, 0.42, 0.95), vec3(0.42, 0.22, 0.75))[o];
+		// inside it the sky is a shade lighter
+		c += (band * 0.30 + 0.035 * step(a, 38.6)) * bow * smoothstep(0.55, 0.05, h);
+	}
 	c = mix(c, overcast_color * (0.80 + 0.25 * g), overcast * (0.86 + 0.10 * g));
 	c += flash * vec3(0.75, 0.80, 1.0);
+	if (murk > 0.001) {
+		// it is thickest along the ground; straight up one still sees the blue of a morning through it
+		float hide = clamp(murk * mix(1.9, 0.62, smoothstep(0.0, 0.7, h)), 0.0, 1.0);
+		vec3 m = murk_color + sun_color * 0.10 * pow(max(dot(e, sun_dir), 0.0), 7.0) * (1.0 - overcast);
+		// and the sun is a coin in it
+		float disc = dot(e, sun_dir) > 0.8 ? step(max(abs(plate(e, sun_dir).x), abs(plate(e, sun_dir).y)), 0.062) * sun_shown * (1.0 - overcast) : 0.0;
+		c = mix(c, m + sun_color * disc * 0.35 * (1.0 - hide * 0.6), hide);
+	}
 	COLOR = c;
 }

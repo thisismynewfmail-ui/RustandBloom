@@ -41,6 +41,11 @@ pub struct Play {
     pub on: bool,
     /// the weather over their head
     pub sky: bloom_core::world::weather::Local,
+    /// how they are lit, and what has come down on them
+    pub lit: bloom_core::world::lit::Lit,
+    /// where they have just set a foot, and which one is next
+    pub print: Option<(Vec3, f32, f32)>,
+    left_foot: bool,
     pub pos: Vec3,
     pub vel: Vec3,
     pub touch: Touch,
@@ -725,6 +730,10 @@ impl BloomWorld {
             if q.stride > if mode == 1 { 1.75 } else { 1.25 } {
                 q.stride = 0.0;
                 step = true;
+                q.left_foot = !q.left_foot;
+                let way = if flat > 0.6 { bloom_core::life::live::yaw_of(Vec3::new(q.vel.x, 0.0, q.vel.z)) } else { q.yaw };
+                let side = Vec3::new(way.cos(), 0.0, -way.sin()) * if q.left_foot { -0.10 } else { 0.10 };
+                q.print = Some((q.pos + side, way, 0.12));
             }
         }
         let floor = dig_sound(q.touch.floor);
@@ -1197,9 +1206,9 @@ impl BloomWorld {
         }
         let store = terrain.bind().store.clone();
         let mut r = Reader::new(&store);
-        let l = r.light(q.pos.x.floor() as i32, (q.pos.y + 1.0).floor() as i32, q.pos.z.floor() as i32);
-        let f = |s: u32| (l >> s & 15) as f32 / 15.0;
-        let light = Vector4::new(f(8), f(4), f(0), f(12));
+        let air = self.sky.as_ref().map_or_else(Default::default, |s| s.bind().air);
+        q.lit.feel(&mut r, q.pos + Vec3::Y * 1.2, dt, &air);
+        let light = q.lit;
         let led = self.grip.holds().is_some();
         let on_chain = led && q.holding(COLLAR);
         self.grip.strain *= (-dt * 4.0).exp();
@@ -1275,13 +1284,13 @@ impl BloomWorld {
                 }
                 out.set("eye", a.shape.h / 32.0 * 0.925);
             }
-            rig.light(light);
+            rig.lit(&light);
             rig.apply();
         }
         let g = arms.bind().anim.as_ref().map(|a| a.grip(true));
         if let Some(g) = g {
             out.set("grip", conv::xf(&g, 1.0 / 32.0));
-            q.held[0].show(arms, id, &g, true, &terrain, light, Vector2::new(ARM_LENS, 0.92), 1);
+            q.held[0].show(arms, id, &g, true, &terrain, &light, Vector2::new(ARM_LENS, 0.92), 1);
         }
 
         // ---- the body in the world: it turns after the head, as anyone's does
@@ -1318,7 +1327,7 @@ impl BloomWorld {
                 }
                 frames = Some((a.frames.clone(), a.grip(true)));
             }
-            rig.light(if third { light } else { Vector4::new(0.55, 0.50, 0.46, 0.55) });
+            if third { rig.lit(&light) } else { rig.light(Vector4::new(0.84, 0.82, 0.80, 0.55)) }
             rig.show(true);
         }
         let at = perch.as_ref().map_or_else(|| Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw), conv::v3(pos)), |p| p.node);
@@ -1332,11 +1341,11 @@ impl BloomWorld {
         let id = if rides { 0 } else { id };
         if let Some((fr, g)) = frames {
             let mut rig = if rides { seated.bind_mut() } else { low.bind_mut() };
-            rig.light(light);
+            rig.lit(&light);
             rig.mimic(&fr);
             drop(rig);
             out.set("head", at * conv::xf(&fr.0[B::Head.i()], 1.0 / 32.0));
-            q.held[1].show(full, id, &g, true, &terrain, light, Vector2::new(1.0, 0.0), 2);
+            q.held[1].show(full, id, &g, true, &terrain, &light, Vector2::new(1.0, 0.0), 2);
         }
 
         // ---- the double: whatever the body is doing, it stands and faces whoever looks at it,
@@ -1360,7 +1369,7 @@ impl BloomWorld {
                 // from the crown of the hat to the waist
                 out.set("bust", Vector2::new(top, a.shape.torso(10.5).y / 32.0));
             }
-            rig.light(Vector4::new(0.46, 0.47, 0.50, 0.0));
+            rig.light(Vector4::new(0.80, 0.80, 0.82, 0.0));
             rig.show(true);
         }
         out
