@@ -2553,17 +2553,17 @@ pub fn sunlit_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn written_haft(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (tail, nose) = hafted(b, s, k, 2.7);
-    // two signs between two lines, and then a stretch of nothing, for whatever comes next
-    const SIGNS: [[&str; 3]; 6] = [["#.", "##", ".#"], ["##", "#.", "##"], [".#", "##", "#."], ["##", "##", "#."], ["#.", "#.", "##"], ["##", ".#", ".#"]];
-    let shift = (k.whim[0] * 6.0) as usize;
+    // one sign between two lines, and then a stretch of nothing, for whatever comes next: reeds, a name in its ring, horns, a hill
+    const SIGNS: [[&str; 3]; 4] = [["#.#.#", "#.#.#", "#.#.#"], ["#####", "#...#", "#####"], ["#...#", ".#.#.", "..#.."], ["..#..", ".#.#.", "#####"]];
+    let shift = (k.whim[0] * 4.0) as usize;
     let ink = if l.metal.apart(&l.dark) > 0.14 { l.dark } else { l.trim };
     b.bar([0.0, 0.0], 2.7, tail, nose, l.metal.grain(0.2).fleck((0, 0.0)).weave(Weave::Plain)).draw(F::Flanks, |t, _| {
         for u in 1..t.w - 1 {
             let (n, x) = ((u - 1) as usize / 17, (u - 1) as usize % 17);
             for v in 0..t.h.min(3) {
-                if x == 0 || x == 9 {
+                if x == 0 || x == 8 {
                     t.put(u, v, l.trim.at(3 - v));
-                } else if (2..8).contains(&x) && x % 4 > 1 && SIGNS[(n * 3 + x / 4 * 5 + shift) % 6][v as usize].as_bytes()[x % 4 - 2] == b'#' {
+                } else if (2..7).contains(&x) && SIGNS[(n * 3 + shift) % 4][v as usize].as_bytes()[x - 2] == b'#' {
                     t.put(u, v, ink.at(3 - v));
                 }
             }

@@ -4307,13 +4307,15 @@ pub fn obelisk_barrel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (from, end) = (s.nose + 0.3, s.nose - (k.long * 1.16).clamp(15.0, 34.0));
     let thick = s.bore + 1.3;
-    // signs, three wide and three high, in ink; the same six in another order each time: bird, snake, sun, water, reed, loaf
-    let signs = [["##.", ".##", ".#."], ["#..", "###", "..#"], ["###", "#.#", "###"], ["#.#", ".#.", "#.#"], [".#.", "##.", ".#."], [".#.", "###", "..."]];
+    // signs cut into it, five wide and three high, every stroke a square thick, and few enough of them to be looked at:
+    // reeds, a name in its ring, a hill, a bead, a pair of horns, a road
+    let signs = [["#.#.#", "#.#.#", "#.#.#"], ["#####", "#...#", "#####"], ["..#..", ".#.#.", "#####"], ["..#..", ".#.#.", "..#.."], ["#...#", ".#.#.", "..#.."], ["#####", ".....", "#####"]];
     let ink = if l.metal.apart(&l.dark) > 0.14 { "h" } else { "d" };
-    let many = ((from - end) as usize).saturating_sub(7) / 5;
-    let cut = [0, 1, 2].map(|r| (0..many).map(|i| signs[(i * 5 + i / 6 + (k.whim[2] * 6.0) as usize) % 6][r]).collect::<Vec<_>>().join("..").replace('#', ink));
+    let many = ((from - end) as usize).saturating_sub(5) / 8;
+    let first = (k.whim[2] * 6.0) as usize;
+    let cut = [0, 1, 2].map(|r| (0..many).map(|i| signs[(first + i * 5) % 6][r]).collect::<Vec<_>>().join("...").replace('#', ink));
     let cut = [cut[0].as_str(), cut[1].as_str(), cut[2].as_str()];
-    b.taper([from, 0.0, thick, thick], [end, 0.0, thick - 1.4, thick - 1.4], l.metal).write(F::Sides, 4, 0, &cut).draw(F::Sides, sealed);
+    b.taper([from, 0.0, thick, thick], [end, 0.0, thick - 1.4, thick - 1.4], l.metal).write(F::Sides, 4, (thick > 5.4) as i32, &cut).draw(F::Sides, sealed);
     b.cube([0.0, 0.0, from - 1.2], [thick + 0.9, thick + 0.9, 1.5], l.trim);
     b.cube([0.0, 0.0, from - 2.6], [thick + 0.4, thick + 0.4, 0.9], l.metal);
     b.cube([0.0, 0.0, end + 0.9], [thick - 0.7, thick - 0.7, 1.4], l.trim);
@@ -4623,7 +4625,7 @@ pub fn inlaid_stocking(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (from, nose, top, foot) = bed(s);
     let end = (nose + 6.0).min(from - 8.0);
     let (w, long) = (s.wide - 0.2, (from - end) as usize);
-    let v = [["..ccc....ccc....ccc....ccc....ccc...", ".ccvcc..ccvcc..ccvcc..ccvcc..ccvcc..", "..ccc....ccc....ccc....ccc....ccc..."], ["...cc......cc......cc......cc......c", "..c..c....c..c....c..c....c..c....c.", "cc....cccc....cccc....cccc....cccc.."]][(k.whim[2] * 1.99) as usize].map(|r| &r[..long.min(36)]);
+    let v = [["..c........c........c........c.......", ".cvc......cvc......cvc......cvc......", "..c........c........c........c......."], ["cccccccccccccccccccccccccccccccccccc", "....................................", "cccccccccccccccccccccccccccccccccccc"]][(k.whim[2] * 1.99) as usize].map(|r| &r[..long.min(36)]);
     chain(b, [1.0, 0.0, 0.0], &[stop([0.0, (top + foot) * 0.5, from], w, top - foot), stop([0.0, (top + foot) * 0.5, end], w - 0.8, top - foot - 0.4)], l.wood, |_, c| { c.print(F::Sides, 1, 0, &v).draw(F::Sides, sealed); });
     for z in [from - 3.4, end + 0.8] {
         b.cube([0.0, (top + foot) * 0.5, z], [w + 0.3, top - foot + 0.3, 1.2], l.metal);
