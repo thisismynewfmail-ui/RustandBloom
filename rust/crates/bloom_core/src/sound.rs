@@ -1,5 +1,7 @@
 //! Every sound in the game, made from noise, springs and air.
 
+pub mod arms;
+
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
 
@@ -149,9 +151,16 @@ impl Tape {
 
 /// Sounds that go on until told to stop.
 pub const LOOPS: &[&str] = &["wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
+/// Is it one of them, or one of those that weapons make?
+pub fn round(name: &str) -> bool {
+    LOOPS.contains(&name) || arms::round(name)
+}
 
 /// Make a sound by name. `take` gives each playing its own accidents.
 pub fn make(name: &str, take: u32) -> Vec<i16> {
+    if let Some(v) = arms::make(name, take) {
+        return v;
+    }
     let seed = hash_str(0, name) ^ (take as u64) << 40;
     let mut g = Rng::new(seed ^ 7);
     let mut v = |lo: f32, hi: f32| g.range(lo, hi);
@@ -497,47 +506,89 @@ pub fn tune(culture: u8, seed: u64, kind: &str) -> Vec<i16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::{Path, PathBuf};
 
-    /// Nothing in the simulation asks for a sound that nobody has made.
-    #[test]
-    fn every_sound_asked_for_exists() {
-        fn walk(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-            for e in std::fs::read_dir(d).expect("source").flatten() {
-                let p = e.path();
-                if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "rs") { out.push(p) }
-            }
+    fn walk(d: &Path, ext: &str, out: &mut Vec<PathBuf>) {
+        for e in std::fs::read_dir(d).expect("source").flatten() {
+            let p = e.path();
+            if p.is_dir() { walk(&p, ext, out) } else if p.extension().is_some_and(|x| x == ext) { out.push(p) }
         }
-        let mut v = vec![];
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut v);
-        let here = include_str!("sound.rs");
-        let mut n = 0;
-        for p in v {
-            let t = std::fs::read_to_string(&p).expect("readable");
-            for q in ["Sound { name: \"", "self.hear(\""].iter().flat_map(|w| t.split(w).skip(1)) {
-                let name = q.split('"').next().unwrap_or("");
-                assert!(here.contains(&format!("\"{name}\"")), "{} asks for \"{name}\"", p.display());
-                n += 1;
-            }
-        }
-        assert!(n > 30, "found only {n}");
+    }
+    /// Whatever stands in quotes in a piece of source.
+    fn quoted(t: &str) -> impl Iterator<Item = &str> {
+        t.split('"').skip(1).step_by(2)
+    }
+    /// A function in a source text, from its head to where it closes.
+    fn body<'a>(t: &'a str, head: &str) -> &'a str {
+        let t = &t[t.find(head).expect(head)..];
+        let end = ["\n}", "\n    }"].iter().filter_map(|e| t.find(e)).min().unwrap_or(t.len());
+        &t[..end]
     }
 
+    /// Nothing in the simulation, in the bridge, in the works of a weapon or in the scripts asks for a sound that nobody has made.
+    #[test]
+    fn every_sound_asked_for_exists() {
+        let here = include_str!("sound.rs");
+        let here = &here[..here.find("#[cfg(test)]").expect("the end of it")];
+        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { here.contains(&format!("\"{n}\"")) };
+        let core = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut v = vec![];
+        for d in ["src", "../bloom_godot/src"] {
+            walk(&core.join(d), "rs", &mut v);
+        }
+        let mut asked: std::collections::BTreeMap<String, PathBuf> = Default::default();
+        for p in v.iter().filter(|p| !p.ends_with("src/sound.rs")) {
+            let t = std::fs::read_to_string(p).expect("readable");
+            // `name: "a"`, and `name: if .. { "a" } else { "b" }`, up to where it is heard
+            for q in t.split("Sound { name: ").skip(1).filter_map(|q| q.split(", at").next()).filter(|q| q.len() < 400) {
+                asked.extend(quoted(q).map(|n| (n.to_string(), p.clone())));
+            }
+            asked.extend(t.split("self.hear(\"").skip(1).filter_map(|q| q.split('"').next()).map(|n| (n.to_string(), p.clone())));
+        }
+        // and those that only pass a name on
+        for (f, head) in [("src/life/fight.rs", "fn thud("), ("../bloom_arms/src/mech.rs", "pub fn sound(self)")] {
+            let t = std::fs::read_to_string(core.join(f)).expect("readable");
+            let n = asked.len();
+            asked.extend(quoted(body(&t, head)).map(|n| (n.to_string(), core.join(f))));
+            assert!(asked.len() > n + 3, "{head} names hardly anything");
+        }
+        let mut v = vec![];
+        walk(&core.join("../../../godot/scripts"), "gd", &mut v);
+        for p in v {
+            let t = std::fs::read_to_string(&p).expect("readable");
+            for q in ["game.sound(\"", "ears.at(\"", "ears.flat(\""].iter().flat_map(|w| t.split(w).skip(1)) {
+                asked.extend(q.split('"').next().map(|n| (n.to_string(), p.clone())));
+            }
+            // (whole names of what belongs to weapons, wherever they stand)
+            asked.extend(quoted(&t).filter(|n| (n.starts_with("arm.") || n.starts_with("cry.")) && !n.contains('%') && !n.ends_with('.')).map(|n| (n.to_string(), p.clone())));
+        }
+        for (n, p) in &asked {
+            assert!(known(n), "{} asks for \"{n}\"", p.display());
+        }
+        assert!(asked.len() > 60 && ["arm.dry", "arm.drop", "arm.unsheathe", "arm.touch", "arm.magin", "arm.heave"].iter().all(|n| asked.contains_key(*n)), "found only {}: {:?}", asked.len(), asked.keys());
+    }
+
+    /// It is there, it does not last for ever, it does not end in the middle of something, and what goes round has no seam.
+    pub(super) fn fit(n: &str, take: u32) -> Vec<i16> {
+        let v = make(n, take);
+        let rms = (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
+        assert!(rms > 60.0, "{n} is silent: {rms}");
+        assert!(v.len() as f32 / arms::rate(n) < 14.0);
+        let click = v.windows(2).map(|w| (w[1] as i32 - w[0] as i32).abs()).max().unwrap_or(0);
+        assert!(click < 60000, "{n} clicks");
+        if round(n) {
+            // the seam is no rougher than the rest of it
+            let seam = (v[0] as i32 - v[v.len() - 1] as i32).abs();
+            assert!(seam < click + 200, "{n} seam {seam} against {click}");
+        } else {
+            assert!(v[v.len() - 1].abs() < 2500, "{n} is cut off");
+        }
+        v
+    }
     #[test]
     fn sounds_are_heard_and_end() {
         for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
-            let v = make(n, 1);
-            let rms = (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
-            assert!(rms > 60.0, "{n} is silent: {rms}");
-            assert!(v.len() as f32 / RATE < 14.0);
-            let click = v.windows(2).map(|w| (w[1] as i32 - w[0] as i32).abs()).max().unwrap_or(0);
-            assert!(click < 60000, "{n} clicks");
-            if LOOPS.contains(&n) {
-                // the seam is no rougher than the rest of it
-                let seam = (v[0] as i32 - v[v.len() - 1] as i32).abs();
-                assert!(seam < click + 200, "{n} seam {seam} against {click}");
-            } else {
-                assert!(v[v.len() - 1].abs() < 2500, "{n} is cut off");
-            }
+            fit(n, 1);
         }
         for k in 0..5 {
             assert!(syllable(k, 0).iter().any(|v| v.abs() > 8000));
