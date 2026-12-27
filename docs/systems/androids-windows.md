@@ -42,6 +42,13 @@ Everything that does something (`droid_fit`, `droid_strip`, `droid_shift`, `droi
 While the page is open, whoever it is about stands still for it (`Stage::attend_to`), unless they are running or fighting, and goes on afterwards with what they were at or with
 what they have been told.
 
+It stands behind glass, and it is not a picture of it: a second camera looks at the same somebody out there (`DroidPage._watch`), from as far off as they need (`droid_room` is how much of the world they take up as they stand, sit or lie
+just now, so a crane arm fits in and a head on the ground fills the glass), with a lamp of its own for whoever is looked over in the dark, which nobody else in the world is lit by. Points on it are where its joints are (`droid_joints`). If it would
+not do something, or something cannot be done, that stands across the foot of the glass, where one is looking anyway (`_heard`).
+
+A head, or a head on a trunk, is picked up more often than anything else is done with it, so the first and largest key on its page is that one: *Pick it up*, *Take it out* if it is in a lamp or a machine, *Put it down* if one has it in one's hands.
+In a bag, a press on such a head takes it on the cursor like anything there, and a second one opens its page.
+
 ### Whose word counts
 
 `Stage::heeds` is asked before every order. Somebody else's does what is said there; one that is nobody's can only be asked. Whoever has the papers has the governor on their side

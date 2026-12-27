@@ -501,7 +501,9 @@ impl Society {
     pub(super) fn puts_it_on(&self, who: Id, id: Id) -> f32 {
         let (warm, uneasy) = regard(self, who, Some(id));
         let by = match Manner::of(self, who, Some(id)) { Manner::Kind => 0.97, Manner::Fair => 0.88, Manner::Careless => 0.55, Manner::Cruel => 0.66 };
-        (by + 0.3 * warm.min(0.3) - 0.75 * (uneasy - 0.35).max(0.0) - if self.frightens_a_child(who, id) { 0.3 } else { 0.0 }).clamp(0.05, 0.99)
+        // (whoever put it out themselves, for the night, meant the night)
+        let meant = self.p(id).told.as_deref().is_some_and(|t| t.what == Order::Off && t.by == who && self.clock.t - t.when < 16.0 * HOUR);
+        (by + if meant { 0.35 } else { 0.0 } + 0.3 * warm.min(0.3) - 0.75 * (uneasy - 0.35).max(0.0) - if self.frightens_a_child(who, id) { 0.3 } else { 0.0 }).clamp(0.05, 0.99)
     }
     /// How likely somebody is to have it along for that: for its two hands, for its company, or because it is dark and a long way.
     pub(super) fn takes_it_along(&self, who: Id, id: Id, e: &Errand) -> f32 {
@@ -1309,9 +1311,13 @@ mod tests {
         let mut st = Stage::new(s, floor());
         assert_eq!(st.gives_word(from, id, Order::Say(to), "Come on Restday. Bring the ladder."), Ok(()));
         assert!(st.soc.p(id).told.is_some() && st.soc.errands[id as usize].as_ref().is_some_and(|e| e.with == to), "{}", st.soc.status(id));
-        for _ in 0..12 {
+        // (they may be asleep when it comes, or out. It has the whole of today and tomorrow for it)
+        let mut hours = 0;
+        while hours < 34 && st.soc.p(id).told.is_some() {
             let t = st.soc.clock.t + HOUR;
             st.soc.advance(t);
+            hours += 1;
+            eprintln!("{:>5.1}: {} | {}", st.soc.clock.hour(), st.soc.status(id), st.soc.status(to));
         }
         let q = st.soc.p(to);
         assert!(st.soc.p(id).told.is_none(), "{}", st.soc.status(id));

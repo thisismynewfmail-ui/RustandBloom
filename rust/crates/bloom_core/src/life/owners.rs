@@ -1047,7 +1047,7 @@ mod tests {
         let (l, _) = { s.works.wants.insert(id, wants(Aim::Fill, id, Some(Seat::ArmR), 10.0)); s.where_about_parts(id).expect("there is an arm to be had somewhere") };
         let n = have(&s, l);
         let d = deal(&mut s, id, wants(Aim::Fill, id, Some(Seat::ArmR), 10.0), l).expect("they have one");
-        assert!(d.bill > 0.0 && have(&s, l) + 1 == n);
+        assert!(d.bill > 0.0 && have(&s, l) + 1 == n, "{} for {}, and there are {} where there were {n}: {:?} {}", d.bill, d.what, have(&s, l), (l == w, l == y), s.p(id).class());
         assert!(grade(&s, id, Seat::ArmR).is_some_and(|g| g > 0) || s.works.jobs.iter().any(|j| j.has(id) && matches!(j.ask, Ask::Fit(_))));
         // ---- a good one for a bad one, and something over
         let id = made(&mut s, w.0, Class::Labor, owner);

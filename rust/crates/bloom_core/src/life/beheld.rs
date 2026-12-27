@@ -158,6 +158,8 @@ impl Society {
         let t = &ph.temper;
         let (warm, uneasy) = regard(self, who, Some(it));
         let (like, known) = q.tie(it).map_or((0.0, 0.0), |t| (t.like, t.known));
+        // (what stands in one's own kitchen one has seen there, whatever one makes of it)
+        let known = if self.rank_with(who, it) >= super::sayso::Rank::House { known.max(0.30) } else { known };
         // whom one knows is not a sight. (One still sees that they have only the one arm left)
         let new = (1.0 - known / 0.30).clamp(0.0, 1.0);
         let queer = look.queer();

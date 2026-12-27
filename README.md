@@ -116,14 +116,14 @@ library desks at three in the morning, behind counters, in the kitchens of whoev
 on scaffolds, along the gutters, under bridges. Elsewhere there is hardly one. Nobody who was born
 is any different for it, but everybody has an opinion.
 
-<!-- picture -->
+![Three of each: basic humanoids, fembots, nandroids, labour robots, service machines](docs/img/androids.jpg)
 
 **The head is the android.** It is a person: a name, a temper, memories, likes and fears, and it knows
 what it is, what each part of it is worth and whose it was. A torso, two arms and two legs are things
 it has on. Any of them fits any other, so there are nandroids with a builder's arm and labour robots
 with a pretty face, and none of them is indifferent to it.
 
-<!-- picture -->
+![All twenty nandroids](docs/img/nandroids.jpg)
 
 | | |
 |---|---|
@@ -150,6 +150,11 @@ and stand at a machine that finds every part you have with you and mends what yo
 where they are taken to pieces, and the heads are kept on racks. The heads are awake too.
 
 <!-- picture -->
+
+**What people make of them they find out for themselves.** One was sat up with when they had the fever; one was let go, and an
+android stands at their counter now; one grew up with a nandroid in the kitchen, and asks where she is when she has been sold. It goes round a town in
+a week, there are letters to the mayor about it, and the watch has rules for whose fault it is. The androids for their part see who is tired, who
+raises a hand, and who came back to switch them on again. Yours can be sent for food, or with a word to somebody across the town.
 
 **One that is nobody's, or somebody else's, can be talked into coming along**: with a language model in your own
 words, and without one through what the talk window offers. What it is for pulls at it all the while; a librarian who has

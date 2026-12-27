@@ -661,7 +661,7 @@ func _who(r: Rect2) -> void:
 	y += 126.0
 	# ---- and what it makes of whoever is reading this: whether it does as it is told hangs on that as well
 	var foot := 0.0
-	if r.end.y - y > 396.0 and who["alive"]:
+	if r.end.y - y > 396.0 and who["alive"] and not (sending and not who["portable"] and who["bids"].get("wait", "") == ""):
 		foot = 106.0
 		var z := Rect2(r.position.x, r.end.y - foot, r.size.x, foot)
 		var h := UI.heading(self, z.position, "What it makes of you", z.size.x)
@@ -762,20 +762,28 @@ func _errand(r: Rect2) -> void:
 		UI.text(self, Vector2(r.position.x + 8.0, y + 18.0), "You know nobody in this town.", 15, SUB, "text", 0, r.size.x - 16.0)
 		return
 	field("line", Rect2(r.position.x, y, r.size.x, 28), line, func(s): line = s, "what to say; it finds something if you do not", false, _send.bind("say", 1), {"size": 15})
-	y += 34.0
-	var rows_ := maxi(int((r.end.y - y - 38.0) / 27.0), 1)
+	y += 35.0
 	var at := {}
 	for p: Dictionary in whom:
 		if p["id"] == to:
 			at = p
-	for i in mini(whom.size(), rows_ * 2):
+	var b := UI.snap(Rect2(r.position.x, r.end.y - 36.0, w, 36.0))
+	# (one knows more people in a town than there is room for here)
+	var box := Rect2(r.position.x, y, r.size.x, b.position.y - 4.0 - y)
+	rows("whom", box, whom.size(), box.size.y / maxf(roundf(box.size.y / 27.0), 1.0) - 0.01, func(i: int, q: Rect2):
 		var p: Dictionary = whom[i]
+		var k := "to%d" % p["id"]
 		var no: String = p["say"] if p["fetch"] != "" else ""
-		button("to/%d" % p["id"], Rect2(r.position.x + (i % 2) * (w + 6.0), y + (i / 2) * 27.0, w, 24.0), p["name"], _pick.bind(p["id"]), {"left": true, "size": 14, "on": to == p["id"], "off": no != "", "tip": no})
-	var b := UI.snap(Rect2(r.position.x, r.end.y - 34.0, w, 34.0))
+		var on: bool = to == p["id"]
+		var c := _line(Rect2(q.position, q.size + Vector2(0, 1)), no == "", on or (no == "" and warm(k) > 0.3))
+		if on:
+			draw_rect(Rect2(c.position, Vector2(3, c.size.y)), UI.CYAN)
+		UI.text(self, Vector2(c.position.x + 12, c.get_center().y + 5), p["name"], 14, NAME if no == "" else UI.DIM, "label", 0, c.size.x - 140.0)
+		UI.text(self, Vector2(c.end.x - 10, c.get_center().y + 5), "still out" if p["fetch"] == "" else "", 13, UI.AMBER, "text", 2, 120.0)
+		hot(k, c, _pick.bind(int(p["id"])) if no == "" else Callable(), no))
 	for k: Array in [["say", "Say it to them", "talk", "It goes round, and says it"], ["fetch", "See them home", "homestead", "It goes and looks for them, and asks them home"]]:
 		var no: String = "Pick somebody" if at.is_empty() else at[k[0]]
-		button("go/" + k[0], b, k[1], _send.bind(k[0], 1), {"emblem": k[2], "left": true, "size": 15, "off": no != "", "tip": no if no != "" else k[3]})
+		button("go_" + k[0], b, k[1], _send.bind(k[0], 1), {"emblem": k[2], "left": true, "size": 15, "off": no != "", "tip": no if no != "" else k[3]})
 		b.position.x += w + 6.0
 
 

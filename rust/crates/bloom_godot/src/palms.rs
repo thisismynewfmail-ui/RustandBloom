@@ -25,6 +25,10 @@ use glam::{Affine3A, Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::prelude::*;
 
+/// That lens makes everything half as large again as it is. Hands can bear that and a face cannot: at arm's length one would see nothing of
+/// somebody but their fringe. So they are drawn as much smaller, about the point between the hands, and the hands are nearer to each other.
+const SMALL: f32 = 0.76;
+
 #[derive(Default)]
 pub struct Palms {
     /// whom one has between one's hands
@@ -61,8 +65,8 @@ impl Palms {
     }
 
     /// Hold one's own arms out to it, `w` of the way: before one and a little below the eye, and up to one's face while one is talking to it.
-    /// (Through that lens the picture ends where something is a third lower than it is far off: nobody would see what is held as low
-    /// as people do hold things.)
+    /// (Through that lens the picture ends where something is half as low as it is far off, and the belt stands before the last of that: so
+    /// nobody would see the eyes of whoever is held as low as people do hold things.)
     pub fn reach(&mut self, a: &mut Animator, cast: Option<&mut Cast>, dt: f32, w: f32) {
         let (h, k) = (a.shape.h * 0.925, a.shape.h / 53.0);
         let talks = cast.as_ref().is_some_and(|c| c.scene.as_ref().is_some_and(|s| Some(s.id) == self.id));
@@ -76,9 +80,9 @@ impl Palms {
         });
         match (of, &self.part) {
             (Some((wide, trunk)), _) => {
-                let mid = Vec3::new(0.0, h - (if trunk { 18.5 } else { 8.6 } - if trunk { 3.0 } else { 4.4 } * u) * k, -23.0 * k);
+                let mid = Vec3::new(0.0, h - (if trunk { 15.0 } else { 5.6 } - 2.4 * u) * k, -23.0 * k);
                 for side in [-1.0f32, 1.0] {
-                    a.present(side > 0.0, mid + Vec3::new(side * (wide * 0.5 + 0.6), -1.3 * k, 0.8), w, 0.10);
+                    a.present(side > 0.0, mid + Vec3::new(side * (wide * 0.5 * SMALL + 0.6), -1.3 * k, 0.8), w, 0.10);
                 }
             }
             (None, Some(l)) if parts::both_hands(l) => {
@@ -180,7 +184,10 @@ impl Palms {
         rig.show(true);
         let wash = crate::blaze::wash(&p.woe, p.reel.as_ref());
         drop(rig);
-        for (r, at, layer) in [(near, self.at, 1), (whole, self.body, if rides { 1 | 2 } else { 2 })] {
+        // (about the point between the hands, which is the middle of whoever it is: `Animator::cradle`)
+        let mid = Affine3A::from_translation(Vec3::Y * tall / 64.0);
+        let small = self.at * mid * Affine3A::from_scale(Vec3::splat(SMALL)) * mid.inverse();
+        for (r, at, layer) in [(near, small, 1), (whole, self.body, if rides { 1 | 2 } else { 2 })] {
             r.set_transform(conv::xf(&at, 1.0));
             r.set_visible(true);
             let mut r = r.bind_mut();
