@@ -2538,7 +2538,7 @@ pub mod tests {
         st.embody(id);
         let start = st.get(id).expect("it is out there").pos;
         let (mut far, mut on, mut n, mut was) = (0.0f32, 0, 0, BTreeSet::new());
-        let mut dropped = 0;
+        let (mut dropped, mut trail) = (0, vec![String::new()]);
         for k in 0..14 {
             // (somebody loses something, a little way ahead of it)
             let at = st.get(id).expect("still there").pos;
@@ -2550,16 +2550,22 @@ pub mod tests {
             until(&mut st, 12.0, |st| {
                 let a = st.get(id).expect("still there");
                 far = far.max((a.pos - start).length());
-                if let Some(t) = st.soc.land.map_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) {
-                    on += (t.tile_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) == ROAD) as i32;
-                }
+                let road = st.soc.land.map_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32).is_some_and(|t| t.tile_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) == ROAD);
+                on += road as i32;
                 n += 1;
+                // (where it was, and at what, whenever that was something else)
+                let at = format!("{} {}{}", a.chore.map_or("nothing", |j| ROWS[j.row as usize].name), a.chore.map_or(9, |j| j.leg), if road { "" } else { ", off the road" });
+                if !trail.last().is_some_and(|l| l.ends_with(&at)) {
+                    trail.push(format!("{:.0} s at {:.0} {:.0}: {at}", n as f32 * 0.05, a.pos.x, a.pos.z));
+                }
                 was.extend(st.at_what(id));
                 false
             });
         }
         eprintln!("{:.0} m from where it began; on the road {:.0} %; {was:?}; {:?}", far, on as f32 * 100.0 / n as f32, st.soc.tally(id).map(|t| t.all()));
-        assert!(far > 8.0 && on * 10 > n * 6 && was.contains("going along the gutter"));
+        // (along the edge of the road, that is: so half of the time it is on the one side of the kerb, or a little more)
+        eprintln!("{}", trail.join("\n"));
+        assert!(far > 8.0 && on * 2 > n && was.contains("going along the gutter"), "{far:.0} m, {on} of {n}, {was:?}");
         if was.contains("picking up what is lying there") && !st.things.iter().any(|t| t.id == 991) {
             assert!(dropped == 1 && st.soc.p(id).bag.count(super::super::item::COIN) == 7);
         }

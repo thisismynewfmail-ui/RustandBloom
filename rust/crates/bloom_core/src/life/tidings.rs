@@ -442,6 +442,8 @@ mod tests {
         st.at.insert(id, 0);
         st.soc.live.insert(id);
         st.soc.p_mut(id).plight = None;
+        // (with nothing to do. Where somebody is off to has a name, and that is as long as it is)
+        st.soc.drop_errand(id);
         let usual = st.doing(id);
         let see = |st: &mut Stage, f: &dyn Fn(&mut Live, &mut crate::life::med::Body)| {
             let mut a = st.live[0].take().expect("there");

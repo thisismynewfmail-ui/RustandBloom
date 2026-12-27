@@ -1150,6 +1150,11 @@ impl Stage {
         // ---- it takes them along with it, as far as they will go: somebody made of plate does not go far, and a head does
         let shove = match how { How::Force | How::Blast => 5.5, How::Heavy | How::Shot | How::Crush => 3.4, How::Shock => 0.4, How::Whip => 0.9, _ => 2.2 } * if arm.has(Trick::Knock) { 1.7 } else { 1.0 };
         let light = 75.0 / kilos;
+        if a.lay.is_some() {
+            // out of whatever it was put into, if that was hard enough (`berth`); and then nothing holds it where it was
+            self.jarred(a, by, how, b.depth);
+            a.anchored = self.soc.p(a.id).droid.as_ref().is_some_and(|d| d.berth != crate::droid::Berth::Free);
+        }
         if !a.anchored {
             a.vel += dir * (0.8 + shove * b.depth.min(1.0)) * light.clamp(0.08, 1.8);
         }
@@ -1159,6 +1164,11 @@ impl Stage {
         if a.wield.piece.is_some() && (b.numbed == Some(main) || fit > 0.8 || b.downed || b.killed || seat.hook() == Some(main) && a.rng.chance(0.15 + 0.6 * force / tough)) {
             let v = dir * 1.6 + Vec3::new(a.rng.range(-1.0, 1.0), 1.4, a.rng.range(-1.0, 1.0));
             self.drop_arm(a, v);
+        }
+        // and whoever has somebody in their hands has nobody in them now
+        if self.in_hand(a.id).is_some() && (b.downed || b.killed || matches!(part.region(), 2 | 3) || a.rng.chance(0.3 + force)) {
+            let v = dir * 1.4 + Vec3::new(a.rng.range(-0.8, 0.8), 0.8, a.rng.range(-0.8, 0.8));
+            self.lets_fall(a.id, v);
         }
         let legs = matches!(a.go, Go::Walk | Go::Hop | Go::Trot);
         if fit <= 0.0 && a.go == Go::Walk && b.numbed.is_some_and(|l| l >= 2) {

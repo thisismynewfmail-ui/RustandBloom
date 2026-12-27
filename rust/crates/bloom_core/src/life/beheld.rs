@@ -268,7 +268,7 @@ impl Stage {
         a.eyes.shun = None;
         // (whoever they are after, or talking to, is not in their way)
         let with = a.chat.as_ref().map_or(0, |c| c.with);
-        let after = match a.plan.front() { Some(Step::Near { who, .. } | Step::Talk { who, .. } | Step::Lead { who } | Step::Cuff { who } | Step::Bear { who, .. }) => *who, _ => 0 };
+        let after = match a.plan.front() { Some(Step::Near { who, .. } | Step::Tells { who, .. } | Step::Talk { who, .. } | Step::Lead { who } | Step::Cuff { who } | Step::Bear { who, .. }) => *who, _ => 0 };
         for s in self.near(me, 16.0).filter(|s| s.id != a.id && !s.down) {
             let Some(look) = s.made.filter(|l| l.on) else { continue };
             let d = (s.pos - me).length();

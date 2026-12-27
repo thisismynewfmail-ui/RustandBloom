@@ -1806,9 +1806,9 @@ pub mod tests {
         st.wound(id, by, 0.9, 0.0, &club, 1.0, Vec3::NEG_X);
         st.dismiss(by);
         go_on(&mut st, 6.0);
-        // (struck along the shelf it may come to lie on the boards of it. It is out of its collar all the same)
+        // (the end of its neck is a hand's breadth up, if it lies on a side of itself)
         let l = lay(&st, id);
-        assert!(!st.soc.p(id).alive() || st.whoever_is_in(q.id).is_empty() && l.rest && l.pos().y < 66.0, "{} {:?} {}", l.pos(), st.soc.p(id).droid.as_ref().expect("made").berth, l.rest);
+        assert!(!st.soc.p(id).alive() || st.whoever_is_in(q.id).is_empty() && l.rest && l.pos().y < 64.3, "{} {:?} {}", l.pos(), st.soc.p(id).droid.as_ref().expect("made").berth, l.rest);
     }
 
     /// Porcelain floats. Plate does not. And water gets in at the neck of nobody who is only wet.

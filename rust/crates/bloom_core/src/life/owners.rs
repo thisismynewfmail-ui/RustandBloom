@@ -1023,8 +1023,7 @@ mod tests {
         let (mut s, w, y) = both();
         s.lots.get_mut(&w).expect("the works").coins += 4000.0;
         s.towns[y.0 as usize].treasury += 8000.0;
-        // (somebody who buys what hangs there. In a good house it would be made for them: `in_a_good_house_everything_matches`)
-        let owner = someone(&s, w.0, |q| q.class() <= 2);
+        let owner = someone(&s, w.0, |_| true);
         s.p_mut(owner).coins = 3000.0;
         let deal = |s: &mut Society, id: Id, want: Want, l: Place| {
             s.works.wants.insert(id, want);
@@ -1040,8 +1039,10 @@ mod tests {
         s.p_mut(id).droid.as_mut().and_then(|d| d.limb_mut(Seat::ArmL)).expect("an arm").grade = 2;
         let d = deal(&mut s, id, wants(Aim::Mend, id, Some(Seat::ArmL), 10.0), w).expect("they can do that");
         assert!(d.bill > 0.0 && s.works.jobs.iter().any(|j| j.has(id) && matches!(j.ask, Ask::Mend(g) if g > 2) && (j.coins - d.bill).abs() < 0.01) && !s.works.wants.contains_key(&id));
-        // ---- one is missing: out of what hangs there
+        // ---- one is missing: out of what hangs there. (Three thousand coins make a good house, and there it would be made for them:
+        // `in_a_good_house_everything_matches`. This one is kept as a modest house keeps one)
         let id = made(&mut s, w.0, Class::Basic, owner);
+        s.p_mut(id).house = Some(1);
         s.comes_off(id, 0, Leave::Papers, Seat::ArmR);
         let have = |s: &Society, l: Place| s.lots[&l].stock.iter().filter(|x| x.lump.is_some()).count();
         let (l, _) = { s.works.wants.insert(id, wants(Aim::Fill, id, Some(Seat::ArmR), 10.0)); s.where_about_parts(id).expect("there is an arm to be had somewhere") };
