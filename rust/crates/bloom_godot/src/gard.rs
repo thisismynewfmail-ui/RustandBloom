@@ -99,6 +99,8 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
             Order::Food => format!("send {} out for something to eat", who(w)),
             Order::Say(o) if o == w => format!("say to {} what they were given to say", who(w)),
             Order::Say(o) => format!("give {} a word for {}", who(w), who(o)),
+            Order::Fetch(o) if o == w => format!("ask {} to come home", who(w)),
+            Order::Fetch(o) => format!("send {} for {}", who(w), who(o)),
         } },
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),

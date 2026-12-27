@@ -1023,7 +1023,8 @@ mod tests {
         let (mut s, w, y) = both();
         s.lots.get_mut(&w).expect("the works").coins += 4000.0;
         s.towns[y.0 as usize].treasury += 8000.0;
-        let owner = someone(&s, w.0, |_| true);
+        // (somebody who buys what hangs there. In a good house it would be made for them: `in_a_good_house_everything_matches`)
+        let owner = someone(&s, w.0, |q| q.class() <= 2);
         s.p_mut(owner).coins = 3000.0;
         let deal = |s: &mut Society, id: Id, want: Want, l: Place| {
             s.works.wants.insert(id, want);

@@ -251,13 +251,17 @@ func _off_to(names: Array) -> Dictionary:
 			continue
 		w.player_at(w.settle(l["entry"]))
 		await d._until(w.player_ready, 20.0)
-		# (nobody is at a bench at night, and it is the clock that says when that is)
-		var h: float = fposmod(10.0 - d._hour(), 24.0)
-		if h > 0.5 and h < 23.5:
-			w.sleep(h)
-		await d._wait(0.4)
+		await _morning()
 		return l
 	return {}
+
+
+## Ten in the morning, or not long after: nobody is at a bench at night, and it is the clock that says when that is.
+func _morning() -> void:
+	var h: float = fposmod(10.0 - d._hour(), 24.0)
+	if h > 0.5 and h < 22.0:
+		game.world.sleep(h)
+	await d._wait(0.6)
 
 
 func _open(n: String, o: Dictionary) -> Screen:
@@ -333,6 +337,22 @@ func _works() -> void:
 	w.droid_bid(whole, "follow")
 	await d._wait(0.8)
 	if d._check("what is on whoever is with one it finds as well", s.v.any(func(p): return p["id"] == whole)):
+		# (the plate at the back of its neck)
+		await _morning()
+		await d._click("t2")
+		await d._wait(0.8)
+		var tight: float = w.droid(whole)["govern"]
+		if d._check("there is a plate at the back of its neck, and somebody has a key to it: %s" % s._turns.get(false, {}).get("word", "?"), s.neck == whole and d._lit("loose")):
+			await d._click("loose")
+			d._check("let out, it can think about it first", await d._until(func(): return w.droid(whole)["govern"] < tight * 0.6, 2.0))
+			await d._wait(0.8)
+			await d._click("tight")
+			await d._wait(0.2)
+			d._check("nobody takes that from it at the first word", w.droid(whole)["govern"] < 0.9)
+			await d._click("tight")
+			d._check("but at the second, and then it could not do anything else", await d._until(func(): return w.droid(whole)["govern"] >= 0.96, 2.0) and w.droid(whole)["governed"].contains("anything else"))
+		await d._click("t0")
+		await d._wait(0.8)
 		await d._click("none")
 		w.works_mend(lot, whole, "left_arm", -1, best)
 		await d._wait(0.8)

@@ -6,7 +6,7 @@ extends DroidPage
 ## Nothing is mended by a window. What one pays for is written on a ticket, and somebody has to stand at a bench for as long as it takes
 ## (`life/bay.rs`); whoever it is about lies there meanwhile, and as long as nothing else has been chosen one can look on.
 
-const TABS := [["Mend", "toolbox"], ["Spray", "spark"]]
+const TABS := [["Mend", "toolbox"], ["Spray", "spark"], ["Plate", "knot"]]
 const GLASS := Vector2(300, 300)
 const ONE := 0.35  # seconds for each while they are being written down
 const GOOD := ["Broken", "Bare", "Failing", "Worn", "Sound", "Pristine"]
@@ -31,13 +31,16 @@ var _t := 0.0
 var _want := 0  # whoever one has come about
 var _on := 0  # which of those who are being seen to one is looking at
 var _seen := {}  # and all there is to know of them, as of a moment ago
+var necks := []  # and those who have a plate at the back of theirs, which could be opened here
+var neck := 0
+var _turns := {}  # what it would cost to turn what is behind it, tighter and looser, or why not
 var spray := [6.0, 0.5]  # what a coat of paint costs, as far as one knows: whoever sprays says so when it is written down
 
 
 func begin(o: Dictionary) -> void:
 	keeps = "desk"
 	lot = o.get("lot", Vector2i.ZERO)
-	tab = clampi(int(o.get("tab", o.get("page", 0))), 0, 1)
+	tab = clampi(int(o.get("tab", o.get("page", 0))), 0, 2)
 	_want = int(o.get("id", 0))
 	_on = int(o.get("on", 0))
 	sprays = world.sprays()
@@ -63,12 +66,29 @@ func _look() -> void:
 	for k in chosen.keys():
 		if not there.has(k):
 			chosen.erase(k)
+	if tab == 2:
+		_look_at_necks()
+		return
 	# ---- and whoever of one's own is being seen to
 	var them := _seen_to()
 	if not them.any(func(t): return int(t["whom"]) == _on):
 		_on = int(them[0]["whom"]) if not them.is_empty() else 0
 	var who: Dictionary = world.droid(_on) if _on > 0 and chosen.is_empty() else {}
 	_sit(_on if who.get("in_sight", false) else 0, who.get("tall", 1.65))
+
+
+## Whoever is with one and was made, and what could be done to them with a key.
+func _look_at_necks() -> void:
+	var ids := {}
+	for p: Dictionary in v:
+		if int(p["id"]) > 1:
+			ids[int(p["id"])] = true
+	necks = ids.keys().map(func(i): return world.droid(i)).filter(func(w): return not w.is_empty())
+	if not ids.has(neck):
+		neck = _want if ids.has(_want) else (int(necks[0]["id"]) if not necks.is_empty() else 0)
+	_turns = {} if neck == 0 else {true: world.works_turn(lot, neck, true, true), false: world.works_turn(lot, neck, false, true)}
+	var w: Array = necks.filter(func(q): return int(q["id"]) == neck)
+	_sit(neck if not w.is_empty() and w[0]["in_sight"] else 0, w[0]["tall"] if not w.is_empty() else 1.65)
 
 
 ## The tickets that are about somebody, and not about a thing in a bag: those who are being made for one first of all.
@@ -139,7 +159,7 @@ func paint() -> void:
 	var r := middle(1330, 736)
 	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The works")), 15, "title", 380.0), "toolbox", "lamp" if _job.is_empty() else "lamp_ice")
 	r.position = q.position - Vector2(23, 24)
-	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(300, 34)), TABS, tab, func(i): tab = i; said = "")
+	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(306, 34)), TABS, tab, func(i): tab = i; said = ""; _look())
 	# (who there is to do it, and how well they can, before one pays)
 	var best := int(d.get("best", 0))
 	var word := "There is nobody here who could do that" if best == 0 else ("Nobody is at the bench just now" if int(d.get("busy", 0)) == 0 else ("One of them is at the bench" if int(d["busy"]) == 1 else "%d of them are at the benches" % int(d["busy"])))
@@ -149,6 +169,10 @@ func paint() -> void:
 	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36), d.get("coins", 0.0))
 	button("room", Rect2(q.end.x - 374, q.position.y + 3, 194, 36), "The showroom", func(): _swap("showroom", lot), {"emblem": "plinth", "size": 15, "off": not d.get("makes", false)})
 	var z := Rect2(q.position + Vector2(0, 50), Vector2(588, q.size.y - 50))
+	if tab == 2:
+		_necks(z)
+		_plate(Rect2(z.end.x + 14, z.position.y, q.end.x - z.end.x - 14, z.size.y))
+		return
 	_found(z, r)
 	_bench(Rect2(z.end.x + 14, z.position.y, q.end.x - z.end.x - 14, z.size.y))
 
@@ -461,3 +485,84 @@ func _deed(r: Rect2, some: Array) -> void:
 		button("fit", Rect2(r.end.x - 230, r.position.y + 60, 230, 32), "Fit it to %s" % who[0]["whose"], func(): game.open("droid", {"id": int(who[0]["id"]), "tab": 1}), {"emblem": "part", "size": 14})
 	elif int(one["id"]) > 1:
 		button("fit", Rect2(r.end.x - 230, r.position.y + 60, 230, 32), "Look %s over" % one["whose"], func(): game.open("droid", {"id": int(one["id"]), "tab": 1}), {"emblem": "droid", "size": 14})
+
+
+# ------------------------------------------------------------- the plate at the back of its neck
+
+## Whose could be opened: everybody who is with one and was made, and how tightly each of them is held.
+func _necks(r: Rect2) -> void:
+	if necks.is_empty():
+		nothing(r, "part_head", "There is nobody with you who has one.")
+		return
+	rows("neck", r, necks.size(), 70.0, func(i: int, b: Rect2):
+		var who: Dictionary = necks[i]
+		var k := "neck%d" % i
+		var on: bool = int(who["id"]) == neck
+		var c := _line(b, true, warm(k) > 0.3 or on)
+		if on:
+			draw_rect(Rect2(c.position, Vector2(3, c.size.y)), UI.CYAN)
+		var q := _cell(c)
+		DroidCard.picture(self, q.grow(-2.0), who["parts"]["head"], world, 1.0 if who["on"] else 0.5)
+		UI.text(self, Vector2(q.end.x + 12, c.position.y + 26), who["name"], 16, NAME, "label", 0, 220.0)
+		UI.text(self, Vector2(q.end.x + 12, c.position.y + 47), "%s, %s" % [sentence(who["class"]), who["whose"]], 13, SUB, "text", 0, 220.0)
+		UI.sign_at(self, Vector2(c.position.x + 322, c.position.y + 21), "knot", 17.0)
+		UI.bar(self, Rect2(c.position.x + 340, c.position.y + 14, c.size.x - 354, 14), who["govern"], "ice")
+		UI.text(self, Vector2(c.position.x + 340, c.position.y + 48), who["governed"], 14, SUB, "text", 0, c.size.x - 354.0)
+		hot(k, c, func(): neck = int(who["id"]); said = ""; _look()))
+
+
+## An eighth of a turn, and it does not hurt. One way it does as it is told before it has thought about it; the other way it can think about
+## it first, and may say no.
+func _plate(r: Rect2) -> void:
+	var g := UI.panel(self, r, "The plate at the back of its neck")
+	draw_rect(g, UI.BLACK)
+	var w: Array = necks.filter(func(q): return int(q["id"]) == neck)
+	if w.is_empty():
+		return
+	var who: Dictionary = w[0]
+	var f := UI.snap(Rect2(g.position + Vector2(10, 8), GLASS))
+	_behind_glass(f, "%s is not to be seen from here" % who["given"])
+	var x := f.end.x + 14.0
+	var wide := g.end.x - 10.0 - x
+	UI.lit(self, Vector2(x, f.position.y + 20), who["given"], 20, UI.GLOW if who["on"] else Color("d8a8b0"), "head", 0, wide)
+	var y := f.position.y + 32.0
+	y += para(Vector2(x, y), "Somebody here has a key to it. What is behind it takes an eighth of a turn, and that does not hurt.", wide, 15, INK, 5) + 10.0
+	para(Vector2(x, y), "Tight, it does as it is told before it has thought about it. Loose, it can think about it first.", wide, 14, SUB, 5)
+	y = f.end.y + 12.0
+	var z := Rect2(g.position.x + 10, y, g.size.x - 20, 29)
+	_meter(z, 0, "knot", "Governor", who["govern"], "ice", who["governed"])
+	_meter(Rect2(z.position + Vector2(0, 29), z.size), 1, "safety", "Trusts you", (float(who["trust"]) + 1.0) * 0.5, UI.tone((float(who["trust"]) + 1.0) * 0.5), "would go anywhere with you" if who["trust"] > 0.6 else ("somewhat" if who["trust"] > 0.12 else ("hardly" if who["trust"] > -0.12 else "not at all")))
+	y += 68.0
+	# ---- in its own words, if it has any for that
+	var b := UI.snap(Rect2(z.position.x, y, z.size.x, 52))
+	var awake: bool = who["on"] and who["boot"] <= 0.0
+	draw_rect(b, Color("001a22") if awake else LINE_DEAD)
+	UI.hair(self, Rect2(b.position, Vector2(3, b.size.y)), UI.CYAN if awake else UI.FAINT)
+	var v2 := UI.flow("\"%s\"" % who["say"] if who["say"] != "" else "There is nobody in to ask.", 15, b.size.x - 26.0).slice(0, 2)
+	for i in v2.size():
+		UI.text(self, Vector2(b.position.x + 14, b.get_center().y + 5.0 + (i - (v2.size() - 1) * 0.5) * 20.0), v2[i], 15, UI.CYAN if awake else UI.DIM)
+	var foot := g.end.y - 58.0
+	if said != "":
+		para(Vector2(z.position.x + 2, foot - 48.0), said, z.size.x - 4.0, 15, UI.AMBER if bad else UI.GLOW, 2)
+	var half := (z.size.x - 8.0) * 0.5
+	for i in 2:
+		var tight: bool = i == 1
+		var a: Dictionary = _turns.get(tight, {})
+		var no: String = a.get("word", "There is nobody here who has a key to that.")
+		var short: bool = no == "" and a["coins"] > d.get("coins", 0.0)
+		var word := "%s%s" % ["Tighten it" if tight else "Let it out", ", %s" % _coins(a["coins"]) if no == "" else ""]
+		var at := Rect2(z.position.x + i * (half + 8.0), foot, half, 48)
+		var o := {"emblem": "press" if tight else "wings", "tone": "red" if tight else "amber", "size": 16, "off": no != "" or short, "tip": no if no != "" else ("You have not got that" if short else ("It will not say no to you again, and it will know who had that done" if tight else "It will say so from then on, if it would sooner not"))}
+		if tight:
+			_twice_over("tight", at, word, "Take that from it?", _turn_it.bind(true), o)
+		else:
+			button("loose", at, word, _turn_it.bind(false), o)
+
+
+func _turn_it(tight: bool) -> void:
+	var who: Dictionary = necks.filter(func(q): return int(q["id"]) == neck)[0]
+	var a: Dictionary = world.works_turn(lot, neck, tight, false)
+	bad = a["word"] != ""
+	said = a["word"] if bad else ("%s gets up off the stool, and waits to be told what to do." if tight else "%s gets up off the stool, and looks at you for rather longer than it used to.") % who["given"]
+	game.sound("click" if bad else "servo", 0.6)
+	_look()

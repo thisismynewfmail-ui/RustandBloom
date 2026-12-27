@@ -646,6 +646,8 @@ func _who(r: Rect2) -> void:
 	_meter(Rect2(r.position.x, y + 29, r.size.x, 29), 1, "part", "Whole", whole, UI.tone(whole), WORTH[clampi(ceili(whole * 5.0 - 0.05), 0, 5)])
 	_meter(Rect2(r.position.x, y + 58, r.size.x, 29), 2, "uneasy" if who["dread"] > 0.3 else "comfort", "Bears it", 1.0 - who["dread"], UI.tone(1.0 - who["dread"]), who["bears"])
 	_meter(Rect2(r.position.x, y + 87, r.size.x, 29), 3, "knot", "Governor", who["govern"], "ice", who["governed"])
+	var house: Dictionary = who["house"]
+	hot("governor", Rect2(r.position.x, y + 87, r.size.x, 27), (func(): game.open("works", {"lot": house["lot"], "id": id, "tab": 2})) if house.get("makes", false) else Callable(), "There is a plate at the back of its neck, and at a works somebody has a key to it")
 	y += 126.0
 	# ---- and what it makes of whoever is reading this: whether it does as it is told hangs on that as well
 	var foot := 0.0

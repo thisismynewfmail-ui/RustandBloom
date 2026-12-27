@@ -1798,7 +1798,9 @@ pub mod tests {
         for (l, f) in &lots {
             let g = &with[l];
             let staff: Vec<Id> = g.staff.iter().copied().filter(|i| (*i as usize) < n).collect();
-            assert_eq!((&f.name, f.owner, &f.staff, &f.stock, f.coins), (&g.name, g.owner, &staff, &g.stock, g.coins));
+            assert_eq!((&f.name, f.owner, &f.staff, &f.stock), (&g.name, g.owner, &staff, &g.stock));
+            // (a house that makes them has something behind it, since all that stands in its window is bought in first; and nobody else has a coin more)
+            assert!(f.coins == g.coins || f.trade == crate::civ::arch::ANDROID_FACTORY && g.coins > f.coins, "{}: {} and {}", f.name, f.coins, g.coins);
             for (a, b) in f.benches.iter().zip(&g.benches) {
                 // (it is a bench that nobody sat at)
                 let idle = a.1 == f.owner && was[a.1 as usize].post.is_none_or(|w| (w.town, w.lot, w.spot) != (l.0, l.1, a.0));

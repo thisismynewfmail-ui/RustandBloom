@@ -293,6 +293,51 @@ impl Stage {
         Ok(())
     }
 
+    /// What it would cost to have the plate at the back of its neck opened in that house, and what is behind it given an eighth of a turn: tighter, so
+    /// that it does as it is told before it has thought about it, or looser, so that it can think about it first. Or why it cannot be done.
+    pub fn a_turn(&self, by: Id, id: Id, l: Place, tight: bool) -> Result<f32, String> {
+        let d = self.its_body(id)?;
+        let given = &self.soc.p(id).given;
+        if d.owner != by {
+            return Err(format!("One has that done to somebody whom one has the papers for. {given} is not yours."));
+        }
+        let Some(bench) = self.soc.bench_of(l) else { return Err("There is nobody here who has a key to that.".into()) };
+        if self.soc.at_work(l).is_empty() {
+            return Err("There is nobody at the bench just now, and one does not do that oneself.".into());
+        }
+        if self.soc.being_seen_to(id, None) {
+            return Err(format!("They have {given} on the bench."));
+        }
+        self.near_enough(by, id)?;
+        if tight && d.govern >= 0.96 {
+            return Err("It is as tight as it goes.".into());
+        }
+        if !tight && d.govern <= 0.12 {
+            return Err("There is hardly anything left there to let out.".into());
+        }
+        Ok(if bench.rough { 9.0 } else { super::theirs::A_TURN })
+    }
+    /// And it is done, while one waits. It does not hurt. What that makes of it is with everything else that becomes of one at the hands of whoever has
+    /// it (`Society::turns_the_governor`).
+    pub fn have_it_turned(&mut self, by: Id, id: Id, l: Place, tight: bool) -> Result<f32, String> {
+        let coins = self.a_turn(by, id, l, tight)?;
+        if self.soc.p(by).coins < coins {
+            return Err(format!("It would be \u{a4}{coins:.2}, and you have not got that."));
+        }
+        self.soc.p_mut(by).coins -= coins;
+        self.soc.into_the_till(l, coins);
+        self.soc.turns_the_governor(by, id, tight);
+        self.refit(id);
+        let at = self.stands_at(id);
+        self.events.push(Event::Sound { name: "click", at: at + Vec3::Y, loud: 0.5 });
+        self.events.push(Event::Sound { name: "servo", at: at + Vec3::Y, loud: 0.3 });
+        if let Some(a) = self.get_mut(id) {
+            a.feel("surprise", 0.5);
+            a.feel(if tight { "fear" } else { "joy" }, 0.4);
+        }
+        Ok(coins)
+    }
+
     /// It is called something else from now on.
     pub fn call_it(&mut self, by: Id, id: Id, name: &str) -> Result<(), String> {
         let d = self.its_body(id)?;
@@ -649,8 +694,9 @@ fn says(c: Class, on: On) -> &'static [&'static str] {
 
 #[cfg(test)]
 mod tests {
+    use super::super::bay::tests::until;
     use super::super::item::Bag;
-    use super::super::made::tests::one;
+    use super::super::made::tests::{corner, one};
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
@@ -694,9 +740,17 @@ mod tests {
         (t.like, t.trust, t.fear) = (-0.8, -0.8, 0.1);
         st.soc.p_mut(id).droid.as_mut().expect("made").govern = 0.05;
         assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("stays where it is"));
-        // (and with it as tight as it was the day it was made, it would have come)
-        st.soc.p_mut(id).droid.as_mut().expect("made").govern = 1.0;
-        assert_eq!(st.would_bid(PLAYER, id, Bid::Follow), Ok(()));
+        // (and with it as tight as it was the day it was made, it would have come, whatever it thought: as the page has it, it could
+        // not do anything else)
+        for v in [1.0, 0.95, 0.89] {
+            assert_eq!(governed(v), "could not do anything else");
+            let now = st.soc.clock.t;
+            let t = st.soc.p_mut(id).tie_mut(PLAYER, now);
+            (t.like, t.trust, t.fear) = (-1.0, -1.0, 0.0);
+            let d = st.soc.p_mut(id).droid.as_mut().expect("made");
+            (d.govern, d.dread) = (v, 1.0);
+            assert_eq!(st.would_bid(PLAYER, id, Bid::Follow), Ok(()), "{v}");
+        }
         // nobody in, nobody to tell
         st.throw_switch(PLAYER, id, false).expect("it is one's own");
         assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("switched off"));
@@ -744,6 +798,35 @@ mod tests {
         let d = q.droid.as_ref().expect("made");
         assert!(d.on && (d.charge - CELL_GIVES).abs() < 1e-4 && q.memory.iter().any(|m| m.act == Deed::Saved && m.by == PLAYER));
         assert_eq!((st.me().bag.count(CELL), st.me().bag.count(SPENT_CELL)), (1, 1));
+    }
+
+    /// The plate at the back of its neck, opened at the works by somebody who has a key to it. One way it says no from then on if it would sooner not; the other way it does as it
+    /// is told, and it remembers who had that done. Nobody has it done to somebody else's.
+    #[test]
+    fn the_plate_at_the_back_of_its_neck() {
+        // (three towns are enough for that, and a morning goes by faster in them)
+        let mut s = corner();
+        let l = s.houses().into_iter().find(|h| h.1 && s.bench_of(h.0).is_some()).expect("somebody makes them").0;
+        until(&mut s, 3.0, |s| !s.at_work(l).is_empty()).expect("somebody comes to work there");
+        let mut st = Stage::new(s, floor());
+        let id = one(&mut st.soc, Class::Nandroid);
+        st.soc.people[PLAYER as usize].died = None;
+        (st.you.here, st.you.pos) = (true, Vec3::new(5.0, 64.0, 5.0));
+        st.put_here(id, Vec3::new(5.0, 64.0, 7.0));
+        assert!(st.a_turn(PLAYER, id, l, true).unwrap_err().contains("papers"));
+        st.soc.give_android(id, PLAYER);
+        st.me().coins = 20.0;
+        st.soc.p_mut(id).droid.as_mut().expect("made").govern = 0.8;
+        let govern = |st: &Stage| st.soc.p(id).droid.as_ref().map_or(0.0, |d| d.govern);
+        let v = st.have_it_turned(PLAYER, id, l, false).expect("it is let out");
+        assert!(govern(&st) < 0.45 && (st.me().coins - (20.0 - v)).abs() < 0.01 && st.soc.p(id).tie(PLAYER).is_some_and(|t| t.trust > 0.2));
+        assert!(st.have_it_turned(PLAYER, id, l, true).unwrap_err().contains("not got that"), "it is not done for nothing");
+        st.me().coins = 100.0;
+        let trust = st.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.trust);
+        st.have_it_turned(PLAYER, id, l, true).expect("and tightened");
+        assert!(govern(&st) >= 0.96 && st.soc.p(id).tie(PLAYER).is_some_and(|t| t.trust < trust) && st.soc.p(id).journal.iter().any(|n| n.text.contains("the plate")));
+        assert!(st.a_turn(PLAYER, id, l, true).unwrap_err().contains("as tight as it goes"));
+        assert_eq!(st.heeds(PLAYER, id), Ok(()));
     }
 
     #[test]

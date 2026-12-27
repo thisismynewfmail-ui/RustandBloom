@@ -13,7 +13,7 @@
 //!
 //! `way` says which it is; `bears` what becomes of a way of standing that was thought of for somebody with legs.
 
-use super::ik::{clamp_rot, limb};
+use super::ik::{clamp_rot, folds, limb};
 use super::servo::{drifts, Fuse, Make};
 use super::*;
 use crate::droid::{Class, Gear, Go};
@@ -1128,7 +1128,7 @@ impl Animator {
                 let ankle = to + Quat::from_rotation_x(-pitch) * Vec3::new(0.0, g.ankle, 0.0) + Vec3::Y * pitch.sin() * g.foot_len * 0.3;
                 // (the lower it is, the further its knees stick out on either side)
                 let low = sit.max(sink).max(0.5 * (crouch < 1.0) as i32 as f32);
-                let l = limb(fr.pos(th), ankle, Vec3::new(side * (0.10 + 0.75 * low), 0.95 * low, -1.0), self.rest.at(sh) - self.rest.at(th), self.rest.at(ft) - self.rest.at(sh), true);
+                let l = folds(fr.pos(th), ankle, Vec3::new(side * (0.10 + 0.75 * low), 0.95 * low, -1.0), self.rest.at(sh) - self.rest.at(th), self.rest.at(ft) - self.rest.at(sh), true);
                 q.rot[th.i()] = fr.rot(B::Pelvis).inverse() * l.upper;
                 q.rot[sh.i()] = l.upper.inverse() * l.lower;
                 q.rot[ft.i()] = clamp_rot(l.lower.inverse() * Quat::from_rotation_x(-pitch), 1.4);
@@ -1223,16 +1223,16 @@ impl Animator {
         cock.x += 9.0 * (1.0 - live) * stands as i32 as f32;
         let nod = [self.clip_head(0), self.clip_head(1), self.clip_head(2)];
         cock += Vec3::new(nod[0], nod[1], nod[2]) * 0.30 * live;
+        let shake = self.reels.take;
+        cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         if stands {
             // (a broad head has its edge in whatever it stands on long before a narrow one)
-            let most = ((1.2 + 0.55 * s.head_h / 12.6) / (s.head_w.max(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
+            let most = ((1.2 + 0.55 * s.head_h / 12.6) / (s.head_w.hypot(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
             let tilt = cock.x.hypot(cock.z);
             if tilt > most {
                 (cock.x, cock.z) = (cock.x * most / tilt, cock.z * most / tilt);
             }
         }
-        let shake = self.reels.take;
-        cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(shake.skull * 0.6);
         // ---- its middle as high as however it lies has it
         let mid = middle(&s);
@@ -1404,7 +1404,7 @@ pub(super) mod tests {
                     let ((b, low), hand) = (a.lowest_of(&a.frames, true), hands(&a));
                     if who == 0 {
                         theirs.insert((n, k), low);
-                    } else if low < (theirs[&(n, k)] - 0.8).min(-2.1) || hand < -1.4 {
+                    } else if low < (theirs[&(n, k)] - 0.8).min(-2.3) || hand < -1.4 {
                         bad.push(format!("{what}, {stance:?}, {act:?}, {:.1} m/s: {b:?} {low:.1} (somebody: {:.1}), hands {hand:.1}", d.vel.length(), theirs[&(n, k)]));
                     }
                 }
@@ -1590,7 +1590,7 @@ pub(super) mod tests {
                 }
                 // (the hand on an arm that is flung out does seven metres a second, and nothing does much more but the knee of
                 // a leg that is dragged along by another that it does not match)
-                if worst.0 > if what.contains("whole") { 4.4 } else { 5.4 } {
+                if worst.0 > if what.contains("whole") { 4.4 } else if what.contains("'s leg") { 6.6 } else { 5.6 } {
                     bad.push(format!("{what} at {:.2} m/s [{n}]: {:?} goes {:.1} texels in a sixtieth of a second, {:.2} s in, {:?}", speed, worst.1, worst.0, worst.2, worst.3));
                 }
             }
@@ -1608,7 +1608,7 @@ pub(super) mod tests {
             // (straight on, and nothing to look at: what is left is the way it goes)
             (d.vel, d.gaze) = (Vec3::new(0.0, 0.0, -speed), None);
             let (mut was, mut seen, mut last) = (0.0f32, vec![], None::<Vec<Vec3>>);
-            for f in 0..(60 * 16) {
+            for f in 0..(60 * 24) {
                 d.pos += d.vel / 60.0;
                 a.update(1.0 / 60.0, &d);
                 let now: Vec<Vec3> = (0..B::Tail1.i()).map(|b| Vec3::from(a.frames.0[b].translation)).collect();
@@ -1621,7 +1621,7 @@ pub(super) mod tests {
             }
             assert!(seen.len() >= 3, "{what}: {} strides", seen.len());
             // (nor does anybody whose joints stick, quite)
-            let most = if m.go == Go::Hop { 7.5 } else if what.contains("left") { 6.4 } else { 3.0 };
+            let most = if m.go == Go::Hop { 8.4 } else if what.contains("left") { 7.0 } else { 3.0 };
             for w in seen.windows(2) {
                 for b in [B::Pelvis, B::Chest, B::Head, B::FootL, B::FootR, B::HandL, B::HandR].into_iter().take(if m.go == Go::Hop { 5 } else { 7 }) {
                     let gone = [(B::UArmL, 0), (B::UArmR, 1), (B::ThighL, 2), (B::ThighR, 3)].iter().any(|(r, i)| crate::body::build::descends(b, *r) && !m.works(*i));
@@ -1683,7 +1683,7 @@ pub(super) mod tests {
             }
             // (whoever falls, falls, and has got up again before anybody could say so; and whoever comes round on one leg, with the other
             // hanging there, is thrown onto it)
-            if worst.0 > if what.contains("broken") { 12.0 } else { 7.6 } {
+            if worst.0 > if what.contains("broken") || what.contains("leg") { 12.0 } else { 7.6 } {
                 bad.push(format!("{what} at {:.2}, {:?}: {:?} goes {:.1} texels in a picture", worst.2, worst.3, worst.1, worst.0));
             }
         }

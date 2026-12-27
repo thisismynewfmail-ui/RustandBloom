@@ -156,6 +156,7 @@ pub fn about(p: &Person, d: &mut VarDictionary) {
     d.set("height", q.tall() * 100.0);
     d.set("wears", q.class().wears() && q.torso.is_some());
     d.set("portable", q.portable());
+    d.set("yours", q.owner == PLAYER);
     d.set("face", &head_dict(q));
 }
 /// A class in one word, for the scripts.
@@ -818,6 +819,19 @@ impl BloomWorld {
     fn works_spray(&self, lot: Vector2i, id: i64, seat: GString, slot: i64, coat: i64) -> VarDictionary {
         let Some(w) = which(id, &seat, slot) else { return paid(Some(Err("It is not there any more.".into()))) };
         billed(self.stage(|st| st.respray(PLAYER, lot_of(lot), w, coat.max(0) as u8)))
+    }
+
+    /// The plate at the back of its neck is opened there and what is behind it turned, `tight`er or looser: `coins`, or why not (`word`). With
+    /// `ask` nothing is done: that is what it would cost, and whether it can be done at all.
+    #[func]
+    fn works_turn(&self, lot: Vector2i, id: i64, tight: bool, ask: bool) -> VarDictionary {
+        let (l, id) = (lot_of(lot), id.max(0) as Id);
+        paid(self.stage(|st| {
+            if id as usize >= st.soc.people.len() {
+                return Err("There is nobody by that number.".into());
+            }
+            if ask { st.a_turn(PLAYER, id, l, tight) } else { st.have_it_turned(PLAYER, id, l, tight) }
+        }))
     }
 
     // ---- a showroom

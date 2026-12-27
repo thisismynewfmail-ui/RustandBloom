@@ -335,7 +335,8 @@ func _gauge(b: Rect2, i: int, icon: String, name: String, v: float, kind: String
 func _pockets(r: Rect2, whole: Rect2) -> void:
 	# those who trust you, or cannot stop you, let you help yourself
 	var own := id == 1
-	var open: bool = own or who["follows"] or not who["alive"] or game.args.has("god") or above
+	# (whoever has the papers for somebody has the run of their pockets, whether they walk along or not)
+	var open: bool = own or who["follows"] or not who["alive"] or game.args.has("god") or above or who.get("yours", false)
 	moves = open  # (then the belt below takes things as well)
 	var v: Array = things(id) if open and not own else who["bag"]
 	var step := PX + UI.GAP

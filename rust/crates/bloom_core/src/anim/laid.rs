@@ -161,7 +161,8 @@ mod tests {
                 let stands = (turn_of(lie) * Vec3::Y).y > STANDS;
                 assert!(most > 4.0, "{what}, way {k}: it takes it very quietly: {most}");
                 assert!(if stands { far < 0.002 } else { far < 0.09 }, "{what}, way {k}: the end of its neck went {:.1} cm", far * 100.0);
-                assert!(sunk < 0.05, "{what}, way {k}: {:.1} cm into the ground", sunk * 100.0);
+                // (as if it were a box from the end of its neck up: there is a finger's length of neck before there is any jaw)
+                assert!(sunk < if stands { 0.062 } else { 0.05 }, "{what}, way {k}: {:.1} cm into the ground", sunk * 100.0);
             }
         }
     }

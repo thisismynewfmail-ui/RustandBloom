@@ -701,7 +701,7 @@ impl Parley {
 mod tests {
     use super::super::berth::tests::{go_on, head};
     use super::super::item::Stack;
-    use super::super::made::tests::one;
+    use super::super::made::tests::{corner, one};
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
@@ -717,7 +717,11 @@ mod tests {
         let (town, c) = (s.p(id).town, s.clock);
         let v: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| { let q = s.p(*i); *i > PLAYER && q.alive() && !q.made() && q.adult(&c) && q.role != Role::Stock && q.home.is_some_and(|h| h.town == town) }).collect();
         let guard = v.iter().copied().find(|i| s.p(*i).role.law()).unwrap_or(v[0]);
-        let rest: Vec<Id> = v.into_iter().filter(|i| *i != guard && !s.p(*i).role.law()).take(2).collect();
+        // (and not somebody who lives with them: they would know whose it is)
+        let rest: Vec<Id> = v.into_iter().filter(|i| *i != guard && !s.p(*i).role.law()).collect();
+        let roof = |i: Id| s.p(i).home.map(|h| (h.town, h.lot));
+        let hurt = rest.iter().copied().find(|i| roof(*i) != roof(rest[0]) && s.p(*i).partner != rest[0] && s.p(*i).tie(rest[0]).is_none_or(|t| t.kin == Kin::None)).expect("somebody else");
+        let rest = [rest[0], hurt];
         if !s.p(guard).role.law() {
             s.p_mut(guard).role = Role::Guard;
         }
@@ -755,7 +759,7 @@ mod tests {
     #[test]
     fn somebody_comes_for_it_or_nobody_does() {
         for fond in [true, false] {
-            let mut s = world(5);
+            let mut s = corner();
             let [id, boss, guard, _] = four(&mut s, Deed::Hit);
             let now = s.clock.t;
             s.p_mut(boss).coins = 200.0;
@@ -879,7 +883,7 @@ mod tests {
     /// Nobody there has a handset. It asks for a pencil, and writes home; and when that is there, whoever has the papers knows where it is.
     #[test]
     fn it_writes_home() {
-        let mut s = world(5);
+        let mut s = corner();
         let [id, boss, guard, _] = four(&mut s, Deed::Hit);
         for i in [boss, guard] {
             for x in s.p_mut(i).bag.slots.iter_mut() {
@@ -926,7 +930,7 @@ mod tests {
     /// it never gets as far as the watch. Whatever does get there comes to an end, one way or another; and nobody is forgotten in a cell.
     #[test]
     fn a_week_of_it() {
-        let mut s = super::super::made::tests::corner();
+        let mut s = corner();
         let clock = s.clock;
         let v: Vec<Id> = s.people.iter().filter(|p| p.made() && p.alive() && !p.put() && s.holder(p.id) > PLAYER).map(|p| p.id).collect();
         let (mut did, mut at_desk) = (vec![], vec![]);
@@ -990,9 +994,11 @@ mod tests {
             assert!(!st.takes_one_in(&mut a, thief), "they answer for that themselves");
             st.live[i] = Some(a);
             st.let_out_in_sight();
-            assert_eq!(st.who_has(id), 0);
+            // (it is about by itself, or with whoever has the papers)
+            let w = st.who_has(id);
+            assert!(w == 0 || w == boss, "whole: {whole}: it is with {w}, and that is neither nobody nor {boss}; the thief is {thief}");
             let q = st.soc.p(id);
-            assert!(q.droid.as_ref().is_some_and(|d| d.owner == boss && d.berth.bearer().is_none()) && q.follows == 0);
+            assert!(q.droid.as_ref().is_some_and(|d| d.owner == boss && d.berth.bearer() != Some(thief)) && q.follows != thief);
             if whole {
                 assert_eq!(st.soc.errands[id as usize].as_ref().and_then(|e| e.lot), q.home.map(|h| (h.town, h.lot)), "{}", st.soc.status(id));
             }

@@ -896,7 +896,7 @@ impl Animator {
                 }
                 None => (ankle, q, knee_dir),
             };
-            let mut l = limb(hip, ankle, knee_dir, ru, rl, true);
+            let mut l = if d.make.is_some() { folds(hip, ankle, knee_dir, ru, rl, true) } else { limb(hip, ankle, knee_dir, ru, rl, true) };
             if d.make.is_some() {
                 // (nor does any knee of theirs go through the ground on its way down to it)
                 // (the ground is what is under the foot, and not where the foot is while it is on its way)
@@ -907,15 +907,19 @@ impl Animator {
                     let (mut lo, mut hi) = (0.0f32, 2.4f32);
                     for _ in 0..9 {
                         let w = (lo + hi) * 0.5;
-                        l = limb(hip, ankle, out + Vec3::Y * w, ru, rl, true);
+                        l = folds(hip, ankle, out + Vec3::Y * w, ru, rl, true);
                         if l.mid.y < floor { lo = w } else { hi = w }
                     }
                 }
             }
             pose.rot[th.i()] = pr.inverse() * l.upper;
             pose.rot[sh.i()] = l.upper.inverse() * l.lower;
-            let foot = l.lower.inverse() * q;
-            pose.rot[ft.i()] = if d.make.is_some() { clamp_near(foot, 1.15, self.pose.rot[ft.i()]) } else { clamp_rot(foot, 1.15) };
+            pose.rot[ft.i()] = clamp_rot(l.lower.inverse() * q, 1.15);
+            if self.works.as_ref().is_some_and(|w| !w.fresh) {
+                // (an ankle of theirs that is bent as far as it goes, and is wanted at its other end, takes a moment over it)
+                let (was, to) = (self.pose.rot[ft.i()], pose.rot[ft.i()]);
+                pose.rot[ft.i()] = was.slerp(to, (26.0 * dt / was.angle_between(to).max(1e-4)).min(1.0));
+            }
             pose.rot[to.i()] = Quat::from_rotation_x(pitch.clamp(0.0, 0.85));
         }
 

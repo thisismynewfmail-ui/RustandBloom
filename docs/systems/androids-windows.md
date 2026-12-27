@@ -74,6 +74,8 @@ the press of a yard *See what there is*. It is always the first of the verbs the
 * **A machine** finds what is in one's bag, and on whoever is with one (`Stage::bench_parts`). What each could be made here, and for how much, is `Bench::comes_to`: a house can be no better than whoever stands at its
   benches, and the page says so before one pays (`best`, `rough`, `busy`). Nothing is mended by a window. What one pays for is a ticket ([parts](androids-parts.md)), it takes the hours it takes, and whoever it is
   about lies on the bench meanwhile; as long as nothing else has been chosen, one looks on and can talk to them. What nobody has begun with can be had back (`works_back`).
+  On its third page is the plate at the back of a neck: whoever has the papers for somebody can have the governor turned, tighter or looser (`Stage::have_it_turned`, done while one waits). What comes of that is with everything else that
+  becomes of them at the hands of whoever has them (`Society::turns_the_governor`, [people and androids](androids-and-people.md)), and tightening it asks twice.
 * **The showroom** has whoever stands there with a ticket on, seen as they are; and out of the book, whatever can be made. For those `Stand` keeps a plinth of its own, where a new one is put together and turns.
   Whoever has been ordered is begun at once and is somebody from the first hour; how far they have got stands under the glass, and a press takes one through to the bench.
 * **The yard** has loose parts, heads that look back, what it is short of this week (`Stage::wanted_here`, the same as on the board by the gate), and the belt.

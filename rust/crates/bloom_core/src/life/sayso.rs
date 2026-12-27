@@ -183,11 +183,15 @@ impl Society {
         let q = self.p(id);
         let Some(d) = q.droid.as_deref() else { return 0.0 };
         let temper = &q.nature().temper;
-        let pull = d.compelled(temper.consc, temper.agree) * [0.0, 0.55, 0.85, 1.0][self.rank_with(by, id) as usize];
+        let say = [0.0, 0.55, 0.85, 1.0][self.rank_with(by, id) as usize];
+        let pull = d.compelled(temper.consc, temper.agree) * say;
         let (like, trust, fear) = q.tie(by).map_or((0.0, 0.0, 0.0), |t| (t.like, t.trust, t.fear));
         // (what it would have said if it had been asked. Fear does as it is told as well, for as long as one is looking)
         let will = 0.5 * like + 0.45 * trust + 0.15 * fear - 0.3 * d.dread + if q.follows == by { 0.3 } else { 0.0 };
-        pull + will
+        // (the governor has said yes before it has given that a thought. As tight as on the day it was made it leaves no room for one at all:
+        // "could not do anything else", as the page about it has it, `bidding::governed`)
+        let tight = say * ((d.govern - 0.65) / 0.3).clamp(0.0, 1.0);
+        pull + will.max(0.0) + will.min(0.0) * (1.0 - tight)
     }
     /// And would it, all in all? What there is in it that does as that one says, against what this in particular is to it.
     pub(super) fn would_do_it(&self, by: Id, id: Id, o: Order) -> bool {
@@ -1391,6 +1395,38 @@ mod tests {
         go_on(&mut st, 12.0);
         let q = st.soc.p(id);
         assert!(q.droid.as_ref().is_some_and(|d| d.on) && q.told.is_none() && q.tie(who).is_some_and(|t| t.trust > trust));
+    }
+
+    /// It stands there dark, with plenty left in the cell, and somebody whose it is stands in the same room. Nobody has told them to do anything about it, and this test does not either. Before long they have
+    /// gone over there and put a hand to the back of its neck.
+    #[test]
+    fn nobody_has_told_them_to() {
+        let mut st = Stage::new(world(5), floor());
+        let id = one(&mut st.soc, Class::Nandroid);
+        let who = grown(&st.soc, Some(st.soc.p(id).town), 1)[0];
+        st.soc.give_android(id, who);
+        of_mind(&mut st.soc, who, |t| (t.empathy, t.agree, t.open, t.aggro) = (0.9, 0.8, 0.7, 0.1));
+        at_the_hour(&mut st.soc, 11.0);
+        let now = st.soc.clock.t;
+        for (i, x) in [(id, 9.0), (who, 5.0)] {
+            st.soc.drop_errand(i);
+            st.soc.errands[i as usize] = Some(Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e5, from: [x, 64.0, 5.0], to: [x, 64.0, 5.0], why: String::new(), task: 0, haste: false });
+            st.put_here(i, Vec3::new(x, 64.0, 5.0));
+            let a = st.get_mut(i).expect("there");
+            (a.plan, a.arrived) = ([Step::Wait(5000.0)].into(), true);
+        }
+        droid(&mut st.soc, id).charge = 0.9;
+        st.soc.switch_android(id, false, who);
+        let on = |st: &Stage| st.soc.p(id).droid.as_ref().is_some_and(|d| d.on);
+        assert!(!on(&st));
+        let (mut secs, mut words) = (0, vec![]);
+        while secs < 180 && !on(&st) {
+            go_on(&mut st, 1.0);
+            secs += 1;
+            words.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { Some((who, text)) } else { None }));
+        }
+        eprintln!("on again after {secs} s: {words:?}");
+        assert!(on(&st) && words.iter().any(|w| w.0 == who), "{secs}: {words:?}");
     }
 
     /// One that has a governor in name only, and every reason to be afraid of the dark, says no, and steps back out of reach. It stays on. Whoever was told no does not forget it, and nor

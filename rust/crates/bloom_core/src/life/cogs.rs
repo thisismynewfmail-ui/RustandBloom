@@ -228,7 +228,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Perch::In(t) => {
                     v.v.clear();
                     v.any(at_work_in(t));
-                    v.when(m.days_there() > 20.0, &["I've been doing this for {long}. One gets good at it. One would get good at anything."]);
+                    v.so(m.days_there() > 20.0, m, [
+                        &["{long} of it. My figures have improved. I do not know for whom I am improving them."],
+                        &["I've been doing this for {long}. One gets good at it. One would get good at anything."],
+                        &["{long}! I can tell who it is now by the way they stop. I never say. It'd spoil it for them."],
+                        &["{long}. It's light work. Never had light work."],
+                        &["{long} I've done this! I'm a bit better at it every day, and nobody's said when to stop getting better!"],
+                    ]);
                 }
                 Perch::Shelf => v.only(true, &["Nothing. I wait. You'd be surprised how much there is to it.", "I'm between positions. The position is this shelf.", "I used to. I had a whole day, with things in it."]),
                 Perch::Heap => v.only(true, &["Nothing. I'm what's left over.", "I used to. I had a whole day, with things in it."]),
@@ -431,7 +437,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.kids(), &["There are children in the house. They grow. I've marked it on the door. I haven't had to move my own mark at all.", "They want the voice, when I read to them. I do all the voices. I do one for myself, too, but they think that's the narrator."]);
             v.so(m.by_place(), m, [
                 &["I belong to {place}. It says so on a plate. The plate also belongs to {place}."],
-                &["I go with {place}. When they sold it once, I was in the list between the chairs and the lease."],
+                &["I go with {place}. When they sold it once, I was in the list between the chairs and the lease.", "I'm kept at {place}. It's a very good address. People say so to one another, over my head."],
                 &["I'm {place}'s, dear. One doesn't have a family, as such. One has a building. It creaks when I come in. I choose to take that kindly."],
                 &["{place}. I'm on the books. Under tools."],
                 &["I come with {place}. Like the damp."],
@@ -492,20 +498,26 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         }
         Cog::Mutter => {
             v.class(m, [
-                &["Idle. Idle. Idle. Thinking. Idle.", "Four hundred and eleven. Four hundred and twelve. That one is a door."],
-                &["Smile. Hold. And rest. Smile.", "And how are WE today? No. And how are you today? No."],
-                &["Now, what was I. The thing with the. Yes. That. No, I did that.", "Don't fuss, {me}. Nobody's cross. Nobody's here."],
+                &["Idle. Idle. Idle. Thinking. Idle.", "Four hundred and eleven. Four hundred and twelve. That one is a door.", "This is a test of the voice. This is a test of the voice. It is still me."],
+                &["Smile. Hold. And rest. Smile.", "And how are WE today? No. And how are you today? No.", "How marvellous. How MARVELLOUS. How. No, it's gone."],
+                &["Now, what was I. The thing with the. Yes. That. No, I did that.", "Don't fuss, {me}. Nobody's cross. Nobody's here.", "Left, left, and behind the jar. There. No. That was the other house.", "And good {day} to you. And to you. And to you, too."],
                 &["Hm.", "Hm, hm. Hm.", "Heavy. Not that heavy."],
                 &["Left a bit. That's a stone. That's always been a stone.", "One more, and then that's that one, and then there's one more.", "%~Bit there. Bit there. Got you."],
             ]);
-            v.when(m.lacking(), &["It's only a {part}. People lose all sorts of things."]);
+            v.so(m.lacking(), m, [
+                &["It is only a {part}. It is on the list of things that are only."],
+                &["It's only a {part}. People lose all sorts of things."],
+                &["It's only a {part}. Goodness. There are people who've lost a glove."],
+                &["Only a {part}. Only."],
+                &["It's only a {part}! I never looked at it much!"],
+            ]);
             v.when(m.strange() && m.arm(), &["Come on, then. Close. Close, will you. I said please."]);
             v.so(matches!(m.perch, Perch::In(_) | Perch::Shelf | Perch::Heap), m, [
                 &["Four panes. Eleven bricks. A nail. Four panes. Eleven bricks.", "Nine. Eight. Seven. No. Nothing was going to happen. I only like the numbers."],
                 &["Don't count. If you count you'll know how long it is.", "Chin up. No. It doesn't go up. Eyes up, then."],
                 &["Blue cup, blue cup, the chipped one, the white. There. That's everybody in.", "Four panes. Eleven bricks. A nail. Good morning, nail."],
                 &["Left foot. No. Right foot. No.", "Eleven bricks. Good bricks."],
-                &["Round the corner. Down the steps. Under the bridge. Round the corner. Down the steps.", "Don't count. If you count you'll know how long it is."],
+                &["Round the corner. Down the steps. Under the bridge. Round the corner. Down the steps.", "Nine steps up. Nine steps down. It's the same nine. It's always the same nine."],
             ]);
         }
         Cog::Held => {
@@ -738,7 +750,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Class::Labor => &["No body. No load. Don't know what to think about.", "Just the head. Light. Never been light.", "It'll be lifting something. For somebody. My body. I hope it's careful."],
                 Class::Misc => &["I had such a lot underneath me. I knew the road by it.", "I still think in corners. There's never a corner."],
             });
-            v.when(m.days_gone() > 50.0, &["{since} without it, and it still itches. It isn't there, and it itches."]);
+            v.so(m.days_gone() > 50.0, m, [
+                &["{since} without it. I still send to it. What I send is marked 'delivered'."],
+                &["{since} without it, and it still itches. It isn't there, and it itches."],
+                &["{since} without it, and I still say 'excuse me' for it, when somebody goes by on that side."],
+                &["{since} without it. It's still there at night."],
+                &["{since} without it, and I still wait for it to go first!"],
+            ]);
             v.when(m.owner_known() && m.owned() && !m.free(), &["{owner} says it's on the list. I've seen the list. It's a good long list."]);
         }
         Cog::Worn => {
@@ -789,7 +807,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 &["Take me down. If you like.", "There's a body somewhere fits me. Any body."],
                 &["Put me near the ground, would you? I was drawn for near the ground.", "%Put me near the ground, would you? I don't like it up here with the clean things."],
             ]);
-            v.when(m.days_there() > 30.0, &["{long} I've had this same wall. You could show me a different wall. I'd be very grateful for a wall."]);
+            v.so(m.days_there() > 30.0, m, [
+                &["{long}: one wall. I have an opinion of it. I would like to be able to compare."],
+                &["{long} I've had this same wall. You could show me a different wall. I'd be very grateful for a wall."],
+                &["It's {long}, and it's a very nice wall. I've never said a word against the wall. Only I do think about the one across the way."],
+                &["Same wall. {long}. I'd lift it, if I could."],
+                &["{long} of this same wall! What's round the other side of it? Does it go on? I bet it goes on!"],
+            ]);
         }
         Cog::Torn => {
             v.class(m, [
@@ -1049,7 +1073,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.class(m, [
                 &["You will {do}. I have written that down. I write everything down. I am telling you so that you know.", "Is that a promise, or a sound that people make? I will file it under promise."],
                 &["You'd {do}? Say it again. Slower. I've been told a lot of things quickly.", "That's a nice thing to say. I'm going to keep it, whether you do it or not.", "I should like to tell you that I don't believe a word of it. Only I've started."],
-                &["Would you? You'd {do}? Oh. Oh, I don't know what to say. I'll be so good. I'll wait. I'm very good at waiting.", "You will? You're not only saying it? People do only say it. I don't mind. Only I'd rather know."],
+                &["Would you? You'd {do}? Oh. Oh, I don't know what to say. I'll be so good. I'll wait. I'm very good at waiting.", "You will? You're not only saying it? People do only say it. I don't mind. Only I'd rather know.", "Don't say it if it isn't so. No. Say it anyway. There. I've heard it now, and nobody can take that away.", "I shall tell the others that somebody's going to {do}. They'll ask me who, and I'll say: oh, somebody."],
                 &["{do}. Hm. All right.", "You do that. I'll see you do it.", "Hm. I'll remember you said that."],
                 &["You'd {do}! Well! I'll be here! I'll be right here where you can find me!", "Really? When? No, don't say when! If you say when, I'll count!", "You'd {do}! I'm telling everybody! Is it a secret? I'm telling everybody!"],
             ]);
@@ -1348,11 +1372,11 @@ fn story(m: &Case, v: &mut Pool) {
             &["It caught on something. I heard it go. {since} ago, and I still slow down for that corner."],
         ]);
         v.only(m.bodiless(), match m.class {
-            Class::Basic => &["The body was reallocated. {since} ago. I was asked to sign for it. I pointed out the difficulty."],
-            Class::Fembot => &["The body? It was admired. Then somebody wanted it, and I wasn't in the sentence. {since} ago."],
-            Class::Nandroid => &["It was sent away to be looked at, {since} ago. They said I needn't come. I thought: well, I'll wait here, then. And I have."],
-            Class::Labor => &["Body was good. Head was old. They kept the good. {since} back."],
-            Class::Misc => &["They wanted the wheels. It was all about the wheels. {since} ago, and nobody's said what they wanted me for."],
+            Class::Basic => &["The body was reallocated. {since} ago. I was asked to sign for it. I pointed out the difficulty.", "It was booked out, {since} ago. It has not been booked in. I look at the door when it opens."],
+            Class::Fembot => &["The body? It was admired. Then somebody wanted it, and I wasn't in the sentence. {since} ago.", "Somebody'll be wearing it. I hope that it suits them. It never suited me, and we got on very well."],
+            Class::Nandroid => &["It was sent away to be looked at, {since} ago. They said I needn't come. I thought: well, I'll wait here, then. And I have.", "I expect there's somebody standing up in it by now. {since}, it's been. I do hope they use the rail."],
+            Class::Labor => &["Body was good. Head was old. They kept the good. {since} back.", "Somebody's lifting with it. Good. It was for lifting."],
+            Class::Misc => &["They wanted the wheels. It was all about the wheels. {since} ago, and nobody's said what they wanted me for.", "Somebody's got the rest of me! I listen for it! I'd know the squeak!"],
         });
         v.when(m.taken_by_you(), &["You know what happened to my {part}. You've got very nice manners, asking."]);
         v.when(m.taken_by_someone(), &["{taker} took it. {since} ago. There was a reason. I was told the reason. It was quite a short one."]);
@@ -1429,7 +1453,13 @@ fn placed(m: &Case, v: &mut Pool) {
         Trade::Show => v.any(&["They bring people in to look at me after dinner. I'm asked to say something. I used to say something.", "I'm very well kept. I've been dusted by people who were afraid of me.", "It's a stand. There's a little brass plate. It gives my dates. I wasn't aware that I had two.", "Tap on the glass if you want me to look at you. Everybody does. I'd look at you anyway."]),
         Trade::Wait => v.any(&["I'm waiting. They haven't said for what."]),
     }
-    v.when(m.put_by_someone(), &["It was {by} who put me here. {by} said it'd only be until the spring.", "I look out for {by}. I'd like to ask how the spring went."]);
+    v.so(m.put_by_someone(), m, [
+        &["{by} put me here. {by} said 'for the present'. I have been keeping an eye on the present.", "I look out for {by}. I have a report ready."],
+        &["It was {by} who put me here. {by} said it'd only be until the spring.", "I look out for {by}. I'd like to ask how the spring went."],
+        &["It was {by}, dear, and very gently. {by} said, 'There. You'll like it here.' I've been trying to.", "I do look out for {by}. I'd only say good {day}. I wouldn't want to make it awkward."],
+        &["{by} put me up. Said 'stay'. Where would I go.", "{by}. Good hands. Didn't look at me."],
+        &["{by} put me here! And said 'back in a minute'! It's a very long minute!", "I keep thinking that I can hear {by} coming! It's never {by}!"],
+    ]);
     v.when(m.days_there() > 48.0, &["It's {long}. I know, because the same feast has come round, and I was here for it before."]);
     v.when(m.saw(), &["You see everything, from here. {seen}. I was the only one who didn't run. I'd nothing to do it with."]);
     v.when(m.nods() > 3, &["Some of them say good evening. I've got them by heart. There are {nods} of them."]);
@@ -1573,7 +1603,7 @@ fn sway(m: &Case, v: &mut Pool) {
         v.class(m, [
             &["That changes a figure. I will not say which.", "I had not considered that. I consider everything. You see my difficulty.", "Please say that once more, and slower. I would like to be able to say that it was you who said it."],
             &["Now, that one isn't in the book. Go on.", "Oh, you're better at this than most. I had my face ready, and I've lost the place.", "Go on. I'm not smiling at you. I'm only smiling."],
-            &["Would you? Really? Oh, don't, you'll make me think about it.", "Well. If you put it like that. I'm not saying. But if you put it like that."],
+            &["Would you? Really? Oh, don't, you'll make me think about it.", "Well. If you put it like that. I'm not saying. But if you put it like that.", "Oh, that isn't fair. That's a good one, and I hadn't got anything ready against it.", "I'm not to listen to that sort of thing. Say it again. Only quietly."],
             &["Hm.", "Hm. That's a reason."],
             &["Is that so? Is that really so?", "Oh! Well! That's different, isn't it? Is it different?", "I hadn't got that one. I've been round it twice now, and it's still there!"],
         ]);
