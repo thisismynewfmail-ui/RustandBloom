@@ -41,6 +41,10 @@ pub struct Lore {
     /// something they mean to go and see somebody about
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lack: Option<Lack>,
+    /// what somebody of that trade had with them used to be worth so much, when a sword was a ware like any other: for
+    /// `Person::standing`, on the first morning, and for nothing else
+    #[serde(skip)]
+    pub once: f32,
 }
 impl Lore {
     pub fn is_none(&self) -> bool {

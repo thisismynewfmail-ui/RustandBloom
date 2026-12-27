@@ -311,7 +311,7 @@ fn stowed(v: &Vehicle) -> Vec<Stack> {
 /// bicycle, elsewhere whatever the trade needs, and for the rich a coach.
 fn keeps(p: &Person, clock: &Clock, culture: u8) -> Option<Make> {
     let h = |k: i64| hash01(p.id as u64 ^ 0x0CA2, &[k]);
-    let (age, class) = (p.age(clock), p.class());
+    let (age, class) = (p.age(clock), p.standing());
     let rounds = matches!(p.role, Role::Courier | Role::Porter | Role::Trader);
     let hauls = rounds || matches!(p.role, Role::Farmer | Role::Miller | Role::Brewer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Builder | Role::Labourer | Role::Fisher);
     if matches!(culture, METRO | KURO) {
@@ -555,10 +555,10 @@ impl Fleet {
             let old = !matches!(t.culture, METRO | KURO);
             let owner = match *kind {
                 k if k == props::p::BICYCLE => whose(at, &has, id as u64, &|p| p.age(clock) > 9.0 && p.age(clock) < 70.0),
-                k if k == props::p::CART => whose(at, &has, id as u64, &|p| p.adult(clock) && matches!(p.role, Role::Trader | Role::Porter | Role::Farmer | Role::Miller | Role::Labourer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Keeper | Role::Smith) || old && p.adult(clock) && p.class() >= 3),
+                k if k == props::p::CART => whose(at, &has, id as u64, &|p| p.adult(clock) && matches!(p.role, Role::Trader | Role::Porter | Role::Farmer | Role::Miller | Role::Labourer | Role::Mason | Role::Woodcutter | Role::Miner | Role::Keeper | Role::Smith) || old && p.adult(clock) && p.standing() >= 3),
                 _ => 0,
             };
-            let tier = if owner != 0 { people[owner as usize].class() } else { (t.wealth * 4.0) as u8 };
+            let tier = if owner != 0 { people[owner as usize].standing() } else { (t.wealth * 4.0) as u8 };
             let make = make_of(*kind, t.culture, tier, id);
             let y = ground.h2 as f32 * 0.5 + 1.0;
             // it stands the way people go on that side
@@ -592,7 +592,7 @@ impl Fleet {
                 let long = make.spec().fore();
                 let Some(s) = net.kerbs(door(l), 40.0).into_iter().find(|s| Fleet::room(&full, s.at, long)) else { continue };
                 let k = self.number();
-                let mut v = Vehicle::new(k, make, t.culture, p.class(), hash(*id as u64, &[0xCA2]) as u32, Vec3::new(s.at.x, land.level(s.at.x, s.at.y), s.at.y), yaw_of(Vec3::new(s.dir.x, 0.0, s.dir.y)));
+                let mut v = Vehicle::new(k, make, t.culture, p.standing(), hash(*id as u64, &[0xCA2]) as u32, Vec3::new(s.at.x, land.level(s.at.x, s.at.y), s.at.y), yaw_of(Vec3::new(s.dir.x, 0.0, s.dir.y)));
                 v.owner = *id;
                 has.insert(*id);
                 full.push((s.at, long));
