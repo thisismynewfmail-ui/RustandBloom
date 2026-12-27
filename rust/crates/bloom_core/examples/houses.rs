@@ -61,7 +61,7 @@ fn main() {
                 let Some((arch, c, s)) = jobs.lock().expect("no panics").pop() else { return };
                 let d = &ARCHES[arch as usize];
                 let tier = (d.tier.0 + d.tier.1) / 2;
-                let o = plan::Order { arch, culture: c, tier, seed: 1000 + s * 77 + arch as u64 * 13 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0 };
+                let o = plan::Order { arch, culture: c, tier, seed: 1000 + s * 77 + arch as u64 * 13 + c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 };
                 let (st, lot, p) = raise(&o);
                 let mut sp = Space::default();
                 let out = Vec3::new(lot.entry[0] as f32 + 0.5, G as f32 + 1.0, lot.stand.z as f32 - 2.5);

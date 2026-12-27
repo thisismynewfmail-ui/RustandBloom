@@ -24,6 +24,8 @@ pub struct Order {
     pub d: i32,
     /// the family of building its street keeps to, counted from one; 0 is no matter (`face`)
     pub look: u8,
+    /// how far gone it is: 0 sound, 30 shabby, 60 falling down, 100 an outline in the grass (`wear`)
+    pub wear: u8,
 }
 
 /// A mass on the skyline: corner, size, how much the top narrows.
@@ -76,6 +78,21 @@ pub fn footprint(o: &Order) -> (i32, i32) {
 }
 
 pub fn build(o: &Order) -> Plan {
+    let mut p = raise(o);
+    if o.wear > 0 {
+        super::wear::age(&mut p.c, o);
+        if o.wear > 45 {
+            // what is left of it is not as tall as it was
+            let k = 1.0 - (o.wear as f32 - 45.0) / 80.0;
+            p.bulk.retain(|b| b.taper < 0.5);
+            p.bulk.iter_mut().for_each(|b| { b.hi[1] = b.lo[1] + (((b.hi[1] - b.lo[1]) as f32 * k) as i32).max(1); b.windows = false; });
+        }
+    }
+    p
+}
+
+/// As it was on the day it was finished.
+fn raise(o: &Order) -> Plan {
     let a = &ARCHES[o.arch as usize];
     let (lw, ld) = footprint(o);
     let m = margins(o);

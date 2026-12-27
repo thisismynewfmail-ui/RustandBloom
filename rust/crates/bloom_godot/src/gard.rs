@@ -432,7 +432,7 @@ impl BloomWorld {
     /// How much ground a design would take up, before turning.
     #[func]
     fn house_size(arch_ix: i64, culture: i64, tier: i64, seed: i64) -> Vector2i {
-        let (w, d) = bloom_core::civ::plan::footprint(&bloom_core::civ::plan::Order { arch: arch_ix as u16, culture: culture as u8, tier: tier as u8, seed: seed as u64, attached: [false; 4], w: 0, d: 0, look: 0 });
+        let (w, d) = bloom_core::civ::plan::footprint(&bloom_core::civ::plan::Order { arch: arch_ix as u16, culture: culture as u8, tier: tier as u8, seed: seed as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
         Vector2i::new(w, d)
     }
     #[func]

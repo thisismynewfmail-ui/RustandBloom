@@ -572,6 +572,41 @@ impl History {
             self.places[id as usize].purpose = if heart { "heart" } else { ["pens", "line", "vats", "render", "ledger", "scrap"][n % 6] }.into();
             n += 1;
         }
+        // the cities of whoever was here before, where people do not go, and have mostly not been
+        let mut n = 0;
+        for k in 0..6000 {
+            if n >= 7 {
+                break;
+            }
+            let (x, z) = (r.int(24, MAP - 25), r.int(24, MAP - 25));
+            let i = mi(x, z);
+            let wild = matches!(Biome::from_u8(map.biome[i]), Biome::Jungle | Biome::Desert | Biome::Darkwood | Biome::Taiga | Biome::SnowTaiga | Biome::Badlands | Biome::Marsh | Biome::Redwood | Biome::Volcanic | Biome::Mangrove | Biome::Bamboo | Biome::Tundra);
+            if !(wild || k > 4000) || map.h[i] <= SEA + 2.0 || map.h[i] > 170.0 || map.lake[i] > 0.0 || !far(self, x, z, 20) || map.sight_at(x * 32 + 16, z * 32 + 16, 170).is_some() || !room(map, 0, x, z, 110) {
+                continue;
+            }
+            let name = super::fallen::elder_name(r);
+            if self.places.iter().any(|p| p.name == name) {
+                continue;
+            }
+            let c = *r.pick(&[GRAU, OSSU, CROWN, YUKI, OSSU]);
+            let year = -(r.int(900, 7000) as i64);
+            let id = self.found(c, Kind::Ruin, x, z, year, None, name.clone(), map, r);
+            let q = &mut self.places[id as usize];
+            q.purpose = "lost".into();
+            q.people = 0;
+            q.wealth = 4.0;
+            q.ended = Some(year + r.int(300, 700) as i64);
+            // somebody has seen a wall. Nobody believed them
+            if r.chance(0.45) {
+                let near = self.living().filter(|p| p.culture < 9).min_by_key(|p| (p.x / 32 - x).pow(2) + (p.z / 32 - z).pow(2)).map(|p| (p.culture, p.name.clone()));
+                if let Some((c, from)) = near {
+                    let who = self.person(c, r);
+                    let what = r.pick(&["a stair that went down into the roots and was swept", "windows with a light behind them that was not a fire", "a street of black stone with no moss on it", "a door too tall for anybody", "letters as long as a man, which stopped when he looked at them"]);
+                    self.tell(r.int(300, NOW as i32 - 3) as i64, Deed::Omen, &[c], None, vec![who.clone()], format!("{who} came back to {from} from nine days in the wild and spoke of {what}. Nobody went to look."));
+                }
+            }
+            n += 1;
+        }
         // lonely places
         let list = ["mine", "mine", "mine", "shrine", "lighthouse", "camp", "camp", "camp", "watch", "observatory", "monastery", "mast", "quarry", "camp", "shrine", "ruin", "ruin", "monument", "mill", "graveyard"];
         for k in 0..5200 {

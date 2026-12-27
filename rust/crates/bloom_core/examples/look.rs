@@ -233,7 +233,7 @@ fn main() {
             for t in list("tier", "2") {
                 for s in list("seed", "1") {
                     if !builds(c, a) { continue }
-                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0, look }));
+                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0, look, wear: num("wear", 0.0) as u8 }));
                 }
             }
         }

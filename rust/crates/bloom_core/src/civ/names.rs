@@ -65,6 +65,12 @@ const PEOPLE: [(Parts, Parts, Parts); 9] = [
     ),
 ];
 
+/// With a capital letter.
+pub fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
 pub fn place(culture: u8, r: &mut Rng) -> String {
     let (a, b) = PLACES[(culture as usize).min(8)];
     let mut n = format!("{}{}", r.pick(a), r.pick(b));

@@ -110,7 +110,7 @@ impl BloomWorld {
             .map(|a| {
                 let t = arch::ARCHES[a as usize].tier;
                 let tier = int("tier").map_or((t.0 + t.1 + 1) / 2, |v| (v as u8).clamp(t.0, t.1));
-                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8 }
+                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8, wear: int("wear").unwrap_or(0) as u8 }
             })
             .collect();
         // somewhere green and dry near the middle

@@ -164,6 +164,9 @@ pub(super) struct Planner<'a> {
 
 /// `ways` are unit vectors toward the roads that arrive here.
 pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
+    if s.kind == Kind::Ruin {
+        return super::fallen::plan_fallen(map, s, ways);
+    }
     let rad = radius(s);
     let n = (rad as i32 + 36) * 2 + 1;
     let cells = (n * n) as usize;
@@ -184,7 +187,7 @@ pub fn plan_town(map: &Map, s: &Settlement, ways: &[(f32, f32)]) -> Town {
     p.survey();
     match s.kind {
         Kind::Works => p.works(),
-        Kind::Outpost | Kind::Ruin => p.lonely(),
+        Kind::Outpost => p.lonely(),
         _ => {
             p.square();
             p.plan_streets(ways);
@@ -630,7 +633,7 @@ impl Planner<'_> {
 
     pub(super) fn order(&mut self, arch: u16, tier: f32) -> Order {
         let a = &ARCHES[arch as usize];
-        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0 }
+        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }
     }
 
     /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.
@@ -641,6 +644,11 @@ impl Planner<'_> {
                 (o.culture, o.look) = (culture, look);
             } else if culture == o.culture && self.r.chance(0.8) {
                 o.look = look;
+            }
+            // and as well kept as its street
+            let t = self.t.tier_of(x as i32, z as i32);
+            if t < 1.6 && !matches!(ARCHES[arch as usize].cat, Cat::Farm | Cat::Mega) {
+                o.wear = ((1.6 - t) * 17.0 + self.r.range(-6.0, 9.0)).clamp(0.0, 34.0) as u8;
             }
         }
         o
@@ -1333,9 +1341,7 @@ impl Planner<'_> {
 
     fn lonely(&mut self) {
         let p = self.s.purpose.clone();
-        let list: &[u16] = if self.s.kind == Kind::Ruin {
-            &[RUIN, RUIN, RUIN, RUIN, GRAVEYARD]
-        } else {
+        let list: &[u16] = {
             match p.as_str() {
                 "mine" => &[MINE_HEAD, LODGING],
                 "shrine" => &[SHRINE],

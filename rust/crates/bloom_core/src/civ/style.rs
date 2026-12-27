@@ -14,6 +14,9 @@ pub const SALT: u8 = 7;
 pub const OSSU: u8 = 8;
 pub const HUSK: u8 = 9;
 
+/// Not a people but a look: that of whoever was here before all of them (`Order::look`).
+pub const ELDER: u8 = 200;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Win {
     /// Small panes with shutters and a box of flowers.
@@ -347,7 +350,35 @@ pub fn style_as(culture: u8, tier: u8, look: u8, seed: u64) -> Style {
         }
     }
     super::face::kit(&mut s, look, &mut r);
+    if look == ELDER {
+        elder(&mut s, &mut r);
+    }
     s
+}
+
+/// Any people's building, as the first people would have had it: black stone, green metal, gold in the
+/// joints, and a light in it from somewhere.
+fn elder(s: &mut Style, r: &mut Rng) {
+    let mut pick = |v: &[Id]| v[r.below(v.len())];
+    s.base = pick(&[OBSIDIAN, BASALT, OBSIDIAN]);
+    s.wall = pick(&[BLACK_MARBLE, SLATE_ROCK, BASALT, BLACK_MARBLE]);
+    s.upper = pick(&[s.wall, s.wall, HIERO, GLAZED_LAPIS]);
+    s.gable = s.wall;
+    s.frame = pick(&[GOTHIC_TRIM, VERDIGRIS, BONE_INLAY]);
+    s.trim = pick(&[VERDIGRIS, GILT, VERDIGRIS]);
+    s.roof = pick(&[VERDIGRIS, ROOF_PATINA, ROOF_SCALE]);
+    s.glass = pick(&[GLASS_LANCET, GLASS_AMBER, MASHRAB]);
+    s.shutter = AIR;
+    s.floor = pick(&[TILE_STAR, BLACK_MARBLE, HERRING_STONE]);
+    s.floor_up = BLACK_MARBLE;
+    s.inner = pick(&[BONE_INLAY, BLACK_MARBLE, SLATE_ROCK]);
+    s.ceil = pick(&[COFFER_BLUE, BLACK_MARBLE]);
+    s.stair = BLACK_MARBLE;
+    s.path = SLATE_ROCK;
+    s.lamp = st(CRYSTAL_BLUE, shape::POST);
+    s.lamp_in = st(CRYSTAL_GREEN, shape::CEIL);
+    s.fence = st(BLACK_MARBLE, shape::WALL);
+    s.awning = VERDIGRIS;
 }
 
 fn pick_win(r: &mut Rng, v: &[Win]) -> Win {
