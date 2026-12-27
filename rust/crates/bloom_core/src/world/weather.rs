@@ -136,6 +136,9 @@ impl Drifts {
     }
 }
 
+/// Metres a second from which dry ground goes along.
+const GALE: f32 = 6.6;
+
 fn hold(t: f32) -> f32 {
     // moisture air can carry, roughly doubling every eleven degrees
     0.30 * 2f32.powf((t - 8.0) / 13.0)
@@ -293,7 +296,7 @@ impl Weather {
                 c2[i] = at(&self.cloud, a, b);
                 if sandy {
                     // a gale takes the dry ground with it, and drops it again farther on
-                    let blow = ((self.wind[i].length() - 7.5) / 5.0).clamp(0.0, 1.0) * self.loose[i] * (1.0 - 3.0 * self.wet[i] - 4.0 * self.snow[i]).max(0.0);
+                    let blow = ((self.gust(i) - GALE) / 2.8).clamp(0.0, 1.0) * self.loose[i] * (1.0 - 2.0 * self.wet[i] - 4.0 * self.snow[i]).max(0.0);
                     let have = at(&self.dust, a, b);
                     d2[i] = (have + (blow - have).max(0.0) * (hours * 2.6).min(1.0)) * (1.0 - (0.42 + 4.0 * self.rain[i]) * hours).max(0.0);
                 }
@@ -358,6 +361,11 @@ impl Weather {
         self.cloud = c2;
     }
 
+    /// What the wind does in its worst moments: before a front it comes in blows.
+    pub fn gust(&self, i: usize) -> f32 {
+        self.wind[i].length() + self.front[i] * 0.8
+    }
+
     pub fn at(&self, x: f32, y: f32, z: f32, c: &Clock) -> Local {
         let (u, v) = ((x / M - 0.5).clamp(0.0, N as f32 - 1.001), (z / M - 0.5).clamp(0.0, N as f32 - 1.001));
         let (ix, iz) = (u as usize, v as usize);
@@ -372,7 +380,7 @@ impl Weather {
         let cloud = s(&self.cloud).min(1.0);
         let front = s(&self.front);
         // (the ground under one's own feet has a say in it: sand stays where there is sand)
-        let dust = if self.dust.len() == N * N { (s(&self.dust) * 1.15 * (0.25 + 0.75 * (s(&self.loose) * 1.6).min(1.0))).clamp(0.0, 1.0) } else { 0.0 };
+        let dust = if self.dust.len() == N * N { (s(&self.dust) * 1.35 * (0.25 + 0.75 * (s(&self.loose) * 1.6).min(1.0))).clamp(0.0, 1.0) } else { 0.0 };
         let h = c.hour();
         let dawn = (1.0 - ((h - 6.0).abs() / 3.4)).max(0.0);
         let calm = (1.0 - wind.length() / 9.0).max(0.0);

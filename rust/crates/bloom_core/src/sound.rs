@@ -148,7 +148,7 @@ impl Tape {
 }
 
 /// Sounds that go on until told to stop.
-pub const LOOPS: &[&str] = &["wind", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
+pub const LOOPS: &[&str] = &["wind", "sand", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
 
 /// Make a sound by name. `take` gives each playing its own accidents.
 pub fn make(name: &str, take: u32) -> Vec<i16> {
@@ -228,6 +228,16 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         "bell" => { let mut a = t(5.0); let f = 220.0 * 2f32.powf((take % 7) as f32 / 12.0); for (k, d, w) in [(0.5, 2.4, 0.5), (1.0, 1.9, 1.0), (1.19, 1.3, 0.6), (1.5, 0.9, 0.4), (2.0, 0.8, 0.6), (2.74, 0.4, 0.3), (3.76, 0.25, 0.2)] { a.ring(0.0, f * k, d * 0.7, w); } a.hiss(0.0, 0.03, 3000.0, 1000.0, 0.8, 0.001, 0.5); a.done(0.8) }
         "bird" => { let mut a = t(0.9); let f = v(2300.0, 4200.0); let n = 2 + (take % 4); for i in 0..n { let x = i as f32 * v(0.09, 0.16); a.slide(x, v(0.05, 0.11), f * v(0.85, 1.1), f * v(0.8, 1.4), 0.0, 0.01, v(0.4, 1.0)); } a.done(0.3) }
         "crow" => { let mut a = t(1.2); for i in 0..3 { a.slide(i as f32 * 0.33, 0.24, 620.0, 480.0, 0.7, 0.02, 0.6); a.hiss(i as f32 * 0.33, 0.24, 1500.0, 1100.0, 0.4, 0.02, 0.6); } a.dull(3200.0); a.done(0.4) }
+        "owl" => { let mut a = t(2.4); let f = v(340.0, 420.0); for (x, d, k) in [(0.0, 0.34, 0.7), (0.62, 0.12, 0.45), (0.80, 0.62, 0.9)] { a.slide(x, d, f * 1.03, f * 0.96, 0.12, 0.05, k); a.hiss(x, d, 700.0, 600.0, 0.3, 0.05, 0.10); } a.dull(1500.0); a.room(0.8, 0.5); a.done(0.4) }
+        "gull" => { let mut a = t(1.9); let f = v(1150.0, 1500.0); for i in 0..(3 + take % 3) { let x = i as f32 * 0.30; a.slide(x, 0.10, f * 0.8, f * 1.35, 0.55, 0.02, 0.5); a.slide(x + 0.09, 0.17, f * 1.35, f * 0.92, 0.55, 0.02, 0.6); } a.dull(4200.0); a.room(0.5, 0.25); a.done(0.4) }
+        "parrot" => { let mut a = t(1.3); let f = v(900.0, 1500.0); for i in 0..(2 + take % 3) { let x = i as f32 * v(0.22, 0.32); a.slide(x, 0.19, f * v(1.2, 1.6), f * v(0.7, 1.0), 0.85, 0.01, 0.6); a.hiss(x, 0.18, 3200.0, 2100.0, 0.5, 0.01, 0.35); } a.done(0.4) }
+        "frog" => { let mut a = t(1.8); let f = v(170.0, 260.0); for i in 0..(4 + take % 5) { let x = i as f32 * 0.19; a.slide(x, 0.10, f, f * 1.25, 0.9, 0.01, 0.7); a.slide(x + 0.01, 0.08, f * 3.1, f * 3.6, 0.6, 0.01, 0.25); } a.dull(2400.0); a.done(0.35) }
+        "rumble" => { let mut a = t(5.0); a.slide(0.0, 4.6, v(26.0, 34.0), v(20.0, 26.0), 0.9, 1.2, 1.0); a.hiss(0.0, 4.6, 120.0, 70.0, 0.6, 1.4, 0.8); a.hiss(1.0, 2.8, 420.0, 180.0, 0.5, 0.9, 0.25); a.dull(420.0); a.done(0.6) }
+        "sand" => {
+            let mut a = t(9.0);
+            for i in 0..9 { a.hiss(i as f32 * 0.9, 2.6, v(2600.0, 4200.0), v(3000.0, 5200.0), 0.5, 1.0, v(0.3, 0.8)); a.hiss(i as f32 * 0.9, 2.8, v(500.0, 900.0), v(400.0, 800.0), 0.3, 1.0, v(0.2, 0.5)); }
+            a.looped(2.0).done(0.4)
+        }
         "howl" => { let mut a = t(3.6); a.slide(0.0, 1.1, 260.0, 470.0, 0.15, 0.3, 0.7); a.slide(0.95, 2.4, 470.0, 300.0, 0.15, 0.25, 0.9); a.room(1.0, 0.7); a.done(0.5) }
         "groan" => { let mut a = t(3.0); a.slide(0.0, 2.6, v(60.0, 80.0), v(38.0, 52.0), 0.9, 0.5, 0.9); a.hiss(0.0, 2.6, 240.0, 120.0, 0.25, 0.6, 0.5); a.dull(700.0); a.room(1.0, 0.8); a.done(0.6) }
         "servo" => { let mut a = t(0.5); a.slide(0.0, 0.42, v(320.0, 420.0), v(520.0, 700.0), 0.55, 0.04, 0.6); a.hiss(0.0, 0.42, 2800.0, 3600.0, 0.3, 0.04, 0.25); a.dull(3800.0); a.done(0.35) }
@@ -524,7 +534,7 @@ mod tests {
 
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "wind", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
             let v = make(n, 1);
             let rms = (v.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / v.len() as f64).sqrt();
             assert!(rms > 60.0, "{n} is silent: {rms}");

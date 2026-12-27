@@ -239,7 +239,9 @@ mod tests {
                 if i == 4 {
                     for z in 4..20 {
                         for x in 4..20 {
-                            c.set(x, 6, z, roof);
+                            // (a slab that hangs from the top of its cell leaves a gap over a wall that ends below
+                            // it: these go all the way up)
+                            c.set(x, 6, z, if x == 4 || x == 12 || x == 19 || z == 4 || z == 19 { STONE } else { roof });
                             for y in 1..6 {
                                 if x == 4 || x == 19 || z == 4 || z == 19 {
                                     c.set(x, y, z, STONE);

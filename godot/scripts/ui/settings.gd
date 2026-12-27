@@ -3,6 +3,14 @@ extends Screen
 
 const TABS := [["Play", "hand"], ["Picture", "eye"], ["Sound", "music"], ["World", "globe"], ["Keys", "grid"], ["Language model", "chip"]]
 
+## What each of them is.
+const FINERY := [
+	"Flat walls and plain light. For machines without a graphics card worth the name.",
+	"Every surface has its relief and its sheen, lamps have halos, rain splashes.",
+	"And water and puddles mirror what stands beside them. A middling card is glad to do it.",
+	"And light stands in the air: shafts through fog, dust and leaves. Asks for a good card.",
+]
+
 var tab := 0
 var waiting := []  # command, which
 var server := {}
@@ -93,9 +101,14 @@ func _picture(z: Rect2) -> void:
 	_row(z, 48, "Shadows reach", "shadows", 40.0, 260.0, "%d m", 5.0)
 	_row(z, 92, "People drawn", "folk", 30.0, 220.0, "%d", 5.0)
 	_row(z, 136, "Sharpness", "scale", 0.5, 1.5, "%.2f", 0.05)
-	_switch(z, 192, "vsync", "Wait for the screen")
-	_switch(z, 232, "fullscreen", "Whole screen")
-	para(z.position + Vector2(0, 290), "Near distance is the world in full; beyond it the land is drawn from memory all the way to the horizon. If the picture stutters, bring sharpness down first, then shadows.", z.size.x, 16, UI.DIM)
+	_line(z, 176, 46)
+	UI.text(self, z.position + Vector2(0, 205), "Finery", 17, UI.TEXT, "bold")
+	for i in 4:
+		button("f%d" % i, Rect2(z.position + Vector2(230 + i * 116, 180), Vector2(108, 38)), ["plain", "good", "fine", "finest"][i], func(): _put("finery", i), {"on": int(Prefs.v["finery"]) == i})
+	para(z.position + Vector2(230, 226), FINERY[clampi(int(Prefs.v["finery"]), 0, 3)], z.size.x - 230, 15, UI.DIM)
+	_switch(z, 282, "vsync", "Wait for the screen")
+	_switch(z, 322, "fullscreen", "Whole screen")
+	para(z.position + Vector2(0, 376), "Near distance is the world in full; beyond it the land is drawn from memory all the way to the horizon. If the picture stutters, bring finery down first, then sharpness, then shadows.", z.size.x, 16, UI.DIM)
 
 
 func _sound(z: Rect2) -> void:

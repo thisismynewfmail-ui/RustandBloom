@@ -255,6 +255,14 @@ impl BloomWorld {
     fn culture_here(&self) -> i64 {
         self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].culture as i64)).unwrap_or(0)
     }
+    /// What the weather is doing as the player sees it, and what it has done to them so far.
+    #[func]
+    fn weathered(&self) -> VarDictionary {
+        let a = self.sky.as_ref().map_or_else(Default::default, |s| s.bind().air);
+        let l = &self.play.lit;
+        vdict! { "rain" => a.rain, "snow" => a.snow, "dust" => a.dust, "wet" => l.wet, "white" => l.snow, "dusty" => l.dust, "open" => l.cell[3] > 0.96, "sun" => l.sun }
+    }
+
     /// The air around the listener: how open the sky is, wind, rain, insects, voices.
     #[func]
     fn air(&self) -> VarDictionary {
@@ -268,8 +276,26 @@ impl BloomWorld {
         let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
         let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
         let deep = open < 0.05 && p.y < 58.0;
-        let call = if works { "groan" } else if deep { "groan" } else if open < 0.4 { "" } else if night { if self.here().is_none() { "howl" } else { "" } } else if l.rain > 0.2 { "" } else if l.temp < 2.0 { "crow" } else { "bird" };
-        vdict! { "open" => open, "wind" => l.wind.length(), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => if night && warm { 1.0 } else { 0.0 }, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "thunder" => l.thunder }
+        // every country has its own voices, and its own silence
+        use bloom_core::world::map::{mi, Biome as B, CELL, MAP};
+        let b = t.bind().gen.as_ref().map_or(B::Meadow, |g| B::from_u8(g.map.biome[mi(((p.x / CELL) as i32).clamp(0, MAP - 1), ((p.z / CELL) as i32).clamp(0, MAP - 1))]));
+        let out = self.here().is_none();
+        let call = if works || deep || b == B::Blight { "groan" } else if open < 0.4 { "" } else if l.choking() > 0.4 || l.rain > 0.2 { "" } else {
+            match (b, night) {
+                (B::Jungle | B::Mangrove, false) => "parrot",
+                (B::Jungle | B::Mangrove | B::Marsh, true) => "frog",
+                (B::Beach | B::PalmCoast | B::Ocean, false) => "gull",
+                (B::Volcanic, _) => "rumble",
+                (B::Darkwood | B::Taiga | B::Pinewood | B::Redwood | B::Oakwood, true) => "owl",
+                (B::Desert | B::SaltFlat | B::BoneWaste | B::Glacier | B::Peaks, _) => "",
+                (_, true) => if out { "howl" } else { "" },
+                (B::Rustfields | B::Heath, false) => "crow",
+                _ => if l.temp < 2.0 { "crow" } else { "bird" },
+            }
+        };
+        // sand hisses, and it blows harder than the leaves say
+        let dust = l.choking();
+        vdict! { "open" => open, "dust" => dust, "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => if night && warm { 1.0 } else { 0.0 }, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "thunder" => l.thunder }
     }
     /// Which people's music belongs here now; nothing, most of the time.
     #[func]

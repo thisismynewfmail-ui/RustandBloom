@@ -11,9 +11,12 @@ use bloom_core::world::weather::{Local, N};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::environment::{AmbientSource, BgMode, FogMode, ReflectionSource, ToneMapper};
 use godot::classes::image::Format;
+use godot::classes::directional_light_3d::ShadowMode;
 use godot::classes::light_3d::Param;
 use godot::classes::mesh::{ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
+use godot::classes::rendering_server::ShadowQuality;
+use godot::classes::viewport::Msaa;
 use godot::classes::{
     ArrayMesh, BoxMesh, DirectionalLight3D, Environment, Image, ImageTexture, ImageTexture3D, MeshInstance3D, MultiMesh, MultiMeshInstance3D, RenderingServer, ResourceLoader,
     Shader, ShaderMaterial, Sky, WorldEnvironment,
@@ -700,12 +703,13 @@ impl BloomSky {
             (-1, 0.0, Color::WHITE, Color::WHITE, 0.0)
         };
         let fine = self.finery;
+        let less = if fine == 0 { 0.5 } else { 1.0 };
         let k = |rate: f32| 1.0 - (-dt * rate).exp();
         let clock = self.clock;
         for s in &mut self.swarms {
             let (want, vel, bx) = match s.mode {
-                RAIN => (if rain > 0.0 { rain * 1.25 + 0.03 } else { 0.0 }, w * 0.45 + Vector3::new(0.0, -19.0, 0.0), Vector3::new(36.0, 26.0, 36.0)),
-                SNOW => (if snow > 0.0 { snow * 1.35 + 0.04 } else { 0.0 }, w * 0.62 + Vector3::new(0.0, -2.1 - blow * 0.10, 0.0), Vector3::new(34.0, 22.0, 34.0)),
+                RAIN => (if rain > 0.0 { (rain * 1.25 + 0.03) * less } else { 0.0 }, w * 0.45 + Vector3::new(0.0, -19.0, 0.0), Vector3::new(36.0, 26.0, 36.0)),
+                SNOW => (if snow > 0.0 { (snow * 1.35 + 0.04) * less } else { 0.0 }, w * 0.62 + Vector3::new(0.0, -2.1 - blow * 0.10, 0.0), Vector3::new(34.0, 22.0, 34.0)),
                 SPLASH => (if fine > 0 { rain * 1.2 } else { 0.0 }, Vector3::ZERO, Vector3::new(26.0, 8.0, 26.0)),
                 GRIT => (l.dust * 1.6, w * 1.05 + Vector3::new(0.0, -0.15, 0.0), Vector3::new(30.0, 16.0, 30.0)),
                 m => {
@@ -789,15 +793,30 @@ impl BloomSky {
     #[func]
     pub fn dress(&mut self, much: i32) {
         self.finery = much.clamp(0, 3);
-        RenderingServer::singleton().global_shader_parameter_set("finery", &(self.finery.min(2) as f32).to_variant());
+        let k = self.finery;
+        let mut rs = RenderingServer::singleton();
+        rs.global_shader_parameter_set("finery", &(k.min(2) as f32).to_variant());
+        // the picture shadows are kept in: half as fine where nobody has the memory for it
+        rs.directional_shadow_atlas_set_size([2048, 4096, 4096, 6144][k as usize], true);
+        rs.directional_soft_shadow_filter_set_quality([ShadowQuality::HARD, ShadowQuality::SOFT_LOW, ShadowQuality::SOFT_LOW, ShadowQuality::SOFT_MEDIUM][k as usize]);
+        if let Some(mut v) = self.base().get_viewport() {
+            v.set_msaa_3d([Msaa::DISABLED, Msaa::MSAA_2X, Msaa::MSAA_2X, Msaa::MSAA_4X][k as usize]);
+        }
+        if let Some(s) = &mut self.sun {
+            s.set_shadow_mode([ShadowMode::PARALLEL_2_SPLITS, ShadowMode::PARALLEL_4_SPLITS, ShadowMode::PARALLEL_4_SPLITS, ShadowMode::PARALLEL_4_SPLITS][k as usize]);
+        }
+        // (the farther of the two lattices of cloud is the cheaper one to miss)
+        if let Some((_, n)) = self.decks.get_mut(1) {
+            n.set_visible(k > 0);
+        }
         if let Some(env) = &mut self.env {
-            let air = self.finery >= 3;
+            let air = k >= 3;
             env.set_volumetric_fog_enabled(air);
             env.set_volumetric_fog_length(110.0);
             env.set_volumetric_fog_anisotropy(0.62);
             env.set_volumetric_fog_ambient_inject(0.0);
             env.set_volumetric_fog_sky_affect(0.0);
-            env.set_glow_enabled(self.finery >= 1);
+            env.set_glow_enabled(k >= 1);
         }
     }
     #[func]

@@ -2,7 +2,7 @@ extends Node
 ## Every control that matters, pressed in order by somebody who knows what they are doing,
 ## and a look at whether it did what it should. (`soak.gd` is the other one: no idea at all.)
 ##   godot --headless --path godot -- play drill seed=5 culture=0
-## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep). With `far`
+## Only a part of it: `drill=map`, or several with commas (iron jar words things gardener glass wheels map keep air). With `far`
 ## the map is tried for every capital there is, which takes a few minutes.
 ## Ends with "drilled: 0 failed", or says what did.
 
@@ -18,7 +18,7 @@ func _ready() -> void:
 	else:
 		await _wait(3.0)
 		var part := Array(String(game.args.get("drill", "")).split(",", false))
-		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "keep": _keep}
+		var all := {"iron": _iron, "jar": _jar, "words": _words, "things": _things, "gardener": _gardener, "glass": _glass, "wheels": _wheels, "map": _chart, "keep": _keep, "air": _air}
 		for k: String in all:
 			if k in part or not part.any(func(q): return all.has(q)):
 				await all[k].call()
@@ -27,6 +27,37 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------- what is checked
+
+## Weather: it comes by degrees, leaves something on whoever is out in it, and no setting of the picture breaks it.
+func _air() -> void:
+	var w: BloomWorld = game.world
+	for k in 4:
+		Prefs.put("finery", k)
+		await _wait(0.3)
+	_check("the finest picture has light standing in the air", w.sky.environment().volumetric_fog_enabled)
+	Prefs.put("finery", 0)
+	await _wait(0.2)
+	_check("the plainest has no halos either", not w.sky.environment().volumetric_fog_enabled and not w.sky.environment().glow_enabled)
+	Prefs.put("finery", 2)
+	w.pin_weather({"cloud": 0.1, "temp": 14.0})
+	await _wait(0.5)
+	w.pin_weather({"cloud": 1.0, "rain": 0.9, "temp": 14.0, "wet": 1.0, "slow": 1})
+	await _wait(0.4)
+	var first: float = w.weathered()["rain"]
+	await _wait(6.0)
+	var d: Dictionary = w.weathered()
+	_check("rain begins with single drops (%.2f, and then %.2f)" % [first, d["rain"]], first < 0.25 and d["rain"] > first + 0.3)
+	_check("out in it one gets wet, and under a roof one does not (%.2f)" % d["wet"], d["wet"] > 0.2 if d["open"] else d["wet"] < 0.9)
+	w.pin_weather({"cloud": 1.0, "rain": 0.8, "temp": -6.0, "snow": 0.6, "slow": 1})
+	await _wait(12.0)
+	d = w.weathered()
+	_check("it turns to snow, flake by flake (%.2f of water left in it)" % d["rain"], d["snow"] > 0.3 and d["rain"] < d["snow"])
+	_check("and that stays on one's shoulders (%.2f)" % d["white"], d["white"] > 0.05 if d["open"] else true)
+	w.pin_weather({"cloud": 0.2, "dust": 0.8, "temp": 32.0, "wind": 14.0})
+	await _wait(1.0)
+	_check("and the eye bears all of it (%s)" % w.sky.eye(), w.sky.eye().y > 0.5 and w.sky.eye().y < 1.7)
+	w.free_weather()
+
 
 ## The map, and everything on it that can be pressed; and then there and back again.
 func _chart() -> void:

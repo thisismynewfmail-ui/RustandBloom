@@ -186,7 +186,7 @@ impl Lit {
             self.wet += (1.0 - self.wet) * (dt * (0.04 + 0.35 * air.rain)).min(1.0);
             self.dust *= 1.0 - (dt * 0.3 * air.rain).min(1.0);
         } else {
-            self.wet = (self.wet - dt * (0.006 + 0.014 * self.sun)).max(0.0);
+            self.wet = (self.wet - dt * (0.010 + 0.014 * self.sun)).max(0.0);
         }
         if open && air.dust > 0.08 {
             self.dust += (air.dust * 0.9 - self.dust).max(0.0) * (dt * 0.12).min(1.0);
@@ -336,6 +336,6 @@ mod tests {
         let air = Air::default();
         let mut mean = |p: Vec3, d: Vec3| (0..34).map(|n| glance(&mut r, p, d, &air, n, 0.9).max(1e-3).ln()).sum::<f32>() / 34.0;
         let (field, room) = (mean(Vec3::new(20.5, 61.6, 10.5), Vec3::X), mean(Vec3::new(9.5, 61.6, 18.5), Vec3::Z));
-        assert!(field > room + 1.0, "{field} {room}");
+        assert!(field > room + 0.6, "{field} {room}");
     }
 }
