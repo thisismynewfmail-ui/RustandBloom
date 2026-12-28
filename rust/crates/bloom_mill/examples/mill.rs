@@ -33,6 +33,8 @@ struct Stage<'a> {
     figure: Figure,
     fine: Option<Doll>,
     far: std::sync::OnceLock<bloom_mill::squash::Far>,
+    /// the rail of the Line, where it passes through
+    rails: Vec<Rig>,
 }
 impl Stage<'_> {
     fn fine(&self) -> Option<&Doll> {
@@ -72,6 +74,16 @@ impl Stage<'_> {
     }
 }
 
+/// The rail that the house brings to whatever has a dock.
+fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
+    use bloom_mill::station::dock::*;
+    if rig.sockets.iter().all(|s| s.name != "dock") { return vec![]; }
+    let v = |p: [f32; 3]| Vec3::from(p);
+    let (i, o) = (way_in(), way_out());
+    let a = [Vec3::new(i[0][0], RAIL, -6.0), v(i[1]), v(i[2]) + Vec3::X * PIECE];
+    let b = [v(o[0]) - Vec3::X * PIECE, v(o[1]), Vec3::new(o[2][0], RAIL, -6.0)];
+    [a, b].iter().map(|p| bloom_mill::line::build(&bloom_mill::track::Track::new(p, 1.0, false), bloom_mill::line::Way::Rail, house)).collect()
+}
 /// How a head feels, by words.
 fn mind(n: &dyn Fn(&str, f32) -> f32) -> Mind {
     Mind { there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
@@ -113,6 +125,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     }
     let one = Frame { bones: vec![Affine3A::IDENTITY], ..Default::default() };
     let mut rigs = vec![(&st.rig, &f, Affine3A::IDENTITY, &p.heat[..], &p.lamp[..])];
+    rigs.extend(st.rails.iter().map(|r| (r, &one, Affine3A::IDENTITY, &[][..], &[][..])));
     rigs.extend(dolls.iter().map(|d| (d, &one, Affine3A::IDENTITY, &[][..], &[][..])));
     // (its own lamps light it as well)
     let mut room = room.clone();
@@ -156,7 +169,7 @@ fn main() {
             let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
             for h in now.heads.iter_mut().take(heads.len()) { *h = mind(&n); }
             let fine = doll.as_ref().map(|d| d.finer(0.04));
-            let st = Stage { rig, spec, heads, now, make: m, score, figure, fine, far: Default::default() };
+            let st = Stage { rig, spec, heads, now, make: m, score, figure, fine, rails: rails(&rig, spec.house), far: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);

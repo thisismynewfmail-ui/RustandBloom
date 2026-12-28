@@ -21,6 +21,7 @@ use crate::civ::style::{KURO, METRO};
 use crate::civ::town::{Town, LOT};
 use crate::droid::Seat;
 use crate::rng::hash;
+use bloom_mill::station::Spec;
 use glam::{Affine3A, EulerRot, Quat, Vec3};
 
 /// An ordinary head, metres: across, from the end of the neck to the crown, from front to back.
@@ -120,6 +121,32 @@ pub fn trade_of(kind: u16) -> Option<Trade> {
         p::HEAD_SHELF | p::WAKING_FRAME | p::HEAD_HEAP => Trade::Wait,
         _ => return None,
     })
+}
+/// The machine that has been grown on to a thing of this kind, by the name it is saved by (`bloom_mill::station`): all of it that moves. What stands in
+/// the room is its foot.
+pub fn make_of(kind: u16) -> Option<&'static str> {
+    Some(match kind {
+        p::HEAD_SHELF => "rack",
+        p::WAKING_FRAME => "frame",
+        p::HEAD_CRADLE => "terminal",
+        p::HEAD_LAMP => "lamp",
+        p::HEAD_KIOSK => "post",
+        p::HEAD_SIGNAL => "signal",
+        p::HEAD_BELL => "bell",
+        p::HEAD_TILL => "till",
+        p::DOOR_NICHE => "niche",
+        p::FORTUNE_BOX => "fortune",
+        p::HEAD_HEAP => "heap",
+        _ => return None,
+    })
+}
+/// Which of that make: the pale house's or the black one's, and how much of it has been mended by whoever had something left over.
+pub fn spec_of(q: &Prop) -> Spec {
+    Spec { variant: (q.tier <= 1) as u8, long: 0.0, house: (q.culture == KURO) as u8 }
+}
+/// Would a head so wide and so high (metres) go into it? A lantern shuts round it, a glass goes over it, and a hole in a wall is as large as it is.
+pub fn takes(kind: u16, size: Vec3) -> bool {
+    !matches!(kind, p::HEAD_LAMP | p::HEAD_BELL | p::DOOR_NICHE | p::FORTUNE_BOX) || size.x <= 0.56 && size.y <= 0.60
 }
 /// The same place as `seat_at`, on one that stands somewhere: in the world.
 pub fn placed(q: &Prop, place: u8) -> Affine3A {

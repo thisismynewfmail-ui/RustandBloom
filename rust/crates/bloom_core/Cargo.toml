@@ -6,6 +6,7 @@ description = "Engine-independent simulation core for Rust & Bloom"
 
 [dependencies]
 bloom_arms = { path = "../bloom_arms" }
+bloom_mill = { path = "../bloom_mill" }
 glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -15,6 +15,9 @@ use crate::kit::Id;
 use crate::rig::{Frame, Pose, Reach, Rests, Rig, Spot, Way};
 use glam::{Quat, Vec3};
 
+/// The heart of the works beats every so many seconds. Hydraulics, hammers and jaws keep time with it, and nobody has to tell them.
+pub const BEAT: f32 = 1.1;
+
 /// How something gets from where it was to where it is to be.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub enum Ease {

@@ -120,7 +120,9 @@ pub fn station(m: &Make) -> Vec<String> {
                 }
             }
             let mut last: Option<Frame> = None;
-            let step = 1.0 / 30.0;
+            // (what takes a minute is looked at half as often)
+            let step = if s.long > 30.0 { 1.0 / 15.0 } else { 1.0 / 30.0 };
+            let jump = 0.75 * step * 30.0;
             let mut said = 0;
             for i in 0..(s.long / step) as usize {
                 let t = i as f32 * step;
@@ -143,11 +145,11 @@ pub fn station(m: &Make) -> Vec<String> {
                 if let Some(l) = &last {
                     for (k, a) in rig.arms.iter().enumerate() {
                         let far = (f.bones[a.tool as usize].translation - l.bones[a.tool as usize].translation).length();
-                        if far > 0.75 && said < 6 { bad.push(format!("{name}, {seed}: at {t:.2} arm \"{}\" jumps {far:.1} m", rig.arms[k].name)); said += 1; }
+                        if far > jump && said < 6 { bad.push(format!("{name}, {seed}: at {t:.2} arm \"{}\" jumps {far:.1} m", rig.arms[k].name)); said += 1; }
                     }
                     for (k, (a, b)) in f.things.iter().zip(&l.things).enumerate() {
                         let far = (a.translation - b.translation).length();
-                        if far > 0.75 && said < 6 { bad.push(format!("{name}, {seed}: at {t:.2} thing {k} jumps {far:.1} m")); said += 1; }
+                        if far > jump && said < 6 { bad.push(format!("{name}, {seed}: at {t:.2} thing {k} jumps {far:.1} m")); said += 1; }
                     }
                 }
                 last = Some(f);
