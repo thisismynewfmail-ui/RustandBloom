@@ -193,7 +193,7 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
         o.say(2, format!(" The last time you were switched off it was for {}. It was not sleep. It was nothing, and then it was now.", span(&s.clock, m.dark_h * HOUR)));
     }
     if d.dread > 0.25 {
-        o.say(2, if d.dread > 0.65 { " You are terrified of the yard: of the belt, the bins, and being sorted. You think of it whenever nobody is speaking to you." } else { " You are afraid of the yard, where they take you to pieces, and you do not say so." });
+        o.say(2, if d.dread > 0.65 { " You are terrified of the scrap works: of the hooks, the Line, and being sorted. You think of it whenever nobody is speaking to you." } else { " You are afraid of the scrap works, where they take you to pieces, and you do not say so." });
     }
     // ---- what it has been told would be done for it
     if let Some(g) = q.gist() {
@@ -273,7 +273,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
             Trade::Wait => "You are kept there until somebody has a use for you.",
         }, crate::life::doing::limb(set_in(q))),
         Perch::Shelf => format!(" You are {what}, on a shelf in a rack of heads, and have been for {long}.{put} The others are on as well. People come and turn you to the light, and put you back.{seen}"),
-        Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the belt.{seen}"),
+        Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the Line.{seen}"),
         Perch::Left => format!(" You are {what}, lying where you were left.{put} You cannot get up.{seen}"),
         Perch::Rig => " Your head sits on something that drives, and goes where it goes.".into(),
         Perch::About => match d.go() {

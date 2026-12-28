@@ -2342,7 +2342,7 @@ impl Society {
             Deed::Relished => format!("{x} took their time over {y}{} in {place}, and liked it", if m.note.is_empty() { String::new() } else { format!(" at {}", m.note) }),
             Deed::Escaped if m.note == "the Line" => format!("{x} got away out of the scrap works in {place}"),
             Deed::Unmade if crate::droid::pressed::How::ALL.iter().any(|h| h.done() == m.note) => if m.by == 0 { format!("{y} was {} in {place}", m.note) } else { format!("{x} had {y} {} in {place}", m.note) },
-            Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
+            Deed::Unmade if m.by == 0 => format!("{y} was taken to pieces in {place}"),
             Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),
             _ => format!("{x} {} {y} in {place}", m.act.verb()),

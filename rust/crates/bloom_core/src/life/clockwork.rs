@@ -1961,7 +1961,7 @@ impl Society {
             Perch::Hand(w) => add(1.3, format!("Don't let go. Don't let go. Say something nice about {} hands.", if w == PLAYER { "their".to_string() } else { format!("{}'s", self.p(w).given) })),
             Perch::Bag(_) => add(1.5, "It is only a bag. It is only until they open it. It is only a bag.".into()),
             Perch::In(t) => add(1.0, if t.work() { "Four panes. Eleven bricks. Somebody with a dog. Four panes.".into() } else { "They are looking. Be worth looking at. No. Be somewhere else.".into() }),
-            Perch::Shelf | Perch::Heap => add(1.4, "Was that the belt? That was the belt. That was only somebody's foot.".into()),
+            Perch::Shelf | Perch::Heap => add(1.4, "Was that the Line? That was the Line. That was only somebody's foot.".into()),
             Perch::Left => add(1.0, "There was a step. No. There will be a step. Somebody always comes.".into()),
             _ => {}
         }

@@ -96,8 +96,8 @@ fn turn_over(k: &mut Work) {
     let wide = w as f32;
     for q in &mut k.c.props {
         (q.pos[0], q.yaw) = (wide - q.pos[0], -q.yaw);
-        if matches!(q.kind, p::CONVEYOR | p::CLIMBING_BELT) {
-            // (a belt has no other hand: what ran up to the press is to go on running up to it, and not away)
+        if q.kind == p::CONVEYOR {
+            // (a belt has no other hand: what ran up to a machine is to go on running up to it, and not away)
             q.yaw += std::f32::consts::PI;
         }
     }
@@ -1467,8 +1467,8 @@ pub(super) mod tests {
                     for k in p.c.props[..i].iter().filter(|k| DEFS[k.kind as usize].solid) {
                         let b = prop_box(k);
                         let deep = |n: usize| (a[n + 3].min(b[n + 3]) - a[n].max(b[n])).max(0.0);
-                        // (the belt is meant to reach over the edge of the machine, and heaps lie against one another)
-                        let meant = matches!((q.kind, k.kind), (p::PART_HEAP, p::PART_HEAP));
+                        // (heaps lie against one another)
+                        let meant = (q.kind, k.kind) == (p::PART_HEAP, p::PART_HEAP);
                         if !meant && deep(0).min(deep(2)) > 0.25 && deep(1) > 0.2 {
                             bad.push(format!("the {} and the {} of {} are in one place, at {:?}", d.name, DEFS[k.kind as usize].name, name(&p), q.pos));
                         }

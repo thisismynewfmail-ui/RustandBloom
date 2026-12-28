@@ -366,7 +366,7 @@ func _spare(r: Rect2) -> void:
 		draw_rect(c, LINE_DEAD)
 		UI.frame(self, c, Color("05281f"), 1.0)
 		UI.icon(self, c.position + Vector2(38, c.size.y * 0.5), "part_arm", 40.0, UI.FAINT)
-		para(Vector2(c.position.x + 76, c.get_center().y - 30.0), "Nothing. Yards sell loose parts, and they lie about wherever somebody has lost one.", c.size.x - 88.0, 14, UI.DIM, 3)
+		para(Vector2(c.position.x + 76, c.get_center().y - 30.0), "Nothing. The scrap works sells loose parts, and they lie about wherever somebody has lost one.", c.size.x - 88.0, 14, UI.DIM, 3)
 		return
 	var cols := 8
 	var px := (r.size.x - UI.GAP * cols) / cols

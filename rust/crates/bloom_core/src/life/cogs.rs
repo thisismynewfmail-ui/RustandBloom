@@ -905,7 +905,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.class(m, [
                 &["I know this street. I know what is at the end of it. Please state the purpose of this route.", "Turn left. I am asking you to turn left. It does not matter what is on the left."],
                 &["Darling, not this way. There's a noise at the end of it that I can't smile through.", "If that's where we're going, I'd sooner be told. If it isn't, I'd still sooner be told."],
-                &["Oh, we're not. Are we? It's only that I can hear the belt. We're only going past. Tell me that we're only going past.", "I'll be good. I'll be so useful. Which way are we going? Is it past? Do say that it's past.", "They sent one of us here to be looked at. She was only to be looked at."],
+                &["Oh, we're not. Are we? It's only that I can hear the Line. We're only going past. Tell me that we're only going past.", "I'll be good. I'll be so useful. Which way are we going? Is it past? Do say that it's past.", "They sent one of us here to be looked at. She was only to be looked at."],
                 &["Not there.", "I can hear it. Go round.", "You go in there, you go in without me."],
                 &["Not this street! I know this street! Everything goes in, and it's only ever the cart that comes out!"],
             ]);
@@ -1295,7 +1295,7 @@ fn mood(m: &Case, v: &mut Pool) {
             &["I am checking the door. I have checked the door. I am checking the door.", "There is a number I do not want to hear read out. It is mine."],
             &["When somebody looks at me for too long, I wonder which bit they're pricing."],
             &["It's silly. It's only that when there's a step on the stair I count how many of me there are.", "You'd tell me, wouldn't you, if you'd heard anything? About anybody being sent anywhere?"],
-            &["They've got a bigger one coming. I saw the crate.", "I heard the crusher. You can hear it from here."],
+            &["They've got a bigger one coming. I saw the crate.", "I heard the jaws. You can hear them from here."],
             &["Somebody was measuring me. With their eyes. I know that look, it's how you look at a skip."],
         ]),
         "boredom" => v.class(m, [
@@ -1477,7 +1477,7 @@ fn placed(m: &Case, v: &mut Pool) {
     let Perch::In(t) = m.perch else {
         match m.perch {
             Perch::Shelf => {
-                v.any(&["They come along with a lamp and look at our necks. I don't know what they're looking for. I keep mine down.", "You can hear the belt from here. It goes for a bit, and then it stops, and I get very interested in the ceiling.", "I was priced this morning. I heard it. I've been thinking about it ever since. I thought there'd be another figure in front."]);
+                v.any(&["They come along with a lamp and look at our necks. I don't know what they're looking for. I keep mine down.", "You can hear the Line from here. It goes for a bit, and then it stops, and I get very interested in the ceiling.", "I was priced this morning. I heard it. I've been thinking about it ever since. I thought there'd be another figure in front."]);
                 v.when(m.others() > 0, &[
                     "The one on the end stopped answering on Moonday. We still say good night to it.", "There's a game we play. One says a street, and the next says what was on the corner. You'd be surprised who cries.", "If you turned us round we could see one another. Nobody's ever thought of it. I don't like to ask.",
                     "We take it in turns to be on the end. We can't move, so it's always the same one's turn.",
@@ -1909,7 +1909,7 @@ pub fn because(d: &Dealing, q: &View) -> Lines {
         What::Replaced => &["I was a {job} at {place}. {it} does that now. {They} doesn't go home, so nobody has to ask {them} to come back.", "{other} had done a sum, on the back of an envelope. I could see it from where I was standing. I wasn't in it.", "{it} was very civil to me about it. I'd sooner have been hit.", "They didn't even get {them} an apron. {They}'s wearing mine."],
         What::Raised => &["We always had one, at home. {it}. {They} did the voices. I was quite big before I found out that other people's mothers did those.", "{it} put me on the door with a pencil, every birthday. {They} never asked to be put on it. I've thought about that, lately.", "When I was small I thought that everybody had one, and that they all went home somewhere at night."],
         What::Gone => &["{it}'s gone. The door wasn't forced. I've left it on the latch, which is foolish.", "You've not seen {it}? {They}'d have said good day to you. {They} says it to everybody.", "Somebody has walked off with ours. Or {they}'s walked off with somebody. I don't know which of those I'd sooner."],
-        What::Dead if d.act == Deed::Unmade => &["They took {it} to pieces. They gave me a receipt. It says 'various'.", "{it} went up the belt, {ago}. I'd only gone to ask."],
+        What::Dead if d.act == Deed::Unmade => &["They took {it} to pieces. They gave me a receipt. It says 'various'.", "{it} went on the hook, {ago}. I'd only gone to ask."],
         What::Missed => &["We don't have {it} any more. I came in on Tuesday, and I'd said good evening before I'd noticed.", "{it} was let go, or sold. I was told in the same breath as the price of coal.", "They say that {it} has a good place now. They say that about dogs."],
         What::Dead => &["We don't have {it} any more. I still step round where {they} used to stand.", "'You can get another,' they say. You can. They all say 'you can get another'."],
         What::Beside if d.weight < 0.0 => &["I work next to {it}, at {place}. {They} never makes a mistake, and {they} never mentions mine. I'd sooner that {they} mentioned mine."],

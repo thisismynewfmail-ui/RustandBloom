@@ -4,13 +4,13 @@
 //! from down there comes up here. A head is worth more than the rest, and has somebody in it. There it waits. The town takes one now and then, for a lamp or a till, and now and then somebody
 //! buys one who wanted to talk to somebody. When the shelves are full they go down again.
 //!
-//! Belts and presses, wherever there still are any, are what they look like (`Stage::belts`). Whatever lies on the one is carried to the other, whoever put it there.
+//! A belt is what it looks like, wherever there is one (`Stage::belts`): whatever lies on it is carried along, whoever put it there.
 
 use super::item::{Stack, SCRAP};
 use super::live::Bound;
 use super::person::{Deed, Id, Memory, Post, Role, PLAYER};
 use super::society::Society;
-use super::stage::{Event, Noise, Plea, Stage};
+use super::stage::{Event, Stage};
 use super::tidings::Tone;
 use super::works::{daily, resale, tide, Wanted, Yard, ASKS, GIVES, MOST};
 use super::yard::Stuff;
@@ -147,7 +147,7 @@ impl Society {
         self.sits_in(id, 0, &s);
     }
 
-    // ------------------------------------------------------------- the belt
+    // ------------------------------------------------------------- what is not worth a place
 
     /// A part is gravel now, in three sorts, and somebody builds something with it.
     pub(super) fn pressed(&mut self, l: Place, x: &Lump) {
@@ -158,51 +158,23 @@ impl Society {
         if let Some(f) = self.lots.get_mut(&l) {
             f.stock.give(SCRAP, (mass / 8.0).round().clamp(1.0, 12.0) as u16);
         }
-        self.seen_from_the_shelves(l, 0, 0);
+        self.heard_on_the_shelves(l);
     }
-    /// That was somebody. `by`: whoever put them there, if it was not anybody's work, and `seen` who was looking.
-    pub(super) fn under_the_press(&mut self, id: Id, l: Place, by: Id, seen: &[Id]) {
-        if !self.p(id).alive() || self.p(id).fate.deathless {
-            return;
-        }
-        let now = self.clock.t;
-        self.seen_from_the_shelves(l, id, by);
-        let q = &mut self.people[id as usize];
-        if let Some(d) = q.droid.as_deref_mut() {
-            d.remember(Past { when: now, what: Change::Scrapped, seat: None, limb: None, by });
-            d.head.wear_by(1000.0 * d.head.class.tough());
-            (d.on, d.price) = (false, None);
-        }
-        q.refitted();
-        if let Some(t) = self.towns.get_mut(l.0 as usize) {
-            t.yard.put(Stuff::Metal, 0.3);
-        }
-        self.nothing_more_for(id);
-        self.die_before(id, "the press", by, seen);
-    }
-    /// Whoever is on the shelves faces that way. An arm is an arm; but when it was the one from the next place but two, that is
-    /// something else.
-    pub(super) fn seen_from_the_shelves(&mut self, l: Place, who: Id, by: Id) {
-        let now = self.clock.t;
+    /// Whoever is on the shelves hears it go through the house. One gets used to the sound of it.
+    fn heard_on_the_shelves(&mut self, l: Place) {
         for i in self.on_the_shelves(l) {
-            if i == who || !self.p(i).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0) {
+            if !self.p(i).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0) {
                 continue;
             }
-            let near = if who != 0 { self.p(i).tie(who).map_or(0.0, |t| t.known.max(t.like)) } else { 0.0 };
             let q = &mut self.people[i as usize];
-            let nerve = 0.4 + q.nature().temper.neuro;
-            // (one gets used to the sound of it. Not to that)
-            let k = if who == 0 { 0.05 } else { 0.35 + 0.5 * near } * nerve;
-            let h = Mood { fear: k, sadness: 0.3 * k, grief: if who != 0 { 0.6 * near } else { 0.0 }, ..Mood::default() };
+            let k = 0.05 * (0.4 + q.nature().temper.neuro);
+            let h = Mood { fear: k, sadness: 0.3 * k, ..Mood::default() };
             for n in Mood::NAMES {
                 q.mood.add(n, h.get(n) * 0.6);
             }
             q.need.safety = (q.need.safety - 0.3 * k).max(0.0);
             if let Some(d) = q.droid.as_deref_mut() {
-                d.dread = (d.dread + if who == 0 { 0.004 } else { 0.05 * nerve }).min(1.0);
-            }
-            if who != 0 {
-                q.remember(unmade(by, who, l.0, now));
+                d.dread = (d.dread + 0.004).min(1.0);
             }
             if self.live.contains(&i) {
                 self.works.stirred.push((i, h));
@@ -381,29 +353,15 @@ impl Society {
 
 // ---------------------------------------------------------------------------------------- what one sees and does there
 
-/// How fast the belts go, metres a second: the bars on them and whatever lies between those.
+/// How fast a belt goes, metres a second: the bars on it and whatever lies between those.
 const SPEED: f32 = 12.0 / 32.0 / 2.0;
-/// How steep the climbing one is, and how far it goes along the ground from its middle.
-const RISE: f32 = 0.554;
-const REACH: f32 = 1.42;
-/// Where on it things are laid that are to go up: far enough from the end of it that nothing hangs over.
-const FOOT: f32 = -0.95;
+/// How high the top of it is over what it stands on, and how far it goes to either side of its middle.
+const TOP: f32 = 0.68;
+const REACH: f32 = 1.50;
 
-/// How high the top of a belt is, so far along it from its middle, over what it stands on.
-fn height_on(kind: u16, x: f32) -> Option<f32> {
-    match kind { p::CONVEYOR => Some(0.68), p::CLIMBING_BELT => Some(1.0625 + RISE * x + 0.05), _ => None }
-}
-/// Where it is over with it.
-fn last(kind: u16) -> f32 {
-    if kind == p::CLIMBING_BELT { REACH - 0.03 } else { 1.50 }
-}
-/// Does something that has the lowest of it at that place, seen from a belt that lies along x, lie on it? `long` is how far it reaches
-/// from its middle: what lies along a slope has one end of it lower than the belt is under the middle, and what is broad lies on the bar
-/// ahead of it as well, and so a little higher.
-fn on_belt(kind: u16, at: Vec3, long: f32) -> bool {
-    let Some(top) = height_on(kind, at.x) else { return false };
-    let (end, low, high) = if kind == p::CLIMBING_BELT { (REACH + 0.1, 0.10 + 0.5 * long, 0.12 + (0.6 * long).min(0.15)) } else { (1.53, 0.10, 0.12) };
-    at.x.abs() < end && at.z.abs() < 0.46 && (top - low..top + high).contains(&at.y)
+/// Does something that has the lowest of it at that place, seen from a belt that lies along x, lie on it?
+fn on_belt(at: Vec3) -> bool {
+    at.x.abs() < REACH + 0.03 && at.z.abs() < 0.46 && (TOP - 0.10..TOP + 0.12).contains(&at.y)
 }
 /// What lies on a belt lies between two of its bars, and those are of rubber. It does not roll about there for long, however round it is, and as soon
 /// as it has come to rest it goes where the belt goes. True, when it has.
@@ -412,56 +370,15 @@ fn settles(vel: &mut Vec3, spin: &mut Vec3, dt: f32) -> bool {
     (*vel, *spin) = (*vel * k, *spin * k);
     vel.length() < 0.6 && spin.length() < 3.0
 }
-/// And has it fallen into the mouth of the press, as far down as the rollers?
-fn in_the_mouth(at: Vec3) -> bool {
-    at.x.abs() < 1.05 && (-1.0..1.0).contains(&at.z) && (1.45..2.35).contains(&at.y)
-}
 /// Is it going?
 fn goes_round(q: &Prop) -> bool {
     q.fill > 0.5 || q.fill == GOING
 }
-/// What there is of a belt, or of the press, for something to lie on and to knock against: boxes, in the world. A belt has a bed, and two
-/// cheeks that keep things on it; and the press is open at the top, or nothing would go in. (To whoever walks about there they are as
-/// solid as they are large.) `time`: seconds, by the clock that the belts go by.
-pub(super) fn bed_of(q: &Prop, time: f32) -> Option<Vec<[f32; 6]>> {
-    let mut v: Vec<[f32; 6]> = vec![];
-    match q.kind {
-        p::CONVEYOR => {
-            let top = height_on(q.kind, 0.0)?;
-            v.push([-1.50, top - 0.14, -0.40, 1.50, top, 0.40]);
-            v.extend([-0.40, 0.34].map(|z| [-1.50, top, z, 1.50, top + 0.12, z + 0.06]));
-        }
-        p::CLIMBING_BELT => {
-            // from bar to bar it is a step, and the steps go up with it: whatever is round sits in the corner of one, and does not roll down again
-            let w = 2.0 * REACH / 12.0;
-            let along = if goes_round(q) { (time * SPEED) % w } else { 0.0 };
-            for i in -1..12 {
-                let x = w * i as f32 - REACH + along;
-                let (a, b) = (x.max(-REACH), (x + w).min(REACH));
-                if b - a < 0.01 {
-                    continue;
-                }
-                let top = height_on(q.kind, x + w * 0.5)?;
-                v.push([a, top - 0.20, -0.40, b, top, 0.40]);
-                v.extend([-0.40, 0.34].map(|z| [a, top, z, b, top + 0.16, z + 0.06]));
-            }
-            // (and there is a plate across the foot of it)
-            v.push([-REACH - 0.07, 0.10, -0.36, -REACH - 0.02, 0.62, 0.36]);
-        }
-        p::CRUSHER => {
-            v.push([-1.16, 0.0, -0.76, 1.16, 1.66, 0.88]);
-            for k in 0..3 {
-                // the hopper: four walls, each leaning away from the others
-                let (y, out) = (1.66 + 0.27 * k as f32, 0.10 * k as f32);
-                let (x, front, back) = (0.90 + out, -0.46 - out, 0.64 + out);
-                v.push([-x - 0.14, y, front - 0.14, -x, y + 0.27, back + 0.14]);
-                v.push([x, y, front - 0.14, x + 0.14, y + 0.27, back + 0.14]);
-                v.push([-x, y, front - 0.14, x, y + 0.27, front]);
-                v.push([-x, y, back, x, y + 0.27, back + 0.14]);
-            }
-        }
-        _ => return None,
-    }
+/// What there is of a belt for something to lie on and to knock against: boxes, in the world. It has a bed, and two cheeks that keep things on it.
+pub(super) fn bed_of(q: &Prop) -> Option<Vec<[f32; 6]>> {
+    if q.kind != p::CONVEYOR { return None; }
+    let mut v: Vec<[f32; 6]> = vec![[-REACH, TOP - 0.14, -0.40, REACH, TOP, 0.40]];
+    v.extend([-0.40, 0.34].map(|z| [-REACH, TOP, z, REACH, TOP + 0.12, z + 0.06]));
     let (turn, at) = (Quat::from_rotation_y(q.yaw), Vec3::from(q.pos));
     let (s, c) = (q.yaw.sin().abs(), q.yaw.cos().abs());
     Some(v.into_iter().map(|b| {
@@ -580,132 +497,55 @@ impl Stage {
         self.events.push(Event::Died { who: id });
     }
 
-    /// The belts, and the press at the end of them. Whatever lies on one goes where it goes, whoever put it there and whatever it is; and
-    /// what comes over the top falls in.
+    /// The belts: whatever lies on one goes where it goes, whoever put it there and whatever it is, and falls off at the end of it.
     pub(super) fn belts(&mut self, dt: f32) {
         self.belt_t -= dt;
         if self.belt_t <= 0.0 {
             self.belt_t = 1.5;
-            self.moving = self.about(self.you.pos, 52.0, 26.0, |q| matches!(q.kind, p::CONVEYOR | p::CLIMBING_BELT | p::CRUSHER));
+            self.moving = self.about(self.you.pos, 52.0, 26.0, |q| q.kind == p::CONVEYOR);
         }
         if self.moving.is_empty() {
             return;
         }
         let moving = std::mem::take(&mut self.moving);
-        let press: Vec<&Prop> = moving.iter().filter(|q| q.kind == p::CRUSHER).collect();
-        let on = |q: &Prop| goes_round(q);
-        // (whichever way it was built, it runs towards the press, if there is one)
         let run = |q: &Prop| Quat::from_rotation_y(q.yaw) * Vec3::X;
-        // (what it does to anything that lies on it: along, and up with the slope; or over the end)
-        let goes = |q: &Prop, at: Vec3, long: f32| {
-            let turn = Quat::from_rotation_y(-q.yaw);
-            let from = turn * (at - Vec3::from(q.pos));
-            if !on_belt(q.kind, from, long) {
-                return None;
-            }
-            let x = from.x + SPEED * dt;
-            Some(if x > last(q.kind) {
-                let to = at + run(q) * (SPEED * dt + 0.06) + Vec3::Y * 0.03;
-                (to - at, Some(over_the_end(to, run(q), &press)))
-            } else {
-                let rise = height_on(q.kind, x).unwrap_or(0.0) - height_on(q.kind, from.x).unwrap_or(0.0);
-                (run(q) * SPEED * dt + Vec3::Y * rise, None)
-            })
+        let from = |q: &Prop, at: Vec3| Quat::from_rotation_y(-q.yaw) * (at - Vec3::from(q.pos));
+        // (what it does to anything that lies on it: along; or over the end, for the last roller turns a good deal faster than the rest)
+        let goes = |q: &Prop, at: Vec3| {
+            let x = from(q, at);
+            on_belt(x).then(|| if x.x + SPEED * dt > REACH { (run(q) * (SPEED * dt + 0.06) + Vec3::Y * 0.03, Some(run(q) * 0.7)) } else { (run(q) * SPEED * dt, None) })
         };
         // ---- what is only a thing
-        let mut eaten: Vec<u32> = vec![];
         for t in &mut self.things {
-            let part = t.stack.lump.as_ref().map(|l| l.bulk().1.max_element());
-            for q in moving.iter().filter(|q| q.kind != p::CRUSHER && on(q)) {
-                if part.is_none() {
+            let part = t.stack.lump.is_some();
+            for q in moving.iter().filter(|q| goes_round(q)) {
+                let x = from(q, t.pos);
+                if !part && x.x.abs() < REACH - 0.08 && x.z.abs() < 0.42 && (TOP - 0.45..TOP + 0.12).contains(&x.y) {
                     // (a handful of something has no corners to lie on, and falls through a table: it is caught as it goes by)
-                    let from = Quat::from_rotation_y(-q.yaw) * (t.pos - Vec3::from(q.pos));
-                    match height_on(q.kind, from.x) {
-                        Some(top) if from.x.abs() < REACH && from.z.abs() < 0.42 && (top - 0.45..top + 0.12).contains(&from.y) => (t.pos.y, t.vel, t.rest) = (q.pos[1] + top, Vec3::ZERO, true),
-                        _ => {}
-                    }
+                    (t.pos.y, t.vel, t.rest) = (q.pos[1] + TOP, Vec3::ZERO, true);
                 }
-                let Some((by, over)) = goes(q, t.pos, part.unwrap_or(0.1)) else { continue };
+                let Some((by, over)) = goes(q, t.pos) else { continue };
                 t.pos += by;
                 if let Some(v) = over {
                     (t.vel, t.rest, t.still) = (v, false, 0.0);
-                } else if !t.rest && part.is_some() && t.turn.is_some() && settles(&mut t.vel, &mut t.spin, dt) {
+                } else if !t.rest && part && t.turn.is_some() && settles(&mut t.vel, &mut t.spin, dt) {
                     (t.rest, t.still) = (true, 0.0);
                 }
                 break;
             }
-            // (what people tell each other stories about it spits out again)
-            if t.stack.piece.is_none_or(|w| w.story == 0) && press.iter().any(|q| on(q) && in_the_mouth(Quat::from_rotation_y(-q.yaw) * (t.pos - Vec3::from(q.pos)))) {
-                eaten.push(t.id);
-            }
-        }
-        for id in eaten {
-            let Some(k) = self.things.iter().position(|t| t.id == id) else { continue };
-            let t = self.things.swap_remove(k);
-            self.into_the_jaws(t.pos);
-            let Some(l) = self.soc.land.lot_at(t.pos.x.floor() as i32, t.pos.z.floor() as i32) else { continue };
-            match t.stack.lump {
-                Some(x) => self.soc.pressed(l, &x),
-                None => if let Some(f) = self.soc.lots.get_mut(&l) { f.stock.give(SCRAP, 1) },
-            }
         }
         // ---- and whoever has nothing to get off it with
-        let lying: Vec<(Id, Vec3, f32)> = self.live.iter().flatten().filter(|a| a.put && !a.anchored && a.go == Go::Not).map(|a| (a.id, a.pos, a.lay.as_ref().map_or(0.2, |l| l.stone.reach() * 0.6))).collect();
-        for (id, pos, long) in lying {
-            let up = moving.iter().filter(|q| q.kind != p::CRUSHER && on(q)).find_map(|q| Some((goes(q, pos, long)?, (q.kind == p::CLIMBING_BELT).then(|| run(q)))));
-            if let Some(((by, over), up)) = up {
-                if let Some(a) = self.get_mut(id) {
-                    a.taken_along(by);
-                    match (over, up) {
-                        (Some(v), _) => a.vel = v,
-                        (None, Some(up)) => a.held_by_the_bars(up, dt),
-                        _ => {}
-                    }
-                    // it can see where it is going
-                    a.feel("fear", 0.5 * dt);
-                }
-            }
-            let Some(at) = self.get(id).map(|a| a.pos) else { continue };
-            if press.iter().any(|q| on(q) && in_the_mouth(Quat::from_rotation_y(-q.yaw) * (at - Vec3::from(q.pos)))) {
-                let l = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).unwrap_or((self.soc.p(id).town, 0));
-                // whose hand was it? (The belt takes a quarter of a minute, and nobody else has touched them since)
-                let by = self.get(id).and_then(|a| a.lay.as_ref()).filter(|l| l.t < 60.0).map_or(0, |l| l.by);
-                self.into_the_jaws(at);
-                self.put_into_it(id, l, by);
+        let lying: Vec<(Id, Vec3)> = self.live.iter().flatten().filter(|a| a.put && !a.anchored && a.go == Go::Not).map(|a| (a.id, a.pos)).collect();
+        for (id, pos) in lying {
+            let Some((by, over)) = moving.iter().filter(|q| goes_round(q)).find_map(|q| goes(q, pos)) else { continue };
+            if let Some(a) = self.get_mut(id) {
+                a.taken_along(by);
+                if let Some(v) = over { a.vel = v; }
+                // it can see where it is going
+                a.feel("fear", 0.5 * dt);
             }
         }
         self.moving = moving;
-    }
-    /// Somebody has gone into the press. If it was somebody's hand that put them there, or on the belt that goes there, then that is who it was:
-    /// they know it, and so does whoever was looking.
-    fn put_into_it(&mut self, id: Id, l: Place, by: Id) {
-        let mut seen = if by != 0 { self.onlookers(&[by, id]) } else { vec![] };
-        seen.retain(|w| *w != by && *w != id);
-        self.soc.under_the_press(id, l, by, &seen);
-        if self.soc.p(id).alive() {
-            return;
-        }
-        self.gone_for_good(id);
-        if by != 0 {
-            let when = self.soc.clock.t;
-            self.soc.p_mut(by).remember(Memory { act: Deed::Killed, feel: -0.6, note: "the press".into(), ..unmade(by, id, l.0, when) });
-        }
-        for w in seen {
-            let (made, soft) = (self.soc.p(w).made(), self.soc.minds_for(w, id));
-            if let Some(a) = self.get_mut(w) {
-                a.feel("fear", if made { 0.8 } else { 0.2 });
-                a.feel("disgust", 0.5 * soft);
-            }
-        }
-    }
-    /// It takes whatever there is of anybody.
-    fn into_the_jaws(&mut self, at: Vec3) {
-        self.events.push(Event::Sound { name: "crunch", at, loud: 1.0 });
-        self.events.push(Event::Sound { name: "metal", at, loud: 0.9 });
-        for k in 0..3 {
-            self.events.push(Event::Spark { at: at + Vec3::new(k as f32 * 0.14 - 0.14, 0.0, 0.05) });
-        }
-        self.noises.push(Noise { at, loud: 14.0, by: 0, dire: false, plea: Plea::None });
     }
 
     /// Somebody goes through a heap of arms and legs with their own hands. It belongs to whoever has the yard, and most of what is in
@@ -733,21 +573,6 @@ impl Stage {
     }
 }
 
-/// Over the end of a belt: down, or, where there is a press, into it. (The last roller turns a good deal faster than the rest.)
-fn over_the_end(at: Vec3, run: Vec3, press: &[&Prop]) -> Vec3 {
-    let ahead = press.iter().map(|q| Vec3::from(q.pos)).filter(|c| { let d = *c - at; Vec3::new(d.x, 0.0, d.z).length() < 3.2 && d.dot(run) > 0.0 }).min_by(|a, b| (*a - at).length().total_cmp(&(*b - at).length()));
-    match ahead {
-        Some(c) => {
-            // so that it comes down in the middle of the hopper, on the floor of it
-            let (up, high) = (1.6f32, (at.y - (c.y + 1.8)).max(0.0));
-            let t = (up + (up * up + 2.0 * super::tumble::PULL * high).sqrt()) / super::tumble::PULL;
-            let d = Vec3::new(c.x - at.x, 0.0, c.z - at.z);
-            d / t.max(0.2) + Vec3::Y * up
-        }
-        None => run * 0.7,
-    }
-}
-
 const _: () = assert!(GIVES < MOST && MOST < 0.5 && ASKS > 0.7);
 
 #[cfg(test)]
@@ -768,13 +593,6 @@ mod tests {
             s.p_mut(id).droid.as_mut().expect("made").take(q);
         }
         s.p_mut(id).refitted();
-    }
-    /// A belt that goes up, and the press at the end of it, turned so many quarters.
-    fn a_belt_and_a_press(k: usize) -> (Prop, Prop) {
-        let yaw = k as f32 * std::f32::consts::FRAC_PI_2;
-        let one = |kind: u16, pos: Vec3, yaw: f32| Prop { id: 0, kind, pos: pos.into(), yaw, culture: 2, tier: 2, seed: 3, fill: 1.0, owner: 0 };
-        let run = Quat::from_rotation_y(yaw) * Vec3::X;
-        (one(p::CLIMBING_BELT, Vec3::ZERO, yaw), one(p::CRUSHER, run * 2.6 - Vec3::Y, yaw + std::f32::consts::FRAC_PI_2))
     }
     /// Somebody new, in the town of that yard, who belongs to somebody there.
     fn of_somebody(s: &mut Society, y: Place, c: Class) -> (Id, Id) {
@@ -861,157 +679,63 @@ mod tests {
         in_order(&st.soc);
     }
 
-    /// The shelves face that way. When somebody goes up the belt who stood two places off, those who knew them take it harder than those who
-    /// did not, and nobody takes it easily; and an arm is only an arm.
+    /// Something goes through the machines that nobody wanted: whoever is on the shelves hears it, and has heard it before.
     #[test]
-    fn what_those_on_the_shelves_see() {
+    fn those_on_the_shelves_hear_it() {
         let (mut s, _, y) = both();
-        let v: Vec<Id> = (0..3).map(|_| {
+        let v: Vec<Id> = (0..2).map(|_| {
             let (id, _) = of_somebody(&mut s, y, Class::Basic);
             only_a_head(&mut s, id);
             s.onto_a_shelf(id, y);
             id
         }).collect();
-        assert!(v.iter().all(|i| s.on_the_shelves(y).contains(i) && droid(&s, *i).on), "three heads on the shelves");
-        let (a, b, c) = (v[0], v[1], v[2]);
-        s.p_mut(b).genome = s.p(a).genome.clone();
-        let now = s.clock.t;
+        assert!(v.iter().all(|i| s.on_the_shelves(y).contains(i) && droid(&s, *i).on), "two heads on the shelves");
         for i in &v {
-            s.p_mut(*i).ties.clear();
             s.p_mut(*i).mood = Mood::default();
             s.p_mut(*i).droid.as_mut().expect("made").dread = 0.2;
         }
-        let t = s.p_mut(a).tie_mut(c, now);
-        (t.like, t.known) = (0.8, 0.9);
-        // ---- an arm goes up
         s.pressed(y, &Lump::from(Limb::new(Class::Basic, 0, Seat::ArmL, 5)));
-        let arm = (s.p(a).mood.fear, droid(&s, a).dread);
-        assert!(arm.0 > 0.0 && arm.0 < 0.1);
-        // ---- and somebody
-        s.under_the_press(c, y, 0, &[]);
-        assert!(!s.p(c).alive() && s.p(c).cause == "the press" && !s.towns[y.0 as usize].folk.contains(&c) && !s.on_the_shelves(y).contains(&c));
-        let (x, z) = (s.p(a), s.p(b));
-        assert!(x.mood.fear > z.mood.fear && z.mood.fear > arm.0 * 2.0 && x.mood.grief > 0.0 && droid(&s, b).dread > arm.1 + 0.01, "{} {} {}", x.mood.fear, z.mood.fear, arm.0);
-        assert!([a, b].iter().all(|i| s.p(*i).memory.iter().any(|m| m.act == Deed::Unmade && m.to == c && m.by == 0)));
+        assert!(v.iter().all(|i| { let q = s.p(*i); q.mood.fear > 0.0 && q.mood.fear < 0.1 && droid(&s, *i).dread > 0.2 }));
         in_order(&s);
     }
 
-    /// Whichever way the belt lies, and whatever shape the head is that has been thrown on it: there are some as round as a ball, and they do not
-    /// lie at the foot of it, rolling, for as long as it goes round.
+    /// Whatever lies on a belt goes along with it and off at the end of it: an arm, a handful of something, somebody who is only a head. What lies beside it does not; and with the switch thrown nothing goes anywhere.
     #[test]
-    fn whoever_it_is_it_goes_up() {
-        let mut st = super::super::handle::tests::room();
-        let pairs: Vec<(Prop, Prop)> = (0..4).map(a_belt_and_a_press).collect();
-        // (one of every model there is)
-        let mut ids: Vec<Id> = vec![];
-        for q in st.soc.people.iter().skip(20).filter(|q| q.made() && q.alive() && !q.put()) {
-            let of = |i: Id| { let d = st.soc.p(i).droid.as_ref().expect("made"); (d.class(), d.model().name) };
-            if !ids.iter().any(|i| of(*i) == of(q.id)) { ids.push(q.id) }
-        }
-        assert!(ids.len() > 12, "{} models", ids.len());
-        let (mut most, mut n) = (0.0f32, 0);
-        for (k, id) in ids.into_iter().enumerate() {
-            let (belt, press) = &pairs[k % pairs.len()];
+    fn whatever_lies_on_a_belt_goes_along() {
+        for turn in 0..4 {
+            let mut st = super::super::handle::tests::room();
             let foot = Vec3::new(6.5, 64.0, 6.5);
-            let by = foot - Vec3::from(belt.pos);
-            let own = [belt, press].map(|q| {
-                let at = Vec3::from(q.pos) + by;
-                assert!(st.stand_prop(Prop { id: 0, pos: at.into(), fill: 1.0, owner: 0, ..q.clone() }));
-                (st.next_prop, at.x.floor() as i32 >> 5, at.z.floor() as i32 >> 5)
-            });
-            let low = foot + Quat::from_rotation_y(belt.yaw) * Vec3::X * FOOT + Vec3::Y * (height_on(belt.kind, FOOT).expect("it is a belt") + 0.15);
-            st.you.pos = foot + Quat::from_rotation_y(belt.yaw) * Vec3::Z * 4.0;
-            let name = { let d = st.soc.p(id).droid.as_ref().expect("made"); format!("{:?} {}", d.class(), d.model().name) };
-            for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
-                st.soc.p_mut(id).droid.as_mut().expect("made").take(q);
-            }
-            st.soc.p_mut(id).refitted();
-            st.put_here(id, low);
-            st.put_android(id, Berth::Free, low);
-            let mut secs = 0.0;
-            while st.soc.p(id).alive() && secs < 40.0 {
-                st.tick(0.05);
-                secs += 0.05;
-            }
-            assert!(!st.soc.p(id).alive(), "{name} is still at {:?}, on a belt at {:.2}", st.get(id).map(|a| a.pos - foot), belt.yaw);
-            (most, n) = (most.max(secs), n + 1);
-            for (q, cx, cz) in own {
-                st.lift_prop(q, cx, cz).expect("it stood there");
-            }
-            st.moving.clear();
-            st.belt_t = 0.0;
-        }
-        eprintln!("{n} heads, and the slowest of them took {most:.0} s");
-        assert!(most < 22.0, "one of them took {most:.0} s, and it is ten feet");
-    }
-
-    /// An arm that is thrown on the belt goes up and falls in, and so does whoever is only a head. What lies beside it does not.
-    #[test]
-    fn whatever_lies_on_it_goes_in() {
-        let (belt, press) = a_belt_and_a_press(1);
-        let mut st = super::super::handle::tests::room();
-        let foot = Vec3::new(6.5, 64.0, 6.5);
-        let by = foot - Vec3::from(belt.pos);
-        for q in [&belt, &press] {
-            st.stand_prop(Prop { id: 0, pos: (Vec3::from(q.pos) + by).into(), fill: 1.0, owner: 0, ..q.clone() });
-        }
-        // (laid on it as one lays something down, with nothing of it hanging over the end; and as it happens to fall)
-        let run = Quat::from_rotation_y(belt.yaw) * Vec3::X;
-        let low = foot + run * FOOT + Vec3::Y * (height_on(belt.kind, FOOT).expect("it is a belt") + 0.15);
-        let arm = |n: u32| Stack::part(Lump::from(Limb::new(Class::Basic, 0, Seat::ArmL, n)));
-        let side = Quat::from_rotation_y(belt.yaw) * Vec3::Z;
-        st.you.pos = foot + side * 4.0;
-        st.drop_at(arm(1), low, Vec3::ZERO);
-        st.drop_at(arm(2), foot + side * 1.6 + Vec3::Y * 0.3, Vec3::ZERO);
-        let there = |st: &Stage, n: u32| st.things.iter().find(|t| t.stack.lump.as_ref().is_some_and(|l| l.limb.seed == n)).map(|t| t.pos);
-        let (mut top, mut secs) = (0.0f32, 0.0);
-        while let Some(at) = there(&st, 1).filter(|_| secs < 60.0) {
-            top = top.max(at.y - 64.0);
-            st.tick(0.05);
-            secs += 0.05;
-        }
-        eprintln!("up to {top:.2} m, and it took {secs:.1} s; {belt:?}\n{press:?}");
-        assert!(there(&st, 1).is_none() && top > 1.6, "it lies at {:?}", there(&st, 1));
-        assert!(there(&st, 2).is_some_and(|at| (at - foot).length() < 2.5));
-        // ---- and somebody: whatever sort of head that is, and whatever it has on it
-        let mut slow = 0.0f32;
-        for k in 0..20 {
-            let id = super::super::made::tests::one(&mut st.soc, Class::ALL[(2 + k) % 5]);
-            for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
-                st.soc.p_mut(id).droid.as_mut().expect("made").take(q);
-            }
-            st.soc.p_mut(id).refitted();
-            st.put_here(id, low);
-            st.put_android(id, Berth::Free, low);
+            let yaw = turn as f32 * std::f32::consts::FRAC_PI_2;
+            let (run, side) = (Quat::from_rotation_y(yaw) * Vec3::X, Quat::from_rotation_y(yaw) * Vec3::Z);
+            let belt = Prop { id: 0, kind: p::CONVEYOR, pos: foot.into(), yaw, culture: 2, tier: 2, seed: 3, fill: 1.0, owner: 0 };
+            assert!(st.stand_prop(belt.clone()));
+            st.you.pos = foot + side * 4.0;
+            let on = |x: f32| foot + run * x + Vec3::Y * (TOP + 0.10);
+            let arm = |n: u32| Stack::part(Lump::from(Limb::new(Class::Basic, 0, Seat::ArmL, n)));
+            st.drop_at(arm(1), on(-0.6), Vec3::ZERO);
+            st.drop_at(arm(2), foot + side * 1.7 + Vec3::Y * 0.3, Vec3::ZERO);
+            let id = super::super::made::tests::one(&mut st.soc, Class::Basic);
+            only_a_head(&mut st.soc, id);
+            st.put_here(id, on(0.5));
+            st.put_android(id, Berth::Free, on(0.5));
+            let there = |st: &Stage, n: u32| st.things.iter().find(|t| t.stack.lump.as_ref().is_some_and(|l| l.limb.seed == n)).map(|t| t.pos - foot).expect("it is somewhere");
             let mut fear = 0.0f32;
-            let mut secs = 0.0;
-            let mut way = vec![];
-            while st.soc.p(id).alive() && secs < 60.0 {
-                if way.len() as f32 * 5.0 <= secs {
-                    way.extend(st.get(id).map(|a| { let v = a.pos - foot; [v.dot(run), v.y, v.dot(side)].map(|v| (v * 100.0).round() / 100.0) }));
-                }
+            for _ in 0..400 {
                 st.tick(0.05);
-                secs += 0.05;
                 fear = fear.max(st.get(id).map_or(0.0, |a| a.heat.fear));
             }
-            slow = slow.max(secs);
-            if secs > 20.0 {
-                eprintln!("{} ({:?}) took {secs:.1} s: along it, up and to the side, every five seconds {way:?}", st.soc.p(id).name(), Class::ALL[(2 + k) % 5]);
-            }
-            assert!(!st.soc.p(id).alive() && st.soc.p(id).cause == "the press" && st.get(id).is_none() && fear > 0.3, "{}: after {secs:.1} s it is at {:?}, and was {fear:.2} afraid", st.soc.p(id).name(), st.get(id).map(|a| a.pos));
+            let head = st.get(id).map(|a| a.pos - foot).expect("they are somewhere");
+            assert!(there(&st, 1).dot(run) > REACH && there(&st, 1).y < TOP && there(&st, 2).dot(run).abs() < 1.0, "turned {turn}: {:?} {:?}", there(&st, 1), there(&st, 2));
+            assert!(head.dot(run) > REACH - 0.2 && head.y < TOP && st.soc.p(id).alive() && fear > 0.05, "turned {turn}: the head is at {head:?}, and was {fear:.2} afraid");
+            // ---- with the switch thrown
+            let mut q = st.about(foot, 1.0, 2.0, |q| q.kind == p::CONVEYOR).pop().expect("the belt");
+            super::super::handle::tests::clear(&mut st);
+            q.fill = 0.0;
+            st.stand_prop(q);
+            st.drop_at(arm(3), on(-0.6), Vec3::ZERO);
+            for _ in 0..200 { st.tick(0.05); }
+            assert!(there(&st, 3).dot(run) < 0.0, "turned {turn}: {:?}", there(&st, 3));
         }
-        eprintln!("twenty heads, and none of them was longer on the way than {slow:.1} s");
-        assert!(slow < 30.0, "{slow:.1} s");
-        // ---- with the switch thrown nothing goes anywhere
-        let mut q = st.about(foot, 1.0, 2.0, |q| q.kind == p::CLIMBING_BELT).pop().expect("the belt");
-        super::super::handle::tests::clear(&mut st);
-        q.fill = 0.0;
-        st.stand_prop(q);
-        st.drop_at(arm(3), low, Vec3::ZERO);
-        for _ in 0..200 {
-            st.tick(0.05);
-        }
-        assert!(there(&st, 3).is_some_and(|at| (at - low).length() < 1.2));
     }
 
     /// Nights in the shop: the town wants a head for one of its lamps, the works that makes them has what was as good as new, the cart has brought more, and what
