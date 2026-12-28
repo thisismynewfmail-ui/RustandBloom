@@ -31,6 +31,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.draught(105.0, 0.9, 0.36, (0.5, 0.15));
             a.draught(290.0, 0.7, 0.10, (0.7, 0.2));
             a.turns(47.2, 0.7, 0.10, OFF, OFF);
+            a.cased_round(1.30, 0.50);
             a.round(-20.0)
         }
         // iron wheels under a beam, with somebody hanging from them: each joint of the rail, once a beat, for both of them
@@ -43,6 +44,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(176.5, 0.5, 0.07, (5.0, 0.4), OFF);
             a.draught(420.0, 0.7, 0.24, (2.3, 0.35));
             a.draught(5600.0, 0.6, 0.035, (5.0, 0.6));
+            a.cased_round(1.20, 0.45);
             a.round(-18.5)
         }
         // a wheel with teeth takes a chain link by link
@@ -59,10 +61,11 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             let mut a = r(4.4);
             for i in 0..8 { a.clack(0.55 * i as f32, if i % 2 == 0 { 178.0 } else { 188.0 }, 0.0014, 0.42); }
             let mut a = a.folded(4.4);
-            a.turns(172.0, 0.75, 0.24, (8.0, 0.2), (8.0, 0.010));
-            a.turns(516.0, 0.3, 0.07, (8.0, 0.3), (8.0, 0.010));
-            a.turns(44.0, 0.8, 0.22, (1.8, 0.3), OFF);
-            a.draught(130.0, 0.9, 0.45, (1.8, 0.3));
+            a.turns(172.0, 0.75, 0.36, (8.0, 0.25), (8.0, 0.012));
+            a.turns(516.0, 0.3, 0.13, (8.0, 0.35), (8.0, 0.012));
+            a.turns(44.0, 0.8, 0.16, (1.8, 0.3), OFF);
+            a.draught(130.0, 0.9, 0.20, (1.8, 0.3));
+            a.cased_round(1.00, 0.75);
             a.round(-17.8)
         }
         // the same with a load: one hears the links go over the wheel
@@ -73,6 +76,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(204.0, 0.8, 0.30, (17.0, 0.25), (17.0, 0.012));
             a.turns(1122.0, 0.3, 0.06, (17.0, 0.3), (17.0, 0.012));
             a.turns(51.0, 0.6, 0.18, OFF, OFF);
+            a.cased_round(0.80, 0.70);
             a.round(-17.5)
         }
         // a drum winds in a cable that is in tension: slowly, and one hears each strand lie down beside the last
@@ -82,6 +86,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             let mut a = a.folded(3.3);
             a.turns(70.0, 0.85, 0.30, (3.33, 0.3), (3.33, 0.012));
             a.turns(105.6, 0.6, 0.10, (3.33, 0.3), OFF);
+            a.cased_round(1.20, 0.70);
             a.round(-17.3)
         }
 
@@ -125,6 +130,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             for (f, w) in [(243.0, 0.30), (486.0, 0.16), (1701.0, 0.08)] { a.turns(f, 0.6, w, (26.7, 0.3), (26.7, 0.015)); }
             a.draught(5200.0, 0.6, 0.24, (4.4, 0.5));
             a.restless(19.0, 0.25);
+            a.cased_round(0.50, 0.50);
             a.round(-17.0)
         }
         // a stone, and whatever is held to it sings
@@ -136,6 +142,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(118.0, 0.8, 0.22, (11.0, 0.2), (11.0, 0.006));
             for _ in 0..70 { a.snap(v(0.0, 2.55), v(0.05, 0.35)); }
             a.restless(9.0, 0.30);
+            a.cased_round(0.70, 0.35);
             a.round(-15.0)
         }
         // lard in a pan, a hundred times a second
@@ -157,6 +164,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.draught(980.0, 0.45, 0.13, (0.7, 0.3));
             a.turns(70.0, 0.75, 0.28, (11.0, 0.2), (0.33, 0.010));
             a.turns(490.0, 0.35, 0.07, (11.0, 0.3), (0.33, 0.010));
+            a.cased_round(1.10, 0.60);
             a.round(-16.5)
         }
         // all of it is pushed as far as it goes, and it is still being pushed
@@ -179,6 +187,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(1523.0, 0.10, 0.08, (43.0, 0.35), (43.0, 0.012));
             a.turns(186.0, 0.65, 0.17, (21.0, 0.25), (21.0, 0.015));
             a.draught(5000.0, 0.4, 0.09, (43.0, 0.5));
+            a.cased_round(0.32, 0.55);
             a.round(-21.0)
         }
 
@@ -209,6 +218,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.blades(1.0 / BEAT, 0.45, 0.8);
             a.turns(34.0, 0.8, 0.30, (1.0 / BEAT, 0.3), OFF);
             for i in 0..4 { a.struck(BEAT * i as f32 + 0.2, 262.0, 0.5, CAST, 0.0016, 0.16); }
+            a.cased_round(1.70, 0.50);
             a.round(-18.5)
         }
         // two shafts with hooks on them, toward one another
@@ -221,6 +231,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(275.0, 0.7, 0.15, (3.03, 0.4), (3.03, 0.030));
             a.draught(180.0, 0.8, 0.40, (3.03, 0.3));
             a.restless(7.0, 0.25);
+            a.cased_round(1.30, 0.65);
             a.round(-13.0)
         }
         // the same two with nobody between them
@@ -232,6 +243,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(58.0, 0.9, 0.18, (3.03, 0.2), (3.03, 0.008));
             a.turns(275.0, 0.5, 0.08, (3.03, 0.4), (3.03, 0.008));
             a.draught(5200.0, 0.5, 0.035, (3.03, 0.6));
+            a.cased_round(1.30, 0.75);
             a.round(-18.3)
         }
         // it is not hungry; that is only how it stands there
@@ -278,6 +290,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             let mut a = a.folded(4.0);
             for (f, w) in [(100.0, 0.62), (101.5, 0.40), (200.0, 0.34), (300.0, 0.20), (400.0, 0.14), (700.0, 0.05)] { a.turns(f, 0.35, w, OFF, OFF); }
             a.turns(50.0, 0.0, 0.40, OFF, OFF);
+            a.cased_round(1.40, 0.40);
             a.round(-16.8)
         }
         // five blades, somewhere behind a grating, and all the air there is goes past them
@@ -289,6 +302,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.draught(5000.0, 0.6, 0.05, (2.4, 0.4));
             a.turns(49.0, 0.7, 0.16, (2.4, 0.3), OFF);
             for i in 0..7 { a.struck(3.0 * i as f32 / 7.0, 620.0, 0.5, TIN, 0.0004, 0.12); }
+            a.cased_round(1.60, 0.50);
             a.round(-19.8)
         }
         "pump" => {
@@ -298,6 +312,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(88.0, 0.8, 0.30, (22.0, 0.25), (1.4, 0.006));
             a.turns(616.0, 0.35, 0.09, (22.0, 0.3), (1.4, 0.006));
             a.draught(420.0, 0.6, 0.24, (22.0, 0.4));
+            a.cased_round(0.90, 0.70);
             a.round(-18.5)
         }
         // it breathes. It has not been let out since the house was built
@@ -308,8 +323,8 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             let mut a = a.folded(7.7);
             let mut b = t(7.7);
             b.draught(90.0, 1.0, 0.95, (0.39, 0.30));
-            b.draught(230.0, 0.9, 0.55, (0.52, 0.40));
-            b.draught(620.0, 0.8, 0.13, (0.39, 0.50));
+            b.draught(190.0, 0.9, 0.42, (0.52, 0.40));
+            b.draught(620.0, 0.8, 0.08, (0.39, 0.50));
             b.restless(11.0, 0.55);
             a.lay(&b, 0.0, 1.0);
             a.draught(5600.0, 0.8, 0.045, (0.39, 0.6));
@@ -332,14 +347,14 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             let mut a = r(4.4);
             let mut q = 0.0;
             while q < 4.35 { a.blob(q, v(0.06, 0.13), v(74.0, 135.0), v(140.0, 270.0), v(0.3, 0.9)); q += v(0.03, 0.09); }
-            for _ in 0..80 { a.tear(v(0.0, 4.35), v(2300.0, 5000.0), 1500.0, 0.8, 0.0003, v(0.002, 0.006), v(0.1, 0.6)); }
+            for _ in 0..170 { a.tear(v(0.0, 4.35), v(2300.0, 5000.0), 1800.0, 0.8, 0.0003, v(0.002, 0.006), v(0.2, 1.1)); }
             let mut a = a.folded(4.4);
             let mut b = t(4.4);
-            b.draught(330.0, 0.7, 0.72, (0.9, 0.2));
-            b.draught(85.0, 0.9, 0.62, (0.7, 0.2));
+            b.draught(390.0, 0.6, 0.80, (0.9, 0.2));
+            b.draught(85.0, 0.9, 0.40, (0.7, 0.2));
             b.restless(14.0, 0.35);
             a.lay(&b, 0.0, 1.0);
-            a.draught(6400.0, 0.7, 0.11, (1.3, 0.4));
+            a.draught(6400.0, 0.7, 0.22, (1.3, 0.4));
             a.round(-14.5)
         }
         // it stands, and it is not asleep
@@ -355,11 +370,11 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         // iron that has only been put by the fire to wait: it ticks
         "oven" => {
             let mut a = r(5.5);
-            for _ in 0..19 { a.struck(v(0.0, 5.4), v(1500.0, 2600.0), 0.05, STEEL, 0.00008, v(0.08, 0.4)); }
-            for _ in 0..4 { a.struck(v(0.0, 5.4), v(300.0, 420.0), 0.5, PLATE, 0.0004, 0.35); }
+            for _ in 0..26 { a.struck(v(0.0, 5.4), v(1400.0, 2700.0), 0.05, STEEL, 0.00008, v(0.2, 0.9)); }
+            for _ in 0..6 { let q = v(0.0, 5.0); a.struck(q, v(300.0, 420.0), 0.5, PLATE, 0.0004, 0.7); a.struck(q + 0.11, v(300.0, 420.0), 0.4, PLATE, 0.0004, 0.4); }
             let mut a = a.folded(5.5);
-            a.draught(120.0, 1.0, 0.60, (0.36, 0.3));
-            a.draught(300.0, 0.7, 0.13, (0.55, 0.3));
+            a.draught(150.0, 0.7, 0.20, (0.36, 0.3));
+            a.draught(5200.0, 0.6, 0.05, (0.55, 0.5));
             a.round(-20.0)
         }
         // a leak: high up, where one only notices it when it stops
@@ -408,6 +423,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(432.0, 0.45, 0.19, (23.0, 0.25), (23.0, 0.010));
             a.turns(144.0, 0.6, 0.12, (23.0, 0.2), OFF);
             a.draught(5000.0, 0.5, 0.13, (23.0, 0.4));
+            a.cased_round(0.60, 0.50);
             a.round(-20.5)
         }
         // two reels, never at the same speed: the one gets what the other loses
@@ -494,19 +510,19 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         // a ring as large as a room turns on dry rollers
         "ring" => { let mut a = r(4.4); for i in 0..8 { let q = 0.55 * i as f32; a.creak(q, &[(0.0, 16.0), (0.25, 38.0), (0.48, 14.0)], 372.0 * (1.0 + 0.04 * (i % 3) as f32), 0.9, CAST, 0.5, &[(0.0, 0.0), (0.25, 0.55), (0.5, 0.0)]); } let mut a = a.folded(4.4); a.draught(130.0, 0.9, 0.34, (1.8, 0.3)); a.turns(39.0, 0.7, 0.14, OFF, OFF); a.round(-18.5) }
         // worms, as thick as a leg, lift what is on them by a hair for each turn
-        "screws" => { let mut a = r(2.2); a.creak(0.0, &[(0.0, 19.0), (2.2, 19.0)], 226.0, 0.5, CAST, 0.05, &[(0.0, 0.6), (2.2, 0.6)]); let mut a = a.folded(2.2); a.turns(133.5, 0.8, 0.18, (19.0, 0.3), (0.9, 0.02)); a.turns(667.0, 0.2, 0.05, (19.0, 0.4), (0.9, 0.02)); a.draught(5200.0, 0.4, 0.04, (0.9, 0.5)); a.round(-20.0) }
+        "screws" => { let mut a = r(2.2); a.creak(0.0, &[(0.0, 19.0), (2.2, 19.0)], 226.0, 0.5, CAST, 0.05, &[(0.0, 0.6), (2.2, 0.6)]); let mut a = a.folded(2.2); a.turns(133.5, 0.8, 0.18, (19.0, 0.3), (0.9, 0.02)); a.turns(667.0, 0.2, 0.05, (19.0, 0.4), (0.9, 0.02)); a.draught(5200.0, 0.4, 0.04, (0.9, 0.5)); a.cased_round(1.00, 0.60); a.round(-20.0) }
 
         // ------------------------------------------------- what hangs, and those who hang there
         // forty of them, from hooks, and somebody has opened a door
         "frames" => {
             let mut a = r(8.8);
-            for (i, q) in [0.0, 1.3, 2.05, 3.4, 4.7, 5.35, 6.9, 7.8].into_iter().enumerate() { a.creak(q, &[(0.0, 7.0), (0.3, 19.0), (0.65, 6.0)], [352.0, 300.0, 415.0, 330.0][i % 4], 0.8, CAST, 0.4, &[(0.0, 0.0), (0.3, 0.45), (0.7, 0.0)]); }
-            for _ in 0..9 { a.struck(v(0.0, 8.7), v(900.0, 1700.0), 1.2, LINK, 0.0003, v(0.05, 0.22)); }
+            for (i, q) in [0.0, 1.3, 2.05, 3.4, 4.7, 5.35, 6.9, 7.8].into_iter().enumerate() { a.creak(q, &[(0.0, 7.0), (0.3, 19.0), (0.65, 6.0)], [505.0, 446.0, 586.0, 472.0][i % 4], 0.6, CAST, 0.4, &[(0.0, 0.0), (0.3, 0.45), (0.7, 0.0)]); }
+            for _ in 0..12 { a.struck(v(0.0, 8.7), v(1300.0, 2600.0), 1.2, LINK, 0.0002, v(0.10, 0.40)); }
             let mut a = a.folded(8.8);
             a.draught(110.0, 0.8, 0.09, (0.23, 0.4));
             a.round(-22.5)
         }
-        "chainsway" => { let mut a = r(6.6); for i in 0..3 { let q = 2.2 * i as f32; for j in 0..7 { a.struck(q + 0.11 * j as f32, 520.0 + 60.0 * (j % 3) as f32, 1.1, LINK, 0.0005, 0.30 + 0.10 * (3 - (j as i32 - 3).abs()) as f32); } a.creak(q + 0.95, &[(0.0, 6.0), (0.4, 14.0), (0.8, 5.0)], 205.0, 0.9, CAST, 0.4, &[(0.0, 0.0), (0.4, 0.5), (0.85, 0.0)]); } a.folded(6.6).round(-20.0) }
+        "chainsway" => { let mut a = r(6.6); for i in 0..3 { let q = 2.2 * i as f32; for j in 0..9 { a.struck(q + 0.10 * j as f32, 372.0 + 47.0 * (j % 3) as f32, 1.6, LINK, 0.0006, 0.40 + 0.14 * (4 - (j as i32 - 4).abs()) as f32); } a.creak(q + 0.95, &[(0.0, 6.0), (0.4, 14.0), (0.8, 5.0)], 205.0, 0.9, CAST, 0.4, &[(0.0, 0.0), (0.4, 0.5), (0.85, 0.0)]); } a.folded(6.6).round(-20.0) }
         // two bags in a frame, in and out, for somebody
         "lungs" => { let mut a = r(6.6); for i in 0..2 { let q = 3.3 * i as f32; a.air(q, &[(0.0, 260.0), (1.2, 520.0)], 0.5, &[(0.0, 0.0), (0.6, 0.45), (1.1, 0.3), (1.25, 0.0)]); a.struck(1.32 + q, 280.0, 1.2, WOOD, 0.0010, 0.45); a.air(q + 1.45, &[(0.0, 480.0), (1.6, 190.0)], 0.5, &[(0.0, 0.0), (0.2, 0.5), (0.9, 0.25), (1.7, 0.0)]); a.creak(q + 0.2, &[(0.0, 11.0), (0.8, 20.0)], 330.0, 1.1, WOOD, 0.5, &[(0.0, 0.0), (0.5, 0.16), (0.9, 0.0)]); a.air(q + 1.45, &[(0.0, 5200.0), (1.0, 4600.0)], 0.5, &[(0.0, 0.0), (0.2, 0.05), (1.1, 0.0)]); } a.folded(6.6).round(-20.8) }
         // the slats of it, three to the second, and something wet between them
@@ -588,6 +604,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(106.0, 0.8, 0.30, (4.5, 0.25), (4.5, 0.012));
             a.turns(318.0, 0.4, 0.08, (4.5, 0.3), (4.5, 0.012));
             a.draught(95.0, 0.9, 0.42, (1.8, 0.3));
+            a.cased_round(1.50, 0.75);
             a.round(-17.3)
         }
         // by hand, or by something that used to be one: tooth after tooth, and a rest after each fourth
@@ -605,6 +622,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(96.0, 0.6, 0.26, (2.5, 0.2), (2.5, 0.006));
             a.turns(192.7, 0.3, 0.12, (2.5, 0.2), OFF);
             a.draught(330.0, 0.6, 0.10, (2.5, 0.4));
+            a.cased_round(1.20, 0.70);
             a.round(-19.5)
         }
         // rollers with rubber on them, against one another, and something thin between
@@ -615,6 +633,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(123.0, 0.6, 0.20, (3.6, 0.3), (3.6, 0.010));
             a.draught(230.0, 0.8, 0.26, (3.6, 0.3));
             a.draught(5000.0, 0.7, 0.07, (3.6, 0.5));
+            a.cased_round(1.00, 0.60);
             a.round(-22.5)
         }
         // up and down between the shelves
@@ -625,6 +644,7 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
             a.turns(262.0, 0.35, 0.20, (6.8, 0.2), (0.45, 0.015));
             a.turns(131.0, 0.5, 0.14, (6.8, 0.2), (0.45, 0.015));
             a.draught(900.0, 0.4, 0.05, (0.9, 0.4));
+            a.cased_round(0.80, 0.60);
             a.round(-23.5)
         }
         // baskets on wires, going up into the light very fast; one hears the wires, not the baskets
@@ -665,6 +685,14 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         "wire" => { let mut a = t(4.0); for (k, w) in [(1.0, 0.34), (2.0, 0.24), (3.0, 0.20), (4.0, 0.10), (5.0, 0.08), (7.0, 0.04)] { a.turns(196.0 * k * (1.0 + 0.0008 * k * k), 0.15, w, (0.75, 0.25), (5.5, 0.004)); } a.draught(5200.0, 0.5, 0.045, (1.25, 0.5)); a.round(-23.5) }
         // round and round in something thick
         "stir" => { let mut a = r(3.3); for i in 0..3 { let q = BEAT * i as f32; a.blob(q, 0.20, 118.0, 176.0, 0.9); a.blob(q + 0.52, 0.16, 140.0, 104.0, 0.6); a.struck(q + 0.30, 405.0, 0.8, &[(1.0, 0.085, 1.0), (1.62, 0.05, 0.6), (2.57, 0.03, 0.4)], 0.0014, 0.35); } let mut a = a.folded(3.3); a.draught(260.0, 0.6, 0.10, (0.9, 0.6)); a.round(-25.0) }
+        // a cord over a wheel that somebody has oiled
+        "cord" => { let mut a = r(2.2); for i in 0..9 { a.struck(0.06 + 2.2 * i as f32 / 9.0, 560.0, 0.9, WOOD, 0.0008, if i == 0 { 0.6 } else { 0.25 }); } let mut a = a.folded(2.2); a.draught(1100.0, 0.5, 0.10, (4.1, 0.6)); a.draught(5200.0, 0.6, 0.05, (4.1, 0.6)); a.turns(133.0, 0.5, 0.05, (4.1, 0.5), OFF); a.round(-26.0) }
+        // somebody who has been switched off, and is not quite
+        "hums" => { let mut a = t(4.0); for (f, w) in [(222.0, 0.34), (223.2, 0.16), (444.0, 0.12), (666.0, 0.10), (1110.0, 0.03)] { a.turns(f, 0.35, w, (0.75, 0.15), (5.0, 0.002)); } a.round(-24.0) }
+        // up between the shelves, with one of them in its claw; one hears how far it is
+        "lift" => { let mut a = r(3.3); for i in 0..18 { a.struck(3.3 * i as f32 / 18.0, 880.0, 0.7, LINK, 0.0004, if i % 6 == 0 { 0.5 } else { 0.22 }); } let mut a = a.folded(3.3); a.turns(164.0, 0.7, 0.24, (5.45, 0.2), (5.45, 0.008)); a.turns(492.0, 0.2, 0.07, (5.45, 0.3), (5.45, 0.008)); a.draught(5000.0, 0.5, 0.04, (0.9, 0.5)); a.cased_round(0.7, 0.6); a.round(-21.0) }
+        // so many threads to a turn, and it takes all of them
+        "screw" => { let mut a = r(1.6); for i in 0..18 { a.struck(1.6 * i as f32 / 18.0, 1180.0 + 60.0 * (i % 3) as f32, 0.10, STEEL, 0.0002, 0.35); } let mut a = a.folded(1.6); a.turns(311.0, 0.6, 0.12, (11.25, 0.4), (11.25, 0.015)); a.draught(2300.0, 0.4, 0.07, (11.25, 0.6)); a.cased_round(0.5, 0.5); a.round(-22.5) }
         _ => return None,
     })
 }

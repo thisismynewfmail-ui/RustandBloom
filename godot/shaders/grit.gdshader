@@ -9,6 +9,7 @@ render_mode cull_back, ambient_light_disabled, specular_disabled;
 #include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 lit;
+varying flat vec3 at;
 varying flat vec4 own; // how strongly it shines, which, what, time left
 varying vec3 dye;
 varying vec3 world_n;
@@ -18,6 +19,8 @@ varying vec3 side;     // which face of it
 void vertex() {
 	int l = int(INSTANCE_CUSTOM.x + 0.5), w = int(INSTANCE_CUSTOM.w + 0.5);
 	lit = vec4(float(l >> 8 & 15), float(l >> 4 & 15), float(l & 15), float(l >> 12 & 15)) / 15.0;
+	at = MODEL_MATRIX[3].xyz;
+	lit.rgb = kindle(lit.rgb, at);
 	own = vec4(INSTANCE_CUSTOM.yz, float(w & 63), COLOR.a);
 	dye = COLOR.rgb;
 	spot = VERTEX;
@@ -51,7 +54,7 @@ void fragment() {
 		c = mix(c, vec3(1.0), 0.22 * step(0.5, side.y));
 	}
 	vec3 n = normalize(world_n);
-	vec3 amb = light_on(lit, n, 1.0);
+	vec3 amb = light_on(lit, n, 1.0) + fire_on(at, n);
 	float on = clamp(glow, 0.0, 1.0);
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;

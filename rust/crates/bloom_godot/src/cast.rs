@@ -394,9 +394,11 @@ impl Cast {
     pub fn doll_in_hand(&mut self, id: Id) -> Option<(&mut Gd<NpcRig>, &Puppet, u64)> {
         self.dolls.get_mut(&id).map(|d| (&mut d.rig, &d.now, d.key))
     }
-    /// From the end of their neck, or their soles, to the world: where somebody was last seen to be.
-    pub fn node(&self, id: Id) -> Option<Affine3A> {
-        self.dolls.get(&id).map(|d| d.node)
+    /// Where the end of the neck was last seen of somebody of whom there is only a head: from there to the world.
+    pub fn neck(&self, id: Id) -> Option<Affine3A> {
+        let d = self.dolls.get(&id)?;
+        let rig = d.rig.bind();
+        Some(laid::end_of(rig.anim.as_ref()?, &d.node))
     }
     /// What somebody has their eyes on.
     pub fn gaze(&self, id: Id) -> Option<Vec3> {
@@ -711,7 +713,7 @@ impl Cast {
             if let Some(p) = &perch {
                 (pos, yaw) = (p.pos, p.yaw);
             }
-            let hang = |rig: &NpcRig| lie.as_ref().and_then(|l| rig.anim.as_ref().map(|a| laid::node(a, l, yaw)));
+            let hang = |rig: &NpcRig| lie.as_ref().and_then(|l| rig.anim.as_ref().map(|a| if set.is_some() { laid::in_collar(a, l, yaw) } else { laid::node(a, l, yaw) }));
             let node = match (&perch, hang(&d.rig.bind())) {
                 // (whoever was born is looked for upright over their seat, as they always were, however it leans)
                 (Some(_), _) if !d.made() => Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), pos),
@@ -792,10 +794,10 @@ impl Cast {
             let cell = std::cell::RefCell::new(&mut r);
             let within = perch.as_ref().filter(|p| p.stance == Stance::Sit).map(|p| p.floor());
             let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
-            let make = p.make.map(|m| lie.as_ref().map_or(m, |l| laid::told(&m, l)));
+            let make = p.make.map(|m| if set.is_some() && m.only_head() { Make { held: true, turn: None, ..m } } else { lie.as_ref().map_or(m, |l| laid::told(&m, l)) });
             // (whoever lies askew, trunk and all, does not know that they do: `laid::askew`)
             let seen = set.and_then(|s| s.1.gaze);
-            let (gaze, wind) = if let Some(g) = seen { (g, self.wind) } else if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
+            let (gaze, wind) = if set.is_some() { laid::askew(&d.node, pos, yaw, seen.unwrap_or(p.gaze), self.wind) } else if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
             // whoever has somebody between their hands, or a body, holds it so that it does not fall; whatever else they are about
             let act = if carries && p.act == Act::None { Act::Behold } else { p.act };
             let mut rig = d.rig.bind_mut();

@@ -14,6 +14,9 @@
 
 use crate::cast::Cast;
 use crate::mill::{Floor, Kind};
+use crate::parts::Bit;
+use bloom_core::droid::{book, Class, Limb, Lump, Seat};
+use bloom_core::rng::{hash, Rng};
 use bloom_core::body::skeleton::B;
 use bloom_core::life::doing::{only_a_head, Doing, Seated};
 use bloom_core::life::person::{Id, PLAYER};
@@ -85,6 +88,11 @@ struct One {
     beat: u32,
     /// has it been looked into, who is in it?
     met: bool,
+    /// those who lie there with it and are nobody any more: what they are, which bone each lies on, and what one sees of them; and are they all there to be seen?
+    dealt: Vec<Lump>,
+    lies: Vec<(u16, Affine3A)>,
+    shells: Vec<Bit>,
+    real: bool,
 }
 
 #[derive(Default)]
@@ -145,6 +153,10 @@ impl Heads {
             if self.floor.put(key, Kind::of(o.make.id, &o.spec), o.at, parent, false) {
                 let Some(rig) = self.floor.rig(key) else { continue };
                 o.necks = (0..6).map_while(|i| rig.sockets.iter().find(|s| s.name == format!("neck.{i}")).map(|s| (s.bone, Affine3A::from_translation(s.at)))).collect();
+                if o.kind == p::HEAD_HEAP {
+                    o.lies = (0..9).map_while(|i| rig.sockets.iter().find(|s| s.name == format!("shell.{i}")).map(|s| (s.bone, Affine3A::from_translation(s.at)))).collect();
+                    o.dealt = nobody(o.prop, o.lies.len());
+                }
                 o.rig = Some(rig);
                 self.floor.light(key, &mut |q| round_it(&mut r, q));
             }
@@ -163,7 +175,7 @@ impl Heads {
         // ---- who is where, and what is being done
         for o in self.all.values_mut() {
             o.takes_in(dt, &self.seated, &self.doing, cast);
-            o.state = self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0));
+            o.state = if o.dealt.is_empty() { self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0)) } else { o.real as u8 as f32 };
         }
         self.keep_the_clocks(dt, cam, facing, you, cast);
         self.hums.clear();
@@ -186,6 +198,7 @@ impl Heads {
             if let Some(n) = self.floor.node(MINE | o.prop as u64) {
                 n.set_layer_mask(if sits { 1 | 8 } else { 1 });
             }
+            if !o.dealt.is_empty() { o.lays_them_out(dist, parent, store) }
         }
         self.floor.flush();
         if self.heard.len() > 64 {
@@ -232,7 +245,7 @@ impl Heads {
         let spec = berths::spec_of(q);
         self.all.insert(q.id, One {
             prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
-            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false,
+            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false, dealt: vec![], lies: vec![], shells: vec![], real: false,
         });
     }
 
@@ -272,7 +285,7 @@ impl One {
         self.heads = now;
         if !std::mem::replace(&mut self.met, true) && now.iter().all(|h| h.is_none()) {
             // (it has been empty for as long as anybody remembers, and does not start looking for whoever was in it because somebody comes round the corner)
-            self.clocks.empty = 99.0;
+            self.clocks.empty = 99_999.0;
         }
         let word = doing.iter().find(|d| d.prop == self.prop);
         self.since += dt;
@@ -290,7 +303,7 @@ impl One {
                 let Some(rig) = &self.rig else { return };
                 let Some(score) = d.score(self.make, rig) else { return };
                 self.turns_to_something_else();
-                self.came = (d.what == "in").then(|| cast.node(d.head).map(|n| (d.head, n, 0.0))).flatten();
+                self.came = (d.what == "in").then(|| cast.neck(d.head).map(|n| (d.head, n, 0.0))).flatten();
                 self.running = Some(Running { doing: *d, score, t: d.t, heard: if d.t < 0.3 { -1.0 } else { d.t } });
             }
             (None, Some(r)) if r.t >= r.score.long || r.t > 0.3 => {
@@ -399,6 +412,40 @@ impl One {
             r.heard = r.t.max(r.heard);
         }
         self.bones = f.bones;
+    }
+}
+
+/// Heads that lie on a heap with nobody in them, out of the number that the heap goes by: whoever they were, whatever became of them.
+fn nobody(prop: u32, n: usize) -> Vec<Lump> {
+    let mut r = Rng::new(hash(prop as u64, &[0x4EAD]));
+    (0..n).map(|_| {
+        let c = Class::ALL[r.weighted(&[0.34, 0.24, 0.20, 0.14, 0.08])];
+        let mut l = Limb { grade: r.below(3) as u8, wear: r.below(90) as u8, holes: r.below(4) as u8, ..Limb::new(c, r.below(book::models(c).len().max(1)) as u8, Seat::Head, r.next_u64() as u32) };
+        for s in &mut l.soil { *s = r.range(20.0, 190.0) as u8 }
+        Lump::from(l)
+    }).collect()
+}
+impl One {
+    /// They lie where the machine has them, and shift when it does. Until all of them have been made there are the castings that it has there itself.
+    fn lays_them_out(&mut self, dist: f32, parent: &mut Gd<Node3D>, store: &Store) {
+        if dist > 26.0 || self.dealt.iter().filter(|l| crate::parts::look(l).is_none()).count() > 0 {
+            self.shells.clear();
+            self.real = false;
+            return;
+        }
+        self.shells.resize_with(self.dealt.len(), Bit::default);
+        let c = (self.pos + Vec3::Y * 0.7).floor().as_ivec3();
+        let l = store.light(c.x, c.y, c.z);
+        let level = |s: u32| (l >> s & 15) as f32 / 15.0;
+        let light = Vector4::new(level(8), level(4), level(0), level(12));
+        let mut all = true;
+        for ((bit, what), (b, at)) in self.shells.iter_mut().zip(&self.dealt).zip(&self.lies) {
+            let at = self.at * self.bones[*b as usize] * *at;
+            // (the middle of it is where its own nought is, and it lies by the end of its neck)
+            all &= bit.show(parent, Some(what), &|lo, _| at * Affine3A::from_translation(Vec3::Y * -lo.y), Vector2::new(1.0, 0.0), 1);
+            bit.cell(light);
+        }
+        self.real = all;
     }
 }
 

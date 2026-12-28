@@ -442,9 +442,11 @@ impl Stage {
                 }
             }
             // (whoever is moved about in it by more than a hand's breadth sees from there, and is to be found there)
-            if let Some((k, s)) = u.known.as_ref().filter(|_| u.doing.what != "out" && u.doing.what != "in" && (Vec3::from(u.room.translation) - self.you.pos).length() < 45.0) {
+            // (ten times a second is enough for that)
+            if let Some((k, s)) = u.known.as_ref().filter(|_| u.doing.what != "out" && u.doing.what != "in" && (t * 10.0) as i32 != (was * 10.0) as i32 && (Vec3::from(u.room.translation) - self.you.pos).length() < 45.0) {
+                let all = sit_so(k, s, t);
                 for (i, id) in self.soc.whoever_is_in(u.doing.prop) {
-                    let Some(at) = sits_so(k, s, i, t) else { continue };
+                    let Some(at) = all.get(i as usize).copied() else { continue };
                     let rest = berths::seat_at(u.doing.kind, i);
                     let far = (at.translation - rest.translation).length();
                     if far > 0.10 || u.moved.contains(&id) {
@@ -1382,23 +1384,26 @@ pub fn limb(kind: u16) -> &'static str {
     }
 }
 
-/// Where the end of the neck of whoever is in that place is just then, in the room the thing stands in, if it is about something that moves them.
-fn sits_so(k: &Known, s: &Score, place: u8, t: f32) -> Option<Affine3A> {
+/// Where the ends of all the necks are just then, place by place, in the room the thing stands in: as they are where it is drawn.
+fn sit_so(k: &Known, s: &Score, t: f32) -> Vec<Affine3A> {
+    let Some(kind) = berths::kind_of(k.make.id) else { return vec![] };
+    let n = berths::sockets(kind).min(6);
+    let mut now = Now { clock: t, run: t, rate: 1.0, t: Some(t), awake: 1.0, ..Default::default() };
+    for m in &mut now.heads[..n] { *m = Mind { there: true, on: true, size: berths::HEAD, ..Default::default() } }
     let mut q = k.rig.still();
     (q.now, q.rate) = (t, 1.0);
-    (k.make.habit)(&k.rig, &k.spec, &mut q, &Now { clock: t, run: t, rate: 1.0, t: Some(t), awake: 1.0, ..Default::default() });
+    (k.make.habit)(&k.rig, &k.spec, &mut q, &now);
     s.pose(&mut q, t);
-    // (it is told of a head at every place, and of somebody who stands before it, as it is told by whoever draws it. Whose they are makes no difference to where they are)
-    let n = k.rig.sockets.iter().filter(|x| x.name.starts_with("neck.")).count() as u8;
-    let kind = berths::kind_of(k.make.id)?;
-    let mut who: Vec<Body> = (0..n).map(|i| only_a_head(&berths::seat_at(kind, i), berths::HEAD)).collect();
+    // (it is told of a head at every place, and of somebody who stands before it. Whose they are makes no difference to where they are)
+    let mut who: Vec<Body> = (0..n as u8).map(|i| only_a_head(&berths::seat_at(kind, i), berths::HEAD)).collect();
     who.push(Body::default().moved(Affine3A::from_rotation_translation(Quat::from_rotation_y(std::f32::consts::PI), Vec3::new(0.0, 0.0, -1.1))));
     let f = k.rig.solve(&q, &who);
-    if let Some(h) = s.held(&k.rig, &q, &f, &who, t).get(place as usize).filter(|h| h.neck) {
-        return Some(h.seat);
-    }
-    let so = k.rig.sockets.iter().find(|x| x.name.strip_prefix("neck.").is_some_and(|i| i.parse() == Ok(place)))?;
-    Some(f.bones[so.bone as usize] * Affine3A::from_translation(so.at))
+    let held = s.held(&k.rig, &q, &f, &who, t);
+    (0..n).map(|i| {
+        if let Some(h) = held.get(i).filter(|h| h.neck) { return h.seat }
+        let so = k.rig.sockets.iter().find(|x| x.name.strip_prefix("neck.").is_some_and(|p| p.parse() == Ok(i)));
+        so.map_or(berths::seat_at(kind, i as u8), |so| f.bones[so.bone as usize] * Affine3A::from_translation(so.at))
+    }).collect()
 }
 
 /// Somebody of whom there is only a head, as one of these is told of them: where the end of the neck is, the middle of the head, and the skin between the eyes.

@@ -587,6 +587,8 @@ pub(crate) fn boxed(p: impl IntoIterator<Item = Vec3>) -> (Vec3, Vec3) {
 impl Cut<'_> {
     /// Do something to the painting of some faces.
     pub fn draw(self, on: F, mut f: impl FnMut(&mut Tile, &mut Dice)) -> Self {
+        // (nothing is painted on what is only bones)
+        if self.b.dry { return self; }
         for (k, t) in &self.of {
             if on.takes(*k) {
                 f(&mut self.b.tiles[*t as usize], &mut self.b.paint);

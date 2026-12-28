@@ -2,6 +2,7 @@
 // that, what light there is every two metres round the machine.
 #include "res://shaders/light.gdshaderinc"
 #include "res://shaders/lid.gdshaderinc"
+#include "res://shaders/mill_melt.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable; // alpha: 255 matter, 254..128 shines, 0 a hole
 uniform sampler2D poses : filter_nearest, repeat_disable;
@@ -55,22 +56,38 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec4 cell = cell_at(at + 1, VERTEX + NORMAL * 0.15);
-	shade = light_on(cell, wnrm, 1.0);
+	shade = light_on(vec4(kindle(cell.rgb, wpos), cell.a), wnrm, 1.0) + fire_on(wpos, wnrm);
 	sunny = under_clouds(wpos) * beyond(cell.a, distance(wpos, CAMERA_POSITION_WORLD));
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// with the roofs off a part goes as a whole
 	if (cut_off((MODEL_MATRIX * vec4(x.w, y.w, z.w, 1.0)).xyz, true)) POSITION = vec4(2.0, 2.0, 2.0, 1.0);
 }
 
-void paint(vec2 uv, float mark, vec3 rgb, out vec3 body, out vec3 shine) {
+// The middle of the square of paint one looks at, in the world: so that a glint is made of whole squares, like the paint it lies on.
+vec3 whole_square(vec2 uv) {
+	vec2 q = uv * vec2(textureSize(atlas, 0)), d = floor(q) + 0.5 - q;
+	vec2 ux = dFdx(q), uy = dFdy(q);
+	float det = ux.x * uy.y - ux.y * uy.x;
+	if (abs(det) < 1e-7) return wpos;
+	vec2 s = vec2(d.x * uy.y - d.y * uy.x, d.y * ux.x - d.x * ux.y) / det;
+	return dot(s, s) > 400.0 ? wpos : wpos + dFdx(wpos) * s.x + dFdy(wpos) * s.y;
+}
+
+void paint(vec2 uv, float mark, vec3 rgb, vec3 n, vec3 eye, out vec3 body, out vec3 shine) {
 	float on = clamp((0.99608 - mark) / 0.49412, 0.0, 1.0);
+	shine = hot(own.x) * (0.55 + 0.45 * rgb);
 	if (creeps > 0.5) {
-		// metal that has not set: it creeps, and breathes
-		vec2 t = uv * vec2(textureSize(atlas, 0));
-		vec2 q = t + floor(vec2(soft_noise(floor(t * 0.25) * 0.4 + TIME * 0.05), soft_noise(floor(t * 0.25) * 0.4 + 9.0 - TIME * 0.04)) * 14.0) - 7.0;
-		rgb *= 0.72 + 0.5 * soft_noise(floor(q * 0.25) * 0.5 + TIME * 0.35);
+		// metal that has not set. (Its lamps say how hot it is: with the fire out a skin grows over it)
+		body = vec3(0.0);
+		shine = molten(uv * vec2(textureSize(atlas, 0)), clamp(0.25 + 0.45 * own.y + 0.4 * own.x, 0.0, 1.0), works_clock);
+		return;
 	}
 	body = rgb * (1.0 - 0.5 * own.z);
-	shine = body * on * (0.3 + 2.2 * own.y) + hot(own.x) * (0.55 + 0.45 * rgb);
+	shine += body * on * (0.3 + 2.2 * own.y);
 	body *= 1.0 - on;
+	// what is polished, or wet, has the fire in it
+	if (own.w > 0.3 && finery > 0.5) {
+		vec3 at = whole_square(uv);
+		shine += glint(at, n, normalize(at - eye), own.w, hash12(floor(uv * vec2(textureSize(atlas, 0))))) * (0.06 + 0.5 * rgb) * (1.0 - on);
+	}
 }

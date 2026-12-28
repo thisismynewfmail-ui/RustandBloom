@@ -7,7 +7,7 @@ void fragment() {
 	float mark = textureLod(atlas, UV, 0.0).a;
 	if (mark < 0.25) discard;
 	vec3 body, shine;
-	paint(UV, mark, textureLod(atlas, UV, 0.0).rgb, body, shine);
+	paint(UV, mark, textureLod(atlas, UV, 0.0).rgb, FRONT_FACING ? wnrm : -wnrm, CAMERA_POSITION_WORLD, body, shine);
 	ALBEDO = body;
 	ROUGHNESS = 1.0;
 	EMISSION = body * shade + shine;

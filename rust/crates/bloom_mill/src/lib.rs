@@ -31,5 +31,6 @@ pub mod shapes;
 pub mod squash;
 pub mod station;
 pub mod stuff;
+pub mod toy;
 pub mod track;
 pub mod works;

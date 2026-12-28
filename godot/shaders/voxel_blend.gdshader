@@ -131,7 +131,7 @@ void fragment() {
 		// panes answer the sky a little differently from one to the next
 		float pane = 0.75 + 0.5 * hash12(floor(wpos.xz * 1.0 - n.xz * 0.5) + floor(wpos.y));
 		ALBEDO = c;
-		EMISSION = c * (lit + shine * 2.0) + sky * (0.05 + 0.50 * f) * pane;
+		EMISSION = c * (lit + fires(n) + shine * 2.0) + sky * (0.05 + 0.50 * f) * pane;
 		ALPHA = clamp(t.a + (0.06 + f * 0.40) * dot(sky, vec3(0.4)), 0.0, 1.0);
 		ROUGHNESS = 0.12;
 	}

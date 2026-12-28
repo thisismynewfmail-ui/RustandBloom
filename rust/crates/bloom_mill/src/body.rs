@@ -115,6 +115,8 @@ pub struct Held {
     pub fist: [Option<f32>; 2],
     /// parts in which nothing hears them any more (`Part::bit`): those hang, whatever the rest of them does
     pub numb: u8,
+    /// how high the floor is that they have under their feet, if there is one: a foot that is pinned close to it stands on it, flat; any other hangs
+    pub floor: Option<f32>,
 }
 
 /// A feeling that is put on a face from outside.

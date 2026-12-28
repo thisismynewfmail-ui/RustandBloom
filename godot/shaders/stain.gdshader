@@ -10,9 +10,11 @@ instance uniform vec4 cell_light = vec4(0.0, 0.0, 0.0, 1.0);
 #include "res://shaders/light.gdshaderinc"
 
 varying vec3 wn;
+varying vec3 at;
 
 void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
@@ -35,7 +37,7 @@ void fragment() {
 	// rain takes it away
 	float left = 1.0 - smoothstep(300.0, 420.0, age * (1.0 + 6.0 * weather.w * step(0.95, cell_light.a)));
 	ALBEDO = c;
-	EMISSION = c * light_on(cell_light, wn, 1.0) + vec3(0.05, 0.05, 0.06) * shine * cell_light.a * sky_ambient;
+	EMISSION = c * light_by(cell_light, wn, vec3(0.0), at) + vec3(0.05, 0.05, 0.06) * shine * cell_light.a * sky_ambient;
 	ALPHA = 0.94 * left;
 }
 

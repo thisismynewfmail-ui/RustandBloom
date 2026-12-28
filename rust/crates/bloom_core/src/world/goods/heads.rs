@@ -234,41 +234,35 @@ pub fn door_niche(m: &mut M, s: &Look, _: f32) {
     both(m, &[[0.280, 0.012, -0.190], [0.325, 0.16, -0.050], [0.330, 0.42, -0.020], [0.275, 0.65, -0.020], [0.135, 0.775, -0.030], [0.0, 0.812, -0.040]], 0.036, w.iron);
 }
 
-/// A pulpit in oxblood with a table of brass, and the rib of bone that goes over it. What turns behind her head like the glory behind a saint is not here.
+/// A pulpit the colour of old blood with a table of brass, and the bone that goes up behind it and bends over. The hands that hold it, and what turns behind her head like the glory
+/// behind a saint, are not here.
 pub fn fortune_box(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
     let red: Of = ("red_lacquer", if s.culture == 3 { hx(0x5A3A48) } else { hx(0x9A5A50) });
-    stand(m, [0.0, 0.0, 0.02], [0.80, 0.06, 0.68], w.iron);
-    stand(m, [0.0, 0.06, 0.02], [0.58, 0.40, 0.48], red);
-    stand(m, [0.0, 0.46, 0.02], [0.64, 0.41, 0.54], red);
-    stand(m, [0.0, 0.868, 0.0], [0.81, 0.034, 0.71], w.trim);
-    both(m, &[[0.38, 0.88, -0.26], [0.41, 1.40, -0.24], [0.34, 1.86, -0.18], [0.0, 2.08, -0.10]], 0.026, w.trim);
-    along(m, &[[0.0, 0.88, 0.33], [0.0, 1.35, 0.355], [0.0, 1.95, 0.30], [0.0, 2.09, 0.05], [0.0, 2.08, -0.10]], 0.042, w.bone);
+    stand(m, [0.0, 0.0, 0.02], [0.75, 0.055, 0.63], w.iron);
+    stand(m, [0.0, 0.05, 0.02], [0.350, 0.25, 0.290], red);
+    stand(m, [0.0, 0.30, 0.02], [0.335, 0.46, 0.278], red);
+    stand(m, [0.0, 0.76, 0.02], [0.405, 0.10, 0.338], red);
+    stand(m, [0.0, 0.848, -0.004], [0.62, 0.032, 0.74], w.trim);
+    stand(m, [0.0, 0.848, 0.018], [0.83, 0.032, 0.50], w.trim);
+    along(m, &[[0.0, 0.80, 0.340], [0.0, 1.06, 0.362], [0.0, 1.30, 0.366], [0.0, 1.62, 0.366], [0.0, 1.80, 0.350], [0.0, 1.98, 0.240], [0.0, 2.075, 0.050], [0.0, 2.060, -0.085]], 0.034, w.bone);
 }
 
-/// Nobody meant this for a machine. An iron ring on four bent legs, put up over the heap by somebody who could not listen to it, or who sold the current;
-/// and under it what is left of a great many people who are not there any more. Those who are, and all that has hold of them, are not here.
-pub fn head_heap(m: &mut M, s: &Look, f: f32) {
+/// Nobody meant this for a machine. A mound of rust with what is left of a great many people in it who are not there any more, and four legs with their knees out, put up over it by
+/// somebody who could not listen to it, or who sold the current. Those who are still somebody, those who are not, and all that has hold of them, are not here.
+pub fn head_heap(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    limbs::bed(m, s, 30.0, 26.0, 13.0, 660);
-    let n = if f < 0.5 { 11 } else { 15 };
-    for i in 0..n {
-        let h = |n: i64| s.h(700 + i * 9 + n);
-        // castings, rusted through, with nothing in them and nothing on them that anybody would call a face
-        let r = 0.20 + 0.56 * ((i * 7 % 15) as f32 / 15.0);
-        let a = i as f32 * 2.4;
-        let c = Vec3::new(r * a.cos() * 1.05, 0.15 + 0.26 * (1.0 - r / 0.82) + 0.05 * h(0), r * a.sin() * 0.85);
-        if HEAP.iter().any(|q| { let b = limbs::Bit::at(q.at, q.turn).p([0.0, 6.0, 0.0]); (c * K - Vec3::from(b)).length() < 9.5 }) { continue }
-        let e = [i as f32 * 47.0, i as f32 * 83.0, i as f32 * 29.0];
-        let of: Of = if i % 3 == 0 { ("rust_plate", W) } else { ("steel_dark", hx(0xB0A496)) };
-        m.r(c.x * K, c.y * K, c.z * K, 8.6 + 1.6 * h(1), 9.0 + 1.6 * h(2), 8.8, e, of.0, of.1);
+    let rust: Of = ("rust_heavy", hx(0xB0A090));
+    round(m, [0.02, 0.0, -0.06], 0.70, 0.036, rust);
+    round(m, [0.02, 0.0, -0.06], 0.47, 0.096, rust);
+    round(m, [0.02, 0.0, -0.06], 0.24, 0.150, rust);
+    // those that have lain at the bottom of it for longest
+    for (at, e) in [([-0.520f32, -0.030f32, -0.560f32], [38.0f32, 30.0, 20.0]), ([0.830, -0.060, -0.320], [70.0, -40.0, 10.0]), ([0.760, -0.050, 0.420], [30.0, -120.0, 34.0]), ([-0.560, -0.040, 0.420], [-20.0, 118.0, -30.0]), ([0.060, -0.020, 0.080], [16.0, 14.0, 70.0]), ([0.080, 0.020, 0.760], [44.0, 184.0, 8.0])] {
+        let c = limbs::Bit::at(at.map(|v| v * K), e).p([0.0, 6.0, 0.0]);
+        m.r(c[0], c[1].max(3.6), c[2], 4.4, 4.4, 4.4, e, w.case.0, w.case.1);
     }
-    m.ring(4, 1.0, |m, x, z, a| {
-        // (they stand between the corners, or the ring would be in front of whoever lies there)
-        let (sn, c) = (a + 45.0).to_radians().sin_cos();
-        let _ = (x, z);
-        let at = |r: f32, y: f32| [sn * r * 1.10, y, c * r];
-        along(m, &[at(0.80, 0.0), at(0.74, 0.44), at(0.42, 0.80), at(0.10, 0.86)], 0.042, w.iron);
-    });
-    round(m, [0.0, 0.83, 0.0], 0.13, 0.07, w.iron);
+    for (x, z, bent) in [(0.84f32, -0.66f32, 1.0f32), (-0.86, -0.60, 0.86), (0.80, 0.68, 1.0), (-0.80, 0.70, 1.0)] {
+        let hub = 0.230;
+        along(m, &[[x + 0.060 * x.signum(), 0.010, z + 0.060 * z.signum()], [x, 0.050, z], [x * 1.02, 0.30, z], [x * 0.98 * bent, 0.78, z * 0.80], [x * 0.86 * bent, 0.888, hub + (z - hub) * 0.68]], 0.030, w.iron);
+    }
 }

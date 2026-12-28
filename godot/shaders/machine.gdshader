@@ -11,11 +11,13 @@ instance uniform float life = 1.0;   // eyes and lamps go out with it
 instance uniform float beat = 0.0;
 
 varying vec3 world_n;
+varying vec3 wpos;
 varying float cloud;
 
 void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	cloud = under_clouds((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz) * beyond(cell_light.a, distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cloud = under_clouds(wpos) * beyond(cell_light.a, distance(wpos, CAMERA_POSITION_WORLD));
 }
 
 void fragment() {
@@ -31,7 +33,7 @@ void fragment() {
 	SPECULAR = 0.6 * metal;
 	vec3 r = reflect(-normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), n);
 	vec3 up = mix(sky_horizon, sky_zenith, smoothstep(0.0, 0.65, r.y)) * smoothstep(-0.15, 0.10, r.y) * cell_light.a * cell_light.a;
-	EMISSION = c * light_round(cell_light, n, lamp_from.xyz) + c * up * metal * 0.35;
+	EMISSION = c * light_by(cell_light, n, lamp_from.xyz, wpos) + c * up * metal * 0.35;
 	if (hot) EMISSION = c * (0.10 + life * (2.3 + 1.2 * beat));
 }
 

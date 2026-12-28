@@ -364,7 +364,7 @@ impl Bit {
             conv::lit(n, l);
         }
     }
-    fn cell(&mut self, v: Vector4) {
+    pub fn cell(&mut self, v: Vector4) {
         if let Some(n) = &mut self.node {
             n.set_instance_shader_parameter("cell_light", &v.to_variant());
             // (is the sun on it? Under a roof nothing of its own shadow is let off)

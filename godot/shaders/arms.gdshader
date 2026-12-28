@@ -80,7 +80,7 @@ void fragment() {
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	EMISSION = c * light_round(cell_light, n, lamp_from.xyz) * (1.0 - fres) * (1.0 - on) + around * fres;
+	EMISSION = c * light_by(cell_light, n, lamp_from.xyz, wpos) * (1.0 - fres) * (1.0 - on) + around * fres;
 	EMISSION += paint * on * (0.34 + pulse.x * (0.9 + 0.8 * beat));
 	EMISSION += vec3(1.0, 0.24, 0.05) * pow(pulse.y * far_out, 2.0) * polish * 2.0;
 }

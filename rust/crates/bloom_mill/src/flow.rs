@@ -227,6 +227,11 @@ pub struct Run {
     /// the ways on which it has bespoken places, once for each
     #[serde(default)]
     pub owes: Vec<Tr>,
+    /// which places of the station were taken when it began, a bit each, and which one is meant: as its score was told
+    #[serde(default)]
+    pub many: u32,
+    #[serde(default)]
+    pub place: u16,
     pub t: Ms,
     pub long: Ms,
     /// when its deeds are due, and how many of them have been done
@@ -456,7 +461,7 @@ impl<C> Flow<C> {
         }
         for t in &owes { self.lanes[*t as usize].owed += 1; }
         let p = &mut self.posts[s as usize];
-        p.run = Some(Run { toks, things, owes, t: 0, long, due, done: 0, jam, over: false });
+        p.run = Some(Run { toks, things, owes, many: 0, place: 0, t: 0, long, due, done: 0, jam, over: false });
         p.told = false;
     }
     /// Something new has come into being in a station: off somebody, or out of a mould.

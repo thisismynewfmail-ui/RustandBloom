@@ -53,6 +53,21 @@ pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
     Affine3A::from_rotation_translation(q, lie.transform_point3(mid / 32.0) - q * Vec3::new(0.0, -low, mid.z) / 32.0)
 }
 
+/// The same for a head that something has hold of by the neck, and moves about: it goes as its neck goes, however that is turned, and what it does on it by itself it does there. (The
+/// animator is told that it is held, and not that it lies askew.) Somebody with a trunk under them lies as they do anywhere.
+pub fn in_collar(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
+    if a.has_trunk() {
+        return node(a, lie, yaw);
+    }
+    let end = a.frames.0[B::Head.i()].transform_point3(-a.rest.at(B::Head)) / 32.0;
+    let q = turn_of(lie);
+    Affine3A::from_rotation_translation(q, Vec3::from(lie.translation) - q * end)
+}
+/// And where the end of the neck of such a head is that is drawn there.
+pub fn end_of(a: &Animator, node: &Affine3A) -> Affine3A {
+    *node * Affine3A::from_translation(a.frames.0[B::Head.i()].transform_point3(-a.rest.at(B::Head)) / 32.0)
+}
+
 /// What the animator has to be told of a body that lies like that: how the head by itself is turned. A head on a trunk is
 /// turned with the trunk (`node`), and the animator need not know.
 pub fn told(m: &Make, lie: &Affine3A) -> Make {
@@ -105,6 +120,34 @@ mod tests {
     fn drawn(a: &Animator, node: &Affine3A) -> Affine3A {
         let end = if a.has_trunk() { neck(&a.shape) } else { Vec3::ZERO };
         *node * metres(a.frames.0[B::Head.i()] * Affine3A::from_translation(end - a.rest.at(B::Head)))
+    }
+
+    /// Something has it by the neck, and tips it forward, or lifts its chin: the end of its neck is where that has it, to the hair, whatever it is doing on it meanwhile; and it is
+    /// known afterwards where that was.
+    #[test]
+    fn a_collar_has_it_by_the_neck() {
+        let mut n = 0;
+        for (what, mut a, m) in sorts() {
+            if !m.only_head() {
+                continue;
+            }
+            for deg in [0.0f32, 12.0, -25.0, 40.0] {
+                let lie = Affine3A::from_rotation_translation(Quat::from_euler(glam::EulerRot::YXZ, 0.7, deg.to_radians(), 0.1), Vec3::new(12.0, 65.3, -7.0));
+                let m = Make { held: true, turn: None, ..m };
+                let mut d = drive(&FLAT, &m, Stance::Stand);
+                (d.pos, d.yaw) = (Vec3::new(12.0, 65.0, -7.0), 0.7);
+                d.gaze = Some(d.pos + Vec3::new(1.5, 0.6, -3.0));
+                for _ in 0..40 {
+                    a.update(0.05, &d);
+                }
+                let node = in_collar(&a, &lie, 0.7);
+                let end = end_of(&a, &node);
+                assert!((Vec3::from(end.translation) - Vec3::from(lie.translation)).length() < 1e-3, "{what}: {} and not {}", end.translation, lie.translation);
+                assert!((turn_of(&node) * Vec3::Y).dot(turn_of(&lie) * Vec3::Y) > 0.9999);
+                n += 1;
+            }
+        }
+        assert!(n >= 8, "{n}");
     }
 
     /// However it lies, that is how it is drawn: to the finger's breadth, whichever way it is said to face, whatever head it is.

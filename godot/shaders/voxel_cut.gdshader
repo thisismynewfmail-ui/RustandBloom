@@ -39,7 +39,7 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
-	EMISSION = c * (lit + shine * 2.0);
+	EMISSION = c * (lit + fires(n) + shine * 2.0);
 }
 
 void light() {

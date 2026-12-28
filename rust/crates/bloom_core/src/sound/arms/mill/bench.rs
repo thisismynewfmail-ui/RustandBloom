@@ -33,6 +33,9 @@ pub const WOOD: Modes = &[(1.0, 0.026, 1.0), (2.57, 0.012, 0.45), (4.64, 0.007, 
 /// What the house itself has to say to anything loud: the frame, the stairs, the shaft.
 const BONES: [(f32, f32, f32); 8] = [(94.4, 0.17, 1.0), (133.5, 0.15, 0.9), (178.2, 0.13, 0.75), (252.0, 0.11, 0.6), (331.0, 0.09, 0.45), (446.0, 0.07, 0.32), (586.0, 0.05, 0.22), (793.0, 0.035, 0.14)];
 
+/// What a motor of iron sits in, an arm's length wide: nobody ever hears the motor, one hears this.
+const CASE: [(f32, f32, f32); 6] = [(118.0, 0.014, 0.8), (207.0, 0.011, 1.0), (346.0, 0.009, 0.95), (588.0, 0.007, 0.75), (1010.0, 0.005, 0.5), (1760.0, 0.0032, 0.28)];
+
 /// A walk along a [`Line`].
 struct Walk<'a>(Line<'a>, usize);
 impl Walk<'_> {
@@ -418,6 +421,20 @@ impl Tape {
             // (as much of it as goes on for long enough to set it going: not every tick)
             self.through(0.0, &x, f, 1.0, &[(1.0, fall, w)], wet * 2.4 / (fall * RATE));
         }
+    }
+    /// It sits in a case of cast iron, `big` arm's lengths wide; and so much of what one hears is the case.
+    pub fn cased(&mut self, big: f32, wet: f32) {
+        let x = self.s.clone();
+        self.s.iter_mut().for_each(|v| *v *= 1.0 - wet * 0.75);
+        for (f, fall, w) in CASE {
+            self.through(0.0, &x, f / big, 1.0, &[(1.0, fall, w)], wet * 2.6 / (fall * RATE));
+        }
+    }
+    /// The same for what goes round.
+    pub fn cased_round(&mut self, big: f32, wet: f32) {
+        let dry = self.s.clone();
+        self.round_through(&CASE.map(|c| (c.0 / big, c.1, c.2)), wet * 1.3);
+        self.s.iter_mut().zip(&dry).for_each(|(v, d)| *v += d * (1.0 - wet * 0.75));
     }
     /// What goes over the end of a tape that is to go round comes in again at its beginning.
     pub fn folded(mut self, secs: f32) -> Tape {

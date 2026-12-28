@@ -5,7 +5,7 @@ render_mode cull_back, ambient_light_disabled, specular_disabled;
 
 void fragment() {
 	vec3 body, shine;
-	paint(UV, textureLod(atlas, UV, 0.0).a, texture(atlas, UV).rgb, body, shine);
+	paint(UV, textureLod(atlas, UV, 0.0).a, texture(atlas, UV).rgb, wnrm, CAMERA_POSITION_WORLD, body, shine);
 	ALBEDO = body;
 	ROUGHNESS = 1.0;
 	EMISSION = body * shade + shine;

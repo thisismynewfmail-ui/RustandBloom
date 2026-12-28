@@ -71,12 +71,11 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("copyist", "copyist", -28, [5, 4], c::HEADS, Runs::Nobody, 0, 0.0);
     p("hopper", "hopper", if k { -35 } else { -28 }, [8, 6], c::FOUNDRY, Runs::Heads(1), 24, 0.0);
     p("shredder", "shredder", deck, [7, 5], c::FOUNDRY, Runs::Heads(2), 0, 0.0);
-    // (in the black house the foot of the hopper comes down where the west bay of the deck would be: there they stand on the north side)
-    p("jaws", "jaws", deck, [8, 1], c::FOUNDRY, Runs::Nobody, 0, 0.0);
+    p("jaws", "jaws", deck, [8, 6], c::FOUNDRY, Runs::Nobody, 0, 0.0);
     p("book", "book", deck, [1, 99], c::FOUNDRY, Runs::Staff, 0, 0.0);
-    p("mangle", "mangle", deck, [2, 2], c::FOUNDRY, Runs::Staff, 0, 0.0);
+    p("mangle", "mangle", deck, [2, 1], c::FOUNDRY, Runs::Staff, 0, 0.0);
     p("cuber", "cuber", deck, [3, 3], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
-    p("furnace", "furnace", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
+    p("furnace", "furnace", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 16, 0.0);
     p("ladle", "ladle", -47, [0, 0], c::FOUNDRY, Runs::Staff, 0, if k { 21.0 } else { 27.0 });
     p("cast", "cast", -47, [0, 0], c::FOUNDRY, Runs::Nobody, 0, 0.0);
     p("forge", "forge", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
@@ -150,7 +149,7 @@ impl Draft<'_> {
             self.main();
             if i > 0 { self.on(&from, &id); }
             // (to the gate, and one more behind them; from the dock to the next switch)
-            self.way(&format!("in.{b}"), Kind::Rail, &format!("@{b}"), &if *b == "hang" || *b == "rebuild" { format!("{b}.1") } else { b.to_string() }, if *b == "hang" { 9.7 } else { 5.0 }, 0.35, 4, floor);
+            self.way(&format!("in.{b}"), Kind::Rail, &format!("@{b}"), &if *b == "hang" || *b == "rebuild" { format!("{b}.1") } else { b.to_string() }, if *b == "hang" { 9.7 } else { 5.0 }, 0.35, if *b == "hang" { 5 } else { 2 }, floor);
             from = format!("@{b}");
         }
         let id = format!("{name}.{}", bays.len() + 1);
@@ -158,11 +157,11 @@ impl Draft<'_> {
         self.on(&from, &id);
         for (i, (b, _)) in bays.iter().enumerate() {
             let next = bays.get(i + 1).map_or(format!("J{deck}"), |n| format!("@{}", n.0));
-            self.way(&format!("out.{b}"), Kind::Rail, &format!("{b}.{}", if *b == "rebuild" { 2 } else { 0 }), &next, 6.0, 0.35, 3, floor);
+            self.way(&format!("out.{b}"), Kind::Rail, &format!("{b}.{}", if *b == "rebuild" { 2 } else if *b == "pegs" { 5 } else { 0 }), &next, 6.0, 0.35, 3, floor);
         }
     }
 }
-/// `header.1` is the header's way out number 1; `undoer.a.12` its ways 1 and 2, over one belt; `@header` the switch before it.
+/// `header.1` is the header's way out number 1; `undoer.a.12` its ways 1 and 2, over one belt; `@header` the switch of the rail before it, `cup@exam` one of a ring of cups.
 fn split(id: &str) -> (&str, u8) {
     if let Some((a, n)) = id.rsplit_once('.') { if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) { return (a, n.bytes().fold(0, |m, b| m | 1 << (b - b'0').min(7))); } }
     (id, 1)
@@ -181,20 +180,24 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
         ("down.7", "J7", "S14", 40.0, 0.25, -7), ("by.14", "S14", "J14", 10.0, 0.25, -14), ("down.14", "J14", "S28", 76.0, 0.25, -14), ("by.28", "S28", "J28", 10.0, 0.25, -28),
     ];
     if kuro { ring.extend([("down.28", "J28", "S35", 34.0, 0.25, -28), ("by.35", "S35", "J35", 8.0, 0.25, -35), ("down.35", "J35", "S40", 30.0, 0.25, -35)]); } else { ring.push(("down.28", "J28", "S40", 64.0, 0.25, -28)); }
-    ring.extend([("by.40", "S40", "J40", 10.0, 0.25, deck), ("fires", "J40", "foot", 36.0, 0.25, -47), ("up", "foot", "S7", 176.0, 0.50, -47), ("by.7", "S7", "J7", 10.0, 0.25, -7)]);
+    ring.extend([("by.40", "S40", "J40", 10.0, 0.25, deck), ("fires", "J40", "@furnace", 24.0, 0.25, -47), ("fires.2", "@furnace", "foot", 12.0, 0.25, -47), ("up", "foot", "S7", 176.0, 0.50, -47), ("by.7", "S7", "J7", 10.0, 0.25, -7)]);
     for (id, a, b, m, v, floor) in &ring { d.way(id, Rail, a, b, *m, *v, 120, *floor); d.main(); d.on(a, id); }
+
+    // (over the pit a hoist takes whoever is called to the fire down to the peel, frame and all, and brings the frame up again)
+    d.way("in.furnace", Lift, "@furnace", "furnace", 9.0, 0.5, 2, -47);
+    d.way("out.furnace", Lift, "furnace.2", "foot", 9.0, 0.5, 2, -47);
 
     // ================================================================ the loops along the galleries, clockwise from above
     if kuro {
         d.loop_(-7, "loop7", &[("gills", 8.0), ("hang", 16.0), ("strip", 9.0), ("sorter", 9.0)], 10.0);
         d.loop_(-14, "loop14", &[("undoer.a", 8.0), ("pull", 8.0), ("header", 9.0), ("drain", 9.0), ("lamps", 8.0), ("unwind", 9.0)], 8.0);
-        d.loop_(-28, "loop28", &[("interview", 24.0), ("rebuild", 9.0)], 24.0);
+        d.loop_(-28, "loop28", &[("pegs", 8.0), ("interview", 16.0), ("rebuild", 9.0)], 24.0);
         d.loop_(-35, "loop35", &[("hopper", 12.0)], 12.0);
         d.loop_(deck, "loop40", &[("shredder", 8.0), ("jaws", 8.0), ("mangle", 9.0), ("cuber", 16.0)], 10.0);
     } else {
         d.loop_(-7, "loop7", &[("interview", 8.0), ("hang", 24.0), ("strip", 10.0), ("sorter", 8.0), ("gills", 10.0)], 12.0);
         d.loop_(-14, "loop14", &[("undoer.a", 8.0), ("undoer.b", 9.0), ("pull", 10.0), ("header", 9.0), ("drain", 10.0), ("lamps", 8.0), ("unwind", 10.0)], 12.0);
-        d.loop_(-28, "loop28", &[("hopper", 14.0), ("rebuild", 24.0)], 26.0);
+        d.loop_(-28, "loop28", &[("hopper", 14.0), ("pegs", 16.0), ("rebuild", 8.0)], 26.0);
         d.loop_(deck, "loop40", &[("shredder", 8.0), ("jaws", 9.0), ("book", 10.0), ("mangle", 9.0), ("cuber", 10.0)], 26.0);
     }
 
@@ -209,6 +212,8 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("strip.store", Wire, "strip.1", "store", 14.0, 6.0, 8, -7);
     // heads that come alone
     d.way("weigh.riser", Cups, "weigh.2", "r.in", 30.0, 0.4, 24, -7);
+    // and arms and legs that somebody has brought in a bag
+    d.way("weigh.parts", Chute, "weigh.3", "p.wash", 16.0, 3.0, 8, 0);
 
     // ================================================================ heads
     let q = |d: &mut Draft, list: &[(&str, f32)], ring: &str, first: &str, floor: i8| {
@@ -221,25 +226,26 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
         }
     };
     let quiet = if kuro { 5.0 } else { 14.0 };
-    q(&mut d, &[("@headline", 8.0), ("@exam", 12.0), ("@wipe", 8.0), ("@quiet", quiet), ("r.down", 8.0), ("@vault", 10.0), ("r.in", 18.0)], "ring21", "r.in", -21);
-    for s in ["headline", "exam", "wipe", "quiet", "vault"] { d.way(&format!("in.{s}"), Cups, &format!("@{s}"), s, 5.0, 0.4, 4, -21); }
-    for (s, to) in [("headline", "@exam"), ("exam", "@wipe"), ("wipe", "@quiet"), ("quiet", "r.down"), ("vault", "r.in")] { d.way(&format!("out.{s}"), Cups, &format!("{s}.0"), to, 5.0, 0.4, 4, -21); }
+    q(&mut d, &[("cup@headline", 8.0), ("cup@exam", 12.0), ("cup@wipe", 8.0), ("cup@quiet", quiet), ("r.down", 8.0), ("cup@vault", 10.0), ("r.up", 10.0), ("r.in", 8.0)], "ring21", "r.in", -21);
+    for s in ["headline", "exam", "wipe", "quiet", "vault"] { d.way(&format!("in.{s}"), Cups, &format!("cup@{s}"), s, 5.0, 0.4, 4, -21); }
+    for (s, to) in [("headline", "cup@exam"), ("exam", "cup@wipe"), ("wipe", "cup@quiet"), ("quiet", "r.down"), ("vault", "r.up")] { d.way(&format!("out.{s}"), Cups, &format!("{s}.0"), to, 5.0, 0.4, 4, -21); }
     d.way("riser", Cups, "header.1", "r.in", 18.0, 0.4, 16, -14);
+    d.way("cup.header", Cups, "r.up", "header.1", 18.0, 0.4, 3, -14);
     d.way("vault.store", Lift, "vault.1", "store", 26.0, 0.5, 5, -21);
     // the lower ring, joined to the upper one both ways
     d.way("down28", Cups, "r.down", "q.in", 9.0, 0.4, 9, -21);
-    q(&mut d, &[("@rebuild", 9.0), ("@graft", 8.0), ("@copyist", 10.0), ("q.up", 8.0), ("q.in", 12.0)], "ring28", "q.in", -28);
-    for s in ["graft", "copyist"] { d.way(&format!("in.{s}"), Cups, &format!("@{s}"), s, 5.0, 0.4, 4, -28); }
-    d.way("cup.rebuild", Cups, "@rebuild", "rebuild", 5.0, 0.4, 3, -28);
-    for (s, to) in [("graft", "@copyist"), ("copyist", "q.up")] { d.way(&format!("out.{s}"), Cups, &format!("{s}.0"), to, 5.0, 0.4, 4, -28); }
-    d.way("rebuild.cup", Cups, "rebuild.0", "@graft", 5.0, 0.4, 2, -28);
+    q(&mut d, &[("cup@rebuild", 9.0), ("cup@graft", 8.0), ("cup@copyist", 10.0), ("q.up", 8.0), ("q.in", 12.0)], "ring28", "q.in", -28);
+    for s in ["graft", "copyist"] { d.way(&format!("in.{s}"), Cups, &format!("cup@{s}"), s, 5.0, 0.4, 4, -28); }
+    d.way("cup.rebuild", Cups, "cup@rebuild", "rebuild", 5.0, 0.4, 3, -28);
+    for (s, to) in [("graft", "cup@copyist"), ("copyist", "q.up")] { d.way(&format!("out.{s}"), Cups, &format!("{s}.0"), to, 5.0, 0.4, 4, -28); }
+    d.way("rebuild.cup", Cups, "rebuild.0", "cup@graft", 5.0, 0.4, 2, -28);
     d.way("up21", Cups, "q.up", "r.in", 11.0, 0.4, 10, -28);
     d.way("graft.store", Lift, "graft.1", "store", 34.0, 0.5, 5, -28);
     d.way("rebuild.store", Lift, "rebuild.1", "store", 34.0, 0.5, 3, -28);
     // those who are not wanted: from the wall, and out of the back of the copyist
     d.way("chute.breaking", Chute, "vault.2", "fork", 18.0, 3.0, 5, -21);
     d.way("copyist.mouth", Chute, "copyist.1", "fork", 12.0, 3.0, 3, -28);
-    for (s, n) in [("jaws", 1), ("shredder", 1), ("cuber", 1), ("furnace", 2), ("forge", 1)] { d.way(&format!("drop.{s}"), Chute, "fork", &format!("{s}.{n}"), 8.0, 3.0, 4, deck); }
+    for (s, n) in [("jaws", 1), ("shredder", 1), ("cuber", 1), ("furnace", 2), ("forge", 2)] { d.way(&format!("drop.{s}"), Chute, "fork", &format!("{s}.{n}"), 8.0, 3.0, 4, deck); }
     // and those who were wanted after all: a claw has them out of the teeth, and up they go
     for (s, n) in [("jaws", 2), ("shredder", 2), ("forge", 3)] { d.way(&format!("{s}.wanted"), Cups, &format!("{s}.{n}"), "w.up", 6.0, 0.4, 3, deck); }
     d.way("wanted21", Cups, "w.up", "r.in", 26.0, 0.4, 20, deck);
@@ -261,7 +267,7 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("pegs.rebuild", Belt, "pegs.1", "rebuild.2", 7.0, 0.30, 6, -28);
     d.way("pegs.mouth", Chute, "pegs.2", "mouth", 10.0, 3.0, 5, -28);
     d.way("pegs.wash", Belt, "pegs.3", "scullery.1", 6.0, 0.30, 3, -28);
-    d.way("pegs.forge", Lift, "pegs.4", "forge.2", 20.0, 0.5, 3, -28);
+    d.way("pegs.forge", Lift, "pegs.4", "forge.1", 20.0, 0.5, 3, -28);
     d.way("forge.pegs", Lift, "forge.4", "pegs.1", 20.0, 0.5, 3, -47);
     d.way("hopper.wash", Belt, "hopper.4", "scullery.1", 12.0, 0.30, 6, if kuro { -35 } else { -28 });
 
@@ -269,7 +275,9 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("yard.hopper", Chute, "yard.0", "hopper.1", 32.0, 3.0, 12, 0);
     d.way("hopper.jaws", Belt, "hopper.0", "jaws.1", 8.0, 0.30, 8, deck);
     d.way("hopper.shredder", Belt, "hopper.1", "shredder.1", 9.0, 0.30, 8, deck);
-    d.way("hopper.cuber", Belt, "hopper.2", "cuber.1", 20.0, 0.30, 14, deck);
+    d.way("hopper.cuber", Belt, "hopper.2", "b.north", 14.0, 0.30, 12, deck);
+    d.way("belt.cuber", Belt, "b.north", "cuber.1", 8.0, 0.30, 8, deck);
+    d.way("belt.mangle", Belt, "b.north", "mangle.1", 3.0, 0.30, 4, deck);
     d.way("hopper.furnace", Belt, "hopper.3", "furnace.1", 14.0, 0.30, 8, deck);
     d.way("jaws.heap", Chute, "jaws.1", "magnet", 9.0, 3.0, 6, deck);
     d.way("shredder.heap", Chute, "shredder.1", "magnet", 9.0, 3.0, 6, deck);
@@ -281,7 +289,7 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("mangle.stacker", Belt, "mangle.1", "stacker", 11.0, 0.20, 5, -47);
     d.way("stacker.store", Lift, "stacker.0", "store", 50.0, 0.5, 4, -47);
     d.way("stacker.yard", Lift, "stacker.0", "yard", 50.0, 0.5, 4, -47);
-    d.way("stacker.furnace", Belt, "stacker.1", "furnace", 14.0, 0.30, 3, -47);
+    d.way("stacker.furnace", Belt, "stacker.1", "furnace.3", 14.0, 0.30, 3, -47);
     d.way("stacker.forge", Belt, "stacker.2", "forge.1", 12.0, 0.30, 2, -47);
 
     // ================================================================ fire
@@ -290,7 +298,7 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     if d.has("book") { d.way("ladle.book", Lift, "ladle.1", "book.1", 9.0, 0.4, 2, -47); d.way("book.store", Lift, "book.1", "store", 44.0, 0.5, 3, deck); }
     d.way("cast.store", Lift, "cast.0", "store", 52.0, 0.6, 14, -47);
     d.way("cast.forge", Belt, "cast.1", "forge", 8.0, 0.25, 6, -47);
-    d.way("cast.mangle", Lift, "cast.1", "mangle.1", 12.0, 0.5, 2, -47);
+    d.way("cast.mangle", Lift, "cast.1", "mangle.2", 12.0, 0.5, 2, -47);
     d.way("forge.hang", Lift, "forge.0", "hang.2", 44.0, 0.6, 4, -47);
     d.way("forge.store", Lift, "forge.1", "store", 52.0, 0.6, 6, -47);
     d.way("forge.stacker", Belt, "forge.2", "stacker.1", 12.0, 0.30, 2, -47);
@@ -323,11 +331,11 @@ mod tests {
             assert!(bad.is_empty(), "{house}: {bad:#?}");
             println!("{house}: {} stations, {} ways, {} switches", g.posts.len(), g.ways.len(), g.nodes.len());
             // ---- out of the Line's first switch one gets to every station that has a dock
-            for s in ["hang", "strip", "sorter", "gills", "interview", "undoer.a", "pull", "header", "drain", "lamps", "unwind", "hopper", "rebuild", "jaws", "shredder", "mangle", "cuber"] {
+            for s in ["hang", "strip", "sorter", "gills", "interview", "undoer.a", "pull", "header", "drain", "lamps", "unwind", "hopper", "pegs", "rebuild", "jaws", "shredder", "mangle", "cuber", "furnace"] {
                 for (n, id) in g.nodes.iter().enumerate().filter(|n| n.1.starts_with('S') || n.1.starts_with('J')) { assert!(g.leads(n as u8, g.st(s)).is_some(), "{house}: from {id} nobody gets to {s}"); }
             }
             // ---- and with a cup under one to every one that takes heads
-            for s in ["headline", "exam", "wipe", "quiet", "vault", "graft", "copyist", "rebuild"] {
+            for s in ["headline", "exam", "wipe", "quiet", "vault", "graft", "copyist", "rebuild", "header"] {
                 for n in ["r.in", "r.down", "q.in", "q.up", "w.up"] { let k = g.nodes.iter().position(|q| q == n).expect(n); assert!(g.leads(k as u8, g.st(s)).is_some(), "{house}: from {n} no head gets to {s}"); }
             }
             for (i, p) in g.posts.iter().enumerate() {

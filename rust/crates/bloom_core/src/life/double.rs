@@ -46,7 +46,7 @@ type Place = (u16, u16);
 // ---------------------------------------------------------------------------------------- what can be asked for
 
 /// What is wanted, as it stands on the form.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Kind {
     /// all that she is, and all that she remembers. Nobody tells it
     #[default]
@@ -3070,6 +3070,37 @@ mod tests {
                 assert!(b > 0.1 && b < a, "{a} {b}");
             }
         }
+    }
+
+    /// It crosses somebody's mind, on some night or other: whoever is used to one that is worn, a house with a good one at the desk, a good house that likes how it says good evening, and one that belongs to
+    /// nobody and has nobody. Not every night; and hardly at all while the town is still talking about the last time.
+    #[test]
+    fn some_would_have_another_and_most_never_think_of_it() {
+        let (mut s, w, _) = both();
+        let all: Vec<Id> = s.people.iter().filter(|q| q.alive() && q.made() && q.town == w.0).map(|q| q.id).collect();
+        let count = |s: &mut Society, nights: i64| {
+            let mut n: std::collections::BTreeMap<Kind, usize> = Default::default();
+            for _ in 0..nights {
+                s.clock.t += DAY;
+                for id in &all {
+                    if let Some((k, coins)) = s.would_have_another(*id) {
+                        assert!(coins > 10.0);
+                        *n.entry(k).or_default() += 1;
+                    }
+                }
+            }
+            n
+        };
+        let n = count(&mut s, 1500);
+        let of = all.len() as f32 * 1500.0;
+        let sum: usize = n.values().sum();
+        eprintln!("{} of them, 1500 nights: {n:?}; one in {:.0} nights for each", all.len(), of / sum.max(1) as f32);
+        assert!(n.contains_key(&Kind::Moved) && n.len() >= 2 && of / (sum as f32) > 60.0);
+        // ---- the town is talking
+        let now = s.clock.t;
+        s.towns[w.0 as usize].news.push(News { t: now + 1e9, town: w.0, act: Deed::Copied, by: 0, to: 0, text: String::new() });
+        let less: usize = count(&mut s, 1500).values().sum();
+        assert!(less * 2 < sum, "{less} and {sum}");
     }
 
     /// A house that has somebody good at the desk has two of her there; and after some nights it finds that there is one lamp over it, and keeps the one with the better head.

@@ -21,7 +21,7 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
-	EMISSION += c * (lit + shine * 2.0);
+	EMISSION += c * (lit + fires(wnrm) + shine * 2.0);
 #ifdef OPEN
 	if (!FRONT_FACING) {
 		// one looks into the wall itself

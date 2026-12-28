@@ -19,6 +19,8 @@ global uniform vec4 shade_at;    // where that picture begins, before the clouds
 global uniform float finery;     // 0 plain, 1 good, 2 fine; 3 also mirrors in water
 global uniform float shadow_far; // how far off things still have a shadow
 
+#include "res://shaders/hearth.gdshaderinc"
+
 float hash12(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -76,6 +78,11 @@ vec3 light_round(vec4 cell, vec3 n, vec3 from) {
 	vec3 lamp = lamp_light(cell.rgb) / (1.0 + dot(sky_ambient, vec3(1.0)) * s * 1.9);
 	float side = dot(n, from / max(length(from), 1e-4));
 	return all + lamp * sure * (0.50 * max(side, 0.0) - 0.40 * max(-side, 0.0) - 0.06);
+}
+
+// The same where there may be fires about that a whole hall answers to (`hearth.gdshaderinc`): theirs too, and from their side.
+vec3 light_by(vec4 cell, vec3 n, vec3 from, vec3 w) {
+	return light_round(vec4(kindle(cell.rgb, w), cell.a), n, from) + fire_on(w, n);
 }
 
 // Colour that living things take from climate and season. Textures carry only value.

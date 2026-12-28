@@ -313,6 +313,7 @@ struct HoldPart {
     mask: MaskPart,
     fist: [Vec<(f32, f32, Option<f32>)>; 2],
     numb: Vec<(f32, Part, bool)>,
+    floor: Vec<(f32, Option<Spot>)>,
 }
 /// What is done to a face, thread by thread; each has hold of it only from its first word on, and until it is told to let go.
 #[derive(Clone, Debug, Default)]
@@ -735,6 +736,11 @@ impl Score {
     pub fn numbs(&mut self, who: u8, p: Part, t: f32, gone: bool) {
         self.holds[who as usize].numb.push((t, p, gone));
     }
+    /// From then on they have a floor under their feet, so high as that place is: a foot that is pinned close to it stands on it, flat. `None`: there is nothing under them
+    /// any more, and their feet hang.
+    pub fn floor(&mut self, who: u8, t: f32, at: Option<Spot>) {
+        self.holds[who as usize].floor.push((t, at));
+    }
     /// One of their joints is held fast there, from `t` on, or let go (`firm` 0).
     #[allow(clippy::too_many_arguments)]
     pub fn pin(&mut self, who: u8, j: J, t: f32, long: f32, at: Spot, firm: f32, e: Ease) -> f32 {
@@ -873,6 +879,7 @@ impl Score {
         for h in &mut self.holds {
             for f in &mut h.fist { f.sort_by(|a, b| a.0.total_cmp(&b.0)); }
             h.numb.sort_by(|a, b| a.0.total_cmp(&b.0));
+            h.floor.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
         self.cues.sort_by(|a, b| a.t.total_cmp(&b.t));
         self.fx.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -1068,6 +1075,7 @@ impl Score {
             out.block = h.block;
             out.fist = [thread(&h.fist[0], t), thread(&h.fist[1], t)];
             for (_, p, gone) in h.numb.iter().take_while(|n| n.0 <= t) { if *gone { out.numb |= p.bit() } else { out.numb &= !p.bit() } }
+            out.floor = h.floor.iter().rev().find(|f| f.0 <= t).and_then(|f| f.1).map(|s| at(s).translation.y);
             let m = &h.mask;
             out.mask = Mask {
                 lid: [thread(&m.lids[0], t), thread(&m.lids[1], t)], smile: thread(&m.smile, t), power: thread(&m.power, t), lips: thread(&m.lips, t),
