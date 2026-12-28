@@ -20,6 +20,18 @@ fn main() {
         for y in 0..h { for x in 0..w { let j = ((y * w * Fixture::ALL.len() as i32 + i as i32 * w + x) * 4) as usize; all[j..j + 4].copy_from_slice(&p.px[(y * w + x) as usize]); } }
         println!("{f:?}: {} triangles, painting {}x{}", rig.triangles(), rig.w, rig.h);
     }
+    // `pot=out.png`: and a pot on its chain
+    if let Some(out) = a.iter().find_map(|w| w.strip_prefix("pot=")) {
+        let house = n("house", 0.0) as u8;
+        let (c, p) = (bloom_mill::lights::chain(house, 9.0), bloom_mill::lights::pot(house));
+        let (f, g) = (c.solve(&c.still(), &[]), p.solve(&p.still(), &[]));
+        let at = |x: f32, y: f32| Affine3A::from_translation(Vec3::new(x, y, bloom_mill::lights::BEFORE));
+        let mut room = Room { floor: false, wall: None, ..Room::works() };
+        room.lights = vec![(Vec3::new(-0.85, -3.3, 0.66), [1.0, 0.40, 0.09], 9.0)];
+        let shot = picture(700, 1000, &Eye::round(Vec3::new(0.0, -3.6, 0.3), n("yaw", 30.0) + 180.0, n("pitch", -6.0), n("far", 9.5)), &room, &Scene { rigs: vec![(&c, &f, Affine3A::IDENTITY, &[], &[]), (&p, &g, at(-0.85, -2.6), &[], &[1.0]), (&p, &g, at(0.85, -5.4), &[], &[0.0])], loose: vec![], motes: vec![] });
+        std::fs::write(out, shot.png()).unwrap();
+        println!("chain {} triangles, pot {}", c.triangles(), p.triangles());
+    }
     let w = w * Fixture::ALL.len() as i32;
     std::fs::write(&a[0], Picture { w, h, px: all.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect() }.png()).unwrap();
 }

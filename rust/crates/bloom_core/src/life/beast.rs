@@ -460,6 +460,12 @@ impl Stage {
         self.relay(c.x, c.z);
         let store = self.store.clone();
         let land = self.soc.land.clone();
+        // ---- no beast goes into a scrap works, whoever it belongs to and whoever it follows: it waits before the door. (They know what that smell is)
+        let rect = |l: &crate::civ::town::Lot| { let (w, d) = l.stand.span(); [l.stand.x, l.stand.z, l.stand.x + w, l.stand.z + d] };
+        self.shuns = land.towns.iter().filter(|t| far(Vec3::new((t.x0 + t.n / 2) as f32, 0.0, (t.z0 + t.n / 2) as f32)) < t.radius + 260.0).flat_map(|t| t.lots.iter().enumerate().filter(|(i, l)| crate::civ::own::machina::unmakes(l.order.arch) && land.stands((t.place, *i as u16))).map(|(_, l)| rect(l))).collect();
+        let shuns = std::mem::take(&mut self.shuns);
+        self.herd.retain(|b| b.kind().machine || b.hitch != 0 || b.owner == PLAYER || !b.alive() || !within(&shuns, b.pos.x, b.pos.z) || b.air);
+        self.shuns = shuns;
         self.settle_wild(c, &land, &store);
         // ---- farms, and the machines about their own houses
         let Some(t) = land.towns.iter().find(|t| (t.x0 + t.n / 2 - c.x as i32).abs() < t.radius as i32 + 130 && (t.z0 + t.n / 2 - c.z as i32).abs() < t.radius as i32 + 130) else { return };
@@ -514,7 +520,7 @@ impl Stage {
         let folk: Vec<(Id, Vec3)> = self.live.iter().flatten().map(|a| (a.id, a.pos)).collect();
         for (id, at) in folk {
             let h = hash01(self.soc.seed ^ 0xCA7, &[id as i64]);
-            if h > 0.07 || self.herd.iter().any(|b| b.owner == id && b.pen < 0.0) || !self.soc.p(id).adult(&self.soc.clock) || self.soc.p(id).role == Role::Stock {
+            if h > 0.07 || within(&self.shuns, at.x, at.z) || self.herd.iter().any(|b| b.owner == id && b.pen < 0.0) || !self.soc.p(id).adult(&self.soc.clock) || self.soc.p(id).role == Role::Stock {
                 continue;
             }
             let pet = self.spawn(if h < 0.045 { DOG } else { CAT }, at + Vec3::X * 0.6, hash(self.soc.seed, &[id as i64, 0xD06]));
@@ -524,6 +530,11 @@ impl Stage {
                 b.urge = Urge::Heel(id);
             }
         }
+    }
+
+    /// Is it a place where no beast goes?
+    pub(super) fn shunned(&self, x: f32, z: f32) -> bool {
+        within(&self.shuns, x, z)
     }
 
     /// The top of the ground at a place, if a body could stand there.
@@ -1371,6 +1382,11 @@ impl Kind {
     }
 }
 
+/// Is a place in one of these, from corner to corner?
+fn within(v: &[[i32; 4]], x: f32, z: f32) -> bool {
+    v.iter().any(|r| x >= r[0] as f32 && z >= r[1] as f32 && x < r[2] as f32 && z < r[3] as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::society::tests::world;
@@ -1485,6 +1501,15 @@ mod tests {
             st.feed(hare, goods(p::APPLE));
         }
         assert_eq!(st.beast(hare).expect("there").owner, PLAYER);
+    }
+
+    /// A scrap works smells of what is done there: no beast sets a foot in it, and a dog waits before the door.
+    #[test]
+    fn no_beast_goes_into_a_scrap_works() {
+        let mut st = Stage::new(world(5), spruces());
+        assert!(st.footing_by(2.5, 2.5, 64.0, 1.0).is_some());
+        st.shuns = vec![[0, 0, 8, 8]];
+        assert!(st.footing_by(2.5, 2.5, 64.0, 1.0).is_none() && st.footing_by(8.5, 2.5, 64.0, 1.0).is_some());
     }
 
     /// Snow on the leaves makes no ground of them. Whoever walks is set down under the trees, and does not go from one crown to the next;

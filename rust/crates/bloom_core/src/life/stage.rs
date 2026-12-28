@@ -333,6 +333,8 @@ pub struct Stage {
     pub pens: FxHashMap<(u16, u16), Vec<Id>>,
     /// squares of country already given their animals
     pub cells: rustc_hash::FxHashSet<(i32, i32)>,
+    /// the scrap works near by, corner to corner: no beast sets a foot in there (`beast.rs`)
+    pub(super) shuns: Vec<[i32; 4]>,
     pub next_beast: u32,
     /// was it day when the country was last looked over, and which squares of it are still changing shifts
     pub(super) daylit: Option<bool>,
@@ -536,6 +538,7 @@ impl Stage {
             herd: vec![],
             pens: FxHashMap::default(),
             cells: Default::default(),
+            shuns: vec![],
             next_beast: 0,
             daylit: None,
             shift: vec![],

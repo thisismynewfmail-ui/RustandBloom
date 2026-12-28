@@ -279,6 +279,8 @@ struct One {
     /// how it had hold of them when it was last worked out, and who sits in its collars
     held: Vec<(Id, Milled)>,
     seated: Vec<(Id, Affine3A, bloom_mill::body::Mask)>,
+    /// heads that run it and for whom it has no collar: they sit somewhere inside, and nobody sees them
+    within: Vec<Id>,
     ear: Ear,
     hums: Vec<Hums>,
     burns: Vec<(Vec3, [f32; 3], f32)>,
@@ -294,7 +296,7 @@ impl One {
         let at = *room * m.at;
         Some(One {
             st, make, spec: m.spec, kind: Kind::of(make.id, &m.spec), key: STATION | no << 32 | st as u64, at, back: at.inverse(), it: None, run: None, asked: None, came: None, ran: st as f32 * 3.7, rate: 0.0, power: 1.0, clocks: Clocks::default(),
-            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(),
+            seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], within: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(),
         })
     }
     /// How much light it wants over it: little as long as nobody is in it, and none without current.
@@ -464,9 +466,10 @@ impl One {
         }
         // ---- heads that run it are where their collars are
         self.seated.clear();
+        self.within.clear();
         if let Some(s) = s {
             for (k, (id, _)) in s.heads.iter().enumerate() {
-                let Some((b, at)) = q.necks.get(k) else { continue };
+                let Some((b, at)) = q.necks.get(k) else { self.within.push(*id); continue };
                 let mask = throat::face(self.make.id, &self.spec, &now, k);
                 self.seated.push((*id, self.at * q.frame.bones[*b as usize] * *at, bloom_mill::body::Mask { gaze: mask.gaze.map(|g| self.at.transform_point3(g)), ..mask }));
             }
@@ -476,6 +479,7 @@ impl One {
     /// Whoever it has hold of, it has hold of in this picture as well.
     fn says(&self, m: &mut Moment) {
         if let Some(id) = self.run.as_ref().and_then(|r| r.left) { m.cast.unseen.insert(id); }
+        m.cast.unseen.extend(&self.within);
         for (id, h) in &self.held { m.holds(*id, self.key, Milled { hurts: if self.fresh { h.hurts } else { 0.0 }, ..h.clone() }); }
         for (id, at, mask) in &self.seated { m.cast.set.insert(*id, (*at, *mask, false)); }
     }
@@ -835,7 +839,7 @@ impl Works {
             let mut lamps = std::mem::take(&mut h.lamps);
             let mut dark = false;
             if self.airs == Some(h.lot) {
-                crate::laps::lap("works: lamps", || lamps.show(&h.here(), &|st| all.iter().find(|o| o.st == st).map_or(1.0, |o| o.lit(h.house)), &mut m));
+                crate::laps::lap("works: lamps", || lamps.show(&h.here(), &|st| all.iter().find(|o| o.st == st).map_or(1.0, |o| o.lit(h.house)), runs(&all), &mut m));
                 dark = true;
             }
             if dark { m.floor.shadows(&|at| m.air.shadowed(at) || lamps.shadowed(at)); }
@@ -853,9 +857,7 @@ impl Works {
     /// How much of it runs, 0 .. 1, and the clock by which its heart beats: for whoever makes the noise of the house.
     pub fn runs(&self) -> Option<(f32, f64)> {
         let h = self.houses.first()?;
-        let own: Vec<&One> = h.all.iter().filter(|o| o.make.sort == station::Sort::Station).collect();
-        let runs = own.iter().map(|o| o.rate.min(1.0)).sum::<f32>() / own.len().max(1) as f32;
-        Some((runs, own.iter().find(|o| o.make.id == "drain").map_or(h.clock.shown, |o| o.ran as f64)))
+        Some((runs(&h.all), h.all.iter().find(|o| o.make.id == "drain").map_or(h.clock.shown, |o| o.ran as f64)))
     }
     /// Seconds since its hooter went, if there is one near.
     pub fn hooter(&self) -> Option<f32> {
@@ -871,6 +873,11 @@ impl Works {
     pub fn count(&self) -> (usize, usize) {
         (self.houses.len(), self.houses.iter().map(|h| h.all.iter().filter(|o| o.it.is_some()).count()).sum())
     }
+}
+/// How much of a house runs, 0 .. 1.
+fn runs(all: &[One]) -> f32 {
+    let (n, sum) = all.iter().filter(|o| o.make.sort == station::Sort::Station).fold((0, 0.0), |(n, s), o| (n + 1, s + o.rate.min(1.0)));
+    sum / n.max(1) as f32
 }
 impl House {
     /// Whatever the millwright has finished is hung up in its bay, the nearest first; and the light round one of them after another is looked at again.

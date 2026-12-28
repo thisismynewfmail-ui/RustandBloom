@@ -60,8 +60,8 @@ vec3 shaft_on(vec3 w, vec3 n) {
 	vec2 from = mix(at, (hearth_shaft.xy + hearth_shaft.zw) * 0.5, 0.45) - w.xz;
 	float side = dot(n, normalize(vec3(from.x, -(2.6 + 0.45 * d), from.y)));
 	float low = fract((up - 0.5) / 7.0) * 7.0;
-	float seen = mix(1.0, 0.30 + 0.70 * smoothstep(0.4, 5.6, low), smoothstep(0.6, 2.6, d));
-	float much = works_shaft.x * exp(-max(up, 0.0) / works_shaft.y) * smoothstep(-3.0, 1.0, up) / (1.0 + 0.22 * d + 0.045 * d * d) * seen;
+	float hides = mix(1.0, 0.30 + 0.70 * smoothstep(0.4, 5.6, low), smoothstep(0.6, 2.6, d));
+	float much = works_shaft.x * exp(-max(up, 0.0) / works_shaft.y) * smoothstep(-3.0, 1.0, up) / (1.0 + 0.22 * d + 0.045 * d * d) * hides;
 	return much * (max(side, 0.0) * 0.90 + 0.10 * (1.0 + min(side, 0.0))) * fire_hue(clamp(0.30 + 0.5 * up / works_shaft.y, 0.0, 1.0));
 }
 

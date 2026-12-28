@@ -168,6 +168,57 @@ impl Fixture {
         Rig::of(k)
     }
 }
+
+/// How the pots hang on their chain: so far apart are its two runs, one up and one down; so far before it they hang; so long is a pair of its links.
+pub const RUNS: f32 = 1.7;
+pub const BEFORE: f32 = 0.66;
+pub const LINKS: f32 = 0.56;
+/// A pot on the chain in the shaft: slag from the furnaces goes up in it alight, past every gallery, and it comes down again empty and black. Its own room begins where it hangs on the chain, that is behind
+/// it (-z). What burns in it and what flies out of it is there where it says so (`air.*`), and so is its light.
+pub fn pot(house: u8) -> Rig {
+    let mut k = Bench::new(0x907 + house as u64);
+    let band = if house == 1 { S::BLACK_IRON } else { S::PLATE_RUST };
+    // ---- an arm from the chain, a hook, and the bail
+    k.beam([0.0, 0.0, -BEFORE], [0.0, 0.0, 0.03], 0.07, 0.10, S::RUSTED);
+    k.beam([0.0, -0.32, -BEFORE], [0.0, -0.03, -0.12], 0.045, 0.05, S::RUSTED);
+    k.hook([0.0, -0.02, 0.0], 0.13, S::IRON);
+    for s in [-1.0f32, 1.0] {
+        k.gut(&[(Vec3::new(0.0, -0.24, 0.0), 0.040), (Vec3::new(s * 0.26, -0.34, 0.0), 0.036), (Vec3::new(s * 0.52, -0.62, 0.0), 0.036), (Vec3::new(s * 0.56, -1.00, 0.0), 0.042)], 6, if house == 1 { S::BLACK_IRON } else { S::BONE });
+        k.tube([s * 0.44, -1.02, 0.0], [s * 0.62, -1.02, 0.0], 0.075, 8, S::IRON);
+    }
+    // ---- the pot: plate, riveted, burnt black, with what has run over its lip and set there
+    k.vessel([0.0, -1.78, 0.0], &[[0.30, 0.0], [0.41, 0.06], [0.45, 0.50], [0.47, 0.86], [0.51, 0.93]], 0.055, 14, S::SOOTED, S::FIREBRICK);
+    for (y, r) in [(-1.62f32, 0.44f32), (-1.26, 0.462), (-0.93, 0.49)] { k.lathe([0.0, y, 0.0], [0.0, 1.0, 0.0], &[[r, 0.0], [r + 0.022, 0.012], [r + 0.022, 0.066], [r, 0.078]], 14, band); }
+    for i in 0..9 { let a = (i as f32 + 0.3 * k.dice.f()) / 9.0 * TAU; let (c, s) = (a.cos(), a.sin()); let l = 0.10 + 0.24 * k.dice.f(); k.cone([c * 0.50, -0.87, s * 0.50], [c * 0.505, -0.87 - l, s * 0.505], 0.040, 0.010, 5, if i % 3 == 0 { S::EMBER } else { S::SOOTED }); }
+    // (its bottom has been red too often: it glows through)
+    k.lathe([0.0, -1.79, 0.0], [0.0, 1.0, 0.0], &[[0.05, 0.0], [0.24, 0.006], [0.27, 0.02]], 9, S::EMBER);
+    k.lathe([0.0, -1.00, 0.0], [0.0, 1.0, 0.0], &[[0.42, 0.0], [0.40, 0.03], [0.10, 0.05]], 14, S::MOLTEN);
+    k.lamp([0.0, -0.66, 0.0], if house == 1 { [1.0, 0.20, 0.05] } else { [1.0, 0.40, 0.09] }, 9.0);
+    k.socket("air.fire", [0.0, -0.96, 0.0], [0.0, 1.0, 0.0]);
+    k.socket("air.embers", [0.0, -0.90, 0.0], [0.0, 1.0, 0.0]);
+    k.socket("air.smoke", [0.0, -0.60, 0.0], [0.0, 1.0, 0.0]);
+    Rig::of(k)
+}
+/// The chain itself, `long` metres from one wheel to the other: its parts are the bearer under the roof, the two runs (`up`, at -x, and `down`), the wheel over which it goes and the one that hangs in its loop
+/// below with a weight on it. A run looks as it did when it has gone on by [`LINKS`].
+pub fn chain(house: u8, long: f32) -> Rig {
+    let mut k = Bench::new(0xC4A1 + house as u64);
+    let half = RUNS * 0.5;
+    k.ibeam([-1.9, 1.22, 0.0], [1.9, 1.22, 0.0], 0.20, 0.30, S::RUSTED);
+    for s in [-1.0f32, 1.0] { k.beam([s * 0.34, 1.10, 0.16 * s], [0.0, 0.0, 0.16 * s], 0.09, 0.05, S::IRON); }
+    let links = (long / (LINKS * 0.5)).ceil() as i32 + 2;
+    for (name, x) in [("up", -half), ("down", half)] {
+        k.part(name, [x, 0.0, 0.0], |k| for i in 0..links { let y = LINKS * 0.5 - i as f32 * LINKS * 0.5; if i % 2 == 0 { k.cube([0.0, y, 0.0], [0.115, 0.34, 0.030], S::RUSTED); } else { k.cube([0.0, y, 0.0], [0.030, 0.34, 0.115], S::BLACK_IRON); } });
+    }
+    for (name, y) in [("over", 0.0f32), ("under", -long)] {
+        k.part(name, [0.0, y, 0.0], |k| { k.gear([0.0; 3], [0.0, 0.0, 1.0], half - 0.03, 18, 0.06, 0.11, S::IRON); for i in 0..5 { let a = i as f32 / 5.0 * TAU; k.beam([a.cos() * 0.12, a.sin() * 0.12, 0.0], [a.cos() * 0.74, a.sin() * 0.74, 0.0], 0.08, 0.13, S::RUSTED); } });
+    }
+    // what keeps it taut: cast iron, on two rods from the lower axle
+    for s in [-1.0f32, 1.0] { k.beam([0.0, -long, 0.13 * s], [0.0, -long - 1.35, 0.13 * s], 0.06, 0.03, S::IRON); }
+    k.stand([0.0, -long - 2.05, 0.0], [0.95, 0.70, 0.50], S::BLACK_IRON);
+    Rig::of(k)
+}
+
 fn bulb(k: &mut Bench, at: [f32; 3], r: f32, m: crate::paint::Stuff) {
     k.lathe(at, [0.0, -1.0, 0.0], &[[r * 0.45, 0.0], [r * 0.62, r * 0.5], [r, r * 1.3], [r * 0.92, r * 2.1], [r * 0.45, r * 2.7]], 9, m);
 }

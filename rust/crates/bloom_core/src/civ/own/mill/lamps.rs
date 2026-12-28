@@ -166,6 +166,28 @@ pub fn lamps(house: u8) -> &'static [Lamp] {
     let n = house.min(1);
     BOTH[n as usize].get_or_init(|| { let mut l = List { h: super::house(n), v: vec![] }; l.below(); l.fires(); l.front(); l.v })
 }
+/// Where the chain goes up through the shaft on which pots of slag hang (`bloom_mill::lights::pot`): the middle of the wheel under the lid over which it goes, and how many metres under that the other one
+/// is, that hangs in the smoke over the pit. As near to the middle of the shaft as there is room for it; nothing, if there is none.
+pub fn slag(house: u8) -> Option<(Vec3, f32)> {
+    static BOTH: [OnceLock<Option<(Vec3, f32)>>; 2] = [const { OnceLock::new() }; 2];
+    let n = house.min(1);
+    *BOTH[n as usize].get_or_init(|| {
+        use bloom_mill::lights::{BEFORE, RUNS};
+        let h = super::house(n);
+        let full = busy(n);
+        let (top, low) = (h.lid as f32 - 3.4, *h.decks.last().unwrap() as f32 - 3.0);
+        let mid = Vec3::new((h.sh.0 + h.sh.2 + 1) as f32 * 0.5, top, (h.sh.1 + h.sh.3 + 1) as f32 * 0.5);
+        // (as wide as two pots beside one another, and a hand's breadth)
+        let wide = RUNS * 0.5 + 0.72;
+        let clear = |c: Vec3| {
+            let (x0, x1, z0, z1) = ((c.x - wide).floor() as i32, (c.x + wide).floor() as i32, (c.z - 0.35).floor() as i32, (c.z + BEFORE + 0.68).floor() as i32);
+            x0 > h.sh.0 && x1 < h.sh.2 && z0 > h.sh.1 && z1 < h.sh.3 && (low as i32 - 3..=top as i32 + 1).all(|y| (z0..=z1).all(|z| (x0..=x1).all(|x| !full.contains(&IVec3::new(x, y, z)))))
+        };
+        let mut v: Vec<Vec3> = (-10..=10).flat_map(|i| (-14..=14).map(move |j| mid + Vec3::new(i as f32 * 0.25, 0.0, j as f32 * 0.25))).collect();
+        v.sort_by(|a, b| a.distance_squared(mid).total_cmp(&b.distance_squared(mid)));
+        v.into_iter().find(|c| clear(*c)).map(|c| (c, top - low))
+    })
+}
 struct List {
     h: &'static House,
     v: Vec<Lamp>,

@@ -5,17 +5,21 @@
 //!   chains and baskets full of embers in the foundry.
 //! * How it burns ([`Lamps::show`]): low, as long as nobody is under it; up it goes when they bring somebody; out with the current. It trembles when a press comes down, and a bell on two metres of chain
 //!   goes on swinging for a while.
+//! * Pots of slag on a chain ([`Slag`]): up the shaft alight, past every gallery, and down again black. Each carries its own light, its own fire and its own smoke.
 //! * What it throws: the nearest are lamps of the engine's own, that light walls, machines and people alike, and the very nearest have a shadow: the ribs of a machine on the floor, whoever hangs in it on the
 //!   wall. What one sees of each in the smoke is drawn with everything else that is in the air (`mill_air.rs`, `Air::cones`).
 
 use crate::conv;
 use crate::mill::{Cooked, Kind};
+use crate::mill_air::{Blocks, Step};
 use crate::works::{Here, Moment};
 use bloom_core::civ::own::mill::{course, lamps, numbers};
 use bloom_core::rng::hash01;
+use bloom_core::world::chunk::Reader;
 use bloom_mill::dice::stir;
 use bloom_mill::hall::Cone;
-use bloom_mill::lights::{self, Fixture, HEAD};
+use bloom_mill::lights::{self, Fixture, BEFORE, HEAD, LINKS, RUNS};
+use bloom_mill::rig::{Frame, Pose, Rig};
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 use godot::classes::light_3d::Param;
 use godot::classes::SpotLight3D;
@@ -24,6 +28,13 @@ use std::sync::OnceLock;
 
 /// What the millwright calls them: all lamps of a floor are one model, and which floor that is says the variant.
 pub const MAKE: &str = "house lamps";
+/// And the chain with the pots, and one of those.
+const CHAIN: &str = "slag chain";
+const POT: &str = "slag pot";
+/// Is it something of ours?
+pub fn ours(make: &str) -> bool {
+    matches!(make, MAKE | CHAIN | POT)
+}
 /// Numbers on the sheet (`works.rs`).
 pub const LAMP: u64 = 1 << 43;
 /// The floors that have any, one after the other: those that go all round the shaft, without the street; and the foundry, with whatever hangs in it.
@@ -51,7 +62,8 @@ pub struct Lamp {
 static ALL: [OnceLock<Vec<Lamp>>; 2] = [const { OnceLock::new() }; 2];
 /// Everything that hangs in one of the houses; worked out the first time somebody asks (that takes a moment: not on the thread that draws).
 pub fn laid(house: u8) -> &'static [Lamp] {
-    ALL[house.min(1) as usize].get_or_init(|| hung(house.min(1)))
+    // (and where the pots go, while one is at it)
+    ALL[house.min(1) as usize].get_or_init(|| { lamps::slag(house.min(1)); hung(house.min(1)) })
 }
 /// The same, if somebody has asked already.
 fn known(house: u8) -> Option<&'static [Lamp]> {
@@ -72,6 +84,9 @@ fn hung(house: u8) -> Vec<Lamp> {
 }
 /// All lamps of one floor as one model, in the house's own room: for the millwright.
 pub fn model(k: &Kind) -> Option<Cooked> {
+    let alone = |r: Rig| { let (lo, hi) = r.bounds(); Cooked::of(r, lo - 0.6, hi + 0.6) };
+    if k.make == CHAIN { return Some(alone(lights::chain(k.house, k.long as f32 / 100.0))); }
+    if k.make == POT { return Some(alone(lights::pot(k.house))); }
     let all: Vec<&Lamp> = laid(k.house).iter().filter(|l| l.storey == k.variant).collect();
     let mut rig: Option<bloom_mill::rig::Rig> = None;
     for f in Fixture::ALL {
@@ -114,6 +129,73 @@ pub struct Lamps {
     all: Vec<Own>,
     nodes: Vec<Node>,
     clock: f32,
+    slag: Option<Slag>,
+}
+/// Pots on a chain, in the middle of the shaft.
+struct Slag {
+    /// the upper wheel, in the house's room, and how far under it the other is
+    top: Vec3,
+    long: f32,
+    /// how far the chain has run, and how fast it goes
+    run: f64,
+    speed: f32,
+    /// what a pot is made of, and how it stands (they all stand alike)
+    rig: Option<(std::sync::Arc<Rig>, Pose, Frame)>,
+    parts: [usize; 4],
+}
+/// So fast, metres a second; and so far apart as near as it comes out even.
+const HASTE: f32 = 0.42;
+const APART: f32 = 13.0;
+impl Slag {
+    fn round(&self) -> f32 {
+        2.0 * self.long + std::f32::consts::PI * RUNS
+    }
+    /// Where one of them hangs on the chain, `s` metres along it from the lowest place of the run that goes up, measured from the upper wheel; and how full it is, 0 .. 1.
+    fn along(&self, s: f32) -> (Vec3, f32) {
+        let (r, half) = (RUNS * 0.5, std::f32::consts::PI * RUNS * 0.5);
+        let s = s.rem_euclid(self.round());
+        if s < self.long { return (Vec3::new(-r, s - self.long, 0.0), 1.0); }
+        if s < self.long + half { let a = (s - self.long) / r; return (Vec3::new(-a.cos() * r, a.sin() * r, 0.0), (1.0 - (s - self.long) / half * 1.4).max(0.0)); }
+        if s < 2.0 * self.long + half { return (Vec3::new(r, -(s - self.long - half), 0.0), 0.0); }
+        let a = (s - 2.0 * self.long - half) / r;
+        (Vec3::new(a.cos() * r, -self.long - a.sin() * r, 0.0), ((s - 2.0 * self.long - half) / half * 1.6 - 0.6).clamp(0.0, 1.0))
+    }
+    /// `goes`: how much of the house runs, 0 .. 1.
+    fn show(&mut self, h: &Here, goes: f32, clock: f32, m: &mut Moment) {
+        self.speed += (HASTE * goes - self.speed) * (1.0 - (-m.dt * 0.9).exp());
+        self.run += (self.speed * m.dt) as f64;
+        let key = LAMP | h.no << 32 | 0x100;
+        let kind = Kind { make: CHAIN, variant: 0, house: h.house, long: (self.long * 100.0).round() as u32 };
+        let own = Affine3A::from_translation(self.top);
+        if !m.floor.put(key, kind, h.room * own, m.on, false) { return; }
+        if self.parts[0] == 0 { let Some(r) = m.floor.rig(key) else { return }; self.parts = ["up", "down", "over", "under"].map(|n| r.bone(n) as usize); }
+        // ---- the chain goes on by a pair of links and is where it was; the wheels go round
+        let off = (self.run % LINKS as f64) as f32;
+        let r = RUNS * 0.5;
+        let turn = -((self.run / r as f64) % std::f64::consts::TAU) as f32;
+        for (i, x) in [Affine3A::from_translation(Vec3::new(-r, off, 0.0)), Affine3A::from_translation(Vec3::new(r, -off, 0.0)), Affine3A::from_rotation_z(turn), Affine3A::from_rotation_translation(Quat::from_rotation_z(turn), Vec3::NEG_Y * self.long)].into_iter().enumerate() {
+            m.floor.part(key, self.parts[i], &x, 0.0, 0.0);
+        }
+        let near = { let p = h.room.inverse().transform_point3(m.eye); h.room.transform_point3(self.top.with_y(p.y.clamp(self.top.y - self.long, self.top.y))) };
+        if near.distance(m.eye) < 26.0 && self.speed > 0.03 { m.hums.push((key, "arm.on.mill.chainrun", near, 0.30 * self.speed / HASTE, 0.8)); }
+        // ---- and the pots
+        let n = (self.round() / APART).round().max(2.0) as usize;
+        for i in 0..n {
+            let (p, full) = self.along(self.run as f32 + self.round() * i as f32 / n as f32);
+            let key = key + 1 + i as u64;
+            // (each swings a little, as it has been set down on)
+            let sway = [stir(clock * 0.9, i as u64 + 3), stir(clock * 0.8, i as u64 + 31)].map(|v| v * 0.022 * (self.speed / HASTE).min(1.0));
+            let at = h.room * own * Affine3A::from_rotation_translation(Quat::from_rotation_x(sway[0]) * Quat::from_rotation_z(sway[1]), p + Vec3::Z * BEFORE);
+            if !m.floor.put(key, Kind { make: POT, variant: 0, house: h.house, long: 0 }, at, m.on, false) { continue; }
+            if self.rig.is_none() { if let Some(r) = m.floor.rig(key) { let pose = r.still(); let f = r.solve(&pose, &[]); self.rig = Some((r, pose, f)); } }
+            let Some((rig, pose, frame)) = &mut self.rig else { continue };
+            let glow = full * (0.92 + if m.air.calm() { 0.0 } else { 0.12 * stir(clock * 3.1, i as u64 * 7 + 1) });
+            m.floor.part(key, 0, &Affine3A::IDENTITY, 0.0, glow);
+            if full < 0.05 { continue; }
+            pose.lamp.iter_mut().for_each(|l| *l = glow * 1.7);
+            m.air.machine(&Step { key, rig, pose, frame, who: &[], score: None, from: 0.0, to: 0.0, run: clock + i as f32 * 17.0 + 1.0, at }, &mut Blocks(Reader::new(m.store)));
+        }
+    }
 }
 impl Drop for Lamps {
     fn drop(&mut self) {
@@ -126,13 +208,16 @@ fn number(f: Fixture) -> usize {
 
 impl Lamps {
     /// Once in every picture, after everything else in the house. `burn` says of a machine how much its lamp is to give, 0 .. 1; `still`: is that floor standing?
-    pub fn show(&mut self, h: &Here, burn: &dyn Fn(u8) -> f32, m: &mut Moment) {
+    /// `goes`: how much of the house runs.
+    pub fn show(&mut self, h: &Here, burn: &dyn Fn(u8) -> f32, goes: f32, m: &mut Moment) {
         // ---- hang them up, as soon as somebody has made them. (Only their own light falls on them, and the fire's)
         for s in 1..=STOREYS {
             let key = LAMP | h.no << 32 | s as u64;
             if m.floor.at(key).is_none() && m.floor.put(key, Kind { make: MAKE, variant: s, house: h.house, long: 0 }, h.room, m.on, false) { self.all.iter_mut().filter(|o| o.lamp.storey == s).for_each(|o| o.told = -1.0); }
         }
         let Some(laid) = known(h.house) else { return };
+        if self.slag.is_none() { self.slag = lamps::slag(h.house).map(|(top, long)| Slag { top, long, run: h.now, speed: HASTE, rig: None, parts: [0; 4] }); }
+        if let Some(s) = &mut self.slag { s.show(h, goes, self.clock, m); }
         if self.all.is_empty() {
             let parts: Vec<Vec<usize>> = (1..=STOREYS).map(|s| heads(laid, s)).collect();
             self.all = laid.iter().enumerate().map(|(i, l)| Own { lamp: *l, at: h.room * l.hook, part: parts[l.storey as usize - 1][i], k: 0.0, off: Vec2::ZERO, speed: Vec2::ZERO, down: 0.0, told: -1.0 }).collect();
