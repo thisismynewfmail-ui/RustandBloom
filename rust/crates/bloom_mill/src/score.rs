@@ -283,6 +283,8 @@ struct HoldPart {
     crush: Option<CrushPart>,
     /// only a head: `seat` is the end of its neck
     neck: bool,
+    /// a block: `seat` is its middle
+    block: f32,
     mask: MaskPart,
 }
 /// What is done to a face, thread by thread; each has hold of it only from its first word on, and until it is told to let go.
@@ -317,6 +319,7 @@ pub struct Score {
     arms: Vec<ArmPart>,
     shakes: Vec<Shake>,
     things: Vec<ThingPart>,
+    loose: Vec<(u8, Part)>,
     holds: Vec<HoldPart>,
     pub fx: Vec<Emit>,
     pub hums: Vec<Hum>,
@@ -325,7 +328,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], spins: vec![], lamps: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], spins: vec![], lamps: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -446,6 +449,13 @@ impl Score {
         self.things.push(ThingPart { keys: vec![Key { t: 0.0, v: Lay { at, turn, arc: Vec3::ZERO }, e: Ease::Line }], size: Track(vec![Key { t: 0.0, v: 1.0, e: Ease::Line }]) });
         self.things.len() as u8 - 1
     }
+    /// A limb, a trunk or a head that lies there already when it begins (`at`: where its root joint is). If it is fastened to whoever is in it (`Deed::Fit`), it is
+    /// theirs from then on. A head is somebody, and looks about.
+    pub fn limb(&mut self, p: Part, at: Spot, turn: Quat) -> u8 {
+        let i = self.thing(at, turn);
+        self.loose.push((i, p));
+        i
+    }
     pub fn things(&self) -> usize {
         self.things.len()
     }
@@ -519,6 +529,11 @@ impl Score {
         let t = self.seat(who, t, long, at, turn, e);
         self.holds[who as usize].neck = true;
         t
+    }
+    /// They were pressed long ago: a block, half as wide as that. From now on `seat` means its middle, and their face looks out in front of it.
+    pub fn block(&mut self, who: u8, half: f32) {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
+        self.holds[who as usize].block = half;
     }
     fn mask(&mut self, who: u8) -> &mut MaskPart {
         while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
@@ -700,13 +715,21 @@ impl Score {
         let (i, j) = (self.cues.partition_point(|c| c.t <= a), self.cues.partition_point(|c| c.t <= b));
         &self.cues[i..j.max(i)]
     }
-    /// Which part of somebody the n-th thing is, once it has come off them.
+    /// Which part of somebody the n-th thing is just then: once it has come off them, or from the beginning ([`Score::limb`]), until it is fastened to somebody.
     pub fn part_of(&self, i: u8, t: f32) -> Option<Part> {
-        self.cues.iter().take_while(|c| c.t <= t).find_map(|c| match c.what { What::Deed(Deed::Off(p, k)) if k == i => Some(p), _ => None })
+        let mut p = self.loose.iter().find(|l| l.0 == i).map(|l| l.1);
+        for c in self.cues.iter().take_while(|c| c.t <= t) {
+            match c.what { What::Deed(Deed::Off(q, k)) if k == i => p = Some(q), What::Deed(Deed::Fit(k)) if k == i => p = None, _ => {} }
+        }
+        p
     }
-    /// What is still on somebody who had `has` when it began.
+    /// What is on somebody then who had `has` when it began.
     pub fn left(&self, has: u8, t: f32) -> u8 {
-        self.cues.iter().take_while(|c| c.t <= t).fold(has, |h, c| match c.what { What::Deed(Deed::Off(p, _)) => h & !p.bit(), _ => h })
+        self.cues.iter().take_while(|c| c.t <= t).fold(has, |h, c| match c.what {
+            What::Deed(Deed::Off(p, _)) => h & !p.bit(),
+            What::Deed(Deed::Fit(k)) => h | self.loose.iter().find(|l| l.0 == k).map_or(0, |l| l.1.bit()),
+            _ => h,
+        })
     }
     /// What is flying about just then.
     pub fn flying(&self, t: f32) -> impl Iterator<Item = &Emit> {
@@ -817,6 +840,7 @@ impl Score {
                 out.crush = Some(Crush { room: glam::Affine3A::from_rotation_translation(q, p), from: c.from, now: Vec3::new(c.walls[0].at(t), c.walls[1].at(t), c.walls[2].at(t)), fill: c.fill.at(t), nip: c.nip.as_ref().map(|n| (n.0.at(t), n.1)), heat: c.heat.at(t), line: c.line.at(t) });
             }
             out.neck = h.neck;
+            out.block = h.block;
             let m = &h.mask;
             out.mask = Mask {
                 lid: [thread(&m.lids[0], t), thread(&m.lids[1], t)], smile: thread(&m.smile, t), power: thread(&m.power, t), lips: thread(&m.lips, t),

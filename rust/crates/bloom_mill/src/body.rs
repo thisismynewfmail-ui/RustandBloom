@@ -107,6 +107,8 @@ pub struct Held {
     pub crush: Option<Crush>,
     /// `seat` is the end of their neck and not the bottom of their spine: a head by itself
     pub neck: bool,
+    /// they have been pressed long ago, and are a block, half as wide as this; `seat` is its middle, and their face looks out in front. 0: they are not
+    pub block: f32,
     /// what is being done to their face
     pub mask: Mask,
 }
@@ -196,6 +198,11 @@ impl Figure {
     }
     /// Bend them.
     pub fn pose(&self, h: &Held, now: f32) -> Body {
+        if h.block > 0.0 {
+            let mut at = [h.seat; NJ];
+            at[J::Face as usize] = h.seat * Affine3A::from_translation(Vec3::NEG_Z * h.block);
+            return Body { at, has: self.has, tall: h.block * 2.0 };
+        }
         if h.neck {
             // (only a head: it looks about, and that is all it does)
             let mut b = self.piece(Part::Head).moved(h.seat);

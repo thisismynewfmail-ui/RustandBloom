@@ -1,6 +1,7 @@
 //! For looking at machines without starting anything.
 //!
 //!   mill list
+//!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
 //!   mill one <station> out.png [option=0] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
@@ -74,6 +75,18 @@ impl Stage<'_> {
     }
 }
 
+/// Somebody who was pressed long ago, about the middle of what they are now: their corners, their colours.
+fn block(d: &Doll, has: u8, half: f32, at: Affine3A) -> Rig {
+    use bloom_mill::squash::*;
+    let ball = folded(&d.figure.build, has, Affine3A::from_translation(Vec3::Y * 0.35));
+    let pts = d.corners(&ball);
+    let (mid, h) = room(pts.iter().copied());
+    let now = Vec3::splat(half).min(h * 1.01);
+    let shut = Press { room: Affine3A::from_translation(mid), from: h * 1.01, now, fill: 0.0, seed: 7, far: None };
+    let far = Far::of(pts.iter().map(|p| shut.inside(*p - mid) / now));
+    let press = Press { fill: 1.0, far: Some(far), ..shut };
+    d.rig(&ball, Some(&|p| at.transform_point3((press.at(p) - mid) * (half / now))))
+}
 /// The rail that the house brings to whatever has a dock.
 fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
     use bloom_mill::station::dock::*;
@@ -104,6 +117,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     if !nobody {
         for (b, h) in who.iter().zip(&held) {
             let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
+            if let (Some(_), true) = (doll, h.block > 0.0) { if let Some(d) = st.fine() { dolls.push(block(d, b.has, h.block, h.seat)); } continue; }
             match (doll, &h.crush) {
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
                 (Some(d), None) => dolls.push(d.rig(&b, None)),
@@ -169,7 +183,8 @@ fn main() {
             let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
             for h in now.heads.iter_mut().take(heads.len()) { *h = mind(&n); }
             let fine = doll.as_ref().map(|d| d.finer(0.04));
-            let st = Stage { rig, spec, heads, now, make: m, score, figure, fine, rails: rails(&rig, spec.house), far: Default::default() };
+            let rails = rails(&rig, spec.house);
+            let st = Stage { rig, spec, heads, now, make: m, score, figure, fine, rails, far: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
