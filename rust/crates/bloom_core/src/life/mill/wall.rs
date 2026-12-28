@@ -378,7 +378,7 @@ impl Society {
             _ => return v,
         };
         if matches!(d.what, What::Cube | What::Load | What::Ware | What::Frame) { return v; }
-        let mut on = if let Where::On(w) = t.at { f.along(t.id).map(|a| (w, (g.ways[w as usize].um - a.1) as f32 / 1e6)) } else { None };
+        let mut on = if let Where::On(w) = t.at { f.along(t.id).map(|a| (w, g.ways[w as usize].um.saturating_sub(a.1) as f32 / 1e6)) } else { None };
         for k in 0..9 {
             let to = (if k == 0 { t.to } else { None }).or_else(|| m.works.next_for(&d).into_iter().find_map(|n| g.find(n)));
             let Some(s) = to else {

@@ -69,7 +69,7 @@ pub static TASTES: &[Taste] = tastes! {
     "hopper" { "gulp" 3 0 3 0; "bolt" 4 -6 3 -6; "pick" -1 5 0 7; "cough" 1 1 2 0; "hold" 5 5 6 0; }
     "jaws" { "chew" 9 4 8 0; "first" -4 -6 1 0; "crack" 8 1 6 -2; "gum" 8 8 6 0; "feed" 0 0 1 0; }
     "shredder" { "feet" 10 5 8 0; "head" -4 -5 1 0; "knees" 10 4 9 -3; "spare" 6 3 4 6; "load" 0 0 1 0; }
-    "cuber" { "cube" 3 0 3 3; "slow" 9 8 7 1; "twice" 6 2 3 0; "blind" 4 0 -3 4; }
+    "cuber" { "cube" 3 0 3 3; "slow" 9 8 7 1; "twice" 6 2 3 0; "blind" 4 0 -3 4; "bits" 1 0 1 4; "pair" 7 4 6 2; }
     "mangle" { "once" 3 -2 2 2; "thrice" 8 6 6 1; "sheet" 4 1 8 3; "limbs" 0 0 0 3; }
     "stacker" { "wall" 0 0 1 3; "blind" 6 0 0 2; "fetch" 0 5 2 4; "yard" 4 0 8 0; "fire" 4 1 4 0; }
     "magnet" { "grab" 0 0 1 0; "one" 0 3 1 6; "sweep" 0 2 0 3; "shake" 7 1 8 -4; "keep" 8 6 5 -2; }
