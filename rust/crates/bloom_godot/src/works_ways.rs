@@ -32,7 +32,7 @@ use bloom_mill::flow::{End, Kind as Goes, St, Tok, Tr};
 use bloom_mill::plan;
 use bloom_mill::ride::{between, wrap, yaw_of, At, Lay, Net, Runs, Soft, Swing, Told, Trail};
 use bloom_mill::rig::{Frame, Pose, Rig};
-use bloom_mill::station::{cup, hanger, Now, Spec};
+use bloom_mill::station::{cup, hanger, picker, Now, Spec};
 use bloom_mill::ways::{self, Carrier, Rows, LINK, TRAY};
 use bloom_mill::works::What;
 use crossbeam_channel::{unbounded, Receiver, Sender};
@@ -289,6 +289,10 @@ struct Rider {
     pile: Option<u64>,
     /// it has a node of its own on the way
     laid: bool,
+    /// a limb that is nobody's: where it ought to have been in the last picture, and where it was drawn; and it waits for the hand over the pegs: where, and for how long
+    raw: Option<Vec3>,
+    drawn: Option<Affine3A>,
+    asks: Option<(Affine3A, f32)>,
 }
 impl Rider {
     fn new(tok: Tok) -> Rider {
@@ -296,7 +300,7 @@ impl Rider {
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, tick: seed as u32, owed: 0.0,
-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false,
+            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false, raw: None, drawn: None, asks: None,
         }
     }
     /// How often it is worked out just now, in pictures.
@@ -364,6 +368,43 @@ struct Stood {
 /// Something that goes along a way in one of the pools: which model and which pool, where, how it leans, has it anything in its fingers; and which of the five heaps it is.
 struct Goer { part: u8, what: Bears, at: Affine3A, lean: Quat, full: bool, glow: f32, heat: f32, which: usize }
 
+/// What sees to the pegs (`bloom_mill::station::picker`), as far as it is to be seen: what goes from a peg to a belt, or from the washing line to a peg, does not go there by itself. It is somewhere else in the books
+/// from one moment to the next; here it stays where it is until the hand has come for it, and is brought.
+#[derive(Default)]
+struct Picker {
+    /// the middle of the floor of its bay, and how far there are pegs, in the house's room
+    bay: Option<(Vec3, Vec3, Vec3)>,
+    palm: Vec3,
+    open: f32,
+    /// under which docket it has something, how far it has got with that (0 .. 1), how many seconds it takes, and in which picture it was last heard of
+    has: Option<(Tok, f32, f32, u32)>,
+    /// who waits for it: where it would have to take hold, and how far it is from there to where that goes
+    waits: Vec<(Tok, Vec3, f32)>,
+    /// what it feels after when there is nothing to do, and until when
+    after: Vec3,
+    until: f32,
+    up: bool,
+    seen: f32,
+    tick: u32,
+    lit: usize,
+    pose: Option<Pose>,
+    frame: Frame,
+}
+impl Picker {
+    /// Whatever is nearer than that goes there by itself: it slips.
+    const SLIPS: f32 = 0.8;
+    fn in_reach(&self, q: Vec3) -> bool {
+        self.bay.is_some_and(|(_, lo, hi)| q.cmpgt(lo).all() && q.cmplt(hi).all())
+    }
+    /// A limb is to be there now. If that is somewhere else than it was in the last picture it stays where it is, and waits.
+    fn is_asked(&self, r: &mut Rider, to: Vec3) {
+        let Some(was) = r.raw.replace(to) else { return };
+        if was.distance(to) < Picker::SLIPS || !r.shown || r.dist > 22.0 || r.asks.is_some() || !self.in_reach(was) || !self.in_reach(to) { return; }
+        let Some(at) = r.drawn else { return };
+        (r.asks, r.soft, r.fall) = (Some((at, 0.0)), Soft::default(), None);
+    }
+}
+
 /// The ways of one house.
 #[derive(Default)]
 pub struct Ways {
@@ -394,6 +435,7 @@ pub struct Ways {
     /// whoever is so far off that they are one of many (`works_many.rs`); and how much room everything takes up that is kept at a station
     many: Many,
     rooms: FxHashMap<St, works_many::Place>,
+    hand: Picker,
 }
 
 impl Ways {
@@ -416,6 +458,14 @@ impl Ways {
         })).collect();
         self.goers.clear();
         self.swells.clear();
+        if self.hand.bay.is_none() {
+            if let Some(st) = h.plan.machines.iter().position(|q| q.id == "pegs") {
+                let q = self.room_of(h, st as St);
+                let floor = h.plan.machines[st].floor as f32 + 1.0;
+                let mid = ((q.lo + q.hi) * 0.5).with_y(floor);
+                (self.hand.bay, self.hand.palm) = (Some((mid, q.lo - Vec3::new(1.0, 0.4, 1.0), q.hi + Vec3::new(1.0, 1.4, 1.0))), mid + Vec3::Y * 2.9);
+            }
+        }
         let mut all = std::mem::take(&mut self.all);
         for w in &h.look.ways {
             for (metres, p) in &w.on {
@@ -429,6 +479,7 @@ impl Ways {
             r.beat = self.beat;
             self.keeps(h, m, *st, *n, p, r);
         }
+        self.hand_goes(h, m);
         // ---- whoever is not there any more leaves a frame for the next
         let beat = self.beat;
         all.retain(|_, r| {
@@ -522,6 +573,7 @@ impl Ways {
             Mount::Bed | Mount::Slide | Mount::Cage => { let d = w.at(s).1; let x = Vec3::new(yaw.cos(), 0.0, -yaw.sin()); let x = (x - d * x.dot(d)).normalize_or(Vec3::X); Quat::from_mat3(&Mat3::from_cols(x, x.cross(d), -d)) }
             _ => Quat::from_rotation_y(yaw),
         };
+        if is_a_limb(p) { self.hand.is_asked(r, at); }
         let was = r.at;
         (r.goes, r.fall) = (true, None);
         let at = r.soft.step(m.dt, &Affine3A::from_rotation_translation(turn, at), speed.abs() * m.dt * 1.8 + 0.01);
@@ -718,7 +770,7 @@ impl Ways {
             return;
         }
         // ---- or something. (What has gone out of sight does not lie where it was seen last)
-        if !r.shown { if std::mem::take(&mut r.laid) { m.gone(h, p); } return; }
+        if !r.shown { r.drawn = None; if std::mem::take(&mut r.laid) { m.gone(h, p); } return; }
         r.laid = true;
         match &p.is {
             Seen::Part(l) if l.pressed.is_none() => {
@@ -729,7 +781,8 @@ impl Ways {
                     Mount::Tray => limb_lies(size, &mut d, 0.12, 0.0),
                     _ => limb_lies(size, &mut d, 0.55, 0.0),
                 };
-                m.lies(h, p, h.key(3) | WAY, bed * own);
+                let at = self.by_the_hand(h, m, p, r, h.room.inverse() * bed * own, size.y);
+                m.lies(h, p, h.key(3) | WAY, h.room * at);
             }
             Seen::Part(_) | Seen::Block(_) => { m.lies(h, p, h.key(3) | WAY, bed * lying(size, &mut d)); }
             Seen::Load { hot, .. } => { let at = h.room.inverse() * bed; self.adds(yard, r.tr, Bears::Heap, at, Quat::from_rotation_y(d.range(-3.0, 3.0)), true, 0.0, if *hot { 0.8 } else { 0.0 }, r.seed as usize); }
@@ -754,6 +807,9 @@ impl Ways {
             }
             return;
         }
+        // (on a peg nothing falls: it is hung there)
+        let limb = c.id == "pegs" && is_a_limb(p);
+        if limb { self.hand.is_asked(r, at.translation.into()); r.goes = false; }
         let (at, down) = r.drops(m.dt, &at);
         r.at = at;
         r.tick = r.tick.wrapping_add(1);
@@ -787,13 +843,15 @@ impl Ways {
             _ => return,
         };
         let key = mix(key ^ (p.tok as u64) << 32);
-        let far = r.dist > if self.many.has(key) { works_many::NEAR } else { works_many::FAR };
+        let far = r.asks.is_none() && r.dist > if self.many.has(key) { works_many::NEAR } else { works_many::FAR };
         if far && self.many.far(key, of, || look, &(at * own), m.floor) {
             if r.held.take().is_some() { m.gone(h, p); }
+            r.drawn = None;
             return;
         }
-        if !r.shown || (r.tick % 8 != 0 && r.held.is_some() && r.fall.is_none()) { return; }
-        m.lies(h, p, h.key(5) | WAY, world * own);
+        if !r.shown || (r.tick % 8 != 0 && r.held.is_some() && r.fall.is_none() && r.asks.is_none()) { return; }
+        let to = if limb { h.room * self.by_the_hand(h, m, p, r, at * own, size.y) } else { world * own };
+        m.lies(h, p, h.key(5) | WAY, to);
         // (it is there: a few times a second will do from now on)
         r.held = Some(Held::default());
     }
@@ -808,6 +866,117 @@ impl Ways {
         if !m.floor.put(key, kind, at, m.on, false) { return; }
         if r.pile.replace(key).is_none() || r.tick % 40 == 0 { let q = &mut Reader::new(m.store); m.floor.light(key, &mut |p| round_it(q, p)); }
         if let Some(n) = m.floor.node(key) { if n.is_visible() != r.shown { n.set_visible(r.shown); } }
+    }
+
+    // ------------------------------------------------------------- the hand over the pegs
+
+    /// A limb is to be there, in the house's room, and is `long` metres long. Is it in the hand over the pegs, or does it wait for that? Then that is where it is.
+    fn by_the_hand(&mut self, h: &Here, m: &mut Moment, p: &Piece, r: &mut Rider, to: Affine3A, long: f32) -> Affine3A {
+        let Some((from, since)) = r.asks else { r.drawn = Some(to); return to };
+        // (it is taken by the end that is uppermost, and hung up by the one that will be; in between the fingers slide along it)
+        let end = |a: &Affine3A| Vec3::NEG_Y * if a.transform_vector3(Vec3::NEG_Y).y > 0.25 { (long - 0.08).max(0.0) } else { 0.0 };
+        let palm = |a: &Affine3A| a.transform_point3(end(a)) + Vec3::Y * picker::GRIP;
+        let (a, z) = (palm(&from), palm(&to));
+        let b = &mut self.hand;
+        let out = match b.has.as_mut().filter(|q| q.0 == p.tok) {
+            Some(q) => {
+                q.3 = self.beat;
+                let t = q.1;
+                let s = |lo: f32, hi: f32| { let x = ((t - lo) / (hi - lo)).clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+                let up = (0.28 + 0.07 * a.distance(z)) * (s(0.0, 1.0) * std::f32::consts::PI).sin();
+                let (over, down) = (s(0.12, 0.86), s(0.05, 0.95));
+                b.palm = Vec3::new(a.x + (z.x - a.x) * over, a.y + (z.y - a.y) * down + up, a.z + (z.z - a.z) * over);
+                let turn = Quat::from_mat3a(&from.matrix3).normalize().slerp(Quat::from_mat3a(&to.matrix3).normalize(), s(0.18, 0.88));
+                let by = end(&from).lerp(end(&to), s(0.30, 0.72));
+                let at = Affine3A::from_rotation_translation(turn, b.palm - Vec3::Y * picker::GRIP) * Affine3A::from_translation(-by);
+                if t >= 1.0 {
+                    (b.has, r.asks, r.soft) = (None, None, Soft::default());
+                    if r.dist < 16.0 { m.heard.push(("arm.mill.clip", h.room.transform_point3(z), 0.35, 1.0)); }
+                    to
+                } else { at }
+            }
+            // (it has more to do than it can do: then it is there, as it always was)
+            None if since > 7.0 => { r.asks = None; to }
+            None => {
+                r.asks = Some((from, since + m.dt));
+                b.waits.push((p.tok, a, a.distance(z)));
+                from
+            }
+        };
+        r.drawn = Some(out);
+        out
+    }
+    /// It goes to whatever waits for it, and takes hold; it brings what it has; and when there is nothing to do it feels after whoever is down there, and does not quite reach them.
+    fn hand_goes(&mut self, h: &Here, m: &mut Moment) {
+        let (b, dt, beat) = (&mut self.hand, m.dt.min(0.1), self.beat);
+        let Some((mid, lo, hi)) = b.bay else { return };
+        // ---- is anything of it to be seen?
+        b.tick = b.tick.wrapping_add(1);
+        b.seen += dt;
+        if b.tick % 6 == 0 {
+            let (a, z) = (h.room.transform_point3(mid + Vec3::Y * 2.4), h.room.transform_point3(b.palm));
+            if a.distance(m.eye) < 32.0 && (a.distance(m.eye) < 6.0 || m.shows(a) || m.shows(z)) { b.seen = 0.0; }
+        }
+        let shown = b.seen < 1.0;
+        let key = WAY | h.no << 32 | 0x7000_0001;
+        if !shown {
+            (b.has, b.open) = (None, 0.5);
+            b.waits.clear();
+            if b.up { if let Some(n) = m.floor.node(key) { if n.is_visible() { n.set_visible(false); } } }
+            return;
+        }
+        // ---- what is there to do?
+        let mut waits = std::mem::take(&mut b.waits);
+        waits.sort_by(|x, y| x.1.distance(b.palm).total_cmp(&y.1.distance(b.palm)));
+        if let Some(q) = &mut b.has { if q.3 == beat { q.1 += dt / q.2; } else { b.has = None; } }
+        let you = h.room.inverse().transform_point3(m.eye);
+        let mut open = 0.0;
+        let mut idle = 0.0;
+        if b.has.is_none() {
+            let (want, fast) = if let Some((tok, at, far)) = waits.first() {
+                open = 0.45;
+                if b.palm.distance(*at) < 0.05 {
+                    // (a moment for the fingers to shut)
+                    let secs = 0.9 + far / 1.4;
+                    b.has = Some((*tok, -0.25 / secs, secs, beat));
+                    m.heard.push(("arm.mill.clamp", h.room.transform_point3(*at), 0.30, 1.15));
+                }
+                (*at, 2.8)
+            } else if you.cmpgt(lo).all() && you.cmplt(hi).all() {
+                // (over whoever is there, a hand's breadth higher than they can jump; and a good deal slower than they walk)
+                (open, idle) = (0.75 + 0.25 * stir(m.clock * 0.5, 77), 1.0);
+                (Vec3::new(you.x, (you.y + 1.05).clamp(mid.y + 2.35, mid.y + 3.4), you.z), 0.7)
+            } else {
+                (open, idle) = (0.45 + 0.35 * stir(m.clock * 0.3, 78), 1.0);
+                if m.clock > b.until || b.until > m.clock + 30.0 {
+                    let mut d = Dice::new(h.no ^ (m.clock * 9.0) as u64);
+                    b.until = m.clock + d.range(4.0, 11.0);
+                    b.after = mid + Vec3::new(d.range(-0.4, 0.4) * (hi.x - lo.x - 2.0), d.range(2.2, 3.3), d.range(-0.4, 0.4) * (hi.z - lo.z - 2.0));
+                }
+                (b.after, 0.9)
+            };
+            // (it goes over everything, and comes down on it)
+            let aside = (want - b.palm).with_y(0.0).length();
+            let d = want + Vec3::Y * (aside - 0.1).clamp(0.0, 1.0) * 0.5 - b.palm;
+            let l = d.length();
+            if l > 1e-4 { b.palm += d / l * (l * 7.0).min(fast).min(l / dt.max(1e-3)) * dt; }
+        } else if b.has.is_some_and(|q| q.1 > 0.96) { open = 0.5; }
+        b.open += (open - b.open) * (1.0 - (-dt * 10.0).exp());
+        // ---- and that is what it looks like
+        let kind = Kind { make: "picker", variant: 0, house: h.house, long: 100 };
+        let top = mid + Vec3::Y * picker::CEILING;
+        if !m.floor.put_in(key, kind, h.room * Affine3A::from_translation(top), Some(((lo - top).with_y(-picker::CEILING), (hi - top).with_y(0.2))), m.on, false) { return; }
+        b.up = true;
+        if let Some(n) = m.floor.node(key) { if !n.is_visible() { n.set_visible(true); } }
+        let Some(rig) = m.floor.rig(key) else { return };
+        let pose = b.pose.get_or_insert_with(|| rig.still());
+        rig.still_into(pose);
+        picker::reaches(&rig, pose, &picker::Reach { palm: b.palm - top, yaw: 50.0 * stir(m.clock * 0.09, 79), open: b.open, clock: m.clock, idle });
+        rig.solve_into(pose, &[], &mut b.frame);
+        m.floor.pose(key, pose, &b.frame);
+        let q = &mut Reader::new(m.store);
+        let n = m.floor.light_some(key, b.lit, 8, &mut |p| round_it(q, p));
+        b.lit = if b.lit + 8 >= n { 0 } else { b.lit + 8 };
     }
 
     // ------------------------------------------------------------- one of many (`works_many.rs`)
@@ -1148,6 +1317,10 @@ fn key_of(h: &Here, i: usize) -> u64 {
 /// About which place one of them swings.
 fn pivot(b: Bears) -> Affine3A {
     match b { Bears::On(Carrier::Cup) => Affine3A::from_translation(Vec3::Y * 0.08), _ => Affine3A::IDENTITY }
+}
+/// An arm or a leg, and nobody's: what a hand can take hold of.
+fn is_a_limb(p: &Piece) -> bool {
+    matches!(&p.is, Seen::Part(l) if l.pressed.is_none() && l.seat() != Seat::Torso)
 }
 /// A rail is never quite even: how that shakes whoever goes along it.
 fn rough(r: &Rider) -> [f32; 2] {

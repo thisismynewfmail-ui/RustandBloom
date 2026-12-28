@@ -134,13 +134,15 @@ impl Society {
                 continue;
             }
             let it = if a.who != 0 { It::Soul(a.who) } else if let Some(x) = a.what.first() { It::Part(*x) } else { if let Some(m) = self.works.mills.at_mut(l) { m.gate.remove(0); } continue };
-            let mut d = Docket { letter: a.letter, clips: a.clips, ..Docket::default() };
+            // (whoever has been pressed has no trunk any more that anybody could see. They are not a head because of that)
+            let flat = match &it { It::Soul(id) => self.p(*id).droid.as_deref().is_some_and(super::victims::is_flat), It::Part(x) => x.pressed.is_some(), _ => false };
+            let mut d = Docket { letter: a.letter, clips: a.clips, what: if flat { What::Cube } else { What::default() }, ..Docket::default() };
             self.reads_the_scales(&it, &mut d);
             // (a cube is not hung up again: it goes on the floor of the shop, with a ticket)
             if d.what == What::Cube {
                 if let Some(m) = self.works.mills.at_mut(l) { m.gate.remove(0); }
                 let lot = self.works.mills.at(l).and_then(|m| m.page_of(a.who)).map_or(0, |t| t.no);
-                self.into_the_store(l, Cargo { docket: Docket { lot, ..d }, it });
+                self.is_up_in_the_store(l, Cargo { docket: Docket { lot, ..d }, it });
                 continue;
             }
             let way = match d.what { What::Head => "weigh.riser", What::Limb => "weigh.parts", _ => "weigh.receive" };

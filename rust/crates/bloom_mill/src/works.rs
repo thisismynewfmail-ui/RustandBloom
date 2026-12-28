@@ -807,7 +807,8 @@ impl<C: Slip + Default> Works<C> {
         match post.id {
             "weigh" => if let Some(t) = k.at("receive.weigh") { k.add("back", 1.0, &[t], &[]); },
             "receive" => {
-                if let Some(t) = k.at("hang.receive") { if let Some(o) = k.add("back", 1.0, &[t], &[("receive.weigh", 1)]) { o.kind = 1; } return k.v; }
+                // (whoever comes up again goes first. But when there is no room for them upstairs, whoever comes in is let by: the scales are not free before those have gone, and both would wait for ever)
+                if let Some(o) = k.at("hang.receive").and_then(|t| k.add("back", 1.0, &[t], &[("receive.weigh", 1)])) { o.kind = 1; return k.v; }
                 let Some(t) = k.at("weigh.receive") else { return k.v };
                 let d = k.d(t).clone();
                 let to = [("receive.hang", 1)];

@@ -1,9 +1,10 @@
 //! Many of a kind, drawn as one.
 //!
 //! A wall of eighty heads, two rings of them over the galleries, a room full of arms on pegs, a stack of blocks with somebody in each of them; and everybody who hangs in a frame on the
-//! other side of the shaft, two floors up, three floors down. Whoever is near is somebody, with a doll and a face of their own that looks about. A dozen metres off one sees that it is a head, whose it is and which way it looks, and no more than that; and a hundred dolls are some hundreds
-//! of things to draw. So from there on a dozen of them are one model, put together on a thread out of what each of them looked like when they were last seen by themselves, one part to
-//! each, and drawn as the machines are (`mill.rs`): where each of them is, is a line on the sheet. Whoever comes nearer has a doll again in the same picture, and in the same place.
+//! other side of the shaft, two floors up, three floors down. Whoever is near is somebody, with a doll and a face of their own that looks about. A dozen metres off one sees that it is a
+//! head, whose it is and which way it looks, and no more than that; and a hundred dolls are some hundreds of things to draw. So from there on a dozen of them are one model, put together on a
+//! thread out of what each of them looked like when they were last seen by themselves, one part to each, and drawn as the machines are (`mill.rs`): where each of them is, is a line on the
+//! sheet. Whoever comes nearer has a doll again in the same picture, and in the same place.
 //!
 //! `works_ways.rs` says in every picture who is far off, and where ([`Many::far`]); as long as nothing has been put together for them they are drawn by themselves.
 
@@ -40,6 +41,8 @@ pub const NEAR: f32 = 11.0;
 /// The same for whoever hangs in a frame: one sees longer whether somebody pulls at a cuff.
 pub const HUNG_FAR: f32 = 17.0;
 pub const HUNG_NEAR: f32 = 14.5;
+/// And of them nothing is drawn that is finer than that, metres.
+const GRAIN: f32 = 0.025;
 const NAME: &str = "many";
 /// How many models there have ever been.
 static MADE: AtomicU32 = AtomicU32::new(1);
@@ -128,6 +131,7 @@ fn seen(l: Look, frame: &mut Option<(Arc<Rig>, Arc<Canvas>)>) -> Seen {
             let at: Vec<Affine3A> = bones.iter().map(|b| root * *b).collect();
             let mut parts = vec![iron(&rig, &rig.idx, &at, sheet, true), iron(&rig, &rig.open, &at, sheet, false)];
             if let Some(q) = who { let own = q.3; parts.extend(baked(*q, &own, true)); }
+            for q in &mut parts { coarser(q, GRAIN); }
             Seen { parts, root: Affine3A::IDENTITY }
         }
     }
@@ -163,6 +167,27 @@ fn halved(c: &Canvas) -> Canvas {
         if n > 1 { out.put(x, y, [(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8, mark]); }
     } }
     out
+}
+/// What is finer than that is left out: nobody sees it from the other side of a shaft, and it is half of all there is. (Corners that lie in one place lie in one place still.)
+fn coarser(q: &mut Skin, grain: f32) {
+    let at: Vec<Vec3> = q.s.pos.iter().map(|p| (Vec3::from(*p) / grain).round() * grain).collect();
+    let mut had = vec![u32::MAX; at.len()];
+    let (mut s, mut polish) = (Surf::default(), vec![]);
+    for t in q.s.idx.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|i| at[t[i] as usize]);
+        if (b - a).cross(c - a).length() < grain * grain * 0.5 { continue; }
+        for i in t.iter().map(|i| *i as usize) {
+            if had[i] == u32::MAX {
+                had[i] = s.pos.len() as u32;
+                s.pos.push(at[i].into());
+                s.nrm.push(q.s.nrm[i]);
+                s.uv.push(q.s.uv[i]);
+                polish.extend(q.polish.get(i).copied());
+            }
+            s.idx.push(had[i]);
+        }
+    }
+    (q.s, q.polish) = (s, polish);
 }
 /// Some of the sides of something that the millwright has made, with its parts where they are; and only the corners that these have.
 fn iron(rig: &Rig, idx: &[u32], at: &[Affine3A], sheet: &Arc<Canvas>, whole: bool) -> Skin {

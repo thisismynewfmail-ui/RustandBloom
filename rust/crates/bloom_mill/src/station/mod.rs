@@ -17,6 +17,7 @@ pub mod cup;
 pub mod dock;
 pub mod over;
 pub mod hanger;
+pub mod picker;
 pub mod idle;
 pub mod robin;
 pub mod book;
@@ -296,6 +297,7 @@ pub const ALL: &[Make] = &[
     head_fortune::MAKE,
     head_terminal::MAKE,
     copyist::MAKE,
+    picker::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
