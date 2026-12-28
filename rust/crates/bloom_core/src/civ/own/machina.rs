@@ -1771,7 +1771,7 @@ mod tests {
 
     const ALL: [u16; 4] = [ANDROID_FACTORY, RECYCLER, ANDROID_WORKS, RECLAIM_YARD];
     fn order(a: u16, tier: u8, seed: u64) -> Order {
-        Order { arch: a, culture: if ARCHES[a as usize].who == 1 << KURO { KURO } else { METRO }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }
+        Order { arch: a, culture: if ARCHES[a as usize].who == 1 << KURO { KURO } else { METRO }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
     }
     /// Each of them as five purses would have it, and three times over.
     fn some() -> Vec<Plan> {
@@ -1793,7 +1793,8 @@ mod tests {
     #[test]
     fn they_stand_at_the_end_of_the_table() {
         assert_eq!(ANDROID_FACTORY, 298, "something has been put in before them, and every saved world takes one house for another now");
-        assert_eq!(END as usize, ARCHES.len());
+        // (and what has come since stands behind them: `ledger/buildings.txt`)
+        assert!(END as usize <= ARCHES.len());
         for c in 0..10u8 {
             assert_eq!(ALL.into_iter().filter(|a| builds(c, *a)).count(), if matches!(c, METRO | KURO) { 2 } else { 0 });
         }
@@ -2018,8 +2019,8 @@ mod tests {
             for (i, q) in p.c.props.iter().enumerate() {
                 let d = &DEFS[q.kind as usize];
                 let [x, y, z] = q.pos;
-                // (what hangs on a wall has been looked at by whoever hung it: `lately`)
-                if !d.solid && (y - y.round()).abs() > 0.02 {
+                // (what hangs on a wall has been looked at by whoever hung it: `lately`, and `plan` for the hours beside the door)
+                if q.kind == p::DOOR_BOARD || !d.solid && (y - y.round()).abs() > 0.02 {
                     continue;
                 }
                 let foot = |a: f32, b: f32| {

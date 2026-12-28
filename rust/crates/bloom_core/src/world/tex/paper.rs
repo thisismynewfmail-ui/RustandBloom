@@ -34,35 +34,26 @@ fn smear(p: &P, x: i32, y: i32) -> bool {
 }
 /// Wax on rough paper: it does not take everywhere.
 fn wax(p: &P, x: i32, y: i32, c: Rgb, under: Rgb) -> Rgb {
-    if p.h(x, y, 71) > 0.16 { c.scale(0.94 + p.h(x, y, 72) * 0.12) } else { under }
+    if p.h(x, y, 71) > 0.13 { c.scale(if p.h(x / 2, y, 72) < 0.25 { 0.84 } else { 1.0 }) } else { under }
 }
 
 pub(super) static LIST: &[(&str, Paint)] = &[
     // somebody's face, and what is offered for it
     ("bill_face", |p| {
-        p.plaster(hx(0xD8C69A), 1.0);
+        p.sheet(hx(0xD8C69A));
         p.over(|p, x, y, c| {
             let ink = hx(0x2A221E);
-            // a head, that might be anybody's
-            let (dx, dy) = ((x as f32 - 15.5) / 5.4, (y as f32 - 14.0) / 6.4);
-            let d = dx.hypot(dy);
-            if (8..22).contains(&y) && (8..24).contains(&x) {
-                if x == 8 || x == 23 || y == 8 || y == 21 { return ink.scale(1.5) }
-                if d < 1.0 {
-                    if (y == 13) && (x == 13 || x == 18) || y == 17 && (13..19).contains(&x) || dy < -0.55 { return ink }
-                    return c.scale(if dx > 0.4 { 0.74 } else { 1.04 });
-                }
-                if y > 19 && (11..21).contains(&x) { return ink.scale(1.3) }
-                return c.scale(0.86);
-            }
+            if (8..22).contains(&y) && (8..24).contains(&x) { return if x == 8 || x == 23 || y == 8 || y == 21 { ink.scale(1.5) } else { c.scale(0.80) } }
             if (24..28).contains(&y) && (4..28).contains(&x) && p.h(x / 2, 7, 3) > 0.16 { return hx(0x9A2A22) }
             if y == 30 && (8..24).contains(&x) && x % 3 != 0 { return ink }
             c
-        })
+        });
+        // a head, that might be anybody's, under a hat that is anybody's too
+        p.stamp(9, 9, "....00001...../...0112110..../...0111110..../.000000000000./...05544420..../...15005002..../...15545431..../...05544420..../....0500030..../....0044320..../..00110032100./.0112110121110", &[&tones(hx(0xB09C70), 1.35)]);
     }),
     // something in the evening, with a band
     ("bill_show", |p| {
-        p.plaster(hx(0xE4C886), 0.8);
+        p.sheet(hx(0xE4C886));
         p.over(|p, x, y, c| {
             let (red, dark) = (hx(0xB03A28), hx(0x1E3A44));
             if rim(x, y) < 2 { return if rim(x, y) == 0 { red } else { c } }
@@ -80,7 +71,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     }),
     // an order, with a seal under it, so that nobody asks
     ("bill_order", |p| {
-        p.plaster(hx(0xEAE0C6), 0.6);
+        p.sheet(hx(0xEAE0C6));
         p.over(|p, x, y, c| {
             let ink = hx(0x2C2830);
             if y == 8 && (5..27).contains(&x) { return ink.scale(1.6) }
@@ -93,7 +84,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     }),
     // nothing but words, some of them larger
     ("bill_text", |p| {
-        p.plaster(hx(0xE2D0A4), 0.8);
+        p.sheet(hx(0xE2D0A4));
         p.over(|p, x, y, c| {
             let ink = hx(0x30261F);
             if matches!(y, 9 | 29) && (4..28).contains(&x) { return ink.scale(1.5) }
@@ -104,7 +95,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     }),
     // letters cut into metal or stone; it takes its colour from what it is cut into
     ("engraved", |p| {
-        p.plaster(hx(0xD2D2D2), 0.7);
+        p.sheet(hx(0xD2D2D2));
         p.over(|p, x, y, c| {
             if matches!(rim(x, y), 1) { return c.scale(0.62) }
             if matches!(rim(x, y), 2) { return c.scale(1.12) }
@@ -115,11 +106,11 @@ pub(super) static LIST: &[(&str, Paint)] = &[
         })
     }),
     // what a hand leaves round the words when it writes on a wall: a line drawn under them, twice, and crumbs
-    ("scrawl_chalk", |p| p.each(|p, x, y| if smear(p, x, y) { hx(0xE6E0D2).scale(0.9 + 0.2 * p.h(x, y, 4)).a(255) } else { [0; 4] })),
-    ("scrawl_soot", |p| p.each(|p, x, y| if smear(p, x, y) { hx(0x37302C).scale(0.8 + 0.5 * p.h(x, y, 4)).a(255) } else { [0; 4] })),
+    ("scrawl_chalk", |p| p.each(|p, x, y| if smear(p, x, y) { hx(if p.h(x, y, 4) < 0.35 { 0xC8C2B4 } else { 0xF0EADC }).a(255) } else { [0; 4] })),
+    ("scrawl_soot", |p| p.each(|p, x, y| if smear(p, x, y) { hx(if p.h(x, y, 4) < 0.45 { 0x221C1A } else { 0x443A34 }).a(255) } else { [0; 4] })),
     // ---- crayon: the sun, the house, and everybody who lives in it
     ("crayon_home", |p| {
-        p.plaster(hx(0xF2EBD8), 0.4);
+        p.sheet(hx(0xF2EBD8));
         p.over(|p, x, y, c| {
             let xy = (x as f32, y as f32);
             if xy.0.hypot(xy.1) < 6.4 { return wax(p, x, y, hx(0xF2B62A), c) }
@@ -142,7 +133,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     }),
     // and the other one, that they are asked about
     ("crayon_tall", |p| {
-        p.plaster(hx(0xF2EBD8), 0.4);
+        p.sheet(hx(0xF2EBD8));
         p.over(|p, x, y, c| {
             if y >= 28 { return wax(p, x, y, hx(0x4E9A3E), c) }
             // somebody very tall, with more arms than one needs, leaning over the roof
@@ -160,7 +151,7 @@ pub(super) static LIST: &[(&str, Paint)] = &[
     }),
     // ---- a way there, for somebody who is trusted with it
     ("sketch_map", |p| {
-        p.plaster(hx(0xE6D8B2), 0.9);
+        p.sheet(hx(0xE6D8B2));
         p.over(|_, x, y, c| {
             let ink = hx(0x4A3426);
             // hills, water, wood

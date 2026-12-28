@@ -68,71 +68,46 @@ impl P {
         });
     }
 
-    /// Rust: it begins in spots, eats its way in, and weeps downward. `amount` 0..1 of it.
+    /// Rust: it begins in spots, eats its way in, and weeps downward. `amount` 0..1 of it. A flake of it is a flake: bright along
+    /// its upper edge, brown where it has been longest, and what it has not reached is as it was.
     pub(super) fn rusted(&mut self, amount: f32) {
         let weep = self.veins(31, Way { n: 3 + (amount * 9.0) as usize, long: 9 + (amount * 9.0) as i32, wide: 1.3, bend: 0.15, fork: 0.04, lean: Some((std::f32::consts::FRAC_PI_2, 0.6)) });
-        let r = Ramp::new(hx(0x8A4A26), 0.060, 0.45);
+        let r = tones(hx(0x9A5228), 1.05);
+        let deep: Vec<i32> = (0..N * N)
+            .map(|i| {
+                let (x, y) = (i % N, i / N);
+                let v = self.n(x, y, 5, 21) * 0.50 + self.n(x, y, 9, 22) * 0.34 + self.h(x / 2, y / 2, 25) * 0.16;
+                let eaten = amount * 1.05 - v + weep[i as usize] * 0.16;
+                if eaten < 0.0 { 0 } else { 1 + (eaten * 9.0) as i32 }
+            })
+            .collect();
+        let at = |x: i32, y: i32| deep[(wrap(y) * N + wrap(x)) as usize];
         self.over(|p, x, y, c| {
-            let v = p.n(x, y, 5, 21) * 0.46 + p.n(x, y, 11, 22) * 0.30 + p.h(x / 2, y / 2, 25) * 0.24;
-            let eaten = amount * 1.05 - v + weep[(y * N + x) as usize] * 0.16;
-            if eaten < -0.06 {
-                return c;
+            let d = at(x, y);
+            if d == 0 {
+                // (the iron beside it is stained)
+                return if at(x, y - 1) > 0 || at(x - 1, y) > 0 { c.mix(hx(0x5A3424), 0.40) } else { c };
             }
-            // a pale edge first, then orange, then the deep brown where it has been longest
-            if eaten < 0.02 {
-                return c.mix(hx(0xA8683A), 0.45);
-            }
-            let deep = (eaten * 7.0).min(3.0) + (p.h(x, y, 26) - 0.5) * 1.6 + (p.h(x / 2, y / 2, 27) - 0.5) * 1.4;
-            r.at((4.6 - deep).round() as i32)
+            let lip = (at(x, y - 1) < d) as i32 - (at(x, y + 1) < d) as i32;
+            r.at(([4, 3, 2, 2, 1, 2, 3][d.min(7) as usize - 1] + lip + p.fleck(x, y, 26, 0.26)).clamp(1, 5))
         });
     }
 
     /// Moss: in the joints first, then over the edges, thickest where water stands. `joint` says how near
     /// a texel is to one, 0..1.
     pub(super) fn mossed(&mut self, amount: f32, joint: impl Fn(&P, i32, i32) -> f32) {
-        let r = Ramp::new(hx(0x66823A), 0.066, 0.35);
+        let r = ramp(hx(0x66823A), 0.066, 0.35);
         let j: Vec<f32> = (0..N * N).map(|i| joint(self, i % N, i / N)).collect();
         self.over(|p, x, y, c| {
             let v = p.n(x, y, 4, 41) * 0.42 + p.n(x, y, 9, 42) * 0.26 + p.h(x / 2, y / 2, 43) * 0.32;
             let on = amount - v + j[(y * N + x) as usize] * 0.30;
             if on > 0.07 {
-                r.at((2.2 + on * 5.0 + (p.h(x, y / 2, 44) - 0.5) * 2.4).round() as i32)
+                r.at((2.4 + on * 4.0).round() as i32 + p.streak(x, y, 44, 0.22, 0.20))
             } else if on > 0.0 {
-                c.mix(hx(0x4E6230), 0.55)
+                c.mix(hx(0x333F1E), 0.60)
             } else {
                 c
             }
         });
-    }
-
-    /// Living meat: fibres under a skin that is wet in places, and the vessels in it. `veins` is how many
-    /// and how thick.
-    pub(super) fn quick(&mut self, base: Rgb, veins: f32) {
-        let r = Ramp::new(base, 0.044, 0.35);
-        self.paint(|p, x, y| {
-            let sag = ((y as f32 / N as f32 * std::f32::consts::TAU).sin() * 2.0) as i32;
-            let v = p.n(x, y, 4, 1) * 0.50 + p.n(x + sag, y / 3, 13, 2) * 0.32 + p.h(x / 2, y / 2, 3) * 0.18;
-            r.at((3.0 + (v - 0.5) * 6.4).round() as i32)
-        });
-        if veins <= 0.0 {
-            return;
-        }
-        // thin ones lie under the skin, dark; thick ones stand out of it and catch the light
-        let thick = veins > 1.6;
-        self.run(51, Way { n: (1.6 * veins).ceil() as usize, long: 30, wide: 0.55 + 0.50 * veins, bend: 0.34, fork: 0.10, lean: None }, |p, x, y, c, d| {
-            if thick {
-                if d > 0.66 { base.mix(hx(0xD07A8A), 0.55 + 0.2 * p.h(x, y, 52)) } else if d > 0.36 { base.mix(hx(0x9A4A6A), 0.6) } else if d > 0.10 { hx(0x3E1220) } else { c.scale(0.80) }
-            } else if d > 0.55 { hx(0x54182A).mix(hx(0x7A2438), p.h(x, y, 52)) } else if d > 0.22 { hx(0x86303E) } else { c.scale(0.86) }
-        });
-        self.run(53, Way { n: 3, long: 16, wide: 0.35, bend: 0.5, fork: 0.12, lean: None }, |_, _, _, c, d| if d > 0.2 { c.mix(hx(0x7C2A3C), 0.6) } else { c });
-        // where it is wet a window shows in it, two texels and the corner of a third
-        let s = self.s;
-        for i in 0..5 {
-            let (x, y) = ((hash01(s, &[i, 71]) * 31.0) as i32, (hash01(s, &[i, 72]) * 31.0) as i32);
-            for (dx, dy, k) in [(0, 0, 0.62), (1, 0, 0.45), (0, 1, 0.30)] {
-                let c = self.c.rgb(wrap(x + dx), wrap(y + dy)).mix(hx(0xFFE9E0), k);
-                self.c.set(wrap(x + dx), wrap(y + dy), c);
-            }
-        }
     }
 }

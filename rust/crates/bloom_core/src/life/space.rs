@@ -828,6 +828,8 @@ pub struct Solid {
     pub b: Vec<[f32; 6]>,
     /// swinging a leg over: fences and low walls are no obstacle just now
     pub over: bool,
+    /// thin walls hold as well
+    pub sheets: bool,
     /// for whatever only falls: a fence is as high as it is, and no higher
     pub bare: bool,
     tmp: Vec<[f32; 6]>,
@@ -859,8 +861,17 @@ impl Solid {
                     if s == AIR || matches!(k, Kind::Air | Kind::Plant | Kind::Crop | Kind::Liquid | Kind::Torch | Kind::Rail | Kind::Flat | Kind::Vine | Kind::Lantern | Kind::Chain | Kind::Ladder) {
                         continue;
                     }
-                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(meta(s) & 31, shape::CARPET | 22..=25 | 28..=31) || self.over && low(s) {
+                    let m = meta(s) & 31;
+                    if matches!(k, Kind::Mat | Kind::Glass) && m == shape::CARPET || self.over && low(s) {
                         continue;
+                    }
+                    // a sheet that lines a wall is nothing to bump into. One with nothing behind it is all the wall there is, but only for
+                    // whoever plays: people know where one stands without running into it, and have to get over a railing of them
+                    if matches!(k, Kind::Mat | Kind::Glass) && matches!(m, 22..=25 | 28..=31) {
+                        let on = leaves(s);
+                        if !self.sheets || !(0..4).any(|d| on >> d & 1 == 1 && passable(r.get(x + DIR[d].0, y, z + DIR[d].1))) {
+                            continue;
+                        }
                     }
                     let c = links(s, r, x, y, z);
                     boxes(s, c, &mut self.tmp);
@@ -885,7 +896,7 @@ impl Solid {
             }
         }
     }
-    fn hits(&self, p: Vec3, k: Bulk) -> bool {
+    pub fn hits(&self, p: Vec3, k: Bulk) -> bool {
         self.b.iter().any(|b| overlap(b, p, k))
     }
 }
@@ -1102,6 +1113,14 @@ pub fn ray_box(from: Vec3, inv: Vec3, lo: Vec3, hi: Vec3) -> Option<(f32, Vec3)>
 
 /// How clearly one point can be seen from another: 1 open air, 0 blocked.
 pub fn sight(r: &mut Reader, a: Vec3, b: Vec3) -> f32 {
+    line(r, a, b, false)
+}
+/// Would whatever stands at `b` be in a picture taken from `a`? A picture goes through a door of glass or bars, and through water, where
+/// eyes are not taken to be so sure.
+pub fn shows(r: &mut Reader, a: Vec3, b: Vec3) -> bool {
+    line(r, a, b, true) > 0.01
+}
+fn line(r: &mut Reader, a: Vec3, b: Vec3, drawn: bool) -> f32 {
     let d = b - a;
     let len = d.length();
     if len < 0.3 {
@@ -1143,6 +1162,8 @@ pub fn sight(r: &mut Reader, a: Vec3, b: Vec3) -> f32 {
         }
         let q = &fast()[id(s) as usize];
         match q.kind {
+            Kind::Liquid if drawn => {}
+            Kind::Door if drawn && (q.flags & f::CUT != 0 || matches!(id(s), DOOR_GLASS | DOOR_BIO)) => {}
             Kind::Leaves => v *= 0.45,
             Kind::Plant | Kind::Crop => v *= if q.flags & f::COVER != 0 { 0.72 } else { 0.93 },
             Kind::Liquid => v *= 0.7,
@@ -1188,6 +1209,17 @@ pub fn footing(r: &mut Reader, x: f32, y: f32, z: f32) -> (f32, Vec3) {
     }
     (y - 3.0, Vec3::Y)
 }
+/// The first floor below a point, however far down that is; and where there is none, the bottom of the world.
+pub fn ground(r: &mut Reader, x: f32, mut y: f32, z: f32) -> f32 {
+    loop {
+        // (for want of anything nearer it says three metres, and then one looks again from there)
+        let (h, _) = footing(r, x, y, z);
+        if h > y - 2.99 || h < 1.0 {
+            return h.max(1.0);
+        }
+        y = h;
+    }
+}
 
 /// Change a block and tell everyone who cares that the ground is different.
 pub fn put(store: &Store, x: i32, y: i32, z: i32, s: State) -> Option<State> {
@@ -1198,6 +1230,10 @@ pub fn put(store: &Store, x: i32, y: i32, z: i32, s: State) -> Option<State> {
         return Some(old);
     }
     c.set(x & 31, y, z & 31, s);
+    // (a roof is a roof as soon as it is up: the light goes by it, and the cold, and whoever looks whether this is a room)
+    if y + 1 >= c.top[((z & 31) << 5 | (x & 31)) as usize] as i32 {
+        c.retop(x & 31, z & 31);
+    }
     c.version += 1;
     c.edited = true;
     // a door swinging changes nobody's idea of where one can walk
@@ -1285,6 +1321,29 @@ mod tests {
     }
     fn set(st: &Store, x: i32, y: i32, z: i32, s: State) {
         put(st, x, y, z, s);
+    }
+
+    /// What is laid and what is taken away counts at once for whoever stands under it, as if the whole column had been gone over again.
+    #[test]
+    fn a_roof_is_a_roof_at_once() {
+        let st = yard();
+        let c = st.col(0, 0).expect("made");
+        c.write().rebuild_top();
+        let mut r = crate::rng::Rng::new(9);
+        let what = [AIR, AIR, OAK, STONE, LEAVES_OAK, GLASS, WATER, block::st(OAK, block::shape::SLAB), block::st(OAK, block::shape::SLAB_TOP), block::st(OAK, block::shape::STAIR + 1)];
+        for _ in 0..4000 {
+            set(&st, r.below(4) as i32, 4 + r.below(16) as i32, r.below(4) as i32, what[r.below(what.len())]);
+        }
+        let now = c.read().top.clone();
+        c.write().rebuild_top();
+        assert!(now == c.read().top, "{:?} and not {:?}", &now[..4], &c.read().top[..4]);
+        // a roof, and the roof off again
+        for (what, high) in [(OAK, 16), (AIR, 10)] {
+            for i in 0..25 {
+                set(&st, 20 + i % 5, 15, 20 + i / 5, what);
+            }
+            assert_eq!(Reader::new(&st).top(22, 22), Some(high));
+        }
     }
 
     /// A landing three metres up, a railing along its edge, and a gap at the far end of it. The
@@ -1464,7 +1523,7 @@ mod tests {
                 sc.spawn(|| loop {
                     let Some((a, c)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).copied() else { return };
                     let d = &arch::ARCHES[a as usize];
-                    let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 };
+                    let o = plan::Order { arch: a, culture: c, tier: (d.tier.0 + d.tier.1) / 2, seed: 40 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
                     let p = plan::build(&o);
                     let stand = Stand { x: 40, y: G, z: 40, rot: 0, w: p.c.w, d: p.c.d };
                     let lot = town::inspect(&o, stand);

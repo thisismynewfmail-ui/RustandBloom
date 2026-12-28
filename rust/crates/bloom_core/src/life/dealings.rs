@@ -672,7 +672,8 @@ pub mod tests {
         }
         let told = |st: &Stage, i: Id| { let mut o = Brief::default(); prompt::who(&st.soc, i, &mut o); prompt::here(st, i, &mut o); prompt::known(st, i, &mut o); o.whole() };
         for i in &v {
-            let t = told(&st, *i).to_lowercase();
+            // (somebody may well know the way to a factory that has the word over its gate)
+            let t = told(&st, *i).to_lowercase().lines().filter(|l| !l.starts_with("places you know")).collect::<Vec<_>>().join("\n");
             assert!(!t.contains("android") && !t.contains("built and not born"), "{t}");
         }
         st.soc.give_android(it, v[0]);

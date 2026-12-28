@@ -233,9 +233,11 @@ pub fn paint(look: &FaceLook, st: &FaceState) -> Canvas {
     let sk = tone::skin_ramp(base);
     let old = ((look.age - 45.0) / 35.0).clamp(0.0, 1.0);
 
+    // (eight blocks by eight, each of them mixed once)
+    let blocks: [[Rgb; 8]; 8] = std::array::from_fn(|y| std::array::from_fn(|x| skin_block(look, &sk, x as i32, y as i32)));
     for y in 0..FACE {
         for x in 0..FACE {
-            c.set(x, y, skin_block(look, &sk, x * 8 / FACE, y * 8 / FACE));
+            c.set(x, y, blocks[(y * 8 / FACE) as usize][(x * 8 / FACE) as usize]);
         }
     }
     cheeks(&mut c, look, st);

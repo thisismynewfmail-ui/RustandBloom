@@ -1848,7 +1848,7 @@ pub(super) mod tests {
             s.p_mut(*id).droid.as_mut().and_then(|d| d.limb_mut(Seat::ArmL)).expect("an arm").grade = 2;
             s.book_in(l, *id, Held::On(*id, Seat::ArmL), Ask::Mend(3), Bill { coins: 0.0, hours: 60.0 });
         }
-        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands != 0)).expect("somebody has begun");
+        until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands != 0 && j.left < j.hours)).expect("somebody has begun");
         s.put_android(ids[0], Berth::Free, away);
         until(s, 5.0, |s| s.works.jobs.iter().any(|j| j.has(ids[1]) && j.hands != 0)).expect("and goes on with the next");
         assert!(s.works.jobs.iter().any(|j| j.has(ids[0]) && j.hands == 0 && j.left < j.hours));

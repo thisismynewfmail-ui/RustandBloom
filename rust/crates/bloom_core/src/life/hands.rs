@@ -255,7 +255,8 @@ impl Stage {
             let n = h.normal.as_ivec3();
             best = Aim::Block { cell: h.cell, next: (h.cell.0 + n.x, h.cell.1 + n.y, h.cell.2 + n.z), state: h.state, at: h.at, normal: h.normal, dist: h.dist };
         }
-        // (a loom or a strongroom door is taller than the cell it stands in, and is itself all the way up)
+        // (a loom or a strongroom door is taller than the cell it stands in, and is itself all the way up; and what grows under water is
+        // in the way of a hand, though not of a look)
         let mut c = eye.floor().as_ivec3();
         for k in 1..=(far * 4.0) as i32 {
             let n = (eye + dir * k as f32 * 0.25).floor().as_ivec3();
@@ -263,22 +264,23 @@ impl Stage {
                 continue;
             }
             c = n;
-            let under = (c.x, c.y - 1, c.z);
-            let s = r.get(under.0, under.1, under.2);
-            if fast()[id(s) as usize].kind != block::Kind::Model {
+            let own = r.get(c.x, c.y, c.z);
+            let weed = sea_grown(own);
+            let (cell, s) = if weed { ((c.x, c.y, c.z), own) } else { ((c.x, c.y - 1, c.z), r.get(c.x, c.y - 1, c.z)) };
+            if !weed && fast()[id(s) as usize].kind != block::Kind::Model {
                 continue;
             }
-            let b = self.shape_of(under, s)[0];
-            let o = Vec3::new(under.0 as f32, under.1 as f32, under.2 as f32);
-            if b[4] > 1.02 {
-                if let Some((d, normal)) = space::ray_box(eye, inv, o + Vec3::new(b[0], b[1], b[2]), o + Vec3::new(b[3], b[4], b[5])) {
-                    if d < far {
-                        far = d;
-                        let n = normal.as_ivec3();
-                        best = Aim::Block { cell: under, next: (under.0 + n.x, under.1 + n.y, under.2 + n.z), state: s, at: eye + dir * d, normal, dist: d };
-                    }
-                }
+            let b = self.shape_of(cell, s)[0];
+            if !weed && b[4] <= 1.02 {
+                continue;
             }
+            let o = Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32);
+            let Some((d, normal)) = space::ray_box(eye, inv, o + Vec3::new(b[0], b[1], b[2]), o + Vec3::new(b[3], b[4], b[5])) else { continue };
+            // (between the counter of a stall and its awning there is nothing but air, and whoever minds it)
+            let Some(d) = (if weed { Some(d) } else { first_board(s, eye - o, dir) }).filter(|d| *d < far) else { continue };
+            far = d;
+            let n = normal.as_ivec3();
+            best = Aim::Block { cell, next: (cell.0 + n.x, cell.1 + n.y, cell.2 + n.z), state: s, at: eye + dir * d, normal, dist: d };
         }
         let (x0, x1) = (((eye.x - reach - 2.0) as i32) >> 5, ((eye.x + reach + 2.0) as i32) >> 5);
         let (z0, z1) = (((eye.z - reach - 2.0) as i32) >> 5, ((eye.z + reach + 2.0) as i32) >> 5);
@@ -387,6 +389,7 @@ impl Stage {
                 out.push([lo.x, lo.y.max(0.0), lo.z, hi.x, hi.y, hi.z]);
             }
             block::Kind::Plant | block::Kind::Crop => out.push([0.15, 0.0, 0.15, 0.85, 0.8, 0.85]),
+            block::Kind::Liquid if sea_grown(s) => out.push([0.15, 0.0, 0.15, 0.85, 0.8, 0.85]),
             block::Kind::Vine => out.push([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
             _ => {
                 let mut r = Reader::new(&store);
@@ -639,6 +642,18 @@ impl Stage {
         }
     }
 
+    /// What falls out of a chest that is a block of the house: what somebody has put into it. And when a house that nobody lives in has nothing
+    /// else left to keep things in, all that was in the house (as in `emptied`, for furniture).
+    fn out_of_the_chest(&mut self, c: (i32, i32, i32)) -> Vec<Stack> {
+        let own = self.chests.remove(&c).map(|b| b.slots.into_iter().flatten().collect());
+        let Some(l) = self.soc.land.lot_at(c.0, c.2).filter(|l| own.is_none() && self.soc.deserted(l.0)) else { return own.unwrap_or_default() };
+        let other = |q: &Prop| matches!(q.def().what, Use::Store(_)) && self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) == Some(l);
+        if !self.about(Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32), 64.0, 60.0, other).is_empty() {
+            return vec![];
+        }
+        self.open_box(Box_::Lot(l.0, l.1)).slots.iter_mut().filter_map(|s| s.take()).collect()
+    }
+
     /// Move part of a stack from one place to another; swap if it will not join.
     pub fn shift(&mut self, from: (Box_, usize), to: (Box_, usize), n: u16) -> bool {
         if from == to {
@@ -654,16 +669,24 @@ impl Stage {
         let mut part = s.clone();
         part.n = k;
         let theirs = self.belongs(from.0);
+        let max = part.def().stack;
+        let same = |t: &Stack| t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && t.piece == part.piece && t.cut == part.cut && max > 1;
         let b = self.open_box(to.0);
         // (nor is a head with somebody in it turned out of a bag to make room)
         if to.1 >= b.slots.len() || to.0 != from.0 && b.slots[to.1].as_ref().is_some_and(|t| t.lump.is_some() && t.locked()) {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
-        let max = part.def().stack;
+        // what has to make room goes the other way, and there it is no more welcome than if somebody had carried it over
+        let back = b.slots[to.1].clone().filter(|t| !same(t));
+        if to.0 != from.0 && back.as_ref().is_some_and(|o| o.locked() || matches!(from.0, Box_::Person(i) if !self.may_have(i, o.id))) {
+            self.open_box(from.0).slots[from.1] = Some(s);
+            return false;
+        }
+        let robbed = if from.0 == Box_::Me { self.belongs(to.0) } else { 0 };
         let mut over = 0;
-        match &mut b.slots[to.1] {
-            Some(t) if t.id == part.id && t.q == part.q && t.wear == part.wear && t.text == part.text && t.data == part.data && t.make == part.make && t.piece == part.piece && t.cut == part.cut && max > 1 => {
+        match &mut self.open_box(to.0).slots[to.1] {
+            Some(t) if same(t) => {
                 let room = (max - t.n.min(max)).min(part.n);
                 t.n += room;
                 over = part.n - room;
@@ -691,7 +714,10 @@ impl Stage {
         if theirs != 0 && to.0 == Box_::Me {
             self.caught(theirs, s.value() * k as f32);
         }
-        if to.0 == Box_::Me {
+        if let Some(o) = back.filter(|_| robbed != 0) {
+            self.caught(robbed, o.value() * o.n as f32);
+        }
+        if [from.0, to.0].contains(&Box_::Me) {
             // (whatever the ticket says, whoever has it in their own hands can look at it)
             self.me().bag.slots.iter_mut().flatten().filter(|s| s.ticket().is_some()).for_each(|s| s.text = None);
         }
@@ -853,8 +879,12 @@ impl Stage {
         if s == AIR || BLOCKS[(id(s) as usize).min(BLOCKS.len() - 1)].hard > 900.0 {
             return false;
         }
-        space::put(&self.store, c.0, c.1, c.2, AIR);
+        space::put(&self.store, c.0, c.1, c.2, if sea_grown(s) { WATER } else { AIR });
         self.changed(c);
+        self.soc.gone([c.0, c.1, c.2], s);
+        // (a sapling keeps its parentage, and a bench whatever has been done to better it)
+        let kin = if id(s) == SAPLING { self.sown.remove(&c).map_or(0, |q| q.kin) } else { 0 };
+        let grade = self.grades.remove(&c);
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.4, c.2 as f32 + 0.5);
         self.events.push(Event::Sound { name: dig_sound(s), at, loud: 0.7 });
         self.noises.push(Noise { at, loud: 7.0, by, dire: false, plea: Plea::None });
@@ -866,6 +896,11 @@ impl Stage {
                     d = self.soc.seed_packet(n, d.n);
                 } else if d.id == SAPLING && fast()[id(s) as usize].kind == block::Kind::Leaves {
                     d = self.seedling(id(s), c);
+                } else if d.id == SAPLING && kin != 0 {
+                    (d.data, d.text) = (kin, Some(super::plant::Kin::unpack(kin).name()));
+                }
+                if let Some(g) = grade.filter(|_| d.id == id(s)) {
+                    d.data = g as u32;
                 }
                 let v = Vec3::new(self.rng.range(-1.0, 1.0), 2.4, self.rng.range(-1.0, 1.0));
                 self.drop_at(d, at, v);
@@ -881,23 +916,22 @@ impl Stage {
         }
         let up = (c.0, c.1 + 1, c.2);
         if let Some(u) = self.store.get(up.0, up.1, up.2) {
-            if matches!(fast()[id(u) as usize].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Torch | block::Kind::Layer | block::Kind::Flat | block::Kind::Rail) || fast()[id(u) as usize].kind == block::Kind::Door && meta(u) & 8 == 0 {
+            if matches!(fast()[id(u) as usize].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Torch | block::Kind::Layer | block::Kind::Flat | block::Kind::Rail) || sea_grown(u) || fast()[id(u) as usize].kind == block::Kind::Door && meta(u) & 8 == 0 {
                 self.smash(up, by, keep);
             } else if fast()[id(u) as usize].flags & f::SAND != 0 || matches!(id(u), GRAVEL) {
                 self.topple(up);
             }
         }
         if fast()[id(s) as usize].kind == block::Kind::Model && id(s) == ST_CHEST {
-            if let Some(b) = self.chests.remove(&c) {
-                for s in b.slots.into_iter().flatten() {
-                    self.drop_at(s, at, Vec3::Y * 2.0);
-                }
+            for s in self.out_of_the_chest(c) {
+                self.drop_at(s, at, Vec3::Y * 2.0);
             }
         }
-        self.settle_props(c);
+        self.let_down(c, s);
         if by == PLAYER {
-            // (a mine has no say in what is built on the hill above it)
-            if solid_ground(s) && self.store.col(c.0 >> 5, c.2 >> 5).is_some_and(|q| q.read().top[((c.2 & 31) * 32 + (c.0 & 31)) as usize] as i32 <= c.1 + 3) {
+            // (a mine has no say in what is built on the hill above it; but the door of it is somebody's, also in the side of a cliff)
+            let top = |x: i32, z: i32| self.store.col(x >> 5, z >> 5).map_or(i32::MAX, |q| q.read().top[((z & 31) * 32 + (x & 31)) as usize] as i32);
+            if solid_ground(s) && (top(c.0, c.2) <= c.1 + 3 || DIR.iter().any(|(a, b)| top(c.0 + a, c.2 + b) <= c.1)) {
                 self.soc.mine.insert((c.0 >> 2, c.2 >> 2));
             }
             let o = self.landlord(c.0, c.2);
@@ -906,6 +940,20 @@ impl Stage {
             }
         }
         true
+    }
+
+    /// The same for whoever digs by any other way than `smash`: what grew or lay on a block that has been taken out goes with it, and what stood there
+    /// comes down.
+    pub(super) fn bared(&mut self, p: [i32; 3]) {
+        let rests = |u: &State| matches!(fast()[id(*u) as usize].kind, block::Kind::Plant | block::Kind::Crop | block::Kind::Torch | block::Kind::Layer | block::Kind::Flat | block::Kind::Rail);
+        let mut up = (p[0], p[1] + 1, p[2]);
+        while let Some(u) = self.store.get(up.0, up.1, up.2).filter(rests) {
+            space::put(&self.store, up.0, up.1, up.2, AIR);
+            self.changed(up);
+            self.soc.gone([up.0, up.1, up.2], u);
+            up.1 += 1;
+        }
+        self.settle_props((p[0], p[1], p[2]));
     }
 
     /// Loose earth follows gravity.
@@ -923,22 +971,53 @@ impl Stage {
             space::put(&self.store, c.0, to, c.2, s);
             self.changed((c.0, y, c.2));
             self.changed((c.0, to, c.2));
+            // (and whoever has put a table on it finds it down there as well)
+            self.settle_props((c.0, y, c.2));
             y += 1;
         }
     }
 
     /// Furniture whose floor has gone comes down to the next one.
     fn settle_props(&mut self, c: (i32, i32, i32)) {
+        self.let_down(c, STONE);
+    }
+    /// The same where it was not a whole block, but cut to some shape, or a bench: whatever stood on that comes down with what is in it, on
+    /// it and sitting on it. What hangs on a wall over it stays where it is.
+    fn let_down(&mut self, c: (i32, i32, i32), was: State) {
         let store = self.store.clone();
         let Some(col) = store.col(c.0 >> 5, c.2 >> 5) else { return };
-        let v: Vec<Prop> = col.read().props.iter().filter(|q| q.pos[0].floor() as i32 == c.0 && q.pos[2].floor() as i32 == c.2 && (q.pos[1] - c.1 as f32 - 1.0).abs() < 1.2).cloned().collect();
         let mut r = Reader::new(&store);
+        let mut bs = vec![];
+        boxes(was, space::links(was, &mut r, c.0, c.1, c.2), &mut bs);
+        let bench = fast()[id(was) as usize].kind == block::Kind::Model;
+        let stood = |q: &Prop| {
+            let p = Vec3::from(q.pos) - Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32);
+            // (on a bench a thing stands wherever there is a board to stand on)
+            let on = |b: &[f32; 6]| (p.y - b[4]).abs() < 0.1 && p.x >= b[0] && p.x <= b[3] && p.z >= b[2] && p.z <= b[5];
+            q.pos[0].floor() as i32 == c.0 && q.pos[2].floor() as i32 == c.2 && (bs.iter().any(on) || bench && first_board(was, p + Vec3::Y * 0.1, Vec3::NEG_Y).is_some_and(|d| d < 0.2))
+        };
+        let v: Vec<Prop> = col.read().props.iter().filter(|q| stood(q)).cloned().collect();
         for q in v {
-            let (h, _) = space::footing(&mut r, q.pos[0], q.pos[1], q.pos[2]);
-            if h < q.pos[1] - 0.2 {
-                self.lift_prop(q.id, c.0 >> 5, c.2 >> 5);
-                self.stand_prop(Prop { pos: [q.pos[0], h.max(1.0), q.pos[2]], ..q });
+            let h = space::ground(&mut r, q.pos[0], q.pos[1], q.pos[2]);
+            if h > q.pos[1] - 0.2 {
+                // (a rug from under a table: the cups on it do not so much as rattle)
+                continue;
             }
+            let Some(q) = self.lift_prop(q.id, c.0 >> 5, c.2 >> 5) else { continue };
+            // (what is kept in a box goes by the cell it stands in)
+            let (from, to) = ((c.0, q.pos[1].floor() as i32, c.2), (c.0, h.floor() as i32, c.2));
+            let kept = if matches!(q.def().what, Use::Store(_)) && from != to { self.chests.remove(&from) } else { None };
+            if let Some(b) = kept {
+                let there = self.chests.entry(to).or_insert_with(|| Bag::sized(b.slots.len()));
+                let over: Vec<Stack> = b.slots.into_iter().flatten().filter_map(|s| there.add(s)).collect();
+                for s in over {
+                    self.drop_at(s, Vec3::new(q.pos[0], h + 0.4, q.pos[2]), Vec3::Y);
+                }
+            }
+            self.stand_prop(Prop { pos: [q.pos[0], h, q.pos[2]], ..q.clone() });
+            let mut dice = self.rng.fork("settle");
+            self.tumble(&q, &mut dice);
+            self.unseat(&q);
         }
     }
 
@@ -949,45 +1028,67 @@ impl Stage {
 
     /// Put a block from the hand into the world. `turn` is the yaw of whoever places it.
     pub fn build(&mut self, a: &Aim, item: u16, form: u16, turn: f32) -> bool {
-        let Aim::Block { cell, next, state, at, normal, .. } = a else { return false };
-        if item == 0 || item >= PROP0 {
-            return false;
+        self.build_at(a, item, form, turn).is_some()
+    }
+    /// The same out of a stack: how it has been cut, what it was bred from and what has been done to better it all go down with it.
+    pub fn build_with(&mut self, a: &Aim, s: &Stack, form: u16, turn: f32) -> bool {
+        let Some(c) = self.build_at(a, s.id, if s.cut != 0 { s.cut as u16 } else { form }, turn) else { return false };
+        if s.id == SAPLING {
+            self.sow(c, s.data);
+        } else if BLOCKS[s.id as usize].kind == block::Kind::Model {
+            // (and whatever stood there before took its own with it)
+            let g = s.data.min(super::rooms::GRADES.len() as u32 - 1) as u8;
+            if g > 0 { self.grades.insert(c, g) } else { self.grades.remove(&c) };
         }
-        // grass and snow give way to what is put on them
-        let soft = matches!(fast()[id(*state) as usize].kind, block::Kind::Plant | block::Kind::Layer | block::Kind::Vine) && !matches!(fast()[id(*state) as usize].kind, block::Kind::Crop);
+        true
+    }
+    /// Into which cell it went, if it did.
+    fn build_at(&mut self, a: &Aim, item: u16, form: u16, turn: f32) -> Option<(i32, i32, i32)> {
+        let Aim::Block { cell, next, state, at, normal, .. } = a else { return None };
+        if item == 0 || item >= PROP0 {
+            return None;
+        }
+        let b = &BLOCKS[item as usize];
+        // (a torch or a door has no shape but its own, whichever is chosen)
+        let form = if matches!(b.kind, block::Kind::Mat | block::Kind::Glass) { form } else { 0 };
+        // grass and snow give way to what is put on them, and so does what grows in the sea
+        let soft = matches!(fast()[id(*state) as usize].kind, block::Kind::Plant | block::Kind::Layer | block::Kind::Vine) || sea_grown(*state);
         let c = if soft { *cell } else { *next };
         let here = self.store.get(c.0, c.1, c.2);
         if form == SHEET_FORM && block::cut(*state) == block::SHEET && normal.y.abs() < 0.5 {
             // (not on top of one that is there already, a step out from the wall)
-            return false;
+            return None;
         }
         if form == SHEET_FORM && here.is_some_and(|h| id(h) == item && matches!(meta(h) & 31, 22..=25)) {
             // there is one in this corner, on the other wall: now there are two
             let was = here.map_or(0, |h| (meta(h) & 31) - shape::PLATE) as usize;
-            let Some(new) = (0..4).find(|k| normal.y.abs() < 0.5 && DIR[*k] == (-normal.x as i32, -normal.z as i32)) else { return false };
-            let first = if (was + 1) % 4 == new { was } else if (new + 1) % 4 == was { new } else { return false };
+            let new = (0..4).find(|k| normal.y.abs() < 0.5 && DIR[*k] == (-normal.x as i32, -normal.z as i32))?;
+            let first = if (was + 1) % 4 == new { was } else if (new + 1) % 4 == was { new } else { return None };
             let s = st(item, shape::PLATE_L + first as u16);
             space::put(&self.store, c.0, c.1, c.2, s);
             self.changed(c);
             self.events.push(Event::Sound { name: dig_sound(s), at: Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5), loud: 0.5 });
             self.me().practise(Skill::Build, 0.02);
             self.soc.mine.insert((c.0 >> 2, c.2 >> 2));
-            return true;
+            return Some(c);
         }
         if !here.is_some_and(|s| matches!(fast()[id(s) as usize].kind, block::Kind::Air | block::Kind::Plant | block::Kind::Liquid | block::Kind::Layer | block::Kind::Vine)) {
-            return false;
+            return None;
+        }
+        if sea_grown(st(item, 0)) && !here.is_some_and(|h| h == WATER || sea_grown(h)) {
+            // (it brings no water of its own)
+            return None;
         }
         // what lines a wall goes on the wall it was pressed against, and otherwise on the one that is faced
         let d = facing(turn);
         let d = if matches!(form, 3 | SHEET_FORM) && normal.y.abs() < 0.5 { (0..4).find(|k| DIR[*k] == (-normal.x as i32, -normal.z as i32)).unwrap_or(d) } else { d };
-        let b = &BLOCKS[item as usize];
         let up = at.y - at.y.floor() > 0.5;
         let s = match b.kind {
             block::Kind::Mat | block::Kind::Glass => st(item, shaped(form, d, up && normal.y < 0.5 || normal.y < -0.5)),
             block::Kind::Door => {
                 let u = (c.0, c.1 + 1, c.2);
                 if !self.store.get(u.0, u.1, u.2).is_some_and(|s| s == AIR) {
-                    return false;
+                    return None;
                 }
                 space::put(&self.store, u.0, u.1, u.2, st(item, d as u16 | 8));
                 self.changed(u);
@@ -995,7 +1096,7 @@ impl Stage {
             }
             block::Kind::Ladder | block::Kind::Vine => {
                 if normal.y.abs() > 0.5 {
-                    return false;
+                    return None;
                 }
                 // hangs on the side it was pressed against
                 let n = (0..4).find(|k| DIR[*k] == (-normal.x as i32, -normal.z as i32)).unwrap_or(0);
@@ -1008,7 +1109,7 @@ impl Stage {
         if !passable(s) {
             let (lo, hi) = (Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32), Vec3::new(c.0 as f32 + 1.0, c.1 as f32 + 1.0, c.2 as f32 + 1.0));
             if self.shades.iter().any(|q| !q.kept && q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < hi.x && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < hi.z && q.pos.y < hi.y - 0.02 && q.pos.y + q.tall > lo.y) {
-                return false;
+                return None;
             }
         }
         space::put(&self.store, c.0, c.1, c.2, s);
@@ -1017,7 +1118,7 @@ impl Stage {
         self.me().practise(Skill::Build, 0.02);
         // (nobody builds a house on somebody else's wall)
         self.soc.mine.insert((c.0 >> 2, c.2 >> 2));
-        true
+        Some(c)
     }
 
     /// Stand furniture or set down a cup.
@@ -1360,6 +1461,8 @@ impl Stage {
         match v {
             Verb::Take | Verb::Steal => {
                 let owner = self.whose(q);
+                // (a trunk does not go into a bag with things in it: they are on the floor)
+                let kept = self.emptied(q);
                 if let Some(q) = self.lift_prop(q.id, cx, cz) {
                     // (an empty cup is still a cup, and a gilt one is still gilt)
                     let mut s = self.bagged(&q);
@@ -1367,6 +1470,12 @@ impl Stage {
                     let worth = s.value();
                     self.give(s);
                     self.events.push(Event::Sound { name: "pop", at, loud: 0.4 });
+                    for s in kept {
+                        self.drop_at(s, at + Vec3::Y * 0.4, Vec3::Y * 1.2);
+                    }
+                    let mut dice = self.rng.fork("take");
+                    self.tumble(&q, &mut dice);
+                    self.unseat(&q);
                     if owner != 0 {
                         self.caught(owner, worth);
                     }
@@ -1826,10 +1935,26 @@ fn shaped(form: u16, d: usize, top: bool) -> u16 {
 fn solid_ground(s: State) -> bool {
     matches!(fast()[id(s) as usize].kind, block::Kind::Mat | block::Kind::Glass)
 }
+/// How far it is to the nearest board of a workstation, looking from a point in its own cell's measure. What is between the
+/// boards is air.
+fn first_board(s: State, eye: Vec3, dir: Vec3) -> Option<f32> {
+    let (yaw, q) = crate::world::mesh::stands_so(s);
+    let mid = Vec3::new(0.5, 0.0, 0.5);
+    let to = |f: &props::Quad| {
+        let p = f.p.map(|v| mid + yaw * (v / 32.0));
+        let (a, b) = (p[1] - p[0], p[3] - p[0]);
+        let n = a.cross(b);
+        let d = (p[0] - eye).dot(n) / dir.dot(n);
+        let on = eye + dir * d - p[0];
+        let within = |e: Vec3| (0.0..=1.0).contains(&(on.dot(e) / e.length_squared()));
+        (d > 0.0 && d.is_finite() && within(a) && within(b)).then_some(d)
+    };
+    q.iter().filter_map(to).min_by(f32::total_cmp)
+}
 
 pub fn dig_sound(s: State) -> &'static str {
     let q = &fast()[id(s) as usize];
-    if q.flags & f::METAL != 0 { "metal" } else if q.flags & f::ROCK != 0 { "stone" } else if q.flags & f::WOOD != 0 { "wood" } else if q.flags & f::BIO != 0 { "flesh" } else if matches!(q.kind, block::Kind::Glass) { "glass" } else if matches!(q.kind, block::Kind::Leaves | block::Kind::Plant | block::Kind::Crop | block::Kind::Vine) { "leaves" } else { "soil" }
+    if q.flags & f::METAL != 0 { "metal" } else if q.flags & f::ROCK != 0 { "stone" } else if q.flags & f::WOOD != 0 { "wood" } else if q.flags & f::BIO != 0 { "flesh" } else if matches!(q.kind, block::Kind::Glass) { "glass" } else if matches!(q.kind, block::Kind::Leaves | block::Kind::Plant | block::Kind::Crop | block::Kind::Vine) || sea_grown(s) { "leaves" } else { "soil" }
 }
 
 #[cfg(test)]
@@ -1973,6 +2098,137 @@ mod tests {
         assert!(b[6].as_ref().is_some_and(|s| s.piece.is_some() && s.data > 0));
         assert_eq!(b[..BELT].iter().flatten().count(), 2);
         assert_eq!(st.me().bag.count(CELL), 6);
+    }
+
+    fn somebody(st: &Stage, grown: bool) -> Id {
+        (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&st.soc.clock) == grown && p.role != Role::Stock }).expect("somebody")
+    }
+    /// The middle of a cell's top, or of the side of it that looks along `n`.
+    fn face(cell: (i32, i32, i32), n: (i32, i32, i32), state: State) -> Aim {
+        let normal = Vec3::new(n.0 as f32, n.1 as f32, n.2 as f32);
+        Aim::Block { cell, next: (cell.0 + n.0, cell.1 + n.1, cell.2 + n.2), state, at: Vec3::new(cell.0 as f32, cell.1 as f32, cell.2 as f32) + 0.5 + normal * 0.5, normal, dist: 2.0 }
+    }
+
+    /// Whoever minds a stall can be spoken to over the counter, under the awning; and the stall is still there for whoever hits it,
+    /// the awning as well.
+    #[test]
+    fn across_the_stall() {
+        let mut st = room();
+        let id = somebody(&st, true);
+        let at = Vec3::new(4.5, 64.0, 7.8);
+        st.shades.push(Shade { id, pos: at, vel: Vec3::ZERO, yaw: 0.0, eye: at + Vec3::Y * 1.5, tall: 1.65, stance: Default::default(), drawn: false, sneak: false, hurt: 0.0, blood: 0.0, bare: 0.0, worn: Default::default(), foe: 0, down: false, lit: 1.0, kind: Being::Person, wide: 0.27, arm: None, head: false, kept: false, made: None });
+        let eye = Vec3::new(4.5, 65.57, 4.3);
+        // whichever way it is turned, there is air over the counter
+        for way in [0, 2] {
+            space::put(&st.store, 4, 64, 6, crate::world::block::st(ST_STALL, way));
+            let a = st.aim(eye, Vec3::new(4.5, 65.2, 7.8) - eye, 4.6);
+            assert!(matches!(&a, Aim::Person { id: i, .. } if *i == id) && st.verbs(&a)[0] == Verb::Talk, "{a:?}");
+            // the counter, and the cloth overhead
+            for to in [Vec3::new(4.5, 64.6, 6.5), Vec3::new(4.5, 65.78, 6.5)] {
+                let a = st.aim(eye, to - eye, 4.6);
+                assert!(matches!(&a, Aim::Block { cell: (4, 64, 6), .. }), "nothing there: {a:?}");
+            }
+        }
+    }
+
+    /// Kelp is got hold of and not only looked through: it comes up with all that grew on it and leaves water behind; and it goes back
+    /// into water, and nowhere else.
+    #[test]
+    fn out_of_the_sea() {
+        let mut st = room();
+        for (x, z) in (2..7).flat_map(|x| (6..10).map(move |z| (x, z))) {
+            for y in 64..68 {
+                space::put(&st.store, x, y, z, if (x, z) == (4, 8) && y < 67 { KELP } else { WATER });
+            }
+        }
+        let eye = Vec3::new(4.5, 64.5, 6.5);
+        let a = st.aim(eye, Vec3::Z, 4.6);
+        assert!(matches!(&a, Aim::Block { cell: (4, 64, 8), state, .. } if *state == KELP), "{a:?}");
+        assert!(st.extent(&a).is_some() && st.shell(&a).is_none() && st.holds_out(&a, None).is_some());
+        assert!(st.undo(&a));
+        assert!((64..68).all(|y| st.store.get(4, y, 8) == Some(WATER)));
+        assert_eq!(st.things.iter().filter(|t| t.stack.id == KELP).map(|t| t.stack.n).sum::<u16>(), 3);
+        assert!(!st.build(&face((4, 63, 2), (0, 1, 0), STONE), KELP, 0, 0.0), "it would dry up there");
+        assert!(st.build(&face((4, 63, 8), (0, 1, 0), STONE), KELP, 0, 0.0) && st.store.get(4, 64, 8) == Some(KELP));
+        // a stone goes where it stood, as it does in grass
+        assert!(st.build(&st.aim(eye, Vec3::Z, 4.6), STONE, 0, 0.0) && st.store.get(4, 64, 8) == Some(STONE));
+    }
+
+    /// What is pushed out of its place goes where the other thing came from, and nothing gets there that way that would not get there
+    /// by itself: no pistol to a child, no locked collar out of the bag, nothing off somebody's shelf for nothing.
+    #[test]
+    fn what_makes_room() {
+        let mut st = room();
+        let (gun, collar) = (Stack::armed(Piece::plain(Class::Pistol)), Stack { data: 7, ..Stack::new(COLLAR, 1) });
+        (st.me().bag.slots[3], st.me().bag.slots[4]) = (Some(gun.clone()), Some(collar.clone()));
+        st.me().bag.slots[5] = Some(Stack::new(COBBLE, 2));
+        let kid = somebody(&st, false);
+        st.soc.p_mut(kid).bag = Bag::sized(9);
+        let (theirs, chest) = (Box_::Person(kid), Box_::Chest(1, 64, 1));
+        for (b, k) in [(theirs, 3), (chest, 4)] {
+            st.open_box(b).slots[0] = Some(Stack::new(COAL, 2));
+            assert!(!st.shift((b, 0), (Box_::Me, k), 9));
+            assert!(st.open_box(b).count(COAL) == 2 && st.open_box(b).iter().count() == 1, "{:?}", st.open_box(b));
+            // (anything else may change places)
+            assert!(st.shift((b, 0), (Box_::Me, 5), 9) && st.open_box(b).count(COBBLE) == 2);
+            assert!(st.shift((b, 0), (Box_::Me, 5), 9));
+        }
+        assert!(st.me().bag.slots[3] == Some(gun) && st.me().bag.slots[4] == Some(collar));
+        // somebody's shelf, and somebody who sees it
+        let l = st.soc.lots.keys().copied().filter(|l| st.belongs(Box_::Lot(l.0, l.1)) > PLAYER).min().expect("somebody's");
+        let shelf = Box_::Lot(l.0, l.1);
+        st.open_box(shelf).slots[2] = Some(Stack::new(SILVER_INGOT, 1));
+        let (id, at) = (somebody(&st, true), st.you.pos);
+        let mut a = Live::new(id, at + Vec3::X * 2.0, 0.0, 1.6, 3);
+        a.seen.push(Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
+        st.live.push(Some(Box::new(a)));
+        st.at.insert(id, st.live.len() - 1);
+        st.events.clear();
+        assert!(st.shift((Box_::Me, 5), (shelf, 2), 9) && st.me().bag.count(SILVER_INGOT) == 1);
+        assert!(st.events.iter().any(|e| matches!(e, Event::Toast(_, t) if t.contains("saw that"))), "and nobody minds");
+    }
+
+    /// The shape one has chosen is for what can be cut. A torch, a ladder, a door and a bench go up before a lined wall whatever it is.
+    #[test]
+    fn a_torch_has_no_shape() {
+        let mut st = room();
+        let lining = crate::world::block::st(PANEL_OAK, shape::PLATE + N as u16);
+        for (x, y) in (2..8).flat_map(|x| (64..67).map(move |y| (x, y))) {
+            space::put(&st.store, x, y, 9, STONE);
+            space::put(&st.store, x, y, 10, lining);
+        }
+        assert!(!st.build(&face((2, 64, 10), (0, 0, 1), lining), PANEL_OAK, SHEET_FORM, 0.0), "a sheet in mid-air");
+        for (x, item) in [(3, TORCH), (4, LADDER), (5, DOOR_OAK), (6, ST_WORKBENCH)] {
+            assert!(st.build(&face((x, 64, 10), (0, 0, 1), lining), item, SHEET_FORM, 0.0), "the {} is refused", BLOCKS[item as usize].name);
+            assert_eq!(st.store.get(x, 64, 11).map(id), Some(item));
+        }
+    }
+
+    /// A sapling that somebody bred is the same one when it is taken up again, and a bench that has been bettered is as good where it
+    /// stands next. What comes to stand on the old spot is what it is.
+    #[test]
+    fn it_goes_with_it() {
+        let mut st = room();
+        let kin = super::super::plant::Kin { form: 1, leaf: 3, vigour: 12 };
+        let tree = Stack { data: kin.pack(), text: Some(kin.name()), ..Stack::new(SAPLING, 1) };
+        let on = |x: i32| face((x, 63, 8), (0, 1, 0), STONE);
+        // dug up, and with the ground dug from under it
+        for c in [(3, 64, 8), (3, 63, 8)] {
+            assert!(st.build_with(&on(3), &tree, 0, 0.0) && st.sown[&(3, 64, 8)].kin == kin.pack());
+            assert!(st.smash(c, PLAYER, true) && st.sown.is_empty());
+            assert!(st.things.iter().any(|t| t.stack == tree), "{:?}", st.things);
+            st.things.clear();
+        }
+        let plain = Stack::new(ST_WORKBENCH, 1);
+        assert!(st.build_with(&on(5), &plain, 0, 0.0));
+        st.grades.insert((5, 64, 8), 3);
+        assert!(st.smash((5, 64, 8), PLAYER, true) && st.grades.is_empty());
+        let good = st.things.pop().expect("it lies there").stack;
+        assert_eq!((good.id, good.data, good.joins(&plain)), (ST_WORKBENCH, 3, false));
+        assert!(st.build_with(&on(6), &good, 0, 0.0) && st.grade((6, 64, 8)) == 3);
+        // (in a world from before there may be something left over where one stood)
+        st.grades.insert((5, 64, 8), 3);
+        assert!(st.build_with(&on(5), &plain, 0, 0.0) && st.grade((5, 64, 8)) == 0);
     }
 
     /// Whoever is handed a weapon by the gardener has it: in the hand and in the bag. A child has not.

@@ -432,6 +432,11 @@ impl Stage {
             return false;
         }
         let (town, grown, d) = (q.town, q.adult(&self.soc.clock), (s.pos - a.pos).length());
+        // (the city is what nobody has ever come to. Whoever runs into one of them in the wood has not come to it)
+        let c = &self.soc.land.history.places[town as usize];
+        if (s.pos.x - c.x as f32).hypot(s.pos.z - c.z as f32) > self.soc.land.towns[town as usize].radius + 4.0 {
+            return false;
+        }
         if d >= 9.0 {
             // from across the street one looks; and one of them comes over
             if grown && !a.anchored && self.soc.towns[town as usize].first.is_none() && !a.plan.iter().take(2).any(|p| p.firm()) && a.react.is_none() {
@@ -612,7 +617,7 @@ impl Stage {
         }
     }
 
-    /// Strangers in the shops in the middle of the night, as whoever lives there sees them, and as they see whoever lives there.
+    /// Strangers with their hands in the tills, as whoever lives there sees them, and as they see whoever lives there.
     /// True if there is nothing else to be thought about.
     fn meet_raider(&mut self, a: &mut Live, s: &Shade, brave: f32, grown: bool) -> bool {
         let (mine, theirs) = (self.soc.raider(a.id), self.soc.raider(s.id));
@@ -1158,6 +1163,12 @@ impl Stage {
             }
             Stay::Mill | Stay::Patrol | Stay::Field => {
                 let field = k == Stay::Field;
+                // whoever digs or fells for a living has a real place to do it, if there is one
+                if field {
+                    if let Some(v) = self.hew_on(a, dt) {
+                        return v;
+                    }
+                }
                 if !field && self.give_room(a) {
                     return want;
                 }
@@ -1287,6 +1298,7 @@ impl Stage {
             Stay::Tend => return self.at_its_work(a, dt),
             Stay::Charge => self.takes_current(a, dt),
             Stay::Busk => self.busk(a),
+            Stay::Outside => self.stand_outside(a, dt),
             Stay::Beg => {
                 a.stance = Stance::Floor;
                 let me = a.pos;
@@ -1351,7 +1363,7 @@ impl Stage {
     }
 
     /// The small business of having a body with nothing to do.
-    fn fidget(&mut self, a: &mut Live, _dt: f32) {
+    pub(super) fn fidget(&mut self, a: &mut Live, _dt: f32) {
         if a.sub > 0.0 {
             return;
         }

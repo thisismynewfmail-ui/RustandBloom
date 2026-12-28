@@ -31,9 +31,10 @@ impl Stage {
         self.canister.iter().any(|c| c.who == who)
     }
 
-    /// Draw somebody in. False when there is no room, or nobody there.
+    /// Draw somebody in. False when there is no room, or nobody there, or they are not grown: nobody keeps a child.
     pub fn draw_in(&mut self, who: Id) -> bool {
-        if self.canister.len() >= ROOM || self.kept(who) || who < 2 || !self.soc.p(who).alive() {
+        let clock = self.soc.clock;
+        if self.canister.len() >= ROOM || self.kept(who) || who < 2 || !self.soc.p(who).alive() || !self.soc.p(who).adult(&clock) {
             return false;
         }
         let Some(a) = self.get(who) else { return false };

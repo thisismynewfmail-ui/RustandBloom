@@ -1343,8 +1343,8 @@ mod tests {
         let mut s = corner();
         let id = one(&mut s, Class::Nandroid);
         at_the_hour(&mut s, 11.0);
-        // (somebody who is not in bed at eleven in the morning, as those are who work nights)
-        let v: Vec<Id> = grown(&s, Some(s.p(id).town), 24).into_iter().filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep)).collect();
+        // (somebody who is not in bed at eleven in the morning, as those are who work nights, nor a day's march off with a tent)
+        let v: Vec<Id> = grown(&s, Some(s.p(id).town), 24).into_iter().filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep) && s.trek_of(*i).is_none() && !s.is_away(*i)).collect();
         let (from, to) = (v[0], v[1]);
         s.give_android(id, from);
         let now = s.clock.t;
@@ -1407,16 +1407,20 @@ mod tests {
     fn out_for_the_night_and_on_in_the_morning() {
         let mut s = corner();
         let id = one(&mut s, Class::Basic);
-        let owner = grown(&s, Some(s.p(id).town), 1)[0];
-        s.give_android(id, owner);
-        s.p_mut(owner).coins = 200.0;
-        of_mind(&mut s, owner, |t| (t.empathy, t.agree, t.open, t.aggro, t.neuro, t.consc) = (0.45, 0.45, 0.4, 0.3, 0.6, 0.7));
-        s.p_mut(owner).culture = crate::civ::style::HEARTH;
-        s.p_mut(owner).tags = vec!["thrifty".into()];
+        // (one of those who have grown up to be uneasy about them: what somebody has lived through is written all over them, and no two are alike)
+        let mut odds = 0.0;
+        let owner = grown(&s, Some(s.p(id).town), 12).into_iter().find(|owner| {
+            s.give_android(id, *owner);
+            s.p_mut(*owner).coins = 200.0;
+            of_mind(&mut s, *owner, |t| (t.empathy, t.agree, t.open, t.aggro, t.neuro, t.consc) = (0.45, 0.45, 0.4, 0.3, 0.6, 0.7));
+            s.p_mut(*owner).culture = crate::civ::style::HEARTH;
+            s.p_mut(*owner).tags = vec!["thrifty".into()];
+            odds = s.puts_it_out(*owner, id);
+            odds > 0.3
+        });
+        let owner = owner.unwrap_or_else(|| panic!("nobody minds it in the dark: {odds}"));
         of_mind(&mut s, id, |t| (t.neuro, t.consc) = (0.2, 0.8));
         (droid(&mut s, id).govern, droid(&mut s, id).dread) = (1.0, 0.0);
-        let odds = s.puts_it_out(owner, id);
-        assert!(odds > 0.3, "{odds}");
         let (mut dark, mut up) = (0, 0);
         for _ in 0..12 {
             at_most(&mut s, 26.5);

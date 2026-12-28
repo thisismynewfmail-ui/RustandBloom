@@ -3,7 +3,7 @@
 
 use crate::conv;
 use bloom_core::civ::arch::{self, Cat, ARCHES};
-use bloom_core::civ::canvas::MarkKind;
+use bloom_core::civ::canvas::{MarkKind, KEEP};
 use bloom_core::civ::land::Land;
 use bloom_core::civ::style::*;
 use bloom_core::life::mind::Goal;
@@ -18,11 +18,15 @@ use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::{BoxMesh, Font, Label3D, MultiMesh, MultiMeshInstance3D, ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 const PUFFS: usize = 11;
 const STACKS: usize = 56;
 
 type Key = (u16, u16, u16);
+/// How far off, which, where and which way, what and in whose letters, whether it is lit, and what the house was drawn with to write it on: a
+/// board there, a wall behind that.
+type Name = (f32, Key, Vec3, i32, String, u8, bool, [bool; 2]);
 
 #[derive(Default)]
 pub struct Marks {
@@ -47,6 +51,13 @@ struct Board {
     ink: Color,
     lit: bool,
     at: (i32, i32, i32),
+    /// the block that carries the letters, if one does
+    on: Option<(i32, i32, i32)>,
+}
+
+/// Is what the letters were on not there any more?
+fn gone(store: &Store, on: Option<(i32, i32, i32)>) -> bool {
+    on.is_some_and(|c| store.get(c.0, c.1, c.2) == Some(block::AIR))
 }
 
 /// Paint that shows on the board it is put on. Neon picks a tube of its own.
@@ -82,7 +93,7 @@ fn titled(s: &str) -> String {
 
 impl Marks {
     #[allow(clippy::too_many_arguments)]
-    pub fn show(&mut self, dt: f32, cam: Vec3, wind: Vec3, amb: Vector3, parent: &mut Gd<Node3D>, land: &Land, st: Option<&Stage>) {
+    pub fn show(&mut self, dt: f32, cam: Vec3, wind: Vec3, amb: Vector3, parent: &mut Gd<Node3D>, land: &Arc<Land>, st: Option<&Stage>) {
         self.clock += dt;
         if let Some((_, _, m)) = &mut self.puffs {
             m.set_shader_parameter("clock", &self.clock.to_variant());
@@ -94,7 +105,7 @@ impl Marks {
         let hour = st.soc.clock.hour();
         let cold = st.soc.cold;
         let mut stacks: Vec<(f32, Vec3, f32, f32)> = vec![];
-        let mut names: Vec<(f32, Key, Vec3, i32, String, u8, bool)> = vec![];
+        let mut names: Vec<Name> = vec![];
         // whose neon is switched on
         let mut on: rustc_hash::FxHashSet<(u16, u16)> = Default::default();
         let mut doors: Vec<(u16, u16)> = vec![];
@@ -110,8 +121,8 @@ impl Marks {
                 if far > 150.0 || !l.marked || !land.stands(key) {
                     continue;
                 }
-                let a = l.order.arch;
-                let house = land.raise(t.place, li as u16);
+                let a = l.order.works_as();
+                let Some(house) = land.at_hand(t.place, li as u16) else { continue };
                 let firm = st.soc.lots.get(&key);
                 // a fire is lit where somebody is up to feed it
                 let up = st.soc.present(key).filter(|i| st.soc.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep)).count();
@@ -135,7 +146,9 @@ impl Marks {
                         MarkKind::Sign if far < 62.0 => {
                             let name = firm.map(|f| f.name.trim_start_matches("the ").to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| arch::title(a, t.culture).to_string());
                             let lit = matches!(t.culture, METRO | KURO);
-                            names.push(((at - cam).length(), (t.place, li as u16, k as u16), at, l.stand.dir(m.dir as u8) as i32, name, t.culture, lit));
+                            let (d, drawn) = (block::DIR[m.dir as usize % 4], |x: i32, z: i32| !matches!(house.plan.c.get(x, m.at.1, z), block::AIR | KEEP));
+                            let on = [drawn(m.at.0, m.at.2), drawn(m.at.0 - d.0, m.at.2 - d.1)];
+                            names.push(((at - cam).length(), (t.place, li as u16, k as u16), at, l.stand.dir(m.dir as u8) as i32, name, t.culture, lit, on));
                         }
                         _ => {}
                     }
@@ -162,7 +175,7 @@ impl Marks {
     }
 
     /// Plates with the names of streets, on the corners of the houses that stand at their ends.
-    fn on_corners(&mut self, cam: Vec3, parent: &mut Gd<Node3D>, land: &Land, st: &Stage) {
+    fn on_corners(&mut self, cam: Vec3, parent: &mut Gd<Node3D>, land: &Arc<Land>, st: &Stage) {
         let t = land.town_at(cam.x as i32, cam.z as i32);
         if t.map(|t| t.place) != self.corners.as_ref().map(|c| c.0) {
             self.plates.drain().for_each(|(_, b)| if let Some(mut b) = b { b.node.queue_free() });
@@ -172,15 +185,16 @@ impl Marks {
         let far = |l: u16| { let e = t.lots[l as usize].entry; (e[0] as f32 - cam.x).hypot(e[2] as f32 - cam.z) };
         self.plates.retain(|k, b| {
             let stay = far(k.1) < 85.0;
-            if !stay {
-                if let Some(b) = b { b.node.queue_free() }
+            // (or somebody has had the corner of the house)
+            if !stay || b.as_ref().is_some_and(|b| gone(&st.store, b.on)) {
+                if let Some(mut b) = b.take() { b.node.queue_free() }
             }
             stay
         });
         let mut todo: Vec<(u16, usize)> = list.iter().copied().filter(|(l, k)| far(*l) < 62.0 && !self.plates.contains_key(&(t.place, *l, *k as u16)) && land.stands((t.place, *l))).collect();
         todo.sort_by(|a, b| far(a.0).total_cmp(&far(b.0)));
         for (l, k) in todo.into_iter().take(3) {
-            let house = land.raise(t.place, l);
+            let Some(house) = land.at_hand(t.place, l) else { continue };
             let stand = t.lots[l as usize].stand;
             let spot = house.plate();
             let key = (t.place, l, k as u16);
@@ -192,6 +206,12 @@ impl Marks {
             let cell = (at + out * 0.3).floor().as_ivec3();
             // not until the wall is there to be seen
             if st.store.get(cell.x, cell.y, cell.z).is_none() {
+                continue;
+            }
+            let wall = (at - out * 0.3).floor().as_ivec3();
+            let on = Some((wall.x, wall.y, wall.z));
+            if gone(&st.store, on) {
+                self.plates.insert(key, None);
                 continue;
             }
             let modern = matches!(t.culture, METRO | KURO | DEEP);
@@ -213,7 +233,7 @@ impl Marks {
             n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
             n.set_transform(Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw + std::f32::consts::PI), conv::v3(at)));
             parent.add_child(&n);
-            self.plates.insert(key, Some(Board { node: n, ink: Color::from_rgb(0.96, 0.94, 0.86), lit: false, at: (cell.x, cell.y, cell.z) }));
+            self.plates.insert(key, Some(Board { node: n, ink: Color::from_rgb(0.96, 0.94, 0.86), lit: false, at: (cell.x, cell.y, cell.z), on }));
         }
     }
 
@@ -227,18 +247,30 @@ impl Marks {
             stay
         });
         for l in v {
-            let (Some(q), Some(f)) = (st.board_of(l), st.soc.lots.get(&l)) else { continue };
+            let Some(q) = st.board_of(l) else {
+                // (what was written on it is gone with it)
+                if let Some(mut b) = self.hours.remove(&l) { b.0.node.queue_free() }
+                continue;
+            };
+            let Some(f) = st.soc.lots.get(&l) else { continue };
             let open = q.fill > 0.5;
             let why = st.soc.feast(l.0).filter(|_| !open && !st.soc.keeps_open(l, st.soc.clock.t) && f.open_at(st.soc.clock.t)).map(|f| format!(" today: {}", f.name));
             let says = format!("{}{}\n{}", if open { "OPEN" } else { "SHUT" }, why.unwrap_or_default(), bloom_core::life::hours::board(f));
-            if self.hours.get(&l).is_some_and(|b| b.1 == says) {
-                continue;
-            }
             let ink = if open { Color::from_rgb(0.18, 0.35, 0.23) } else { Color::from_rgb(0.92, 0.84, 0.70) };
+            let out = Vec3::new(-q.yaw.sin(), 0.0, -q.yaw.cos());
+            let at = Vec3::from(q.pos) + Vec3::Y * 0.33 + out * 0.035;
+            let cell = (at + out * 0.3).floor().as_ivec3();
+            let cell = (cell.x, cell.y, cell.z);
             if let Some(b) = self.hours.get_mut(&l) {
-                b.0.node.set_text(&says);
-                b.0.ink = ink;
-                b.1 = says;
+                if b.1 != says {
+                    b.0.node.set_text(&says);
+                    (b.0.ink, b.1) = (ink, says);
+                }
+                // (a board comes down when the paving under it goes)
+                if b.0.node.get_position() != conv::v3(at) {
+                    b.0.node.set_position(conv::v3(at));
+                    b.0.at = cell;
+                }
                 continue;
             }
             let modern = matches!(q.culture, METRO | KURO | DEEP);
@@ -258,12 +290,9 @@ impl Marks {
             n.set_draw_flag(godot::classes::label_3d::DrawFlags::SHADED, false);
             n.set_visibility_range_end(17.0);
             n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
-            let out = Vec3::new(-q.yaw.sin(), 0.0, -q.yaw.cos());
-            let at = Vec3::from(q.pos) + Vec3::Y * 0.33 + out * 0.035;
             n.set_transform(Transform3D::new(Basis::from_axis_angle(Vector3::UP, q.yaw + std::f32::consts::PI), conv::v3(at)));
             parent.add_child(&n);
-            let cell = (at + out * 0.3).floor().as_ivec3();
-            self.hours.insert(l, (Board { node: n, ink, lit: false, at: (cell.x, cell.y, cell.z) }, says));
+            self.hours.insert(l, (Board { node: n, ink, lit: false, at: cell, on: None }, says));
         }
     }
 
@@ -374,23 +403,23 @@ impl Marks {
             n.set_transform(Transform3D::new(b, conv::v3(at3)));
             parent.add_child(&n);
             let cell = at3 + out * 0.3;
-            self.words.insert(id, (Board { node: n, ink: paint, lit: false, at: (cell.x.floor() as i32, cell.y.floor() as i32, cell.z.floor() as i32) }, u.label.clone()));
+            self.words.insert(id, (Board { node: n, ink: paint, lit: false, at: (cell.x.floor() as i32, cell.y.floor() as i32, cell.z.floor() as i32), on: None }, u.label.clone()));
         }
     }
 
-    fn name(&mut self, mut v: Vec<(f32, Key, Vec3, i32, String, u8, bool)>, parent: &mut Gd<Node3D>, store: &Store) {
+    fn name(&mut self, mut v: Vec<Name>, parent: &mut Gd<Node3D>, store: &Store) {
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         v.truncate(28);
         // (a business may have another name than it had yesterday)
         let here: FxHashMap<Key, &str> = v.iter().map(|x| (x.1, x.4.as_str())).collect();
         self.signs.retain(|k, (n, says)| {
-            let stay = here.get(k).is_some_and(|t| t == says);
+            let stay = here.get(k).is_some_and(|t| t == says) && !gone(store, n.on);
             if !stay {
                 n.node.queue_free();
             }
             stay
         });
-        for (_, k, at, dir, name, c, lit) in v {
+        for (_, k, at, dir, name, c, lit, [hangs, leans]) in v {
             if self.signs.contains_key(&k) {
                 continue;
             }
@@ -402,7 +431,12 @@ impl Marks {
             let Some(hung) = store.get(cell.0, cell.1, cell.2).map(block::id) else { continue };
             // with no board to hang there, it is cut into the wall itself
             let wall = (at - out).floor().as_ivec3();
-            let board = if hung != 0 { hung } else { store.get(wall.x, wall.y, wall.z).map_or(0, block::id) };
+            let on = if hung != 0 { cell } else { (wall.x, wall.y, wall.z) };
+            let board = store.get(on.0, on.1, on.2).map_or(0, block::id);
+            // (but not when there was a board, and somebody has had it; nor when somebody has had the wall)
+            if hung == 0 && (hangs || leans && board == 0) {
+                continue;
+            }
             let m = tex::mean(block::fast()[board as usize].layers[1]);
             let dark = (m.0 as u32 * 3 + m.1 as u32 * 6 + m.2 as u32) < 1250;
             let lit = lit && board == block::CLAD_BLACK;
@@ -430,7 +464,7 @@ impl Marks {
             let p = at + Vec3::Y * 0.5 - out * if hung == 0 { 0.47 } else if board == block::CLAD_BLACK { -0.03 } else { 0.30 };
             n.set_transform(Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw + std::f32::consts::PI), conv::v3(p)));
             parent.add_child(&n);
-            self.signs.insert(k, (Board { node: n, ink: paint, lit, at: cell }, name));
+            self.signs.insert(k, (Board { node: n, ink: paint, lit, at: cell, on: (board != 0).then_some(on) }, name));
         }
     }
 

@@ -205,6 +205,7 @@ func _more(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 			p.y = maxf(w.terrain.ground_height(p.x, p.z), p.y)
 		cam.position = p + Vector3(0, v[1], 0)
 		cam.rotation_degrees = Vector3(v[4], v[3], 0)
+		w.face(-cam.global_basis.z)
 		RenderingServer.render_loop_enabled = false
 		var calm := 0
 		var t0 := Time.get_ticks_msec()
@@ -238,6 +239,7 @@ func _parade(w: BloomWorld, cam: Camera3D, at: Vector3) -> void:
 	cam.position = mid + Vector3(sin(a) * d, num("rise", d * 0.3), cos(a) * d)
 	cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.5)
 	cam.look_at(mid + Vector3(0, num("aim", 0.0), 0))
+	w.face(-cam.global_basis.z)
 	if args.has("lamp"):
 		# lamp=dx,dz from the middle of them: a lantern on a post
 		var l := String(args["lamp"]).split_floats(",")
@@ -298,6 +300,7 @@ func _beasts(w: BloomWorld, cam: Camera3D) -> void:
 					cam.position = eye + Vector3(-sin(a) * d, way.y * d, -cos(a) * d)
 					cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.4)
 					cam.look_at(eye + Vector3(0, num("aim", 0.0), 0))
+					w.face(-cam.global_basis.z)
 		var left: int = w.frame(0.05 / 3.0, cam.position)
 		await get_tree().process_frame
 		if i > 60 and w.herd_size().y == 0 and left == 0:
@@ -340,6 +343,7 @@ func _overlook(w: BloomWorld, cam: Camera3D, all: Array) -> void:
 	cam.position = eye + Vector3(-sin(way.x) * d, way.y * d, -cos(way.x) * d)
 	cam.position.y = maxf(cam.position.y, w.terrain.ground_height(cam.position.x, cam.position.z) + 0.6)
 	cam.look_at(mid + Vector3(0, num("aim", 0.4), 0))
+	w.face(-cam.global_basis.z)
 	print("%d %s round %s" % [best.size(), best[0]["name"], mid])
 
 

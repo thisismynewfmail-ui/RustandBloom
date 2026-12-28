@@ -35,10 +35,11 @@ void fragment() {
 	// rain takes it away
 	float left = 1.0 - smoothstep(300.0, 420.0, age * (1.0 + 6.0 * weather.w * step(0.95, cell_light.a)));
 	ALBEDO = c;
-	EMISSION = c * light_on(cell_light, wn, wn, wn, 1.0, under_clouds((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, air.x)) + vec3(0.05, 0.05, 0.06) * shine * cell_light.a * sky_ambient;
+	EMISSION = c * light_on(cell_light, wn, 1.0) + vec3(0.05, 0.05, 0.06) * shine * cell_light.a * sky_ambient;
 	ALPHA = 0.94 * left;
 }
 
 void light() {
-	DIFFUSE_LIGHT += LIGHT_COLOR / PI * max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION;
+	// (nothing throws a shadow on it: it goes by how much of the sky there is over it)
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? smoothstep(0.80, 0.93, cell_light.a) : 1.0);
 }

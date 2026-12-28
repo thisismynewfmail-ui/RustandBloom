@@ -48,11 +48,11 @@ void vertex() {
 	seat = vec2(COLOR.b * 4.0, COLOR.a);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	cloud = under_clouds(wpos, air.x);
+	cloud = under_clouds(wpos) * beyond(cell_light.a, distance(wpos, CAMERA_POSITION_WORLD));
 }
 
 vec3 room_light(vec3 n) {
-	return light_round(cell_light, n, lamp_from.xyz, cloud);
+	return light_round(cell_light, n, lamp_from.xyz);
 }
 
 // What a polished thing sees over one's shoulder. Bands of it, so that it slides across a panel

@@ -49,7 +49,7 @@ void vertex() {
 	NORMAL = n / max(length(n), 1e-6);
 	world_n = NORMAL;
 	world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	cloud = under_clouds(world_p, air.x);
+	cloud = under_clouds(world_p) * beyond(cell.a, distance(world_p, CAMERA_POSITION_WORLD));
 }
 
 bool is(float a, float code) {
@@ -76,7 +76,7 @@ void fragment() {
 	// rain, or the river it has just come out of; snow on its back, dust in its coat
 	lie_on(c, n, px, vec3(lain.x * (1.0 - shine), lain.y, lain.z));
 	shine = max(shine, lain.x * 0.35);
-	vec3 amb = light_round(cell, n, lamps.xyz, cloud);
+	vec3 amb = light_round(cell, n, lamps.xyz);
 	vec3 v = normalize(CAMERA_POSITION_WORLD - world_p);
 	vec3 r = reflect(-v, n);
 	float fres = 0.05 + 0.55 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);

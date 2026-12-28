@@ -40,7 +40,7 @@ void vertex() {
 	polish = COLOR.g;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	cloud = under_clouds(wpos, air.x);
+	cloud = under_clouds(wpos) * beyond(cell_light.a, distance(wpos, CAMERA_POSITION_WORLD));
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	POSITION.xy *= inset.x;
 	POSITION.z = mix(POSITION.z, POSITION.w, inset.y);
@@ -80,7 +80,7 @@ void fragment() {
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) * (1.0 - fres) * (1.0 - on) + around * fres;
+	EMISSION = c * light_round(cell_light, n, lamp_from.xyz) * (1.0 - fres) * (1.0 - on) + around * fres;
 	EMISSION += paint * on * (0.34 + pulse.x * (0.9 + 0.8 * beat));
 	EMISSION += vec3(1.0, 0.24, 0.05) * pow(pulse.y * far_out, 2.0) * polish * 2.0;
 }

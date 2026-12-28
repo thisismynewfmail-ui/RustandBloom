@@ -142,6 +142,7 @@ const SIGNAL: &[u32] = &[0xB2402E];
 const TEAL: &[u32] = &[0x2F7F86];
 const LINEN: &[u32] = &[0xE3D7B8];
 const FIRE: &[u32] = &[0x9E3420];
+const DUTY: &[u32] = &[0x2B2D38];
 const HOUSE: &[u32] = &[0x6A7EDC, 0x6A7EDC, 0x6A7EDC, 0x2B3046, 0x26262E];
 const STARCH: &[u32] = &[0xEFECE6];
 // a library, an archive, a counter; and the wards
@@ -325,7 +326,7 @@ defs! {
     corselet "linen corselet" OuterTop Cloth [top 0.2, hem 13.5, sleeve 4.0, skirt 10.0, flare 0.15, ease 0.3, neck N::Square, extra X::Belt] Linen LINEN TEAL [Chevron] Any ["watch8"] 0.5 0.15 0.25 60.0;
     headcloth "striped headcloth" Hat Coif [ease 0.0] Linen TEAL LINEN [StripeV] Any ["watch8" "levy8"] 0.5 0.1 0.0 14.0;
     firecoat "fire coat" OuterTop Cloth [top 0.0, hem 14.4, sleeve 18.0, skirt 7.0, flare 0.2, ease 0.75, neck N::High, front Fr::Double, extra X::Belt] Canvas FIRE BRASSY [Yoke] Any ["fire"] 0.35 0.6 0.2 60.0;
-    firehelm "fire helmet" Hat Helmet [ease 0.0] Plate BRASSY FIRE [Solid] Any ["fire"] 0.3 0.2 0.5 58.0;
+    firehelm "fire helmet" Hat Hard [ease 0.0] Plate FIRE BRASSY [Solid] Any ["fire"] 0.3 0.2 0.5 58.0;
     // ---- what the works sends its nandroids out in (`gown`): nobody is dealt these either
     nanuniform "nandroid's uniform" OuterTop Cloth [top 0.0, hem 11.2, sleeve 19.0, skirt 20.8, flare 0.44, ease 0.0, neck N::High, front Fr::Pinny, extra X::Pinafore] Canvas HOUSE STARCH [Solid] F ["nandroid"] 0.75 0.4 0.0 46.0;
     lobecap "starched headpiece" Hat Lobes [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 9.0;
@@ -333,6 +334,7 @@ defs! {
     librarygown "librarian's gown" OuterTop Cloth [top 0.0, hem 11.2, sleeve 19.0, skirt 21.8, flare 0.36, ease 0.0, neck N::High, front Fr::Reading, extra X::Reading] Canvas READING BLOUSE [Solid] F ["nandroid"] 0.8 0.45 0.0 52.0;
     wardgown "ward sister's gown" OuterTop Cloth [top 0.0, hem 11.2, sleeve 8.0, skirt 19.8, flare 0.38, ease 0.0, neck N::High, front Fr::Ward, extra X::Ward] Canvas WARDS STARCH [Solid] F ["nandroid"] 0.75 0.35 0.0 48.0;
     foldedcap "folded cap" Hat Folded [ease 0.0] Cotton STARCH STARCH [Solid] F ["nandroid"] 0.7 0.05 0.0 8.0;
+    dutytrousers "duty trousers" OuterBottom Cloth [top 11.5, hem 20.0, legs 24.0, ease 0.3] Wool DUTY DUTY [Solid] Any ["watch0" "watch1" "watch2" "watch3" "watch4" "watch5" "watch6" "watch7" "watch8" "fire"] 0.5 0.45 0.08 30.0;
 }
 
 pub fn def(id: &str) -> Option<u16> {

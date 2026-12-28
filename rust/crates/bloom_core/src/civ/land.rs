@@ -564,7 +564,7 @@ pub struct Land {
     pub towns: Towns,
     /// settlements touching each map cell
     index: Tally,
-    /// raised plans, most recently used last
+    /// raised plans, and those that have been asked for
     plans: Mutex<PlanCache>,
     /// lots that are not there: cleared away, or still only drawn
     pub gone: Mutex<FxHashSet<(u16, u16)>>,
@@ -574,6 +574,10 @@ pub struct Land {
     pub made_do: RwLock<FxHashMap<(u16, u16), Vec<MadeDo>>>,
     /// what somebody has lately put right, or let go: how worn a lot is now, if not as it was drawn
     pub care: RwLock<FxHashMap<(u16, u16), u8>>,
+    /// what people have taken out of the ground, or cut down, while nobody was looking: by column, block by block
+    pub worked: RwLock<FxHashMap<(i32, i32), Vec<([i32; 3], State)>>>,
+    /// trees that have been cut down, by their cell of the lattice, and when
+    pub felled: RwLock<FxHashMap<(i32, i32), f64>>,
     /// goes up by one whenever something is added to the map that was not there when the story began
     edition: AtomicU32,
 }
@@ -595,6 +599,8 @@ impl Land {
             rising: Default::default(),
             made_do: Default::default(),
             care: RwLock::new(self.care.read().clone()),
+            worked: RwLock::new(self.worked.read().clone()),
+            felled: RwLock::new(self.felled.read().clone()),
             edition: Default::default(),
         }
     }
@@ -628,8 +634,34 @@ pub struct MadeDo {
 
 #[derive(Default)]
 struct PlanCache {
-    by: FxHashMap<(u16, u16), Arc<Placed>>,
-    order: std::collections::VecDeque<(u16, u16)>,
+    /// each with when it was last wanted
+    by: FxHashMap<(u16, u16), (Arc<Placed>, u64)>,
+    now: u64,
+    asked: FxHashSet<(u16, u16)>,
+    /// somebody is at it
+    busy: bool,
+}
+
+impl PlanCache {
+    fn get(&mut self, k: (u16, u16)) -> Option<Arc<Placed>> {
+        self.now += 1;
+        let now = self.now;
+        self.by.get_mut(&k).map(|p| {
+            p.1 = now;
+            p.0.clone()
+        })
+    }
+    /// Keep one more, and let go of those nobody has wanted for longest.
+    fn keep(&mut self, k: (u16, u16), p: Arc<Placed>) {
+        const MOST: usize = 640;
+        self.now += 1;
+        self.by.insert(k, (p, self.now));
+        if self.by.len() > MOST {
+            let mut v: Vec<_> = self.by.iter().map(|(k, p)| (p.1, *k)).collect();
+            v.sort_unstable();
+            v.iter().take(MOST / 5).for_each(|(_, k)| { self.by.remove(k); });
+        }
+    }
 }
 
 impl Land {
@@ -703,7 +735,7 @@ impl Land {
         }
         // plots stay empty until somebody builds on them
         let drawn = towns.iter().enumerate().flat_map(|(i, t)| t.lots.iter().enumerate().filter(|l| l.1.plot > 0).map(move |(k, _)| (i as u16, k as u16))).collect();
-        Land { map, history: Arc::new(history), roads, towns: { let t = Towns::default(); towns.into_iter().for_each(|v| { t.push(v); }); t }, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default(), made_do: Default::default(), care: Default::default(), edition: AtomicU32::new(0) }
+        Land { map, history: Arc::new(history), roads, towns: { let t = Towns::default(); towns.into_iter().for_each(|v| { t.push(v); }); t }, index, plans: Default::default(), gone: Mutex::new(drawn), rising: Default::default(), made_do: Default::default(), care: Default::default(), worked: Default::default(), felled: Default::default(), edition: AtomicU32::new(0) }
     }
 
     // ------------------------------------------------------------ what is added to it
@@ -746,6 +778,13 @@ impl Land {
         let at = self.draw(&t, vec![Lot { plot: LATER, ..inspect(o, t.lots[l.1 as usize].stand) }]);
         self.edition.fetch_add(1, AtomicOrd::AcqRel);
         at
+    }
+    /// A lot that is the same house as another: as worn, and made of whatever that was made of.
+    pub fn same_house(&self, old: (u16, u16), new: (u16, u16)) {
+        let (worn, made) = (self.care.read().get(&old).copied(), self.made_do.read().get(&old).cloned());
+        worn.into_iter().for_each(|w| { self.care.write().insert(new, w); });
+        made.into_iter().for_each(|m| { self.made_do.write().insert(new, m); });
+        self.redraw(new);
     }
     /// Lots that nobody is to find standing.
     fn draw(&self, t: &Town, lots: Vec<Lot>) -> u16 {
@@ -864,8 +903,8 @@ impl Land {
     /// A lot's finished plan, raised again if it has been let go.
     pub fn raise(&self, town: u16, lot: u16) -> Arc<Placed> {
         let k = (town, lot);
-        if let Some(p) = self.plans.lock().by.get(&k) {
-            return p.clone();
+        if let Some(p) = self.plans.lock().get(k) {
+            return p;
         }
         let l = &self.towns[town as usize].lots[lot as usize];
         let mut o = l.order;
@@ -877,22 +916,48 @@ impl Land {
             plan.c.swap(q.from, q.to, q.y - l.stand.y);
         }
         let p = Arc::new(Placed { stand: l.stand, plan: Arc::new(plan) });
-        let mut c = self.plans.lock();
-        c.by.insert(k, p.clone());
-        c.order.push_back(k);
-        while c.order.len() > 420 {
-            if let Some(o) = c.order.pop_front() {
-                c.by.remove(&o);
+        self.plans.lock().keep(k, p.clone());
+        p
+    }
+
+    /// The same for whoever cannot wait for it, as the picture cannot: what is at hand. What is not will be before long, and whoever
+    /// asks again then has it.
+    pub fn at_hand(self: &Arc<Land>, town: u16, lot: u16) -> Option<Arc<Placed>> {
+        struct Free<'a>(&'a Land);
+        impl Drop for Free<'_> {
+            fn drop(&mut self) {
+                self.0.plans.lock().busy = false;
             }
         }
-        p
+        let k = (town, lot);
+        {
+            let mut c = self.plans.lock();
+            if let Some(p) = c.get(k) {
+                return Some(p);
+            }
+            c.asked.insert(k);
+            if std::mem::replace(&mut c.busy, true) {
+                return None;
+            }
+        }
+        let land = self.clone();
+        crate::crew::run("draughtsman", move || {
+            crate::crew::humble();
+            let _free = Free(&land);
+            // (nobody else has this land any more: the world has been put away)
+            while Arc::strong_count(&land) > 1 {
+                let next = land.plans.lock().asked.iter().next().copied();
+                let Some(k) = next else { return };
+                land.raise(k.0, k.1);
+                land.plans.lock().asked.remove(&k);
+            }
+        });
+        None
     }
 
     /// Forget how a lot was drawn, because it is to be drawn differently.
     pub fn redraw(&self, l: (u16, u16)) {
-        let mut c = self.plans.lock();
-        c.by.remove(&l);
-        c.order.retain(|k| *k != l);
+        self.plans.lock().by.remove(&l);
     }
     /// Use something else from some height up, in the drawing and in whatever has not been laid of it yet.
     pub fn make_do(&self, l: (u16, u16), v: &[MadeDo]) {
@@ -1315,6 +1380,9 @@ fn town_wall(col: &mut Column, t: &Town, x: i32, z: i32, wx: i32, wz: i32, y: i3
 }
 
 impl Overlay for Land {
+    fn felled(&self, gx: i32, gz: i32) -> bool {
+        self.felled.read().contains_key(&(gx, gz))
+    }
     fn grade(&self, x: f32, z: f32) -> Option<(f32, f32)> {
         let (ix, iz) = (x.floor() as i32, z.floor() as i32);
         let mut out: Option<(f32, f32)> = None;
@@ -1367,6 +1435,10 @@ impl Overlay for Land {
         if col.cx < 0 || col.cz < 0 || col.cx >= MAP || col.cz >= MAP {
             return;
         }
+        // what has been carried off is not there; and whatever has been built there since is, the road like the rest
+        for (p, s) in self.worked.read().get(&(col.cx, col.cz)).into_iter().flatten() {
+            col.set(p[0] & 31, p[1], p[2] & 31, *s);
+        }
         self.stamp_roads(col, ground);
         for i in self.index.at(mi(col.cx, col.cz)) {
             self.stamp_town(i, col);
@@ -1386,11 +1458,13 @@ impl Overlay for Land {
                         continue;
                     }
                     for (k, l) in t.lots.iter().enumerate() {
-                        let (x, z) = (l.stand.x as f32 + 2.0, l.stand.z as f32 + 2.0);
-                        if x < x0 || x >= x1 || z < z0 || z >= z1 || !self.stands((i, k as u16)) {
+                        let ((x, z), (w, d)) = ((l.stand.x as f32, l.stand.z as f32), l.stand.span());
+                        if x + (w as f32) < x0 || x >= x1 || z + (d as f32) < z0 || z >= z1 || !self.stands((i, k as u16)) {
                             continue;
                         }
-                        for m in &l.mass {
+                        // (each part of a house belongs to the ground its middle stands on)
+                        let mid = |m: &Mass, i: usize| (m.lo[i] + m.hi[i]) * 0.5;
+                        for m in l.mass.iter().filter(|m| (x0..x1).contains(&mid(m, 0)) && (z0..z1).contains(&mid(m, 2))) {
                             let tall = m.hi[1] - m.lo[1];
                             let keep = match detail { 0 => true, 1 => tall > 3.0, _ => tall > 14.0 };
                             if keep {
@@ -1463,6 +1537,35 @@ mod tests {
         assert_eq!(s.land.lot_at(mid.0, mid.1), Some((t, l)));
         s.land.gone.lock().insert((t, l));
         assert_ne!(s.land.lot_at(mid.0, mid.1), Some((t, l)), "it is still said to stand there");
+    }
+
+    /// Whoever digs there first, a road that is laid afterwards has no holes in it.
+    #[test]
+    fn a_road_goes_over_old_diggings() {
+        let s = crate::life::society::tests::world(5);
+        let (land, seed) = (s.land.clone(), s.land.map.seed);
+        let g = Generator { map: land.map.clone(), over: Some(land.clone()) };
+        // a stretch of it out in the country, and every block of its surface in one column
+        let (c, before, dug) = land.roads.all().into_iter().find_map(|(a, b)| {
+            let (p, q) = (node(seed, a), node(seed, b));
+            let (x, z) = unbend(seed, (p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5);
+            let c = (x as i32 >> 5, z as i32 >> 5);
+            if land.map_at(x as i32, z as i32).is_some() || !land.high_road(x as i32, z as i32) {
+                return None;
+            }
+            let col = g.column(c.0, c.1);
+            let dug: Vec<([i32; 3], State)> = (0..CS * CS).filter_map(|i| {
+                let (wx, wz) = (c.0 * CS + (i & 31), c.1 * CS + (i >> 5));
+                let (d, half, _, k) = land.roads.at(&land.map, wx as f32 + 0.5, wz as f32 + 0.5).filter(|r| r.0 <= r.1)?;
+                let y = g.height(wx, wz).0;
+                (col.get(i & 31, y, i >> 5) == Land::road_surface(land.roads.links[k as usize].culture, half, wx, wz, d)).then_some(([wx, y, wz], AIR))
+            }).collect();
+            (dug.len() > 20).then_some((c, col, dug))
+        }).expect("a road over dry land");
+        land.worked.write().insert(c, dug.clone());
+        let after = g.column(c.0, c.1);
+        let holes = dug.iter().filter(|(p, _)| after.get(p[0] & 31, p[1], p[2] & 31) != before.get(p[0] & 31, p[1], p[2] & 31)).count();
+        assert_eq!(holes, 0, "of {} blocks of road", dug.len());
     }
 
     #[test]

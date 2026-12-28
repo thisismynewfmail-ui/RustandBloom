@@ -18,7 +18,7 @@ use godot::classes::multi_mesh::TransformFormat;
 use godot::classes::rendering_server::ShadowQuality;
 use godot::classes::viewport::Msaa;
 use godot::classes::{
-    ArrayMesh, BoxMesh, DirectionalLight3D, Environment, Image, ImageTexture, ImageTexture3D, MeshInstance3D, MultiMesh, MultiMeshInstance3D, RenderingServer, ResourceLoader,
+    ArrayMesh, BoxMesh, DirectionalLight3D, Environment, Image, ImageTexture, ImageTexture3D, MeshInstance3D, MultiMesh, MultiMeshInstance3D, ProjectSettings, RenderingServer, ResourceLoader,
     Shader, ShaderMaterial, Sky, WorldEnvironment,
 };
 use godot::prelude::*;
@@ -40,16 +40,18 @@ struct Key {
 const NIGHT: f32 = -0.10;
 #[rustfmt::skip]
 const KEYS: [Key; 8] = [
-    Key { e: -0.95, zenith: [0.0035, 0.0075, 0.025], horizon: [0.014, 0.026, 0.062], glow: [0.10, 0.10, 0.22], glow_amt: 0.0, sun: [0.50, 0.66, 1.0], sun_e: 0.44, amb: [0.034, 0.050, 0.104], stars: 1.0 },
-    Key { e: -0.30, zenith: [0.0052, 0.0105, 0.034], horizon: [0.024, 0.038, 0.088], glow: [0.20, 0.12, 0.26], glow_amt: 0.10, sun: [0.50, 0.66, 1.0], sun_e: 0.36, amb: [0.038, 0.054, 0.112], stars: 0.95 },
-    Key { e: -0.10, zenith: [0.034, 0.054, 0.175], horizon: [0.255, 0.140, 0.265], glow: [0.90, 0.24, 0.18], glow_amt: 0.62, sun: [1.0, 0.40, 0.26], sun_e: 0.0, amb: [0.082, 0.084, 0.165], stars: 0.35 },
-    Key { e: 0.02, zenith: [0.076, 0.122, 0.355], horizon: [0.660, 0.320, 0.270], glow: [1.0, 0.38, 0.12], glow_amt: 1.00, sun: [1.0, 0.42, 0.16], sun_e: 0.80, amb: [0.148, 0.142, 0.236], stars: 0.02 },
-    Key { e: 0.10, zenith: [0.086, 0.180, 0.470], horizon: [0.760, 0.490, 0.320], glow: [1.0, 0.52, 0.20], glow_amt: 0.80, sun: [1.0, 0.58, 0.28], sun_e: 1.36, amb: [0.184, 0.198, 0.304], stars: 0.0 },
-    Key { e: 0.24, zenith: [0.078, 0.215, 0.570], horizon: [0.640, 0.620, 0.560], glow: [1.0, 0.70, 0.40], glow_amt: 0.40, sun: [1.0, 0.77, 0.50], sun_e: 1.66, amb: [0.222, 0.262, 0.376], stars: 0.0 },
-    Key { e: 0.50, zenith: [0.050, 0.192, 0.585], horizon: [0.420, 0.620, 0.830], glow: [1.0, 0.86, 0.60], glow_amt: 0.14, sun: [1.0, 0.91, 0.76], sun_e: 1.82, amb: [0.250, 0.316, 0.456], stars: 0.0 },
-    Key { e: 1.10, zenith: [0.038, 0.168, 0.560], horizon: [0.385, 0.610, 0.850], glow: [1.0, 0.92, 0.76], glow_amt: 0.06, sun: [1.0, 0.95, 0.86], sun_e: 1.86, amb: [0.266, 0.338, 0.484], stars: 0.0 },
+    Key { e: -0.95, zenith: [0.0030, 0.0050, 0.0130], horizon: [0.0095, 0.0125, 0.0235], glow: [0.10, 0.10, 0.22], glow_amt: 0.0, sun: [0.56, 0.69, 1.0], sun_e: 0.155, amb: [0.0290, 0.0350, 0.0560], stars: 1.0 },
+    Key { e: -0.30, zenith: [0.0044, 0.0064, 0.0165], horizon: [0.0170, 0.0165, 0.0285], glow: [0.20, 0.10, 0.16], glow_amt: 0.08, sun: [0.56, 0.69, 1.0], sun_e: 0.130, amb: [0.0360, 0.0400, 0.0600], stars: 0.95 },
+    Key { e: -0.10, zenith: [0.0150, 0.0125, 0.0215], horizon: [0.0980, 0.0450, 0.0400], glow: [0.62, 0.20, 0.10], glow_amt: 0.50, sun: [1.0, 0.44, 0.26], sun_e: 0.0, amb: [0.0900, 0.0700, 0.0640], stars: 0.35 },
+    Key { e: 0.02, zenith: [0.0310, 0.0240, 0.0370], horizon: [0.2150, 0.0900, 0.0640], glow: [0.86, 0.30, 0.11], glow_amt: 0.62, sun: [1.0, 0.48, 0.23], sun_e: 0.46, amb: [0.2050, 0.1480, 0.1180], stars: 0.03 },
+    Key { e: 0.12, zenith: [0.0560, 0.0540, 0.0920], horizon: [0.2400, 0.1450, 0.1180], glow: [0.92, 0.48, 0.22], glow_amt: 0.42, sun: [1.0, 0.61, 0.35], sun_e: 0.78, amb: [0.3150, 0.2500, 0.2100], stars: 0.0 },
+    Key { e: 0.24, zenith: [0.0720, 0.0880, 0.1650], horizon: [0.2450, 0.1950, 0.1950], glow: [0.95, 0.66, 0.40], glow_amt: 0.22, sun: [1.0, 0.74, 0.50], sun_e: 0.92, amb: [0.3650, 0.3200, 0.2950], stars: 0.0 },
+    Key { e: 0.50, zenith: [0.0620, 0.1290, 0.3500], horizon: [0.2200, 0.2980, 0.4500], glow: [0.95, 0.82, 0.60], glow_amt: 0.08, sun: [1.0, 0.905, 0.76], sun_e: 0.98, amb: [0.3950, 0.4000, 0.4150], stars: 0.0 },
+    Key { e: 1.10, zenith: [0.0520, 0.1220, 0.3750], horizon: [0.2300, 0.3300, 0.5100], glow: [0.95, 0.90, 0.76], glow_amt: 0.04, sun: [1.0, 0.95, 0.86], sun_e: 1.02, amb: [0.4200, 0.4320, 0.4550], stars: 0.0 },
 ];
 
+/// Metres to a cell of the weather's map.
+const CELL_OF_SKY: f32 = 32768.0 / N as f32;
 /// How high the clouds ride.
 const DECK: f32 = 272.0;
 
@@ -77,7 +79,8 @@ struct Grade {
     /// what colour the dark leans to, and the light
     shade: V3,
     light: V3,
-    /// how strong colours are, how steep the way from dark to light, how far black is from black
+    /// how strong colours are, how steep the way from dark to light, how far black is from black (by day a little: in the depth of a
+    /// wood one still sees what is there)
     sat: f32,
     punch: f32,
     lift: f32,
@@ -140,6 +143,48 @@ const SPLASH: i32 = 6;
 const GRIT: i32 = 7;
 const EMBER: i32 = 8;
 const SPORE: i32 = 9;
+/// The picture of what comes through the clouds: so many points a side, and so many metres from one to the next.
+const SHADE: usize = 128;
+const SHADE_STEP: f32 = 16.0;
+
+/// The noise the clouds are cut from (`clouds.gdshader` has the same).
+fn hash12(x: f32, y: f32) -> f32 {
+    let f = |v: f32| v - v.floor();
+    let (a, b, c) = (f(x * 0.1031), f(y * 0.1031), f(x * 0.1031));
+    let d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+    f((a + b + d * 2.0) * (c + d))
+}
+fn soft_noise(x: f32, y: f32) -> f32 {
+    let (ix, iy) = (x.floor(), y.floor());
+    let (fx, fy) = (x - ix, y - iy);
+    let (fx, fy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let (a, b, c, d) = (hash12(ix, iy), hash12(ix + 1.0, iy), hash12(ix, iy + 1.0), hash12(ix + 1.0, iy + 1.0));
+    (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy
+}
+
+/// A shader, and what it was last told: it is not told the same again. (Every word to the one of the sky has the sky drawn anew
+/// for six sides of a box nobody looks into.)
+#[derive(Default)]
+struct Told(BTreeMap<&'static str, [f32; 4]>);
+impl Told {
+    fn say(&mut self, m: &mut Gd<ShaderMaterial>, k: &'static str, v: [f32; 4], fine: f32, to: &Variant) {
+        if self.0.get(k).is_some_and(|w| (0..4).all(|i| (w[i] - v[i]).abs() <= fine)) {
+            return;
+        }
+        self.0.insert(k, v);
+        m.set_shader_parameter(k, to);
+    }
+    fn number(&mut self, m: &mut Gd<ShaderMaterial>, k: &'static str, v: f32, fine: f32) {
+        self.say(m, k, [v, 0.0, 0.0, 0.0], fine, &v.to_variant());
+    }
+    fn colour(&mut self, m: &mut Gd<ShaderMaterial>, k: &'static str, v: V3) {
+        let c = col(v);
+        self.say(m, k, [c.r, c.g, c.b, 0.0], 0.0016, &c.to_variant());
+    }
+    fn way(&mut self, m: &mut Gd<ShaderMaterial>, k: &'static str, v: Vector3) {
+        self.say(m, k, [v.x, v.y, v.z, 0.0], 0.0008, &v.to_variant());
+    }
+}
 
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
@@ -193,7 +238,14 @@ pub struct BloomSky {
     graded: Option<Grade>,
     grade_t: f32,
     lut: Option<Gd<ImageTexture3D>>,
-    /// 0 plain, 1 relief and sheen, 2 mirrors in water and puddles, 3 also light standing in the air
+    /// what comes through the clouds round the viewer: the picture, where it begins, how far down it has been drawn
+    shade: Vec<u8>,
+    shade_tex: Option<Gd<ImageTexture>>,
+    shade_from: Vector2,
+    shade_row: usize,
+    told_sky: Told,
+    told_decks: [Told; 2],
+    /// 0 plain, 1 good, 2 fine, 3 finest: how large the picture of the shadows is, how smooth the edges, are there mirrors in water
     #[init(val = 2)]
     finery: i32,
     /// numbers tried out while looking at pictures: `view.tscn -- tune=sun:0.9,punch:0.3`
@@ -251,6 +303,15 @@ fn halves(v: &[f32]) -> PackedByteArray {
 
 #[godot_api]
 impl INode3D for BloomSky {
+    /// The light, the frost and the clouds of this world are not those of whatever is looked at next: everything as `project.godot` has it.
+    fn exit_tree(&mut self) {
+        let (mut rs, ps) = (RenderingServer::singleton(), ProjectSettings::singleton());
+        for n in ["sky_ambient", "sky_horizon", "sky_zenith", "weather", "air", "wind", "sun_state", "sun_colour", "shade_at", "cloud_state"] {
+            if let Some(v) = ps.get_setting(&format!("shader_globals/{n}")).try_to::<VarDictionary>().ok().and_then(|d| d.get("value")) {
+                rs.global_shader_parameter_set(n, &v);
+            }
+        }
+    }
     fn ready(&mut self) {
         let mut env = Environment::new_gd();
         let sky_mat = material("res://shaders/sky.gdshader");
@@ -262,34 +323,37 @@ impl INode3D for BloomSky {
         env.set_sky(&sky);
         env.set_ambient_source(AmbientSource::DISABLED);
         env.set_reflection_source(ReflectionSource::DISABLED);
-        // (a gentle shoulder: a field in the sun keeps its green, and snow its hollows)
-        env.set_tonemapper(ToneMapper::FILMIC);
-        env.set_tonemap_white(8.0);
-        env.set_tonemap_exposure(0.8);
+        // what is painted red stays red however much light falls on it: nothing is bent on the way to the screen
+        env.set_tonemapper(ToneMapper::LINEAR);
+        env.set_tonemap_exposure(1.0);
         env.set_fog_enabled(true);
         env.set_fog_mode(FogMode::EXPONENTIAL);
         env.set_fog_sky_affect(0.0);
-        // a lamp has a halo of its own size, and does not run over half the picture
+        env.set_fog_sun_scatter(0.0);
+        // a lamp has a halo at night, and nothing else has
         env.set_glow_enabled(true);
-        for (i, v) in [0.0f32, 0.9, 1.0, 0.55, 0.22, 0.0, 0.0].into_iter().enumerate() {
+        for (i, v) in [0.0f32, 0.0, 0.8, 0.7, 0.5, 0.0, 0.0].into_iter().enumerate() {
             env.set_glow_level(i as i32, v);
         }
-        env.set_glow_intensity(0.72);
+        env.set_glow_intensity(0.42);
         env.set_glow_bloom(0.0);
-        env.set_glow_hdr_bleed_threshold(1.05);
-        env.set_glow_hdr_luminance_cap(6.0);
+        env.set_glow_hdr_bleed_threshold(1.15);
+        env.set_glow_hdr_luminance_cap(3.0);
         env.set_adjustment_enabled(true);
         let mut we = WorldEnvironment::new_alloc();
         we.set_environment(&env);
         let mut sun = DirectionalLight3D::new_alloc();
         sun.set_shadow(true);
-        sun.set_param(Param::SHADOW_MAX_DISTANCE, 150.0);
-        sun.set_param(Param::SHADOW_NORMAL_BIAS, 1.2);
-        sun.set_param(Param::SHADOW_BIAS, 0.04);
-        sun.set_param(Param::SHADOW_BLUR, 0.6);
+        sun.set_shadow_mode(ShadowMode::PARALLEL_2_SPLITS);
+        sun.set_param(Param::SHADOW_SPLIT_1_OFFSET, 0.24);
+        sun.set_param(Param::SHADOW_MAX_DISTANCE, 80.0);
+        // (the ground casts a shadow too, and with less than this it would fall on itself, in dots, when the sun is half way up)
+        sun.set_param(Param::SHADOW_NORMAL_BIAS, 2.1);
+        sun.set_param(Param::SHADOW_BIAS, 0.05);
+        sun.set_param(Param::SHADOW_BLUR, 0.7);
 
         let aabb = Aabb::new(Vector3::new(-4000.0, -50.0, -4000.0), Vector3::new(41000.0, 700.0, 41000.0));
-        for (side, cell, hole) in [(96, 24.0f32, 0.0f32), (58, 96.0, 1104.0)] {
+        for (side, cell, hole) in [(76, 24.0f32, 0.0f32), (46, 96.0, 864.0)] {
             let mut m = material("res://shaders/clouds.gdshader");
             m.set_shader_parameter("side", &side.to_variant());
             m.set_shader_parameter("cell", &cell.to_variant());
@@ -511,7 +575,8 @@ impl BloomSky {
         }
         let frost = smooth(1.5, -4.0, l.temp) * smooth(0.35, 0.8, l.humid) * (1.0 - 0.75 * day) * (1.0 - over * 0.5);
         let speed = l.wind.length();
-        let dens = 0.00020 + 0.0008 * over * l.humid + 0.0026 * rain + 0.024 * l.fog * l.fog + 0.013 * snow * (0.3 + speed * 0.08).min(1.4) + 0.0045 * blight + 0.055 * l.dust * l.dust + 0.0060 * l.dust + 0.0065 * l.ash;
+        let low = 1.0 - smooth(0.04, 0.34, (e - 0.06).abs());
+        let dens = 0.00062 + 0.00085 * low + 0.0008 * over * l.humid + 0.0026 * rain + 0.024 * l.fog * l.fog + 0.013 * snow * (0.3 + speed * 0.08).min(1.4) + 0.0045 * blight + 0.055 * l.dust * l.dust + 0.0060 * l.dust + 0.0065 * l.ash;
         self.air = Air { sun: crate::conv::g3(dir), power: energy, sky: lum(amb), rain, snow, dust: l.choking(), temp: l.temp, mist: [dens, lum(hor_seen)] };
         let mut rs = RenderingServer::singleton();
         rs.global_shader_parameter_set("sky_ambient", &self.ambient.to_variant());
@@ -521,7 +586,8 @@ impl BloomSky {
         rs.global_shader_parameter_set("air", &Vector4::new(l.cloud, l.choking(), lightning, frost).to_variant());
         rs.global_shader_parameter_set("sun_state", &Vector4::new(dir.x, dir.y, dir.z, energy).to_variant());
         rs.global_shader_parameter_set("sun_colour", &vec(sun_c).to_variant());
-        rs.global_shader_parameter_set("cloud_state", &Vector4::new(self.drift.x, self.drift.y, self.clock * 0.05, DECK).to_variant());
+        rs.global_shader_parameter_set("cloud_state", &Vector4::new(self.drift.x, self.drift.y, 1.0 / (SHADE as f32 * SHADE_STEP), DECK).to_variant());
+        self.shade_from_clouds(if snap { SHADE } else { 6 });
 
         // the wind breathes
         let want = speed * (0.75 + 0.35 * (self.clock * 0.31).sin() + 0.25 * (self.clock * 0.83).sin());
@@ -533,24 +599,18 @@ impl BloomSky {
         self.smooth_sky += (inside - self.smooth_sky) * (dt * 1.6).min(1.0);
         // The eye opens in the dark and shuts before a field of snow, not all the way, and takes its time:
         // longer to get used to the dark than to the light.
-        let open = (0.20 / glare.max(1e-3)).powf(0.32).clamp(0.62, 1.60);
+        let open = (0.16 / glare.max(1e-3)).powf(0.20).clamp(0.92, 1.45);
         self.pupil += (open - self.pupil) * if snap { 1.0 } else { 1.0 - (-dt * if open < self.pupil { 1.5 } else { 0.55 }).exp() };
         if let Some(env) = &mut self.env {
             env.set_fog_density(dens);
             env.set_fog_light_color(col(hor_seen));
             // indoors and underground the air is not full of daylight
             env.set_fog_light_energy(0.12 + 0.88 * smooth(0.0, 0.55, self.smooth_sky));
-            env.set_fog_sun_scatter(0.14 * (1.0 - over) * (1.0 - murk * 0.6));
             // mist lies in the low places, thickest at dawn
             env.set_fog_height(bloom_core::world::map::SEA + 9.0);
             env.set_fog_height_density(0.018 * l.fog + 0.004 * l.humid * (1.0 - day));
-            if self.finery >= 3 {
-                env.set_volumetric_fog_density(0.0026 + 0.008 * l.humid * over + 0.045 * l.fog + 0.010 * rain + 0.03 * l.dust);
-                env.set_volumetric_fog_albedo(col(l3([0.92, 0.95, 1.0], hor_seen, 0.35)));
-            }
         }
-        let base = 0.86 + 0.22 * (1.0 - day);
-        let expo = base * self.pupil * self.knob("expo", 1.0);
+        let expo = self.pupil * self.knob("expo", 1.0);
         if let Some(env) = &mut self.env {
             env.set_tonemap_exposure(expo);
         }
@@ -561,25 +621,31 @@ impl BloomSky {
         self.bow += (bow - self.bow) * if snap { 1.0 } else { 1.0 - (-dt * 0.15).exp() };
         let glow_amt = (a.glow_amt + (b.glow_amt - a.glow_amt) * t) * (1.0 - over * 0.85);
         if let Some(m) = &mut self.sky {
-            for (k, v) in [
-                ("zenith", col(zen).to_variant()), ("horizon", col(hor).to_variant()), ("glow", col(l3(a.glow, b.glow, t)).to_variant()), ("glow_amount", glow_amt.to_variant()),
-                ("sun_dir", sun_dir.to_variant()), ("sun_color", col(sun_c).to_variant()), ("sun_shown", smooth(-0.10, -0.02, e).to_variant()), ("moon_dir", moon_dir.to_variant()),
-                ("moon_phase", phase.to_variant()), ("stars", (a.stars + (b.stars - a.stars) * t).to_variant()), ("overcast", over.to_variant()), ("overcast_color", col(l3(grey, hor, 0.35)).to_variant()),
-                ("flash", (lightning * 0.30).to_variant()), ("clock", self.clock.to_variant()), ("aurora", (smooth(4.0, -10.0, l.temp) * smooth(-0.2, -0.5, e) * 0.8).to_variant()),
-                ("murk", murk.to_variant()), ("murk_color", col(thick).to_variant()), ("bow", self.bow.to_variant()),
-            ] {
-                m.set_shader_parameter(k, &v);
+            let t_ = &mut self.told_sky;
+            for (k, v) in [("zenith", zen), ("horizon", hor), ("glow", l3(a.glow, b.glow, t)), ("sun_color", sun_c), ("overcast_color", l3(grey, hor, 0.35)), ("murk_color", thick)] {
+                t_.colour(m, k, v);
             }
+            for (k, v) in [
+                ("glow_amount", glow_amt), ("sun_shown", smooth(-0.10, -0.02, e)), ("moon_phase", phase), ("stars", a.stars + (b.stars - a.stars) * t), ("overcast", over), ("flash", lightning * 0.30),
+                ("aurora", smooth(4.0, -10.0, l.temp) * smooth(-0.2, -0.5, e) * 0.8), ("murk", murk), ("bow", self.bow),
+            ] {
+                t_.number(m, k, v, 0.002);
+            }
+            t_.way(m, "sun_dir", sun_dir);
+            t_.way(m, "moon_dir", moon_dir);
+            // (stars that twinkle six times a second twinkle enough)
+            t_.number(m, "clock", self.clock, 0.16);
         }
-        // by day white on blue-grey, at the ends of the day fire on violet, at night what the moon allows
-        let sunset = 1.0 - smooth(0.02, 0.34, (e - 0.01).abs());
-        let moonlight = 0.026 + 0.075 * moonlit;
-        let mut lit = l3([moonlight * 0.80, moonlight * 0.95, moonlight * 1.30], [0.98, 0.97, 0.95], day);
-        let mut shade = l3([0.008, 0.012, 0.026], [0.40, 0.48, 0.63], day);
-        let mut belly = l3([0.012, 0.017, 0.035], [0.58, 0.655, 0.77], day);
-        lit = l3(lit, [1.12 * lum_, 0.55 * lum_, 0.36 * lum_], sunset * 0.92);
-        shade = l3(shade, [0.33 * lum_, 0.19 * lum_, 0.36 * lum_], sunset * 0.90);
-        belly = l3(belly, [0.86 * lum_, 0.36 * lum_, 0.36 * lum_], sunset * 0.80);
+        // by day pale on blue, hardly lighter than the sky they are in; at the ends of the day embers on violet, at night what the
+        // moon allows
+        let sunset = 1.0 - smooth(0.02, 0.36, (e - 0.02).abs());
+        let moonlight = 0.012 + 0.036 * moonlit;
+        let mut lit = l3([moonlight * 0.80, moonlight * 0.92, moonlight * 1.25], [0.50, 0.53, 0.60], day);
+        let mut shade = l3([0.005, 0.007, 0.014], [0.235, 0.280, 0.390], day);
+        let mut belly = l3([0.007, 0.009, 0.018], [0.290, 0.340, 0.450], day);
+        lit = l3(lit, [0.40 * lum_, 0.215 * lum_, 0.180 * lum_], sunset * 0.94);
+        shade = l3(shade, [0.120 * lum_, 0.082 * lum_, 0.105 * lum_], sunset * 0.92);
+        belly = l3(belly, [0.230 * lum_, 0.120 * lum_, 0.115 * lum_], sunset * 0.90);
         // under a closed sky there is no side the sun is on
         let flat = grey.map(|v| v * 1.12);
         lit = l3(lit, flat, over * 0.55);
@@ -590,14 +656,15 @@ impl BloomSky {
         }
         let deck_dir = if e < -0.15 { moon_dir } else { sun_dir };
         let cam = self.base().get_viewport().and_then(|v| v.get_camera_3d()).map_or(Vector3::ZERO, |c| c.get_global_position());
-        for (d, _) in &mut self.decks {
-            for (k, v) in [
-                ("drift", self.drift.to_variant()), ("evolve", (self.clock * 0.05).to_variant()), ("lit", col(lit).to_variant()), ("dim", col(shade).to_variant()), ("belly", col(belly).to_variant()),
-                ("haze", col(hor_seen).to_variant()), ("murk", (dens * 0.85).to_variant()), ("sun_dir", deck_dir.to_variant()), ("rim", col(sun_c.map(|v| v * energy)).to_variant()),
-                ("bolt", Vector3::new(cam.x + self.bolt.x, cam.z + self.bolt.y, lightning).to_variant()),
-            ] {
-                d.set_shader_parameter(k, &v);
+        for ((d, _), t_) in self.decks.iter_mut().zip(&mut self.told_decks) {
+            d.set_shader_parameter("drift", &self.drift.to_variant());
+            t_.number(d, "evolve", self.clock * 0.05, 0.0004);
+            for (k, v) in [("lit", lit), ("dim", shade), ("belly", belly), ("haze", hor_seen), ("rim", sun_c.map(|v| v * energy * 0.35))] {
+                t_.colour(d, k, v);
             }
+            t_.number(d, "murk", dens * 0.85, 0.00001);
+            t_.way(d, "sun_dir", deck_dir);
+            t_.say(d, "bolt", [cam.x * 0.01, cam.z * 0.01, lightning, 0.0], 0.02, &Vector3::new(cam.x + self.bolt.x, cam.z + self.bolt.y, lightning).to_variant());
         }
         for f in &mut self.far {
             f.set_shader_parameter("night", &(1.0 - day).to_variant());
@@ -606,32 +673,81 @@ impl BloomSky {
         self.falling(dt, snap, l, rain, snow, biome, blight, day, c.season());
     }
 
+    /// How much cloud there is over a spot of the map, between one cell of the weather and the next.
+    fn cover(&self, x: f32, z: f32) -> f32 {
+        let (u, v) = (x / CELL_OF_SKY - 0.5, z / CELL_OF_SKY - 0.5);
+        let at = |i: f32, k: f32| self.lies[((k.clamp(0.0, N as f32 - 1.0) as usize) * N + i.clamp(0.0, N as f32 - 1.0) as usize) * 4 + 2];
+        let (a, b) = (u.floor(), v.floor());
+        let (p, q) = (u - a, v - b);
+        (at(a, b) * (1.0 - p) + at(a + 1.0, b) * p) * (1.0 - q) + (at(a, b + 1.0) * (1.0 - p) + at(a + 1.0, b + 1.0) * p) * q
+    }
+    /// Draw on at the picture of what comes through the clouds: so many rows of it, and when it is done, show it and begin again.
+    fn shade_from_clouds(&mut self, rows: usize) {
+        let cam = self.base().get_viewport().and_then(|v| v.get_camera_3d()).map_or(Vector3::ZERO, |c| c.get_global_position());
+        if self.shade.is_empty() {
+            self.shade = vec![255; SHADE * SHADE];
+        }
+        for _ in 0..rows {
+            if self.shade_row == 0 {
+                let half = SHADE as f32 * SHADE_STEP * 0.5;
+                let g = |v: f32| (v / SHADE_STEP).floor() * SHADE_STEP - half;
+                self.shade_from = Vector2::new(g(cam.x - self.drift.x), g(cam.z - self.drift.y));
+            }
+            let change = self.clock * 0.05;
+            let z = self.shade_from.y + (self.shade_row as f32 + 0.5) * SHADE_STEP;
+            for i in 0..SHADE {
+                let x = self.shade_from.x + (i as f32 + 0.5) * SHADE_STEP;
+                let cover = self.cover(x + self.drift.x, z + self.drift.y);
+                let (qx, qz) = (x / 210.0, z / 210.0);
+                let d = soft_noise(qx + change * 0.10, qz + change * 0.10) * 0.52 + soft_noise(qx * 2.3 - change * 0.16 + 9.0, qz * 2.3 - change * 0.16 + 9.0) * 0.30 + 0.09;
+                let t = d - (0.74 + (0.18 - 0.74) * smooth(0.0, 0.95, cover));
+                self.shade[self.shade_row * SHADE + i] = ((1.0 - 0.46 * smooth(-0.03, 0.09, t)) * 255.0) as u8;
+            }
+            self.shade_row = (self.shade_row + 1) % SHADE;
+            if self.shade_row != 0 {
+                continue;
+            }
+            let Some(i) = Image::create_from_data(SHADE as i32, SHADE as i32, false, Format::R8, &PackedByteArray::from(self.shade.as_slice())) else { return };
+            let mut rs = RenderingServer::singleton();
+            match &mut self.shade_tex {
+                Some(t) => t.update(&i),
+                None => {
+                    self.shade_tex = ImageTexture::create_from_image(&i);
+                    if let Some(t) = &self.shade_tex {
+                        rs.global_shader_parameter_set("cloud_shade", &t.to_variant());
+                    }
+                }
+            }
+            let mean = self.shade.iter().map(|v| *v as f32).sum::<f32>() / (255.0 * (SHADE * SHADE) as f32);
+            rs.global_shader_parameter_set("shade_at", &Vector4::new(self.shade_from.x, self.shade_from.y, mean, 0.0).to_variant());
+        }
+    }
+
     /// Lay the grade of this hour, this weather and this country over the picture.
     #[allow(clippy::too_many_arguments)]
     fn finish(&mut self, dt: f32, e: f32, day: f32, over: f32, storm: f32, biome: u8, blight: f32, l: &Local) {
-        let noon = Grade { shade: [0.95, 0.99, 1.07], light: [1.025, 1.005, 0.965], sat: 1.16, punch: 0.20, lift: 0.0 };
-        let gold = Grade { shade: [0.93, 0.93, 1.13], light: [1.06, 0.995, 0.91], sat: 1.18, punch: 0.22, lift: 0.004 };
-        let dark = Grade { shade: [0.86, 0.96, 1.20], light: [1.02, 0.99, 0.96], sat: 1.02, punch: 0.16, lift: 0.012 };
+        let noon = Grade { shade: [1.0, 1.0, 1.0], light: [1.0, 1.0, 1.0], sat: 1.06, punch: 0.10, lift: 0.028 };
+        let gold = Grade { shade: [0.99, 0.985, 1.02], light: [1.01, 1.0, 0.98], sat: 1.08, punch: 0.10, lift: 0.028 };
+        let dark = Grade { shade: [0.96, 0.99, 1.06], light: [1.0, 1.0, 1.0], sat: 1.0, punch: 0.06, lift: 0.012 };
         let low = 1.0 - smooth(0.02, 0.36, (e - 0.04).abs());
         let mut g = dark.mix(noon, day).mix(gold, low * 0.9);
-        g = g.mix(Grade { shade: [0.94, 0.99, 1.06], light: [0.99, 1.0, 1.0], sat: 0.98, punch: 0.18, lift: 0.004 }, over * 0.7);
-        g = g.mix(Grade { shade: [0.90, 1.0, 1.05], light: [0.96, 1.0, 0.99], sat: 0.86, punch: 0.28, lift: 0.0 }, storm * 0.6);
-        // every country has a light of its own
+        g = g.mix(Grade { sat: 0.98, punch: 0.10, ..noon }, over * 0.7);
+        g = g.mix(Grade { sat: 0.90, punch: 0.16, ..noon }, storm * 0.6);
+        // every country has a light of its own, but one would hardly know
         let b = Biome::from_u8(biome);
-        let of = |s: V3, l: V3, sat: f32, punch: f32| Grade { shade: s, light: l, sat, punch, lift: 0.0 };
+        let of = |s: V3, l: V3, sat: f32, punch: f32| Grade { shade: s, light: l, sat, punch, lift: 0.026 };
         let (own, much) = match b {
-            Biome::Desert | Biome::Badlands | Biome::BoneWaste | Biome::Savanna | Biome::Steppe | Biome::OliveHills => (of([0.98, 0.95, 1.02], [1.06, 1.0, 0.90], 1.14, 0.22), 0.6),
-            Biome::Jungle | Biome::Mangrove | Biome::Marsh | Biome::Bamboo => (of([0.92, 1.03, 0.98], [1.02, 1.02, 0.92], 1.14, 0.20), 0.55),
-            Biome::Darkwood | Biome::Taiga | Biome::Redwood | Biome::Pinewood => (of([0.90, 1.01, 1.03], [1.03, 1.0, 0.93], 1.08, 0.24), 0.5),
-            Biome::SnowTaiga | Biome::Tundra | Biome::Peaks | Biome::Glacier | Biome::Alpine => (of([0.91, 0.99, 1.13], [0.99, 1.0, 1.03], 1.06, 0.24), 0.6),
-            Biome::CherryGrove | Biome::Lavender | Biome::FlowerSea | Biome::Jacaranda => (of([0.97, 0.96, 1.09], [1.04, 0.99, 0.98], 1.20, 0.16), 0.55),
-            Biome::Volcanic | Biome::Rustfields => (of([1.0, 0.96, 1.0], [1.04, 0.98, 0.93], 0.90, 0.30), 0.7),
-            Biome::Blight => (of([1.03, 0.92, 0.95], [1.05, 0.95, 0.88], 0.84, 0.34), 0.85),
+            Biome::Desert | Biome::Badlands | Biome::BoneWaste | Biome::Savanna | Biome::Steppe | Biome::OliveHills => (of([1.0, 0.99, 0.98], [1.02, 1.0, 0.97], 1.06, 0.10), 0.6),
+            Biome::Jungle | Biome::Mangrove | Biome::Marsh | Biome::Bamboo => (of([0.98, 1.01, 0.99], [1.0, 1.01, 0.97], 1.08, 0.10), 0.5),
+            Biome::Darkwood | Biome::Taiga | Biome::Redwood | Biome::Pinewood => (of([0.98, 1.0, 1.01], [1.01, 1.0, 0.98], 1.04, 0.13), 0.5),
+            Biome::SnowTaiga | Biome::Tundra | Biome::Peaks | Biome::Glacier | Biome::Alpine => (of([0.98, 1.0, 1.03], [0.995, 1.0, 1.01], 1.02, 0.12), 0.6),
+            Biome::Volcanic | Biome::Rustfields => (of([1.01, 0.985, 0.98], [1.02, 0.99, 0.96], 0.96, 0.15), 0.7),
+            Biome::Blight => (of([1.03, 0.95, 0.95], [1.04, 0.96, 0.91], 0.88, 0.20), 0.85),
             _ => (noon, 0.0),
         };
         g = g.mix(own, much * (0.35 + 0.65 * day) * (1.0 - 0.5 * over));
-        g = g.mix(of([1.0, 0.93, 0.88], [1.05, 0.98, 0.88], 0.90, 0.10), smooth(0.05, 0.7, l.dust) * 0.8);
-        g = g.mix(of([1.03, 0.90, 0.94], [1.04, 0.94, 0.90], 0.80, 0.34), blight * 0.5);
+        g = g.mix(of([1.0, 0.96, 0.92], [1.03, 0.99, 0.92], 0.94, 0.08), smooth(0.05, 0.7, l.dust) * 0.8);
+        g = g.mix(of([1.03, 0.93, 0.94], [1.04, 0.95, 0.91], 0.85, 0.20), blight * 0.5);
         g.sat *= self.knob("sat", 1.0);
         g.punch += self.knob("punch", 0.0);
         g.lift += self.knob("lift", 0.0);
@@ -794,29 +910,25 @@ impl BloomSky {
     #[func]
     pub fn dress(&mut self, much: i32) {
         self.finery = much.clamp(0, 3);
-        let k = self.finery;
+        let k = self.finery as usize;
         let mut rs = RenderingServer::singleton();
-        rs.global_shader_parameter_set("finery", &(k.min(2) as f32).to_variant());
-        // the picture shadows are kept in: half as fine where nobody has the memory for it
-        rs.directional_shadow_atlas_set_size([2048, 4096, 4096, 6144][k as usize], true);
-        rs.directional_soft_shadow_filter_set_quality([ShadowQuality::HARD, ShadowQuality::SOFT_LOW, ShadowQuality::SOFT_LOW, ShadowQuality::SOFT_MEDIUM][k as usize]);
+        rs.global_shader_parameter_set("finery", &(k as f32).to_variant());
+        // the picture shadows are kept in (its side is a power of two, or the engine takes the next one up)
+        rs.directional_shadow_atlas_set_size([1024, 2048, 2048, 4096][k], true);
+        rs.directional_soft_shadow_filter_set_quality([ShadowQuality::HARD, ShadowQuality::HARD, ShadowQuality::HARD, ShadowQuality::SOFT_LOW][k]);
         if let Some(mut v) = self.base().get_viewport() {
-            v.set_msaa_3d([Msaa::DISABLED, Msaa::MSAA_2X, Msaa::MSAA_2X, Msaa::MSAA_4X][k as usize]);
+            v.set_msaa_3d([Msaa::DISABLED, Msaa::DISABLED, Msaa::MSAA_2X, Msaa::MSAA_4X][k]);
         }
         if let Some(s) = &mut self.sun {
-            s.set_shadow_mode([ShadowMode::PARALLEL_2_SPLITS, ShadowMode::PARALLEL_4_SPLITS, ShadowMode::PARALLEL_4_SPLITS, ShadowMode::PARALLEL_4_SPLITS][k as usize]);
+            s.set_shadow_mode(if k < 3 { ShadowMode::PARALLEL_2_SPLITS } else { ShadowMode::PARALLEL_4_SPLITS });
+            // (the second of four begins at a fifth of the way: the first has to end before that)
+            s.set_param(Param::SHADOW_SPLIT_1_OFFSET, if k < 3 { 0.24 } else { 0.08 });
         }
         // (the farther of the two lattices of cloud is the cheaper one to miss)
         if let Some((_, n)) = self.decks.get_mut(1) {
             n.set_visible(k > 0);
         }
         if let Some(env) = &mut self.env {
-            let air = k >= 3;
-            env.set_volumetric_fog_enabled(air);
-            env.set_volumetric_fog_length(110.0);
-            env.set_volumetric_fog_anisotropy(0.62);
-            env.set_volumetric_fog_ambient_inject(0.0);
-            env.set_volumetric_fog_sky_affect(0.0);
             env.set_glow_enabled(k >= 1);
         }
     }
@@ -826,9 +938,7 @@ impl BloomSky {
             s.set_shadow(d > 1.0);
             s.set_param(Param::SHADOW_MAX_DISTANCE, d.max(8.0));
         }
-        for m in &mut self.listeners {
-            m.set_shader_parameter("shadow_far", &d.max(8.0).to_variant());
-        }
+        RenderingServer::singleton().global_shader_parameter_set("shadow_far", &d.max(8.0).to_variant());
     }
     /// How bright what one looks at is, and how far the eye has opened for it.
     #[func]

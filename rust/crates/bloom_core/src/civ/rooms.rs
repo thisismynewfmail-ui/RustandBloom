@@ -68,6 +68,10 @@ struct Floor<'a> {
     used: Vec<u16>,
     /// one dye for all its cloth, where somebody could afford to match things
     dye: u32,
+    /// every room before anything stood in it: what was kept clear, and what was free
+    bare: Vec<(&'static str, Rect, Vec<u8>)>,
+    /// whatever else has to go, a bed stays if it can
+    abed: bool,
 }
 
 /// A flat top that small things can stand on.
@@ -83,6 +87,23 @@ struct Top {
 
 /// Fit out the whole building.
 pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rng) {
+    fit_out(c, sh, ground, upper, false, r);
+}
+/// The same for a house that people live in: whatever has become of its plan on the plot there was, there is a bed in it. (A house that
+/// has one anyway comes out as it always did: things are known by their place in the list, in saved worlds too.)
+pub fn furnish_home(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rng) {
+    let was = (c.clone(), r.clone());
+    fit_out(c, sh, ground, upper, false, r);
+    if beds(c) == 0 {
+        (*c, *r) = was;
+        fit_out(c, sh, ground, upper, true, r);
+    }
+}
+/// Beds there are, in the whole building.
+fn beds(c: &Canvas) -> usize {
+    c.props.iter().filter(|p| matches!(p.def().what, Use::Sleep(_)) && props::sleeps(p.kind) > 0).count()
+}
+fn fit_out(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, abed: bool, r: &mut Rng) {
     let n = sh.storeys();
     let ways = wells(sh);
     for f in 0..n {
@@ -96,7 +117,7 @@ pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rn
                 }
             }
         }
-        let mut fl = Floor { c, st: &sh.st, occ, y, top, unit: f as u16, tops: vec![], hung: vec![], used: vec![], dye: 0 };
+        let mut fl = Floor { c, st: &sh.st, occ, y, top, unit: f as u16, tops: vec![], hung: vec![], used: vec![], dye: 0, bare: vec![], abed };
         if f == 0 {
             for (x, z, d) in &sh.doors {
                 fl.keep_door(*x, *z, *d);
@@ -124,6 +145,14 @@ pub fn furnish(c: &mut Canvas, sh: &Shell, ground: &str, upper: &str, r: &mut Rn
             fl.lay_out(sh, f, plan, &shafts, &mut q);
         }
         fl.reach(sh, f, &here);
+        // (on the top floor, which is the last chance there is; and what has to be got at may have cost the bed again)
+        for go in 0..4 {
+            if !abed || f < n - 1 || beds(fl.c) > 0 {
+                break;
+            }
+            fl.somewhere_to_sleep(&mut r.fork(&format!("bed {go}")));
+            fl.reach(sh, f, &here);
+        }
     }
 }
 
@@ -141,7 +170,7 @@ pub fn fit(c: &mut Canvas, st: &Style, kind: &str, (x0, z0, x1, z1): (i32, i32, 
             }
         }
     }
-    let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![], used: vec![], dye: 0 };
+    let mut f = Floor { c, st, occ, y, top, unit: 0, tops: vec![], hung: vec![], used: vec![], dye: 0, bare: vec![], abed: false };
     // the feet of ladders and the insides of doorways stay clear
     let mut ways = vec![];
     for z in z0..=z1 {
@@ -753,9 +782,97 @@ impl Floor<'_> {
                 }
             }
         }
+        self.bare.push((kind, q, (q.z0..=q.z1).flat_map(|z| (q.x0..=q.x1).map(move |x| (x, z))).map(|(x, z)| self.at(x, z)).collect()));
+        self.fill(kind, q, &[], r);
+    }
+
+    /// Somebody lives here, and the plan has come out without anywhere to lie down. The room that suits best is emptied and furnished
+    /// again, beginning with a bed.
+    fn somewhere_to_sleep(&mut self, r: &mut Rng) {
+        const BEST: [&str; 7] = ["bedroom", "garret", "living", "studio", "nursery", "study", "hall"];
+        let mut v = self.bare.clone();
+        v.sort_by_key(|(k, q, _)| (BEST.iter().position(|b| b == k).unwrap_or(BEST.len()), -q.area()));
+        // (as whoever has room for it would put it; and then wherever it goes at all)
+        for (tight, (kind, q, was)) in v.iter().map(|x| (false, x)).chain(v.iter().map(|x| (true, x))) {
+            let (kind, q) = (*kind, *q);
+            let kept = (self.c.props.clone(), self.occ.clone(), self.tops.len());
+            // out with everything
+            let (lo, hi) = (self.y as f32 - 0.1, self.top as f32 + 0.9);
+            self.c.props.retain(|p| !(q.has(p.pos[0].floor() as i32, p.pos[2].floor() as i32) && p.pos[1] > lo && p.pos[1] < hi));
+            for (i, o) in was.iter().copied().enumerate() {
+                let (x, z) = (q.x0 + i as i32 % q.w(), q.z0 + i as i32 / q.w());
+                let s = self.c.get(x, self.y, z);
+                // (what has been built in stays)
+                self.set(x, z, if o != OUT && s != AIR && s != KEEP && !matches!(fast()[id(s) as usize].kind, Kind::Plant | Kind::Flat) && !passable(s) { TAKEN } else { o });
+            }
+            let all = std::mem::take(&mut self.tops);
+            self.tops = all.into_iter().filter(|t| !q.has(t.at[0].floor() as i32, t.at[2].floor() as i32)).collect();
+            self.hung.retain(|h| !q.has(h.0, h.1));
+            if tight && self.squeeze_in(q, r) {
+                self.fill(kind, q, &[], r);
+                return;
+            }
+            if !tight && self.fill(kind, q, &["w:=double@2", "w:=bed", "k:=bed", "c:=bed"], r) {
+                return;
+            }
+            (self.c.props, self.occ) = (kept.0, kept.1);
+        }
+    }
+
+    /// A bed on any two squares side by side that are not the way in, as long as one can stand beside it.
+    fn squeeze_in(&mut self, q: Rect, r: &mut Rng) -> bool {
+        let clear = |s: &Self, x: i32, z: i32| q.has(x, z) && matches!(s.at(x, z), FREE | LANE);
+        let doorstep = |s: &Self, x: i32, z: i32| DIR.iter().any(|(a, b)| s.c.inside(x + a, s.y, z + b) && fast()[id(s.c.get(x + a, s.y, z + b)) as usize].kind == Kind::Door);
+        let mut best: Option<(i32, i32, i32, usize)> = None;
+        for z in q.z0..=q.z1 {
+            for x in q.x0..=q.x1 {
+                for d in [E, S] {
+                    let (a, b) = (x + DIR[d].0, z + DIR[d].1);
+                    if !clear(self, x, z) || !clear(self, a, b) || doorstep(self, x, z) || doorstep(self, a, b) {
+                        continue;
+                    }
+                    let by = |x: i32, z: i32| DIR.iter().filter(|(i, k)| clear(self, x + i, z + k) && (x + i, z + k) != (a, b)).count();
+                    if by(x, z) + by(a, b) == 0 {
+                        continue;
+                    }
+                    let walls = [(x, z), (a, b)].iter().flat_map(|(x, z)| DIR.iter().map(move |(i, k)| (x + i, z + k))).filter(|(x, z)| self.at(*x, *z) == OUT).count() as i32;
+                    let v = walls - 3 * [(x, z), (a, b)].iter().filter(|(x, z)| self.at(*x, *z) == LANE).count() as i32;
+                    if best.is_none_or(|w| v > w.0) {
+                        best = Some((v, x, z, d));
+                    }
+                }
+            }
+        }
+        let Some((_, x, z, d)) = best else { return false };
+        // (whatever there is that is no longer than that)
+        let fits = |k: u16| { let s = props::DEFS[k as usize].size; s[0] <= 40.0 && s[2] <= 68.0 };
+        let Some(What::Prop(k)) = self.pick(&[What::Any("bed")], r, &fits) else { return false };
+        let (a, b) = (x + DIR[d].0, z + DIR[d].1);
+        self.place(k, (x + a + 1) as f32 * 0.5, (z + b + 1) as f32 * 0.5, d as f32, r);
+        self.set(x, z, TAKEN);
+        self.set(a, b, TAKEN);
+        true
+    }
+
+    /// Put in what belongs there; `first` is one thing or, failing that, the next, that has to be there. False, and nothing, if
+    /// there is no room for any of them.
+    fn fill(&mut self, kind: &'static str, q: Rect, first: &[&'static str], r: &mut Rng) -> bool {
+        let st = self.st.clone();
         let start = self.tops.len();
         self.used.clear();
         self.dye = r.next_u64() as u32;
+        if !first.is_empty() {
+            let n = beds(self.c);
+            for it in first.iter().map(|t| parse(t)).filter(|it| it.meant_for(&st)) {
+                self.put(&it, q, r);
+                if beds(self.c) > n {
+                    break;
+                }
+            }
+            if beds(self.c) == n {
+                return false;
+            }
+        }
         for it in compiled(kind) {
             if it.meant_for(&st) && r.chance(it.chance) {
                 self.put(it, q, r);
@@ -772,6 +889,7 @@ impl Floor<'_> {
             }
         }
         self.dress_tops(start, kind, r);
+        true
     }
 
     fn put(&mut self, it: &Item, q: Rect, r: &mut Rng) {
@@ -1648,6 +1766,17 @@ impl Floor<'_> {
     /// Clear whatever stands between a way in and any corner of the floor.
     fn open_up(&mut self, starts: Vec<(i32, i32)>) {
         let (w, d) = (self.c.w, self.c.d);
+        // (where there would be no bed otherwise, rather round one than through it, and what stands beside one can go without it)
+        let low = self.y as f32;
+        let over = |p: &crate::world::props::Prop, x: i32, z: i32| {
+            let s = &props::DEFS[p.kind as usize].size;
+            let across = p.yaw.sin().abs() > 0.7;
+            let (hx, hz) = if across { (s[2], s[0]) } else { (s[0], s[2]) };
+            (p.pos[0] - x as f32 - 0.5).abs() < hx / 64.0 + 0.42 && (p.pos[2] - z as f32 - 0.5).abs() < hz / 64.0 + 0.42
+        };
+        let bed = |p: &crate::world::props::Prop| matches!(p.def().what, Use::Sleep(_)) && p.pos[1] >= low - 0.1 && p.pos[1] < low + 1.6;
+        let theirs: Vec<crate::world::props::Prop> = if self.abed { self.c.props.iter().filter(|p| bed(p)).cloned().collect() } else { vec![] };
+        let on_one = |i: usize| theirs.iter().any(|p| over(p, i as i32 % w, i as i32 / w));
         let mut cost = vec![i32::MAX; (w * d) as usize];
         let mut from = vec![usize::MAX; (w * d) as usize];
         let mut heap = BinaryHeap::new();
@@ -1667,7 +1796,7 @@ impl Floor<'_> {
             let (x, z) = (i as i32 % w, i as i32 / w);
             for (dx, dz) in DIR {
                 let Some(j) = self.i(x + dx, z + dz) else { continue };
-                let k = match self.occ[j] { OUT => continue, TAKEN => 20, _ => 1 };
+                let k = match self.occ[j] { OUT => continue, TAKEN if on_one(j) => 160, TAKEN => 20, _ => 1 };
                 if c + k < cost[j] {
                     cost[j] = c + k;
                     from[j] = i;
@@ -1701,6 +1830,9 @@ impl Floor<'_> {
             }
             let y = self.y as f32;
             self.c.props.retain(|p| {
+                if self.abed && bed(p) {
+                    return !over(p, x, z);
+                }
                 let b = &props::DEFS[p.kind as usize];
                 let r = b.size[0].max(b.size[2]) / 64.0;
                 !(p.pos[1] >= y - 0.1 && p.pos[1] < y + 1.6 && b.solid && (p.pos[0] - x as f32 - 0.5).abs() < r * 0.9 + 0.3 && (p.pos[2] - z as f32 - 0.5).abs() < r * 0.9 + 0.3)
@@ -1879,6 +2011,29 @@ mod tests {
 
     /// Everything a room of theirs may be furnished with, and everything that was in the
     /// buildings when some were built: so many kinds, and so many looks of them.
+    /// And nobody goes without one because of the plot their house stands on: there is a bed in every home of every people and class, as
+    /// it is drawn, on the smallest plot there is for it, and squeezed in between two others.
+    #[test]
+    fn there_is_a_bed_in_every_home() {
+        use crate::civ::{arch::*, canvas::Stand, plan::Order, town::inspect};
+        let (mut n, mut without) = (0, vec![]);
+        for arch in (0..COUNT as u16).filter(|a| ARCHES[*a as usize].cat == Cat::Home) {
+            let a = &ARCHES[arch as usize];
+            for culture in (0..9u8).filter(|c| builds(*c, arch)) {
+                for tier in [a.tier.0, a.tier.1] {
+                    for (k, (w, d)) in [(0, 0), (a.w.0, a.d.0), (a.w.0, a.d.1)].into_iter().enumerate() {
+                        let o = Order { arch, culture, tier, seed: 7919 * k as u64 + arch as u64 + culture as u64, attached: [false, k == 2, false, k > 0], w, d, look: culture, wear: 0, fit: None };
+                        let l = inspect(&o, Stand { x: 0, y: 64, z: 0, rot: 0, w: 1, d: 1 });
+                        n += 1;
+                        if l.beds_for_locals() == 0 {
+                            without.push(format!("the {} of {culture}, tier {tier}, {w} by {d}, seed {}", a.name, o.seed));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(n > 300 && without.is_empty(), "{} of {n} homes have no bed: {without:#?}", without.len());
+    }
     /// Nobody goes without a bed because of who they are.
     #[test]
     fn everybody_has_the_needful() {
@@ -1926,7 +2081,7 @@ mod tests {
                     let (mut seen, mut faces, mut odd) = (BTreeSet::new(), BTreeSet::new(), 0);
                     for a in (0..COUNT as u16).filter(|a| builds(c, *a) && *a != RUIN && !matches!(ARCHES[*a as usize].cat, Cat::Husk | Cat::Mega) && (ARCHES[*a as usize].tier.0..=ARCHES[*a as usize].tier.1).contains(&t)) {
                         for seed in 0..2 {
-                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }).c.props {
+                            for q in build(&Order { arch: a, culture: c, tier: t, seed: 77 + seed * 31 + a as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }).c.props {
                                 seen.insert(q.kind);
                                 faces.insert(look(q.kind, q.culture, q.tier, q.seed));
                                 odd += props::DEFS[q.kind as usize].tags.contains(&"odd") as usize;

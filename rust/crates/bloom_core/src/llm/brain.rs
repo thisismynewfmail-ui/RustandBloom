@@ -210,9 +210,14 @@ impl Brain {
         }
         if !self.on {
             if let Some(p) = &self.pool {
-                // nobody is going to answer these any more, so nobody is to wait for it
+                // (what nobody has heard yet has not been asked: nobody waits for an answer to it, and it can be asked another time)
                 for j in p.queue.lock().drain(..) {
                     self.waiting.remove(&j.id);
+                    match j.aim {
+                        Aim::Write { key } => { self.asked.remove(&key); }
+                        Aim::Sign { of } => of.iter().for_each(|d| { self.tried.remove(d); }),
+                        _ => {}
+                    }
                 }
             }
             self.stirred.clear();
@@ -249,6 +254,10 @@ impl Brain {
     /// Is that being written now?
     pub(super) fn writing(&self, key: (u32, u16)) -> bool {
         self.waiting.values().any(|w| w.0 == Aim::Write { key })
+    }
+    /// Is somebody thinking now about what is to stand over that door?
+    pub(super) fn naming(&self, d: &super::signs::Door) -> bool {
+        self.waiting.values().any(|w| matches!(&w.0, Aim::Sign { of } if of.contains(d)))
     }
 
     pub(super) fn send(&mut self, aim: Aim, who: Id, turns: Vec<Turn>, kit: Vec<&'static Tool>, round: u8, since: Instant) {
@@ -899,6 +908,38 @@ pub mod tests {
             assert!(!t.waiting && !st.brain.talking());
             st.brain.set(true, false, far.clone());
         }
+    }
+
+    /// What still waited its turn when it was switched off has not been asked: nobody goes on waiting for the answer, and it can be
+    /// asked another time.
+    #[test]
+    fn what_still_waited_its_turn() {
+        let go = Arc::new(AtomicBool::new(false));
+        let g = go.clone();
+        let (url, _) = serve(move |_, _| {
+            while !g.load(Relaxed) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            said("Hm.", vec![])
+        });
+        // (one at a time: whatever comes after the first has to wait for it)
+        let dial = Dial { url, abreast: 1, ..Default::default() };
+        let mut b = Brain::default();
+        b.set(true, false, dial.clone());
+        let door = |k: u16| -> crate::llm::signs::Door { (0, k, 7) };
+        for k in 0..3u16 {
+            b.tried.insert(door(k), 1);
+            b.asked.insert((k as u32, 3));
+            b.send(Aim::Sign { of: vec![door(k)] }, 7, vec![Turn::new(Who::User, "?")], vec![], 0, Instant::now());
+            b.send(Aim::Write { key: (k as u32, 3) }, 0, vec![Turn::new(Who::User, "?")], vec![], 0, Instant::now());
+        }
+        let doors = |b: &Brain| (0..3u16).filter(|k| b.naming(&door(*k))).count();
+        let pages = |b: &Brain| (0..3u32).filter(|k| b.writing((*k, 3))).count();
+        assert_eq!((doors(&b), pages(&b)), (3, 3));
+        b.set(false, false, dial);
+        assert!(doors(&b) + pages(&b) <= 1, "{} doors and {} pages are waited for, and nobody has been asked", doors(&b), pages(&b));
+        assert!(b.tried.len() + b.asked.len() <= 1 && b.load().1 == 0, "{:?}, {:?}", b.tried, b.asked);
+        go.store(true, Relaxed);
     }
 
     #[test]

@@ -22,6 +22,7 @@ use crate::civ::town::Town;
 use crate::nn::Mlp;
 use crate::rng::Rng;
 use crate::world::block::{self, *};
+use crate::world::chunk::Reader;
 use crate::world::props::Prop;
 use glam::Vec3;
 use rustc_hash::FxHashMap;
@@ -37,6 +38,8 @@ pub enum Work {
     Raise,
     /// something that stands, put right
     Mend,
+    /// a bench carried into a house that was not built for it (`takeover`)
+    Fit,
 }
 
 /// How much of a block's work it is to clear, dig or fill the same amount of ground.
@@ -257,6 +260,25 @@ pub fn courses(land: &crate::civ::land::Land, l: Place) -> Vec<([i32; 3], State)
     v.sort_by_key(|a| (a.0, a.1, a.2));
     v.into_iter().map(|a| (a.2, a.3)).collect()
 }
+/// What a bench carried into a house comes to: the blocks in which the one drawing differs from the other, and whatever is hung or
+/// stood there that was not.
+pub fn carried_in(land: &crate::civ::land::Land, old: Place, new: Place) -> (Vec<([i32; 3], State)>, Vec<Prop>) {
+    let (a, b) = (land.raise(old.0, old.1), land.raise(new.0, new.1));
+    let mut v = vec![];
+    for y in -b.plan.c.below..b.plan.c.h {
+        for z in 0..b.plan.c.d {
+            for x in 0..b.plan.c.w {
+                let s = b.plan.c.get(x, y, z);
+                if s != KEEP && s != a.plan.c.get(x, y, z) {
+                    let (wx, wz) = b.stand.cell(x, z);
+                    v.push(([wx, y + b.stand.y, wz], rotate_for(s, b.stand.rot)));
+                }
+            }
+        }
+    }
+    let had: Vec<Prop> = a.props();
+    (v, b.props().into_iter().filter(|q| !had.iter().any(|p| p.kind == q.kind && p.pos == q.pos)).collect())
+}
 fn rotate_for(s: State, rot: u8) -> State {
     crate::civ::canvas::rotate(s, rot)
 }
@@ -270,12 +292,20 @@ impl Society {
     /// Stakes in the ground. `ground` is whatever has to be cleared, dug and filled first, in order, and `kit`
     /// what is stood about it at the end.
     pub fn begin(&mut self, l: Place, idea: Idea, ground: Vec<([i32; 3], State)>, kit: Vec<Prop>) {
-        let walls = if idea.work == Work::Mend { vec![] } else { courses(&self.land, l) };
+        let (walls, kit) = match idea.work {
+            Work::Mend => (vec![], kit),
+            Work::Fit => carried_in(&self.land, (l.0, idea.old.unwrap_or(l.1)), l),
+            Work::Raise => (courses(&self.land, l), kit),
+        };
         self.land.rising.write().insert(l, Rising::new(ground, walls, kit));
         let site = Site { lot: l.1, since: self.clock.t, looks: idea.looks, why: idea.why, foreman: idea.foreman, work: idea.work, old: idea.old, x: idea.x, y: idea.y, ..Default::default() };
         let a = arch::title(self.drawn(l), self.land.towns[l.0 as usize].culture);
         let because = if site.why.is_empty() { String::new() } else { format!(": {}", site.why) };
-        let text = if site.work == Work::Mend { format!("somebody is putting the {a} to rights") } else { format!("ground was broken for a new {a}{because}") };
+        let text = match site.work {
+            Work::Mend => format!("somebody is putting the {a} to rights"),
+            Work::Fit => format!("{} means to open {} in a house that stood empty{because}", self.name(site.foreman), arch::some(a)),
+            Work::Raise => format!("ground was broken for a new {a}{because}"),
+        };
         self.towns[l.0 as usize].sites.push(site);
         self.towns[l.0 as usize].news.push(News { t: self.clock.t, town: l.0, act: Deed::Built, by: 0, to: 0, text });
     }
@@ -285,7 +315,7 @@ impl Society {
         for (ti, t) in self.towns.iter_mut().enumerate() {
             for s in &mut t.sites {
                 let l = (ti as u16, s.lot);
-                let walls = if s.work == Work::Mend { vec![] } else { courses(&self.land, l) };
+                let walls = match s.work { Work::Mend => vec![], Work::Fit => carried_in(&self.land, (l.0, s.old.unwrap_or(l.1)), l).0, Work::Raise => courses(&self.land, l) };
                 self.land.rising.write().insert(l, s.taken_up(walls));
             }
         }
@@ -403,8 +433,16 @@ impl Society {
         let Some(k) = self.towns[ti].sites.iter().position(|s| s.lot == l.1) else { return };
         let site = self.towns[ti].sites.remove(k);
         let kit = self.land.rising.write().remove(&l).map_or(vec![], |r| r.kit);
+        if site.work == Work::Fit && site.old.is_some_and(|o| self.is_your_lot((l.0, o))) {
+            // (the player has bought the house in the meantime: it is theirs, with a bench in it)
+            return;
+        }
         self.opened.push((l, kit, site.work));
         if site.work == Work::Mend {
+            return;
+        }
+        if site.work == Work::Fit {
+            self.open_shop(l, site);
             return;
         }
         self.land.gone.lock().remove(&l);
@@ -421,23 +459,38 @@ impl Society {
         let by = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).role == Role::Builder).max_by(|x, y| self.p(*x).skill(Skill::Build).total_cmp(&self.p(*y).skill(Skill::Build))).unwrap_or(0);
         self.deed(Deed::Built, by, 0, l.0, Some(l), format!("the new {name}"));
         let spots = self.land.towns[ti].lots[l.1 as usize].spots.clone();
+        let mut back: Vec<Id> = vec![];
         if let Some(old) = site.old {
             // whoever had to make way for it comes back, with whatever they had
             self.move_back((l.0, old), l);
-            return;
+            let here = |w: Option<Post>| w.is_some_and(|w| (w.town, w.lot) == l);
+            back = self.mortals(ti).filter(|i| here(self.p(*i).home) || here(self.p(*i).post)).collect();
+            // (a trade that has its people again needs nobody else, nor does one that has only somebody who was made behind the counter, or whose owner
+            // works elsewhere. A house may have more room than it had, and if it stood empty before, that was what was wrong with it)
+            let runs = self.lots.get(&l).is_some_and(|f| f.staff.iter().any(|i| self.p(*i).alive()) || f.owner != 0 && self.p(f.owner).alive());
+            if (!back.is_empty() || runs) && ARCHES[a as usize].cat != Cat::Home {
+                return;
+            }
         }
         if ARCHES[a as usize].cat == Cat::Home {
-            // whoever has the least room moves in
+            // whoever has the least room moves in. (Not whoever has their bed in another town, or under the player's own roof)
+            let settled = |i: Id| self.p(i).home.is_some_and(|h| h.town != l.0 || self.is_your_lot((h.town, h.lot)));
             let mut crowd: FxHashMap<u16, u32> = FxHashMap::default();
             for i in self.mortals(ti) {
-                if let Some(h) = self.p(i).home {
+                if let Some(h) = self.p(i).home.filter(|h| h.town == l.0) {
                     *crowd.entry(h.lot).or_insert(0) += 1;
                 }
             }
             let mut beds: Vec<u16> = spots.iter().enumerate().flat_map(|(i, s)| if let crate::civ::town::SpotKind::Bed(n) = s.what { vec![i as u16; n as usize] } else { vec![] }).collect();
-            let mut heads: Vec<Id> = self.mortals(ti).filter(|i| self.p(*i).adult(&clock) && self.p(*i).coins > 4.0).collect();
+            let lives = |s: &Society, i: Id| s.p(i).home.filter(|h| (h.town, h.lot) == l);
+            for i in &back {
+                if let Some(k) = lives(self, *i).and_then(|h| beds.iter().position(|b| *b == h.spot)) {
+                    beds.remove(k);
+                }
+            }
+            let mut heads: Vec<Id> = self.mortals(ti).filter(|i| self.p(*i).adult(&clock) && self.p(*i).coins > 4.0 && !settled(*i)).collect();
             heads.sort_by_key(|i| std::cmp::Reverse(self.p(*i).home.map_or(99, |h| crowd.get(&h.lot).copied().unwrap_or(0))));
-            let mut first = None;
+            let mut first = back.iter().copied().find(|i| lives(self, *i).is_some());
             // one household after another, for as long as there are beds and anybody who needs one
             for id in heads {
                 let roomy = self.p(id).home.is_some_and(|h| crowd.get(&h.lot).copied().unwrap_or(0) <= self.land.towns[ti].lots[h.lot as usize].beds_for_locals());
@@ -445,7 +498,9 @@ impl Society {
                     continue;
                 }
                 let mut family = vec![id];
-                family.extend(Some(self.p(id).partner).filter(|p| *p > 0 && self.p(*p).town == l.0));
+                // (the player goes along with whoever they live with, whatever town they are said to be of)
+                let roof = |i: Id| self.p(i).home.map(|h| (h.town, h.lot));
+                family.extend(Some(self.p(id).partner).filter(|p| if *p == PLAYER { self.p(PLAYER).alive() && roof(PLAYER).is_none_or(|r| Some(r) == roof(id)) } else { *p > 0 && self.p(*p).town == l.0 }));
                 family.extend(self.p(id).children.iter().copied().filter(|c| self.p(*c).alive() && self.p(*c).town == l.0 && !self.p(*c).adult(&clock)));
                 if first.is_some() && family.len() > beds.len() {
                     continue;
@@ -460,8 +515,10 @@ impl Society {
             if let Some(id) = first {
                 let family = self.p(id).family.clone();
                 let f = self.lots.entry(l).or_default();
-                f.owner = id;
-                f.name = format!("{family}'s {name}");
+                if back.is_empty() || f.owner == 0 {
+                    f.owner = id;
+                    f.name = format!("{family}'s {name}");
+                }
             }
             return;
         }
@@ -604,6 +661,11 @@ impl Stage {
         }
         // what everybody is saying, if one is there to hear it, or has a bed there
         for (t, text) in std::mem::take(&mut self.soc.cries) {
+            // (or whoever plays is the one it has happened to)
+            if t == u16::MAX {
+                self.events.push(Event::Toast(super::tidings::Tone::News, text));
+                continue;
+            }
             let mine = self.soc.p(PLAYER).home.is_some_and(|h| h.town == t) || self.soc.p(PLAYER).town == t && self.soc.p(PLAYER).post.is_some();
             let q = &self.soc.land.towns[t as usize];
             let near = ((q.x0 + q.n / 2) as f32 - self.you.pos.x).hypot((q.z0 + q.n / 2) as f32 - self.you.pos.z) < q.radius + 260.0;
@@ -632,6 +694,12 @@ impl Stage {
                 }
             }
             self.furnish(l);
+        } else if work == Work::Fit {
+            let e = self.soc.entry(l);
+            if let Some(f) = self.soc.lots.get(&l).filter(|f| !f.name.is_empty() && self.you.here && (e[0] - self.you.pos.x).hypot(e[2] - self.you.pos.z) < 260.0) {
+                let text = format!("There is a new board by a door: {}.", f.name);
+                self.events.push(Event::Toast(super::tidings::Tone::News, text));
+            }
         }
         for q in kit {
             let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
@@ -640,6 +708,7 @@ impl Stage {
                 self.stand_prop(q);
             }
         }
+        self.sort_lamps(l);
     }
 
     /// Where the materials are heaped: beside the way in.
@@ -653,7 +722,9 @@ impl Stage {
         let far = |x: i32, z: i32| (x as f32 - near.x).hypot(z as f32 - near.z);
         let t = self.soc.land.towns.iter().filter(|t| self.soc.towns[t.place as usize].folk.len() > 14 && t.culture < 9).min_by(|a, b| far(a.x0 + a.n / 2, a.z0 + a.n / 2).total_cmp(&far(b.x0 + b.n / 2, b.z0 + b.n / 2)))?.clone();
         let town = t.place;
-        let site = self.soc.towns[town as usize].sites.first().map(|s| s.lot);
+        // (a bench is carried in by whoever wants it there, and not by a crew)
+        let first = |s: &Society| s.towns[town as usize].sites.iter().find(|s| s.work != Work::Fit).map(|s| s.lot);
+        let site = first(&self.soc);
         let lot = site.or_else(|| {
             let v = t.lots.iter().enumerate().filter(|(i, l)| l.plot > 0 && !t.lots.iter().enumerate().any(|(k, q)| q.plot == l.plot && self.soc.land.stands((town, k as u16))) && !self.soc.land.stands((town, *i as u16)));
             v.min_by(|a, b| far(a.1.stand.x, a.1.stand.z).total_cmp(&far(b.1.stand.x, b.1.stand.z))).map(|l| l.0 as u16)
@@ -672,7 +743,7 @@ impl Stage {
                     }
                     self.survey_ground();
                 }
-                lot = self.soc.towns[town as usize].sites.first().map(|s| s.lot);
+                lot = first(&self.soc);
                 if lot.is_some() {
                     break;
                 }
@@ -762,7 +833,12 @@ impl Stage {
                 a.hold = [0, id(j.what)];
                 let d = c - (a.pos + Vec3::Y);
                 let flat = d.x.hypot(d.z);
-                let near = flat < 3.0 && (-3.0..3.8).contains(&d.y) && flat > 0.6;
+                let mut near = flat < 3.0 && (-3.0..3.8).contains(&d.y) && flat > 0.6;
+                // (a bench is stood in its place from in front of it, and not put through the wall)
+                let inside = self.indoors(l);
+                if inside && near {
+                    near = flat < 1.9 && !space::parted(&mut Reader::new(&self.store), a.pos, Vec3::new(c.x, a.pos.y, c.z));
+                }
                 let k = (l.0, l.1, j.cell);
                 let shy = self.crew.shy.get(&k).copied().unwrap_or(0);
                 // a long way round is still a way, so long as it gets nearer
@@ -770,13 +846,20 @@ impl Stage {
                     (j.near, j.t) = (flat, 0.0);
                 }
                 // what cannot be walked to is passed up on a line, from as near as one can get
-                let hoist = shy >= 2;
+                let hoist = shy >= 2 && !inside;
                 if near || hoist && (flat < 4.5 || j.t > 5.0 && flat < 20.0) {
                     j.phase = Phase::Lay;
                     j.t = 0.0;
                     a.halt();
                 } else {
-                    let foot = if hoist { self.below(a, c, l) } else { self.foothold(a, c) };
+                    let foot = if inside {
+                        let (dx, dz) = DIR[(meta(j.what) & 3) as usize];
+                        Some(Vec3::new(c.x + dx as f32, j.at[1] as f32, c.z + dz as f32))
+                    } else if hoist {
+                        self.below(a, c, l)
+                    } else {
+                        self.foothold(a, c)
+                    };
                     match foot.map(|f| self.go(a, f, if hoist { 2.5 } else { 0.7 }, Pace::Walk, dt)) {
                         Some(Reach::Going(v)) if j.t < 12.0 => want = v,
                         _ if hoist && flat < 20.0 => j.t = 6.0,
@@ -812,6 +895,12 @@ impl Stage {
                         a.job = Some(j);
                         return want;
                     }
+                    if j.haul.is_some() && j.load == 0 {
+                        // (somebody else has had it, or it is somebody's by now: nobody carries nothing home)
+                        a.act = Act::None;
+                        a.job = None;
+                        return want;
+                    }
                     if j.haul.is_some() {
                         // a tree down, or a stone out: off to the heap with it
                         j.phase = Phase::Carry;
@@ -835,6 +924,11 @@ impl Stage {
         }
         a.job = Some(j);
         want
+    }
+
+    /// Is it a bench to be carried into a house, and no wall to go up?
+    fn indoors(&self, l: Place) -> bool {
+        self.soc.towns[l.0 as usize].sites.iter().any(|s| s.lot == l.1 && s.work == Work::Fit)
     }
 
     /// Put the block in. False if somebody is standing in it.
@@ -1055,14 +1149,14 @@ impl Stage {
     }
 
     /// A tree nobody planted, or rock with nothing on it, near enough to go to.
-    fn source(&mut self, from: Vec3, k: Stuff) -> Option<[i32; 3]> {
+    pub(super) fn source(&mut self, from: Vec3, k: Stuff) -> Option<[i32; 3]> {
         let land = self.soc.land.clone();
-        let mut best: Option<(f32, [i32; 3])> = None;
+        let mut all: Vec<(f32, [i32; 3])> = vec![];
         for q in 0..90 {
             let t = crate::rng::hash01(self.crew.laid as u64 ^ 0x7EE5, &[q, from.x as i64, from.z as i64]) * std::f32::consts::TAU;
             let r = 10.0 + 54.0 * crate::rng::hash01(self.crew.laid as u64 ^ 0x7EE6, &[q, from.z as i64]);
             let (x, z) = ((from.x + t.cos() * r).floor() as i32, (from.z + t.sin() * r).floor() as i32);
-            if self.soc.is_yours(x, z) || land.lot_at(x, z).is_some() {
+            if !self.soc.may_take(x, z) {
                 continue;
             }
             let Some(col) = self.store.col(x >> 5, z >> 5) else { continue };
@@ -1077,7 +1171,7 @@ impl Stage {
                     let mut y = top;
                     // down through the leaves to a trunk, and down that to where it can be reached
                     let mut log = None;
-                    while y > 1 && y > top - 30 {
+                    while y > 1 && y > top - 80 {
                         let b = self.store.get(x, y, z).unwrap_or(AIR);
                         let f0 = &fast()[id(b) as usize];
                         if f0.flags & f::WOOD != 0 && f0.flags & f::NATURAL != 0 { log = Some(y) } else if log.is_some() || b != AIR && f0.kind == block::Kind::Mat { break }
@@ -1095,18 +1189,21 @@ impl Stage {
                         Stuff::Clay => matches!(id(b), CLAY | MUD),
                         _ => matches!(id(b), DIRT | GRASS | COARSE_DIRT | GRAVEL),
                     };
-                    (raw && fast()[id(b) as usize].flags & f::NATURAL != 0 && town == 0).then_some([x, y, z])
+                    // (a pit, and not a shaft: where it is three deep already, somebody digs beside it)
+                    let mut r = Reader::new(&self.store);
+                    let sunk = |r: &mut Reader| DIR.iter().any(|d| r.top(x + d.0, z + d.1).is_some_and(|t| t > top + 2));
+                    (raw && fast()[id(b) as usize].flags & f::NATURAL != 0 && town == 0 && !sunk(&mut r)).then_some([x, y, z])
                 }
                 _ => None,
             };
             if let Some(at) = hit {
-                let d = (at[0] as f32 - from.x).hypot(at[2] as f32 - from.z) + (at[1] as f32 - from.y).abs() * 2.0;
-                if best.is_none_or(|b| d < b.0) {
-                    best = Some((d, at));
-                }
+                all.push(((at[0] as f32 - from.x).hypot(at[2] as f32 - from.z) + (at[1] as f32 - from.y).abs() * 2.0, at));
             }
         }
-        best.map(|b| b.1)
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut all = all.into_iter().map(|a| a.1);
+        // (a tree with a bough over somebody's ground is not the next best one)
+        if k == Stuff::Timber { self.first_free(all) } else { all.next() }
     }
 
     /// Take down whatever they went out for: the whole tree, if it is a tree.
@@ -1114,36 +1211,14 @@ impl Stage {
         let at = j.at;
         let first = self.store.get(at[0], at[1], at[2]).unwrap_or(AIR);
         let wood = |s: State| fast()[id(s) as usize].flags & f::WOOD != 0 && fast()[id(s) as usize].flags & f::NATURAL != 0;
-        let leaf = |s: State| fast()[id(s) as usize].kind == block::Kind::Leaves;
         let mut n = 0u32;
         if wood(first) {
             // everything that hangs on this trunk and on nothing else
-            let mut seen: rustc_hash::FxHashSet<[i32; 3]> = Default::default();
-            let mut open = vec![at];
-            seen.insert(at);
-            while let Some(c) = open.pop() {
-                let s = self.store.get(c[0], c[1], c[2]).unwrap_or(AIR);
-                if !wood(s) && !leaf(s) {
-                    continue;
-                }
-                n += wood(s) as u32;
-                space::put(&self.store, c[0], c[1], c[2], AIR);
-                self.changed((c[0], c[1], c[2]));
-                if seen.len() > 700 {
-                    continue;
-                }
-                for (dx, dy, dz) in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1)] {
-                    let q = [c[0] + dx, c[1] + dy, c[2] + dz];
-                    let far = (q[0] - at[0]).abs().max((q[2] - at[2]).abs());
-                    if far <= if wood(s) { 5 } else { 4 } && seen.insert(q) {
-                        open.push(q);
-                    }
-                }
-            }
-            self.events.push(Event::Sound { name: "hammer", at: Vec3::new(at[0] as f32 + 0.5, at[1] as f32 + 0.5, at[2] as f32 + 0.5), loud: 0.9 });
+            n = self.fell(at).iter().filter(|c| wood(c.1)).count() as u32;
         } else if first != AIR {
             space::put(&self.store, at[0], at[1], at[2], AIR);
             self.changed((at[0], at[1], at[2]));
+            self.bared(at);
             self.events.push(Event::Sound { name: dig_sound(first), at: Vec3::new(at[0] as f32 + 0.5, at[1] as f32 + 0.5, at[2] as f32 + 0.5), loud: 0.6 });
             n = 3;
         }
@@ -1155,7 +1230,7 @@ impl Stage {
     /// People with nothing in their hands hear the hammering, and some of them come. Not on orders: each hears
     /// it as loud as it is near and as much as they are the sort, and whoever has come makes the rest hear it less.
     fn call_out(&mut self) {
-        let sites: Vec<(Place, Vec3, Id)> = self.live.iter().flatten().filter_map(|b| b.job.as_ref().map(|j| (j.lot, b.pos, b.id))).collect();
+        let sites: Vec<(Place, Vec3, Id)> = self.live.iter().flatten().filter_map(|b| b.job.as_ref().map(|j| (j.lot, b.pos, b.id))).filter(|s| !self.indoors(s.0)).collect();
         if sites.is_empty() {
             return;
         }
@@ -1207,6 +1282,30 @@ mod tests {
     use crate::world::gen::Generator;
     use crate::world::chunk::Store;
 
+    /// Stone is to be had from any bare rock, and nobody sinks a shaft for it: a few deep, and then beside it.
+    #[test]
+    fn a_pit_and_not_a_shaft() {
+        let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
+        for x in -2..=2 {
+            for z in -2..=2 {
+                let c = st.store.col(x, z).expect("floor");
+                let mut c = c.write();
+                for i in 0..14 * 1024 {
+                    c.set(i & 31, 50 + (i >> 10), i >> 5 & 31, STONE);
+                }
+            }
+        }
+        let from = Vec3::new(8.5, 64.0, 8.5);
+        let mut deep: FxHashMap<(i32, i32), i32> = Default::default();
+        for _ in 0..400 {
+            let Some(at) = st.source(from, Stuff::Stone) else { break };
+            space::put(&st.store, at[0], at[1], at[2], AIR);
+            *deep.entry((at[0], at[2])).or_default() += 1;
+        }
+        assert!(deep.len() > 20 && deep.values().all(|n| *n <= 3), "{} places, down to {:?}", deep.len(), deep.values().max());
+        assert!(st.source(from, Stuff::Stone).is_none(), "the same spot again and again");
+    }
+
     #[test]
     fn the_hand_knows_the_obvious() {
         let h = hand(3);
@@ -1217,6 +1316,39 @@ mod tests {
             off += (h.run(&x) - sensible(&x)).abs() / 400.0;
         }
         assert!(off < 0.12, "off by {off}");
+    }
+
+    /// Nobody takes the road up for the sake of what it is made of, however near it is.
+    #[test]
+    fn the_road_is_no_quarry() {
+        use crate::civ::land::{node, unbend};
+        let s = world(5);
+        let (land, seed) = (s.land.clone(), s.land.map.seed);
+        let gen = Generator { map: land.map.clone(), over: Some(land.clone()) };
+        // the middle of a stretch with loose stuff on it, well away from any place
+        let (x, z) = land.roads.all().into_iter().map(|(a, b)| {
+            let (p, q) = (node(seed, a), node(seed, b));
+            let (x, z) = unbend(seed, (p.0 + q.0) * 0.5, (p.1 + q.1) * 0.5);
+            (x as i32, z as i32)
+        }).filter(|(x, z)| land.high_road(*x, *z) && [(0, 0), (70, 0), (-70, 0), (0, 70), (0, -70)].iter().all(|d| land.map_at(x + d.0, z + d.1).is_none()))
+            .find(|(x, z)| matches!(id(gen.column(x >> 5, z >> 5).get(x & 31, gen.height(*x, *z).0, z & 31)), GRAVEL | COARSE_DIRT)).expect("a road of gravel");
+        let store = Arc::new(Store::default());
+        for i in 0..49 {
+            store.insert(gen.column((x >> 5) + i % 7 - 3, (z >> 5) + i / 7 - 3));
+        }
+        let from = Vec3::new(x as f32 + 0.5, gen.height(x, z).0 as f32 + 1.0, z as f32 + 0.5);
+        let mut st = Stage::new(s, store);
+        let mut found = 0;
+        for n in 0..60 {
+            st.crew.laid = n;
+            for k in [Stuff::Earth, Stuff::Stone, Stuff::Glass, Stuff::Timber] {
+                if let Some(at) = st.source(from, k) {
+                    found += 1;
+                    assert!(!land.high_road(at[0], at[2]), "{} out of the road at {at:?}", k.text());
+                }
+            }
+        }
+        assert!(found > 0, "nothing to be had for sixty metres round");
     }
 
     #[test]
@@ -1259,5 +1391,42 @@ mod tests {
         let right = cells.iter().filter(|(at, s)| stage.store.get(at[0], at[1], at[2]).is_some_and(|b| passable(b) == passable(*s))).count();
         assert!(right as f32 > cells.len() as f32 * 0.985, "{right} of {}", cells.len());
         assert!(stage.soc.lots.contains_key(&(town, lot)));
+    }
+
+    /// Whoever has their bed in another town has it there: nobody looks it up among the houses of the place they are from, when
+    /// something is wanted or a house is finished. And a wedding makes no more of them than it has to.
+    #[test]
+    fn a_bed_in_another_town() {
+        let mut s = world(5);
+        let clock = s.clock;
+        let (town, lot) = s.land.towns.iter().enumerate().filter(|(i, t)| t.kind == crate::civ::history::Kind::Village && s.towns[*i].folk.len() > 20).find_map(|(i, t)| t.lots.iter().position(|l| l.plot > 0 && ARCHES[l.order.arch as usize].cat == Cat::Home).map(|k| (i as u16, k as u16))).expect("a plot");
+        let ti = town as usize;
+        // a bed in the largest city there is, under a number the village has not got
+        let far = (0..s.land.towns.len() as u16).max_by_key(|t| s.land.towns[*t as usize].lots.len()).expect("a city");
+        let there = Post { town: far, lot: s.land.towns[far as usize].lots.len() as u16 - 1, spot: 0 };
+        assert!(there.lot as usize >= s.land.towns[ti].lots.len());
+        let single: Vec<Id> = s.towns[ti].folk.iter().copied().filter(|i| s.p(*i).adult(&clock) && s.p(*i).partner == 0).collect();
+        let (who, bride) = (single[0], single[1]);
+        s.p_mut(who).home = Some(there);
+        s.p_mut(who).coins = 500.0;
+        assert!(!s.wants(ti).is_empty());
+        s.break_ground(town, lot, 0.5);
+        for _ in 0..60 {
+            s.towns[ti].yard.have = [2000.0; STUFFS];
+            s.labour_on(town, Some(lot), 900.0);
+        }
+        assert!(s.land.stands((town, lot)), "it was never finished");
+        assert!(s.towns[ti].folk.iter().any(|i| s.p(*i).home.is_some_and(|h| (h.town, h.lot) == (town, lot))), "and nobody moved in");
+        assert_eq!(s.p(who).home, Some(there), "that is where they live");
+        // ---- the player has a house in the city, and marries somebody of the village
+        s.people[PLAYER as usize].died = None;
+        for i in [PLAYER, bride] {
+            s.p_mut(i).home = None;
+        }
+        s.p_mut(PLAYER).home = Some(there);
+        s.wed(bride, PLAYER);
+        assert_eq!((s.p(bride).partner, s.p(PLAYER).partner), (PLAYER, bride));
+        assert!(s.p(PLAYER).home == Some(there) && s.p(bride).home.is_none_or(|h| h.town == s.p(bride).town), "of the one town, and in bed in the other");
+        assert!(!s.wants(ti).is_empty());
     }
 }

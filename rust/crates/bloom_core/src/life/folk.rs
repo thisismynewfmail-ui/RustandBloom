@@ -169,7 +169,8 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
         Role::Mayor => &["leader", "office"],
         Role::Ruler => &["leader", "noble"],
         Role::Guard | Role::Captain => &["guard", "police"],
-        Role::Firefighter => &["fire"],
+        // (their own clothes are their own)
+        Role::Firefighter if on_duty => &["fire"],
         Role::Soldier | Role::Gladiator => &["soldier"],
         Role::Priest | Role::Monk | Role::Gravedigger => &["priest", "shrine"],
         Role::Minstrel | Role::Actor | Role::Painter | Role::Jeweller => &["artist", "musician"],
@@ -185,7 +186,7 @@ pub fn style_tags(p: &Person, wealth: f32, adult: bool, on_duty: bool) -> Vec<(&
         Role::Beggar => &["beggar", "poor"],
         Role::Raider => &["thug", "outcast"],
         Role::Fisher | Role::Sailor => &["salt"],
-        Role::Stock | Role::None => &[],
+        Role::Stock | Role::None | Role::Firefighter => &[],
     };
     let lead = matches!(p.role, Role::Ruler | Role::Mayor);
     for t in trade {
@@ -993,7 +994,7 @@ fn settle_town(land: &Land, ti: usize, clock: &Clock, seed: u64) -> (Vec<Person>
         super::bay::lay_out(seed, (ti as u16, li as u16), f, l.order.culture, l.order.tier, t.wealth);
         if matches!(a, TAILOR | COBBLER | DEPARTMENT) {
             for _ in 0..if a == DEPARTMENT { 4 } else { 2 } {
-                let rail = if kept { let h = names::elder_house(&mut r); let m = r.chance(0.5); let mut o = wardrobe::elder(m, true, h, 0.5, cold, &mut r).items; o.retain(|g| !matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom)); o } else { super::trade::rail(a, l.order.culture, l.order.tier, cold, &mut r) };
+                let rail = if kept { super::trade::elder_rail(cold, &mut r) } else { super::trade::rail(a, l.order.culture, l.order.tier, cold, &mut r) };
                 for g in rail {
                     let _ = f.stock.add(Stack::garment(g));
                 }

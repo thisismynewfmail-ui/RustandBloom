@@ -471,9 +471,19 @@ pub fn open_up(c: &mut Canvas) -> usize {
     made
 }
 
+/// How many beds, seats and benches of a drawing nobody could get to.
+pub fn unreached(c: &Canvas) -> usize {
+    let k = Walk::of(c);
+    let row = (c.w * c.d) as usize;
+    let props = c.props.iter().filter(|q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_) | Use::Sit(_))).map(|q| (q.pos[0].floor() as i32, q.pos[1].round() as i32, q.pos[2].floor() as i32));
+    let benches = c.b.iter().enumerate().filter(|(_, s)| **s != KEEP && fast()[id(**s) as usize].kind == Kind::Model).map(|(i, _)| ((i % c.w as usize) as i32, (i / row) as i32 - c.below, (i % row) as i32 / c.w));
+    props.chain(benches).filter(|p| !k.near(p.0, p.1, p.2)).count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::arch::{builds, Cat, ARCHES, COUNT, RUIN};
+    use super::super::mover::Motion;
     use super::super::plan::{build, Order};
     use super::*;
 
@@ -496,6 +506,63 @@ mod tests {
         (n, v)
     }
 
+    /// Moving parts can be pushed against and ridden on by whoever plays (`mover.rs`). So none may stand in the only way to anything for
+    /// most of the time: every one of them is followed all the way round, and where it is oftener than not counts as built up.
+    #[test]
+    fn what_moves_bars_nobodys_way() {
+        let jobs: Vec<Order> = (0..COUNT as u16)
+            .filter(|a| ARCHES[*a as usize].cat != Cat::Husk && *a != RUIN)
+            .flat_map(|a| (0..9u8).filter(move |c| builds(*c, a)).flat_map(move |c| (0..3u64).map(move |s| (a, c, s))))
+            .map(|(a, c, s)| {
+                let t = ARCHES[a as usize].tier;
+                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None }
+            })
+            .collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let barred = parking_lot::Mutex::new(std::collections::BTreeMap::<&str, String>::new());
+        const TIMES: usize = 64;
+        std::thread::scope(|sc| {
+            for _ in 0..4 {
+                sc.spawn(|| {
+                    while let Some(o) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        let mut c = build(o).c;
+                        if c.movers.is_empty() {
+                            continue;
+                        }
+                        let mut here = std::collections::HashMap::<Cell, usize>::new();
+                        for m in &c.movers {
+                            let every = match m.motion { Motion::Spin { rate, .. } | Motion::Wind { rate, .. } | Motion::Ring { rate, .. } => 1.0 / rate.abs().max(1e-4), Motion::Swing { every, .. } | Motion::Slide { every, .. } | Motion::Belt { every, .. } => every, Motion::Hand { .. } => 0.0 };
+                            let parts = m.solids();
+                            for t in 0..TIMES {
+                                let (at, turn) = m.pose(every * t as f32 / TIMES as f32, 4.0, 0.0);
+                                let on: std::collections::HashSet<Cell> = parts
+                                    .iter()
+                                    .map(|b| (glam::Vec3::from(m.at) + at + turn * glam::Vec3::new(b[0] + b[3], b[1] + b[4], b[2] + b[5]) * 0.5).floor().as_ivec3())
+                                    .map(|q| (q.x, q.y, q.z))
+                                    .collect();
+                                for q in on {
+                                    *here.entry(q).or_default() += 1;
+                                }
+                            }
+                        }
+                        let before = unreached(&c);
+                        for (q, n) in &here {
+                            if *n * 2 > TIMES && c.inside(q.0, q.1, q.2) && passable(real(&c, q.0, q.1, q.2)) {
+                                c.put(q.0, q.1, q.2, STONE);
+                            }
+                        }
+                        let after = unreached(&c);
+                        if after > before {
+                            barred.lock().entry(ARCHES[o.arch as usize].name).or_default().push_str(&format!(" [{} seed {}: {before} to {after}]", o.culture, o.seed));
+                        }
+                    }
+                });
+            }
+        });
+        let v = barred.into_inner();
+        assert!(v.is_empty(), "{v:#?}");
+    }
+
     #[test]
     fn every_room_has_a_way_in() {
         let jobs: Vec<Order> = (0..COUNT as u16)
@@ -503,7 +570,7 @@ mod tests {
             .flat_map(|a| (0..9u8).filter(move |c| builds(*c, a)).flat_map(move |c| (0..3u64).map(move |s| (a, c, s))))
             .map(|(a, c, s)| {
                 let t = ARCHES[a as usize].tier;
-                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0 }
+                Order { arch: a, culture: c, tier: t.0 + ((c as u64 + a as u64 + s) % (t.1 - t.0 + 1) as u64) as u8, seed: 900 + a as u64 * 97 + c as u64 * 13 + s, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None }
             })
             .collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
@@ -544,7 +611,7 @@ mod tests {
     fn look_at_one() {
         let v: Vec<u64> = std::env::var("ONE").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
         let b = |i: usize| v.get(i).is_some_and(|x| *x > 0);
-        let o = Order { arch: v[0] as u16, culture: v[1] as u8, tier: v[2] as u8, seed: v[3], attached: [false, b(5), b(6), b(4)], w: 0, d: 0, look: 0, wear: 0 };
+        let o = Order { arch: v[0] as u16, culture: v[1] as u8, tier: v[2] as u8, seed: v[3], attached: [false, b(5), b(6), b(4)], w: 0, d: 0, look: 0, wear: 0, fit: None };
         let p = build(&o);
         let k = Walk::of(&p.c);
         for t in lost(&p.c).1.into_iter().take(4) {

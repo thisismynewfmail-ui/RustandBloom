@@ -84,8 +84,14 @@ pub struct Play {
     sol: Solid,
     space: Space,
     aimed: Option<Aim>,
+    /// as much room as a block takes up that is looked at
+    edges: Vec<[f32; 6]>,
     dig: Option<Dig>,
     cool: f32,
+    /// so long until the button that uses what is in the hand counts as pressed anew
+    again: f32,
+    /// what they stand on, if it is something that moves
+    footing: Option<crate::movers::Footing>,
     pub parley: Option<Parley>,
     icons: FxHashMap<(u16, u64), Gd<ImageTexture>>,
     /// and how many pixels across they are
@@ -149,6 +155,18 @@ pub struct Play {
 pub const ARM_LENS: f32 = 1.45;
 
 impl Play {
+    /// Nobody goes on sitting on what is not there any more, nor where the floor has gone from under the chair.
+    fn stand_up_from(&mut self, a: &Aim) {
+        let Some((at, ..)) = self.seat else { return };
+        let b = match a {
+            Aim::Prop { prop, .. } => space::prop_box(prop),
+            Aim::Block { cell: c, .. } => [c.0 as f32 + 0.2, c.1 as f32 + 0.4, c.2 as f32 + 0.2, c.0 as f32 + 0.8, c.1 as f32 + 0.8, c.2 as f32 + 0.8],
+            _ => return,
+        };
+        if at.x > b[0] - 0.2 && at.x < b[3] + 0.2 && at.z > b[2] - 0.2 && at.z < b[5] + 0.2 && at.y > b[1] - 0.3 && at.y < b[4] + 0.3 {
+            self.seat = None;
+        }
+    }
     /// The word from the simulation on what one sits in.
     pub fn rides(&mut self, r: Option<(u32, usize)>) {
         if self.left > 0.0 && r.is_some() {
@@ -363,6 +381,8 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
         What::Weapon(a) => format!("harm {:.0}, reach {:.1} m", a.damage, a.reach),
         What::Wear => { let g = &wardrobe::DEFS[(s.id - WEAR0) as usize]; format!("warmth {:.0}, protection {:.0}", g.warm * 100.0, g.armor * 100.0) }
         What::Ammo | What::Material => crate::cards::good_for(s.id).to_string(),
+        // (what has been done to better it goes about with it)
+        What::Block if s.data > 0 && BLOCKS[s.id as usize].kind == block::Kind::Model => rooms::GRADES.get(s.data as usize).map_or(String::new(), |g| format!("a {g} bench")),
         _ => String::new(),
     };
     // how many shots there are in it, of how many
@@ -820,6 +840,7 @@ impl BloomWorld {
         let Some(t) = self.terrain.clone() else { return VarDictionary::new() };
         let store = t.bind().store.clone();
         let q = &mut self.play;
+        q.sol.sheets = true;
         let (along, rise) = (Vec3::new(wish.x, 0.0, wish.z).clamp_length_max(1.0), wish.y.clamp(-1.0, 1.0));
         let mut wish = conv::g3(wish).clamp_length_max(1.0);
         let dt = dt.clamp(0.0, 0.1);
@@ -881,6 +902,31 @@ impl BloomWorld {
         }
         q.crouch = crouch;
         let h = if crouch { (q.tall * 0.62).min(0.98) } else { q.tall };
+        // ---- parts of buildings that move: whoever stands on one goes along, and one that comes up under the feet lifts them
+        let mut swing = 0.0;
+        let mut gears = vec![];
+        if let Some((by, round)) = q.footing.take().filter(|_| !q.flies).and_then(|f| self.movers.carried(&f)).filter(|c| c.0.length() < 1.5) {
+            q.sol.gather(&mut r, spans.as_ref(), q.pos - Vec3::ONE, q.pos + Vec3::ONE * 1.5 + Vec3::Y * h);
+            let up = q.pos + Vec3::Y * by.y;
+            if !q.sol.hits(up, Bulk { r: 0.27, h }) || q.sol.hits(q.pos, Bulk { r: 0.27, h }) {
+                q.pos = up;
+            }
+            nudge(q, &mut r, spans.as_ref(), Vec3::new(by.x, 0.0, by.z), h);
+            swing = round;
+        }
+        if !fly {
+            let m = Vec3::splat(0.8) + q.vel.abs() * dt;
+            self.movers.solids(q.pos - m, q.pos + m + Vec3::Y * h, &mut gears);
+            let body = |p: Vec3, b: &[f32; 6]| p.x + 0.27 > b[0] && p.x - 0.27 < b[3] && p.z + 0.27 > b[2] && p.z - 0.27 < b[5] && p.y + h > b[1] && p.y < b[4];
+            let top = gears.iter().filter(|g| body(q.pos, &g.1)).map(|g| g.1[4]).fold(q.pos.y, f32::max);
+            if top > q.pos.y && top - q.pos.y < 0.62 {
+                q.sol.gather(&mut r, spans.as_ref(), q.pos - Vec3::ONE, q.pos + Vec3::ONE * 1.7 + Vec3::Y * h);
+                if !q.sol.hits(Vec3::new(q.pos.x, top + 1e-3, q.pos.z), Bulk { r: 0.27, h }) {
+                    q.pos.y = top;
+                    (q.vel.y, q.touch.ground) = (q.vel.y.max(0.0), true);
+                }
+            }
+        }
         let wet = q.touch.water > 0.45;
         let gait = if q.gait > 0.0 { q.gait } else { 1.0 };
         let speed = match mode { 3 => 16.0, _ if crouch => 1.5, 1 => 5.4, _ => 3.1 } * if fly { 1.0 } else { gait } * if wet { 0.62 } else { 1.0 };
@@ -923,6 +969,7 @@ impl BloomWorld {
             let mut touch = Touch::default();
             for _ in 0..n {
                 gather(&mut q.sol, &mut r, q.pos, q.vel, h);
+                q.sol.b.extend(gears.iter().map(|g| g.1));
                 let step = if q.touch.water > 0.45 { 0.8 } else if q.touch.ground { 0.62 } else { 0.3 };
                 touch = space::slide(&mut q.sol, &mut r, &mut q.pos, &mut q.vel, Bulk { r: 0.27, h }, dt / n as f32, step);
                 fell = fell.max(touch.fell);
@@ -943,6 +990,20 @@ impl BloomWorld {
         // people are solid too, though they give a little
         let mut shove = Vec3::ZERO;
         if !fly {
+            // what turns or slides into one pushes one out of its way
+            let me = self.play.pos;
+            for (_, b) in &gears {
+                let (x, z) = ([me.x + 0.27 - b[0], b[3] - me.x + 0.27], [me.z + 0.27 - b[2], b[5] - me.z + 0.27]);
+                if me.y + h <= b[1] || me.y >= b[4] - 0.05 || x[0].min(x[1]) <= 0.0 || z[0].min(z[1]) <= 0.0 {
+                    continue;
+                }
+                let out = [(x[0], Vec3::NEG_X), (x[1], Vec3::X), (z[0], Vec3::NEG_Z), (z[1], Vec3::Z)].into_iter().min_by(|a, b| a.0.total_cmp(&b.0)).expect("four sides");
+                // (no farther in than up to the middle of one's body. What has come right over one goes through, and does not throw one
+                // from one of its blocks into the next and back)
+                if out.0 < 0.27 && out.0 > shove.length() {
+                    shove = out.1 * out.0;
+                }
+            }
             // and so is anything on wheels, and that gives nothing
             shove += self.yard.shoulder(self.play.pos, self.play.touch.water > 0.4);
         }
@@ -958,6 +1019,12 @@ impl BloomWorld {
         }
         nudge(&mut self.play, &mut r, spans.as_ref(), shove, h);
         let q = &mut self.play;
+        q.footing = if q.touch.ground && !fly {
+            let p = q.pos;
+            gears.iter().filter(|g| (g.1[4] - p.y).abs() < 0.04 && p.x + 0.2 > g.1[0] && p.x - 0.2 < g.1[3] && p.z + 0.2 > g.1[2] && p.z - 0.2 < g.1[5]).min_by(|a, b| (a.1[4] - p.y).abs().total_cmp(&(b.1[4] - p.y).abs())).and_then(|g| self.movers.foot_on(g.0, p))
+        } else {
+            None
+        };
         let flat = Vec3::new(q.vel.x, 0.0, q.vel.z).length();
         // footsteps fall by distance, not by time
         let mut step = false;
@@ -996,7 +1063,7 @@ impl BloomWorld {
         let q = &self.play;
         vdict! {
             "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => flat, "vel" => conv::v3(q.vel), "ground" => q.touch.ground, "water" => q.touch.water, "ladder" => q.touch.ladder, "fell" => fell,
-            "step" => step, "floor" => floor, "crouch" => q.crouch, "wall" => conv::v3(q.touch.wall),
+            "step" => step, "floor" => floor, "crouch" => q.crouch, "wall" => conv::v3(q.touch.wall), "swing" => swing,
         }
     }
 
@@ -1046,12 +1113,14 @@ impl BloomWorld {
         // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
         // line goes through a piece of furniture
         let (mut piece, mut frame, mut key) = (false, false, 0u64);
+        let mut boxes = vec![];
         match &a {
             Aim::Block { cell, next, state, .. } => {
                 piece = block::apart(*state) || !verbs.is_empty();
                 frame = !piece && !st.crowded(*cell) && !st.crowded(*next);
                 key = bloom_core::rng::hash(*state as u64, &[cell.0 as i64, cell.1 as i64, cell.2 as i64]);
-                for v in st.shape_of(*cell, *state).iter().flatten() {
+                boxes = st.shape_of(*cell, *state);
+                for v in boxes.iter().flatten() {
                     key = bloom_core::rng::hash(key, &[(v * 64.0) as i64]);
                 }
             }
@@ -1098,7 +1167,7 @@ impl BloomWorld {
             }
             Aim::None => {}
         }
-        (self.play.aimed, self.play.peg) = (Some(a), peg);
+        (self.play.aimed, self.play.edges, self.play.peg) = (Some(a), boxes, peg);
         self.last_aim = Some(d.clone());
         d
     }
@@ -1127,7 +1196,11 @@ impl BloomWorld {
             return self.take_part(&a);
         }
         let t = st.enact(verb, &a);
+        let gone = matches!(&a, Aim::Prop { prop, .. } if !st.has_prop(prop));
         drop(st);
+        if gone {
+            self.play.stand_up_from(&a);
+        }
         self.play.act = match verb {
             Verb::Back | Verb::Harness => Some((Act::PickUp, 0.6)),
             Verb::Mend | Verb::Strip => Some((Act::Hammer, 1.4)),
@@ -1144,7 +1217,7 @@ impl BloomWorld {
     #[func]
     fn belt(&mut self, slot: i32) {
         self.play.slot = slot.clamp(0, BELT as i32 - 1) as usize;
-        self.play.dig = None;
+        (self.play.dig, self.play.again) = (None, 0.0);
     }
     #[func]
     fn set_form(&mut self, f: i32) -> GString {
@@ -1170,14 +1243,8 @@ impl BloomWorld {
             self.play.act = Some((match what { _ if with == PICKAXE => Act::Mine, Work::Cell(_) => Act::Swing, _ if with == 0 => Act::Punch, _ => Act::Swing }, 0.3));
         }
         if done >= 1.0 {
-            let under = match &a { Aim::Prop { prop, .. } => Some(space::prop_box(prop)), _ => None };
             st.undo(&a);
-            // (nobody goes on sitting on what is not there)
-            if let (Some(b), Some((at, ..))) = (under, self.play.seat) {
-                if at.x > b[0] - 0.2 && at.x < b[3] + 0.2 && at.z > b[2] - 0.2 && at.z < b[5] + 0.2 {
-                    self.play.seat = None;
-                }
-            }
+            self.play.stand_up_from(&a);
             (self.play.dig, self.play.aimed) = (None, None);
             return 1.0;
         }
@@ -1197,11 +1264,10 @@ impl BloomWorld {
     /// cell.
     #[func]
     fn aim_frame(&self) -> Option<Gd<ArrayMesh>> {
-        let (Some(sim), Some(Aim::Block { cell, state, .. })) = (&self.sim, &self.play.aimed) else { return None };
-        let b = sim.stage.lock().shape_of(*cell, *state);
+        let Some(Aim::Block { .. }) = &self.play.aimed else { return None };
         const T: f32 = 0.007;
         let mut q = vec![];
-        for [a, b] in block::edges(&b) {
+        for [a, b] in block::edges(&self.play.edges) {
             let (lo, hi) = (Vec3::from(a) - T, Vec3::from(b) + T);
             let (c, h) = ((lo + hi) * 0.5, (hi - lo) * 0.5);
             for (n, r, u) in [
@@ -1264,12 +1330,9 @@ impl BloomWorld {
         match s.def().kind {
             What::Block => {
                 // (what has been cut already goes down as it is)
-                used = st.build(&a, s.id, if s.cut != 0 { s.cut as u16 } else { self.play.form }, turn);
-                if used && s.id == SAPLING {
-                    if let Aim::Block { cell, next, .. } = &a {
-                        let c = if st.store.get(cell.0, cell.1, cell.2).is_some_and(|b| id(b) == SAPLING) { *cell } else { *next };
-                        st.sow(c, s.data);
-                    }
+                used = st.build_with(&a, &s, self.play.form, turn);
+                if !used && sea_grown(s.id) && matches!(a, Aim::Block { .. }) {
+                    out.set("say", "It wants water to stand in.");
                 }
             }
             What::Material if s.id == FLOWER_SEED => {
@@ -1324,6 +1387,23 @@ impl BloomWorld {
                     _ => out,
                 };
             }
+            What::Use(Tool::Rod) => {
+                out.set("say", st.angle().as_str());
+                self.play.act = Some((Act::Fish, 1.0));
+            }
+            What::Use(Tool::Compass) => {
+                out.set("say", st.by_compass().as_str());
+                self.play.act = Some((Act::LookAround, 0.6));
+            }
+            What::Use(Tool::Needle) => {
+                let (say, sewn) = st.sew_up();
+                out.set("say", say.as_str());
+                if sewn {
+                    st.take_from(slot);
+                    out.set("worn", true);
+                    self.play.act = Some((Act::Sew, 2.0));
+                }
+            }
             What::Use(Tool::Map) => out.set("map", true),
             What::Use(Tool::Phone) => out.set("phone", true),
             What::Wear => {
@@ -1354,11 +1434,12 @@ impl BloomWorld {
         self.play.seat.is_some()
     }
 
-    /// Hit whatever thing is under the crosshair: cups break, cones fly, lamps bleed.
+    /// Hit whatever thing is under the crosshair: cups break, cones fly, lamps bleed. `taken` when that is what the thing is there for.
     #[func]
     fn knock(&mut self) -> VarDictionary {
         let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
         let mut st = sim.stage.lock();
+        let taken = st.absorbs(&a);
         let t = st.knock(&a);
         if matches!(&a, Aim::Prop { prop, .. } if !st.has_prop(prop)) {
             // (that was all it took)
@@ -1366,7 +1447,11 @@ impl BloomWorld {
         }
         drop(st);
         self.play.act = Some((Act::Punch, 0.4));
-        self.then(t)
+        let mut d = self.then(t);
+        if taken {
+            d.set("taken", true);
+        }
+        d
     }
 
     /// Hit out with a tool, or with one's fists. (`trigger` is for weapons.) Returns seconds until the next, or -1.
@@ -1497,8 +1582,11 @@ impl BloomWorld {
         let q = &mut self.play;
         let [arms, low, full, sits, seated] = q.rigs.as_mut_slice() else { return VarDictionary::new() };
         q.cool = (q.cool - dt).max(0.0);
+        q.again = (q.again - dt).max(0.0);
         q.kick *= (-dt * 9.0).exp();
-        if let Some(d) = &mut q.dig { d.rest += dt }
+        // (a blow that is on its way has not been forgotten, however heavy the thing is that it is struck with)
+        let coming = matches!(q.trig.wield.what, bloom_core::anim::wield::Do::Charge | bloom_core::anim::wield::Do::Swing(_));
+        if let Some(d) = q.dig.as_mut().filter(|_| !coming) { d.rest += dt }
         q.dig = q.dig.filter(|d| d.rest < FORGET);
         if let Some(mut st) = sim.stage.try_lock() {
             let clock = st.soc.clock;
@@ -1714,7 +1802,8 @@ impl BloomWorld {
             }
             if third { rig.lit(&light) } else { rig.light(Vector4::new(0.84, 0.82, 0.80, 0.55)) }
             rig.wash(crate::blaze::wash(&q.woe, q.blow.as_ref()));
-            rig.show(true);
+            // (nobody sees their own face, but for whoever looks at themselves from behind)
+            rig.show(third.then_some(0.06));
         }
         let at = perch.as_ref().map_or_else(|| Transform3D::new(Basis::from_axis_angle(Vector3::UP, yaw), conv::v3(pos)), |p| p.node);
         full.set_transform(at);
@@ -1777,7 +1866,7 @@ impl BloomWorld {
                 out.set("aside", (conv::xf(&a.frames.0[B::Head.i()], 1.0 / 32.0) * Vector3::new(0.0, 0.25, 0.0)).x);
             }
             rig.light(Vector4::new(0.80, 0.80, 0.82, 0.0));
-            rig.show(true);
+            rig.show(Some(0.12));
         }
         out
     }
@@ -2085,9 +2174,7 @@ impl BloomWorld {
         let mut st = sim.stage.lock();
         let (a, b) = (box_of(&from), box_of(&to));
         let Some(s) = st.open_box(a).slots.get(i as usize).cloned().flatten() else { return false };
-        let max = s.def().stack;
-        let t = st.open_box(b);
-        let j = t.slots.iter().position(|x| x.as_ref().is_some_and(|x| x.id == s.id && x.q == s.q && x.n < max && x.wear.is_none())).or_else(|| t.slots.iter().position(|x| x.is_none()));
+        let j = st.open_box(b).place_for(&s);
         j.is_some_and(|j| st.shift((a, i as usize), (b, j), s.n))
     }
     /// Put on what is in a slot, or take off what is worn.

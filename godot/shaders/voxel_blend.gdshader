@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_schlick_ggx, ambient_light_disabled, depth_draw_never;
+render_mode cull_disabled, specular_schlick_ggx, ambient_light_disabled, depth_draw_never, shadows_disabled;
 #include "res://shaders/voxel.gdshaderinc"
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform sampler2D seen : hint_screen_texture, filter_linear, repeat_disable;
@@ -43,13 +43,14 @@ void fragment() {
 	if (cut_off(wpos, (flags & MODEL) != 0)) discard;
 	vec3 n = normalize(wnrm) * (FRONT_FACING ? 1.0 : -1.0);
 	vec3 view = normalize(CAMERA_POSITION_WORLD - wpos);
-	cloud_now = under_clouds(wpos, ground_now.z);
-	metal_now = 0.0;
+	float cloud_now = under_clouds(wpos);
+	// (it has no shadows cast on it, so it goes by how much of the sky there is over it: none in a cave, none behind a pane)
+	sunny = smoothstep(0.80, 0.93, cell.a) * cloud_now;
 	if ((flags & WATER) != 0) {
 		vec4 clim = textureLod(climate, wpos.xz / map_size, 0.0);
 		vec3 body = mix(vec3(0.020, 0.080, 0.112), vec3(0.014, 0.140, 0.158), smoothstep(0.4, 0.9, clim.r));
 		body = mix(body, vec3(0.16, 0.018, 0.016), clim.a * 0.85);
-		vec3 around = light_around(vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0)) + sun_colour * sun_state.w * max(sun_state.y, 0.0) * 0.30 * cloud_now * cell.a;
+		vec3 around = light_on(cell, vec3(0.0, 1.0, 0.0), 1.0) + sun_colour * sun_state.w * max(sun_state.y, 0.0) * 0.30 * cloud_now * cell.a;
 		float clock = TIME;
 		if (abs(n.y) > 0.5) {
 			// swell in whole texels: two trains of ripples crossing
@@ -76,19 +77,21 @@ void fragment() {
 			if (deep < 0.02) { bent = SCREEN_UV; deep = thick; }
 			vec3 under = texture(seen, bent).rgb;
 			// light that the surface gathers on the bottom
-			vec4 fp = INV_PROJECTION_MATRIX * vec4(bent * 2.0 - 1.0, texture(depth_tex, bent).r, 1.0);
-			vec3 floor_at = (INV_VIEW_MATRIX * vec4(fp.xyz / fp.w, 1.0)).xyz;
-			float drop = max(wpos.y - floor_at.y, 0.0);
-			vec2 cq = floor(floor_at.xz * 16.0) / 16.0;
-			float ca = abs(soft_noise(cq * 1.5 + clock * 0.35) - soft_noise(cq * 1.7 - clock * 0.31 + 4.0));
-			under *= 1.0 + 0.62 * pow(1.0 - clamp(ca * 2.6, 0.0, 1.0), 5.0) * sun_state.w * max(sun_state.y, 0.0) * cloud_now * exp(-drop * 0.35) * smoothstep(0.05, 0.4, drop);
+			if (finery > 1.5 && here < 40.0) {
+				vec4 fp = INV_PROJECTION_MATRIX * vec4(bent * 2.0 - 1.0, texture(depth_tex, bent).r, 1.0);
+				vec3 floor_at = (INV_VIEW_MATRIX * vec4(fp.xyz / fp.w, 1.0)).xyz;
+				float drop = max(wpos.y - floor_at.y, 0.0);
+				vec2 cq = floor(floor_at.xz * 16.0) / 16.0;
+				float ca = abs(soft_noise(cq * 1.5 + clock * 0.35) - soft_noise(cq * 1.7 - clock * 0.31 + 4.0));
+				under *= 1.0 + 0.40 * pow(1.0 - clamp(ca * 2.6, 0.0, 1.0), 5.0) * sun_state.w * max(sun_state.y, 0.0) * cloud_now * exp(-drop * 0.35) * smoothstep(0.05, 0.4, drop);
+			}
 			vec3 soak = exp(-(deep + 0.25) * mix(vec3(0.62, 0.23, 0.19), vec3(0.5, 0.9, 0.9), clim.a));
 			vec3 c = under * soak * (1.0 - 0.18 * smoothstep(0.0, 0.5, deep)) + body * around * (1.0 - exp(-deep * 0.34)) * 1.45;
 			float f = mix(0.022, 1.0, pow(1.0 - max(dot(view, m), 0.0), 5.0));
 			vec3 r = reflect(-view, m);
 			r.y = abs(r.y);
 			vec3 sky = mix(sky_horizon, sky_zenith, smoothstep(0.0, 0.55, r.y)) * (0.12 + 0.88 * cell.a * cell.a);
-			if (finery > 1.5 && FRONT_FACING) {
+			if (finery > 2.5 && FRONT_FACING) {
 				vec3 rv = normalize((VIEW_MATRIX * vec4(r, 0.0)).xyz);
 				vec4 hit = mirror(VERTEX, rv, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, hash12(FRAGCOORD.xy));
 				sky = mix(sky, hit.rgb, hit.a);
@@ -100,12 +103,11 @@ void fragment() {
 			float fleck = hash12(floor(wpos.xz * 16.0) + floor(clock * 2.0));
 			float foam = thick < lap && fleck > 0.30 ? 0.72 : 0.0;
 			foam = max(foam, step(0.80, h0) * step(1.05, wind.z) * step(0.45, fleck) * 0.6 * step(3.0, thick));
-			c = mix(c, vec3(0.92, 0.96, 0.98) * around * 0.9, foam);
+			c = mix(c, vec3(0.76, 0.80, 0.84) * around * 0.9, foam);
 			ALBEDO = vec3(0.0);
 			EMISSION = c;
 			ALPHA = FRONT_FACING ? 1.0 : 0.86;
 			ROUGHNESS = 0.10 + 0.6 * foam;
-			SPECULAR = 0.6;
 			NORMAL = normalize((VIEW_MATRIX * vec4(m, 0.0)).xyz);
 		} else {
 			// falling: strands that hurry, white where they tear
@@ -120,25 +122,25 @@ void fragment() {
 			ROUGHNESS = 0.4;
 		}
 	} else {
-		Skin k = skin(UV, n, VERTEX, mat3(INV_VIEW_MATRIX));
-		vec3 c = k.tex.rgb * dye;
-		float f = pow(1.0 - abs(dot(view, k.n)), 4.0);
-		vec3 r = reflect(-view, k.n);
+		float shine;
+		vec4 t = look(UV, wnrm, shine);
+		vec3 c = t.rgb * dye;
+		float f = pow(1.0 - abs(dot(view, n)), 4.0);
+		vec3 r = reflect(-view, n);
 		vec3 sky = mix(sky_horizon, sky_zenith, smoothstep(-0.1, 0.6, r.y)) * cell.a * cell.a;
 		// panes answer the sky a little differently from one to the next
 		float pane = 0.75 + 0.5 * hash12(floor(wpos.xz * 1.0 - n.xz * 0.5) + floor(wpos.y));
 		ALBEDO = c;
-		EMISSION = c * light_around(k.n, n, k.lamp_dir) + sky * (0.07 + 0.62 * f) * pane + c * k.shine * 2.1;
-		ALPHA = clamp(k.tex.a + (0.08 + f * 0.45) * dot(sky, vec3(0.4)), 0.0, 1.0);
+		EMISSION = c * (lit + shine * 2.0) + sky * (0.05 + 0.50 * f) * pane;
+		ALPHA = clamp(t.a + (0.06 + f * 0.40) * dot(sky, vec3(0.4)), 0.0, 1.0);
 		ROUGHNESS = 0.12;
-		SPECULAR = 0.5;
-		NORMAL = normalize((VIEW_MATRIX * vec4(k.n, 0.0)).xyz);
 	}
 }
 
 void light() {
-	float s = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? far_sun * cloud_now : 1.0);
+	float s = ATTENUATION * (LIGHT_IS_DIRECTIONAL ? sunny : 1.0);
 	DIFFUSE_LIGHT += LIGHT_COLOR / PI * max(dot(NORMAL, LIGHT), 0.0) * s;
+	// the one thing here that has the sun itself in it
 	vec3 h = normalize(LIGHT + VIEW);
-	SPECULAR_LIGHT += LIGHT_COLOR * pow(max(dot(NORMAL, h), 0.0), mix(420.0, 30.0, ROUGHNESS)) * s * 1.6;
+	SPECULAR_LIGHT += LIGHT_COLOR * pow(max(dot(NORMAL, h), 0.0), mix(420.0, 30.0, ROUGHNESS)) * s * 0.8;
 }

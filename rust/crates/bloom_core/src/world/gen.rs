@@ -16,6 +16,10 @@ pub trait Overlay: Send + Sync {
     fn grade(&self, x: f32, z: f32) -> Option<(f32, f32)>;
     /// Keep trees and tall grass off this spot?
     fn cleared(&self, x: i32, z: i32) -> bool;
+    /// Has somebody cut down the tree that was rooted in this cell of the lattice?
+    fn felled(&self, _gx: i32, _gz: i32) -> bool {
+        false
+    }
     /// Write blocks and props into a finished column.
     fn stamp(&self, col: &mut Column, ground: &dyn Fn(i32, i32) -> i32);
     /// Simplified masses for the horizon, inside a rectangle of world metres.
@@ -26,6 +30,8 @@ pub trait Overlay: Send + Sync {
 
 /// Trees stand one to a cell of this many metres.
 pub const LATTICE: i32 = 5;
+/// Which cell that is, and the tree in it, block by block.
+pub type Rooted = ((i32, i32), Vec<([i32; 3], State)>);
 
 pub struct Generator {
     pub map: Arc<Map>,
@@ -186,7 +192,7 @@ impl Generator {
         let b = self.map.biome_at(tx as f32, tz as f32);
         // (the high ice has its own few)
         let thick = if b == Biome::Glacier { 0.05 } else { b.trees() };
-        if thick <= 0.0 {
+        if thick <= 0.0 || self.over.as_ref().is_some_and(|o| o.felled(gx, gz)) {
             return None;
         }
         let stand = fbm2(s as u32 ^ 82, tx as f32 * 0.017, tz as f32 * 0.017, 2) * 0.5 + 0.5;
@@ -194,6 +200,60 @@ impl Generator {
             return None;
         }
         Some((tx, tz, k, b, flora::tree_for(b, gx, gz, &mut r)))
+    }
+
+    /// The same tree, if the ground lets it stand there: where its foot is, and what it is.
+    fn rooted(&self, gx: i32, gz: i32, lie: &dyn Fn(i32, i32) -> (i32, i32)) -> Option<([i32; 3], u64, Biome, flora::Tree)> {
+        let (tx, tz, k, b, t) = self.tree_in(gx, gz)?;
+        let (h, w) = lie(tx, tz);
+        if h < w - if t.wades() { 2 } else { 0 } || h > TREELINE && t.lives() {
+            return None;
+        }
+        // no trees clinging to cliffs
+        let (h2, _) = self.map.ground(tx as f32 + 2.5, tz as f32 + 0.5);
+        ((h2 - h as f32).abs() <= 5.0).then_some(([tx, h + 1, tz], k ^ 1, b, t))
+    }
+
+    /// The height of the ground and of the water on it. (As in `column`: water never stands above its own bank.)
+    fn lie(&self, x: i32, z: i32) -> (i32, i32) {
+        let (h, w) = self.height(x, z);
+        let bank = if h < w { h } else { [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().map(|(a, b)| self.height(x + a, z + b)).filter(|n| n.0 < n.1).map(|n| n.1).fold(h, i32::max) };
+        (bank, w)
+    }
+    /// Does a tree stand in this cell of the lattice, as things are now?
+    pub fn stands(&self, gx: i32, gz: i32) -> bool {
+        self.rooted(gx, gz, &|x, z| self.lie(x, z)).is_some()
+    }
+    /// The tree in a cell of the lattice, block by block, for whoever has seen where its foot is: also one that the land knows nothing of any more.
+    pub fn tree_from(&self, gx: i32, gz: i32, foot: [i32; 3]) -> Option<Rooted> {
+        let (.., k, b, t) = self.tree_in(gx, gz)?;
+        // (`rooted` turns the number by one)
+        Some(((gx, gz), Self::drawn(foot, k ^ 1, b, t)))
+    }
+    fn drawn(foot: [i32; 3], k: u64, b: Biome, t: flora::Tree) -> Vec<([i32; 3], State)> {
+        let mut all = vec![];
+        flora::grow(t, k, b.snowy(), &mut |x, y, z, s| all.push(([foot[0] + x, foot[1] + y, foot[2] + z], s)));
+        all
+    }
+
+    /// Every tree that reaches into a column: its cell of the lattice, and all of it, block by block, as it would be with nothing in its way.
+    pub fn trees_over(&self, cx: i32, cz: i32) -> Vec<Rooted> {
+        self.trees_about((cx * 32, cz * 32), (cx * 32 + 31, cz * 32 + 31))
+    }
+    /// The same for any piece of ground, from the one corner to the other.
+    pub fn trees_about(&self, lo: (i32, i32), hi: (i32, i32)) -> Vec<Rooted> {
+        let reach = |a: i32, b: i32| (a - flora::REACH).div_euclid(LATTICE)..=(b + flora::REACH).div_euclid(LATTICE);
+        let mut v = vec![];
+        for gz in reach(lo.1, hi.1) {
+            for gx in reach(lo.0, hi.0) {
+                let Some((at, k, b, t)) = self.rooted(gx, gz, &|x, z| self.lie(x, z)) else { continue };
+                let all = Self::drawn(at, k, b, t);
+                if all.iter().any(|(p, _)| (lo.0..=hi.0).contains(&p[0]) && (lo.1..=hi.1).contains(&p[2])) {
+                    v.push(((gx, gz), all));
+                }
+            }
+        }
+        v
     }
 
     pub fn column(&self, cx: i32, cz: i32) -> Column {
@@ -448,25 +508,20 @@ impl Generator {
         const G: i32 = LATTICE;
         let reach = flora::REACH;
         let mut hidden = vec![];
+        let lie = |x: i32, z: i32| {
+            let (lx, lz) = (x - ox + 1, z - oz + 1);
+            if (0..34).contains(&lx) && (0..34).contains(&lz) { hm[lz as usize][lx as usize] } else { self.height(x, z) }
+        };
         for gz in (oz - reach).div_euclid(G)..=(oz + 31 + reach).div_euclid(G) {
             for gx in (ox - reach).div_euclid(G)..=(ox + 31 + reach).div_euclid(G) {
-                let Some((tx, tz, k, b, t)) = self.tree_in(gx, gz) else { continue };
-                let (lx, lz) = (tx - ox + 1, tz - oz + 1);
-                let (h, w) = if (0..34).contains(&lx) && (0..34).contains(&lz) { hm[lz as usize][lx as usize] } else { self.height(tx, tz) };
-                if h < w - if t.wades() { 2 } else { 0 } || h > TREELINE && t.lives() {
-                    continue;
-                }
-                // no trees clinging to cliffs
-                let (h2, _) = m.ground(tx as f32 + 2.5, tz as f32 + 0.5);
-                if (h2 - h as f32).abs() > 5.0 {
-                    continue;
-                }
-                if t == flora::Tree::Wreck && k % 61 == 7 {
+                let Some((at, k, b, t)) = self.rooted(gx, gz, &lie) else { continue };
+                // (`rooted` has turned the number by one)
+                if t == flora::Tree::Wreck && (k ^ 1) % 61 == 7 {
                     let a = (k >> 20 & 1023) as f32 / 163.0;
-                    hidden.push((tx + (a.cos() * 3.9).round() as i32, tz + (a.sin() * 3.9).round() as i32, a));
+                    hidden.push((at[0] + (a.cos() * 3.9).round() as i32, at[2] + (a.sin() * 3.9).round() as i32, a));
                 }
-                flora::grow(t, k ^ 1, b.snowy(), &mut |dx, dy, dz, v| {
-                    let (x, y, z) = (tx + dx - ox, h + 1 + dy, tz + dz - oz);
+                flora::grow(t, k, b.snowy(), &mut |dx, dy, dz, v| {
+                    let (x, y, z) = (at[0] + dx - ox, at[1] + dy, at[2] + dz - oz);
                     if !(0..32).contains(&x) || !(0..32).contains(&z) || !(0..HEIGHT).contains(&y) {
                         return;
                     }

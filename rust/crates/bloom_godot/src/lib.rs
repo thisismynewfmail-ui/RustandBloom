@@ -16,6 +16,7 @@ mod flock;
 mod herd;
 mod iron;
 mod kept;
+mod laps;
 mod lid;
 mod marks;
 mod mind;
@@ -39,7 +40,7 @@ use godot::prelude::*;
 
 /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
 /// same, and the start scripts look for it in the compiled file before they start anything.
-pub const EDITION: &str = "bloom-bridge-15958acb";
+pub const EDITION: &str = "bloom-bridge-440eb80f";
 
 struct Bloom;
 

@@ -20,6 +20,7 @@ var _wild_t := 6.0
 var _choir := {}
 var _far := {}  # how far off a sound can be heard
 var _later := []  # voices that were not ready when they were wanted
+var _later_flat := []  # and whatever is not anywhere
 var _song_due := false
 var _wheels := {}  # which cart, which sound: its player, and how loud it means to be
 var _wheel_t := 0.0
@@ -59,7 +60,7 @@ func _ready() -> void:
 	add_child(arms)
 
 
-## Nothing, if it is a voice that is still being made: ask again in a moment.
+## Nothing, if it is still being made: ask again in a moment. (None is made here. A gust of wind takes as long as three pictures.)
 func _get_sound(n: String) -> AudioStream:
 	var made: AudioStream = arms.ready_made(n)
 	if made:
@@ -102,11 +103,13 @@ func at(n: String, p: Vector3, loud := 1.0, pitch := 1.0, wait := 1.0) -> void:
 	a.play()
 
 
-func flat(n: String, v := 1.0) -> void:
+func flat(n: String, v := 1.0, wait := 0.5) -> void:
 	if arms.takes(n, arms.ear(), v, 1.0, true):
 		return
 	var s := _get_sound(n)
 	if s == null:
+		if wait > 0.0:
+			_later_flat.append([n, v, wait])
 		return
 	var a := _flat[_j]
 	_j = (_j + 1) % _flat.size()
@@ -212,6 +215,11 @@ func _process(dt: float) -> void:
 		_later = []
 		for q: Array in v:
 			at(q[0], q[1], q[2], q[3], q[4] - dt)
+	if _later_flat.size() > 0:
+		var v := _later_flat
+		_later_flat = []
+		for q: Array in v:
+			flat(q[0], q[1], q[2] - dt)
 	_air(dt)
 	_rolling(dt)
 	_score(dt)
@@ -293,6 +301,11 @@ func _rolling(dt: float) -> void:
 					if not _wheels.has(k):
 						if _wheels.size() >= 20 or s[2] < 0.02:
 							continue
+						if not _cache.has(s[0]):
+							var made: Variant = BloomArt.noise(s[0], 1)
+							if made == null:
+								continue
+							_cache[s[0]] = made
 						var p := AudioStreamPlayer3D.new()
 						p.bus = "World"
 						p.unit_size = 5.0
@@ -300,8 +313,6 @@ func _rolling(dt: float) -> void:
 						p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
 						p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 						p.volume_db = -60.0
-						if not _cache.has(s[0]):
-							_cache[s[0]] = BloomArt.sound(s[0], 1)
 						p.stream = _cache[s[0]]
 						add_child(p)
 						p.global_position = m["at"]

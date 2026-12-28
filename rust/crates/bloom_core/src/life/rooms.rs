@@ -69,39 +69,7 @@ impl Flaw {
     }
 }
 
-/// The trade a set of benches adds up to.
-pub fn trade_of(benches: &[u16], seats: usize, beds: usize) -> Option<u16> {
-    let has = |b: u16| benches.contains(&b);
-    Some(match () {
-        _ if has(ST_SURGERY) => if beds > 2 { HOSPITAL } else { CLINIC },
-        _ if has(ST_TAP) => if beds > 1 { INN } else { TAVERN },
-        _ if has(ST_ESPRESSO) => CAFE,
-        _ if has(ST_OVEN) => BAKERY,
-        _ if has(ST_FORGE) || has(ST_ANVIL) => SMITHY,
-        _ if has(ST_BUTCHER) => BUTCHER,
-        _ if has(ST_CHEESE) => DAIRY,
-        _ if has(ST_BREWER) => BREWERY,
-        _ if has(ST_SEWING) => TAILOR,
-        _ if has(ST_LOOM) => WEAVER,
-        _ if has(ST_WHEEL) => POTTERY,
-        _ if has(ST_KILN) => GLASSWORKS,
-        _ if has(ST_TANNER) => TANNERY,
-        _ if has(ST_APOTHECARY) => PHARMACY,
-        _ if has(ST_JEWELER) => JEWELLER,
-        _ if has(ST_BARBER) => BARBER,
-        _ if has(ST_PRESS) => PRESS_HOUSE,
-        _ if has(ST_LAB) => LABORATORY,
-        _ if has(ST_TERMINAL) || has(ST_GENERATOR) => ELECTRONICS,
-        _ if has(ST_SAW) || has(ST_WORKBENCH) => JOINERY,
-        _ if has(ST_ALTAR) => CHAPEL,
-        _ if has(ST_LECTERN) => SCHOOL,
-        _ if has(ST_STOVE) && seats >= 4 => RESTAURANT,
-        _ if has(ST_COUNTER) || has(ST_REGISTER) || has(ST_STALL) => GENERAL,
-        _ if has(ST_COOP) || has(ST_TROUGH) => COOP,
-        _ if has(ST_DESK) => GUILDHALL,
-        _ => return None,
-    })
-}
+pub use crate::civ::plan::trade_of;
 
 /// What the next grade of a bench asks for.
 pub fn upgrade(grade: u8) -> Option<&'static [(u16, u16)]> {
@@ -199,9 +167,9 @@ impl Stage {
     /// A bench has been put to use. If the room round it is somebody's own, know it for
     /// what it is. Says something the first time, or when it changes.
     pub fn reckon(&mut self, bench: Cell) -> Option<String> {
-        // a town's own buildings already know what they are
-        if self.soc.land.lot_at(bench.0, bench.2).is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.owner != PLAYER && f.owner != 0)) {
-            return None;
+        // somebody else's house: the shop it makes is theirs
+        if let Some(l) = self.soc.land.lot_at(bench.0, bench.2).filter(|l| self.soc.lots.get(l).is_some_and(|f| f.owner != PLAYER && f.owner != 0)) {
+            return self.somebodys(l, bench);
         }
         let was = self.soc.premises.iter().position(|q| q.holds(bench));
         let v = match self.survey(bench) {
@@ -243,6 +211,28 @@ impl Stage {
                 Some(format!("Four walls, a roof, a door. This is {name}."))
             }
         }
+    }
+
+    /// The same rule under another man's roof. What was drawn there is what it always was, a stove in a kitchen or a workbench in a
+    /// shed; but a bench that somebody has carried in since makes a shop of the place, and whoever lives there has a trade.
+    fn somebodys(&mut self, l: (u16, u16), bench: Cell) -> Option<String> {
+        if ARCHES[self.soc.drawn(l) as usize].cat != Cat::Home || super::takeover::too_large(&self.soc.land.towns[l.0 as usize].lots[l.1 as usize]) {
+            return None;
+        }
+        let v = self.survey(bench).ok()?;
+        let s = self.soc.land.raise(l.0, l.1);
+        let at = |c: Cell| { let (x, z) = s.stand.uncell(c.0, c.2); (x, c.1 - s.stand.y, z) };
+        let new = |b: &(Cell, u16)| { let (x, y, z) = at(b.0); s.plan.c.inside(x, y, z) && id(s.plan.c.get(x, y, z)) != b.1 };
+        let list: Vec<(Cell, u16)> = v.benches.into_iter().filter(|b| b.1 != ST_CHEST && b.1 != ST_BED && new(b)).collect();
+        let trade = trade_of(&list.iter().map(|b| b.1).collect::<Vec<_>>(), 0, 0)?;
+        // (of several, the one that makes it what it is)
+        let (c, b) = *list.iter().find(|b| trade_of(&[b.1], 0, 0) == Some(trade))?;
+        let (x, y, z) = at(c);
+        let way = meta(self.store.get(c.0, c.1, c.2)?) & 3;
+        let fit = crate::civ::plan::Fit { bench: b, at: [x as i16, y as i16, z as i16], dir: ((way as u8) + 4 - s.stand.rot) % 4 };
+        let name = self.soc.turn_over(l, fit)?;
+        self.sort_lamps(l);
+        Some(format!("Somebody can make a living at that. This is {name} now."))
     }
 
     fn disband(&mut self, q: Premises) {
@@ -471,9 +461,6 @@ mod tests {
                     set(&s, (x, y, z), if wall { OAK } else { AIR });
                 }
             }
-        }
-        for (x, z) in [(3, 3), (4, 3)] {
-            if let Some(c) = s.store.col(x >> 5, z >> 5) { c.write().rebuild_top(); }
         }
         let oven = (5, 64, 4);
         set(&s, oven, st(ST_OVEN, 0));

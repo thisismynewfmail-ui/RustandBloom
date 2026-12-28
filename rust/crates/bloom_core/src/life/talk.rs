@@ -27,7 +27,10 @@ pub enum Topic {
     // ---- alone, or not alone enough
     Lonely, Mutter, Answer, Hush, Space, Stare, Tail, Leave,
     // ---- held somewhere: how sure they are of it, 1 to 3
-    Held(u8), Shut, Plea, Confer, Beseech, Freed, Whoses, Safe, Hold, Fetching, Collared(Bearing), Loosed(u8), Adrift,
+    Held(u8),
+    /// the same with nothing shut about it, only a rope or a chain; 4 is a call for help
+    Tethered(u8),
+    Shut, Plea, Confer, Beseech, Freed, Whoses, Safe, Hold, Fetching, Collared(Bearing), Loosed(u8), Adrift,
     // ---- fetching help
     Report(String), Coming, NoAnswer, WhereWatch, Bell,
     /// somewhere worth knowing: its name, what for, and which way
@@ -293,6 +296,19 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
             add(&["Let me out! LET ME OUT!", "No, no, no, no, no.", "I can't breathe in here. I can't breathe!", "I have to get out. I have to get out right now."]);
             if has("steady") || has("disciplined") { v = vec!["All right. All right. Think. There's always a way out.", "Don't panic. Count the walls. Think."] }
         }
+        Topic::Tethered(1) => add(&["Hang on. What is this?", "This is a joke. Isn't it?", "Something's not right here.", "I can't... it won't come off.", "I don't like this."]),
+        Topic::Tethered(2) => {
+            add(&["It's not a joke. Somebody means this.", "They're not going to let me go.", "I can see the way home from here, and I can't get to it.", "It's all right there, and I only get as far as this thing lets me."]);
+            if has("clever") || has("sceptical") { add(&["That is not a knot that somebody tied by accident."]) }
+        }
+        Topic::Tethered(3) => {
+            add(&["Get it off me! GET IT OFF!", "No, no, no, no, no.", "Let me go! LET ME GO!", "I have to get loose. I have to get loose right now."]);
+            if has("steady") || has("disciplined") { v = vec!["All right. All right. Think. Everything comes undone somewhere.", "Don't pull. Pulling makes it tighter. Think."] }
+        }
+        Topic::Tethered(_) => {
+            add(&["Help! Is anybody there?", "Somebody! Over here!", "Can anybody hear me? HELP!", "Please! Get this off me!"]);
+            if a.has_tag("hot-tempered") { add(&["Take this off me or I'll take your arm off!", "I know you can see me! DO SOMETHING!"]) }
+        }
         Topic::Shut => add(&["Locked.", "It won't budge.", "Come on. Open!", "No good. It's bolted."]),
         Topic::Plea => {
             add(&["Help! Is anybody there?", "Somebody! I'm shut in here!", "Can anybody hear me? HELP!", "Please! In here!"]);
@@ -351,6 +367,14 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Dress(0) => {
             add(&["Forget something?", "Lost a bet, did you?", "Mind the draught!", "That's a brave choice of hat.", "Is it washing day already?", "The bed's the other way!"]);
             if warm > 0.3 { add(&["{you}! What on earth?", "Oh, {you}. Not again."]) }
+        }
+        Topic::Dress(2) => {
+            add(&["Is that what you came in?", "You might have changed for it.", "There's a time and a place for that apron.", "Nobody told you what day it is?"]);
+            if warm > 0.3 { add(&["Oh, {you}. You came straight from work, didn't you?"]) }
+        }
+        Topic::Dress(3) => {
+            add(&["Where's the wedding?", "Mind you don't get any of us on that.", "Somebody's done well.", "Dressed for the theatre, and here we are.", "What does a coat like that cost, I wonder?"]);
+            if warm > 0.3 { add(&["Look at you, {you}! What's the occasion?"]) }
         }
         Topic::Dress(_) => add(&["Did you sleep in a ditch?", "Good grief. The baths are that way.", "You might have been rained on and rolled in it.", "Somebody's had a day.", "Stand downwind, would you?"]),
         Topic::Decent => {
@@ -465,8 +489,8 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
         let stranger = s.p(a).tie(b).is_none_or(|t| t.known < 0.15);
         match t {
             Topic::Greet if stranger && s.p(b).adult(&s.clock) => return r.pick(patter::small_hello()).to_string(),
-            Topic::Small | Topic::Work | Topic::Town if r.chance(0.8) => return r.pick(patter::young()).to_string(),
-            Topic::Held(_) | Topic::Plea | Topic::Beseech | Topic::Lonely | Topic::Adrift => return r.pick(&["Mum? Dad? Where are you?", "I want to go home!", "Hello? Please, I'm in here!", "I'm not crying. I'm not."]).to_string(),
+            Topic::Small | Topic::Work | Topic::Town if r.chance(0.8) => return patter::come_out_with(s.p(a).elder, r).to_string(),
+            Topic::Held(_) | Topic::Tethered(_) | Topic::Plea | Topic::Beseech | Topic::Lonely | Topic::Adrift => return r.pick(&["Mum? Dad? Where are you?", "I want to go home!", "Hello? Please, I'm in here!", "I'm not crying. I'm not."]).to_string(),
             _ => {}
         }
     }
@@ -995,7 +1019,10 @@ impl Parley {
         add(Ask::Town, "Tell me about this place.".into(), None);
         if s.land.towns[q.town as usize].culture < 9 {
             add(Ask::Past, if self.used.contains(&Ask::Past) { "And what else is told of it?" } else { "Is there a story to it?" }.into(), None);
-            add(Ask::Neighbours, if self.used.contains(&Ask::Neighbours) { "And the others?" } else { "How do you get on with the places round about?" }.into(), None);
+            // (one does not ask after the others where there are none)
+            if !(self.used.contains(&Ask::Neighbours) && s.land.history.places[q.town as usize].kept()) {
+                add(Ask::Neighbours, if self.used.contains(&Ask::Neighbours) { "And the others?" } else { "How do you get on with the places round about?" }.into(), None);
+            }
         }
         add(Ask::News, "Any news?".into(), None);
         add(Ask::Rumour, "And the things people don't say out loud?".into(), Some((Skill::Talk, odds(s, self.with, 0.30, Skill::Talk, t.trust * 0.3))));
@@ -1230,6 +1257,9 @@ impl Parley {
                     None => "That's all I know. The rest of it's only true.".into(),
                 }
             }
+            // (nobody has ever gone out by their gate, and nothing has ever come to it)
+            Ask::Neighbours if s.land.history.places[town as usize].kept() => r.pick(patter::no_way_on()).to_string(),
+            Ask::Machines if s.land.history.places[town as usize].kept() => r.pick(patter::no_such_word()).to_string(),
             Ask::Neighbours => {
                 let v: Vec<(u16, String)> = s.land.history.lore.bonds_of(town).map(|b| (b.other(town), b.text.clone())).collect();
                 match v.into_iter().find(|x| !self.said.iter().any(|(_, t)| t.contains(x.1.as_str()))) {
@@ -1679,6 +1709,37 @@ mod tests {
             p.say(&mut s, &Choice { ask: Ask::Threaten, text: "Or else.".into(), check: None }, &mut r);
             assert!(p.over && s.p(PLAYER).coins == had);
         }
+        // ---- in a city that nobody has found nobody has been counted, little or grown, and there is nobody next door
+        let c = s.clock;
+        let city = (0..s.towns.len()).find(|t| s.land.history.places[*t].kept()).expect("a city that was never empty");
+        let one = |s: &Society, lo: f32, hi: f32| s.towns[city].folk.iter().copied().find(|i| (lo..hi).contains(&s.p(*i).age(&c)));
+        let grown = one(&s, 18.0, 90.0).expect("somebody grown");
+        // (in a small one there may be nobody of that age just now)
+        let little = one(&s, 4.0, 13.0).unwrap_or_else(|| {
+            let i = *s.towns[city].folk.iter().rev().find(|i| **i != grown).expect("somebody else");
+            s.p_mut(i).born = c.t - 9.0 * 48.0 * crate::time::DAY;
+            i
+        });
+        let mut heard = std::collections::BTreeSet::new();
+        for who in [grown, little] {
+            for ask in [Ask::Machines, Ask::Neighbours] {
+                for _ in 0..12 {
+                    let mut p = Parley::open(&s, who, false, &mut r);
+                    p.say(&mut s, &Choice { ask, text: "?".into(), check: None }, &mut r);
+                    heard.insert((who, format!("{ask:?}"), p.said.last().expect("an answer").1.clone()));
+                }
+            }
+        }
+        eprintln!("{heard:?}");
+        assert!(!heard.iter().any(|x| ["count", "They come", "that word", "worth talking about"].iter().any(|w| x.2.contains(w))), "{heard:?}");
+        assert!(heard.iter().filter(|x| x.0 == grown).all(|x| patter::no_such_word().contains(&x.2.as_str()) || patter::no_way_on().contains(&x.2.as_str())), "{heard:?}");
+        // (nor is it anything that a child there would tell one as a secret, or come out with for no reason)
+        let v: Vec<String> = (0..60).flat_map(|_| [patter::small_answer(&s, little, Ask::Rumour, &mut r).expect("a secret"), line(&s, little, 0, &Topic::Small, &mut r)]).collect();
+        assert!(!v.iter().any(|l| l.contains("they can count")), "{v:?}");
+        let mut p = Parley::open(&s, grown, false, &mut r);
+        assert!(p.choices(&s).iter().any(|c| c.ask == Ask::Neighbours));
+        p.used.push(Ask::Neighbours);
+        assert!(!p.choices(&s).iter().any(|c| c.ask == Ask::Neighbours), "there are no others to ask after");
     }
 
     #[test]

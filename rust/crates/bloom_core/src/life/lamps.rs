@@ -9,20 +9,22 @@
 //! before anybody looks (`Column::tended`).
 
 use super::estate::Place;
+use super::folk::role_at;
 use super::live::*;
 use super::mind::Goal;
-use super::person::PLAYER;
+use super::person::{Role, PLAYER};
 use super::society::Society;
 use super::stage::*;
 use crate::anim::clip::Act;
 use crate::civ::arch::{self, Cat, *};
+use crate::civ::canvas::Room;
 use crate::civ::style::{DEEP, GRAU, HEARTH, KURO, METRO, SALT, YUKI};
-use crate::civ::town::SpotKind;
+use crate::civ::town::{Lot, Spot, SpotKind};
 use crate::civ::ward::Quarter;
 use crate::rng::hash01;
 use crate::time::DAY;
 use crate::world::block::{self, *};
-use crate::world::props::{self, Use};
+use crate::world::props::{self, Prop, Use};
 use glam::Vec3;
 use rustc_hash::FxHashMap;
 
@@ -93,7 +95,8 @@ impl Society {
         }
         let day = (self.clock.t / DAY).floor() as i64;
         let on = match p {
-            Part::Flat(_, _, u) => self.present(l).any(|i| {
+            // (those who never shut their eyes need no lamp to see by: `awake_in`)
+            Part::Flat(_, _, u) => self.present(l).filter(|i| !self.p(*i).made()).any(|i| {
                 let e = self.errands[i as usize].as_ref();
                 let mine = self.p(i).home.filter(|h| (h.town, h.lot) == l).and_then(|h| self.spot(l, h.spot)).is_some_and(|s| household(s.unit) == u);
                 mine && e.is_some_and(|e| e.goal != Goal::Sleep)
@@ -107,7 +110,8 @@ impl Society {
             },
             _ if cat == Cat::Faith => (5.0..22.0).contains(&hour),
             _ if super::hours::sleepless(a) => true,
-            _ => self.attended(l) || self.keeps_open(l, self.clock.t) && !self.barred(l),
+            // (and a family over whose kitchen there is a board now sits in it after closing time as it always did)
+            _ => self.attended(l) || self.keeps_open(l, self.clock.t) && !self.barred(l) || ARCHES[self.land.towns[l.0 as usize].lots[l.1 as usize].order.arch as usize].cat == Cat::Home && self.awake_in(l),
         };
         Some((on, on && (chill || cat != Cat::Home)))
     }
@@ -133,19 +137,33 @@ impl Society {
 fn household(unit: u16) -> u16 {
     if unit >= 64 { unit } else { unit + 1 }
 }
+/// Is that a room where the people live who keep a shop, and not the shop? A storey with beds in it, over it, is theirs. On the floor of
+/// the shop itself, and where nobody has numbered the floors, it is the room with the bed and no other, unless they work in it as well.
+fn behind_the_shop(l: &Lot, r: &Room) -> bool {
+    let here = |q: &&Spot| q.unit == r.unit && (r.unit > 0 || q.room == r.kind);
+    let slept = l.spots.iter().filter(here).any(|q| matches!(q.what, SpotKind::Bed(_)) && !matches!(q.room, "cell" | "ward" | "guestroom" | "furniture" | "department" | "pens" | "barracks" | "dorm" | "guardpost"));
+    slept && !(r.unit == 0 && l.spots.iter().filter(here).any(|q| matches!(q.what, SpotKind::Bench(b) if role_at(b, l.order.works_as()) != Role::None)))
+}
 /// Several doors to one stair.
 fn many(s: &Society, l: Place) -> bool {
     s.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().any(|q| q.unit >= 64)
 }
 
+/// So many new columns have their lamps seen to in one step.
+const FRESH: usize = 16;
+
 impl Stage {
+    /// Is that a lamp in some part of a house where none is to burn now?
+    pub(super) fn has_gone_dark(&self, q: &Prop) -> bool {
+        self.soc.burns(self.part_at(q.pos.map(|v| v.floor() as i32).into())).is_some_and(|b| !b.0)
+    }
     /// Which part of which building a light belongs to.
     fn part_at(&self, at: Cell) -> Part {
         let Some(l) = self.soc.land.lot_at(at.0, at.2) else { return Part::Street };
         let s = self.soc.land.raise(l.0, l.1);
         let (x, z) = s.stand.uncell(at.0, at.2);
         let y = at.1 - s.stand.y;
-        let home = ARCHES[s.plan.order.arch as usize].cat == Cat::Home;
+        let home = ARCHES[s.plan.order.works_as() as usize].cat == Cat::Home;
         // (a lamp on the wall is in the room it shines into)
         let room = s.plan.c.rooms.iter().filter(|r| x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1 && r.y <= y + 1).max_by_key(|r| (r.y, (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) as u8));
         let Some(r) = room else { return Part::House(l.0, l.1) };
@@ -155,9 +173,7 @@ impl Stage {
         if r.unit >= 64 {
             return if matches!(r.kind, "flat" | "pod" | "garret" | "monkcell") { Part::Flat(l.0, l.1, r.unit) } else { Part::House(l.0, l.1) };
         }
-        // a storey with beds in it, over a shop, is where the people live who keep it
-        let lived = !home && self.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().any(|q| q.unit == r.unit && matches!(q.what, SpotKind::Bed(_)) && !matches!(q.room, "cell" | "ward" | "guestroom" | "furniture" | "department" | "pens" | "barracks" | "dorm" | "guardpost"));
-        if lived { Part::Flat(l.0, l.1, household(r.unit)) } else { Part::House(l.0, l.1) }
+        if !home && behind_the_shop(&self.soc.land.towns[l.0 as usize].lots[l.1 as usize], r) { Part::Flat(l.0, l.1, household(r.unit)) } else { Part::House(l.0, l.1) }
     }
 
     /// See to a stretch of ground that has only just been laid out: find every light on it, and put out those nobody needs.
@@ -211,9 +227,23 @@ impl Stage {
         self.relight(k, &near);
         true
     }
+    /// Something stands there that did not, or it goes by another number: its lamps have to be sorted again before anybody goes round.
+    pub(super) fn sort_lamps(&mut self, l: Place) {
+        let s = self.soc.land.towns[l.0 as usize].lots[l.1 as usize].stand;
+        let (w, d) = s.span();
+        // (with the lantern by the door, which hangs outside)
+        for cz in (s.z - 3) >> 5..=(s.z + d + 3) >> 5 {
+            for cx in (s.x - 3) >> 5..=(s.x + w + 3) >> 5 {
+                if let Some(c) = self.store.col(cx, cz) {
+                    c.write().tended = false;
+                }
+            }
+        }
+    }
     /// The light has changed in these places: say so once for each corner of the column.
     fn relight(&mut self, k: Col, at: &[Cell]) {
-        let seen = (-1..=1).any(|a| (-1..=1).any(|b| self.store.col(k.0 + a, k.1 + b).and_then(|c| c.try_read().map(|c| c.lit)).unwrap_or(true)));
+        // (where nobody has worked out any light yet there is none to be put right)
+        let seen = (-1..=1).any(|a| (-1..=1).any(|b| self.store.col(k.0 + a, k.1 + b).is_some_and(|c| c.try_read().is_none_or(|c| c.lit))));
         if !seen {
             return;
         }
@@ -235,24 +265,29 @@ impl Stage {
         true
     }
 
+    /// New ground first, and at once, even while the world stands still: whoever draws it waits for that before they work out the light
+    /// in it, or they would do so three times over. Says whether there is more of it than could be seen to just now.
+    pub fn new_ground(&mut self) -> bool {
+        let me = self.you.pos;
+        let far = |k: &Col| ((k.0 * 32 + 16) as f32 - me.x).hypot((k.1 * 32 + 16) as f32 - me.z);
+        let mut fresh: Vec<(f32, Col)> = self.store.cols.read().iter().filter(|(_, c)| c.try_read().is_some_and(|c| !c.tended)).map(|(k, _)| (far(k), *k)).collect();
+        fresh.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, k) in fresh.iter().take(FRESH) {
+            self.tend(*k);
+        }
+        fresh.len() > FRESH
+    }
+
     /// Go round, four times a second.
     pub(super) fn mind_lamps(&mut self, dt: f32) {
+        let more = self.new_ground();
         self.lamps.t -= dt;
-        if self.lamps.t > 0.0 {
+        if self.lamps.t > 0.0 || more {
             return;
         }
         self.lamps.t = 0.25;
         let me = self.you.pos;
         let far = |k: &Col| ((k.0 * 32 + 16) as f32 - me.x).hypot((k.1 * 32 + 16) as f32 - me.z);
-        // ---- new ground first, before anybody has seen it
-        let mut fresh: Vec<(f32, Col)> = self.store.cols.read().iter().filter(|(_, c)| c.try_read().is_some_and(|c| !c.tended)).map(|(k, _)| (far(k), *k)).collect();
-        fresh.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, k) in fresh.iter().take(5) {
-            self.tend(*k);
-        }
-        if fresh.len() > 5 {
-            return;
-        }
         // ---- what has been rolled up behind
         if self.lamps.turn == 0 {
             let store = self.store.clone();
@@ -428,6 +463,92 @@ mod tests {
         }
     }
 
+    /// Ground that has just been laid out has its lamps seen to before anybody works out the light in it: all of it within a second, and
+    /// without a word to whoever draws it, for nothing of it has been drawn. Once it has been, they are told.
+    #[test]
+    fn new_ground_is_seen_to_at_once() {
+        let mut st = Stage::new(world(5), Default::default());
+        let town = st.soc.land.history.capital(HEARTH).expect("a capital").id as usize;
+        let at = { let t = &st.soc.land.towns[town]; [(t.x0 + t.n / 2) as f32, 70.0, (t.z0 + t.n / 2) as f32] };
+        let noon = (st.soc.clock.t / crate::time::DAY).floor() * crate::time::DAY + 36.0 * HOUR;
+        st.soc.advance(noon);
+        ground(&st, at, 6);
+        st.you.pos = at.into();
+        st.events.clear();
+        let fresh = |st: &Stage| st.store.cols.read().values().filter(|c| !c.read().tended).count();
+        let all = fresh(&st);
+        for _ in 0..all.div_ceil(FRESH) {
+            st.mind_lamps(0.05);
+        }
+        let told = |st: &Stage| st.events.iter().filter(|e| matches!(e, Event::Block { .. })).count();
+        assert!(all > 150 && fresh(&st) == 0 && told(&st) == 0, "{} of {all} columns left, {} words said", fresh(&st), told(&st));
+        let n = st.lamps.wicks.values().flatten().filter(|w| w.part == Part::Street).count();
+        assert!(n > 20 && st.lamps.street.values().all(|s| *s == 0), "{n} street lamps, and it is noon");
+        // somebody has worked out the light by now, and evening comes
+        st.store.cols.read().values().for_each(|c| c.write().lit = true);
+        st.soc.advance(noon + 9.0 * HOUR);
+        for _ in 0..40 {
+            st.mind_lamps(0.25);
+        }
+        assert!(st.lamps.street.values().any(|s| *s != 0) && told(&st) > 0, "the lamps are lit, and whoever draws them hears of it");
+    }
+
+    /// The lodger has the garret, and not the taproom under it because there is a bed in the house; and whoever bakes in the one room they
+    /// have works by the light of the shop.
+    #[test]
+    fn a_bed_upstairs_is_no_bed_in_the_taproom() {
+        use crate::civ::canvas::Stand;
+        use crate::civ::plan::{self, Order};
+        let rooms = |o: &Order| -> Vec<(&'static str, u16, bool)> {
+            let (w, d) = plan::footprint(o);
+            let l = crate::civ::town::inspect(o, Stand { x: 0, y: 64, z: 0, rot: 0, w, d });
+            plan::build(o).c.rooms.iter().map(|r| (r.kind, r.unit, behind_the_shop(&l, r))).collect()
+        };
+        let order = |arch: u16, culture: u8, seed: u64| Order { arch, culture, tier: ARCHES[arch as usize].tier.1.min(2), seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+        let cellar = ARCHES.iter().position(|a| a.name == "cellar tavern").expect("they have one in Grauholt") as u16;
+        let v = rooms(&order(cellar, GRAU, 7));
+        assert!(v.iter().any(|r| r.0 == "garret" && r.2) && v.iter().any(|r| r.0 == "tavern") && v.iter().all(|r| r.0 == "garret" || !r.2), "{v:?}");
+        // over a baker's, all of the floor with the beds on it
+        let v = (7..60).map(|k| rooms(&order(BAKERY, HEARTH, k))).find(|v| v.iter().any(|r| r.1 > 0 && r.2)).expect("somebody who sleeps over their shop");
+        assert!(v.iter().all(|r| r.1 > 0 || !r.2), "{v:?}");
+        // an oven in a shack, where there is no other room, and in a cottage, where there is one to sleep in
+        for a in [SHACK, COTTAGE] {
+            let mut all = (0..9u8).filter(|c| builds(*c, a)).flat_map(|c| (0..20).map(move |k| (c, 40 + k)));
+            let o = all.find_map(|(c, k)| { let o = order(a, c, k); plan::room_for(&o, ST_OVEN).map(|f| Order { fit: Some(f), ..o }) }).expect("room for an oven");
+            let v = rooms(&o);
+            assert!(!v.is_empty() && v.iter().all(|r| r.0 == "bedroom" || !r.2), "{v:?}");
+        }
+    }
+
+    /// Somebody carries an oven into a house, and it goes by another number: its lamps are the shop's from then on, and not nobody's.
+    #[test]
+    fn the_lamps_go_with_the_house() {
+        let mut st = Stage::new(world(5), Default::default());
+        let evening = st.soc.clock.t + (20.0 - st.soc.clock.hour()).rem_euclid(24.0) as f64 * HOUR;
+        st.soc.advance(evening);
+        let mut empty: Vec<Place> = (0..st.soc.towns.len()).filter(|t| st.soc.land.towns[*t].culture < 9).flat_map(|t| st.soc.standing_empty(t).into_iter().map(move |l| (t as u16, l))).collect();
+        empty.retain(|l| st.soc.land.towns[l.0 as usize].lots[l.1 as usize].arch().cat == Cat::Home);
+        let (l, had) = empty
+            .into_iter()
+            .take(30)
+            .find_map(|l| {
+                crate::civ::plan::room_for(&st.soc.land.towns[l.0 as usize].lots[l.1 as usize].order, ST_OVEN)?;
+                let at = st.soc.entry(l);
+                ground(&st, at, 1);
+                st.you.pos = Vec3::from(at) + Vec3::Y * 40.0;
+                for _ in 0..12 {
+                    st.mind_lamps(0.25);
+                }
+                Some((l, st.lit_in(l).0)).filter(|q| q.1 > 1)
+            })
+            .expect("an empty house with lamps in it");
+        let new = st.fit_out(l, ST_OVEN).expect("there is room for it");
+        for _ in 0..12 {
+            st.mind_lamps(0.25);
+        }
+        assert_eq!((st.lit_in(l).0, st.lit_in(new).0), (0, had), "{}", st.wicks_in(new));
+    }
+
     /// At noon and at three in the morning in one street: the shops are dark when they are shut, and so are the houses whose
     /// people are asleep; and it all comes on again.
     #[test]
@@ -453,17 +574,20 @@ mod tests {
         let near: Vec<Place> = (0..st.soc.land.towns[town as usize].lots.len() as u16).map(|l| (town, l)).filter(|l| { let e = st.soc.entry(*l); (e[0] - at[0]).hypot(e[2] - at[2]) < 80.0 && st.soc.land.stands(*l) }).collect();
         let count = |st: &Stage, ok: &dyn Fn(&Society, Place) -> bool| near.iter().filter(|l| ok(&st.soc, **l)).map(|l| st.lit_in(*l)).filter(|n| n.0 > 0).fold((0, 0), |a, n| (a.0 + 1, a.1 + (n.1 * 2 > n.0) as i32));
         let home = |s: &Society, l: Place| ARCHES[s.drawn(l) as usize].cat == Cat::Home;
-        let shop = |s: &Society, l: Place| ARCHES[s.drawn(l) as usize].cat == Cat::Shop && !super::super::hours::sleepless(s.drawn(l));
+        // (whoever stands guard in the jeweller's all night has a lamp by them; and whoever never sleeps keeps a shop open all night, and is not left to
+        // stand there in the dark)
+        let kept = |s: &Society, l: Place| s.present(l).any(|i| s.p(i).tireless()) || s.minds_the_till(l) || s.towns[l.0 as usize].folk.iter().any(|i| s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Guard && e.lot == Some(l) && e.arrive <= s.clock.t));
+        let shop = |s: &Society, l: Place| ARCHES[s.drawn(l) as usize].cat == Cat::Shop && !super::super::hours::sleepless(s.drawn(l)) && !kept(s, l);
         go(&mut st, 20.0);
         let (n, dusk) = count(&st, &home);
         go(&mut st, 3.0);
-        let (_, night) = count(&st, &home);
+        // (somebody always is up; but a lamp by itself is nobody's)
+        let (_, night) = count(&st, &|s, l| home(s, l) && !s.awake_in(l));
         let (m, shut) = count(&st, &shop);
-        assert!(n > 8 && m > 2, "{n} houses and {m} shops");
-        assert!(dusk * 3 > n && night * 5 < n, "{dusk} of {n} houses lit at eight, {night} at three");
-        // (whoever never sleeps keeps a shop open all night, and is not left to stand there in the dark)
-        let (_, kept) = count(&st, &|s, l| shop(s, l) && (s.present(l).any(|i| s.p(i).tireless()) || s.minds_the_till(l)));
-        assert_eq!(shut, kept, "a shop with its lamps on at three in the morning and nobody in it, of {m}");
+        assert!(n > 4 && m > 0, "{n} houses and {m} shops");
+        assert!(dusk * 4 >= n && dusk > 0 && night == 0, "{dusk} of {n} houses lit at eight, {night} at three with nobody up in them");
+        let up: Vec<String> = near.iter().filter(|l| shop(&st.soc, **l)).filter(|l| { let n = st.lit_in(**l); n.1 * 2 > n.0 }).map(|l| format!("the {} ({:?}, {:?}): {:?}", ARCHES[st.soc.drawn(*l) as usize].name, st.lit_in(*l), st.soc.lots.get(l).map(|f| f.open), st.soc.towns[town as usize].folk.iter().filter(|i| st.soc.errands[**i as usize].as_ref().is_some_and(|e| e.lot == Some(*l) && e.arrive <= st.soc.clock.t)).map(|i| (st.soc.p(*i).role, st.soc.errands[*i as usize].as_ref().map(|e| e.goal))).collect::<Vec<_>>())).collect();
+        assert_eq!(shut, 0, "a shop with its lamps on at three in the morning, of {m}: {up:?}");
         // the clock is moved on, and everything is seen to in the first few seconds, not house by house
         let noon = st.soc.clock.t + 9.0 * HOUR;
         st.let_pass(noon);

@@ -923,6 +923,8 @@ mod tests {
         // an arm, for somebody who has none
         st.soc.p_mut(two).droid.as_deref_mut().expect("made").take(Seat::ArmR);
         st.refit(two);
+        // (there may be another of that name in the town: it means whoever stands there)
+        st.glance_for_test();
         let name = st.soc.p(two).given.clone();
         let l = call(&mut st, id, "give_part", json!({ "part": "right arm", "person": name }), None);
         eprintln!("{l}");

@@ -60,7 +60,8 @@ impl Stage {
         }
         // ---- a day's work
         if role == Role::Hunter && grown && owner == 0 && n.mass > 3.0 && n.way != Way::Fin && a.react.is_none() && !a.anchored && a.rng.chance(0.5) {
-            if crate::life::fight::best_arm(self.soc.p(a.id), false).is_some_and(|b| matches!(b.1.how, How::Gun | How::Bow)) {
+            // (with whatever shoots: a rifle, a load of shot, an arrow)
+            if crate::life::fight::best_arm(self.soc.p(a.id), false).is_some_and(|b| b.1.flies) {
                 a.react = React::Fight { foe: s.id, t: 0.01 };
                 return;
             }

@@ -71,17 +71,26 @@ impl Placed {
 
     /// Only the furniture.
     pub fn furnish(&self, col: &mut Column) {
-        let s = &self.stand;
         for (i, p) in self.plan.c.props.iter().enumerate() {
-            let (x, z) = s.point(p.pos[0], p.pos[2]);
+            let (x, z) = self.stand.point(p.pos[0], p.pos[2]);
             if (x.floor() as i32).div_euclid(CS) == col.cx && (z.floor() as i32).div_euclid(CS) == col.cz {
-                let mut q = p.clone();
-                q.pos = [x, p.pos[1] + s.y as f32, z];
-                q.yaw = s.yaw(p.yaw);
-                q.id = (hash(0x9A0B, &[s.x as i64, s.z as i64, i as i64]) & 0x7FFF_FFFF) as u32 | 1;
-                col.props.push(q);
+                col.props.push(self.prop(i));
             }
         }
+    }
+    /// One piece of it, as it stands in the world.
+    fn prop(&self, i: usize) -> crate::world::props::Prop {
+        let (s, p) = (&self.stand, &self.plan.c.props[i]);
+        let (x, z) = s.point(p.pos[0], p.pos[2]);
+        let mut q = p.clone();
+        q.pos = [x, p.pos[1] + s.y as f32, z];
+        q.yaw = s.yaw(p.yaw);
+        q.id = (hash(0x9A0B, &[s.x as i64, s.z as i64, i as i64]) & 0x7FFF_FFFF) as u32 | 1;
+        q
+    }
+    /// All of it.
+    pub fn props(&self) -> Vec<crate::world::props::Prop> {
+        (0..self.plan.c.props.len()).map(|i| self.prop(i)).collect()
     }
 
     pub fn masses(&self, out: &mut Vec<Mass>) {
@@ -170,7 +179,7 @@ mod tests {
     #[test]
     fn stamping_covers_the_building_once() {
         for rot in 0..4u8 {
-            let p = build(&Order { arch: arch::COTTAGE, culture: 0, tier: 2, seed: 3, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
+            let p = build(&Order { arch: arch::COTTAGE, culture: 0, tier: 2, seed: 3, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
             let want = p.c.b.iter().filter(|s| **s != KEEP && **s != AIR).count();
             let props = p.c.props.len();
             let (w, d) = (p.c.w, p.c.d);

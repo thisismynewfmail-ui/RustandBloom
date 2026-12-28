@@ -946,12 +946,19 @@ pub fn cut(s: State) -> u8 {
 /// The cut of whatever lines a wall.
 pub const SHEET: u8 = 9;
 
+/// Kelp, seagrass, coral: it stands in the water as a flower stands in the air, and water is what it leaves behind.
+pub fn sea_grown(s: State) -> bool {
+    let q = &fast()[id(s) as usize];
+    q.kind == Kind::Liquid && q.flags & f::CUT != 0
+}
+
 /// Is it a thing on a wall, on a floor or by itself, rather than a piece of the building: a lining, a rug, a ladder, a lamp, a
 /// bench? One looks at it as one looks at furniture.
 pub fn apart(s: State) -> bool {
     match fast()[id(s) as usize].kind {
         Kind::Mat | Kind::Glass => matches!(meta(s) & 31, shape::CARPET | shape::CEIL | shape::THIN | 22..=25 | 28..=31),
-        Kind::Air | Kind::Liquid | Kind::Leaves | Kind::Layer => false,
+        Kind::Liquid => sea_grown(s),
+        Kind::Air | Kind::Leaves | Kind::Layer => false,
         _ => true,
     }
 }
@@ -1180,6 +1187,8 @@ mod tests {
         // what lines a wall is a thing on it, and so is a ladder; a wall is a wall
         assert!(apart(st(PANEL_OAK, shape::PLATE + 2)) && apart(st(LADDER, 0)) && apart(st(ST_COUNTER, 0)) && apart(st(DOOR_OAK, 0)));
         assert!(!apart(st(PANEL_OAK, 0)) && !apart(st(OAK, shape::STAIR)) && !apart(GRASS));
+        // a flower is a thing as well, and so is what grows in the sea; the sea is not
+        assert!([POPPY, KELP, SEAGRASS, CORAL_ROSE, CORAL_FLAME, CORAL_VIOLET].iter().all(|b| apart(*b)) && !apart(WATER) && !apart(LAVA));
         assert!(cut(st(PANEL_OAK, shape::PLATE + 3)) == SHEET && cut(st(PANEL_OAK, shape::PLATE_L)) == SHEET && cut(PANEL_OAK) == 0 && cut(st(LADDER, 2)) == 0);
     }
     #[test]

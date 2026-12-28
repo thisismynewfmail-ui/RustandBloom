@@ -14,6 +14,7 @@ use bloom_core::life::person::PLAYER;
 use bloom_core::life::stage::{Event, Stage};
 use bloom_core::life::wield::{Did, Pull, Wield};
 use bloom_core::rng::Rng;
+use bloom_core::world::props::Use;
 use glam::Vec3;
 use godot::prelude::*;
 
@@ -157,8 +158,15 @@ impl Trigger {
         } else {
             // the wall, then; or whatever stands there, as far off as it would come to pieces under a fist
             let there = st.aim(eye, look, HAND);
-            if match &there { Aim::Prop { .. } => true, Aim::Block { dist, .. } | Aim::Wheels { dist, .. } => *dist < reach, _ => false } {
-                self.worked += arm.pace.max(0.3) * (1.0 + charge);
+            // (at an archery target a blow is practice, and only what has been gathered behind it tells on the thing; a cone just flies)
+            let tells = match &there {
+                Aim::Block { dist, .. } | Aim::Wheels { dist, .. } if *dist >= reach => 0.0,
+                a if !st.absorbs(a) => 1.0 + charge,
+                Aim::Prop { prop, .. } if matches!(prop.def().what, Use::Train(_)) => charge * 0.5,
+                _ => 0.0,
+            };
+            if matches!(there, Aim::Prop { .. } | Aim::Block { .. } | Aim::Wheels { .. }) {
+                self.worked += arm.pace.max(0.3) * tells;
             }
             match there {
                 a @ Aim::Prop { .. } => then = st.knock(&a),

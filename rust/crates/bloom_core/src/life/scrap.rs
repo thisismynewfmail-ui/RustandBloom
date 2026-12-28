@@ -595,6 +595,13 @@ fn on_belt(kind: u16, at: Vec3, long: f32) -> bool {
     let (end, low, high) = if kind == p::CLIMBING_BELT { (REACH + 0.1, 0.10 + 0.5 * long, 0.12 + (0.6 * long).min(0.15)) } else { (1.53, 0.10, 0.12) };
     at.x.abs() < end && at.z.abs() < 0.46 && (top - low..top + high).contains(&at.y)
 }
+/// What lies on a belt lies between two of its bars, and those are of rubber. It does not roll about there for long, however round it is, and as soon
+/// as it has come to rest it goes where the belt goes. True, when it has.
+fn settles(vel: &mut Vec3, spin: &mut Vec3, dt: f32) -> bool {
+    let k = (-9.0 * dt).exp();
+    (*vel, *spin) = (*vel * k, *spin * k);
+    vel.length() < 0.6 && spin.length() < 3.0
+}
 /// And has it fallen into the mouth of the press, as far down as the rollers?
 fn in_the_mouth(at: Vec3) -> bool {
     at.x.abs() < 1.05 && (-1.0..1.0).contains(&at.z) && (1.45..2.35).contains(&at.y)
@@ -820,6 +827,8 @@ impl Stage {
                 t.pos += by;
                 if let Some(v) = over {
                     (t.vel, t.rest, t.still) = (v, false, 0.0);
+                } else if !t.rest && part.is_some() && t.turn.is_some() && settles(&mut t.vel, &mut t.spin, dt) {
+                    (t.rest, t.still) = (true, 0.0);
                 }
                 break;
             }
@@ -1179,6 +1188,62 @@ mod tests {
         yaws.dedup();
         eprintln!("{n} belts, lying {} ways", yaws.len());
         assert!(n > 4 && yaws.len() > 1);
+    }
+
+    /// Whichever way the belt lies, and whatever shape the head is that has been thrown on it: there are some as round as a ball, and they do not
+    /// lie at the foot of it, rolling, for as long as it goes round.
+    #[test]
+    fn whoever_it_is_it_goes_up() {
+        let mut st = super::super::handle::tests::room();
+        let mut pairs: Vec<(Prop, Prop)> = vec![];
+        for (l, _) in st.soc.houses().into_iter().filter(|h| !h.1) {
+            let all = st.soc.furniture(l, |k| matches!(k, p::CLIMBING_BELT | p::CRUSHER));
+            let Some(b) = all.iter().find(|q| q.kind == p::CLIMBING_BELT) else { continue };
+            let Some(c) = all.iter().filter(|q| q.kind == p::CRUSHER).find(|c| (Vec3::from(c.pos) - Vec3::from(b.pos)).length() < 6.0) else { continue };
+            if !pairs.iter().any(|q| (q.0.yaw - b.yaw).abs() < 0.1) { pairs.push((b.clone(), c.clone())) }
+        }
+        assert!(pairs.len() > 1, "they all lie the same way");
+        // (one of every model there is)
+        let mut ids: Vec<Id> = vec![];
+        for q in st.soc.people.iter().skip(20).filter(|q| q.made() && q.alive() && !q.put()) {
+            let of = |i: Id| { let d = st.soc.p(i).droid.as_ref().expect("made"); (d.class(), d.model().name) };
+            if !ids.iter().any(|i| of(*i) == of(q.id)) { ids.push(q.id) }
+        }
+        assert!(ids.len() > 12, "{} models", ids.len());
+        let (mut most, mut n) = (0.0f32, 0);
+        for (k, id) in ids.into_iter().enumerate() {
+            let (belt, press) = &pairs[k % pairs.len()];
+            let foot = Vec3::new(6.5, 64.0, 6.5);
+            let by = foot - Vec3::from(belt.pos);
+            let own = [belt, press].map(|q| {
+                let at = Vec3::from(q.pos) + by;
+                assert!(st.stand_prop(Prop { id: 0, pos: at.into(), fill: 1.0, owner: 0, ..q.clone() }));
+                (st.next_prop, at.x.floor() as i32 >> 5, at.z.floor() as i32 >> 5)
+            });
+            let low = foot + Quat::from_rotation_y(belt.yaw) * Vec3::X * FOOT + Vec3::Y * (height_on(belt.kind, FOOT).expect("it is a belt") + 0.15);
+            st.you.pos = foot + Quat::from_rotation_y(belt.yaw) * Vec3::Z * 4.0;
+            let name = { let d = st.soc.p(id).droid.as_ref().expect("made"); format!("{:?} {}", d.class(), d.model().name) };
+            for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
+                st.soc.p_mut(id).droid.as_mut().expect("made").take(q);
+            }
+            st.soc.p_mut(id).refitted();
+            st.put_here(id, low);
+            st.put_android(id, Berth::Free, low);
+            let mut secs = 0.0;
+            while st.soc.p(id).alive() && secs < 40.0 {
+                st.tick(0.05);
+                secs += 0.05;
+            }
+            assert!(!st.soc.p(id).alive(), "{name} is still at {:?}, on a belt at {:.2}", st.get(id).map(|a| a.pos - foot), belt.yaw);
+            (most, n) = (most.max(secs), n + 1);
+            for (q, cx, cz) in own {
+                st.lift_prop(q, cx, cz).expect("it stood there");
+            }
+            st.moving.clear();
+            st.belt_t = 0.0;
+        }
+        eprintln!("{n} heads, and the slowest of them took {most:.0} s");
+        assert!(most < 22.0, "one of them took {most:.0} s, and it is ten feet");
     }
 
     /// An arm that is thrown on the belt goes up and falls in, and so does whoever is only a head. What lies beside it does not.

@@ -58,7 +58,12 @@ impl Rope {
 }
 
 impl Stage {
+    /// A rope or a chain from one to the other: its number, or 0 where it would go round somebody who is not grown. Nobody ties a child.
     pub fn tie(&mut self, a: End, b: End, len: f32, chain: bool) -> u32 {
+        let clock = self.soc.clock;
+        if [a, b].iter().any(|e| matches!(e, End::Body(i, _) if !self.soc.p(*i).adult(&clock))) {
+            return 0;
+        }
         self.next_thing += 1;
         let id = self.next_thing;
         let (p, q) = (self.end_at(a).unwrap_or_default(), self.end_at(b).unwrap_or_default());

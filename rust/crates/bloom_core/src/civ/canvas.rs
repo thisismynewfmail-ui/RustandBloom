@@ -60,11 +60,13 @@ pub struct Canvas {
     pub rooms: Vec<Room>,
     /// the parts of it that move
     pub movers: Vec<super::mover::Mover>,
+    /// furniture that has come into an old drawing since: it is set down last of all, for a thing is known by its place in the list
+    pub since: Vec<Prop>,
 }
 
 impl Canvas {
     pub fn new(w: i32, d: i32, h: i32, below: i32) -> Canvas {
-        Canvas { w, d, h, below, b: vec![KEEP; (w * d * (h + below)) as usize], props: vec![], marks: vec![], rooms: vec![], movers: vec![] }
+        Canvas { w, d, h, below, b: vec![KEEP; (w * d * (h + below)) as usize], props: vec![], marks: vec![], rooms: vec![], movers: vec![], since: vec![] }
     }
     #[inline]
     pub fn inside(&self, x: i32, y: i32, z: i32) -> bool {

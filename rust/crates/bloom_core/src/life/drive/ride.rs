@@ -53,7 +53,7 @@ impl Stage {
         v.owner == PLAYER || lent || house || v.owner == 0 && v.house.is_none() || v.owner != 0 && v.owner == me.partner
     }
     /// Whose is it, if taking it would be theft?
-    fn wronged(&self, v: &Vehicle) -> Id {
+    pub(in crate::life) fn wronged(&self, v: &Vehicle) -> Id {
         if self.leave_to(v) || v.thief == PLAYER { return 0 }
         if v.owner != 0 { v.owner } else { v.house.and_then(|h| self.soc.lots.get(&h)).map_or(0, |f| f.owner) }
     }
@@ -243,7 +243,7 @@ impl Stage {
                 self.events.push(Event::Sound { name: "saw", at, loud: 0.9 });
                 // a bicycle is iron, and everything else is boards
                 self.give(Stack::new(if spec.power == Power::Legs { SCRAP } else { by_name("oak planks").unwrap_or(SCRAP) }, n));
-                let bag = self.soc.fleet.get_mut(id).map(|v| std::mem::take(&mut v.cargo));
+                let bag = self.soc.fleet.get_mut(id).map(|v| std::mem::take(v.unpack()));
                 for s in bag.into_iter().flat_map(|b| b.slots).flatten() {
                     self.drop_at(s, at, Vec3::Y * 1.5);
                 }

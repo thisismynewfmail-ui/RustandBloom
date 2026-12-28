@@ -8,6 +8,7 @@ use super::person::PLAYER;
 use super::society::Society;
 use crate::body::wardrobe::{self, Garment, Slot};
 use crate::civ::arch::{Cat, ARCHES, *};
+use crate::civ::names;
 use crate::rng::Rng;
 use std::sync::OnceLock;
 
@@ -64,6 +65,14 @@ pub fn rail(a: u16, culture: u8, tier: u8, cold: f32, r: &mut Rng) -> Vec<Garmen
             g
         })
         .collect()
+}
+/// The same in a city that was never empty (`elders`): what is worn there, shoes and all, in the colour of one house or another.
+pub fn elder_rail(cold: f32, r: &mut Rng) -> Vec<Garment> {
+    let house = names::elder_house(r);
+    let male = r.chance(0.5);
+    let mut v = wardrobe::elder(male, true, house, 0.5, cold, r).items;
+    v.retain(|g| !matches!(g.slot(), Slot::InnerTop | Slot::InnerBottom));
+    v
 }
 
 impl Society {
@@ -150,7 +159,9 @@ impl Society {
                 }
             }
             if matches!(f.trade, TAILOR | COBBLER | DEPARTMENT) && f.stock.iter().filter(|s| s.wear.is_some()).count() < 7 {
-                for g in rail(f.trade, s.culture, land.towns[ti].lots[li as usize].order.tier, cold, &mut self.rng) {
+                // (whose style a city was built in says nothing about what is worn in it)
+                let new = if s.kept() { elder_rail(cold, &mut self.rng) } else { rail(f.trade, s.culture, land.towns[ti].lots[li as usize].order.tier, cold, &mut self.rng) };
+                for g in new {
                     let s = Stack::garment(g);
                     let cost = s.value() * 0.55;
                     if cost < f.coins * 0.3 && f.stock.add(s).is_none() {
@@ -233,7 +244,8 @@ mod tests {
     use super::*;
     use crate::time::DAY;
 
-    /// Rob every shop in the world, and see whether a week puts it right.
+    /// Rob every shop in the world, and see whether a week puts it right. And what the carter hangs up in a city that was never empty is
+    /// what they wear there.
     #[test]
     fn shelves_fill_again() {
         let mut s = world(5);
@@ -252,6 +264,16 @@ mod tests {
         // what the town keeps, the town pays for
         assert!(s.lots.values().filter(|f| civic(f.trade)).all(|f| f.paid == 0.0));
         assert!(s.towns.iter().filter(|t| t.folk.len() > 20 && t.treasury < 1.0).count() * 20 < s.towns.len());
+        // (hardly any of those cities has a tailor. This one gets one, with nothing on the rail)
+        let c = s.land.history.places.iter().find(|p| p.kept()).expect("a city that was never empty").id;
+        let (who, l) = (s.towns[c as usize].folk[0], s.lots.keys().copied().filter(|l| l.0 == c).min().expect("a house that stands"));
+        let f = s.lots.get_mut(&l).expect("just found");
+        (f.trade, f.owner, f.coins, f.stock) = (TAILOR, who, 4000.0, item::Bag::sized(36));
+        for _ in 0..3 {
+            s.cart(c as usize);
+        }
+        let hung: Vec<&str> = s.lots[&l].stock.iter().filter_map(|x| x.wear.as_ref()).map(|g| g.def().id).collect();
+        assert!(hung.len() >= 7 && hung.iter().all(|g| ["robe", "haori", "hakama", "footwraps", "sandals", "coif", "cloak"].contains(g)), "on a rail in {}: {hung:?}", s.land.history.places[c as usize].name);
     }
 
     #[test]

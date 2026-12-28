@@ -470,6 +470,12 @@ impl Stage {
             if self.pens.contains_key(&k) || far(mid) > 96.0 || !store.loaded(mid.x as i32, mid.z as i32) || !land.stands(k) {
                 continue;
             }
+            // (the same yard under another number: what goes about in it is what went about in it)
+            let was = self.pens.keys().copied().filter(|q| q.0 == k.0 && t.lots.get(q.1 as usize).is_some_and(|o| (o.stand.x, o.stand.z) == (l.stand.x, l.stand.z)) && !land.stands(*q)).min();
+            if let Some(v) = was.and_then(|q| self.pens.remove(&q)) {
+                self.pens.insert(k, v);
+                continue;
+            }
             let mut r = Rng::new(hash(self.soc.seed, &[t.place as i64, li as i64, 0xFA2]));
             let list: &[u8] = match crate::civ::arch::kin(l.order.arch) {
                 BARN | PASTURE => [&[COW][..], &[SHEEP], &[SHEEP], &[GOAT], &[PIG]][r.below(5)],
@@ -528,10 +534,17 @@ impl Stage {
         let s = s.at(x, z).iter().filter(|s| s.clear >= 13 && s.flags & space::DEEP == 0 && !self.leafy(x, s.height(), z)).max_by(|a, b| a.height().total_cmp(&b.height()))?;
         Some(Vec3::new(at.x, s.height(), at.z))
     }
-    /// Is it leaves that one would be standing on? A bush is no ground for anything heavier than a cat.
+    /// Has nobody built here, neither a town nor the player?
+    fn in_the_open(&self, at: Vec3) -> bool {
+        let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+        self.soc.land.lot_at(x, z).is_none() && !self.soc.is_yours(x, z)
+    }
+    /// Is it leaves that one would be standing on, or snow that lies on them? A bush is no ground for anything heavier than a cat.
     fn leafy(&self, x: i32, h: f32, z: i32) -> bool {
         use crate::world::block;
-        self.store.get(x, (h - 0.05).floor() as i32, z).is_some_and(|s| block::fast()[block::id(s) as usize].kind == block::Kind::Leaves)
+        let kind = |y: i32| self.store.get(x, y, z).map(|s| block::fast()[block::id(s) as usize].kind);
+        let y = (h - 0.05).floor() as i32;
+        kind(y).filter(|k| *k != block::Kind::Layer).or_else(|| kind(y - 1)) == Some(block::Kind::Leaves)
     }
 
     /// A step in the life of everything on four legs, or more, or none.
@@ -670,7 +683,8 @@ impl Stage {
         // ---- feet
         let k = Bulk { r: (q.size[0] * 0.5 * size).clamp(0.12, 0.55), h: (q.size[1] * size).min(if q.size[1] > 3.0 { 1.9 } else { 9.0 }) };
         if q.fly > 0.0 && c.alive() {
-            let g = self.turf(c.pos).map_or(c.pos.y - q.fly, |p| p.y);
+            // over roofs and the tops of trees, and over those it is coming to as well: it does not climb as fast as a wood begins
+            let g = [0.0f32, 1.5, 3.0].into_iter().filter_map(|s| r.top((c.pos.x + c.vel.x * s).floor() as i32, (c.pos.z + c.vel.z * s).floor() as i32)).max().map_or(c.pos.y - q.fly, |t| t as f32);
             let high = q.fly + (self.time * 0.9 + c.id as f32).sin() * 0.25;
             let up = ((g + high - c.pos.y) * 1.6).clamp(-4.0, 4.0);
             let v = want * speed;
@@ -759,8 +773,8 @@ impl Stage {
             let d = (s.pos - me).length();
             // stillness, and going low, are both a kind of invisibility
             let hid = if s.sneak { 0.45 } else { 1.0 } * if s.vel.length() < 0.2 { 0.6 } else { 1.0 };
-            // it takes nobody under age, and nobody behind a wall
-            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 } else { self.soc.p(s.id).adult(&self.soc.clock) }) && self.soc.p(s.id).role != Role::Stock;
+            // it takes nobody under age, nobody who is expecting a child, and nobody behind a wall
+            let fit = !s.down && (if s.id == PLAYER { self.keep.spared <= 0.0 } else { self.soc.p(s.id).adult(&self.soc.clock) && self.soc.p(s.id).expecting.is_none() }) && self.soc.p(s.id).role != Role::Stock;
             let v = d / hid / if s.foe != 0 { 1.6 } else { 1.0 };
             if fit && v < 34.0 && (d < 9.0 || self.outside(s.pos)) && prey.is_none_or(|p| v < p.0) {
                 prey = Some((v, s.id));
@@ -831,9 +845,10 @@ impl Stage {
             return;
         }
         if q.kind_is(SHEPHERD) && c.grab == 0 {
-            // it did not come to hurt anybody
-            let grown = self.soc.p(prey).adult(&self.soc.clock);
-            if grown && self.rng.chance(0.55) {
+            // it did not come to hurt anybody. (And whom it does not take, it does not take for having been hit either)
+            let q = self.soc.p(prey);
+            let fit = q.adult(&self.soc.clock) && (prey == PLAYER || q.expecting.is_none());
+            if fit && self.rng.chance(0.55) {
                 self.take_hold(c, prey);
                 return;
             }
@@ -934,6 +949,13 @@ impl Stage {
         }
         let way = Vec3::new(dir.x, 0.0, dir.z).normalize_or(Vec3::NEG_Z);
         let at = pos + Vec3::Y * q.size[1] * 0.55;
+        // (one that has got out of where it is kept, and is sent that way, is sent home: that is settled here, and not by where it stands when it has
+        // run itself out)
+        let sent = |c: &Creature| {
+            let to = Vec3::new(c.home.x - c.pos.x, 0.0, c.home.z - c.pos.z);
+            (c.pen > 0.0 && c.owner != PLAYER && to.length() > c.pen * 0.7 && to.dot(way) > 0.0).then_some(c.home)
+        };
+        let back = self.beast(id).is_some_and(|c| sent(c).is_some());
         if let Some(c) = self.beast_mut(id) {
             c.hp = (c.hp - 0.8).max(1.0);
             c.trust = (c.trust - 0.03).max(0.0);
@@ -943,7 +965,7 @@ impl Stage {
                 // between the shafts it can only pull
                 c.vel += way * 1.5;
             } else {
-                c.urge = Urge::Driven(way);
+                (c.urge, c.goal) = (Urge::Driven(way), sent(c));
             }
         }
         if !q.call.is_empty() {
@@ -952,10 +974,11 @@ impl Stage {
         let k = self.beast(id).map_or(0, |c| c.kind);
         for c in &mut self.herd {
             let d = (c.pos - pos).length();
-            if c.id != id && c.kind == k && c.alive() && c.hitch == 0 && d < 9.0 {
+            // (whoever keeps them, or sends one of them home, wants those that are where they belong to stay there)
+            if c.id != id && c.kind == k && c.alive() && c.hitch == 0 && d < 9.0 && (by == PLAYER && !back || c.pen <= 0.0 || sent(c).is_some()) {
                 // (one after another, as such news travels)
                 c.urge = Urge::Driven(glam::Quat::from_rotation_y((c.id as f32 * 2.1).sin() * 0.3) * way);
-                (c.t, c.goal) = (-0.12 * d, None);
+                (c.t, c.goal) = (-0.12 * d, sent(c));
             }
         }
         if by > 0 && !is_beast(by) {
@@ -1068,6 +1091,16 @@ impl Stage {
         }
         dead
     }
+    /// Whatever has hold of somebody opens its hand, and has forgotten what it wanted.
+    pub(super) fn wrest(&mut self, who: Id) {
+        let mut held = false;
+        for c in self.herd.iter_mut().filter(|c| c.grab == who && who != 0) {
+            (c.grab, c.urge, c.stun, c.t, held) = (0, Urge::Scan, 1.5, 0.0, true);
+        }
+        if held && who != PLAYER {
+            self.unhand(who);
+        }
+    }
     fn unhand(&mut self, who: Id) {
         if let Some(a) = self.get_mut(who) {
             a.bound = Bound::Free;
@@ -1118,22 +1151,34 @@ impl Stage {
         let land = self.soc.land.clone();
         let Some(w) = land.history.places.iter().filter(|p| p.kind == Size::Works && p.ended.is_none()).min_by_key(|p| ((p.x as f32 - c.x).hypot(p.z as f32 - c.z)) as i32) else { return 0 };
         let dir = Vec3::new(w.x as f32 - c.x, 0.0, w.z as f32 - c.z).normalize_or(Vec3::X);
+        let store = self.store.clone();
+        let mut r = Reader::new(&store);
         let mut n = 0;
         for (i, k) in [COUNTER, SHEPHERD, HOUND, HOUND].into_iter().enumerate() {
+            let side = Vec3::new(-dir.z, 0.0, dir.x) * (i as f32 * 7.0 - 10.0);
+            // (not on anybody's roof, unless there is nothing else: the top of a house is ground to `turf`)
+            let mut spot = None;
             for far in [74.0, 60.0, 48.0, 36.0] {
-                let side = Vec3::new(-dir.z, 0.0, dir.x) * (i as f32 * 7.0 - 10.0);
-                if let Some(at) = self.turf(c + dir * far + side) {
-                    let seed = self.rng.next_u64();
-                    let id = self.spawn(k, at, seed);
-                    if let Some(b) = self.beast_mut(id) {
-                        b.home = c + dir * 170.0;
-                        b.goal = Some(c + side);
-                        b.pack = 0x4AD;
-                    }
-                    n += 1;
+                let Some(at) = self.turf(c + dir * far + side) else { continue };
+                if self.in_the_open(at) {
+                    spot = Some(at);
                     break;
                 }
+                spot = spot.or(Some(at));
             }
+            let Some(mut at) = spot else { continue };
+            if kind(k).fly > 0.0 {
+                // (over the wood, and not up through it)
+                at.y = r.top(at.x.floor() as i32, at.z.floor() as i32).map_or(at.y, |t| t as f32) + kind(k).fly;
+            }
+            let seed = self.rng.next_u64();
+            let id = self.spawn(k, at, seed);
+            if let Some(b) = self.beast_mut(id) {
+                b.home = c + dir * 170.0;
+                b.goal = Some(c + side);
+                b.pack = 0x4AD;
+            }
+            n += 1;
         }
         // nobody is told. If there is to be a bell, somebody has to see them, and run
         n
@@ -1332,7 +1377,7 @@ mod tests {
     use super::*;
     use crate::world::chunk::{Column, Store};
 
-    use crate::world::block::GRASS;
+    use crate::world::block::{self, GRASS, LEAVES_SPRUCE, SNOW_LAYER, SPRUCE_LOG};
 
     fn field() -> Arc<Store> {
         let s = Store::default();
@@ -1348,11 +1393,73 @@ mod tests {
         }
         Arc::new(s)
     }
+    /// The same with a wood on a quarter of it: a trunk every six metres, over them one roof of needles, and snow on most of that.
+    fn spruces() -> Arc<Store> {
+        let s = field();
+        for k in 0..16 {
+            let c = s.col(k % 4, k / 4).expect("ground");
+            let mut c = c.write();
+            for i in 0..1024 {
+                let (x, z) = (i & 31, i >> 5);
+                let (wx, wz) = (c.cx * 32 + x, c.cz * 32 + z);
+                for y in 64..74 {
+                    if y >= 70 {
+                        c.set(x, y, z, LEAVES_SPRUCE);
+                    } else if wx % 6 == 3 && wz % 6 == 3 {
+                        c.set(x, y, z, SPRUCE_LOG);
+                    }
+                }
+                if (wx + wz) % 4 != 0 {
+                    c.set(x, 74, z, block::st(SNOW_LAYER, ((wx + wz) % 3) as u16));
+                }
+            }
+            c.rebuild_top();
+        }
+        s
+    }
     fn step(st: &mut Stage, n: i32) {
         for _ in 0..n {
             st.time += 0.05;
             st.sit_in(0.05);
         }
+    }
+
+    /// A farmhouse that goes by another number, because somebody bakes in it now, has the hens and the dog it had, and not as many again.
+    #[test]
+    fn a_yard_is_stocked_once() {
+        use crate::civ::plan::room_for;
+        use crate::world::gen::Generator;
+        let mut st = Stage::new(world(5), Default::default());
+        let land = st.soc.land.clone();
+        let gen = Generator { map: land.map.clone(), over: Some(land.clone()) };
+        let farms: Vec<(u16, u16)> = land.towns.iter().filter(|t| t.culture < 9).flat_map(|t| t.lots.iter().enumerate().filter(|(i, l)| l.order.arch == FARMHOUSE && land.stands((t.place, *i as u16))).map(|(i, _)| (t.place, i as u16))).take(30).collect();
+        let (l, mid, had) = farms
+            .into_iter()
+            .find_map(|l| {
+                let lot = &land.towns[l.0 as usize].lots[l.1 as usize];
+                room_for(&lot.order, block::ST_OVEN)?;
+                let (w, d) = lot.stand.span();
+                let mid = Vec3::new(lot.stand.x as f32 + w as f32 * 0.5, lot.stand.y as f32 + 1.0, lot.stand.z as f32 + d as f32 * 0.5);
+                for cz in (mid.z as i32 >> 5) - 1..=(mid.z as i32 >> 5) + 1 {
+                    for cx in (mid.x as i32 >> 5) - 1..=(mid.x as i32 >> 5) + 1 {
+                        st.store.insert(gen.column(cx, cz));
+                    }
+                }
+                st.you.pos = mid;
+                st.herd.clear();
+                st.pens.clear();
+                st.stock();
+                st.pens.get(&l).filter(|v| v.len() > 2).map(|v| (l, mid, v.clone()))
+            })
+            .expect("a farm with hens");
+        st.soc.culled.insert(l, 1);
+        let new = st.fit_out(l, block::ST_OVEN).expect("there is room for it");
+        assert!(new != l && !land.stands(l) && land.stands(new));
+        st.stock();
+        assert_eq!((st.pens.get(&new), st.pens.contains_key(&l)), (Some(&had), false));
+        let kept = st.herd.iter().filter(|b| matches!(b.kind, HEN | DOG) && b.pen > 0.0 && (b.home - mid).length() < 0.5).count();
+        assert_eq!(kept, had.len(), "and there are more of them than there were");
+        assert_eq!((st.soc.culled.get(&new), st.soc.culled.get(&l)), (Some(&1), None), "whoever has lost one has lost it");
     }
 
     #[test]
@@ -1380,6 +1487,46 @@ mod tests {
         assert_eq!(st.beast(hare).expect("there").owner, PLAYER);
     }
 
+    /// Snow on the leaves makes no ground of them. Whoever walks is set down under the trees, and does not go from one crown to the next;
+    /// and what flies goes over the wood and not through it.
+    #[test]
+    fn a_wood_in_the_snow() {
+        let store = spruces();
+        let mut st = Stage::new(world(5), store.clone());
+        st.soc.pace = 0.0;
+        for (x, z) in [(10, 10), (11, 10), (12, 10), (13, 10), (40, 21), (70, 33)] {
+            let at = Vec3::new(x as f32 + 0.5, 0.0, z as f32 + 0.5);
+            assert_eq!(st.turf(at).map(|p| p.y), Some(64.0), "a herd is set down in the tree at {x} {z}");
+            assert!(st.footing_by(at.x, at.z, 74.2, 1.2).is_none_or(|f| f.0 < 65.0), "and whoever is up there goes on to {x} {z}");
+        }
+        space::put(&store, -10, 64, -10, block::st(SNOW_LAYER, 1));
+        assert_eq!(st.turf(Vec3::new(-9.5, 0.0, -9.5)).map(|p| p.y), Some(64.25), "snow on the grass is no tree");
+        // ---- those who come in the night begin like that too
+        let mut r = Reader::new(&store);
+        assert!(st.send_raid(Vec3::new(2.0, 64.0, 2.0)) > 0);
+        assert!(st.herd.iter().any(|b| b.kind == COUNTER));
+        for b in &st.herd {
+            if b.kind().fly > 0.0 {
+                let top = r.top(b.pos.x.floor() as i32, b.pos.z.floor() as i32).expect("ground") as f32;
+                assert!(b.pos.y > top + 5.0, "it comes up through the wood, at {}", b.pos);
+            } else {
+                assert_eq!(b.pos.y, 64.0, "the {} stands in a tree", b.kind().name);
+            }
+        }
+        // ---- and across the wood
+        st.herd.clear();
+        let id = st.spawn(COUNTER, Vec3::new(-14.0, 70.5, 60.0), 5);
+        let mut over = 0;
+        for _ in 0..20 * 36 {
+            st.beast_mut(id).expect("there").goal = Some(Vec3::new(40.0, 64.0, 60.0));
+            step(&mut st, 1);
+            let p = st.beast(id).expect("there").pos;
+            assert_eq!(store.get(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32), Some(block::AIR), "it goes through the wood, at {p}");
+            over += (p.x > 2.0) as i32;
+        }
+        assert!(over > 200, "it never got as far as the wood");
+    }
+
     /// What kills them kills them, by fire as well as by hand; and one that has been tamed does not go under the ground for good.
     #[test]
     fn nothing_outlives_itself() {
@@ -1401,6 +1548,78 @@ mod tests {
             step(&mut st, 1);
             assert!(st.beast(hare).is_some_and(|c| !c.gone), "it has gone to ground, and nobody will ever see it again");
         }
+    }
+
+    /// Cattle that has got out and is sent home with a goad goes home, and lives there still when it has run itself out; and those that were at home
+    /// stay where they are. What somebody drives off, on the other hand, stays where it stops.
+    #[test]
+    fn a_goad_sends_cattle_home() {
+        let mut st = Stage::new(world(5), field());
+        st.soc.pace = 0.0;
+        let clock = st.soc.clock;
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive()).expect("a grown person");
+        let stick = Arm { how: How::Shock, piece: Some(Piece::plain(Class::Stick)), ..Arm::BARE };
+        let home = Vec3::new(8.0, 64.0, 8.0);
+        // (the others lie to either side of the way it has to go, and stay there)
+        let v: Vec<Id> = [Vec3::X * 8.0, Vec3::new(1.0, 0.0, 3.0), Vec3::Z * -3.2].into_iter().map(|d| {
+            let id = st.spawn(COW, home + d, 7);
+            let c = st.beast_mut(id).expect("a cow");
+            (c.home, c.pen, c.owner, c.urge, c.seek) = (home, 5.0, man, Urge::Rest, 90.0);
+            id
+        }).collect();
+        let off = |st: &Stage, id: Id| { let d = st.beast(id).expect("a cow").pos - home; d.x.hypot(d.z) };
+        let driven = |st: &Stage, id: Id| matches!(st.beast(id).expect("a cow").urge, Urge::Driven(_));
+        assert!(st.goad(v[0], man, &stick, Vec3::NEG_X));
+        assert!(driven(&st, v[0]) && !v[1..].iter().any(|i| driven(&st, *i)), "they were at home already");
+        let mut n = 0;
+        while driven(&st, v[0]) {
+            step(&mut st, 1);
+            n += 1;
+            assert!(n < 20 * 12, "it runs and runs");
+        }
+        assert!(off(&st, v[0]) < 5.0, "{} from the middle of the pen", off(&st, v[0]));
+        assert!(v.iter().all(|i| st.beast(*i).expect("a cow").home == home), "it has moved house");
+        // ---- and off with them
+        assert!(st.goad(v[0], PLAYER, &stick, Vec3::X));
+        assert!(v.iter().filter(|i| driven(&st, **i)).count() > 1);
+        step(&mut st, 20 * 8);
+        let c = st.beast(v[0]).expect("a cow");
+        assert!(!driven(&st, v[0]) && c.home.x > home.x + 2.0, "it lives at {} yet", c.home);
+    }
+
+    /// A house in the country has a roof that a body could stand on, and nobody is set down there: neither a herd, when one comes home after a while,
+    /// nor what comes out of the dark, as long as there is anywhere else.
+    #[test]
+    fn nobody_is_set_down_on_a_roof() {
+        let store = field();
+        {
+            let c = store.col(0, 0).expect("ground");
+            let mut c = c.write();
+            for i in 0..12 * 12 {
+                c.set(2 + i % 12, 68, 2 + i / 12, block::OAK);
+            }
+            c.rebuild_top();
+        }
+        let mut st = Stage::new(world(5), store);
+        st.soc.mine.extend((0..16).map(|i| (i % 4, i / 4)));
+        let c = Vec3::new(8.0, 64.0, 8.0);
+        assert_eq!(st.turf(c).map(|p| p.y), Some(69.0), "that is no roof");
+        for seed in 0..6 {
+            st.band(DEER, c, 12, &mut Rng::new(seed), true, 1.0, false);
+        }
+        assert!(st.herd.len() > 6, "nobody came at all");
+        assert!(st.herd.iter().all(|b| b.pos.y < 66.0), "a deer on the roof");
+        // ---- the night shift: once as they come, and once more with somebody's house wherever one of them stood
+        st.herd.clear();
+        assert_eq!(st.send_raid(c), 4);
+        let at: Vec<(i32, i32)> = st.herd.iter().map(|b| (b.pos.x.floor() as i32 >> 2, b.pos.z.floor() as i32 >> 2)).collect();
+        st.soc.mine.extend(at);
+        st.herd.clear();
+        assert_eq!(st.send_raid(c), 4);
+        assert!(st.herd.iter().all(|b| st.in_the_open(b.pos)));
+        // (and a garden without end does not keep them away)
+        st.soc.mine.extend((-30..34).flat_map(|x| (-30..34).map(move |z| (x, z))));
+        assert_eq!(st.send_raid(c), 4);
     }
 
     /// Whoever sent it and whatever it is: no teeth in a child. In somebody grown, standing in the same place, they land,
@@ -1454,6 +1673,33 @@ mod tests {
         for _ in 0..240 {
             step(&mut st, 1);
             assert!(st.soc.p(kid).body.wounds.is_empty(), "the child is hurt");
+        }
+    }
+
+    /// A deer in sight is a day's work for a hunter, with anything that shoots. With a spear he looks at it like everybody else.
+    #[test]
+    fn a_hunter_takes_what_he_has() {
+        let mut st = Stage::new(world(5), field());
+        st.soc.pace = 0.0;
+        let clock = st.soc.clock;
+        let man = (20..4000).find(|i| st.soc.p(*i).adult(&clock) && st.soc.p(*i).alive()).expect("a grown person");
+        st.soc.p_mut(man).role = Role::Hunter;
+        let deer = st.spawn(DEER, Vec3::new(14.0, 64.0, 3.0), 9);
+        step(&mut st, 1);
+        let s = st.shade(deer).copied().expect("in sight");
+        for (class, by, hunts) in [(Class::Rifle, Maker::Union, true), (Class::Long, Maker::Union, true), (Class::Shotgun, Maker::Union, true), (Class::Scatter, Maker::Hob, true), (Class::Bow, Maker::Hob, true), (Class::Spear, Maker::Hob, false)] {
+            let q = Piece::of_number(class, by, 2, 5);
+            let p = st.soc.p_mut(man);
+            p.bag = Bag::sized(9);
+            let _ = p.bag.add(Stack::armed(q));
+            if feed(class) != 0 { p.bag.give(feed(class), 20) }
+            p.lore.learn(&q, 1.0);
+            let goes = (0..40).any(|k| {
+                let mut a = Live::new(man, Vec3::new(2.0, 64.0, 3.0), 0.0, 1.7, k);
+                st.meet_beast(&mut a, &s, 0.5);
+                matches!(a.react, React::Fight { foe, .. } if foe == deer)
+            });
+            assert_eq!(goes, hunts, "{class:?}");
         }
     }
 

@@ -295,7 +295,7 @@ mod tests {
         // an hour among strangers
         for (id, gone) in [(teen, true), (man, false)] {
             s.p_mut(id).crowded = 0.0;
-            let l = s.lots.keys().copied().find(|l| s.present(*l).filter(|x| s.p(id).tie(*x).is_none()).count() > 4);
+            let l = s.lots.keys().copied().find(|l| s.present(*l).filter(|x| !s.p(*x).made() && s.p(id).tie(*x).is_none()).count() > 4);
             let Some(l) = l else { continue };
             s.mixed(id, Goal::Drinkup, Some(l), 1.5);
             assert_eq!(s.p(id).crowded > 0.6, gone, "{}", s.p(id).crowded);

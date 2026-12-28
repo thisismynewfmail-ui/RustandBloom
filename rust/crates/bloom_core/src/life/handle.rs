@@ -234,6 +234,17 @@ fn wick(q: &Prop) -> bool {
 }
 
 impl Stage {
+    /// Needle and thread: some stitches in whatever the player has on that wants it most. What there is to say about it, and whether that
+    /// used the thread up.
+    pub fn sew_up(&mut self) -> (String, bool) {
+        let m = self.me();
+        let Some(g) = m.wear.items.iter_mut().filter(|g| g.quality > 1).max_by_key(|g| g.quality) else { return ("There is not a loose thread on you.".into(), false) };
+        g.quality -= 1;
+        let what = g.def().name;
+        m.practise(Skill::Craft, 0.3);
+        (format!("You sew up what has given way in your {what}. It will hold, and that was the last of the thread."), true)
+    }
+
     // ------------------------------------------------------------- going
 
     /// Set it going: what it looks like changes, and in so many seconds changes back.
@@ -366,6 +377,9 @@ impl Stage {
             s.data = if q.fill == CLEAN { WASHED } else { (q.fill.clamp(0.0, 1.0) * 100.0) as u32 };
         } else if matches!(d.what, Use::Dish) {
             s.data = (q.fill < 0.5) as u32;
+        } else if matches!(d.what, Use::Dress) {
+            // (whether what it shows is still on it)
+            s.data = (q.at_rest().fill > 0.5) as u32;
         } else {
             s.data = q.seed;
         }
@@ -384,7 +398,7 @@ impl Stage {
                 (c, t, s.data)
             }
         };
-        let fill = match s.def().kind { What::Food { .. } if s.data == WASHED => CLEAN, What::Food { .. } => s.data as f32 / 100.0, _ if matches!(props::DEFS[k as usize].what, Use::Dish) => 1.0 - s.data.min(1) as f32, _ => 1.0 };
+        let fill = match s.def().kind { What::Food { .. } if s.data == WASHED => CLEAN, What::Food { .. } => s.data as f32 / 100.0, _ if matches!(props::DEFS[k as usize].what, Use::Dish) => 1.0 - s.data.min(1) as f32, _ if matches!(props::DEFS[k as usize].what, Use::Dress) && s.make.is_some() => s.data.min(1) as f32, _ => 1.0 };
         let seed = if seed == 0 { (at.x * 64.0) as i32 as u32 ^ ((at.z * 64.0) as i32 as u32) << 9 } else { seed };
         Some(Prop { id: 0, kind: k, pos: at.into(), yaw, culture, tier, seed, fill, owner: PLAYER })
     }
@@ -1299,6 +1313,12 @@ impl Stage {
 
     // ------------------------------------------------------------- blows
 
+    /// Is a blow at it what the thing is there for? A punchbag takes it, even from somebody who stands too far off to learn anything by it, and
+    /// a cone goes down the street with it: that is not work done on breaking it (`holds_out`).
+    pub fn absorbs(&self, a: &Aim) -> bool {
+        let Aim::Prop { prop: q, dist, .. } = a else { return false };
+        match q.def().what { Use::Train(_) => true, Use::Kick => *dist <= 3.0 && q.fill > 0.5, _ => false }
+    }
     /// A fist, a boot or whatever is in the hand lands on a thing.
     pub fn knock(&mut self, a: &Aim) -> Then {
         let Aim::Prop { prop: q, dist, at } = a else { return Then::Nothing };
@@ -1356,13 +1376,17 @@ impl Stage {
             return Then::Say(if cut { format!("The {n} goes to pieces, and one of them is in your hand.") } else if mirror { "Every piece of it still has you in it.".into() } else { format!("The {n} goes to pieces.") });
         }
         if d.carry {
-            // off the table and across the room
+            // off the table and across the room, and what was in it with it
+            let kept = self.emptied(q);
             if let Some(q) = self.lift_prop(q.id, col.0, col.1) {
                 let mut s = self.bagged(&q);
                 self.bind_text(&mut s, &q);
                 s.owner = owner;
                 let v = self.you.look * 2.6 + Vec3::Y * 1.6;
                 self.drop_at(s, at + Vec3::Y * 0.1, v);
+                for s in kept {
+                    self.drop_at(s, at, Vec3::Y * 1.2);
+                }
                 self.hear("knock", at, 0.5);
             }
             return Then::Nothing;
@@ -1800,6 +1824,21 @@ pub mod tests {
         assert!(st.me().skill(Skill::Art) > was);
     }
 
+    /// What is there to be hit takes a blow, and a cone that stands flies from it; anything else is the worse for it.
+    #[test]
+    fn a_blow_can_be_practice() {
+        let mut st = room();
+        let at = Vec3::new(4.5, 64.0, 3.4);
+        for (k, fill, takes) in [(p::PUNCHBAG, 1.0, true), (p::TARGET, 1.0, true), (p::CONE, 1.0, true), (p::CONE, 0.0, false), (p::WARDROBE, 1.0, false), (p::MUG, 1.0, false)] {
+            let q = stand(&mut st, k, at, fill);
+            assert_eq!(st.absorbs(&aim(&q)), takes, "{}", q.def().name);
+            // (from there nobody kicks anything)
+            let far = Aim::Prop { at, prop: Box::new(q.clone()), dist: 3.4 };
+            assert_eq!(st.absorbs(&far), takes && k != p::CONE, "{} from far off", q.def().name);
+            clear(&mut st);
+        }
+    }
+
     /// Whatever is set going looks it, and stops by itself, and is at rest when the world is put away.
     #[test]
     fn what_is_going_stops() {
@@ -1876,6 +1915,40 @@ pub mod tests {
         st.by_hand(slot, &Aim::Block { cell: (0, 0, 0), next: (0, 0, 0), state: STONE, at, normal: Vec3::Y, dist: 1.0 }, 0.0);
         let q = st.about(at, 1.5, 1.0, |q| q.kind == p::BOOK).pop().expect("a book on the floor");
         assert_eq!((st.whose(&q), st.verbs(&aim(&q))), (0, vec![Verb::Read, Verb::Take]));
+    }
+
+    /// What has been taken off a stand is off it for good, wherever the stand is carried after that, until somebody puts it back.
+    #[test]
+    fn a_stand_stays_bare() {
+        let mut st = room();
+        let at = Vec3::new(4.5, 64.0, 3.4);
+        let floor = Aim::Block { cell: (4, 63, 3), next: (4, 64, 3), state: STONE, at, normal: Vec3::Y, dist: 1.0 };
+        // up with it, and down again on the same spot
+        let moved = |st: &mut Stage| {
+            st.enact(Verb::Take, &aim(&now(st, at)));
+            let slot = st.me().bag.find(|s| s.id == goods(p::SANDAL_RACK)).expect("the rack in the bag");
+            st.by_hand(slot, &floor, 0.0);
+            now(st, at)
+        };
+        let coats = |st: &Stage| st.soc.p(PLAYER).bag.iter().filter(|s| s.wear.is_some()).count();
+        let q = stand(&mut st, p::SANDAL_RACK, at, 1.0);
+        assert_eq!(st.verbs(&aim(&q))[0], Verb::Wear);
+        let q = moved(&mut st);
+        assert_eq!((q.kind, st.verbs(&aim(&q))[0], q.seed), (p::SANDAL_RACK, Verb::Wear, 9));
+        st.enact(Verb::Wear, &aim(&q));
+        assert_eq!(coats(&st), 1);
+        let q = moved(&mut st);
+        assert_eq!((q.kind, st.verbs(&aim(&q))[0]), (p::SANDAL_RACK, Verb::Dress), "they are not on it twice");
+        st.enact(Verb::Dress, &aim(&q));
+        assert_eq!(coats(&st), 0);
+        let q = moved(&mut st);
+        assert_eq!(st.verbs(&aim(&q))[0], Verb::Wear);
+        // one that comes out of a shop comes with what it shows
+        clear(&mut st);
+        st.me().bag = Bag::sized(BAG);
+        st.give(Stack::new(goods(p::SANDAL_RACK), 1));
+        st.by_hand(0, &floor, 0.0);
+        assert_eq!(st.verbs(&aim(&now(&st, at)))[0], Verb::Wear);
     }
 
     /// The top of a table is where it looks, whichever way the table stands.

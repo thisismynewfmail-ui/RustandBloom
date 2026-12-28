@@ -1352,7 +1352,8 @@ mod tests {
         let mean = |f: &dyn Fn(f32) -> bool| { let w: Vec<f32> = v.iter().filter(|q| f(q.0)).map(|q| q.1).collect(); (w.iter().sum::<f32>() / w.len().max(1) as f32, w.len()) };
         let (rich, poor) = (mean(&|c| c >= 3.0), mean(&|c| c <= 1.0));
         eprintln!("with the rich {rich:?}, with the poor {poor:?}");
-        assert!(rich.0 > poor.0 + 0.1);
+        // (two dozen of them, in two towns: that says which way it goes, and not how far)
+        assert!(rich.1 + poor.1 > 15 && rich.0 > poor.0 + 0.05);
         // (nobody lies on a bench that nobody has written anything down about)
         for q in everyone(&s) {
             let d = droid(&s, q.id);

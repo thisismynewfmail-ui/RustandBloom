@@ -1,8 +1,9 @@
 //! Parts of a building that move: wheels, gears, pendulums, the hands of clocks, lifts and gondolas.
 //!
 //! They are made of the same blocks as the rest of it, drawn round a still point, and carry on by
-//! themselves: `pose` says where one is at a moment, and nothing else has to be remembered. Nobody can
-//! stand on them, so they are kept out of reach: overhead, in a pit, behind a rail.
+//! themselves: `pose` says where one is at a moment, and nothing else has to be remembered. Whoever plays
+//! can push against them and ride on them (`solids`). People know nothing of them, so they are kept
+//! out of their way: overhead, in a pit, behind a rail.
 
 use super::canvas::KEEP;
 use crate::world::block::*;
@@ -78,6 +79,25 @@ impl Mover {
         let own = self.b.iter().map(|(p, _)| Vec3::from(p.map(|v| v as f32)).length() + 1.0).fold(0.5, f32::max);
         own + match self.motion { Motion::Slide { far, .. } | Motion::Belt { far, .. } => far.abs(), Motion::Ring { r, .. } => r, _ => 0.0 }
     }
+    /// What there is of it to push against and to stand on, in blocks round its still point.
+    pub fn solids(&self) -> Vec<[f32; 6]> {
+        let has: FxHashMap<[i16; 3], State> = self.b.iter().copied().collect();
+        let off = Vec3::from(self.at.map(|v| v.floor() - v));
+        let (mut out, mut bx) = (vec![], vec![]);
+        for (p, s) in self.b.iter().filter(|b| b.1 != KEEP && !passable(b.1)) {
+            let base = Vec3::from(p.map(|v| v as f32)) + off;
+            let get = |a: [i16; 3]| has.get(&[p[0] + a[0], p[1] + a[1], p[2] + a[2]]).copied().unwrap_or(AIR);
+            boxes(*s, joined(*s, &get), &mut bx);
+            out.extend(bx.iter().map(|b| [b[0] + base.x, b[1] + base.y, b[2] + base.z, b[3] + base.x, b[4] + base.y, b[5] + base.z]));
+        }
+        for q in self.props.iter().filter(|q| q.def().solid) {
+            let [w, h, d] = q.def().size.map(|v| v / 32.0);
+            let (s, c) = q.yaw.sin_cos();
+            let (x, z) = ((w * c.abs() + d * s.abs()) * 0.5, (w * s.abs() + d * c.abs()) * 0.5);
+            out.push([q.pos[0] - x, q.pos[1], q.pos[2] - z, q.pos[0] + x, q.pos[1] + h, q.pos[2] + z]);
+        }
+        out
+    }
     /// What it looks like, in texels round its still point.
     pub fn quads(&self) -> Vec<Quad> {
         let has: FxHashMap<[i16; 3], State> = self.b.iter().copied().collect();
@@ -105,6 +125,21 @@ impl Mover {
     }
 }
 
+/// Which way a stair turns a corner, and which of its neighbours a fence, a wall or a pane holds on to.
+fn joined(s: State, get: &impl Fn([i16; 3]) -> State) -> u8 {
+    let m = meta(s) & 31;
+    let near = |d: usize| get([DIR[d].0 as i16, 0, DIR[d].1 as i16]);
+    if !matches!(fast()[id(s) as usize].kind, Kind::Mat | Kind::Glass) {
+        0
+    } else if (shape::STAIR..shape::PANEL).contains(&m) {
+        stair_form(s, near)
+    } else if matches!(m, shape::WALL | shape::FENCE | shape::PANE) {
+        (0..4).fold(0u8, |a, d| a | (joins(s, near(d)) as u8) << d)
+    } else {
+        0
+    }
+}
+
 /// One block of it, with the faces that lie against its fellows left out.
 fn block(s: State, base: Vec3, get: &impl Fn([i16; 3]) -> State, bx: &mut Vec<[f32; 6]>, out: &mut Vec<Quad>) {
     let q = &fast()[id(s) as usize];
@@ -121,15 +156,7 @@ fn block(s: State, base: Vec3, get: &impl Fn([i16; 3]) -> State, bx: &mut Vec<[f
     if matches!(q.kind, Kind::Model | Kind::Vine) {
         return;
     }
-    let m = meta(s) & 31;
-    let near = |d: usize| get([DIR[d].0 as i16, 0, DIR[d].1 as i16]);
-    let join = if matches!(q.kind, Kind::Mat | Kind::Glass) {
-        if (shape::STAIR..shape::PANEL).contains(&m) { stair_form(s, near) } else if matches!(m, shape::WALL | shape::FENCE | shape::PANE) { (0..4).fold(0u8, |a, d| a | (joins(s, near(d)) as u8) << d) } else { 0 }
-    } else {
-        0
-    };
-    bx.clear();
-    boxes(s, join, bx);
+    boxes(s, joined(s, get), bx);
     for b in bx.iter() {
         let (lo, hi) = (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
         for (ax, up) in [(0, false), (0, true), (1, false), (1, true), (2, false), (2, true)] {

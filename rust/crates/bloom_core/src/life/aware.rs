@@ -419,7 +419,10 @@ impl Stage {
         let now = self.soc.clock.t;
         a.feel("fear", 0.12 + 0.16 * stage as f32);
         a.feel("surprise", 0.25);
-        self.utter_at(a, 0, &Topic::Held(stage), [0.3, 0.5, 0.9][(stage as usize - 1).min(2)]);
+        // (on a chain in a meadow nobody asks where the door has gone)
+        let led = self.leash(a.id).map(|l| l.bearing).filter(|_| a.scene.free && stage > 2);
+        let t = if let Some(b) = led { Topic::Collared(b) } else if a.scene.free { Topic::Tethered(stage) } else { Topic::Held(stage) };
+        self.utter_at(a, if led.is_some() { PLAYER } else { 0 }, &t, [0.3, 0.5, 0.9][(stage as usize - 1).min(2)]);
         if stage == 1 {
             a.play(Act::LookAround, 2.6);
         }
@@ -719,7 +722,7 @@ impl Stage {
                 if a.sub <= 0.0 {
                     a.sub = 9.0;
                     let loud = 0.8 + 0.5 * self.soc.social(a.id).loud;
-                    self.utter_at(a, 0, &Topic::Plea, loud);
+                    self.utter_at(a, 0, &if a.scene.free { Topic::Tethered(4) } else { Topic::Plea }, loud);
                     self.noises.push(Noise { at: a.pos + Vec3::Y * 1.5, loud: 16.0 + 16.0 * loud, by: a.id, dire: false, plea: Plea::Help });
                     self.toll_on(a, -0.03);
                 }

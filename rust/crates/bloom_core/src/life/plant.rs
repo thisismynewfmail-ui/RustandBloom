@@ -229,7 +229,7 @@ impl Stage {
         if !self.stand_prop(q) {
             return false;
         }
-        self.beds.push(Bed { prop: self.next_prop - 1, strain: n, since: self.soc.clock.t, cell: (c.x >> 5, c.z >> 5) });
+        self.beds.push(Bed { prop: self.next_prop, strain: n, since: self.soc.clock.t, cell: (c.x >> 5, c.z >> 5) });
         self.me().practise(Skill::Farm, 0.3);
         true
     }
@@ -409,6 +409,9 @@ mod tests {
         let leaves = (0..14).flat_map(|y| (-4..5).map(move |x| (x, y))).filter(|(x, y)| at(&s, 20 + x, 64 + y) == LEAVES_CHERRY).count();
         assert!(leaves > 10, "a birch in cherry's clothes: {leaves}");
         let (p0, p1) = (s.beds[0].prop, s.beds[1].prop);
+        // it is the flowers that have opened, and not whatever was set down before them
+        let flower = |s: &Stage, n: u32| s.store.col(0, 0).expect("here").read().props.iter().find(|q| q.id == n && q.kind == p::BLOSSOM).cloned();
+        assert!([p0, p1].iter().all(|n| flower(&s, *n).is_some_and(|q| q.fill >= 1.0)), "they are shut still: {:?}", flower(&s, p0));
         assert!(s.pollinate(p0).contains("fingertip"));
         let t = s.pollinate(p1);
         assert!(t.contains("seeds set"), "{t}");
@@ -418,7 +421,11 @@ mod tests {
         assert_eq!((kid.by, kid.from), (PLAYER, [a, b]));
         let c = s.cut(p1).expect("cut");
         assert_eq!((c.id, c.data), (CUT_FLOWER, b));
-        assert!(s.bed(p1).is_none());
+        assert!(s.bed(p1).is_none() && flower(&s, p1).is_none());
+        // and one that is hit is off its stalk
+        let q = flower(&s, p0).expect("the other one");
+        assert!(s.wreck(&q) && flower(&s, p0).is_none() && s.beds.is_empty());
+        assert!(s.things.iter().any(|t| (t.stack.id, t.stack.data) == (CUT_FLOWER, a)));
     }
 
     #[test]
