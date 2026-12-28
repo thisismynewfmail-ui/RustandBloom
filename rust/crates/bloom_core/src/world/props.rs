@@ -1367,7 +1367,7 @@ props! {
     PACKING_CASE "case for sending somebody in" Store(2), false true [38.0 85.0 30.0] 30.0 -0.1 ["packing"] {MODERN 0 4} goods::fitter::packing_case;
     // ---- and what is left of them -------------------------------------------------------------
     PART_HEAP "heap of arms and legs" Bin, false true [66.0 34.0 62.0] 20.0 -0.7 ["partheap"] {MODERN 0 4} goods::limbs::part_heap;
-    HEAD_HEAP "heap of heads" Dread(0.5), false true [62.0 30.0 54.0] 30.0 -0.9 ["partheap"] {MODERN 0 4} goods::limbs::head_heap;
+    HEAD_HEAP "heap of heads" Dread(0.5), false true [62.0 30.0 54.0] 30.0 -0.9 ["partheap"] {MODERN 0 4} goods::heads::head_heap;
     PART_BIN "bin of parts" Store(6), false true [36.0 40.0 27.0] 18.0 -0.4 ["partbin"] {MODERN 0 4} goods::limbs::part_bin;
     SCRAP_BALE "pressed bale" Dread(0.25), false true [28.0 23.0 23.0] 9.0 -0.5 ["bale"] {MODERN 0 4} goods::limbs::scrap_bale;
     PART_BLANKET "cloth with parts laid out on it" Bin, false false [54.0 6.0 40.0] 6.0 -0.2 ["partcloth"] {MODERN 0 2} goods::limbs::part_blanket;

@@ -127,13 +127,15 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     })).unwrap_or_default();
     let mut loose = vec![];
     let mut dolls = vec![];
+    let mut burns = vec![];
     if !nobody && st.make.sort != Sort::Head {
         for (b, h) in who.iter().zip(&held) {
             let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
             if let (Some(_), true) = (doll, h.block > 0.0) { if let Some(d) = st.fine() { dolls.push(block(d, b.has, h.block, h.seat)); } continue; }
             match (doll, &h.crush) {
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
-                (Some(d), None) => dolls.push(d.rig(&b, None)),
+                // (what is done to their face is seen here as well)
+                (Some(d), None) => { let mut r = d.rig(&b, None); d.masked(&mut r, &h.mask); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
                 _ => loose.extend(st.figure.boxes(&b)),
             }
         }
@@ -146,7 +148,6 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     }
     // whoever is a head in it sits where its collar is just now
     let seated = if held.is_empty() || st.score.is_none() { st.company(&f, &[], t) } else { who.clone() };
-    let mut burns = vec![];
     for (i, d) in st.heads.iter().enumerate().filter(|_| st.make.sort == Sort::Head) {
         let Some(b) = seated.get(i) else { continue };
         let mut r = d.rig(b, None);

@@ -13,13 +13,13 @@
 //! put her in, or taken her out, long before the last finger has shut, or opened.
 
 use crate::cast::Cast;
-use crate::conv;
 use crate::mill::{Floor, Kind};
 use bloom_core::body::skeleton::B;
 use bloom_core::life::doing::{Doing, Seated};
 use bloom_core::life::person::{Id, PLAYER};
 use bloom_core::life::stage::You;
 use bloom_core::world::berths;
+use bloom_core::world::block::full_opaque;
 use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::lit;
 use bloom_core::world::props::{p, Prop};
@@ -83,7 +83,8 @@ struct One {
     came: Option<(Id, Affine3A, f32)>,
     owed: f32,
     beat: u32,
-    lit: bool,
+    /// has it been looked into, who is in it?
+    met: bool,
 }
 
 #[derive(Default)]
@@ -145,7 +146,7 @@ impl Heads {
                 let Some(rig) = self.floor.rig(key) else { continue };
                 o.necks = (0..6).map_while(|i| rig.sockets.iter().find(|s| s.name == format!("neck.{i}")).map(|s| (s.bone, Affine3A::from_translation(s.at)))).collect();
                 o.rig = Some(rig);
-                self.floor.light(key, &mut |q| lit::light(&mut r, q));
+                self.floor.light(key, &mut |q| round_it(&mut r, q));
             }
         }
         // ---- the light round one of them after another is looked at again
@@ -156,7 +157,7 @@ impl Heads {
             // (whichever is near is looked at more often than its turn comes)
             let near = keys.iter().copied().min_by(|a, b| (self.all[a].pos - cam).length().total_cmp(&(self.all[b].pos - cam).length()));
             for k in [Some(keys[self.turn]), near.filter(|_| self.turn % 8 == 0)].into_iter().flatten() {
-                self.floor.light(MINE | k as u64, &mut |q| lit::light(&mut r, q));
+                self.floor.light(MINE | k as u64, &mut |q| round_it(&mut r, q));
             }
         }
         // ---- who is where, and what is being done
@@ -232,7 +233,7 @@ impl Heads {
         let spec = berths::spec_of(q);
         self.all.insert(q.id, One {
             prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
-            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, lit: false,
+            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false,
         });
     }
 
@@ -272,6 +273,10 @@ impl One {
             now[s.place as usize] = Some(*s);
         }
         self.heads = now;
+        if !std::mem::replace(&mut self.met, true) && now.iter().all(|h| h.is_none()) {
+            // (it has been empty for as long as anybody remembers, and does not start looking for whoever was in it because somebody comes round the corner)
+            self.clocks.empty = 99.0;
+        }
         let word = doing.iter().find(|d| d.prop == self.prop);
         self.since += dt;
         if let Some(r) = &mut self.running {
@@ -398,6 +403,12 @@ impl One {
     }
 }
 
+/// What light there is at a place near one of them; and none that counts, inside a wall.
+fn round_it(r: &mut Reader, q: Vec3) -> [f32; 4] {
+    let c = q.floor().as_ivec3();
+    if full_opaque(r.get(c.x, c.y, c.z)) { [0.0, 0.0, 0.0, -1.0] } else { lit::light(r, q) }
+}
+
 /// The second at which whoever is being taken out is free.
 fn served(s: &Score, long: f32) -> f32 {
     s.cues.iter().find(|c| matches!(c.what, What::Deed(bloom_mill::score::Deed::Serve(_)))).map_or(long * 0.85, |c| c.t)
@@ -430,6 +441,10 @@ fn body_of(id: Id, you: &You, cast: &Cast) -> Option<Body> {
             set(el, s * 0.24, 0.56, -0.05);
             set(wr, s * 0.17, 0.50, -0.30);
             set(ha, s * 0.15, 0.49, -0.37);
+        }
+        // (the right one is where they have it, if it is stretched out)
+        if (0.15..0.9).contains(&(you.hand - you.eye).length()) {
+            for (j, back) in [(J::HandR, 0.0), (J::WristR, 0.08)] { b.at[j as usize] = Affine3A::from_rotation_translation(q, you.hand + q * Vec3::Z * back) }
         }
         return Some(b);
     }
@@ -474,12 +489,8 @@ impl Heads {
     pub fn standing(&self) -> usize {
         self.floor.standing()
     }
-    /// Whose light has not been looked at yet: for photographs, where nobody has the time.
+    /// Has everything been put together that is near? (For photographs: there nobody has the time to wait and see.)
     pub fn ready(&self) -> bool {
-        self.all.values().all(|o| o.rig.is_some() || o.lit)
-    }
-    #[allow(dead_code)]
-    fn world(&self, prop: u32) -> Option<Transform3D> {
-        self.all.get(&prop).map(|o| conv::xf(&o.at, 1.0))
+        self.all.values().all(|o| o.rig.is_some())
     }
 }

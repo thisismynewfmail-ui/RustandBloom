@@ -550,6 +550,10 @@ impl Stage {
             // (they see them first, up there, and they cannot run)
             a.feel("fear", 0.95);
             if self.time > self.heads.hush {
+                // (whoever has a lantern round them has more than a voice to say it with)
+                if let (Some(Trade::Light), Some(Berth::Set(prop, i))) = (self.soc.trade_there(a.id), self.soc.p(a.id).droid.as_ref().map(|d| d.berth)) {
+                    self.does_soon(prop, a.pos, Wish { at: s.pos, ..Wish::new("warn", i, 0) });
+                }
                 self.heads.hush = self.time + 1.2;
                 self.cries(a, Cue::Warns, 0, 1.0);
                 self.noises.push(Noise { at: a.pos, loud: 42.0, by: a.id, dire: true, plea: Plea::None });

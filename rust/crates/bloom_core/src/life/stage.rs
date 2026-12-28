@@ -1682,6 +1682,8 @@ impl Stage {
                         s.push_back(Step::Face(q.pos.into()));
                         s.push_back(Step::Do { act: Act::Think, secs: 3.4, at: Some(Vec3::from(q.pos) + Vec3::Y * 1.4) });
                     }
+                    // (whoever has come for one of those on the rack has them come forward, one after another)
+                    s.extend(self.steps_to_the_rack(a, l, to));
                 }
                 match self.counter(l) {
                     Some((at, _)) => s.push_back(Step::Go { to: at, ok: 0.8, pace: Pace::Walk }),

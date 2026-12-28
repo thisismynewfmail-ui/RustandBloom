@@ -140,6 +140,10 @@ pub fn make_of(kind: u16) -> Option<&'static str> {
         _ => return None,
     })
 }
+/// And which kind of thing a machine of that name has been grown on to.
+pub fn kind_of(make: &str) -> Option<u16> {
+    [p::HEAD_SHELF, p::WAKING_FRAME, p::HEAD_CRADLE, p::HEAD_LAMP, p::HEAD_KIOSK, p::HEAD_SIGNAL, p::HEAD_BELL, p::HEAD_TILL, p::DOOR_NICHE, p::FORTUNE_BOX, p::HEAD_HEAP].into_iter().find(|k| make_of(*k) == Some(make))
+}
 /// Which of that make: the pale house's or the black one's, and how much of it has been mended by whoever had something left over.
 pub fn spec_of(q: &Prop) -> Spec {
     Spec { variant: (q.tier <= 1) as u8, long: 0.0, house: (q.culture == KURO) as u8 }

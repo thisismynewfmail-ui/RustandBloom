@@ -75,6 +75,8 @@ pub struct Dealt {
     pub keeper: Id,
     /// somebody who goes home with them
     pub with: Id,
+    /// or a head that is theirs now, and sits where it sat: they have to go over and take it out (in sight; out of it they have it already)
+    pub head: Id,
 }
 
 /// Whose money it is.
@@ -409,25 +411,17 @@ impl Society {
     }
     /// Somebody stands before those who stand there, and goes home with one of them; or before the shelves.
     fn has_one_of_them(&mut self, id: Id, l: Place) -> Option<Dealt> {
-        let spare = self.spare(Purse::Of(id));
-        let ph = self.p(id).nature();
-        let lonely = 1.0 - self.p(id).need.company;
-        let v: Vec<(Id, f32)> = if self.arch(l) == ANDROID_FACTORY { self.on_offer(l).into_iter().filter_map(|i| Some((i, self.p(i).droid.as_ref()?.price?))).collect() } else { self.on_the_shelves(l).into_iter().filter_map(|i| Some((i, self.head_price(l, i)?))).collect() };
-        let taste = |i: Id, price: f32| {
-            let q = self.p(i);
-            let d = q.droid.as_deref().expect("somebody who was made");
-            let own = crate::rng::hash01(self.seed ^ id as u64, &[d.class() as i64, d.head.model as i64, 0xF2]);
-            let warm = q.nature().temper.agree * lonely * 0.5 + if d.torso.is_none() { 0.25 * lonely * d.on as u8 as f32 } else { 0.0 };
-            0.5 * own + 0.5 * d.health() + warm - 0.55 * (price / spare.max(1.0)) + 0.1 * ph.temper.empathy
-        };
-        let (who, price) = v.into_iter().filter(|q| q.1 <= spare).map(|(i, p)| (taste(i, p), i, p)).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| (q.1, q.2))?;
+        let (_, who, price) = self.takes_a_fancy_to(id, l).into_iter().next()?;
         let live = self.live.contains(&who);
         let whole = self.p(who).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not);
         if !self.bought(who, id, l, price) {
             return None;
         }
         let name = self.p(who).given.clone();
-        if live {
+        let fetched = live && !whole && self.live.contains(&id) && matches!(self.p(who).droid.as_ref().map(|d| d.berth), Some(Berth::Set(..)));
+        if fetched {
+            // (it has been paid for, and is where it was. Whoever is looking sees them go and get it)
+        } else if live {
             // (whoever is looking sees them get down, and go along)
             let d = self.people[who as usize].droid.as_deref_mut().expect("it was made");
             d.berth = if whole { Berth::Free } else { Berth::Held(id) };
@@ -441,7 +435,30 @@ impl Society {
             let mut r = daily(self, 0x7AB1, who as i64);
             self.takes_home(id, who, &mut r);
         }
-        Some(Dealt { what: name, bill: price, with: if whole { who } else { 0 }, ..Dealt::default() })
+        Some(Dealt { what: name, bill: price, with: if whole { who } else { 0 }, head: if fetched { who } else { 0 }, ..Dealt::default() })
+    }
+    /// Has somebody made up their mind to have one of them for themselves?
+    pub(super) fn comes_for_one(&self, id: Id) -> bool {
+        self.works.wants.get(&id).is_some_and(|w| w.aim == Aim::Buy)
+    }
+    /// All that there is there for somebody who could pay for it, and what it costs: what they would like best comes first.
+    pub(super) fn takes_a_fancy_to(&self, id: Id, l: Place) -> Vec<(f32, Id, f32)> {
+        let spare = self.spare(Purse::Of(id));
+        let ph = self.p(id).nature();
+        let lonely = 1.0 - self.p(id).need.company;
+        let v: Vec<(Id, f32)> = if self.arch(l) == ANDROID_FACTORY { self.on_offer(l).into_iter().filter_map(|i| Some((i, self.p(i).droid.as_ref()?.price?))).collect() } else { self.on_the_shelves(l).into_iter().filter_map(|i| Some((i, self.head_price(l, i)?))).collect() };
+        let taste = |i: Id, price: f32| {
+            let q = self.p(i);
+            let d = q.droid.as_deref().expect("somebody who was made");
+            let own = crate::rng::hash01(self.seed ^ id as u64, &[d.class() as i64, d.head.model as i64, 0xF2]);
+            let warm = q.nature().temper.agree * lonely * 0.5 + if d.torso.is_none() { 0.25 * lonely * d.on as u8 as f32 } else { 0.0 };
+            0.5 * own + 0.5 * d.health() + warm - 0.55 * (price / spare.max(1.0)) + 0.1 * ph.temper.empathy
+        };
+        let mut v: Vec<(f32, Id, f32)> = v.into_iter().filter(|q| q.1 <= spare).map(|(i, p)| (taste(i, p), i, p)).collect();
+        // (of two that are liked as well as each other it is the last, as it always has been)
+        v.reverse();
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        v
     }
     /// Somewhere in the house where one would leave somebody who cannot stand up by themselves: by the chair, or by the bed.
     fn beside_a_chair(&self, l: Place, who: Id) -> [f32; 3] {
@@ -918,6 +935,9 @@ impl Stage {
         self.utter(a, b.keeper, &Topic::Order(b.what.clone()));
         if keeper.is_some() {
             self.mail.push((b.keeper, Msg::Say { from: a.id, topic: Topic::Price(b.what.clone(), b.bill.abs()), secs: 2.4 }));
+        }
+        if b.head != 0 {
+            self.is_sold(a, b.head);
         }
         if b.bill != 0.0 {
             self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 });

@@ -978,7 +978,10 @@ fn is_torn(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     s.fx(t, 0.26, Fx::Crackle, Spot::On(q.seat, Vec3::Y * 0.05), [0.0, 1.0, 0.0], 1.2);
     s.fx(t, 0.30, Fx::Gush, Spot::On(q.seat, Vec3::Y * 0.03), (way * 0.7 + Vec3::Y * 0.5).into(), 0.5);
     if on { s.power(who, t, 0.0, Some(2.0)); s.power(who, t + 0.10, 0.2, Some(0.5)); s.say(t + 0.15, Voice::Head, "torn"); }
-    s.perch(who, t, 0.42, Spot::On(q.seat, way * 0.75 + Vec3::Y * 0.12), Quat::from_axis_angle(way.cross(Vec3::Y).normalize_or(Vec3::X), -0.5), Ease::Out);
+    // (up first, out of the fingers and clear of whatever stands before her chin; then away)
+    let tips = |a: f32| Quat::from_axis_angle(way.cross(Vec3::Y).normalize_or(Vec3::X), a);
+    s.perch(who, t, 0.11, Spot::On(q.seat, way * 0.05 + Vec3::Y * 0.14), tips(-0.15), Ease::Out);
+    s.perch(who, t + 0.11, 0.33, Spot::On(q.seat, way * 0.75 + Vec3::Y * 0.18), tips(-0.5), Ease::Out);
     q.beads(s, t, 0.05, 3);
     // two of them stay bent out; the third only stands open
     let whole = d.below(3);

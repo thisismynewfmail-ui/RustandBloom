@@ -115,7 +115,7 @@ impl Track {
 
 /// Along or about which axis of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Dof { X, Y, Z, /** degrees about x */ RX, RY, RZ, /** all of it larger or smaller, from 0: as it is */ Size, /** 0 cold .. 1 white hot */ Heat }
+pub enum Dof { X, Y, Z, /** degrees about x */ RX, RY, RZ, /** all of it larger or smaller, from 0: as it is */ Size, /** 0 cold .. 1 white hot */ Heat, /** longer or shorter along its own y, from 0: a bellows, a column of oil */ Long, /** thicker or thinner across it, from 0: what is wound up */ Wide }
 
 /// What flies about, drips, burns or glows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -705,6 +705,12 @@ impl Score {
     pub fn jaws(&mut self, who: u8, nip: f32, slope: f32) {
         if let Some(c) = &mut self.holds[who as usize].crush { c.nip = Some((Track(vec![Key { t: 0.0, v: nip, e: Ease::Line }]), slope)); }
     }
+    /// The nip is at another height of the chamber from then on: down with whoever slips deeper while the jaws stand open, and back again with the bite, so that it is the bite that
+    /// presses them; or up over their head, and all of them is through.
+    pub fn nip(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
+        if let Some((n, _)) = self.holds[who as usize].crush.as_mut().and_then(|c| c.nip.as_mut()) { n.go(t, long, to, e); }
+        self.until(t + long);
+    }
     /// It is so hot in there, 0..1, and up to such a height of the chamber they have run already.
     pub fn melts(&mut self, who: u8, t: f32, long: f32, heat: f32, line: f32, e: Ease) {
         if let Some(c) = &mut self.holds[who as usize].crush { c.heat.go(t, long, heat, e); if c.line.at(t) < -8.0 { c.line.go(t, 0.01, -1.0, Ease::Line); } c.line.go(t + 0.02, long, line, e); }
@@ -814,6 +820,8 @@ impl Score {
                 Dof::RZ => p.turn(*b, Vec3::Z, v),
                 Dof::Size => p.grow[i] *= (1.0 + v).max(crate::station::GONE),
                 Dof::Heat => p.heat(*b, v),
+                Dof::Long => p.grow[i].y *= (1.0 + v).max(crate::station::GONE),
+                Dof::Wide => { let k = (1.0 + v).max(crate::station::GONE); p.grow[i].x *= k; p.grow[i].z *= k; }
             }
         }
         for (b, axis, k) in &self.spins {
@@ -836,10 +844,13 @@ impl Score {
             let (a, b) = (&h.to[k - 1], h.to.get(k).unwrap_or(&h.to[k - 1]));
             p.heeds.push(Heeds { bone: h.bone, from: a.v, to: b.v, mix: if b.t > a.t { b.e.at((t - a.t) / (b.t - a.t)) } else { 1.0 }, turns: h.turns, leans: h.leans, much: h.much.at(t) });
         }
+        // (an arm that its habit has kept busy sets out from there, and goes back to it at the end)
+        let gives = { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; 1.0 - s(t / 0.55).min(s((self.long - t) / 0.60)) };
         for (i, a) in self.arms.iter().enumerate() {
             if a.tip.len() < 2 && a.way.len() < 2 {
                 continue;
             }
+            p.was[i] = p.reach[i].filter(|_| gives > 0.0).map(|r| (r, gives));
             let k = a.tip.partition_point(|k| k.0.t <= t).max(1);
             let (from, to, mix, arc) = match a.tip.get(k) {
                 Some((b, arc)) => (a.tip[k - 1].0.v, b.v, b.e.at((t - a.tip[k - 1].0.t) / (b.t - a.tip[k - 1].0.t).max(1e-4)), *arc),

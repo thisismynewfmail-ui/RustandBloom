@@ -176,6 +176,8 @@ pub struct Pose {
     /// how brightly its lamps burn
     pub lamp: Vec<f32>,
     pub reach: Vec<Option<Reach>>,
+    /// what the habit wanted of an arm, and how much of that is still in it: while a score begins, and as it ends
+    pub was: Vec<Option<(Reach, f32)>>,
     pub things: Vec<Rests>,
     pub heeds: Vec<Heeds>,
     /// how fast it is running (0..1), for whatever trembles; and its clock
@@ -320,7 +322,7 @@ impl Rig {
 
     pub fn still(&self) -> Pose {
         let n = self.bones.len();
-        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
+        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
     }
 
     /// Where every part is.
@@ -415,15 +417,18 @@ impl Rig {
     fn bend(&self, k: usize, foot: Affine3A, p: &Pose, who: &[Body], bones: &mut [Affine3A]) -> f32 {
         let a = &self.arms[k];
         let home = foot.transform_point3(a.home.0);
-        let (tip, mut d, roll, open) = match &p.reach[k] {
-            None => (home, foot.transform_vector3(a.home.1).normalize_or(Vec3::NEG_Y), 0.0, 0.4),
-            Some(r) => {
-                let (s, e) = (Vec3::from(self.frame(r.from, p, who, bones, 0).translation), Vec3::from(self.frame(r.to, p, who, bones, 0).translation));
-                let tip = s.lerp(e, r.mix) + r.arc * (4.0 * r.mix.clamp(0.0, 1.0) * (1.0 - r.mix.clamp(0.0, 1.0))) + r.shake;
-                let root = foot.transform_point3(Vec3::Y * a.lift);
-                let (w0, w1) = (self.way(r.way.0, tip, root, p, who, bones), self.way(r.way.1, tip, root, p, who, bones));
-                (tip, turned_to(w0, w1, r.way.2), r.roll, r.open)
-            }
+        let want = |r: &Reach| {
+            let (s, e) = (Vec3::from(self.frame(r.from, p, who, bones, 0).translation), Vec3::from(self.frame(r.to, p, who, bones, 0).translation));
+            let tip = s.lerp(e, r.mix) + r.arc * (4.0 * r.mix.clamp(0.0, 1.0) * (1.0 - r.mix.clamp(0.0, 1.0))) + r.shake;
+            let root = foot.transform_point3(Vec3::Y * a.lift);
+            let (w0, w1) = (self.way(r.way.0, tip, root, p, who, bones), self.way(r.way.1, tip, root, p, who, bones));
+            (tip, turned_to(w0, w1, r.way.2), r.roll, r.open)
+        };
+        let (tip, mut d, roll, open) = match (&p.reach[k], &p.was[k]) {
+            (None, _) => (home, foot.transform_vector3(a.home.1).normalize_or(Vec3::NEG_Y), 0.0, 0.4),
+            (Some(r), None) => want(r),
+            // (what the habit had it do is not broken off: it sets out from there)
+            (Some(r), Some((w, k))) => { let (a, b) = (want(r), want(w)); (a.0.lerp(b.0, *k), turned_to(a.1, b.1, *k), a.2 + (b.2 - a.2) * k, a.3 + (b.3 - a.3) * k) }
         };
         let hand = |w: Vec3, d: Vec3, front: Vec3| {
             // its own -y the way it points, its front as nearly as it can where the arm looks

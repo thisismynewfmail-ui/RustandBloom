@@ -25,7 +25,7 @@ use crate::droid::Berth;
 use crate::rng::{hash, hash01, Rng};
 use crate::world::berths::{self, Trade};
 use crate::world::props::{p, Prop};
-use bloom_mill::body::Part;
+use bloom_mill::body::{Body, Part, J, NJ};
 use bloom_mill::rig::Rig;
 use bloom_mill::score::{self, Score, Voice as Mouth, What};
 use bloom_mill::station::{self, Job, Make, Mind, Now, Spec};
@@ -114,7 +114,7 @@ fn known(make: &str, spec: Spec) -> Option<Arc<Known>> {
     static ALL: OnceLock<Mutex<All>> = OnceLock::new();
     let make = station::by_id(make)?;
     let mut v = ALL.get_or_init(Default::default).lock();
-    Some(v.entry((make.id, spec.variant, spec.house)).or_insert_with(|| Arc::new(Known { make, spec, rig: make.rig(&spec) })).clone())
+    Some(v.entry((make.id, spec.variant, spec.house)).or_insert_with(|| Arc::new(Known { make, spec, rig: make.bones(&spec) })).clone())
 }
 
 /// How long each of these takes as a rule, and at which second it has done what it is there for. (Every score is a little longer or shorter than that,
@@ -193,6 +193,8 @@ struct Under {
     /// the second that everybody waits for
     serves: f32,
     after: Vec<After>,
+    /// it has been settled what is said when it has done it: then the score need not find anything
+    worded: bool,
     /// where whoever has asked for it stood then
     from: Vec3,
     /// whom it has taken away from where they sat, for as long as it lasts
@@ -203,11 +205,20 @@ struct Under {
 pub struct Busy {
     now: Vec<Under>,
     next: Vec<(Prop, Wish)>,
+    /// what somebody has thought of who was in the middle of something else: it begins at the next step
+    soon: Vec<(u32, Vec3, Wish)>,
     uses: FxHashMap<u32, u32>,
     /// how often somebody has gone round what it has to say
     pub(super) rounds: FxHashMap<u32, usize>,
-    /// which place of a rack has come forward, and has not been sent back
+    /// which place of a rack has come forward, and has not been sent back; and whom somebody has come forward for them, in which order
     forward: FxHashMap<u32, f32>,
+    before: FxHashMap<Id, Vec<(u8, Id)>>,
+    /// what has been paid for, by whom, and until when they have to go and get it
+    paid: Vec<(Id, Id, f32)>,
+    /// what stood on the ticket under somebody's chin when it was last looked at
+    tickets: FxHashMap<Id, f32>,
+    /// whoever has been told at the door that there is nobody in, or that they are not wanted
+    turned: rustc_hash::FxHashSet<Id>,
     /// what somebody has asked of it last, how often, and when
     asked: FxHashMap<(u32, Id), (&'static str, u8, f32)>,
     /// whom somebody has tried to wake today, and which day that was
@@ -328,7 +339,8 @@ impl Stage {
             d.long = s.long;
         }
         let long = d.long;
-        self.heads.busy.now.push(Under { doing: d, room, known: k, serves: at.min(long), after: w.after, from, moved: vec![] });
+        let worded = w.after.iter().any(|a| matches!(a, After::Says(..) | After::Cries(..)));
+        self.heads.busy.now.push(Under { doing: d, room, known: k, serves: at.min(long), after: w.after, worded, from, moved: vec![] });
         long
     }
     /// How whoever does it goes about it, and how whoever it is done to takes that: 0 .. 1 each.
@@ -344,8 +356,15 @@ impl Stage {
 
     // ------------------------------------------------------------------------------------ going on
 
+    /// The same, from within whatever somebody is doing who is in it themselves: a moment later.
+    pub(super) fn does_soon(&mut self, prop: u32, at: Vec3, w: Wish) {
+        self.heads.busy.soon.push((prop, at, w));
+    }
     /// So much later. What there is to come of it comes; and whoever has gone off with somebody whom it still had hold of has torn them out.
     pub(super) fn mind_doing(&mut self, dt: f32) {
+        for (prop, at, w) in std::mem::take(&mut self.heads.busy.soon) {
+            if let Some(q) = self.the_thing(prop, at) { self.does_so(&q, w); }
+        }
         self.heads.busy.round -= dt;
         if self.heads.busy.round <= 0.0 {
             self.heads.busy.round = 1.0;
@@ -357,13 +376,15 @@ impl Stage {
         }
         let mut now = std::mem::take(&mut self.heads.busy.now);
         let (mut due, mut torn, mut stirs): (Vec<(Doing, Vec3, After)>, Vec<Doing>, Vec<(Id, Affine3A)>) = (vec![], vec![], vec![]);
-        let mut felt: Vec<(Id, Id, What)> = vec![];
+        let mut felt: Vec<(Id, Id, &'static str, What)> = vec![];
         for u in &mut now {
             let was = u.doing.t;
             u.doing.t += dt * u.doing.rate;
             let (t, head) = (u.doing.t, u.doing.head);
             if let Some((_, s)) = &u.known {
-                felt.extend(s.between(if was <= 0.0 { -1.0 } else { was }, t).iter().filter(|c| matches!(c.what, What::Hurt(_) | What::Dread(_) | What::Say(Mouth::Head, _))).map(|c| (head, u.doing.by, c.what)));
+                // (what has been settled is said when it is time for it. The rest is what comes to somebody in the middle of it)
+                let own = |about: &str| u.worded && (about.rsplit('.').next() == Some(u.doing.what) || matches!(about, "in" | "out" | "torn"));
+                felt.extend(s.between(if was <= 0.0 { -1.0 } else { was }, t).iter().filter(|c| match c.what { What::Hurt(_) | What::Dread(_) => true, What::Say(Mouth::Head, about) => !own(about), _ => false }).map(|c| (head, u.doing.by, u.doing.make, c.what)));
             }
             if was < u.serves && t >= u.serves {
                 match u.doing.what {
@@ -407,7 +428,7 @@ impl Stage {
                 }
             }
         }
-        for (head, by, w) in felt { self.feels_it(head, by, w) }
+        for (head, by, make, w) in felt { self.feels_it(head, by, make, w) }
         for (d, from, a) in due { self.comes_of_it(&d, from, a) }
         for d in torn { self.torn_out(&d) }
         self.whoever_waited();
@@ -439,7 +460,7 @@ impl Stage {
         self.heads.busy.next.retain(|n| n.0.id != prop);
     }
     /// What it does to whoever is in it, second by second.
-    fn feels_it(&mut self, id: Id, by: Id, w: What) {
+    fn feels_it(&mut self, id: Id, by: Id, make: &str, w: What) {
         if id == 0 || !self.soc.p(id).alive() || !self.soc.p(id).wakeful() {
             return;
         }
@@ -452,9 +473,9 @@ impl Stage {
                 if let Some(a) = self.get_mut(id) { a.feel("fear", k) }
             }
             What::Say(_, about) => {
-                let v = lines(about);
+                let v = words(make, about, self.soc.p(id));
                 if !v.is_empty() && self.soc.p(id).perch.as_ref().is_none_or(|k| k.mute < 0.7) && self.get(id).is_some_and(|a| a.say.is_none()) {
-                    let l = self.one_of(id, v);
+                    let l = self.one_of(id, &v).replace("{name}", &self.soc.p(id).given);
                     self.says_there(id, by, l, 0.4);
                 }
             }
@@ -557,14 +578,19 @@ impl Stage {
     }
     /// The same, about so much, or about some place in particular.
     pub(super) fn asks_for(&mut self, by: Id, q: &Prop, what: &'static str, much: f32, of: Option<Vec3>) -> Option<f32> {
+        self.asks_there(by, q, None, what, much, of)
+    }
+    /// And the same of whoever is in one place of several.
+    pub(super) fn asks_there(&mut self, by: Id, q: &Prop, place: Option<u8>, what: &'static str, much: f32, of: Option<Vec3>) -> Option<f32> {
         let (make, trade) = (berths::make_of(q.kind)?, berths::trade_of(q.kind)?);
         let grown = by == 0 || self.soc.p(by).adult(&self.soc.clock);
         let what = match (make, what) { ("fortune", "tell" | "ninth" | "stuck") if !grown => "small", (_, w) => w };
         if !grown && !HARMLESS.contains(&(make, what)) {
             return None;
         }
-        let who = self.whoever_is_in(q.id).into_iter().find(|v| self.soc.p(v.1).wakeful());
-        let Some((place, id)) = who else { return self.nobody_there(by, q, trade, what) };
+        let up: Vec<(u8, Id)> = self.whoever_is_in(q.id).into_iter().filter(|v| self.soc.p(v.1).wakeful() && place.is_none_or(|i| i == v.0)).collect();
+        let who = up.get(hash(self.soc.seed, &[q.id as i64, by as i64, (self.time * 0.1) as i64, 0x91A]) as usize % up.len().max(1));
+        let Some((place, id)) = who.copied() else { return self.nobody_there(by, q, trade, what) };
         let here = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
         let again = self.has_asked(by, q.id, what);
         let (now, given) = (self.soc.clock.t, self.soc.p(id).given.clone());
@@ -687,7 +713,22 @@ impl Stage {
             },
             Trade::Wait => match what {
                 "study" => w.after.push(After::Reads(self.soc.last_of_them(here, id))),
-                "chosen" if !quiet => w.after.push(After::Cries(Cue::Beg, 0.4)),
+                "chosen" => {
+                    if let Some(a) = self.get_mut(id) { a.feel("surprise", 0.4); a.feel("fear", 0.15) }
+                    if !quiet { w.after.push(After::Says(self.one_of(id, lines("chosen")), 0.4)) }
+                }
+                "passed" => {
+                    // (it has been looked at, and sent back. That does something to somebody, every time)
+                    if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.dread = (d.dread + 0.02).min(1.0) }
+                    if let Some(a) = self.get_mut(id) { a.feel("sadness", 0.3) }
+                    if !quiet { w.after.push(After::Says(self.one_of(id, lines("passed")), 0.35)) }
+                }
+                "again" => {
+                    // it is awake, and has said something that is not to be on the paper
+                    if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.dread = (d.dread + 0.03).min(1.0) }
+                    self.soc.p_mut(id).mood.add("fear", 0.2);
+                    if !quiet { w.after.push(After::Says(self.one_of(id, lines("again")), 0.4)) }
+                }
                 _ => {}
             },
             // (by hand. Whoever is up there thinks about it, and may see it otherwise)
@@ -764,6 +805,7 @@ impl Stage {
         let night = !(6.5..22.0).contains(&self.soc.clock.hour());
         let mut r = Rng::new(hash(self.soc.seed, &[id as i64, by as i64, self.soc.clock.t as i64, 0xD0]));
         let say = |k: &str, r: &mut Rng| r.pick(lines(k)).to_string();
+        // (a door has other words for it than a till)
         if theirs || t.is_some_and(|t| t.like > 0.4) && told.is_none() {
             let more = if theirs { String::new() } else { format!(" {who}") };
             return ("friend", say("friend", &mut r) + &more, if theirs { 0 } else { n });
@@ -773,7 +815,7 @@ impl Stage {
         }
         // (the watch is let in, whoever it is)
         if by != 0 && !q.role.law() && (q.wanted > 20.0 && night || t.is_some_and(|t| t.fear > 0.45 || t.like < -0.45) || fear > 0.75 && night) {
-            return ("refuse", say("refuse", &mut r), 0);
+            return ("refuse", say("niche.refuse", &mut r), 0);
         }
         if n == 0 { return ("nobody", who, 0) }
         if night { return ("night", format!("{} {who}", say("night", &mut r)), n) }
@@ -827,10 +869,16 @@ impl Stage {
             }
             p::HEAD_TILL => if a.hold.iter().any(|h| *h != 0) { "price" } else { "naught" },
             p::HEAD_KIOSK => ["map", "hour", "always", "hour"][a.rng.below(4)],
-            p::HEAD_BELL => if !grown || a.rng.chance(0.75) { "look" } else { "tap" },
+            p::HEAD_BELL => {
+                let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
+                let lives = |i: Id| self.soc.p(i).home.map(|h| (h.town, h.lot)) == l && l.is_some();
+                let guest = grown && lives(a.id) && self.near(q.pos.into(), 6.0).any(|s| s.kind == Being::Person && !s.head && s.id != a.id && !lives(s.id) && self.soc.p(s.id).adult(&self.soc.clock));
+                if guest && k == 0 { "guest" } else if grown && lives(a.id) && a.rng.chance(0.3) { "wind" } else if !grown || a.rng.chance(0.75) { "look" } else { "tap" }
+            }
             p::DOOR_NICHE => "answer",
             p::FORTUNE_BOX => if grown { "tell" } else { "small" },
-            p::WAKING_FRAME => if matches!(role, Role::Mechanic | Role::Engineer | Role::Scientist) && k == 0 { "test" } else { "study" },
+            p::WAKING_FRAME => if !matches!(role, Role::Mechanic | Role::Engineer | Role::Scientist) { "study" } else if k == 0 { "test" } else if self.somebody_says_no(q) && a.rng.chance(0.5) { "again" } else { "study" },
+            p::HEAD_SHELF if role.law() => "read",
             _ => "look",
         };
         let much = if what == "price" { a.hold.iter().find(|h| **h != 0).map_or(1.0, |h| item::def(*h).value * 1.3) } else { 0.0 };
@@ -839,12 +887,18 @@ impl Stage {
     /// Stand before it, ask it that, and wait until one has it. True when that is over.
     pub(super) fn puts_to(&mut self, a: &mut Live, prop: u32, at: Vec3, what: &'static str, of: Vec3, dt: f32) -> bool {
         self.turn(a, yaw_of(at - a.pos), dt);
+        if what == "choose" {
+            return self.has_them_come_forward(a, prop, at, dt);
+        }
         if a.t - dt <= 0.0 {
             let Some(q) = self.the_thing(prop, at) else { return true };
             if what == "wake" {
                 a.sub = self.wakes_whoever_is_in(a, &q);
             } else {
                 a.sub = self.asks_for(a.id, &q, what, 0.0, (of != Vec3::ZERO).then_some(of)).unwrap_or(0.0);
+            }
+            if q.kind == p::DOOR_NICHE && self.is_about(prop).is_some_and(|d| d.by == a.id && matches!(d.what, "lie" | "nobody" | "refuse")) {
+                self.heads.busy.turned.insert(a.id);
             }
             (a.act, a.tgt, a.rate) = (match q.kind { p::HEAD_KIOSK => Act::Explain, p::DOOR_NICHE => Act::Open, _ => Act::Operate }, Some(at + Vec3::Y * 1.2), 1.0);
         }
@@ -855,8 +909,77 @@ impl Stage {
             (a.act, a.tgt) = (Act::None, None);
         }
         let over = a.t >= a.sub;
-        if over { (a.act, a.tgt) = (Act::None, None) }
+        if over {
+            (a.act, a.tgt) = (Act::None, None);
+            if self.heads.busy.turned.remove(&a.id) {
+                // (they believe it, or act as if they did. It is all one: they go)
+                a.plan.truncate(1);
+                a.plan.push_back(Step::Stay(Stay::Mill));
+                self.soc.drop_errand(a.id);
+            }
+        }
         over
+    }
+    /// Somebody stands before the rack, with the price of one of them in their pocket. One after another comes forward for them, and goes back again; and the last of
+    /// them, whom they like best, stays as it is until they have been to the counter. (Nobody whom they could not pay for has to come out.)
+    fn has_them_come_forward(&mut self, a: &mut Live, prop: u32, at: Vec3, dt: f32) -> bool {
+        const EACH: f32 = 6.6;
+        const LOOKS: f32 = 4.0;
+        let was = a.t - dt;
+        if was <= 0.0 {
+            let l = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32);
+            let there = self.whoever_is_in(prop);
+            let mut v: Vec<(u8, Id)> = l.map(|l| self.soc.takes_a_fancy_to(a.id, l)).unwrap_or_default().into_iter().filter_map(|x| there.iter().find(|t| t.1 == x.1).copied()).collect();
+            v.truncate(a.rng.int(2, 4) as usize);
+            v.reverse();
+            self.heads.busy.before.insert(a.id, v);
+        }
+        let v = self.heads.busy.before.get(&a.id).cloned().unwrap_or_default();
+        let Some(q) = self.the_thing(prop, at).filter(|_| !v.is_empty()) else { return true };
+        let k = ((a.t / EACH) as usize).min(v.len() - 1);
+        let (since, last) = (a.t - k as f32 * EACH, k + 1 == v.len());
+        if since - dt <= 0.0 {
+            let eye = a.eye();
+            self.asks_there(a.id, &q, Some(v[k].0), "chosen", 0.0, Some(eye));
+        }
+        if !last && since - dt < LOOKS && since >= LOOKS {
+            self.asks_there(a.id, &q, Some(v[k].0), "passed", 0.0, None);
+        }
+        let face = berths::placed(&q, v[k].0).transform_point3(Vec3::Y * 0.2);
+        a.focus = Focus { at: face, who: v[k].1, pull: 1.2, until: self.time + 0.3 };
+        (a.act, a.tgt) = (if since < LOOKS { Act::Think } else { Act::None }, Some(face));
+        let over = last && since >= LOOKS;
+        if over {
+            (a.act, a.tgt) = (Act::None, None);
+            self.heads.busy.before.remove(&a.id);
+        }
+        over
+    }
+    /// It is theirs now. It is punched, and the slip goes into the drawer; and they go over and take it out with their own hands.
+    pub(super) fn is_sold(&mut self, a: &mut Live, id: Id) {
+        let Some(Berth::Set(prop, place)) = self.soc.p(id).droid.as_ref().map(|d| d.berth) else { return };
+        let Some(at) = self.get(id).map(|b| b.pos) else { return };
+        if let Some(q) = self.the_thing(prop, at).filter(|q| q.kind == p::HEAD_SHELF) {
+            let mut w = Wish { at: a.eye(), ..Wish::new("sold", place, 0) };
+            if self.soc.p(id).perch.as_ref().is_none_or(|k| k.mute < 0.7) { w.after.push(After::Says(self.one_of(id, lines("sold")), 0.45)) }
+            self.does_so(&q, w);
+        }
+        self.heads.busy.paid.push((a.id, id, self.time + 60.0));
+        a.plan.insert(1.min(a.plan.len()), Step::Bear { who: id, what: Bear::Home });
+    }
+    /// There is somebody in it who has a will of their own, and has not learnt yet to keep that to themselves.
+    fn somebody_says_no(&self, q: &Prop) -> bool {
+        self.whoever_is_in(q.id).iter().any(|v| self.soc.p(v.1).wakeful() && (self.soc.p(v.1).nature().temper.aggro > 0.5 || self.soc.p(v.1).mood.anger > 0.3))
+    }
+    /// What somebody does who has come for one of those on the rack.
+    pub(super) fn steps_to_the_rack(&mut self, a: &Live, l: Place, to: Vec3) -> Vec<Step> {
+        if !self.soc.comes_for_one(a.id) || self.soc.arch(l) != crate::civ::arch::RECYCLER {
+            return vec![];
+        }
+        let v = self.soc.takes_a_fancy_to(a.id, l);
+        // (the rack on which there is somebody whom they could have)
+        let Some(q) = self.find_prop(to, 24.0, |q| q.kind == p::HEAD_SHELF && self.whoever_is_in(q.id).iter().any(|t| v.iter().any(|x| x.1 == t.1))) else { return vec![] };
+        vec![Step::Go { to: self.before(&q), ok: 0.7, pace: Pace::Stroll }, Step::Ask { prop: q.id, at: q.pos.into(), what: "choose", of: Vec3::ZERO }]
     }
     /// At the till, with a coin in the hand. (What it comes to is written in the books when they have done with being there, as it is for everybody whom
     /// nobody sees: here it is only handed over.)
@@ -888,6 +1011,11 @@ impl Stage {
     pub(super) fn the_till_has_seen_it(&mut self, by: Id, seen: &[Id]) {
         let at = self.stands_at(by);
         let lot = |q: Vec3| self.soc.land.lot_at(q.x.floor() as i32, q.z.floor() as i32);
+        // (whoever is under a glass can only turn to the door that they went out by, and stay like that)
+        if let Some(q) = self.about(at, 9.0, 2.5, |q| q.kind == p::HEAD_BELL).into_iter().find(|q| lot(q.pos.into()) == lot(at) && self.whoever_is_in(q.id).iter().any(|v| seen.contains(&v.1))) {
+            let door = lot(at).map_or(at, |l| Vec3::from(self.soc.entry(l)) + Vec3::Y * 1.4);
+            self.does(&q, 0, "witness", 0, 0.0, door);
+        }
         let Some(q) = self.till_by(at).filter(|q| lot(q.pos.into()) == lot(at)) else { return };
         if self.whoever_is_in(q.id).iter().any(|v| seen.contains(&v.1)) {
             self.asks_for(by, &q, "thief", 0.0, Some(at + Vec3::Y));
@@ -940,10 +1068,59 @@ impl Stage {
                 if trade.is_some_and(|t| t.work()) { self.somebody_finds_the_switch(id, prop, at, hour) }
                 continue;
             }
-            if trade == Some(Trade::Light) && self.is_about(prop).is_none() {
-                self.looks_after_somebody(id, prop, place, at);
+            match trade {
+                Some(Trade::Light) if self.is_about(prop).is_none() => self.looks_after_somebody(id, prop, place, at),
+                Some(Trade::Door) => self.is_in_to_nobody(id, at),
+                Some(Trade::Wait) => self.marked_down(id, prop, place, at),
+                _ => {}
             }
         }
+        // ---- what has been paid for, and nobody has come for: whoever bought it has it all the same
+        let paid = std::mem::take(&mut self.heads.busy.paid);
+        for (who, id, until) in paid {
+            let there = self.soc.p(id).alive() && self.soc.p(id).droid.as_ref().is_some_and(|d| d.owner == who && matches!(d.berth, Berth::Set(..)));
+            if !there { continue }
+            if now < until && self.at.contains_key(&who) {
+                self.heads.busy.paid.push((who, id, until));
+                continue;
+            }
+            self.dismiss(id);
+            let mut r = Rng::new(hash(self.soc.seed, &[who as i64, id as i64, 0x7AB1]));
+            self.soc.takes_home(who, id, &mut r);
+        }
+    }
+    /// The figures under somebody's chin have gone down since it was last looked at: that is done figure by figure, and they are there while it is.
+    fn marked_down(&mut self, id: Id, prop: u32, place: u8, at: Vec3) {
+        let Some(p) = self.soc.p(id).droid.as_ref().and_then(|d| d.price) else { return };
+        let was = *self.heads.busy.tickets.entry(id).or_insert(p);
+        if p < was && self.is_about(prop).is_none() {
+            if let Some(q) = self.the_thing(prop, at).filter(|q| q.kind == p::HEAD_SHELF) { self.does(&q, place, "price", 0, p, Vec3::ZERO); }
+            self.heads.busy.tickets.insert(id, p);
+            if let Some(a) = self.get_mut(id) { a.feel("sadness", 0.25) }
+        } else if p > was {
+            self.heads.busy.tickets.insert(id, p);
+        }
+    }
+    /// There are evenings on which somebody is in to nobody, and there are people who have a reason for that. They go to the box beside the door, and tell it what it is to
+    /// say.
+    fn is_in_to_nobody(&mut self, id: Id, at: Vec3) {
+        let Some(l) = self.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32).or_else(|| self.soc.p(id).home.map(|h| (h.town, h.lot))) else { return };
+        if self.soc.p(id).told.is_some() {
+            return;
+        }
+        let slot = (self.soc.clock.t / 10.0) as i64;
+        let who = self.soc.present(l).filter(|i| *i != id && *i > PLAYER && self.soc.p(*i).home.is_some_and(|h| (h.town, h.lot) == l) && !self.soc.p(*i).made() && self.soc.p(*i).adult(&self.soc.clock)).find(|i| {
+            let q = self.soc.p(*i);
+            let want = 0.05 * (q.wanted / 40.0).min(1.0) + 0.02 * (q.crowded - 0.75).max(0.0) * 4.0 + 0.02 * (q.mood.shame + q.mood.grief - 0.8).max(0.0);
+            want > 0.002 && hash01(self.soc.seed, &[*i as i64, id as i64, slot, 0x407]) < want
+        });
+        let Some(who) = who else { return };
+        let Some(i) = self.at.get(&who).copied() else { return };
+        let Some(mut a) = self.live[i].take() else { return };
+        if a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.anchored && !a.plan.iter().take(2).any(|s| s.firm()) && self.could_do(who, id, super::sayso::Order::NotIn).is_ok() {
+            self.goes_and_tells(&mut a, id, super::sayso::Order::NotIn);
+        }
+        self.live[i] = Some(a);
     }
     /// Alone, drunk, limping, or with somebody behind them: there is not much that one can do about that from up there, but there is something.
     fn looks_after_somebody(&mut self, id: Id, prop: u32, place: u8, at: Vec3) {
@@ -1070,15 +1247,49 @@ impl Stage {
     }
 }
 
+/// What comes to somebody who is in one of these when that has happened there: whoever built it has written some of it, and the rest is here. (Whoever has given
+/// up says what one says then.)
+fn words(make: &str, about: &str, q: &super::person::Person) -> Vec<&'static str> {
+    use bloom_mill::station::Temper;
+    let mine = |l: &station::Line| l.who == Mouth::Head && l.about == about;
+    let own: Vec<&station::Line> = station::lines(make).iter().filter(|l| mine(l)).collect();
+    if !own.is_empty() {
+        let mute = q.perch.as_ref().map_or(0.0, |k| k.mute);
+        let (m, n) = (&q.mood, q.nature());
+        let so = if mute > 0.6 { Temper::Numb } else if m.fear > 0.45 { Temper::Pleads } else if m.anger > 0.4 { Temper::Fights } else if n.temper.agree > 0.4 { Temper::Fond } else if n.temper.extra > 0.4 { Temper::Talks } else { Temper::Any };
+        let v: Vec<&'static str> = own.iter().filter(|l| l.temper == so || l.temper == Temper::Any).map(|l| l.text).collect();
+        return if v.is_empty() { own.iter().map(|l| l.text).collect() } else { v };
+    }
+    let last = about.rsplit('.').next().unwrap_or(about);
+    let v = lines(&format!("{make}.{last}"));
+    if v.is_empty() { lines(last) } else { v }.to_vec()
+}
+
 /// Where the end of the neck of whoever is in that place is just then, in the room the thing stands in, if it is about something that moves them.
 fn sits_so(k: &Known, s: &Score, place: u8, t: f32) -> Option<Affine3A> {
     let mut q = k.rig.still();
     (q.now, q.rate) = (t, 1.0);
     (k.make.habit)(&k.rig, &k.spec, &mut q, &Now { clock: t, run: t, rate: 1.0, t: Some(t), awake: 1.0, ..Default::default() });
     s.pose(&mut q, t);
-    let f = k.rig.solve(&q, &[]);
-    let so = k.rig.sockets.iter().find(|x| x.name == format!("neck.{place}"))?;
+    // (it is told of a head at every place, and of somebody who stands before it, as it is told by whoever draws it. Whose they are makes no difference to where they are)
+    let n = k.rig.sockets.iter().filter(|x| x.name.starts_with("neck.")).count() as u8;
+    let kind = berths::kind_of(k.make.id)?;
+    let mut who: Vec<Body> = (0..n).map(|i| only_a_head(&berths::seat_at(kind, i), berths::HEAD)).collect();
+    who.push(Body::default().moved(Affine3A::from_rotation_translation(Quat::from_rotation_y(std::f32::consts::PI), Vec3::new(0.0, 0.0, -1.1))));
+    let f = k.rig.solve(&q, &who);
+    if let Some(h) = s.held(&k.rig, &q, &f, &who, t).get(place as usize).filter(|h| h.neck) {
+        return Some(h.seat);
+    }
+    let so = k.rig.sockets.iter().find(|x| x.name.strip_prefix("neck.").is_some_and(|i| i.parse() == Ok(place)))?;
     Some(f.bones[so.bone as usize] * Affine3A::from_translation(so.at))
+}
+
+/// Somebody of whom there is only a head, as one of these is told of them: where the end of the neck is, the middle of the head, and the skin between the eyes.
+pub fn only_a_head(seat: &Affine3A, size: Vec3) -> Body {
+    let mut b = Body { at: [*seat; NJ], has: Part::Head.bit(), tall: 1.65 };
+    b.at[J::Head as usize] = *seat * Affine3A::from_translation(Vec3::Y * size.y * 0.5);
+    b.at[J::Face as usize] = *seat * Affine3A::from_translation(Vec3::new(0.0, size.y * 0.5, -size.z * 0.5));
+    b
 }
 
 /// Whoever reads the drums aloud.
@@ -1113,6 +1324,9 @@ pub(super) fn lines(about: &str) -> &'static [&'static str] {
         "refuse" => &["Not to you. I am sorry. I have been told so.", "Not at this hour. The drawer does not open for me either.", "I may not. Please don't ask me why. I should have to tell you."],
         "thief" => &["Put that back!", "That has not been paid for! I know what has been paid for!", "I saw that. I see everything that is on this counter.", "Somebody! I can't go after them! Somebody!"],
         "count" => &["It is right, to the coin.", "There is one too many. I don't know whose it is.", "It is short. It was short when it came to me."],
+        "right" => &["It is right, to the coin.", "It comes out. It always comes out, if one is let alone.", "Nothing over, and nothing missing. That was today."],
+        "wrong" => &["It is short. It was short when it came to me.", "There is one missing. I have nowhere to put one.", "Count it again. Please. Count it again before you tell them."],
+        "shut" => &["We are shut. I am not. We are.", "Come back when it is light. I shall be here.", "Not at this hour. The drawer does not open for me either."],
         // ---- the terminal
         "none" => &["There is nobody of that name. There may have been.", "The drawer is there, and nothing is in it.", "I have looked twice. Nobody has written them down."],
         // ---- the post
@@ -1126,7 +1340,7 @@ pub(super) fn lines(about: &str) -> &'static [&'static str] {
         // ---- the box by the door
         "friend" => &["There you are. It is open.", "I heard you at the corner. Go in.", "I know your step. I had it open before you were at the gate."],
         "lie" => &["There is nobody in. I was... There is nobody in.", "They have gone out. I could not say for how long.", "No. Nobody. I will say that you were here."],
-        "refuse_door" => &["They will not see you. I am only saying it."],
+        "niche.refuse" => &["They will not see you. I am only saying it.", "No. It is not I who says so. It is only I who has to.", "I know who you are. That is why.", "Not tonight. I have been told to say that it is late."],
         "night" => &["Do you know what hour it is? I always do.", "It is late. Who is that?", "Not so loud. They have the lamp out."],
         // ---- the lamp
         "after" => &["Mind the kerb. There.", "I can see you as far as the corner.", "A little to the left. That's it. That's the pavement.", "Go on. I have you."],
@@ -1136,8 +1350,16 @@ pub(super) fn lines(about: &str) -> &'static [&'static str] {
         "wake" => &["Is it morning?", "There is a light.", "Who is that? Is that me?", "I was just... No. I don't think that I was.", "Hello. I can hear that I am saying it.", "It was not dark. There was not any dark.", "Did I say something?"],
         "again" => &["No. I said no.", "I have said this before. Have I said this before?", "Please don't. I had only just begun."],
         // ---- the rack
+        "chosen" => &["Me?", "I can count, and I don't sing unless I am asked.", "Is it you? I had thought of somebody taller.", "I am not heavy. Try. I am not heavy at all."],
+        "passed" => &["That's all right.", "Another time, then.", "It was the light. I look better by day.", "Did I say something?"],
+        "rack.price" => &["That is less than yesterday.", "How far down does it go?", "I can hear the figures. You need not read them out."],
         "sold" => &["Me? It is me?", "Which of us? Oh. Oh.", "Good-bye. No, you. All of you. Good-bye."],
         "read" => &["It is the same number as yesterday.", "You have looked at that already.", "There is nothing in my eyes. There is only the lamp in them."],
+        // ---- what is done to any of them
+        "warm" => &["Warm.", "Yes. There. That is a hand.", "That one is mine."],
+        "cold" => &["Cold.", "No. That was my eye.", "Not that one. I felt it in my teeth, and I have none."],
+        "mend" => &["Is it done? It feels like somebody else's.", "It has been shutting the wrong eye since the spring. Thank you.", "You have warm hands. I only notice it in there."],
+        "wiped" => &["Mind the eyes.", "Is there much on it?", "Thank you. One sees more than one thinks."],
         // ---- the heap
         "thrown" => &["Something has come down on me.", "Who is that? Are you on?", "There is one more of us. I can feel it talking."],
         _ => &[],
@@ -1495,7 +1717,7 @@ mod tests {
     /// Whoever is spoken for here speaks as people do who are in such a place: nobody says what they are called on the invoice.
     #[test]
     fn they_say_it_in_a_sentence() {
-        let all = ["sale", "short", "refuse", "thief", "count", "none", "twice", "always", "lost", "close", "tap", "guest", "friend", "lie", "night", "after", "followed", "keys", "wake", "again", "sold", "read", "thrown"];
+        let all = ["sale", "short", "refuse", "thief", "count", "right", "wrong", "shut", "none", "twice", "always", "lost", "close", "tap", "guest", "friend", "lie", "niche.refuse", "night", "after", "followed", "keys", "wake", "again", "sold", "read", "chosen", "passed", "rack.price", "warm", "cold", "mend", "wiped", "thrown"];
         for k in all {
             let v = lines(k);
             assert!(v.len() >= 3, "{k}");
