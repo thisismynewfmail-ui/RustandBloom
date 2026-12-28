@@ -2009,13 +2009,19 @@ pub mod tests {
         let day = (s.clock.t / DAY).floor();
         let (mut there, mut all) = (0, 0);
         // (whatever day of the week it is, and whatever they are keeping)
-        for d in 1..8 {
-            s.advance((day + d as f64) * DAY + 3.0 * HOUR);
+        for d0 in 1..8 {
+            s.advance((day + d0 as f64) * DAY + 3.0 * HOUR);
             for i in &desks {
                 let (p, w) = (s.p(*i), s.p(*i).post.expect("a desk"));
                 all += 1;
-                if std::env::var("SAY").is_ok() { eprintln!("{}: {} | {:?} charge {:.2}", p.name(), s.status(*i), p.need, p.droid.as_ref().map_or(0.0, |d| d.charge)); }
-                there += (p.alive() && s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.lot == Some((w.town, w.lot)) && e.arrive <= s.clock.t)) as usize;
+                let here = p.alive() && s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.lot == Some((w.town, w.lot)) && e.arrive <= s.clock.t);
+                there += here as usize;
+                if !here {
+                    // (and where is she, then? How sound she is, and how often she has been mended)
+                    let d = p.droid.as_deref().expect("made");
+                    let why = s.errands[*i as usize].as_ref().map(|e| (e.goal, e.lot, e.why.as_str()));
+                    eprintln!("night {d0}, {}: {} | {why:?} | company {:.2}, cell {:.2}, sound {:.2} {:?}, mended {} times, compelled {:.2}, away {:.0} h", p.name(), s.status(*i), p.need.company, d.charge, d.health(), d.all().map(|(_, l)| l.grade).collect::<Vec<_>>(), d.past.iter().filter(|x| x.what == Change::Mended).count(), d.compelled(p.nature().temper.consc, p.nature().temper.agree), d.away);
+                }
                 let f = &s.lots[&(w.town, w.lot)];
                 assert!(!s.able(*i) || f.open == (0.0, 24.0) && f.is_open(3.0), "{} is shut, and {} is sitting in it", f.name, p.name());
             }
@@ -2066,10 +2072,14 @@ pub mod tests {
         s.next(id);
         let at = s.p(id).at;
         s.advance(s.clock.t + 20.0 * HOUR);
-        assert!(s.p(id).at == at && s.errands[id as usize].as_ref().is_some_and(|e| e.lot.is_none()));
-        s.wake(id, 40);
-        assert!(d(&s).on && s.p(id).body.conscious() && !s.p(id).put());
-        assert_eq!(d(&s).past.last().map(|p| (p.what, p.by)), Some((Change::Woken, 40)));
+        // (one night in twenty somebody comes by who has a lead with them. Then it is up and about by now)
+        eprintln!("twenty hours later: on {}, {:?}, {} | {:?}", d(&s).on, d(&s).berth, s.status(id), d(&s).past.last());
+        if !d(&s).on {
+            assert!(s.p(id).at == at && s.errands[id as usize].as_ref().is_some_and(|e| e.lot.is_none()), "somebody has moved it");
+            s.wake(id, 40);
+            assert_eq!(d(&s).past.last().map(|p| (p.what, p.by)), Some((Change::Woken, 40)));
+        }
+        assert!(d(&s).on && s.p(id).body.conscious() && !s.p(id).put() && d(&s).past.last().is_some_and(|p| p.what == Change::Woken));
     }
 
     /// They are made, given, set to work, sold, set free and taken to pieces, and through all of it every list there is says the

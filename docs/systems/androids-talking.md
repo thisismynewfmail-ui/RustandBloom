@@ -117,7 +117,7 @@ of them there is a note on their door.
 ### On paper
 
 `scrawl::reason` is what one of them would sooner write than say: that it has been promised something, who has its arm, thanks, what went over the roofs. `Desk::letter` hands anything written by one to
-`scrawl::letter`.
+`scrawl::letter`. Where one of them has to put up the card that says a shop is shut, it gives the reason as it was told it, in quotation marks: the mother who is ill is not its own.
 
 ### With a model
 

@@ -10,7 +10,7 @@
 
 use super::clockwork::{notable, Case};
 use super::cogs::Lines;
-use super::pen::{Desk, Matter, Page, Paper, Why};
+use super::pen::{clock_time, Desk, Matter, Page, Paper, Why};
 use super::person::{Id, *};
 use super::post::Spot;
 use super::society::Society;
@@ -39,6 +39,8 @@ enum Pen {
     Chat,
     /// it is with the watch, and somebody ought to come for it
     Cell,
+    /// the place is shut, and it has been told to put up a card that says so
+    Shut,
 }
 
 /// In the same order as `Class`: a basic humanoid, a fembot, a nandroid, a labour robot, a service machine. The words in braces
@@ -101,6 +103,14 @@ fn lines(k: Pen) -> [Lines; 5] {
             &["In the cell. {news}. Come or don't. Say which.", "{news}. They want money. Haven't any."],
             &["I'm in a very small room! It's clean now. {news}. Who's doing the step?", "There's one window, and I can't reach it to do it. {news}. When are you coming?"],
         ],
+        // (the reason is the house's. It has only been asked to write it down)
+        Pen::Shut => [
+            &["This shop is shut until {hour}. I was given a reason to put here. \"{news}.\" I am inside. I have not been told to open.", "SHUT. Reason, as told to me: \"{news}.\" It opens at {hour}. That part I have checked."],
+            &["Shut till {hour}, darlings. I'm to say: \"{news}.\" There, I've said it. Do come back. I shall be exactly where you left me.", "We're shut. \"{news}.\" I didn't think of that, I only wrote it down. Come at {hour}, and I'll be pleased to see you. I always am."],
+            &["I'm so sorry, we're shut until {hour}. I was asked to put: \"{news}.\" I'm in here, if anybody would only like to say good morning through the door.", "Shut, I'm afraid. \"{news}.\" That's what I was told, and I'm sure that it's so. Do come at {hour}. Mind the step, I've only just done it."],
+            &["Shut. \"{news}.\" That's what they said. Open at {hour}.", "Shut till {hour}. \"{news}.\" Don't try the door. It's a good door. I hung it."],
+            &["Shut! Until {hour}! I was told to write: \"{news}.\" I've done the glass as well.", "There's nobody in but me, and I can't reach the bolt. \"{news}.\" Come at {hour}!"],
+        ],
     }
 }
 /// What stands under it.
@@ -115,7 +125,11 @@ fn signed(c: Class) -> &'static str {
 }
 
 fn written(m: &Case, k: Pen, news: &str, r: &mut Rng) -> String {
-    let l = *r.pick(lines(k)[m.class as usize]);
+    timed(m, k, news, 0.0, r)
+}
+/// The same, with an hour of the day in it.
+fn timed(m: &Case, k: Pen, news: &str, hour: f32, r: &mut Rng) -> String {
+    let l = r.pick(lines(k)[m.class as usize]).replace("{hour}", &clock_time(hour));
     // (what happened is a sentence without its stop, and stands where one begins)
     m.written(&l.replace("{news}", super::talk::cap(news).trim_end_matches('.')), r)
 }
@@ -190,6 +204,12 @@ pub(super) fn letter(d: &mut Desk, by: Id, why: Why, m: &Matter) -> Page {
     let s = d.s;
     let Some(c) = Case::new(s, by, m.to, None) else { return Page::default() };
     let q = s.p(by);
+    if why == Why::Shut {
+        // (a card on a door has no date, and is to nobody)
+        let text = timed(&c, Pen::Shut, if m.what.is_empty() { "Stock-taking" } else { m.what.as_str() }, m.hour, &mut d.r);
+        let text = format!("{text}\n\n{}", c.written(signed(c.class), &mut d.r));
+        return Page { paper: Paper::Note, title: "On the door".into(), text, by, hand: q.name(), when: s.clock.t, ..Default::default() };
+    }
     let body = if !m.what.is_empty() { m.what.clone() } else {
         let k = match why { Why::Thanks => Pen::Thanks, Why::Farewell => Pen::Gone, Why::Missing => Pen::Lost, Why::Warn => Pen::Seen, _ => Pen::Chat };
         written(&c, k, if m.news.is_empty() { "It was very quiet, and then it was not" } else { &m.news }, &mut d.r)
@@ -299,6 +319,12 @@ mod tests {
                 let g = letter(&mut Desk::of(&s, id, 9), id, why, &Matter { to: if why == Why::Missing { 0 } else { PLAYER }, news: "the lamps went out all at once".into(), ..Default::default() });
                 assert!(g.by == id && !g.text.contains(['{', '}']) && g.text.contains(&s.p(id).given) && g.text.len() < 700, "{}", g.text);
                 if c == Class::Nandroid { eprintln!("--- {}\n{}\n", g.title, g.text) }
+            }
+            // (and a card on a door says what the house has told it to say, and is not a letter about its mother)
+            for k in 0..6 {
+                let g = letter(&mut Desk::of(&s, id, 40 + k), id, Why::Shut, &Matter { hour: 16.0, what: "My mother is ill".into(), ..Default::default() });
+                assert!(g.paper == Paper::Note && g.text.contains("\"My mother is ill.\"") && g.text.contains("four") && !g.text.contains(['{', '}']), "{}", g.text);
+                if k == 0 { eprintln!("--- {}\n{}\n", g.title, g.text) }
             }
         }
     }
