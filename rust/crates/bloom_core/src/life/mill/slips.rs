@@ -87,6 +87,7 @@ pub fn step_text(s: &Step) -> String {
         Step::Fetched(_) => "fetched".into(),
         Step::Missing => "not where it ought to be".into(),
         Step::Ended(_) => "ended".into(),
+        Step::Sent(_) => "sent on to another house".into(),
     }
 }
 /// The board by the door, with what somebody has ticked on it.

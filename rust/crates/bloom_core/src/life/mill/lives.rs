@@ -39,7 +39,9 @@ pub fn a_mill(s: &mut Society, l: Place) -> Arc<Graph> {
 }
 /// They hang on such a way of it, one behind the other, and there is a page about each of them.
 pub fn hung(s: &mut Society, l: Place, g: &Graph, way: &str, v: &[Id], by: Id) {
-    for (k, id) in v.iter().enumerate() { hangs_at(s, l, g.tr(way), 9_000_000 - 2_400_000 * k as u32, *id, by); }
+    let (w, behind) = (g.tr(way), 2_400_000 * v.len().saturating_sub(1) as u32);
+    let first = g.ways[w as usize].um.min(9_000_000.max(behind));
+    for (k, id) in v.iter().enumerate() { hangs_at(s, l, w, first.saturating_sub(2_400_000 * k as u32), *id, by); }
 }
 /// Somebody hangs in a frame, so many thousandths of a millimetre along such a way.
 fn hangs_at(s: &mut Society, l: Place, way: u8, um: u32, id: Id, by: Id) {
@@ -364,6 +366,8 @@ fn somebody_is_let_down() {
     s.works.mills.all.clear();
     assert!(s.has_a_works(y), "there is a house for it");
     let mut st = in_there(s, y, "strip");
+    // (somebody has come near: then it is as full of people as it has always been, and somebody is at every lever)
+    st.soc.is_looked_into(y);
     for _ in 0..30 { st.tick(1.0 / 15.0); }
     let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
     let hand = st.soc.works.mills.at(y).expect("a works").crew.iter().find(|h| h.post == "strip").expect("somebody strips").clone();

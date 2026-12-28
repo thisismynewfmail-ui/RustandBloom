@@ -5,7 +5,7 @@
 //! There are two houses: 0 the municipal one (METRO), 1 the black one (KURO).
 //!
 //! **The Line** is a closed ring of rail. From `J7` it winds down round the shaft past every floor to the breaking deck, goes once round over the pit and the
-//! fires (`fires`), and up again (`up`, twice as fast) to `S7`. Whoever is not called anywhere stays on it and comes round again. At every floor with a loop there is
+//! fires (`fires`), and up again (`up`, nearly three times as fast) to `S7`. Whoever is not called anywhere stays on it and comes round again. At every floor with a loop there is
 //! a switch off it (`S14`) and one back on to it (`J14`); on the loop a switch before every bay, called like the bay; `in.<station>` goes from there to the gate and
 //! has room for two, `out.<station>` from the dock to the next switch.
 //!
@@ -30,7 +30,7 @@ pub fn floor_name(floor: i8) -> &'static str {
 }
 /// Frames in all, hung full or empty.
 pub fn frames(house: u8) -> usize {
-    if house == KURO { 34 } else { 40 }
+    if house == KURO { 40 } else { 46 }
 }
 
 /// Every place at which something is done, in one house or the other.
@@ -86,6 +86,13 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("magnet", "magnet", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 16, if k { 21.0 } else { 27.0 });
     v
 }
+
+/// How fast the rails go, metres a second: a step in two seconds along the Line, a little more along a gallery and to a gate, and as fast as one walks where it goes up with nobody to be seen to.
+/// (It has to be slow enough for a face to be looked into, and quick enough that nobody at a lever stands about: a frame is a good half hour on its way from the wheel to the wheel.)
+const LINE: f32 = 0.38;
+const LOOP: f32 = 0.45;
+const SPUR: f32 = 0.50;
+const HOME: f32 = 1.0;
 
 /// What is being put together: stations and switches are named here, not numbered.
 struct Draft<'a> {
@@ -148,19 +155,19 @@ impl Draft<'_> {
         let mut from = format!("S{deck}");
         for (i, (b, m)) in bays.iter().enumerate() {
             let id = format!("{name}.{}", i + 1);
-            self.way(&id, Kind::Rail, &from, &format!("@{b}"), *m, 0.30, 9, floor);
+            self.way(&id, Kind::Rail, &from, &format!("@{b}"), *m, LOOP, 9, floor);
             self.main();
             if i > 0 { self.on(&from, &id); }
             // (to the gate, and one more behind them; from the dock to the next switch)
-            self.way(&format!("in.{b}"), Kind::Rail, &format!("@{b}"), &if *b == "hang" || *b == "rebuild" { format!("{b}.1") } else { b.to_string() }, if *b == "hang" { 9.7 } else { 5.0 }, 0.35, if *b == "hang" { 5 } else { 2 }, floor);
+            self.way(&format!("in.{b}"), Kind::Rail, &format!("@{b}"), &if *b == "hang" || *b == "rebuild" { format!("{b}.1") } else { b.to_string() }, if *b == "hang" { 9.7 } else { 5.0 }, SPUR, if *b == "hang" { 5 } else { 2 }, floor);
             from = format!("@{b}");
         }
         let id = format!("{name}.{}", bays.len() + 1);
-        self.way(&id, Kind::Rail, &from, &format!("J{deck}"), last, 0.30, 9, floor);
+        self.way(&id, Kind::Rail, &from, &format!("J{deck}"), last, LOOP, 9, floor);
         self.on(&from, &id);
         for (i, (b, _)) in bays.iter().enumerate() {
             let next = bays.get(i + 1).map_or(format!("J{deck}"), |n| format!("@{}", n.0));
-            self.way(&format!("out.{b}"), Kind::Rail, &format!("{b}.{}", if *b == "rebuild" { 2 } else if *b == "pegs" { 5 } else { 0 }), &next, 6.0, 0.35, 3, floor);
+            self.way(&format!("out.{b}"), Kind::Rail, &format!("{b}.{}", if *b == "rebuild" { 2 } else if *b == "pegs" { 5 } else { 0 }), &next, 6.0, SPUR, 3, floor);
         }
     }
 }
@@ -180,10 +187,10 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     // ================================================================ the Line
     // (from the switch off a floor's loop to the switch back on to it: `by`; from there down to the next floor: `down`)
     let mut ring: Vec<(&str, &str, &str, f32, f32, i8)> = vec![
-        ("down.7", "J7", "S14", 40.0, 0.25, -7), ("by.14", "S14", "J14", 10.0, 0.25, -14), ("down.14", "J14", "S28", 76.0, 0.25, -14), ("by.28", "S28", "J28", 10.0, 0.25, -28),
+        ("down.7", "J7", "S14", 40.0, LINE, -7), ("by.14", "S14", "J14", 10.0, LINE, -14), ("down.14", "J14", "S28", 76.0, LINE, -14), ("by.28", "S28", "J28", 10.0, LINE, -28),
     ];
-    if kuro { ring.extend([("down.28", "J28", "S35", 34.0, 0.25, -28), ("by.35", "S35", "J35", 8.0, 0.25, -35), ("down.35", "J35", "S40", 30.0, 0.25, -35)]); } else { ring.push(("down.28", "J28", "S40", 64.0, 0.25, -28)); }
-    ring.extend([("by.40", "S40", "J40", 10.0, 0.25, deck), ("fires", "J40", "@furnace", 24.0, 0.25, -47), ("fires.2", "@furnace", "foot", 12.0, 0.25, -47), ("up", "foot", "S7", 176.0, 0.50, -47), ("by.7", "S7", "J7", 10.0, 0.25, -7)]);
+    if kuro { ring.extend([("down.28", "J28", "S35", 34.0, LINE, -28), ("by.35", "S35", "J35", 8.0, LINE, -35), ("down.35", "J35", "S40", 30.0, LINE, -35)]); } else { ring.push(("down.28", "J28", "S40", 64.0, LINE, -28)); }
+    ring.extend([("by.40", "S40", "J40", 10.0, LINE, deck), ("fires", "J40", "@furnace", 24.0, LINE, -47), ("fires.2", "@furnace", "foot", 12.0, LINE, -47), ("up", "foot", "S7", 176.0, HOME, -47), ("by.7", "S7", "J7", 10.0, LINE, -7)]);
     for (id, a, b, m, v, floor) in &ring { d.way(id, Rail, a, b, *m, *v, 120, *floor); d.main(); d.on(a, id); }
 
     // (over the pit a hoist takes whoever is called to the fire down to the peel, frame and all, and brings the frame up again)
@@ -372,7 +379,7 @@ mod tests {
             while let Some(h) = f.next(&g, 1_600_000) { if let crate::flow::Hap::Past(_, n) = h { past.push(g.nodes[n as usize].clone()); } }
             let round: f32 = g.ways.iter().filter(|w| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")).map(|w| w.um as f32 / 1000.0 / w.mm_s as f32).sum();
             println!("{house}: once round takes {:.1} minutes; past {past:?}", round / 60.0);
-            assert!(past.iter().filter(|p| *p == "J7").count() >= 1 && (900.0..1500.0).contains(&round), "{round}");
+            assert!(past.iter().filter(|p| *p == "J7").count() >= 1 && (700.0..1300.0).contains(&round), "{round}");
         }
     }
 }

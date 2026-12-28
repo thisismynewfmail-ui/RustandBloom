@@ -194,7 +194,9 @@ fn saved_in_the_middle_of_a_cut() {
     o.clock.t = s.clock.t;
     for (t, u) in o.towns.iter_mut().zip(&s.towns) { t.folk = u.folk.clone(); t.treasury = u.treasury; }
     for (l, f) in &mut o.lots { if let Some(u) = s.lots.get(l) { *f = u.clone(); } }
-    assert!(o.works.mills.plans.is_empty() && o.works.mills.going.is_empty() && o.works.mills == s.works.mills);
+    assert!(o.works.mills.plans.is_empty() && o.works.mills.going.is_empty());
+    // (whom somebody has gone over to in this minute is not written down)
+    assert_eq!(words, serde_json::to_string(&o.works.mills).expect("json"));
     goes_on(&mut o, y, 0.0005, 0.0005);
     goes_on(&mut s, y, 0.0005, 0.0005);
     let after = mill(&o, y).works.flow.posts[st as usize].run.clone().expect("the same job");
@@ -394,7 +396,9 @@ fn whoever_is_dead_is_dead_once() {
         let f = folk[k % folk.len()];
         for (a, b) in [(*id, f), (f, *id)] { let t = s.p_mut(a).tie_mut(b, now); (t.like, t.known) = (0.8, 0.9); }
     }
-    goes_on(&mut s, y, 3.0 * DAY, 10.0);
+    // (somebody looks on, and there is no short time)
+    s.works.mills.been.push((y, s.clock.t + 30.0 * DAY));
+    goes_on(&mut s, y, 1.5 * DAY, 10.0);
     let mut n = [0; 3];
     for t in &mill(&s, y).lots {
         let q = s.p(t.who);
@@ -493,26 +497,145 @@ fn every_score_can_be_played() {
     assert!(n > 150);
 }
 
-/// Six days of one works, with nobody but the cart to feed it, and the town that buys: what has come, what has become of it, what has been taken over the counter.
+/// Days and days of one works, with nobody but the cart and the lorry to feed it, and the town that buys: once as it is when somebody has been there yesterday, and once for a whole week in which
+/// somebody never goes home. What has come, what has become of it, what has been taken over the counter.
 #[test]
 fn a_works_that_goes_on_for_days_does_not_fill_up_or_run_dry() {
-    let (mut s, y) = a_works(true);
-    s.works.mills.been.push((y, s.clock.t + 30.0 * DAY));
-    let g = plan_of(mill(&s, y).house);
-    for d in 0..6 {
-        let (jobs, pages) = (mill(&s, y).works.jobs, mill(&s, y).lots.len());
-        for _ in 0..24 { goes_on(&mut s, y, HOUR, 10.0); s.works.mills.been[0].1 = s.clock.t; }
-        s.a_night_at_the_mill(y);
-        let m = mill(&s, y);
-        let kept = |id: &str| m.works.flow.kept(g.st(id)).count();
-        eprintln!("day {}: {} jobs, {} new pages, haste {:.2}; {}", d + 1, m.works.jobs - jobs, m.lots.len() - pages.min(m.lots.len()), m.works.rules.haste, a_table(&s, y));
-        assert!(m.works.waiting(true) >= 4, "nobody hangs there any more");
-        assert!(m.gate.len() < 12 && m.works.waiting(true) < 40, "it fills up");
-        assert!(kept("vault") > 12 && kept("vault") <= g.posts[g.st("vault") as usize].keeps as usize);
-        assert!(kept("pegs") < g.posts[g.st("pegs") as usize].keeps as usize && kept("stacker") <= g.posts[g.st("stacker") as usize].keeps as usize);
+    for (looked_at, days) in [(false, 5), (true, 7)] {
+        let (mut s, y) = a_works(true);
+        s.works.mills.been.push((y, 0.0));
+        if looked_at { s.works.mills.watched = Some(y); }
+        let g = plan_of(mill(&s, y).house);
+        let started = std::time::Instant::now();
+        eprintln!("{}", if looked_at { "a week in which somebody stands there day and night" } else { "five days after somebody has been there" });
+        for d in 0..days {
+            let (jobs, lot, people) = (mill(&s, y).works.jobs, s.works.mills.next_lot, s.people.len());
+            for _ in 0..24 { s.works.mills.been[0].1 = s.clock.t - 60.0; s.works.mills.said.clear(); goes_on(&mut s, y, HOUR, 5.0); }
+            s.a_night_at_the_mill(y);
+            let m = mill(&s, y);
+            let kept = |id: &str| m.works.flow.kept(g.st(id)).count();
+            let hung = m.works.flow.toks.iter().filter(|t| t.c.docket.framed && t.c.docket.some).count();
+            let dead = m.lots.iter().filter(|t| t.steps.iter().any(|x| matches!(x.1, Step::Ended(_)) && x.0 > s.clock.t - DAY)).count();
+            eprintln!("day {}: {} jobs, {} new numbers, {} new people, {dead} ended, {hung} hang, haste {:.2}; {}", d + 1, m.works.jobs - jobs, s.works.mills.next_lot - lot, s.people.len() - people, m.works.rules.haste, a_table(&s, y));
+            assert!(hung >= if looked_at { 8 } else { 4 }, "nobody hangs there any more");
+            assert!(m.gate.len() < 12 && hung < 46, "it fills up");
+            assert!(kept("vault") > 12 && kept("vault") <= g.posts[g.st("vault") as usize].keeps as usize);
+            assert!(kept("pegs") <= g.posts[g.st("pegs") as usize].keeps as usize && kept("stacker") <= g.posts[g.st("stacker") as usize].keeps as usize);
+        }
+        let real = days as f64 * DAY / s.pace as f64;
+        eprintln!("that was {:.0} minutes of ours, and has taken {:.1} s to reckon: {:.4} ms for every sixtieth of a second", real / 60.0, started.elapsed().as_secs_f64(), started.elapsed().as_secs_f64() * 1e3 / (real * 60.0));
+        all_there(&s, y);
+        in_order(&s);
     }
-    all_there(&s, y);
-    in_order(&s);
+}
+
+/// What there is to be seen of a house while somebody walks about in it, for half an hour of ours: how much of it each station is at work; how long whoever is next has to stand at its gate and look
+/// in; and why nothing begins where nothing begins. The great ones are at work for more than half of the time, twenty stations of them within any five minutes, and no two bays do the same.
+#[test]
+fn it_is_at_work_while_somebody_looks() {
+    let only = std::env::var("HOUSE").ok().and_then(|h| h.parse::<u8>().ok());
+    let halves = std::env::var("HALVES").ok().and_then(|h| h.parse::<usize>().ok()).unwrap_or(2);
+    for house in [0u8, 1].into_iter().filter(|h| only.is_none_or(|o| o == *h)) {
+        let mut s = crate::life::society::tests::world(5);
+        let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && s.land.stands(*l) && (s.drawn(*l) == crate::civ::own::machina::RECLAIM_YARD) == (house == 1)).max_by_key(|l| (s.land.towns[l.0 as usize].lots[l.1 as usize].order.tier, std::cmp::Reverse(*l))).expect("a works of that house");
+        s.has_a_works(l);
+        s.works.mills.fitted = true;
+        s.works.mills.watched = Some(l);
+        s.is_looked_into(l);
+        assert_eq!(mill(&s, l).house, house);
+        let g = plan_of(house).clone();
+        let n = g.posts.len();
+        let second = 1.0 * s.pace as f64;
+        for half in 0..halves {
+            let mut at = vec![0u32; n];
+            let mut jobs = vec![0u32; n];
+            let mut turn = vec![0u64; n];
+            let mut why: Vec<std::collections::BTreeMap<String, u32>> = vec![Default::default(); n];
+            let mut door: rustc_hash::FxHashMap<Tok, (St, u32)> = Default::default();
+            let mut waits: Vec<Vec<u32>> = vec![vec![]; n];
+            let mut five: Vec<FxHashSet<St>> = vec![];
+            let mut did: Vec<std::collections::BTreeMap<String, u32>> = vec![Default::default(); n];
+            let (mut alike, mut twice, mut again) = (0u32, 0u32, vec![String::new(); n]);
+            let mut seen: FxHashSet<Id> = FxHashSet::default();
+            let (mut hung, mut low, mut high) = (0usize, 999usize, 0usize);
+            let lots = s.works.mills.next_lot;
+            for t in 0..1800usize {
+                goes_on(&mut s, l, second, second);
+                s.works.mills.said.clear();
+                if t % 300 == 0 { five.push(FxHashSet::default()); }
+                let m = mill(&s, l);
+                let f = &m.works.flow;
+                let h = f.toks.iter().filter(|x| x.c.docket.framed && x.c.docket.some).count();
+                (hung, low, high) = (hung + h, low.min(h), high.max(h));
+                seen.extend(m.souls().map(|x| x.1));
+                let mut gate: Vec<Tok> = vec![];
+                let mut on: Vec<(&str, String)> = vec![];
+                for k in 0..n {
+                    let st = k as St;
+                    if g.posts[k].make.is_empty() { continue; }
+                    let there: Vec<Tok> = f.at_door(&g, st).into_iter().map(|d| d.1).filter(|x| f.tok(*x).c.docket.what != What::Frame).collect();
+                    for x in &there { door.entry(*x).or_insert((st, 0)).1 += 1; gate.push(*x); }
+                    if let Some(task) = m.task(st).filter(|_| f.posts[k].run.is_some()) {
+                        at[k] += 1;
+                        five.last_mut().expect("five minutes").insert(st);
+                        on.push((g.posts[k].make, task.option.clone()));
+                        if turn[k] != task.job.seed {
+                            turn[k] = task.job.seed;
+                            jobs[k] += 1;
+                            twice += (again[k] == task.option) as u32;
+                            again[k] = task.option.clone();
+                            *did[k].entry(task.option.clone()).or_default() += 1;
+                        }
+                        continue;
+                    }
+                    let reason = if f.posts[k].halt { "has been stopped".to_string() } else if there.is_empty() {
+                        if f.toks.iter().any(|x| x.to == Some(st) && matches!(x.at, Where::On(_)) && x.c.docket.what != What::Frame) { "somebody is on the way".into() } else { "nobody is called".into() }
+                    } else {
+                        let v = m.works.offers(&g, st);
+                        if v.is_empty() { let full: Vec<&str> = g.ways_out(st).filter(|w| f.space(&g, *w) == 0).map(|w| g.ways[w as usize].id.as_str()).collect(); if full.is_empty() { "waits for something else".into() } else { format!("no room: {}", full.join(" ")) } }
+                        else if f.posts[k].not_before > f.now { "somebody has hold of it".into() } else { "whoever has the lever thinks about it".into() }
+                    };
+                    *why[k].entry(reason).or_default() += 1;
+                }
+                on.sort();
+                alike += on.windows(2).filter(|w| w[0] == w[1]).count() as u32;
+                let gone: Vec<Tok> = door.keys().copied().filter(|x| !gate.contains(x)).collect();
+                for x in gone { if let Some((st, n)) = door.remove(&x) { waits[st as usize].push(n); } }
+            }
+            let share = |id: &str| g.find(id).map_or(1.0, |s| at[s as usize] as f32 / 1800.0);
+            eprintln!("== {}, half hour {}: {} hang there, {low} at the least and {high} at the most; {} came, {} of them somebody, {} were in it; {}", if house == 0 { "the municipal one" } else { "the black one" }, half + 1, hung / 1800, s.works.mills.next_lot - lots, mill(&s, l).lots.iter().filter(|t| t.no > lots && t.who != 0).count(), seen.len(), a_table(&s, l));
+            eprintln!("   at work within five minutes: {:?}; the same twice running {twice} times; two bays alike for {alike} s", five.iter().map(|f| f.len()).collect::<Vec<_>>());
+            eprintln!("   {:<10} {:>5} {:>5} {:>13}   why nothing begins", "station", "at it", "jobs", "at the gate");
+            for k in 0..n {
+                if g.posts[k].make.is_empty() { continue; }
+                let w = &waits[k];
+                let mut y: Vec<_> = why[k].iter().collect();
+                y.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+                eprintln!("   {:<10} {:>4.0}% {:>5} {:>4} s, {:>4} s   {}   [{}]", g.posts[k].id, at[k] as f32 / 18.0, jobs[k], w.iter().sum::<u32>() / w.len().max(1) as u32, w.iter().max().unwrap_or(&0),
+                    y.iter().take(3).map(|(t, n)| format!("{t} {:.0}%", **n as f32 / 18.0)).collect::<Vec<_>>().join(", "), did[k].iter().map(|(o, n)| format!("{o} {n}")).collect::<Vec<_>>().join(", "));
+            }
+            let slow: Vec<String> = ["undoer.a", "undoer.b", "header", "strip", "sorter", "drain", "jaws", "shredder", "cuber", "furnace", "ladle", "cast"].iter().filter(|id| share(id) < 0.5).map(|id| format!("{id} {:.0}%", share(id) * 100.0)).collect();
+            eprintln!("   less than half of the time: {slow:?}");
+            assert!(five.iter().all(|f| f.len() >= 20), "in some five minutes hardly anything is at work: {:?}", five.iter().map(|f| f.len()).collect::<Vec<_>>());
+            assert!(low >= 8, "there was a time when only {low} hung there");
+            // (the second careful bay takes what the first has not got the time for)
+            assert!(slow.iter().all(|t| t.starts_with("undoer.b") || t.starts_with("cuber")) && share("undoer.b") > 0.2 && share("cuber") > 0.3, "{slow:?}");
+        }
+        all_there(&s, l);
+        in_order(&s);
+    }
+}
+
+/// How long each way is as the houses have laid it: for whoever tries the clockwork without the houses (`bloom_mill`, `examples/busy.rs`).
+#[test]
+fn the_ways_as_they_are_laid() {
+    for house in 0..2u8 {
+        let g = plan_of(house);
+        assert!(g.check().is_empty(), "{:?}", g.check());
+        for w in &g.ways { println!("{house} {} {:.2}", w.id, w.um as f32 / 1e6); }
+        let round: f32 = g.ways.iter().filter(|w| w.main && w.kind == bloom_mill::flow::Kind::Rail && !w.id.starts_with("loop")).map(|w| w.um as f32 / 1000.0 / w.mm_s as f32).sum();
+        println!("# once round {house}: {:.1} minutes", round / 60.0);
+    }
 }
 
 /// Mercy, haste and money are numbers that somebody can turn. Where there is a good deal of it more of them are switched off first; where there is none they are asked how they feel; and

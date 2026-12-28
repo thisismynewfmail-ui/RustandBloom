@@ -195,6 +195,8 @@ pub struct Arrival {
     /// what the slip says is to become of them, and whether they are to be off first
     pub letter: Letter,
     pub calm: bool,
+    /// they have been through another house: these stations have had them there (`Docket::clips`)
+    pub clips: u64,
     /// the one who goes home instead
     pub new: Id,
 }
@@ -219,6 +221,8 @@ pub enum Step {
     Missing,
     /// nothing is left of them that could be asked: at which station
     Ended(St),
+    /// this house had not got the time for them: on a lorry, and to which other one
+    Sent(Place),
 }
 /// A page of the ledger.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -480,6 +484,10 @@ impl Mills {
     /// Has anybody been there in the last days? (There the carts come as they come to a great house; everywhere else they are on short time.)
     pub fn lately(&self, l: Place, now: f64) -> bool {
         self.watched == Some(l) || self.been.iter().any(|b| b.0 == l && now - b.1 < 3.0 * DAY)
+    }
+    /// Is somebody there just now, or has only this minute gone? Then the house is at full stretch: whoever can be begun is begun, and when it runs low there is a lorry in the yard.
+    pub fn at_full_stretch(&self, l: Place, now: f64) -> bool {
+        self.watched == Some(l) || self.been.iter().any(|b| b.0 == l && now - b.1 < 30.0)
     }
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.
     pub(super) fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {

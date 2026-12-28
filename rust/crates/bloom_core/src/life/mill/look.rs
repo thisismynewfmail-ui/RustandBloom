@@ -235,6 +235,8 @@ impl Society {
     pub(in crate::life) fn is_looked_into(&mut self, l: Place) {
         self.counts_the_racks(l);
         self.is_full_of_people(l);
+        // (as long as somebody was there a minute ago it has not stopped)
+        if !self.works.mills.been.iter().any(|b| b.0 == l && self.clock.t - b.1 < 30.0) { self.stands_ready(l); }
     }
     /// They are under the street, and whoever is asking is not: there is nothing to be seen of them.
     pub(in crate::life) fn is_down_there(&self, id: Id, at: [f32; 3], you: Vec3) -> bool {

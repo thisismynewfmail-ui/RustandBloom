@@ -52,7 +52,7 @@ pub static TASTES: &[Taste] = tastes! {
     "sorter" { "full" 4 6 4 7; "glance" 0 -7 0 -7; "wanted" 2 4 2 5; "plead" 6 5 9 0; }
     "gills" { "rinse" 0 -2 0 0; "lye" 5 1 3 -2; "polish" -1 4 1 6; }
     "interview" { "particulars" 0 -4 0 3; "else" 5 3 3 3; "skills" 4 3 8 0; "sane" 9 7 7 -2; "statement" 6 8 4 8; }
-    "undoer" { "whole" 2 4 3 8; "quick" 5 -6 3 -5; "one" 2 -2 1 4; }
+    "undoer" { "whole" 2 4 3 8; "quick" 5 -6 3 -5; "one" 4 -2 3 4; "drawing" 8 7 9 6; "asleep" -8 3 -3 5; "remake" -3 2 6 8; }
     "pull" { "four" 6 -6 8 -6; "turns" 6 3 6 1; "stretch" 10 9 8 0; "bet" 8 0 10 -3; "bolts" -4 7 -2 10; }
     "header" { "clean" 1 4 1 8; "ring" 5 0 3 0; "blade" 4 -6 9 -2; "draw" 9 3 7 -7; "rejoin" -8 5 2 8; }
     "drain" { "oil" 2 2 1 2; "low" 1 -1 0 3; "dry" 7 6 4 0; "give" 5 3 6 1; "fill" -6 1 0 3; }
@@ -64,6 +64,7 @@ pub static TASTES: &[Taste] = tastes! {
     "quiet" { "sleep" -3 0 2 4; "key" -1 -5 0 2; "doze" 8 0 1 1; "wake" 4 1 3 0; "tell" 9 3 6 0; }
     "vault" { "put" 0 0 0 3; "fetch" 0 0 1 3; "call" 4 4 7 3; "part" 8 2 2 3; "wall" 6 1 1 2; "dark" -2 2 0 3; }
     "graft" { "pot" 4 3 4 6; "works" 5 4 4 6; "two" 9 4 8 2; "out" 2 3 2 5; }
+    "copyist" { "true" 1 4 4 6; "gentle" -4 5 3 8; "knows" 4 4 5 5; "other" 5 2 4 2; "voice" 6 -4 2 1; "part" 8 1 6 -4; "moved" -1 5 4 7; "turn" 6 0 9 0; }
     "rebuild" { "own" -5 5 0 9; "odd" 4 1 4 -2; "limb" -2 2 0 5; "offer" 3 6 10 1; }
     "scullery" { "wash" 0 0 0 0; "boil" 0 3 0 2; "gloss" 0 4 1 7; "paint" 1 3 2 5; }
     "hopper" { "gulp" 3 0 3 0; "bolt" 4 -6 3 -6; "pick" -1 5 0 7; "cough" 1 1 2 0; "hold" 5 5 6 0; }

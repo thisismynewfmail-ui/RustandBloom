@@ -63,6 +63,10 @@ fn comes(st: &mut Stage, l: Place, g: &Graph, s: St, it: It, how: impl FnOnce(&m
     }
     t
 }
+/// They have been through their pockets, and have a letter: nobody gets as far as that without.
+fn has_been(d: &mut Docket) {
+    for c in ["weigh", "receive", "hang", "strip", "sorter"] { d.clip(c); }
+}
 fn desk(st: &mut Stage, l: Place, id: &str) -> Desk {
     st.desk_there(l, id).expect("a desk")
 }
@@ -87,7 +91,7 @@ fn a_lever_does_what_is_written_under_it() {
     let d = desk(&mut st, l, "header");
     assert_eq!((d.stands, d.within.len(), d.waits.len()), (Stands::Idle, 0, 0));
     assert!(d.notches.iter().all(|n| n.why.is_some()), "there is nobody to do it to");
-    comes(&mut st, l, &g, s, It::Soul(who), |d| (d.letter, d.begun) = (Letter::H, true));
+    comes(&mut st, l, &g, s, It::Soul(who), |d| { (d.letter, d.begun) = (Letter::H, true); has_been(d); });
     for _ in 0..20 { st.has_hold_of(l, "header", true); seconds(&mut st, l, 2.0); }
     let d = desk(&mut st, l, "header");
     assert_eq!((d.stands, d.waits.first().map(|c| c.who)), (Stands::Waits, Some(who)), "there is a hand on the lever: {}", d.words);
@@ -122,6 +126,8 @@ fn whatever_cannot_be_pulled_says_why() {
             let Some(make) = bloom_mill::station::by_id(post.make) else { continue };
             let s = g.st(post.id);
             for sort in ["nobody", "body", "off", "bare", "head", "limb", "trunk"] {
+                // (nobody ever comes to the wall of drums, but on their own feet)
+                if sort != "nobody" && g.ways_in(s).next().is_none() { continue; }
                 for c in make.options {
                     // (whoever has been made for it stays in the town; the works is as it was before)
                     let was = mill(&st, l).clone();
@@ -258,10 +264,11 @@ fn whoever_works_there_may_not_have_it() {
         let s = g.st("pull");
         let hand = somebody(&mut st.soc, l.0, Class::Basic);
         st.soc.works.mills.at_mut(l).expect("a works").crew.push(Hand { id: hand, post: "pull".into(), at: Some(s), relish: 0.6, bored: 0.0, ways: Ways { bent, ..Ways::default() } });
-        let at = st.you.pos;
-        st.put_here(hand, at + glam::Vec3::X);
+        let at = st.you.pos + glam::Vec3::X;
+        st.put_here(hand, at);
+        st.soc.p_mut(hand).at = at.into();
         let who = somebody(&mut st.soc, l.0, Class::Nandroid);
-        comes(&mut st, l, &g, s, It::Soul(who), |d| (d.letter, d.begun) = (Letter::B, true));
+        comes(&mut st, l, &g, s, It::Soul(who), |d| { (d.letter, d.begun) = (Letter::B, true); has_been(d); });
         let d = desk(&mut st, l, "pull");
         assert!(d.hand == hand && d.hands.contains(&st.soc.p(hand).given), "{}", d.hands);
         let Some(o) = d.notches.iter().find(|n| n.why.is_none()).map(|n| n.id) else { panic!("nothing goes at the pull: {:?}", d.notches) };
@@ -609,7 +616,8 @@ fn they_are_had_back_or_it_is_too_late() {
     // ---- and they come up over the scales
     let mut t = 0;
     while mill(&st, l).token_of(v[0]).is_some() { seconds(&mut st, l, 5.0); t += 5; assert!(t < 2_000, "they never come"); }
-    assert!(st.soc.p(v[0]).droid.as_deref().is_some_and(|d| d.owner == PLAYER) && st.soc.p(v[0]).follows == PLAYER, "after {t} seconds");
+    let (q, page) = (st.soc.p(v[0]), mill(&st, l).page(a).map(|t| t.steps.clone()));
+    assert!(q.droid.as_deref().is_some_and(|d| d.owner == PLAYER) && q.follows == PLAYER, "after {t} seconds {} belongs to {:?}, goes after {}; {:?}; orders {:?}; {page:?}", q.given, q.droid.as_deref().map(|d| (d.owner, d.firm, d.berth)), q.follows, st.soc.p(PLAYER).alive(), mill(&st, l).orders);
     eprintln!("they came up after {t} seconds");
     // ---- the other one was not so lucky
     st.kill(v[1], 0, "it was the furnace");
@@ -631,7 +639,8 @@ fn an_objection_is_heard_on_the_right_grounds() {
     let by = st.soc.mortals(l.0 as usize).find(|i| *i > PLAYER && !st.soc.p(*i).made()).expect("somebody of the town");
     let mut won = [[0; 5]; 2];
     let was = (mill(&st, l).clone(), st.soc.clock);
-    let again = |st: &mut Stage| { *st.soc.works.mills.at_mut(l).expect("a works") = was.0.clone(); st.soc.clock = was.1; };
+    // (and every one of them is handed a third copy)
+    let again = |st: &mut Stage| { *st.soc.works.mills.at_mut(l).expect("a works") = was.0.clone(); st.soc.clock = was.1; st.me().bag.slots.iter_mut().for_each(|s| *s = None); };
     for (k, signed) in [false, true].into_iter().enumerate() {
         for (i, ground) in GROUNDS.iter().enumerate() {
             for day in 0..30 {

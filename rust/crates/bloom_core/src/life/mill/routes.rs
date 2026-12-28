@@ -132,7 +132,7 @@ impl Society {
                 continue;
             }
             let it = if a.who != 0 { It::Soul(a.who) } else if let Some(x) = a.what.first() { It::Part(*x) } else { if let Some(m) = self.works.mills.at_mut(l) { m.gate.remove(0); } continue };
-            let mut d = Docket { letter: a.letter, ..Docket::default() };
+            let mut d = Docket { letter: a.letter, clips: a.clips, ..Docket::default() };
             self.reads_the_scales(&it, &mut d);
             // (a cube is not hung up again: it goes on the floor of the shop, with a ticket)
             if d.what == What::Cube {
@@ -176,6 +176,7 @@ impl Society {
     fn the_cart_comes(&mut self, l: Place, g: &Graph) {
         let Some(m) = self.works.mills.at(l) else { return };
         let (now, k) = (m.works.flow.now, m.works.flow.now / BEAT);
+        let full = m.works.rules.full;
         let hour = self.clock.hour();
         let day = if (6.0..21.0).contains(&hour) { 1.45 } else { 0.25 };
         // (so many a day; a day is so many times five seconds)
@@ -185,20 +186,69 @@ impl Society {
         let busy = self.works.mills.lately(l, self.clock.t);
         let [bodies, loads, souls] = [if big { 24.0 } else { 17.0 } * if busy { 1.0 } else { 0.45 }, if big { 56.0 } else { 42.0 } * if busy { 1.0 } else { 0.45 }, if !busy { 0.35 } else if big { 6.0 } else { 3.5 }].map(day_of);
         let [x, y, z] = [0x21, 0x22, 0x23].map(|t| m.works.dice(k, t));
+        // ---- (at full stretch it is fed as it eats: `Works::runs_low`)
+        let low = full.then(|| m.works.runs_low(g, m.gate.len()));
         let wheel = m.works.flow.kept(g.st("hang")).count();
+        let body = low.map_or(x < bodies && m.works.waiting(false) < 2 * m.works.rules.keep[1] as usize && wheel > 2, |a| a.body);
+        let load = low.map_or(y < loads, |a| a.load);
+        let some = low.map_or((z < souls && m.gate.len() < 4 && m.works.waiting(true) < 2 * m.works.rules.keep[0] as usize + 4) as u8, |a| a.souls);
         // ---- somebody with no body worth the name of anybody
-        if x < bodies && m.works.waiting(false) < 2 * m.works.rules.keep[1] as usize && wheel > 2 {
+        if body {
             let t = g.tr("receive.hang");
             if m.works.flow.room(g, t) { let x = self.a_body_of_nobodys(l, now); self.falls_on(l, t, It::Part(x), 0); }
         }
         let Some(m) = self.works.mills.at(l) else { return };
-        if y < loads {
+        if load {
             let t = g.tr("yard.hopper");
             if m.works.flow.room(g, t) { let grams = 26_000 + (m.works.dice(k, 0x24) * 30_000.0) as u32; self.falls_on(l, t, It::Load(Load { of: Bulk::Metal, grams, ..Load::default() }), 0); }
         }
         // ---- and somebody
-        let Some(m) = self.works.mills.at(l) else { return };
-        if z < souls && m.gate.len() < 4 && m.works.waiting(true) < 2 * m.works.rules.keep[0] as usize + 4 { self.somebody_off_the_cart(l, now); }
+        if some > 0 { if full { self.a_lorry_comes(l, now, some); } else { self.somebody_off_the_cart(l, now); } }
+    }
+    /// There is a lorry in the yard, with so many on it: out of a town that has no works, or out of a works that has not got the time for them. Each of them was somebody's there.
+    fn a_lorry_comes(&mut self, l: Place, tag: u64, n: u8) {
+        let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, tag as i64, 0x1022]));
+        // ---- from where: out of the next town sooner than out of one three countries away
+        let mid = |t: u16| { let q = &self.land.towns[t as usize]; ((q.x0 + q.n / 2) as f32, (q.z0 + q.n / 2) as f32) };
+        let me = mid(l.0);
+        let odds: Vec<f32> = (0..self.towns.len() as u16).map(|t| if t == l.0 || self.towns[t as usize].folk.is_empty() { 0.0 } else { let q = mid(t); 1.0 / (400.0 + (q.0 - me.0).hypot(q.1 - me.1)) }).collect();
+        let from = if odds.iter().any(|o| *o > 0.0) { r.weighted(&odds) as u16 } else { l.0 };
+        // (whoever works there has other people's numbers on their list)
+        let far = self.works.mills.all.iter().map(|m| m.0).find(|o| o.0 == from && *o != l);
+        for _ in 0..n {
+            if far.is_some_and(|o| r.chance(0.5) && self.is_sent_on(o, l, &mut r)) { continue; }
+            self.is_unloaded(l, from, &mut r);
+        }
+    }
+    /// One of those who hang in another house is sent on to this one. They have been through their pockets there, and have their letter; and nobody has told them that there is another.
+    fn is_sent_on(&mut self, from: Place, l: Place, r: &mut Rng) -> bool {
+        let now = self.clock.t;
+        if self.plan_at(from).is_none() { return false; }
+        let Some(m) = self.works.mills.at(from).filter(|m| m.works.waiting(true) > 4) else { return false };
+        let v: Vec<Id> = m.works.flow.toks.iter().filter(|t| {
+            let d = &t.c.docket;
+            matches!(t.at, Where::On(_)) && d.framed && d.some && !d.begun && d.errand == Errand::None && d.order == 0 && d.what == What::Body && matches!(d.letter, Letter::A | Letter::B | Letter::C | Letter::H)
+        }).filter_map(|t| t.c.who()).filter(|i| !self.live.contains(i)).collect();
+        if v.is_empty() { return false; }
+        let id = v[r.below(v.len())];
+        let was = m.page_of(id).cloned().unwrap_or_default();
+        let Some(c) = self.off_the_line(from, id) else { return false };
+        let i = self.works.mills.at_mut(from).and_then(|m| { m.writes(was.no, now, Step::Sent(l)); m.minds.iter().position(|i| i.who == id).map(|k| m.minds.remove(k)) });
+        self.is_out_of_it(id);
+        self.towns[from.0 as usize].folk.retain(|x| *x != id);
+        self.towns[l.0 as usize].folk.push(id);
+        let q = &mut self.people[id as usize];
+        (q.town, q.home) = (l.0, Some(Post { town: l.0, lot: l.1, spot: u16::MAX }));
+        if let Some(d) = q.droid.as_deref_mut() { d.firm = Some(l); }
+        q.mood.fear = (q.mood.fear + 0.15).min(1.0);
+        if q.wakeful() { q.note(now, "We were taken off the hooks and put on a lorry, some of us. Nobody said anything. One of us said that they were letting us go. It was another door like the first one.", 0.85, vec![]); }
+        self.opens_a_page(l, id, was.by, &was.why, 0.0);
+        if let Some(m) = self.works.mills.at_mut(l) {
+            if let Some(t) = m.page_of(id).map(|t| t.no).and_then(|n| m.page_mut(n)) { t.ticks = was.ticks; }
+            if let Some(i) = i { m.minds.retain(|x| x.who != id); m.minds.push(i); }
+        }
+        self.stands_in_the_hall(l, Arrival { who: id, at: now, letter: c.docket.letter, clips: c.docket.clips, ..Arrival::default() });
+        true
     }
     /// It lies on a way of the works from now on.
     fn falls_on(&mut self, l: Place, t: u8, it: It, lot: u32) -> Tok {
@@ -356,6 +406,42 @@ impl Society {
     pub(super) fn kind_wanted(&self, l: Place, order: u32) -> u16 {
         self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order)).map_or(p::HEAD_LAMP, |o| if o.kind == 0 { p::HEAD_LAMP } else { o.kind })
     }
+    /// At full stretch the house has something for everybody to do. Those who are on the wall are made into something, or put together out of what hangs on the pegs; and the drums are asked who
+    /// that was, by whoever has a docket in their hand that cannot be read.
+    pub(super) fn keeps_itself_busy(&mut self, l: Place, g: &Graph) {
+        let Some(m) = self.works.mills.at(l) else { return };
+        let (now, k) = (m.works.flow.now, m.works.flow.now / BEAT);
+        let own = |what: Errand| m.orders.iter().filter(|o| o.what == what && o.by == 0).count();
+        // ---- the wall of drums
+        let tally = g.st("tally");
+        if m.asks.is_empty() && m.works.flow.posts[tally as usize].run.is_none() && m.works.dice(k, 0x81) < 0.035 {
+            let v: Vec<u32> = m.works.flow.toks.iter().filter(|t| t.c.docket.some && matches!(t.at, Where::On(_))).map(|t| t.c.docket.lot).collect();
+            if !v.is_empty() {
+                let lot = v[(m.works.dice(k, 0x82) * v.len() as f32) as usize % v.len()];
+                let what = if m.works.dice(k, 0x83) < 0.86 { "find" } else { "close" };
+                if let Some(m) = self.works.mills.at_mut(l) { m.asks.push((what.into(), lot)); }
+                return;
+            }
+        }
+        // ---- what has to be made: one thing or the other every few minutes, if it is not on the list already
+        if now % (36 * BEAT) != 0 { return; }
+        let heads = m.works.flow.kept(g.st("vault")).count();
+        let want = [(Errand::Rebuild, 1), (Errand::Copy, 1), (Errand::Graft, 2)].map(|(e, most)| own(e) < most);
+        let x = m.works.dice(k, 0x84);
+        let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, now as i64, 0x0B57]));
+        if heads < 12 { return; }
+        if want[0] && x < 0.42 {
+            self.orders_there(l, Order { what: Errand::Rebuild, ..Order::default() });
+        } else if want[1] && x < 0.66 {
+            self.the_house_wants_two(l, &mut r);
+        } else if want[2] { self.the_town_orders(l, &mut r); }
+    }
+    /// Of whoever is worth it the house has a second one made, for its own window. Some come out of it as they went in, and some as it is thought that they ought to be.
+    fn the_house_wants_two(&mut self, l: Place, r: &mut Rng) {
+        let kind = [Kind::True, Kind::Gentle, Kind::Knows, Kind::Voice, Kind::Part, Kind::Moved][r.weighted(&[3.0, 1.6, 1.2, 0.8, 0.8, 1.4])];
+        let form = Form { kind, mint: r.chance(0.6), notch: 2 + r.below(3) as u8, ..Form::default() };
+        self.orders_there(l, Order { what: Errand::Copy, how: kind.id().into(), form: Some(Box::new(form)), ..Order::default() });
+    }
     /// The town wants a head for one of its lamps, or a shop for its till: there is an empty one, and money for it. Then somebody is grafted.
     pub(in crate::life) fn the_town_orders(&mut self, l: Place, r: &mut Rng) {
         if self.works.mills.at(l).is_none_or(|m| m.orders.iter().filter(|o| o.by == 0).count() >= 3) { return; }
@@ -381,10 +467,7 @@ impl Society {
             self.into_the_till(l, n);
             self.orders_there(l, Order { what: Errand::Graft, paid: n, kind: s.kind, to: Some(Spot::of(&s, Some(to.1))), ..Order::default() });
         } else if r.chance(0.5) {
-            // ---- and of whoever is worth it the house has a second one made, for its own window. Some come out of it as they went in, and some as it is thought that they ought to be
-            let kind = [Kind::True, Kind::Gentle, Kind::Knows, Kind::Voice, Kind::Part, Kind::Moved][r.weighted(&[3.0, 1.6, 1.2, 0.8, 0.8, 1.4])];
-            let form = Form { kind, mint: r.chance(0.6), notch: 2 + r.below(3) as u8, ..Form::default() };
-            self.orders_there(l, Order { what: Errand::Copy, how: kind.id().into(), form: Some(Box::new(form)), ..Order::default() });
+            self.the_house_wants_two(l, r);
         }
     }
 
@@ -736,17 +819,19 @@ impl Society {
         let wanted = m.orders.iter().filter_map(|o| o.part).any(|(s, c, _)| self.p(who).droid.as_deref().is_some_and(|d| d.limb(s).is_some_and(|l| l.class == c)));
         let heads = m.orders.iter().filter(|o| matches!(o.what, Errand::Graft | Errand::Copy | Errand::Rebuild | Errand::Store) && o.lot == 0 && o.part.is_none()).count() as f32;
         let b = |v: bool| v as u8 as f32;
-        // (who is over the pit already when somebody finds the time to look at them)
         let hurry = r.haste;
+        // (whoever gives out the letters looks up now and then. Where the careful bays stand about, more of them are taken apart with care; where the press does, more of them are pressed)
+        let g = self.works.mills.plans.get(&l).filter(|_| r.full);
+        let [bays, press] = ["undoer", "cuber"].map(|s| g.map_or(1.0, |g| 1.0 + 2.0 * m.works.hungry(g, s)));
         let w = if who == 0 {
-            [0.55 * good * b(d.grade >= 3) + 0.05, 0.32 + 0.2 * hurry, 0.18, 0.0, 0.0, 0.0, 0.0, 0.24 + 0.3 * (1.0 - good), 0.0]
+            [(0.55 * good * b(d.grade >= 3) + 0.05) * bays, 0.32 + 0.2 * hurry, 0.18 * press, 0.0, 0.0, 0.0, 0.0, 0.24 + 0.3 * (1.0 - good), 0.0]
         } else {
             [
-                (0.10 + 0.55 * good * good + 0.9 * b(wanted)) * (1.25 - 0.6 * hurry),
+                (0.10 + 0.55 * good * good + 0.9 * b(wanted)) * (1.25 - 0.6 * hurry) * bays,
                 0.20 + 0.30 * hurry,
-                0.24 + 0.20 * (1.0 - good) + 0.15 * hurry,
+                (0.24 + 0.20 * (1.0 - good) + 0.15 * hurry) * press,
                 0.03 + 0.12 * b(d.grade <= 1) + 0.04 * hurry,
-                0.12 + 0.16 * heads.min(3.0) + 0.05 * good,
+                (0.12 + 0.16 * heads.min(3.0) + 0.05 * good) * bays,
                 0.04 + 0.22 * b(self.has_an_opening(l)) * b(d.walks && d.grade >= 2),
                 0.0, 0.0,
                 0.03 + 0.20 * b(d.grade >= 4 && d.has.count_ones() == 6),

@@ -12,7 +12,7 @@
 use super::desk::Why;
 use super::run::plan_of;
 use super::victims::clip;
-use super::{built_in, key, Arrival, Bulk, Cargo, Id, It, Mill, Place, Step};
+use super::{built_in, key, Arrival, Bulk, Cargo, Id, It, Mill, Place, Step, Ticket};
 use crate::droid::{Berth, Change, Class, Limb, Lump, Past, Seat};
 use crate::life::berth::Perch;
 use crate::life::made::Draft;
@@ -24,7 +24,7 @@ use crate::time::DAY;
 use bloom_mill::flow::{Graph, Kind, Runs, St, Tok, Um, Where};
 use bloom_mill::plan;
 use bloom_mill::station;
-use bloom_mill::works::{Docket, Letter, Rules, What, Works};
+use bloom_mill::works::{Docket, Errand, Letter, Rules, What, Works};
 use glam::Vec3;
 
 /// Who runs what: by the name of the station, what they are called there, and what sort of head it is.
@@ -107,7 +107,135 @@ impl Society {
         if staff[0] { self.hires(l); }
         if staff[1] { self.whoever_runs_it(l, &g); }
         self.have_been_there(l, &g, few, seed);
+        self.has_a_number_on_it(l, &mut r);
         (self.rng, self.oil) = (dice, oil);
+    }
+    /// What hangs on the pegs upstairs, in the Store, has a number on it like everything else in the house: whoever it came off was somebody, with a name, and somebody signed for them and said
+    /// why. Of most of them that is all there is left to be asked after.
+    fn has_a_number_on_it(&mut self, l: Place, r: &mut Rng) {
+        let folk: Vec<Id> = self.mortals(l.0 as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect();
+        let v: Vec<Lump> = self.lots.get(&l).into_iter().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref().copied()).filter(|x| x.limb.soul == 0).collect();
+        let now = self.clock.t;
+        let Some(g) = self.plan_at(l) else { return };
+        for x in v {
+            // (one in nine has lost it. It came off the cart, or somebody has cut it off)
+            if self.works.mills.at(l).is_none_or(|m| m.off.iter().any(|o| o.0 == x.limb.seed)) || r.chance(0.11) { continue; }
+            let days = 1.5 + 30.0 * r.f32() * r.f32();
+            let (came, off, end) = (now - days as f64 * DAY, now - 0.8 * days as f64 * DAY, now - 0.7 * days as f64 * DAY);
+            let (name, _) = crate::droid::names::of(x.limb.model(), x.limb.class, None, r);
+            let by = if !folk.is_empty() && r.chance(0.7) { folk[r.below(folk.len())] } else { 0 };
+            let why = Why::ALL[r.weighted(&[2.0, 2.4, 1.6, 0.9, 1.8, 1.0, 0.6])];
+            let paid = (x.worth() * r.range(0.5, 1.4)).round().max(3.0);
+            let last = g.find(["furnace", "shredder", "jaws"][r.weighted(&[3.0, 2.0, 2.0])]).unwrap_or(0);
+            self.works.mills.next_lot += 1;
+            let no = self.works.mills.next_lot;
+            let head = Limb { soul: 0, ..Limb::new(x.limb.class, x.limb.model, Seat::Head, r.next_u64() as u32) };
+            let t = Ticket { no, who: 0, name, head: Some(head), by, why: why.text().into(), when: came, paid, steps: vec![(came, Step::In(paid)), (came + 0.05 * DAY, Step::Hung), (came + 0.1 * DAY, Step::Sorted(Letter::A)), (off, Step::Lost(x.limb.seat)), (off + 0.01 * DAY, Step::HeadOff), (end, Step::Ended(last))], ..Ticket::default() };
+            let Some(m) = self.works.mills.at_mut(l) else { return };
+            m.turns_a_page(t);
+            m.is_off(no, &x);
+        }
+    }
+
+    // ------------------------------------------------------------- when somebody comes near
+
+    /// The house has been on short time, and here comes somebody: whoever hangs there is where they would be by now if it had not been. At every gate there is somebody, looking in; the crop has
+    /// something in it, and so has the heap; and there is a fire.
+    pub(in crate::life) fn stands_ready(&mut self, l: Place) {
+        let Some(g) = self.plan_at(l) else { return };
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        let (seed, now) = (m.works.seed ^ 0x57A2D ^ m.works.flow.now, m.works.flow.now);
+        m.works.rules.full = true;
+        let mut r = Rng::new(seed);
+        let (dice, oil) = (self.rng.clone(), self.oil.clone());
+        (self.rng, self.oil) = (Rng::new(seed ^ 5), Rng::new(seed ^ 6));
+        let posts: Vec<St> = (0..g.posts.len() as St).filter(|s| g.find_way(&format!("in.{}", g.posts[*s as usize].id)).is_some_and(|w| matches!(g.ways[w as usize].kind, Kind::Rail) || g.ways[w as usize].id == "in.furnace") && !matches!(g.posts[*s as usize].id, "hang" | "pegs" | "rebuild")).collect();
+        // ---- those who hang on the Line, each before whatever is next for them
+        let hung: Vec<Tok> = self.works.mills.at(l).map_or(vec![], |m| m.works.flow.toks.iter().filter(|t| matches!(t.at, Where::On(w) if g.ways[w as usize].main && g.ways[w as usize].kind == Kind::Rail) && t.c.docket.framed && t.c.docket.errand == Errand::None && !matches!(t.c.docket.letter, Letter::K)).map(|t| t.id).collect());
+        for t in hung { self.is_before_what_is_next(l, &g, t, &posts); }
+        // ---- two who have only just come
+        for clips in [&["weigh", "receive", "hang"][..], &["weigh", "receive", "hang", "strip"]] {
+            let Some(t) = self.an_empty_frame(l, &g) else { break };
+            let (id, lot) = self.somebody_with_a_past(l, l.0, As::Hung, if clips.len() > 3 { 0.05 } else { 0.0 }, &[], &mut r);
+            let mut d = Docket { framed: true, lot, since: now, looked: now, ..Docket::default() };
+            self.reads_the_scales(&It::Soul(id), &mut d);
+            clips.iter().for_each(|c| d.clip(c));
+            if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.tok_mut(t).c = Cargo { docket: d, it: It::Soul(id) }; }
+            self.is_there_now(l, t);
+            self.is_before_what_is_next(l, &g, t, &posts);
+        }
+        // ---- and where nobody is, a trunk that is nobody's, as far as it has got
+        const FAR: [&[&str]; 5] = [&[], &["undoer", "pull"], &["undoer", "pull", "header"], &["undoer", "pull", "header", "drain"], &["undoer", "pull", "header", "drain", "lamps"]];
+        for s in posts.iter().copied() {
+            let id = g.posts[s as usize].id;
+            if matches!(id, "strip" | "interview" | "furnace" | "book" | "sorter") || !self.is_bare(l, &g, s) { continue; }
+            let Some(t) = self.an_empty_frame(l, &g) else { break };
+            let mut x = self.a_body_of_nobodys(l, seed ^ (s as u64) << 9);
+            self.works.mills.next_lot += 1;
+            let mut d = Docket { framed: true, lot: self.works.mills.next_lot, begun: true, since: now, looked: now, ..Docket::default() };
+            let Some(m) = self.works.mills.at(l) else { break };
+            let there = [Letter::X, Letter::B, Letter::A, Letter::C].into_iter().flat_map(|w| FAR.iter().map(move |c| (w, *c))).find_map(|(w, clips)| {
+                let mut y = x;
+                if clips.contains(&"pull") { y.on = Default::default(); }
+                let mut k = Docket { letter: w, clips: 0, ..d.clone() };
+                self.reads_the_scales(&It::Part(y), &mut k);
+                clips.iter().for_each(|c| k.clip(c));
+                (m.works.next_for(&k).first() == Some(&id)).then_some((k, y))
+            });
+            let Some((k, y)) = there else { continue };
+            (d, x) = (k, y);
+            if let Some(m) = self.works.mills.at_mut(l) { m.works.flow.tok_mut(t).c = Cargo { docket: d, it: It::Part(x) }; }
+            self.is_before_what_is_next(l, &g, t, &posts);
+        }
+        // ---- scrap in the crop, on the heap and in the bath; and something that is running already
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        for (id, n) in [("hopper", 5), ("magnet", 4), ("furnace", 3), ("yard", 3)] {
+            let Some(s) = g.find(id) else { continue };
+            for _ in m.works.flow.kept(s).count()..n {
+                let grams = 26_000 + r.below(30_000) as u32;
+                let t = m.works.flow.add(Where::Floor, None, Cargo { docket: Docket { what: What::Load, grams, since: now, looked: now, ..Docket::default() }, it: It::Load(super::Load { of: Bulk::Metal, grams, ..Default::default() }) });
+                m.works.keep(s, t, None);
+            }
+        }
+        for id in ["furnace.ladle", "ladle.cast"] {
+            let Some(w) = g.find_way(id).filter(|w| m.works.flow.lanes[*w as usize].q.is_empty()) else { continue };
+            let grams = 280_000 + r.below(80_000) as u32;
+            let t = m.works.flow.add(Where::Floor, None, Cargo { docket: Docket { what: What::Load, grams, since: now, looked: now, ..Docket::default() }, it: It::Load(super::Load { of: Bulk::Metal, grams, hot: true, ..Default::default() }) });
+            m.works.flow.put_at(t, w, g.ways[w as usize].um);
+        }
+        // (they do not all begin at the same breath)
+        for p in m.works.flow.posts.iter_mut().filter(|p| p.run.is_none()) { p.not_before = now + (r.f32() * 26_000.0) as u64; }
+        (self.rng, self.oil) = (dice, oil);
+    }
+    /// Is there nobody in a station, and nobody before it?
+    fn is_bare(&self, l: Place, g: &Graph, s: St) -> bool {
+        let Some(m) = self.works.mills.at(l) else { return false };
+        let f = &m.works.flow;
+        f.posts[s as usize].run.is_none() && g.find_way(&format!("in.{}", g.posts[s as usize].id)).is_some_and(|w| f.lanes[w as usize].q.is_empty() && f.lanes[w as usize].owed == 0)
+    }
+    /// An empty frame that goes round, and is not expected anywhere.
+    fn an_empty_frame(&self, l: Place, g: &Graph) -> Option<Tok> {
+        let m = self.works.mills.at(l)?;
+        let v: Vec<Tok> = m.works.flow.toks.iter().filter(|t| t.c.docket.what == What::Frame && matches!(t.at, Where::On(w) if g.ways[w as usize].kind == Kind::Rail && g.ways[w as usize].main)).map(|t| t.id).collect();
+        // (there have to be some left for whoever comes)
+        (v.len() > 7).then(|| v[v.len() / 2])
+    }
+    /// Whoever wears that docket stands at the gate of the next station that wants them, if there is nobody there.
+    fn is_before_what_is_next(&mut self, l: Place, g: &Graph, t: Tok, posts: &[St]) -> bool {
+        self.reads_again(l, t);
+        let Some(mut d) = self.works.mills.at(l).and_then(|m| m.works.docket(t)).cloned() else { return false };
+        d.begun = true;
+        let next: Vec<St> = self.works.mills.at(l).map_or(vec![], |m| m.works.next_for(&d)).into_iter().filter_map(|s| g.find(s)).filter(|s| posts.contains(s)).collect();
+        let Some(s) = next.into_iter().find(|s| self.is_bare(l, g, *s)) else { return false };
+        let Some(w) = g.find_way(&format!("in.{}", g.posts[s as usize].id)) else { return false };
+        let Some(m) = self.works.mills.at_mut(l) else { return false };
+        m.works.flow.lift(t);
+        m.works.flow.put_at(t, w, g.ways[w as usize].um);
+        let k = m.works.flow.tok_mut(t);
+        k.to = Some(s);
+        k.c.docket.begun = !matches!(g.posts[s as usize].id, "strip" | "sorter");
+        self.is_there_now(l, t);
+        true
     }
 
     /// So many on the Line, so many heads, so many in the stack; and what has come off them on the pegs.
@@ -120,7 +248,7 @@ impl Society {
             if empty.len() < 6 { break; }
             let t = empty[r.below(empty.len())];
             let days = 0.2 + 4.5 * r.f32() * r.f32();
-            let (id, lot) = self.somebody_with_a_past(l, As::Hung, days, &folk, &mut r);
+            let (id, lot) = self.somebody_with_a_past(l, l.0, As::Hung, days, &folk, &mut r);
             let mut d = Docket { framed: true, lot, ..Docket::default() };
             self.reads_the_scales(&It::Soul(id), &mut d);
             for c in ["weigh", "receive", "hang", "strip", "sorter"] { d.clip(c); }
@@ -139,7 +267,7 @@ impl Society {
         let (wall, pegs) = (g.st("vault"), g.st("pegs"));
         for k in 0..few[1] {
             let days = 1.0 + 40.0 * r.f32() * r.f32();
-            let (id, lot) = self.somebody_with_a_past(l, As::Head, days, &folk, &mut r);
+            let (id, lot) = self.somebody_with_a_past(l, l.0, As::Head, days, &folk, &mut r);
             let own: Vec<Lump> = self.what_came_off(id, &mut r);
             let mut d = Docket { lot, letter: Letter::H, begun: true, ..Docket::default() };
             self.reads_the_scales(&It::Soul(id), &mut d);
@@ -185,7 +313,7 @@ impl Society {
                 (It::Block(v), self.works.mills.next_lot, "cuber")
             } else {
                 let plate = r.chance(0.16);
-                let (id, lot) = self.somebody_with_a_past(l, if plate { As::Plate } else { As::Cube }, days, &folk, &mut r);
+                let (id, lot) = self.somebody_with_a_past(l, l.0, if plate { As::Plate } else { As::Cube }, days, &folk, &mut r);
                 (It::Soul(id), lot, if plate { "mangle" } else { "cuber" })
             };
             let mut d = Docket { what: What::Cube, lot, letter: Letter::C, begun: true, ..Docket::default() };
@@ -204,16 +332,25 @@ impl Society {
     /// Somebody off the cart: out of a place that has no works, with a slip that somebody has signed there. They wait in the hall.
     pub(super) fn somebody_off_the_cart(&mut self, l: Place, tag: u64) {
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, tag as i64, 0xCA27]));
-        let (id, _) = self.somebody_with_a_past(l, As::Hung, 0.0, &[], &mut r);
+        let (id, _) = self.somebody_with_a_past(l, l.0, As::Hung, 0.0, &[], &mut r);
         let now = self.clock.t;
         let calm = r.chance(0.12);
         self.stands_in_the_hall(l, Arrival { who: id, at: now, calm, ..Arrival::default() });
     }
+    /// Somebody off the lorry, that has come from such a town: they were somebody's there until yesterday, or the day before, and whoever has signed goes about there and knows it.
+    pub(super) fn is_unloaded(&mut self, l: Place, from: u16, r: &mut Rng) {
+        let folk: Vec<Id> = if from == l.0 { vec![] } else { self.mortals(from as usize).filter(|i| *i > PLAYER && { let q = self.p(*i); q.adult(&self.clock) && q.role != Role::Stock }).collect() };
+        let (id, lot) = self.somebody_with_a_past(l, from, As::Hung, 0.0, &folk, r);
+        let now = self.clock.t;
+        let calm = r.chance(0.10);
+        if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) { t.ticks.off = calm; }
+        self.stands_in_the_hall(l, Arrival { who: id, at: now, calm, ..Arrival::default() });
+    }
 
-    /// Who they were, who gave them up, when and what for; and how much the house has left of them. Their number in the books, and the one on their docket.
-    fn somebody_with_a_past(&mut self, l: Place, like: As, days: f32, folk: &[Id], r: &mut Rng) -> (Id, u32) {
+    /// Who they were, in which town, who gave them up there, when and what for; and how much the house has left of them. Their number in the books, and the one on their docket.
+    fn somebody_with_a_past(&mut self, l: Place, from: u16, like: As, days: f32, folk: &[Id], r: &mut Rng) -> (Id, u32) {
         use Role::*;
-        let town = &self.land.towns[l.0 as usize];
+        let town = &self.land.towns[from as usize];
         let (culture, wealth) = (town.culture, town.wealth);
         let mut class = Class::ALL[r.weighted(&[3.6, 2.6, 3.0, if like == As::Hung { 1.1 } else { 0.7 }, 0.9])];
         if like == As::Plate && class == Class::Labor { class = Class::Basic; }
@@ -228,14 +365,15 @@ impl Society {
         let at = self.entry(l);
         let id = self.make_android(&Draft { years: r.range(2.0, 24.0), means, ..Draft::new(class, role, l.0, culture) }, at);
         let now = self.clock.t;
-        let then = now - days as f64 * DAY;
+        // (whoever has come on a lorry has been on it for a day or two)
+        let then = now - (days as f64 + if from != l.0 { r.range(0.4, 2.2) as f64 } else { 0.0 }) * DAY;
         // ---- by whom, and why
         let by = if !folk.is_empty() && r.chance(0.8) { folk[r.below(folk.len())] } else { 0 };
         let why = Why::ALL[r.weighted(&[2.0, 2.4, 1.6, 0.9, 1.8, 1.0, 0.6])];
         let worth: f32 = self.p(id).droid.as_deref().map_or(20.0, |d| d.worth());
         let paid = (worth * r.range(0.14, 0.30)).round().max(2.0);
         let lot = self.opens_a_page(l, id, by, why.text(), paid);
-        if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) { (t.when, t.steps) = (then, vec![(then, Step::In(paid))]); }
+        if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)) { let came = if days > 0.0 { then } else { now }; (t.when, t.steps) = (came, vec![(came, Step::In(paid))]); }
         // ---- what there is between the two of them
         let fond = r.range(-0.2, 0.7);
         if by != 0 {
@@ -244,7 +382,7 @@ impl Society {
                 (t.like, t.trust, t.known, t.last) = (like.clamp(-1.0, 0.8), (0.6 * like).clamp(-0.8, 0.6), 0.75, then);
             }
         }
-        let place = l.0;
+        let place = from;
         let q = self.p_mut(id);
         q.role = Role::None;
         q.coins = 0.0;

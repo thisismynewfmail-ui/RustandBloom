@@ -73,11 +73,15 @@ impl Toy {
     }
     /// The same on a plan whose ways are as long as a house has laid them.
     pub fn on(g: Graph, house: u8, seed: u64, trade: Trade, rules: Rules) -> Toy {
+        Toy::framed(g, house, seed, trade, rules, crate::plan::frames(house))
+    }
+    /// And with so many frames on the Line.
+    pub fn framed(g: Graph, house: u8, seed: u64, trade: Trade, rules: Rules, frames: usize) -> Toy {
         let mut rigs = HashMap::new();
         for p in &g.posts { if let Some(m) = station::by_id(p.make) { let s = Spec { variant: 0, long: p.long, house }; rigs.entry(m.id).or_insert_with(|| (m, s, m.bones(&s))); } }
         let w = Works::new(&g, rules, seed);
         let mut t = Toy { g, w, seed, trade, rigs, deeds: HashMap::new(), jobs: HashMap::new(), gate: 0, lot: 0, order: 0, log: vec![], sum: 0, ends: BTreeMap::new(), came: 0, busy: HashMap::new(), grams: [0; 2], days: vec![], trace: false, made: None };
-        t.morning(crate::plan::frames(house));
+        t.morning(frames);
         t
     }
     /// The same with real people in it, from the first morning on.
@@ -115,8 +119,13 @@ impl Toy {
     }
     fn letter(&self, d: &Docket) -> Letter {
         let x = self.dice(d.lot as u64, 11);
-        if !d.some { return if x < 0.30 && d.grade >= 3 { Letter::A } else if x < 0.62 { Letter::B } else if x < 0.80 { Letter::C } else { Letter::X }; }
-        if x < 0.06 { Letter::W } else if x < 0.30 { Letter::A } else if x < 0.52 { Letter::B } else if x < 0.74 { Letter::C } else if x < 0.78 { Letter::D } else if x < 0.90 { Letter::H } else if x < 0.95 { Letter::S } else { Letter::K }
+        // (where the careful bays stand about, more of them are taken apart with care)
+        let [more, cubes] = ["undoer", "cuber"].map(|s| if self.w.rules.full { 1.0 + 2.0 * self.w.hungry(&self.g, s) } else { 1.0 });
+        let v: [(Letter, f32); 8] = if d.some { [(Letter::W, 0.05), (Letter::A, 0.24 * more), (Letter::B, 0.22), (Letter::C, 0.25 * cubes), (Letter::D, 0.04), (Letter::H, 0.12 * more), (Letter::S, 0.05), (Letter::K, 0.05)] }
+            else { [(Letter::A, if d.grade >= 3 { 0.30 * more } else { 0.0 }), (Letter::B, 0.32), (Letter::C, 0.24 * cubes), (Letter::X, 0.20), (Letter::X, 0.0), (Letter::X, 0.0), (Letter::X, 0.0), (Letter::X, 0.0)] };
+        let mut k = x * v.iter().map(|l| l.1).sum::<f32>();
+        for (l, w) in v { if k < w { return l; } k -= w; }
+        Letter::B
     }
     /// The first morning: whoever is there hangs all along the Line, and wall, pegs and stack are full of people and parts with a past.
     fn morning(&mut self, frames: usize) {
@@ -150,7 +159,9 @@ impl Toy {
         let t = self.g.tr("weigh.receive");
         if !self.w.flow.room(&self.g, t) { return; }
         self.gate -= 1;
-        let d = self.soul(7);
+        let mut d = self.soul(7);
+        // (some come from another house, that has not got the time for them: they have been through their pockets there, and have their letter)
+        if self.w.rules.full && self.dice(d.lot as u64, 13) < 0.35 { d.clip("strip"); d.clip("sorter"); d.letter = if self.dice(d.lot as u64, 14) < 0.7 { Letter::A } else { Letter::B }; }
         let k = self.dice(d.lot as u64, 12);
         let id = self.w.flow.add(Where::Floor, None, Bare(d));
         let o = Offer { option: if k < 0.6 { "sell" } else if k < 0.75 { "trade" } else if k < 0.9 { "leave" } else { "keep" }, toks: vec![id], owes: vec![t], weight: 1.0, ..Offer::default() };
@@ -162,21 +173,29 @@ impl Toy {
         let per = |n: f32| n / 480.0;
         if self.dice(k, 20) < per(self.trade.souls) * if (7..20).contains(&hour) { 1.7 } else { 0.2 } { self.gate += 1; }
         self.arrives();
+        if self.w.rules.full { self.runs_low(); }
         // ---- the cart: what is nobody's
-        if self.dice(k, 21) < per(self.trade.bodies) && self.w.waiting(false) < 2 * self.w.rules.keep[1] as usize && self.w.flow.kept(self.g.st("hang")).count() > 2 {
+        if self.w.rules.full {} else if self.dice(k, 21) < per(self.trade.bodies) && self.w.waiting(false) < 2 * self.w.rules.keep[1] as usize && self.w.flow.kept(self.g.st("hang")).count() > 2 {
             let t = self.g.tr("receive.hang");
             if self.w.flow.room(&self.g, t) { let d = self.body(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); *self.ends.entry("(bodies)".into()).or_default() += 1; }
         }
-        if self.dice(k, 22) < per(self.trade.loads) { let t = self.g.tr("yard.hopper"); if self.w.flow.room(&self.g, t) { let d = self.load(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); } }
+        if !self.w.rules.full && self.dice(k, 22) < per(self.trade.loads) { let t = self.g.tr("yard.hopper"); if self.w.flow.room(&self.g, t) { let d = self.load(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); } }
         // ---- somebody wants something
-        for i in 0..6 { if self.dice(k, 30 + i as u64) < per(self.trade.orders[i]) { self.wants(i); } }
+        for i in 0..6 { if self.dice(k, 30 + i as u64) < per(self.trade.orders[i]) { self.asks(i); } }
         if now % (DAY / 8) == 0 { self.w.rules.short = self.w.rules.short.saturating_add(2).min(10); }
         self.w.keeps_house(&self.g);
         self.w.calls(&self.g);
         // ---- what is stuck: somebody comes with an iron bar
         for s in 0..self.w.flow.posts.len() { if self.w.flow.posts[s].stuck && self.dice(k, 40 + s as u64) < 0.06 { self.w.flow.posts[s].stuck = false; *self.ends.entry("(freed)".into()).or_default() += 1; } }
     }
-    fn wants(&mut self, i: usize) {
+    /// At full stretch the house is fed as it eats: whenever it runs low more come in.
+    fn runs_low(&mut self) {
+        let a = self.w.runs_low(&self.g, self.gate as usize);
+        for _ in 0..a.souls { self.gate += 1; }
+        if a.body { let t = self.g.tr("receive.hang"); let d = self.body(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); *self.ends.entry("(bodies)".into()).or_default() += 1; }
+        if a.load { let t = self.g.tr("yard.hopper"); let d = self.load(); let id = self.w.flow.add(Where::Floor, None, Bare(d)); self.w.flow.put(id, t); }
+    }
+    fn asks(&mut self, i: usize) {
         let now = self.w.flow.now;
         let pick = |t: &Toy, s: &str, ok: &dyn Fn(&Docket) -> bool| -> Option<Tok> { let s = t.g.find(s)?; let v: Vec<Tok> = t.w.flow.kept(s).filter(|(_, k)| k.c.0.errand == Errand::None && ok(&k.c.0)).map(|(_, k)| k.id).collect(); (!v.is_empty()).then(|| v[(t.dice(now, 60 + i as u64) * v.len() as f32) as usize]) };
         self.order += 1;
@@ -207,11 +226,12 @@ impl Toy {
         let n = self.w.jobs;
         let mut r = Dice::new(mix(self.seed ^ n << 8 ^ s as u64));
         let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Frame => 0 };
-        let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: r.f(), fight: r.f() * who.on as u8 as f32, much: r.f(), many: o.many, place: o.place, kind: o.kind, ..Job::default() };
+        let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: (relish(post.make) * (1.0 - 0.8 * self.w.rules.haste) + 0.15 * r.f()).min(1.0), fight: r.f() * who.on as u8 as f32, much: r.f(), many: o.many, place: o.place, kind: o.kind, ..Job::default() };
         // (a machine that somebody is still at work on may not be able to say what it would do: then it does nothing to them, and that is written down)
         let score = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(rig, spec, &j))).unwrap_or_else(|_| { let mut s = crate::score::Score::new(rig, j.seed); s.end(10.0); s });
         if score.cues.is_empty() && score.long == 10.0 { *self.ends.entry(format!("(NO SCORE: {}.{} of {:?} {has:b})", post.id, o.option, who.what)).or_default() += 1; }
-        let ms = |t: f32| (t as f64 * 1000.0).round() as Ms;
+        let quick = if self.w.rules.full { self.w.quicker(&self.g, s) } else { 1.0 };
+        let ms = |t: f32| (t as f64 * 1000.0 * quick as f64).round() as Ms;
         let mut v: Vec<(Ms, Deed)> = score.cues.iter().filter_map(|c| if let Cue::Deed(d) = c.what { Some((ms(c.t), d)) } else { None }).collect();
         v.sort_by_key(|d| d.0);
         let long = ms(score.long).max(100);
@@ -230,10 +250,7 @@ impl Toy {
         if self.g.posts[s as usize].id == "weigh" { self.arrives(); if self.w.flow.posts[s as usize].run.is_some() { return; } }
         let mut v = self.w.offers(&self.g, s);
         if v.is_empty() { return; }
-        // (never the same twice running, if there is anything else)
-        let last = self.w.did_last(s).to_string();
-        if v.len() > 1 { v.retain(|o| o.option != last || v_len_one(&last)); }
-        if v.is_empty() { v = self.w.offers(&self.g, s); }
+        self.w.varies(&self.g, s, &mut v);
         let make = self.g.posts[s as usize].make;
         let mut r = Dice::new(mix(self.seed ^ self.w.jobs.wrapping_mul(977) ^ (s as u64) << 40));
         let relish = r.f();
@@ -405,6 +422,7 @@ impl Toy {
         }
     }
 }
-fn v_len_one(last: &str) -> bool {
-    last.is_empty()
+/// How much those who usually have the lever there like it: the Mason wants to go home, and the Sister cannot bear it.
+fn relish(make: &str) -> f32 {
+    match make { "hang" => 0.85, "lamps" => 0.02, "pull" => 0.9, "strip" => 0.78, "graft" => 0.67, "stacker" => 0.1, "ladle" => 0.6, "mangle" => 0.73, "unwind" => 0.8, "rebuild" => 0.44, "book" => 0.67, _ => 0.42 }
 }

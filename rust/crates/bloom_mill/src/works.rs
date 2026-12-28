@@ -201,10 +201,12 @@ pub struct Rules {
     pub stack: u16,
     /// so many more parts would be welcome in the Store just now
     pub short: u8,
+    /// at full stretch: whoever can be begun is begun, and nobody hangs there only because it looks well. Where nobody has been for days a house is on short time
+    pub full: bool,
 }
 impl Default for Rules {
     fn default() -> Rules {
-        Rules { mercy: 0.2, haste: 0.4, price: 1.0, keep: [14, 10], wall: 60, pegs: 84, stack: 64, short: 6 }
+        Rules { mercy: 0.2, haste: 0.4, price: 1.0, keep: [14, 10], wall: 60, pegs: 84, stack: 64, short: 6, full: false }
     }
 }
 
@@ -292,6 +294,13 @@ pub fn suits(make: &str, option: &str, relish: f32, haste: f32, mercy: f32) -> f
     ((q - 0.5) * 2.4 * haste + (c - 0.4) * 3.0 * (relish - 0.35) + (k - 0.3) * 3.2 * mercy).exp()
 }
 
+/// What a house is short of (`Works::runs_low`): so many people; a body that is nobody's; a load of what is not even that.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Low {
+    pub souls: u8,
+    pub body: bool,
+    pub load: bool,
+}
 /// Somebody or something has left the works, or has been used up in it. Whoever keeps the books has them now.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Left<C> {
@@ -439,8 +448,8 @@ impl<C: Slip + Default> Works<C> {
     fn course(&self, d: &Docket, pick: impl Fn(u64) -> f32) -> Vec<&'static str> {
         let not = |s: &str| !d.clipped(s);
         let head = d.what == What::Body;
-        // (there are two bays of that sort in one of the houses, and each of them has its own: whoever finds the one taken goes to the other)
-        let taken = |s: &'static str| if s != "undoer" { vec![s] } else if d.lot % 2 == 0 { vec!["undoer.a", "undoer.b"] } else { vec!["undoer.b", "undoer.a"] };
+        // (there are two bays of that sort in one of the houses, one after the other along the gallery: whoever finds the first one taken, or has been in it and has something left, goes to the next)
+        let taken = |s: &'static str| if s != "undoer" { vec![s] } else if not("undoer") && (!self.rules.full && d.lot % 2 == 0 || self.rules.full) { vec!["undoer.a", "undoer.b"] } else { vec!["undoer.b", "undoer.a"] };
         if matches!(d.letter, Letter::A | Letter::B | Letter::H | Letter::S) && d.some && not("interview") && (d.letter == Letter::S || pick(0x21) < 0.30) { return vec!["interview"]; }
         if d.letter == Letter::A && not("gills") && d.soil >= 5 { return vec!["gills"]; }
         match d.letter {
@@ -449,13 +458,17 @@ impl<C: Slip + Default> Works<C> {
             Letter::K => vec![],
             Letter::D => vec!["furnace"],
             Letter::X => self.ends(d, &pick),
+            // (arms and legs are worth more than what they weigh: some of them are had off first, and what goes into the cube is a trunk and whoever is on it)
+            Letter::C if self.rules.full && d.limbs() > 2 && !d.big() && d.some && not("undoer") && pick(0x29) < 0.42 => { let mut v = taken("undoer"); v.push("cuber"); v }
             Letter::C => if not("drain") && pick(0x22) < 0.35 { vec!["drain"] } else if pick(0x23) < 0.24 && !d.big() { vec!["mangle"] } else { vec!["cuber"] },
-            Letter::H if head => vec!["header"],
+            Letter::H if head && not("header") => vec!["header"],
             Letter::A | Letter::H => {
-                if d.limbs() > 0 && !d.big() { return taken("undoer"); }
-                if d.limbs() > 0 { return vec!["pull"]; }
-                for s in ["header", "drain", "lamps", "unwind"] { if (s != "header" || head) && (s != "lamps" || pick(0x24) < 0.6) && not(s) { return vec![s]; } }
-                self.ends(d, &pick)
+                // (what is still to be done can be done in any order, as they come past it: whoever finds the careful bays taken, or has been there and has something left, goes on along the
+                // gallery with what is on them)
+                let mut v = if d.limbs() == 0 { vec![] } else if d.big() { vec!["pull"] } else { taken("undoer") };
+                v.extend(["header", "drain", "lamps", "unwind"].into_iter().filter(|s| (*s != "header" || head) && (*s != "lamps" || pick(0x24) < 0.6) && not(s)).take(if v.is_empty() || self.rules.full { 1 } else { 0 }));
+                if v.is_empty() || d.limbs() == 0 && d.clipped("unwind") { return self.ends(d, &pick); }
+                v
             }
             Letter::B => {
                 // (now and then nobody has time for all that, and they go to the deck as they are)
@@ -473,8 +486,8 @@ impl<C: Slip + Default> Works<C> {
         if d.big() { return vec!["jaws"]; }
         // (whoever is still somebody does not come out of the crop as anybody)
         let x = pick(0x28);
-        if d.some { return if x < 0.6 { vec!["cuber"] } else { vec!["mangle"] }; }
-        if x < 0.30 { vec!["jaws"] } else if x < 0.58 { vec!["shredder"] } else if x < 0.86 { vec!["hopper"] } else { vec!["cuber"] }
+        if d.some { return if x < 0.75 { vec!["cuber"] } else { vec!["mangle"] }; }
+        if x < 0.10 { vec!["jaws"] } else if x < 0.26 { vec!["shredder"] } else if x < 0.36 { vec!["hopper"] } else { vec!["cuber"] }
     }
     /// So many are on their way to a station, or stand before it: empty frames, whoever hangs in one, heads. (What lies on belts comes of itself.)
     fn coming(&self, g: &Graph) -> Vec<[u8; 3]> {
@@ -486,8 +499,8 @@ impl<C: Slip + Default> Works<C> {
         match d.what { What::Frame => Some(0), What::Body | What::Trunk if d.framed => Some(1), What::Head => Some(2), _ => None }
     }
     /// How many may be on their way to a station at once. One of the places at a gate is kept for whoever has somebody in them.
-    fn most(id: &str, d: &Docket) -> u8 {
-        match (id, d.what) {
+    fn most(&self, id: &str, d: &Docket) -> u8 {
+        let n = match (id, d.what) {
             ("vault", _) => 30,
             ("jaws" | "shredder" | "cuber" | "furnace" | "forge", What::Head) => 5,
             ("headline", _) => 8,
@@ -496,7 +509,9 @@ impl<C: Slip + Default> Works<C> {
             // (one of the places at a gate is kept for whoever has somebody in them)
             (_, _) if d.some => 2,
             _ => 1,
-        }
+        };
+        // (it is far from one bay to the next, and nobody is to stand there with a hand on the lever and wait: at full stretch there is always one more on the way)
+        if self.rules.full && d.framed { n + 1 } else { n }
     }
     /// It is told where to go, if there is anywhere, and room there. Says whether. On the Line nobody is called from further off than [`CALL`]: whoever is on the
     /// other side of the house would keep a place that others go past.
@@ -509,7 +524,7 @@ impl<C: Slip + Default> Works<C> {
         let to = self.next_for(d).into_iter().filter_map(|s| g.find(s)).find(|s| {
             let post = &g.posts[*s as usize];
             let near = match (class, from) { (Some(1), Some(t)) => g.far(t, *s).is_some_and(|f| f + g.ways[t as usize].um as u64 <= CALL + gone), (_, Some(t)) => g.gets(t, *s), _ => true };
-            near && class.is_none_or(|k| coming[*s as usize][k] < Self::most(post.id, d)) && (post.id != "pegs" || self.flow.kept(*s).count() + (coming[*s as usize][1] as usize) < post.keeps as usize)
+            near && class.is_none_or(|k| coming[*s as usize][k] < self.most(post.id, d)) && (post.id != "pegs" || self.flow.kept(*s).count() + (coming[*s as usize][1] as usize) < post.keeps as usize)
         });
         let Some(s) = to else { return false };
         if let Some(k) = class { coming[s as usize][k] += 1; }
@@ -522,6 +537,13 @@ impl<C: Slip + Default> Works<C> {
     /// Who is called: whoever has been begun goes on to what is next for them; and if more hang on the Line than are to hang there, the one that has hung there
     /// longest is begun, of those for whom there is room.
     pub fn calls(&mut self, g: &Graph) {
+        // ---- whoever has gone past where they were expected, for there was no room before it, is not expected there any more: it would be all the way round again
+        let past: Vec<Tok> = self.flow.toks.iter().filter(|t| {
+            let (Some(s), Where::On(w), Some(1)) = (t.to, t.at, Self::class(t.c.slip())) else { return false };
+            let w = (w, &g.ways[w as usize]);
+            matches!(w.1.to, End::Node(_)) && w.1.kind == Kind::Rail && g.far(w.0, s).is_none_or(|f| f + w.1.um as u64 > CALL + self.flow.along(t.id).map_or(0, |a| a.1 as u64))
+        }).map(|t| t.id).collect();
+        for id in past { self.flow.tok_mut(id).to = None; }
         let mut coming = self.coming(g);
         // ---- empty frames go home, as many as the wheel has room for
         let hang = g.st("hang");
@@ -537,7 +559,9 @@ impl<C: Slip + Default> Works<C> {
         for id in ids { self.sends(g, id, &mut coming); }
         // ---- and who has hung there long enough
         for some in [true, false] {
-            let mut over = self.waiting(some).saturating_sub(self.rules.keep[!some as usize] as usize);
+            // (at full stretch those who are under way are to be seen on the Line as it is, and nobody has to hang there for it)
+            let keep = if self.rules.full { 2 } else { self.rules.keep[!some as usize] as usize };
+            let mut over = self.waiting(some).saturating_sub(keep);
             if over == 0 { continue; }
             let mut v: Vec<(Ms, Tok)> = self.flow.toks.iter().filter(|t| t.to.is_none() && matches!(t.at, Where::On(_))).filter_map(|t| { let d = t.c.slip(); (d.framed && !d.begun && d.some == some && !matches!(d.letter, Letter::K | Letter::None) && matches!(d.what, What::Body | What::Trunk)).then_some((d.since, t.id)) }).collect();
             v.sort_unstable();
@@ -547,6 +571,45 @@ impl<C: Slip + Default> Works<C> {
             }
         }
     }
+    /// No two bays of one sort do the same thing at the same moment, and nobody does the same twice running, as long as there is anything else worth the while.
+    pub fn varies(&self, g: &Graph, s: St, v: &mut Vec<Offer>) {
+        let make = g.posts[s as usize].make;
+        let other: Vec<&str> = g.posts.iter().enumerate().filter(|(k, p)| *k != s as usize && p.make == make && self.flow.posts[*k].run.is_some()).map(|(k, _)| self.did_last(k as St)).collect();
+        for no in [other.as_slice(), &[self.did_last(s)]] {
+            let best = v.iter().map(|o| o.weight).fold(0.0, f32::max);
+            if v.iter().any(|o| !no.contains(&o.option) && o.weight > 0.12 * best) { v.retain(|o| !no.contains(&o.option)); }
+        }
+    }
+    /// How much longer or shorter a job takes than it has been written: as it is, if nobody waits for it. When three stand at the gate and the shift is behind everything goes a little faster.
+    pub fn quicker(&self, g: &Graph, s: St) -> f32 {
+        let wait = g.ways_in(s).map(|t| self.flow.lanes[t as usize].q.len()).sum::<usize>();
+        1.0 - 0.18 * self.rules.haste.clamp(0.0, 1.0) * (wait.saturating_sub(1).min(3) as f32 / 3.0)
+    }
+    /// How much a sort of station is in want of somebody, 0 .. 1: with nobody in it, and nobody on the way. (Whoever gives out the letters looks up now and then, and sees who stands about.)
+    pub fn hungry(&self, g: &Graph, make: &str) -> f32 {
+        let (mut n, mut sum) = (0.0f32, 0.0f32);
+        for (s, _) in g.posts.iter().enumerate().filter(|p| p.1.make == make) {
+            let coming = self.flow.toks.iter().filter(|t| t.to == Some(s as St) && matches!(t.at, Where::On(_)) && t.c.slip().what != What::Frame).count();
+            n += 1.0;
+            sum += if self.flow.posts[s].run.is_some() { 0.25 } else { 1.0 } * match coming { 0 => 1.0, 1 => 0.4, _ => 0.0 };
+        }
+        sum / n.max(1.0)
+    }
+    /// What a house at full stretch is short of, every five seconds: `hall` of them are waiting upstairs already. It is fed as it eats, and no faster: people as long as there are frames for
+    /// them, and somebody to take them over the scales; what is nobody's as long as the crop has room for it.
+    pub fn runs_low(&self, g: &Graph, hall: usize) -> Low {
+        let k = self.flow.now / 5000;
+        let hang = g.st("hang");
+        let on = |id: &str| g.find_way(id).map_or(0, |t| self.flow.lanes[t as usize].q.len());
+        let wheel = self.flow.kept(hang).count();
+        let coming = hall + on("weigh.receive") + on("receive.hang");
+        let nobodys = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.some && matches!(d.what, What::Body | What::Trunk) && !d.begun }).count();
+        Low {
+            souls: if hall < 2 && coming < 5 && wheel > 1 { 3 + (self.dice(k, 0x71) * 4.0) as u8 } else { 0 },
+            body: wheel > 3 && nobodys < 4 && on("receive.hang") < 2 && self.dice(k, 0x72) < 0.05,
+            load: self.flow.kept(g.st("hopper")).count() + on("yard.hopper") < 9 && self.dice(k, 0x73) < 0.6 && g.find_way("yard.hopper").is_some_and(|t| self.flow.room(g, t)),
+        }
+    }
     /// What the house does with what it has, when nobody has asked for anything: walls that are full, limbs nobody wants, a head that has not been looked at.
     pub fn keeps_house(&mut self, g: &Graph) {
         let now = self.flow.now;
@@ -554,11 +617,11 @@ impl<C: Slip + Default> Works<C> {
         let free = |w: &Works<C>, s: &str| -> Vec<Tok> { w.kept(g, s).into_iter().map(|k| k.1).filter(|t| { let d = w.flow.tok(*t).c.slip(); d.errand == Errand::None && d.letter != Letter::K }).collect() };
         let send = |w: &mut Works<C>, t: Tok, e: Errand| w.flow.tok_mut(t).c.slip_mut().errand = e;
         // ---- the wall
-        if now % 160_000 == 0 {
+        if now % if self.rules.full { 60_000 } else { 160_000 } == 0 {
             let v = free(self, "vault");
             let oldest = |w: &Works<C>, by: fn(&Docket) -> Ms| v.iter().copied().min_by_key(|t| (by(w.flow.tok(*t).c.slip()), *t));
             if v.len() > self.rules.wall as usize {
-                if let Some(t) = oldest(self, |d| d.since) { let x = self.dice(t as u64, 0x41); send(self, t, if x < 0.44 { Errand::Cuber } else if x < 0.70 { Errand::Furnace } else if x < 0.86 { Errand::Jaws } else { Errand::Shredder }); }
+                if let Some(t) = oldest(self, |d| d.since) { let x = self.dice(t as u64, 0x41); send(self, t, if x < 0.52 { Errand::Cuber } else if x < 0.62 { Errand::Furnace } else if x < 0.78 { Errand::Jaws } else { Errand::Shredder }); }
             } else if let Some(t) = oldest(self, |d| d.looked).filter(|t| now > self.flow.tok(*t).c.slip().looked + 2_400_000) { send(self, t, Errand::Look); }
         }
         // ---- the pegs: up to the Store what it is short of, down the mouth what nobody has wanted, to old Tom what is bent
@@ -570,7 +633,7 @@ impl<C: Slip + Default> Works<C> {
             else if now % 300_000 == 0 { if let Some(t) = limbs.iter().copied().find(|t| { let d = self.flow.tok(*t).c.slip(); d.grade == 2 && !d.clipped("forge") }) { send(self, t, Errand::Forge); } }
         }
         // ---- the stack
-        if now % 120_000 == 0 {
+        if now % if self.rules.full { 45_000 } else { 120_000 } == 0 {
             let v = free(self, "stacker");
             let old = |w: &Works<C>, some: bool| v.iter().copied().filter(|t| w.flow.tok(*t).c.slip().some == some).min_by_key(|t| (w.flow.tok(*t).c.slip().since, *t));
             if v.len() > self.rules.stack as usize { if let Some(t) = old(self, false).or(old(self, true)) { send(self, t, Errand::Furnace); } }
@@ -751,7 +814,8 @@ impl<C: Slip + Default> Works<C> {
                 let belt = format!("{}.belt", post.id);
                 let one = k.d(t).how == "one";
                 for (o, w) in [("whole", 1.0), ("quick", 0.45), ("asleep", 0.2), ("drawing", 0.3)] { k.add(o, w * b(!one), &[t], &[(&rail, 1), (&belt, n)]); }
-                k.add("one", b(one), &[t], &[(&rail, 1), (&belt, 1)]);
+                // (whatever somebody has ordered; or only the one of them, and then they are hung up again, and have all the way round to think about the others)
+                k.add("one", if one { 1.0 } else { 1.1 * b(self.rules.full && n > 1 && k.d(t).some && k.d(t).on) }, &[t], &[(&rail, 1), (&belt, 1)]);
             },
             "pull" => if let Some(t) = on {
                 let n = k.d(t).limbs() as usize;
@@ -918,6 +982,8 @@ impl<C: Slip + Default> Works<C> {
                 if same.len() > 1 && same[0] == t { if let Some(o) = k.add("bolt", 0.3 + 1.2 * b(v.len() > 14), &same, &[(way, same.len())]) { (o.kind, o.place) = (kind, n as u8); } }
                 if d.what == What::Limb && d.grade >= 3 { if let Some(o) = k.add("pick", 1.5, &[t], &[("hopper.wash", 1)]) { o.place = n as u8; } }
                 if v.len() > 4 && self.dice(self.flow.now / 5000, 0x58) < 0.008 { k.add("cough", 3.0, &[], &[]); }
+                // (there is somebody in it who ought not to be, or so it says on the list)
+                if v.iter().any(|x| k.d(x.1).some) && self.dice(self.flow.now / 5000, 0x59) < 0.010 { k.add("hold", 3.0, &[], &[]); }
                 k.lies(s);
             }
             "jaws" => {
@@ -953,9 +1019,9 @@ impl<C: Slip + Default> Works<C> {
                 if let Some(t) = on {
                     let d = k.d(t).clone();
                     let to = [(rail.as_str(), 1), ("cuber.stacker", 1)];
-                    for (o, w) in [("cube", 1.0), ("slow", 0.4 * b(d.some && d.on)), ("twice", 0.3), ("blind", 0.3 * b(d.some))] { k.add(o, w, &[t], &to); }
+                    for (o, w) in [("cube", 1.0), ("slow", 0.6 * b(d.some && d.on)), ("twice", 0.4), ("blind", 0.3 * b(d.some))] { k.add(o, w, &[t], &to); }
                     let q = k.queue(&me);
-                    if let [a, c, ..] = q[..] { if k.d(a).some && k.d(c).some && !k.d(a).big() && !k.d(c).big() { k.add("pair", 0.9, &[a, c], &[(&rail, 2), ("cuber.stacker", 1)]); } }
+                    if let [a, c, ..] = q[..] { if k.d(a).some && k.d(c).some && !k.d(a).big() && !k.d(c).big() { k.add("pair", 1.4, &[a, c], &[(&rail, 2), ("cuber.stacker", 1)]); } }
                     if !k.v.is_empty() { return k.v; }
                 }
                 if let Some(t) = k.at("drop.cuber") { k.add("cube", 1.0, &[t], &[("cuber.stacker", 1)]); return k.v; }
@@ -1025,7 +1091,8 @@ impl<C: Slip + Default> Works<C> {
                 let kg: u32 = bath.iter().map(|x| k.d(x.1).grams / 1000).sum();
                 let space = (post.keeps as usize).saturating_sub(bath.len());
                 // ---- when there is enough in it, it is tapped before anything else goes in
-                if kg >= 380 || bath.len() + 4 >= post.keeps as usize || !bath.is_empty() && bath.iter().all(|x| k.d(x.1).looked + 600_000 < self.flow.now) {
+                let enough = if self.rules.full { 280 } else { 380 };
+                if kg >= enough || bath.len() + 4 >= post.keeps as usize || !bath.is_empty() && bath.iter().all(|x| k.d(x.1).looked + 600_000 < self.flow.now) {
                     let v: Vec<Tok> = bath.iter().map(|x| x.1).collect();
                     if let Some(o) = k.add("tap", 1.0, &[], &[("furnace.ladle", 1)]) { o.things = v.iter().enumerate().map(|(i, t)| (ASIDE + i as u8, *t)).collect(); }
                     if !k.v.is_empty() { return k.v; }
@@ -1037,11 +1104,16 @@ impl<C: Slip + Default> Works<C> {
                     k.add("turn", 0.12 * b(d.some && d.on && d.once & once::TURNED == 0), &[t], &[(&rail, 1)]);
                     if !k.v.is_empty() { return k.v; }
                 }
-                if let Some(t) = k.at("drop.furnace").or(k.at("stacker.furnace")) { k.add("door", 1.0, &[t], &[]); return k.v; }
-                let mut q: Vec<Tok> = vec![];
+                // (a head is put in by the door, and so is one cube in three that has somebody in it: the name is read out from the slip. The others go up on the bell with the rest, on top of it,
+                // where one can see the whole hall)
+                let stood = k.at("stacker.furnace");
+                let read = stood.filter(|t| k.d(*t).some && (!self.rules.full || self.dice(*t as u64, 0x5A) < 0.34));
+                if let Some(t) = k.at("drop.furnace").or(read) { k.add("door", 1.0, &[t], &[]); return k.v; }
+                let mut q: Vec<Tok> = k.queue("stacker.furnace").into_iter().take(1).collect();
                 for w in ["magnet.furnace", "hopper.furnace", "jaws.furnace", "shredder.furnace"] { q.extend(k.queue(w)); }
                 q.truncate(6.min(space));
-                if !q.is_empty() { k.add("bell", 1.0, &q, &[]); }
+                // (the bell is worth ringing for three; or for one that has lain there for a while)
+                if q.len() >= 3 || stood.is_some() || q.iter().any(|t| k.d(*t).looked + 45_000 < self.flow.now) { k.add("bell", 1.0, &q, &[]); }
                 else if self.dice(self.flow.now / 5000, 0x55) < 0.02 { k.add("bank", 1.0, &[], &[]); }
             }
             "ladle" => if let Some(t) = k.at("furnace.ladle") {
@@ -1085,7 +1157,7 @@ impl<C: Slip + Default> Works<C> {
             _ if d.some => 2,
             What::Load => if x < 0.40 { 0 } else if x < 0.75 { 1 } else { 3 },
             What::Trunk | What::Body => if x < 0.6 { 0 } else { 1 },
-            What::Limb => if x < 0.30 { 0 } else if x < 0.55 { 1 } else { 2 },
+            What::Limb => if x < 0.34 { 0 } else if x < 0.66 { 1 } else if x < 0.84 { 2 } else { 3 },
             _ => 3,
         };
         (k as u8, WAY[k])
@@ -1411,12 +1483,16 @@ mod tests {
     fn usual(house: u8) -> Rules {
         Rules::of(&crate::plan::graph(house, &|_| None), house, true)
     }
+    /// The same with somebody looking on.
+    fn stretched(house: u8) -> Rules {
+        Rules { full: true, ..usual(house) }
+    }
 
     /// The same two days, once in steps of a twentieth of a second and once in lumps: the same deeds in the same order, and everybody in the same place.
     #[test]
     fn a_day_in_one_piece_and_a_day_in_twentieths_of_a_second_end_in_the_same_place() {
-        for house in [METRO, KURO] {
-            let mk = || Toy::new(house, 11, Trade::CAPITAL, usual(house));
+        for (house, rules) in [(METRO, usual(METRO)), (KURO, usual(KURO)), (METRO, stretched(METRO)), (KURO, stretched(KURO))] {
+            let mk = || Toy::new(house, 11, Trade::CAPITAL, rules);
             let (mut fine, mut coarse) = (mk(), mk());
             let until = DAY;
             let mut t = 0;
@@ -1430,9 +1506,9 @@ mod tests {
     /// Whoever came is there, or went out by a door; no frame is lost and none is doubled; and as many kilograms go out as came in.
     #[test]
     fn nobody_is_lost_and_nothing_is_gained() {
-        for (house, trade) in [(METRO, Trade::CAPITAL), (KURO, Trade::CAPITAL), (METRO, Trade::TOWN), (KURO, Trade::TOWN)] {
+        for (house, trade, rules) in [(METRO, Trade::CAPITAL, usual(METRO)), (KURO, Trade::CAPITAL, usual(KURO)), (METRO, Trade::TOWN, usual(METRO)), (KURO, Trade::TOWN, usual(KURO)), (METRO, Trade::CAPITAL, stretched(METRO)), (KURO, Trade::TOWN, stretched(KURO))] {
             for seed in 1..=2 {
-                let mut t = Toy::new(house, seed, trade, usual(house));
+                let mut t = Toy::new(house, seed, trade, rules);
                 for q in 1..=24 {
                     t.run(q * DAY / 4);
                     t.w.sound(&t.g).unwrap_or_else(|e| panic!("{house}/{seed}, quarter {q}: {e}"));
@@ -1448,7 +1524,8 @@ mod tests {
     #[test]
     fn whatever_is_done_to_it_it_works_again_next_day() {
         for seed in 1..=6u64 {
-            let mut t = Toy::new((seed % 2) as u8, seed, Trade::CAPITAL, usual((seed % 2) as u8));
+            let house = (seed % 2) as u8;
+            let mut t = Toy::new(house, seed, Trade::CAPITAL, if seed > 3 { stretched(house) } else { usual(house) });
             let mut now = 0;
             for round in 0..5u64 { now = t.sabotage(now, seed * 100 + round); }
         }

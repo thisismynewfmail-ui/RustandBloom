@@ -15,7 +15,7 @@ use super::{Id, Mill, Place};
 use crate::anim::clip::Act;
 use crate::body::wardrobe::Slot;
 use crate::civ::own::mill::{in_the_world, layout};
-use crate::droid::{book, Class, Lump, Seat};
+use crate::droid::{book, Class, Limb, Lump, Seat};
 use crate::life::item::Stack;
 use crate::life::live::{dir_of, yaw_of, Focus, Live, Pace, React};
 use crate::life::made::Draft;
@@ -239,6 +239,14 @@ impl Society {
             // (what they were made with goes where everything goes there)
             if let Some(old) = self.comes_off(id, 0, Leave::Own, s) { self.kept_or_not(l, old); }
             if let Err((x, _)) = self.goes_on(id, 0, Leave::Own, s, x) { self.shelve(l, Stack::part(x)); }
+        }
+        // ---- there is a lever, and somebody has to stand before it: whatever is not there, or does not close, they are given a new one of
+        for s in Seat::LIMBS {
+            let Some(d) = self.p(id).droid.as_deref().filter(|d| d.limb(s).is_none_or(|x| x.broken())) else { continue };
+            let mut x = Limb::new(d.class(), d.head.model, s, r.next_u64() as u32);
+            x.wear_by(r.range(60.0, 220.0) * x.class.tough());
+            let _ = self.comes_off(id, 0, Leave::Own, s);
+            let _ = self.goes_on(id, 0, Leave::Own, s, Lump::from(x));
         }
         if let Some(d) = self.p_mut(id).droid.as_deref_mut() { d.own = [1.0; 5]; }
         self.works.unfelt.retain(|u| u.id != id);

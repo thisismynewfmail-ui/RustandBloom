@@ -245,6 +245,8 @@ impl Society {
     }
     fn five_seconds(&mut self, l: Place, g: &Graph) {
         let Some(now) = self.works.mills.at(l).map(|m| m.works.flow.now) else { return };
+        let full = self.works.mills.at_full_stretch(l, self.clock.t);
+        if let Some(m) = self.works.mills.at_mut(l) { m.works.rules.full = full; }
         self.comes_in(l, g);
         self.is_called_for(l, g);
         let Some(m) = self.works.mills.at_mut(l) else { return };
@@ -253,6 +255,7 @@ impl Society {
         self.pulls_it_out(l, g);
         self.those_who_hang(l, g);
         self.those_who_work(l, g);
+        if full { self.keeps_itself_busy(l, g); }
         if self.works.mills.racks.contains_key(&l) { self.who_is_new_on_the_wall(l, g); }
         if now % (12 * BEAT) == 0 { self.whose_time_is_up(l); }
         // ---- every other minute: what is in their cells
@@ -365,6 +368,7 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let mut v = m.works.offers(g, s);
         self.what_there_is_to_be_said(l, g, s, &mut v);
+        m.works.varies(g, s, &mut v);
         if v.is_empty() { return; }
         let hand = self.hand_at(l, g, s);
         let Some(m) = self.works.mills.at(l) else { return };
@@ -403,6 +407,8 @@ impl Society {
         }
         let order = self.works.mills.at(l).and_then(|m| m.works.docket(*o.toks.first()?)).map_or(0, |d| d.order);
         let slow = if matches!(post.runs, Runs::Nobody) || hand != 0 || unseen { 1.0 } else { ALONE };
+        // (whoever has come in from the street has all the time in the world)
+        let slow = if hand == crate::life::person::PLAYER { slow } else { slow * self.works.mills.at(l).map_or(1.0, |m| m.works.quicker(g, s)) };
         let mut near: Vec<(u16, Tok)> = if post.id != "hopper" { vec![] } else { self.works.mills.at(l).map_or(vec![], |m| m.works.flow.kept(s).filter(|k| k.1.c.docket.some && !o.toks.contains(&k.1.id)).map(|k| (k.0, k.1.id)).collect()) };
         near.sort_unstable();
         let t = Task { option: o.option.into(), job, hands: hand, slow, order, letter, near: near.into_iter().map(|n| n.1).collect() };
