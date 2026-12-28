@@ -1596,12 +1596,7 @@ fn back_at(b: &Bench, z: f32) -> f32 {
 }
 
 /// Let a blade into its hilt, now that it is made: where it ends, and how high its point lies.
-fn let_in(b: &mut Bench, s: &mut Seat, _: &Spec, end: f32, tip: f32) {
-    bare_blade(b, s, end, tip);
-}
-
-/// The same for blades that have no flat to show anything on.
-fn bare_blade(b: &mut Bench, s: &mut Seat, end: f32, tip: f32) {
+fn let_in(b: &mut Bench, s: &mut Seat, end: f32, tip: f32) {
     let z = s.nose;
     b.at.edge = Some([[0.0, 0.0, z - 1.6].into(), [0.0, tip, end].into()]);
     s.port = [0.4, back_at(b, z - 5.0).min(4.0), z - 4.0];
@@ -1616,7 +1611,7 @@ pub fn clip_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let t = u as f32 / n as f32;
         (if u + 1 >= n { 0 } else { -1 }, if t < 0.45 + 0.2 * k.whim[0] { 2 } else { 1 })
     });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1632,7 +1627,7 @@ pub fn saw_back(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let end = z - n as f32;
     let teeth: String = (0..(n - 5).max(1)).map(|i| if i % 2 == 0 { '3' } else { '.' }).collect();
     b.plate(0.0, 3.0, z - 1.0, &[&teeth], l.blade);
-    let_in(b, s, k, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -1648,7 +1643,7 @@ pub fn bayonet_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, 1.4, z - 0.9], [1.5, 3.4, 1.4], l.metal);
     b.turned([0.0, 4.0, z - 0.9], [0.0, 90.0, 0.0], |b| forge(b, [0.0, 6.0, z + 1.1], 1.0, l.metal, &[".@@.", "@..@", "@..@", ".@@."]));
     let end = z - n as f32;
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1661,7 +1656,7 @@ pub fn skinning_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let low = if u < n / 4 { -1 } else if left > 3 { -2 } else if left > 1 { -1 } else { 0 };
         (low, if left > 4 { 2 } else { 1 })
     });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1675,7 +1670,7 @@ pub fn hay_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let notch = (left > 3 && u > 0 && (u + first) % 3 == 0) as i32;
         (match left { 1 => 0, 2 => -1, 3 => -2, _ => -3 } + notch, match left { 1 => 1, 2 | 3 => 2, _ => 3 })
     });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1689,7 +1684,7 @@ pub fn claw_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let left = n - u;
         (-1 - c, (if left <= 1 { 0 } else if left <= 3 { 1 } else { 2 }) - c)
     });
-    let_in(b, s, k, end, -deep);
+    let_in(b, s, end, -deep);
     file(b);
 }
 
@@ -1702,7 +1697,7 @@ pub fn dagger_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let left = n - u;
         if broad && left > n / 2 { (-2, 3) } else if left > 3 { (-1, 2) } else { (0, 1) }
     });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1829,7 +1824,7 @@ pub fn diamond_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let w = if t < 0.31 { 2 } else if t < 0.68 { 1 } else { 0 };
         (-w, w + 1)
     });
-    bare_blade(b, s, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1840,7 +1835,7 @@ pub fn needle_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 1.5, z, z - 1.6, l.trim);
     thorn(b, [0.0, 0.0, z - 1.5], [0.0, 0.0, end + 2.0], 1.7, 1.0, l.blade);
     thorn(b, [0.0, 0.0, end + 2.0], [0.0, 0.0, end], 1.0, 0.2, l.blade.toned(1.1, 1.0));
-    bare_blade(b, s, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -1860,7 +1855,7 @@ pub fn pierced_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     forge(b, [0.0, 1.5, s.nose], 0.7, l.blade, &rows);
     b.cube([0.0, 0.0, s.nose - 0.9], [1.1, 2.4, 1.4], l.trim);
     let end = s.nose - n as f32;
-    bare_blade(b, s, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -1869,7 +1864,7 @@ pub fn slant_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(k.long + 0.8);
     let end = drawn_out(b, k, s.nose, n, 0.7, l.blade, l.blade, false, |u| (match n - u { 1 => 1, 2 | 3 => 0, _ => -1 }, 2));
-    bare_blade(b, s, end, 1.5);
+    let_in(b, s, end, 1.5);
     file(b);
 }
 
@@ -1883,7 +1878,7 @@ pub fn baked_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let m = n as f32 * 0.62;
     b.both(|b| { b.cube([0.36, 1.0, z - 2.0 - m * 0.5], [0.12, 0.5, m], l.accent.weave(Weave::Plain)); });
     b.cube([0.0, 0.4, z - 0.6], [1.2, 3.2, 1.4], l.dark);
-    bare_blade(b, s, end, 1.4);
+    let_in(b, s, end, 1.4);
     file(b);
 }
 
@@ -1895,7 +1890,7 @@ pub fn mail_piercer(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let end = drawn_out(b, k, z, n, 1.5, l.blade, l.blade, false, |u| (match n - u { 1 | 2 => 0, _ => -1 }, if n - u == 1 { 1 } else { 2 }));
     b.both(|b| { b.cube([0.74, 1.3, z - n as f32 * 0.38], [0.16, 0.5, n as f32 * 0.5], l.dark); });
     b.cube([0.0, 0.4, z - 0.7], [1.9, 3.4, 1.4], l.trim);
-    bare_blade(b, s, end, 0.6);
+    let_in(b, s, end, 0.6);
     file(b);
 }
 
@@ -1905,7 +1900,7 @@ pub fn rigger_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = squares(k.long * 0.9);
     let end = blade(b, s.nose, n, 0.8, l.blade, Ground::One, |u| (-2, match n - u { 1 => 0, 2 | 3 => 1, _ => 2 }));
     b.cube([0.0, 1.0, s.nose - 1.6], [1.1, 1.0, 1.0], l.trim);
-    let_in(b, s, k, end, -0.8);
+    let_in(b, s, end, -0.8);
     file(b);
 }
 
@@ -1919,7 +1914,7 @@ pub fn leaf_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let w = if t < 0.12 { 1 } else if t < 0.42 { if sword { 1 } else { 2 } } else if t < 0.78 { 2 } else if t < 0.90 { 1 } else { 0 };
         (-w, w + 1)
     });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1937,7 +1932,7 @@ pub fn hot_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Coil, |b| { b.cube([0.0, 0.4, z - 1.0], [1.6, 3.4, 1.4], l.trim.weave(Weave::Ribs)); });
     let end = blade(b, z - 0.2, n, 0.9, l.blade, Ground::Hot, |u| (match n - u { 1 => 0, _ => -1 }, match n - u { 1 | 2 => 1, 3 | 4 => 2, _ => 3 }));
     b.at.lamp = Some(([0.0, -1.0, z - n as f32 * 0.5].into(), 0.4));
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1955,7 +1950,7 @@ pub fn twin_needles(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.on(Bone::Coil, |b| { b.cube([0.0, 0.0, (z + end) * 0.5 - 0.4], [0.5, 0.7, z - end - 4.6], l.glow); });
     b.at.prongs = vec![[[0.0, 1.0, end + 0.4].into(), [0.0, -1.0, end + 0.4].into()]];
     b.at.lamp = Some(([0.0, 0.0, (z + end) * 0.5].into(), 0.4));
-    bare_blade(b, s, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -1967,7 +1962,7 @@ pub fn file_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 1.0, s.nose], 0.9, l.blade, &rows);
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1977,7 +1972,7 @@ pub fn shiv_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = squares(k.long * 0.85);
     let nick = 2 + (k.whim[0] * 4.0) as i32;
     let end = blade(b, s.nose, n, 0.5, l.blade, Ground::One, |u| (if n - u <= 2 || u == nick { 0 } else { -1 }, if u * 5 < n * 2 { 2 } else { 1 }));
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -1996,7 +1991,7 @@ pub fn riveted_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 2.0, s.nose], 1.0, l.blade, &rows);
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, -1.0);
+    let_in(b, s, end, -1.0);
     file(b);
 }
 
@@ -2010,7 +2005,7 @@ pub fn cold_chisel(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.bar([0.0, 0.0], 2.8, z - 1.0, z - 2.2, l.trim);
     b.hull([[-0.75, -0.75, m + 0.2], [0.75, -0.75, m + 0.2], [0.75, 0.75, m + 0.2], [-0.75, 0.75, m + 0.2], [-0.25, -2.0, end + 1.0], [0.25, -2.0, end + 1.0], [0.25, 2.0, end + 1.0], [-0.25, 2.0, end + 1.0]], l.metal);
     b.plate(0.0, 2.0, end + 1.4, &["45", "54", "45", "54"], l.blade);
-    bare_blade(b, s, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -2030,7 +2025,7 @@ pub fn folding_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     forge(b, [0.0, 1.5, s.nose], 0.6, l.blade, &rows);
     b.both(|b| { b.cube([0.55, 0.9, s.nose - 1.4], [0.7, 0.8, 0.8], l.trim); });
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -2041,7 +2036,7 @@ pub fn surgical_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: &[&str] = if k.whim[0] < 0.5 { &["TUUT..", "UVVVX.", ".XXXXX"] } else { &["TUUUVX", "UVVXX.", "XXX..."] };
     forge(b, [0.0, 1.4, z], 0.35, l.blade, rows);
     b.cube([0.0, 0.0, z + 0.3], [0.9, 1.3, 1.4], l.dark);
-    bare_blade(b, s, z - 6.0, 0.0);
+    let_in(b, s, z - 6.0, 0.0);
     file(b);
 }
 
@@ -2056,7 +2051,7 @@ pub fn kitchen_cleaver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 2.0, s.nose], 0.8, l.blade, &rows);
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, -(deep as f32) + 2.5);
+    let_in(b, s, end, -(deep as f32) + 2.5);
     file(b);
 }
 
@@ -2069,7 +2064,7 @@ pub fn beaked_cleaver(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let low = match left { 1 => -6, 2 => -5, 3 | 4 => -4, _ if u < 2 => -2, _ => -3 };
         (low, match left { 1 => -2, 2 => 0, 3 | 4 => 1, _ => 2 })
     });
-    let_in(b, s, k, end, -4.5);
+    let_in(b, s, end, -4.5);
     file(b);
 }
 
@@ -2082,7 +2077,7 @@ pub fn beet_cleaver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     forge(b, [0.0, 5.0, s.nose], 0.8, l.blade, &rows);
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, -0.5);
+    let_in(b, s, end, -0.5);
     file(b);
 }
 
@@ -2101,7 +2096,7 @@ pub fn boiler_cleaver(b: &mut Bench, s: &mut Seat, k: &Spec) {
     forge(b, [0.0, 2.4, s.nose], 1.1, l.blade, &rows);
     b.cube([0.0, 2.2, s.nose - n as f32 * 0.5], [1.5, 0.9, n as f32 - 1.6], l.trim);
     let end = s.nose - n as f32;
-    let_in(b, s, k, end, -5.0);
+    let_in(b, s, end, -5.0);
     file(b);
 }
 
@@ -2125,7 +2120,7 @@ pub fn road_sign(b: &mut Bench, s: &mut Seat, k: &Spec) {
     // the bracket it hung by is what holds it now
     b.cube([0.0, 1.2, s.nose - 1.2], [1.6, 1.4, 4.4], l.dark);
     b.both(|b| for q in [0.2, -2.6] { b.cube([0.95, 1.2, s.nose + q], [0.5, 0.8, 0.8], l.trim); });
-    bare_blade(b, s, z - 12.0, -4.8);
+    let_in(b, s, z - 12.0, -4.8);
     file(b);
 }
 
@@ -2145,7 +2140,7 @@ pub fn half_saw(b: &mut Bench, s: &mut Seat, k: &Spec) {
     forge(b, [0.0, 0.8, z], 0.6, l.blade, &rows);
     b.cube([0.0, 1.2, z - 6.0], [1.5, 1.4, 12.0], l.dark);
     b.both(|b| for q in [2.0, 6.0, 10.0] { b.cube([0.9, 1.2, z - q], [0.5, 0.8, 0.8], if k.whim[1] < 0.5 { l.trim } else { l.accent }); });
-    bare_blade(b, s, z - n as f32, -5.0);
+    let_in(b, s, z - n as f32, -5.0);
     file(b);
 }
 
@@ -2243,7 +2238,7 @@ pub fn arming_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if !broad {
         b.cube([0.0, 0.5, s.nose - n as f32 * 0.3], [1.1, 0.9, n as f32 * 0.56], l.blade);
     }
-    bare_blade(b, s, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -2255,7 +2250,7 @@ pub fn rapier_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let end = blade(b, z, n, 0.7, l.blade, Ground::None, |u| if u < n / 3 { (-1, 1) } else { (0, 1) });
     b.cube([0.0, 0.0, z - 2.6], [1.2, 1.4, 5.0], l.trim);
     b.both(|b| { b.plate(0.43, 1.0, z - 5.0, &["44343.", "33232."], l.metal); });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -2266,7 +2261,7 @@ pub fn court_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let end = blade(b, s.nose, n, 0.9, l.blade, Ground::Two, |u| if u < n * 2 / 5 { (-1, 2) } else { (0, 1) });
     // blued and gilt, as far as it is broad: there is hardly any other place on a sword where one sees whose it is
     b.both(|b| { b.plate(0.53, 2.0, s.nose - 0.6, &["233333332.", "3eeeeeeee3", "122222221."], l.metal); });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -2276,7 +2271,7 @@ pub fn sabre_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = squares(arm(k));
     let up = 2.0 + k.whim[0] * 2.0;
     let end = bent(b, s.nose, n, up, 3, 0.7, l.blade, Ground::One);
-    let_in(b, s, k, end, up + 0.5);
+    let_in(b, s, end, up + 0.5);
     file(b);
 }
 
@@ -2294,7 +2289,7 @@ pub fn cutlass_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let low = (mid - broad * 0.5).round() as i32;
         (low, ((mid + broad * 0.5).round() as i32).max(low + 1))
     });
-    let_in(b, s, k, end, up);
+    let_in(b, s, end, up);
     file(b);
 }
 
@@ -2313,7 +2308,7 @@ pub fn sawfish_bill(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, 0.5, z - 2.0], [1.7, 3.5, 4.0], l.metal);
     b.cube([0.0, 0.5, z - 4.3], [1.9, 3.9, 0.9], l.trim);
     b.cube([0.0, 0.5, z - 7.4], [1.3, 3.3, 1.8], l.wrap);
-    let_in(b, s, k, end, 0.8);
+    let_in(b, s, end, 0.8);
     file(b);
 }
 
@@ -2333,7 +2328,7 @@ pub fn khopesh_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let left = n - u;
         (low, high.max(low + 1) - (left == 1 && high - low > 2) as i32)
     });
-    let_in(b, s, k, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -2353,7 +2348,7 @@ pub fn temple_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose;
     forge(b, [0.0, 5.5, z], 0.9, l.blade, &rows);
     b.gem(0.44, 0.0, z - n as f32 + 6.0, 1.7, 0.4, l.accent);
-    bare_blade(b, s, z - n as f32, 0.0);
+    let_in(b, s, z - n as f32, 0.0);
     s.port[1] = 1.4;
     file(b);
 }
@@ -2377,7 +2372,7 @@ pub fn serpent_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let y = mid(n) + 0.4;
     forge(b, [0.0, y + 2.0, end + 1.2], 1.6, l.metal, &["..@@@..", "@@@v@@.", "@@@@@@@", "..@@@.."]);
     b.plate(0.0, y - 0.1, end - 5.4, &["33.", "..2"], l.accent);
-    bare_blade(b, s, end - 5.6, y);
+    let_in(b, s, end - 5.6, y);
     s.port[1] = 1.8;
     file(b);
 }
@@ -2395,7 +2390,7 @@ pub fn scythe_sword(b: &mut Bench, s: &mut Seat, k: &Spec) {
         (2 - c - wide, 2 - (down * (t + 0.02) * t).round() as i32)
     });
     b.cube([0.0, 2.1, s.nose - n as f32 * 0.16], [1.1, 0.8, n as f32 * 0.3], l.dark);
-    let_in(b, s, k, end, 1.5 - down);
+    let_in(b, s, end, 1.5 - down);
     file(b);
 }
 
@@ -2408,7 +2403,7 @@ pub fn yeoman_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let (t, left) = (u as f32 / n as f32, n - u);
         (match left { 1 => 0, 2 | 3 => -1, _ => -2 }, if left <= 3 { 1 } else if left <= 7 { 2 } else if t > far { 3 } else { 2 })
     });
-    let_in(b, s, k, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -2425,7 +2420,7 @@ pub fn coulter(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube([0.72, 0.5, z - n as f32 * 0.36 - i as f32 * 3.0], [0.4, 0.9, 0.9], l.dark);
     });
     b.cube([0.0, -0.4, z - 1.6], [2.0, 3.7, 2.6], l.wrap);
-    let_in(b, s, k, end, 1.2);
+    let_in(b, s, end, 1.2);
     file(b);
 }
 
@@ -2449,7 +2444,7 @@ pub fn folded_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let n = squares(k.long * if short { 0.72 } else { 0.96 });
     let up = if short { 1.8 } else { 2.6 + k.whim[1] * 1.6 };
     let end = drawn_out(b, k, s.nose, n, 0.75, l.blade, l.blade, false, sweep(n, up, if k.class == Class::Great { 4 } else { 3 }));
-    bare_blade(b, s, end, up + 1.0);
+    let_in(b, s, end, up + 1.0);
     file(b);
 }
 
@@ -2459,7 +2454,7 @@ pub fn night_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares((k.long * 0.88).max(12.0));
     let end = drawn_out(b, k, s.nose, n, 0.85, l.blade.toned(0.44, 1.5).sheen(0.4).toned(1.0, 1.0), l.blade, false, |u| (match n - u { 1 => 0, 2 | 3 => -1, _ => -2 }, if n - u == 1 { 1 } else { 2 }));
-    bare_blade(b, s, end, 1.0);
+    let_in(b, s, end, 1.0);
     file(b);
 }
 
@@ -2475,7 +2470,7 @@ pub fn carved_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     // its head is toward the point, it has one eye open, and all of it hangs together
     let beast: &[&str] = if k.whim[2] < 0.5 { &[".ddd..ddd..dee..", "dc.cddc.cddcee#f"] } else { &["dd.cddc.cddcee#f", ".cddc.cddc..eee."] };
     b.both(|b| { b.plate(0.46, 1.0, z - 2.4, beast, l.trim); });
-    bare_blade(b, s, end, up + 1.0);
+    let_in(b, s, end, up + 1.0);
     file(b);
 }
 
@@ -2484,7 +2479,7 @@ pub fn field_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(k.long * 1.06);
     let end = drawn_out(b, k, s.nose, n, 0.8, l.blade, l.blade, false, sweep(n, 6.0, 4));
-    bare_blade(b, s, end, 6.0);
+    let_in(b, s, end, 6.0);
     file(b);
 }
 
@@ -2493,7 +2488,7 @@ pub fn horse_cutter(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let n = squares(k.long * 0.84);
     let end = drawn_out(b, k, s.nose, n, 0.95, l.blade, l.blade, false, sweep(n, 3.0, 6));
-    bare_blade(b, s, end, 4.0);
+    let_in(b, s, end, 4.0);
     file(b);
 }
 
@@ -2511,7 +2506,7 @@ pub fn humming_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, 0.8, z - 0.9], [2.4, 4.4, 2.2], l.dark);
     b.on(Bone::Coil, |b| for q in [0.4, 1.4] { b.cube([0.0, 0.8, z - 0.2 - q], [2.8, 4.8, 0.6], l.trim.weave(Weave::Ribs)); });
     b.at.lamp = Some(([0.0, -0.6, z - n as f32 * 0.5].into(), 0.7));
-    let_in(b, s, k, end, 1.5);
+    let_in(b, s, end, 1.5);
     file(b);
 }
 
@@ -2534,7 +2529,7 @@ pub fn vented_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.cube([0.0, 0.6, z - 0.7], [2.6, 5.2, 1.8], l.metal);
     b.at.lamp = Some(([0.0, 1.0, z - n as f32 * 0.5].into(), 0.7));
     let end = z - 1.2 - n as f32;
-    let_in(b, s, k, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
@@ -2555,7 +2550,7 @@ pub fn hot_wire(b: &mut Bench, s: &mut Seat, k: &Spec) {
     b.plate(0.0, -0.7, z, &["BCDCBDCCBDCDBCCDBCDDCBCDCBDCCDBCDCBDC".get(..(n as usize).min(37)).unwrap_or("C")], l.glow);
     thorn(b, [0.0, 2.6, z - n + 0.4], [0.0, 1.0, z - n - 3.0], 1.5, 0.3, l.blade);
     b.at.lamp = Some(([0.0, -0.5, z - n * 0.5].into(), 0.8));
-    bare_blade(b, s, z - n - 3.0, 1.0);
+    let_in(b, s, z - n - 3.0, 1.0);
     file(b);
 }
 
@@ -2566,7 +2561,7 @@ pub fn double_hander(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let left = n - u;
         if left <= 2 { (0, 1) } else if left <= 6 { (-1, 2) } else { (-2, 3) }
     });
-    bare_blade(b, s, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -2581,7 +2576,7 @@ pub fn flame_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let w = |u: i32| if u < 6 { 0 } else { (u / turn) % 2 };
         if left <= 5 { (-1, 2) } else { (-2 + w(u), 2 + w(u + 2)) }
     });
-    bare_blade(b, s, end, 0.5);
+    let_in(b, s, end, 0.5);
     file(b);
 }
 
@@ -2605,7 +2600,7 @@ pub fn headsman_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     polished(b, [0.0, 3.5, s.nose], 1.0, l.blade, &rows);
     let end = s.nose - n as f32;
-    bare_blade(b, s, end, 0.0);
+    let_in(b, s, end, 0.0);
     file(b);
 }
 
