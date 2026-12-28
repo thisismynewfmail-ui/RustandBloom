@@ -125,6 +125,12 @@ func _droids() -> void:
 	await d._wait(0.4)
 	await d._drag(_spot(place), _spot("me/20") - _spot(place))
 	d._check("and it can be had back", await d._until(func(): return w.slots(id)[3] == null and w.slots("me")[20] is Dictionary, 2.0))
+	# (one can look at one's own from anywhere, but nobody's arm is that long)
+	var here: Vector3 = w.player_spot()
+	w.player_at(w.settle(here + Vector3(14, 1, 0)))
+	d._check("but not from across the street", await d._until(func(): return not s._its_pack(), 3.0))
+	w.player_at(here)
+	await d._until(func(): return s._its_pack(), 3.0)
 	await d._click("t1")
 	# ---- a broken one, one that is not one's own, and a belt that stays a belt
 	w.part_gain(w.part_new({"class": "basic", "model": 0, "seat": "right_arm", "grade": 0})["lump"])

@@ -500,7 +500,7 @@ func _carries(r: Rect2) -> void:
 	var v := things(id)
 	var some := v.any(func(s): return s != null)
 	if not may:
-		y += para(Vector2(r.position.x + 2, y - 4), "What it has on it is for whoever has it to say, and nobody has turned out its pockets for you.", r.size.x - 8.0, 15, SUB, 2) + 10.0
+		y += para(Vector2(r.position.x + 2, y - 4), who["near"] if who["owner"] == 1 else "What it has on it is for whoever has it to say, and nobody has turned out its pockets for you.", r.size.x - 8.0, 15, SUB, 2) + 10.0
 	elif not body and not some:
 		y += para(Vector2(r.position.x + 2, y - 4), "There is nothing left of it that could carry anything.", r.size.x - 8.0, 15, SUB, 2) + 10.0
 	else:
@@ -534,13 +534,14 @@ func _carries(r: Rect2) -> void:
 	draw_rect(z, LINE_LOW if garb else LINE_DEAD)
 	UI.frame(self, z, Color(UI.GLOW, 0.5 + 0.3 * sin(age * 6.0)) if garb else Color("05281f"), 1.0)
 	UI.icon(self, z.position + Vector2(24, z.size.y * 0.5), "shirt", 24.0, UI.GLOW if garb else UI.DIM)
-	UI.text(self, Vector2(z.position.x + 46, z.get_center().y + 5), "Let go of something to wear here, and it puts it on." if may else "What it puts on is for whoever has it to say.", 14, SUB, "text", 0, z.size.x - 54.0)
+	UI.text(self, Vector2(z.position.x + 46, z.get_center().y + 5), "Let go of something to wear here, and it puts it on." if may else ("What it puts on is for whoever has it to say." if who["owner"] != 1 else "It would have to be here for that."), 14, SUB, "text", 0, z.size.x - 54.0)
 	hot("wear/on", z, _dress if may else Callable())
 
 
-## Is what it has on it one's own to turn out? Whoever has the papers for it, or has it with them, has the run of its pockets.
+## Is what it has on it one's own to turn out? Whoever has it with them has the run of its pockets, and whoever has the papers for it, if they
+## stand beside it: one can look at one's own from anywhere, but nobody's arm is that long.
 func _its_pack() -> bool:
-	return who["owner"] == 1 or who["follows"]
+	return who["follows"] or who["owner"] == 1 and who["near"] == ""
 
 
 ## Out of one's bag into theirs, and on with it.

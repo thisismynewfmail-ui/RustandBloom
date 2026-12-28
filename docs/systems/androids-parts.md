@@ -5,7 +5,8 @@
 `life/owners.rs` (what everybody else has to do with it). What a part is: `droid/mod.rs`. The board by the gate:
 `life/fitter.rs`.
 **Seen in the game:** at the android works and the recycling yard of every town and capital of Meridian and Kurogane; in a
-poor street, at whichever garage or pawnbroker has somebody with a soldering iron; and on everybody who was made.
+poor street, at whichever garage or pawnbroker has somebody with a soldering iron; and on everybody who was made. (A town with no ground
+left for a yard has only the works: Cedar Junction, in world 5. Whoever asks for one, `house_in`, has to be able to do without.)
 
 ## The idea
 

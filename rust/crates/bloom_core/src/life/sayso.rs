@@ -771,6 +771,7 @@ impl Stage {
             Order::Fill if d.charge > 0.9 => Err(format!("{name} is as full as it goes.")),
             Order::Fill if self.soc.socket_for(id).is_none() => Err(format!("There is no socket for {name} anywhere in this town.")),
             Order::Fill | Order::Food | Order::Say(_) | Order::Fetch(_) if d.go() == Go::Not => gone(),
+            _ if self.out_of_earshot(by, id) => Err(format!("{name} is too far off to hear that.")),
             Order::Food if d.able().hands == 0 => Err(format!("{name} has nothing to carry it home with.")),
             Order::Food if self.soc.somewhere_with_food(id).is_none() => Err("Nobody has anything to eat to sell at this hour.".into()),
             Order::Fetch(w) if w == by || w == id || w <= PLAYER || !self.soc.out_late(w) => Err("There is nobody to be fetched home.".into()),

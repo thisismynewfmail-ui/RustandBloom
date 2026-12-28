@@ -134,6 +134,11 @@ impl Stage {
         }
         Ok(())
     }
+    /// Too far off to be told anything? The player can look at theirs from anywhere, and would otherwise be heard there. (Nobody else says anything to
+    /// one that is not before them.)
+    pub(super) fn out_of_earshot(&self, by: Id, id: Id) -> bool {
+        by == PLAYER && (self.get(id).is_none() || (self.stands_at(id) - self.stands_at(by)).length() > VOICE)
+    }
     /// How much there is in it that does as that one says: the governor, which goes by whose word it is (`sayso::Rank`), and what it has come to think
     /// of them itself.
     pub(super) fn minds(&self, by: Id, id: Id) -> f32 {
@@ -155,7 +160,7 @@ impl Stage {
             // (it would come, if it were for it to say: `custody`)
             return Err(format!("{} is with the watch, at {}. Nobody there opens a door because somebody says so.", q.given, self.soc.house_of(c.lot)));
         }
-        if by == PLAYER && (self.get(id).is_none() || (self.stands_at(id) - self.stands_at(by)).length() > VOICE) {
+        if self.out_of_earshot(by, id) {
             return Err(format!("{} is too far off to hear that.", q.given));
         }
         if matches!(b, Bid::Follow | Bid::Home) && d.go() == Go::Not {
@@ -732,6 +737,7 @@ mod tests {
         // from the other end of the street it does not hear one
         st.you.pos.x += 60.0;
         assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("too far off"));
+        assert!(st.could_do(PLAYER, id, super::super::sayso::Order::Stay).unwrap_err().contains("too far off"));
         st.you.pos.x -= 60.0;
         // it has been given reason, and there is hardly anything left that would stop it
         st.soc.p_mut(id).follows = 0;

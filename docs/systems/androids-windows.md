@@ -65,8 +65,8 @@ class put that in its own way.
 
 ### Its pack
 
-*Bag* on that page is what it carries, below one's own pack, so that things go from one to the other; Shift and a press sends one across. Whoever has the papers for it, or has it with
-them, has the run of its pockets, and nobody else. Under that is what it has on. A shell is not a garment and is not in that list. A part it carries itself is among *What there is to fit*
+*Bag* on that page is what it carries, below one's own pack, so that things go from one to the other; Shift and a press sends one across. Whoever has it with them, and whoever has the
+papers for it and stands beside it, has the run of its pockets, and nobody else. Under that is what it has on. A shell is not a garment and is not in that list. A part it carries itself is among *What there is to fit*
 like those in one's own bag (with a small figure in its corner), and what is dropped into its pack from its own body it takes off with its own hand, if it has another one to do it with.
 
 ### Parts

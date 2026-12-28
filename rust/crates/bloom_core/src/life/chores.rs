@@ -28,7 +28,7 @@ use super::talk::Topic;
 use crate::anim::clip::Act;
 use crate::anim::servo::Make;
 use crate::anim::Stance;
-use crate::civ::town::{SpotKind, Town, PLAZA_T, ROAD, WALK};
+use crate::civ::town::{SpotKind, Town, ROAD, WILD};
 use crate::droid::code::Cast;
 use crate::droid::{Class, Gear, Go, Seat};
 use crate::rng::{hash01, Rng};
@@ -1532,9 +1532,10 @@ fn glass(s: State) -> bool {
     matches!(block::id(s), GLASS | WINDOW | GLASS_DARK | CURTAIN_WALL | LATTICE | STAINED | GLASS_BLUE | GLASS_BRONZE | GLASS_GREEN | GLASS_SHOP | GLASS_CURTAINED | GLASS_DRAPE | GLASS_FROST | GLASS_AMBER | GLASS_LANCET)
 }
 
-/// Is that the edge of the road, on the road's side of it?
+/// Is that the edge of the road, on the road's side of it? Not every street has a pavement: then it is where the houses begin, or the
+/// grass. (But not where the town ends: nobody sweeps the country.)
 pub fn gutter(t: &Town, x: i32, z: i32) -> bool {
-    t.tile_at(x, z) == ROAD && t.ix(x, z).is_some_and(|i| !t.wet.at(i)) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(a, b)| matches!(t.tile_at(x + a, z + b), WALK | PLAZA_T))
+    t.tile_at(x, z) == ROAD && t.ix(x, z).is_some_and(|i| !t.wet.at(i)) && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(a, b)| !matches!(t.tile_at(x + a, z + b), ROAD | WILD))
 }
 /// The next bit of it, some metres on, the way one was going; and if there is none in sight, wherever the nearest is.
 pub fn kerb(t: &Town, at: Vec3, way: Vec3, r: &mut Rng) -> Option<Vec3> {

@@ -332,11 +332,18 @@ func _gauge(b: Rect2, i: int, icon: String, name: String, v: float, kind: String
 
 # ------------------------------------------------------------- what they have
 
+## Within reach, or a step or two from it?
+func _beside() -> bool:
+	var h: Vector3 = world.face_of(id)
+	return h != Vector3.ZERO and h.distance_to(world.player_spot() + Vector3(0, 1.2, 0)) < 3.6
+
+
 func _pockets(r: Rect2, whole: Rect2) -> void:
 	# those who trust you, or cannot stop you, let you help yourself
 	var own := id == 1
-	# (whoever has the papers for somebody has the run of their pockets, whether they walk along or not)
-	var open: bool = own or who["follows"] or not who["alive"] or game.args.has("god") or above or who.get("yours", false)
+	# (whoever has the papers for somebody has the run of their pockets, whether they walk along or not; but not from across the town)
+	var far: bool = who.get("yours", false) and not _beside()
+	var open: bool = own or who["follows"] or not who["alive"] or game.args.has("god") or above or who.get("yours", false) and not far
 	moves = open  # (then the belt below takes things as well)
 	var v: Array = things(id) if open and not own else who["bag"]
 	var step := PX + UI.GAP
@@ -376,8 +383,8 @@ func _pockets(r: Rect2, whole: Rect2) -> void:
 		draw_rect(c, LINE_DEAD)
 		UI.frame(self, c, Color("05281f"), 1.0)
 		UI.emblem(self, c.position + Vector2(38, 40), "palm", 34.0)
-		UI.lit(self, c.position + Vector2(70, 34), "Not yours to take", 16, NAME, "label")
-		para(c.position + Vector2(70, 40), "Whoever walks with you shares what they carry, and from the dead one simply takes it. With anybody else it is trade, a gift, or trouble.", c.size.x - 92.0, 15, SUB, 4)
+		UI.lit(self, c.position + Vector2(70, 34), "Too far off for that" if far else "Not yours to take", 16, NAME, "label")
+		para(c.position + Vector2(70, 40), "It has that about it, wherever it is. Go to it, or have it come along." if far else "Whoever walks with you shares what they carry, and from the dead one simply takes it. With anybody else it is trade, a gift, or trouble.", c.size.x - 92.0, 15, SUB, 4)
 	if _card is Array and _card[1] == "" and not own:
 		# (one of theirs, or one of yours: what they make of it)
 		_card[1] = ArmsPage.mind_of(self, _card[0])
