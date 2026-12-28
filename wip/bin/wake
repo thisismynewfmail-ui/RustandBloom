@@ -1,0 +1,13 @@
+#!/bin/bash
+# wake <run> [minutes]: ends (and so wakes the lead) when a builder of that run has finished, when the machine has killed something for want of memory, when the shared build has failed
+# twice running, or when the time is up; and says what has happened since
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; run=$1; end=$(( $(date +%s) + ${2:-30}*60 ))
+J=$(ls /root/.claude/projects/-home-user-RustandBloom/*/subagents/workflows/$run/journal.jsonl | head -1)
+f0=$(grep -c '"type":"result"' $J); k0=$(dmesg 2>/dev/null | grep -c "Killed process"); h0=$(git -C $R rev-parse HEAD); l0=$(ls $S/tb/fail_lib_* $S/tb/fail_build_* 2>/dev/null | wc -l); why="time is up"
+while [ $(date +%s) -lt $end ]; do
+  sleep 15
+  [ "$(grep -c '"type":"result"' $J)" -gt $f0 ] && { why="A BUILDER HAS FINISHED"; break; }
+  [ "$(dmesg 2>/dev/null | grep -c 'Killed process')" -gt $k0 ] && { why="KILLED FOR WANT OF MEMORY: $(dmesg | grep 'Killed process' | tail -1 | sed 's/.*Killed process/killed/' | cut -c1-60)"; break; }
+  [ "$(ls $S/tb/fail_lib_* $S/tb/fail_build_* 2>/dev/null | wc -l)" -ge $((l0+2)) ] && { why="THE SHARED BUILD HAS FAILED TWICE"; break; }
+done
+echo "$(date -u +%H:%M) $why"; git -C $R log --format='%h %ad %s' --date=format:%H:%M $h0..HEAD | cut -c1-200; $S/bin/how $run | cut -c1-210; uptime; df -h /tmp | tail -1 | awk '{print $4" free"}'
