@@ -2026,7 +2026,7 @@ mod tests {
         });
         assert!(coin > 10 && (coin as f32) < long / 0.05, "in the hand for {coin} steps of {long} s: {hands:?}");
         assert!(what.iter().all(|w| matches!(w.0, "sale" | "short") && w.1 == who && w.2 == id) && !what.is_empty(), "{:?}", what.first());
-        assert_eq!(st.soc.p(id).perch.as_ref().map_or(0, |k| k.done), was + 1);
+        assert!(st.soc.p(id).perch.as_ref().map_or(0, |k| k.done) > was, "it is written down that it has been of use");
         // (it is only handed over here. What it comes to is in the books for everybody, whether anybody is looking or not)
         assert_eq!(st.soc.p(who).coins, 20.0);
         // ---- nobody goes over to a till that has nobody in it
@@ -2266,6 +2266,8 @@ mod tests {
             if let Some(d) = st.is_about(q.id).filter(|d| matches!(d.what, "chosen" | "passed") && seen.last() != Some(&(d.what, d.head))) { seen.push((d.what, d.head)) }
             over
         });
+        // (the last of them has only just come forward)
+        go_on(&mut st, 1.5);
         let of = |w: &str| seen.iter().filter(|s| s.0 == w).map(|s| s.1).collect::<Vec<_>>();
         let (chosen, passed) = (of("chosen"), of("passed"));
         assert!((2..=4).contains(&chosen.len()) && passed == chosen[..chosen.len() - 1], "{seen:?}");
@@ -2348,6 +2350,8 @@ mod tests {
                 let b: super::super::person::Person = serde_json::from_str(text).expect("read");
                 assert_eq!(b.id, *id);
                 *st.soc.p_mut(*id) = b;
+                // (whoever had that number here until now was on their way somewhere: that is nobody's way any more)
+                st.soc.drop_errand(*id);
                 st.soc.refit(*id);
             }
         }

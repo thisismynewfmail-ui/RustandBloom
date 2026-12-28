@@ -935,9 +935,8 @@ mod tests {
                 assert!(lo.x > -side * 0.5 - 1e-3 && hi.x < side * 0.5 + 1e-3 && lo.z > -side * 0.5 - 1e-3 && hi.z < side * 0.5 + 1e-3 && lo.y > -1e-3 && hi.y < side + 1e-3, "{name}: {lo} .. {hi} in a mould of {side}");
                 assert!((hi - lo).min_element() > side * 0.93, "{name} rattles in it: {:?} in {side}", hi - lo);
                 let (a, b) = span(p.face.idx.iter().map(|i| &p.face.pos[*i as usize]));
-                // (some have a face that goes round to the ears: it is in front all the same)
-                let mid = p.face.idx.iter().map(|i| p.face.pos[*i as usize][2]).sum::<f32>() / p.face.idx.len().max(1) as f32;
-                assert!(a.y > 0.0 && b.y < side && mid < -side * 0.25, "{name}: its face is at {a} .. {b}, and the middle of it at {mid}, in a mould of {side}");
+                // (some have a face that goes round to the ears, and a cage before it: it is in front all the same. How much of it one sees is asked below)
+                assert!(a.y > 0.0 && b.y < side && a.z < -side * 0.40, "{name}: its face is at {a} .. {b} in a mould of {side}");
                 let s = seen(&p);
                 if s < least.0 { least = (s, name.clone()); }
                 assert!(s > 0.30, "{name}: one sees {:.1} % of its face", s * 100.0);

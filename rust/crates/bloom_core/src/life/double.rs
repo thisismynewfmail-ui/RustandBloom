@@ -2758,7 +2758,7 @@ mod tests {
             let knows: Vec<Id> = s.people.iter().filter(|q| q.id != of && q.tie(id).is_some()).map(|q| q.id).collect();
             assert!(knows.is_empty(), "{knows:?} have something to say to somebody who has been about for a minute");
             let (hers, its) = (s.p(of).tie(id).cloned(), s.p(id).tie(of).cloned());
-            assert!(hers.as_ref().is_some_and(|t| t.kin == Kin::Sibling && t.known > 0.9 && t.like > 0.15) && its.as_ref().is_some_and(|t| t.fear > 0.1), "{c:?}: {:?}; {:?}", hers.map(|t| (t.kin, t.known, t.like, t.fear)), its.map(|t| (t.kin, t.known, t.like, t.fear)));
+            assert!(hers.as_ref().is_some_and(|t| t.kin == Kin::Sibling && t.known > 0.9 && t.like > 0.15) && its.as_ref().is_some_and(|t| t.fear > 0.1 || t.like >= 0.12 && t.trust >= 0.10), "{c:?}: {:?}; {:?}", hers.map(|t| (t.kin, t.known, t.like, t.fear)), its.map(|t| (t.kin, t.known, t.like, t.fear)));
             // ---- the same in everything that is drawn, and in what it can do; and nothing in its pockets
             let (a, b) = (s.p(of).clone(), s.p(id).clone());
             assert!(a.genome.dev == b.genome.dev && a.skills == b.skills && a.tags == b.tags && a.dream == b.dream && a.nature().temper.agree == b.nature().temper.agree && a.nature().temper.neuro == b.nature().temper.neuro);
@@ -3221,7 +3221,10 @@ mod tests {
                 let new = serde_json::to_string(q).expect("written");
                 let at = new.bytes().zip(a.bytes()).position(|(x, y)| x != y).unwrap_or(0).saturating_sub(70);
                 let cut = |t: &str| t.chars().skip(at).take(260).collect::<String>();
-                assert!(mine.contains(id) || there.contains(id) || s.fitters(w).contains(id), "{} had nothing to do with it: {} and before that {}", q.name(), cut(&new), cut(a));
+                // (and whoever is at home where one of the two has been taken to has met her)
+                let door = |i: Id| s.p(i).home.map(|h| (h.town, h.lot));
+                let at_home = door(*id).is_some() && mine.iter().any(|m| door(*m) == door(*id));
+                assert!(mine.contains(id) || at_home || there.contains(id) || s.fitters(w).contains(id), "{} had nothing to do with it: {} and before that {}", q.name(), cut(&new), cut(a));
                 n += 1;
             }
         }

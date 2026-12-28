@@ -417,7 +417,8 @@ mod tests {
                 let end = |f: &dyn Fn(Vec3) -> Vec3| q.body.pos.iter().map(|v| f((*v).into())).map(|v| v.distance(fr.pos(a) / PX)).fold(0.0, f32::max);
                 let mine = (0..whole.body.v.len()).filter(|i| build::descends(B::from_index(whole.body.v[*i].w.0.iter().fold((0u8, 0.0f32), |m, w| if w.1 > m.1 { *w } else { m }).0 as usize), a)).map(|i| { let v = &whole.body.v[i]; v.w.0.iter().filter(|w| w.1 > 0.0).map(|(b, w)| fr.skin(&whole.rest, *b as usize).transform_point3(v.p) * *w).sum::<Vec3>().distance(fr.pos(a)) / PX }).fold(0.0, f32::max);
                 assert!((end(&|v| to.transform_point3(v)) - mine).abs() < 0.012, "{c:?} {}: it reaches {:.3} m from its joint, and on them {mine:.3}", s.name(), end(&|v| to.transform_point3(v)));
-                assert!((q.root.translation.y - q.hi.y).abs() < 0.12 * (q.hi.y - q.lo.y) + 0.05 || s.leg(), "{c:?} {}: {:?} in {:?}", s.name(), q.root.translation, q.hi);
+                // (a big one has a plate over the shoulder that stands higher than the joint)
+                assert!((q.root.translation.y - q.hi.y).abs() < if c == Class::Labor { 0.22 } else { 0.12 } * (q.hi.y - q.lo.y) + 0.05 || s.leg(), "{c:?} {}: {:?} in {:?}", s.name(), q.root.translation, q.hi);
             }
         }
     }

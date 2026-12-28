@@ -66,9 +66,13 @@ impl Society {
     pub(super) fn is_out_of_the_cradle(&mut self, l: Place, s: St, whole: bool) {
         let Some(m) = self.works.mills.at(l) else { return };
         let there: Vec<Id> = m.works.flow.posts[s as usize].run.as_ref().map_or(vec![], |r| r.toks.iter().filter_map(|t| m.works.flow.get(*t)?.c.who()).collect());
-        let Some(no) = self.works.copies.iter().rev().find(|c| c.lot == l && c.run == Run::Works && (there.contains(&c.form.of) || there.contains(&c.copy) || there.is_empty())).map(|c| c.no) else { return };
-        if !whole { self.is_to_be_done_again(l, no); if let Some(x) = self.double_is_broken_off(no) { self.kept_or_not(l, x); } return; }
-        self.double_is_done(no);
+        // (the last thing that is done there says that it is over: from then on it is, and still nobody has told the two of them where to)
+        let theirs = |c: &&crate::life::double::Copying| c.lot == l && c.station && matches!(c.run, Run::Works | Run::Over);
+        let v = &self.works.copies;
+        let sits = |c: &&crate::life::double::Copying| there.contains(&c.form.of) || c.copy != 0 && there.contains(&c.copy);
+        let Some((no, over)) = v.iter().rev().filter(theirs).find(sits).or_else(|| v.iter().rev().filter(theirs).find(|c| c.run == Run::Works || there.is_empty())).map(|c| (c.no, c.run == Run::Over)) else { return };
+        if !whole && !over { self.is_to_be_done_again(l, no); if let Some(x) = self.double_is_broken_off(no) { self.kept_or_not(l, x); } return; }
+        if !over { self.double_is_done(no); }
         // (whoever has brought one of their own has both of them: `brought`)
         if self.goes_up_again(l, no) { return; }
         self.is_all_that_was_wanted(l, s, no);
