@@ -573,7 +573,7 @@ impl Stage {
         let Some(ground) = GROUNDS.iter().find(|x| x.0 == grounds) else { return Err("It wants grounds. 'None' is allowed.".into()) };
         let Some(c) = self.soc.card_of(l, lot) else { return Err("There is no page any more that has that number on it.".into()) };
         let who = c.found.who;
-        if c.tok == 0 { return Err(format!("There is nothing to object to any more. {}.", crate::life::handle::capital(&c.found.state))); }
+        if c.tok == 0 || c.found.still == Still::Ended { return Err(format!("There is nothing to object to any more. {}.", crate::life::handle::capital(&c.found.state))); }
         let s = g.st("tally");
         if self.soc.works.mills.at(l).is_some_and(|m| !m.works.flow.runs(&g, s as usize)) { return Err(self.why_it_stands(l, &g, s)); }
         let room = self.soc.p(PLAYER).bag.slots.iter().any(|s| s.is_none());

@@ -1103,7 +1103,7 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "name", temper: Temper::Any, text: "{name}. It's {name}. With one of those at the end that you don't hear." },
     Line { who: Voice::Victim, about: "name", temper: Temper::Fights, text: "What are you? What's wrong with your head? Get it off me, get this off!" },
     Line { who: Voice::Victim, about: "name", temper: Temper::Bargains, text: "I'll tell you anything you like if you let me sit up." },
-    Line { who: Voice::Victim, about: "stamp", temper: Temper::Any, text: "That won't come off. Will that come off? It isn't mine, that dress." },
+    Line { who: Voice::Victim, about: "stamp", temper: Temper::Any, text: "That won't come off. Will that come off? It isn't mine, that coat." },
     Line { who: Voice::Victim, about: "stamp", temper: Temper::Pleads, text: "Please. There's been a mistake with the paper. Would you look at the paper again?" },
     Line { who: Voice::Victim, about: "stamp", temper: Temper::Numb, text: "Is it further, from here? Or is this it?" },
     Line { who: Voice::Victim, about: "walks", temper: Temper::Any, text: "Oh. Do people go in there?" },

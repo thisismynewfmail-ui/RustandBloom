@@ -427,7 +427,8 @@ impl Society {
     /// They stand on the scales again, or are lifted off a shelf, and somebody has their hand out. What each of them makes of that.
     pub(in crate::life) fn is_had_back(&mut self, by: Id, l: Place, who: Id) {
         let now = self.clock.t;
-        self.has_their_things_back(l, who);
+        // (what was cut out of their pockets is upstairs already, with their number on it: as much of it as nobody has bought is theirs again)
+        if let Some(lot) = self.works.mills.at(l).and_then(|m| m.page_of(who)).map(|t| t.no) { self.has_it_back(l, who, lot); }
         self.is_marked(l, who, by);
         let signed = self.p(who).droid.as_deref().and_then(|d| d.marks.as_deref()).map_or(0, |m| m.by);
         if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.lots.iter_mut().rev().find(|t| t.who == who)) { t.steps.push((now, Step::Fetched(by))); }
@@ -443,14 +444,6 @@ impl Society {
             b.mood.add("joy", 0.35);
             b.mood.fade_one("shame", 0.4);
         }
-    }
-    /// What was cut out of their pockets lies in the Store, with their number on it. As much of it as nobody has bought yet is put into their hands with them.
-    fn has_their_things_back(&mut self, l: Place, who: Id) {
-        let Some(m) = self.works.mills.at_mut(l) else { return };
-        let Some(lot) = m.page_of(who).map(|t| t.no) else { return };
-        let mut v: Vec<crate::life::item::Stack> = vec![];
-        m.store.retain_mut(|o| match &mut o.it { It::Ware(super::Ware::Goods(x)) if o.lot == lot => { v.append(x); false } _ => true });
-        for s in v { if let Some(s) = self.p_mut(who).bag.add(s) { self.shelve(l, s); } }
     }
     /// And whoever has come too late.
     pub(in crate::life) fn is_too_late(&mut self, by: Id, l: Place, f: &Found) {

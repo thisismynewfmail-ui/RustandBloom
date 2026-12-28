@@ -57,7 +57,7 @@ pub const LINES: &[Line] = &[
     l(Watcher, "skin", Any, "I know who that is."),
     l(Staff, "stuck", Exact, "Twice is usual. After four I write it down."),
     l(Staff, "stuck", Sour, "Some of them won't let go. As if there were anything to hold on to."),
-    l(Staff, "stuck", Keen, "Harder. Go on, it doesn't mind."),
+    l(Staff, "stuck", Keen, "Knock it again. Go on, it doesn't mind."),
     l(Staff, "stuck", Soft, "Let it cool. It comes by itself if one lets it cool."),
     l(Staff, "numbers", Exact, "The numbers of all who are in it, in the order in which they came."),
     l(Staff, "numbers", Fond, "Eleven of them, and they never met. Now they are twenty-five kilos and nobody can part them."),

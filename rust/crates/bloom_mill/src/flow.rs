@@ -314,13 +314,16 @@ pub struct Flow<C> {
     /// floors that have been stopped, by how high they are
     #[serde(default)]
     pub still: Vec<i8>,
+    /// so many in the hundred faster than it was planned the Line goes just now
+    #[serde(default)]
+    pub rush: u16,
     #[serde(skip)]
     out: VecDeque<Hap>,
 }
 
 impl<C> Flow<C> {
     pub fn new(g: &Graph) -> Flow<C> {
-        Flow { now: 0, toks: vec![], next_id: 1, posts: vec![Post::default(); g.posts.len()], lanes: vec![Lane::default(); g.ways.len()], power: 255, still: vec![], out: VecDeque::new() }
+        Flow { now: 0, toks: vec![], next_id: 1, posts: vec![Post::default(); g.posts.len()], lanes: vec![Lane::default(); g.ways.len()], power: 255, still: vec![], rush: 0, out: VecDeque::new() }
     }
 
     // ------------------------------------------------------------- who is where
@@ -394,12 +397,16 @@ impl<C> Flow<C> {
         let w = &g.ways[t as usize];
         self.lanes[t as usize].q.last().is_none_or(|q| q.1 >= w.pitch.min(w.um))
     }
+    /// How fast it goes: as it has been planned, and the Line faster than that while somebody who has been paid for is on it.
+    pub fn mm_s(&self, w: &Stretch) -> u32 {
+        if w.kind == Kind::Rail && self.rush > 0 { w.mm_s * (100 + self.rush as u32) / 100 } else { w.mm_s }
+    }
     /// How long until it is.
     fn clears(&self, g: &Graph, t: usize) -> Option<Ms> {
         let q = self.lanes[t].q.last()?;
         let w = &g.ways[t];
         let p = w.pitch.min(w.um);
-        (q.1 < p && self.moves(g, t)).then(|| ((p - q.1) as u64).div_ceil(w.mm_s as u64))
+        (q.1 < p && self.moves(g, t)).then(|| ((p - q.1) as u64).div_ceil(self.mm_s(w) as u64))
     }
     fn on(&self, circuit: u8) -> bool {
         circuit == circuit::CHUTES || self.power >> circuit & 1 == 1
@@ -496,7 +503,7 @@ impl<C> Flow<C> {
             if l.q.is_empty() || !self.moves(g, i) { continue; }
             let t = &g.ways[i];
             let s = l.q[0].1;
-            if s < t.um { dt = dt.min(((t.um - s) as u64).div_ceil(t.mm_s as u64)); }
+            if s < t.um { dt = dt.min(((t.um - s) as u64).div_ceil(self.mm_s(t) as u64)); }
             if let Some(n) = self.clears(g, i) { dt = dt.min(n.max(1)); }
         }
         for (i, p) in self.posts.iter().enumerate() {
@@ -510,7 +517,7 @@ impl<C> Flow<C> {
         for i in 0..self.lanes.len() {
             if self.lanes[i].q.is_empty() || !self.moves(g, i) { continue; }
             let t = &g.ways[i];
-            let by = (dt * t.mm_s as u64).min(u32::MAX as u64 / 2) as u32;
+            let by = (dt * self.mm_s(t) as u64).min(u32::MAX as u64 / 2) as u32;
             let q = &mut self.lanes[i].q;
             // (a chain goes no further than its first cup; and whoever waits at the mouth gets into the next one that is free)
             let by = if t.rigid { by.min(t.um - q[0].1) } else { by };

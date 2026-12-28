@@ -20,6 +20,7 @@ use bloom_mill::flow::{Graph, Ms, St, Where, NO};
 use bloom_mill::plan;
 use bloom_mill::score::Voice;
 use bloom_mill::station::{self, Line, Temper};
+use bloom_mill::works::{Errand, Letter};
 use glam::Vec3;
 use std::collections::VecDeque;
 
@@ -143,6 +144,8 @@ pub struct Ear {
     /// whoever has been let down, or has let themselves down, and is not out yet; and whoever is about to
     pub loose: Vec<super::loose::Loose>,
     pub drops: Vec<Id>,
+    /// the bell has rung, and the Line goes faster
+    pub rung: bool,
 }
 impl Ear {
     pub(super) fn had(&self, t: &str) -> bool {
@@ -319,10 +322,11 @@ impl Society {
     /// Where somebody hangs, lies or rides just now, what is being done to them this minute, and what they know of what comes next; for whoever speaks as them. In the second
     /// person, and nothing in it that they could not know.
     pub fn told_where_it_hangs(&self, id: Id) -> Option<String> {
-        let (l, m) = self.works.mills.all.iter().find(|m| m.1.token_of(id).is_some() || m.1.built.iter().any(|b| b.2 == id)).map(|m| (m.0, &m.1))?;
+        let (l, m) = self.works.mills.all.iter().find(|m| m.1.token_of(id).is_some() || m.1.built.iter().any(|b| b.2 == id) || m.1.gate.iter().any(|a| a.who == id)).map(|m| (m.0, &m.1))?;
         let g = self.works.mills.plans.get(&l)?;
         let q = self.p(id);
         let d = q.droid.as_deref()?;
+        if m.gate.iter().any(|a| a.who == id) { return Some(self.told_who_stands_in_the_hall(m, id)); }
         let mut o = String::from("You are in the scrap works. It goes down from the street, floor under floor, around an open shaft, forty-seven metres to the fires. Everybody who is here is awake, or nearly, and it is all done politely. ");
         if let Some(b) = m.built.iter().find(|b| b.2 == id) {
             let make = g.posts.get(b.0 as usize).map_or("", |p| p.make);
@@ -335,6 +339,14 @@ impl Society {
         let flat = is_flat(d);
         let a = self.about_them(l, g, tok);
         let name = |i: Id| self.people.get(i as usize).map_or("somebody".to_string(), |q| q.given.clone());
+        // ---- who has signed, and what for; the number, and the letter behind it
+        if let Some(p) = m.page_of(id) {
+            let when = super::desk::ago((self.clock.t - p.when) / crate::time::DAY, self.clock.hour());
+            if p.by != 0 && p.by != id { o += &format!("{} signed for you {when}, and was paid. Under the reason it says: {}. ", name(p.by), if p.why.is_empty() { "none given" } else { &p.why }); } else { o += &format!("You came in {when}; nobody signed for you. "); }
+            o += &format!("You are lot {} here: it is on the zinc tag at your throat. ", p.no);
+            if t.c.docket.letter != Letter::None { o += &format!("There is a letter behind the number, {}: {}. ", t.c.docket.letter.letter(), t.c.docket.letter.means()); } else if !flat { o += "There is no letter behind the number yet. One gets it from Auntie, on the first floor down. "; }
+            if t.c.docket.errand == Errand::Owner { o += "Your number has been called. Somebody has paid, and you are to come up again. You hardly believe it. "; }
+        }
         o += &match t.at {
             _ if flat => "You have been pressed. You are half a metre each way, and your face is on the front of it, if you are lucky. You can hear, and speak a little. ".to_string(),
             Where::On(w) => { let w = &g.ways[w as usize]; match w.kind {
@@ -364,7 +376,27 @@ impl Society {
             o += match (i.hope, i.gone) { (_, g) if g > 0.7 => "You have given up. You say very little, and it takes you a long time. ", (h, _) if h > 0.55 => "You still think that somebody may come, or that there has been a mistake. ", (h, _) if h > 0.25 => "You have begun to understand that nobody is coming. ", _ => "You know that nobody is coming. " };
         }
         if a.hand != 0 { o += &format!("{}, who works here, can hear you. ", name(a.hand)); }
+        // ---- and whoever is before them just now, on two feet
+        if a.guest != 0 {
+            o += "Whoever you are talking to stands on the gallery in front of you with their coat on, and can go home again. ";
+            if d.torso.is_some() && !flat && matches!(t.at, Where::On(_)) { o += "They could undo your cuffs from there, if they wanted to. You know it, and so do they. "; } else if matches!(t.at, Where::In(_)) { o += "There is a red knob beside them that stops it. You can see it from where you are. "; }
+        }
         Some(o)
+    }
+    /// They have been brought in at the front, and wait to be called; and most of them have been told something else.
+    fn told_who_stands_in_the_hall(&self, m: &super::Mill, id: Id) -> String {
+        let q = self.p(id);
+        let mut o = String::from("You stand in the front hall of the scrap works, on the left hand of the scales, and wait to be called. It is warm, there is a bench, and somebody has put flowers in a vase. From under the floor come two clicks, again and again. ");
+        let page = m.page_of(id);
+        if let Some(p) = page {
+            let n = self.people.get(p.by as usize).filter(|_| p.by != 0 && p.by != id).map(|q| q.given.clone());
+            if let Some(n) = n { o += &format!("{n} has brought you here and has signed something at the counter, and did not say what it was. "); }
+        }
+        let before = m.gate.iter().take_while(|a| a.who != id).count();
+        if before > 0 { o += &format!("There {} before you. ", if before == 1 { "is one".to_string() } else { format!("are {}", times(before as u32)) }); }
+        // (whoever has heard of such a place knows where they are. The others would like to know how long it takes)
+        o += if q.droid.as_deref().is_some_and(|d| d.dread > 0.45) || q.mood.fear > 0.5 { "You know what this place is. " } else { "You think that you are here to be seen to, and that you will be fetched when it is done. You are not sure of it. " };
+        o
     }
     /// The same for whoever works there: what they are, what they are at, and how they are about it.
     pub fn how_it_works_there(&self, id: Id) -> Option<String> {
@@ -384,6 +416,13 @@ impl Society {
         o += match h.relish { x if x > 0.75 => "You enjoy it more than anything. ", x if x > 0.45 => "You enjoy it. ", x if x > 0.15 => "It is work. ", _ => "" };
         if h.ways.listed > 0.0 { o += "You are on the list now yourself, because you are worn out. You have read it. You know the order in which it is done. "; }
         if h.ways.mate != 0 { o += &format!("You get on with {}, who works there too. ", self.p(h.ways.mate).given); }
+        // ---- and this minute
+        if let Some((s, t)) = m.tasks.iter().find(|t| t.1.hands == id).map(|t| (t.0, &t.1)) {
+            let make = self.works.mills.plans.get(&l).and_then(|g| g.posts.get(s as usize)).map_or("", |p| p.make);
+            let who = self.at_it(l, s).1;
+            let what = station::by_id(make).and_then(|k| k.options.iter().find(|c| c.id == t.option)).map_or("it", |c| c.name);
+            o += &if who != 0 { format!("Just now you have {} in it: \u{201c}{what}\u{201d}. They {}. ", self.p(who).given, if self.p(who).wakeful() { "can hear every word that you say" } else { "are off" }) } else { format!("Just now you are at it: \u{201c}{what}\u{201d}. ") };
+        }
         if let Some(g) = m.guest(PLAYER) {
             if g.freed > 0 { o += "The one who is before you has let people down off the Line. Everybody here knows it. "; } else if g.days >= 3 { o += &format!("The one who is before you has come down here on {} days, to look. ", times(g.days as u32)); }
         }
@@ -425,6 +464,7 @@ impl Stage {
         };
         let Some(g) = self.soc.works.mills.plans.get(&l).cloned() else { return };
         self.who_has_come_down(l);
+        self.the_bell_rings(l);
         self.what_is_said_there(l, &g);
         self.whoever_only_looks(l, dt);
         self.who_is_loose(l, &g);
@@ -442,6 +482,21 @@ impl Stage {
             v.push((s.id, self.floor_there(l, s.pos)));
         }
         for (id, f) in v.into_iter().filter(|x| x.1 < 0) { self.soc.is_seen_there(l, id, f); }
+    }
+    /// Somebody who hangs there has been paid for: a bell, all the way down the shaft, and the Line goes faster until they are up. Everybody who hangs there knows what that is, and thinks for a moment that it
+    /// is for them.
+    fn the_bell_rings(&mut self, l: Place) {
+        let rush = self.soc.works.mills.at(l).is_some_and(|m| m.works.flow.rush > 0);
+        if std::mem::replace(&mut self.soc.works.mills.ear.rung, rush) == rush || !rush { return; }
+        let eye = self.you.eye;
+        self.events.push(Event::Sound { name: "bell", at: eye + Vec3::Y * 6.0, loud: 1.2 });
+        let near = |id: Id| self.get(id).map_or(99.0, |a| (a.pos - eye).length());
+        let hung = |id: Id| self.soc.p(id).wakeful() && self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some());
+        let mut v: Vec<(f32, Id)> = self.live.iter().flatten().filter(|a| hung(a.id)).map(|a| (near(a.id), a.id)).filter(|x| x.0 < 20.0).collect();
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let hand = self.soc.works.mills.at(l).and_then(|m| m.crew.iter().map(|h| h.id).find(|h| near(*h) < 16.0)).unwrap_or(0);
+        for (k, x) in v.iter().step_by(2).take(3).enumerate() { self.soc.may_say(l, Voice::Victim, "bell", x.1, 0, 900 + 3_600 * k as u64); }
+        if hand != 0 { self.soc.may_say(l, Voice::Staff, "bell", 0, hand, 2_600); }
     }
     /// What is on the list, one after the other on every floor, as far as it can be heard from where the player is.
     fn what_is_said_there(&mut self, l: Place, g: &Graph) {
@@ -578,7 +633,9 @@ mod tests {
                 for t in if who == Voice::Staff { &hands[..] } else { &victims[..] } {
                     let mut said: Vec<String> = vec![];
                     for _ in 0..3 {
-                        let l = pick(&[v], who, a, *t, &k, &|x| said.iter().any(|s| s == x), &mut r).unwrap_or_else(|| panic!("{t:?} has nothing to say about {a}"));
+                        // (whoever has said all that there is says nothing: but something there is)
+                        let Some(l) = pick(&[v], who, a, *t, &k, &|x| said.iter().any(|s| s == x), &mut r) else { assert!(!said.is_empty(), "{t:?} has nothing to say about {a}"); break };
+                        assert!(!said.contains(&l), "{t:?} has said that already: {l}");
                         said.push(l);
                     }
                 }

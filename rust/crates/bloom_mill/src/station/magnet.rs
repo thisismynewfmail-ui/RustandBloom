@@ -48,7 +48,7 @@ pub const LINES: &[Line] = &[
     l(Voice::Head, "grab", Temper::Sour, "Heap to bell. Bell to heap. I could do it asleep, and I do."),
     l(Voice::Head, "bell", Temper::Any, "Mind the step."),
     l(Voice::Head, "bell", Temper::Fond, "There. Straight in the middle. Nobody ever claps."),
-    l(Voice::Head, "hopper", Temper::Any, "Open wide."),
+    l(Voice::Head, "hopper", Temper::Any, "Lid up, please."),
     l(Voice::Head, "sweep", Temper::Any, "Nails and fingers. Hold on to what is yours."),
     l(Voice::Head, "sweep", Temper::Sour, "Every night the floor. Every night there is something on it."),
     l(Voice::Head, "found", Temper::Any, "A ring. There is a finger in it."),

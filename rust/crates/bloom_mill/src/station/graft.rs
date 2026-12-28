@@ -1070,7 +1070,7 @@ pub const LINES: &[Line] = &[
     says(Voice::Staff, "firm", Soft, "I shall press very gently. I am told one feels it all the same."),
     says(Voice::Staff, "ask", Any, "Raise your right arm, please."),
     says(Voice::Staff, "ask", Any, "Shut your left hand."),
-    says(Voice::Staff, "ask", Exact, "Swallow. Again. Now as if you meant it."),
+    says(Voice::Staff, "ask", Exact, "Blink. Again. Now as if you meant it."),
     says(Voice::Staff, "ask", Keen, "Wave to me! Go on, wave to me!"),
     says(Voice::Staff, "ask_two", Any, "Only the one. Do try and move only the one."),
     says(Voice::Staff, "good_morning", Any, "Now say good morning. With all of it."),

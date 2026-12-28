@@ -53,3 +53,26 @@ fn owners() {
     let signed: usize = s.works.mills.all.iter().map(|(_, m)| m.lots.iter().filter(|t| t.by > PLAYER && t.when > from).count()).sum();
     eprintln!("{signed} given up over the scales; {} are somebody's now", owned(&s));
 }
+
+/// What whoever has been through it takes up in a world that is put away: those who are in there still, and those of whom there was an end.
+#[test]
+fn size() {
+    if !asked_for("size") { return; }
+    let (mut s, _, y) = both();
+    s.works.mills.fitted = true;
+    s.has_a_works(y);
+    s.is_full_of_people(y);
+    let long = |x: &dyn Fn() -> String| x().len() as f64 / 1024.0;
+    let (from, had, world) = (s.clock.t, s.people.len(), long(&|| serde_json::to_string(&s.people).expect("json")));
+    s.works.mills.watched = Some(y);
+    while s.clock.t < from + number("DAYS", 2.0) * DAY { s.works.mills.said.clear(); s.clock.t += 5.0; let t = s.clock.t; s.runs_on(y, t); }
+    let of = |s: &Society, ok: &dyn Fn(&crate::life::person::Person) -> bool| -> (usize, f64) { let v: Vec<f64> = s.people.iter().skip(had).filter(|q| ok(q)).map(|q| long(&|| serde_json::to_string(q).expect("json"))).collect(); (v.len(), v.iter().sum::<f64>() / v.len().max(1) as f64) };
+    let (alive, dead) = (of(&s, &|q| q.alive()), of(&s, &|q| !q.alive()));
+    eprintln!("{had} people take up {world:.0} KB; {} have come since: {} are there still, {:.1} KB each; of {} there was an end, {:.1} KB each; the works itself {:.0} KB", s.people.len() - had, alive.0, alive.1, dead.0, dead.1, long(&|| serde_json::to_string(&s.works.mills).expect("json")));
+    if let Some(q) = s.people.iter().skip(had).find(|q| !q.alive()) {
+        let v = serde_json::to_value(q).expect("json");
+        let mut parts: Vec<(usize, String)> = v.as_object().into_iter().flatten().map(|(k, v)| (v.to_string().len(), k.clone())).collect();
+        parts.sort_unstable_by(|a, b| b.cmp(a));
+        eprintln!("  one of them: {}", parts.iter().take(12).map(|p| format!("{} {}", p.1, p.0)).collect::<Vec<_>>().join(", "));
+    }
+}

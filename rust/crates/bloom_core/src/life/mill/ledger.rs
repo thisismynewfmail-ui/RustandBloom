@@ -57,6 +57,8 @@ impl Mill {
     /// It is written down.
     pub(in crate::life) fn writes(&mut self, lot: u32, when: f64, s: Step) {
         let Some(t) = self.page_mut(lot) else { return };
+        // (nothing goes on after the end. What was theirs has their number on it all the same)
+        if t.steps.iter().any(|s| matches!(s.1, Step::Ended(_))) { return; }
         // (the same twice running is written once)
         if let Some(l) = t.steps.last_mut().filter(|l| l.1 == s) { l.0 = when; return; }
         t.steps.push((when, s));

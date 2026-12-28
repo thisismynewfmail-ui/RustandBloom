@@ -23,7 +23,7 @@ pub const MAKE: Make = Make {
     options: &[
         Choice { id: "chew", name: "Feet first", about: "A stroke a beat, nine centimetres deeper each.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "first", name: "Head first", about: "Three strokes. It has to be asked for.", takes: takes::BODY | takes::TRUNK | takes::HEAD },
-        Choice { id: "crack", name: "Crack", about: "Three strokes on chest or hip and no more: whoever is too large is opened here, to be picked by hand.", takes: takes::BODY | takes::TRUNK },
+        Choice { id: "crack", name: "Crack", about: "Three strokes and no more: whoever is too large is opened here, to be picked by hand.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "gum", name: "Shims in", about: "It closes until it touches and no further, every beat, until somebody takes the shims out.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "feed", name: "Feed", about: "By the shovel.", takes: takes::LIMB | takes::CUBE | takes::LOAD },
     ],

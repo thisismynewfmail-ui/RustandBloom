@@ -287,7 +287,7 @@ impl Society {
             let Where::On(w) = t.at else { return None };
             if t.c.docket.what == What::Frame { return None; }
             let way = &g.ways[w as usize];
-            let left = (way.um - f.along(t.id).map_or(0, |a| a.1)) as f32 / 1e6 / (way.mm_s as f32 / 1000.0);
+            let left = (way.um - f.along(t.id).map_or(0, |a| a.1)) as f32 / 1e6 / (f.mm_s(way) as f32 / 1000.0);
             let far = if way.to == End::At(s) { left } else if t.to == Some(s) { left + g.far(w, s)? as f32 / 1e6 / 0.3 } else { return None };
             Some(self.as_on_a_desk(m, t, far))
         }).collect();

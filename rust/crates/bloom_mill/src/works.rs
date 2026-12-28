@@ -7,7 +7,7 @@
 
 use crate::body::Part;
 use crate::dice::mix;
-use crate::flow::{End, Flow, Graph, Kind, Ms, St, Tok, Tr, Where};
+use crate::flow::{End, Flow, Graph, Kind, Ms, St, Tok, Token, Tr, Where};
 use crate::score::Deed;
 use crate::station;
 use serde::{Deserialize, Serialize};
@@ -259,6 +259,8 @@ pub struct Offer {
 }
 /// A thing with such a number is in the station and in no score: the frame somebody is hung in.
 pub const ASIDE: u8 = 200;
+/// So many in the hundred faster the Line goes while somebody on it has been paid for.
+pub const RUSH: u16 = 200;
 /// From so far off whoever hangs on the Line is called to a station, in micrometres of rail.
 pub const CALL: u64 = 72_000_000;
 
@@ -561,6 +563,9 @@ impl<C: Slip + Default> Works<C> {
         let mut coming = self.coming(g);
         let pegs = g.st("pegs");
         self.rules.crammed = self.flow.kept(pegs).count() + 4 > g.posts[pegs as usize].keeps as usize;
+        // ---- somebody stands upstairs with their hand out. Then a bell rings all the way down, and the whole Line goes three times as fast until they are up
+        let paid = |t: &Token<C>| { let d = t.c.slip(); d.errand == Errand::Owner && d.framed && matches!(t.at, Where::On(w) if g.ways[w as usize].kind == Kind::Rail) };
+        self.flow.rush = if self.flow.toks.iter().any(paid) { RUSH } else { 0 };
         // ---- empty frames go home, as many as the wheel has room for
         let hang = g.st("hang");
         let wheel = self.flow.kept(hang).count() + coming[hang as usize][0] as usize;
@@ -854,7 +859,9 @@ impl<C: Slip + Default> Works<C> {
                 let one = k.d(t).how == "one";
                 for (o, w) in [("whole", 1.0), ("quick", if self.rules.full { 0.25 } else { 0.45 }), ("asleep", 0.2), ("drawing", 0.4)] { k.add(o, w * b(!one), &[t], &[(&rail, 1), (&belt, n)]); }
                 // (whatever somebody has ordered; or only the one of them, and then they are hung up again, and have all the way round to think about the others)
-                k.add("one", if one { 1.0 } else { 1.1 * b(self.rules.full && n > 1 && k.d(t).some && k.d(t).on) }, &[t], &[(&rail, 1), (&belt, 1)]);
+                // (where there are two bays, one after the other, the first of them leaves something for the second)
+                let more = if me == "in.undoer.a" && g.find("undoer.b").is_some() && !k.d(t).clipped("undoer") { 3.2 } else { 1.1 };
+                k.add("one", if one { 1.0 } else { more * b(self.rules.full && n > 1 && k.d(t).some && k.d(t).on) }, &[t], &[(&rail, 1), (&belt, 1)]);
             },
             "pull" => if let Some(t) = on {
                 let n = k.d(t).limbs() as usize;
@@ -1058,7 +1065,7 @@ impl<C: Slip + Default> Works<C> {
                 if let Some(t) = on {
                     let d = k.d(t).clone();
                     let to = [(rail.as_str(), 1), ("cuber.stacker", 1)];
-                    for (o, w) in [("cube", 1.0), ("slow", if self.rules.full { 1.1 } else { 0.6 } * b(d.some && d.on)), ("twice", 0.5), ("blind", 0.3 * b(d.some))] { k.add(o, w, &[t], &to); }
+                    for (o, w) in [("cube", 1.0), ("slow", if self.rules.full { 1.9 } else { 0.6 } * b(d.some && d.on)), ("twice", if self.rules.full { 1.0 } else { 0.4 }), ("blind", 0.3 * b(d.some))] { k.add(o, w, &[t], &to); }
                     let q = k.queue(&me);
                     if let [a, c, ..] = q[..] { if k.d(a).some && k.d(c).some && !k.d(a).big() && !k.d(c).big() { k.add("pair", 1.4, &[a, c], &[(&rail, 2), ("cuber.stacker", 1)]); } }
                     if !k.v.is_empty() { return k.v; }

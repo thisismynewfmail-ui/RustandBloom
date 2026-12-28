@@ -1204,7 +1204,7 @@ pub const LINES: &[Line] = &[
     v("another", Any, "That's somebody's. Whose is that?"),
     v("another", Talks, "Who was in there? Did they move as well?"),
     w("does_not_match", Exact, "Doesn't match. Drawn where it ought to be."),
-    w("does_not_match", Sour, "Nobody's lips are where you want them."),
+    w("does_not_match", Sour, "Nobody's mouth ever moves as you want it to."),
     z("mirror", "Is there a glass? I'd like to see."), z("mirror", "Would somebody show me?"),
     z("not_mine", "That isn't me. There's somebody in front of me."),
     v("not_mine", Any, "I know. I've got it here."),

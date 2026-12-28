@@ -139,6 +139,22 @@ fn whoever_hangs_there_knows_it() {
     // ---- and is told of it, by somebody who warns the next one
     let t = s.told_where_it_hangs(v[1]).expect("one can say where it is");
     assert!(t.contains("Auntie") && t.contains("rail") && !t.contains("the collar"), "{t}");
+    // ---- and so they are told what is on their zinc, that it can still be undone, and who might do that
+    let lot = s.works.mills.at(y).and_then(|m| m.page_of(v[1])).expect("a page").no;
+    assert!(t.contains(&format!("lot {lot} ")) && t.contains("no letter behind the number yet") && !t.contains("undo your cuffs"), "{t}");
+    let floor = plan::floors(s.works.mills.at(y).expect("a works").house)[1];
+    s.works.mills.at_mut(y).expect("a works").guests.push(super::crew::Guest { who: PLAYER, there: true, floor, ..Default::default() });
+    let k = s.works.mills.at_mut(y).expect("a works").works.flow.tok_mut(tok);
+    k.c.docket.letter = Letter::C;
+    let t = s.told_where_it_hangs(v[1]).expect("one can say where it is");
+    assert!(t.contains("C: into the cube") && (floor != -7 || t.contains("undo your cuffs")), "{t}");
+    // ---- whoever waits in the hall yet has been told something else
+    let who = somebody(&mut s, y.0, Class::Fembot);
+    let by = s.mortals(y.0 as usize).find(|i| *i > PLAYER && !s.p(*i).made() && s.p(*i).adult(&s.clock)).expect("somebody of the town");
+    s.give_android(who, by);
+    s.gives_up(who, by, y, super::desk::Ticks::default(), super::desk::Why::New).expect("they have the papers");
+    let t = s.told_where_it_hangs(who).expect("one can say where it is");
+    assert!(t.contains("front hall") && t.contains(&s.p(by).given), "{t}");
 }
 
 /// There is nothing to be done, and they do something: not the same thing, not all of them, and what somebody does most of is a matter of who they are.
@@ -645,8 +661,10 @@ fn there_is_something_to_be_said() {
     for (who, about) in [(Voice::Victim, "hung"), (Voice::Victim, "names"), (Voice::Victim, "sing"), (Voice::Staff, "tells"), (Voice::Staff, "begged"), (Voice::Staff, "mates"), (Voice::Staff, "worn")] {
         s.may_say(y, who, about, v[1], hand, 0);
         let line = s.works.mills.said.pop().expect("on the list");
-        for _ in 0..6 {
-            let Some(w) = s.words_for(&g, &line) else { panic!("nothing about {about}") };
+        s.works.mills.ear = Default::default();
+        for k in 0..6 {
+            // (whoever has said all that there is to be said about it is silent; but once there was something)
+            let Some(w) = s.words_for(&g, &line) else { assert!(k > 0, "nothing about {about}"); break };
             assert!(!w.text.contains('{') && w.text.len() > 1 && w.who == if who == Voice::Staff { hand } else { v[1] }, "{w:?}");
         }
     }

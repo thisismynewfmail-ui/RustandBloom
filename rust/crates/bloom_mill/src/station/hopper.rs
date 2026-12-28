@@ -32,7 +32,7 @@ pub const MAKE: Make = Make {
     sort: Sort::Station,
     room: [5.8, 5.8, 5.6],
     options: &[
-        Choice { id: "gulp", name: "Swallow", about: "Feet, hips, shoulders, hands.", takes: takes::BODY | takes::TRUNK | takes::HEAD | takes::LIMB | takes::LOAD },
+        Choice { id: "gulp", name: "Swallow", about: "Feet, knees, shoulders, hands.", takes: takes::BODY | takes::TRUNK | takes::HEAD | takes::LIMB | takes::LOAD },
         Choice { id: "bolt", name: "Bolt", about: "The gate stands open: all of it.", takes: takes::LIMB | takes::LOAD },
         Choice { id: "pick", name: "Pick over", about: "What is still good is taken out. It has to be let go of first.", takes: takes::BODY | takes::TRUNK | takes::HEAD | takes::LIMB },
         Choice { id: "cough", name: "Cough", about: "The rings run upwards: what was stuck lies on the rim.", takes: takes::BODY | takes::TRUNK | takes::HEAD | takes::LIMB | takes::LOAD },
@@ -1168,7 +1168,7 @@ pub const LINES: &[Line] = &[
     says(Voice::Head, "gulp", Soft, "I am sorry. I am sorry. Next."),
     says(Voice::Head, "crumbs", Any, "Arms and legs, arms and legs. It fills one, but it is not company."),
     says(Voice::Head, "bolt", Any, "All at once, then. My mother would not have had it at her table."),
-    says(Voice::Head, "bolt", Keen, "Open wide! Everything out of the way!"),
+    says(Voice::Head, "bolt", Keen, "Here they come! Everything out of the way!"),
     says(Voice::Head, "pick", Any, "There was something in here somewhere that was too good for me."),
     says(Voice::Head, "pick", Exact, "Not that. Not that. A left one, grade four, hardly bitten."),
     says(Voice::Head, "good", Any, "Look at that. Not a scratch on it. Somebody ought to be ashamed."),

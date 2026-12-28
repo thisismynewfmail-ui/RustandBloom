@@ -194,7 +194,7 @@ impl Society {
             }
         }).collect();
         let ways = g.ways.iter().zip(&f.lanes).enumerate().map(|(t, (w, q))| Way {
-            tr: t as Tr, id: w.id.as_str().into(), long: w.um as f32 / 1e6, speed: if f.moves(g, t) { w.mm_s as f32 / 1000.0 } else { 0.0 },
+            tr: t as Tr, id: w.id.as_str().into(), long: w.um as f32 / 1e6, speed: if f.moves(g, t) { f.mm_s(w) as f32 / 1000.0 } else { 0.0 },
             on: q.q.iter().filter_map(|(t, um)| Some((*um as f32 / 1e6, piece(*t)?))).collect(),
         }).collect();
         let kept = f.toks.iter().filter_map(|t| if let Where::Kept(s, n) = t.at { Some((s, n, of(t))) } else { None }).collect();

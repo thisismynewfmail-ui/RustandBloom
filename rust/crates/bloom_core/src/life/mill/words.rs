@@ -223,6 +223,17 @@ HANGING: Victim {
         Proud "Good {day}, {other}. I had hoped to see you anywhere else.";
     }
     // called back, against a slip
+    // (it rings all the way down, and the Line goes three times as fast: somebody is had back)
+    "bell" {
+        Any "That's the bell. Somebody's being fetched. Is it me? Look at the number. Is it me?" "It goes faster. It only goes as fast as this when somebody's been paid for.";
+        Pleads "Somebody's come! Who is it? Whom have they come for?";
+        Bargains "If they take the wrong one, say nothing. Say that it's you.";
+        Talks "It's rung twice since I've been here. Both times it was for somebody else.";
+        Warns "Keep your elbows in. It takes the corners badly when it's rung.";
+        Fights "Up there! Here! There's two of us! There's nineteen of us!";
+        Proud "One doesn't look up. It'll be for somebody else.";
+        Numb "It rang. Now it's stopped.";
+    }
     "fetched" {
         Any "Down? Down to go home, or down?" "They've called me back. Nobody gets called back." "Is it you? I'd stopped saying that you would. I said it, and said it, and then I stopped.";
         Proud "I was sure of it. I was not at all sure of it.";
@@ -414,6 +425,13 @@ AFTER: Victim {
 }
 // ================================================================ those who work there
 CREW: Staff {
+    "bell" {
+        Exact "The bell. One to go up. Everybody else remains where they are.";
+        Fond "Somebody's been missed. Isn't that lovely? Hold tight, all of you.";
+        Sour "Now everything'll be late. It's always towards evening that they think better of it.";
+        Soft "Go on. Go on up. Quickly, before somebody finds a mistake in it.";
+        Keen "Now it goes! Look at them swing!";
+    }
     // to somebody who has just come
     "welcome" {
         Exact "Arms up. Thank you. It goes more easily if you look straight ahead." "Wrists together, please. We begin with the left.";

@@ -271,6 +271,8 @@ impl Society {
         match (make, d) {
             // ---- somebody is made a second time: that is a long story, and has a file to itself
             ("copyist", d) => self.at_the_copyist(l, s, d),
+            // (over the top of the wheel, and they hang)
+            ("hang", Deed::Pass(0)) if matches!(option, "upright" | "narrow" | "basket") => self.is_written(l, t, Step::Hung),
             // ---- what they had about them
             ("strip", Deed::Strip(x)) if x > 0.0 && who != 0 => self.is_stripped(l, g, s, t, who, x, hand),
             ("strip", Deed::Strip(_)) if who != 0 => self.has_it_back(l, who, k.lot),
@@ -390,7 +392,7 @@ impl Society {
         if let Some(m) = self.works.mills.at_mut(l) { m.works.leaves(g, s, w, Some(1)); }
     }
     /// What was theirs is given back to them, as far as nobody has bought it.
-    fn has_it_back(&mut self, l: Place, who: Id, lot: u32) {
+    pub(super) fn has_it_back(&mut self, l: Place, who: Id, lot: u32) {
         let Some(m) = self.works.mills.at_mut(l) else { return };
         let (theirs, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut m.store).into_iter().partition(|o| o.lot == lot && lot != 0 && matches!(o.it, It::Ware(Ware::Goods(_))));
         m.store = rest;
@@ -643,7 +645,6 @@ impl Society {
             let step = match (id, option, x.at) {
                 ("vault", "put", Where::Kept(_, n)) => Step::Racked(n),
                 ("stacker", "wall" | "blind", Where::Kept(_, n)) => Step::Stacked(n),
-                ("hang", "upright" | "narrow" | "basket", _) => Step::Hung,
                 _ => continue,
             };
             self.is_written(l, *t, step);
