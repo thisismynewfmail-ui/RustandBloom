@@ -194,7 +194,9 @@ impl Toy {
         let mut r = Dice::new(mix(self.seed ^ n << 8 ^ s as u64));
         let has = match who.what { What::Body | What::Trunk | What::Head => who.has, What::Limb | What::Cube | What::Load | What::Ware => (!o.toks.is_empty()) as u8 * 3, What::Frame => 0 };
         let j = Job { option, seed: r.next(), has, tall: (who.cm as f32 / 100.0).clamp(0.5, 3.0), grade: who.grade.max(1), awake: who.on, cruel: r.f(), fight: r.f() * who.on as u8 as f32, much: r.f(), many: o.many, place: o.place, kind: o.kind, ..Job::default() };
-        let score = (make.score)(rig, spec, &j);
+        // (a machine that somebody is still at work on may not be able to say what it would do: then it does nothing to them, and that is written down)
+        let score = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (make.score)(rig, spec, &j))).unwrap_or_else(|_| { let mut s = crate::score::Score::new(rig, j.seed); s.end(10.0); s });
+        if score.cues.is_empty() && score.long == 10.0 { *self.ends.entry(format!("(NO SCORE: {}.{} of {:?} {has:b})", post.id, o.option, who.what)).or_default() += 1; }
         let ms = |t: f32| (t as f64 * 1000.0).round() as Ms;
         let mut v: Vec<(Ms, Deed)> = score.cues.iter().filter_map(|c| if let Cue::Deed(d) = c.what { Some((ms(c.t), d)) } else { None }).collect();
         v.sort_by_key(|d| d.0);

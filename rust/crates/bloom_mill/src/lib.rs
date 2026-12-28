@@ -21,6 +21,7 @@ pub mod fly;
 pub mod hall;
 pub mod heard;
 pub mod kit;
+pub mod lay;
 pub mod line;
 pub mod paint;
 pub mod phrases;

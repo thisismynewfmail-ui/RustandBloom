@@ -37,6 +37,8 @@ const LAMPS: usize = 6;
 const SHIMMERS: usize = 3;
 /// How many may set out in one frame, whoever sends them.
 const BORN: [usize; 2] = [190, 30];
+/// So much of the light of the main furnace comes from the lamp that casts shadows, where there is one; the rest goes round corners.
+const CASTS: f32 = 0.65;
 /// Beyond this nobody sees a spark.
 const FAR: f32 = 46.0;
 
@@ -529,11 +531,12 @@ impl Air {
         rs.global_shader_parameter_set("works_clock", &now.to_variant());
         let v4 = |v: Vec3, w: f32| Vector4::new(v.x, v.y, v.z, w);
         let w = self.works.as_ref();
+        let main = w.and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(self.eye) < 34.0);
         let thick = w.map_or(0.0, |w| w.fume) * Haze::default().thick;
         let says = [
             v4(fires[0].0.at, fires[0].1), v4(fires[1].0.at, fires[1].1), v4(fires[2].0.at, fires[2].1), v4(fires[3].0.at, fires[3].1),
             Vector4::new(fires[0].0.reach, fires[1].0.reach, fires[2].0.reach, fires[3].0.reach), Vector4::new(fires[0].0.power, fires[1].0.power, fires[2].0.power, fires[3].0.power),
-            v4(w.map_or(Vec3::ZERO, |w| w.lo), 0.0), v4(w.map_or(Vec3::ZERO, |w| w.hi), thick),
+            v4(w.map_or(Vec3::ZERO, |w| w.lo), if main.is_some() { CASTS } else { 0.0 }), v4(w.map_or(Vec3::ZERO, |w| w.hi), thick),
         ];
         for ((name, v), was) in HEARTHS.iter().zip(says).zip(&mut self.told) {
             if *was != v { *was = v; rs.global_shader_parameter_set(*name, &v.to_variant()); }
@@ -571,7 +574,6 @@ impl Air {
         }
         if k as usize != n.haloes.2 { n.haloes.2 = k as usize; n.haloes.1.set_visible_instance_count(k); n.haloes.0.set_visible(k > 0); }
         // ---- one lamp with a shadow, at the mouth of the main furnace
-        let main = w.and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(eye) < 34.0);
         n.spot.set_visible(main.is_some());
         if let Some((h, mouth)) = main {
             let gain = self.felt.iter().find(|f| f.i == 0).map_or(1.0, |f| Hearth { open: f.open, pour: f.pour, ..*h }.gain(now, self.calm));
@@ -580,8 +582,8 @@ impl Air {
             let at = h.at + leap;
             let way = mouth.normalize_or(Vec3::NEG_Z);
             n.spot.look_at_from_position(conv::v3(at), conv::v3(at + way + Vec3::Y * 0.12));
-            n.spot.set_color(Color::from_rgb(1.0, 0.70, 0.36));
-            n.spot.set_param(Param::ENERGY, 2.2 * h.power * gain);
+            n.spot.set_color(Color::from_rgb(1.0, 0.72, 0.40));
+            n.spot.set_param(Param::ENERGY, 1.35 * CASTS * h.power * gain);
             n.spot.set_param(Param::RANGE, 30.0);
         }
         // ---- baths, and the air that trembles over the nearest

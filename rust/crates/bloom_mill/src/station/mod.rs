@@ -276,6 +276,8 @@ pub const ALL: &[Make] = &[
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
+    ("signal", head_signal::LINES),
+    ("lamp", head_lamp::LINES),
     ("weigh", weigh::LINES),
     ("tally", tally::LINES),
     ("receive", receive::LINES),

@@ -69,19 +69,19 @@ impl Hall {
         let mut l = hall::light_on(hall::kindle(self.cell(w + n * 0.15), w, &self.fires), n);
         let f = hall::fire_on(w, n, &self.fires);
         (0..3).for_each(|i| l[i] += f[i]);
-        for (at, hue, power, reach) in lamps.iter().map(|q| (q.0, q.1, LAMP, q.2)).chain(self.glims.iter().copied()) {
-            // (a lamp of the engine's, without a shadow)
+        for (at, hue, power, reach, decay) in lamps.iter().map(|q| (q.0, q.1, LAMP, q.2, 0.6)).chain(self.glims.iter().map(|q| (q.0, q.1, q.2, q.3, 1.4))) {
+            // (a lamp of the engine's, without a shadow; those on machines are soft near by, or a hand that holds one would burn whatever it touches white)
             let d = at - w;
             let r = d.length();
             if r >= reach { continue; }
-            let k = (1.0 - (r / reach).powi(4)).powi(2) * r.max(0.12).powf(-1.4) * ((n.dot(d / r.max(1e-3)) + 0.1) / 1.1).clamp(0.0, 1.0) * power;
+            let k = (1.0 - (r / reach).powi(4)).powi(2) * r.max(0.12).powf(-decay) * ((n.dot(d / r.max(1e-3)) + 0.1) / 1.1).clamp(0.0, 1.0) * power;
             (0..3).for_each(|i| l[i] += hue[i] * k);
         }
         l
     }
 }
-/// How strong the lamps on a machine are. (`mill_air.rs` has the same.)
-pub const LAMP: f32 = 1.5;
+/// How strong the lamps on a machine are. (`mill_air.rs` asks here.)
+pub const LAMP: f32 = 0.62;
 
 impl Room {
     /// As in the works: a furnace to the left and in front, somewhere below in the shaft; a lamp in a cage high on the right; embers behind.
@@ -229,7 +229,7 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
         let look = (wp - eye.at).normalize_or(Vec3::NEG_Z);
         let h = hot(t.heat);
         if let Some(q) = &room.hall {
-            let (l, g) = (q.light(wp, n, &room.lights), hall::glint(wp, n, look, t.polish, &q.fires));
+            let (l, g) = (q.light(wp, n, &room.lights), hall::glint(wp, n, look, t.polish, if t.rig == usize::MAX { 0.5 } else { let r = all[t.rig].0; crate::dice::at((uv.x * r.w as f32) as i32, (uv.y * r.h as f32) as i32, 3) }, &q.fires));
             let c = [0, 1, 2].map(|i| rgb[i] * (l[i] * (1.0 - glow) + glow * (0.3 + 2.2 * t.lit)) + g[i] * (0.06 + 0.5 * rgb[i]) * (1.0 - glow) + h[i] * (0.55 + 0.45 * rgb[i]));
             return Some(hall::through(c, eye.at, look, (wp - eye.at).length(), &q.fires, &q.haze));
         }
@@ -351,7 +351,7 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
         let (pa, pb) = (put(a), put(b));
         let r = (m.r / -a.z * k).max(0.6);
         let soft = matches!(m.sort, Sort::Puff | Sort::Flame);
-        let wide = if soft { r * 1.3 } else { r };
+        let wide = if soft { r * 1.42 } else { r };
         let (lo, hi) = (pa.min(pb) - wide, pa.max(pb) + wide);
         let (cs, sn) = (m.turn.cos(), m.turn.sin());
         let squares = (m.r * 2.0 * 34.0).floor().clamp(3.0, 9.0);
@@ -391,9 +391,17 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
         halo(&mut img, w as usize, h as usize);
     }
     if room.hall.is_some() {
-        // the game bends nothing on the way to the screen, and lifts the dark a hair
-        let lin = |v: f32| { let v = v.clamp(0.0, 1.0); let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }; ((0.020 + 0.980 * v) * 255.0) as u8 };
-        return Picture { w, h, px: img.iter().map(|c| [lin(c[0]), lin(c[1]), lin(c[2]), 255]).collect() };
+        // the game bends nothing on the way to the screen, and then does what a printer would do (`sky.rs`, `Grade`: that of the works)
+        let srgb = |v: f32| { let v = v.clamp(0.0, 1.0); if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 } };
+        let print = |c: &[f32; 3]| {
+            let c = c.map(srgb);
+            let l = c[0] * 0.30 + c[1] * 0.59 + c[2] * 0.11;
+            let s = 1.0 + 0.10 * (1.0 - (c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])));
+            let t = { let t = (l / 0.85).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+            let (shade, light) = ([1.02, 0.97, 0.90], [1.02, 1.0, 0.95]);
+            [0, 1, 2].map(|i| { let v = ((l + (c[i] - l) * s) * (shade[i] + (light[i] - shade[i]) * t)).clamp(0.0, 1.0); let v = v + (v * v * (3.0 - 2.0 * v) - v) * 0.14; ((0.010 * shade[i] + v * 0.990) * 255.0) as u8 })
+        };
+        return Picture { w, h, px: img.iter().map(|c| { let q = print(c); [q[0], q[1], q[2], 255] }).collect() };
     }
     Picture { w, h, px: img.iter().map(|c| [out(c[0]), out(c[1]), out(c[2]), 255]).collect() }
 }

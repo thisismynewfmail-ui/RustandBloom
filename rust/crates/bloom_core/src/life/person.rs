@@ -117,6 +117,12 @@ pub enum Deed {
     Balked,
     /// had somebody made a second time, who had to watch; "moved", in the note, if that is what they said it was (`double`)
     Copied,
+    /// had somebody hung up in the scrap works: whoever signed, and whoever it was; why, or how long it was, is in the note (`mill`)
+    Hung,
+    /// had somebody back from there
+    Fetched,
+    /// took their time over somebody there, and liked it; at which station, is in the note
+    Relished,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -156,6 +162,9 @@ impl Deed {
             Deed::Stilled => (-0.30, 0.4),
             Deed::Balked => (-0.10, 0.35),
             Deed::Copied => (-0.20, 0.7),
+            Deed::Hung => (-0.30, 0.75),
+            Deed::Fetched => (0.45, 0.7),
+            Deed::Relished => (-0.60, 0.6),
             // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
             Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
@@ -174,6 +183,7 @@ impl Deed {
             Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of", Deed::Stilled => "switched off",
             Deed::Balked => "would not do as it was told by",
             Deed::Copied => "had another made of",
+            Deed::Hung => "sent to the scrap works", Deed::Fetched => "had back from the scrap works", Deed::Relished => "enjoyed it, with",
         }
     }
 }

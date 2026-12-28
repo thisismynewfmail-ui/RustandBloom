@@ -9,6 +9,10 @@
 //! * `routes.rs`: who comes in, by which door, and where they come out again; orders; the wall, the pegs, the stacks.
 //! * `ledger.rs`: lots, tickets, what has become of whom; by it somebody is found again.
 //! * `look.rs`: all of that for whoever draws it.
+//! * `victims.rs`: what goes on in those it is done to, what they do about it, and what stays with them;
+//! * `crew.rs`, `taste.rs`: those who work there, and how they come to do the one thing and not the other;
+//! * `desk.rs`, `shop.rs`: the two counters upstairs, for the player and for everybody else;
+//! * `talk.rs`, `words.rs`: who says what, and the words.
 //!
 //! What is drawn is worked out from here and never the other way round. Nothing depends on whether anybody is looking.
 
@@ -24,6 +28,13 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 pub mod look;
+pub mod crew;
+pub mod desk;
+pub mod shop;
+pub mod talk;
+pub mod taste;
+pub mod victims;
+pub mod words;
 
 pub(super) type Place = (u16, u16);
 
@@ -175,6 +186,8 @@ pub struct Ticket {
     pub paid: f32,
     /// somebody has a K on them, until then
     pub kept: f64,
+    /// what whoever brought them has ticked, and paid for
+    pub ticks: desk::Ticks,
     /// the oldest first; when there are too many the second goes
     pub steps: Vec<(f64, Step)>,
 }
@@ -219,6 +232,8 @@ pub struct Hand {
     /// how much of it they enjoy, 0 cannot bear it .. 1, and how bored they are
     pub relish: f32,
     pub bored: f32,
+    /// how they go about it, whom they get on with, what has gathered in them
+    pub ways: crew::Ways,
 }
 
 /// A scrap works.
@@ -253,6 +268,15 @@ pub struct Mill {
     pub built: Vec<(St, u8, Id)>,
     #[serde(default)]
     pub crew: Vec<Hand>,
+    /// how many hands there have ever been
+    #[serde(default)]
+    pub hired: u32,
+    /// what goes on in those who are in it
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub minds: Vec<victims::Inside>,
+    /// who has come down there with a coat on
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub guests: Vec<crew::Guest>,
 }
 
 /// All of them, and what is only in the head of whoever keeps them.
@@ -276,6 +300,12 @@ pub struct Mills {
     /// somebody may say something now, at which station, and about what: for whoever finds the words
     #[serde(skip)]
     pub said: Vec<Said>,
+    /// who has set their heart on which new one, in the place of one of theirs (`desk`)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub promised: Vec<(Id, Id)>,
+    /// what has just been said there, and who may speak next
+    #[serde(skip)]
+    pub ear: talk::Ear,
 }
 impl PartialEq for Mills {
     fn eq(&self, o: &Mills) -> bool {
@@ -320,6 +350,7 @@ impl Mills {
         for (_, m) in &mut self.all {
             m.rename(re);
         }
+        for (a, b) in &mut self.promised { re(a); re(b); }
     }
 }
 impl It {
@@ -349,7 +380,9 @@ impl Mill {
         for o in &mut self.orders { re(&mut o.by); }
         for o in &mut self.store { o.it.rename(re); }
         for (_, _, id) in &mut self.built { re(id); }
-        for h in &mut self.crew { re(&mut h.id); }
+        for h in &mut self.crew { re(&mut h.id); h.ways.rename(re); }
+        for i in &mut self.minds { i.rename(re); }
+        for g in &mut self.guests { re(&mut g.who); }
     }
 }
 const _: () = assert!(PLAYER == 1);

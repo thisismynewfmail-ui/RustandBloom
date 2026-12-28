@@ -469,8 +469,8 @@ impl Score {
     #[allow(clippy::too_many_arguments)]
     pub fn stands(&mut self, who: u8, t: f32, secs: f32, tall: f32, at: Spot, deg: f32, stoop: f32, e: Ease) -> f32 {
         let q = Quat::from_rotation_y(deg.to_radians());
-        self.floor(who, t, Some(at));
         let end = self.seat(who, t, secs, at.off([0.0, (0.766 - stoop) * tall / 1.65, 0.0]), q, e);
+        self.floor(who, t, Some(at));
         for left in [true, false] { self.pin(who, if left { J::AnkleL } else { J::AnkleR }, t, secs, ankle(at, deg, tall, left), 1.0, e); }
         end
     }

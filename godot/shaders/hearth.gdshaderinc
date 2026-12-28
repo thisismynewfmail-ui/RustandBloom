@@ -9,7 +9,7 @@ global uniform vec4 hearth_c;
 global uniform vec4 hearth_d;
 global uniform vec4 hearth_far;   // how far each is felt; all nought: there are none, and nobody asks any further
 global uniform vec4 hearth_power; // 1 a furnace mouth that a man could walk into
-global uniform vec4 hearth_lo;    // the corners of the hall they are in: outside of it nobody knows of them
+global uniform vec4 hearth_lo;    // the corners of the hall they are in: outside of it nobody knows of them. w: how much of the first one's light a real lamp gives, with shadows
 global uniform vec4 hearth_hi;    // w: how much soot there is in the air, to the metre
 global uniform float works_clock; // seconds, for everything that flies, creeps and drifts in there: it stands still when the world does
 
@@ -47,6 +47,7 @@ vec3 fire_on(vec3 w, vec3 n) {
 	vec4 q = r / max(hearth_far, vec4(0.01));
 	vec4 k = max(1.0 - q, vec4(0.0));
 	vec4 much = hearth_power * vec4(hearth_a.w, hearth_b.w, hearth_c.w, hearth_d.w) * k * k / (0.35 + 0.16 * r) * (max(side, vec4(0.0)) * 0.88 + 0.12 * (1.0 + min(side, vec4(0.0))));
+	much.x *= 1.0 - hearth_lo.w;
 	float all_ = dot(much, vec4(1.0));
 	return all_ * mix(FIRE_NEAR, FIRE_AFAR, dot(much, min(q * 1.6, vec4(1.0))) / max(all_, 1e-5));
 }

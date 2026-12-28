@@ -10,8 +10,8 @@ use crate::dice::stir;
 use glam::Vec3;
 
 /// The colour of a furnace, near by and far off: the red carries farther.
-pub const NEAR: [f32; 3] = [1.0, 0.50, 0.17];
-pub const AFAR: [f32; 3] = [1.0, 0.31, 0.055];
+pub const NEAR: [f32; 3] = [1.0, 0.50, 0.15];
+pub const AFAR: [f32; 3] = [1.0, 0.33, 0.032];
 
 /// A fire that the whole hall answers to.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,7 +61,7 @@ pub struct Haze {
 }
 impl Default for Haze {
     fn default() -> Haze {
-        Haze { lo: Vec3::splat(-1e3), hi: Vec3::splat(1e3), thick: 0.016, roof: 0.0, hangs: 5.0, hue: [0.046, 0.0148, 0.0028], glow: 7.0 }
+        Haze { lo: Vec3::splat(-1e3), hi: Vec3::splat(1e3), thick: 0.016, roof: 0.0, hangs: 5.0, hue: [0.046, 0.0156, 0.0016], glow: 8.0 }
     }
 }
 
@@ -109,8 +109,9 @@ pub fn fire_on(w: Vec3, n: Vec3, fires: &[(Hearth, f32)]) -> [f32; 3] {
     }
     sum
 }
-/// The glint of them on something polished (0..1), for whoever looks along `look`: in three steps, as everything here is painted.
-pub fn glint(w: Vec3, n: Vec3, look: Vec3, polish: f32, fires: &[(Hearth, f32)]) -> [f32; 3] {
+/// The glint of them on something polished (0..1), for whoever looks along `look`: in three steps, as everything here is painted, and which step a square of the
+/// paint takes is a matter of how it lies (`grain`, 0..1, one to a square): or there would be a ring on every floor.
+pub fn glint(w: Vec3, n: Vec3, look: Vec3, polish: f32, grain: f32, fires: &[(Hearth, f32)]) -> [f32; 3] {
     let mut sum = [0.0; 3];
     if polish < 0.3 { return sum; }
     let back = look - n * 2.0 * look.dot(n);
@@ -119,7 +120,7 @@ pub fn glint(w: Vec3, n: Vec3, look: Vec3, polish: f32, fires: &[(Hearth, f32)])
         let r = d.length();
         let k = (1.0 - r / h.reach).max(0.0);
         let s = back.dot(d / r.max(0.05)).max(0.0).powf(10.0 + 34.0 * polish);
-        let s = ((s * 3.0 + 0.5).floor() / 3.0) * polish * polish * h.power * gain * k * 1.1;
+        let s = ((s * 3.0 + 0.9 * grain).floor() / 3.0) * polish * polish * h.power * gain * k * 1.1;
         for i in 0..3 { sum[i] += s * (NEAR[i] + (AFAR[i] - NEAR[i]) * 0.3); }
     }
     sum
@@ -151,7 +152,7 @@ pub fn through(c: [f32; 3], eye: Vec3, d: Vec3, far: f32, fires: &[(Hearth, f32)
     for (h, gain) in fires.iter().take(4) {
         let t0 = (h.at - eye).dot(d);
         let off2 = (eye + d * t0 - h.at).length_squared();
-        let near = (off2 + 0.8 * h.power).sqrt();
+        let near = (off2 + 0.5 + 0.5 * h.power).sqrt();
         let k = (1.0 - off2.sqrt() / h.reach).max(0.0);
         let along = (((b - t0) / near).atan() - ((a - t0) / near).atan()) / near;
         let much = z.glow * z.thick * h.power * gain * along * k * k * (-z.thick * (t0.clamp(a, b) - a)).exp();
@@ -183,6 +184,25 @@ mod tests {
         let (a, b) = (fire_on(Vec3::Y, Vec3::X, &f)[0], fire_on(Vec3::Y, Vec3::NEG_X, &f)[0]);
         assert!(a > 0.2 && a > b * 6.0 && b >= 0.0, "{a} {b}");
         assert_eq!(fire_on(Vec3::X * -60.0, Vec3::X, &f), [0.0; 3]);
+    }
+    /// The shaders of the game have the same numbers as the pictures of this crate. (In a copy of the crate that stands by itself there is nothing to compare.)
+    #[test]
+    fn the_game_has_the_same_fire() {
+        let read = |n: &str| std::fs::read_to_string(format!("{}/../../../godot/shaders/{n}", env!("CARGO_MANIFEST_DIR"))).ok();
+        let Some(h) = read("hearth.gdshaderinc") else { return };
+        // every number after a word, as far as the line goes
+        let after = |s: &str, w: &str| -> Vec<f32> {
+            let l = s.lines().find(|l| l.contains(w)).unwrap_or_else(|| panic!("nobody says {w:?}"));
+            l[l.find(w).unwrap() + w.len()..].split(|c: char| !(c.is_ascii_digit() || c == '.')).filter(|w| w.contains('.')).filter_map(|w| w.parse().ok()).collect()
+        };
+        assert_eq!(after(&h, "FIRE_NEAR = vec3"), NEAR);
+        assert_eq!(after(&h, "FIRE_AFAR = vec3"), AFAR);
+        assert_eq!(after(&h, "GLOWS[8] = "), crate::fly::GLOWS.concat());
+        let Some(z) = read("mill_haze.gdshader") else { return };
+        let d = Haze::default();
+        assert_eq!(after(&z, "uniform vec3 hue = vec3"), d.hue);
+        assert_eq!(after(&z, "uniform vec4 air = vec4")[1..3], [d.hangs, d.glow]);
+        assert_eq!(after(&z, "CLEAR = "), [CLEAR]);
     }
     /// Outside the hall there is no haze in the way, and through all of it one sees less than half.
     #[test]

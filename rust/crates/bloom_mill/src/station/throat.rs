@@ -1276,29 +1276,6 @@ pub fn towards(at: Spot) -> Way {
     Way::To(at)
 }
 
-/// What is said in any of them, whichever it is.
-pub const LINES: &[Line] = &[
-    Line { who: Voice::Head, about: "mend.warm", temper: Temper::Any, text: "Warm." },
-    Line { who: Voice::Head, about: "mend.warm", temper: Temper::Any, text: "Yes. That one is mine." },
-    Line { who: Voice::Head, about: "mend.warm", temper: Temper::Any, text: "Warmer. There. Did you see it move? I did that." },
-    Line { who: Voice::Head, about: "mend.cold", temper: Temper::Any, text: "Cold. That was my eye." },
-    Line { who: Voice::Head, about: "mend.cold", temper: Temper::Any, text: "No. Something shut that I did not shut." },
-    Line { who: Voice::Head, about: "mend.cold", temper: Temper::Any, text: "I felt that somewhere else. I could not say where. I have no such place." },
-    Line { who: Voice::Head, about: "mend", temper: Temper::Any, text: "Thank you. It does what I think again. Nearly." },
-    Line { who: Voice::Head, about: "mend", temper: Temper::Any, text: "I could see your shoes. They are good shoes." },
-    Line { who: Voice::Head, about: "mend", temper: Temper::Any, text: "Is that all? People usually find something." },
-    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "There was more of it than I had thought." },
-    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "Thank you. One forgets that one has a cheek." },
-    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "You have missed the corner of the mouth. It doesn't matter." },
-    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "Nobody has to do that. I know." },
-    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "Something moved before I did." },
-    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "I was in the middle of a word. I have still got half of it." },
-    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "How long was that? No. Don't tell me." },
-    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "Is it still the same? It feels as if somebody had had it on." },
-    Line { who: Voice::Head, about: "torn", temper: Temper::Any, text: "You have left something in there. I can feel where it was." },
-    Line { who: Voice::Head, about: "torn", temper: Temper::Any, text: "It would have let go. It only wanted a moment." },
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1418,7 +1395,7 @@ mod tests {
     /// Whatever is said there is said by somebody, and not about what they are.
     #[test]
     fn what_is_said_there() {
-        for l in LINES.iter().chain(super::super::head_lamp::LINES).chain(super::super::head_signal::LINES) {
+        for l in head_lamp::LINES.iter().chain(head_signal::LINES) {
             assert!(l.text.len() < 120 && l.text.ends_with(['.', '!', '?']) && !l.text.contains("machine") && !l.text.contains("robot"), "{}", l.text);
         }
     }

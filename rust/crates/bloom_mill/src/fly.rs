@@ -93,7 +93,7 @@ impl Stuff {
             Stuff::Splash => Flight { fast: [0.9, 3.0], wide: 0.75, drag: 0.2, life: [0.35, 1.0], size: [0.0105, 0.0060], hot: [0.95, 0.38], streak: 0.020, keep: [0.25, 0.5], ..F },
             Stuff::Steam => Flight { sort: Sort::Puff, fast: [2.2, 5.6], wide: 0.20, fall: -1.15, drag: 4.2, life: [0.8, 2.6], size: [0.045, 0.34], from: [0.62, 0.60, 0.57], to: [0.42, 0.41, 0.40], hot: [0.0; 2], solid: 0.30, streak: 0.0, stray: 0.16, ..F },
             Stuff::Smoke => Flight { sort: Sort::Puff, fast: [0.3, 0.9], wide: 0.35, fall: -1.0, drag: 1.1, life: [3.0, 7.0], size: [0.10, 0.72], from: [0.085, 0.078, 0.074], to: [0.050, 0.046, 0.045], hot: [0.0; 2], solid: 0.52, streak: 0.0, stray: 0.14, ..F },
-            Stuff::Flame => Flight { sort: Sort::Flame, fast: [0.8, 2.0], wide: 0.20, fall: -3.6, drag: 1.7, life: [0.22, 0.62], size: [0.100, 0.030], hot: [0.94, 0.20], solid: 0.95, streak: 0.0, stray: 0.25, ..F },
+            Stuff::Flame => Flight { sort: Sort::Flame, fast: [0.8, 2.0], wide: 0.20, fall: -3.6, drag: 1.7, life: [0.22, 0.62], size: [0.100, 0.034], hot: [1.0, 0.20], solid: 0.95, streak: 0.0, stray: 0.25, ..F },
             Stuff::Ember => Flight { fast: [0.3, 1.5], wide: 0.85, fall: -0.95, drag: 0.85, life: [1.6, 4.4], size: [0.0078, 0.0042], hot: [0.80, 0.30], streak: 0.020, stray: 0.55, ..F },
             // it drips black and leaves a pool
             Stuff::Oil => Flight { sort: Sort::Drop, fast: [0.02, 0.35], wide: 0.35, drag: 0.1, life: [1.6, 2.6], size: [0.0115, 0.0095], from: [0.030, 0.024, 0.024], to: [0.022, 0.018, 0.019], hot: [0.0; 2], streak: 0.030, keep: [0.0, 0.0], ..F },
@@ -373,7 +373,9 @@ fn one(e: &Emit, what: Stuff, f: &Flight, large: f32, rate: f32, p: Vec3, w: Vec
     let lean = aside(2, r(3).sqrt() * f.wide);
     q.vel = (d + lean).normalize_or(d) * range(f.fast, 4) * large.clamp(0.7, 1.35);
     match f.sort {
-        Sort::Puff | Sort::Flame => q.size = f.size.map(|s| s * large * (0.75 + 0.5 * r(6))),
+        // (a large fire is not many small ones: its tongues are as long as a man)
+        Sort::Flame => { q.size = f.size.map(|s| s * large.powf(1.5) * (0.6 + 0.8 * r(6))); q.life *= large.max(1.0).powf(0.7); q.vel *= large.clamp(1.0, 2.6).sqrt(); }
+        Sort::Puff => q.size = f.size.map(|s| s * large * (0.75 + 0.5 * r(6))),
         // (what it is called after that is how long it is until the next one: `Born::seen`)
         Sort::Thread => { q.size = [f.size[0] * large, 1.0 / rate]; q.vel = d * f.fast[0] + Vec3::NEG_Y * 0.05; }
         _ => q.size = f.size.map(|s| s * (0.7 + 0.6 * r(6))),

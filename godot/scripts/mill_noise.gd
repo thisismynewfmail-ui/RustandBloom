@@ -46,7 +46,7 @@ const MOST := {"tap": 4, "clamp": 4, "bolt": 3, "vent": 3, "servo": 3, "steam": 
 const RUNS := {"saw": 1.3, "bite": 0.35, "grind": 0.9, "drill": 0.35, "key": 0.10, "fan": 3.2, "shredder": 1.8, "shafts": 2.0, "jaws": 2.2, "flywheel": 5.0, "winder": 0.8, "reels": 1.0, "wheel": 1.6, "pump": 0.7, "crane": 0.6, "bridge": 0.9, "hoistmotor": 0.4,
 	"capstan": 0.5, "belt": 0.8, "rollers": 0.6, "chainrun": 0.7, "shake": 1.1, "ringgear": 0.4, "ring": 0.6, "screws": 0.4, "carrier": 0.6, "servo": 0.10, "ram": 0.25, "growl": 0.8, "drums": 0.3, "ticker": 0.2, "clockwork": 0.5}
 ## What the house says to itself while one is in it: which, how loud up here and at the bottom.
-const BEDS := {"arm.on.mill.choir": [0.55, 1.0], "arm.on.mill.heart": [0.42, 0.62], "arm.on.mill.hum": [0.55, 0.25]}
+const BEDS := {"arm.on.mill.choir": [0.55, 1.0], "arm.on.mill.heart": [0.34, 0.55], "arm.on.mill.hum": [0.32, 0.18]}
 ## What one hears of it from further down, or from the street, now and then; the oftener it stands here, the oftener.
 const FAR := ["fall", "chain", "groan", "door", "vent", "saw", "fall", "door", "chain"]
 ## The heart beats so many seconds apart; and what keeps time with it is let in on the beat, and not anywhere.

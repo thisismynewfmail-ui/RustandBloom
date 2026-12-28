@@ -113,6 +113,8 @@ pub struct Works {
     /// who is being made a second time, and how far that has got (`double`)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub copies: Vec<super::double::Copying>,
+    /// the scrap works, and everybody and everything in them (`mill`)
+    pub mills: super::mill::Mills,
     /// when the benches were last looked at
     pub seen: f64,
     /// those in sight whom something has been done to in the books, for the stage to see to; and what went through them
@@ -138,6 +140,7 @@ impl Works {
             l.rename(re);
         }
         self.copies.iter_mut().for_each(|c| c.rename(re));
+        self.mills.rename(re);
         for u in &mut self.unfelt {
             [&mut u.id, &mut u.by].into_iter().for_each(re);
             u.limb.rename(re);

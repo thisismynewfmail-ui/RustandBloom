@@ -2,6 +2,7 @@
 use bloom_mill::toy::{Toy, Trade};
 use bloom_mill::works::Rules;
 fn main() {
+    std::panic::set_hook(Box::new(|i| if i.location().is_some_and(|l| !l.file().contains("station") && !l.file().contains("score") && !l.file().contains("rig")) { eprintln!("{i}") }));
     const DAY: u64 = 2_400_000;
     let a: Vec<String> = std::env::args().collect();
     let n = |i: usize, d: u64| a.get(i).and_then(|v| v.parse().ok()).unwrap_or(d);

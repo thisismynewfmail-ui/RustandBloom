@@ -99,6 +99,7 @@ impl Droid {
             p.limb.iter_mut().for_each(|l| l.rename(re));
         }
         self.twin.iter_mut().for_each(|t| t.rename(re));
+        self.marks.iter_mut().for_each(|m| m.rename(re));
         if let Berth::Held(w) | Berth::Bagged(w) = &mut self.berth {
             re(w);
         }
@@ -843,6 +844,10 @@ pub fn story(p: &Person, land: &Land, people: &[Person], clock: &Clock) -> Strin
     let years = ((clock.t - p.born) / (clock.year_days() as f64 * DAY)).max(0.0) as i32;
     let long = match years { 0 => "not been about for a year yet".to_string(), 1 => "been about for a year".into(), n => format!("been about for {n} years") };
     let mut s = format!("{}, {} by {}: {}. {up} has {long}, and is {} in {place}.", p.name(), an(m.name), m.maker, d.describe(), if p.role == Role::None { "nobody's in particular".into() } else { an(p.role.title()) });
+    // (there are two of that number, and nobody has made a secret of it)
+    if let Some(o) = d.twin().filter(|t| t.second && t.kind != super::double::Kind::Moved).and_then(|t| people.get(*t.others.first()? as usize)) {
+        s += &format!(" {up} was made out of {}, and is somebody else.", o.name());
+    }
     if !p.tags.is_empty() {
         s += &format!(" {up} is {}.", folk::traits(&p.tags));
     }

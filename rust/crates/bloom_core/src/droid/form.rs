@@ -19,7 +19,7 @@ use crate::body::skeleton::*;
 use crate::body::wardrobe::*;
 use crate::color::{Canvas, Rgb};
 use crate::rng::Rng;
-use glam::{Quat, Vec2, Vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 pub use super::pieces::{kit_of, HeadKit, Strokes};
@@ -246,6 +246,9 @@ pub struct Loose {
     pub hi: Vec3,
     /// and where that middle is on the body it was cut to
     pub mid: Vec3,
+    /// where the joint is that it was on by, as it lies there, and how that is turned: x to their right, y up along it, z behind it. Of a head it is the end of the neck,
+    /// of a trunk the chest. Whatever has it in its grip measures from there
+    pub root: Affine3A,
 }
 
 /// How whatever there is of it hangs, when what held it straight is not holding it any more. `shut`: how far something in it is
@@ -299,11 +302,19 @@ pub fn clenched(l: &Lump, q: &Loose) -> Vec<(Vec3, Vec3)> {
     }).collect()
 }
 
+/// How each joint of a part is turned that nobody has touched for a while.
+pub fn slack(l: &Lump) -> Pose {
+    hung(l, &Figure::lump(l), 0.0)
+}
+/// A part as it lies there when nobody has touched it for a while.
 pub fn loose(l: &Lump) -> Loose {
+    loose_as(l, &slack(l))
+}
+/// The same in any other pose: with its elbow as it was when it came off somebody, say.
+pub fn loose_as(l: &Lump, pose: &Pose) -> Loose {
     let f = Figure::lump(l);
     let m = make(&f, None, l.limb.seed as u64);
-    let pose = hung(l, &f, 0.0);
-    let fr = Frames::solve(&m.rest, &pose);
+    let fr = Frames::solve(&m.rest, pose);
     let skin: Vec<glam::Affine3A> = (0..NB).map(|i| fr.skin(&m.rest, i)).collect();
     let bake = |b: &Builder, tex: f32| {
         let mut b = b.clone();
@@ -325,9 +336,11 @@ pub fn loose(l: &Lump) -> Loose {
     for p in body.pos.iter_mut().chain(face.pos.iter_mut()) {
         *p = (Vec3::from(*p) - mid).into();
     }
+    let on = match l.limb.seat { Seat::Head => fr.0[B::Head.i()] * Affine3A::from_translation(-m.rest.at(B::Head)), Seat::Torso => fr.0[B::Chest.i()], s => fr.0[s.bone().i()] };
+    let root = Affine3A { translation: on.translation / PX - glam::Vec3A::from(mid), ..on };
     let look = face_of(&f, l.limb.seed as u64);
     let mien = if f.head.is_some() { crate::body::face::paint(&look, &Default::default()) } else { Canvas::filled(1, 1, Rgb::BLACK) };
-    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid }
+    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid, root }
 }
 
 #[cfg(test)]
@@ -361,6 +374,32 @@ mod tests {
                     let still = far.iter().filter(|f| f.0 > q.hi.y - 0.05).map(|f| f.1).fold(0.0, f32::max);
                     assert!(v.iter().all(|a| a.0.is_finite() && (a.1.length() - 1.0).abs() < 0.01) && most > 0.015 && most < 0.60 * (q.hi - q.lo).length() && still < 0.012 + 0.2 * most, "{} {}: {most:.3} at the most, {still:.3} at the top", m.id, s.name());
                 }
+            }
+        }
+    }
+
+    /// A limb is seen in the bend it has been given, and measured from the joint it was on by: hung up by that it is where it was on them, corner for corner.
+    #[test]
+    fn a_part_in_any_bend() {
+        let mut r = Rng::new(3);
+        for c in [Class::Nandroid, Class::Fembot, Class::Basic, Class::Labor] {
+            let d = Droid::new(c, 1, &mut r);
+            let whole = make(&Figure::of(&d, Cast::plain(), 1.0), None, 1);
+            for s in Seat::LIMBS {
+                let l = Lump::from(*d.limb(s).unwrap());
+                let mut p = Pose::default();
+                let (a, b) = if s.arm() { let [_, u, f, ..] = B::arm(s.side()); (u, f) } else { let [t, k, ..] = B::leg(s.side()); (t, k) };
+                (p.rot[a.i()], p.rot[b.i()]) = (Quat::from_rotation_z(0.7), Quat::from_rotation_x(if s.arm() { 1.3 } else { -1.1 }));
+                let (q, was) = (loose_as(&l, &p), loose(&l));
+                assert_eq!(q.body.pos.len(), was.body.pos.len());
+                // hung by its joint where that joint is on them, its far end is where theirs is in that pose
+                let fr = Frames::solve(&whole.rest, &p);
+                let on = fr.0[a.i()];
+                let to = Affine3A { translation: on.translation / PX, ..on } * q.root.inverse();
+                let end = |f: &dyn Fn(Vec3) -> Vec3| q.body.pos.iter().map(|v| f((*v).into())).map(|v| v.distance(fr.pos(a) / PX)).fold(0.0, f32::max);
+                let mine = (0..whole.body.v.len()).filter(|i| build::descends(B::from_index(whole.body.v[*i].w.0.iter().fold((0u8, 0.0f32), |m, w| if w.1 > m.1 { *w } else { m }).0 as usize), a)).map(|i| { let v = &whole.body.v[i]; v.w.0.iter().filter(|w| w.1 > 0.0).map(|(b, w)| fr.skin(&whole.rest, *b as usize).transform_point3(v.p) * *w).sum::<Vec3>().distance(fr.pos(a)) / PX }).fold(0.0, f32::max);
+                assert!((end(&|v| to.transform_point3(v)) - mine).abs() < 0.012, "{c:?} {}: it reaches {:.3} m from its joint, and on them {mine:.3}", s.name(), end(&|v| to.transform_point3(v)));
+                assert!((q.root.translation.y - q.hi.y).abs() < 0.12 * (q.hi.y - q.lo.y) + 0.05 || s.leg(), "{c:?} {}: {:?} in {:?}", s.name(), q.root.translation, q.hi);
             }
         }
     }

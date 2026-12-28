@@ -2322,6 +2322,12 @@ impl Society {
             Deed::Copied if m.note == "moved" => format!("{x} had {y} moved into a new head in {place}"),
             Deed::Copied if m.by == 0 => format!("{y} was made a second time in {place}"),
             Deed::Copied => format!("{x} had {y} made a second time in {place}"),
+            // (whoever has been in there says it otherwise than whoever has only heard of it)
+            Deed::Hung if m.by == 0 => format!("{y} hung on the Line in {place}{}", if m.note.is_empty() { String::new() } else { format!(" for {}", m.note) }),
+            Deed::Hung => format!("{x} took {y} to the scrap works in {place}"),
+            Deed::Fetched => format!("{x} fetched {y} back from the scrap works in {place}"),
+            Deed::Relished => format!("{x} took their time over {y}{} in {place}, and liked it", if m.note.is_empty() { String::new() } else { format!(" at {}", m.note) }),
+            Deed::Escaped if m.note == "the Line" => format!("{x} got away out of the scrap works in {place}"),
             Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
             Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),

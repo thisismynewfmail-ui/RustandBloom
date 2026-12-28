@@ -1,4 +1,5 @@
 //! Godot binding for Rust & Bloom.
+mod another;
 mod arms;
 mod art;
 mod ask;

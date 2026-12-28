@@ -501,6 +501,9 @@ pub struct Droid {
     /// there is another one of it: who, and what it knows of that
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub twin: Option<Box<crate::life::double::Twin>>,
+    /// it has hung in the scrap works, and has come out: what is left of that (`life::mill::victims`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Box<crate::life::mill::victims::Marks>>,
 }
 fn full() -> f32 {
     1.0
@@ -577,7 +580,7 @@ impl Droid {
         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
         }
-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, twin: None }
+        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, twin: None, marks: None }
     }
 
     pub fn class(&self) -> Class {

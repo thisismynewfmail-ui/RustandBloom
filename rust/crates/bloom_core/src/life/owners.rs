@@ -49,6 +49,10 @@ pub enum Aim {
     Ease,
     /// have it made a second time, or as they call it, moved (`double`)
     Copy(super::double::Kind),
+    /// give an old one of theirs for a new one, at the scrap works (`mill::desk`)
+    Trade,
+    /// have somebody back from there
+    Fetch,
 }
 /// Something somebody has made up their mind about, or is saving up for.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -79,6 +83,9 @@ pub struct Dealt {
     pub with: Id,
     /// or a head that is theirs now, and sits where it sat: they have to go over and take it out (in sight; out of it they have it already)
     pub head: Id,
+    /// they have looked round once, at whoever they have left there; and what the ledger said, if they came too late (`mill::desk`)
+    pub looks: bool,
+    pub late: Option<super::mill::desk::Found>,
 }
 
 /// Whose money it is.
@@ -174,11 +181,12 @@ impl Society {
             return Some((l, 0));
         }
         let w = self.works.wants.get(&id)?;
-        let with = if w.whom != id { w.whom } else { 0 };
+        let with = if w.whom != id && w.aim != Aim::Fetch { w.whom } else { 0 };
         let l = match w.aim {
             Aim::Mend => self.bench_to_mend(w.whom, w.seat, w.coins),
             Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
             Aim::Copy(_) => self.house_in(town, true),
+            Aim::Trade | Aim::Fetch => self.house_in(town, false),
             // (a house that can afford it has what goes with the rest, and if there is none it is made)
             Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
@@ -221,7 +229,7 @@ impl Society {
             return None;
         }
         let w = self.works.wants.get(&id).copied()?;
-        let there = w.whom == id || matches!(w.aim, Aim::Buy | Aim::Hawk) || self.is_brought(w.whom, l);
+        let there = w.whom == id || matches!(w.aim, Aim::Buy | Aim::Hawk | Aim::Fetch) || self.is_brought(w.whom, l);
         let mut out = match w.aim {
             _ if !there => None,
             Aim::Mend => self.leaves_it_to_be_mended(w, l),
@@ -232,6 +240,8 @@ impl Society {
             Aim::Hawk => self.sells_what_is_in_the_bag(id, l),
             Aim::Curb | Aim::Ease => self.has_a_governor_turned(id, w, l),
             Aim::Copy(k) => self.has_another_made(id, w, k, l),
+            Aim::Trade => self.trades(id, w, l),
+            Aim::Fetch => self.comes_for_somebody(id, w, l),
             Aim::Lift => None,
         };
         match &mut out {
@@ -404,8 +414,11 @@ impl Society {
         let name = q.given.clone();
         let what = format!("something for {name}");
         if self.arch(l) != ANDROID_FACTORY {
-            let n = self.sent_to_the_yard(whom, id, l);
-            return Some(Dealt { what, bill: -n, ..Dealt::default() });
+            // (why, and what is ticked, is written on the slip: `mill::desk`)
+            let why = self.why_give_up(id, whom);
+            let ticks = self.what_they_tick(id, whom, why, &mut daily(self, 0x71C5, whom as i64));
+            let n = self.gives_up(whom, id, l, ticks, why)?;
+            return Some(Dealt { what, bill: -n.coins, looks: n.turned, ..Dealt::default() });
         }
         if d.health() < 0.45 || d.torso.is_none() {
             // (they have a window, and people walk past it)
