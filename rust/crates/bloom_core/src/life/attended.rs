@@ -119,6 +119,7 @@ impl Society {
             Berth::Held(w) => format!("in the hands of {}: {whole}", if w == PLAYER { "you".into() } else { self.p(w).given.clone() }).replace("the hands of you", "your hands"),
             Berth::Bagged(w) => format!("in {} bag, where it is dark", if w == PLAYER { "your".to_string() } else { format!("{}'s", self.p(w).given) }),
             Berth::Rig(v, _) => format!("on {}: {whole}", self.fleet.get(v).map_or("something with wheels".to_string(), |v| if v.owner == PLAYER { format!("your {}", v.spec().name) } else { format!("somebody's {}", v.spec().name) })),
+            Berth::Line(_) => self.words_of_the_line(id).unwrap_or(whole.into()),
             Berth::Free => {
                 let l = self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32);
                 let home = l.is_some() && l == q.home.map(|h| (h.town, h.lot));
@@ -174,6 +175,8 @@ impl Society {
             (Berth::Bagged(_), _) => 0.0,
             (Berth::Held(_), _) => 1.0,
             (Berth::Rig(..), _) => 0.6,
+            // (there are always others on it)
+            (Berth::Line(_), _) => 0.8,
             (_, Some(_)) => (folk.len() as f32 * 0.35).min(1.2),
             // (in the street)
             _ if self.land.town_at(at[0] as i32, at[2] as i32).is_some() => if day { 0.9 } else { 0.18 },

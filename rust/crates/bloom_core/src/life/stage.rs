@@ -352,6 +352,10 @@ pub struct Stage {
     pub(super) lamps: super::lamps::Lamps,
     /// whoever has to be carried, and whoever sits in a lamp (`berth`, `attended`)
     pub(super) heads: super::berth::Minding,
+    /// the plants that are near enough to be seen to (`mill::seen`)
+    pub plants: super::mill::seen::Nearby,
+    /// and every other machine with somebody in it (`engine`)
+    pub engines: super::engine::Engines,
     /// what the player has on, and how it sits (`attire`)
     pub yours: super::attire::Dress,
     pub(super) raid_t: f32,
@@ -548,6 +552,8 @@ impl Stage {
             asked: FxHashMap::default(),
             lamps: Default::default(),
             heads: Default::default(),
+            plants: Default::default(),
+            engines: Default::default(),
             yours: Default::default(),
             raid_t: 30.0,
             news_t: 3.0,
@@ -663,6 +669,8 @@ impl Stage {
         self.strewn(dt);
         self.mind_heads(dt);
         self.at_the_works(dt);
+        self.the_plants(dt);
+        self.the_engines(dt);
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
@@ -882,7 +890,7 @@ impl Stage {
             reel: a.reel,
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
             lie: a.lie,
-            make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
+            make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), grip: a.grip.filter(|_| d.torso.is_some()), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
         }
     }
 
@@ -1671,7 +1679,7 @@ impl Stage {
                 let own = self.soc.p(a.id).made();
                 if !own {
                     // (and first of all along the window)
-                    if let Some(q) = self.find_prop(to, 14.0, |q| matches!(q.kind, p::PLINTH | p::HEAD_SHELF)) {
+                    if let Some(q) = self.find_prop(to, 14.0, |q| q.kind == p::PLINTH || crate::world::berths::rack(q.kind)) {
                         s.push_back(Step::Go { to: q.pos.into(), ok: 1.9, pace: Pace::Stroll });
                         s.push_back(Step::Face(q.pos.into()));
                         s.push_back(Step::Do { act: Act::Think, secs: 3.4, at: Some(Vec3::from(q.pos) + Vec3::Y * 1.4) });

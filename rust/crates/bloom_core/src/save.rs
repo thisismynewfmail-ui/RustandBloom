@@ -219,6 +219,9 @@ struct Books {
     /// are there androids where there ought to be?
     #[serde(default)]
     droids: bool,
+    /// has anybody been let down to see who works under the yards?
+    #[serde(default)]
+    crewed: bool,
     /// and somebody in every other lamp? And which glass bells have been looked into
     #[serde(default)]
     heads: bool,
@@ -422,6 +425,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             armed: true,
             bedded: true,
             droids: true,
+            crewed: true,
             heads: true,
             bells: s.bells_looked_into(),
             pack: s.pack.clone(),
@@ -642,6 +646,10 @@ impl Keeper {
         if !b.works.stocked {
             // (and nobody had looked in at the window)
             crate::life::bay::open_houses(&land, &mut people, &mut lots, &b.clock, card.seed);
+        }
+        if !b.crewed {
+            // (it was going all the time, down there. One could hear it at night, if one lived near enough)
+            crate::life::made::crews(&land, &mut people, &mut lots, &b.clock, card.seed);
         }
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.look_into_bells(b.bells);

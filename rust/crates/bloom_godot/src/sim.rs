@@ -12,9 +12,12 @@ use bloom_core::life::beast::Shape;
 use bloom_core::life::drive::{Shape as Vehicle, Vid};
 use bloom_core::life::item::seat_of;
 use bloom_core::life::leash::Tether;
+use bloom_core::life::mill::seen::{husk, husk_look, NOBODY};
+use bloom_core::life::mill::view::Picture;
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
 use bloom_core::time::Clock;
+use bloom_core::world::rig::Cue;
 use parking_lot::Mutex;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
@@ -22,6 +25,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub const STEP: f32 = 0.05;
+/// How far off a body is still drawn that nobody is in, metres.
+const HUSKS: f32 = 52.0;
 
 /// What the last step left for the screen.
 #[derive(Default)]
@@ -50,6 +55,9 @@ pub struct Out {
     pub yard: Vec<Vid>,
     /// what the player sits in, and in which seat
     pub ride: Option<(Vid, usize)>,
+    /// the plants near by, as they stand; and what any other machine with joints is at (`mills.rs`)
+    pub mills: Vec<Arc<Picture>>,
+    pub busy: FxHashMap<u32, Cue>,
     /// milliseconds the last steps took, smoothed
     pub ms: f32,
 }
@@ -142,7 +150,7 @@ impl Sim {
     }
 
     fn publish(&self, st: &mut Stage, sent: &mut FxHashMap<Id, u64>, t0: Instant) {
-        let v = st.puppets();
+        let mut v = st.puppets();
         let beasts = st.shapes();
         let clock = st.soc.clock;
         // whoever is new, or has changed, needs a new body
@@ -153,6 +161,18 @@ impl Sim {
                 looks.push((p.id, p.key, st.soc.p_mut(p.id).look(&clock)));
             }
         }
+        // the bodies on the rails that nobody is in are drawn as people are, who hang there and do nothing
+        let mills: Vec<Arc<Picture>> = std::mem::take(&mut st.plants.pictures).into_iter().map(Arc::new).collect();
+        let eye = st.you.eye;
+        for (l, d, g) in mills.iter().flat_map(|m| m.husks()).filter(|h| (glam::Vec3::from(h.2.at.translation) - eye).length() < HUSKS) {
+            let p = husk(l, d, &g);
+            if sent.get(&p.id) != Some(&p.key) && looks.len() < 24 {
+                sent.insert(p.id, p.key);
+                looks.push((p.id, p.key, husk_look(d, l.seed)));
+            }
+            v.push(p);
+        }
+        let busy = st.plants.busy.clone();
         // whoever was in a capsule when the world was put away has to be made again too
         let kept: Vec<Id> = st.canister.iter().map(|c| c.who).collect();
         for id in &kept {
@@ -167,12 +187,13 @@ impl Sim {
         let here: rustc_hash::FxHashSet<Id> = v.iter().map(|p| p.id).collect();
         sent.retain(|k, _| here.contains(k) || kept.contains(k));
         let made = |id: &Id| st.soc.p(*id).droid.as_deref().map(|d| (d, &st.soc.p(*id).genome));
+        let here_too = |id: &Id| *id & NOBODY == 0;
         let makes = kept.iter().filter_map(|id| { let (d, g) = made(id)?; Some((*id, Make::of(d, &Boards::of(g)))) }).collect();
-        let borne = v.iter().filter(|p| p.make.is_some()).filter_map(|p| if let Berth::Held(by) = made(&p.id)?.0.berth { Some((p.id, by)) } else { None }).collect();
+        let borne = v.iter().filter(|p| p.make.is_some() && here_too(&p.id)).filter_map(|p| if let Berth::Held(by) = made(&p.id)?.0.berth { Some((p.id, by)) } else { None }).collect();
         // which arm it is that somebody has under their own: the first of the kind that is in their bag
         let bears = v
             .iter()
-            .filter(|p| p.hold.iter().any(|h| seat_of(*h).is_some()))
+            .filter(|p| here_too(&p.id) && p.hold.iter().any(|h| seat_of(*h).is_some()))
             .map(|p| {
                 let bag = &st.soc.p(p.id).bag;
                 (p.id, p.hold.map(|h| seat_of(h).and_then(|_| bag.iter().find(|s| s.id == h && !s.locked())).and_then(|s| s.lump.as_deref().copied())))
@@ -195,6 +216,7 @@ impl Sim {
         o.wheels.extend(wheels);
         (o.yard, o.ride) = (yard, ride);
         o.seq += 1;
+        (o.mills, o.busy) = (mills, busy);
         o.puppets = v;
         o.beasts = beasts;
         for e in st.events.drain(..) {

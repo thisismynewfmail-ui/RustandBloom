@@ -158,7 +158,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         if let Some(l) = yard {
             let hall = if s.kind == Size::Capital { r.int(20, 30) } else { r.int(8, 14) }.min(4 + (0.16 * souls) as i32) as usize;
             let door = Vec3::from(t.lots[l as usize].entry.map(|v| v as f32));
-            let mut v: Vec<berths::Place> = berths::in_house(&land.raise(ti as u16, l), l).into_iter().filter(|q| q.kind == p::HEAD_SHELF).collect();
+            let mut v: Vec<berths::Place> = berths::in_house(&land.raise(ti as u16, l), l).into_iter().filter(|q| berths::rack(q.kind)).collect();
             let mut far: FxHashMap<u32, f32> = FxHashMap::default();
             for q in &v {
                 let d = far.entry(q.prop).or_insert(f32::MAX);
@@ -172,7 +172,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         let most = if yard.is_some() { (most * 2).div_ceil(3) } else { most };
         let v = if modern { berths::of_town(land, ti as u16, most * 5) } else { berths::in_street(t) };
         // ---- how likely each of them is to have somebody in it
-        let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| q.kind != p::HEAD_SHELF || q.lot.is_none() || q.lot != yard).map(|q| {
+        let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| !berths::rack(q.kind) || q.lot.is_none() || q.lot != yard).map(|q| {
             let k = match berths::trade_of(q.kind) {
                 _ if !modern => 0.6,
                 Some(Trade::Show) => 1.0,
@@ -385,7 +385,7 @@ mod tests {
         let (mut halls, mut row) = (0, 0);
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && matches!(h.kind, Size::Capital | Size::Town)) {
             let mut racks: BTreeMap<u32, usize> = BTreeMap::new();
-            for i in towns.get(&h.id).into_iter().flatten().filter(|i| s.p(**i).perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_SHELF)) && s.p(**i).home.is_some_and(|q| machina::unmakes(s.arch((q.town, q.lot))) || machina::unmakes(s.land.towns[q.town as usize].lots[q.lot as usize].order.arch))) {
+            for i in towns.get(&h.id).into_iter().flatten().filter(|i| s.p(**i).perch.as_ref().is_some_and(|k| k.kind.is_some_and(berths::rack)) && s.p(**i).home.is_some_and(|q| machina::unmakes(s.arch((q.town, q.lot))) || machina::unmakes(s.land.towns[q.town as usize].lots[q.lot as usize].order.arch))) {
                 if let Some(Berth::Set(q, _)) = s.p(*i).droid.as_ref().map(|d| d.berth) {
                     *racks.entry(q).or_default() += 1;
                 }

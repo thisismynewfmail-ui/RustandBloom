@@ -178,6 +178,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Perch::Hand(_) => v.when(m.held_by_you(), &["Hello. From here you're mostly chin.", "Hello, {you}. You've steady hands. I'd say if you hadn't."]),
                 Perch::Bag(_) => v.when(true, &["Hello? Is it {day}? In here it's always the same time."]),
                 Perch::Left => v.when(true, &["Down here. Mind where you tread.", "Hello. I'd get up, but there's nothing to do it with."]),
+                Perch::Line => v.when(true, &["Hello. I'd turn round, but it doesn't turn until one gets there.", "Good {day}. You've no apron on. You're not one of them.", "Up here. It moves on in a minute. Quickly, what's your name?"]),
                 _ => {}
             }
             v.only(m.like < -0.35, match m.class {
@@ -239,6 +240,7 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Perch::Shelf => v.only(true, &["Nothing. I wait. You'd be surprised how much there is to it.", "I'm between positions. The position is this shelf.", "I used to. I had a whole day, with things in it."]),
                 Perch::Heap => v.only(true, &["Nothing. I'm what's left over.", "I used to. I had a whole day, with things in it."]),
                 Perch::Hand(_) | Perch::Bag(_) => v.only(true, &["At the moment I'm being carried. I'm finding my way into it.", "I did have work. I was good at it. I don't know who's seeing to it.", "I look out for you. Nobody's asked me to. There's a step."]),
+                Perch::Line => v.only(true, &["I was handed over a counter. This is what's behind the counter.", "I hang. It goes on. It stops, and somebody further along makes a noise, and it goes on.", "I did have work. I was good at it. I said so upstairs. She wrote it down."]),
                 Perch::Left => v.only(m.portable(), &["I don't do anything, at present. It takes all day.", "I did have work. I was good at it. I don't know who's seeing to it."]),
                 _ => {}
             }
@@ -1441,6 +1443,16 @@ fn placed(m: &Case, v: &mut Pool) {
                 v.any(&["When it rains it fills up. You learn to look at the sky.", "They throw them from over there. It's not a bad throw. You hear it coming.", "I was near the top, once. That was the good time."]);
                 v.when(m.others() > 0, &["The one under me is still on. I can feel it talking. It thinks that it's at home.", "Don't be sorry for us. Be careful, though. Some of us bite. We don't mean it. It's just what's left.", "There's one fewer of us than there was. We don't talk about how we know."]);
             }
+            Perch::Line => {
+                v.any(&[
+                    "It goes on by one place whenever somebody further along has stopped talking. One learns to be glad when they're long-winded.", "I counted the ones in front of me. I wish I'd counted something else.",
+                    "They let you keep your eyes. I suppose somebody thought that was kind.", "It isn't the machines. They're very careful. It's that they're so careful.", "I was told it was a check-up. There was a form. I signed it.",
+                    "Look, there's a belt, down there under your feet. No, don't look. You looked. So did I.", "If you're going the other way, would you tell somebody? I can't think who. Anybody.",
+                ]);
+                v.when(m.others() > 0, &["The one before me said 'after you'. We'd a good laugh. It went on for rather a long time.", "We've been round the names, along here. We say them back to front, so that the last one isn't always the last one."]);
+                v.when(m.dread() > 0.4, &["There's a button. On the post, there, the red one. I can't reach it. You can reach it.", "Stop it. Only for a minute. I don't want to get off, I only want it to be the same minute for a while."]);
+                v.when(m.price_known(), &["I'm to go up again! {price}, they said. I looked round at the others. I shouldn't have looked round."]);
+            }
             Perch::Left => v.any(&["Somebody will be along. Somebody dropped me, so somebody was here.", "I've been looking at that stone since {hour}. It's quite a good stone.", "Dogs are the worst. No. Dogs are the second worst.", "From down here everybody has such purposeful feet."]),
             _ => v.any(&["This is where I am. I'm getting to know it."]),
         }
@@ -1764,7 +1776,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
                 v.when(warm, &["I stop for a minute, when nobody's about. I tell it what's on at the theatre.", "It asked me what day it was. I've gone past that thing for six years, and it's never known what day it was."]);
                 v.when(spooked, &["I heard two of them talking. In the street, at night, from one lamp to the next. I ran."]);
             }
-            Perch::About | Perch::Rig => {
+            Perch::About | Perch::Rig | Perch::Line => {
                 v.any(&["They use the heads, you know, for the lamps. They're awake. They're always awake.", "There's a lamp down our way that says good evening. I put my scarf round it in the winter. It said thank you. I've not walked down there since.", "There's one in the till at the shop that knows my name. I shop somewhere else now.", "They say that a head doesn't feel anything. Who asked it?"]);
                 v.when(cool, &["It's cheaper than a bulb. I don't see the harm.", "What did you want them to do with the heads? Throw them away?"]);
                 v.when(warm, &["There's one on our corner, in the signal. I tell it what's on at the theatre. It likes to know who dies.", "I asked one of the lamps what it did all day. It looks forward to people. That's what it said. It looks forward to people."]);

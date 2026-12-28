@@ -162,6 +162,8 @@ pub enum Perch {
     Bag(Id),
     /// on something that drives
     Rig,
+    /// on their way through a plant (`mill`)
+    Line,
 }
 /// Whom it is talking to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -343,7 +345,7 @@ pub fn word(s: Seat) -> &'static str {
 pub fn thing(kind: u16) -> &'static str {
     match kind {
         prop::HEAD_LAMP => "lamp", prop::HEAD_SIGNAL => "signal", prop::HEAD_CRADLE => "terminal", prop::HEAD_KIOSK => "signpost", prop::HEAD_TILL => "till", prop::DOOR_NICHE => "doorbell", prop::FORTUNE_BOX => "fortune box",
-        prop::HEAD_BELL => "ornament", prop::HEAD_SHELF => "shelf", prop::WAKING_FRAME => "frame", prop::HEAD_HEAP => "heap",
+        prop::HEAD_BELL => "ornament", prop::HEAD_SHELF => "shelf", prop::CHOIR => "silo", prop::WAKING_FRAME => "frame", prop::HEAD_HEAP => "heap",
         _ => "fixture",
     }
 }
@@ -443,8 +445,9 @@ pub fn perch(p: &Person) -> Perch {
         Berth::Held(w) => Perch::Hand(w),
         Berth::Bagged(w) => Perch::Bag(w),
         Berth::Rig(..) => Perch::Rig,
+        Berth::Line(_) => Perch::Line,
         Berth::Set(..) => match set_in(p) {
-            prop::HEAD_SHELF => Perch::Shelf,
+            k if berths::rack(k) => Perch::Shelf,
             prop::HEAD_HEAP => Perch::Heap,
             k => Perch::In(berths::trade_of(k).unwrap_or(Trade::Wait)),
         },
@@ -1520,6 +1523,11 @@ fn of_itself(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
     }
     // ---- where it has got to
     match m.perch {
+        // (there is only one thing to talk about)
+        Perch::Line => {
+            add(3.0 * talk, Cog::Placed, None);
+            add(1.6, Cog::Down, None);
+        }
         Perch::In(_) | Perch::Shelf | Perch::Heap | Perch::Left => {
             add(2.4 * talk, Cog::Placed, None);
             if m.talk == Talk::Grown && !d.boot.is_sign_negative() {

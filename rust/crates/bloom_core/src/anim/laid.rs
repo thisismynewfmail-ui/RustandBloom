@@ -31,14 +31,29 @@ fn metres(m: Affine3A) -> Affine3A {
     Affine3A { translation: m.translation / 32.0, ..m }
 }
 
+/// Somebody who has been through a press has no chin to tell the ground by: the box they are is said from the middle of its underside (`form::Figure::shape`).
+/// Whoever that is: how their own space lies in that of the box. In front of a cube there is a face, and on a slab it looks up.
+fn boxed(a: &Animator) -> Option<Quat> {
+    let s = &a.shape;
+    (s.chin <= 0.0 && !a.has_trunk()).then(|| if s.head_h < 0.4 * s.head_d { Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) } else { Quat::IDENTITY })
+}
+
 /// From somebody's own space (where their feet are, or would be) to the world, metres, so that their head lies as `lie` has it.
 /// `yaw` is which way the animator has been told that they face.
 pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
     let (s, q) = (&a.shape, Quat::from_rotation_y(yaw));
+    if a.gripped {
+        return *lie * metres(a.by_the_neck()).inverse();
+    }
     if a.has_trunk() {
         // the trunk lies as it was put, and the head on it goes on turning: so it is the hips that are held to their place
         let hips = a.frames.0[B::Pelvis.i()] * Affine3A::from_translation(neck(s) - a.rest.at(B::Pelvis));
         return *lie * metres(hips).inverse();
+    }
+    if let Some(face) = boxed(a) {
+        // (whatever the head in it would do, it is the box that lies there: it does not lean to anybody, or nod. All that is left are the eyes)
+        let held = a.frames.0[B::Head.i()] * Affine3A::from_translation(-a.rest.at(B::Head));
+        return *lie * Affine3A::from_quat(face) * metres(held).inverse();
     }
     let turn = turn_of(lie);
     if (turn * Vec3::Y).y > STANDS {
@@ -56,6 +71,10 @@ pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
 /// What the animator has to be told of a body that lies like that: how the head by itself is turned. A head on a trunk is
 /// turned with the trunk (`node`), and the animator need not know.
 pub fn told(m: &Make, lie: &Affine3A) -> Make {
+    if let Some(h) = m.grip {
+        // (whoever hangs in a machine hangs by the world's down, whichever way it has turned them)
+        return Make { grip: Some(crate::world::rig::Held { down: turn_of(lie).inverse() * Vec3::NEG_Y, ..h }), ..*m };
+    }
     if m.only_head() { Make { held: false, turn: Some(turn_of(lie)), ..*m } } else { *m }
 }
 

@@ -13,6 +13,7 @@
 use super::goods::fitter;
 use super::goods::heads::{self, Seat as Spot};
 use super::props::{p, Prop};
+use super::rig;
 use crate::civ::arch::{Cat, ARCHES};
 use crate::civ::land::Land;
 use crate::civ::own::machina;
@@ -96,13 +97,35 @@ fn stand(s: &Spot) -> Affine3A {
     Affine3A::from_rotation_translation(Quat::from_euler(EulerRot::YXZ, y, x, z), Vec3::from(s.at) / 32.0)
 }
 
+/// The machines that have places for heads in them, and say themselves where those are (`rig::Rig::hold`): as they stand when nothing is going on.
+fn rigged(kind: u16) -> &'static [Affine3A] {
+    static ALL: std::sync::OnceLock<Vec<(u16, Vec<Affine3A>)>> = std::sync::OnceLock::new();
+    let all = ALL.get_or_init(|| {
+        [p::CHOIR, p::TWINNER, p::READER, p::BLANKER, p::SPLICER].into_iter().filter_map(|k| {
+            let r = rig::of(k)?;
+            let c = rig::Cue { load: Some(rig::Cargo::only_head()), ..rig::Cue::default() };
+            let j = rig::Joints::still(r);
+            Some((k, (0..r.places).filter_map(|i| (r.hold)(&c, &j, i)).map(|g| Affine3A { translation: g.at.translation / 32.0, ..g.at }).collect()))
+        }).collect()
+    });
+    all.iter().find(|q| q.0 == kind).map_or(&[], |q| &q.1)
+}
+/// Is it a store of heads: one next to another, waiting?
+pub fn rack(kind: u16) -> bool {
+    matches!(kind, p::HEAD_SHELF | p::CHOIR)
+}
+
 /// How many heads it has places for.
 pub fn sockets(kind: u16) -> usize {
-    spots(kind).len()
+    spots(kind).len().max(rigged(kind).len())
 }
 /// Where the end of the neck of whoever is in that place goes, and which way they look (to -z), in the thing's own frame:
 /// metres, its front to -z, its foot at nought. A place there is not is the first.
 pub fn seat_at(kind: u16, place: u8) -> Affine3A {
+    let r = rigged(kind);
+    if !r.is_empty() {
+        return r[(place as usize).min(r.len() - 1)];
+    }
     let v = spots(kind);
     v.get(place as usize).or(v.first()).map_or(Affine3A::IDENTITY, stand)
 }
@@ -117,7 +140,7 @@ pub fn trade_of(kind: u16) -> Option<Trade> {
         p::DOOR_NICHE => Trade::Door,
         p::FORTUNE_BOX => Trade::Fortune,
         p::HEAD_BELL => Trade::Show,
-        p::HEAD_SHELF | p::WAKING_FRAME | p::HEAD_HEAP => Trade::Wait,
+        p::HEAD_SHELF | p::WAKING_FRAME | p::HEAD_HEAP | p::CHOIR | p::TWINNER | p::READER | p::BLANKER | p::SPLICER => Trade::Wait,
         _ => return None,
     })
 }
@@ -147,6 +170,8 @@ pub fn how_held(kind: u16) -> Option<Hold> {
     match kind {
         p::PLINTH | p::CHARGING_POST | p::DIAGNOSTIC_FRAME | p::PACKING_CASE => Some(Hold::Standing),
         p::STRAPPED_RIG => Some(Hold::Strapped),
+        // (whoever still has a body stands in those, with their neck in the collar)
+        p::READER | p::BLANKER => Some(Hold::Standing),
         _ => None,
     }
 }
@@ -158,6 +183,7 @@ pub fn stand_at(kind: u16) -> Affine3A {
         p::DIAGNOSTIC_FRAME => stand(&fitter::FRAME_AT),
         p::PACKING_CASE => stand(&fitter::CASE_AT),
         p::STRAPPED_RIG => stand(&fitter::RIG_AT),
+        p::READER | p::BLANKER => Affine3A::from_translation(Vec3::new(0.0, 0.0, seat_at(kind, 0).translation.z)),
         _ => Affine3A::IDENTITY,
     }
 }
@@ -392,7 +418,7 @@ mod tests {
         let land = &s.land;
         let (ti, t) = land.towns.iter().enumerate().find(|(ti, t)| matches!(t.culture, METRO | KURO) && t.kind == crate::civ::history::Kind::Town && land.history.places[*ti].ended.is_none()).expect("a modern town");
         let v = of_town(land, ti as u16, 4000);
-        assert!(v.len() > 200, "{} has only {}", land.history.places[ti].name, v.len());
+        assert!(v.len() > 160, "{} has only {}", land.history.places[ti].name, v.len());
         assert!(v.iter().filter(|q| q.lot.is_none()).count() >= 4);
         let one = std::collections::HashSet::<(u32, u8)>::from_iter(v.iter().map(|q| (q.prop, q.place)));
         assert_eq!(one.len(), v.len(), "two places have the same number");

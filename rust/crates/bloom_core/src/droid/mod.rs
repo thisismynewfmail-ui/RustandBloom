@@ -20,6 +20,7 @@ pub mod bench;
 pub mod book;
 pub mod code;
 pub mod crawlers;
+pub mod crew;
 pub mod fem;
 pub mod fem_art;
 pub mod fem_brush;
@@ -36,6 +37,7 @@ pub mod names;
 pub mod nan;
 pub mod nights;
 pub mod paws;
+pub mod press;
 pub mod relief;
 pub mod rovers;
 pub mod shell;
@@ -424,6 +426,8 @@ pub enum Berth {
     Set(u32, u8),
     /// the same, on something that goes about: which vehicle (`life::drive::Vid`)
     Rig(u32, u8),
+    /// on their way through a plant: which of the loads in it they are (`life::mill::Load::id`)
+    Line(u32),
 }
 impl Berth {
     /// Who has it, if somebody has.
@@ -432,13 +436,15 @@ impl Berth {
     }
     /// Is it fixed into something?
     pub fn fixed(self) -> bool {
-        matches!(self, Berth::Set(..) | Berth::Rig(..))
+        matches!(self, Berth::Set(..) | Berth::Rig(..) | Berth::Line(_))
     }
 }
 
 /// Something that has been done to its body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped }
+pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped,
+    /// another one was built after it, or it is that one; all that it knew was taken out; somebody else was put in with it (`life::engine`)
+    Copied, Blanked, Joined }
 
 /// How an android remembers that.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -496,6 +502,16 @@ pub struct Droid {
     /// hours since it last did what it is for
     #[serde(default)]
     pub away: f32,
+    /// it has been through a press, and this is what it is now, with whatever of it was pressed with the head (`press::Pressed`). It has no body
+    /// besides
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<Box<press::Pressed>>,
+    /// how high it speaks, if that is not how it was built to: it has got somebody else's voice (`life::engine`). Nought is its own
+    #[serde(default, skip_serializing_if = "is_nought")]
+    pub tongue: f32,
+}
+fn is_nought(v: &f32) -> bool {
+    *v == 0.0
 }
 fn full() -> f32 {
     1.0
@@ -572,9 +588,19 @@ impl Droid {
         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
         }
-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0 }
+        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, press: None, tongue: 0.0 }
     }
 
+    /// How high it speaks when nothing is the matter with it, 1 being the middle of all voices: what it was drawn to sound like, by its works and by its boards.
+    pub fn organ(&self, g: &Genome) -> f32 {
+        if self.tongue > 0.0 {
+            return self.tongue;
+        }
+        let k = match self.model().voice { book::Voice::He => 0.72, book::Voice::She => 1.14, book::Voice::It => 0.94 };
+        let k = k * match self.class() { Class::Basic => 0.98, Class::Fembot => 1.0, Class::Nandroid => 1.10, Class::Labor => 0.66, Class::Misc => 1.16 };
+        let size = (self.head.shape().head_h / 12.6).clamp(0.5, 2.0);
+        k * (1.0 + 0.05 * code::Cast::of(g).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25)
+    }
     pub fn class(&self) -> Class {
         self.head.class
     }
@@ -717,7 +743,7 @@ impl Droid {
         self.go() == Go::Not && self.mass() < 110.0
     }
     pub fn mass(&self) -> f32 {
-        self.all().map(|(_, l)| l.mass()).sum()
+        self.all().map(|(_, l)| l.mass()).sum::<f32>() + self.press.as_ref().and_then(|p| p.with).map_or(0.0, |l| l.mass())
     }
     /// Metres, from the soles to the crown, as it stands or lies.
     pub fn tall(&self) -> f32 {
@@ -815,7 +841,8 @@ impl Droid {
     }
     /// Changes when the body has to be built again.
     pub fn key(&self) -> u64 {
-        Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
+        let k = Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
+        self.press.as_ref().map_or(k, |q| splitmix(k ^ (q.press.seed as u64) << 20 ^ (q.press.edge as u64) << 8 ^ q.press.how as u64 ^ q.with.map_or(0, |l| l.key())))
     }
     /// Its body in one line: "a Clementine head on a Yellowback body, one arm missing".
     pub fn describe(&self) -> String {

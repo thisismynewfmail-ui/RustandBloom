@@ -531,7 +531,7 @@ mod tests {
                         }
                         let mut here = std::collections::HashMap::<Cell, usize>::new();
                         for m in &c.movers {
-                            let every = match m.motion { Motion::Spin { rate, .. } | Motion::Wind { rate, .. } | Motion::Ring { rate, .. } => 1.0 / rate.abs().max(1e-4), Motion::Swing { every, .. } | Motion::Slide { every, .. } | Motion::Belt { every, .. } => every, Motion::Hand { .. } => 0.0 };
+                            let every = match m.motion { Motion::Spin { rate, .. } | Motion::Wind { rate, .. } | Motion::Ring { rate, .. } => 1.0 / rate.abs().max(1e-4), Motion::Swing { every, .. } | Motion::Slide { every, .. } | Motion::Belt { every, .. } => every, Motion::Hand { .. } | Motion::Still => 0.0 };
                             let parts = m.solids();
                             for t in 0..TIMES {
                                 let (at, turn) = m.pose(every * t as f32 / TIMES as f32, 4.0, 0.0);

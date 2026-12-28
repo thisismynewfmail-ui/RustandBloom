@@ -412,7 +412,12 @@ impl Society {
         let spare = self.spare(Purse::Of(id));
         let ph = self.p(id).nature();
         let lonely = 1.0 - self.p(id).need.company;
-        let v: Vec<(Id, f32)> = if self.arch(l) == ANDROID_FACTORY { self.on_offer(l).into_iter().filter_map(|i| Some((i, self.p(i).droid.as_ref()?.price?))).collect() } else { self.on_the_shelves(l).into_iter().filter_map(|i| Some((i, self.head_price(l, i)?))).collect() };
+        let v: Vec<(Id, f32)> = if self.arch(l) == ANDROID_FACTORY { self.on_offer(l).into_iter().filter_map(|i| Some((i, self.p(i).droid.as_ref()?.price?))).collect() } else {
+            // (nobody is let down to where the rest of them are. One takes what is there: on the racks, or on the rail behind the counter, as it comes round)
+            let mut v: Vec<(Id, f32)> = self.on_the_shelves(l).into_iter().filter(|i| !self.is_down_there(*i, l)).filter_map(|i| Some((i, self.head_price(l, i)?))).collect();
+            v.extend(self.whole_ones(l));
+            v
+        };
         let taste = |i: Id, price: f32| {
             let q = self.p(i);
             let d = q.droid.as_deref().expect("somebody who was made");
@@ -427,6 +432,10 @@ impl Society {
             return None;
         }
         let name = self.p(who).given.clone();
+        if self.is_sent_for(who, id, l) {
+            // (they are on the rail, and it has to come round first. Whoever has paid waits, or they are sent after them)
+            return Some(Dealt { what: name, bill: price, ..Dealt::default() });
+        }
         if live {
             // (whoever is looking sees them get down, and go along)
             let d = self.people[who as usize].droid.as_deref_mut().expect("it was made");

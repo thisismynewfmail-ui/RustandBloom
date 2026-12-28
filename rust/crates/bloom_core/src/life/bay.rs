@@ -1334,7 +1334,14 @@ impl Stage {
                     self.soc.p_mut(id).follows = PLAYER;
                 }
                 let whole = self.soc.p(id).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not);
-                if whole {
+                let below = self.soc.is_down_there(id, l) && self.get(id).is_none_or(|a| (a.pos - at).length() > 4.0);
+                if (below || matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Line(_)))) && self.soc.is_sent_for(id, by, l) {
+                    // they have to be fetched: round on the rail, or up on the chain
+                    if by == PLAYER {
+                        let given = self.soc.p(id).given.clone();
+                        self.toast(Tone::Gift, if below { format!("{given} is yours. Somebody turns a crank, and a long way down something begins to move. It will take a minute or two.") } else { format!("{given} is yours. The rail will bring them round.") });
+                    }
+                } else if whole {
                     if let Some(from) = self.get(id).map(|a| a.pos).filter(|_| still) {
                         // down from there, and along
                         let to = self.step_off(from, 3, |q| (q - at).length()).unwrap_or(from);

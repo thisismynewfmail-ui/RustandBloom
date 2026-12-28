@@ -299,7 +299,7 @@ func _rolling(dt: float) -> void:
 				for s in m["sounds"]:
 					var k := "%d %s" % [m["id"], s[0]]
 					if not _wheels.has(k):
-						if _wheels.size() >= 20 or s[2] < 0.02:
+						if _wheels.size() >= 34 or s[2] < 0.02:
 							continue
 						if not _cache.has(s[0]):
 							var made: Variant = BloomArt.noise(s[0], 1)
@@ -308,7 +308,7 @@ func _rolling(dt: float) -> void:
 							_cache[s[0]] = made
 						var p := AudioStreamPlayer3D.new()
 						p.bus = "World"
-						p.unit_size = 5.0
+						p.unit_size = m.get("wide", 5.0)
 						p.max_distance = 90.0
 						p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_SQUARE_DISTANCE
 						p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED

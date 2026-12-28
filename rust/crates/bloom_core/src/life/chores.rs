@@ -534,6 +534,10 @@ impl Stage {
         if let Some(v) = self.somebody_waits(a, dt) {
             return v;
         }
+        // ---- and those of a plant have their machines to see to (`mill::hands`)
+        if let Some(v) = self.at_the_station(a, dt) {
+            return v;
+        }
         // ---- a door, a voice, somebody coming in: the head goes up, and the rest of it stops
         if self.time < a.tend.look {
             a.halt();

@@ -259,6 +259,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
         Perch::Shelf => format!(" You are {what}, on a shelf in a rack of heads, and have been for {long}.{put} The others are on as well. People come and turn you to the light, and put you back.{seen}"),
         Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the belt.{seen}"),
         Perch::Left => format!(" You are {what}, lying where you were left.{put} You cannot get up.{seen}"),
+        Perch::Line => format!(" You are {}. You were handed over the counter of a yard that takes androids to pieces, switched on, and nobody has switched you off. You hang by the neck and the wrists on a rail that goes past one machine after another, with others before you and behind you, and you see what is done to the ones before you.{put} You cannot get down by yourself; somebody could stop the rail, and take you off it.", s.words_of_the_line(q.id).unwrap_or("on the line".into())),
         Perch::Rig => " Your head sits on something that drives, and goes where it goes.".into(),
         Perch::About => match d.go() {
             Go::Hop => " You get about on one leg, by whatever there is to hold on to.".into(),

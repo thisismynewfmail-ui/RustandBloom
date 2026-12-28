@@ -42,7 +42,7 @@ pub fn mien(m: &Mask, st: &FaceState) -> Canvas {
     (art(&m.head).face)(m, st)
 }
 
-const fn both<const N: usize>(a: &[Model], b: &[Model]) -> [Model; N] {
+pub(super) const fn both<const N: usize>(a: &[Model], b: &[Model]) -> [Model; N] {
     let mut all = [a[0]; N];
     let mut i = 0;
     while i < N {
@@ -51,7 +51,7 @@ const fn both<const N: usize>(a: &[Model], b: &[Model]) -> [Model; N] {
     }
     all
 }
-pub static MODELS: [Model; FIRST.len() + super::trade::SECOND.len()] = both(&FIRST, &super::trade::SECOND);
+pub static MODELS: [Model; FIRST.len() + super::trade::SECOND.len() + super::crew::TRACKS.len()] = both(&both::<{ FIRST.len() + super::trade::SECOND.len() }>(&FIRST, &super::trade::SECOND), &super::crew::TRACKS);
 
 /// What none of them is any different in, unless it says so.
 const PLAIN: Paint = Paint { shell: 0xC8C8C4, second: 0x5A6068, trim: 0xB83028, joint: 0x9AA2AC, rubber: 0x232326, glow: 0xFFD080, livery: Livery::Plain, badge: Badge::None };

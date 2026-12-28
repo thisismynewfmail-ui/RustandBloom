@@ -141,6 +141,8 @@ pub enum Motion {
     Wind,
     /// turns to whoever is looking at it: at most so many degrees, and only so fast
     Watch { by: f32, slow: f32 },
+    /// it goes as whoever runs the machine has it go: the joint of that number (`world::rig`). By itself it stands still
+    Joint(u8),
 }
 
 /// What a loose part has to know of the world: seconds, the hour, and which way the wind blows as
@@ -197,7 +199,7 @@ impl Motion {
                 (Vec3::new(a.cos() * by, (a * 3.0).sin() * by * 0.12, a.sin() * by), Quat::from_rotation_y(-a), 1.0)
             }
             Motion::Wind => (Vec3::ZERO, Quat::from_rotation_y(n.wind + (n.t * 0.7).sin() * 0.12 + (n.t * 1.9).sin() * 0.05), 1.0),
-            Motion::Watch { .. } => still,
+            Motion::Watch { .. } | Motion::Joint(_) => still,
         })
     }
 }
@@ -214,7 +216,7 @@ pub struct Part {
 }
 
 /// An object standing in the world.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Prop {
     pub id: u32,
     pub kind: u16,
@@ -353,6 +355,8 @@ pub(crate) struct Laid {
     pub rot: Quat,
     /// nothing is seen through it
     dense: bool,
+    /// a box, and no other sort of thing: it has six faces, and each of them may be hidden by itself
+    square: bool,
     /// its first quad
     at: u32,
 }
@@ -429,6 +433,10 @@ impl M {
     pub(crate) fn moves(&mut self, running: bool, how: Motion, at: [f32; 3], f: impl FnOnce(&mut M)) {
         if running { self.quick(how, at, f) } else { f(self) }
     }
+    /// What `f` builds hangs on a joint: where that goes is up to whoever runs the machine (`world::rig`).
+    pub(crate) fn joint(&mut self, id: u8, at: [f32; 3], f: impl FnOnce(&mut M)) {
+        self.quick(Motion::Joint(id), at, f);
+    }
     /// Turn all there is so far to face the other way.
     pub(crate) fn about_face(&mut self) {
         let t = |v: Vec3| Vec3::new(-v.x, v.y, -v.z);
@@ -452,7 +460,7 @@ impl M {
         const AXES: [Vec3; 6] = [Vec3::NEG_Z, Vec3::Z, Vec3::NEG_X, Vec3::X, Vec3::Y, Vec3::NEG_Y];
         let loose = |i: u32| self.parts.iter().any(|p| (p.lo..p.hi).contains(&i));
         let mut gone = vec![false; self.q.len()];
-        let still: Vec<&Laid> = self.laid.iter().filter(|b| b.rot == Quat::IDENTITY && !loose(b.at)).collect();
+        let still: Vec<&Laid> = self.laid.iter().filter(|b| b.square && b.rot == Quat::IDENTITY && !loose(b.at)).collect();
         for b in &still {
             for (k, n) in AXES.iter().enumerate() {
                 let face = b.c + *n * b.h;
@@ -477,7 +485,7 @@ impl M {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn raw(&mut self, c: Vec3, s: Vec3, rot: Quat, tx: [&str; 3], tint: Rgb) {
         let h = s * 0.5;
-        self.laid.push(Laid { c, h, rot, dense: tx.iter().all(|t| sheer(t) == 0), at: self.q.len() as u32 });
+        self.laid.push(Laid { c, h, rot, dense: tx.iter().all(|t| sheer(t) == 0), square: true, at: self.q.len() as u32 });
         let ids = [tex::id(tx[0]), tex::id(tx[1]), tex::id(tx[2])];
         let g = if self.glow { Q_GLOW } else { 0 };
         let tint = if self.s.wear < 1.0 && !self.glow { tint.scale(self.s.wear) } else { tint };
@@ -505,6 +513,21 @@ impl M {
         face(Vec3::X, Vec3::NEG_Z, Vec3::Y, ids[1], fs);
         face(Vec3::Y, Vec3::NEG_X, Vec3::Z, ids[0], ft);
         face(Vec3::NEG_Y, Vec3::NEG_X, Vec3::NEG_Z, ids[2], fb);
+    }
+    /// Faces of any shape, and the box they roughly fill, for whoever asks what holds on to what. Each has its corners as `Quad` has them,
+    /// top left, bottom left, bottom right, top right, seen from outside; its picture runs along it, so many texels from its beginning.
+    pub(crate) fn faces(&mut self, c: Vec3, h: Vec3, rot: Quat, t: &str, tint: Rgb, v: impl IntoIterator<Item = ([Vec3; 4], f32)>) {
+        self.laid.push(Laid { c, h, rot, dense: false, square: false, at: self.q.len() as u32 });
+        let (layer, fl) = (tex::id(t), sheer(t) | if self.glow { Q_GLOW } else { 0 });
+        let tint = if self.s.wear < 1.0 && !self.glow { tint.scale(self.s.wear) } else { tint };
+        for (p, from) in v {
+            let n = (p[1] - p[0]).cross(p[2] - p[1]) + (p[2] - p[1]).cross(p[3] - p[2]);
+            if n.length_squared() < 1e-9 {
+                continue;
+            }
+            let (w, l) = (((p[3] - p[0]).length() + (p[2] - p[1]).length()) * 0.5, ((p[1] - p[0]).length() + (p[2] - p[3]).length()) * 0.5);
+            self.q.push(Quad { p, n: n.normalize(), uv: [[0.0, from], [0.0, from + l], [w, from + l], [w, from]].map(|v| Vec2::from(v) / 32.0), layer, tint: [tint.0, tint.1, tint.2], flags: fl });
+        }
     }
     /// A whole cart, bicycle or boat, standing still: they are built elsewhere (`world/carts.rs`).
     fn wheels(&mut self, q: Vec<Quad>) {
@@ -554,7 +577,8 @@ impl M {
     }
 }
 
-type Build = fn(&mut M, &Look, f32);
+/// Whoever lays the boxes of a piece: for one people and one purse, and by how full it is.
+pub type Build = fn(&mut M, &Look, f32);
 
 pub struct Def {
     pub name: &'static str,
@@ -1381,6 +1405,70 @@ props! {
     HAND_BOARD "hands to choose from" Admire(0.3), false false [47.0 34.0 6.0] 90.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::hand_board;
     FACE_BOARD "faces to choose from" Admire(0.4), false false [58.0 34.0 5.0] 130.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::face_board;
     WALL_CHART "chart of what is in one" Study(0.25), false false [32.0 44.0 2.0] 14.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::wall_chart;
+    // ---- the machines of the yard: they have joints, and somebody runs them (`world::rigs`) ---
+    SPREAD "disassembly frame" Tool, false true [121.0 204.0 100.0] 4200.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::spread::frame;
+    WEIGH_CRADLE "weighing cradle" Tool, false true [96.0 134.0 84.0] 3200.0 -0.5 ["mill"] {MODERN 0 4} super::rigs::weigh::frame;
+    HANGER "hanging frame loader" Tool, false true [110.0 176.0 110.0] 3800.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::hanger::frame;
+    VALET "stripping station" Tool, false true [116.0 150.0 100.0] 2600.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::valet::frame;
+    HOSE_CAGE "washing cage" Tool, false true [110.0 144.0 108.0] 2200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::hose::frame;
+    ASSAYER "assaying carousel" Tool, false true [230.0 190.0 230.0] 7800.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::assayer::frame;
+    PICKER "picking belt" Tool, false true [196.0 112.0 84.0] 4200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::picker::frame;
+    CROWN_LIFT "head lifter" Tool, false true [100.0 164.0 92.0] 4600.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::crown::frame;
+    WINDER "winding engine" Tool, false true [112.0 132.0 100.0] 3000.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::winder::frame;
+    STITCHER "stitching bench" Tool, false true [160.0 146.0 112.0] 6800.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::stitcher::frame;
+    CHOIR "head silo" Tool, false true [140.0 208.0 140.0] 5200.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::choir::frame;
+    LIBRARY "limb stacker" Tool, false true [176.0 204.0 76.0] 4400.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::library::frame;
+    THROAT "chain elevator" Tool, false true [76.0 256.0 76.0] 2800.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::throat::frame;
+    JAW "jaw crusher" Tool, false true [132.0 190.0 128.0] 5200.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::jaw::frame;
+    TEETH "shredder" Tool, false true [132.0 160.0 116.0] 4800.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::teeth::frame;
+    SEPARATOR "separating drum" Tool, false true [184.0 142.0 104.0] 3800.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::separator::frame;
+    BOX_PRESS "compactor" Tool, false true [176.0 176.0 132.0] 6400.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::compactor::frame;
+    HAMMER "drop forge" Tool, false true [140.0 216.0 116.0] 6000.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::hammer::frame;
+    STACKER "bale stacker" Tool, false true [140.0 176.0 140.0] 3600.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::stacker::frame;
+    MAGNET "claw crane" Tool, false false [150.0 150.0 150.0] 4200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::grab::frame;
+    CRUCIBLE "tilting crucible" Tool, false true [172.0 196.0 172.0] 9000.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::crucible::frame;
+    LADLE "ladle crane" Tool, false false [320.0 216.0 120.0] 7000.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::ladle::frame;
+    CASTER "casting wheel" Tool, false true [176.0 96.0 176.0] 4600.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::caster::frame;
+    QUENCH "quenching tank" Tool, false true [136.0 136.0 100.0] 2400.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::quench::frame;
+    SUMP "sump" Tool, false true [200.0 170.0 96.0] 0.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::sump::frame;
+    RAIL_FORK "rail points" Tool, false false [70.0 36.0 60.0] 900.0 -0.3 ["mill"] {MODERN 0 4} super::rigs::points::frame;
+    BELT_LINE "moving belt" Tool, false true [96.0 34.0 40.0] 420.0 -0.3 ["mill"] {MODERN 0 4} super::rigs::belts::frame;
+    CONSOLE "control desk" Tool, false true [110.0 70.0 48.0] 2600.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::frame;
+    STOP_POST "emergency stop" Tool, false true [16.0 46.0 14.0] 60.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::stop;
+    TWINNER "duplicating cradle" Tool, false true [150.0 112.0 90.0] 12000.0 -0.6 ["headwork"] {MODERN 0 4} super::rigs::twinner::frame;
+    READER "reading chair" Tool, false true [84.0 104.0 84.0] 6400.0 -0.7 ["headwork"] {MODERN 0 4} super::rigs::reader::frame;
+    BLANKER "blanking hood" Tool, false true [76.0 112.0 76.0] 5200.0 -0.9 ["headwork"] {MODERN 0 4} super::rigs::blanker::frame;
+    SPLICER "splicing frame" Tool, false true [132.0 104.0 84.0] 9600.0 -0.9 ["headwork"] {MODERN 0 4} super::rigs::splicer::frame;
+    NECK_YOKE "suspension yoke" Tool, false false [28.0 62.0 30.0] 260.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::yoke::frame;
+    WAIT_MARK "waiting mark" Tool, false false [24.0 3.0 30.0] 20.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::front::mark;
+    HATCH "receiving hatch" Tool, false true [62.0 84.0 38.0] 900.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::front::hatch;
+}
+
+impl Def {
+    pub fn build(&self) -> Build {
+        self.build
+    }
+}
+/// What somebody draws who is not in the table, or not yet: whatever stands still in it, and each loose part about its own point.
+pub fn built(by: Build, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<(Part, Vec<Quad>)>) {
+    let mut m = M::fresh(culture, tier, seed);
+    let s = m.s.clone();
+    by(&mut m, &s, fill);
+    let (q, parts) = m.finish(true);
+    let still = q.iter().enumerate().filter(|(i, _)| !parts.iter().any(|p| (p.lo..p.hi).contains(&(*i as u32)))).map(|q| *q.1).collect();
+    (still, apart(&q, &parts))
+}
+/// Whatever anybody draws with the same hands, and nothing of it moves: rails, and the like.
+pub(crate) fn drawn(culture: u8, tier: u8, seed: u32, f: impl FnOnce(&mut M, &Look)) -> Vec<Quad> {
+    let mut m = M::fresh(culture, tier, seed);
+    let s = m.s.clone();
+    f(&mut m, &s);
+    m.finish(false).0
+}
+/// Every loose part by itself, about its own point, and without the parts that ride on it.
+fn apart(q: &[Quad], parts: &[Part]) -> Vec<(Part, Vec<Quad>)> {
+    let mine = |i: usize, k: u32| !parts.iter().any(|o| o.on == Some(i as u16) && (o.lo..o.hi).contains(&k));
+    parts.iter().enumerate().map(|(i, p)| (*p, (p.lo..p.hi).filter(|k| mine(i, *k)).map(|k| { let x = &q[k as usize]; Quad { p: x.p.map(|v| v - p.at), ..*x } }).collect())).collect()
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {
@@ -1410,8 +1498,7 @@ pub fn still(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad
 /// And whatever moves, each part about its own point, and without the parts that ride on it.
 pub fn quick(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<(Part, Vec<Quad>)> {
     let (q, parts) = piece(kind, culture, tier, seed, fill);
-    let mine = |i: usize, k: u32| !parts.iter().any(|o| o.on == Some(i as u16) && (o.lo..o.hi).contains(&k));
-    parts.iter().enumerate().map(|(i, p)| (*p, (p.lo..p.hi).filter(|k| mine(i, *k)).map(|k| { let x = &q[k as usize]; Quad { p: x.p.map(|v| v - p.at), ..*x } }).collect())).collect()
+    apart(&q, &parts)
 }
 /// As it looks in a picture: drops, sparks, steam and bubbles are left out.
 pub fn posed(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> Vec<Quad> {
@@ -1690,7 +1777,7 @@ mod tests {
     }
     /// Is a loose part held on to the rest, or does it go about by itself?
     fn held(m: &Motion) -> bool {
-        matches!(m, Motion::Swing { .. } | Motion::Spin { .. } | Motion::Breathe { .. } | Motion::Beat { .. } | Motion::Watch { .. } | Motion::Hour | Motion::Minute)
+        matches!(m, Motion::Swing { .. } | Motion::Spin { .. } | Motion::Breathe { .. } | Motion::Beat { .. } | Motion::Watch { .. } | Motion::Hour | Motion::Minute | Motion::Joint(_))
     }
 
     #[test]
@@ -1728,6 +1815,8 @@ mod tests {
                     for (i, s) in seen.iter().enumerate() {
                         if !s {
                             let c3 = v[i].c;
+                            // (what has joints is held together by those, and is looked at in motion: `rig::faults`)
+                            if crate::world::rig::of(k as u16).is_some() { continue }
                             bad.entry(DEFS[k].name).or_insert_with(Vec::new).push(format!("c{c} t{t} f{fill} at {:.1} {:.1} {:.1} size {:.1} {:.1} {:.1}", c3.x, c3.y, c3.z, v[i].h.x * 2.0, v[i].h.y * 2.0, v[i].h.z * 2.0));
                         }
                     }
@@ -1864,7 +1953,8 @@ mod tests {
                     assert!(!q.is_empty(), "{}", DEFS[k as usize].name);
                     let mut h = k as u64;
                     for x in &q {
-                        assert!(x.p.iter().all(|v| v.is_finite() && v.length() < 200.0));
+                        // (a machine that somebody is put into may fill a room)
+                        assert!(x.p.iter().all(|v| v.is_finite() && v.length() < if super::super::rig::of(k).is_some() { 420.0 } else { 200.0 }));
                         h = crate::rng::splitmix(h ^ x.layer as u64 ^ ((x.tint[0] as u64) << 20) ^ ((x.tint[1] as u64) << 30) ^ (x.p[0].y.to_bits() as u64) << 8);
                     }
                     looks.insert(h);

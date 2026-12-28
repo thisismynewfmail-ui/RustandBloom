@@ -460,6 +460,7 @@ impl Stage {
                 format!("fitted into {thing}{}", house().map_or(", out in the street".into(), |h| format!(", at {h}")))
             }
             Berth::Rig(..) => "on top of something that goes about".into(),
+            Berth::Line(_) => self.soc.words_of_the_line(id).unwrap_or("on its way through a plant".into()),
             Berth::Free if d.go() == Go::Not => "lying there".into(),
             Berth::Free => String::new(),
         }
@@ -526,7 +527,7 @@ impl Stage {
             p::PAINT_BOOTH => (Verb::Bench, Then::OpenWorks { lot, page: 1 }),
             p::PLINTH | p::SHOWPIECE | p::FACE_BOARD | p::HAND_BOARD | p::PACKING_CASE if makes => (Verb::Choose, Then::OpenShowroom(lot)),
             p::ARM_RACK | p::LEG_RACK | p::TRUNK_RAIL | p::PART_BIN | p::PARTS_CABINET | p::PART_HEAP | p::PART_BLANKET | p::PART_SCALE => (Verb::Sift, Then::OpenYard { lot, page: 0 }),
-            p::HEAD_SHELF | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
+            p::HEAD_SHELF | p::CHOIR | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
             p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 2 }),
             _ => return None,
         })
@@ -563,7 +564,7 @@ fn hours(h: f32) -> String {
     match h.max(0.0) { h if h < 0.4 => "a few minutes".into(), h if h < 1.5 => "an hour".into(), h => format!("{h:.0} hours") }
 }
 /// "the Old Library", and "Marsh and Daughter" as it stands.
-fn the(n: &str) -> String {
+pub(super) fn the(n: &str) -> String {
     if n.starts_with(char::is_lowercase) { format!("the {n}") } else { n.to_string() }
 }
 
@@ -601,6 +602,9 @@ impl Society {
                     Change::Sold => format!("Sold{}", if p.by == 0 { " to somebody else".into() } else if d.owner == p.by { by(p.by, "to") } else { by(p.by, "by") }),
                     Change::Freed => format!("The papers torn up{}", by(p.by, "by")),
                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
+                    Change::Copied => format!("Sat in a duplicating cradle{}. There were two of them afterwards", by(p.by, "for")),
+                    Change::Blanked => format!("Emptied{}", by(p.by, "by the leave of")),
+                    Change::Joined => format!("Made one with somebody else{}", by(p.by, "by the leave of")),
                 };
                 (p.when, s + ".")
             })

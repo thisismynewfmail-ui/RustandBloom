@@ -106,6 +106,10 @@ impl Society {
     /// Whoever had the papers has handed them over the counter. They are laid on the sorting belt when it is their turn; and one that has
     /// nothing left in it that does as it is told may be gone before anybody has turned round. Says what was given for them.
     pub(super) fn sent_to_the_yard(&mut self, id: Id, by: Id, l: Place) -> f32 {
+        self.is_handed_over(id, by, l, None)
+    }
+    /// The same, with what whoever brought them has ticked on the form: what is to become of them, if that is not left to the yard.
+    pub(super) fn is_handed_over(&mut self, id: Id, by: Id, l: Place, wish: Option<super::mill::Fate>) -> f32 {
         let now = self.clock.t;
         let q = &self.people[id as usize];
         let Some(d) = q.droid.as_deref().filter(|_| q.alive()) else { return 0.0 };
@@ -155,6 +159,11 @@ impl Society {
                 q.remember(Memory { when: now, act: Deed::Parted, by, to: id, place: l.0, feel: -0.8, sure: 1.0, from: 0, note: String::new() });
             }
         }
+        // ---- and there they are, on the other side of it
+        if self.goes_in(id, by, l, wish) {
+            return pays;
+        }
+        // (a yard with nothing under it: there are none any more, but a house may have fallen in)
         if self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_none()) {
             self.onto_a_shelf(id, l);
             return pays;
@@ -219,6 +228,10 @@ impl Society {
     }
     /// What can still be sold is hung up, and what cannot goes on the belt.
     pub(super) fn kept_or_not(&mut self, l: Place, x: Lump) {
+        // (in at the mouth in the wall, like everything else: there is something under the yards that sees to it)
+        if self.arch(l) == RECYCLER && self.is_handed_in(super::mill::What::Part(x, None), 0, l, None) {
+            return;
+        }
         if x.limb.broken() && x.on.iter().all(|o| o.is_none()) || x.worth() < 0.6 {
             self.works.belt.push((l, Load::Part(x)));
         } else {
@@ -236,7 +249,7 @@ impl Society {
             return;
         }
         let price = super::bay::for_a_head(d, &self.clock);
-        let place = self.free_place(l, |k| k == p::HEAD_SHELF).or_else(|| self.free_place(l, |k| matches!(k, p::WAKING_FRAME | p::HEAD_HEAP)));
+        let place = self.free_place(l, berths::rack).or_else(|| self.free_place(l, |k| matches!(k, p::WAKING_FRAME | p::HEAD_HEAP)));
         let now = self.clock.t;
         let q = &mut self.people[id as usize];
         q.wear = Default::default();
@@ -263,8 +276,8 @@ impl Society {
 
     /// A quarter of an hour in the yard. Whoever works there by day or by night has the belt to feed.
     pub(super) fn in_the_yard(&mut self, l: Place) {
-        // ---- what nobody has seen go up has gone up
-        while let Some(k) = self.works.belt.iter().position(|b| b.0 == l) {
+        // ---- what nobody has seen go up has gone up. (Where there is a plant, that is where it goes: `mill::flow`)
+        while let Some(k) = self.works.belt.iter().position(|b| b.0 == l && self.mill(l).is_none()) {
             match self.works.belt.remove(k).1 {
                 Load::Part(x) => self.pressed(l, &x),
                 Load::Head(id) => self.under_the_press(id, l, 0, &[]),
@@ -312,6 +325,10 @@ impl Society {
     }
     /// That was somebody. `by`: whoever put them there, if it was not anybody's work, and `seen` who was looking.
     pub(super) fn under_the_press(&mut self, id: Id, l: Place, by: Id, seen: &[Id]) {
+        self.ends_in(id, l, by, seen, "the press");
+    }
+    /// The same, whatever it was that they ended in.
+    pub(super) fn ends_in(&mut self, id: Id, l: Place, by: Id, seen: &[Id], how: &str) {
         if !self.p(id).alive() || self.p(id).fate.deathless {
             return;
         }
@@ -328,7 +345,7 @@ impl Society {
             t.yard.put(Stuff::Metal, 0.3);
         }
         self.nothing_more_for(id);
-        self.die_before(id, "the press", by, seen);
+        self.die_before(id, how, by, seen);
     }
     /// Whoever is on the shelves faces that way. An arm is an arm; but when it was the one from the next place but two, that is
     /// something else.
@@ -362,13 +379,20 @@ impl Society {
     /// Somebody has had one of them taken to pieces. Whoever was fond of them hears of it, and by whom; whoever had the papers for them was
     /// within their rights, and is thought the less of.
     pub(super) fn unmade_by(&mut self, id: Id, by: Id) {
-        let (now, town) = (self.clock.t, self.p(id).town);
-        let near: Vec<Id> = self.p(id).ties.iter().filter(|t| t.like > 0.25 && t.who > PLAYER && t.who != by).map(|t| t.who).collect();
+        let near = self.fond_of(id, by);
         self.nothing_more_for(id);
         self.die(id, "being taken to pieces", 0);
-        if by == 0 {
-            return;
+        if by != 0 {
+            self.gets_about(id, by, near);
         }
+    }
+    /// Whoever would mind, besides whoever did it.
+    pub(super) fn fond_of(&self, id: Id, by: Id) -> Vec<Id> {
+        self.p(id).ties.iter().filter(|t| t.like > 0.25 && t.who > PLAYER && t.who != by).map(|t| t.who).collect()
+    }
+    /// And they hear who it was.
+    pub(super) fn gets_about(&mut self, id: Id, by: Id, near: Vec<Id>) {
+        let (now, town) = (self.clock.t, self.p(id).town);
         for w in near.into_iter().filter(|w| self.p(*w).alive()).collect::<Vec<_>>() {
             let care = self.p(w).tie(id).map_or(0.2, |t| t.like).max(0.1);
             self.lives_through(w, unmade(by, id, town, now));
@@ -706,24 +730,33 @@ impl Stage {
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
         Ok(n)
     }
-    /// And for the whole of somebody. That is the end of them.
+    /// And for the whole of somebody, all the way down. That is the end of them, as soon as it is their turn.
     pub fn scrap_droid(&mut self, by: Id, l: Place, id: Id) -> Result<f32, String> {
+        self.over_the_counter(by, l, id, Some(super::mill::Fate::Jaw))
+    }
+    /// Over the counter, whoever it is, for what is counted out for them. `wish` is what has been ticked on the form, if anything has: what is to become of them. They walk to
+    /// the mark on the floor by themselves, if they walk; and from there on it takes its time, and one can stand at the window and see it.
+    pub fn over_the_counter(&mut self, by: Id, l: Place, id: Id, wish: Option<super::mill::Fate>) -> Result<f32, String> {
         self.may_touch(by, id)?;
         let q = self.soc.p(id);
         let Some(d) = q.droid.as_deref() else { return Err("They do not take that.".into()) };
         if self.soc.being_seen_to(id, None) {
             return Err(format!("They have {} on the bench.", q.given));
         }
+        if matches!(d.berth, Berth::Line(_)) {
+            return Err(format!("They have {} already.", q.given));
+        }
         let v: f32 = d.all().map(|(_, x)| self.soc.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum();
         if self.soc.till(l) < v {
             return Err("There is not that much in the till today.".into());
         }
         let (given, owner, awake) = (q.given.clone(), self.soc.says_mine(id), d.on && d.boot <= 0.0);
-        let owned = d.owned();
+        let (owned, whole, before) = (d.owned(), d.go() != crate::droid::Go::Not, self.soc.p(by).coins);
         let mut seen = self.onlookers(&[by, id]);
         seen.retain(|w| *w != by && *w != id);
-        if awake {
-            // (they are told, or they are not; they can read the sign over the gate)
+        let down = wish.is_some_and(super::mill::Fate::down);
+        if awake && down {
+            // (they are told, or they are not; they can read the form upside down)
             self.soc.seen_from_the_shelves(l, id, by);
         }
         // the ticket for them, if they were in somebody's bag
@@ -732,16 +765,14 @@ impl Stage {
                 *s = None;
             }
         }
-        let n = self.soc.from_the_till(l, v);
-        self.soc.p_mut(by).coins += n;
         let at: Vec3 = self.get(id).map_or(self.you.pos, |a| a.pos);
+        self.soc.is_handed_over(id, by, l, wish);
+        let n = self.soc.p(by).coins - before;
+        self.refit(id);
         let now = self.soc.clock.t;
-        let town = self.soc.p(id).town;
-        for x in self.soc.scrap_android(id, by) {
-            self.soc.kept_or_not(l, x);
-        }
-        self.gone_for_good(id);
-        // ---- it was somebody else's; or it was only somebody
+        let town = self.soc.p(by).town;
+        self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        // ---- it was somebody else's
         if owned && owner != by && owner != 0 {
             if by == PLAYER {
                 self.caught(owner, v * 2.0);
@@ -751,16 +782,21 @@ impl Stage {
         }
         for w in seen {
             let (made, soft) = (self.soc.p(w).made(), self.soc.minds_for(w, id));
-            if made || soft > 0.6 {
+            if down && (made || soft > 0.6) {
                 self.soc.hear(w, &unmade(by, id, town, now), by);
             }
             if let Some(a) = self.get_mut(w) {
-                a.feel("fear", if made { 0.7 } else { 0.15 });
+                a.feel("fear", if made { if down { 0.7 } else { 0.4 } } else { 0.15 });
                 a.feel("disgust", 0.3 * soft);
             }
         }
+        if let Some(a) = self.get_mut(id).filter(|_| awake) {
+            a.feel("fear", if down { 0.9 } else { 0.6 });
+            a.feel("surprise", 0.5);
+        }
         if by == PLAYER {
-            self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}. Nobody says anything about {given}."));
+            let where_ = if whole { "goes and stands on the mark" } else { "is set down on the lip of the hatch, facing out" };
+            self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}. {given} {where_}."));
         }
         Ok(n)
     }

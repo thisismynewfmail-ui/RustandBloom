@@ -804,7 +804,12 @@ impl Stage {
         if from != Berth::Bagged(by) && !self.within_arms(by, at) {
             return Err(format!("{name} is out of reach."));
         }
+        if matches!(from, Berth::Line(_)) {
+            self.gives_them_up(id)?;
+        }
         if by == PLAYER && !self.ticket_for(by, id, true) {
+            // (then they lie there, and not on the belt again)
+            if matches!(from, Berth::Line(_)) { self.put_android(id, Berth::Free, at) }
             return Err("There is no room left in the bag.".into());
         }
         self.put_android(id, Berth::Held(by), at);

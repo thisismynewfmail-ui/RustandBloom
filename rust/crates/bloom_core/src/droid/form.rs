@@ -6,12 +6,14 @@
 
 use super::code::Cast;
 use super::kit::{Clad, Kit};
+use super::press::{self, Press, Pressed};
 use super::shell::{self, Coat};
 use super::visage::Mask;
 use super::{basic, book, fem, labor, misc, nan, wig, Class, Droid, Limb, Lump, Seat};
 use crate::body::build::{self, PersonLook, PersonMesh};
 use crate::body::drape::Drape;
-use crate::body::face::{FaceLook, FACE};
+use crate::anim::ik::limb;
+use crate::body::face::{FaceLook, FaceState, FACE};
 use crate::body::mesh::{Builder, Surf};
 use crate::body::paint::{self, Layer, Part, ATLAS};
 use crate::body::shape::{Shape, PX};
@@ -32,16 +34,19 @@ pub struct Figure {
     pub on: bool,
     pub charge: f32,
     pub dread: f32,
+    /// it has been through a press, and what was pressed together with the head
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<Pressed>,
 }
 
 impl Figure {
     pub fn of(d: &Droid, cast: Cast, charge: f32) -> Figure {
-        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread }
+        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread, press: d.press.as_deref().cloned() }
     }
     /// Something with nobody in it. (A head may have, and then one sees that: the lamps behind its eyes are lit.)
     pub fn lump(l: &Lump) -> Figure {
         let awake = l.limb.soul != 0;
-        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0 };
+        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0, press: None };
         match l.limb.seat {
             Seat::Head => f.head = Some(l.limb),
             Seat::Torso => (f.torso, f.limbs) = (Some(l.limb), l.on),
@@ -56,8 +61,45 @@ impl Figure {
     pub fn key(&self) -> u64 {
         Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
     }
+    fn parts(&self) -> impl Iterator<Item = &Limb> {
+        Seat::ALL.into_iter().filter_map(|s| self.limb(s))
+    }
+    /// What they are painted: shell, second colour, trim, and the metal of the joints.
+    fn hues(&self) -> [Rgb; 4] {
+        let l = self.torso.as_ref().or_else(|| self.parts().next());
+        l.map_or([Rgb::BLACK; 4], |l| { let t = shell::tints(l, &l.model().paint); [t.shell, t.second, t.trim, t.joint] })
+    }
+    /// What it does to a shell to be bent like that. (Whoever is in there has had theirs already, `Limb::wear_by`.)
+    fn cracked(mut self) -> Figure {
+        let worn = |l: Limb| {
+            let a = shell::age(&l);
+            let a = (a + 0.35).max(1.3 + 1.1 * crate::rng::hash01(l.seed as u64, &[0x9E55]).powi(2)).min(4.3);
+            let mut l = Limb { grade: (5.0 - a).ceil() as u8, wear: ((a - a.floor()) * 100.0) as u8, ..l };
+            l.get_on(super::Soil::Oil, 0.22);
+            l
+        };
+        self.torso = self.torso.map(worn);
+        self.limbs = self.limbs.map(|l| l.map(worn));
+        self
+    }
+    /// As they were before they went into the press, if they have been through one.
+    fn whole(&self) -> Figure {
+        let with = self.press.as_ref().and_then(|p| p.with);
+        let mut f = Figure { press: None, ..self.clone() };
+        if let Some(l) = with {
+            let g = Figure::lump(&l);
+            (f.torso, f.limbs) = (g.torso, g.limbs);
+        }
+        f
+    }
     /// The measurements of the whole.
     pub fn shape(&self) -> Shape {
+        if let Some(p) = &self.press {
+            let size = p.press.half() * 2.0 * PX;
+            let mut s = Figure { press: None, torso: None, limbs: [None; 4], ..self.clone() }.shape();
+            (s.chin, s.h, s.head_h, s.head_w, s.head_d) = (0.0, size.y, size.y, size.x, size.z);
+            return s;
+        }
         let own = |s: Seat| self.limb(s).map(|l| l.shape());
         let head = own(Seat::Head);
         let Some(torso) = own(Seat::Torso) else {
@@ -226,9 +268,32 @@ fn face_of(f: &Figure, seed: u64) -> FaceLook {
 
 /// The whole of somebody, as `body::build::build` gives it.
 pub fn build(p: &PersonLook, f: &Figure) -> PersonMesh {
-    let m = make(f, Some(p), p.seed);
     let scale = 1.0 / PX;
+    if let Some(q) = &f.press {
+        return in_a_box(p, f, &q.press);
+    }
+    let m = make(f, Some(p), p.seed);
     PersonMesh { body: m.body.finish(FACET, scale, Vec2::splat(ATLAS as f32)), face: m.face.finish(FACET, scale, Vec2::splat(FACE as f32)), atlas: m.atlas, look: face_of(f, p.seed), rest: m.rest, shape: m.shape }
+}
+
+/// Fold up whatever there was of them, in whatever they had on, and shut the walls on it. `front`: their face is where one sees it.
+fn squeezed(f: &Figure, p: &Press, look: Option<&PersonLook>, seed: u64, front: bool) -> press::Squeezed {
+    let whole = f.whole().cracked();
+    let m = make(&whole, look, seed);
+    let first = whole.head.as_ref().or(whole.torso.as_ref()).or(whole.limbs.iter().flatten().next());
+    press::squeezed(&press::Whole { body: &m.body, face: &m.face, atlas: &m.atlas, shape: &m.shape, rest: &m.rest, front, lit: f.on, number: first.map_or(0, |l| l.seed), kilos: whole.parts().map(|l| l.mass()).sum(), hues: whole.hues() }, p)
+}
+/// Somebody who has been through a press: a head whose skull is a cube (`press`), and everything they had with them is in it. All of it hangs on the bone of
+/// the head, and the face on the front of it goes on as it always did.
+fn in_a_box(p: &PersonLook, f: &Figure, q: &Press) -> PersonMesh {
+    let mut s = squeezed(f, q, Some(p), p.seed, true);
+    if q.how == press::How::Slab {
+        // (what they look out of is on top of it. In their own space it is in front, as anybody's is: `anim::laid` puts them down as they lie)
+        let up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        s.body.v.iter_mut().chain(&mut s.face.v).for_each(|v| v.p = up * v.p);
+    }
+    let shape = f.shape();
+    PersonMesh { body: s.body.finish(FACET, 1.0 / PX, s.plan), face: s.face.finish(FACET, 1.0 / PX, Vec2::splat(FACE as f32)), atlas: s.atlas, look: face_of(f, p.seed), rest: Rest::new(&shape), shape }
 }
 
 /// A part with nobody using it: what lies on the ground, hangs on a hook, is in somebody's hand, or stands in a square of
@@ -301,7 +366,11 @@ pub fn loose(l: &Lump) -> Loose {
     let f = Figure::lump(l);
     let m = make(&f, None, l.limb.seed as u64);
     let pose = hung(l, &f, 0.0);
-    let fr = Frames::solve(&m.rest, &pose);
+    baked(&f, m, &pose, l.limb.seed as u64, &Default::default())
+}
+/// Put into a pose for good, and the middle of it at nought.
+fn baked(f: &Figure, m: Made, pose: &Pose, seed: u64, st: &FaceState) -> Loose {
+    let fr = Frames::solve(&m.rest, pose);
     let skin: Vec<glam::Affine3A> = (0..NB).map(|i| fr.skin(&m.rest, i)).collect();
     let bake = |b: &Builder, tex: f32| {
         let mut b = b.clone();
@@ -323,9 +392,93 @@ pub fn loose(l: &Lump) -> Loose {
     for p in body.pos.iter_mut().chain(face.pos.iter_mut()) {
         *p = (Vec3::from(*p) - mid).into();
     }
-    let look = face_of(&f, l.limb.seed as u64);
-    let mien = if f.head.is_some() { crate::body::face::paint(&look, &Default::default()) } else { Canvas::filled(1, 1, Rgb::BLACK) };
-    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid }
+    Loose { body, face, atlas: m.atlas, mien: mien(f, seed, st), lo: lo - mid, hi: hi - mid, mid }
+}
+/// What is on the front of the head of it, if it has one: one picture, and it stays like that.
+fn mien(f: &Figure, seed: u64, st: &FaceState) -> Canvas {
+    if f.head.is_some() { crate::body::face::paint(&face_of(f, seed), st) } else { Canvas::filled(1, 1, Rgb::BLACK) }
+}
+
+/// A part nobody is in that has been through a press: with its middle at nought, as `loose` has it, and it fills the box `Press::half` says. `mid` is said
+/// from the middle of its underside.
+pub fn pressed(l: &Lump, p: &Press) -> Loose {
+    let mut f = Figure::lump(l);
+    f.on = false;
+    a_box(&f, p, l.limb.seed as u64, false)
+}
+fn a_box(f: &Figure, p: &Press, seed: u64, front: bool) -> Loose {
+    let s = squeezed(f, p, None, seed, front);
+    let half = p.half();
+    let (mut body, mut face) = (s.body.finish(FACET, 1.0 / PX, s.plan), s.face.finish(FACET, 1.0 / PX, Vec2::splat(FACE as f32)));
+    for q in body.pos.iter_mut().chain(face.pos.iter_mut()) {
+        q[1] -= half.y;
+    }
+    Loose { body, face, atlas: s.atlas, mien: mien(f, seed, &dead(seed)), lo: -half, hi: half, mid: Vec3::Y * half.y }
+}
+/// The face of somebody there is nobody behind: no light in it, and nobody has closed its eyes.
+fn dead(seed: u64) -> FaceState {
+    let h = |k: i64| crate::rng::hash01(seed, &[k, 0xDEAD]);
+    let lid = if h(1) < 0.25 { 0.0 } else { 0.35 + 0.65 * h(2) };
+    FaceState { lid: [lid, (lid + 0.3 * h(3) - 0.1).clamp(0.0, 1.0)], gaze: [[1.2 * h(4) - 0.6, 0.8 * h(5) - 0.6]; 2], smile: -0.1, open: 0.35 * h(6) * h(6), power: 0.0, ..Default::default() }
+}
+
+/// One of those nobody is in, all of it, as it hangs on the rail: by the neck, its wrists where the yoke has them (`life::mill::view::yoked`), its head on its
+/// breast. It does not move, and nothing in it is lit. `mid` is said from the end of the neck, which is where it is held: whoever hangs it up puts the
+/// middle of it there. If it has been through a press it is that (`pressed`), and `mid` is said from the middle of its underside.
+pub fn husked(d: &Droid) -> Loose {
+    let seed = d.head.seed as u64;
+    let f = Figure { on: false, charge: 0.0, ..Figure::of(d, Cast::plain(), 0.0) };
+    if let Some(q) = &d.press {
+        // (whoever was somebody when it shut has their face where it was)
+        return a_box(&f, &q.press, seed, !d.past.is_empty());
+    }
+    let mut m = make(&f, None, seed);
+    press::dark(&mut m.atlas);
+    let held = crate::life::mill::view::yoked(&crate::world::rig::cargo(d, 0.0));
+    let pose = hanging(&f, &m.shape, &m.rest, &held.at, &mut Rng::new(seed ^ 0x4E6));
+    let end = Vec3::Y * (m.shape.chin - 0.55 * m.shape.head_h / 12.6) / PX;
+    let mut q = baked(&f, m, &pose, seed, &dead(seed));
+    q.mid -= end;
+    q
+}
+/// A dead weight on a hook. `at`: where the wrists are, from the end of the neck.
+fn hanging(f: &Figure, s: &Shape, rest: &Rest, at: &[Option<Vec3>; 4], r: &mut Rng) -> Pose {
+    let mut q = Pose::default();
+    let mut j = |k: f32| (r.f32() - 0.5) * 2.0 * k;
+    let (x, y, z) = (Quat::from_rotation_x, Quat::from_rotation_y, Quat::from_rotation_z);
+    // the head on the breast, and what hangs from it hangs down
+    let (nod, roll) = (0.42 + j(0.12), j(0.28));
+    q.rot[B::Neck.i()] = x(-0.45 * nod) * z(0.4 * roll);
+    q.rot[B::Head.i()] = x(-0.55 * nod) * z(0.6 * roll) * y(j(0.16));
+    for b in [B::Tail1, B::LockL1, B::LockR1] {
+        q.rot[b.i()] = z(-0.8 * roll) * x(0.8 * nod);
+    }
+    q.rot[B::Spine.i()] = x(j(0.04)) * z(j(0.05));
+    for side in [-1.0f32, 1.0] {
+        let [t, s2, ft, _] = B::leg(side);
+        q.rot[t.i()] = z(side * (0.05 + j(0.03))) * x(0.06 + j(0.09));
+        q.rot[s2.i()] = x(-0.14 + j(0.12));
+        q.rot[ft.i()] = x(-0.52 + j(0.16)) * z(-side * 0.06);
+    }
+    let fr = Frames::solve(rest, &q);
+    let end = Vec3::Y * (s.chin - 0.55 * s.head_h / 12.6);
+    for (i, seat) in [Seat::ArmL, Seat::ArmR].into_iter().enumerate().filter(|a| f.limb(a.1).is_some()) {
+        let side = seat.side();
+        let [_, ua, fa, ha, fi, th] = B::arm(side);
+        let sh = fr.pos(ua);
+        let (ru, rl) = (rest.at(fa) - rest.at(ua), rest.at(ha) - rest.at(fa));
+        let to = at[i].map_or(sh + Vec3::new(side * 0.30, -1.0, -0.12) * (ru.length() + rl.length()) * 0.96, |p| end + p);
+        let l = limb(sh, to, Vec3::new(side * 0.6, -1.0, 0.35), ru, rl, false);
+        q.rot[ua.i()] = fr.rot(B::Chest).inverse() * l.upper;
+        q.rot[fa.i()] = l.upper.inverse() * l.lower;
+        // (out of a cuff a hand hangs down again, as far as a wrist goes)
+        let down = l.lower.inverse() * (x(j(0.2)) * z(side * 0.25));
+        let far = down.to_scaled_axis().length();
+        q.rot[ha.i()] = Quat::IDENTITY.slerp(down, (1.35 / far.max(0.01)).min(1.0));
+        q.rot[fi.i()] = z(-side * (0.45 + j(0.25)));
+        q.rot[th.i()] = z(-side * 0.25);
+    }
+    q
 }
 
 #[cfg(test)]
