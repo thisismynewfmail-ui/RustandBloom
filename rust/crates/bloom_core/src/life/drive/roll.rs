@@ -42,7 +42,7 @@ impl Sweep {
 }
 
 /// Tell the ground that something stands there, or no longer does.
-fn guest(store: &Store, id: Vid, old: &[[f32; 6]], new: &[[f32; 6]]) {
+pub(in crate::life) fn guest(store: &Store, id: Vid, old: &[[f32; 6]], new: &[[f32; 6]]) {
     let cells = |b: &[f32; 6]| {
         let (x0, x1, z0, z1) = ((b[0] - 1.3).floor() as i32 >> 5, (b[3] + 1.3).floor() as i32 >> 5, (b[2] - 1.3).floor() as i32 >> 5, (b[5] + 1.3).floor() as i32 >> 5);
         (z0..=z1).flat_map(move |z| (x0..=x1).map(move |x| (x, z)))

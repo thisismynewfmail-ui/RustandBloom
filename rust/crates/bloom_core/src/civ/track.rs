@@ -109,8 +109,8 @@ impl Track {
     }
 
     /// What there is to be seen of it, in pieces no longer than a room, each as something that moves and does not: from the still point it is
-    /// drawn round. (Belts are furniture: `Canvas` has them.)
-    pub fn drawn(&self, c: &Canvas, culture: u8, tier: u8, seed: u32) -> Vec<Mover> {
+    /// drawn round. (Belts are furniture: `Canvas` has them. And at `points` there is something that is a rail itself, and turns.)
+    pub fn drawn(&self, c: &Canvas, culture: u8, tier: u8, seed: u32, points: &[Vec3]) -> Vec<Mover> {
         const PIECE: f32 = 6.0;
         let n = (self.long() / PIECE).ceil().max(1.0) as usize;
         let step = self.long() / n as f32;
@@ -120,7 +120,7 @@ impl Track {
             let more = props::drawn(culture, tier, seed ^ (i as u32) << 8, |m, s| {
                 let k = Skin::of(s);
                 match self.how {
-                    How::Rail => self.rail(m, &k, c, from, to, mid),
+                    How::Rail => self.rail(m, &k, c, from, to, mid, points),
                     How::Chute => self.chute(m, &k, from, to, mid),
                     _ => {}
                 }
@@ -133,12 +133,20 @@ impl Track {
         let (p, d) = self.at(s);
         ((p - o) * 32.0, d)
     }
-    fn rail(&self, m: &mut M, k: &Skin, c: &Canvas, from: f32, to: f32, o: Vec3) {
+    #[allow(clippy::too_many_arguments)]
+    fn rail(&self, m: &mut M, k: &Skin, c: &Canvas, from: f32, to: f32, o: Vec3, points: &[Vec3]) {
+        let gone = |s: f32| { let p = self.at(s).0; points.iter().any(|q| (p - *q).length() < 34.0 / 32.0) };
         // where it bends it takes more of them
         let mut cuts: Vec<f32> = vec![from];
         cuts.extend(self.far.iter().copied().filter(|f| *f > from + 0.05 && *f < to - 0.05));
         cuts.push(to);
-        for w in cuts.windows(2) {
+        if !points.is_empty() {
+            let n = ((to - from) / 0.04).ceil() as i32;
+            let at = |i: i32| from + (to - from) * i as f32 / n as f32;
+            cuts.extend((1..n).filter(|i| gone(at(*i)) != gone(at(i - 1))).map(at));
+            cuts.sort_by(f32::total_cmp);
+        }
+        for w in cuts.windows(2).filter(|w| w[1] - w[0] > 1e-3 && !gone((w[0] + w[1]) * 0.5)) {
             let ((a, _), (b, _)) = (self.tx(w[0], o), self.tx(w[1], o));
             let up = |v: Vec3, y: f32| (v + Vec3::Y * y).to_array();
             // (flat is flat, whichever way it runs)
@@ -154,6 +162,7 @@ impl Track {
         let n = ((to - from) / 0.42).round().max(1.0) as usize;
         for i in 0..n {
             let s = from + (to - from) * (i as f32 + 0.5) / n as f32;
+            if gone(s) { continue }
             let (p, d) = self.tx(s, o);
             let side = d.cross(Vec3::Y).normalize_or(Vec3::X);
             let b = p + Vec3::Y * 9.0;
@@ -168,7 +177,7 @@ impl Track {
         for i in 0..n {
             let s = from + (to - from) * (i as f32 + 0.5) / n as f32;
             let (at, d) = self.at(s);
-            let Some(by) = held(c, at + Vec3::Y * 0.3) else { continue };
+            let Some(by) = held(c, at + Vec3::Y * 0.3).filter(|_| !gone(s)) else { continue };
             let (a, b) = ((at - o) * 32.0 + Vec3::Y * 7.0, (by - o) * 32.0);
             m.bone(a.into(), b.into(), 3.2, k.bone, k.tint);
             let w = (b - a).normalize_or(Vec3::Y);
@@ -245,7 +254,7 @@ fn held(c: &Canvas, at: Vec3) -> Option<Vec3> {
 
 /// What a track looks like when there is no house round it: for looking at.
 pub fn sample(t: &Track, culture: u8, tier: u8) -> Vec<Quad> {
-    t.drawn(&Canvas::new(1, 1, 1, 0), culture, tier, 5).iter().flat_map(|m| m.quads().into_iter().map(|q| Quad { p: q.p.map(|p| p + Vec3::from(m.at) * 32.0), ..q })).collect()
+    t.drawn(&Canvas::new(1, 1, 1, 0), culture, tier, 5, &[]).iter().flat_map(|m| m.quads().into_iter().map(|q| Quad { p: q.p.map(|p| p + Vec3::from(m.at) * 32.0), ..q })).collect()
 }
 
 #[cfg(test)]

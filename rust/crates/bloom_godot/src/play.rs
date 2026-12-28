@@ -485,6 +485,8 @@ impl BloomWorld {
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
             Then::OpenYard { lot, page } => vdict! { "yard_of" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
+            Then::OpenPlant(lot) => vdict! { "plant" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
+            Then::OpenEngine(prop) => vdict! { "engine" => prop as i64 },
         }
     }
 
@@ -909,6 +911,10 @@ impl BloomWorld {
             }
             nudge(q, &mut r, spans.as_ref(), Vec3::new(by.x, 0.0, by.z), h);
             swing = round;
+        }
+        // ---- and so does whoever stands on a belt (`life::mill::view`). It goes to one place only
+        if q.touch.ground && !q.flies {
+            if let Some(v) = self.mills.drift(q.pos) { nudge(q, &mut r, spans.as_ref(), v * dt, h) }
         }
         if !fly {
             let m = Vec3::splat(0.8) + q.vel.abs() * dt;

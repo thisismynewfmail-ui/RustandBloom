@@ -359,14 +359,13 @@ fn neck(m: &mut M, k: &Skin, on: bool) {
                 for (i, q) in LR.into_iter().enumerate() {
                     let h = c + Vec3::new(0.0, -4.0, q * 2.4);
                     m.joint(JAW[i], h.into(), |m| {
-                        let at = |z: f32, d: f32| [c.x, c.y - d, c.z + q * z];
-                        m.horn(&[at(2.4, 3.4), at(5.6, 6.0), at(6.6, 11.0), at(5.4, 16.6), at(2.8, 21.0), at(2.0, 23.6)], &[2.0, 2.4, 2.0, 1.7, 1.5, 0.7], 7, "blued", W);
-                        m.horn(&[[c.x - 2.8, c.y - 4.0, c.z + q * 2.4], [c.x + 2.8, c.y - 4.0, c.z + q * 2.4]], &[1.6], 6, "brushed", W);
-                        // what it holds with: a pad across the end, with ribs to it, like the inside of a hand
-                        for n in 0..3 {
-                            m.taper([c.x - 5.0 + n as f32 * 5.0, c.y - 16.4, c.z + q * 3.6], [c.x - 4.6 + n as f32 * 4.6, c.y - 23.0, c.z + q * 1.2], [3.8, 1.6], [3.0, 1.2], 0.0, "rubber", RUB);
-                        }
-                        m.horn(&[[c.x - 6.4, c.y - 17.0, c.z + q * 4.6], [c.x, c.y - 16.6, c.z + q * 5.6], [c.x + 6.4, c.y - 17.0, c.z + q * 4.6]], &[0.9, 1.3, 0.9], 5, "blued", W);
+                        // a blade with a window in it, bent to go round something: such as they have for fetching those out who do not want to come
+                        let at = |x: f32, z: f32, d: f32| [c.x + x, c.y - d, c.z + q * z];
+                        m.horn(&[at(0.0, 2.4, 3.0), at(0.0, 4.0, 6.0), at(0.0, 5.2, 8.6)], &[2.0, 1.8, 1.4], 6, "blued", W);
+                        m.horn(&[at(0.0, 5.0, 8.0), at(-3.6, 6.2, 10.0), at(-5.6, 6.8, 14.0), at(-5.2, 5.4, 18.4), at(-2.8, 3.2, 22.0), at(0.0, 2.2, 23.4), at(2.8, 3.2, 22.0), at(5.2, 5.4, 18.4), at(5.6, 6.8, 14.0), at(3.6, 6.2, 10.0), at(0.0, 5.0, 8.0)], &[1.2, 1.1, 1.1, 1.2, 1.3, 1.3, 1.3, 1.2, 1.1, 1.1, 1.2], 5, "blued", W);
+                        m.horn(&[at(-3.4, 2.4, 3.4), at(3.4, 2.4, 3.4)], &[1.7], 6, "brushed", W);
+                        // (and there is a sleeve on the end of it, so that it leaves no mark)
+                        m.horn(&[at(-5.0, 5.2, 18.8), at(-2.8, 3.1, 22.1), at(0.0, 2.1, 23.5), at(2.8, 3.1, 22.1), at(5.0, 5.2, 18.8)], &[1.75, 1.9, 1.95, 1.9, 1.75], 6, "rubber", hx(0x6A4A42));
                     });
                 }
             });
@@ -430,7 +429,9 @@ fn dipping(l: &Cargo, r: &mut Rng, slow: bool) -> Vec<Beat> {
         // it looks at the face first
         v.push(Beat::of(LOOK, soul | r.below(3) as u8, r.range(1.8, 3.4)));
     }
-    let n = if l.soul { 1 + r.below(3) } else { 2 + r.below(3) };
+    // (somebody who is not there any more is cold already, and it is soon done with that)
+    let shell = !l.soul && matches!(l.sort, Sort::Body | Sort::Head);
+    let n = if l.soul { 1 + r.below(3) } else if shell { 1 + r.below(2) } else { 2 + r.below(3) };
     for i in 0..n {
         let last = if i + 1 == n { LAST } else { 0 };
         let at = i as u8 | soul | inch | last;
@@ -441,7 +442,7 @@ fn dipping(l: &Cargo, r: &mut Rng, slow: bool) -> Vec<Beat> {
             v.push(Beat::of(COUNT, at | still, r.range(5.0, 7.5) * if l.awake { 1.0 } else { 0.7 } * if slow { 1.3 } else { 1.0 }));
             v.push(Beat::of(UP, at | still, r.range(1.8, 2.6)));
         } else {
-            v.push(Beat::of(UNDER, at, r.range(1.2, 2.6) * k));
+            v.push(Beat::of(UNDER, at, r.range(1.2, 2.6) * if shell { 0.6 } else { 1.0 } * k));
             v.push(Beat::of(UP, at, r.range(1.2, 1.7)));
         }
         if l.soul || i + 1 < n || r.chance(0.5) {

@@ -59,7 +59,7 @@ impl Mill {
         (l.spot, l.was, l.fresh, l.since) = (Spot::Kept { st: k as u8, place }, None, 9.0, s.clock.t);
         self.say(News::Went { load: id });
     }
-    /// Nobody may say anything in there just now: the lids are down.
+    /// The lids are down: nobody can be heard in there just now, whatever they say.
     pub fn hushed(&self, k: usize) -> bool {
         let q = &self.stations[k];
         q.kind == p::CHOIR && !q.idle() && q.way == PASTIME && q.i > 0
@@ -101,7 +101,7 @@ impl Mill {
     /// It takes one of them down, and has a look at it, and puts it back; or it has them be quiet.
     pub(super) fn passes_the_time(&mut self, s: &mut Society, f: &Floor, k: usize, r: &mut Rng) -> bool {
         if self.stations[k].kind == p::CHOIR {
-            return self.goes_through(s, f, k, PASTIME);
+            return self.goes_through(s.seed, f, k, PASTIME);
         }
         let v: Vec<u32> = self.kept(k).map(|q| q.1.id).collect();
         !v.is_empty() && { let id = *r.pick(&v); self.begin(s, f, k, id, PASTIME) }
@@ -281,6 +281,25 @@ impl Society {
         let (_, turn, o) = at.to_scale_rotation_translation();
         let f = turn * glam::Vec3::NEG_Z;
         self.sits_in(id, 0, &berths::Place { prop: q.id, place, kind: q.kind, at: o.into(), yaw: (-f.x).atan2(-f.z), lot: Some(l.1), tier: q.tier });
+    }
+    /// The yards and the works, for whoever opens a world that was put away before there was anything under them.
+    pub fn dug_under(&self) -> Vec<Place> {
+        self.houses().into_iter().map(|q| q.0).collect()
+    }
+    /// The old sheds are gone. Whoever stood on their shelves stood on the pavement for as long as it took, and has been put on the new ones; those of them for whom there is no room
+    /// up there are down with the others.
+    pub fn yards_are_opened(&mut self) {
+        for l in self.yards() {
+            let v = self.on_the_shelves(l);
+            self.turned_out(l);
+            for id in v { self.onto_a_shelf(id, l) }
+        }
+    }
+    /// Do they sit behind a lid, and is it shut just now? Nobody hears them then.
+    pub(in crate::life) fn behind_a_lid(&self, id: Id) -> bool {
+        let Some(Berth::Set(prop, _)) = self.p(id).droid.as_ref().map(|d| d.berth) else { return false };
+        // (it is asked for everybody in the town who is about to say something, and nearly all of them sit somewhere else)
+        self.works.mills.iter().any(|m| m.stations.iter().enumerate().any(|(k, q)| q.kind == p::CHOIR && m.hushed(k) && self.floor_of(m.lot).is_some_and(|f| f.stands.get(k).is_some_and(|s| s.q.id == prop))))
     }
     /// Is that somebody who sits down there, and has to be fetched up before anybody could take them along?
     pub(in crate::life) fn is_down_there(&self, id: Id, l: Place) -> bool {

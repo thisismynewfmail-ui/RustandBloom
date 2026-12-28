@@ -418,6 +418,55 @@ fn factory(k: &mut Work) {
     lettering(k, "ANDROIDS", cx, y, z, on, off, gone);
 }
 
+/// Under the works, where the noise of it does not come: a tiled room with a drain in the floor, and against the two long walls of it the four that do something to whoever is in a head
+/// (`world::rigs::{twinner, splicer, reader, blanker}`). One goes down to it by a stair at the edge of the hall. It is very clean. There is a bench for those who have come with somebody.
+fn quiet_room(k: &mut Work, q: &Coat, (x0, z0, x1, z1): Rect, (sx, sz): (i32, i32)) {
+    let (y, over) = (-7, -1);
+    let kuro = k.o.culture == KURO;
+    let tile = if kuro { CONCRETE_DARK } else { WASH_TILE };
+    k.fill((x0 - 1, y, z0 - 1), (x1 + 1, over, z1 + 1), if kuro { CLAD_BLACK } else { tile });
+    k.hollow((x0, z0, x1, z1), y + 1, over - 1);
+    k.floor((x0, z0, x1, z1), y, |x, z| if (x + z) % 2 == 0 { tile } else if kuro { TILE_SLATE } else { TILE_WHITE });
+    // the ribs of it, and a line of light between them
+    for x in (x0..=x1).step_by(4) {
+        for z in [z0 - 1, z1 + 1] {
+            k.fill((x, y + 1, z), (x, over - 1, z), q.rib);
+            if x + 2 <= x1 { k.put(x + 2, over - 1, z, if kuro { NEON_BAR_WHITE } else { LED_WHITE }) }
+        }
+        for z in z0..=z1 { k.soft(x, over - 1, z, st(q.rib, shape::BEAM_Z)) }
+    }
+    // it falls a little towards the middle
+    let (mx, mz) = ((x0 + x1) / 2, (z0 + z1) / 2);
+    for x in mx - 2..=mx + 2 { k.put(x, y, mz, GRATE) }
+    lights(k, (x0, z0, x1, z1), over, (5, 4), if k.o.tier >= 3 { LAMP_TUBE } else { q.lamp });
+    // ---- the way down
+    k.flight((sx, y + 1, sz + 6), N, 7, 2, TREAD_PLATE, KEEP);
+    for z in sz..=sz + 5 {
+        for x in sx..=sx + 1 {
+            for a in over..=0 { if z > sz { k.put(x, a, z, AIR) } }
+        }
+    }
+    for z in sz..=sz + 6 {
+        for x in [sx - 1, sx + 2] {
+            if k.free(x, 1, z) { k.put(x, 1, z, st(q.rib, shape::FENCE)) }
+        }
+    }
+    for x in sx - 1..=sx + 2 { if k.free(x, 1, sz + 7) { k.put(x, 1, sz + 7, st(q.rib, shape::FENCE)) } }
+    // ---- the two that hold two of them to one side, where there is room; and the two that hold one
+    let feet = (y + 1) as f32;
+    let (a, b) = (z0 as f32, z1 as f32 + 1.0);
+    let left = x0 as f32;
+    k.prop(p::TWINNER, left + 4.4, feet, a + 1.62, 2.0);
+    k.prop(p::SPLICER, left + 4.4, feet, b - 1.5, 0.0);
+    k.prop(p::READER, left + 9.1, feet, a + 1.5, 2.0);
+    k.prop(p::BLANKER, left + 9.1, feet, b - 1.4, 0.0);
+    k.prop(p::HEAD_SHELF, left + 0.34, feet, (a + b) * 0.5 - 1.1, 1.0);
+    k.prop(p::HEAD_SHELF, left + 0.34, feet, (a + b) * 0.5 + 1.1, 1.0);
+    k.prop(p::BENCH, left + 12.2, feet, b - 0.55, 0.0);
+    k.prop(p::CLOCK, left + 6.9, feet + 2.7, a + 0.06, 2.0);
+    k.place("quietroom", (x0, z0, x1, z1), y + 1);
+}
+
 /// Three frames in which they are woken, a wall of shelves for the ones who are waiting, and the thing that keeps the
 /// list. Before anything else in the building: see at the top.
 fn shelves(k: &mut Work, n: usize, (x, z): (f32, f32), y: f32, face: usize) {
@@ -428,7 +477,7 @@ fn shelves(k: &mut Work, n: usize, (x, z): (f32, f32), y: f32, face: usize) {
 /// people in it. One of them was too large for anybody, and has been put on the roof to look over the sign.
 fn mill(k: &mut Work) -> (i32, i32) {
     let (w, d, t) = (k.w, k.d, k.o.tier);
-    k.sheet(40, 5);
+    k.sheet(40, 9);
     let q = coat(k, Sort::Mill);
     let (x0, x1, z0, zp, z1) = (1, w - 2, 2, 12, d - 2);
     let (up, top) = (6, 11);
@@ -656,6 +705,7 @@ fn mill(k: &mut Work) -> (i32, i32) {
     for (a, b) in [(4, 8), (6, 8), (4, 10), (6, 10)] {
         k.put(a, 12, b, q.rib);
     }
+    quiet_room(k, &q, (10, 15, 25, 25), (24, 15));
     k.sign(11, 6, z0 - 1, N);
     k.storeys = 2;
     k.entry(11, 0);
@@ -722,7 +772,7 @@ fn leaning(k: &mut Work, cx: i32) {
 /// goes round.
 fn glass_hall(k: &mut Work) -> (i32, i32) {
     let (w, d, t) = (k.w, k.d, k.o.tier);
-    k.sheet(44, 5);
+    k.sheet(44, 9);
     let q = coat(k, Sort::Glass);
     let (x0, x1, z0, zp, z1) = (1, w - 2, 3, 12, d - 2);
     let (up, top) = (5, 10);
@@ -921,6 +971,7 @@ fn glass_hall(k: &mut Work) -> (i32, i32) {
     } else {
         k.mover(v(25.5, top as f32 + 14.5, 7.5), Motion::Spin { axis: 1, rate: 0.021 }, b);
     }
+    quiet_room(k, &q, (10, 15, 25, 25), (24, 15));
     k.sign(16, 6, z0 - 1, N);
     k.storeys = 2;
     k.entry(16, 0);
@@ -955,7 +1006,7 @@ fn works(k: &mut Work) {
 }
 fn black_works(k: &mut Work) {
     let (w, d, t) = (k.w, k.d, k.o.tier);
-    k.sheet(46, 5);
+    k.sheet(46, 9);
     let q = coat(k, Sort::Glass);
     let tubes = [NEON_BAR_PINK, NEON_BAR_CYAN, NEON_BAR_VIOLET, NEON_BAR_GREEN];
     let glow = k.pick(&tubes);
@@ -1204,6 +1255,7 @@ fn black_works(k: &mut Work) {
     }
     k.post(20, 11, 25, 31, st(STEEL_DARK, shape::THIN));
     k.put(20, 32, 11, NEON_BAR_PINK);
+    quiet_room(k, &q, (7, 15, 22, 25), (21, 15));
     k.sign(16, 5, z0 - 1, N);
     k.storeys = 4;
     k.entry(16, 0);

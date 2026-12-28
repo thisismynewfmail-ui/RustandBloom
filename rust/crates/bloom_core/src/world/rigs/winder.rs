@@ -325,14 +325,16 @@ fn chest(m: &mut M, k: &Skin) {
         m.b(q * 18.0, 4.2, -15.0, 2.0, 1.3, 14.0, k.joint);
     }
     m.taper([0.0, 3.8, 38.0], [0.0, 16.0, 38.0], [30.0, 18.0], [14.0, 10.0], 0.0, k.plate, k.coat);
-    m.spine([0.0, 12.0, 38.0], [0.0, 106.0, 34.0], 12, 7.4, [0.0, 0.0, 1.0], 1.6, k.bone, k.tint);
+    // (the further in the darker, and what comes round to the front has worn bright: or nobody could tell its arms from its ribs)
+    let (inner, side) = (k.tint.mul(hx(0x94806E)), k.tint.mul(hx(0xC4B4A4)));
+    m.spine([0.0, 12.0, 38.0], [0.0, 106.0, 34.0], 12, 7.4, [0.0, 0.0, 1.0], 1.6, k.bone, inner);
     // (they come round further the higher they are: below them it is open, and one sees what is in there)
     let open = [62.0f32, 52.0, 43.0, 34.0, 26.0, 21.0];
     let (wide, deep) = ([37.0f32, 41.0, 44.0, 45.0, 44.0, 41.0], [56.0f32, 57.0, 58.0, 58.0, 57.0, 55.0]);
     let ends: Vec<[f32; 3]> = (0..6).map(|i| { let a = open[i].to_radians(); [a.sin() * wide[i], 17.0 + i as f32 * 12.2, 39.0 - (1.0 + a.cos()) * 0.5 * deep[i]] }).collect();
     for i in 0..6 {
         let y = 24.0 + i as f32 * 11.6;
-        m.rib([0.0, y, 39.0], wide[i], deep[i], y - ends[i][1], 2.8, open[i], k.bone, k.tint.scale(0.92 + 0.02 * i as f32));
+        m.rib([0.0, y, 39.0], wide[i], deep[i], y - ends[i][1], 2.8, open[i], k.bone, inner.scale(0.92 + 0.02 * i as f32));
     }
     for q in LR {
         // ---- what the ribs end in, from the lowest of them up to the collarbone
@@ -346,7 +348,7 @@ fn chest(m: &mut M, k: &Skin) {
             m.bolts([q * e[0], e[1], e[2] - 3.4], [q * e[0], e[1], e[2] - 3.4], 1, 1.8, [0.0, 0.0, -1.0]);
         }
         // ---- collarbones, and the sockets of the arms
-        m.horn(&[[q * 2.0, 104.0, 35.0], [q * 18.0, 106.0, 28.0], [q * 32.0, 104.0, 14.0], [q * 39.0, 97.0, 0.0]], &[4.2, 3.6, 3.8, 4.8], 7, k.bone, k.tint);
+        m.horn(&[[q * 2.0, 104.0, 35.0], [q * 18.0, 106.0, 28.0], [q * 32.0, 104.0, 14.0], [q * 39.0, 97.0, 0.0]], &[4.2, 3.6, 3.8, 4.8], 7, k.bone, side);
         // (three plates over the shoulder, each a little under the one before)
         for (i, (a, b)) in [(132.0f32, 78.0f32), (92.0, 38.0), (52.0, -4.0)].into_iter().enumerate() {
             let r = 9.4 - 0.7 * i as f32;
@@ -355,8 +357,8 @@ fn chest(m: &mut M, k: &Skin) {
         }
         m.round(at(q, 34.6, 94.0, -4.0), at(q, 37.0, 94.0, -4.0), 5.0, 5.0, 9, k.joint, W);
         // ---- it stands on two feet, like anybody
-        m.bone(at(q, 44.0, 6.0, 4.0), at(q, 45.0, 50.0, 12.0), 4.2, k.bone, k.tint);
-        m.bone(at(q, 45.0, 50.0, 12.0), at(q, 39.0, 94.0, 2.0), 3.8, k.bone, k.tint);
+        m.bone(at(q, 44.0, 6.0, 4.0), at(q, 45.0, 50.0, 12.0), 4.2, k.bone, side);
+        m.bone(at(q, 45.0, 50.0, 12.0), at(q, 39.0, 94.0, 2.0), 3.8, k.bone, side);
         m.round(at(q, 42.0, 50.0, 12.0), at(q, 48.6, 50.0, 12.0), 4.4, 4.4, 8, k.joint, W);
         m.taper(at(q, 44.0, 3.8, 2.0), at(q, 44.0, 11.0, 4.0), [13.0, 22.0], [8.0, 9.0], 0.0, k.joint, W);
         m.taper(at(q, 47.6, 16.0, 3.0), at(q, 48.6, 44.0, 8.0), [2.0, 7.0], [1.6, 5.0], 0.0, k.plate, k.coat);
@@ -364,8 +366,8 @@ fn chest(m: &mut M, k: &Skin) {
         // ---- the sleeves of the drawer
         m.round(at(q, 27.0, 90.0, 36.0), at(q, 27.0, 90.0, -4.0), 3.1, 3.1, 8, k.plate, k.coat);
         m.round(at(q, 27.0, 90.0, -1.0), at(q, 27.0, 90.0, -5.0), 3.9, 3.9, 8, k.joint, W);
-        m.bone(at(q, 28.0, 92.0, 20.0), at(q, 25.0, 103.0, 21.0), 2.0, k.bone, k.tint);
-        m.bone(at(q, 28.0, 90.0, 0.0), at(q, 36.0, 96.0, 4.0), 2.0, k.bone, k.tint);
+        m.bone(at(q, 28.0, 92.0, 20.0), at(q, 25.0, 103.0, 21.0), 2.0, k.bone, inner);
+        m.bone(at(q, 28.0, 90.0, 0.0), at(q, 36.0, 96.0, 4.0), 2.0, k.bone, inner);
         // ---- and where the axle turns
         m.taper(at(q, 28.6, 3.8, 13.0), at(q, 28.6, 42.0, 13.0), [4.6, 22.0], [3.6, 8.0], 0.0, k.joint, W);
         m.round(at(q, 27.0, 46.0, 13.0), at(q, 30.6, 46.0, 13.0), 5.4, 5.4, 9, k.plate, k.coat);
@@ -798,41 +800,44 @@ fn arm(c: &Cue, l: &Cargo, i: usize) -> (Hand, f32, [f32; 2]) {
     };
     (hand, bend, thumb)
 }
+/// Where the hood is when there is nothing to look at closely: outside of the wire, or that would run right across its eye.
+const HOME: Vec3 = Vec3::new(-23.0, 117.0, -14.0);
 /// The hood: where it is, and what it looks at.
 fn looks(c: &Cue, l: &Cargo) -> (Vec3, Vec3) {
     let n = held(l);
     let h = hatch(c, l);
     let eye = c.eye.unwrap_or(Vec3::new(60.0 * c.sway(0.031, 0.1), 52.0, -140.0));
-    let rest = (Vec3::new(-10.0 + 5.0 * c.sway(0.047, 0.0), 111.0 + 1.6 * c.sway(0.08, 0.3), -15.0 + 1.5 * c.sway(0.06, 0.0)), eye);
+    let rest = (HOME + Vec3::new(2.6 * c.sway(0.047, 0.0), 1.6 * c.sway(0.08, 0.3), 1.5 * c.sway(0.06, 0.0)), eye);
     let face = n + Vec3::new(0.0, l.head[0] * 0.5, l.head[1] * 0.4);
     // over their shoulder: not always the same one
     let side = if c.die(4) < 0.5 { 1.0f32 } else { -1.0 };
     let past = l.head[1] * 0.5 + 7.6;
-    let over = |s: f32| (n + Vec3::new(s * past, 16.0 + 1.2 * c.sway(0.11, 0.0), 1.0), h);
+    let over = (n + if side > 0.0 { Vec3::new(past, 16.0, 1.0) } else { Vec3::new(-9.0 - past, 30.0, 1.0) } + Vec3::Y * 1.2 * c.sway(0.11, 0.0), h);
     let m = |a: (Vec3, Vec3), b: (Vec3, Vec3), k: f32| (a.0.lerp(b.0, k), a.1.lerp(b.1, k));
+    // (the wire hangs between the one side and the other: if it has to go across, it goes round behind that)
+    let across = |a: (Vec3, Vec3), b: (Vec3, Vec3), k: f32, s: f32| { let q = m(a, b, k); (q.0 + Vec3::Z * if side == s { 15.0 * hump(k.sqrt()) } else { 0.0 }, q.1) };
     match c.beat.what {
         IDLE => rest,
-        TAKE => m(rest, (Vec3::new(-11.0, 112.0, -18.0), ring(c, l).0 + Vec3::Y * 4.0), c.from(0.1, 0.6)),
-        TURN => ((Vec3::new(-11.0, 112.0, -10.0)), face),
-        EMBRACE => m((Vec3::new(-11.0, 112.0, -10.0), face), over(side), c.from(0.4, 1.0)),
+        TAKE => m(rest, (HOME, ring(c, l).0 + Vec3::Y * 4.0), c.from(0.1, 0.6)),
+        TURN => (HOME, face),
+        EMBRACE => across((HOME, face), over, c.from(0.4, 1.0), 1.0),
         FACE => {
             // round in front of them, close to; first a little to one side and then to the other
             let s = if c.beat.arg & 1 == 0 { 1.0 } else { -1.0 };
             let close = (face + Vec3::new(-10.0 + 1.6 * s * (c.k * 7.0).sin(), 8.0 + 1.2 * (c.k * 5.0).cos(), 10.5 - 2.5 * hump(c.k)), face);
-            m(over(side), close, c.over(0.04, 0.32, 0.74, 1.0))
+            across(over, close, c.over(0.04, 0.32, 0.74, 1.0), -1.0)
         }
-        WARM => m(over(side), (n + Vec3::new(12.0, 21.0, 4.0), LIT - Vec3::Y * 1.0), c.over(0.06, 0.34, 0.8, 1.0)),
+        WARM => across(over, (n + Vec3::new(12.0, 21.0, 4.0), LIT - Vec3::Y * 1.0), c.over(0.06, 0.34, 0.8, 1.0), -1.0),
         DRAW | FEED => {
             // it watches it go by; and now and then the face, to see how they take it
             let up = (c.t * 0.42 + c.die(7) * 6.0).sin().max(0.0).powi(8);
             let up = ease((up * 3.0).min(1.0));
-            let (a, b) = (over(side), (n + Vec3::new(side * past, 19.0, 6.0), face));
-            let q = m(a, b, up);
+            let q = m(over, (over.0 + if side > 0.0 { Vec3::new(0.0, 3.0, 5.0) } else { Vec3::new(3.0, -3.0, 5.0) }, face), up);
             (q.0 + Vec3::new(0.0, 0.5 * c.voice, 0.0), q.1)
         }
-        LOOSE => m(over(side), (Vec3::new(-11.0, 112.0, -12.0), face), c.from(0.0, 0.6)),
-        LET | LAY => m((Vec3::new(-11.0, 112.0, -12.0), ring(c, l).0), rest, c.from(0.5, 1.0)),
-        _ => over(side),
+        LOOSE => across(over, (HOME, face), c.from(0.0, 0.6), 1.0),
+        LET | LAY => m((HOME, ring(c, l).0), rest, c.from(0.5, 1.0)),
+        _ => over,
     }
 }
 /// Where the cell is held up to the light.
@@ -885,7 +890,8 @@ fn hooked(c: &Cue, l: &Cargo) -> (Hand, f32, f32) {
     let h = hatch(c, l);
     let rest = (OVER[0] + Vec3::new(1.5 * c.sway(0.06, 0.0), 1.5 * c.sway(0.08, 0.5), 0.0), Quat::from_rotation_z(0.05 * c.sway(0.09, 0.0)));
     let down = Quat::from_rotation_arc(Vec3::NEG_Y, Vec3::Z);
-    let (off, on) = ((h - Vec3::Z * 22.0, down), (h - Vec3::Z * 11.4, down));
+    // (a little to its own side, and no further out than its arm is long)
+    let (off, on) = ((h + Vec3::new(-5.0, 3.0, -18.0), down), (h - Vec3::Z * 11.4, down));
     let runs = (h + Vec3::new(0.8, 9.0, -13.0), Quat::IDENTITY);
     match c.beat.what {
         FISH => {

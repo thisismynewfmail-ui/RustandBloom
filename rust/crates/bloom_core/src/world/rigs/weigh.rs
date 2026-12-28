@@ -1176,10 +1176,10 @@ fn looks(c: &Cue, l: &Cargo, neck: Vec3) -> (Vec3, Vec3, f32) {
         LOWER => {
             // it goes down with them as far as its neck allows, and then it looks after them
             let k = c.from(0.52, 0.74);
-            let y = (head.y + 7.0).max(39.0 - 6.0 * k);
+            let y = (head.y + 7.0).max(44.0 - 3.4 * k);
             (Vec3::new(9.0 - 6.0 * k, y, -20.0 + 7.0 * k), if head.y > -58.0 { head } else { head.with_y(-58.0) }, 8.0)
         }
-        RISE => { let k = c.from(0.16, 0.5); (Vec3::new(3.0, 33.0, -13.0).lerp(Vec3::new(6.0, 68.0, -28.0), k), Vec3::new(0.0, -58.0, -5.0).lerp(Vec3::new(0.0, 20.0, -4.0), k), 8.0 * (1.0 - k)) }
+        RISE => { let k = c.from(0.16, 0.5); (Vec3::new(3.0, 40.6, -13.0).lerp(Vec3::new(6.0, 68.0, -28.0), k), Vec3::new(0.0, -58.0, -5.0).lerp(Vec3::new(0.0, 20.0, -4.0), k), 8.0 * (1.0 - k)) }
         WIPE => (Vec3::new(8.0, 50.0 - 8.0 * hump((c.k - 0.4) / 0.4), -29.0), Vec3::new(-3.0, PLATE, -3.0), 10.0 * c.sway(0.2, 0.0)),
         BACK => (neck + Vec3::new(17.0, 15.0, 12.0).lerp(Vec3::new(9.0, 17.0, -24.0), 1.0 - c.from(0.1, 0.8)), head, 8.0),
         _ => (neck + Vec3::new(9.0, 14.0, -26.0), head, 0.0),

@@ -576,8 +576,11 @@ fn hand(m: &mut M, o: Vec3, c: u32) {
         let l = [2.8, 3.5, 3.3, 2.4][f];
         m.horn(&[at(x, 1.4, 0.0), at(x * 1.12, 1.6 + l * 0.5, -0.4), at(x * 1.16, 1.6 + l * 0.9, -1.5), at(x * 1.12, 1.5 + l * 0.86, -2.7)], &[0.68, 0.62, 0.56, 0.38], 5, "ceramic", c.scale(0.98));
         m.b(o.x + x * 1.12, o.y + 1.3 + l * 0.5, o.z - 0.4, 1.4, 0.5, 1.4, "steel_dark");
+        m.t(o.x + x * 1.12, o.y + 1.0 + l * 0.86, o.z - 2.5, 0.9, 1.0, 0.8, "rubber", hx(0x5C5256));
     }
     m.horn(&[at(2.0, -0.6, -0.2), at(3.6, 0.8, -1.0), at(3.7, 2.4, -1.8)], &[0.78, 0.66, 0.42], 5, "ceramic", c);
+    // (what it held things with. It is worn through in the middle)
+    m.taper(at(0.0, -1.6, -0.9), at(0.0, 1.1, -0.9), [2.2, 0.4], [3.4, 0.4], 0.0, "rubber", hx(0x7A7074));
 }
 
 /// The ledge, and who is on it. There is a place free, and it has been wiped.
@@ -616,8 +619,8 @@ fn ledge(m: &mut M, k: &Skin, on: bool) {
         m.b(o.x, y, o.z, 2.6, 0.6, 2.6, "brass");
         m.joint(STARE[n], o.into(), |m| eyeball(m, o, [2.2, 2.0][n], [0x6A4A28, 0x4A8A58][n]));
     }
-    m.joint(THING[0], (stands(HOME[0]) + Vec3::Y * 3.0).into(), |m| hand(m, stands(HOME[0]) + Vec3::Y * 3.0, 0xE0D4C6));
-    // teeth, all of them; an ear; and something that somebody had on a chain
+    m.joint(THING[0], (stands(HOME[0]) + Vec3::Y * 3.0).into(), |m| hand(m, stands(HOME[0]) + Vec3::Y * 3.0, 0xE8B090));
+    // teeth, all of them; an ear; and the place that is free
     for q in LR {
         for n in 0..5 {
             let a = (n as f32 - 2.0) * 0.52;
@@ -828,9 +831,9 @@ fn thing(c: &Cue, i: usize) -> (Vec3, Quat) {
         return (home, looks_round(c, home, i));
     }
     let (u, _) = along();
-    // looking out: the eye straight, and the hand with its fingers through
-    let out = if i == 0 { Quat::from_rotation_x(-0.75) } else { looks_round(c, spot(GAP, FRONT, R), i) };
-    let gap = spot(GAP, FRONT, if i == 0 { R - 0.6 } else { R - 1.4 });
+    // looking out: the eye straight, and the hand as one lays it against a window
+    let out = if i == 0 { Quat::from_rotation_x(-0.22) } else { looks_round(c, spot(GAP, FRONT, R), i) };
+    let gap = spot(GAP, FRONT, if i == 0 { R + 0.6 } else { R - 1.4 });
     // (so far round it lies, when it lies at the bottom)
     const LIES: f32 = 190.0;
     let lying = |a: f32| (spot(GAP, a, R - 3.6), Quat::from_axis_angle(u, (a - FRONT).to_radians()) * out);
@@ -1183,7 +1186,7 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
             add(Stuff::Shards, Vec3::new(67.0, 23.0, 1.0), Vec3::new(13.0, -3.0, 0.0), c.over(0.0, 0.2, 0.8, 1.0), hue);
         },
         TIP | LAST => {
-            let i = if c.is(LAST) { 0 } else { (b.arg as usize - 1).min(2) };
+            let i = if c.is(LAST) { 0 } else { (b.arg as usize).saturating_sub(1).min(2) };
             add(Stuff::Dust, bed(j, i), Vec3::new(12.0, 6.0, 0.0), 0.7 * c.over(0.5, 0.62, 0.8, 0.96), 0xA89C90);
         }
         _ => {}

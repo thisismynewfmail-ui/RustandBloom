@@ -1307,6 +1307,19 @@ impl Society {
         self.other_dice(id);
         id
     }
+    /// One more of those who work under a yard, in the place of one who is gone.
+    pub(super) fn another_of_the_crew(&mut self, l: Place, name: &str, role: Role, r: &mut Rng) {
+        let id = self.people.len() as Id;
+        let (land, clock) = (self.land.clone(), self.clock);
+        let mut p = one_of_the_crew(id, l, name, role, &land, &clock, r);
+        p.fate = self.decree;
+        self.people.push(p);
+        self.grow();
+        self.towns[l.0 as usize].folk.push(id);
+        self.other_dice(id);
+        self.next(id);
+        self.assign_android(id, l, role);
+    }
     /// The papers are somebody's now: it goes to live with them, and does what there is to do about the house. Whoever had it
     /// before has it no longer, and neither has any place.
     pub fn give_android(&mut self, id: Id, to: Id) {

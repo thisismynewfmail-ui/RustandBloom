@@ -222,6 +222,9 @@ struct Books {
     /// has anybody been let down to see who works under the yards?
     #[serde(default)]
     crewed: bool,
+    /// and has the ground been opened there at all?
+    #[serde(default)]
+    dug: bool,
     /// and somebody in every other lamp? And which glass bells have been looked into
     #[serde(default)]
     heads: bool,
@@ -426,6 +429,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             bedded: true,
             droids: true,
             crewed: true,
+            dug: true,
             heads: true,
             bells: s.bells_looked_into(),
             pack: s.pack.clone(),
@@ -683,6 +687,9 @@ impl Keeper {
         }
         soc.raise_sites();
         soc.mend_places();
+        if !b.dug {
+            soc.yards_are_opened();
+        }
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
         for (i, v) in b.trail {
@@ -716,6 +723,13 @@ impl Keeper {
                 c.sec[i] = unslab(s);
             }
             c.props = p.props;
+            if !b.dug {
+                // (whoever had swung a door there had the old shed put away with it)
+                for l in soc.dug_under() {
+                    let h = soc.land.raise(l.0, l.1);
+                    if h.touches(p.at.0, p.at.1) { h.renew(&mut c) }
+                }
+            }
             c.edited = true;
             c.rebuild_top();
             store.insert(c);

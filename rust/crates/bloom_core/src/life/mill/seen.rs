@@ -71,6 +71,14 @@ use crate::life::tidings::Tone;
 use crate::world::rig::{Cue, Grip, Sitter};
 use glam::{Affine3A, Quat, Vec3};
 
+/// Where one had better not put one's foot: over which of them, how far to each side of its middle and from how high to how high (texels), what it does to whoever is there, and how
+/// hard. (They were built with a rim that comes up to one's waist, for those who work there, and nobody has ever thought of anybody who comes down from the gallery.)
+const MOUTHS: [(u16, [f32; 2], [f32; 2], crate::life::med::How, f32); 4] = [
+    (kinds::JAW, [36.0, 30.0], [52.0, 96.0], crate::life::med::How::Crush, 52.0),
+    (kinds::TEETH, [46.0, 26.0], [40.0, 92.0], crate::life::med::How::Edge, 46.0),
+    (kinds::CRUCIBLE, [38.0, 38.0], [30.0, 122.0], crate::life::med::How::Fire, 70.0),
+    (kinds::CASTER, [54.0, 54.0], [40.0, 62.0], crate::life::med::How::Fire, 16.0),
+];
 /// As far as this a plant is stepped with the stage, and its people are put where it has them, metres.
 const NEAR: f32 = 74.0;
 
@@ -90,6 +98,10 @@ pub struct Nearby {
     pub pictures: Vec<view::Picture>,
     /// what any other machine with joints round here is at, by the number of the piece of furniture (`life::engine`)
     pub busy: FxHashMap<u32, Cue>,
+    /// where the ground has been told of the belts, and of which
+    laid: FxHashMap<Place, Vec<[f32; 6]>>,
+    /// how long it is until what somebody has put a foot into bites again
+    bites: f32,
 }
 
 impl Nearby {
@@ -102,6 +114,29 @@ impl Nearby {
     }
 }
 impl Stage {
+    /// What there is to hear of a plant from where the player stands, all of it together: from the lowest floors, from a gallery over the well, and through a pane of glass, 0..1 each. And whether it goes.
+    pub fn air_of_the_plant(&self) -> [f32; 3] {
+        let (p, mut v) = (self.you.pos, [0.0f32; 3]);
+        for q in &self.plants.pictures {
+            let Some(hall) = q.floor.stands.iter().find(|s| s.q.kind == kinds::WEIGH_CRADLE).map(|s| s.at.translation) else { continue };
+            let s = &self.soc.land.towns[q.lot.0 as usize].lots[q.lot.1 as usize].stand;
+            let (w, d) = s.span();
+            let off = |a: f32, lo: i32, n: i32| (lo as f32 - a).max(a - (lo + n) as f32).max(0.0);
+            let far = off(p.x, s.x, w).hypot(off(p.z, s.z, d));
+            let down = hall.y - p.y;
+            // (it takes breath when somebody has stopped it)
+            let goes = if q.mill.stands_still() { 0.12 } else { 0.55 + 0.45 * q.mill.pace.min(1.4) };
+            if down > 2.5 {
+                let k = (1.0 - far / 5.0).clamp(0.0, 1.0) * goes;
+                let low = ((down - 13.0) / 10.0).clamp(0.0, 1.0);
+                v[0] = v[0].max(k * low);
+                v[1] = v[1].max(k * (1.0 - 0.75 * low));
+            } else {
+                v[2] = v[2].max((1.0 - far / 26.0).clamp(0.0, 1.0).powi(2) * goes * if far > 0.0 { 0.55 } else { 1.0 });
+            }
+        }
+        v
+    }
     /// The plants there are round here, a tick of each; and whoever is in them is where they have got to.
     pub(in crate::life) fn the_plants(&mut self, dt: f32) {
         self.plants.due -= dt;
@@ -115,6 +150,7 @@ impl Stage {
                 self.you.here && x.hypot(z) < NEAR && self.store.loaded(s.x + w / 2, s.z + d / 2)
             };
             self.plants.lots = self.soc.yards().into_iter().filter(here).collect();
+            for l in self.plants.lots.clone() { self.lays_the_belts(l) }
         }
         let lots = self.plants.lots.clone();
         let mut pictures = vec![];
@@ -130,6 +166,7 @@ impl Stage {
             self.what_is_heard(l, k, &f);
             self.what_is_said(l, k, &f, dt);
             self.what_lies_on_it(l, k, &f);
+            self.has_a_foot_in_it(k, &f, dt);
             let cues = self.cues_of(k, &f);
             for i in 0..self.soc.works.mills[k].loads.len() {
                 let m = &self.soc.works.mills[k];
@@ -153,6 +190,49 @@ impl Stage {
                 }
             }
             self.refit(id);
+        }
+    }
+    /// The belts are in everybody's way, as tables are: the ground is told, and told again when it has been taken up and laid anew.
+    fn lays_the_belts(&mut self, l: Place) {
+        let Some(f) = self.soc.floor(l) else { return };
+        let id = 0xB000_0000 | (l.0 as u32) << 16 | l.1 as u32;
+        let new = f.blocks.clone();
+        let old = self.plants.laid.get(&l).cloned().unwrap_or_default();
+        let gone = |b: &[f32; 6]| {
+            let k = (((b[0] + b[3]) * 0.5).floor() as i32 >> 5, ((b[2] + b[5]) * 0.5).floor() as i32 >> 5);
+            self.store.col(k.0, k.1).is_some_and(|c| c.try_read().is_some_and(|c| !c.guests.iter().any(|g| g.0 == id)))
+        };
+        if new != old || new.iter().any(gone) {
+            crate::life::drive::roll::guest(&self.store.clone(), id, &old, &new);
+            self.plants.laid.insert(l, new);
+        }
+    }
+    /// Somebody who has no business there is standing in one of the mouths, and it goes. It makes no difference to it.
+    fn has_a_foot_in_it(&mut self, k: usize, f: &Floor, dt: f32) {
+        use crate::life::med::Part;
+        self.plants.bites = (self.plants.bites - dt).max(0.0);
+        if !self.you.here || self.plants.bites > 0.0 || self.god || self.creative || self.you.drive.is_some() || !self.soc.p(YOU).alive() {
+            return;
+        }
+        let m = &self.soc.works.mills[k];
+        let Some((s, how, hard)) = f.stands.iter().enumerate().find_map(|(i, s)| {
+            let (_, wide, high, how, hard) = MOUTHS.into_iter().find(|q| q.0 == s.q.kind)?;
+            let p = s.at.inverse().transform_point3(self.you.pos) * 32.0;
+            // (metal is as hot when it stands still)
+            let runs = if how == crate::life::med::How::Fire { 0.4 + m.stations[i].heat } else { m.stations[i].run };
+            (p.x.abs() < wide[0] && p.z.abs() < wide[1] && (high[0]..high[1]).contains(&p.y) && runs > 0.15).then_some((i, how, hard * (0.5 + 0.5 * runs)))
+        }) else { return };
+        self.plants.bites = 0.45;
+        // (it begins with the feet, and has them before one has understood what it is)
+        let mut r = self.rng.fork("mouth");
+        let part = *r.pick(&[Part::FootL, Part::FootR, Part::ShinL, Part::ShinR, Part::ThighL, Part::ThighR]);
+        let b = self.soc.p_mut(YOU).hurt(part, how, hard, 0.0, &mut r);
+        self.events.push(Event::Hurt { part, force: b.depth.max(0.4), how });
+        self.events.push(Event::Sound { name: if how == crate::life::med::How::Fire { "quench_hiss" } else { "deep_crunch" }, at: self.you.pos, loud: 0.8 });
+        self.plants.last = Some(f.stands[s].rig.calls.to_string());
+        if b.killed || !self.soc.p(YOU).alive() {
+            self.soc.die(YOU, &format!("one step too far into {}", f.stands[s].rig.calls), 0);
+            self.events.push(Event::Died { who: YOU });
         }
     }
     /// Whatever lies on one of the belts goes where that goes, whoever put it there: a head, an arm, somebody's coat. And what has been let fall into a mouth that is open is in it.
@@ -242,7 +322,7 @@ impl Stage {
         self.soc.p_mut(id).at = to.into();
     }
     /// They are where the plant has them, to a hair, and held as it holds them.
-    fn hangs_there(&mut self, id: Id, g: Grip) {
+    pub(in crate::life) fn hangs_there(&mut self, id: Id, g: Grip) {
         let Some(d) = self.soc.p(id).droid.as_deref() else { return };
         let trunk = d.torso.is_some();
         let Some(a) = self.get(id) else { return };

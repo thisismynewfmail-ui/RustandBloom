@@ -4,8 +4,8 @@
 //! Something slips; it lets go, and takes a better hold. It has never been known to lose its temper. Then they are drawn up out of the others, by the scruff, and hang there inside the cage of its
 //! fingers, with a lens over them, and it waits until they have stopped swinging.
 //!
-//! There is a scarf round one of the fingers. It has been there since before anybody can remember, and nobody has a ladder that is long enough. What there is to be afraid of is how patient it is with
-//! things that slip.
+//! There is a scarf round one of the fingers. It has been there since before anybody can remember, and nobody has a ladder that is long enough. Round another there is a hand. Whoever that belonged to
+//! held on; the hand still does. In three of the knuckles there is hair, and it is not all of one colour. What there is to be afraid of is how patient it is with things that slip.
 
 use super::shapes::{Skin, OILED, RUB};
 use crate::droid::Seat;
@@ -45,6 +45,9 @@ const LID: [u8; 2] = [11, 12];
 const SCARF: u8 = 13;
 const COG: u8 = 14;
 const LAMP: u8 = 15;
+/// what has caught in its knuckles: which finger, what colour, and how long
+const HAIR: [u8; 3] = [16, 17, 18];
+const LOCKS: [(usize, u32, f32); 3] = [(0, 0xE8C878, 19.0), (3, 0x30282C, 23.0), (6, 0xB0482C, 14.0)];
 /// the first length of every finger, and the second
 const FINGER: [[u8; 2]; 8] = [[20, 21], [22, 23], [24, 25], [26, 27], [28, 29], [30, 31], [32, 33], [34, 35]];
 
@@ -209,32 +212,48 @@ fn hand(m: &mut M, k: &Skin, on: bool) {
         m.joint(a, at(ROOT), |m| {
             let pin = |m: &mut M, c: [f32; 3], l: f32, r: f32, w: &str| m.horn(&[(Vec3::from(c) - t * l).into(), (Vec3::from(c) + t * l).into()], &[r], 7, w, W);
             pin(m, at(ROOT), 2.4, 2.4, k.joint);
-            m.horn(&[at(ROOT), on_it(ROOT, n, 0.16, 0.0), on_it(ROOT, n, 0.5, 0.3), on_it(ROOT, n, 0.84, 0.0), at(n)], &[1.7, 2.3, 1.5, 2.0, 1.6], 6, k.bone, k.tint);
-            m.taper(on_it(ROOT, n, 0.14, -1.7), on_it(ROOT, n, 0.82, -1.5), [2.8, 1.1], [1.9, 0.8], 0.0, k.plate, k.coat);
+            m.horn(&[at(ROOT), on_it(ROOT, n, 0.16, 0.0), on_it(ROOT, n, 0.5, 0.3), on_it(ROOT, n, 0.84, 0.0), at(n)], &[2.1, 2.9, 1.9, 2.5, 2.1], 7, k.bone, k.tint);
+            m.taper(on_it(ROOT, n, 0.14, -2.3), on_it(ROOT, n, 0.82, -2.0), [3.8, 1.3], [2.4, 0.9], 0.0, k.plate, k.coat);
             // a sinew along the inside, that pulls it shut
-            m.horn(&[on_it(ROOT, n, 0.04, 2.6), on_it(ROOT, n, 0.5, 2.9), on_it(ROOT, n, 0.98, 2.2)], &[0.5], 5, "cable_red", W);
+            m.horn(&[on_it(ROOT, n, 0.04, 2.8), on_it(ROOT, n, 0.5, 3.4), on_it(ROOT, n, 0.98, 2.5)], &[0.55], 5, "cable_red", W);
             if i == 2 {
                 // this one was broken, and has been set
                 for q in LR {
-                    let o = t * q * 2.1;
+                    let o = t * q * 2.6;
                     let (u, v) = (Vec3::from(on_it(ROOT, n, 0.22, 0.4)) + o, Vec3::from(on_it(ROOT, n, 0.80, 0.4)) + o);
                     m.horn(&[u.into(), v.into()], &[0.6], 5, "birch_planks", W);
                 }
                 for u in [0.30f32, 0.52, 0.72] {
-                    m.horn(&[on_it(ROOT, n, u - 0.04, 0.2), on_it(ROOT, n, u + 0.04, 0.2)], &[2.9], 7, "rope_bale", W);
+                    m.horn(&[on_it(ROOT, n, u - 0.04, 0.2), on_it(ROOT, n, u + 0.04, 0.2)], &[3.5], 7, "rope_bale", W);
                 }
             }
+            for (id, (_, hue, long)) in HAIR.into_iter().zip(LOCKS).filter(|q| q.1.0 == i) {
+                // it was somebody's, and they were pulled away from it
+                let c = Vec3::from(at(n)) + t * 2.7;
+                m.joint(id, c.into(), |m| {
+                    m.horn(&[(c - Vec3::Y * 1.0).into(), (c + Vec3::Y * 1.0).into()], &[0.9], 5, "hair", hx(hue));
+                    for (n, (x, z, l)) in [(0.5f32, 0.7f32, 1.0f32), (1.5, -0.5, 0.72), (-0.7, 0.3, 0.86), (0.2, -1.3, 0.5)].into_iter().enumerate() {
+                        let curl = if n % 2 == 0 { 0.9 } else { -0.8 };
+                        let p = |u: f32, o: f32| (c + Vec3::new(x * (0.3 + u) + o, -long * l * u, z * (0.3 + u) - o * 0.6)).to_array();
+                        m.horn(&[p(0.0, 0.0), p(0.36, curl), p(0.72, -curl * 0.5), p(1.0, curl * 0.4)], &[0.55, 0.62, 0.46, 0.1], 4, "hair", hx(hue));
+                    }
+                });
+            }
             m.joint(b, at(n), |m| {
-                pin(m, at(n), 2.1, 2.2, k.joint);
-                pin(m, at(n), 2.6, 0.9, "brass");
-                m.horn(&[at(n), on_it(n, tip, 0.12, 0.0), on_it(n, tip, 0.45, -0.5), on_it(n, tip, 0.78, 0.0), at(tip)], &[1.5, 1.9, 1.3, 1.0, 0.3], 6, k.bone, k.tint);
+                pin(m, at(n), 2.6, 2.7, k.joint);
+                pin(m, at(n), 3.1, 1.1, "brass");
+                m.horn(&[at(n), on_it(n, tip, 0.12, 0.0), on_it(n, tip, 0.45, -0.5), on_it(n, tip, 0.78, 0.0), at(tip)], &[1.9, 2.4, 1.7, 1.25, 0.35], 7, k.bone, k.tint);
                 // worn, on the inside, as a hand is; and a nail
-                m.taper(on_it(n, tip, 0.42, 0.9), on_it(n, tip, 0.86, 0.7), [2.4, 0.9], [1.4, 0.7], 0.0, "leather", hx(0x887868));
-                m.horn(&[on_it(n, tip, 0.80, -0.9), on_it(n, tip, 0.96, -0.6), on_it(n, tip, 1.05, 0.5)], &[0.8, 0.6, 0.12], 5, "brushed", OILED);
+                m.taper(on_it(n, tip, 0.42, 1.2), on_it(n, tip, 0.86, 0.9), [2.8, 1.0], [1.6, 0.8], 0.0, "leather", hx(0x887868));
+                m.horn(&[on_it(n, tip, 0.78, -1.1), on_it(n, tip, 0.95, -0.8), on_it(n, tip, 1.06, 0.5)], &[1.0, 0.75, 0.12], 5, "brushed", OILED);
+                if i == 1 {
+                    let w = (Vec3::from(at(tip)) - Vec3::from(at(n))).normalize_or(Vec3::NEG_Y);
+                    clinging(m, k, on_it(n, tip, 0.36, -0.4).into(), [w, t, w.cross(t)]);
+                }
                 if i == 5 {
                     // somebody's
                     let c = on_it(n, tip, 0.34, 0.0);
-                    m.horn(&[on_it(n, tip, 0.30, 0.0), on_it(n, tip, 0.40, 0.0)], &[2.4], 7, "knit", hx(0x9A3A34));
+                    m.horn(&[on_it(n, tip, 0.29, -0.2), on_it(n, tip, 0.40, -0.3)], &[2.8], 7, "knit", hx(0x9A3A34));
                     m.joint(SCARF, c, |m| {
                         m.taper([c[0], c[1] + 0.6, c[2]], [c[0] + 0.6, c[1] - 9.0, c[2]], [2.6, 1.2], [3.6, 0.6], 0.0, "knit", hx(0x9A3A34));
                         m.taper([c[0] + 1.0, c[1] + 0.4, c[2] + 0.6], [c[0] + 2.0, c[1] - 6.6, c[2] + 0.9], [2.4, 1.0], [3.4, 0.5], 0.0, "knit", hx(0x8A322E));
@@ -242,6 +261,26 @@ fn hand(m: &mut M, k: &Skin, on: bool) {
                 }
             });
         });
+    }
+}
+
+/// A hand that has closed round one of its fingers, and has not let go since, with what is left of a wrist. Along the finger is `by[0]`, to the side of it `by[1]`, and inward `by[2]`.
+fn clinging(m: &mut M, k: &Skin, c: Vec3, by: [Vec3; 3]) {
+    let p = |a: f32, b: f32, d: f32| (c + by[0] * a + by[1] * b + by[2] * d).to_array();
+    let white = hx(0xF0E6DC);
+    m.taper(p(-2.1, 2.6, 0.1), p(2.1, 2.7, 0.1), [1.4, 3.5], [1.4, 3.3], 0.0, "porcelain", white);
+    for (i, long) in [0.9f32, 1.0, 0.94, 0.8].into_iter().enumerate() {
+        let a = i as f32 * 1.12 - 1.7;
+        m.horn(&[p(a, 2.6, -1.6), p(a - 0.1, 0.9, -2.7), p(a - 0.1, -1.6, -2.3), p(a, -2.5 * long, 0.2), p(a + 0.1, -1.7 * long, 2.0 * long)], &[0.62, 0.6, 0.56, 0.54, 0.4], 5, "porcelain", white);
+        m.horn(&[p(a - 0.1, -1.2, -2.5), p(a - 0.1, -2.0, -2.0)], &[0.66], 5, k.joint, W);
+    }
+    m.horn(&[p(-1.3, 2.7, 1.5), p(-1.9, 1.5, 2.6), p(-2.1, -0.4, 2.7)], &[0.75, 0.68, 0.45], 5, "porcelain", white);
+    // the wrist; and there it ends
+    m.horn(&[p(1.8, 3.0, 0.4), p(3.6, 3.7, 0.7)], &[1.05], 6, k.joint, W);
+    m.horn(&[p(3.2, 3.6, 0.6), p(5.0, 4.3, 0.9), p(7.4, 5.0, 1.1)], &[1.35, 1.7, 1.55], 7, "porcelain", white);
+    m.horn(&[p(6.8, 4.9, 1.0), p(8.4, 5.3, 1.2)], &[0.7], 5, "steel", W);
+    for (x, z, l, t) in [(-0.8f32, 0.5f32, 4.6f32, "cable_red"), (0.7, 0.6, 3.2, "cable_black"), (0.2, -0.9, 5.4, "cable_red")] {
+        m.horn(&[p(7.0, 5.0 + x, 1.1 + z), p(7.4 + l * 0.5, 5.2 + x * 1.9, 1.2 + z * 1.6), p(7.4 + l, 5.0 + x * 1.5, 1.2 + z * 2.6)], &[0.34, 0.32, 0.16], 4, t, W);
     }
 }
 
@@ -283,8 +322,9 @@ fn lift(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     v.push(Beat::new(RAISE, r.range(1.8, 2.4)));
     v.push(Beat::new(CROSS, r.range(4.6, 6.0) * slow.max(0.85)));
     v.push(Beat::of(STILL, 1, if l.soul { r.range(4.6, 7.0) } else { 3.4 }));
-    v.push(Beat::of(LET, 0, r.range(2.0, 2.6)).does(Does::Gives(0, 1)).at(0.42));
-    v.push(Beat::of(HOME, 0, r.range(3.0, 4.0)));
+    let high = tells(HOPPER.y + l.lift() + grasp(l).over);
+    v.push(Beat::of(LET, high, r.range(2.0, 2.6)).does(Does::Gives(0, 1)).at(OPENS));
+    v.push(Beat::of(HOME, high, r.range(3.0, 4.0)));
     v
 }
 fn drop_again(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
@@ -306,10 +346,10 @@ fn drop_again(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
             v.push(Beat::of(LOOK, r.below(2) as u8, r.range(2.0, 4.0)));
         }
         // and it opens its hand, and looks after them
-        let b = Beat::of(DROP, r.below(2) as u8, r.range(2.8, 3.6));
+        let b = Beat::of(DROP, tells(clear(l) + grasp(l).over), r.range(2.8, 3.6));
         v.push(if n + 1 == times { b.does(Does::Gives(0, 0)).at(0.86) } else { b });
     }
-    v.push(Beat::of(HOME, 1, r.range(3.4, 4.4)));
+    v.push(Beat::of(HOME, tells(clear(l) + grasp(l).over), r.range(3.4, 4.4)));
     v
 }
 fn feels(b: &Beat) -> Touch {
@@ -325,6 +365,14 @@ fn feels(b: &Beat) -> Touch {
 }
 
 // ---------------------------------------------------------------------------------------- how it stands
+
+/// How high the hand is when it opens; that goes into the number of the beat, and into that of the next. For when they are gone it has nothing else to go by.
+fn tells(y: f32) -> u8 {
+    ((y - 78.0) * 2.0).round().clamp(0.0, 255.0) as u8
+}
+fn told(b: u8) -> f32 {
+    78.0 + b as f32 * 0.5
+}
 
 /// How it takes hold of that: how far over it the middle of the hand is, and where the tips of the fingers go: how far out, and how high from the hand.
 struct Grasp {
@@ -401,11 +449,13 @@ fn hang(c: &Cue, l: &Cargo) -> Hang {
             let back = 9.0 * hump((c.k - 0.03) / 0.40) - 8.0 * c.from(0.55, 1.0);
             Hang { at: high.lerp(far, k), swing: [back, 1.6 * c.sway(0.21, 0.0) * hump(c.k)] }
         }
-        LET => still(far + Vec3::Y * 3.0 * c.from(0.44, 0.62)),
-        DROP => still(up + Vec3::Y * 4.0 * hump((c.k - 0.14) / 0.3)),
+        LET => still(Vec3::new(HOPPER.x, told(b.arg) + 3.0 * c.from(OPENS, 0.62), 0.0)),
+        DROP => still(Vec3::new(HEAP.x, told(b.arg) + 4.0 * hump((c.k - 0.14) / 0.3), 0.0)),
         AGAIN => { let q = still(up.lerp(on + Vec3::Y * 7.0, c.from(0.10, 0.94))); Hang { swing: [q.swing[0] * (1.0 - c.k), q.swing[1] * (1.0 - c.k)], ..q } }
         HOME => {
-            let from = if b.arg == 0 { far + Vec3::Y * 3.0 } else { up };
+            // (over the hopper it is never so low, and over the heap never so high)
+            let y = told(b.arg);
+            let from = if y > 152.0 { Vec3::new(HOPPER.x, y + 3.0, 0.0) } else { Vec3::new(HEAP.x, y, 0.0) };
             let to = idle(c);
             let at = Vec3::new(from.x + (to.at.x - from.x) * c.from(0.20, 1.0), from.y + (to.at.y - from.y) * c.from(0.0, 0.7), to.at.z * c.k);
             Hang { at, swing: [to.swing[0] * c.k + 5.0 * (from.x - to.at.x).signum() * hump((c.k - 0.2) / 0.5), to.swing[1] * c.k] }
@@ -431,11 +481,14 @@ fn tug(c: &Cue) -> f32 {
 fn falls(far: f32) -> f32 {
     (2.0 * far / 313.0).sqrt()
 }
+/// When in the beat its fingers open. (It may have to stand there with them until there is room for them below: so not a finger moves before.)
+const OPENS: f32 = 0.30;
 /// Is it between its fingers now?
 fn has(c: &Cue) -> bool {
-    match c.beat.what { TUG | MEND | PULL | STILL | LOOK | RAISE | CROSS => true, SLIP => c.k < 0.10, LET => c.k < 0.42, DROP => c.k < 0.16, _ => false }
+    match c.beat.what { TUG | MEND | PULL | STILL | LOOK | RAISE | CROSS => true, SLIP => c.k < 0.10, LET => c.k < OPENS, DROP => c.k < 0.16, _ => false }
 }
 
+const LOOSE: [f32; 2] = [5.0, -36.0];
 /// Where the tip of finger `i` is: how far out, and how high, from the middle of the hand; and how far it is bent.
 fn tip(c: &Cue, l: &Cargo, i: usize) -> [f32; 2] {
     let g = grasp(l);
@@ -443,7 +496,7 @@ fn tip(c: &Cue, l: &Cargo, i: usize) -> [f32; 2] {
     let f = i as f32;
     let mix = |a: [f32; 2], b: [f32; 2], k: f32| [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
     // folded, as something folds that has given up; one of them twitches
-    let twitch = 4.0 * hump(((c.t * 0.13 + c.die(3) + f * 0.377).fract() - 0.90) / 0.06);
+    let twitch = 4.0 * hump(((c.t * 0.13 + f * 0.377).fract() - 0.90) / 0.06);
     let dead = [4.0 + 1.2 * c.sway(0.11, f * 0.13) + twitch, -13.0 - 1.4 * (f * 2.4).sin() - twitch * 0.8];
     // (over somebody it has uncurled a little)
     let over = [13.0 + 1.6 * c.sway(0.13, f * 0.21) + twitch, -23.0 + 1.6 * c.sway(0.10, f * 0.37)];
@@ -478,7 +531,8 @@ fn tip(c: &Cue, l: &Cargo, i: usize) -> [f32; 2] {
         TUG | PULL | STILL | RAISE | CROSS => hard,
         LOOK if b.arg == 1 && i == 7 => { let k = c.over(0.12, 0.32, 0.70, 0.92); [hard[0] + 4.6 * k + 0.8 * k * (c.t * 2.2).sin(), hard[1] + 13.0 * k + 3.0 * k * (c.t * 1.3).sin()] }
         LOOK => hard,
-        LET => mix(hard, wide, c.from(0.30 + 0.01 * f, 0.62)),
+        // (how hard it held them it does not know any more a moment later: so it is the same for everybody by then)
+        LET => mix(mix(hard, LOOSE, c.from(0.0, OPENS * 0.8)), wide, c.from(OPENS + 0.01 * f, 0.62)),
         DROP => mix(hard, wide, ease(((c.k - 0.10 - 0.004 * f) / 0.14).clamp(0.0, 1.0))),
         HOME => mix(wide, idle, c.from(0.10 + 0.04 * f, 0.6 + 0.05 * f)),
         _ => idle,
@@ -501,10 +555,11 @@ fn pose(c: &Cue, j: &mut Joints) {
     j.slide(HUB, Vec3::NEG_Y * down);
     // (what hangs on the end of a rope is always a little behind the rope)
     j.turn(HUB, Vec3::Z, -0.35 * h.swing[0]).turn(HUB, Vec3::X, -0.35 * h.swing[1]);
-    if b.what == IDLE {
-        j.turn(HUB, Vec3::Y, 40.0 * c.sway(0.017, 0.3));
+    let free = match b.what { IDLE => 1.0, COME => 1.0 - c.from(0.0, 0.42), HOME => c.from(0.3, 1.0), _ => 0.0 };
+    if free > 0.0 {
+        j.turn(HUB, Vec3::Y, 40.0 * c.sway(0.017, 0.3) * free);
         if let Some(e) = c.eye {
-            j.aim(HUB, Vec3::NEG_Y, e, 0.30);
+            j.aim(HUB, Vec3::NEG_Y, e, 0.30 * free);
         }
     }
     j.turn(DRUM, Vec3::Z, (down / 5.8).to_degrees()).turn(COG, Vec3::Z, -(down / 4.6).to_degrees());
@@ -519,10 +574,16 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.turn(a, axis, u).turn(z, axis, v - u);
     }
     j.face(SCARF, Quat::from_rotation_x(0.10 * c.sway(0.31, 0.0)) * Quat::from_rotation_z(0.14 * c.sway(0.23, 0.2) - 0.02 * h.swing[0]), 1.0);
+    for (i, id) in HAIR.into_iter().enumerate() {
+        let f = i as f32 * 0.31;
+        j.face(id, Quat::from_rotation_x(0.09 * c.sway(0.27, f) + 0.02 * h.swing[1]) * Quat::from_rotation_z(0.10 * c.sway(0.21, f + 0.2) - 0.03 * h.swing[0]), 1.0);
+    }
     // ---- the lens in the palm: it blinks, and when it has let go of somebody it is wide open
-    let blink = (c.now * 0.21 + c.die(5)).fract();
-    let lid = match b.what { IDLE if c.eye.is_none() => 0.74, LOOK | DROP => 0.0, _ => 0.30 };
-    let lid: f32 = if blink > 0.972 { 1.0 } else { lid * (1.0 - ease((c.voice * 2.0).min(1.0))) };
+    let shut = hump(((c.t * 0.21).fract() - 0.95) / 0.05);
+    let rest = if c.eye.is_none() { 0.74 } else { 0.30 };
+    let lid = match b.what { IDLE => rest, COME => rest + (0.30 - rest) * c.from(0.0, 0.3), HOME => 0.30 + (rest - 0.30) * c.k, LOOK | DROP => 0.0, _ => 0.30 };
+    let lid = lid * (1.0 - ease((c.voice * 2.0).min(1.0)));
+    let lid = lid + (1.0 - lid) * shut;
     for (i, q) in LR.into_iter().enumerate() {
         j.turn(LID[i], Vec3::Z, q * 104.0 * (1.0 - lid));
     }
@@ -545,7 +606,7 @@ fn whom(c: &Cue, j: &Joints, l: &Cargo) -> (Vec3, Quat) {
             (Vec3::new(HEAP.x, (from - 156.5 * t * t).max(HEAP.y), 0.0), Quat::IDENTITY)
         }
         LET => (HOPPER + Vec3::Y * l.lift(), Quat::IDENTITY),
-        HOME if b.arg == 0 => (HOPPER + Vec3::Y * l.lift(), Quat::IDENTITY),
+        HOME if told(b.arg) > 152.0 => (HOPPER + Vec3::Y * l.lift(), Quat::IDENTITY),
         _ => (HEAP, Quat::IDENTITY),
     }
 }
@@ -618,7 +679,7 @@ fn heard(b: &Beat) -> &'static [Heard] {
         LOOK => &[Heard(0.05, "aperture", 0.5), Heard(0.85, "aperture", 0.4)],
         RAISE => &[Heard(0.03, "rumble", 0.4), Heard(0.95, "bump", 0.3)],
         CROSS => &[Heard(0.03, "trolley", 0.7), Heard(0.93, "bump", 0.5), Heard(0.95, "chain_taut", 0.4)],
-        LET => &[Heard(0.32, "clamp", 0.6), Heard(0.42, "hydraulic", 0.4)],
+        LET => &[Heard(0.28, "clamp", 0.6), Heard(0.32, "hydraulic", 0.4)],
         DROP => &[Heard(0.10, "clamp", 0.7), Heard(0.40, "drop_in", 0.8), Heard(0.43, "gravel", 0.7), Heard(0.70, "aperture", 0.4)],
         AGAIN => &[Heard(0.08, "rumble", 0.4), Heard(0.94, "click", 0.3)],
         HOME => &[Heard(0.04, "rumble", 0.35), Heard(0.22, "trolley", 0.5)],

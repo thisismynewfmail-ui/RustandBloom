@@ -20,7 +20,7 @@ pub mod lamprey;
 pub mod pestle;
 pub mod rake;
 pub mod snips;
-pub mod tallow;
+pub mod hob;
 
 const PAINT: Paint = Paint { shell: 0x3A3634, second: 0x6A5A4A, trim: 0xB8A888, joint: 0x8A8680, rubber: 0x1C1A1A, glow: 0xFF8A34, livery: Livery::Plain, badge: Badge::None };
 const CAN: Can = Can { speed: 0.90, lift: 5.0, deft: 0.70, hit: 3.6, guard: 0.80, sight: 1.2, hearing: 1.2 };
@@ -40,10 +40,10 @@ macro_rules! hand {
 }
 
 pub(super) const LEGS: [Model; 9] = [
-    hand!("tallow" "Tallow" 9000.0 Legs He "It was the stove of the canteen before the canteen was wanted for something else. They have never let it go out since, and it has never been told that it may not talk to the food."
+    hand!("hob" "Hob" 9000.0 Legs He "It was the stove of the canteen before the canteen was wanted for something else. They have never let it go out since, and it has never been told that it may not talk to the food."
         ["warm" "patient" "talkative"] [Labourer Smith Engineer]
         Build { tall: 238.0, neck: 0.5, kilos: 720.0, } Paint { shell: 0x4A3A32, second: 0x2A2422, trim: 0xC8A060, glow: 0xFF6A1C, }
-        Can { speed: 0.62, lift: 7.0, deft: 0.45, hit: 5.0, } Mind { extra: 0.80, agree: 0.34, passion: 0.85, bond: 0.40, } Labor labor tallow),
+        Can { speed: 0.62, lift: 7.0, deft: 0.45, hit: 5.0, } Mind { extra: 0.80, agree: 0.34, passion: 0.85, bond: 0.40, } Labor labor hob),
     hand!("snips" "Snips" 6200.0 Legs She "Cut the uniforms for a hotel once. There are fewer guests now, and she has them all to herself."
         ["talkative" "nosy" "vain"] [Mechanic Tailor Labourer]
         Build { tall: 214.0, neck: 3.4, kilos: 118.0, } Paint { shell: 0xA8A49A, second: 0x4A4644, trim: 0xB83A34, glow: 0xE8F0FF, }
@@ -86,7 +86,7 @@ pub(super) const TRACKS: [Model; 1] = [
 
 /// Everybody in it, and what each of them is there as.
 pub const CREW: [(&str, Role); 10] = [
-    ("deacon", Role::Engineer), ("tallow", Role::Labourer), ("snips", Role::Mechanic), ("forty", Role::Porter), ("rake", Role::Labourer), ("pestle", Role::Labourer), ("bodkin", Role::Mechanic), ("clinker", Role::Labourer), ("ditto", Role::Porter), ("lamprey", Role::Labourer),
+    ("deacon", Role::Engineer), ("hob", Role::Labourer), ("snips", Role::Mechanic), ("forty", Role::Porter), ("rake", Role::Labourer), ("pestle", Role::Labourer), ("bodkin", Role::Mechanic), ("clinker", Role::Labourer), ("ditto", Role::Porter), ("lamprey", Role::Labourer),
 ];
 /// Is it one of these? (Nobody can order one, and nobody talks of having seen one on a street.)
 pub fn is(m: &Model) -> bool {

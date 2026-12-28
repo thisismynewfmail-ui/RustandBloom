@@ -199,8 +199,10 @@ impl Mill {
             Does::Shreds => {
                 let kilos = self.ends(s, me, "the teeth");
                 let seed = self.load(me).map_or(1, |l| l.seed);
-                if let Some(l) = self.load_mut(me) { (l.what, l.cargo) = (What::Loose(kilos, seed), None) }
+                if let Some(l) = self.load_mut(me) { (l.what, l.cargo) = (What::Loose(kilos, seed & !3), None) }
             }
+            // (it has had them since it shut its mouth: they are seen behind the skin of it until now. Nothing of them comes out as metal)
+            Does::Melts if self.stations[k].kind == p::SUMP => { self.ends(s, me, "whatever it is that is down there"); self.forget(me) }
             Does::Melts => {
                 let kilos = self.ends(s, me, "the fire");
                 self.stations[k].full = (self.stations[k].full + kilos / 1500.0).min(1.0);
@@ -223,7 +225,8 @@ impl Mill {
                 let what = match (self.stations[k].kind, self.load(me).map(|l| &l.what)) {
                     (p::CRUCIBLE, _) => { let q = &mut self.stations[k]; let n = (q.full * 0.75).min(0.4); q.full -= n; What::Metal(n * 1500.0) }
                     (p::CASTER, Some(What::Metal(n))) => What::Ingot(n / 5.0),
-                    (_, Some(What::Loose(n, c))) => What::Loose(n / 3.0, *c),
+                    // (iron, shell, wire: which of them it is goes with it)
+                    (_, Some(What::Loose(n, c))) => What::Loose(n / 3.0, c & !3 | h as u32 & 3),
                     _ => return true,
                 };
                 self.makes(s, k, h, what);
@@ -238,7 +241,6 @@ impl Mill {
                     (q.mood.fear, q.need.safety) = ((q.mood.fear + 0.12).min(1.0), (q.need.safety - 0.08).max(0.0));
                 }
             }
-            Does::Own(_) if self.stations[k].kind == p::SUMP => { self.ends(s, me, "whatever it is that is down there"); self.forget(me) }
             Does::Own(_) | Does::Reads | Does::Blanks | Does::Joins(_) | Does::Paints | Does::Charges => {}
         }
         true
@@ -409,6 +411,7 @@ impl Mill {
                     d.press = Some(Box::new(Pressed { press: q, with: None }));
                 }
                 if let Some(d) = s.people[i as usize].droid.as_deref_mut() {
+                    d.remember(crate::droid::Past { when: s.clock.t, what: crate::droid::Change::Pressed, seat: None, limb: None, by: 0 });
                     // (what is in the middle of it has mostly come through, and not always)
                     d.head.wear_by(130.0 * d.head.class.tough());
                     d.dread = (d.dread + 0.35).min(1.0);

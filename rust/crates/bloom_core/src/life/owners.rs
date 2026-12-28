@@ -22,8 +22,9 @@ use super::works::{daily, hands_of, Bill, Leave, Place, GIVES};
 use crate::anim::clip::Act;
 use crate::civ::arch::*;
 use crate::droid::{book, Berth, Change, Droid, Limb, Lump, Past, Seat};
-use crate::rng::Rng;
+use crate::rng::{hash, Rng};
 use crate::time::DAY;
+use crate::world::props::p;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
@@ -241,7 +242,34 @@ impl Society {
                 }
             }
         }
+        if w.aim == Aim::Buy && out.is_some() {
+            self.and_the_old_one(id);
+        }
         out
+    }
+    /// There is a new one in the house. What is to become of the old one has mostly been decided on the way home; and it has carried things in and out of that house for years, and knows
+    /// how somebody looks at something that is in the way.
+    fn and_the_old_one(&mut self, id: Id) {
+        let (now, town) = (self.clock.t, self.p(id).town);
+        let old = self.towns[town as usize].folk.iter().copied().filter_map(|i| {
+            let q = self.p(i);
+            let d = q.droid.as_deref().filter(|d| q.alive() && d.owner == id && d.berth == Berth::Free && d.price.is_none() && d.torso.is_some())?;
+            // (not the one who came through the door just now)
+            (!d.past.last().is_some_and(|p| p.what == Change::Sold && now - p.when < 0.5 * DAY)).then(|| (d.health(), i))
+        }).min_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((health, old)) = old else { return };
+        let like = self.p(id).tie(old).map_or(0.0, |t| t.like);
+        let mut r = daily(self, 0x01D0, old as i64);
+        if self.being_seen_to(old, None) || !r.chance((1.05 - 0.75 * health - 0.9 * like.max(0.0)).clamp(0.04, 0.94)) {
+            return;
+        }
+        self.works.wants.insert(id, Want { aim: Aim::Sell, whom: old, seat: None, much: 0.9, coins: 0.0, since: now, tried: 0 });
+        let new = self.p(id).given.clone();
+        let q = &mut self.people[old as usize];
+        if q.wakeful() {
+            (q.mood.fear, q.need.safety) = ((q.mood.fear + 0.25).min(1.0), (q.need.safety - 0.3).max(0.0));
+            q.note(now, format!("There is another one in the hall, and it is standing where I stand. {new} has asked me whether I still have the box that I came in."), 0.8, vec![id]);
+        }
     }
     /// Whoever it is about has come along, or has been brought: on a barrow, or under somebody's arm. (Not from under the eyes of anybody
     /// who is looking at them somewhere else.)
@@ -405,6 +433,11 @@ impl Society {
             d.dread = (d.dread + 0.12).min(1.0);
         }
         self.into_the_window(l, whom, ask);
+        let mut r = Rng::new(hash(self.seed, &[whom as i64, self.clock.t as i64, 0xB1A6]));
+        if self.furniture(l, |k| k == p::BLANKER).first().is_some() && r.chance(0.55) {
+            // (nobody wants to be told about the last people. It takes a minute, and it is in the price)
+            self.is_emptied(whom, 0);
+        }
         Some(Dealt { what, bill: -n, ..Dealt::default() })
     }
     /// Somebody stands before those who stand there, and goes home with one of them; or before the shelves.

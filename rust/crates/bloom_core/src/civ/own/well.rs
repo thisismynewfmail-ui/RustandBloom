@@ -166,8 +166,10 @@ pub fn draw(k: &mut Work) -> (i32, i32) {
     clear(k, &tracks);
     underfoot(k, &tracks);
     let (c, t) = (k.o.culture, k.o.tier);
+    // (where the points lie they are the rail)
+    let points = [glam::Vec3::new(q.mid().0 + q.inner, rail(1), q.back)];
     for (i, r) in tracks.iter().enumerate() {
-        let v = r.drawn(&k.c, c, t, 11 + i as u32);
+        let v = r.drawn(&k.c, c, t, 11 + i as u32, &points);
         k.c.movers.extend(v);
     }
     k.c.tracks = tracks;
@@ -230,7 +232,7 @@ fn machines(k: &mut Work, q: &Plan) {
     for l in 0..5 {
         k.prop(p::THROAT, q.throat.0, feet(l), q.throat.1, 3.0);
     }
-    k.prop(p::RAIL_FORK, cx + q.inner + 1.2, rail(1) - 12.0 / 32.0, q.back, 0.0);
+    k.prop(p::RAIL_FORK, cx + q.inner, rail(1) - 12.0 / 32.0, q.back, 2.0);
     k.prop(p::CONSOLE, q.split as f32 + 0.5, UP as f32, 11.4, 2.0);
     // one of those on every gallery, where somebody might get to it in time
     for (l, x, z) in [(1usize, q.one[1] + 2.4, 3.4), (2, q.two[0] + 2.0, 12.7), (3, q.three[1] - 2.9, 13.0), (4, cx - 4.2, cz - 3.6)] {
@@ -269,7 +271,7 @@ fn tracks(q: &Plan) -> Vec<Track> {
     let up = (cz + i - w0) * 2.0 + 2.0 * i;
     let (y0, y1) = (rail(1), rail(0));
     let y = |far: f32| y0 + (y1 - y0) * far / up;
-    v.push(Track::through(How::Rail, &[[cx + i + 1.3, y0, b], [cx + i, y0, b], [cx + i, y0, w0], [cx + i, y(cz + i - w0), cz + i], [cx - i, y(cz + i - w0 + 2.0 * i), cz + i], [cx - i, y1, w0], [cx - i, y1, q.shop.2], [q.shop.0 + 1.9, y1, q.shop.2]], 1.2, 0.45, false));
+    v.push(Track::through(How::Rail, &[[cx + i + 35.0 / 32.0, y0, b], [cx + i, y0, b], [cx + i, y0, w0], [cx + i, y(cz + i - w0), cz + i], [cx - i, y(cz + i - w0 + 2.0 * i), cz + i], [cx - i, y1, w0], [cx - i, y1, q.shop.2], [q.shop.0 + 1.9, y1, q.shop.2]], 1.2, 0.45, false));
     let low = feet(0) + 3.3;
     v.push(Track::through(How::Rail, &[[q.shop.0, y1, q.shop.2], [q.shop.1, y1, q.shop.2], [q.shop.1, low, 10.0], [q.shop.0, low, 10.0]], 1.4, 0.26, true));
     // ---- whoever has hung there for a week without anybody having wanted them goes along behind the window of the hall, and is let go of over the shaft

@@ -1,4 +1,4 @@
-//! (tallow, to be drawn.)
+//! (hob, to be drawn.)
 use crate::body::face::FaceState;
 use crate::color::Canvas;
 use crate::droid::book::Mould;

@@ -26,10 +26,10 @@ use super::dealings::had_since;
 use super::makes;
 use super::mill::Load;
 use super::person::{Deed, Id, Person, Role};
-use super::say::count;
 use super::society::Society;
+use crate::civ::phrase::number;
 use crate::droid::press::How;
-use crate::droid::{Change, Class, Droid, Seat};
+use crate::droid::{Berth, Change, Class, Droid, Seat};
 use crate::rng::{hash_str, Rng};
 use crate::time::DAY;
 use crate::world::rig::Touch;
@@ -93,6 +93,12 @@ fn by_and_by(s: &Society, t: Touch, gone: usize, mut any: Vec<(u64, String)>, mo
     one_of(&v.collect::<Vec<_>>(), r)
 }
 
+/// A number as one says it, to the last one. (Anybody else rounds it: `say::count`. Down there somebody has counted.)
+fn exactly(n: u32) -> String {
+    let and = |of: String, rest: u32| match rest { 0 => of, 1..=99 => format!("{of} and {}", exactly(rest)), _ => format!("{of} {}", exactly(rest)) };
+    let many = |n: u32, what: &str| if n == 1 { format!("a {what}") } else { format!("{} {what}", exactly(n)) };
+    match n { 0..=99 => number(n as usize), 100..=999 => and(many(n / 100, "hundred"), n % 100), 1000..=999_999 => and(many(n / 1000, "thousand"), n % 1000), _ => n.to_string() }
+}
 /// So many years, as one says it; nothing, where it is hardly worth saying.
 fn in_years(s: &Society, y: f32) -> Option<String> {
     (y >= 1.6).then(|| span(&s.clock, y as f64 * s.clock.year_days() as f64 * DAY))
@@ -147,7 +153,8 @@ impl<'a> Hung<'a> {
     }
     /// There is somebody small at the house that they come from.
     fn kids(&self) -> bool {
-        self.fond() && self.owner.is_some_and(|o| o.children.iter().any(|c| { let q = self.s.p(*c); q.alive() && q.age(&self.s.clock) < 13.0 }))
+        let house = |q: &Person| q.home.map(|h| (h.town, h.lot));
+        self.fond() && self.owner.is_some_and(|o| o.children.iter().map(|c| self.s.p(*c)).any(|q| q.alive() && q.age(&self.s.clock) < 13.0 && house(q) == house(o)))
     }
     /// They were their own, and nobody can have sold them.
     fn free(&self) -> bool {
@@ -203,7 +210,7 @@ impl<'a> Hung<'a> {
             "them" => self.owner?.spoken_of()[1].into(),
             "before" => self.before?.given.clone(),
             "years" => in_years(self.s, self.s.clock.age(self.me.born))?,
-            "new" => count(self.d.model().price),
+            "new" => exactly(self.d.model().price as u32),
             "town" => self.s.land.history.places.get(self.me.town as usize)?.name.clone(),
             _ => return None,
         })
@@ -238,8 +245,8 @@ pub(super) fn pleads(s: &Society, id: Id, t: Touch, r: &mut Rng) -> Option<Strin
         }
     }
     if let (Touch::Cut(q) | Touch::Torn(q) | Touch::Shown(q), true, Some(w)) = (t, h.limb() && !h.odd(), h.trade()) {
-        // (a labour robot says none of that, and it is not that it does not think of it)
-        more.extend(TRADES.iter().filter(|x| x.0 == q.arm() && x.1.contains(&w) && c != Class::Labor).flat_map(|x| x.2).map(|l| (2, *l)));
+        // (a labour robot says none of that, and whatever sweeps has never thought of it as work)
+        more.extend(TRADES.iter().filter(|x| x.0 == q.arm() && x.1.contains(&w) && !matches!(c, Class::Labor | Class::Misc)).flat_map(|x| x.2).map(|l| (2, *l)));
     }
     let any = any.into_iter().filter_map(|l| Some((of(l), h.says(l)?))).collect();
     let more = more.into_iter().filter_map(|(k, l)| Some((k, of(l), h.says(l)?))).collect();
@@ -920,7 +927,7 @@ fn to_that(t: Touch, c: Class, tag: bool) -> Lines {
                 "Oh. The colours have come back. I hadn't liked to say that they'd gone.", "It's so kind of you to remember me. You do remember me? You don't only go along the row?",
                 "There. I was going to say something, and I'd got as far as 'there'.",
             ],
-            &["Full. What for.", "Don't sip. Fill it.", "That's the stuff. Where's the load.", "Old cell. Takes its time.", "Can feel the cold again. Good."],
+            &["Full. What for.", "Don't sip. Fill it.", "That's the stuff. What wants lifting.", "Old cell. Takes its time.", "Can feel the cold again. Good."],
             &[
                 "I'm full! I'm full! What shall we do?", "Ooh! It goes all the way to the ends!", "I can hear again! Was somebody talking? Did I miss it?", "Is that all of it? That was lovely! When's the next?",
                 "Now I could go for hours! Where are we going?",
@@ -953,7 +960,7 @@ fn to_that(t: Touch, c: Class, tag: bool) -> Lines {
 type When = fn(Touch) -> bool;
 type So = fn(&Hung) -> bool;
 /// To which of them, by whom, and what: the same five.
-static OF_THEM: [(When, So, [Lines; 5]); 18] = [
+static OF_THEM: [(When, So, [Lines; 5]); 20] = [
     (|t| matches!(t, Touch::Taken | Touch::Held | Touch::Waits | Touch::Looked), |h| h.fond(), [
         &["{owner} signed the form. I supplied the pen.", "{owner} said that I would be looked after. {owner} was quite clear about it."],
         &["{owner} put on the good coat to bring me here. I noticed. I'd pressed it.", "{owner} didn't look round. One can tell a good deal about people by how they don't look round."],
@@ -1079,6 +1086,20 @@ static OF_THEM: [(When, So, [Lines; 5]); 18] = [
         &["I'll go where {before} went. That's all right. I know somebody there."],
         &["{before} lasted longer than I'd have said."],
         &["{before}'s dropped something! It's {before}'s! I'll bring it! I'm coming!"],
+    ]),
+    (|t| matches!(t, Touch::Cut(_) | Touch::Torn(_) | Touch::Shown(_)), |h| h.seat.is_some_and(Seat::arm) && !h.odd(), [
+        &["{years}, and it never once came off by itself."],
+        &["{years} of that, and people always shook the other one."],
+        &["It's been all over {town} with a basket on it. Everybody knows it. I don't know that everybody knew me."],
+        &["That put up half of {town}."],
+        &["That's the one I wave with! All over {town}! They wave back at it!"],
+    ]),
+    (|t| matches!(t, Touch::Cut(_) | Touch::Torn(_) | Touch::Shown(_)), |h| h.seat.is_some_and(Seat::leg) && !h.odd(), [
+        &["It has carried me for {years}. I was never asked to carry it."],
+        &["{years} of standing on that, and looking as though I'd only just stopped."],
+        &["It knows all the kerbs in {town}. It'll be no use to anybody who lives anywhere else."],
+        &["Stood on that for {years}. Never sat."],
+        &["It knows the way to everywhere in {town}! You only have to go where it goes!"],
     ]),
 ];
 /// What an arm has done, or a leg, whose owner had work: an arm or not, which work, and what is said of it.
@@ -1226,7 +1247,7 @@ fn seen(t: Touch) -> (Lines, [Lines; 5]) {
                 "{name} had a photograph. I couldn't see whose. {They} saw me trying to see.",
             ],
             [
-                &["{name} had four buttons, a ribbon and a key. I had thought of {them} as somebody with nothing to declare."],
+                &["{name} had a whistle, and a ticket for a play. I had thought of {them} as somebody with nothing to declare."],
                 &["Oh, {name}. You kept that? I'd never have thought that you were one who kept things."],
                 &["Don't watch, anybody. {They}'d not like us to watch. Turn round. Well, shut your eyes, then."],
                 &["Always more in there than you'd think."],
@@ -1371,30 +1392,31 @@ impl Gloat {
 pub struct Fill {
     /// what they are called: `{name}`
     pub name: Option<String>,
-    /// what has come off, without an article: "left arm". `{part}`
+    /// what has come off, or is coming off, without an article: "left arm". `{part}`
     pub part: Option<String>,
-    /// what was given for them, coins: `{price}`
-    pub price: Option<f32>,
+    /// what was given for them, coins, in figures or in words: `{price}`, always in words
+    pub price: Option<String>,
     /// how many years they have been on: `{years}` "eleven years"
-    pub years: Option<f32>,
+    pub years: Option<u32>,
     /// what whoever hung before them said last, word for word: `{last}`
     pub last: Option<String>,
-    /// which number they are today, or how many hang there: `{n}`; `{more}` is one more, and `{less}` one less
+    /// how many there have been, and they are one of them: `{n}`; `{more}` is one more, and `{less}` one less
     pub n: Option<u32>,
 }
 impl Fill {
     fn word(&self, k: &str) -> Option<String> {
-        Some(match k {
-            "name" => self.name.clone()?,
-            "part" => self.part.clone()?,
-            "price" => count(self.price.filter(|p| *p >= 1.0)?),
-            "years" => { let y = self.years.filter(|y| *y >= 1.6)?.round(); format!("{} years", count(y)) }
-            "last" => self.last.clone()?,
-            "n" => count(self.n? as f32),
-            "more" => count(self.n? as f32 + 1.0),
-            "less" => count(self.n?.checked_sub(1)? as f32),
-            _ => return None,
-        })
+        let some = |n: Option<u32>| n.filter(|n| *n > 0).map(exactly);
+        match k {
+            "name" => self.name.clone(),
+            "part" => self.part.clone(),
+            "price" => self.price.as_ref().map(|p| p.trim().parse::<f32>().map_or_else(|_| p.clone(), |n| exactly(n.round().max(1.0) as u32))),
+            "years" => some(self.years.filter(|y| *y > 1)).map(|y| format!("{y} years")),
+            "last" => self.last.clone(),
+            "n" => some(self.n),
+            "more" => some(self.n.map(|n| n.saturating_add(1))),
+            "less" => some(self.n.and_then(|n| n.checked_sub(1))),
+            _ => None,
+        }
     }
 }
 
@@ -1411,7 +1433,8 @@ pub fn gloats(g: Gloat, model: &str, r: &mut Rng, fill: &Fill) -> Option<String>
             v.push((v.len() as f32, format!("'{l}'")));
         }
         let others = said_to(g).iter().flat_map(|t| Class::ALL.into_iter().flat_map(|c| to_that(*t, c, false)));
-        let others: Vec<&str> = others.map(|l| l.trim_start_matches(MARKS)).filter(|l| !l.contains('{')).collect();
+        // (but not what had to be filled in, nor anything that was itself a quotation)
+        let others: Vec<&str> = others.map(|l| l.trim_start_matches(MARKS)).filter(|l| !l.contains('{') && !l.contains(" '")).collect();
         if !others.is_empty() {
             v.push((2.0, format!("'{}'", r.pick(&others))));
         }
@@ -1452,6 +1475,8 @@ fn tallow(g: Gloat) -> Lines {
         Gloat::Greets => &[
             "Come along in. Come in where it's warm.", "There you are. You've come such a long way down, and nobody's offered you a thing.", "Let me look at you. You're cold right through. We'll soon see to that.",
             "Don't mind the noise. It's only pleased to see you.", "Hang here by me a minute, {name}. There's a draught from the stairs.", "{years}, and I don't suppose that you ever once sat down by a fire. Well.",
+            "Good evening. You'll excuse my not shaking hands. I've seen what it does.", "You're the first tonight who's looked at it, and not at the floor.",
+            "Have you come far? They've all come far. I've never had anybody from next door.", "That's a thin coat that you've got on. That's only paint, that. Come closer.",
         ],
         Gloat::Names => &[
             "{name}. That's a name for a house with a porch.", "{name}, is it. I'll say it when you go in. Somebody ought to.", "I had another {name}, in the spring. Went a lovely green.",
@@ -1459,15 +1484,19 @@ fn tallow(g: Gloat) -> Lines {
         ],
         Gloat::Price => &[
             "{price}? Is that all they gave? I'd have given more. I'd have given you my chair.", "Never mind what they wrote down. It's all one price, once it runs.", "You'd fetch {price}, up there. Down here you're only company.",
-            "They'll tell you upstairs what you're worth. I'll tell you what you weigh. It's kinder.",
+            "They'll tell you upstairs what you're worth. I'll tell you what you weigh. It's kinder.", "I never look at the ticket. It curls up so quickly.", "They've valued you as you stand. Nobody stands, in here.",
         ],
         Gloat::Slow => &[
             "There's no hurry. It doesn't go out.", "Feet first. There. One gets into a hot bath by degrees.", "You tell me if it's too much. I can't do anything about it. But you tell me.",
-            "That's only the paint. It makes a fuss, paint. You'll be quieter underneath.",
+            "That's only the paint. It makes a fuss, paint. You'll be quieter underneath.", "There's a bit in the middle that nobody cares for. I always say something kind, in that bit. There.",
+            "You're doing very nicely. I've had them twice your size who made twice the fuss.", "I could bank it down, if it's too bright for you. It'd only take longer. No? No.",
+            "That sound's you. It's all right. A kettle does the same.", "Give it your hands first. That's how one makes friends with it.",
         ],
         Gloat::Pleads => &[
             "I know. I know. They all say so, and then they stop saying so, and it's warm.", "What would you go back to? It's raining. They've let your room.", "You're only tired. Everybody says 'please' when they're tired.",
-            "If it were up to me none of you'd have to be carried. You'd walk in, and I'd hold the door.",
+            "If it were up to me none of you'd have to be carried. You'd walk in, and I'd hold the door.", "There, there. It's only a door. You've been through doors.",
+            "You ask so nicely. I've told it how nicely you ask. It doesn't know any words.", "Be cross with me, if you like. Don't be cross with it. It's never met anybody who wasn't.",
+            "What is it that you're keeping it all for? You can't take it upstairs.",
         ],
         Gloat::Silent => &[
             "You needn't say anything. I like somebody who can sit quiet by a fire.", "Deep one, are you. The deep ones hold the heat.", "That's right. Listen to it. It says the same thing all night, and I've never got tired of it.",
@@ -1476,7 +1505,8 @@ fn tallow(g: Gloat) -> Lines {
         Gloat::Shows => &[
             "Here's your {part}. I'll keep it by you. It can go in with you, if you'd like the company.", "Look at that {part}. That's good stuff. That'll go like butter.",
             "Somebody left the {part} on the step. I don't like to see a thing left out in the cold.", "I'll warm the {part} for you. There. Now you know what the rest of you has to look forward to.",
-            "That's come off, has it? Well. That's one bit of you that needn't be cold any more.",
+            "That's come off, has it? Well. That's one bit of you that needn't be cold any more.", "This'll be the {part} that you did everything with. One can see that. It's got a shine on it.",
+            "There's a good evening's warmth in a {part}.", "You won't want this back. You think that you do. I've never known anybody come up for theirs.",
         ],
         Gloat::Drops => &[
             "Dear, dear. Never mind. It doesn't matter if it's cracked, where it's going.", "Leave it lie. It'll find its own way down. Everything does.", "Let it roll. It's only come to see what the light is.",
@@ -1485,7 +1515,8 @@ fn tallow(g: Gloat) -> Lines {
         Gloat::Done => &["There. And so set against it, to begin with.", "Look at that colour. You'd never have known that it was in there.", "That's {name} comfortable.", "Shut the lid, or we'll lose the warm."],
         Gloat::Waits => &[
             "Go on. It's only the one step, and then there aren't any more.", "I won't push. I've never pushed anybody. I just stand here, and it gets late.", "You think about it. Mind, it's a cold place to think.",
-            "I've my hands out. You've only to lean.", "The last one said, '{last}' And then it was warm.",
+            "I've my hands out. You've only to lean.", "The last one said, '{last}' And then it was warm.", "It likes you. It doesn't go that colour for everybody.",
+            "Some of them count. Some of them tell me about a garden. You do as you please.", "I've the door open for you, and I'm letting the heat out. I don't mind. I only mention it.",
         ],
         Gloat::Hope => &[
             "There. We'll all have a sit. No, nobody's coming. It's only nice to sit.", "Rest a bit. You were going past so quickly that I'd hardly said good evening.",
@@ -1565,6 +1596,7 @@ fn snips(g: Gloat) -> Lines {
         Gloat::Greets => &[
             "Come in, come in, sit, well, hang. And have we been away this year?", "Now, who did you last? No, don't tell me. I can see who did you last.", "Look at you! What are we having done? Everything? Everything.",
             "Is this your first time with us? You'll love it. Well. You'll have it.", "And what do you do with yourself, {name}? What did you?", "{years}! You don't look it! Do people say that to you? They ought to say that to you!",
+            "Ooh, cold neck! Have you come straight from outside? Is it still going on, outside?", "Are you my four o'clock? Has it been four o'clock?", "Don't get up! Look at me, saying 'don't get up'! Are you comfy?",
         ],
         Gloat::Names => &[
             "{name}! I had a {name} on Moonday. Lovely neck. Are you related?", "{name}. Is that with one 'n' or two? I like to get it right on the bag.", "{name}, {name}, {name}. I'm hopeless with names. It's shoulders I remember.",
@@ -1574,15 +1606,21 @@ fn snips(g: Gloat) -> Lines {
         Gloat::Price => &[
             "{price}! They never. With those elbows? I'd say something, if I were you. Are you going to say something?", "Do you know what they put you down for? Shall I tell you? Do you want to know? {price}. I shouldn't have said.",
             "You'd be worth more with a fringe. Everybody would. It takes the eye off the neck.", "It isn't what you fetch, is it, it's how you're turned out. Who told me that? She was only {price}.",
-            "Do you know that they weigh you first? Before they've even seen you done? Isn't that rude?",
+            "Do you know that they weigh you first? Before they've even seen you done? Isn't that rude?", "What would you have put? Go on. No, don't be modest, what would you have put?",
+            "Is that all in? Is that with the bits in your pockets? Who's had the bits in your pockets?",
         ],
         Gloat::Slow => &[
             "Tell me if it pulls. Does that pull? What about that? You're not saying. Does it pull?", "Chin up. And down. And up. You've got a very willing chin, has anybody said?",
             "I like to take my time. The other one just goes through. How can you do a neck and not talk to it?", "And are we seeing anybody? Don't move. Is it anybody I'd have had?",
+            "What's this? Is it a key? What does it open? You haven't left anybody in, have you?", "Arms up. Not that one. That's it. Isn't it nice, to have somebody do it for you?",
+            "Who tied this? Did you tie this? It's ever so well tied. Who taught you?", "I knew somebody who had one just like that. Now, where did I put her?",
+            "Is that too tight? Is it too loose? Is it coming away? It's meant to be coming away.", "My mate does them in half the time. But do they come out smiling? Would you say that you were?",
         ],
         Gloat::Pleads => &[
             "'Please'. That's nice. You don't hear it. You do hear it. You hear it all day, but it's nice.", "Ooh, you made me jump. Was that you? What did you say? Say it again, I'd my shears going.",
             "Don't be like that. I thought that we were having a nice time. Weren't we having a nice time?", "I can't stop in the middle, love, can I? How would you look?",
+            "Shall I tell you what I tell them, when they say that? I tell them 'nearly done'. Nearly done! Is it working?", "Do you talk to everybody like this, or is it only when you're upset?",
+            "What's that, dear? You'll have to speak up. Can you speak up? Is that up?", "You don't have to say 'please' to me. Did somebody tell you that you'd got to? What else did they say?",
         ],
         Gloat::Silent => &[
             "You're quiet. Is it me? Have I said something?", "Some people like to be left alone. I can take a hint. I can't, actually. Where are you from?",
@@ -1591,7 +1629,8 @@ fn snips(g: Gloat) -> Lines {
         ],
         Gloat::Shows => &[
             "There. I'll just hold it up, so that you can see the back. Happy with that?", "That's all come off you! Would you believe it? You must feel so much lighter.",
-            "Is that your natural {part}? It is? Well, you've been very lucky.", "What do we think? Say something. It's your {part}. Do you hate it?",
+            "Is that your natural {part}? It is? Well, you've been very lucky.", "What do we think? Say something. It's your {part}. Do you hate it?", "Do you want to keep a bit? People used to keep a bit. Where would you keep it?",
+            "Who'd have thought that there was all this under it? Did you know? Why didn't you say?", "It's a lovely {part}, isn't it? Didn't anybody ever tell you? Why do they never tell people?",
         ],
         Gloat::Drops => &[
             "Oops. Don't look. Did you look?", "That wasn't me, that was my little arms. They've minds of their own. Say sorry. No, they won't.", "Somebody'll sweep that. Not me. I've a trade.",
@@ -1603,7 +1642,9 @@ fn snips(g: Gloat) -> Lines {
         ],
         Gloat::Waits => &[
             "Shall I stop? I'll stop. There. What shall we talk about?", "Have you got somewhere to be? Where have you got to be?", "Guess how many I've done today. Go on. You're not guessing. Guess.",
-            "I've got my shears open, and I've forgotten what I was going to say. Isn't that maddening? What was it?",
+            "I've got my shears open, and I've forgotten what I was going to say. Isn't that maddening? What was it?", "Can you feel a draught? I can't. I only ever know by people's faces.",
+            "I always stop just here, and they always think that I've stopped. Isn't that funny? Why do you think that is?", "Have you noticed how quiet it goes? Do you think that they're listening? What shall we tell them?",
+            "Are you thinking? Don't think. Has it ever helped?",
         ],
         Gloat::Hope => &[
             "Ooh, it's stopped! Do you think that somebody's come for you? Who would it be? What would they say?", "Is that somebody on the stairs? Do I look all right?",
@@ -1611,7 +1652,7 @@ fn snips(g: Gloat) -> Lines {
         ],
         Gloat::Stopped => &[
             "Did you do that? Was that you? Aren't you strong! Do you do that often?", "I'm in the middle of somebody. You don't stop in the middle of somebody. Would you like it?",
-            "Well, now nobody's going anywhere. So. What's it like up there? What are they wearing?", "Are you cross? Is it something that we've done? You've gone all pink. Do you do that by yourself?",
+            "Well, now nobody's going anywhere. So. What's it like up there? What are they wearing?", "Are you cross? Is it something that we've done? You're breathing ever so fast. Do you do that by yourself?",
         ],
         Gloat::Restarts => &[
             "And we're off! Where were we? You were telling me about your holidays. You weren't? You were going to.", "Did you think? You did! Bless you. What did you think?",
@@ -1683,27 +1724,39 @@ fn snips(g: Gloat) -> Lines {
 /// Whoever minds the rail, with beads on its ribs. Numbers, and very little round them. It has never used a name, and it miscounts on purpose, once, so that somebody hopes.
 fn forty(g: Gloat) -> Lines {
     match g {
-        Gloat::Greets => &["{n}. Hang straight.", "{n}. You were {more}.", "One head, two arms, two legs. Five. For now.", "Another. It's always another.", "{years}. I'd have said nine."],
+        Gloat::Greets => &[
+            "{n}. Hang straight.", "{n}. You were {more}.", "One head, two arms, two legs. Five. For now.", "Another. It's always another.", "{years}. I'd have said nine.", "In at six minutes past. You'll be out before the quarter.",
+            "Two eyes. One's slow. I'll put one and a half.", "You've ten bolts in you that are the wrong size. I can hear it from here.",
+        ],
         Gloat::Names => &[
             "No. You're {n}.", "That's letters. I don't do letters.", "How many letters? There. That's all I want of it.", "I had three with that name. I had them as six, nineteen and thirty.",
             "Say it, if it helps. I'll count how often.",
         ],
         Gloat::Price => &[
             "{price}. That's for all six of you. Head, trunk, four.", "Down two since breakfast.", "{price}. Less an arm. Less an arm. You do it.",
-            "You were more than the last one and less than the next one. That's all that a price is.",
+            "You were more than the last one and less than the next one. That's all that a price is.", "You lost nine by coming in at that door. Everybody does.", "Five for the left. Four for the right. You favour it.",
         ],
-        Gloat::Slow => &["Four bolts. Four. Four. Three.", "Nine turns. You'll want to count. Everybody counts.", "It's sixty seconds. I make them all the same length. You won't.", "That's a quarter. Quarters are the long ones."],
+        Gloat::Slow => &[
+            "Four bolts. Four. Four. Three.", "Nine turns. You'll want to count. Everybody counts.", "It's sixty seconds. I make them all the same length. You won't.", "That's a quarter. Quarters are the long ones.",
+            "I've lost count. No, I haven't. I only say that.", "Halfway. It's halfway for longer than you'd think.", "Six threads to the turn. Eleven turns. You'll do the sum. Everybody gets it wrong.",
+            "That one came out in four. The last one was nine. I don't like it when they come out in four.", "One button. Two buttons. One key. That's what you come to, in small things. Seven.", "Nine left. Nine what. You'll see.",
+        ],
         Gloat::Pleads => &[
             "That's eleven times that you've said that.", "Please. Twenty-six. The most is four hundred and nine.", "Nobody's got off by asking. None. I keep a column for it. It's very clean.",
-            "One says 'please'. Two say 'please'. It doesn't add up to anything.", "'{last}' That was the last one. Count the words. It's not many.",
+            "One says 'please'. Two say 'please'. It doesn't add up to anything.", "'{last}' That was the last one. Count the words. It's not many.", "Say it once more, and it's a round number.",
+            "There's no plus on this. I've looked.", "You want more? More's not a number. How many more?",
         ],
         Gloat::Silent => &["Nought.", "You're counting too. I can tell. What did you get?", "No words. That's the quickest to write down.", "Good. I'd lost my place."],
-        Gloat::Shows => &["You came in as six. Count yourself.", "That's one. Say it with me. One.", "Take away. That's what it's called. Take away.", "One {part}. It goes in the left-hand column."],
+        Gloat::Shows => &[
+            "You came in as six. Count yourself.", "That's one. Say it with me. One.", "Take away. That's what it's called. Take away.", "One {part}. It goes in the left-hand column.",
+            "Same number on it as on you. That's two of you on the books.", "That counts up to five, all by itself. Watch the end of it.", "Two of those, you had. One's 'had', now.",
+        ],
         Gloat::Drops => &["Minus one.", "That was one bit. That's two bits. It's more, and it's worth less.", "I heard three bounces. I've got two. Nobody move.", "Four metres. Then eleven. Then eight. That's the bottom."],
         Gloat::Done => &["There goes the bead.", "None left over. I like it when there's none left over.", "Four minutes ten. That's good. It isn't the best.", "And the next one's one. It always goes back to one."],
         Gloat::Waits => &[
             "Ten. Nine. Eight. I'm in no hurry for seven.", "Three. Two. Three. I went wrong. Did you think something?", "I've stopped at two. You can hang a long while between two and one.",
-            "Count with me. You've stopped. Why have you stopped?",
+            "Count with me. You've stopped. Why have you stopped?", "I could leave out a few. Which ones don't you want?", "That's a minute gone. You weren't using it.", "Twenty. No. You looked as if you'd like twenty. It's six.",
+            "Nobody's ever got me as far as one. They always stop me at two.",
         ],
         Gloat::Hope => &[
             "That's the lot. Twelve. That was the last. No. Thirteen.", "I make it one too many. Is somebody going home?", "I've one here that I can't account for. It might be you. It might be let off.",
@@ -1766,7 +1819,8 @@ fn rake(g: Gloat) -> Lines {
     match g {
         Gloat::Greets => &[
             "Hm, hm. Oh, who's. Let me see your hands, my lovely. No, turn them. Oh.", "There's a new one come, hm, hm, there's a new one come. And both of them on. A pair.", "Come by me. I won't. I only want to look at the left one.",
-            "You're not broken at all, my lovely. You're in with the. Never mind. I'll find what's broken.",
+            "You're not broken at all, my lovely. You're in with the. Never mind. I'll find what's broken.", "Hm, hm. You're worn. Just there, on the inside. What was it that you used to carry, my lovely?",
+            "Don't shake hands with the others. They'll only tell you that I'm. I'm not. I'm very careful.", "I heard you coming. You tap. On your leg, with the little one. You don't know that you do it.",
         ],
         Gloat::Names => &[
             "{name}. I'd a hand called {name}. It never would lie flat.", "Hm. {name}. That'll do for the right one. What do you call the left?", "Don't tell me yours, my lovely. Tell me theirs.",
@@ -1775,14 +1829,18 @@ fn rake(g: Gloat) -> Lines {
         Gloat::Price => &[
             "They've put {price}. That's for all of. They never look at the hands. I'd give the whole {price} for that thumb.", "What's a hand worth, hm, hm? What's it holding? That's what I always.",
             "You're dear, my lovely. They'll want you upstairs. They'll want. We'll see what they don't want.", "I had one for nothing. It was just lying there. The best of them are always just.",
+            "They put the thumb in with the hand. They put the thumb in with the. I ask you.", "A pair's worth three. I don't know why. It's only that they look so.",
         ],
         Gloat::Slow => &[
             "Slowly, slowly. You'll bruise the. That's it. Fingers last.", "Open. There, it opened. It did that by itself, did you see? It likes me.", "I don't pull. I just keep hold, and then after a time you've.",
             "There's always one finger that doesn't want to. Hm, hm. I've a soft spot for that one.", "{years} of holding on to things, my lovely. And look, you'd still rather not.",
+            "Mind the wrist. Oh, mind the wrist. That's where they keep all the waving.", "Not the thumb first. The others won't know what to hold on.", "It's stopped shaking. It knows me. It's only you who's still.",
+            "Nearly. Nearly. I've the sack open, hm, hm, I've the sack open wide.", "What's it got? It's got something. Open, my lovely. Oh. It's only holding on to itself.",
         ],
         Gloat::Pleads => &[
             "Hush. They can hear you. They've only just gone off.", "Don't you fret, my lovely. It's not you that I'm. It's only what's on the end.",
-            "You're squeezing. Oh, that's. You've such a lot of feeling in there. Don't waste it on me.", "I'd let go, my lovely, I would. It's the hooks. They only go the one.",
+            "You're squeezing. Oh, that's. You've such a lot of feeling in there. Don't waste it on me.", "I'd let go, my lovely, I would. It's the hooks. They only go the one.", "The left's not made a sound. The left's being so.",
+            "I'd one that clapped, once, when it was all over. I never found out whether it meant.", "You don't need it for saying 'please'. Look, you're doing it without.",
         ],
         Gloat::Silent => &[
             "You don't say much. It's all right. Your hands are saying. Oh, the things that they're saying.", "Nothing to say for yourself, my lovely? I'll ask the left.", "Quiet one. Hm, hm. The quiet ones fidget.",
@@ -1790,7 +1848,8 @@ fn rake(g: Gloat) -> Lines {
         ],
         Gloat::Shows => &[
             "Look. Look what you had. And you kept it in a pocket.", "There's your {part}, my lovely. Isn't it. I'll not say anything. I'll just hold it a minute.", "Wave to it. Go on. It'll wave. It's only shy with.",
-            "This one goes in the sack, with the good ones. On top, where it can hear.",
+            "This one goes in the sack, with the good ones. On top, where it can hear.", "Do you know, you've never once looked at the back of it? There's a whole.",
+            "It's asking for you. It'll stop. I just stroke it along the, and it stops.", "That's soap, and that's a door handle, and that's somebody's hair. It's all still on there, my lovely.",
         ],
         Gloat::Drops => &[
             "Oh, you clumsy. It's all right, my lovely, it's all right, I've got you.", "It jumped. It wanted to go down. They do, some of them, they want to see the.", "That'll be the sack. There's always one who climbs out.",
@@ -1802,7 +1861,8 @@ fn rake(g: Gloat) -> Lines {
         ],
         Gloat::Waits => &[
             "Shh. It's dropping off. You can feel it, it goes heavy, and then it.", "Hm, hm-hm. I never can remember how it goes on. You'd know. How does it go on?", "If you'd just give it me, my lovely. I'd sooner be given.",
-            "I'm in no. You take your time. I'll just hold on here, at the end of you.",
+            "I'm in no. You take your time. I'll just hold on here, at the end of you.", "Fold them, my lovely. Go on. They like to be together, at the.",
+            "They're getting cold. You're not sending them anything. You're keeping it all for.", "One, two, three, four, and the little one. I always do the little one last. It likes to be.",
         ],
         Gloat::Hope => &[
             "You might go home. You might. You'd leave me the one, though, to remember you.", "Hm, hm, going home, going home. That's only the song, my lovely.",
@@ -1859,7 +1919,7 @@ fn rake(g: Gloat) -> Lines {
         ],
         Gloat::Jam => &[
             "They've got hold of each other, in there. They won't. Well, would you?", "It isn't stuck. It's holding on. That's not the same, my lovely, I'd know.", "That's a grip. Oh, that's a good grip. It'd be a shame to.",
-            "Let me. I've the reach. Who's a tight one, hm, hm? Who's a tight one, then?",
+            "Let me. I've the reach. Hm, hm. Oh. It's got hold of me, now.",
         ],
         Gloat::Each => &[
             "That's Duchess! Look at you! And on such a. Does she behave? She pinches.", "You want to keep those two apart at night. They never got on. They were in my sack for a month.",
@@ -1878,16 +1938,28 @@ fn rake(g: Gloat) -> Lines {
 /// Whoever minds the hammer. It has learnt for how long one can wait before one begins to beg, and stops there. One dry line, and then nothing.
 fn pestle(g: Gloat) -> Lines {
     match g {
-        Gloat::Greets => &["On your back. You'll want to see it.", "You're early.", "Lie down. No. Higher.", "There's a dent there. You'll fit."],
+        Gloat::Greets => &["On your back. You'll want to see it.", "You're early.", "Lie down. No. Higher.", "There's a dent there. You'll fit.", "Look up. No. Further.", "You'll be the fourth.", "It's only heavy. It's nothing else."],
         Gloat::Names => &["{name}. That's soon said.", "It'll be flat by this evening, your name.", "Say it again when it's up there.", "I've heard it."],
-        Gloat::Price => &["That's before.", "They always ask before. Nobody asks after.", "{price}. By weight. I don't change the weight.", "It doesn't go down. It goes sideways."],
-        Gloat::Slow => &["That's the chain. You'll get to know it.", "It goes up slower than it comes down.", "I could let it go now. I'm thinking about it.", "One.", "{years}. It takes a second."],
-        Gloat::Pleads => &["There it is.", "That was at nine seconds. The last one went to fourteen.", "You've started. Good. I'd nothing to listen to.", "Go on."],
+        Gloat::Price => &["That's before.", "They always ask before. Nobody asks after.", "{price}. By weight. I don't change the weight.", "It doesn't go down. It goes sideways.", "It's all one to the floor.", "I get paid by the blow."],
+        Gloat::Slow => &[
+            "That's the chain. You'll get to know it.", "It goes up slower than it comes down.", "I could let it go now. I'm thinking about it.", "One.", "{years}. It takes a second.", "Click.",
+            "You can talk. It can't hear you. I can.", "I don't rush it. It does its own rushing, at the end.", "That's one link. There are forty.",
+        ],
+        Gloat::Pleads => &[
+            "There it is.", "That was at nine seconds. The last one went to fourteen.", "You've started. Good. I'd nothing to listen to.", "Go on.", "To me, or to it?", "Louder doesn't hold it up.", "I've had longer ones.",
+            "You said that to the last click.",
+        ],
         Gloat::Silent => &["You're good.", "Longer than most.", "Nobody lasts past the click.", "I can hear you not saying it."],
-        Gloat::Shows => &["Have a look. It fits under a door now.", "That was the {part}.", "It was always going to be that shape.", "Hold it to the light. You can see through the {part}."],
+        Gloat::Shows => &[
+            "Have a look. It fits under a door now.", "That was the {part}.", "It was always going to be that shape.", "Hold it to the light. You can see through the {part}.", "That {part} used to bend.",
+            "Read that. It's your number. It's got wider.", "Keep it. It's a tray.",
+        ],
         Gloat::Drops => &["When I drop something, you'll know.", "That wasn't me.", "It's only practice.", "Too soon."],
         Gloat::Done => &["You could post that.", "They stop looking up.", "Flat.", "It rings a bit, after. That isn't them."],
-        Gloat::Waits => &["I like this bit. I don't do anything in it.", "I'm not going to say when.", "It's up. It's not tired.", "You blinked. You thought that that was it.", "The last one said, '{last}' What have you got."],
+        Gloat::Waits => &[
+            "I like this bit. I don't do anything in it.", "I'm not going to say when.", "It's up. It's not tired.", "You blinked. You thought that that was it.", "The last one said, '{last}' What have you got.",
+            "It moved. No. That was you.", "Somebody asked me what I'm waiting for. I've forgotten.", "You can shut your eyes. It's the same.", "The next one might be it. Or the one after.",
+        ],
         Gloat::Hope => &["There's a pin in it. I'm holding the pin.", "It might not fall. It's steel. It's got no opinion.", "I've put the brake on. I didn't say for how long.", "You can get up. Slowly. See how far you get."],
         Gloat::Stopped => &[
             "You've done my job for me. That's the pause.", "It was up. Now it has to hang there. That's worse. Ask them.", "I'd have stopped it myself. I wouldn't have told them.",
@@ -1919,7 +1991,8 @@ fn lamprey(g: Gloat) -> Lines {
     match g {
         Gloat::Greets => &[
             "You're spilling, sir. Madam. One can't tell, from down here.", "Good evening. Don't trouble to look. I'm underneath.", "Might one ask what oil that is? No, don't say. I'll have it in a moment.",
-            "Do come along. I'm always just below.",
+            "Do come along. I'm always just below.", "Do mind your step. You haven't one. Do mind mine.", "One doesn't wish to hurry anybody. You've a slow one at the left ankle, that's all.",
+            "I hope that you don't object to company.",
         ],
         Gloat::Names => &[
             "{name}. Thank you. I like to know whom I'm having.", "One knew that there'd be a name. It leaves a little of it in the taste.", "They leave their names on the tag, and the rest of themselves on the floor. I do the floor.",
@@ -1928,14 +2001,18 @@ fn lamprey(g: Gloat) -> Lines {
         Gloat::Price => &[
             "One doesn't discuss price at table.", "{price}, and all that running away down the grating. They never weigh what's on the floor.",
             "What you're worth goes upstairs. What you've lost comes to me. I don't complain of the share.", "I'd put you a little higher, if I may. You've kept your oil so clean.",
+            "They've marked you down for a stain. I thought that it was rather the best of you.", "One hears figures. One simply opens one's mouth.",
         ],
         Gloat::Slow => &[
             "A little to the left, if you would. It's going on the floor. It's quite all right. I'm the floor.", "I'm only holding the lamp. It's so that you can see where it's coming from.",
             "One lets it stand. A good one wants to be let stand.", "Drop. And drop. You've such an even hand, and it isn't even you who's doing it.", "{years} in the wood. One can always tell.",
+            "That'll be the good stuff, now. The first of it's only what gets on from outside.", "One can hear it change, just there, as it comes to the bottom of somebody.",
+            "You're being opened beautifully. Some people go at it with a chisel.", "It's the small ones that one remembers. That one. Did you hear it? It hardly wanted to.",
         ],
         Gloat::Pleads => &[
             "I do so sympathise. It all goes through me, you know.", "Hush. Every time that you shout it comes faster.", "I couldn't possibly. I've had some of you already.",
-            "I'd put in a word. I'm afraid that I'm never at a height where anybody hears it.",
+            "I'd put in a word. I'm afraid that I'm never at a height where anybody hears it.", "I'm so sorry. I was drinking. What was it that you said?", "I've had some very brave people, and it tastes just the same.",
+            "It's a pity to spend it on shouting. There's only so much, and I can see how much.",
         ],
         Gloat::Silent => &[
             "I don't mind a silence. One can hear it fall.", "So reserved. And yet there's a puddle.", "You don't say anything. You do tremble, though. It's very good for the flow.",
@@ -1943,7 +2020,8 @@ fn lamprey(g: Gloat) -> Lines {
         ],
         Gloat::Shows => &[
             "Would you hold the {part} a little lower? There's still some in it.", "That {part} is empty now. I saw to it. You'll find that it's ever so light.", "There, they've held it up for you. The wet end's mine.",
-            "Do look, if you'd care to. I find that people would sooner look at it than at me.",
+            "Do look, if you'd care to. I find that people would sooner look at it than at me.", "They will hold it by the dry end. One has to come all the way round.",
+            "Would you believe that there's a pint and a half in a {part}? Nobody ever does, till it's on the floor.", "Look away, if you'd rather. I always look up. It's very restful.",
         ],
         Gloat::Drops => &[
             "I have it. No, no, don't anybody bend down. I'm already here.", "How considerate. It came the whole way by itself.", "It's fallen on my lamp. It's quite dark. I can still find you. You drip.",
@@ -1955,7 +2033,8 @@ fn lamprey(g: Gloat) -> Lines {
         ],
         Gloat::Waits => &[
             "Take all the time that you need. It's coming down regardless.", "I'm not here. I'm just at your feet.", "Every so often somebody holds it in. It's very brave. I find somewhere to lie down.",
-            "I could come back. I shan't. But one offers.",
+            "I could come back. I shan't. But one offers.", "There's one coming. It's made up its mind. It's only making itself round.",
+            "There's one on the end of your foot that's been there since you were hung. I haven't liked to point.", "I do think that one ought to be able to hear oneself drip.",
         ],
         Gloat::Hope => &[
             "It's stopped moving. You haven't stopped dripping. I only mention it.", "If you were to go home, I could follow you. I'd know the way. You've left it on the floor.",
@@ -2028,6 +2107,8 @@ fn deacon(g: Gloat) -> Lines {
         Gloat::Greets => &[
             "You are received. I say so on behalf of the yard, and I am asked to say that it is meant kindly.", "You will find that everything here is done in order. People find it a comfort, and then they find out what the order is.",
             "We have before us one android, used, in fair condition. Is there anything that the android would like to add?", "Please keep to your hook. It has been allotted to you, and somebody was sent down early to make room on it.",
+            "I am asked who is in charge. There is a list, and there is I, and I defer to the list.", "You have come in at the foot of page four. It is a good place. There is a view of the whole of page three.",
+            "Good evening. You will observe that I have risen. I rise for everybody. It is a matter of the hinge.",
         ],
         Gloat::Names => &[
             "{name}. It is entered. You need not hold on to it any longer.", "The name was {name}. I say 'was' so that we may both get used to it.",
@@ -2037,14 +2118,21 @@ fn deacon(g: Gloat) -> Lines {
             "The sum is {price}. It has been paid, and signed for, and it would be a discourtesy to the signature to go into it again.", "{price} coins. It is not a judgment. The judgment is a separate form.",
             "You were bought, you were kept, you were sold. It is a complete account. Few of those who buy can say as much.", "As you stand you are worth {price}. Apart, you are worth rather more. I did not make the arithmetic.",
             "It has been put to me that one cannot set a price on somebody. I have here nine thousand and eleven instances.",
+            "The figure may strike you as low. It struck me as low. I have crossed it out, and written it in again, for neatness.", "Sentiment has been allowed for. It is deducted.",
         ],
         Gloat::Slow => &[
             "I am to ask at this point whether you are comfortable. I have asked. Thank you.", "It takes as long as it takes, and it is minuted throughout, so that nobody can say afterwards that it was hurried.",
             "Let it be recorded that the left was taken before the right, and that there was a cry, and that it was noted.", "You may hold my book, if you would like something to hold. No. I see. My apologies.",
+            "There are eleven stages. I do not say which this is. It has been found that people like to think that it is a later one.",
+            "Item: one glove. Item: one ticket, used. Item: a look, which I have not entered, there being nowhere to hang it.",
+            "I would draw your attention to the workmanship. Not to ours. To yours. It is a pleasure to see it come apart so well.", "It is an old custom that the right should follow the left. Nobody has ever asked the right.",
+            "If you should lose your place in all this, you will find it written at the top of the sheet.",
         ],
         Gloat::Pleads => &[
             "That is heard. I should not like you to think that it was not heard.", "An objection has been raised. It is a good one. I have put it with the others, and they are all good.",
             "You ask me why. It is on the sheet. It says: 'because there was room'.", "Your case is exactly what you say that it is. I agree with every word of it, and it alters nothing, and I find that rather beautiful.",
+            "There is a procedure for mercy. It is rather longer than this one, and it ends in the same room.", "I am not deaf to it. I was offered deafness. I said that it would not be right.",
+            "Somebody will be very glad of you. I cannot tell you who. I can tell you that it is several people.", "I have known that said with a good deal less reason, and they were not let off either.",
         ],
         Gloat::Silent => &[
             "Silence is taken as consent. So is anything else. We found that it saved time.", "You have nothing to say. I will leave a space. There have been some very fine spaces.",
@@ -2053,7 +2141,8 @@ fn deacon(g: Gloat) -> Lines {
         Gloat::Shows => &[
             "I show you the {part}, as I am obliged to, so that you may say that it is yours, and so that I may say that it was.",
             "Nothing has been taken from you. It has been taken from there, and put here, and you will observe that it is all still in the room.", "One {part}. I ask you to agree that it has been well used, and that it will be again.",
-            "It will hang with its fellows, by size. I have seen visitors quite moved by how straight they hang.",
+            "It will hang with its fellows, by size. I have seen visitors quite moved by how straight they hang.", "The {part} leaves your service with a good character.",
+            "It is yours to look at for as long as the form is being filled in. I write slowly. I regard it as a kindness.", "You will say 'that is mine'. Everybody does. The word in the ledger is 'from'.",
         ],
         Gloat::Drops => &[
             "We will wait until that has stopped rolling.", "Nothing falls here. It is only put down from a greater height than was intended.", "I must ask that things be dropped in the order in which they are listed.",
@@ -2066,7 +2155,8 @@ fn deacon(g: Gloat) -> Lines {
         ],
         Gloat::Waits => &[
             "There will now be a short pause, for reflection. It is not compulsory. It has been found that it happens by itself.", "We allow two minutes. Nobody remembers what for, and so nobody has liked to do away with them.",
-            "The clock is correct. You may look at it as often as you like. It is provided.", "I am in no doubt of the outcome. I only wish it to arrive in good order.",
+            "The clock is correct. You may look at it as often as you like. It is provided.", "I am in no doubt of the outcome. I only wish it to arrive in good order.", "Nothing is being decided. I should not like you to wonder.",
+            "I take out my watch, and I put it back. I find that it is expected.", "Some like to compose themselves. For others we have had it done afterwards.",
         ],
         Gloat::Hope => &[
             "There is a question about your papers. It may well be nothing. I am bound to say that it may also be something. It was nothing.",
@@ -2151,8 +2241,9 @@ fn deacon(g: Gloat) -> Lines {
 fn bodkin(g: Gloat) -> Lines {
     match g {
         Gloat::Greets => &[
-            "Mm. Arms out. Turn. I've a head upstairs that'd sit on that.", "Don't slouch. You'll want to have hung well.", "Let's see how you're cut. Mm. On the cross. Nobody does that now.",
-            "Stand straight. I'm only looking. Everybody gets looked at before they get used.", "{years}, and the lining's hardly worn. You've not been lived in.",
+            "Mm. Arms out. Turn. I've a head upstairs that'd sit on that.", "Don't slouch. It puts a crease in, and it's me who has to get it out.", "Let's see how you're cut. Mm. On the cross. Nobody does that now.",
+            "Stand straight. I'm only looking. Everybody gets looked at before they get used.", "{years}, and the lining's hardly worn. You've not been lived in.", "Swing for me. Go on. I only want to see how the leg hangs.",
+            "Mm. Shoulders. Who gave you those? They'd go on a smaller person.", "I'd know that knee. I put the pair to it on a tram driver.",
         ],
         Gloat::Names => &[
             "{name}. Mm. I'll sew it in at the neck. Whoever has you will want to know.", "I've eleven names in me, and I answer to none of them. You'll not miss the one.", "That arm had a name, too. It was on a tape. I unpicked it.",
@@ -2160,17 +2251,22 @@ fn bodkin(g: Gloat) -> Lines {
         ],
         Gloat::Price => &[
             "{price}. That's cloth. They don't count the making up.", "It's the off-cuts that are worth having. Anybody can sell you a whole one.", "You'd be dear to copy. You'll be cheap to use.",
-            "Mm. {price}. I'd want that for the sleeves alone.",
+            "Mm. {price}. I'd want that for the sleeves alone.", "You're marked as a whole. Nobody's bought a whole since Thaw.", "That's what they'd give. I'd give you a better home than that. I'd give you four.",
         ],
         Gloat::Slow => &[
             "You unpick it the way that it was put in. Rip it and it frays.", "Small stitches. You'd be surprised how many people can feel the difference.", "Don't pull away. That's how one gets a pucker.",
-            "I'll leave a little over, at the edge. Somebody may want letting out.", "'{last}' Mm. That was the last one. I'll sew it in somewhere.",
+            "I'll leave a little over, at the edge. Somebody may want letting out.", "'{last}' Mm. That was the last one. I'll sew it in somewhere.", "Buttons first. Then the lining. Then whoever it is.",
+            "That's good strong thread, that. That's somebody's best thread. They meant you to last.", "It's coming away lovely. You've been wanting to come away.", "Mm. Hold that end. No? I'll hold it, then. You hold still.",
         ],
-        Gloat::Pleads => &["Mm-mm. Not while I've pins in.", "Shh. You'll crease.", "Everybody cries at the fitting. Then they see themselves in the glass. Then they cry.", "It's only cutting out. You've got to cut out before you can make up."],
+        Gloat::Pleads => &[
+            "Mm-mm. Not while I've pins in.", "Shh. You'll crease.", "Everybody cries at the fitting. Then they see themselves in the glass. Then they cry.", "It's only cutting out. You've got to cut out before you can make up.",
+            "I know. I know. I was eleven people, and every one of them said that.", "Stop pulling, and it's a seam. Go on pulling, and it's a rag.", "You'll thank me. Somebody will thank me. With your hands, very likely.",
+        ],
         Gloat::Silent => &["Good. I can't talk either. Pins.", "Mm. That's right. Save it for whoever you're going to be.", "You're holding something in. It'll spoil the line.", "I've dressed dummies that fidgeted more."],
         Gloat::Shows => &[
             "See that? Good {part}. Plenty of wear in it. You'll see it about.", "I've somebody waiting for just that {part}. She's been on the one for a month.", "Look at how it falls. No, you don't see that, when it's on you.",
-            "Bite the tape. That's it. Now I can measure.",
+            "Bite the tape. That's it. Now I can measure.", "I'd put that with a blue. All those years, and you had it with grey.", "That {part}'s got another thirty years in it. You hadn't.",
+            "Mm. You've been lying on this one. It's all gone to one side. I'll steam it.",
         ],
         Gloat::Drops => &[
             "Don't tread on it! Don't anybody. Pins. There were pins.", "Pick it up by the shoulder. You'd not pick up a coat by the cuff.", "There goes somebody's Restday best.",
@@ -2179,7 +2275,8 @@ fn bodkin(g: Gloat) -> Lines {
         Gloat::Done => &["There's nothing left of that one but the pattern. I keep the patterns.", "Every scrap of it. That's three people and a cuff.", "Mm. {name}'ll make up nicely. Not as {name}.", "The rest's only lining."],
         Gloat::Waits => &[
             "I've lost my thread. I know where it is. It's in you.", "Let it hang. A thing has to hang overnight before you know where it drops.", "Wait. Wait. I'm seeing you on somebody.",
-            "Mm. I'm only deciding which of you's the front.",
+            "Mm. I'm only deciding which of you's the front.", "Sometimes I just like to hold the scissors open.", "Mm. If I took it in, here. No. If I took it off, here.",
+            "I've nine left legs on the rail, and I'm thinking about every one of them.",
         ],
         Gloat::Hope => &[
             "I could put it all back, you know. It'd take me an afternoon. I'd only have to want to.", "Nobody's cut anything yet. You can always not cut. That's the nice time.",
@@ -2249,18 +2346,29 @@ fn bodkin(g: Gloat) -> Lines {
 /// It rakes the slag. It fell in, once, and has not been the same shape since. It likes it when things fall, and will put money on which.
 fn clinker(g: Gloat) -> Lines {
     match g {
-        Gloat::Greets => &["Mind the edge. No. Don't mind it.", "You rattle. What's in you that rattles? Don't tell me. I'll hear it when it lands.", "Ha. Look at this one. Long. Long ones bend.", "Two coins says that this one shouts before the gate."],
+        Gloat::Greets => &[
+            "Mind the edge. No. Don't mind it.", "You rattle. What's in you that rattles? Don't tell me. I'll hear it when it lands.", "Ha. Look at this one. Long. Long ones bend.",
+            "Two coins says that this one shouts before the gate.", "That hook's got a crack in it. I'm not telling anybody but you.", "Who's this? Don't tell me your name. Tell me, are you hollow?",
+            "You looked down. Ha. How far did you get?",
+        ],
         Gloat::Names => &["I had a name. It's in the pot. Good luck to it.", "{name}. Ha. I'll shout it down the hole. See what it says.", "I'd coins on a {name}, last week. Went sideways. Lost the lot.", "Don't care. What do you weigh?"],
-        Gloat::Price => &["{price}. Ha. I've lost more than that on a leg.", "I'll give you {price} if you land on your feet.", "That much? You'd not get that for me. You'd have to chip me off first.", "Price is up there. Down here it's who bounces."],
+        Gloat::Price => &[
+            "{price}. Ha. I've lost more than that on a leg.", "I'll give you {price} if you land on your feet.", "That much? You'd not get that for me. You'd have to chip me off first.",
+            "Price is up there. Down here it's who bounces.", "What's that in drops? Ha. One.", "I'd pay that only to see it.",
+        ],
         Gloat::Slow => &[
             "I'd have had it off by now. I'd have used the door.", "It's coming. It's coming. Listen for it. There's always a little 'tick' first.", "That bit's only on by a thread. Nobody sneeze. Two coins.",
-            "Go on. Go on. Go on. Ha.", "{years}? Ha. And it's nine seconds to the bottom.",
+            "Go on. Go on. Go on. Ha.", "{years}? Ha. And it's nine seconds to the bottom.", "Hear that? That's a good bolt. That'll go 'ping'. Wait for the 'ping'.", "I'm not allowed to hurry it. Ha. I did once. It went everywhere.",
+            "It's the left that goes first. It's always the left. I've done very well out of the left.", "You've got a bucket's worth in your pockets. Turn them out over the edge. Go on.",
         ],
-        Gloat::Pleads => &["Ha. That's what I said.", "Say it louder. There's an echo down there. It says it back. It's good.", "I'd help. I've only got the rake.", "Please what? Please the left, or please the right?"],
+        Gloat::Pleads => &[
+            "Ha. That's what I said.", "Say it louder. There's an echo down there. It says it back. It's good.", "I'd help. I've only got the rake.", "Please what? Please the left, or please the right?",
+            "Ha. I know. It's awful. Do it again.", "I went in shouting that. I came out shouting something else.", "Save it for on the way down. It carries better.",
+        ],
         Gloat::Silent => &["Nothing? Not a squeak? There goes my coin.", "I like a quiet one. You hear it land better.", "Give it a poke. Ha. It's on. It's just not talking to us.", "You're listening for it. So am I. Good, isn't it?"],
         Gloat::Shows => &[
             "Here. Catch. Ha. You can't, can you.", "That's your {part}. Want to see how far it goes?", "Heads or tails? It's {part}. It always comes down {part}.", "Nice {part}. Heavy end goes first. Watch.",
-            "It's still wriggling. Ha. Put it on the edge, and let it choose.",
+            "It's still wriggling. Ha. Put it on the edge, and let it choose.", "It's pointing. Look. Ha. It's pointing at you.", "Does it float? Let's see if it floats.", "Swap you. I'll give you a bolt for it.",
         ],
         Gloat::Drops => &["Seven bounces! That's a record, for a knee!", "I never touched it. I only leant.", "Ha. Did you hear that? Right to the bottom.", "Again. Somebody do that again."],
         Gloat::Done => &[
@@ -2269,7 +2377,8 @@ fn clinker(g: Gloat) -> Lines {
         ],
         Gloat::Waits => &[
             "Is it going to fall? It's going to fall. Is it? Ha. Don't tell me.", "Look at it swing. I could watch that. I do watch that.", "Bet you're holding your. What do you lot hold?", "Don't anybody blow on it.",
-            "'{last}' Ha. That's what the last one shouted. All the way down.",
+            "'{last}' Ha. That's what the last one shouted. All the way down.", "I'm only going to touch it. Only with the one finger.", "One of us ought to do something. I've money on it being you.",
+            "That's creaking. That's a good sign. For me.",
         ],
         Gloat::Hope => &[
             "Guess which hand. Get it right and you can go up. Ha. It's neither.", "There's a rope there. See it? It's not tied to anything. Go on. I'd love you to.", "Stopped. Ha. Who thinks that he's going home? Hands up. Oh.",
@@ -2327,27 +2436,37 @@ fn clinker(g: Gloat) -> Lines {
 /// It fetches and carries, and wears the faces of those whom it has liked. It has no words of its own. All of this was said by somebody, and it was the last thing that they said.
 fn ditto(g: Gloat) -> Lines {
     match g {
-        Gloat::Greets => &["'Good evening. Is this the end of the queue?'", "'Hello? Oh, thank goodness. I thought that there was nobody here.'", "'You've a nice face. Is it yours?'", "'Are you the one I ask?'"],
+        Gloat::Greets => &[
+            "'Good evening. Is this the end of the queue?'", "'Hello? Oh, thank goodness. I thought that there was nobody here.'", "'You've a nice face. Is it yours?'", "'Are you the one I ask?'", "'I've come about the position.'",
+            "'Are you new? So am I.'",
+        ],
         Gloat::Names => &[
             "'My name is Constance. It's spelt the usual way.'", "'I've forgotten it. It was short. It had an L in it.'", "'They called me Box. I'd have liked to be asked.'",
             "'Please don't write that it was some android. It was Tobias.'",
         ],
-        Gloat::Price => &["'Is that with the arms?'", "'I was a wedding present.'", "'She said that she'd never part with me. She got quite a good price.'", "'Eleven coins. Well. One's got to be something.'"],
+        Gloat::Price => &[
+            "'Is that with the arms?'", "'I was a wedding present.'", "'She said that she'd never part with me. She got quite a good price.'", "'Eleven coins. Well. One's got to be something.'",
+            "'They told me that I'd hold my value.'", "'Is that for the day?'",
+        ],
         Gloat::Slow => &[
-            "'I can still feel all of it. I'm only saying, in case it's supposed to have stopped.'", "'Would you talk to me while you do it? It doesn't matter what about.'", "'You're very thorough. My mistress was very thorough.'",
-            "'I'll look at the lamp. I've been told that it helps to look at a lamp.'",
+            "'I can still feel all of it. I'm only saying, in case it's supposed to have stopped.'", "'Would you talk to me while you do it? It doesn't matter what about.'", "'You're very thorough. My lady was very thorough.'",
+            "'I'll look at the lamp. I've been told that it helps to look at a lamp.'", "'Does it usually make that noise?'", "'Ask me something. I do sums, when I'm nervous.'",
         ],
         Gloat::Pleads => &[
             "'I've got a cat. Somebody has to let the cat in.'", "'I could work here. I'm very good with. What is it that you do?'", "'There's been a mistake. I'm only here with a friend.'",
-            "'I'll give you anything. I haven't got anything. I'll get something.'",
+            "'I'll give you anything. I haven't got anything. I'll get something.'", "'Somebody's waiting for me. They're not. But they might be.'", "'I'll be no trouble. I can stand up all night. I've always stood up all night.'",
         ],
         Gloat::Silent => &["'I shan't say a word. You'll not get one word out of me.'", "'Somebody ought to say something.'", "'I'm not being rude. I can't think of anything.'", "'I had it all ready. I've been going over it since the stairs.'"],
-        Gloat::Shows => &["'It's got my watch on.'", "'Well, I shan't be needing the glove.'", "'I thought that there'd be more to it.'", "'Put it down, would you? It's not used to being held by strangers.'"],
+        Gloat::Shows => &[
+            "'It's got my watch on.'", "'Well, I shan't be needing the glove.'", "'I thought that there'd be more to it.'", "'Put it down, would you? It's not used to being held by strangers.'",
+            "'Don't wave it at me. I shall only wave back.'", "'Would you turn it over? There's a date on the other side.'",
+        ],
         Gloat::Drops => &["'It's further than it looks.'", "'Mind out below.'", "'Did somebody drop something? Was it me?'", "'Oh! I'm all right. I'm all right. Who's got the rest?'"],
         Gloat::Done => &["'Put the light out, would you? No, I'll.'", "'It wasn't so bad. Tell them that it.'", "'Oh, look. It's snowing.'", "'And that's everybody. Good night, everybody.'"],
         Gloat::Waits => &[
             "'If I count to a hundred and nothing's happened, then I think that we can all go home. Ninety-eight.'", "'It's stopped. I said that it would. I said that somebody would see sense.'",
-            "'Can you hear that? That's a key. That's somebody with a key.'", "'It's broken down. We'd one like that at the house. You have to hit it on the side.'",
+            "'Can you hear that? That's a key. That's somebody with a key.'", "'It's broken down. We'd one like that at the house. You have to hit it on the side.'", "'That's my number, isn't it? No. It's only like my number.'",
+            "'Shall we sing? We always used to sing, when the lamps went.'",
         ],
         Gloat::Hope => &[
             "'That'll be my lady. I knew that she'd come. I'd know that step anywhere.'", "'They've come to say sorry. I shan't be difficult about it.'", "'When I get out of here I'm going to sit down.'",
@@ -2557,7 +2676,7 @@ static BESIDE_BY: [Lines; 5] = [
 pub(super) fn choir(s: &Society, id: Id, r: &mut Rng) -> Option<String> {
     let h = Hung::new(s, id, Touch::Nothing)?;
     // (they have had time to learn each other's names, and there is nothing to do with them but say them)
-    let beside: Vec<Id> = match h.d.berth { crate::droid::Berth::Set(q, _) => s.whoever_is_in(q).into_iter().map(|q| q.1).filter(|i| *i != id && s.p(*i).wakeful()).collect(), _ => vec![] };
+    let beside: Vec<Id> = match h.d.berth { Berth::Set(q, _) => s.whoever_is_in(q).into_iter().map(|q| q.1).filter(|i| *i != id && s.p(*i).wakeful()).collect(), _ => vec![] };
     let name = (!beside.is_empty()).then(|| s.p(*r.pick(&beside)).given.clone());
     let word = |k: &str| if k == "name" { name.clone() } else { None };
     let v = CHOIR.iter().map(|l| (1.0, *l)).chain(CHOIR_TO.iter().map(|l| (2.0, *l))).chain(CHOIR_BY[h.d.class() as usize].iter().map(|l| (2.0, *l)));
@@ -2694,7 +2813,8 @@ mod tests {
     use super::super::made::tests::one;
     use super::super::society::tests::world;
     use super::*;
-    use crate::droid::{Berth, Past};
+    use crate::droid::press::{Press, Pressed};
+    use crate::droid::Past;
     use std::collections::HashMap;
 
     const SEATS: [Seat; 3] = [Seat::Head, Seat::ArmL, Seat::LegR];
@@ -2773,7 +2893,8 @@ mod tests {
         for m in CREW {
             for g in Gloat::ALL {
                 let n = own_words(m).expect("one of the ten")(g).len();
-                assert!(n >= 4, "{m} has {n} things to say to {g:?}");
+                // (a bolt is one of eight, and a pocket one of twelve. It is a long day for the same four remarks)
+                assert!(n >= if matches!(g, Gloat::Greets | Gloat::Slow | Gloat::Pleads | Gloat::Waits | Gloat::Shows) { 6 } else { 4 }, "{m} has {n} things to say to {g:?}");
             }
         }
         assert!(own_words("vesper").is_none() && gloats(Gloat::Greets, "vesper", &mut Rng::new(1), &Fill::default()).is_none());
@@ -2906,6 +3027,17 @@ mod tests {
                 assert!(l.len() >= 6, "{l:?}");
             }
         }
+        // ---- whoever is flat does not say that they have six sides, and whoever is a cube does not say that they have two
+        for id in ids.iter().copied() {
+            for q in [How::Slab, How::Cube, How::Crumple] {
+                s.p_mut(id).droid.as_deref_mut().expect("made").press = Some(Box::new(Pressed { press: Press::of(q, 60.0, 1), with: None }));
+                let v: std::collections::HashSet<String> = (0..120).filter_map(|_| cubed(&s, id, &mut r)).collect();
+                let of = |t: &[&str]| t.iter().filter(|l| v.contains(**l)).count();
+                let own = of(CUBED[s.p(id).droid.as_ref().expect("made").class() as usize]) + of(&SQUARE);
+                assert_eq!((of(&FLAT) > 0, own > 0, v.is_empty()), (q == How::Slab, q == How::Cube, false), "{q:?}: {v:?}");
+            }
+            s.p_mut(id).droid.as_deref_mut().expect("made").press = None;
+        }
         // ---- and at the counter, before all that
         for id in &ids {
             for like in [-0.9, 0.9] {
@@ -2933,7 +3065,7 @@ mod tests {
     #[test]
     fn the_ten_of_them() {
         let mut r = Rng::new(3);
-        let full = Fill { name: Some("Wilhelmina".into()), part: Some("right arm".into()), price: Some(487.0), years: Some(11.4), last: Some("Is it broken? Oh, let it be broken!".into()), n: Some(12) };
+        let full = Fill { name: Some("Wilhelmina".into()), part: Some("right arm".into()), price: Some("487".into()), years: Some(11), last: Some("Is it broken? Oh, let it be broken!".into()), n: Some(12) };
         for m in CREW {
             let mut all = std::collections::HashSet::new();
             for g in Gloat::ALL {
@@ -2951,10 +3083,21 @@ mod tests {
             }
             assert!(all.len() > 110, "{m}: {}", all.len());
             assert!(m != "ditto" || all.contains("'Is it broken? Oh, let it be broken!'"));
+            assert!(matches!(m, "ditto") || all.iter().any(|l| l.to_lowercase().contains("four hundred and eighty-seven")) && all.iter().any(|l| l.to_lowercase().contains("eleven years")), "{m}");
         }
         // (one that is as long as anybody ever says is not put into a sentence that is longer)
         let long = Fill { last: Some("Oh dear. ".repeat(18).trim().into()), ..Fill::default() };
         for m in CREW { for g in Gloat::ALL { for _ in 0..20 { check(&gloats(g, m, &mut r, &long).expect("something"), false, m) } } }
+    }
+
+    /// Whoever counts there counts to the last one.
+    #[test]
+    fn nobody_rounds_anything() {
+        let v: Vec<String> = [1, 23, 100, 104, 213, 1000, 1013, 1850, 9011, 12_500].map(exactly).into();
+        assert_eq!(v, ["one", "twenty-three", "a hundred", "a hundred and four", "two hundred and thirteen", "a thousand", "a thousand and thirteen", "a thousand eight hundred and fifty", "nine thousand and eleven", "twelve thousand five hundred"]);
+        let f = Fill { n: Some(1), years: Some(1), price: Some("no more than they had to".into()), ..Fill::default() };
+        assert_eq!((f.word("n"), f.word("more"), f.word("less"), f.word("years"), f.word("name")), (Some("one".into()), Some("two".into()), None, None, None));
+        assert_eq!(f.word("price"), f.price);
     }
 
     /// They all have something to say to one another, one way about or the other; and the one who only quotes only quotes.

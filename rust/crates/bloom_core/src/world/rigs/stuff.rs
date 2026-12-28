@@ -23,6 +23,41 @@ pub fn gravel(m: &mut M, s: &Look, f: f32) {
     m.horn(&[[4.0, 1.0, -3.0], [7.0, 6.0 * k, -1.0], [10.0, 3.0, 3.0], [8.0, -2.5, 6.0]], &[0.5], 4, "cable_red", W);
 }
 
+/// The same after the drum has been through it: what the magnets had, all of it iron.
+pub fn filings(m: &mut M, s: &Look, f: f32) {
+    let k = 0.75 + 0.35 * f;
+    m.lathe([0.0, -4.0, 0.0], [0.0, 1.0, 0.0], &[[12.0 * k, 0.0], [9.0 * k, 3.0 * k], [4.0 * k, 5.4 * k], [0.4, 6.0 * k]], 7, "cast_iron", hx(0x9A7A62));
+    for i in 0..11i64 {
+        let a = i as f32 * 0.62 + s.h(i * 11 + 3) * 0.6;
+        let r = (2.0 + 9.0 * s.h(i * 11 + 5)) * k;
+        let (p, d) = ([a.sin() * r, -2.6 + (6.0 - r * 0.42).max(0.6) * k, a.cos() * r], s.h(i * 11 + 7));
+        // bolts, a knuckle, a ring off somebody's finger
+        if i % 4 == 0 { m.round(p, [p[0] + 3.4 * d, p[1] + 1.4, p[2] + 2.0], 1.1, 0.8, 6, "brushed", W) } else { m.r(p[0], p[1], p[2], 2.0 + 3.0 * d, 1.2, 1.8, [d * 70.0 - 35.0, a.to_degrees(), 20.0], "cast_iron", hx(0x9A9EA6)) }
+    }
+}
+/// What fell through between the ribs: shell, in all the colours they came in.
+pub fn sherds(m: &mut M, s: &Look, f: f32) {
+    let k = 0.75 + 0.35 * f;
+    m.lathe([0.0, -4.0, 0.0], [0.0, 1.0, 0.0], &[[13.0 * k, 0.0], [10.0 * k, 3.2 * k], [4.4 * k, 6.2 * k], [0.4, 7.0 * k]], 7, "crackle", hx(0xD8CCBC));
+    for i in 0..12i64 {
+        let a = i as f32 * 0.57 + s.h(i * 17 + 3) * 0.6;
+        let r = (2.0 + 10.0 * s.h(i * 17 + 5)) * k;
+        let c: Rgb = [hx(0xE8D8C4), hx(0xD0D8DC), hx(0x8A2C38), hx(0x2C4A74), hx(0xE4B44A), hx(0xD89AA0)][(s.h(700 + i) * 6.0) as usize % 6];
+        m.r(a.sin() * r, -3.0 + (7.0 - r * 0.42).max(0.8) * k, a.cos() * r, 3.0 + 4.0 * s.h(i * 17 + 7), 0.8, 2.6 + 2.6 * s.h(i * 17 + 8), [s.h(i * 17 + 9) * 76.0 - 38.0, a.to_degrees(), s.h(i * 17 + 11) * 60.0 - 30.0], "ceramic", c);
+    }
+}
+/// And what the comb drew out: a nest of wire, and here and there it still goes round something.
+pub fn tangle(m: &mut M, s: &Look, f: f32) {
+    let k = 0.75 + 0.35 * f;
+    m.lathe([0.0, -4.0, 0.0], [0.0, 1.0, 0.0], &[[11.0 * k, 0.0], [12.0 * k, 3.4 * k], [7.0 * k, 7.0 * k], [0.4, 8.0 * k]], 7, "nest", W);
+    for i in 0..7i64 {
+        let a = i as f32 * 0.9 + s.h(i * 19 + 3);
+        let (u, v) = (a.sin_cos(), (a + 1.4).sin_cos());
+        let c: Rgb = [hx(0xB03828), hx(0x2C6AA0), hx(0xC89A38), hx(0x2A2A2E), hx(0x4A8A50)][(s.h(800 + i) * 5.0) as usize % 5];
+        m.horn(&[[u.0 * 9.0 * k, -2.0, u.1 * 9.0 * k], [u.0 * 11.0 * k, 5.0 * k, u.1 * 11.0 * k], [v.0 * 6.0 * k, 9.0 * k, v.1 * 6.0 * k], [v.0 * 11.0 * k, 1.0, v.1 * 11.0 * k]], &[0.55], 4, "cloth", c);
+    }
+}
+
 /// A bar as it is knocked out of the wheel. It has a face on it, because that is the pattern they had. `f`: how hot it still is.
 pub fn ingot(m: &mut M, _: &Look, f: f32) {
     let t = if f > 0.45 { "red_hot" } else if f > 0.12 { "scorched" } else { "cast_iron" };
@@ -50,7 +85,7 @@ mod tests {
     /// Each of them is there, is not large, and lies about its own middle.
     #[test]
     fn it_lies_on_a_belt() {
-        for (n, by) in [super::gravel as crate::world::props::Build, super::ingot, super::belongings].into_iter().enumerate() {
+        for (n, by) in [super::gravel as crate::world::props::Build, super::ingot, super::belongings, super::filings, super::sherds, super::tangle].into_iter().enumerate() {
             for f in [0.0, 0.3, 1.0] {
                 let (q, parts) = built(by, 2, 2, 5, f);
                 assert!(parts.is_empty() && q.len() > 8, "{n}: {}", q.len());

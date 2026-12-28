@@ -902,7 +902,8 @@ impl<'a> Case<'a> {
             "a_make" => match (of, self.limb.filter(|_| self.d.has(self.seat))) {
                 (Cog::Astride, _) => d.torso.as_ref().map_or("something".into(), a_model),
                 (_, Some(l)) => a_model(&l),
-                _ => { let c = [Class::Basic, Class::Labor, Class::Fembot, Class::Nandroid][r.below(4)]; art(book::models(c)[r.below(book::models(c).len())].name) }
+                // (there are ten that nobody has ever heard of, and they are the last in the book)
+                _ => { let v = book::models([Class::Basic, Class::Labor, Class::Fembot, Class::Nandroid][r.below(4)]); let n = v.iter().filter(|m| !crate::droid::crew::is(m)).count(); art(v[r.below(n)].name) }
             },
             "sort" => self.limb.map_or("android", |l| if l.class == Class::Misc { Class::Misc.name() } else { l.class.stranger() }).into(),
             "owner" => if d.owner != 0 { name(d.owner) } else { lot(d.firm).unwrap_or("nobody".into()) },

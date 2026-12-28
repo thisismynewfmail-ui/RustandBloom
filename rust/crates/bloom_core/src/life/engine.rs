@@ -12,7 +12,8 @@
 
 use super::made::Draft;
 use super::mill::{Place, Station, RATE};
-use super::person::{Deed, Id, Kin, Memory, Role, Skill, Tie, PLAYER};
+use super::item::Skill;
+use super::person::{Deed, Id, Kin, Memory, Role, Tie, PLAYER};
 use super::society::Society;
 use super::tidings::Tone;
 use super::works::Bill;
@@ -325,7 +326,7 @@ impl Society {
                     self.is_seated(n, &q, 1, e.by);
                 }
             }
-            (Some(Op::Second), Does::Wakes(_)) => { if o != 0 { self.comes_to(o, a) } else if e.who[1] != 0 { let n = e.who[1]; self.comes_to(n, a) } }
+            (Some(Op::Second), Does::Wakes(_)) => { if o != 0 { self.opens_its_eyes(o, a) } else if e.who[1] != 0 { let n = e.who[1]; self.opens_its_eyes(n, a) } }
             (Some(Op::Skills), Does::Own(_)) => self.can_as_well(a, o),
             (Some(Op::Memories), Does::Own(_)) => self.was_there_too(a, o),
             (Some(Op::Aloud), Does::Reads) => { e.lines = self.is_read(a, e.by); }
@@ -336,13 +337,13 @@ impl Society {
             (_, Does::Governs(tight)) => self.turns_the_governor(e.by, a, tight),
             (Some(Op::Join), Does::Joins(_)) => { self.is_joined(a, o, e.by, e.lot); e.who[1] = 0; e.st.hands[1] = 0; }
             (Some(Op::Voices), Does::Own(_)) => self.change_voices(a, o),
-            (_, Does::Wakes(_)) => { if let Some(d) = self.people[a as usize].droid.as_deref_mut() { d.charge = d.charge.max(0.4) } self.switch_android(a, true, e.by); self.seen_to(a) }
-            (_, Does::Sleeps(_)) => { self.switch_android(a, false, e.by); self.seen_to(a) }
+            (_, Does::Wakes(_)) => { if let Some(d) = self.people[a as usize].droid.as_deref_mut() { d.charge = d.charge.max(0.4) } self.switch_android(a, true, e.by); self.is_looked_at_again(a) }
+            (_, Does::Sleeps(_)) => { self.switch_android(a, false, e.by); self.is_looked_at_again(a) }
             _ => {}
         }
     }
     /// Whoever draws them, or thinks for them, has to look again.
-    fn seen_to(&mut self, id: Id) {
+    fn is_looked_at_again(&mut self, id: Id) {
         if self.live.contains(&id) { self.works.touched.push(id) } else { self.people[id as usize].refitted() }
     }
     /// It is over, and whoever has asked for it is told; and what the house has fetched off a shelf goes back there.
@@ -379,7 +380,8 @@ impl Society {
     /// Somebody has taken them out of it in the middle. What has been done by then has been done.
     fn is_broken_off(&mut self, e: &mut Engine) {
         let k = if e.st.beats.is_empty() { 1.0 } else { e.st.i as f32 / e.st.beats.len() as f32 };
-        for (n, i) in e.who.into_iter().enumerate().filter(|q| q.1 != 0 && self.p(q.1).alive()) {
+        for (n, i) in e.who.into_iter().enumerate() {
+            if i == 0 || !self.p(i).alive() { continue }
             let q = &mut self.people[i as usize];
             q.mood.surprise = 0.8;
             q.mood.fear = (q.mood.fear + 0.3).min(1.0);
@@ -396,12 +398,20 @@ impl Society {
                 Some(Op::Join) if k > 0.45 => { if let Some(d) = q.droid.as_deref_mut() { d.head.wear_by(160.0 * d.head.class.tough()); d.dread = (d.dread + 0.3).min(1.0) } }
                 _ => {}
             }
-            self.seen_to(i);
+            self.is_looked_at_again(i);
         }
         if e.by == PLAYER { self.works.word.push((Tone::Harm, "It stops, with its hands open. It was not finished.".into())) }
     }
     /// They sit in that place from now on, or stand in it.
-    fn is_seated(&mut self, id: Id, q: &Prop, place: u8, by: Id) {
+    pub(super) fn is_seated(&mut self, id: Id, q: &Prop, place: u8, by: Id) {
+        if self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some()) {
+            // (whoever has feet stands on them, with their back to it)
+            let Some((at, yaw, _)) = self.p(id).droid.as_deref().map(|d| super::bay::laid(q, d)) else { return };
+            self.people[id as usize].yaw = yaw;
+            self.put_android(id, Berth::Set(q.id, place), at.into());
+            if self.live.contains(&id) { self.works.touched.push(id) }
+            return;
+        }
         let at = berths::placed(q, place);
         let (_, turn, o) = at.to_scale_rotation_translation();
         let f = turn * Vec3::NEG_Z;
@@ -465,13 +475,13 @@ impl Society {
         NUMBERS.iter().map(|n| format!("{base}{n}")).find(|n| !taken.contains(&n.as_str())).unwrap_or_else(|| format!("{base} the last"))
     }
     /// It opens its eyes, and the first thing it sees is itself.
-    fn comes_to(&mut self, id: Id, other: Id) {
+    fn opens_its_eyes(&mut self, id: Id, other: Id) {
         if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
             (d.on, d.boot, d.charge) = (true, 2.5, d.charge.max(0.8));
         }
         let q = &mut self.people[id as usize];
         (q.mood.surprise, q.mood.fear) = (0.9, (q.mood.fear + 0.3).min(1.0));
-        self.seen_to(id);
+        self.is_looked_at_again(id);
         if self.live.contains(&other) { self.works.stirred.push((other, Mood { surprise: 0.8, fear: 0.4, ..Mood::default() })) }
     }
     /// What the one can do.
@@ -488,8 +498,8 @@ impl Society {
         }
         q.mood.surprise = 0.6;
         // (it is read off the boards while they run, and that does them no good)
-        if let Some(d) = self.people[a as usize].droid.as_deref_mut() { d.head.wear_by(18.0 * d.head.class.tough()) }
-        self.seen_to(b);
+        if let Some(d) = self.people[a as usize].droid.as_deref_mut() { d.head.wear_by(18.0 * d.head.class.tough()); }
+        self.is_looked_at_again(b);
     }
     /// And what the one remembers.
     fn was_there_too(&mut self, a: Id, b: Id) {
@@ -508,8 +518,8 @@ impl Society {
             if known * 0.7 > o.known { (o.known, o.like, o.trust, o.fear) = (known * 0.7, 0.6 * t.like, 0.5 * t.trust, 0.5 * t.fear) }
         }
         q.note(now, format!("There is somebody else's life in me, next to mine. It is {name}'s. I know a kitchen that I have never been in, and where the third stair creaks."), 0.9, vec![a]);
-        if let Some(d) = self.people[a as usize].droid.as_deref_mut() { d.head.wear_by(12.0 * d.head.class.tough()) }
-        self.seen_to(b);
+        if let Some(d) = self.people[a as usize].droid.as_deref_mut() { d.head.wear_by(12.0 * d.head.class.tough()); }
+        self.is_looked_at_again(b);
     }
 
     // ------------------------------------------------------------- it is read
@@ -630,7 +640,7 @@ impl Society {
         for w in fond.into_iter().filter(|w| self.p(*w).alive()).collect::<Vec<_>>() {
             self.lives_through(w, Memory { when: now, act: Deed::Emptied, by, to: id, place: town, feel: -0.7, sure: 0.9, from: 0, note: String::new() });
         }
-        self.seen_to(id);
+        self.is_looked_at_again(id);
     }
     /// The one it would rather not have had. Says what it was: it stands on the label.
     fn loses_a_day(&mut self, id: Id, by: Id) -> Option<String> {
@@ -695,7 +705,7 @@ impl Society {
         let s = super::item::Stack::part(head);
         let left = if by != 0 && self.p(by).alive() { self.people[by as usize].bag.add(s) } else { Some(s) };
         if let (Some(s), Some(l)) = (left, l) { self.shelve(l, s) }
-        self.seen_to(a);
+        self.is_looked_at_again(a);
     }
     fn change_voices(&mut self, a: Id, b: Id) {
         if a == 0 || b == 0 { return }
@@ -777,6 +787,11 @@ struct Alive {
     was: (u16, f32),
     /// who was in it when that was last measured, and what a machine has to know of them
     cargo: Option<(Id, u64, Cargo)>,
+    /// how it stood a moment ago: how full, or lit, or going; which of those in it were awake; what a signal said; and whom somebody has been looking at, and for how long
+    fill: f32,
+    awake: u64,
+    cross: Option<bool>,
+    eyed: (u8, f32),
 }
 /// What the stage keeps of them (`Stage::engines`).
 #[derive(Default)]
@@ -802,7 +817,7 @@ impl Stage {
                     Some(a) => (a.q, a.at) = (q, at),
                     None => {
                         let st = Station { kind: q.kind, run: 0.4, own: (q.id % 997) as f32 * 0.31, dice: q.id, ..Station::default() };
-                        self.engines.near.insert(q.id, Alive { q, rig, at, st, was: (0, -1.0), cargo: None });
+                        self.engines.near.insert(q.id, Alive { fill: q.fill, q, rig, at, st, was: (0, -1.0), cargo: None, awake: u64::MAX, cross: None, eyed: (0, 0.0) });
                     }
                 }
             }
@@ -831,6 +846,13 @@ impl Stage {
                 a.st.goes_on(dt);
             }
             let there = self.whoever_is_in(*id);
+            if e.is_none() && a.st.idle() {
+                if let Some((way, to)) = self.what_moves_it(a, &there, dt) {
+                    let c = Cargo { to, ..a.cargo.as_ref().map_or(Cargo::only_head(), |c| c.2) };
+                    let dice = hash(self.soc.seed, &[*id as i64, (self.time * 20.0) as i64]) as u32;
+                    if a.rig.ways.len() > way as usize { a.st.sets_to(a.rig, way, &c, dice); }
+                }
+            }
             let st = e.as_ref().map_or(&a.st, |e| &e.st);
             // ---- who is in the first of its places, or in whichever it is about
             let first = e.as_ref().map_or_else(|| there.first().map(|q| q.1), |e| Some(e.who[0]).filter(|i| *i != 0));
@@ -873,7 +895,7 @@ impl Stage {
                 }
                 if let Some(g) = (a.rig.hold)(&c, &j, *p) {
                     let m = a.at * Affine3A { translation: g.at.translation / 32.0, ..g.at };
-                    self.sits_on(*i, m, Vec3::ZERO, m.translation.y - 0.3);
+                    if self.soc.p(*i).droid.as_ref().is_some_and(|d| d.torso.is_some()) { self.hangs_there(*i, rig::Grip { at: m, held: g.held }.hangs()) } else { self.sits_on(*i, m, Vec3::ZERO, m.translation.y - 0.3) }
                 }
             }
             // ---- and what they say to it
@@ -889,6 +911,61 @@ impl Stage {
         self.plants.busy = busy;
         near.extend(std::mem::take(&mut self.engines.near));
         self.engines.near = near;
+    }
+    /// Is there anything that would set it off, of all that happens round it: it has been switched, somebody in it has woken, there is somebody on the bench, somebody has been looking at one of them
+    /// for some time? Then which of its ways, and about which of its places.
+    fn what_moves_it(&self, a: &mut Alive, there: &[(u8, Id)], dt: f32) -> Option<(u8, u8)> {
+        use crate::world::props::GOING;
+        let (was, now) = (a.fill, a.q.fill);
+        a.fill = now;
+        let on = there.iter().filter(|q| self.soc.p(q.1).droid.as_ref().is_some_and(|d| d.on)).fold(0u64, |m, q| m | 1 << (q.0 & 63));
+        let before = std::mem::replace(&mut a.awake, on);
+        let rest = a.st.rest;
+        // (each of them takes a breath in between, and none the same)
+        let mut again = |least: f32| rest > least + 5.0 * crate::rng::hash01(a.q.id as u64, &[a.st.count as i64, 0x4E57]);
+        let begun = now == GOING && was != GOING;
+        match a.q.kind {
+            p::WAKING_FRAME if before != u64::MAX && on & !before != 0 => Some((0, (on & !before).trailing_zeros() as u8)),
+            p::WAKING_FRAME if before != u64::MAX && before & !on != 0 => Some((1, (before & !on).trailing_zeros() as u8)),
+            p::WAKING_FRAME => (!there.is_empty() && again(40.0)).then(|| (2, there[(a.st.count as usize) % there.len()].0)),
+            p::HEAD_LAMP => (was > 0.5 && now <= 0.5).then_some((1, 0)).or((was <= 0.5 && now > 0.5).then_some((0, 0))),
+            p::HEAD_SIGNAL => {
+                let c = self.heads.signals.get(&a.q.id).map(|s| s.cross);
+                let turned = c.is_some() && a.cross != c;
+                a.cross = c;
+                turned.then(|| (c.unwrap_or(false) as u8, 0))
+            }
+            p::HEAD_TILL if now < 0.5 && was >= 0.5 => Some((0, 0)),
+            // ---- whoever lies on a bench is worked on for as long as somebody has them in hand
+            p::ASSEMBLY_BENCH | p::DIAGNOSTIC_FRAME | p::GANTRY | p::PAINT_BOOTH | p::CHARGING_POST => {
+                let job = self.soc.works.jobs.iter().find(|j| j.stand == a.q.id && j.hands != 0 && !j.ready());
+                let who = self.soc.p(there.first()?.1);
+                use super::bay::{Ask, Held};
+                let seat = job.map_or(1, |j| match j.what { Held::On(_, s) => s.i() as u8, _ => 1 });
+                match a.q.kind {
+                    p::ASSEMBLY_BENCH => { let j = job?; again(1.5).then_some((match j.ask { Ask::Mend(_) => 0, Ask::Fit(_) => 1, Ask::Make => 2, Ask::Undo | Ask::Cut => 3, Ask::Spray(_) => 4 }, seat)) }
+                    p::CHARGING_POST => (who.droid.as_ref().is_some_and(|d| d.charge < 0.98) && again(6.0)).then_some((0, 0)),
+                    _ => (job.is_some() && again(3.0)).then(|| ((a.st.count % a.rig.ways.len().max(1) as u32) as u8, seat)),
+                }
+            }
+            // ---- one looks at one of them on a rack, and after a while it is brought forward
+            p::HEAD_SHELF => {
+                let own = a.at.inverse();
+                let (eye, look) = (own.transform_point3(self.you.eye), own.transform_vector3(self.you.look));
+                let near = there.iter().filter(|_| self.you.here && eye.length() < 3.6).filter_map(|q| {
+                    let c = Vec3::from(berths::seat_at(a.q.kind, q.0).translation) + Vec3::Y * 0.19;
+                    let d = c - eye;
+                    let off = (d - look * d.dot(look)).length();
+                    (d.dot(look) > 0.2 && off < 0.22).then_some((off, q.0))
+                }).min_by(|x, y| x.0.total_cmp(&y.0));
+                match near {
+                    Some((_, i)) if a.eyed.0 == i => { a.eyed.1 += dt; (a.eyed.1 > 1.6 && again(1.0)).then(|| { a.eyed.1 = -9.0; (0, i) }) }
+                    Some((_, i)) => { a.eyed = (i, 0.0); None }
+                    None => { a.eyed.1 = a.eyed.1.min(0.0); (there.len() > 2 && again(70.0)).then_some((3, 0)) }
+                }
+            }
+            _ => begun.then_some((0, 0)),
+        }
     }
     /// Whoever is in it notices, and says something, or not.
     fn is_borne(&mut self, who: [Id; 2], touch: Touch, at: Vec3) {
@@ -926,6 +1003,58 @@ impl Stage {
         let Some(q) = self.find_prop(self.you.pos, 6.0, |q| q.id == prop) else { return vec![] };
         Op::of(q.kind).map(|o| (o, self.soc.may_be_asked(&q, o, PLAYER))).collect()
     }
+    /// Who is with somebody, and could be put into the machine they stand before: whoever it is belongs to them, or goes where they go; and whether it has a place for one like that.
+    pub fn could_go_in(&self, by: Id, prop: u32) -> Vec<Id> {
+        let here = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
+        let Some(q) = self.find_prop(here, 6.0, |q| q.id == prop) else { return vec![] };
+        if self.room_in(&q, None).is_none() || self.soc.works.engines.iter().any(|e| e.prop == prop) {
+            return vec![];
+        }
+        self.live.iter().flatten().filter(|a| (a.pos - here).length() < 9.0).map(|a| a.id).filter(|i| {
+            let p = self.soc.p(*i);
+            let Some(d) = p.droid.as_deref().filter(|_| p.alive()) else { return false };
+            let mine = d.owner == by || d.berth.bearer() == Some(by) || p.follows == by;
+            mine && !d.berth.fixed() && d.press.is_none() && (d.torso.is_none() || for_bodies(q.kind) && d.whole())
+        }).collect()
+    }
+    /// They are told to stand there, or are set in it; and it shuts.
+    pub fn goes_into_it(&mut self, by: Id, prop: u32, id: Id) -> Result<(), String> {
+        if !self.could_go_in(by, prop).contains(&id) {
+            return Err(format!("{} does not go in there.", self.soc.p(id).given));
+        }
+        let here = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
+        let q = self.find_prop(here, 6.0, |q| q.id == prop).ok_or("It is too far away for that.")?;
+        let place = self.room_in(&q, None).ok_or("There is somebody in it.")?;
+        if self.soc.p(id).droid.as_ref().is_some_and(|d| d.torso.is_none()) {
+            if self.soc.p(id).droid.as_ref().is_some_and(|d| d.berth.bearer() != Some(by)) { self.lift(by, id)?; }
+            return self.put_in(by, id, prop, Some(place));
+        }
+        self.soc.is_seated(id, &q, place, by);
+        self.stirred();
+        self.events.push(Event::Sound { name: "clamp", at: Vec3::from(q.pos) + Vec3::Y * 1.4, loud: 0.5 });
+        if let Some(a) = self.get_mut(id) { a.feel("fear", 0.3) }
+        Ok(())
+    }
+    /// And out again, onto the floor before it, or into whoever's hands who asks.
+    pub fn comes_out_of_it(&mut self, by: Id, prop: u32, id: Id) -> Result<(), String> {
+        if !self.whoever_is_in(prop).iter().any(|q| q.1 == id) {
+            return Err(format!("{} is not in it.", self.soc.p(id).given));
+        }
+        let d = self.soc.p(id).droid.as_deref().ok_or("There is nobody in it.")?;
+        if d.torso.is_none() {
+            return self.lift(by, id);
+        }
+        let here = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
+        let at = self.get(id).map_or(here, |a| a.pos);
+        let to = at + (here - at).normalize_or(Vec3::Z) * 0.7;
+        self.put_android(id, Berth::Free, Vec3::new(to.x, here.y, to.z));
+        if let Some(a) = self.get_mut(id) {
+            (a.grip, a.dangle, a.anchored) = (None, None, false);
+            if a.lay.is_none() { (a.lie, a.stance) = (None, crate::anim::Stance::Stand) }
+            if by == PLAYER { a.react = super::live::React::Follow { who: PLAYER } }
+        }
+        Ok(())
+    }
     /// Somebody has it done: it is paid for over the counter, if there is one, and it begins.
     pub fn has_it_done(&mut self, by: Id, prop: u32, op: Op, about: Id) -> Result<(), String> {
         let here = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
@@ -951,5 +1080,130 @@ impl Stage {
         self.events.push(Event::Sound { name: "clamp", at: Vec3::from(q.pos) + Vec3::Y * 1.2, loud: 0.5 });
         let _ = seen::NOBODY;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::bay::tests::both;
+    use super::super::made::tests::{in_order, one};
+    use super::*;
+    use crate::droid::Class;
+
+    /// One of them, standing in a works; and so many in it who are only heads, awake.
+    fn seated(kind: u16, n: usize) -> (Society, Prop, Vec<Id>, Place) {
+        let (mut s, w, _) = both();
+        let at = s.entry(w);
+        let q = Prop { id: 0x5EA7, kind, pos: at, yaw: 0.7, culture: 2, tier: 2, fill: 1.0, ..Prop::default() };
+        let v: Vec<Id> = (0..n).map(|i| {
+            let id = one(&mut s, [Class::Basic, Class::Fembot, Class::Nandroid][i % 3]);
+            for k in Seat::LIMBS.into_iter().chain([Seat::Torso]) { s.p_mut(id).droid.as_mut().expect("made").take(k); }
+            s.p_mut(id).refitted();
+            s.is_seated(id, &q, i as u8, 0);
+            id
+        }).collect();
+        (s, q, v, w)
+    }
+    /// It is asked for that, and goes on until it is through. Says how many seconds that took.
+    fn done(s: &mut Society, q: &Prop, op: Op, by: Id) -> f32 {
+        s.sets_it_going(q, op, by, 0).unwrap_or_else(|e| panic!("{op:?}: {e}"));
+        let mut secs = 0.0;
+        while !s.works.engines.is_empty() && secs < 400.0 {
+            s.clock.t += 0.5 * RATE;
+            secs += 0.5;
+            let now = s.clock.t;
+            let mut e = s.works.engines.remove(0);
+            e.seen = now;
+            s.goes_on_with(&mut e, 0.5);
+            if !e.st.idle() { s.works.engines.push(e) }
+        }
+        assert!(secs < 200.0, "{op:?} takes for ever");
+        secs
+    }
+
+    /// There are two of them afterwards, who remember the same first day; and each of them is somebody, and knows the other for what it is.
+    #[test]
+    fn there_are_two_of_them() {
+        let (mut s, q, v, _) = seated(p::TWINNER, 1);
+        let id = v[0];
+        let now = s.clock.t;
+        s.p_mut(id).remember(Memory { when: now - 3.0 * DAY, act: Deed::Kind, by: 5, to: id, place: 0, feel: 0.8, sure: 1.0, from: 0, note: String::new() });
+        s.p_mut(id).skills[Skill::Cook as usize] = 0.83;
+        let (n, given) = (s.people.len(), s.p(id).given.clone());
+        let secs = done(&mut s, &q, Op::Second, PLAYER);
+        assert_eq!(s.people.len(), n + 1);
+        let o = s.people.last().expect("one more").id;
+        let (a, b) = (s.p(id), s.p(o));
+        eprintln!("{secs:.0} s: {} and {}; {} memories and {}", a.name(), b.name(), a.memory.len(), b.memory.len());
+        assert!(b.given == format!("{given} II") && b.alive() && b.wakeful() || b.droid.as_ref().is_some_and(|d| d.boot > 0.0), "{}", b.name());
+        assert!(b.droid.as_ref().is_some_and(|d| d.torso.is_none() && d.head.model == a.droid.as_ref().expect("made").head.model && d.head.soul == o && d.berth == Berth::Set(q.id, 1)));
+        assert!(b.skills[Skill::Cook as usize] > 0.8 && b.memory.iter().any(|m| m.act == Deed::Kind && m.to == o && m.by == 5), "it was there too, as far as it knows");
+        assert!(a.tie(o).is_some_and(|t| t.known >= 1.0) && b.tie(id).is_some_and(|t| t.known >= 1.0) && [a, b].iter().all(|q| q.memory.iter().any(|m| m.act == Deed::Doubled)));
+        // (and the next one is the third)
+        s.put_android(o, Berth::Free, [0.0; 3]);
+        done(&mut s, &q, Op::Second, PLAYER);
+        assert_eq!(s.people.last().expect("one more").given, format!("{given} III"));
+        in_order(&s);
+    }
+    /// Everything is taken out. There is somebody there, and that is all; and those who were fond of them know them still.
+    #[test]
+    fn it_does_not_know_anybody() {
+        let (mut s, q, v, _) = seated(p::BLANKER, 1);
+        let (id, now) = (v[0], s.clock.t);
+        let friend = s.people.iter().find(|q| q.id > PLAYER && q.alive() && !q.made()).expect("somebody").id;
+        for (a, b) in [(id, friend), (friend, id)] { let t = s.p_mut(a).tie_mut(b, now); (t.like, t.known) = (0.8, 0.9) }
+        s.p_mut(id).droid.as_mut().expect("made").dread = 0.8;
+        done(&mut s, &q, Op::Wipe, PLAYER);
+        let a = s.p(id);
+        let d = a.droid.as_ref().expect("made");
+        assert!(a.alive() && a.memory.iter().all(|m| m.when >= now) && a.journal.is_empty() && a.tie(friend).is_none() && d.dread < 0.05 && d.past.len() == 2);
+        assert!(s.p(friend).tie(id).is_some_and(|t| t.like > 0.7) && s.p(friend).memory.iter().any(|m| m.act == Deed::Emptied && m.to == id));
+        in_order(&s);
+    }
+    /// Two go in, and one comes out who knows what both of them knew. The other is dead, and their head is a thing in somebody's bag.
+    #[test]
+    fn they_are_both_in_there() {
+        let (mut s, q, v, _) = seated(p::SPLICER, 2);
+        let (a, b, now) = (v[0], v[1], s.clock.t);
+        s.p_mut(b).skills[Skill::Art as usize] = 0.9;
+        s.p_mut(b).remember(Memory { when: now - DAY, act: Deed::Saved, by: b, to: 7, place: 0, feel: 0.9, sure: 1.0, from: 0, note: String::new() });
+        let (one, two) = (s.p(a).given.clone(), s.p(b).given.clone());
+        done(&mut s, &q, Op::Join, PLAYER);
+        let q1 = s.p(a);
+        assert!(q1.alive() && !s.p(b).alive() && q1.given == format!("{one}-{two}"), "{}", q1.given);
+        assert!(q1.skills[Skill::Art as usize] > 0.8 && q1.memory.iter().any(|m| m.act == Deed::Saved && m.by == a), "it was they who did it");
+        assert!(s.p(PLAYER).bag.iter().any(|s| s.lump.as_ref().is_some_and(|l| l.seat() == Seat::Head && l.limb.soul == 0)), "the one that is left over");
+        in_order(&s);
+    }
+    /// It is read aloud, and whoever has it read knows it from then on. Nobody thanks them for it.
+    #[test]
+    fn it_is_read_aloud() {
+        let (mut s, q, v, _) = seated(p::READER, 1);
+        let (id, now) = (v[0], s.clock.t);
+        for k in 0..6 { s.p_mut(id).remember(Memory { when: now - k as f64 * DAY, act: [Deed::Hit, Deed::Kind, Deed::Gift][k % 3], by: 5 + k as Id, to: id, place: 0, feel: -0.5, sure: 1.0, from: 0, note: String::new() }) }
+        for op in [Op::Aloud, Op::Name, Op::Dreams] {
+            s.sets_it_going(&q, op, PLAYER, 0).expect("it can be asked");
+            let mut e = s.works.engines.remove(0);
+            for _ in 0..200 { s.goes_on_with(&mut e, 0.5); if e.st.idle() { break } }
+            eprintln!("{op:?}:\n  {}", e.lines.join("\n  "));
+            assert!(e.lines.len() >= 2 && e.lines.iter().all(|l| l.len() > 8));
+        }
+        assert!(s.p(PLAYER).memory.iter().any(|m| m.from == id) && s.p(id).tie(PLAYER).is_some_and(|t| t.trust < 0.0));
+    }
+    /// The cradle for two will not begin with one, nor the other way round; and what has been taken out in the middle was not finished.
+    #[test]
+    fn it_wants_what_it_wants() {
+        let (mut s, q, v, _) = seated(p::TWINNER, 2);
+        assert!(s.may_be_asked(&q, Op::Second, PLAYER).is_err() && s.may_be_asked(&q, Op::Skills, PLAYER).is_ok() && s.may_be_asked(&q, Op::Wipe, PLAYER).is_err());
+        s.p_mut(v[0]).skills[Skill::Farm as usize] = 0.9;
+        done(&mut s, &q, Op::Skills, PLAYER);
+        assert!(s.p(v[1]).skills[Skill::Farm as usize] > 0.8);
+        let (mut s, q, v, _) = seated(p::SPLICER, 2);
+        s.sets_it_going(&q, Op::Join, PLAYER, 0).expect("both of them are there");
+        let mut e = s.works.engines.remove(0);
+        s.goes_on_with(&mut e, 3.0);
+        s.put_android(v[1], Berth::Free, [0.0; 3]);
+        s.goes_on_with(&mut e, 3.0);
+        assert!(e.st.idle() && v.iter().all(|i| s.p(*i).alive()), "nobody is any the worse for three seconds of it");
     }
 }

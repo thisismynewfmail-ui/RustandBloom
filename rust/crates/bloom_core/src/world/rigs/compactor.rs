@@ -1,6 +1,6 @@
 //! The box. They go into it as somebody and come out of it as a cube with an edge as long as a forearm, and they are still that person.
 //!
-//! It squats on five legs, and has wing cases like a beetle. It opens them, and takes whoever hangs over it by the ribs, with both hands, and lets
+//! It squats on four legs, and has wing cases like a beetle. It opens them, and takes whoever hangs over it by the ribs, with both hands, and lets
 //! them down inside, and folds them up: carefully, for nothing is to stick out. The front of it is bars, as thick as a wrist; they are worn bright
 //! at one height. One can see out through them, and in. Then it bows over the lids with the whole weight of its head, and the walls come. One from above, one from the
 //! side, one from behind, each with a pump and a dial of its own, and between them it stops, and lets out air, and there is room again, a finger's breadth.
@@ -38,6 +38,7 @@ const WIPE: u8 = 17;
 const GIVE: u8 = 18;
 const CUP: u8 = 19;
 const DOWN: u8 = 20;
+const RESTS: u8 = 21;
 
 // ---- the joints
 const LID: [u8; 2] = [1, 2];
@@ -152,7 +153,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     m.b(0.0, 1.0, -37.4, 86.0, 2.6, 0.9, "hazard");
     m.b(-63.0, 0.0, -15.0, 46.0, 2.6, 34.0, k.joint);
     m.b(63.0, 0.0, 4.0, 46.0, 2.6, 62.0, k.joint);
-    // five legs, bent, and bolted down by the feet: it squats there
+    // four legs, bent, and bolted down by the feet: it squats there
     for q in LR {
         for (i, (z, zz)) in [(-24.0f32, -46.0f32), (2.0, 4.0), (30.0, 50.0)].into_iter().enumerate() {
             if q > 0.0 && i == 1 || q < 0.0 && i == 0 {
@@ -486,7 +487,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
 
 // ---------------------------------------------------------------------------------------- how far the walls have come
 
-/// Which of the three it is (in what order they come is not always the same), the how manieth time, and how the way is shared out between the times.
+/// Which of the three it is (in what order they come is not always the same), for which time, and how the way is shared out between the times.
 /// All of that is in the number of a beat: there is nothing else to know it by.
 #[derive(Clone, Copy)]
 struct Step {
@@ -541,9 +542,18 @@ fn left(c: &Cue) -> [f32; 3] {
         _ => [1.0; 3],
     }
 }
+/// How long an edge of the cube is; and when it has been given away nobody knows that any more, but the number of the beat. (And whether they took any trouble over it.)
+fn edge(c: &Cue, l: &Cargo) -> f32 {
+    if matches!(c.beat.what, GIVE | RESTS) { (c.beat.arg & 127) as f32 * 0.25 } else if l.sort == Sort::Cube { l.half.x * 2.0 } else { l.edge() }
+}
+fn gives(l: &Cargo) -> u8 {
+    (l.edge() * 4.0).round().min(127.0) as u8 | (!l.soul as u8) << 7
+}
+fn rough(c: &Cue) -> bool {
+    c.beat.arg >= 128
+}
 /// So wide, so high and so deep is what is left of the room, if that is how far they have come.
-fn room(l: &Cargo, left: [f32; 3]) -> Vec3 {
-    let e = l.edge();
+fn room(e: f32, left: [f32; 3]) -> Vec3 {
     let all = HIGH - LOW;
     Vec3::new(e + (all.x - e) * left[1], e + (all.y - e) * left[0], e + (all.z - e) * left[2])
 }
@@ -600,7 +610,7 @@ fn whom(c: &Cue, l: &Cargo) -> Whom {
         FOLD => mouth(l).to(seat(), c.from(0.04, 0.70)),
         CUP | TUCK | SHUT | LOOK | BOW => seat(),
         _ => {
-            let r = room(l, left(c));
+            let r = room(edge(c, l), left(c));
             let w = within(l, r, out(c));
             // (just before it, the end of their neck is where the middle of the cube is going to be)
             let mid = Whom { at: Vec3::new(HIGH.x - r.x * 0.5, LOW.y + r.y * 0.5, LOW.z + r.z * 0.5), ..w };
@@ -610,7 +620,7 @@ fn whom(c: &Cue, l: &Cargo) -> Whom {
 }
 /// Where the cube is, which way round, and how much larger than it is going to be.
 fn cube(c: &Cue, l: &Cargo) -> Whom {
-    let h = l.edge() * 0.5;
+    let h = edge(c, l) * 0.5;
     let still = |at: Vec3, turn: Quat| Whom { at, turn, curl: 0.0, size: Vec3::ONE };
     let corner = Vec3::new(HIGH.x - h, LOW.y + h, LOW.z + h);
     let (low, high) = (Vec3::new(PLATE.x, LOW.y + h, corner.z), Vec3::new(PLATE.x, BELT.y + h, PLATE.z));
@@ -626,13 +636,14 @@ fn cube(c: &Cue, l: &Cargo) -> Whom {
         WIPE => still(high, round(1.0)),
         GIVE => {
             // (nobody has turned a husk, or wiped it)
-            let rough = c.beat.arg == 1;
+            let rough = rough(c);
             let from = if rough { low + Vec3::Y * UP * c.from(0.0, 0.18) } else { high };
             let k = c.from(0.20, 0.78);
             // (it is let go of a little over the belt if it is small. Whoever weighs as much as a horse goes down a little into it)
             still(from.lerp(Vec3::new(BELT.x, (BELT.y + h).clamp(30.6, 35.4), BELT.z), k) + Vec3::Y * (h * 0.45 + 5.0) * hump(k), round(if rough { 0.0 } else { 1.0 - c.from(0.22, 0.66) }))
         }
-        CRUSH => { let r = room(l, left(c)); Whom { at: Vec3::new(HIGH.x - r.x * 0.5, LOW.y + r.y * 0.5, LOW.z + r.z * 0.5), size: r / l.edge(), ..still(Vec3::ZERO, Quat::IDENTITY) } }
+        RESTS => still(Vec3::new(BELT.x, (BELT.y + h).clamp(30.6, 35.4), BELT.z), Quat::IDENTITY),
+        CRUSH => { let r = room(h * 2.0, left(c)); Whom { at: Vec3::new(HIGH.x - r.x * 0.5, LOW.y + r.y * 0.5, LOW.z + r.z * 0.5), size: r / (h * 2.0), ..still(Vec3::ZERO, Quat::IDENTITY) } }
         _ => still(corner, Quat::IDENTITY),
     }
 }
@@ -698,7 +709,8 @@ fn getting_out(l: &Cargo, r: &mut Rng, out: bool, v: &mut Vec<Beat>) {
         v.push(Beat::new(TURN, r.range(2.8, 3.6)));
         v.push(Beat::of(WIPE, 2 + r.below(3) as u8, r.range(2.4, 4.2)));
     }
-    v.push(Beat::of(GIVE, !l.soul as u8, r.range(2.8, 3.4) * slow).does(Does::Gives(0, 1)).at(0.82));
+    v.push(Beat::of(GIVE, gives(l), r.range(2.8, 3.4) * slow).does(Does::Gives(0, 1)).at(0.82));
+    v.push(Beat::of(RESTS, gives(l), r.range(1.6, 2.4)));
 }
 fn a_cube(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     // (what is a cube already is as small as it gets)
@@ -763,6 +775,7 @@ fn lids(c: &Cue) -> f32 {
         SHUT => WIDE * (1.0 - c.from(0.16, 0.76)) + 4.0 * hump((c.k - 0.76) / 0.12) + 1.2 * hump((c.k - 0.88) / 0.08),
         GIVE if out(c) => WIDE * (1.0 - c.from(0.45, 1.0)),
         IDLE => 0.4 + 0.4 * c.sway(0.13, 0.0),
+        RESTS => (0.4 + 0.4 * c.sway(0.13, 0.0)) * c.k,
         BOW => 0.4 * (1.0 - c.from(0.0, 0.3)),
         _ if out(c) => WIDE,
         _ => 0.0,
@@ -784,9 +797,9 @@ fn bowed(c: &Cue) -> (f32, f32) {
 fn pose(c: &Cue, j: &mut Joints) {
     let l = c.load.unwrap_or(Cargo { has: 0, awake: false, soul: false, ..Cargo::somebody() });
     let b = c.beat;
-    let e = l.edge();
+    let e = edge(c, &l);
     let left = left(c);
-    let r = room(&l, left);
+    let r = room(e, left);
     let cube = cube(c, &l);
     // ---- the lids, and the wheels they are turned by
     let open = lids(c);
@@ -832,7 +845,7 @@ fn pose(c: &Cue, j: &mut Joints) {
             back = LOW.z + e + (HIGH.z - LOW.z - e) * k;
             (wide, high, deep) = (e + (HIGH.x - LOW.x - e) * u, e + (HIGH.y - LOW.y - e) * u, e + (HIGH.z - LOW.z - e) * u);
         }
-        GIVE if b.arg == 1 => {
+        GIVE if rough(c) => {
             let (k, u) = (c.from(0.0, 0.42), c.from(0.44, 0.9));
             plate = (PLATE.x - e * 0.5) * (1.0 - k) + LOW.x * k;
             back = LOW.z + e + (HIGH.z - LOW.z - e) * k;
@@ -853,15 +866,15 @@ fn pose(c: &Cue, j: &mut Joints) {
     j.slide(BACKROD, Vec3::Z * (back - HIGH.z + tremble));
     j.size(BACK, Vec3::new(wide / all.x, high / all.y, 1.0));
     // ---- the door, and the tongue
-    let up = 41.2 * match b.what { OUT => c.from(0.04, 0.32), TURN => 1.0 - c.from(0.46, 0.78), GIVE if b.arg == 1 => 1.0 - c.from(0.46, 0.78), _ => 0.0 };
+    let up = 41.2 * match b.what { OUT => c.from(0.04, 0.32), TURN => 1.0 - c.from(0.46, 0.78), GIVE if rough(c) => 1.0 - c.from(0.46, 0.78), _ => 0.0 };
     for (i, id) in SLAT.into_iter().enumerate() {
         j.slide(id, Vec3::Y * (up - (3 - i) as f32 * 10.3).max(0.0));
     }
-    let lift = match b.what { TURN => c.from(0.0, 0.26), WIPE => 1.0, GIVE => { let k = c.from(0.0, 0.18); (if b.arg == 1 { k } else { 1.0 }) * (1.0 - c.from(0.84, 1.0)) } _ => 0.0 };
+    let lift = match b.what { TURN => c.from(0.0, 0.26), WIPE => 1.0, GIVE => { let k = c.from(0.0, 0.18); (if rough(c) { k } else { 1.0 }) * (1.0 - c.from(0.84, 1.0)) } _ => 0.0 };
     // (at rest it licks its lips, so to speak)
-    let lick = 0.5 + 0.5 * c.sway(0.11, 0.4);
-    j.slide(TONGUE, Vec3::Y * (UP * lift + if b.what == IDLE { 0.7 * lick } else { 0.0 }));
-    j.size(THROAT, Vec3::new(1.0, (6.8 + UP * lift + if b.what == IDLE { 0.7 * lick } else { 0.0 }) / 6.8, 1.0));
+    let lick = (0.35 + 0.35 * c.sway(0.11, 0.4)) * match b.what { IDLE => 1.0, RESTS => c.k, _ => 0.0 };
+    j.slide(TONGUE, Vec3::Y * (UP * lift + lick));
+    j.size(THROAT, Vec3::new(1.0, (6.8 + UP * lift + lick) / 6.8, 1.0));
     // ---- what drives it: a pump to each, and a dial
     let q = Step::of(b.arg);
     for i in 0..3 {
@@ -885,7 +898,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     let more = match b.what { PUSH => (b.secs * 0.7).round() * 360.0 * ease(c.k), CRUSH => (b.secs * 1.2).round() * 360.0 * ease(c.k), _ => 0.0 };
     j.turn(WHEEL, Vec3::Z, c.t * 31.0 + more);
     let shiver = match b.what { PUSH if q.ram() == 1 => 0.5, CRUSH => 1.0, _ => 0.0 };
-    j.slide(MUG, Vec3::new((c.t * 47.0).sin(), 0.8 * (c.t * 61.0).sin().abs(), (c.t * 39.0).cos()) * 0.34 * shiver).turn(MUG, Vec3::Y, 40.0 * c.die(9) + 6.0 * shiver * (c.t * 5.0).sin());
+    j.slide(MUG, Vec3::new((c.t * 47.0).sin(), 0.8 * (c.t * 61.0).sin().abs(), (c.t * 39.0).cos()) * 0.34 * shiver).turn(MUG, Vec3::Y, 24.0 * c.sway(0.011, 0.3) + 6.0 * shiver * (c.t * 5.0).sin());
 
     // ---- the two that let them down
     let w = whom(c, &l);
@@ -899,14 +912,15 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.face(i2, both(Vec3::NEG_Y, Vec3::X * -q, g.dir, g.palm), 1.0);
         for (n, id) in [f0, f1, f2].into_iter().enumerate() {
             // at rest they drum on the rim, one after another
-            let drum = if b.what == IDLE || b.what == WAIT { 11.0 * hump((c.t * 0.31 + c.die(4)).fract() * 9.0 - n as f32 * 0.5 - i as f32 * 2.0) } else { 0.0 };
+            let drum = if b.what == IDLE || b.what == WAIT { 11.0 * hump((c.t * 0.31).fract() * 9.0 - n as f32 * 0.5 - i as f32 * 2.0) } else { 0.0 };
             j.turn(id, Vec3::Z, -q * (64.0 * g.shut - 26.0) + q * drum + 1.4 * c.sway(0.4, n as f32 * 0.3 + i as f32 * 0.5));
         }
         j.turn(th, Vec3::Y, q * (24.0 * g.shut - 10.0));
     }
     // ---- and the small one
     let (at, turn, gap, pad) = feeler(c, &l, &w, &cube);
-    j.reach(PALP, at, Vec3::new(0.9, -0.2, -0.8));
+    let from = Vec3::from(FEELER[0]);
+    j.reach(PALP, from + (at - from).clamp_length_max(67.4), Vec3::new(0.9, -0.2, -0.8));
     j.face(PALP[2], turn, 1.0);
     // (its fingers are twelve long, and as they are drawn their pads are so far from the middle)
     let spread = ((gap - 1.2) / 12.4).clamp(-0.3, 0.95).asin().to_degrees() - 16.0;
@@ -980,10 +994,12 @@ fn breath(c: &Cue, i: usize) -> f32 {
 
 /// Where the small one is, how it is turned, how far apart its fingers are, and whether the pad is in front.
 fn feeler(c: &Cue, l: &Cargo, w: &Whom, cube: &Whom) -> (Vec3, Quat, f32, f32) {
-    let h = l.edge() * 0.5;
+    let h = edge(c, l) * 0.5;
     let face = w.at + Vec3::new(0.0, l.head[0] * 0.5 * w.size.y, -l.head[1] * 0.5);
     let see = |from: Vec3, at: Vec3| Quat::from_rotation_arc(Vec3::NEG_Y, (at - from).normalize_or(Vec3::Z));
     let down = Quat::IDENTITY;
+    // (from what is in front of it to what is behind it: by way of the floor, or it would not know round which side)
+    let round = |a: Vec3, b: Vec3, k: f32| see(Vec3::ZERO, a.lerp(b, k) - Vec3::Y * 1.3 * hump(k));
     let b = c.beat;
     let before = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
     // ---- in front of the bars, and what it looks at from there. When whoever is in it speaks, it comes nearer
@@ -992,12 +1008,12 @@ fn feeler(c: &Cue, l: &Cargo, w: &Whom, cube: &Whom) -> (Vec3, Quat, f32, f32) {
     let glance = (c.t * 0.23 + c.die(6)).fract();
     let idle = {
         // it looks round; it looks at whoever stands there; and now and then it wipes one of the bars, where it is worn
-        let t = (c.t * 0.062 + c.die(1)).fract();
+        let (t, n) = ((c.t * 0.062).fract(), (c.t * 0.062).floor() as usize);
         let from = before(16.0 + 11.0 * c.sway(0.045, 0.1), 50.0 + 5.0 * c.sway(0.06, 0.4), -53.0);
         let to = c.eye.unwrap_or(Vec3::new(70.0 * c.sway(0.037, 0.0), 60.0, -160.0));
         let k = ease(((t - 0.54) / 0.13).clamp(0.0, 1.0)) * (1.0 - ease(((t - 0.86) / 0.13).clamp(0.0, 1.0)));
-        let bar = before([4.8, 14.4, 24.0][(c.die(2) * 3.0) as usize % 3], 42.0 + 6.0 * (c.t * 3.1).sin(), -39.4);
-        (from.lerp(bar, k), see(from, to).slerp(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2), k), 5.0, k)
+        let bar = before([14.4, 4.8, 24.0][n % 3], 42.0 + 6.0 * (c.t * 3.1).sin(), -39.4);
+        (from.lerp(bar, k), round((to - from).normalize_or(Vec3::Z), Vec3::Z, k), 5.0, k)
     };
     // by the two sides of the cube, from above; or from in front, if there is a head on it
     let pinch = |g: f32| {
@@ -1006,12 +1022,16 @@ fn feeler(c: &Cue, l: &Cargo, w: &Whom, cube: &Whom) -> (Vec3, Quat, f32, f32) {
         if out(c) { (cube.at + Vec3::NEG_Z * long, Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2), gap, 0.0) } else { (cube.at + Vec3::Y * long, down, gap, 0.0) }
     };
     let mix = |a: (Vec3, Quat, f32, f32), b: (Vec3, Quat, f32, f32), k: f32| (a.0.lerp(b.0, k), a.1.slerp(b.1, k), a.2 + (b.2 - a.2) * k, a.3 + (b.3 - a.3) * k);
+    let swing = |a: (Vec3, Quat, f32, f32), b: (Vec3, Quat, f32, f32), k: f32| (a.0.lerp(b.0, k), round(a.1 * Vec3::NEG_Y, b.1 * Vec3::NEG_Y, k), a.2 + (b.2 - a.2) * k, a.3 + (b.3 - a.3) * k);
     let looks = |from: Vec3, at: Vec3| (from, see(from, at), 5.0, 0.0);
     let ready = { let p = before(PLATE.x - 2.0, 48.0, -34.0); looks(p, Vec3::new(PLATE.x - 12.0, 18.0, -14.0)) };
+    // (after it, for a moment)
+    let away = looks(before(62.0, 58.0, -40.0), Vec3::new(98.0, 30.0, 0.0));
     match b.what {
         IDLE => idle,
+        RESTS => swing(away, idle, c.from(0.12, 1.0)),
         // at whoever it is, from a little below, and down with them
-        OPEN | TAKE | LOWER => { let p = before(27.0, (face.y - 26.0).clamp(56.0, 104.0), -44.0 + 2.0 * c.sway(0.3, 0.0)); looks(p, face) }
+        OPEN | TAKE | LOWER => { let p = before(27.0, (face.y - 26.0).clamp(56.0, 104.0), -44.0 + 2.0 * c.sway(0.3, 0.0)); let up = looks(p, face); if b.what == OPEN { swing(idle, up, c.from(0.0, 0.7)) } else { up } }
         TUCK => {
             // round the ankle, and in again with it
             let at = ankle(c, l, b.arg);
@@ -1049,7 +1069,9 @@ fn feeler(c: &Cue, l: &Cargo, w: &Whom, cube: &Whom) -> (Vec3, Quat, f32, f32) {
             let (a, u) = ((c.k * n).floor(), (c.k * n).fract());
             let on = ease((u / 0.16).min(1.0)) * (1.0 - ease(((u - 0.80) / 0.2).clamp(0.0, 1.0)));
             let run = (u * std::f32::consts::TAU * 1.5).sin() * h * 0.62;
-            let (x, z) = if a as i32 % 2 == 0 { (run, 0.3 * h * (u - 0.5)) } else { (0.3 * h * (u - 0.5), run) };
+            // (every stroke begins and ends in the middle)
+            let along = 0.5 * h * (u - 0.5) * hump(u);
+            let (x, z) = if a as i32 % 2 == 0 { (run, along) } else { (along, run) };
             if out(c) {
                 // the head is on top of it: from in front
                 let turn = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
@@ -1059,11 +1081,9 @@ fn feeler(c: &Cue, l: &Cargo, w: &Whom, cube: &Whom) -> (Vec3, Quat, f32, f32) {
             }
         }
         GIVE => {
-            let rough = b.arg == 1;
-            let from = if rough { looks(ready.0, cube.at) } else { (cube.at + if out(c) { Vec3::new(0.0, 4.0, -24.0) } else { Vec3::Y * (h + 14.0) }, pinch(1.0).1, 9.0, 0.6 * (1.0 - c.from(0.0, 0.1))) };
+            let from = if rough(c) { looks(ready.0, cube.at) } else { (cube.at + if out(c) { Vec3::new(0.0, 4.0, -24.0) } else { Vec3::Y * (h + 14.0) }, pinch(1.0).1, 9.0, 0.6 * (1.0 - c.from(0.0, 0.1))) };
             let on = mix(mix(from, pinch(0.0), c.from(0.0, 0.12)), pinch(1.0), c.from(0.12, 0.19));
             let off = pinch(0.0);
-            let away = { let p = before(62.0, 58.0, -40.0); looks(p, c.eye.unwrap_or(Vec3::new(98.0, 30.0, 0.0))) };
             mix(mix(on, off, c.from(0.82, 0.88)), away, c.from(0.86, 1.0))
         }
         // the rest of the time it stands in front of the bars and looks on, and now and then at the dial of it
@@ -1094,7 +1114,7 @@ fn hold(c: &Cue, _: &Joints, hand: u8) -> Option<Grip> {
         return match hand {
             0 => Some(Grip { at: place(q.at, q.turn), held: Held { size: q.size, ..Held::hung() } }),
             // (and if the head was left out of it, this is where the end of the neck is: on top)
-            1 if out(c) => Some(Grip::new(place(q.at + Vec3::Y * l.edge() * 0.5 * q.size.y, q.turn))),
+            1 if out(c) => Some(Grip::new(place(q.at + Vec3::Y * edge(c, &l) * 0.5 * q.size.y, q.turn))),
             _ => None,
         };
     }
@@ -1146,7 +1166,7 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
     let way = [Vec3::new(34.0, 10.0, -12.0), Vec3::new(-6.0, 40.0, -14.0), Vec3::new(20.0, 38.0, 6.0)];
     let q = Step::of(c.beat.arg);
     let w = whom(c, &l);
-    let r = room(&l, left(c));
+    let r = room(edge(c, &l), left(c));
     let mid = Vec3::new(HIGH.x - r.x * 0.5, LOW.y + r.y * 0.5, LOW.z + r.z * 0.5);
     match c.beat.what {
         OPEN => puff(Stuff::Steam, Vec3::new(0.0, 80.0, 0.0), Vec3::Y * 40.0, 1.0 - c.from(0.2, 0.9), 0xC8C8C0),

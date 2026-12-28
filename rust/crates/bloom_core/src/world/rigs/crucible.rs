@@ -673,19 +673,24 @@ fn left_there(m: &mut M, k: &Skin, on: bool) {
     m.lathe([-26.0, 0.0, -64.0], [0.0, 1.0, 0.0], &[[0.0, 1.0], [11.0, 1.4], [14.0, 8.0], [12.6, 8.0], [10.0, 3.0], [0.0, 2.6]], 10, "rust_heavy", W);
     for i in 0..5 {
         let (o, _) = outward(i as f32 * 72.0 + 20.0);
-        m.taper([-26.0 + o.x * 5.0, 2.6, -64.0 + o.z * 5.0], [-26.0 + o.x * 2.0, 6.0 + 4.0 * m.s.h(300 + i), -64.0 + o.z * 3.0], [9.0, 8.0], [3.0, 4.0], i as f32 * 40.0, if on && i % 2 == 0 { "slag" } else { "clinker" }, W);
+        m.taper([-26.0 + o.x * 5.0, 4.4, -64.0 + o.z * 5.0], [-26.0 + o.x * 2.0, 7.0 + 4.0 * m.s.h(300 + i), -64.0 + o.z * 3.0], [9.0, 8.0], [3.0, 4.0], i as f32 * 40.0, if on && i % 2 == 0 { "slag" } else { "clinker" }, W);
     }
     let j = [34.0, 150.0, 78.0];
     m.joint(DAMPER, j, |m| m.horn(&[[34.0, 150.0, 78.0], [44.0, 154.0, 78.0], [48.0, 153.0, 78.0]], &[1.6, 1.2, 2.0], 5, k.joint, W));
     // ---- on the shoulder of the hearth, where it is warm, a tray with six cups. Whoever rakes out the ash puts into it what does not melt, by colour
-    let (x, y, z) = (31.0, 25.0, -24.0);
-    m.b(x, y, z, 17.0, 1.2, 12.0, "tread_plate");
-    for i in 0..6 {
-        let (cx, cz) = (x + (i % 3 - 1) as f32 * 5.2, z + (i / 3) as f32 * 5.4 - 2.7);
-        m.lathe([cx, y + 1.2, cz], [0.0, 1.0, 0.0], &[[1.6, 0.0], [2.4, 1.8], [2.0, 1.8], [1.4, 0.5]], 6, "rust_plate", W);
-        for n in 0..[3, 2, 3, 1, 0, 2][i as usize] {
-            let a = n as f32 * 2.2 + i as f32;
-            m.round([cx + a.cos() * 0.9, y + 1.8, cz + a.sin() * 0.9], [cx + a.cos() * 0.7, y + 3.3, cz + a.sin() * 0.9 - 0.6], 0.85, 0.7, 5, ["glass_blue", "glass_green", "glass_bronze"][i as usize % 3], W);
+    let (x, y, z) = (30.0, 25.0, -24.0);
+    m.b(x, y, z, 19.6, 1.0, 13.4, "steel_dark");
+    for i in 0..6usize {
+        let (cx, cz) = (x + (i as f32 % 3.0 - 1.0) * 6.2, z + (i / 3) as f32 * 6.2 - 3.1);
+        m.lathe([cx, y + 1.0, cz], [0.0, 1.0, 0.0], &[[2.0, 0.0], [2.9, 1.7], [2.5, 1.7], [1.8, 0.4], [0.0, 0.4]], 7, "rust_plate", W);
+        for n in 0..[3, 2, 3, 1, 0, 2][i] {
+            // (they all look the same way: somebody has turned them)
+            let a = n as f32 * 2.1 + i as f32 * 0.8;
+            let o = Vec3::new(cx + a.cos() * 1.15, y + 2.4, cz + a.sin() * 1.15);
+            let w = Vec3::new(-0.1, 0.8, -0.6).normalize();
+            m.round((o - w * 1.0).into(), (o + w * 0.75).into(), 1.05, 0.95, 6, "wax", hx(0xE8E8E0));
+            let (r, u) = (Vec3::X * 0.86, w.cross(Vec3::X) * 0.86);
+            m.decal([(o + w * 0.82 + r - u).into(), (o + w * 0.82 + r + u).into(), (o + w * 0.82 - r + u).into(), (o + w * 0.82 - r - u).into()], "lens", [hx(0x90C0FF), hx(0xA0E0A0), hx(0xE0B080)][i % 3]);
         }
     }
     // an apron on a hook on the left leg, and a pair of tongs that somebody has put down on the hearth and forgotten: they are bent to a hand

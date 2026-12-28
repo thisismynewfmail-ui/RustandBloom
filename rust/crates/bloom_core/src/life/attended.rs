@@ -233,7 +233,7 @@ impl Society {
 impl Stage {
     /// Said aloud, by somebody whose turn it is just now.
     pub(super) fn cries(&mut self, a: &mut Live, c: Cue, to: Id, loud: f32) {
-        if !self.soc.p(a.id).alive() || !self.soc.p(a.id).wakeful() {
+        if !self.soc.p(a.id).alive() || !self.soc.p(a.id).wakeful() || self.soc.behind_a_lid(a.id) {
             return;
         }
         let mut text = plaint::line(&self.soc, a.id, to, c, &mut a.rng);

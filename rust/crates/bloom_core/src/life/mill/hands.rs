@@ -18,7 +18,7 @@ use glam::Vec3;
 /// Which of them is fond of which: by their names in the book, the dearest first.
 fn dear_to(id: &str) -> &'static [u16] {
     match id {
-        "tallow" => &[p::CRUCIBLE, p::LADLE, p::CASTER, p::QUENCH],
+        "hob" => &[p::CRUCIBLE, p::LADLE, p::CASTER, p::QUENCH],
         "snips" => &[p::VALET, p::CROWN_LIFT, p::SPREAD, p::HOSE_CAGE],
         "forty" => &[p::HANGER, p::ASSAYER, p::CHOIR, p::STACKER],
         "rake" => &[p::PICKER, p::MAGNET, p::SEPARATOR, p::LIBRARY],
@@ -69,14 +69,7 @@ impl Society {
     }
     /// Beside it, a little before it: on one side or on the other, as each of them is used to.
     fn station_side(&self, f: &Floor, k: usize, id: Id) -> Vec3 {
-        let s = &f.stands[k];
-        let [w, _, d] = s.q.def().size;
-        // (whoever hangs there comes by right in front: one keeps to the side of that)
-        let front = s.rig.ports.first().map_or(-d * 0.5, |p| p.at[2]);
-        let side = if (id + k as u32) % 2 == 0 { 1.0 } else { -1.0 };
-        let mut p = s.out(Vec3::new(side * (w * 0.5 + 18.0), 0.0, (front - 24.0).max(-d * 0.5 - 26.0)));
-        p.y = s.at.translation.y;
-        p
+        f.beside.get(k).map_or(f.stands[k].at.translation.into(), |v| v[((id + k as u32) % 2) as usize])
     }
 }
 

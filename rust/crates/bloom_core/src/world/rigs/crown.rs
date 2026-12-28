@@ -41,6 +41,8 @@ const BACK: u8 = 17;
 const SOUL: u8 = 128;
 const GONE: u8 = 64;
 const HAS: u8 = 32;
+/// Nobody has taken off what hangs out of that head: when it is laid down, that goes with it.
+const KEPT: u8 = 16;
 
 // ---- the joints
 const BOW: [u8; 3] = [1, 2, 3];
@@ -527,15 +529,18 @@ fn lifting(l: &Cargo, r: &mut Rng, slow: f32, neck: bool) -> Vec<Beat> {
         v.push(Beat::of(QUARTER, 4, r.range(0.8, 1.1)));
         v.push(Beat::new(LIFT, r.range(1.3, 1.8)).does(takes).at(0.05));
         v.push(Beat::new(SHEAR, r.range(1.0, 1.4)));
-        if !neck && r.chance(0.5) {
+        let kept = if !neck && r.chance(0.5) {
             v.push(Beat::new(TRIM, r.range(1.9, 2.3)));
-        }
-        let lay = Beat::new(LAY, r.range(2.0, 2.4)).does(Does::Gives(1, 1)).at(0.90);
-        let away = Beat::new(LET, r.range(2.6, 3.0)).does(Does::Gives(0, 2)).at(0.56);
+            0
+        } else {
+            KEPT
+        };
+        let lay = Beat::of(LAY, kept, r.range(2.0, 2.4)).does(Does::Gives(1, 1)).at(0.90);
+        let away = Beat::of(LET, kept, r.range(2.6, 3.0)).does(Does::Gives(0, 2)).at(0.56);
         if r.chance(0.6) {
             v.extend([lay, away]);
         } else {
-            v.extend([Beat { arg: HAS, ..away }, Beat { arg: GONE, ..lay }, Beat::of(BACK, GONE, r.range(1.5, 2.0))]);
+            v.extend([Beat { arg: kept | HAS, ..away }, Beat { arg: kept | GONE, ..lay }, Beat::of(BACK, GONE, r.range(1.5, 2.0))]);
         }
         return v;
     }
@@ -556,9 +561,10 @@ fn lifting(l: &Cargo, r: &mut Rng, slow: f32, neck: bool) -> Vec<Beat> {
     let turns = if r.chance(0.3 + 0.2 * slow) { 3 } else { 2 };
     for i in 0..turns {
         let far = if r.chance(0.3) { 8 } else { 0 };
-        v.push(Beat::of(QUARTER, who | far | if i + 1 == turns { 4 } else { i }, long(r, 1.9, 2.6)));
-        if i + 1 < turns || r.chance(0.35 + 0.4 * slow) {
-            v.push(Beat::of(LISTEN, who | r.below(2) as u8, long(r, 2.0, 3.2)));
+        let last = if i + 1 == turns { 4 } else { 0 };
+        v.push(Beat::of(QUARTER, who | far | if last > 0 { last } else { i }, long(r, 1.9, 2.6)));
+        if last == 0 || r.chance(0.35 + 0.4 * slow) {
+            v.push(Beat::of(LISTEN, who | last | r.below(2) as u8, long(r, 2.0, 3.2)));
         }
     }
     v.push(Beat::of(LIFT, who, long(r, if neck { 7.0 } else { 5.0 }, if neck { 9.0 } else { 6.6 })).does(takes).at(0.05));
@@ -1005,6 +1011,7 @@ fn out_of_them(c: &Cue, j: &mut Joints, l: &Cargo, n: Vec3, head: Vec3) {
     // so many bones stay on the head, the others go back in; and the whole of the neck if that is wanted
     let whole = c.way == 2;
     let keeps = if whole { 8 } else { 3 };
+    let bare = !whole && c.beat.arg & KEPT == 0;
     let out_now = matches!(what, LIFT | SNIP | WAIT | LAST | SHEAR | SHOW | TRIM | LAY) || what == LET && c.beat.arg & HAS != 0;
     // (where they are when nobody can see them: in the bucket, until somebody new comes)
     let inside = held(l) - Vec3::Y * 2.0;
@@ -1032,12 +1039,12 @@ fn out_of_them(c: &Cue, j: &mut Joints, l: &Cargo, n: Vec3, head: Vec3) {
             let t = (c.k - 0.42 - 0.13 * (keeps - 1 - i) as f32) * c.beat.secs;
             p.y -= 156.0 * t.max(0.0).powi(2);
             if p.y < BUCKET.y + 1.0 { (p.y, big) = (BUCKET.y, 0.0) }
-        } else if !whole && matches!(what, LAY | LET) {
+        } else if bare && matches!(what, LAY | LET) {
             big = 0.0;
         }
         big *= cup(p.y);
         if what == LAY { p.y = p.y.max(26.0) }
-        if what == LAY && !whole {
+        if what == LAY && bare {
             (p, big) = (head.lerp(BUCKET, c.from(0.0, 0.7)), 0.0);
         } else if !out_now || big <= 0.0 && !matches!(what, TRIM | LAY) || what == TRIM && i >= keeps {
             (p, big) = (hidden, 0.0);
@@ -1063,8 +1070,8 @@ fn out_of_them(c: &Cue, j: &mut Joints, l: &Cargo, n: Vec3, head: Vec3) {
         let mut hangs = b - Vec3::Y * hang + swings(i as f32 * 1.7) * hang * 0.22 + with_it * strand(i) * 0.5;
         hangs.y = hangs.y.max(if what == LAY { 27.0 } else { 0.0 });
         let t = 0.42 + 0.13 * (i / 2) as f32;
-        let left = match what { LIFT => c.from(0.05, 0.12), TRIM if !whole => 1.0 - c.from(t, t + 0.05), LAY | LET if !whole => 0.0, _ if out_now => 1.0, _ => 0.0 };
-        let at = match what { LAY if !whole => b.lerp(BUCKET, c.from(0.0, 0.7)), HAIR => BELT.lerp(BUCKET, c.from(0.0, 1.0)), LET if !whole => BUCKET, _ if out_now => b, _ => hidden };
+        let left = match what { LIFT => c.from(0.05, 0.12), TRIM if !whole => 1.0 - c.from(t, t + 0.05), LAY | LET if bare => 0.0, _ if out_now => 1.0, _ => 0.0 };
+        let at = match what { LAY if bare => b.lerp(BUCKET, c.from(0.0, 0.7)), HAIR => BELT.lerp(BUCKET, c.from(0.0, 1.0)), LET if bare => BUCKET, _ if out_now => b, _ => hidden };
         thread(j, HIGH[i], o, at, at + (mid.lerp(hangs, k) - b) * left - Vec3::Y * 0.02);
     }
 }
@@ -1095,12 +1102,11 @@ fn hold(c: &Cue, j: &Joints, hand: u8) -> Option<Grip> {
                     let up = match c.beat.what {
                         KEYS => c.from(0.30 + late, 0.62 + late),
                         LOOK if c.beat.arg & HAS != 0 => 1.0,
-                        LOWER | LISTEN => 1.0,
                         QUARTER if c.beat.arg & 4 != 0 => 1.0 - c.from(0.60 + late, 0.72 + late),
-                        QUARTER => 1.0,
+                        LISTEN if c.beat.arg & 4 != 0 => 0.0,
+                        LOWER | QUARTER | LISTEN => 1.0,
                         _ => 0.0,
                     };
-                    let up = if c.is(LISTEN) && c.was.what == QUARTER && c.was.arg & 4 != 0 { 0.0 } else { up };
                     if up > 0.0 {
                         let q = s.side();
                         let hang = l.socket(s) + Vec3::new(q * 0.12, -1.0, -0.06).normalize() * l.arm * 0.965;

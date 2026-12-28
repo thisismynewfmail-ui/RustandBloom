@@ -2,7 +2,7 @@
 //!
 //! It is a dummy, such as tailors have, without a head; and somebody has let out the seams of it to make room for eight arms. They have
 //! shirt sleeves, and garters to hold those up, and white gloves that are washed every evening. It stands close behind whoever hangs there,
-//! as one stands behind a customer, and reaches round them.
+//! as one stands behind a customer, and reaches round them. When there is nobody it wipes its glass.
 //!
 //! It begins with their hands, which the rail holds up beside their ears: it takes those down, and gives them back to them. It loosens the
 //! collar. It undoes the buttons, from the bottom up. It draws off a shoe with the heel of it in the hollow of its hand, and then the other,
@@ -10,8 +10,8 @@
 //! a wall of pigeonholes, and in each of those lies something that was somebody's, with a number to it. Photographs it looks at for longer.
 //! There are none in the pigeonholes. There is a slit in the linen, on the left side, and corners of paper stand out of it.
 //!
-//! It folds everything. When it has done it brushes the dust off their shoulders, and holds up a mirror, so that they can see. It is the last
-//! time that anybody will do up or undo anything of theirs, and it knows how that ought to be done.
+//! It folds everything. When it has done it brushes their hair, and the dust off their sleeve, and holds up a mirror, so that they can see. It
+//! is the last time that anybody will do up or undo anything of theirs, and it knows how that ought to be done.
 
 use super::shapes::{Skin, OILED};
 use crate::color::Rgb;
@@ -100,7 +100,8 @@ fn limb(h: usize) -> [Vec3; 3] {
 /// From the wrist to the hollow of the hand, and to where the thumb meets the fingers, as they are drawn: the fingers down, the palm to the front.
 const HOLLOW: Vec3 = Vec3::new(0.0, -4.8, -1.0);
 const NIP: Vec3 = Vec3::new(0.0, -8.6, -2.9);
-const NECKS: [[f32; 3]; 3] = [[0.0, 121.0, -12.0], [0.0, 148.0, -31.0], [0.0, 118.0, -42.0]];
+/// The neck of brass: both lengths of it alike, or it would turn over when it is folded up close.
+const NECKS: [[f32; 3]; 3] = [[0.0, 121.0, -12.0], [0.0, 148.0, -31.0], [0.0, 117.0, -42.4]];
 
 /// The stool, the row of shoes, the hatch the bundle goes in by, and the hooks.
 const STOOL: Vec3 = Vec3::new(-29.0, 23.4, -20.0);
@@ -1030,15 +1031,28 @@ const fn v(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x, y, z)
 }
 
-/// What each of the eight does when there is nothing to do: folded before it, on its hips, along the rail, on the table. They are never all of them still.
+/// Where it has its glass when there is nobody: low, before its chest, in both hands, and well out of the way of whoever goes by on the rail. And
+/// where it looks with that: into the hall, or at whoever comes near.
+fn bowed(c: &Cue) -> (Vec3, Vec3) {
+    let hall = v(70.0 * c.sway(0.029, 0.0), 70.0 + 24.0 * c.sway(0.041, 0.3), -160.0);
+    if c.is(IDLE) { (v(3.0 * c.sway(0.05, 0.0), 122.0 + 1.5 * c.sway(0.08, 0.2), -20.6), c.eye.unwrap_or(hall)) } else { (v(0.0, 122.0, -20.6), hall) }
+}
+/// What each of the eight does when there is nothing to do: at the glass, on its hips, at the tape, on the table. They are never all of them still.
 fn rests(c: &Cue, h: usize) -> Hand {
     let q = LR[h % 2];
     let s = |hz: f32| c.sway(hz, h as f32 * 0.37);
     let tap = (c.t * 0.5 + h as f32 * 0.4).sin().max(0.0).powi(8);
     match h {
-        // one in the other
-        0 => Hand::new(v(-1.0, 97.0 + 0.5 * s(0.12), -25.4), v(0.75, -0.62, -0.05), v(0.05, 0.1, 1.0), 0.42),
-        1 => Hand::new(v(1.8, 96.0 + 0.5 * c.sway(0.12, 0.0), -27.6), v(-0.80, -0.55, 0.0), v(0.0, 0.1, 1.0), 0.50 + 0.08 * tap),
+        // one holds the glass; and the other does as well, or wipes it, round and round
+        0 | 1 => {
+            let (o, to) = bowed(c);
+            let d = (to - o).normalize_or(Vec3::NEG_Z);
+            let look = Quat::from_rotation_y((-d.x).atan2(-d.z)) * Quat::from_rotation_x(d.y.clamp(-1.0, 1.0).asin());
+            let holds = Hand::new(o + look * v(q * 4.3, -0.4, -3.0), look * v(-q * 0.30, 0.66, -0.68), look * v(-q, -0.2, 0.1), 0.40);
+            let (sin, cos) = (c.t * 2.6).sin_cos();
+            let wipes = Hand::new(o + look * v(2.2 + 0.9 * cos, -1.0 + 0.9 * sin, -8.2), look * v(-0.90, 0.42, 0.0), look * Vec3::Z, 0.10);
+            holds.to(wipes, if h == 0 { 0.0 } else { ease(((c.sway(0.045, 0.15) + 0.3) * 1.8).clamp(0.0, 1.0)) })
+        }
         // at its waist
         2 | 3 => Hand::new(v(q * 9.4, 93.0, -14.6) + Vec3::Y * 0.5 * s(0.1), v(-q * 0.55, -0.55, -0.62), v(-q * 0.9, 0.0, 0.3), 0.30),
         // one holds the end of its own tape, and one runs a thumb along it
@@ -1058,7 +1072,7 @@ fn hands(c: &Cue, l: &Cargo) -> [Hand; 8] {
         // to whoever comes near it opens the first two: how may it help
         let near = c.eye.map_or(0.0, |e| 1.0 - ease((((e * v(1.0, 0.0, 1.0)).length() - 76.0) / 60.0).clamp(0.0, 1.0)));
         for (h, q) in LR.into_iter().enumerate() {
-            all[h] = all[h].to(Hand::new(v(q * 15.0, 88.0 + 0.6 * c.sway(0.15, 0.0), -29.0), v(q * 0.45, 0.10, -0.85), v(0.0, 1.0, -0.25), 0.18), near);
+            all[h] = all[h].to(Hand::new(v(q * 15.0, 88.0 + 0.6 * c.sway(0.15, 0.0), -23.0), v(q * 0.55, 0.12, -0.80), v(0.0, 1.0, -0.25), 0.18), near);
         }
         return all;
     }
@@ -1443,11 +1457,8 @@ fn peers(c: &Cue, l: &Cargo) -> (Vec3, Vec3, [f32; 2]) {
     let over = p(6.0 + 1.5 * c.sway(0.12, 0.0), 27.0, -5.0);
     let work = |to: Vec3| (at + v((to.x - at.x) * 0.4 + 9.0, 27.0, -20.0), to, [0.0; 2]);
     match b.what {
-        IDLE => {
-            let hall = v(70.0 * c.sway(0.029, 0.0), 70.0 + 24.0 * c.sway(0.041, 0.3), -160.0);
-            (v(5.0 * c.sway(0.05, 0.0), 131.0 + 2.0 * c.sway(0.08, 0.2), -27.0), c.eye.unwrap_or(hall), [0.0, 0.5 + 0.5 * c.sway(0.04, 0.0)])
-        }
-        TAKE => (v(4.0, 131.0, -27.0).lerp(p(15.0, 17.0, -9.0), c.from(0.1, 0.6)), face, [0.0; 2]),
+        IDLE => { let (o, to) = bowed(c); (o, to, [0.0; 2]) }
+        TAKE => (bowed(c).0.lerp(p(15.0, 17.0, -9.0), c.from(0.1, 0.6)), face, [0.0; 2]),
         LOOK => {
             // from their head to their feet, and up again
             let k = c.over(0.12, 0.48, 0.56, 0.90);
@@ -1489,7 +1500,7 @@ fn peers(c: &Cue, l: &Cargo) -> (Vec3, Vec3, [f32; 2]) {
         APRON => { let o = bib(c, l).0; (p(12.0, 24.0, -20.0), o - Vec3::Y * 6.0, [0.0; 2]) }
         NUMBER => work(badge(c, l).0),
         WAIT => (p(4.0, 10.0, -24.0 - 2.0 * hump(c.k)), face, [c.from(0.4, 0.5), 0.0]),
-        LET => (p(13.0, 18.0, -14.0).lerp(v(4.0, 131.0, -27.0), c.from(0.6, 1.0)), face, [0.0; 2]),
+        LET => (p(13.0, 18.0, -14.0).lerp(bowed(c).0, c.from(0.6, 1.0)), face, [0.0; 2]),
         _ => (over, face, [0.0; 2]),
     }
 }
@@ -1521,7 +1532,7 @@ fn pose(c: &Cue, j: &mut Joints) {
         let (q, i, id) = (LR[h % 2], h / 2, arm(h));
         let turn = x.turn();
         // (whichever goes round to the pigeonholes behind goes there with its elbow up)
-        let out = if b.what == FILE && h == if s < 0.0 { 0 } else { 1 } { v(0.45 * q, 1.0, 0.0) } else { v(q, [0.75, 0.40, 0.05, -0.35][i], [0.10, 0.25, 0.30, 0.20][i]) };
+        let out = if b.what == FILE && h == if s < 0.0 { 0 } else { 1 } { v(0.45 * q, 1.0, 0.0) } else { v(q, [0.75, 0.40, 0.05, -0.35][i], [if idle { 0.45 } else { 0.10 }, 0.25, 0.30, 0.20][i]) };
         j.reach(id, x.at - turn * HOLLOW, out);
         j.face(id[2], turn, 1.0);
         let play = 0.03 * c.sway(0.37, h as f32 * 0.29);

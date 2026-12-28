@@ -21,7 +21,10 @@ pub mod hands;
 pub mod run;
 pub mod seen;
 pub mod stores;
+pub mod verbs;
 pub mod view;
+#[cfg(test)]
+mod tests;
 
 use super::item::Stack;
 use super::person::Id;

@@ -140,7 +140,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// whoever one has with one, and has the papers for, sees to it (`duty`)
     Send,
     /// something to stop a hole with, a length of wire, an oil can: what can be done on the spot for somebody who was made (`spark`)
-    Patch }
+    Patch,
+    /// in a plant, and at whatever holds a head: the button, both ways; up to the elbow; out of the ring; and what it can do (`mill::verbs`)
+    Halt, Go, Reach, LetDown, Ask }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -163,6 +165,7 @@ impl Verb {
             Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
+            Verb::Halt => "Stop it", Verb::Go => "Set it going", Verb::Reach => "Reach in", Verb::LetDown => "Let them down", Verb::Ask => "See what it does",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -171,7 +174,9 @@ impl Verb {
             Verb::Take | Verb::Steal | Verb::Harvest | Verb::Open | Verb::Close | Verb::Switch | Verb::SwitchOn | Verb::SwitchOff | Verb::Comfort | Verb::Pick | Verb::Store | Verb::Clear | Verb::Collect | Verb::Rummage | Verb::Hook | Verb::Unhook | Verb::Buy | Verb::Out => (Act::PickUp, 0.6),
             Verb::Eat => (Act::Eat, 1.2),
             Verb::Drink => (Act::Drink, 1.6),
-            Verb::Shove | Verb::Push | Verb::Rock => (Act::Push, 0.6),
+            Verb::Shove | Verb::Push | Verb::Rock | Verb::Halt | Verb::Go => (Act::Push, 0.6),
+            Verb::Reach => (Act::Operate, 1.2),
+            Verb::LetDown => (Act::PickUp, 1.0),
             Verb::Tend | Verb::Dose | Verb::Patch => (Act::Sew, 1.6),
             Verb::Play | Verb::Work | Verb::Turn | Verb::Use | Verb::Craft | Verb::Cook => (Act::Operate, 1.6),
             Verb::Wash | Verb::Wipe | Verb::Rinse | Verb::Hang => (Act::Scrub, 1.6),
@@ -196,7 +201,9 @@ impl Verb {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone,
     /// the pages about androids: one of them; what a machine at a works finds; a showroom; a yard. (And which page of it to begin with)
-    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 } }
+    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 },
+    /// the board of a plant, for whoever sits at the desk; and what a machine with a collar in it can be asked for, by its number
+    OpenPlant((u16, u16)), OpenEngine(u32) }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -288,17 +295,19 @@ impl Stage {
             for cz in z0..=z1 {
                 let Some(c) = self.store.col(cx, cz) else { continue };
                 for q in c.read().props.iter().filter(|q| q.fill > props::AWAY) {
-                    let b = space::prop_box(q);
-                    // small things are easier to point at than they look
-                    let grow = if b[3] - b[0] < 0.3 { 0.06 } else { 0.0 };
-                    if let Some((d, _)) = space::ray_box(eye, inv, Vec3::new(b[0] - grow, b[1], b[2] - grow), Vec3::new(b[3] + grow, b[4] + grow, b[5] + grow)) {
-                        // things on a table win over the table
-                        let d = if props::DEFS[q.kind as usize].carry { d - 0.12 } else { d };
-                        if d < far {
-                            far = d;
-                            best = Aim::Prop { prop: Box::new(q.clone()), at: eye + dir * d, dist: d };
+                    // (what a machine reaches out with is not what one points at, but what it stands on)
+                    space::solids(q, |b| {
+                        // small things are easier to point at than they look
+                        let grow = if b[3] - b[0] < 0.3 { 0.06 } else { 0.0 };
+                        if let Some((d, _)) = space::ray_box(eye, inv, Vec3::new(b[0] - grow, b[1], b[2] - grow), Vec3::new(b[3] + grow, b[4] + grow, b[5] + grow)) {
+                            // things on a table win over the table
+                            let d = if props::DEFS[q.kind as usize].carry { d - 0.12 } else { d };
+                            if d < far {
+                                far = d;
+                                best = Aim::Prop { prop: Box::new(q.clone()), at: eye + dir * d, dist: d };
+                            }
                         }
-                    }
+                    });
                 }
             }
         }
@@ -437,6 +446,9 @@ impl Stage {
 
     /// What can be done with what one is looking at, likeliest first.
     pub fn verbs(&self, a: &Aim) -> Vec<Verb> {
+        if let Some(v) = self.verbs_there(a) {
+            return v;
+        }
         let mut v = vec![];
         let near = |d: f32| d < 3.4;
         if let Some((w, all)) = self.with_a_head(a) {
@@ -1235,6 +1247,9 @@ impl Stage {
     pub fn enact(&mut self, v: Verb, a: &Aim) -> Then {
         if v == Verb::Send {
             return self.sends_somebody(a);
+        }
+        if let Some(t) = self.does_there(v, a) {
+            return t;
         }
         if let Some(t) = self.does_with_a_head(v, a) {
             return t;

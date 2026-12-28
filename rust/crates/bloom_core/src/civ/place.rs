@@ -69,6 +69,24 @@ impl Placed {
         self.furnish(col);
     }
 
+    /// The same in a column that has been put away with another house on that spot: what stood there of that is cleared off first, up to where any roof could be, and its furniture with it.
+    /// What somebody has put down there themselves stays.
+    pub fn renew(&self, col: &mut Column) {
+        let s = &self.stand;
+        let (w, d) = s.span();
+        let (ox, oz) = (col.cx * CS, col.cz * CS);
+        let old: rustc_hash::FxHashSet<u32> = (0..900i64).map(|i| (hash(0x9A0B, &[s.x as i64, s.z as i64, i]) & 0x7FFF_FFFF) as u32 | 1).collect();
+        col.props.retain(|q| !old.contains(&q.id));
+        for wz in s.z.max(oz)..(s.z + d).min(oz + CS) {
+            for wx in s.x.max(ox)..(s.x + w).min(ox + CS) {
+                for y in s.y + 1..s.y + 46 {
+                    col.set(wx - ox, y, wz - oz, AIR);
+                }
+            }
+        }
+        self.stamp(col);
+    }
+
     /// Only the furniture.
     pub fn furnish(&self, col: &mut Column) {
         for (i, p) in self.plan.c.props.iter().enumerate() {

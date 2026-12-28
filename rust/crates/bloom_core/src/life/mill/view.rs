@@ -243,6 +243,30 @@ impl Picture {
         }
         v
     }
+    /// What of the belts is in one's way, one box after another: from their feet up to what runs on them. (Where one climbs it is a stair of them.)
+    pub fn blocks(floor: &Floor) -> Vec<[f32; 6]> {
+        const HALF: f32 = 20.0 / 32.0;
+        let mut v = vec![];
+        for (_, m, long) in Picture::belts(floor) {
+            let way = Vec3::from(m.transform_vector3(Vec3::X)).normalize_or(Vec3::X);
+            let n = if way.y.abs() > 0.05 { (long / 0.45).ceil() as i32 } else { 1 };
+            let half = long * 0.5 / n as f32;
+            for i in 0..n {
+                let c = Vec3::from(m.translation) + way * ((i as f32 + 0.5) / n as f32 - 0.5) * long;
+                // (across it is as wide as its frame, and along it as long as it is)
+                let (w, d) = (way.x.abs() * half + way.z.abs() * HALF, way.z.abs() * half + way.x.abs() * HALF);
+                v.push([c.x - w, c.y, c.z - d, c.x + w, c.y + crate::civ::track::BELT, c.z + d]);
+            }
+        }
+        v
+    }
+    /// Whoever stands on one of them goes where that goes: how fast, and which way, metres a second.
+    pub fn drift(&self, p: Vec3) -> Option<Vec3> {
+        self.floor.lines.iter().enumerate().filter(|l| l.1.t.how == How::Belt).find_map(|(k, l)| {
+            let (c, d) = l.t.at(l.t.near(p).0);
+            ((c.x - p.x).hypot(c.z - p.z) < 0.52 && (-0.12..0.3).contains(&(p.y - c.y))).then(|| d * l.t.speed * self.ran(k, 0.0).1)
+        })
+    }
     /// Seconds by the clock of that track.
     pub fn ran(&self, line: usize, later: f32) -> (f32, f32) {
         let (q, t) = (self.mill.lines.get(line).copied().unwrap_or_default(), &self.floor.lines[line].t);

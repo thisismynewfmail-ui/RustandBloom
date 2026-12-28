@@ -6,7 +6,7 @@
 
 use crate::civ::place::Placed;
 use crate::civ::track::{How, Track, SHANK};
-use crate::world::props::Prop;
+use crate::world::props::{p, Prop};
 use crate::world::rig::{self, Rig};
 use glam::{Affine3A, Quat, Vec3};
 
@@ -71,6 +71,10 @@ pub struct Floor {
     pub lines: Vec<Line>,
     /// whatever nobody has found a way for: the test wants to know
     pub loose: Vec<String>,
+    /// what of the belts is in one's way (`view::Picture::blocks`)
+    pub blocks: Vec<[f32; 6]>,
+    /// where one stands who minds a machine: two places to each
+    pub beside: Vec<[Vec3; 2]>,
 }
 
 /// How far a port may be from the track or the port it belongs to, metres.
@@ -96,7 +100,37 @@ impl Floor {
         }
         f.lines = tracks.into_iter().map(|t| Line { t, stops: vec![], forks: vec![], end: To::Nowhere }).collect();
         f.wire();
+        f.blocks = super::view::Picture::blocks(&f);
+        f.beside = (0..f.stands.len()).map(|k| [f.side_of(k, 1.0), f.side_of(k, -1.0)]).collect();
         f
+    }
+    /// Where somebody stands who minds one of them: beside it, a little before it, on that side if there is room.
+    fn side_of(&self, k: usize, side: f32) -> Vec3 {
+        let s = &self.stands[k];
+        let [w, _, d] = s.q.def().size;
+        // (whoever hangs there comes by right in front: one keeps to the side of that)
+        let front = s.rig.ports.first().map_or(-d * 0.5, |p| p.at[2]);
+        let at = |x: f32, z: f32| { let p = s.out(Vec3::new(x, 0.0, z)); Vec3::new(p.x, s.at.translation.y, p.z) };
+        // (nobody stands on a belt, or in the machine beside it)
+        for z in [front - 24.0, front - 38.0, front + 30.0, 0.0, -d * 0.5 - 26.0, d * 0.5 + 12.0] {
+            for x in [side * (w * 0.5 + 18.0), -side * (w * 0.5 + 18.0), side * w * 0.3, -side * w * 0.3] {
+                let p = at(x, z);
+                if (x.abs() > w * 0.5 + 10.0 || z.abs() > d * 0.5 + 10.0) && self.is_clear(p, 0.3) { return p }
+            }
+        }
+        at(side * (w * 0.5 + 18.0), (front - 24.0).max(-d * 0.5 - 26.0))
+    }
+    /// Is there room for somebody to stand there, so thick, with no belt under their feet and nothing that would have them by the sleeve? (Of the walls it knows nothing.)
+    pub fn is_clear(&self, p: Vec3, r: f32) -> bool {
+        let hits = |b: &[f32; 6]| p.x + r > b[0] && p.x - r < b[3] && p.z + r > b[2] && p.z - r < b[5] && p.y + 1.6 > b[1] && p.y + 0.3 < b[4];
+        if self.blocks.iter().any(hits) {
+            return false;
+        }
+        let mut free = true;
+        for s in &self.stands {
+            crate::life::space::solids(&s.q, |b| free &= !hits(&b));
+        }
+        free
     }
     /// (Whoever is on the rail hangs with the end of the neck at one of two heights, and everything else is lower, or falls, or lies between them.)
     fn by_rail(p: &rig::Port) -> bool {
@@ -116,7 +150,8 @@ impl Floor {
     }
     fn wire(&mut self) {
         // ---- from machine to machine, and from machine to track
-        for i in 0..self.stands.len() {
+        // (nobody stops at the points: they lie in the rail, and are looked for by themselves further down)
+        for i in (0..self.stands.len()).filter(|i| self.stands[*i].q.kind != p::RAIL_FORK) {
             for (k, port) in self.stands[i].rig.ports.iter().enumerate() {
                 let here = self.stands[i].out(port.at.into());
                 let rail = Floor::by_rail(port);
@@ -172,8 +207,21 @@ impl Floor {
             l.stops.sort_by(|a, b| a.s.total_cmp(&b.s));
             l.forks.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
+        // ---- do the points lie where one goes off another, and the way round that these two go?
+        for s in self.stands.iter().filter(|s| s.q.kind == p::RAIL_FORK) {
+            let at = |i: usize| s.port(i).unwrap_or(s.at.translation.into());
+            // (in at the one end; and out at the other, or at the side)
+            let fits = self.lines.iter().any(|l| {
+                let (a, b) = (l.t.near(at(0)), l.t.near(at(1)));
+                a.1 < 0.15 && b.1 < 0.15 && a.0 < b.0 && l.forks.iter().any(|q| (l.t.at(q.0).0 - at(0)).length() < 0.4 && self.lines[q.1 as usize].t.near(at(2)).1 < 0.3)
+            });
+            if !fits {
+                let forks: Vec<String> = self.lines.iter().flat_map(|l| l.forks.iter().map(|q| format!("{:.1}", l.t.at(q.0).0))).collect();
+                self.loose.push(format!("the points lie at {:.1}, out to {:.1} and {:.1}; one rail goes off another at {}", at(0), at(1), at(2), forks.join(", ")));
+            }
+        }
         // ---- does everything that is waited for ever come?
-        for (i, s) in self.stands.iter().enumerate().filter(|s| !s.1.rig.ports.is_empty() && !s.1.rig.ways.is_empty()) {
+        for (i, s) in self.stands.iter().enumerate().filter(|s| !s.1.rig.ports.is_empty() && !s.1.rig.ways.is_empty() && s.1.q.kind != p::RAIL_FORK) {
             let fed = self.lines.iter().any(|l| l.end == To::Stand(i as u8) || l.stops.iter().any(|t| t.stand == i as u8)) || self.stands.iter().any(|o| o.outs.contains(&To::Stand(i as u8)));
             if !fed {
                 self.loose.push(format!("nothing comes to {}", s.rig.calls));

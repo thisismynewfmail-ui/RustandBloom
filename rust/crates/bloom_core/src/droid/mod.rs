@@ -398,6 +398,8 @@ pub enum Wont {
     Wrong,
     /// there is somebody in that head
     Somebody,
+    /// it is in a block, and there is no neck to be seen
+    Pressed,
 }
 impl Wont {
     pub fn text(self) -> &'static str {
@@ -408,6 +410,7 @@ impl Wont {
             Wont::NoHips => "That body has no hips: it goes about on something else.",
             Wont::Wrong => "It is not made to go there.",
             Wont::Somebody => "There is somebody in that head.",
+            Wont::Pressed => "There is no neck to put it on. They would have to be cut out of that first, and nobody can do it but an android factory.",
         }
     }
 }
@@ -444,7 +447,9 @@ impl Berth {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped,
     /// another one was built after it, or it is that one; all that it knew was taken out; somebody else was put in with it (`life::engine`)
-    Copied, Blanked, Joined }
+    Copied, Blanked, Joined,
+    /// it went through a press; and it was cut out of what that had made of it
+    Pressed, CutOut }
 
 /// How an android remembers that.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -647,6 +652,9 @@ impl Droid {
         if l.limb.broken() {
             return Err(Wont::Broken);
         }
+        if self.press.is_some() {
+            return Err(Wont::Pressed);
+        }
         if socket != Seat::Torso {
             let Some(t) = &self.torso else { return Err(Wont::NoTorso) };
             if socket.leg() && !t.model().gear.legs() {
@@ -690,6 +698,19 @@ impl Droid {
             }
         }
         Ok(())
+    }
+    /// It is cut out of the block it is in. Whatever was pressed together with the head is a body once more, to look at: every part of it has been through a press, and hardly any of it will
+    /// ever move again before somebody has had it on a bench. False, if it is not in one.
+    pub fn cut_out(&mut self) -> bool {
+        let Some(q) = self.press.take() else { return false };
+        if let Some(x) = q.with.filter(|x| x.limb.seat == Seat::Torso) {
+            let flat = |l: Limb| Limb { grade: (l.grade > 2 && l.seed % 3 == 0) as u8, wear: 88, ..l };
+            self.torso = Some(flat(x.limb));
+            self.limbs = x.on.map(|l| l.map(flat));
+            // (it knows them again, more or less)
+            self.own = [0.4; 5];
+        }
+        true
     }
     /// Take something off it. It comes away a grade worse; what it came off does not. A torso takes with it whatever is
     /// fitted to it, and none of that has been out of its own socket.

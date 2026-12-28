@@ -986,8 +986,8 @@ impl Stage {
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         // whoever comes driving into sight is on the stage before anybody else, and over the number; and so is whoever comes to rob the place
         v.retain(|(_, id)| {
-            // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out)
-            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put();
+            // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out; and those ten who are at work wherever one looks down into a plant)
+            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put() || super::gloat::cruel(self.soc.p(*id));
             if first {
                 self.embody(*id);
             }

@@ -918,8 +918,8 @@ fn hold(c: &Cue, j: &Joints, hand: u8) -> Option<Grip> {
     }
     if l.sort == Sort::Body {
         let back = here.inverse();
-        for i in 0..2 {
-            h.at[i] = hand_at(c, &l, i).map(|p| back.transform_point3(p));
+        for (i, at) in h.at.iter_mut().take(2).enumerate() {
+            *at = hand_at(c, &l, i).map(|p| back.transform_point3(p));
         }
         let s = of(c.beat.arg).2;
         let kicks = l.soul && l.awake && !matches!(c.beat.what, IDLE | WAKE | FEEL | LIFT | FOLD);

@@ -191,7 +191,7 @@ fn ground(m: &mut M, k: &Skin, on: bool) {
     m.gut(&[at(92.0, 2.0), at(95.0, 24.0), at(93.0, 52.0), at(80.0, 70.0), at(64.0, 69.0), at(60.0, 64.0)], 2.8, k.hose, hx(0x7A8488));
     m.lathe(at(60.0, 58.0), [0.0, 1.0, 0.0], &[[10.0, 0.0], [10.6, 1.6], [3.0, 6.6], [2.0, 8.0]], 9, "copper", OILED);
     m.lathe(at(60.0, 58.0), [0.0, 1.0, 0.0], &[[0.0, 0.4], [10.0, 0.0]], 9, "verdigris", W);
-    m.taper(at(90.0, 0.0), at(91.0, 10.0), [14.0, 14.0], [8.0, 8.0], 45.0, k.plate, k.coat);
+    m.taper(at(90.0, 0.8), at(91.0, 10.0), [14.0, 14.0], [8.0, 8.0], 45.0, k.plate, k.coat);
     m.horn(&[at(96.5, 34.0), at(100.0, 36.0)], &[1.0], 5, "brass", W);
     let o = outward(135.0).0;
     m.joint(TAP, at(100.0, 36.0), |m| {
@@ -488,7 +488,8 @@ fn limbs(m: &mut M, k: &Skin) {
 /// In front, on the left: a crate. They ought all to be the same, and these are not. Each has come out with something of its own in its face.
 fn crate_of_them(m: &mut M) {
     let (x, z) = (-70.0, -66.0);
-    let turn = Quat::from_rotation_y(-0.72);
+    let round = 43.0f32;
+    let turn = Quat::from_rotation_y(round.to_radians());
     let at = |a: f32, y: f32, b: f32| (Vec3::new(x, y, z) + turn * Vec3::new(a, 0.0, b)).to_array();
     for (a, b, w) in [(0.0, -10.0, 1.0), (0.0, 10.0, 1.0), (-14.0, 0.0, 0.0), (14.0, 0.0, 0.0f32)] {
         for i in 0..3 {
@@ -497,19 +498,19 @@ fn crate_of_them(m: &mut M) {
             m.taper(p, q, [1.2, 4.4], [1.2, 4.4], along(Vec3::from(q) - Vec3::from(p)), "grey_planks", hx(0x8A7A6A));
         }
     }
-    m.taper(at(0.0, 1.8, 0.0), at(0.0, 3.0, 0.0), [28.0, 20.0], [28.0, 20.0], 41.0, "grey_planks", hx(0x5A5048));
-    m.taper(at(0.0, 3.0, 0.0), at(0.0, 9.0, 0.0), [26.0, 18.0], [24.0, 16.0], 41.0, "clinker", W);
+    m.taper(at(0.0, 0.6, 0.0), at(0.0, 2.6, 0.0), [28.0, 20.0], [28.0, 20.0], round, "grey_planks", hx(0x5A5048));
+    m.taper(at(0.0, 2.6, 0.0), at(0.0, 8.0, 0.0), [26.4, 18.4], [24.0, 16.0], round, "clinker", W);
     let iron = hx(0x9A9294);
-    // one that smiles; one that has its mouth open; one that looks; one that has begun to cry
-    for (a, y, b, e, odd) in [(-6.0, 13.0, -2.0, [78.0, 20.0, 10.0], [1.0, 0.0, 0.0]), (7.0, 13.6, 1.0, [70.0, -40.0, -14.0], [-0.8, 1.0, 0.6]), (0.0, 17.0, 4.0, [52.0, 100.0, 6.0], [0.2, 0.0, 1.0]), (10.0, 11.0, -7.0, [84.0, 160.0, 0.0], [-1.2, 0.1, 0.0])] {
+    // one that has begun to cry; one that smiles; one that has its mouth open; and one on end, that looks
+    for (a, y, b, e, odd) in [(-3.0, 11.0, -2.4, [86.0, 90.0, 5.0], [-1.2, 0.1, 0.0]), (-1.0, 13.4, 3.0, [80.0, -90.0, -8.0], [1.0, 0.0, 0.0]), (-3.4, 18.0, 3.4, [58.0, 14.0, -6.0], [-0.8, 1.0, 0.6]), (9.4, 15.0, 0.0, [12.0, 28.0, 4.0], [0.2, 0.0, 1.0])] {
         let q = turn * turned(e[0], e[1], e[2]);
         let o = Vec3::from(at(a, y, b));
-        visage(m, o, q, 15.0, 1.0, "concrete", iron, hx(0x181418), odd);
-        visage(m, o + q * Vec3::Z * 0.8, q * Quat::from_rotation_y(PI), 15.0, -0.8, "clinker", W, hx(0x000000), [0.0; 3]);
+        visage(m, o, q, 14.0, 1.0, "concrete", iron, hx(0x181418), odd);
+        visage(m, o + q * Vec3::Z * 0.8, q * Quat::from_rotation_y(PI), 14.0, -0.8, "clinker", W, hx(0x000000), [0.0; 3]);
     }
     // and one that somebody has stood up against the outside of it, looking into the room
-    let q = turn * turned(14.0, 0.0, 4.0);
-    let o = Vec3::from(at(2.0, 10.4, -13.6));
+    let q = turn * turned(13.0, 0.0, 5.0);
+    let o = Vec3::from(at(-3.0, 10.6, -13.8));
     visage(m, o, q, 14.0, 1.0, "concrete", iron, hx(0x181418), [0.5, 0.25, 0.8]);
 }
 

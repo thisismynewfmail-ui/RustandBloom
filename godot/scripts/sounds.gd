@@ -25,6 +25,8 @@ var _song_due := false
 var _wheels := {}  # which cart, which sound: its player, and how loud it means to be
 var _wheel_t := 0.0
 var _mute := {}  # who has no breath left for words, and until when
+var _forged := false
+var _forge := []  # what is to be heard of a plant, and has not been sent for yet
 ## everything weapons say, and whoever they are used on: `arms_noise.gd` has all of it, and is told of it by `blaze.gd`
 var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
 
@@ -273,6 +275,16 @@ func _air(dt: float) -> void:
 		_bed(n, choir.get(n, 0.0) * open, dt)
 	_bed("murmur", clampf(a.get("crowd", 0.0) * 0.05, 0.0, 0.5), dt)
 	_bed("machine", a.get("machine", 0.0), dt)
+	# (what goes on under a yard: from down there, from a gallery, and from the street)
+	_bed("plant_deep", a.get("plant_deep", 0.0) * 0.9, dt)
+	_bed("plant_well", a.get("plant_well", 0.0) * 0.8, dt)
+	_bed("plant_front", a.get("plant_front", 0.0) * 0.6, dt)
+	# (eighty noises, and none of them is to be late the first time)
+	if not _forged and a.get("plant_front", 0.0) + a.get("plant_well", 0.0) + a.get("plant_deep", 0.0) > 0.004:
+		_forged = true
+		_forge = Array(BloomArt.foundry())
+	if not _forge.is_empty() and Engine.get_process_frames() % 5 == 0:
+		_get_sound(_forge.pop_back())
 	var me: Dictionary = game.hud.me if game.playing else {}
 	_bed("heart", clampf(me.get("pain", 0.0) + (1.0 - me.get("blood", 1.0)) * 1.4 + me.get("foes", 0) * 0.2 - 0.25, 0.0, 0.8) if me.size() > 0 else 0.0, dt)
 	_wild_t -= dt

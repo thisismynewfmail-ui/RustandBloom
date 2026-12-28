@@ -63,6 +63,9 @@ const RING: [u8; 2] = [51, 52];
 const SHUT: [u8; 2] = [53, 54];
 const SPINE: u8 = 55;
 const BAR: [u8; 2] = [56, 57];
+/// What it runs by, that turns on top of it, and the two cheeks of that.
+const RUNS: u8 = 58;
+const CHEEK: [u8; 2] = [74, 75];
 /// and the others in the row
 const ROW: u8 = 60;
 const OTHERS: usize = 5;
@@ -82,12 +85,17 @@ const MAST: f32 = 34.0;
 const ARMS: [[f32; 3]; 3] = [[13.0, 134.0, 26.0], [33.0, 112.0, -11.6], [24.0, 74.0, -39.4]];
 const ARMS2: [[f32; 3]; 3] = [[-13.0, 134.0, 26.0], [-33.0, 112.0, -11.6], [-20.0, 78.0, -43.0]];
 const NECKS: [[f32; 3]; 3] = [[0.0, 146.0, 25.0], [9.0, 174.0, 5.0], [-3.0, 150.0, -15.0]];
+/// How far down the mast it goes, to put something on the belt.
+const LOWEST: f32 = 55.0;
 /// The first of the row, where the neck would be: it is always that one that is taken; and how far apart they hang.
 const FIRST: Vec3 = Vec3::new(-39.0, 90.0, -32.0);
 const APART: f32 = 11.5;
 /// Where a wrist is in a yoke as it is drawn, from the end of the neck; and where the spine of it begins, over that.
-const CUFFED: Vec3 = Vec3::new(11.4, 4.4, 2.9);
+const CUFFED: Vec3 = Vec3::new(10.6, 5.4, 2.2);
 const LOW: f32 = 2.5;
+/// How far the arms of the bar are folded down when there is nobody in it, degrees; and so far it has to come down off a rail until it is clear of that.
+const FOLD: f32 = 96.0;
+const CLEAR: f32 = 10.0;
 /// Where the counting frame hangs.
 const FRAME: Vec3 = Vec3::new(43.0, 86.0, -2.0);
 /// The basket the new ones come out of.
@@ -204,44 +212,71 @@ fn along(k: f32) -> Vec3 {
     let i = 1.0 - k;
     a * i * i * i + p * 3.0 * i * i * k + q * 3.0 * i * k * k + b * k * k * k
 }
-/// One of those that are worn (`yoke.rs` has them as they go along the rail): wheels, five vertebrae, a ring for the neck, and a bar behind the
-/// shoulders, bent up at both ends, with a cuff on each. `o` is where the neck is. With joints to it the ring and the cuffs shut, the bar comes out
-/// as far as the arms are long, and the spine draws itself together; without, all of it stands open.
+/// One of those that are worn, just as they go along the rail afterwards (`yoke.rs`): what it runs by, five vertebrae, a ring for the neck, and a bar behind
+/// the shoulders with a cuff at each end. `o` is where the neck is. As long as there is nobody in it, it stands open, and has folded its arms down.
+/// With joints to it, all of that moves; and the two cheeks of what it runs by open as well, or it could neither be taken off a rail nor hung on one.
 fn yoke(m: &mut M, o: Vec3, k: &Skin, moves: bool) {
     let at = |x: f32, y: f32, z: f32| [o.x + x, o.y + y, o.z + z];
-    let spine = |m: &mut M| {
-        // what runs on the rail
-        m.b(o.x, o.y + 37.4, o.z, 1.8, 7.0, 5.0, "steel_dark");
-        for (x, z) in [(-1.3f32, -2.0f32), (1.3, -2.0), (-1.3, 2.0), (1.3, 2.0)] {
-            m.horn(&[at(x, 43.4, z), at(x * 1.9, 43.4, z)], &[1.6], 6, "brushed", OILED);
+    // ---- on the siding it stands across, and has a swivel for that
+    let t = |a: f32, y: f32, b: f32| if moves { at(a, y, b) } else { at(b, y, a) };
+    let wide = |a: f32, b: f32| if moves { [a, b] } else { [b, a] };
+    let cheek = |m: &mut M, q: f32| {
+        for a in [-4.0, 4.0] {
+            m.round(t(a, 45.3, q * 0.9), t(a, 45.3, q * 3.1), 2.5, 2.5, 7, "brushed", W);
         }
-        for i in 0..5 {
-            let c = o + along((i as f32 + 0.5) / 5.0);
-            let big = 1.0 - 0.08 * i as f32;
-            m.taper([c.x, c.y - 4.8, c.z], [c.x, c.y + 4.2, c.z], [4.6 * big, 4.2 * big], [2.3 * big, 2.2 * big], 0.0, k.bone, k.tint);
-            m.taper([c.x, c.y - 1.4, c.z + 1.2], [c.x, c.y - 5.0, c.z + 5.4 * big], [2.0 * big, 2.2], [0.7, 0.8], 0.0, k.joint, W);
+        let ([x, y, z], [w, d]) = (t(0.0, 41.1, q * 3.7), wide(if moves { 12.0 } else { 10.8 }, 1.0));
+        m.t(x, y, z, w, 4.6, d, k.plate, k.coat);
+        m.taper(t(0.0, 42.6, q * 3.7), t(0.0, 37.8, q * 1.2), wide(8.0, 1.2), wide(3.2, 1.6), 0.0, k.joint, W);
+    };
+    if moves {
+        m.joint(RUNS, at(0.0, 38.5, 0.0), |m| {
+            m.taper(at(0.0, 36.8, 0.0), at(0.0, 39.6, 0.0), [3.0, 3.6], [2.4, 2.6], 0.0, k.joint, W);
+            for (i, q) in LR.into_iter().enumerate() {
+                m.joint(CHEEK[i], at(0.0, 38.2, q * 1.2), |m| cheek(m, q));
+            }
+        });
+    } else {
+        for q in LR {
+            cheek(m, q);
         }
+    }
+    let spine = |m: &mut M| for i in 0..5 {
+        let c = o + along((i as f32 + 0.5) / 5.0);
+        let big = 1.0 - 0.08 * i as f32;
+        m.taper([c.x, c.y - 4.8, c.z], [c.x, c.y + 4.2, c.z], [4.8 * big, 4.4 * big], [2.3 * big, 2.2 * big], 0.0, k.bone, k.tint.scale(0.94 + 0.02 * i as f32));
+        if i % 2 == 0 {
+            m.taper([c.x - 4.8 * big, c.y - 2.6, c.z + 0.8], [c.x + 4.8 * big, c.y - 2.6, c.z + 0.8], [1.6, 1.4], [1.6, 1.4], 0.0, k.bone, k.tint.scale(0.88));
+        }
+        m.taper([c.x, c.y - 1.4, c.z + 1.2], [c.x, c.y - 5.0, c.z + 5.6 * big], [2.0 * big, 2.2], [0.7, 0.8], 0.0, k.bone, k.tint.scale(0.82));
     };
     if moves { m.joint(SPINE, (o + along(0.0)).into(), spine) } else { spine(m) }
-    m.taper(at(0.0, 0.2, 9.4), at(0.0, 0.8, 4.4), [6.6, 3.8], [4.4, 2.8], 0.0, k.plate, k.coat);
-    m.horn(&[at(-4.8, 1.2, 9.0), at(4.8, 1.2, 9.0)], &[1.9], 6, k.joint, W);
-    // (whoever wears it leans on that)
-    m.horn(&[at(-4.4, 0.6, 7.4), at(0.0, 1.2, 6.6), at(4.4, 0.6, 7.4)], &[1.1, 1.4, 1.1], 5, "leather", hx(0x6A3A28));
+    m.taper(at(0.0, 0.2, 9.0), at(0.0, 0.8, 4.4), [6.4, 3.8], [4.4, 2.8], 0.0, k.plate, k.coat);
+    m.horn(&[at(-4.6, 1.0, 9.0), at(4.6, 1.0, 9.0)], &[1.9], 6, k.joint, W);
+    // (what tightens it; and whose it is going to be, on a string)
+    m.round(at(0.0, 0.4, 8.8), at(0.0, 0.4, 11.4), 0.8, 0.7, 4, "brass", W);
+    m.b(o.x, o.y - 1.0, o.z + 11.6, 0.9, 2.8, 0.8, "brass");
+    m.taper(at(0.0, -0.6, 9.6), at(0.0, -5.2, 9.9), [3.6, 0.3], [3.6, 0.3], 0.0, "bio_tag", W);
     for (i, q) in LR.into_iter().enumerate() {
+        // half a ring, and an arm of the bar with half a cuff on the end of it, and the other half
         let w = CUFFED;
-        let cuff = |m: &mut M, open: f32| m.horn(&[at(q * (w.x + 2.4), w.y, w.z + 0.4), at(q * (w.x + 0.8 + open), w.y, w.z - 2.3), at(q * (w.x - 2.0 + 3.0 * open), w.y, w.z - 1.5 - 1.6 * open)], &[0.9, 0.9, 0.4], 5, "brushed", W);
-        let half = |m: &mut M, open: f32| m.horn(&[at(q * 1.2, 0.2, 5.4), at(q * (4.0 + open), 0.1, 4.0), at(q * (4.4 + 2.4 * open), -0.1, 0.4), at(q * (3.0 + 4.4 * open), -0.2, -2.8), at(q * (0.5 + 7.0 * open), -0.2, -4.0 + 2.0 * open)], &[1.2, 1.1, 1.0, 0.9, 0.6], 6, "brushed", W);
+        let root = Vec3::new(q * 2.4, 1.6, 8.6);
+        let down = if moves { Quat::IDENTITY } else { Quat::from_rotation_z((-q * FOLD).to_radians()) };
+        let arm = |x: f32, y: f32, z: f32| (o + root + down * (Vec3::new(q * x, y, z) - root)).to_array();
         let bar = |m: &mut M| {
-            m.horn(&[at(q * 2.4, 1.4, 8.8), at(q * 8.0, 0.8, 9.2), at(q * (w.x + 1.6), 1.8, 7.0), at(q * (w.x + 2.4), w.y, w.z + 0.6)], &[1.3, 1.6, 1.2, 0.9], 6, k.bone, k.tint);
-            m.horn(&[at(q * (w.x + 2.4), w.y, w.z + 0.4), at(q * (w.x + 0.8), w.y, w.z + 2.1), at(q * (w.x - 1.8), w.y, w.z + 1.4)], &[0.9, 0.9, 0.7], 5, "brushed", W);
-            if moves { m.joint(SHUT[i], at(q * (w.x + 2.4), w.y, w.z + 0.4), |m| cuff(m, 0.0)) } else { cuff(m, 1.0) }
+            m.horn(&[arm(2.4, 1.6, 8.6), arm(8.0, 0.6, 9.2), arm(12.6, 2.4, 6.4), arm(13.0, 5.6, 3.2)], &[1.3, 1.6, 1.2, 0.8], 4, k.bone, k.tint);
+            m.horn(&[arm(13.0, w.y, 3.0), arm(11.6, w.y, 4.6), arm(9.0, w.y, 3.8)], &[0.9, 0.9, 0.7], 4, "brushed", OILED);
+            if moves {
+                m.joint(SHUT[i], arm(13.0, w.y, 2.4), |m| m.horn(&[arm(13.0, w.y, 2.4), arm(11.4, w.y, -0.2), arm(8.6, w.y, 0.8)], &[0.9, 0.9, 0.4], 4, "brushed", IVORY));
+            } else {
+                m.horn(&[arm(13.0, w.y, 2.4), arm(15.2, w.y, 0.4), arm(14.4, w.y, -2.6)], &[0.9, 0.9, 0.4], 4, "brushed", IVORY);
+            }
         };
         if moves {
-            m.joint(BAR[i], at(q * 2.4, 1.4, 8.8), bar);
-            m.joint(RING[i], at(q * 1.2, 0.2, 5.4), |m| half(m, 0.0));
+            m.joint(BAR[i], (o + root).into(), bar);
+            m.joint(RING[i], at(q * 1.6, 0.3, 4.6), |m| m.horn(&[at(q * 1.6, 0.3, 4.6), at(q * 4.6, 0.3, 0.6), at(q * 0.4, 0.2, -4.2)], &[1.2, 1.4, 0.7], 4, "brushed", W));
         } else {
             bar(m);
-            half(m, 1.0);
+            m.horn(&[at(q * 1.6, 0.3, 4.6), at(q * 6.2, 0.3, 6.2), at(q * 9.8, 0.2, 2.4)], &[1.2, 1.4, 0.7], 4, "brushed", W);
         }
     }
 }
@@ -250,13 +285,14 @@ fn yoke(m: &mut M, o: Vec3, k: &Skin, moves: bool) {
 /// with the new ones.
 fn siding(m: &mut M, k: &Skin) {
     let x = FIRST.x;
-    // it is a piece of the rail, and comes out of the wall as that does
-    m.b(x, RAIL - 1.0, -1.0, 1.7, 2.3, 82.0, "brushed");
-    m.b(x, RAIL + 1.3, -1.0, 4.2, 1.4, 82.0, k.joint);
-    m.b(x, RAIL - 1.6, -42.4, 4.6, 5.0, 1.6, k.plate);
-    m.horn(&[[-3.0, 152.0, 44.0], [-16.0, 153.0, 42.0], [-30.0, 146.0, 36.0], [x, RAIL + 2.4, 30.0]], &[3.6, 2.6, 2.4, 3.0], 7, k.bone, k.tint);
-    m.horn(&[[-20.0, 151.4, 40.6], [-30.0, 148.0, 16.0], [x, RAIL + 2.4, -14.0]], &[1.8, 1.5, 2.0], 6, k.bone, k.tint);
-    m.horn(&[[-3.0, 168.0, 42.0], [-20.0, 158.0, 4.0], [x, RAIL + 2.4, -38.0]], &[0.6, 0.5, 0.9], 5, "cable_black", W);
+    // it is a length of the rail: what the wheels run on, what holds that up, and the back of it
+    m.t(x, RAIL - 0.9, -1.0, 4.9, 1.8, 82.0, "brushed", W);
+    m.t(x, RAIL + 0.6, -1.0, 1.7, 5.8, 81.8, k.joint, W);
+    m.t(x, RAIL + 5.9, -1.0, 5.9, 1.9, 82.4, k.plate, k.coat);
+    m.t(x, RAIL - 2.0, -42.6, 6.6, 10.6, 1.4, k.plate, k.coat);
+    m.horn(&[[-3.0, 152.0, 44.0], [-16.0, 154.0, 42.0], [-30.0, 149.0, 36.0], [x, RAIL + 8.2, 30.0]], &[3.6, 2.6, 2.4, 3.0], 7, k.bone, k.tint);
+    m.horn(&[[-20.0, 152.4, 40.6], [-30.0, 150.0, 16.0], [x, RAIL + 8.2, -14.0]], &[1.8, 1.5, 2.0], 6, k.bone, k.tint);
+    m.horn(&[[-3.0, 168.0, 42.0], [-20.0, 160.0, 4.0], [x, RAIL + 7.4, -38.0]], &[0.6, 0.5, 0.9], 5, "cable_black", W);
     for i in 0..OTHERS {
         let o = FIRST + Vec3::Z * APART * (i + 1) as f32;
         m.joint(ROW + i as u8, [o.x, RAIL, o.z], |m| yoke(m, o, k, false));
@@ -555,6 +591,10 @@ fn feels(b: &Beat) -> Touch {
 fn railed(l: &Cargo) -> Vec3 {
     RAILED + Vec3::Y * l.lift()
 }
+/// So far under the rail they are when they come to it: less if their feet would be on the belt.
+fn dips(l: &Cargo) -> f32 {
+    (railed(l).y - l.drop() - 29.0).clamp(0.0, CLEAR)
+}
 fn boarded(l: &Cargo) -> Vec3 {
     Vec3::new(0.0, 90.0 + l.lift(), 7.0 - (l.half.z - 0.6).min(11.0))
 }
@@ -591,12 +631,13 @@ fn whom(c: &Cue, l: &Cargo) -> (Vec3, f32) {
             (shown(l).lerp(near, k) + Vec3::Z * 7.0 * on, 0.5 + 0.5 * c.from(0.10, 0.62))
         }
         CARRY => {
-            let (a, b) = (boarded(l), railed(l) + Vec3::Y * 3.0);
-            let up = c.from(0.10, 0.34);
+            // (off the hooks; and then low, for it has to come up round the rail from below)
+            let (a, b) = (boarded(l), railed(l) - Vec3::Y * dips(l));
             let k = c.from(0.24, 0.96);
-            (Vec3::new(0.0, a.y + 3.0 * up, a.z + (b.z - a.z) * k), 1.0)
+            (Vec3::new(0.0, a.y + 3.0 * c.over(0.10, 0.34, 0.45, 0.80) + (b.y - a.y) * c.from(0.45, 0.95), a.z + (b.z - a.z) * k), 1.0)
         }
-        HANG => (railed(l) + Vec3::Y * 3.0 * (1.0 - thud(((c.k - 0.13) / 0.12).clamp(0.0, 1.0))), 1.0),
+        // up; and it shuts round the rail; and they hang
+        HANG => (railed(l) + Vec3::Y * (0.9 * (1.0 - thud(((c.k - 0.18) / 0.10).clamp(0.0, 1.0))) - (0.9 + dips(l)) * (1.0 - c.from(0.0, 0.13))), 1.0),
         COUNT => (railed(l), 1.0),
         TUG => {
             // it pulls, and they come along as far as the hooks let them
@@ -839,21 +880,20 @@ fn handed(c: &Cue, l: &Cargo) -> Hand {
 /// The yoke: where the neck is that belongs in it, how far the ring is shut; and how much of one there is.
 fn fitted(c: &Cue, l: &Cargo) -> (Vec3, f32, f32) {
     let b = c.beat;
-    // held at the ready, beside them
-    let wait = Vec3::new(-33.0, 99.0, -4.0) + Vec3::new(0.0, 0.6 * c.sway(0.3, 0.0), 0.0);
-    let off = |k: f32, d: f32| FIRST.lerp(wait, k) + Vec3::new(0.0, d, 0.0);
+    // it comes down off the siding, and is held at the ready, beside them
+    let wait = Vec3::new(-31.0, 80.0, -6.0) + Vec3::new(0.0, 0.6 * c.sway(0.3, 0.0), 0.0);
+    let off = |down: f32, k: f32| (FIRST - Vec3::Y * CLEAR * down).lerp(wait, k);
     let (at, _) = whom(c, l);
     match b.what {
-        TAKE => (off(c.from(0.56, 1.0), 3.4 * c.over(0.44, 0.56, 0.8, 1.0)), 0.0, 1.0),
+        TAKE => (off(c.from(0.46, 0.60), c.from(0.58, 1.0)), 0.0, 1.0),
         SWAP => {
             // back with that one, and the next; and they all look the same
-            let k = 1.0 - c.from(0.0, 0.30) + c.from(0.62, 1.0);
-            (off(k, 3.4 * (c.over(0.0, 0.1, 0.30, 0.38) + c.over(0.52, 0.62, 0.8, 1.0))), 0.0, 1.0)
+            (off(1.0 - c.from(0.22, 0.31) + c.from(0.65, 0.75), 1.0 - c.from(0.0, 0.23) + c.from(0.73, 1.0)), 0.0, 1.0)
         }
         COLLAR => {
-            // over their head, down behind it, and forward
+            // back, past their ear, round behind them; there it unfolds its arms; and forward
             let neck = boarded(l);
-            let over = Vec3::new(-7.0, neck.y + 21.0, 15.5);
+            let over = Vec3::new(-l.half.x - 11.0, neck.y + 15.0, 18.0);
             let behind = Vec3::new(0.0, neck.y, 15.0);
             let k = c.from(0.0, 0.60);
             let p = wait.lerp(over, k).lerp(over.lerp(behind, k), k);
@@ -866,11 +906,24 @@ fn fitted(c: &Cue, l: &Cargo) -> (Vec3, f32, f32) {
         // a new one, out of the basket
         COUNT if b.arg == 0 => {
             let from = at.lerp(BASKET + Vec3::new(3.0, -8.0, 0.0), c.from(0.0, 0.34));
-            let k = c.from(0.50, 0.86);
-            let mid = Vec3::new(-30.0, 78.0, -30.0);
-            (from.lerp(mid, k).lerp(mid.lerp(FIRST + Vec3::Y * 3.4, k), k) - Vec3::Y * 3.4 * c.from(0.88, 0.96), 0.0, c.from(0.36, 0.50))
+            let k = c.from(0.50, 0.82);
+            let (mid, to) = (Vec3::new(-27.0, 56.0, -30.0), FIRST - Vec3::Y * CLEAR);
+            (from.lerp(mid, k).lerp(mid.lerp(to, k), k) + Vec3::Y * CLEAR * c.from(0.81, 0.90), 0.0, c.from(0.36, 0.50))
         }
         _ => (FIRST, 0.0, 1.0),
+    }
+}
+/// How far the cheeks are open of what it runs by.
+fn cheeks(c: &Cue, l: &Cargo) -> f32 {
+    let shut = |a: f32| thud(((c.k - a) / 0.05).clamp(0.0, 1.0));
+    match c.beat.what {
+        TAKE => c.from(0.40, 0.47),
+        SWAP => 1.0 - shut(0.31) + c.from(0.59, 0.65),
+        COLLAR | CUFF | AGAIN | TUG | CARRY => 1.0,
+        WAIT if l.sort == Sort::Body => 1.0,
+        HANG => 1.0 - shut(0.13),
+        COUNT if c.beat.arg == 0 => 1.0 - shut(0.90),
+        _ => 0.0,
     }
 }
 /// What the other arm does: where its jaws meet, which way it comes, and how far it is open. (The jaws close from side to side.)
@@ -899,7 +952,7 @@ fn gripped(c: &Cue, l: &Cargo) -> Hand {
         COUNT if b.arg == 0 => {
             // down into the basket, and up with one
             let dip = Hand::new(BASKET + Vec3::new(3.0, 11.0, 4.0), [0.05, -1.0, -0.15], [0.0, 0.2, -1.0], [4.6 - 3.3 * c.from(0.38, 0.46), 0.0]);
-            near.to(dip.by(Vec3::Y * 14.0), c.from(0.0, 0.26)).to(dip, c.from(0.24, 0.36)).to(shank(1.3 + 3.3 * c.from(0.90, 0.95)), c.from(0.46, 0.66)).to(ready, c.from(0.95, 1.0) * 0.2)
+            near.to(dip.by(Vec3::Y * 14.0), c.from(0.0, 0.26)).to(dip, c.from(0.24, 0.36)).to(shank(1.3 + 3.3 * c.from(0.95, 0.99)), c.from(0.46, 0.66))
         }
         CATCH | FETCH | TURN | WAIT | SET | COUNT => ready.to(near, if b.what == CATCH { c.from(0.0, 0.6) } else if b.what == COUNT { 1.0 - c.from(0.4, 1.0) } else { 1.0 }),
         _ => ready,
@@ -917,13 +970,14 @@ fn climbed(c: &Cue, l: &Cargo) -> (f32, f32) {
         BRING | FETCH => (top + 3.0 + (work + 2.0 - top - 3.0) * c.from(0.06, 0.94), -8.0 * (1.0 - c.k)),
         LOOK | TURN => (work + 2.0 + breath, 6.0 * c.sway(0.11, 0.0)),
         TAKE | SWAP => (work + 1.0 + breath, 14.0 * hump(c.k)),
-        // (over their head with it: it makes itself tall)
+        // (round behind them with it: it makes itself tall)
         COLLAR => (work + 15.0 * c.over(0.0, 0.26, 0.70, 1.0) + breath, 0.0),
         CUFF | AGAIN => (work - 4.0 + breath, if b.arg & 1 == 0 { -13.0 } else { 7.0 } * hump(c.k)),
         CARRY => (work + (112.0 + l.lift() - work) * c.from(0.2, 0.9), 0.0),
         HANG => (112.0 + l.lift(), -9.0 * c.from(0.4, 0.7)),
-        SET => (work + 2.0 + (64.0 - work - 2.0) * c.from(0.0, 0.62), -22.0 * c.from(0.1, 0.6)),
-        COUNT if b.arg == 1 => (64.0 + (top - 70.0) * c.from(0.3, 1.0), -22.0 * (1.0 - c.from(0.0, 0.3))),
+        // (it is a long way: that shoulder forward)
+        SET => (work + 2.0 + (LOWEST - work - 2.0) * c.from(0.0, 0.54), 14.0 * c.from(0.1, 0.5)),
+        COUNT if b.arg == 1 => (LOWEST + (top - 6.0 - LOWEST) * c.from(0.3, 1.0), 14.0 * (1.0 - c.from(0.0, 0.3))),
         COUNT => (112.0 + l.lift() * (1.0 - c.from(0.0, 0.2)) - 34.0 * c.over(0.10, 0.36, 0.44, 0.70) + (top - 118.0) * c.from(0.72, 1.0), 16.0 * c.over(0.10, 0.36, 0.5, 0.8)),
         _ => (work + breath, 0.0),
     }
@@ -1038,11 +1092,16 @@ fn pose(c: &Cue, j: &mut Joints) {
     j.slide(YOKE, at - FIRST).face(YOKE, turn, 1.0).size(YOKE, Vec3::splat(much.max(0.02)));
     // (the spine draws itself together for whoever is long, and the bar comes out as far as they need)
     let fits = if worn { 1.0 } else if b.what == COLLAR { c.from(0.66, 0.90) } else { 0.0 };
+    let folded = FOLD * if worn { 0.0 } else if b.what == COLLAR { 1.0 - c.from(0.32, 0.55) } else { 1.0 };
+    // (as soon as it is off the siding what it runs by turns to the front)
+    let across = if worn || b.what == COLLAR { 0.0 } else if matches!(b.what, TAKE | SWAP) || b.what == COUNT && b.arg == 0 { 90.0 * (1.0 - (((at - FIRST).length() - CLEAR - 1.0) / 18.0).clamp(0.0, 1.0)) } else { 90.0 };
+    j.slide(RUNS, Vec3::NEG_Y * l.lift() * fits).turn(RUNS, Vec3::Y, across);
     j.size(SPINE, Vec3::new(1.0, 1.0 - (1.0 - drawn_in(&l)) * fits, 1.0));
     for (i, q) in LR.into_iter().enumerate() {
         j.turn(RING[i], Vec3::Y, -q * 74.0 * (1.0 - ring));
-        j.slide(BAR[i], (cuffed(&l, q) - Vec3::new(q * CUFFED.x, CUFFED.y, CUFFED.z)) * fits);
-        j.turn(SHUT[i], Vec3::Y, -q * -80.0 * (1.0 - if worn { cuffs(c, &l, i).1 } else { 0.0 }));
+        j.slide(BAR[i], (cuffed(&l, q) - Vec3::new(q * CUFFED.x, CUFFED.y, CUFFED.z)) * fits).turn(BAR[i], Vec3::Z, -q * folded);
+        j.turn(SHUT[i], Vec3::Y, -q * 96.0 * (1.0 - if worn { cuffs(c, &l, i).1 } else { 0.0 }));
+        j.turn(CHEEK[i], Vec3::X, q * 40.0 * cheeks(c, &l));
     }
     let g = gripped(c, &l);
     let turn = both(Vec3::NEG_Y, Vec3::NEG_Z, g.way, g.gap);
@@ -1140,24 +1199,24 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
 
 fn heard(b: &Beat) -> &'static [Heard] {
     match b.what {
-        REACH => &[Heard(0.02, "chain_run", 0.4), Heard(0.10, "servo", 0.4), Heard(0.76, "clamp", 0.6), Heard(0.82, "strain", 0.4)],
+        REACH => &[Heard(0.02, "chain_haul", 0.4), Heard(0.10, "reach", 0.4), Heard(0.76, "clamp", 0.6), Heard(0.82, "strain", 0.4)],
         BRING => &[Heard(0.06, "ratchet", 0.5), Heard(0.40, "iris", 0.3), Heard(0.90, "chain_taut", 0.3)],
         LOOK => &[Heard(0.05, "tick", 0.3), Heard(0.50, "servo", 0.3)],
-        BOARD => &[Heard(0.05, "servo", 0.5), Heard(0.62, "bump", 0.8), Heard(0.80, "clamp", 0.6)],
-        TAKE => &[Heard(0.10, "servo", 0.4), Heard(0.40, "chain", 0.6), Heard(0.50, "rattle", 0.5)],
+        BOARD => &[Heard(0.05, "reach", 0.5), Heard(0.62, "bump", 0.8), Heard(0.80, "clamp", 0.6)],
+        TAKE => &[Heard(0.10, "reach", 0.4), Heard(0.40, "chain", 0.6), Heard(0.50, "rattle", 0.5)],
         SWAP => &[Heard(0.32, "chain", 0.6), Heard(0.60, "chain", 0.6), Heard(0.66, "rattle", 0.5)],
         COLLAR => &[Heard(0.20, "chain", 0.4), Heard(0.68, "clamp", 0.8), Heard(0.74, "ratchet", 0.5)],
-        CUFF => &[Heard(0.16, "servo", 0.4), Heard(0.72, "clamp", 0.7)],
+        CUFF => &[Heard(0.16, "reach", 0.4), Heard(0.72, "clamp", 0.7)],
         AGAIN => &[Heard(0.16, "click", 0.5), Heard(0.76, "clamp", 0.7)],
         TUG => &[Heard(0.40, "chain_taut", 0.6), Heard(0.64, "chain_taut", 0.5)],
         WAIT => &[Heard(0.12, "click", 0.3), Heard(0.62, "click", 0.3)],
-        CARRY => &[Heard(0.02, "clamp", 0.4), Heard(0.12, "chain_taut", 0.5), Heard(0.30, "servo", 0.5)],
+        CARRY => &[Heard(0.02, "clamp", 0.4), Heard(0.12, "chain_taut", 0.5), Heard(0.30, "reach", 0.5)],
         HANG => &[Heard(0.16, "hook_on", 0.8), Heard(0.30, "click", 0.4), Heard(0.42, "chain", 0.5), Heard(0.72, "pop", 0.2)],
         COUNT => &[Heard(0.26, "bead", 0.6), Heard(0.44, "rattle", 0.4), Heard(0.90, "hook_on", 0.4)],
-        CATCH => &[Heard(0.02, "chain_run", 0.4), Heard(0.70, "pop", 0.4)],
+        CATCH => &[Heard(0.02, "chain_haul", 0.4), Heard(0.70, "pop", 0.4)],
         FETCH => &[Heard(0.06, "ratchet", 0.5), Heard(0.45, "iris", 0.3)],
         TURN => &[Heard(0.10, "tick", 0.3), Heard(0.50, "tick", 0.3)],
-        SET => &[Heard(0.05, "servo", 0.4), Heard(0.84, "drop_in", 0.4)],
+        SET => &[Heard(0.05, "reach", 0.4), Heard(0.84, "drop_in", 0.4)],
         _ => &[],
     }
 }

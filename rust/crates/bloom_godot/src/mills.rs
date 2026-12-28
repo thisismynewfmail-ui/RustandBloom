@@ -220,6 +220,10 @@ fn glimmer(r: &mut Reader, at: Vec3) -> u32 {
 }
 
 impl Mills {
+    /// Which way somebody is carried who stands there, metres a second, if that is a belt.
+    pub fn drift(&self, p: Vec3) -> Option<Vec3> {
+        self.pictures.iter().find_map(|q| q.drift(p))
+    }
     /// What the stage has said: every plant that is near, as it stood when it said so.
     pub fn hear(&mut self, v: Vec<Arc<Picture>>, busy: FxHashMap<u32, Cue>, clock: f64) {
         for q in &v {
@@ -329,7 +333,8 @@ impl Mills {
             }
             for (l, g) in v.things(later) {
                 let by: (Build, u16, f32) = match &l.what {
-                    What::Loose(k, _) => (stuff::gravel, 60001, (k / 40.0).clamp(0.1, 1.0)),
+                    // (after the drum it is only one thing: iron, shell or wire)
+                    What::Loose(k, c) => { let f = (k / 40.0).clamp(0.1, 1.0); match c & 3 { 1 => (stuff::filings, 60004, f), 2 => (stuff::sherds, 60005, f), 3 => (stuff::tangle, 60006, f), _ => (stuff::gravel, 60001, f) } }
                     // (it glows when it falls out, and is black by the time that it has been in the water)
                     What::Ingot(_) => (stuff::ingot, 60002, (1.0 - l.fresh / 40.0).clamp(0.0, 1.0)),
                     What::Thing(_) => (stuff::belongings, 60003, 1.0),

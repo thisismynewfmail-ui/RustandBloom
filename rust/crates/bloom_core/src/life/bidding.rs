@@ -331,6 +331,17 @@ impl Stage {
         }
         self.soc.p_mut(by).coins -= coins;
         self.soc.into_the_till(l, coins);
+        // (there is a machine for it, if the house has one and nobody is in that: they stand in it, and it is one of the things it does)
+        let at = self.stands_at(id);
+        let hood = self.find_prop(at, 16.0, |q| q.kind == crate::world::props::p::BLANKER).filter(|q| self.whoever_is_in(q.id).is_empty() && self.soc.p(id).droid.as_ref().is_some_and(|d| d.torso.is_none() || d.whole()));
+        if let Some(q) = hood {
+            self.soc.is_seated(id, &q, 0, by);
+            self.stirred();
+            if self.soc.sets_it_going(&q, if tight { super::engine::Op::Tighten } else { super::engine::Op::Loosen }, by, 0).is_ok() {
+                self.events.push(Event::Sound { name: "clamp", at: at + Vec3::Y, loud: 0.5 });
+                return Ok(coins);
+            }
+        }
         self.soc.turns_the_governor(by, id, tight);
         self.refit(id);
         let at = self.stands_at(id);
@@ -528,7 +539,8 @@ impl Stage {
             p::PLINTH | p::SHOWPIECE | p::FACE_BOARD | p::HAND_BOARD | p::PACKING_CASE if makes => (Verb::Choose, Then::OpenShowroom(lot)),
             p::ARM_RACK | p::LEG_RACK | p::TRUNK_RAIL | p::PART_BIN | p::PARTS_CABINET | p::PART_HEAP | p::PART_BLANKET | p::PART_SCALE => (Verb::Sift, Then::OpenYard { lot, page: 0 }),
             p::HEAD_SHELF | p::CHOIR | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
-            p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 2 }),
+            p::PLINTH if unmakes => (Verb::Choose, Then::OpenYard { lot, page: 2 }),
+            p::WEIGH_CRADLE | p::HATCH | p::WAIT_MARK | p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 3 }),
             _ => return None,
         })
     }
@@ -564,7 +576,7 @@ fn hours(h: f32) -> String {
     match h.max(0.0) { h if h < 0.4 => "a few minutes".into(), h if h < 1.5 => "an hour".into(), h => format!("{h:.0} hours") }
 }
 /// "the Old Library", and "Marsh and Daughter" as it stands.
-pub(super) fn the(n: &str) -> String {
+pub(in crate::life) fn the(n: &str) -> String {
     if n.starts_with(char::is_lowercase) { format!("the {n}") } else { n.to_string() }
 }
 
@@ -605,6 +617,8 @@ impl Society {
                     Change::Copied => format!("Sat in a duplicating cradle{}. There were two of them afterwards", by(p.by, "for")),
                     Change::Blanked => format!("Emptied{}", by(p.by, "by the leave of")),
                     Change::Joined => format!("Made one with somebody else{}", by(p.by, "by the leave of")),
+                    Change::Pressed => "Put through a press".into(),
+                    Change::CutOut => format!("Cut out of the block again{}", by(p.by, "for")),
                 };
                 (p.when, s + ".")
             })

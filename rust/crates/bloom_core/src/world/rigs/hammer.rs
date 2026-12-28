@@ -340,7 +340,7 @@ impl Lie {
     }
 }
 /// What the number of a beat says: how many blows they have had, where the hammer is hauled up from, and whether they have been turned over. (Where nobody
-/// can have been turned over yet, that says whether the cushion is under them. And but for the time in which it hangs, `how` says whether they came as a cube already.)
+/// can have been turned over yet, that says whether the cushion is under them. And but for the time in which it hangs, `how` says what they were when they came: a slab does not tell.)
 #[derive(Clone, Copy)]
 struct Nth {
     blows: usize,
@@ -350,7 +350,7 @@ struct Nth {
 }
 /// Is the cushion under them?
 fn soft(l: &Cargo, n: Nth) -> bool {
-    n.over && !(n.blows == 2 && was(l, false) == Sort::Body)
+    n.over && !(n.blows == 2 && was(l, n) == Sort::Body)
 }
 impl Nth {
     fn arg(self) -> u8 {
@@ -383,8 +383,12 @@ fn slab(l: &Cargo) -> Vec3 {
     Vec3::new(1.3, 0.12, 0.8) * l.edge()
 }
 /// What it was, before it was a slab.
-fn was(l: &Cargo, cube: bool) -> Sort {
-    if cube || l.sort != Sort::Cube { l.sort } else if l.has(Seat::Torso) { Sort::Body } else if l.has(Seat::Head) { Sort::Head } else { Sort::Limb }
+const CAME: [Sort; 4] = [Sort::Body, Sort::Cube, Sort::Head, Sort::Limb];
+fn comes(l: &Cargo) -> usize {
+    CAME.iter().position(|s| *s == l.sort).unwrap_or(3)
+}
+fn was(l: &Cargo, n: Nth) -> Sort {
+    if l.sort == Sort::Cube { CAME[n.how & 3] } else { l.sort }
 }
 /// The end of the neck, so that the ankles are clear of the hammer; and the middle of what there is when they are folded.
 fn neck_at(l: &Cargo, sort: Sort) -> f32 {
@@ -396,14 +400,13 @@ fn middle(l: &Cargo, sort: Sort) -> f32 {
 /// After so many blows, and whatever the arms have done to them since the last.
 fn lying(c: &Cue, l: &Cargo, blows: usize, worked: bool, over: bool) -> Lie {
     let done = enough(c.way);
-    let cube = !matches!(c.beat.what, HANG | LOOK | PIN | PILLOW | CARRY) && Nth::of(c.beat.arg).how == 1;
     if blows >= done {
         let m = (blows - done).min(3);
         let h = slab(l);
         let size = [Vec3::new(1.10, 1.8, 1.06), Vec3::new(1.05, 1.4, 1.03), Vec3::new(1.02, 1.18, 1.01), Vec3::ONE][m];
         // (a quarter turn after every one of them)
         let yaw = (m + worked as usize) as f32 * FRAC_PI_2;
-        let x = if m == 0 && !worked { middle(l, was(l, cube)) } else { 0.0 };
+        let x = if m == 0 && !worked { middle(l, was(l, Nth::of(c.beat.arg))) } else { 0.0 };
         return Lie { at: Vec3::new(x, FACE + h.y * size.y, 0.0), turn: Quat::from_rotation_y(yaw), curl: 0.0, size, high: h.y * 2.0 * size.y };
     }
     let body = l.sort == Sort::Body;
@@ -450,6 +453,7 @@ fn tup(c: &Cue, l: &Cargo) -> f32 {
     let b = c.beat;
     let n = Nth::of(b.arg);
     let creak = 0.25 * c.sway(0.7, 0.0) + 0.15 * c.sway(1.9, 0.3);
+    let rests = 1.3 * c.sway(0.075, 0.0);
     match b.what {
         HAUL => { let from = hauled(c, l, n); from + (TOP - from) * teeth((c.k - 0.04) / 0.92, ((TOP - from) / 7.0).round().max(2.0)) }
         HANG => TOP + creak * c.over(0.0, 0.1, 0.9, 1.0) - match n.how { 1 => 7.0 * ease(((c.k - 0.52) / 0.03).clamp(0.0, 1.0)) * (1.0 - teeth((c.k - 0.70) / 0.12, 2.0)), _ => 0.0 },
@@ -471,9 +475,14 @@ fn tup(c: &Cue, l: &Cargo) -> f32 {
         // down, as gently as it can, until there is a finger's breadth between
         NEAR => { let low = FACE + lying(c, l, n.blows, true, n.over).high + 1.4; TOP + (low - TOP) * c.from(0.0, 0.62) + 0.35 * c.sway(0.31, 0.0) * c.from(0.62, 0.72) * (1.0 - c.from(0.94, 1.0)) }
         FOLD | OVER | SQUARE => { let low = FACE + lying(c, l, n.blows, false, n.over).high; low + (100.0 - low) * teeth((c.k - 0.02) / 0.44, 8.0) }
-        SHOW | OUT => { let low = FACE + lying(c, l, n.blows, false, false).high; if n.from == 0 { REST } else { low + (REST - low) * teeth((c.k - 0.02) / 0.40, 7.0) } }
+        SHOW | OUT => {
+            let low = FACE + lying(c, l, n.blows, false, false).high;
+            let up = if n.from == 0 { REST } else { low + (REST - low) * teeth((c.k - 0.02) / 0.40, 7.0) };
+            up + if b.what == OUT { rests * c.from(0.5, 1.0) } else { 0.0 }
+        }
         LOOK => REST - 11.0 * c.over(0.0, 0.3, 0.75, 1.0),
-        _ => REST + 1.3 * c.sway(0.075, 0.0) * if b.what == IDLE { 1.0 } else { 0.0 },
+        IDLE => REST + rests,
+        _ => REST,
     }
 }
 /// How hard everything shakes: for a while after a blow.
@@ -519,7 +528,7 @@ fn whom(c: &Cue, l: &Cargo) -> Lie {
                 // (the middle of a slab is not where the end of a neck is: under the iron it draws itself out to there)
                 let u = ease(((c.since() - there(to.high) * DROP) / 0.34).clamp(0.0, 1.0));
                 let z = lying(c, l, n.blows + 1, false, n.over);
-                return Lie { at: Vec3::new(neck_at(l, was(l, n.how == 1)) * (1.0 - u) + z.at.x * u, z.at.y, 0.0), ..z };
+                return Lie { at: Vec3::new(neck_at(l, was(l, n)) * (1.0 - u) + z.at.x * u, z.at.y, 0.0), ..z };
             }
             let h = tup(c, l) - FACE;
             let k = if c.since() > there(to.high) * DROP { 1.0 } else { ((from.high - h) / (from.high - to.high).max(0.1)).clamp(0.0, 1.0) };
@@ -595,7 +604,7 @@ fn the_rest(v: &mut Vec<Beat>, l: &Cargo, r: &mut Rng, soft: bool, more: usize, 
     let body = l.sort == Sort::Body;
     let over = r.chance(0.6);
     for blows in 1..3 + more {
-        let n = Nth { blows, from: 2, over: if body { over && blows == 2 || soft && blows == 1 } else { soft }, how: (l.sort == Sort::Cube) as usize };
+        let n = Nth { blows, from: 2, over: if body { over && blows == 2 || soft && blows == 1 } else { soft }, how: comes(l) };
         let what = if blows == 1 { if body { FOLD } else { 0 } } else if blows == 2 { if over { OVER } else { 0 } } else { SQUARE };
         let from = if what == 0 { 3 } else { 2 };
         if what != 0 {
@@ -606,7 +615,7 @@ fn the_rest(v: &mut Vec<Beat>, l: &Cargo, r: &mut Rng, soft: bool, more: usize, 
     getting_out(v, l, r, 3 + more, soft && !body);
 }
 fn getting_out(v: &mut Vec<Beat>, l: &Cargo, r: &mut Rng, blows: usize, soft: bool) {
-    let n = Nth { blows, from: 3, over: soft, how: (l.sort == Sort::Cube) as usize };
+    let n = Nth { blows, from: 3, over: soft, how: comes(l) };
     let show = l.soul && r.chance(0.85);
     if show {
         v.push(Beat::of(SHOW, n.arg(), r.range(4.0, 5.6)));
@@ -619,7 +628,7 @@ fn flatten(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     }
     let (mut v, soft) = laying(l, r, 0.6, true);
     let wait = if l.awake { [2.4, 6.0] } else { [0.8, 1.6] };
-    blow(&mut v, r, l, 0, Nth { blows: 0, from: 0, over: soft, how: (l.sort == Sort::Cube) as usize }, wait);
+    blow(&mut v, r, l, 0, Nth { blows: 0, from: 0, over: soft, how: comes(l) }, wait);
     let more = r.below(4);
     the_rest(&mut v, l, r, soft, more, if l.awake { [0.9, 3.0] } else { [0.4, 1.0] });
     v
@@ -629,7 +638,7 @@ fn one_blow(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
         return vec![];
     }
     let (mut v, soft) = laying(l, r, 0.8, false);
-    let n = Nth { blows: 0, from: 0, over: soft, how: (l.sort == Sort::Cube) as usize };
+    let n = Nth { blows: 0, from: 0, over: soft, how: comes(l) };
     blow(&mut v, r, l, 1, n, if l.awake { [5.0, 9.0] } else { [2.4, 5.0] });
     if r.chance(0.4) {
         // (it takes a second breath)
@@ -644,7 +653,7 @@ fn let_it_hang(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
         return vec![];
     }
     let (mut v, soft) = laying(l, r, 0.9, true);
-    let n = Nth { blows: 0, from: 0, over: soft, how: (l.sort == Sort::Cube) as usize };
+    let n = Nth { blows: 0, from: 0, over: soft, how: comes(l) };
     let long = if l.soul { 1.0 } else { 0.4 };
     v.push(Beat::of(HAUL, n.arg(), r.range(1.8, 2.4)));
     for _ in 0..2 + r.below(2) {
@@ -696,6 +705,14 @@ fn tongs(c: &Cue, l: &Cargo, w: &Lie, i: usize) -> Tong {
     let down = Vec3::new(0.0, -1.0, 0.0);
     let rest = Tong { on: Vec3::new(q * (45.0 + 1.0 * c.sway(0.06, 0.2 * i as f32)), 34.0 + 1.5 * c.sway(0.09, 0.3 * i as f32), -33.0), dir: down, wide: Vec3::Z, gap: 3.0 + 1.2 * c.sway(0.21, 0.4 * i as f32), up: 0.0 };
     let high = Tong { on: Vec3::new(q * 44.0, 66.0, -30.0), gap: 5.0, up: 0.2, ..rest };
+    let idle = if i == 0 {
+        // now and then it goes over to the cushion, and puts that straight
+        let t = (c.t * 0.055).fract();
+        let k = ease(((t - 0.50) / 0.10).clamp(0.0, 1.0)) * (1.0 - ease(((t - 0.86) / 0.10).clamp(0.0, 1.0)));
+        rest.to(Tong { on: CUSHIONED + Vec3::new(0.0, 5.0 - 3.4 * hump((t - 0.64) / 0.05) - 3.4 * hump((t - 0.72) / 0.05), 0.0), dir: Vec3::new(0.3, -0.95, 0.0).normalize(), gap: 3.4, up: 0.5, ..rest }, k)
+    } else {
+        rest
+    };
     let body = l.sort == Sort::Body;
     let legs = l.has(Seat::LegL) || l.has(Seat::LegR);
     let arms = l.has(Seat::ArmL) || l.has(Seat::ArmR);
@@ -712,7 +729,7 @@ fn tongs(c: &Cue, l: &Cargo, w: &Lie, i: usize) -> Tong {
     let top = Tong { on: hold, dir: down, wide: Vec3::Z, gap, up: 0.5 };
     let [wrists, ankles] = pinned(l);
     // (a head is carried by one of them)
-    let idle = l.sort == Sort::Head && i == 1;
+    let alone = l.sort == Sort::Head && i == 1;
     let pin = if i == 0 { if body && arms { Tong { on: wrists, gap: 2.6, ..top } } else { high } } else if body && legs { Tong { on: ankles, gap: l.hip[0] + 1.6, ..top } } else { high };
     // the two ends of a slab
     let h = slab(l) * w.size;
@@ -724,15 +741,15 @@ fn tongs(c: &Cue, l: &Cargo, w: &Lie, i: usize) -> Tong {
         Tong { on: cushion(c, l).0 + Vec3::Y * (1.0 + pat), dir: Vec3::new(0.30, -0.95, 0.0).normalize(), gap: 5.4, ..top }
     };
     match b.what {
-        TAKE if !idle => high.to(Tong { on: hold + Vec3::Z * 9.0, gap: gap + 5.0, ..front }, c.from(0.0, 0.66)).to(Tong { gap: gap + 5.0, ..front }, c.from(0.60, 0.80)).to(front, c.from(0.80, 0.94)),
-        CARRY if !idle => front.to(top, c.from(0.30, 0.86)),
+        TAKE if !alone => high.to(Tong { on: hold + Vec3::Z * 9.0, gap: gap + 5.0, ..front }, c.from(0.0, 0.66)).to(Tong { gap: gap + 5.0, ..front }, c.from(0.60, 0.80)).to(front, c.from(0.80, 0.94)),
+        CARRY if !alone => front.to(top, c.from(0.30, 0.86)),
         PILLOW if i == 0 => {
             // it lets go of the neck, fetches the cushion, and pushes it under; and then it pats it
             let pad = Tong { on: cushion(c, l).0 + Vec3::Y * 1.0, dir: Vec3::new(0.30, -0.95, 0.0).normalize(), gap: 5.8, ..top };
             let pat = Tong { on: pad.on + Vec3::new(-4.0, 6.0 - 5.0 * hump((c.k - 0.80) / 0.09) - 5.0 * hump((c.k - 0.90) / 0.09), 0.0), gap: 3.0, ..pad };
             top.to(pad.lifted(10.0), c.from(0.0, 0.16)).to(pad, c.from(0.16, 0.28)).to(pat, c.from(0.70, 0.80))
         }
-        PILLOW if !idle => top,
+        PILLOW if !alone => top,
         PIN => {
             let from = if i == 0 { let k = c.from(0.0, 0.26); top.lifted(9.0 * k).to(Tong { on: wrist(c, l, 0).lerp(wrist(c, l, 1), 0.5), gap: 5.0 - 2.4 * c.from(0.26, 0.4), ..top }, k) } else { top };
             if i == 0 && !arms { top.lifted(9.0).to(high, c.k) } else if i == 0 { from } else { top.to(pin, c.k) }
@@ -756,24 +773,28 @@ fn tongs(c: &Cue, l: &Cargo, w: &Lie, i: usize) -> Tong {
         OUT => {
             // pushed off the anvil; the rest it does by itself
             let from = if n.from == 0 { end } else { high };
-            if i == 0 { let push = Tong { on: Vec3::new((w.at.x - h.x * across.x.abs() - h.z * across.z.abs() - 1.5).min(8.0), FACE + 4.0, 0.0), dir: Vec3::new(0.35, -0.94, 0.0).normalize(), gap: 1.0, ..top }; let v = from.to(push, c.from(0.04, 0.34)); if soft(l, n) { v.to(put_back(0.58), c.from(0.44, 0.58)).to(high, c.from(0.94, 1.0) * 0.4) } else { v.to(high, c.from(0.62, 0.92)) } } else { from.to(high, c.from(0.08, 0.5)) }
+            let push = Tong { on: Vec3::new((w.at.x - h.x * across.x.abs() - h.z * across.z.abs() - 1.5).min(8.0), FACE + 4.0, 0.0), dir: Vec3::new(0.35, -0.94, 0.0).normalize(), gap: 1.0, ..top };
+            let home = |t: Tong, k: f32| t.to(idle, k).lifted(12.0 * hump(k));
+            if i == 1 {
+                home(from.to(high, c.from(0.08, 0.5)), c.from(0.56, 1.0))
+            } else if soft(l, n) {
+                home(from.to(push, c.from(0.04, 0.34)).to(put_back(0.58), c.from(0.44, 0.58)), c.from(0.90, 1.0))
+            } else {
+                home(from.to(push, c.from(0.04, 0.34)), c.from(0.58, 1.0))
+            }
         }
-        IDLE if i == 0 => {
-            // now and then it goes over to the cushion, and puts that straight
-            let t = (c.t * 0.055 + c.die(3)).fract();
-            let k = ease(((t - 0.50) / 0.10).clamp(0.0, 1.0)) * (1.0 - ease(((t - 0.86) / 0.10).clamp(0.0, 1.0)));
-            let on = Tong { on: cushion(c, l).0 + Vec3::new(0.0, 5.0 - 3.4 * hump((t - 0.64) / 0.05) - 3.4 * hump((t - 0.72) / 0.05), 0.0), dir: Vec3::new(0.3, -0.95, 0.0).normalize(), gap: 3.4, ..top };
-            rest.to(on, k)
-        }
-        IDLE => rest,
+        IDLE => idle,
         _ => high,
     }
 }
+const CUSHIONED: Vec3 = Vec3::new(-37.6, 34.8, 0.0);
 /// The small cushion: at the end of the anvil, or under somebody's head, from when it was put there until it is put back. And how far it has been squashed.
 fn cushion(c: &Cue, l: &Cargo) -> (Vec3, f32) {
-    let home = Vec3::new(-37.6, 34.8, 0.0);
-    let under = Vec3::new(neck_at(l, was(l, false)) - l.head[0] * 0.55, 34.8, 0.0);
+    let home = CUSHIONED;
     let n = Nth::of(c.beat.arg);
+    // (while it hangs the number says something else; but under a slab that is not somebody's there is only ever a head's)
+    let whose = if c.is(HANG) && l.sort == Sort::Cube { Sort::Head } else { was(l, n) };
+    let under = Vec3::new(neck_at(l, whose) - l.head[0] * 0.55, 34.8, 0.0);
     let flat = if n.blows > 0 { 0.6 } else { 0.0 };
     match c.beat.what {
         PILLOW => (home.lerp(under, c.from(0.32, 0.60)), 0.0),
@@ -822,15 +843,15 @@ fn pose(c: &Cue, j: &mut Joints) {
     let out = match b.what { FALL => 34.0 * c.over(0.01, 0.06, 0.70, 0.86), NEAR => 30.0 * c.over(0.0, 0.03, 0.62, 0.66), _ => 0.0 };
     j.turn(PAWL, Vec3::X, -(8.0 * tooth.powi(2)).max(out));
     // ---- what it looks with. It goes to and fro behind the slit, and stops over a face
-    let face = if b.what == FALL { neck_at(&l, was(&l, Nth::of(b.arg).how == 1)) } else { w.at.x } - if l.sort == Sort::Cube { 0.0 } else { 0.4 * l.head[0] * (1.0 - w.curl) };
-    let roam = 19.0 * c.sway(0.055, 0.0);
+    let face = if b.what == FALL { neck_at(&l, was(&l, Nth::of(b.arg))) } else { w.at.x } - if l.sort == Sort::Cube { 0.0 } else { 0.4 * l.head[0] * (1.0 - w.curl) };
+    let free = c.eye.map_or(19.0 * c.sway(0.055, 0.0), |e| (e.x * 0.32).clamp(-20.0, 20.0) + 1.4 * c.sway(0.21, 0.0));
     let look = match b.what {
-        IDLE => c.eye.map_or(roam, |e| (e.x * 0.32).clamp(-20.0, 20.0) + 1.4 * c.sway(0.21, 0.0)),
+        IDLE => free,
         TAKE => 8.0 * c.sway(0.3, 0.0),
         LOOK => { let feet = face + l.long() * 0.8; let k = match b.arg & 3 { 0 => hump(c.k), 1 => 1.0 - c.from(0.1, 0.8), _ => 0.5 - 0.5 * (c.k * TAU * 1.5).cos() }; face + (feet - face) * k }
         HANG if Nth::of(b.arg).how == 2 => face + (20.0 - face) * c.over(0.12, 0.46, 0.54, 0.88),
         SHOW => 15.0 * c.sway(0.22, 0.0) * c.over(0.4, 0.6, 0.85, 1.0),
-        OUT => w.at.x,
+        OUT => { let x = w.at.x.clamp(-20.0, 20.0); x + (free - x) * c.from(0.80, 1.0) }
         _ => face + 0.9 * c.sway(0.5, 0.0),
     };
     j.slide(EYE, Vec3::X * look.clamp(-20.0, 20.0));
@@ -854,11 +875,12 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.turn(u, Vec3::Z, -open).turn(v, Vec3::Z, open);
     }
     let (pad, flat) = cushion(c, &l);
-    j.slide(CUSHION, pad - Vec3::new(-37.6, 34.8, 0.0)).size(CUSHION, Vec3::new(1.0 + 0.2 * flat, 1.0 - flat, 1.0 + 0.2 * flat));
+    j.slide(CUSHION, pad - CUSHIONED).size(CUSHION, Vec3::new(1.0 + 0.2 * flat, 1.0 - flat, 1.0 + 0.2 * flat));
     // ---- the rollers, and whatever hangs
     let far = if b.what == OUT { w.at.x } else { 0.0 };
     for id in ROLLER {
-        j.turn(id, Vec3::Z, -(far / 2.3).to_degrees());
+        // (five times round by the time it is out, so that they stand as they did)
+        j.turn(id, Vec3::Z, -1800.0 * far / PORT.x);
     }
     for (i, id) in HUNG.into_iter().chain(LAMP).enumerate() {
         let f = i as f32;

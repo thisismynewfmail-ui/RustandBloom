@@ -322,6 +322,10 @@ impl Stage {
         if !done {
             return Err("It does not take any notice.".into());
         }
+        if w == Which::All {
+            let seed = self.soc.seed;
+            self.soc.works.mills[k].at_the_desk(seed, &f, stands as u8);
+        }
         self.events.push(Event::Sound { name: "clamp", at, loud: 0.7 });
         if !stands {
             // (it goes quiet, by and by, and everybody on it looks round)
@@ -345,10 +349,46 @@ impl Stage {
     }
     /// How fast all of it goes: a little more, or a little less.
     pub fn sets_the_pace(&mut self, l: Place, by: f32) -> Result<f32, String> {
-        let (k, _) = self.plant_of(l)?;
+        let (k, f) = self.plant_of(l)?;
+        let seed = self.soc.seed;
         let m = &mut self.soc.works.mills[k];
         m.pace = (m.pace + by).clamp(0.4, 1.8);
+        m.at_the_desk(seed, &f, if by > 0.0 { 2 } else { 3 });
         Ok(m.pace)
+    }
+    /// The lever with the seal on it. Everybody who hangs on the rail goes down, whatever had been decided about them; and it was somebody who pulled it. How many that is.
+    pub fn sends_them_down(&mut self, by: Id, l: Place) -> Result<usize, String> {
+        let (k, f) = self.plant_of(l)?;
+        let seed = self.soc.seed;
+        let mut seen = self.onlookers(&[by]);
+        seen.retain(|w| *w != by);
+        let m = &mut self.soc.works.mills[k];
+        let mut who = vec![];
+        for q in &mut m.loads {
+            let hangs = matches!(q.spot, Spot::On { line, .. } if f.lines[line as usize].t.how == How::Rail) && q.waits == 0;
+            if !hangs || q.fate.down() || !matches!(q.what, What::Who(_) | What::Husk(_)) {
+                continue;
+            }
+            (q.fate, q.seen_to) = ([Fate::Box, Fate::Hammer, Fate::Jaw][(q.seed % 3) as usize], q.seen_to | done::JUDGED);
+            if let What::Who(i) = q.what {
+                // (whatever comes of it now, it was that hand)
+                (q.hand, q.seen_by) = (by, seen.clone());
+                who.push(i);
+            }
+        }
+        m.at_the_desk(seed, &f, 4);
+        if who.is_empty() {
+            return Err("There is nobody on the rail whom it could make any difference to.".into());
+        }
+        let at = f.stands.iter().find(|s| s.q.kind == p::CONSOLE).map_or(self.you.pos, |s| s.out(Vec3::Y * 44.0));
+        self.events.push(Event::Sound { name: "klaxon", at, loud: 0.9 });
+        for i in &who {
+            // (one hears it on every floor, and those who have been there for a while know what it means)
+            if let Some(a) = self.get_mut(*i) { a.feel("fear", 0.7); a.feel("surprise", 0.5) }
+            let q = &mut self.soc.people[*i as usize];
+            (q.mood.fear, q.need.safety) = ((q.mood.fear + 0.25).min(1.0), (q.need.safety - 0.2).max(0.0));
+        }
+        Ok(who.len())
     }
     /// Up to the elbow, and pull. True when it is out.
     pub fn reaches_in(&mut self, by: Id, l: Place, st: u8) -> Result<bool, String> {
@@ -475,6 +515,22 @@ impl Stage {
             a.feel("fear", 0.8);
             a.feel("surprise", 0.6);
         }
+        Ok(())
+    }
+    /// Something that is only a thing, into a machine: an arm, a coat. It gives it back if it has no use for it.
+    pub(in crate::life) fn feeds_it(&mut self, l: Place, st: u8, s: super::super::item::Stack) -> Result<(), (super::super::item::Stack, String)> {
+        let (k, f) = match self.plant_of(l) { Ok(q) => q, Err(e) => return Err((s, e)) };
+        let q = &f.stands[st as usize];
+        let line = f.lines.iter().enumerate().find_map(|(n, q)| q.stops.iter().find(|t| t.stand == st).map(|t| (n, t.s)).or_else(|| (q.end == To::Stand(st)).then(|| (n, q.t.long()))));
+        let Some((n, at)) = line.filter(|(n, _)| f.lines[*n].t.how != How::Rail) else { return Err((s, format!("{} has no use for that.", super::super::bay::capital(q.rig.calls)))) };
+        if !self.soc.works.mills[k].room(n, at, 0.4, &f) {
+            return Err((s, "There is something in the way.".into()));
+        }
+        let what = match s.lump.as_deref() { Some(x) => What::Part(*x, None), None => What::Thing(s) };
+        let mut m = std::mem::take(&mut self.soc.works.mills[k]);
+        let id = m.thrown(&mut self.soc, what, Spot::On { line: n as u8, s: at });
+        if let Some(q) = m.load_mut(id) { (q.fate, q.seen_to, q.fresh, q.ease) = (Fate::Jaw, 31, 0.0, 0.5) }
+        self.soc.works.mills[k] = m;
         Ok(())
     }
     /// Something that is nobody, off a belt or out of a stack, into somebody's bag.

@@ -427,6 +427,13 @@ impl Society {
                 self.sent_to_the_yard(id, 0, l);
             }
         }
+        // ---- one of those who work there because they like it is not there any more. There is always another, sooner or later. Nobody has asked where they come from
+        if r.chance(0.12) {
+            let there: Vec<&str> = self.crew(l).into_iter().filter_map(|i| self.p(i).droid.as_ref().map(|d| d.head.model().id)).collect();
+            if let Some((name, role)) = crate::droid::crew::CREW.into_iter().find(|c| !there.contains(&c.0)) {
+                self.another_of_the_crew(l, name, role, &mut r);
+            }
+        }
         let o = self.land.towns[l.0 as usize].lots[l.1 as usize].order;
         let due = super::bay::due(RECYCLER, o.tier);
         // ---- what is as good as new goes over to the works, who will ask twice as much for it

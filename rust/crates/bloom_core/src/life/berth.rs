@@ -512,6 +512,10 @@ impl Stage {
                 v.extend(bed.into_iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y));
                 continue;
             }
+            if crate::world::rig::of(q.kind).is_some_and(|r| !r.solid.is_empty()) {
+                space::solids(&q, |b| if b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y { v.push(b) });
+                continue;
+            }
             let mut b = space::prop_box(&q);
             match props::top(q.kind, q.culture, q.tier) {
                 // (a lamp on a table is no part of the table)

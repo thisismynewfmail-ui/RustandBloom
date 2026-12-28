@@ -1008,6 +1008,7 @@ impl Job {
             Ask::Fit(l) => format!("{} to go on, for the {part}", l.limb.plain()),
             Ask::Make => part,
             Ask::Undo => "to be taken to pieces".into(),
+            Ask::Cut => "to be cut out of the block".into(),
         }
     }
 }

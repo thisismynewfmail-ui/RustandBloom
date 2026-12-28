@@ -476,7 +476,9 @@ fn carrying(l: &Cargo, r: &mut Rng, slow: f32) -> Vec<Beat> {
     for n in 0..if slow > 0.5 { 2 + r.below(2) } else { 1 + r.below(2) } {
         // (so many seconds a step, and it is never in a hurry)
         v.push(Beat::of(GO, at << 4 | next, (1.4 + 0.62 * (next - at) as f32) * r.range(0.95, 1.2) * k));
-        if n == 0 || r.chance(0.7) {
+        // (what is only a shell nobody has to be shown)
+        let shell = !l.soul && matches!(l.sort, Sort::Body | Sort::Head);
+        if !shell && (n == 0 || r.chance(0.7)) || shell && r.chance(0.25) {
             v.push(Beat::of(PAUSE, next << 4 | r.below(3) as u8, r.range(2.2, 4.4) * k * if l.soul { 1.3 } else { 1.0 }));
         }
         if r.chance(0.35) {

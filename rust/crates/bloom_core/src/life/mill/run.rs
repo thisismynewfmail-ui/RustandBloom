@@ -304,17 +304,23 @@ impl Mill {
         true
     }
     /// The same for what has nobody in it and never will: the points, the desk, the button. It only goes through its motions, and stays as it was put.
-    pub(super) fn goes_through(&mut self, s: &Society, f: &Floor, k: usize, way: u8) -> bool {
+    pub(super) fn goes_through(&mut self, seed: u64, f: &Floor, k: usize, way: u8) -> bool {
         if !self.stations[k].idle() || f.stands[k].rig.ways.len() <= way as usize {
             return false;
         }
-        let dice = hash(s.seed, &[k as i64, self.stations[k].count as i64, way as i64, 0x90E5]) as u32;
+        let dice = hash(seed, &[k as i64, self.stations[k].count as i64, way as i64, 0x90E5]) as u32;
         let plan = f.stands[k].rig.planned(way, &Cargo::only_head(), dice);
         let q = &mut self.stations[k];
         (q.way, q.beats, q.i, q.t, q.did, q.dice, q.was) = (way, plan, 0, 0.0, false, dice, q.beat());
         (q.rest, q.looks, q.hands) = (0.0, 0.0, [0; 8]);
         self.say(News::Beat { st: k as u8, i: 0 });
         true
+    }
+    /// Something has been done about all of it, up there or anywhere else in the house: the levers of the desk go with it. (`world::rigs::desk` has them in this order.)
+    pub(in crate::life) fn at_the_desk(&mut self, seed: u64, f: &Floor, way: u8) {
+        for k in (0..f.stands.len()).filter(|k| f.stands[*k].q.kind == p::CONSOLE) {
+            self.goes_through(seed, f, k, way);
+        }
     }
     /// The points are thrown before whoever is next gets there, and the buttons go in and out with what they are for.
     pub(super) fn throws_the_points(&mut self, s: &Society, f: &Floor) {
@@ -334,7 +340,7 @@ impl Mill {
                 p::STOP_POST => (self.halt.is_none()) as u8,
                 _ => continue,
             };
-            if self.stations[k].way != way { self.goes_through(s, f, k, way); }
+            if self.stations[k].way != way { self.goes_through(s.seed, f, k, way); }
         }
     }
     /// It is through with it. Whatever it still has in its hands stays where it is, if it is a place where things stay.

@@ -236,7 +236,9 @@ impl M {
         let p = p.map(Vec3::from);
         let mid = (p[0] + p[1] + p[2] + p[3]) * 0.25;
         let half = p.iter().map(|q| (*q - mid).abs()).fold(Vec3::splat(0.2), Vec3::max);
-        self.faces(mid, half, Quat::IDENTITY, t, c, [([p[0], p[1], p[2], p[3]], 0.0), ([p[3], p[2], p[1], p[0]], 0.0)]);
+        // (as thin as it is there is something between the two sides of it, or each would shine through the other)
+        let thin = (p[1] - p[0]).cross(p[2] - p[1]).normalize_or(Vec3::Z) * 0.02;
+        self.faces(mid, half, Quat::IDENTITY, t, c, [([p[0], p[1], p[2], p[3]].map(|q| q + thin), 0.0), ([p[3], p[2], p[1], p[0]].map(|q| q - thin), 0.0)]);
     }
     /// A whole picture between four corners, however large they are: top left, bottom left, bottom right, top right, as one sees it. From behind there is nothing.
     pub(crate) fn decal(&mut self, p: [[f32; 3]; 4], t: &str, c: Rgb) {

@@ -60,6 +60,9 @@ const SEWER: [Vec3; 3] = [Vec3::new(34.0, 47.0, -22.0), Vec3::new(47.0, 72.0, -2
 /// Its eye.
 const HUNG: [Vec3; 3] = [Vec3::new(4.0, 137.0, 14.0), Vec3::new(20.0, 131.0, -6.0), Vec3::new(26.0, 116.0, -26.0)];
 
+/// Where the strings and the seam lie as they are drawn: in the palm of it.
+const KNOT: Vec3 = Vec3::new(0.0, 55.2, 8.0);
+
 fn at(q: f32, v: Vec3) -> [f32; 3] {
     [q * v.x, v.y, v.z]
 }
@@ -86,14 +89,14 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     theatre(m, &k);
     cold_store(m, &k, on);
     spares(m, &k);
-    trays(m, &k);
+    trays(m);
     palm(m, &k, on);
     stalk(m, &k, on);
     eye(m, &k, on);
     claw(m, &k);
     needles(m, &k, on);
     // ---- what holds them together until it has grown on, and it does not show for long: all of it lies in the hand as it is drawn
-    let o = Vec3::new(0.0, 59.4, 8.0);
+    let o = KNOT;
     for (i, id) in CORD.into_iter().enumerate() {
         let o = o + Vec3::X * (i as f32 - 2.0) * 1.4;
         m.joint(id, o.into(), |m| m.horn(&[o.into(), (o + Vec3::Y * 5.0).into(), (o + Vec3::Y * 10.0).into()], &[0.55, 0.45, 0.3], 4, if i % 2 == 0 { "cable_red" } else { "bio_sinew" }, W));
@@ -111,7 +114,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     // ---- a step for them to stand on, that comes out from under it
     m.joint(STEP, [0.0, 4.0, -44.0], |m| {
         for q in LR {
-            m.b(q * 9.0, 3.9, -43.0, 2.0, 1.6, 20.0, "brushed");
+            m.b(q * 8.8, 3.9, -30.6, 1.6, 1.5, 44.0, "brushed");
         }
         m.joint(TREAD, [0.0, 6.0, -44.0], |m| {
             m.taper([0.0, 5.0, -44.0], [0.0, 7.0, -44.0], [20.0, 15.0], [22.0, 17.0], 0.0, k.joint, W);
@@ -127,7 +130,7 @@ fn theatre(m: &mut M, k: &Skin) {
     m.taper([11.0, 0.0, 0.0], [11.0, 3.0, 0.0], [138.0, 110.0], [134.0, 106.0], 0.0, "steel_dark", W);
     m.b(11.0, 3.0, 0.0, 130.0, 0.6, 102.0, "wash_tile");
     m.taper([-68.0, 0.0, 21.0], [-68.0, 3.0, 21.0], [22.0, 66.0], [19.0, 63.0], 0.0, "steel_dark", W);
-    m.t(-68.0, 3.0, 21.0, 17.0, 0.6, 60.0, "wash_tile", tile);
+    m.t(-68.0, 2.9, 21.0, 17.0, 0.7, 60.0, "wash_tile", tile);
     m.b(2.0, 1.0, -54.0, 108.0, 1.6, 0.8, "hazard");
     // it runs down here, too
     m.b(0.0, 3.6, -16.0, 16.0, 0.5, 26.0, "bio_grate");
@@ -160,7 +163,8 @@ fn theatre(m: &mut M, k: &Skin) {
 /// A white cupboard, as tall as the rail and open behind, with a window in the front of it and rime on that.
 fn cold_store(m: &mut M, k: &Skin, on: bool) {
     let shell = if k.tier == 0 { "rust_plate" } else if k.kuro { "cladding_black" } else { "cladding_white" };
-    let tint = if k.tier < 3 && !k.kuro { hx(0xD8D4C4) } else { W };
+    // (cream above and green below, as it was done in every hospital once)
+    let (tint, low) = if k.kuro { (W, hx(0xC8B0B4)) } else if k.tier < 3 { (hx(0xCCC8B6), hx(0x7E988A)) } else { (hx(0xE8E8E4), hx(0xA0C0B4)) };
     let (x0, x1, z0, z1) = (42.0f32, 78.0f32, -25.0f32, 19.0f32);
     let mid = (x0 + x1) * 0.5;
     let iron = if k.tier == 0 { "rust_plate" } else { "brushed" };
@@ -171,10 +175,13 @@ fn cold_store(m: &mut M, k: &Skin, on: bool) {
     }
     // walls, and nothing between them: something is to go in and out
     let high = 96.0;
-    m.t(mid, 8.0, z0 + 1.0, x1 - x0, high, 2.0, shell, tint);
-    for x in [x0 + 1.0, x1 - 1.0] {
-        m.t(x, 8.0, (z0 + z1) * 0.5 + 0.2, 2.0, high, z1 - z0 - 0.4, shell, tint);
+    for (y, h, c) in [(8.0f32, 36.0f32, low), (44.0, high - 36.0, tint)] {
+        m.t(mid, y, z0 + 1.0, x1 - x0, h, 2.0, shell, c);
+        for x in [x0 + 1.0, x1 - 1.0] {
+            m.t(x, y, (z0 + z1) * 0.5 + 0.2, 2.0, h, z1 - z0 - 0.4, shell, c);
+        }
     }
+    m.t(mid, 43.2, (z0 + z1) * 0.5 + 0.4, x1 - x0 + 0.8, 1.5, z1 - z0, iron, W);
     // shoulders to it, a neck, and on that what makes it cold
     let top = 8.0 + high;
     m.taper([mid, top - 0.2, (z0 + z1) * 0.5], [mid, top + 7.0, (z0 + z1) * 0.5 - 1.0], [x1 - x0, z1 - z0], [x1 - x0 - 9.0, z1 - z0 - 8.0], 0.0, shell, tint.scale(0.97));
@@ -183,18 +190,24 @@ fn cold_store(m: &mut M, k: &Skin, on: bool) {
     m.gut(&[[mid + 9.0, top + 11.0, z0 + 13.0], [mid + 14.0, top + 12.0, z0 + 18.0], [mid + 15.0, top + 4.0, z0 + 26.0], [x1 + 0.6, top - 8.0, 6.0]], 1.0, "copper", W);
     m.gut(&[[mid - 5.0, top + 12.0, z0 + 13.0], [mid - 11.0, top + 13.0, z0 + 14.0], [mid - 13.0, top + 6.0, z0 + 8.0], [mid - 12.4, top - 2.0, z0 + 1.0]], 0.8, "copper", W);
     // the door in front, that nobody uses: raised, with a rim to it, hinges like two hands, and a handle to lean on
-    m.t(mid, 13.0, z0 - 0.8, 29.0, 86.0, 1.8, shell, tint.scale(0.95));
+    m.t(mid, 13.0, z0 - 0.8, 29.0, 31.0, 1.8, shell, low.scale(0.95));
+    m.t(mid, 44.0, z0 - 0.8, 29.0, 55.0, 1.8, shell, tint.scale(0.95));
     for q in LR {
-        m.t(mid + q * 13.4, 13.4, z0 - 1.9, 2.0, 85.2, 1.4, shell, tint.scale(0.86));
-        m.t(mid, 56.0 + q * 42.0, z0 - 1.9, 28.8, 2.0, 1.4, shell, tint.scale(0.86));
+        m.t(mid + q * 13.4, 13.4, z0 - 1.9, 2.0, 30.0, 1.4, shell, low.scale(0.86));
+        m.t(mid + q * 13.4, 44.6, z0 - 1.9, 2.0, 54.0, 1.4, shell, tint.scale(0.86));
+        m.t(mid, 56.0 + q * 42.0, z0 - 1.9, 28.8, 2.0, 1.4, shell, if q < 0.0 { low } else { tint }.scale(0.86));
     }
     m.t(mid, 68.0, z0 - 1.9, 24.8, 1.6, 1.0, shell, tint.scale(0.86));
+    m.t(mid, 43.2, z0 - 1.6, 29.6, 1.5, 1.6, iron, W);
     for y in [24.0f32, 58.0, 90.0] {
         m.round([mid - 15.4, y - 4.0, z0 - 1.6], [mid - 15.4, y + 4.0, z0 - 1.6], 1.7, 1.7, 7, iron, W);
         for d in [-2.4f32, 0.0, 2.4] {
             m.horn(&[[mid - 15.0, y + d * 0.6, z0 - 2.4], [mid - 10.0, y + d, z0 - 3.4], [mid - 5.4 - d.abs(), y + d * 1.3, z0 - 2.4]], &[0.9, 0.75, 0.3], 5, iron, W);
         }
-        m.weep(mid - 9.0, y - 2.0, z0 - 1.86, 7.0, 13.0, y as i64);
+        for i in 0..3 {
+            let h = m.s.h(600 + i + y as i64);
+            m.t(mid - 14.0 + i as f32 * 3.0 + h, y - 6.0 - 11.0 * h, z0 - 1.8, 0.7 + 0.6 * h, 5.0 + 11.0 * h, 0.3, "rust_heavy", hx(0xC0A890));
+        }
     }
     // (rime, where it does not shut any more)
     for i in 0..9 {
@@ -224,7 +237,7 @@ fn cold_store(m: &mut M, k: &Skin, on: bool) {
     m.gut(&[[x1 - 0.6, 60.0, 8.0], [x1 + 1.2, 68.0, 9.0], [x1 + 0.6, 80.0, 0.0], [x1 + 1.0, 96.0, -8.0], [x1 - 0.6, 104.0, -8.0]], 1.0, "copper", W);
     for i in 0..5 {
         let x = x0 + 5.0 + i as f32 * 6.8;
-        m.taper([x, 14.4 - (i % 2) as f32 * 3.0, z0 - 2.4], [x, 8.0, z0 - 1.8], [0.3, 0.3], [1.6, 1.0], 0.0, "ice", hx(0xD0E8F0));
+        m.taper([x, 7.0 - (i % 2) as f32 * 2.0, z0 - 1.2], [x, 14.0, z0 - 1.6], [0.3, 0.3], [1.6, 1.4], 0.0, "ice", hx(0xD0E8F0));
     }
     // ---- behind, strips to keep the cold in: whatever goes through them they close after
     for (i, id) in STRIP.into_iter().enumerate() {
@@ -279,19 +292,19 @@ fn spares(m: &mut M, k: &Skin) {
     }
     // and one trunk, in the corner, that has been there for a long time
     let o = Vec3::new(-68.0, 74.0, 40.0);
-    m.horn(&[[o.x, 126.0, o.z], [o.x, 100.0, o.z], [o.x, o.y + 12.0, o.z]], &[0.7, 0.6, 0.6], 5, "chain", W);
+    m.horn(&[[o.x, 128.0, o.z], [o.x, o.y + 10.0, o.z]], &[0.7, 0.6], 5, "steel_dark", W);
     m.horn(&[(o + Vec3::Y * 12.0).into(), (o + Vec3::Y * 9.0).into(), (o + Vec3::Y * 2.0).into(), (o - Vec3::Y * 6.0).into(), (o - Vec3::Y * 12.0).into()], &[1.6, 6.4, 7.0, 4.8, 5.8], 8, "plaster_white", hx(0xB8A890));
     for q in LR {
         m.round([o.x + q * 5.4, o.y + 7.0, o.z], [o.x + q * 8.0, o.y + 7.4, o.z], 1.9, 1.7, 7, "steel_dark", W);
         m.round([o.x + q * 2.8, o.y - 11.0, o.z], [o.x + q * 3.2, o.y - 14.0, o.z], 1.8, 1.5, 7, "steel_dark", W);
     }
-    m.r(o.x + 1.0, o.y + 2.0, o.z - 7.4, 5.0, 3.6, 0.3, [0.0, 0.0, -4.0], "tally", W);
+    m.r(o.x + 1.0, o.y + 2.0, o.z - 6.8, 5.0, 3.6, 0.5, [0.0, 0.0, -4.0], "tally", W);
     m.truss([-74.0, 3.0, 46.0], [-73.0, 124.0, 45.0], 4.6, 1.2, k.joint, W);
     m.horn(&[[-73.0, 123.0, 45.0], [-68.0, 128.0, 40.0], [-56.0, 129.4, 30.0], [-48.0, 128.4, 19.0]], &[2.2, 1.8, 1.6, 1.4], 6, k.joint, W);
 }
 
 /// Tables at both sides of it, with what it wants within reach. Somebody else keeps those in order.
-fn trays(m: &mut M, k: &Skin) {
+fn trays(m: &mut M) {
     let y = 34.0;
     let o = Vec3::new(-28.0, y, 24.0);
     // ---- needles in a cushion, a saucer of buttons, thread, a jar
@@ -324,7 +337,6 @@ fn trays(m: &mut M, k: &Skin) {
         m.r(o.x - 0.6 + 0.6 * m.s.h(570 + i as i64), 31.8 + i as f32 * 1.25, o.z - 3.0, 8.4, 1.1, 7.0, [0.0, 9.0 * (m.s.h(575 + i as i64) - 0.5), 0.0], "cloth", hx(c));
     }
     m.lathe([o.x + 1.0, 31.2, o.z + 5.0], [0.0, 1.0, 0.0], &[[0.0, 0.0], [2.4, 0.0], [2.6, 6.0], [1.6, 7.0], [1.6, 8.0], [0.0, 8.0]], 8, "glass_green", W);
-    let _ = k;
 }
 
 /// The hand. It is what the bed would be in another theatre.
@@ -636,7 +648,9 @@ fn making(l: &Cargo, r: &mut Rng, odd: bool) -> Vec<Beat> {
         if l.soul && r.chance(if odd { 0.7 } else { 0.22 }) {
             v.push(Beat::of(COMPARE, now, r.range(1.5, 2.4)));
         }
-        v.push(Beat::of(OFFER, now, r.range(1.9, 2.5) * slow).does(Does::Fits(*s, 1)).at(0.74));
+        // (to their other side it has further to go)
+        let far = if s.side() < 0.0 { slow.max(0.9) } else { slow };
+        v.push(Beat::of(OFFER, now, r.range(1.9, 2.5) * far).does(Does::Fits(*s, 1)).at(0.74));
         let sew = Beat::of(SEW, then, r.range(3.4, 4.4) * slow.max(0.8));
         v.push(match next { Some(n) => sew.does(Does::Fetches(part(n), 1)).at(0.58), None => sew });
         if l.soul {
@@ -807,8 +821,9 @@ const TRUNK: f32 = 11.0;
 /// Whatever it has fetched is held here, for everybody to see, before it goes where it goes; and this is where it hangs in the cold.
 const SHOWN: Vec3 = Vec3::new(25.0, 92.0, -6.0);
 const COLD: Vec3 = Vec3::new(60.0, 64.0, 2.0);
-/// Where the carriage stands while there is work, degrees.
+/// Where the carriage stands while there is work, degrees; and how far round it goes for their left side.
 const AT_WORK: f32 = 40.0;
+const BEHIND: f32 = 65.0;
 struct Fetch {
     /// where the carriage is, degrees; the middle of what is in the claw, and how that is turned
     round: f32,
@@ -846,15 +861,20 @@ fn fetching(c: &Cue, l: &Cargo) -> Fetch {
             Fetch { yaw, ..by((SHOWN + Vec3::new(-7.0, -4.0, -3.0) * c.over(0.0, 0.3, 0.7, 1.0), Quat::from_rotation_y(yaw) * hangs), 0.0) }
         }
         INTO | OFFER => {
-            let to = placed((LIES, lean(LEAN)), l, s.unwrap_or(Seat::Torso));
+            let s = s.unwrap_or(Seat::Torso);
+            let to = placed((LIES, lean(LEAN)), l, s);
             let (t0, t1) = if b.what == INTO { (0.66, 0.74) } else { (0.74, 0.80) };
             let k = c.from(0.02, t0 - 0.04);
-            // (from above and in front, and the last of it with a push)
-            let lift = Vec3::new(4.0, 13.0, -9.0) * hump(k) - lean(LEAN) * Vec3::Y * 1.2 * c.over(t0 - 0.14, t0 - 0.08, t0 - 0.05, t0);
-            let a = mix((SHOWN, hangs), to, k);
-            let f = by((a.0 + lift, a.1), 0.9 * c.from(t0 + 0.01, t1));
+            // (a trunk from above. Everything else goes by in front of their eyes, and in from the outside. And the last of it with a push)
+            let round = to.0 + if trunk { Vec3::new(20.0, 38.0, -18.0) } else { Vec3::new(s.side() * 6.0, 17.0, if s.arm() { -28.0 } else { -18.0 }) };
+            let p = SHOWN.lerp(round, k).lerp(round.lerp(to.0, k), k) - lean(LEAN) * Vec3::Y * 1.2 * c.over(t0 - 0.14, t0 - 0.08, t0 - 0.05, t0);
+            let f = by((p, hangs.slerp(to.1, k)), 0.9 * c.from(t0 + 0.01, t1));
             let gone = c.from(t1 - 0.01, 1.0);
-            Fetch { wrist: f.wrist.lerp(waits, gone) + Vec3::new(0.0, 5.0, -4.0) * hump(gone), up: f.up.lerp(Vec3::Y, gone).normalize_or(Vec3::Y), ..f }
+            // (for what belongs on their other side the carriage goes round behind them, or it would have its elbow in their hair)
+            let other = !trunk && s.side() < 0.0;
+            let round = AT_WORK - if other { BEHIND * c.over(0.04, t0 - 0.10, t1 - 0.02, 1.10) } else { 0.0 };
+            let over = if other { Vec3::new(0.0, 16.0, -14.0) } else { Vec3::new(0.0, 5.0, -4.0) };
+            Fetch { round, wrist: f.wrist.lerp(waits, gone) + over * hump(gone), up: f.up.lerp(Vec3::Y, gone).normalize_or(Vec3::Y), ..f }
         }
         // it goes for the next one while the needles are still at the last
         SEW if s.is_some() => if c.k < 0.52 { into(c.from(0.04, 0.52)) } else if c.k < 0.62 { grab(c.from(0.52, 0.57)) } else { out(0.45 * (c.k - 0.62) / 0.38) },
@@ -869,6 +889,8 @@ fn carried(c: &Cue) -> Option<Seat> {
     match c.beat.what { FETCH | COMPARE | INTO | OFFER | JOIN => seat(c.beat.arg), SEW | TRY => seat(c.beat.arg >> 3), _ => None }
 }
 
+/// So much higher it has them when they stand than when they lie: its fingers are longer than their legs.
+const RAISED: f32 = 7.0;
 /// The hand they lie in: as if it held somebody there, leaning back so far; how far the fingers are bent, and the thumb.
 fn bed(c: &Cue, l: &Cargo) -> (Vec3, f32, f32, f32) {
     let empty = (Vec3::new(0.0, 61.0 + 1.2 * c.sway(0.07, 0.0), 15.0), 78.0 + 2.0 * c.sway(0.05, 0.2), 7.0 + 5.0 * c.sway(0.09, 0.0), 4.0 + 6.0 * c.sway(0.08, 0.4));
@@ -879,6 +901,7 @@ fn bed(c: &Cue, l: &Cargo) -> (Vec3, f32, f32, f32) {
     let (n, q) = whom(c, l);
     let deg = 2.0 * q.x.atan2(q.w).to_degrees();
     let near = c.eye.map_or(0.0, |e| 1.0 - ((e - Vec3::new(0.0, 60.0, -30.0)).length() / 180.0).min(1.0));
+    let aside = (STANDS + Vec3::new(0.0, RAISED + 1.0, 9.0), 7.0, 0.0, 0.0);
     match c.beat.what {
         // (when somebody comes near it beckons, with the last finger first)
         IDLE => (empty.0, empty.1, empty.2 + 10.0 * near, empty.3),
@@ -887,12 +910,13 @@ fn bed(c: &Cue, l: &Cargo) -> (Vec3, f32, f32, f32) {
         WATCH | FETCH | COMPARE if !l.has(Seat::Torso) => ready,
         DOWN => m(ready, has, c.from(0.62, 0.98)),
         INTO => m(ready, has, c.from(0.50, 0.92)),
-        RISE => (n, deg, 9.0 + 4.0 * hump(c.k), 62.0),
-        STEADY => (n - Vec3::Z * -0.4, deg, 12.0 - 8.0 * c.from(0.5, 1.0), 62.0 - 40.0 * c.over(0.0, 0.08, 0.12, 0.2) - 30.0 * c.from(0.76, 1.0)),
-        PROUD => m((STANDS, 0.0, 4.0, 32.0), (STANDS + Vec3::new(0.0, 0.0, 9.0), 7.0, 0.0, 0.0), c.from(0.0, 0.3)),
+        // (on the way it slides up behind them, or it would have its fingers in the floor)
+        RISE => (n + q * Vec3::Y * RAISED * c.from(0.2, 0.8), deg, 9.0 + 4.0 * hump(c.k), 62.0),
+        STEADY => (n + q * Vec3::Y * RAISED + Vec3::Z * 0.4, deg, 12.0 - 8.0 * c.from(0.5, 1.0), 62.0 - 40.0 * c.over(0.0, 0.08, 0.12, 0.2) - 30.0 * c.from(0.76, 1.0)),
+        PROUD => m((STANDS + Vec3::Y * RAISED, 0.0, 4.0, 32.0), aside, c.from(0.0, 0.3)),
         GIVE => {
-            let from = if c.beat.arg & SOUL != 0 { (STANDS + Vec3::new(0.0, 0.0, 9.0), 7.0, 0.0, 0.0) } else { (STANDS, 0.0, 4.0, 32.0) };
-            let away = (STANDS + Vec3::new(0.0, 2.0, 16.0), 10.0, 0.0, 0.0);
+            let from = if c.beat.arg & SOUL != 0 { aside } else { (STANDS + Vec3::Y * RAISED, 0.0, 4.0, 32.0) };
+            let away = (STANDS + Vec3::new(0.0, RAISED + 4.0, 16.0), 10.0, 0.0, 0.0);
             let a = m(from, away, c.from(0.0, 0.32));
             let k = c.from(0.40, 0.98);
             let p = m(a, empty, k);
@@ -921,13 +945,15 @@ fn sewer(c: &Cue, l: &Cargo, i: usize) -> (Vec3, Vec3, Option<Vec3>) {
         let way = r * way;
         let side = (r * Vec3::X * q - way * way.dot(r * Vec3::X * q)).normalize_or(Vec3::X * q);
         let front = r * Vec3::NEG_Z;
-        let x = c.since() * pace + 0.5 * n;
-        let p = x.fract();
+        // (when it has bitten it off the needle comes away as it is)
+        let p = (c.since().min(c.beat.secs * 0.76) * pace + 0.5 * n).fract();
         // (from the back of it, over the front, to the back: and the other one the other half)
         let a = PI * (0.10 + 0.80 * ((k * 5.0).floor() + ease((k * 5.0).fract())) / 5.0);
         let on = o + (side * a.sin() + front * a.cos() * if i == 0 { 1.0 } else { -0.35 }).normalize_or(side) * wide;
         let out = (on - o).normalize_or(side);
-        let from = (Vec3::new(q * 0.72, 0.25, -0.62) + out * 0.5).normalize();
+        // (down at the hip of somebody long it comes from above, or it would have its own shoulder in the way)
+        let low = ((62.0 - o.y) / 12.0).clamp(0.0, 1.0);
+        let from = (Vec3::new(q * 0.72, 0.25 + 1.1 * low, -0.62) + out * 0.5).normalize();
         let deep = -1.4 * hump((p / 0.36).min(1.0)) + 9.0 * hump(((p - 0.36) / 0.5).clamp(0.0, 1.0));
         ((on + from * (0.7 + deep) + way * 0.6 * (p * TAU).sin(), -from), Some(on))
     };
@@ -935,18 +961,18 @@ fn sewer(c: &Cue, l: &Cargo, i: usize) -> (Vec3, Vec3, Option<Vec3>) {
         IDLE => (m(rest, idle, knit), None),
         JOIN => {
             // they knot what comes up out of there, string by string
-            let ((p, w), t) = stitch(Seat::Head, c.from(0.40, 0.86), 1.5);
-            let on = c.over(0.20, 0.38, 0.88, 1.0);
-            let g = m(rest, (p + r * Vec3::Y * 8.0 * (1.0 - c.from(0.44, 0.88)), w), on);
+            let ((p, w), t) = stitch(Seat::Head, c.from(0.34, 0.72), 1.5);
+            let on = c.over(0.18, 0.36, 0.66, 0.86);
+            let g = m(rest, (p + r * Vec3::NEG_Y * 8.6 * (1.0 - c.from(0.44, 0.88)), w), on);
             (g, t.filter(|_| on > 0.98))
         }
         SEW => {
             let s = seat(b.arg).unwrap_or(Seat::ArmL);
-            let ((p, w), t) = stitch(s, c.from(0.15, 0.80), 1.35);
-            let on = c.over(0.0, 0.16, 0.86, 1.0);
+            let ((p, w), t) = stitch(s, c.from(0.15, 0.76), 1.35);
+            let on = c.over(0.0, 0.16, 0.82, 1.0);
             // (and at the end it bites it off, close)
-            let tight = c.over(0.80, 0.83, 0.85, 0.88);
-            (m(rest, (p + w * 2.0 * tight, w), on), t.filter(|_| on > 0.98 && c.k < 0.84))
+            let tight = c.over(0.76, 0.79, 0.81, 0.84);
+            (m(rest, (p + w * 2.0 * tight, w), on), t.filter(|_| on > 0.98 && c.k < 0.80))
         }
         TRY => {
             // the one on that side lifts it, by a finger, and takes the finger away; or knocks under the knee
@@ -1013,7 +1039,7 @@ fn limb_at(c: &Cue, l: &Cargo, s: Seat) -> Vec3 {
         }
         HANDS => {
             // up in front of their face, both of them; turned; and one of them is not the size of the other
-            let to = Vec3::new(q * 4.6, 1.0 + 0.5 * c.sway(0.4, 0.2 * q), -11.6);
+            let to = Vec3::new(q * 5.4, -6.4 + 0.5 * c.sway(0.4, 0.2 * q), -13.4);
             root + (lie.lerp(to - root, c.from(0.28, 0.48) * (1.0 - c.from(0.80, 0.96))) + Vec3::NEG_Z * 4.0 * hump(c.from(0.28, 0.48)))
         }
         _ => root + lie,
@@ -1027,17 +1053,20 @@ fn looks(c: &Cue, l: &Cargo) -> (Vec3, Vec3) {
     let near = c.eye.unwrap_or(Vec3::new(70.0 * c.sway(0.027, 0.0), 52.0, -150.0));
     let rest = (Vec3::new(18.0 + 5.0 * c.sway(0.05, 0.0), 116.0 + 2.0 * c.sway(0.07, 0.4), -20.0), near);
     let work = (Vec3::new(23.0 + 1.5 * c.sway(0.10, 0.0), 114.0, -24.0), LIES + Vec3::new(0.0, -8.0, -6.0));
+    // (when something is being shown it goes up out of the way, for everybody wants to see that)
+    let high = Vec3::new(5.0 + 1.5 * c.sway(0.10, 0.0), 128.0, -24.0);
     let m = |a: (Vec3, Vec3), b: (Vec3, Vec3), k: f32| (a.0.lerp(b.0, k), a.1.lerp(b.1, k));
     let on = |s: Seat| (Vec3::new(20.0 + 3.0 * s.side(), 108.0 + 1.2 * c.sway(0.13, 0.0), -27.0), at + r * l.socket(if s == Seat::Head || s == Seat::Torso { Seat::ArmR } else { s }));
     match c.beat.what {
         IDLE => rest,
         LIFT => m(rest, (Vec3::new(22.0, 114.0, -24.0), face), c.from(0.2, 0.8)),
         // close to, and round it
-        WATCH => { let k = c.k * TAU * 0.5 + (c.beat.arg & 1) as f32 * PI; m((Vec3::new(22.0, 114.0, -24.0), face), (Vec3::new(face.x + 25.0 + 3.0 * k.cos(), face.y + 4.0 + 4.0 * k.sin(), face.z - 15.0), face), c.over(0.0, 0.3, 0.8, 1.0)) }
-        FETCH => m(work, (work.0, fetching(c, l).part.0), c.over(0.36, 0.56, 0.9, 1.0)),
+        WATCH => { let k = c.k * TAU * 0.5 + (c.beat.arg & 1) as f32 * PI; m((Vec3::new(22.0, 114.0, -24.0), face), (Vec3::new(face.x + 25.0 + 3.0 * k.cos(), face.y + 4.0 + 4.0 * k.sin(), face.z - 15.0), face), c.over(0.0, 0.32, 0.72, 1.0)) }
+        FETCH => m(work, (high, fetching(c, l).part.0), c.from(0.10, 0.56)),
+        INTO => m((high, fetching(c, l).part.0), work, c.from(0.50, 1.0)),
         // from the one to the other, and back, and to the one
-        COMPARE => m((work.0, fetching(c, l).part.0), (work.0, if l.has(Seat::Torso) { LIES + Vec3::new(0.0, -6.0, -4.0) } else { face }), c.over(0.18, 0.34, 0.48, 0.62)),
-        OFFER => m(work, seat(c.beat.arg).map_or(work, on), c.from(0.2, 0.6)),
+        COMPARE => m((high, fetching(c, l).part.0), (high, if l.has(Seat::Torso) { LIES + Vec3::new(0.0, -6.0, -4.0) } else { face }), c.over(0.18, 0.34, 0.48, 0.62)),
+        OFFER => m((high, fetching(c, l).part.0), seat(c.beat.arg).map_or(work, on), c.from(0.3, 0.76)),
         SEW => {
             let s = seat(c.beat.arg).unwrap_or(Seat::ArmL);
             // (and now and then up at the face)
@@ -1127,7 +1156,8 @@ fn pose(c: &Cue, j: &mut Joints) {
 
     // ---- the eye
     let (from, onto) = looks(c, &l);
-    j.reach(LAMP, from, Vec3::new(0.7, 0.8, 0.2));
+    // (the higher it is the more it has its elbow out to the side: there is a ceiling)
+    j.reach(LAMP, from, Vec3::new(0.7, 0.8 - 0.55 * ((from.y - 114.0) / 14.0).clamp(0.0, 1.0), 0.2));
     let way = (onto - j.pivot(LAMP[2])).normalize_or(Vec3::NEG_Y);
     j.face(LAMP[2], both(Vec3::NEG_Y, Vec3::NEG_Z, way, Vec3::new(0.12 * c.sway(0.06, 0.0) + 0.3 * c.voice, 0.5, -1.0)), 1.0);
     let blink = (c.now * 0.23 + c.die(3)).fract() > 0.972;
@@ -1139,8 +1169,8 @@ fn pose(c: &Cue, j: &mut Joints) {
     // ---- the claw on the rail
     let g = fetching(c, &l);
     j.turn(CARRIAGE, Vec3::Y, g.round - PARKED);
-    let (s, o) = AT_WORK.to_radians().sin_cos();
-    j.reach(CLAW, g.wrist, Vec3::new(o * 0.4, 1.0, s * 0.3));
+    let far = ((AT_WORK - g.round) / BEHIND).clamp(0.0, 1.0) * if busy { 1.0 } else { 0.0 };
+    j.reach(CLAW, g.wrist, Vec3::new(0.31 - 0.70 * far, 1.0, 0.19));
     j.face(CLAW[2], both(Vec3::NEG_Y, Vec3::X, -g.up, Quat::from_rotation_y(g.yaw) * Vec3::X), 1.0);
     for (i, id) in TALON.into_iter().enumerate() {
         let (n, q) = (i as f32 * TAU / 3.0 + 0.4).sin_cos();
@@ -1162,7 +1192,7 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.reach(SEWS[i], tip - hand * NEEDLED, Vec3::new(q, 0.35, -0.55));
         j.face(SEWS[i][2], both(Vec3::NEG_Y, Vec3::NEG_Z, hand, Vec3::new(0.0, 0.4, -1.0)), 1.0);
         j.aim(NEEDLE[i], Vec3::NEG_Y, tip, 1.0);
-        let bite = if what == SEW { c.over(0.80, 0.83, 0.84, 0.87) } else { 0.0 };
+        let bite = if what == SEW { c.over(0.76, 0.79, 0.80, 0.83) } else { 0.0 };
         j.turn(JAWS[i], Vec3::X, -26.0 * (1.0 - bite) * if matches!(what, SEW | JOIN) { 1.0 } else { 0.3 });
         j.turn(REEL[i], Vec3::X, c.t * if on.is_some() { 260.0 } else { 0.0 } + 20.0 * c.sway(0.1, 0.0));
         let c0 = Vec3::new(q * SEWER[2].x, SEWER[2].y, SEWER[2].z);
@@ -1170,9 +1200,9 @@ fn pose(c: &Cue, j: &mut Joints) {
         thread(j, THREAD[i], c0 - Vec3::Y * NEEDLED, eye, on.unwrap_or(eye + Vec3::Y * 0.05), 1.0);
     }
     // what is left of that on them, until it has been drawn tight
-    let o = Vec3::new(0.0, 59.4, 8.0);
+    let o = KNOT;
     let (p, way, big) = match (what, seat(c.beat.arg)) {
-        (SEW, Some(s)) => { let head = s == Seat::Head; (at + r * if head { Vec3::NEG_Y * 0.4 } else { l.socket(s) + lying(s) * 0.8 }, r * if head { Vec3::NEG_Y } else { lying(s) }, (if s.arm() { 0.95 } else if head { 0.8 } else { 1.05 }) * c.from(0.10, 0.60) * (1.0 - c.from(0.82, 0.94))) }
+        (SEW, Some(s)) => { let head = s == Seat::Head; (at + r * if head { Vec3::NEG_Y * 0.4 } else { l.socket(s) + lying(s) * 0.8 }, r * if head { Vec3::NEG_Y } else { lying(s) }, (if s.arm() { 0.95 } else if head { 0.8 } else { 1.05 }) * c.from(0.10, 0.60) * (1.0 - c.from(0.78, 0.92))) }
         _ => (LIES - lean(LEAN) * Vec3::Y * 6.0, Vec3::NEG_Y, 0.0),
     };
     j.slide(SEAM, p - o).size(SEAM, Vec3::splat(big.max(0.01)));
@@ -1291,7 +1321,7 @@ fn heard(b: &Beat) -> &'static [Heard] {
         INTO => &[Heard(0.05, "servo", 0.4), Heard(0.70, "thud", 0.5)],
         JOIN => &[Heard(0.12, "wet_pull", 0.4), Heard(0.24, "wet_pull", 0.4), Heard(0.46, "ratchet", 0.4), Heard(0.88, "vertebra", 0.7), Heard(0.90, "clash", 0.4)],
         OFFER => &[Heard(0.05, "servo", 0.4), Heard(0.72, "thud", 0.6), Heard(0.74, "click", 0.7)],
-        SEW => &[Heard(0.12, "needle", 0.6), Heard(0.30, "needle", 0.6), Heard(0.48, "needle", 0.6), Heard(0.66, "needle", 0.6), Heard(0.83, "snip", 0.5)],
+        SEW => &[Heard(0.12, "needle", 0.6), Heard(0.30, "needle", 0.6), Heard(0.48, "needle", 0.6), Heard(0.64, "needle", 0.6), Heard(0.79, "snip", 0.5)],
         TRY => &[Heard(0.08, "tick", 0.3), Heard(0.33, "tick", 0.4), Heard(0.56, "servo", 0.3)],
         SPARK => &[Heard(0.30, "servo", 0.3), Heard(0.52, "arc_snap", 0.9), Heard(0.60, "gasp", 0.5)],
         HANDS => &[Heard(0.24, "servo", 0.3), Heard(0.80, "servo", 0.2)],

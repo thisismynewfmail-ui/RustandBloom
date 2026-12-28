@@ -39,8 +39,8 @@ const ROUND: u8 = 16;
 const BRIDGE: u8 = 1;
 const CAR: u8 = 2;
 const MAST: [u8; 3] = [3, 4, 5];
-/// (an arm that is drawn out like a telescope, either way)
-const REACH: [u8; 5] = [6, 7, 34, 35, 36];
+/// (an arm that is drawn out like a spyglass, either way)
+const REACH: [u8; 8] = [6, 7, 34, 35, 36, 39, 50, 51];
 const WRIST: u8 = 8;
 const HAND: [u8; 2] = [9, 10];
 const FINGERS: [u8; 2] = [11, 12];
@@ -71,7 +71,7 @@ const GAPE: f32 = 38.0;
 const HIGH: f32 = 108.0;
 const ABOVE: f32 = 20.0;
 /// Where the mirror is held by, when it hangs on its hook; and how far under that the middle of it is. (There is not much room before the stack, and others pass there.)
-const HOOK: Vec3 = Vec3::new(-47.0, 101.0, -54.2);
+const HOOK: Vec3 = Vec3::new(-47.0, 101.0, -55.2);
 const LOOKS: f32 = 14.0;
 
 /// Where place `i` is: the middle of the floor of it. Which way whoever is in it looks: to the side they stand at; and whoever is in the middle, where nobody stands at any side, looks up if there is
@@ -128,14 +128,14 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     // ---- the blind, rolled up, and its cord
     m.horn(&[[-47.0, 156.0, -61.6], [-16.0, 155.4, -61.6], [16.0, 155.4, -61.6], [47.0, 156.0, -61.6]], &[3.9, 4.3, 4.3, 3.9], 9, "sailcloth", hx(0xB8AC98));
     m.horn(&[[-51.0, 156.0, -61.6], [51.0, 156.0, -61.6]], &[1.2], 6, "steel", W);
-    m.b(0.0, 147.4, -62.4, 92.0, 5.0, 0.6, "sailcloth");
-    m.b(0.0, 146.4, -62.4, 93.0, 1.4, 1.4, "grey_planks");
+    m.b(0.0, 147.4, -61.6, 92.0, 5.0, 0.6, "sailcloth");
+    m.b(0.0, 146.4, -61.6, 93.0, 1.4, 1.4, "grey_planks");
     for q in LR {
         m.taper([q * 50.0, 153.0, -61.6], [q * 50.0, 166.0, -61.6], [2.0, 5.0], [2.0, 3.0], 0.0, k.joint, W);
     }
-    m.joint(CORD, [30.0, 147.0, -62.4], |m| {
-        m.horn(&[[30.0, 147.0, -62.4], [30.0, 140.0, -62.4], [30.0, 133.0, -62.4], [30.0, 126.0, -62.4]], &[0.36], 4, "asphalt", W);
-        m.horn(&[[30.0, 126.4, -62.4], [30.0, 124.4, -62.4], [30.0, 122.6, -62.4]], &[0.6, 1.4, 0.8], 7, "asphalt", hx(0xC0A888));
+    m.joint(CORD, [30.0, 147.0, -61.5], |m| {
+        m.horn(&[[30.0, 147.0, -61.5], [30.0, 140.0, -61.5], [30.0, 133.0, -61.5], [30.0, 126.0, -61.5]], &[0.36], 4, "asphalt", W);
+        m.horn(&[[30.0, 126.4, -61.5], [30.0, 124.4, -61.5], [30.0, 122.6, -61.5]], &[0.6, 1.4, 0.8], 7, "asphalt", hx(0xC0A888));
     });
 
     // ---- what they stand on: a pallet, and over that thin posts, with nothing between them but teeth
@@ -214,7 +214,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     }
 
     // ---- the mirror, on its hook
-    m.horn(&[[-60.0, 108.0, -52.0], [-53.0, 109.4, -54.0], [-47.0, 108.6, -54.2], [-46.4, 105.8, -54.2]], &[1.6, 1.2, 0.9, 0.5], 6, k.joint, W);
+    m.horn(&[[-60.0, 108.0, -52.0], [-53.0, 109.4, -54.8], [-47.0, 108.6, -55.2], [-46.4, 105.8, -55.2]], &[1.6, 1.2, 0.9, 0.5], 6, k.joint, W);
     m.joint(GLASS, HOOK.into(), |m| {
         let [x, y, z] = HOOK.to_array();
         m.horn(&[[x - 1.6, y + 5.0, z], [x, y + 7.0, z], [x + 1.6, y + 5.0, z]], &[0.5], 5, "brass", OILED);
@@ -275,8 +275,8 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
                     m.joint(MAST[2], [0.0, y, 0.0], |m| {
                         m.spine([0.0, y - 1.0, 0.0], [0.0, y + 42.0, 0.0], 5, 3.4, [0.0, 0.0, 1.0], 0.0, k.bone, k.tint);
                         m.b(0.0, y - 2.6, 0.0, 6.0, 3.6, 8.0, k.joint);
-                        // an arm across the end of it, in five lengths, that is drawn out to the belt, or in among them
-                        arm(m, &k, y - 1.0, 0);
+                        // an arm across the end of it, one length in another, that is drawn out to the belt, or in among them, like a tongue
+                        arm(m, &k, y - 1.0, 0, on);
                     });
                 });
             });
@@ -309,37 +309,40 @@ fn gums(m: &mut M, k: &Skin, y: f32) {
         m.taper([x, y - 0.3, -45.5], [x + off, y + high, -45.8 - off * 0.4], [2.7, 1.7], [0.9, 0.6], off * 9.0, k.bone, k.tint);
     }
 }
-/// One length of the arm, and in it the next; and on the last of them the wrist.
-fn arm(m: &mut M, k: &Skin, y: f32, i: usize) {
+/// One length of the arm, and in it the next; and on the last of them the wrist. (Shut, it is as long as there is room for between the stack and those who go by.)
+fn arm(m: &mut M, k: &Skin, y: f32, i: usize, on: bool) {
     m.joint(REACH[i], [0.0, y, 0.0], |m| {
-        if i == 4 {
-            m.b(0.0, y - 1.6, 0.0, 3.4, 2.4, 7.0, k.joint);
-            return m.joint(WRIST, [0.0, y - 1.0, 0.0], |m| wrist(m, k, y - 1.0));
+        if i + 1 == REACH.len() {
+            m.b(0.0, y - 1.7, 0.0, 3.2, 2.2, 6.6, k.joint);
+            return m.joint(WRIST, [0.0, y - 1.0, 0.0], |m| wrist(m, k, y - 1.0, on));
         }
-        let x = 4.4 - 0.8 * i as f32;
+        let (w, h, long) = (9.4 - 0.8 * i as f32, 3.6 - 0.3 * i as f32, 15.0 - 0.2 * i as f32);
+        m.t(0.0, y - 0.7 - h * 0.5, 0.0, w, h, long - 1.0, "brushed", hx([0xB4B0AE, 0xA4A0A2][i % 2]));
         for q in LR {
-            m.t(q * x, y - 1.2, 0.0, 0.7, 2.2, 21.0, "brushed", hx(0xB0AEB0));
-            m.b(0.0, y - 1.0, q * 9.8, x * 2.0 + 0.7, 1.7, 1.0, k.joint);
+            m.b(0.0, y - 0.82 - h * 0.5, q * (long * 0.5 - 0.6), w + 0.24, h + 0.24, 1.2, k.joint);
         }
-        arm(m, k, y, i + 1);
+        arm(m, k, y, i + 1, on);
     });
 }
 /// The wrist, a bar across it, and two broad hands that go in and out along that. They are drawn so far apart that a cube of the largest sort is between them.
-fn wrist(m: &mut M, k: &Skin, y: f32) {
+fn wrist(m: &mut M, k: &Skin, y: f32, on: bool) {
     m.round([0.0, y + 0.6, 0.0], [0.0, y - 3.4, 0.0], 3.6, 5.0, 9, k.plate, k.coat);
     m.t(0.0, y - 4.6, 0.0, 41.0, 2.6, 3.4, "brushed", hx(0x9C9A9E));
+    // (a lamp under it, for where it goes there is no other)
+    m.round([0.0, y - 3.0, 0.0], [0.0, y - 5.6, 0.0], 3.4, 4.2, 9, k.plate, k.coat);
+    if on { m.glow(0.0, y - 6.0, 0.0, 4.6, 0.8, 4.6, "lamp_white", hx(0xFFF0D8)) } else { m.b(0.0, y - 6.0, 0.0, 4.6, 0.8, 4.6, "glass_dark") }
     let c = y + 2.0 - ABOVE;
     for (i, q) in LR.into_iter().enumerate() {
         m.joint(HAND[i], [q * 13.4, c, 0.0], |m| {
             m.b(q * 15.0, y - 6.0, 0.0, 5.0, 5.4, 7.6, k.joint);
-            m.horn(&[[q * 15.0, y - 5.0, -2.6], [q * 16.2, y - 8.0, -4.4], [q * 15.2, c + 6.0, -5.6]], &[1.5, 1.4, 1.2], 6, k.bone, k.tint);
-            m.horn(&[[q * 15.0, y - 5.0, 2.6], [q * 16.2, y - 8.0, 4.4], [q * 15.2, c + 6.0, 5.6]], &[1.5, 1.4, 1.2], 6, k.bone, k.tint);
+            m.horn(&[[q * 15.0, y - 5.0, -2.4], [q * 16.2, y - 8.0, -3.8], [q * 15.2, c + 6.0, -4.6]], &[1.5, 1.4, 1.2], 6, k.bone, k.tint);
+            m.horn(&[[q * 15.0, y - 5.0, 2.4], [q * 16.2, y - 8.0, 3.8], [q * 15.2, c + 6.0, 4.6]], &[1.5, 1.4, 1.2], 6, k.bone, k.tint);
             // the back of it, and the pad
-            m.taper([q * 15.0, c + 9.6, 0.0], [q * 14.7, c - 3.6, 0.0], [1.5, 14.0], [1.3, 18.4], 0.0, k.plate, k.coat);
-            m.taper([q * 13.7, c + 8.8, 0.0], [q * 13.5, c - 3.2, 0.0], [1.5, 12.6], [1.3, 17.0], 0.0, "leather", hx(0x988678));
+            m.taper([q * 15.0, c + 9.6, 0.0], [q * 14.7, c - 3.6, 0.0], [1.5, 12.4], [1.3, 15.0], 0.0, k.plate, k.coat);
+            m.taper([q * 13.7, c + 8.8, 0.0], [q * 13.5, c - 3.2, 0.0], [1.5, 11.0], [1.3, 13.8], 0.0, "leather", hx(0x988678));
             m.joint(FINGERS[i], [q * 14.4, c - 3.4, 0.0], |m| {
                 for n in 0..4 {
-                    let z = (n as f32 - 1.5) * 4.6;
+                    let z = (n as f32 - 1.5) * 3.9;
                     m.horn(&[[q * 14.5, c - 3.0, z], [q * 15.0, c - 6.6, z * 1.04], [q * 14.3, c - 9.6, z * 1.04], [q * 13.3, c - 11.4, z]], &[1.2, 1.1, 1.0, 0.5], 6, k.bone, k.tint);
                     m.taper([q * 13.8, c - 4.0, z], [q * 13.2, c - 10.4, z * 1.02], [0.9, 2.6], [0.7, 2.0], 0.0, "leather", hx(0x887868));
                 }
@@ -354,39 +357,48 @@ fn wrist(m: &mut M, k: &Skin, y: f32) {
 fn fits(l: &Cargo) -> bool {
     matches!(l.sort, Sort::Cube | Sort::Head)
 }
-/// Is there a floor over the place it is for? Then that has to be hauled up first, and it goes in from in front; otherwise it is let down from above.
-fn under(l: &Cargo) -> bool {
-    l.to.min(26) < 18
+/// Is there a floor over that place? Then that has to be hauled up first, and it goes in from in front; otherwise it is let down from above.
+fn under(to: u8) -> bool {
+    to < 18
 }
-/// Into its place, and let go of; patted straight, more often than not; and the hands go up again, and out.
+/// What the number of `HOME` says, if it is not the place it comes from: it has given something to the belt, or hung the mirror up.
+const GAVE: u8 = 27;
+const HUNG: u8 = 28;
+/// And that of `UP`, besides the place: there is something between its hands.
+const FULL: u8 = 32;
+/// Into its place, and let go of; patted straight, more often than not; and the hands go up again, and out. (Only when they are clear of it is it in its place, as far as the books go. From
+/// then on there is nothing in its hands, and all it knows is what the beats say.)
 fn put_down(v: &mut Vec<Beat>, l: &Cargo, r: &mut Rng) {
     let slow = if l.soul { 1.0 } else { 0.7 };
+    let to = l.to.min(26);
     v.push(Beat::of(DOWN, 1, r.range(2.0, 2.8) * slow));
     let pats = if r.chance(if l.soul { 0.85 } else { 0.35 }) { 1 + r.below(3) as u8 } else { 0 };
-    v.push(Beat::of(SET, pats, r.range(1.2, 1.7)).does(Does::Own(1)).at(0.5));
+    v.push(Beat::of(SET, pats, r.range(1.2, 1.7)));
     if pats > 0 {
         v.push(Beat::of(TAP, pats, 0.7 + 0.55 * pats as f32));
     }
-    v.push(Beat::of(UP, 0, r.range(1.5, 2.0) * slow));
-    if under(l) {
-        v.push(Beat::of(LEAVE, 0, r.range(3.0, 3.8) * slow.max(0.85)));
+    v.push(Beat::of(UP, to, r.range(1.5, 2.0) * slow).does(Does::Own(1)).at(0.96));
+    if under(to) {
+        v.push(Beat::of(LEAVE, to, r.range(3.0, 3.8) * slow.max(0.85)));
     }
 }
 fn and_the_mirror(v: &mut Vec<Beat>, l: &Cargo, r: &mut Rng, often: f32) {
     let to = l.to.min(26);
     // (only whoever stands in front can be shown one)
     if l.awake && matches!(to / 3 % 3, 0) && r.chance(often) {
-        v.push(Beat::new(FETCH, r.range(2.8, 3.4)));
+        v.push(Beat::of(FETCH, to, r.range(2.8, 3.4)));
         v.push(Beat::of(SHOW, to, r.range(3.4, 6.0)));
+        let mut last = to;
         if r.chance(0.5) {
             // and the one beside them
             let a = to % 3;
-            v.push(Beat::of(SHOW, to - a + if a == 1 { 2 * r.below(2) as u8 } else { 1 }, r.range(2.4, 4.0)));
+            last = to - a + if a == 1 { 2 * r.below(2) as u8 } else { 1 };
+            v.push(Beat::of(SHOW, last, r.range(2.4, 4.0)));
         }
-        v.push(Beat::new(HANG, r.range(2.6, 3.2)));
-        v.push(Beat::of(HOME, 2, r.range(1.6, 2.2)));
+        v.push(Beat::of(HANG, last, r.range(2.6, 3.2)));
+        v.push(Beat::of(HOME, HUNG, r.range(1.6, 2.2)));
     } else {
-        v.push(Beat::of(HOME, 0, r.range(1.8, 2.6)));
+        v.push(Beat::of(HOME, to, r.range(2.0, 2.8)));
     }
 }
 fn stack(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
@@ -397,7 +409,7 @@ fn stack(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     let mut v = vec![Beat::new(COME, r.range(3.2, 4.0) * slow), Beat::of(GRIP, 0, r.range(0.9, 1.4))];
     v.push(Beat::new(LIFT, r.range(2.8, 3.6) * slow));
     // on the way it stops with them before the others, or over them, so that they have seen one another
-    v.push(Beat::of(OVER, if l.awake { r.below(3) as u8 } else { 0 } | (under(l) as u8) << 2, if under(l) { r.range(4.6, 5.6) } else { r.range(2.8, 3.6) } * if l.awake { 1.1 } else { slow }));
+    v.push(Beat::of(OVER, if l.awake { r.below(3) as u8 } else { 0 } | (under(l.to) as u8) << 2, if under(l.to) { r.range(4.6, 5.6) } else { r.range(2.8, 3.6) } * if l.awake { 1.1 } else { slow }));
     put_down(&mut v, l, r);
     and_the_mirror(&mut v, l, r, 0.6);
     v
@@ -405,13 +417,13 @@ fn stack(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
 /// To where it is, and the hands round it, and up with it.
 fn taken_out(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     let slow = if l.soul { 1.0 } else { 0.75 };
-    let mut v = vec![Beat::of(GO, under(l) as u8, if under(l) { r.range(5.0, 6.0) } else { r.range(2.4, 3.2) } * slow), Beat::of(DOWN, 0, r.range(1.8, 2.4) * slow)];
+    let mut v = vec![Beat::of(GO, under(l.to) as u8, if under(l.to) { r.range(5.0, 6.0) } else { r.range(2.4, 3.2) } * slow), Beat::of(DOWN, 0, r.range(1.8, 2.4) * slow)];
     // (it hesitates over them, as one does over chocolates)
     if l.awake && r.chance(0.5) {
         v.push(Beat::of(TAP, 8 + r.below(2) as u8, r.range(1.4, 2.0)));
     }
     v.push(Beat::of(GRIP, 1, r.range(0.9, 1.4)));
-    v.push(Beat::of(UP, 1, r.range(1.8, 2.4) * slow));
+    v.push(Beat::of(UP, l.to.min(26) | FULL, r.range(1.8, 2.4) * slow));
     v
 }
 fn fetch(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
@@ -420,12 +432,12 @@ fn fetch(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     }
     let slow: f32 = if l.soul { 1.0 } else { 0.75 };
     let mut v = taken_out(l, r);
-    v.push(Beat::of(BACK, under(l) as u8, if under(l) { r.range(4.0, 5.0) } else { r.range(2.6, 3.4) } * slow));
+    v.push(Beat::of(BACK, under(l.to) as u8, if under(l.to) { r.range(4.0, 5.0) } else { r.range(2.6, 3.4) } * slow));
     if l.awake && r.chance(0.5) {
         v.push(Beat::of(ROUND, 4 + r.below(3) as u8, r.range(4.0, 6.0)));
     }
-    v.push(Beat::new(LAY, r.range(3.4, 4.2) * slow.max(0.85)).does(Does::Gives(0, 1)).at(0.80));
-    v.push(Beat::of(HOME, 1, r.range(2.2, 2.8)));
+    v.push(Beat::new(LAY, r.range(3.8, 4.6) * slow.max(0.85)).does(Does::Gives(0, 1)).at(0.97));
+    v.push(Beat::of(HOME, GAVE, r.range(2.2, 2.8)));
     v
 }
 fn turn_round(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
@@ -446,7 +458,9 @@ fn feels(b: &Beat) -> Touch {
         COME | GO => Touch::Waits,
         GRIP => Touch::Taken,
         LIFT | OVER | BACK | ROUND => Touch::Carried,
-        DOWN | UP | LAY if b.arg == 1 || b.what == LAY => Touch::Carried,
+        DOWN if b.arg == 1 => Touch::Carried,
+        UP if b.arg >= FULL => Touch::Carried,
+        LAY => Touch::Carried,
         SET => Touch::LetGo,
         TAP => Touch::Held,
         SHOW => Touch::Looked,
@@ -496,60 +510,102 @@ fn by(u: f32, v: &[(f32, Hands)]) -> Hands {
 /// What it does when nobody wants anything of it. For a while it hangs over them and moves about; and then it goes and fetches the mirror.
 struct Idle {
     hands: Hands,
-    /// is the mirror in them; and how far that is turned round there, degrees
+    /// is the mirror in them; how far that is turned round there, degrees; and how freely it is moved
     has: bool,
     spin: f32,
+    tilt: f32,
 }
-fn idle(c: &Cue) -> Idle {
-    let t = c.t / 31.0 + c.die(2);
-    let (u, n) = (t.fract(), t.floor() as i64);
+const TAKEN: Hands = Hands { at: HOOK, yaw: 0.0, gap: 1.7, bent: 0.3 };
+const HUNG_UP: Hands = Hands { gap: 5.0, bent: 0.0, ..TAKEN };
+fn high(h: Hands) -> Hands {
+    Hands { at: Vec3::new(h.at.x, HIGH, h.at.z), ..h }
+}
+/// As it is after so many seconds, or was so many seconds ago, if nobody wants anything of it. (It goes by its clock and by nothing else, so that nothing leaps when somebody comes.)
+fn idle(c: &Cue, secs: f32) -> Idle {
+    let c = &Cue { t: c.t + secs, ..*c };
+    let t = c.t / 31.0;
+    let (u, n) = (t.fract(), t.floor() as usize);
     let roam = Hands { at: Vec3::new(24.0 * c.sway(0.031, 0.1), HIGH - 1.0 + 1.6 * c.sway(0.11, 0.0), 2.0 + 22.0 * c.sway(0.023, 0.4)), yaw: 14.0 * c.sway(0.04, 0.0), gap: 10.0 + 2.0 * c.sway(0.09, 0.2), bent: 0.4 + 0.3 * c.sway(0.13, 0.5) };
-    let hook = Hands { at: HOOK, yaw: 0.0, gap: 5.0, bent: 0.0 };
-    let took = Hands { gap: 1.7, bent: 0.3, ..hook };
     // before one of the faces, and then before whoever is standing there; and if nobody is, before another
-    let place = |k: i64| { let i = (c.die(20 + n * 2 + k) * 9.0) as usize % 9; Hands { at: Vec3::new(cell(i % 3).0.x, FLOOR + (i / 3) as f32 * STEP + 12.0 + LOOKS, HOOK.z), ..took } };
+    let place = |k: usize| { let i = [4, 0, 7, 2, 5, 1, 8, 3, 6][(n + k * 5) % 9]; Hands { at: Vec3::new(cell(i % 3).0.x, FLOOR + (i / 3) as f32 * STEP + 12.0 + LOOKS, HOOK.z), ..TAKEN } };
     let a = place(0);
-    let b = match c.eye { Some(e) => Hands { at: Vec3::new((e.x * 0.4).clamp(-34.0, 34.0), (e.y + 6.0).clamp(40.0, 84.0) + LOOKS * 0.5, HOOK.z), ..took }, None => place(1) };
+    let b = match c.eye { Some(e) => Hands { at: Vec3::new((e.x * 0.4).clamp(-34.0, 34.0), (e.y + 6.0).clamp(40.0, 84.0) + LOOKS * 0.5, HOOK.z), ..TAKEN }, None => place(1) };
     let still = |h: Hands| Hands { at: h.at + Vec3::new(0.7 * c.sway(0.27, 0.0), 0.8 * c.sway(0.19, 0.3), 0.0), ..h };
-    let high = |h: Hands| Hands { at: Vec3::new(h.at.x, HIGH, h.at.z), ..h };
-    let hands = by(u, &[(0.0, roam), (0.30, roam), (0.37, high(hook)), (0.41, hook), (0.43, took), (0.52, still(a)), (0.64, still(a)), (0.72, still(b)), (0.86, still(b)), (0.93, took), (0.95, hook), (0.965, high(hook)), (1.0, roam)]);
+    let hands = by(u, &[(0.0, roam), (0.30, roam), (0.37, high(HUNG_UP)), (0.41, HUNG_UP), (0.43, TAKEN), (0.52, still(a)), (0.64, still(a)), (0.72, still(b)), (0.86, still(b)), (0.93, TAKEN), (0.95, HUNG_UP), (0.965, high(HUNG_UP)), (1.0, roam)]);
     // (for whoever stands there it is turned round, by the handle, between the palms)
-    let k = ease(((u - 0.65) / 0.07).clamp(0.0, 1.0)) * (1.0 - ease(((u - 0.86) / 0.06).clamp(0.0, 1.0)));
-    let spin = c.eye.map_or(0.0, |e| (180.0 - (e.x * 0.3).clamp(-34.0, 34.0)) * k);
-    Idle { hands, has: (0.43..0.93).contains(&u), spin }
+    let part = |a: f32, b: f32| ease(((u - a) / (b - a)).clamp(0.0, 1.0));
+    let spin = c.eye.map_or(0.0, |e| (180.0 - (e.x * 0.3).clamp(-34.0, 34.0)) * part(0.65, 0.72) * (1.0 - part(0.86, 0.92)));
+    Idle { hands, has: (0.43..0.93).contains(&u), spin, tilt: part(0.43, 0.50) * (1.0 - part(0.86, 0.92)) }
 }
+/// How far it holds its hands apart when it does not know what for.
+const APART: f32 = 16.4;
+/// Clear of place `i`, with nothing in them; and in front of that.
+fn clear(i: usize) -> Hands {
+    let floor = cell(i).0;
+    Hands { at: if under(i as u8) { floor + Vec3::Y * 40.0 } else { Vec3::new(floor.x, HIGH, floor.z) }, yaw: yaw(i), gap: APART, bent: 0.0 }
+}
+fn before(h: Hands) -> Hands {
+    Hands { at: Vec3::new(h.at.x, h.at.y, -73.0), yaw: 0.0, ..h }
+}
+/// From in front of the open floors one goes up before one goes anywhere else.
+fn risen(h: Hands) -> Hands {
+    Hands { at: Vec3::new(h.at.x, HIGH, LANE), yaw: 0.0, ..h }
+}
+/// Which place the beat is about.
+fn place_of(c: &Cue) -> usize {
+    let b = c.beat;
+    let to = c.load.map_or(0, |l| l.to);
+    (match b.what { UP => b.arg % FULL, LEAVE | FETCH => b.arg, HOME if b.arg < GAVE => b.arg, _ => to }).min(26) as usize
+}
+/// How far through its way to work it has hung up the mirror, if it was just holding that before somebody.
+const RIDS: f32 = 0.26;
+/// And how far through its way home it has it again, if that is what it would be doing by then.
+const AGAIN: f32 = 0.58;
 fn hands(c: &Cue, l: &Cargo) -> Hands {
-    let to = l.to.min(26) as usize;
-    let (floor, _) = cell(to);
+    let i = place_of(c);
+    let (floor, _) = cell(i);
     let b = c.beat;
     let (open, shut) = (wide(l) + 4.6, wide(l) + 0.2);
-    let home = Hands { at: Vec3::new(0.0, HIGH, 2.0), yaw: 0.0, gap: 10.0, bent: 0.4 };
     let had = |h: Hands| Hands { gap: shut, bent: 0.6, ..h };
     let belt = Hands { at: belted(l) + Vec3::Y * over(l), yaw: 0.0, gap: open, bent: 0.0 };
     let lane = |h: Hands| Hands { at: Vec3::new(h.at.x, h.at.y, LANE), ..h };
     let top = Hands { at: Vec3::new(0.0, HIGH, LANE), yaw: 0.0, gap: open, bent: 0.0 };
-    let low = under(l);
+    let low = under(i as u8);
     // over its place: high up, or in the mouth of it, just over the heads of the others. And in front of that, where it goes in
-    let above = Hands { at: if low { floor + Vec3::Y * (28.0 + stands(l) + over(l)) } else { Vec3::new(floor.x, HIGH, floor.z) }, yaw: yaw(to), gap: open, bent: 0.0 };
-    let before = if low { Hands { at: Vec3::new(floor.x, above.at.y, -73.0), yaw: 0.0, ..above } } else { top };
+    let above = Hands { at: if low { floor + Vec3::Y * (28.0 + stands(l) + over(l)) } else { clear(i).at }, yaw: yaw(i), gap: open, bent: 0.0 };
+    let front = if low { before(above) } else { top };
     let there = Hands { at: floor + Vec3::Y * (stands(l) + over(l)), ..above };
-    let hook = Hands { at: HOOK, yaw: 0.0, gap: 5.0, bent: 0.0 };
-    let took = Hands { gap: 1.7, bent: 0.3, ..hook };
-    let high = |h: Hands| Hands { at: Vec3::new(h.at.x, HIGH, h.at.z), ..h };
-    let glass = |i: usize| { let f = cell(i).0; Hands { at: Vec3::new(f.x + 0.6 * c.sway(0.21, 0.0), f.y + 12.0 + LOOKS + 0.7 * c.sway(0.17, 0.2), HOOK.z), ..took } };
-    // (from in front of the open floors one goes up before one goes anywhere else)
-    let rises = |h: Hands| Hands { at: Vec3::new(h.at.x, HIGH, LANE), ..h };
+    let lifted = Hands { at: belt.at + Vec3::Y * 9.0, ..belt };
+    let waits = Hands { at: Vec3::new(front.at.x, front.at.y.max(lifted.at.y), front.at.z), ..front };
+    let gave = Hands { at: PORT + Vec3::Y * 38.0, yaw: 0.0, gap: APART, bent: 0.0 };
+    // with nothing in them, after they have been there; and as they are when they set off from there
+    let left = if low { risen(clear(i)) } else { clear(i) };
+    let glass = |i: usize| { let f = cell(i).0; Hands { at: Vec3::new(f.x + 0.6 * c.sway(0.21, 0.0), f.y + 12.0 + LOOKS + 0.7 * c.sway(0.17, 0.2), HOOK.z), ..TAKEN } };
+    // where it was when somebody came, and by way of the hook, if it had the mirror
+    let sets_off = |v: &[(f32, Hands)]| {
+        let q = idle(c, -c.since());
+        if !q.has {
+            let mut w = vec![(0.0, q.hands)];
+            w.extend_from_slice(v);
+            return by(c.k, &w);
+        }
+        let mut w = vec![(0.0, q.hands), (RIDS, TAKEN), (RIDS + 0.05, HUNG_UP), (RIDS + 0.11, high(HUNG_UP))];
+        // (and then it makes haste)
+        w.extend(v.iter().map(|x| (RIDS + 0.11 + (1.0 - RIDS - 0.11) * x.0, x.1)));
+        by(c.k, &w)
+    };
     match b.what {
-        IDLE => idle(c).hands,
-        COME => by(c.k, &[(0.0, home), (0.34, top), (0.72, lane(belt)), (1.0, belt)]),
+        IDLE => idle(c, 0.0).hands,
+        COME => sets_off(&[(0.34, top), (0.72, lane(belt)), (1.0, belt)]),
+        GO if low => sets_off(&[(0.24, risen(front)), (0.58, front), (0.94, above)]),
+        GO => sets_off(&[(0.94, above)]),
         GRIP => { let h = if b.arg == 0 { belt } else { there }; h.to(had(h), c.from(0.12, 0.72)) }
-        LIFT if low => by(c.k, &[(0.0, had(belt)), (0.40, had(Hands { at: belt.at + Vec3::Y * 9.0, ..belt })), (0.94, had(Hands { at: Vec3::new(before.at.x, before.at.y.max(belt.at.y + 9.0), before.at.z), ..before }))]),
+        LIFT if low => by(c.k, &[(0.0, had(belt)), (0.40, had(lifted)), (0.94, had(waits))]),
         LIFT => by(c.k, &[(0.0, had(belt)), (0.26, had(lane(belt))), (0.92, had(top))]),
         OVER if low => {
             // it waits in front until that is open; and it turns them this way and that before those who are going up past them
-            let from = had(Hands { at: Vec3::new(before.at.x, before.at.y.max(belt.at.y + 9.0), before.at.z), ..before });
-            let look = Hands { yaw: match b.arg & 3 { 0 => 0.0, 1 => 26.0, _ => -26.0 }, ..from };
-            by(c.k, &[(0.0, from), (0.20, look), (0.40, from), (0.94, had(above))])
+            let look = Hands { yaw: match b.arg & 3 { 0 => 0.0, 1 => 26.0, _ => -26.0 }, ..had(waits) };
+            by(c.k, &[(0.0, had(waits)), (0.20, look), (0.40, had(waits)), (0.94, had(above))])
         }
         OVER => {
             // (over the front row it stops, and lets them hang there)
@@ -564,24 +620,32 @@ fn hands(c: &Cue, l: &Cargo) -> Hands {
             Hands { at: there.at + Vec3::Y * 7.0 * hump(c.k), yaw: there.yaw + 7.0 * (c.k * TAU).sin(), ..there }
         }
         TAP => there,
-        UP => { let (a, z) = if b.arg == 1 { (had(there), had(above)) } else { (there, above) }; a.to(z, c.from(0.04, 0.88)) }
-        LEAVE => by(c.k, &[(0.0, above), (0.50, before), (1.0, rises(before))]),
-        FETCH => by(c.k, &[(0.0, if low { rises(before) } else { above }), (0.44, high(hook)), (0.72, hook), (0.86, hook), (1.0, took)]),
-        SHOW => { let from = if c.was.what == SHOW { glass(c.was.arg.min(26) as usize) } else { took }; from.to(glass(b.arg.min(26) as usize), c.from(0.02, if c.was.what == SHOW { 0.30 } else { 0.42 })) }
-        HANG => by(c.k, &[(0.0, glass(if c.was.what == SHOW { c.was.arg.min(26) as usize } else { to })), (0.56, took), (0.72, took), (0.84, hook), (1.0, Hands { at: hook.at + Vec3::Y * 5.0, ..hook })]),
-        HOME => match b.arg { 0 => if low { rises(before) } else { above }.to(home, c.from(0.04, 0.94)), 1 => by(c.k, &[(0.0, belt), (0.24, lane(belt)), (0.66, top), (1.0, home)]), _ => by(c.k, &[(0.0, Hands { at: hook.at + Vec3::Y * 5.0, ..hook }), (0.24, high(hook)), (1.0, home)]) },
-        GO if low => by(c.k, &[(0.0, home), (0.24, rises(before)), (0.58, before), (0.94, above)]),
-        GO => home.to(above, c.from(0.04, 0.92)),
-        BACK => if low { had(above).to(had(before), c.from(0.04, 0.56)) } else { had(above).to(had(top), c.from(0.04, 0.94)) },
+        UP if b.arg >= FULL => had(there).to(had(above), c.from(0.04, 0.88)),
+        // (they are not opened wide before they are clear of those on either side)
+        UP => Hands { gap: open + (APART - open) * c.from(0.50, 0.92), ..there.to(clear(i), c.from(0.04, 0.92)) },
+        LEAVE => by(c.k, &[(0.0, clear(i)), (0.50, before(clear(i))), (1.0, left)]),
+        FETCH => by(c.k, &[(0.0, left), (0.44, high(HUNG_UP)), (0.72, HUNG_UP), (0.86, HUNG_UP), (1.0, TAKEN)]),
+        SHOW => { let again = c.was.what == SHOW; let from = if again { glass(c.was.arg.min(26) as usize) } else { TAKEN }; from.to(glass(b.arg.min(26) as usize), c.from(0.02, if again { 0.30 } else { 0.42 })) }
+        HANG => by(c.k, &[(0.0, glass(b.arg.min(26) as usize)), (0.56, TAKEN), (0.72, TAKEN), (0.84, HUNG_UP), (1.0, high(HUNG_UP))]),
+        HOME => {
+            // to wherever it would be if nobody had come; and what it would be doing by then
+            let has = idle(c, b.secs - c.since()).has;
+            let from = match b.arg { GAVE => gave, HUNG => high(HUNG_UP), _ => left };
+            let mut w = vec![(0.0, from)];
+            if b.arg == GAVE { w.push((0.26, risen(gave))) }
+            if has { w.extend([(0.42, high(HUNG_UP)), (0.50, HUNG_UP), (AGAIN, TAKEN)]) }
+            w.push((1.0, idle(c, 0.0).hands));
+            by(c.k, &w)
+        }
+        BACK => if low { had(above).to(had(front), c.from(0.04, 0.56)) } else { had(above).to(had(top), c.from(0.04, 0.94)) },
         LAY => {
-            let from = had(before);
-            let over = if low { Hands { at: belt.at + Vec3::Y * 9.0, ..belt } } else { lane(belt) };
-            let drop = by(c.k, &[(0.0, from), (0.44, had(over)), (0.74, had(belt))]);
-            drop.to(belt, c.from(0.80, 0.92))
+            // it is put down, and let go of; and only when the hands are off it is it given to the belt, for that does not wait
+            let over = if low { lifted } else { lane(belt) };
+            by(c.k, &[(0.0, had(front)), (0.34, had(over)), (0.56, had(belt)), (0.66, belt), (0.94, gave)])
         }
         ROUND => {
             // (over its place, or in front of all of them, if it is on its way out)
-            let on = had(if b.arg >= 4 { before } else { above });
+            let on = had(if b.arg >= 4 { front } else { above });
             let turn = match b.arg & 3 {
                 // a quarter at a time, with a pause at every one
                 0 | 1 => { let x = c.k * 4.0; (x.floor() + ease((x.fract() / 0.62).min(1.0))) * 90.0 * if b.arg & 3 == 0 { 1.0 } else { -1.0 } }
@@ -590,7 +654,7 @@ fn hands(c: &Cue, l: &Cargo) -> Hands {
             // (when it has gone all the way round it is where it was)
             Hands { at: on.at + Vec3::Y * 1.4 * c.sway(0.2, 0.0) * hump(c.k), yaw: on.yaw + if c.k >= 1.0 { 0.0 } else { turn }, ..on }
         }
-        _ => home,
+        _ => clear(i),
     }
 }
 
@@ -610,14 +674,15 @@ fn whom(c: &Cue, l: &Cargo) -> (Vec3, Quat) {
     match b.what {
         COME => (belted(l), Quat::IDENTITY),
         // (it has been given away)
-        HOME if b.arg == 1 => (belted(l), Quat::IDENTITY),
-        LAY if c.k > 0.80 => (belted(l), Quat::IDENTITY),
+        HOME if b.arg == GAVE => (belted(l), Quat::IDENTITY),
+        LAY if c.k > 0.56 => (belted(l), Quat::IDENTITY),
         GRIP => if b.arg == 0 { (belted(l), Quat::IDENTITY) } else { (there, turn) },
         LIFT | LAY => had(0.0),
         OVER => had(c.from(0.60, 0.94)),
         BACK => had(1.0 - c.from(0.04, 0.4)),
         ROUND => had(if b.arg >= 4 { 0.0 } else { 1.0 }),
-        DOWN | UP if b.arg == 1 => had(1.0),
+        DOWN if b.arg == 1 => had(1.0),
+        UP if b.arg >= FULL => had(1.0),
         SET => { let k = if b.arg > 0 { c.from(0.50, 0.62) } else { 0.0 }; askew(k) }
         TAP if b.arg < 8 => askew(1.0 - (0..b.arg).map(|n| pat(c, b.arg, n).1).sum::<f32>() / b.arg.max(1) as f32),
         _ => (there, turn),
@@ -630,13 +695,13 @@ fn pat(c: &Cue, of: u8, n: u8) -> (f32, f32) {
 }
 
 /// How far the floors above that place are hauled up.
-fn open(c: &Cue, l: &Cargo) -> f32 {
-    if !under(l) || !fits(l) {
+fn open(c: &Cue) -> f32 {
+    if !under(place_of(c) as u8) {
         return 0.0;
     }
     match c.beat.what {
         OVER => c.from(0.02, 0.38),
-        GO => c.from(0.26, 0.58),
+        GO => c.from(0.36, 0.62),
         DOWN | SET | TAP | UP => 1.0,
         GRIP if c.beat.arg == 1 => 1.0,
         ROUND if c.beat.arg < 4 => 1.0,
@@ -652,8 +717,8 @@ fn pose(c: &Cue, j: &mut Joints) {
     let h = hands(c, &l);
     // ---- the crane. It does not go out over the belt: from its last place it reaches
     // (and in between the floors it goes the same way from there: nothing comes in from above)
-    let inside = under(&l) && matches!(b.what, OVER | DOWN | SET | TAP | UP | LEAVE | GO | BACK | ROUND | GRIP);
-    let z = if inside { EDGE + (h.at.z.max(EDGE) - EDGE) * if b.what == GO { 1.0 - c.from(0.0, 0.24) } else { 0.0 } } else { h.at.z.max(EDGE) };
+    let inside = under(place_of(c) as u8) && matches!(b.what, OVER | DOWN | SET | TAP | UP | LEAVE | GO | BACK | ROUND | GRIP);
+    let z = if inside { EDGE + (h.at.z.max(EDGE) - EDGE) * if b.what == GO { 1.0 - ease((c.k / RIDS).min(1.0)) } else { 0.0 } } else { h.at.z.max(EDGE) };
     let reach = z - h.at.z;
     j.slide(BRIDGE, Vec3::Z * z).slide(CAR, Vec3::X * h.at.x);
     for id in WHEEL {
@@ -664,8 +729,10 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.slide(id, Vec3::NEG_Y * down / 3.0);
     }
     j.turn(WINCH, Vec3::X, (down / 4.0).to_degrees());
-    for id in REACH {
-        j.slide(id, Vec3::NEG_Z * reach / REACH.len() as f32);
+    // (the first length goes before the rest: as long as it does not reach far, all of it is in front of the stack)
+    let first = reach.clamp(-10.4, 2.2);
+    for (i, id) in REACH.into_iter().enumerate() {
+        j.slide(id, Vec3::NEG_Z * if i == 0 { first } else { (reach - first) / (REACH.len() - 1) as f32 });
     }
     j.turn(WRIST, Vec3::Y, h.yaw);
     for (i, q) in LR.into_iter().enumerate() {
@@ -678,8 +745,8 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.size(LUNG[i], Vec3::new(0.90 + 0.16 * pant, 1.0, 0.90 + 0.16 * pant));
     }
     // ---- the floors: whatever is over the place it is at goes up, with everybody on it
-    let gape = open(c, &l);
-    let to = l.to.min(26) as usize;
+    let gape = open(c);
+    let to = place_of(c);
     let lift = [if to < 9 { gape } else { 0.0 }, gape].map(|k| GAPE * k + 0.10 * c.sway(3.7, 0.0) * hump(k));
     // (somebody who comes near enough makes it show its teeth)
     let near = c.eye.map_or(0.0, |e| ease(((112.0 - (e - Vec3::new(0.0, 50.0, -46.0)).length()) / 60.0).clamp(0.0, 1.0)));
@@ -696,22 +763,30 @@ fn pose(c: &Cue, j: &mut Joints) {
     // the teeth are never quite still: it breathes; and whoever has something to say, the teeth over them come down a little way to listen
     for (up, rows) in COMB.iter().enumerate() {
         for (row, pair) in rows.iter().enumerate() {
-            let talk = if up == 0 { (0..3).filter_map(|a| c.seats.get(row * 3 + a)).fold(0.0f32, |v, s| v.max(s.voice)).min(1.0) } else { 0.0 };
+            let mine = c.load.is_some() && !c.is(IDLE) && up == to / 9 && row == to / 3 % 3;
+            let talk = if mine { ease((c.voice * 1.6).min(1.0)) } else { 0.0 };
             for (i, q) in LR.into_iter().enumerate() {
                 j.turn(pair[i], Vec3::X, -q * (0.8 + 0.8 * c.sway(0.10, up as f32 * 0.21 + row as f32 * 0.13) + 9.0 * talk + 2.0 * hump(gape)));
             }
         }
     }
-    // ---- the mirror: on its hook, or between its hands
-    let has = match b.what { IDLE => idle(c).has, FETCH => c.k > 0.98, SHOW => true, HANG => c.k < 0.72, _ => false };
+    // ---- the mirror: on its hook, or between its hands. And how far it is turned round there, and how freely it is moved
+    let (has, spin, tilt) = match b.what {
+        IDLE => { let q = idle(c, 0.0); (q.has, q.spin, q.tilt) }
+        COME | GO => { let q = idle(c, -c.since()); let k = 1.0 - ease((c.k / RIDS / 0.9).min(1.0)); (q.has && c.k < RIDS, q.spin * k, q.tilt * k) }
+        HOME => { let (q, k) = (idle(c, 0.0), c.from(AGAIN, 1.0)); (c.k > AGAIN && idle(c, b.secs - c.since()).has, q.spin * k, q.tilt * k) }
+        FETCH => (c.k > 0.98, 0.0, 0.0),
+        SHOW => (true, 0.0, if c.was.what == SHOW { 1.0 } else { c.from(0.1, 0.42) }),
+        HANG => (c.k < 0.72, 0.0, 1.0 - c.from(0.2, 0.55)),
+        _ => (false, 0.0, 0.0),
+    };
     if has {
-        j.slide(GLASS, h.at - HOOK).turn(GLASS, Vec3::Y, if b.what == IDLE { idle(c).spin } else { 0.0 });
         // tilted a little, this way and that, as one does for somebody at a barber's
-        j.turn(GLASS, Vec3::X, 7.0 * c.sway(0.12, 0.0) * if b.what == HANG { 1.0 - c.from(0.3, 0.6) } else { 1.0 });
+        j.slide(GLASS, h.at - HOOK).turn(GLASS, Vec3::Y, spin).turn(GLASS, Vec3::X, 7.0 * c.sway(0.12, 0.0) * tilt);
     } else {
         j.turn(GLASS, Vec3::Z, 1.4 * c.sway(0.31, 0.0));
     }
-    j.turn(CORD, Vec3::new(1.0, 0.0, 0.3), 2.4 * c.sway(0.24, 0.0));
+    j.turn(CORD, Vec3::new(0.06, 0.0, 1.0), 2.4 * c.sway(0.24, 0.0));
 }
 
 /// Whoever is on a floor goes up with it.
@@ -737,8 +812,10 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
         out.push(Fx { what: Stuff::Glow, at: Vec3::new(q * 40.0, 92.0, -66.0), way: Vec3::X * 116.0, much: 0.85, hue: 0xFFF0DC });
     }
     out.push(Fx { what: Stuff::Glow, at: j.pivot(CAR) - Vec3::Y * 24.0, way: Vec3::X * 90.0, much: 0.45, hue: 0xFFECD0 });
-    let Some(l) = c.load else { return };
+    // and what goes in with the hands
     let w = j.pivot(WRIST);
+    out.push(Fx { what: Stuff::Glow, at: w - Vec3::Y * 10.0, way: Vec3::X * 74.0, much: 0.95, hue: 0xFFE8C8 });
+    let Some(l) = c.load else { return };
     match c.beat.what {
         GRIP | SET => for q in LR {
             let k = if c.is(GRIP) { c.over(0.6, 0.7, 0.8, 1.0) } else { c.over(0.36, 0.44, 0.5, 0.8) };
@@ -746,7 +823,7 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
         },
         DOWN if c.k > 0.9 && c.beat.arg == 1 => out.push(Fx { what: Stuff::Dust, at: cell(l.to.min(26) as usize).0, way: Vec3::new(0.0, 4.0, -14.0), much: 0.5, hue: 0x9A9080 }),
         // (they come down on the posts under them, and what has settled there in the course of the years goes up)
-        LEAVE | BACK if under(&l) && c.k > 0.90 => for x in [-30.0f32, 0.0, 30.0] {
+        BACK if under(l.to) && c.k > 0.90 => for x in [-30.0f32, 0.0, 30.0] {
             out.push(Fx { what: Stuff::Dust, at: Vec3::new(x, FLOOR + if l.to < 9 { STEP } else { 2.0 * STEP }, -46.0), way: Vec3::new(x * 0.2, -3.0, -12.0), much: 0.8 * (1.0 - c.from(0.94, 1.0)), hue: 0x9A9080 });
         },
         LIFT | OVER | ROUND => out.push(Fx { what: Stuff::Drip, at: whom(c, &l).0 - Vec3::Y * stands(&l), way: Vec3::NEG_Y * 60.0, much: 0.2, hue: 0x1A1210 }),
@@ -772,7 +849,7 @@ fn heard(b: &Beat) -> &'static [Heard] {
         FETCH => &[Heard(0.04, "trolley", 0.4), Heard(0.90, "glass", 0.3)],
         SHOW => &[Heard(0.04, "servo", 0.3), Heard(0.5, "servo", 0.15)],
         HANG => &[Heard(0.05, "servo", 0.3), Heard(0.72, "hook_on", 0.4), Heard(0.80, "glass", 0.2)],
-        LAY => &[Heard(0.04, "servo", 0.5), Heard(0.46, "servo", 0.4), Heard(0.76, "drop_in", 0.4), Heard(0.82, "hydraulic", 0.3)],
+        LAY => &[Heard(0.03, "servo", 0.5), Heard(0.34, "servo", 0.4), Heard(0.55, "drop_in", 0.4), Heard(0.58, "hydraulic", 0.3), Heard(0.70, "servo", 0.4)],
         HOME => &[Heard(0.05, "trolley", 0.4), Heard(0.94, "bump", 0.3)],
         ROUND => &[Heard(0.03, "servo", 0.4), Heard(0.27, "servo", 0.4), Heard(0.52, "servo", 0.4), Heard(0.77, "servo", 0.4)],
         _ => &[],
