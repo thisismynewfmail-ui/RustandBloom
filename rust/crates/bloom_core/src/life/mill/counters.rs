@@ -220,9 +220,7 @@ fn there_is_somebody_for_every_lever() {
     for t in &never { eprintln!("nobody for {t}"); }
     for t in &same { eprintln!("nothing to be seen of it: {t}"); }
     eprintln!("{went} levers went down; for {} there was nobody", never.len());
-    // (what the house does by itself, when it has the time)
-    let own = |t: &str| ["vault call", "vault part", "vault wall", "vault dark", "hopper cough", "hopper hold", "magnet sweep", "magnet shake", "furnace bank"].iter().any(|o| t.contains(o));
-    assert!(never.iter().all(|t| own(t)), "levers that nobody could ever pull: {:?}", never.iter().filter(|t| !own(t)).collect::<Vec<_>>());
+    assert!(never.is_empty(), "levers that nobody could ever pull: {never:?}");
 }
 
 /// Held in the middle, it stands exactly where it is, with whoever is in it; and let go of, it goes on from there.
@@ -577,6 +575,20 @@ fn whoever_stands_in_the_hall_has_only_to_turn_round() {
         assert!(mill(&st, y).gate.iter().all(|a| a.who != id) && st.tickets_with_one().is_empty(), "the half is on the nail");
         crate::life::made::tests::in_order(&st.soc);
     }
+}
+
+/// Whoever is half a metre each way is one piece, and is paid for as one, whoever is in it: nobody gets rich by selling the same one every morning.
+#[test]
+fn nobody_gets_rich_with_a_cube() {
+    let (mut st, _, y, id) = at_the_counter();
+    let whole = st.brings_there(y).iter().find(|h| h.who == id).expect("they are there").pays;
+    assert!(st.soc.is_pressed(id, PLAYER, crate::life::works::Leave::Papers, crate::droid::pressed::How::Cube, glam::Vec3::ZERO, 0.0, 7, None));
+    let h = st.brings_there(y).into_iter().find(|h| h.who == id).expect("they are there yet");
+    let asks = st.soc.worth_there(&It::Soul(id));
+    assert!(h.pays > 0.5 && h.pays < asks && h.pays < whole, "{} for what costs {asks} next door, and {whole} before", h.pays);
+    let was = st.me().coins;
+    st.gives_there(y, Brought::Who(id), Way::Sell, Ticks::default(), Why::None).expect("they take cubes");
+    assert!((st.me().coins - was - h.pays).abs() < 0.02, "{} is paid, and {} was offered", st.me().coins - was, h.pays);
 }
 
 /// The list of dues lies in a pile, and one of them is enough.

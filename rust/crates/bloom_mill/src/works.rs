@@ -1209,11 +1209,11 @@ impl<C: Slip + Default> Works<C> {
                 else if hand || self.dice(self.flow.now / 5000, 0x55) < 0.02 { k.add("bank", 1.0, &[], &[]); }
             }
             "ladle" => if let Some(t) = k.at("furnace.ladle") {
-                let book = self.flow.toks.iter().any(|t| t.c.slip().errand == Errand::Book) || self.dice(t as u64, 0x56) < 0.22;
+                let book = hand || self.flow.toks.iter().any(|t| t.c.slip().errand == Errand::Book) || self.dice(t as u64, 0x56) < 0.22;
                 if g.find("book").is_some() && book && !k.at_any("ladle.book") { if let Some(o) = k.add("likeness", 3.0, &[t], &[("ladle.book", 1)]) { o.kind = 1; } }
-                if k.v.is_empty() { for (o, w) in [("pour", 1.0), ("over", 0.3)] { k.add(o, w, &[t], &[("ladle.cast", 1)]); } }
+                if hand || k.v.is_empty() { for (o, w) in [("pour", 1.0), ("over", 0.3)] { k.add(o, w, &[t], &[("ladle.cast", 1)]); } }
                 // (it grows cold)
-                if k.v.is_empty() && k.d(t).looked + 300_000 < self.flow.now { if let Some(o) = k.add("dump", 1.0, &[t], &[]) { o.kind = 2; } }
+                if hand || k.v.is_empty() && k.d(t).looked + 300_000 < self.flow.now { if let Some(o) = k.add("dump", 1.0, &[t], &[]) { o.kind = 2; } }
             },
             "cast" => if let Some(t) = k.at("ladle.cast") {
                 k.add("pigs", 1.0, &[t], &[("cast.store", 3), ("cast.forge", 1)]);

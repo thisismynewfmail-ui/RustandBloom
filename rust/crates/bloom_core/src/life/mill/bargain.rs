@@ -18,6 +18,7 @@ use crate::life::person::PLAYER;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::life::tidings::Tone;
+use crate::life::works::GIVES;
 use crate::rng::{hash, Rng};
 use crate::time::DAY;
 use bloom_mill::works::{Letter, CLIPS};
@@ -138,11 +139,11 @@ impl Desks {
 }
 
 impl Society {
-    /// What is given over the scales for somebody, before anybody has looked into the till: so much for every piece of them.
+    /// What is given over the scales for somebody, before anybody has looked into the till: so much for every piece of them. Whoever is half a metre each way is one piece, and is paid for as one.
     pub(in crate::life) fn gives_for_somebody(&self, l: Place, id: Id) -> f32 {
         let Some(d) = self.p(id).droid.as_deref() else { return 0.0 };
         let price = self.works.mills.at(l).map_or(1.0, |m| m.works.rules.price);
-        price * d.all().map(|(_, x)| self.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum::<f32>()
+        price * if super::victims::is_flat(d) { GIVES * self.worth_there(&It::Soul(id)) } else { d.all().map(|(_, x)| self.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum::<f32>() }
     }
     /// Who stands behind the counter there, if anybody does: the one with the scales, or the one in the shop.
     fn keeper_there(&self, l: Place, intake: bool) -> Id {

@@ -694,8 +694,8 @@ impl Society {
 /// What could stand at a gate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sort {
-    /// somebody; who is off; who has neither arms nor legs any more; who has one arm less; who is over two metres
-    Whole, Off, Bare, OneArm, Big,
+    /// somebody; who has neither arms nor legs any more; who has one arm less; who is over two metres
+    Whole, Bare, OneArm, Big,
     /// only their head; and one that is off
     Head, HeadOff,
     /// an arm, a trunk, somebody who is half a metre each way
@@ -731,7 +731,7 @@ fn needs(post: &str, option: &str) -> Vec<Needs> {
         ("quiet", "wake" | "tell") => one(HeadOff, "in", none),
         ("vault", "put") => one(Head, "in", none),
         ("vault", "fetch") => one(Head, "in", (E::Store, L::H)),
-        ("vault", _) => vec![],
+        ("vault", _) => so(8, Head, "kept", none),
         ("copyist", _) => one(Head, "in", (E::Copy, L::H)),
         ("graft", _) => one(Head, "in", (E::Graft, L::H)),
         ("headline" | "exam" | "wipe" | "quiet", _) => one(Head, "in", none),
@@ -742,6 +742,8 @@ fn needs(post: &str, option: &str) -> Vec<Needs> {
         ("hopper", "gulp") => one(Whole, "in", (E::Hopper, L::X)),
         ("hopper", "bolt") => so(6, Iron, "kept", none),
         ("hopper", "pick") => one(Arm, "kept", none),
+        ("hopper", "cough") => so(6, Iron, "kept", none),
+        ("hopper", "hold") => one(Whole, "kept", (E::Hopper, L::X)),
         ("jaws", "feed") => one(Iron, "hopper.jaws", none),
         ("jaws", "crack") => one(Big, "in", (E::Jaws, L::X)),
         ("jaws", _) => one(Whole, "in", (E::Jaws, L::X)),
@@ -761,7 +763,7 @@ fn needs(post: &str, option: &str) -> Vec<Needs> {
         ("stacker", "fire") => one(Cube, "kept", (E::Furnace, L::C)),
         ("stacker", _) => one(Cube, "cuber.stacker", none),
         ("magnet", "one" | "keep") => one(Cube, "kept", none),
-        ("magnet", "grab") => so(2, Iron, "kept", none),
+        ("magnet", _) => so(2, Iron, "kept", none),
         ("furnace", "bell") => so(3, Iron, "magnet.furnace", none),
         ("furnace", "tap") => so(4, Hot, "kept", none),
         ("furnace", "door" | "turn") => one(Whole, "in", (E::Furnace, L::D)),
@@ -886,7 +888,7 @@ impl Society {
         // (whoever is to be rinsed has been somewhere)
         for x in Seat::ALL { if let Some(x) = d.limb_mut(x) { x.soil = [7; 4]; } }
         q.refitted();
-        if matches!(what, Sort::Off | Sort::HeadOff) { self.switch_android(id, false, 0); }
+        if what == Sort::HeadOff { self.switch_android(id, false, 0); }
         if what == Sort::Cube { self.is_pressed(id, 0, crate::life::works::Leave::Dark, crate::droid::pressed::How::Cube, Vec3::ZERO, 0.4, no as u32, None); }
         self.drop_errand(id);
         Some(It::Soul(id))

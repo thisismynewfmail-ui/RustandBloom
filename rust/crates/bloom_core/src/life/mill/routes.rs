@@ -44,7 +44,7 @@ impl Society {
         let bound = { let t = &q.nature().temper; d.compelled(t.consc, t.agree) };
         let (firm, town) = (d.firm, q.town);
         let runs = d.moves() && bound < 0.24 && !self.live.contains(&id);
-        let worth: f32 = d.all().map(|(_, x)| self.gives_for(l, &Lump::from(*x))).sum::<f32>() * self.works.mills.at(l).map_or(1.0, |m| m.works.rules.price);
+        let worth = self.gives_for_somebody(l, id);
         let pays = self.from_the_till(l, worth);
         if by != 0 && self.p(by).alive() {
             self.people[by as usize].coins += pays;

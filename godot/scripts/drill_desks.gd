@@ -4,6 +4,7 @@ extends RefCounted
 ## the ledger says. A line for each.
 ##   `drill=mill_door`     in at the front on one's own feet, to both counters; and every page shuts again, and gives the mouse back
 ##   `drill=mill_map`      the map has the floors on it that one has been on, and the handbook what one can do there; and what one looks at in the hall and on the stairs has a name
+##   `drill=mill_keeper`   whoever stands behind the scales, or in the shop, is spoken to, and to trade with them is to have their page
 ##   `drill=mill_scales`   the Intake: sold, traded in, kept, left there, had back; an arm, iron; the price list, and mercy on it
 ##   `drill=mill_levers`   the desk of every station: each lever with somebody it is meant for, the others say why not; the dial, held, let go, the red one, something between its teeth, the slip
 ##   `drill=mill_shelves`  the Store: every board of it, a part, a head, a cube, somebody whole; the last word about a price; held against whoever stands beside one
@@ -24,6 +25,7 @@ var w: BloomWorld
 var lot := Vector2i.ZERO
 var house := {}  # the lot it stands on
 var black := false
+var doors := 0  # opened on the way
 
 
 func _init(drill: Node) -> void:
@@ -32,7 +34,7 @@ func _init(drill: Node) -> void:
 
 
 func parts() -> Array[Callable]:
-	return [_mill_door, _mill_map, _mill_scales, _mill_levers, _mill_shelves, _mill_wall, _mill_follow, _mill_keys, _mill_pads, _mill_odd]
+	return [_mill_door, _mill_map, _mill_keeper, _mill_scales, _mill_levers, _mill_shelves, _mill_wall, _mill_follow, _mill_keys, _mill_pads, _mill_odd]
 
 
 # ------------------------------------------------------------- getting there
@@ -131,6 +133,19 @@ func _bag(ok: Callable) -> Array:
 	return Array(w.slots("me")).filter(func(q): return q is Dictionary and ok.call(q))
 
 
+## A paper is taken out of the bag and read: it lies there with something on it, and is put away again.
+func _reads(what: String) -> void:
+	game.shut_all()
+	game.open("bag")
+	await d._until(func(): return game.screen != null and game.screen.age > 0.35, 3.0)
+	await d._click("me/%d" % d._slot(what), 2)
+	var ok: bool = await d._until(func(): return game.screen != null and String(game.screen.name) == "pages" and game.screen.age > 0.3, 4.0)
+	d._check("the %s can be read: %s: %s" % [what, game.screen.title if ok else "nothing opens", String(game.screen.text).replace("\n", " / ") if ok else ""], ok and String(game.screen.text).length() > 20 and not String(game.screen.text).contains("{"))
+	if ok:
+		await _shuts("the " + what)
+	game.shut_all()
+
+
 ## Nothing in it that one could sell there, and nothing that they have written.
 func _nothing_on_me() -> void:
 	for id: int in w.droids_carried():
@@ -195,6 +210,7 @@ func _walk(to: Array) -> float:
 	var p: Player = game.player
 	d._key("forward", true)
 	var left := 0.0
+	doors = 0
 	for at: Vector3 in to:
 		var goal: Vector3 = w.works_spot(at, false)
 		var best := INF
@@ -206,8 +222,14 @@ func _walk(to: Array) -> float:
 				break
 			still = 0 if left < best - 0.05 else still + 1
 			best = minf(best, left)
+			# (a door that is shut is opened, as anybody would)
+			if still > 6 and "Open" in p.aimed.get("verbs", []):
+				await d._press("use")
+				doors += 1
+				still = -20
 			if still > 40:
 				d._key("forward", false)
+				d._because("stuck at %s; before one: %s %s" % [w.works_spot(me, true).snapped(Vector3.ONE * 0.01), p.aimed.get("name", "nothing"), p.aimed.get("verbs", [])])
 				return left
 			p.look_at_point(Vector3(goal.x, me.y + 1.6, goal.z))
 			await game.get_tree().process_frame
@@ -224,7 +246,7 @@ func _mill_door() -> void:
 	w.player_at(w.works_spot(Vector3(door.x, 1.0, door.z - 3.0), false) + Vector3(0, 0.1, 0))
 	await d._wait(0.3)
 	var off := await _walk([Vector3(door.x, 1.0, door.z + 2.0), Vector3(door.x, 1.0, 4.5), Vector3(desk.x, 1.0, desk.z - 0.5)])
-	d._check("one walks in from the street, up to the scales (%.1f m from them)" % w.player_spot().distance_to(w.works_spot(desk, false)), off == 0.0)
+	d._check("one walks in from the street, up to the scales (%.1f m from them, %d doors)" % [w.player_spot().distance_to(w.works_spot(desk, false)), doors], off == 0.0)
 	# ---- and what stands before one has a name, and a key
 	for q: Array in [["weigh", "works_intake", "the page of the Intake"], ["tally", "works_tally", "the page of the counting-house"], ["header", "works_desk", "the desk of a station"]]:
 		if not d._check("one sees the desk of %s" % q[0], await _before(q[0])):
@@ -296,6 +318,34 @@ func _mill_map() -> void:
 		d._check("before %s: %s" % [st, "; ".join(seen.keys().map(func(n): return "%s [%s]" % [n, seen[n]]))], seen.size() > 0 and not seen.keys().any(func(n): return String(n) == "" or String(n).contains("_")))
 
 
+## Whoever stands behind the scales, or in the shop beside them, is spoken to; and whoever says that they would like to trade has the page of that counter before them.
+func _mill_keeper() -> void:
+	if not await _come():
+		return
+	for q: Array in [["weigh", "works_intake"], ["store", "works_store"]]:
+		var at: Vector3 = w.works_spot(w.works_house(int(black))["posts"].filter(func(x): return x["id"] == q[0])[0]["at"], false)
+		w.player_at(w.settle(at + Vector3(0, 0.4, 0)))
+		await d._until(w.player_ready, 30.0)
+		var them := 0
+		await d._wait(0.5)
+		for f: Dictionary in w.faces(12.0):
+			var role := String(w.person(int(f["id"])).get("role", ""))
+			if them == 0 and role.to_lower().contains("keep") and not w.droid(int(f["id"])).has("class"):
+				them = int(f["id"])
+			d._because("%s: %s, %s, %.1f m" % [f["name"], role, f["doing"], w.feet_of(int(f["id"])).distance_to(w.player_spot())])
+		if them == 0:
+			d._because("nobody stands behind the counter of %s at %s" % [q[0], game.hud.me["time"]])
+			continue
+		game.meet(them)
+		await d._until(func(): return game.screen != null and game.screen.age > 0.4 and game.screen.get("talk") != null and not game.screen.talk.get("choices", []).is_empty(), 12.0)
+		var said: Array = game.screen.talk.get("choices", []).map(func(c): return c["ask"]) if game.screen else []
+		await d._click("do_trade")
+		d._check("whoever trades with %s has the page of that counter (%s)" % [w.person(them).get("name", ""), said], await d._until(func(): return game.screen != null and String(game.screen.name) == q[1] and game.screen.age > 0.3 and game.screen.d.size() > 0, 6.0))
+		if game.screen:
+			await _shuts("the page")
+		game.shut_all()
+
+
 # ------------------------------------------------------------- the Intake
 
 func _mill_scales() -> void:
@@ -313,7 +363,7 @@ func _mill_scales() -> void:
 	d._check("a list off the pile is in the bag: %s" % _says(), _bag(func(q): return q["name"] == "list of dues").size() == 1)
 	await d._click("dues")
 	d._check("and one is enough: %s" % _says(), s.bad and _bag(func(q): return q["name"] == "list of dues").size() == 1)
-	game.shut_all()
+	await _reads("list of dues")
 	await _is_sold()
 	await _is_left()
 	await _is_kept()
@@ -414,7 +464,7 @@ func _is_kept() -> void:
 	var q: Dictionary = w.works_card(lot, no)
 	d._check("kept for %d days, at a coin a day: %.2f; %s" % [days, c[0], _says()], days == 5 and absf(c[0] + 5.0) < 0.02 and absf(c[0] - c[1]) < 0.02)
 	d._check("there is a K on them until then: %s, %.1f days" % [q.get("means", ""), q.get("kept", 0.0)], absf(float(q["kept"]) - 5.0) < 0.2 and float(q["paid"]) == 0.0)
-	game.shut_all()
+	await _reads("half of a ticket")
 
 
 func _is_traded() -> void:
@@ -509,6 +559,9 @@ func _station(st: String) -> void:
 		n += int(await _lever(s, st, o, n))
 	d._check("%s: %d of its %d levers have been down" % [st, n, all.size()], n > 0)
 	await _shuts("the desk of %s" % st)
+	if d._slot("slip off a desk") >= 0:
+		await _reads("slip off a desk")
+		w.throw_from(d._slot("slip off a desk"), 9999)
 
 
 ## A lever, with somebody it is meant for. True: it has been down.
@@ -629,7 +682,7 @@ func _at_the_shop() -> Screen:
 		await d._wait(0.1)
 		var a: Dictionary = game.player.aimed
 		if a.get("kind", "") == "prop" and a["verbs"].size() > 0 and a["dist"] < 3.3:
-			var key: String = ["use", "other"][mini(Array(a["verbs"]).find("Look through it"), 1)] if "Look through it" in a["verbs"] else ""
+			var key: String = ["use", "other"][mini(Array(a["verbs"]).find("See what there is"), 1)] if "See what there is" in a["verbs"] else ""
 			if key != "":
 				var s := await _opens("works_store", key)
 				if s:
@@ -805,6 +858,8 @@ func _mill_wall() -> void:
 	# ---- whole again: a head on the wall
 	await _together(s)
 	await _shuts("the counting-house")
+	await _reads("third copy of a form")
+	await _reads("docket on a wire")
 
 
 ## Form nine.

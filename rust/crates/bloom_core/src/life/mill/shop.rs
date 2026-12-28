@@ -130,7 +130,7 @@ impl Society {
         Stall { what: Goods::Ticket(o.no), board, name, words, lot: o.lot, coins: o.coins, who, was: 0 }
     }
     /// What would be asked for something out of the works.
-    fn worth_there(&self, it: &It) -> f32 {
+    pub(super) fn worth_there(&self, it: &It) -> f32 {
         let kilo = |l: &Load, per: f32| (l.grams as f32 / 1000.0 * per).max(1.0);
         match it {
             // (there is somebody in it. That is extra, or it is off: it depends on how one looks at it)
