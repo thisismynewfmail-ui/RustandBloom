@@ -2007,7 +2007,7 @@ pub mod tests {
         let desks: Vec<Id> = at_desks(&s).into_iter().map(|q| q.0).collect();
         assert!(!desks.is_empty(), "there is nobody at any desk");
         let day = (s.clock.t / DAY).floor();
-        let (mut there, mut all) = (0, 0);
+        let (mut there, mut all, mut works) = (0, 0, 0);
         // (whatever day of the week it is, and whatever they are keeping)
         for d0 in 1..8 {
             s.advance((day + d0 as f64) * DAY + 3.0 * HOUR);
@@ -2016,6 +2016,8 @@ pub mod tests {
                 all += 1;
                 let here = p.alive() && s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.lot == Some((w.town, w.lot)) && e.arrive <= s.clock.t);
                 there += here as usize;
+                // (with an arm off, on a stand at the works, she can hardly be here. That is a matter of arms, and not of what draws her away)
+                works += (!here && (s.being_seen_to(*i, None) || s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Refit))) as usize;
                 if !here {
                     // (and where is she, then? How sound she is, and how often she has been mended)
                     let d = p.droid.as_deref().expect("made");
@@ -2030,9 +2032,8 @@ pub mod tests {
                 assert!(!s.able(*i) || f.open == (0.0, 24.0) && f.is_open(3.0), "{} is shut, and {} is sitting in it", f.name, p.name());
             }
         }
-        eprintln!("{there} of {all}");
-        // (one of them is at the works having an arm seen to, and one has gone to see somebody. Most nights she is there)
-        assert!(there * 10 > all * 6, "{there} of {all}");
+        eprintln!("{there} of {all}, and {works} times at the works");
+        assert!(there * 10 > (all - works) * 8 && works * 3 < all, "{there} of {all}, and {works} times at the works");
         // and nobody else has to stay up for it
         for i in &desks {
             let w = s.p(*i).post.expect("a desk");

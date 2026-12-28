@@ -1844,6 +1844,64 @@ mod tests {
         assert!(bad.is_empty(), "{n} things are wrong:\n  {}", bad.into_iter().take(40).collect::<Vec<_>>().join("\n  "));
     }
 
+    /// One of them on open ground, and what light there is in it with every lamp on: red, green, blue, and the sky.
+    fn lit(q: &Plan) -> impl Fn(i32, i32, i32) -> [u8; 4] {
+        use crate::world::chunk::{ix, ColRef, Column};
+        const UP: i32 = 40;
+        let v: Vec<ColRef> = (0..16)
+            .map(|i| {
+                let (cx, cz) = (i % 4 - 1, i / 4 - 1);
+                let mut c = Column::empty(cx, cz);
+                for z in 0..32 {
+                    for x in 0..32 {
+                        for y in 0..=UP {
+                            c.set(x, y, z, STONE);
+                        }
+                        for y in -q.c.below..q.c.h {
+                            let s = q.c.get(cx * 32 + x, y, cz * 32 + z);
+                            if s != KEEP {
+                                c.set(x, UP + y, z, s);
+                            }
+                        }
+                    }
+                }
+                c.rebuild_top();
+                std::sync::Arc::new(parking_lot::RwLock::new(c))
+            })
+            .collect();
+        let l: Vec<_> = (0..4).map(|i| crate::world::light::solve(&std::array::from_fn(|k| v[(i / 2 + k / 3) * 4 + i % 2 + k % 3].clone()), &mut Default::default())).collect();
+        move |x, y, z| {
+            let v = l[((z >> 5) * 2 + (x >> 5)) as usize][((UP + y) >> 5) as usize].get(ix(x & 31, UP + y, z & 31));
+            [8, 4, 0, 12].map(|s| (v >> s & 15) as u8)
+        }
+    }
+
+    /// Somebody lies there and is seen to, and somebody else stands on a shelf and looks out: one ought to be able to see them. So there is a
+    /// light over every bench, and the lamps of a hall of racks reach the faces in them.
+    #[test]
+    fn it_is_not_done_in_the_dark() {
+        let (mut bad, mut least, mut n) = (vec![], [15u8; 2], [0; 2]);
+        for q in some() {
+            let l = lit(&q);
+            for t in &q.c.props {
+                let bench = matches!(t.kind, p::ASSEMBLY_BENCH | p::DIAGNOSTIC_FRAME);
+                if !bench && berths::sockets(t.kind) == 0 {
+                    continue;
+                }
+                let [x, y, z] = t.pos.map(|v| v.floor() as i32);
+                // (whatever is over it, or before it)
+                let k = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().map(|(a, b)| l(x + a, y + 1, z + b)).map(|c| c[0].max(c[1]).max(c[2])).max().unwrap_or(0);
+                let i = !bench as usize;
+                (least[i], n[i]) = (least[i].min(k), n[i] + 1);
+                if k < [9, 5][i] {
+                    bad.push(format!("{}: {} at {:?} has {k}", name(&q), DEFS[t.kind as usize].name, t.pos));
+                }
+            }
+        }
+        eprintln!("{} benches with at least {} on them, {} places for a head with {}", n[0], least[0], n[1], least[1]);
+        held(bad);
+    }
+
     /// A bench nobody has a word for is a table: all of these have somebody who works at them, the one nearest the street
     /// first of all, and there is somebody to sell, somebody to mend, somebody to write it down.
     #[test]
