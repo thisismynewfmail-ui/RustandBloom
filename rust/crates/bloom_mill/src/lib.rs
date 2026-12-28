@@ -1,0 +1,27 @@
+//! The millwright: machines made of parts that move, for Rust & Bloom.
+//!
+//! It knows nothing of the world, so that a machine can be looked at in a second or two. What there is:
+//!
+//! * `paint.rs`, `stuff.rs`: what things are made of, a square at a time;
+//! * `kit.rs`, `shapes.rs`, `arm.rs`: the bench on which a machine is put together, and larger things to put it together from;
+//! * `rig.rs`: a machine as it moves; `body.rs`: whoever is in it;
+//! * `score.rs`: what it does with them, written anew each time out of a seed;
+//! * `draw.rs`: a picture of it, without any engine.
+
+pub mod arm;
+pub mod body;
+pub mod check;
+pub mod dice;
+pub mod doll;
+pub mod draw;
+pub mod fly;
+pub mod kit;
+pub mod paint;
+pub mod phrases;
+pub mod rig;
+pub mod score;
+pub mod shapes;
+pub mod squash;
+pub mod station;
+pub mod stuff;
+pub mod track;
