@@ -8,7 +8,7 @@ use super::*;
 use crate::civ::arch::RECYCLER;
 use crate::civ::style::KURO;
 use crate::droid::{Berth, Change, Seat};
-use crate::life::bay::tests::{both, money, until};
+use crate::life::bay::tests::{both, money};
 use crate::life::made::tests::in_order;
 use crate::life::made::Draft;
 use crate::life::mind::Goal;
@@ -334,7 +334,6 @@ fn the_old_for_the_new() {
     assert!(s.p(old).memory.iter().any(|m| matches!(m.act, Deed::Parted | Deed::Hung) && m.by == owner));
     assert!(s.towns[y.0 as usize].news.iter().any(|n| n.act == Deed::Hung && n.by == owner), "the town has heard of it");
     assert!(droid(&s, old).past.iter().any(|p| p.what == Change::Sold));
-    let _ = until;
 }
 
 /// What may be ticked costs what it says on the board, and is written on the slip; and nobody pays with what they have not got.

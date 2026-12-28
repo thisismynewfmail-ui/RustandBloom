@@ -213,7 +213,7 @@ impl Heads {
             }
             if !o.dealt.is_empty() { o.lays_them_out(dist, parent, store) }
         }
-        self.floor.flush();
+        // (the sheet goes to the card when everybody has written on it: `BloomWorld::show_life`)
         // ---- and what is heard of all of them. (It goes on until it is said to have stopped: whichever has not been worked out in this picture goes on as it did in the last)
         self.hums.clear();
         for o in self.all.values_mut() {
@@ -486,7 +486,7 @@ fn laid_on(a: Mask, b: Mask) -> Mask {
 }
 
 /// What light there is at a place near one of them; and none that counts, inside a wall.
-fn round_it(r: &mut Reader, q: Vec3) -> [f32; 4] {
+pub(crate) fn round_it(r: &mut Reader, q: Vec3) -> [f32; 4] {
     let c = q.floor().as_ivec3();
     if full_opaque(r.get(c.x, c.y, c.z)) { [0.0, 0.0, 0.0, -1.0] } else { lit::light(r, q) }
 }
@@ -554,7 +554,7 @@ fn body_of(id: Id, you: &You, cast: &Cast) -> Option<Body> {
     Some(b)
 }
 /// Whoever is nearest has their eyes there.
-fn nearest_eyes(at: Vec3, you: &You, cast: &Cast) -> Option<Vec3> {
+pub(crate) fn nearest_eyes(at: Vec3, you: &You, cast: &Cast) -> Option<Vec3> {
     let mine = you.here.then(|| ((you.pos - at).length(), you.eye));
     let theirs = cast.near(at, 7.0).filter(|v| cast.is_up(v.1)).map(|v| ((v.0 - at).length(), v.1)).min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|v| cast.face(v.1).map(|f| (v.0, f)));
     match (mine, theirs) { (Some(a), Some(b)) => Some(if a.0 <= b.0 { a.1 } else { b.1 }), (a, b) => a.or(b).map(|v| v.1) }.filter(|e| (*e - at).length() < 14.0)

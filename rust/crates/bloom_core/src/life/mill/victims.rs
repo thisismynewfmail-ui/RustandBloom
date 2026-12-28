@@ -9,7 +9,7 @@
 //!
 //! And if they come out it stays with them ([`Marks`]): a noise, a colour, a hand at the back of the neck.
 
-use super::{Id, It, Mill, Place};
+use super::{Id, Mill, Place};
 use crate::droid::{Change, Class, Droid};
 use crate::life::person::{Deed, Memory, Person, Post, Role};
 use crate::life::society::Society;
@@ -272,7 +272,7 @@ impl Marks {
 impl Mill {
     /// Everybody who is somebody and travels in it, or is in something's hands: which token, and who.
     pub(in crate::life) fn souls(&self) -> impl Iterator<Item = (Tok, Id, Where)> + '_ {
-        self.works.flow.toks.iter().filter_map(|t| match t.c.it { It::Soul(id) => Some((t.id, id, t.at)), _ => None })
+        self.works.flow.toks.iter().flat_map(|t| t.c.all().map(|id| (t.id, id, t.at)))
     }
     pub(in crate::life) fn token_of(&self, who: Id) -> Option<Tok> {
         self.souls().find(|s| s.1 == who).map(|s| s.0)

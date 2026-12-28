@@ -22,6 +22,7 @@ pub mod cast;
 pub mod drain;
 pub mod exam;
 pub mod forge;
+pub mod foundry;
 pub mod furnace;
 pub mod gills;
 pub mod graft;
@@ -338,6 +339,7 @@ pub fn place(id: &str, s: &Spec, n: u16) -> Option<glam::Affine3A> {
         "headline" => Some(headline::place(s, n)),
         "hopper" => Some(hopper::place(s, n)),
         "stacker" => Some(stacker::place(s, n)),
+        "magnet" => Some(magnet::place(s, n)),
         _ => None,
     }
 }

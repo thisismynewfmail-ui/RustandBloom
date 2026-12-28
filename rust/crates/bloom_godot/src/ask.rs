@@ -66,8 +66,11 @@ impl BloomWorld {
     /// What the machines near by have let be heard since one asked last, and what goes on in them just now: `hear` in `mill_noise.gd` wants it like that.
     #[func]
     fn mill_heard(&mut self) -> VarArray {
-        let (once, soon) = (std::mem::take(&mut self.heads.heard), std::mem::take(&mut self.heads.soon));
-        crate::mill_ear::told(&once, &self.heads.hums, &soon)
+        let (mut once, mut soon) = (std::mem::take(&mut self.heads.heard), std::mem::take(&mut self.heads.soon));
+        once.append(&mut self.works.heard);
+        soon.append(&mut self.works.soon);
+        let hums: Vec<_> = self.heads.hums.iter().chain(&self.works.hums).copied().collect();
+        crate::mill_ear::told(&once, &hums, &soon)
     }
     /// How far one can look before something solid is in the way.
     #[func]

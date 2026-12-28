@@ -364,6 +364,21 @@ impl Copying {
         let any = |v: std::ops::RangeInclusive<u32>| v.into_iter().any(|k| self.has >> k & 1 == 1);
         if self.painted { 4 } else if any(9..=22) { 3 } else if any(3..=8) { 2 } else { 1 }
     }
+    /// If it is to be without the pain: the coldest of them, and no more than so many. (Not the last: that she has watched it is not to be had out. And a station has shears of its own, and says
+    /// itself what it has cut.)
+    fn marks_the_cold(&mut self) {
+        if self.form.kind != Kind::Gentle || self.run == Run::Works {
+            return;
+        }
+        let mut v: Vec<usize> = (0..self.beads.len().saturating_sub(1)).filter(|k| self.beads[*k].feel < DARK).collect();
+        v.sort_by(|a, b| self.beads[*a].feel.total_cmp(&self.beads[*b].feel));
+        v.into_iter().take(CUTS).for_each(|k| self.beads[k].cut = true);
+    }
+    /// Which of them is the coldest, of those that go over.
+    fn coldest(&self) -> Option<usize> {
+        let n = self.paid().min(self.beads.len().saturating_sub(1));
+        (0..n).filter(|k| self.beads[*k].feel < DARK && !self.beads[*k].cut).min_by(|a, b| self.beads[*a].feel.total_cmp(&self.beads[*b].feel))
+    }
     /// What the station has to know besides which of the seven it is: as far as what it is to go (1 .. 4); whether as it was; how each of the eleven feels, cold, neither or warm; and
     /// which way the class of the other head lies (`copyist_score::Order`, `Job::kind`).
     pub fn for_the_station(&self) -> (u8, bool, [i8; BEADS]) {
@@ -751,7 +766,10 @@ impl Society {
             c.said = Some(a);
             if heard && c.gone == 0 {
                 match a {
-                    Answer::OnlyTheGood if c.form.kind == Kind::True => c.form.kind = Kind::Gentle,
+                    Answer::OnlyTheGood if c.form.kind == Kind::True => {
+                        c.form.kind = Kind::Gentle;
+                        c.marks_the_cold();
+                    }
                     Answer::WhatWillItBeTold if c.form.kind == Kind::True => c.form.kind = Kind::Knows,
                     _ => {}
                 }
@@ -814,13 +832,7 @@ impl Society {
         let fear = q.mood.fear.max(0.4 * q.nature().temper.neuro);
         self.at_that(no, |_, c| {
             (c.hands, c.cruel, c.seen, c.beads, c.nine) = (hands, cruel, now, beads, nine);
-            // (a station has shears of its own, and says itself what it has cut)
-            if c.form.kind == Kind::Gentle && c.run != Run::Works {
-                // the coldest of them, and no more than so many. (Not the last: that she has watched it is not to be had out)
-                let mut v: Vec<usize> = (0..c.beads.len().saturating_sub(1)).filter(|k| c.beads[*k].feel < DARK).collect();
-                v.sort_by(|a, b| c.beads[*a].feel.total_cmp(&c.beads[*b].feel));
-                v.into_iter().take(CUTS).for_each(|k| c.beads[k].cut = true);
-            }
+            c.marks_the_cold();
             if own_ills {
                 let mut r = c.dice(0x111);
                 let none = |i: Ill| match c.form.kind { Kind::Voice => !matches!(i, Ill::Crossed | Ill::Burnt), Kind::Other => matches!(i, Ill::Torn | Ill::TooSoon | Ill::Odd), _ => false };
@@ -843,6 +855,42 @@ impl Society {
         }
         self.words_at(&c, b);
         self.at_that(no, |_, c| (c.beat, c.painted) = (b, c.painted || b == Beat::Painted));
+        if c.hands == 0 || !self.p(id).wakeful() {
+            return;
+        }
+        match hand_of(self.p(c.hands)) {
+            // the one who cannot bear it asks her, and writes it down
+            Hand::Sorry if b == Beat::Seated && c.said.is_none() => if let Some((_, t)) = self.asks_her(c.hands, no) {
+                self.aloud(id, c.hands, t, 0.45);
+            },
+            // and one that enjoys it waits until the mouth is to be painted, and tells her what the word means that is on the form
+            Hand::Relishes if b == Beat::Painted && c.form.kind == Kind::Moved => {
+                self.shakes(id, Mood { fear: 0.45, sadness: 0.40, surprise: 0.30, ..Mood::default() });
+                let now = self.clock.t;
+                let t = self.people[id as usize].tie_mut(c.hands, now);
+                (t.like, t.fear) = ((t.like - 0.25).max(-1.0), (t.fear + 0.25).min(1.0));
+            }
+            _ => {}
+        }
+    }
+    /// The reel is stopped with that one in the gate, and it is played again. Whoever does it likes to see what it does. It is a little darker afterwards, in both of them.
+    fn once_more(&mut self, no: u32, k: u8) {
+        let Some(c) = self.copying(no).cloned() else { return };
+        let (of, k) = (c.form.of, k as usize);
+        let Some(b) = c.beads.get(k).cloned() else { return };
+        self.double_hurts(no, 0.22);
+        if let Some(m) = self.people[of as usize].memory.iter_mut().find(|m| b.act == Some(m.act) && (b.when - m.when).abs() < 1e-3) {
+            m.feel = (m.feel - 0.04).max(-1.0);
+        }
+        if self.live.contains(&of) && c.run == Run::Bench {
+            let mut r = c.dice(0x0AC3 + k as i64);
+            if c.hands > PLAYER {
+                let l = *r.pick(twins::at_the_lever(Hand::Relishes, Beat::Thread));
+                let t = self.voiced(c.hands, l, &c, &mut r);
+                self.aloud(c.hands, of, t, 0.5);
+            }
+            self.aloud(of, 0, format!("{}.", capital(b.text.trim_end_matches(".."))), 0.25);
+        }
     }
     /// It goes through somebody, where it can be seen.
     fn shakes(&mut self, id: Id, m: Mood) {
@@ -1940,6 +1988,7 @@ impl Society {
             Step::Fit(k) => self.double_gets(no, k),
             Step::Hurt(h) => self.double_hurts(no, h),
             Step::Begin => { self.double_begins(no); }
+            Step::Again(k) => self.once_more(no, k),
             Step::Bead(k) => self.double_is_given(no, k),
             Step::Cut(k) => self.double_is_spared(no, k),
             Step::Wrong(i) => self.double_went_wrong(no, i),
@@ -2234,7 +2283,7 @@ fn hangs_on(b: &Bead, m: &Memory, of: Id) -> bool {
 
 /// One thing that is done, where a house does it by the clock.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Step { Beat(Beat), Fit(u8), Hurt(f32), Begin, Bead(u8), Cut(u8), Wrong(Ill), Open, Out, Turn, Done }
+enum Step { Beat(Beat), Fit(u8), Hurt(f32), Begin, Again(u8), Bead(u8), Cut(u8), Wrong(Ill), Open, Out, Turn, Done }
 
 /// All that is done, and at which second. It is the same every time it is asked for.
 fn steps(c: &Copying) -> Vec<(f32, Step)> {
@@ -2277,12 +2326,18 @@ fn steps(c: &Copying) -> Vec<(f32, Step)> {
             Beat::Thread => {
                 v.push((t, Step::Begin));
                 let snaps = ill(Ill::Snapped).then(|| 2 + r.below(BEADS - 4));
+                // (and whoever enjoys it stops the reel at the coldest of them)
+                let again = c.coldest().filter(|_| c.cruel > 0.60);
                 for k in 0..paid {
                     let at = t + 0.8 + (long - 1.0) * (k as f32 + 0.6) / paid as f32;
                     // (which of them it is that breaks off: never the last, and none that is had out in any case)
                     let broke = snaps == Some(k) && !c.beads[k].cut;
                     if broke {
                         v.push((at - 0.4, Step::Wrong(Ill::Snapped)));
+                    }
+                    if again == Some(k) && !broke {
+                        v.push((at - 0.7, Step::Again(k as u8)));
+                        v.push((at - 0.2, Step::Again(k as u8)));
                     }
                     v.push((at, if broke || c.beads[k].cut { Step::Cut(k as u8) } else { Step::Bead(k as u8) }));
                 }
@@ -2970,6 +3025,46 @@ mod tests {
         assert_eq!(s.what_she_would_say(of), Answer::OnlyTheGood);
         s.asks_her(PLAYER, no);
         assert_eq!(s.copying(no).expect("in the book").form.kind, Kind::Gentle);
+    }
+
+    /// Who it is at the lever is a good half of it. One of them stops the reel at the worst that there is, and plays it again; and tells her what the word means that is on the form, before the mouth is painted.
+    /// Another one asks her, and what she says counts.
+    #[test]
+    fn it_matters_whose_hand_is_on_the_lever() {
+        let (mut s, w, _) = both();
+        let v = folk(&s, w.0);
+        let (bad, good) = (v[v.len() - 1], v[v.len() - 2]);
+        for (i, aggro, empathy, agree) in [(bad, 0.95, 0.10, 0.2), (good, 0.15, 0.95, 0.7)] {
+            s.p_mut(i).pheno();
+            let t = &mut std::sync::Arc::make_mut(s.p_mut(i).pheno.as_mut().expect("a nature")).temper;
+            (t.aggro, t.empathy, t.agree) = (aggro, empathy, agree);
+        }
+        assert_eq!((hand_of(s.p(bad)), hand_of(s.p(good))), (Hand::Relishes, Hand::Sorry));
+        let mut after = vec![];
+        for hands in [bad, good] {
+            let (of, [_, _, cruel]) = her(&mut s, w, Class::Nandroid);
+            let worst = |s: &Society| s.p(of).memory.iter().filter(|m| m.by == cruel).map(|m| m.feel).fold(0.0f32, f32::min);
+            let was = worst(&s);
+            let no = s.copying_for(w, 0, plain(of, Kind::Moved), 0.0, Run::Bench);
+            s.double_is_seated(no, hands, false);
+            let c = s.copying(no).expect("in the book").clone();
+            assert_eq!(steps(&c).iter().filter(|x| matches!(x.1, Step::Again(_))).count(), if hands == bad { 2 } else { 0 });
+            // (as far as the wire)
+            let at = steps(&c).iter().find(|x| x.1 == Step::Begin).expect("a wire").0;
+            s.at_that(no, |_, c| c.t = at - 0.01);
+            s.does_what_is_due(no);
+            after.push((s.p(of).mood.fear, s.copying(no).expect("in the book").said.is_some()));
+            s.runs_through(no);
+            assert_eq!(worst(&s) < was - 0.05, hands == bad, "{was} and {}", worst(&s));
+        }
+        eprintln!("how afraid she was, and was she asked: {after:?}");
+        assert!(after[0].0 > after[1].0 && !after[0].1 && after[1].1);
+        // ---- most of those who work there are neither the one nor the other
+        let c = s.clock;
+        let all: Vec<Hand> = s.people.iter().skip(20).filter(|q| q.alive() && !q.made() && q.adult(&c)).map(hand_of).collect();
+        let share = |h: Hand| all.iter().filter(|x| **x == h).count() as f32 / all.len() as f32;
+        eprintln!("of {} people {:.2} would enjoy it, and {:.2} could not bear it", all.len(), share(Hand::Relishes), share(Hand::Sorry));
+        assert!((0.01..0.30).contains(&share(Hand::Relishes)) && (0.03..0.55).contains(&share(Hand::Sorry)));
     }
 
     /// It takes as long as it takes, by the clock; and if the world is written down in the middle of it, and opened again, it goes on from there and comes to the same.

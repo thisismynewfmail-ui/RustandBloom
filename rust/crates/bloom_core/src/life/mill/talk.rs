@@ -494,7 +494,7 @@ pub(in crate::life) fn over_the_counter(about: &str, k: &Known, bent: Temper, r:
 }
 /// Is there anybody in it whom one could talk to?
 pub(in crate::life) fn is_anybody(it: &It) -> bool {
-    matches!(it, It::Soul(_))
+    matches!(it, It::Soul(_) | It::Pair(..))
 }
 
 #[cfg(test)]

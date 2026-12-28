@@ -1,0 +1,127 @@
+class_name WorksPage
+extends DroidPage
+## What the pages of a scrap works have in common: the house they stand in, whoever is on them behind glass, one's eyes on the machine while the page lies beside it,
+## one line at the foot that says what came of it, and a way through all of it for whoever has neither a mouse nor a keyboard in their hands.
+##
+## Nothing is decided on any of them. What can be had there, what it costs and why not is worked out in the library (`life/mill/lever.rs`, `desk.rs`, `shop.rs`,
+## `wall.rs`), and whatever comes back as words is a whole sentence: no words, and it has been done.
+
+const PAPER_INK := Color("22306e")  # the pen that is on a chain
+
+var lot := Vector2i.ZERO
+var house := 0  # 0 the municipal one, 1 the black one
+var d := {}
+var said := ""  # what came of the last thing one did
+var bad := false
+var _said_t := 0.0
+var _t := 0.0
+var _stick := Vector2.ZERO
+var _stick_t := 0.0
+
+
+## So often is it asked anew, seconds.
+const OFTEN := 0.3
+
+
+func _process(dt: float) -> void:
+	super(dt)
+	_said_t += dt
+	_t -= dt
+	if _t <= 0.0:
+		_t = OFTEN
+		_look()
+	_by_stick(dt)
+
+
+## Override: ask the world how things stand.
+func _look() -> void:
+	pass
+
+
+## What came of it: a sentence why not, or nothing and then `well`, with the noise it made. True if it was done.
+func _came(word: String, noise: String, well := "") -> bool:
+	bad = word != ""
+	said = word if bad else well
+	_said_t = 0.0
+	game.sound("click" if bad else noise, 0.7)
+	_look()
+	return not bad
+
+
+func _iron() -> Dictionary:
+	return WorksIron.of(house)
+
+
+## The one line at the foot, as long as it takes to read it and then somewhat paler.
+func _foot(r: Rect2, otherwise := "") -> void:
+	var words := said if said != "" else otherwise
+	if words == "":
+		return
+	var tone := (UI.AMBER if bad else UI.GLOW) if said != "" else UI.DIM
+	var v := UI.flow(words, 15, r.size.x)
+	for i in mini(v.size(), 2):
+		UI.text(self, r.position + Vector2(0, 15.0 + i * 19.0), v[i], 15, Color(tone, 1.0 if _said_t < 6.0 or bad else 0.75))
+
+
+## Turn round to something, so that it stands in the middle of what this page leaves of the picture: `left` units of it, from the left edge on.
+func _face_it(at: Vector3, left: float, dt: float, quick := 5.0) -> void:
+	if at == Vector3.ZERO or game.player == null:
+		return
+	var cam: Camera3D = game.player.cam
+	var v: Vector3 = at - cam.global_position
+	if v.length() < 0.6 or v.length() > 30.0:
+		return
+	var p := cam.get_camera_projection()
+	var off := atan((1.0 - left / size.x) / maxf(p.x.x, 0.05))
+	var k := 1.0 - exp(-dt * quick)
+	game.player.yaw = lerp_angle(game.player.yaw, atan2(-v.x, -v.z) - off, k)
+	game.player.pitch = lerpf(game.player.pitch, clampf(atan2(v.y, Vector2(v.x, v.z).length()), -1.2, 1.2), k)
+
+
+# ------------------------------------------------------------- without a mouse
+
+## Whoever has a pad in their hands goes the same ways as whoever has only the arrows: the cross or the left stick from one thing to the next, the lower key presses
+## it, the right-hand one puts the page away, the shoulders turn the pages, and the right stick rolls whatever list the pointer is on.
+func _input(e: InputEvent) -> void:
+	if not visible or not is_processing():
+		return
+	if e is InputEventJoypadButton and e.pressed:
+		match e.button_index:
+			JOY_BUTTON_DPAD_LEFT: _steer(Vector2.LEFT)
+			JOY_BUTTON_DPAD_RIGHT: _steer(Vector2.RIGHT)
+			JOY_BUTTON_DPAD_UP: _steer(Vector2.UP)
+			JOY_BUTTON_DPAD_DOWN: _steer(Vector2.DOWN)
+			JOY_BUTTON_A: _press_it()
+			JOY_BUTTON_B: close()
+			JOY_BUTTON_LEFT_SHOULDER: _leaf_by(-1)
+			JOY_BUTTON_RIGHT_SHOULDER: _leaf_by(1)
+			_: return
+		get_viewport().set_input_as_handled()
+	elif e is InputEventJoypadMotion:
+		match e.axis:
+			JOY_AXIS_LEFT_X: _stick.x = e.axis_value
+			JOY_AXIS_LEFT_Y: _stick.y = e.axis_value
+
+
+func _by_stick(dt: float) -> void:
+	_stick_t -= dt
+	if _stick.length() < 0.55:
+		_stick_t = 0.0
+		return
+	if _stick_t > 0.0:
+		return
+	_stick_t = 0.24
+	_steer(Vector2(signf(_stick.x), 0) if absf(_stick.x) > absf(_stick.y) else Vector2(0, signf(_stick.y)))
+
+
+func _press_it() -> void:
+	var e := InputEventKey.new()
+	e.keycode = KEY_ENTER
+	e.pressed = true
+	_by_keys = true
+	key(e)
+
+
+## Override: the page before this one, or the one after it.
+func _leaf_by(_i: int) -> void:
+	pass

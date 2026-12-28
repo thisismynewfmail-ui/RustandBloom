@@ -207,6 +207,12 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "cast" => &[("arm.on.mill.drip", [0.8, 0.5, 0.0], 0.9, 0.9), ("arm.on.mill.steam", [-0.8, 1.2, 0.4], 0.5, 0.95)],
         "book" => &[("arm.on.mill.gasring", [0.6, 0.8, 0.4], 0.8, 0.8)],
         "forge" => &[("arm.on.mill.steamwait", [0.0, 4.0, 0.4], 0.9, 1.0), ("arm.on.mill.oven", [1.9, 1.0, 1.0], 0.8, 1.0)],
+        // ---- built round a head, or six: small, and close to one's ear
+        "rack" => &[("arm.on.mill.head.breath", [0.0, 0.35, -0.1], 0.50, 0.9)],
+        "frame" => &[("arm.on.mill.head.clockwork", [0.0, 1.9, 0.2], 0.22, 0.8)],
+        "post" => &[("arm.on.mill.head.clockwork", [0.0, 0.67, -0.2], 0.18, 1.3)],
+        "niche" => &[("arm.on.mill.head.breath", [0.0, 0.4, -0.1], 0.20, 1.2)],
+        "heap" => &[("arm.on.mill.head.wire", [0.0, 1.4, 0.0], 0.30, 1.0), ("arm.on.mill.head.whisper", [0.1, 0.5, -0.3], 0.35, 1.0)],
         _ => &[],
     }
 }

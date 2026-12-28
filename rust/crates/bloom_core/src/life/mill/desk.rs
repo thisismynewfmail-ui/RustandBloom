@@ -537,7 +537,7 @@ impl Society {
 }
 /// Is that somebody who is at a works to be weighed, by what they are? (For whoever draws up lists.)
 pub fn is_somebody(it: &It) -> bool {
-    matches!(it, It::Soul(_))
+    matches!(it, It::Soul(_) | It::Pair(..))
 }
 /// He, him, his.
 pub fn pronouns(q: &Person) -> [&'static str; 3] {

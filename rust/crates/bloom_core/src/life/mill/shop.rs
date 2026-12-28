@@ -106,7 +106,7 @@ impl Society {
     }
     fn stall_of(&self, o: &Offer) -> Stall {
         let (board, name, words, who) = match &o.it {
-            It::Soul(id) => {
+            It::Soul(id) | It::Pair(id, _) => {
                 let q = self.p(*id);
                 let d = q.droid.as_deref();
                 let flat = d.is_some_and(is_flat);
@@ -134,6 +134,7 @@ impl Society {
         match it {
             // (there is somebody in it. That is extra, or it is off: it depends on how one looks at it)
             It::Soul(id) => self.p(*id).droid.as_deref().map_or(4.0, |d| if is_flat(d) { 3.0 + d.mass() * 0.05 + if d.on { 4.0 } else { 0.0 } } else { d.worth() * 0.5 }),
+            It::Pair(a, b) => self.worth_there(&It::Soul(*a)) + 0.5 * self.worth_there(&It::Soul(*b)),
             It::Part(x) => x.worth() * 0.8,
             It::Block(v) => 2.0 + v.iter().map(|x| x.mass()).sum::<f32>() * 0.05,
             It::Load(l) => kilo(l, 0.4),
@@ -187,7 +188,7 @@ impl Society {
         m.store.push(Offer { no, it, lot, coins, since: now });
         // (there is only so much room. What has lain there longest, and is nobody, goes down again as metal)
         while m.store.len() > 90 {
-            let Some(k) = m.store.iter().position(|o| !matches!(o.it, It::Soul(_) | It::Ware(Ware::Grafted { .. }))) else { break };
+            let Some(k) = m.store.iter().position(|o| !matches!(o.it, It::Soul(_) | It::Pair(..) | It::Ware(Ware::Grafted { .. }))) else { break };
             let o = m.store.remove(k);
             let g = match &o.it { It::Load(l) => l.grams, It::Block(v) => (v.iter().map(|x| x.mass()).sum::<f32>() * 1000.0) as u32, _ => 1000 };
             m.tank[Bulk::Metal as usize] += g as u64;
@@ -215,11 +216,13 @@ impl Society {
                 let Some(m) = self.works.mills.at_mut(l) else { return Err("Somebody else has had it.".into()) };
                 let Some(k) = m.store.iter().position(|o| o.no == no) else { return Err("Somebody else has had it.".into()) };
                 match m.store[k].it.clone() {
-                    It::Soul(id) => {
+                    it @ (It::Soul(id) | It::Pair(id, _)) => {
                         m.store.remove(k);
                         if let Some(d) = self.p_mut(id).droid.as_deref_mut() { d.firm = Some(l); }
                         if !self.bought(id, by, l, s.coins) { return Err("Somebody else has had it.".into()); }
                         self.is_sold_on(l, id, by, s.coins);
+                        // (two in one block: whoever has the one has the other)
+                        if let It::Pair(_, o) = it { self.give_android(o, by); self.is_sold_on(l, o, by, 0.0); }
                         return Ok(Dealt { head: id, ..dealt(&s) });
                     }
                     It::Ware(w) => {

@@ -53,6 +53,8 @@ pub struct BloomWorld {
     pub quick: crate::quick::Quick,
     /// tills, lamps, racks, and whatever else runs on somebody's head
     pub heads: crate::heads::Heads,
+    /// the scrap works that is near: every machine in it, and whoever they have hold of
+    pub works: crate::works::Works,
     /// weapons where they are kept
     pub racks: crate::racks::Racks,
     /// and pieces of androids on the racks of whoever deals in them
@@ -367,12 +369,17 @@ impl BloomWorld {
                 cast.kept.clone_from(&o.kept);
                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
                 self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
+                let mills = std::mem::take(&mut o.mills);
                 let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
                 let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
                 self.yard.hear(w, Some(all));
                 self.play.rides(ride);
                 self.yard.mine = ride.map_or(0, |r| r.0);
+                let pace = if sim.paused.load(Relaxed) { 0.0 } else { sim.speed() };
+                self.works.hear(mills, self.land.as_deref(), pace);
+                let mut v = v;
+                v.extend(self.works.puppets(&cast));
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
                 cast.hear(v);
                 if !self.herd.posed {
@@ -427,7 +434,14 @@ impl BloomWorld {
         self.heads.sitter = cast.sitter;
         lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, night, rain, &cast, &mut me, &store, &mut self.air));
         cast.set = self.heads.places();
+        // (and whoever a machine of the scrap works has hold of: that goes round them twice, before they are drawn and after)
+        let (step, eye_at, facing) = (if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look));
+        lap("works: before people", || self.works.before(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
+        lap("works: after people", || self.works.after(step, eye_at, facing, &one, night, rain, &mut cast, &mut self.heads.floor, &mut self.air, &mut me, &store));
+        lap("works: the sheet", || self.heads.floor.flush());
+        let shaken = self.works.shakes(self.play.eye);
+        if shaken > 0.03 && !frozen { self.news.push(Event::Jolt { force: shaken * 3.0 }); }
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);

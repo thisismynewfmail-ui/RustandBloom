@@ -32,7 +32,7 @@ use rustc_hash::FxHashMap;
 
 /// How many of each there are at most: hard things, clouds, pools, haloes, lamps of machines, baths over which the air trembles.
 const GRAINS: usize = 2560;
-const CLOUDS: usize = 640;
+const CLOUDS: usize = 1024;
 const POOLS: usize = 72;
 const HALOES: usize = 64;
 const LAMPS: usize = 6;
@@ -383,6 +383,12 @@ impl Air {
     pub fn begin(&mut self, dt: f32, eye: Vec3, fine: usize, calm: bool) {
         (self.dt, self.eye, self.fine, self.calm) = (dt, eye, fine.min(3), calm);
         self.clock += dt;
+        // (the card counts in small numbers, and after an hour a spark would begin to stutter: so it is nought again as soon as there is nothing in the air)
+        if self.clock > 3600.0 && self.nodes.as_ref().is_none_or(|n| n.grains.top + n.clouds.top + n.pools.top == 0) {
+            self.clock = 0.0;
+            self.floors.clear();
+            if let Some(n) = &mut self.nodes { for p in [&mut n.grains, &mut n.clouds, &mut n.pools] { p.top = p.until.len(); p.clear(); p.top = 0; } }
+        }
         self.born = [0; 2];
         self.glims.clear();
         self.lamps.clear();

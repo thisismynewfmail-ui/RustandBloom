@@ -209,6 +209,10 @@ impl Drop for Parted {
 }
 
 impl Pieces {
+    /// Is there a limb of theirs that was cut out of them here, and is drawn from here?
+    pub fn has(&self, p: Part) -> bool {
+        self.limbs.iter().any(|l| l.0 == Seat::ALL[p as usize])
+    }
     /// Nothing has hold of them any more, and nothing of them lies about.
     pub fn let_go(&mut self, rig: &mut NpcRig) {
         if std::mem::take(&mut self.held) {
@@ -233,7 +237,8 @@ impl Pieces {
         let headless = off & Part::Head.bit() != 0;
         // ---- what has been put back on them
         if !headless {
-            if let Some(p) = self.parted.take() {
+            // (whoever goes on as a head leaves the trunk behind for good: it is somebody else's to draw)
+            if let Some(p) = self.parted.take().filter(|_| !m.held.neck) {
                 // (the face is the one that it has had all the while; everything under it is as it hung there)
                 let trunk = p.trunk.bind().anim.clone();
                 if let (Some(mut t), Some(a)) = (trunk, &mut rig.anim) {

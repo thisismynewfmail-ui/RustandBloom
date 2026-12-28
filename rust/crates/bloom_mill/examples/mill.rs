@@ -122,9 +122,10 @@ fn in_iron(r: &mut Rig, b: &Body) {
     for p in &mut r.px {
         if p[3] == 0 { continue; }
         let l = (p[0] as f32 * 0.30 + p[1] as f32 * 0.55 + p[2] as f32 * 0.15) / 255.0;
-        let v = 14.0 + 200.0 * l * l;
+        let v = 16.0 + 120.0 * l * l;
         *p = [v as u8, v as u8, v as u8, 255];
     }
+    while r.bones.len() < 4 { r.bones.push(r.bones[0].clone()); }
     use bloom_mill::body::J;
     let (a, c, f) = (b.pos(J::Seat), b.pos(J::Neck), b.pos(J::Face));
     for t in r.idx.chunks_exact(3) {

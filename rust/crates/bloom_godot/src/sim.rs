@@ -13,6 +13,7 @@ use bloom_core::life::doing::{Doing, Seated};
 use bloom_core::life::drive::{Shape as Vehicle, Vid};
 use bloom_core::life::item::seat_of;
 use bloom_core::life::leash::Tether;
+use bloom_core::life::mill::look::Look;
 use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
 use bloom_core::time::Clock;
@@ -50,6 +51,8 @@ pub struct Out {
     pub doing: Vec<Doing>,
     pub seated: Vec<Seated>,
     pub states: Vec<(u32, f32)>,
+    /// everything there is to be seen of the scrap works that is near (`life::mill::look`)
+    pub mills: Vec<Arc<Look>>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -196,6 +199,7 @@ impl Sim {
         }
         let ride = st.ridden();
         let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
+        let mills = crate::works_trial::looks(st);
         let ms = t0.elapsed().as_secs_f32() * 1e3;
         let mut o = self.out.lock();
         o.wheels.extend(wheels);
@@ -221,6 +225,7 @@ impl Sim {
         o.tethers = st.tethers();
         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
         (o.doing, o.seated, o.states) = heads;
+        o.mills = mills;
         o.ms += (ms - o.ms) * 0.05;
     }
 }

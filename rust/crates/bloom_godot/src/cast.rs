@@ -9,6 +9,7 @@ use crate::milled::{Milled, Pieces};
 use crate::parts::Bit;
 use crate::rig::NpcRig;
 use crate::terrain::BloomTerrain;
+use crate::works::is_nobody;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::links::Round;
 use bloom_core::anim::reel::{Reel, Woe};
@@ -370,13 +371,13 @@ impl Cast {
         self.dolls.get(&id).map(|d| d.yaw)
     }
     pub fn near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (Vec3, Id)> + '_ {
-        self.dolls.iter().filter(move |(_, d)| (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
+        self.dolls.iter().filter(move |(i, d)| !is_nobody(**i) && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
     }
     /// Everybody one could bump into here, and how close one can come to each before one does. (Nobody stumbles over a head on a shelf,
     /// and a loader takes up more of the pavement than a clerk.)
     pub fn in_the_way(&self, at: Vec3) -> impl Iterator<Item = (Vec3, f32)> + '_ {
         const ME: f32 = 0.26;
-        self.dolls.values().filter(|d| !d.lies()).filter_map(move |d| {
+        self.dolls.iter().filter(|(i, d)| !d.lies() && !is_nobody(**i)).filter_map(move |(_, d)| {
             let r = ME + d.now.make.map_or(0.26, |m| (0.20 * (m.parts.iter().flatten().map(|p| p.kilos).sum::<f32>() / 70.0).cbrt()).clamp(0.12, 0.46) + 0.05);
             ((d.pos.x - at.x).hypot(d.pos.z - at.z) < r).then_some((d.pos, r))
         })
@@ -415,11 +416,19 @@ impl Cast {
     }
     /// On their feet, and not a head on a shelf.
     pub fn is_up(&self, id: Id) -> bool {
-        self.dolls.get(&id).is_some_and(|d| !d.lies())
+        self.dolls.get(&id).is_some_and(|d| !d.lies() && !is_nobody(id) && !self.milled.contains_key(&id))
+    }
+    /// What somebody is put together from, as they are drawn just now.
+    pub fn figure(&self, id: Id) -> Option<bloom_core::droid::form::Figure> {
+        self.dolls.get(&id)?.rig.bind().figure().cloned()
+    }
+    /// Has a machine that part of them in its grips, cut out of the body they are drawn with (`milled.rs`)?
+    pub fn has_piece(&self, id: Id, part: bloom_mill::body::Part) -> bool {
+        self.dolls.get(&id).is_some_and(|d| d.pieces.has(part))
     }
     /// Does anybody who is near by have their eyes on that place?
     pub fn looked_at(&self, at: Vec3, r: f32, but: Id) -> bool {
-        self.dolls.iter().any(|(id, d)| *id != but && !d.lies() && (d.pos - at).length() < r && {
+        self.dolls.iter().any(|(id, d)| *id != but && !d.lies() && !is_nobody(*id) && (d.pos - at).length() < r && {
             let eye = d.pos + Vec3::Y * d.now.tall * 0.92;
             let (to, g) = (at - eye, d.now.gaze - eye);
             to.normalize_or(Vec3::X).dot(g.normalize_or(Vec3::NEG_Y)) > 0.985
@@ -665,6 +674,12 @@ impl Cast {
             let burden = self.bears.get(id).copied().unwrap_or_default();
             let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
             let Some(d) = self.dolls.get_mut(id) else { continue };
+            // (a trunk with nobody on it is there as long as something has hold of it, and nowhere else)
+            if is_nobody(*id) && mill.is_none() {
+                if !d.hidden { d.rig.set_visible(false); }
+                d.hidden = true;
+                continue;
+            }
             if std::mem::take(&mut d.hidden) {
                 d.rig.set_visible(true);
             }

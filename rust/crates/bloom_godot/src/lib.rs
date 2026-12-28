@@ -43,6 +43,9 @@ mod sim;
 mod sky;
 mod terrain;
 mod trigger;
+mod works;
+mod works_trial;
+mod works_ways;
 mod world;
 
 use godot::prelude::*;
