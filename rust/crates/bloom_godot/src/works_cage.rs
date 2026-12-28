@@ -4,12 +4,14 @@
 //! Whoever is in it when the gate shuts goes along ([`Works::rides`]): one may walk about in it, and gets out again where it opens. It waits for nobody; whoever stands in its well when it comes is put out
 //! before the door ([`Works::is_in_its_way`]).
 
+use crate::conv;
 use crate::mill::{Cooked, Kind};
 use crate::mill_lamps::LAMP;
 use crate::works::{Here, Moment, Works};
+use crate::world::BloomWorld;
 use bloom_core::civ::own::mill::numbers::{self, House};
 use bloom_mill::cage::{self, EYE, HIGH, TURNS};
-use glam::{Affine3A, Quat, Vec3};
+use glam::{Affine3A, Vec3};
 use godot::prelude::*;
 
 /// What the millwright calls it, and what it hangs from.
@@ -129,5 +131,20 @@ impl Cage {
         // ---- and one hears it
         let at = h.room.transform_point3(mid.with_y(c.y));
         if c.goes.abs() > 0.05 && at.distance(m.eye) < 24.0 { m.hums.push((k, "arm.on.mill.chainrun", at, 0.16 + 0.10 * c.goes.abs(), 0.72 + 0.10 * c.goes.abs())); }
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    /// The cage of the works one is in: the middle of its floor just now (`mid`), where one waits for it at that height (`door`), how fast it goes, upward more than nought (`goes`), how far its gate is
+    /// open, 0 .. 1 (`open`), and how high the floors are at which it stops, in the house's own room, from the top down (`stops`). Empty, where there is none.
+    #[func]
+    fn works_cage(&self) -> VarDictionary {
+        let Some((h, _)) = self.works.in_sight().next() else { return VarDictionary::new() };
+        let q = numbers::house(h.house);
+        let (Some(c), Some((_, _, stops))) = (caged(q, h.room, h.now), q.cage()) else { return VarDictionary::new() };
+        let mid = ((c.lo + c.hi) * 0.5).with_y(c.y);
+        let at = |p: Vec3| conv::v3(h.room.transform_point3(p));
+        vdict! { "mid" => at(mid), "door" => at(mid + c.out * 2.3), "goes" => c.goes, "open" => c.open, "stops" => &stops.iter().map(|f| *f as f32 + 1.0).collect::<PackedFloat32Array>() }
     }
 }
