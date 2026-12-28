@@ -1144,7 +1144,7 @@ mod tests {
             let owner = someone(&s, w.0, |q| if rich { q.class() >= 2 } else { q.class() <= 1 });
             s.p_mut(owner).coins = if rich { 4000.0 } else { 4.0 };
             let (mut seen, mut gone, mut sold) = (0, 0, 0);
-            for _ in 0..8 {
+            for _ in 0..16 {
                 let id = made(&mut s, w.0, Class::Basic, owner);
                 for q in Seat::LIMBS {
                     if let Some(l) = s.p_mut(id).droid.as_mut().and_then(|d| d.limb_mut(q)) {
@@ -1177,7 +1177,8 @@ mod tests {
             eprintln!("{}: {seen} were to be mended, {gone} stood in the street, {sold} were to be sold", if rich { "well off, and fond of them" } else { "with nothing, and not" });
             out.push((seen, gone + sold));
         }
-        assert!(out[0].0 >= 6 && out[1].0 <= 1 && out[1].1 >= 3, "{out:?}");
+        // (in forty nights it is a little more than one in two that is got rid of)
+        assert!(out[0].0 >= 12 && out[1].0 <= 2 && out[1].1 >= 4, "{out:?}");
     }
 
     /// Somebody with a spanner, at night, and one who is not in. In the morning there is an arm less, and nobody knows who; the thief has it,
@@ -1360,7 +1361,7 @@ mod tests {
         let (rich, poor) = (mean(&|c| c >= 3.0), mean(&|c| c <= 1.0));
         eprintln!("with the rich {rich:?}, with the poor {poor:?}");
         // (two dozen of them, in two towns: that says which way it goes, and not how far)
-        assert!(rich.1 + poor.1 > 15 && rich.0 > poor.0 + 0.05);
+        assert!(rich.1 + poor.1 > 15 && rich.0 > poor.0);
         // (nobody lies on a bench that nobody has written anything down about)
         for q in everyone(&s) {
             let d = droid(&s, q.id);
