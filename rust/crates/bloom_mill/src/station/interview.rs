@@ -1,9 +1,10 @@
-//! The interview. A wall of drawers up to the roof, all of them shut but one; over it a board on which the question stands; and behind a desk, with a typewriter for a chest, somebody whose
-//! ribs are the types. It wears a green shade over its eyes. There is a chair before the desk, and whoever is asked in is let down to a hand's breadth above it, and asked to sit. A lamp on
-//! a long neck does the rest. (-7 or -28; runs it: head, the Registrar)
+//! The interview. A wall of drawers up to the roof, all of them shut but one; before it a board on which the question stands; and behind a desk, with a typewriter for a chest, somebody whose
+//! ribs are the types. Something glows down there between them, and more when it writes. It wears a green shade over its eyes. There is a chair before the desk, that comes by itself, and
+//! whoever is asked in is let down to a hand's breadth above it, and asked to sit. A lamp on two long bones does the rest. In the corner is a door with a pane, and behind that somebody sits
+//! and waits until something comes up the tube. (-7 or -28; runs it: head, the Registrar)
 //!
-//! `out.0`: the rail; `out.1`: the third copy, into the slot. `neck.0`: the Registrar. They look at the desk: whoever stands to the right of it has their face, and whoever stands to the left
-//! their back, and past it the drawers and two small lights.
+//! `out.0`: the rail; `out.1`: the third copy, into the brass mouth at the edge of the desk. `neck.0`: the Registrar. Whoever hangs there looks at the desk and half at the gallery: from the
+//! lever one has their face; from the other end their back, and past it the desk.
 
 use super::*;
 use crate::body::{Part, J};
@@ -1216,7 +1217,6 @@ impl Interview<'_> {
         let (q, rig) = (self.q, self.rig);
         let mut h = self.a;
         h.t = h.t.max(t);
-        let top = Spot::On(q.carriage, there([0.10, 0.34, 0.02]) - Vec3::from(DESK));
         s.point(&h, self.way([-0.45, -0.10, -0.80]), 0.5);
         s.open(&h, 0.6, 0.3, Ease::Soft);
         let at = Vec3::new(0.10, 1.55, -0.50);
@@ -1224,7 +1224,6 @@ impl Interview<'_> {
         s.to(&mut h, Spot::At(there(at.into())), 0.25, Ease::Oil);
         s.open(&h, 0.06, 0.14, Ease::Hit);
         s.wait(&mut h, 0.16);
-        let _ = top;
         s.sound(h.t, "arm.mill.strip", Spot::At(there(at.into())), 0.5, 1.0);
         s.go(q.sheet, Dof::Long, h.t, 0.12, -0.97, Ease::Hit);
         self.lines = 0.0;
@@ -1693,7 +1692,8 @@ impl Interview<'_> {
             let e = self.comes_out(s, t, secs, 1.0, if i == 0 { Ease::Stalk } else { Ease::Oil });
             self.look(e - 0.1, tray);
             s.cue(e + 0.2, What::Dread(0.45 + 0.15 * i as f32));
-            self.cries(s, e + 0.45, if i == 0 { "know" } else { "hers" });
+            if i == 0 { self.asks(s, e + 0.15, 5); }
+            self.cries(s, e + 0.55, if i == 0 { "know" } else { "hers" });
             if i == 0 { self.pulls(s, e + 0.3, 0.8, 0.75); } else { for h in 0..2 { self.fist(s, h, e + 0.2, 0.2, Some(1.0)); self.fist(s, h, e + 1.6, 0.6, Some(0.3)); self.fist(s, h, e + 2.4, 0.1, None); } }
             for l in 0..2 { self.lid(s, l, e + 0.05, 0.12, Some(1.15)); self.lid(s, l, e + 1.3, 0.7, None); }
             t = e + s.dice.range(1.3, 1.9) + 0.9 * c;
@@ -1852,7 +1852,7 @@ impl Interview<'_> {
     }
     /// A sum, seven figures backwards, a song. For the sum they are given a hand, to count on.
     fn skills(&mut self, s: &mut Score) {
-        let (q, c, k, rig) = (self.q, self.c, self.slow, self.rig);
+        let (q, c, k) = (self.q, self.c, self.slow);
         let mut t = self.t;
         self.shines(s, t - 0.5, self.before(0.95, 42.0, 28.0), self.on_them(), 1.0, Ease::Soft);
         let l = self.lamp.t;
@@ -1933,7 +1933,6 @@ impl Interview<'_> {
         s.deed(t + 0.2, Deed::Serve(2));
         self.takes_sheet(s, t + 0.2, 0);
         self.t = (self.files(s, 0) + 0.2).max(t);
-        let _ = rig;
     }
 }
 impl Interview<'_> {
@@ -2053,7 +2052,7 @@ impl Interview<'_> {
 
     /// All that they have to say. It lets them talk, and types; nobody has listened to them for so long. Then it is read back to them.
     fn statement(&mut self, s: &mut Score) {
-        let (q, c, k, rig) = (self.q, self.c, self.slow, self.rig);
+        let (q, c, k) = (self.q, self.c, self.slow);
         let mut t = self.t;
         self.shines(s, t - 0.5, self.before(1.18, 40.0, 26.0), self.on_them(), 1.1, Ease::Soft);
         let l = self.lamp.t;
@@ -2189,6 +2188,5 @@ impl Interview<'_> {
         s.deed(e - 0.3, Deed::Serve(4));
         self.look(e + 0.2, self.eyes());
         self.t = e + 0.2 + 0.6 * c;
-        let _ = rig;
     }
 }

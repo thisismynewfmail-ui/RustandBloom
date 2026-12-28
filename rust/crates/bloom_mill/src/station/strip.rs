@@ -622,11 +622,13 @@ fn crab(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
 const REST: [&str; 4] = ["rest.a", "rest.c", "rest.b", "rest.d"];
 const ARM: [&str; 4] = ["a", "c", "b", "d"];
 
+/// Where they are as long as nobody wants them (and nobody sees them there): above the floor.
+const KEPT: P3 = [0.0, 1.30, 0.0];
 /// Everything that may be taken from somebody, each about the place it is held by. None of it is there until it is taken.
 fn things(k: &mut Bench, s: &Spec, brass: Stuff) {
     let v = s.variant as usize;
     // by its strap
-    k.part(ITEM[BAG], [0.0; 3], |k| {
+    k.part(ITEM[BAG], KEPT, |k| {
         let m = S::HIDE.lit(1.05);
         k.gut(&[(Vec3::new(-0.13, -0.42, 0.0), 0.010), (Vec3::new(-0.10, -0.14, 0.0), 0.011), (Vec3::new(0.0, 0.0, 0.0), 0.012), (Vec3::new(0.10, -0.14, 0.0), 0.011), (Vec3::new(0.13, -0.42, 0.0), 0.010)], 5, m);
         k.cube([0.0, -0.51, 0.0], [0.30, 0.21, 0.10], m);
@@ -634,36 +636,36 @@ fn things(k: &mut Bench, s: &Spec, brass: Stuff) {
         k.cube([0.0, -0.515, -0.066], [0.035, 0.030, 0.012], brass);
     });
     // by its upper edge
-    k.part(ITEM[PAPER], [0.0; 3], |k| {
+    k.part(ITEM[PAPER], KEPT, |k| {
         k.sheet([-0.085, 0.01, 0.0], [0.17, 0.0, 0.0], [0.0, -0.13, 0.012], S::SHELL).draw(F::Skin, |t, d| { for v in (1..t.h).step_by(2) { for u in 1..t.w - 1 { if d.chance(0.6) { t.put(u, v, [96, 84, 92, 255]); } } } });
         k.sheet([-0.085, -0.12, 0.012], [0.17, 0.0, 0.0], [0.0, -0.13, -0.012], S::SHELL.lit(0.93)).draw(F::Skin, |t, d| { for v in (0..t.h - 1).step_by(2) { for u in 1..t.w / 2 + 1 { if d.chance(0.6) { t.put(u, v, [96, 84, 92, 255]); } } } });
     });
     // by its crown
-    k.part(ITEM[HAT], [0.0; 3], |k| {
+    k.part(ITEM[HAT], KEPT, |k| {
         let m = cloth([FELT, NAVY, MOSS][v % 3]);
         k.lathe([0.0, -0.150, 0.0], [0.0, 1.0, 0.0], &[[0.215, 0.012], [0.220, 0.0], [0.135, 0.004], [0.140, 0.020], [0.132, 0.11], [0.100, 0.145], [0.03, 0.135]], 12, m);
         k.tube([0.0, -0.137, 0.0], [0.0, -0.105, 0.0], 0.1425, 12, cloth(WINE));
     });
     // by the back of its collar
-    k.part(ITEM[COAT], [0.0; 3], |k| coat(k, cloth([CAMEL, CHARCOAL, NAVY][v % 3]), 2));
-    k.part(ITEM[APRON], [0.0; 3], pinafore);
+    k.part(ITEM[COAT], KEPT, |k| coat(k, cloth([CAMEL, CHARCOAL, NAVY][v % 3]), 2));
+    k.part(ITEM[APRON], KEPT, pinafore);
     // by the laces, both together
-    k.part(ITEM[SHOES], [0.0; 3], |k| for x in [-0.055f32, 0.055] {
+    k.part(ITEM[SHOES], KEPT, |k| for x in [-0.055f32, 0.055] {
         k.gut(&[(Vec3::ZERO, 0.004), (Vec3::new(x * 0.6, -0.09, 0.0), 0.004), (Vec3::new(x, -0.17, -0.01), 0.005)], 4, S::RUBBER);
         k.moved([x, -0.285, 0.0], |k| { k.loft(&[([0.0, 0.0, -0.135], [0.05, 0.03], 2.4), ([0.0, 0.018, -0.07], [0.088, 0.065], 2.7), ([0.0, 0.045, 0.03], [0.080, 0.115], 2.7), ([0.0, 0.050, 0.085], [0.066, 0.125], 2.6)], [0.0, 0.0, 1.0], 8, S::HIDE.lit(0.55).polish(0.5)); k.cube([0.0, -0.030, -0.02], [0.080, 0.018, 0.21], S::OIL); });
     });
     // by the bridge
-    k.part(ITEM[SPECS], [0.0; 3], |k| {
+    k.part(ITEM[SPECS], KEPT, |k| {
         for x in [-0.047f32, 0.047] { let ring: Vec<(Vec3, f32)> = (0..=8).map(|i| { let a = i as f32 / 8.0 * TAU; (Vec3::new(x + a.cos() * 0.038, a.sin() * 0.036, 0.0), 0.0055) }).collect(); k.gut(&ring, 4, brass); k.tube([x * 1.8, 0.004, 0.0], [x * 1.95, 0.006, 0.13], 0.004, 4, brass); }
         k.tube([-0.012, 0.006, 0.0], [0.012, 0.006, 0.0], 0.005, 4, brass);
     });
     // ---- and what else may be wanted: the apron folded, something small, the sack, the coat in two halves, a number on a string
-    k.part(MORE[0], [0.0; 3], |k| { let m = cloth(LINEN); k.cube([0.0, -0.045, 0.0], [0.24, 0.045, 0.19], m); k.cube([0.004, -0.010, 0.003], [0.225, 0.028, 0.18], m.lit(0.95)); k.cube([0.0, -0.026, -0.094], [0.23, 0.006, 0.006], S::HIDE); });
-    k.part(MORE[1], [0.0; 3], |k| { let ring: Vec<(Vec3, f32)> = (0..=7).map(|i| { let a = i as f32 / 7.0 * TAU; (Vec3::new(a.cos() * 0.022, -0.02 + a.sin() * 0.022, 0.0), 0.005) }).collect(); k.gut(&ring, 4, brass); k.tube([0.0, -0.042, 0.0], [0.0, -0.115, 0.0], 0.006, 5, brass); k.cube([0.014, -0.100, 0.0], [0.024, 0.024, 0.007], brass); });
-    k.part(MORE[2], [0.0; 3], |k| { k.loft(&[([0.0, 0.03, 0.0], [0.15, 0.12], 2.2), ([0.0, -0.03, 0.0], [0.07, 0.07], 2.2), ([0.0, -0.13, 0.0], [0.30, 0.26], 2.3), ([0.0, -0.30, 0.01], [0.40, 0.34], 2.4), ([0.0, -0.46, 0.0], [0.30, 0.27], 2.6)], [0.0, 1.0, 0.0], 10, S::WEBBING.into(S::HIDE.ramp, 0.55, 8.0).weave(Weave::Cast)); k.tube([0.0, -0.045, 0.0], [0.0, -0.015, 0.0], 0.042, 7, S::HIDE); });
+    k.part(MORE[0], KEPT, |k| { let m = cloth(LINEN); k.cube([0.0, -0.045, 0.0], [0.24, 0.045, 0.19], m); k.cube([0.004, -0.010, 0.003], [0.225, 0.028, 0.18], m.lit(0.95)); k.cube([0.0, -0.026, -0.094], [0.23, 0.006, 0.006], S::HIDE); });
+    k.part(MORE[1], KEPT, |k| { let ring: Vec<(Vec3, f32)> = (0..=7).map(|i| { let a = i as f32 / 7.0 * TAU; (Vec3::new(a.cos() * 0.022, -0.02 + a.sin() * 0.022, 0.0), 0.005) }).collect(); k.gut(&ring, 4, brass); k.tube([0.0, -0.042, 0.0], [0.0, -0.115, 0.0], 0.006, 5, brass); k.cube([0.014, -0.100, 0.0], [0.024, 0.024, 0.007], brass); });
+    k.part(MORE[2], KEPT, |k| { k.loft(&[([0.0, 0.03, 0.0], [0.15, 0.12], 2.2), ([0.0, -0.03, 0.0], [0.07, 0.07], 2.2), ([0.0, -0.13, 0.0], [0.30, 0.26], 2.3), ([0.0, -0.30, 0.01], [0.40, 0.34], 2.4), ([0.0, -0.46, 0.0], [0.30, 0.27], 2.6)], [0.0, 1.0, 0.0], 10, S::WEBBING.into(S::HIDE.ramp, 0.55, 8.0).weave(Weave::Cast)); k.tube([0.0, -0.045, 0.0], [0.0, -0.015, 0.0], 0.042, 7, S::HIDE); });
     // (each half as it hung on the whole one, from the back of the collar; and one sees what it was lined with)
     for (i, x) in [-1.0f32, 1.0].into_iter().enumerate() {
-        k.part(MORE[3 + i], [0.0; 3], |k| {
+        k.part(MORE[3 + i], KEPT, |k| {
             let m = cloth([CAMEL, CHARCOAL, NAVY][v % 3]);
             let p = |a: f32, b: f32, c: f32| Vec3::new(x * a, b, c);
             let (q, r) = ([p(0.0, -0.02, -0.105), p(0.0, -1.08, -0.185), p(0.30, -1.08, -0.150), p(0.235, -0.34, -0.108), p(0.225, -0.09, -0.080)], [p(0.0, 0.02, 0.095), p(0.0, -1.08, 0.170), p(0.30, -1.08, 0.130), p(0.235, -0.34, 0.095), p(0.225, -0.08, 0.075)]);
@@ -680,7 +682,7 @@ fn things(k: &mut Bench, s: &Spec, brass: Stuff) {
             k.gut(&[(p(0.0, 0.028, 0.088), 0.026), (p(0.070, 0.022, 0.050), 0.024), (p(0.088, -0.022, -0.036), 0.021), (p(0.030, -0.125, -0.112), 0.010)], 5, m);
         });
     }
-    k.part(MORE[5], [0.0; 3], |k| { let ring: Vec<(Vec3, f32)> = (0..=8).map(|i| { let a = i as f32 / 8.0 * TAU; (Vec3::new(a.cos() * 0.044, 0.02, a.sin() * 0.044), 0.0045) }).collect(); k.gut(&ring, 4, S::HIDE); k.tube([0.0, 0.02, -0.044], [0.0, -0.04, -0.062], 0.004, 4, S::HIDE); k.cube_r([0.0, -0.075, -0.066], [0.095, 0.070, 0.010], [-10.0, 0.0, 0.0], brass); });
+    k.part(MORE[5], KEPT, |k| { let ring: Vec<(Vec3, f32)> = (0..=8).map(|i| { let a = i as f32 / 8.0 * TAU; (Vec3::new(a.cos() * 0.044, 0.02, a.sin() * 0.044), 0.0045) }).collect(); k.gut(&ring, 4, S::HIDE); k.tube([0.0, 0.02, -0.044], [0.0, -0.04, -0.062], 0.004, 4, S::HIDE); k.cube_r([0.0, -0.075, -0.066], [0.095, 0.070, 0.010], [-10.0, 0.0, 0.0], brass); });
     for n in COIN { k.part(n, [0.0; 3], |k| { k.tube([0.0, -0.0035, 0.0], [0.0, 0.0035, 0.0], 0.020, 8, brass); }); }
 }
 
