@@ -10,6 +10,7 @@ pub mod gait;
 pub mod ik;
 pub mod laid;
 pub mod links;
+pub mod mask;
 pub mod reel;
 pub mod servo;
 pub mod wield;
@@ -162,6 +163,9 @@ pub struct Animator {
     pub pose: Pose,
     pub frames: Frames,
     pub face: FaceState,
+    /// whatever has hold of that face, and is not whoever it belongs to (`mask`); and what else is to be seen of the state they are in
+    pub mask: Option<bloom_mill::body::Mask>,
+    signs_for_mask: expr::Signs,
     /// How far the body would have to turn for the neck to be comfortable.
     pub want_turn: f32,
     /// Set for one frame when a foot lands: (side, speed)
@@ -277,6 +281,8 @@ impl Animator {
             pose,
             frames,
             face: FaceState::default(),
+            mask: None,
+            signs_for_mask: Default::default(),
             fs: FaceState::default(),
             want_turn: 0.0,
             footfall: None,
@@ -1856,6 +1862,8 @@ impl Animator {
                 self.face.power = if (t * 7.1).fract() < 0.20 { 0.25 } else { 1.72 + 0.28 * (t * 23.0).sin() };
             }
         }
+        self.signs_for_mask = d.signs;
+        self.masked();
     }
 }
 

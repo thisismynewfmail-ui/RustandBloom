@@ -129,6 +129,8 @@ pub enum End {
     Greeted,
     /// it was a good one, and it was about a bear
     Told,
+    /// whoever runs the thing has done what one came to it for (`doing`)
+    Asked,
 }
 /// When there is any call for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,7 +223,7 @@ fn green(q: &Prop) -> bool {
 }
 /// One that is out, and that a hand gets to.
 fn lamp(q: &Prop) -> bool {
-    matches!(q.def().what, Use::Light) && (0.0..=0.5).contains(&q.fill) && !tagged(q, &["hang", "street", "sign", "shopsign", "grand", "cluster"])
+    crate::world::berths::make_of(q.kind).is_none() && matches!(q.def().what, Use::Light) && (0.0..=0.5).contains(&q.fill) && !tagged(q, &["hang", "street", "sign", "shopsign", "grand", "cluster"])
 }
 fn candle(q: &Prop) -> bool {
     tagged(q, &["votive", "holyhang"]) && matches!(q.def().what, Use::Light)
@@ -249,6 +251,16 @@ fn grave(q: &Prop) -> bool {
 }
 fn game(q: &Prop) -> bool {
     matches!(q.kind, p::SLOTS | p::POOL_TABLE | p::FORTUNE_BOX) || matches!(q.def().what, Use::Play(_)) && !q.def().carry
+}
+/// Somebody is in it who knows where everything is written down; who has the money; and who hangs on wires that somebody has to see to.
+fn reckoner(q: &Prop) -> bool {
+    q.kind == p::HEAD_CRADLE
+}
+fn manned_till(q: &Prop) -> bool {
+    q.kind == p::HEAD_TILL
+}
+fn wired(q: &Prop) -> bool {
+    matches!(q.kind, p::HEAD_LAMP | p::HEAD_SIGNAL | p::HEAD_KIOSK)
 }
 /// One that has to be wound, or looks as if it had.
 fn clock(q: &Prop) -> bool {
@@ -310,6 +322,10 @@ pub static ROWS: &[Row] = &[
     Row { name: "picking up what is lying there", of: &[(Caretaker, 6.0), (Labourer, 3.0), (Servant, 4.0), (Miner, 2.0), (Porter, 1.0), (Waiter, 0.6)], at: At::Dropped, act: Act::PickUp, secs: (1.4, 1.4), hands: 0, out: Out::Both, end: End::Kept, ..ROW },
     Row { name: "seeing somebody home", of: &[(Guard, 2.4), (Caretaker, 2.4), (Porter, 2.0), (Courier, 2.0), (Soldier, 1.0)], at: At::One(Who::Lone), act: Act::None, secs: (0.6, 0.6), hands: 0, when: When::Night, out: Out::Street, end: End::Home, ..ROW },
     Row { name: "putting the lead in for somebody", of: &[(Mechanic, 6.0), (Engineer, 6.0), (Caretaker, 5.0), (Servant, 4.0), (Nurse, 4.0), (Librarian, 3.0), (Keeper, 2.0), (Porter, 3.0), (Labourer, 3.0), (Clerk, 2.0), (Waiter, 2.5), (Guard, 2.0), (Gardener, 3.0)], at: At::One(Who::Dark), act: Act::PlugIn, secs: (3.0, 3.0), out: Out::Both, end: End::Woken, sound: "click", ..ROW },
+    // ---- whoever is in the till, the terminal, the lamp
+    Row { name: "asking the terminal", of: &[(Clerk, 2.0), (Librarian, 1.4), (Banker, 1.6), (Scribe, 1.2), (Scientist, 0.8), (Reporter, 0.8), (Guard, 0.5), (Judge, 0.4)], at: At::Thing(reckoner), act: Act::Operate, secs: (8.0, 13.0), hands: 0, end: End::Asked, good: &[("company", 0.020)], ..ROW },
+    Row { name: "cashing up", of: &[(Keeper, 0.8), (Barkeep, 0.6), (Dealer, 0.6), (Barista, 0.4), (Trader, 0.5), (Baker, 0.3), (Butcher, 0.3)], at: At::Thing(manned_till), act: Act::Operate, secs: (9.0, 10.0), deft: 0.2, when: When::Night, end: End::Asked, ..ROW },
+    Row { name: "seeing to the wires", of: &[(Mechanic, 1.4), (Engineer, 1.0), (Caretaker, 0.5)], at: At::Thing(wired), act: Act::Sew, secs: (9.0, 11.0), deft: 0.35, when: When::Day, out: Out::Street, end: End::Asked, good: &[("company", 0.020)], ..ROW },
     // ---- and nothing at all
     Row { name: "standing there", of: &[], at: At::Here, act: Act::None, secs: (7.0, 20.0), hands: 0, when: When::Quiet, out: Out::Both, ..ROW },
 ];
@@ -489,7 +505,7 @@ impl Tend {
         self.last.rotate_right(1);
         self.last[0] = row;
     }
-    fn avoid(&mut self, id: u32) {
+    pub(super) fn avoid(&mut self, id: u32) {
         self.shun.rotate_right(1);
         self.shun[0] = id;
     }
@@ -857,6 +873,7 @@ impl Stage {
             End::Home => self.walks_home_with(a, j.id),
             End::Wiped | End::Greeted | End::Told => self.does_them_good(a, j.id, r.end),
             End::Kept => self.keeps(a, j.id),
+            End::Asked => {}
             End::Heaped => {
                 if let Some(at) = self.out_of_the_way(a.pos, j.on) {
                     self.set_it_down(j.id, at);
@@ -927,7 +944,9 @@ impl Stage {
         let of = |st: &Stage, id: Id| Slots { you: st.soc.p(id).given.clone(), ..Default::default() };
         let quiet = a.say.is_none() && a.chat.is_none();
         match r.end {
+            End::Asked => self.has_come_about(a, j.id, j.at, j.secs),
             End::Wiped | End::Greeted => {
+                if r.end == End::Wiped { self.wiped_where_it_is(a.id, j.id, j.secs) }
                 let s = of(self, j.id);
                 self.it_says(a, j.id, if r.end == End::Wiped { Says::Face } else { Says::Evening }, &s, 0.4);
                 if self.soc.p(j.id).wakeful() {

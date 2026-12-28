@@ -11,7 +11,6 @@
 //! Nothing here is ever written down. Where somebody is, is settled at once (`berth.rs`), and a world that is opened again finds its tills and
 //! lamps at rest.
 
-use super::berth::Lay;
 use super::item::{self, Stack, COIN};
 use super::live::*;
 use super::person::{Deed, Id, Memory, Role, PLAYER};
@@ -207,6 +206,8 @@ pub struct Busy {
     uses: FxHashMap<u32, u32>,
     /// how often somebody has gone round what it has to say
     pub(super) rounds: FxHashMap<u32, usize>,
+    /// which place of a rack has come forward, and has not been sent back
+    forward: FxHashMap<u32, f32>,
     /// what somebody has asked of it last, how often, and when
     asked: FxHashMap<(u32, Id), (&'static str, u8, f32)>,
     /// whom somebody has tried to wake today, and which day that was
@@ -223,9 +224,33 @@ impl Stage {
     }
     /// And everybody who is in one, with how they feel.
     pub fn seated_heads(&self) -> Vec<Seated> {
-        self.live.iter().flatten().filter(|a| a.lay.is_some()).filter_map(|a| match self.soc.p(a.id).droid.as_ref()?.berth { Berth::Set(prop, place) => Some(Seated { prop, place, id: a.id, mind: self.mind(a) }), _ => None }).collect()
+        self.live.iter().flatten().filter(|a| a.lay.is_some()).filter_map(|a| match self.soc.p(a.id).droid.as_ref()?.berth { Berth::Set(prop, place) => Some(Seated { prop, place, id: a.id, mind: self.how_they_feel(a) }), _ => None }).collect()
     }
-    fn mind(&self, a: &Live) -> Mind {
+    /// How each of these things stands, for whoever draws it: one number, and what it means is its own affair. A signal: 0 the road is anybody's, 1 those on
+    /// foot may go, 2 they wait. A lamp: does it burn. A till: 1 it is open, 0 the shop is shut. A terminal: 1 there is somebody at work round it. A box by the door: how many are in,
+    /// and -1 if it has been told that there is nobody. A rack: 0, or which place has come forward (the first is 1).
+    pub fn how_they_stand(&self) -> Vec<(u32, f32)> {
+        let mut v: Vec<(u32, f32)> = vec![];
+        for a in self.live.iter().flatten().filter(|a| a.lay.is_some()) {
+            let q = self.soc.p(a.id);
+            let (Some(Berth::Set(prop, _)), Some(kind)) = (q.droid.as_ref().map(|d| d.berth), q.perch.as_ref().and_then(|k| k.kind)) else { continue };
+            if v.iter().any(|x| x.0 == prop) {
+                continue;
+            }
+            let l = self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32);
+            let open = || l.is_some_and(|l| self.soc.keeps_open(l, self.soc.clock.t));
+            v.push((prop, match kind {
+                p::HEAD_SIGNAL => match self.heads.signals.get(&prop) { Some(s) if s.rest => 0.0, Some(s) if s.cross => 1.0, Some(_) => 2.0, None => 0.0 },
+                p::HEAD_TILL => open() as u8 as f32,
+                p::HEAD_CRADLE => (open() && l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.iter().any(|i| self.at.contains_key(i))))) as u8 as f32,
+                p::DOOR_NICHE => if self.soc.told_to_lie(a.id).is_some() { -1.0 } else { l.map_or(0.0, |l| self.who_is_in(l).0 as f32) },
+                p::HEAD_SHELF => self.heads.busy.forward.get(&prop).copied().unwrap_or(0.0),
+                _ => continue,
+            }));
+        }
+        v
+    }
+    fn how_they_feel(&self, a: &Live) -> Mind {
         let mute = self.soc.p(a.id).perch.as_ref().map_or(0.0, |k| k.mute);
         mind_of(&self.puppet(a), mute, a.lay.as_ref().map_or(berths::HEAD, |l| l.size))
     }
@@ -238,7 +263,7 @@ impl Stage {
         self.is_about(prop).is_some_and(|d| d.what == what) || self.heads.busy.next.iter().any(|n| n.0.id == prop && n.1.what == what)
     }
     /// Somebody is being taken out of such a thing, and it has not let go of them yet: for how many seconds more.
-    pub(super) fn still_in(&self, id: Id) -> Option<f32> {
+    pub fn still_in(&self, id: Id) -> Option<f32> {
         self.heads.busy.now.iter().find(|u| u.doing.head == id && matches!(u.doing.what, "out" | "thief")).map(|u| (u.serves - u.doing.t).max(0.0)).filter(|s| *s > 0.0)
     }
 
@@ -272,7 +297,7 @@ impl Stage {
         let turn = { let n = self.heads.busy.uses.entry(q.id).or_insert(0); *n += 1; *n };
         let room = Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), q.pos.into());
         let spec = berths::spec_of(q);
-        let mind = self.get(head).map(|a| self.mind(a)).unwrap_or_default();
+        let mind = self.get(head).map(|a| self.how_they_feel(a)).unwrap_or_default();
         let from = if w.by == 0 { q.pos.into() } else { self.shade(w.by).map_or_else(|| self.stands_at(w.by), |s| s.pos) };
         let (cruel, fight) = self.goes_about_it(w.by, head);
         let job = Job {
@@ -289,6 +314,7 @@ impl Stage {
             at: room.inverse().transform_point3(if w.at == Vec3::ZERO { if w.by == 0 { room.transform_point3(Vec3::new(0.0, 1.5, -2.0)) } else { from + Vec3::Y * 1.5 } } else { w.at }),
             mind,
             kind: w.kind,
+            ..Default::default()
         };
         let (long, serves) = nominal(make, w.what);
         let mut d = Doing { prop: q.id, kind: q.kind, make, spec, what: w.what, place: w.place, head, by: w.by, t: 0.0, rate: 1.0, long, turn, job };
@@ -323,7 +349,7 @@ impl Stage {
         self.heads.busy.round -= dt;
         if self.heads.busy.round <= 0.0 {
             self.heads.busy.round = 1.0;
-            self.look_round();
+            self.whom_to_look_after();
         }
         if self.heads.busy.now.is_empty() {
             if !self.heads.busy.next.is_empty() { self.whoever_waited() }
@@ -340,6 +366,11 @@ impl Stage {
                 felt.extend(s.between(if was <= 0.0 { -1.0 } else { was }, t).iter().filter(|c| matches!(c.what, What::Hurt(_) | What::Dread(_) | What::Say(Mouth::Head, _))).map(|c| (head, u.doing.by, c.what)));
             }
             if was < u.serves && t >= u.serves {
+                match u.doing.what {
+                    "chosen" => { self.heads.busy.forward.insert(u.doing.prop, u.doing.place as f32 + 1.0); }
+                    "passed" | "out" | "torn" => { self.heads.busy.forward.remove(&u.doing.prop); }
+                    _ => {}
+                }
                 due.extend(u.after.drain(..).map(|a| (u.doing, u.from, a)));
             }
             if matches!(u.doing.what, "out" | "thief") && t < u.serves && u.doing.by != 0 {
@@ -400,7 +431,7 @@ impl Stage {
         }
     }
     /// The thing is not there any more, or not here: whatever it was about.
-    pub(super) fn leaves_off(&mut self, prop: u32) {
+    pub(super) fn not_there_any_more(&mut self, prop: u32) {
         while let Some(i) = self.heads.busy.now.iter().position(|u| u.doing.prop == prop) {
             let u = self.heads.busy.now.swap_remove(i);
             self.sits_again(&u.moved);
@@ -540,7 +571,7 @@ impl Stage {
         let k = self.soc.p(id).perch.as_ref().map_or(0.0, |k| k.mute);
         // (whoever has given up talking still does the work: it is written there, and one can read it)
         let quiet = k > 0.7;
-        let m = self.get(id).map(|a| self.mind(a)).unwrap_or_default();
+        let m = self.get(id).map(|a| self.how_they_feel(a)).unwrap_or_default();
         let mut r = Rng::new(hash(self.soc.seed, &[q.id as i64, by as i64, (now * 60.0) as i64, 0xA5C]));
         let mut w = Wish { much, at: of.unwrap_or(Vec3::ZERO), ..Wish::new(what, place, by) };
         let says = |text: String| if quiet { After::Reads(text) } else { After::Says(text, 0.5) };
@@ -897,7 +928,7 @@ impl Stage {
     // ------------------------------------------------------------------------------------ what they think of by themselves
 
     /// Once a second: whom is there to look after, and who has been left in the dark?
-    fn look_round(&mut self) {
+    fn whom_to_look_after(&mut self) {
         let now = self.time;
         self.heads.busy.asked.retain(|_, v| now - v.2 < 300.0);
         self.heads.busy.minded.retain(|_, t| *t > now);
@@ -985,6 +1016,33 @@ impl Stage {
         self.is_about(q.id).filter(|d| d.place == place).map_or(2.6, |d| d.long)
     }
 
+    /// Somebody has come with a cloth, for so many seconds: whatever it has for a limb keeps still for it.
+    pub(super) fn wiped_where_it_is(&mut self, by: Id, id: Id, secs: f32) {
+        let Some(Berth::Set(prop, place)) = self.soc.p(id).droid.as_ref().map(|d| d.berth) else { return };
+        let at = self.get(id).map_or_else(|| Vec3::from(self.soc.p(id).at), |a| a.pos);
+        let Some(q) = self.the_thing(prop, at) else { return };
+        self.does(&q, place, if q.kind == p::HEAD_BELL { "dust" } else { "wiped" }, by, secs, Vec3::ZERO);
+    }
+    /// Somebody whose work it is has come to it: to look something up, to count what is in the drawer, to see to its wires.
+    pub(super) fn has_come_about(&mut self, a: &mut Live, prop: u32, at: Vec3, secs: f32) {
+        let Some(q) = self.the_thing(prop, at) else { return };
+        let what = match q.kind {
+            p::HEAD_CRADLE => ["find", "sum", "file", "staff"][a.rng.below(4)],
+            p::HEAD_TILL => "count",
+            _ => "mend",
+        };
+        let Some((place, id)) = self.whoever_is_in(q.id).into_iter().find(|v| self.soc.p(v.1).wakeful()) else {
+            a.tend.avoid(prop);
+            return;
+        };
+        if what == "mend" {
+            // (it is not a grade better for it, and one hand answers where the other ought to; but somebody has been)
+            self.does(&q, place, what, a.id, secs, Vec3::ZERO);
+            self.soc.p_mut(id).need.add("comfort", 0.10);
+        } else {
+            self.asks_for(a.id, &q, what, secs, None);
+        }
+    }
     /// Somebody has put a hand to its switch. In sight that is something to be seen; and it is the limb that goes first.
     pub(super) fn switched_in_there(&mut self, by: Id, id: Id, on: bool) {
         let Some(Berth::Set(prop, place)) = self.soc.p(id).droid.as_ref().map(|d| d.berth) else { return };
@@ -1166,6 +1224,14 @@ impl Society {
         let told = super::recall::Haunt { from, times: 1, when: now, ..super::recall::Haunt::new(super::recall::About::Soul(of), Some(h), at, now) };
         self.p_mut(by).impress(told, 0.6);
     }
+    /// How large somebody's head is.
+    pub(super) fn how_large(&self, id: Id) -> Vec3 {
+        self.p(id).droid.as_deref().map_or(berths::HEAD, head_size)
+    }
+    /// Would it go into a thing of that kind?
+    pub(super) fn goes_into(&self, id: Id, kind: u16) -> bool {
+        !matches!(kind, p::HEAD_LAMP | p::HEAD_BELL | p::DOOR_NICHE | p::FORTUNE_BOX) || berths::takes(kind, self.how_large(id))
+    }
     /// Which way it is, as somebody says it who has been asked it often.
     pub(super) fn way_there(&self, from: Vec3, to: Vec3) -> String {
         let d = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
@@ -1176,13 +1242,6 @@ impl Society {
         let street = self.address(to.into(), 14.0);
         if paces < 20.0 { return format!("{name}. It is behind you.") }
         format!("{name}. {paces:.0} paces, to the {side}{}. There.", if street.is_empty() { String::new() } else { format!(", {street}") })
-    }
-}
-
-impl Lay {
-    /// Would they go into that?
-    pub(super) fn goes_into(&self, kind: u16) -> bool {
-        berths::takes(kind, self.size)
     }
 }
 

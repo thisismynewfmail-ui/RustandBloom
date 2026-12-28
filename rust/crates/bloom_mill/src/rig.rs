@@ -150,6 +150,21 @@ pub struct Rests {
     pub grow: f32,
 }
 
+/// A part that goes by where somebody is, or something: it turns about its own upright axis until its front (-z) looks there, or leans out over it (about x, its head
+/// towards its front), the more the nearer before it that place is. Laid over whatever else moves it.
+#[derive(Clone, Copy, Debug)]
+pub struct Heeds {
+    pub bone: Id,
+    pub from: Spot,
+    pub to: Spot,
+    pub mix: f32,
+    /// so many degrees at most, to either side; and so many when that place is straight before it
+    pub turns: f32,
+    pub leans: f32,
+    /// how much it minds, 0 .. 1
+    pub much: f32,
+}
+
 /// What somebody wants of every part.
 #[derive(Clone, Debug)]
 pub struct Pose {
@@ -162,6 +177,7 @@ pub struct Pose {
     pub lamp: Vec<f32>,
     pub reach: Vec<Option<Reach>>,
     pub things: Vec<Rests>,
+    pub heeds: Vec<Heeds>,
     /// how fast it is running (0..1), for whatever trembles; and its clock
     pub rate: f32,
     pub now: f32,
@@ -304,7 +320,7 @@ impl Rig {
 
     pub fn still(&self) -> Pose {
         let n = self.bones.len();
-        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], things: vec![], rate: 0.0, now: 0.0 }
+        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
     }
 
     /// Where every part is.
@@ -317,7 +333,7 @@ impl Rig {
             match self.role[i] {
                 Role::Free | Role::OfArm => {}
                 Role::Plain if i == BASE as usize => out.bones[0] = own(0),
-                Role::Plain => out.bones[i] = out.bones[b.on as usize] * b.rest * own(i),
+                Role::Plain => { let on = out.bones[b.on as usize] * b.rest; out.bones[i] = on * self.heeded(i, on, p, who, &out.bones) * own(i); }
                 // an arm is worked out as a whole when it is the turn of its foot
                 Role::Foot(k) => { let on = out.bones[b.on as usize] * b.rest * own(i); out.short[k as usize] = self.bend(k as usize, on, p, who, &mut out.bones); }
             }
@@ -340,6 +356,21 @@ impl Rig {
         out
     }
 
+    /// How a part turns or leans because of where somebody is.
+    fn heeded(&self, i: usize, on: Affine3A, p: &Pose, who: &[Body], bones: &[Affine3A]) -> Affine3A {
+        let mut q = Quat::IDENTITY;
+        for h in p.heeds.iter().filter(|h| h.bone as usize == i && h.much > 0.0) {
+            let at = |s: Spot| Vec3::from(self.frame(s, p, who, bones, 0).translation);
+            let to = on.inverse().transform_point3(at(h.from).lerp(at(h.to), h.mix));
+            let flat = to.x.hypot(to.z);
+            // (whoever stands right under it is before it on no side)
+            let near = (flat / 0.5).min(1.0) * h.much;
+            q *= Quat::from_rotation_y((-to.x).atan2(-to.z).clamp(-h.turns.to_radians(), h.turns.to_radians()) * near);
+            let c = (-to.z / flat.max(1e-3)).max(0.0);
+            q *= Quat::from_rotation_x(-(h.leans * c * c * near).to_radians());
+        }
+        Affine3A::from_quat(q)
+    }
     /// The place and the directions of a spot, as far as the parts are known by now.
     pub fn frame(&self, s: Spot, p: &Pose, who: &[Body], bones: &[Affine3A], deep: u8) -> Affine3A {
         let of = |i: usize, j: J, o: Vec3| who.get(i).map(|b| b.at(j) * Affine3A::from_translation(o)).unwrap_or(Affine3A::from_translation(Vec3::new(0.0, 1.0, 0.0)));

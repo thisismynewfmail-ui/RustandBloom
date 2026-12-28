@@ -12,7 +12,7 @@
 use crate::body::{Body, Crush, Feeling, Held, Mask, Part, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
-use crate::rig::{Frame, Pose, Reach, Rests, Rig, Spot, Way};
+use crate::rig::{Frame, Heeds, Pose, Reach, Rests, Rig, Spot, Way};
 use glam::{Quat, Vec3};
 
 /// The heart of the works beats every so many seconds. Hydraulics, hammers and jaws keep time with it, and nobody has to tell them.
@@ -263,6 +263,15 @@ struct ThingPart {
     keys: Vec<Key<Lay>>,
     size: Track,
 }
+/// A part that minds where something is ([`Heeds`]).
+#[derive(Clone, Debug)]
+struct HeedPart {
+    bone: Id,
+    turns: f32,
+    leans: f32,
+    to: Vec<Key<Spot>>,
+    much: Track,
+}
 /// What a chamber does with whoever is in it.
 #[derive(Clone, Debug)]
 struct CrushPart {
@@ -318,10 +327,11 @@ pub struct Score {
     pub dice: Dice,
     bones: Vec<(Id, Dof, Track)>,
     /// parts and lamps that do nothing but what is written here, as long as it lasts
-    alone: Vec<Id>,
-    lone: Vec<usize>,
+    alone: Vec<(Id, f32, f32)>,
+    lone: Vec<(usize, f32, f32)>,
     spins: Vec<(Id, Vec3, Track)>,
     lamps: Vec<(usize, Track)>,
+    heeds: Vec<HeedPart>,
     arms: Vec<ArmPart>,
     shakes: Vec<Shake>,
     things: Vec<ThingPart>,
@@ -334,7 +344,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -371,11 +381,19 @@ impl Score {
     /// From here to the end this part does nothing but what is written for it: what the machine does with it by itself fades out as the score begins, and in again as it
     /// ends. For whatever has a pose of its own that depends on how things are (lit or not, somebody in it or nobody), and would otherwise be moved twice.
     pub fn mine(&mut self, b: Id) {
-        if !self.alone.contains(&b) { self.alone.push(b); }
+        self.over_from(b, 0.0, 0.22);
+    }
+    /// The same from `t` on: within `long` it goes over from wherever the machine has it by itself to where it is written to be. (So a thing can be taken up from however it stood,
+    /// though nobody here knows how that was.) Whoever says it twice is held to the first.
+    pub fn over_from(&mut self, b: Id, t: f32, long: f32) {
+        if !self.alone.iter().any(|a| a.0 == b) { self.alone.push((b, t, long.max(0.02))); }
     }
     /// The same for a lamp.
     pub fn mine_lamp(&mut self, i: usize) {
-        if !self.lone.contains(&i) { self.lone.push(i); }
+        self.lamp_from(i, 0.0, 0.22);
+    }
+    pub fn lamp_from(&mut self, i: usize, t: f32, long: f32) {
+        if !self.lone.iter().any(|a| a.0 == i) { self.lone.push((i, t, long.max(0.02))); }
     }
     /// How far it would be along or about that axis at that moment.
     pub fn now(&self, b: Id, d: Dof, t: f32) -> f32 {
@@ -392,6 +410,19 @@ impl Score {
     pub fn lamp(&mut self, i: usize, t: f32, long: f32, to: f32) {
         let k = self.lamps.iter().position(|q| q.0 == i).unwrap_or_else(|| { self.lamps.push((i, Track(vec![Key { t: 0.0, v: 1.0, e: Ease::Line }]))); self.lamps.len() - 1 });
         self.lamps[k].1.go(t, long, to, Ease::Line);
+    }
+
+    /// From `t` on a part minds where that is, and does so fully `long` later: it turns there about its own upright axis, `turns` degrees at most, and leans out by `leans` when it
+    /// is straight before it. `None`: it minds nothing any more. The part may be moved otherwise as well.
+    pub fn heeds(&mut self, b: Id, t: f32, long: f32, to: Option<Spot>, turns: f32, leans: f32) {
+        let i = self.heeds.iter().position(|h| h.bone == b && h.turns == turns && h.leans == leans).unwrap_or_else(|| { self.heeds.push(HeedPart { bone: b, turns, leans, to: vec![], much: Track::default() }); self.heeds.len() - 1 });
+        let h = &mut self.heeds[i];
+        if let Some(at) = to {
+            if let Some(v) = h.to.last().map(|k| k.v) { h.to.push(Key { t, v, e: Ease::Line }); }
+            h.to.push(Key { t: t + if h.to.is_empty() { 0.0 } else { long.max(0.01) }, v: at, e: Ease::Soft });
+        }
+        h.much.go(t, long, if to.is_some() { 1.0 } else { 0.0 }, Ease::Soft);
+        self.until(t + long);
     }
 
     // ------------------------------------------------------------- arms
@@ -769,9 +800,9 @@ impl Score {
     /// Lay it over what the machine does by itself. `now` is a clock that does not stop, for trembling.
     pub fn pose(&self, p: &mut Pose, t: f32) {
         // (what is written for alone: the habit is laid aside, and comes back at the end)
-        let hers = { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; s(t / 0.22).min(s((self.long - t) / 0.45)) };
-        let habit: Vec<(Vec3, Quat, Vec3)> = self.alone.iter().map(|b| { let i = *b as usize; (std::mem::take(&mut p.slide[i]), std::mem::take(&mut p.turn[i]), std::mem::replace(&mut p.grow[i], Vec3::ONE)) }).collect();
-        let lit: Vec<f32> = self.lone.iter().map(|i| p.lamp.get_mut(*i).map_or(1.0, |l| std::mem::replace(l, 1.0))).collect();
+        let hers = |t0: f32, up: f32| { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; s((t - t0) / up).min(s((self.long - t) / 0.45)) };
+        let habit: Vec<(Vec3, Quat, Vec3)> = self.alone.iter().map(|b| { let i = b.0 as usize; (std::mem::take(&mut p.slide[i]), std::mem::take(&mut p.turn[i]), std::mem::replace(&mut p.grow[i], Vec3::ONE)) }).collect();
+        let lit: Vec<f32> = self.lone.iter().map(|i| p.lamp.get_mut(i.0).map_or(1.0, |l| std::mem::replace(l, 1.0))).collect();
         for (b, d, k) in &self.bones {
             let (v, i) = (k.at(t), *b as usize);
             match d {
@@ -794,11 +825,16 @@ impl Score {
             }
         }
         for (b, (at, q, g)) in self.alone.iter().zip(habit) {
-            let i = *b as usize;
+            let (i, hers) = (b.0 as usize, hers(b.1, b.2));
             (p.slide[i], p.turn[i], p.grow[i]) = (at.lerp(p.slide[i], hers), q.slerp(p.turn[i], hers), g.lerp(p.grow[i], hers));
         }
         for (i, was) in self.lone.iter().zip(lit) {
-            if let Some(l) = p.lamp.get_mut(*i) { *l = was + (*l - was) * hers; }
+            if let Some(l) = p.lamp.get_mut(i.0) { *l = was + (*l - was) * hers(i.1, i.2); }
+        }
+        for h in self.heeds.iter().filter(|h| !h.to.is_empty()) {
+            let k = h.to.partition_point(|k| k.t <= t).max(1);
+            let (a, b) = (&h.to[k - 1], h.to.get(k).unwrap_or(&h.to[k - 1]));
+            p.heeds.push(Heeds { bone: h.bone, from: a.v, to: b.v, mix: if b.t > a.t { b.e.at((t - a.t) / (b.t - a.t)) } else { 1.0 }, turns: h.turns, leans: h.leans, much: h.much.at(t) });
         }
         for (i, a) in self.arms.iter().enumerate() {
             if a.tip.len() < 2 && a.way.len() < 2 {

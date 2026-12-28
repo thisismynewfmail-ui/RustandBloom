@@ -20,7 +20,7 @@ use crate::civ::place::Placed;
 use crate::civ::style::{KURO, METRO};
 use crate::civ::town::{Town, LOT};
 use crate::droid::Seat;
-use crate::rng::hash;
+use crate::rng::{hash, Rng};
 use bloom_mill::station::Spec;
 use glam::{Affine3A, EulerRot, Quat, Vec3};
 
@@ -259,6 +259,36 @@ pub fn in_street(t: &Town) -> Vec<Place> {
         let id = (hash(0x51DE, &[(x * 8.0) as i64, (z * 8.0) as i64, *kind as i64]) & 0x7FFF_FFFF) as u32 | 1;
         let tier = t.tier_of(x.floor() as i32, z.floor() as i32).round().clamp(0.0, 4.0) as u8;
         each(&Prop { id, kind: *kind, pos: [*x, t.h2.at(j) as f32 * 0.5 + 1.0, *z], yaw: -face * std::f32::consts::FRAC_PI_2, culture: t.culture, tier, seed: 0, fill: 1.0, owner: 0 }, None, &mut out);
+    }
+    out
+}
+/// Places for about so many heads and a good few more, for when a world begins and somebody is found in some of them: one in the street, two in one shop,
+/// office or home after another, and one in the houses where androids are made and unmade, and so round and round; so that whoever goes into a shop has as
+/// good a chance of being looked at as whoever stands under a lamp. (`of_town` has those two houses before any shop, and there are more places in them than
+/// anybody would want.) A few houses are drawn for it, and no more.
+pub fn by_turns(land: &Land, ti: u16, most: usize, r: &mut Rng) -> Vec<Place> {
+    let t = &land.towns[ti as usize];
+    let (mut street, mut works, mut houses) = (in_street(t), vec![], vec![]);
+    let (mut trade, mut homes): (Vec<u16>, Vec<u16>) = Default::default();
+    for (i, l) in t.lots.iter().enumerate().filter(|(i, l)| land.stands((ti, *i as u16)) && matches!(l.order.culture, METRO | KURO)) {
+        let i = i as u16;
+        if machina::makes(l.order.arch) || machina::unmakes(l.order.arch) { works.extend(in_house(&land.raise(ti, i), i)) } else if ARCHES[l.order.arch as usize].cat != Cat::Home { trade.push(i) } else { homes.push(i) }
+    }
+    r.shuffle(&mut trade);
+    r.shuffle(&mut homes);
+    let mut look = (most * 2 / 3).clamp(4, 30);
+    while look > 0 && !(trade.is_empty() && homes.is_empty()) {
+        for l in [trade.pop(), trade.pop(), trade.pop(), homes.pop()].into_iter().flatten().take(look) {
+            houses.extend(in_house(&land.raise(ti, l), l));
+            look -= 1;
+        }
+    }
+    r.shuffle(&mut street);
+    r.shuffle(&mut works);
+    r.shuffle(&mut houses);
+    let mut out = vec![];
+    while !(street.is_empty() && works.is_empty() && houses.is_empty()) {
+        out.extend([street.pop(), houses.pop(), houses.pop(), works.pop()].into_iter().flatten());
     }
     out
 }

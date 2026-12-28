@@ -202,6 +202,9 @@ pub struct Cast {
     pub makes: FxHashMap<Id, Make>,
     /// whom the player has between their own hands, and where they are seen to be: they are drawn with the arms (`palms.rs`)
     pub palmed: Option<(Id, Affine3A)>,
+    /// whoever sits in something that runs on them, or is just being put into it or taken out: where the end of their neck is there, what is done to their
+    /// face, and whether it keeps still (`heads.rs`)
+    pub set: FxHashMap<Id, (Affine3A, bloom_mill::body::Mask, bool)>,
     /// where something has rolled or been dragged since last asked: from, to, and how broad
     pub ruts: Vec<(Vec3, Vec3, f32)>,
     /// who wears iron, and what it looks like round a neck of each thickness
@@ -230,7 +233,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -390,6 +393,26 @@ impl Cast {
     /// Whoever is in the player's hands: their doll, for `palms.rs` to move and to look like.
     pub fn doll_in_hand(&mut self, id: Id) -> Option<(&mut Gd<NpcRig>, &Puppet, u64)> {
         self.dolls.get_mut(&id).map(|d| (&mut d.rig, &d.now, d.key))
+    }
+    /// From the end of their neck, or their soles, to the world: where somebody was last seen to be.
+    pub fn node(&self, id: Id) -> Option<Affine3A> {
+        self.dolls.get(&id).map(|d| d.node)
+    }
+    /// What somebody has their eyes on.
+    pub fn gaze(&self, id: Id) -> Option<Vec3> {
+        self.dolls.get(&id).map(|d| d.now.gaze)
+    }
+    /// On their feet, and not a head on a shelf.
+    pub fn is_up(&self, id: Id) -> bool {
+        self.dolls.get(&id).is_some_and(|d| !d.lies())
+    }
+    /// Does anybody who is near by have their eyes on that place?
+    pub fn looked_at(&self, at: Vec3, r: f32, but: Id) -> bool {
+        self.dolls.iter().any(|(id, d)| *id != but && !d.lies() && (d.pos - at).length() < r && {
+            let eye = d.pos + Vec3::Y * d.now.tall * 0.92;
+            let (to, g) = (at - eye, d.now.gaze - eye);
+            to.normalize_or(Vec3::X).dot(g.normalize_or(Vec3::NEG_Y)) > 0.985
+        })
     }
     /// Which weapon somebody has in their hands, as far as anybody can see.
     pub fn weapon_of(&self, id: Id) -> Option<bloom_arms::Piece> {
@@ -622,7 +645,8 @@ impl Cast {
                 self.show_palmed(*id);
                 continue;
             }
-            let cradle = self.borne.get(id).and_then(|by| self.cradle(*by, *id));
+            let set = self.set.get(id).copied();
+            let cradle = self.borne.get(id).filter(|_| set.is_none()).and_then(|by| self.cradle(*by, *id));
             let burden = self.bears.get(id).copied().unwrap_or_default();
             let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
             let Some(d) = self.dolls.get_mut(id) else { continue };
@@ -650,9 +674,9 @@ impl Cast {
             let turn = wrap(d.now.yaw - d.was.yaw);
             let mut yaw = d.was.yaw + turn * k.min(1.0);
             // whoever is nothing but a head, or a head on a trunk, is where that head is, and lies the way it lies
-            let lie = cradle.or_else(|| match (&d.was.lie, &d.now.lie) { (Some(a), Some(b)) => Some(laid::between(a, b, k)), (None, b) => *b, _ => None });
+            let lie = set.map(|s| s.0).or(cradle).or_else(|| match (&d.was.lie, &d.now.lie) { (Some(a), Some(b)) => Some(laid::between(a, b, k)), (None, b) => *b, _ => None });
             // (on a shelf, in a lamp, in the gutter: nothing about it changes but its face)
-            let still = lie.is_some() && cradle.is_none() && d.was.lie == d.now.lie;
+            let still = lie.is_some() && cradle.is_none() && set.map_or(d.was.lie == d.now.lie, |s| s.2);
             let mut part = None;
             if let Some(s) = star {
                 // turn to whoever is speaking and give them one's whole attention
@@ -770,12 +794,15 @@ impl Cast {
             let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
             let make = p.make.map(|m| lie.as_ref().map_or(m, |l| laid::told(&m, l)));
             // (whoever lies askew, trunk and all, does not know that they do: `laid::askew`)
-            let (gaze, wind) = if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
+            let seen = set.and_then(|s| s.1.gaze);
+            let (gaze, wind) = if let Some(g) = seen { (g, self.wind) } else if lie.is_some() && make.is_some_and(|m| !m.only_head()) { laid::askew(&d.node, pos, yaw, p.gaze, self.wind) } else { (p.gaze, self.wind) };
             // whoever has somebody between their hands, or a body, holds it so that it does not fall; whatever else they are about
             let act = if carries && p.act == Act::None { Act::Behold } else { p.act };
             let mut rig = d.rig.bind_mut();
             let mut fell = None;
             if let Some(a) = &mut rig.anim {
+                // (whatever has hold of their face has it as long as it has)
+                a.mask = set.map(|s| s.1);
                 a.update(
                     step,
                     &Drive {

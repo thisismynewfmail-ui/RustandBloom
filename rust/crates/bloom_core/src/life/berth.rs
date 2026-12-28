@@ -1339,7 +1339,7 @@ impl Stage {
         // (and whatever stood on it, or lay against it, looks what it is lying on now)
         self.unsettle(q.pos.into(), 1.8);
         if berths::sockets(q.kind) > 0 || berths::holds_body(q.kind) {
-            self.leaves_off(q.id);
+            self.not_there_any_more(q.id);
             if !self.whoever_is_in(q.id).is_empty() {
                 self.heads.adrift.push((q.id, q.pos.into(), self.time));
             }

@@ -170,7 +170,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         }
         // (and where there is a yard, those who would have been on its shelves are)
         let most = if yard.is_some() { (most * 2).div_ceil(3) } else { most };
-        let v = if modern { berths::of_town(land, ti as u16, most * 5) } else { berths::in_street(t) };
+        let v = if modern { berths::by_turns(land, ti as u16, most, &mut r) } else { berths::in_street(t) };
         // ---- how likely each of them is to have somebody in it
         let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| q.kind != p::HEAD_SHELF || q.lot.is_none() || q.lot != yard).map(|q| {
             let k = match berths::trade_of(q.kind) {
@@ -185,7 +185,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             (k, q)
         }).collect();
         // (a third of these on somebody's shelf at the most: there are to be some in the streets as well)
-        r.shuffle(&mut want);
+        if !modern { r.shuffle(&mut want) }
         let (mut n, mut racked) = (0, 0);
         for (k, q) in want {
             if n >= most {
@@ -204,6 +204,11 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
             let culture = q.lot.map_or(t.culture, |l| t.lots[l as usize].order.culture);
             let mut m = come_down_to(id, &slot, ti as u16, culture, t.wealth, clock, &mut r);
+            for _ in 0..12 {
+                // (there are heads that do not go into a lantern, and nobody has tried it with a saw)
+                if m.droid.as_deref().is_none_or(|d| berths::takes(q.kind, super::doing::head_size(d))) { break }
+                m = come_down_to(id, &slot, ti as u16, culture, t.wealth, clock, &mut r);
+            }
             let home = q.lot.filter(|l| (*l as usize) < t.lots.len()).unwrap_or_else(|| town_house(land, ti as u16));
             m.home = Some(Post { town: ti as u16, lot: home, spot: u16::MAX });
             let boss = lots.get(&(ti as u16, home)).map_or(0, |f| f.owner);
@@ -264,6 +269,10 @@ impl Society {
         let (culture, wealth) = (t.lots[l.1 as usize].order.culture, t.wealth);
         let clock = self.clock;
         let mut m = come_down_to(id, q, l.0, culture.min(8), wealth, &clock, &mut r);
+        for _ in 0..12 {
+            if m.droid.as_deref().is_none_or(|d| berths::takes(q.kind, super::doing::head_size(d))) { break }
+            m = come_down_to(id, q, l.0, culture.min(8), wealth, &clock, &mut r);
+        }
         m.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
         m.house = Some(q.tier.min(4));
         m.fate = self.decree;

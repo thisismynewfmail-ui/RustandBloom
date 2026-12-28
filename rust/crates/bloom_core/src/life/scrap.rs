@@ -458,7 +458,7 @@ impl Society {
             return;
         }
         let s = free[r.below(free.len())];
-        let Some((id, price)) = self.one_that_will_do(l) else { return };
+        let Some((id, price)) = self.one_that_will_do(l).filter(|o| self.goes_into(o.0, s.kind)) else { return };
         if self.towns[l.0 as usize].treasury < price * 5.0 + 60.0 {
             return;
         }
@@ -475,7 +475,7 @@ impl Society {
     /// Some shop or office has a place for one as well, and nobody in it: behind the till, in the terminal, beside the door. It comes out of what
     /// they have taken. (One has to have been in a house to know that, so it is one house a night that anybody thinks of.)
     fn one_for_a_house(&mut self, l: Place, r: &mut Rng) {
-        if !r.chance(0.16) {
+        if !r.chance(0.5) {
             return;
         }
         let some: Vec<Place> = (0..self.land.towns[l.0 as usize].lots.len() as u16).map(|i| (l.0, i)).filter(|k| *k != l && self.land.stands(*k) && self.lots.get(k).is_some_and(|f| !f.staff.is_empty() && ARCHES[f.trade as usize].cat != Cat::Home)).collect();
@@ -484,7 +484,8 @@ impl Society {
         if self.till(to) < price * 2.5 + 30.0 {
             return;
         }
-        let Some(s) = self.free_place(to, |k| berths::trade_of(k).is_some_and(|t| t.work())) else { return };
+        let size = self.how_large(id);
+        let Some(s) = self.free_place(to, |k| berths::trade_of(k).is_some_and(|t| t.work()) && berths::takes(k, size)) else { return };
         let n = self.from_the_till(to, price);
         self.into_the_till(l, n);
         self.is_put_to_use(id, Some(to), s);

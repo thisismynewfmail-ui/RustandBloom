@@ -29,6 +29,8 @@ pub fn company(rig: &Rig, f: &Frame, held: &[Held], heads: &dyn Fn(usize) -> Fig
             h.pins = vec![(J::WristL, p - side, 1.0), (J::WristR, p + side, 1.0)];
         }
     }
+    // (otherwise they hold their right hand out to it: for whoever takes something out of it, or lays something in it)
+    if h.pins.is_empty() { h.pins.push((J::WristR, at.transform_point3(Vec3::new(0.10, b.tall * 0.62, -0.42)), 1.0)); }
     who.push(fig.pose(&h, t));
     who
 }
@@ -40,7 +42,13 @@ pub fn before(m: &Make) -> glam::Affine3A {
 pub fn moment(m: &Make, spec: &Spec, rig: &Rig, s: Option<&Score>, fig: &Figure, t: f32) -> (Pose, Frame, Vec<Body>) {
     let mut p = rig.still();
     (p.now, p.rate) = (t, 1.0);
-    (m.habit)(rig, spec, &mut p, &Now { clock: t, run: t, rate: 1.0, t: s.map(|_| t), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.0, awake: 1.0, seed: 1, ..Default::default() });
+    let mut now = Now { clock: t, run: t, rate: 1.0, t: s.map(|_| t), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.0, awake: 1.0, seed: 1, ..Default::default() };
+    if m.sort == crate::station::Sort::Head {
+        // (whoever asks whether one can see her stands there and looks)
+        now.heads = [crate::station::Mind { there: true, on: true, size: HEAD[1] - HEAD[0], class: 1, ..Default::default() }; 6];
+        (now.clocks.near, now.clocks.stare, now.eyes) = (6.0, 4.0, Some(Vec3::new(0.2, 1.62, -(m.room[1] * 0.5 + 1.6))));
+    }
+    (m.habit)(rig, spec, &mut p, &now);
     if let Some(s) = s { s.pose(&mut p, t); }
     let mut who = vec![Body::default()];
     let mut f = rig.solve(&p, &who);
@@ -79,7 +87,7 @@ pub fn floating(rig: &Rig) -> Vec<String> {
 pub const HEAD: [Vec3; 2] = [Vec3::new(-0.18, 0.0, -0.20), Vec3::new(0.18, 0.39, 0.18)];
 
 /// What is wrong with the places for heads (sockets called `neck.0`, `neck.1` ..): nothing may be where a head is but what is made to touch one (parts whose
-/// names begin with `tip`), and one has to be able to see who it is.
+/// names begin with `tip`), and one has to be able to see who it is. (While something is being done some have lids that they shut: parts whose names begin with `lid`.)
 fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String> {
     let mut bad = vec![];
     for i in 0..6 {
@@ -95,12 +103,14 @@ fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String
         }
         if inside > 0 { bad.push(format!("{}, {said}: {inside} corners of \"{who}\" and others are inside the head in place {i}", m.id)); }
         // from two metres before it, at the height of its eyes, one sees most of its face
+        let lids: Vec<bool> = rig.bones.iter().map(|b| said != "left alone" && b.name.starts_with("lid")).collect();
         let eye = Vec3::new(0.0, 0.25, -2.0);
         let mut hid = 0;
         for a in 0..5 { for b in 0..5 {
             let to = Vec3::new(-0.12 + 0.06 * a as f32, 0.09 + 0.06 * b as f32, -0.21);
             let d = to - eye;
             let hit = rig.idx.chunks_exact(3).any(|t| {
+                if lids[rig.verts[t[0] as usize].bone as usize] { return false; }
                 let [p, q, r] = [v[t[0] as usize], v[t[1] as usize], v[t[2] as usize]];
                 let (e1, e2) = (q - p, r - p);
                 let h = d.cross(e2);
@@ -115,7 +125,8 @@ fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String
             });
             hid += hit as i32;
         } }
-        if hid > 9 { bad.push(format!("{}, {said}: {hid} of 25 looks at the face in place {i} are stopped by something", m.id)); }
+        // (whoever is being mended has been tipped over, so that one has her nape before one)
+        if hid > 9 && !said.starts_with("mend") { bad.push(format!("{}, {said}: {hid} of 25 looks at the face in place {i} are stopped by something", m.id)); }
     }
     bad
 }

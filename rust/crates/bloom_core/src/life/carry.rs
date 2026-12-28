@@ -147,6 +147,9 @@ impl Stage {
                 return Some(Err(format!("There is only room for a head in it, and there is more to {} than that.", self.soc.p(who).given)));
             }
             Aim::Prop { prop, at, dist } if who != 0 && *dist < REACH && berths::sockets(prop.kind) > 0 => {
+                if !self.soc.goes_into(who, prop.kind) {
+                    return Some(Err(format!("{} is too wide for it. Somebody would have to take something off, and there is nothing left to take off.", self.soc.p(who).given)));
+                }
                 let there = self.whoever_is_in(prop.id);
                 let far = |i: &u8| (Vec3::from(berths::placed(prop, *i).translation) + Vec3::Y * berths::HEAD.y * 0.5 - *at).length();
                 let free = (0..berths::sockets(prop.kind) as u8).filter(|i| there.iter().all(|(j, _)| i != j)).min_by(|a, b| far(a).total_cmp(&far(b)));

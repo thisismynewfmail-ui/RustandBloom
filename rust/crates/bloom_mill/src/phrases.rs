@@ -454,3 +454,52 @@ impl Score {
         end
     }
 }
+
+// ---- and what they do themselves, as long as they can
+
+/// Where the ankle of one of their feet is while they stand there, looking so many degrees round (0 along -z, 90 along -x).
+fn ankle(at: Spot, deg: f32, tall: f32, left: bool) -> Spot {
+    at.off((Quat::from_rotation_y(deg.to_radians()) * Vec3::new(if left { -0.106 } else { 0.106 }, 0.081, 0.0) * (tall / 1.65)).into())
+}
+impl Score {
+    /// They stand there on both feet: `at` is the ground between their soles, `deg` which way they look (0 along -z, 90 along -x). `stoop` lets them down a little in the knees.
+    #[allow(clippy::too_many_arguments)]
+    pub fn stands(&mut self, who: u8, t: f32, secs: f32, tall: f32, at: Spot, deg: f32, stoop: f32, e: Ease) -> f32 {
+        let q = Quat::from_rotation_y(deg.to_radians());
+        let end = self.seat(who, t, secs, at.off([0.0, (0.766 - stoop) * tall / 1.65, 0.0]), q, e);
+        for left in [true, false] { self.pin(who, if left { J::AnkleL } else { J::AnkleR }, t, secs, ankle(at, deg, tall, left), 1.0, e); }
+        end
+    }
+    /// They go on their own feet, step by step: `way` is the ground between their soles after each step and which way they look there; the first of it is where they stand already. One foot goes
+    /// on by turns, and at the end the other comes up beside it. `secs` to a step. Says when they stand still.
+    pub fn walks(&mut self, who: u8, t: f32, tall: f32, way: &[(Spot, f32)], secs: f32) -> f32 {
+        let k = tall / 1.65;
+        let turn = |deg: f32| Quat::from_rotation_y(deg.to_radians());
+        let foot = |left: bool| if left { J::AnkleL } else { J::AnkleR };
+        let first = self.dice.chance(0.5);
+        let mut t = t;
+        for i in 1..way.len() {
+            let ((was, _), (at, deg)) = (way[i - 1], way[i]);
+            let left = (i % 2 == 0) == first;
+            let long = match (was, at) { (Spot::At(a), Spot::At(b)) => (b - a).with_y(0.0).length(), (Spot::On(a, p), Spot::On(b, q)) if a == b => (q - p).with_y(0.0).length(), _ => 0.34 * k };
+            let back = turn(deg) * Vec3::Z;
+            let to = ankle(at, deg, tall, left);
+            let one = secs * self.dice.range(0.92, 1.08);
+            // up, over, and down on it
+            self.pin(who, foot(left), t, one * 0.50, to.off((back * long * 0.35 + Vec3::Y * 0.085 * k).into()), 1.0, Ease::Soft);
+            self.pin(who, foot(left), t + one * 0.50, one * 0.26, to, 1.0, Ease::In);
+            // and the rest of them comes after, between the one foot and the other
+            let up = |low: f32| Vec3::Y * (0.766 - low) * k;
+            let drop = long * long * 0.20 + 0.012;
+            self.seat(who, t, one * 0.5, at.off((back * long * 0.92 + up(drop * 0.35)).into()), turn(deg), Ease::Line);
+            self.seat(who, t + one * 0.5, one * 0.5, at.off((back * long * 0.46 + up(drop)).into()), turn(deg), Ease::Line);
+            t += one;
+        }
+        let Some(&(at, deg)) = way.last() else { return t };
+        let left = ((way.len() - 1) % 2 == 0) == first;
+        let to = ankle(at, deg, tall, !left);
+        self.pin(who, foot(!left), t, secs * 0.42, to.off([0.0, 0.05 * k, 0.0]), 1.0, Ease::Soft);
+        self.pin(who, foot(!left), t + secs * 0.42, secs * 0.28, to, 1.0, Ease::In);
+        self.seat(who, t, secs * 0.7, at.off([0.0, 0.766 * k, 0.0]), turn(deg), Ease::Soft)
+    }
+}

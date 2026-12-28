@@ -9,6 +9,7 @@ use bloom_core::body::build::PersonLook;
 use bloom_core::droid::code::Cast as Boards;
 use bloom_core::droid::{Berth, Lump};
 use bloom_core::life::beast::Shape;
+use bloom_core::life::doing::{Doing, Seated};
 use bloom_core::life::drive::{Shape as Vehicle, Vid};
 use bloom_core::life::item::seat_of;
 use bloom_core::life::leash::Tether;
@@ -45,6 +46,10 @@ pub struct Out {
     /// whoever is between somebody's hands, and whose; and which pieces of somebody anybody has in theirs, left and right
     pub borne: FxHashMap<Id, Id>,
     pub bears: FxHashMap<Id, [Option<Lump>; 2]>,
+    /// what everything that runs on a head is about, who is in which of them and how they feel, and how it stands (`life::doing`)
+    pub doing: Vec<Doing>,
+    pub seated: Vec<Seated>,
+    pub states: Vec<(u32, f32)>,
     /// vehicles that have moved or changed since they were last fetched, and all that are there
     pub wheels: FxHashMap<Vid, Vehicle>,
     pub yard: Vec<Vid>,
@@ -190,6 +195,7 @@ impl Sim {
             }
         }
         let ride = st.ridden();
+        let heads = (st.doings(), st.seated_heads(), st.how_they_stand());
         let ms = t0.elapsed().as_secs_f32() * 1e3;
         let mut o = self.out.lock();
         o.wheels.extend(wheels);
@@ -214,6 +220,7 @@ impl Sim {
         o.clock = Some(clock);
         o.tethers = st.tethers();
         (o.kept, o.makes, o.borne, o.bears) = (kept, makes, borne, bears);
+        (o.doing, o.seated, o.states) = heads;
         o.ms += (ms - o.ms) * 0.05;
     }
 }

@@ -210,7 +210,16 @@ fn main() {
             let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
             let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
             let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
-            for h in now.heads.iter_mut().take(heads.len()) { *h = mind(&n); }
+            // (each is as large as it is, and of its own class)
+            let like = |d: &Doll, name: &str| {
+                let c = d.corners(&d.figure.piece(bloom_mill::body::Part::Head));
+                let (lo, hi) = c.iter().fold((Vec3::MAX, Vec3::MIN), |a, p| (a.0.min(*p), a.1.max(*p)));
+                (hi - lo.max(Vec3::new(-9.0, 0.0, -9.0)), ["basic", "fem", "nan", "labor", "misc"].iter().position(|k| name.starts_with(k)).unwrap_or(2) as u8)
+            };
+            for (i, h) in now.heads.iter_mut().take(heads.len()).enumerate() { *h = mind(&n); (h.size, h.class) = like(&heads[i], who[i]); }
+            let place = (n("place", 0.0) as usize).min(5);
+            let job = if now.heads[place].there && m.sort == Sort::Head { Job { mind: now.heads[place], awake: now.heads[place].on, ..job } } else { job };
+            let score = if m.sort == Sort::Head { score.map(|_| (m.score)(&rig, &spec, &job)) } else { score };
             let fine = doll.as_ref().map(|d| d.finer(0.04));
             let rails = rails(&rig, spec.house);
             let by = (Affine3A::from_translation(Vec3::new(n("ux", 0.0), 0.0, n("uz", 0.0))) * check::before(m), Vec3::new(n("walk", 0.0), 0.0, 0.0));

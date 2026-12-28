@@ -1,0 +1,485 @@
+//! Everything that runs on a head, as it moves: tills, lamps, racks, the post on the corner.
+//!
+//! What stands in the room is only its foot (`goods/heads.rs`), built into the ground like any furniture. The rest of it has been grown on to whoever is
+//! in there, and is drawn here: a machine of the millwright's (`bloom_mill::station`, `mill.rs`), found by the piece of furniture it stands on, as
+//! `quick.rs` finds a pendulum. Near by it is worked out every frame, farther off a few times a second, and beyond that there is only the foot; but
+//! a lamp and a signal are to be seen from the other end of the street.
+//!
+//! What it is about is decided in the simulation (`life/doing.rs`): that comes with every word from there, and the same score is written from it here.
+//! How whoever is in it feels comes with it as well. Everything else (since when somebody has been standing before it, or has been looking at
+//! her; how long ago the one beside her was taken) is a matter of clocks, and they are kept here.
+//!
+//! A head that sits in one of these is where the machine has it just then, and nowhere else: `Heads::place`, which `cast.rs` asks. The simulation has
+//! put her in, or taken her out, long before the last finger has shut, or opened.
+
+use crate::cast::Cast;
+use crate::conv;
+use crate::mill::{Floor, Kind};
+use bloom_core::body::skeleton::B;
+use bloom_core::life::doing::{Doing, Seated};
+use bloom_core::life::person::{Id, PLAYER};
+use bloom_core::life::stage::You;
+use bloom_core::world::berths;
+use bloom_core::world::chunk::{Reader, Store};
+use bloom_core::world::lit;
+use bloom_core::world::props::{p, Prop};
+use bloom_mill::body::{Body, Mask, J, NJ};
+use bloom_mill::rig::Rig;
+use bloom_mill::score::{Score, Spot, What};
+use bloom_mill::station::throat;
+use bloom_mill::station::{self, Clocks, Make, Mind, Now, Spec};
+use glam::{Affine3A, Mat3, Quat, Vec3};
+use godot::classes::Node3D;
+use godot::prelude::*;
+use rustc_hash::FxHashMap;
+use std::sync::Arc;
+
+/// Every frame, up to here; so many times a second, up to there. (What is looked at from down the street keeps its last pose beyond `STILL`.)
+const NEAR: f32 = 12.0;
+const HABIT: f32 = 40.0;
+const FAR: f32 = 110.0;
+const STILL: f32 = 45.0;
+/// Whoever comes so near is somebody who has come.
+const COMES: f32 = 3.0;
+/// The numbers they go by on the sheet they share with everything else that is drawn from it.
+const MINE: u64 = 1 << 40;
+/// Seconds in which it finds its way from where it was into something new.
+const TURNS: f32 = 0.35;
+
+/// What one hears of them: a sound for once (its name, where, how loud, how high); and what goes on, by a number that stays the same while it does.
+pub type Heard = (&'static str, Vec3, f32, f32);
+pub type Hums = (u64, &'static str, Vec3, f32, f32);
+
+struct Running {
+    doing: Doing,
+    score: Score,
+    /// seconds into it, as it is seen: this runs between one word from the simulation and the next, and keeps to what they say
+    t: f32,
+    heard: f32,
+}
+struct One {
+    prop: u32,
+    kind: u16,
+    make: &'static Make,
+    spec: Spec,
+    /// where its foot is, and what it stands in
+    at: Affine3A,
+    pos: Vec3,
+    fill: f32,
+    wanted: bool,
+    rig: Option<Arc<Rig>>,
+    /// which of its bones carries which place, and where the end of the neck is on it
+    necks: Vec<(u16, Affine3A)>,
+    heads: [Option<Seated>; 6],
+    clocks: Clocks,
+    running: Option<Running>,
+    state: f32,
+    /// how it stood when it was last worked out, and when it last turned to something else; and how long ago that was
+    bones: Vec<Affine3A>,
+    was: Vec<Affine3A>,
+    since: f32,
+    /// where every head is, in the world, and what is done to its face; and where whoever has only just come into it came from
+    seats: [Option<(Id, Affine3A, Mask)>; 6],
+    came: Option<(Id, Affine3A, f32)>,
+    owed: f32,
+    beat: u32,
+    lit: bool,
+}
+
+#[derive(Default)]
+pub struct Heads {
+    pub floor: Floor,
+    all: FxHashMap<u32, One>,
+    doing: Vec<Doing>,
+    seated: Vec<Seated>,
+    states: FxHashMap<u32, f32>,
+    look: f32,
+    clock: f32,
+    turn: usize,
+    /// since they were last asked for
+    pub heard: Vec<Heard>,
+    pub hums: Vec<Hums>,
+    /// whom one looks at, and what sits for the small window
+    pub sitter: Id,
+}
+
+impl Heads {
+    /// The latest word from the simulation: what is being done, who is in which of them, and how they stand.
+    pub fn hear(&mut self, doing: Vec<Doing>, seated: Vec<Seated>, states: Vec<(u32, f32)>) {
+        (self.doing, self.seated) = (doing, seated);
+        self.states = states.into_iter().collect();
+    }
+    /// How many are drawn, for the overlay.
+    pub fn count(&self) -> usize {
+        self.all.len()
+    }
+    /// Where somebody's head is who sits in one of them, or is just being put in, or taken out: the end of the neck, in the world; what is done to their
+    /// face; and does it hold still?
+    pub fn place(&self, id: Id) -> Option<(Affine3A, Mask, bool)> {
+        self.all.values().find_map(|o| o.seats.iter().flatten().find(|s| s.0 == id).map(|s| (s.1, s.2, o.running.is_none() && o.since > TURNS)))
+    }
+    /// All of them.
+    pub fn places(&self) -> FxHashMap<Id, (Affine3A, Mask, bool)> {
+        self.all.values().flat_map(|o| { let still = o.running.is_none() && o.since > TURNS; o.seats.iter().flatten().map(move |s| (s.0, (s.1, s.2, still))) }).collect()
+    }
+    /// The same, for whoever knows only which thing it is.
+    pub fn socket(&self, prop: u32, place: u8) -> Option<Affine3A> {
+        self.all.get(&prop)?.seats.get(place as usize)?.as_ref().map(|s| s.1)
+    }
+
+    /// Once a frame, before people are drawn: they are drawn where this has them.
+    #[allow(clippy::too_many_arguments)]
+    pub fn show(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, hour: f32, rain: f32, cast: &Cast, parent: &mut Gd<Node3D>, store: &Store) {
+        self.clock += dt;
+        self.floor.frame();
+        self.look -= dt;
+        if self.look <= 0.0 {
+            self.look = 0.3;
+            self.survey(cam, store);
+        }
+        // ---- set up whatever has been finished meanwhile
+        let mut r = Reader::new(store);
+        for o in self.all.values_mut().filter(|o| o.rig.is_none()) {
+            let key = MINE | o.prop as u64;
+            if self.floor.put(key, Kind::of(o.make.id, &o.spec), o.at, parent, false) {
+                let Some(rig) = self.floor.rig(key) else { continue };
+                o.necks = (0..6).map_while(|i| rig.sockets.iter().find(|s| s.name == format!("neck.{i}")).map(|s| (s.bone, Affine3A::from_translation(s.at)))).collect();
+                o.rig = Some(rig);
+                self.floor.light(key, &mut |q| lit::light(&mut r, q));
+            }
+        }
+        // ---- the light round one of them after another is looked at again
+        let mut keys: Vec<u32> = self.all.values().filter(|o| o.rig.is_some()).map(|o| o.prop).collect();
+        keys.sort_unstable();
+        if !keys.is_empty() {
+            self.turn = (self.turn + 1) % keys.len();
+            // (whichever is near is looked at more often than its turn comes)
+            let near = keys.iter().copied().min_by(|a, b| (self.all[a].pos - cam).length().total_cmp(&(self.all[b].pos - cam).length()));
+            for k in [Some(keys[self.turn]), near.filter(|_| self.turn % 8 == 0)].into_iter().flatten() {
+                self.floor.light(MINE | k as u64, &mut |q| lit::light(&mut r, q));
+            }
+        }
+        // ---- who is where, and what is being done
+        for o in self.all.values_mut() {
+            o.takes_in(dt, &self.seated, &self.doing, cast);
+            o.state = self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0));
+        }
+        self.keep_the_clocks(dt, cam, facing, you, hour, rain, cast);
+        self.hums.clear();
+        let night = (0.12 - bloom_core::time::sun_height(hour, 1.0) * 1.6).clamp(0.0, 1.0);
+        for o in self.all.values_mut() {
+            let Some(rig) = o.rig.clone() else { continue };
+            let d = o.pos - cam;
+            let dist = d.length();
+            let street = matches!(o.kind, p::HEAD_LAMP | p::HEAD_SIGNAL);
+            let behind = dist > 6.0 && d.dot(facing) < -1.0;
+            let (busy, sits) = (o.running.is_some() || o.since < TURNS + 0.1, o.seats.iter().flatten().any(|s| s.0 == self.sitter));
+            // (it goes on being heard, and whoever is in it goes on being where it is, behind one's back as well: only not so smoothly)
+            let every = if sits || dist < NEAR && !behind { 1 } else if busy && dist < STILL { if behind { 4 } else if dist < 24.0 { 1 } else { 3 } } else if dist < HABIT { if behind { 24 } else { 6 } } else if street { 40 } else { 60 };
+            o.owed += dt;
+            o.beat = o.beat.wrapping_add(1);
+            if o.beat % every != 0 && !o.bones.is_empty() {
+                continue;
+            }
+            let step = std::mem::take(&mut o.owed);
+            o.works(&rig, step, self.clock, night, rain, you, cast, dist, &mut self.floor, &mut self.heard, &mut self.hums);
+            if let Some(n) = self.floor.node(MINE | o.prop as u64) {
+                n.set_layer_mask(if sits { 1 | 8 } else { 1 });
+            }
+        }
+        self.floor.flush();
+        if self.heard.len() > 64 {
+            let n = self.heard.len() - 64;
+            self.heard.drain(..n);
+        }
+    }
+
+    /// Which of them are near enough, and has any been carried off, or put down?
+    fn survey(&mut self, cam: Vec3, store: &Store) {
+        self.all.values_mut().for_each(|o| o.wanted = false);
+        for cx in ((cam.x - FAR) as i32) >> 5..=((cam.x + FAR) as i32) >> 5 {
+            for cz in ((cam.z - FAR) as i32) >> 5..=((cam.z + FAR) as i32) >> 5 {
+                let Some(c) = store.col(cx, cz) else { continue };
+                let Some(c) = c.try_read() else {
+                    // (somebody is digging there. What stood there a moment ago stands there still)
+                    self.all.values_mut().filter(|o| (o.pos.x as i32) >> 5 == cx && (o.pos.z as i32) >> 5 == cz).for_each(|o| o.wanted = true);
+                    continue;
+                };
+                for q in c.props.iter() {
+                    let Some(make) = berths::make_of(q.kind) else { continue };
+                    let until = if matches!(q.kind, p::HEAD_LAMP | p::HEAD_SIGNAL) { FAR } else { HABIT };
+                    // (and it does not come and go on the line)
+                    let until = until + if self.all.contains_key(&q.id) { 3.0 } else { 0.0 };
+                    if (Vec3::from(q.pos) - cam).length() > until {
+                        continue;
+                    }
+                    self.stands(q, make);
+                }
+            }
+        }
+        self.all.retain(|_, o| o.wanted);
+        let all = &self.all;
+        self.floor.keep(|k| k & MINE == 0 || all.contains_key(&(k as u32)));
+    }
+    fn stands(&mut self, q: &Prop, make: &'static str) {
+        let at = Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), q.pos.into());
+        if let Some(o) = self.all.get_mut(&q.id).filter(|o| o.kind == q.kind && o.at == at) {
+            (o.wanted, o.fill) = (true, q.fill);
+            return;
+        }
+        // (nobody has built one yet: then there is the foot of it, and whoever is in it sits on that)
+        let Some(make) = station::by_id(make) else { return };
+        let spec = berths::spec_of(q);
+        self.all.insert(q.id, One {
+            prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
+            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, lit: false,
+        });
+    }
+
+    /// Since when has somebody been standing there, or looking at her; and has one of them been taken who was next to another?
+    #[allow(clippy::too_many_arguments)]
+    fn keep_the_clocks(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, hour: f32, rain: f32, cast: &Cast) {
+        let _ = (hour, rain);
+        let taken: Vec<(Vec3, u32)> = self.all.values().filter(|o| o.running.as_ref().is_some_and(|r| matches!(r.doing.what, "out" | "torn" | "sold" | "thief") && r.t < 0.4)).map(|o| (o.pos, o.prop)).collect();
+        for o in self.all.values_mut() {
+            if (o.pos - cam).length() > HABIT {
+                continue;
+            }
+            let mid = o.seats.iter().flatten().next().map_or(o.pos + Vec3::Y * 1.2, |s| Vec3::from(s.1.translation) + Vec3::Y * 0.2);
+            let foot = Vec3::new(mid.x, o.pos.y, mid.z);
+            let near = you.here && (you.pos - foot).length() < COMES || cast.near(foot, COMES).any(|v| (v.0.y - foot.y).abs() < 2.2);
+            // (one's own eyes, and everybody else's)
+            let stared = o.seats.iter().flatten().any(|s| {
+                let face = s.1.transform_point3(Vec3::new(0.0, 0.2, -0.18));
+                let d = face - cam;
+                d.length() < 7.0 && d.normalize_or(Vec3::X).dot(facing.normalize_or(Vec3::NEG_Z)) > 1.0 - 0.012 - 0.02 / d.length().max(1.0) || cast.looked_at(face, 5.0, s.0)
+            });
+            let lost = taken.iter().any(|t| (t.0 - o.pos).length() < 8.0);
+            let tick = |c: &mut f32, on: bool| *c = if on { if *c < 0.0 { 0.0 } else { *c + dt } } else if *c >= 0.0 { -dt } else { *c - dt };
+            tick(&mut o.clocks.near, near);
+            tick(&mut o.clocks.stare, stared);
+            tick(&mut o.clocks.empty, o.heads.iter().all(|h| h.is_none()));
+            if lost { o.clocks.lost = 0.0 } else if o.clocks.lost >= 0.0 { o.clocks.lost += dt; if o.clocks.lost > 600.0 { o.clocks.lost = -1.0 } }
+        }
+    }
+}
+
+impl One {
+    /// Who is in it by now, and is it about something else?
+    fn takes_in(&mut self, dt: f32, seated: &[Seated], doing: &[Doing], cast: &Cast) {
+        let mut now: [Option<Seated>; 6] = [None; 6];
+        for s in seated.iter().filter(|s| s.prop == self.prop && s.place < 6) {
+            now[s.place as usize] = Some(*s);
+        }
+        self.heads = now;
+        let word = doing.iter().find(|d| d.prop == self.prop);
+        self.since += dt;
+        if let Some(r) = &mut self.running {
+            r.t += dt * r.doing.rate;
+        }
+        match (word, &mut self.running) {
+            (Some(d), Some(r)) if d.turn == r.doing.turn => {
+                // (the word comes twenty times a second, and not to the beat: it is kept to, and not jumped to)
+                let off = d.t - r.t;
+                r.t += if off.abs() > 0.4 { off } else { off * (dt * 3.0).min(1.0) };
+                r.doing.t = d.t;
+            }
+            (Some(d), _) => {
+                let Some(rig) = &self.rig else { return };
+                let Some(score) = d.score(self.make, rig) else { return };
+                self.turns_to_something_else();
+                self.came = (d.what == "in").then(|| cast.node(d.head).map(|n| (d.head, n, 0.0))).flatten();
+                self.running = Some(Running { doing: *d, score, t: d.t, heard: if d.t < 0.3 { -1.0 } else { d.t } });
+            }
+            (None, Some(r)) if r.t >= r.score.long || r.t > 0.3 => {
+                self.turns_to_something_else();
+                self.running = None;
+            }
+            _ => {}
+        }
+    }
+    /// From here on it does something else, and gets there from where it is.
+    fn turns_to_something_else(&mut self) {
+        (self.was, self.since) = (self.bones.clone(), 0.0);
+    }
+
+    /// Work it out: what it does by itself, over that what it is about, and with it everybody who has to do with it.
+    #[allow(clippy::too_many_arguments)]
+    fn works(&mut self, rig: &Arc<Rig>, dt: f32, clock: f32, night: f32, rain: f32, you: &You, cast: &Cast, dist: f32, floor: &mut Floor, heard: &mut Vec<Heard>, hums: &mut Vec<Hums>) {
+        let _ = dt;
+        let back = self.at.inverse();
+        let mut now = Now {
+            clock, run: clock, rate: 1.0,
+            t: self.running.as_ref().map(|r| r.t),
+            eyes: nearest_eyes(self.pos, you, cast).map(|e| back.transform_point3(e)),
+            mood: self.heads.iter().flatten().next().map_or(0.0, |h| (h.mind.glad - 0.6 * h.mind.fear - h.mind.pain).clamp(-1.0, 1.0)),
+            awake: self.heads.iter().flatten().any(|h| h.mind.awake()) as u8 as f32,
+            lean: [0.0; 2],
+            seed: self.prop,
+            heads: Default::default(),
+            clocks: Clocks { night, rain, ..self.clocks },
+            state: self.state,
+        };
+        for (m, h) in now.heads.iter_mut().zip(&self.heads) {
+            if let Some(h) = h {
+                *m = Mind { gaze: cast.gaze(h.id).map(|g| back.transform_point3(g)), ..h.mind };
+            }
+        }
+        let run = self.running.as_ref();
+        if let Some(r) = run {
+            throat::meanwhile(&mut now, self.make, &r.score, &r.doing.job);
+        }
+        let mut pose = rig.still();
+        (pose.now, pose.rate) = (clock, 1.0);
+        (self.make.habit)(rig, &self.spec, &mut pose, &now);
+        if let Some(r) = run {
+            r.score.pose(&mut pose, r.t);
+        }
+        // ---- the bodies it is handed: the heads by place, and then whoever uses it
+        let sizes: Vec<Vec3> = (0..self.necks.len()).map(|i| self.heads[i].map(|h| h.mind.size).or_else(|| run.filter(|r| r.doing.place as usize == i).map(|r| r.doing.job.mind.size)).filter(|s| s.x > 0.05).unwrap_or(berths::HEAD)).collect();
+        let mut who: Vec<Body> = self.necks.iter().zip(&sizes).enumerate().map(|(i, ((b, at), size))| {
+            let seat = self.seats[i].as_ref().map(|s| back * s.1).unwrap_or_else(|| self.bones.get(*b as usize).copied().unwrap_or(rig.solve(&rig.still(), &[]).bones[*b as usize]) * *at);
+            only_a_head(&seat, *size)
+        }).collect();
+        if let Some(by) = run.map(|r| r.doing.by).filter(|b| *b != 0) {
+            if let Some(b) = body_of(by, you, cast) { who.push(b.moved(back)) }
+        }
+        let mut f = rig.solve(&pose, &who);
+        let mut held = vec![];
+        for _ in 0..if run.is_some() && dist < 24.0 { 2 } else { 1 } {
+            held = run.map(|r| r.score.held(rig, &pose, &f, &who, r.t)).unwrap_or_default();
+            for (i, (b, at)) in self.necks.iter().enumerate() {
+                let seat = held.get(i).filter(|h| h.neck).map_or(f.bones[*b as usize] * *at, |h| h.seat);
+                who[i] = only_a_head(&seat, sizes[i]);
+            }
+            if run.is_some() { f = rig.solve(&pose, &who) }
+        }
+        // ---- out of whatever it was about before into this, without a jerk
+        let k = if self.since < TURNS && self.was.len() == f.bones.len() { let x = self.since / TURNS; x * x * (3.0 - 2.0 * x) } else { 1.0 };
+        if k < 1.0 {
+            for (b, w) in f.bones.iter_mut().zip(&self.was) { *b = between(w, b, k) }
+        }
+        // ---- and where that has everybody's heads
+        let gone = run.filter(|r| matches!(r.doing.what, "out" | "torn" | "thief") && r.t < served(&r.score, r.doing.long)).map(|r| (r.doing.place as usize, r.doing.head));
+        for i in 0..self.necks.len() {
+            let id = self.heads[i].map(|h| h.id).or_else(|| gone.filter(|g| g.0 == i && g.1 != 0).map(|g| g.1));
+            let Some(id) = id else { self.seats[i] = None; continue };
+            let (b, at) = self.necks[i];
+            let h = held.get(i).filter(|h| h.neck);
+            let mut seat = self.at * h.map_or(f.bones[b as usize] * at, |h| h.seat);
+            if let Some((_, from, t)) = self.came.as_mut().filter(|c| c.0 == id) {
+                // (out of the hands it was in: from where one last saw it)
+                *t += dt.max(0.0);
+                let x = (*t / TURNS).min(1.0);
+                seat = between(from, &seat, x * x * (3.0 - 2.0 * x));
+            } else if let (true, Some(w)) = (k < 1.0, &self.seats[i]) {
+                if w.0 == id { seat = between(&w.1, &seat, (k * 1.2).min(1.0)) }
+            }
+            let mut mask = h.map(|h| h.mask).unwrap_or_default();
+            mask.gaze = mask.gaze.or(h.and_then(|h| h.sees)).map(|g| self.at.transform_point3(g));
+            self.seats[i] = Some((id, seat, mask));
+        }
+        if self.came.as_ref().is_some_and(|c| c.2 > TURNS) { self.came = None }
+        floor.pose(MINE | self.prop as u64, &pose, &f);
+        // ---- what one hears of it
+        if let Some(r) = &mut self.running {
+            let spot = |s: Spot, r: &Running| { let _ = r; self.at.transform_point3(rig.frame(s, &pose, &who, &f.bones, 0).translation.into()) };
+            if dist < 30.0 {
+                for c in r.score.between(r.heard, r.t) {
+                    if let What::Sound(name, s, loud, pitch) = c.what { heard.push((name, spot(s, r), loud, pitch)) }
+                }
+                for (i, (name, s, loud, pitch)) in r.score.humming(r.t).enumerate() {
+                    hums.push(((self.prop as u64) << 8 | i as u64, name, spot(s, r), loud, pitch));
+                }
+            }
+            r.heard = r.t.max(r.heard);
+        }
+        self.bones = f.bones;
+    }
+}
+
+/// The second at which whoever is being taken out is free.
+fn served(s: &Score, long: f32) -> f32 {
+    s.cues.iter().find(|c| matches!(c.what, What::Deed(bloom_mill::score::Deed::Serve(_)))).map_or(long * 0.85, |c| c.t)
+}
+
+fn between(a: &Affine3A, b: &Affine3A, k: f32) -> Affine3A {
+    let ((sa, qa, ta), (sb, qb, tb)) = (a.to_scale_rotation_translation(), b.to_scale_rotation_translation());
+    Affine3A::from_scale_rotation_translation(sa.lerp(sb, k), qa.slerp(qb, k), ta.lerp(tb, k))
+}
+
+/// Somebody of whom there is only a head, as a machine is told of them: the end of the neck, the middle of the head, and the skin between the eyes.
+fn only_a_head(seat: &Affine3A, size: Vec3) -> Body {
+    let mut b = Body { at: [*seat; NJ], has: bloom_mill::body::Part::Head.bit(), tall: 1.65 };
+    b.at[J::Head as usize] = *seat * Affine3A::from_translation(Vec3::Y * size.y * 0.5);
+    b.at[J::Face as usize] = *seat * Affine3A::from_translation(Vec3::new(0.0, size.y * 0.5, -size.z * 0.5));
+    b
+}
+/// Whoever uses it, in the world: the player as far as one knows where they are (they have an eye, and hands before it), and everybody else as they stand.
+fn body_of(id: Id, you: &You, cast: &Cast) -> Option<Body> {
+    if id == PLAYER {
+        if !you.here { return None }
+        let (yaw, tall) = (you.yaw, you.tall.max(1.2));
+        let q = Quat::from_rotation_y(yaw);
+        let at = |x: f32, down: f32, z: f32| Affine3A::from_rotation_translation(q, you.eye + q * Vec3::new(x, -down, z));
+        let mut b = Body { at: [at(0.0, 0.45, 0.05); NJ], has: 63, tall };
+        let mut set = |j: J, x: f32, down: f32, z: f32| b.at[j as usize] = at(x, down, z);
+        for (j, x, down, z) in [(J::Seat, 0.0, 0.85, 0.05), (J::Neck, 0.0, 0.25, 0.04), (J::Head, 0.0, 0.0, 0.08), (J::Face, 0.0, 0.0, -0.08)] { set(j, x, down, z) }
+        for (s, sh, el, wr, ha) in [(-1.0, J::ShoulderL, J::ElbowL, J::WristL, J::HandL), (1.0, J::ShoulderR, J::ElbowR, J::WristR, J::HandR)] {
+            set(sh, s * 0.19, 0.32, 0.02);
+            set(el, s * 0.24, 0.56, -0.05);
+            set(wr, s * 0.17, 0.50, -0.30);
+            set(ha, s * 0.15, 0.49, -0.37);
+        }
+        return Some(b);
+    }
+    let bone = |b: B| cast.bone(id, b);
+    let p = |b: B| bone(b).map(|x| Vec3::from(x.translation));
+    let (chest, neck, head, pelvis) = (p(B::Chest)?, p(B::Neck)?, p(B::Head)?, p(B::Pelvis)?);
+    let q = Quat::from_rotation_y(cast.yaw(id)?);
+    let back = q * Vec3::Z;
+    // (y up along the limb, z behind them)
+    let along = |a: Vec3, b: Vec3| { let y = (a - b).normalize_or(Vec3::Y); let z = (back - y * back.dot(y)).normalize_or(Vec3::Z); Mat3::from_cols(y.cross(z), y, z) };
+    let up = Mat3::from_quat(q);
+    let tall = cast.at(id).map_or(1.7, |a| a.1);
+    let mut b = Body { at: [Affine3A::from_mat3_translation(up, chest); NJ], has: 63, tall };
+    let mut set = |j: J, m: Mat3, at: Vec3| b.at[j as usize] = Affine3A::from_mat3_translation(m, at);
+    set(J::Seat, up, pelvis);
+    set(J::Neck, up, neck);
+    set(J::Head, up, head + Vec3::Y * 0.2);
+    set(J::Face, up, cast.face(id).unwrap_or(head) - back * 0.17);
+    for (sh, el, wr, ha, bs) in [(J::ShoulderL, J::ElbowL, J::WristL, J::HandL, [B::UArmL, B::FArmL, B::HandL, B::FingL]), (J::ShoulderR, J::ElbowR, J::WristR, J::HandR, [B::UArmR, B::FArmR, B::HandR, B::FingR])] {
+        let (Some(s), Some(e), Some(w), Some(h)) = (p(bs[0]), p(bs[1]), p(bs[2]), p(bs[3])) else { continue };
+        set(sh, along(s, e), s);
+        set(el, along(e, w), e);
+        set(wr, along(e, w), w);
+        set(ha, along(e, w), w.lerp(h, 0.7));
+    }
+    for (hi, kn, an, bs) in [(J::HipL, J::KneeL, J::AnkleL, [B::ThighL, B::ShinL, B::FootL]), (J::HipR, J::KneeR, J::AnkleR, [B::ThighR, B::ShinR, B::FootR])] {
+        let (Some(h), Some(k), Some(a)) = (p(bs[0]), p(bs[1]), p(bs[2])) else { continue };
+        set(hi, along(h, k), h);
+        set(kn, along(k, a), k);
+        set(an, along(k, a), a);
+    }
+    Some(b)
+}
+/// Whoever is nearest has their eyes there.
+fn nearest_eyes(at: Vec3, you: &You, cast: &Cast) -> Option<Vec3> {
+    let mine = you.here.then(|| ((you.pos - at).length(), you.eye));
+    let theirs = cast.near(at, 7.0).filter(|v| cast.is_up(v.1)).map(|v| ((v.0 - at).length(), v.1)).min_by(|a, b| a.0.total_cmp(&b.0)).and_then(|v| cast.face(v.1).map(|f| (v.0, f)));
+    match (mine, theirs) { (Some(a), Some(b)) => Some(if a.0 <= b.0 { a.1 } else { b.1 }), (a, b) => a.or(b).map(|v| v.1) }.filter(|e| (*e - at).length() < 14.0)
+}
+/// For whoever draws a box round it all.
+impl Heads {
+    pub fn standing(&self) -> usize {
+        self.floor.standing()
+    }
+    /// Whose light has not been looked at yet: for photographs, where nobody has the time.
+    pub fn ready(&self) -> bool {
+        self.all.values().all(|o| o.rig.is_some() || o.lit)
+    }
+    #[allow(dead_code)]
+    fn world(&self, prop: u32) -> Option<Transform3D> {
+        self.all.get(&prop).map(|o| conv::xf(&o.at, 1.0))
+    }
+}

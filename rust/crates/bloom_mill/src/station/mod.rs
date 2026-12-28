@@ -161,6 +161,12 @@ pub fn since(clock: f32, up: f32, down: f32) -> f32 {
     k * k * (3.0 - 2.0 * k)
 }
 
+/// How much of what it does by itself a station may do just now, 0 .. 1: all of it while nobody asks anything of it, nothing in the middle of a job, for then the score moves the same parts;
+/// and from the one to the other within a second, so that nothing jumps (`clocks.empty`: seconds since the last job was over).
+pub fn idle(n: &Now) -> f32 {
+    match n.t { Some(t) => 1.0 - since(t, 0.9, 1.0), None if n.clocks.empty >= 0.0 => since(n.clocks.empty, 1.4, 1.0), None => 1.0 }
+}
+
 /// What a machine knows of the moment besides its score: for what it does by itself.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Now {

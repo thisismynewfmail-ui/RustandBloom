@@ -33,6 +33,8 @@ const SMALL: f32 = 0.64;
 pub struct Palms {
     /// whom one has between one's hands
     pub id: Option<Id>,
+    /// one has hold of them, and whatever they were in has not let go yet: both hands are at it, and there is nothing between them (`heads.rs`)
+    pub yet: bool,
     /// and a piece of somebody, in one of them or in both
     pub part: Option<Lump>,
     /// as whom, and in which state, the doubles are dressed
@@ -137,7 +139,7 @@ impl Palms {
             }
         }
 
-        let Some(id) = self.id else {
+        let Some(id) = self.id.filter(|_| !self.yet) else {
             self.let_go();
             cast.palmed = None;
             return;

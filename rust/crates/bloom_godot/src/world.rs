@@ -51,6 +51,8 @@ pub struct BloomWorld {
     pub herd: crate::herd::Herd,
     /// furniture with something moving in it
     pub quick: crate::quick::Quick,
+    /// tills, lamps, racks, and whatever else runs on somebody's head
+    pub heads: crate::heads::Heads,
     /// weapons where they are kept
     pub racks: crate::racks::Racks,
     /// and pieces of androids on the racks of whoever deals in them
@@ -343,6 +345,7 @@ impl BloomWorld {
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
+                self.heads.hear(std::mem::take(&mut o.doing), std::mem::take(&mut o.seated), std::mem::take(&mut o.states));
                 let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
                 let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
@@ -397,6 +400,15 @@ impl BloomWorld {
         let frozen = cast.frozen;
         // (whoever sits in something is drawn where that is, so it goes first)
         lap("- carts", || self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false));
+        // (and so is whoever sits in a till)
+        let one = self.sim.as_ref().map(|s| s.you.lock().clone()).unwrap_or_default();
+        let (hour, rain) = (self.clock.hour(), self.play.sky.rain);
+        self.heads.sitter = cast.sitter;
+        lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, hour, rain, &cast, &mut me, &store));
+        cast.set = self.heads.places();
+        for (name, at, loud, _) in self.heads.heard.drain(..) {
+            self.news.push(Event::Sound { name, at, loud });
+        }
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);

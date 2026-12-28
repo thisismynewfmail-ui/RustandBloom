@@ -341,7 +341,8 @@ impl Society {
         let v = self.places_in(l);
         // (a head on a trunk goes into nothing that was made for a head)
         let bust = self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some());
-        let free: Vec<&berths::Place> = v.iter().filter(|q| !bust && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).collect();
+        let size = self.how_large(id);
+        let free: Vec<&berths::Place> = v.iter().filter(|q| !bust && berths::takes(q.kind, size) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).collect();
         if !free.is_empty() && r.chance(0.7) {
             let q = *r.pick(&free);
             return (q.at, Berth::Set(q.prop, q.place), Some(q.kind));
@@ -384,7 +385,7 @@ impl Society {
     }
     fn puts_into(&mut self, who: Id, id: Id, q: &berths::Place) {
         let now = self.clock.t;
-        if self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some()) {
+        if self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some()) || !self.goes_into(id, q.kind) {
             return;
         }
         self.put_android(id, Berth::Set(q.prop, q.place), q.at);
@@ -595,7 +596,7 @@ impl Stage {
         let Some(at) = self.shade(id).map(|b| b.pos) else { return false };
         // which lamp? The nearest there is with nobody in it. And which heap? The nearest
         let what = match what {
-            Bear::Into(0, _) => match self.nearest_empty(at) { Some((q, i)) => Bear::Into(q, i), None => Bear::Home },
+            Bear::Into(0, _) => match self.nearest_empty(at, id) { Some((q, i)) => Bear::Into(q, i), None => Bear::Home },
             Bear::Heap(0) => self.about(at, 40.0, 4.0, |q| matches!(q.kind, p::HEAD_HEAP | p::PART_HEAP)).into_iter().min_by(|a, b| (Vec3::from(a.pos) - at).length().total_cmp(&(Vec3::from(b.pos) - at).length())).map_or(Bear::Aside, |q| Bear::Heap(q.id)),
             w => w,
         };
@@ -611,8 +612,9 @@ impl Stage {
         a.t = 0.0;
         true
     }
-    fn nearest_empty(&self, at: Vec3) -> Option<(u32, u8)> {
-        let mut v = self.about(at, 40.0, 4.0, |q| matches!(berths::trade_of(q.kind), Some(Trade::Light | Trade::Signal | Trade::Answer)) && q.id >> 31 == 0);
+    fn nearest_empty(&self, at: Vec3, id: Id) -> Option<(u32, u8)> {
+        let size = self.soc.how_large(id);
+        let mut v = self.about(at, 40.0, 4.0, |q| matches!(berths::trade_of(q.kind), Some(Trade::Light | Trade::Signal | Trade::Answer)) && q.id >> 31 == 0 && berths::takes(q.kind, size));
         v.sort_by(|a, b| (Vec3::from(a.pos) - at).length().total_cmp(&(Vec3::from(b.pos) - at).length()));
         v.into_iter().find_map(|q| self.room_in(&q, None).filter(|_| self.whoever_is_in(q.id).is_empty()).map(|i| (q.id, i)))
     }
@@ -687,7 +689,15 @@ impl Stage {
             }
             return (Vec3::ZERO, false);
         }
-        // ---- it is in their hands: where to?
+        // ---- it is in their hands; and it may be that whatever it was in has hold of it still
+        if let Some(secs) = self.still_in(who) {
+            a.halt();
+            (a.act, a.tgt) = (Act::TakeUp, Some(b.eye));
+            a.sub = a.sub.min(1.2);
+            let _ = secs;
+            return (Vec3::ZERO, false);
+        }
+        // ---- where to?
         if !matches!(a.act, Act::TakeUp) || a.sub > 2.2 {
             (a.act, a.tgt) = (Act::Behold, None);
         }

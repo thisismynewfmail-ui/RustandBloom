@@ -80,13 +80,18 @@ pub fn throat(k: &mut Bench, n: usize, at: P3, leads: bool) -> Id {
 }
 /// The same, in the dress of a house (`Spec::house`).
 pub fn throat_in(k: &mut Bench, n: usize, at: P3, leads: bool, house: u8) -> Id {
+    made(k, n, at, house, leads, [leads; 2])
+}
+/// The same, piece by piece: `fine` has a ring that seeks, two joints to a finger and a rod that puts her out; `leads`: the one at the nape, the one under the jaw. (A machine that brings a gut of
+/// its own to the nape leaves out the first, and calls its links `tip0.lead0.*` and its end `tip0.end0`: then all that is done with a lead is done with that.)
+pub fn made(k: &mut Bench, n: usize, at: P3, house: u8, fine: bool, leads: [bool; 2]) -> Id {
     let q = &NAMES[n];
     let black = house == 1;
-    let (cast, gut, cup, thin) = if black { (S::BLACK_IRON, S::HOSE, S::STEEL, S::SINEW_DARK) } else { (S::BONE, S::GULLET, S::BRASS, S::SINEW) };
+    let (cast, gullet, cup, thin) = if black { (S::BLACK_IRON, S::HOSE, S::STEEL, S::SINEW_DARK) } else { (S::BONE, S::GULLET, S::BRASS, S::SINEW) };
     let seat = k.bone(q.seat, at);
     k.on(seat, |k| {
         // ---- a gullet, that widens
-        k.lathe([0.0, -0.150, 0.0], [0.0, 1.0, 0.0], &[[0.046, 0.0], [0.060, 0.018], [0.050, 0.040], [0.068, 0.056], [0.057, 0.076], [0.088, 0.096], [0.106, 0.118]], 9, gut);
+        k.lathe([0.0, -0.150, 0.0], [0.0, 1.0, 0.0], &[[0.046, 0.0], [0.060, 0.018], [0.050, 0.040], [0.068, 0.056], [0.057, 0.076], [0.088, 0.096], [0.106, 0.118]], 9, gullet);
         for deg in [62.0f32, -62.0, 180.0] {
             let (sn, c) = deg.to_radians().sin_cos();
             let p = |r: f32, y: f32| Vec3::new(sn * r, y, c * r);
@@ -100,7 +105,7 @@ pub fn throat_in(k: &mut Bench, n: usize, at: P3, leads: bool, house: u8) -> Id 
                 k.turned([0.0; 3], [0.0, a.to_degrees(), 0.0], |k| { k.cube([0.0, 0.000, -0.090], if i == 2 { [0.012, 0.030, 0.034] } else { [0.020, 0.012, 0.020] }, if i == 2 { S::BLADE } else { cup }); });
             }
         };
-        if leads { k.part(q.ring, [0.0; 3], ring); } else { ring(k); }
+        if fine { k.part(q.ring, [0.0; 3], ring); } else { ring(k); }
         // ---- a bead for each way things can be, on a plate at its right cheek
         k.turned([0.0; 3], [0.0, -34.0, 0.0], |k| {
             k.cube([0.0, -0.058, -0.112], [0.084, 0.030, 0.014], if black { S::PLATE_DARK } else { S::ENAMEL_GREEN });
@@ -126,7 +131,7 @@ pub fn throat_in(k: &mut Bench, n: usize, at: P3, leads: bool, house: u8) -> Id 
                 k.gut(&[(Vec3::ZERO, 0.0165), (Vec3::new(0.0, 0.030, 0.060), 0.0145), (j, 0.0150)], 5, cast);
                 k.gut(&[(Vec3::new(0.0, -0.012, 0.018), 0.004), (Vec3::new(0.0, 0.012, 0.078), 0.007), (j + Vec3::new(0.0, 0.006, 0.014), 0.004)], 4, thin);
                 k.tube([-0.0185, j.y, j.z], [0.0185, j.y, j.z], 0.0155, 6, S::STEEL);
-                if leads { k.part(q.a[i], j.into(), far); } else { k.moved(j.into(), far); }
+                if fine { k.part(q.a[i], j.into(), far); } else { k.moved(j.into(), far); }
             });
         }
         // ---- what goes up into the throat: rings on a stalk, and pins
@@ -136,39 +141,47 @@ pub fn throat_in(k: &mut Bench, n: usize, at: P3, leads: bool, house: u8) -> Id 
                 k.lathe([0.0; 3], [0.0, 1.0, 0.0], &[[0.016, 0.0], [0.025, 0.012], [0.016, 0.025], [0.022, 0.037], [0.013, 0.048]], 6, S::BRASS);
                 for i in 0..3 { let a = i as f32 / 3.0 * TAU; k.cone([a.cos() * 0.008, 0.044, a.sin() * 0.008], [a.cos() * 0.010, 0.074, a.sin() * 0.010], 0.004, 0.0015, 4, S::BLADE); }
             };
-            if leads { k.part(q.nib, [0.0, 0.084, 0.0], nib); } else { k.moved([0.0, 0.084, 0.0], nib); }
+            if fine { k.part(q.nib, [0.0, 0.084, 0.0], nib); } else { k.moved([0.0, 0.084, 0.0], nib); }
         });
         k.socket(q.neck, [0.0; 3], [0.0, 1.0, 0.0]);
-        if !leads { return; }
         // ---- the rod that puts her out, beside the nape
+        if fine {
         k.tube([0.052, -0.045, 0.086], [0.060, -0.012, 0.128], 0.011, 6, S::IRON);
         k.part(q.rod, [0.060, -0.012, 0.128], |k| { k.tube([0.0, 0.0, 0.0], [0.0, 0.040, 0.012], 0.0055, 5, S::ROD); k.tube([0.0, 0.036, 0.011], [0.0, 0.048, 0.0145], 0.0105, 6, S::ENAMEL_RED); });
+        }
         // ---- two leads: the thick one into the nape, the thin red one under the jaw. Their ends are parts of their own: in their ports, or looking for them
-        for (i, (p, deg)) in PORT.into_iter().zip([[-6.0f32, 0.0, 0.0], [38.0, -30.0, 0.0]]).enumerate() {
+        for i in (0..2).filter(|i| leads[*i]) {
             let r = [0.0175, 0.0105][i];
-            let e = k.part_r(q.end[i], p, deg, |k| {
-                k.tube([0.0, 0.0, -0.030], [0.0, 0.0, 0.004], r * 0.62, 5, S::BRASS);
-                k.lathe([0.0; 3], [0.0, 0.0, 1.0], &[[r * 1.25, 0.0], [r * 1.35, 0.012], [r * 1.05, 0.026], [r * 0.9, 0.040]], 6, if i == 0 { S::STEEL } else { cup });
-            });
+            let e = port(k, n, i, r, if i == 0 { S::STEEL } else { cup });
             let (foot, way) = if i == 0 { ([0.050, -0.105, 0.062], [0.35, -0.55, 0.75]) } else { ([-0.058, -0.112, 0.040], [-0.80, -0.45, 0.35]) };
             k.tube([foot[0] * 0.7, foot[1], foot[2] * 0.7], [foot[0] + way[0] * 0.012, foot[1] + way[1] * 0.012, foot[2] + way[2] * 0.012], r * 1.25, 6, S::IRON);
-            lead(k, q.lead[i], (seat, foot, way), (e, [0.0, 0.0, 0.034], [0.0, 0.0, 1.0]), [0.48, 0.42][i], r, if i == 0 { S::HOSE } else if black { S::SINEW_DARK } else { S::SINEW });
+            gut(k, q.lead[i], (seat, foot, way), (e, [0.0, 0.0, 0.034], [0.0, 0.0, 1.0]), [0.48, 0.42][i], r, LINKS, 0.5, if i == 0 { S::HOSE } else if black { S::SINEW_DARK } else { S::SINEW });
         }
     });
     seat
 }
 /// Where the two leads go in, from the end of the neck: into the nape, and under the jaw.
-const PORT: [P3; 2] = [[0.0, 0.110, 0.190], [-0.080, 0.050, 0.125]];
-/// A lead: a hose of few corners, whose links swell when something runs through them ([`Dof::Size`]).
-pub(crate) fn lead(k: &mut Bench, name: &str, a: (Id, P3, P3), b: (Id, P3, P3), long: f32, r: f32, m: Stuff) {
-    let l = long / LINKS as f32;
+pub const PORT: [P3; 2] = [[0.0, 0.110, 0.190], [-0.080, 0.050, 0.125]];
+/// The end of a lead, in its port: a part of its own, on the seat (say it inside `on(seat, ..)`). `r`: how thick the lead is.
+pub fn port(k: &mut Bench, n: usize, i: usize, r: f32, m: Stuff) -> Id {
+    k.part_r(NAMES[n].end[i], PORT[i], [[-6.0, 0.0, 0.0], [38.0, -30.0, 0.0]][i], |k| {
+        k.tube([0.0, 0.0, -0.030], [0.0, 0.0, 0.004], r * 0.62, 5, S::BRASS);
+        k.lathe([0.0; 3], [0.0, 0.0, 1.0], &[[r * 1.25, 0.0], [r * 1.35, 0.012], [r * 1.05, 0.026], [r * 0.9, 0.040]], 6, m);
+    })
+}
+/// A hose of few corners, whose links swell when something runs through them ([`swells`], [`Oil::runs`]). `links` pieces, called `name.0` .. from `a` on; `stiff` as in [`Cord`].
+#[allow(clippy::too_many_arguments)]
+pub fn gut(k: &mut Bench, name: &str, a: (Id, P3, P3), b: (Id, P3, P3), long: f32, r: f32, links: usize, stiff: f32, m: Stuff) -> Id {
+    let l = long / links as f32;
     let one = k.cast(|k| {
         let ring = |y: f32, r: f32| Bench::round(Vec3::Y * y, Vec3::Y, r, 5);
         k.skin(&[ring(-l * 0.60, r * 0.74), ring(-l * 0.12, r), ring(l * 0.20, r), ring(l * 0.60, r * 0.74)], [false, false], m);
     });
-    let links: Vec<Id> = (0..LINKS).map(|i| k.free_bone(format!("{name}.{i}"))).collect();
-    for q in &links { k.on(*q, |k| k.put(&one, Affine3A::IDENTITY)); }
-    k.joins.push(Join::Cord(Cord { links, a: (a.0, a.1.into(), a.2.into()), b: (b.0, b.1.into(), b.2.into()), long, stiff: 0.5, hang: 1.0, chain: false, live: 0.002 }));
+    let ids: Vec<Id> = (0..links).map(|i| k.free_bone(format!("{name}.{i}"))).collect();
+    for q in &ids { k.on(*q, |k| k.put(&one, Affine3A::IDENTITY)); }
+    let first = ids[0];
+    k.joins.push(Join::Cord(Cord { links: ids, a: (a.0, a.1.into(), a.2.into()), b: (b.0, b.1.into(), b.2.into()), long, stiff, hang: 1.0, chain: false, live: 0.002 }));
+    first
 }
 
 /// The parts of a throat, once there is a rig.
@@ -187,14 +200,18 @@ pub struct Throat {
     /// the lamps in its beads: green awake, amber gone quiet, red switched off
     pub bead: [Option<usize>; 3],
     pub end: [Option<Id>; 2],
-    /// the first link of each lead, counted from its foot
-    pub lead: [Option<Id>; 2],
+    /// the first link of each lead, counted from its foot, and how many there are
+    pub lead: [Option<(Id, usize)>; 2],
+}
+/// How many links a hose has that begins with that one.
+pub fn links(rig: &Rig, first: Id) -> usize {
+    rig.joins.iter().find_map(|j| match j { Join::Cord(c) if c.links.first() == Some(&first) => Some(c.links.len()), _ => None }).unwrap_or(0)
 }
 impl Throat {
     pub fn of(rig: &Rig, n: usize) -> Throat {
         let q = &NAMES[n.min(5)];
         let lamp = |b: &str| rig.has(b).and_then(|b| rig.lamps.iter().position(|l| l.bone == b));
-        Throat { n, seat: rig.bone(q.seat), ring: rig.has(q.ring), f: q.f.map(|f| rig.bone(f)), a: q.a.map(|a| rig.has(a)), plug: rig.bone(q.plug), nib: rig.has(q.nib), rod: rig.has(q.rod), bead: q.bead.map(lamp), end: q.end.map(|e| rig.has(e)), lead: q.first.map(|l| rig.has(l)) }
+        Throat { n, seat: rig.bone(q.seat), ring: rig.has(q.ring), f: q.f.map(|f| rig.bone(f)), a: q.a.map(|a| rig.has(a)), plug: rig.bone(q.plug), nib: rig.has(q.nib), rod: rig.has(q.rod), bead: q.bead.map(lamp), end: q.end.map(|e| rig.has(e)), lead: q.first.map(|l| rig.has(l).map(|l| (l, links(rig, l)))) }
     }
     /// Where the end of her neck belongs, and what is round it: for eyes and hands.
     pub fn home(&self) -> Spot { Spot::On(self.seat, Vec3::ZERO) }
@@ -229,7 +246,7 @@ impl Throat {
     }
     /// Something runs through the leads from the machine into her, or (`back`) out of her: every link swells as it passes. Says when it is through.
     pub fn runs(&self, s: &mut Score, t: f32, secs: f32, thick: f32, back: bool) -> f32 {
-        for l in self.lead.into_iter().flatten() { swells(s, l, LINKS, t, secs, thick, back); }
+        for (l, n) in self.lead.into_iter().flatten() { swells(s, l, n, t, secs, thick, back); }
         t + secs
     }
     /// Which bead burns: 0 green, 1 amber, 2 red; 3 none.
@@ -289,14 +306,41 @@ fn stroke(x: f32) -> f32 {
 pub fn beats(m: &Mind) -> f32 {
     if !m.there { 0.0 } else if !m.on { 14.0 } else { 50.0 + 60.0 * soft((m.fear - 0.35) / 0.3) }
 }
-fn soft(x: f32) -> f32 {
+pub fn soft(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
 /// How long ago a place was emptied, as a share of the way from held to open: 0 somebody is in it, 1 nobody.
-fn empty(now: &Now, n: usize) -> f32 {
+pub fn empty(now: &Now, n: usize) -> f32 {
     let e = now.clocks.empty;
     match (now.heads[n].there, e >= 0.0) { (true, true) => 0.0, (true, false) => since(e, 0.4, 0.4), (false, true) => since(e, 0.4, 0.4), (false, false) => 1.0 }
+}
+
+/// The oil in whatever leads to somebody's neck, at a moment: for a machine that has a gut of its own.
+#[derive(Clone, Copy, Debug)]
+pub struct Oil { clock: f32, fear: f32, awake: bool, much: f32 }
+impl Oil {
+    pub fn of(now: &Now, n: usize) -> Oil {
+        let m = &now.heads[n.min(5)];
+        let seed = mix(now.seed as u64 ^ (n as u64) << 32);
+        let shock = if now.clocks.lost >= 0.0 { 1.0 - soft(now.clocks.lost / 40.0) } else { 0.0 };
+        let awake = m.awake();
+        // (whoever has just been put in is connected last of all)
+        let much = if awake { 1.0 } else { 0.30 } * (1.0 - empty(now, n)) * if now.clocks.empty < 0.0 { soft(-now.clocks.empty / 1.5) } else { 1.0 };
+        Oil { clock: now.clock + (seed % 1000) as f32 * 0.37, fear: soft((m.fear - 0.35) / 0.3).max(shock), awake, much }
+    }
+    /// How full it is, 0 .. about 1, so many beats behind the neck. Slow and fast beat side by side, and one of them is seen: so nothing jumps when somebody takes fright.
+    pub fn at(&self, back: f32) -> f32 {
+        let c = self.clock;
+        self.much * if self.awake { stroke(c * 50.0 / 60.0 - back) * (1.0 - self.fear) + stroke(c * 110.0 / 60.0 - back) * self.fear * 1.15 } else { stroke(c * 14.0 / 60.0 - back) }
+    }
+    /// It runs along a hose from its foot to the neck: every link swells as it passes, by so much of itself.
+    pub fn runs(&self, p: &mut Pose, first: Id, links: usize, thick: f32) {
+        for i in 0..links {
+            let v = 1.0 + thick * self.at((links - i) as f32 * -0.035 + links as f32 * 0.035);
+            p.grow[first as usize + i] *= Vec3::new(v, 1.0, v);
+        }
+    }
 }
 
 /// What every throat does by itself: the oil beats in its leads, twice as fast when there is fear in it or a neighbour has been taken; the fingers give a little with each beat, and hold faster
@@ -309,31 +353,20 @@ pub fn alive(rig: &Rig, p: &mut Pose, now: &Now, n: usize) {
     let gone = empty(now, n);
     let awake = m.awake();
     let (stare, near) = (since(now.clocks.stare, 0.7, 1.4), since(now.clocks.near, 1.0, 2.5));
-    // (somebody beside it was there a moment ago, and is not any more)
-    let shock = if now.clocks.lost >= 0.0 { 1.0 - soft(now.clocks.lost / 40.0) } else { 0.0 };
-    let fear = soft((m.fear - 0.35) / 0.3).max(shock);
+    // (afraid; or somebody beside it was there a moment ago, and is not any more)
+    let fear = Oil::of(now, n).fear;
     let quiet = soft((m.mute - 0.62) / 0.16);
     // ---- the beads
     let blink = 0.55 + 0.45 * (c * 0.9).sin();
     for (i, v) in [(0, if awake { 1.0 - quiet } else { 0.0 }), (1, if awake { quiet * (0.55 + 0.45 * blink) } else { 0.0 }), (2, if m.there && !m.on { 0.8 } else { 0.0 })] {
         if let Some(l) = q.bead[i] { p.lamp[l] *= v * (1.0 - gone); }
     }
-    // ---- the oil: slow and fast beat side by side, and one of them is heard (so that nothing jumps when somebody takes fright)
-    let runs = if awake { 1.0 } else { 0.30 } * (1.0 - gone);
-    // (whoever has just been put in is connected last of all)
-    let runs = runs * if now.clocks.empty < 0.0 { soft(-now.clocks.empty / 1.5) } else { 1.0 };
-    let beat = |back: f32| if awake { stroke(c * 50.0 / 60.0 - back) * (1.0 - fear) + stroke(c * 110.0 / 60.0 - back) * fear * 1.15 } else { stroke(c * 14.0 / 60.0 - back) };
-    for (k, l) in q.lead.into_iter().enumerate() {
-        let Some(l) = l else { continue };
-        for i in 0..LINKS {
-            let v = beat(i as f32 * 0.035 + k as f32 * 0.09) * runs;
-            let g = &mut p.grow[l as usize + i];
-            *g *= Vec3::new(1.0 + 0.30 * v, 1.0, 1.0 + 0.30 * v);
-        }
-    }
+    // ---- the oil
+    let oil = Oil::of(now, n);
+    for (l, links) in q.lead.into_iter().flatten() { oil.runs(p, l, links, 0.30); }
     // ---- the fingers
     let held = grip(m);
-    let hard = beat(0.1) * runs;
+    let hard = oil.at(0.0);
     let t_lost = now.clocks.empty.max(0.0);
     // (for so long it goes on looking for whoever was in it; then now and then; and whenever somebody comes near)
     let long = 7.0 + (seed >> 20) as f32 % 13.0;
@@ -387,6 +420,14 @@ fn lean(seed: u64) -> f32 {
 /// How much nearer the nape is than it was made for.
 fn nape(m: &Mind) -> f32 {
     match m.class { 0 => -0.055, 1 => -0.030, 3 => 0.020, 4 => -0.140, _ => if m.size.z > 0.05 { ((m.size.z - 0.50) * 0.30).clamp(-0.02, 0.02) } else { 0.0 } }
+}
+
+/// What a machine does to the face of whoever is in it by itself, with no score running: the lamp burns behind the eyes of whoever is lit. The game lays it on under whatever a score says.
+/// (A machine that does nothing of the kind is not named here.)
+pub fn face(make: &str, spec: &Spec, now: &Now, n: usize) -> crate::body::Mask {
+    match make {
+        _ => { let _ = (spec, now, n); Default::default() }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ mood is movement
@@ -697,18 +738,21 @@ fn goes_in(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
         s.perch(who, e + 0.02, 0.12, neck, Quat::IDENTITY, Ease::Soft);
         t += d.range(0.17, 0.27) * k;
     }
+    // ---- the leads lift their ends already, and feel along the jaw; they go in when the plug has
+    let feels = t - 0.35 * k;
     // ---- the plug rises, stops at the contacts, turns a quarter, and is home. And the face runs through everything it can do
     if on { s.sees(who, t - 0.1, None); }
-    q.plug(s, t, 0.34 * k, -0.016, Ease::Oil);
+    q.plug(s, t, 0.30 * k, -0.016, Ease::Oil);
     s.hum_to(t, 0.34 * k, "arm.on.mill.head.gut", neck, [0.05, 0.15], [0.8, 1.2]);
-    t += 0.40 * k;
-    s.go(q.plug, Dof::RY, t, 0.18, 90.0, Ease::Snap);
-    t += 0.20;
-    q.plug(s, t, 0.11, 0.0, Ease::Hit);
-    s.sound(t + 0.09, "arm.mill.head.plug", neck, 0.65, d.range(0.94, 1.06));
-    s.fx(t + 0.09, 0.14, Fx::Crackle, Spot::On(q.seat, Vec3::new(0.0, 0.03, -0.04)), [0.0, 1.0, -0.3], 0.6);
-    s.cue(t + 0.10, What::Hurt(0.05));
-    t += 0.12;
+    t += 0.35 * k;
+    s.go(q.plug, Dof::RY, t, 0.16, 90.0, Ease::Snap);
+    t += 0.18;
+    q.plug(s, t, 0.10, 0.0, Ease::Hit);
+    s.sound(t + 0.08, "arm.mill.head.plug", neck, 0.65, d.range(0.94, 1.06));
+    s.fx(t + 0.08, 0.14, Fx::Crackle, Spot::On(q.seat, Vec3::new(0.0, 0.03, -0.04)), [0.0, 1.0, -0.3], 0.6);
+    s.cue(t + 0.09, What::Hurt(0.05));
+    t += 0.11;
+    let home = t;
     if on {
         s.power(who, t, 0.0, Some(2.0));
         s.power(who, t + 0.08, 0.05, Some(1.3));
@@ -726,34 +770,35 @@ fn goes_in(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
         s.eyes(who, t, Some(Spot::On(q.seat, Vec3::new(0.0, 0.18, -3.0))));
         s.fight(who, t - 0.5, 0.1, 0.0);
     }
-    // ---- the leads lift their ends, feel along the jaw and find their ports
-    let swap = d.chance(0.5);
-    let ends = if swap { [1usize, 0] } else { [0, 1] };
-    let mut ta = t;
-    for i in ends {
+    // ---- the ports: which lead is first, and whether it tries the ear before (one in seven)
+    let first = d.below(2);
+    let mut last = t;
+    for (n, i) in [first, 1 - first].into_iter().enumerate() {
         if q.end[i].is_none() { continue; }
-        // (one in seven tries the ear first)
-        if d.chance(0.15) { let r = d.range(0.22, 0.32) * k; q.end(s, i, ta, r, if i == 0 { [0.17, 0.07, -0.13] } else { [-0.12, 0.10, -0.06] }, 10.0, Ease::Stalk); ta += r + 0.10; }
-        for _ in 0..d.int(1, 3) {
-            let r = d.range(0.13, 0.24) * k;
-            q.end(s, i, ta, r, [d.range(-0.055, 0.055), d.range(-0.075, 0.045), d.range(0.035, 0.065)], d.range(-14.0, 24.0), Ease::Stalk);
-            ta += r + 0.03;
+        let mut u = feels + 0.16 * n as f32;
+        let goes = home + 0.10 + d.range(0.26, 0.40) * k * n as f32;
+        if d.chance(0.15) { let r = d.range(0.20, 0.30) * k; q.end(s, i, u, r, if i == 0 { [0.17, 0.07, -0.13] } else { [-0.12, 0.10, -0.06] }, 10.0, Ease::Stalk); u += r + 0.10; }
+        while u + 0.18 < goes {
+            let r = d.range(0.13, 0.26) * k;
+            q.end(s, i, u, r, [d.range(-0.055, 0.055), d.range(-0.075, 0.045), d.range(0.035, 0.065)], d.range(-14.0, 24.0), Ease::Stalk);
+            u += r + 0.03;
         }
-        q.end(s, i, ta, 0.13, [0.0, 0.0, 0.045], 0.0, Ease::Snap);
+        let u = u.max(goes);
+        q.end(s, i, u, 0.11, [0.0, 0.0, 0.045], 0.0, Ease::Snap);
         let deep = if i == 0 { nape(&m) } else { 0.0 };
-        q.end(s, i, ta + 0.13, 0.09, [0.0, 0.0, deep], 0.0, Ease::Hit);
-        if let Some(b) = q.end[i] { s.go(b, Dof::RZ, ta + 0.24, 0.12, 90.0, Ease::Snap); s.sound(ta + 0.21, "arm.mill.head.port", Spot::On(b, Vec3::ZERO), 0.45, [0.9, 1.15][i]); }
-        s.cue(ta + 0.21, What::Hurt(0.03));
+        q.end(s, i, u + 0.11, 0.08, [0.0, 0.0, deep], 0.0, Ease::Hit);
+        if let Some(b) = q.end[i] { s.go(b, Dof::RZ, u + 0.21, 0.12, 90.0, Ease::Snap); s.sound(u + 0.18, "arm.mill.head.port", Spot::On(b, Vec3::ZERO), 0.45, [0.9, 1.15][i]); }
+        s.cue(u + 0.18, What::Hurt(0.03));
         // the oil comes
-        if let Some(l) = q.lead[i] { swells(s, l, LINKS, ta + 0.34, 0.40, 0.6, false); }
-        ta += 0.36;
+        if let Some((l, n)) = q.lead[i] { swells(s, l, n, u + 0.24, 0.38, 0.6, false); }
+        last = last.max(u + 0.34);
     }
-    t = ta.max(t) + 0.12;
+    t = last;
     // ---- whatever else belongs to her in this machine
     t = limb.fastens(s, rig, j, t);
     // ---- the limb tries itself, once, before there is anybody in the eyes
     if on {
-        t = limb.tries(s, rig, t, d.below(3)) + d.range(0.10, 0.35);
+        t = limb.tries(s, rig, t, d.below(3)) + d.range(0.05, 0.25);
     }
     t = limb.goes(s, rig, j, t);
     // ---- and there is somebody
@@ -770,8 +815,8 @@ fn goes_in(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
         s.sees(who, t + 0.32, Some(limb.at(rig)));
         limb.lies(s, rig, 1.0, t + 0.1, 0.7 * k);
         s.say(t + 0.45, Voice::Head, "in");
-        s.sees(who, t + 1.05, Some(Spot::Of(user(rig), J::Face, Vec3::ZERO)));
-        s.end(t + 1.35);
+        s.sees(who, t + 0.85, Some(Spot::Of(user(rig), J::Face, Vec3::ZERO)));
+        s.end(t + 1.05);
     } else {
         s.go(q.seat, Dof::RX, t, 0.7, SUNK, Ease::Soft);
         s.go(q.seat, Dof::Y, t, 0.7, -0.016, Ease::Soft);
