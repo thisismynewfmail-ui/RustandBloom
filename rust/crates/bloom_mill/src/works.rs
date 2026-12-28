@@ -1192,6 +1192,13 @@ impl<C: Slip + Default> Works<C> {
         let gone = self.owed(g, s, |w| w.starts_with("out.")).is_some_and(|t| self.flow.emit(s, f, t));
         if !gone { self.keep(s, f, None); }
     }
+    /// The frame that has been fetched for somebody is theirs now: they hang in it.
+    fn frames_them(&mut self, s: St, id: Tok) {
+        let Some(run) = &self.flow.posts[s as usize].run else { return };
+        let Some(f) = run.things.iter().map(|t| t.1).find(|t| *t != 0 && self.flow.get(*t).is_some_and(|x| x.c.slip().what == What::Frame)) else { return };
+        self.flow.gone(f);
+        self.flow.tok_mut(id).c.slip_mut().framed = true;
+    }
     /// Whoever is in a frame here is out of it now, and it goes.
     pub fn unframes(&mut self, g: &Graph, s: St, id: Tok) {
         if !self.flow.tok(id).c.slip().framed { return; }
@@ -1212,8 +1219,10 @@ impl<C: Slip + Default> Works<C> {
                 // (what the score calls passing on is, where somebody goes through a machine, only the frame going home)
                 if let Some(t) = who {
                     let d = self.flow.tok(t).c.slip();
-                    let stays = matches!(post.id, "headline" | "weigh" | "cast" | "vault" | "stacker" | "hang") || post.id == "rebuild" && d.how == "staff";
+                    let stays = matches!(post.id, "headline" | "weigh" | "cast" | "vault" | "stacker") || post.id == "rebuild" && d.how == "staff";
                     if post.id == "hopper" { self.unframes(g, s, t); }
+                    // (over the top of the wheel they go, in the frame that has been hung round them)
+                    if post.id == "hang" { self.frames_them(s, t); }
                     if !stays { self.leaves(g, s, t, Some(n)); }
                 }
                 Did::Nothing
@@ -1280,8 +1289,7 @@ impl<C: Slip + Default> Works<C> {
             let what = self.flow.tok(t).c.slip().what;
             if k >= ASIDE {
                 match (id, what) {
-                    // (they hang in it now)
-                    ("hang", What::Frame) => match run.toks.first().copied().filter(|t| *t != 0) { Some(w) => { self.flow.gone(t); self.flow.tok_mut(w).c.slip_mut().framed = true; } None => self.keep(s, t, None) },
+                    ("hang", What::Frame) => match run.toks.first().copied().filter(|t| *t != 0 && self.flow.get(*t).is_some_and(|x| x.at == Where::In(s))) { Some(w) => self.frames_them(s, w), None => self.keep(s, t, None) },
                     _ => { let c = self.flow.gone(t); out.push(Left::Used(c)); }
                 }
             } else if id == "rebuild" { let c = self.flow.gone(t); out.push(Left::Used(c)); }

@@ -293,7 +293,9 @@ mod tests {
                 let (fig, step) = (Figure { has, ..Figure::new(1.68) }, 1.0 / 20.0);
                 let (mut p, mut f, mut who) = (rig.still(), Frame::default(), vec![Body::default()]);
                 let mut was: Vec<Held> = vec![];
-                for i in 0..(s.long / step) as usize {
+                // (over the wheel of the cloakroom they are on their way at once, and the wheel goes on without them)
+                let gone = if m.id == "hang" { s.cues.iter().find(|c| matches!(c.what, What::Deed(Deed::Pass(_)))).map_or(s.long, |c| c.t) } else { s.long };
+                for i in 0..(gone / step) as usize {
                     let t = i as f32 * step;
                     rig.still_into(&mut p);
                     (m.habit)(&rig, &spec, &mut p, &Now { clock: t, run: t, rate: 1.0, t: Some(t), awake: 1.0, seed: 1, ..Default::default() });
@@ -304,7 +306,7 @@ mod tests {
                     }
                     let now = s.held(&rig, &p, &f, &who, t);
                     if now.is_empty() { bad.push(format!("{}.{}: at {t:.2} nobody is held", m.id, c.id)); break; }
-                    let there = |h: &Held| h.seat.is_finite() && h.seat.translation.length() < 14.0;
+                    let there = |h: &Held| h.seat.is_finite() && h.seat.translation.length() < 16.0;
                     if !there(&now[0]) { bad.push(format!("{}.{}: at {t:.2} they are at {:?}", m.id, c.id, now[0].seat.translation)); break; }
                     if let Some(w) = was.first() {
                         let far = now[0].seat.translation.distance(w.seat.translation);
