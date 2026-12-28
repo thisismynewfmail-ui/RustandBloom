@@ -202,7 +202,7 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
         pools.push(Pool { what, from, n: k * r.bones.len() / per, per });
     }
     let kind = Kind { make: PART, variant: i as u8, house: n, long: 0 };
-    let cooked = (!known.contains(&kind)).then(|| Cooked::of(rig, lo, hi));
+    let cooked = (!known.contains(&kind)).then(|| Cooked::laid_out(rig, lo, hi, &rests));
     (Part { kind, lo, hi, rows, rests, pools }, cooked)
 }
 

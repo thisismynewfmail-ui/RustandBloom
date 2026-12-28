@@ -28,6 +28,11 @@ const GROWS: usize = 24;
 const STEP: f32 = 2.0;
 /// What stands before the lattice in a machine's stretch: nothing, its corner, how many nodes, nothing.
 const HEAD: usize = 4;
+/// So many corners of new models are handed to the card in one picture. (There are some with a million of them; whoever walks in while that is done all at once stands still for as long as it takes.)
+const SWALLOWS: usize = 40_000;
+/// A model that is as long as a house is cut up into pieces of that size, metres, and so many triangles: what is behind one's back is not drawn, and it goes to the card piece by piece.
+const CELL: Vec3 = Vec3::new(11.0, 7.0, 11.0);
+const LARGE: usize = 24_000;
 
 /// Which model: the make, and which one of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,8 +52,6 @@ impl Kind {
     }
 }
 
-const NO_KIND: Kind = Kind { make: "?", variant: 0, house: 0, long: 0 };
-
 struct Faces {
     pos: Vec<Vector3>,
     nrm: Vec<Vector3>,
@@ -59,7 +62,8 @@ struct Faces {
 /// All that can be done without the engine.
 pub struct Cooked {
     rig: Arc<Rig>,
-    parts: Vec<(bool, Faces)>,
+    /// what it is made of: has it holes; its corners; and how much room it takes up, if that is less than the whole
+    parts: Vec<(bool, Faces, Option<(Vec3, Vec3)>)>,
     paint: Vec<u8>,
     lo: Vec3,
     hi: Vec3,
@@ -68,8 +72,10 @@ pub struct Cooked {
 /// What a make looks like: shared by all that stand anywhere.
 pub struct Model {
     pub rig: Arc<Rig>,
-    kind: Option<Kind>,
+    kind: Kind,
+    /// what is always there, and whatever has a place of its own
     mesh: Gd<ArrayMesh>,
+    cuts: Vec<(Gd<ArrayMesh>, Vec3, Vec3)>,
     mats: Vec<Gd<ShaderMaterial>>,
     pub lo: Vec3,
     pub hi: Vec3,
@@ -136,22 +142,39 @@ pub fn cook(k: &Kind) -> Option<Cooked> {
     }
     let room = Vec3::new(make.room[0] * 0.5, make.room[2], make.room[1] * 0.5);
     (lo, hi) = (lo.min(Vec3::new(-room.x, -0.5, -room.z)) - 0.6, hi.max(room) + 0.6);
-    let mut parts = vec![(false, faces(&rig, &rig.idx))];
+    let mut parts = vec![(false, faces(&rig, &rig.idx), None)];
     if !rig.open.is_empty() {
-        parts.push((true, faces(&rig, &rig.open)));
+        parts.push((true, faces(&rig, &rig.open), None));
     }
     Some(Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) })
 }
-fn serve(c: Cooked, sheet: &Option<Gd<Texture2DArray>>) -> Option<Model> {
-    let img = Image::create_from_data(c.rig.w, c.rig.h, true, Format::RGBA8, &PackedByteArray::from(c.paint))?;
-    let atlas = ImageTexture::create_from_image(&img)?;
-    let base = crate::kept::materials("mill", || vec![crate::world::shader("res://shaders/mill.gdshader"), crate::world::shader("res://shaders/mill_open.gdshader")]);
-    let mut mesh = ArrayMesh::new_gd();
-    let mut mats = vec![];
-    for (open, f) in c.parts {
-        if f.idx.is_empty() {
-            continue;
+/// One that has been made and is on its way to the card: a piece of it in every picture.
+struct Coming {
+    kind: Kind,
+    rig: Arc<Rig>,
+    paint: Option<Vec<u8>>,
+    parts: std::vec::IntoIter<(bool, Faces, Option<(Vec3, Vec3)>)>,
+    lo: Vec3,
+    hi: Vec3,
+    atlas: Option<Gd<ImageTexture>>,
+    mesh: Gd<ArrayMesh>,
+    cuts: Vec<(Gd<ArrayMesh>, Vec3, Vec3)>,
+    mats: [Option<Gd<ShaderMaterial>>; 2],
+}
+impl Coming {
+    fn of(kind: Kind, c: Cooked) -> Coming {
+        Coming { kind, rig: c.rig, paint: Some(c.paint), parts: c.parts.into_iter(), lo: c.lo, hi: c.hi, atlas: None, mesh: ArrayMesh::new_gd(), cuts: vec![], mats: [None, None] }
+    }
+    /// One step farther: first its painting, then its corners. Says how much that was; nothing, if there is nothing left to do.
+    fn goes_on(&mut self, sheet: &Option<Gd<Texture2DArray>>) -> Option<usize> {
+        if let Some(px) = self.paint.take() {
+            let n = px.len() / 48;
+            self.atlas = Image::create_from_data(self.rig.w, self.rig.h, true, Format::RGBA8, &PackedByteArray::from(px)).and_then(|i| ImageTexture::create_from_image(&i));
+            return Some(n);
         }
+        let (open, f, room) = self.parts.next()?;
+        if f.idx.is_empty() { return Some(0); }
+        let n = f.pos.len();
         let mut a = VarArray::new();
         a.resize(ArrayType::MAX.ord() as usize, &Variant::nil());
         a.set(ArrayType::VERTEX.ord() as usize, &PackedVector3Array::from(f.pos).to_variant());
@@ -160,23 +183,36 @@ fn serve(c: Cooked, sheet: &Option<Gd<Texture2DArray>>) -> Option<Model> {
         a.set(ArrayType::CUSTOM0.ord() as usize, &PackedByteArray::from(f.on).to_variant());
         a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(f.idx).to_variant());
         let flags = (ArrayCustomFormat::RGBA8_UNORM.ord() as u64) << ArrayFormat::CUSTOM0_SHIFT.ord();
+        let atlas = &self.atlas;
+        let mat = self.mats[open as usize].get_or_insert_with(|| {
+            let base = crate::kept::materials("mill", || vec![crate::world::shader("res://shaders/mill.gdshader"), crate::world::shader("res://shaders/mill_open.gdshader")]);
+            let mut m = base[open as usize].duplicate_resource();
+            if let Some(t) = atlas { m.set_shader_parameter("atlas", &t.to_variant()); }
+            if let Some(t) = sheet { m.set_shader_parameter("poses", &t.to_variant()); }
+            m
+        });
+        let mut own = room.map(|r| (ArrayMesh::new_gd(), r));
+        let mesh = own.as_mut().map_or(&mut self.mesh, |o| &mut o.0);
         mesh.add_surface_from_arrays_ex(PrimitiveType::TRIANGLES, &a.upcast_any_array()).flags(ArrayFormat::from_ord(flags)).done();
-        let mut m = base[open as usize].duplicate_resource();
-        m.set_shader_parameter("atlas", &atlas.to_variant());
-        if let Some(t) = sheet {
-            m.set_shader_parameter("poses", &t.to_variant());
-        }
         let i = mesh.get_surface_count() - 1;
-        mesh.surface_set_material(i, &m);
-        mats.push(m);
+        mesh.surface_set_material(i, &*mat);
+        if let Some((m, (lo, hi))) = own { self.cuts.push((m, lo, hi)); }
+        Some(n)
     }
-    Some(Model { rig: c.rig, kind: None, mesh, mats, lo: c.lo, hi: c.hi })
+    /// All of it is there. (The sheet may have been laid out anew meanwhile.)
+    fn done(self, sheet: &Option<Gd<Texture2DArray>>) -> Model {
+        let mut mats: Vec<Gd<ShaderMaterial>> = self.mats.into_iter().flatten().collect();
+        if let Some(t) = sheet { for m in &mut mats { m.set_shader_parameter("poses", &t.to_variant()); } }
+        Model { rig: self.rig, kind: self.kind, mesh: self.mesh, cuts: self.cuts, mats, lo: self.lo, hi: self.hi }
+    }
 }
 
 /// One that stands somewhere.
 struct Stand {
     model: Rc<Model>,
     node: Gd<MeshInstance3D>,
+    /// and its pieces, if it has any: they hang on that
+    more: Vec<Gd<MeshInstance3D>>,
     at: Affine3A,
     first: usize,
     texels: usize,
@@ -192,6 +228,7 @@ pub struct Floor {
     models: FxHashMap<Kind, Rc<Model>>,
     asked: FxHashSet<Kind>,
     shop: Option<(Sender<Kind>, Receiver<(Kind, Option<Cooked>)>)>,
+    coming: std::collections::VecDeque<Coming>,
     stands: FxHashMap<u64, Stand>,
     numbers: Vec<f32>,
     free: Vec<(usize, usize)>,
@@ -211,10 +248,13 @@ impl Floor {
             return Some(m.clone());
         }
         if now {
-            let m = Rc::new(Model { kind: Some(k), ..serve(cook(&k)?, &self.sheet)? });
+            let mut c = Coming::of(k, cook(&k)?);
+            while c.goes_on(&self.sheet).is_some() {}
+            let m = Rc::new(c.done(&self.sheet));
             self.models.insert(k, m.clone());
             return Some(m);
         }
+        if self.coming.iter().any(|c| c.kind == k) { return None; }
         if self.asked.insert(k) {
             let (jobs, _) = self.shop.get_or_insert_with(|| {
                 let (jobs, rx) = unbounded::<Kind>();
@@ -232,12 +272,15 @@ impl Floor {
         }
         None
     }
-    /// Once a frame: one that has been finished meanwhile is hung up.
+    /// Once a frame: what has been finished meanwhile goes to the card, as much of it as one picture can take in.
     pub fn frame(&mut self) {
-        let Some((_, done)) = &self.shop else { return };
-        if let Ok((k, c)) = done.try_recv() {
-            if let Some(m) = crate::laps::lap("works: a machine comes from the millwright", || c.and_then(|c| serve(c, &self.sheet))) {
-                self.models.insert(k, Rc::new(Model { kind: Some(k), ..m }));
+        if let Some((k, Some(c))) = self.shop.as_ref().and_then(|s| s.1.try_recv().ok()) { self.coming.push_back(Coming::of(k, c)); }
+        let mut n = 0;
+        while n < SWALLOWS {
+            let Some(c) = self.coming.front_mut() else { break };
+            match crate::laps::lap("works: a machine comes from the millwright", || c.goes_on(&self.sheet)) {
+                Some(k) => n += k,
+                None => if let Some(c) = self.coming.pop_front() { let m = c.done(&self.sheet); self.models.insert(m.kind, Rc::new(m)); },
             }
         }
     }
@@ -289,13 +332,22 @@ impl Floor {
         node.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         node.set_transform(conv::xf(&at, 1.0));
         node.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+        let more: Vec<Gd<MeshInstance3D>> = model.cuts.iter().map(|(m, lo, hi)| {
+            let mut c = MeshInstance3D::new_alloc();
+            c.set_mesh(m);
+            c.set_instance_shader_parameter("first", &(first as f32).to_variant());
+            c.set_custom_aabb(Aabb::new(conv::v3(*lo), conv::v3(*hi - *lo)));
+            c.set_cast_shadows_setting(godot::classes::geometry_instance_3d::ShadowCastingSetting::OFF);
+            node.add_child(&c);
+            c
+        }).collect();
         on.add_child(&node);
         let n = &mut self.numbers[first * 4..];
         n[4..12].copy_from_slice(&[lo.x, lo.y, lo.z, 1.0 / STEP, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
         // (whoever stood there before has left numbers behind)
         n[HEAD * 4..texels * 4].fill(0.0);
         self.wrote(first, texels);
-        self.stands.insert(key, Stand { model, node, at, first, texels, grid, lo, dark: false });
+        self.stands.insert(key, Stand { model, node, more, at, first, texels, grid, lo, dark: false });
         let (p, f) = { let r = &self.stands[&key].model.rig; let p = r.still(); let f = r.solve(&p, &[]); (p, f) };
         self.pose(key, &p, &f);
         true
@@ -354,7 +406,7 @@ impl Floor {
             let want = f(s.at.translation.into());
             if want != s.dark {
                 s.dark = want;
-                s.node.set_cast_shadows_setting(if want { S::ON } else { S::OFF });
+                for n in std::iter::once(&mut s.node).chain(&mut s.more) { n.set_cast_shadows_setting(if want { S::ON } else { S::OFF }); }
             }
         }
     }
@@ -396,7 +448,7 @@ impl Floor {
     }
     /// What there is to draw: thousands of triangles of all that stand there, and of those that may be seen just now; and the five heaviest of these, by name.
     pub fn weighs(&self) -> (usize, usize, String) {
-        let v: Vec<(&Kind, usize, bool)> = self.stands.values().map(|s| (s.model.kind.as_ref().unwrap_or(&NO_KIND), s.model.rig.triangles(), s.node.is_visible())).collect();
+        let v: Vec<(&Kind, usize, bool)> = self.stands.values().map(|s| (&s.model.kind, s.model.rig.triangles(), s.node.is_visible())).collect();
         let mut by: FxHashMap<&Kind, (usize, usize)> = FxHashMap::default();
         for (k, n, _) in v.iter().filter(|q| q.2) { let e = by.entry(*k).or_default(); (e.0, e.1) = (e.0 + n, e.1 + 1); }
         let mut by: Vec<_> = by.into_iter().collect();
@@ -411,17 +463,40 @@ impl Floor {
 impl Cooked {
     /// A rig that somebody else has put together, and how much room it takes up: all that can be done without the engine.
     pub fn of(rig: Rig, lo: Vec3, hi: Vec3) -> Cooked {
-        let mut parts = vec![(false, faces(&rig, &rig.idx))];
-        if !rig.open.is_empty() { parts.push((true, faces(&rig, &rig.open))); }
+        Cooked::laid_out(rig, lo, hi, &[])
+    }
+    /// The same for one that goes all through a house, and most of whose parts stay where they are: `rests`, where each of the first of them is. Those are cut up by where they are.
+    pub fn laid_out(rig: Rig, lo: Vec3, hi: Vec3, rests: &[Affine3A]) -> Cooked {
+        let mut parts = vec![];
+        for (open, idx) in [(false, &rig.idx), (true, &rig.open)] {
+            if idx.is_empty() { continue; }
+            if rests.is_empty() || idx.len() / 3 < LARGE { parts.push((open, faces(&rig, idx), None)); continue; }
+            // (a part belongs where its middle is, with all that is on it)
+            let mut span: Vec<(Vec3, Vec3)> = vec![(Vec3::MAX, Vec3::MIN); rests.len()];
+            for i in idx { let v = &rig.verts[*i as usize]; if let (Some(b), Some(at)) = (span.get_mut(v.bone as usize), rests.get(v.bone as usize)) { let p = at.transform_point3(v.p); *b = (b.0.min(p), b.1.max(p)); } }
+            let mut cells: std::collections::BTreeMap<Option<[i32; 3]>, (Vec<u32>, Vec3, Vec3)> = Default::default();
+            for t in idx.chunks_exact(3) {
+                let own = span.get(rig.verts[t[0] as usize].bone as usize).filter(|b| b.0.x <= b.1.x);
+                let e = cells.entry(own.map(|b| ((b.0 + b.1) * 0.5 / CELL).floor().as_ivec3().to_array())).or_insert((vec![], Vec3::MAX, Vec3::MIN));
+                e.0.extend_from_slice(t);
+                for i in t { if let Some(b) = span.get(rig.verts[*i as usize].bone as usize) { (e.1, e.2) = (e.1.min(b.0), e.2.max(b.1)); } }
+            }
+            // (links go on by as much as one of them is long, and points turn)
+            for (k, (idx, a, b)) in cells { parts.push((open, faces(&rig, &idx), k.map(|_| (a - 0.7, b + 0.7)))); }
+        }
         Cooked { paint: smaller(rig.w, rig.h, &rig.px), parts, lo, hi, rig: Arc::new(rig) }
     }
 }
 impl Floor {
-    /// From now on there is a model of that name: [`Floor::put`] finds it.
+    /// There is a model of that name, or there will be in a few pictures: then [`Floor::put`] finds it.
     pub fn brings(&mut self, k: Kind, c: Cooked) {
-        if let Some(m) = serve(c, &self.sheet) { self.models.insert(k, Rc::new(Model { kind: Some(k), ..m })); }
+        self.coming.push_back(Coming::of(k, c));
     }
     pub fn knows(&self, k: Kind) -> bool {
+        self.models.contains_key(&k) || self.coming.iter().any(|c| c.kind == k)
+    }
+    /// Is it there already?
+    pub fn has(&self, k: Kind) -> bool {
         self.models.contains_key(&k)
     }
     /// What light there is at some of the nodes round it, `n` of them from the `from`-th on; and how many it has.
@@ -463,6 +538,7 @@ impl Floor {
     }
     /// Nobody will ask for that model again.
     pub fn forgets(&mut self, k: Kind) {
+        self.coming.retain(|c| c.kind != k);
         self.models.remove(&k);
     }
     /// The first texel of one of its parts.

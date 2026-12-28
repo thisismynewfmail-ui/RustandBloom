@@ -376,6 +376,15 @@ pub(super) fn hang(k: &mut Work, h: &House) {
 mod tests {
     use super::*;
 
+    /// There is a place in the middle of either shaft where nothing else goes by, from under the lid down to the pit: there the pots go up.
+    #[test]
+    fn pots_of_slag_have_a_way_up_the_shaft() {
+        for house in 0..2u8 {
+            let q = slag(house);
+            println!("{house}: {q:?}, the shaft {:?}", super::super::house(house).sh);
+            assert!(q.is_some(), "no chain goes up in house {house}");
+        }
+    }
     /// Whoever is worked on is seen: over every machine under the street there is a lamp; or it stands down there by the fires, or by a basket of embers, where cranes go to and fro and nothing can hang.
     #[test]
     fn over_every_machine_there_is_a_lamp() {

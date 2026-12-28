@@ -68,6 +68,8 @@ struct Crowd {
     roots: Vec<Affine3A>,
     /// where each of them is, as it stands on the sheet
     at: Vec<Affine3A>,
+    /// has it come from whoever puts them together? And does it stand?
+    came: bool,
     up: bool,
     /// in which picture each was last said to be far off; and is it put away?
     said: Vec<u32>,
@@ -227,10 +229,13 @@ impl Many {
         if let Ok(q) = done.try_recv() {
             if let Some(c) = self.all.iter_mut().find(|c| c.kind == q.kind) {
                 floor.brings(q.kind, q.cooked);
-                c.roots = q.roots;
-                c.up = floor.put_in(c.key, c.kind, *room, Some((c.of.lo, c.of.hi)), on, false);
-                for i in 0..c.who.len() { floor.part(c.key, i, &nowhere(), 0.0, 1.0); }
+                (c.roots, c.came) = (q.roots, true);
             }
+        }
+        for c in self.all.iter_mut().filter(|c| c.came && !c.up) {
+            if !floor.has(c.kind) { continue; }
+            c.up = floor.put_in(c.key, c.kind, *room, Some((c.of.lo, c.of.hi)), on, false);
+            for i in 0..c.who.len() { floor.part(c.key, i, &nowhere(), 0.0, 1.0); }
         }
         // ---- how light it is round one of them after another
         let up = self.all.iter().filter(|c| c.up).count();
@@ -285,7 +290,7 @@ impl Many {
         let v: Vec<(u64, Waits)> = who.iter().filter_map(|k| Some((*k, self.wait.remove(k)?))).collect();
         for (i, (k, _)) in v.iter().enumerate() { self.at.insert(*k, (key, i)); }
         let (n, of) = (v.len(), v[0].1.of);
-        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, unseen: 0.0, next: 0 });
+        self.all.push(Crowd { kind, key, of, who, roots: vec![Affine3A::IDENTITY; n], at: vec![nowhere(); n], came: false, up: false, said: vec![beat; n], gone: vec![true; n], lit: 0, bright: false, unseen: 0.0, next: 0 });
         let _ = jobs.send(Job { kind, v: v.into_iter().map(|q| (q.0, q.1.look)).collect() });
     }
     /// How many models, and how many are drawn in them just now.
