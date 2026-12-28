@@ -78,27 +78,70 @@ fn roof(k: &mut Work, h: &House, q: &Skin) {
         if (z - z0) % 4 == 0 { k.put(mid as i32, y + 2, z, st(BIO_BONE, shape::WALL)); }
     }
 }
-/// What burns down there shows in the front day and night: an eye in the gable, or a slit from the ground to the roof.
+/// The middle of the eye in the gable, and how far something is from it.
+fn iris(h: &House) -> (i32, i32) {
+    ((h.hut.0 + h.hut.2) / 2 + 3, h.eaves + 4)
+}
+fn off_the_iris(x: i32, y: i32) -> f32 {
+    (x as f32 * 0.86).hypot(y as f32)
+}
+/// How wide the slit is at some height; at every fifth there is a bar across.
+fn slit(h: &House, y: i32) -> (i32, bool) {
+    let bar = (y - 13) % 5 == 4;
+    (if !bar && (17..=h.eaves - 5).contains(&y) { 1 } else { 0 }, bar)
+}
+/// What burns down there shows in the front day and night: an eye in the gable, or a slit from the ground to the roof. Here is the glass, and what holds it; the fire behind it is a lamp ([`pupil`]).
 fn eye(k: &mut Work, h: &House) {
     let ((x0, z0, x1, _), top) = (h.hut, h.eaves);
+    let shut = st(STEEL_DARK, shape::PANEL + S as u16);
     if h.kuro {
         let cx = (x0 + x1) / 2;
         for y in 13..=top - 1 {
-            let wide = if (y - 13) % 5 == 4 { 0 } else if (17..=top - 5).contains(&y) { 1 } else { 0 };
-            for x in cx - wide..=cx + wide { k.put(x, y, z0, if (y - 13) % 5 == 4 { STEEL_DARK } else { GLASS_AMBER }); k.put(x, y, z0 + 1, if (y - 13) % 5 == 4 { AIR } else if x == cx { FIRE } else { EMBER }); k.put(x, y, z0 + 2, st(STEEL_DARK, shape::PANEL + S as u16)); }
+            let (wide, bar) = slit(h, y);
+            for x in cx - wide..=cx + wide { k.put(x, y, z0, if bar { STEEL_DARK } else { GLASS_AMBER }); k.put(x, y, z0 + 1, AIR); k.put(x, y, z0 + 2, shut); }
         }
         return;
     }
-    let (cx, cy) = ((x0 + x1) / 2 + 3, top + 4);
+    let (cx, cy) = iris(h);
     for y in -4..=4i32 { for x in -5..=5i32 {
-        let r = (x as f32 * 0.86).hypot(y as f32);
+        let r = off_the_iris(x, y);
         if r > 4.5 { continue; }
-        let s = if r > 3.6 { BIO_BONE } else if x == 0 || x.abs() == 3 && y.abs() < 3 { st(STEEL_DARK, shape::PANEL + S as u16) } else { GLASS_AMBER };
+        let s = if r > 3.6 { BIO_BONE } else if x == 0 || x.abs() == 3 && y.abs() < 3 { shut } else { GLASS_AMBER };
         k.put(cx + x, cy + y, z0, s);
-        if r <= 3.6 { k.put(cx + x, cy + y, z0 + 1, if r < 1.5 { FIRE } else { EMBER }); k.put(cx + x, cy + y, z0 + 2, st(STEEL_DARK, shape::PANEL + S as u16)); }
-        else { k.put(cx + x, cy + y, z0 - 1, st(BIO_BONE, shape::PANEL + S as u16)); }
+        if r <= 3.6 { k.put(cx + x, cy + y, z0 + 1, AIR); k.put(cx + x, cy + y, z0 + 2, shut); } else { k.put(cx + x, cy + y, z0 - 1, st(BIO_BONE, shape::PANEL + S as u16)); }
     } }
 }
+/// The fire behind the eye, or behind the slit.
+pub(super) fn pupil(h: &House) -> Vec<(i32, i32, i32, State)> {
+    let (x0, z, x1) = (h.hut.0, h.hut.1 + 1, h.hut.2);
+    if h.kuro {
+        let cx = (x0 + x1) / 2;
+        return (13..h.eaves).filter(|y| !slit(h, *y).1).flat_map(|y| { let w = slit(h, y).0; (cx - w..=cx + w).map(move |x| (x, y, z, if x == cx { FIRE } else { EMBER })) }).collect();
+    }
+    let (cx, cy) = iris(h);
+    (-4..=4i32).flat_map(|y| (-5..=5i32).map(move |x| (x, y, off_the_iris(x, y)))).filter(|q| q.2 <= 3.6).map(|(x, y, r)| (cx + x, cy + y, z, if r < 1.5 { FIRE } else { EMBER })).collect()
+}
+/// What an open drawing of such a house looks like when only this has been drawn on it.
+fn alone(h: &House, f: impl FnOnce(&mut Canvas)) -> Vec<(i32, i32, i32, State)> {
+    let mut c = Canvas::new(h.w, h.d, 60, 0);
+    f(&mut c);
+    let (w, row) = (h.w as usize, (h.w * h.d) as usize);
+    c.b.iter().enumerate().filter(|q| *q.1 != KEEP && *q.1 != AIR).map(|(i, s)| ((i % w) as i32, (i / row) as i32, (i % row / w) as i32, *s)).collect()
+}
+/// Down the corner of the black shop.
+fn used(c: &mut Canvas, h: &House, back: State) {
+    crate::civ::face::letters::climb(c, "USED", h.store.2 - 1, 27, h.hut.1 - 1, N, NEON_BAR_AMBER, back);
+}
+/// The words on the front, letter by letter: every block that is lit.
+pub(super) fn written(h: &House, word: &str) -> Vec<(i32, i32, i32)> {
+    let (i, l, q) = (h.intake, h.lane, h.store);
+    alone(h, |c| match word {
+        "IN" => crate::civ::face::letters::write(c, word, (l.0 + l.2) / 2, 6, i.1, N, LED_WHITE, None),
+        "USED" => used(c, h, AIR),
+        _ => crate::civ::face::letters::write(c, word, (q.0 + q.2) / 2, 6, q.1, N, LED_WHITE, None),
+    }).into_iter().map(|q| (q.0, q.1, q.2)).collect()
+}
+
 /// Meridian: fingers of bone, that come over the roof of the office from behind and hold on to it. Kurogane: a chest of black ribs, that bulges out over the street.
 fn fingers(k: &mut Work, h: &House) {
     let ((x0, z0, x1, _), top) = (h.hut, h.eaves);
@@ -142,29 +185,25 @@ fn office(k: &mut Work, h: &House, q: &Skin) {
     k.floor(r, 0, |x, _| if x >= l.0 && x <= l.2 { TREAD_PLATE } else if h.kuro { BLACK_MARBLE } else { TILE_OCTAGON });
     k.floor(r, 6, |_, _| if h.kuro { CLAD_BLACK } else { TILE_SLATE });
     k.hollow(r, 7, 10);
-    // cold light, that is never put out: strips over the lane and over the counter
-    for z in [z0 + 2, z0 + 4] { for x in x0 + 2..x1 - 1 { if x % 4 != 1 { k.put(x, 5, z, st(LED_WHITE, shape::CEIL)); } } }
     // ---- the curtain, with a lip of warning; behind it the hole
-    let lip = if h.kuro { NEON_BAR_AMBER } else { HAZARD };
-    k.fill((l.0 - 1, 5, z1), (l.2 + 1, 5, z1), lip);
+    k.fill((l.0 - 1, 5, z1), (l.2 + 1, 5, z1), HAZARD);
     for y in 1..=4 { k.put(l.0 - 1, y, z1, STEEL_DARK); k.put(l.2 + 1, y, z1, STEEL_DARK); }
     for y in 1..=4 { for x in l.0..=l.2 { k.put(x, y, z1, st(BIO_MEMBRANE, shape::PLATE + N as u16)); } }
     // ---- the street side: an opening for whoever is brought; a door for people; frosted glass, so that nobody has to look in
     k.fill((l.0, 1, z0), (l.2, 4, z0), AIR);
     for y in 1..=5 { for x in [l.0 - 1, l.2 + 1] { k.put(x, y, z0, STEEL_DARK); } }
-    k.fill((l.0 - 1, 5, z0), (l.2 + 1, 5, z0), lip);
+    k.fill((l.0 - 1, 5, z0), (l.2 + 1, 5, z0), HAZARD);
     let d = h.door;
     for x in x0 + 1..x1 {
         if (l.0 - 1..=l.2 + 1).contains(&x) || (d - 1..=d + 2).contains(&x) { continue; }
         for y in 2..=4 { k.put(x, y, z0, GLASS_FROST); }
     }
     for x in [d - 1, d + 2] { for y in 1..=4 { k.put(x, y, z0, STEEL_DARK); } }
-    for x in [d, d + 1] { k.fill((x, 1, z0), (x, 2, z0), AIR); k.put(x, 3, z0, STEEL_DARK); k.put(x, 4, z0, LED_WHITE); k.door(x, 1, z0, N, if h.kuro { DOOR_BLACK } else { DOOR_PANE }); }
+    for x in [d, d + 1] { k.fill((x, 1, z0), (x, 2, z0), AIR); k.put(x, 3, z0, STEEL_DARK); k.door(x, 1, z0, N, if h.kuro { DOOR_BLACK } else { DOOR_PANE }); }
     // ---- windows of the office over it: tall, narrow, one of them lit all night
     for x in x0 + 2..x1 - 1 { if (x - x0) % 3 != 0 { for y in 8..=9 { k.put(x, y, z0, if h.kuro { GLASS_DARK } else { GLASS }); } } }
     // from its back window one looks straight down
     for x in x0 + 2..x1 - 1 { if (x - x0) % 4 != 0 { for y in 8..=9 { k.put(x, y, z1, GLASS); } } }
-    for x in [x0 + 3, x1 - 3] { k.put(x, 10, z0 + 3, st(LED_WHITE, shape::CEIL)); }
     // ---- the counters
     if h.kuro {
         k.bench(ST_COUNTER, 10, 1, 6, N);
@@ -188,7 +227,6 @@ fn office(k: &mut Work, h: &House, q: &Skin) {
     if !h.kuro { for x in x0..=x1 { k.put(x, 11, z0 - 1, st(CONCRETE_DARK, shape::SLAB_TOP)); k.put(x, 12, z0, st(CONCRETE_DARK, shape::SLAB)); } }
     // over the opening it says what it is
     for x in l.0 - 1..=l.2 + 2 { for y in 6..=10 { k.put(x, y, z0, if h.kuro { CLAD_BLACK } else { TILE_SLATE }); } }
-    k.word("IN", (l.0 + l.2) / 2, 6, z0, N, LED_WHITE);
 }
 /// Steel, and shut. Whoever works there has a key.
 fn staff_door(k: &mut Work, x: i32, y: i32, z: i32, dir: usize) {
@@ -220,16 +258,13 @@ fn shop(k: &mut Work, h: &House, q: &Skin) {
     for x in hx.0..=hx.2 { for y in 1..=5 { k.put(x, y, hx.3 + 1, st(BARS, shape::PLATE + N as u16)); } }
     for z in hx.1..=hx.3 { for y in 1..=5 { k.put(hx.0 - 1, y, z, st(BARS, shape::PLATE + E as u16)); } }
     staff_door(k, h.shop.1, 1, z1, S);
-    // light on the faces: a strip under the ceiling before either wall of racks, and tubes over the counter that go out when the shop does
-    for z in (z0 + 2..=z1 - 2).step_by(3) { k.put(x0 + 3, top - 2, z, st(LED_WHITE, shape::CEIL)); }
-    for x in (x0 + 3..x1 - 1).step_by(3) { k.put(x, top - 2, z1 - 3, st(LED_WHITE, shape::CEIL)); }
-    for (x, z) in [(x0 + 3, z0 + 3), (x0 + 5, z0 + 6), (x1 - 3, z0 + 7)] { for y in 6..=top - 2 { k.put(x, y, z, CHAIN); } k.put(x, 5, z, st(LAMP_TUBE, shape::SLAB_TOP)); }
+    // (what the tubes over the counter hang from)
+    for (x, z) in [(x0 + 3, z0 + 3), (x0 + 5, z0 + 6), (x1 - 3, z0 + 7)] { for y in 6..=top - 2 { k.put(x, y, z, CHAIN); } }
     // BUY, in letters as tall as whoever is meant
     if h.kuro {
-        crate::civ::face::letters::climb(&mut k.c, "USED", x1 - 1, 27, h.hut.1 - 1, N, NEON_BAR_AMBER, CLAD_BLACK);
+        used(&mut k.c, h, CLAD_BLACK);
     } else {
         for x in x0 + 1..x1 { for y in 6..=10 { k.put(x, y, z0, if (x - x0) % 5 == 0 { STEEL_DARK } else { TILE_SLATE }); } }
-        k.word("BUY", (x0 + x1) / 2, 6, z0, N, LAMP_WARM);
         for x in x0..=x1 { k.put(x, 11, z0 - 1, st(CONCRETE_DARK, shape::SLAB_TOP)); }
     }
 }
@@ -293,11 +328,9 @@ fn yard(k: &mut Work, h: &House, q: &Skin) {
     k.hollow((1, 5, e - 1, 9), 1, 4);
     k.floor((1, 5, e - 1, 9), 0, |x, z| if x <= a.2 && z < 9 { AIR } else { q.edge });
     staff_door(k, e, 1, 9, E);
-    k.put(1, 4, 9, st(LED_WHITE, shape::CEIL));
     if !h.kuro {
         k.bench(ST_GUARD, 3, 1, 5, N);
         for (x, z) in [(3, 4), (4, 5), (4, 6)] { k.put(x, 2, z, GLASS); k.put(x, 3, z, GLASS); }
-        k.put(3, 4, 7, st(LED_WHITE, shape::CEIL));
     } else {
         // over the gate, with a hatch to look down through: one gets there from the office
         let (bx, bz, y) = (1, 3, 9);
@@ -311,8 +344,7 @@ fn yard(k: &mut Work, h: &House, q: &Skin) {
         k.hem((bx, bz, h.intake.0 - 1, 4), y, BARS);
         for x in bx + 1..h.intake.0 - 1 { k.put(x, y + 2, bz - 1, GLASS_DARK); }
         k.bench(ST_GUARD, 3, y + 1, 4, N);
-        k.put(2, 12, 5, st(LED_WHITE, shape::CEIL));
-        for x in bx..h.intake.0 { k.put(x, 6, bz - 1, if x % 2 == 0 { NEON_BAR_AMBER } else { STEEL_DARK }); }
+        for x in bx..h.intake.0 { k.put(x, 6, bz - 1, STEEL_DARK); }
         for x in [bx - 1, gate - 1] { for y in 1..=8 { k.put(x, y, 2, STEEL_DARK); } }
     }
     // ---- what has come in, and the hole it goes down
@@ -323,7 +355,6 @@ fn yard(k: &mut Work, h: &House, q: &Skin) {
     k.hem((1, hole.1 - 1, hole.2 + 1, hole.3 + 1), 0, GRATE);
     // one lamp on a pole, that nobody puts out
     k.post(x1, z1, 1, 6, st(STEEL_DARK, shape::POST));
-    k.put(x1, 7, z1, EMBER);
     // ---- a crane that goes to and fro over the wall, with an empty hand
     let (mx, my, mz) = (h.hut.0, 13, if h.kuro { 17 } else { 19 });
     k.fill((mx, my - 2, mz - 1), (mx, my, mz + 1), STEEL_DARK);
@@ -337,18 +368,35 @@ fn yard(k: &mut Work, h: &House, q: &Skin) {
 
 // ---------------------------------------------------------------- over the roofs
 
+/// How high the stack is, over the roofs; and how wide at some height.
+fn mouth(h: &House) -> i32 {
+    if h.kuro { 36 } else { 40 }
+}
+fn girth(h: &House, y: i32) -> f32 {
+    let (r, t) = (h.fire.2, y as f32 / mouth(h) as f32);
+    r - 0.3 - (r * 0.38) * t.powf(0.8)
+}
+/// What one sees burning in the mouth of it: the topmost of its lining, embers, and fire on them.
+pub(super) fn crown(h: &House) -> Vec<(i32, i32, i32, State)> {
+    let ((cx, cz, r), top) = (h.fire, mouth(h));
+    let mut v = vec![];
+    for y in top - 5..=top + 1 { for z in (cz - r - 1.0) as i32..=(cz + r + 1.0) as i32 { for x in (cx - r - 1.0) as i32..=(cx + r + 1.0) as i32 {
+        let d = (x as f32 + 0.5 - cx).hypot(z as f32 + 0.5 - cz);
+        if y >= top { if d <= (r - 1.6).max(1.0) + 0.35 { v.push((x, y, z, if y > top { FIRE } else { EMBER })); } } else if d < girth(h, y) - 1.2 { v.push((x, y, z, EMBER)); }
+    } } }
+    v
+}
 fn tower(k: &mut Work, h: &House, q: &Skin) {
     let (cx, cz, r) = h.fire;
-    let top = if h.kuro { 36 } else { 40 };
-    let wide = |y: i32| { let t = y as f32 / top as f32; r - 0.3 - (r * 0.38) * t.powf(0.8) };
+    let top = mouth(h);
     for y in 1..=top {
-        let b = wide(y);
+        let b = girth(h, y);
         for z in (cz - r - 1.0) as i32..=(cz + r + 1.0) as i32 { for x in (cx - r - 1.0) as i32..=(cx + r + 1.0) as i32 {
             let d = (x as f32 + 0.5 - cx).hypot(z as f32 + 0.5 - cz);
             if d > b + 0.1 || x < 0 || z > h.d - 1 { continue; }
             let n = hash01(17, &[x as i64, y as i64, z as i64]);
             let hoop = y % 6 == 4;
-            k.put(x, y, z, if d < b - 1.2 { if y > top - 6 { EMBER } else { q.brick } } else if hoop { STEEL_DARK } else if n < 0.3 { RUST_HEAVY } else { q.edge });
+            k.put(x, y, z, if d < b - 1.2 { q.brick } else if hoop { STEEL_DARK } else if n < 0.3 { RUST_HEAVY } else { q.edge });
         } }
     }
     // a gallery round its neck, with a rail
@@ -356,9 +404,6 @@ fn tower(k: &mut Work, h: &House, q: &Skin) {
         let d = (x as f32 + 0.5 - cx).hypot(z as f32 + 0.5 - cz);
         if d <= r + 1.2 { k.soft(x, top - 7, z, st(GRATE, 0)); if d > r + 0.2 { k.soft(x, top - 6, z, st(STEEL_DARK, shape::FENCE)); } }
     } }
-    let n = (r - 1.6).max(1.0);
-    k.disc(cx - 0.5, cz - 0.5, n, top, EMBER);
-    k.disc(cx - 0.5, cz - 0.5, n, top + 1, FIRE);
     k.flame(v(cx, top as f32 + 2.0, cz), 2);
     k.smoke(cx as i32, top + 5, cz as i32);
     if h.kuro { return; }
@@ -368,13 +413,15 @@ fn tower(k: &mut Work, h: &House, q: &Skin) {
     }
     k.curve(&[(v(cx, top as f32 + 7.0, cz), 0.9), (v(cx + 5.0, top as f32 + 7.6, cz - 1.0), 1.0), (v(14.0, 40.0, 30.5), 1.1), (v(20.0, 31.0, 31.0), 1.1), (v(23.5, 27.0, 31.5), 1.1)], RUST_HEAVY);
 }
-fn flares(k: &mut Work, h: &House) {
-    let list: &[(i32, i32, i32, i32)] = if h.kuro { &[(20, 14, 28, 37), (22, 18, 28, 42), (24, 22, 28, 47)] } else { &[(31, 14, 17, 34), (31, 19, 17, 41), (31, 24, 17, 48)] };
-    for (x, z, y0, y1) in list.iter().copied() {
+/// Where the flares stand: x, z, the roof they come out of, and how high they burn.
+pub(super) fn flares(h: &House) -> &'static [(i32, i32, i32, i32)] {
+    if h.kuro { &[(20, 14, 28, 37), (22, 18, 28, 42), (24, 22, 28, 47)] } else { &[(31, 14, 17, 34), (31, 19, 17, 41), (31, 24, 17, 48)] }
+}
+fn flare_stacks(k: &mut Work, h: &House) {
+    for (x, z, y0, y1) in flares(h).iter().copied() {
         k.fill((x - 1, y0, z - 1), (x + 1, y0 + 2, z + 1), STEEL_DARK);
         k.fill((x, y0 + 3, z), (x, y1, z), st(RUST_HEAVY, shape::WALL));
         for y in (y0 + 5..y1).step_by(6) { k.put(x, y, z, STEEL_DARK); }
-        k.put(x, y1 + 1, z, EMBER);
         k.flame(v(x as f32 + 0.5, y1 as f32 + 2.0, z as f32 + 0.5), 1);
     }
 }
@@ -398,7 +445,7 @@ fn behind(k: &mut Work, h: &House) {
     k.bench(ST_WORKBENCH, x, 1, a, W);
     k.bench(ST_WORKBENCH, x, 1, b, W);
     k.bench(ST_GENERATOR, x, 1, c, W);
-    for z in [a, b, c] { for y in 6..=9 { k.put(x - 2, y, z, CHAIN); } k.put(x - 2, 5, z, st(LAMP_WARM, shape::SLAB_TOP)); }
+    for z in [a, b, c] { for y in 6..=9 { k.put(x - 2, y, z, CHAIN); } }
     let ((x0, z0, x1, z1), top) = (h.hut, h.eaves);
     let (cx, cz, r) = h.fire;
     let front = h.store.2;
@@ -416,7 +463,7 @@ pub(super) fn draw(k: &mut Work, h: &House, q: &Skin) {
     shop(k, h, q);
     yard(k, h, q);
     tower(k, h, q);
-    flares(k, h);
+    flare_stacks(k, h);
     silos(k, h);
     eye(k, h);
     fingers(k, h);

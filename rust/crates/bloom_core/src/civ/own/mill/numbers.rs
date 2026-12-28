@@ -151,6 +151,16 @@ impl House {
         v.extend(self.decks.iter().rev());
         v
     }
+    /// Every height at which a stair turns, from the bottom up: those, and a landing without a door wherever two floors are further apart than a flight is long.
+    pub fn rests(&self) -> Vec<i32> {
+        let v = self.heights();
+        let mut out = vec![v[0]];
+        for w in v.windows(2) {
+            if w[1] - w[0] > 8 { out.push((w[0] + w[1]) / 2); }
+            out.push(w[1]);
+        }
+        out
+    }
 }
 
 /// The room of something that stands at (x, z) with its feet on `y` and looks toward `dir`.

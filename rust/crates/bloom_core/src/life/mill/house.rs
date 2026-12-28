@@ -83,8 +83,11 @@ impl Society {
         let Some(s) = s else { return vec![] };
         let (lanes, side) = h.stairs[s];
         let mut v = vec![door(s, i).unwrap()];
-        let at: Vec<Vec3> = ends(lanes, side, &floors).into_iter().map(|(y, z)| Vec3::new((lanes.0 + lanes.2 + 1) as f32 * 0.5, y as f32 + 1.0, z as f32 + 0.5)).collect();
-        if i < j { v.extend(&at[i..=j]) } else { v.extend(at[j..=i].iter().rev()) }
+        // (a stair turns more often than there are doors to it)
+        let rests = h.rests();
+        let at: Vec<Vec3> = ends(lanes, side, &rests).into_iter().map(|(y, z)| Vec3::new((lanes.0 + lanes.2 + 1) as f32 * 0.5, y as f32 + 1.0, z as f32 + 0.5)).collect();
+        let [p, q] = [i, j].map(|f| rests.iter().position(|y| *y == floors[f]).unwrap_or(0));
+        if p < q { v.extend(&at[p..=q]) } else { v.extend(at[q..=p].iter().rev()) }
         v.push(door(s, j).unwrap());
         v.into_iter().map(|p| room.transform_point3(p)).collect()
     }
