@@ -41,7 +41,6 @@ struct Cooked {
 #[derive(Clone)]
 pub struct Look {
     pub mesh: Gd<ArrayMesh>,
-    pub mat: Gd<ShaderMaterial>,
     pub lo: Vec3,
     pub hi: Vec3,
     /// the box round what is taken out to load it, if that is a thing of its own
@@ -76,9 +75,13 @@ fn serve(c: Cooked) -> Look {
     a.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(c.col).to_variant());
     a.set(ArrayType::BONES.ord() as usize, &PackedInt32Array::from(c.bone).to_variant());
     a.set(ArrayType::WEIGHTS.ord() as usize, &PackedFloat32Array::from(c.wgt).to_variant());
+    let any = !c.idx.is_empty();
     a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(c.idx).to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    // (somebody may ask for what nobody makes: then there is nothing there, and that is all)
+    if any {
+        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    }
     let base = crate::kept::materials("arms", || {
         let mut m = ShaderMaterial::new_gd();
         if let Some(s) = godot::classes::ResourceLoader::singleton().load("res://shaders/arms.gdshader").and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
@@ -88,8 +91,10 @@ fn serve(c: Cooked) -> Look {
     });
     let mut mat = base[0].duplicate_resource();
     mat.set_shader_parameter("atlas", &conv::texture(&c.paint, true).to_variant());
-    mesh.surface_set_material(0, &mat);
-    Look { mesh, mat, lo: c.lo, hi: c.hi, mag: c.mag }
+    if any {
+        mesh.surface_set_material(0, &mat);
+    }
+    Look { mesh, lo: c.lo, hi: c.hi, mag: c.mag }
 }
 
 struct Rack {
@@ -255,7 +260,8 @@ impl Arm {
         let mut m = MeshInstance3D::new_alloc();
         m.set_mesh(&l.mesh);
         m.set_instance_shader_parameter("inset", &inset.to_variant());
-        m.set_instance_shader_parameter("soil", &Vector4::new(0.0, p.worn as f32 / 160.0, 0.0, (p.seed % 97) as f32 / 97.0).to_variant());
+        // (what the years have done to it is in the paint already: `bloom_arms::mark::chip`)
+        m.set_instance_shader_parameter("soil", &Vector4::new(0.0, 0.0, 0.0, (p.seed % 97) as f32 / 97.0).to_variant());
         if inset.y > 0.0 {
             m.set_cast_shadows_setting(ShadowCastingSetting::OFF);
         }
@@ -298,7 +304,7 @@ impl Arm {
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
         let live = if s.load > 0 || f.weapon.load == 0 { 0.35 } else { 0.0 };
         node.set_instance_shader_parameter("pulse", &Vector4::new((live + s.charge * 1.6).min(2.0), s.heat, 1.0, 1.2 + s.charge * 7.0).to_variant());
-        node.set_instance_shader_parameter("soil", &Vector4::new(s.blood, (s.piece.worn as f32 / 160.0 + s.heat * 0.4).min(1.0), 0.0, (s.piece.seed % 97) as f32 / 97.0).to_variant());
+        node.set_instance_shader_parameter("soil", &Vector4::new(s.blood, s.heat.min(1.0), 0.0, (s.piece.seed % 97) as f32 / 97.0).to_variant());
         let mag = match s.mag {
             Kept::In => None,
             Kept::Gone => Some(Affine3A::from_scale(Vec3::splat(1e-4))),

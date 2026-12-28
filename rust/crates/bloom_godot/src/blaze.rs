@@ -1635,7 +1635,7 @@ impl BloomBlaze {
         let mut node = MeshInstance3D::new_alloc();
         node.set_mesh(&look.mesh);
         node.set_instance_shader_parameter("pulse", &Vector4::new(0.0, 0.0, 0.0, 1.0).to_variant());
-        node.set_instance_shader_parameter("soil", &Vector4::new(0.0, p.worn as f32 / 160.0, 0.0, (p.seed % 97) as f32 / 97.0).to_variant());
+        node.set_instance_shader_parameter("soil", &Vector4::new(0.0, 0.0, 0.0, (p.seed % 97) as f32 / 97.0).to_variant());
         node.set_custom_aabb(Aabb::new(Vector3::new(-1.0, -1.0, -1.0), Vector3::new(2.0, 2.0, 2.0)));
         node.set_as_top_level(true);
         self.base_mut().add_child(&node);

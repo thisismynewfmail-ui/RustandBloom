@@ -157,12 +157,13 @@ impl Piece {
         if self.load != Load::Plain {
             look.glow = self.load.mat();
         }
-        let mut b = Bench::new(look, self.dice("paint"));
+        let mut b = Bench::new(look.sorted(), self.dice("paint"));
         let mut w = self.dice("whim");
         let spec = Spec { class: self.class, action: self.action(), maker: self.maker, grade: self.grade, long: long(self.class) * w.range(0.86, 1.16), load: self.class.base().load, kind: self.load, whim: [w.f(), w.f(), w.f(), w.f()] };
         let mut seat = Seat::default();
         for p in self.part.iter().filter_map(|n| part(*n)) {
             let from = b.faces.len();
+            b.slot = p.slot;
             (p.make)(&mut b, &mut seat, &spec);
             if self.class == Class::Whip && p.slot == Slot::Barrel {
                 // the coil is on a bone of its own, so that it can be out of the way when it unrolls (`lash`)
@@ -224,8 +225,47 @@ impl Piece {
             at.bores.push(at.muzzle);
         }
     }
+    /// Paint what goes over all of it: the skin its finish or its maker's book lays over it, a mark, and what the years
+    /// have done to its edges.
+    fn dress(&self, b: &mut Bench) {
+        let (coat, look, g) = (crate::coats::of(self.maker), b.look, self.grade.min(5) as usize);
+        crate::mark::seat(b);
+        let mut d = self.dice("skin");
+        let mut skins = look.skin;
+        // (what people tell each other about looks as they tell it: nothing is laid over that)
+        let told = self.story().is_some();
+        if !told && d.below(100) < coat.laid[g] as usize && skins.iter().all(|s| s.is_none()) && !coat.book.is_empty() {
+            let w: Vec<f32> = coat.book.iter().map(|p| if p.least <= self.grade { p.weight } else { 0.0 }).collect();
+            skins[0] = (coat.book[d.weighted(&w)].skin)(&look, &mut d);
+        }
+        skins.iter().for_each(|s| crate::skin::lay_round(b, s, &mut d, told));
+        // blades have a book of their own, unless what lies over the rest lies over them as well
+        if !told && skins.iter().all(|s| s.is_none() || s.on & crate::skin::BLADE == 0) {
+            let mut d = self.dice("steel");
+            if let Some(p) = crate::coats::steel::page(self.maker, self.grade, &mut d) {
+                (p.skins)(&look, &mut d).iter().for_each(|s| crate::skin::lay(b, s, &mut d));
+            }
+        }
+        let mut d = self.dice("mark");
+        if let Some(m) = look.mark {
+            crate::mark::stamp(b, &m, &mut d);
+        } else if !told && d.below(100) < coat.marked[g] as usize && !coat.marks.is_empty() {
+            let w: Vec<f32> = coat.marks.iter().map(|m| if m.least <= self.grade { m.weight } else { 0.0 }).collect();
+            // (a crest may be too large for a pocket pistol: then something smaller)
+            for _ in 0..4 {
+                if crate::mark::stamp(b, &coat.marks[d.weighted(&w)], &mut d) {
+                    break;
+                }
+            }
+        }
+        // (in the four steps in which `look_key` tells one from another)
+        let through = matches!(self.maker, Maker::Visitor | Maker::Elder);
+        crate::mark::chip(b, (self.worn.min(100) / 25) as f32 * 0.25, through, &mut self.dice("worn"));
+    }
     pub fn model(&self) -> Model {
-        let mut m = Model::of(self.build());
+        let mut b = self.build();
+        self.dress(&mut b);
+        let mut m = Model::of(b);
         if self.class.action() == Action::Hand {
             m.stand();
         }

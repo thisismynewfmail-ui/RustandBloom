@@ -28,7 +28,8 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn of(b: Bench) -> Model {
+    pub fn of(mut b: Bench) -> Model {
+        part_planes(&mut b);
         let o = b.at.grip;
         let mut at = b.at;
         shift(&mut at, -o);
@@ -136,6 +137,33 @@ fn turn_points(at: &mut Points, one: impl Fn(&mut Vec3) + Copy) {
     }
 }
 
+/// Two faces in one plane, one over the other, flicker: nobody can say which of them is in front. The one that was made
+/// later is meant to be seen, and comes a hair further out.
+fn part_planes(b: &mut Bench) {
+    let flat = |p: &[Vec3; 4], c: Vec3, u: Vec3, w: Vec3| p.iter().fold((Vec2::MAX, Vec2::MIN), |b, q| { let v = Vec2::new((*q - c).dot(u), (*q - c).dot(w)); (b.0.min(v), b.1.max(v)) });
+    for j in 1..b.faces.len() {
+        let g = b.faces[j];
+        let (c, u, w) = (g.p[0], (g.p[3] - g.p[0]).normalize_or(Vec3::X), (g.p[1] - g.p[0]).normalize_or(Vec3::Y));
+        let own = flat(&g.p, c, u, w);
+        // how far out those are that it lies over, one after the other
+        let mut under: Vec<f32> = b.faces[..j].iter().filter_map(|f| {
+            let d = (f.p[0] - c).dot(g.n);
+            // (looking the same way, or two sheets back to back)
+            if !(-0.031..0.4).contains(&d) || f.n.dot(g.n).abs() < 0.9995 || !(f.two || g.two || f.n.dot(g.n) > 0.0) {
+                return None;
+            }
+            let e = flat(&f.p, c, u, w);
+            let over = own.1.min(e.1) - own.0.max(e.0);
+            (over.x > 0.05 && over.y > 0.05).then_some(d)
+        }).collect();
+        under.sort_by(f32::total_cmp);
+        let out = under.iter().fold(0.0f32, |out, d| if (d - out).abs() < 0.031 { d + 0.035 } else { out });
+        if out != 0.0 {
+            b.faces[j].p.iter_mut().for_each(|p| *p += g.n * out);
+        }
+    }
+}
+
 /// Lay the paintings out on one sheet, tall ones first, in rows.
 fn pack(v: &[Tile]) -> (i32, i32, Vec<(i32, i32)>) {
     let area: i32 = v.iter().map(|t| (t.w + 2) * (t.h + 2)).sum();
@@ -164,4 +192,35 @@ fn pack(v: &[Tile]) -> (i32, i32, Vec<(i32, i32)>) {
         h *= 2;
     }
     (w, h, place)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dice::Dice;
+    use crate::{Maker, Piece};
+
+    /// Nowhere on a weapon that is standing still do two faces lie in one plane, one over the other, whatever part they are on.
+    #[test]
+    fn nothing_flickers() {
+        let mut d = Dice::new(8);
+        for m in Maker::ALL {
+            for (c, _) in m.makes() {
+                let mut b = Piece::forge(*m, *c, 3, &mut d).build();
+                part_planes(&mut b);
+                for (j, g) in b.faces.iter().enumerate() {
+                    let (o, u, w) = (g.p[0], (g.p[3] - g.p[0]).normalize_or(Vec3::X), (g.p[1] - g.p[0]).normalize_or(Vec3::Y));
+                    let flat = |p: &[Vec3; 4]| p.iter().fold((Vec2::MAX, Vec2::MIN), |b, q| { let v = Vec2::new((*q - o).dot(u), (*q - o).dot(w)); (b.0.min(v), b.1.max(v)) });
+                    for f in &b.faces[..j] {
+                        if f.n.dot(g.n) < 0.9995 || (f.p[0] - o).dot(g.n).abs() > 0.01 {
+                            continue;
+                        }
+                        let (a, e) = (flat(&g.p), flat(&f.p));
+                        let over = a.1.min(e.1) - a.0.max(e.0);
+                        assert!(over.x < 0.1 || over.y < 0.1, "{m:?} {c:?}: two faces at {o:.1}, looking {:.1}", g.n);
+                    }
+                }
+            }
+        }
+    }
 }

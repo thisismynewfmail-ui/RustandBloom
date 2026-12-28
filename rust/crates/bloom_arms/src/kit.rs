@@ -7,6 +7,7 @@
 use crate::dice::Dice;
 use crate::look::Look;
 use crate::paint::{Facing, Mat, Tile, HOLE, VOID};
+use crate::parts::Slot;
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 
 /// How big one square of a weapon is, in metres. A little finer than the world, so that a fist
@@ -55,6 +56,8 @@ pub struct Face {
     pub uv: [Vec2; 4],
     pub tile: u32,
     pub bone: Bone,
+    /// which part of the weapon it is on
+    pub slot: Slot,
     /// thin as paper, and seen from both sides
     pub two: bool,
 }
@@ -145,6 +148,8 @@ pub struct Bench {
     pub at: Points,
     pub joints: Vec<Joint>,
     pub dice: Dice,
+    /// which part is being made
+    pub slot: Slot,
     bone: Bone,
     xf: Affine3A,
 }
@@ -170,7 +175,7 @@ fn facing(n: Vec3) -> Facing {
 
 impl Bench {
     pub fn new(look: Look, dice: Dice) -> Bench {
-        Bench { lumps: vec![], faces: vec![], tiles: vec![], look, at: Points::default(), joints: vec![], dice, bone: Bone::Body, xf: Affine3A::IDENTITY }
+        Bench { lumps: vec![], faces: vec![], tiles: vec![], look, at: Points::default(), joints: vec![], dice, slot: Slot::Frame, bone: Bone::Body, xf: Affine3A::IDENTITY }
     }
 
     // ------------------------------------------------------------- where, and as part of what
@@ -247,7 +252,7 @@ impl Bench {
     fn lay(&mut self, c: [Vec3; 4], n: Vec3, uv: [Vec2; 4], tile: u32, two: bool) {
         let m = Mat3::from(self.xf.matrix3);
         let p = c.map(|q| self.xf.transform_point3(q));
-        self.faces.push(Face { p, n: (m * n).normalize_or(Vec3::Y), uv, tile, bone: self.bone, two });
+        self.faces.push(Face { p, n: (m * n).normalize_or(Vec3::Y), uv, tile, bone: self.bone, slot: self.slot, two });
     }
 
     /// Eight corners: the back end first (left below, right below, right above, left above), then
@@ -332,7 +337,8 @@ impl Bench {
         let of = self.extrude(&r, x0, x1, mat, &|q, d| Vec3::new(d, q.y, q.x));
         Cut { b: self, of }
     }
-    /// The same drawn out upward: corners are across, and along the bore.
+    /// The same drawn out upward: corners are across, and along the bore. (What stands is painted lying down: `u` runs from its foot to
+    /// its top, and what looks like the lowest row of a drawing is a column of it.)
     pub fn post(&mut self, ring: &[[f32; 2]], y0: f32, y1: f32, mat: Mat) -> Cut<'_> {
         let r: Vec<Vec2> = ring.iter().map(|p| Vec2::from(*p)).collect();
         let of = self.extrude(&r, y0, y1, mat, &|q, d| Vec3::new(q.x, d, q.y));
@@ -429,20 +435,6 @@ impl Bench {
         let (w, h) = (rows.iter().map(|r| r.chars().count()).max().unwrap_or(1) as i32, rows.len() as i32);
         let mut t = Tile::blank(w, h, mat);
         t.print(&self.look, 0, 0, rows);
-        // sheet metal is not all one colour either
-        let seed = self.dice.next();
-        for v in 0..h {
-            for u in 0..w {
-                let mut c = t.get(u, v);
-                if c != HOLE && c != VOID {
-                    let k = 0.93 + 0.14 * crate::dice::at(u, v, seed);
-                    for q in &mut c[..3] {
-                        *q = (*q as f32 * k).min(255.0) as u8;
-                    }
-                    t.put(u, v, c);
-                }
-            }
-        }
         let tile = self.sheet(t);
         let (o, a, d) = (v(at), v(along) * w as f32, v(down) * h as f32);
         let (fw, fh) = (w as f32, h as f32);
@@ -472,6 +464,20 @@ impl Cut<'_> {
             let v = if v < 0 { t.h - rh + v + 1 } else { v };
             t.print(&look, u, v, rows);
         })
+    }
+    /// The same for whatever has to be read, or must not be seen the wrong way round: in the same place, but on the left flank
+    /// it runs from the muzzle back.
+    pub fn write(mut self, on: F, u: i32, v: i32, rows: &[&str]) -> Self {
+        let back: Vec<String> = { let w = rows.iter().map(|r| r.chars().count()).max().unwrap_or(0); rows.iter().map(|r| format!("{r:<w$}").replace(' ', ".").chars().rev().collect()).collect() };
+        let back: Vec<&str> = back.iter().map(|r| r.as_str()).collect();
+        let all = std::mem::take(&mut self.of);
+        let left = |f: F| matches!(f, F::L | F::UpL | F::LoL);
+        self.of = all.iter().copied().filter(|q| !left(q.0)).collect();
+        self = self.print(on, u, v, rows);
+        self.of = all.iter().copied().filter(|q| left(q.0)).collect();
+        self = self.print(on, u, v, &back);
+        self.of = all;
+        self
     }
     /// The dark mouth of a barrel in the middle of whatever looks forward, so many squares wide.
     pub fn bore(self, wide: i32) -> Self {

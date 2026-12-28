@@ -5,80 +5,41 @@
 //! small (2.5); a frame is three or four wide; a grip leans 22 and a half degrees.
 
 use super::*;
-use crate::dice::{at, Dice};
-use crate::kit::{Bench, Bone, Cut, Joint, Palm, F};
-use crate::look::BONE;
-use crate::paint::{blend, shine, Mat, Rgba, Tile, Weave};
-use glam::Vec3;
+use crate::dice::Dice;
+use crate::kit::{Bench, Bone, Cut, Face, Joint, Palm, F};
+use crate::look::{Look, BONE};
+use crate::paint::{Facing, Mat, Role, Tile, Weave, DRAWN, VOID};
+use glam::{Vec2, Vec3};
 
 // ------------------------------------------------------------------ how the ground paints
 
-/// One square, so far up from dark to light: nought to seven, finer steps than the ramp itself has.
-fn shade(m: &Mat, k: f32) -> Rgba {
-    let x = (k.clamp(0.0, 7.0) / 7.0 * 5.0).min(4.999);
-    let c = blend(m.ramp[x as usize], m.ramp[x as usize + 1], x.fract());
-    [(c >> 16) as u8, (c >> 8) as u8, c as u8, shine(m.glow)]
-}
-
-/// Lightest in the middle and dark toward both ends, one swelling for every ten squares or so, and
-/// a step up or down by chance: that is how every face on the sheet is done.
-fn patina(t: &mut Tile, d: &mut Dice, from: [i32; 2], size: [i32; 2], m: &Mat, lean: f32) {
-    let seed = d.next();
-    let swell = |i: i32, n: i32, way: i32| {
-        let humps = (n as f32 / 11.0).round().max(1.0);
-        let x = (i as f32 + 0.5) / n as f32 * humps;
-        let q = ((x.fract() - 0.5 - (at(x as i32, way, seed) - 0.5) * 0.18) * 2.0).abs().min(1.0);
-        1.0 - q.powf(1.25)
-    };
-    let across = |i: i32, n: i32| match n { 1 => 0.55, 2 => [0.75, 0.40][i as usize & 1], _ => 1.0 - (((i as f32 + 0.5) / n as f32 - 0.42) / 0.58).powi(2) };
-    let [w, h] = size;
-    for v in 0..h {
-        for u in 0..w {
-            let (long, short) = if w >= h { (if w > 3 { swell(u, w, 3) } else { across(u, w) }, across(v, h)) } else { (if h > 3 { swell(v, h, 4) } else { across(v, h) }, across(u, w)) };
-            let run = (u as f32 / m.clump.max(1.0) + at(v, 1, seed) * 5.0).floor() as i32;
-            let mut n = (at(run, v, seed ^ 11) - 0.5) * 2.0 + (at(u, v, seed ^ 13) - 0.5) * 1.1;
-            match m.weave {
-                Weave::Check => n += if (u + v) & 1 == 0 { 1.0 } else { -1.0 },
-                Weave::Ribs => n += if u & 1 == 0 { -1.6 } else { 1.0 },
-                Weave::Grain => n = (at((u as f32 / 4.0 + at(v, 7, seed) * 4.0).floor() as i32, v, seed ^ 3) - 0.5) * 3.4,
-                Weave::Rot => n *= 2.2,
-                Weave::Wrap => n += if (u + v * 2).rem_euclid(3) == 0 { -2.0 } else { 0.6 },
-                _ => {}
-            }
-            // here and there it has eaten in a little deeper
-            if at((u as f32 / 3.0 + at(v, 5, seed) * 3.0).floor() as i32, v, seed ^ 17) < 0.06 {
-                n -= 1.8;
-            }
-            let k = -0.5 + 4.6 * long + 1.9 * short + n * m.grain / 0.85 + lean * (0.5 - (v as f32 + 0.5) / h as f32);
-            let mut c = shade(m, k.round());
-            // the other colour creeps in from the edges
-            let rim = 1.6 - 1.4 * long.min(short + 0.3);
-            if m.fleck.1 > 0.0 && at((u as f32 / 1.7 + at(v, 41, seed) * 3.0).floor() as i32, v, seed ^ 43) < m.fleck.1 * rim {
-                let f = shade(&Mat { ramp: [m.fleck.0; 6], glow: m.glow, ..*m }, 0.0);
-                let grey = |c: Rgba| c[0] as f32 * 0.30 + c[1] as f32 * 0.59 + c[2] as f32 * 0.11;
-                let g = grey(c) / grey(f).max(1.0);
-                for i in 0..3 {
-                    c[i] = (c[i] as f32 * 0.45 + f[i] as f32 * g * 0.55).min(255.0) as u8;
-                }
-            }
-            t.put(from[0] + u, from[1] + v, c);
+/// So many steps lighter, each square in the colour it is in.
+fn raise(t: &mut Tile, by: i32) {
+    let other = Mat { ramp: t.mat.other(), ..t.mat };
+    for i in 0..t.px.len() {
+        if t.step[i] == DRAWN {
+            continue;
         }
+        let (k, to) = (t.step[i] as i32, (t.step[i] as i32 + by).clamp(0, 5));
+        t.px[i] = if t.px[i] == t.mat.at(k) { t.mat.at(to) } else { other.at(to) };
+        t.step[i] = to as i8;
     }
 }
-
-/// The same, square by square, where a picture is to be followed exactly: `0` is as dark as it gets and `7` as light.
-/// Whatever is not a number leaves the square as it was.
-fn steps(t: &mut Tile, u: i32, v: i32, row: &str, m: &Mat) {
-    for (i, c) in row.chars().enumerate() {
-        if let Some(n) = c.to_digit(8) {
-            t.put(u + i as i32, v, shade(m, n as f32));
-        }
-    }
+/// On the sheet the front of a metal thing is a good deal lighter than its flank, and the upper side of a barrel is lighter too,
+/// unless it is of something that is light only in its middle (`Mat::belly`): that has it already, and is darker on a flat flank.
+fn favoured(m: &Mat, way: Facing) -> i32 {
+    match way { Facing::End => (m.sheen > 0.3) as i32 + (m.sheen > 0.5) as i32, Facing::Upper | Facing::Lower => (m.belly < 2.0) as i32, Facing::Side => -((m.belly > 2.0) as i32), _ => 0 }
+}
+/// So much of something, as it lies there.
+fn sheet(m: Mat, w: i32, h: i32, way: Facing, d: &mut Dice) -> Tile {
+    let mut t = Tile::of(m, w, h, way, d);
+    raise(&mut t, favoured(&m, way));
+    t
 }
 
 /// What one does to a solid that has just been made, to make it one of these.
 trait Dug: Sized {
-    /// Let it lie: the whole of it is painted over as the ground would.
+    /// Let it lie a while, until the light is on it that the sheet has.
     fn dug(self) -> Self;
     /// A panel of something else let into some of its faces: from which square, how many along and down.
     /// What is negative counts from the other end.
@@ -87,36 +48,140 @@ trait Dug: Sized {
     fn slot(self, on: F, u: i32, v: i32, w: i32, h: i32) -> Self;
     /// A band of something else all the way round, `n` squares wide.
     fn hoop(self, u: i32, n: i32, m: Mat) -> Self;
-    /// Every other square along it a step darker: filed for the thumb.
+    /// Every other square along it darker: filed for the thumb.
     fn filed(self) -> Self;
-    /// Some of its faces so much darker or lighter than they were.
-    fn dimmed(self, on: F, k: f32) -> Self;
+    /// Some of its faces so many steps lighter than they were, or darker.
+    fn lifted(self, on: F, by: i32) -> Self;
+    /// What looks at the shooter all day is not left bare: a window in it as in the flanks, and a screw.
+    fn shut(self, m: Mat, screw: Mat) -> Self;
+    /// Grooves across the back of it, for the ball of the thumb.
+    fn grooved(self) -> Self;
 }
 impl Dug for Cut<'_> {
     fn dug(self) -> Self {
-        let all = |lean: f32| move |t: &mut Tile, d: &mut Dice| { let (m, s) = (t.mat, [t.w, t.h]); patina(t, d, [0, 0], s, &m, lean) };
-        self.draw(F::Sides, all(0.0)).draw(F::Ends, all(0.6)).draw(F::Top, all(0.0)).draw(F::Under, all(0.0)).draw(F::Upper, all(1.6)).draw(F::Lower, all(1.2))
+        self.draw(F::All, |t, _| { let k = favoured(&t.mat, t.way); raise(t, k) })
     }
     fn panel(self, on: F, u: i32, v: i32, w: i32, h: i32, m: Mat) -> Self {
         self.draw(on, |t, d| {
             let (u, v) = (if u < 0 { t.w + u } else { u }, if v < 0 { t.h + v } else { v });
             let (w, h) = (if w <= 0 { t.w - u + w } else { w }.min(t.w - u), if h <= 0 { t.h - v + h } else { h }.min(t.h - v));
-            if w > 0 && h > 0 {
-                patina(t, d, [u, v], [w, h], &m, 0.0);
+            if w <= 0 || h <= 0 {
+                return;
+            }
+            let q = sheet(m, w, h, t.way, d);
+            if w == t.w && h == t.h {
+                *t = q;
+                return;
+            }
+            for y in 0..h {
+                for x in 0..w {
+                    let (i, o) = (((v + y) * t.w + u + x) as usize, (y * w + x) as usize);
+                    t.px[i] = q.px[o];
+                    t.step[i] = if m.role == Role::Own { DRAWN } else if m.role == t.mat.role { q.step[o] } else { LENT + m.role as i8 * 6 + q.step[o] };
+                }
             }
         })
     }
     fn slot(self, on: F, u: i32, v: i32, w: i32, h: i32) -> Self {
-        self.draw(on, |t, _| { let u = if u < 0 { t.w + u } else { u }; t.rect(u, v, w, h, [22, 18, 18, 255]) })
+        self.draw(on, |t, _| { let u = if u < 0 { t.w + u } else { u }; t.rect(u, v, w, h, VOID) })
     }
     fn hoop(self, u: i32, n: i32, m: Mat) -> Self {
         self.panel(F::Round, u, 0, n, 0, m)
     }
     fn filed(self) -> Self {
-        self.draw(F::Sides, |t, _| for u in (0..t.w).step_by(2) { let c = t.mat.at(1); for v in 0..t.h { t.put(u, v, c) } })
+        self.draw(F::All, |t, _| if t.w > 4 { for u in (1..t.w - 1).step_by(2) { for v in 0..t.h { t.lift(u, v, if t.way == Facing::Top { -1 } else { -2 }) } } })
     }
-    fn dimmed(self, on: F, k: f32) -> Self {
-        self.draw(on, |t, _| for v in 0..t.h { for u in 0..t.w { dim(t, u, v, k) } })
+    fn lifted(self, on: F, by: i32) -> Self {
+        self.draw(on, |t, _| raise(t, by))
+    }
+    fn shut(self, m: Mat, screw: Mat) -> Self {
+        self.panel(F::Back, 1, 1, -1, -1, m).draw(F::Back, |t, _| {
+            let (w, h) = (t.w, t.h);
+            if w > 2 && h > 4 {
+                t.put(w / 2, h / 2, screw.at(5));
+                if w > 3 { t.put(w / 2 - 1, h / 2, VOID) }
+            }
+        })
+    }
+    fn grooved(self) -> Self {
+        self.draw(F::Back, |t, _| for v in (1..t.h.min(8) - 1).step_by(2) { (0..t.w).for_each(|u| t.lift(u, v, -2)) })
+    }
+}
+
+/// A square with a step from here on belongs to something that was let into the face (`Dug::panel`): which, and how light
+/// it is. That is only so until `sort_out` has been round.
+const LENT: i8 = 10;
+
+fn made_of(l: &Look, role: i32) -> Mat {
+    [l.metal, l.metal, l.dark, l.trim, l.wood, l.wrap, l.blade, l.accent, l.glow][role.clamp(0, 8) as usize]
+}
+/// Cut a face up into rectangles that are of one thing each. Whoever has the last square of a rim takes the rest of it.
+fn cut_up(t: &Tile, r: [i32; 4], out: &mut Vec<([i32; 4], i32)>) -> bool {
+    // (0 the face's own, -1 somebody's drawing, which goes along with whatever is round it)
+    let of = |u: i32, v: i32| { let s = t.step[(v * t.w + u) as usize]; if s >= LENT { ((s - LENT) / 6) as i32 } else if s == DRAWN { -1 } else { 0 } };
+    // all of it one thing? then which
+    let one = |r: [i32; 4]| {
+        let mut k = -1;
+        for v in r[1]..r[1] + r[3] {
+            for u in r[0]..r[0] + r[2] {
+                let q = of(u, v);
+                if q >= 0 && k >= 0 && q != k {
+                    return None;
+                }
+                k = k.max(q);
+            }
+        }
+        Some(k.max(0))
+    };
+    if let Some(k) = one(r) {
+        out.push((r, k));
+        return true;
+    }
+    // the largest piece that is of one thing comes off first
+    let [u, v, w, h] = r;
+    let cuts = (1..w).map(|x| ([u, v, x, h], [u + x, v, w - x, h])).chain((1..h).map(|y| ([u, v, w, y], [u, v + y, w, h - y])));
+    let best = cuts.flat_map(|(a, b)| [(a, b), (b, a)]).filter(|(a, _)| one(*a).is_some()).max_by_key(|(a, _)| a[2] * a[3]);
+    let Some((a, b)) = best else { return false };
+    out.len() < 12 && cut_up(t, a, out) && cut_up(t, b, out)
+}
+/// Where a window of one thing has been let into a face of another, each of them gets a painting of its own. What is laid
+/// over the weapon afterwards then knows what it is lying on, and a mark finds the middle of the window.
+fn sort_out(b: &mut Bench, from: usize) {
+    let look = b.look;
+    for i in from..b.faces.len() {
+        let f = b.faces[i];
+        let n = f.tile as usize;
+        if !b.tiles[n].step.iter().any(|s| *s >= LENT) {
+            continue;
+        }
+        let t = b.tiles[n].clone();
+        let mut v = vec![];
+        let square = f.p[0].distance_squared(f.p[1] + f.p[3] - f.p[2]) < 0.01 && b.faces.iter().filter(|g| g.tile == f.tile).count() == 1;
+        if !square || !cut_up(&t, [0, 0, t.w, t.h], &mut v) {
+            // it stays in one piece, and is whatever there is most of
+            let much = |k: i32| t.step.iter().filter(|s| if k == 0 { (0..LENT).contains(*s) } else { **s >= LENT && ((**s - LENT) / 6) as i32 == k }).count();
+            v = vec![([0, 0, t.w, t.h], (0..9).max_by_key(|k| much(*k)).unwrap_or(0))];
+        }
+        for (j, ([u, y, w, h], k)) in v.into_iter().enumerate() {
+            let mut q = Tile::blank(w, h, if k == 0 { t.mat } else { made_of(&look, k) });
+            q.way = t.way;
+            for o in 0..(w * h) as usize {
+                let i = ((y + o as i32 / w) * t.w + u + o as i32 % w) as usize;
+                let s = t.step[i];
+                q.px[o] = t.px[i];
+                q.step[o] = if s >= LENT { if ((s - LENT) / 6) as i32 == k { (s - LENT) % 6 } else { DRAWN } } else if k == 0 { s } else { DRAWN };
+            }
+            let (along, down) = ((f.p[3] - f.p[0]) / t.w as f32, (f.p[1] - f.p[0]) / t.h as f32);
+            let at = |u: i32, v: i32| f.p[0] + along * u as f32 + down * v as f32;
+            let g = Face { p: [at(u, y), at(u, y + h), at(u + w, y + h), at(u + w, y)], uv: [Vec2::ZERO, Vec2::new(0.0, h as f32), Vec2::new(w as f32, h as f32), Vec2::new(w as f32, 0.0)], ..f };
+            if j == 0 {
+                b.tiles[n] = q;
+                if square { b.faces[i] = g }
+            } else {
+                b.tiles.push(q);
+                b.faces.push(Face { tile: b.tiles.len() as u32 - 1, ..g });
+            }
+        }
     }
 }
 
@@ -151,25 +216,12 @@ fn apart(b: &mut Bench, from: usize) {
     }
 }
 
-/// On the sheet a front is lighter than a flank, and the upper side of a barrel lighter still. Elsewhere the light
-/// falls otherwise, so the difference goes into the paint, last of all.
-fn lit(b: &mut Bench, f: impl FnOnce(&mut Bench)) {
+/// Make something, and see to it that nothing of it flickers and every bit of it has a painting of its own.
+fn fit(b: &mut Bench, f: impl FnOnce(&mut Bench)) {
     let from = b.faces.len();
     f(b);
     apart(b, from);
-    let mut done = std::collections::HashSet::new();
-    for i in from..b.faces.len() {
-        let (t, n) = (b.faces[i].tile as usize, b.faces[i].n);
-        if !done.insert(t) {
-            continue;
-        }
-        let k = if n.y > 0.92 { 1.22 } else if n.y > 0.3 { 1.24 } else if n.y < -0.3 { 1.32 } else { 1.0 + 0.48 * n.z.abs() };
-        for c in b.tiles[t].px.iter_mut().filter(|c| c[3] == 255) {
-            for q in &mut c[..3] {
-                *q = (*q as f32 * k).min(255.0) as u8;
-            }
-        }
-    }
+    sort_out(b, from);
 }
 
 // ------------------------------------------------------------------ what most of them have
@@ -197,22 +249,20 @@ fn drops(k: &Spec) -> bool {
 fn on_barrel(b: &mut Bench, k: &Spec, f: impl FnOnce(&mut Bench)) {
     if drops(k) { b.on(Bone::Hinge, f) } else { f(b) }
 }
-/// Loaded with something out of the ordinary, it shines through wherever the ground has eaten right through.
+/// Loaded with something out of the ordinary, it shines through a row of pinholes.
 fn pitted<'a>(c: Cut<'a>, k: &Spec, glow: Mat) -> Cut<'a> {
     if k.kind == Load::Plain {
         return c;
     }
-    c.draw(F::Round, |t, d| for _ in 0..(t.w * t.h / 10).max(1) {
-        let (u, v) = (d.int(1, (t.w - 2).max(1)), d.int(0, t.h - 1));
-        t.put(u, v, glow.at(d.int(2, 5)));
-    })
+    let holes = |t: &mut Tile, _: &mut Dice| for u in (2..t.w - 1).step_by(4) { t.put(u, t.h / 2, glow.at(4)) };
+    c.draw(F::Upper, holes).draw(F::Sides, holes)
 }
 /// And in a magazine there is a slit, to see how much is left.
 fn slit<'a>(c: Cut<'a>, k: &Spec, glow: Mat) -> Cut<'a> {
     if k.kind == Load::Plain {
         return c;
     }
-    c.draw(F::Sides, |t, d| for v in 1..t.h - 1 { t.put(t.w / 2, v, glow.at(d.int(2, 5))) })
+    c.draw(F::Sides, |t, _| for v in 1..t.h - 1 { t.put(t.w / 2, v, glow.at(if v == 1 { 2 } else { 4 })) })
 }
 /// Where that is, for the light it throws.
 fn lamp(b: &mut Bench, k: &Spec, at: [f32; 3]) {
@@ -255,9 +305,9 @@ fn way(whim: f32, n: usize) -> usize {
 
 /// A long box with windows of corroded copper in it, a filed rib on top, and a knob on the flank to cock it by.
 pub fn windowed(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        b.cube([0.0, -0.5, 4.28], [3.8, 4.0, 8.55], l.metal).dug().panel(F::Sides, 3, 0, 0, 0, l.accent).slot(F::Sides, 5, 1, 2, 1);
+        b.cube([0.0, -0.5, 4.28], [3.8, 4.0, 8.55], l.metal).dug().shut(l.accent, l.blade).panel(F::Sides, 3, 0, 0, 0, l.accent).slot(F::Sides, 5, 1, 2, 1);
         let c = b.cube([0.0, -0.5, -4.9], [3.88, 4.04, 10.2], l.metal).dug().panel(F::Front, 0, 0, 0, 0, l.accent);
         match way(k.whim[0], 4) {
             0 => c.panel(F::Sides, 0, 0, 7, 0, l.accent).panel(F::Sides, -1, 0, 1, 0, l.accent),
@@ -297,7 +347,7 @@ fn banded(b: &mut Bench, k: &Spec) {
 
 /// Two bands, and the magazine in the grip.
 pub fn banded_pistol(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         banded(b, k);
         b.cube([0.0, -1.6, 4.98], [2.4, 1.3, 6.2], l.metal).dug();
@@ -310,11 +360,11 @@ pub fn banded_pistol(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A heavy one: a purple slide with a peep of copper before and behind, and a row of copper along the bottom.
 pub fn paperweight(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         b.cube([0.0, 1.45, 7.25], [2.8, 3.06, 6.5], l.metal).dug().panel(F::Sides, 1, 0, 0, 0, l.accent).panel(F::Top, 2, 0, 0, 0, l.accent);
         b.cube([0.0, -0.55, 6.2], [2.8, 0.94, 8.6], l.metal).dug();
-        b.bar([0.0, 0.85], 2.6, 11.8, 10.3, l.metal).dug();
+        b.bar([0.0, 0.85], 2.6, 11.8, 10.3, l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, 1.87, -2.0], [3.0, 4.05, 12.0], l.accent).dug().slot(F::Sides, 3, 1, 4, 1);
         let c = b.cube([0.0, 2.2, -12.0], [2.8, 3.25, 8.04], l.metal).dug();
         if k.whim[0] < 0.75 { c.panel(F::Sides, 1, 1, 6, 0, l.accent) } else { c.panel(F::Sides, 1, 1, 2, 0, l.accent).panel(F::Sides, 5, 1, 2, 0, l.accent) };
@@ -336,7 +386,7 @@ pub fn paperweight(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two bands, and a magazine ahead of the trigger.
 pub fn banded_smg(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         banded(b, k);
         let c = b.cube([0.0, -1.1, 0.5], [2.4, 1.1, 16.0], l.accent).dug();
@@ -352,10 +402,10 @@ pub fn banded_smg(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A copper bar in a long purple box, with a handle that runs along it between two raised ends.
 pub fn tramline(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let ends = if k.whim[0] < 0.85 { l.accent } else { l.dark };
-        b.cube([0.0, -0.82, 1.83], [2.62, 2.05, 17.7], l.accent).dug();
+        b.cube([0.0, -0.82, 1.83], [2.62, 2.05, 17.7], l.accent).dug().slot(F::Back, 1, 0, 1, 1);
         b.bar([0.0, 0.0], 1.84, 10.35, -6.75, l.metal).dug();
         b.cube([0.0, 0.74, 5.75], [2.52, 1.4, 3.92], ends).dug();
         b.cube([0.0, 0.74, -5.62], [2.52, 1.4, 2.78], ends).dug();
@@ -378,9 +428,9 @@ pub fn tramline(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// One square block with a window of purple in it, a rail for the barrel to lie on, and another block in front.
 pub fn blocky(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, -0.36, 5.57], [2.56, 4.99, 9.13], l.metal).dug();
+        let c = b.cube([0.0, -0.36, 5.57], [2.56, 4.99, 9.13], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] < 0.7 { c.panel(F::Sides, 1, 0, 7, 4, l.accent).panel(F::Top, 1, 0, 7, 0, l.accent) } else { c.panel(F::Sides, 1, 1, 3, 3, l.accent).panel(F::Sides, 5, 1, 3, 3, l.accent) };
         b.cube([0.0, -1.42, -4.45], [2.64, 2.9, 11.1], l.metal).dug();
         b.bar([0.0, 0.05], 2.0, 1.25, -10.2, l.accent).dug();
@@ -402,9 +452,9 @@ pub fn blocky(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two storeys, the upper a little narrower, and a square ring in front that holds them together.
 pub fn storeyed(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, 0.89, 2.29], [3.34, 2.58, 12.68], l.accent).dug().panel(F::Sides, 0, 0, 1, 0, l.metal);
+        let c = b.cube([0.0, 0.89, 2.29], [3.34, 2.58, 12.68], l.accent).dug().panel(F::Sides, 0, 0, 1, 0, l.metal).panel(F::Back, 0, 0, 0, 0, l.metal).slot(F::Back, 1, 1, 1, 1);
         (if k.whim[0] > 0.25 { c } else { c.panel(F::Sides, 3, 0, 1, 0, l.metal).panel(F::Sides, 5, 0, 1, 0, l.metal) }).slot(F::Sides, 7, 1, 5, 1);
         b.cube([0.0, -0.85, -1.15], [3.26, 0.95, 5.75], l.accent).dug();
         b.cube([0.0, 2.75, 5.6], [2.8, 1.3, 5.78], l.accent).dug().panel(F::Sides, 0, 0, 1, 0, l.metal).panel(F::Top, 0, 0, 1, 0, l.metal);
@@ -425,13 +475,13 @@ pub fn storeyed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A fat bar over a copper trough, and the magazine goes in at the top.
 pub fn topfed(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        let bar = b.bar([0.0, 0.1], 3.75, 11.0, -5.96, l.accent).dug().hoop(0, 3, l.metal);
+        let bar = b.bar([0.0, 0.1], 3.75, 11.0, -5.96, l.accent).dug().shut(l.metal, l.blade).hoop(0, 3, l.metal);
         if k.whim[0] < 0.7 { bar.hoop(13, 2, l.metal) } else { bar.hoop(4, 1, l.metal).hoop(12, 1, l.metal).hoop(14, 1, l.metal) };
         b.cube([0.0, 2.6, 6.4], [1.0, 0.6, 7.6], l.metal).dug();
         b.cube([0.0, 1.1, 1.1], [4.7, 1.72, 3.95], l.accent).dug();
-        b.cube([0.0, -1.75, 2.3], [2.9, 3.2, 16.4], l.metal).dug();
+        b.cube([0.0, -1.75, 2.3], [2.9, 3.2, 16.4], l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, -1.5, -7.9], [2.84, 2.76, 4.2], l.metal).dug();
         b.cube([0.0, -1.0, -11.8], [2.6, 1.9, 4.0], l.metal).dug();
         b.bar([0.0, 0.05], 2.83, -5.9, -7.65, l.metal).dug();
@@ -450,16 +500,18 @@ pub fn topfed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A long copper box with one long window of purple, filed along the top, and a knob behind.
 pub fn lunchbox(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
+        // (one window over two boxes: the light on it does not begin again half way down)
+        let pane = l.accent.fall(0.1).edge(0.0);
         let (up, low) = (b.cube([0.0, 0.8, 0.2], [3.0, 2.0, 17.0], l.metal).dug(), 14);
-        if k.whim[0] < 0.7 { up.panel(F::Sides, 1, 0, low, 0, l.accent) } else { up.panel(F::Sides, 1, 0, 6, 0, l.accent).panel(F::Sides, 9, 0, 6, 0, l.accent) };
-        let c = b.cube([0.0, -1.72, 0.55], [3.0, 3.04, 17.7], l.metal).dug();
-        if k.whim[0] < 0.7 { c.panel(F::Sides, 2, 0, low, 2, l.accent) } else { c.panel(F::Sides, 2, 0, 6, 2, l.accent).panel(F::Sides, 10, 0, 6, 2, l.accent) };
+        if k.whim[0] < 0.7 { up.panel(F::Sides, 1, 0, low, 0, pane) } else { up.panel(F::Sides, 1, 0, 6, 0, pane).panel(F::Sides, 9, 0, 6, 0, pane) };
+        let c = b.cube([0.0, -1.72, 0.55], [3.0, 3.04, 17.7], l.metal).dug().shut(l.accent, l.blade);
+        if k.whim[0] < 0.7 { c.panel(F::Sides, 2, 0, low, 2, pane) } else { c.panel(F::Sides, 2, 0, 6, 2, pane).panel(F::Sides, 10, 0, 6, 2, pane) };
         b.cube([0.0, -3.7, -3.4], [3.0, 0.92, 9.6], l.metal).dug();
         b.cube([0.0, 1.95, -0.85], [2.0, 0.5, 14.7], l.metal).dug().filed();
         b.on(Bone::Bolt, |b| {
-            b.cube([0.0, -0.1, 11.15], [1.6, 1.25, 1.3], l.metal).dug();
+            b.cube([0.0, -0.1, 11.15], [1.6, 1.25, 1.3], l.metal).dug().lifted(F::Back, 1);
             b.cube([0.0, -0.05, 7.6], [1.0, 0.95, 6.0], l.metal).dug();
             b.at.bolt = Some([0.0, -0.1, 11.4].into());
         });
@@ -473,9 +525,9 @@ pub fn lunchbox(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// The long one that is fed out of a trunk: half its length is only there to keep the trunk company.
 pub fn suitcase(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        b.cube([0.0, -0.8, 0.7], [3.0, 3.06, 28.4], l.metal).dug();
+        b.cube([0.0, -0.8, 0.7], [3.0, 3.06, 28.4], l.metal).dug().shut(l.accent, l.blade);
         let c = b.cube([0.0, 1.25, 6.87], [3.08, 3.06, 11.94], l.metal).dug();
         if k.whim[0] < 0.7 { c.panel(F::Sides, 1, 0, 10, 0, l.accent).panel(F::Top, 1, 0, 10, 0, l.accent) } else { c.panel(F::Sides, 1, 0, 4, 0, l.accent).panel(F::Sides, 7, 0, 4, 0, l.accent) };
         b.bar([0.0, 0.68], 2.0, 15.5, 12.6, l.accent).dug().hoop(0, 1, l.metal);
@@ -507,7 +559,7 @@ fn drum(b: &mut Bench, k: &Spec, c: [f32; 2], r: f32, back: f32, front: f32) {
 /// The drum itself, and how it turns.
 fn cylinder(b: &mut Bench, k: &Spec, c: [f32; 2], r: f32, back: f32, front: f32) {
     let l = b.look;
-    let mouth = if k.kind == Load::Plain { [22, 18, 18, 255] } else { l.glow.at(4) };
+    let mouth = if k.kind == Load::Plain { VOID } else { l.glow.at(4) };
     b.on(Bone::Cylinder, |b| {
         // each of the three lengths has two of the six mouths in its end
         tub(b, c, r, back, front, l.dark, |c| c.draw(F::Ends, |t, _| { let (u, v) = (t.w / 2, t.h - 1); t.put(u, 0, mouth); t.put(u, v, mouth) }));
@@ -519,13 +571,13 @@ fn cylinder(b: &mut Bench, k: &Spec, c: [f32; 2], r: f32, back: f32, front: f32)
 
 /// The drum sits in a window of copper, and the barrel comes out at the bottom of it.
 pub fn whistle(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let c = b.cube([0.0, 1.03, -0.12], [2.96, 6.5, 1.98], l.metal).dug();
         if k.whim[0] > 0.75 { c.panel(F::Sides, 0, 1, 0, -2, l.accent); }
         let c = b.cube([0.0, -1.73, 4.91], [2.96, 1.8, 8.08], l.metal).dug();
         if k.whim[0] > 0.5 { c.panel(F::Sides, 2, 0, 4, 0, l.accent); }
-        b.cube([0.0, 1.5, 8.45], [2.96, 4.66, 1.0], l.metal).dug();
+        b.cube([0.0, 1.5, 8.45], [2.96, 4.66, 1.0], l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, 4.06, 4.91], [2.96, 0.46, 8.08], l.metal).dug();
         b.cube([0.0, 4.5, 4.5], [2.0, 0.48, 8.4], l.metal).dug().filed();
         b.bar([0.0, 0.0], 2.7, -1.0, -3.33, l.metal).dug();
@@ -541,10 +593,10 @@ pub fn whistle(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// It breaks in the middle: barrel and drum tip forward together on a big copper pin.
 pub fn nutcracker(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         // what stays in the hand
-        b.slab(&[[9.2, -2.4], [8.6, 1.6], [6.0, 1.6], [6.0, -2.4]], -1.45, 1.45, l.accent).dug();
+        b.slab(&[[9.2, -2.4], [8.6, 1.6], [6.0, 1.6], [6.0, -2.4]], -1.45, 1.45, l.accent).dug().shut(l.metal, l.blade);
         b.slab(&[[8.6, 1.6], [7.4, 2.7], [6.0, 2.7], [6.0, 1.6]], -1.36, 1.36, l.accent).dug();
         b.cube([0.0, -1.95, 2.1], [2.8, 1.5, 8.2], l.metal).dug();
         b.gem(1.4, -1.9, -1.2, 2.0, 0.4, if k.whim[0] < 0.6 { l.dark } else { l.trim }).dug();
@@ -571,9 +623,9 @@ pub fn nutcracker(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Round-shouldered, small in the drum, and cased in purple all over, with a copper eye on the flank.
 pub fn beetle(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        trough(b, [1.35, -2.2], [1.5, 0.8], 9.4, 6.1, l.accent);
+        trough(b, [1.35, -2.2], [1.5, 0.8], 9.4, 6.1, l.accent).shut(l.metal, l.blade);
         trough(b, [1.5, 0.8], [0.9, 2.3], 9.35, 6.15, if k.whim[0] < 0.6 { l.accent } else { l.metal });
         b.cube([0.0, 2.15, 2.7], [1.9, 1.0, 7.4], l.accent).dug();
         b.cube([0.0, -1.95, 2.7], [2.6, 0.95, 7.4], l.accent).dug();
@@ -593,7 +645,7 @@ pub fn beetle(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A narrow box with a copper diamond on the flank and a loop of copper line below, thrown down and up to load it.
 pub fn mares_nest(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         b.cube([0.0, -1.32, 2.0], [2.56, 4.56, 9.14], l.accent).dug().panel(F::Sides, 0, 0, 2, 0, l.metal).panel(F::Top, 0, 0, 2, 0, l.metal);
         b.cube([0.0, 0.43, 5.84], [2.64, 0.9, 2.6], l.metal).dug();
@@ -615,7 +667,7 @@ pub fn mares_nest(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A copper pipe on a stick of stained wood, and a bolt through the pipe with a knob on it.
 pub fn curtain_rod(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         b.bar([0.0, 0.0], 2.3, 7.4, -5.0, l.metal).dug().hoop(1, 1, l.accent).hoop(9, 2, l.accent);
         b.cube([0.0, -2.15, -0.8], [2.4, 1.9, 17.6], l.wood).dug();
@@ -640,7 +692,7 @@ pub fn curtain_rod(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two barrels lie in a copper block, two hammers behind them, stained wood below; it breaks open.
 pub fn black_eyes(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         for x in [1.415, -1.415] {
             b.bar([x, 0.0], 2.0, 3.9, -3.6, l.accent).dug();
@@ -682,11 +734,11 @@ fn shells(b: &mut Bench, z: f32) {
 
 /// A square breech of copper, a hump of purple behind it, and a pump with fins.
 pub fn radiator(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        b.cube([0.0, 0.58, 3.98], [4.24, 3.05, 5.04], l.metal).dug();
+        b.cube([0.0, 0.58, 3.98], [4.24, 3.05, 5.04], l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, -2.05, 4.98], [2.76, 1.9, 5.26], l.accent).dug();
-        b.turned([0.0, -0.83, 6.9], [16.0, 0.0, 0.0], |b| { b.cube([0.0, -0.83, 6.9], [2.66, 3.0, 3.0], l.accent).dug(); });
+        b.turned([0.0, -0.83, 6.9], [16.0, 0.0, 0.0], |b| { b.cube([0.0, -0.83, 6.9], [2.66, 3.0, 3.0], l.accent).dug().shut(l.metal, l.blade); });
         b.on(Bone::Pump, |b| {
             b.bar([0.0, -1.62], 2.1, 1.5, -6.4, l.metal).dug();
             let n = 3 + way(k.whim[0], 3);
@@ -707,12 +759,12 @@ pub fn radiator(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A fat copper bar for a slide, on a frame that is all one piece with the grip, and a pump like a loaf.
 pub fn pot_belly(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let bar = b.bar([0.0, 0.0], 3.75, 7.05, -4.4, l.metal).dug();
         if k.whim[0] > 0.7 { bar.hoop(1, 2, l.accent).hoop(7, 2, l.accent); }
         b.bar([0.0, 0.0], 2.95, -4.3, -6.76, l.metal).dug();
-        b.bar([0.0, -0.2], 2.2, 9.5, 6.9, l.dark).dug();
+        b.bar([0.0, -0.2], 2.6, 9.5, 6.9, l.dark).dug().shut(l.metal, l.blade);
         b.cube([0.0, -2.3, 2.1], [2.64, 2.6, 13.2], l.wrap).dug();
         b.cube([0.0, 2.1, 2.9], [1.9, 1.0, 4.55], l.metal).dug();
         b.on(Bone::Pump, |b| {
@@ -730,9 +782,9 @@ pub fn pot_belly(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A plain copper box, filed along the top, with a tube under the barrel and a pump in two halves.
 pub fn bread_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, -1.91, 3.22], [2.64, 5.02, 10.2], l.metal).dug();
+        let c = b.cube([0.0, -1.91, 3.22], [2.64, 5.02, 10.2], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] > 0.7 { c.panel(F::Sides, 2, 1, 5, 2, l.accent); }
         b.cube([0.0, -0.37, 8.8], [2.56, 1.94, 1.1], l.metal).dug();
         b.cube([0.0, 0.83, 3.3], [1.7, 0.5, 9.9], l.metal).dug().filed();
@@ -740,9 +792,9 @@ pub fn bread_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.bar([0.0, -2.3], 2.0, -1.8, end, l.metal).dug();
         b.cube([0.0, -3.6, -8.6], [2.72, 2.95, 6.2], l.metal).dug().panel(F::Sides, 1, 1, 4, 0, l.wood);
         b.on(Bone::Pump, |b| {
-            b.bar([0.0, -2.5], 3.2, -12.95, -15.8, l.blade).dug().dimmed(F::Lower, 0.8);
+            b.bar([0.0, -2.5], 3.2, -12.95, -15.8, l.blade).dug().lifted(F::Lower, -1);
             b.bar([0.0, -2.6], 3.8, -15.7, -16.9, l.dark).dug();
-            b.bar([0.0, -2.5], 3.2, -16.8, -20.3, l.blade).dug().dimmed(F::Lower, 0.8);
+            b.bar([0.0, -2.5], 3.2, -16.8, -20.3, l.blade).dug().lifted(F::Lower, -1);
             b.at.fore = Some(([0.0, -4.8, -16.6].into(), Palm::Under));
         });
         b.slides(Bone::Pump, [0.0, 0.0, 4.0]);
@@ -756,12 +808,12 @@ pub fn bread_knife(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Short, wide and hinged under the chin, like a tin with a lid.
 pub fn jam_jar(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        let c = b.cube([0.0, -0.6, 4.2], [4.2, 5.6, 6.6], l.metal).dug();
+        let c = b.cube([0.0, -0.6, 4.2], [4.2, 5.6, 6.6], l.metal).dug().shut(l.accent, l.blade);
         if k.whim[0] < 0.75 { c.panel(F::Sides, 1, 1, -1, -2, l.accent) } else { c.panel(F::Sides, 1, 1, 2, -2, l.accent).panel(F::Sides, 4, 1, 2, -2, l.accent) };
         b.cube([0.0, -0.1, 0.6], [4.8, 5.8, 1.1], l.metal).dug();
-        b.slab(&[[9.4, -2.4], [8.4, 1.4], [7.4, 1.4], [7.4, -2.4]], -1.6, 1.6, l.metal).dug();
+        b.slab(&[[9.4, -2.4], [8.4, 1.4], [7.4, 1.4], [7.4, -2.4]], -1.6, 1.6, l.metal).dug().shut(l.accent, l.blade);
         b.cube([0.0, 2.4, 4.6], [2.0, 0.6, 5.0], l.dark).dug();
         b.gem(2.1, 0.6, 5.0, 1.5, 0.4, l.dark).dug();
         b.on(Bone::Hinge, |b| {
@@ -783,11 +835,11 @@ pub fn jam_jar(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A copper case with a handle on its side: as long as somebody turns it, it plays.
 pub fn barrel_organ(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         b.cube([0.0, -0.4, 3.0], [6.0, 6.0, 12.0], l.metal).dug().panel(F::Sides, 1, 1, 4, 4, l.accent).panel(F::Sides, 6, 1, 5, 4, l.accent).panel(F::Top, 1, 1, -1, -1, l.accent);
         tub(b, [0.0, 0.0], 3.7, -2.9, -4.4, l.metal, |c| c);
-        b.cube([0.0, -0.6, 9.6], [4.0, 4.4, 1.6], l.dark).dug();
+        b.cube([0.0, -0.6, 9.6], [4.0, 4.4, 1.6], l.dark).dug().shut(l.metal, l.blade);
         // the hopper leans to one side or the other, so that one can see past it
         b.turned([0.0, 2.6, 1.0], [0.0, 0.0, if k.whim[0] > 0.4 { 12.0 } else { -12.0 }], |b| {
             b.cube([0.0, 5.4, 1.0], [1.9, 6.4, 3.8], l.dark).dug();
@@ -814,19 +866,19 @@ pub fn barrel_organ(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// What it was before is easy to see: one puts it in at the top, turns the handle at the back, and it comes out in front.
 pub fn mincer(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         b.bar([0.0, 0.0], 4.6, 7.0, -3.2, l.metal).dug().hoop(1, 1, l.accent).hoop(8, 1, l.accent);
         tub(b, [0.0, 0.0], 3.4, -3.0, -4.4, l.accent, |c| c);
         // the funnel
         b.cube([0.0, 3.6, 0.6], [2.6, 2.6, 2.6], l.metal).dug();
         b.hull([[-1.4, 4.8, 2.0], [1.4, 4.8, 2.0], [2.9, 7.4, 3.5], [-2.9, 7.4, 3.5], [-1.4, 4.8, -0.8], [1.4, 4.8, -0.8], [2.9, 7.4, -2.3], [-2.9, 7.4, -2.3]], l.accent).dug();
-        b.cube([0.0, 7.6, 0.6], [6.2, 0.7, 6.2], l.metal).dug().draw(F::Top, |t, _| { let (w, h) = (t.w, t.h); t.rect(1, 1, w - 2, h - 2, [22, 18, 18, 255]) });
+        b.cube([0.0, 7.6, 0.6], [6.2, 0.7, 6.2], l.metal).dug().draw(F::Top, |t, _| { let (w, h) = (t.w, t.h); t.rect(1, 1, w - 2, h - 2, VOID) });
         for (x, z, y) in [(-1.0, 1.6, 7.9), (0.9, -0.2, 8.1), (0.2, 1.0, 8.2), (-0.6, -0.8, 7.8)] {
             b.rod([x, y - 0.6, z - 1.0], [x + 0.5, y + 0.2, z + 1.0], 0.8, false, l.trim).dug();
         }
         // the clamp it was fastened to a table with is what one holds
-        b.cube([0.0, -3.4, 4.2], [2.74, 1.8, 8.4], l.metal).dug();
+        b.cube([0.0, -3.4, 4.2], [2.74, 1.8, 8.4], l.metal).dug().slot(F::Back, 1, 1, 1, 1);
         b.cube([-3.4, 1.2, 3.6], [1.6, 1.1, 1.1], l.metal).dug();
         b.bar([-4.6, 1.2], 1.4, 6.2, 1.0, l.wrap).dug();
         b.at.fore = Some(([-4.6, 1.2, 3.6].into(), Palm::Top));
@@ -845,7 +897,7 @@ pub fn mincer(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// The same idea with a clock in it: wound beforehand, and let go.
 pub fn mangle(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let (one, two) = (1 + way(k.whim[0], 3) as i32, 8 - way(k.whim[1], 3) as i32);
         tub(b, [0.0, 0.0], 3.2, 6.6, -3.6, l.accent, |c| c.hoop(one, 1, l.metal).hoop(two, 1, l.metal));
@@ -872,7 +924,7 @@ pub fn mangle(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A handle of stained wood between two copper caps, the same as his grips have.
 pub fn drawer_knob(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let long = 7.0 + 1.6 * k.whim[2];
         b.cube([0.0, 0.0, 0.0], [2.0, 2.6, long], l.wrap).dug();
@@ -885,10 +937,10 @@ pub fn drawer_knob(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// The handle is the end of a barrel, and the rest of the gun is not coming back.
 pub fn spent_barrel(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         b.bar([0.0, 0.0], 2.0, 4.4, -4.0, l.accent).dug().hoop(1, 1, l.metal).hoop(6, 1, l.metal);
-        b.bar([0.0, 0.0], 2.5, 5.4, 4.2, l.metal).dug().draw(F::Back, |t, _| t.rect(1, 1, 1, 1, [22, 18, 18, 255]));
+        b.bar([0.0, 0.0], 2.5, 5.4, 4.2, l.metal).dug().draw(F::Back, |t, _| t.rect(1, 1, 1, 1, VOID));
         b.cube([0.0, 0.0, -4.3], [1.6, 3.4, 1.1], l.metal).dug();
         b.at.grip = [0.0, 0.0, 0.2].into();
         *s = Seat { nose: -4.8, face: -4.8, tail: [5.4, 0.0, 2.4], crown: [2.0, -2.0, 1.4], flank: [1.3, 0.0, 3.4], wide: 2.8, ..Seat::default() };
@@ -915,7 +967,7 @@ pub fn clean(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// So thick; eaten by the ground or not; with a hole at the end, or left for somebody else to finish.
 fn plain(b: &mut Bench, s: &mut Seat, k: &Spec, side: f32, eaten: bool, mouth: bool) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let (from, end) = run(s, k);
         let l = b.look;
         let (m, band) = if eaten { (l.accent, l.metal) } else { (l.metal, l.accent) };
@@ -935,14 +987,14 @@ fn plain(b: &mut Bench, s: &mut Seat, k: &Spec, side: f32, eaten: bool, mouth: b
 /// Copper, with a square ring round it a hand's breadth from the end.
 pub fn ringed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     plain(b, s, k, 2.0, false, true);
-    lit(b, |b| on_barrel(b, k, |b| { b.bar([0.0, 0.0], 2.4, s.nose + 1.7, s.nose + 0.4, b.look.trim).dug(); }));
+    fit(b, |b| on_barrel(b, k, |b| { b.bar([0.0, 0.0], 2.4, s.nose + 1.7, s.nose + 0.4, b.look.trim).dug(); }));
 }
 
 /// Purple in a row of copper rings, to keep it cool; somebody has lost one or two.
 pub fn knuckled(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let from = s.face;
     plain(b, s, k, 1.95, true, true);
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let step = 2.4 + 1.4 * k.whim[0];
         let n = ((from - s.nose - 1.4) / step).max(0.0).ceil() as i32;
         for i in 0..n {
@@ -957,7 +1009,7 @@ pub fn knuckled(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A second tube below the first, and copper bands round the pair of them.
 pub fn over_and_under(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let l = b.look;
         let (_, end) = run(s, k);
         let from = s.face + 0.47;
@@ -979,12 +1031,12 @@ pub fn over_and_under(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Side by side, and black at the end.
 pub fn twins(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let l = b.look;
         let (from, end) = run(s, k);
         b.at.bores.clear();
         for x in [1.415, -1.415] {
-            pitted(b.bar([x, 0.0], 2.0, from, end, l.accent).dug(), k, l.glow).draw(F::Front, |t, _| { let (w, h) = (t.w, t.h); t.rect(0, 0, w, h, [22, 16, 18, 255]) });
+            pitted(b.bar([x, 0.0], 2.0, from, end, l.accent).dug(), k, l.glow).draw(F::Front, |t, _| { let (w, h) = (t.w, t.h); t.rect(0, 0, w, h, VOID) });
             b.at.bores.push([x, 0.0, end].into());
         }
         b.cube([0.0, 1.2, end + 7.2], [0.8, 0.66, 2.2], l.metal).dug();
@@ -998,9 +1050,9 @@ pub fn twins(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Nearly all hole: a thin copper wall round a black mouth.
 pub fn open_mouthed(b: &mut Bench, s: &mut Seat, k: &Spec) {
     plain(b, s, k, 2.05, false, false);
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let end = s.nose;
-        b.bar([0.0, 0.0], 1.4, end + 1.0, end - 0.4, b.look.dark).draw(F::All, |t, _| { let (w, h) = (t.w, t.h); t.rect(0, 0, w, h, [34, 18, 16, 255]) });
+        b.bar([0.0, 0.0], 1.4, end + 1.0, end - 0.4, b.look.dark).draw(F::All, |t, _| { let (w, h) = (t.w, t.h); t.rect(0, 0, w, h, VOID) });
         s.nose = end - 0.4;
         b.at.muzzle = [0.0, 0.0, s.nose].into();
     }));
@@ -1009,8 +1061,10 @@ pub fn open_mouthed(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// Stained wood in two storeys to hold it by, shut in by a copper block.
 pub fn storeyed_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let face = s.face;
+    // (it comes out at the front, however short it was meant to be)
+    s.nose = s.nose.min(face - 8.7 + k.long);
     plain(b, s, k, 2.05, true, true);
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let (z, up) = (face + 0.02, (s.crown[2] - 0.35).clamp(1.9, 3.05));
         let long = 5.98;
@@ -1030,8 +1084,9 @@ pub fn storeyed_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// The barrel runs through a slab of stained wood and out at a copper plate.
 pub fn plated_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let face = s.face;
+    s.nose = s.nose.min(face - 7.6 + k.long);
     plain(b, s, k, 2.0, true, true);
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let z = face + 0.02;
         b.cube([0.0, -0.92, z - 3.0], [1.8, 4.95, 6.0], l.wood).dug();
@@ -1046,7 +1101,7 @@ pub fn plated_shroud(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A length of stovepipe in three copper bands. What it throws is the size of a tin of peas.
 pub fn stovepipe(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let l = b.look;
         let (from, end) = run(s, k);
         let n = (from - end).round() as i32;
@@ -1059,7 +1114,7 @@ pub fn stovepipe(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// Shorter and fatter still, and beaten out of one sheet.
 pub fn kettle(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let l = b.look;
         let (from, end) = run(s, k);
         let end = end + (from - end) * 0.1;
@@ -1074,7 +1129,7 @@ pub fn kettle(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A bundle that turns: what holds it together, and where all of the bores are.
 fn bundle(b: &mut Bench, s: &mut Seat, k: &Spec, at: &[[f32; 2]], pipe: impl Fn(&mut Bench, [f32; 2], f32, f32), hold: impl Fn(&mut Bench, f32, f32)) {
-    lit(b, |b| {
+    fit(b, |b| {
         let (from, end) = (s.face + 0.1, s.face - (k.long * 0.8).max(8.0));
         b.on(Bone::Spin, |b| {
             for p in at {
@@ -1128,7 +1183,7 @@ pub fn three_pipes(b: &mut Bench, s: &mut Seat, k: &Spec) {
 fn each_bore(b: &mut Bench, s: &mut Seat, k: &Spec, f: impl Fn(&mut Bench, f32) -> f32) {
     let z = s.nose + 0.1;
     let at: Vec<f32> = if b.at.bores.len() > 1 { b.at.bores.iter().map(|p| p.x).collect() } else { vec![0.0] };
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let mut end = z;
         for (i, x) in at.into_iter().enumerate() {
             b.moved([x, 0.0, i as f32 * -0.05], |b| end = f(b, z));
@@ -1196,7 +1251,7 @@ fn tail(s: &Seat) -> [f32; 3] {
 }
 /// Bent out of copper wire, in single squares.
 pub fn wire_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y, _], l) = (tail(s), b.look);
         let rows: &[&str] = if k.whim[1] < 0.5 {
             &["......2322123", "...232.......", "123..........", "1..........23", "1.......232..", "2...2323.....", "1232.........", "1............"]
@@ -1204,17 +1259,17 @@ pub fn wire_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
             &["2232232322123", "1............", "1.........123", "2........2...", "1.......2....", "2......1.....", "122321.......", "............."]
         };
         b.plate(0.0, y + 1.3, z + 12.7, rows, l.metal);
-        b.cube([0.0, y - 2.4, z + 12.6], [1.6, 6.8, 0.7], l.dark).dug();
+        b.cube([0.0, y - 2.4, z + 12.6], [1.6, 6.8, 0.7], l.dark).dug().grooved();
         b.at.butt = Some([0.0, y - 2.2, z + 13.0].into());
     });
 }
 /// Stained wood narrowing to the wrist, with a copper strap round it and a dark plate behind.
 pub fn plank_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y, h], l) = (tail(s), b.look);
         let long = 9.6 + 2.0 * k.whim[1];
         b.taper([z + long, y - 1.7, 2.7, 6.4], [z - 0.2, y - 0.1, 2.32, h * 0.8], l.wood).dug();
-        b.cube([0.0, y - 1.7, z + long + 0.35], [2.8, 6.8, 0.9], l.dark).dug();
+        b.cube([0.0, y - 1.7, z + long + 0.35], [2.8, 6.8, 0.9], l.dark).dug().shut(l.metal, l.blade);
         let at = 2.4 + 3.0 * k.whim[0];
         b.cube([0.0, y - 0.1 - 1.6 * at / long, z + at], [2.8, h * 0.8 + (6.4 - h * 0.8) * at / long + 0.5, 1.1], l.metal).dug();
         b.at.butt = Some([0.0, y - 1.7, z + long + 0.8].into());
@@ -1222,24 +1277,24 @@ pub fn plank_stock(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// A copper tube with a crosspiece, for the armpit rather than the shoulder.
 pub fn crutch(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y, _], l) = (tail(s), b.look);
         let long = 8.6 + 2.0 * k.whim[1];
         b.bar([0.0, y], 1.5, z + long, z - 0.6, l.metal).dug().hoop(3, 2, l.accent);
         b.rod([0.0, y - 0.6, z + 2.0], [0.0, y - 3.6, z + long - 0.2], 0.9, false, l.metal).dug();
         b.cube([0.0, y - 1.6, z + long + 0.5], [1.9, 7.2, 1.3], l.wood).dug();
-        b.cube([0.0, y - 1.6, z + long + 1.4], [2.2, 7.6, 0.7], l.dark).dug();
+        b.cube([0.0, y - 1.6, z + long + 1.4], [2.2, 7.6, 0.7], l.dark).dug().grooved();
         b.at.butt = Some([0.0, y - 1.5, z + long + 1.75].into());
     });
 }
 /// A frame of a stock with the middle left out, purple above and copper below.
 pub fn window_stock(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y, h], l) = (tail(s), b.look);
         b.cube([0.0, y + 0.2, z + 5.2], [2.0, 1.9, 10.8], l.accent).dug().panel(F::Sides, 7, 0, 2, 0, l.metal);
         b.turned([0.0, y - h * 0.4, z], [16.0, 0.0, 0.0], |b| { b.cube([0.0, y - h * 0.4, z + 5.4], [1.7, 1.2, 10.6], l.metal).dug(); });
         b.cube([0.0, y - 2.0, z + 11.0], [2.3, 6.6, 1.4], l.metal).dug().panel(F::Sides, 0, 1, 1, -2, l.accent);
-        b.cube([0.0, y - 2.0, z + 12.0], [2.1, 6.2, 0.7], l.dark).dug();
+        b.cube([0.0, y - 2.0, z + 12.0], [2.1, 6.2, 0.7], l.dark).dug().grooved();
         b.at.butt = Some([0.0, y - 1.8, z + 12.35].into());
     });
 }
@@ -1272,7 +1327,7 @@ fn haft(b: &mut Bench, s: &Seat, k: &Spec, lean: f32, size: [f32; 3], m: Mat, pa
         hanger(b, s, h * sn + d * 0.5 * cs);
     }
     b.turned([0.0, y, z], [-lean, 0.0, 0.0], |b| {
-        paint(b.cube([0.0, y - (h - 1.2) * 0.5, z], [w, h + 1.2, d], m).dug());
+        paint(b.cube([0.0, y - (h - 1.2) * 0.5, z], [w, h + 1.2, d], m).dug()).grooved();
         b.at.grip = b.spot([0.0, y - 3.3, z]);
         if within_grip(s) {
             b.at.mag = Some(b.spot([0.0, y - h, z]));
@@ -1289,7 +1344,7 @@ pub fn strapped(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if k.action == Action::Lever {
         return sawn(b, s, k); // the loop of the lever leaves no room for any other
     }
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let (deep, long) = ([3.05, 3.55, 4.0][way(k.whim[3], 3)], 5.3 + 2.7 * k.whim[2]);
         haft(b, s, k, 22.5, [girth(k), deep, long], l.metal, |c| c.panel(F::Sides, 1, 1, 0, -1, l.wrap).panel(F::Front, 0, 1, 0, -1, l.wrap));
@@ -1300,21 +1355,21 @@ pub fn bare_grip(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if k.action == Action::Lever {
         return sawn(b, s, k); // the loop of the lever leaves no room for any other
     }
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        haft(b, s, k, 22.5, [girth(k), 3.0, 6.3 + 1.3 * k.whim[2]], l.wrap, |c| c.panel(F::Sides, 0, 0, 0, 1, l.metal).panel(F::Ends, 0, 0, 0, 1, l.metal));
+        haft(b, s, k, 22.5, [girth(k), 3.0, 6.3 + 1.3 * k.whim[2]], l.wrap, |c| c.panel(F::Sides, 0, 0, 0, 1, l.metal).panel(F::Ends, 0, 0, 0, 1, l.metal).draw(F::Sides, |t, _| t.put(t.w / 2, t.h * 2 / 3, l.metal.at(4))));
     });
 }
 /// Wood, and a copper foot for it to stand on.
 pub fn footed(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         haft(b, s, k, 22.5, [girth(k), if k.whim[3] < 0.5 { 3.1 } else { 3.55 }, 6.5 + 2.2 * k.whim[2]], l.wrap, |c| c.panel(F::Sides, 0, -1, 0, 1, l.metal).panel(F::Ends, 0, -1, 0, 1, l.metal).panel(F::Under, 0, 0, 0, 0, l.metal));
     });
 }
 /// Straight down, like the handle of a drawer.
 pub fn upright(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let two = k.whim[3] > 0.7;
         haft(b, s, k, 0.0, [girth(k) - 0.1, 3.08, 5.55], l.metal, |c| { let c = c.panel(F::Sides, 1, 1, 0, -1, l.wrap).panel(F::Front, 0, 1, 0, -1, l.wrap); if two { c.panel(F::Sides, 1, 3, 0, 1, l.metal) } else { c } });
@@ -1322,7 +1377,7 @@ pub fn upright(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// Its copper foot has a toe, for the little finger.
 pub fn toed(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let w = girth(k);
         haft(b, s, k, 22.5, [w, 3.05, 7.7], l.metal, |c| c.panel(F::Sides, 1, 1, 0, -2, l.wrap).panel(F::Front, 0, 1, 0, -2, l.wrap));
@@ -1335,7 +1390,7 @@ pub fn sawn(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if b.at.butt.is_some() && k.action != Action::Lever {
         return strapped(b, s, k);
     }
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         haft(b, s, k, 45.0, [2.1, 3.05, 8.6], l.metal, |c| c.panel(F::Sides, 1, 1, 0, -1, l.wrap).panel(F::Front, 0, 1, 0, -1, l.wrap));
     });
@@ -1345,9 +1400,10 @@ pub fn stump(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if b.at.butt.is_some() {
         return bare_grip(b, s, k);
     }
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
-        haft(b, s, k, 45.0, [2.46, 3.55, 9.15], l.wrap, |c| c);
+        // (where the saw went through it is paler, and there is a knot)
+        haft(b, s, k, 45.0, [2.46, 3.55, 9.15], l.wrap, |c| c.lifted(F::Under, 4).draw(F::Under, |t, _| t.lift(1, 1, -3)));
     });
 }
 /// Bent back like a beak, with a copper eye where the thumb lies.
@@ -1355,7 +1411,7 @@ pub fn beak(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if k.action == Action::Lever {
         return sawn(b, s, k); // the loop of the lever leaves no room for any other
     }
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let w = girth(k);
         haft(b, s, k, 30.0, [w, 3.4, 5.2], l.wrap, |c| c);
@@ -1397,7 +1453,7 @@ fn in_well(b: &mut Bench, s: &Seat, way: f32, f: impl Fn(&mut Bench)) {
 }
 /// No longer than the grip it is in, or hardly longer than its well.
 pub fn flush(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, -0.3, 0.0);
         }
@@ -1410,19 +1466,19 @@ pub fn black_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if !within_grip(s) {
         return stick(b, s, k);
     }
-    lit(b, |b| in_grip(b, 0.0, [3.05, 3.55, 4.0][way(k.whim[3], 3)] + 0.05));
+    fit(b, |b| in_grip(b, 0.0, [3.05, 3.55, 4.0][way(k.whim[3], 3)] + 0.05));
 }
 /// Longer than the grip by a good deal.
 pub fn drainpipe(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if !within_grip(s) {
         return stick(b, s, k);
     }
-    lit(b, |b| in_grip(b, 1.0 + 1.8 * k.whim[1], 3.4));
+    fit(b, |b| in_grip(b, 1.0 + 1.8 * k.whim[1], 3.4));
 }
 
 /// A straight stick of a magazine, a light row and a dark row by turns.
 pub fn stick(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 1.0 + 2.0 * k.whim[1], 3.4);
         }
@@ -1435,30 +1491,31 @@ pub fn stick(b: &mut Bench, s: &mut Seat, k: &Spec) {
         });
     });
 }
-/// One square so much darker or lighter.
-fn dim(t: &mut Tile, u: i32, v: i32, k: f32) {
-    let c = t.get(u, v);
-    t.put(u, v, [(c[0] as f32 * k).min(255.0) as u8, (c[1] as f32 * k).min(255.0) as u8, (c[2] as f32 * k).min(255.0) as u8, c[3]]);
+/// A seam below the mouth of it and another above the foot, as sheet has that was folded.
+fn pressed(t: &mut Tile, _: &mut Dice) {
+    for u in 0..t.w {
+        t.lift(u, 1, -2);
+        t.lift(u, t.h - 2, -2);
+        t.lift(u, t.h - 1, 1);
+    }
 }
 /// Every other row a good deal darker, the lowest first.
 fn rungs(t: &mut Tile, _: &mut Dice) {
-    for v in 0..t.h {
-        for u in 0..t.w {
-            dim(t, u, v, if (t.h - 1 - v) % 2 == 0 { 0.70 } else { 1.05 });
-        }
+    for v in (0..t.h).rev().step_by(2) {
+        (0..t.w).for_each(|u| t.lift(u, v, -2));
     }
 }
 
 /// A plain slab, long and straight.
 pub fn slab(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 2.0 + 2.0 * k.whim[1], 0.0);
         }
         let l = b.look;
         let h = 5.4 + k.load as f32 * 0.05 + 1.2 * k.whim[1];
         in_well(b, s, h + 3.0, |b| {
-            slit(b.cube([0.0, 0.3 - h * 0.5, 0.0], [2.96, h + 0.6, 3.9], l.dark).dug(), k, l.glow);
+            slit(b.cube([0.0, 0.3 - h * 0.5, 0.0], [2.96, h + 0.6, 3.9], l.dark).dug().draw(F::Flanks, pressed).draw(F::Ends, pressed), k, l.glow);
             b.at.mag = Some(b.spot([0.0, -h + 0.4, 0.0]));
         });
     });
@@ -1466,7 +1523,7 @@ pub fn slab(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// It leans forward more and more the further it gets from the gun.
 pub fn crooked(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 2.0, 3.4);
         }
@@ -1482,9 +1539,9 @@ pub fn crooked(b: &mut Bench, s: &mut Seat, k: &Spec) {
                 let (above, below) = (if i == 0 { 0.0 } else { slant(lean[i - 1], lean[i]) }, if i + 1 == n { 0.0 } else { slant(lean[i], lean[i + 1]) });
                 let foot = y - long[i];
                 b.turned([0.0, y, z], [lean[i], 0.0, 0.0], |b| {
-                    b.slab(&[[z + 1.78, y + above], [z + 1.78, foot - below], [z - 1.78, foot + below], [z - 1.78, y - above]], -1.1 + i as f32 * 0.04, 1.1 - i as f32 * 0.04, l.dark).dug().draw(F::Sides, |t, d| if k.kind != Load::Plain { t.put(t.w / 2, t.h / 2, l.glow.at(d.int(3, 5))) });
+                    b.slab(&[[z + 1.78, y + above], [z + 1.78, foot - below], [z - 1.78, foot + below], [z - 1.78, y - above]], -1.1 + i as f32 * 0.04, 1.1 - i as f32 * 0.04, l.dark).dug().draw(F::Sides, |t, _| if k.kind != Load::Plain { t.put(t.w / 2, t.h / 2, l.glow.at(4)) });
                     if i + 1 == n {
-                        b.cube([0.0, foot - 0.2, z], [2.56, 0.5, 4.1], l.dark).dug().dimmed(F::Round, 0.62).dimmed(F::Ends, 0.62);
+                        b.cube([0.0, foot - 0.2, z], [2.56, 0.5, 4.1], l.dark).dug().lifted(F::All, -2);
                         b.at.mag = Some(b.spot([0.0, foot, z]));
                     }
                 });
@@ -1497,14 +1554,14 @@ pub fn crooked(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A dark box in a frame of copper.
 pub fn caged(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 1.2, 3.4);
         }
         let l = b.look;
         let (h, long) = (4.0 + (k.whim[1] * 1.6).floor(), 6.6f32.min((s.well[0] - s.face) * 2.0 - 0.6).max(4.0));
         in_well(b, s, h + 3.0, |b| {
-            b.cube([0.0, 0.2 - h * 0.5, 0.0], [2.12, h + 0.4, long], l.metal).dug().panel(F::Sides, 1, 0, -1, 0, l.dark).draw(F::Sides, |t, d| if k.kind != Load::Plain { t.put(3, 2, l.glow.at(d.int(3, 5))) });
+            b.cube([0.0, 0.2 - h * 0.5, 0.0], [2.12, h + 0.4, long], l.metal).dug().panel(F::Sides, 1, 0, -1, 0, l.dark).draw(F::Sides, |t, _| if k.kind != Load::Plain { t.put(3, 2, l.glow.at(4)) });
             b.at.mag = Some(b.spot([0.0, -h + 0.4, 0.0]));
         });
     });
@@ -1512,7 +1569,7 @@ pub fn caged(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A square tin with a collar round its neck and a lip to pull it by.
 pub fn tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 1.6, 4.0);
         }
@@ -1520,7 +1577,7 @@ pub fn tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
         let h = 4.4 + (k.whim[1] * 2.0).floor() * 0.9;
         in_well(b, s, h + 3.0, |b| {
             b.cube([0.0, -0.4, 0.0], [3.3, 1.1, 6.1], l.dark).dug();
-            slit(b.cube([0.0, -h * 0.5 - 0.7, 0.05], [3.16, h, 4.9], l.dark).dug(), k, l.glow);
+            slit(b.cube([0.0, -h * 0.5 - 0.7, 0.05], [3.16, h, 4.9], l.dark).dug().draw(F::Flanks, pressed).draw(F::Ends, pressed), k, l.glow);
             b.cube([0.0, -h - 0.17, -2.85], [3.06, 1.05, 1.1], l.dark).dug();
             b.at.mag = Some(b.spot([0.0, -h, 0.0]));
         });
@@ -1529,21 +1586,19 @@ pub fn tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// As big as the rest of it, where there is room; it takes two hands and some language.
 pub fn trunk(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 3.0, 4.0);
         }
         let l = b.look;
         let long = ((s.well[0] - s.face) * 2.0 - 2.0).clamp(5.0, 14.0);
         in_well(b, s, 8.0, |b| {
-            b.cube([0.0, -2.35, 0.0], [2.8, 5.3, long], l.dark).dug().draw(F::Sides, |t, d| {
+            b.cube([0.0, -2.35, 0.0], [2.8, 5.3, long], l.dark.grain(0.0)).dug().draw(F::Sides, |t, _| {
                 // ribs, and a dark line under the lid
                 for u in 0..t.w {
                     for v in 0..t.h {
-                        dim(t, u, v, if v == 0 || u == 0 || u == t.w - 1 { 0.62 } else if u % 3 == 0 { 0.8 } else { 1.1 });
-                        if k.kind != Load::Plain && u % 3 == 0 && v > 1 && u > 0 {
-                            t.put(u, v, l.glow.at(d.int(1, 5)));
-                        }
+                        let shines = k.kind != Load::Plain && u % 3 == 2 && v > 1 && u < t.w - 1;
+                        if shines { t.put(u, v, l.glow.at(5 - v)) } else { t.lift(u, v, if v == 0 { -3 } else if u % 3 == 0 { -1 } else { 0 }) }
                     }
                 }
             });
@@ -1555,7 +1610,7 @@ pub fn trunk(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Round and flat, like a tin of polish. It has to be wound up.
 pub fn polish_tin(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         if within_grip(s) {
             return in_grip(b, 1.4, 4.0);
         }
@@ -1599,7 +1654,7 @@ fn post(b: &mut Bench, s: &Seat, k: &Spec, high: f32, size: [f32; 2]) {
 
 /// A low block behind and a bead in front.
 pub fn beads(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| sighted(b, *s, |b| {
+    fit(b, |b| sighted(b, *s, |b| {
         let l = b.look;
         let [a, _, y] = s.crown;
         b.cube([0.0, y - 0.15, a - 0.65], [0.8, 0.9, 0.95], l.trim).dug();
@@ -1610,7 +1665,7 @@ pub fn beads(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A square ring to look through, and a post to put it on.
 pub fn ring_and_post(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| sighted(b, *s, |b| {
+    fit(b, |b| sighted(b, *s, |b| {
         let l = b.look;
         let [a, _, y] = s.crown;
         let z = a - 1.4;
@@ -1626,7 +1681,7 @@ pub fn ring_and_post(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// Two copper ears and a notch between them.
 pub fn ears(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| sighted(b, *s, |b| {
+    fit(b, |b| sighted(b, *s, |b| {
         let l = b.look;
         let [a, _, y] = s.crown;
         let z = a - 3.3;
@@ -1641,7 +1696,7 @@ pub fn ears(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A peg standing up behind, and a bead in front.
 pub fn peg(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| sighted(b, *s, |b| {
+    fit(b, |b| sighted(b, *s, |b| {
         let l = b.look;
         let [a, _, y] = s.crown;
         b.cube([0.0, y + 0.05, a - 0.65], [0.52, 1.3, 0.42], l.trim).dug();
@@ -1656,7 +1711,7 @@ pub fn whistle_rib(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if z - end < 7.0 || b.at.bores.len() == 2 {
         return beads(b, s, k);
     }
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let l = b.look;
         let (y, low) = ((s.crown[2] - 0.87).max(s.bore * 0.71 + 2.1), s.bore * 0.45);
         b.cube([0.0, (y + low) * 0.5, (z + end) * 0.5], [0.82, y - low, z - end], l.metal).dug().draw(F::Sides, |t, _| for u in (2..t.w - 1).step_by(2) { t.put(u, 1, crate::paint::HOLE) });
@@ -1670,7 +1725,7 @@ pub fn long_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if s.well[1] > 0.0 {
         return ring_and_post(b, s, k);
     }
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let [a, _, y] = s.crown;
         b.cube([0.0, y + 0.05, a - 0.45], [0.5, 1.3, 0.6], l.trim).dug();
@@ -1688,7 +1743,7 @@ pub fn long_foot(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A copper pipe with a glass at each end. One sees something in it, and it is generally over there.
 pub fn spyglass(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| sighted(b, *s, |b| {
+    fit(b, |b| sighted(b, *s, |b| {
         let l = b.look;
         let [a, _, y] = s.crown;
         let (z, up) = (a - 4.6 - 1.5 * k.whim[0], y + 2.5);
@@ -1706,7 +1761,7 @@ pub fn spyglass(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A square tube of dark sheet along the underside. What is in it, nobody has said.
 pub fn dark_tube(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
         let long = (z - s.nose - 1.1).clamp(5.0, 14.0);
         on_barrel(b, k, |b| { b.cube([0.0, y - 0.9, z - long * 0.5], [2.56, 1.88, long], Mat { weave: Weave::Ribs, ..l.dark }).dug(); });
@@ -1716,7 +1771,7 @@ pub fn dark_tube(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A block of copper to rest the other hand on.
 pub fn copper_chin(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
         let c = b.cube([0.0, y - 0.93, z - 2.55], [2.42, 1.95, 5.14], l.metal).dug();
         if k.whim[3] > 0.6 { c.panel(F::Sides, 1, 0, 3, 1, l.accent); }
@@ -1729,7 +1784,7 @@ pub fn wine_chin(b: &mut Bench, s: &mut Seat, k: &Spec) {
     if k.action == Action::Pump {
         return copper_rod(b, s, k); // there is a pump where it would go
     }
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let ([z, y], l) = (s.chin, b.look);
         let long = (z - s.nose - 4.4).clamp(5.0, 9.0);
         let c = b.cube([0.0, y - 0.98, z - long * 0.5], [2.88, 1.98, long], l.wood).dug();
@@ -1740,7 +1795,7 @@ pub fn wine_chin(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A strip of dark sheet cut like the bit of a key, on a copper clip. The fingers find their own way round it.
 pub fn skeleton_key(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
         b.cube([0.0, y - 0.78, z - 0.72], [0.8, 1.7, 1.0], l.metal).dug();
         b.plate(0.0, y - 0.95, z + 0.2, &["2432", ".543", ".434", ".543", "..52", ".342", ".43.", ".53.", ".5.."], l.dark);
@@ -1750,7 +1805,7 @@ pub fn skeleton_key(b: &mut Bench, s: &mut Seat, _: &Spec) {
 
 /// A copper box with a window of wood, and a handle that hangs straight down out of it.
 pub fn drawer_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
         b.cube([0.0, y - 1.5, z - 2.43], [3.34, 3.04, 4.86], l.metal).dug().panel(F::Sides, 1, 1, 3, 0, l.wood);
         b.cube([0.0, y - 4.8, z - 2.58], [1.32, 3.9, 1.4], l.wood).dug();
@@ -1761,7 +1816,7 @@ pub fn drawer_handle(b: &mut Bench, s: &mut Seat, _: &Spec) {
 
 /// A thin copper rod below the barrel. It is for cleaning, or for nothing.
 pub fn copper_rod(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let ([z, y], l) = (s.chin, b.look);
         // out of the front of whatever shuts the barrel in, or else out from under it
         let (z, y) = if s.face < z - 1.0 { (s.face, -s.bore * 0.7 - 0.55) } else { (z, y - 0.62) };
@@ -1771,31 +1826,36 @@ pub fn copper_rod(b: &mut Bench, s: &mut Seat, k: &Spec) {
 
 /// A tray of copper and stained wood, wider than the gun.
 pub fn tray(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
-        b.cube([0.0, y - 1.5, z - 4.66], [3.8, 3.0, 9.32], l.metal).dug().panel(F::Sides, 1, 1, -1, 0, l.wood);
-        b.cube([0.0, y - 3.2, z - 2.35], [3.72, 1.5, 4.6], l.metal).dug().panel(F::Sides, 1, 0, 0, 0, l.wood).panel(F::Front, 0, 0, 0, 0, l.wood);
+        let pane = l.wood.fall(0.1).edge(0.0);
+        b.cube([0.0, y - 1.5, z - 4.66], [3.8, 3.0, 9.32], l.metal).dug().panel(F::Sides, 1, 1, -1, 0, pane);
+        b.cube([0.0, y - 3.2, z - 2.35], [3.72, 1.5, 4.6], l.metal).dug().panel(F::Sides, 1, 0, 0, 0, pane).panel(F::Front, 0, 0, 0, 0, l.wood);
         b.at.fore = Some(([0.0, y - 3.95, z - 3.2].into(), Palm::Under));
     });
 }
 
 /// Two copper legs. They do not fold; one learns to carry it by them.
 pub fn legs(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let ([z, y], l) = (s.chin, b.look);
         b.cube([0.0, y - 0.35, z - 0.41], [2.4, 1.7, 1.42], l.metal).dug();
         for x in [1.0f32, -1.0] {
             // (a rod's own sides look along the bore here: they are what the light falls on)
-            b.rod([x * 0.75, y - 0.9, z - 0.1], [x * 4.1, y - 10.5, z - 0.1], 1.02, false, l.metal).dug().dimmed(F::Sides, 1.14);
-            b.cube([x * 4.15, y - 10.75, z - 0.1], [1.45, 0.5, 1.6], l.metal).dug().dimmed(F::All, 0.82);
+            b.rod([x * 0.75, y - 0.9, z - 0.1], [x * 4.1, y - 10.5, z - 0.1], 1.02, false, l.metal).dug().lifted(F::Sides, 1);
+            b.cube([x * 4.15, y - 10.75, z - 0.1], [1.45, 0.5, 1.6], l.metal).dug().lifted(F::All, -1);
         }
         b.at.fore = Some(([0.0, y - 1.2, z + 2.0].into(), Palm::Under));
     });
 }
 
+/// Square by square, where a picture is to be followed exactly: `0` is as dark as it gets and `7` as light.
+fn filed_off(t: &mut Tile, u: i32, v: i32, row: &str, m: &Mat) {
+    row.chars().enumerate().filter_map(|(i, c)| Some((i as i32, c.to_digit(8)? as i32))).for_each(|(i, n)| t.put(u + i, v, m.at((n * 5 + 3) / 7)));
+}
 /// A blade as long as a loaf, purple along the back and copper along the edge.
 pub fn wide_bayonet(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| on_barrel(b, k, |b| {
+    fit(b, |b| on_barrel(b, k, |b| {
         let (z, l) = (s.nose, b.look);
         b.cube([0.0, -1.62, z + 2.13], [2.9, 2.5, 1.04], l.metal).dug();
         b.cube([0.0, -4.2, z + 2.45], [0.96, 3.1, 1.35], l.metal).dug();
@@ -1804,8 +1864,8 @@ pub fn wide_bayonet(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.plate(0.0, -2.65, z + 3.45, &["..2222222222222222222", "..222222222222222222.", "2222222222222222222..", "..222222222222222...."], l.metal).draw(F::Sides, |t, _| {
             for (v, (u, old, new)) in [(2, "2444557777545754", "135"), (2, "022224455442224", "345"), (0, "", "4334455433455443255"), (2, "", "556776556776655")].into_iter().enumerate() {
                 let (v, n) = (v as i32, old.len());
-                steps(t, u, v, &old.chars().cycle().skip(by).take(n).collect::<String>(), &l.accent);
-                steps(t, u + n as i32, v, new, &l.metal);
+                filed_off(t, u, v, &old.chars().cycle().skip(by).take(n).collect::<String>(), &l.accent);
+                filed_off(t, u + n as i32, v, new, &l.metal);
             }
         });
         b.at.edge = Some([[0.0, -5.0, z + 1.4].into(), [0.0, -4.0, z - 17.4].into()]);
@@ -1827,11 +1887,11 @@ fn dangling(b: &mut Bench, s: &Seat, drop: f32, f: impl FnOnce(&mut Bench)) {
 }
 /// The ticket is still on it. It was never redeemed.
 pub fn pawn_ticket(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| dangling(b, s, 1.4, |b| { b.plate(0.0, 0.2, 1.0, &["32", "13", "21"], BONE.toned(0.78, 1.1)); }));
+    fit(b, |b| dangling(b, s, 1.4, |b| { b.plate(0.0, 0.2, 1.4, &["3#3", "444", "111", "444"], BONE.toned(0.92, 1.0)); }));
 }
 /// Three washers off three other guns.
 pub fn washers(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| dangling(b, s, 1.2, |b| {
+    fit(b, |b| dangling(b, s, 1.2, |b| {
         let l = b.look;
         wheel(b, [-0.8, 0.0], 0.95, -0.15, 0.12, l.trim);
         wheel(b, [-1.5, 0.35], 0.8, 0.10, 0.36, l.dark);
@@ -1840,7 +1900,7 @@ pub fn washers(b: &mut Bench, s: &mut Seat, _: &Spec) {
 }
 /// A copper bell the size of a thimble. It is no help at all when one is hiding.
 pub fn thimble_bell(b: &mut Bench, s: &mut Seat, _: &Spec) {
-    lit(b, |b| dangling(b, s, 1.3, |b| {
+    fit(b, |b| dangling(b, s, 1.3, |b| {
         let l = b.look;
         b.cube([0.1, -0.3, 0.0], [0.9, 0.8, 0.9], l.trim).dug();
         b.cube([0.1, -1.2, 0.0], [1.4, 1.1, 1.4], l.trim).dug();
@@ -1849,16 +1909,16 @@ pub fn thimble_bell(b: &mut Bench, s: &mut Seat, _: &Spec) {
 }
 /// A bit of copper sheet, and a stroke scratched in it for something or other.
 pub fn tally(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let [x, y, z] = s.flank;
-        let rows: &[&str] = match way(k.whim[2], 3) { 0 => &["2333", "1313", "3332"], 1 => &["23332", "13131"], _ => &["333", "131", "232"] };
+        let rows: &[&str] = match way(k.whim[2], 3) { 0 => &["33333", "4#4#4", "2#2#2"], 1 => &["3333", "4#44", "2#22"], _ => &["333333", "4#4#4#", "2#2#2#"] };
         b.plate(x + 0.08, y + 1.2, z + 2.0, rows, b.look.trim);
     });
 }
 
 /// The blade of the bread knife without the gun: purple along the back, copper along the edge.
 pub fn loaf_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let (z, l) = (s.nose, b.look);
         let n = (k.long * 1.25).clamp(9.0, 17.0) as usize;
         let row = |body: &str, tip: &str, short: usize| { let w = n - short; body.chars().cycle().take(w).chain(tip.chars()).collect::<String>() };
@@ -1877,21 +1937,22 @@ pub fn loaf_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// Cut like the bit of a key. It opens most things.
 pub fn key_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let (z, l) = (s.nose, b.look);
         let n = (k.long * 1.1).clamp(9.0, 14.0) as usize;
-        let up: String = "3434543".chars().cycle().take(n - 1).chain("..".chars()).collect();
-        let mid: String = "2343234".chars().cycle().take(n).chain("5.".chars()).collect();
-        let low: String = "23.42.334.2".chars().cycle().take(n).chain("45".chars()).collect();
-        let foot: String = "2...3..4...".chars().cycle().take(n - 2).collect();
-        b.plate(0.0, 1.8, z, &[&up, &mid, &low, &foot], l.dark);
+        // slate along the back, and ground bright where it bites
+        let up = "j".repeat(n - 1);
+        let mid = format!("{}4", "3".repeat(n));
+        let low: String = "44.4.444.4.".chars().cycle().take(n - 1).chain("445".chars()).collect();
+        let foot: String = "5....5..5..".chars().cycle().take(n - 2).collect();
+        b.plate(0.0, 1.8, z, &[&up, &mid, &low, &foot], l.blade);
         b.at.edge = Some([[0.0, -1.6, z - 0.5].into(), [0.0, 0.0, z - n as f32 - 1.0].into()]);
         s.nose = z - n as f32 - 2.0;
     });
 }
 /// A leaf beaten out of a pipe, with a rib down the middle.
 pub fn leaf_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let (z, l) = (s.nose, b.look);
         let n = k.long.clamp(8.0, 14.0);
         let m = n as usize;
@@ -1906,7 +1967,7 @@ pub fn leaf_blade(b: &mut Bench, s: &mut Seat, k: &Spec) {
 }
 /// A crosspiece to keep the fingers where they are.
 pub fn crosspiece(b: &mut Bench, s: &mut Seat, k: &Spec) {
-    lit(b, |b| {
+    fit(b, |b| {
         let l = b.look;
         let z = s.face - 0.1;
         if k.whim[0] < 0.5 {

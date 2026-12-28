@@ -89,30 +89,30 @@ impl Ammo {
 // ------------------------------------------------------------- what they are made of
 
 /// Drawn brass, clean.
-const CASE: Mat = Mat::new([0x563A19, 0x7C5727, 0xA17838, 0xC2994E, 0xDCB972, 0xF2D9A2]).fall(0.6).grain(0.6).belly(0.6).edge(0.5);
+const CASE: Mat = Mat::new([0x6D4D29, 0x8A6331, 0xA57B3B, 0xBE954B, 0xD3B16C, 0xE6CE98]).fall(0.6).grain(0.6).belly(0.6).edge(0.5).sheen(0.75);
 /// The same once it has been fired.
-const FIRED: Mat = Mat::new([0x3A2A1C, 0x5A4128, 0x7E5C36, 0xA27C48, 0xBE9A62, 0xDCC08C]).fall(0.6).grain(1.3).belly(0.6).fleck((0x3C3634, 0.22));
-const LEAD: Mat = Mat::new([0x2E3034, 0x44474C, 0x5C6066, 0x787D84, 0x989DA4, 0xC2C7CC]).fall(0.6).grain(0.7).edge(0.7);
-const JACKET: Mat = Mat::new([0x5A2C1C, 0x7E442C, 0xA06040, 0xBE7E58, 0xD89E78, 0xF0C4A0]).fall(0.6).grain(0.6).edge(0.6);
+const FIRED: Mat = Mat::new([0x503D2D, 0x6A4F34, 0x84613A, 0x9B7643, 0xB08D57, 0xC0A676]).fall(0.6).grain(0.9).belly(0.6).fleck((0x3C3634, 0.22)).sheen(0.5);
+const LEAD: Mat = Mat::new([0x3B3D41, 0x4D5055, 0x60646A, 0x747980, 0x898E95, 0xA0A4A9]).fall(0.6).grain(0.7).edge(0.7).sheen(0.6);
+const JACKET: Mat = Mat::new([0x703C2A, 0x8C4E35, 0xA46343, 0xBA7B55, 0xCC9470, 0xDAB08E]).fall(0.6).grain(0.6).edge(0.6).sheen(0.65);
 /// The red that shells are, so that one finds them again in the grass.
-const PAPER_RED: Mat = Mat::new([0x3E0D0E, 0x621517, 0x8A1F1F, 0xAE302A, 0xCC5040, 0xEC8C74]).fall(0.6).grain(0.6).weave(Weave::Ribs);
-const PAPER: Mat = Mat::new([0x7E6E4E, 0x9E8C68, 0xBCAA84, 0xD4C4A0, 0xE8DCBE, 0xF8F2DE]).fall(0.4).grain(0.8);
-const FELT: Mat = Mat::new([0x6A6458, 0x867F70, 0xA29A8A, 0xBCB4A4, 0xD4CDBE, 0xEAE5DA]).fall(0.3).grain(1.4);
-const OLIVE: Mat = Mat::new([0x1E2214, 0x2E341E, 0x42492C, 0x58603C, 0x727A52, 0x969E74]).fall(0.6).grain(0.9).edge(0.5);
-const HAZARD: Mat = Mat::new([0x6A4A0C, 0x946A12, 0xBE8E1C, 0xDCAE2C, 0xF0C850, 0xFCE490]).fall(0.4).grain(0.6);
-const CAN_RED: Mat = Mat::new([0x340C0C, 0x541414, 0x781E1C, 0x9A2E28, 0xB84A3C, 0xDA7C66]).fall(0.65).grain(0.9).edge(0.8);
+const PAPER_RED: Mat = Mat::new([0x4A1415, 0x6A1A1C, 0x8C2020, 0xAC2E29, 0xC24A3A, 0xC7715B]).fall(0.6).grain(0.6).weave(Weave::Ribs).sheen(0.3);
+const PAPER: Mat = Mat::new([0x91805D, 0xA89570, 0xBDAB85, 0xD3C39F, 0xE6DABD, 0xF6F0DC]).fall(0.4).grain(0.8).sheen(0.1);
+const FELT: Mat = Mat::new([0x787164, 0x8E8677, 0xA49C8C, 0xBAB2A2, 0xD0C9BA, 0xE6E1D6]).fall(0.3).grain(0.9).sheen(0.05);
+const OLIVE: Mat = Mat::new([0x212516, 0x313720, 0x434A2D, 0x575F3B, 0x6B734C, 0x818861]).fall(0.6).grain(0.9).edge(0.5).sheen(0.25);
+const HAZARD: Mat = Mat::new([0x8E6826, 0xA97C23, 0xC29220, 0xD8AA28, 0xEBC34C, 0xF6DE8B]).fall(0.4).grain(0.6).sheen(0.3);
+const CAN_RED: Mat = Mat::new([0x3B1010, 0x5A1717, 0x7A1F1D, 0x982D27, 0xB04537, 0xBB6652]).fall(0.65).grain(0.9).edge(0.8).sheen(0.4);
 /// Chipped out of chalk: black inside, and grey where it has been struck.
-const FLINT_STONE: Mat = Mat::new([0x141618, 0x24282C, 0x383D42, 0x545A60, 0x80868A, 0xBCC0C0]).fall(0.6).grain(1.6).clump(2.0);
-const TUNGSTEN: Mat = Mat::new([0x16181E, 0x262A32, 0x3A404A, 0x545C68, 0x7A8490, 0xB4BEC8]).fall(0.7).grain(0.7).edge(0.8);
+const FLINT_STONE: Mat = Mat::new([0x1B1E20, 0x2B2F33, 0x3C4247, 0x4F555B, 0x64696D, 0x7B7E7E]).fall(0.6).grain(0.9).clump(2.0).sheen(0.45);
+const TUNGSTEN: Mat = Mat::new([0x1C1E25, 0x2C3039, 0x3E444E, 0x505864, 0x646D78, 0x7B838B]).fall(0.7).grain(0.7).edge(0.8).sheen(0.65);
 /// What is in a cell, and what is in a jar.
 const CHARGE: Mat = Mat::new([0x1E5CB0, 0x3C8CE4, 0x6CBCFC, 0xA4DEFF, 0xD2F2FF, 0xF8FEFF]).fall(0.3).grain(0.7).glow(0.9);
 const STARLIGHT: Mat = Mat::new([0x00646A, 0x148A92, 0x22B0BA, 0x46D2D8, 0x80EAEC, 0xC4FAFA]).fall(0.5).grain(0.8).glow(0.85);
-const DEAD: Mat = Mat::new([0x121418, 0x1C2026, 0x2A3038, 0x3A424C, 0x505A66, 0x6E7A88]).fall(0.4).grain(1.4);
+const DEAD: Mat = Mat::new([0x131519, 0x1D2127, 0x2B3139, 0x3B434D, 0x4D5762, 0x606B78]).fall(0.4).grain(0.9).sheen(0.35);
 const EMBER: Mat = Mat::new([0x701806, 0xAE300A, 0xE65814, 0xFF8C2C, 0xFFBC58, 0xFFEAA8]).fall(0.2).grain(0.8).glow(0.95);
-const FEATHER: Mat = Mat::new([0x62605E, 0x86837F, 0xA8A49E, 0xC6C1B9, 0xDFDBD2, 0xF6F3EC]).fall(0.3).grain(0.8);
+const FEATHER: Mat = Mat::new([0x7E7C7A, 0x94918D, 0xABA7A1, 0xC3BEB6, 0xD9D5CC, 0xF0EDE6]).fall(0.3).grain(0.8).sheen(0.05);
 
 /// Ammunition has a look of its own, whoever fires it.
-const LOOK: Look = Look { metal: TUNGSTEN, dark: RUBBER, trim: CASE, wood: ASH, wrap: LEATHER, blade: EDGE, accent: PAPER_RED, glow: CHARGE };
+const LOOK: Look = Look { metal: TUNGSTEN, dark: RUBBER, trim: CASE, wood: ASH, wrap: LEATHER, blade: EDGE, accent: PAPER_RED, glow: CHARGE, ..BARE };
 
 // ------------------------------------------------------------- tools
 

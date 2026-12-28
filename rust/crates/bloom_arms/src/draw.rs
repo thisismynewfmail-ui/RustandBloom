@@ -76,6 +76,34 @@ impl Model {
         out
     }
 
+    /// As whoever holds it sees it, with the eye where the game has it: over the back of the weapon and a little to the left.
+    /// (`Animator::spot` in `bloom_core/src/anim/wield.rs` says how far off that is.)
+    pub fn held(&self, w: i32, h: i32, stood: bool, long: bool, pose: impl Fn(Bone) -> Affine3A) -> Picture {
+        let mut out = Picture { w, h, px: vec![[0; 4]; (w * h) as usize] };
+        let mut depth = vec![f32::MAX; (w * h) as usize];
+        // what stands on its hilt is carried leaning well forward
+        let (eye, turn) = if stood { (Vec3::new(-7.4, 11.4, 21.0), Mat3::from_rotation_y(0.12) * Mat3::from_rotation_x(-0.98)) } else if long { (Vec3::new(-8.4, 10.4, 18.6), Mat3::from_rotation_y(0.03)) } else { (Vec3::new(-8.0, 7.8, 21.9), Mat3::from_rotation_y(0.03)) };
+        // it looks a little down and to the right, so that the weapon is in the middle of the picture
+        let look = Mat3::from_rotation_x(0.36) * Mat3::from_rotation_y(0.26);
+        let k = h as f32 * 0.5 / (30.0f32).to_radians().tan();
+        for part in &self.parts {
+            let x = pose(part.bone);
+            let pos: Vec<Vec3> = part.pos.iter().map(|p| look * (turn * x.transform_point3(*p) - eye)).collect();
+            let m = turn * Mat3::from(x.matrix3);
+            for t in part.idx.chunks_exact(3) {
+                let q = [0, 1, 2].map(|i| pos[t[i] as usize]);
+                // (whatever reaches behind the eye is left out whole; nothing that matters does)
+                if q.iter().any(|p| p.z > -1.5) {
+                    continue;
+                }
+                let p = q.map(|p| Vec3::new(w as f32 * 0.5 + p.x / -p.z * k, h as f32 * 0.5 - p.y / -p.z * k, -p.z));
+                let uv = [0, 1, 2].map(|i| part.uv[t[i] as usize]);
+                self.triangle(&mut out, &mut depth, p, uv, lit(m * part.nrm[t[0] as usize]), 0.0, true);
+            }
+        }
+        out
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn triangle(&self, out: &mut Picture, depth: &mut [f32], p: [Vec3; 3], uv: [Vec2; 3], light: f32, far: f32, persp: bool) {
         let area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);

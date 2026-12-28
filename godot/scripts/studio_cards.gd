@@ -151,7 +151,7 @@ static func hud(st: Node3D, args: Dictionary) -> void:
 	var left := int(args.get("left", str(it["room"])))
 	it["load"] = left
 	h.me = {
-		"belt": belt, "slot": 3, "time": "14:05", "hour": 14.1, "season": 0.2, "coins": 214.0, "date": "Marketday, 4 Blossom of 612", "town": "x", "name": "Ash", "form": "block", "chain": "", "illness": "", "crouch": false, "creative": args.has("creative"), "god": false,
+		"belt": belt, "slot": 3, "time": "14:05", "hour": 14.1, "season": 0.2, "coins": 214.0, "date": "Marketday, 4 Blossom of 612", "town": "x", "ward": "", "street": "", "name": "Ash", "form": "block", "chain": "", "illness": "", "crouch": false, "creative": args.has("creative"), "god": false,
 		"needs": PackedFloat32Array([0.8, 0.9, 0.7, 0.8, 0.5, 0.8, 0.6, 0.8, 0.9, 0.8]), "health": 1.0, "blood": 1.0, "wind": 0.8, "heat": 37.0, "feels": 18.0, "wits": 1.0,
 	}
 	for k in ["bleeding", "pain", "toxin", "ill", "drunk", "wanted", "foes", "alarm", "lit", "seen", "kept"]:
