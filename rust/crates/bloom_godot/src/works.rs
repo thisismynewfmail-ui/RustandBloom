@@ -465,7 +465,8 @@ impl One {
         } else {
             if self.power < 0.99 { q.pose.lamp.iter_mut().for_each(|l| *l *= self.power); }
             q.who.clear();
-            rig.solve_parts(&q.pose, &q.who, &mut q.frame);
+            // (nobody in it who will have moved by the time people have been drawn: that is all of it, and once is enough)
+            rig.solve_into(&q.pose, &q.who, &mut q.frame);
         }
         // ---- heads that run it are where their collars are
         self.seated.clear();
@@ -499,7 +500,7 @@ impl One {
         for (i, id) in self.run.iter().flat_map(|r| r.who.iter().enumerate()) {
             if let Some(b) = id.and_then(|id| m.cast.bodies.get(&id)) { if i < q.who.len() { q.who[i] = b.clone() } }
         }
-        q.rig.solve_into(&q.pose, &q.who, &mut q.frame);
+        if !q.who.is_empty() { q.rig.solve_into(&q.pose, &q.who, &mut q.frame); }
         if self.seen || self.dist < 11.0 { m.floor.pose(self.key, &q.pose, &q.frame); }
         // ---- the fire behind the door is as bright in the hall as the door is open
         if self.make.id == "furnace" {

@@ -7,7 +7,6 @@ extends RefCounted
 ##   go 2.5                        so many seconds go by
 ##   pic lamp_4 cols=2             a picture from every place, on one sheet: /abs/folder/lamp_4.png
 ##   hour 22                       (only the house by itself)
-##   open try=cuber:cube ahead=60  the house anew, with other words (only the house by itself)
 ##   sight 16                       nothing farther off than that is drawn: a picture of one machine takes a third of the time
 ##   free 13,2,6>0,1,0 40           how far it is from there, that way, to something solid (in the house's own room)
 ##   shader hearth.gdshaderinc     the text of that one is read again, and whatever uses it is put together anew
@@ -19,8 +18,8 @@ const Works := preload("res://scripts/studio_works.gd")
 const STEP := 0.05
 
 
-## `look(from, to)`, `step()` (a twentieth of a second goes by), `shown(on)` (is anything drawn at all?), `anew(words)` or nothing: how these are done where one is.
-static func serve(at: Node, w: BloomWorld, a: Dictionary, look: Callable, step: Callable, anew: Callable) -> void:
+## `look(from, to)` and `step()` (a twentieth of a second goes by): how these are done where one is.
+static func serve(at: Node, w: BloomWorld, a: Dictionary, look: Callable, step: Callable) -> void:
 	var dir: String = a["live"]
 	DirAccess.make_dir_recursive_absolute(dir)
 	var words := a.duplicate()
@@ -62,11 +61,6 @@ static func serve(at: Node, w: BloomWorld, a: Dictionary, look: Callable, step: 
 						look.call(places[0][0] + places[0][2] * (float(i) / maxf(n - 1, 1)), places[0][1])
 						await step.call()
 						frames += 1
-				"open":
-					words.merge(own, true)
-					if anew.is_valid():
-						await anew.call(words)
-					places = Works.places_of(w, words)
 				"list":
 					Works.places_of(w, words.merged({"list": "1"}, true))
 				"sight":

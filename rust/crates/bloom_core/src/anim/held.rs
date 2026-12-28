@@ -115,8 +115,15 @@ struct Manner {
     /// how a limb gets to where it is thrown: swings a second, how soon they die down, and the most degrees in a second
     limb: [f32; 3],
 }
-/// How far a thigh goes from hanging straight down, and a shin, under a skirt, radians.
-const HEM: [f32; 2] = [0.34, 0.80];
+/// How far a thigh goes from hanging straight down, under a skirt, and a shin: outwards, ahead and back, radians.
+const HEM: [[f32; 3]; 2] = [[0.15, 0.32, 0.26], [0.20, 0.34, 0.80]];
+/// The way a leg goes, held back to that. `base`: how the hips are turned; `side`: -1 the left one, 1 the right.
+fn under_the_hem(base: Quat, side: f32, way: Vec3, most: &[f32; 3]) -> Vec3 {
+    let w = base.inverse() * way;
+    let out = (w.x * side).atan2(-w.y).clamp(-0.10, most[0]);
+    let ahead = (-w.z).atan2(-w.y).clamp(-most[2], most[1]);
+    base * Vec3::new(side * out.tan(), -1.0, -ahead.tan()).normalize()
+}
 /// In the order of `Class`.
 const MANNERS: [Manner; 5] = [
     // one thing after another, each at one speed, each to its end: it is trying them all
@@ -1247,11 +1254,11 @@ impl Animator {
                 u = part_way(u, (at - root).normalize_or(u), w);
             }
             // (under a skirt legs stay together, and under it, whatever has hold of them and whatever they do about it: nobody's skirt goes up in here)
-            let hem = if !arm && self.cloth.is_some() && fold < 0.3 { Some(base * Vec3::NEG_Y) } else { None };
-            if let Some(d) = hem { u = towards(d, u, HEM[0]); }
+            let hem = !arm && self.cloth.is_some() && fold < 0.3;
+            if hem { u = under_the_hem(base, side, u, &HEM[0]); }
             let mid = root + u * ru.length();
             v = part_way(v, (there_ - mid).normalize_or(v), if firm > 0.0 { ease(firm) } else { 0.0 });
-            if let Some(d) = hem { v = towards(d, v, HEM[1]); }
+            if hem { v = under_the_hem(base, side, v, &HEM[1]); }
             let end = mid + v * rl.length();
             let l = {
                 let f = beside(hinge.cross(u), u).normalize_or(folds_to(u));
@@ -1620,7 +1627,7 @@ mod tests {
                     let down = a.frames.rot(B::Pelvis) * Vec3::NEG_Y;
                     for side in [-1.0f32, 1.0] { let [t, k, ..] = B::leg(side); most = most.max((a.frames.pos(k) - a.frames.pos(t)).angle_between(down)); }
                 });
-                assert!(most < HEM[0] + 0.12, "{}: a thigh goes up {:.0} degrees with {} clamps, and {fight} of them fights it", class.name(), most.to_degrees(), pins.len());
+                assert!(most < HEM[0][1] + 0.12, "{}: a thigh goes up {:.0} degrees with {} clamps, and {fight} of them fights it", class.name(), most.to_degrees(), pins.len());
             }
         }
         assert!(n > 0, "nobody wears a skirt");

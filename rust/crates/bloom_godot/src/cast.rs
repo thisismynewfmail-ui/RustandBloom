@@ -723,7 +723,8 @@ impl Cast {
         let mut order: Vec<Id> = self.dolls.keys().copied().collect();
         order.sort_unstable_by_key(|id| self.borne.contains_key(id));
         // faces are painted on this thread: those close by at once, and as many of the others as there is time for
-        let mut paints = 6;
+        // (three of them: each takes a millisecond or two, and where there are a hundred heads six at once made one picture in ten longer than all the others)
+        let mut paints = 3;
         for id in &order {
             if self.palmed.is_some_and(|p| p.0 == *id) {
                 self.show_palmed(*id);

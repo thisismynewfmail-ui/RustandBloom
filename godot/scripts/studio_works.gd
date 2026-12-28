@@ -67,16 +67,7 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 			w.rehearse(cam.position, STEP)
 			w.frame(STEP, cam.position)
 			await st.get_tree().process_frame
-		var anew := func(words: Dictionary) -> void:
-			for k in ["try", "halt", "alone", "busy", "ahead"]:
-				opts.erase(k)
-				if words.has(k): opts[k] = str(words[k])
-			w.open(opts)
-			w.pin_weather({"cloud": 0.3, "temp": 14.0, "wind": 3.0})
-			w.rehearse(cam.position, STEP)
-			t0 = Time.get_ticks_msec()
-			while Time.get_ticks_msec() - t0 < 60000 and (w.frame(0.0, cam.position) > 0 or w.cast_size().y > 0): await st.get_tree().process_frame
-		await preload("res://scripts/studio_live.gd").serve(st, w, a, func(from: Vector3, to: Vector3) -> void: _look(w, cam, from, to), step, anew)
+		await preload("res://scripts/studio_live.gd").serve(st, w, a, func(from: Vector3, to: Vector3) -> void: _look(w, cam, from, to), step)
 		st.get_tree().quit()
 		return
 	var pics := []

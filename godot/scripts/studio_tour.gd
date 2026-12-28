@@ -74,7 +74,7 @@ static func run(game: Node, a: Dictionary) -> void:
 			world.live_on(STEP)
 			await game.get_tree().process_frame
 		RenderingServer.render_loop_enabled = false
-		await preload("res://scripts/studio_live.gd").serve(game, world, a, func(from: Vector3, to: Vector3) -> void: _stand(game, from, to), step, Callable())
+		await preload("res://scripts/studio_live.gd").serve(game, world, a, func(from: Vector3, to: Vector3) -> void: _stand(game, from, to), step)
 		return
 	if a.has("follow"):
 		await _follow(game, a, l, eye)
