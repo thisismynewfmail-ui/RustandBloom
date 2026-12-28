@@ -1,4 +1,4 @@
-//! The ways of a works as one sees them: the girder that frames hang from with the chain on it, the guides that cups go up and down in, belts, slides, gullets, hoists, the wire for the
+//! The ways of a works as one sees them: the girder that frames hang from with the chain on it, the guides that cups go up and down in, belts, slides, cages, hoists, the wire for the
 //! baskets and the rope for the washing; and what goes on them when nobody is in it: trays, baskets, pegs, tubs.
 //!
 //! A house has a hundred and twenty ways. All that belong together are one model here ([`Rows`], [`rows`]), in the house's own room, so that a floor is one thing to draw and
@@ -27,9 +27,9 @@ pub const WIDE: f32 = 0.86;
 pub const REINS: f32 = 0.27;
 /// So far under the chains of a hoist is what lies on one of its shelves.
 pub const TRAY: f32 = -0.62;
-/// How far apart the rings of a gullet are, and how thick it is as a rule.
-pub const RING: f32 = 0.27;
-pub const GULLET: f32 = 0.52;
+/// How far apart the ribs of a cage are; and so far under the way itself is the trough in it, for whoever goes down there lies in the middle of it.
+pub const RING: f32 = 0.42;
+pub const SINKS: f32 = 0.15;
 
 /// What runs on one of them: on which parts of the model (they stand still, and what is on them is moved along).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,7 +40,7 @@ pub struct Drum { pub tr: Tr, pub bone: Id, pub r: f32 }
 /// A switch: which way it leads off to; its tongue and how far that is thrown, degrees; the arm that says so, and its lamp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Points { pub off: Tr, pub tongue: Id, pub deg: f32, pub arm: Id, pub lamp: usize, pub at: Vec3 }
-/// The rings of a gullet, one after the other: each can swell.
+/// The ribs of a cage, one after the other: each gives a little when somebody goes by.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rings { pub tr: Tr, pub from: Id, pub n: Id }
 
@@ -141,7 +141,6 @@ struct Yard<'a> {
     stock: Stock,
     net: &'a Net,
     solid: &'a dyn Fn(Vec3) -> bool,
-    house: u8,
     /// castings; and what is painted
     bone: crate::paint::Stuff,
     out: Rows,
@@ -150,7 +149,7 @@ struct Yard<'a> {
 /// Put them together. `which`: their numbers; `solid`: is there any of the house at some place?
 pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) -> Rows {
     let seed = which.iter().fold(house as u64 + 0x3A15, |h, t| mix(h ^ *t as u64));
-    let mut y = Yard { k: Bench::new(seed), stock: Stock::default(), net, solid, house, bone: if house == 1 { S::BLACK_IRON } else { S::BONE }, out: Rows::default() };
+    let mut y = Yard { k: Bench::new(seed), stock: Stock::default(), net, solid, bone: if house == 1 { S::BLACK_IRON } else { S::BONE }, out: Rows::default() };
     for t in which {
         let w = net.way(*t);
         if w.long() < 0.05 { continue; }
@@ -158,7 +157,7 @@ pub fn rows(net: &Net, which: &[Tr], house: u8, solid: &dyn Fn(Vec3) -> bool) ->
             Kind::Rail => y.rail(*t),
             Kind::Cups => y.guides(*t),
             Kind::Belt => y.belt(*t),
-            Kind::Chute => if long_throat(w) { y.gullet(*t) } else { y.slide(*t) },
+            Kind::Chute => if long_throat(w) { y.cage(*t) } else { y.slide(*t) },
             Kind::Lift => y.hoist(*t),
             Kind::Wire => y.wire(*t),
             Kind::Line => y.rope(*t),
@@ -187,7 +186,7 @@ pub fn behind(w: &Lay, s: f32) -> Vec3 {
     let k = ((d.y.abs() - 0.15) / 0.7).clamp(0.0, 1.0);
     Vec3::new(sn, 0.0, c) * (BEHIND * k * k * (3.0 - 2.0 * k))
 }
-/// Is it a gullet, and not a slide? What goes down through more than one floor goes in the dark.
+/// Is it a cage, and not an open slide? What goes down through more than one floor goes behind bars.
 pub fn long_throat(w: &Lay) -> bool {
     w.kind == Kind::Chute && w.long() > 12.5
 }
@@ -515,7 +514,7 @@ impl Yard<'_> {
         }
     }
 
-    // ------------------------------------------------------------- slides and gullets
+    // ------------------------------------------------------------- slides and cages
 
     fn slide(&mut self, t: Tr) {
         let net = self.net;
@@ -539,16 +538,35 @@ impl Yard<'_> {
             if i % 3 == 1 { self.stands(Vec3::from(at.translation) - Vec3::Y * 0.16, at.transform_vector3(Vec3::X), 0.42); }
         }
     }
-    /// A throat as thick as whoever goes down it: ring by ring, so that one sees where they are.
-    fn gullet(&mut self, t: Tr) {
+    /// Down through more than one floor: a trough of plate, and over it a cage of ribs, bone and iron by turns, so close that nobody comes out between them and so far apart that one sees who
+    /// goes down there. Each of them stands on a hinge, and gives a finger's breadth when somebody goes by under it.
+    fn cage(&mut self, t: Tr) {
         let net = self.net;
         let w = net.way(t);
-        let r = GULLET * 0.5;
-        let skin = if self.house == 1 { S::HOSE } else { S::GULLET };
-        let ring = self.stock.get(&mut self.k, "ring", |k| {
-            let line = [[r * 0.84, -0.015], [r * 0.97, 0.03], [r, 0.09], [r * 0.99, 0.17], [r * 0.90, 0.24], [r * 0.82, RING + 0.02]];
-            let rings: Vec<Vec<Vec3>> = line.iter().map(|q| Bench::round(Vec3::NEG_Z * q[1], Vec3::NEG_Z, q[0], 11)).collect();
-            k.skin(&rings, [false, false], skin);
+        let bone = self.bone;
+        let trough = |l: f32| move |k: &mut Bench| {
+            let z = -l * 0.5;
+            k.cube([0.0, -0.02 - SINKS, z], [0.56, 0.035, l], S::STEEL.lit(0.85)).clad(F::Under, S::PLATE_DARK);
+            for x in [-1.0f32, 1.0] { k.cube_r([x * 0.345, 0.10 - SINKS, z], [0.035, 0.28, l], [0.0, 0.0, x * -17.0], S::PLATE_RUST).clad(if x > 0.0 { F::L } else { F::R }, S::STEEL.lit(0.7)); }
+            // (two rods to a side, that the ribs are fastened to)
+            for x in [-1.0f32, 1.0] { for (u, v) in [(0.475, 0.14), (0.315, 0.415)] { k.cube([x * u, v, z], [0.022, 0.022, l], S::IRON); } }
+        };
+        let (long, short) = (self.stock.get(&mut self.k, "cage", trough(0.8)), self.stock.get(&mut self.k, "cage short", trough(0.25)));
+        self.along(w, &[(&long, 0.8), (&short, 0.25)], 0.015);
+        // ---- a rib of bone, with the piece of a spine that it grows out of; a hoop of iron, bolted at the foot
+        let half = |x: f32, v: [[f32; 3]; 4]| v.map(|q| (Vec3::new(q[0] * x, q[1], 0.0), q[2]));
+        let rib = self.stock.get(&mut self.k, "cage rib", |k| {
+            for x in [-1.0f32, 1.0] { k.gut(&half(x, [[0.40, -0.02, 0.020], [0.485, 0.16, 0.032], [0.36, 0.40, 0.034], [0.05, 0.505, 0.030]]), 6, bone); }
+            k.cube([0.0, 0.515, 0.0], [0.13, 0.085, 0.17], bone);
+            k.cube_r([0.0, 0.60, 0.05], [0.030, 0.13, 0.055], [-32.0, 0.0, 0.0], bone);
+        });
+        let hoop = self.stock.get(&mut self.k, "cage hoop", |k| {
+            for x in [-1.0f32, 1.0] {
+                let v = half(x, [[0.405, -0.02, 0.0], [0.485, 0.16, 0.0], [0.33, 0.43, 0.0], [0.0, 0.52, 0.0]]);
+                for q in v.windows(2) { k.beam(q[0].0.into(), q[1].0.into(), 0.055, 0.020, S::IRON); }
+                k.bolt([x * 0.43, 0.02, 0.0], [x, 0.0, 0.0], 0.020, S::STEEL);
+                k.bolt([x * 0.485, 0.14, 0.0], [x, 0.0, 0.0], 0.016, S::STEEL);
+            }
         });
         let n = (w.long() / RING).round().max(1.0) as Id;
         let from = self.k.bones.len() as Id;
@@ -557,21 +575,15 @@ impl Yard<'_> {
             let (at, _) = piece(w, a, b);
             self.k.bones.push(Bone { name: "ring".into(), on: BASE, rest: at, free: false });
             let id = self.k.bones.len() as Id - 1;
-            self.k.on(id, |k| k.put(&ring, Affine3A::from_quat(Quat::from_rotation_z(i as f32 * 0.7))));
+            self.k.on(id, |k| k.put(if i % 3 == 1 { &hoop } else { &rib }, Affine3A::IDENTITY));
         }
         self.out.rings.push(Rings { tr: t, from, n });
-        // ---- straps that hold it, and a hose along it
-        let bone = self.bone;
-        let strap = self.stock.get(&mut self.k, "strap", |k| {
-            let q = r + 0.05;
-            k.gut(&[(Vec3::new(-0.05, q + 0.10, 0.0), 0.022), (Vec3::new(-q * 0.8, q * 0.62, 0.0), 0.030), (Vec3::new(-q, 0.0, 0.0), 0.034), (Vec3::new(-q * 0.70, -q * 0.70, 0.0), 0.034), (Vec3::new(0.0, -q, 0.0), 0.036), (Vec3::new(q * 0.70, -q * 0.70, 0.0), 0.034), (Vec3::new(q, 0.0, 0.0), 0.034), (Vec3::new(q * 0.8, q * 0.62, 0.0), 0.030), (Vec3::new(0.05, q + 0.10, 0.0), 0.022)], 6, bone);
-        });
+        // ---- what it stands on, or hangs from
         let m = (w.long() / 2.2).round().max(1.0) as i32;
         for i in 0..m {
             let s = (i as f32 + 0.5) * w.long() / m as f32;
             let (at, _) = piece(w, (s - 0.1).max(0.0), (s + 0.1).min(w.long()));
-            self.k.put(&strap, at);
-            self.stands(Vec3::from(at.translation) - Vec3::Y * (r + 0.05), at.transform_vector3(Vec3::X), r + 0.02);
+            self.stands(Vec3::from(at.translation) - at.transform_vector3(Vec3::Y) * (SINKS + 0.04), at.transform_vector3(Vec3::X), 0.44);
         }
     }
 

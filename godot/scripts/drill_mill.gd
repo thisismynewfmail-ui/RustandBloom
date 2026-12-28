@@ -84,27 +84,12 @@ func _look(at: Vector3) -> void:
 	game.player.look_at_point(at)
 
 
-## The key that is bound to it; or, with `pad`, the button.
+## The key that is bound to it; or, with `pad`, the button that is for the same.
 func _press(a: String, secs := 0.08) -> void:
-	if not game.args.has("pad"):
+	if game.args.has("pad"):
+		await d._by_pad(a, secs)
+	else:
 		await d._press(a, secs)
-		return
-	for e: InputEvent in InputMap.action_get_events(a):
-		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
-			var down: InputEvent = e.duplicate()
-			var up: InputEvent = e.duplicate()
-			if e is InputEventJoypadButton:
-				down.pressed = true
-				up.pressed = false
-			else:
-				down.axis_value = signf(e.axis_value)
-				up.axis_value = 0.0
-			Input.parse_input_event(down)
-			await d._wait(secs)
-			Input.parse_input_event(up)
-			await d._wait(0.15)
-			return
-	d._check("there is a button for \"%s\"" % a, false)
 
 
 func _empty() -> void:

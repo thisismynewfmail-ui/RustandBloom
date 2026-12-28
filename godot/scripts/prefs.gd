@@ -23,6 +23,11 @@ const COMMANDS := [
 	["slot6", "Sixth", "6", ""], ["slot7", "Seventh", "7", ""], ["slot8", "Eighth", "8", ""], ["slot9", "Ninth", "9", ""],
 ]
 
+## What is on the buttons of a pad (`pad.gd`).
+const BUTTONS := {
+	"jump": "A", "use": "X", "other": "Y", "crouch": "B", "drop": "R3", "sprint": "L3", "bag": "VIEW", "menu": "MENU", "map": "D-UP", "shape": "D-DOWN", "turn": "D-LEFT", "stow": "D-RIGHT", "attack": "RT", "alt": "LT",
+}
+
 ## One is on foot or in a saddle; and in creative mode or not.
 const SHARED := [["vitals", "chase"], ["people", "capsule"]]
 
@@ -36,6 +41,8 @@ var v := {
 	"favourite": {},
 }
 var keys := {}
+## Was it a pad that was touched last? Then it is its buttons that the hints speak of.
+var pad := false
 ## Set while testing: choices then last only as long as the run.
 var quiet := false
 
@@ -142,6 +149,8 @@ func mind() -> Dictionary:
 
 ## The key to show in a hint.
 func hint(command: String) -> String:
+	if pad and BUTTONS.has(command):
+		return BUTTONS[command]
 	var k: String = keys.get(command, ["", ""])[0]
 	return {"mouse1": "LMB", "mouse2": "RMB", "mouse3": "MMB"}.get(k, k)
 

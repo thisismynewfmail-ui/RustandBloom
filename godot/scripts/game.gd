@@ -64,6 +64,7 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
+	add_child(preload("res://scripts/pad.gd").new(self))
 	if args.has("title") and args.has("drill"):
 		# (from the front door: `drill.gd` presses the keys)
 		open("title")

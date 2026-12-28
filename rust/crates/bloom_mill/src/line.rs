@@ -30,8 +30,6 @@ pub enum Way {
     Pegs,
     /// steam, oil, whatever a house needs: so thick, in centimetres
     Pipe(u8),
-    /// a hose as thick as a man, in ribs
-    Gullet(u8),
 }
 impl From<crate::flow::Kind> for Way {
     fn from(k: crate::flow::Kind) -> Way {
@@ -213,20 +211,20 @@ pub fn build_on(t: &Track, w: Way, house: u8, holds: &[Hold]) -> Rig {
             }
             for h in holds { hung(&mut k, t.at(h.s).0, h, bone); }
         }
-        Way::Pipe(cm) | Way::Gullet(cm) => {
+        Way::Pipe(cm) => {
             let r = cm as f32 * 0.005;
-            let ribbed = matches!(w, Way::Gullet(_));
             let sides = if r > 0.25 { 12 } else { 8 };
-            let (n, l) = pieces(t, if ribbed { r * 0.7 } else { (r * 3.0).max(0.5) });
+            let (n, l) = pieces(t, (r * 3.0).max(0.5));
             // rings of corners along it, a painting to every few metres
             let mut from = 0;
             while from < n {
-                let to = (from + if ribbed { 24 } else { 8 }).min(n);
-                let line: Vec<(Vec3, f32)> = (from..=to).map(|i| (t.at(i as f32 * l).0, if ribbed && i % 2 == 1 { r * 0.80 } else { r })).collect();
-                k.gut(&line, sides, if ribbed { if house == 1 { S::HOSE } else { S::GULLET } } else if house == 1 { S::PLATE_DARK } else { S::TANK });
+                let to = (from + 8).min(n);
+                let line: Vec<(Vec3, f32)> = (from..=to).map(|i| (t.at(i as f32 * l).0, r)).collect();
+                k.gut(&line, sides, if house == 1 { S::PLATE_DARK } else { S::TANK });
                 from = to;
             }
-            if !ribbed { let (m, q) = pieces(t, 3.0); for i in 0..=m { let s = (i as f32 * q).clamp(0.05, t.long() - 0.05); let (p, d) = t.at(s); k.flange(p.into(), d.into(), r, if r > 0.3 { 10 } else { 6 }, S::IRON); } }
+            let (m, q) = pieces(t, 3.0);
+            for i in 0..=m { let s = (i as f32 * q).clamp(0.05, t.long() - 0.05); let (p, d) = t.at(s); k.flange(p.into(), d.into(), r, if r > 0.3 { 10 } else { 6 }, S::IRON); }
             for h in holds { struts(&mut k, t, h, r, bone); }
         }
     }
@@ -297,7 +295,7 @@ mod tests {
     #[test]
     fn a_rail_goes_where_the_way_goes() {
         let t = Track::new(&[Vec3::ZERO, Vec3::new(9.0, 0.0, 0.0), Vec3::new(9.0, -5.0, 12.0), Vec3::new(9.0, -11.0, 12.0)], 1.5, false);
-        for w in [Way::Rail, Way::Chute, Way::Cups, Way::Belt, Way::Lift, Way::Wire, Way::Pegs, Way::Pipe(60), Way::Gullet(40)] {
+        for w in [Way::Rail, Way::Chute, Way::Cups, Way::Belt, Way::Lift, Way::Wire, Way::Pegs, Way::Pipe(60)] {
             let r = build(&t, w, 0);
             assert!(r.triangles() > 60, "{w:?}");
             let f = r.solve(&r.still(), &[]);

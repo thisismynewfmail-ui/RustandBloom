@@ -6,7 +6,7 @@
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [crew=fem,basic,..: whoever is in it besides] [many=255] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
-//!   mill line out.png way=rail|chute|cups|pipe|gullet
+//!   mill line out.png way=rail|chute|cups|pipe
 //!   mill time                   how long it takes to work out where everything is
 //!   mill cube out.png [doll=nan,labor] [has=63,15,3,1] [size=300x300] [yaw=30] [k=0,0.4,0.8,1] [side=0.5 | plate=1 | strips=1] [seed=7] [fov=34]    what the cube makes of somebody, from outside to shut
 //!   mill all out.png [ids..] [cols=7] [size=300x260] [at=0.4] [option=0] [house=0] [idle=1]    every machine side by side
@@ -407,7 +407,7 @@ fn main() {
             // a way of every sort, and somebody on it
             use bloom_mill::{line, track::Track};
             let t = Track::new(&[Vec3::new(-3.5, 3.4, 1.5), Vec3::new(3.2, 2.6, 1.5), Vec3::new(3.2, 1.8, -3.0), Vec3::new(-2.0, 1.2, -3.6)], 1.1, false);
-            let w = match o.get("way").copied().unwrap_or("rail") { "chute" => line::Way::Chute, "cups" => line::Way::Cups, "pipe" => line::Way::Pipe(70), "gullet" => line::Way::Gullet(50), _ => line::Way::Rail };
+            let w = match o.get("way").copied().unwrap_or("rail") { "chute" => line::Way::Chute, "cups" => line::Way::Cups, "pipe" => line::Way::Pipe(70), _ => line::Way::Rail };
             let rig = line::build(&t, w, n("house", 0.0) as u8);
             println!("{} triangles, painting {}x{}, {:.1} m", rig.triangles(), rig.w, rig.h, t.long());
             let f = rig.solve(&rig.still(), &[]);

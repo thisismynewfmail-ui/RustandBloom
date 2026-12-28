@@ -210,7 +210,7 @@ fn one_part(net: &Net, which: &[Tr], n: u8, i: usize, solid: &dyn Fn(Vec3) -> bo
 
 /// How something is carried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mount { Frame, Cup, Bed, Slide, Throat, Tray, Plate, Basket, Peg }
+enum Mount { Frame, Cup, Bed, Slide, Cage, Tray, Plate, Basket, Peg }
 fn mount(w: &Lay) -> Mount {
     match w.kind {
         Goes::Rail => Mount::Frame,
@@ -219,7 +219,7 @@ fn mount(w: &Lay) -> Mount {
         Goes::Lift => Mount::Tray,
         Goes::Cups => Mount::Cup,
         Goes::Belt => Mount::Bed,
-        Goes::Chute if ways::long_throat(w) => Mount::Throat,
+        Goes::Chute if ways::long_throat(w) => Mount::Cage,
         Goes::Chute => Mount::Slide,
         Goes::Wire => Mount::Basket,
         Goes::Line => Mount::Peg,
@@ -471,7 +471,7 @@ impl Ways {
         let (at, yaw) = net.stands(tr, s, came);
         // ---- how it stands: upright, or as steep as the way does
         let turn = match how {
-            Mount::Bed | Mount::Slide | Mount::Throat => { let d = w.at(s).1; let x = Vec3::new(yaw.cos(), 0.0, -yaw.sin()); let x = (x - d * x.dot(d)).normalize_or(Vec3::X); Quat::from_mat3(&Mat3::from_cols(x, x.cross(d), -d)) }
+            Mount::Bed | Mount::Slide | Mount::Cage => { let d = w.at(s).1; let x = Vec3::new(yaw.cos(), 0.0, -yaw.sin()); let x = (x - d * x.dot(d)).normalize_or(Vec3::X); Quat::from_mat3(&Mat3::from_cols(x, x.cross(d), -d)) }
             _ => Quat::from_rotation_y(yaw),
         };
         let was = r.at;
@@ -627,14 +627,11 @@ impl Ways {
                 *room * Affine3A::from_quat(leans(&r.swing)) * Affine3A::from_translation(Vec3::NEG_Y * 0.30)
             }
             Mount::Plate => { self.adds(yard, r.tr, Bears::On(Carrier::Plate), r.at, Quat::IDENTITY, true, 0.0, 0.0, 0); *room }
+            Mount::Cage => *room * Affine3A::from_translation(Vec3::NEG_Y * ways::SINKS),
             _ => *room * Affine3A::from_translation(Vec3::Y * 0.02),
         };
-        if how == Mount::Throat {
-            // (one sees nothing of them. But one sees where they are)
-            self.swells.push((r.tr, r.s, if size.y > 0.9 { 1.0 } else { 0.6 }));
-            if let Some(id) = who { m.cast.unseen.insert(id); m.holds(id, h.key(4) | WAY, Milled { room: bed, held: Held { seat: Affine3A::from_rotation_x(std::f32::consts::FRAC_PI_2), ..Default::default() }, ..Default::default() }); }
-            return;
-        }
+        // (behind bars, and those give a little where somebody goes by)
+        if how == Mount::Cage { self.swells.push((r.tr, r.s, if size.y > 0.9 { 1.0 } else { 0.6 })); }
         // ---- somebody
         if let Some(id) = who {
             let on = m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on)) && matches!(p.is, Seen::Soul(_) | Seen::Pair(..));
@@ -668,7 +665,7 @@ impl Ways {
                 let own = match how {
                     // (by the wrist, or by the ankle)
                     Mount::Peg => Affine3A::from_translation(Vec3::NEG_Y * (size.y - 0.10)) * Affine3A::from_quat(Quat::from_rotation_y(d.range(-0.4, 0.4)) * Quat::from_rotation_z(std::f32::consts::PI)),
-                    Mount::Slide => limb_lies(size, &mut d, 0.12, r.s * 1.9),
+                    Mount::Slide | Mount::Cage => limb_lies(size, &mut d, 0.12, r.s * 1.9),
                     Mount::Tray => limb_lies(size, &mut d, 0.12, 0.0),
                     _ => limb_lies(size, &mut d, 0.55, 0.0),
                 };
@@ -978,7 +975,7 @@ impl Ways {
                 m.floor.part(key, q.tongue as usize, &(p.rests[q.tongue as usize] * Affine3A::from_rotation_y((q.deg * k).to_radians())), 0.0, 1.0);
                 m.floor.part(key, q.arm as usize, &(p.rests[q.arm as usize] * Affine3A::from_rotation_z((38.0 * k * (1.0 + 0.2 * (k * 9.0).sin() * (1.0 - k)) * if q.deg > 0.0 { 1.0 } else { -1.0 }).to_radians())), 0.0, 1.0);
             }
-            // ---- a throat is wide where somebody slides down it
+            // ---- a rib gives where somebody slides by under it
             for g in &p.rows.rings {
                 let w = y.net.way(g.tr);
                 let some = self.swells.iter().any(|s| s.0 == g.tr);
@@ -987,7 +984,7 @@ impl Ways {
                     let s = (k as f32 + 0.5) / g.n as f32 * w.long();
                     let wide = self.swells.iter().filter(|q| q.0 == g.tr).map(|q| { let d = (s - q.1) / 0.55; q.2 * (-d * d).exp() }).fold(0.0, f32::max);
                     let b = (g.from + k) as usize;
-                    m.floor.part(key, b, &(p.rests[b] * Affine3A::from_scale(Vec3::new(1.0 + 0.42 * wide, 1.0 + 0.36 * wide, 1.0))), 0.0, 1.0);
+                    m.floor.part(key, b, &(p.rests[b] * Affine3A::from_scale(Vec3::new(1.0 + 0.05 * wide, 1.0 + 0.09 * wide, 1.0))), 0.0, 1.0);
                 }
             }
             // ---- and whatever goes along
