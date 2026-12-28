@@ -588,11 +588,12 @@ fn last(kind: u16) -> f32 {
     if kind == p::CLIMBING_BELT { REACH - 0.03 } else { 1.50 }
 }
 /// Does something that has the lowest of it at that place, seen from a belt that lies along x, lie on it? `long` is how far it reaches
-/// from its middle: what lies along a slope has one end of it lower than the belt is under the middle.
+/// from its middle: what lies along a slope has one end of it lower than the belt is under the middle, and what is broad lies on the bar
+/// ahead of it as well, and so a little higher.
 fn on_belt(kind: u16, at: Vec3, long: f32) -> bool {
     let Some(top) = height_on(kind, at.x) else { return false };
-    let (end, low) = if kind == p::CLIMBING_BELT { (REACH + 0.1, 0.10 + 0.5 * long) } else { (1.53, 0.10) };
-    at.x.abs() < end && at.z.abs() < 0.46 && (top - low..top + 0.12).contains(&at.y)
+    let (end, low, high) = if kind == p::CLIMBING_BELT { (REACH + 0.1, 0.10 + 0.5 * long, 0.12 + (0.6 * long).min(0.15)) } else { (1.53, 0.10, 0.12) };
+    at.x.abs() < end && at.z.abs() < 0.46 && (top - low..top + high).contains(&at.y)
 }
 /// And has it fallen into the mouth of the press, as far down as the rollers?
 fn in_the_mouth(at: Vec3) -> bool {
@@ -1227,12 +1228,19 @@ mod tests {
             st.put_android(id, Berth::Free, low);
             let mut fear = 0.0f32;
             let mut secs = 0.0;
+            let mut way = vec![];
             while st.soc.p(id).alive() && secs < 60.0 {
+                if way.len() as f32 * 5.0 <= secs {
+                    way.extend(st.get(id).map(|a| { let v = a.pos - foot; [v.dot(run), v.y, v.dot(side)].map(|v| (v * 100.0).round() / 100.0) }));
+                }
                 st.tick(0.05);
                 secs += 0.05;
                 fear = fear.max(st.get(id).map_or(0.0, |a| a.heat.fear));
             }
             slow = slow.max(secs);
+            if secs > 20.0 {
+                eprintln!("{} ({:?}) took {secs:.1} s: along it, up and to the side, every five seconds {way:?}", st.soc.p(id).name(), Class::ALL[(2 + k) % 5]);
+            }
             assert!(!st.soc.p(id).alive() && st.soc.p(id).cause == "the press" && st.get(id).is_none() && fear > 0.3, "{}: after {secs:.1} s it is at {:?}, and was {fear:.2} afraid", st.soc.p(id).name(), st.get(id).map(|a| a.pos));
         }
         eprintln!("twenty heads, and none of them was longer on the way than {slow:.1} s");

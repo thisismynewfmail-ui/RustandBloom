@@ -157,6 +157,8 @@ where they are taken to pieces, and the heads are kept on racks. The heads are a
 
 ![A recycling yard](docs/img/android_yard.jpg)
 
+![The hall where they are kept. They are all awake](docs/img/android_racks.jpg)
+
 ![Beside the belt that goes up to the press](docs/img/android_press.jpg)
 
 ![Night: a head in one's hands, a rack of them, and somebody in the lamp](docs/img/android_night.jpg)
