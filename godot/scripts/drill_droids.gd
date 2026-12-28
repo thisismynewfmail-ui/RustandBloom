@@ -297,7 +297,7 @@ func _works() -> void:
 	await d._click("p0")
 	await d._wait(0.2)
 	await d._click("g3")
-	d._check("one may say how good it is to be", s.to == 3 and s.chosen.size() == 1 and d._lit("do"))
+	d._check("one may say how good it is to be", await d._until(func(): return s.to == 3 and s.chosen.size() == 1 and d._lit("do"), 2.0))
 	d._check("and no better than anybody here could make it", best == 5 or not d._lit("g5"))
 	var had := float(s.d["coins"])
 	await d._click("do")
@@ -335,8 +335,7 @@ func _works() -> void:
 	await d._click("t0")
 	await d._click("none")
 	await d._click("p0")
-	await d._wait(0.2)
-	d._check("not for nothing, though", not d._lit("do"))
+	d._check("not for nothing, though", await d._until(func(): return s.chosen.size() == 1 and not d._lit("do"), 2.0))
 	w.tweak(1, "coins", 200000.0)
 	# ---- somebody on the bench: one can look on
 	var whole: int = await _one({"class": "nandroid", "model": 0, "grade": 3, "mine": true})
@@ -361,8 +360,7 @@ func _works() -> void:
 		await d._wait(0.8)
 		await d._click("none")
 		w.works_mend(lot, whole, "left_arm", -1, best)
-		await d._wait(0.8)
-		d._check("and whoever is being seen to is there to be looked at", s._on == whole and s.d["tickets"].any(func(t): return t["whom"] == whole) and s._seen.get("id", 0) == whole)
+		d._check("and whoever is being seen to is there to be looked at", await d._until(func(): return s._on == whole and s.d["tickets"].any(func(t): return t["whom"] == whole) and s._seen.get("id", 0) == whole, 3.0))
 	# ---- the showroom
 	await d._click("room")
 	await d._until(func(): return game.screen != null and String(game.screen.name).begins_with("showroom") and game.screen.age > 0.35, 2.0)

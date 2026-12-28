@@ -334,6 +334,13 @@ impl Society {
                 Some(e)
             }
             Order::Food => {
+                if t.tries == 1 && t.by == PLAYER && self.p(PLAYER).alive() {
+                    // (the player keeps no larder that it could put it in: it brings it to wherever they are by now, and stays with them)
+                    self.tried(id);
+                    self.p_mut(id).follows = PLAYER;
+                    let is = self.whereabouts(PLAYER);
+                    return to(self, Goal::Chat, None, is, 0.5, 0, "it has something for you to eat".into());
+                }
                 if t.tries > 0 {
                     return None;
                 }
@@ -464,6 +471,25 @@ impl Society {
         self.p_mut(id).need.add("purpose", 0.05);
     }
 
+    /// One that the player has sent for something to eat has got to the shop: what it has got it has in its own bag, and it was paid for out of their purse.
+    /// They are told. True if it was out for that.
+    pub(super) fn shops_for_you(&mut self, id: Id, shop: Place) -> bool {
+        if !self.p(id).told.as_deref().is_some_and(|t| t.by == PLAYER && t.what == Order::Food) {
+            return false;
+        }
+        let got = self.buys_food(shop, PLAYER, 5, &|s, one| s.p_mut(id).bag.add(one).is_some());
+        let mut what: Vec<(String, usize)> = vec![];
+        for x in &got {
+            let n = x.name();
+            match what.iter_mut().find(|w| w.0 == n) { Some(w) => w.1 += 1, None => what.push((n, 1)) }
+        }
+        let (name, house) = (self.p(id).given.clone(), self.house_of(shop));
+        let list = what.iter().map(|(n, k)| if *k > 1 { format!("{n} ({k})") } else { n.clone() }).collect::<Vec<_>>().join(", ");
+        let text = if got.is_empty() { format!("{name} has been to {house}, and there was nothing there that you could pay for") } else { format!("{name} has something for you to eat: {list}") };
+        self.notable.push(super::society::News { t: self.clock.t, town: self.p(id).town, act: Deed::Gift, by: id, to: PLAYER, text });
+        true
+    }
+
     /// The nearest place where there is anything to eat to be had over a counter at this hour.
     pub(super) fn somewhere_with_food(&self, id: Id) -> Option<Place> {
         let q = self.p(id);
@@ -501,9 +527,9 @@ impl Society {
     pub(super) fn puts_it_on(&self, who: Id, id: Id) -> f32 {
         let (warm, uneasy) = regard(self, who, Some(id));
         let by = match Manner::of(self, who, Some(id)) { Manner::Kind => 0.97, Manner::Fair => 0.88, Manner::Careless => 0.55, Manner::Cruel => 0.66 };
-        // (whoever put it out themselves, for the night, meant the night)
-        let meant = self.p(id).told.as_deref().is_some_and(|t| t.what == Order::Off && t.by == who && self.clock.t - t.when < 16.0 * HOUR);
-        (by + if meant { 0.35 } else { 0.0 } + 0.3 * warm.min(0.3) - 0.75 * (uneasy - 0.35).max(0.0) - if self.frightens_a_child(who, id) { 0.3 } else { 0.0 }).clamp(0.05, 0.99)
+        // (whoever put it out themselves, for the night, meant the night: not that they come down once more for a glass of water, and it is on again)
+        let meant = match self.p(id).told.as_deref().filter(|t| t.what == Order::Off && t.by == who).map(|t| (self.clock.t - t.when) / HOUR) { Some(h) if h < 5.0 => return 0.02, Some(h) if h < 16.0 => 0.35, _ => 0.0 };
+        (by + meant + 0.3 * warm.min(0.3) - 0.75 * (uneasy - 0.35).max(0.0) - if self.frightens_a_child(who, id) { 0.3 } else { 0.0 }).clamp(0.05, 0.99)
     }
     /// How likely somebody is to have it along for that: for its two hands, for its company, or because it is dark and a long way.
     pub(super) fn takes_it_along(&self, who: Id, id: Id, e: &Errand) -> f32 {
@@ -627,7 +653,9 @@ impl Society {
         // (in most houses there is none, and that is all there is to it)
         let mut v: Vec<Id> = self.present(h).filter(|i| self.people[*i as usize].made() && !self.live.contains(i)).collect();
         // (one that has been put out is company for nobody, and is in nobody's book of who is in. They know where they left it)
-        let up = self.errands[who as usize].as_ref().is_some_and(|e| e.lot == Some(h) && e.goal != Goal::Sleep);
+        // (whoever has got up and goes straight out of the house walks past it all the same)
+        let goes = self.errands[who as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep && self.land.lot_at(e.from[0].floor() as i32, e.from[2].floor() as i32) == Some(h));
+        let up = goes || self.errands[who as usize].as_ref().is_some_and(|e| e.lot == Some(h) && e.goal != Goal::Sleep);
         if up {
             v.extend(self.people[who as usize].ties.iter().map(|t| t.who).filter(|i| self.people.get(*i as usize).is_some_and(|q| q.droid.as_ref().is_some_and(|d| !d.on && d.charge > 0.0) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(h)) && !self.live.contains(i)));
         }
@@ -645,7 +673,7 @@ impl Society {
             let (night, free) = (e.goal == Goal::Sleep && e.lot == Some(h), on && self.p(id).told.is_none());
             let o = if free && night && dice < self.puts_it_out(who, id) {
                 Order::Off
-            } else if !on && charge > 0.0 && !night && e.lot == Some(h) && !self.being_seen_to(id, None) && (5.0..22.0).contains(&self.clock.hour()) && dice < self.puts_it_on(who, id) {
+            } else if !on && charge > 0.0 && !night && (goes || e.lot == Some(h)) && !self.being_seen_to(id, None) && (5.0..22.0).contains(&self.clock.hour()) && dice < self.puts_it_on(who, id) {
                 Order::On
             } else if free && dice < self.takes_it_along(who, id, &e) {
                 Order::Along
@@ -915,11 +943,23 @@ impl Stage {
             return if let Order::Fetch(w) = what { self.asks_them_home(a, w, dt) } else { self.brings_word(a, who, dt) };
         }
         let hand = what.by_hand();
-        let Some(s) = self.shade(who).copied().filter(|s| (s.pos - a.pos).length() < if hand { 2.1 } else { 7.0 }) else { return true };
+        let Some(s) = self.shade(who).copied().filter(|s| (s.pos - a.pos).length() < 7.0) else { return true };
         self.turn(a, yaw_of(s.pos - a.pos), dt);
-        let at = if hand { 3.0 } else { 1.5 };
-        if a.t - dt <= 0.0 {
+        // (it need not be said twice, if one has only had to go after it)
+        let again = hand && a.tend.neck > 0.0 && self.time - a.tend.neck < 14.0;
+        let at = if again { 0.8 } else if hand { 3.0 } else { 1.5 };
+        if hand && a.t < at && (s.pos - a.pos).length() > 1.5 {
+            if again && self.time - a.tend.neck > 9.0 {
+                // (and if it will not stand still they let it be)
+                return true;
+            }
+            a.plan.push_front(Step::Near { who, gap: 0.75, pace: Pace::Walk });
+            a.t = -dt;
+            return false;
+        }
+        if a.t - dt <= 0.0 && !again {
             a.sub = 0.0;
+            a.tend.neck = if hand { self.time.max(0.001) } else { 0.0 };
             let l = self.in_their_words(a.id, who, what, &mut a.rng);
             self.speak(a, who, l, 0.5);
             a.focus = Focus { at: s.eye, who, pull: 1.0, until: self.time + at + 0.6 };
@@ -930,11 +970,11 @@ impl Stage {
                 self.mail.push((who, Msg::Say { from: a.id, topic: Topic::Droid(Cog::Dark, None), secs: 1.3 }));
             }
         }
-        if hand && a.t > 1.7 && a.sub == 0.0 {
+        if hand && a.t > at - 1.3 && a.t < at {
             (a.act, a.tgt, a.rate) = (Act::Operate, Some(s.eye - Vec3::Y * 0.12), 1.0);
         }
-        if a.sub == 0.0 && a.t >= at {
-            a.sub = 1.0;
+        // (once, by the clock of the step itself: what else is written down about it meanwhile may be somebody else's)
+        if a.t >= at && a.t - dt < at {
             let was = self.soc.p(who).droid.as_ref().is_some_and(|d| d.on);
             match self.gives_word(a.id, who, what, "") {
                 Ok(()) if !hand => self.answers_yes(who, a.id, what),
@@ -1297,10 +1337,11 @@ mod tests {
     fn it_carries_a_word_across_the_town() {
         let mut s = corner();
         let id = one(&mut s, Class::Nandroid);
-        let v = grown(&s, Some(s.p(id).town), 2);
+        at_the_hour(&mut s, 11.0);
+        // (somebody who is not in bed at eleven in the morning, as those are who work nights)
+        let v: Vec<Id> = grown(&s, Some(s.p(id).town), 24).into_iter().filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep)).collect();
         let (from, to) = (v[0], v[1]);
         s.give_android(id, from);
-        at_the_hour(&mut s, 11.0);
         let now = s.clock.t;
         {
             let t = s.p_mut(from).tie_mut(to, now);
@@ -1324,6 +1365,35 @@ mod tests {
         assert!(st.soc.p(id).told.is_none(), "{}", st.soc.status(id));
         assert!(q.journal.iter().any(|n| n.text.contains("Bring the ladder") && n.who.contains(&from)), "nobody has told them: {:?}", q.journal.last());
         assert!(q.tie(id).is_some_and(|t| t.known > 0.0) && st.soc.p(from).tie(to).is_some_and(|t| t.last > now));
+    }
+
+    /// The player has sent theirs for something to eat. It goes where there is any, it is paid for out of their purse, it has it in its own bag, they hear of it, and
+    /// it comes to where they are by then.
+    #[test]
+    fn it_brings_you_something_to_eat() {
+        let mut s = corner();
+        let id = one(&mut s, Class::Nandroid);
+        s.people[PLAYER as usize].died = None;
+        s.give_android(id, PLAYER);
+        at_the_hour(&mut s, 11.0);
+        s.p_mut(PLAYER).coins = 60.0;
+        s.p_mut(PLAYER).at = s.p(id).at;
+        (droid(&mut s, id).govern, droid(&mut s, id).dread, droid(&mut s, id).charge) = (0.9, 0.0, 1.0);
+        let (now, at) = (s.clock.t, s.p(id).at);
+        s.p_mut(id).told = Some(Box::new(Told { by: PLAYER, what: Order::Food, when: now, at, words: String::new(), tries: 0 }));
+        let had = |s: &Society| s.p(id).bag.iter().map(|x| super::super::chores::feeds(x) * x.n as f32).sum::<f32>();
+        let (none, tills) = (had(&s), s.lots.values().map(|f| f.took).sum::<f32>());
+        s.sets_out_with(id);
+        assert!(s.errands[id as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.lot.is_some()), "{}", s.status(id));
+        for _ in 0..16 {
+            let t = s.clock.t + 0.25 * HOUR;
+            s.advance(t);
+            if had(&s) > none && s.p(id).told.as_deref().is_none_or(|t| t.tries > 1) { break }
+        }
+        let n = s.notable.iter().find(|n| n.by == id && n.to == PLAYER).expect("the player hears of it").text.clone();
+        eprintln!("{n}; {:.1} coins left; {}", s.p(PLAYER).coins, s.status(id));
+        assert!(had(&s) > none && s.p(PLAYER).coins < 60.0 && s.p(PLAYER).coins >= 0.0, "{n}");
+        assert!(s.lots.values().map(|f| f.took).sum::<f32>() > tills && s.p(id).follows == PLAYER);
     }
 
     /// Whoever cannot bear it in the dark puts it out when they go up, and on again when they come down; whoever is fond of theirs never does. It is the same person
@@ -1387,12 +1457,13 @@ mod tests {
         for _ in 0..40 {
             go_on(&mut st, 0.5);
             words.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { Some((who, text)) } else { None }));
+            eprintln!("{:.1} m apart; {:?}; {:?}", st.gap_to(who, id).unwrap_or(99.0), st.get(who).map(|a| (format!("{:?}", a.react), a.pos, a.t, a.plan.len())), st.get(id).map(|a| (format!("{:?}", a.react), a.pos, a.plan.len())));
             if !st.soc.p(id).droid.as_ref().is_some_and(|d| d.on) {
                 break;
             }
         }
         eprintln!("{words:?}");
-        assert!(!st.soc.p(id).droid.as_ref().is_some_and(|d| d.on), "it is still on: {words:?}");
+        assert!(!st.soc.p(id).droid.as_ref().is_some_and(|d| d.on), "it is still on: {words:?}; {:?}, {}, {:.1} m apart, {:?}", st.could_do(who, id, Order::Off), st.willing(who, id, Order::Off), st.gap_to(who, id).unwrap_or(99.0), st.get(who).map(|a| format!("{:?}, {} things to do, {:.1} s into this one", a.react, a.plan.len(), a.t)));
         assert!(words.iter().any(|w| w.0 == who) && words.iter().any(|w| w.0 == id), "nobody has said a word: {words:?}");
         assert!(st.soc.p(id).told.as_deref().is_some_and(|t| t.what == Order::Off && t.by == who));
         let trust = st.soc.p(id).tie(who).map_or(0.0, |t| t.trust);

@@ -139,7 +139,9 @@ what it carries, how good each part is, what it makes of you, and a key to **pic
 head. With a head between your hands the right button puts it down, or into a lamp, a till, a rack, a terminal or
 onto a body; the left kicks one that lies there; Q throws it. It is awake all the while.
 
-<!-- picture -->
+![Somebody between your own hands](docs/img/android_head.jpg)
+
+![The page of one of them: an arm is missing](docs/img/android_page.jpg)
 
 **Parts have five grades**, from A as it left the works to E, hardly more than the frame, and each time one comes off
 it loses a grade. At X it is broken and no socket will close on it. Rich streets keep theirs in order; in poor ones an arm is
@@ -149,7 +151,9 @@ missing, or somebody else's.
 and stand at a machine that finds every part you have with you and mends what you choose; and a recycling yard,
 where they are taken to pieces, and the heads are kept on racks. The heads are awake too.
 
-<!-- picture -->
+![The showroom of an android works](docs/img/android_houses.jpg)
+
+![A recycling yard](docs/img/android_yard.jpg)
 
 **What people make of them they find out for themselves.** One was sat up with when they had the fever; one was let go, and an
 android stands at their counter now; one grew up with a nandroid in the kitchen, and asks where she is when she has been sold. It goes round a town in

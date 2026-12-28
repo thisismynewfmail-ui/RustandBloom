@@ -69,7 +69,7 @@ where it had been told to wait. What it thinks of whoever sends it is asked firs
 ### What it is out for
 
 `Society::sent_out` is asked before anything else when one of them means to work: whatever goes on wheels and has its post at some place of the town's is on the road most of the night and part of the day
-(`next_stretch`); what sees people home goes to where they come out; a servant whose house has nothing to eat goes for it with the money of whoever has the house; a carrier takes things to people who are not in. In sight those
+(`next_stretch`), a brush's width from the kerb and round the bend with it (`chores::kerb`); what sees people home goes to where they come out; a servant whose house has nothing to eat goes for it with the money of whoever has the house; a carrier takes things to people who are not in. In sight those
 are steps (`on_an_errand`), and out of it the same thing comes of them (`been_out`), to the coin.
 
 ### At the wall

@@ -1987,6 +1987,8 @@ pub(super) mod tests {
                                     near = near.min(left);
                                     n += 1;
                                     assert!(left > 0.0 && ask + coins > bid(&x), "a {} at {ask:.1}, made {to} for {coins:.1}, brings {:.1}; as it was, {:.1} (short of {short:?})", l.label(), bid(&x), bid(&l));
+                                    // (and what is made where there was nothing has cost nobody anything before)
+                                    assert!(grade > 0 || coins > bid(&x) * 1.2, "a new {} for {coins:.1} brings {:.1}", l.label(), bid(&x));
                                 }
                             }
                         }

@@ -567,8 +567,8 @@ impl Stage {
             a.focus = Focus { at: s.eye, who: to, pull: 1.2, until: self.time + 5.0 };
             self.mail.push((to, Msg::Look { at: a.eye(), who: a.id, pull: 1.4 }));
         }
-        if a.sub == 0.0 && a.t > 3.0 {
-            a.sub = 1.0;
+        // (once, by the clock of the step itself)
+        if a.t > 3.0 && a.t - dt <= 3.0 {
             let free = self.get(to).is_some_and(|b| b.react.is_none() && b.bound == Bound::Free && !b.busy_with_you && !b.put);
             let mut r = a.rng.fork("home");
             let comes = free && r.chance(self.soc.comes_home_with(to, a.id));
@@ -871,7 +871,8 @@ mod tests {
         }
         st.get_mut(id).expect("there").plan = [Step::Near { who, gap: 1.2, pace: Pace::Walk }, Step::Tells { who, what: Order::Fetch(who) }, Step::Wait(500.0)].into();
         let mut words = vec![];
-        for _ in 0..30 {
+        // (they may have something to say to it themselves, before it gets a word in)
+        for _ in 0..120 {
             go_on(&mut st, 0.5);
             words.extend(st.events.drain(..).filter_map(|e| if let Event::Say { who, text, .. } = e { Some((who, text)) } else { None }));
             if words.iter().any(|w| w.0 == id) && words.iter().any(|w| w.0 == who) {

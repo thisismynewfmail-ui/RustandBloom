@@ -446,6 +446,8 @@ pub struct Chore {
 /// What is on its mind besides the thing in its hands.
 #[derive(Clone, Debug, Default)]
 pub struct Tend {
+    /// when they last told one of them to hold still for a hand on its neck (`tells_it`)
+    pub neck: f32,
     /// not worth looking for anything to do before then
     pub next: f32,
     /// how many more ways may be looked for, this time of looking
@@ -668,7 +670,8 @@ impl Stage {
             if j.leg == 2 {
                 self.keep_hold(a, j.item);
             }
-            let pace = if matches!(r.at, At::Kerb) || r.low { Pace::Stroll } else { Pace::Walk };
+            // (whoever has a broom goes slowly along with it. Whatever has the brushes underneath sweeps by going)
+            let pace = if matches!(r.at, At::Kerb) && !matches!(a.go, Go::Roll) || r.low { Pace::Stroll } else { Pace::Walk };
             return match self.go(a, to, ok, pace, dt) {
                 Reach::Going(v) if j.t < 45.0 => {
                     if r.low && self.time % 2.0 < dt {
@@ -1539,7 +1542,18 @@ pub fn gutter(t: &Town, x: i32, z: i32) -> bool {
 }
 /// The next bit of it, some metres on, the way one was going; and if there is none in sight, wherever the nearest is.
 pub fn kerb(t: &Town, at: Vec3, way: Vec3, r: &mut Rng) -> Option<Vec3> {
-    let to = |x: i32, z: i32| t.ix(x, z).map(|i| Vec3::new(x as f32 + 0.5, t.h2.at(i) as f32 * 0.5 + 1.0, z as f32 + 0.5));
+    // (a brush's width from the kerb. With its middle over the very edge it would be up on the pavement and down again wherever the
+    // street bends)
+    let to = |x: i32, z: i32| {
+        let i = t.ix(x, z)?;
+        let mut off = Vec3::ZERO;
+        for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            if t.tile_at(x + a, z + b) != ROAD {
+                off -= Vec3::new(a as f32, 0.0, b as f32);
+            }
+        }
+        Some(Vec3::new(x as f32 + 0.5, t.h2.at(i) as f32 * 0.5 + 1.0, z as f32 + 0.5) + off.normalize_or_zero() * 0.4)
+    };
     let mut best: Option<(f32, Vec3)> = None;
     for k in 0..40 {
         let (w, d) = (k as f32 * 0.314 + r.f32() * 0.3, 3.0 + (k % 5) as f32 * 1.3);
