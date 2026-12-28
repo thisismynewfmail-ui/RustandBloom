@@ -1,0 +1,11 @@
+#!/bin/bash
+# takein <name>: the newest of the shared tree into your copy, joined with what you have changed. Where both have changed the same lines it says so, and marks them in the files
+# (<<<<<<< yours, >>>>>>> the shared tree): settle them there, and run it again.
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; C=$S/copy/${1:?a name}; cd $C || exit 1
+n=$(git diff --name-only --diff-filter=U | wc -l); m=$(grep -lE '^(<<<<<<<|>>>>>>>) ' $(git diff --name-only HEAD 2>/dev/null) 2>/dev/null | wc -l)
+[ "$m" -gt 0 ] && { echo "there are still marks in:"; grep -lE '^(<<<<<<<|>>>>>>>) ' $(git diff --name-only HEAD); exit 1; }
+[ -n "$(git status --porcelain | head -1)" ] && git add -A && git -c commit.gpgsign=false commit -q --no-edit -m "$1: under way" 2>/dev/null
+new=$(git -C $R rev-parse HEAD)
+git merge-base --is-ancestor $new HEAD && { echo "you have the newest already ($(git -C $R log --oneline -1 | cut -c1-80))"; exit 0; }
+if git -c commit.gpgsign=false merge -q -m "$1: the newest of the shared tree" $new > /dev/null 2>&1; then echo "taken in: $(git -C $R log --oneline -1 | cut -c1-90)"
+else echo "IN DISPUTE, settle these and run it again:"; git diff --name-only --diff-filter=U; exit 1; fi

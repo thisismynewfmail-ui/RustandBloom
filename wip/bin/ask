@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+# ask <build> <filters..>: has the pool run what matches, waits, and says what came of it
+import os,sys,time,json,subprocess,tempfile
+S='/tmp/claude-0/s/988394540130/scratchpad'; D=S+'/tb'
+b=sys.argv[1]; a=sys.argv[2:]; flag='--ignored' if '--ignored' in a else ''; exact='--exact' in a
+skip=[a[i+1] for i,x in enumerate(a) if x=='--skip']+[x[7:] for x in a if x.startswith('--skip=')]
+fil=[x for i,x in enumerate(a) if not x.startswith('--') and not (i and a[i-1]=='--skip')]
+ls=lambda f: [l[:-6] for l in subprocess.run([b,'--list']+f,capture_output=True,text=True).stdout.split('\n') if l.endswith(': test')]
+ign=set(ls(['--ignored'])); al=[t for t in ls([]) if (t in ign)==bool(flag)]
+ts=[t for t in al if (not fil or any((x==t if exact else x in t) for x in fil)) and not any(x in t for x in skip)]
+if not ts: print('no test is called anything like that'); sys.exit(0)
+R=lambda n: f"{D}/res/{os.path.basename(b)}/{n.replace('::','.')}{flag}"
+if os.environ.get('AGAIN'):
+    for t in ts:
+        if os.path.exists(R(t)): os.remove(R(t))
+w=f'{D}/want/{int(time.time())}-{os.getpid()}.json'; json.dump({'pid':os.getpid(),'bin':b,'flag':flag,'tests':ts},open(w+'.tmp','w')); os.replace(w+'.tmp',w)
+had=sum(os.path.exists(R(t)) for t in ts); print(f'{len(ts)} tests, {had} of them have been run with this build already',flush=True)
+end=time.time()+max(int(os.environ.get('LIMIT','1500')),900)
+loud=os.environ.get('NOCAPTURE')
+def done(t):
+    if not os.path.exists(R(t)): return False
+    return not loud or '(what it printed is here when' not in open(R(t),errors='replace').read(400)
+while time.time()<end and not all(done(t) for t in ts): time.sleep(0.7)
+try: os.remove(w)
+except OSError: pass
+o=tempfile.NamedTemporaryFile('w',dir=D,prefix='out.',suffix='.log',delete=False); bad=[]; ok=0; miss=[]
+for t in ts:
+    if not os.path.exists(R(t)): miss.append(t); o.write(f'test {t} ... NOT RUN\n'); continue
+    s=open(R(t),errors='replace').read(); head,_,body=s.partition('\n')
+    o.write(f'---- {t} ----\n{body}\ntest {t} ... {"ok" if head.startswith("ok") else "FAILED"}   ({head})\n')
+    if head.startswith('ok'): ok+=1
+    else: bad.append((t,head,body))
+o.close(); n=int(os.environ.get('CHARS','9000'))
+for t,h,body in bad:
+    i=body.find('panicked at'); print(f'test {t} ... FAILED ({h})\n'+(body[max(0,body.rfind(chr(10),0,i)):][:max(500,n//max(1,len(bad)))] if i>=0 else body[-600:]))
+if os.environ.get('NOCAPTURE'): print(open(o.name).read()[-7000:])
+if miss: print('TIME IS UP; not run yet:',' '.join(miss)[:1500])
+print(f'test result: {"FAILED" if bad or miss else "ok"}. {ok} passed; {len(bad)} failed; {len(miss)} not run\n(all of it: {o.name})'); sys.exit(101 if bad or miss else 0)

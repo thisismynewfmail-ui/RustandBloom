@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+# clash [file..]: shows every conflict that is open, with a few lines round it
+import subprocess,sys,re
+R='/home/user/RustandBloom/'
+fs=sys.argv[1:] or subprocess.run(['git','-C',R,'diff','--name-only','--diff-filter=U'],capture_output=True,text=True).stdout.split()
+for f in fs:
+    L=open(R+f).read().split('\n'); i=0; n=0
+    print('#### ',f)
+    while i<len(L):
+        if L[i].startswith('<<<<<<<'):
+            n+=1; j=i
+            while not L[j].startswith('>>>>>>>'): j+=1
+            print(f'-- {n} at {i+1}'); print('\n'.join(q[:260] for q in L[max(0,i-3):j+4])); i=j
+        i+=1

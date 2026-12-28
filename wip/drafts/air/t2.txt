@@ -1,0 +1,6 @@
+test hall::tests::a_hearth_breathes ... ok
+test hall::tests::the_game_has_the_same_fire ... ok
+test hall::tests::the_haze_keeps_to_the_hall ... ok
+test hall::tests::a_fire_lights_what_looks_at_it ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 33 filtered out; finished in 0.03s
+done

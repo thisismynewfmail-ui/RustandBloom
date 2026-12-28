@@ -1,0 +1,226 @@
+# What stations_hands said and did, in order (213 steps), until everything was paused on 28 December at 13:59
+
+**11:09** I'll start by reading the binding notes and rules.
+- 11:09 Bash: List scratchpad, notes and mill picture folders
+- 11:09 Bash: Count the size of the notes to read
+- 11:09 Bash: Read the binding contract
+- 11:09 Bash: Read working rules, kit guide and interfaces
+- 11:09 Bash: Read the frame notes
+- 11:09 Bash: Read book A, first part
+- 11:09 Bash: Read book A, second part
+- 11:09 Bash: Read book A, third part
+- 11:10 Bash: Read book B, first part
+- 11:10 Bash: Read book B, second part
+- 11:10 Bash: Read book B, third part
+- 11:10 Bash: Read book A stations 8 to 14
+- 11:10 Bash: Read book A stations 14 to 20
+- 11:10 Bash: List the crate files with their sizes
+- 11:10 Bash: Read crate root and station module
+- 11:10 Bash: Read the pattern stations
+- 11:10 Bash: Read the score module
+- 11:10 Bash: Read the phrases
+- 11:10 Bash: Read the shapes module
+- 11:10 Bash: Read the kit, first half
+- 11:10 Bash: Read the kit, second half
+- 11:10 Bash: Read undoer first half
+- 11:10 Bash: Read undoer second half
+- 11:10 Bash: Read the dock
+- 11:10 Bash: Read the robin and plain
+- 11:10 Bash: Read score part 1
+- 11:10 Bash: Read score part 2
+
+**11:10** Now the rest of the kit (arms, rig, body, stuff, check, cup, hanger) and my own four files as they stand.
+- 11:10 Bash: Read my four station files as they stand
+- 11:10 Bash: Read the arms
+- 11:10 Bash: Read the body
+- 11:10 Bash: Read the rig
+- 11:10 Bash: Read check, stuffs, cup, hanger
+- 11:10 Bash: Read the picture tool
+- 11:10 Bash: Read the cuber, dice and dolls
+- 11:10 Bash: Check module and current folder state
+- 11:10 Bash: Stuffs, cup, hanger, dice
+- 11:10 Bash: Read the cuber body
+
+**11:10** Others are actively editing the tree (`throat.rs` just landed). Let me see the newest `mod.rs`, `throat.rs`, `draw.rs`, `fly.rs`, `paint.rs`, `line.rs`, `track.rs`, and the pictures of the sketches.
+- 11:10 Bash: Read newest module table and top of throat
+- 11:10 Bash: List what throat offers
+- 11:10 Bash: Read flying things, lines and tracks
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_vaultg.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_crop.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_heads.png
+- 11:11 Bash: Look at the racks, house sketch and dolls folders
+- 11:11 Bash: Read the head machines notes for manner and racks
+- 11:11 Bash: Find where racks stand in the house sketch and the rack berths
+- 11:11 Bash: Read the flow notes
+- 11:11 Bash: See how the heads' group builds the rack
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p1.png
+- 11:13 Bash: Read the paint module
+- 11:13 Bash: Read the picture maker and dolls
+- 11:13 Bash: Read sketch B2 (vault, graft, muster, hopper)
+- 11:13 Bash: Look for sketch A and the held module
+- 11:13 Bash: Make my own working copy of the crate
+- 11:14 Bash: Write a sync script and build my copy
+- 11:15 Bash: Re-read the changed working rules
+- 11:15 Bash: Try the picture tool on the undoer
+- 11:15 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/u.png
+- 11:19 Bash: Sync and list score functions and doll helpers
+- 11:19 Bash: Read how the throat is built and what it exposes
+- 11:19 Bash: Read what throats do by themselves and manners
+- 11:19 Bash: Read the newest score additions
+- 11:19 Bash: See the newest picture tool before forking it
+- 11:20 Bash: Fork the picture tool with several people, racks and shelf heads
+
+**11:23** Tools are ready. Now the first station: the vault. I'll write the geometry, habits and scores in one go, then look at it hard.
+- 11:25 Bash: Write the vault's geometry and habit, then compile
+- 11:26 Bash: Look at how the stage is set up in the newest tool
+- 11:26 Bash: Fix the fork, build it and take the first pictures of the vault
+- 11:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/v1.png
+- 11:27 Bash: Make the arms rest on parts that are made before them, and look in mill light
+- 11:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/v2.png
+- 11:28 Bash: Look at the librarian from the side and from in front
+- 11:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/v3.png
+- 11:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/v4.png
+- 11:29 Bash: Ask where the parts of the arms are
+- 11:31 Bash: Let the arm follow the ring it holds with, owl neck, livelier strolls
+- 11:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/v3.png
+- 11:34 Bash: Write all six scores of the vault and compile
+- 11:34 Bash: Fix the borrow problems and build
+- 11:34 Bash: Look at twelve moments of putting somebody away
+- 11:35 Bash: Build again and look at putting away
+- 11:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/p1.png
+- 11:36 Bash: Closer pictures of putting away from the desk's side
+- 11:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/p2.png
+- 11:37 Bash: Check the vault for faults
+- 11:37 Bash: Look at fetching to the hatch and at putting two apart
+- 11:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/f1.png
+- 11:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/f2.png
+- 11:38 Bash: Fix the held head's facing, write what is said, check again
+- 11:40 Bash: Look at the row turned to the wall and the row put out
+- 11:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/w1.png
+- 11:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/w2.png
+- 11:41 Bash: Look at the notice, and at the black house, narrow and wide
+- 11:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/n.png
+- 11:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/k1.png
+- 11:42 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/k2.png
+- 11:42 Bash: Trim the wide wall, light the black house, check, hand in the first vault
+- 11:43 Bash: See what is new in the kit: rides and idle hands
+- 11:43 Bash: Read newest interface notes, phrases and the job
+- 11:44 Bash: Read walking, palms, rides and cords
+- 11:44 Bash: Read the newest score functions and how it is laid over the habit
+- 11:44 Bash: Read seats, perches, fists and pins as they are now
+- 11:44 Bash: Take the newest kit and build again
+- 11:44 Bash: See what changed in the picture tool
+- 11:45 Bash: Adapt my fork of the tool to the newest version
+- 11:45 Bash: Go on with a local rename until the clash in the tree is solved
+- 11:49 Bash: Look at the hand as a tool, and at how cords are paid out
+- 11:52 Bash: Write the potting shed's geometry and habits, and compile
+- 11:52 Bash: Fix and look at the potting shed for the first time
+- 11:53 Bash: Build and look at the potting shed
+- 11:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g1.png
+- 11:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g2.png
+- 11:58 Bash: Write the potting shed's scores and compile
+- 11:59 Bash: Untangle the borrowed hands and compile
+- 12:01 Bash: Check the potting shed and look at sixteen moments of potting
+- 12:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g3.png
+- 12:03 Bash: Make the table first, soften lamp and smoke, look again from nearer
+- 12:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g3.png
+- 12:06 Bash: Fix the pitch's rest, check, and look at two other options
+- 12:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g4.png
+- 12:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g5.png
+- 12:11 Bash: Slow down taking out, write what is said there, look at two pots and the black house
+- 12:14 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g6.png
+- 12:14 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/g7.png
+- 12:14 Bash: Ask how brightly the second lamp burns and when
+- 12:14 Bash: Make room for the second thing, sync, check, hand in graft and vault
+- 12:21 Bash: See how the plant's plan uses my stations
+- 12:21 Bash: Read how the plant chooses options and hands over places
+- 12:21 Bash: See how jobs are filled and where the vault's racks stand in the house
+- 12:21 Bash: See how the house furnishes the vault, and how the hopper's options are filled
+- 12:21 Bash: See how the background build is going
+- 12:22 ListAgents: {}
+- 12:22 Bash: See how busy the machine is and whether my build is through
+- 12:25 Bash: Write the crop's geometry, places and habits
+- 12:29 Bash: Write the crop's scores and compile
+- 12:30 Bash: Fix, build and look at the crop from the gallery and from below
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h1.png
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h2.png
+- 12:34 Bash: Check the crop and look at one swallow with a dozen others in it
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h3.png
+- 12:36 Bash: Look closer at the bars, the swallow and the gullet from below
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h4.png
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h5.png
+- 12:39 Bash: Open up the view, lengthen the arm, write what is said, build and check
+- 12:43 Bash: Look at the cough and at the search with the lamp
+- 12:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h6.png
+- 12:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/h7.png
+- 12:45 Bash: Tone the lamp down, show the face on the rim, hand the crop in, sync
+- 12:46 Bash: See how the game will hold a head that becomes a whole person
+- 12:47 Bash: Add the one missing thing to my copy of the score
+
+**12:47** Now the puppet theatre: geometry, the absent puppet that dances by itself, and all four scores.
+- 12:51 Bash: Write the puppet theatre whole and compile
+- 12:52 Bash: Sync again and see what changed in the picture tool
+- 12:53 Bash: Read the newest picture tool
+- 12:53 Bash: Read the rest of the picture tool
+- 12:53 Bash: Adapt my picture tool to the newest common one
+- 12:53 Bash: Stub the missing scale in my copy and compile
+- 13:03 Bash: Check the library for errors, which is quicker than building
+- 13:13 Bash: Check the library in the background, patiently
+- 13:13 Bash: Read what the notes say about rebuild again
+- 13:13 Bash: See the tone of my own lines in the potting shed
+- 13:13 Bash: Read the binding rules again after the break, and the state of the check
+- 13:13 Bash: See how far the check is
+
+**13:13** Let me write what is said in the theatre while that runs.
+- 13:14 Bash: Write what is said in the puppet theatre, and match topics with lines
+- 13:14 Bash: Wait a little for the check
+- 13:18 Bash: Build my picture tool in the background
+- 13:18 Bash: See which pictures can go, and how much room there is
+- 13:19 Bash: Clear out old pictures and prepare the first batch of the theatre
+- 13:19 Bash: See what the common habit file offers now
+- 13:19 Bash: Wait for the build
+- 13:22 Bash: See how a machine's habits are heard
+- 13:22 Bash: See what my stations sound like at rest
+- 13:22 Bash: See which of my sounds nobody has made yet
+- 13:22 Bash: Check the build and the notes on sounds
+- 13:23 Bash: Match my sound names exactly against the lists
+- 13:23 Bash: Use only sounds that exist, in my copy and in the crop that I had handed in
+- 13:23 Bash: Wait for the build a little longer
+- 13:26 Bash: See how large other people's stations are and who uses what of them
+- 13:26 Bash: Write a script that makes sticks of other people's stations in my copy
+- 13:26 Bash: Wait for the build
+- 13:28 ToolSearch: {"query": "select:TaskStop,Monitor"}
+- 13:28 TaskStop: {"task_id": "bdsqc8c9a"}
+- 13:28 Bash: Make the others sticks in my copy and build that
+- 13:29 Bash: Leave the options out of the sticks and build
+- 13:30 Bash: Give the stick of the lamp its one public function and build
+- 13:31 Bash: Name the type in full and build
+- 13:36 Bash: First look at the puppet theatre, and the check
+- 13:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/r1.png
+- 13:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/r2.png
+- 13:39 Bash: Look up the limits and how parts are given
+- 13:39 Bash: Look for limits on parts and corners
+- 13:39 Bash: Count where the parts of the theatre go
+- 13:40 Bash: Look up tools and which way an elbow goes
+- 13:40 Bash: Read my own helpers again
+- 13:40 Bash: See what a cord does when it is drawn longer than it is, and how elbows are told
+- 13:40 Bash: Read how a cord is laid out
+- 13:40 Bash: Read how arms are bent, and the kit's shapes
+- 13:41 Bash: Look at the new limb and at the offer
+- 13:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/r3.png
+- 13:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/gardener/r4.png
+- 13:44 Bash: Read the measures of the dock
+- 13:45 Bash: Read how carried parts and turns are put together
+- 13:45 Bash: Look up how turns multiply and what else a score can do
+- 13:47 Bash: Build the great hand, the face over the arch and what hangs from it
+- 13:48 Bash: Read the small helpers I build on
+- 13:49 Bash: Rewrite the garden, the habit and the parts of the score; then look at the walking again
+- 13:50 Bash: Let the great hand walk them, play with them and pick them up
+- 13:52 Bash: Let the great hand bring the apron, rewrite the offer, and check for errors
+- 13:53 Bash: Check again
+- 13:54 Bash: Read the arrival at the crop again
+- 13:55 Bash: Make two sorts of people run the crop, let somebody hold a hand, and check
+- 13:55 Bash: Build, and check both the theatre and the crop
+- 13:59 Bash: Trace the arm where it jumps
