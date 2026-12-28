@@ -168,6 +168,8 @@ pub struct Clocks {
     pub near: f32,
     /// since eyes have rested on its face
     pub stare: f32,
+    /// how long that had been going on (the longer of the two) when they went
+    pub stood: f32,
     /// since a neighbour's head was taken
     pub lost: f32,
     /// since it has had nobody in it
@@ -178,7 +180,7 @@ pub struct Clocks {
 }
 impl Default for Clocks {
     fn default() -> Clocks {
-        Clocks { near: -999.0, stare: -999.0, lost: -999.0, empty: -999.0, night: 0.0, rain: 0.0 }
+        Clocks { near: -999.0, stare: -999.0, stood: 0.0, lost: -999.0, empty: -999.0, night: 0.0, rain: 0.0 }
     }
 }
 /// How far something has come that began so many seconds ago and takes `up` to get there, and goes again within `down` once it has ended.

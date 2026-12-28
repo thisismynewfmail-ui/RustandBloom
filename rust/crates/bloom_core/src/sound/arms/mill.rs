@@ -62,9 +62,13 @@ pub const ON: &[&str] = &[
 const ALSO: &[(&str, &str)] = &[
     ("on", "magnet_on"), ("off", "magnet_off"), ("out", "cube_out"), ("pour", "pour_start"), ("wheel", "ratchet"), ("grab", "take"), ("back", "reverse"),
     ("breathe", "breath"), ("uncuff", "unclip"), ("whip2", "whip"), ("drawer2", "drawer"), ("copy.tear", "weep"), ("thud", "set"), ("catch", "shred_catch"), ("key_turn", "keyturn"),
+    ("beat_missed", "beat"), ("bulb", "socket_turn"), ("burst", "glass"), ("clank", "clang"), ("clink", "zing"), ("clip_on", "clip"), ("creak", "joint"), ("crease", "fold"),
+    ("drum_home", "drum"), ("figures", "index"), ("flaps", "flapdown"), ("gives", "give"), ("lever", "toggle"), ("measure", "tape"), ("page", "leaf"), ("pluck", "cord"),
+    ("switch_off", "switch"), ("tin", "plate"), ("scrape", "wipe"),
 ];
 const ALSO_ON: &[(&str, &str)] = &[
     ("collar", "ringgear"), ("gantry", "crane"), ("field", "magnet"), ("coil", "magnet"), ("gas", "lampgas"), ("spindle", "wheel"), ("chain", "chainrun"), ("hoist", "hoistmotor"), ("last", "hums"),
+    ("cart", "rollers"), ("drag", "strain"), ("lung", "lungs"), ("ratchet", "winder"), ("rattle", "shake"), ("reel", "reels"), ("roll", "rollers"), ("slide", "brush"), ("rub", "brush"),
 ];
 
 /// Every name there is, whole.
@@ -293,7 +297,7 @@ mod tests {
     #[test]
     fn the_script_knows_them_by_name() {
         let t = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../godot/scripts/mill_noise.gd")).expect("the script");
-        let words: BTreeSet<&str> = ONCE.iter().chain(ON).map(|w| w.rsplit('.').next().unwrap_or(w)).chain(["far"]).collect();
+        let words: BTreeSet<&str> = ONCE.iter().chain(ON).map(|w| w.rsplit('.').next().unwrap_or(w)).chain(ALSO.iter().chain(ALSO_ON).map(|q| q.0)).chain(["far"]).collect();
         for list in ["const REACH := {", "const MOST := {", "const RUNS := {"] {
             let part = t.split(list).nth(1).and_then(|q| q.split('}').next()).unwrap_or_else(|| panic!("there is no {list}"));
             let keys: Vec<&str> = part.split('"').skip(1).step_by(2).collect();

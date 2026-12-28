@@ -332,7 +332,7 @@ fn mast(k: &mut Bench, s: &Spec, bone: Stuff, light: (Stuff, [f32; 3])) {
     let tool = k.arms[claw].tool;
     k.on(tool, |k| { k.lathe([0.0, -0.04, 0.0], [0.0, -1.0, 0.0], &[[0.028, 0.0], [0.044, 0.03], [0.040, 0.10], [0.026, 0.14]], 8, S::STEEL); });
     // ---- and one points, taps, dusts, and lays a finger on lips: a single long finger
-    let quill = k.on(torso, |k| limb(k, "quill", [-0.34, 0.23, -0.02], [180.0, 0.0, 0.0], Size { upper: 0.80, fore: 0.80, heft: 0.080 }, Look::Insect, Tool::Bare(0.06), [-0.22, 0.12, -0.52], [0.25, 0.45, -1.0]));
+    let quill = k.on(torso, |k| limb(k, "quill", [-0.34, 0.23, -0.02], [180.0, 0.0, 0.0], Size { upper: 0.87, fore: 0.87, heft: 0.080 }, Look::Insect, Tool::Bare(0.06), [-0.22, 0.12, -0.52], [0.25, 0.45, -1.0]));
     k.arms[quill].l3 = 0.30;
     let tool = k.arms[quill].tool;
     k.on(tool, |k| {
@@ -669,7 +669,7 @@ fn takes_up(s: &mut Score, rig: &Rig, j: &Job, k: &Keeper, m: &Hands, q: &mut Ha
     // (a finger under the chin; or a lock laid straight; or only a tap on the crown: is there anybody in?)
     match s.dice.below(3) {
         0 => { let chin = Spot::limb(J::Neck, [-0.10, 0.09, -0.12]); s.point(q, Way::Dir(Vec3::new(0.3, -0.35, -1.0)), 0.4); s.to(q, chin.off([-0.10, 0.06, 0.12]), m.secsish(0.7), Ease::Stalk); s.to(q, chin, m.secsish(0.3), Ease::Soft); turn(s, q.t, 0.5, Quat::from_rotation_y(-0.42) * Quat::from_rotation_x(0.16)); s.wait(q, m.secsish(0.8 + j.cruel)); turn(s, q.t, 0.4, Quat::IDENTITY); }
-        1 => { let hair = Spot::limb(J::Head, [-0.12, 0.17, -0.02]); s.point(q, Way::To(hair), 0.4); s.to(q, hair.off([0.0, 0.12, 0.05]), m.secsish(0.7), Ease::Stalk); s.wipes_up(q, m, hair, Vec3::new(-0.3, 1.0, 0.2)); }
+        1 => { let hair = Spot::limb(J::Head, [-0.12, 0.17, 0.05]); s.point(q, Way::To(hair), 0.4); s.to(q, hair.off([0.0, 0.12, 0.05]), m.secsish(0.7), Ease::Stalk); s.wipes_up(q, m, hair, Vec3::new(-0.3, 1.0, 0.2)); }
         _ => { let top = Spot::limb(J::Head, [0.02, 0.215, 0.02]); touches(s, q, m, top, Vec3::new(-0.1, 1.0, 0.35).normalize(), s.dice.clone().int(1, 3)); }
     }
     s.home(q, 0.7);

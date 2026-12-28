@@ -40,9 +40,9 @@ const REACH := {
 	"hoist": 8.0, "ladle_tip": 13.0, "pour_start": 12.0, "slag": 8.0, "bail": 10.0, "dropload": 14.0, "petals": 13.0, "ringout": 12.0, "ram4": 8.0, "cube_out": 9.0, "cube_drop": 12.0, "stack": 9.0, "chute": 8.0, "tumble": 10.0,
 	"stripfall": 7.5, "clang": 17.0, "let": 13.0, "lift": 7.5, "bars": 9.0, "beat": 12.0, "lean": 8.0, "tube": 7.0, "zing": 6.0, "run": 6.0, "turn": 8.0,
 	"far": 26.0, "still": 6.0,
-	"belch": 14.0, "bell_home": 10.0, "burst": 7.5, "clangs": 14.0, "clank": 8.0, "furnace_in": 20.0, "furnace_open": 13.0, "furnace_shut": 16.0, "gong": 24.0, "rake": 6.0, "retch": 11.0,
-	"ring_dull": 3.0, "sizzle": 5.0, "spill": 11.0, "stopped": 13.0, "tapping": 8.0, "tin": 5.0, "alarm": 8.0, "crackle": 3.0, "label": 2.0, "switch": 3.0, "bell_one": 5.0, "crumble": 6.0, "cut": 5.0,
-	"glass": 2.0, "hose": 8.0, "squelch": 3.0, "lance": 10.0, "neck": 3.0, "cord": 3.0, "slide": 5.0, "lung": 3.0, "pulse": 3.0, "hums": 2.5,
+	"burst": 7.5, "clank": 8.0, 
+	"tin": 5.0, "alarm": 8.0, "crackle": 3.0, "label": 2.0, "switch": 3.0, "bell_one": 5.0, "crumble": 6.0, "cut": 5.0,
+	"glass": 2.0, "hose": 8.0, "squelch": 3.0, "neck": 3.0, "cord": 3.0, "slide": 5.0, "lung": 3.0, "hums": 2.5,
 	"heart": 15.0, "furnace": 13.0, "pour": 11.0, "jaws": 15.0, "shredder": 13.0, "shake": 10.0, "crane": 12.0, "bridge": 13.0, "water": 9.0, "wash": 7.5, "grind": 8.0, "saw": 7.0, "weld": 7.0, "pump": 6.0, "fan": 7.5, "belt": 5.0,
 	"rail": 5.0, "chainrun": 6.0, "magnet": 11.0, "flywheel": 9.0, "growl": 9.0, "shafts": 9.0, "capstan": 7.0, "winch": 6.0, "steamwait": 8.0, "choir": 16.0, "organ": 8.0,
 }

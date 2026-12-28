@@ -280,7 +280,8 @@ impl Heads {
             }
             let mid = o.seats.iter().flatten().next().map_or(o.pos + Vec3::Y * 1.2, |s| Vec3::from(s.1.translation) + Vec3::Y * 0.2);
             let foot = Vec3::new(mid.x, o.pos.y, mid.z);
-            let near = you.here && (you.pos - foot).length() < COMES || cast.near(foot, COMES).any(|v| (v.0.y - foot.y).abs() < 2.2);
+            let far = if o.clocks.near >= 0.0 { COMES + 0.5 } else { COMES };
+            let near = you.here && (you.pos - foot).length() < far || cast.near(foot, far).any(|v| (v.0.y - foot.y).abs() < 2.2);
             // (one's own eyes, and everybody else's)
             let rests = |s: &(Id, Affine3A, Mask)| {
                 let face = s.1.transform_point3(Vec3::new(0.0, 0.2, -0.18));
@@ -293,6 +294,8 @@ impl Heads {
             let tick = |c: &mut f32, on: bool| *c = if on { if *c < 0.0 { 0.0 } else { *c + dt } } else if *c >= 0.0 { -dt } else { *c - dt };
             tick(&mut o.clocks.near, near);
             tick(&mut o.clocks.stare, stared);
+            let there = o.clocks.near.max(o.clocks.stare);
+            if there >= 0.0 { o.clocks.stood = there; }
             for (c, on) in o.stares.iter_mut().zip(each) { tick(c, on) }
             tick(&mut o.clocks.empty, o.heads.iter().all(|h| h.is_none()));
             if lost { o.clocks.lost = 0.0 } else if o.clocks.lost >= 0.0 { o.clocks.lost += dt; if o.clocks.lost > 600.0 { o.clocks.lost = -1.0 } }

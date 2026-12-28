@@ -256,9 +256,12 @@ impl Figure {
         // the head turns to what it cannot help looking at
         let (cu, cb) = (bent * Vec3::Y, bent * Vec3::Z);
         let look = h.sees.map(|s| (s - neck).normalize_or(-cb)).unwrap_or(-cb);
-        let fwd = (-cb).lerp(look, 0.80 * (h.fight * 3.0).min(1.0)).normalize_or(-cb);
+        // (as far as a neck goes round: what is right behind them they do not turn to, or they would have their face now on this side and now on that)
+        let behind = ((look.dot(-cb) + 0.85) / 0.60).clamp(0.0, 1.0);
+        let fwd = (-cb).lerp(look, 0.80 * (h.fight * 3.0).min(1.0) * behind * behind * (3.0 - 2.0 * behind)).normalize_or(-cb);
         let hup = (cu - fwd * cu.dot(fwd)).normalize_or(cu);
-        let hup = (hup + right * stir(2, 2.3) * 0.2 - cb * if h.fight < 0.05 { 0.7 } else { 0.0 }).normalize_or(cu);
+        // (whoever has no strength left lets it hang, and that comes over them by and by)
+        let hup = (hup + right * stir(2, 2.3) * 0.2 - cb * 0.7 * (1.0 - h.fight / 0.10).clamp(0.0, 1.0)).normalize_or(cu);
         let hz = -(fwd - hup * fwd.dot(hup)).normalize_or(-cb);
         let hm = Mat3::from_cols(hup.cross(hz), hup, hz);
         out.at[J::Neck as usize] = Affine3A::from_mat3_translation(bent, neck);

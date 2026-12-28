@@ -68,8 +68,11 @@ pub fn notices(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now, id: &str, write: &dyn
     if k <= 0.0 { return; }
     let number = key(id, s, [n.seed as u64, 2]);
     let act = written(number, || { let mut q = Score::new(rig, n.seed as u64 ^ 77); write(&mut q); q.done() });
-    // (whoever has been there for long is looked at in the way one has got used to)
-    let t = if near < 0.0 { 2.0 } else if near < act.long - 1.0 { near } else { 2.0 + (near - 2.0).rem_euclid((act.long - 3.0).max(1.0)) };
+    // (whoever has been there for long is looked at in the way one has got used to: to the last second but one of it, back to the second, and so on, for if it began
+    // anew every arm would jump. And whoever goes is let go of from where it has got to)
+    let there = if near >= 0.0 { near } else if n.clocks.stood > 0.0 { n.clocks.stood } else { 2.0 };
+    let last = (act.long - 1.0).max(3.0);
+    let t = if there < last { there } else { let u = ((there - last) / (last - 2.0)).rem_euclid(2.0); if u < 1.0 { last - u * (last - 2.0) } else { 2.0 + (u - 1.0) * (last - 2.0) } };
     let mut q = rig.still();
     (q.now, q.rate) = (p.now, p.rate);
     act.pose(&mut q, t.min(act.long - 0.95));

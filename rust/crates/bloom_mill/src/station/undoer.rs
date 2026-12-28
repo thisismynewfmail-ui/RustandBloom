@@ -385,21 +385,22 @@ fn act(s: &mut Score, rig: &Rig, i: u64) {
                     s.point(&eye, Way::DOWN, 0.5);
                 }
             }
-            key.t = eye.t - 2.0;
-            s.point(&key, Way::DOWN, 0.5);
-            s.to(&mut key, Spot::at([1.18, 1.20, -0.66]), 1.3, Ease::Soft);
-            s.to(&mut key, Spot::at([1.18, 1.035, -0.66]), 0.3, Ease::Soft);
+            r.t = eye.t - 2.0;
+            s.point(&r, Way::dir([0.0, -1.0, -0.15]), 0.5);
+            s.open(&r, 0.4, 0.4, Ease::Soft);
+            s.to(&mut r, Spot::at([1.18, 1.20, -0.66]), 1.3, Ease::Soft);
+            s.to(&mut r, Spot::at([1.18, 1.035, -0.66]), 0.3, Ease::Soft);
             let b = rig.bone("bolt");
-            let l3 = rig.arms[key.arm].l3;
-            s.rides(rig, b, key.t, 0.05, Spot::On(rig.arms[key.arm].tool, Vec3::new(0.0, -l3 - 0.02, 0.0)), Quat::IDENTITY, Ease::Line, [0.0; 3]);
-            s.wait(&mut key, 0.2);
-            s.to(&mut key, Spot::at([1.12, 1.55, -0.70]), 0.7, Ease::Soft);
+            let l3 = rig.arms[r.arm].l3;
+            s.rides(rig, b, r.t, 0.05, Spot::On(rig.arms[r.arm].tool, Vec3::new(0.0, -l3 - 0.02, 0.0)), Quat::IDENTITY, Ease::Line, [0.0; 3]);
+            s.wait(&mut r, 0.2);
+            s.to(&mut r, Spot::at([1.12, 1.55, -0.70]), 0.7, Ease::Soft);
             s.point(&eye, Way::To(Spot::On(b, Vec3::ZERO)), 0.3);
             s.to(&mut eye, Spot::at([0.86, 1.75, -1.0]), 0.8, Ease::Snap);
-            s.wait(&mut key, 1.6);
-            s.to(&mut key, Spot::at([1.18, 1.035, -0.66]), 0.8, Ease::Soft);
-            s.returns(rig, b, key.t, 0.05, Ease::Line, [0.0; 3]);
-            s.home(&mut key, 1.2);
+            s.wait(&mut r, 1.6);
+            s.to(&mut r, Spot::at([1.18, 1.035, -0.66]), 0.8, Ease::Soft);
+            s.returns(rig, b, r.t, 0.05, Ease::Line, [0.0; 3]);
+            s.home(&mut r, 1.2);
             s.home(&mut eye, 1.5);
         }
         2 => {

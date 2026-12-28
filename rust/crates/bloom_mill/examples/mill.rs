@@ -293,7 +293,7 @@ fn main() {
             let places = rig.sockets.iter().filter(|s| s.name.starts_with("neck.")).count();
             let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
             let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
-            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
+            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), stood: 0.0, lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
             // (each is as large as it is, and of its own class)
             let like = |d: &Doll, name: &str| {
                 let c = d.corners(&d.figure.piece(bloom_mill::body::Part::Head));

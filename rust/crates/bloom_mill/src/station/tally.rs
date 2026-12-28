@@ -155,6 +155,7 @@ fn build(k: &mut Bench, s: &Spec) {
                 k.gut(&v, 5, bone);
             }
             sign(k, [0.0, 4.40, -0.10], [0.62, 0.24, 0.04], ["IN", "DUE", "OUT"][l]);
+            k.both(|k| { k.beam([0.24, 4.40, -0.09], [0.24, 4.28, 0.29], 0.025, 0.025, S::IRON); });
             k.cube([0.0, 0.52, 0.16], [1.86, 1.04, 0.30], S::PLATE_DARK).panel(F::Front, 0.10);
             k.cube([0.0, 1.20, 0.27], [1.80, 0.40, 0.07], S::BLACK_IRON);
         });
@@ -652,8 +653,9 @@ fn passes_time(s: &mut Score, rig: &Rig) {
         0 => {
             // yesterday is counted over again: nose to the wheels, a finger that goes along
             let x = *s.dice.pick(&[-1.1f32, 0.0, 1.0]);
-            let (r, from) = (s.dice.int(2, 5) as usize, if x < -0.5 { 8 } else if x > 0.5 { 0 } else { 4 });
-            c.goes(s, 0.3, 1.2, x, Ease::Soft);
+            let (r, from) = (s.dice.int(5, 6) as usize, if x < -0.5 { 8 } else if x > 0.5 { 0 } else { 4 });
+            // (its arm sits on the one side of it)
+            c.goes(s, 0.3, 1.2, if x == 0.0 { -0.24 } else { x }, Ease::Soft);
             c.right.t = 1.2;
             c.reads(s, 1.0, 1.4, r, from, 0.30, Ease::Soft);
             for i in 0..4 {
@@ -955,6 +957,8 @@ fn find(s: &mut Score, c: &mut Clerk, j: &Job) -> f32 {
         s.sound(o + 0.12, "arm.mill.index", Spot::At(at), 0.6, 1.2);
         let there = at + turn * Vec3::new(0.12, 0.26, 0.12 - 0.42);
         c.looks(s, o - 0.2, 0.6, (Vec3::new(there.x + 0.12, 1.62, RAIL + 0.28)).into(), Spot::At(there), true, Ease::Snap);
+        // (and it goes over to it, as far as its arm is too short)
+        c.goes(s, o - 0.35, 0.65, (there.x + 0.92).min(0.0), Ease::Soft);
         c.right.t = c.right.t.max(o - 0.35);
         s.point(&c.right, Way::dir([-0.3, -0.7, 1.0]), 0.4);
         s.open(&c.right, 0.8, 0.3, Ease::Soft);
@@ -1150,16 +1154,17 @@ fn quota(s: &mut Score, c: &mut Clerk, j: &Job) -> f32 {
     let less = j.kind == 1;
     let up = if less { -1.0f32 } else { 1.0 };
     s.say(0.1, Voice::Head, if less { "less" } else { "more" });
-    let mut rows: Vec<usize> = (3..ROWS).collect();
+    // (those that it reaches)
+    let mut rows: Vec<usize> = (4..ROWS).collect();
     s.dice.shuffle(&mut rows);
     rows.truncate(s.dice.int(2, 3) as usize);
     let col = 7 - (j.much > 0.55) as usize;
-    c.goes(s, 0.0, 0.5, -0.55, Ease::Soft);
+    c.goes(s, 0.0, 0.5, -0.80, Ease::Soft);
     c.right.t = 0.15;
     for (i, r) in rows.iter().enumerate() {
         let (p, way) = wheel_at(*r, col);
         let on = p + way * (BIG + 0.02);
-        let high = on.y.min(2.56);
+        let high = on.y.min(2.28);
         c.reads(s, c.right.t - 0.1, if i == 0 { 0.7 } else { 0.35 }, *r, col, 0.42, Ease::Snap);
         s.point(&c.right, Way::dir([0.0, if on.y > 2.6 { 0.5 } else { 0.0 }, 1.0]), 0.3);
         let from = Vec3::new(on.x + 0.02, high - 0.08 * up, on.z);

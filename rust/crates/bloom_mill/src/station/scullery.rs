@@ -541,19 +541,21 @@ fn notice(rig: &Rig, s: &mut Score) {
     for (k, x) in [(l, -1.0f32), (r, 1.0)] { s.point(&w.h[k], Way::With(w.cart, Vec3::new(-x * 0.3, -0.9, -0.2).normalize()), 0.3); s.to(&mut w.h[k], there(w.cart, x * 0.08, 1.60, 0.20), 0.45, Ease::Soft); s.to(&mut w.h[k], there(w.cart, x * 0.12, 1.38, 0.26), 0.35, Ease::Soft); }
     s.point(&w.h[l], Way::With(w.cart, Vec3::new(0.85, 0.35, 0.1).normalize()), 0.5);
     s.to(&mut w.h[l], there(w.cart, -0.03, 1.84, 0.17), 0.6, Ease::Soft);
-    // out over her own shoulder, and past the apron: towards whoever it is
+    // out over her own shoulder, and past the apron: towards whoever it is (from wherever she has got to on her way round)
+    let out = |x: f32, y: f32, z: f32| Spot::On(w.cart, Vec3::new(x - POT[0], y - RIM, z - POT[2]));
+    let (far, less) = (out(0.62, 1.62, -1.98), out(0.60, 1.56, -1.90));
     s.point(&w.h[r], Way::To(near), 0.5);
     s.open(&w.h[r], 0.85, 0.4, Ease::Soft);
     s.roll(&w.h[r], 0.0, 0.4, Ease::Soft);
-    s.over(&mut w.h[r], Spot::At(Vec3::new(0.62, 1.62, -1.98)), 0.9, Ease::Soft, [0.25, 0.0, 0.0]);
+    s.over(&mut w.h[r], far, 0.9, Ease::Soft, [0.25, 0.0, 0.0]);
     s.point(&w.h[r], Way::dir([0.0, 0.12, -1.0]), 0.4);
     s.wait(&mut w.h[r], 1.6);
     // come. Come
     for _ in 0..2 { s.open(&w.h[r], 0.30, 0.35, Ease::Soft); w.h[r].t += 0.42; s.open(&w.h[r], 0.90, 0.35, Ease::Soft); w.h[r].t += 0.50; }
     s.wait(&mut w.h[r], 2.5);
-    s.to(&mut w.h[r], Spot::At(Vec3::new(0.60, 1.56, -1.90)), 1.6, Ease::Soft);
+    s.to(&mut w.h[r], less, 1.6, Ease::Soft);
     s.wait(&mut w.h[r], 1.5);
-    s.to(&mut w.h[r], Spot::At(Vec3::new(0.62, 1.62, -1.98)), 1.2, Ease::Soft);
+    s.to(&mut w.h[r], far, 1.2, Ease::Soft);
     s.wait(&mut w.h[r], 2.0);
     s.end(w.h[r].t);
 }

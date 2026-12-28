@@ -355,7 +355,9 @@ impl One {
         // ---- who has come near, and who looks at it?
         let p = self.back.transform_point3(m.you.pos);
         let [w, d, _] = self.make.room;
-        let near = |p: Vec3| p.y.abs() < 2.4 && p.z < d * 0.5 && (p.x.abs() - w * 0.5).max(0.0).hypot((-p.z - d * 0.5).max(0.0)) < 2.4;
+        // (whoever stands just at the edge of that has not come and gone with every step)
+        let far = if self.clocks.near >= 0.0 { 3.0 } else { 2.4 };
+        let near = |p: Vec3| p.y.abs() < 2.4 && p.z < d * 0.5 && (p.x.abs() - w * 0.5).max(0.0).hypot((-p.z - d * 0.5).max(0.0)) < far;
         let close = self.dist < 9.0 && (m.you.here && near(p) || m.cast.near(self.mid(), 6.5).any(|v| m.cast.is_up(v.1) && near(self.back.transform_point3(v.0))));
         let face = self.seated.first().map_or_else(|| self.mid(), |s| s.1.transform_point3(Vec3::new(0.0, 0.2, -0.18)));
         let to = face - m.eye;
@@ -363,6 +365,8 @@ impl One {
         let tick = |c: &mut f32, on: bool| *c = if on { if *c < 0.0 { 0.0 } else { *c + dt } } else if *c >= 0.0 { -dt } else { *c - dt };
         tick(&mut self.clocks.near, close);
         tick(&mut self.clocks.stare, stared);
+        let there = self.clocks.near.max(self.clocks.stare);
+        if there >= 0.0 { self.clocks.stood = there; }
         self.clocks.empty = s.map_or(99.0, |s| s.empty + if s.empty >= 0.0 { h.since } else { 0.0 });
         (self.clocks.night, self.clocks.rain) = (m.night, m.rain);
         self.peek -= dt;

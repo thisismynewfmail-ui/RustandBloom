@@ -626,7 +626,8 @@ impl Stage {
                     f.posts[s as usize].stuck = false;
                     if how == "back" { f.cut_short(s); }
                 }
-                self.events.push(Event::Sound { name: if how == "bar" { "crunch" } else { "servo" }, at: d.eye, loud: 1.0 });
+                let iron = how == "bar";
+                self.events.push(Event::Sound { name: if iron { "crunch" } else { "servo" }, at: d.eye, loud: 1.0 });
                 if how == "back" { return Ok(if who != 0 { format!("It has let go. {name} is as {name} was, near enough.") } else { "It has let go.".into() }); }
                 let lost = self.soc.is_barred(l, s);
                 Ok(match (who, lost) { (0, _) | (_, None) => "It has let go, with a noise.".into(), (_, Some(p)) => format!("It has let go. It went through {name}'s {}.", p.name()) })

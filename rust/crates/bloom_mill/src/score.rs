@@ -1123,6 +1123,11 @@ impl Score {
             };
             let k = h.sees.partition_point(|k| k.t <= t);
             out.sees = if k > 0 { h.sees[k - 1].v.map(|s| at(s).translation.into()) } else { None };
+            // (eyes go over from the one to the other: a head does not jump)
+            if let (Some(to), Some(Some(from))) = (out.sees, (k > 1).then(|| h.sees[k - 2].v)) {
+                let u = ((t - h.sees[k - 1].t) / 0.35).clamp(0.0, 1.0);
+                if u < 1.0 { out.sees = Some(Vec3::from(at(from).translation).lerp(to, u * u * (3.0 - 2.0 * u))); }
+            }
             out
         }).collect()
     }

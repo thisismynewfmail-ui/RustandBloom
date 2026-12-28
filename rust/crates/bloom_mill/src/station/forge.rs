@@ -475,15 +475,16 @@ fn passes_time(s: &mut Score, rig: &Rig, q: &Parts, sp: &Spec, i: u64, first: f3
         }
         2 => {
             // one stroke more on the tally: for which of them, he does not say
-            let up = 0.24 + (high(sp, 4.96) - DIE - UP - 0.24).max(0.9) * 0.40;
-            let at = |x: f32, y: f32| Spot::On(q.tup, Vec3::new(x, up + y, -0.66 + 0.12 * y));
-            let x = s.dice.range(0.18, 0.34);
-            s.point(&k, Way::dir([0.35, 0.30, 0.85]), 0.8);
-            s.to(&mut k, at(x, 0.10).off([-0.10, 0.0, -0.24]), 1.5, Ease::Soft);
-            s.to(&mut k, at(x, 0.10), 0.35, Ease::Soft);
-            s.sound(k.t, "arm.mill.chalk", at(x, 0.0), 0.5, 0.75);
-            s.to(&mut k, at(x + 0.01, -0.10), 0.45, Ease::Notch(3));
-            s.to(&mut k, at(x, 0.0).off([-0.08, 0.0, -0.26]), 0.4, Ease::Out);
+            // (on the flank of the block, low down on his own side: farther up he does not reach)
+            let up = 0.24 + (high(sp, 4.96) - DIE - UP - 0.24).max(0.9) * 0.14;
+            let at = |z: f32, y: f32| Spot::On(q.tup, Vec3::new(-0.86, up + y, z));
+            let z = s.dice.range(-0.20, 0.06);
+            s.point(&k, Way::dir([0.90, 0.30, 0.15]), 0.8);
+            s.to(&mut k, at(z, 0.10).off([-0.24, 0.0, -0.06]), 1.5, Ease::Soft);
+            s.to(&mut k, at(z, 0.10), 0.35, Ease::Soft);
+            s.sound(k.t, "arm.mill.chalk", at(z, 0.0), 0.5, 0.75);
+            s.to(&mut k, at(z + 0.01, -0.10), 0.45, Ease::Notch(3));
+            s.to(&mut k, at(z, 0.0).off([-0.26, 0.0, -0.06]), 0.4, Ease::Out);
             let w = 0.8 + s.dice.range(0.0, 0.8);
             s.wait(&mut k, w);
             s.go(q.smith, Dof::RX, k.t - 0.6, 0.4, -6.0, Ease::Soft);
@@ -491,25 +492,25 @@ fn passes_time(s: &mut Score, rig: &Rig, q: &Parts, sp: &Spec, i: u64, first: f3
             s.home(&mut k, 1.3);
         }
         3 => {
-            // where the neck comes out it itches; there is only the hammer to do it with
-            let at = |u: f32| Spot::On(q.smith, Vec3::new(-0.20 + 0.03 * u, -0.22 + 0.07 * u, 0.12));
-            s.point(&k, Way::To(Spot::On(q.smith, Vec3::new(0.0, -0.18, 0.16))), 0.8);
-            s.to(&mut k, at(0.0).off([-0.24, -0.06, -0.14]), 1.7, Ease::Soft);
+            // the lever is his as a tooth is: it itches at the end, there is only the hammer to rub it with, and it is his head that goes down for it
+            let at = |u: f32| Spot::On(q.lever, Vec3::new(-0.14, -2.14 + 0.07 * u, -0.06 + 0.02 * u));
+            s.point(&k, Way::dir([0.92, -0.20, 0.0]), 0.8);
+            s.to(&mut k, at(0.0).off([-0.26, -0.04, 0.0]), 1.7, Ease::Soft);
             s.to(&mut k, at(0.0), 0.4, Ease::Soft);
             let from = k.t;
             for u in 0..s.dice.int(4, 6) { s.to(&mut k, at(if u % 2 == 0 { 1.0 } else { -0.4 }), 0.16, Ease::Soft); if u % 2 == 0 { s.sound(k.t, "arm.mill.brush", at(0.0), 0.35, 0.7); } }
             s.go(q.smith, Dof::RZ, from, 0.4, 9.0, Ease::Soft);
             s.go(q.smith, Dof::RZ, k.t + 0.3, 0.9, 0.0, Ease::Oil);
-            s.to(&mut k, at(0.0).off([-0.28, -0.10, -0.16]), 0.5, Ease::Out);
+            s.to(&mut k, at(0.0).off([-0.30, -0.08, 0.0]), 0.5, Ease::Out);
             s.home(&mut k, 1.4);
         }
         4 => {
-            // do they still shut? The tongs are tried on nothing: once, twice; and laid against his own cheek, whether they are cold
+            // do they still shut? The tongs are tried on nothing: once, twice; and held up to his face, as far as the arm goes, whether they are cold
             s.point(&h, Way::dir([-0.55, 0.25, -0.6]), 0.8);
             s.to(&mut h, Spot::at([0.55, 2.55, -2.15]), 1.2, Ease::Soft);
             for u in 0..s.dice.int(2, 3) { s.open(&h, 1.0, 0.25, Ease::Soft); s.wait(&mut h, 0.4); s.open(&h, 0.0, 0.09, Ease::Hit); s.wait(&mut h, 0.1); s.sound(h.t, "arm.mill.clamp", Spot::On(rig.arms[h.arm].tool, Vec3::NEG_Y * 0.6), 0.45, 1.05 + 0.1 * u as f32); s.wait(&mut h, 0.3); }
             s.point(&h, Way::To(Spot::On(q.smith, Vec3::new(0.12, 0.05, 0.0))), 0.8);
-            s.to(&mut h, Spot::On(q.smith, Vec3::new(0.24, 0.02, -0.12)), 1.4, Ease::Stalk);
+            s.to(&mut h, Spot::at([0.62, 4.05, -1.95]), 1.4, Ease::Stalk);
             s.wait(&mut h, 0.9);
             s.go(q.smith, Dof::RZ, h.t - 1.0, 0.5, -6.0, Ease::Soft);
             s.go(q.smith, Dof::RZ, h.t, 0.7, 0.0, Ease::Soft);

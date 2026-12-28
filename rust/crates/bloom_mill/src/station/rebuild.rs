@@ -490,6 +490,9 @@ impl Stage {
     }
     /// The great hand goes there: its palm, turned by so much about x, z and y. What it carries goes along.
     fn palm(&self, s: &mut Score, t: f32, secs: f32, p: Vec3, tilt: [f32; 3], e: Ease) -> f32 {
+        // (no farther than the arm goes that it is on)
+        let wrist = p + Quat::from_rotation_y(tilt[2].to_radians()) * Quat::from_rotation_x(tilt[0].to_radians()) * Vec3::from(WRIST) - Vec3::from(SHOULDER);
+        let p = p - wrist * (1.0 - 2.66 / wrist.length().max(2.66));
         let d = p - Vec3::from(CROSS);
         for b in [self.cross, self.carry] { for (a, v) in [(Dof::X, d.x), (Dof::Y, d.y), (Dof::Z, d.z)] { s.go(b, a, t, secs, v, e); } }
         for (a, v) in [(Dof::RX, tilt[0]), (Dof::RZ, tilt[1]), (Dof::RY, tilt[2])] { s.go(self.cross, a, t, secs, v, e); }
@@ -680,7 +683,7 @@ fn bolts(s: &mut Score, rig: &Rig, m: &Hands, q: &mut Hand, at: J, way: Vec3, n:
         if sparks { s.fx(q.t - 0.08, 0.14, Fx::Arc, p, (d + Vec3::Y * 0.3).into(), 0.35); }
         s.to(q, p.off((d * 0.10).into()), 0.14, Ease::Out);
     }
-    s.to(q, joint.off((way.normalize_or(Vec3::NEG_Z) * 0.45).into()), m.secsish(0.4), Ease::Soft);
+    s.to(q, joint.off((way.normalize_or(Vec3::NEG_Z) * 0.30).into()), m.secsish(0.4), Ease::Soft);
 }
 /// A limb that has been somebody else's has just been given to who 0, and does what it has always done, before anybody has asked it to do anything.
 fn remembers(s: &mut Score, p: Part, t: f32, k: f32, m: &Hands) -> f32 {
@@ -1122,7 +1125,7 @@ fn leaves(s: &mut Score, j: &Job, g: &Stage, m: &Hands, k: f32, legs: bool, t: f
     s.sees(0, t, None);
     g.lights(s, t, 2.0, 0.9);
     let e = if legs {
-        let way = [(0.0f32, BOARDS, LINE, 0.0f32), (-0.10, BOARDS, LINE + 0.02, 58.0), (-0.62, 0.15, LINE + 0.02, 90.0), (-1.08, 0.0, LINE + 0.10, 90.0), (-1.55, 0.0, -1.76, 90.0), (-2.02, 0.0, -1.72, 90.0), (-2.48, 0.0, -1.70, 90.0), (-2.92, 0.0, -1.70, 90.0)].map(|(x, y, z, d)| (Spot::At(Vec3::new(x, y, z)), d));
+        let way = [(0.0f32, BOARDS, LINE, 0.0f32), (-0.10, BOARDS, LINE + 0.02, 58.0), (-0.54, 0.15, LINE + 0.02, 90.0), (-1.02, 0.0, LINE + 0.10, 90.0), (-1.55, 0.0, -1.76, 90.0), (-2.02, 0.0, -1.72, 90.0), (-2.48, 0.0, -1.70, 90.0), (-2.92, 0.0, -1.70, 90.0)].map(|(x, y, z, d)| (Spot::At(Vec3::new(x, y, z)), d));
         let mut t = t;
         for i in 1..way.len() {
             for (w, x) in [(J::WristL, -1.0f32), (J::WristR, 1.0)] { if s.pinned(0, w).is_some() { let f = if (i % 2 == 0) == (x > 0.0) { -0.16 } else { 0.06 }; s.pin(0, w, t, 0.4, Spot::limb(J::Chest, [x * 0.30 * k, -0.34 * k, f * k]), 1.0, Ease::Soft); } }

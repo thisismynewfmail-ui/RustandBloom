@@ -1356,6 +1356,11 @@ mod tests {
 
     /// A machine at a moment: by itself, or with what is written over it; the ends of all its parts and how its lamps burn.
     fn stands(m: &Make, rig: &Rig, s: &Score, j: &Job, now: Now, t: f32, written: bool) -> (Vec<Vec3>, Vec<f32>) {
+        stands_after(m, rig, s, j, now, t, written, &mut crate::rig::Frame::default())
+    }
+    /// The same after whatever stood there a moment ago (`f`): a hose lies as it lay, and not as it might.
+    #[allow(clippy::too_many_arguments)]
+    fn stands_after(m: &Make, rig: &Rig, s: &Score, j: &Job, now: Now, t: f32, written: bool, f: &mut crate::rig::Frame) -> (Vec<Vec3>, Vec<f32>) {
         let mut now = Now { t: Some(t), clock: 50.0 + t, run: 50.0 + t, rate: 1.0, seed: 3, ..now };
         meanwhile(&mut now, m, s, j);
         let mut p = rig.still();
@@ -1363,11 +1368,11 @@ mod tests {
         if written { by_degrees(&mut p, rig, &Spec::default(), m, &now, s, j); s.pose(&mut p, t); }
         let fig = Figure::new(1.7);
         let mut who: Vec<Body> = vec![];
-        let mut f = rig.solve(&p, &who);
+        rig.solve_into(&p, &who, f);
         for _ in 0..3 {
-            let held = s.held(rig, &p, &f, &who, t);
-            who = check::company(rig, &f, &held, &|_| fig.clone(), (&fig, Some(check::before(m))), t);
-            f = rig.solve(&p, &who);
+            let held = s.held(rig, &p, f, &who, t);
+            who = check::company(rig, f, &held, &|_| fig.clone(), (&fig, Some(check::before(m))), t);
+            rig.solve_into(&p, &who, f);
         }
         (f.bones.iter().zip(&rig.bones).filter(|b| b.1.name != "aim").flat_map(|(b, _)| [b.translation.into(), b.transform_point3(Vec3::Y * 0.2)]).collect(), p.lamp)
     }
@@ -1461,6 +1466,7 @@ mod tests {
     /// Nothing is somewhere else from one picture to the next that hardly moved before and hardly moves after: not at a deed, when it all becomes another thing, and not on the way.
     #[test]
     fn nothing_jumps_from_one_picture_to_the_next() {
+        let mut bad: Vec<String> = vec![];
         for m in ["lamp", "signal"].into_iter().filter_map(by_id) {
             let rig = m.rig(&Spec::default());
             for o in 0..m.options.len() as u8 {
@@ -1472,21 +1478,25 @@ mod tests {
                     if id == "empty" { now.clocks.empty = 90_000.0; }
                     let j = Job { option: o, seed, has: 1, tall: 1.7, awake: true, much: 0.9, at: Vec3::new(1.0 - seed as f32, 1.2, -2.0), mind: now.heads[0], ..Default::default() };
                     let s = (m.score)(&rig, &Spec::default(), &j);
-                    let mut v = std::collections::VecDeque::new();
+                    let (mut v, mut f) = (std::collections::VecDeque::new(), crate::rig::Frame::default());
                     for i in 0..(s.long * 60.0) as usize {
-                        v.push_back(stands(m, &rig, &s, &j, now, i as f32 / 60.0, true).0);
+                        v.push_back(stands_after(m, &rig, &s, &j, now, i as f32 / 60.0, true, &mut f).0);
                         if v.len() < 4 { continue; }
                         for b in 0..v[0].len() {
                             let went = |k: usize| v[k][b].distance(v[k + 1][b]);
                             let name = rig.bones.iter().filter(|b| b.name != "aim").nth(b / 2).map_or("", |b| &b.name);
-                            // (a mark that nobody sees may be anywhere)
-                            assert!(name.starts_with("rest") || went(1) < 0.10 || went(1) < 3.0 * went(0).max(went(2)) + 0.02, "{}, {id}, {seed}: \"{name}\" jumps by {:.2} m at {:.2} s", m.id, went(1), (i - 1) as f32 / 60.0);
+                            // (a mark that nobody sees may be anywhere; an arc is not there until it catches; and which way a knuckle looks, that is as long as a finger is thick, is
+                            // neither here nor there. A hose whips when what had hold of it lets go, or when somebody has run into it)
+                            let hose = name.starts_with("gut") || name.starts_with("sinew");
+                            // (and the end of a loose wire flies wherever it likes)
+                            if !(name.starts_with("rest") || name == "arc" || name.contains(".lead") || name.ends_with(".wrist") && b % 2 == 1 || went(1) < if hose { 0.30 } else { 0.10 } || went(1) < 3.0 * went(0).max(went(2)) + 0.02) && bad.iter().filter(|b| b.contains(&format!("\"{name}\""))).count() < 2 { bad.push(format!("{}, {id}, {seed}: \"{name}\" jumps by {:.2} m at {:.2} s", m.id, went(1), (i - 1) as f32 / 60.0)); }
                         }
                         v.pop_front();
                     }
                 }
             }
         }
+        assert!(bad.is_empty(), "{} jumps:\n{}", bad.len(), bad.join("\n"));
     }
     /// Four times the same thing is never the same; and once more out of the same dice it is what it was.
     #[test]

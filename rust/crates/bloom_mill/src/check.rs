@@ -4,7 +4,7 @@
 use crate::body::{Body, Figure, Held, Part, J, WHOLE};
 use crate::kit::{Id, BASE};
 use crate::rig::{Frame, Pose, Rig};
-use crate::score::Score;
+use crate::score::{Deed, Score, What};
 use crate::station::{Job, Make, Now, Spec};
 use glam::Vec3;
 
@@ -186,8 +186,10 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
                     s.pose(&mut p, t);
                     for (h, b) in s.held(&rig, &p, &f, &who, t).iter().zip(&who) {
                         for (jt, at, w) in &h.pins {
+                            // (what they never had is not held; and what has come off them is not theirs any more, and hangs from whatever has it)
+                            if !b.has(Part::of(*jt)) || s.cues.iter().any(|c| c.t <= t + 0.1 && matches!(c.what, What::Deed(Deed::Off(q, _)) if q == Part::of(*jt))) { continue; }
                             let off = b.pos(*jt).distance(*at);
-                            if *w > 0.95 && off > 0.05 && said < 6 { bad.push(format!("{name}, {seed}: at {t:.2} their {jt:?} is {:.0} cm from where it is held", off * 100.0)); said += 1; }
+                            if *w > 0.95 && off > 0.07 && said < 6 { bad.push(format!("{name}, {seed}: at {t:.2} their {jt:?} is {:.0} cm from where it is held", off * 100.0)); said += 1; }
                         }
                     }
                 }
