@@ -68,6 +68,8 @@ class Voice:
 	var key := 0
 	var at := Vector3.ZERO
 	var since := -9.0
+	## when somebody last said that it goes on
+	var said := -9.0
 	var reach := 4.0
 	## how loud it is meant to be, and how loud it is; how high; how much of its speed it has
 	var loud := 0.0
@@ -235,7 +237,9 @@ func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
 	# (and a wall counts for whoever is not being heard as well: or of two behind it the one would be let in for having been thought to be before it, and be sent out again for the other, twenty times a second)
 	_looks = 5
 	var all := []
+	var said := {}
 	for h: Array in hums:
+		said[h[0]] = true
 		var had: Voice = by.get(h[0])
 		var d := ear.distance_to(h[2])
 		var here := float(h[3]) * _fall(d, REACH.get(sort_of(h[1]), 4.0))
@@ -258,7 +262,12 @@ func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
 		many[sort] = there
 		chosen[h[0]] = h
 	for v in _on:
+		if said.has(v.key):
+			v.said = _t
 		if v.goes and not v.leaving and not chosen.has(v.key):
+			# (nothing stops because it has not been spoken of for once)
+			if not said.has(v.key) and _t - v.said < 0.25:
+				continue
 			# what one thing leaves off another may take up: a blade that has been running up is running now
 			var heir = null
 			for k in chosen:
@@ -443,6 +452,7 @@ func _begins(h: Array) -> Voice:
 	v.leaving = false
 	v.since = _t
 	v.at = h[2]
+	v.said = _t
 	v.now = 0.0
 	v.high = h[4]
 	# (what has weight has to get going)
