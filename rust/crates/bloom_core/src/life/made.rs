@@ -93,6 +93,7 @@ impl Droid {
     pub fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
         self.head.rename(re);
         self.torso.iter_mut().chain(self.limbs.iter_mut().flatten()).for_each(|l| l.rename(re));
+        self.press.iter_mut().filter_map(|q| q.with.as_mut()).for_each(|l| l.rename(re));
         re(&mut self.owner);
         for p in &mut self.past {
             re(&mut p.by);
@@ -786,6 +787,52 @@ fn put_to_work(p: &mut Person, key: Place, land: &Land, lots: &mut Lots, all: &[
     spot
 }
 
+/// The crew of every plant there is that has none: ten of them, one of each (`droid::crew`). Once in the life of a world, new or saved; and they go to the end of the books.
+pub fn crews(land: &Land, all: &mut Vec<Person>, lots: &mut Lots, clock: &Clock, seed: u64) {
+    let mut v: Vec<Place> = lots.iter().filter(|(l, f)| f.trade == RECYCLER && land.stands(**l) && !f.staff.is_empty()).map(|q| *q.0).collect();
+    v.sort_unstable();
+    for l in v {
+        let mut r = Rng::new(hash(seed, &[l.0 as i64, l.1 as i64, 0xC4E3]));
+        let mut theirs: Vec<Id> = vec![];
+        for (name, role) in crate::droid::crew::CREW {
+            let p = one_of_the_crew(all.len() as Id, l, name, role, land, clock, &mut r);
+            theirs.push(p.id);
+            all.push(p);
+            let mut p = all.pop().expect("just put there");
+            put_to_work(&mut p, l, land, lots, all);
+            all.push(p);
+        }
+        // (they have known one another for a long time, and it shows)
+        for a in &theirs {
+            for b in theirs.iter().filter(|b| *b != a) {
+                let t = all[*a as usize].tie_mut(*b, clock.t);
+                (t.known, t.like) = (1.0, r.range(-0.25, 0.4));
+            }
+        }
+    }
+}
+/// One of them: out of the book, as they come, with sixty years on them and not much the worse for it.
+pub(super) fn one_of_the_crew(id: Id, l: Place, name: &str, role: Role, land: &Land, clock: &Clock, r: &mut Rng) -> Person {
+    let lot = &land.towns[l.0 as usize].lots[l.1 as usize];
+    let (class, model) = book::by_id(name).expect("it is in the book");
+    let q = Draft { model: Some(model), ..Draft::new(class, role, l.0, lot.order.culture) };
+    let mut p = android(id, &q, clock, r);
+    p.given = crate::droid::book::model(class, model).name.to_string();
+    let d = p.droid.as_deref_mut().expect("made");
+    (d.owner, d.firm, d.dread) = (0, Some(l), 0.0);
+    d.govern = d.govern.min(0.25);
+    for s in Seat::ALL {
+        if let Some(x) = d.limb_mut(s) {
+            x.wear_by(r.range(20.0, 130.0) * class.tough());
+            for n in &mut x.soil { *n = r.int(2, 9) as u8 }
+        }
+    }
+    p.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
+    p.house = Some(lot.order.tier.min(4));
+    p.at = [lot.entry[0] as f32 + 0.5, lot.entry[1] as f32, lot.entry[2] as f32 + 0.5];
+    p
+}
+
 /// It has been here a while. It knows whom it belongs to, whoever is under that roof, those it works beside, and one or two
 /// besides; and they know it, and have got into the way of thinking something of it.
 fn acquaint(id: Id, key: Place, folk: &[Id], all: &mut [Person], lots: &Lots, clock: &Clock, r: &mut Rng) {
@@ -1260,6 +1307,19 @@ impl Society {
         self.next(id);
         self.other_dice(id);
         id
+    }
+    /// One more of those who work under a yard, in the place of one who is gone.
+    pub(super) fn another_of_the_crew(&mut self, l: Place, name: &str, role: Role, r: &mut Rng) {
+        let id = self.people.len() as Id;
+        let (land, clock) = (self.land.clone(), self.clock);
+        let mut p = one_of_the_crew(id, l, name, role, &land, &clock, r);
+        p.fate = self.decree;
+        self.people.push(p);
+        self.grow();
+        self.towns[l.0 as usize].folk.push(id);
+        self.other_dice(id);
+        self.next(id);
+        self.assign_android(id, l, role);
     }
     /// The papers are somebody's now: it goes to live with them, and does what there is to do about the house. Whoever had it
     /// before has it no longer, and neither has any place.
@@ -1885,11 +1945,11 @@ pub mod tests {
         let mut all: BTreeMap<u8, [usize; 4]> = BTreeMap::new();
         let mut out = [0usize; 2];
         // (whoever is on the racks of a yard is met by nobody who does not go in there)
-        let rack = crate::world::props::p::HEAD_SHELF;
+        let rack = crate::world::berths::rack;
         for h in s.land.history.living().filter(|h| book::MAKERS.contains(&h.culture) && h.kind != Size::Works && !h.kept()) {
             let ti = h.id as usize;
             let of = |f: &dyn Fn(&Person) -> bool| s.towns[ti].folk.iter().filter(|i| f(s.p(**i))).count();
-            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.as_ref().is_some_and(|k| k.kind != Some(rack))), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
+            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.as_ref().is_some_and(|k| !k.kind.is_some_and(rack))), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
             let e = all.entry(h.culture).or_default();
             (0..4).for_each(|k| e[k] += n[k]);
             if n[0] < 40 {

@@ -312,7 +312,9 @@ macro_rules! lab {
 }
 use super::book::Art as Art_;
 
-pub static MODELS: [Model; 20] = [
+/// (And after these come those whom nobody can buy: `crew`.)
+pub static MODELS: [Model; FIRST.len() + super::crew::LEGS.len()] = super::misc::both(&FIRST, &super::crew::LEGS);
+const FIRST: [Model; 20] = [
     lab!("yellowback" "Yellowback" "Hallam & Rudge" 1900.0 9.0 It "Lifts what four men lift, and does not go home at five. They were painted yellow so that nobody would walk into one, and they are the ones who are walked into."
         ["dutiful" "steady" "gentle" "plain-spoken"] [Labourer Builder Porter] []
         LIFTER Build { tall: 190.0, neck: 0.9, kilos: 260.0, } Paint { shell: 0xDAAE22, livery: Livery::Hazard, badge: Badge::Number, } Can { lift: 4.2, } Mind { empathy: 0.62, }

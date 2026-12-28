@@ -5,6 +5,7 @@ pub mod arms;
 use crate::rng::{hash_str, Rng};
 use std::f32::consts::{PI, TAU};
 
+pub mod foundry;
 pub mod voices;
 
 pub const RATE: f32 = 32000.0;
@@ -153,9 +154,9 @@ impl Tape {
 
 /// Sounds that go on until told to stop.
 pub const LOOPS: &[&str] = &["wind", "sand", "rain", "crickets", "fire", "machine", "murmur", "heart", "water", "ironshod", "freewheel"];
-/// Is it one of them, one of the choirs of animals, or one of those that weapons make?
+/// Is it one of them, one of the choirs of animals, one of those that weapons make, or something in the plant that runs?
 pub fn round(name: &str) -> bool {
-    LOOPS.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name)
+    LOOPS.contains(&name) || voices::DAWNS.contains(&name) || arms::round(name) || foundry::ONGOING.contains(&name)
 }
 
 /// Make a sound by name. `take` gives each playing its own accidents.
@@ -351,7 +352,7 @@ pub fn make(name: &str, take: u32) -> Vec<i16> {
         // horn on horn, and something being eaten
         "clash" => { let mut a = t(0.8); for f in [310.0, 520.0, 1240.0] { a.ring(0.0, f * v(0.95, 1.05), v(0.03, 0.07), 0.8); } a.hiss(0.0, 0.04, 2400.0, 700.0, 0.8, 0.0008, 1.2); for i in 0..3 { a.ring(0.09 + i as f32 * v(0.05, 0.11), v(380.0, 900.0), 0.03, 0.35); } a.room(0.8, 0.45); a.done(0.72) }
         "crunch" => { let mut a = t(0.6); for _ in 0..9 { let x = v(0.0, 0.36); a.hiss(x, 0.022, v(900.0, 3200.0), 500.0, 0.8, 0.0008, v(0.4, 1.2)); a.ring(x, v(240.0, 620.0), 0.010, 0.5); } a.hiss(0.0, 0.4, 420.0, 240.0, 0.5, 0.05, 0.4); a.done(0.45) }
-        _ => voices::voice(name, take).unwrap_or_else(|| { let mut a = t(0.08); a.ring(0.0, 700.0, 0.01, 0.6); a.done(0.3) }),
+        _ => voices::voice(name, take).or_else(|| foundry::make(name, take)).unwrap_or_else(|| { let mut a = t(0.08); a.ring(0.0, 700.0, 0.01, 0.6); a.done(0.3) }),
     }
 }
 
@@ -538,12 +539,16 @@ mod tests {
         &t[..end]
     }
 
+    /// Has anybody made it?
+    pub(super) fn known(n: &str) -> bool {
+        // (what animals say is in a file of its own, and so is what is heard in the plant)
+        let made = [include_str!("sound.rs"), include_str!("sound/voices.rs")].map(|t| &t[..t.find("#[cfg(test)]").expect("the end of it")]);
+        if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { foundry::ONCE.contains(&n) || foundry::ONGOING.contains(&n) || made.iter().any(|t| t.contains(&format!("\"{n}\""))) }
+    }
+
     /// Nothing in the simulation, in the bridge, in the works of a weapon or in the scripts asks for a sound that nobody has made.
     #[test]
     fn every_sound_asked_for_exists() {
-        // (what animals say is in a file of its own)
-        let [here, beasts] = [include_str!("sound.rs"), include_str!("sound/voices.rs")].map(|t| &t[..t.find("#[cfg(test)]").expect("the end of it")]);
-        let known = |n: &str| if n.starts_with("arm.") || n.starts_with("cry.") { arms::make(n, 0).is_some() } else { [here, beasts].iter().any(|t| t.contains(&format!("\"{n}\""))) };
         let core = Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut v = vec![];
         for d in ["src", "../bloom_godot/src"] {
@@ -600,7 +605,7 @@ mod tests {
     }
     #[test]
     fn sounds_are_heard_and_end() {
-        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"] {
+        for n in ["soil_step", "stone_step", "wood_step", "metal", "glass", "door_open", "door_shut", "pistol", "shotgun", "zap", "coin", "thunder", "bell", "bird", "owl", "gull", "parrot", "frog", "rumble", "wind", "sand", "rain", "fire", "machine", "heart", "murmur", "chain", "chain_taut", "collar", "door_rattle", "capsule_in", "capsule_out", "ding", "sob", "laugh", "gasp", "bikebell", "bump", "oar", "ironshod", "freewheel", "sweep", "cloth", "rattle", "pour", "steam", "flush", "scribble", "match", "drawer", "page", "breath", "pulse", "crackle", "bubbles", "phrase_string", "phrase_key", "phrase_wind", "phrase_drum"].iter().chain(foundry::ONCE).chain(foundry::ONGOING) {
             fit(n, 1);
         }
         for k in 0..5 {

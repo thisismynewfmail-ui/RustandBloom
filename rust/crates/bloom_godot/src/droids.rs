@@ -21,7 +21,7 @@ use bloom_core::color::Canvas;
 use bloom_core::droid::book::{self, Gear};
 use bloom_core::droid::form::{self, Loose};
 use bloom_core::droid::{Berth, Change, Class, Droid, Limb, Lump, Past, Seat, Soil, GRADES, GRADE_HUE};
-use bloom_core::life::bay::{put_together, Held};
+use bloom_core::life::bay::{cutting, put_together, Held};
 use bloom_core::life::bidding::{bears, governed, Bid};
 use bloom_core::life::item::Stack;
 use bloom_core::life::made::Draft;
@@ -47,7 +47,7 @@ type Place = (u16, u16);
 /// Whoever is no further off than this has come along with one, metres.
 const WITH_ONE: f32 = 9.0;
 
-fn lot_of(l: Vector2i) -> Place {
+pub(crate) fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
 }
 /// The name of a socket as the scripts write it: `left_arm`.
@@ -59,7 +59,7 @@ fn errand(what: &str, w: Id) -> Option<Order> {
     Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), _ => return None })
 }
 /// Done, or why not.
-fn said(r: Option<Result<(), String>>) -> GString {
+pub(crate) fn said(r: Option<Result<(), String>>) -> GString {
     GString::from(&r.unwrap_or(Err("There is no world to do that in.".into())).err().unwrap_or_default())
 }
 
@@ -134,7 +134,7 @@ fn part_dict(l: Lump) -> VarDictionary {
 
 /// A head with somebody in it, as a slot would show it. Behind the eyes of whoever is switched off it is dark, and that is another picture
 /// (`form::Figure::lump` goes by whether there is anybody in it).
-fn head_dict(d: &Droid) -> VarDictionary {
+pub(crate) fn head_dict(d: &Droid) -> VarDictionary {
     let l = Lump::from(d.head);
     let mut q = part_dict(l);
     if !d.on {
@@ -501,7 +501,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
         "grade" => d.head.grade as i64, "grade_name" => d.head.grade_name(), "hue" => hue(GRADE_HUE[d.head.grade.min(5) as usize]), "on" => d.on, "boot" => d.boot, "charge" => d.charge, "dread" => d.dread, "govern" => d.govern, "bears" => bears(d.dread), "governed" => governed(d.govern),
         "whose" => st.papers_words(id).as_str(), "owner" => d.owner as i64, "price" => d.price.unwrap_or(-1.0), "serves" => st.post_words(id).as_str(), "say" => st.speaks_of_itself(id).as_str(), "status" => s.status(id).as_str(), "able" => &able(d), "goes" => goes_about(d),
         "parts" => &parts, "sockets" => &names(Seat::ALL.into_iter().filter(|s| d.socket(*s) && (!s.arm() || d.torso.is_some_and(|t| t.model().arms))).collect()), "lacks" => &names(d.lacks().collect()), "past" => &past, "portable" => d.portable(),
-        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
+        "berth" => match d.berth { Berth::Free => "free", Berth::Held(_) => "held", Berth::Bagged(_) => "bagged", Berth::Set(..) => "set", Berth::Rig(..) => "rig", Berth::Line(_) => "line" }, "with" => d.berth.bearer().unwrap_or(0) as i64, "where" => st.berth_words(id).as_str(),
     };
     out.set("may", st.may_touch(PLAYER, id).err().unwrap_or_default().as_str());
     out.set("near", st.near_enough(PLAYER, id).err().unwrap_or_default().as_str());
@@ -820,15 +820,21 @@ impl BloomWorld {
                 .bench_parts(PLAYER, l)
                 .into_iter()
                 .map(|o| {
-                    let mend: VarArray = bench.map_or(vec![], |b| b.comes_to(&o.limb)).into_iter().map(|(g, b)| vdict! { "to" => g as i64, "coins" => b.coins, "hours" => b.hours }.to_variant()).collect();
+                    // (somebody in a block: there is one thing that can be done about that, and it costs what it costs)
+                    let block = match o.which { Which::Fitted(id, _) => st.soc.p(id).droid.as_deref().filter(|d| d.press.is_some()).map(cutting), _ => None };
+                    let mend: VarArray = block.map_or_else(|| bench.map_or(vec![], |b| b.comes_to(&o.limb)), |b| vec![(1, b)]).into_iter().map(|(g, b)| vdict! { "to" => g as i64, "coins" => b.coins, "hours" => b.hours }.to_variant()).collect();
                     let (id, seat, slot) = match o.which { Which::Slot(i) => (0, String::new(), i as i64), Which::Fitted(id, s) => (id as i64, seat_name(s), -1) };
                     let mut part = part_dict(Lump::from(o.limb));
+                    if block.is_some() {
+                        part.set("grade_name", "in a block");
+                        part.set("plain", "whatever is left of the body");
+                    }
                     if !o.there {
                         // (there is none. This is what would have to be made)
                         part.set("grade_name", "not there");
                         part.set("plain", format!("new {}", o.limb.plain()).as_str());
                     }
-                    vdict! { "part" => &part, "there" => o.there, "whose" => o.whose.as_str(), "id" => id, "seat" => seat.as_str(), "slot" => slot, "mend" => &mend }.to_variant()
+                    vdict! { "part" => &part, "there" => o.there, "whose" => o.whose.as_str(), "id" => id, "seat" => seat.as_str(), "slot" => slot, "mend" => &mend, "block" => block.is_some() }.to_variant()
                 })
                 .collect();
             let mut d = house(st, l).unwrap_or_default();
@@ -991,15 +997,6 @@ impl BloomWorld {
     fn yard_sell(&self, lot: Vector2i, slot: i64) -> VarDictionary {
         paid(self.stage(|st| st.scrap_part(PLAYER, lot_of(lot), slot.max(0) as usize)))
     }
-    /// Whoever that is goes onto the belt. That is the end of them. `coins`, or `word`.
-    #[func]
-    fn yard_belt(&self, lot: Vector2i, id: i64) -> VarDictionary {
-        paid(self.stage(|st| {
-            st.near_enough(PLAYER, id as Id)?;
-            st.scrap_droid(PLAYER, lot_of(lot), id as Id)
-        }))
-    }
-
     // ---- the overseer's bench, and what the drill sets down
 
     /// Every model there is, class by class: `key name`, and `models`, each `name maker price words`.

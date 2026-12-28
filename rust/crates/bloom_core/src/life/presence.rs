@@ -39,10 +39,12 @@ pub struct Social {
 
 /// What a word people use of somebody says about them in company, and how loud they are.
 /// To give a new persona a social life of its own, add a line here.
-const WORDS: [(&str, f32, f32); 26] = [
+const WORDS: [(&str, f32, f32); 27] = [
     ("life of the party", 0.26, 0.30), ("outgoing", 0.14, 0.20), ("gossip", 0.10, 0.08), ("joker", 0.06, 0.12), ("kind", 0.04, 0.0), ("caring", 0.04, 0.0), ("restless", 0.05, 0.08), ("romantic", 0.04, 0.05), ("musical", 0.02, 0.06),
     ("loner", -0.30, -0.15), ("goth", -0.16, -0.08), ("gloomy", -0.18, -0.06), ("shy", -0.14, -0.38), ("cold", -0.14, -0.10), ("reserved", -0.09, -0.24), ("homebody", -0.06, -0.05), ("bookish", -0.06, -0.12), ("blunt", -0.04, 0.10), ("daydreamer", -0.03, -0.05), ("dreamy", -0.03, -0.05),
     ("hot-tempered", 0.0, 0.24), ("impulsive", 0.03, 0.16), ("anxious", -0.02, 0.06), ("gentle", 0.0, -0.12), ("disciplined", 0.0, -0.18), ("stubborn", 0.0, 0.06),
+    // (they like company. It is only a question of what for)
+    ("cruel", 0.10, 0.06),
 ];
 
 impl Social {

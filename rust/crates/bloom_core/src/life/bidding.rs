@@ -331,6 +331,17 @@ impl Stage {
         }
         self.soc.p_mut(by).coins -= coins;
         self.soc.into_the_till(l, coins);
+        // (there is a machine for it, if the house has one and nobody is in that: they stand in it, and it is one of the things it does)
+        let at = self.stands_at(id);
+        let hood = self.find_prop(at, 16.0, |q| q.kind == crate::world::props::p::BLANKER).filter(|q| self.whoever_is_in(q.id).is_empty() && self.soc.p(id).droid.as_ref().is_some_and(|d| d.torso.is_none() || d.whole()));
+        if let Some(q) = hood {
+            self.soc.is_seated(id, &q, 0, by);
+            self.stirred();
+            if self.soc.sets_it_going(&q, if tight { super::engine::Op::Tighten } else { super::engine::Op::Loosen }, by, 0).is_ok() {
+                self.events.push(Event::Sound { name: "clamp", at: at + Vec3::Y, loud: 0.5 });
+                return Ok(coins);
+            }
+        }
         self.soc.turns_the_governor(by, id, tight);
         self.refit(id);
         let at = self.stands_at(id);
@@ -460,6 +471,7 @@ impl Stage {
                 format!("fitted into {thing}{}", house().map_or(", out in the street".into(), |h| format!(", at {h}")))
             }
             Berth::Rig(..) => "on top of something that goes about".into(),
+            Berth::Line(_) => self.soc.words_of_the_line(id).unwrap_or("on its way through a plant".into()),
             Berth::Free if d.go() == Go::Not => "lying there".into(),
             Berth::Free => String::new(),
         }
@@ -526,8 +538,9 @@ impl Stage {
             p::PAINT_BOOTH => (Verb::Bench, Then::OpenWorks { lot, page: 1 }),
             p::PLINTH | p::SHOWPIECE | p::FACE_BOARD | p::HAND_BOARD | p::PACKING_CASE if makes => (Verb::Choose, Then::OpenShowroom(lot)),
             p::ARM_RACK | p::LEG_RACK | p::TRUNK_RAIL | p::PART_BIN | p::PARTS_CABINET | p::PART_HEAP | p::PART_BLANKET | p::PART_SCALE => (Verb::Sift, Then::OpenYard { lot, page: 0 }),
-            p::HEAD_SHELF | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
-            p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 2 }),
+            p::HEAD_SHELF | p::CHOIR | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
+            p::PLINTH if unmakes => (Verb::Choose, Then::OpenYard { lot, page: 2 }),
+            p::WEIGH_CRADLE | p::HATCH | p::WAIT_MARK | p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 3 }),
             _ => return None,
         })
     }
@@ -563,7 +576,7 @@ fn hours(h: f32) -> String {
     match h.max(0.0) { h if h < 0.4 => "a few minutes".into(), h if h < 1.5 => "an hour".into(), h => format!("{h:.0} hours") }
 }
 /// "the Old Library", and "Marsh and Daughter" as it stands.
-fn the(n: &str) -> String {
+pub(in crate::life) fn the(n: &str) -> String {
     if n.starts_with(char::is_lowercase) { format!("the {n}") } else { n.to_string() }
 }
 
@@ -601,6 +614,11 @@ impl Society {
                     Change::Sold => format!("Sold{}", if p.by == 0 { " to somebody else".into() } else if d.owner == p.by { by(p.by, "to") } else { by(p.by, "by") }),
                     Change::Freed => format!("The papers torn up{}", by(p.by, "by")),
                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
+                    Change::Copied => format!("Sat in a duplicating cradle{}. There were two of them afterwards", by(p.by, "for")),
+                    Change::Blanked => format!("Emptied{}", by(p.by, "by the leave of")),
+                    Change::Joined => format!("Made one with somebody else{}", by(p.by, "by the leave of")),
+                    Change::Pressed => "Put through a press".into(),
+                    Change::CutOut => format!("Cut out of the block again{}", by(p.by, "for")),
                 };
                 (p.when, s + ".")
             })
@@ -873,7 +891,9 @@ mod tests {
         assert!((st.me().coins - had - v).abs() < 0.01 && v < worth && offer == Ok(v), "{offer:?} {v} {worth}");
         let q = st.soc.p(id);
         let d = q.droid.as_ref().expect("made");
-        assert!(d.firm == Some(l) && d.owner == 0 && d.price.is_some_and(|p| p > v) && q.tie(PLAYER).is_some_and(|t| t.trust < 0.0), "{d:?}");
+        assert!(d.firm == Some(l) && d.owner == 0 && d.price.is_some_and(|p| p > v), "{d:?}");
+        // (it knows whose doing that was; or it has been under the hood since, and knows nobody)
+        assert!(q.tie(PLAYER).map_or(q.memory.is_empty() || q.ties.is_empty(), |t| t.trust < 0.0), "{:?}", q.tie(PLAYER));
         assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("ticket") && st.berth_words(id).starts_with("for sale"), "{}", st.berth_words(id));
         // ---- and one of whom there is not enough left for a window
         let half = one(&mut st.soc, Class::Basic);
@@ -986,8 +1006,8 @@ mod tests {
                     seen.insert("made");
                 } else if unmakes {
                     assert_eq!(of(p::HEAD_SHELF), Some(Then::OpenYard { lot, page: 1 }));
-                    assert_eq!(of(p::CRUSHER), Some(Then::OpenYard { lot, page: 2 }));
-                    assert_eq!(of(p::PLINTH), None);
+                    assert_eq!(of(p::PLINTH), Some(Then::OpenYard { lot, page: 2 }));
+                    assert!([p::WEIGH_CRADLE, p::HATCH, p::WAIT_MARK, p::CRUSHER].iter().all(|k| of(*k) == Some(Then::OpenYard { lot, page: 3 })));
                     seen.insert("unmade");
                 } else {
                     assert!([p::ASSEMBLY_BENCH, p::HEAD_SHELF, p::PLINTH, p::CRUSHER].iter().all(|k| of(*k).is_none()));

@@ -970,7 +970,8 @@ pub fn build_for(near: &[ColRef; 9], sy: i32, look: Look) -> Option<SectionMesh>
     // ---- loose objects ----
     let c = near[4].read();
     for pr in &c.props {
-        if (pr.pos[1] as i32) >> 5 != sy {
+        // (a machine with joints is nothing that stands about in the ground: whoever moves it draws all of it. From far off it is only what it looks like)
+        if (pr.pos[1] as i32) >> 5 != sy || !far && super::rig::of(pr.kind).is_some() {
             continue;
         }
         let at = Vec3::new(pr.pos[0] - (cx * 32) as f32, pr.pos[1] - (sy * 32) as f32, pr.pos[2] - (cz * 32) as f32);

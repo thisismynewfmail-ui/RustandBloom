@@ -6,13 +6,15 @@
 
 use super::code::Cast;
 use super::kit::{Clad, Kit};
+use super::press::{self, Press, Pressed};
 use super::shell::{self, Coat};
 use super::visage::Mask;
 use super::{basic, book, fem, labor, misc, nan, wig, Class, Droid, Limb, Lump, Seat};
 use crate::body::build::{self, PersonLook, PersonMesh};
 use crate::body::drape::Drape;
-use crate::body::face::{FaceLook, FACE};
-use crate::body::mesh::{Builder, Surf};
+use crate::anim::ik::limb;
+use crate::body::face::{FaceLook, FaceState, FACE};
+use crate::body::mesh::{Builder, Surf, V, W};
 use crate::body::paint::{self, Layer, Part, ATLAS};
 use crate::body::shape::{Shape, PX};
 use crate::body::skeleton::*;
@@ -32,16 +34,19 @@ pub struct Figure {
     pub on: bool,
     pub charge: f32,
     pub dread: f32,
+    /// it has been through a press, and what was pressed together with the head
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<Pressed>,
 }
 
 impl Figure {
     pub fn of(d: &Droid, cast: Cast, charge: f32) -> Figure {
-        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread }
+        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread, press: d.press.as_deref().cloned() }
     }
     /// Something with nobody in it. (A head may have, and then one sees that: the lamps behind its eyes are lit.)
     pub fn lump(l: &Lump) -> Figure {
         let awake = l.limb.soul != 0;
-        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0 };
+        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0, press: None };
         match l.limb.seat {
             Seat::Head => f.head = Some(l.limb),
             Seat::Torso => (f.torso, f.limbs) = (Some(l.limb), l.on),
@@ -54,10 +59,50 @@ impl Figure {
     }
     /// Changes when it has to be built again.
     pub fn key(&self) -> u64 {
-        Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
+        let k = Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
+        self.press.as_ref().map_or(k, |p| crate::rng::splitmix(k ^ p.key()))
+    }
+    fn parts(&self) -> impl Iterator<Item = &Limb> {
+        Seat::ALL.into_iter().filter_map(|s| self.limb(s))
+    }
+    /// What they are painted: shell, second colour, trim, and the metal of the joints.
+    fn hues(&self) -> [Rgb; 4] {
+        let l = self.torso.as_ref().or_else(|| self.parts().next());
+        l.map_or([Rgb::BLACK; 4], |l| { let t = shell::tints(l, &l.model().paint); [t.shell, t.second, t.trim, t.joint] })
+    }
+    /// What it does to a shell to be bent like that. (Whoever is in there has had theirs already, `Limb::wear_by`.)
+    fn cracked(mut self) -> Figure {
+        let worn = |l: Limb| {
+            let a = shell::age(&l);
+            let a = (a + 0.35).max(1.3 + 1.1 * crate::rng::hash01(l.seed as u64, &[0x9E55]).powi(2)).min(4.3);
+            let mut l = Limb { grade: (5.0 - a).ceil() as u8, wear: ((a - a.floor()) * 100.0) as u8, ..l };
+            l.get_on(super::Soil::Oil, 0.22);
+            l
+        };
+        self.torso = self.torso.map(worn);
+        self.limbs = self.limbs.map(|l| l.map(worn));
+        self
+    }
+    /// As they were before they went into the press, if they have been through one.
+    fn whole(&self) -> Figure {
+        let with = self.press.as_ref().and_then(|p| p.with);
+        let mut f = Figure { press: None, ..self.clone() };
+        if let Some(l) = with {
+            let g = Figure::lump(&l);
+            (f.torso, f.limbs) = (g.torso, g.limbs);
+        }
+        f
     }
     /// The measurements of the whole.
     pub fn shape(&self) -> Shape {
+        if let Some(p) = &self.press {
+            let size = p.press.half() * 2.0 * PX;
+            let mut s = Figure { press: None, torso: None, limbs: [None; 4], ..self.clone() }.shape();
+            // (with the head on top of it all of that is one thing, and as high as both)
+            let high = size.y + if p.out && self.head.is_some() { s.h } else { 0.0 };
+            (s.chin, s.h, s.head_h, s.head_w, s.head_d) = (0.0, high, high, size.x, size.z);
+            return s;
+        }
         let own = |s: Seat| self.limb(s).map(|l| l.shape());
         let head = own(Seat::Head);
         let Some(torso) = own(Seat::Torso) else {
@@ -169,6 +214,9 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
         draw(&mut kit);
         kit.polish(from);
         colour(&mut atlas, &Coat::of(l, &l.model().paint), seat);
+        if let Some(word) = l.stamped() {
+            stamped(&mut b, from, &s, word, l.seed);
+        }
     }
     // straps, buckles and spectacles are coloured from the ordinary dabs of the skin layer
     paint::plain_dabs(&mut cloth);
@@ -213,6 +261,66 @@ fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     Made { body: b, face, atlas, shape: s, rest }
 }
 
+/// What the carousel in a yard has put on somebody's breast: a frame with a word in it, by an arm that swings. It is red ink on whatever is there, so there is some only where the rubber got to; and it
+/// lies on the shell like the shell itself, bends with it, and goes into the press with it.
+fn stamped(b: &mut Builder, from: usize, s: &Shape, word: &str, seed: u32) {
+    let (wide, high) = (shell::long(word) + 6, 11);
+    let h = |k: &[i64]| crate::rng::hash01(seed as u64 ^ 0x57A3, k);
+    // (as large as there is room for, a little askew, and never quite in the middle)
+    let neck = s.chin - 0.55 * s.head_h / 12.6;
+    let px = (0.36 * s.s).min(8.6 * s.s / wide as f32);
+    let mid = Vec2::new((h(&[1]) - 0.5) * 1.4 * s.s, neck - (0.44 + 0.08 * h(&[2])) * (neck - s.hip));
+    let (sin, cos) = ((h(&[3]) - 0.5) * 0.42).sin_cos();
+    let at = |x: i32, y: i32| {
+        let q = Vec2::new(x as f32 - wide as f32 * 0.5, high as f32 * 0.5 - y as f32) * px;
+        // (whoever reads it stands in front of them: what is right for him is left for them)
+        mid + Vec2::new(-(q.x * cos - q.y * sin), q.x * sin + q.y * cos)
+    };
+    // ---- what there is in front of it to be printed on
+    let far = (wide + high) as f32 * px;
+    let near: Vec<([Vec3; 3], W)> = b.v[from..].chunks_exact(4).flat_map(|q| [[0, 1, 2], [0, 2, 3]].map(|i| (i.map(|i| q[i].p), q[0].w))).filter(|(t, _)| {
+        let (lo, hi) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
+        lo.z < 0.0 && lo.x < mid.x + far && hi.x > mid.x - far && lo.y < mid.y + far && hi.y > mid.y - far
+    }).collect();
+    let front = |p: Vec2| near.iter().filter_map(|(t, w)| {
+        let [a, b, c] = t.map(|q| q.truncate());
+        let area = (b - a).perp_dot(c - a);
+        if area.abs() < 1e-6 { return None }
+        let k = Vec3::new((b - p).perp_dot(c - p), (c - p).perp_dot(a - p), (a - p).perp_dot(b - p)) / area;
+        (k.min_element() >= -1e-4).then(|| (t[0].z * k.x + t[1].z * k.y + t[2].z * k.z, *w))
+    }).min_by(|a, b| a.0.total_cmp(&b.0));
+    let sheet: Vec<Option<(f32, W)>> = (0..=high).flat_map(|y| (0..=wide).map(move |x| (x, y))).map(|(x, y)| front(at(x, y))).collect();
+    let touched = |x: i32, y: i32| sheet[(y * (wide + 1) + x) as usize];
+    // (it stops at whatever stands out furthest, and gives a little)
+    let Some(first) = sheet.iter().flatten().map(|q| q.0).min_by(|a, b| a.total_cmp(b)) else { return };
+    let uv = paint::Sw::Red.uv(Layer::Skin);
+    for y in 0..high {
+        for x in 0..wide {
+            let rim = x == 0 || y == 0 || x == wide - 1 || y == high - 1;
+            let corner = (x == 0 || x == wide - 1) && (y == 0 || y == high - 1);
+            let inked = rim && !corner || shell::written(word, x - 3, y - 3);
+            // (the pad was dry in one place, and there is always hair on it)
+            let dry = crate::noise::tile_value(seed as u64 ^ 0x1D, x as f32 / 6.0, y as f32 / 3.0, 64);
+            if !inked || dry < 0.16 || h(&[x as i64, y as i64, 7]) < 0.05 {
+                continue;
+            }
+            let c = [touched(x, y), touched(x, y + 1), touched(x + 1, y + 1), touched(x + 1, y)];
+            let [Some(p), Some(q), Some(r), Some(t)] = c else { continue };
+            let z = [p.0, q.0, r.0, t.0];
+            let (lo, hi) = (z.iter().copied().fold(f32::MAX, f32::min), z.iter().copied().fold(f32::MIN, f32::max));
+            if hi - lo > 1.6 * px || lo > first + 2.6 * s.s {
+                continue;
+            }
+            let ends = [at(x, y), at(x, y + 1), at(x + 1, y + 1), at(x + 1, y)];
+            let uv = uv + Vec2::new(1.0 + (x % 6) as f32, 1.0 + (y % 6) as f32);
+            let shade = (150.0 + 90.0 * dry) as u8;
+            for i in 0..4usize {
+                b.v.push(V { p: ends[i].extend(z[i] - 0.05 * s.s), uv: uv + Vec2::new((i > 1) as u8 as f32, (i == 1 || i == 2) as u8 as f32) * 0.4, w: [p, q, r, t][i].1, c: [shade, shade, shade, 255] });
+            }
+        }
+    }
+}
+
 fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {
     f.head.map(|head| Box::new(Mask { head, cast: f.cast, on: f.on, charge: f.charge, dread: f.dread, seed: seed ^ head.seed as u64 }))
 }
@@ -226,9 +334,56 @@ fn face_of(f: &Figure, seed: u64) -> FaceLook {
 
 /// The whole of somebody, as `body::build::build` gives it.
 pub fn build(p: &PersonLook, f: &Figure) -> PersonMesh {
-    let m = make(f, Some(p), p.seed);
     let scale = 1.0 / PX;
+    if let Some(q) = &f.press {
+        return in_a_box(p, f, q);
+    }
+    let m = make(f, Some(p), p.seed);
     PersonMesh { body: m.body.finish(FACET, scale, Vec2::splat(ATLAS as f32)), face: m.face.finish(FACET, scale, Vec2::splat(FACE as f32)), atlas: m.atlas, look: face_of(f, p.seed), rest: m.rest, shape: m.shape }
+}
+
+/// Fold up whatever there was of them, in whatever they had on, and shut the walls on it. Somebody who is in there looks out of the front of it, or out of the
+/// top of a slab, and that is where their face stays when there is nobody behind it any more. Of the husks the carts bring, who never were anybody, nobody
+/// has seen to it which way up they went in.
+fn squeezed(f: &Figure, p: &Press, look: Option<&PersonLook>, seed: u64) -> press::Squeezed {
+    let front = f.head.is_some_and(|h| h.soul != 0 || h.first != 0);
+    let whole = f.whole().cracked();
+    let m = make(&whole, look, seed);
+    // (what is on the plate is the number of the trunk, for that is where they have it on themselves; or of whatever else there is)
+    let first = whole.torso.as_ref().or(whole.head.as_ref()).or(whole.limbs.iter().flatten().next());
+    press::squeezed(&press::Whole { body: &m.body, face: &m.face, atlas: &m.atlas, shape: &m.shape, rest: &m.rest, front, lit: f.on, number: first.map_or(0, |l| l.seed), kilos: whole.parts().map(|l| l.mass()).sum(), hues: whole.hues() }, p)
+}
+/// The same, with the head on top of it, if it was left out: by the end of its neck, as it would stand on a shelf. It is one thing with the block all the same, and hangs on the one bone with it; and
+/// there is one picture for both, the one beside the other.
+fn blocked(f: &Figure, q: &Pressed, look: Option<&PersonLook>, seed: u64) -> press::Squeezed {
+    if !q.out || f.head.is_none() {
+        return squeezed(f, &q.press, look, seed);
+    }
+    let mut s = squeezed(&Figure { head: None, ..f.clone() }, &q.press, look, seed);
+    let m = make(&Figure { press: None, torso: None, limbs: [None; 4], ..f.clone() }, look, seed);
+    let mut both = Canvas::new(s.atlas.w + m.atlas.w, s.atlas.h.max(m.atlas.h));
+    both.blit(&s.atlas, 0, 0);
+    both.blit(&m.atlas, s.atlas.w, 0);
+    let fine = shell::FINE as f32;
+    // (it was set down before the iron was cold, and has gone in a little)
+    let (up, along) = (Vec3::Y * (q.press.half().y * 2.0 * PX - 0.5), Vec2::X * s.atlas.w as f32 / fine);
+    s.body.v.extend(m.body.v.iter().map(|v| V { p: v.p + up, uv: v.uv + along, w: W::one(B::Head), ..*v }));
+    s.face.v.extend(m.face.v.iter().map(|v| V { p: v.p + up, w: W::one(B::Head), ..*v }));
+    s.plan = Vec2::new(both.w as f32, both.h as f32) / fine;
+    s.atlas = both;
+    s
+}
+/// Somebody who has been through a press: a head whose skull is a cube (`press`), and everything they had with them is in it. All of it hangs on the bone of
+/// the head, and the face on the front of it goes on as it always did.
+fn in_a_box(p: &PersonLook, f: &Figure, q: &Pressed) -> PersonMesh {
+    let mut s = blocked(f, q, Some(p), p.seed);
+    // (what somebody looks out of on a slab is on top of it. In their own space it is in front, as anybody's is: `anim::laid` puts them down as they lie)
+    let up = q.press.own().inverse();
+    if up != Quat::IDENTITY {
+        s.body.v.iter_mut().chain(&mut s.face.v).for_each(|v| v.p = up * v.p);
+    }
+    let shape = f.shape();
+    PersonMesh { body: s.body.finish(FACET, 1.0 / PX, s.plan), face: s.face.finish(FACET, 1.0 / PX, Vec2::splat(FACE as f32)), atlas: s.atlas, look: face_of(f, p.seed), rest: Rest::new(&shape), shape }
 }
 
 /// A part with nobody using it: what lies on the ground, hangs on a hook, is in somebody's hand, or stands in a square of
@@ -301,7 +456,11 @@ pub fn loose(l: &Lump) -> Loose {
     let f = Figure::lump(l);
     let m = make(&f, None, l.limb.seed as u64);
     let pose = hung(l, &f, 0.0);
-    let fr = Frames::solve(&m.rest, &pose);
+    baked(&f, m, &pose, l.limb.seed as u64, &Default::default())
+}
+/// Put into a pose for good, and the middle of it at nought.
+fn baked(f: &Figure, m: Made, pose: &Pose, seed: u64, st: &FaceState) -> Loose {
+    let fr = Frames::solve(&m.rest, pose);
     let skin: Vec<glam::Affine3A> = (0..NB).map(|i| fr.skin(&m.rest, i)).collect();
     let bake = |b: &Builder, tex: f32| {
         let mut b = b.clone();
@@ -323,20 +482,127 @@ pub fn loose(l: &Lump) -> Loose {
     for p in body.pos.iter_mut().chain(face.pos.iter_mut()) {
         *p = (Vec3::from(*p) - mid).into();
     }
-    let look = face_of(&f, l.limb.seed as u64);
-    let mien = if f.head.is_some() { crate::body::face::paint(&look, &Default::default()) } else { Canvas::filled(1, 1, Rgb::BLACK) };
-    Loose { body, face, atlas: m.atlas, mien, lo: lo - mid, hi: hi - mid, mid }
+    Loose { body, face, atlas: m.atlas, mien: mien(f, seed, st), lo: lo - mid, hi: hi - mid, mid }
+}
+/// What is on the front of the head of it, if it has one: one picture, and it stays like that.
+fn mien(f: &Figure, seed: u64, st: &FaceState) -> Canvas {
+    if f.head.is_some() { crate::body::face::paint(&face_of(f, seed), st) } else { Canvas::filled(1, 1, Rgb::BLACK) }
+}
+
+/// A part nobody is in that has been through a press: with its middle at nought, as `loose` has it, and it fills the box `Press::half` says. `mid` is said
+/// from the middle of its underside.
+pub fn pressed(l: &Lump, p: &Press) -> Loose {
+    let mut f = Figure::lump(l);
+    f.on = false;
+    a_box(&f, &Pressed { press: *p, with: None, out: false }, l.limb.seed as u64)
+}
+fn a_box(f: &Figure, p: &Pressed, seed: u64) -> Loose {
+    let s = blocked(f, p, None, seed);
+    let half = p.press.half();
+    let (mut body, mut face) = (s.body.finish(FACET, 1.0 / PX, s.plan), s.face.finish(FACET, 1.0 / PX, Vec2::splat(FACE as f32)));
+    for q in body.pos.iter_mut().chain(face.pos.iter_mut()) {
+        q[1] -= half.y;
+    }
+    Loose { body, face, atlas: s.atlas, mien: mien(f, seed, &dead(seed)), lo: -half, hi: half, mid: Vec3::Y * half.y }
+}
+/// The face of somebody there is nobody behind: no light in it, and nobody has closed its eyes.
+fn dead(seed: u64) -> FaceState {
+    let h = |k: i64| crate::rng::hash01(seed, &[k, 0xDEAD]);
+    let lid = if h(1) < 0.25 { 0.0 } else { 0.35 + 0.65 * h(2) };
+    FaceState { lid: [lid, (lid + 0.3 * h(3) - 0.1).clamp(0.0, 1.0)], gaze: [[1.2 * h(4) - 0.6, 0.8 * h(5) - 0.6]; 2], smile: -0.1, open: 0.35 * h(6) * h(6), power: 0.0, ..Default::default() }
+}
+
+/// One of those nobody is in, all of it, as it hangs on the rail: by the neck, its wrists where the yoke has them (`life::mill::view::yoked`), its head on its
+/// breast. It does not move, and nothing in it is lit. `mid` is said from the end of the neck, which is where it is held: whoever hangs it up puts the
+/// middle of it there. If it has been through a press it is that (`pressed`), and `mid` is said from the middle of its underside.
+pub fn husked(d: &Droid) -> Loose {
+    let seed = d.head.seed as u64;
+    let f = Figure { on: false, charge: 0.0, ..Figure::of(d, Cast::plain(), 0.0) };
+    if let Some(q) = &d.press {
+        return a_box(&f, q, seed);
+    }
+    let mut m = make(&f, None, seed);
+    press::dark(&mut m.atlas);
+    let held = crate::life::mill::view::yoked(&crate::world::rig::cargo(d, 0.0));
+    let pose = hanging(&f, &m.shape, &m.rest, &held.at, &mut Rng::new(seed ^ 0x4E6));
+    let end = Vec3::Y * (m.shape.chin - 0.55 * m.shape.head_h / 12.6) / PX;
+    let mut q = baked(&f, m, &pose, seed, &dead(seed));
+    q.mid -= end;
+    q
+}
+/// A dead weight on a hook. `at`: where the wrists are, from the end of the neck.
+fn hanging(f: &Figure, s: &Shape, rest: &Rest, at: &[Option<Vec3>; 4], r: &mut Rng) -> Pose {
+    let mut q = Pose::default();
+    let mut j = |k: f32| (r.f32() - 0.5) * 2.0 * k;
+    let (x, y, z) = (Quat::from_rotation_x, Quat::from_rotation_y, Quat::from_rotation_z);
+    // the head on the breast, and what hangs from it hangs down
+    let (nod, roll) = (0.58 + j(0.14), j(0.30));
+    q.rot[B::Neck.i()] = x(-0.45 * nod) * z(0.4 * roll);
+    q.rot[B::Head.i()] = x(-0.55 * nod) * z(0.6 * roll) * y(j(0.16));
+    for b in [B::Tail1, B::LockL1, B::LockR1] {
+        q.rot[b.i()] = z(-0.8 * roll) * x(0.8 * nod);
+    }
+    q.rot[B::Spine.i()] = x(j(0.04)) * z(j(0.05));
+    for side in [-1.0f32, 1.0] {
+        let [t, s2, ft, _] = B::leg(side);
+        q.rot[t.i()] = z(side * (0.05 + j(0.03))) * x(0.06 + j(0.09));
+        q.rot[s2.i()] = x(-0.14 + j(0.12));
+        q.rot[ft.i()] = x(-0.52 + j(0.16)) * z(-side * 0.06);
+    }
+    let fr = Frames::solve(rest, &q);
+    let end = Vec3::Y * (s.chin - 0.55 * s.head_h / 12.6);
+    for (i, seat) in [Seat::ArmL, Seat::ArmR].into_iter().enumerate().filter(|a| f.limb(a.1).is_some()) {
+        let side = seat.side();
+        let [_, ua, fa, ha, fi, th] = B::arm(side);
+        let sh = fr.pos(ua);
+        let (ru, rl) = (rest.at(fa) - rest.at(ua), rest.at(ha) - rest.at(fa));
+        let to = at[i].map_or(sh + Vec3::new(side * 0.30, -1.0, -0.12) * (ru.length() + rl.length()) * 0.96, |p| end + p);
+        let l = limb(sh, to, Vec3::new(side * 0.6, -1.0, 0.35), ru, rl, false);
+        q.rot[ua.i()] = fr.rot(B::Chest).inverse() * l.upper;
+        q.rot[fa.i()] = l.upper.inverse() * l.lower;
+        // (out of a cuff a hand hangs down again, as far as a wrist goes)
+        let down = l.lower.inverse() * (x(j(0.2)) * z(side * 0.25));
+        let far = down.to_scaled_axis().length();
+        q.rot[ha.i()] = Quat::IDENTITY.slerp(down, (1.35 / far.max(0.01)).min(1.0));
+        q.rot[fi.i()] = z(-side * (0.45 + j(0.25)));
+        q.rot[th.i()] = z(-side * 0.25);
+    }
+    q
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::founder;
+    use super::super::{founder, STAMPS};
     use super::*;
     use crate::droid::code;
 
     fn look(f: &Figure, o: Outfit) -> PersonLook {
         let p = f.head.unwrap().model().build.person(0.0);
         PersonLook { pheno: p, cond: crate::body::shape::Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: o, seed: 5, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: None }
+    }
+
+    /// What the yard thinks of somebody is on the front of them, and can be read: it is on every shell there is, on nobody who was never there, and it goes when they are sprayed or made as new.
+    #[test]
+    fn it_says_what_they_thought_of_her() {
+        for (n, c) in Class::ALL.into_iter().enumerate() {
+            for i in 0..book::models(c).len() as u8 {
+                let mut l = Lump { limb: Limb::new(c, i, Seat::Torso, 300 + n as u32 * 31 + i as u32), on: [None; 4] };
+                let built = |l: &Lump| make(&Figure::lump(l), None, 7).body.v;
+                let plain = built(&l);
+                l.limb.mark = 1 + i % 3;
+                let v = built(&l);
+                let ink = &v[plain.len()..];
+                assert!(ink.len() >= 4 * 40, "{c:?} {i}: {} squares of {}", ink.len() / 4, STAMPS[i as usize % 3]);
+                let (neck, hip) = { let s = Figure::lump(&l).shape(); (s.chin, s.hip) };
+                for q in ink.chunks_exact(4) {
+                    let n = (q[2].p - q[0].p).cross(q[3].p - q[1].p);
+                    assert!(n.z < 0.0 && q.iter().all(|v| v.p.z < 0.0 && v.p.y < neck && v.p.y > hip), "{c:?} {i}: {:?}", q[0].p);
+                }
+                assert!(l.limb.stamped().is_some() && l.limb.key() != Limb { mark: 0, ..l.limb }.key());
+                l.limb.mend(5);
+                assert!(l.limb.stamped().is_none());
+            }
+        }
     }
 
     /// An arm that lies there and does not know it yet closes its hand; what is nearest to the shoulder stays where it is. A leg draws up

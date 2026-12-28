@@ -75,6 +75,8 @@ pub struct Make {
     pub held: bool,
     /// of a head by itself: how it lies, when somebody knows better than what it has been seen to roll
     pub turn: Option<Quat>,
+    /// a machine has hold of it: how (`gripped`)
+    pub grip: Option<crate::world::rig::Held>,
 }
 
 impl Make {
@@ -96,6 +98,7 @@ impl Make {
             left: false,
             held: d.berth != crate::droid::Berth::Free,
             turn: None,
+            grip: None,
         }
     }
     pub fn part(&self, s: Seat) -> Option<&Fitted> {

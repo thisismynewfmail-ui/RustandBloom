@@ -219,6 +219,12 @@ struct Books {
     /// are there androids where there ought to be?
     #[serde(default)]
     droids: bool,
+    /// has anybody been let down to see who works under the yards?
+    #[serde(default)]
+    crewed: bool,
+    /// and has the ground been opened there at all?
+    #[serde(default)]
+    dug: bool,
     /// and somebody in every other lamp? And which glass bells have been looked into
     #[serde(default)]
     heads: bool,
@@ -422,6 +428,8 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             armed: true,
             bedded: true,
             droids: true,
+            crewed: true,
+            dug: true,
             heads: true,
             bells: s.bells_looked_into(),
             pack: s.pack.clone(),
@@ -643,6 +651,10 @@ impl Keeper {
             // (and nobody had looked in at the window)
             crate::life::bay::open_houses(&land, &mut people, &mut lots, &b.clock, card.seed);
         }
+        if !b.crewed {
+            // (it was going all the time, down there. One could hear it at night, if one lived near enough)
+            crate::life::made::crews(&land, &mut people, &mut lots, &b.clock, card.seed);
+        }
         let mut soc = Society::restore(land, b.clock, people, lots, card.seed, b.errands);
         soc.look_into_bells(b.bells);
         soc.nets = b.nets;
@@ -675,6 +687,9 @@ impl Keeper {
         }
         soc.raise_sites();
         soc.mend_places();
+        if !b.dug {
+            soc.yards_are_opened();
+        }
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
         for (i, v) in b.trail {
@@ -708,6 +723,13 @@ impl Keeper {
                 c.sec[i] = unslab(s);
             }
             c.props = p.props;
+            if !b.dug {
+                // (whoever had swung a door there had the old shed put away with it)
+                for l in soc.dug_under() {
+                    let h = soc.land.raise(l.0, l.1);
+                    if h.touches(p.at.0, p.at.1) { h.renew(&mut c) }
+                }
+            }
             c.edited = true;
             c.rebuild_top();
             store.insert(c);
@@ -1020,6 +1042,8 @@ mod tests {
         // (and before there was anybody in a window with a ticket on)
         c.books.works = Default::default();
         c.books.heads = false;
+        // (or anybody at work in a cellar)
+        (c.books.crewed, c.books.dug) = (false, false);
         let mut k = Keeper::new(&dir);
         k.write(&c).expect("written");
         let mut again = [0, 1].map(|_| Keeper::new(&dir).open(st.soc.land.clone(), Arc::default()).expect("an old world opens"));

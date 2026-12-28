@@ -118,7 +118,8 @@ impl Quick {
             for cz in ((cam.z - r) as i32) >> 5..=((cam.z + r) as i32) >> 5 {
                 let Some(c) = store.col(cx, cz) else { continue };
                 let c = c.read();
-                for q in c.props.iter().filter(|q| props::lively(q.kind)) {
+                // (what has joints is a machine, and drawn as one: `mills.rs`)
+                for q in c.props.iter().filter(|q| props::lively(q.kind) && bloom_core::world::rig::of(q.kind).is_none()) {
                     // (what is small, or stands under a roof, is not drawn from farther off than that: no washing without its line)
                     let (d, p) = (q.def(), q.pos.map(|v| v.floor() as i32));
                     let small = d.carry || d.size.iter().all(|v| *v < 27.0) || c.light_at(p[0] & 31, p[1].clamp(0, HEIGHT - 1), p[2] & 31) >> 12 < 15;

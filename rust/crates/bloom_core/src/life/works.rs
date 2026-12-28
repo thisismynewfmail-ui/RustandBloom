@@ -110,6 +110,10 @@ pub struct Works {
     /// what is on its way to the press, at which yard
     pub belt: Vec<(Place, super::scrap::Load)>,
     pub unfelt: Vec<Unfelt>,
+    /// the plants under the yards, and whoever is in them
+    pub mills: Vec<super::mill::Mill>,
+    /// and whatever else has been begun with somebody, somewhere: a chair with a hood over it, a cradle for two (`engine`)
+    pub engines: Vec<super::engine::Engine>,
     /// when the benches were last looked at
     pub seen: f64,
     /// those in sight whom something has been done to in the books, for the stage to see to; and what went through them
@@ -134,6 +138,12 @@ impl Works {
         for u in &mut self.unfelt {
             [&mut u.id, &mut u.by].into_iter().for_each(re);
             u.limb.rename(re);
+        }
+        for m in &mut self.mills {
+            m.rename(re);
+        }
+        for e in &mut self.engines {
+            e.rename(re);
         }
     }
 }
@@ -998,6 +1008,7 @@ impl Job {
             Ask::Fit(l) => format!("{} to go on, for the {part}", l.limb.plain()),
             Ask::Make => part,
             Ask::Undo => "to be taken to pieces".into(),
+            Ask::Cut => "to be cut out of the block".into(),
         }
     }
 }

@@ -1218,6 +1218,70 @@ impl BloomBlaze {
     }
 
     /// Whoever burns, freezes or is being eaten through does so for everybody to see.
+    /// What flies off the machines of a plant while they go, and what light they give. Each of them is asked once a frame what comes off it just now, and how much of it
+    /// (`mills.rs`); here it is only thrown.
+    fn forge(&mut self, dt: f32, w: Option<&BloomWorld>) {
+        use bloom_core::world::rig::Stuff;
+        let Some(w) = w else { return };
+        for s in &w.mills.spills {
+            let far = (s.at - self.eye).length();
+            // (what is far off is a good deal less of it, and nobody can tell)
+            let near = (1.15 - far / 46.0).clamp(0.12, 1.0);
+            let much = s.much.clamp(0.0, 3.0);
+            let hue = [16, 8, 0].map(|k| ((s.hue >> k & 255) as f32 / 255.0).powf(2.2));
+            let long = s.way.length();
+            let (name, rate) = match s.what {
+                Stuff::Sparks => ("mill_sparks", 95.0),
+                Stuff::Steam => ("mill_steam", 26.0),
+                Stuff::Smoke => ("mill_smoke", 9.0),
+                Stuff::Embers => ("mill_embers", 22.0),
+                Stuff::Flame => ("mill_flame", 26.0),
+                Stuff::Molten => ("mill_slag", 34.0),
+                Stuff::Drip => ("mill_drip", 7.0),
+                Stuff::Jet => ("mill_jet", 80.0),
+                Stuff::Dust => ("mill_dust", 14.0),
+                Stuff::Shards => ("mill_shards", 26.0),
+                Stuff::Arc => ("", 24.0),
+                Stuff::Glow => ("", 0.0),
+            };
+            match s.what {
+                Stuff::Glow => {
+                    let f = self.waver(0.16);
+                    self.glims.push(Glim { at: s.at, hue, power: 1.6 * much * f, range: long.clamp(1.5, 16.0) });
+                    continue;
+                }
+                Stuff::Arc => {
+                    if self.rng.chance(rate * much * dt) {
+                        let bright = 1.6 + self.rng.f32();
+                        self.strike(Tie::Loose, s.at, s.at + s.way, hue, 0.014, bright, 0.32, 0.05, false);
+                        self.glims.push(Glim { at: s.at + s.way * 0.5 + (self.eye - s.at).normalize_or_zero() * 0.3, hue, power: 1.3 * much, range: 4.5 });
+                    }
+                    continue;
+                }
+                // a stream of it: one rope from the lip to where it comes down, and what it throws up there
+                Stuff::Molten => {
+                    let wide = 0.03 + 0.05 * much;
+                    self.strike(Tie::Loose, s.at, s.at + s.way, hue, wide, 3.2, 0.025, (dt * 1.6).max(0.02), false);
+                    let f = self.waver(0.2);
+                    self.glims.push(Glim { at: s.at + s.way * 0.6 + (self.eye - s.at).normalize_or_zero() * 0.5, hue, power: 2.2 * much * f, range: 9.0 });
+                }
+                Stuff::Flame if far < 30.0 => {
+                    let f = self.waver(0.25);
+                    self.glims.push(Glim { at: s.at + Vec3::Y * 0.3, hue, power: 0.8 * much * f, range: 5.0 });
+                }
+                _ => {}
+            }
+            let Some(m) = self.names.get(name).copied() else { continue };
+            let want = rate * much * near * dt;
+            let (at, way) = if matches!(s.what, Stuff::Molten) { (s.at + s.way, Vec3::Y) } else { (s.at, s.way) };
+            for _ in 0..(want as usize + self.rng.chance(want.fract()) as usize).min(14) {
+                let off = Vec3::new(self.rng.range(-0.02, 0.02), self.rng.range(-0.02, 0.02), self.rng.range(-0.02, 0.02));
+                // (how hard: a jet that is to reach a metre is thrown harder than one that is to reach a hand's breadth)
+                self.toss(m, at + off, way, hue, (0.45 + 0.6 * long).clamp(0.4, 1.7), Vec3::ZERO, Tie::Loose, hue, false, 0.0);
+            }
+        }
+    }
+
     fn suffer(&mut self, dt: f32, w: Option<&BloomWorld>) {
         let mut v: Vec<(Id, Woe)> = self.guests.iter().filter(|g| g.2 != Woe::default()).map(|g| (g.0, g.2)).collect();
         if let Some(c) = w.and_then(|w| w.cast.as_ref()) {
@@ -2370,6 +2434,7 @@ impl BloomBlaze {
         if dt > 0.0 {
             self.crackle(dt, w, &mut g);
             self.suffer(dt, w);
+            self.forge(dt, w);
             self.work(dt, w);
             self.flights_go(dt, w, &mut g);
             self.mags_go(dt, w, &mut g);

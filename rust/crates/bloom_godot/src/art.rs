@@ -152,6 +152,11 @@ impl BloomArt {
     fn commotion(culture: i32) -> PackedStringArray {
         names_of(sound::arms::common().into_iter().chain(sound::arms::reports(culture.clamp(0, 99) as u8)))
     }
+    /// All that is to be heard of a plant under a yard, to be made before somebody goes down there.
+    #[func]
+    fn foundry() -> PackedStringArray {
+        names_of(sound::foundry::ONCE.iter().chain(sound::foundry::ONGOING).map(|n| n.to_string()))
+    }
     /// How a weapon is heard: when it goes off, `near far on pitch most` (`sound::arms::Report`; not for whatever is only held in
     /// the hand); otherwise `size blow rest held` (`sound::arms::Habit`); and `kit`, the names of all it is going to need.
     #[func]

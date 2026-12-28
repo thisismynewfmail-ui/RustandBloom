@@ -1,6 +1,6 @@
 # Where androids are made, kept and taken apart
 
-**Code:** the two houses, `civ/own/machina.rs`; what has come into everybody else's houses and streets since,
+**Code:** the two houses, `civ/own/machina.rs` and `civ/own/well.rs`; what has come into everybody else's houses and streets since,
 `civ/lately.rs`; the furniture, `world/goods/heads.rs` (with a place in it for a head), `world/goods/fitter.rs` (the
 works), `world/goods/limbs.rs` (parts nobody is using); where on it somebody goes, `world/berths.rs`; how it is handled,
 what it sounds like, and what is wanted this week, `life/fitter.rs`.
@@ -19,7 +19,7 @@ is a scene: who is in a lamp is a person with a `Berth`, and the lamp only says 
 | | Meridian | Kurogane |
 | --- | --- | --- |
 | where they are made (`ANDROID_FACTORY`) | an old mill with a glass box in the front and one of them leaning on the sign, or a glass hall with a head on a pole that goes round: two ground plans | `ANDROID_WORKS`: four floors, a shaft of light up the middle with bodies riding up in it, a face in tubes on the roof |
-| where they are taken apart (`RECYCLER`) | a yard behind a wall, a crane, a machine at the end of it, a long quiet room behind | `RECLAIM_YARD`: a slot under a travelling crane, and one of its walls is three floors of shelves behind glass |
+| where they are taken apart (`RECYCLER`) | a hall and a shop on the street, behind a front of brick and bone; and under it a well, four floors deep, with a rail that goes round it all the way down | `RECLAIM_YARD`: the same, narrower and blacker, on a plan of its own |
 
 They are the tenth table of [what only one people builds](own-structures.md); behind it comes only what has been built since. Kurogane's two count as
 Meridian's (`kin`), so whoever asks what a house is good for asks for `ANDROID_FACTORY` or `RECYCLER` and has both;
@@ -27,7 +27,8 @@ Meridian's (`kin`), so whoever asks what a house is good for asks for `ANDROID_F
 round (`turn_over`): draw it once, write on it afterwards.
 
 Inside, by the names of the rooms: `showroom`, `fitters` (the bay for repairs, open to the street), `assembly`,
-`headroom`, `partstore`, `charging`; and `partsyard`, `crusher`, `rackhall`, `partsorting`, `partshop`. Whoever comes
+`headroom`, `partstore`, `charging`, and down a stair the `quietroom`, where the four stand that do something to whoever is in a head; and what there is of a yard is drawn in
+`civ/own/well.rs` ([the plant under the yard](reclamation.md)). Whoever comes
 in on foot uses the door, and whoever is three metres tall uses the way in beside it: everything on the ground floor
 that matters can be reached through openings four high.
 

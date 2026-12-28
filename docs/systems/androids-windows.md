@@ -2,9 +2,9 @@
 
 **Code:** what one may tell an android and what it makes of itself, `life/bidding.rs`; everything the pages ask, `bloom_godot/src/droids.rs`.
 The pages: `godot/scripts/ui/droid.gd` (one of them), `godot/scripts/ui/works.gd` (a machine at a works), `godot/scripts/ui/showroom.gd`,
-`godot/scripts/ui/yard.gd`. What they have in common, `godot/scripts/ui/droid_page.gd`; a part in a slot and the card about it,
+`godot/scripts/ui/yard.gd`, `godot/scripts/ui/plant.gd`, `godot/scripts/ui/engine.gd`. What they have in common, `godot/scripts/ui/droid_page.gd`; a part in a slot and the card about it,
 `godot/scripts/ui/droid_card.gd`; the page F2 has for them, `godot/scripts/ui/droid_leaf.gd`; the overseer's tool, `godot/scripts/ui/droid_bench.gd`.
-**Seen in the game:** the right button at any android, with nothing in one's hand, or F; *Parts* in the talk window and in F2; the machines, plinths, racks and the press of the
+**Seen in the game:** the right button at any android, with nothing in one's hand, or F; *Parts* in the talk window and in F2; the machines, plinths, racks and the counter of the
 [two houses](androids-places.md); F6, *Androids*.
 
 ## The idea
@@ -80,7 +80,7 @@ is how a works shows what one would get. Pictures are drawn from the part's own 
 ### The two houses
 
 `Stage::opens` says which piece of furniture opens which page, and with which verb: benches, frames and booths of a works *See what can be mended*, plinths *See who is for sale*, racks, heaps and
-the press of a yard *See what there is*. It is always the first of the verbs there. The others (`Verb`) are still to be had with the second key.
+the scales of a yard *See what there is*. It is always the first of the verbs there. The others (`Verb`) are still to be had with the second key.
 
 * **A machine** finds what is in one's bag, and on whoever is with one (`Stage::bench_parts`). What each could be made here, and for how much, is `Bench::comes_to`: a house can be no better than whoever stands at its
   benches, and the page says so before one pays (`best`, `rough`, `busy`). Nothing is mended by a window. What one pays for is a ticket ([parts](androids-parts.md)), it takes the hours it takes, and whoever it is
@@ -89,7 +89,12 @@ the press of a yard *See what there is*. It is always the first of the verbs the
   becomes of them at the hands of whoever has them (`Society::turns_the_governor`, [people and androids](androids-and-people.md)), and tightening it asks twice.
 * **The showroom** has whoever stands there with a ticket on, seen as they are; and out of the book, whatever can be made. For those `Stand` keeps a plinth of its own, where a new one is put together and turns.
   Whoever has been ordered is begun at once and is somebody from the first hour; how far they have got stands under the glass, and a press takes one through to the bench.
-* **The yard** has loose parts, heads that look back, what it is short of this week (`Stage::wanted_here`, the same as on the board by the gate), and the belt.
+* **The yard** has loose parts, heads that look back, whoever hangs on the rail behind the counter and is for sale as they are, what it is short of this week (`Stage::wanted_here`, the same as on the board by the gate), and a form for
+  whoever hands somebody in, with a box to tick for what is to become of them (`yard_hand_in`).
+* **The desk** over the well (`godot/scripts/ui/plant.gd`) has every machine on every floor, with a lamp and whoever is in it: what is asked of it next, how fast all of it goes, and the red one.
+  Whoever sits there sees the same moment as whoever stands down there (`desk_of`).
+* **A machine that holds a head** (`godot/scripts/ui/engine.gd`) shows who is in it and what can be asked of it, for how much, or why not (`asks_there`). Whatever is begun is done out there, before one's eyes; what
+  has been read aloud comes out as a page.
 
 Selling one is the same everywhere: `Stage::bid_for` says what the house one is standing in would give, or why it would not, and `sell_off` hands it over (`Stage::part_with`).
 

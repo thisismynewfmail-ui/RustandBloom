@@ -70,6 +70,7 @@ impl Stage {
             Onto::In(..) | Onto::Aboard(..) => Some(Verb::In),
             Onto::Crown(_) => Some(Verb::On),
             Onto::Down(_) => Some(Verb::Down),
+            Onto::Fed(_) => Some(Verb::In),
             _ => None,
         }
     }
@@ -80,8 +81,13 @@ impl Stage {
             return if matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Rig(q, _)) if q == *v) { dist + 1.6 } else { far };
         }
         let Aim::Prop { prop, dist, .. } = best else { return far };
-        let within = matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Set(q, _)) if q == prop.id);
-        if within { dist + 0.9 } else { far }
+        let b = self.soc.p(id).droid.as_ref().map(|d| d.berth);
+        // (and whoever a machine has hold of is in the middle of it, with its arms before them)
+        if matches!(b, Some(Berth::Line(_))) && crate::world::rig::of(prop.kind).is_some() {
+            return dist + 2.6;
+        }
+        let within = matches!(b, Some(Berth::Set(q, _)) if q == prop.id);
+        if within { dist + if crate::world::rig::of(prop.kind).is_some() { 1.6 } else { 0.9 } } else { far }
     }
 
     /// Does it. Nothing, if it is not about a head.
