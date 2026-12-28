@@ -389,7 +389,9 @@ impl Society {
         }
         let order = self.works.mills.at(l).and_then(|m| m.works.docket(*o.toks.first()?)).map_or(0, |d| d.order);
         let slow = if matches!(post.runs, Runs::Nobody) || hand != 0 { 1.0 } else { ALONE };
-        let t = Task { option: o.option.into(), job, hands: hand, slow, order, letter };
+        let mut near: Vec<(u16, Tok)> = if post.id != "hopper" { vec![] } else { self.works.mills.at(l).map_or(vec![], |m| m.works.flow.kept(s).filter(|k| k.1.c.docket.some && !o.toks.contains(&k.1.id)).map(|k| (k.0, k.1.id)).collect()) };
+        near.sort_unstable();
+        let t = Task { option: o.option.into(), job, hands: hand, slow, order, letter, near: near.into_iter().map(|n| n.1).collect() };
         let p = Arc::new(Going::of(b, &t));
         let Some(m) = self.works.mills.at_mut(l) else { return };
         // (one job in some hundreds sticks: more of them when everything has to be quick)
@@ -429,6 +431,7 @@ impl Society {
                 if p.length() < 9.0 { j.at = p; }
             }
         }
+        if let Some(p) = self.where_it_goes(l, s, o) { j.at = p; }
         self.numbers_for(l, o, &d, who, b, &mut j);
         j
     }

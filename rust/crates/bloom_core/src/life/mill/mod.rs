@@ -22,7 +22,7 @@ use super::person::Id;
 use crate::droid::{Class, Limb, Lump};
 use crate::time::DAY;
 use crate::world::berths;
-use bloom_mill::flow::{Graph, Ms, St, Tr};
+use bloom_mill::flow::{Graph, Ms, St, Tok, Tr};
 use bloom_mill::score::Voice;
 use bloom_mill::station;
 use bloom_mill::works::{Docket, Errand, Letter, Slip, Works};
@@ -164,6 +164,9 @@ pub struct Task {
     pub order: u32,
     /// what it will come to, if letters are given there
     pub letter: Letter,
+    /// who else lies there while it goes on, and is in the score: after those it is about, in the order of their places (the crop)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub near: Vec<Tok>,
 }
 
 /// Somebody stands at the Intake with somebody, or with something.

@@ -344,6 +344,12 @@ impl<C: Slip + Default> Desk<'_, C> {
     }
 }
 
+/// The places of the row on the wall that one of them is in, from the left as one stands behind it to the right.
+fn row_of(long: f32, n: u16) -> Vec<u16> {
+    let c = (station::vault::racks(&station::Spec { variant: 0, long, house: 0 }).len() as u16 / 2).max(1);
+    let (tier, up) = (n / 6 % (c * 2) / c, n % 6 / 3);
+    (0..c * 3).map(|i| (tier * c + i / 3) * 6 + up * 3 + i % 3).collect()
+}
 impl<C: Slip + Default> Works<C> {
     pub fn new(g: &Graph, rules: Rules, seed: u64) -> Works<C> {
         Works { flow: Flow::new(g), seed, rules, jobs: 0, steps: 0, last: vec![] }
@@ -604,7 +610,9 @@ impl<C: Slip + Default> Works<C> {
                 _ => false,
             };
             if !keep || !room(self) { continue; }
-            self.keep(s, id, None);
+            // (what falls into the crop falls on top of whoever lies in it)
+            let top = self.flow.kept(s).map(|k| k.0 + 1).max().filter(|n| post.id == "hopper" && *n < post.keeps);
+            self.keep(s, id, top);
             moved = true;
         }
         // ---- whoever stands at a gate and has no business there any more, by what the docket says now, goes on as they came
@@ -786,7 +794,18 @@ impl<C: Slip + Default> Works<C> {
             }
             "exam" => if let Some(t) = on {
                 let again = k.d(t).clipped("exam");
-                for (o, w) in [("sight", if again { 0.4 } else { 1.0 }), ("voice", 0.5), ("past", if again { 0.3 } else { 0.7 }), ("price", if again { 1.0 } else { 0.5 })] { k.add(o, w, &[t], &[(&rail, 1)]); }
+                // (which of the five lamps is lit when it is over: where they will go)
+                let mut d = k.d(t).clone();
+                d.clip("exam");
+                if d.errand == Errand::Look { d.errand = Errand::None; }
+                let lamp = match self.next_for(&d).first().copied() {
+                    Some("graft") => 1,
+                    Some("wipe") => 2,
+                    Some("jaws" | "shredder" | "furnace") => 4,
+                    _ if matches!(d.errand, Errand::Store | Errand::Owner | Errand::Copy) => 3,
+                    _ => 0,
+                };
+                for (o, w) in [("sight", if again { 0.4 } else { 1.0 }), ("voice", 0.5), ("past", if again { 0.3 } else { 0.7 }), ("price", if again { 1.0 } else { 0.5 })] { if let Some(o) = k.add(o, w, &[t], &[(&rail, 1)]) { o.kind = lamp; } }
             },
             "wipe" => if let Some(t) = on {
                 if k.d(t).how == "back" { k.add("back", 1.0, &[t], &[(&rail, 1)]); return k.v; }
@@ -815,8 +834,22 @@ impl<C: Slip + Default> Works<C> {
                     if let Some(o) = k.add("fetch", 1.0, &[t], &[(way, 1)]) { (o.kind, o.place) = (kind, n.min(255) as u8); break; }
                 }
                 // ---- and in between she sees to the rows
-                let n = self.flow.kept(s).count();
-                if k.v.is_empty() && n > 6 && self.dice(self.flow.now / 5000, 0x51) < 0.02 + 0.03 * (1.0 - self.rules.haste) { for (o, w) in [("call", 1.0), ("part", 0.6), ("wall", 0.4), ("dark", 0.3)] { if let Some(o) = k.add(o, w, &[], &[]) { o.place = (self.dice(self.flow.now, 0x52) * n as f32) as u8; } } }
+                let v: Vec<(u16, Tok)> = self.flow.kept(s).map(|(n, t)| (n, t.id)).collect();
+                if k.v.is_empty() && v.len() > 6 && self.dice(self.flow.now / 5000, 0x51) < 0.02 + 0.03 * (1.0 - self.rules.haste) {
+                    let (n, t) = v[(self.dice(self.flow.now, 0x52) * v.len() as f32) as usize % v.len()];
+                    let there = |n: u16| v.iter().find(|x| x.0 == n).map(|x| x.1);
+                    let row = row_of(post.long, n);
+                    if let Some(o) = k.add("call", 1.0, &[], &[]) { (o.place, o.many) = (n as u8, row.iter().enumerate().filter(|x| there(*x.1).is_some()).fold(0, |b, x| b | 1 << x.0)); }
+                    // (two who have got used to one another: one of them is hung somewhere else, as far off as there is a place)
+                    let beside = row.iter().position(|x| *x == n).is_some_and(|i| [i.wrapping_sub(1), i + 1].iter().any(|j| row.get(*j).is_some_and(|n| there(*n).is_some())));
+                    let far = (0..post.keeps).filter(|x| there(*x).is_none()).max_by_key(|x| x.abs_diff(n)).unwrap_or(n);
+                    if let Some(o) = k.add("part", if beside { 0.6 } else { 0.0 }, &[t], &[]) { o.place = far as u8; }
+                    // (and three who hang beside each other)
+                    let three: Vec<(u16, Tok)> = (n / 3 * 3..n / 3 * 3 + 3).filter_map(|x| Some((x, there(x)?))).collect();
+                    let who: Vec<Tok> = three.iter().map(|x| x.1).collect();
+                    let many = three.iter().fold(0, |b, x| b | 1 << (x.0 % 3));
+                    for (o, w) in [("wall", 0.4), ("dark", 0.3)] { if let Some(o) = k.add(o, w, &who, &[]) { (o.place, o.many) = (n as u8, many); } }
+                }
             }
             "graft" => if let Some(t) = on {
                 let how = k.d(t).how.clone();
@@ -862,7 +895,7 @@ impl<C: Slip + Default> Works<C> {
                 if let Some(t) = on {
                     let (kind, way) = self.gullet(k.d(t), t);
                     if let Some(o) = k.add("gulp", 2.0, &[t], &[(&rail, 1), (way, 1)]) { o.kind = kind; }
-                    k.lies(s, g);
+                    k.lies(s);
                     return k.v;
                 }
                 let v = self.kept(g, "hopper");
@@ -873,9 +906,9 @@ impl<C: Slip + Default> Works<C> {
                 // (several at once, if they are loads and limbs and go the same way)
                 let same: Vec<Tok> = v.iter().map(|x| x.1).filter(|x| { let e = k.d(*x); !e.some && matches!(e.what, What::Limb | What::Load) && self.gullet(e, *x).0 == kind }).take(4).collect();
                 if same.len() > 1 && same[0] == t { if let Some(o) = k.add("bolt", 0.3 + 1.2 * b(v.len() > 14), &same, &[(way, same.len())]) { (o.kind, o.place) = (kind, n as u8); } }
-                if d.what == What::Limb && d.grade >= 3 { k.add("pick", 1.5, &[t], &[("hopper.wash", 1)]); }
+                if d.what == What::Limb && d.grade >= 3 { if let Some(o) = k.add("pick", 1.5, &[t], &[("hopper.wash", 1)]) { o.place = n as u8; } }
                 if v.len() > 4 && self.dice(self.flow.now / 5000, 0x58) < 0.008 { k.add("cough", 3.0, &[], &[]); }
-                k.lies(s, g);
+                k.lies(s);
             }
             "jaws" => {
                 if let Some(t) = on {
@@ -1071,11 +1104,14 @@ impl<C: Slip + Default> Desk<'_, C> {
         out.sort_unstable();
         out
     }
-    /// Whoever lies in the crop while it swallows is told to the score: which places are taken.
-    fn lies(&mut self, s: St, g: &Graph) {
-        let _ = g;
-        let many = self.w.flow.kept(s).fold(0u32, |m, (n, _)| m | 1 << n.min(31));
-        for o in &mut self.v { o.many = many; }
+    /// Whoever lies in the crop while it swallows is told to the score: in which places there is somebody, and whether whoever goes down lay in one or has only just come.
+    fn lies(&mut self, s: St) {
+        let some = self.w.flow.kept(s).filter(|k| k.1.c.slip().some).fold(0u32, |m, (n, _)| m | 1 << n.min(23));
+        let free = (0..24u8).find(|n| some >> n & 1 == 0);
+        for o in &mut self.v {
+            let own = o.toks.first().is_some_and(|t| matches!(self.w.flow.tok(*t).at, Where::Kept(q, _) if q == s));
+            o.many = if own { some | 1 << o.place.min(23) } else if o.toks.is_empty() { some } else { o.place = free.unwrap_or(23); some & !(1 << o.place) };
+        }
     }
 }
 
@@ -1267,7 +1303,10 @@ impl<C: Slip + Default> Works<C> {
                 }
                 "headline" => {}
                 "vault" => {
-                    if option == "put" || self.leaves(g, s, t, None).is_none() { self.done_with(g, s, t); self.keep(s, t, Some(run.place)); }
+                    // (whoever was only looked at hangs where they hung: it is written in the offer which of the three that is)
+                    let k = run.toks.iter().position(|x| *x == t).unwrap_or(0);
+                    let place = if matches!(option.as_str(), "wall" | "dark") { run.place / 3 * 3 + (0..3).filter(|b| run.many >> b & 1 == 1).nth(k).unwrap_or(0) } else { run.place };
+                    if matches!(option.as_str(), "put" | "part" | "wall" | "dark") || self.leaves(g, s, t, None).is_none() { self.done_with(g, s, t); self.keep(s, t, Some(place)); }
                 }
                 "stacker" => if matches!(option.as_str(), "wall" | "blind") || self.leaves(g, s, t, None).is_none() { self.done_with(g, s, t); self.keep(s, t, Some(run.place)); },
                 "cast" => { let c = self.flow.gone(t); out.push(Left::Used(c)); }
@@ -1288,6 +1327,12 @@ impl<C: Slip + Default> Works<C> {
             }
         }
         if id == "headline" { self.round_goes(g, s, &run.toks, run.many); }
+        // (whoever lay above somebody who has gone down has sunk by one: `station::hopper::sinks`)
+        if id == "hopper" && matches!(option.as_str(), "gulp" | "bolt" | "pick") && run.many >> run.place.min(23) & 1 == 1 {
+            let mut v: Vec<(u16, Tok)> = self.flow.kept(s).filter(|k| k.0 > run.place).map(|k| (k.0, k.1.id)).collect();
+            v.sort_unstable();
+            for (n, t) in v { if !self.flow.kept(s).any(|k| k.0 == n - 1) { self.flow.tok_mut(t).at = Where::Kept(s, n - 1); } }
+        }
         self.flow.finish(s);
         self.flow.nudge(s);
         out

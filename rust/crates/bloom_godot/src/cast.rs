@@ -342,7 +342,8 @@ impl Cast {
     /// Where words over their head go: along their own neck while they stand on their feet, and straight up over whoever lies there.
     pub fn crown(&self, id: Id) -> Option<Vec3> {
         let d = self.dolls.get(&id)?;
-        if d.lies() {
+        // (whoever is in a machine may hang there by their feet)
+        if d.lies() || self.milled.contains_key(&id) {
             return Some(self.skull_at(id)? + Vec3::Y * (d.skull()?.max_element() * 0.5 + 0.12));
         }
         let t = self.head(id)?;

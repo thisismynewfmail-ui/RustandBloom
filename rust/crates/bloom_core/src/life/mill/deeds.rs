@@ -8,6 +8,7 @@
 use super::ledger::seat;
 use super::run::{Bones, Going};
 use super::{Bulk, Cargo, Id, It, Load, Place, Step, Ware};
+use crate::civ::own::mill::{layout, numbers::house};
 use crate::droid::pressed::{self, How};
 use crate::droid::{Change, Class, Limb, Lump, Past, Seat};
 use crate::life::item::Stack;
@@ -18,7 +19,7 @@ use crate::rng::{hash, Rng};
 use bloom_mill::body::Part;
 use bloom_mill::flow::{Graph, St, Tok, Where};
 use bloom_mill::score::Deed;
-use bloom_mill::station::Job;
+use bloom_mill::station::{self, Job};
 use bloom_mill::works::{once, Did, Docket, Letter, Offer, What, ASIDE};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
@@ -580,9 +581,38 @@ impl Society {
                 let i = at.filter(|i| d.has & Part::LIMBS[*i].bit() != 0).or_else(|| Part::LIMBS.iter().position(|p| d.has & p.bit() != 0)).unwrap_or(0);
                 j.much = (i as f32 + 0.5) / 4.0;
             }
+            // (how many go down while the gate stands open)
+            "hopper" if o.option == "bolt" => j.much = (o.toks.len().clamp(1, 4) as f32 - 0.5) / 7.9,
+            // (a number that is struck into what falls out of the hand: somebody's who is in it)
+            "cast" => if let Some(It::Load(b)) = o.toks.first().and_then(|t| self.tok_it(l, *t)).map(|x| x.0) { if let Some(n) = b.lots.last() { j.much = (*n % 10_000).max(1) as f32; } }
             "copyist" => self.numbers_for_the_copyist(l, who, j),
             _ => {}
         }
+        // (which of the four it is that somebody is after)
+        if b.make.id == "sorter" && o.option == "wanted" {
+            let at = self.works.mills.at(l).and_then(|m| m.orders.iter().filter_map(|x| x.part).find(|p| self.p(who).droid.as_deref().is_some_and(|d| d.limb(p.0).is_some_and(|x| x.class == p.1)))).and_then(|p| p.0.hook());
+            j.much = (at.unwrap_or(0) as f32 + 0.5) / 4.0;
+        }
+    }
+    /// Where a machine goes to with what it carries, in its own room: it has to know, for whatever that is stands somewhere else in every house. And the wall is told where whoever it is
+    /// about hangs, and not where somebody stands and looks on.
+    pub(super) fn where_it_goes(&self, l: Place, s: St, o: &Offer) -> Option<Vec3> {
+        let m = self.works.mills.at(l)?;
+        let h = layout(m.house);
+        let me = h.machines.get(s as usize)?;
+        let of = |id: &str, at: &str| h.machine(id).and_then(|q| q.place(at)).map(|p| p.0);
+        let p = match (me.make, o.option) {
+            ("ladle", "pour") => of("cast", "in")?,
+            ("ladle", "likeness") => of("book", "in.1")?,
+            ("ladle", "dump") => { let (x0, z0, x1, z1) = house(m.house).pit(); let y = me.at.translation.y; Vec3::new((x0 + x1) as f32 * 0.5, y, (z0 + z1) as f32 * 0.5) }
+            // (past the end of the Line: where it hangs lowest)
+            ("ladle", _) => { let q = &h.way("fires")?.track; let a = q.frame(q.long() * 0.5); Vec3::from(a.translation) - Vec3::Y * 1.6 }
+            ("magnet", _) => if o.kind == 0 { of("furnace", "in.1")? } else { of("hopper", "in.1")? },
+            ("vault", "part") => { let n = match m.works.flow.get(*o.toks.first()?)?.at { Where::Kept(_, n) => n, _ => return None }; return Some(station::vault::place(&me.spec, n).translation.into()); }
+            ("vault", _) => return Some(Vec3::ZERO),
+            _ => return None,
+        };
+        Some(me.at.inverse().transform_point3(p))
     }
     /// It has begun. Some things have to be written down before anything is done.
     pub(super) fn is_about_to(&mut self, l: Place, g: &Graph, s: St) {

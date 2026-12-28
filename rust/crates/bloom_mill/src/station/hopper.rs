@@ -414,7 +414,9 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     let goes = j.option <= 2;
     let new = !bit(from);
     let sink = goes && !new;
-    let mut others: Vec<Other> = (0..24u16).filter(|n| bit(*n) && !(goes && *n == from)).enumerate().map(|(i, n)| Other { who: i as u8 + goes as u8, from: n, to: if sink { sinks(from, n) } else { n } }).collect();
+    // (whoever goes down is counted first, however many they are)
+    let first = if j.option == 1 { several(j) } else { goes as u8 };
+    let mut others: Vec<Other> = (0..24u16).filter(|n| bit(*n) && !(goes && *n == from)).enumerate().map(|(i, n)| Other { who: i as u8 + first, from: n, to: if sink { sinks(from, n) } else { n } }).collect();
     // (whoever asks and says nobody means the one at the desk's place)
     if !goes && others.is_empty() && j.has != 0 { others.push(Other { who: 0, from, to: from }); }
     for o in &others {
@@ -503,7 +505,7 @@ fn gulps(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, o
             for (i, (w, side)) in arms.iter().enumerate() {
                 let hold = |y: f32| Spot::At(Vec3::new(x + side * 0.27, y, -wide(y) + 0.07));
                 s.pin(0, *w, t0 + 0.2 + 0.18 * i as f32, 0.35, hold(y + 0.42), 0.9, Ease::Snap);
-                s.sound(t0 + 0.55 + 0.18 * i as f32, "arm.mill.grab", hold(y + 0.4), 0.4, 1.1);
+                s.sound(t0 + 0.55 + 0.18 * i as f32, "arm.mill.finger", hold(y + 0.4), 0.4, 1.1);
             }
             s.fight(0, t0, 0.3, 1.0);
             // (their face between two ribs, and yours)
@@ -531,7 +533,7 @@ fn gulps(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, o
             } else {
                 // the ribs are oiled; it has to go on for ever
                 for (w, side) in &arms { let at = |d: f32| Spot::At(Vec3::new(x + side * 0.27, y + 0.42 - d, -wide(y + 0.42 - d) + 0.07)); s.pin(0, *w, t, m.secsish(0.6), at(0.30), 0.8, Ease::In); s.pin(0, *w, t + m.secsish(0.6), 0.2, at(0.36), 0.0, Ease::Out); }
-                s.sound(t, "arm.mill.squeal", Spot::At(front), 0.4, 1.2);
+                s.sound(t, "arm.mill.squeak", Spot::At(front), 0.4, 1.2);
             }
             lands = Vec3::new(x * 0.4, 0.62, -0.30);
             t = puts(s, 0, has, tall, t + 0.15, m.secsish(0.75), lands, Quat::from_rotation_y(-x) * Quat::from_rotation_x(0.45), Ease::In);
@@ -553,8 +555,8 @@ fn comes_in(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand
         let (at, way) = mouths[near.unwrap_or(s.dice.below(2))];
         let t = m.secsish(0.9);
         g.looks(s, 0.1, 0.7, 150.0, 22.0);
-        s.hum_to(0.0, t + 0.2, "arm.on.mill.slide", Spot::At(at), [0.1, 0.8], [0.7, 1.2]);
-        if has == 0 { for i in 0..3 { s.fx(t + 0.25 * i as f32, 0.5, Fx::Shards, Spot::At(at), way.into(), 1.6); s.sound(t + 0.25 * i as f32, "arm.mill.clatter", Spot::At(at), 0.8, 0.9 + 0.1 * i as f32); } g.heaves(s, t + 0.5, 0.10, 1.4); return t + 1.3; }
+        s.hum_to(0.0, t + 0.2, "arm.on.mill.rollers", Spot::At(at), [0.1, 0.8], [0.7, 1.2]);
+        if has == 0 { for i in 0..3 { s.fx(t + 0.25 * i as f32, 0.5, Fx::Shards, Spot::At(at), way.into(), 1.6); s.sound(t + 0.25 * i as f32, "arm.mill.tumble", Spot::At(at), 0.8, 0.9 + 0.1 * i as f32); } g.heaves(s, t + 0.5, 0.10, 1.4); return t + 1.3; }
         let roll = Quat::from_rotation_y(s.dice.range(-1.5, 1.5)) * Quat::from_rotation_x(s.dice.range(0.9, 1.9));
         puts(s, 0, has, tall, 0.0, 0.0, at - way * 1.6, roll, Ease::Line);
         s.fight(0, 0.0, 0.1, j.fight);
@@ -563,7 +565,7 @@ fn comes_in(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand
         let turned = Quat::from_rotation_y(s.dice.range(-0.8, 0.8)) * Quat::from_rotation_x(0.6);
         let q = puts(s, 0, has, tall, q, 0.52, *lands, turned, Ease::Drop);
         s.cue(q, What::Jolt(0.18));
-        s.sound(q, "arm.mill.fall", Spot::At(*lands), 0.9, 1.0);
+        s.sound(q, "arm.mill.dropload", Spot::At(*lands), 0.9, 1.0);
         s.fx(q, 0.5, Fx::Dust, Spot::At(*lands), [0.0, 1.0, -0.3], 1.0);
         s.fx(t - 0.1, 0.4, Fx::Shards, Spot::At(at), way.into(), 0.8);
         g.heaves(s, q, 0.10, 1.4);
@@ -625,7 +627,7 @@ fn comes_in(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand
     let e = puts(s, 0, has, tall, q + 0.02, 0.50, *lands, Quat::from_rotation_y(side * 0.7) * Quat::from_rotation_x(0.55), Ease::Drop);
     s.cue(e, What::Jolt(0.2));
     s.cue(e, What::Hurt(0.25));
-    s.sound(e, "arm.mill.fall", Spot::At(*lands), 0.9, 1.0);
+    s.sound(e, "arm.mill.dropload", Spot::At(*lands), 0.9, 1.0);
     s.fx(e, 0.5, Fx::Dust, Spot::At(*lands), [0.0, 1.0, -0.3], 1.0);
     g.heaves(s, e, 0.12, 1.4);
     for o in others {
@@ -713,7 +715,7 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
         slides_after(s, m, others, t);
         g.heaves(s, t, 0.24, 1.8);
         s.fx(t, 0.8, Fx::Shards, Spot::at([0.0, 0.3, 0.0]), [0.0, -1.0, 0.0], 1.2);
-        s.sound(t, "arm.mill.clatter", Spot::at([0.0, 0.0, 0.0]), 0.7, 0.8);
+        s.sound(t, "arm.mill.tumble", Spot::at([0.0, 0.0, 0.0]), 0.7, 0.8);
         t += 0.4;
     }
     s.say(t, Voice::Head, if alive { "gulp" } else { "crumbs" });
@@ -723,10 +725,10 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
     let secs = m.secsish((start - gate) / 1.55);
     let one = STEP / ((start - gate) / secs);
     g.wave(s, t + (start - FIRST).max(0.0) / STEP * one, 0, RINGS, one, 0.24);
-    s.hum_to(t, secs, "arm.on.mill.gullet", Spot::at([0.0, -2.4, 0.0]), [0.5, 0.7], [1.0, 0.75]);
+    s.hum_to(t, secs, "arm.on.mill.gut", Spot::at([0.0, -2.4, 0.0]), [0.5, 0.7], [1.0, 0.75]);
     if has != 0 { puts(s, who, has, tall, t, secs, low(gate), up * Quat::from_rotation_y(0.9), Ease::Line); s.sees(who, t + 0.2, None); }
     t += secs;
-    s.sound(t, "arm.mill.fall", Spot::at([0.0, GATE - 0.6, 0.0]), 0.5, 1.3);
+    s.sound(t, "arm.mill.dropload", Spot::at([0.0, GATE - 0.6, 0.0]), 0.5, 1.3);
     // ---- and there they stand on the points of the talons, till it has made up its mind
     t += m.secsish(0.15 + s.dice.range(0.0, 0.6) + 0.5 * j.cruel);
     let q = g.gate(s, t, true, 0.28);
@@ -752,11 +754,15 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
     e
 }
 
+/// How many go down when the gate stands open: `Job::much`, an eighth for each of them but the first.
+fn several(j: &Job) -> u8 {
+    4u8.min(1 + (j.much.max(0.0) * 7.9) as u8).max(1)
+}
 /// Four at once, if there are four: the gate stands open and everything is wide.
 fn bolts(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[Other]) {
     g.points(s, 0.1, j.kind);
     g.looks(s, 0.1, 0.6, 134.0, 0.0);
-    let n = 4u8.min(1 + (j.much.max(0.0) * 7.9) as u8).max(1);
+    let n = several(j);
     let has = if j.has & 2 != 0 { Part::ArmL.bit() } else { j.has };
     let start = |i: u8| lies(j.place as u16 + i as u16 * 2);
     if has != 0 { for i in 0..n { let (at, q) = start(i); puts(s, i, has, 1.65, 0.0, 0.0, at, q, Ease::Line); } }
@@ -773,13 +779,13 @@ fn bolts(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[Ot
         let out = Vec3::new(a.sin() * 1.35, 1.52, -a.cos() * 1.35);
         s.to(h, Spot::At(out + Vec3::Y * 0.2), m.secsish(0.45), Ease::Soft);
         s.to(h, Spot::At(out - Vec3::Y * 0.10), 0.15, Ease::Hit);
-        s.sound(h.t, "arm.mill.rake", Spot::At(out), 0.6, 0.9 + 0.1 * i as f32);
+        s.sound(h.t, "arm.mill.slide", Spot::At(out), 0.6, 0.9 + 0.1 * i as f32);
         s.to(h, Spot::At(Vec3::new(out.x * 0.45, 0.98, out.z * 0.45)), m.secsish(0.5), Ease::Oil);
     }
     s.home(h, 0.9);
     g.heaves(s, t, 0.62, 2.6);
     s.cue(t + 0.4, What::Jolt(0.2));
-    s.hum_to(t, 3.0, "arm.on.mill.slide", Spot::at([0.0, 0.3, 0.0]), [0.9, 0.5], [1.0, 0.7]);
+    s.hum_to(t, 3.0, "arm.on.mill.rollers", Spot::at([0.0, 0.3, 0.0]), [0.9, 0.5], [1.0, 0.7]);
     s.fx(t + 0.2, 1.8, Fx::Shards, Spot::at([0.0, 0.2, 0.0]), [0.0, -1.0, 0.0], 1.8);
     s.fx(t + 0.3, 1.6, Fx::Dust, Spot::at([0.0, 0.7, -0.2]), [0.0, 1.0, -0.3], 1.0);
     slides_after(s, m, others, t + 0.3);
@@ -794,7 +800,7 @@ fn bolts(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[Ot
             let e = puts(s, i, has, 1.65, e, 1.05, Vec3::new(0.0, SPOUT + 0.10, 0.0), q * Quat::from_rotation_x(1.4), Ease::In);
             s.sound(e, "arm.mill.drop", Spot::On(g.spout, Vec3::ZERO), 0.8, 0.9 + 0.08 * i as f32);
             end = puts(s, i, has, 1.65, e + 0.04, 0.5, Vec3::new(0.0, SPOUT - 0.26, 0.0) + way * 1.35, q * Quat::from_rotation_x(1.4), Ease::In);
-        } else { s.sound(t0 + 1.4, "arm.mill.clatter", Spot::On(g.spout, Vec3::ZERO), 0.8, 0.9 + 0.08 * i as f32); end = t0 + 2.0; }
+        } else { s.sound(t0 + 1.4, "arm.mill.tumble", Spot::On(g.spout, Vec3::ZERO), 0.8, 0.9 + 0.08 * i as f32); end = t0 + 2.0; }
         s.deed(end, Deed::Pass(j.kind & 3));
     }
     s.say(end - 0.4, Voice::Head, "crumbs");
@@ -912,7 +918,7 @@ fn coughs(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[O
     for i in 0..n {
         let last = i + 1 == n;
         t = g.wave_up(s, t, if last { 0.045 } else { 0.075 }, if last { 0.30 } else { 0.18 });
-        s.sound(t, "arm.mill.retch", Spot::at([0.0, -0.6, 0.0]), 0.6 + 0.2 * i as f32, 0.9 - 0.08 * i as f32);
+        s.sound(t, "arm.mill.gut", Spot::at([0.0, -0.6, 0.0]), 0.6 + 0.2 * i as f32, 0.9 - 0.08 * i as f32);
         s.cue(t, What::Jolt(0.12 + 0.12 * i as f32));
         s.fx(t, 0.4, Fx::Dust, Spot::at([0.0, 0.7, 0.0]), [0.0, 1.0, -0.2], 1.0 + 0.6 * i as f32);
         let k = 0.12 + 0.13 * i as f32;
@@ -947,7 +953,7 @@ fn coughs(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[O
     let q = puts(s, o.who, has, 1.65, q, 0.32, hangs, over, Ease::Drop);
     s.cue(q, What::Jolt(0.18));
     s.cue(q, What::Hurt(0.3));
-    s.sound(q, "arm.mill.fall", Spot::At(hangs), 0.9, 1.1);
+    s.sound(q, "arm.mill.dropload", Spot::At(hangs), 0.9, 1.1);
     for (w, b, side) in ARMS { if has & b != 0 { s.pin(o.who, w, q, 0.4, Spot::At(Vec3::new(x + side * 0.30, 1.72, -2.62)), 0.7, Ease::Out); } }
     s.fight(o.who, q, 0.4, 0.6);
     s.sees(o.who, q + 0.2, Some(Spot::At(if j.at.z < -1.0 { j.at } else { Vec3::new(0.2, 1.5, -4.0) })));
@@ -971,7 +977,7 @@ fn coughs(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[O
     h.t = e - 0.6;
     s.open(h, 0.8, 0.25, Ease::Out);
     let e = puts(s, o.who, has, 1.65, e + 0.2, 0.6, at, w, Ease::Drop);
-    s.sound(e, "arm.mill.fall", Spot::At(at), 0.6, 1.0);
+    s.sound(e, "arm.mill.dropload", Spot::At(at), 0.6, 1.0);
     g.heaves(s, e, 0.10, 1.2);
     s.wait(h, 0.3);
     s.home(h, 1.0);

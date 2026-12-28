@@ -305,7 +305,7 @@ impl Stage {
     /// Something that a glass was about is over: it stays as it has turned, or it goes again.
     fn the_glass_has(&mut self, d: &Doing) {
         match d.what {
-            "witness" => { self.heads.busy.towards.insert(d.prop, (head_bell::bearing(d.job.at), self.soc.clock.t + 3600.0)); }
+            "witness" if d.job.kind != head_bell::stood(head_bell::RUN_DOWN) => { self.heads.busy.towards.insert(d.prop, (head_bell::bearing(d.job.at), self.soc.clock.t + 3600.0)); }
             "wind" => { self.heads.busy.wound.insert(d.prop, (self.soc.clock.t / crate::time::DAY).floor() as i64); }
             "in" | "out" | "torn" => { self.heads.busy.towards.remove(&d.prop); }
             _ => {}

@@ -1381,6 +1381,11 @@ props! {
     HAND_BOARD "hands to choose from" Admire(0.3), false false [47.0 34.0 6.0] 90.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::hand_board;
     FACE_BOARD "faces to choose from" Admire(0.4), false false [58.0 34.0 5.0] 130.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::face_board;
     WALL_CHART "chart of what is in one" Study(0.25), false false [32.0 44.0 2.0] 14.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::wall_chart;
+    // ---- in the scrap works ---------------------------------------------------------------------
+    WORKS_DESK "station desk" Tool, false true [34.0 51.0 22.0] 420.0 -0.2 ["workspulpit"] {MODERN 0 4} goods::mill::works_desk;
+    PEG_FRAME "frame of pegs" Dread(0.2), false true [69.0 80.0 17.0] 60.0 -0.4 ["pegframe"] {MODERN 0 4} goods::mill::peg_frame;
+    BELONGINGS "shelf of belongings" Store(8), false true [52.0 68.0 16.0] 40.0 -0.2 ["belongings"] {MODERN 0 4} goods::mill::belongings;
+    PRICE_LIST "list of prices" Read(0.2), false false [32.0 42.0 2.0] 6.0 0.0 ["onwall"] {MODERN 0 4} goods::mill::price_list;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

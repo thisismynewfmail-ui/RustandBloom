@@ -105,7 +105,7 @@ pub fn tell(s: &Stack, d: &mut VarDictionary) {
 // ------------------------------------------------------------------ the fitter
 
 /// One that has been drawn, and not hung in the world yet.
-struct Cut {
+pub(crate) struct Cut {
     body: Surf,
     face: Surf,
     sheet: Canvas,
@@ -114,7 +114,7 @@ struct Cut {
     hi: Vec3,
     root: Affine3A,
 }
-fn cut(mut q: Loose) -> Cut {
+pub(crate) fn cut(mut q: Loose) -> Cut {
     let sheet = parts::cropped(&q.atlas, &mut q.body).unwrap_or(q.atlas);
     Cut { body: q.body, face: q.face, sheet, mien: q.mien, lo: q.lo, hi: q.hi, root: q.root }
 }
@@ -127,7 +127,7 @@ pub struct Look {
     pub hi: Vec3,
     pub root: Affine3A,
 }
-fn serve(c: Cut) -> Look {
+pub(crate) fn serve(c: Cut) -> Look {
     let mut mesh = ArrayMesh::new_gd();
     let skins = crate::rig::skins();
     for (s, paint, skin) in [(&c.body, &c.sheet, &skins[0]), (&c.face, &c.mien, &skins[1])] {
@@ -380,6 +380,25 @@ impl Bit {
             n.set_transform(conv::xf(&(*joint * self.root.inverse()), 1.0));
         }
         true
+    }
+    /// Something that is more than one part and has been drawn by somebody else (`works_goods.rs`): its middle goes there. `key` tells it from whatever else has hung here.
+    pub fn bear(&mut self, on: &mut Gd<Node3D>, key: u64, q: &Look, at: &Affine3A, layer: u32) {
+        if self.key != key || self.node.is_none() {
+            self.clear();
+            let mut n = MeshInstance3D::new_alloc();
+            n.set_mesh(&q.mesh);
+            n.set_instance_shader_parameter("inset", &Vector2::new(1.0, 0.0).to_variant());
+            on.add_child(&n);
+            (self.key, self.node, self.lo, self.hi, self.root) = (key, Some(n), q.lo, q.hi, q.root);
+        }
+        if let Some(n) = &mut self.node {
+            n.set_transform(conv::xf(at, 1.0));
+            n.set_layer_mask(layer);
+        }
+    }
+    /// Is there anything to be seen of it?
+    pub fn there(&self) -> bool {
+        self.node.is_some()
     }
     pub fn lit(&mut self, l: &Lit) {
         if let Some(n) = &mut self.node {

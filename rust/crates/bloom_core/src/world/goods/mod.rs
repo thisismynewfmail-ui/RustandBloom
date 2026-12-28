@@ -6,7 +6,8 @@
 //! what the Husbandry keeps in its sheds; `purse.rs` and `small.rs` what the poor, the middling and the rich have
 //! for the same need; the nine after them what only one people has; `odd.rs` what nobody
 //! remembers buying, and `found.rs` what stands where nobody lives. `limbs.rs` has the parts of androids that nobody is using,
-//! `heads.rs` whatever has a place in it for one of their heads, and `fitter.rs` what there is in the works where they are made.
+//! `heads.rs` whatever has a place in it for one of their heads, and `fitter.rs` what there is in the works where they are made;
+//! `mill.rs` what stands about in the works where they are taken apart.
 //! What each of them is for, and who has it, stands in the table in `world/props.rs`.
 //!
 //! Lengths are texels, 32 to the metre. A piece stands on y = 0 about its own middle and looks
@@ -32,6 +33,7 @@ pub mod husk;
 pub mod kuro;
 pub mod limbs;
 pub mod metro;
+pub mod mill;
 pub mod odd;
 pub mod ossu;
 pub mod paper;

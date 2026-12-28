@@ -176,7 +176,7 @@ impl Society {
                     rate: if f.runs(g, s as usize) && !q.stuck { 1.0 / slow } else { 0.0 },
                     long: secs(r.long) / slow,
                     done: r.done,
-                    who: r.toks.iter().map(|t| piece(*t)).collect(),
+                    who: r.toks.iter().map(|t| piece(*t)).chain(t.near.iter().map(|t| piece(*t))).collect(),
                     things: r.things.iter().filter_map(|(k, t)| Some((*k, piece(*t)?))).collect(),
                     hands: t.hands,
                     turn: t.job.seed,

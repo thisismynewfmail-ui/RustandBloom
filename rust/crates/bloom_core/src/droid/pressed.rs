@@ -187,7 +187,7 @@ pub fn mould(kilos: f32) -> f32 {
 /// And how large one of pieces is. (Arms and legs without anybody lie closer than anybody does.)
 fn mould_for<'a>(v: impl Iterator<Item = &'a Limb>) -> f32 {
     let (kilos, trunk) = v.fold((0.0, false), |(k, t), l| (k + l.mass(), t || l.seat == Seat::Torso));
-    mould(if trunk { kilos } else { kilos * 0.62 })
+    mould(if trunk { kilos } else { kilos * 0.30 })
 }
 /// As thick as a plate is.
 pub const THIN: f32 = 0.025;
@@ -229,10 +229,14 @@ pub fn seed_of(job: u64, id: Id) -> u32 {
 
 impl Droid {
     /// Pressed, rolled out or half melted, whatever is left of it. `room`: how large the mould was, across, up and from front to back, or how thick the plate is, metres
-    /// (nought: as is usual); `much`: how far up it has run. It is still whoever it was. False if there is nothing about it that could be.
+    /// (nought: as is usual); `much`: how far up it has run. It is still whoever it was. A cube can still be rolled out, and a plate can run: then it is that. False, if that is
+    /// what it is already.
     pub fn press(&mut self, how: How, room: Vec3, much: f32, seed: u32, when: f64, by: Id) -> bool {
-        if self.pressed.is_some() || how == How::Strips {
+        if how == How::Strips || self.pressed.as_ref().is_some_and(|q| q.how == how) {
             return false;
+        }
+        if let Some(q) = self.pressed.take() {
+            (self.torso, self.limbs) = (q.torso, q.limbs);
         }
         let size = size_of(&Figure::of(self, Cast::plain(), 1.0), how, room, much, seed);
         // (what each has become to it is left as it was: they are still its own, and in there with it)
@@ -468,22 +472,31 @@ pub fn packed(p: &PersonMesh, seed: u32, size: Vec3) -> Frames {
     }
     fr
 }
-/// An arm or a leg by itself, thrown in with others: bent at its one joint, more or less. All of it lies in one plane, across the axis of that joint.
+/// An arm or a leg by itself, thrown in with others: bent at its one joint, more or less, and all of it in one plane. The hand is flat against the wall, or the sole of the foot: the
+/// wall is where x points.
 fn bent(rest: &Rest, seat: Seat, seed: u32) -> Frames {
     let mut q = Pose::default();
     let mut r = Rng::new(seed as u64 ^ 0xBE57);
-    if seat.arm() {
+    let (out, far) = if seat.arm() {
         let [_, _, e, h, g, th] = B::arm(seat.side());
-        q.rot[e.i()] = rx(r.range(70.0, 150.0));
-        q.rot[h.i()] = rx(r.range(-30.0, 40.0));
-        q.rot[g.i()] = rz(-seat.side() * r.range(-10.0, 60.0));
-        q.rot[th.i()] = rz(-seat.side() * r.range(-10.0, 30.0));
+        q.rot[e.i()] = rx(r.range(95.0, 150.0));
+        q.rot[h.i()] = rx(r.range(-50.0, 30.0));
+        q.rot[g.i()] = rz(-seat.side() * r.range(-14.0, 10.0));
+        q.rot[th.i()] = rx(r.range(-40.0, 10.0));
+        ([h, g, th], 5.5)
     } else {
-        let [_, k, f, _] = B::leg(seat.side());
-        q.rot[k.i()] = rx(-r.range(80.0, 152.0));
-        q.rot[f.i()] = rx(r.range(-50.0, 30.0));
+        let [_, k, f, t] = B::leg(seat.side());
+        let knee = rx(-r.range(95.0, 152.0));
+        q.rot[k.i()] = knee;
+        q.rot[f.i()] = knee.inverse() * rx(r.range(-180.0, 180.0)) * rz(90.0);
+        ([f, f, t], 6.0)
+    };
+    let mut fr = Frames::solve(rest, &q);
+    let k = (rest.at(out[0]) - rest.at(if seat.arm() { B::arm(seat.side())[2] } else { B::leg(seat.side())[1] })).length() / 8.0;
+    for b in [Some(out[0]), Some(out[1]).filter(|b| *b != out[0]), Some(out[2])].into_iter().flatten() {
+        fr.0[b.i()].translation.x += far * k.clamp(0.5, 2.5) * 0.4;
     }
-    Frames::solve(rest, &q)
+    fr
 }
 /// Laid out flat, as somebody lies who has been smoothed out before the rolls: the arms a little out, or one of them over the head.
 pub fn laid(rest: &Rest, seed: u32) -> Frames {
@@ -790,7 +803,9 @@ pub fn of_parts(v: &[Lump], how: How, side: f32, seed: u32, lot: Option<u32>) ->
     s.iter_mut().for_each(|s| s.pos.iter_mut().for_each(|p| *p -= mid));
     let form = if cube { Form::Block } else { Form::Plate };
     let far = measured(&s).into(if cube { Vec3::splat(side * 0.5) } else { Vec3::new(9.0, 9.0, side * 0.5) });
-    let g = Grain { wires: if lot.is_some() && cube { 2 } else { 0 }, number: lot, ..Grain::of(seed as u64, form) };
+    let g = Grain::of(seed as u64, form);
+    // (there is no face to know them by, and so it has to be the rest: they have not broken quite so small)
+    let g = Grain { wires: if lot.is_some() && cube { 2 } else { 0 }, number: lot, plate: g.plate * 1.2, shards: g.shards * 0.4, seams: g.seams * 0.7, ..g };
     let b = bale::bale(&s, false, &Press::shut(&far, seed as u64), form, &g);
     let body = if how == How::Strips { bale::strips(&b, seed as u64) } else { b.body };
     let (mid, half) = squash::room(body.idx.iter().map(|i| body.pos[*i as usize]));
@@ -936,19 +951,22 @@ mod tests {
         }
     }
 
-    /// There is no socket left in a block: nothing goes on it, it goes on nothing, and it says why. It cannot be pressed twice.
+    /// There is no socket left in a block: nothing goes on it, it goes on nothing, and it says why. It cannot be made what it is already; but a cube can still be rolled out, and what is in
+    /// it is what was in it before.
     #[test]
     fn nothing_goes_on_a_cube() {
         let (mut d, mut other) = (one(Class::Nandroid, 0, 3), one(Class::Basic, 0, 4));
         let arm = other.take(Seat::ArmL).expect("it has one");
         d.take(Seat::ArmL);
         assert!(d.would(&arm, Seat::ArmL).is_ok());
-        assert!(d.press(How::Cube, Vec3::splat(0.5), 0.0, 1, 1.0, 0) && !d.press(How::Plate, Vec3::ZERO, 0.0, 1, 1.0, 0) && !d.clone().press(How::Strips, Vec3::ZERO, 0.0, 1, 1.0, 0));
+        assert!(d.press(How::Cube, Vec3::splat(0.5), 0.0, 1, 1.0, 0) && !d.press(How::Cube, Vec3::ZERO, 0.0, 1, 1.0, 0) && !d.clone().press(How::Strips, Vec3::ZERO, 0.0, 1, 1.0, 0));
         for s in Seat::ALL {
             assert!(matches!(d.would(&arm, s), Err(super::super::Wont::Pressed)));
         }
         let cube = Lump::pressed(&[arm, Lump::from(*other.limb(Seat::LegR).expect("it has one"))], How::Cube).expect("there is something");
         assert!(matches!(other.would(&cube, Seat::ArmL), Err(super::super::Wont::Pressed)) && cube.all().count() == 2 && cube.worth() < arm.worth());
+        let (mut flat, was) = (d.clone(), d.pressed.clone().expect("just now"));
+        assert!(flat.press(How::Plate, Vec3::ZERO, 0.0, 2, 5.0, 3) && flat.pressed.as_ref().is_some_and(|q| q.how == How::Plate && q.torso == was.torso && q.limbs == was.limbs && q.size[2] < 0.05 && q.size[1] > 1.0));
         assert!(d.describe().contains("a cube") && d.describe().contains(d.model().name) && !d.describe().contains("only a"), "{}", d.describe());
     }
 

@@ -93,7 +93,7 @@ impl Stuff {
             Stuff::Splash => Flight { fast: [0.9, 3.0], wide: 0.75, drag: 0.2, life: [0.35, 1.0], size: [0.0105, 0.0060], hot: [0.95, 0.38], streak: 0.020, keep: [0.25, 0.5], ..F },
             Stuff::Steam => Flight { sort: Sort::Puff, fast: [2.2, 5.6], wide: 0.20, fall: -1.15, drag: 4.2, life: [0.8, 2.6], size: [0.045, 0.34], from: [0.62, 0.60, 0.57], to: [0.42, 0.41, 0.40], hot: [0.0; 2], solid: 0.30, streak: 0.0, stray: 0.16, ..F },
             Stuff::Smoke => Flight { sort: Sort::Puff, fast: [0.3, 0.9], wide: 0.35, fall: -1.0, drag: 1.1, life: [3.0, 7.0], size: [0.10, 0.72], from: [0.085, 0.078, 0.074], to: [0.050, 0.046, 0.045], hot: [0.0; 2], solid: 0.52, streak: 0.0, stray: 0.14, ..F },
-            Stuff::Flame => Flight { sort: Sort::Flame, fast: [0.8, 2.0], wide: 0.20, fall: -3.6, drag: 1.7, life: [0.22, 0.62], size: [0.100, 0.034], hot: [1.03, 0.30], solid: 0.95, streak: 0.0, stray: 0.25, ..F },
+            Stuff::Flame => Flight { sort: Sort::Flame, fast: [0.8, 2.0], wide: 0.20, fall: -3.6, drag: 1.7, life: [0.22, 0.62], size: [0.100, 0.034], hot: [1.03, 0.34], solid: 0.56, streak: 0.0, stray: 0.25, ..F },
             Stuff::Ember => Flight { fast: [0.3, 1.5], wide: 0.85, fall: -0.95, drag: 0.85, life: [1.6, 4.4], size: [0.0078, 0.0042], hot: [0.80, 0.30], streak: 0.020, stray: 0.55, ..F },
             // it drips black and leaves a pool
             Stuff::Oil => Flight { sort: Sort::Drop, fast: [0.02, 0.35], wide: 0.35, drag: 0.1, life: [1.6, 2.6], size: [0.0115, 0.0095], from: [0.030, 0.024, 0.024], to: [0.022, 0.018, 0.019], hot: [0.0; 2], streak: 0.030, keep: [0.0, 0.0], ..F },
@@ -292,7 +292,8 @@ impl Born {
             }
             Sort::Flame => {
                 let (p, _) = self.place(a);
-                Seen { p, q: p, r: grown(u.powf(0.8)) * (0.55 + (u * 9.0).min(1.0) * 0.45), flat: 1.0, c: mix(u), a: f.solid }
+                // (no tongue is as hot as the next: the heart of it is where many are)
+                Seen { p, q: p, r: grown(u.powf(0.8)) * (0.55 + (u * 9.0).min(1.0) * 0.45), flat: 1.0, c: mix((u + (self.seed * 7.0).fract() * 0.4).min(1.0)), a: f.solid }
             }
             Sort::Flat => Seen { p: self.at, q: self.at, r: self.size[1], flat: 0.0, c: f.from, a: f.solid },
             Sort::Streak | Sort::Drop | Sort::Chip => {
@@ -332,8 +333,8 @@ pub fn births(e: &Emit, n: u64, t0: f32, t1: f32, share: f32, place: Place, grou
             if t0 < e.t && t1 >= e.t { if let Some(p) = pool(e, own, place, ground) { out.push(p); } }
             continue;
         }
-        let soft = matches!(f.sort, Sort::Puff | Sort::Flame | Sort::Thread);
-        let rate = rate * if soft { large.min(1.6) } else { many };
+        // (a large fire has more tongues, and longer ones)
+        let rate = rate * match f.sort { Sort::Flame => large.min(3.6), Sort::Puff | Sort::Thread => large.min(1.6), _ => many };
         let burst = if m == 0 { e.what.burst() * large } else { 0.0 };
         let (first, last) = (if t0 < e.t { 0.0 } else { count(rate, burst, a).floor() + 1.0 }, count(rate, burst, b));
         let mut i = first as i32;
@@ -372,9 +373,10 @@ fn one(e: &Emit, what: Stuff, f: &Flight, large: f32, rate: f32, p: Vec3, w: Vec
     }
     let lean = aside(2, r(3).sqrt() * f.wide);
     q.vel = (d + lean).normalize_or(d) * range(f.fast, 4) * large.clamp(0.7, 1.35);
+    // (a small fire comes out of a nozzle, a large one has a bed)
+    if e.what == Fx::Fire && large > 1.3 { q.at += aside(21, r(22).sqrt() * (large - 1.3) * 0.26); }
     match f.sort {
-        // (a large fire is not many small ones: its tongues are as long as a man)
-        Sort::Flame => { q.size = f.size.map(|s| s * large.powf(1.5) * (0.6 + 0.8 * r(6))); q.life *= large.max(1.0).powf(0.7); q.vel *= large.clamp(1.0, 2.6).sqrt(); }
+        Sort::Flame => { q.size = f.size.map(|s| s * large.powf(1.1) * (0.5 + 1.0 * r(6))); q.life *= large.max(1.0).powf(0.7); q.vel *= large.clamp(1.0, 2.6).sqrt(); }
         Sort::Puff => q.size = f.size.map(|s| s * large * (0.75 + 0.5 * r(6))),
         // (what it is called after that is how long it is until the next one: `Born::seen`)
         Sort::Thread => { q.size = [f.size[0] * large, 1.0 / rate]; q.vel = d * f.fast[0] + Vec3::NEG_Y * 0.05; }
@@ -505,6 +507,19 @@ mod tests {
         v
     }
 
+    /// A large fire has more tongues than a small one, and longer ones; and never so many that there would be no room on the card for anything else.
+    #[test]
+    fn a_large_fire_has_more_tongues() {
+        let alive = |much: f32| {
+            let e = Emit { t: -20.0, long: 60.0, what: Fx::Fire, at: Spot::At(Vec3::Y), way: Vec3::Y, much };
+            let mut v = vec![];
+            births(&e, 1, 5.0, 10.0, 1.0, &mut |_, w, _| (Vec3::Y, w), &mut |_| (0.0, 1e3), &mut v);
+            let f: Vec<_> = v.iter().filter(|b| b.what == Stuff::Flame && b.t + b.life > 10.0).collect();
+            (f.len(), f.iter().map(|b| b.size[0]).sum::<f32>() / f.len() as f32)
+        };
+        let (small, large) = (alive(1.0), alive(12.0));
+        assert!(large.0 > small.0 * 3 && large.0 < 280 && large.1 > small.1 * 2.0, "{small:?} {large:?}");
+    }
     /// One frame or a hundred: as many set out, at the same moments, the same way.
     #[test]
     fn it_does_not_matter_how_time_is_cut_up() {

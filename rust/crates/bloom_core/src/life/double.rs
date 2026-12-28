@@ -712,6 +712,9 @@ impl Society {
         if d.head.broken() {
             return Err(format!("There is nobody in there any more. {given} would have to be able to look."));
         }
+        if let Some(b) = d.block() {
+            return Err(format!("They need the head by itself, and {given} is {}. That would have to be cut open first.", b.how.inside()));
+        }
         if d.price.is_some() {
             return Err("There is a ticket on that one.".into());
         }
@@ -742,7 +745,7 @@ impl Society {
     /// the house where it is done. Says who has come of it.
     pub fn double(&mut self, form: Form, who: Id, hands: Id) -> Id {
         let q = self.p(form.of);
-        if !q.alive() || q.droid.as_deref().is_none_or(|d| d.head.broken()) {
+        if !q.alive() || q.droid.as_deref().is_none_or(|d| d.head.broken() || d.pressed.is_some()) {
             return 0;
         }
         let l = q.home.map_or((q.town, 0), |h| (h.town, h.lot));
