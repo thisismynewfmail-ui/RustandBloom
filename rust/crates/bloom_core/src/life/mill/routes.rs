@@ -493,6 +493,8 @@ impl Society {
         if o.is_some_and(|o| o.what == Errand::Owner) { self.is_had_back(by, l, id); } else { self.is_marked(l, id, by); }
         if by == PLAYER {
             let name = self.p(id).given.clone();
+            // (the wire is cut, and what hung on it is handed over with them: `slips.rs`)
+            if let Some(d) = self.docket_of(l, id) { let _ = self.people[PLAYER as usize].bag.add(d); }
             let walks = self.p(id).droid.as_deref().is_some_and(|d| d.moves());
             if walks { self.people[id as usize].follows = PLAYER; }
             self.works.word.push((Tone::Gift, if walks { format!("{name} stands on the scales again, upstairs in the scrap works, and looks for you.") } else { format!("{name} is on the counter of the scrap works, and is to be called for.") }));

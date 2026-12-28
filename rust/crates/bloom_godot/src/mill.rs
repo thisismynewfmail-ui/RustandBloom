@@ -408,6 +408,18 @@ impl Floor {
         for b in from..from + n { if let Some(q) = self.of_part(key, b) { q[15] = by; } }
         self.stale = true;
     }
+    /// It stands in the same room as another one, and in the same light.
+    pub fn lit_like(&mut self, key: u64, other: u64) {
+        let (Some(a), Some(b)) = (self.stands.get(&key), self.stands.get(&other)) else { return };
+        if a.grid != b.grid || a.lo != b.lo { return; }
+        let (to, from, n) = ((a.first + HEAD) * 4, (b.first + HEAD) * 4, (a.grid.x * a.grid.y * a.grid.z) as usize * 4);
+        self.numbers.copy_within(from..from + n, to);
+        self.stale = true;
+    }
+    /// Nobody will ask for that model again.
+    pub fn forgets(&mut self, k: Kind) {
+        self.models.remove(&k);
+    }
     fn of_part(&mut self, key: u64, bone: usize) -> Option<&mut [f32]> {
         let s = self.stands.get(&key)?;
         if bone >= s.model.rig.bones.len() { return None; }

@@ -1,6 +1,6 @@
 //! What the pages about androids ask of the world: one of them from head to foot, with whatever hangs on it and whatever one
-//! has to hang on it; what a machine at a works finds, and what it would cost; who stands in a showroom; what there is in a
-//! yard. And the overseer's bench for them.
+//! has to hang on it; what a machine at a works finds, and what it would cost; who stands in a showroom. (What there is in a
+//! scrap works is in `works_pages.rs`.) And the overseer's bench for them.
 //!
 //! Nothing is decided here. Whose it is, whether it lets one, what comes off worse and what anything costs is in the library
 //! (`life/works.rs`, `life/berth.rs`, `life/bidding.rs`); whatever comes back as words is a whole sentence saying why not, and
@@ -44,8 +44,6 @@ use std::hash::{Hash, Hasher};
 
 type Place = (u16, u16);
 
-/// Whoever is no further off than this has come along with one, metres.
-const WITH_ONE: f32 = 9.0;
 
 pub(crate) fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
@@ -942,66 +940,6 @@ impl BloomWorld {
             Some(Err(e)) => vdict! { "word" => e.as_str(), "id" => 0 },
             None => VarDictionary::new(),
         }
-    }
-
-    // ---- a yard
-
-    /// What there is in the heaps and on the shelves, with what is asked for it, and what they would give for what one has in
-    /// the bag: `parts` and `heads`, `pays`, `yours`.
-    #[func]
-    fn yard(&self, lot: Vector2i) -> VarDictionary {
-        let l = lot_of(lot);
-        self.stage(|st| {
-            let y = st.yard_of(l);
-            let parts: VarArray = y.parts.iter().enumerate().map(|(i, (x, price))| { let mut d = part_dict(*x); d.set("price", *price); d.set("at", i as i64); d.to_variant() }).collect();
-            // (a face, a name, and what they have to say for themselves)
-            let one = |id: Id, price: f32| {
-                let p = st.soc.p(id);
-                let d = p.droid.as_deref()?;
-                let mut q = head_dict(d);
-                q.set("id", id as i64);
-                q.set("price", price);
-                q.set("called", p.name().as_str());
-                q.set("given", p.given.as_str());
-                q.set("say", st.speaks_of_itself(id).as_str());
-                q.set("body", d.describe().as_str());
-                q.set("on", d.on);
-                q.set("charge", d.charge);
-                q.set("sort", d.class().name());
-                Some(q.to_variant())
-            };
-            let heads: VarArray = y.heads.iter().filter_map(|(id, price)| one(*id, *price)).collect();
-            let yours: VarArray = y.mine.iter().filter_map(|(i, price)| { let l = st.soc.p(PLAYER).bag.slots.get(*i)?.as_ref()?.lump.as_deref()?; let mut d = part_dict(*l); d.set("price", *price); d.set("at", *i as i64); Some(d.to_variant()) }).collect();
-            // whoever is with one, and could be taken to pieces here
-            let near: Vec<Id> = st.live.iter().flatten().filter(|a| (a.pos - st.you.pos).length() < WITH_ONE).map(|a| a.id).filter(|i| st.soc.p(*i).droid.as_ref().is_some_and(|d| d.owner == PLAYER)).collect();
-            let held = st.soc.p(PLAYER).bag.iter().filter_map(|s| s.lump.as_ref()).map(|l| l.limb.soul).filter(|i| *i != 0);
-            let mut who: Vec<Id> = near.into_iter().chain(held).collect();
-            who.sort_unstable();
-            who.dedup();
-            let with: VarArray = who.into_iter().filter_map(|id| one(id, st.soc.p(id).droid.as_deref()?.all().map(|(_, x)| st.soc.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum())).collect();
-            let wants: PackedStringArray = st.wanted_here(l).iter().map(GString::from).collect::<Vec<_>>().into();
-            let mut d = house(st, l).unwrap_or_default();
-            d.extend_dictionary(&vdict! { "parts" => &parts, "heads" => &heads, "pays" => y.pays, "yours" => &yours, "with" => &with, "wants" => &wants, "coins" => st.soc.p(PLAYER).coins }, true);
-            d
-        })
-        .unwrap_or_default()
-    }
-    #[func]
-    fn yard_take(&self, lot: Vector2i, i: i64) -> GString {
-        said(self.stage(|st| st.take_from_yard(PLAYER, lot_of(lot), i.max(0) as usize)))
-    }
-    /// A part out of the bag, over the counter: `coins`, or `word`.
-    #[func]
-    fn yard_sell(&self, lot: Vector2i, slot: i64) -> VarDictionary {
-        paid(self.stage(|st| st.scrap_part(PLAYER, lot_of(lot), slot.max(0) as usize)))
-    }
-    /// Whoever that is goes onto the belt. That is the end of them. `coins`, or `word`.
-    #[func]
-    fn yard_belt(&self, lot: Vector2i, id: i64) -> VarDictionary {
-        paid(self.stage(|st| {
-            st.near_enough(PLAYER, id as Id)?;
-            st.scrap_droid(PLAYER, lot_of(lot), id as Id)
-        }))
     }
 
     // ---- the overseer's bench, and what the drill sets down

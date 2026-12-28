@@ -845,6 +845,13 @@ impl Works {
     pub fn hooter(&self) -> Option<f32> {
         self.houses.first().map(|h| h.look.hooter)
     }
+    /// What stands where in the nearest, for whoever wants to be shown round it: first the house, from whose own room into the world; then every machine: what it is called there and which
+    /// it is, where its foot is, and which way it looks.
+    pub fn stands(&self) -> Option<(Affine3A, Vec<(String, Vec3, Vec3)>)> {
+        let h = self.houses.first()?;
+        let all = h.plan.machines.iter().map(|m| (format!("{}/{}", m.id, m.make), h.room.transform_point3(m.spot([0.0; 3])), h.room.transform_vector3(m.at.transform_vector3(Vec3::NEG_Z)))).collect();
+        Some((h.room, all))
+    }
     pub fn count(&self) -> (usize, usize) {
         (self.houses.len(), self.houses.iter().map(|h| h.all.iter().filter(|o| o.it.is_some()).count()).sum())
     }

@@ -252,6 +252,14 @@ func _watch_it(r: Rect2) -> void:
 		var stop: bool = not under["stopped"]
 		button("lever", Rect2(x, z, 230, 44), "Stop it" if stop else "Let it go on", func(): world.copy_lever(int(under["no"]), stop); game.sound("lever", 0.7); _look(), {"emblem": "press", "tone": "red" if stop else "amber", "size": 17})
 		para(Vector2(x + 246.0, z + 2.0), "Everything stands still for as long as it is up. %s does not." % under["first"] if not stop else "", w - 250.0, 14, SUB, 2)
+		# (one has one's hands free for as long as it takes, and she can hear)
+		var her: Dictionary = world.droid(int(under["of"]))
+		if stop and not her.is_empty():
+			var why: String = "There is nobody in to answer." if not her["on"] else String(her["near"])
+			button("speak", Rect2(x + 240.0, z, 230, 44), "Say something to %s" % her["given"], func():
+				var i := int(under["of"])
+				game.shut(self)
+				game.meet(i), {"emblem": "talk", "size": 15, "off": why != "", "tip": why if why != "" else "She has her head in a collar, and hears everything"})
 	elif under["over"] and not under["below"]:
 		para(Vector2(x, z), "Whichever of them you pick up first is the one you meant. They both know that.", w, 15, SUB, 2)
 

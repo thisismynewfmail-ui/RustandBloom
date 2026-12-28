@@ -316,6 +316,18 @@ func _stuck(r: Rect2) -> void:
 
 # ------------------------------------------------------------- the hand on it
 
+## The desk of the copyist has a form besides: five lines, and there is none for what she thinks of it (`another.gd`). Whoever is with one can be handed in there; the levers are for whoever is
+## in the cradle already.
+func _form_for_it(r: Rect2) -> void:
+	button("form", r, "The form", func():
+		var who := _who()
+		var o := {"lot": lot}
+		if int(who.get("id", 0)) > 0:
+			o["id"] = int(who["id"])
+		game.shut(self)
+		game.open("another", o), {"emblem": "letter", "size": 14, "tip": "Somebody is to be made a second time: whose it is, what is wanted, and what it costs"})
+
+
 func _hands_on(r: Rect2) -> void:
 	var state: String = d.get("state", "")
 	var m := _iron()
@@ -363,6 +375,8 @@ func _hands_on(r: Rect2) -> void:
 		UI.emboss(self, Vector2(z.end.x, z.end.y + 14.0), "%s of %s" % [_secs(d["t"]), _secs(long)], 12, 2, -1.0, pale, "label")
 	else:
 		UI.bar(self, z, 0.0, "amber")
+	if st == "copyist":
+		_form_for_it(Rect2(x, z.end.y + 20.0, w, 30.0))
 
 
 func _pull() -> void:

@@ -15,7 +15,8 @@ use bloom_mill::flow::{End, Graph, Kind, Stretch};
 use bloom_mill::station::{self, dock, Spec};
 use bloom_mill::track::Track;
 use bloom_mill::{lay, plan};
-use glam::{Affine3A, Quat, Vec3};
+use glam::{Affine3A, IVec3, Quat, Vec3};
+use rustc_hash::FxHashSet;
 use std::sync::OnceLock;
 
 /// A machine where it stands.
@@ -115,6 +116,32 @@ pub fn layout(n: u8) -> &'static Layout {
     static BOTH: [OnceLock<Layout>; 2] = [const { OnceLock::new() }; 2];
     let n = n.min(1);
     BOTH[n as usize].get_or_init(|| Layout::new(n, LAID))
+}
+/// Every cell of a house in which something goes by, or stands: whoever hangs a pipe there will be sorry.
+pub fn busy(n: u8) -> &'static FxHashSet<IVec3> {
+    static BOTH: [OnceLock<FxHashSet<IVec3>>; 2] = [const { OnceLock::new() }; 2];
+    let n = n.min(1);
+    BOTH[n as usize].get_or_init(|| {
+        let l = layout(n);
+        let mut v = FxHashSet::default();
+        super::cut::through(l, |c, _, _, _| { v.insert(c); });
+        for m in &l.machines {
+            let Some(k) = station::by_id(m.make) else { continue };
+            let r = k.bones(&m.spec);
+            let f = r.solve(&r.still(), &[]);
+            let mut put = |a: Vec3, b: Vec3| { let (a, b) = ((a + 0.02).floor().as_ivec3(), (b - 0.02).floor().as_ivec3()); for y in a.y..=b.y { for z in a.z..=b.z { for x in a.x..=b.x { v.insert(IVec3::new(x, y, z)); } } } };
+            for q in &r.lumps {
+                let t = m.at * f.bones[q.bone as usize];
+                let c = t.transform_point3((q.lo + q.hi) * 0.5);
+                let h = (q.hi - q.lo) * 0.5;
+                let e = (t.transform_vector3(Vec3::X * h.x).abs() + t.transform_vector3(Vec3::Y * h.y).abs() + t.transform_vector3(Vec3::Z * h.z).abs()).max(Vec3::splat(0.03));
+                put(c - e, c + e);
+            }
+            // (and somebody works there)
+            for p in [m.desk(), m.hand(), m.beside(), m.watch()] { put(p - Vec3::new(0.5, 0.0, 0.5), p + Vec3::new(0.5, 2.0, 0.5)); }
+        }
+        v
+    })
 }
 /// From the house's own room into the world, for the house on such a lot.
 pub fn in_the_world(s: &Stand) -> Affine3A {

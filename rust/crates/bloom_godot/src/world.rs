@@ -760,7 +760,14 @@ impl BloomWorld {
     /// Where the exhibited buildings stand: centre and size, for the camera.
     #[func]
     fn exhibits(&self) -> VarArray {
-        self.shown.iter().map(|(n, a, b, r)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b, "rooms" => r }.to_variant()).collect()
+        let mut v: VarArray = self.shown.iter().map(|(n, a, b, r)| vdict! { "name" => n.as_str(), "at" => *a, "size" => *b, "rooms" => r }.to_variant()).collect();
+        // (and what stands in the scrap works that is near, with the way from its own room into the world: `studio_works.gd`)
+        if let Some((room, all)) = self.works.stands().filter(|_| self.shown.is_empty()) {
+            let r: VarArray = [conv::xf(&room, 1.0).to_variant()].into_iter().collect();
+            v.push(&vdict! { "name" => "mill", "at" => conv::v3(room.translation.into()), "size" => Vector3::ZERO, "rooms" => &r }.to_variant());
+            for (n, at, way) in all { v.push(&vdict! { "name" => n.as_str(), "at" => conv::v3(at), "size" => conv::v3(way), "rooms" => &VarArray::new() }.to_variant()); }
+        }
+        v
     }
 
     /// The middle of the largest place of a kind: `capital town village hamlet works ruin`; or `kept`, a lost city that is lived in.

@@ -15,7 +15,7 @@ use glam::{IVec3, Vec3};
 use rustc_hash::FxHashMap;
 
 /// Every cell a way goes through, with all that is on it, and whether it stays under the middle of that cell and so under the floor.
-fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Course, Vec3, Vec3)) {
+pub(super) fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Course, Vec3, Vec3)) {
     for w in l.ways.iter().filter(|w| w.drawn) {
         let g = girth(w.kind);
         let long = w.track.long();

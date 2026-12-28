@@ -60,7 +60,7 @@ const FIVE: f32 = 5.0;
 
 impl Society {
     /// Those whom the player might ask after in a house: whoever is theirs, or was, or is somebody to them, and has a page in the ledger there.
-    fn whom_one_asks_after(&self, l: Place) -> Vec<Id> {
+    pub fn whom_one_asks_after(&self, l: Place) -> Vec<Id> {
         let me = self.p(PLAYER);
         let Some(m) = self.works.mills.at(l) else { return vec![] };
         let mut v: Vec<(f32, Id)> = vec![];

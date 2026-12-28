@@ -150,8 +150,9 @@ pub struct Desk {
     pub long: f32,
     pub done: [u8; 2],
     pub slip: Option<Slip>,
-    /// the middle of the thing, in the world: that is what one looks at
+    /// the middle of the thing, in the world: that is what one looks at; and where one stands to do so
     pub eye: Vec3,
+    pub stand: Vec3,
 }
 
 /// Three ways to deal with whatever is between its teeth: what each is called, what it is like, and how long one is at it.
@@ -305,12 +306,13 @@ impl Society {
     /// for it. Whatever makes it so is the reason.)
     fn notches(&self, l: Place, g: &Graph, s: St, choices: &'static [Choice]) -> Vec<Notch> {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
-        let can = self.could_begin(l, g, s);
+        let (raw, can) = (m.works.offers(g, s), self.could_begin(l, g, s));
         let door = m.works.flow.at_door(g, s).first().and_then(|t| m.works.docket(t.1)).filter(|d| d.what != What::Frame).cloned();
         let mut other: Option<Works<Cargo>> = None;
         choices.iter().map(|c| {
             if can.iter().any(|o| o.option == c.id) { return Notch { id: c.id, name: c.name, about: c.about, why: None, never: false }; }
-            let (why, never) = self.why_not(m, g, s, c, door.as_ref(), &mut other);
+            // (the machine would, and there is something about whoever it is, or about what has been paid for them, that is against it)
+            let (why, never) = if raw.iter().any(|o| o.option == c.id) { (against_it(g.posts[s as usize].id, c.id).to_string(), false) } else { self.why_not(m, g, s, c, door.as_ref(), &mut other) };
             Notch { id: c.id, name: c.name, about: c.about, why: Some(why), never }
         }).collect()
     }
@@ -362,7 +364,7 @@ impl Society {
         let dark = post.circuit != circuit::CHUTES && f.power >> post.circuit & 1 == 0;
         let gate = waits.first().is_some_and(|w| w.far < 0.5);
         let stands = if p.stuck { Stands::Stuck } else if struck { Stands::Struck } else if dark { Stands::Dark } else if run.is_some() { if p.halt { Stands::Held } else { Stands::Works } } else if p.halt { Stands::Held } else if gate { Stands::Waits } else { Stands::Idle };
-        let task = m.task(s);
+        let task = m.task(s).filter(|_| run.is_some());
         let done = run.map_or([0, 0], |r| [r.done, r.due.len() as u8]);
         let hand = match task { Some(t) if t.hands != 0 => t.hands, _ => self.hand_at(l, g, s) };
         let first = within.first().or(waits.first().filter(|_| run.is_none()));
@@ -372,6 +374,7 @@ impl Society {
             option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options),
             t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done, within, waits,
             slip: self.works.mills.desks.slips.iter().find(|x| x.lot == l && x.st == s).cloned(),
+            stand: self.where_it_stands(l).map_or(Vec3::ZERO, |r| r.transform_point3(q.hand())),
             eye: self.room_of(l, s).map_or(Vec3::ZERO, |r| r.transform_point3(Vec3::new(0.0, 1.9_f32.min(make.room[2] * 0.5), if q.make == "vault" { 1.0 } else { -0.4 }))),
         })
     }
@@ -391,6 +394,16 @@ impl Society {
         v.retain(|x| !(x.lot == l && x.st == s));
         v.push(Slip { lot: l, st: s, turn, lines, taken: false });
         if v.len() > 40 { v.remove(0); }
+    }
+}
+/// What there is to be said against something that a machine would do (`Society::what_there_is_to_be_said`).
+fn against_it(post: &str, option: &str) -> &'static str {
+    match (post, option) {
+        ("wipe", "show") => "It has been paid for that nobody is shown them.",
+        ("header", "rejoin") => "There is no head on the way up that would go on it.",
+        ("rebuild", _) => "There is nothing on the pegs that would go on it.",
+        ("copyist", _) => "There is nobody in there any more of whom one could have another.",
+        _ => "Not with this one.",
     }
 }
 /// What a choice wants to have in it, when what is there is something else.
@@ -550,7 +563,15 @@ impl Stage {
         self.may_have_the_lever(l, s, "hand")?;
         let who = o.toks.first().and_then(|t| self.soc.works.mills.at(l)?.works.flow.get(*t)?.c.who()).unwrap_or(0);
         self.soc.works.mills.desks.dial = slow.clamp(0.0, 1.0);
-        if g.posts[s as usize].id == "copyist" { if let Some(t) = o.toks.first() { self.soc.is_in_the_cradle(l, *t, o.option, PLAYER); } }
+        let mut o = o;
+        if g.posts[s as usize].id == "copyist" {
+            // (she is read off before anything else; and it may turn out that it is to be something else after all: `run.rs` has the same)
+            let id = o.toks.first().copied().and_then(|t| self.soc.is_in_the_cradle(l, t, o.option, PLAYER)).unwrap_or(o.option);
+            if id != o.option {
+                let (on, down) = (g.tr("out.copyist"), g.tr("copyist.mouth"));
+                (o.option, o.owes) = (id, if id == "moved" { vec![on, down] } else { vec![on, on] });
+            }
+        }
         self.soc.has_begun(l, &g, s, o, PLAYER);
         self.soc.prints_a_slip(l, s);
         let at = d.eye;

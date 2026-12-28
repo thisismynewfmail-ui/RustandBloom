@@ -39,8 +39,8 @@ impl Clock {
         }
         let d = now - self.said;
         if d == 0.0 { return; }
-        // (somebody has slept for a night: that says nothing about how fast it goes)
-        if (0.0..2.5).contains(&d) { self.gone = [self.gone[0] * 0.95 + d, self.gone[1] * 0.95 + self.ago.max(1e-3)]; }
+        // (somebody has slept for a night, or the world has stood still for a while: that says nothing about how fast it goes)
+        if (0.0..2.5).contains(&d) && self.ago < 0.6 { self.gone = [self.gone[0] * 0.95 + d, self.gone[1] * 0.95 + self.ago.max(1e-3)]; }
         (self.said, self.ago) = (now, 0.0);
     }
     /// How fast it goes against ours just now; 0: the world stands still.

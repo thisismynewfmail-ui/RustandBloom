@@ -18,7 +18,7 @@ use crate::noise::fbm2;
 use crate::rng::hash01;
 use crate::world::block::*;
 use bloom_mill::flow::Kind;
-use glam::Vec3;
+use glam::{IVec3, Vec3};
 
 pub mod course;
 pub mod cut;
@@ -331,6 +331,59 @@ fn rails(k: &mut Work, h: &House, q: &Skin) {
         k.hem(inside(h), *f, q.rail);
     }
 }
+/// The numbers of the floors, five blocks high: three to a row, the topmost row first.
+const FIGURES: [u16; 10] = [0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001, 0b111100111001111, 0b111100111101111, 0b111001010010010, 0b111101111101111, 0b111101111001111];
+/// Written in the wall itself, in light: read from the side `dir` points to.
+fn figures(k: &mut Work, n: i32, (x, y, z): (i32, i32, i32), dir: usize, m: Id) {
+    let t = n.abs().to_string();
+    let right = if dir == E { -1 } else { 1 };
+    let wide = t.len() as i32 * 4 - 1;
+    for (i, c) in t.bytes().enumerate() { for row in 0..5 { for col in 0..3 {
+        if FIGURES[(c - b'0') as usize] >> (14 - row * 3 - col) & 1 == 1 { k.put(x, y + 4 - row, z + right * (i as i32 * 4 + col - wide / 2), m); }
+    } } }
+}
+/// What has grown on the walls since: a spine half in the plaster every few metres, pipes along the ceiling, ribs where a wall between two bays ends, a grating in the floor where it drains, and the number of the
+/// floor beside each stair. Only where nothing goes by and nobody stands.
+fn dress(k: &mut Work, h: &House, _q: &Skin) {
+    let busy = course::busy(h.number());
+    let free = |k: &Work, x: i32, y: i32, z: i32| k.free(x, y, z) && !busy.contains(&IVec3::new(x, y, z));
+    let (x1, z1) = (h.w - 2, h.d - 2);
+    for (i, f) in h.decks.iter().enumerate().skip(1) {
+        // ---- along the outer walls: the cell before the wall, and which wall that is
+        let wall: Vec<(i32, i32, usize)> = (1..=x1).flat_map(|x| [(x, 1, N), (x, z1, S)]).chain((2..z1).flat_map(|z| [(1, z, W), (x1, z, E)])).collect();
+        for (x, z, side) in wall {
+            let along = if side % 2 == 0 { x } else { z };
+            let behind = k.c.get(x + DIR[side].0, f + 2, z + DIR[side].1);
+            if !full_opaque(behind) { continue; }
+            if along % 5 == 2 { for y in f + 1..=f + 6 { if free(k, x, y, z) { k.put(x, y, z, st(if h.kuro { BIO_CONDUIT } else { BIO_SPINE }, shape::PANEL + side as u16)); } } }
+            else if free(k, x, f + 6, z) && (i + side) % 2 == 0 { k.put(x, f + 6, z, st(if (i + side) % 4 == 0 { PIPES } else { CABLES }, if side % 2 == 0 { shape::BEAM_X } else { shape::BEAM_Z })); }
+        }
+        // ---- where the walls between the bays end
+        for (a0, b0, a1, b1, sort) in PARTS[h.number() as usize].iter().filter(|p| p.4 == 0) {
+            let _ = sort;
+            let (cx, cz) = ((h.sh.0 + h.sh.2) as f32 * 0.5, (h.sh.1 + h.sh.3) as f32 * 0.5);
+            let long_x = a1 - a0 > b1 - b0;
+            let (x, z) = if long_x { (if (a0 - cx).abs() < (a1 - cx).abs() { a0.floor() - 1.0 } else { *a1 }, ((b0 + b1) * 0.5).floor()) } else { (((a0 + a1) * 0.5).floor(), if (b0 - cz).abs() < (b1 - cz).abs() { b0.floor() - 1.0 } else { *b1 }) };
+            let (x, z) = (x as i32, z as i32);
+            if !(f + 1..=f + 6).all(|y| free(k, x, y, z)) || !full_opaque(k.c.get(x, *f, z)) { continue; }
+            for y in f + 1..=f + 6 { k.put(x, y, z, st(BIO_BONE, if y == f + 1 || y == f + 4 { shape::WALL } else { shape::POST })); }
+            let (dx, dz) = if long_x { (0, 1) } else { (1, 0) };
+            for s in [-1, 1] { if free(k, x + dx * s, f + 6, z + dz * s) { let up = if long_x { if s > 0 { N } else { S } } else if s > 0 { W } else { E }; k.put(x + dx * s, f + 6, z + dz * s, st(BIO_BONE, shape::STAIR_TOP + up as u16)); } }
+        }
+        // ---- a drain before every machine: one sees through it who hangs on the next floor
+        for b in h.bays {
+            let ((x, z), (dx, dz)) = (b.mid, DIR[b.dir]);
+            for a in -1..=1 { let (px, pz) = ((x + dx as f32 * 2.1 - dz as f32 * a as f32).floor() as i32, (z + dz as f32 * 2.1 + dx as f32 * a as f32).floor() as i32); if full_opaque(k.c.get(px, *f, pz)) && k.free(px, f + 1, pz) && k.free(px, f - 1, pz) { k.put(px, *f, pz, st(GRATE, shape::CEIL)); } }
+        }
+        // ---- which floor it is, beside each stair
+        for i in 0..2 {
+            let (r, from) = h.stairs[i];
+            let x = if from == N { r.2 + 1 } else { r.0 - 1 };
+            let door = landings(h, i).into_iter().find(|d| d.0 == *f).map_or(r.1, |d| d.2[0]);
+            figures(k, *f, (x, f + 1, if door < (r.1 + r.3) / 2 { r.3 - 3 } else { r.1 + 3 }), if from == N { E } else { W }, if h.decks[3] == *f { LED_BLUE } else { NEON_BAR_AMBER });
+        }
+    }
+}
 /// Lights that never go out: over every bay one in the ceiling, cold where heads are kept, embers everywhere else; and down in the foundry, where there is no ceiling to speak of, a brazier on an
 /// iron foot beside every desk, along the platforms, and by the doors of the stairs.
 fn lamps(k: &mut Work, h: &House, l: &Layout) {
@@ -341,7 +394,10 @@ fn lamps(k: &mut Work, h: &House, l: &Layout) {
             let c = |along: f32, out: f32| ((x + dx as f32 * out - dz as f32 * along).floor() as i32, (z + dz as f32 * out + dx as f32 * along).floor() as i32);
             for at in [c(0.0, 2.0), c(0.0, 4.6)] { if k.free(at.0, f + 6, at.1) && full_opaque(k.c.get(at.0, f + 7, at.1)) { k.put(at.0, f + 6, at.1, st(m, shape::CEIL)); } }
         }
-        // (the corners, where the stairs come up)
+        // (the corners between the bays, where whoever is waiting stands about)
+        let c: &[(i32, i32)] = if h.kuro { &[(5, 5), (22, 25), (5, 27)] } else { &[(5, 6), (26, 8), (26, 31)] };
+        for (x, z) in c { if k.free(*x, f + 6, *z) && full_opaque(k.c.get(*x, f + 7, *z)) { k.put(*x, f + 6, *z, st(m, shape::CEIL)); } }
+        // (and where the stairs come up)
         for i in 0..2 { for (y, x, z) in landings(h, i) { if y == *f { let x = if x > h.w / 2 { x - 1 } else { x + 1 }; if k.free(x, f + 6, z[0]) { k.put(x, f + 6, z[0], st(LED_WHITE, shape::CEIL)); } } } }
     }
     for i in 0..2 { for (y, z) in ends(h.stairs[i].0, h.stairs[i].1, &h.heights()) {
@@ -373,6 +429,7 @@ pub fn draw(k: &mut Work, h: &House) {
     cut::pierce(k, h, &q, l);
     rails(k, h, &q);
     cut::open(k, h, l);
+    dress(k, h, &q);
     lamps(k, h, l);
 }
 /// The same before anything has been cut through it: for whoever lays the ways.

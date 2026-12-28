@@ -137,7 +137,18 @@ func _wall(r: Rect2) -> void:
 	var y := r.position.y + 70.0
 	field("who", Rect2(r.position.x, y, r.size.x - 98.0, 36.0), words, func(t: String): words = t, {"name": "A name, or half of one", "number": "The number on the ticket", "looks": "Red, no left arm, a nursemaid", "whose": "Whoever signed for them"}.get(by, ""), false, _ask)
 	button("turn", Rect2(r.end.x - 92.0, y, 92.0, 36.0), "Turn", _ask, {"tone": "amber", "off": busy, "tip": "It is turning. One question after the other." if busy else ""})
-	y += 46.0
+	y += 43.0
+	# (whoever one might be looking for: for whoever has no letters under their hand)
+	var after: PackedStringArray = d.get("after", PackedStringArray())
+	if words == "" and not after.is_empty() and not busy:
+		var ax := r.position.x
+		for i in after.size():
+			var wide := UI.width(after[i], 14, "label") + 22.0
+			if ax + wide > r.end.x:
+				break
+			button("after%d" % i, Rect2(ax, y, wide, 25.0), after[i], func(): by = "name"; words = after[i]; _ask(), {"size": 14, "tone": "metal"})
+			ax += wide + 5.0
+		y += 31.0
 	# ---- the drums
 	var n := 13
 	var px := (r.size.x - 4.0) / n / 0.70

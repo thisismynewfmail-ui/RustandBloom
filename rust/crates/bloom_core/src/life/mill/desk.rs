@@ -419,6 +419,8 @@ impl Society {
         let i = m.inside_mut(who, now);
         (i.hope, i.gone) = (1.0, (i.gone - 0.25).max(0.0));
         self.may_say(l, Voice::Victim, "fetched", who, 0, 1_500);
+        // (their half is kept by the clerk, and put on a nail)
+        self.gives_up_the_ticket(by, f.lot);
         Ok(price)
     }
     /// They stand on the scales again, or are lifted off a shelf, and somebody has their hand out. What each of them makes of that.

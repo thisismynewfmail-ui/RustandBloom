@@ -308,6 +308,8 @@ func _sign(r: Rect2, q: Dictionary) -> void:
 	var not_ := _not_so(how)
 	if not_ == "" and not q.is_empty() and q["why"] != "":
 		not_ = q["why"]
+	if not_ == "" and _done.is_empty() and -_comes_to() > float(d.get("coins", 0.0)) + 0.004:
+		not_ = "It comes to %s, and you have %s." % [_coins(-_comes_to()), _coins(d.get("coins", 0.0))]
 	var b := Rect2(r.end.x - 150.0, r.position.y + 28.0, 150.0, 38.0)
 	button("sign", b, "Sign", _signed, {"emblem": "tick", "tone": "amber", "off": not_ != "" or not _done.is_empty(), "tip": not_})
 	_foot_on(Rect2(r.position.x + 2, line + 12.0, r.size.x, 40.0), not_)
@@ -381,7 +383,7 @@ func _board(r: Rect2) -> float:
 ## Those who stand in the window of the works that makes them: any of them can be had for whoever is given up.
 func _window(r: Rect2) -> float:
 	var v: Array = d.get("newer", [])
-	var g := UI.panel(self, r, "Out of the window, in their place")
+	var g := UI.panel(self, r, "Out of the window")
 	rows("newer", g.grow(-2.0), v.size(), 52.0, func(i: int, b: Rect2):
 		var h: Dictionary = v[i]
 		var k := "newer%d" % i

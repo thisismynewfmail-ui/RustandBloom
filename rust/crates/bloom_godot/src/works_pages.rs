@@ -51,7 +51,7 @@ fn desk(st: &Stage, q: &Desk) -> VarDictionary {
     let first = q.within.iter().chain(&q.waits).find(|c| c.who != 0).map_or(0, |c| c.who);
     let ways: VarArray = JAM.iter().map(|w| vdict! { "id" => w.0, "name" => w.1, "about" => w.2, "why" => "" }.to_variant()).collect();
     let mut d = vdict! {
-        "name" => q.name, "floor_name" => q.floor, "bay" => q.bay as i64, "house" => q.house as i64, "eye" => conv::v3(q.eye), "hands" => &vdict! { "id" => q.hand as i64, "words" => q.hands.as_str() },
+        "name" => q.name, "floor_name" => q.floor, "bay" => q.bay as i64, "house" => q.house as i64, "eye" => conv::v3(q.eye), "stand" => conv::v3(q.stand), "hands" => &vdict! { "id" => q.hand as i64, "words" => q.hands.as_str() },
         "state" => q.stands.id(), "words" => q.words.as_str(), "option" => q.option.unwrap_or(""), "t" => q.t, "long" => q.long, "done" => q.done[0] as i64, "deeds" => q.done[1] as i64,
         "levers" => &levers, "in_it" => &all(&q.within), "waits" => &all(&q.waits), "say" => st.says_at_the_desk(first).0.as_str(), "coins" => st.soc.p(PLAYER).coins, "clips" => &clips(),
     };
@@ -330,6 +330,9 @@ impl BloomWorld {
                 "floors" => &floors, "mains" => &mains, "all_still" => f.power != u8::MAX, "mine" => mine, "grounds" => &grounds, "by" => &by, "coins" => st.soc.p(PLAYER).coins, "clips" => &clips(),
                 "mercy" => m.works.rules.mercy, "haste" => m.works.rules.haste, "price" => m.works.rules.price,
             }, true);
+            // (whom one might be looking for there, so that whoever has no letters under their hand can ask as well)
+            let mine: PackedStringArray = st.soc.whom_one_asks_after(l).into_iter().map(|i| GString::from(&st.soc.p(i).given)).collect::<Vec<_>>().into();
+            d.set("after", &mine);
             let clerk = m.built.iter().find(|b| layout(m.house).machines.get(b.0 as usize).is_some_and(|q| q.id == "tally")).map(|b| b.2);
             if let Some(id) = clerk {
                 let mut q = vdict! { "id" => id as i64, "name" => st.soc.p(id).given.as_str(), "in_sight" => st.get(id).is_some(), "say" => st.says_at_the_desk(id).0.as_str() };

@@ -31,50 +31,13 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 		w.sky.tune(q.get_slice(":", 0), float(q.get_slice(":", 1)))
 	print("the house is there after %d ms" % (Time.get_ticks_msec() - t0))
 	# ---- where one stands
-	var all := {}
-	for e in w.exhibits():
-		all[String(e["name"]).get_slice("/", 0)] = e
-	var o: Vector3 = all["mill"]["at"]
-	if a.has("list"):
-		for e in w.exhibits():
-			print("%s at %s, looks %s" % [e["name"], (e["at"] - o).snapped(Vector3.ONE * 0.1), Vector3(e["size"]).round()])
+	var places := places_of(w, a)
 	var cam := Camera3D.new()
 	st.add_child(cam)
 	cam.near = 0.05
 	cam.far = 600.0
 	cam.fov = num.call("fov", 60.0)
 	cam.current = true
-	# (for each place: from where, at what, and where one goes meanwhile)
-	var places := []
-	var names := String(a.get("at", "undoer.a")).split("|")
-	for i in names.size():
-		var one := func(k: String, d: float) -> float:
-			var v := String(a.get(k, "")).split("|")
-			return float(v[mini(i, v.size() - 1)]) if a.has(k) else d
-		var from := Vector3.ZERO
-		var to := Vector3.ZERO
-		var goes := Vector3.ZERO
-		if all.has(names[i]):
-			var e: Dictionary = all[names[i]]
-			var foot: Vector3 = e["at"]
-			var way: Vector3 = e["size"]
-			var b := Basis(Vector3.UP.cross(-way), Vector3.UP, -way)
-			var v: Vector4 = MillShow.view(String(e["name"]).get_slice("/", 1))
-			var yaw := deg_to_rad(one.call("yaw", v.y))
-			var pitch := deg_to_rad(one.call("pitch", v.z))
-			to = foot + b * Vector3(one.call("side", 0.0), one.call("high", v.x), one.call("deep", 0.0))
-			from = to + b * Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)) * float(one.call("far", v.w))
-			if a.has("walk"):
-				var q := String(a["walk"]).split(">")
-				var p0 := _v(q[0])
-				var p1 := _v(q[1])
-				from = foot + b * p0
-				goes = b * (p1 - p0)
-		else:
-			from = o + _v(names[i])
-			var aims := String(a.get("to", "16,-6,18")).split("|")
-			to = o + _v(aims[mini(i, aims.size() - 1)])
-		places.append([from, to, goes])
 	_look(w, cam, places[0][0], places[0][1])
 	# ---- the ground, and everybody
 	RenderingServer.render_loop_enabled = false
@@ -125,21 +88,68 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 		for q in w.laps():
 			if String(q[0]).begins_with("works") or String(q[0]).begins_with("mill") or String(q[0]).begins_with("- people"): print("%s: %.3f ms a frame, the longest %.2f" % [q[0], q[1] / maxf(n, 1), q[2]])
 	print("%d draw calls, %d k triangles; in the air %s; eye %s" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, w.in_the_air(), w.sky.eye()])
-	# (a row for each place: first it has to be turned round)
-	if places.size() > 1:
+	if a.has("out"):
+		sheet_of(pics, places.size(), int(num.call("cols", mini(3, pics.size())))).save_png(a["out"])
+		st.get_tree().quit()
+
+
+## For each place that is asked for (`at`): from where, at what, and how far one goes meanwhile. All of it in the world, wherever the house stands and whichever way it looks.
+static func places_of(w: BloomWorld, a: Dictionary) -> Array:
+	var all := {}
+	for e in w.exhibits():
+		all[String(e["name"]).get_slice("/", 0)] = e
+	var room := Transform3D(Basis.IDENTITY, all["mill"]["at"])
+	if not all["mill"]["rooms"].is_empty():
+		room = all["mill"]["rooms"][0]
+	if a.has("list"):
+		for e in w.exhibits():
+			print("%s at %s, looks %s" % [e["name"], (room.affine_inverse() * Vector3(e["at"])).snapped(Vector3.ONE * 0.1), (room.basis.inverse() * Vector3(e["size"])).round()])
+	var v := []
+	var names := String(a.get("at", "undoer.a")).split("|")
+	for i in names.size():
+		var one := func(k: String, d: float) -> float:
+			var q := String(a.get(k, "")).split("|")
+			return float(q[mini(i, q.size() - 1)]) if a.has(k) else d
+		if not all.has(names[i]):
+			var aims := String(a.get("to", "16,-6,18")).split("|")
+			var goes := Vector3.ZERO
+			if a.has("walk"):
+				var q := String(a["walk"]).split(">")
+				goes = room.basis * (_v(q[1]) - _v(q[0]))
+			v.append([room * _v(names[i]), room * _v(aims[mini(i, aims.size() - 1)]), goes])
+			continue
+		var e: Dictionary = all[names[i]]
+		var foot: Vector3 = e["at"]
+		var way: Vector3 = e["size"]
+		var b := Basis(Vector3.UP.cross(-way), Vector3.UP, -way)
+		var m: Vector4 = MillShow.view(String(e["name"]).get_slice("/", 1))
+		var yaw := deg_to_rad(one.call("yaw", m.y))
+		var pitch := deg_to_rad(one.call("pitch", m.z))
+		var to: Vector3 = foot + b * Vector3(one.call("side", 0.0), one.call("high", m.x), one.call("deep", 0.0))
+		var from: Vector3 = to + b * Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)) * float(one.call("far", m.w))
+		var goes := Vector3.ZERO
+		if a.has("walk"):
+			var q := String(a["walk"]).split(">")
+			from = foot + b * _v(q[0])
+			goes = b * (_v(q[1]) - _v(q[0]))
+		v.append([from, to, goes])
+	return v
+
+
+## Pictures of the same size on one sheet; `rows` places, for each of which they are to stand in a row of their own.
+static func sheet_of(pics: Array, rows: int, cols: int) -> Image:
+	if rows > 1:
 		var v := []
-		for j in places.size():
-			for i in times.size():
-				v.append(pics[i * places.size() + j])
+		cols = pics.size() / rows
+		for j in rows:
+			for i in cols:
+				v.append(pics[i * rows + j])
 		pics = v
-	var cols := int(num.call("cols", times.size() if places.size() > 1 else mini(3, pics.size())))
 	var size: Vector2i = pics[0].get_size()
 	var sheet := Image.create(size.x * cols, size.y * ceili(float(pics.size()) / cols), false, pics[0].get_format())
 	for i in pics.size():
 		sheet.blit_rect(pics[i], Rect2i(Vector2i.ZERO, size), Vector2i(i % cols, i / cols) * size)
-	if a.has("out"):
-		sheet.save_png(a["out"])
-		st.get_tree().quit()
+	return sheet
 
 
 static func _v(s: String) -> Vector3:

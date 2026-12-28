@@ -785,6 +785,11 @@ func _photograph() -> void:
 		await preload("res://scripts/studio_range.gd").run(self, args)
 		get_tree().quit()
 		return
+	if args.has("tour"):
+		# the scrap works of a town, from inside: `tour at=undoer.a t=0,5,10`
+		await preload("res://scripts/studio_tour.gd").run(self, args)
+		get_tree().quit()
+		return
 	if args.has("thick"):
 		# `thick=9`: so many metres from wherever in the street most people are together, looking at them
 		var q: Dictionary = world.thickest()

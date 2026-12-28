@@ -439,7 +439,8 @@ impl<C: Slip + Default> Works<C> {
     fn course(&self, d: &Docket, pick: impl Fn(u64) -> f32) -> Vec<&'static str> {
         let not = |s: &str| !d.clipped(s);
         let head = d.what == What::Body;
-        let taken = |s: &'static str| if s == "undoer" { vec!["undoer.a", "undoer.b"] } else { vec![s] };
+        // (there are two bays of that sort in one of the houses, and each of them has its own: whoever finds the one taken goes to the other)
+        let taken = |s: &'static str| if s != "undoer" { vec![s] } else if d.lot % 2 == 0 { vec!["undoer.a", "undoer.b"] } else { vec!["undoer.b", "undoer.a"] };
         if matches!(d.letter, Letter::A | Letter::B | Letter::H | Letter::S) && d.some && not("interview") && (d.letter == Letter::S || pick(0x21) < 0.30) { return vec!["interview"]; }
         if d.letter == Letter::A && not("gills") && d.soil >= 5 { return vec!["gills"]; }
         match d.letter {

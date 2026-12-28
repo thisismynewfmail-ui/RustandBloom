@@ -213,7 +213,8 @@ impl Society {
             let Some(m) = self.works.mills.at_mut(l) else { break };
             let Some(h) = m.works.flow.next(&g, until) else { break };
             let now = m.works.flow.now;
-            self.clock.t = m.minute(now).min(clock.max(to));
+            // (as this clock says, to the last figure, however long the step is: whatever is dated is dated by that)
+            self.clock.t = m.minute(now);
             let what = match h { Hap::Beat => [0, 0, 0], Hap::Past(t, n) => [1, t as i64, n as i64], Hap::Door(t, s) => [2, t as i64, s as i64], Hap::Idle(s) => [3, s as i64, 0], Hap::Deed(s, n) => [4, s as i64, n as i64], Hap::Jammed(s) => [5, s as i64, 0], Hap::Over(s) => [6, s as i64, 0] };
             let d = hash(self.seed, &[l.0 as i64, l.1 as i64, now as i64, what[0], what[1], what[2], 0x3111]);
             (self.rng, self.oil) = (Rng::new(d), Rng::new(d ^ 0x011));
