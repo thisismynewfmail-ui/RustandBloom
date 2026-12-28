@@ -757,11 +757,11 @@ impl Ways {
                     let t = m.cast.told(id).map_or(1.0, |q| q.tall / 1.65);
                     held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.765 * t, 0.03));
                     held.floor = Some(0.0);
-                    held.pins = vec![(J::AnkleL, Vec3::new(-0.115, 0.081, 0.0) * t, 1.0), (J::AnkleR, Vec3::new(0.115, 0.081, 0.0) * t, 1.0), (J::WristL, Vec3::new(-0.40, 1.02, -0.06), 0.8), (J::WristR, Vec3::new(0.40, 1.02, -0.06), 0.8)];
+                    held.pins = vec![(J::AnkleL, Vec3::new(-0.070, 0.081, -0.02) * t, 1.0), (J::AnkleR, Vec3::new(0.070, 0.081, 0.03) * t, 1.0), (J::WristL, Vec3::new(-0.40, 1.02, -0.06), 0.8), (J::WristR, Vec3::new(0.40, 1.02, -0.06), 0.8)];
                 }
                 _ if how == Mount::Tray => {
                     held.seat = Affine3A::from_translation(Vec3::new(0.0, 0.10, 0.14));
-                    held.pins = vec![(J::AnkleL, Vec3::new(-0.13, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.13, 0.08, -0.24), 0.8)];
+                    held.pins = vec![(J::AnkleL, Vec3::new(-0.055, 0.08, -0.24), 0.8), (J::AnkleR, Vec3::new(0.055, 0.08, -0.24), 0.8)];
                 }
                 // (on their backs, feet first)
                 _ => held.seat = Affine3A::from_translation(Vec3::new(d.range(-0.06, 0.06), 0.13, 0.0)) * Affine3A::from_quat(Quat::from_rotation_y(d.range(-0.10, 0.10)) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
@@ -1332,7 +1332,7 @@ fn leans(s: &Swing) -> Quat {
 /// How a frame has somebody whom nobody sees.
 fn at_rest(up: f32) -> Held {
     let v = |x: f32, y: f32, z: f32| Vec3::new(x, y - 0.32, z);
-    Held { seat: Affine3A::from_translation(Vec3::NEG_Y * (hanger::SEAT + up)), pins: vec![(J::WristL, v(-0.38, -0.80, -0.06), 1.0), (J::WristR, v(0.38, -0.80, -0.06), 1.0), (J::AnkleL, v(-0.16, -2.12, 0.10), 0.7), (J::AnkleR, v(0.16, -2.12, 0.10), 0.7)], ..Default::default() }
+    Held { seat: Affine3A::from_translation(Vec3::NEG_Y * (hanger::SEAT + up)), pins: vec![(J::WristL, v(-0.38, -0.80, -0.06), 1.0), (J::WristR, v(0.38, -0.80, -0.06), 1.0), (J::AnkleL, v(-hanger::ANKLE, -2.12, 0.10), 0.7), (J::AnkleR, v(hanger::ANKLE, -2.12, 0.10), 0.7)], ..Default::default() }
 }
 /// How large something is that lies there: across, along, and through it, metres.
 fn size_of(p: &Piece, who: Option<Id>, m: &Moment) -> Vec3 {

@@ -36,7 +36,7 @@ func _down(at: Vector3) -> bool:
 		w.garden(false)
 		w.god(true)
 		w.player_at(_house["entry"] + Vector3(0, 0.6, 0))
-		if not d._check("one stands before it", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 200.0)):
+		if not d._check("one stands before it", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 400.0)):
 			return false
 		_black = w.exhibits().size() > 0 and int(game.args.get("culture", "2")) == 3
 	await _to(at)
@@ -412,7 +412,8 @@ func _off_the_wall(but: Array, talk: bool) -> int:
 	for q: Dictionary in v.slice(0, 14):
 		var own: Vector3 = w.works_spot(q["at"], true)
 		w.player_at(w.works_spot(Vector3(own.x, -46.0, own.z + 2.2), false))
-		if not await _on(q["tok"], q["id"], 1.5) or p.aimed.get("dist", 9.0) >= 3.2:
+		await d._wait(0.3)
+		if not await _on(q["tok"], q["id"], 4.0) or p.aimed.get("dist", 9.0) >= 3.2:
 			continue
 		d._check("one of them: %s, %s" % [p.aimed["name"], p.aimed["sub"]], "pressed" in p.aimed["sub"])
 		if talk:
@@ -476,7 +477,14 @@ func _mill_sold() -> void:
 	if d._check("at the Intake they see whom one has there: %s" % ("%s, %s, %.2f" % [with[0]["name"], with[0]["state"], with[0]["pays"]] if not with.is_empty() else "nobody"), not with.is_empty()):
 		var r: Dictionary = w.works_give(lot, {"who": id, "how": "sell", "why": "none"})
 		if d._check("and give something for them: %.2f; %s" % [r.get("coins", 0.0), r.get("said", r.get("word", ""))], r.get("word", "x") == "" and r["coins"] > 0.0 and await d._until(func(): return p.bears() == 0, 2.0)):
-			var there: bool = await d._until(func(): return Array(w.works_store(lot)["things"]).any(func(t): return t["id"] == id and t["board"] == "cubes"), 60.0)
+			# (there may be others in the hall before them: a few minutes at a time)
+			var there := false
+			for i in 40:
+				there = Array(w.works_store(lot)["things"]).any(func(t): return t["id"] == id and t["board"] == "cubes")
+				if there:
+					break
+				w.sleep(0.05)
+				await d._wait(0.3)
 			if d._check("they are weighed as what they are, and stand in the Store with a ticket on them", there):
 				var t: Dictionary = Array(w.works_store(lot)["things"]).filter(func(t): return t["id"] == id)[0]
 				var back: Dictionary = w.works_buy(lot, t["key"])

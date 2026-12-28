@@ -26,6 +26,8 @@ pub const MAKE: Make = Make {
 };
 /// From the rail down to where the bottom of their spine is.
 pub const SEAT: f32 = 1.86;
+/// So far to either side of the middle their ankles are held.
+pub const ANKLE: f32 = 0.064;
 
 fn build(k: &mut Bench, s: &Spec) {
     frame(k, s, "");
@@ -71,10 +73,11 @@ pub fn frame(k: &mut Bench, s: &Spec, pre: &str) {
         }));
         k.chain(&format!("{n}.chain"), (swing, [x * 1.25, -0.22, 0.02]), (c, [0.0, 0.05, 0.0]), 0.56, 0.020, S::STEEL);
     }
-    for (n, x) in [("loop.l", -0.16f32), ("loop.r", 0.16)] {
+    // (ankles together, as one ties up whatever is to be carried)
+    for (n, x) in [("loop.l", -ANKLE), ("loop.r", ANKLE)] {
         let n = &format!("{pre}{n}");
-        let c = k.on(swing, |k| k.part(n, [x, -2.12, 0.10], |k| { k.lathe([0.0, 0.03, 0.0], [0.0, -1.0, 0.0], &[[0.070, 0.0], [0.080, 0.02], [0.080, 0.06], [0.070, 0.08]], 8, S::HIDE); }));
-        k.chain(&format!("{n}.chain"), (swing, [x * 0.6, -1.52, 0.16]), (c, [0.0, 0.02, 0.0]), 0.62, 0.016, S::IRON);
+        let c = k.on(swing, |k| k.part(n, [x, -2.12, 0.10], |k| { k.lathe([0.0, 0.03, 0.0], [0.0, -1.0, 0.0], &[[0.054, 0.0], [0.063, 0.02], [0.063, 0.06], [0.054, 0.08]], 8, S::HIDE); }));
+        k.chain(&format!("{n}.chain"), (swing, [x * 1.5, -1.52, 0.16]), (c, [0.0, 0.02, 0.0]), 0.62, 0.016, S::IRON);
     }
     // the number it goes by, and a lamp that says somebody is in it
     k.on(swing, |k| { k.cube([0.30, -0.10, 0.05], [0.05, 0.05, 0.05], S::IRON); k.cube([0.30, -0.14, 0.05], [0.035, 0.035, 0.035], S::LAMP_RED); k.lamp([0.30, -0.16, 0.05], [1.0, 0.15, 0.08], 1.2); });
