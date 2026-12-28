@@ -235,7 +235,7 @@ impl Stage {
         s.known = if own { 1.0 } else if let Some(h) = lot.and_then(|l| q.place(l)) { h.firm(now) } else if lot.is_none() && self.soc.land.town_at(c.x, c.z).is_some_and(|t| t.place == q.town) { 0.6 } else { 0.0 };
         // ---- who is here
         let (mut arcs, me) = (0u16, a.pos);
-        let v: Vec<Shade> = self.near(me, 13.0).filter(|q| q.id != a.id && matches!(q.kind, Being::Person | Being::You)).copied().collect();
+        let v: Vec<Shade> = self.near(me, 13.0).filter(|q| q.id != a.id && !q.head && matches!(q.kind, Being::Person | Being::You)).copied().collect();
         for q in v {
             let d = (q.pos - me).length();
             if d > 3.0 && !a.seen.iter().any(|w| w.id == q.id && w.t < 3.0 && w.sure > 0.3) {
@@ -339,7 +339,7 @@ impl Stage {
         let shut = if s.free && a.bound == Bound::Free { 0.4 } else { 1.0 };
         add(Sign::Alike, s.alike.min(3) as f32 * 0.45 * shut);
         add(Sign::NotMine, (p.dressed != 0 && p.dressed == p.outfit_key()) as u8 as f32 * shut);
-        add(Sign::Bare, (p.wear.exposure() > 0.75 && (p.dressed != 0 || !s.free)) as u8 as f32 * (0.7 + 0.25 * s.bare.min(3) as f32) * shut);
+        add(Sign::Bare, (p.bare() > 0.75 && (p.dressed != 0 || !s.free)) as u8 as f32 * (0.7 + 0.25 * s.bare.min(3) as f32) * shut);
         add(Sign::Others, s.mates.len().min(3) as f32 * 0.45);
         add(Sign::Watched, (s.watcher != 0 && !s.free) as u8 as f32 * if a.eyed > 3.0 { 1.3 } else { 0.7 });
         add(Sign::Crying, s.afraid.min(2) as f32 * 0.5 * shut);
@@ -865,9 +865,7 @@ impl Stage {
 
     /// Knuckles and fingernails.
     fn sore(&mut self, a: &mut Live, part: Part) {
-        let ph = self.soc.p_mut(a.id).pheno();
-        let q = self.soc.p_mut(a.id);
-        q.body.strike(part, How::Blunt, 3.0, 0.0, &ph.med, &mut a.rng);
+        self.soc.p_mut(a.id).hurt(part, How::Blunt, 3.0, 0.0, &mut a.rng);
         a.feel("pain", 0.12);
     }
 
@@ -1085,7 +1083,7 @@ impl Stage {
         let v = Vec3::new(a.vel.x, 0.0, a.vel.z);
         if v.length() > 0.6 {
             let dir = v.normalize();
-            let behind = self.near(me, 15.0).filter(|s| s.id != a.id && matches!(s.kind, Being::Person | Being::You) && s.vel.length() > 0.5).find(|s| { let d = s.pos - me; let l = d.length(); l > 1.8 && d.dot(dir) / l < -0.45 && s.vel.normalize_or_zero().dot(dir) > 0.3 }).map(|s| s.id);
+            let behind = self.near(me, 15.0).filter(|s| s.id != a.id && !s.head && matches!(s.kind, Being::Person | Being::You) && s.vel.length() > 0.5).find(|s| { let d = s.pos - me; let l = d.length(); l > 1.8 && d.dot(dir) / l < -0.45 && s.vel.normalize_or_zero().dot(dir) > 0.3 }).map(|s| s.id);
             match behind {
                 Some(b) if a.tail.0 == b => a.tail.1 += secs,
                 Some(b) => a.tail = (b, 0.0),
@@ -1137,7 +1135,7 @@ mod tests {
     fn boxed(wall: State, r: i32, roof: bool, seed: u64) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).nth(seed as usize * 3).expect("somebody");
+        let id = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).nth(seed as usize * 3).expect("somebody");
         for y in 64..68 {
             for x in -r..=r {
                 for z in -r..=r {
@@ -1275,7 +1273,7 @@ mod tests {
         let (mut st, id) = boxed(STONE, 3, true, 3);
         let c = st.soc.clock;
         let mut r = crate::rng::Rng::new(5);
-        let mates: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); *i != id && p.alive() && p.adult(&c) && p.tie(id).is_none() }).take(3).collect();
+        let mates: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.tie(id).is_none() }).take(3).collect();
         let d = crate::body::wardrobe::def("paperstock").expect("the smock");
         for (k, i) in mates.iter().chain([&id]).enumerate() {
             let p = st.soc.p_mut(*i);
@@ -1312,7 +1310,7 @@ mod tests {
         for seed in 0..4 {
             let (mut st, id) = boxed(OAK, 2, true, seed);
             let c = st.soc.clock;
-            let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
+            let who = (20..9000).find(|i| { let p = st.soc.p(*i); *i != id && p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).expect("a passer-by");
             st.live.push(Some(Box::new(Live::new(who, Vec3::new(12.5, 64.0, 5.5), 1.0, 1.7, 4))));
             st.at.insert(who, 1);
             st.soc.live.insert(who);

@@ -219,7 +219,8 @@ impl Person {
             .iter()
             .map(|d| {
                 let like = if d.class == Some(w.piece.class) { 1.0 } else if d.how == w.harm { 0.7 } else if w.extra.is_some_and(|e| e.0 == d.how) { 0.5 } else if d.maker.is_some() && d.maker == Some(w.piece.maker) { 0.25 } else { 0.0 };
-                d.now(now) * like
+                // (in whoever was made, what current has done does not wear off: `spark`)
+                self.still_dreads(d, now) * like
             })
             .fold(0.0, f32::max)
     }
@@ -237,7 +238,7 @@ impl Person {
             How::Edge | How::Point | How::Gun | How::Bow => 0.5, How::Force => 0.4, How::Blunt => 0.2,
         };
         let soft = (0.75 + 0.35 * lean(t.neuro) - 0.25 * lean(t.self_control) - 0.15 * lean(t.aggro)).clamp(0.25, 1.4);
-        let add = (cruel * (0.22 + 0.6 * force.min(1.2)) * soft).clamp(0.0, 0.9);
+        let add = (cruel * (0.22 + 0.6 * force.min(1.2)) * soft * self.takes_it()).clamp(0.0, 0.9);
         let same = |d: &&mut Dread| d.how == how && (d.class == p.map(|p| p.class) || d.class.is_none());
         let depth = match self.lore.dread.iter_mut().find(same) {
             Some(d) => {

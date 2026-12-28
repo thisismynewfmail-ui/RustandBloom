@@ -6,6 +6,8 @@
 
 use super::patter;
 use super::after;
+use super::clockwork::{self, Cog};
+use super::coax::{Coax, Come};
 use super::folk;
 use super::item::{self, Piece, Skill};
 use super::leash::Bearing;
@@ -14,6 +16,7 @@ use super::say;
 use super::society::Society;
 use crate::civ::history::Kind as Size;
 use crate::civ::style::*;
+use crate::droid::Seat;
 use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
 
@@ -67,6 +70,8 @@ pub enum Topic {
     Sight(String, String),
     /// about a weapon: what is being said of it, and what it is called
     Arms(Say, String),
+    /// said by one of those who were made, or to one, or of them: what, and about which part of it
+    Droid(Cog, Option<Seat>),
 }
 
 /// What people say about weapons, and to them.
@@ -320,7 +325,7 @@ fn pool(t: &Topic, a: &Person, warm: f32) -> Vec<&'static str> {
         Topic::Loosed(_) => add(&["You're lucky I like you.", "Never do that again. I mean it.", "Next time, ask."]),
         Topic::Adrift => add(&["Where... where am I?", "I was just... How did I get here?", "Everything's spinning.", "What time is it? What DAY is it?", "This isn't where I was."]),
         // (these say it in their own words: `line`, `life/say.rs`)
-        Topic::Report(_) | Topic::Arms(..) => {}
+        Topic::Report(_) | Topic::Arms(..) | Topic::Droid(..) => {}
         Topic::Coming => add(&["Show me where.", "Stay behind me. Where was this?", "Right. We're on our way.", "Slow down. Who did what?"]),
         Topic::NoAnswer => add(&["Nobody's picking up.", "Come on, answer. Answer!", "Nobody there. I'll have to go myself."]),
         Topic::WhereWatch => add(&["Have you seen the watch?", "Which way's the watch house?", "I need a guard. Quickly!"]),
@@ -425,18 +430,23 @@ impl Society {
         if let Topic::Arms(k, x) = t {
             self.take_in(a, b, *k, x);
         }
+        self.heed_droid(a, b, t, &l);
         l
     }
 }
 
 /// One line from `a` to `b`.
 pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
+    // those who were made have words of their own for most things, and so have people for them
+    if let Some(l) = clockwork::line(s, a, b, t, r) {
+        return if s.p(a).made() { l } else { tone(l, s.p(a), r) };
+    }
     // whoever has never been out talks of what there is to talk of
     if s.p(a).elder && s.p(a).age(&s.clock) >= 13.0 && matches!(t, Topic::Small | Topic::Dream | Topic::Town | Topic::Work | Topic::Joke | Topic::Mutter) && r.chance(0.85) {
         let l = if s.p(b).elder || b == 0 || r.chance(0.5) { patter::house_talk() } else { patter::from_outside() };
         return r.pick(l).to_string();
     }
-    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) && !s.p(a).elder {
+    if matches!(t, Topic::Small | Topic::Comfort | Topic::Dream) && !s.p(a).elder && !s.p(a).made() {
         // every people has its own way of putting things
         if let Some(l) = s.land.history.lore.peoples.iter().find(|l| l.culture == s.p(a).culture && !l.sayings.is_empty()) {
             if r.chance(0.2) {
@@ -460,7 +470,7 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
             _ => {}
         }
     }
-    if *t == Topic::Town && s.p(a).tie(b).is_none_or(|t| t.like > -0.3) && r.chance(0.7) {
+    if *t == Topic::Town && !s.p(a).made() && s.p(a).tie(b).is_none_or(|t| t.like > -0.3) && r.chance(0.7) {
         if let Some(l) = patter::abroad(s, a, b, r) {
             return tone(l, s.p(a), r);
         }
@@ -551,7 +561,7 @@ pub fn line(s: &Society, a: Id, b: Id, t: &Topic, r: &mut Rng) -> String {
     tone(o, me, r)
 }
 
-fn sky(s: &Society, r: &mut Rng) -> &'static str {
+pub(super) fn sky(s: &Society, r: &mut Rng) -> &'static str {
     let v: Lines = if s.choke > 0.35 {
         &["Mouth shut, eyes half shut. That's all there is to do about it.", "It gets into the bread.", "You can taste the hills in it.", "My uncle walked out into one of these. He may be walking yet."]
     } else if s.rain > 0.5 {
@@ -576,7 +586,10 @@ fn sky(s: &Society, r: &mut Rng) -> &'static str {
 }
 
 /// The same words in a different mouth.
-fn tone(o: String, p: &Person, r: &mut Rng) -> String {
+pub(super) fn tone(o: String, p: &Person, r: &mut Rng) -> String {
+    if p.made() {
+        return clockwork::voice(o, p, r);
+    }
     let mut o = o;
     if p.body.drunk > 0.45 {
         o = o.replace("st", "sht").replace(". ", "... ");
@@ -624,6 +637,9 @@ fn tone(o: String, p: &Person, r: &mut Rng) -> String {
 
 /// What two people would talk about just now.
 pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
+    if let Some(t) = clockwork::topic(s, a, b, r) {
+        return t;
+    }
     let (x, y) = (s.p(a), s.p(b));
     let t = x.tie(b).copied().unwrap_or(Tie::new(b, 0.0));
     if y.mood.grief > 0.4 && t.like > 0.2 && r.chance(0.5) {
@@ -660,11 +676,21 @@ pub fn topic(s: &Society, a: Id, b: Id, r: &mut Rng) -> Topic {
     }
     w.extend(say::on_mind(s, a, b).into_iter().map(|(k, t)| (t, k)));
     let k: Vec<f32> = w.iter().map(|x| x.1).collect();
-    w[r.weighted(&k)].0.clone()
+    let t = w[r.weighted(&k)].0.clone();
+    // (and now and then it is one of those who were made, as often as that would come up among the rest. But it is thrown for with other
+    // dice: whatever else two people would have talked of, they talk of)
+    let tin = clockwork::on_mind(s, a, b);
+    let v: Vec<f32> = tin.iter().map(|x| x.0).collect();
+    let (of, all) = (v.iter().sum::<f32>(), k.iter().sum::<f32>());
+    let mut dice = r.clone().fork("made");
+    if dice.chance(of / (of + all).max(0.01)) { tin[dice.weighted(&v)].1.clone() } else { t }
 }
 
 /// A small thing to say back.
 pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Topic {
+    if let Some(t) = clockwork::reply(s, a, b, to, r) {
+        return t;
+    }
     let like = s.p(a).tie(b).map_or(0.0, |t| t.like);
     match to {
         Topic::Greet => Topic::Greet,
@@ -718,11 +744,53 @@ pub enum Ask {
     Best,
     Haggle,
     Deal,
+    // ---- to one of those who were made (`coax`): what it is, whose, what was before, does it hurt, what it wants
+    Make,
+    Whose,
+    Before,
+    Hurts,
+    Want,
+    /// put it down again, or let it out of the bag
+    Set,
+    /// what would make it come along: somebody to answer for it; it is not safe here; it is not an order; it will be brought back
+    Vouch,
+    Danger,
+    NoOrder,
+    Return,
+    /// it is to be mended, or to have the part that it has not got; there is one in the bag
+    Mend,
+    Fit,
+    /// the switch, and what goes with being on
+    Off,
+    Wake,
+    Quiet,
+    /// its papers; what is asked for it; and done
+    Free,
+    Cost,
+    Buy,
+    // ---- and to those who have one, or see them go by
+    SellOne,
+    Theirs,
+    Androids,
+    /// and, when they have said what they make of them: that there is somebody in there; or that there is not
+    Defend,
+    Decry,
+    /// whoever, or whatever, one has in one's hands: who is this, and whose was this; and here, have it back (`shown`)
+    Face,
+    WhoseWas,
+    GiveBack,
+    /// and to one of the watch, about one's own that they have in there: what it costs; and what it is really like (`custody`)
+    Bail,
+    Plead,
 }
 
-/// What somebody plainly means, when they put it in their own words.
+/// The words of it, and a space between each and the next, and at either end.
+pub(super) fn bare(t: &str) -> String {
+    format!(" {} ", t.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "))
+}
+/// What somebody plainly means, when they put it in their own words. (What is only ever said to those who were made is in `coax`.)
 pub fn meant(t: &str) -> Option<Ask> {
-    let t = format!(" {} ", t.to_lowercase().chars().map(|c| if c.is_alphanumeric() || c == '\'' { c } else { ' ' }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" "));
+    let t = bare(t);
     let has = |v: &[&str]| v.iter().any(|w| t.contains(&format!(" {w} ")));
     Some(match () {
         _ if has(&["bye", "goodbye", "farewell", "see you", "i must go", "i have to go"]) => Ask::Bye,
@@ -801,6 +869,9 @@ pub struct Parley {
     pub arms: Carried,
     #[serde(default)]
     pub bargain: Option<Bargain>,
+    /// one of those who were made, being talked round; or one that is being bought off somebody
+    #[serde(default)]
+    pub coax: Coax,
 }
 /// What there is to see of weapons between the two of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -813,6 +884,9 @@ pub struct Carried {
     pub level: bool,
     /// and the other's
     pub theirs: Option<Piece>,
+    /// one of those who were made, who is only a head, in the player's hands; or some other part that was somebody's (`shown`)
+    pub head: Id,
+    pub part: Option<crate::droid::Limb>,
 }
 /// One in particular that is being haggled over: what is asked for it, and how often it has been tried.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -822,7 +896,7 @@ pub struct Bargain {
     pub tried: u8,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Upshot { OpenTrade, /** the scales by the yard: what one has, and what they are short of */ OpenYard(u16), Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn, /** what they ride, for a day */ Lend, /** the player's weapon goes back where it hangs */ Stow, /** one has changed hands for so many coins */ Bought(f32) }
+pub enum Upshot { OpenTrade, /** the scales by the yard: what one has, and what they are short of */ OpenYard(u16), Follow, Unfollow, StandDown, Attack, Healed, Rent(f32), Hired, Wed, Paid(f32), Kiss, Leave, Date, TakenOn, /** what they ride, for a day */ Lend, /** the player's weapon goes back where it hangs */ Stow, /** one has changed hands for so many coins */ Bought(f32), /** whatever has been agreed with one that was made, or about one (`Stage::come_of`) */ Droid(Come) }
 
 fn odds(s: &Society, who: Id, base: f32, k: Skill, lean: f32) -> f32 {
     let t = s.p(who).tie(PLAYER).copied().unwrap_or(Tie::new(PLAYER, 0.0));
@@ -836,6 +910,17 @@ impl Parley {
     /// The same between people who have weapons on them: one says something else first to somebody who is pointing a
     /// rifle at one (`Stage::carried`).
     pub fn open_armed(s: &Society, with: Id, hostile: bool, arms: Carried, r: &mut Rng) -> Parley {
+        if let Some(l) = Parley::it_begins(s, with, r).filter(|_| !hostile) {
+            return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
+        }
+        // whoever has somebody's head held under their nose does not begin with the weather
+        if let Some(l) = Parley::at_the_sight(s, with, arms.head, arms.part, r).filter(|_| !hostile) {
+            return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
+        }
+        // (and whoever was there when one of those who were made was struck, or was stopped for, has that to say to whoever it was)
+        if let Some(l) = clockwork::of_your_doing(s, with, r).filter(|_| !hostile) {
+            return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
+        }
         let t = if hostile { Topic::Threat } else { say::first_words(s, with, &arms, r).unwrap_or(Topic::Greet) };
         Parley { with, said: vec![(false, line(s, with, PLAYER, &t, r))], hostile, arms, ..Default::default() }
     }
@@ -864,6 +949,12 @@ impl Parley {
                 add(Ask::Pay, "What would it cost for you to forget this? (15 coins)".into(), Some((Skill::Trade, odds(s, self.with, 0.42, Skill::Trade, if q.has_tag("greedy") { 0.3 } else { 0.0 } - if q.has_tag("honest") { 0.25 } else { 0.0 }))));
             }
             add(Ask::Bye, "Then come and try.".into(), None);
+            return v;
+        }
+        if q.made() {
+            let mut v = self.of_it(s);
+            let at = v.len().saturating_sub(1);
+            v.splice(at..at, self.of_what_is_held(s));
             return v;
         }
         // one does not ask a child what the granary's paying
@@ -896,6 +987,9 @@ impl Parley {
             for (ask, text, check) in self.of_arms(s) {
                 add(ask, text, check);
             }
+        }
+        for c in self.of_custody(s).into_iter().chain(self.of_theirs(s)) {
+            add(c.ask, c.text, c.check);
         }
         add(Ask::Work, "What do you do here?".into(), None);
         add(Ask::Town, "Tell me about this place.".into(), None);
@@ -973,6 +1067,9 @@ impl Parley {
                 add(Ask::Child, "Do you ever think about having a child?".into(), Some((Skill::Talk, odds(s, self.with, 0.25, Skill::Talk, t.love * 0.5))));
             }
             add(Ask::Part, "This isn't working.".into(), None);
+        }
+        for c in self.of_what_is_held(s) {
+            add(c.ask, c.text, c.check);
         }
         add(Ask::Insult, "You're a waste of good boots.".into(), None);
         add(Ask::Threaten, "Empty your pockets.".into(), Some((Skill::Fight, odds(s, self.with, 0.12, Skill::Fight, t.fear * 0.4 - aggro * 0.1 + self.menace(s)))));
@@ -1066,6 +1163,15 @@ impl Parley {
             self.over = true;
             return;
         }
+        // those who were made answer for themselves; and so does whoever has one
+        let held = self.of_it_in_the_hand(s, c.ask, r).or_else(|| self.over_the_desk(s, c.ask, won, r));
+        if let Some(l) = if held.is_some() { held } else if s.p(id).made() { self.it_answers(s, c.ask, won, r) } else { self.they_answer(s, c.ask, won, r) } {
+            self.said.push((false, l));
+            if self.used.len() == 1 {
+                s.p_mut(id).remember(Memory { when: now, act: Deed::Talked, by: PLAYER, to: id, place: town, feel: 0.1, sure: 1.0, from: 0, note: String::new() });
+            }
+            return;
+        }
         let little = patter::small_answer(s, id, c.ask, r);
         let say = |s: &Society, t: Topic, r: &mut Rng| line(s, id, PLAYER, &t, r);
         let role = s.p(id).role;
@@ -1087,7 +1193,7 @@ impl Parley {
                 _ => format!("I'm a {}. {}", role.title(), say(s, Topic::Work, r)),
             },
             Ask::Town if s.land.history.places[town as usize].kept() => {
-                let (name, n) = (&s.land.history.places[town as usize].name, s.towns[town as usize].folk.len());
+                let (name, n) = (&s.land.history.places[town as usize].name, s.souls(town as usize));
                 format!("{name} was here before there were years. Whoever built it asked us to keep it, and was going to come back. There are {n} of us, and one chair over. {}", r.pick(patter::no_way_on()))
             }
             Ask::Town => {
@@ -1096,7 +1202,7 @@ impl Parley {
                 let told: Vec<&String> = s.land.history.lore.legends.iter().filter(|l| l.0 == town).map(|l| &l.1).collect();
                 let past = if !told.is_empty() && r.chance(0.6) { format!(" {}", r.pick(&told)) } else if e.is_empty() { String::new() } else { format!(" {}", r.pick(&e).text) };
                 let (qx, qz) = (q.x, q.z);
-                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.towns[town as usize].folk.len());
+                let said = format!("{} has stood since the year {}. There are {} of us.{past}", q.name, q.founded, s.souls(town as usize));
                 // and the next place along, if one has not heard of it
                 let next = s.land.history.living().filter(|p| p.id != town && !super::bearings::hidden(p) && p.kind != Size::Works && s.bearings.of(p.id) == super::bearings::Ken::Not).min_by_key(|p| ((p.x - qx) as i64).pow(2) + ((p.z - qz) as i64).pow(2)).map(|p| (p.id, compass(p.x - qx, p.z - qz)));
                 match next {
@@ -1427,11 +1533,14 @@ impl Parley {
             Ask::Calm | Ask::Apologise => { s.p_mut(id).mood.anger = (s.p(id).mood.anger + 0.05).min(1.0); r.pick(&["Too late for that.", "Words.", "You should have said that before."]).to_string() }
             Ask::Pay if won => { s.p_mut(PLAYER).coins -= 15.0; s.p_mut(id).coins += 15.0; self.settle(s, true); "I never saw you.".into() }
             Ask::Pay => { feel(s, -0.05, -0.1); "You think that's what this is about?".into() }
+            // (of these nobody is asked who does not know the answer: `coax`)
+            Ask::Make | Ask::Whose | Ask::Before | Ask::Hurts | Ask::Want | Ask::Set | Ask::Vouch | Ask::Danger | Ask::NoOrder | Ask::Return | Ask::Mend | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Cost | Ask::Buy | Ask::SellOne | Ask::Theirs | Ask::Androids | Ask::Defend | Ask::Decry | Ask::Face | Ask::WhoseWas | Ask::GiveBack | Ask::Bail | Ask::Plead => "I don't know what you mean.".into(),
             Ask::Bye => {
                 self.over = true;
                 if self.hostile && !self.calmed { self.acts.push(Upshot::Attack); say(s, Topic::Threat, r) } else { self.acts.push(Upshot::Leave); say(s, Topic::Bye, r) }
             }
         };
+        let text = if s.p(id).made() { self.over_the_counter(s, c.ask, text, r) } else { text };
         self.said.push((false, little.unwrap_or(text)));
         if self.used.len() == 1 && !self.hostile {
             s.p_mut(id).remember(Memory { when: now, act: Deed::Talked, by: PLAYER, to: id, place: town, feel: 0.1, sure: 1.0, from: 0, note: String::new() });
@@ -1469,7 +1578,8 @@ pub fn standing(s: &Society, town: Option<u16>) -> Vec<(&'static str, f32)> {
         Some(t) => s.towns[t as usize].folk.iter().map(|i| s.p(*i)).collect(),
         None => s.people.iter().skip(2).filter(|p| p.alive()).collect(),
     };
-    let n = folk.len().max(1) as f32;
+    // (of those who were made only such as have an opinion are counted: the others are not people whom one has still to get to know)
+    let n = folk.iter().filter(|p| !p.made() || p.tie(PLAYER).is_some()).count().max(1) as f32;
     let (mut like, mut fear, mut love, mut known) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
     for t in folk.iter().filter_map(|p| p.tie(PLAYER)) {
         like += t.like;
@@ -1553,7 +1663,7 @@ mod tests {
         let mut s = world(5);
         s.people[1].died = None;
         let mut r = Rng::new(9);
-        let of = |s: &Society, lo: f32, hi: f32| s.people.iter().skip(2).find(|p| p.alive() && (lo..hi).contains(&p.age(&s.clock))).expect("somebody that age").id;
+        let of = |s: &Society, lo: f32, hi: f32| s.people.iter().skip(2).find(|p| p.alive() && !p.made() && (lo..hi).contains(&p.age(&s.clock))).expect("somebody that age").id;
         for (lo, hi, most) in [(1.0, 4.0, 3), (5.0, 12.0, 10)] {
             let kid = of(&s, lo, hi);
             let mut p = Parley::open(&s, kid, false, &mut r);
@@ -1579,7 +1689,7 @@ mod tests {
         s.people[1].given = "Ash".into();
         s.people[1].born = s.clock.t - 25.0 * 48.0 * 1440.0;
         s.people[1].skills[Skill::Talk as usize] = 0.7;
-        let id = (20..4000).find(|i| s.p(*i).adult(&s.clock) && s.p(*i).role == Role::Guard).expect("a guard");
+        let id = (20..4000).find(|i| !s.p(*i).made() && s.p(*i).adult(&s.clock) && s.p(*i).role == Role::Guard).expect("a guard");
         let (mut calm, mut blows) = (0, 0);
         for _ in 0..200 {
             s.p_mut(id).ties.retain(|t| t.who != PLAYER);

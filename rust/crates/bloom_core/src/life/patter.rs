@@ -133,6 +133,18 @@ pub fn small_answer(s: &Society, id: Id, ask: super::talk::Ask, r: &mut Rng) -> 
         return Some(if ask == Ask::Bye { "Bye-bye." } else { r.pick(babble()) }.to_string());
     }
     let home = [p.mother, p.father].into_iter().filter(|i| *i > 1).map(|i| s.p(i)).find(|q| q.alive() && q.home.map(|h| (h.town, h.lot)) == p.home.map(|h| (h.town, h.lot))).map_or("my big bed".to_string(), |q| q.given.clone());
+    // (whoever has one of those who were made at home has something to say about that as well, and before the mouse)
+    let nan = super::dealings::with(s, id, None).into_iter().find(|d| matches!(d.what, super::dealings::What::Roof | super::dealings::What::Raised)).map(|d| (super::clockwork::pet_name(id, s.p(d.it)), s.p(d.it).spoken_of()));
+    if let Some((n, [they, them, ..])) = nan.filter(|_| matches!(ask, Ask::Town | Ask::News | Ask::Rumour | Ask::Feelings)) {
+        let up = super::talk::cap(they);
+        let v = match ask {
+            Ask::Town => vec![format!("I live over there. With {home}. And {n}. {n} doesn't go to bed. I've checked."), format!("That's our house. {n} does the step. You can walk on it, but {they} does it again after.")],
+            Ask::News => vec![format!("{n} can do all the voices. Even the wolf. {up} asks if I'm sure, first."), format!("I asked {n} how old {they} is and {they} said, 'which part?'")],
+            Ask::Rumour => vec![format!("{n} talks to the clock when there's nobody there. I was there. I was under the table."), format!("I gave {n} my tooth. {up} hasn't got any. Don't tell.")],
+            _ => vec![format!("I'm all right. {n} says that I'm all right, and {they} counted."), format!("Good. {n} is cold, though. I put my scarf on {them}.")],
+        };
+        return Some(r.pick(&v).clone());
+    }
     let v: Vec<String> = match ask {
         Ask::Name => vec![format!("I'm {}. I'm {}. How old are you?", p.given, age as i32), format!("{}. It's spelt how it sounds.", p.given)],
         Ask::Town => vec![format!("I live over there. With {home}. And a mouse, but that's a secret."), "That's my street. You can walk on it if you want.".into(), "There's a well, and you're not to lean in it.".into()],
@@ -320,7 +332,7 @@ pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     if a != PLAYER && b != PLAYER && s.p(PLAYER).alive() && s.land.town_at(s.p(PLAYER).at[0] as i32, s.p(PLAYER).at[2] as i32).is_some_and(|t| t.place as usize == ti) && me.tie(PLAYER).is_none_or(|t| t.known < 0.15) {
         v.push(["There's a stranger in town. Looks at everything as if it's new.", "Have you seen that traveller? Doesn't say much. Buys bread."][r.below(2)].into());
     }
-    let n = t.folk.len();
+    let n = s.souls(ti);
     if n > 30 {
         v.push(format!("{n} of us in {name}, at the last count. I'd like to know who's counting."));
     }

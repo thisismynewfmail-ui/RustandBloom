@@ -32,6 +32,9 @@ pub struct People {
     /// in which month, and what is done
     #[serde(default)]
     pub customs: Vec<(u8, String)>,
+    /// what is handed down among them about those who were made: who builds them, who mends them, and who will not have one at table
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub built: String,
 }
 impl People {
     /// The same, a thought at a time, for somebody reading rather than listening.
@@ -44,6 +47,9 @@ impl People {
         }
         v.extend(self.customs.iter().take(2).map(|c| c.1.clone()));
         v.extend(self.sayings.iter().take(3).map(|s| format!("\u{201C}{}\u{201D}", stop(s.trim_matches('"')))));
+        if !self.built.is_empty() {
+            v.push(format!("Of those who were built it is told: {}", stop(&self.built)));
+        }
         v
     }
     pub fn brief(&self) -> String {
@@ -388,6 +394,7 @@ pub fn reckon(h: &mut History, map: &Map) {
                 hero,
                 sayings: say.into_iter().take(6).map(str::to_string).collect(),
                 customs,
+                built: String::new(),
             });
         }
         if !h.lore.tales.iter().any(|t| t.culture == c) {
@@ -397,6 +404,14 @@ pub fn reckon(h: &mut History, map: &Map) {
         }
     }
     h.lore.peoples.sort_by_key(|p| p.culture);
+
+    // ---- and what is said among each of them about those who were made. (That came last of all, and is thrown for with other dice: whatever
+    // was told before there were any is told as it was)
+    let mut r = Rng::new(hash(h.seed, &[0xA2A16]));
+    let seats: Vec<String> = (0..9u8).map(|c| h.capital(c).map_or("the capital".to_string(), |p| p.name.clone())).collect();
+    for p in h.lore.peoples.iter_mut().filter(|p| p.built.is_empty() && p.culture < 9) {
+        p.built = sentence(&mut r, built(p.culture), &[("seat", &seats[p.culture as usize]), ("metro", &seats[METRO as usize]), ("kuro", &seats[KURO as usize])]);
+    }
 }
 
 /// One thing between two places, out of what has happened to either.
@@ -520,6 +535,7 @@ mod tests {
         BONDS.iter().flat_map(|b| b.3).for_each(|l| look(l));
         [Fame::Hero, Fame::Crime, Fame::Maker, Fame::Saint, Fame::Fool].into_iter().flat_map(fame).for_each(|l| look(l));
         SECRETS.iter().chain(LOST).chain(LIVED_IN).for_each(|s| { look(s.1); look(s.2); });
+        (0..9u8).flat_map(built).for_each(|l| { look(&l.replace("{seat}", "Wren").replace("{metro}", "Wren").replace("{kuro}", "Wren")); });
         use super::super::ward::Quarter::*;
         [Heart, Market, Homes, Villas, Slum, Works, Harbour, Night, Faith, Garrison, College, Edge, Foreign].into_iter().flat_map(quarter).for_each(|l| look(l));
         for k in &CREEDS {
@@ -574,6 +590,13 @@ mod tests {
         }
         // the same world is told the same way
         assert_eq!(History::write(&m).lore, h.lore);
+        // each of them has something that is told about those who were made, and no two the same
+        let mut built: Vec<&str> = l.peoples.iter().map(|p| p.built.as_str()).collect();
+        assert!(built.iter().all(|t| whole(t) && t.len() > 90), "{built:?}");
+        built.sort();
+        built.dedup();
+        assert_eq!(built.len(), 9);
+        l.peoples.iter().for_each(|p| eprintln!("  {}: {}", PEOPLES[p.culture as usize], p.built));
         // and an old one, that had never been told, catches up
         let mut old = h.clone();
         old.lore = Default::default();

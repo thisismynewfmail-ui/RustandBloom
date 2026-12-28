@@ -88,13 +88,16 @@ impl Society {
 
     /// So many hours somewhere, out of sight, among whoever was there.
     pub(super) fn mixed(&mut self, id: Id, goal: Goal, lot: Option<(u16, u16)>, hours: f32) {
-        if hours <= 0.0 {
+        // (it takes flesh and blood to have had enough of people)
+        if hours <= 0.0 || self.p(id).made() {
             return;
         }
         let s = self.social(id);
         let home = self.p(id).home.map(|h| (h.town, h.lot));
-        let v: Vec<Id> = lot.map(|l| self.present(l).filter(|x| *x != id).take(16).collect()).unwrap_or_default();
-        let heads: f32 = v.iter().map(|w| bearing(self.p(id).tie(*w))).sum();
+        let v: Vec<Id> = lot.map(|l| self.present(l).filter(|x| *x != id && !self.p(*x).made()).take(16).collect()).unwrap_or_default();
+        // (and those who were made, for whoever does not like to have them about: `beheld`)
+        let heads = v.iter().map(|w| bearing(self.p(id).tie(*w))).sum::<f32>() + self.tin_weighs(id, lot);
+        self.has_seen_them_there(id, lot);
         // at home there is a door to shut, and at work something else to look at
         let k = if goal == Goal::Sleep { 0.0 } else if lot == home { 0.35 } else if matches!(goal, Goal::Work | Goal::Learn | Goal::Guard) { 0.55 } else { 1.0 };
         let load = Social::weight(heads) * k;
@@ -113,10 +116,12 @@ impl Stage {
         let hours = secs * self.soc.pace / 60.0;
         let s = self.soc.social(a.id);
         let me = a.pos;
+        // (nobody minds one more of those about the place; they are company to one another, and never tire of anybody)
+        let made = self.soc.p(a.id).made();
         let mut load = 0.0;
         let mut heads = 0;
         let mut close: Option<(f32, Vec3)> = None;
-        for q in self.near(me, 22.0).filter(|q| q.id != a.id && matches!(q.kind, Being::Person | Being::You) && !q.down) {
+        for q in self.near(me, 22.0).filter(|q| q.id != a.id && matches!(q.kind, Being::Person | Being::You) && !q.down && (made || !self.soc.p(q.id).made())) {
             let d = (q.pos - me).length();
             // in view, or near enough to be felt without looking
             let sees = a.seen.iter().any(|w| w.id == q.id && w.t < 2.5 && w.sure > 0.3);
@@ -130,7 +135,10 @@ impl Stage {
                 close = Some((d, q.pos));
             }
         }
-        a.elbow = close.filter(|c| c.0 < s.room).map(|c| c.1);
+        // ---- those who were made, to somebody who was not: company, or somebody too near, or a coat stand (`beheld`)
+        let tin = if made { super::beheld::Beside::default() } else { self.beside(a, s.room) };
+        load += tin.weight;
+        a.elbow = close.filter(|c| c.0 < s.room).map(|c| c.1).or(tin.elbow);
         let p = self.soc.p_mut(a.id);
         let runs = if p.fate.paused { 0.0 } else { hours };
         if heads > 0 {
@@ -139,9 +147,17 @@ impl Stage {
             p.crowded = (p.crowded + s.fill * w * runs).min(1.0);
             // simply not being alone is worth something, to those who like it
             p.need.company = (p.need.company + 0.09 * runs * w * (0.4 + s.warm)).min(1.0);
+        } else if tin != super::beheld::Beside::default() {
+            // there is nobody here but one of those. That is an evening with somebody, or it is an evening with a clock in the room
+            a.alone = if tin.company > 0.45 { 0.0 } else { a.alone + hours * (1.0 - tin.company) };
+            p.need.company = (p.need.company + 0.09 * runs * Social::weight(tin.company * 1.4) * (0.4 + s.warm)).min(1.0);
+            p.crowded = if tin.weight > 0.05 { p.crowded + s.fill * Social::weight(load * 1.4) * runs } else { p.crowded - s.ease * runs }.clamp(0.0, 1.0);
         } else {
             a.alone += hours;
             p.crowded = (p.crowded - s.ease * runs).max(0.0);
+        }
+        if made {
+            p.crowded = 0.0;
         }
         if p.crowded > 0.72 {
             let p = (p.crowded - 0.72) * secs;
@@ -189,13 +205,17 @@ impl Stage {
         let q = self.soc.p(a.id);
         let t = q.tie(n.by).copied().unwrap_or(Tie::new(n.by, 0.0));
         let e = q.pheno.as_ref().map_or(0.0, |p| p.temper.empathy);
-        let busy = matches!(a.plan.front(), Some(Step::Stay(Stay::Bench | Stay::Serve | Stay::Bed | Stay::Teach | Stay::Study))) || a.plan.iter().take(2).any(|s| s.firm());
+        let busy = matches!(a.plan.front(), Some(Step::Stay(Stay::Bench | Stay::Serve | Stay::Bed | Stay::Teach | Stay::Study | Stay::Tend))) || a.plan.iter().take(2).any(|s| s.firm());
         let will = 0.12 + 0.35 * s.warm + 0.5 * (0.6 - q.need.company).max(0.0) + 0.4 * t.like + 0.10 * e - 0.8 * q.crowded - if busy { 0.5 } else { 0.0 } - 0.3 * t.fear;
         a.focus = Focus { at: n.at, who: n.by, pull: 0.9, until: self.time + 2.4 };
         let k = a.rng.f32();
         if k < will {
             self.utter_at(a, n.by, &Topic::Answer, 0.8);
             if !a.anchored {
+                if self.soc.p(n.by).prone() {
+                    // (it is only a head. One cannot very well say good night to it and go)
+                    self.stops_for(a, n.by);
+                }
                 a.plan.push_front(Step::Talk { who: n.by, turns: 6 });
                 a.plan.push_front(Step::Near { who: n.by, gap: 1.6, pace: Pace::Walk });
                 a.t = 0.0;
@@ -236,7 +256,7 @@ impl Stage {
         }
         let me = a.pos;
         let away = Vec3::new(me.x - o.x, 0.0, me.z - o.z).normalize_or(dir_of(a.yaw));
-        let others: Vec<Vec3> = self.near(me, 6.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
+        let others: Vec<Vec3> = self.near(me, 6.0).filter(|s| s.id != a.id && !s.kept).map(|s| s.pos).collect();
         let to = me + away * a.rng.range(1.1, 2.2);
         let q = self.step_off(to, 2, |q| (q - to).length() * 0.6 - others.iter().map(|p| (*p - q).length().min(3.0)).fold(3.0, f32::min));
         let store = self.store.clone();
@@ -266,7 +286,7 @@ mod tests {
     fn some_tire_of_people_sooner_than_others() {
         let mut s = world(5);
         let teen = (20..9000).find(|i| s.p(*i).alive() && (14.0..18.0).contains(&s.p(*i).age(&s.clock))).expect("somebody of fifteen");
-        let man = (20..9000).find(|i| s.p(*i).alive() && (30.0..50.0).contains(&s.p(*i).age(&s.clock))).expect("somebody grown");
+        let man = (20..9000).find(|i| s.p(*i).alive() && !s.p(*i).made() && (30.0..50.0).contains(&s.p(*i).age(&s.clock))).expect("somebody grown");
         like(&mut s, teen, &["goth", "gloomy"], -1.0);
         like(&mut s, man, &["life of the party", "outgoing"], 1.0);
         let (a, b) = (s.social(teen), s.social(man));
@@ -292,7 +312,7 @@ mod tests {
         for (tags, extra) in [(&["life of the party", "outgoing", "impulsive"][..], 1.2), (&["loner", "goth", "gloomy", "reserved"][..], -1.2)] {
             let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
             let c = st.soc.clock;
-            let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).expect("somebody");
+            let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && !p.role.law() && p.role != Role::Stock }).expect("somebody");
             like(&mut st.soc, id, tags, extra);
             let mut a = Live::new(id, Vec3::new(5.5, 64.0, 5.5), 0.0, 1.65, 7);
             a.alone = 24.0;

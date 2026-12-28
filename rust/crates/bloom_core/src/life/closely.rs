@@ -105,8 +105,7 @@ impl Stage {
             }
             p::TOOTHED_DOLL => {
                 let (mut r2, m) = (self.rng.fork("doll"), self.me());
-                let ph = m.pheno();
-                m.body.strike(Part::HandL, How::Point, 4.0, 0.0, &ph.med, &mut r2);
+                m.hurt(Part::HandL, How::Point, 4.0, 0.0, &mut r2);
                 self.events.push(Event::Hurt { part: Part::HandL, force: 0.2, how: How::Point });
                 say("They are real, and there are thirty-two. It has not been fed.")
             }
@@ -157,7 +156,7 @@ impl Stage {
             p::SCARECROW => say("The coat is a good one. The birds sit all along the arms of it, and wait for it to go on."),
             p::GROWING_RUG => say("The pattern was a border, yesterday. You lift your foot, and there is hair on the sole of it, holding on."),
             _ => match v {
-                Verb::Look => Then::Say(format!("The {}. You wish you had not looked so closely.", d.name)),
+                Verb::Look => Then::Say(super::fitter::looked_at(q).unwrap_or_else(|| format!("The {}. You wish you had not looked so closely.", d.name))),
                 _ => Then::Nothing,
             },
         }
@@ -166,7 +165,7 @@ impl Stage {
     fn some_of_them(&self, n: usize, r: &mut crate::rng::Rng) -> Vec<Id> {
         let c = self.you.pos;
         let t = self.soc.land.town_at(c.x as i32, c.z as i32).map_or(self.soc.p(PLAYER).town, |t| t.place);
-        let f: Vec<Id> = self.soc.towns[t as usize].folk.iter().copied().filter(|i| self.soc.p(*i).adult(&self.soc.clock)).collect();
+        let f: Vec<Id> = self.soc.mortals(t as usize).filter(|i| self.soc.p(*i).adult(&self.soc.clock)).collect();
         (0..n.min(f.len())).map(|_| f[r.below(f.len())]).collect()
     }
     fn gladden_stock(&mut self, at: Vec3) {
@@ -295,7 +294,7 @@ impl Stage {
             }
             p::HOLO_TABLE => {
                 let p0 = self.you.pos;
-                self.soc.land.town_at(p0.x as i32, p0.z as i32).map_or("It draws the country round about, and in the middle of it a small light, and that is you.".into(), |t| { let f = &self.soc.towns[t.place as usize].folk; format!("It builds {} in light. {} people, each a point. {} of them are moving. You cannot find your own.", self.soc.land.history.places[t.place as usize].name, f.len(), f.iter().filter(|i| self.soc.errands[**i as usize].as_ref().is_some_and(|e| e.arrive > c.t)).count()) })
+                self.soc.land.town_at(p0.x as i32, p0.z as i32).map_or("It draws the country round about, and in the middle of it a small light, and that is you.".into(), |t| { let f: Vec<Id> = self.soc.mortals(t.place as usize).collect(); format!("It builds {} in light. {} people, each a point. {} of them are moving. You cannot find your own.", self.soc.land.history.places[t.place as usize].name, f.len(), f.iter().filter(|i| self.soc.errands[**i as usize].as_ref().is_some_and(|e| e.arrive > c.t)).count()) })
             }
             p::ORRERY => format!("You set it to {}. Everything is where it is outside. There is one arm more than there are worlds, with nothing on the end of it.", c.date()),
             p::CHART_TABLE => {
@@ -339,10 +338,10 @@ impl Stage {
     }
 
     pub(super) fn weighed(&mut self) -> String {
-        let Some(s) = self.in_hand().cloned() else { return "The pans hang level. You put your hand in one of them, and then take it out again.".into() };
+        let Some(s) = self.stack_in_hand().cloned() else { return "The pans hang level. You put your hand in one of them, and then take it out again.".into() };
         let town = self.soc.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map(|t| t.place as usize);
         let price = town.map(|t| self.soc.towns[t].market.price(s.id) * s.n as f32);
-        let kilos = s.def().weight * s.n as f32;
+        let kilos = s.mass();
         format!("{}: {}{}.", capital(&s.said()), if kilos >= 1.0 { format!("{kilos:.1} kilos") } else { format!("{:.0} grams", kilos * 1000.0) }, price.map_or(String::new(), |v| format!(", and worth {v:.1} here today")))
     }
 

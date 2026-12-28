@@ -8,6 +8,7 @@ use crate::body::shape::Condition;
 use crate::body::skeleton::B;
 use crate::body::wardrobe::{Garment, Outfit};
 use crate::civ::names;
+use crate::droid::{code::{self, Cast}, form::Figure, Droid};
 use crate::genome::{Genome, Pheno};
 use crate::mood::Mood;
 use crate::time::Clock;
@@ -102,6 +103,18 @@ pub enum Deed {
     Posed,
     /// an animal was seen that one would rather not have about, or has bitten somebody; its name is in the note
     Beast,
+    /// took a limb off somebody who was made, and had the use of it; which one is in the note
+    Unlimbed,
+    /// had somebody taken to pieces who was still in there
+    Unmade,
+    /// was seen going about with something on that had been somebody else's; what, is in the note
+    Worn,
+    /// broke something that belonged to somebody else: an android, as the watch has it
+    Broke,
+    /// put out one of those who were made like a lamp, when it did not want to be (`whose`)
+    Stilled,
+    /// said no, to somebody whose it was to say so; what it would not do is in the note (`sayso`)
+    Balked,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -129,11 +142,19 @@ impl Deed {
             Deed::Seized => (-0.9, 0.95),
             Deed::Robbed => (-0.6, 0.7),
             Deed::Wrecked => (-0.35, 0.45),
+            Deed::Broke => (-0.4, 0.5),
             Deed::Menaced => (-0.45, 0.6),
             Deed::Escaped => (0.0, 0.8),
             Deed::Told => (-0.05, 0.2),
             Deed::Exposed => (0.0, 0.55),
             Deed::Posed => (-0.3, 0.5),
+            Deed::Unlimbed => (-0.45, 0.6),
+            Deed::Unmade => (-0.65, 0.85),
+            Deed::Worn => (-0.10, 0.4),
+            Deed::Stilled => (-0.30, 0.4),
+            Deed::Balked => (-0.10, 0.35),
+            // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
+            Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
         }
     }
@@ -146,7 +167,9 @@ impl Deed {
             Deed::Fled => "ran from", Deed::Fought => "fought", Deed::Won => "beat", Deed::Lost => "lost to", Deed::Vanished => "was the last to see", Deed::Machine => "saw a machine take",
             Deed::Exposed => "was seen in the wrong clothes by", Deed::Posed => "wore the uniform of", Deed::Trespass => "broke in on", Deed::Begged => "begged from", Deed::Danced => "danced with", Deed::Prayed => "prayed for", Deed::Drunk => "drank with", Deed::Confided => "confided in",
             Deed::Lied => "lied to", Deed::Joined => "went off with", Deed::Paid => "paid", Deed::Praised => "praised", Deed::Shocked => "put a current through", Deed::Explored => "explored with",
-            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
+            Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Broke => "broke something that belonged to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
+            Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of", Deed::Stilled => "switched off",
+            Deed::Balked => "would not do as it was told by",
         }
     }
 }
@@ -474,6 +497,32 @@ pub struct Person {
     /// what they know of weapons, and what they cannot forget about one
     #[serde(default, skip_serializing_if = "super::arms::Lore::is_none")]
     pub lore: super::arms::Lore,
+    /// made and not born: what of, who has the papers for it, and what is left in the cell (`droid`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub droid: Option<Box<Droid>>,
+    /// how well off the house is that it belongs to, 0 destitute .. 4 rich, for something that owns nothing itself (`made`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub house: Option<u8>,
+    /// how it lies where it has been put, and who put it there, for whoever goes nowhere by itself (`berth`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub perch: Option<Box<super::berth::Perch>>,
+    /// what one of those makes of where it has got to, and what it has been promised (`clockwork`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gist: Option<Box<super::clockwork::Gist>>,
+    /// what somebody has told one of those to do, for as long as it goes by it (`sayso`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<Box<super::sayso::Told>>,
+    /// what somebody who was born has come to think of those who were made, over and above what they are like and where they grew up:
+    /// -1 things .. 1 somebody. Nought for whoever has never had to do with one (`regard`)
+    #[serde(default, skip_serializing_if = "super::regard::nought")]
+    pub stand: f32,
+    /// and how it has left them otherwise: how much more, or less, such a one makes the hair stand up on their neck; whom of them they have
+    /// about them every day; and which of them they grew up with (`outlook`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outlook: Option<Box<super::outlook::Outlook>>,
+    /// which of those who were made has got them out of their sleep, and how often (`tread`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub woken: Option<super::tread::Woken>,
     #[serde(skip)]
     pub pheno: Option<Arc<Pheno>>,
 }
@@ -482,12 +531,17 @@ impl Person {
     pub fn name(&self) -> String {
         names::full(self.culture, &self.given, &self.family)
     }
+    /// An android: somebody who was put together, and did not have to be a child first.
+    pub fn made(&self) -> bool {
+        self.droid.is_some()
+    }
+    /// (`born` is the day it was switched on, and says nothing about how old it is)
     pub fn age(&self, c: &Clock) -> f32 {
-        c.age(self.born)
+        if self.made() { crate::droid::GROWN } else { c.age(self.born) }
     }
     /// Hours on duty: their own, or those of the trade. The end may pass midnight.
     pub fn shift(&self) -> (f32, f32) {
-        self.rota.map_or(self.role.shift(), |r| (r.from, r.to))
+        self.rota.map_or(if self.tireless() { (0.0, 24.0) } else { self.role.shift() }, |r| (r.from, r.to))
     }
     pub fn adult(&self, c: &Clock) -> bool {
         self.age(c) >= 18.0
@@ -495,6 +549,9 @@ impl Person {
     /// What somebody who has never met them would call them: by their trade, or if they have none,
     /// by how they look.
     pub fn stranger(&self, c: &Clock) -> &'static str {
+        if let Some(d) = &self.droid {
+            return super::made::stranger(d);
+        }
         if !matches!(self.role, Role::None | Role::Stock) {
             return self.role.title();
         }
@@ -515,11 +572,13 @@ impl Person {
         self.died.is_none()
     }
     pub fn pheno(&mut self) -> Arc<Pheno> {
-        self.pheno.get_or_insert_with(|| Arc::new(Pheno::of(&self.genome))).clone()
+        let p = self.nature();
+        self.pheno.get_or_insert(p).clone()
     }
     /// The same, for whoever is only looking.
     pub fn nature(&self) -> Arc<Pheno> {
-        self.pheno.clone().unwrap_or_else(|| Arc::new(Pheno::of(&self.genome)))
+        // (boards are not chromosomes: whoever has them is read off the drawing it was made to)
+        self.pheno.clone().unwrap_or_else(|| Arc::new(self.droid.as_ref().map_or_else(|| Pheno::of(&self.genome), |d| code::pheno(d.model(), &self.genome))))
     }
     pub fn has_tag(&self, t: &str) -> bool {
         self.tags.iter().any(|x| x == t)
@@ -541,8 +600,9 @@ impl Person {
         self.ties.last_mut().expect("just pushed")
     }
     pub fn remember(&mut self, m: Memory) {
-        // one memory per deed: the surer account wins
-        if let Some(o) = self.memory.iter_mut().find(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0) {
+        // one memory per deed: the surer account wins. (An arm, and then the other arm, are two deeds, however soon the one came after the other)
+        let same = |o: &Memory| m.act != Deed::Unlimbed || o.note == m.note || o.note.is_empty() || m.note.is_empty();
+        if let Some(o) = self.memory.iter_mut().find(|o| o.act == m.act && o.by == m.by && o.to == m.to && (o.when - m.when).abs() < 90.0 && same(o)) {
             if m.sure > o.sure {
                 *o = m;
             }
@@ -599,8 +659,11 @@ impl Person {
         let k = &mut self.skills[s as usize];
         *k = (*k + 0.012 * hours * (1.05 - *k)).min(1.0);
     }
-    /// 0 destitute .. 4 rich, from what they own.
+    /// 0 destitute .. 4 rich, from what they own; or what whoever owns them does.
     pub fn class(&self) -> u8 {
+        if let Some(h) = self.house {
+            return h;
+        }
         // (a rifle does not make a rich man of a guard, however good it is. And this is asked all day long: near
         // enough will do)
         let goods: f32 = self.bag.iter().map(|s| match &s.piece { Some(p) => super::arms::rough_worth(p).min(60.0), None => s.value() * s.n as f32 }).sum();
@@ -636,6 +699,7 @@ impl Person {
             cond: Condition { age, fat: self.fat, muscle: self.muscle, pregnant: term },
             hair,
             guise: self.guise.clone(),
+            droid: self.droid.as_ref().map(|d| Arc::new(Figure::of(d, Cast::of(&self.genome), d.charge))),
             outfit: self.wear.clone(),
             seed: self.genome.dev,
             makeup: self.makeup,
@@ -661,10 +725,21 @@ impl Person {
             k = crate::rng::splitmix(k ^ g.def as u64 ^ (g.seed as u64) << 16 ^ (g.quality as u64) << 48 ^ ((g.blood * 4.0) as u64) << 52 ^ g.torn.iter().fold(g.torn.len() as u64, |k, m| k.rotate_left(9) ^ m.seed as u64) << 4);
         }
         k ^= self.guise.as_ref().map_or(0, |g| g.id);
+        // (the lamps go yellow when there is not much left in it)
+        k ^= self.droid.as_ref().map_or(0, |d| d.key() ^ ((d.charge < 0.16) as u64) << 17);
         k ^ (self.wear.off.len() as u64) << 8 ^ ((self.fat * 12.0) as u64) << 40 ^ self.hair.seed ^ (self.expecting.is_some() as u64) << 60
     }
     /// How comfortable they are about being seen as they are: 0 easy .. 1 mortified.
     pub fn modesty(&self) -> f32 {
-        self.wear.exposure()
+        self.bare()
+    }
+    /// How much of them there is to see that is not meant to be seen, 0 .. 1 down to their underclothes. What an android
+    /// has instead of a skin is bolted on, and there is nothing underneath it to be ashamed of.
+    pub fn bare(&self) -> f32 {
+        if self.made() { 0.0 } else { self.wear.exposure() }
+    }
+    /// How well they get about, 1 being whoever there is nothing wrong with: 0 not at all.
+    pub fn gait(&self) -> f32 {
+        self.droid.as_ref().map_or_else(|| self.body.gait(), |d| if d.moves() { d.able().speed * super::spark::hale(d, &self.body) } else { 0.0 })
     }
 }

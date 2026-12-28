@@ -74,7 +74,7 @@ impl Stage {
             }
         }
         v.sort_by(|x, y| y.0.total_cmp(&x.0));
-        let taken = |x: &Prop| self.near(x.pos.into(), 0.75).any(|s| s.id != a.id) || self.live.iter().flatten().any(|o| o.plan.iter().any(|s| matches!(s, Step::Handle { id, .. } | Step::Grab { id, .. } if *id == x.id)));
+        let taken = |x: &Prop| self.near(x.pos.into(), 0.75).any(|s| s.id != a.id && !s.kept) || self.live.iter().flatten().any(|o| o.plan.iter().any(|s| matches!(s, Step::Handle { id, .. } | Step::Grab { id, .. } if *id == x.id)));
         let v: Vec<Prop> = v.into_iter().map(|v| v.1).filter(|x| !taken(x)).take(4).collect();
         v.into_iter().find(|x| {
             let to = self.before(x);
@@ -83,7 +83,7 @@ impl Stage {
     }
 
     /// Where one stands to use it.
-    fn before(&mut self, q: &Prop) -> Vec3 {
+    pub(super) fn before(&mut self, q: &Prop) -> Vec3 {
         let at = Vec3::from(q.pos);
         let d = q.def();
         if d.carry || matches!(d.what, Use::Sit(_)) {
@@ -297,7 +297,7 @@ mod tests {
     use crate::world::props::DEFS;
 
     fn somebody(st: &mut Stage, adult: bool, at: Vec3) -> Box<Live> {
-        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) == adult && q.alive() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
+        let id = (20..6000).find(|i| { let q = st.soc.p(*i); q.adult(&st.soc.clock) == adult && q.alive() && !q.made() && q.age(&st.soc.clock) > 7.0 && !st.at.contains_key(i) }).expect("somebody");
         let q = st.soc.p_mut(id);
         q.need = Needs { food: 0.4, water: 0.4, sleep: 0.5, relief: 0.4, wash: 0.4, company: 0.4, fun: 0.4, comfort: 0.4, safety: 0.6, purpose: 0.4 };
         Box::new(Live::new(id, at, 0.0, 1.6, 3))

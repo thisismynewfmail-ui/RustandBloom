@@ -65,6 +65,8 @@ var _sign: Pane
 var _part: Pane  # the quarter one has come to,
 var _lane: Pane  # and the street
 var _strip: Pane
+var _piece: Pane  # a piece of somebody that one looks at, and all there is to know of it,
+var _piece_high := 0.0  # which takes up so much of the page
 var _roof: Pane
 var _dial: Control
 var _sweep: Pane
@@ -215,6 +217,7 @@ func _init() -> void:
 	_chips = _pane(notes.paint_chips)
 	_said = _pane(notes.paint_said)
 	arms.leaf = _pane(arms.paint_leaf)
+	_piece = _pane(_paint_piece)
 	for c: Pane in jar.panes:
 		_panes.append(c)
 		add_child(c)
@@ -470,12 +473,24 @@ func _read(a: Dictionary) -> void:
 	if a["kind"] == "person":
 		if a.get("dist", 0.0) < 3.4:
 			keys = [Prefs.hint("use"), "talk"]
+			if a.get("droid", false):
+				# (the right button does the same, for a hand with nothing in it)
+				keys += [Prefs.hint("other") if me["belt"][_slot] is Dictionary else Prefs.hint("alt"), "what it is made of"]
 	else:
 		var verbs: PackedStringArray = a["verbs"]
 		# (a thing has three uses at most: the third wants the key for the second, and Shift)
 		for i in mini(verbs.size(), 3):
 			keys.append([Prefs.hint("use"), Prefs.hint("other"), "Shift " + Prefs.hint("other")][i])
 			keys.append(verbs[i].to_lower())
+	# (what the right button does with whatever is in the hand is said over the belt; with nothing in it, it is said here. Nothing is said
+	# twice: an arm that lies there is picked up with one key or the other, and kicked with one or the other)
+	var does: PackedStringArray = a["verbs"] if a["kind"] != "person" else PackedStringArray()
+	if a.get("lift", false) and a.get("hand", "") != "" and not me["belt"][_slot] is Dictionary and not does.has("Pick up"):
+		keys += ["Shift " + Prefs.hint("alt") if a["kind"] == "person" else Prefs.hint("alt"), a["hand"].to_lower()]
+	# (and with a weapon's place chosen on the belt the button belongs to the weapon: `_hands` in `player.gd`)
+	var held = me["belt"][_slot]
+	if a.get("kick", false) and not (held is Dictionary and held.get("kind", "") == "weapon") and not does.has("Kick it"):
+		keys += [Prefs.hint("attack"), "kick it"]
 	_says = [Screen.sentence(a["name"]) if a["kind"] == "person" else UI.titled(a["name"]), a["sub"], keys]
 
 
@@ -538,6 +553,7 @@ func _arrange() -> void:
 		var box := UI.snap(_seen) if _seen_t > 0.02 else Rect2()
 		_middle.keep([roundi(spread * 7.0 * UI.k), aim.get("kind", "") == "person", hold.get("raised", false), roundi(dig * 66.0), mode, box, roundi(_seen_t * 24.0), arms.aim_now()])
 	arms.arrange(gone)
+	_lay_open(gone)
 	var there := gone < 1.0
 	_roof.visible = there
 	_strip.fade(_seen_t if there else 0.0)
@@ -602,6 +618,25 @@ func _arrange() -> void:
 	_hint.visible = _tip != ""
 	if _hint.visible:
 		_hint.keep([_tip, _mouse, arms.hint_now(_over)])
+
+
+## A piece of somebody that lies there, or hangs on a rack: whose it was, what it can do and what mending it would cost, beside it, as with
+## a weapon.
+func _lay_open(gone: float) -> void:
+	var s = aim.get("item")
+	var a := _seen_t if gone < 0.1 and DroidCard.is_part(s) and not s.get("somebody", false) and not DroidCard.about(s, world).is_empty() else 0.0
+	_piece.fade(a)
+	if _piece.visible:
+		_piece.keep([s["lump"], s["grade"], ArmsCard.wet()])
+		_piece_high = DroidCard.card(null, Vector2.ZERO, s, world)
+		# (clear of a word of welcome above it, and of the belt below)
+		_piece.hang(Vector2(size.x * 0.5 + 160.0 + 40.0 * (1.0 - a), clampf((size.y - _piece_high) * 0.5, 92.0, maxf(size.y - _piece_high - 130.0, 92.0))))
+
+
+func _paint_piece(c: Pane) -> void:
+	var s = aim.get("item")
+	if DroidCard.is_part(s):
+		DroidCard.card(c, Vector2.ZERO, s, world)
 
 
 ## How far something that throbs has got, in eight steps: for less than one of them nothing is
@@ -1116,6 +1151,8 @@ func _good_for() -> Array:
 		return []
 	if it.has("tone"):
 		return arms.keys(it)
+	if it.has("part"):
+		return _of_somebody(it)
 	if it["name"] != "NPC collar":
 		return [[Prefs.hint("alt"), aim["hand"]]] if aim.get("hand", "") != "" else []
 	if me["chain"] != "":
@@ -1123,6 +1160,22 @@ func _good_for() -> Array:
 	if it["locked"]:
 		return [[Prefs.hint("drop"), "pick up the end of the chain"]]
 	return [[Prefs.hint("alt"), "close it round their neck"]] if aim.get("kind", "") == "person" else []
+
+
+## With a piece of somebody in the hand, or with somebody: down, into something, or onto whoever lacks it. Whoever it is can be talked to.
+func _of_somebody(it: Dictionary) -> Array:
+	var v := []
+	if it["soul"] > 0:
+		var other: bool = aim.get("kind", "") == "person" and aim.get("dist", 9.0) < 3.4
+		var verbs: PackedStringArray = aim.get("verbs", PackedStringArray())
+		if not other and verbs.is_empty():
+			v.append([Prefs.hint("use"), "talk to %s" % it["name"].get_slice(" ", 0)])
+		if not other and verbs.size() < 2:
+			v.append([Prefs.hint("other"), "what it is made of"])
+	if aim.get("hand", "") != "":
+		v.append([Prefs.hint("alt"), aim["hand"].to_lower()])
+	v.append([Prefs.hint("drop"), "throw it"])
+	return v
 
 
 ## One place on the belt.
@@ -1149,6 +1202,9 @@ func _place(c: Pane, i: int, p: Vector2, s: Variant) -> void:
 		var icon := UI.pic(s, world, w)
 		if s.has("tone"):
 			ArmsCard.glow(c, r, s, icon == null)
+		elif icon and s.has("part"):
+			# (the light it lies in says how good it is, as with a weapon)
+			UI.aura(c, r, s["hue"].darkened(0.30 if on else 0.55))
 		elif icon:
 			UI.aura(c, r, Color("2a9484") if on else Color("173f39"))
 		if icon:
@@ -1244,6 +1300,12 @@ func _held(c: Pane, r: Rect2) -> void:
 			var form: String = me["form"]
 			cap(c, Rect2(x + 1.0, row - 10.6, 16.0, 14.0), Prefs.hint("shape"), 10)
 			UI.text(c, Vector2(x + 21.0, row), form, 11, UI.DIM if form == "block" else UI.TEXT, "label", 0, 86.0)
+	elif it.has("part"):
+		# five as it left the works, and nought when no socket will close on it
+		big = str(it["grade"])
+		small = "/5"
+		tone = it["hue"]
+		UI.text(c, Vector2(x, row), it["grade_name"], px(11), UI.AMBER if it["soul"] > 0 else UI.DIM, "label")
 	else:
 		# one of a kind: how sound it still is
 		var q := clampi(it["q"], 1, 5)
@@ -1645,6 +1707,8 @@ func _solid() -> Array:
 		v.append(Rect2(size.x * 0.5 - 165.0, 55.0, 330.0, 30.0))
 	if Prefs.v["minimap"]:
 		v.append(Rect2(size.x - 208.0, 8.0, 200.0, 188.0))
+	if _piece.visible:
+		v.append(Rect2(_piece.position, Vector2(DroidCard.WIDE, _piece_high)))
 	return v + arms.solid()
 
 

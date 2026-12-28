@@ -21,6 +21,9 @@ const ASK := {
 	"Calm": "Easy, now", "Apologise": "Apologise", "Threaten": "Threaten", "Pay": "Pay them off", "Name": "Who are you?", "Work": "Your work", "Town": "This place", "News": "Any news?", "Rumour": "Secrets", "Machines": "The machines",
 	"Feelings": "How are you?", "Heal": "Treat me", "Rest": "A bed", "Tithe": "What I owe", "Job": "Work for me?", "Date": "An evening out", "Marry": "Marry me", "Child": "A child?", "Part": "Break it off", "Joke": "A joke", "Bye": "Goodbye",
 	"Stow": "Put it away", "Deal": "Pay it", "Haggle": "Offer less", "PartWith": "Would you sell it?", "Best": "Your best one", "Carry": "Their weapon", "Show": "What is this?", "Advice": "About weapons", "Mark": "What happened?", "Sit": "Stay with them",
+	# to one of those who were made (`life/coax.rs`), and to those who have one
+	"Make": "What are you?", "Whose": "Whose are you?", "Before": "Before this", "Hurts": "Does it hurt?", "Want": "What do you want?", "Set": "Set down", "Vouch": "I'll answer for it", "Danger": "It isn't safe here", "NoOrder": "It isn't an order", "Return": "I'll bring you back",
+	"Mend": "I'll see to it", "Fit": "Put it on", "Off": "Switch off", "Wake": "Switch on", "Quiet": "Be quiet", "Free": "Tear up the papers", "Cost": "What do you cost?", "Buy": "Buy", "SellOne": "Would you sell?", "Theirs": "About theirs", "Defend": "There's somebody in there", "Decry": "They're only things", "Androids": "The androids", "Face": "Who is this?", "WhoseWas": "Whose was this?", "GiveBack": "Give it back",
 }
 ## The keys, line by line as they stand together: name, word, picture (`world/emblem.rs`, or a flat
 ## one of `glyph.rs` where nothing painted fits), hostile or not, which line it belongs to, and what
@@ -38,10 +41,13 @@ const DO := [
 	["push", "PUSH", "figure", true, 2, ""],
 	["strike", "ATTACK", "foes", true, 2, ""],
 	["tend", "TEND WOUNDS", "medkit", false, 3, ""],
+	["lift", "PICK UP", "palm", false, 3, "Only a head can be carried, or a head on a trunk."],
+	["mend", "MEND", "part", false, 3, "At an android factory. A machine there finds every part one has brought."],
 	["search", "SEARCH", "box", true, 3, ""],
 	["bind", "BIND", "cuffs", true, 3, ""],
 	["free", "SET FREE", "wings", false, 3, ""],
 	["thoughts", "READ THOUGHTS", "bulb", false, 4, "One thought at a time."],
+	["parts", "PARTS", "droid", false, 4, ""],
 	["inspect", "INSPECT", "lens", false, 4, ""],
 	["favour", "FAVOURITE", "spark", false, 4, ""],
 ]
@@ -51,6 +57,7 @@ var mode := ""  # "", trade, gift, yard
 var yard := -1
 var _lack := {}
 var who := {}
+var _body := {}  # and of an android, all there is to know of what it is made of
 var talk := {}
 var goods := {}
 var shown := {}  # eased meters
@@ -106,6 +113,7 @@ func _look() -> void:
 	var w: Dictionary = world.person(id)
 	if not w.is_empty():
 		who = w
+	_body = world.droid(id) if who["droid"] else {}
 	_verbs = world.verbs_for(id) if not phone else PackedStringArray()
 	_moves = world.gestures(id) if not phone else PackedStringArray()
 	asks = world.offers(id)
@@ -149,8 +157,9 @@ func _process(dt: float) -> void:
 		write_in("say")
 	var h: Vector3 = world.face_of(id)
 	game.player.nudge = Vector3.ZERO
-	if h != Vector3.ZERO and not phone:
-		# give them one's whole attention, and keep their face where nothing covers it
+	if h != Vector3.ZERO and not phone and id != game.player.bears():
+		# give them one's whole attention, and keep their face where nothing covers it. (Whoever is between one's hands is held up to one's
+		# own face, and goes where that goes)
 		var cam: Camera3D = game.player.cam
 		var d: Vector3 = h - cam.global_position
 		if d.length() < 6.0:
@@ -285,7 +294,8 @@ func _name(r: Rect2, angry: bool) -> void:
 	UI.frame(self, q, Color("6a1026") if angry else Color("0a4a3a"), 1.0)
 	var feels: String = WHO.FEELS.get(who["mood"], "fair") if who["alive"] else "bounty"
 	UI.sign_at(self, q.get_center(), feels, 22.0, WHO.tone_of(feels))
-	var s := "%s, %d" % [sentence(who["role"]), int(who["age"])]
+	# (nobody asks an android how old it is. What is asked is what it is)
+	var s := "%s, %d" % [sentence(who["role"]), int(who["age"])] if not who["droid"] else "%s, %s" % [sentence(who["what"]), who["model"]]
 	var w := UI.width(s, 13)
 	UI.text(self, Vector2(r.end.x - 10, r.position.y + 17), s, 13, WHO.SUB if not angry else Color("ff9db2"), "text", 2)
 	UI.lit(self, r.position + Vector2(44, 18), who["name"], 17, UI.GLOW if not angry else UI.RED.lightened(0.15), "label", 0, r.size.x - w - 70.0)
@@ -355,14 +365,16 @@ func wheel(d: int) -> void:
 ## The things one might bring up, that have no button of their own.
 func _chips() -> Array:
 	var v := []
+	var last := []  # what there is to ask people about androids: behind all the rest, which keeps the keys it had
 	var c: Array = talk.get("choices", [])
 	for i in c.size():
 		if ASK.has(c[i]["ask"]):
 			var s: String = ASK[c[i]["ask"]]
 			if c[i]["odds"] >= 0.0:
 				s += "  %d%%" % int(c[i]["odds"] * 100)
-			v.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay", "Stow"]})
-	return v
+			var to: Array = last if c[i]["ask"] in ["Theirs", "SellOne", "Androids", "Defend", "Decry", "Face", "WhoseWas", "GiveBack"] else v
+			to.append({"text": s, "tip": c[i]["text"], "at": i, "hard": c[i]["ask"] in ["Calm", "Apologise", "Threaten", "Pay", "Stow"]})
+	return v + last
 
 
 ## A few words on a small key: lit from behind, or amber when it is a hard thing to say.
@@ -570,7 +582,13 @@ func _uppermost() -> Array:
 		v.append(["lonely", true, "lonely"])
 	if who["collared"]:
 		v.append(["on your chain", true, "chained"])
-	if who["hurts"].size() > 0:
+	if who["droid"]:
+		# (nothing in it bleeds. It runs down, and there are things that are not there)
+		if who["charge"] < 0.16:
+			v.append(["running down", true, "energy0"])
+		if _body.get("lacks", []).size() > 0:
+			v.append(["not all there", true, "part"])
+	elif who["hurts"].size() > 0:
 		v.append(["hurt", true, "bleeding"])
 	return v
 
@@ -657,6 +675,7 @@ func _label(d: Array) -> String:
 	match d[0]:
 		"give": return "GIVE HELD ITEM" if _held() is Dictionary else "GIVE..."
 		"join": return "PART WAYS" if who["follows"] else "ASK TO JOIN"
+		"tend": return "STOP THE LEAKS" if who["droid"] else d[1]
 	return d[1]
 
 
@@ -675,13 +694,16 @@ func _state(k: String) -> int:
 		"hire": return -1 if not grown or talk.is_empty() else (1 if _can(["Hire"]) else 0)
 		"compliment": return -1 if talk.is_empty() else (1 if _can(["Compliment"]) else 0)
 		"insult": return -1 if not grown or talk.is_empty() else (1 if _can(["Insult"]) else 0)
-		"flirt": return -1 if not grown or talk.is_empty() else (1 if _can(["Flirt"]) else 0)
+		"flirt": return -1 if not grown or talk.is_empty() or who["droid"] else (1 if _can(["Flirt"]) else 0)
 		"join": return -1 if not grown or talk.is_empty() else (1 if _can(["Join", "Leave"]) else 0)
 		"hug", "arm": return -1 if phone or not grown or talk.is_empty() else (1 if k in _moves else 0)
 		"push", "strike": return 1 if k in _moves and not phone else -1
 		"thoughts": return -1 if talk.is_empty() else (0 if _musing else 1)
 		"inspect", "favour": return 1
-		"tend": return 1 if "Tend wounds" in _verbs else -1
+		"parts": return 1 if who["droid"] else -1
+		"lift": return -1 if phone or not who["droid"] or not who["portable"] else (1 if _body.get("near", "") == "" and _body.get("berth", "") != "held" else 0)
+		"mend": return -1 if phone or not who["droid"] else (1 if _body.get("house", {}).get("makes", false) else 0)
+		"tend": return 1 if ("Stop the leaks" if who["droid"] else "Tend wounds") in _verbs else -1
 		"search": return 1 if "Search" in _verbs else -1
 		"bind": return 1 if "Bind" in _verbs else -1
 		"free": return 1 if "Set free" in _verbs else -1
@@ -723,10 +745,23 @@ func _do(k: String) -> void:
 			_fetch()
 		"inspect":
 			game.open("person", {"id": id})
+		"parts":
+			game.open("droid", {"id": id})
+		"lift":
+			var no: String = world.droid_lift(id)
+			if no != "":
+				game.hud.toast(no, "warn", "droid")
+			else:
+				world.note_deed(id, "You pick %s up." % who["given"])
+				game.sound("pop", 0.6)
+				close()
+		"mend": game.open("works", {"lot": _body["house"]["lot"], "id": id})
 		"favour":
 			who["favourite"] = world.favour(id)
 			game.sound("pop", 0.5)
-		"tend": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Tend wounds")))
+		"tend":
+			var verb := "Stop the leaks" if who["droid"] else "Tend wounds"
+			_leave_to(func(g, i): g.outcome(g.world.do_to(i, verb)))
 		"search": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Search")))
 		"bind": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Bind")))
 		"free": _leave_to(func(g, i): g.outcome(g.world.do_to(i, "Set free")))

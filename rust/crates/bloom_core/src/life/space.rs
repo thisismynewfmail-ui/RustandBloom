@@ -324,6 +324,9 @@ pub struct Legs {
     pub keys: [[i32; 4]; 4],
     /// how high they will pull themselves up by the arms, when there is no other way
     pub haul: f32,
+    /// can get up a stair and down one; and a ladder. (Not whoever goes on wheels.)
+    pub stairs: bool,
+    pub rungs: bool,
     /// will climb over furniture, fences and garden walls: when there is no other way
     pub squeeze: bool,
     /// only wants to know where it is possible to go, not how
@@ -331,7 +334,7 @@ pub struct Legs {
 }
 impl Default for Legs {
     fn default() -> Self {
-        Legs { tall: 1.7, swim: true, crawl: true, jump: true, arms: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, squeeze: false, scout: false }
+        Legs { tall: 1.7, swim: true, crawl: true, jump: true, arms: true, drop: 3.0, key: false, keys: [[0; 4]; 4], haul: 1.15, stairs: true, rungs: true, squeeze: false, scout: false }
     }
 }
 
@@ -388,8 +391,15 @@ pub(crate) fn step(me: &Span, t: &Span, d: usize, legs: &Legs) -> Option<(f32, G
     } else if t.flags & WET != 0 {
         c *= 2.2;
     }
+    // a ladder is no use to whoever has nothing to put on it
+    if !legs.rungs && (me.flags | t.flags) & CLIMB != 0 && rise.abs() > 0.62 {
+        return None;
+    }
     // stairs are taken head on, or side by side with others climbing the same way
     if (me.flags | t.flags) & STAIR != 0 {
+        if !legs.stairs {
+            return None;
+        }
         let along = |s: &Span| s.flags & STAIR == 0 || (s.flags >> RISES & 3) as usize % 2 == d % 2;
         let abreast = me.flags & t.flags & STAIR != 0 && me.flags >> RISES & 3 == t.flags >> RISES & 3 && me.y == t.y;
         if d >= 4 || !(along(me) && along(t) || abreast) {
@@ -818,6 +828,8 @@ pub struct Solid {
     pub b: Vec<[f32; 6]>,
     /// swinging a leg over: fences and low walls are no obstacle just now
     pub over: bool,
+    /// for whatever only falls: a fence is as high as it is, and no higher
+    pub bare: bool,
     tmp: Vec<[f32; 6]>,
 }
 
@@ -856,7 +868,7 @@ impl Solid {
                         let (fx, fy, fz) = (x as f32, y as f32, z as f32);
                         self.b.push([b[0] + fx, b[1] + fy, b[2] + fz, b[3] + fx, b[4] + fy, b[5] + fz]);
                     }
-                    if low(s) {
+                    if low(s) && !self.bare {
                         // nobody hops a fence by accident
                         if let Some(l) = self.b.last_mut() {
                             l[4] += 0.4;

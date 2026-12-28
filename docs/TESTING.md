@@ -82,7 +82,7 @@ Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep
 
 A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `menu`,
 `iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
-`air`, `map`, `gun`, `bench`, `arms`, `blaze`, `cell`, `keep`).
+`air`, `map`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `keep`).
 Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md).
 
 ## Budgets
@@ -104,17 +104,22 @@ tools/shot.sh out.png 1600x900 -- mode=dresses how=run        # skirts, or walk,
 tools/shot.sh out.png 1000x600 -- mode=blaze what=shock t=0.02,0.1,0.4 cols=3   # what weapons do, at several moments (`studio_blaze.gd`)
 tools/shot.sh out.png 1600x900 -- mode=cards class=rifle,sword  # the cards of weapons, and what they look like in a slot
 tools/shot.sh out.png 1600x900 -- mode=hud class=shotgun aim charge=0.6 jam lying=pistol  # the screen of somebody armed
+tools/shot.sh out.png 1600x900 -- mode=parts class=all            # pieces of androids; icons, lying, held and shelf are more (`studio_parts.gd`)
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
+tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bear=nandroid:0  # somebody between one's own hands
+SHOT_FPS=20 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live work=  # one of them at its work (`studio_work.gd`)
 ```
 
-The last one starts a world, walks up to somebody and opens a screen. Other things it knows: `hour=22`,
+The last three start a world, and the first of those walks up to somebody and opens a screen. Other things they know: `hour=22`,
 `lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `give=rope:3,pistol` (into the
 bag), `arm=rifle:cinderlock:3:7` (a weapon in the bag, by its sort, maker, grade and number), `lay=8` (as many of all sorts
 on the ground), `slot=2` (the third on the belt: they are counted from nought), `tweak=relief:0,wanted:60,coins:120` (how one is),
 `log=1` (a line of every sort at the left), `wait=4` (let it live for so many seconds), `press=alt` (hold a key down while the
 picture is taken), `bare=1` (nothing of the interface), `view=2` (see less, and be ready sooner).
 `tour=bag,map:zoom~22,meet:press~do_trade,person:tab~2,admin:tool~house` photographs many windows in one go, and presses
-things in them. Do it at 1280x720 as well as 1600x900, and once on a square page. They are all in `_photograph` in
+things in them. `album=` and the name of a file does the same for androids and pieces of them, a line of it to a picture: its name, and then
+`bear= heads= pieces= droids= goods= shelve= look= talk= hour=` (the head of `godot/scripts/studio_parts.gd`); each is saved beside `shot`.
+Do it at 1280x720 as well as 1600x900, and once on a square page. They are all in `_photograph` in
 `godot/scripts/game.gd`: add your own beside them. It takes some 25 seconds without a graphics card and says where they
 went. Wait with `_linger(seconds)`, not by counting frames, and leave the engine's frames running: one that draws none
 never gets back the memory it uploads with, and then everything takes ten times as long.
@@ -133,13 +138,13 @@ console, which must not move when one ducks; every window and every page of it; 
 walls; a town by day and by night, its quarters, its shops and what one has on in it; a city that is on nobody's map; weather
 coming and going; a pistol; the Shock Stick, and a rifle aimed,
 fired, loaded, thrown down, looked at where it lies and fetched back; the gunsmith's bench; every spark that weapons can
-throw, and what that costs; a cell; the map and everything on
+throw, and what that costs; an android taken to pieces and put together, a head carried about, a works, a showroom and a yard; a cell; the map and everything on
 it, and journeys, in company; and the world put away, opened again and compared. An error in a script counts as a failure
 too. It takes some minutes and ends with `drilled: 0 failed`. With `drill=map,jar` it does only those parts of it, with
 `tell` it says how long each took, with `patience=900` it gives a machine that is busy with something else more time, and if
 it gets stuck, it says where. Run it for all nine peoples (`culture=0` to `8`): their streets differ, and that is where
 things break. **When you add something the player does, add a line for it in `godot/scripts/drill.gd`** (what there is to try
-about weapons is in `godot/scripts/drill_arms.gd`), and spoil what you have added once, to see that the line notices.
+about weapons is in `godot/scripts/drill_arms.gd`, and about androids in `godot/scripts/drill_droids.gd`), and spoil what you have added once, to see that the line notices.
 
 The pointer cannot be seen without a screen. To have that looked at as well:
 

@@ -10,6 +10,9 @@ There is no hit-point bar. A `Wound` sits in one of nineteen `Part`s, bleeds, hu
 oxygen; when there is too little of either the mind goes, and then the rest. Cold, heat, drink, poison, pain and shock
 all act on the same few numbers. `Body::health` adds it up as one number for those who want one.
 
+Harm comes in by one door, `Person::suffer` (or `hurt`, for whoever only knows where and how hard): people have it in the `Body`,
+[androids](androids.md) in the part it lands on. Nothing outside `life/iron.rs` calls `Body::take` on somebody out of the world.
+
 `Body::live(dt, effort, ambient, ..)` is time passing for a body; `strike` a blow; `treat` something from a medicine
 bag; `knit` the slow healing. The same code runs for people in sight (`Stage::bodies`), out of sight
 (`Society::finish_after`) and for the player, whose warmth, sleep and fevers are on

@@ -63,6 +63,15 @@ const PAGES := [
 		["pain", "What it does", "It matters with what somebody is struck, and where. Current makes an arm drop what it holds, and a leg give way. Fire and acid go on by themselves for a while. All of it leaves its mark."],
 		["uneasy", "What people make of it", "They see what you carry, and some ask you to put it away. With one pointed at them they put up their hands, run, or draw their own. Whoever has been hurt with one remembers it, and is afraid of the next."],
 	]],
+	["Androids", "droid", [
+		["droid", "Somebody who was made", "They think, remember, and have opinions about all of this. They do not eat or sleep, most of them belong to somebody, and none of them can leave their work alone for long. Press {use} at one and talk, as with anybody."],
+		["part", "The page about one", "{other} at one opens it: head, torso, arms and legs, and whatever you carry that would fit. Drag a part on, off, or across. The head is who it is, and nothing comes off that."],
+		["warn", "What comes off loses a grade", "They go from A down to E, and X is broken: no socket will close on it. What a part came off loses nothing by it. Five times off, and it is of no use to anybody until it has been mended."],
+		["toolbox", "The android factory", "Press {use} at a machine there and it finds every part you have brought, in your bag or on whoever is with you. Mending costs coins, and hours. On the plinths are those who are for sale; others are made to order. And somebody there has a key to the plate at the back of a neck."],
+		["palm", "Heads", "With no limbs one has to be carried: pick it up from its page, or when you talk to it. It sees where you go. {alt} puts it down, or into anything that has a place for one, and {drop} throws it."],
+		["cell", "What they run on", "A cell lasts a day and a half, and a head by itself some weeks. At the end of it they stop where they are. There are sockets where they live and work, and a power cell from your bag will do for a while."],
+		["press", "The yard", "Loose parts are cheap there, and so are heads. Everybody on those shelves is awake, unless somebody has been kind. What goes onto the belt does not come back."],
+	]],
 	["Dangers", "poison", [
 		["omen", "The Husbandry", "Machines. They come between nine in the evening and half past four, and take whoever is out of doors. If the crickets stop, or something large passes overhead without a sound, go inside."],
 		["cuffs", "If one has you", "Press {jump} or {attack}, again and again, until it lets go. Or hang quite still and look at one spot: it may lose count of you. If it carries you off you wake in a pen, without weapons and tools, and have to find your own way out."],

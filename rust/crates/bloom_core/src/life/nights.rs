@@ -354,7 +354,7 @@ impl Stage {
         let home = self.soc.p(who).home.map(|h| (h.town, h.lot));
         if let Some(l) = home {
             let at = Vec3::from(self.soc.entry(l));
-            if (at - b.pos).length() < 260.0 && !matches!(b.plan.front(), Some(Step::Stay(Stay::Bed | Stay::Serve | Stay::Bench))) {
+            if (at - b.pos).length() < 260.0 && !matches!(b.plan.front(), Some(Step::Stay(Stay::Bed | Stay::Serve | Stay::Bench | Stay::Tend))) {
                 self.utter_at(a, who, &Topic::SeeHome, 0.5);
                 self.dismount(&mut b);
                 b.chat = None;

@@ -2,7 +2,7 @@
 
 **Code:** `life/law.rs`; what is seen on the stage, `life/sense.rs`; walking up and saying it, `Step::Tell`, `Step::Call`,
 `Step::Toll` in `life/stage.rs`; bells, `with_prop` in `life/hands.rs` and `hear_bells` in `life/stage.rs`; being taken by
-the arm, `take_in` in `life/fight.rs`.
+the arm, `take_in` in `life/fight.rs`; whose an android is and what that makes of a deed, `life/whose.rs`; one that is with the watch, `life/custody.rs`.
 **Seen in the game:** a plate under the small map while there is a bounty; K; F2 on somebody, page *Life*.
 
 ## The idea
@@ -33,6 +33,38 @@ hours: a neighbour walks to the cell, and for the player `serve` in `life/keep.r
 after them, or pay them to forget it (`Upshot::StandDown`). Left alone, every line in a book loses a little each night
 (`overnight_law`), and small matters are forgotten first.
 
+## When one of them is an android
+
+A person is a person before the law. An android is what its papers say (`Society::whose`): somebody's, its own, or nobody's. `Society::costs(eyes, memory)` is `price` with that taken into account, and it is what `duty`, `take_up`,
+`enter`, `brief` and `holds_against` ask. For whoever was born it is `price`, to the last digit.
+
+| | what is done to its body (`Hit`, `Shot`, `Seized`, `Killed` ..) | what is broken, or taken |
+|---|---|---|
+| somebody's | nothing | owed to whoever has the papers (`to_be_paid_for`, `theft_of`) |
+| its own (its papers were torn up) | as much as whoever is asked thinks that there is anybody there (`regard`); all of it, in its own eyes | the same |
+| nobody's | nothing, though there are those who do not forget it | nothing |
+
+**One law for the same cruelty.** A fist (`wound_other`), a boot (`punt`) and a throw (`hurl`) all end in `wrong_iron(act, by, who, worse, at, seen)`, which gives everybody who was looking the memory, and asks for money only if there is something to
+show for it (`worse`) and it was not theirs who did it. Putting one out against its will is `Deed::Stilled` (`put_out_by`): it is seen, it costs nothing, and somebody who is fond of it may put it on again (`on_again`).
+
+**Theft.** Whoever goes off with one, leads it away on a chain, or has an arm of it, has taken that from whoever has the papers: `theft_of(by, it, part, at, seen)`. The note of such a memory says what is gone, and `gone_off` makes a sentence of it. Whoever has
+the papers knows who it was if they were standing there. Otherwise they find a place where it was (`finds_it_gone`, `part_missed`).
+
+**That is mine.** Somebody who makes out one of theirs behind a stranger, in a stranger's hands, or an arm of it on another one, says so, and the street hears it (`knows_it_for_theirs`, asked by `appraise`). What comes of that is what they are like: they go up
+to them (`Step::Claim`, `claims`), or to the watch. One on its own feet is called, and whether it comes is what always decides that (`minds`, against `Tug::hold`); a head is handed over, or pulled at, or it is not. If there is a sheet on the board that asks for it (`Task::Return`), whoever comes along with it has found it, and is thanked
+(`glad_of_it`); and whoever has said that they would look for it is no thief (`has_it_fetched`). Once one of the watch has the thief by the arm, and knows of it, it goes home without them (`given_back`).
+
+**What one of them does** it has done itself, but it has no purse. `take_in` asks `takes_one_in` first. One that belongs to somebody goes into the cell as a `Custody`, and stays there however much there is to do at home (`behind_bars`, asked by `stays_put`). Whoever has the
+papers is sent word, over a handset, by a letter that it writes in there, or at midnight; and pays, or comes for it, or thinks of what another would cost (`wants_it_back`, `comes_for_it`). If nobody comes the bill goes after them and it is let out. For the worst of it (`GRAVE`, twenty
+coins and more) somebody puts a hand to the back of its neck, and in three days it goes to the yard, unless whoever speaks for it is believed (`believed`); then it comes home, with its governor screwed down. The player does the same over the desk: `Ask::Bail`,
+`Ask::Plead`. One that is its own answers for itself, like anybody.
+
+**One face to a model.** Whoever has never had to do with it cannot tell it from the others in that town that were made to the same drawing and have the same thing on (`alike`). They name the one that they have seen about, and are surer of it than they have any right to be (`as_seen_by`).
+A missing arm, or somebody else's leg, makes it certain. Whoever was with the wrong one at the time has that in their head (`was_elsewhere`), and says so to the watch if they like it well enough (`stood_up_for`).
+
+**Its word.** What one of them has seen counts as far as whoever is at the desk takes it for a witness (`word_of`: `regard`, and that it does as it was made to); under a third it is not even written down. And about whoever has its papers it hardly says
+anything at all (`holds_its_tongue`: the governor).
+
 ## Adding to it
 
 * **A new crime:** add the `Deed` at the end of the enum in `life/person.rs` with its words and
@@ -45,10 +77,13 @@ after them, or pay them to forget it (`Upshot::StandDown`). Left alone, every li
 
 ## Do not
 
+* ask `price` what somebody has done if one of those who were made may be in it. Ask `costs`: it wants to know who is asking.
+* tell whoever has the papers who it was, because it was theirs. They were there, or somebody tells them, or they do not know.
 * call `call_out` because something happened. Only somebody who has *told* a guard may.
 * raise `towns[..].alarm` yourself. `toll` does, when a person has rung a bell.
 
 ## Tests
 
 `cargo test -p bloom_core life::law`: nobody comes who was not told; somebody goes for the watch;
-a book must be read; bells are rung by people.
+a book must be read; bells are rung by people. `life::whose`: one law for a fist and a boot; a collar on one's own; that is mine, in all its forms; one face
+to a model; whose word counts. `life::custody`: whoever has the papers answers for it; the worst of it; over the desk.

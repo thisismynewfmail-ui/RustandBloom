@@ -14,8 +14,10 @@ use bloom_core::life::hands::Aim;
 use bloom_core::life::item::{COLLAR, Stack};
 use bloom_core::life::leash::Tether;
 use bloom_core::life::person::{Id, *};
+use bloom_core::life::society::Society;
 use bloom_core::life::space;
 use bloom_core::life::stage::Stage;
+use bloom_core::time::Clock;
 use glam::Vec3;
 use godot::prelude::*;
 
@@ -44,6 +46,16 @@ impl Grip {
     pub fn holds(&self) -> Option<Id> {
         self.tethers.iter().find(|t| t.held).map(|t| t.who)
     }
+}
+
+/// How tall somebody is in there, metres.
+fn tall(s: &mut Society, id: Id, c: &Clock) -> f32 {
+    if let Some(d) = &s.p(id).droid {
+        return d.tall();
+    }
+    let p = s.p_mut(id);
+    let (ph, age) = (p.pheno(), p.age(c));
+    Shape::new(&ph, &Condition { age, fat: p.fat, muscle: p.muscle, pregnant: 0.0 }).h / 32.0
 }
 
 /// The body of whoever has the other end, for the chain to lie against.
@@ -151,7 +163,7 @@ impl BloomWorld {
         let v = self.stage(|st| {
             let c = st.soc.clock;
             let n = st.canister.len();
-            st.canister.iter().enumerate().map(|(i, k)| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str(), "tall" => { let (fat, muscle) = (st.soc.p(k.who).fat, st.soc.p(k.who).muscle); let (ph, age) = { let p = st.soc.p_mut(k.who); (p.pheno(), p.age(&c)) }; Shape::new(&ph, &Condition { age, fat, muscle, pregnant: 0.0 }).h / 32.0 }, "hours" => ((c.t - k.when) / 60.0) as f32, "next" => i == pick.min(n - 1) }.to_variant()).collect::<VarArray>()
+            st.canister.iter().enumerate().map(|(i, k)| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str(), "tall" => tall(&mut st.soc, k.who, &c), "hours" => ((c.t - k.when) / 60.0) as f32, "next" => i == pick.min(n - 1) }.to_variant()).collect::<VarArray>()
         });
         v.unwrap_or_default()
     }
@@ -221,6 +233,11 @@ impl BloomWorld {
         let right = self.play.holding(COLLAR) || self.grip.holds().is_none();
         if let Some(p) = self.play.fist(cam, arms, right, third) {
             self.grip.palm = p;
+        }
+        // and whoever is between both of them
+        let whole = self.play.body_at();
+        if let Some(c) = &mut self.cast {
+            c.palmed = self.play.palms.seen(cam, arms, whole, third);
         }
     }
     /// How hard the chain drags at the arm, and which way: for the camera.

@@ -123,7 +123,7 @@ impl Stage {
         // a mother is bold for as long as they are small
         let guards = n.guards > 0.0 && !c.genes.male && self.herd.iter().any(|o| o.mother == c.id && o.id != 0 && o.alive() && (o.pos - me).length() < 22.0);
         let night = sun < 0.0;
-        for s in self.near(me, reach).filter(|s| s.id != c.id && !(s.down && matches!(s.kind, Being::Beast))) {
+        for s in self.near(me, reach).filter(|s| s.id != c.id && !s.kept && !(s.down && matches!(s.kind, Being::Beast))) {
             let to = s.pos - me;
             let d = to.length();
             match s.kind {

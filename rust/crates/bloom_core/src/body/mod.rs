@@ -2,6 +2,7 @@
 pub mod build;
 pub mod drape;
 pub mod face;
+pub mod gown;
 pub mod guise;
 pub mod hair;
 pub mod mesh;

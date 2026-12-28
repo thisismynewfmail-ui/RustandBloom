@@ -7,6 +7,9 @@ extends RefCounted
 ## How somebody is hurt, as the gunsmith counts it (`Harm` in `bloom_arms`).
 enum How { BLUNT, EDGE, POINT, SHOCK, GUN, BOW, HEAVY, SHOT, CLUB, CRUSH, WHIP, FIRE, COLD, ACID, PLASMA, BEAM, SONIC, FORCE, TOXIN, BLAST }
 
+## And what somebody who was put together is cased in (`Skin` in `life/iron.rs`).
+const SKINS := ["porcelain", "lacquer", "casting", "plate", "sheet"]
+
 const SMOKE := Color("c4bfb6")
 const SOOT := Color("2c2826")
 const STEAM := Color("fafcff")
@@ -17,6 +20,8 @@ const VENOM := Color("9a78c8")
 const FIRE := Color("ff9a38")
 const BRASS := Color("c8963c")
 const RED := Color("7a0a10")
+## porcelain where it has no glaze
+const BISCUIT := Color("e4d8c4")
 
 const ALL := {
 	# ---------------------------------------------------------------- the end of a barrel
@@ -353,5 +358,93 @@ const ALL := {
 	"eaten": [
 		{"of": "drop", "n": 0.5, "size": [0.006, 0.013], "speed": [0.0, 0.4], "lean": [0, 60], "life": [0.6, 1.4], "hue": SOUR, "glow": 0.35},
 		{"of": "puff", "n": 0.6, "size": [0.02, 0.04], "grow": 3.6, "speed": [0.05, 0.3], "lean": [0, 40], "life": [0.6, 1.4], "thick": 0.32, "hue": Color("b8cc70"), "rise": 0.6, "drag": 1.8},
+	],
+
+	# ---------------------------------------------------------------- on somebody who was put together
+	# what comes off them, by what they are cased in (`Skin` in `life/iron.rs`): first when it holds, and then when it gives. Whatever has
+	# no colour here has that of their own paint
+	"iron_porcelain": [
+		{"of": "shard", "n": 5, "shape": Vector3(1, 0.24, 1.2), "size": [0.007, 0.018], "speed": [0.8, 3.0], "lean": [0, 70], "life": [5, 12], "shade": 0.06},
+		{"of": "puff", "n": 2, "size": [0.02, 0.035], "grow": 3.2, "speed": [0.2, 0.9], "lean": [0, 60], "life": [0.35, 0.8], "thick": 0.32, "hue": BISCUIT, "drag": 4.0},
+	],
+	"iron_porcelain_gives": [
+		{"of": "shard", "n": 24, "shape": Vector3(1.2, 0.20, 1.4), "size": [0.010, 0.042], "speed": [1.0, 4.4], "lean": [0, 82], "life": [9, 20], "shade": 0.08},
+		{"of": "chip", "n": 9, "size": [0.006, 0.016], "speed": [0.8, 3.6], "lean": [0, 80], "life": [4, 9], "hue": BISCUIT, "shade": 0.12},
+		{"of": "puff", "n": 5, "size": [0.03, 0.06], "grow": 3.8, "speed": [0.3, 1.5], "lean": [0, 70], "life": [0.6, 1.4], "thick": 0.40, "hue": BISCUIT, "drag": 3.6},
+	],
+	"iron_lacquer": [
+		{"of": "flake", "n": 4, "size": [0.007, 0.014], "speed": [0.5, 2.2], "lean": [0, 70], "life": [1.0, 2.2], "shade": 0.10},
+		{"of": "chip", "n": 2, "shape": Vector3(1.2, 0.3, 0.9), "size": [0.006, 0.012], "speed": [0.8, 2.8], "lean": [0, 60], "life": [2.0, 4.5], "shade": 0.10},
+	],
+	"iron_lacquer_gives": [
+		{"of": "chip", "n": 13, "shape": Vector3(1.5, 0.28, 1.0), "size": [0.010, 0.030], "speed": [1.0, 4.2], "lean": [0, 78], "life": [6, 13], "shade": 0.10},
+		{"of": "flake", "n": 12, "size": [0.008, 0.018], "speed": [0.6, 2.6], "lean": [0, 80], "life": [1.4, 3.0], "shade": 0.14},
+		{"of": "puff", "n": 2, "size": [0.02, 0.04], "grow": 3.4, "speed": [0.2, 0.9], "lean": [0, 60], "life": [0.4, 0.9], "thick": 0.26, "hue": BISCUIT, "drag": 4.0},
+	],
+	"iron_casting": [
+		{"of": "chip", "n": 4, "size": [0.006, 0.014], "speed": [0.9, 3.0], "lean": [0, 66], "life": [2.0, 5.0], "shade": 0.12},
+		{"of": "puff", "n": 2, "size": [0.02, 0.035], "grow": 3.0, "speed": [0.2, 0.9], "lean": [0, 60], "life": [0.35, 0.8], "thick": 0.28, "hue": Color("bdb6a8"), "drag": 4.0},
+	],
+	"iron_casting_gives": [
+		{"of": "chip", "n": 15, "shape": Vector3(1.2, 0.6, 1.0), "size": [0.010, 0.034], "speed": [1.0, 4.2], "lean": [0, 78], "life": [6, 13], "shade": 0.14},
+		{"of": "chip", "n": 3, "shape": Vector3(0.6, 0.6, 1.8), "size": [0.008, 0.013], "speed": [1.0, 3.2], "lean": [0, 70], "life": [6, 13], "hue": BRASS, "shade": 0.1},
+		{"of": "puff", "n": 3, "size": [0.03, 0.05], "grow": 3.4, "speed": [0.3, 1.2], "lean": [0, 66], "life": [0.5, 1.1], "thick": 0.34, "hue": Color("bdb6a8"), "drag": 4.0},
+	],
+	"iron_plate": [
+		{"of": "star", "size": [0.09, 0.15], "off": 0.02, "life": 0.05, "glow": 2.4, "hue": Color("ffd8a0")},
+		{"of": "spark", "n": 8, "size": [0.005, 0.010], "speed": [1.4, 5.6], "lean": [10, 82], "life": [0.15, 0.5], "glow": 5.0, "hue": Color("ffc070")},
+	],
+	"iron_plate_gives": [
+		{"of": "star", "size": [0.16, 0.24], "off": 0.02, "life": 0.06, "glow": 2.8, "hue": Color("ffd8a0")},
+		{"of": "spark", "n": 17, "size": [0.006, 0.012], "speed": [1.6, 6.8], "lean": [0, 84], "life": [0.2, 0.7], "glow": 5.2, "hue": Color("ffc070")},
+		{"of": "flake", "n": 9, "size": [0.008, 0.018], "speed": [0.6, 2.4], "lean": [0, 80], "life": [1.2, 2.6], "shade": 0.10},
+		{"of": "chip", "n": 2, "shape": Vector3(0.8, 0.8, 1.1), "size": [0.016, 0.022], "speed": [1.2, 3.6], "lean": [0, 60], "life": [9, 18], "hue": Color("6a6660")},
+	],
+	"iron_sheet": [
+		{"of": "spark", "n": 3, "size": [0.005, 0.008], "speed": [1.0, 3.8], "lean": [0, 78], "life": [0.12, 0.35], "glow": 4.4, "hue": Color("ffc888")},
+		{"of": "flake", "n": 5, "size": [0.007, 0.015], "speed": [0.5, 2.2], "lean": [0, 76], "life": [1.0, 2.2], "shade": 0.12},
+	],
+	"iron_sheet_gives": [
+		{"of": "chip", "n": 8, "shape": Vector3(1.8, 0.14, 1.2), "size": [0.014, 0.038], "speed": [1.0, 3.8], "lean": [0, 78], "life": [7, 15], "shade": 0.12},
+		{"of": "chip", "n": 5, "shape": Vector3(0.5, 0.5, 1.6), "size": [0.007, 0.011], "speed": [1.0, 3.4], "lean": [0, 74], "life": [7, 15], "hue": BRASS, "shade": 0.1},
+		{"of": "spark", "n": 7, "size": [0.005, 0.010], "speed": [1.2, 4.6], "lean": [0, 82], "life": [0.15, 0.5], "glow": 4.8, "hue": Color("ffc888")},
+		{"of": "flake", "n": 10, "size": [0.008, 0.017], "speed": [0.6, 2.4], "lean": [0, 80], "life": [1.2, 2.6], "shade": 0.14},
+	],
+	# it has gone in as far as something that was live
+	"iron_short": [
+		{"of": "star", "size": [0.14, 0.22], "off": 0.02, "life": 0.06, "glow": 3.0, "pale": 0.3, "hue": Color("8fd0ff")},
+		{"of": "spark", "n": 11, "size": [0.005, 0.010], "speed": [0.8, 4.2], "lean": [0, 86], "life": [0.25, 0.8], "glow": 6.0, "pale": 0.35, "hue": Color("8fd0ff")},
+	],
+	# a joint lets go of what it held
+	"limb_off": [
+		{"of": "star", "size": [0.26, 0.36], "life": 0.07, "glow": 3.2, "pale": 0.3, "hue": Color("8fd0ff")},
+		{"of": "lamp", "glow": 2.2, "range": 5.0, "life": 0.16, "off": 0.15, "heat": 0.5, "hue": Color("8fd0ff")},
+		{"of": "spark", "n": 30, "size": [0.006, 0.012], "speed": [1.0, 6.0], "lean": [0, 88], "life": [0.35, 1.1], "glow": 6.0, "pale": 0.35, "hue": Color("8fd0ff")},
+		{"of": "chip", "n": 11, "size": [0.010, 0.032], "speed": [1.2, 4.6], "lean": [0, 80], "life": [8, 16], "shade": 0.12},
+		{"of": "chip", "n": 7, "shape": Vector3(0.4, 0.4, 2.6), "size": [0.008, 0.012], "speed": [1.0, 3.8], "lean": [0, 76], "life": [8, 16], "hue": BRASS, "shade": 0.12},
+		{"of": "puff", "n": 4, "size": [0.04, 0.07], "grow": 4.0, "speed": [0.2, 1.1], "lean": [0, 70], "life": [0.8, 1.8], "thick": 0.44, "hue": SOOT, "rise": 0.8, "drag": 2.6},
+	],
+	# the lamp behind an eye
+	"lamp_goes": [
+		{"of": "lamp", "glow": 2.6, "range": 5.0, "life": 0.10, "off": 0.10, "hue": Color("fff4d8")},
+		{"of": "star", "size": [0.18, 0.26], "life": 0.06, "glow": 3.4, "pale": 0.6, "hue": Color("fff4d8")},
+		{"of": "shard", "n": 14, "shape": Vector3(1, 0.2, 1.3), "size": [0.005, 0.014], "speed": [0.8, 3.6], "lean": [0, 88], "life": [4, 9], "hue": Color("dcecee")},
+		{"of": "spark", "n": 8, "size": [0.005, 0.009], "speed": [0.6, 3.0], "lean": [0, 86], "life": [0.25, 0.8], "glow": 6.0, "pale": 0.4, "hue": Color("ffe0a0")},
+	],
+	# whatever runs in them, in its own colour. (Nothing of it hangs in the air: it is thicker than that)
+	"leak": [
+		{"of": "drop", "n": 9, "size": [0.006, 0.013], "speed": [0.6, 2.8], "lean": [0, 48], "life": [0.8, 1.8], "shade": 0.10},
+		{"of": "drop", "n": 5, "size": [0.004, 0.008], "speed": [0.4, 3.6], "lean": [0, 66], "life": [0.6, 1.4], "shade": 0.14},
+	],
+	"drip": [{"of": "drop", "n": 1.5, "size": [0.006, 0.011], "speed": [0.0, 0.25], "lean": [0, 80], "life": [0.9, 1.6], "shade": 0.08}],
+	# and once more what `BloomBlaze` asks for by itself: the end of a cable, and what has caught in there (`shorts`)
+	"cable": [
+		{"of": "spark", "n": 6, "size": [0.004, 0.009], "speed": [0.5, 3.0], "lean": [0, 84], "life": [0.25, 0.9], "glow": 6.0, "pale": 0.3},
+		{"of": "star", "n": 0.6, "size": [0.06, 0.11], "life": 0.05, "glow": 2.6, "pale": 0.4},
+		{"of": "puff", "n": 0.5, "size": [0.02, 0.03], "grow": 4.0, "speed": [0.05, 0.25], "lean": [0, 60], "life": [0.6, 1.2], "thick": 0.36, "hue": SOOT, "rise": 0.8, "drag": 1.8},
+	],
+	"smoulder": [
+		{"of": "puff", "size": [0.03, 0.055], "grow": 5.0, "speed": [0.05, 0.28], "lean": [0, 45], "life": [1.2, 2.6], "thick": 0.62, "hue": Color("4c4744"), "rise": 0.95, "drag": 1.4},
+		{"of": "ember", "n": 0.10, "size": [0.005, 0.009], "speed": [0.2, 0.9], "lean": [0, 60], "life": [0.4, 1.0], "glow": 4.0, "hue": FIRE},
 	],
 }

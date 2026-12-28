@@ -473,7 +473,11 @@ impl BloomWorld {
                 .iter()
                 .skip(2)
                 .filter(|p| p.follows == PLAYER && p.alive())
-                .map(|p| vdict! { "id" => p.id as i64, "name" => p.name().as_str(), "role" => p.role.title(), "blood" => p.body.blood, "food" => p.need.food, "sleep" => p.need.sleep, "mood" => p.mood.top().0, "near" => st.get(p.id).is_some(), "status" => s.status(p.id).as_str(), "like" => p.tie(PLAYER).map_or(0.0, |t| t.like) }.to_variant())
+                .map(|p| {
+                    let mut d = vdict! { "id" => p.id as i64, "name" => p.name().as_str(), "role" => p.role.title(), "blood" => p.body.blood, "food" => p.need.food, "sleep" => p.need.sleep, "mood" => p.mood.top().0, "near" => st.get(p.id).is_some(), "status" => s.status(p.id).as_str(), "like" => p.tie(PLAYER).map_or(0.0, |t| t.like) };
+                    crate::droids::about(p, &mut d);
+                    d.to_variant()
+                })
                 .collect()
         })
         .unwrap_or_default()

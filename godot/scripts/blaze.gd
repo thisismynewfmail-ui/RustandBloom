@@ -36,6 +36,8 @@ var _earths := []
 var _alight := []
 ## what will go past one's head: in how long, from where, to where, what
 var _passing := []
+## who has just been struck and is not flesh: what they are cased in, and whether it has given (`_rent`)
+var _iron := {}
 
 
 func setup(f: Node) -> void:
@@ -116,6 +118,10 @@ func go(dt: float, eye: Transform3D) -> void:
 				_ear("hum", [q[0] + 1000000, "burn", q[1], q[2]])
 			if q[3] > 0.05:
 				_ear("hum", [q[0] + 1000000, "acid", q[1], q[3]])
+			if q[4] > 0.0:
+				_ear("hum", [q[0] + 1000000, "seize", q[1], q[4]])
+			if q[5] > 0.05 and randf() < dt * (0.4 + 1.6 * q[5]):
+				game.ears.at("arm.spit", q[1], 0.25 + 0.4 * q[5])
 	for i in _alight.size():
 		_alight[i][0] -= dt
 		_ear("hum", [-1 - i, "burn", _alight[i][1], clampf(_alight[i][0] * 0.5, 0.0, 0.4)])
@@ -138,6 +144,16 @@ func take(e: Dictionary) -> bool:
 		"burst": _burst(e)
 		"scar": _scar(e)
 		"strike": _struck(e)
+		"rent": _rent(e)
+		"leak":
+			_toss("leak" if e["amount"] > 0.3 else "drip", e["at"], e["dir"], e["hue"], 0.6 + 0.8 * float(e["amount"]))
+			if game and e["amount"] < 0.2 and randf() < 0.35:
+				game.ears.at("arm.iron.drip", e["at"], 0.4)
+			return false
+		"sound":
+			if e["name"] == "arm.iron.lamp":
+				_toss("lamp_goes", e["at"], Vector3.UP)
+			return false
 		"worked": _worked(e)
 		"shot": air.line(1, e["from"], e["to"], Color("ffe0a0"), 0.010, 1.6, 260.0, 3.0, 0.0, 0)
 		"spark": _toss("hit_metal", e["at"], Vector3.UP)
@@ -474,6 +490,28 @@ func _scar(e: Dictionary) -> void:
 	air.mark(world, kind, at, n, on, wide, BloomBlaze.tone(on), lasts * randf_range(0.8, 1.2))
 
 
+## Something has been struck that is not flesh, or has come away from whoever it was a part of. This is told before the blow itself:
+## what flies off them goes by what they are cased in, and `_struck` knows by it that there is nobody there who bleeds.
+func _rent(e: Dictionary) -> void:
+	var at: Vector3 = e["at"]
+	var out: Vector3 = -(e["dir"] as Vector3)
+	out = out.normalized() if out.length() > 0.01 else Vector3.UP
+	var how: int = e["how"]
+	var force: float = e["force"]
+	var who: int = e["who"]
+	if e["off"]:
+		_toss("limb_off", at, (Vector3.UP * 0.5 - out).normalized(), e["hue"], 1.0)
+		air.crawl(who, e["part"], ELECTRIC, 0.7, 0.6)
+		_keep("smoulder", 7.0, 3.5, at, Vector3.UP, Color.WHITE, 0.8, 0, "", 0.1)
+		return
+	_iron[who] = [e["skin"], e["gives"]]
+	var mix := "iron_" + String(Mixes.SKINS[e["skin"]])
+	if how in [How.BLUNT, How.EDGE, How.POINT, How.GUN, How.BOW, How.HEAVY, How.SHOT, How.CLUB, How.CRUSH, How.WHIP, How.FORCE, How.BLAST] or e["gives"]:
+		_toss(mix + ("_gives" if e["gives"] else ""), at, out, e["hue"], 0.6 + 0.7 * force)
+	if e["gives"] or how in [How.GUN, How.HEAVY, How.SHOT, How.POINT, How.BEAM, How.PLASMA] and force > 0.3:
+		_toss("iron_short", at, out, ELECTRIC, 0.5 + 0.6 * force)
+
+
 ## A body has been struck: what flies off it, and what goes on on it for a while.
 func _struck(e: Dictionary) -> void:
 	var at: Vector3 = e["at"]
@@ -484,7 +522,11 @@ func _struck(e: Dictionary) -> void:
 	var who: int = e["who"]
 	var out: Vector3 = -(e["dir"] as Vector3)
 	out = out.normalized() if out.length() > 0.01 else Vector3.UP
-	if not _ear("flesh", [how, at, force]) and game and how == How.SHOCK:
+	var iron: Array = _iron.get(who, [])
+	_iron.erase(who)
+	if iron.size() > 0:
+		_ear("iron", [how, iron[0], at, force, iron[1]])
+	elif not _ear("flesh", [how, at, force]) and game and how == How.SHOCK:
 		game.ears.at("zap", at, 0.8)
 	if force > 0.05 or how in [How.SHOCK, How.WHIP, How.FIRE, How.ACID]:
 		_ear("cry", [who, how, force, at])
@@ -509,7 +551,7 @@ func _struck(e: Dictionary) -> void:
 		How.WHIP:
 			var side := out.cross(Vector3.UP).normalized()
 			var slant := (side + Vector3.UP * randf_range(-0.5, 0.5)).normalized() * 0.30
-			var k: float = Prefs.v["blood"]
+			var k: float = Prefs.v["blood"] if iron.is_empty() else 0.0
 			if k > 0.05:
 				air.string(_m["mist"], at - slant + out * 0.05, at + slant + out * 0.05, 0.035, 0.0, Color.WHITE, 0.5 + 0.5 * k)
 			_toss("crackle_air", at + out * 0.05, out)

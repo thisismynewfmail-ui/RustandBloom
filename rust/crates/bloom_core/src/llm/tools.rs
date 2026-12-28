@@ -1,8 +1,10 @@
 //! What a mind can do about it. Every tool acts on the real world, and the world has the
 //! last word: nobody gives away what they do not have, or goes where there is no road.
 
+use super::clockwork;
 use super::iron;
 use super::prompt;
+use super::theirs;
 use super::wire::{self, Call, Tool};
 use crate::civ::arch::ARCHES;
 use crate::life::beast;
@@ -29,6 +31,7 @@ fn goal(t: &str) -> Option<Goal> {
         "sleep" => Goal::Sleep, "eat" => Goal::Eat, "drink" => Goal::Drink, "work" => Goal::Work, "rest" => Goal::Rest, "talk" | "chat" => Goal::Chat, "go out" => Goal::Drinkup,
         "have fun" | "fun" => Goal::Fun, "read" => Goal::Read, "pray" => Goal::Worship, "visit" => Goal::Visit, "shop" => Goal::Shop, "stroll" | "walk" => Goal::Stroll, "explore" => Goal::Explore,
         "build" => Goal::Build, "gather" | "forage" => Goal::Forage, "steal" => Goal::Steal, "mourn" => Goal::Mourn, "get treated" => Goal::Heal, "keep watch" | "guard" => Goal::Guard,
+        "charge" | "fill up" => Goal::Charge,
         "trade" => Goal::Trade, "hide" => Goal::Hide, "wash" => Goal::Wash, "see about a weapon" => Goal::Arm,
         _ => return None,
     })
@@ -111,10 +114,22 @@ pub struct Message {
 
 /// What one can do without, when there is little room for being told about it: last first.
 const SPARE: [&str; 21] = ["remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_work", "call_watch", "recall", "hire", "look", "write"];
+/// The same for those who were made, to whom other things matter.
+const SPARE_MADE: [&str; 32] = [
+    "remember", "feel", "regard", "end_talk", "follow", "be_carried", "ask_to_be_put", "stay_behind", "say", "go", "give", "open_shop", "offer", "pay", "attack", "stand_down", "flee", "take_work", "call_watch", "ask_for_mending", "plead", "switch_off", "tell_whose", "go_back_to_work", "recall",
+    "hire", "self_check", "look", "write", "hum", "give_part", "about",
+];
+
+/// And for whoever was born and has one of those before them, or has one: the four that are about it (`theirs`) come among the rest where they are of use.
+const SPARE_THEIRS: [&str; 25] = [
+    "remember", "feel", "regard", "end_talk", "say", "go", "give", "open_shop", "tell_android", "switch_android", "offer", "pay", "follow", "stay_behind", "attack", "stand_down", "flee", "take_up_head", "take_work", "call_watch", "settle_android", "recall", "hire", "look", "write",
+];
 
 /// As many of the tools as can be told of in so many letters.
 pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
-    let rank = |t: &Tool| SPARE.iter().position(|n| *n == t.name).unwrap_or(SPARE.len());
+    // (whoever can go over themselves part by part was put together)
+    let spare: &[&str] = if v.iter().any(|t| t.name == clockwork::CHECK.name) { &SPARE_MADE } else if v.iter().any(|t| theirs::NAMES.contains(&t.name)) { &SPARE_THEIRS } else { &SPARE };
+    let rank = |t: &Tool| spare.iter().position(|n| *n == t.name).unwrap_or(spare.len());
     while v.len() > 8 && v.iter().map(|t| t.size()).sum::<usize>() > most {
         let i = (0..v.len()).max_by_key(|i| (rank(v[*i]), *i)).unwrap_or(0);
         v.remove(i);
@@ -126,6 +141,9 @@ pub fn handy(mut v: Vec<&'static Tool>, most: usize) -> Vec<&'static Tool> {
 pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     let s = &st.soc;
     let q = s.p(who);
+    if q.made() {
+        return clockwork::kit(st, who, you, whole);
+    }
     let grown = q.adult(&s.clock);
     let mut v = vec![&REMEMBER, &RECALL, &FEEL, &REGARD];
     if grown && st.get(who).is_some_and(|a| a.dress.worn.undress > 0.3 || a.dress.worn.mess() > 0.4 || a.dress.worn.posing || a.dress.sits.cold > 0.5) {
@@ -171,13 +189,15 @@ pub fn kit(st: &Stage, who: Id, you: bool, whole: bool) -> Vec<&'static Tool> {
     if matches!(q.role, Role::Mayor | Role::Ruler | Role::Builder) {
         v.push(&RAISE);
     }
+    // (and what there is to do about one of those who were made, for whoever has one before them or has the papers for one: nobody else)
+    v.extend(theirs::kit(st, who));
     v
 }
 
-fn text<'a>(c: &'a Call, k: &str) -> &'a str {
+pub(super) fn text<'a>(c: &'a Call, k: &str) -> &'a str {
     c.args[k].as_str().unwrap_or("").trim()
 }
-fn num(c: &Call, k: &str) -> Option<f32> {
+pub(super) fn num(c: &Call, k: &str) -> Option<f32> {
     // small models send numbers in quotes
     c.args[k].as_f64().map(|v| v as f32).or_else(|| c.args[k].as_str().and_then(|s| s.trim().parse().ok())).filter(|v| v.is_finite())
 }
@@ -301,7 +321,8 @@ impl Stage {
         while left > 0 {
             // (it may be in more pockets than one)
             let b = &mut self.soc.p_mut(from).bag;
-            let Some(k) = b.find(|s| s.id == item) else { break };
+            // (a head with somebody in it is not goods. What is round somebody's neck goes like anything else, as it always has)
+            let Some(k) = b.find(|s| s.id == item && (item == COLLAR || !s.locked())) else { break };
             let Some(s) = b.slots[k].as_mut() else { break };
             let mut t = s.clone();
             t.n = left.min(s.n);
@@ -332,6 +353,7 @@ impl Stage {
         }
         if o.work != 0 {
             self.soc.take_on(PLAYER, o.work)?;
+            self.soc.said_yes(o.from);
             self.soc.p_mut(o.from).note(now, format!("{you} said they would do what I asked."), 0.5, vec![PLAYER]);
             return Ok("You say you will do it.".into());
         }
@@ -366,6 +388,14 @@ impl Stage {
         let you = talk.is_some();
         let now = self.soc.clock.t;
         let clock = self.soc.clock;
+        // (those who were made can do other things, and some of these they cannot)
+        if let Some(o) = clockwork::act(self, who, c, &mut talk) {
+            return o;
+        }
+        // (and those who were born can do something about them)
+        if let Some(o) = theirs::act(self, who, c, &mut talk) {
+            return o;
+        }
         let grown = |st: &Stage, i: Id| st.soc.p(i).adult(&clock);
         let near = |st: &Stage, i: Id, r: f32| -> bool {
             if you && i == PLAYER { return true }
@@ -446,7 +476,8 @@ impl Stage {
                 let i = whom!("person");
                 let s = &self.soc;
                 let q = s.p(i);
-                let mut o = format!("{}: {}, about {} years old, in {}.", prompt::called(s, who, i), q.role.title(), (q.age(&clock) / 5.0).round() as i32 * 5, s.land.history.places[q.town as usize].name);
+                let old = clockwork::looks_to_be(s, i).unwrap_or_else(|| format!("about {} years old", (q.age(&clock) / 5.0).round() as i32 * 5));
+                let mut o = format!("{}: {}, {old}, in {}.", prompt::called(s, who, i), q.role.title(), s.land.history.places[q.town as usize].name);
                 match s.p(who).tie(i) {
                     Some(t) => o += &format!(" {}; {}.", prompt::kin(t.kin), prompt::feeling(t)),
                     None => o += " You have never spoken.",
@@ -458,7 +489,8 @@ impl Stage {
                 o
             }
             "go" => {
-                let Some(g) = goal(text(c, "what")) else { return "You cannot think how to begin.".into() };
+                // (there is no lead that would go into anybody who was born)
+                let Some(g) = goal(text(c, "what")).filter(|g| *g != Goal::Charge || self.soc.p(who).made()) else { return "You cannot think how to begin.".into() };
                 if matches!(g, Goal::Drinkup | Goal::Steal | Goal::Guard) && !grown(self, who) {
                     return "You are too young for that.".into();
                 }
@@ -510,7 +542,7 @@ impl Stage {
                 let i = whom!("person");
                 // (one weapon is not like another: they give the one they mean)
                 if let Some(p) = iron::which(self.soc.p(who), text(c, "item")) {
-                    return if near(self, i, 5.0) { self.part_with(who, i, p) } else { "They are not close enough to hand anything to.".into() };
+                    return if near(self, i, 5.0) { self.gives_away(who, i, p) } else { "They are not close enough to hand anything to.".into() };
                 }
                 let Some(k) = thing(text(c, "item")) else { return format!("There is no such thing as \"{}\".", text(c, "item")) };
                 let n = num(c, "count").unwrap_or(1.0).clamp(1.0, 64.0) as u16;
@@ -530,7 +562,7 @@ impl Stage {
                 t.like = (t.like + 0.04 + (worth + 1.0).ln() * 0.03).min(1.0);
                 let town = self.soc.p(who).town;
                 if i != PLAYER {
-                    self.soc.p_mut(i).remember(Memory { when: now, act: Deed::Gift, by: who, to: i, place: town, feel: 0.35, sure: 1.0, from: 0, note: what.clone() });
+                    self.soc.lives_through(i, Memory { when: now, act: Deed::Gift, by: who, to: i, place: town, feel: 0.35, sure: 1.0, from: 0, note: what.clone() });
                 } else {
                     let g = self.soc.p(who).given.clone();
                     self.toast(Tone::Gift, format!("{g} gives you {what}."));
@@ -757,6 +789,10 @@ impl Stage {
                 let k = self.soc.p(who).skill(Skill::Medicine);
                 if !near(self, i, 5.0) {
                     return "They are not here.".into();
+                }
+                if self.soc.p(i).made() {
+                    // (a bandage is of no use to whoever has oil in them. It is the same door as for anybody else with a hand free: `spark`)
+                    return self.patch(who, i).unwrap_or_else(|e| e);
                 }
                 if self.soc.p(i).body.plight() < 0.02 {
                     return "There is nothing wrong with them that you can see.".into();

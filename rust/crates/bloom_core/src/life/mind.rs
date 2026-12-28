@@ -67,6 +67,10 @@ goals! {
     Arm "see about a weapon" (0.3 0.8) [purpose 0.10, safety 0.05];
     Revel "keep the feast" (1.0 3.2) [fun 0.38, company 0.35, food 0.20, water 0.20, purpose 0.05];
     Busk "play in the street" (0.8 2.4) [fun 0.12, purpose 0.12, company 0.10];
+    // (only those who run on a cell: `made`)
+    Charge "find a socket" (0.5 3.0) [comfort 0.2];
+    // (`owners`)
+    Refit "see about a part" (0.4 2.0) [purpose 0.05];
 }
 pub const NG: usize = Goal::ALL.len();
 
@@ -117,6 +121,10 @@ pub struct Moment {
     pub eve: f32,
     /// it is market day
     pub market: bool,
+    /// there is something to be seen to, on them or on somebody of theirs, or they would like to have one (`owners`): 0..1
+    pub part: f32,
+    /// somebody is standing about somewhere with a good arm on, and nobody in
+    pub prey: f32,
 }
 
 const NI: usize = 42;
@@ -238,6 +246,10 @@ pub fn asleep_hours(hour: f32, (bed, up): (f32, f32)) -> bool {
     h >= bed && h < up
 }
 pub fn on_shift(p: &Person, m: &Moment) -> bool {
+    if p.tireless() {
+        // by day and by night, and while the others are dancing
+        return true;
+    }
     let (a, b) = p.shift();
     // (the small hours belong to the evening before)
     let late = m.hour + 24.0 < b;
@@ -247,6 +259,9 @@ pub fn on_shift(p: &Person, m: &Moment) -> bool {
 }
 /// Most keep one day in seven; the watch, the inns and the sick do not.
 pub fn day_off(p: &Person, weekday: usize) -> bool {
+    if p.tireless() {
+        return false;
+    }
     if let Some(r) = p.rota {
         // where a place never shuts, they take theirs in turn
         return weekday == if r.off < 7 { r.off as usize } else { (p.id % 7) as usize };
@@ -280,7 +295,15 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let evening = { let h = if m.hour < 5.0 { m.hour + 24.0 } else { m.hour }; let e = m.eve.max(m.feast); (1.0 - ((h - 20.0 - 1.9 * e) / (3.2 + 2.6 * e)).powi(2)).max(0.0) };
     let meal = [7.3f32, 12.6, 18.8].iter().map(|h| (1.0 - ((m.hour - h) / 1.1).powi(2)).max(0.0)).fold(0.0, f32::max);
     let foul = m.rain * 0.7 + (m.cold - 0.6).max(0.0);
-    let poor = (1.0 - p.coins / 14.0).clamp(0.0, 1.0);
+    // (an empty purse is no hardship to somebody who has nothing to buy)
+    let cell = p.droid.as_deref();
+    let poor = if cell.is_some() { 0.0 } else { (1.0 - p.coins / 14.0).clamp(0.0, 1.0) };
+    // and what it is there for pulls at whoever has a governor, the more the longer they have been away from it
+    let bound = cell.map_or(0.0, |d| d.pull(q.consc, q.agree));
+    // (and it holds whoever has a place to be: one does not get up from the desk because one is lonely)
+    let tether = cell.filter(|_| p.post.is_some()).map_or(0.0, |d| d.tether(q.consc, q.agree));
+    // what it does to them to go about in a body that is not all theirs, or not all there
+    let bent = cell.map_or(Default::default(), |d| super::works::Bent::of(d, q));
     let ill = p.body.plight();
     // what is left of their patience with other people, and what is over the brim
     let (full, over) = (p.crowded, (p.crowded - 0.5).max(0.0) * 2.0);
@@ -288,14 +311,22 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
     let mut out: Vec<(Goal, f32, &'static str)> = Vec::with_capacity(NG);
     for g in Goal::ALL.iter().copied() {
         let (u, why): (f32, &'static str) = match g {
+            Goal::Refit if m.part <= 0.0 || minor => continue,
+            // (whoever is sent, goes; and nobody gets up earlier than somebody who has been saving for it since the spring)
+            Goal::Refit => (if cell.is_some() { 1.05 + 1.5 * m.part } else { 0.12 + 0.80 * m.part - if shift { 0.5 } else { 0.0 } - if (8.5..18.0).contains(&m.hour) { 0.0 } else { 0.9 } - ill }, "there is something to be seen to"),
+            // (what it is for comes before what it runs on, as long as there is anything at all to run on)
+            Goal::Charge => match cell { Some(d) => (pang(d.charge) * 1.7 - 0.2 - if d.charge > super::made::LOW { 0.22 * d.compelled(q.consc, q.agree) } else { 0.0 }, if d.charge < super::made::LOW { "the lamps are going yellow" } else { "the cell is running down" }), None => continue },
+            // what one has to have a body for, or a purse
+            Goal::Sleep | Goal::Eat | Goal::Drink | Goal::Relieve | Goal::Wash | Goal::Drinkup | Goal::Court | Goal::Heal | Goal::Shop | Goal::Beg | Goal::Steal | Goal::Arm if cell.is_some() => continue,
+            Goal::Forage if cell.is_some() && p.role != Role::Hunter => continue,
             Goal::Sleep => (pang(n.sleep) * 0.9 + if sleepy { 1.15 } else { -0.55 } + f.sadness * 0.1, if n.sleep < 0.3 { "worn out" } else { "it is late" }),
             Goal::Eat => (pang(n.food) * 1.5 + meal * 0.45 * (1.15 - n.food), if n.food < 0.35 { "hungry" } else { "it is mealtime" }),
             Goal::Drink => (pang(n.water) * 1.5, "thirsty"),
             Goal::Relieve => (pang(n.relief) * 1.8, "it cannot wait"),
             Goal::Wash => (pang(n.wash) * 0.9 + if m.hour > 5.5 && m.hour < 9.0 { 0.12 } else { 0.0 }, "feels grimy"),
             Goal::Work if minor || matches!(p.role, Role::None | Role::Beggar | Role::Stock | Role::Wanderer | Role::Explorer | Role::Builder | Role::Trader | Role::Hunter | Role::Guard | Role::Soldier) => continue,
-            Goal::Work => (if shift { 0.95 + 0.16 * q.consc + pang(n.purpose) * 0.3 + poor * 0.25 - ill * 1.4 - f.grief * 0.5 } else { -0.4 + 0.1 * q.consc + poor * 0.1 }, "there is work to do"),
-            Goal::Guard if p.role.law() => (if shift { 1.05 + 0.12 * q.consc - ill * 1.2 } else { -0.3 } + m.alarm * 0.8, "on duty"),
+            Goal::Work => (if shift { 0.95 + 0.16 * q.consc + pang(n.purpose) * 0.3 + poor * 0.25 - ill * 1.4 - f.grief * 0.5 } else { -0.4 + 0.1 * q.consc + poor * 0.1 } + bound, "there is work to do"),
+            Goal::Guard if p.role.law() => (if shift { 1.05 + 0.12 * q.consc - ill * 1.2 } else { -0.3 } + m.alarm * 0.8 + bound, "on duty"),
             Goal::Build if p.role == Role::Builder => (if shift && m.sites { 1.05 - foul * 0.35 + 0.1 * q.consc } else { -0.4 }, "a half-built wall is waiting"),
             // nobody else has to. But some people cannot walk past a wall going up with their hands in their pockets
             Goal::Build if !minor && m.sites && m.handy > 0.3 && !(shift && p.post.is_some()) => (
@@ -307,7 +338,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Trade if p.role == Role::Trader => (0.72 + 0.15 * q.novelty - ill - m.dark as u8 as f32 * 0.6, "prices are better elsewhere"),
             Goal::Explore if p.role == Role::Explorer => (0.70 + 0.22 * q.novelty - ill * 1.5 - foul * 0.6 - m.dark as u8 as f32 * 0.9, "the edge of the map"),
             Goal::Guard | Goal::Build | Goal::Forage | Goal::Trade | Goal::Explore => continue,
-            Goal::Rest => (pang(n.comfort) * 0.7 + (0.4 - p.body.wind).max(0.0) + ill * 0.6 + if age > 62.0 { 0.12 } else { 0.0 }, "tired feet"),
+            Goal::Rest => (pang(n.comfort) * 0.7 + (0.4 - p.body.wind).max(0.0) + ill * 0.6 + if age > 62.0 { 0.12 } else { 0.0 }, if cell.is_some() { "there is sand in the joints" } else { "tired feet" }),
             Goal::Chat => (some(pang(n.company) * 0.75 + 0.10 * q.extra + if m.friend { 0.12 } else { 0.0 } + f.surprise * 0.3 + f.fear * 0.15), if n.company < 0.2 { "has not spoken to a soul all day" } else { "wants to talk" }),
             Goal::Drinkup if minor => continue,
             Goal::Drinkup => (some(evening * (0.40 + 0.16 * q.extra + 0.52 * m.eve + 0.15 * m.feast + pang(n.fun) * 0.5 + pang(n.company) * 0.3 + f.sadness * 0.15)) - poor * 0.5 - foul * 0.12 - if shift { 0.6 } else { 0.0 }, if m.eve > 0.4 { "there is nothing to get up for" } else { "the lamps are lit at the tavern" }),
@@ -332,7 +363,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Beg if minor || p.coins > 6.0 => continue,
             Goal::Beg => (poor * 0.4 + pang(n.food) * 0.4 + if p.role == Role::Beggar { 0.35 } else { -0.35 } - f.shame * 0.3 - 0.1 * q.consc, "nothing left to sell"),
             Goal::Steal if minor => continue,
-            Goal::Steal => (0.30 + poor * 0.55 + pang(n.food) * 0.5 - 0.30 * (q.self_control + 0.8) - 0.22 * (q.empathy + 0.5) - 0.35 * f.shame - if shift { 0.3 } else { 0.0 } + if p.has_tag("sly") || p.has_tag("greedy") { 0.25 } else { 0.0 } + m.dark as u8 as f32 * 0.12, "nobody would notice"),
+            Goal::Steal => (0.30 + poor * 0.55 + pang(n.food) * 0.5 - 0.30 * (q.self_control + 0.8) - 0.22 * (q.empathy + 0.5) - 0.35 * f.shame - if shift { 0.3 } else { 0.0 } + if p.has_tag("sly") || p.has_tag("greedy") { 0.25 } else { 0.0 } + m.dark as u8 as f32 * 0.12 + m.prey * if m.dark { 1.1 } else { -0.2 }, "nobody would notice"),
             Goal::Mourn if f.grief < 0.15 => continue,
             Goal::Mourn => (f.grief * 0.9 - if shift { 0.2 } else { 0.0 }, "someone is missing"),
             Goal::Heal if ill < 0.12 => continue,
@@ -357,7 +388,7 @@ pub fn weigh(p: &Person, ph: &Pheno, c: &Clock, m: &Moment, t: &Thought) -> Vec<
             Goal::Hide => ((1.0 - n.safety) * 0.9 + m.alarm * (1.2 - if p.role.armed() { 1.0 } else if p.goes_armed() { 0.4 } else { 0.0 }) + 0.2 * q.neuro, "it is not safe out there"),
         };
         let habit = p.habit.get(g as usize).copied().unwrap_or(0.0);
-        out.push((g, u + t.y[g as usize] * 0.30 + habit * 0.35, why));
+        out.push((g, u + bent.on(g) + t.y[g as usize] * 0.30 + habit * 0.35 - if super::duty::leaves_for(g) { tether } else { 0.0 }, why));
     }
     out.sort_by(|a, b| b.1.total_cmp(&a.1));
     out
@@ -383,6 +414,10 @@ pub fn wellbeing(n: &Needs, m: &Mood) -> f32 {
 
 /// Live through `hours` of doing something.
 pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
+    if p.droid.as_ref().is_some_and(|d| !d.on) {
+        // (nobody is in, and it is all one to them what time it is)
+        return;
+    }
     let q = &ph.temper;
     let asleep = g == Goal::Sleep;
     let mut k = [1.0; 10];
@@ -401,6 +436,10 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
             k[4] = 1.6;
             k[7] = 1.3;
         }
+        if p.made() {
+            // (it has the nights to get through as well as the days, and no feet to be tired on)
+            (k[5], k[6], k[7]) = (k[5] * 0.6, k[6] * 0.6, k[7] * 0.35);
+        }
     }
     let was = p.need;
     p.need.drain(hours, &k);
@@ -408,6 +447,7 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
         p.need.add(n, v * hours);
     }
     p.need = held(p.fate, was, p.need);
+    p.run_on(g, hours);
     let l = p.need.list();
     // feelings settle toward what life is like
     let tired = 1.0 - l[2];
@@ -419,7 +459,7 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
     to.fear = ((0.6 - l[8]) * 1.1 + 0.05 * q.neuro).clamp(0.0, 0.9);
     to.boredom = ((0.4 - l[6]) * 1.2 + (p.crowded - 0.6).max(0.0) * 0.9 + (0.2 - l[5]).max(0.0) * 1.2).clamp(0.0, 0.8);
     to.anger = (to.anger + (p.crowded - 0.75).max(0.0) * 0.8 * (1.0 + 0.5 * q.aggro).max(0.2)).min(0.6);
-    to.shame = (p.wear.exposure() - 0.3).max(0.0) * 0.8;
+    to.shame = (p.bare() - 0.3).max(0.0) * 0.8;
     to.pain = p.body.pain.min(1.0) * 0.8;
     to.love = p.mood.love;
     to.pride = p.mood.pride;
@@ -436,7 +476,7 @@ pub fn spend(p: &mut Person, ph: &Pheno, g: Goal, hours: f32) {
 /// An empty belly eats the rest of somebody, and thirst is quicker. It is a long business,
 /// and only those who cannot get out to do anything about it come to the end of it.
 pub fn famine(p: &mut Person, hours: f32) {
-    if p.fate.sated || p.fate.paused || p.plight.as_ref().is_none_or(|q| q.sure < 0.4) {
+    if p.made() || p.fate.sated || p.fate.paused || p.plight.as_ref().is_none_or(|q| q.sure < 0.4) {
         return;
     }
     if p.need.water <= 0.0 {
@@ -461,7 +501,10 @@ pub fn held(f: super::person::Fate, was: Needs, now: Needs) -> Needs {
 pub fn reflect(p: &mut Person, ph: &Pheno, net: &mut Net, t: &Thought, g: Goal, before: f32) {
     let after = wellbeing(&p.need, &p.mood);
     let went = ((after - before) * 3.0).clamp(-1.0, 1.0);
-    net.learn(t, g, went);
+    // (what suits an android is no lesson for the people it lives among)
+    if !p.made() {
+        net.learn(t, g, went);
+    }
     if p.habit.len() != NG {
         p.habit.resize(NG, 0.0);
     }

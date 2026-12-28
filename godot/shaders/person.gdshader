@@ -59,7 +59,10 @@ void fragment() {
 	float glow = step(0.9, mark) * step(mark, 0.985);
 	vec3 a = n * n;
 	float face = a.x * 0.74 + a.z * 0.88 + a.y * (n.y > 0.0 ? 1.04 : 0.50);
-	EMISSION = c * light_round(cell_light, n, lamp_from.xyz, cloud) + c * glow * 2.6 + max(wash.rgb - 1.0, vec3(0.0)) * laid * (0.55 + 0.45 * face);
+	vec3 about = light_round(cell_light, n, lamp_from.xyz, cloud);
+	// and what is only lit from behind, as an android's eyes are: one sees it across a dark room, and hardly by day
+	glow += step(0.80, mark) * step(mark, 0.895) * mix(0.26, 0.07, smoothstep(0.04, 0.45, max(about.r, max(about.g, about.b))));
+	EMISSION = c * about + c * glow * 2.6 + max(wash.rgb - 1.0, vec3(0.0)) * laid * (0.55 + 0.45 * face);
 }
 
 void light() {

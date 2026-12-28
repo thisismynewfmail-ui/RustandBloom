@@ -853,7 +853,8 @@ pub struct BloomBlaze {
     /// what fell, where, and how hard, since anybody asked
     heard: Vec<(u8, Vec3, f32, u16)>,
     /// who is on fire or being eaten through, where, and how much of each: that is heard, too
-    ill: Vec<(Id, Vec3, f32, f32)>,
+    /// who is on fire, or is being eaten through, or has current in them that will not let go, or a cable that spits
+    ill: Vec<(Id, Vec3, [f32; 4])>,
     /// for the studio: people who are not in any world, and walls that are not made of blocks
     guests: Vec<(Id, Gd<NpcRig>, Woe)>,
     walls: Vec<[f32; 6]>,
@@ -1230,7 +1231,8 @@ impl BloomBlaze {
         for (who, e) in v {
             let sore = [e.alight, e.chill, e.acid];
             let numb = e.limp.iter().fold(0.0f32, |a, b| a.max(*b));
-            if sore.iter().all(|s| *s < 0.05) && numb < 0.3 {
+            let torn = e.torn.iter().fold(0.0f32, |a, b| a.max(*b));
+            if sore.iter().all(|s| *s < 0.05) && numb < 0.3 && e.fit <= 0.0 && torn < 0.03 && e.smoke < 0.03 {
                 continue;
             }
             let r = self.rounds(who, w);
@@ -1238,8 +1240,12 @@ impl BloomBlaze {
                 continue;
             }
             let near = who == PLAYER && !self.mine.third;
-            if (e.alight > 0.05 || e.acid > 0.05) && self.ill.len() < 8 {
-                self.ill.push((who, r[r.len().min(5) - 1].a, e.alight, e.acid));
+            // (whoever burns is heard before whoever only spits)
+            if (e.alight > 0.05 || e.acid > 0.05) && self.ill.len() < 8 || (e.fit > 0.0 || torn > 0.05) && self.ill.len() < 10 {
+                self.ill.push((who, r[r.len().min(5) - 1].a, [e.alight, e.acid, e.fit, torn]));
+            }
+            if e.fit > 0.0 || torn > 0.03 || e.smoke > 0.03 {
+                self.shorts(who, &r, &e, dt, near);
             }
             for (i, (k, name, rate)) in [(sore[0], "burning", 150.0), (sore[1], "frozen", 16.0), (sore[2], "eaten", 22.0)].into_iter().enumerate() {
                 let Some(m) = self.names.get(name).copied().filter(|_| k > 0.05) else { continue };
@@ -1268,6 +1274,59 @@ impl BloomBlaze {
                     let (u, life) = (self.rng.f32(), self.rng.range(0.05, 0.10));
                     self.creep(who, &r, limb, u, [0.42, 0.72, 1.0], 0.006, 1.5, life);
                 }
+            }
+        }
+    }
+
+    /// Somebody who runs on current, and it has got loose: it goes over every joint there is, and off the end of whatever has
+    /// been torn; there is smoke at the neck, where all of it goes through.
+    fn shorts(&mut self, who: Id, r: &[Round], e: &Woe, dt: f32, near: bool) {
+        // (for whoever cannot do with things that flash there are a third as many of them, and they stay longer)
+        let calm = CALM.load(Relaxed);
+        let (often, stay) = if calm { (0.34, 2.6) } else { (1.0, 1.0) };
+        const BLUE: [f32; 3] = [0.42, 0.72, 1.0];
+        let neck = r.get(6).or(r.last()).map_or(Vec3::ZERO, |q| q.a);
+        let away = 1.0 + (neck - self.eye).length() * 0.045;
+        if e.fit > 0.0 {
+            // the places where one part goes into another: shoulders, elbows, hips, knees, and the neck
+            const JOINTS_: [(u8, f32); 9] = [(7, 0.05), (8, 0.05), (11, 0.05), (12, 0.05), (9, 0.05), (10, 0.05), (13, 0.05), (14, 0.05), (6, 0.1)];
+            let want = (10.0 + 26.0 * e.fit) * dt * often;
+            for _ in 0..want as usize + self.rng.chance(want.fract()) as usize {
+                let (limb, u) = JOINTS_[self.rng.below(JOINTS_.len())];
+                if r.get(limb as usize).is_none_or(|q| q.r <= 0.0) {
+                    continue;
+                }
+                let life = self.rng.range(0.05, 0.11) * stay;
+                let far = (0.004 + 0.005 * e.fit * self.rng.f32()) * away;
+                self.creep(who, r, limb, u, BLUE, far, 1.2 + 1.2 * e.fit, life);
+            }
+            let f = self.waver(0.7);
+            self.glims.push(Glim { at: neck + (self.eye - neck).normalize_or_zero() * 0.6 + Vec3::Y * 0.1, hue: BLUE, power: (0.35 + 0.6 * e.fit) * f, range: 4.0 });
+            // eyes: there is nothing in front of the lamps now
+            self.glims.push(Glim { at: neck + Vec3::Y * 0.2, hue: [0.95, 0.97, 1.0], power: 0.30 + 0.25 * e.fit, range: 1.6 });
+        }
+        let smoke = (0.7 * e.fit).max(e.smoke);
+        if let Some(m) = self.names.get("smoulder").copied().filter(|_| smoke > 0.03) {
+            let want = 13.0 * smoke.sqrt() * dt;
+            if self.rng.chance(want) {
+                let at = neck + Vec3::new(self.rng.range(-0.06, 0.06), self.rng.range(-0.02, 0.05), self.rng.range(-0.06, 0.06));
+                self.toss(m, at, Vec3::Y, [1.0; 3], 0.6 + 0.7 * smoke, Vec3::ZERO, Tie::Loose, [1.0; 3], near, 0.0);
+            }
+        }
+        // ---- where something has been, and is not any more: the end of it, in the order of `droid::Seat`
+        for (i, k) in e.torn.into_iter().enumerate().filter(|t| t.1 > 0.03) {
+            let Some(q) = r.get([6, 4, 7, 11, 9, 13][i]) else { continue };
+            let at = q.a;
+            let out = (at - r[2].a.lerp(r[3].a, 0.5)).normalize_or(Vec3::Y);
+            if self.rng.chance((1.5 + 8.0 * k * k) * dt * often) {
+                let d = (out + Vec3::new(self.rng.range(-0.9, 0.9), self.rng.range(-0.9, 0.6), self.rng.range(-0.9, 0.9))).normalize_or(out);
+                let (long, life) = (self.rng.range(0.05, 0.17), self.rng.range(0.04, 0.09) * stay);
+                self.strike(Tie::Loose, at, at + d * long, BLUE, 0.0045 * away, 1.5, 0.28, life, near);
+                let f = self.waver(0.6);
+                self.glims.push(Glim { at: at + out * 0.1, hue: BLUE, power: 0.45 * k * f, range: 2.6 });
+            }
+            if let Some(m) = self.names.get("cable").copied().filter(|_| self.rng.chance((0.5 + 2.2 * k) * dt)) {
+                self.toss(m, at, out, BLUE, 0.5 + 0.6 * k, Vec3::ZERO, Tie::Loose, [1.0; 3], near, 0.0);
             }
         }
     }
@@ -1422,7 +1481,7 @@ impl BloomBlaze {
                 }
             }
             // (nobody is drawn with an arrow going on behind them for a moment)
-            let hit = c.is_some_and(|c| q.age > 0.03 && c.near(to, 0.34).any(|(p, id)| id != q.by && to.y > p.y && to.y < p.y + 1.75));
+            let hit = c.is_some_and(|c| q.age > 0.03 && c.meets(to, q.by));
             q.at = to;
             if hit {
                 q.held = dt.max(0.001);
@@ -1989,6 +2048,7 @@ impl BloomBlaze {
     /// How much may flicker, 0 .. 1: `Prefs`.
     #[func]
     fn flicker(&self, k: f32) {
+        bloom_core::anim::reel::CALM.store(k < 0.5, Relaxed);
         CALM.store(k < 0.5, Relaxed);
     }
     /// How hard it rains.
@@ -2192,13 +2252,14 @@ impl BloomBlaze {
         let v: VarArray = self.heard.drain(..).map(|(k, at, v, on)| varray![if k == 100 { "mag" } else if k == Stuff::Hull as u8 { "paper" } else { "brass" }, conv::v3(at), v, on as i64].to_variant()).collect();
         v.to_variant()
     }
-    /// Who is on fire or being eaten through near by: `[who, where, how much of the one, and of the other]`, or nothing.
+    /// Who is on fire or being eaten through near by, or has current in them that will not let go, or a cable that spits:
+    /// `[who, where, how much of the first, of the second, the third and the fourth]`, or nothing.
     #[func]
     fn ailing(&self) -> Variant {
         if self.ill.is_empty() {
             return Variant::nil();
         }
-        let v: VarArray = self.ill.iter().map(|(who, at, fire, acid)| varray![*who as i64, conv::v3(*at), *fire, *acid].to_variant()).collect();
+        let v: VarArray = self.ill.iter().map(|(who, at, k)| varray![*who as i64, conv::v3(*at), k[0], k[1], k[2], k[3]].to_variant()).collect();
         v.to_variant()
     }
     /// Milliseconds an ordinary frame of this takes; and how many of each there are.
@@ -2234,11 +2295,12 @@ impl BloomBlaze {
             m.prongs.extend(p.chunks_exact(2).map(|p| [p[0], p[1]]));
         }
     }
-    /// Somebody who is not in any world, for the studio, and what is the matter with them: `alight chill acid limp`.
+    /// Somebody who is not in any world, for the studio, and what is the matter with them: `alight chill acid limp`, and of an
+    /// android `fit smoke torn_neck torn_al torn_ar torn_ll torn_lr`.
     #[func]
     fn guest(&mut self, id: i64, rig: Gd<NpcRig>, woe: VarDictionary) {
         let f = |k: &str| woe.get(k).and_then(|v| v.try_to::<f64>().ok()).unwrap_or(0.0) as f32;
-        let e = Woe { alight: f("alight"), chill: f("chill"), acid: f("acid"), limp: [f("limp"), 0.0, 0.0, f("limp")], ..Default::default() };
+        let e = Woe { alight: f("alight"), chill: f("chill"), acid: f("acid"), limp: [f("limp"), 0.0, 0.0, f("limp")], fit: f("fit"), smoke: f("smoke"), torn: [f("torn_neck"), 0.0, f("torn_al"), f("torn_ar"), f("torn_ll"), f("torn_lr")], ..Default::default() };
         self.guests.retain(|g| g.0 != id as Id);
         self.guests.push((id as Id, rig, e));
     }

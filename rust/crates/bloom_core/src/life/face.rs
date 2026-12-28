@@ -87,7 +87,9 @@ impl Stage {
             a.feel(if well { "joy" } else { "surprise" }, 0.35);
         }
         let given = self.soc.p(id).given.clone();
+        let put = self.get(id).is_some_and(|a| a.put);
         let deed = match (m, well) {
+            _ if self.soc.p(id).made() => super::clockwork::touched(self.soc.p(id), m == Move::Hug, well),
             (Move::Hug, true) => format!("You put your arms round {given}, and are held on to."),
             (Move::Hug, false) => format!("You go to hug {given}. They step back."),
             (Move::Arm, true) => format!("You touch {given}'s arm. They let you."),
@@ -96,7 +98,7 @@ impl Stage {
         self.soc.p_mut(id).keep_word(now, Voice::Deed, deed);
         let said = line(&self.soc, id, PLAYER, &Topic::Touched(m == Move::Hug, well), &mut r);
         self.soc.p_mut(id).keep_word(now, Voice::Them, said.clone());
-        let act = match (m, well) { (Move::Hug, true) => Act::Hug, (Move::Arm, true) => Act::Nod, (_, false) => Act::BackOff };
+        let act = match (m, well) { _ if put => Act::None, (Move::Hug, true) => Act::Hug, (Move::Arm, true) => Act::Nod, (_, false) => Act::BackOff };
         Some(Taken { well, said, act })
     }
 
@@ -163,7 +165,9 @@ impl Stage {
         // what is pointed at them, what they are holding, and what was done to them with one
         v.extend(self.thinks_of_arms(id, r));
         v.extend(s.broods_on_arms(id, r));
-        v.extend(s.on_their_mind(id));
+        v.extend(if q.made() { s.on_its_mind(id, r) } else { s.on_their_mind(id) });
+        // (and whatever they have to do with one of those who were made: `dealings`)
+        v.extend(self.thinks_of_them(id));
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         v.truncate(5);
         let k: Vec<f32> = v.iter().map(|x| x.0 * x.0).collect();
@@ -284,7 +288,7 @@ mod tests {
     fn two(adult: bool, f: impl Fn(&Person) -> bool) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) == adult && p.age(&c) > 9.0 && p.role != Role::Stock && f(p) }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 9.0 && p.role != Role::Stock && f(p) }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);

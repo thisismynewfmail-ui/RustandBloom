@@ -19,6 +19,7 @@ use crate::anim::Stance;
 use crate::civ::arch::*;
 use super::build::Place;
 use crate::civ::town::{SpotKind, LOT, ROAD, WALL_T, WILD};
+use crate::droid::Go;
 use crate::rng::{hash, Rng};
 use crate::world::block::{self, *};
 use crate::world::chunk::{Reader, Store};
@@ -86,6 +87,11 @@ pub enum Event {
     /// a door moved: the light is the same but the picture is not
     Door { x: i32, y: i32, z: i32 },
     Blood { at: Vec3, dir: Vec3, amount: f32 },
+    /// what runs out of whoever has no blood, in whatever colour that is
+    Leak { at: Vec3, dir: Vec3, amount: f32, hue: u32 },
+    /// a blow has arrived in something that is not flesh: what it is cased in, in which colour, and whether that has given; or a
+    /// piece of somebody has come away there (`off`). It is told before the `Strike` it belongs to
+    Rent { who: Id, part: Part, at: Vec3, dir: Vec3, force: f32, how: How, skin: super::iron::Skin, hue: u32, gives: bool, off: bool },
     Shot { from: Vec3, to: Vec3, by: Id },
     Spark { at: Vec3 },
     /// a line for the player, and what sort of line it is
@@ -161,6 +167,10 @@ pub struct Puppet {
     /// the latest blow, and all that has not passed off yet
     pub reel: Option<Reel>,
     pub woe: Woe,
+    /// whoever is only a head, or a head on a trunk, and lies, or sits in something, or is held: how (`Live::lie`)
+    pub lie: Option<glam::Affine3A>,
+    /// what they are put together out of, if that is how they came about (`anim::servo`)
+    pub make: Option<crate::anim::servo::Make>,
 }
 
 /// Everybody at a glance, taken at the start of each step.
@@ -188,6 +198,18 @@ pub struct Shade {
     pub wide: f32,
     /// a weapon, where everybody can see it
     pub arm: Option<Glimpse>,
+    /// only a head, or a head on a trunk (`berth`): where one stands to talk to it is `pos`, and that may be well below it
+    pub head: bool,
+    /// and it is in something, or in somebody's hands: it is in nobody's way
+    pub kept: bool,
+    /// made and not born, and what there is to be seen of that (`beheld`)
+    pub made: Option<super::beheld::Aspect>,
+}
+impl Shade {
+    /// The middle of whoever it is, for whatever comes from somewhere else.
+    pub fn middle(&self, up: f32) -> Vec3 {
+        if self.head { self.eye } else { self.pos + Vec3::Y * self.tall * up }
+    }
 }
 /// What anybody can see of a weapon in somebody's hands.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -216,6 +238,8 @@ pub enum Msg {
     ChatEnd,
     Say { from: Id, topic: Topic, secs: f32 },
     Words { from: Id, text: String },
+    /// the same, so many seconds from now: one lets people finish
+    Later { from: Id, text: String, secs: f32 },
     Felt(Felt),
     Look { at: Vec3, who: Id, pull: f32 },
     /// somebody has come to report something
@@ -224,6 +248,8 @@ pub enum Msg {
     Out { lot: Place, now: bool },
     /// somebody has let it be seen what they think of what one has on
     Stung { from: Id, how: f32 },
+    /// told to do something about the house: which line of the table (`chores::ROWS`)
+    Bid { from: Id, row: u8 },
 }
 
 /// A sound with a place, for ears.
@@ -237,7 +263,7 @@ pub struct Noise {
 }
 /// What somebody shouting is asking for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Plea { #[default] None, /** anybody at all */ Company, /** to be let out */ Help }
+pub enum Plea { #[default] None, /** anybody at all */ Company, /** to be let out */ Help, /** nothing: that is only the weight of somebody's feet, or of their work (`tread`) */ Weight }
 
 pub struct Stage {
     pub soc: Society,
@@ -291,6 +317,12 @@ pub struct Stage {
     pub(super) surveys: i32,
     /// how many more may let their eyes go this step
     pub(super) looks: i32,
+    /// and how many may look round for something to do (`chores`)
+    pub(super) tasks: i32,
+    /// who stands about here with nobody in, for want of anything to run on (`duty`)
+    pub(super) dark: Vec<(Id, Vec3)>,
+    /// what somebody was in the middle of when they went out of sight
+    pub(super) threads: FxHashMap<Id, super::chores::Chore>,
     /// how people were held when the world was put away, until they are back in it
     pub bonds: FxHashMap<Id, Bound>,
     pub crew: super::build::Crew,
@@ -316,6 +348,8 @@ pub struct Stage {
     pub(super) asked: FxHashMap<(Id, Id), u8>,
     /// who has a light on (`lamps`)
     pub(super) lamps: super::lamps::Lamps,
+    /// whoever has to be carried, and whoever sits in a lamp (`berth`, `attended`)
+    pub(super) heads: super::berth::Minding,
     /// what the player has on, and how it sits (`attire`)
     pub yours: super::attire::Dress,
     pub(super) raid_t: f32,
@@ -366,9 +400,14 @@ pub struct Stage {
     pub(super) lie: super::drive::Lie,
     /// stretches of road with something coming along them
     pub(super) sweeps: Vec<super::drive::Sweep>,
+    /// the belts and presses near enough to matter, and when they are next looked for (`scrap`)
+    pub(super) moving: Vec<props::Prop>,
+    pub(super) belt_t: f32,
     /// what hangs on the walls round the player for the time being, by the number it hangs there under
     pub papers: FxHashMap<u32, super::papers::Up>,
     pub(super) papers_t: f32,
+    /// current that has just been heard, and pieces of somebody that have not stopped yet (`spark`)
+    pub(super) sparks: super::spark::Sparks,
     /// and what somebody has torn down
     pub taken: FxHashSet<u32>,
 }
@@ -484,6 +523,9 @@ impl Stage {
             canister: vec![],
             surveys: 0,
             looks: 0,
+            tasks: 0,
+            dark: vec![],
+            threads: FxHashMap::default(),
             bonds: FxHashMap::default(),
             crew: super::build::Crew::new(seed),
             herd: vec![],
@@ -500,6 +542,7 @@ impl Stage {
             ushered: FxHashMap::default(),
             asked: FxHashMap::default(),
             lamps: Default::default(),
+            heads: Default::default(),
             yours: Default::default(),
             raid_t: 30.0,
             news_t: 3.0,
@@ -530,8 +573,11 @@ impl Stage {
             yard_t: 0.0,
             lie: Default::default(),
             sweeps: vec![],
+            moving: vec![],
+            belt_t: 0.0,
             papers: FxHashMap::default(),
             papers_t: 0.0,
+            sparks: Default::default(),
             taken: FxHashSet::default(),
         }
     }
@@ -558,6 +604,7 @@ impl Stage {
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
+        self.stirred();
         t.lap(0);
         self.muster_t -= dt;
         if self.muster_t <= 0.0 {
@@ -569,10 +616,12 @@ impl Stage {
         self.paths = 5;
         self.surveys = 2;
         self.looks = 4;
+        self.tasks = 2;
         for (to, m) in std::mem::take(&mut self.mail) {
             match m {
                 // what is said back is said a breath later
                 Msg::Say { from, topic, secs } if secs > dt => self.mail.push((to, Msg::Say { from, topic, secs: secs - dt })),
+                Msg::Later { from, text, secs } if secs > dt => self.mail.push((to, Msg::Later { from, text, secs: secs - dt })),
                 m => self.deliver(to, m),
             }
         }
@@ -583,6 +632,7 @@ impl Stage {
             let Some(mut a) = self.live[i].take() else { continue };
             self.notice(&mut a, &noises, dt);
             self.live_one(&mut a, dt);
+            self.but_for_the_flesh(&mut a);
             self.live[i] = Some(a);
         }
         t.lap(3);
@@ -597,10 +647,14 @@ impl Stage {
         self.pull_chains(dt);
         self.hear_bells();
         self.hear_news(dt);
+        self.notions();
         t.lap(5);
         self.fly(dt);
         self.bodies(dt);
         self.loose(dt);
+        self.strewn(dt);
+        self.mind_heads(dt);
+        self.at_the_works(dt);
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);
@@ -628,6 +682,7 @@ impl Stage {
     pub fn sit_in(&mut self, dt: f32) {
         self.glance();
         self.paths = 5;
+        self.tasks = 2;
         for i in 0..self.live.len() {
             let Some(mut a) = self.live[i].take() else { continue };
             self.live_one(&mut a, dt);
@@ -650,6 +705,7 @@ impl Stage {
         }
         self.fly(dt);
         self.bodies(dt);
+        self.strewn(dt);
     }
     #[cfg(test)]
     pub(super) fn glance_for_test(&mut self) {
@@ -697,25 +753,31 @@ impl Stage {
         self.grid.clear();
         for a in self.live.iter().flatten() {
             let q = self.soc.p(a.id);
+            let lay = a.lay.as_deref();
             self.shades.push(Shade {
                 id: a.id,
-                pos: a.pos,
+                // (whoever wants to speak to somebody in a lamp comes and stands under it)
+                pos: lay.map_or(a.pos, |l| l.stood_before(a.pos)),
                 vel: if self.frozen { Vec3::ZERO } else { a.vel },
                 yaw: a.yaw,
                 eye: a.eye(),
-                tall: a.tall,
+                tall: lay.map_or(a.tall, |l| l.top() - l.stood_before(a.pos).y),
                 stance: a.stance,
                 drawn: a.drawn,
-                sneak: matches!(a.stance, Stance::Crouch | Stance::Crawl) && !a.anchored,
+                // (whoever goes on their belly because they have to is not hiding from anybody)
+                sneak: matches!(a.stance, Stance::Crouch | Stance::Crawl) && !a.anchored && a.go != Go::Drag,
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
-                bare: q.wear.exposure(),
+                bare: q.bare(),
                 worn: a.dress.worn,
                 foe: if let React::Fight { foe, .. } = a.react { foe } else { 0 },
                 down: matches!(a.react, React::Down { .. }) || !q.alive(),
                 lit: a.lit,
                 kind: Being::Person,
-                wide: 0.27,
+                wide: if q.made() { a.bulk.r + 0.07 } else { 0.27 },
+                head: lay.is_some(),
+                kept: lay.is_some_and(|l| l.kept()),
+                made: q.droid.as_deref().map(super::beheld::Aspect::of),
                 arm: a.wield.piece.map(|piece| Glimpse { piece, what: a.wield.what, dir: a.wield.at.map_or(dir_of(a.yaw), |t| (t - a.eye()).normalize_or(dir_of(a.yaw))), charge: a.wield.charge }),
             });
         }
@@ -734,13 +796,16 @@ impl Stage {
                 sneak: y.crouch,
                 hurt: q.body.plight(),
                 blood: q.body.bleeding(),
-                bare: q.wear.exposure(),
+                bare: q.bare(),
                 worn: self.yours.worn,
                 foe: 0,
                 down: !q.body.conscious(),
                 lit: if self.hidden() { 0.0 } else { y.lit },
                 kind: Being::You,
                 wide: 0.27,
+                head: false,
+                kept: false,
+                made: q.droid.as_deref().map(super::beheld::Aspect::of),
                 arm: y.arm.map(|g| Glimpse { piece: g.piece, what: g.what, dir: y.look, charge: g.charge }),
             });
         }
@@ -790,6 +855,10 @@ impl Stage {
                 // and the one they would give a year's wages for, in somebody else's hand
                 let theirs = q.lore.wish.is_some_and(|w| w.whose != 0 && w.whose == a.focus.who && w.want > 0.45) && a.focus.until > self.time;
                 s.awe = if theirs && fear < 0.4 { 0.85 } else { 0.0 };
+                // (and what the sight of one of those who were made does to a face, for as long as it is that that they are looking at)
+                if let Some([dread, scorn, awe]) = super::beheld::on_the_face(a, self.time) {
+                    (s.dread, s.scorn, s.awe) = (s.dread.max(dread), s.scorn.max(scorn), s.awe.max(awe));
+                }
                 s
             },
             talk,
@@ -804,6 +873,8 @@ impl Stage {
             slung: slung(q, a.wield.piece),
             reel: a.reel,
             woe: Woe { cringe: a.cringe(), ..Woe::of(b) },
+            lie: a.lie,
+            make: q.droid.as_ref().map(|d| crate::anim::servo::Make { turn: a.lay.as_ref().map(|l| l.fall.turn), ..crate::anim::servo::Make::of(d, &crate::droid::code::Cast::of(&q.genome)) }),
         }
     }
 
@@ -850,6 +921,15 @@ impl Stage {
                 }
             }
         }
+        // whoever has to be carried may have been carried anywhere
+        for id in self.soc.strays() {
+            if !self.at.contains_key(&id) && !self.soc.live.contains(&id) && v.iter().all(|x| x.1 != id) {
+                let w = self.soc.whereabouts(id);
+                if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                    v.push((0.0, id));
+                }
+            }
+        }
         // and whoever is a long way from their own door: explorers, and people looking for somewhere to live
         let t = self.soc.clock.t;
         let far = self.soc.treks.iter().map(|k| (k.at(t), &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), &q.who))));
@@ -869,25 +949,31 @@ impl Stage {
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
         // whoever comes driving into sight is on the stage before anybody else, and over the number
         v.retain(|(_, id)| {
-            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone);
+            // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out)
+            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.p(*id).put();
             if drives {
                 self.embody(*id);
             }
             !drives
         });
-        let room = self.most.saturating_sub(self.at.len());
-        // (for some there is no room where they say they are: they do not keep the others out)
-        let mut left = room.min(12);
-        for (_, id) in v.into_iter().take(room.min(12) * 3) {
-            self.embody(id);
-            left -= self.at.contains_key(&id) as usize;
-            if left == 0 {
-                break;
+        // (those who were made have a number of their own, a quarter as many, and keep nobody who was born out of the street)
+        let (tin, folk): (Vec<(f32, Id)>, Vec<(f32, Id)>) = v.into_iter().partition(|q| self.soc.p(q.1).made());
+        for (v, most, made) in [(folk, self.most, false), (tin, self.most / 4, true)] {
+            let room = most.saturating_sub(self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made).count());
+            // (for some there is no room where they say they are: they do not keep the others out)
+            let mut left = room.min(12);
+            for (_, id) in v.into_iter().take(room.min(12) * 3) {
+                self.embody(id);
+                left -= self.at.contains_key(&id) as usize;
+                if left == 0 {
+                    break;
+                }
             }
         }
         if self.time as i32 % 8 == 0 {
             self.space.forget_far(c.x, c.z, 260.0);
         }
+        self.count_the_dark();
     }
 
     /// Send somebody off the stage at once.
@@ -904,9 +990,15 @@ impl Stage {
             self.swing(c, false);
         }
         let trip = self.drive_out(&mut a);
+        if let Some(j) = super::duty::thread(a.chore.take()) {
+            self.threads.insert(a.id, j);
+        }
         let q = self.soc.p_mut(a.id);
         q.at = a.pos.into();
         q.yaw = a.yaw;
+        if let Some(l) = &a.lay {
+            q.perch_mut().turn = l.fall.turn.to_array();
+        }
         if q.alive() {
             // whoever cannot leave is still there when nobody is looking
             if a.scene.free && a.bound == Bound::Free {
@@ -950,6 +1042,10 @@ impl Stage {
     /// Give someone from the diary a body and a place to put it.
     pub fn embody(&mut self, id: Id) {
         if self.at.contains_key(&id) || !self.soc.p(id).alive() || id < 2 {
+            return;
+        }
+        if self.soc.p(id).put() {
+            self.as_it_was_put(id);
             return;
         }
         let clock = self.soc.clock;
@@ -1019,25 +1115,27 @@ impl Stage {
     }
 
     /// A body for somebody, at a point, before it steps onto the stage.
-    fn body_of(&mut self, id: Id, at: Vec3) -> Live {
+    pub(super) fn body_of(&mut self, id: Id, at: Vec3) -> Live {
         let clock = self.soc.clock;
         let q = self.soc.p_mut(id);
         let ph = q.pheno();
         let tall = crate::body::shape::Shape::new(&ph, &crate::body::shape::Condition { age: q.age(&clock), fat: q.fat, muscle: q.muscle, pregnant: 0.0 }).h / 32.0;
         let mut a = Live::new(id, at, q.yaw, tall, self.soc.seed);
         a.bound = self.bonds.get(&id).copied().unwrap_or_default();
+        self.as_it_stands(&mut a);
         a
     }
 
     /// Onto the stage, just where they are.
-    fn enter(&mut self, mut a: Live) {
+    pub(super) fn enter(&mut self, mut a: Live) {
         let id = a.id;
         self.soc.live.insert(id);
         self.bonds.remove(&id);
         a.was = a.pos;
         a.gaze = a.pos + dir_of(a.yaw) * 5.0 + Vec3::Y * a.tall;
         a.look_key = self.soc.p(id).look_key();
-        if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free {
+        a.chore = self.threads.remove(&id);
+        if self.soc.p(id).follows == PLAYER && a.react.is_none() && a.bound == Bound::Free && !a.put {
             // they said they would come along, and that was before the night or the journey
             a.react = React::Follow { who: PLAYER };
         }
@@ -1149,7 +1247,7 @@ impl Stage {
     }
 
     /// A free bit of floor well inside a building, near something people use.
-    fn floor_in(&mut self, l: Place) -> Option<Vec3> {
+    pub(super) fn floor_in(&mut self, l: Place) -> Option<Vec3> {
         let e = Vec3::from(self.soc.entry(l));
         let near: Vec<Vec3> = self.soc.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().map(|s| Vec3::from(s.at)).filter(|p| (p.y - e.y).abs() < 1.6 && (p.x - e.x).hypot(p.z - e.z) > 2.6).collect();
         if near.is_empty() {
@@ -1159,7 +1257,7 @@ impl Stage {
         let mut r = Reader::new(&store);
         for _ in 0..5 {
             let at = near[self.rng.below(near.len())];
-            let taken: Vec<Vec3> = self.near(at, 4.0).map(|s| s.pos).chain(self.live.iter().flatten().filter_map(|a| a.goal)).collect();
+            let taken: Vec<Vec3> = self.near(at, 4.0).filter(|s| !s.kept).map(|s| s.pos).chain(self.live.iter().flatten().filter_map(|a| a.goal)).collect();
             let k = self.rng.f32() * 6.0;
             let q = self.space.beside(&store, at, 2, |p| {
                 let crowd = taken.iter().filter(|t| (**t - p).length_squared() < 0.8).count() as f32;
@@ -1193,6 +1291,11 @@ impl Stage {
         a.chat = None;
         a.breach = None;
         let Some(e) = self.soc.errands[a.id as usize].clone() else { return };
+        if let Some(s) = self.as_it_was_told(a, &e) {
+            // (one of those who were made, and somebody has told it: `sayso`)
+            a.plan = s;
+            return;
+        }
         let to = Vec3::from(e.to);
         let spot = e.lot.and_then(|l| self.soc.spot(l, e.spot)).copied();
         let arch = e.lot.map(|l| self.soc.arch(l));
@@ -1214,6 +1317,8 @@ impl Stage {
                 return;
             }
         }
+        // the road, somebody's door, somebody's counter: whoever is out on an errand (`duty`)
+        let sent = self.on_an_errand(a, &e);
         match e.goal {
             // under the sky: on a roll of blankets, near the fire, with somebody sitting up
             Goal::Sleep | Goal::Rest if e.lot.is_none() && self.soc.trek_of(a.id).is_some() => {
@@ -1251,12 +1356,26 @@ impl Stage {
                     s.push_back(Step::Go { to: at, ok: 1.7, pace: brisk });
                     // the last thing one does is put out the lamp, unless somebody is up
                     let lamp = self.find_prop(at, 3.6, |q| matches!(props::DEFS[q.kind as usize].what, Use::Light) && q.fill > 0.5);
-                    if let Some(q) = lamp.filter(|_| !self.near(at, 5.0).any(|o| o.id != a.id && matches!(o.stance, Stance::Stand | Stance::Sit))) {
+                    if let Some(q) = lamp.filter(|_| !self.near(at, 5.0).any(|o| o.id != a.id && !o.head && matches!(o.stance, Stance::Stand | Stance::Sit))) {
                         s.push_back(Self::use_it(&q));
                     }
                     s.push_back(Step::Lie { at, yaw, h });
                     s.push_back(Step::Stay(Stay::Bed));
                 }
+            }
+            Goal::Work if sent.is_some() => s = sent.unwrap_or_default(),
+            Goal::Work | Goal::Guard if self.soc.at_its_own_place(a.id, &e) => {
+                // whoever is there because they cannot be anywhere else finds something to do
+                if let Some(l) = e.lot.filter(|_| !there) {
+                    s.extend(self.open_up(a, l));
+                }
+                // (one page of the diary after another, and it is still between the same two shelves)
+                let in_there = !there && self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) == e.lot;
+                if !in_there {
+                    let at = spot.map_or(to, |sp| self.behind(&sp).map_or(to, |b| b.0));
+                    s.push_back(Step::Go { to: at, ok: if spot.is_some() { 0.6 } else { 2.0 }, pace: brisk });
+                }
+                s.push_back(Step::Stay(Stay::Tend));
             }
             Goal::Work => {
                 let role = self.soc.p(a.id).role;
@@ -1396,7 +1515,8 @@ impl Stage {
                 } else {
                     s.push_back(Step::Mingle { turns: 6 });
                 }
-                s.push_back(Step::Stay(if e.goal == Goal::Chat { Stay::Mill } else { Stay::Seat }));
+                // (and there is no chair to be had under a lamp)
+                s.push_back(Step::Stay(if e.goal == Goal::Chat || e.lot.is_none() { Stay::Mill } else { Stay::Seat }));
             }
             Goal::Fun => {
                 let a0 = arch.unwrap_or(PARK);
@@ -1483,6 +1603,41 @@ impl Stage {
                 s.push_back(Step::Haggle { lot: l });
                 s.push_back(Step::Stay(Stay::Mill));
             }
+            Goal::Forage if e.lot.is_some_and(|l| self.soc.arch(l) == RECYCLER) => {
+                // with both arms in it, up to the elbow, and then in the next
+                let heaps = self.about(to, 26.0, 6.0, |q| matches!(q.kind, p::PART_HEAP | p::PART_BIN));
+                for _ in 0..3 {
+                    let Some(q) = (!heaps.is_empty()).then(|| self.rng.pick(&heaps).clone()) else { break };
+                    s.push_back(Step::Go { to: q.pos.into(), ok: 1.5, pace: Pace::Walk });
+                    s.push_back(Step::Face(q.pos.into()));
+                    s.push_back(Step::Do { act: Act::Gather, secs: 9.0, at: Some(Vec3::from(q.pos) + Vec3::Y * 0.5) });
+                }
+                s.push_back(Step::Stay(Stay::Mill));
+            }
+            Goal::Refit => {
+                let l = e.lot.unwrap_or_default();
+                // whoever it is about, and is standing about here, is told to come along
+                if self.get(e.with).is_some_and(|b| !b.put && b.bound == Bound::Free) {
+                    let door = self.counter(l).map_or(to, |c| c.0);
+                    self.over_to(e.with, door, l);
+                }
+                // whoever has it on them goes to the side where it is seen to; whoever comes about somebody else goes to the counter
+                let own = self.soc.p(a.id).made();
+                if !own {
+                    // (and first of all along the window)
+                    if let Some(q) = self.find_prop(to, 14.0, |q| matches!(q.kind, p::PLINTH | p::HEAD_SHELF)) {
+                        s.push_back(Step::Go { to: q.pos.into(), ok: 1.9, pace: Pace::Stroll });
+                        s.push_back(Step::Face(q.pos.into()));
+                        s.push_back(Step::Do { act: Act::Think, secs: 3.4, at: Some(Vec3::from(q.pos) + Vec3::Y * 1.4) });
+                    }
+                }
+                match self.counter(l) {
+                    Some((at, _)) => s.push_back(Step::Go { to: at, ok: 0.8, pace: Pace::Walk }),
+                    None => s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk }),
+                }
+                s.push_back(Step::Haggle { lot: l });
+                s.push_back(Step::Stay(if own { Stay::Still } else { Stay::Mill }));
+            }
             Goal::Stroll | Goal::Explore | Goal::Trade | Goal::Forage => {
                 s.push_back(Step::Go { to, ok: 2.5, pace: if e.goal == Goal::Stroll { Pace::Stroll } else { Pace::Walk } });
                 let work = e.goal == Goal::Forage || self.soc.trek_of(a.id).is_some_and(|t| t.leg == super::trek::Leg::Look && matches!(t.aim, super::trek::Aim::Fetch(_)));
@@ -1514,6 +1669,14 @@ impl Stage {
                 s.push_back(Step::Go { to, ok: 2.4, pace: Pace::Run });
                 s.push_back(Step::Stay(Stay::Still));
             }
+            Goal::Steal if e.with > PLAYER && self.soc.p(e.with).made() => {
+                // up to somebody who does not move, with a spanner; and away
+                s.push_back(Step::Go { to, ok: 2.6, pace: Pace::Sneak });
+                s.push_back(Step::Near { who: e.with, gap: 0.8, pace: Pace::Sneak });
+                s.push_back(Step::Strip { who: e.with });
+                s.push_back(Step::Go { to: Vec3::from(home.map_or(e.from, |h| self.soc.entry(h))), ok: 2.4, pace: Pace::Brisk });
+                s.push_back(Step::Stay(Stay::Mill));
+            }
             Goal::Steal => {
                 s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Sneak });
                 s.push_back(Step::Do { act: Act::Open, secs: 2.4, at: Some(to + Vec3::Y) });
@@ -1542,6 +1705,7 @@ impl Stage {
                 s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Run });
                 s.push_back(Step::Stay(Stay::Hide));
             }
+            Goal::Charge => s = self.steps_to_the_wall(a, to, e.lot),
         }
         // a full house has a line outside it
         if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
@@ -1578,7 +1742,7 @@ impl Stage {
         }
     }
 
-    fn standable(&mut self, at: Vec3) -> bool {
+    pub(super) fn standable(&mut self, at: Vec3) -> bool {
         self.space.stand(&self.store, at).is_some_and(|s| (s.height() - at.y).abs() < 0.7 && s.clear >= 13)
     }
 
@@ -1593,7 +1757,7 @@ impl Stage {
     }
 
     /// Where a customer stands, and who will serve them.
-    fn counter(&mut self, l: (u16, u16)) -> Option<(Vec3, Id)> {
+    pub(super) fn counter(&mut self, l: (u16, u16)) -> Option<(Vec3, Id)> {
         let lot = self.soc.land.towns[l.0 as usize].lots.get(l.1 as usize)?;
         let mut best = None;
         for (i, s) in lot.spots.iter().enumerate() {
@@ -1604,7 +1768,8 @@ impl Stage {
             let who = self.soc.owner(l, i as u16);
             let d = DIR[s.dir as usize % 4];
             let at = Vec3::from(s.at) + Vec3::new(d.0 as f32, 0.0, d.1 as f32) * 1.1;
-            let there = who != 0 && self.get(who).is_some_and(|k| (k.pos - Vec3::from(s.at)).length() < 4.0);
+            // (whoever has the whole place to see to is somewhere between the shelves, and comes when somebody stands there: `chores`)
+            let there = who != 0 && self.get(who).is_some_and(|k| (k.pos - Vec3::from(s.at)).length() < if matches!(k.plan.front(), Some(Step::Stay(Stay::Tend))) { 30.0 } else { 4.0 });
             if there || best.is_none() {
                 best = Some((at, if there { who } else { 0 }));
                 if there {
@@ -1624,6 +1789,10 @@ impl Stage {
         a.bearing = yaw;
         a.anchored = true;
         a.halt();
+    }
+    /// Is there anything of them to sit down on, and would the chair have it?
+    pub(super) fn has_a_lap(&self, id: Id) -> bool {
+        self.soc.p(id).droid.as_ref().is_none_or(|d| matches!(d.go(), Go::Walk | Go::Hop) && d.tall() < 2.1)
     }
     /// Nobody stays on a chair without meaning to. (In a bed is another matter.)
     pub fn slump(&mut self, a: &mut Live) {
@@ -1662,6 +1831,11 @@ impl Stage {
         a.dizzy = (a.dizzy - dt).max(0.0);
         let mut want = Vec3::ZERO;
         if !self.soc.p(a.id).alive() {
+            if a.lay.is_some() {
+                // (what there is left of somebody who was only a head goes on rolling for as long as it was going to)
+                self.lies(a, dt);
+                return;
+            }
             self.slump(a);
             a.stance = Stance::Down;
             a.act = Act::None;
@@ -1669,6 +1843,9 @@ impl Stage {
             return;
         }
         if a.posed {
+            return;
+        }
+        if self.stays_there(a, dt) {
             return;
         }
         self.handle_arms(a, dt);
@@ -1704,6 +1881,10 @@ impl Stage {
             self.live_through(a, dt);
             return;
         }
+        if a.react.is_none() && a.chat.is_none() && a.bound == Bound::Free && self.you.here && self.soc.p(a.id).made() && self.soc.p(a.id).follows == PLAYER && !self.soc.called_over(a.id) && !matches!(a.plan.front(), Some(Step::See)) {
+            // (it has looked at whatever it was, and is still coming along)
+            a.react = React::Follow { who: PLAYER };
+        }
         let react = a.react;
         if a.bound == Bound::Led && !matches!(react, React::Held { .. } | React::Down { .. } | React::Fight { .. }) {
             // on a chain there is only one thing to think about
@@ -1719,6 +1900,9 @@ impl Stage {
             if a.anchored && a.stance == Stance::Sit {
                 self.turn(a, a.bearing, dt * 0.6);
             }
+            if ((self.time * 20.0) as u32).wrapping_add(a.id) % 32 == 0 {
+                self.what_with_it(a);
+            }
             want = self.follow_plan(a, dt);
         }
         self.mind_dress(a);
@@ -1733,12 +1917,14 @@ impl Stage {
             want = glam::Quat::from_rotation_y(w) * want * 0.65;
         }
         self.drift(a, want, dt);
+        // (and there are those whom one hears coming: `tread`)
+        self.treads(a, dt);
         self.shut_doors(a, dt);
         self.live_through(a, dt);
     }
 
     /// Hours pass on the stage as they do off it, only one at a time.
-    fn live_through(&mut self, a: &mut Live, dt: f32) {
+    pub(super) fn live_through(&mut self, a: &mut Live, dt: f32) {
         a.idle += dt;
         if a.idle < 1.0 {
             return;
@@ -1750,14 +1936,16 @@ impl Stage {
         let there = a.arrived || matches!(a.plan.front(), Some(Step::Stay(_)));
         let held = self.soc.p(a.id).plight.as_ref().is_some_and(|q| q.sure > 0.45);
         let goal = self.soc.errands[a.id as usize].as_ref().map_or(Goal::Shop, |e| if held || a.bound != Bound::Free { Goal::Captive } else if there { e.goal } else { Goal::Shop });
+        let goal = if self.soc.p(a.id).made() { self.really(a, goal) } else { goal };
         let p = self.soc.p_mut(a.id);
         super::mind::spend(p, &ph, goal, hours);
         super::mind::famine(p, hours);
         // flesh knits by the calendar; it bleeds by the clock
         let whole = p.body.health();
         p.body.knit((hours - secs / 3600.0).max(0.0), &ph.med);
-        if p.fate.deathless {
-            // (theirs comes to a point a second, and this is in it)
+        if p.fate.deathless && !p.made() {
+            // (theirs comes to a point a second, and this is in it. Whoever was put together has a clock of their own for that, and one
+            // that is switched off is not to come to by it)
             p.body.endure(whole, 0.0);
         }
     }
@@ -1773,16 +1961,22 @@ impl Stage {
         let news = p.word.is_some() && goal != Some(Goal::Report) && !p.role.law();
         // or simply too many people in the room
         let full = p.crowded > 0.93 && !matches!(goal, Some(Goal::Solitude | Goal::Report | Goal::Sleep | Goal::Guard | Goal::Hide)) && a.rng.chance(0.25);
-        if news || full {
+        // or what they are for will not leave them alone (`duty`)
+        let itch = self.soc.homesick(a.id, goal);
+        if news || full || itch {
             a.pressed = self.time + 25.0;
         }
-        news || full
+        news || full || itch
     }
 
     /// Something remembered lying about, worth the walk now that there is nothing else on.
     fn tempted(&mut self, a: &mut Live) {
         let now = self.soc.clock.t;
         let q = self.soc.p(a.id);
+        if q.made() {
+            // (there is nothing in it for somebody who owns nothing)
+            return;
+        }
         let poor = (1.0 - q.coins / 30.0).clamp(0.0, 1.0);
         let greed = 0.25 * q.has_tag("greedy") as u8 as f32 + 0.2 * q.has_tag("sly") as u8 as f32 + 0.1 * q.has_tag("thrifty") as u8 as f32 - 0.25 * q.has_tag("honest") as u8 as f32;
         let me = a.pos;
@@ -1824,6 +2018,8 @@ impl Stage {
         let mut done = false;
         let mut want = Vec3::ZERO;
         match &step {
+            Step::Bear { who, what } => (want, done) = self.bears(a, *who, *what, dt),
+            Step::Claim { it, of, part } => (want, done) = self.claims(a, *it, *of, *part, dt),
             Step::Go { to, ok, pace } => match self.go(a, *to, *ok, *pace, dt) {
                 Reach::Going(v) => want = v,
                 Reach::There => done = true,
@@ -1877,7 +2073,8 @@ impl Stage {
                 done = self.turn(a, yaw_of(d), dt) || a.t > 1.5;
             }
             Step::Sit { at, yaw, h } => {
-                if self.free_seat(*at) || a.anchored {
+                // (there is no chair for whoever is three metres tall, or goes on tracks: they stand beside it)
+                if (self.free_seat(*at) || a.anchored) && self.has_a_lap(a.id) {
                     self.mount(a, *at, *yaw, *h, Stance::Sit);
                 }
                 done = true;
@@ -1951,7 +2148,10 @@ impl Stage {
                     a.act = if a.t < 1.8 { Act::Point } else { Act::None };
                     done = a.t > 5.0;
                 } else {
-                    done = true;
+                    // (whoever is between the shelves is on their way: there is no hurry, and no use in telling an empty counter)
+                    let comes = a.sub < 12.0 && self.get(*of).is_some_and(|k| matches!(k.plan.front(), Some(Step::Stay(Stay::Tend))));
+                    (a.t, a.sub) = if comes { (0.0, a.sub + dt) } else { (a.t, a.sub) };
+                    done = !comes;
                 }
             }
             Step::Lock { cell, shut } => {
@@ -2059,6 +2259,12 @@ impl Stage {
                     (a.act, a.tgt, done) = (Act::None, None, true);
                 }
             }
+            Step::Lead { who } => done = self.leads(a, *who, dt),
+            Step::Cuff { who } => done = self.cuffs(a, *who, dt),
+            Step::See => (want, done) = self.one_job(a, dt),
+            Step::Tells { who, what } => done = self.tells_it(a, *who, *what, dt),
+            Step::Regain { thing } => (want, done) = self.regains(a, *thing, dt),
+            Step::Refit { leg } => done = self.puts_on(a, *leg),
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)
@@ -2114,10 +2320,11 @@ impl Stage {
                 }
             }
             Step::Arm { thing } => done = self.pick_arm(a, *thing, dt),
+            Step::Strip { who } if self.soc.p(*who).made() => done = self.unscrew(a, *who, dt),
             Step::Strip { who } => done = self.strip(a, *who, dt),
             Step::Admire { secs } => done = self.turn_over(a, *secs, dt),
             Step::Fetch { item, at } => {
-                let k = self.things.iter().position(|t| t.stack.id == *item && (t.pos - *at).length() < 2.5);
+                let k = self.things.iter().position(|t| t.stack.id == *item && t.stack.lump.is_none() && (t.pos - *at).length() < 2.5);
                 if a.t - dt <= 0.0 {
                     a.act = if k.is_some() { Act::PickUp } else { Act::ScratchHead };
                     a.tgt = Some(*at);
@@ -2321,6 +2528,11 @@ impl Stage {
         }
         self.soc.next(a.id);
         a.lived = 0.0;
+        a.tend.fed = false;
+        // (there may be less of it than there was this morning. Whether it goes about at all is for `stays_there` to say)
+        let put = a.put;
+        self.as_it_stands(a);
+        a.put = put;
         self.script(a, false);
         self.change_between(a);
         if self.soc.p(a.id).word.is_none() {
@@ -2331,6 +2543,8 @@ impl Stage {
         } else if let Some((Goal::Drinkup | Goal::Fun | Goal::Revel, l)) = was {
             self.homeward(a, l);
         }
+        self.goes_home_from(a, was);
+        self.sees_to_theirs(a);
         a.look_key = self.soc.p(a.id).look_key();
     }
 
@@ -2370,8 +2584,7 @@ impl Stage {
     // ------------------------------------------------------------- walking
 
     pub fn legs(&self, a: &Live) -> Legs {
-        let b = &self.soc.p(a.id).body;
-        let sound = b.gait() > 0.5;
+        let sound = self.soc.p(a.id).gait() > 0.5 && matches!(a.go, Go::Walk | Go::Trot);
         // (a collar is round the neck: it ties neither hands nor feet)
         let loose = matches!(a.bound, Bound::Free | Bound::Led);
         let q = self.soc.p(a.id);
@@ -2387,7 +2600,19 @@ impl Stage {
                 *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
             }
         }
-        Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && loose, arms: loose && b.arms().iter().any(|a| *a > 0.45), drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, squeeze: false, scout: false }
+        let climbs = q.droid.as_ref().map_or_else(|| q.body.arms().iter().any(|a| *a > 0.45), |d| d.able().ladders);
+        let v = Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && loose, arms: loose && climbs, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, stairs: true, rungs: true, squeeze: false, scout: false };
+        let Some(d) = &q.droid else { return v };
+        let able = d.able();
+        // (what floats, swims; plate knows better than to try, until it is in there)
+        let v = Legs { stairs: able.stairs, rungs: able.ladders, swim: d.class() != crate::droid::Class::Labor || a.touch.water > 0.3, ..v };
+        match a.go {
+            // on its belly: under a good deal, over a kerb, and down no further than it can reach
+            Go::Drag => Legs { tall: a.tall.min(0.86), haul: a.haul.min(1.15), drop: 1.3, ..v },
+            // whatever goes on wheels takes a kerb, and that is all it takes
+            Go::Roll => Legs { swim: false, haul: 0.62, drop: 0.62, ..v },
+            _ => v,
+        }
     }
 
     /// The floor under a spot. Jars stand on shelves and voices come from head height, but what
@@ -2489,7 +2714,7 @@ impl Stage {
                 return if a.far.is_empty() && flat(to - a.pos).length() <= ok + 0.6 { Reach::There } else { Reach::Going(a.vel * 0.8) };
             }
         }
-        let body = self.soc.p(a.id).body.gait();
+        let body = self.soc.p(a.id).gait();
         let mut v = pace.speed() * (0.9 + 0.2 * (hash(a.id as u64, &[5]) % 100) as f32 / 100.0) * (0.75 + 0.25 * a.tall / 1.65) * body;
         // somebody dragging a leg is not to be hurried
         let hurry = (v / 1.2).clamp(0.1, 1.0);
@@ -2498,6 +2723,7 @@ impl Stage {
             Gait::Crawl => Stance::Crawl,
             Gait::Climb => Stance::Climb,
             Gait::Swim => Stance::Swim,
+            _ if a.go == Go::Drag => Stance::Crawl,
             _ => if pace == Pace::Sneak { Stance::Crouch } else { Stance::Stand },
         };
         v *= match w.gait { Gait::Crouch => 0.6, Gait::Crawl => 0.42, Gait::Swim => 0.6, _ => 1.0 };
@@ -2560,12 +2786,12 @@ impl Stage {
             dir = (dir + e * (0.8 - dist) * 0.7).normalize_or(dir);
         }
         // whoever we are after is not in our way
-        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } => who, _ => 0 };
+        let after = match a.react { React::Fight { foe, .. } => foe, React::Arrest { who, .. } | React::Help { who, .. } | React::Follow { who } | React::Shield { who, .. } => who, _ => 0 };
         // somebody is standing just where we are bound: wait our turn
         let me = a.pos;
         if last && after == 0 && a.far.is_empty() && dist < 2.2 && a.queue < 24.0 {
             let there = flat(to);
-            if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
+            if self.near(to, 1.1).any(|s| s.id != a.id && s.kind == Being::Person && !s.head && flat(s.pos - to).length() < 0.62 && s.vel.length() < 0.25 && (s.pos.y - to.y).abs() < 1.2) {
                 a.queue += dt;
                 a.stuck = 0.0;
                 self.turn(a, yaw_of(there - flat(me)), dt);
@@ -2580,7 +2806,7 @@ impl Stage {
         // step round people, or when it is too tight for that, edge past them
         let ease = (1.15 - a.stuck * 1.3).clamp(0.10, 1.0);
         let mut push = Vec3::ZERO;
-        for s in self.near(me, 1.7).filter(|s| s.id != a.id && !matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - me.y).abs() < 1.2) {
+        for s in self.near(me, 1.7).filter(|s| s.id != a.id && !s.kept && !matches!(s.stance, Stance::Sit | Stance::Lie | Stance::Side) && (s.pos.y - me.y).abs() < 1.2) {
             let r = flat(me - s.pos);
             let q = r.length().max(0.05);
             let ahead = -r.dot(dir) / q;
@@ -2594,6 +2820,10 @@ impl Stage {
                     v *= 1.0 - 0.3 * ease;
                 }
             }
+        }
+        if a.eyes.shun.is_some() {
+            // (and round one of those who were made, by whoever it makes uneasy, a good deal further off: `beheld`)
+            push += self.gives_a_berth(a, dir, after) * ease;
         }
         // not getting anywhere
         a.stuck += dt * hurry;
@@ -2829,9 +3059,7 @@ impl Stage {
     fn landed(&mut self, a: &mut Live, v: f32) {
         let force = (v - 9.0) * 4.2;
         let part = if a.rng.chance(0.5) { Part::ShinL } else { Part::ShinR };
-        let q = self.soc.p_mut(a.id);
-        let ph = q.pheno();
-        q.body.strike(part, How::Blunt, force, 0.0, &ph.med, &mut a.rng);
+        self.soc.p_mut(a.id).hurt(part, How::Blunt, force, 0.0, &mut a.rng);
         self.events.push(Event::Sound { name: "thud", at: a.pos, loud: 0.8 });
         a.feel("pain", force / 60.0);
         a.dare = 0.0;
@@ -2853,7 +3081,7 @@ impl Stage {
         });
         for c in shut {
             let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32, c.2 as f32 + 0.5);
-            if self.near(at, 1.1).any(|s| s.id != a.id) {
+            if self.near(at, 1.1).any(|s| s.id != a.id && !s.kept) {
                 a.doors.push((c, 1.0));
             } else {
                 self.swing(c, false);
@@ -2886,7 +3114,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let from = Vec3::new(4.5, 66.0, 2.5);
         // the far bank cannot be reached without a swim; a cage beyond it cannot be reached at all
         for (x, z) in (19..24).flat_map(|z| [(2, z), (7, z)]).chain((2..8).flat_map(|x| [(x, 19), (x, 23)])) {
@@ -2919,7 +3147,7 @@ mod tests {
     fn nobody_climbs_the_air() {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive()).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made()).expect("somebody");
         let mut a = Live::new(id, Vec3::new(4.5, 65.5, 4.5), 0.0, 1.6, 3);
         a.stance = Stance::Climb;
         a.vel.y = 2.2;
@@ -2953,7 +3181,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         for up in [1.49, 2.3, 6.0] {
             let mut a = Live::new(id, Vec3::new(5.5, 64.0 + up, 4.45), 0.0, 1.6, 3);
             let there = (0..500).any(|_| {
@@ -2980,7 +3208,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store.clone());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let (from, to) = (Vec3::new(5.5, 64.0, 5.5), Vec3::new(5.5, 64.0, 14.5));
         assert!(!st.space.path(&store, from, to, 0.6, &Legs::default(), 9000).1, "nobody hops a wall who need not");
         assert!(st.space.path(&store, from, to, 0.6, &Legs { squeeze: true, ..Default::default() }, 9000).1, "and nobody is kept in by one");
@@ -3003,7 +3231,7 @@ mod tests {
     fn to_the_foot_of_the_shelf() {
         use super::super::society::tests::world;
         let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         for up in [0.0, 0.5, 1.6, 2.2] {
             let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.6, 3);
             let there = (0..400).any(|_| {
@@ -3030,7 +3258,7 @@ mod tests {
             }
         }
         let mut st = Stage::new(world(5), store);
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
         let climb = |st: &mut Stage| {
             let mut a = Live::new(id, Vec3::new(4.5, 64.0, 4.5), 0.0, 1.6, 3);
             let to = Vec3::new(4.5, 65.0, 16.5);
@@ -3070,7 +3298,7 @@ mod tests {
         }
         for (from, to) in [(Vec3::new(4.5, 65.6, 5.5), Vec3::new(20.5, 67.0, 26.5)), (Vec3::new(18.5, 65.5, 15.9), Vec3::new(3.5, 67.0, 19.5)), (Vec3::new(12.5, 65.5, 13.8), Vec3::new(12.5, 66.0, 16.5))] {
             let mut st = Stage::new(world(5), store.clone());
-            let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
+            let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && st.soc.p(*i).body.gait() > 0.9).expect("somebody");
             st.live.push(Some(Box::new(Live::new(id, from, 0.0, 1.78, 3))));
             st.at.insert(id, 0);
             let mut a = st.live[0].take().expect("just put there");

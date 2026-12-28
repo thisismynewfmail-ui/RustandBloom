@@ -184,7 +184,7 @@ impl Stage {
         if matches!(act, "hand over" | "give") {
             let Some(p) = named.or_else(|| self.get(who).and_then(|a| a.wield.piece)) else { return "You have none to give.".into() };
             let Some(to) = to else { return "They are not close enough to hand anything to.".into() };
-            return self.part_with(who, to, p);
+            return self.gives_away(who, to, p);
         }
         if act == "refuse" {
             return self.give_back(who, named);
@@ -310,7 +310,7 @@ impl Stage {
     }
 
     /// Hand one in particular to somebody, for nothing.
-    pub(super) fn part_with(&mut self, who: Id, to: Id, p: Piece) -> String {
+    pub(super) fn gives_away(&mut self, who: Id, to: Id, p: Piece) -> String {
         let clock = self.soc.clock;
         if !self.soc.p(who).adult(&clock) || !self.soc.p(to).adult(&clock) {
             return "No. That is nothing for a child.".into();
@@ -506,7 +506,7 @@ mod tests {
         st.soc.p_mut(ids[0]).bag.add(Stack::armed(Piece::plain(Class::Knife)));
         st.soc.p_mut(ids[0]).bag.add(Stack::armed(Piece::plain(Class::Sword)));
         let n = st.soc.p(kid).name();
-        let l = st.part_with(ids[0], kid, Piece::plain(Class::Sword));
+        let l = st.gives_away(ids[0], kid, Piece::plain(Class::Sword));
         assert!(l.contains("nothing for a child") && !st.soc.p(kid).bag.iter().any(|s| s.arms().is_some_and(|p| p.class == Class::Sword)), "{n}: {l}");
     }
 }

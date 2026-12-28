@@ -56,7 +56,7 @@ const FAMES: &str = "hero|criminal|maker|saint|fool";
 const DEEDS: &str = "war|raid|peace|marriage|trade|plague|famine|disaster|wonder|heresy|hero|omen|invention";
 const CLUES: &str = "book|stone|letter|ledger|wall";
 told! {
-    PEOPLE "tell_people" "What this people tells itself. Once." [("origin", "text", "one or two sentences: how they say they came here"), ("belief", "text", "one clause that begins with 'that'"), ("taboo", "text", "a few words, to follow 'It is wrong to'"), ("hero", "text", "one sentence: a name, and what they did"), ("sayings", "list", "four to six short proverbs"), ("customs", "list", "three things they do on a certain day, each beginning with 'On the first of' and a month from MONTHS")];
+    PEOPLE "tell_people" "What this people tells itself. Once." [("origin", "text", "one or two sentences: how they say they came here"), ("belief", "text", "one clause that begins with 'that'"), ("taboo", "text", "a few words, to follow 'It is wrong to'"), ("hero", "text", "one sentence: a name, and what they did"), ("sayings", "list", "four to six short proverbs"), ("customs", "list", "three things they do on a certain day, each beginning with 'On the first of' and a month from MONTHS"), ("built", "text", "one or two sentences: what is handed down among them about androids")];
     FOUNDING "tell_founding" "How one of their places began, in two to four sentences: who came, what went wrong, what is left of it to see." [("place", "text", "a name from PLACES"), ("text", "text", "the story")];
     BOND "add_bond" "Something between two places that has not been forgotten: who owes whom, for what, and how it shows today." [("place", "text", "a name from PLACES"), ("other", "text", "another place, of this people or another"), ("kind", KNOTS, "which"), ("year", "number", "when it began"), ("text", "text", "one to three sentences, with both names in them")];
     SOUL "add_person" "Somebody a place still speaks of." [("name", "text", "their whole name"), ("place", "text", "a name from PLACES"), ("fame", FAMES, "what they are remembered as"), ("year", "number", "when"), ("text", "text", "what they did, and what became of them, one to three sentences")];
@@ -209,6 +209,8 @@ fn heed(g: &Ground, c: u8, call: &Call, had: &[Bit]) -> Result<Bit, String> {
                 hero: words(&a["hero"], 12, 300).unwrap_or_default(),
                 sayings: list(&a["sayings"]).iter().filter_map(|s| words(&json!(s), 5, 140).ok()).take(6).collect(),
                 customs,
+                // (whoever leaves that out leaves it as it stood)
+                built: words(&a["built"], 24, 420).map(|t| stop(&t)).unwrap_or_default(),
             })
         }
         "tell_founding" => {
@@ -318,7 +320,7 @@ fn question(h: &History, c: u8) -> Vec<Turn> {
     // what the annals have made of it, as a beginning
     let l = &h.lore;
     let told: Vec<String> = places.iter().take(4).filter_map(|p| l.bonds_of(p.id).next()).map(|b| b.text.clone()).chain(places.iter().take(2).filter_map(|p| l.founding(p.id).map(str::to_string))).collect();
-    let sys = "You keep the memory of an invented world: a dark, strange, pastoral land where nine peoples have lived side by side for six centuries without knowing how they came there, and where half-living machines come at night to count them and carry some away. Nobody knows what the machines are for.\n\nYou write by calling tools: every call is one entry in the book. It has to agree with the record you are given: places, years, who was at odds with whom. Build on the record: a famine leaves a debt, a wedding leaves a cup, a war leaves a field nobody will plough. Tie places to one another by name, and to places of the other peoples. If a call is refused you are told why; put it right.\n\nHow it is told: dry, plain, particular, a little crooked; short sentences; things one could see or be handed; one detail nobody would invent. Horror by understatement. No clichés, no 'ancient evil', no 'mysterious', nothing explicit, no real places or persons, no modern brands. Never mention models, tools, games or players in what you write.";
+    let sys = "You keep the memory of an invented world: a dark, strange, pastoral land where nine peoples have lived side by side for six centuries without knowing how they came there, and where half-living machines come at night to count them and carry some away. Nobody knows what the machines are for. Two of the nine, the metropolitans and those of the neon streets, build androids: they are put together, awake, bought and sold, and do other people's work; the others buy what those are done with, or will not have one in the house. An android is never one of the machines.\n\nYou write by calling tools: every call is one entry in the book. It has to agree with the record you are given: places, years, who was at odds with whom. Build on the record: a famine leaves a debt, a wedding leaves a cup, a war leaves a field nobody will plough. Tie places to one another by name, and to places of the other peoples. If a call is refused you are told why; put it right.\n\nHow it is told: dry, plain, particular, a little crooked; short sentences; things one could see or be handed; one detail nobody would invent. Horror by understatement. No clichés, no 'ancient evil', no 'mysterious', nothing explicit, no real places or persons, no modern brands. Never mention models, tools, games or players in what you write.";
     let ask = format!(
         "PEOPLE: {name}\nRULED BY: {}\nPLACES: {}\nRUINS: {}\nNEIGHBOURS: {}\nHOW THEY STAND: {}\nTHE RECORD (it is now {NOW}):\n{}\nTOLD ALREADY, for the tone, and to go beyond:\n- {}\nMONTHS: {}\n\nTell what this people remembers. In all: tell_people once; tell_founding for four places; add_bond five times, at least two of them with places of other peoples; add_person four times, one of them a criminal; add_secret for each of up to two ruins; add_legend three times; add_event three times; add_tale once. Make as many calls at a time as you can. When everything is told, call done.",
         h.ruler(c), own.join("; "), if dead.is_empty() { "none".into() } else { dead.join("; ") }, by.join("; "), ties.join(", "), past.join("\n"), told.join("\n- "), MONTHS.join(", ")
@@ -326,7 +328,7 @@ fn question(h: &History, c: u8) -> Vec<Turn> {
     vec![Turn::new(Who::System, sys), Turn::new(Who::User, ask)]
 }
 /// For a server that has no tools to give.
-const PLAIN: &str = "If you cannot call tools, answer with one JSON object and nothing else, in this shape: {\"origin\": \"\", \"belief\": \"that ...\", \"taboo\": \"\", \"hero\": \"\", \"sayings\": [\"\"], \"customs\": [\"On the first of ... they ...\"], \"foundings\": [{\"place\": \"\", \"text\": \"\"}], \"bonds\": [{\"place\": \"\", \"other\": \"\", \"kind\": \"grudge|debt|treaty|trade|kinship\", \"year\": 1, \"text\": \"\"}], \"people\": [{\"name\": \"\", \"place\": \"\", \"fame\": \"hero|criminal|maker|saint|fool\", \"year\": 1, \"text\": \"\"}], \"secrets\": [{\"ruin\": \"\", \"truth\": \"\", \"spot\": \"\", \"clue_place\": \"\", \"clue_on\": \"book|stone|letter|ledger|wall\", \"clue\": \"\"}], \"legends\": [{\"place\": \"\", \"text\": \"\"}], \"events\": [{\"year\": 1, \"kind\": \"war|raid|peace|marriage|trade|plague|famine|disaster|wonder|heresy|hero|omen|invention\", \"place\": \"\", \"with\": \"\", \"text\": \"\"}], \"tale\": {\"title\": \"\", \"text\": \"\"}}";
+const PLAIN: &str = "If you cannot call tools, answer with one JSON object and nothing else, in this shape: {\"origin\": \"\", \"belief\": \"that ...\", \"taboo\": \"\", \"hero\": \"\", \"sayings\": [\"\"], \"customs\": [\"On the first of ... they ...\"], \"built\": \"\", \"foundings\": [{\"place\": \"\", \"text\": \"\"}], \"bonds\": [{\"place\": \"\", \"other\": \"\", \"kind\": \"grudge|debt|treaty|trade|kinship\", \"year\": 1, \"text\": \"\"}], \"people\": [{\"name\": \"\", \"place\": \"\", \"fame\": \"hero|criminal|maker|saint|fool\", \"year\": 1, \"text\": \"\"}], \"secrets\": [{\"ruin\": \"\", \"truth\": \"\", \"spot\": \"\", \"clue_place\": \"\", \"clue_on\": \"book|stone|letter|ledger|wall\", \"clue\": \"\"}], \"legends\": [{\"place\": \"\", \"text\": \"\"}], \"events\": [{\"year\": 1, \"kind\": \"war|raid|peace|marriage|trade|plague|famine|disaster|wonder|heresy|hero|omen|invention\", \"place\": \"\", \"with\": \"\", \"text\": \"\"}], \"tale\": {\"title\": \"\", \"text\": \"\"}}";
 
 /// What comes back from whoever is asking.
 enum Post {
@@ -418,6 +420,9 @@ fn enter(h: &mut History, b: Bit) {
             let old = l.peoples.iter().position(|q| q.culture == p.culture).map(|i| l.peoples.remove(i)).unwrap_or_default();
             if p.hero.is_empty() {
                 p.hero = old.hero;
+            }
+            if p.built.is_empty() {
+                p.built = old.built;
             }
             // (there is always room for an old saying)
             p.sayings.extend(old.sayings.into_iter().take(6usize.saturating_sub(p.sayings.len())));

@@ -9,7 +9,8 @@ where their eyes are drawn.
 * **Eyes.** `field(angle)` is sharp for some thirty degrees and fades to the corner of the eye; each eye sees what
   the nose hides from the other, and a lost eye is a blind side. `clarity` takes in distance, light, crouching,
   cover and walls. A look adds to `Seen::sure`; nobody is noticed in an instant.
-* **Ears.** A `Noise` has a loudness in metres, and may be a plea. Walls muffle it.
+* **Ears.** A `Noise` has a loudness in metres, and may be a plea. Walls muffle it. (The feet of a loader, and a hammer at night, are a
+  `Plea::Weight`: what ears make of that is in [what people make of androids](androids-and-people.md), and so is what the first sight of one does.)
 * **Skin.** A `Felt` has a place, a force, a kind (bump, pat, grab, blow, current, heat) and somebody's hand behind it.
   `touched` decides what it means: the same hand is a comfort from one person and an outrage from another.
 * **Attention.** `Focus`: whatever pulls hardest has the eyes, for as long as it lasts. Eyes move first, then the

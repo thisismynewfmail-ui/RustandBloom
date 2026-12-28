@@ -108,11 +108,7 @@ impl Iron {
                 self.solid.b.clear();
             }
             let mut rounds = cast.limbs(t.who);
-            for (at, id) in cast.near((a + neck) * 0.5, 3.2) {
-                if id != t.who {
-                    rounds.push(Round { a: at + Vec3::Y * 0.1, b: at + Vec3::Y * 1.25, r: 0.17, vel: Vec3::ZERO });
-                }
-            }
+            rounds.extend(cast.pillars((a + neck) * 0.5, 3.2, t.who));
             if t.held {
                 rounds.push(you);
             }

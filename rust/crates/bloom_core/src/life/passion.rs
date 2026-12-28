@@ -198,10 +198,12 @@ impl Stage {
             }
             let ph = self.soc.p_mut(a.id).pheno();
             let like = self.soc.p(a.id).tie(w).map_or(0.0, |t| t.like + t.love);
-            let will = 0.10 + 0.20 * ph.temper.empathy + 0.75 * like + 0.18 * self.soc.p(a.id).has_tag("caring") as u8 as f32 - 0.4 * self.soc.p(a.id).crowded;
+            // (of whoever was made it gets as far as their face lets it, and as far as anybody takes them for somebody: `outlook`)
+            let out = self.soc.gets_through(w, a.id);
+            let will = (0.10 + 0.20 * ph.temper.empathy + 0.75 * like + 0.18 * self.soc.p(a.id).has_tag("caring") as u8 as f32) * out - 0.4 * self.soc.p(a.id).crowded;
             let now = self.soc.clock.t;
             a.met.insert(w, now);
-            a.feel("sadness", 0.12 * (1.0 + ph.temper.empathy).max(0.2));
+            a.feel("sadness", 0.12 * (1.0 + ph.temper.empathy).max(0.2) * out);
             if a.rng.f32() < will {
                 let at = self.shade(w).map(|s| s.pos + shoulder());
                 a.plan.push_front(Step::Do { act: Act::HoldHands, secs: 4.5, at });

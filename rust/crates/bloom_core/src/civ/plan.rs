@@ -110,6 +110,7 @@ pub fn build(o: &Order) -> Plan {
         let at = bare(&p.c, k, &v);
         set_down(&mut p.c, o, k, at);
     }
+    super::lately::arrive(&mut p.c, o);
     p
 }
 
