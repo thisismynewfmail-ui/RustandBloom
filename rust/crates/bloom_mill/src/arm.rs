@@ -133,9 +133,10 @@ impl Bench {
         }
         let l3 = tool.long();
         let fingers = self.on(hand, |k| k.tool(name, tool, h * 0.5, make));
-        // at rest it hangs half folded before its own foot
-        let far = if make == Make::Spine { 0.75 } else { 0.72 };
-        let home = (Vec3::new(0.0, (l1 + l2) * 0.42 + lift, -(l1 + l2) * far * 0.62), Vec3::new(0.0, -1.0, -0.25).normalize());
+        // at rest it hangs half folded before its own foot, its tool down, whichever way up the foot is
+        let all = l1 + l2;
+        let hangs = self.rest_of(foot).transform_vector3(Vec3::Y).y < -0.5;
+        let home = if hangs { (Vec3::new(0.0, all * 0.52 + lift + l3, -all * 0.34), Vec3::new(0.0, 1.0, -0.2).normalize()) } else { (Vec3::new(0.0, all * 0.42 + lift, -all * if make == Make::Spine { 0.46 } else { 0.45 }), Vec3::new(0.0, -1.0, -0.25).normalize()) };
         self.arms.push(Arm { name: name.into(), foot, upper, fore, wrist, tool: hand, lift, lead, l1, l2, l3, bend: 1.0, fingers, home, free: make == Make::Spine });
         self.arms.len() - 1
     }

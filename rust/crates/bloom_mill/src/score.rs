@@ -48,7 +48,7 @@ impl Ease {
             Ease::Soft => soft(x),
             Ease::In => x.powf(2.3),
             Ease::Out => 1.0 - (1.0 - x).powf(2.3),
-            Ease::Snap => { let y = 1.0 - (1.0 - x).powi(4); y + (x * std::f32::consts::PI * 2.0).sin() * 0.10 * (1.0 - x) * x * 3.0 }
+            Ease::Snap => { let u = x.powf(1.45); 1.0 - (1.0 - u).powf(3.4) + (x * std::f32::consts::PI * 2.0).sin() * 0.10 * (1.0 - x) * x * x * 4.0 }
             Ease::Hit => if x < 0.80 { (x / 0.80).powi(3) } else { 1.0 - ((x - 0.80) / 0.20 * std::f32::consts::PI).sin() * 0.05 },
             Ease::Stalk => if x < 0.42 { soft(x / 0.42) * 0.58 } else if x < 0.62 { 0.58 + ((x - 0.42) / 0.20 * std::f32::consts::TAU).sin() * 0.012 } else { 0.58 + soft((x - 0.62) / 0.38) * 0.42 },
             Ease::Oil => { let r = 0.12; let v = 1.0 / (1.0 - r); if x < r { v * x * x / (2.0 * r) } else if x > 1.0 - r { 1.0 - v * (1.0 - x) * (1.0 - x) / (2.0 * r) } else { v * (x - r * 0.5) } }

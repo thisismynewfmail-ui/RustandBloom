@@ -52,6 +52,7 @@ impl Score {
     }
     /// It makes sure where it is: taps, feels round, or only holds still over it a moment too long.
     pub fn makes_sure(&mut self, h: &mut Hand, m: &Hands, at: Spot, way: Vec3) {
+        self.to(h, before(at, way, 0.07), m.secs(self.dice.clone().range(0.30, 0.5)), Ease::Soft);
         match self.dice.weighted(&[1.0, 0.8, 0.3 + m.cruel * 1.4]) {
             0 => for _ in 0..self.dice.int(1, 3) {
                 let q = m.secs(self.dice.range(0.10, 0.17));
@@ -107,7 +108,7 @@ impl Score {
         for i in order {
             let a = a0 + i as f32 / bolts as f32 * std::f32::consts::TAU;
             let q = at.off(((x * a.cos() + y * a.sin()) * r).into());
-            self.to(h, before(q, d, 0.05), m.secs(self.dice.clone().range(0.18, 0.30)), Ease::Snap);
+            self.to(h, before(q, d, 0.05), m.secs(self.dice.clone().range(0.22, 0.36)), Ease::Soft);
             self.to(h, q, m.secs(0.10), Ease::Hit);
             let stuck = self.dice.chance(0.10 + 0.22 * m.worn);
             let secs = m.secs(self.dice.range(0.28, 0.55)) * if stuck { 2.2 } else { 1.0 };

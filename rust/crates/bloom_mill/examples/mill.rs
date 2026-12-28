@@ -4,6 +4,7 @@
 //!   mill one <station> out.png [option=0] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
+//!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill time                   how long it takes to work out where everything is
 //!   mill cube out.png [doll=nan,labor] [has=63,15,3,1] [size=300x300] [yaw=30] [k=0,0.4,0.8,1]    what the cube makes of somebody, from outside to shut
 //!   mill check [station]        what is wrong with them
@@ -152,6 +153,25 @@ fn main() {
                 return;
             }
             std::fs::write(words[2], out.png()).expect("somewhere to write to");
+        }
+        "trace" => {
+            // where an arm is, picture by picture: for finding out why it jumps
+            let m = station::by_id(words[1]).expect("there is no such station");
+            let spec = Spec { long: 6.0, ..Default::default() };
+            let rig = m.rig(&spec);
+            let seed = n("seed", 0.0) as u64;
+            let fig = Figure { has: [63, 63, 0b001111, 0b000011][seed as usize & 3], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize & 3]) };
+            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5 });
+            let k = rig.arm(o.get("arm").copied().unwrap_or("left"));
+            let (a, b) = (n("from", 0.0), n("to", 1.0));
+            let mut t = a;
+            while t < b {
+                let (p, f, _) = check::moment(m, &spec, &rig, Some(&s), &fig, t);
+                let x = f.bones[rig.arms[k].tool as usize];
+                let r = p.reach[k].unwrap();
+                println!("{t:6.2}  wrist {:.2}  tip {:.2}  {:?} -> {:?} {:.2}   way {:?} -> {:?} {:.2}  short {:.2}", Vec3::from(x.translation), x.transform_point3(Vec3::NEG_Y * rig.arms[k].l3), r.from, r.to, r.mix, r.way.0, r.way.1, r.way.2, f.short[k]);
+                t += n("step", 1.0 / 30.0);
+            }
         }
         "time" => {
             for m in station::ALL {

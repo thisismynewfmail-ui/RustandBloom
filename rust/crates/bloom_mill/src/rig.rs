@@ -371,7 +371,7 @@ impl Rig {
                 // (whoever is there already has nowhere to point: then it is the way the arm comes from)
                 let at = Vec3::from(self.frame(s, p, who, bones, 0).translation);
                 let (near, far) = (at - tip, (at - root).normalize_or(Vec3::NEG_Y));
-                let k = ((near.length() - 0.10) / 0.30).clamp(0.0, 1.0);
+                let k = ((near.length() - 0.12) / 0.60).clamp(0.0, 1.0);
                 far.lerp(near.normalize_or(far), k * k * (3.0 - 2.0 * k))
             }
             Way::With(b, d) => bones[b as usize].transform_vector3(d),

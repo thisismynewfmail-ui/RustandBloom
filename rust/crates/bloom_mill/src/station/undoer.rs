@@ -100,8 +100,8 @@ fn build(k: &mut Bench, s: &Spec) {
     // ---- the hands
     k.arm("left", [-1.55, 0.10, -0.75], [0.0, -30.0, 0.0], Size { upper: 1.25, fore: 1.20, heft: 0.21 }, Look::Bone, Tool::Tongs(0.40));
     k.arm("right", [1.55, 0.10, -0.75], [0.0, 30.0, 0.0], Size { upper: 1.25, fore: 1.20, heft: 0.21 }, Look::Bone, Tool::Tongs(0.40));
-    k.arm("key", [-0.62, 5.0, 0.55], [180.0, 0.0, 0.0], Size { upper: 1.35, fore: 1.35, heft: 0.17 }, Look::Insect, Tool::Key(0.30));
-    k.arm("saw", [0.62, 5.0, 0.55], [180.0, 0.0, 0.0], Size { upper: 1.35, fore: 1.30, heft: 0.19 }, Look::Mill, Tool::Saw(0.24));
+    k.arm("key", [-0.62, 5.0, 0.55], [180.0, 0.0, 0.0], Size { upper: 1.62, fore: 1.60, heft: 0.17 }, Look::Insect, Tool::Key(0.30));
+    k.arm("saw", [0.62, 5.0, 0.55], [180.0, 0.0, 0.0], Size { upper: 1.62, fore: 1.58, heft: 0.19 }, Look::Mill, Tool::Saw(0.24));
     k.arm("eye", [0.0, 5.02, -0.75], [180.0, 0.0, 0.0], Size { upper: 1.2, fore: 1.1, heft: 0.11 }, Look::Spine, Tool::Eye(0.20));
     k.block([0.0, 0.0, 1.9], [1.6, 2.2, 1.0]);
     k.both(|k| k.block([2.35, 0.0, 0.55], [1.05, 1.0, 1.75]));
