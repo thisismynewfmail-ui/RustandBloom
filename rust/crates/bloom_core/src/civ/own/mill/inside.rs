@@ -100,10 +100,10 @@ pub(super) fn furnish(k: &mut Work, h: &House, l: &Layout) {
 fn municipal(k: &mut Work) {
     // ================ the Intake: a rail for whoever waits, the list of prices, a bench, a clock
     for x in [14.7, 16.0] { put(k, p::ROPE_POST, (x, 1.0, 3.4), S); }
-    put(k, p::PRICE_LIST, (15.6, 2.0, 7.93), N);
+    put(k, p::PRICE_LIST, (15.6, 2.06, 7.93), N);
     put(k, p::CLOCK, (18.6, 3.3, 7.92), N);
     put(k, p::BENCH, (20.7, 1.0, 4.0), W);
-    put(k, p::TRASH, (16.4, 1.0, 3.35), S);
+    put(k, p::TRASH, (17.2, 1.0, 3.35), S);
     put(k, p::DOOR_BOARD, (19.5, 2.4, 1.95), N);
     k.place("intake", (14, 3, 20, 7), 1);
     // ================ the shop
@@ -137,14 +137,17 @@ fn municipal(k: &mut Work) {
     put(k, p::CLOCK, (31.9, 3.4, 20.0), W);
     k.place("partsorting", (24, 13, 31, 25), 1);
     // ================ -7: shelves with what was in their pockets, and the staff's own things
-    row(k, &[p::BELONGINGS, p::BELONGINGS, p::BELONGINGS, p::BELONGINGS], (10.15, 36.0), -6.0, N, 0.03);
+    // (on either side of the backbone in that wall)
+    row(k, &[p::BELONGINGS], (10.15, 36.0), -6.0, N, 0.03);
+    row(k, &[p::BELONGINGS, p::BELONGINGS], (13.1, 36.0), -6.0, N, 0.03);
     row(k, &[p::BELONGINGS, p::BELONGINGS, p::BELONGINGS], (10.0, 30.6), -6.0, E, 0.03);
     row(k, &[p::LOCKER, p::LOCKER, p::LOCKER, p::LOCKER, p::LOCKER, p::LOCKER, p::LOCKER], (17.0, 31.0), -6.0, W, 0.02);
     put(k, p::BENCH, (13.6, -6.0, 33.2), N);
     put(k, p::BENCH, (13.6, -6.0, 32.4), S);
     // ================ -14: where they mend one another
     put(k, p::ASSEMBLY_BENCH, (13.5, -13.0, 33.0), N);
-    row(k, &[p::PARTS_CABINET, p::CHARGING_POST, p::CHARGING_POST, p::PARTS_CABINET], (10.8, 36.0), -13.0, N, 0.30);
+    row(k, &[p::PARTS_CABINET], (10.2, 36.0), -13.0, N, 0.12);
+    row(k, &[p::CHARGING_POST, p::CHARGING_POST, p::PARTS_CABINET], (13.1, 36.0), -13.0, N, 0.12);
     put(k, p::TOOL_TROLLEY, (15.7, -13.0, 33.0), W);
     put(k, p::OIL_PUMP, (10.5, -13.0, 31.4), E);
     put(k, p::DIAGNOSTIC_FRAME, (10.7, -13.0, 33.6), E);
@@ -157,15 +160,15 @@ fn municipal(k: &mut Work) {
     put(k, p::BOOKCASE, (10.3, -20.0, 32.4), E);
     put(k, p::BENCH, (18.9, -20.0, 26.45), S);
     // ================ what has been left standing about
-    for (x, y, z) in [(6.2, -6.0, 1.7), (7.0, -6.0, 1.8), (6.4, -13.0, 1.7), (6.2, -27.0, 1.8), (28.9, -13.0, 35.3), (28.9, -20.0, 35.3), (28.8, -27.0, 35.3), (9.4, -46.0, 35.2), (10.2, -46.0, 35.3)] { put(k, p::BARREL, (x, y, z), N); }
-    for (x, y, z, d) in [(26.9, -6.0, 35.3, N), (7.3, -13.0, 1.6, S), (27.0, -20.0, 35.3, N), (7.2, -27.0, 1.6, S)] { put(k, p::LOCKER, (x, y, z), d); }
-    for (x, y, z) in [(5.4, -13.0, 1.5), (27.6, -27.0, 35.4), (22.6, -46.0, 35.4)] { put(k, p::BUCKET, (x, y, z), N); }
+    for (x, y, z) in [(6.2, -6.0, 1.7), (5.4, -6.0, 1.8), (6.4, -13.0, 1.7), (6.2, -27.0, 1.8), (28.9, -13.0, 35.3), (28.9, -20.0, 35.3), (28.8, -27.0, 35.3), (9.4, -46.0, 35.2), (10.2, -46.0, 35.3)] { put(k, p::BARREL, (x, y, z), N); }
+    for (x, y, z, d) in [(26.9, -6.0, 35.3, N), (8.6, -13.0, 1.6, S), (26.4, -20.0, 35.3, N), (8.6, -27.0, 1.6, S)] { put(k, p::LOCKER, (x, y, z), d); }
+    for (x, y, z) in [(5.4, -13.0, 1.5), (26.3, -27.0, 35.4), (22.6, -46.0, 35.4)] { put(k, p::BUCKET, (x, y, z), N); }
     for (x, y, z, d) in [(10.6, -46.0, 28.6, E), (22.4, -46.0, 28.6, W)] { put(k, p::ORE_CART, (x, y, z), d); }
 }
 fn black(k: &mut Work) {
     // ================ the Intake
     for z in [3.5, 4.6] { put(k, p::ROPE_POST, (11.4, 1.0, z), W); }
-    put(k, p::PRICE_LIST, (10.5, 2.0, 7.93), N);
+    put(k, p::PRICE_LIST, (10.5, 2.06, 7.93), N);
     put(k, p::CLOCK, (7.08, 3.3, 5.6), E);
     put(k, p::TRASH, (7.4, 1.0, 5.4), E);
     k.place("intake", (7, 3, 11, 7), 1);
@@ -197,6 +200,6 @@ fn black(k: &mut Work) {
     put(k, p::FILES, (10.3, -20.0, 4.2), E);
     put(k, p::BOARD_TABLE, (15.7, -20.0, 5.4), W);
     // ================ what has been left standing about
-    for (x, y, z) in [(5.4, -6.0, 1.7), (6.1, -13.0, 1.7), (5.4, -27.0, 1.7), (22.3, -13.0, 31.3), (22.3, -20.0, 31.3), (8.4, -46.0, 31.3), (9.2, -46.0, 31.2)] { put(k, p::BARREL, (x, y, z), N); }
-    for (x, y, z, d) in [(7.4, -6.0, 1.6, S), (7.6, -13.0, 1.6, S), (7.4, -27.0, 1.6, S)] { put(k, p::LOCKER, (x, y, z), d); }
+    for (x, y, z) in [(5.4, -6.0, 1.7), (6.1, -13.0, 1.7), (5.4, -27.0, 1.7), (22.3, -13.0, 31.3), (21.2, -20.0, 31.3), (8.4, -46.0, 31.3), (9.2, -46.0, 31.2)] { put(k, p::BARREL, (x, y, z), N); }
+    for (x, y, z, d) in [(8.6, -6.0, 1.6, S), (8.6, -13.0, 1.6, S), (8.6, -27.0, 1.6, S)] { put(k, p::LOCKER, (x, y, z), d); }
 }

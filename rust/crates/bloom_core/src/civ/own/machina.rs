@@ -1317,6 +1317,10 @@ pub(super) mod tests {
                 if !bench && l(x, y + 1, z)[3] >= 12 {
                     continue;
                 }
+                // (along the wall of faces of a works somebody goes with a lamp before her brow, and the racks have lamps of their own: `bloom_mill::station::vault`)
+                if unmakes(q.order.arch) && !bench && y < -14 && x < 4 {
+                    continue;
+                }
                 // (whatever is over it, or before it)
                 let k = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().map(|(a, b)| l(x + a, y + 1, z + b)).map(|c| c[0].max(c[1]).max(c[2])).max().unwrap_or(0);
                 let i = !bench as usize;
@@ -1391,7 +1395,7 @@ pub(super) mod tests {
         let mut bad = vec![];
         for p in some() {
             let c = &p.c;
-            let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| DEFS[q.kind as usize].solid && q.pos[1] < 2.0).map(prop_box).collect();
+            let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| DEFS[q.kind as usize].solid && (0.0..2.0).contains(&q.pos[1])).map(prop_box).collect();
             let free = |x: i32, z: i32| {
                 x >= 0 && z >= 0 && x < c.w && z < c.d
                     && (1..=3).all(|y| { let s = c.get(x, y, z); matches!(s, AIR | KEEP) || passable(s) && fast()[id(s) as usize].kind != Kind::Door })
@@ -1448,7 +1452,8 @@ pub(super) mod tests {
                 }
                 let foot = |a: f32, b: f32| {
                     let s = p.c.get((x + a).floor() as i32, (y - 0.01).floor() as i32, (z + b).floor() as i32);
-                    s == KEEP && y <= 1.01 || s != KEEP && !passable(s)
+                    // (a grating is a floor as well)
+                    s == KEEP && y <= 1.01 || s != KEEP && (!passable(s) || stand_height(s).is_some_and(|v| v >= 0.94))
                 };
                 let on = p.c.props.iter().any(|k| { let b = prop_box(k); (b[4] - y).abs() < 0.12 && x > b[0] - 0.1 && x < b[3] + 0.1 && z > b[2] - 0.1 && z < b[5] + 0.1 });
                 if !on && ![(0.0, 0.0), (0.2, 0.2), (-0.2, -0.2)].iter().all(|(a, b)| foot(*a, *b)) {

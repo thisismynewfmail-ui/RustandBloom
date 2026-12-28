@@ -525,13 +525,14 @@ pub fn bare(k: &mut Work, h: &House, l: &Layout) {
     inside::furnish(k, h, l);
 }
 
-/// Lots as they were written down when there was only a yard on them: what is to be found there is noted anew. Says how many there were. (What becomes of whoever was there: `life/mill/once.rs`.)
-pub fn afresh(lots: &mut [crate::civ::town::Lot]) -> usize {
+/// Lots as they were written down when there was only a yard on them, or a works that was drawn otherwise (`drawn`: as which of its drawings, [`numbers::DRAWN`]): what is to be found there is noted anew. Says how
+/// many there were. (What becomes of whoever was there: `life/mill/once.rs`.)
+pub fn afresh(lots: &mut [crate::civ::town::Lot], drawn: u16) -> usize {
     use crate::civ::own::machina::{unmakes, RECLAIM_YARD};
     let mut n = 0;
     for l in lots.iter_mut().filter(|l| unmakes(l.order.arch)) {
-        // (one knows it by the door)
-        if l.stand.uncell(l.entry[0], l.entry[2]) == (house((l.order.arch == RECLAIM_YARD) as u8).door, 0) { continue; }
+        // (one knows a yard by its door)
+        if drawn == numbers::DRAWN && l.stand.uncell(l.entry[0], l.entry[2]) == (house((l.order.arch == RECLAIM_YARD) as u8).door, 0) { continue; }
         *l = crate::civ::town::Lot { plot: l.plot, ..crate::civ::town::inspect(&l.order, l.stand) };
         n += 1;
     }
@@ -724,6 +725,25 @@ mod tests {
             }
         }
         held(bad);
+    }
+    /// What is noted down of a house that was drawn otherwise then, or was only a yard, is noted down anew; what is noted down of the house as it is stays as it was written, for there may be more in it than the drawing says.
+    #[test]
+    fn what_was_noted_down_of_an_older_drawing_is_noted_anew() {
+        use crate::civ::canvas::Stand;
+        for (h, p) in both() {
+            let stand = Stand { x: 100, y: 64, z: 200, w: h.w, d: h.d, rot: 1 };
+            let now = crate::civ::town::inspect(&p.order, stand);
+            let mut old = now.clone();
+            old.spots.truncate(1);
+            let mut v = [old.clone()];
+            assert_eq!((afresh(&mut v, numbers::DRAWN), v[0].spots.len()), (0, 1), "{}: it is the house of today", name(h));
+            assert_eq!((afresh(&mut v, numbers::DRAWN - 1), v[0].spots.len()), (1, now.spots.len()), "{}: it was drawn otherwise", name(h));
+            // (and a yard has its door somewhere else)
+            old.entry[0] += 3;
+            old.entry[2] += 3;
+            let mut v = [old];
+            assert_eq!((afresh(&mut v, numbers::DRAWN), v[0].spots.len(), v[0].entry), (1, now.spots.len(), now.entry), "{}: there was only a yard", name(h));
+        }
     }
     /// The cage stops where its well has a way in, one gets to that on foot on every floor, and there is always something to stand on there, whether the cage is there or not.
     #[test]

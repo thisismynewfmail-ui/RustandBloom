@@ -81,8 +81,11 @@ pub fn works_desk(m: &mut M, s: &Look, _: f32) {
     m.t(-2.6, y - 4.0, 9.4, 19.0, 13.6, 5.6, "steel_dark", black);
     m.t(-2.6, y + 8.4, 6.6, 21.0, 2.0, 11.0, dark, W);
     for q in LR { m.t(-2.6 + q * 9.9, y - 0.2, 6.4, 1.6, 9.2, 9.8, dark, W); }
-    m.quick(Motion::Flicker { on: 0.965 }, [-2.6, y + 4.0, 6.4], |m| m.glow(-2.6, y + 0.8, 6.4, 16.0, 7.2, 0.5, "screen", hx(0x7CFF8A)));
-    for i in 0..4 { m.t(-2.6 - 1.6 + (i % 2) as f32 * 1.0, y + 1.8 + i as f32 * 1.5, 6.05, 9.0 - (i * 3 % 5) as f32, 0.6, 0.1, "plastic", hx(0x0A2A12)); }
+    // (and what is written on it goes out with it)
+    m.quick(Motion::Flicker { on: 0.965 }, [-2.6, y + 4.0, 6.4], |m| {
+        m.glow(-2.6, y + 0.8, 6.4, 16.0, 7.2, 0.5, "screen", hx(0x7CFF8A));
+        for i in 0..4 { m.t(-2.6 - 1.6 + (i % 2) as f32 * 1.0, y + 1.8 + i as f32 * 1.5, 6.05, 9.0 - (i * 3 % 5) as f32, 0.6, 0.1, "plastic", hx(0x0A2A12)); }
+    });
     // ---- the tube: a horn at the height of a mouth
     m.bar([15.4, 30.0, 7.4], [15.4, 44.0, 7.4], 1.6, "brass", W);
     m.bar([15.4, 43.6, 7.4], [15.4, 46.4, 4.0], 1.6, "brass", W);
@@ -109,10 +112,10 @@ pub fn peg_frame(m: &mut M, s: &Look, _: f32) {
             let x = PEGS[i * 7 + n][0];
             m.bar([x, y + 1.4, 1.8], [x, y - 0.4, -3.6], 1.5, "steel", W);
             m.bar([x, y - 0.6, -3.4], [x, y + 1.8, -6.2], 1.2, "steel", W);
-            m.b(x, y - 5.0, 1.2, 4.0, 2.8, 0.5, if (n + i * 7) % 5 == 3 { "paper" } else { "brass" });
+            m.b(x, y - 3.7, 1.2, 4.0, 2.8, 0.5, if (n + i * 7) % 5 == 3 { "paper" } else { "brass" });
             // (and it has run)
             let long = 6.0 + 16.0 * s.h(620 + (i * 7 + n) as i64);
-            m.t(x + 1.2 * (s.h(640 + (i * 7 + n) as i64) - 0.5), y - 5.4 - long, 1.8, 0.9, long, 0.2, "rust_plate", hx(0x3A2018));
+            m.t(x + 1.2 * (s.h(640 + (i * 7 + n) as i64) - 0.5), y - 3.9 - long, 1.8, 0.9, long, 0.2, "rust_plate", hx(0x3A2018));
         }
         m.b(0.0, y - 34.0, 3.4, 60.0, 31.0, 0.5, if s.culture == 3 { "cladding_black" } else { "tile_white" });
     }
