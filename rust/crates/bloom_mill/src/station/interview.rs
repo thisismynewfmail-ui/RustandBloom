@@ -402,7 +402,7 @@ fn dress(s: &Spec) -> Dress {
         paper: S::SHELL.into(S::BONE.ramp, 0.16, 8.0).run(0.05).polish(0.05),
         iron: S::BLACK_IRON.polish(0.6).rust(0.08, 6.0),
         hide: if black { S::RUBBER } else { S::HIDE.dyed(0x4A2A20, 0.6) },
-        light: if black { [0.78, 0.92, 1.10] } else { [1.25, 1.02, 0.62] },
+        light: if black { [0.95, 1.12, 1.35] } else { [1.50, 1.20, 0.72] },
         bulb: if black { S::LAMP_COLD.lit(1.2) } else { S::LAMP_AMBER.dyed(0xFFF2D0, 0.7).lit(1.25) },
         letters: if black { [190, 226, 255, shine(0.75)] } else { [255, 186, 74, shine(0.75)] },
         ink: if black { 0x8FB0C4 } else { 0xD8C890 },
@@ -535,7 +535,7 @@ fn board(k: &mut Bench, z: &Dress) {
     for (n, w) in ASK.into_iter().enumerate() {
         k.part(FLAP[n], [at[0], at[1] + 0.19, at[2] + 0.024 - 0.0006 * n as f32], |k| { k.cube([0.0, -0.18, 0.0], [2.86, 0.38, 0.010], S::OIL.polish(0.2)).draw(F::Front, |t, _| t.write((t.w - w.chars().count() as i32 * 8 + 2) / 2, (t.h - 10) / 2, w, 2, z.letters)); });
     }
-    k.lamp([at[0], at[1] - 0.10, at[2] - 0.55], if z.letters[2] > 200 { [0.35, 0.55, 0.75] } else { [0.85, 0.52, 0.20] }, 3.0);
+    k.lamp([at[0], at[1] - 0.10, at[2] - 0.55], if z.letters[2] > 200 { [0.50, 0.80, 1.10] } else { [1.20, 0.74, 0.28] }, 4.4);
     for (i, b) in BEAD.into_iter().enumerate() { k.part(b, [at[0] + 0.60 - 0.15 * i as f32, at[1] - 0.245, at[2] + 0.020], |k| { k.cube([0.0; 3], [0.080, 0.050, 0.030], z.bulb); }); }
 }
 
@@ -547,7 +547,7 @@ fn door(k: &mut Bench, s: &Spec, z: &Dress) {
     k.cube([x, 0.52, f - 0.015], [0.68, 1.04, 0.12], z.tin).panel(F::Front, 0.05);
     k.cube([x, 0.86, f - 0.080], [0.42, 0.13, 0.014], z.brass).sign(F::Front, "OUT", 1, 0x1C1410);
     k.gut(&[(Vec3::new(x + 0.27, 1.00, f - 0.07), 0.018), (Vec3::new(x + 0.27, 1.01, f - 0.13), 0.026), (Vec3::new(x + 0.19, 1.01, f - 0.13), 0.018)], 6, z.brass);
-    k.part("pane", [x, 1.64, f + 0.065], |k| { k.cube([0.0, 0.0, 0.0], [0.70, 1.26, 0.02], if s.house == 1 { S::LAMP_COLD.lit(0.92).polish(0.8) } else { S::LAMP_AMBER.dyed(0xE8DCA8, 0.75).lit(1.05).polish(0.8) }); k.lamp([0.0, 0.1, -0.55], if s.house == 1 { [0.45, 0.65, 0.85] } else { [0.85, 0.70, 0.42] }, 2.6); });
+    k.part("pane", [x, 1.64, f + 0.065], |k| { k.cube([0.0, 0.0, 0.0], [0.70, 1.26, 0.02], if s.house == 1 { S::LAMP_COLD.lit(0.92).polish(0.8) } else { S::LAMP_AMBER.dyed(0xE8DCA8, 0.75).lit(1.05).polish(0.8) }); k.lamp([0.0, 0.1, -0.55], if s.house == 1 { [0.55, 0.82, 1.10] } else { [1.10, 0.88, 0.50] }, 3.6); });
     let dark = S::OIL.lit(0.7).polish(0.0);
     // (a shadow is flat: a head, shoulders, and an arm that takes a hat from its nail)
     let sh = k.part("shade", [x + 0.02, 1.06, f + 0.040], |k| { k.plate([0.0, 0.0, 0.0], &[[-0.20, 0.0], [0.20, 0.0], [0.215, 0.26], [0.17, 0.38], [0.055, 0.44], [0.050, 0.50], [0.092, 0.56], [0.098, 0.66], [0.050, 0.74], [-0.050, 0.74], [-0.098, 0.66], [-0.092, 0.56], [-0.050, 0.50], [-0.055, 0.44], [-0.17, 0.38], [-0.215, 0.26]], 0.006, dark); });
@@ -651,6 +651,7 @@ fn registrar(k: &mut Bench, s: &Spec, z: &Dress) {
 
 /// As large as a stove. The roller goes to and fro; what strikes it are ribs, each with a letter at its end. They stand up round it like the feathers of something.
 fn typewriter(k: &mut Bench, z: &Dress) {
+    let black = z.letters[2] > 200;
     k.taper([0.0, 0.94, -0.46], [1.04, 0.56], [0.0, 1.12, -0.42], [0.92, 0.42], z.iron).band(F::Sides, 0.03, 0.03, z.brass);
     k.cube_r([0.0, 1.045, -0.700], [0.70, 0.185, 0.030], [31.0, 0.0, 0.0], S::OIL.polish(0.6)).draw(F::Front, |t, _| t.write((t.w - 19) / 2, (t.h - 5) / 2, "NAMES", 1, [(z.ink >> 16) as u8, (z.ink >> 8) as u8, z.ink as u8, 255]));
     k.both(|k| { k.taper([0.48, 0.94, -0.46], [0.07, 0.52], [0.48, 1.25, -0.44], [0.05, 0.26], z.iron); });
@@ -689,6 +690,11 @@ fn typewriter(k: &mut Bench, z: &Dress) {
         });
         k.tube((root - x * 0.022).into(), (root + x * 0.022).into(), 0.017, 5, S::STEEL);
     }
+    // ---- there is something down there between them that glows, and more when it types
+    k.part("pit", [0.0, 1.135, -0.16], |k| {
+        k.gut(&(0..=6).map(|i| { let a = (i as f32 / 6.0 * 2.0 - 1.0) * 1.15; (Vec3::new(a.sin() * 0.31, 0.030 * a.cos(), 0.085 * a.cos() - 0.02), 0.018) }).collect::<Vec<_>>(), 5, if black { S::LAMP_COLD.lit(0.8) } else { S::EMBER });
+        k.lamp([0.0, 0.22, -0.10], if black { [0.34, 0.60, 0.95] } else { [1.10, 0.46, 0.13] }, 2.2);
+    });
     k.gut(&(0..=8).map(|i| { let a = (i as f32 / 8.0 * 2.0 - 1.0) * 1.34; (Vec3::new(a.sin() * 0.36, 1.115 + 0.05 * a.cos(), -0.12 + 0.10 * a.cos()), 0.026) }).collect::<Vec<_>>(), 6, S::IRON);
 }
 /// How far a rib has to turn to strike, in degrees.
@@ -710,7 +716,7 @@ fn lamp(k: &mut Bench, s: &Spec, z: &Dress) {
         k.lathe([0.0, 0.03, 0.0], [0.0, -1.0, 0.0], &[[0.030, 0.0], [0.046, 0.03], [0.046, 0.08], [0.075, 0.11], [0.190, 0.23], [0.205, 0.300]], 11, if s.house == 1 { S::PLATE_DARK.polish(0.8) } else { S::ENAMEL_GREEN.lit(1.15).polish(0.8) });
         k.lathe([0.0, -SHADE + 0.045, 0.0], [0.0, 1.0, 0.0], &[[0.196, 0.0], [0.180, 0.055], [0.070, 0.165], [0.020, 0.18]], 11, S::SHELL.lit(1.05).glow(0.5));
         k.lathe([0.0, -0.09, 0.0], [0.0, -1.0, 0.0], &[[0.026, 0.0], [0.030, 0.04], [0.056, 0.09], [0.046, 0.13], [0.012, 0.15]], 8, z.bulb);
-        k.lamp([0.0, -0.34, 0.0], z.light, 3.4);
+        k.lamp([0.0, -0.34, 0.0], z.light, 5.0);
     });
     let q = crate::kit::turn([0.0, 30.0, 0.0]).inverse();
     k.at_home(a, (q * Vec3::new(0.62, 0.62, 0.12)).into(), (q * Vec3::new(0.25, -1.0, 0.10).normalize()).into());
@@ -770,7 +776,7 @@ fn copies(k: &mut Bench, z: &Dress) {
 #[derive(Clone, Copy)]
 struct Office {
     drawer: [Id; 13], flap: [Id; 16], bead: [Id; 9], bar: [Id; BARS], carriage: Id, sheet: Id, chest: Id, registrar: Id, needle: [Id; 3], drum: Id, stamp: [Id; 4], teeth: [Id; 2], lid: Id, capsule: Id, strips: Id, blank: [Id; 2],
-    pane: usize, shade: Id, sleeve: Id, hat: Id, lamp: usize, light: usize, at: Id, to: Id, a: usize, b: usize, far: Id, end: Id, thing: [Id; 5], copy: [Id; 3], chair: Id, you: Id, near: Id,
+    pane: usize, shade: Id, sleeve: Id, hat: Id, lamp: usize, light: usize, pit: usize, at: Id, to: Id, a: usize, b: usize, far: Id, end: Id, thing: [Id; 5], copy: [Id; 3], chair: Id, you: Id, near: Id,
 }
 impl Office {
     fn of(rig: &Rig) -> Office {
@@ -778,7 +784,7 @@ impl Office {
         let l = |n: &str| { let b = rig.bone(n); rig.lamps.iter().position(|l| l.bone == b).unwrap_or(0) };
         Office {
             drawer: DRAWER.map(b), flap: FLAP.map(b), bead: BEAD.map(b), bar: BAR.map(b), carriage: b("carriage"), sheet: b("sheet"), chest: b("chest"), registrar: b("registrar"), needle: NEEDLE.map(b), drum: b("drum"), stamp: STAMP.map(b), teeth: [b("teeth.a"), b("teeth.b")],
-            lid: b("lid"), capsule: b("capsule"), strips: b("strips"), blank: [b("sheet.blank"), b("copy.blank")], pane: l("pane"), shade: b("shade"), sleeve: b("shade.arm"), hat: b("shade.hat"), lamp: rig.arm("lamp"), light: l("lamp.tool"), at: b("lamp.at"), to: b("lamp.to"), a: rig.arm("left"), b: rig.arm("right"), far: b("long.box"), end: b("long.end"),
+            lid: b("lid"), capsule: b("capsule"), strips: b("strips"), blank: [b("sheet.blank"), b("copy.blank")], pane: l("pane"), shade: b("shade"), sleeve: b("shade.arm"), hat: b("shade.hat"), lamp: rig.arm("lamp"), light: l("lamp.tool"), pit: l("pit"), at: b("lamp.at"), to: b("lamp.to"), a: rig.arm("left"), b: rig.arm("right"), far: b("long.box"), end: b("long.end"),
             thing: THING.map(b), copy: COPY.map(b), chair: b("chair"), you: b("you"), near: b("you.near"),
         }
     }
@@ -879,6 +885,8 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
     let (s, w) = (Spot::On(q.at, Vec3::ZERO), Way::To(Spot::On(q.to, Vec3::ZERO)));
     p.reach[q.lamp] = Some(crate::rig::Reach { from: s, to: s, mix: 1.0, arc: Vec3::ZERO, way: (w, w, 1.0), roll: 0.0, open: 0.0, shake: Vec3::ZERO });
     p.lamp[q.light] = 0.86 + 0.05 * stir(c * 2.0, sd ^ 64) + 0.35 * near;
+    // ---- what glows between the types
+    p.lamp[q.pit] = 0.62 + 0.12 * stir(c * 1.7, sd ^ 65) + 0.10 * stir(c * 7.0, sd ^ 66) + 0.30 * near;
     // ---- behind the pane somebody sits, and turns over a page
     p.lamp[q.pane] = 0.34 + 0.05 * stir(c * 0.8, sd ^ 71);
     let page = { let x = (c + 4.0).rem_euclid(21.0); if x < 1.4 { (x / 1.4 * PI).sin() } else { 0.0 } };
@@ -1085,6 +1093,7 @@ impl Interview<'_> {
         let mut last = [usize::MAX; 2];
         let mut n = 0;
         let platen = Spot::On(self.q.carriage, Vec3::ZERO);
+        s.lamp(self.q.pit, t, 0.12, 1.9);
         while t < end {
             if self.jam && secs > 1.8 && t > end - secs * 0.6 && self.a.t < t { self.jam = false; t = self.jams(s, t); }
             let mut i = s.dice.below(BARS);
@@ -1100,6 +1109,7 @@ impl Interview<'_> {
             t += s.dice.range(0.75, 1.3) / rate * stops;
             n += 1;
         }
+        s.lamp(self.q.pit, t, 0.6, 1.0);
         t
     }
     /// Two of them have come over at the same time, and hold one another fast. It stops; and for a moment there is nothing that asks anything.
@@ -1575,7 +1585,7 @@ impl Interview<'_> {
         let (near, up) = (self.before(0.86 - 0.14 * c, 46.0, 16.0), self.on_them());
         self.shines(s, t - 0.5, near, up, 1.0, Ease::Soft);
         let l = self.lamp.t;
-        self.glares(s, l - 0.1, 1.55);
+        self.glares(s, l - 0.1, 1.25);
         self.look(l, self.shade());
         self.look(l + 0.9, self.eyes());
         // ---- your name; or where you were last
@@ -1605,7 +1615,7 @@ impl Interview<'_> {
         self.look(t + 1.0, self.shade());
         self.draws(s, t, d + 0.4, 8.0, 7.0);
         // ---- they have said it. It goes on
-        if self.out { self.out = false; self.flickers(s, (t + 0.3).max(self.lamp.t), 1.55); }
+        if self.out { self.out = false; self.flickers(s, (t + 0.3).max(self.lamp.t), 1.0); }
         let more = 2.2 + 3.6 * c;
         let e = self.types(s, t + 0.10, d + more, 11.0, 0.55);
         let u = t + d;
@@ -1618,6 +1628,7 @@ impl Interview<'_> {
             self.look(u + 2.4, Spot::At(there([0.42, 0.98, -0.62])));
             self.look(u + 3.3, self.eyes());
             self.shines(s, u + 1.6, self.before(0.52, 40.0, 20.0), self.on_them(), 2.4, Ease::Oil);
+            s.lamp(q.light, u + 1.6, 2.4, 0.62);
             self.pulls(s, u + 3.4, 0.9, 0.6);
         }
         // ---- out with it, down with it; and the board turns over four times, and comes to a stop at none of them
@@ -1943,7 +1954,7 @@ impl Interview<'_> {
         let kind = c > 0.55 && s.dice.chance(0.75);
         self.shines(s, t - 0.6, self.before(far(0), round(0), up(0)), self.on_them(), 1.0, Ease::Soft);
         let l = self.lamp.t;
-        self.glares(s, l - 0.1, 1.3);
+        self.glares(s, l - 0.1, 1.2);
         let mut turn = 0;
         for i in 0..real {
             // ---- the same again
@@ -1952,7 +1963,7 @@ impl Interview<'_> {
                 let e = if i % 3 == 0 { Ease::Snap } else { Ease::Hit };
                 self.shines(s, t, self.before(far(i), round(i), up(i)), self.on_them(), 0.34, e);
                 s.sound(t + 0.02, "arm.mill.pawl", self.shade(), 0.35 + 0.05 * i as f32, 0.9 + 0.05 * i as f32);
-                s.lamp(q.light, t + 0.1, 0.1, 1.3 + 0.07 * i as f32);
+                s.lamp(q.light, t + 0.1, 0.1, 1.10 - 0.60 * near(i));
             }
             self.bead(s, i, t, true);
             s.sound(t, "arm.mill.tick", Spot::On(q.bead[i], Vec3::ZERO), 0.5, 1.0);

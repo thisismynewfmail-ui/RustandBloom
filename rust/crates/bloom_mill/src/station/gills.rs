@@ -1131,7 +1131,7 @@ impl Trip<'_> {
         }
         s.fx(t0 + 0.05, long, Fx::Water, Spot::at([x + 0.12, 4.25, 0.50]), [-0.12, -0.30, -1.0], w.much * 1.1);
         s.fx(t0 + 0.05, long, Fx::Water, Spot::at([x - 0.10, 3.30, 0.72]), [0.08, -0.05, -1.0], w.much * 0.9);
-        if w.warm { s.fx(t0, long * 0.8, Fx::Steam, Spot::limb(J::Chest, [0.0, 0.05, 0.0]), [0.0, 0.5, 0.1], 0.55 * w.much); s.fx(t0 + 0.2, long, Fx::Steam, Spot::at([x, 2.3, -0.2]), [0.0, 0.7, -0.5], 0.40 * w.much); }
+        if w.warm { s.fx(t0, long * 0.8, Fx::Steam, Spot::limb(J::Neck, [0.0, 0.38, 0.12]), [0.0, 0.5, 0.1], 0.55 * w.much); s.fx(t0 + 0.2, long, Fx::Steam, Spot::at([x, 0.75, 0.30]), [0.0, 0.5, 0.1], 0.35 * w.much); }
         // ---- it runs off them, and goes on running
         for (j, d) in [(J::AnkleL, 0.0), (J::AnkleR, 0.25), (J::ElbowL, 0.5)] { s.fx(t0 + 0.35 + d, long + 1.3, Fx::Water, Spot::limb(j, [0.0, -0.12, 0.0]), [0.0, -1.0, 0.0], 0.16); }
         s.sound(t1 + 0.12, "arm.mill.slosh", Spot::at([x, 0.4, -0.9]), 0.4, 0.9);
@@ -1418,7 +1418,7 @@ impl Trip<'_> {
         for i in 0..5 { let t = self.when(ARCH[i] + 0.02, from); let at = if i == 4 || s.dice.chance(0.45) { self.you() } else { self.next(i + 1) }; self.after(t, at); }
         // ---- the soil is off them once they are through the fourth, and nobody has seen it go
         let t = self.when(ARCH[3] - 0.02, from);
-        s.fx(t - 0.25, 0.9, if warm { Fx::Steam } else { Fx::Water }, Spot::limb(J::Chest, [0.0, 0.0, -0.05]), [0.0, 0.4, -0.5], 1.5);
+        s.fx(t - 0.25, 0.9, if warm { Fx::Steam } else { Fx::Water }, Spot::limb(J::Neck, [0.0, 0.38, 0.12]), [0.0, 0.4, -0.5], 1.5);
         s.deed(t, Deed::Clean);
         // ---- what comes off them; and what has been waiting for it
         let off = self.when(ARCH[where_] - 0.10, from);
@@ -1453,9 +1453,9 @@ impl Trip<'_> {
         s.lamp(q.coil, (t - 0.7).max(0.0), 0.9, if hot { 1.0 } else { 0.4 });
         s.sound(t - 0.1, "arm.mill.blow", Spot::On(q.bell, Vec3::new(0.0, 0.0, -0.5)), 0.55, 0.8);
         s.hum_to(t, secs + 0.3, "arm.on.mill.fan", Spot::On(q.bell, Vec3::new(0.0, 0.0, -0.5)), [0.6, 0.2], [1.0, 0.7]);
-        s.fx(t, secs, Fx::Steam, Spot::limb(J::Chest, [0.0, 0.05, -0.05]), [-0.3, 0.55, -0.55], 0.9);
+        s.fx(t, secs, Fx::Steam, Spot::limb(J::Neck, [0.0, 0.38, 0.12]), [-0.3, 0.55, -0.55], 0.9);
         s.fx(t + 0.1, secs, Fx::Steam, Spot::limb(J::Head, [0.0, 0.10, 0.0]), [-0.2, 0.8, -0.4], 0.5);
-        s.fx(t + 0.1, secs * 0.8, Fx::Water, Spot::limb(J::Chest, [0.0, -0.1, 0.0]), [-0.5, 0.1, -0.8], 0.4);
+        s.fx(t + 0.1, secs * 0.8, Fx::Water, Spot::limb(J::AnkleR, [0.0, -0.05, 0.0]), [-0.5, 0.1, -0.8], 0.4);
         self.waits(secs + 0.2);
         s.go(q.coils, Dof::Heat, self.t, 1.6, 0.0, Ease::Soft);
         s.lamp(q.coil, self.t, 1.2, 0.10);
@@ -1555,7 +1555,7 @@ impl Trip<'_> {
         let t = self.when(ARCH[g + 1] + 0.25, from);
         let gone = self.when(ARCH[3] - 0.10, from);
         self.washes_off(s, t, (gone - t - 0.6).max(0.4));
-        s.fx(gone - 0.45, 1.0, if warm { Fx::Steam } else { Fx::Water }, Spot::limb(J::Chest, [0.0, 0.0, -0.05]), [0.0, 0.4, -0.5], 1.6);
+        s.fx(gone - 0.45, 1.0, if warm { Fx::Steam } else { Fx::Water }, Spot::limb(J::Neck, [0.0, 0.38, 0.12]), [0.0, 0.4, -0.5], 1.6);
         s.deed(gone - 0.1, Deed::Clean);
         s.say(gone + 0.8, Voice::Watcher, "next");
         self.jolts(s, self.t, 3.0);
@@ -1663,7 +1663,7 @@ impl Trip<'_> {
         s.hum(t0, long, "arm.on.mill.brush", Spot::limb(J::Chest, [0.0; 3]), 0.5, 0.75);
         for n in 0..(long / BEAT) as i32 { let t = t0 + BEAT * n as f32; s.go(self.q.finger[2], Dof::RX, t, BEAT * 0.5, -8.0, Ease::Soft); s.go(self.q.finger[2], Dof::RX, t + BEAT * 0.5, BEAT * 0.5, -3.0, Ease::Soft); }
         s.go(self.q.finger[2], Dof::RX, t0 + long, 0.8, 0.0, Ease::Soft);
-        s.fx(t0, long, Fx::Steam, Spot::at([ARCH[2], 2.4, -0.3]), [0.0, 0.8, -0.4], 0.35);
+        s.fx(t0, long, Fx::Steam, Spot::at([ARCH[2], 0.75, 0.30]), [0.0, 0.6, 0.1], 0.35);
         let _ = e;
         if self.wakes {
             s.say(t0 + 1.2, Voice::Victim, "warm");
@@ -1728,7 +1728,7 @@ impl Trip<'_> {
         let hot = 1.6 + 0.8 * c;
         let t0 = self.t;
         self.dries(s, hot);
-        s.fx(t0 + 0.2, hot, Fx::Steam, Spot::limb(J::Chest, [0.0, -0.15, -0.1]), [0.2, 0.4, -0.6], 1.5);
+        s.fx(t0 + 0.2, hot, Fx::Steam, Spot::limb(J::Neck, [0.0, 0.38, 0.12]), [0.2, 0.4, -0.6], 1.5);
         s.deed(t0 + hot * 0.6, Deed::Better);
         if burnt {
             // (too long in one place. It is put out)
