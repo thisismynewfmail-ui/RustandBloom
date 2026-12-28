@@ -47,6 +47,7 @@ pub mod unwind;
 pub mod vault;
 pub mod weigh;
 pub mod wipe;
+pub mod throat;
 pub mod undoer;
 
 /// So small is a part that is not there just now.
@@ -310,7 +311,15 @@ pub fn by_id(id: &str) -> Option<&'static Make> {
 impl Make {
     /// Put one together.
     pub fn rig(&self, s: &Spec) -> Rig {
+        self.made(s, false)
+    }
+    /// The same without skin and paint, a hundred times as quickly: for whoever only wants to know where its parts and places are, or what its scores are.
+    pub fn bones(&self, s: &Spec) -> Rig {
+        self.made(s, true)
+    }
+    fn made(&self, s: &Spec, dry: bool) -> Rig {
         let mut b = Bench::new(crate::dice::mix(self.id.bytes().fold(s.variant as u64, |h, c| crate::dice::mix(h ^ c as u64)) ^ (s.house as u64) << 40));
+        b.dry = dry;
         (self.build)(&mut b, s);
         Rig::of(b)
     }

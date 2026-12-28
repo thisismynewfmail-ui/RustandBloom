@@ -105,6 +105,10 @@ pub struct Bench {
     /// what nobody walks through: corners below and above, in the room it stands in
     pub solid: Vec<[f32; 6]>,
     pub dice: Dice,
+    /// for the painting only, so that whatever is made has the same parts whether it is painted or not
+    paint: Dice,
+    /// nothing is skinned or painted: only parts, joints, places and arms are wanted
+    pub dry: bool,
     /// arms are made without the hoses that feed them, from now on: for thin ones, and where there are many
     pub bare: bool,
     bone: Id,
@@ -138,7 +142,7 @@ impl Bench {
     pub fn new(seed: u64) -> Bench {
         Bench {
             bones: vec![Bone { name: "base".into(), on: 0, rest: Affine3A::IDENTITY, free: false }],
-            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], solid: vec![], dice: Dice::new(seed), bare: false, bone: BASE, xf: Affine3A::IDENTITY,
+            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], solid: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
         }
     }
 
@@ -247,6 +251,7 @@ impl Bench {
         Cast { faces: self.faces.split_off(was.0), lumps: self.lumps.split_off(was.1) }
     }
     pub fn put(&mut self, c: &Cast, xf: Affine3A) {
+        if self.dry { return; }
         let x = self.xf * xf;
         let m = Mat3::from(x.matrix3);
         for f in &c.faces {
@@ -264,14 +269,16 @@ impl Bench {
     // ------------------------------------------------------------- faces
 
     fn lump(&mut self, p: impl IntoIterator<Item = Vec3>) {
+        if self.dry { return; }
         let x = self.xf;
         let (lo, hi) = boxed(p.into_iter().map(|p| x.transform_point3(p)));
         self.lumps.push(Lump { bone: self.bone, lo, hi });
     }
     fn tile(&mut self, m: Stuff, w: i32, h: i32, n: Vec3) -> u32 {
+        if self.dry { return 0; }
         // (what stands on a part that turns is painted as it stands when nothing has moved)
         let q = self.rest_of(self.bone).transform_vector3(self.xf.transform_vector3(n)).normalize_or(n);
-        let seed = self.dice.next();
+        let seed = self.paint.next();
         self.tiles.push(Tile::of(m, w, h, Facing::of(q), seed));
         self.tiles.len() as u32 - 1
     }
@@ -281,6 +288,7 @@ impl Bench {
         if b == BASE || q.free { q.rest } else { self.rest_of(q.on) * q.rest }
     }
     fn lay(&mut self, c: [Vec3; 4], n: Vec3, uv: [Vec2; 4], tile: u32, two: bool) {
+        if self.dry { return; }
         let x = self.xf;
         self.faces.push(Face { p: c.map(|q| x.transform_point3(q)), n: (Mat3::from(x.matrix3) * n).normalize_or(Vec3::Y), uv, tile, bone: self.bone, two });
     }
@@ -296,6 +304,7 @@ impl Bench {
     /// Eight corners: the four at the foot first (front left, front right, back right, back left, seen from above with the front
     /// at -z and the right at +x), then the four above them.
     pub fn hull(&mut self, c: [P3; 8], m: Stuff) -> Cut<'_> {
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let q = c.map(v);
         self.lump(q);
         let [a, b, c, d, e, f, g, h] = q;
@@ -350,6 +359,7 @@ impl Bench {
     /// Rings of corners, one after another, with skin between them: everything round is made of this. Every ring has as many corners as
     /// the first. `ends`: are the two ends closed?
     pub fn skin(&mut self, rings: &[Vec<Vec3>], ends: [bool; 2], m: Stuff) -> Cut<'_> {
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let n = rings[0].len();
         self.lump(rings.iter().flatten().copied().collect::<Vec<_>>());
         let long = |r: &Vec<Vec3>| (0..n).map(|i| (r[(i + 1) % n] - r[i]).length()).sum::<f32>();
@@ -399,6 +409,7 @@ impl Bench {
     }
     /// A flat piece within a round of corners.
     pub fn lid(&mut self, r: &[Vec3], n: Vec3, m: Stuff) -> u32 {
+        if self.dry { return 0; }
         let (x, y, _) = across(n);
         let c = r.iter().sum::<Vec3>() / r.len() as f32;
         let flat: Vec<Vec2> = r.iter().map(|p| Vec2::new((*p - c).dot(x), -(*p - c).dot(y))).collect();
@@ -437,6 +448,7 @@ impl Bench {
     /// A vessel: the same, with a wall so thick and open at the top, so that one can look into it. The line is of its outside, from
     /// the foot up.
     pub fn vessel(&mut self, at: P3, line: &[[f32; 2]], wall: f32, n: usize, out: Stuff, inside: Stuff) -> Cut<'_> {
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let c = v(at);
         let ring = |r: f32, y: f32| Self::round(c + Vec3::Y * y, Vec3::Y, r.max(0.002), n);
         let outer: Vec<Vec<Vec3>> = line.iter().map(|q| ring(q[0], q[1])).collect();
@@ -461,6 +473,7 @@ impl Bench {
     }
     /// A flat ring between two rounds of corners, looking up.
     fn brim(&mut self, a: &[Vec3], b: &[Vec3], m: Stuff) {
+        if self.dry { return; }
         let n = a.len();
         let long: f32 = (0..n).map(|i| (a[(i + 1) % n] - a[i]).length()).sum();
         let wide = (a[0] - b[0]).length();
@@ -511,6 +524,7 @@ impl Bench {
     /// A flat shape cut out of plate: corners across x and y, so thick along z, its middle at `at`. Corners go round one way; it need not be
     /// convex as long as every corner can be seen from its middle.
     pub fn plate(&mut self, at: P3, ring: &[[f32; 2]], thick: f32, m: Stuff) -> Cut<'_> {
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let c = v(at);
         let put = |z: f32| ring.iter().map(|p| c + Vec3::new(p[0], p[1], z)).collect::<Vec<_>>();
         let (a, b) = (put(-thick * 0.5), put(thick * 0.5));
@@ -573,7 +587,7 @@ impl Cut<'_> {
     pub fn draw(self, on: F, mut f: impl FnMut(&mut Tile, &mut Dice)) -> Self {
         for (k, t) in &self.of {
             if on.takes(*k) {
-                f(&mut self.b.tiles[*t as usize], &mut self.b.dice);
+                f(&mut self.b.tiles[*t as usize], &mut self.b.paint);
             }
         }
         self

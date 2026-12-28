@@ -41,6 +41,8 @@ pub enum Ease {
     Notch(u8),
     /// As a thing falls.
     Drop,
+    /// It gives up half way: stops there from so many hundredths of its time to so many, and is then driven through the rest by something stronger.
+    Driven(u8, u8),
 }
 impl Ease {
     pub fn at(self, x: f32) -> f32 {
@@ -57,6 +59,7 @@ impl Ease {
             Ease::Oil => { let r = 0.12; let v = 1.0 / (1.0 - r); if x < r { v * x * x / (2.0 * r) } else if x > 1.0 - r { 1.0 - v * (1.0 - x) * (1.0 - x) / (2.0 * r) } else { v * (x - r * 0.5) } }
             Ease::Notch(n) => { let n = n.max(1) as f32; let i = (x * n).floor().min(n - 1.0); let u = x * n - i; (i + soft((u / 0.45).min(1.0))) / n }
             Ease::Drop => x * x,
+            Ease::Driven(a, b) => { let (a, b) = (a.clamp(5, 80) as f32 / 100.0, b.clamp(6, 95) as f32 / 100.0); if x < a { soft(x / a) * 0.5 } else if x < b { 0.5 } else { 0.5 + 0.5 * Ease::Hit.at((x - b) / (1.0 - b)) } }
         }
     }
 }
@@ -314,6 +317,9 @@ pub struct Score {
     pub long: f32,
     pub dice: Dice,
     bones: Vec<(Id, Dof, Track)>,
+    /// parts and lamps that do nothing but what is written here, as long as it lasts
+    alone: Vec<Id>,
+    lone: Vec<usize>,
     spins: Vec<(Id, Vec3, Track)>,
     lamps: Vec<(usize, Track)>,
     arms: Vec<ArmPart>,
@@ -328,7 +334,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], spins: vec![], lamps: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -361,6 +367,15 @@ impl Score {
             Some(q) => if let Some(k) = q.2.0.first_mut() { k.v = to },
             None => self.bones.push((b, d, Track(vec![Key { t: 0.0, v: to, e: Ease::Line }]))),
         }
+    }
+    /// From here to the end this part does nothing but what is written for it: what the machine does with it by itself fades out as the score begins, and in again as it
+    /// ends. For whatever has a pose of its own that depends on how things are (lit or not, somebody in it or nobody), and would otherwise be moved twice.
+    pub fn mine(&mut self, b: Id) {
+        if !self.alone.contains(&b) { self.alone.push(b); }
+    }
+    /// The same for a lamp.
+    pub fn mine_lamp(&mut self, i: usize) {
+        if !self.lone.contains(&i) { self.lone.push(i); }
     }
     /// How far it would be along or about that axis at that moment.
     pub fn now(&self, b: Id, d: Dof, t: f32) -> f32 {
@@ -433,6 +448,12 @@ impl Score {
         let t = h.iter().map(|h| h.t).fold(0.0, f32::max);
         h.iter_mut().for_each(|h| h.t = t);
         t
+    }
+    /// Where it is when this begins, and where [`Score::home`] takes it: a place on a part that the machine moves by itself, so that the hand is where the habit has left it.
+    pub fn rests(&mut self, arm: usize, at: Spot, way: Way) {
+        let a = &mut self.arms[arm];
+        a.tip[0].0.v = at;
+        a.way[0].v = way;
     }
     /// Back to where it hangs when it has nothing to do.
     pub fn home(&mut self, h: &mut Hand, long: f32) {
@@ -747,6 +768,10 @@ impl Score {
 
     /// Lay it over what the machine does by itself. `now` is a clock that does not stop, for trembling.
     pub fn pose(&self, p: &mut Pose, t: f32) {
+        // (what is written for alone: the habit is laid aside, and comes back at the end)
+        let hers = { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; s(t / 0.22).min(s((self.long - t) / 0.45)) };
+        let habit: Vec<(Vec3, Quat, Vec3)> = self.alone.iter().map(|b| { let i = *b as usize; (std::mem::take(&mut p.slide[i]), std::mem::take(&mut p.turn[i]), std::mem::replace(&mut p.grow[i], Vec3::ONE)) }).collect();
+        let lit: Vec<f32> = self.lone.iter().map(|i| p.lamp.get_mut(*i).map_or(1.0, |l| std::mem::replace(l, 1.0))).collect();
         for (b, d, k) in &self.bones {
             let (v, i) = (k.at(t), *b as usize);
             match d {
@@ -767,6 +792,13 @@ impl Score {
             if let Some(l) = p.lamp.get_mut(*i) {
                 *l *= k.at(t);
             }
+        }
+        for (b, (at, q, g)) in self.alone.iter().zip(habit) {
+            let i = *b as usize;
+            (p.slide[i], p.turn[i], p.grow[i]) = (at.lerp(p.slide[i], hers), q.slerp(p.turn[i], hers), g.lerp(p.grow[i], hers));
+        }
+        for (i, was) in self.lone.iter().zip(lit) {
+            if let Some(l) = p.lamp.get_mut(*i) { *l = was + (*l - was) * hers; }
         }
         for (i, a) in self.arms.iter().enumerate() {
             if a.tip.len() < 2 && a.way.len() < 2 {
@@ -861,7 +893,7 @@ mod tests {
 
     #[test]
     fn every_way_of_going_somewhere_gets_there() {
-        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop] {
+        for e in [Ease::Line, Ease::Soft, Ease::In, Ease::Out, Ease::Snap, Ease::Hit, Ease::Stalk, Ease::Oil, Ease::Notch(4), Ease::Drop, Ease::Driven(30, 75)] {
             assert!(e.at(0.0).abs() < 1e-4 && (e.at(1.0) - 1.0).abs() < 1e-3, "{e:?} {} {}", e.at(0.0), e.at(1.0));
             for i in 0..200 {
                 let (a, b) = (e.at(i as f32 / 200.0), e.at((i + 1) as f32 / 200.0));

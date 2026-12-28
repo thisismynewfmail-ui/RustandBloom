@@ -1,13 +1,41 @@
 //! What can be wrong with a machine: parts that hang in the air, arms that do not reach, choreography that jumps, cues that nobody hears. The same
 //! questions are asked by the tests and by `mill check`.
 
-use crate::body::{Body, Figure, WHOLE};
+use crate::body::{Body, Figure, Held, Part, J, WHOLE};
 use crate::kit::{Id, BASE};
 use crate::rig::{Frame, Pose, Rig};
 use crate::score::Score;
 use crate::station::{Job, Make, Now, Spec};
 use glam::Vec3;
 
+/// Whoever is there when a machine runs on heads, in the order in which a score knows them: the heads by place, held as it has them or upright in their collars; and after them whoever
+/// uses it, who stands before it (`by`: where, feet and front) and has their hands at a head that is near enough.
+pub fn company(rig: &Rig, f: &Frame, held: &[Held], heads: &dyn Fn(usize) -> Figure, by: (&Figure, Option<glam::Affine3A>), t: f32) -> Vec<Body> {
+    let mut who = vec![];
+    for i in 0..crate::station::throat::places(rig) {
+        let g = heads(i);
+        let g = Figure { has: Part::Head.bit(), ..g };
+        let h = match held.get(i) { Some(h) if h.neck => h.clone(), _ => { let s = rig.socket(&format!("neck.{i}")); Held { seat: f.bones[s.bone as usize] * glam::Affine3A::from_translation(s.at), neck: true, fight: 0.3, ..Default::default() } } };
+        who.push(g.pose(&h, t));
+    }
+    let (fig, Some(at)) = by else { return who };
+    let b = &fig.build;
+    let mut h = Held { seat: at * glam::Affine3A::from_translation(b.pos(J::Seat)), fight: 0.12, ..Default::default() };
+    if let Some(n) = who.iter().min_by(|a, c| a.pos(J::Neck).distance(at.transform_point3(b.pos(J::Chest))).total_cmp(&c.pos(J::Neck).distance(at.transform_point3(b.pos(J::Chest))))) {
+        h.sees = Some(n.pos(J::Head));
+        if n.pos(J::Neck).distance(at.transform_point3(b.pos(J::Chest))) < 0.62 {
+            let side = at.transform_vector3(Vec3::X) * 0.17;
+            let p = n.pos(J::Neck) + Vec3::Y * 0.10;
+            h.pins = vec![(J::WristL, p - side, 1.0), (J::WristR, p + side, 1.0)];
+        }
+    }
+    who.push(fig.pose(&h, t));
+    who
+}
+/// Where whoever uses a machine stands: before it, looking at it, an arm's length from the front of it.
+pub fn before(m: &Make) -> glam::Affine3A {
+    glam::Affine3A::from_rotation_translation(glam::Quat::from_rotation_y(std::f32::consts::PI), Vec3::new(0.0, 0.0, -(m.room[1] * 0.5 + 0.75)))
+}
 /// How everything stands at a moment, with somebody in it who is bent as it holds them.
 pub fn moment(m: &Make, spec: &Spec, rig: &Rig, s: Option<&Score>, fig: &Figure, t: f32) -> (Pose, Frame, Vec<Body>) {
     let mut p = rig.still();
@@ -18,7 +46,8 @@ pub fn moment(m: &Make, spec: &Spec, rig: &Rig, s: Option<&Score>, fig: &Figure,
     let mut f = rig.solve(&p, &who);
     if let Some(s) = s {
         for _ in 0..4 {
-            who = s.held(rig, &p, &f, &who, t).iter().map(|h| fig.pose(h, t)).collect();
+            let held = s.held(rig, &p, &f, &who, t);
+            who = if m.sort == crate::station::Sort::Head { company(rig, &f, &held, &|_| fig.clone(), (fig, Some(before(m))), t) } else { held.iter().map(|h| fig.pose(h, t)).collect() };
             f = rig.solve(&p, &who);
         }
     }
@@ -51,11 +80,12 @@ pub const HEAD: [Vec3; 2] = [Vec3::new(-0.18, 0.0, -0.20), Vec3::new(0.18, 0.39,
 
 /// What is wrong with the places for heads (sockets called `neck.0`, `neck.1` ..): nothing may be where a head is but what is made to touch one (parts whose
 /// names begin with `tip`), and one has to be able to see who it is.
-fn heads(m: &Make, rig: &Rig, f: &Frame, said: &str) -> Vec<String> {
+fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String> {
     let mut bad = vec![];
     for i in 0..6 {
         let Some(s) = rig.sockets.iter().find(|s| s.name == format!("neck.{i}")) else { break };
-        let at = f.bones[s.bone as usize] * glam::Affine3A::from_translation(s.at);
+        // (on its way from hand to hand it is where the score has it)
+        let at = who.get(i).map_or(f.bones[s.bone as usize] * glam::Affine3A::from_translation(s.at), |b| b.at(J::Neck));
         let back = at.inverse();
         let mut inside = 0;
         let mut who = String::new();
@@ -98,7 +128,7 @@ pub fn station(m: &Make) -> Vec<String> {
     if m.sort == crate::station::Sort::Head {
         for k in 0..8 {
             let (_, f, _) = moment(m, &spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);
-            let v = heads(m, &rig, &f, "left alone");
+            let v = heads(m, &rig, &f, &[], "left alone");
             if !v.is_empty() { bad.extend(v); break; }
         }
     }
@@ -114,8 +144,8 @@ pub fn station(m: &Make) -> Vec<String> {
             if m.sort == crate::station::Sort::Head && seed < 2 {
                 for k in 0..6 {
                     let t = s.long * (k as f32 + 0.5) / 6.0;
-                    let (_, f, _) = moment(m, &spec, &rig, Some(&s), &fig, t);
-                    let v = heads(m, &rig, &f, &format!("{name}, {seed}, at {t:.2}"));
+                    let (_, f, who) = moment(m, &spec, &rig, Some(&s), &fig, t);
+                    let v = heads(m, &rig, &f, &who, &format!("{name}, {seed}, at {t:.2}"));
                     if !v.is_empty() { bad.extend(v); break; }
                 }
             }
@@ -161,6 +191,22 @@ pub fn station(m: &Make) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use crate::station::{Spec, ALL};
+
+    /// Whoever only asks where things are gets the same answer as whoever sees the machine.
+    #[test]
+    fn a_machine_has_the_same_bones_with_and_without_its_skin() {
+        for m in ALL {
+            for s in [Spec { long: 6.5, ..Default::default() }, Spec { long: 13.0, house: 1, variant: 1 }] {
+                let (a, b) = (m.rig(&s), m.bones(&s));
+                assert!(b.verts.is_empty(), "{}: something is skinned that ought not to be", m.id);
+                assert_eq!(a.bones.len(), b.bones.len(), "{}", m.id);
+                for (x, y) in a.bones.iter().zip(&b.bones) { assert!(x.name == y.name && x.on == y.on && x.rest.abs_diff_eq(y.rest, 1e-5), "{}: {} and {}", m.id, x.name, y.name); }
+                assert_eq!((a.joins.len(), a.arms.len(), a.lamps.len()), (b.joins.len(), b.arms.len(), b.lamps.len()), "{}", m.id);
+                for (x, y) in a.sockets.iter().zip(&b.sockets) { assert!(x.name == y.name && x.bone == y.bone && x.at.abs_diff_eq(y.at, 1e-5), "{}: {}", m.id, x.name); }
+            }
+        }
+    }
     #[test]
     fn there_is_nothing_wrong_with_any_station() {
         let bad: Vec<String> = crate::station::ALL.iter().flat_map(|m| super::station(m).into_iter().map(|b| format!("{}: {b}", m.id))).collect();

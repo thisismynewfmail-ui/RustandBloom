@@ -78,6 +78,8 @@ struct Tri {
     c: [u8; 3],
     polish: f32,
     heat: f32,
+    /// how brightly its part burns
+    lit: f32,
 }
 
 fn lin(c: u8) -> f32 {
@@ -111,7 +113,11 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
     let base = [1.0f32];
     let mut all: Vec<(&Rig, &Frame, Affine3A, &[f32], &[f32])> = vec![(&floor, &still, Affine3A::IDENTITY, &[], &base)];
     all.extend(s.rigs.iter().copied());
-    for (ri, (rig, fr, place, heat, _)) in all.iter().enumerate() {
+    for (ri, (rig, fr, place, heat, lamps)) in all.iter().enumerate() {
+        // (what has a lamp on it shines as brightly as that burns)
+        let mut lit = vec![f32::NAN; rig.bones.len()];
+        for (l, k) in rig.lamps.iter().zip(lamps.iter()) { lit[l.bone as usize] = lit[l.bone as usize].max(*k); }
+        if rig.lamps.is_empty() { if let Some(k) = lamps.first() { lit.fill(*k); } }
         let xs: Vec<Affine3A> = fr.bones.iter().map(|b| *place * *b).collect();
         for t in rig.idx.chunks_exact(3).chain(rig.open.chunks_exact(3)) {
             let v = [0, 1, 2].map(|i| &rig.verts[t[i] as usize]);
@@ -121,12 +127,12 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
             if n.dot(eye.at - p[0]) <= 0.0 {
                 continue;
             }
-            tris.push(Tri { p, uv: v.map(|v| v.uv), n, rig: ri, c: v[0].tint, polish: v[0].polish, heat: heat.get(v[0].bone as usize).copied().unwrap_or(0.0) });
+            tris.push(Tri { p, uv: v.map(|v| v.uv), n, rig: ri, c: v[0].tint, polish: v[0].polish, heat: heat.get(v[0].bone as usize).copied().unwrap_or(0.0), lit: Some(lit[v[0].bone as usize]).filter(|k| !k.is_nan()).unwrap_or(1.0) });
         }
     }
     for t in s.loose.chunks_exact(3) {
         if t[0].n.dot(eye.at - t[0].p) > 0.0 {
-            tris.push(Tri { p: [t[0].p, t[1].p, t[2].p], uv: [Vec2::ZERO; 3], n: t[0].n, rig: usize::MAX, c: t[0].c, polish: 0.3, heat: 0.0 });
+            tris.push(Tri { p: [t[0].p, t[1].p, t[2].p], uv: [Vec2::ZERO; 3], n: t[0].n, rig: usize::MAX, c: t[0].c, polish: 0.3, heat: 0.0, lit: 1.0 });
         }
     }
     // seen from the eye; what reaches behind it is cut off there
@@ -173,7 +179,7 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
             for i in 0..3 { l[i] += c[i] * (much + shine * 1.2); }
         }
         let h = hot(t.heat);
-        let mut c = [0, 1, 2].map(|i| rgb[i] * (l[i] * (1.0 - glow) + glow * 2.3) + h[i] * (0.55 + 0.45 * rgb[i]));
+        let mut c = [0, 1, 2].map(|i| rgb[i] * (l[i] * (1.0 - glow) + glow * 2.3 * t.lit) + h[i] * (0.55 + 0.45 * rgb[i]));
         let air = 1.0 - (-dist * room.haze.1).exp();
         for i in 0..3 { c[i] += (room.haze.0[i] - c[i]) * air; }
         Some(c)

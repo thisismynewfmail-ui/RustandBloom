@@ -502,7 +502,9 @@ impl Rig {
             }
             side = (side - d * side.dot(d)).normalize_or(across(d).0);
             let x = if c.chain && i & 1 == 1 { d.cross(side) } else { side };
-            bones[*link as usize] = Affine3A::from_mat3_translation(Mat3::from_cols(x, d, x.cross(d)), q);
+            // (what runs through it swells it)
+            let g = p.grow[*link as usize];
+            bones[*link as usize] = Affine3A::from_mat3_translation(Mat3::from_cols(x * g.x, d * g.y, x.cross(d) * g.z), q);
         }
     }
 

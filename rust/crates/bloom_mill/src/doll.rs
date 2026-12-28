@@ -141,6 +141,43 @@ impl Doll {
         }
         d
     }
+    /// What is done to a face, painted on it: lids that a hook has drawn over what shines, and how much of it still shines. `r` is what [`Doll::rig`] has made of them.
+    pub fn masked(&self, r: &mut Rig, m: &crate::body::Mask) {
+        let (w, y0) = (r.w as usize, self.body.h as usize);
+        let (fw, fh) = (self.face.w as usize, self.face.h as usize);
+        // (an eye is whatever shines, on this side of the middle or on that)
+        let shines = |p: &[u8; 4]| p[3] == 190 || p[3] == 236;
+        let mut eyes = [[usize::MAX, 0, usize::MAX, 0]; 2];
+        for y in 0..fh { for x in 0..fw {
+            if !shines(&r.px[(y0 + y) * w + x]) { continue; }
+            let e = &mut eyes[(x >= fw / 2) as usize];
+            *e = [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)];
+        } }
+        for (i, e) in eyes.iter().enumerate() {
+            let Some(open) = m.lid[i] else { continue };
+            if e[0] > e[1] { continue; }
+            // the colour of the cheek under it
+            let skin = r.px[(y0 + (e[3] + 2).min(fh - 1)) * w + (e[0] + e[1]) / 2];
+            let skin = if shines(&skin) || skin[3] == 0 { [96, 88, 82, 255] } else { skin };
+            let high = e[3] - e[2] + 1;
+            let shut = (high as f32 * (1.0 - open.clamp(0.0, 1.0))).round() as usize;
+            for y in 0..shut { for x in e[0]..=e[1] {
+                let k = if y + 1 == shut { 0.35 } else { 0.86 };
+                let p = &mut r.px[(y0 + e[2] + y) * w + x];
+                *p = [(skin[0] as f32 * k) as u8, (skin[1] as f32 * k) as u8, (skin[2] as f32 * k) as u8, 255];
+            } }
+        }
+        if let Some(k) = m.power {
+            for y in 0..fh { for x in 0..fw {
+                let p = &mut r.px[(y0 + y) * w + x];
+                if shines(p) {
+                    let white = (k - 1.0).clamp(0.0, 1.0);
+                    let dim = 0.10 + 0.90 * k.min(1.0);
+                    for c in 0..3 { p[c] = ((p[c] as f32 * dim) * (1.0 - white) + 255.0 * white) as u8; }
+                }
+            } }
+        }
+    }
     /// Where all their corners are.
     pub fn corners(&self, b: &Body) -> Vec<Vec3> {
         let r = self.rig(b, None);
