@@ -318,6 +318,10 @@ impl Person {
 }
 
 impl Person {
+    /// Is there anything on them to hold a weapon with? (Of those who were put together some have wheels there, and some have paws.)
+    pub fn could_hold_one(&self) -> bool {
+        self.droid.as_ref().is_none_or(|d| d.able().hands > 0 && d.gear() != crate::droid::Gear::Paws)
+    }
     /// Have they anything on them that is meant for it, and not for the kitchen? (Cheap to ask.)
     pub fn goes_armed(&self) -> bool {
         self.bag.slots.iter().flatten().any(|s| s.piece.is_some_and(|q| !q.class.is_tool()))
