@@ -48,6 +48,8 @@ pub struct BloomWorld {
     pub quick: crate::quick::Quick,
     /// weapons where they are kept
     pub racks: crate::racks::Racks,
+    /// and pieces of androids on the racks of whoever deals in them
+    pub pegs: crate::parts::Pegs,
     /// something that went less than well in the making, told once
     slip: Arc<Mutex<String>>,
     /// a storyteller is being listened to while the world waits; and: enough of that
@@ -270,7 +272,10 @@ impl BloomWorld {
             v.append(&mut c.prints);
         }
         v.append(&mut self.herd.prints);
-        let ruts = std::mem::take(&mut self.yard.ruts);
+        let mut ruts = std::mem::take(&mut self.yard.ruts);
+        if let Some(c) = &mut self.cast {
+            ruts.append(&mut c.ruts);
+        }
         let Some(t) = &mut self.terrain else { return };
         if v.is_empty() && ruts.is_empty() {
             return;
@@ -293,8 +298,9 @@ impl BloomWorld {
 
     /// Take in what the simulation has done and show it.
     fn show_life(&mut self, dt: f32, cam: Vector3, look: Vector3, wind: glam::Vec2) {
-        // (whatever the gunsmith has finished meanwhile, one of them a frame)
+        // (whatever the gunsmith has finished meanwhile, one of them a frame; and the fitter)
         crate::arms::frame();
+        crate::parts::frame();
         let air = self.sky.as_ref().map_or_else(Default::default, |s| s.bind().air);
         (self.yard.air, self.movers.air) = (air, air);
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
@@ -324,6 +330,7 @@ impl BloomWorld {
                 let b = std::mem::take(&mut o.beasts);
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
+                (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
                 let w: Vec<_> = o.wheels.drain().map(|w| w.1).collect();
                 let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
@@ -801,6 +808,7 @@ impl BloomWorld {
             self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store);
             if let Some(sim) = self.sim.clone() {
                 self.racks.show(dt as f32, conv::g3(cam), &mut me, &store, &sim);
+                self.pegs.show(dt as f32, conv::g3(cam), &mut me, &store, &sim);
             }
         }
         self.show_life(dt as f32, cam, self.facing, wind);

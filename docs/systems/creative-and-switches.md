@@ -85,6 +85,13 @@ free), and what they make of it is up to them. What they would say to that stand
 is which of those that are alike in all that: the same number is the same weapon, and a word will do for one. *Give* finds
 one by its words, too: "cinderlock rifle".
 
+## The bench for androids (F6, *Androids*)
+
+`godot/scripts/ui/droid_bench.gd`. One is set down where one presses: of any class and model, in any colour, as it left the works or as so many years with
+somebody would have left it (`droid_make` in `bloom_godot/src/droids.rs`), without whatever limbs one has struck out, dark or awake, and nobody's
+or one's own. Whoever is chosen has a page *Parts* beside *How it is*: a grade more or less for each, a limb off and into the bag, the cell, the governor and the
+dread that are otherwise years in the making, the switch, the papers, a coat of paint. What it makes of that is up to it.
+
 ## Adding to it
 
 **A new switch**

@@ -81,7 +81,9 @@ pub struct Limb {
 pub fn limb(a: Vec3, target: Vec3, bend: Vec3, rest_u: Vec3, rest_l: Vec3, knee: bool) -> Limb {
     let (l1, l2) = (rest_u.length(), rest_l.length());
     let d = target - a;
-    let dist = d.length().clamp((l1 - l2).abs() + 0.05 * l1, (l1 + l2) * 0.9995);
+    // (of a limb that is all one piece there is only one length)
+    let far = (l1 + l2) * 0.9995;
+    let dist = d.length().clamp(((l1 - l2).abs() + 0.05 * l1).min(far), far);
     let dir = d.normalize_or(Vec3::NEG_Y);
     let ca = ((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist)).clamp(-1.0, 1.0);
     let sa = (1.0 - ca * ca).sqrt();
@@ -105,6 +107,18 @@ pub fn limb(a: Vec3, target: Vec3, bend: Vec3, rest_u: Vec3, rest_l: Vec3, knee:
     }
 }
 
+/// The same for a leg that folds as far as it is asked to. With a thigh that is longer than the shin the knee gets past the
+/// ankle at the bottom of it, and there `limb` turns the shin round about itself, foot and all; this does not.
+pub fn folds(a: Vec3, target: Vec3, bend: Vec3, rest_u: Vec3, rest_l: Vec3, knee: bool) -> Limb {
+    let mut l = limb(a, target, bend, rest_u, rest_l, knee);
+    let dir = (l.end - a).normalize_or(Vec3::NEG_Y);
+    let out = (l.mid - a) - dir * (l.mid - a).dot(dir);
+    if (l.mid - l.end).cross(out).dot((a - l.mid).cross(out)) < 0.0 {
+        l.lower = l.lower * Quat::from_axis_angle(rest_l.normalize_or(Vec3::NEG_Y), std::f32::consts::PI);
+    }
+    l
+}
+
 /// Limit a rotation to at most `max` radians.
 pub fn clamp_rot(q: Quat, max: f32) -> Quat {
     let q = if q.w < 0.0 { -q } else { q };
@@ -115,6 +129,21 @@ pub fn clamp_rot(q: Quat, max: f32) -> Quat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Down into the deepest crouch there is and up again: the shin goes over with the thigh, and never turns round.
+    #[test]
+    fn a_shin_stays_the_right_way_round() {
+        let (u, l) = (Vec3::new(0.0, -10.0, 0.0), Vec3::new(0.0, -8.0, 0.0));
+        let mut was: Option<Quat> = None;
+        for n in 0..=100 {
+            let far = 17.5 - 15.0 * n as f32 / 100.0;
+            let r = folds(Vec3::ZERO, Vec3::new(0.3, -far, 0.4), Vec3::NEG_Z, u, l, true);
+            assert!((r.upper * u + r.lower * l - r.end).length() < 0.01, "{far}");
+            if let Some(w) = was {
+                assert!(w.angle_between(r.lower).to_degrees() < 14.0, "at {far:.1} it turns by {:.0}", w.angle_between(r.lower).to_degrees());
+            }
+            was = Some(r.lower);
+        }
+    }
     #[test]
     fn limb_reaches() {
         let (u, l) = (Vec3::new(-0.3, -10.0, 0.0), Vec3::new(0.0, -9.0, 0.0));

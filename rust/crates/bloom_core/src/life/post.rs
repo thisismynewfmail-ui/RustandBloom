@@ -59,6 +59,9 @@ pub struct Leaf {
     /// coins, where it is about coins
     #[serde(default)]
     pub sum: f32,
+    /// it is by one of those who were made, or about one of them
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tin: bool,
 }
 
 /// What somebody has on their conscience.
@@ -114,14 +117,26 @@ impl Society {
     }
     /// Put a sheet somewhere, for so many days.
     pub fn leave(&mut self, why: Why, to: Id, page: Page, spot: Spot, days: f64) -> u32 {
-        // (numbers go round, long after anybody remembers the first)
-        self.next_leaf = self.next_leaf % 0xFFF0 + 1;
-        let id = self.next_leaf;
+        let aside = self.p(page.by).made();
+        self.leave_aside(aside, why, to, page, spot, days)
+    }
+    /// The same for one that is by somebody who was made, or about one of them (`aside`).
+    pub(super) fn leave_aside(&mut self, aside: bool, why: Why, to: Id, page: Page, spot: Spot, days: f64) -> u32 {
+        // (numbers go round, long after anybody remembers the first. What somebody who was born writes is thrown for with the number it
+        // gets: so those who were made have theirs from the upper half, and nobody's next letter reads otherwise for one of them)
+        let id = if aside {
+            let n = crate::rng::hash(page.by as u64, &[(self.clock.t / HOUR) as i64]) as u32 % 0x7FF0;
+            (0..0x7FF0).map(|k| 0x8000 + (n + k) % 0x7FF0).find(|n| !self.leaves.iter().any(|l| l.id == *n)).unwrap_or(0xFFF0)
+        } else {
+            self.next_leaf = self.next_leaf % 0xFFF0 + 1;
+            self.next_leaf
+        };
         self.leaves.retain(|l| l.id != id);
-        self.leaves.push(Leaf { id, why, to, page, spot, until: self.clock.t + days * DAY, read: false, news: None, sum: 0.0 });
-        if self.leaves.len() > KEPT {
+        self.leaves.push(Leaf { id, why, to, page, spot, until: self.clock.t + days * DAY, read: false, news: None, sum: 0.0, tin: aside });
+        // (as many as that of the one sort, and as many of the other: nobody's letter is cleared away sooner for one of those)
+        if self.leaves.iter().filter(|l| l.tin == aside).count() > KEPT {
             let now = self.clock.t;
-            let k = (0..self.leaves.len()).min_by(|a, b| { let v = |i: usize| { let l = &self.leaves[i]; (l.to == PLAYER && !l.read) as u8 as f64 * 90.0 + (l.page.paper == Paper::Notebook) as u8 as f64 * 20.0 + (l.until - now) / DAY - matches!(l.spot, Spot::Torn(_)) as u8 as f64 * 9.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
+            let k = (0..self.leaves.len()).filter(|i| self.leaves[*i].tin == aside).min_by(|a, b| { let v = |i: usize| { let l = &self.leaves[i]; (l.to == PLAYER && !l.read) as u8 as f64 * 90.0 + (l.page.paper == Paper::Notebook) as u8 as f64 * 20.0 + (l.until - now) / DAY - matches!(l.spot, Spot::Torn(_)) as u8 as f64 * 9.0 }; v(*a).total_cmp(&v(*b)) }).unwrap_or(0);
             self.leaves.remove(k);
         }
         id
@@ -144,8 +159,11 @@ impl Society {
         let clock = self.clock;
         let q = self.p(id);
         let grown = q.adult(&clock);
-        if id <= PLAYER || !q.alive() || q.age(&clock) < 13.0 || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && now - l.page.when < 3.0 * DAY) {
+        if id <= PLAYER || !q.alive() || q.age(&clock) < 13.0 || q.role == Role::Stock || q.plight.is_some() || !q.body.conscious() || self.leaves.iter().any(|l| l.page.by == id && (q.made() || !l.tin) && now - l.page.when < 3.0 * DAY) {
             return None;
+        }
+        if q.made() {
+            return super::scrawl::reason(self, id);
         }
         let ph = q.nature();
         let t = &ph.temper;
@@ -172,9 +190,9 @@ impl Society {
             v.push((0.35 + 0.25 * q.has_tag("greedy") as u8 as f32 + (x.debt / 90.0).min(0.3), Why::Debt, Matter { to: x.who, sum: x.debt.round(), ..Default::default() }, post(self, x.who), None));
         }
         // ---- wants company, of one person in particular
-        if grown && (q.need.company < 0.5 || t.extra > 0.5) {
+        if grown && !q.made() && (q.need.company < 0.5 || t.extra > 0.5) {
             let lot = self.towns[ti].uses.get(Goal::Drinkup as usize).and_then(|u| u.iter().copied().find(|l| self.lots.get(&(town, *l)).is_some_and(|f| !f.name.is_empty())));
-            let friend = q.ties.iter().filter(|x| x.like > 0.4 && ok(x.who) && (self.p(x.who).town == town || x.who == PLAYER) && self.p(x.who).adult(&clock) && self.p(x.who).plan.is_empty()).max_by(|a, b| a.like.total_cmp(&b.like));
+            let friend = q.ties.iter().filter(|x| x.like > 0.4 && ok(x.who) && (self.p(x.who).town == town || x.who == PLAYER) && self.p(x.who).adult(&clock) && !self.p(x.who).made() && self.p(x.who).plan.is_empty()).max_by(|a, b| a.like.total_cmp(&b.like));
             if let (Some(l), Some(x)) = (lot, friend) {
                 let n = self.lots[&(town, l)].name.trim_start_matches("The ").trim_start_matches("the ").to_string();
                 let inn = if n.contains("'s ") { n } else { format!("the {n}") };
@@ -201,7 +219,7 @@ impl Society {
         }
         // ---- cannot find what they need, and is one to say so
         let (g, lack) = self.towns[ti].lack.iter().enumerate().map(|(i, v)| (i, *v)).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or((0, 0.0));
-        if grown && q.age(&clock) > 28.0 && lack > 1.5 && self.head_of(ti) != id {
+        if grown && !q.made() && q.age(&clock) > 28.0 && lack > 1.5 && self.head_of(ti) != id {
             let said = self.leaves.iter().filter(|l| l.why == Why::Complain && l.spot == Spot::Board(town)).count();
             if said < 2 {
                 v.push((0.16 + 0.14 * t.consc.max(0.0) + 0.2 * (q.has_tag("blunt") || q.has_tag("stubborn") || q.has_tag("diligent")) as u8 as f32, Why::Complain, Matter { what: inkwell::grievance(Goal::ALL[g.min(Goal::ALL.len() - 1)]).into(), sum: g as f32, ..Default::default() }, Spot::Board(town), None));
@@ -255,6 +273,7 @@ impl Society {
             let m = q.memory.iter().filter(|m| m.act.weigh().1 >= 0.3 && m.to != x.who && m.by != x.who).max_by(|a, b| a.vivid(now).total_cmp(&b.vivid(now))).cloned();
             v.push((0.26 + 0.1 * t.bond, Why::Chat, Matter { to: x.who, ..Default::default() }, post(self, x.who), m));
         }
+        // (what they have to say about those who were made is asked for by itself, `petition`: nobody's letter to anybody else is left unwritten for it)
         let k = (0..v.len()).max_by(|a, b| v[*a].0.total_cmp(&v[*b].0))?;
         Some(v.swap_remove(k))
     }
@@ -268,7 +287,8 @@ impl Society {
         let page = Desk::of(self, id, self.next_leaf as u64 * 7919 + clock.day() as u64).letter(id, why, &m);
         self.next_leaf -= 1;
         let days = match why { Why::Invite => 1.5, Why::Shut => 0.4, Why::Complain | Why::Warn | Why::Feud => 6.0, Why::Missing => 12.0, Why::Farewell => 10.0, _ => 25.0 };
-        let n = self.leave(why, m.to, page, spot, days);
+        let aside = m.tin.is_some() || self.p(id).made();
+        let n = self.leave_aside(aside, why, m.to, page, spot, days);
         if let Some(l) = self.leaves.iter_mut().find(|l| l.id == n) {
             (l.news, l.sum) = (news, m.sum);
         }
@@ -293,6 +313,9 @@ impl Society {
                 self.guilt.retain(|g| !(g.who == id && g.to == m.to));
             }
             Why::Invite => {
+                if m.tin.is_some() {
+                    self.asks_to_the_table(id, m.to, &m.inn);
+                }
                 // whoever asks somebody to supper is there
                 if let Some(l) = self.towns[town].uses.get(Goal::Drinkup as usize).and_then(|u| u.iter().copied().find(|l| self.lots.get(&(town as u16, *l)).is_some_and(|f| [&f.name, &f.once].iter().any(|n| !n.is_empty() && n.ends_with(m.inn.trim_start_matches("the ")))))) {
                     let step = Intent { goal: Goal::Drinkup, lot: Some((town as u16, l)), who: 0, hour: m.hour, why: format!("they asked {} to be there", self.p(m.to).given), task: 0, at: None, from: (clock.day() + m.day as i64) as f64 * DAY };
@@ -368,17 +391,23 @@ impl Society {
         }
         let me = self.p(PLAYER).at;
         // those to whom something has happened, first
-        for _ in 0..4 {
+        let mut asked = 0;
+        while asked < 4 {
             let Some(i) = self.minded.pop_front() else { break };
+            // (one of those who were made takes nobody's turn, and throws its own dice)
+            asked += !self.p(i).made() as usize;
             if let Some((w, why, m, spot, news)) = self.reason(i).filter(|r| r.0 > 0.25) {
-                if self.rng.f32() < w * 1.3 {
+                self.other_dice(i);
+                let yes = self.rng.f32() < w * 1.3;
+                self.other_dice(i);
+                if yes {
                     self.take_up_pen(i, why, m, spot, news);
                 }
             }
+            self.puts_it_on_paper(i);
         }
         for ti in 0..self.towns.len() {
-            let n = self.towns[ti].folk.len();
-            if n < 6 || self.land.towns[ti].culture >= 9 {
+            if self.souls(ti) < 6 || self.land.towns[ti].culture >= 9 {
                 continue;
             }
             let q = &self.land.history.places[ti];
@@ -390,37 +419,53 @@ impl Society {
             if near && self.rng.chance(0.3) {
                 self.lend(ti);
             }
-            let mut best: Option<(Id, (f32, Why, Matter, Spot, Option<Memory>))> = None;
-            for _ in 0..if near { 9 } else { 5 } {
-                let i = self.towns[ti].folk[self.rng.below(n)];
-                if self.live.contains(&i) && self.errands[i as usize].is_none() {
-                    continue;
-                }
-                if let Some(r) = self.reason(i) {
-                    if best.as_ref().is_none_or(|b| r.0 > b.1 .0) {
-                        best = Some((i, r));
+            // (those who were made are asked after everybody else, as often as there are such, and with dice of their own: who else sits
+            // down to write tonight is whoever would have if there were none of them)
+            let (tin, folk): (Vec<Id>, Vec<Id>) = self.towns[ti].folk.iter().copied().partition(|i| self.p(*i).made());
+            let share = tin.len() as f32 / (tin.len() + folk.len()).max(1) as f32;
+            if !tin.is_empty() {
+                self.write_about_them(&folk, near);
+            }
+            for (v, k) in [(folk, 1.0), (tin, share)] {
+                let Some(one) = v.first().copied() else { continue };
+                self.other_dice(one);
+                let mut best: Option<(Id, (f32, Why, Matter, Spot, Option<Memory>))> = None;
+                for _ in 0..if near { 9 } else { 5 } {
+                    if k < 1.0 && !self.rng.chance(k) {
+                        continue;
+                    }
+                    let i = v[self.rng.below(v.len())];
+                    if self.live.contains(&i) && self.errands[i as usize].is_none() {
+                        continue;
+                    }
+                    if let Some(r) = self.reason(i) {
+                        if best.as_ref().is_none_or(|b| r.0 > b.1 .0) {
+                            best = Some((i, r));
+                        }
                     }
                 }
-            }
-            if let Some((i, (w, why, m, spot, news))) = best {
-                if self.rng.f32() < if near { w * 0.6 } else { w } {
-                    self.take_up_pen(i, why, m, spot, news);
+                if let Some((i, (w, why, m, spot, news))) = best {
+                    if self.rng.f32() < if near { w * 0.6 } else { w } {
+                        self.take_up_pen(i, why, m, spot, news);
+                    }
                 }
+                self.other_dice(one);
             }
         }
     }
 
     /// Somebody who has it lets a friend have it who has not. That is remembered, on both sides, and one day there is a letter.
     fn lend(&mut self, ti: usize) {
-        let n = self.towns[ti].folk.len();
+        // (whoever belongs to somebody has nothing to lend, and is not asked)
+        let folk: Vec<Id> = self.mortals(ti).collect();
         let clock = self.clock;
         for _ in 0..4 {
-            let i = self.towns[ti].folk[self.rng.below(n)];
+            let i = folk[self.rng.below(folk.len())];
             let q = self.p(i);
             if i <= PLAYER || !q.alive() || !q.adult(&clock) || q.coins < 70.0 || q.role == Role::Stock || q.ties.iter().any(|t| t.debt > 7.0) {
                 continue;
             }
-            let poor = q.ties.iter().find(|t| t.who > PLAYER && t.like > 0.2 && t.debt == 0.0 && !matches!(t.kin, Kin::Spouse) && self.p(t.who).alive() && self.p(t.who).adult(&clock) && self.p(t.who).town as usize == ti && self.p(t.who).coins < 14.0).map(|t| t.who);
+            let poor = q.ties.iter().find(|t| t.who > PLAYER && t.like > 0.2 && t.debt == 0.0 && !matches!(t.kin, Kin::Spouse) && self.p(t.who).alive() && !self.p(t.who).made() && self.p(t.who).adult(&clock) && self.p(t.who).town as usize == ti && self.p(t.who).coins < 14.0).map(|t| t.who);
             let Some(o) = poor else { continue };
             let sum = (q.coins * self.rng.range(0.1, 0.25)).clamp(8.0, 60.0).round();
             let now = clock.t;
@@ -458,6 +503,10 @@ impl Society {
             let place = self.land.history.places[town as usize].name.clone();
             self.ledger.push(format!("There is a letter for you in {place}, at the notice board{}.", if by > PLAYER && self.p(by).tie(PLAYER).is_some_and(|t| t.known > 0.1) { format!(", from {}", self.p(by).given) } else { String::new() }));
             return;
+        }
+        if by != 0 && self.with_the_watch(by).is_some_and(|c| !c.told) && self.holder(by) == to {
+            // (it was written in a cell: `custody`)
+            self.hears_where_it_is(to, by, by);
         }
         let from = if by > 0 { self.p(by).given.clone() } else { "nobody who would sign it".into() };
         let clock = self.clock;
@@ -682,7 +731,7 @@ mod tests {
 
     fn two(s: &Society, ok: impl Fn(&Society, Id, Id) -> bool) -> (Id, Id) {
         let c = s.clock;
-        s.people.iter().skip(2).filter(|p| p.alive() && p.adult(&c) && p.role != Role::Stock && !s.live.contains(&p.id)).find_map(|p| p.ties.iter().map(|t| t.who).find(|o| *o > PLAYER && s.p(*o).alive() && s.p(*o).adult(&c) && s.p(*o).town == p.town && ok(s, p.id, *o)).map(|o| (p.id, o))).expect("two such people")
+        s.people.iter().skip(2).filter(|p| p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock && !s.live.contains(&p.id)).find_map(|p| p.ties.iter().map(|t| t.who).find(|o| *o > PLAYER && s.p(*o).alive() && s.p(*o).adult(&c) && s.p(*o).town == p.town && ok(s, p.id, *o)).map(|o| (p.id, o))).expect("two such people")
     }
 
     /// There is a reason for every sort of letter, it says what it is about, and it does something to whoever gets it.
@@ -737,7 +786,7 @@ mod tests {
         let mut s = world(5);
         let c = s.clock;
         let kid = s.people.iter().skip(2).find(|p| p.alive() && (13.5..17.0).contains(&p.age(&c))).expect("somebody that age").id;
-        let old = s.people.iter().skip(2).find(|p| p.alive() && p.adult(&c)).expect("somebody grown").id;
+        let old = s.people.iter().skip(2).find(|p| p.alive() && !p.made() && p.adult(&c)).expect("somebody grown").id;
         for (a, b) in [(kid, old), (old, kid)] {
             s.p_mut(a).ties.clear();
             s.p_mut(a).tie_mut(b, c.t).love = 1.0;

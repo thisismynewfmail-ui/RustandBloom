@@ -515,7 +515,7 @@ mod tests {
         let c = st.soc.clock;
         let me = st.you.pos;
         let l = st.soc.land.towns[ti as usize].lots.iter().position(|l| (l.entry[0] as f32 - me.x).hypot(l.entry[2] as f32 - me.z) < 30.0 && l.plot == 0).expect("a door near here") as u16;
-        let by = st.soc.towns[ti as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).adult(&c)).expect("somebody");
+        let by = st.soc.towns[ti as usize].folk.iter().copied().find(|i| *i > PLAYER && !st.soc.p(*i).made() && st.soc.p(*i).adult(&c)).expect("somebody");
         let id = st.soc.take_up_pen(by, Why::Warn, Matter { news: "I saw it stand in the lane, and it was in no hurry".into(), way: "north of here".into(), ..Default::default() }, Spot::Door(ti, l), None);
         for _ in 0..40 {
             st.put_up_papers(2.0);
@@ -557,7 +557,7 @@ mod tests {
         let u = st.papers.values().find(|u| u.q.seed == LEAF + id).expect("the letter is on the door").clone();
         assert!(u.page.text.contains("in no hurry") && st.written_on(&u.q).text == u.page.text);
         let (cx, cz) = (u.q.pos[0] as i32 >> 5, u.q.pos[2] as i32 >> 5);
-        let took = st.lift(u.q.id, cx, cz).expect("it comes off");
+        let took = st.lift_prop(u.q.id, cx, cz).expect("it comes off");
         let mut s = st.bagged(&took);
         st.bind_text(&mut s, &took);
         assert!(s.text.as_ref().is_some_and(|t| t.contains("in no hurry")));
@@ -579,7 +579,7 @@ mod tests {
         let mut st = Stage::new(world(5), Arc::new(Store::default()));
         st.soc.people[PLAYER as usize].died = None;
         let home = (0..st.soc.towns.len()).find(|t| st.soc.towns[*t].folk.len() > 60 && st.soc.land.towns[*t].lots.iter().enumerate().any(|(l, q)| arch::kin(q.order.arch) == BOOKSHOP && st.soc.lots.get(&(*t as u16, l as u16)).is_some_and(|f| f.owner > PLAYER))).expect("somewhere with a bookshop") as u16;
-        let who = st.soc.towns[home as usize].folk.iter().copied().find(|i| *i > PLAYER && st.soc.p(*i).adult(&st.soc.clock)).expect("somebody");
+        let who = st.soc.towns[home as usize].folk.iter().copied().find(|i| *i > PLAYER && !st.soc.p(*i).made() && st.soc.p(*i).adult(&st.soc.clock)).expect("somebody");
         let q = st.soc.land.history.places[home as usize].clone();
         let now = st.soc.clock.t;
         st.soc.towns[home as usize].finds = vec![Find { cell: ((q.x >> 5) + 9, q.z >> 5), what: "a door in a hill".into(), worth: 0.8, by: who, t: now, at: [q.x + 300, 70, q.z], ..Default::default() }];

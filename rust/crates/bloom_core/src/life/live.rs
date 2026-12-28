@@ -9,6 +9,7 @@ use super::wield::Wield;
 use crate::anim::clip::Act;
 use crate::anim::reel::Reel;
 use crate::anim::Stance;
+use crate::droid::Go;
 use crate::mood::Mood;
 use crate::rng::Rng;
 use glam::Vec3;
@@ -61,6 +62,8 @@ pub enum Step {
     Goad { id: Id, slot: usize },
     /// get somebody out of wherever they are shut in
     Rescue { who: Id },
+    /// do something with somebody who is only a head: pick them up, take them somewhere (`berth`)
+    Bear { who: Id, what: super::berth::Bear },
     /// what is felt, done with the whole body
     Show { act: Act, stance: Stance, secs: f32 },
     /// use a thing that stands here, as one uses such things (`pastime`)
@@ -96,11 +99,28 @@ pub enum Step {
     Borrow { from: Id },
     /// and give it, asked or not
     Lend { to: Id },
+    // ---- what somebody is for (`duty`)
+    /// run a lead to somebody who has stopped, and wait until they come on
+    Lead { who: Id },
+    /// a blow, for what is one's own and has to put up with it
+    Cuff { who: Id },
+    /// one small job that somebody has pointed at (`Live::chore`), and then that is all
+    See,
+    /// tell one of those who were made what to do, or put a hand to its switch; or say to somebody what one was given to say (`sayso`)
+    Tells { who: Id, what: super::sayso::Order },
+    // ---- what has come off somebody (`spark`)
+    /// one's own arm is lying there: go and get it
+    Regain { thing: u32 },
+    /// and put it on
+    Refit { leg: bool },
+    // ---- whose it is (`whose`)
+    /// up to whoever has one of theirs and has no business with it: that is mine. (`part`: they have only a piece of it)
+    Claim { it: Id, of: Id, part: bool },
 }
 impl Step {
     /// Is it something nobody leaves off halfway, for a chat or because the hour has struck?
     pub fn firm(&self) -> bool {
-        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. })
+        matches!(self, Step::Usher { .. } | Step::Lamps { .. } | Step::Sign { .. } | Step::Key { .. } | Step::Rattle { .. } | Step::Sick | Step::Dress { .. } | Step::Borrow { .. } | Step::Lend { .. } | Step::Along { .. } | Step::Lead { .. } | Step::Cuff { .. } | Step::See | Step::Tells { .. } | Step::Bear { .. } | Step::Regain { .. } | Step::Refit { .. } | Step::Claim { .. })
     }
 }
 
@@ -114,7 +134,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -189,13 +209,15 @@ pub enum React {
     /// somebody is speaking to them: stand still and listen
     Held { by: Id },
     Follow { who: Id },
+    /// in front of somebody, and between them and somebody else (`spark`)
+    Shield { who: Id, from: Id, t: f32 },
 }
 impl React {
     pub fn is_none(&self) -> bool {
         *self == React::None
     }
     pub fn urgent(&self) -> bool {
-        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. })
+        matches!(self, React::Flee { .. } | React::Cower { .. } | React::Fight { .. } | React::Yield { .. } | React::Down { .. } | React::Arrest { .. } | React::Shield { .. })
     }
 }
 
@@ -348,6 +370,28 @@ pub struct Live {
     pub minds_t: f32,
     /// something that is still going on in the limb it was done to: how long before they say so
     pub ache_t: f32,
+    // ---- a body that was put together (`made`), as it stands: everybody else has two legs and two hands
+    /// on what it gets about
+    pub go: Go,
+    /// how many hands there are to do anything with
+    pub hands: u8,
+    /// how fast it goes, against anybody's 1
+    pub quick: f32,
+    /// it goes nowhere by itself: it is off, or in somebody's hands, or in a socket, or there is nothing to go on
+    pub put: bool,
+    /// and how it lies there, if it is only a head, or a head on a trunk: the space of its head (the end of the neck at
+    /// nought, metres) in the world
+    pub lie: Option<glam::Affine3A>,
+    /// what there is to it, for whoever lies there like that: how heavy, how round, and where it is off to (`berth`)
+    pub lay: Option<Box<super::berth::Lay>>,
+    /// the small job they have in hand, or had when somebody spoke to them (`chores`)
+    pub chore: Option<super::chores::Chore>,
+    /// and whatever else there is on the mind of somebody who has work to be at (`duty`)
+    pub tend: super::chores::Tend,
+    /// what they have on their mind of what is done to those who were made, whoever they are (`spark`)
+    pub spark: super::spark::Jolt,
+    /// and what the sight of one of those does to whoever was born (`beheld`)
+    pub eyes: super::beheld::Eyes,
 }
 
 /// How someone is held.
@@ -451,9 +495,23 @@ impl Live {
             under: (0, 0.0),
             minds_t: 0.0,
             ache_t: 0.0,
+            go: Go::Walk,
+            hands: 2,
+            quick: 1.0,
+            put: false,
+            lie: None,
+            lay: None,
+            chore: None,
+            tend: Default::default(),
+            spark: Default::default(),
+            eyes: Default::default(),
         }
     }
     pub fn eye(&self) -> Vec3 {
+        if let Some(l) = &self.lay {
+            // (wherever the face has got to)
+            return l.eye();
+        }
         let h = match self.stance {
             Stance::Sit => self.seat + self.tall * 0.44,
             Stance::Floor => self.tall * 0.44,

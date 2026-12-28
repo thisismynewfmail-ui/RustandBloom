@@ -39,6 +39,10 @@ sold has changed hands. Somebody under eighteen only ever asks what it is, calls
 did it (`shuns`, `shies`), company that helps (`solace`), and what they answer when they are asked about the mark on their
 arm (`about_the_mark`).
 
+## Those who were made
+
+`Topic::Droid(Cog, seat)` is anything said by an android, to one, or of them; and most of what an android says about anything else goes the same way. They have [a page of their own](androids-talking.md).
+
 ## Asking
 
 An `Ask` is something the player can say. `Parley::choices` lists those that make sense, with the odds;

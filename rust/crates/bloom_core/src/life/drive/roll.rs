@@ -393,6 +393,7 @@ impl Stage {
                 v.news = true;
             }
             self.seats(&v);
+            self.carries_heads(&v);
             let done = v.m.rest > 0.7 && v.crew[0] == 0 && !v.spec().floats() && v.auto.is_none();
             self.soc.fleet.all.insert(id, v);
             if done && self.soc.fleet.get(id).is_some_and(|v| !v.m.asleep) {
@@ -496,6 +497,7 @@ impl Stage {
         if speed < 2.4 {
             return;
         }
+        self.jolts_heads(v, speed);
         let k = ((speed - 2.2) / 15.0).clamp(0.0, 1.0).powf(1.25);
         match worst {
             Bang::Ground { .. } => {
@@ -570,7 +572,7 @@ impl Stage {
         let speed = v.m.speed();
         let o = v.other();
         let by = v.crew[0];
-        let near: Vec<(Id, Vec3, f32, Vec3, f32)> = self.near(v.pos, reach).map(|s| (s.id, s.pos, s.wide, s.vel, s.tall)).collect();
+        let near: Vec<(Id, Vec3, f32, Vec3, f32)> = self.near(v.pos, reach).filter(|s| !s.kept).map(|s| (s.id, s.pos, s.wide, s.vel, s.tall)).collect();
         for (id, at, wide, vel, tall) in near {
             if v.crew.contains(&id) || v.team.contains(&id) || at.y > o.hi || at.y + tall < o.lo {
                 continue;
@@ -611,6 +613,11 @@ impl Stage {
                 }
                 continue;
             }
+            if self.get(id).is_some_and(|a| a.lay.is_some()) {
+                // (a wheel goes over it, or sends it on ahead)
+                self.run_over(id, by, (out * 0.5 + v.m.vel.normalize_or_zero()).normalize_or(out), into, if hoof { 90.0 } else { v.spec().mass });
+                continue;
+            }
             // ---- struck
             let heavy = if hoof { 0.55 } else { (v.spec().mass / 900.0).clamp(0.12, 1.6) };
             let how = if hoof { "the hooves of a team" } else { "the wheels of a cart" };
@@ -633,7 +640,8 @@ impl Stage {
                 }
                 if into > 7.0 {
                     self.bruise(id, by, 0.93, harm * 0.35, dir, how);
-                    self.events.push(Event::Blood { at: at + Vec3::Y * 0.9, dir, amount: (into * 0.07).min(1.4) });
+                    let at = at + Vec3::Y * 0.9;
+                    self.events.push(if self.soc.p(id).made() { Event::Spark { at } } else { Event::Blood { at, dir, amount: (into * 0.07).min(1.4) } });
                 }
                 if id == PLAYER {
                     self.events.push(Event::Thrown { at, vel: fling });
@@ -644,7 +652,9 @@ impl Stage {
                     a.react = React::Down { t: 2.0 + into * 0.35 };
                     a.act = Act::None;
                 }
-                v.blood = (v.blood + (into * 0.035).min(0.4)).min(1.0);
+                if !self.soc.p(id).made() {
+                    v.blood = (v.blood + (into * 0.035).min(0.4)).min(1.0);
+                }
             }
             // it is not good for the cart either
             let f = o.fwd;
@@ -719,7 +729,7 @@ impl Stage {
             let age = q.age(&self.soc.clock);
             let r = hash01(who as u64 ^ 0xD0D6E, &[(now * 0.7) as i64]);
             // a cart can be heard; not by everybody, and not in time by everybody
-            let slow = (age - 60.0).max(0.0) * 0.012 + q.body.drunk * 0.6 + (1.0 - q.body.gait()) * 0.4 + if age < 7.0 { 0.25 } else { 0.0 };
+            let slow = (age - 60.0).max(0.0) * 0.012 + q.body.drunk * 0.6 + (1.0 - q.gait()).max(0.0) * 0.4 + if age < 7.0 { 0.25 } else { 0.0 };
             let aware = r > 0.05 + slow * 0.5;
             let freeze = hash01(who as u64 ^ 0xF2EE, &[(now * 0.7) as i64]) < 0.07 + 0.16 * (ph.temper.neuro.max(0.0)) + slow * 0.3;
             let Some(a) = self.live[i].as_deref_mut() else { continue };
@@ -755,6 +765,9 @@ impl Stage {
 
     /// Is something about to go by, right where somebody is about to step?
     pub(in crate::life) fn passing(&self, at: Vec3, step: Vec3) -> bool {
+        if self.waved_across(at) {
+            return false;
+        }
         let p = Vec2::new(at.x, at.z);
         let n = p + Vec2::new(step.x, step.z).normalize_or_zero() * 0.9;
         self.sweeps.iter().any(|s| {

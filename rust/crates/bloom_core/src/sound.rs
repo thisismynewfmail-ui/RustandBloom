@@ -559,7 +559,7 @@ mod tests {
             asked.extend(t.split("self.hear(\"").skip(1).filter_map(|q| q.split('"').next()).map(|n| (n.to_string(), p.clone())));
         }
         // and those that only pass a name on
-        for (f, head) in [("src/life/fight.rs", "fn thud("), ("../bloom_arms/src/mech.rs", "pub fn sound(self)")] {
+        for (f, head) in [("src/life/fight.rs", "fn thud("), ("src/life/spark.rs", "fn heard("), ("../bloom_arms/src/mech.rs", "pub fn sound(self)")] {
             let t = std::fs::read_to_string(core.join(f)).expect("readable");
             let n = asked.len();
             asked.extend(quoted(body(&t, head)).map(|n| (n.to_string(), core.join(f))));

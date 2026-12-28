@@ -44,19 +44,38 @@ pub struct Thing {
     /// which way it came to lie, for what is long enough to lie one way or another
     #[serde(default)]
     pub yaw: f32,
+    /// and a part of somebody, exactly how: its turn, and how high the middle of it is over the spot (`berth`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<(Quat, f32)>,
+    /// how fast it is turning, and for how long it has hardly moved
+    #[serde(skip)]
+    pub spin: Vec3,
+    #[serde(skip)]
+    pub still: f32,
 }
 impl Thing {
     /// A weapon lies on its flattest side, as long as it is: from its own metres to the world's, and the box it fills
     /// in its own. Nothing, for whatever is only a handful of something.
     pub fn lies(&self) -> Option<(Affine3A, Vec3, Vec3)> {
-        class_of(self.stack.id)?;
-        let f = self.stack.arms()?.frame();
-        let (lo, hi) = (f.lo / 48.0, f.hi / 48.0);
+        let part = self.stack.lump.as_ref();
+        let (lo, hi) = match part {
+            Some(l) => l.bulk(),
+            None => {
+                class_of(self.stack.id)?;
+                let f = self.stack.arms()?.frame();
+                (f.lo / 48.0, f.hi / 48.0)
+            }
+        };
         // (whatever has no parts to it has no size either: a lump, then)
         let (lo, hi) = if (hi - lo).min_element() > 0.0 && (hi - lo).max_element() < 5.0 { (lo, hi) } else { (Vec3::splat(-0.05), Vec3::splat(0.05)) };
         let size = hi - lo;
+        if let (Some((turn, up)), true) = (self.turn, part.is_some()) {
+            let mid = self.pos + Vec3::Y * up;
+            return Some((Affine3A::from_rotation_translation(turn, mid - turn * ((lo + hi) * 0.5)), lo, hi));
+        }
         const QUARTER: f32 = std::f32::consts::FRAC_PI_2;
-        let down = if size.x <= size.y && size.x <= size.z { Quat::from_rotation_z(QUARTER) } else if size.z < size.y { Quat::from_rotation_x(QUARTER) } else { Quat::IDENTITY };
+        // (a head is set down on its neck, by anybody)
+        let down = if part.is_some_and(|l| l.limb.seat == crate::droid::Seat::Head) { Quat::IDENTITY } else if size.x <= size.y && size.x <= size.z { Quat::from_rotation_z(QUARTER) } else if size.z < size.y { Quat::from_rotation_x(QUARTER) } else { Quat::IDENTITY };
         // its middle over the spot, and the lowest of it on the ground
         let mid = down * ((lo + hi) * 0.5);
         let half = (down * (size * 0.5)).abs();
@@ -92,6 +111,8 @@ impl Thing {
     /// somebody comes by who wants it.
     fn lasts(&self) -> f32 {
         match self.stack.piece {
+            // (nothing in the weather has any use for it)
+            _ if self.stack.lump.is_some() => f32::INFINITY,
             Some(p) if p.grade >= 3 || p.story != 0 => f32::INFINITY,
             Some(_) => 5400.0,
             None => 1800.0,
@@ -111,7 +132,15 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     // carts, bicycles and boats (`drive`)
     Mount, Shafts, Haul, Back, Mend, Launch, Harness, Strip,
     /// the coat off somebody's back
-    Coat }
+    Coat,
+    // somebody who is only a head, or a part of somebody (`berth`)
+    Down, In, Out, On,
+    // where androids are made and unmade: what a thing there opens (`bidding::opens`)
+    Bench, Choose, Sift,
+    /// whoever one has with one, and has the papers for, sees to it (`duty`)
+    Send,
+    /// something to stop a hole with, a length of wire, an oil can: what can be done on the spot for somebody who was made (`spark`)
+    Patch }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -131,19 +160,22 @@ impl Verb {
             Verb::Mount => "Get on", Verb::Shafts => "Take the shafts", Verb::Haul => "Drag them down", Verb::Back => "Look in the back", Verb::Mend => "Mend it", Verb::Launch => "Push it off",
             Verb::Coat => "Take their coat",
             Verb::Harness => "Harness", Verb::Strip => "Take it apart",
+            Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
+            Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
+            Verb::Patch => "Stop the leaks",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
     pub fn gesture(self) -> Option<(Act, f32)> {
         Some(match self {
-            Verb::Take | Verb::Steal | Verb::Harvest | Verb::Open | Verb::Close | Verb::Switch | Verb::SwitchOn | Verb::SwitchOff | Verb::Comfort | Verb::Pick | Verb::Store | Verb::Clear | Verb::Collect | Verb::Rummage | Verb::Hook | Verb::Unhook | Verb::Buy => (Act::PickUp, 0.6),
+            Verb::Take | Verb::Steal | Verb::Harvest | Verb::Open | Verb::Close | Verb::Switch | Verb::SwitchOn | Verb::SwitchOff | Verb::Comfort | Verb::Pick | Verb::Store | Verb::Clear | Verb::Collect | Verb::Rummage | Verb::Hook | Verb::Unhook | Verb::Buy | Verb::Out => (Act::PickUp, 0.6),
             Verb::Eat => (Act::Eat, 1.2),
             Verb::Drink => (Act::Drink, 1.6),
             Verb::Shove | Verb::Push | Verb::Rock => (Act::Push, 0.6),
-            Verb::Tend | Verb::Dose => (Act::Sew, 1.6),
+            Verb::Tend | Verb::Dose | Verb::Patch => (Act::Sew, 1.6),
             Verb::Play | Verb::Work | Verb::Turn | Verb::Use | Verb::Craft | Verb::Cook => (Act::Operate, 1.6),
             Verb::Wash | Verb::Wipe | Verb::Rinse | Verb::Hang => (Act::Scrub, 1.6),
-            Verb::Kindle | Verb::Serve | Verb::Throw | Verb::Post | Verb::Right | Verb::Dress | Verb::Weigh | Verb::Bank => (Act::Place, 0.6),
+            Verb::Kindle | Verb::Serve | Verb::Throw | Verb::Post | Verb::Right | Verb::Dress | Verb::Weigh | Verb::Bank | Verb::Down | Verb::In | Verb::On => (Act::Place, 0.6),
             Verb::Brew | Verb::Tip | Verb::Fill => (Act::Pour, 1.6),
             Verb::Water => (Act::Water, 2.0),
             Verb::Warm => (Act::WarmHands, 2.4),
@@ -153,6 +185,7 @@ impl Verb {
             Verb::Kick => (Act::Kick, 0.6),
             Verb::Train => (Act::Punch, 1.2),
             Verb::Ring => (Act::Wave, 0.8),
+            Verb::Send => (Act::Point, 1.2),
             Verb::Groom | Verb::Wear | Verb::Smell | Verb::Breathe | Verb::Smoke => (Act::FixHair, 1.4),
             _ => return None,
         })
@@ -161,7 +194,9 @@ impl Verb {
 
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone }
+pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone,
+    /// the pages about androids: one of them; what a machine at a works finds; a showroom; a yard. (And which page of it to begin with)
+    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -271,7 +306,7 @@ impl Stage {
         }
         for t in &self.things {
             let h = Vec3::splat(0.17);
-            let hit = if class_of(t.stack.id).is_none() {
+            let hit = if !item::stays(t.stack.id) {
                 space::ray_box(eye, inv, t.pos - h, t.pos + h)
             } else if (t.pos - eye).length() > reach + 2.0 {
                 None
@@ -292,13 +327,15 @@ impl Stage {
         }
         // (somebody up on the box is not to be had by the sleeve)
         let within = |id: Id, far: f32, best: &Aim| matches!(best, Aim::Wheels { id: v, dist, .. } if *dist <= far && self.get(id).is_some_and(|a| a.ride.is_some_and(|r| r.0 == *v)));
-        for s in self.shades.iter().filter(|s| s.id != PLAYER) {
+        let mine = self.in_hand(PLAYER);
+        for s in self.shades.iter().filter(|s| s.id != PLAYER && Some(s.id) != mine) {
             let (lo, hi) = super::fight::hull(s);
             if within(s.id, far, &best) {
                 continue;
             }
             if let Some((d, _)) = space::ray_box(eye, inv, lo, hi) {
-                if d < far {
+                // (whoever is in a thing is nearer than the glass of it)
+                if d < if s.kept { self.behind_glass(&best, s.id, far) } else { far } {
                     far = d;
                     let at = eye + dir * d;
                     if super::beast::is_beast(s.id) {
@@ -399,14 +436,26 @@ impl Stage {
     pub fn verbs(&self, a: &Aim) -> Vec<Verb> {
         let mut v = vec![];
         let near = |d: f32| d < 3.4;
+        if let Some((w, all)) = self.with_a_head(a) {
+            v = w;
+            if all {
+                if matches!(a, Aim::Person { id, dist, .. } if near(*dist) && self.one_to_send(Err(*id)).is_some()) {
+                    v.push(Verb::Send);
+                }
+                return v;
+            }
+        }
         match a {
             Aim::Person { id, dist, .. } if near(*dist) => {
                 let q = self.soc.p(*id);
                 let kin = self.get(*id).map_or(React::None, |l| l.react);
                 if !q.alive() {
                     v.push(Verb::Search);
+                } else if self.soc.live_wire(*id) {
+                    // (there is current in them. One can put out a hand, and that is all; and one had better not)
+                    v.push(Verb::Comfort);
                 } else if matches!(kin, React::Down { .. }) || !q.body.conscious() {
-                    v.extend([Verb::Tend, Verb::Search, Verb::Bind]);
+                    v.extend([if q.made() { Verb::Patch } else { Verb::Tend }, Verb::Search, Verb::Bind]);
                     if self.has_coat(*id) {
                         v.push(Verb::Coat);
                     }
@@ -415,11 +464,14 @@ impl Stage {
                     if q.role == Role::Stock {
                         v.push(Verb::Free);
                     }
-                    if q.body.bleeding() > 0.01 || q.body.pain > 0.1 {
-                        v.push(Verb::Tend);
+                    if q.body.bleeding() > 0.01 || q.body.pain > 0.1 || self.soc.wants_seeing_to(*id) {
+                        v.push(if q.made() { Verb::Patch } else { Verb::Tend });
                     }
                     if q.post.is_some_and(|p| folk::sells(self.soc.arch((p.town, p.lot)))) || q.role == Role::Trader {
                         v.push(Verb::Trade);
+                    }
+                    if self.mends_for_one(*id).is_some() {
+                        v.push(Verb::Bench);
                     }
                     v.push(Verb::Comfort);
                     v.push(Verb::Shove);
@@ -429,6 +481,9 @@ impl Stage {
                     if matches!(kin, React::Yield { .. }) && self.has_coat(*id) {
                         v.push(Verb::Coat);
                     }
+                }
+                if self.one_to_send(Err(*id)).is_some() {
+                    v.push(Verb::Send);
                 }
             }
             Aim::Prop { prop, dist, .. } if near(*dist) && prop.kind == p::BLOSSOM => {
@@ -441,13 +496,21 @@ impl Stage {
                 v.push(Verb::Look);
             }
             Aim::Prop { prop, dist, at } if near(*dist) => {
-                v = self.uses(prop);
+                v.extend(self.uses(prop));
                 // what hangs on it can be had without going through everything else that is kept there
                 if self.pointed_at(prop, *at).is_some() {
                     if self.kept_by(prop) == 0 { v.insert(0, Verb::Take) } else { v.push(Verb::Steal) }
                 }
+                if self.one_to_send(Ok(prop)).is_some() {
+                    v.push(Verb::Send);
+                }
             }
-            Aim::Thing { .. } => v.push(Verb::Take),
+            Aim::Thing { id, .. } => {
+                v.push(Verb::Take);
+                if self.things.iter().any(|t| t.id == *id && t.stack.lump.is_some()) {
+                    v.push(Verb::Kick);
+                }
+            }
             Aim::Wheels { id, side, dist, .. } if near(*dist) => v.extend(self.wheel_verbs(*id, *side)),
             Aim::Beast { id, dist, .. } if near(*dist) => {
                 if let Some(c) = self.beast(*id) {
@@ -592,7 +655,8 @@ impl Stage {
         part.n = k;
         let theirs = self.belongs(from.0);
         let b = self.open_box(to.0);
-        if to.1 >= b.slots.len() {
+        // (nor is a head with somebody in it turned out of a bag to make room)
+        if to.1 >= b.slots.len() || to.0 != from.0 && b.slots[to.1].as_ref().is_some_and(|t| t.lump.is_some() && t.locked()) {
             self.open_box(from.0).slots[from.1] = Some(s);
             return false;
         }
@@ -641,7 +705,8 @@ impl Stage {
                 self.landlord(s.x + s.w / 2, s.z + s.d / 2)
             }
             Box_::Cart(i) => self.soc.fleet.get(i).filter(|v| !self.leave_to(v) && v.thief != PLAYER).map_or(0, |v| v.owner),
-            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER { id } else { 0 },
+            // (what an android carries is whoever's the android is)
+            Box_::Person(id) => if self.soc.p(id).alive() && self.soc.p(id).follows != PLAYER && self.soc.p(id).partner != PLAYER && self.soc.p(id).droid.as_ref().is_none_or(|d| d.owner != PLAYER) { id } else { 0 },
             _ => 0,
         }
     }
@@ -679,11 +744,13 @@ impl Stage {
         self.next_thing += 1;
         // (as it happened to fall)
         let yaw = (self.next_thing as f32 * 2.399).rem_euclid(std::f32::consts::TAU);
-        self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false, yaw });
+        self.things.push(Thing { id: self.next_thing, stack, pos, vel, age: 0.0, rest: false, yaw, turn: None, spin: Vec3::ZERO, still: 0.0 });
         if self.things.len() > 400 {
             // the oldest that nobody would miss
-            let k = self.things.iter().position(|t| t.lasts().is_finite()).unwrap_or(0);
-            self.things.remove(k);
+            let k = self.things.iter().position(|t| t.lasts().is_finite()).or_else(|| self.things.iter().position(|t| t.stack.lump.is_none()));
+            if let Some(k) = k {
+                self.things.remove(k);
+            }
         }
     }
 
@@ -699,7 +766,7 @@ impl Stage {
             t.age += dt;
             let d = me - t.pos;
             // (a weapon stays where it is until somebody bends down for it: one looks at it first, and may leave it)
-            let arm = class_of(t.stack.id).is_some();
+            let arm = item::stays(t.stack.id);
             if here && !arm && t.age > 0.8 && d.length() < 1.6 {
                 // drawn in, as things are
                 t.rest = false;
@@ -708,7 +775,8 @@ impl Stage {
                     got.push(t.id);
                 }
             }
-            if t.rest {
+            if t.rest || t.stack.lump.is_some() {
+                // (what has corners falls by itself: `berth::strewn`)
                 continue;
             }
             t.vel.y -= 16.0 * dt;
@@ -868,7 +936,7 @@ impl Stage {
         for q in v {
             let (h, _) = space::footing(&mut r, q.pos[0], q.pos[1], q.pos[2]);
             if h < q.pos[1] - 0.2 {
-                self.lift(q.id, c.0 >> 5, c.2 >> 5);
+                self.lift_prop(q.id, c.0 >> 5, c.2 >> 5);
                 self.stand_prop(Prop { pos: [q.pos[0], h.max(1.0), q.pos[2]], ..q });
             }
         }
@@ -939,7 +1007,7 @@ impl Stage {
         // not where somebody is standing
         if !passable(s) {
             let (lo, hi) = (Vec3::new(c.0 as f32, c.1 as f32, c.2 as f32), Vec3::new(c.0 as f32 + 1.0, c.1 as f32 + 1.0, c.2 as f32 + 1.0));
-            if self.shades.iter().any(|q| q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < hi.x && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < hi.z && q.pos.y < hi.y - 0.02 && q.pos.y + q.tall > lo.y) {
+            if self.shades.iter().any(|q| !q.kept && q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < hi.x && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < hi.z && q.pos.y < hi.y - 0.02 && q.pos.y + q.tall > lo.y) {
                 return false;
             }
         }
@@ -979,7 +1047,7 @@ impl Stage {
         true
     }
     /// Take a prop out of the world.
-    pub fn lift(&mut self, id: u32, cx: i32, cz: i32) -> Option<Prop> {
+    pub fn lift_prop(&mut self, id: u32, cx: i32, cz: i32) -> Option<Prop> {
         let c = self.store.col(cx, cz)?;
         let q = {
             let mut c = c.write();
@@ -991,6 +1059,7 @@ impl Stage {
             c.edited |= !super::papers::hung(q.id);
             q
         };
+        self.taken_away(&q);
         self.changed((q.pos[0].floor() as i32, q.pos[1].floor() as i32, q.pos[2].floor() as i32));
         Some(q)
     }
@@ -1063,6 +1132,12 @@ impl Stage {
 
     /// Carry out a verb on whatever is being looked at.
     pub fn enact(&mut self, v: Verb, a: &Aim) -> Then {
+        if v == Verb::Send {
+            return self.sends_somebody(a);
+        }
+        if let Some(t) = self.does_with_a_head(v, a) {
+            return t;
+        }
         match a {
             Aim::Person { id, .. } => self.with_person(v, *id),
             Aim::Prop { prop, at, .. } => match self.pointed_at(prop, *at).filter(|_| matches!(v, Verb::Take | Verb::Steal)) {
@@ -1073,7 +1148,7 @@ impl Stage {
                 // whose was it? If they are there to see it go, and it is not lying there because of a quarrel, they mind
                 let whose = self.things.iter().find(|t| t.id == *id).filter(|t| t.stack.owner > PLAYER).map(|t| (t.stack.owner, t.stack.value()));
                 // (one that people tell each other about has a name, and not an article)
-                let arm = self.things.iter().find(|t| t.id == *id).filter(|t| class_of(t.stack.id).is_some()).map(|t| format!("{}{}", if t.stack.piece.is_some_and(|p| p.story != 0) { "" } else { "the " }, t.stack.name()));
+                let arm = self.things.iter().find(|t| t.id == *id).filter(|t| item::stays(t.stack.id)).map(|t| format!("{}{}", if t.stack.piece.is_some_and(|p| p.story != 0) { "" } else { "the " }, t.stack.name()));
                 if !self.bagged_up(*id) {
                     return Then::Say("There is no room for it.".into());
                 }
@@ -1161,7 +1236,9 @@ impl Stage {
                 self.soc.wrong(if awake { Deed::Robbed } else { Deed::Stole }, PLAYER, id, -0.6, at.into(), &seen);
                 Then::Say(format!("You take the {what} off {name}."))
             }
+            Verb::Bench => self.mends_for_one(id).map_or(Then::Nothing, |lot| Then::OpenWorks { lot, page: 0 }),
             Verb::Search => Then::OpenBox(Box_::Person(id)),
+            Verb::Patch => Then::Say(self.patch(PLAYER, id).unwrap_or_else(|e| e)),
             Verb::Tend => {
                 let k = self.me().skill(Skill::Medicine);
                 let mut used = 0;
@@ -1199,6 +1276,7 @@ impl Stage {
                 self.soc.p_mut(id).follows = PLAYER;
                 Then::Say(format!("{} is free, and staying close to you.", self.soc.p(id).given))
             }
+            Verb::Comfort if self.soc.live_wire(id) => Then::Say(self.takes_hold(PLAYER, id)),
             Verb::Comfort => {
                 self.mail.push((id, Msg::Felt(Felt { part: Part::UpArmR, by: PLAYER, force: 0.2, t: 0.0, kind: Feel::Pat })));
                 let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
@@ -1244,7 +1322,7 @@ impl Stage {
                 self.taken(id, PLAYER);
                 if self.soc.p(id).wanted < 6.0 {
                     let seen = self.onlookers(&[PLAYER, id]);
-                    self.soc.wrong(Deed::Seized, PLAYER, id, -0.9, at.into(), &seen);
+                    if self.soc.p(id).made() { self.soc.made_fast(PLAYER, id, at.into(), &seen) } else { self.soc.wrong(Deed::Seized, PLAYER, id, -0.9, at.into(), &seen); }
                 }
                 Then::Nothing
             }
@@ -1282,7 +1360,7 @@ impl Stage {
         match v {
             Verb::Take | Verb::Steal => {
                 let owner = self.whose(q);
-                if let Some(q) = self.lift(q.id, cx, cz) {
+                if let Some(q) = self.lift_prop(q.id, cx, cz) {
                     // (an empty cup is still a cup, and a gilt one is still gilt)
                     let mut s = self.bagged(&q);
                     self.bind_text(&mut s, &q);
@@ -1321,7 +1399,7 @@ impl Stage {
                     Use::Drink(..) if !d.carry => self.start(q, 4.0),
                     // what came on a plate leaves the plate
                     Use::Eat(_) if left <= 0.01 && d.carry => {
-                        if let Some(q) = self.lift(q.id, cx, cz).filter(|_| d.tags.contains(&"dish")) {
+                        if let Some(q) = self.lift_prop(q.id, cx, cz).filter(|_| d.tags.contains(&"dish")) {
                             let k = props::choose("plate", q.culture, q.tier, &[], &mut self.rng.fork("plate"), &|_| true).unwrap_or(p::PLATE);
                             self.stand_prop(Prop { id: 0, kind: k, fill: 0.0, ..q });
                         }
@@ -1363,7 +1441,7 @@ impl Stage {
                 self.events.push(Event::Sound { name: "knock", at, loud: 0.8 });
                 self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false, plea: Plea::None });
                 let eye = self.you.eye;
-                let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person).map(|q| q.id);
+                let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person && !q.head).map(|q| q.id);
                 if let Some(w) = inside {
                     if let Some(a) = self.get_mut(w) {
                         let to = at;
@@ -1374,7 +1452,8 @@ impl Stage {
                         a.plan.push_front(Step::Go { to, ok: 1.4, pace: Pace::Walk });
                     }
                 }
-                Then::Say(if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() })
+                let said = self.answers_the_door(at);
+                Then::Say(said.unwrap_or_else(|| if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() }))
             }
             Verb::Pick => {
                 if self.me().bag.count(LOCKPICK) == 0 {
@@ -1560,6 +1639,10 @@ impl Stage {
     }
     /// What one of these costs to buy from them, or fetches when sold to them.
     pub fn price(&self, id: Id, s: &Stack, selling: bool) -> f32 {
+        if let Some(l) = &s.lump {
+            // (a part is not sold by the dozen, and what it fetches is what it would fetch at the yard)
+            return self.soc.part_price(id, l, selling);
+        }
         let town = self.soc.p(id).town as usize;
         let local = self.soc.towns[town].market.price(s.id) / s.def().value.max(0.01);
         let like = self.soc.p(id).tie(PLAYER).map_or(0.0, |t| t.like);
@@ -1897,7 +1980,7 @@ mod tests {
     fn into_their_hands() {
         let mut st = room();
         let clock = st.soc.clock;
-        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) == grown && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
+        let find = |st: &Stage, grown: bool| (20..6000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) == grown && p.role != Role::Stock && p.bag.slots.iter().any(|s| s.is_none()) }).expect("somebody");
         let (id, kid) = (find(&st, true), find(&st, false));
         for (k, i) in [id, kid].into_iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(i, Vec3::new(2.5 + k as f32 * 2.0, 64.0, 2.5), 0.0, 1.6, 3))));
@@ -1911,5 +1994,56 @@ mod tests {
         assert!(st.soc.p(id).bag.iter().any(|s| s.piece == Some(p)));
         assert!(st.press_on(kid, Stack::armed(p)).is_err());
         assert!(st.get(kid).is_some_and(|a| a.wield.piece.is_none()) && !st.soc.p(kid).bag.iter().any(|s| s.piece.is_some()));
+    }
+
+    /// An arm that somebody has lost lies where it fell, whoever walks over it, however long it is and whatever is dropped on top
+    /// of it; and nobody sweeps it up.
+    #[test]
+    fn a_part_lies_where_it_fell() {
+        use super::super::{ropes::tests::floor, society::tests::world};
+        use crate::droid::{Class as Kind, Limb, Lump, Seat};
+        let mut st = Stage::new(world(5), floor());
+        st.soc.people[1].died = None;
+        st.you.here = true;
+        st.you.pos = Vec3::new(4.0, 64.0, 4.0);
+        let at = Vec3::new(4.4, 64.6, 4.2);
+        for (k, s) in [Seat::ArmL, Seat::Head, Seat::Torso].into_iter().enumerate() {
+            st.drop_at(Stack::part(Lump::from(Limb::new(Kind::Labor, 0, s, k as u32))), at + Vec3::X * k as f32, Vec3::ZERO);
+        }
+        for _ in 0..200 {
+            st.loose(0.05);
+            st.strewn(0.05);
+        }
+        assert_eq!(st.things.len(), 3, "they were walked into a bag");
+        for t in &st.things {
+            let (m, lo, hi) = t.lies().expect("it has a size");
+            let low = (0..8).map(|i| m.transform_point3(Vec3::new(if i & 1 == 0 { lo.x } else { hi.x }, if i & 2 == 0 { lo.y } else { hi.y }, if i & 4 == 0 { lo.z } else { hi.z })).y).fold(f32::MAX, f32::min);
+            assert!(t.rest && (low - 64.0).abs() < 0.03 && (hi - lo).max_element() < 2.5 && (hi - lo).min_element() > 0.05, "{} at {low}", t.stack.name());
+        }
+        // a year of it
+        st.things.iter_mut().for_each(|t| t.age = 3.0e7);
+        for k in 0..450 {
+            st.drop_at(Stack::new(COAL, 1), Vec3::new(30.0 + (k % 20) as f32, 64.2, 30.0), Vec3::ZERO);
+        }
+        for _ in 0..450 {
+            st.drop_at(Stack::armed(Piece { grade: 5, ..Piece::plain(Class::Knife) }), Vec3::new(-30.0, 64.2, 30.0), Vec3::ZERO);
+        }
+        st.loose(0.05);
+        assert_eq!(st.things.iter().filter(|t| t.stack.lump.is_some()).count(), 3);
+        assert!(st.things.len() <= 401);
+        // one bends down for it
+        let id = st.things.iter().find(|t| t.stack.id == DROID_ARM).expect("the arm").id;
+        st.me().bag = Bag::sized(4);
+        assert!(matches!(st.enact(Verb::Take, &Aim::Thing { id, dist: 1.0 }), Then::Say(s) if s.contains("arm")));
+        assert_eq!(st.me().bag.count(DROID_ARM), 1);
+        // and a head with somebody in it is not put away in a chest, nor pushed out of the bag into one
+        let mut head = Limb::new(Kind::Fembot, 0, Seat::Head, 9);
+        head.soul = 40;
+        let k = st.me().bag.slots.iter().position(|s| s.is_none()).expect("room");
+        st.me().bag.slots[k] = Some(Stack::part(head.into()));
+        st.chests.insert((1, 64, 1), Bag::sized(9));
+        st.chests.get_mut(&(1, 64, 1)).expect("there").give(COAL, 3);
+        assert!(!st.shift((Box_::Me, k), (Box_::Chest(1, 64, 1), 4), 1) && !st.shift((Box_::Chest(1, 64, 1), 0), (Box_::Me, k), 3));
+        assert!(st.me().bag.slots[k].as_ref().is_some_and(|s| s.locked()) && st.chests[&(1, 64, 1)].count(COAL) == 3);
     }
 }

@@ -159,7 +159,8 @@ impl Stage {
         }
         // whoever saw it saw it
         let seen = self.onlookers(&[PLAYER, who]);
-        self.soc.wrong(Deed::Seized, PLAYER, who, -0.9, at.into(), &seen);
+        // (whose was it? To whoever was born that is not a question: `whose`)
+        if self.soc.p(who).made() { self.soc.made_fast(PLAYER, who, at.into(), &seen) } else { self.soc.wrong(Deed::Seized, PLAYER, who, -0.9, at.into(), &seen); }
         for w in seen {
             if let Some(a) = self.get_mut(w) {
                 a.feel("surprise", 0.7);
@@ -431,8 +432,7 @@ impl Stage {
                     q.body.wind = (q.body.wind - 0.05 * dt).max(0.15);
                     if l.sore > 9.0 {
                         l.sore = 0.0;
-                        let ph = q.pheno();
-                        q.body.strike(Part::Neck, super::item::How::Blunt, 2.4, 0.0, &ph.med, &mut a.rng);
+                        q.hurt(Part::Neck, super::item::How::Blunt, 2.4, 0.0, &mut a.rng);
                         a.look_key = self.soc.p(l.who).look_key();
                     }
                 }
@@ -642,7 +642,7 @@ mod tests {
     fn led(adult: bool) -> (Stage, Id) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.body.gait() > 0.9 }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.body.gait() > 0.9 }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(5.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);

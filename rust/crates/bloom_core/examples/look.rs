@@ -8,9 +8,13 @@
 //! every combination stands in the row. `yaw pitch zoom` move the eye, `hour` the sun; `cut=y` takes the roof off at that
 //! height, `cut=z` slices the front away to that depth; `size=960x600`; `ground=grass|paved|sand|snow|sea` (`sea`: water beyond the first six rows); `row=1` builds
 //! them as a street, wall to wall, and `look=3` in the third family their people have; `t` is the moment, for what moves; `at=x,y,z` puts the eye there and looks along `yaw pitch`, inside a room for instance.
+//! `furniture=chair,head_rack` stands pieces of furniture on a bare floor instead of buildings (`across=12` metres to a row).
+//! `town=5,2` shows the first building named as it stands in a town of the second people of world 5, with what is round it.
+//! `heads=0.8` puts somebody into so many of the places furniture has for a head (`world::berths`), `bodies=0.6` somebody
+//! on so many of the plinths and posts, and `parts=1` something on every peg.
 use bloom_core::civ::{arch::*, canvas::KEEP, plan};
 use bloom_core::world::{block::*, props, tex};
-use glam::{Quat, Vec3};
+use glam::{Affine3A, Quat, Vec2, Vec3};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -21,8 +25,38 @@ struct World {
     /// furniture and modelled benches, cut into triangles' worth of quads, by the cells they touch
     q: Vec<props::Quad>,
     at: HashMap<(i32, i32, i32), Vec<u32>>,
+    /// androids, in triangles, and the pictures they are painted with
+    tri: Vec<Tri>,
+    near: HashMap<(i32, i32, i32), Vec<u32>>,
+    skin: Vec<bloom_core::color::Canvas>,
+}
+struct Tri {
+    p: [Vec3; 3],
+    uv: [Vec2; 3],
+    skin: usize,
 }
 impl World {
+    /// Somebody, as they are drawn by whoever draws people.
+    fn body(&mut self, b: &Painted, at: Affine3A) {
+        for (s, tex) in [(&b.body, &b.atlas), (&b.face, &b.mien)] {
+            let skin = self.skin.len();
+            self.skin.push(tex.clone());
+            for t in s.idx.chunks_exact(3) {
+                let i = [t[0] as usize, t[1] as usize, t[2] as usize];
+                let p = i.map(|i| at.transform_point3(Vec3::from(s.pos[i])));
+                let (lo, hi) = p.iter().fold((Vec3::splat(1e9), Vec3::splat(-1e9)), |(a, b), p| (a.min(*p), b.max(*p)));
+                let k = self.tri.len() as u32;
+                for y in (lo.y - 0.01).floor() as i32..=(hi.y + 0.01).floor() as i32 {
+                    for z in (lo.z - 0.01).floor() as i32..=(hi.z + 0.01).floor() as i32 {
+                        for x in (lo.x - 0.01).floor() as i32..=(hi.x + 0.01).floor() as i32 {
+                            self.near.entry((x, y, z)).or_default().push(k);
+                        }
+                    }
+                }
+                self.tri.push(Tri { p, uv: i.map(|i| Vec2::from(s.uv[i])), skin });
+            }
+        }
+    }
     fn get(&self, x: i32, y: i32, z: i32) -> State {
         if x < 0 || y < 0 || z < 0 || x >= self.n[0] || y >= self.n[1] || z >= self.n[2] { AIR } else { self.b[((y * self.n[2] + z) * self.n[0] + x) as usize] }
     }
@@ -50,6 +84,137 @@ impl World {
                 }
             }
             self.q.push(q);
+        }
+    }
+}
+
+/// Somebody posed and painted: the end of the neck of a head, or the soles of whoever has any, at nought.
+struct Painted {
+    body: bloom_core::body::mesh::Surf,
+    face: bloom_core::body::mesh::Surf,
+    atlas: bloom_core::color::Canvas,
+    mien: bloom_core::color::Canvas,
+}
+/// Whoever it is that is there: of a class that goes about here, and no better kept than the place. `part`: that part of
+/// them and nothing else.
+fn android(culture: u8, tier: u8, seed: u64, part: Option<bloom_core::droid::Seat>) -> Painted {
+    use bloom_core::anim::{Animator, Drive, Stance, Style};
+    use bloom_core::body::{build::PersonLook, face, shape::Condition, skeleton::NB};
+    use bloom_core::droid::{book, code, form, founder, Class, Droid, Lump, Seat};
+    let mut r = bloom_core::rng::Rng::new(seed);
+    let c = [Class::Basic, Class::Basic, Class::Fembot, Class::Nandroid, Class::Nandroid, Class::Labor, Class::Misc][r.below(if part.is_none() { 5 } else { 7 })];
+    let mut d = Droid::new(c, book::pick(c, culture, &mut r), &mut r);
+    let cast = code::Cast::of(&founder(c, &mut r));
+    let grade = (tier as i32 + 1 + r.int(-1, 1)).clamp(1, 5) as u8;
+    for l in std::iter::once(&mut d.head).chain(d.limbs.iter_mut().flatten()).chain(d.torso.iter_mut()) {
+        l.grade = grade;
+        cast.stamp(l);
+    }
+    let f = match part {
+        Some(Seat::Head) => form::Figure::lump(&Lump::from(d.head)),
+        Some(s) => {
+            let l = d.take(s).map(|l| Lump::from(l.limb)).unwrap_or(Lump::from(d.head));
+            let q = form::loose(&l);
+            // (hung up by its first joint)
+            let top = Vec3::new(0.0, q.hi.y - if s == Seat::Torso { 0.02 } else { 0.05 }, 0.0);
+            let mut b = Painted { body: q.body, face: q.face, atlas: q.atlas, mien: q.mien };
+            b.body.pos.iter_mut().chain(&mut b.face.pos).for_each(|p| *p = (Vec3::from(*p) - top).into());
+            return b;
+        }
+        None => form::Figure::of(&d, cast, 0.9),
+    };
+    let look = PersonLook { pheno: d.model().build.person(cast.size), cond: Condition { age: 26.0, fat: 0.3, muscle: 0.4, pregnant: 0.0 }, hair: Default::default(), outfit: Default::default(), seed, makeup: 0.0, marks: vec![], severed: vec![], guise: None, droid: Some(std::sync::Arc::new(f.clone())) };
+    let mut m = form::build(&look, &f);
+    let mut state = face::FaceState::default();
+    if part.is_none() {
+        let mut an = Animator::new(m.shape.clone(), Style::of(false, 0.5, 0.4, 0.6), true, seed);
+        let ground = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
+        for _ in 0..90 {
+            an.update(1.0 / 60.0, &Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: bloom_core::anim::Act::from_name(""), rate: 1.0, tgt: None, gaze: Some(Vec3::new(0.0, 1.5, -4.0)), mood: Default::default(), signs: bloom_core::anim::expr::Signs { light: 1.0, ..Default::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: &ground });
+        }
+        state = an.face;
+        let mats: Vec<Affine3A> = (0..NB).map(|b| an.frames.skin(&m.rest, b)).collect();
+        for s in [&mut m.body, &mut m.face] {
+            for i in 0..s.pos.len() {
+                let q = Vec3::from(s.pos[i]) * 32.0;
+                s.pos[i] = (0..4).filter(|k| s.wgt[i][*k] > 0.0).map(|k| mats[s.bone[i][k] as usize].transform_point3(q) / 32.0 * s.wgt[i][k]).sum::<Vec3>().into();
+            }
+        }
+    }
+    let mien = face::paint(&m.look, &state);
+    Painted { body: m.body, face: m.face, atlas: m.atlas, mien }
+}
+/// Put them where the furniture has a place for them.
+fn people(w: &mut World, q: &props::Prop, at: Affine3A, (heads, bodies, parts): (f32, f32, f32)) {
+    use bloom_core::world::berths;
+    let mut r = bloom_core::rng::Rng::new(q.seed as u64 ^ 0xB0D1);
+    for i in 0..berths::sockets(q.kind) as u8 {
+        if r.chance(heads) {
+            let b = android(q.culture, q.tier, r.next_u64(), Some(bloom_core::droid::Seat::Head));
+            w.body(&b, at * berths::seat_at(q.kind, i));
+        }
+    }
+    if berths::how_held(q.kind) == Some(berths::Hold::Standing) && r.chance(bodies) {
+        let b = android(q.culture, q.tier, r.next_u64(), None);
+        w.body(&b, at * berths::stand_at(q.kind));
+    }
+    for i in 0..berths::pegs(q.kind) as u8 {
+        if r.chance(parts) {
+            let s = berths::hangs(q.kind).expect("something");
+            let s = if i % 2 == 1 { s } else { match s { bloom_core::droid::Seat::ArmL => bloom_core::droid::Seat::ArmR, bloom_core::droid::Seat::LegL => bloom_core::droid::Seat::LegR, s => s } };
+            let b = android(q.culture, q.tier, r.next_u64(), Some(s));
+            w.body(&b, at * berths::peg_at(q.kind, i));
+        }
+    }
+}
+
+/// A house of a real town, and everything round it.
+struct Settled {
+    land: std::sync::Arc<bloom_core::civ::land::Land>,
+    map: std::sync::Arc<bloom_core::world::map::Map>,
+    lot: (usize, usize),
+}
+impl Settled {
+    /// The first of its kind in the first town of these people that has one.
+    fn find(seed: u64, culture: u8, a: u16) -> Option<Settled> {
+        use bloom_core::civ::{history::{History, Kind}, land::Land};
+        let map = std::sync::Arc::new(bloom_core::world::map::Map::generate(seed));
+        let h = History::write(&map);
+        let land = std::sync::Arc::new(Land::settle(map.clone(), h, &|_, _| {}));
+        let lot = land.towns.iter().enumerate().filter(|(_, t)| t.culture == culture && matches!(t.kind, Kind::Town | Kind::Capital)).find_map(|(ti, t)| t.lots.iter().position(|l| l.order.arch == a && l.plot == 0).map(|li| (ti, li)))?;
+        eprintln!("{}, lot {}", land.history.places[lot.0].name, lot.1);
+        Some(Settled { land, map, lot })
+    }
+    /// The ground, the streets and the neighbours, as they are in the world, turned so that the house stands as it was drawn.
+    fn lay(&self, w: &mut World, at: (i32, i32, i32), who: (f32, f32, f32)) {
+        use bloom_core::civ::canvas::rotate;
+        use bloom_core::world::{chunk::{Column, CS}, gen::Generator};
+        let s = self.land.towns[self.lot.0].lots[self.lot.1].stand;
+        let gen = Generator { map: self.map.clone(), over: Some(self.land.clone()) };
+        let mut cols: HashMap<(i32, i32), Column> = HashMap::new();
+        for z in 0..w.n[2] {
+            for x in 0..w.n[0] {
+                let (wx, wz) = s.cell(x - at.0, z - at.2);
+                let c = cols.entry((wx.div_euclid(CS), wz.div_euclid(CS))).or_insert_with_key(|k| gen.column(k.0, k.1));
+                for y in 0..w.n[1] {
+                    w.put(x, y, z, rotate(c.get(wx.rem_euclid(CS), s.y + y - at.1, wz.rem_euclid(CS)), (4 - s.rot) % 4));
+                }
+            }
+        }
+        for q in cols.values().flat_map(|c| &c.props) {
+            let (a, b) = (q.pos[0] - s.x as f32, q.pos[2] - s.z as f32);
+            let (x, z) = match s.rot { 0 => (a, b), 1 => (b, s.d as f32 - a), 2 => (s.w as f32 - a, s.d as f32 - b), _ => (s.w as f32 - b, a) };
+            // (what is in the house itself is set down with the house)
+            if x > 0.0 && z > 0.0 && x < s.w as f32 && z < s.d as f32 {
+                continue;
+            }
+            let p = Vec3::new(at.0 as f32 + x, at.1 as f32 + q.pos[1] - s.y as f32, at.2 as f32 + z);
+            if p.x < 0.0 || p.z < 0.0 || p.x > w.n[0] as f32 || p.z > w.n[2] as f32 {
+                continue;
+            }
+            let yaw = q.yaw + s.rot as f32 * std::f32::consts::FRAC_PI_2;
+            people(w, q, Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), p), who);
+            w.model(&props::model(q.kind, q.culture, q.tier, q.seed, q.fill), p, yaw);
         }
     }
 }
@@ -187,6 +352,26 @@ fn trace(w: &World, o: Vec3, d: Vec3, far: f32, shadow: bool, bx: &mut Vec<[f32;
                 best = Some(Hit { t: tt, n: if e > 0.0 { -n } else { n }, c: col, glow: g, clear: if q.flags & props::Q_BLEND != 0 { 0.5 } else { 0.0 } });
             }
         }
+        for k in w.near.get(&(p[0], p[1], p[2])).into_iter().flatten() {
+            let q = &w.tri[*k as usize];
+            let (e1, e2) = (q.p[1] - q.p[0], q.p[2] - q.p[0]);
+            let h = d.cross(e2);
+            let a = e1.dot(h);
+            if a.abs() < 1e-10 { continue }
+            let s = o - q.p[0];
+            let u = s.dot(h) / a;
+            let c = s.cross(e1);
+            let v = d.dot(c) / a;
+            if u < 0.0 || v < 0.0 || u + v > 1.0 { continue }
+            let tt = e2.dot(c) / a;
+            if tt < 1e-3 || best.as_ref().is_some_and(|b| tt >= b.t) { continue }
+            let uv = q.uv[0] * (1.0 - u - v) + q.uv[1] * u + q.uv[2] * v;
+            let tex = &w.skin[q.skin];
+            let c = tex.get((uv.x * tex.w as f32) as i32, (uv.y * tex.h as f32) as i32);
+            if c[3] < 128 { continue }
+            let n = e1.cross(e2).normalize_or(Vec3::Y);
+            best = Some(Hit { t: tt, n: if n.dot(d) > 0.0 { -n } else { n }, c: colour([c[0], c[1], c[2], 255], 0), glow: 0.10, clear: 0.0 });
+        }
         let leave = next[0].min(next[1]).min(next[2]);
         if let Some(b) = best {
             if b.t <= leave + 1e-3 {
@@ -223,12 +408,12 @@ fn main() {
     let num = |k: &str, d: f32| opt(k).and_then(|v| v.parse().ok()).unwrap_or(d);
     let list = |k: &str, d: &str| -> Vec<u8> { opt(k).unwrap_or(d.into()).split(',').filter_map(|v| v.parse().ok()).collect() };
     let (iw, ih) = opt("size").and_then(|s| s.split_once('x').map(|(a, b)| (a.parse().unwrap_or(960usize), b.parse().unwrap_or(600usize)))).unwrap_or((960, 600));
-    let names: Vec<String> = opt("arch").unwrap_or("cottage".into()).split(',').map(|s| s.replace('_', " ")).collect();
+    let names: Vec<String> = opt("arch").unwrap_or(if opt("furniture").is_some() { String::new() } else { "cottage".into() }).split(',').map(|s| s.replace('_', " ")).collect();
     let row = num("row", 0.0) > 0.0;
     let look = num("look", 0.0) as u8;
     let mut plans = vec![];
     for n in &names {
-        let Some(a) = find(n) else { eprintln!("nothing is called {n}"); continue };
+        let Some(a) = find(n) else { if !n.is_empty() { eprintln!("nothing is called {n}") } continue };
         for c in list("culture", "0") {
             for t in list("tier", "2") {
                 for s in list("seed", "1") {
@@ -245,16 +430,53 @@ fn main() {
         }
     }
     // facing north, a row reads from east to west; so lay it out that way
-    let plans: Vec<plan::Plan> = plans.iter().rev().map(|(_, o)| plan::build(o)).collect();
+    let mut plans: Vec<plan::Plan> = plans.iter().rev().map(|(_, o)| plan::build(o)).collect();
+    if let Some(v) = opt("furniture") {
+        let (c, tier) = (list("culture", "2")[0], list("tier", "2")[0]);
+        let wide = num("across", 14.0);
+        let v: Vec<u16> = v.split(',').filter_map(|n| { let n = n.replace('_', " "); let k = props::kind(&n); if k.is_none() { eprintln!("nothing is called {n}") } k }).collect();
+        // rows of them, the tall ones no further back than they were asked for
+        let (mut at, mut x, mut z, mut deep) = (vec![], 0.6f32, 0.0f32, 0.0f32);
+        for k in &v {
+            let [w, _, d] = props::DEFS[*k as usize].size.map(|v| v / 32.0);
+            if x + w + 0.6 > wide {
+                (x, z, deep) = (0.6, z + deep + num("gap", 1.4), 0.0);
+            }
+            at.push((*k, x + w * 0.5, z + d * 0.5));
+            x += w + 0.7;
+            deep = deep.max(d);
+        }
+        let mut p = plan::build(&plan::Order { arch: COTTAGE, culture: 0, tier: 1, seed: 1, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
+        let (w, d) = (wide.ceil() as i32 + 1, (z + deep).ceil() as i32 + 2);
+        p.c = bloom_core::civ::canvas::Canvas::new(w, d, 6, 1);
+        let floor = match opt("ground").as_deref() { Some("paved") => PAVER, Some("asphalt") => ASPHALT, _ => CONCRETE_DARK };
+        p.c.fill((0, 0, 0), (w - 1, 0, d - 1), floor);
+        for (i, (k, x, z)) in at.into_iter().enumerate() {
+            p.c.prop(k, x + 0.5, 1.0, z + 1.0, num("face", 0.0), c, tier, (num("seed", 7.0) as u32).wrapping_add(i as u32 * 77));
+            if num("fill", 1.0) != 1.0 {
+                p.c.props.last_mut().expect("just put there").fill = num("fill", 1.0);
+            }
+        }
+        plans = vec![p];
+    }
+    let town = opt("town").and_then(|v| {
+        let v: Vec<u64> = v.split(',').filter_map(|q| q.parse().ok()).collect();
+        let a = find(names.first()?)?;
+        Settled::find(*v.first()?, *v.get(1)? as u8, a)
+    });
+    if let Some(s) = &town {
+        plans = vec![plan::build(&s.land.towns[s.lot.0].lots[s.lot.1].order)];
+    }
     if plans.is_empty() { return }
-    const EDGE: i32 = 10;
+    #[allow(non_snake_case)]
+    let EDGE: i32 = if town.is_some() { num("wide", 44.0) as i32 } else { 10 };
     // (as much earth as the deepest cellar needs)
     #[allow(non_snake_case)]
-    let G: i32 = plans.iter().map(|p| p.c.below).max().unwrap_or(0).max(4) + 1;
+    let G: i32 = plans.iter().map(|p| p.c.below).max().unwrap_or(0).max(if town.is_some() { 14 } else { 4 }) + 1;
     let gap = if row { 0 } else { num("gap", 5.0) as i32 };
     let front = plans.iter().map(|p| p.c.d).max().unwrap_or(1);
-    let n = [EDGE * 2 + plans.iter().map(|p| p.c.w + gap).sum::<i32>(), G + plans.iter().map(|p| p.c.h).max().unwrap_or(1), EDGE * 2 + front + 6];
-    let mut w = World { n, b: vec![AIR; (n[0] * n[1] * n[2]) as usize], q: vec![], at: HashMap::new() };
+    let n = [EDGE * 2 + plans.iter().map(|p| p.c.w + gap).sum::<i32>(), G + plans.iter().map(|p| p.c.h).max().unwrap_or(1).max(if town.is_some() { 60 } else { 1 }), EDGE * 2 + front + 6];
+    let mut w = World { n, b: vec![AIR; (n[0] * n[1] * n[2]) as usize], q: vec![], at: HashMap::new(), tri: vec![], near: HashMap::new(), skin: vec![] };
     let top = match opt("ground").as_deref() { Some("paved") => PAVER, Some("sand") => SAND, Some("snow") => SNOW, _ => GRASS };
     for z in 0..n[2] {
         for x in 0..n[0] {
@@ -263,6 +485,9 @@ fn main() {
     }
     if opt("ground").as_deref() == Some("sea") {
         for z in EDGE + 12..n[2] { for x in 0..n[0] { for y in 0..=G { w.put(x, y, z, if y == G { AIR } else if y == 0 { SAND } else { WATER }) } } }
+    }
+    if let Some(s) = &town {
+        s.lay(&mut w, (EDGE, G, EDGE + 6), (num("heads", 0.0), num("bodies", 0.0), num("parts", 0.0)));
     }
     let mut x0 = EDGE;
     let (mut tallest, mut blocks) = (0, 0);
@@ -278,7 +503,12 @@ fn main() {
                 }
             }
         }
+        let who = (num("heads", 0.0), num("bodies", 0.0), num("parts", 0.0));
         for q in &p.c.props {
+            if who.0 + who.1 + who.2 > 0.0 {
+                let at = Affine3A::from_rotation_translation(Quat::from_rotation_y(q.yaw), Vec3::new(x0 as f32 + q.pos[0], G as f32 + q.pos[1], (EDGE + 6) as f32 + q.pos[2]));
+                people(&mut w, q, at, who);
+            }
             let v = props::model(q.kind, q.culture, q.tier, q.seed, q.fill);
             w.model(&v, Vec3::new(x0 as f32 + q.pos[0], G as f32 + q.pos[1], (EDGE + 6) as f32 + q.pos[2]), q.yaw);
         }
@@ -309,6 +539,8 @@ fn main() {
         let keep = |p: Vec3| !(k == "y" && p.y > (G + v + 1) as f32 || k == "z" && p.z < (EDGE + 6 + v) as f32);
         let gone: Vec<bool> = w.q.iter().map(|q| !keep(q.p[0])).collect();
         for v in w.at.values_mut() { v.retain(|i| !gone[*i as usize]) }
+        let gone: Vec<bool> = w.tri.iter().map(|q| !keep(q.p[0])).collect();
+        for v in w.near.values_mut() { v.retain(|i| !gone[*i as usize]) }
     }
     // ---- where to stand
     let hour = num("hour", 10.0);

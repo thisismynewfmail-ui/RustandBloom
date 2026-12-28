@@ -79,6 +79,22 @@ pub fn alone(purpose: &str) -> Lines {
     }
 }
 
+/// What each people hands down about those who were made. `{metro}` and `{kuro}` are the two cities that build them, `{seat}` their own.
+pub fn built(c: u8) -> Lines {
+    match c {
+        HEARTH => &["The first that came up the valley came on a cart from {metro}, under a cloth, and was given a chair, and sat in it until [the chair was wanted|somebody told it that it might get up]. Whatever has a face has to be asked to supper, they say in {seat}, and [nobody has yet known what to put in front of it|it is to be thanked for coming, and for not eating]"],
+        CROWN => &["One does not [curtsey to|thank] what has been paid for: that is the rule at {seat}. [An old duke|The last queen but one] did, and it did it back so much better that [the bill from {metro} was never settled|a law had to be made]. It is in the book, between the finger bowls and the footmen"],
+        METRO => &["They were first built in {metro} to [count the trams|answer the telephone], and the first of them [counted one too many, and has never been believed|told a caller that it would see whether she was in, and she had been dead a year]. Whoever is on the line where they are built [does not take one home|calls them 'it' by day and 'you' by night]"],
+        KURO => &["Every one of them has a number at the back of the neck, and in {kuro} they will tell you that [number nine walked out, and is paid for every year as if it were still on the books|the numbers do not begin at one]. What is not screwed down is sold, and what is screwed down is sold with the screws; so [one does not ask an arm where it has been|look at the neck before you look at the price]"],
+        GRAU => &["It is wrong to bury one, and wrong not to, and the abbots have been at it for [forty|sixty] years. Meanwhile there is one at {seat} that [rings the bell|sweeps the crypt], and it has asked [twice what became of the one before it|which of them it is], and [been told to wait|nobody has cared to be the one to say]"],
+        YUKI => &["What has been of use for a hundred years has a soul, and is [thanked before it is thrown away|shown out by the front door]. None of those who were made is a hundred years old. In {seat} [they keep count|they sweep round the oldest of them, and leave a lamp on]"],
+        DEEP => &["The one that held the roof up under {seat} [held it for nine days|is holding it still, and they dug round it], and when everybody was out it asked [whether it might put it down|who was next]. So nobody in the lower levels says 'it' of one that has carried its end; and [there is a glass poured for it, and somebody else drinks that|they are sent down first, all the same]"],
+        SALT => &["One does not take one past the bar, for the sea likes iron. The one that went over the side off {seat} walked home along the bottom, [and was a winter about it|with the anchor, since it was going that way], and came up the slip, and asked [the time|whether anybody had waited]. [Somebody had, and it was for somebody else|Nobody has whistled on that slip since]"],
+        OSSU => &["They are put together out of what was left over, as the houses of {seat} are, and there is no quarrel with that; but one asks a stone where it has stood before one lays it. Whoever meets one gives it [shade|a mother's name, for the length of the talk], and does not ask it [what it cost|whether it is thirsty, for it would say no, and one would have to believe it]"],
+        _ => &["Nobody there has ever been told that there are any"],
+    }
+}
+
 // ------------------------------------------------------------- what stands between two of them
 
 /// What has to have happened, or to be so, for this to be told.

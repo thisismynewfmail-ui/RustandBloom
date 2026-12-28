@@ -40,6 +40,8 @@ pub struct FaceLook {
     /// wounds and scars on the front of the head
     pub marks: Vec<super::build::Mark>,
     pub seed: u64,
+    /// a face that was made: then all the rest of this is somebody else's business (`droid::visage`)
+    pub mask: Option<Box<crate::droid::visage::Mask>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +95,13 @@ pub struct FaceState {
     pub glint: Glint,
     /// Drives tear and sweat drops.
     pub clock: f32,
+    /// how far there is any current behind it, for whoever runs on that: 0 dark .. 1, and 2 is a good deal more than there ought to
+    /// be. Everybody else is always 1
+    #[serde(default = "lit")]
+    pub power: f32,
+}
+fn lit() -> f32 {
+    1.0
 }
 
 impl Default for FaceState {
@@ -123,6 +132,7 @@ impl Default for FaceState {
             mouth_blood: 0.0,
             glint: Glint::Normal,
             clock: 0.0,
+            power: 1.0,
         }
     }
 }
@@ -155,10 +165,36 @@ impl FaceState {
             f(self.tears, 5.0);
             f(self.sweat, 5.0);
         }
+        if self.power < 0.995 || self.power > 1.005 {
+            f(self.power, 9.0);
+        }
         h
     }
 }
 
+/// Whatever is lit on a face goes down with the current, and what is only painted there stays as it is.
+fn dimmed(mut c: Canvas, power: f32) -> Canvas {
+    for p in &mut c.px {
+        // (what shines by itself is marked in alpha, and so is what is only lit from behind: `person.gdshader`)
+        if (210..252).contains(&p[3]) {
+            let k = 0.10 + 0.90 * power;
+            *p = [(p[0] as f32 * k) as u8, (p[1] as f32 * k) as u8, (p[2] as f32 * k) as u8, if power < 0.12 { 255 } else { p[3] }];
+        }
+    }
+    c
+}
+/// And when there is more of it than it was wired for, whatever is lit on it is white. There is no colour in it any more, nor anybody
+/// looking out: only the lamp. `k` 0..1.
+fn burnt(mut c: Canvas, k: f32) -> Canvas {
+    let k = k.clamp(0.0, 1.0);
+    for p in &mut c.px {
+        if (210..252).contains(&p[3]) {
+            let to = |v: u8, w: f32| (v as f32 + (w - v as f32) * (k * 1.25).min(1.0)) as u8;
+            *p = [to(p[0], 250.0), to(p[1], 253.0), to(p[2], 255.0), if k > 0.2 { super::paint::GLOW } else { p[3] }];
+        }
+    }
+    c
+}
 
 /// Broad tonal blocks, an eighth of the head each, the way a good hand-made skin is
 /// shaded: warm in the hair's shadow, rosy at the cheeks, never speckled.
@@ -185,6 +221,10 @@ fn skin_block(look: &FaceLook, sk: &Ramp, bx: i32, by: i32) -> Rgb {
 }
 
 pub fn paint(look: &FaceLook, st: &FaceState) -> Canvas {
+    if let Some(m) = &look.mask {
+        let c = crate::droid::visage::paint(m, st);
+        return if st.power < 0.995 { dimmed(c, st.power) } else if st.power > 1.005 { burnt(c, st.power - 1.0) } else { c };
+    }
     let mut c = Canvas::new(FACE, FACE);
     let mut base = look.skin;
     base = base.mix(Rgb::hex(0xDCD6CF), st.pallor * 0.55);

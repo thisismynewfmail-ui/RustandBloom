@@ -8,11 +8,15 @@ use crate::world::BloomWorld;
 use bloom_core::anim::clip::Act;
 use bloom_core::anim::expr::Signs;
 use bloom_core::anim::links::Round;
+use bloom_core::anim::servo::Make;
 use bloom_core::anim::{Drive, Stance};
 use bloom_core::body::build;
 use bloom_core::body::skeleton::B;
 use bloom_core::body::wardrobe::{self, Slot};
 use bloom_core::civ::history::Kind as Size;
+use bloom_core::droid::book::Voice as Pitch;
+use bloom_core::droid::code::Cast as Boards;
+use bloom_core::droid::{Class as Trade, Lump};
 use bloom_core::life::folk;
 use bloom_core::life::hands::*;
 use bloom_core::life::item::{self, *};
@@ -111,6 +115,12 @@ pub struct Play {
     item: Option<(u16, u32)>,
     /// the same as it looks (`Stack::look`)
     look_of: u32,
+    /// whoever is between one's hands, or a piece of somebody
+    pub palms: crate::palms::Palms,
+    /// what one is put together out of oneself, if one was
+    make: Option<Make>,
+    /// and the piece of somebody on a rack that was last pointed at: which rack, which peg, and what it is
+    peg: Option<(u32, u8, Lump)>,
     /// more of what that takes, in the bag
     spare: u32,
     /// share of a grown man's strength
@@ -182,6 +192,10 @@ impl Play {
         let p = arms * conv::v3(Vec3::from(g.translation) / 32.0);
         Some(conv::g3(cam * Vector3::new(p.x * ARM_LENS, p.y * ARM_LENS, p.z)))
     }
+    /// Where the whole of one stands, as others see it.
+    pub fn body_at(&self) -> Transform3D {
+        self.rigs.get(2).map_or(Transform3D::IDENTITY, |r| r.get_transform())
+    }
     /// The solid parts of one's own body, where one sees them (`cast::rounds`): from outside all of it, and out of one's
     /// own eyes the two arms in front of one, the rest being nothing at all.
     pub fn rounds(&self, cam: Transform3D, arms: Transform3D, third: bool) -> Vec<Round> {
@@ -210,6 +224,22 @@ impl Play {
     pub fn woe(&self) -> bloom_core::anim::reel::Woe {
         self.woe
     }
+}
+
+/// A few drops of whatever it is, followed to wherever they land.
+fn drops(terrain: &Option<Gd<crate::terrain::BloomTerrain>>, at: Vec3, dir: Vec3, amount: f32) -> VarArray {
+    let mut lands = VarArray::new();
+    let Some(t) = terrain else { return lands };
+    let store = t.bind().store.clone();
+    let mut rd = Reader::new(&store);
+    let mut g = Rng::new((at.x * 97.0) as u64 ^ (at.z * 131.0) as u64);
+    for _ in 0..(1 + (amount * 4.0) as i32).min(5) {
+        let d = (dir * 0.9 + Vec3::new(g.range(-0.5, 0.5), g.range(-1.1, -0.2), g.range(-0.5, 0.5))).normalize_or(Vec3::NEG_Y);
+        if let Some(h) = space::cast(&mut rd, at, d, 3.2, false) {
+            lands.push(&vdict! { "at" => conv::v3(h.at), "normal" => conv::v3(h.normal), "size" => g.range(0.25, 0.6) * (0.6 + amount), "seed" => g.f32() }.to_variant());
+        }
+    }
+    lands
 }
 
 /// Move the player by something other than their own will: a chain, a shoulder. As far as the
@@ -285,6 +315,20 @@ fn box_to(b: Box_) -> Variant {
     }
 }
 
+/// Whose rack is that, if it is not one's own, nor everybody's?
+fn whose_rack(st: &Stage, a: &Aim) -> Id {
+    if let Aim::Prop { prop, .. } = a { st.landlord(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32) } else { 0 }
+}
+/// What the keys are for (`Stage::keys`); and one of them takes down what hangs on a rack, if that is what one is looking at. In somebody
+/// else's house that is the last thing one would do, and is called what it is.
+fn keys(st: &Stage, a: &Aim, hangs: bool) -> Vec<Verb> {
+    let mut v = st.keys(a);
+    if hangs {
+        if whose_rack(st, a) == 0 { v.insert(0, Verb::Take) } else { v.push(Verb::Steal) }
+    }
+    v
+}
+
 /// How high somebody speaks, 1 being the middle of all voices.
 pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
     let clock = st.soc.clock;
@@ -292,6 +336,13 @@ pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
         return 1.0;
     }
     let p = st.soc.p_mut(id);
+    if let Some(d) = &p.droid {
+        // what it was drawn to sound like, by its works and by its boards; a cracked voice box sags, and one that is nearly empty runs slow
+        let k = match d.model().voice { Pitch::He => 0.72, Pitch::She => 1.14, Pitch::It => 0.94 };
+        let k = k * match d.class() { Trade::Basic => 0.98, Trade::Fembot => 1.0, Trade::Nandroid => 1.10, Trade::Labor => 0.66, Trade::Misc => 1.16 };
+        let size = (d.head.shape().head_h / 12.6).clamp(0.5, 2.0);
+        return k * (1.0 + 0.05 * Boards::of(&p.genome).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
+    }
     let ph = p.pheno();
     let age = p.age(&clock);
     let grown = if p.male { 0.66 } else { 1.12 };
@@ -303,7 +354,7 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     let d = s.def();
     let kind = match d.kind {
         What::Block => "block", What::Goods => "goods", What::Material => "material", What::Food { .. } => "food", What::Use(_) => "tool", What::Weapon(_) => "weapon", What::Ammo => "ammo",
-        What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin",
+        What::Heal(_) => "medicine", What::Seed(_) => "seed", What::Wear => "clothing", What::Coin => "coin", What::Part => "part",
     };
     let look = s.wear.as_ref().map_or(if matches!(s.id, FLOWER_SEED | CUT_FLOWER) { s.data as u64 } else { s.cut as u64 }, |g| g.seed as u64 ^ (g.quality as u64) << 32 ^ (g.def as u64) << 40);
     let info = match d.kind {
@@ -317,11 +368,77 @@ pub fn stack_dict(s: &Stack) -> VarDictionary {
     // how many shots there are in it, of how many
     let room = s.arm().map_or(0, |a| a.load as i64);
     let mut out = vdict! { "load" => if room > 0 { s.data as i64 } else { 0 }, "room" => room, "id" => s.id as i64, "name" => s.name().as_str(), "n" => s.n as i64, "q" => s.q as i64, "kind" => kind, "value" => s.value(), "weight" => d.weight * s.n as f32, "max" => d.stack as i64, "look" => look as i64, "cut" => s.cut == 0 && s.id < PROP0 && matches!(BLOCKS[s.id as usize].kind, block::Kind::Mat | block::Kind::Glass), "info" => info.as_str(), "stolen" => s.owner != 0, "locked" => s.locked() };
+    crate::parts::tell(s, &mut out);
     crate::cards::tell(s, &mut out);
+    crate::droids::tell(s, &mut out);
     out
+}
+/// The same, by somebody who knows whose arm that was, and who is in that head.
+pub fn told(st: &Stage, s: &Stack) -> VarDictionary {
+    let mut d = stack_dict(s);
+    let Some(l) = s.lump.as_deref() else { return d };
+    let named = |i: Id| st.soc.people.get(i as usize).filter(|_| i != 0).map(|p| if i == PLAYER { "you".to_string() } else { p.name() });
+    if let Some(n) = named(l.limb.first) {
+        d.set("was", n.as_str());
+    }
+    if let Some(p) = st.soc.people.get(l.limb.soul as usize).filter(|_| l.limb.soul != 0) {
+        // (it is somebody, and is called by their name)
+        d.set("name", p.name().as_str());
+        d.set("info", format!("{}, {:.1} kg, and {}", l.limb.plain(), l.mass(), if p.droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0) { "awake" } else { "dark" }).as_str());
+    }
+    d
 }
 
 impl BloomWorld {
+    /// Take up whoever lies there and is nothing but a head, or a head on a trunk; or out of whatever they have been put into. Or a piece of
+    /// somebody, off the ground or off its peg.
+    fn take_up(&mut self, a: &Aim) -> VarDictionary {
+        let Some(id) = self.stage(|st| st.takes_up(a)).flatten() else {
+            // (nobody robs a shop with a slip of the wrong finger: there is a key for that, and it says so)
+            let theirs = self.play.peg.is_some() && self.stage(|st| whose_rack(st, a) != 0).unwrap_or(true);
+            return if theirs { VarDictionary::new() } else { self.take_part(a) };
+        };
+        match self.stage(|st| st.lift(PLAYER, id)) {
+            Some(Ok(())) => {
+                self.play.act = Some((Act::PickUp, 0.5));
+                self.play.aimed = None;
+                vdict! { "done" => true, "up" => id as i64 }
+            }
+            Some(Err(e)) => vdict! { "say" => e.as_str() },
+            None => VarDictionary::new(),
+        }
+    }
+    fn take_part(&mut self, a: &Aim) -> VarDictionary {
+        let (peg, slot) = (self.play.peg.filter(|p| matches!(a, Aim::Prop { prop, .. } if prop.id == p.0)), self.play.slot);
+        let t = self.stage(|st| {
+            st.you.slot = slot;
+            match peg {
+                Some((prop, i, _)) => Some(st.off_a_peg(prop, i).map_or_else(Then::Say, |()| Then::Nothing)),
+                None => st.take_part(a),
+            }
+        });
+        let Some(Some(t)) = t else { return VarDictionary::new() };
+        self.play.act = Some((Act::PickUp, 0.5));
+        (self.play.aimed, self.play.peg) = (None, None);
+        let mut out = self.then(t);
+        out.set("up", 0i64);
+        out
+    }
+    /// Whoever is between one's hands goes into the bag at one's own word, from some page or other. The belt turns away from their place in
+    /// the same moment: whoever's ticket lies in the place that is chosen is in one's hands, and they would be out again before the bag
+    /// was shut (`Stage::mind_the_hand`).
+    pub fn put_away(&mut self, id: Id) -> Option<Result<(), String>> {
+        let (sim, slot) = (self.sim.clone()?, self.play.slot);
+        let r = self.stage(|st| {
+            st.stow(PLAYER, id)?;
+            let to = st.mind_the_hand(slot, Some(id)).1;
+            // (the next step of the simulation reads it there)
+            st.you.slot = to;
+            sim.you.lock().slot = to;
+            Ok(to)
+        })?;
+        Some(r.map(|to| (self.play.slot, self.play.palms.id) = (to, None)))
+    }
     /// Put somebody centre stage, speaking for a while.
     pub fn stage_scene(&mut self, id: Id, talk: f32) {
         let mood = self.stage(|st| st.soc.p(id).mood).unwrap_or_default();
@@ -348,6 +465,10 @@ impl BloomWorld {
             Then::SleepAt { at, .. } => vdict! { "sleep" => conv::v3(at) },
             Then::Tune(n) => vdict! { "tune" => n },
             Then::OpenPhone => vdict! { "phone" => true },
+            Then::OpenDroid(i) => vdict! { "droid" => i as i64 },
+            Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
+            Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
+            Then::OpenYard { lot, page } => vdict! { "yard_of" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
         }
     }
 
@@ -375,7 +496,7 @@ impl BloomWorld {
         let skills: VarArray = Skill::ALL.iter().map(|k| vdict! { "name" => k.name(), "v" => p.skill(*k) }.to_variant()).collect();
         let needs: VarArray = Needs::NAMES.iter().zip(p.need.list()).map(|(n, v)| vdict! { "name" => *n, "v" => v }.to_variant()).collect();
         let moods: VarArray = bloom_core::mood::Mood::NAMES.iter().zip(p.mood.list()).map(|(n, v)| vdict! { "name" => *n, "v" => v }.to_variant()).collect();
-        let bag: VarArray = p.bag.slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| stack_dict(x).to_variant())).collect();
+        let bag: VarArray = p.bag.slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| told(&st, x).to_variant())).collect();
         let wear: VarArray = wardrobe::ALL_SLOTS
             .iter()
             .map(|k| {
@@ -416,7 +537,8 @@ impl BloomWorld {
         let [well, some, none] = s.schooling(id).map(|v| PackedStringArray::from(v.into_iter().map(GString::from).collect::<Vec<_>>()));
         let sore: VarArray = s.troubles(id).iter().map(|(k, d)| vdict! { "text" => s.trouble(id, d).as_str(), "v" => *k }.to_variant()).collect();
         let arms = vdict! { "well" => &well, "some" => &some, "none" => &none, "sore" => &sore, "wish" => s.longing(id).unwrap_or_default().as_str(), "own" => p.bag.iter().filter(|x| x.arms().is_some_and(|p| !p.class.is_tool())).map(|x| x.said()).collect::<Vec<_>>().join(", ").as_str() };
-        let story = folk::story(p, &s.land, &s.people, clock);
+        // (and what they make of those who were made, if they have ever had to do with one)
+        let story = [folk::story(p, &s.land, &s.people, clock), s.makes_of_them(id)].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
         let tags: PackedStringArray = p.tags.iter().map(GString::from).collect::<Vec<_>>().into();
         let hurts: PackedStringArray = p.body.describe().iter().map(GString::from).collect::<Vec<_>>().into();
         let g = p.pheno.as_ref();
@@ -435,6 +557,7 @@ impl BloomWorld {
         };
         out.set("knows", &knows);
         out.set("arm", arm);
+        crate::droids::about(p, &mut out);
         Some(out)
     }
 
@@ -535,6 +658,11 @@ impl BloomWorld {
                     st.events.push(Event::Sound { name: "coin", at, loud: 0.4 });
                     out.set("paid", n);
                 }
+                // whatever has been agreed with one that was made, or about one
+                Upshot::Droid(c) => match st.come_of(id, c) {
+                    Ok(s) | Err(s) if !s.is_empty() => out.set("say", s.as_str()),
+                    _ => {}
+                },
             }
         }
         out
@@ -565,14 +693,14 @@ impl BloomWorld {
                 st.uncollar(w.who);
             }
             // someone dear if there is anyone, else whoever is closest
-            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
+            let dear = st.soc.p(PLAYER).ties.iter().filter(|t| t.like + t.love > 0.2).map(|t| t.who).filter(|i| !st.kept(*i)).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && !p.made() && p.role != Role::Stock }).max_by(|a, b| { let v = |i: &Id| st.soc.p(PLAYER).tie(*i).map_or(0.0, |t| t.like + t.love); v(a).total_cmp(&v(b)) });
             let id = dear.or_else(|| {
                 let d = |i: &Id| { let w = st.soc.whereabouts(*i); (w[0] - at.x).hypot(w[2] - at.z) };
-                st.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
+                st.soc.mortals(town as usize).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) }).min_by(|a, b| d(a).total_cmp(&d(b)))
             })?;
             let w = Vec3::from(st.soc.whereabouts(id));
             st.dismiss(id);
-            st.soc.inhabit(id);
+            st.inhabit(id);
             let p = st.me();
             p.bag.slots.resize(BAG, None);
             p.at = w.into();
@@ -820,11 +948,11 @@ impl BloomWorld {
         }
         if let Some(c) = self.cast.as_ref().filter(|_| !fly) {
             let me = self.play.pos;
-            for (at, _) in c.near(me, 0.52) {
+            for (at, r) in c.in_the_way(me) {
                 let d = Vec3::new(me.x - at.x, 0.0, me.z - at.z);
                 let l = d.length().max(0.02);
                 if (me.y - at.y).abs() < 1.5 {
-                    shove += d / l * (0.52 - l) * 0.5;
+                    shove += d / l * (r - l) * 0.5;
                 }
             }
         }
@@ -856,11 +984,10 @@ impl BloomWorld {
         if fell > 10.2 && !soft {
             if let Some(sim) = &self.sim {
                 let mut st = sim.stage.lock();
-                let ph = st.me().pheno();
                 let force = (fell - 9.5) * 4.4;
                 let part = if fell > 17.0 { bloom_core::life::med::Part::Hips } else { bloom_core::life::med::Part::ShinL };
                 let mut r = self.play.rng.take().unwrap_or(Rng::new(3));
-                let b = st.me().body.strike(part, How::Blunt, force, 0.0, &ph.med, &mut r);
+                let b = st.me().hurt(part, How::Blunt, force, 0.0, &mut r);
                 self.play.rng = Some(r);
                 self.news.push(Event::Hurt { part, force: b.depth, how: How::Blunt });
                 self.news.push(Event::Toast(Tone::Harm, "You land hard.".into()));
@@ -901,10 +1028,21 @@ impl BloomWorld {
         // mid-step, what was true a moment ago will do
         let Some(st) = sim.stage.try_lock() else { return self.last_aim.clone().unwrap_or_default() };
         let a = st.aim(self.play.eye, self.play.look, reach);
-        let verbs = st.verbs(&a);
-        let (name, sub) = st.label(&a);
+        // (an arm on a rack is an arm, and not the rack)
+        let peg = if let Aim::Prop { prop, .. } = &a { self.pegs.looked_at(prop, self.play.eye, self.play.look).map(|(i, l)| (prop.id, i, l)) } else { None };
+        let verbs = keys(&st, &a, peg.is_some());
+        let (mut name, mut sub) = st.label(&a);
+        if let Some((.., l)) = &peg {
+            sub = if sub.is_empty() { format!("on the {name}") } else { sub };
+            name = l.label();
+        }
         let room = st.extent(&a);
-        let hand = st.hand_does(&a).unwrap_or("");
+        // what the right button would do: with a piece of somebody, with whatever else is in the hand, and with nothing in it
+        let (part, up) = (st.onto(&a), st.takes_up(&a));
+        let bare = st.stack_in_hand().is_none();
+        let loose = bare && (peg.is_some() && whose_rack(&st, &a) == 0 || st.loose_part(&a));
+        let hand = match &part { Some(Ok(o)) => o.text(), Some(Err(_)) => "", None => st.hand_does(&a).or((up.is_some() || loose).then_some(if peg.is_some() { "Take it down" } else { "Pick it up" })).unwrap_or("") };
+        let (droid, boot) = (matches!(&a, Aim::Person { id, .. } if st.soc.p(*id).made()), st.bootable(&a));
         // masonry has its edges drawn. What hangs on it, stands on it or can be used is a thing, and is marked as things are; and no
         // line goes through a piece of furniture
         let (mut piece, mut frame, mut key) = (false, false, 0u64);
@@ -921,12 +1059,21 @@ impl BloomWorld {
             _ => {}
         }
         // what lies there, as a slot would show it; and something long has corners of its own
-        let lying = if let Aim::Thing { id, .. } = &a { st.things.iter().find(|t| t.id == *id).map(|t| stack_dict(&t.stack)) } else { None };
-        let corners = st.corners(&a);
+        let mut lying = if let Aim::Thing { id, .. } = &a { st.things.iter().find(|t| t.id == *id).map(|t| told(&st, &t.stack)) } else { None };
+        let mut corners = st.corners(&a);
+        if let (Some((_, i, l)), Aim::Prop { prop, .. }) = (&peg, &a) {
+            (lying, corners) = (Some(told(&st, &Stack::part(*l))), Some(bloom_core::life::carry::round_it(prop, *i, l)));
+            key = bloom_core::rng::hash(key, &[*i as i64, l.key() as i64]);
+        }
         drop(st);
+        // (a head lies the way it lies, and a loader is broader than what a blow has to miss)
+        let (corners, room) = match (&a, &self.cast) {
+            (Aim::Person { id, .. }, Some(c)) if droid => (c.corners(*id), c.extent(*id).or(room)),
+            _ => (corners, room),
+        };
         let kind = match &a { Aim::Beast { .. } => "beast", Aim::None => "none", Aim::Block { .. } => "block", Aim::Prop { .. } => "prop", Aim::Wheels { .. } => "wheels", Aim::Person { .. } => "person", Aim::Thing { .. } => "thing" };
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
-        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64 };
+        let mut d = vdict! { "kind" => kind, "name" => name.as_str(), "sub" => sub.as_str(), "verbs" => &v, "hand" => hand, "key" => key as i64, "droid" => droid, "lift" => up.is_some() || loose, "kick" => boot };
         if let Some((lo, hi)) = room {
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));
         }
@@ -951,7 +1098,7 @@ impl BloomWorld {
             }
             Aim::None => {}
         }
-        self.play.aimed = Some(a);
+        (self.play.aimed, self.play.peg) = (Some(a), peg);
         self.last_aim = Some(d.clone());
         d
     }
@@ -971,9 +1118,14 @@ impl BloomWorld {
     #[func]
     fn act(&mut self, n: i32) -> VarDictionary {
         let (Some(sim), Some(a)) = (self.sim.clone(), self.play.aimed.clone()) else { return VarDictionary::new() };
+        let peg = self.play.peg.filter(|p| matches!(&a, Aim::Prop { prop, .. } if prop.id == p.0));
         let mut st = sim.stage.lock();
-        let v = st.verbs(&a);
+        let v = keys(&st, &a, peg.is_some());
         let Some(verb) = v.get(n.max(0) as usize).copied() else { return VarDictionary::new() };
+        if let (Verb::Take | Verb::Steal, Some(_)) = (verb, peg) {
+            drop(st);
+            return self.take_part(&a);
+        }
         let t = st.enact(verb, &a);
         drop(st);
         self.play.act = match verb {
@@ -1077,7 +1229,25 @@ impl BloomWorld {
         let a = self.play.aimed.clone().unwrap_or(Aim::None);
         let slot = self.play.slot;
         let mut st = sim.stage.lock();
-        let Some(s) = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() else { return VarDictionary::new() };
+        st.you.slot = slot;
+        if st.part_in_hand().is_some() {
+            // somebody, or a piece of somebody: down, into something, or onto whoever lacks it
+            let r = st.hand_on(&a, turn);
+            drop(st);
+            return match r {
+                None => VarDictionary::new(),
+                Some(Err(e)) => vdict! { "say" => e.as_str() },
+                Some(Ok(_)) => {
+                    self.play.act = Some((Act::Place, 0.5));
+                    self.play.aimed = None;
+                    vdict! { "done" => true }
+                }
+            };
+        }
+        let Some(s) = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() else {
+            drop(st);
+            return self.take_up(&a);
+        };
         // goods and food: set down where one looks, or used as they are meant to be
         if let Some(t) = st.by_hand(slot, &a, turn) {
             let less = st.soc.p(PLAYER).bag.slots.get(slot).cloned().flatten() != Some(s.clone());
@@ -1170,6 +1340,10 @@ impl BloomWorld {
             st.take_from(slot);
             self.play.act = Some((Act::Place, 0.4));
             out.set("done", true);
+        } else if out.is_empty() {
+            // (a hammer has nothing to do here. The hand that has it can do something else)
+            drop(st);
+            return self.take_up(&a);
         }
         out
     }
@@ -1268,6 +1442,14 @@ impl BloomWorld {
     fn throw_from(&mut self, slot: i64, n: i64) {
         let Some(sim) = self.sim.clone() else { return };
         let mut st = sim.stage.lock();
+        let who = st.me().bag.slots.get(slot as usize).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_ref()).map_or(0, |l| l.limb.soul);
+        if who != 0 {
+            // somebody is thrown, and flies as somebody: they are not a thing
+            if st.hurl(PLAYER, who, self.play.look * 5.5 + Vec3::Y * 1.2).is_ok() {
+                self.play.act = Some((Act::Throw, 0.4));
+            }
+            return;
+        }
         // what is locked round somebody's neck is not to be thrown away
         if st.me().bag.slots.get(slot as usize).and_then(|s| s.as_ref()).is_some_and(|s| s.locked()) {
             return;
@@ -1320,8 +1502,17 @@ impl BloomWorld {
         q.dig = q.dig.filter(|d| d.rest < FORGET);
         if let Some(mut st) = sim.stage.try_lock() {
             let clock = st.soc.clock;
+            // whoever's ticket lies in the place that is chosen is in one's hands
+            if st.soc.p(PLAYER).alive() {
+                (q.palms.id, q.slot) = st.mind_the_hand(q.slot, q.palms.id);
+                // (and the next step of the simulation goes by the same place)
+                sim.you.lock().slot = q.slot;
+            }
             let p = st.soc.p(PLAYER);
-            q.gait = p.body.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
+            q.palms.part = p.bag.slots.get(q.slot).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_deref().copied()).filter(|l| l.limb.soul == 0);
+            q.gait = p.gait() * if p.body.wind < 0.03 { 0.8 } else { 1.0 };
+            // (whoever one is by now may have been put together, and then the arms one sees of oneself are what they are)
+            q.make = p.droid.as_deref().map(|d| Make::of(d, &Boards::of(&p.genome)));
             q.item = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| (s.id, s.data)));
             q.look_of = p.bag.slots.get(q.slot).and_then(|s| s.as_ref().map(|s| s.look())).unwrap_or(0);
             q.spare = q.item.and_then(|i| class_of(i.0)).map_or(0, |c| p.bag.count(feed(c)));
@@ -1381,7 +1572,9 @@ impl BloomWorld {
         let what = if on_chain { things::CHAIN_END } else { q.item.filter(|s| s.0 != COLLAR || s.1 == 0).map_or(0, |s| s.0) };
         let armed = q.trig.wield.grasp().filter(|_| !on_chain);
         // a weapon is held by the animator, and not by whoever holds cups
-        let id = if armed.is_some() || class_of(what).is_some() { 0 } else { what };
+        let id = if armed.is_some() || class_of(what).is_some() || item::seat_of(what).is_some() { 0 } else { what };
+        // (and somebody, or a piece of somebody, by `palms`)
+        let (bears, full_hands) = (q.palms.busy() && !on_chain && armed.is_none(), q.palms.full());
         let look = if q.look_of as u16 == id { q.look_of } else { id as u32 };
         if let Some(b) = &mut q.blow {
             b.t += dt;
@@ -1401,6 +1594,7 @@ impl BloomWorld {
             "item" => what as i64, "load" => armed.map_or(0, |g| g.load) as i64, "room" => facts.as_ref().map_or(0, |f| f.load) as i64, "spare" => q.spare as i64, "kick" => q.kick, "busy" => q.act.is_some() || q.trig.wield.busy(),
             "gun" => facts.as_ref().is_some_and(|f| f.piece.class.flies()), "arm" => armed.is_some(), "fed" => facts.as_ref().is_some_and(|f| f.load > 0), "raised" => raised,
             "ammo" => facts.as_ref().map_or(0, |f| feed(f.piece.class)) as i64, "loading" => armed.is_some_and(|g| matches!(g.what, bloom_core::anim::wield::Do::Load | bloom_core::anim::wield::Do::Clear)),
+            "bears" => q.palms.id.unwrap_or(0) as i64, "part" => q.palms.part.is_some(),
             "charge" => armed.map_or(0.0, |g| g.charge), "heat" => armed.map_or(0.0, |g| g.heat), "jammed" => q.trig.wield.jammed, "gait" => q.gait, "woe" => Vector4::new(q.woe.alight, q.woe.chill, q.woe.acid, q.woe.ring),
         };
         if let Some(g) = &armed {
@@ -1416,7 +1610,7 @@ impl BloomWorld {
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::new(0.0, 0.0, -flat.length().min(2.4) * (1.0 - raise)), stance: Stance::Stand, act, rate: 1.0, tgt: Some(ahead), gaze: Some(ahead * Vec3::new(1.0, 1.0, 3.0)),
                     mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: q.shock * 0.6, seat: 0.0, wind: Vec3::ZERO, hold: [if grip == 2 { 2 } else { 0 }, grip],
-                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, ground: &ground,
+                    arm: armed.as_ref(), view: Some(q.trig.view(Vec3::new(0.0, a.shape.h * 0.925, 0.0), flat.length())), reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
                 });
                 // nothing going on: hold what one holds where it can be seen
                 let free = q.act.is_none() && armed.is_none();
@@ -1440,12 +1634,14 @@ impl BloomWorld {
                                 a.present(false, if strain > 0.35 { at(0.2 + 0.3 * strain, -0.6) } else { Vec3::new(-8.6 * k, h - (15.0 - 3.0 * run) * k, (-13.0 - sw) * k) }, q.carry, if strain > 0.35 { 1.0 } else { 0.35 });
                             }
                         }
+                    } else if bears {
+                        q.palms.reach(a, self.cast.as_mut(), dt, q.carry);
                     } else if id != 0 {
                         a.present(true, Vec3::new(9.4 * k, h - 7.4 * k, -19.5 * k), q.carry, 1.0);
                     } else {
                         a.present(true, Vec3::new(8.6 * k, h - (14.5 - 3.0 * run) * k, (-13.0 + sw) * k), q.carry, 0.35);
                     }
-                    if on_chain {
+                    if on_chain || bears {
                     } else if led {
                         // wound once round the other fist while the right is busy
                         a.present(false, Vec3::new(-8.2 * k, h - (11.5 - 2.0 * strain) * k, (-15.0 - 5.0 * strain - sw) * k), q.carry, 1.0);
@@ -1504,8 +1700,8 @@ impl BloomWorld {
             let mut rig = full.bind_mut();
             if let Some(a) = &mut rig.anim {
                 a.update(dt, &Drive {
-                    pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: q.shock, seat, wind: Vec3::ZERO,
-                    hold: [if grip == 2 { 2 } else { 0 }, grip], arm: armed.as_ref().filter(|_| perch.is_none()), view: None, reel: q.blow, woe: q.woe, ground: &ground,
+                    pos, yaw, vel, stance, act: if perch.is_some() { Act::None } else if act == Act::None && bears && full_hands { Act::Behold } else { act }, rate: 1.0, tgt: Some(q.eye + q.look * 2.4), gaze: Some(q.eye + q.look * 6.0), mood: q.mood, signs: q.signs, talk: 0.0, hurt: q.hurt, shock: q.shock, seat, wind: Vec3::ZERO,
+                    hold: if bears { [0, !full_hands as u8] } else { [if grip == 2 { 2 } else { 0 }, grip] }, arm: armed.as_ref().filter(|_| perch.is_none()), view: None, reel: q.blow, woe: q.woe, make: q.make.as_ref(), ground: &ground,
                 });
                 if let Some(p) = &perch {
                     p.hold(a);
@@ -1553,6 +1749,11 @@ impl BloomWorld {
             }
         }
 
+        // ---- whoever is between those hands, or whatever it is
+        if let Some(c) = &mut self.cast {
+            q.palms.show(dt, arms, full, c, q.look, q.vel, rides, &light);
+        }
+
         // ---- the double: whatever the body is doing, it stands and faces whoever looks at it,
         // in the same clothes, with the same wounds and the same face
         {
@@ -1569,7 +1770,7 @@ impl BloomWorld {
                 let eye = a.shape.h / 32.0 * 0.90;
                 a.update(dt, &Drive {
                     pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: Some(Vec3::new(q.glance.0 * 1.6, eye + q.glance.1, -2.2)), mood: q.mood, signs: q.signs, talk: 0.0,
-                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: &flat,
+                    hurt: [q.hurt[0], q.hurt[1], q.hurt[2], q.hurt[3], 0.0, 0.0], shock: 0.0, seat: 0.0, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: q.make.as_ref(), ground: &flat,
                 });
                 // from the crown of the hat to the waist, and how far to one side the face is
                 out.set("bust", Vector2::new(top, a.shape.torso(10.5).y / 32.0));
@@ -1600,6 +1801,10 @@ impl BloomWorld {
             // (lists that only know what sort of thing they mean ask with 0, and get the plainest there is. There is more to
             // see on a weapon than on a loaf of bread: it is drawn a third larger)
             return crate::cards::icon(&crate::cards::seen(look).unwrap_or_else(|| Piece::plain(c)), px * 4 / 3);
+        }
+        if let Some(l) = crate::parts::seen(look).filter(|_| item::seat_of(id).is_some()) {
+            // (that very one, as soon as it has been drawn)
+            return crate::parts::icon(&l, px * 4 / 3);
         }
         if px != self.play.icon_px {
             self.play.icons.clear();
@@ -1642,7 +1847,7 @@ impl BloomWorld {
         let p = st.soc.p(PLAYER);
         let b = &p.body;
         let needs: PackedFloat32Array = p.need.list().to_vec().into();
-        let belt: VarArray = (0..BELT).map(|i| p.bag.slots.get(i).and_then(|s| s.as_ref()).map_or(Variant::nil(), |s| stack_dict(s).to_variant())).collect();
+        let belt: VarArray = (0..BELT).map(|i| p.bag.slots.get(i).and_then(|s| s.as_ref()).map_or(Variant::nil(), |s| told(&st, s).to_variant())).collect();
         let town = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or("the wild", |t| st.soc.land.history.places[t.place as usize].name.as_str());
         let alarm = st.soc.land.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map_or(0.0, |t| st.soc.towns[t.place as usize].alarm);
         // which part of it, and which street
@@ -1666,7 +1871,7 @@ impl BloomWorld {
     fn happenings(&mut self) -> VarArray {
         // names and voices come from the living. If they are busy the words can wait a frame
         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
-        let mut heard: FxHashMap<Id, (String, f32)> = FxHashMap::default();
+        let mut heard: FxHashMap<Id, (String, f32, f32, Vec3)> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
@@ -1676,7 +1881,9 @@ impl BloomWorld {
                             heard.entry(*who).or_insert_with(|| {
                                 let pitch = voice_of(&mut st, *who);
                                 let p = st.soc.p(*who);
-                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch)
+                                // (whoever is in the bag has no head to be seen, and is heard from there)
+                                let at = if p.droid.as_ref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) { st.you.pos + Vec3::Y * 0.9 } else { Vec3::ZERO };
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up(), at)
                             });
                         }
                     }
@@ -1696,26 +1903,14 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let (name, pitch) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0));
-                        vdict! { "kind" => "say", "pitch" => pitch, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => place(&self.cast, who) }
+                        let (name, pitch, broken, bag) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO));
+                        let at = Some(place(&self.cast, who)).filter(|p| *p != Vector3::ZERO).unwrap_or(conv::v3(bag));
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
-                    Event::Blood { at, dir, amount } => {
-                        // follow a few drops to whatever they land on
-                        let mut lands = VarArray::new();
-                        if let Some(t) = &self.terrain {
-                            let store = t.bind().store.clone();
-                            let mut rd = Reader::new(&store);
-                            let mut g = Rng::new((at.x * 97.0) as u64 ^ (at.z * 131.0) as u64);
-                            for _ in 0..(1 + (amount * 4.0) as i32).min(5) {
-                                let d = (dir * 0.9 + Vec3::new(g.range(-0.5, 0.5), g.range(-1.1, -0.2), g.range(-0.5, 0.5))).normalize_or(Vec3::NEG_Y);
-                                if let Some(h) = space::cast(&mut rd, at, d, 3.2, false) {
-                                    lands.push(&vdict! { "at" => conv::v3(h.at), "normal" => conv::v3(h.normal), "size" => g.range(0.25, 0.6) * (0.6 + amount), "seed" => g.f32() }.to_variant());
-                                }
-                            }
-                        }
-                        vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &lands }
-                    }
+                    Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },
+                    Event::Leak { at, dir, amount, hue } => vdict! { "kind" => "leak", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "hue" => crate::arms::hue(hue), "lands" => &drops(&self.terrain, at, dir, amount) },
+                    Event::Rent { who, part, at, dir, force, how, skin, hue, gives, off } => vdict! { "kind" => "rent", "who" => who as i64, "part" => part.name(), "at" => conv::v3(at), "dir" => conv::v3(dir), "force" => force, "how" => how as i64, "skin" => skin as i64, "hue" => crate::arms::hue(hue), "gives" => gives, "off" => off },
                     Event::Shot { from, to, by } => vdict! { "kind" => "shot", "from" => conv::v3(from), "to" => conv::v3(to), "by" => by as i64 },
                     Event::Spark { at } => vdict! { "kind" => "spark", "at" => conv::v3(at) },
                     Event::Toast(tone, t) => vdict! { "kind" => "toast", "tone" => tone.name(), "text" => t.as_str() },
@@ -1770,8 +1965,8 @@ impl BloomWorld {
         for (name, at, v) in std::mem::take(&mut self.yard.noise).into_iter().take(6) {
             out.push(&vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => v }.to_variant());
         }
-        for (id, at, v) in steps.into_iter().take(12) {
-            out.push(&vdict! { "kind" => "step", "who" => id as i64, "at" => conv::v3(at), "loud" => v }.to_variant());
+        for (id, at, v, heavy) in steps.into_iter().take(12) {
+            out.push(&vdict! { "kind" => "step", "who" => id as i64, "at" => conv::v3(at), "loud" => v, "heavy" => heavy }.to_variant());
         }
         out
     }
@@ -1789,12 +1984,12 @@ impl BloomWorld {
     /// Where someone's head is, for the words above it.
     #[func]
     fn head_of(&self, id: i64) -> Vector3 {
-        self.cast.as_ref().and_then(|c| c.head(id as Id)).map_or(Vector3::ZERO, |t| t.origin + t.basis.col_b() * 0.46)
+        self.cast.as_ref().and_then(|c| c.crown(id as Id)).map_or(Vector3::ZERO, conv::v3)
     }
     /// The middle of somebody's face, for a camera to find.
     #[func]
     fn face_of(&self, id: i64) -> Vector3 {
-        self.cast.as_ref().and_then(|c| c.head(id as Id)).map_or(Vector3::ZERO, |t| t.origin + t.basis.col_b() * 0.18)
+        self.cast.as_ref().and_then(|c| c.face(id as Id)).map_or(Vector3::ZERO, conv::v3)
     }
     /// Let the small window's camera see one person and nobody else.
     #[func]
@@ -1803,8 +1998,8 @@ impl BloomWorld {
             c.sitter = id as Id;
         }
     }
-    /// What lies about within forty metres, or round one's eye: `id item at age`; and of a weapon, `look` (which one), `pose` (how it lies) and
-    /// `rest` (whether it still moves). Nothing at all when the simulation is in the middle of something: then
+    /// What lies about within forty metres, or round one's eye: `id item at age`; and of a weapon, or of a piece of somebody (`part`), `look`
+    /// (which one), `pose` (how it lies) and `rest` (whether it still moves). Nothing at all when the simulation is in the middle of something: then
     /// everything lies where it did a moment ago.
     #[func]
     fn loose_things(&self) -> Variant {
@@ -1821,6 +2016,13 @@ impl BloomWorld {
                     d.set("look", crate::cards::note(&p));
                     d.set("pose", conv::xf(&at, 1.0));
                     d.set("rest", t.rest);
+                } else if let Some((at, look)) = crate::parts::lying(t) {
+                    d.set("part", true);
+                    // (how much there is still going on in it: `restless.rs`)
+                    d.set("quick", st.quick(t.id));
+                    d.set("look", look);
+                    d.set("pose", conv::xf(&at, 1.0));
+                    d.set("rest", t.rest);
                 }
                 d.to_variant()
             })
@@ -1834,7 +2036,8 @@ impl BloomWorld {
     fn slots(&self, b: Variant) -> VarArray {
         let Some(sim) = &self.sim else { return VarArray::new() };
         let mut st = sim.stage.lock();
-        st.open_box(box_of(&b)).slots.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| stack_dict(x).to_variant())).collect()
+        let v = st.open_box(box_of(&b)).slots.clone();
+        v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| told(&st, x).to_variant())).collect()
     }
     /// The bench one is standing at: how good it is, what would make it better, and whose
     /// four walls it stands in.
@@ -1937,10 +2140,12 @@ impl BloomWorld {
         let st = sim.stage.lock();
         let bag = &st.soc.p(PLAYER).bag;
         if bench as u16 == ST_SEWING {
+            // (what the works sends its nandroids out in is sewn by whoever has one to put it on, and nobody else is asked)
+            let has = st.soc.p(PLAYER).made() || !st.soc.androids_of(PLAYER).is_empty();
             return wardrobe::DEFS
                 .iter()
                 .enumerate()
-                .filter(|(_, d)| !d.tags.contains(&"stock"))
+                .filter(|(_, d)| !d.tags.contains(&"stock") && (has || !d.tags.contains(&"nandroid")))
                 .map(|(i, d)| {
                     let (c, l) = item::sewing_cost(i as u16);
                     let need: VarArray = [(CLOTH, c), (THREAD, 1), (LEATHER, l)].iter().filter(|x| x.1 > 0).map(|(i, n)| vdict! { "id" => *i as i64, "n" => *n as i64, "name" => item::def(*i).name, "have" => bag.count(*i) as i64 }.to_variant()).collect();
@@ -2063,9 +2268,9 @@ impl BloomWorld {
         let id = id as Id;
         let b = st.wares(id);
         let v = st.open_box(b).slots.clone();
-        let theirs: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = stack_dict(x); d.set("price", st.price(id, x, false)); d.to_variant() })).collect();
+        let theirs: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = told(&st, x); d.set("price", st.price(id, x, false)); d.to_variant() })).collect();
         let v = st.me().bag.slots.clone();
-        let mine: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = stack_dict(x); d.set("price", st.price(id, x, true)); d.to_variant() })).collect();
+        let mine: VarArray = v.iter().map(|x| x.as_ref().map_or(Variant::nil(), |x| { let mut d = told(&st, x); d.set("price", st.price(id, x, true)); d.to_variant() })).collect();
         let purse = match b { Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or(0.0, |f| f.coins), _ => st.soc.p(id).coins };
         let name = match b { Box_::Lot(t, l) => st.soc.lots.get(&(t, l)).map_or(String::new(), |f| f.name.clone()), _ => st.soc.p(id).name() };
         vdict! { "theirs" => &theirs, "mine" => &mine, "purse" => purse, "coins" => st.soc.p(PLAYER).coins, "name" => name.as_str(), "who" => st.soc.p(id).given.as_str() }
@@ -2154,7 +2359,7 @@ impl BloomWorld {
             let a = Aim::Person { id: id as Id, at: self.play.pos, dist: 1.0, h: 0.5, side: 0.0 };
             st.verbs(&a).into_iter().find(|v| v.text() == w).map(|v| st.enact(v, &a))
         });
-        self.play.act = match w.as_str() { "Shove" => Some((Act::Push, 0.4)), "Tend wounds" => Some((Act::Sew, 1.6)), _ => Some((Act::PickUp, 0.5)) };
+        self.play.act = match w.as_str() { "Shove" => Some((Act::Push, 0.4)), "Tend wounds" | "Stop the leaks" => Some((Act::Sew, 1.6)), _ => Some((Act::PickUp, 0.5)) };
         t.flatten().map_or_else(VarDictionary::new, |t| self.then(t))
     }
     #[func]

@@ -189,9 +189,19 @@ impl Stage {
         if !p.alive() {
             return "dead".into();
         }
+        // (one of those who were made may be off, or in a lamp, or in somebody's hands)
+        if let Some(t) = self.state_of(id) {
+            return t;
+        }
         let a = self.get(id);
+        if let Some(d) = p.droid.as_ref().filter(|d| !d.on) {
+            return if d.charge <= 0.0 { "run down".into() } else { "switched off".into() };
+        }
         if !p.body.conscious() {
-            return "out cold".into();
+            return if p.made() { "dark" } else { "out cold" }.into();
+        }
+        if p.body.wires.as_ref().is_some_and(|w| w.fit > 0.0) {
+            return "seized up".into();
         }
         if p.body.alight > 0.12 {
             return "on fire".into();
@@ -209,6 +219,7 @@ impl Stage {
                 React::Flee { .. } => return "running away".into(),
                 React::Cower { .. } => return "cowering".into(),
                 React::Yield { .. } => return "giving in".into(),
+                React::Shield { who, .. } => return if who == PLAYER { "in front of you".into() } else { format!("in front of {}", self.called(who).0) },
                 React::Fight { foe, .. } => return if foe == PLAYER { "after you".into() } else { "fighting".into() },
                 React::Arrest { who, .. } => return if who == PLAYER { "come to arrest you".into() } else { "making an arrest".into() },
                 React::Help { .. } => return "helping".into(),
@@ -223,11 +234,21 @@ impl Stage {
         if p.plight.as_ref().is_some_and(|q| q.sure > 0.55) {
             return "held here".into();
         }
+        if let Some(w) = self.at_what(id) {
+            return w.into();
+        }
         let Some(e) = &self.soc.errands[id as usize] else { return p.doing.text().into() };
-        let home = e.lot.is_some() && e.lot == p.home.map(|h| (h.town, h.lot));
+        let home = self.soc.is_home(id, e.lot);
         if self.soc.clock.t < e.arrive && a.is_none_or(|a| !a.arrived) {
             let to = e.lot.and_then(|l| self.soc.lots.get(&l)).map(|f| f.name.trim_start_matches("the ").to_string()).filter(|n| !n.is_empty());
             return if home { "going home".into() } else { to.map_or("out walking".into(), |n| format!("off to the {}", n.trim_start_matches("The "))) };
+        }
+        if e.goal == super::mind::Goal::Charge {
+            // (with a lead in its side; or with its face to a wall, and no lead)
+            return if a.is_none_or(|a| a.tend.fed) { "on the lead" } else { "looking for a socket" }.into();
+        }
+        if e.goal == super::mind::Goal::Refit {
+            return if p.made() { "waiting to be seen to" } else { "seeing about a part" }.into();
         }
         let what = doing(e.goal);
         if what == Doing::Sleeping && e.lot.is_none() {
@@ -252,7 +273,7 @@ impl Stage {
                 let known = self.called(a.id).1;
                 let name = if known { p.name() } else { p.stranger(&self.soc.clock).to_string() };
                 let foe = matches!(a.react, React::Fight { foe: PLAYER, .. } | React::Arrest { who: PLAYER, .. });
-                Some(Face { id: a.id, name, known, doing: self.doing(a.id), health: if p.alive() { (p.body.health() * 0.01).clamp(0.0, 1.0) } else { 0.0 }, foe, far: d })
+                Some(Face { id: a.id, name, known, doing: self.doing(a.id), health: if p.alive() { (p.health() * 0.01).clamp(0.0, 1.0) } else { 0.0 }, foe, far: d })
             })
             .collect();
         v.sort_by(|a, b| a.far.total_cmp(&b.far));
@@ -303,7 +324,7 @@ mod tests {
     fn a_blow_can_be_told() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.say_blow(id, PLAYER, How::Edge, Part::Chest);
         st.say_blow(PLAYER, id, How::Blunt, Part::ThighL);
         st.say_blow(id, id + 1, How::Blunt, Part::ThighL);
@@ -317,7 +338,7 @@ mod tests {
     fn there_are_words_for_every_harm() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         let what = st.soc.p(id).stranger(&c).to_string();
         for how in How::ALL {
             for (who, by) in [(id, PLAYER), (PLAYER, id), (PLAYER, PLAYER), (PLAYER, 0)] {
@@ -338,7 +359,7 @@ mod tests {
         use super::super::item::{Class, Piece, Stack};
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).take(2).collect();
+        let ids: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).take(2).collect();
         for (k, id) in ids.iter().enumerate() {
             st.soc.p_mut(*id).fate.deathless = true;
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 0.5 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
@@ -393,7 +414,7 @@ mod tests {
     fn a_face_has_a_name_once_one_knows_it() {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.you.pos = Vec3::new(3.0, 64.0, 2.0);
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(3.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
@@ -415,12 +436,14 @@ mod tests {
         use super::super::item::{Class, Piece, Stack};
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).expect("somebody");
         st.you.pos = Vec3::new(3.0, 64.0, 2.0);
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(3.0, 64.0, 5.0), 0.0, 1.7, 3))));
         st.at.insert(id, 0);
         st.soc.live.insert(id);
         st.soc.p_mut(id).plight = None;
+        // (with nothing to do. Where somebody is off to has a name, and that is as long as it is)
+        st.soc.drop_errand(id);
         let usual = st.doing(id);
         let see = |st: &mut Stage, f: &dyn Fn(&mut Live, &mut crate::life::med::Body)| {
             let mut a = st.live[0].take().expect("there");
@@ -463,7 +486,7 @@ mod tests {
         st.you.pos = Vec3::new(s.x as f32, 70.0, s.z as f32);
         st.you.here = true;
         let place = st.soc.land.town_at(s.x, s.z).expect("the middle of a town is in it").place;
-        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && p.adult(&c) && p.role != Role::Stock }).take(3).collect();
+        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).take(3).collect();
         for (k, id) in ids.iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 2.0 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
             st.at.insert(*id, k);

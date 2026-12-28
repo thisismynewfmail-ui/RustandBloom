@@ -216,6 +216,10 @@ impl Society {
     /// What somebody who has lived here for years would know without being told.
     pub fn settle_in(&mut self, id: Id) {
         let i = id as usize;
+        if self.people[i].made() {
+            self.shown_round(id);
+            return;
+        }
         let (clock, now) = (self.clock, self.clock.t);
         let (town, at) = (self.people[i].town, self.people[i].home.map_or(self.people[i].at, |h| self.entry((h.town, h.lot))));
         let age = self.people[i].age(&clock);
@@ -429,6 +433,21 @@ impl Society {
                 self.people[i].impress(told, 0.55);
                 return Some(l);
             }
+        }
+        // there is a post on the corner, and somebody in it who has been asked that before, and does not forget anything
+        if let Some((w, l)) = self.whom_to_ask(id).and_then(|w| {
+            let t = &self.land.towns[town as usize];
+            let far = |l: &u16| { let e = t.lots[*l as usize].entry; (e[0] as f32 - at[0]).hypot(e[2] as f32 - at[2]) };
+            let l = self.towns[town as usize].uses[g as usize].iter().copied().filter(|l| self.land.stands((town, *l)) && self.people[i].place((town, *l)).is_none_or(|h| h.worth > -0.3)).min_by(|a, b| far(a).total_cmp(&far(b)))?;
+            Some((w, (town, l)))
+        }) {
+            let told = Haunt { from: w, worth: 0.2, times: 1, when: now, ..Haunt::new(About::Place, Some(l), self.entry(l), now) };
+            self.people[i].impress(told, 0.55);
+            let k = self.p_mut(w).perch_mut();
+            (k.done, k.quiet) = (k.done.saturating_add(1), 0.0);
+            self.p_mut(w).tie_mut(id, now).known += 0.03;
+            self.p_mut(id).tie_mut(w, now).known += 0.03;
+            return Some(l);
         }
         // out into the street, then, and look at the signs
         let nose = 70.0 + 45.0 * self.people[i].pheno().temper.novelty.clamp(-1.0, 2.0);

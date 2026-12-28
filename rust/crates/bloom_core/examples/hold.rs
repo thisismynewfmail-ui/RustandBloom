@@ -27,7 +27,7 @@ fn main() {
             g.t = k as f32 / 60.0 * if g.of > 0.0 { 0.42 } else { 1.0 };
             m.update(1.0 / 60.0, &Drive {
                 pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: Act::None, rate: 1.0, tgt: None, gaze: g.at, mood: Default::default(), signs: Default::default(), talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0,
-                wind: Vec3::ZERO, hold: [0; 2], arm: Some(&g), view: None, reel: None, woe: Default::default(), ground: &flat,
+                wind: Vec3::ZERO, hold: [0; 2], arm: Some(&g), view: None, reel: None, woe: Default::default(), make: None, ground: &flat,
             });
         }
         let w = m.weapon().expect("in hand");

@@ -49,6 +49,8 @@ struct Wick {
     part: Part,
     /// a hearth or a stove, which is let go down when it is warm
     fire: bool,
+    /// there is a place in it for somebody who sees to it, and nobody else does (`attended`)
+    manned: bool,
 }
 
 #[derive(Default)]
@@ -162,22 +164,22 @@ impl Stage {
     /// False if somebody else has hold of it just now.
     fn tend(&mut self, k: Col) -> bool {
         let Some(col) = self.store.col(k.0, k.1) else { return true };
-        let mut v: Vec<(Cell, u32, bool)> = vec![];
+        let mut v: Vec<(Cell, u32, bool, bool)> = vec![];
         {
             let Some(c) = col.try_read() else { return false };
             for (s, sec) in c.sec.iter().enumerate() {
                 let crate::world::chunk::Sec::Full(b) = sec else { continue };
                 for (i, q) in b.iter().enumerate() {
                     if lamp(block::id(*q)) {
-                        v.push(((k.0 * 32 + (i & 31) as i32, (s * 32 + (i >> 10)) as i32, k.1 * 32 + (i >> 5 & 31) as i32), 0, false));
+                        v.push(((k.0 * 32 + (i & 31) as i32, (s * 32 + (i >> 10)) as i32, k.1 * 32 + (i >> 5 & 31) as i32), 0, false, false));
                     }
                 }
             }
             for q in c.props.iter().filter(|q| matches!(q.def().what, Use::Light | Use::Warm(_))) {
-                v.push((q.pos.map(|v| v.floor() as i32).into(), q.id, matches!(q.def().what, Use::Warm(_))));
+                v.push((q.pos.map(|v| v.floor() as i32).into(), q.id, matches!(q.def().what, Use::Warm(_)), crate::world::berths::sockets(q.kind) > 0));
             }
         }
-        let wicks: Vec<Wick> = v.into_iter().map(|(at, prop, fire)| Wick { at, prop, part: self.part_at(at), fire }).collect();
+        let wicks: Vec<Wick> = v.into_iter().map(|(at, prop, fire, manned)| Wick { at, prop, part: self.part_at(at), fire, manned }).collect();
         // ---- what each of them ought to be doing
         let mut want: FxHashMap<Part, Option<(bool, bool)>> = FxHashMap::default();
         for w in &wicks {
@@ -187,7 +189,7 @@ impl Stage {
         let Some(mut c) = col.try_write() else { return false };
         let mut near = vec![];
         for (i, w) in wicks.iter().enumerate() {
-            let on = if w.part == Part::Street { if w.fire { None } else { Some(street == 1 || street == 2 && i % 2 == 0) } } else { want[&w.part].map(|q| if w.fire { q.1 } else { q.0 }) };
+            let on = if w.manned { Some(self.soc.seen_to(w.prop)) } else if w.part == Part::Street { if w.fire { None } else { Some(street == 1 || street == 2 && i % 2 == 0) } } else { want[&w.part].map(|q| if w.fire { q.1 } else { q.0 }) };
             if on.is_some_and(|on| put(&mut c, w, on)) {
                 near.push(w.at);
             }
@@ -293,7 +295,7 @@ impl Stage {
         for _ in 0..if most > 0 { 9 } else { due.is_empty() as usize } {
             let Some((k, _)) = self.lamps.street.iter().map(|(k, s)| (*k, *s)).filter(|(k, s)| self.soc.street_light(k.0 * 32 + 16, k.1 * 32 + 16) != *s).min_by(|a, b| far(&a.0).total_cmp(&far(&b.0)).then(a.0.cmp(&b.0))) else { break };
             let to = self.soc.street_light(k.0 * 32 + 16, k.1 * 32 + 16);
-            if self.trim(k, |i, w| (w.part == Part::Street && !w.fire).then_some(to == 1 || to == 2 && i % 2 == 0)) {
+            if self.trim(k, |i, w| (w.part == Part::Street && !w.fire && !w.manned).then_some(to == 1 || to == 2 && i % 2 == 0)) {
                 self.lamps.street.insert(k, to);
             }
         }
@@ -301,7 +303,7 @@ impl Stage {
     /// All the lamps of one part of a building, and its fires.
     fn light_part(&mut self, p: Part, to: (bool, bool)) {
         let Some(cols) = self.lamps.parts.get(&p).map(|q| q.0.clone()) else { return };
-        let ok = cols.into_iter().map(|k| self.trim(k, |_, w| (w.part == p).then_some(if w.fire { to.1 } else { to.0 }))).all(|v| v);
+        let ok = cols.into_iter().map(|k| self.trim(k, |_, w| (w.part == p && !w.manned).then_some(if w.fire { to.1 } else { to.0 }))).all(|v| v);
         if let Some(q) = self.lamps.parts.get_mut(&p).filter(|_| ok) {
             q.1 = to.0;
         }
@@ -319,7 +321,7 @@ impl Stage {
         let switch = matches!(c, METRO | KURO);
         let me = a.pos;
         let next = if switch || a.sub >= 3.0 || a.t > 20.0 { None } else {
-            self.lamps.parts.get(&p).into_iter().flat_map(|q| &q.0).filter_map(|k| self.lamps.wicks.get(k)).flatten().filter(|w| w.part == p && !w.fire).map(|w| (w.at, Vec3::new(w.at.0 as f32 + 0.5, w.at.1 as f32 + 0.5, w.at.2 as f32 + 0.5)))
+            self.lamps.parts.get(&p).into_iter().flat_map(|q| &q.0).filter_map(|k| self.lamps.wicks.get(k)).flatten().filter(|w| w.part == p && !w.fire && !w.manned).map(|w| (w.at, Vec3::new(w.at.0 as f32 + 0.5, w.at.1 as f32 + 0.5, w.at.2 as f32 + 0.5)))
                 .filter(|(c, at)| (at.y - me.y) < 3.6 && at.y > me.y - 0.5 && (*at - me).length() < 11.0 && self.roofed(*at - Vec3::Y * 2.0) && self.burning(*c) == Some(!on))
                 .min_by(|x, y| (x.1 - me).length_squared().total_cmp(&(y.1 - me).length_squared()))
         };

@@ -21,6 +21,7 @@ is what one reads. Light on the glass means something:
 | pale blue (`ICE`) | what is under the pointer; slow facts, such as how well something is known |
 | blue-green (`CYAN`) | what people say |
 | rose (`ROSE`) | fondness, and whoever is being looked at |
+| brick, orange, yellow, green, turquoise | how good a part of an android still is, from bare to as it left the works |
 | grey, white, green, blue, violet, orange | how good a weapon is, from makeshift to storied, and nothing else: `GRADE_HUE` in `bloom_arms/src/piece.rs`, sent along as `tone` |
 
 No picture files. Every plate, frame and icon is worked out in Rust for exactly the size it will be seen at, once, and
@@ -157,6 +158,12 @@ stands among the plates over the left console (`woes`). All of it is hung among 
 
 **The rest:** what somebody could work and what was done to them, `godot/scripts/ui/arms_page.gd`; the overseer's tool,
 `godot/scripts/ui/arms_bench.gd`; what one sees through a glass, `godot/scripts/ui/eyeglass.gd`.
+
+## Parts of androids
+
+The same again, for whatever has `part` in its slot: `godot/scripts/ui/droid_card.gd`. The colour and the letter in the corner say how good it
+still is (A to E, and X for broken); those colours are `GRADE_HUE` in `droid/mod.rs`, sent along as `hue`, and stand for nothing else. How a page about one of them is made is on
+[the windows about androids](androids-windows.md).
 
 ## Windows
 

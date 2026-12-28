@@ -360,10 +360,11 @@ impl Society {
                     super::armoury::sign(self.seed, (u16::MAX, q.id as u16), &mut q.firm, self.p(h).culture, skill);
                 }
                 self.p_mut(h).practise(role.skill(), 8.0);
-                let wage = role.wage() * (0.6 + 0.8 * skill);
+                // (nobody pays for the use of what is theirs)
+                let wage = if self.p(h).droid.as_ref().is_some_and(|d| d.owner == PLAYER) { 0.0 } else { role.wage() * (0.6 + 0.8 * skill) };
                 if q.firm.coins >= wage {
                     q.firm.coins -= wage;
-                    self.p_mut(h).coins += wage;
+                    self.earn(h, wage);
                     wages += wage;
                 } else {
                     let now = self.clock.t;
@@ -389,7 +390,7 @@ impl Society {
                 q.owing = 0;
             }
             // ---- customers
-            let folk = self.towns[town as usize].folk.clone();
+            let folk: Vec<Id> = self.mortals(town as usize).collect();
             if far > reach || folk.is_empty() || q.firm.stock.is_empty() {
                 continue;
             }
@@ -485,7 +486,7 @@ mod tests {
         assert!(s.reckon(oven).expect("said so").contains("bakery"));
         assert_eq!(s.reckon(oven), None, "and only once");
         // a hand, a night, and money in the till
-        let who = s.soc.towns[town as usize].folk.iter().copied().find(|i| s.soc.p(*i).adult(&s.soc.clock) && s.soc.p(*i).role != Role::Stock).expect("somebody");
+        let who = s.soc.towns[town as usize].folk.iter().copied().find(|i| !s.soc.p(*i).made() && s.soc.p(*i).adult(&s.soc.clock) && s.soc.p(*i).role != Role::Stock).expect("somebody");
         assert_eq!(s.soc.want_hand().map(|w| w.2), Some(Role::Baker));
         assert!(s.soc.take_hand(who).expect("hired").contains("bakery"));
         assert!(s.soc.want_hand().is_none() && s.soc.p(who).plan[0].at.is_some());

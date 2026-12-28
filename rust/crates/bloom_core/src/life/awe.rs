@@ -30,6 +30,9 @@ impl Live {
 impl Stage {
     /// On their feet again. Is whoever did it still about, and what does one do about that?
     pub(super) fn up_again(&mut self, a: &mut Live) -> React {
+        if self.soc.p(a.id).made() {
+            return self.on_its_feet(a);
+        }
         let now = self.soc.clock.t;
         let last = self.soc.p(a.id).lore.dread.iter().filter(|d| d.by != 0 && now - d.when < 240.0).max_by(|x, y| x.when.total_cmp(&y.when)).copied();
         let Some(d) = last else { return React::Startle { t: 0.6 } };
@@ -48,7 +51,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
-        let bold = 0.4 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + nerve(q.role) - 0.65 - 1.1 * deep - 0.5 * (1.0 - q.body.health() / 100.0).clamp(0.0, 1.0);
+        let bold = 0.4 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + nerve(q.role) - 0.65 - 1.1 * deep - 0.5 * (1.0 - q.health() / 100.0).clamp(0.0, 1.0);
         if grown && bold > 0.1 && q.body.plight() < 0.6 {
             a.feel("anger", 0.5);
             return React::Fight { foe: s.id, t: 0.01 };
@@ -72,6 +75,9 @@ impl Stage {
             if r.t > 40.0 {
                 a.reel = None;
             }
+        }
+        if let Some(v) = self.iron_moment(a, dt) {
+            return Some(v);
         }
         let body = &self.soc.p(a.id).body;
         let (alight, limp) = (body.alight, body.limp);
@@ -368,7 +374,8 @@ impl Stage {
             return false;
         }
         let clock = self.soc.clock;
-        if !self.soc.p(a.id).adult(&clock) {
+        // (a child, or somebody who has been told not to)
+        if !self.soc.p(a.id).adult(&clock) || self.soc.p(a.id).made() {
             return false;
         }
         let danger = a.heat.fear.max(1.0 - self.soc.p(a.id).need.safety);
@@ -568,7 +575,7 @@ mod tests {
     /// Somebody grown, of no particular trade, on a level floor, with nothing on them but this.
     fn somebody(st: &mut Stage, at: Vec3, p: Piece) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && !p.role.armed() && p.role != Role::Stock && !st.at.contains_key(i) }).expect("somebody");
         st.live.push(Some(Box::new(Live::new(id, at, 0.0, 1.7, 7))));
         st.at.insert(id, st.live.len() - 1);
         st.soc.live.insert(id);

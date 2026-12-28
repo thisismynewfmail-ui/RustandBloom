@@ -32,7 +32,7 @@ how to begin, what everything on the screen is, and every key as it is bound now
 | Ctrl | crouch; at a one-block gap, crawl | M | map, with each place's history; travel |
 | E | use, talk, pick up | J, K, O | people you know, your standing, your party |
 | Left mouse | strike, dig; with a weapon in hand, fire or swing (hold to wind up) | N, P | prices and shares, handset |
-| Right mouse | place, eat; with a weapon in hand, aim or ward off | F2 | look into the person you are facing |
+| Right mouse | place, eat; with a weapon in hand, aim or ward off; with an empty hand, open an android | F2 | look into the person you are facing |
 | F | second thing to do with it | F5, F12 | see yourself, take a picture |
 | R, T | load or clear a weapon (hold: look it over), or change block shape; turn it | V, B | what your body wants, the small map: show or hide |
 | 1 to 9, Q, X | belt, drop, put a weapon away (and take it out again) | Alt, held | free the pointer, and press what is at the edges |
@@ -109,6 +109,57 @@ for everybody:
 **F7** shows how the simulation is running; press it again for the full view, with
 each person's nerves, plans and cone of sight.
 
+## Androids
+
+Meridian and Kurogane build them. In their towns there is one to every four to six people: at
+library desks at three in the morning, behind counters, in the kitchens of whoever can afford one,
+on scaffolds, along the gutters, under bridges. Elsewhere there is hardly one. Nobody who was born
+is any different for it, but everybody has an opinion.
+
+![Three of each: basic humanoids, fembots, nandroids, labour robots, service machines](docs/img/androids.jpg)
+
+**The head is the android.** It is a person: a name, a temper, memories, likes and fears, and it knows
+what it is, what each part of it is worth and whose it was. A torso, two arms and two legs are things
+it has on. Any of them fits any other, so there are nandroids with a builder's arm and labour robots
+with a pretty face, and none of them is indifferent to it.
+
+![All twenty nandroids](docs/img/nandroids.jpg)
+
+| | |
+|---|---|
+| **Basic humanoids** | flat, polite, square or modern; the commonest |
+| **Fembots** | lacquered, quick, made to be looked at and mostly used for work |
+| **Nandroids** | porcelain, ball-jointed, warm and easily frightened; one in a while is not frightened of anything |
+| **Labour robots** | girders and hydraulics, some of them three metres tall; nothing can be sewn for them |
+| **Service machines** | sweepers, crawlers, carriers, scrapbots, and heads in lamps, tills and signals |
+
+There are twenty models of each, and each one that is made has boards of its own that make it differ from the
+next. The **right mouse button** with nothing in your hand (or **F**) opens any of them: what it is made of,
+what it carries, how good each part is, what it makes of you, and a key to **pick up** whoever is nothing but a
+head. With a head between your hands the right button puts it down, or into a lamp, a till, a rack, a terminal or
+onto a body; the left kicks one that lies there; Q throws it. It is awake all the while.
+
+<!-- picture -->
+
+**Parts have five grades**, from A as it left the works to E, hardly more than the frame, and each time one comes off
+it loses a grade. At X it is broken and no socket will close on it. Rich streets keep theirs in order; in poor ones an arm is
+missing, or somebody else's.
+
+**In every town and capital of theirs** there is an android works, where you can buy one, have one made,
+and stand at a machine that finds every part you have with you and mends what you choose; and a recycling yard,
+where they are taken to pieces, and the heads are kept on racks. The heads are awake too.
+
+<!-- picture -->
+
+**What people make of them they find out for themselves.** One was sat up with when they had the fever; one was let go, and an
+android stands at their counter now; one grew up with a nandroid in the kitchen, and asks where she is when she has been sold. It goes round a town in
+a week, there are letters to the mayor about it, and the watch has rules for whose fault it is. The androids for their part see who is tired, who
+raises a hand, and who came back to switch them on again. Yours can be sent for food, or with a word to somebody across the town.
+
+**One that is nobody's, or somebody else's, can be talked into coming along**: with a language model in your own
+words, and without one through what the talk window offers. What it is for pulls at it all the while; a librarian who has
+walked out of the library with you will want to go back, unless you give it reason not to.
+
 ## What they do by themselves
 
 None of this is scripted. Each is something people sense, remember or feel, weighed with the rest:
@@ -162,8 +213,8 @@ recipe for every kind of thing you might add, and the rules that keep saved worl
   harvest horror. The simulation itself enforces this, not the menus.
 * **Romance ends where fear or a chain begins.** Nobody who is bound, collared, held or afraid
   can be courted, hugged or asked for children.
-* **Androids.** This repository had no android code to connect to, so nothing was added or
-  changed.
+* **Androids** are nobody's lovers. Their shells do not come off, nobody courts them, and none of them is
+  or looks like a child. What is done to them is shown for what it is.
 
 ## Not yet tried
 

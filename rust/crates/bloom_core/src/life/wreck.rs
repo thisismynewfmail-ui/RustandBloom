@@ -84,7 +84,10 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
         Stuff::Glass
     } else if any(&["screen", "oled", "circuit", "dial", "burner", "reel", "police_blue"]) || on(&["neon_"]) {
         Stuff::Works
-    } else if any(&["iron", "steel", "steel_dark", "brushed", "rust_plate", "rust_heavy", "copper", "verdigris", "brass", "gold", "grate", "bars", "vent", "pipes", "tin", "chain", "coin", "sluice", "hazard", "roof_copper", "roof_gold", "clock", "engraved"]) || on(&["corrugated", "cladding"]) {
+    } else if any(&["iron", "steel", "steel_dark", "brushed", "tread_plate", "wrought", "rust_plate", "rust_heavy", "copper", "verdigris", "brass", "gold", "grate", "bars", "vent", "pipes", "tin", "chain", "coin", "sluice", "hazard", "roof_copper", "roof_gold", "clock", "engraved"]) || on(&["corrugated", "cladding"]) {
+        Stuff::Metal
+    } else if on(&["greeble_"]) {
+        // (pressed so hard that nobody can say what it was)
         Stuff::Metal
     } else if t == "wrought" {
         Stuff::Metal
@@ -229,7 +232,7 @@ impl Stage {
         }
         let owner = self.whose(q);
         let (cx, cz) = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
-        let Some(q) = self.lift(q.id, cx, cz) else { return false };
+        let Some(q) = self.lift_prop(q.id, cx, cz) else { return false };
         let b = space::prop_box(&q);
         let (lo, hi) = (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
         let mid = (lo + hi) * 0.5;
@@ -302,7 +305,7 @@ impl Stage {
             if falls < 0.05 {
                 continue;
             }
-            let Some(x) = self.lift(x.id, (x.pos[0].floor() as i32) >> 5, (x.pos[2].floor() as i32) >> 5) else { continue };
+            let Some(x) = self.lift_prop(x.id, (x.pos[0].floor() as i32) >> 5, (x.pos[2].floor() as i32) >> 5) else { continue };
             if props::brittle(x.kind) && falls > 0.3 && r.chance(0.7) {
                 self.events.push(Event::Sound { name: "glass", at: Vec3::new(x.pos[0], h, x.pos[2]), loud: 0.6 });
                 continue;

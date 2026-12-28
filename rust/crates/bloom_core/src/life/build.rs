@@ -429,13 +429,13 @@ impl Society {
         if ARCHES[a as usize].cat == Cat::Home {
             // whoever has the least room moves in
             let mut crowd: FxHashMap<u16, u32> = FxHashMap::default();
-            for i in &self.towns[ti].folk {
-                if let Some(h) = self.p(*i).home {
+            for i in self.mortals(ti) {
+                if let Some(h) = self.p(i).home {
                     *crowd.entry(h.lot).or_insert(0) += 1;
                 }
             }
             let mut beds: Vec<u16> = spots.iter().enumerate().flat_map(|(i, s)| if let crate::civ::town::SpotKind::Bed(n) = s.what { vec![i as u16; n as usize] } else { vec![] }).collect();
-            let mut heads: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).adult(&clock) && self.p(*i).coins > 4.0).collect();
+            let mut heads: Vec<Id> = self.mortals(ti).filter(|i| self.p(*i).adult(&clock) && self.p(*i).coins > 4.0).collect();
             heads.sort_by_key(|i| std::cmp::Reverse(self.p(*i).home.map_or(99, |h| crowd.get(&h.lot).copied().unwrap_or(0))));
             let mut first = None;
             // one household after another, for as long as there are beds and anybody who needs one
@@ -471,7 +471,7 @@ impl Society {
         if role == Role::None {
             return;
         }
-        let who = self.towns[ti].folk.iter().copied().filter(|i| { let p = self.p(*i); p.adult(&clock) && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Beggar | Role::Courier) && !self.is_away(*i) }).max_by(|x, y| self.p(*x).skill(role.skill()).total_cmp(&self.p(*y).skill(role.skill())));
+        let who = self.mortals(ti).filter(|i| { let p = self.p(*i); p.adult(&clock) && p.post.is_none() && matches!(p.role, Role::None | Role::Labourer | Role::Wanderer | Role::Beggar | Role::Courier) && !self.is_away(*i) }).max_by(|x, y| self.p(*x).skill(role.skill()).total_cmp(&self.p(*y).skill(role.skill())));
         if let (Some(id), Some((spot, _))) = (who, bench) {
             let p = self.p_mut(id);
             p.role = role;
@@ -684,7 +684,7 @@ impl Stage {
             self.soc.break_ground(town, lot, 0.5);
         }
         let clock = self.soc.clock;
-        let mut crew: Vec<Id> = self.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = self.soc.p(*i); *i != PLAYER && p.adult(&clock) && p.alive() && p.follows == 0 && p.body.gait() > 0.6 && !self.soc.is_away(*i) }).collect();
+        let mut crew: Vec<Id> = self.soc.towns[town as usize].folk.iter().copied().filter(|i| { let p = self.soc.p(*i); *i != PLAYER && p.adult(&clock) && p.alive() && p.follows == 0 && p.gait() > 0.6 && !self.soc.is_away(*i) }).collect();
         crew.sort_by_key(|i| { let p = self.soc.p(*i); (p.role != Role::Builder, p.post.is_some(), (p.skill(Skill::Build) * -100.0) as i32) });
         crew.truncate(hands);
         let entry = Vec3::from(self.soc.entry((town, lot)));
@@ -842,7 +842,7 @@ impl Stage {
         let at = j.at;
         if !passable(j.what) {
             let lo = Vec3::new(at[0] as f32, at[1] as f32, at[2] as f32);
-            let hit = self.shades.iter().any(|q| q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < lo.x + 1.0 && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < lo.z + 1.0 && q.pos.y < lo.y + 0.98 && q.pos.y + q.tall > lo.y);
+            let hit = self.shades.iter().any(|q| !q.kept && q.pos.x + 0.22 > lo.x && q.pos.x - 0.22 < lo.x + 1.0 && q.pos.z + 0.22 > lo.z && q.pos.z - 0.22 < lo.z + 1.0 && q.pos.y < lo.y + 0.98 && q.pos.y + q.tall > lo.y);
             if hit && j.t < 6.0 {
                 return false;
             }

@@ -217,6 +217,53 @@ fn thing(id: u16, m: &mut M) {
             m.r(0.2, 2.0, 0.0, 3.8, 1.4, 3.6, [0.0, 40.0, 4.0], "dirt", a);
             m.r(0.0, 3.1, -0.1, 2.0, 1.2, 1.9, [0.0, 10.0, -6.0], "dirt", b);
         }
+        // what comes off an android, as anybody would draw it who has not got the very one in front of them
+        // (`droid::form::loose` has)
+        DROID_HEAD => {
+            m.drum(0.0, 0.0, 0.0, 1.8, 1.6, "steel_dark", "steel_dark", W);
+            m.t(0.0, 1.5, -0.4, 6.2, 1.8, 6.8, "plaster_white", a);
+            m.t(0.0, 3.0, 0.0, 8.4, 5.8, 8.2, "plaster_white", a);
+            m.t(0.0, 8.8, 0.3, 6.8, 1.0, 6.6, "plaster_white", a);
+            m.t(0.0, 4.4, -4.0, 7.0, 2.8, 0.5, "plastic", b);
+            m.t(0.0, 2.2, -3.8, 2.2, 0.5, 0.4, "plastic", b);
+            for q in [-1.0, 1.0] {
+                m.glow(q * 1.9, 4.9, -4.3, 1.7, 1.8, 0.3, "screen", hue(0x9FE4F4));
+                m.t(q * 4.4, 4.2, 0.4, 0.9, 3.0, 3.0, "plastic", b);
+            }
+        }
+        DROID_TORSO => {
+            m.t(0.0, 0.0, 0.0, 10.4, 4.0, 6.8, "plaster_white", a);
+            m.t(0.0, 4.0, 0.0, 6.6, 4.0, 5.0, "vent", b);
+            m.t(0.0, 8.0, 0.0, 10.8, 7.6, 7.4, "plaster_white", a);
+            m.t(0.0, 15.6, 0.0, 8.0, 1.4, 6.0, "plaster_white", a);
+            m.drum(0.0, 17.0, 0.0, 1.9, 1.2, "steel_dark", "steel_dark", W);
+            m.t(0.0, 10.6, -3.8, 4.4, 2.8, 0.4, "plastic", b);
+            m.glow(1.2, 11.4, -4.1, 0.9, 0.9, 0.3, "screen", hue(0x9FE4F4));
+            for q in [-1.0, 1.0] {
+                m.t(q * 5.8, 11.6, 0.0, 1.0, 3.4, 3.4, "steel_dark", W);
+                m.t(q * 3.0, -0.8, 0.0, 3.2, 0.9, 3.2, "steel_dark", W);
+            }
+        }
+        DROID_ARM => {
+            m.t(0.0, 0.0, 0.0, 3.6, 3.6, 3.6, "steel_dark", W);
+            m.t(0.0, 3.2, 0.0, 3.2, 6.6, 3.4, "plaster_white", a);
+            m.t(0.0, 9.6, 0.0, 2.5, 2.2, 2.7, "plastic", b);
+            m.r(0.0, 15.0, -0.9, 3.1, 7.0, 3.3, [-12.0, 0.0, 0.0], "plaster_white", a);
+            m.r(0.0, 19.2, -1.8, 2.2, 1.6, 2.4, [-12.0, 0.0, 0.0], "plastic", b);
+            m.r(0.0, 21.2, -2.4, 1.6, 2.8, 3.0, [-20.0, 0.0, 0.0], "plaster_white", a);
+            for (k, z) in [-3.7, -2.7, -1.7].into_iter().enumerate() {
+                m.r(0.0, 23.8 - (k as f32 - 1.0).abs() * 0.3, z - 0.4, 1.1, 2.8, 0.8, [-26.0, 0.0, 0.0], "plaster_white", a);
+            }
+            m.r(0.9, 21.4, -4.4, 0.9, 2.2, 0.9, [34.0, 0.0, 0.0], "plaster_white", a);
+        }
+        DROID_LEG => {
+            m.t(0.0, 0.0, 0.0, 4.2, 4.0, 4.2, "steel_dark", W);
+            m.t(0.0, 3.4, 0.0, 4.4, 9.0, 4.8, "plaster_white", a);
+            m.t(0.0, 12.2, 0.0, 3.2, 2.6, 3.6, "plastic", b);
+            m.r(0.0, 19.0, 0.6, 3.8, 9.0, 4.2, [8.0, 0.0, 0.0], "plaster_white", a);
+            m.r(0.0, 24.2, 1.3, 2.6, 1.8, 3.0, [8.0, 0.0, 0.0], "plastic", b);
+            m.r(0.0, 26.0, -0.2, 3.8, 2.2, 7.6, [8.0, 0.0, 0.0], "plaster_white", a);
+        }
         WOOL => {
             m.t(0.0, 0.0, 0.0, 7.0, 5.4, 7.0, "wool", a);
             m.t(0.0, 0.8, 0.0, 8.2, 3.8, 5.6, "wool", a);

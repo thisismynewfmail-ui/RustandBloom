@@ -14,6 +14,7 @@
 | `gard.rs`, `lid.rs` | F6 and F7; and the roofs, taken off for F6 |
 | `ask.rs`, `mind.rs` | everything screens ask; the board, the handset, the language model's page |
 | `cast.rs`, `rig.rs` | people on screen |
+| `parts.rs`, `palms.rs` | pieces of androids, wherever they lie, hang or are carried; and whoever is between the player's own hands: [androids on the screen](androids-on-screen.md) |
 | `iron.rs`, `herd.rs`, `marks.rs` | chains; animals and machines; smoke and signs |
 | `blaze.rs` | what weapons throw about: every spark, spent case, puff of smoke and bolt of current, and the marks on walls, in pools of a fixed size. `godot/scripts/blaze_mixes.gd` says what each shot and blow is mixed from, `godot/scripts/blaze.gd` which of them and where |
 | `terrain.rs`, `sky.rs` | the land and what is over it |
@@ -21,6 +22,7 @@
 | `art.rs`, `conv.rs`, `kept.rs` | pictures and sounds for scripts; conversions; shared materials |
 | `trigger.rs`, `arms.rs` | the player's finger on a weapon; a weapon in the scene, in anybody's hands |
 | `cards.rs` | weapons on the page: what a card says of one, its picture, what the screen shows of the one in the hand, the weapons of F6 |
+| `droids.rs` | androids on the page: one from head to foot, parts and their pictures, what a works, a showroom and a yard have to say, the androids of F6: [the windows about androids](androids-windows.md) |
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what

@@ -513,7 +513,7 @@ impl Fleet {
     /// Fill the kerbs of a new world.
     pub fn stock(&mut self, land: &Land, people: &mut [Person], clock: &Clock) {
         let mut homes: FxHashMap<House, Vec<Id>> = FxHashMap::default();
-        for p in people.iter().filter(|p| p.alive() && p.id > PLAYER && p.role != Role::Stock) {
+        for p in people.iter().filter(|p| p.alive() && p.id > PLAYER && p.role != Role::Stock && !p.made()) {
             if let Some(h) = p.home {
                 homes.entry((h.town, h.lot)).or_default().push(p.id);
             }
@@ -619,7 +619,7 @@ impl Fleet {
             match q.kind {
                 k if k == props::p::BOAT || k == props::p::CART => firm.map_or(0, |f| f.staff.iter().copied().find(|i| *i > PLAYER).unwrap_or(f.owner)),
                 _ => {
-                    let v: Vec<Id> = people.iter().filter(|p| p.town == t && p.alive() && p.id > PLAYER && p.adult(clock) && p.class() >= 1 && p.role != Role::Stock && self.of(p.id).is_empty()).map(|p| p.id).collect();
+                    let v: Vec<Id> = people.iter().filter(|p| p.town == t && p.alive() && p.id > PLAYER && !p.made() && p.adult(clock) && p.class() >= 1 && p.role != Role::Stock && self.of(p.id).is_empty()).map(|p| p.id).collect();
                     if v.is_empty() { 0 } else { v[(hash(q.id as u64, &[9]) % v.len() as u64) as usize] }
                 }
             }

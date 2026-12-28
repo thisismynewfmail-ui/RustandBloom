@@ -24,6 +24,8 @@ const AILS := [
 	["missing", "anatomy"], ["frostbite", "cold"], ["shot wound", "pistol"], ["exit wound", "pistol"], ["electrical", "storm"], ["acid", "poison"], ["seared", "hot"], ["burn to", "hot"], ["bite", "paw"], ["fracture", "anatomy"], ["welt", "pain"], ["bruise", "pain"],
 	["graft", "medkit"], ["cut to", "bleeding"], ["stab", "bleeding"], ["of their blood", "bleeding"], ["poisoned", "poison"], ["drunk", "drunk"],
 ]
+## What somebody who was made does not want for, whatever is said of people in general. (`Droid::needs`)
+const NOT_THEIRS := ["food", "water", "sleep", "relief", "wash"]
 const FAMILY := ["Spouse", "Sweetheart", "Parent", "Child", "Sibling"]
 const DEPTHS := {"slight": 0.12, "bad": 0.28, "deep": 0.55, "grievous": 0.9}  # how badly, by the first word
 const GLASS := Vector2(238, 397)  # what the figure stands behind
@@ -87,7 +89,8 @@ func _sit(i: int) -> void:
 	face.cam.cull_mask = 2 if own else 8
 	face.world_3d = game.player.studio if own else null
 	# (what the world says is how tall they are once grown: a child is as tall as it stands there)
-	_tall = maxf(who["height"] * 0.01, 0.45)
+	_tall = maxf(who["height"] * 0.01, 0.45 if not who["droid"] else 0.24)
+	face.cam.far = 16.0 if who["droid"] else 7.0
 	_flat = 0.0
 	_spot = Vector3.INF
 	_rise = Vector3(0, _tall * 0.83, 0)
@@ -115,7 +118,10 @@ func _measure() -> void:
 		_rise = Vector3(0, _tall * 0.83, 0)
 		return
 	_rise = face_ - spot
-	if not who["adult"]:
+	if who["droid"]:
+		# (it is as tall as what it has been put together out of, and that may have changed)
+		_tall = clampf(who["tall"], 0.24, 4.0)
+	elif not who["adult"]:
 		_tall = clampf(maxf(_rise.y / 0.83, _tall), 0.6, 1.9)
 
 
@@ -193,14 +199,17 @@ func paint() -> void:
 	var x := p.x + GLASS.x + 24.0
 	var w := r.end.x - 70.0 - x
 	_name(Rect2(x, p.y, w, 78))
-	tabs("t", Rect2(x, p.y + 90, w, 34), TABS, tab, _turn_to)
+	var names := TABS.duplicate()
+	if who["droid"]:
+		names[3] = ["Parts", "part"]
+	tabs("t", Rect2(x, p.y + 90, w, 34), names, tab, _turn_to)
 	var z := Rect2(x, p.y + 136, w, r.size.y - 46.0 - 136.0)
 	moves = false
 	match tab:
 		0: _pockets(z, r)
 		1: _life(z)
 		2: _mind(z)
-		3: _flesh(z, r)
+		3: DroidLeaf.parts(self, z) if who["droid"] else _flesh(z, r)
 		4: _ties(z, r)
 		5: ArmsPage.skills(self, z)
 		6: _memory(z, r)
@@ -237,6 +246,10 @@ func _figure(r: Rect2) -> void:
 		if i >= BAG.WORN.size():
 			UI.stud(self, b)
 			continue
+		if who["droid"] and not who["wears"]:
+			# (nobody sews for such a body)
+			UI.stud(self, b)
+			continue
 		var slot: String = BAG.WORN[i][0]
 		var name: String = BAG.NAMES.get(slot, slot)
 		var k := "worn/" + slot
@@ -263,7 +276,7 @@ func _name(o: Rect2) -> void:
 	var x := o.position.x + 14.0
 	var room := o.size.x - 232.0
 	UI.lit(self, Vector2(x, o.position.y + 27), who["name"], 19, UI.GLOW if alive else UI.RED.lightened(0.15), "head", 0, room)
-	var s := "%s, %d, of %s" % [sentence(who["role"]), int(who["age"]), who["town"]]
+	var s := "%s, %d, of %s" % [sentence(who["role"]), int(who["age"]), who["town"]] if not who["droid"] else "%s, a %s, %s, of %s" % [sentence(who["role"] if who["role"] != "" else "nobody's"), who["what"], who["model"], who["town"]]
 	UI.text(self, Vector2(x, o.position.y + 47), s, 15, INK if alive else Color("ffc2cc"), "text", 0, room)
 	var t := x + UI.width(s, 15) + 16.0
 	UI.text(self, Vector2(t, o.position.y + 47), ", ".join(who["tags"]), 14, UI.AMBER, "text", 0, x + room - t)
@@ -319,10 +332,18 @@ func _gauge(b: Rect2, i: int, icon: String, name: String, v: float, kind: String
 
 # ------------------------------------------------------------- what they have
 
+## Within reach, or a step or two from it?
+func _beside() -> bool:
+	var h: Vector3 = world.face_of(id)
+	return h != Vector3.ZERO and h.distance_to(world.player_spot() + Vector3(0, 1.2, 0)) < 3.6
+
+
 func _pockets(r: Rect2, whole: Rect2) -> void:
 	# those who trust you, or cannot stop you, let you help yourself
 	var own := id == 1
-	var open: bool = own or who["follows"] or not who["alive"] or game.args.has("god") or above
+	# (whoever has the papers for somebody has the run of their pockets, whether they walk along or not; but not from across the town)
+	var far: bool = who.get("yours", false) and not _beside()
+	var open: bool = own or who["follows"] or not who["alive"] or game.args.has("god") or above or who.get("yours", false) and not far
 	moves = open  # (then the belt below takes things as well)
 	var v: Array = things(id) if open and not own else who["bag"]
 	var step := PX + UI.GAP
@@ -362,8 +383,8 @@ func _pockets(r: Rect2, whole: Rect2) -> void:
 		draw_rect(c, LINE_DEAD)
 		UI.frame(self, c, Color("05281f"), 1.0)
 		UI.emblem(self, c.position + Vector2(38, 40), "palm", 34.0)
-		UI.lit(self, c.position + Vector2(70, 34), "Not yours to take", 16, NAME, "label")
-		para(c.position + Vector2(70, 40), "Whoever walks with you shares what they carry, and from the dead one simply takes it. With anybody else it is trade, a gift, or trouble.", c.size.x - 92.0, 15, SUB, 4)
+		UI.lit(self, c.position + Vector2(70, 34), "Too far off for that" if far else "Not yours to take", 16, NAME, "label")
+		para(c.position + Vector2(70, 40), "It has that about it, wherever it is. Go to it, or have it come along." if far else "Whoever walks with you shares what they carry, and from the dead one simply takes it. With anybody else it is trade, a gift, or trouble.", c.size.x - 92.0, 15, SUB, 4)
 	if _card is Array and _card[1] == "" and not own:
 		# (one of theirs, or one of yours: what they make of it)
 		_card[1] = ArmsPage.mind_of(self, _card[0])
@@ -432,7 +453,7 @@ func _life(r: Rect2) -> void:
 	for i in mini(near.size(), int((r.end.y - y) / 43.4)):
 		_tie(Rect2(r.position.x, y + i * 43.4, w, 43.4), near[i], "near%d" % i)
 	# and what can be put in a word
-	var v := [["hourglass", "Age", str(int(who["age"])), NAME], ["town", "Town", who["town"], NAME], ["figure", "Height", _height(), NAME], ["coin", "Purse", "¤%.2f" % who["coins"], MONEY]]
+	var v := [["hourglass", "Age", str(int(who["age"])), NAME] if not who["droid"] else ["droid", "Make", who["model"], NAME], ["town", "Town", who["town"], NAME], ["figure", "Height", _height(), NAME], ["coin", "Purse", "¤%.2f" % who["coins"], MONEY]]
 	if who["role"] != "child":
 		v.insert(1, ["toolbox", "Work", sentence(who["role"]), NAME])
 	for l: Array in [
@@ -478,10 +499,17 @@ func _mind(r: Rect2) -> void:
 	var h := 28.0
 	var y := r.position.y + UI.heading(self, r.position, "%s%s" % ["Needs" if alive else "What they needed", ": " + ", ".join(kept) if kept.size() > 0 else ""], w)
 	var needs: Array = who["needs"]
+	var line := 0
+	if who["droid"]:
+		_gauge(Rect2(r.position.x, y, w, h), 0, "cell", "Cell", who["charge"], UI.tone(who["charge"]))
+		line = 1
 	for i in needs.size():
 		var v: float = needs[i]["v"]
-		_gauge(Rect2(r.position.x, y + i * h, w, h), i, Hud.NEEDS[i][1], UI.titled(needs[i]["name"]), v, UI.tone(v))
-	y += needs.size() * h + 12.0
+		if who["droid"] and needs[i]["name"] in NOT_THEIRS:
+			continue
+		_gauge(Rect2(r.position.x, y + line * h, w, h), line, Hud.NEEDS[i][1], UI.titled(needs[i]["name"]), v, UI.tone(v))
+		line += 1
+	y += line * h + 12.0
 	y += UI.heading(self, Vector2(r.position.x, y), "Company", w)
 	_gauge(Rect2(r.position.x, y, w, h), 0, "company", "Sociable", who["warm"], "ice")
 	_gauge(Rect2(r.position.x, y + h, w, h), 1, "lonely", "Had enough", who["crowded"], "red" if who["crowded"] > 0.6 else "amber")

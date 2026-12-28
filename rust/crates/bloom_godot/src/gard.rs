@@ -73,6 +73,35 @@ fn step_text(s: &Step, st: &bloom_core::life::stage::Stage) -> String {
         Step::Dress { garb } => format!("change into {}", match garb { Garb::Night => "what one sleeps in", Garb::Bath => "a towel", Garb::Best => "their best", Garb::Mourning => "black", Garb::Work | Garb::Uniform => "their work clothes", _ => "something decent" }),
         Step::Borrow { from } => format!("ask {} for a coat", who(from)),
         Step::Lend { to } => format!("lend {} a coat", who(to)),
+        Step::Bear { who: w, what } => { use bloom_core::life::berth::Bear; match what {
+            Bear::Kick => format!("put a boot to {}", who(w)),
+            Bear::Home => format!("take {} home", who(w)),
+            Bear::Into(..) => format!("put {} into something that has a place for a head", who(w)),
+            Bear::Sell(_) => format!("get something for {}", who(w)),
+            Bear::Aside => format!("put {} out of the way", who(w)),
+            Bear::Heap(_) => format!("throw {} on the heap", who(w)),
+            Bear::Return(o) => format!("bring {} back to {}", who(w), who(o)),
+            Bear::Word => format!("have a word with {}", who(w)),
+        } },
+        Step::Lead { who: w } => format!("run a lead to {}", who(w)),
+        Step::Cuff { who: w } => format!("hit {}", who(w)),
+        Step::See => "see to what they have been shown".into(),
+        Step::Regain { .. } => "fetch what has come off them".into(),
+        Step::Refit { leg } => format!("put {} on again", if *leg { "the leg" } else { "the arm" }),
+        Step::Claim { it, of, .. } => format!("tell {} whose {} is", who(of), who(it)),
+        Step::Tells { who: w, what } => { use bloom_core::life::sayso::Order; match what {
+            Order::Along => format!("tell {} to come along", who(w)),
+            Order::Stay => format!("tell {} to wait there", who(w)),
+            Order::Home => format!("send {} home", who(w)),
+            Order::Off => format!("switch {} off", who(w)),
+            Order::On => format!("switch {} on", who(w)),
+            Order::Fill => format!("send {} to a socket", who(w)),
+            Order::Food => format!("send {} out for something to eat", who(w)),
+            Order::Say(o) if o == w => format!("say to {} what they were given to say", who(w)),
+            Order::Say(o) => format!("give {} a word for {}", who(w), who(o)),
+            Order::Fetch(o) if o == w => format!("ask {} to come home", who(w)),
+            Order::Fetch(o) => format!("send {} for {}", who(w), who(o)),
+        } },
         Step::Board(_) => "get on".into(),
         Step::Drive(_) => "drive there".into(),
         Step::Show { act, secs, .. } => format!("let it out: {} for {secs:.0} s", act.name().replace('_', " ")),
@@ -168,7 +197,7 @@ impl BloomWorld {
         let Some(a) = self.play.last_pointed() else { return };
         self.stage(|st| match a {
             Aim::Block { cell, .. } => { st.smash(cell, 0, false); }
-            Aim::Prop { prop, .. } => { st.lift(prop.id, (prop.pos[0].floor() as i32) >> 5, (prop.pos[2].floor() as i32) >> 5); }
+            Aim::Prop { prop, .. } => { st.lift_prop(prop.id, (prop.pos[0].floor() as i32) >> 5, (prop.pos[2].floor() as i32) >> 5); }
             Aim::Thing { id, .. } => st.things.retain(|t| t.id != id),
             _ => {}
         });
@@ -200,6 +229,10 @@ impl BloomWorld {
     fn set_age(&self, id: i64, years: f32) {
         self.stage(|st| {
             let id = id as Id;
+            if st.soc.p(id).made() {
+                // (it was grown when it was made)
+                return;
+            }
             let was = st.soc.p(id).adult(&st.soc.clock);
             st.soc.set_age(id, years);
             let clock = st.soc.clock;
@@ -228,6 +261,15 @@ impl BloomWorld {
         self.stage(|st| {
             let now = st.soc.clock.t;
             match w.as_str() {
+                // (there is nothing in an android to be ill with)
+                "blood" | "ill" | "drunk" | "fat" | "muscle" if st.soc.p(id).made() => {}
+                "heal" if st.soc.p(id).made() => {
+                    st.make_good(id);
+                    if let Some(a) = st.get_mut(id) {
+                        a.react = React::None;
+                        a.stance = bloom_core::anim::Stance::Stand;
+                    }
+                }
                 "coins" => st.soc.p_mut(id).coins = v,
                 "blood" => st.soc.p_mut(id).body.blood = v,
                 "muscle" => st.soc.p_mut(id).muscle = v,
@@ -735,7 +777,7 @@ impl BloomWorld {
         }
         let seen: VarArray = a.seen.iter().map(|q| vdict! { "id" => q.id as i64, "name" => if q.id == PLAYER { "you".to_string() } else if (q.id as usize) < s.people.len() { s.p(q.id).given.clone() } else { st.beast(q.id).map_or("something".into(), |c| c.kind().name.to_string()) }.as_str(), "at" => conv::v3(q.at), "sure" => q.sure, "clear" => q.clear }.to_variant()).collect();
         d.set("seen", &seen);
-        let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.pos + Vec3::Y * a.tall * part_height(q.part)) }.to_variant()).collect();
+        let felt: VarArray = a.felt.iter().map(|q| vdict! { "part" => q.part.name(), "kind" => format!("{:?}", q.kind).as_str(), "force" => q.force, "t" => q.t, "at" => conv::v3(a.lie.map_or(a.pos + Vec3::Y * a.tall * part_height(q.part), |l| l.transform_point3(Vec3::Y * 0.2))) }.to_variant()).collect();
         d.set("felt", &felt);
         let way: PackedVector3Array = a.way.iter().skip(a.wi).map(|w| conv::v3(w.at)).collect::<Vec<_>>().into();
         d.set("way", &way);

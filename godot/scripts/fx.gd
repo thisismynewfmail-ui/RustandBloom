@@ -156,12 +156,20 @@ func take(v: Array) -> void:
 					burst(e["at"], Vector3.UP, 14, TINTS[e["name"]], 2.6, 0.6, 2.0)
 			"step":
 				game.ears.at("stone_step", e["at"], clampf(e["loud"], 0.1, 0.6) * 0.5)
+				if e["heavy"] > 20.0:
+					# a leg that weighs as much as a child is felt before it is heard, and raises whatever lies there
+					game.ears.at("thud", e["at"], clampf(e["heavy"] / 60.0, 0.35, 0.9))
+					burst(e["at"], Vector3.UP, 7, Color(0.56, 0.51, 0.45), 1.2, 0.45, 0.7)
 			"blood":
 				var k: float = Prefs.v["blood"]
 				if k > 0.0:
 					burst(e["at"], e["dir"], int((4 + 26 * e["amount"]) * k), Color(0.48, 0.01, 0.02), 2.0 + 2.5 * e["amount"], 0.8)
 					for l in e["lands"]:
 						_stain(l["at"], l["normal"], l["size"], l["seed"])
+			"leak":
+				# (oil is not blood: whoever has turned that down has to walk round it all the same)
+				for l in e["lands"]:
+					_pool(l["at"], l["normal"], l["size"] * 0.75, l["seed"], e["hue"])
 			"thrown":
 				game.hud.hurt(clampf(e["force"] * 0.06, 0.2, 0.9))
 				game.player.jolt(e["force"])
@@ -186,6 +194,22 @@ const TINTS := {
 	"soil": Color(0.42, 0.28, 0.17), "stone": Color(0.52, 0.52, 0.55), "wood": Color(0.62, 0.44, 0.25), "metal": Color(0.60, 0.42, 0.30), "glass": Color(0.80, 0.92, 0.96), "leaves": Color(0.33, 0.55, 0.24),
 	"flesh": Color(0.62, 0.18, 0.2),
 }
+
+
+## Whatever has a colour of its own runs together where it falls, and what has fallen before is that much wider.
+func _pool(at: Vector3, n: Vector3, s: float, seed_value: float, hue: Color) -> void:
+	for q in _stains:
+		if q.size() > 2 and q[2] == hue and q[0].global_position.distance_to(at) < 0.10 + 0.30 * float(q[3]):
+			var wide := minf(sqrt(float(q[3]) * float(q[3]) + 0.10 * s * s), 1.3)
+			q[0].scale = q[0].scale * (wide / float(q[3]))
+			q[3] = wide
+			q[1] = minf(q[1], 4.0)
+			return
+	_stain(at, n, s, seed_value)
+	var q: Array = _stains[-1]
+	q[0].set_instance_shader_parameter("tint", Color(hue.r, hue.g, hue.b, 1.0))
+	q.append(hue)
+	q.append(s)
 
 
 func _stain(at: Vector3, n: Vector3, s: float, seed_value: float) -> void:
@@ -230,8 +254,8 @@ func _process(dt: float) -> void:
 		n.rotation.y = t * 1.1 + k
 
 
-## Loose items turn slowly where they lie. A weapon is no such thing: it lies on its side, as long as it is, and
-## nobody has it until they bend down for it.
+## Loose items turn slowly where they lie. A weapon is no such thing, and neither is an arm or a leg: it lies on its side, as long as it
+## is, and nobody has it until they bend down for it.
 func _things() -> void:
 	var all = world.loose_things()
 	if all == null:
@@ -247,13 +271,17 @@ func _things() -> void:
 			if e.has("pose"):
 				q["pose"] = e["pose"]
 				q["rest"] = e["rest"]
-				if q["node"] == null:
+				q["quick"] = float(e.get("quick", 0.0))
+				if q["quick"] > 0.0 and q["node"] != null and not q.has("shut"):
+					_wakes(q, e["look"])
+				if q["node"] == null or q["look"] != e["look"]:
+					# (what has been trodden on, or shot, does not look as it did)
 					_put(q, e)
 				elif (Engine.get_process_frames() + k) % 40 < 2:
 					_glint(q)
 			continue
 		if e.has("pose"):
-			q = {"node": null, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "roll": 0.0 if e["rest"] else 1.0}
+			q = {"node": null, "look": 0, "at": e["at"], "to": e["at"], "pose": e["pose"], "rest": e["rest"], "was": e["pose"], "tumbles": not e.has("part"), "roll": 0.0 if e["rest"] or e.has("part") else 1.0}
 			_loose[k] = q
 			_put(q, e)
 			continue
@@ -271,17 +299,41 @@ func _things() -> void:
 			_loose.erase(k)
 
 
-## The weapon itself, as soon as the gunsmith has finished it.
+## The weapon itself, as soon as the gunsmith has finished it; and a piece of somebody, as soon as the fitter has.
 func _put(q: Dictionary, e: Dictionary) -> void:
-	var mesh = world.arm_mesh(e["look"])
+	var mesh = world.part_mesh(e["look"]) if e.has("part") else world.arm_mesh(e["look"])
 	if mesh == null:
 		return
+	if q["node"] != null:
+		q["node"].queue_free()
+	q["look"] = e["look"]
+	q.erase("shut")
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
 	add_child(m)
 	q["node"] = m
 	m.global_transform = q["was"]
 	_glint(q)
+
+
+## It has not stopped yet: from now on it is one with a second shape to it, the same with its hand shut (`BloomWorld.part_restless`).
+func _wakes(q: Dictionary, look: int) -> void:
+	var mesh = world.part_restless(look)
+	if mesh != null:
+		q["node"].mesh = mesh
+		q["shut"] = 0.0
+		q["for"] = randf() * 9.0
+
+
+## And that one opens and shuts. Nobody has told it. In fits, each a little less than the last; and then it stays as it is.
+func _stir(q: Dictionary, dt: float) -> void:
+	q["for"] += dt
+	var t: float = q["for"]
+	var left: float = q["quick"]
+	var fit := clampf(sin(t * 1.9) + sin(t * 0.73) + 0.9, 0.0, 1.0) * clampf(left * 2.5, 0.0, 1.0)
+	var want := 0.30 + fit * (0.45 * sin(t * 5.3) + 0.25 * sin(t * 13.7) + 0.12 * sin(t * 31.0))
+	q["shut"] = lerpf(q["shut"], clampf(want, 0.0, 1.0), 1.0 - exp(-dt * 22.0))
+	q["node"].set_blend_shape_value(0, q["shut"])
 
 
 ## The light it lies in. (Weapons are lit as people are, and lamps would make them brighter than the floor.)
@@ -295,9 +347,13 @@ func _glint(q: Dictionary) -> void:
 func _lie(q: Dictionary, dt: float) -> void:
 	if q["node"] == null:
 		return
+	if q.has("shut") and (q["quick"] > 0.0 or absf(q["shut"] - 0.30) > 0.01):
+		_stir(q, dt)
 	var k := 1.0 - exp(-dt * 18.0)
 	q["was"] = (q["was"] as Transform3D).interpolate_with(q["pose"], k)
-	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] else 1.0, dt * (7.0 if q["rest"] else 3.0))
+	# (a weapon is turned over in the air for the look of it. A piece of somebody falls as such a thing does, corner by corner: how it is
+	# turned at every moment is known already)
+	q["roll"] = move_toward(q["roll"], 0.0 if q["rest"] or not q["tumbles"] else 1.0, dt * (7.0 if q["rest"] else 3.0))
 	var at: Transform3D = q["was"]
 	if q["roll"] > 0.0:
 		q["turn"] = float(q.get("turn", 0.0)) + dt * 7.0 * q["roll"]

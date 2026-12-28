@@ -277,7 +277,7 @@ impl Stage {
         for d in a.wield.step(dt) {
             match d {
                 Did::Heard(c) => self.events.push(Event::Worked { by: a.id, cue: c, at: a.eye() - Vec3::Y * 0.35 }),
-                Did::In(n) => self.put_in(a.id, &mut a.wield, n),
+                Did::In(n) => self.feed_in(a.id, &mut a.wield, n),
                 Did::Lands(s) => self.swung(a, s),
                 Did::Done(Do::Stow) => a.hold[1] = 0,
                 Did::Done(_) => {}
@@ -287,7 +287,7 @@ impl Stage {
         self.tell_bag(a);
     }
     /// So many rounds go out of the bag and into the weapon.
-    pub fn put_in(&mut self, who: Id, w: &mut Wield, n: u8) {
+    pub fn feed_in(&mut self, who: Id, w: &mut Wield, n: u8) {
         let Some(f) = w.facts() else { return };
         let per = worth(f.piece.class, f.load);
         let id = feed(f.piece.class);

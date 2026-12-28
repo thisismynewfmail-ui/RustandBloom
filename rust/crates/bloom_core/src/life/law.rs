@@ -57,12 +57,14 @@ pub fn price(m: &Memory) -> f32 {
             Deed::Shot => 22.0,
             Deed::Robbed => 18.0,
             Deed::Wrecked => 9.0,
+            Deed::Broke => 30.0 * m.feel.abs(),
             Deed::Menaced => 7.0,
             Deed::Stole => 30.0 * m.feel.abs(),
             Deed::Hit | Deed::Shocked => 10.0,
             Deed::Trespass => 5.0,
             Deed::Cheated => 4.0,
             Deed::Posed => 9.0,
+            Deed::Unlimbed => 16.0 * m.feel.abs(),
             _ => 0.0,
         }
 }
@@ -82,7 +84,7 @@ impl Society {
     /// Would they go to the trouble, and take the risk? Above nought they would.
     pub fn duty(&self, id: Id, m: &Memory, others: usize) -> f32 {
         let q = self.p(id);
-        let cost = price(m);
+        let cost = self.costs(id, m);
         if cost <= 0.0 || m.by == id || !q.alive() || self.p(m.by).role.law() && m.by != 0 {
             return -1.0;
         }
@@ -103,6 +105,8 @@ impl Society {
             - 0.05 * others.min(6) as f32 - (q.wanted > 0.0) as u8 as f32 * 0.5
             // the bother
             - 0.26
+            // and there are those in whom something is screwed down that will not have them speak of whoever has their papers (`whose`)
+            - self.holds_its_tongue(id, m.by)
     }
 
     /// Something was done that ought not to have been. The one it was done to knows it, and
@@ -115,23 +119,36 @@ impl Society {
         let with = [to, by].into_iter().filter(|i| *i != 0).flat_map(|i| self.p(i).memory.iter().rev()).find(|m| m.by == by && m.to == to && now - m.when < 1.5 && !m.note.is_empty());
         let m = Memory { when: now, act, by, to, place, feel, sure: 1.0, from: 0, note: with.map_or(String::new(), |m| m.note.clone()) };
         let mut know: Vec<Id> = seen.iter().copied().filter(|w| *w != by && *w != to && *w > 1 && self.p(*w).alive()).collect();
+        // (people have a face each. Those who were made have one to a model, and whoever does not know them may name another of them: `whose`)
+        let same = self.alike(by);
         for w in &know {
+            let m = self.as_seen_by(*w, &m, &same);
             self.hear(*w, &m, by);
+            if m.by != by {
+                self.was_elsewhere(m.by, at);
+            }
         }
         if to > 1 && self.p(to).alive() && self.p(to).body.conscious() {
             self.p_mut(to).remember(m.clone());
             know.push(to);
         }
         let n = know.len();
+        // (and who goes to the watch about one of them is thrown for with their dice)
+        self.other_dice(by);
         for w in know {
+            let m = self.as_seen_by(w, &m, &same);
             self.take_up(w, &m, at, n);
+        }
+        self.other_dice(by);
+        if !same.is_empty() && self.knows_whose(to, by) {
+            self.held_against_its_people(by, to, feel);
         }
         n
     }
     /// Having seen or heard of it, do they mean to do anything? Then it is on their mind
     /// until it is done or has stopped mattering.
     pub fn take_up(&mut self, id: Id, m: &Memory, at: [f32; 3], others: usize) {
-        if self.p(id).role.law() || self.p(id).role == Role::Stock || self.p(id).word.as_ref().is_some_and(|w| w.ring || price(&w.m) >= price(m)) {
+        if self.p(id).role.law() || self.p(id).role == Role::Stock || self.p(id).word.as_ref().is_some_and(|w| w.ring || self.costs(id, &w.m) >= self.costs(id, m)) {
             return;
         }
         let whim = self.rng.gauss() * 0.14;
@@ -201,19 +218,20 @@ impl Society {
     /// at once if they carry something to say it into.
     pub fn tell_watch(&mut self, from: Id, guard: Id, w: &Word) {
         let trust = self.p(guard).tie(from).map_or(0.5, |t| 0.5 + 0.4 * t.trust);
-        let heard = Memory { sure: w.m.sure * (0.72 + 0.28 * trust), from, ..w.m.clone() };
+        // (and as far as they go by the word of one of those who were made, if it is one: `whose`)
+        let heard = Memory { sure: w.m.sure * (0.72 + 0.28 * trust) * self.word_of(guard, from), from, ..w.m.clone() };
         self.hear(guard, &heard, from);
         let now = self.clock.t;
         self.p_mut(from).remember(Memory { when: now, act: Deed::Told, by: from, to: w.m.by, place: w.m.place, feel: -0.05, sure: 1.0, from: 0, note: String::new() });
         self.p_mut(from).word = None;
-        if self.p(guard).bag.count(HANDSET) > 0 {
+        if self.p(guard).bag.count(HANDSET) > 0 && (heard.sure > 0.3 || !self.p(from).made()) {
             self.enter(guard, &heard, w.at, from);
         }
     }
 
     /// Write it in the book of the town the guard answers to.
     fn enter(&mut self, guard: Id, m: &Memory, at: [f32; 3], by: Id) {
-        let cost = price(m);
+        let cost = self.costs(guard, m);
         let town = self.p(guard).town as usize;
         if cost <= 0.0 || m.by == 0 || m.when <= self.p(m.by).squared || self.towns[town].book.iter().any(|c| c.who == m.by && c.act == m.act && c.to == m.to && (c.when - m.when).abs() < 90.0) {
             return;
@@ -232,7 +250,7 @@ impl Society {
     /// One of the watch back at their desk: what they know goes in the book, and what is in
     /// the book is now known to them.
     pub fn brief(&mut self, guard: Id) {
-        let v: Vec<Memory> = self.p(guard).memory.iter().filter(|m| price(m) > 0.0 && m.by != 0 && m.sure > 0.3 && !self.p(m.by).role.law()).cloned().collect();
+        let v: Vec<Memory> = self.p(guard).memory.iter().filter(|m| self.costs(guard, m) > 0.0 && m.by != 0 && m.sure > 0.3 && !self.p(m.by).role.law()).cloned().collect();
         let at = self.p(guard).at;
         for m in v {
             let from = if m.from != 0 { m.from } else { guard };
@@ -254,7 +272,7 @@ impl Society {
         let (g, w) = (self.p(guard), self.p(who));
         let book = &self.towns[g.town as usize].book;
         let read: f32 = book.iter().filter(|c| c.who == who && !c.done && (c.filed <= g.read || g.memory.iter().any(|m| m.by == who && m.act == c.act && (m.when - c.when).abs() < 90.0))).map(|c| c.price).sum();
-        let own: f32 = g.memory.iter().filter(|m| m.by == who && m.when > w.squared && m.sure > 0.3 && !book.iter().any(|c| c.who == who && c.act == m.act && (m.when - c.when).abs() < 90.0)).map(price).sum();
+        let own: f32 = g.memory.iter().filter(|m| m.by == who && m.when > w.squared && m.sure > 0.3 && !book.iter().any(|c| c.who == who && c.act == m.act && (m.when - c.when).abs() < 90.0)).map(|m| self.costs(guard, m)).sum();
         read + own
     }
 
@@ -407,7 +425,7 @@ mod tests {
         s.advance(s.clock.t + 5.0 * HOUR);
         let town = (0..s.towns.len() as u16).max_by_key(|t| s.towns[*t as usize].folk.len()).expect("a town");
         let c = s.clock;
-        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).adult(&c) && !s.p(*i).role.law() && s.p(*i).role != Role::Stock).collect();
+        let folk: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| !s.p(*i).made() && s.p(*i).adult(&c) && !s.p(*i).role.law() && s.p(*i).role != Role::Stock).collect();
         let law: Vec<Id> = s.towns[town as usize].folk.iter().copied().filter(|i| s.p(*i).role.law()).collect();
         (s, town, folk, law)
     }

@@ -38,6 +38,10 @@ with a sense of humour) laughing about it. `uncollar` puts back the errand it in
 do next (run, go for you, shout, walk off, let it go, sink down) is theirs too. Everybody who saw it
 closed may go for the watch: see [law](law.md).
 
+Round the neck of an android it is another matter (`Society::made_fast` in `life/whose.rs`). One's own is nobody's
+business, whatever people make of it (`sees_the_chain`). Somebody else's is being taken away, and that is theft from
+whoever has the papers. If it is nobody's there is no price, and those who think that it was somebody do not forget it.
+
 **Grown people only.** `Stage::collar` refuses anybody under eighteen, whatever the interface asks.
 
 ## Adding to it

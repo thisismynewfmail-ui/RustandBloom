@@ -34,9 +34,10 @@ pub fn dial(d: &VarDictionary) -> Dial {
     }
 }
 
-/// Things that go by the world's rules whoever is doing the talking.
+/// Things that go by the world's rules whoever is doing the talking. (A promise to one of those who were made is one, and so is the
+/// switch at the back of its neck; whether it comes along is not. Whose a head was that is held out is known or it is not, and to whom it goes as well.)
 fn fixed(a: Ask) -> bool {
-    matches!(a, Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire | Ask::Stow | Ask::Mark | Ask::Sit | Ask::Carry | Ask::Show | Ask::Advice | Ask::PartWith | Ask::Best | Ask::Haggle | Ask::Deal)
+    matches!(a, Ask::Mend | Ask::Return | Ask::Face | Ask::WhoseWas | Ask::GiveBack | Ask::Fit | Ask::Off | Ask::Wake | Ask::Quiet | Ask::Free | Ask::Buy | Ask::Set | Ask::SellOne | Ask::Trade | Ask::Wares | Ask::Gift | Ask::Rest | Ask::Tithe | Ask::Heal | Ask::Pay | Ask::Bye | Ask::Part | Ask::Child | Ask::Leave | Ask::Hire | Ask::Stow | Ask::Mark | Ask::Sit | Ask::Carry | Ask::Show | Ask::Advice | Ask::PartWith | Ask::Best | Ask::Haggle | Ask::Deal)
 }
 
 fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
@@ -45,7 +46,7 @@ fn sheet(s: &Society, n: &bloom_core::life::board::Notice) -> VarDictionary {
     vdict! {
         "id" => n.id as i64, "terms" => n.terms(s).as_str(), "text" => n.text.as_str(), "pay" => n.pay, "by" => s.p(n.by).name().as_str(), "who" => n.by as i64, "taken" => n.taker != 0, "mine" => me,
         "town" => s.land.history.places[n.town as usize].name.as_str(), "ready" => ready && !matches!(n.task, Task::Deliver { .. }), "days" => ((n.until - s.clock.t) / bloom_core::time::DAY) as f32,
-        "kind" => match n.task { Task::Fetch { .. } => "fetch", Task::Deliver { .. } => "letter", Task::Hunt { .. } => "hunt", Task::Rescue { .. } => "rescue", Task::Scout { .. } => "scout", Task::Work { .. } => "work", Task::Favour => "favour" },
+        "kind" => match n.task { Task::Fetch { .. } => "fetch", Task::Deliver { .. } => "letter", Task::Hunt { .. } => "hunt", Task::Rescue { .. } => "rescue", Task::Scout { .. } => "scout", Task::Work { .. } => "work", Task::Favour => "favour", Task::Return { .. } => "rescue" },
         "asked" => n.by == PLAYER,
     }
 }
@@ -86,8 +87,13 @@ impl BloomWorld {
                 p.said.push((true, w));
                 if !up || !st.ask_mind(p, None) {
                     // whoever is about to use their fists does not talk of the weather
-                    let t = if p.hostile && !p.calmed { talk::Topic::Threat } else { talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r) };
-                    let x = talk::line(&st.soc, p.with, PLAYER, &t, &mut r);
+                    let angry = p.hostile && !p.calmed;
+                    let x = if st.soc.p(p.with).made() && !angry {
+                        p.at_a_loss(&st.soc, &mut r)
+                    } else {
+                        let t = if angry { talk::Topic::Threat } else { talk::reply(&st.soc, p.with, PLAYER, &talk::Topic::Small, &mut r) };
+                        talk::line(&st.soc, p.with, PLAYER, &t, &mut r)
+                    };
                     p.said.push((false, x));
                 }
             }
@@ -152,9 +158,8 @@ impl BloomWorld {
         }
         // plain words for things the world already knows how to do
         let c = self.stage(|st| {
-            let ch = p.choices(&st.soc);
             let only = !st.brain.up();
-            talk::meant(&w).and_then(|a| ch.into_iter().find(|c| c.ask == a)).filter(|c| only || fixed(c.ask)).map(|c| Choice { text: w.clone(), ..c })
+            p.plainly(&st.soc, &w).filter(|c| only || fixed(c.ask)).map(|c| Choice { text: w.clone(), ..c })
         }).flatten();
         self.put(&mut p, c, Some(w));
         self.after(p)

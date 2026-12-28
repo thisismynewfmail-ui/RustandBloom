@@ -202,7 +202,7 @@ impl Stage {
             turn = off.signum();
         }
         // ---- stuck?
-        if a.back > 0.0 && self.near(Vec3::new(p.x - f.x * (spec.half().z + 1.4), v.pos.y, p.y - f.y * (spec.half().z + 1.4)), 1.7).any(|s| !v.crew.contains(&s.id)) {
+        if a.back > 0.0 && self.near(Vec3::new(p.x - f.x * (spec.half().z + 1.4), v.pos.y, p.y - f.y * (spec.half().z + 1.4)), 1.7).any(|s| !s.kept && !v.crew.contains(&s.id)) {
             // somebody is standing behind it
             a.back = 0.0;
         }
@@ -384,9 +384,16 @@ impl Stage {
                 }
             }
         }
+        // ---- whoever is up there with the lamp says that somebody is to cross
+        if !a.haste {
+            if let Some(d) = self.held_up(pts.iter().map(|(d, c, _)| (*d, Vec3::new(c.x, v.pos.y, c.y)))) {
+                a.limit = a.limit.min((2.0 * 3.0 * (d - l - 0.6).max(0.0)).sqrt());
+                a.why = "told to wait";
+            }
+        }
         // ---- people, and what walks on four legs
         for s in self.near(v.pos, reach + 4.0) {
-            if v.crew.contains(&s.id) || v.team.contains(&s.id) || (s.pos.y - v.pos.y).abs() > 1.8 || self.get(s.id).is_some_and(|b| b.ride.is_some()) || s.id == PLAYER && self.ridden().is_some() {
+            if s.kept || v.crew.contains(&s.id) || v.team.contains(&s.id) || (s.pos.y - v.pos.y).abs() > 1.8 || self.get(s.id).is_some_and(|b| b.ride.is_some()) || s.id == PLAYER && self.ridden().is_some() {
                 continue;
             }
             let at = Vec2::new(s.pos.x, s.pos.z);
@@ -401,7 +408,13 @@ impl Stage {
                 // (whoever stands beside it is not in front of it)
                 let wide = if *d < l + 0.2 { w + s.wide * 0.4 } else { w + s.wide + 0.30 };
                 let coming = x.abs() < wide + 1.3 && vel.dot(r) * x < -0.3;
-                if x.abs() < wide {
+                if s.head && s.tall < 0.6 {
+                    // (whatever that is, it is small. One slows down, and does not look too closely)
+                    if x.abs() < wide {
+                        a.limit = a.limit.min(if a.haste { 9.0 } else { 3.6f32.max((2.0 * 2.0 * room).sqrt()) });
+                        a.why = "something in the road";
+                    }
+                } else if x.abs() < wide {
                     a.limit = a.limit.min(if a.haste && !s.down { (2.0 * 4.0 * room).sqrt().max(2.2) } else { (2.0 * 3.2 * room).sqrt() });
                     if room < 1.0 {
                         a.why = if is_beast(s.id) { "a beast in the road" } else { "somebody in the road" };

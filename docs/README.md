@@ -29,14 +29,24 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [the language model](systems/language-model.md) ·
 [wrongdoing and the watch](systems/law.md) ·
 [shops that shut, lamps, and nights](systems/day-and-night.md) ·
-[what one has on, and what it does to one](systems/attire.md)
+[what one has on, and what it does to one](systems/attire.md) ·
+[what androids say, and what is said to them](systems/androids-talking.md) ·
+[what people make of androids, and androids of people](systems/androids-and-people.md)
 
 **Bodies**
 [genes, bodies, clothes and faces](systems/bodies.md) ·
 [animation](systems/animation.md) ·
+[how androids move](systems/androids-moving.md) ·
 [skirts, robes and capes](systems/cloth.md) ·
 [wounds, sickness and fighting](systems/health-and-fighting.md) ·
-[weapons: who makes them, who holds them, what they do](systems/weapons.md)
+[weapons: who makes them, who holds them, what they do](systems/weapons.md) ·
+[androids: what one is, and whose](systems/androids.md) ·
+[whoever has to be carried: heads](systems/androids-carried.md) ·
+[parts: what comes off, what goes on, and who has it done](systems/androids-parts.md) ·
+[androids at work, and what comes between](systems/androids-at-work.md) ·
+[what is done to an android, and what comes of it](systems/androids-hurt.md) ·
+[androids on the screen and in the hand](systems/androids-on-screen.md) ·
+[how androids are drawn](systems/androids-drawn.md)
 
 **The world**
 [blocks, land, light and weather](systems/world.md) ·
@@ -44,6 +54,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [what is remembered](systems/lore.md) ·
 [how each people dresses a wall](systems/facades.md) ·
 [what only one people builds](systems/own-structures.md) ·
+[where androids are made, kept and taken apart](systems/androids-places.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·
 [lost cities, and who lives there](systems/lost-cities.md) ·
@@ -61,6 +72,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [furniture, goods and what they are for](systems/props.md) ·
 [the collar, the chain and ropes](systems/collar-and-chain.md) ·
 [how the interface looks: the page, metal, glass and icons](systems/interface.md) ·
+[the windows about androids: one of them, the works, the showroom, the yard](systems/androids-windows.md) ·
 [screens, keys, sounds and the bridge to the engine](systems/screens-and-bridge.md)
 
 ## How each page is laid out

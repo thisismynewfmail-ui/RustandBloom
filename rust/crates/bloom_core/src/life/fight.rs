@@ -14,6 +14,7 @@ use super::space;
 use super::stage::*;
 use super::talk::{Say, Topic};
 use super::wield::{Pull, Wield};
+use crate::droid::Go;
 use crate::anim::clip::Act;
 use crate::anim::reel::Reel;
 use crate::anim::wield::Do;
@@ -23,7 +24,7 @@ use bloom_arms::mech::Swing;
 use glam::Vec3;
 
 /// Coins for each point somebody is wanted for.
-const FINE: f32 = 1.5;
+pub(super) const FINE: f32 = 1.5;
 
 /// Protection over a part, 0..1, from what someone is wearing.
 pub fn armour(p: &Person, part: Part) -> f32 {
@@ -147,7 +148,7 @@ fn died_of(how: How, c: Option<Class>) -> &'static str {
     }
 }
 /// For how long after it nothing can be done, seconds.
-fn stunned(how: How, part: Part, b: &Blow) -> f32 {
+pub(super) fn stunned(how: How, part: Part, b: &Blow) -> f32 {
     let limb = part.is_limb();
     let d = b.depth;
     match how {
@@ -173,6 +174,11 @@ impl Stage {
             self.stand_down(a);
             return want;
         };
+        if !self.soc.may_strike(a.id, foe) {
+            // (something in there has hold of the arm before it has been lifted)
+            self.stand_down(a);
+            return want;
+        }
         let me = self.soc.p_mut(a.id).pheno();
         let now = self.soc.clock.t;
         let q = self.soc.p(a.id);
@@ -254,6 +260,7 @@ impl Stage {
     pub(super) fn arm_in_hand(&self, a: &Live, muscle: f32) -> Arm {
         let q = self.soc.p(a.id);
         let bare = Arm { damage: 9.0 + 9.0 * muscle, ..Arm::BARE };
+        let bare = q.droid.as_ref().map_or(bare, |d| d.fists(bare));
         let Some(p) = a.wield.piece else { return bare };
         q.bag.slots.iter().flatten().find(|s| s.arms() == Some(p)).and_then(|s| s.arm()).unwrap_or(bare)
     }
@@ -497,7 +504,8 @@ impl Stage {
             return want;
         }
         let hum = arm.how == How::Shock && a.wield.load > 0 && !gun;
-        if clear && dist <= far + 0.4 && arms[1].max(arms[0]) > 0.15 && wits > 0.3 && a.cool <= 0.0 {
+        // (one of plate that has no arms left has its weight)
+        if clear && dist <= far + 0.4 && (arms[1].max(arms[0]) > 0.15 || self.soc.p(a.id).made()) && wits > 0.3 && a.cool <= 0.0 {
             if hum && arrest && a.wield.what != Do::Warn && a.warned < 1 {
                 // shown it first. Most people have seen one used
                 a.warned += 1;
@@ -519,14 +527,16 @@ impl Stage {
                 self.events.push(Event::Sound { name: if arm.class().is_some_and(|c| c.base().weight > 1.9) { "arm.heave" } else { "swish" }, at: a.pos + Vec3::Y, loud: 0.35 });
             } else {
                 // fists, and now and then a boot
-                let kick = a.rng.chance(0.25);
-                a.act = if kick { Act::Kick } else { Act::Punch };
+                let kick = if self.soc.p(a.id).made() { a.hands == 0 } else { a.rng.chance(0.25) };
+                a.act = if kick && a.go != Go::Walk { Act::None } else if kick { Act::Kick } else { Act::Punch };
                 let dodge = 0.10 + 0.35 * self.soc.p(s.id).skill(Skill::Fight) * (s.vel.length() > 0.5) as u8 as f32;
                 if a.rng.chance(0.55 + 0.4 * skill - dodge) {
                     let h = if kick { a.rng.range(0.08, 0.5) } else { a.rng.normal(0.76, 0.12).clamp(0.4, 0.96) };
                     let k = 0.75 + 0.5 * muscle + 0.3 * skill;
                     let side = a.rng.range(-0.8, 0.8);
-                    self.wound(s.id, a.id, h, side, arm, k, d.normalize_or_zero());
+                    // (whoever has stepped between has it)
+                    let who = self.shielded(s.id, a.pos).map_or(s.id, |q| q.id);
+                    self.wound(who, a.id, h, side, arm, k, d.normalize_or_zero());
                 } else {
                     self.events.push(Event::Sound { name: "swish", at: a.pos + Vec3::Y, loud: 0.4 });
                 }
@@ -553,6 +563,7 @@ impl Stage {
         let k = (0.75 + 0.5 * muscle + 0.3 * skill) * (1.0 - (arm.brawn - muscle).max(0.0) * 0.6);
         let gun = arm.flies;
         let arm = if gun { butt(&arm) } else { arm };
+        let foe = self.shielded(foe, a.pos).map_or(foe, |q| q.id);
         let v = self.in_the_way(a.id, a.pos, dir_of(a.yaw), arm.reach, foe, &arm, s);
         if v.is_empty() {
             return;
@@ -583,7 +594,8 @@ impl Stage {
             .near(at, reach + 1.2)
             .filter(|q| q.id != by)
             .filter_map(|q| {
-                let d = q.pos - at;
+                // (a head in a lamp is over there and up there, whatever stands under it)
+                let d = if q.head { Vec3::new(q.eye.x, if q.kept { q.eye.y - 1.0 } else { q.pos.y }, q.eye.z) } else { q.pos } - at;
                 let far = Vec3::new(d.x, 0.0, d.z).length() - q.wide;
                 let ahead = Vec3::new(d.x, 0.0, d.z).normalize_or(dir).dot(dir);
                 (far < reach && d.y.abs() < 2.0 && ahead > if q.id == foe { 0.3 } else { 0.72 }).then_some((far - if q.id == foe { 10.0 } else { 0.0 }, *q))
@@ -623,8 +635,7 @@ impl Stage {
         self.events.push(Event::Sound { name: "arm.catch", at: a.eye(), loud: 0.8 });
         let at = a.eye() - Vec3::Y * 0.3 + dir_of(a.yaw) * 0.5;
         self.events.push(Event::Burst { at, how: How::Fire, size: 0.5 });
-        let ph = self.soc.p_mut(a.id).pheno();
-        self.soc.p_mut(a.id).body.take(&Hit { part: Part::HandR, how: How::Fire, power: 5.0, cover: 0.2, place: None, touch: true }, &ph.med, &mut a.rng);
+        self.soc.p_mut(a.id).suffer(&Hit { part: Part::HandR, how: How::Fire, power: 5.0, cover: 0.2, place: None, touch: true }, &mut a.rng);
         a.wield.jammed = true;
         a.feel("surprise", 0.8);
         let _ = arm;
@@ -658,6 +669,10 @@ impl Stage {
 
     /// Taken by the arm: a fine if they can pay, a cell if they cannot.
     fn take_in(&mut self, a: &mut Live, who: Id) {
+        if self.takes_one_in(a, who) {
+            // (it belongs to somebody, and that is who will hear of it; or it was not that one at all: `custody`)
+            return;
+        }
         let town = self.soc.p(a.id).town;
         let known = self.soc.holds_against(a.id, who);
         let q = self.soc.p_mut(who);
@@ -724,8 +739,8 @@ impl Stage {
         }
         let Some(s) = self.shade(who).copied() else { return };
         let mut r = self.rng.fork("wound");
-        let part = part_at(h, side, turn, &mut r);
-        let at = s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2;
+        let part = match &self.soc.p(who).droid { Some(d) => d.part_at(h, side, turn, &mut r), None => part_at(h, side, turn, &mut r) };
+        let at = if s.head { s.eye - dir * 0.12 } else { s.pos + Vec3::Y * (s.eye.y - s.pos.y) / 0.925 * h - dir * 0.2 };
         let mut k = k;
         // caught on what they were holding up
         if arm.reach < 4.5 && !arm.flies && turn != turn.clamp(0.28, 0.72) && s.arm.is_some_and(|g| g.what == Do::Block) && r.chance(0.8) {
@@ -741,14 +756,13 @@ impl Stage {
             k *= 1.3;
         }
         let now = self.soc.clock.t;
-        let ph = self.soc.p_mut(who).pheno();
-        let cover = armour(self.soc.p(who), part);
+        let (cover, made) = (armour(self.soc.p(who), part), self.soc.p(who).made());
         let was = self.soc.p(who).body.conscious();
         let hit = Hit { part, how: arm.how, power: arm.damage * k * if arm.has(Trick::Tame) { 0.6 } else { 1.0 }, cover, place: Some([super::med::round_the(part, turn), down_the(part, h)]), touch: arm.reach < 4.5 };
-        let mut b = self.soc.p_mut(who).body.take(&hit, &ph.med, &mut self.rng);
+        let mut b = self.soc.p_mut(who).suffer(&hit, &mut self.rng);
         if let Some((how, share)) = arm.extra {
             // and whatever it was loaded with
-            let c = self.soc.p_mut(who).body.take(&Hit { how, power: arm.damage * k * share, ..hit }, &ph.med, &mut self.rng);
+            let c = self.soc.p_mut(who).suffer(&Hit { how, power: arm.damage * k * share, ..hit }, &mut self.rng);
             b = Blow { depth: b.depth.max(c.depth), broke: b.broke | c.broke, severed: b.severed | c.severed, blinded: b.blinded | c.blinded, downed: b.downed | c.downed, killed: b.killed | c.killed, winded: b.winded | c.winded, numbed: b.numbed.or(c.numbed) };
         }
         {
@@ -756,12 +770,12 @@ impl Stage {
             if arm.has(Trick::Bleed) {
                 body.wounds.iter_mut().rev().take(2).for_each(|w| w.bleed *= 1.7);
             }
-            if arm.has(Trick::Tame) {
+            if arm.has(Trick::Tame) && !made {
                 body.shock = (body.shock + 0.25).min(1.0);
                 body.limp.iter_mut().for_each(|l| *l = (*l + 0.15).min(1.0));
             }
         }
-        if arm.has(Trick::Thirst) && by > 0 && !super::beast::is_beast(by) {
+        if arm.has(Trick::Thirst) && by > 0 && !super::beast::is_beast(by) && !made {
             let body = &mut self.soc.p_mut(by).body;
             body.blood = (body.blood + 0.02 * b.depth).min(1.0);
         }
@@ -771,11 +785,16 @@ impl Stage {
             let whole = &mut self.soc.p_mut(who).body;
             whole.endure(whole.health(), 0.0);
         }
+        if made {
+            // (what is not flesh has a sound of its own, and what comes out of it another colour)
+            self.soc.p_mut(who).bears_it(by, arm.how, b.depth);
+            self.resounds(who, part, arm.how, &b, dir, at);
+        }
         self.events.push(Event::Strike { who, part, dir, force: b.depth, how: arm.how, at });
         self.holed(who);
         self.tell_blow(who, by, arm, part);
         // blood finds its way onto everything
-        if arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam) {
+        if !made && (arm.how.bleeds() || b.depth > 0.6 && !matches!(arm.how, How::Shock | How::Fire | How::Cold | How::Beam)) {
             self.events.push(Event::Blood { at, dir, amount: b.depth });
             for g in &mut self.soc.p_mut(who).wear.items {
                 g.blood = (g.blood + b.depth * 0.12).min(1.0);
@@ -786,8 +805,10 @@ impl Stage {
                 }
             }
         }
-        self.events.push(Event::Sound { name: thud(arm.how), at, loud: 0.8 });
-        self.noises.push(Noise { at, loud: 8.0, by, dire: b.depth > 0.3, plea: Plea::None });
+        if !made {
+            self.events.push(Event::Sound { name: thud(arm.how), at, loud: 0.8 });
+        }
+        self.noises.push(Noise { at, loud: 8.0, by, dire: b.depth > 0.3 && !made, plea: Plea::None });
         let town = self.soc.p(who).town;
         let act = if arm.how == How::Shock { Deed::Shocked } else if arm.flies { Deed::Shot } else { Deed::Hit };
         let known = self.soc.p(who).memory.iter().any(|m| m.act == act && m.by == by && (m.when - now).abs() < 20.0);
@@ -796,15 +817,26 @@ impl Stage {
             self.soc.deed(act, by, who, town, None, arm.piece.map_or(String::new(), |p| p.class.name().to_string()));
             // everyone who saw it knows, and some of them will do something about it
             let seen = self.onlookers(&[by, who]);
-            self.soc.wrong(act, by, who, act.weigh().0, s.pos.into(), &seen);
+            if made {
+                self.soc.wrong_iron(act, by, who, b.broke || b.severed || b.killed, s.pos.into(), &seen);
+            } else {
+                self.soc.wrong(act, by, who, act.weigh().0, s.pos.into(), &seen);
+            }
         }
         // what it was done with goes in as deep as the wound does
         let dread = if arm.piece.is_some() || matches!(arm.how, How::Shock | How::Fire | How::Whip) { self.soc.p_mut(who).brand(arm.how, arm.piece.as_ref(), part, if person { by } else { 0 }, b.depth.max(if arm.how == How::Shock { 0.35 } else { 0.0 }), now) } else { 0.0 };
+        if made && arm.how == How::Shock {
+            self.soc.p_mut(who).never_forgets();
+        }
         let force = b.depth.max(if arm.how == How::Shock { (0.25 + k * 0.25).min(1.0) } else { 0.0 });
         if who == PLAYER {
             let n = self.blow.map_or(0, |r| r.n) + 1;
             self.blow = Some(Reel { part, how: arm.how, force, t: 0.0, dir, n, at: self.soc.p(PLAYER).body.place(part) });
             self.events.push(Event::Hurt { part, force: b.depth, how: arm.how });
+            if b.downed || b.killed || b.depth > 0.5 || matches!(part.region(), 2 | 3) && b.depth > 0.15 {
+                // (nobody holds on to anybody else through that)
+                self.lets_fall(PLAYER, dir * 1.8 + Vec3::Y);
+            }
             if b.killed {
                 self.soc.die(PLAYER, "violence", by);
                 self.events.push(Event::Died { who });
@@ -814,13 +846,17 @@ impl Stage {
         let i = self.at.get(&who).copied();
         let mut a = i.and_then(|i| self.live[i].take());
         if let Some(a) = &mut a {
-            self.shaken(a, by, part, arm, &b, force, dread, was, dir);
+            if made { self.rattled(a, by, part, arm, &b, force, dread, was, dir, hit.place.unwrap_or([0.0, 0.5])) } else { self.shaken(a, by, part, arm, &b, force, dread, was, dir) }
         }
         if let Some(i) = i {
             self.live[i] = a;
         }
+        if made {
+            self.shed(who, by, dir, b.depth);
+            self.bystanders(who, if person { by } else { 0 }, s.pos);
+        }
         if b.killed {
-            self.kill(who, by, died_of(arm.how, arm.class()));
+            self.kill(who, by, if made { super::spark::ended(arm.how) } else { died_of(arm.how, arm.class()) });
         }
     }
 
@@ -830,7 +866,9 @@ impl Stage {
         let ph = self.soc.p_mut(a.id).pheno();
         let t = &ph.temper;
         let how = arm.how;
-        self.dismount(a);
+        if a.lay.is_none() {
+            self.dismount(a);
+        }
         a.chat = None;
         let n = a.reel.map_or(0, |r| r.n) + 1;
         a.reel = Some(Reel { part, how, force, t: 0.0, dir, n, at: self.soc.p(a.id).body.place(part) });
@@ -853,6 +891,9 @@ impl Stage {
         let shove = match how { How::Force | How::Blast => 5.5, How::Heavy | How::Shot | How::Crush => 3.4, How::Shock => 0.7, How::Whip => 0.9, _ => 2.2 } * if arm.has(Trick::Knock) { 1.7 } else { 1.0 };
         a.vel += dir * (0.8 + shove * b.depth.min(1.0));
         a.halt();
+        if a.lay.is_some() {
+            self.jarred(a, by, how, b.depth);
+        }
         a.daze = a.daze.max(stunned(how, part, b) * (1.2 - 0.4 * t.self_control));
         // an arm that will not do as it is told lets go of what is in it
         let main = if a.wield.left { 0 } else { 1 };
@@ -860,6 +901,11 @@ impl Stage {
         if a.wield.piece.is_some() && (b.numbed == Some(main) || hurt_arm && a.rng.chance(0.15 + force) || how == How::Shock && !part.is_limb() || b.downed || b.killed) {
             let v = dir * 1.6 + Vec3::new(a.rng.range(-1.0, 1.0), 1.4, a.rng.range(-1.0, 1.0));
             self.drop_arm(a, v);
+        }
+        // and whoever has somebody in their hands has nobody in them now
+        if self.in_hand(a.id).is_some() && (b.downed || b.killed || matches!(part.region(), 2 | 3) || a.rng.chance(0.3 + force)) {
+            let v = dir * 1.4 + Vec3::new(a.rng.range(-0.8, 0.8), 0.8, a.rng.range(-0.8, 0.8));
+            self.lets_fall(a.id, v);
         }
         // a leg folds up
         if b.numbed.is_some_and(|l| l >= 2) {
@@ -869,7 +915,7 @@ impl Stage {
         let q = self.soc.p(a.id);
         let grown = q.adult(&self.soc.clock);
         let armed = best_slot(q, 5.0, false).is_some_and(|i| q.bag.slots[i].as_ref().is_some_and(|s| s.facts().is_some_and(|f| q.know(&f) > 0.2)));
-        let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + super::arms::nerve(q.role) - 0.6 - 1.1 * dread - 0.5 * (1.0 - q.body.health() / 100.0).clamp(0.0, 1.0) - if how == How::Shock { 0.25 } else { 0.0 };
+        let bold = 0.35 * t.aggro - 0.3 * t.neuro + if armed { 0.7 } else { 0.0 } + q.muscle + super::arms::nerve(q.role) - 0.6 - 1.1 * dread - 0.5 * (1.0 - q.health() / 100.0).clamp(0.0, 1.0) - if how == How::Shock { 0.25 } else { 0.0 };
         let near = self.shade(by).map_or(9.0, |s| (s.pos - a.pos).length());
         a.react = if b.downed || b.killed || !q.body.conscious() || swept {
             React::Down { t: if b.downed || b.killed { 3.0 + b.depth * 6.0 } else { 1.4 + b.depth * 2.0 } }
@@ -881,7 +927,11 @@ impl Stage {
         } else {
             React::Flee { from: a.pos - dir * 2.0, t: 12.0 }
         };
-        if was && !b.killed && a.say.is_none() {
+        if a.lay.is_some() {
+            if was && !b.killed && a.say.is_none() {
+                self.cries(a, super::plaint::Cue::Struck, by, 0.9);
+            }
+        } else if was && !b.killed && a.say.is_none() {
             let again = self.soc.p(a.id).lore.dread.iter().any(|d| d.how == how && d.times > 1);
             let t = if again && a.rng.chance(0.5) { Topic::Arms(Say::Again, arm.piece.map_or(String::new(), |p| p.class.name().into())) } else { Topic::Pain };
             self.utter(a, by, &t);
@@ -896,6 +946,10 @@ impl Stage {
         let by = if super::beast::is_beast(by) { 0 } else { by };
         let seen = self.onlookers(&[by, who]);
         self.unleash(who, false);
+        for h in self.soc.borne_by(who) {
+            // (whoever they had with them is on the ground beside them)
+            self.drops(who, h, Vec3::Y * 0.4);
+        }
         self.soc.live.remove(&who);
         self.soc.die_before(who, how, by, &seen);
         for w in seen {
@@ -905,11 +959,15 @@ impl Stage {
         }
         if by > 0 && !self.soc.p(by).role.law() {
             let (town, now) = (self.soc.p(who).town, self.soc.clock.t);
-            self.soc.p_mut(by).remember(Memory { when: now, act: Deed::Killed, by, to: who, place: town, feel: -0.6, sure: 1.0, from: 0, note: how.into() });
+            self.soc.lives_through(by, Memory { when: now, act: Deed::Killed, by, to: who, place: town, feel: -0.6, sure: 1.0, from: 0, note: how.into() });
         }
         if let Some(a) = self.get_mut(who) {
             a.react = React::Down { t: 1e9 };
             a.plan.clear();
+        }
+        if self.soc.p(who).prone() {
+            // (for a while it is still somebody who has just died, and then it is what is left of them)
+            self.heads.gone.insert(who, self.time + 14.0);
         }
         self.events.push(Event::Died { who });
     }
@@ -927,11 +985,16 @@ impl Stage {
     /// Bodies go on bleeding, healing and failing while they are in sight.
     pub fn bodies(&mut self, dt: f32) {
         let ambient = super::keep::outdoors(self.soc.cold);
+        self.twitch(dt);
         for i in 0..self.live.len() {
             let Some(a) = &self.live[i] else { continue };
             let id = a.id;
             let still = a.vel.length_squared() < 0.04;
             if !self.soc.p(id).alive() || still && self.soc.p(id).body == Default::default() {
+                continue;
+            }
+            if self.soc.p(id).made() {
+                self.ticks_over(i, dt);
                 continue;
             }
             let effort = (a.vel.length() / 5.0).min(1.0);
@@ -992,15 +1055,7 @@ impl Stage {
                 c.stun = c.stun.max(if iron { 3.5 } else { 2.0 } * (0.7 + 0.3 * k));
             }
         }
-        // teeth and knives do little to plate; weight and lead do more, and heat does most
-        let harm = arm.damage * k * match (iron, arm.how) {
-            (true, How::Edge | How::Point | How::Bow | How::Whip) => 0.35,
-            (true, How::Gun | How::Shot | How::Club | How::Fire) => 0.6,
-            (true, How::Toxin) => 0.0,
-            (true, How::Shock) => 1.8,
-            (true, How::Plasma | How::Acid | How::Blast | How::Heavy) => 1.25,
-            _ => 1.0,
-        };
+        let harm = arm.damage * k * if iron { super::iron::bites(arm.how) } else { 1.0 };
         if self.goad(who, by, arm, dir) {
             let at = self.beast(who).map(|c| c.pos + Vec3::Y * c.kind().size[1] * 0.55).unwrap_or_default();
             self.events.push(Event::Strike { who, part: Part::Hips, dir, force: 0.4, how: How::Shock, at });
@@ -1024,6 +1079,12 @@ pub fn butt(a: &Arm) -> Arm {
 pub fn hull(s: &Shade) -> (Vec3, Vec3) {
     use crate::anim::Stance;
     let r = s.wide;
+    if s.head {
+        // (as large as it is, and where it is: nobody means the shelf below it)
+        let mid = if s.kept { s.eye - dir_of(s.yaw) * 0.13 } else { Vec3::new(s.pos.x, s.eye.y, s.pos.z) };
+        let low = if s.kept { mid.y - if r > 0.2 { 0.62 } else { 0.21 } } else { s.pos.y };
+        return (Vec3::new(mid.x - r, low, mid.z - r), Vec3::new(mid.x + r, (mid.y + 0.22).max(low + 0.2), mid.z + r));
+    }
     match s.stance {
         Stance::Lie | Stance::Side | Stance::Down => (s.pos - Vec3::new(0.75, 0.0, 0.75), s.pos + Vec3::new(0.75, 0.6 + (s.eye.y - s.pos.y).max(0.0) * 0.6, 0.75)),
         _ => (s.pos - Vec3::new(r, 0.0, r), Vec3::new(s.pos.x + r, s.eye.y + 0.16, s.pos.z + r)),
@@ -1052,7 +1113,7 @@ mod tests {
     }
     fn put(st: &mut Stage, x: f32, adult: bool, but: &[Id]) -> Id {
         let c = st.soc.clock;
-        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
+        let id = (20..9000).find(|i| { let p = st.soc.p(*i); !but.contains(i) && p.alive() && !p.made() && p.adult(&c) == adult && p.age(&c) > 8.0 && p.role != Role::Stock && p.body.gait() > 0.9 && p.muscle > 0.25 }).expect("somebody");
         let i = st.live.len();
         st.live.push(Some(Box::new(Live::new(id, Vec3::new(x, 64.0, 5.0), if x < 12.0 { -std::f32::consts::FRAC_PI_2 } else { std::f32::consts::FRAC_PI_2 }, 1.7, id as u64))));
         st.at.insert(id, i);

@@ -3,11 +3,12 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-feca3030"
+const EDITION := "bloom-bridge-15958acb"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
+	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "yard": "res://scripts/ui/yard.gd",
 }
 
 var world: BloomWorld
@@ -630,6 +631,14 @@ func outcome(d: Dictionary) -> void:
 		open("pages", {"page": "phone"})
 	elif d.has("tune"):
 		ears.tune(d["tune"], player.cam.global_position + player.look_dir())
+	elif d.has("droid"):
+		open("droid", {"id": d["droid"]})
+	elif d.has("works"):
+		open("works", {"lot": d["works"], "page": d.get("at", 0)})
+	elif d.has("showroom"):
+		open("showroom", {"lot": d["showroom"]})
+	elif d.has("yard_of"):
+		open("yard", {"lot": d["yard_of"], "page": d.get("at", 0)})
 
 
 func sound(n: String, v := 1.0) -> void:
@@ -906,6 +915,11 @@ func _photograph() -> void:
 				world.arm_lay(v[i]["look"], world.settle(at + Vector3(0, 0.5, 0)))
 				print("laid down: ", v[i]["name"])
 		await _linger(4.0)
+	# androids, and pieces of them: `droids=`, `heads=`, `pieces=`, `bear=`, `shelve=`
+	await preload("res://scripts/studio_parts.gd").play(self, args)
+	if args.has("work"):
+		# somebody at work, wherever that is: `work=dusting` (`studio_work.gd`)
+		await preload("res://scripts/studio_work.gd").run(self, args)
 	if args.has("tour"):
 		await _tour()
 		return
@@ -922,6 +936,7 @@ func _photograph() -> void:
 		for k in ["talk", "trade", "mirror"]:
 			if args.has(k):
 				o[k] = true
+		await preload("res://scripts/studio_windows.gd").before(self, args["screen"], o, args)
 		open(args["screen"], o)
 	if args.has("debug"):
 		_debug()
@@ -1040,7 +1055,8 @@ func _tour() -> void:
 		for i in range(1, p.size()):
 			var kv := p[i].split("~")
 			o[kv[0]] = (int(kv[1]) if kv[1].is_valid_int() else kv[1]) if kv.size() > 1 and kv[1] != "true" else true
-		if n in ["meet", "person"] and not o.has("id"):
+		await preload("res://scripts/studio_windows.gd").before(self, n, o, args)
+		if n in ["meet", "person", "droid"] and not o.has("id"):
 			o["id"] = id
 		if o.has("give"):
 			world.gain(o["give"], 8)

@@ -10,6 +10,7 @@ mod cast;
 mod conv;
 mod dash;
 mod drive;
+mod droids;
 mod gard;
 mod flock;
 mod herd;
@@ -19,11 +20,14 @@ mod lid;
 mod marks;
 mod mind;
 mod movers;
+mod palms;
+mod parts;
 mod plans;
 mod play;
 mod powers;
 mod quick;
 mod racks;
+mod restless;
 mod rig;
 mod sim;
 mod sky;
@@ -35,7 +39,7 @@ use godot::prelude::*;
 
 /// Which scripts this library belongs to. `tests/bridge.rs` works it out from everything that is offered here, `game.gd` has the
 /// same, and the start scripts look for it in the compiled file before they start anything.
-pub const EDITION: &str = "bloom-bridge-feca3030";
+pub const EDITION: &str = "bloom-bridge-15958acb";
 
 struct Bloom;
 

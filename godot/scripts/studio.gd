@@ -6,6 +6,7 @@ const Cards := preload("res://scripts/studio_cards.gd")
 const Strip := preload("res://scripts/studio_strip.gd")
 const Arms := preload("res://scripts/studio_arms.gd")
 const Reels := preload("res://scripts/studio_reels.gd")
+const Droids := preload("res://scripts/studio_droids.gd")
 
 var args := {}
 var shots := 0
@@ -34,6 +35,8 @@ func _ready() -> void:
 		"own": Arms.own(self, args)
 		"blaze": await preload("res://scripts/studio_blaze.gd").run(self, args)
 		"reels": Reels.fill(self, args)
+		"droids": Droids.fill(self, args)
+		"parts", "icons", "lying", "held", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
 	for i in 6:
 		await get_tree().process_frame
 	if args.has("out"):
@@ -186,6 +189,13 @@ const STRIPS := {
 	"gait": [{"speed": 1.3, "span": 1.05, "view": 80.0, "mood": {"joy": 0.95}}, {"speed": 0.8, "span": 1.3, "view": 80.0, "mood": {"sadness": 0.95}}, {"speed": 1.7, "span": 0.95, "view": 80.0, "mood": {"anger": 0.95}}],
 	"gait2": [{"speed": 1.2, "span": 1.05, "view": 80.0, "mood": {"fear": 0.95}}, {"speed": 0.9, "span": 1.2, "view": 80.0, "mood": {"shame": 0.95}}, {"speed": 1.2, "span": 1.05, "view": 80.0, "mood": {"pride": 0.95}}],
 	"down": [{"stance": "kneel", "view": 50.0, "span": 3.0}, {"stance": "lie", "seat": 0.0, "view": 60.0, "span": 3.0}, {"stance": "down", "seat": 0.0, "view": 60.0, "span": 3.0}],
+	# what androids do, and people may (`droid=nandroid lose=left_leg` for whoever is to do it)
+	"service": [{"act": "Curtsy", "span": 2.4, "view": 25.0, "warm": 0.05}, {"act": "Shelve", "span": 3.0, "view": 40.0, "warm": 0.05, "reach": Vector3(0.1, 1.3, -0.55)}, {"act": "Dust", "span": 2.0, "view": 40.0, "reach": Vector3(0.1, 1.2, -0.5)}],
+	"parts": [{"act": "SeeHand", "span": 4.2, "view": 25.0, "warm": 0.05}, {"act": "TryArm", "span": 5.4, "view": 25.0, "warm": 0.05}, {"act": "OffArm", "span": 3.7, "view": 25.0, "warm": 0.05}],
+	"head": [{"act": "TakeUp", "span": 2.3, "view": 50.0, "warm": 0.05, "reach": Vector3(0, 0.22, -0.55)}, {"act": "Behold", "span": 4.0, "view": 40.0}, {"act": "Punt", "span": 1.1, "view": 60.0, "warm": 0.05}],
+	"check": [{"act": "Scan", "span": 4.6, "view": 25.0, "warm": 0.05}, {"act": "SelfTest", "span": 5.0, "view": 25.0, "warm": 0.05}, {"act": "Wring", "mood": {"fear": 0.5}, "span": 1.8, "view": 25.0}],
+	# on whatever there is to go by: walk, hop, crawl or roll, as `lose` and `mix` leave them
+	"goes": [{"speed": 0.45, "span": 1.6, "view": 90.0}, {"speed": 0.45, "span": 1.6, "view": 35.0}, {"speed": 0.0, "span": 4.0, "view": 25.0}],
 }
 
 
@@ -196,7 +206,10 @@ func _strip() -> void:
 		var rigs := []
 		for i in n:
 			var r := _rig()
-			r.build_reference()
+			if args.has("droid"):
+				r.build_droid({"class": args["droid"], "model": args.get("model", "0"), "grade": args.get("grade", "5"), "lose": args.get("lose", ""), "mix": args.get("mix", "")})
+			else:
+				r.build_reference()
 			rigs.append(r)
 		Strip.fill(rigs, rows[j], 1.12, j * 3.4)
 	_camera(Vector3(0, 5.2, -11.0), Vector3(0, 0.25, 2.4), 30.0)

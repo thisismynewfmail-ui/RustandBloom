@@ -108,6 +108,8 @@ func _draw() -> void:
 		UI.stack(self, r, s, world)
 	elif _card != null and not ArmsCard.about(_card[0], world).is_empty():
 		ArmsCard.tip(self, mouse, _card[0], world, _in_hand(), _card[1])
+	elif _card != null and DroidCard.is_part(_card[0]):
+		DroidCard.tip(self, mouse, _card[0], world, _card[1])
 	elif _card != null:
 		UI.explain(self, mouse, _card[0], _card[1])
 	elif _tip != "":

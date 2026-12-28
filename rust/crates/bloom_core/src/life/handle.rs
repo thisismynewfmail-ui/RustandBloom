@@ -95,6 +95,9 @@ pub fn teaches(u: Use) -> Option<Skill> {
 
 /// What the body does with it, and for how many seconds.
 pub fn gesture(k: u16) -> (Act, f32) {
+    if let Some(g) = super::fitter::gesture(k) {
+        return g;
+    }
     match k {
         p::FIDDLE => return (Act::Saw, 14.0),
         p::DRUM => return (Act::Pound, 10.0),
@@ -157,6 +160,9 @@ pub fn gesture(k: u16) -> (Act, f32) {
 
 /// And what one hears of it.
 pub fn sound_of(k: u16) -> &'static str {
+    if let Some(s) = super::fitter::sound(k) {
+        return s;
+    }
     match k {
         p::RAG_DOLL | p::TOY | p::HOBBY_HORSE | p::MARIONETTE | p::TIN_SOLDIERS => return "knock",
         p::ARCADE | p::HANDHELD | p::SLOTS | p::SCREEN_WALL | p::DIVE_COUCH => return "ding",
@@ -220,7 +226,7 @@ fn plays_itself(k: u16) -> bool {
 }
 /// Has a switch, and stays as it was left.
 fn switched(q: &Prop) -> bool {
-    matches!(q.def().what, Use::Light | Use::Cool(_)) && q.kind != p::PAINTED_FAN || matches!(q.kind, p::TV | p::SCREEN_WALL | p::ROBOT_VACUUM)
+    matches!(q.def().what, Use::Light | Use::Cool(_)) && q.kind != p::PAINTED_FAN || matches!(q.kind, p::TV | p::SCREEN_WALL | p::ROBOT_VACUUM) || super::fitter::switched(q.kind)
 }
 /// Lit by a wick or by a wire?
 fn wick(q: &Prop) -> bool {
@@ -289,6 +295,35 @@ impl Stage {
             self.show_fill(g.id, g.col, g.back);
         }
     }
+    /// Whoever has it in their hands has seen to it. It is gone from where it was for so many seconds more (or it is put down
+    /// as soon as they let go of it, with nought), and is then as it was before, or as it is to be from now on.
+    pub(super) fn tidied(&mut self, id: u32, secs: f32, back: Option<f32>) {
+        let until = self.time + secs;
+        if let Some(g) = self.going.iter_mut().find(|g| g.id == id) {
+            g.back = back.unwrap_or(g.back);
+            if secs > 0.0 {
+                (g.who, g.until) = (0, until);
+            }
+        }
+    }
+    /// Put down there, by whoever has it in their arms: for the eye and for the feet, and not for good, for it is nobody's
+    /// work to be written down. False if it cannot be.
+    pub(super) fn set_it_down(&mut self, id: u32, at: Vec3) -> bool {
+        let col = ((at.x.floor() as i32) >> 5, (at.z.floor() as i32) >> 5);
+        let Some(k) = self.going.iter().position(|g| g.id == id && g.col == col) else { return false };
+        let Some(c) = self.store.col(col.0, col.1) else { return false };
+        {
+            let mut c = c.write();
+            let Some(q) = c.props.iter_mut().find(|q| q.id == id) else { return false };
+            q.pos = at.into();
+            c.version += 1;
+            c.ground += 1;
+        }
+        let g = self.going.swap_remove(k);
+        self.show_fill(g.id, g.col, g.back);
+        self.changed((at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32));
+        true
+    }
     /// On the table where they were sitting, if there is one in reach; else where it was.
     fn put_back(&mut self, g: &Going) {
         let Some(me) = self.get(g.who).map(|a| a.pos) else { return };
@@ -311,14 +346,14 @@ impl Stage {
         if q.owner == PLAYER { 0 } else { self.landlord(q.pos[0].floor() as i32, q.pos[2].floor() as i32) }
     }
     /// What the player has in the hand.
-    pub fn in_hand(&self) -> Option<&Stack> {
+    pub fn stack_in_hand(&self) -> Option<&Stack> {
         self.soc.p(PLAYER).bag.slots.get(self.you.slot)?.as_ref()
     }
     /// The best thing to eat in the bag that would look well on a plate.
     fn morsel(&self) -> Option<Stack> {
         let good = |s: &&Stack| !s.drained() && item::prop_of(s.id).is_some_and(|k| matches!(props::DEFS[k as usize].what, Use::Eat(_)));
         let mine = &self.soc.p(PLAYER).bag;
-        self.in_hand().filter(good).or_else(|| mine.iter().filter(good).max_by(|a, b| a.def().value.total_cmp(&b.def().value))).cloned()
+        self.stack_in_hand().filter(good).or_else(|| mine.iter().filter(good).max_by(|a, b| a.def().value.total_cmp(&b.def().value))).cloned()
     }
     /// Whatever has gone into the bag from a table: a stack that remembers what it is.
     pub(super) fn bagged(&self, q: &Prop) -> Stack {
@@ -430,7 +465,7 @@ impl Stage {
             Use::Hide => vec![Verb::Hide],
             Use::Dread(_) => super::closely::disguise(q),
             Use::Dress => vec![if on { Verb::Wear } else { Verb::Dress }],
-            Use::Bin => vec![if self.in_hand().is_some_and(rubbish) { Verb::Throw } else { Verb::Rummage }],
+            Use::Bin => vec![if self.stack_in_hand().is_some_and(rubbish) { Verb::Throw } else { Verb::Rummage }],
             Use::Post if q.kind == p::DRONE_DOCK => vec![Verb::Buy],
             Use::Post => vec![if me.bag.count(goods(p::LETTER)) + me.bag.count(PAPER_SHEET) > 0 { Verb::Post } else { Verb::Collect }],
             Use::Rock => vec![Verb::Rock],
@@ -458,6 +493,9 @@ impl Stage {
             Use::Ring => vec![Verb::Ring],
             Use::Tend => vec![Verb::Dose],
         };
+        if let Some((w, _)) = self.opens(q) {
+            v.insert(0, w);
+        }
         let theirs = self.whose(q) != 0;
         if d.carry {
             v.push(if theirs { Verb::Steal } else { Verb::Take });
@@ -503,6 +541,9 @@ impl Stage {
         let at = Vec3::from(q.pos) + Vec3::Y * (d.size[1] / 32.0 * 0.6).min(1.2);
         let col = ((q.pos[0].floor() as i32) >> 5, (q.pos[2].floor() as i32) >> 5);
         let say = |s: &str| Then::Say(s.to_string());
+        if let Some((_, t)) = self.opens(q).filter(|o| o.0 == v) {
+            return t;
+        }
         if matches!(d.what, Use::Dread(_)) {
             return self.dread(v, q);
         }
@@ -600,7 +641,7 @@ impl Stage {
                 let v = self.leavings(q);
                 let (n, owner) = (v.len(), self.whose(q));
                 for x in &v {
-                    if let Some(x) = self.lift(x.id, (x.pos[0].floor() as i32) >> 5, (x.pos[2].floor() as i32) >> 5) {
+                    if let Some(x) = self.lift_prop(x.id, (x.pos[0].floor() as i32) >> 5, (x.pos[2].floor() as i32) >> 5) {
                         // (nobody minds that they are carried off to the sink)
                         let s = Stack { owner: 0, ..self.bagged(&x) };
                         self.give(s);
@@ -715,7 +756,7 @@ impl Stage {
                 Then::Nothing
             }
             Verb::Throw => {
-                let Some(s) = self.in_hand().cloned() else { return Then::Nothing };
+                let Some(s) = self.stack_in_hand().cloned() else { return Then::Nothing };
                 self.me().bag.take(s.id, 1);
                 self.refill(q, 1.0);
                 self.me().need.add("purpose", 0.02);
@@ -730,10 +771,10 @@ impl Stage {
                 self.start(q, 16.0);
                 self.hear("wood", at, 0.25);
                 self.gladden(at, 5.0, 0.2);
-                say(if self.near(q.pos.into(), 0.9).any(|s| s.tall < 1.0) { "The breathing slows. So does yours." } else { "There is nobody in it. It takes a while to stop." })
+                say(if self.near(q.pos.into(), 0.9).any(|s| s.tall < 1.0 && !s.head) { "The breathing slows. So does yours." } else { "There is nobody in it. It takes a while to stop." })
             }
             Verb::Kick => {
-                let Some(q) = self.lift(q.id, col.0, col.1) else { return Then::Nothing };
+                let Some(q) = self.lift_prop(q.id, col.0, col.1) else { return Then::Nothing };
                 let mut to = Vec3::from(q.pos);
                 let dir = Vec3::new(self.you.look.x, 0.0, self.you.look.z).normalize_or(Vec3::NEG_Z);
                 let store = self.store.clone();
@@ -770,8 +811,7 @@ impl Stage {
                 self.me().need.add("purpose", 0.01);
                 if q.kind == p::MOUSETRAP && on {
                     let (mut r, m) = (self.rng.fork("trap"), self.me());
-                    let ph = m.pheno();
-                    m.body.strike(Part::HandR, How::Blunt, 5.0, 0.0, &ph.med, &mut r);
+                    m.hurt(Part::HandR, How::Blunt, 5.0, 0.0, &mut r);
                     self.events.push(Event::Hurt { part: Part::HandR, force: 0.2, how: How::Blunt });
                     return say("It has you by the finger. It is a very good trap.");
                 }
@@ -1067,6 +1107,9 @@ impl Stage {
         if fresh < 0.8 {
             return Then::Say("You have been through this one already.".into());
         }
+        if matches!(q.kind, p::PART_HEAP | p::PART_BLANKET) {
+            return Then::Say(self.through_the_heap(q));
+        }
         let poor = 4 - q.tier.min(4) as usize;
         let (s, said) = match self.rng.below(9 + poor) {
             0 => (Stack::new(COIN, 1 + q.tier as u16 * 2), "Somebody was careless."),
@@ -1161,7 +1204,7 @@ impl Stage {
         Then::Say(match q.kind {
             p::BROOM => {
                 // whatever lies about is swept together
-                let v: Vec<u32> = self.things.iter().filter(|t| (t.pos - me).length() < 5.0).map(|t| t.id).collect();
+                let v: Vec<u32> = self.things.iter().filter(|t| (t.pos - me).length() < 5.0 && t.stack.lump.is_none()).map(|t| t.id).collect();
                 let n = v.len();
                 v.into_iter().for_each(|i| self.pick_up(i));
                 if n > 0 { format!("You sweep up, and find {n} thing{} worth keeping.", if n == 1 { "" } else { "s" }) } else { "You sweep. It comes to rather more hair than you would expect.".into() }
@@ -1221,8 +1264,7 @@ impl Stage {
             p::BEE_SKEP if k >= 1.0 => {
                 self.give(Stack::new(HONEY, 1));
                 let (mut r, m) = (self.rng.fork("bees"), self.me());
-                let ph = m.pheno();
-                m.body.strike(Part::HandL, How::Point, 2.0, 0.0, &ph.med, &mut r);
+                m.hurt(Part::HandL, How::Point, 2.0, 0.0, &mut r);
                 "You take one comb. They take one of you.".into()
             }
             p::BEE_SKEP => "They hum on one note. When you hum with them, they change it.".into(),
@@ -1274,7 +1316,7 @@ impl Stage {
             let m = self.me();
             m.mood.fear = (m.mood.fear + 0.25).min(1.0);
             if self.rng.chance(0.4) {
-                self.lift(q.id, col.0, col.1);
+                self.lift_prop(q.id, col.0, col.1);
                 self.hear("scream", at, 0.5);
                 let of = if self.rng.chance(0.5) { AMBER } else { MARROW };
                 self.drop_at(Stack::new(of, 1), at, Vec3::Y * 2.0);
@@ -1289,13 +1331,13 @@ impl Stage {
             _ => {}
         }
         if props::brittle(q.kind) {
-            let Some(q) = self.lift(q.id, col.0, col.1) else { return Then::Nothing };
+            let Some(q) = self.lift_prop(q.id, col.0, col.1) else { return Then::Nothing };
             self.hear("glass", at, 0.9);
             self.events.push(Event::Spark { at });
             if matches!(d.what, Use::Drink(..)) && q.fill > 0.1 {
                 self.hear("splash", at, 0.3);
             }
-            let bare = self.in_hand().is_none_or(|s| !matches!(s.def().kind, What::Use(_) | What::Weapon(_)));
+            let bare = self.stack_in_hand().is_none_or(|s| !matches!(s.def().kind, What::Use(_) | What::Weapon(_)));
             let mirror = matches!(d.what, Use::Groom(_));
             let (mut r, m) = (self.rng.fork("shards"), self.me());
             m.mood.anger *= 0.8;
@@ -1304,8 +1346,7 @@ impl Stage {
             }
             let cut = bare && r.chance(0.3);
             if cut {
-                let ph = m.pheno();
-                m.body.strike(Part::HandR, How::Edge, 7.0, 0.0, &ph.med, &mut r);
+                m.hurt(Part::HandR, How::Edge, 7.0, 0.0, &mut r);
                 self.events.push(Event::Hurt { part: Part::HandR, force: 0.25, how: How::Edge });
             }
             if owner != 0 {
@@ -1316,7 +1357,7 @@ impl Stage {
         }
         if d.carry {
             // off the table and across the room
-            if let Some(q) = self.lift(q.id, col.0, col.1) {
+            if let Some(q) = self.lift_prop(q.id, col.0, col.1) {
                 let mut s = self.bagged(&q);
                 self.bind_text(&mut s, &q);
                 s.owner = owner;
@@ -1365,7 +1406,10 @@ impl Stage {
     }
     /// What `by_hand` would do just now, in a word or two.
     pub fn hand_does(&self, a: &Aim) -> Option<&'static str> {
-        let s = self.in_hand()?;
+        if let Some(t) = self.head_does(self.you.slot, a) {
+            return Some(t);
+        }
+        let s = self.stack_in_hand()?;
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {
             return None;
@@ -1388,6 +1432,9 @@ impl Stage {
     /// Use what is in a slot: set it down where one is looking, or eat, drink, read, play, light
     /// or put it on. Nothing for what is not goods or food; those have ways of their own.
     pub fn by_hand(&mut self, slot: usize, a: &Aim, turn: f32) -> Option<Then> {
+        if let Some(t) = self.heads_by_hand(slot, a) {
+            return Some(t);
+        }
         let s = self.soc.p(PLAYER).bag.slots.get(slot)?.clone()?;
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {
@@ -1620,7 +1667,8 @@ pub mod tests {
                     n = v.len();
                     let was = state(&st);
                     let t = st.enact(v[i], &a);
-                    let more = !matches!(t, Then::Nothing | Then::Say(_));
+                    // (what is a place for somebody says that there is nobody in it, and that is all one gets out of it: `porter`)
+                    let more = !matches!(t, Then::Nothing | Then::Say(_)) || matches!(&t, Then::Say(w) if !w.is_empty() && crate::world::berths::sockets(k as u16) > 0);
                     if !more && was == state(&st) {
                         idle.push(format!("{} ({:?} at {fill})", d.name, v[i]));
                     }
@@ -1803,7 +1851,7 @@ pub mod tests {
         assert_eq!(st.whose(&q), owner);
         assert_eq!(st.verbs(&aim(&q)), [Verb::Drink, Verb::Steal]);
         // somebody is looking
-        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && *i != owner).expect("somebody");
+        let id = (20..4000).find(|i| st.soc.p(*i).adult(&st.soc.clock) && st.soc.p(*i).alive() && !st.soc.p(*i).made() && *i != owner).expect("somebody");
         let mut a = super::super::live::Live::new(id, at + Vec3::X * 2.0, 0.0, 1.6, 3);
         a.seen.push(super::super::live::Seen { id: PLAYER, at, sure: 1.0, clear: 1.0, t: 0.0 });
         st.live.push(Some(Box::new(a)));

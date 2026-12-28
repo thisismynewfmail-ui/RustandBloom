@@ -359,7 +359,7 @@ impl Stage {
         let b = self.beds.remove(i);
         let mut s = self.soc.seed_packet(b.strain, 1);
         s.id = CUT_FLOWER;
-        self.lift(prop, b.cell.0, b.cell.1);
+        self.lift_prop(prop, b.cell.0, b.cell.1);
         Some(s)
     }
 }

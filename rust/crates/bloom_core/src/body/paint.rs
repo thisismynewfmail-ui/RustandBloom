@@ -16,6 +16,8 @@ pub const ATLAS: i32 = 256;
 pub const QUAD: i32 = 128;
 /// Texels with this alpha glow in the dark.
 pub const GLOW: u8 = 245;
+/// And of what is only lit from behind: an eye of glass with somebody at home.
+pub const GLIMMER: u8 = 215;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -118,6 +120,8 @@ pub struct Tx {
     pub row: i32,
     /// column around the whole part
     pub gx: i32,
+    /// which quarter of the texel, for whatever is painted finer than cloth is (`droid::shell`)
+    pub sub: [i32; 2],
 }
 impl Tx {
     /// signed distance from the middle of the face, texels
@@ -147,7 +151,7 @@ pub fn each(p: Part, mut f: impl FnMut(Tx, i32, i32)) {
             } else {
                 (3, gx - 2 * fr - sd, sd)
             };
-            f(Tx { part: p, face, ux, fw, row, gx }, u.x as i32 + gx, u.y as i32 + row);
+            f(Tx { part: p, face, ux, fw, row, gx, sub: [0; 2] }, u.x as i32 + gx, u.y as i32 + row);
         }
     }
 }
@@ -496,6 +500,11 @@ impl Cloth<'_> {
 
     fn texel(&self, t: &Tx, edge: f32, x: i32, y: i32) -> [u8; 4] {
         let mut tone = self.tone(t, x, y);
+        if self.d.cut.extra.uniform() {
+            // starched and ironed: it lies in little flat places, and no two of them the same way
+            let h = |a: i32, b: i32, k: i64| crate::rng::hash01(self.seed ^ 0x9122, &[a as i64, b as i64, k]);
+            tone = 3.2 + (tone - 3.0) * 0.40 + (h(t.gx, t.row, 1) - 0.5) * 1.3 + (h(t.gx.div_euclid(2), t.row.div_euclid(2), 2) - 0.5) * 1.1 + (h(t.gx, 0, 3) - 0.5) * 1.2;
+        }
         let (k, glow) = self.pattern(t);
         if glow {
             let c = self.g.b;
@@ -595,6 +604,12 @@ impl Cloth<'_> {
         } else if edge < 1.95 && self.d.id == "alexshirt" && matches!(t.part, Part::Arm(_)) {
             second = 1.0;
         }
+        if matches!(q.front, Front::Pinny | Front::Reading | Front::Ward) {
+            match (match q.front { Front::Pinny => pinny, Front::Reading => reading, _ => ward })(t, &q) {
+                None => return [0; 4],
+                Some(p) => { second = p.0; tone += p.1; }
+            }
+        }
         let step = tone.round() as i32;
         let mut c = if second > 0.0 { self.a.at(step).mix(self.b.at(step), second) } else { self.a.at(step) };
         if let Some(h) = hard {
@@ -658,14 +673,81 @@ impl Cloth<'_> {
     }
 }
 
+/// Where the pinafore over a gown is: 0 the gown .. 1 the pinafore or the lace under the hem, and how much lighter. Nothing
+/// where the lace has a hole in it.
+fn pinny(t: &Tx, q: &Cut) -> Option<(f32, f32)> {
+    let (r, m) = (t.row as f32, t.mid().abs());
+    Some(match t.part {
+        Part::Torso if t.face == 0 => {
+            let bib = if r < 3.0 { false } else if r < 4.0 { m < 4.6 } else { m < 6.6 - 0.16 * (r - 4.0) };
+            let strap = r < 4.0 && (4.4..6.4).contains(&m);
+            if bib || strap { (1.0, if t.row == 3 && bib { 0.9 } else { 0.0 }) } else { (0.0, 0.0) }
+        }
+        Part::Skirt => {
+            let lace = r - (q.skirt.ceil() - 3.0);
+            if lace >= 0.0 {
+                return match super::gown::lace(t.gx, lace as i32, 1) { 0 => None, 2 => Some((1.0, -1.6)), _ => Some((1.0, 0.5)) };
+            }
+            // it goes half the way round, and its lower corners are round
+            let d = (t.gx as f32 + 0.5).min(63.5 - t.gx as f32);
+            let low = q.skirt.ceil() - 3.0 - ((d - 9.5).max(0.0) / 4.6).powi(2) * 2.4;
+            if d < 14.6 && r < low { (1.0, if d > 13.4 { -0.9 } else { 0.0 }) } else { (0.0, 0.0) }
+        }
+        _ => (0.0, 0.0),
+    })
+}
+
+/// A waistcoat and a skirt of one cloth over a blouse of another: for whoever stands behind a desk with a lamp on it.
+fn reading(t: &Tx, q: &Cut) -> Option<(f32, f32)> {
+    let (r, m) = (t.row as f32, t.mid().abs());
+    Some(match t.part {
+        Part::Torso if t.face == 0 => {
+            let open = 4.3 - 0.52 * r;
+            if m < open { (1.0, if m < 0.6 { -0.9 } else if m > open - 1.0 { -1.6 } else { 0.0 }) } else if m < 0.6 { (0.0, -1.2) } else if m < open + 1.0 { (0.0, 0.9) } else { (0.0, 0.0) }
+        }
+        Part::Arm(_) => (1.0, if t.row % 5 == 4 { -0.5 } else { 0.0 }),
+        Part::Skirt => {
+            let low = r - (q.skirt.ceil() - 3.0);
+            // knife pleats, and two rows of braid round the foot of it
+            (0.0, if low >= 0.0 { [-1.9, 0.5, -1.5][(low as usize).min(2)] } else if t.gx % 4 == 3 { -1.3 } else if t.gx % 4 == 0 { 0.6 } else { 0.0 })
+        }
+        _ => (0.0, 0.0),
+    })
+}
+
+/// A white apron from the collar to the hem, over a plain gown with short sleeves: the wards.
+fn ward(t: &Tx, q: &Cut) -> Option<(f32, f32)> {
+    let (r, m) = (t.row as f32, t.mid().abs());
+    Some(match t.part {
+        Part::Torso if t.face == 0 => if r >= 1.0 && m < 5.6 - 0.10 * r { (1.0, if m > 4.6 - 0.10 * r || t.row == 1 { -0.8 } else { 0.0 }) } else { (0.0, 0.0) },
+        Part::Skirt => {
+            let d = (t.gx as f32 + 0.5).min(63.5 - t.gx as f32);
+            if d < 17.6 && r < q.skirt.ceil() - 2.0 { (1.0, if d > 16.4 || r + 1.0 >= q.skirt.ceil() - 2.0 { -0.9 } else { 0.0 }) } else { (0.0, if r + 1.0 >= q.skirt.ceil() { -1.0 } else { 0.0 }) }
+        }
+        _ => (0.0, 0.0),
+    })
+}
+
+/// The sixteen dabs of the skin layer on a body that has no skin: straps and buckles are coloured from them all the same.
+pub fn plain_dabs(c: &mut Canvas) {
+    swatches(c, Layer::Skin, SWATCH, &Ramp::soft(Rgb::hex(0xD9D6D5)), &Ramp::soft(Rgb::hex(0x6F7785)), Rgb::hex(0xFFFFFF));
+}
+
 /// Paint one garment onto a layer.
 pub fn garment(c: &mut Canvas, l: Layer, g: &Garment) {
+    garment_on(c, l, g, &|_| true);
+}
+/// The same, but only on those parts that anything will go on.
+pub fn garment_on(c: &mut Canvas, l: Layer, g: &Garment, on: &dyn Fn(Part) -> bool) {
     let d = g.def();
     let k = Cloth {
         g,
         d,
-        a: if matches!(d.fabric, Fabric::Plate | Fabric::Mail | Fabric::Leather | Fabric::Rubber | Fabric::Silk) { Ramp::hard(g.a) } else { Ramp::new(g.a, 0.052, 0.45) },
-        b: Ramp::new(g.b, 0.052, 0.45),
+        a: if d.cut.extra.uniform() {
+            // (one dye, boiled every week: it is lighter or darker and never another colour)
+            Ramp::new(g.a, 0.040, 0.05)
+        } else if matches!(d.fabric, Fabric::Plate | Fabric::Mail | Fabric::Leather | Fabric::Rubber | Fabric::Silk) { Ramp::hard(g.a) } else { Ramp::new(g.a, 0.052, 0.45) },
+        b: if d.cut.extra.uniform() { Ramp::new(g.b, 0.046, 0.08) } else { Ramp::new(g.b, 0.052, 0.45) },
         seed: g.seed as u64 * 7919 + 13,
     };
     let (ox, oy) = l.at();
@@ -676,7 +758,7 @@ pub fn garment(c: &mut Canvas, l: Layer, g: &Garment) {
         Slot::Hands => &[Part::Arm(1), Part::Arm(-1), Part::Hand(1), Part::Hand(-1)],
         _ => &[],
     };
-    for &p in parts {
+    for &p in parts.iter().filter(|p| on(**p)) {
         each(p, |t, x, y| {
             if let Some(e) = cover(d, &t) {
                 let px = k.texel(&t, e, x, y);

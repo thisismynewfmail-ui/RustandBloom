@@ -27,6 +27,9 @@ again with itself. If better words come before it has been read, they go onto th
 not come home, a feud over a drain, something found. The letter is then somewhere (`Spot`), and when it arrives it does something: a debt is paid, two people are at the inn at
 eight, the council hears about the bread. Letters to the player wait at the notice board of the town they are in.
 
+**What is about those who were made** comes from `life/petition.rs`: a reason to write that has one of them in it (`Matter::tin`), what the paper and the walls say about them, whose wages stand in the ledger, and a child's drawing of
+the one at home. It is thrown for with dice of its own (`Desk::aside`), and where there are none it is not there ([what people make of androids](androids-and-people.md)).
+
 **Days and hours are the real ones.** The almanac, the book about the year, the newspaper and the bills take the days that are kept from `FEASTS` (`life/nights.rs`), and the
 sign and the card by the door take what `life/hours.rs` has: the noon break, the day of rest, and whether it is open just now, and for what feast it is not.
 

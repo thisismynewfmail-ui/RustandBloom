@@ -64,9 +64,9 @@ impl Paper {
             p::LETTER | p::OLD_PAPERS => Paper::Letter,
             p::NEWSPAPER => Paper::News,
             p::DIARY => Paper::Diary,
-            p::SIGNPOST | p::ROAD_SIGN => Paper::Post,
+            p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => Paper::Post,
             p::HANG_SIGN | p::HOURS_CARD | p::DOOR_BOARD => Paper::Sign,
-            p::PRICE_SLATE | p::MENU_BOARD => Paper::Prices,
+            p::PRICE_SLATE | p::MENU_BOARD | p::WANTED_BOARD => Paper::Prices,
             p::TOMBSTONE => Paper::Stone,
             p::BLACKBOARD | p::WHITEBOARD => Paper::Board,
             p::DATA_SLATE => Paper::Slate,
@@ -166,6 +166,8 @@ pub struct Matter {
     /// days from now
     pub day: u32,
     pub find: Option<Find>,
+    /// it is about one of those who were made: what there was between them, and which (`petition`)
+    pub tin: Option<(super::dealings::What, Id)>,
 }
 
 /// Somebody at a table with a pen.
@@ -178,7 +180,7 @@ pub struct Desk<'a> {
     pub at: [f32; 3],
 }
 
-fn clock_time(h: f32) -> String {
+pub(super) fn clock_time(h: f32) -> String {
     let h = h.rem_euclid(24.0);
     let m = ((h.fract() * 60.0) / 30.0).round() as i32 * 30;
     let (h, m) = if m == 60 { (h as i32 + 1, 0) } else { (h as i32, m) };
@@ -229,7 +231,7 @@ impl Society {
     }
     /// Who sleeps under that roof.
     pub fn dwellers(&self, l: (u16, u16)) -> Vec<Id> {
-        self.towns.get(l.0 as usize).map_or(vec![], |t| t.folk.iter().copied().filter(|i| self.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)).collect())
+        self.towns.get(l.0 as usize).map_or(vec![], |t| t.folk.iter().copied().filter(|i| !self.p(*i).made() && self.p(*i).home.is_some_and(|h| (h.town, h.lot) == l)).collect())
     }
 }
 
@@ -250,7 +252,7 @@ impl<'a> Desk<'a> {
     fn folk(&self) -> &'a [Id] {
         &self.s.towns[self.place as usize].folk
     }
-    fn date(&self, t: f64) -> String {
+    pub(super) fn date(&self, t: f64) -> String {
         Clock { t, ..self.s.clock }.date()
     }
     fn weekday(&mut self) -> &'static str {
@@ -266,21 +268,36 @@ impl<'a> Desk<'a> {
         let d = self.r.range(0.0, days) as f64;
         self.s.clock.t - d * DAY
     }
+    /// The same desk with other dice, for whatever is only there because of those who were made: the rest is to read as it would have.
+    fn aside(&self) -> Desk<'a> {
+        Desk { s: self.s, r: self.r.clone().fork("made"), place: self.place, c: self.c, lot: self.lot, at: self.at }
+    }
     fn say(&mut self, l: &[&str], slots: &[(&str, &str)]) -> String {
         sentence(&mut self.r, l, slots)
     }
-    /// Somebody who lives in the house, or failing that in the place, of whom it is true.
-    fn somebody(&mut self, ok: impl Fn(&Person) -> bool) -> Option<Id> {
+    /// Somebody who was born, and lives in the house, or failing that works there, or failing that is of the place, of whom it is true.
+    /// And how many of them it was between under that roof, and whoever was made and works there.
+    fn born(&mut self, ok: impl Fn(&Person) -> bool) -> (Option<Id>, usize, Vec<Id>) {
         let s = self.s;
         let fit = |i: &Id| *i > PLAYER && s.p(*i).alive() && ok(s.p(*i));
         let mut v: Vec<Id> = self.lot.map_or(vec![], |l| s.dwellers(l)).into_iter().filter(|i| fit(i)).collect();
+        let mut tin: Vec<Id> = vec![];
         if v.is_empty() {
-            v = self.lot.and_then(|l| s.lots.get(&l)).map_or(vec![], |f| f.staff.iter().copied().chain([f.owner]).filter(|i| fit(i)).collect());
+            (tin, v) = self.lot.and_then(|l| s.lots.get(&l)).map_or((vec![], vec![]), |f| f.staff.iter().copied().chain([f.owner]).filter(|i| fit(i)).partition(|i| s.p(*i).made()));
         }
+        let n = v.len();
         if v.is_empty() {
-            v = self.folk().iter().copied().filter(|i| fit(i)).collect();
+            v = self.folk().iter().copied().filter(|i| fit(i) && !s.p(*i).made()).collect();
         }
-        (!v.is_empty()).then(|| v[self.r.below(v.len())])
+        let k = self.r.below(v.len());
+        (v.get(k).copied(), n, tin)
+    }
+    /// Somebody who lives in the house, or failing that in the place, of whom it is true. (Where those who were made are at work it may be
+    /// one of them. That is thrown for with other dice, so that everybody else goes on writing what they wrote.)
+    fn somebody(&mut self, ok: impl Fn(&Person) -> bool) -> Option<Id> {
+        let mut dice = self.r.clone().fork("made");
+        let (who, n, tin) = self.born(ok);
+        if dice.chance(tin.len() as f32 / (tin.len() + n).max(1) as f32) { Some(tin[dice.below(tin.len())]) } else { who }
     }
     fn grown(&mut self) -> Option<Id> {
         let c = self.s.clock;
@@ -292,7 +309,7 @@ impl<'a> Desk<'a> {
         if h > PLAYER { self.s.p(h).name() } else { "nobody".into() }
     }
     /// Somewhere to sit down in, by name.
-    fn inn(&mut self) -> String {
+    pub(super) fn inn(&mut self) -> String {
         let v: Vec<&String> = self.s.towns[self.place as usize].uses.get(Goal::Drinkup as usize).into_iter().flatten().filter_map(|l| self.s.lots.get(&(self.place, *l))).map(|f| &f.name).filter(|n| !n.is_empty()).collect();
         if v.is_empty() { "the well".into() } else { named(v[self.r.below(v.len())]) }
     }
@@ -323,7 +340,9 @@ impl<'a> Desk<'a> {
     }
     /// Somebody who once lived here, and is dead: a name that is still known in the place.
     fn ancestor(&mut self) -> (String, String, i64, i64) {
-        let family = self.grown().map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
+        // (what is on a plate at the back of a neck is nobody's grandmother's name)
+        let c = self.s.clock;
+        let family = self.born(move |q| q.adult(&c)).0.map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
         let male = self.r.chance(0.5);
         let given = names::given(self.c, male, &mut self.r);
         let since = self.s.land.history.places[self.place as usize].founded.max(30);
@@ -376,6 +395,12 @@ impl<'a> Desk<'a> {
     pub fn letter(&mut self, by: Id, why: Why, m: &Matter) -> Page {
         let s = self.s;
         let q = s.p(by);
+        if q.made() {
+            return super::scrawl::letter(self, by, why, m);
+        }
+        if m.tin.is_some() {
+            return super::petition::letter(self, by, why, m);
+        }
         let to = if m.to > 0 { s.p(m.to).given.clone() } else { "whoever finds this".into() };
         let c = q.culture.min(8);
         let day = self.weekday();
@@ -556,7 +581,7 @@ impl<'a> Desk<'a> {
         if let Some(l) = h.lore.legends_of(id).next() {
             v.push(format!("It is said, and I give it for what it is worth: {l}"));
         }
-        let n = self.s.towns[id as usize].folk.len();
+        let n = self.s.souls(id as usize);
         v.push(match q.ended { Some(y) => format!("Nobody has lived there since {y}."), None if n > 0 => format!("There are {n} people there as I write this. They were asked."), None => String::new() });
         v.retain(|x| !x.is_empty());
         (title.trim_end_matches('.').to_string(), v)
@@ -751,7 +776,8 @@ impl<'a> Desk<'a> {
             let g = self.page(Paper::Stone, format!("Row {a}"), format!("{b}\n\n({cut} It is the same hand on all of them, and it has not got tired.)"));
             return self.held(g, &["the same hand"]);
         }
-        let gone: Vec<&Person> = s.people.iter().skip(2).filter(|a| !a.alive() && a.town == self.place).collect();
+        // (of those who were made there is nothing to lay under one; and nobody else's stone is moved for them)
+        let gone: Vec<&Person> = s.people.iter().skip(2).filter(|a| !a.alive() && !a.made() && a.town == self.place).collect();
         let c = &s.clock;
         let text = |d: &mut Desk, name: &str, given: &str, trade: &str, from: i64, to: i64, cause: &str, who: &str| {
             let one = if d.r.chance(0.7) { d.say(inkwell::epitaph(d.c), &[]) } else { d.say(inkwell::EPITAPH, &[("given", given), ("cause", cause), ("who", who)]) };
@@ -817,9 +843,11 @@ impl<'a> Desk<'a> {
         if !wanted.is_empty() && self.r.chance(0.5) {
             let c = wanted[self.r.below(wanted.len())];
             let q = s.p(c.who);
-            let what = format!("{}, {}, of about {}, who {} {}", if q.male { "A man" } else { "A woman" }, q.role.title(), (q.age(&s.clock) / 5.0).round() as i32 * 5, c.act.verb(), if c.to > 0 { s.name(c.to) } else { "somebody".into() });
+            let [he, him, ..] = q.spoken_of();
+            let who = match &q.droid { Some(d) => cap(&crate::life::say::art(q.sort())) + ", " + &d.describe(), None => format!("{}, {}, of about {}", if q.male { "A man" } else { "A woman" }, q.role.title(), (q.age(&s.clock) / 5.0).round() as i32 * 5) };
+            let what = format!("{who}, who {} {}", c.act.verb(), if c.to > 0 { s.name(c.to) } else { "somebody".into() });
             let (name, sum) = (q.name().to_uppercase(), format!("{:.0}", c.price));
-            let end = self.say(&["{sum} coins to whoever brings {him} in, or says where. {he} is not to be [spoken to|believed|fed|lent anything]"], &[("sum", &sum), ("him", if q.male { "him" } else { "her" }), ("he", if q.male { "He" } else { "She" })]);
+            let end = self.say(&["{sum} coins to whoever brings {him} in, or says where. {he} is not to be [spoken to|believed|fed|lent anything]"], &[("sum", &sum), ("him", him), ("he", &cap(he))]);
             let mut g = self.page(Paper::Poster, "WANTED", format!("{name}\n\n{what}.\n\n{end}\n\nThe watch, {here}"));
             g.must = vec![q.given.clone()];
             return g;
@@ -866,6 +894,9 @@ impl<'a> Desk<'a> {
             return self.clued(p, k);
         }
         let s = self.s;
+        if let Some(l) = super::petition::chalked(s, self.place, &mut self.aside().r) {
+            return self.page(Paper::Scrawl, "On the wall", l);
+        }
         let c = s.clock;
         let ward = s.land.towns[self.place as usize].ward_at(self.at[0] as i32, self.at[2] as i32).map(|w| w.kind);
         // (two who are fond of each other, and of age)
@@ -991,7 +1022,7 @@ impl<'a> Desk<'a> {
         let (name, owner) = f.map_or((format!("A business at {}", self.here()), 0), |f| (f.name.clone(), f.owner));
         let mut v = vec![format!("{}\nIn the till: {:.0}. Taken since midnight: {:.0}. Paid out: {:.0}.", s.clock.date(), f.map_or(0.0, |f| f.coins), f.map_or(0.0, |f| f.took), f.map_or(0.0, |f| f.paid))];
         if let Some(f) = f {
-            let w: Vec<String> = f.staff.iter().filter(|i| **i != f.owner && **i > 0).take(5).map(|i| format!("{}, {}, {:.0} a day", s.name(*i), s.p(*i).role.title(), s.p(*i).role.wage())).collect();
+            let w: Vec<String> = f.staff.iter().filter(|i| **i != f.owner && **i > 0).take(5).map(|i| super::petition::wage_of(s, self.lot, *i)).collect();
             if !w.is_empty() {
                 v.push(format!("Wages:\n{}", w.join("\n")));
             }
@@ -1046,7 +1077,7 @@ impl<'a> Desk<'a> {
         let sib = kid.and_then(|i| s.p(i).ties.iter().find(|t| t.kin == Kin::Sibling && s.p(t.who).alive())).map_or("the baby".to_string(), |t| s.p(t.who).given.clone());
         let age = number(age.max(3) as usize);
         // (children of that age write as they please, and nobody corrects it)
-        let x = crate::civ::phrase::phrase(&mut self.r, inkwell::CRAYON, &[("mum", &mum), ("dad", &dad), ("sib", &sib), ("me", &me), ("age", &age)]);
+        let x = kid.and_then(|k| super::petition::drawn(s, k, &mut self.aside().r)).unwrap_or_else(|| crate::civ::phrase::phrase(&mut self.r, inkwell::CRAYON, &[("mum", &mum), ("dad", &dad), ("sib", &sib), ("me", &me), ("age", &age)]));
         let mut g = self.page(Paper::Drawing, format!("By {me}, {age}"), x);
         (g.by, g.hand) = (kid.unwrap_or(0), me);
         g
@@ -1068,6 +1099,10 @@ impl<'a> Desk<'a> {
         }
         v.extend(own.iter().map(|n| tidy(&n.text)));
         v.extend(far.iter().map(|n| format!("FROM ELSEWHERE. {}", tidy(&n.text))));
+        // what there is to say about those who were made, where there is anything
+        let mut tin = self.aside();
+        let inn = tin.inn();
+        v.extend(super::petition::column(s, self.place, &inn, &mut tin.r));
         // what everything costs
         let mut dear: Vec<(f32, u16, f32)> = t.market.goods.iter().filter(|(i, g)| g.want > 0.5 && item::def(**i).value > 0.4).map(|(i, g)| (g.price / item::def(*i).value, *i, g.price)).collect();
         dear.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -1187,14 +1222,16 @@ impl Stage {
                 let v = self.round_about(me, 9);
                 d.page(Paper::Book, if q.kind == p::GLOBE { "The globe" } else { "An atlas" }, format!("You put your finger on {}, and look what lies about it.\n\n{}\n\nSomebody has drawn small circles round eleven of the towns, in red. You cannot find what they have in common.", d.here(), v.join("\n")))
             }
-            p::SIGNPOST | p::ROAD_SIGN => {
+            p::WANTED_BOARD => super::fitter::wanted(&self.soc, q),
+            p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => {
                 let (here, round) = (self.soc.address(q.pos, 12.0), self.round_about(me, 4).join("\n"));
-                d.page(Paper::Post, "The signpost", if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
+                d.page(Paper::Post, if q.kind == p::HEAD_KIOSK { "The map on the post" } else { "The signpost" }, if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
             }
             p::OLD_PAPERS => d.old_papers(q.seed),
             p::DATA_SLATE => {
                 let s = &self.soc;
-                let f = d.folk();
+                // (those who were made are not residents, to whoever keeps the list)
+                let f: Vec<Id> = s.mortals(d.place as usize).collect();
                 let text = if f.is_empty() || s.land.town_at(q.pos[0] as i32, q.pos[2] as i32).is_none() { "No signal out here. It has been looking for one for a long time.".into() } else { format!("{}\n\nResidents: {}\nAsleep: {}\nWithout a post: {}\nOverdue: 1\n\nThe last line is highlighted, and it has your photograph.", d.here(), f.len(), f.iter().filter(|i| s.errands[**i as usize].as_ref().is_some_and(|e| e.goal == Goal::Sleep)).count(), f.iter().filter(|i| s.p(**i).post.is_none()).count()) };
                 d.page(Paper::Slate, "A slate, unlocked", text)
             }
@@ -1341,7 +1378,7 @@ mod tests {
         let by = st.soc.p(g.by);
         assert!((3.0..12.0).contains(&by.age(&c)) && by.home.is_some_and(|h| (h.town, h.lot) == (kid.0.town, kid.0.lot)) && g.title.contains(&by.given), "{g:?}");
         // ---- somebody who is dead
-        let id = st.soc.towns[0].folk.iter().copied().find(|i| st.soc.p(*i).age(&c) > 30.0 && *i > PLAYER).expect("somebody");
+        let id = st.soc.towns[0].folk.iter().copied().find(|i| !st.soc.p(*i).made() && st.soc.p(*i).age(&c) > 30.0 && *i > PLAYER).expect("somebody");
         st.soc.die(id, "a fall from the church roof", 0);
         let q = &st.soc.land.history.places[st.soc.p(id).town as usize];
         let at = [q.x as f32, 70.0, q.z as f32];

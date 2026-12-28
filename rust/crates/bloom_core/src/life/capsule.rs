@@ -162,7 +162,7 @@ mod tests {
     fn some(n: usize) -> (Stage, Vec<Id>) {
         let mut st = Stage::new(world(5), floor());
         let c = st.soc.clock;
-        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).take(n).collect();
+        let v: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&c) && p.body.gait() > 0.9 && p.role != Role::Stock }).take(n).collect();
         for (k, id) in v.iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + k as f32 * 1.4, 64.0, 5.0), 0.0, 1.7, 3))));
             st.at.insert(*id, k);

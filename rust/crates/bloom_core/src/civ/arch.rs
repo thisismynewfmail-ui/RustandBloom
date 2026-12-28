@@ -8,6 +8,7 @@
 
 use super::shell::Front;
 use super::style::*;
+pub use super::own::machina::{ANDROID_FACTORY, ANDROID_WORKS, RECLAIM_YARD, RECYCLER};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Cat { Home, Shop, Table, Civic, Faith, Craft, Farm, Works, Play, Mega, Husk }
@@ -149,6 +150,8 @@ pub fn house_sign(a: u16) -> &'static str {
         PLAYGROUND | ORPHANAGE => "baby",
         POST_OFFICE => "letter",
         ELECTRONICS | ARCADE => "chip",
+        ANDROID_FACTORY => "body",
+        RECYCLER => "crush",
         BATHHOUSE => "soap",
         TOILETS => "relief",
         THEATRE => "mask",
@@ -191,7 +194,7 @@ pub fn keeps_hours(a: u16) -> bool {
             Cat::Shop | Cat::Table | Cat::Craft => k != HOTEL,
             Cat::Play => !matches!(k, BANDSTAND | ARENA | PLAYGROUND | PARK),
             Cat::Civic => matches!(k, LIBRARY | MUSEUM | BANK | POST_OFFICE | TOWN_HALL | GUILDHALL | COURTHOUSE | PRESS_HOUSE | SCHOOL | ACADEMY),
-            _ => matches!(k, DAIRY | WINERY | FISHERY | BREWERY),
+            _ => matches!(k, DAIRY | WINERY | FISHERY | BREWERY | RECYCLER),
         }
 }
 
@@ -516,6 +519,18 @@ pub static ROOMS: &[(&str, &str)] = &[
     ("signal", "w:#terminal*2^m w:#clerk's desk^o w:=files|=store a:=clock w:#generator w:=seat h:lamp T:=tune?3,=phone,=wire,=paper"),
     ("observatory", "c:telescope w:=books*3 w:=desk+ k:=globe w:=cupboard w:=curio@2 w:=plan h:lamp T:=read,=paper,=desktop,=curiotop"),
     ("studio", "c:easel*3 w:=table*2 a:=wall&4 w:=cupboard w:=seat*2 k:=stand c:=rug h:lamp T:=bloom,=strong,=fruit,=curiotop"),
+    // where androids are made, shown, mended and taken apart (`own/machina.rs`)
+    ("showroom", "f:#till|service counter c:showroom plinth*2^m w:arm on a stand*2^m w:=easy?6 k:=plant a:=wall&2 h:lamp*2 T:=read,=gadget"),
+    ("headroom", "w:head rack*3^m w:waking frame^m w:#terminal h:lamp T:=read"),
+    ("fitters", "w:assembly bench*2^m w:#workbench w:diagnostic frame^m w:charging post*2^m k:drum of oil with a pump^m w:tool trolley^m h:lamp*2 T:=tool"),
+    ("assembly", "c:conveyor*2^m w:#workbench*2 w:assembly bench*2^m w:rack of arms^m w:rack of legs^m w:tool trolley^m h:lamp*3 T:=tool"),
+    ("partstore", "w:rack of arms^m w:rack of legs^m w:rail of bodies^m w:cabinet of small parts*2^m w:bin of parts*2^m h:lamp"),
+    ("charging", "w:charging post*5^m w:rack of cells*2^m w:=desk+ h:lamp"),
+    ("partsyard", "c:heap of arms and legs*2^m k:heap of heads^m w:pressed bale*3^m w:bin of parts*2^m"),
+    ("crusher", "c:crusher^m w:pressed bale*3^m w:#generator k:drum of oil with a pump^m h:lamp*2"),
+    ("rackhall", "w:head rack*6^m w:#clerk's desk h:lamp*2"),
+    ("partsorting", "c:conveyor^m w:bin of parts*4^m w:#workbench*2 w:tool trolley^m h:lamp*2"),
+    ("partshop", "f:#till|service counter w:wanted-parts board^m w:platform scale^m w:cabinet of small parts^m w:rack of arms^m h:lamp*2 T:=paper"),
 ];
 
 pub fn recipe(room: &str) -> &'static str {
