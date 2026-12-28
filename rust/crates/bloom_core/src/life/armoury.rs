@@ -707,7 +707,7 @@ impl Society {
     fn fit_out(&mut self, id: Id, places: &[Place], served: bool) {
         let i = id as usize;
         let (clock, day) = (self.clock, self.clock.day());
-        if !self.people[i].adult(&clock) {
+        if !self.people[i].adult(&clock) || !self.people[i].could_hold_one() {
             return;
         }
         let role = self.people[i].role;
@@ -1834,6 +1834,9 @@ mod tests {
         let there = stands(&s.lots[&l]);
         assert!(there >= 4 && gone.iter().all(|g| !after.contains_key(&key(g))), "{there} in the shop after {days} days");
         assert_eq!(children, 0);
+        // (a dog of boiler plate that guards a gate goes on doing it with its teeth)
+        let teeth: Vec<_> = s.people.iter().skip(2).filter(|p| p.alive() && !p.could_hold_one()).collect();
+        assert!(!teeth.is_empty() && teeth.iter().all(|p| p.lore.lent.is_none()), "issued with what they cannot hold: {:?}", teeth.iter().filter(|p| p.lore.lent.is_some()).map(|p| p.name()).collect::<Vec<_>>());
         assert!(new > 25 && new < 900, "{new}");
         assert!((900..2800).contains(&armed));
         for f in s.lots.values() {
