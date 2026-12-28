@@ -9,6 +9,7 @@ const FACE := Vector2(132, 132)
 const HOW := [["sell", "For money"], ["trade", "Against a new one"], ["keep", "To be kept for me"], ["leave", "Left here. No name, no money"]]
 const LEFT := 286.0
 const RIGHT := 326.0
+const READS := 5.0  # so long the form lies there with the stamp on it, seconds
 
 var who := 0  # who is to be given up; and if it is a thing, its place in the bag
 var slot := -1
@@ -37,7 +38,8 @@ func _look() -> void:
 	d = world.works_intake(lot)
 	house = int(d.get("house", 0))
 	var v: Array = d.get("with", [])
-	if _it().is_empty() and not v.is_empty():
+	# (as long as what has just been signed lies there nobody takes up the next one)
+	if _it().is_empty() and not v.is_empty() and (_done.is_empty() or _age > READS):
 		_choose(v[0])
 	var q := _it()
 	_sit(who if q.get("in_sight", false) else 0, float(q.get("tall", 1.65)))
@@ -52,6 +54,11 @@ func _it() -> Dictionary:
 		if who > 0 and int(q["id"]) == who or who <= 0 and slot >= 0 and int(q["slot"]) == slot:
 			return q
 	return {}
+
+
+## And as long as the stamp on it is wet, whoever that was.
+func _on_it() -> Dictionary:
+	return _done.get("it", _it())
 
 
 func _choose(q: Dictionary) -> void:
@@ -194,7 +201,7 @@ func _form(r: Rect2) -> void:
 	UI.text(self, Vector2(x, y), "To be filled in by whoever has brought them. Whoever it is about signs nothing.", 13, Color(ink, 0.8), "text", 0, w)
 	y += 10.0
 	UI.hair(self, Rect2(x, y, w, 1.6), Color(ink, 0.7))
-	var q := _it()
+	var q := _on_it()
 	# ---- 1: who
 	y = _point(x, y, w, 1, "What is given up")
 	UI.text(self, Vector2(x + 26, y + 19), q.get("name", ""), 23, PEN, "hand", 0, w - 30.0)
@@ -336,12 +343,14 @@ func _signed() -> void:
 		o["who"] = who
 	else:
 		o["slot"] = slot
+	var had := {"it": q, "asks": _ticked(), "instead": _newer()}
 	var a: Dictionary = world.works_give(lot, o)
-	if _came(a.get("word", ""), "thud", a.get("said", "")):
-		_done = {"lot": a.get("lot", 0), "coins": a.get("coins", 0.0), "new": a.get("new", 0)}
+	if a.get("word", "") == "":
+		_done = {"lot": a.get("lot", 0), "coins": a.get("coins", 0.0), "new": a.get("new", 0)}.merged(had)
 		_age = 0.0
 		who = 0
 		slot = -1
+	_came(a.get("word", ""), "thud", a.get("said", ""))
 
 
 # ------------------------------------------------------------- what is asked for what
@@ -403,17 +412,19 @@ func _window(r: Rect2) -> float:
 ## What it comes to, line by line, and at the foot of it on wheels.
 func _sum(r: Rect2) -> float:
 	var g := UI.panel(self, r, "Comes to")
-	var q := _it()
+	var q := _on_it()
 	var x := g.position.x + 12.0
 	var e := g.end.x - 12.0
 	var y := g.position.y + 4.0
 	var lines := []
 	if not q.is_empty():
 		lines.append(["Given for %s" % q["name"], float(q["pays"]) if how in ["sell", "trade"] else 0.0])
-		if _ticked() > 0.0:
-			lines.append(["On request", -_ticked()])
-		if how == "trade" and not _newer().is_empty():
-			lines.append([_newer()["name"], -float(_newer()["price"])])
+		var asks: float = _done.get("asks", _ticked())
+		var instead: Dictionary = _done.get("instead", _newer())
+		if asks > 0.0:
+			lines.append(["On request", -asks])
+		if how == "trade" and not instead.is_empty():
+			lines.append([instead["name"], -float(instead["price"])])
 	for l: Array in lines:
 		UI.text(self, Vector2(x, y + 17), l[0], 14, UI.TEXT, "text", 0, e - x - 84.0)
 		UI.text(self, Vector2(e, y + 17), ("" if l[1] >= 0.0 else "- ") + _coins(absf(l[1])), 14, UI.AMBER if l[1] >= 0.0 else LACK, "label", 2)

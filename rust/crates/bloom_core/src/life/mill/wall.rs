@@ -312,7 +312,9 @@ impl Society {
         let k = tok.and_then(|k| m.works.flow.get(k));
         let d = k.map(|k| k.c.docket.clone()).unwrap_or_default();
         let at = k.and_then(|k| self.is_where(m, g, k));
-        let letter = if d.letter != Letter::None { d.letter } else { t.steps.iter().rev().find_map(|s| if let super::Step::Sorted(l) = s.1 { Some(l) } else { None }).unwrap_or_default() };
+        // (whoever has not been called yet has the letter that whoever signed has had written down)
+        let given = || m.gate.iter().find(|a| a.who == t.who).map_or(Letter::None, |a| a.letter);
+        let letter = if d.letter != Letter::None { d.letter } else { t.steps.iter().rev().find_map(|s| if let super::Step::Sorted(l) = s.1 { Some(l) } else { None }).unwrap_or_else(given) };
         let q = self.p(t.who);
         let rest = self.rest_of_them(l, m, g, t);
         let head = q.droid.as_deref().is_some_and(|b| b.torso.is_none() && !b.head.broken());
@@ -563,8 +565,12 @@ impl Stage {
         }
         let shelf = self.soc.works.mills.at(l).is_some_and(|m| m.token_of(who).is_none());
         self.soc.fetches_back(PLAYER, l, who).map_err(|f| format!("{}: {}.", f.name, f.state))?;
-        // (whoever stands on a shelf upstairs is lifted off it, there and then)
-        Ok(if shelf { format!("{name} is handed to you over the counter.") } else { format!("A bell rings, a long way down. {name} comes up over the scales when the Line has brought {} round.", super::desk::pronouns(self.soc.p(who))[1]) })
+        // (whoever stands on a shelf upstairs, or in the hall yet, is handed over there and then: if one is up there as well)
+        let them = super::desk::pronouns(self.soc.p(who))[1];
+        if !shelf { return Ok(format!("A bell rings, a long way down. {name} comes up over the scales when the Line has brought {them} round.")); }
+        if (self.you.pos.y - self.soc.entry(l)[1]).abs() < 3.0 { self.comes_along(who); return Ok(format!("{name} is handed to you over the counter.")); }
+        self.soc.p_mut(who).follows = PLAYER;
+        Ok(format!("{name} is upstairs yet, before the scales, and has been told to wait there for you."))
     }
     /// Form nine. True: it is stopped, for three days. The third copy is in one's bag; and what whoever it is about had to say to it stands on it.
     pub fn objects_to(&mut self, l: Place, lot: u32, grounds: &str) -> Result<bool, String> {

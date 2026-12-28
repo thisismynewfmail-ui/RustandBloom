@@ -513,6 +513,10 @@ impl Stage {
             Use::Tend => vec![Verb::Dose],
         };
         if let Some((w, _)) = self.opens(q) {
+            // (what one does at the desk of a station is on the page that lies there, and there is nothing else to it)
+            if q.kind == p::WORKS_DESK { v.clear(); }
+            // (and nothing is on two keys at once)
+            v.retain(|x| *x != w);
             v.insert(0, w);
         }
         let theirs = self.whose(q) != 0;

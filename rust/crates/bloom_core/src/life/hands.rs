@@ -598,6 +598,8 @@ impl Stage {
                 let f = self.soc.land.lot_at(prop.pos[0].floor() as i32, prop.pos[2].floor() as i32).and_then(|l| self.soc.lots.get(&l));
                 (if prop.fill > 0.5 { "open".into() } else { "shut".into() }, f.map_or(String::new(), |f| format!("{}: {}", f.name, super::hours::board(f))))
             }
+            // (there is one before every machine of a scrap works, and each of them is the desk of something)
+            Aim::Prop { prop, .. } if prop.kind == p::WORKS_DESK => self.which_desk(prop).unwrap_or_else(|| (prop.called(), String::new())),
             Aim::Prop { prop, at, .. } => {
                 if let Some(w) = self.pointed_at(prop, *at) {
                     return (prop.called(), w.facts().name.clone());

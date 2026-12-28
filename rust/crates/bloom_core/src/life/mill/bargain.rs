@@ -138,6 +138,12 @@ impl Desks {
 }
 
 impl Society {
+    /// What is given over the scales for somebody, before anybody has looked into the till: so much for every piece of them.
+    pub(in crate::life) fn gives_for_somebody(&self, l: Place, id: Id) -> f32 {
+        let Some(d) = self.p(id).droid.as_deref() else { return 0.0 };
+        let price = self.works.mills.at(l).map_or(1.0, |m| m.works.rules.price);
+        price * d.all().map(|(_, x)| self.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum::<f32>()
+    }
     /// Who stands behind the counter there, if anybody does: the one with the scales, or the one in the shop.
     fn keeper_there(&self, l: Place, intake: bool) -> Id {
         let v: Vec<Id> = self.lots.get(&l).map_or(vec![], |f| f.staff.clone());
@@ -233,7 +239,6 @@ impl Stage {
     }
     /// All that could be put on the scales there, by whoever stands before them, and what would be given for it.
     pub fn brings_there(&self, l: Place) -> Vec<Have> {
-        let price = self.soc.works.mills.at(l).map_or(1.0, |m| m.works.rules.price);
         let mut v = vec![];
         for id in self.with_one() {
             let q = self.soc.p(id);
@@ -241,19 +246,24 @@ impl Stage {
             let owner = self.soc.says_mine(id);
             let note = if owner == 0 { None } else if owner != PLAYER { Some(format!("The papers are in the name of {}. Nobody will ask twice.", self.soc.p(owner).name())) } else { None };
             let why = if self.soc.being_seen_to(id, None) { Some(format!("They have {} on the bench.", q.given)) } else { self.may_touch(PLAYER, id).err() };
-            let pays = d.all().map(|(_, x)| self.soc.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum::<f32>() * price;
+            let pays = self.soc.gives_for_somebody(l, id);
+            let note = note.or(self.is_short_of(l, pays));
             v.push(Have { what: Brought::Who(id), name: q.given.clone(), state: super::desk::what_is_left(d), kg: d.mass(), pays: pays.min(self.soc.till(l)), who: id, on: q.wakeful(), lump: None, note, why });
         }
         for (i, s) in self.soc.p(PLAYER).bag.slots.iter().enumerate() {
             let Some(s) = s.as_ref().filter(|s| !s.locked()) else { continue };
             if let Some(x) = s.lump.as_deref().filter(|x| x.limb.soul == 0) {
-                let note = (s.owner != 0 && s.owner != PLAYER).then(|| "It has somebody else's number on it.".to_string());
+                let note = (s.owner != 0 && s.owner != PLAYER).then(|| "It has somebody else's number on it.".to_string()).or(self.is_short_of(l, self.soc.gives_for(l, x)));
                 v.push(Have { what: Brought::Slot(i), name: x.limb.plain(), state: x.limb.grade_name().into(), kg: x.mass(), pays: self.soc.gives_for(l, x).min(self.soc.till(l)), who: 0, on: false, lump: Some(*x), note, why: None });
             } else if is_metal(s).is_some() {
                 v.push(Have { what: Brought::Slot(i), name: s.name(), state: if s.n > 1 { format!("{} of them", times(s.n as u32)) } else { "one".into() }, kg: s.mass(), pays: (s.value() * s.n as f32 * 0.35).min(self.soc.till(l)), who: 0, on: false, lump: None, note: None, why: None });
             }
         }
         v
+    }
+    /// What is said when there is not as much in the till as would have to come out of it.
+    fn is_short_of(&self, l: Place, pays: f32) -> Option<String> {
+        (self.soc.till(l) + 0.5 < pays).then(|| if self.soc.till(l) < 1.0 { "It would come to more. There is nothing in the till today.".to_string() } else { "It would come to more. That is all there is in the till today.".into() })
     }
     /// Those in the window of the works that makes them, in the same town: whom one could have for an old one. The cheapest first.
     pub fn newer_there(&self, l: Place) -> Vec<Newer> {
@@ -454,10 +464,10 @@ impl Stage {
             self.comes_along(d.head);
             return Ok(format!("{} is yours. There is a paper that says so.", self.soc.p(d.head).given));
         }
-        Ok(format!("{} is wrapped up for you.", capital(&the(&s.stall.name))))
+        Ok(format!("Wrapped up for you: {}.", the(&s.stall.name)))
     }
     /// Whoever has been bought there comes along on their own feet; and whoever has none is put into one's hands, or down beside one.
-    fn comes_along(&mut self, id: Id) {
+    pub(super) fn comes_along(&mut self, id: Id) {
         self.soc.p_mut(id).follows = PLAYER;
         let walks = self.soc.p(id).droid.as_deref().is_some_and(|d| d.moves());
         let near = self.you.pos;

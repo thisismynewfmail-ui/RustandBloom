@@ -78,7 +78,25 @@ func _open(n: int) -> void:
 		no = 0
 
 
+func key(e: InputEventKey) -> bool:
+	if e.pressed and typing() and e.keycode in [KEY_TAB, KEY_UP, KEY_DOWN]:
+		_done_writing()
+		return super(e) if e.keycode != KEY_TAB else true
+	return super(e)
+
+
+## The pen is put down, and lies where one has written.
+func _done_writing() -> void:
+	if not typing():
+		return
+	var f: LineEdit = _fields["who"]
+	f.release_focus()
+	_by_keys = true
+	pointer = f.position + f.size * 0.5
+
+
 func _ask() -> void:
+	_done_writing()
 	if _came(world.works_search(lot, words, by), "rattle", ""):
 		_asked = true
 		_run = 0.0
@@ -135,6 +153,8 @@ func _wall(r: Rect2) -> void:
 		Iron.label(self, b, v[i]["text"], house, by == id, busy, 13, 1)
 		hot("by" + id, b, func(): by = id; game.sound("tick", 0.4))
 	var y := r.position.y + 70.0
+	# (whoever has only keys goes to it like to anything else, writes, and goes on from there with the arrows)
+	hot("line", Rect2(r.position.x, y, r.size.x - 98.0, 36.0), func(): write_in("who"))
 	field("who", Rect2(r.position.x, y, r.size.x - 98.0, 36.0), words, func(t: String): words = t, {"name": "A name, or half of one", "number": "The number on the ticket", "looks": "Red, no left arm, a nursemaid", "whose": "Whoever signed for them"}.get(by, ""), false, _ask)
 	button("turn", Rect2(r.end.x - 92.0, y, 92.0, 36.0), "Turn", _ask, {"tone": "amber", "off": busy, "tip": "It is turning. One question after the other." if busy else ""})
 	y += 43.0

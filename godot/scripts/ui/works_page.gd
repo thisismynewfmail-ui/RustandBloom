@@ -18,6 +18,7 @@ var _t := 0.0
 var _close := false  # is it only their face that is wanted?
 var _stick := Vector2.ZERO
 var _stick_t := 0.0
+var _roller := 0.0  # how far over the other stick is
 
 
 ## So often is it asked anew, seconds.
@@ -118,17 +119,54 @@ func _input(e: InputEvent) -> void:
 		match e.axis:
 			JOY_AXIS_LEFT_X: _stick.x = e.axis_value
 			JOY_AXIS_LEFT_Y: _stick.y = e.axis_value
+			JOY_AXIS_RIGHT_Y: _roller = e.axis_value
 
 
 func _by_stick(dt: float) -> void:
 	_stick_t -= dt
-	if _stick.length() < 0.55:
+	if _stick.length() < 0.55 and absf(_roller) < 0.55:
 		_stick_t = 0.0
 		return
 	if _stick_t > 0.0:
 		return
 	_stick_t = 0.24
+	if absf(_roller) >= 0.55:
+		_stick_t = 0.12
+		var k := _list_at(_at())
+		if k != "":
+			_rolls[k] = clampi(int(_rolls.get(k, 0)) + int(signf(_roller)), 0, int(_ends[k][1]))
+		return
 	_steer(Vector2(signf(_stick.x), 0) if absf(_stick.x) > absf(_stick.y) else Vector2(0, signf(_stick.y)))
+
+
+## Where the pointer is, whoever has put it there.
+func _at() -> Vector2:
+	return pointer if _by_keys and pointer != Vector2.INF else get_local_mouse_position()
+
+
+## The list that lies under a point; nothing, if there is none.
+func _list_at(p: Vector2) -> String:
+	for i in range(_hot.size() - 1, -1, -1):
+		if String(_hot[i][1]).begins_with("roll:") and _hot[i][0].has_point(p):
+			return String(_hot[i][1]).substr(5)
+	return ""
+
+
+## From one thing to the next, as everywhere; and where there is no more to be seen of a list than that it rolls on, as long as there is more of it.
+func _steer(way: Vector2) -> void:
+	var at := _at()
+	var k := _list_at(at)
+	if k != "" and way.y != 0.0:
+		var r: Rect2 = _hot.filter(func(h): return h[1] == "roll:" + k)[0][0]
+		var on := func(h: Array) -> bool: return h[2].is_valid() and r.has_point(h[0].get_center()) and (h[0].get_center() - at).dot(way) > 4.0 and not h[0].has_point(at)
+		var to: int = int(_ends[k][0]) + int(way.y)
+		if not _hot.any(on) and to >= 0 and to <= int(_ends[k][1]):
+			_by_keys = true
+			pointer = at
+			_rolls[k] = to
+			game.sound("tick", 0.25)
+			return
+	super(way)
 
 
 func _press_it() -> void:

@@ -13,7 +13,7 @@ use super::wall::{By, GROUNDS};
 use super::*;
 use crate::droid::{Berth, Seat};
 use crate::life::bay::tests::{both, money, visit};
-use crate::life::hands::Then;
+use crate::life::hands::{Then, Verb};
 use crate::life::item::{goods, Stack, IRON_INGOT};
 use crate::life::made::Draft;
 use crate::life::person::{Role, PLAYER};
@@ -370,6 +370,10 @@ fn every_desk_is_the_desk_of_something() {
             let q = crate::world::props::Prop { id: 7, kind: p::WORKS_DESK, pos: pos.into(), yaw: 0.0, culture: 2, tier: 2, seed: 1, fill: 1.0, owner: 0 };
             let is = st.counter_at(l, &q, true).expect("a desk of something");
             assert_eq!(is, match m.id { "weigh" => Counter::Intake, "tally" => Counter::Tally, _ => Counter::Desk(k as u8) }, "{}", m.id);
+            // (and that is what one reads on it, and the one thing there is to do there)
+            let name = bloom_mill::station::by_id(m.make).expect("a machine").name;
+            assert_eq!(st.which_desk(&q).map(|t| t.0), Some(format!("the desk of {name}")));
+            assert_eq!(st.uses(&q).iter().filter(|v| **v != Verb::Take).copied().collect::<Vec<_>>(), vec![is.verb()], "{}", m.id);
             assert_eq!(g.posts[k].id, m.id);
         }
     }
@@ -551,6 +555,28 @@ fn a_price_comes_down_or_it_does_not() {
         assert!(st.tries_there(y, s.stall.what, PLAYER).is_err());
     }
     assert!(fits > 3, "{fits} things can be tried on");
+}
+
+/// Whoever has not been called up to the scales yet has only to turn round: thought better of, and paid for, they stand beside one again and come along. If one asks for them from below they wait
+/// upstairs. And as long as they stand there it is on their card what whoever signed has had written down.
+#[test]
+fn whoever_stands_in_the_hall_has_only_to_turn_round() {
+    for below in [false, true] {
+        let (mut st, _, y, id) = at_the_counter();
+        let ticks = Ticks { keep: 3, ..Ticks::default() };
+        let lot = st.gives_there(y, Brought::Who(id), Way::Keep, ticks, Why::None).expect("it is signed").lot;
+        assert_eq!(st.soc.card_of(y, lot).expect("a card").letter, Letter::K);
+        assert_ne!(st.soc.p(id).follows, PLAYER);
+        st.me().coins = 300.0;
+        if below { st.you.pos.y -= 7.0; }
+        let said = st.has_back(y, lot, false).expect("they can be had");
+        let q = st.soc.p(id);
+        assert!(q.follows == PLAYER && q.droid.as_deref().is_some_and(|d| d.owner == PLAYER && d.berth == Berth::Free), "{said}");
+        assert!(said.contains(if below { "upstairs" } else { "handed to you" }), "{said}");
+        if !below { let at = st.get(id).map_or(glam::Vec3::from(q.at), |a| a.pos); assert!((at - st.you.pos).length() < 6.0, "{:.1} m away", (at - st.you.pos).length()); }
+        assert!(mill(&st, y).gate.iter().all(|a| a.who != id) && st.tickets_with_one().is_empty(), "the half is on the nail");
+        crate::life::made::tests::in_order(&st.soc);
+    }
 }
 
 /// The list of dues lies in a pile, and one of them is enough.

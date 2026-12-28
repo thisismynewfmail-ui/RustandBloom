@@ -86,7 +86,7 @@ func _process(dt: float) -> void:
 		_v[k] = move_toward(_v.get(k, to), to, dt * (2.6 if to > 0.5 else 4.4))
 	var busy: bool = d.get("state", "") == "work"
 	_held = move_toward(maxf(_held, 0.0), 1.0 if busy else 0.0, dt * (3.4 if busy else 1.6))
-	_red = move_toward(_red, 1.0 if d.get("state", "") == "struck" else 0.0, dt * 9.0)
+	_red = move_toward(_red, 1.0 if d.get("struck", false) else 0.0, dt * 9.0)
 	_rail += dt
 	var s: Dictionary = d.get("slip", {})
 	var n := int(s.get("turn", -1))
@@ -174,7 +174,7 @@ func _whoever(r: Rect2) -> void:
 	# ---- a strip across the glass: what one is looking at
 	var tag := UI.snap(Rect2(f.position, Vector2(f.size.x, 20)))
 	draw_rect(tag, Color(0.02, 0.02, 0.03, 0.82))
-	UI.text(self, tag.position + Vector2(8, 14.5), "In it" if inside else "At the gate", 13, UI.AMBER if inside else UI.ICE, "label")
+	UI.text(self, tag.position + Vector2(8, 14.5), "In it" if inside else ("At the gate" if who["far"] < 0.5 else "On the way: %s" % _secs(who["far"])), 13, UI.AMBER if inside else UI.ICE, "label")
 	if not who["on"] and int(who["id"]) > 0:
 		UI.text(self, Vector2(tag.end.x - 8.0, tag.position.y + 14.5), "off", 13, UI.DIM, "label", 2)
 	# ---- what is written about them
@@ -336,7 +336,8 @@ func _hands_on(r: Rect2) -> void:
 	# ---- how one goes about it
 	var k := Vector2(r.position.x + 64.0, r.position.y + 50.0)
 	Iron.dial(self, k, 46.0, slow, house, warm("dial"))
-	hot("dial", Rect2(k - Vector2(52, 52), Vector2(104, 104)), Callable(), "How one goes about it. Drag it, or roll it")
+	# (whoever has no mouse turns it a notch further every time)
+	hot("dial", Rect2(k - Vector2(52, 52), Vector2(104, 104)), _leaf_by.bind(1) if _by_keys else Callable(), "How one goes about it. Drag it, or roll it")
 	if _down == "dial":
 		var to := Iron.turned(k, mouse)
 		if roundi(to * 4.0) != roundi(slow * 4.0):
@@ -348,7 +349,7 @@ func _hands_on(r: Rect2) -> void:
 	# ---- the red one
 	var p := Vector2(r.end.x - 58.0, r.position.y + 50.0)
 	Iron.mushroom(self, p, 38.0, _red, warm("red"))
-	hot("red", Rect2(p - Vector2(46, 46), Vector2(92, 92)), _strike, "Let the floor go on" if state == "struck" else "Everything on this floor stands still")
+	hot("red", Rect2(p - Vector2(46, 46), Vector2(92, 92)), _strike, "Let the floor go on" if d.get("struck", false) else "Everything on this floor stands still")
 	UI.emboss(self, Vector2(p.x, r.position.y + 113.0), "the whole", 12, 1, 118.0, pale, "label")
 	UI.emboss(self, Vector2(p.x, r.position.y + 127.0), "floor", 12, 1, 118.0, pale, "label")
 	# ---- the handle, and the key that holds it
@@ -357,14 +358,19 @@ func _hands_on(r: Rect2) -> void:
 	var go := Rect2(x, r.position.y, w, 58.0)
 	var work := state == "work"
 	var held := state == "held"
-	var why: String = d.get("why", "")
-	var can: bool = chosen != "" and why == "" and state in ["idle", "waits"] and d["levers"].any(func(l): return l["id"] == chosen and l["why"] == "")
+	var can: bool = state in ["idle", "waits"] and d["levers"].any(func(l): return l["id"] == chosen and l["why"] == "")
+	# (why one cannot: because nothing goes here at all just now, or because of whoever stands there)
+	var why: String = "" if can else d.get("words", "")
+	if not can and state in ["idle", "waits"]:
+		for l: Dictionary in d["levers"]:
+			if l["id"] == chosen and l["why"] != "":
+				why = l["why"]
 	if held:
 		button("go", go, "Let it go on", _hold.bind(false), {"emblem": "press", "tone": "amber", "size": 20})
 	elif work:
 		button("go", go, "It is at it", Callable(), {"emblem": "press", "off": true, "size": 20})
 	else:
-		button("go", go, "Pull", _pull, {"emblem": "press", "tone": "amber", "size": 22, "off": not can, "tip": why if why != "" else ("" if can else "Nobody is in it for that")})
+		button("go", go, "Pull", _pull, {"emblem": "press", "tone": "amber", "size": 22, "off": not can, "tip": why})
 	var h := Rect2(x, go.end.y + 7.0, w, 34.0)
 	button("hold", h, "Hold it" if not held else "It is held", _hold.bind(true), {"icon": "pause", "tone": "metal", "size": 15, "off": not work, "tip": "It stands still, with whoever is in it. They are awake" if work else ""})
 	# ---- how far it has got
@@ -389,7 +395,7 @@ func _hold(on: bool) -> void:
 
 
 func _strike() -> void:
-	var down: bool = d.get("state", "") != "struck"
+	var down: bool = not d.get("struck", false)
 	_came(world.works_strike(lot, st, down), "clang", "Everything stands. One hears them, all of a sudden." if down else "It takes up its slack, with a jerk.")
 
 
@@ -418,6 +424,12 @@ func _slip_out(r: Rect2) -> void:
 	if warm("slip") > 0.3:
 		UI.frame(self, q.grow(2.0), UI.ICE, 1.0)
 	hot("slip", q, func(): _came(world.works_slip(lot, st), "page", "Torn off. It is in your bag."), "Tear it off")
+
+
+## A notch further, and from the last one back to the first: with the shoulders of a pad, or by pressing it.
+func _leaf_by(i: int) -> void:
+	slow = posmod(roundi(slow * 4.0) + i, 5) / 4.0
+	game.sound("tick", 0.4)
 
 
 static func _secs(t: float) -> String:

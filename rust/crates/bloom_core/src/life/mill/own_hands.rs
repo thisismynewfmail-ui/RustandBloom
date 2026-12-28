@@ -140,6 +140,8 @@ pub struct Desk {
     pub hand: Id,
     pub hands: String,
     pub stands: Stands,
+    /// the red one is in: the whole floor stands, whatever else there is the matter here
+    pub struck: bool,
     /// one sentence about that
     pub words: String,
     pub within: Vec<Caller>,
@@ -296,10 +298,10 @@ impl Society {
         v.truncate(12);
         v
     }
-    /// All that a station could begin just now, whatever whoever has the lever would make of it.
+    /// All that a station could begin just now, whatever whoever has the lever would make of it; and what the house does only now and then as well, for there is a hand on the lever.
     fn could_begin(&self, l: Place, g: &Graph, s: St) -> Vec<Offer> {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
-        let mut v = m.works.offers(g, s);
+        let mut v = m.works.offers_to(g, s, true);
         self.what_there_is_to_be_said(l, g, s, &mut v);
         v
     }
@@ -307,7 +309,7 @@ impl Society {
     /// for it. Whatever makes it so is the reason.)
     fn notches(&self, l: Place, g: &Graph, s: St, choices: &'static [Choice]) -> Vec<Notch> {
         let Some(m) = self.works.mills.at(l) else { return vec![] };
-        let (raw, can) = (m.works.offers(g, s), self.could_begin(l, g, s));
+        let (raw, can) = (m.works.offers_to(g, s, true), self.could_begin(l, g, s));
         let door = m.works.flow.at_door(g, s).first().and_then(|t| m.works.docket(t.1)).filter(|d| d.what != What::Frame).cloned();
         let mut other: Option<Works<Cargo>> = None;
         choices.iter().map(|c| {
@@ -329,7 +331,7 @@ impl Society {
             use bloom_mill::works::Slip as _;
             let had = w.flow.tok(t).c.docket.clone();
             change(w.flow.tok_mut(t).c.slip_mut());
-            let yes = w.offers(g, s).iter().any(|o| o.option == c.id);
+            let yes = w.offers_to(g, s, true).iter().any(|o| o.option == c.id);
             w.flow.tok_mut(t).c.docket = had;
             yes
         };
@@ -344,7 +346,7 @@ impl Society {
         if would(&|d| d.has = 0b111111) { return no("There is not enough left of them for that."); }
         // (and if every way out were empty)
         for w2 in g.ways_out(s) { w.flow.lanes[w2 as usize].q.clear(); }
-        let yes = w.offers(g, s).iter().any(|o| o.option == c.id);
+        let yes = w.offers_to(g, s, true).iter().any(|o| o.option == c.id);
         *other = None;
         if yes { no("There is no room for what would come out of it. Something has to go first.") } else { ("Not with this one.".into(), true) }
     }
@@ -357,21 +359,18 @@ impl Society {
         let post = &g.posts[s as usize];
         let make = station::by_id(post.make)?;
         let f = &m.works.flow;
-        let p = &f.posts[s as usize];
         let waits = self.who_comes(m, g, s);
-        let run = p.run.as_ref();
+        let run = f.posts[s as usize].run.as_ref();
         let within: Vec<Caller> = run.map_or(vec![], |r| r.toks.iter().filter(|t| **t != 0).filter_map(|t| Some(self.as_on_a_desk(m, f.get(*t)?, 0.0))).collect());
         let struck = f.still.contains(&post.floor);
-        let dark = post.circuit != circuit::CHUTES && f.power >> post.circuit & 1 == 0;
-        let gate = waits.first().is_some_and(|w| w.far < 0.5);
-        let stands = if p.stuck { Stands::Stuck } else if struck { Stands::Struck } else if dark { Stands::Dark } else if run.is_some() { if p.halt { Stands::Held } else { Stands::Works } } else if p.halt { Stands::Held } else if gate { Stands::Waits } else { Stands::Idle };
+        let stands = how_it_is(m, g, s, waits.first().is_some_and(|w| w.far < 0.5));
         let task = m.task(s).filter(|_| run.is_some());
         let done = run.map_or([0, 0], |r| [r.done, r.due.len() as u8]);
         let hand = match task { Some(t) if t.hands != 0 => t.hands, _ => self.hand_at(l, g, s) };
         let first = within.first().or(waits.first().filter(|_| run.is_none()));
         let q = layout(m.house).machines.get(s as usize)?;
         Some(Desk {
-            st: s, name: make.name, floor: plan::floor_name(post.floor), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
+            st: s, name: make.name, floor: plan::floor_name(post.floor), bay: post.bay, house: m.house, hand, hands: self.who_has_it(l, m, hand), stands, struck, words: how_it_stands(stands, first, waits.first(), done, run.is_some()),
             option: task.and_then(|t| make.options.get(t.job.option as usize)).map(|c| c.id), notches: self.notches(l, g, s, make.options),
             t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done, within, waits,
             slip: self.works.mills.desks.slips.iter().find(|x| x.lot == l && x.st == s).cloned(),
@@ -396,6 +395,12 @@ impl Society {
         v.push(Slip { lot: l, st: s, turn, lines, taken: false });
         if v.len() > 40 { v.remove(0); }
     }
+}
+/// How a station stands; `gate`: there is somebody at it.
+fn how_it_is(m: &Mill, g: &Graph, s: St, gate: bool) -> Stands {
+    let (f, post) = (&m.works.flow, &g.posts[s as usize]);
+    let p = &f.posts[s as usize];
+    if p.stuck { Stands::Stuck } else if f.still.contains(&post.floor) { Stands::Struck } else if post.circuit != circuit::CHUTES && f.power >> post.circuit & 1 == 0 { Stands::Dark } else if p.halt { Stands::Held } else if p.run.is_some() { Stands::Works } else if gate { Stands::Waits } else { Stands::Idle }
 }
 /// What there is to be said against something that a machine would do (`Society::what_there_is_to_be_said`).
 fn against_it(post: &str, option: &str) -> &'static str {
@@ -460,6 +465,17 @@ impl Stage {
             p::HAND_BOARD | p::FACE_BOARD if unmakes => store("parts"),
             _ => None,
         }
+    }
+    /// Whose desk that is, and how whatever it belongs to stands just now: for whoever only looks at it.
+    pub(in crate::life) fn which_desk(&self, q: &Prop) -> Option<(String, String)> {
+        let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32)?;
+        let g = self.soc.works.mills.plans.get(&l)?;
+        let m = self.soc.works.mills.at(l)?;
+        let s = match self.counter_at(l, q, true)? { Counter::Desk(s) => s, Counter::Intake => g.st("weigh"), Counter::Tally => g.st("tally"), Counter::Store(_) => return None };
+        let make = station::by_id(g.posts.get(s as usize)?.make)?;
+        let gate = m.works.flow.at_door(g, s).iter().any(|t| m.works.docket(t.1).is_some_and(|d| d.what != What::Frame));
+        let how = match how_it_is(m, g, s, gate) { Stands::Idle => "", Stands::Waits => "somebody is at the gate", Stands::Works => "it is at work", Stands::Held => "it is held", Stands::Struck => "it has been stopped", Stands::Stuck => "it has stuck", Stands::Dark => "there is no current" };
+        Some((format!("the desk of {}", make.name), how.into()))
     }
     /// Which station that is, and whether one stands near enough to its desk to have a hand on it. Err: why one has not.
     fn at_a_desk(&mut self, l: Place, st: &str) -> Result<St, String> {
@@ -769,6 +785,8 @@ impl Stage {
         let Some(s) = g.find(st) else { return Err("Nothing stands here that has a desk.".into()) };
         let Some(m) = self.soc.works.mills.at_mut(l) else { return Err("There is no works here.".into()) };
         m.works.flow.posts[s as usize].not_before = m.works.flow.now + 60_000;
+        // (and one of them is that something gets between its teeth)
+        if option == "stuck" { if m.works.flow.posts[s as usize].run.is_none() { return Err("There is nothing in it.".into()); } m.works.flow.posts[s as usize].stuck = true; return Ok(0); }
         if m.works.flow.posts[s as usize].run.is_some() { m.works.flow.cut_short(s); return Err("It is at something, and lets go of it.".into()); }
         if self.soc.could_begin(l, &g, s).iter().any(|o| o.option == option) { return Ok(self.whoever_is_first(l, s).unwrap_or(0)); }
         let v = needs(st, option);
