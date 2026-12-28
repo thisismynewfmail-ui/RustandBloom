@@ -2,9 +2,9 @@ extends RefCounted
 ## Somebody who was made, at work: between the shelves at three in the morning, along a gutter, behind a counter.
 ## tools/shot.sh /abs/out.png 1600x900 res://scenes/main.tscn -- shot=/abs/out.png play seed=5 culture=2 hour=3 lot=library back=-5 live bare=1 work=
 ##
-## Whoever is looked for is near (`within=30` metres) and in sight, and the line under their name has these words in it: `work=book`, `work=window`,
-## `work=wiping_a_table`; with nothing after it, any android there is. They are waited for, `for=90` seconds at the most; then one stands `off=2.6`
-## metres in front of them, `round=35` degrees to the side, and goes on looking for `watch=1.5` seconds. `frames=4` makes that many pictures, `every=0.8`
+## Whoever is looked for is near (`within=30` metres), and the line under their name has these words in it: `work=book`, `work=window`,
+## `work=wiping_a_table`; with nothing after it, any android there is. One goes from one to the next until one of them is at that, `for=90` seconds at the
+## most; then one stands `off=2.6` metres in front of them, `round=35` degrees to the side, and goes on looking for `watch=1.5` seconds. `frames=4` makes that many pictures, `every=0.8`
 ## seconds apart: out_0.png, out_1.png and so on. What everybody in sight is doing is printed whenever that changes, with the number each of them has
 ## in the books, so that one knows what there is to ask for.
 ##
@@ -25,7 +25,16 @@ static func run(game: Node, args: Dictionary) -> void:
 	var t := 0.0
 	var eye := game.get_viewport()
 	eye.disable_3d = true
+	var from: Vector3 = world.player_spot()
+	var went := 0
 	while found == 0 and t < float(args.get("for", "90")):
+		if fmod(t, 6.0) == 0.0:
+			# (from one of them to the next, for as long as that takes: between those shelves nobody is seen from the door)
+			var there: Array = world.people().filter(func(p: Dictionary) -> bool: return p["at"].distance_to(from) < within and not world.droid(p["id"]).is_empty())
+			there.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["id"] < b["id"])
+			if not there.is_empty():
+				_stand(game, there[went % there.size()]["id"], args)
+				went += 1
 		world.live_on(0.25)
 		t += 0.25
 		found = _look(world, words, within, known, t)

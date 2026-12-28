@@ -178,14 +178,14 @@ onto a body; the left kicks one that lies there; Q throws it. It is awake all th
 ![The page of one of them: an arm is missing](docs/img/android_page.jpg)
 
 **Parts have five grades**, from A as it left the works to E, hardly more than the frame, and each time one comes off
-it loses a grade. At X it is broken and no socket will close on it. Rich streets keep theirs in order; in poor ones an arm is
-missing, or somebody else's.
+it loses a grade. At X it is broken: no socket will close on it, and nobody but an android factory can put it right. Rich streets
+keep theirs in order; in poor ones an arm is missing, or somebody else's.
 
-**In every town and capital of theirs** there is an android works, where you can buy one, have one made,
+**In every modern town and capital** there is an android factory, where you can buy one, have one made,
 and stand at a machine that finds every part you have with you and mends what you choose; and a recycling yard,
 where they are taken to pieces, and the heads are kept on racks. The heads are awake too.
 
-![The showroom of an android works](docs/img/android_houses.jpg)
+![The showroom of an android factory](docs/img/android_houses.jpg)
 
 ![On the bench: she has been left there to have her arm seen to](docs/img/android_bench.jpg)
 

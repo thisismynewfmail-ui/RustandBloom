@@ -73,6 +73,9 @@ impl Society {
         };
         let goer = if d.moves() { id } else { who };
         let town = q.town;
+        if aim == Aim::Mend && d.limb(seat).is_some_and(|l| l.broken()) && self.bench_to_mend(id, Some(seat), coins).is_none() {
+            return Err(format!("{} There is none in this town.", super::bay::TOO_FAR_GONE));
+        }
         if aim == Aim::Mend && self.bench_for(id, coins).is_none() || aim == Aim::Fill && self.house_in(town, true).or_else(|| self.house_in(town, false)).is_none() {
             return Err("Nobody in this town knows anything about such things.".into());
         }

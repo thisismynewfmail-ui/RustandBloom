@@ -150,6 +150,14 @@ pub struct Bench {
     /// done by somebody who has seen it done
     pub rough: bool,
 }
+impl Bench {
+    /// Is that a thing for them at all? What is broken wants a frame pressed for it, and nobody has the presses for that but a works.
+    pub fn takes(&self, l: &Limb) -> bool {
+        !self.rough || !l.broken()
+    }
+}
+/// What somebody in the street says about it.
+pub const TOO_FAR_GONE: &str = "It is broken. Nobody can put that right but an android factory.";
 
 /// How somebody is kept on what they are worked on at: where, facing which way, and how high they lie, if they lie.
 pub(super) fn laid(q: &Prop, d: &Droid) -> (Vec3, f32, Option<f32>) {
@@ -1162,6 +1170,9 @@ impl Stage {
         if new && bench.rough {
             return Err(format!("They mend what there is, here. For a new {} one would have to go to a works.", part.seat.kind()));
         }
+        if !new && !bench.takes(&part) {
+            return Err(TOO_FAR_GONE.into());
+        }
         let best = to.min(bench.best);
         if best < to && best <= part.grade {
             return Err(format!("They could not make it any better than it is, here. {} is what they can do.", capital(crate::droid::GRADES[best as usize])));
@@ -1827,6 +1838,11 @@ pub(super) mod tests {
         assert!(st.mends_for_one(id).is_none(), "there is nothing to be seen to");
         let x = Limb { grade: 1, ..Limb::new(Class::Basic, 0, Seat::ArmL, 8) };
         st.me().bag.slots[2] = Some(Stack::part(Lump::from(x)));
+        // (what is broken is a thing for a works, and for nobody else: not for any money)
+        st.me().bag.slots[3] = Some(Stack::part(Lump::from(Limb { grade: 0, ..x })));
+        st.me().coins = 5000.0;
+        assert_eq!(st.mend_part(PLAYER, l, Which::Slot(3), 3), Err(TOO_FAR_GONE.to_string()));
+        assert!(st.me().bag.slots[3].take().is_some() && st.me().coins == 5000.0 && st.soc.bench_of(l).expect("a bench").comes_to(&Limb { grade: 0, ..x }).is_empty());
         assert_eq!(st.mends_for_one(id), Some(l));
         let other = st.soc.mortals(l.0 as usize).find(|i| *i > PLAYER && st.soc.fitters(l).iter().all(|f| f != i) && st.soc.p(*i).role == Role::Baker).unwrap_or(4000);
         assert!(st.mends_for_one(other).is_none());

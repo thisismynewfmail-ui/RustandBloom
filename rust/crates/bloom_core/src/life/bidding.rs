@@ -536,6 +536,9 @@ impl Stage {
 impl Bench {
     /// What a part could be made here, as good as each of these and no better, and what that would come to. (`Stage::mend_part` has it done.)
     pub fn comes_to(&self, x: &Limb) -> Vec<(u8, Bill)> {
+        if !self.takes(x) {
+            return vec![];
+        }
         (x.grade.max(1)..=self.best)
             .filter_map(|g| {
                 let (coins, hours) = x.mending(g);

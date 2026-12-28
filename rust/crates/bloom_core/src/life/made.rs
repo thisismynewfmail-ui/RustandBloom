@@ -1063,7 +1063,8 @@ impl Society {
     pub(super) fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {
         let Some(d) = &self.p(id).droid else { return };
         let (owner, town, now) = (d.owner, self.p(id).town, self.clock.t);
-        let Some(l) = d.limb(s).copied() else { return };
+        // (what is broken nobody can put right but a works, whomever one knows)
+        let Some(l) = d.limb(s).copied().filter(|l| !l.broken()) else { return };
         // (where nobody makes them, somebody has to know somebody)
         let k = if book::MAKERS.contains(&self.land.towns[town as usize].culture) { 1.0 } else { 1.7 };
         let cost = l.mending(to).0 * k;

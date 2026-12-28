@@ -111,6 +111,11 @@ impl Society {
         let Some(t) = self.land.towns.get(town as usize) else { return vec![] };
         (0..t.lots.len() as u16).map(|l| (town, l)).filter(|l| self.lots.get(l).is_some_and(|f| matches!(f.trade, ANDROID_FACTORY | GARAGE | ELECTRONICS | TOOLSHOP | SMITHY | PAWN) && !f.staff.is_empty()) && self.land.stands(*l) && self.bench_of(*l).is_some()).collect()
     }
+    /// Where they would have a part of it seen to. (What is broken is a thing for a works, and for nobody else.)
+    pub(super) fn bench_to_mend(&self, id: Id, at: Option<Seat>, coins: f32) -> Option<Place> {
+        let broken = at.and_then(|s| self.p(id).droid.as_deref()?.limb(s)).is_some_and(|l| l.broken());
+        if broken { self.house_in(self.p(id).town, true).filter(|l| self.bench_of(*l).is_some()) } else { self.bench_for(id, coins) }
+    }
     /// The one they would take such a thing to: a works, unless there is none, or they have not got the money for that sort of light.
     pub(super) fn bench_for(&self, id: Id, coins: f32) -> Option<Place> {
         let q = self.p(id);
@@ -164,7 +169,8 @@ impl Society {
         let w = self.works.wants.get(&id)?;
         let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
-            Aim::Mend | Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
+            Aim::Mend => self.bench_to_mend(w.whom, w.seat, w.coins),
+            Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
             // (a house that can afford it has what goes with the rest, and if there is none it is made)
             Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
@@ -268,7 +274,7 @@ impl Society {
         let bench = self.bench_of(l)?;
         let at = w.seat?;
         let d = self.p(w.whom).droid.as_deref()?;
-        let x = *d.limb(at).filter(|l| l.grade < 5)?;
+        let x = *d.limb(at).filter(|l| l.grade < 5 && bench.takes(l))?;
         let of = self.purse(w.whom);
         // as good as it was meant to be, or as good as can be done here, or as good as there is money for
         let want = (kept_up(self.p(w.whom).class() as f32).round() as u8).clamp(x.grade + 1, 5).min(bench.best);
@@ -586,7 +592,8 @@ impl Society {
         }
         let to = l.grade + 1;
         let cost = l.mending(to).0;
-        let past_it = l.broken() && s != Seat::Head && cost > spare;
+        let works = !l.broken() || self.bench_to_mend(id, Some(s), cost).is_some();
+        let past_it = l.broken() && s != Seat::Head && (cost > spare || !works);
         if past_it {
             // cheaper to have another
             let d = self.p(id).droid.as_deref().expect("it was made");
@@ -595,7 +602,7 @@ impl Society {
             }
             return;
         }
-        if self.benches_in(self.p(id).town).is_empty() {
+        if !works || self.benches_in(self.p(id).town).is_empty() {
             return;
         }
         if free {

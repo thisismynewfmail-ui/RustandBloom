@@ -785,7 +785,9 @@ mod tests {
             }
             let said: Vec<&str> = s.p(boss).journal.iter().rev().take(8).map(|n| n.text.as_str()).collect();
             eprintln!("fond: {fond}, {h} hours: {said:?}; and it: {:?}", s.p(id).journal.last().map(|n| &n.text));
-            assert!(said.iter().any(|l| l.contains(if fond { "walked home behind me" } else { "out of the account" })), "after {h} hours: {said:?}");
+            // (whoever does not want it back may have been rid of it altogether by then, and there is nobody to send the bill to)
+            let rid = !fond && s.p(id).droid.as_ref().is_some_and(|d| d.owner != boss);
+            assert!(rid || said.iter().any(|l| l.contains(if fond { "walked home behind me" } else { "out of the account" })), "after {h} hours: {said:?}; {} has {:.0} coins and is {}", s.p(boss).name(), s.p(boss).coins, s.status(boss));
         }
     }
 

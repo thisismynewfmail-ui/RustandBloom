@@ -77,7 +77,8 @@ turned over under the lamp in the fitter's other hand (`bends_over`).
 
 How well it is done is the house's: `bench_of` has the best grade there is to be had, by how good a house it is and who works there. Without
 a fitter there is none. In a street that has no works there may be somebody who does it for six tenths of the money (`rough`): it
-holds, there is solder down the side, and it is half way back again before it has left the bench. For the player that is a matter of
+holds, there is solder down the side, and it is half way back again before it has left the bench. What is broken, nought, is a thing for a
+works and for nobody else, for people as for the player (`Bench::takes`, `bench_to_mend`): the frame has to be pressed again. For the player that is a matter of
 asking them (`mends_for_one`): whoever stands at such a bench, wherever in the world, and one has a part with one, or somebody.
 
 **What is not there** can be made: one of its own make, from the frame up, for what it costs to have a broken one made good (`one_like_it`; the
@@ -110,7 +111,7 @@ still on the shelves has seen it (`seen_from_the_shelves`), and it was the one f
 In sight the belt and the press are what they look like (`belts`). A belt has a bed and two cheeks, and the press is open at the top (`bed_of`):
 things fall on the one as they fall on anything (`life/tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
 over the top falls in. The slope is a stair that goes up with the bars, so that what is round is carried as well, and does not roll down again. A
-head too. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
+head too: as soon as it has found a corner between two bars it lies there until it is at the top (`held_by_the_bars`), a quarter of a minute later. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
 (`put_into_it`). The switch stops them, and what lies in the hopper lies there until it is thrown again.
 
 One in whom nothing does as it is told any more may be gone before anybody has turned round, and in sight it runs when it sees whose turn it is

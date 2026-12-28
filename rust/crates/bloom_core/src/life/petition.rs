@@ -616,7 +616,7 @@ impl Society {
     fn have_theirs_seen_to(&mut self, ti: usize) {
         let bad: Vec<(Id, Seat, u8)> = self.towns[ti].folk.iter().filter_map(|i| {
             let d = self.p(*i).droid.as_ref().filter(|d| d.owned() && d.price.is_none())?;
-            let (g, s) = Seat::ALL.into_iter().filter_map(|s| d.limb(s).map(|l| (l.grade, s))).min_by_key(|x| x.0)?;
+            let (g, s) = Seat::ALL.into_iter().filter_map(|s| d.limb(s).filter(|l| !l.broken()).map(|l| (l.grade, s))).min_by_key(|x| x.0)?;
             (g < 3).then_some((*i, s, g))
         }).take(12).collect();
         for (i, s, g) in bad {

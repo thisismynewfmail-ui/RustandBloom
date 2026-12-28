@@ -110,7 +110,8 @@ At midnight `heads_by_night` does all of this for those nobody is looking at, wi
 ## Who is there in the first place
 
 `people_the_places` runs after everybody else is made (`folk::populate`), and for a world saved before there were any (`heads` in `save.rs`): as many as there are
-people to have used them up: forty to sixty in a great capital, seven to two dozen in a town, a few in a village, one or two abroad. Half the lamps, tills and signals have somebody in them; the others are for whoever the player finds. Each is an android like any other who has come down to a head (`come_down_to`), mostly those
+people to have used them up: some thirty in a great capital, five to a dozen and a half in a town, a few in a village, one or two abroad. Half the lamps, tills and signals have somebody in them; the others are for whoever the player finds.
+And the yard of a town has its own: eight to fourteen, and twenty to thirty in a capital, one rack after another from the door on, so that whoever comes in is looked at. Each is an android like any other who has come down to a head (`come_down_to`), mostly those
 who were bought for the house, with a past that says when the body went. A glass bell always has somebody under it: they are found when one first looks (`under_glass`).
 
 ## Going about on what there is
