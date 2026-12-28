@@ -474,7 +474,7 @@ func _deed(r: Rect2, some: Array) -> void:
 			para(r.position + Vector2(2, 2), "Whatever is taken off somebody loses a grade. Here it is given back, for money.", r.size.x - 4.0, 14, UI.DIM, 3)
 		return
 	UI.lit(self, r.position + Vector2(2, 27), _coins(coins), 21, UI.RED if short else UI.COIN, "head")
-	UI.text(self, r.position + Vector2(2, 48), "You have not got that" if short else ("%s of their time" % sentence(_hours(hours)) if not due.is_empty() else ("There is nothing the matter with it" if some.all(func(p): return p["part"]["grade"] == 5) else "They could not make it any better here")), 14, LACK if short else SUB)
+	UI.text(self, r.position + Vector2(2, 48), "You have not got that" if short else ("%s of their time" % sentence(_hours(hours)) if not due.is_empty() else ("There is nothing the matter with it" if some.all(func(p): return p["part"]["grade"] == 5) else ("It is broken. Nobody can put that right but an android factory" if d.get("rough", false) and some.any(func(p): return p["part"]["grade"] == 0) else "They could not make it any better here"))), 14, LACK if short else SUB)
 	if said != "":
 		UI.text(self, r.position + Vector2(2, 70), said, 14, UI.AMBER if bad else UI.GLOW, "text", 0, r.size.x - 4.0)
 	var one: Dictionary = some[0]
