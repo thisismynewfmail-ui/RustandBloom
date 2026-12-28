@@ -447,6 +447,8 @@ impl<C: Slip + Default> Works<C> {
                 v.extend(if (d.grams / 7) % 5 == 0 { ["mangle", "cuber"] } else { ["cuber", "mangle"] });
                 v
             }
+            // (nothing of that sort is sent on to the belt before the press any more; but in an old world it may lie there, and whatever has nowhere to go keeps up all that lies behind it)
+            What::Cube | What::Load => vec!["cuber"],
             _ => vec![],
         }
     }
@@ -537,6 +539,8 @@ impl<C: Slip + Default> Works<C> {
         // (where there is something on every peg, whatever was to be hung there goes the way of the rest: nobody is to hang on the Line for it, there are not so many frames)
         let pegs = g.st("pegs");
         if v == ["pegs"] && self.flow.kept(pegs).count() + coming[pegs as usize][1] as usize >= g.posts[pegs as usize].keeps as usize { v = self.ends_below(d, &|tag| self.dice(d.lot as u64, tag)); }
+        // (whoever has come out of the hatch behind the wall, or out of the mouth of the copyist, and is still to be shown to somebody who is up on the ring, does not get there any more: there is a press down here, and teeth)
+        if d.what == What::Head && from.is_some_and(|t| !v.iter().filter_map(|s| g.find(s)).any(|s| g.gets(t, s))) { v = vec!["cuber", "jaws", "shredder", "furnace"]; }
         let to = v.into_iter().filter_map(|s| g.find(s)).find(|s| {
             let post = &g.posts[*s as usize];
             // (whoever has been paid for is called from wherever they are, and has not got to go round once more because somebody else is before them)
@@ -613,10 +617,15 @@ impl<C: Slip + Default> Works<C> {
         // (everything that is not wanted ends up with one of these two. When there is no end to it they do not look at each of them for so long; and only whoever holds up everybody else is in a hurry:
         // the careful bay takes as long as it takes, and so does the press)
         match g.posts[s as usize].make {
+            "stacker" if self.rules.full && wait >= 4 => goes.min(0.66),
             "stacker" if self.rules.full && (wait >= 2 || self.flow.kept(s).count() > self.rules.stack as usize) => goes.min(0.74),
             "vault" if self.rules.full && wait >= 2 => goes.min(0.80),
-            "weigh" | "receive" | "hang" | "strip" | "sorter" | "vault" | "stacker" | "furnace" | "jaws" | "hopper" | "headline" => goes,
             // (nobody waits: then they take their time)
+            "strip" | "sorter" if self.rules.full && wait < 2 => [1.35, 1.2][wait],
+            "weigh" | "receive" | "hang" | "strip" | "sorter" | "vault" | "stacker" | "furnace" | "jaws" | "hopper" | "headline" => goes,
+            // (the press and the careful bay are not in a hurry as long as nobody is held up by it)
+            "cuber" if self.rules.full => [1.5, 1.4, 1.3, 1.0][wait.min(3)],
+            "undoer" | "header" if self.rules.full => [1.35, 1.2, 1.0][wait.min(2)],
             _ if self.rules.full => if wait == 0 { 1.2 } else { 1.0 },
             _ => goes,
         }
@@ -685,12 +694,14 @@ impl<C: Slip + Default> Works<C> {
         if now % if self.rules.full { 45_000 } else { 120_000 } == 0 {
             let v = free(self, "stacker");
             let old = |w: &Works<C>, some: bool| v.iter().copied().filter(|t| w.flow.tok(*t).c.slip().some == some).min_by_key(|t| (w.flow.tok(*t).c.slip().since, *t));
-            if v.len() > self.rules.stack as usize { if let Some(t) = old(self, false).or(old(self, true)) { send(self, t, Errand::Furnace); } }
+            // (where there is a queue before the fire they are hoisted up to the front, and lie there for a while in the light)
+            let queue = g.find_way("stacker.furnace").map_or(0, |w| self.flow.lanes[w as usize].q.len()) >= 2 && self.kept(g, "yard").len() < 16;
+            if v.len() > self.rules.stack as usize { if let Some(t) = old(self, false).or(old(self, true)) { send(self, t, if queue { Errand::Yard } else { Errand::Furnace }); } }
             else if v.len() > 8 && now % 600_000 == 0 { let x = self.dice(now, 0x43); let t = v[(self.dice(now, 0x44) * v.len() as f32) as usize]; if x < 0.30 { send(self, t, Errand::Yard) } else if x < 0.72 && !self.flow.tok(t).c.slip().clipped("forge") { send(self, t, Errand::Forge) } }
         }
         // ---- the yard in front has only so much room
         let yard = free(self, "yard");
-        if yard.len() > 18 { let t = yard[0]; send(self, t, Errand::Hopper); }
+        if yard.len() > if self.rules.full { 10 } else { 18 } { let t = yard[0]; send(self, t, Errand::Hopper); }
         // ---- the egg, at the end of a good shift
         if now % 800_000 == 400_000 && self.dice(now, 0x45) > 0.35 + 0.6 * self.rules.mercy {
             let v: Vec<Tok> = free(self, "vault").into_iter().filter(|t| { let d = self.flow.tok(*t).c.slip(); d.on && !d.clipped("forge") }).collect();
@@ -1019,7 +1030,7 @@ impl<C: Slip + Default> Works<C> {
             },
             "hopper" => {
                 if let Some(t) = on {
-                    let (kind, way) = self.gullet(k.d(t), t);
+                    let (kind, way) = self.gullet(g, k.d(t), t);
                     if let Some(o) = k.add("gulp", 2.0, &[t], &[(&rail, 1), (way, 1)]) { o.kind = kind; }
                     k.lies(s);
                     return k.v;
@@ -1027,10 +1038,10 @@ impl<C: Slip + Default> Works<C> {
                 let v = self.kept(g, "hopper");
                 let Some((n, t)) = v.first().copied() else { return k.v };
                 let d = k.d(t).clone();
-                let (kind, way) = self.gullet(&d, t);
+                let (kind, way) = self.gullet(g, &d, t);
                 if let Some(o) = k.add("gulp", 1.0, &[t], &[(way, 1)]) { (o.kind, o.place) = (kind, n as u8); }
                 // (several at once, if they are loads and limbs and go the same way)
-                let same: Vec<Tok> = v.iter().map(|x| x.1).filter(|x| { let e = k.d(*x); !e.some && matches!(e.what, What::Limb | What::Load) && self.gullet(e, *x).0 == kind }).take(4).collect();
+                let same: Vec<Tok> = v.iter().map(|x| x.1).filter(|x| { let e = k.d(*x); !e.some && matches!(e.what, What::Limb | What::Load) && self.gullet(g, e, *x).0 == kind }).take(4).collect();
                 if same.len() > 1 && same[0] == t { if let Some(o) = k.add("bolt", 0.3 + 1.2 * b(v.len() > 14), &same, &[(way, same.len())]) { (o.kind, o.place) = (kind, n as u8); } }
                 if d.what == What::Limb && d.grade >= 3 { if let Some(o) = k.add("pick", 1.5, &[t], &[("hopper.wash", 1)]) { o.place = n as u8; } }
                 if v.len() > 4 && self.dice(self.flow.now / 5000, 0x58) < 0.008 { k.add("cough", 3.0, &[], &[]); }
@@ -1068,7 +1079,10 @@ impl<C: Slip + Default> Works<C> {
                 else if let Some(t) = k.at("hopper.shredder") { k.add("load", 1.0, &[t], &[(to, 1)]); }
             }
             "cuber" => {
-                if let Some(t) = on {
+                // (what lies on the belt has to go as well, whoever hangs at the gate: when it is full nothing goes down the crop any more)
+                let heap = k.queue("belt.cuber");
+                let full = heap.len() >= 6 && self.did_last(s) != "bits" && heap.iter().take(5).all(|t| !k.d(*t).some);
+                if let Some(t) = on.filter(|_| !full) {
                     let d = k.d(t).clone();
                     let to = [(rail.as_str(), 1), ("cuber.stacker", 1)];
                     for (o, w) in [("cube", 1.0), ("slow", if self.rules.full { 1.9 } else { 0.6 } * b(d.some && d.on)), ("twice", if self.rules.full { 1.0 } else { 0.4 }), ("blind", 0.3 * b(d.some))] { k.add(o, w, &[t], &to); }
@@ -1080,9 +1094,12 @@ impl<C: Slip + Default> Works<C> {
                 // (what is loose, when there is enough of it for a cube, or when it has lain there for a while; but whoever is somebody by themselves)
                 let q = k.queue("belt.cuber");
                 if let Some(first) = q.first().copied() {
-                    if k.d(first).some { k.add("cube", 1.0, &[first], &[("cuber.stacker", 1)]); return k.v; }
-                    let v: Vec<Tok> = q.iter().copied().take_while(|t| !k.d(*t).some).take(5).collect();
-                    if v.len() >= 5 || k.d(first).looked + 240_000 < self.flow.now {
+                    let alone = |t: Tok| k.d(t).some || matches!(k.d(t).what, What::Cube | What::Load);
+                    if alone(first) { k.add("cube", 1.0, &[first], &[("cuber.stacker", 1)]); return k.v; }
+                    let v: Vec<Tok> = q.iter().copied().take_while(|t| !alone(*t)).take(5).collect();
+                    // (while somebody looks it does not wait until it has five of them: three do for a cube)
+                    let (few, long) = if self.rules.full { (3, 60_000) } else { (5, 240_000) };
+                    if v.len() >= few || k.d(first).looked + long < self.flow.now {
                         let bits = station::by_id("cuber").is_some_and(|m| m.option("bits").is_some());
                         k.add(if bits { "bits" } else { "cube" }, 1.0, &v, &[("cuber.stacker", 1)]);
                     }
@@ -1113,7 +1130,10 @@ impl<C: Slip + Default> Works<C> {
                 if let Some(m) = hot.filter(|_| !wanted) { for (o, w) in [("iron", 1.0), ("zincs", 0.5)] { k.add(o, w, &[m], &[("book.store", 1)]); } }
             }
             "stacker" => {
-                if let Some(t) = k.at("cuber.stacker").or(k.at("mangle.stacker")).or(k.at("forge.stacker")) {
+                // (the press has the most to send him; but what comes out of the mangle and from old Tom does not lie there all day for it)
+                let last = self.dice(self.flow.now / 5000, 0x5B) < 0.25;
+                let small = k.at("mangle.stacker").or(k.at("forge.stacker"));
+                if let Some(t) = small.filter(|_| last).or(k.at("cuber.stacker")).or(small) {
                     if self.flow.kept(s).count() < post.keeps as usize {
                         let n = self.flow.free_place(s).min(255) as u8;
                         let ware = k.d(t).what == What::Ware;
@@ -1123,7 +1143,10 @@ impl<C: Slip + Default> Works<C> {
                 }
                 let mut v: Vec<(u32, Tok, Errand, u16)> = self.flow.kept(s).filter_map(|(n, t)| { let d = t.c.slip(); let e = if d.what == What::Ware { Errand::Store } else { d.errand }; (e != Errand::None).then_some((if d.order == 0 { u32::MAX } else { d.order }, t.id, e, n)) }).collect();
                 v.sort_unstable_by_key(|x| (x.0, x.1));
+                let yard = g.find("yard").map_or(0, |y| (g.posts[y as usize].keeps as usize).saturating_sub(self.flow.kept(y).count() + g.find_way("stacker.yard").map_or(0, |w| self.flow.lanes[w as usize].q.len())));
                 for (_, t, e, n) in v {
+                    // (where nothing more goes into the yard he does not stand there with it in his arms: he takes the next)
+                    if e == Errand::Yard && yard == 0 { continue; }
                     let (o, way) = match e { Errand::Yard => ("yard", "stacker.yard"), Errand::Furnace | Errand::Hopper | Errand::Jaws => ("fire", "stacker.furnace"), Errand::Forge => ("fetch", "stacker.forge"), _ => ("fetch", "stacker.store") };
                     if let Some(o) = k.add(o, 1.0, &[t], &[(way, 1)]) { (o.place, o.kind) = (n.min(255) as u8, match way { "stacker.furnace" => 1, "stacker.forge" => 2, _ => 0 }); break; }
                 }
@@ -1160,11 +1183,15 @@ impl<C: Slip + Default> Works<C> {
                 // (a head is put in by the door, and so is one cube in three that has somebody in it: the name is read out from the slip. The others go up on the bell with the rest, on top of it,
                 // where one can see the whole hall)
                 let stood = k.at("stacker.furnace");
-                let read = stood.filter(|t| k.d(*t).some && (!self.rules.full || self.dice(*t as u64, 0x5A) < 0.34));
+                let read = [stood, k.at("hopper.furnace")].into_iter().flatten().find(|t| k.d(*t).some && (!self.rules.full || self.dice(*t as u64, 0x5A) < 0.34));
                 if let Some(t) = k.at("drop.furnace").or(read) { k.add("door", 1.0, &[t], &[]); return k.v; }
-                let mut q: Vec<Tok> = k.queue("stacker.furnace").into_iter().take(1).collect();
-                for w in ["magnet.furnace", "hopper.furnace", "jaws.furnace", "shredder.furnace"] { q.extend(k.queue(w)); }
-                q.truncate(6.min(space));
+                // (one at a time who is somebody, and they lie on top)
+                let (mut q, mut one) = (vec![], None);
+                for (w, most) in [("stacker.furnace", 1), ("magnet.furnace", 6), ("hopper.furnace", 6), ("jaws.furnace", 6), ("shredder.furnace", 6)] {
+                    for t in k.queue(w).into_iter().take(most) { if !k.d(t).some { q.push(t); } else if one.is_none() { one = Some(t); } else { break; } }
+                }
+                q.truncate(6.min(space) - one.is_some() as usize);
+                if let Some(t) = one { q.insert(0, t); }
                 // (the bell is worth ringing for three; or for one that has lain there for a while)
                 if q.len() >= 3 || stood.is_some() || q.iter().any(|t| k.d(*t).looked + 45_000 < self.flow.now) { k.add("bell", 1.0, &q, &[]); }
                 else if self.dice(self.flow.now / 5000, 0x55) < 0.02 { k.add("bank", 1.0, &[], &[]); }
@@ -1203,16 +1230,26 @@ impl<C: Slip + Default> Works<C> {
         }
     }
     /// Which of the four throats it goes down.
-    fn gullet(&self, d: &Docket, t: Tok) -> (u8, &'static str) {
+    /// (Where that one has something in it already whatever is nobody's goes down the next. One thing that does not go down keeps everything up that lies on it: the limbs, the belts, and in the end the careful
+    /// bays.)
+    fn gullet(&self, g: &Graph, d: &Docket, t: Tok) -> (u8, &'static str) {
         const WAY: [&str; 4] = ["hopper.jaws", "hopper.shredder", "hopper.cuber", "hopper.furnace"];
         let x = self.dice(t as u64, 0x57);
         let k = match d.what {
+            // (a cube goes into the fire, whoever is in it: it has been under the press, and there is no way for it from the belt before that)
+            What::Cube | What::Ware => 3,
             _ if d.some => 2,
             What::Load => if x < 0.40 { 0 } else if x < 0.75 { 1 } else { 3 },
             What::Trunk | What::Body => if x < 0.6 { 0 } else { 1 },
+            // (while somebody looks the press has something on its belt at all times: whoever is to come to it by the rail has a long way to go)
+            What::Limb if self.rules.full && x < 0.60 && ["hopper.cuber", "belt.cuber"].iter().filter_map(|w| g.find_way(w)).map(|t| self.flow.lanes[t as usize].q.len()).sum::<usize>() < 4 => 2,
             What::Limb => if x < 0.34 { 0 } else if x < 0.66 { 1 } else if x < 0.84 { 2 } else { 3 },
             _ => 3,
         };
+        let free = |k: usize| g.find_way(WAY[k]).is_some_and(|t| self.flow.space(g, t) > 0);
+        // (under the press comes what has the shape of somebody, or of a piece of them: anything else would lie before it for ever, and everything behind that)
+        let others: &[usize] = match d.what { _ if d.some => &[], What::Limb => &[0, 1, 3, 2], What::Load => &[0, 1, 3], What::Trunk | What::Body => &[0, 1, 2], _ => &[] };
+        let k = if free(k) { k } else { others.iter().copied().find(|k| free(*k)).unwrap_or(k) };
         (k as u8, WAY[k])
     }
 }
@@ -1572,13 +1609,47 @@ mod tests {
             }
         }
     }
+    /// While somebody stands there the house is as full as it can be, hour after hour; and then one single thing that has nowhere to go would be enough: it lies at the end of its belt, whatever comes after it lies
+    /// behind it, and in the end the careful bays have nowhere to put an arm, and everybody hangs where they hang. So nothing at all lies at the end of a way for long; and what lay there in an old world goes on.
+    #[test]
+    fn nothing_lies_before_a_machine_for_ever() {
+        for (house, seed) in [(0u8, 3u64), (1, 4), (0, 7), (1, 8)] {
+            let mut t = Toy::new(house, seed, Trade::CAPITAL, stretched(house));
+            t.run(10 * 60_000);
+            // (one that has somebody in it, and a barrow full: before the press, where neither is ever sent)
+            let w = t.g.tr("hopper.cuber");
+            for what in [What::Cube, What::Load] {
+                let c = Docket { what, some: false, grams: 40_000, ..Docket::default() };
+                t.grams[0] += c.grams as u64;
+                let id = t.w.flow.add(Where::Floor, None, crate::toy::Bare(c));
+                t.w.flow.put(id, w);
+            }
+            let mut since: std::collections::BTreeMap<Tok, (Tr, Ms)> = Default::default();
+            let mut worst = (0, String::new());
+            for minute in 10..360u64 {
+                let now = minute * 60_000;
+                t.run(now);
+                let ends: Vec<(Tok, Tr)> = t.w.flow.lanes.iter().enumerate().filter_map(|(w, l)| l.q.first().filter(|q| q.1 == t.g.ways[w].um).map(|q| (q.0, w as Tr))).collect();
+                since.retain(|k, v| ends.contains(&(*k, v.0)));
+                for (id, w) in ends {
+                    let at = since.entry(id).or_insert((w, now)).1;
+                    if now - at > worst.0 { let d = t.w.docket(id).expect("it is there"); worst = (now - at, format!("{house}/{seed}: at the end of {} lies {:?} with an errand to {:?}", t.g.ways[w as usize].id, d.what, d.errand)); }
+                }
+            }
+            println!("{house}/{seed}: the longest was {} minutes; {}", worst.0 / 60_000, worst.1);
+            if worst.0 >= 50 * 60_000 { t.dump(); }
+            assert!(worst.0 < 50 * 60_000, "{}, and has lain there for {} minutes", worst.1, worst.0 / 60_000);
+        }
+    }
     /// Somebody is at the levers for half a day, stops ways and stations and floors, puts out the light, and lifts people off their hooks. When everything has
     /// been put right again it goes as before within a day.
     #[test]
     fn whatever_is_done_to_it_it_works_again_next_day() {
-        for seed in 1..=6u64 {
+        // (`SEEDS=60` for whoever wants to know it exactly)
+        let most = std::env::var("SEEDS").ok().and_then(|n| n.parse().ok()).unwrap_or(6u64);
+        for seed in 1..=most {
             let house = (seed % 2) as u8;
-            let mut t = Toy::new(house, seed, Trade::CAPITAL, if seed > 3 { stretched(house) } else { usual(house) });
+            let mut t = Toy::new(house, seed, Trade::CAPITAL, if seed % 6 > 3 || seed % 6 == 0 { stretched(house) } else { usual(house) });
             let mut now = 0;
             for round in 0..5u64 { now = t.sabotage(now, seed * 100 + round); }
         }

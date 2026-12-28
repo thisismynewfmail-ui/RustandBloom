@@ -743,13 +743,22 @@ impl Stage {
         self.live[i] = Some(a);
     }
 
+    /// Whoever hangs in a scrap works, or has a lever there, does not say what anybody in the street would say to that: nobody calls "Hold on, I'm coming!" out of an iron frame. (What they do say stands with
+    /// the works: `mill/talk.rs`, `mill/words.rs`.)
+    fn has_other_words(&self, id: Id, t: &Topic) -> bool {
+        matches!(t, Topic::Blood | Topic::Answer | Topic::Naked | Topic::Halt | Topic::Raiders | Topic::Calm | Topic::Comfort | Topic::Shock)
+            && (self.soc.p(id).droid.as_deref().is_some_and(|d| d.berth.line().is_some()) || self.soc.works_there(id).is_some())
+    }
+
     /// The same, at so many decibels.
     pub fn utter_at(&mut self, a: &mut Live, to: Id, t: &Topic, loud: f32) {
+        if self.has_other_words(a.id, t) { return; }
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
         self.speak(a, to, text, loud);
     }
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
+        if self.has_other_words(a.id, t) { return; }
         let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
         let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), Topic::Droid(k, _) => clockwork::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);

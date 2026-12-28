@@ -7,7 +7,7 @@ extends RefCounted
 ## `descent`: down through all of it on foot instead, for what that costs and sounds like (`studio_descent.gd`).
 ## `follow=front` goes along with one of them, from the counter to wherever their letter sends them: somebody of the town brings theirs in, now (`follow=last`: whoever was given up last; a number: whoever
 ## has that number). `pics=12` of them at the most, `gap=30` seconds between two on the Line; `long=1500` seconds it goes on at the most; `slow=1` in steps of a twentieth of a second all the way. What is
-## seen on each is printed: when, where, and in the middle of what.
+## seen on each is printed: when, where, and in the middle of what. `blind=1`: only that, and no picture; so it goes without a window as well (`godot --headless`), and needs little room.
 ##
 ## `heard=1` writes down all that is said meanwhile, over whoever's head it stands; `hud=1` has it in the picture.
 ##
@@ -153,15 +153,18 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 		if not due.is_empty() and now >= due[0]:
 			due.pop_front()
 			since = 0.0
-			eye.disable_3d = false
-			for k in 6:
-				_stand(game, f["from"], f["to"])
-				await game.get_tree().process_frame
-			await RenderingServer.frame_post_draw
-			pics.append(eye.get_texture().get_image())
-			eye.disable_3d = true
-			# (put away at once: it is a long way down, and one never knows whether one is let go on)
-			Works.sheet_of(pics, 1, int(a.get("cols", "4"))).save_png(a["shot"])
+			if a.has("blind"):
+				pics.append(null)
+			else:
+				eye.disable_3d = false
+				for k in 6:
+					_stand(game, f["from"], f["to"])
+					await game.get_tree().process_frame
+				await RenderingServer.frame_post_draw
+				pics.append(eye.get_texture().get_image())
+				eye.disable_3d = true
+				# (put away at once: it is a long way down, and one never knows whether one is let go on)
+				Works.sheet_of(pics, 1, int(a.get("cols", "4"))).save_png(a["shot"])
 			var what := ""
 			if was != "":
 				var d: Dictionary = world.works_desk(lot, was)

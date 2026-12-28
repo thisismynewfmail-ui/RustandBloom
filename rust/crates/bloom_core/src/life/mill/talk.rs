@@ -292,6 +292,9 @@ impl Society {
         let ear = &self.works.mills.ear;
         let t = pick(&sets, if matches!(s.who, Voice::Second | Voice::Watcher) && !has(&sets, s.who, about) { Voice::Victim } else { s.who }, about, temper, &k, &|t| ear.had(t), &mut r)?;
         self.works.mills.ear.keep(&t);
+        // (whoever wrote that down for them did not know at which hour they would say it)
+        let good = format!("Good {}", part_of_day(self.clock.hour()));
+        let t = t.replace("Good evening", &good).replace("Good morning", &good);
         let text = voice(t, self.p(who), &mut r);
         Some(Spoken { who, to: if to == who { 0 } else { to }, text, loud })
     }

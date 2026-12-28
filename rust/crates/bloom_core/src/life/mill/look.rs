@@ -336,7 +336,7 @@ impl Stage {
             self.soc.noted(id);
         }
         let from: [f32; 3] = out.into();
-        self.soc.set(owner, crate::life::mind::Errand { goal: crate::life::mind::Goal::Refit, lot: Some(l), spot: u16::MAX, with: 0, set_out: now, arrive: now + 3.0, until: now + 60.0, from, to: door.into(), why: "it has been decided".into(), task: 0, haste: false });
+        self.soc.set(owner, crate::life::mind::Errand { goal: crate::life::mind::Goal::Refit, lot: Some(l), spot: u16::MAX, with: 0, set_out: now, arrive: now + 3.0, until: now + 240.0, from, to: door.into(), why: "it has been decided".into(), task: 0, haste: false });
         for id in [owner, it] { self.embody(id); }
         Some((owner, it))
     }

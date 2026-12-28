@@ -44,7 +44,7 @@ fn owners() {
         for k in gone {
             let (a, whom, since) = had.remove(&k).expect("just looked");
             let done = matches!(a.as_str(), "Sell" | "Trade") && s.p(whom).droid.as_deref().is_none_or(|d| d.owner != k);
-            *ended.entry(format!("{a}: {}", if done { "done" } else { "not done" })).or_default() += 1;
+            *ended.entry(format!("{a}: {}", if !matches!(a.as_str(), "Sell" | "Trade") { "over" } else if done { "done" } else { "not done" })).or_default() += 1;
             if matches!(a.as_str(), "Sell" | "Trade") { eprintln!("  {} of {:?}: {a} {}, after {:.1} hours: {}", s.p(k).name(), s.p(k).town, s.p(whom).given, (s.clock.t - since) / 60.0, if done { "done" } else { "let it be" }); }
         }
         went += s.errands.iter().flatten().filter(|e| e.goal == crate::life::mind::Goal::Refit).count();
