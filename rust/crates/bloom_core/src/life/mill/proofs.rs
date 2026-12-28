@@ -97,6 +97,27 @@ fn a_table(s: &Society, l: Place) -> String {
     let heads = m.souls().filter(|t| m.works.docket(t.0).is_some_and(|d| d.what == What::Head)).count();
     format!("on the Line {line} (and {} that are nobody's), in the hall {}, heads {heads} (on the wall {}), pegs {}, stack {}, crop {}, Store {}, pages {}, crew {}, orders {}", m.works.waiting(false), m.gate.len(), kept("vault"), kept("pegs"), kept("stacker"), kept("hopper"), m.store.len(), m.lots.len(), m.crew.len(), m.orders.len())
 }
+/// What stands, and what for: for whoever wants to know why it goes no further.
+fn what_stands(s: &Society, l: Place) -> String {
+    let m = mill(s, l);
+    let g = plan_of(m.house);
+    let f = &m.works.flow;
+    let frames = f.toks.iter().filter(|t| t.c.docket.framed || t.c.docket.what == What::Frame).count();
+    let on_the_line = f.toks.iter().filter(|t| t.c.docket.what == What::Frame && matches!(t.at, Where::On(_))).count();
+    let mut v = vec![format!("{frames} frames, {on_the_line} of them go round with nobody in them, {} on the wheel; rush {}; paid for {}", f.kept(g.st("hang")).count(), f.rush, f.toks.iter().filter(|t| t.c.docket.errand == Errand::Owner).count())];
+    for (k, p) in g.posts.iter().enumerate().filter(|p| !p.1.make.is_empty()) {
+        let q = &f.posts[k];
+        if q.run.is_some() && !q.stuck && !q.halt { continue; }
+        let door: Vec<String> = f.at_door(g, k as St).iter().map(|d| { let c = &f.tok(d.1).c.docket; format!("{} {:?} {:?} {:?}", g.ways[d.0 as usize].id, c.what, c.letter, c.errand) }).collect();
+        let can: Vec<&str> = m.works.offers(g, k as St).iter().map(|o| o.option).collect();
+        let full: Vec<&str> = g.ways_out(k as St).filter(|w| f.space(g, *w) == 0).map(|w| g.ways[w as usize].id.as_str()).collect();
+        if q.stuck || q.halt || !door.is_empty() { v.push(format!("{}{}{}: at the gate {door:?}, could {can:?}, no room on {full:?}", p.id, if q.stuck { " is stuck" } else { "" }, if q.halt { " is stopped" } else { "" })); }
+    }
+    let mut on: std::collections::BTreeMap<String, usize> = Default::default();
+    for t in f.toks.iter().filter(|t| t.c.docket.framed) { if let Where::On(w) = t.at { *on.entry(format!("{:?} {:?} {:?} to {:?} on {}", t.c.docket.what, t.c.docket.letter, t.c.docket.errand, t.to.map(|s| g.posts[s as usize].id), g.ways[w as usize].id)).or_default() += 1; } }
+    v.push(format!("on the Line: {on:?}"));
+    v.join("\n    ")
+}
 fn at_work(s: &Society, l: Place) -> usize {
     mill(s, l).works.flow.posts.iter().filter(|p| p.run.is_some()).count()
 }
@@ -517,6 +538,7 @@ fn a_works_that_goes_on_for_days_does_not_fill_up_or_run_dry() {
             let hung = m.works.flow.toks.iter().filter(|t| t.c.docket.framed && t.c.docket.some).count();
             let dead = m.lots.iter().filter(|t| t.steps.iter().any(|x| matches!(x.1, Step::Ended(_)) && x.0 > s.clock.t - DAY)).count();
             eprintln!("day {}: {} jobs, {} new numbers, {} new people, {dead} ended, {hung} hang, haste {:.2}; {}", d + 1, m.works.jobs - jobs, s.works.mills.next_lot - lot, s.people.len() - people, m.works.rules.haste, a_table(&s, y));
+            if looked_at && hung < 14 { eprintln!("    {}", what_stands(&s, y)); }
             assert!(hung >= if looked_at { 8 } else { 4 }, "nobody hangs there any more");
             assert!(m.gate.len() < 12 && hung < 46, "it fills up");
             assert!(kept("vault") > 12 && kept("vault") <= g.posts[g.st("vault") as usize].keeps as usize);

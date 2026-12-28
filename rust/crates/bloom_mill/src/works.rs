@@ -205,10 +205,12 @@ pub struct Rules {
     pub full: bool,
     /// something hangs on every peg
     pub crammed: bool,
+    /// there are two careful bays, one after the other along the gallery
+    pub two: bool,
 }
 impl Default for Rules {
     fn default() -> Rules {
-        Rules { mercy: 0.2, haste: 0.4, price: 1.0, keep: [14, 10], wall: 60, pegs: 84, stack: 64, short: 6, full: false, crammed: false }
+        Rules { mercy: 0.2, haste: 0.4, price: 1.0, keep: [14, 10], wall: 60, pegs: 84, stack: 64, short: 6, full: false, crammed: false, two: false }
     }
 }
 
@@ -520,7 +522,8 @@ impl<C: Slip + Default> Works<C> {
         };
         // (it is far from one bay to the next, and nobody is to stand there with a hand on the lever and wait: at full stretch there is always one more on the way)
         // (and it is a long way down to the press, and it is not long at work with anybody)
-        if self.rules.full && d.framed { n + 1 + (id == "cuber") as u8 } else { n }
+        // (and the second of two bays is there for whoever would have to wait at the first)
+        if self.rules.full && d.framed { n + (id != "undoer.a" || !self.rules.two) as u8 + (id == "cuber") as u8 } else { n }
     }
     /// It is told where to go, if there is anywhere, and room there. Says whether. On the Line nobody is called from further off than [`CALL`]: whoever is on the
     /// other side of the house would keep a place that others go past.
@@ -563,6 +566,7 @@ impl<C: Slip + Default> Works<C> {
         let mut coming = self.coming(g);
         let pegs = g.st("pegs");
         self.rules.crammed = self.flow.kept(pegs).count() + 4 > g.posts[pegs as usize].keeps as usize;
+        self.rules.two = g.find("undoer.b").is_some();
         // ---- somebody stands upstairs with their hand out. Then a bell rings all the way down, and the whole Line goes three times as fast until they are up
         let paid = |t: &Token<C>| { let d = t.c.slip(); d.errand == Errand::Owner && d.framed && matches!(t.at, Where::On(w) if g.ways[w as usize].kind == Kind::Rail) };
         self.flow.rush = if self.flow.toks.iter().any(paid) { RUSH } else { 0 };
@@ -612,7 +616,8 @@ impl<C: Slip + Default> Works<C> {
             "stacker" if self.rules.full && (wait >= 2 || self.flow.kept(s).count() > self.rules.stack as usize) => goes.min(0.74),
             "vault" if self.rules.full && wait >= 2 => goes.min(0.80),
             "weigh" | "receive" | "hang" | "strip" | "sorter" | "vault" | "stacker" | "furnace" | "jaws" | "hopper" | "headline" => goes,
-            _ if self.rules.full => 1.0,
+            // (nobody waits: then they take their time)
+            _ if self.rules.full => if wait == 0 { 1.2 } else { 1.0 },
             _ => goes,
         }
     }
@@ -638,8 +643,8 @@ impl<C: Slip + Default> Works<C> {
         Low {
             souls: if hall == 0 && coming < 4 && wheel > 1 { 3 + (self.dice(k, 0x71) * 4.0) as u8 } else { 0 },
             body: wheel > 3 && nobodys < 4 && on("receive.hang") < 2 && self.dice(k, 0x72) < 0.05,
-            // (what comes down from the pegs goes the same way, and goes first)
-            load: self.flow.kept(g.st("hopper")).count() + on("yard.hopper") < if self.flow.kept(g.st("pegs")).count() > self.rules.pegs as usize + 5 { 2 } else { 8 } && self.dice(k, 0x73) < 0.6 && g.find_way("yard.hopper").is_some_and(|t| self.flow.room(g, t)),
+            // (what comes down from the pegs goes the same way, and goes first; and so does what is on its way into the fire)
+            load: self.flow.kept(g.st("hopper")).count() + on("yard.hopper") < if self.flow.kept(g.st("pegs")).count() > self.rules.pegs as usize + 5 || on("jaws.furnace") + on("shredder.furnace") + on("hopper.furnace") > 12 { 2 } else { 8 } && self.dice(k, 0x73) < 0.6 && g.find_way("yard.hopper").is_some_and(|t| self.flow.room(g, t)),
         }
     }
     /// Where whoever is only a head goes when nobody wants them and there is no place for them: into the cube, more often than not.

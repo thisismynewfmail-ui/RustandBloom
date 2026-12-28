@@ -160,6 +160,8 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 			await RenderingServer.frame_post_draw
 			pics.append(eye.get_texture().get_image())
 			eye.disable_3d = true
+			# (put away at once: it is a long way down, and one never knows whether one is let go on)
+			Works.sheet_of(pics, 1, int(a.get("cols", "4"))).save_png(a["shot"])
 			var what := ""
 			if was != "":
 				var d: Dictionary = world.works_desk(lot, was)
@@ -175,8 +177,6 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 		since += step
 	if pics.is_empty():
 		print("nothing was to be seen")
-		return
-	Works.sheet_of(pics, 1, int(a.get("cols", "4"))).save_png(a["shot"])
 
 
 ## Whoever has made up their mind, and whoever comes along with them, from a few steps before them: until they are at the counter. If they are not to be seen, the scales.
@@ -197,12 +197,15 @@ static func _hears(game: Node, had: Dictionary, now: float) -> void:
 		if had.has(k):
 			continue
 		had[k] = true
+		var at: Vector3 = b["at"]
+		var far := at.distance_to(game.player.cam.global_position) if at != Vector3.ZERO else 0.0
+		if far > 24.0:
+			continue
 		var name := "somebody"
 		for p in game.world.people():
 			if p["id"] == b["who"]:
 				name = p["name"]
-		var at: Vector3 = b["at"]
-		print("      %5.1f s  %s, %s: \"%s\"" % [now, name, "%.0f m off" % at.distance_to(game.player.cam.global_position) if at != Vector3.ZERO else "not to be seen", b["text"]])
+		print("      %5.1f s  %s, %s: \"%s\"" % [now, name, "%.0f m off" % far if at != Vector3.ZERO else "not to be seen", b["text"]])
 
 
 ## With one's eyes there, looking at that.

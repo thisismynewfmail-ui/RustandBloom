@@ -89,6 +89,8 @@ fn main() {
         }
         for id in ["vault", "pegs", "stacker"] { for (_, x) in t.w.flow.kept(t.g.st(id)) { *want.entry(format!("kept at {id}: letter {:?}, wants {:?}", x.c.0.letter, x.c.0.errand)).or_default() += 1; } }
         for x in t.w.flow.toks.iter().filter(|x| x.c.0.what == What::Head && matches!(x.at, bloom_mill::flow::Where::On(_))) { *want.entry(format!("head {:?} {:?}, to {:?}, wants {:?}", x.c.0.letter, x.c.0.errand, x.to.map(|s| t.g.posts[s as usize].id), t.w.next_for(&x.c.0))).or_default() += 1; }
+        let frames = t.w.flow.toks.iter().filter(|x| x.c.0.framed || x.c.0.what == What::Frame).count();
+        println!("   frames {frames}, rush {}, paid for {}", t.w.flow.rush, t.w.flow.toks.iter().filter(|x| x.c.0.errand == bloom_mill::works::Errand::Owner).count());
         if std::env::var("WANT").is_ok() { for (k, n) in &want { println!("   {n:3} {k}"); } }
         println!("   heads on the ring {}", t.w.flow.toks.iter().filter(|x| x.c.0.what == What::Head && matches!(x.at, bloom_mill::flow::Where::On(_))).count());
         println!("   wall {}, pegs {}, stack {}, heap {}, crop {}, bath {}, yard {}, wheel {}", kept("vault"), kept("pegs"), kept("stacker"), kept("magnet"), kept("hopper"), kept("furnace"), kept("yard"), kept("hang"));
