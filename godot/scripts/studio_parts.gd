@@ -394,13 +394,22 @@ static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
 
 ## Whatever runs on a head and is nearest does something, and is photographed at several moments of it: `do=sale at=0.4,1.6,2.8 by=1`
 ## (0 nobody has asked for it, 1 the player, -1 whoever is nearest to them).
-static func _moments(game: Node, args: Dictionary, o: Dictionary, word: String) -> void:
+static func _moments(game: Node, args: Dictionary, o: Dictionary, word: String, whom: PackedInt64Array) -> void:
 	var w: BloomWorld = game.world
 	var t0 := Time.get_ticks_msec()
 	while not w.heads_ready()["ready"] and Time.get_ticks_msec() - t0 < 90000:
 		await game.get_tree().process_frame
 	var by := int(o.get("by", "0"))
-	var long := w.head_tries(o["do"], w.who_near(0) if by < 0 else by)
+	if by < 0:
+		# (somebody grown who is about, and is not in one of these themselves)
+		for k in 40:
+			var id: int = w.who_near(k)
+			var p: Dictionary = w.person(id)
+			if id > 1 and not whom.has(id) and p.get("adult", false) and p.get("alive", false):
+				by = id
+				break
+		print("asked by ", w.person(by).get("name", "nobody"))
+	var long: float = w.head_tries(o["do"], maxi(by, 0))
 	print("%s: %s, for %.1f s; %s" % [word, o["do"], long, w.heads_ready()])
 	var n := 0
 	for at in String(o.get("at", "0.3,1.0,2.0,3.0,4.0")).split(",", false):
@@ -452,7 +461,7 @@ static func _album(game: Node, args: Dictionary) -> void:
 		for i in 4:
 			await RenderingServer.frame_post_draw
 		if o.has("do"):
-			await _moments(game, args, o, words[0])
+			await _moments(game, args, o, words[0], was)
 			continue
 		var to := String(args["shot"]).get_base_dir().path_join(words[0] + ".png")
 		game.get_viewport().get_texture().get_image().save_png(to)

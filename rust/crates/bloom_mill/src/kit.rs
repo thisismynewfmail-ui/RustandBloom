@@ -102,6 +102,8 @@ pub struct Bench {
     pub lamps: Vec<Lamp>,
     pub joins: Vec<crate::rig::Join>,
     pub arms: Vec<crate::rig::Arm>,
+    /// which of them have a shoulder that looks to the side (`Rig::sideways`)
+    pub sideways: Vec<usize>,
     /// what nobody walks through: corners below and above, in the room it stands in
     pub solid: Vec<[f32; 6]>,
     pub dice: Dice,
@@ -142,7 +144,7 @@ impl Bench {
     pub fn new(seed: u64) -> Bench {
         Bench {
             bones: vec![Bone { name: "base".into(), on: 0, rest: Affine3A::IDENTITY, free: false }],
-            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], solid: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
+            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], sideways: vec![], solid: vec![], dice: Dice::new(seed), paint: Dice::new(crate::dice::mix(seed ^ 0xC010)), dry: false, bare: false, bone: BASE, xf: Affine3A::IDENTITY,
         }
     }
 

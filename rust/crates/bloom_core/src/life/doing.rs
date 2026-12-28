@@ -332,7 +332,8 @@ impl Stage {
             place: w.place,
             at: room.inverse().transform_point3(if w.at == Vec3::ZERO { if w.by == 0 { room.transform_point3(Vec3::new(0.0, 1.5, -2.0)) } else { from + Vec3::Y * 1.5 } } else { w.at }),
             mind,
-            kind: w.kind,
+            // (on a rack it makes a difference whether that place stands forward already)
+            kind: if make == "rack" { (self.heads.busy.forward.get(&q.id) == Some(&(w.place as f32 + 1.0))) as u8 } else { w.kind },
             ..Default::default()
         };
         let (long, serves) = nominal(make, w.what);
@@ -365,12 +366,23 @@ impl Stage {
     }
 
     /// For photographs, and for whoever goes through all that there is: the one that is nearest to a place does that now, whoever is to have asked for it, and whether anybody would.
-    /// Which one that is, and how long it takes.
+    /// Which one that is, and how long it takes. (Somebody who is there goes up to it and asks for it as anybody would, and pays, if that is what it is.)
     pub fn has_it_do(&mut self, near: Vec3, by: Id, what: &str) -> Option<(u32, f32)> {
         let far = |q: &Prop| (Vec3::from(q.pos) - near).length();
         let q = self.about(near, 16.0, 6.0, |q| berths::make_of(q.kind).is_some()).into_iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
         let make = berths::make_of(q.kind)?;
-        let what = TIMES.iter().filter(|t| t.0 == make || t.0.is_empty()).flat_map(|t| t.1).find(|o| o.0 == what)?.0;
+        let known = TIMES.iter().filter(|t| t.0 == make || t.0.is_empty()).flat_map(|t| t.1).find(|o| o.0 == what).map(|o| o.0);
+        let what = known.or((what == "choose" && make == "rack").then_some("choose"))?;
+        if by > PLAYER {
+            let (to, at) = (self.before(&q), Vec3::from(q.pos));
+            let step = if what == "sale" { Step::Pay { prop: q.id, at, price: 3.0 } } else { Step::Ask { prop: q.id, at, what, of: Vec3::ZERO } };
+            let a = self.get_mut(by)?;
+            a.halt();
+            (a.act, a.tgt, a.t) = (Act::None, None, 0.0);
+            a.plan.push_front(step);
+            a.plan.push_front(Step::Go { to, ok: 0.5, pace: Pace::Walk });
+            return Some((q.id, nominal(make, what).0 + 4.0));
+        }
         let place = self.whoever_is_in(q.id).first().map_or(0, |v| v.0);
         let at = if by == 0 { near + Vec3::Y * 1.5 } else { self.shade(by).map_or(near, |s| s.eye) };
         Some((q.id, self.does_so(&q, Wish { much: 3.0, at, ..Wish::new(what, place, by) })))
@@ -662,6 +674,17 @@ impl Stage {
                 },
                 _ => {}
             },
+            // (not at this hour; or not to them)
+            Trade::Till if matches!(what, "price" | "naught") && here.is_some_and(|l| !self.soc.keeps_open(l, now) && !self.soc.lots.get(&l).is_some_and(|f| f.owner == by || f.staff.contains(&by))) => {
+                (w.what, w.kind) = ("refuse", 1);
+                note = self.one_of(id, lines("shut"));
+                w.after.push(says(note.clone()));
+            }
+            Trade::Till if what == "price" && by != 0 && self.soc.p(id).tie(by).is_some_and(|t| t.like < -0.5 || t.fear > 0.6) => {
+                w.what = "refuse";
+                note = self.one_of(id, lines("refuse"));
+                w.after.push(says(note.clone()));
+            }
             Trade::Till => match what {
                 "price" => {
                     let text = if by == PLAYER { self.weighed() } else { format!("That comes to {}.", coins(much)) };
@@ -759,7 +782,11 @@ impl Stage {
                     *self.heads.busy.begun.entry(id).or_insert(0) += 1;
                     if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.dread = (d.dread + 0.03).min(1.0) }
                     self.soc.p_mut(id).mood.add("fear", 0.2);
-                    if !quiet { w.after.push(After::Says(self.one_of(id, lines("again")), 0.4)) }
+                    if !quiet {
+                        let l = self.one_of(id, lines("again"));
+                        (w.much, w.kind) = (l.chars().count() as f32, l.ends_with('?') as u8);
+                        w.after.push(After::Says(l, 0.4));
+                    }
                 }
                 _ => {}
             },
@@ -1305,7 +1332,7 @@ impl Stage {
         if on && q.kind == p::WAKING_FRAME {
             // the first thing that it says is written down
             let first = self.one_of(id, lines("wake"));
-            w.much = first.chars().count() as f32;
+            (w.much, w.kind) = (first.chars().count() as f32, first.ends_with('?') as u8);
             w.after.push(After::Says(first, 0.4));
         }
         self.does_so(&q, w);

@@ -325,28 +325,6 @@ macro_rules! lab {
 }
 use super::book::Art as Art_;
 
-
-// ---------------------------------------------------------------- the list
-
-/// What they are made of when nobody has said otherwise.
-const WORK: Paint = Paint { shell: 0xD8A81C, second: 0x68707A, trim: 0x20222A, joint: 0xA8B0BC, rubber: 0x26282E, glow: 0xFFB040, livery: Livery::Plain, badge: Badge::None };
-/// What they can do, set against somebody who gets tired.
-const HEFT: Can = Can { speed: 0.86, lift: 4.0, deft: 0.60, hit: 3.0, guard: 0.55, sight: 1.0, hearing: 0.9 };
-/// And what the works meant them to be like.
-const TOIL: Mind = Mind { open: 0.42, consc: 0.80, extra: 0.38, agree: 0.60, neuro: 0.34, novelty: 0.32, aggro: 0.30, empathy: 0.55, self_control: 0.78, bond: 0.60, learn: 0.42, passion: 0.34, stray: 0.60 };
-
-macro_rules! lab {
-    ($id:literal $name:literal $maker:literal $price:literal $common:literal $voice:ident $blurb:literal [$($tag:literal)*] [$($job:ident)*] [$($home:ident)*] $mould:ident Build { $($b:tt)* } Paint { $($p:tt)* } Can { $($c:tt)* } Mind { $($m:tt)* } $part:path, $paint:path, $face:path) => {
-        Model {
-            id: $id, name: $name, maker: $maker, blurb: $blurb,
-            build: Build { mould: Some(&$mould), $($b)* ..HIM }, paint: Paint { $($p)* ..WORK }, can: Can { $($c)* ..HEFT }, mind: Mind { $($m)* ..TOIL },
-            tags: &[$($tag),*], jobs: &[$(Role::$job),*], homes: &[$($home),*], price: $price, common: $common, gear: Gear::Legs, arms: true, voice: Voice::$voice,
-            art: Art_::Labor({ static A: Art = Art { part: $part, paint: $paint, face: $face }; &A }),
-        }
-    };
-}
-use super::book::Art as Art_;
-
 /// Whose streets those are seen in that the scrap works makes for itself: nobody's.
 pub const NOBODYS: u8 = 250;
 

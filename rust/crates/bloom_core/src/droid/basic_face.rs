@@ -1,11 +1,11 @@
 //! The faces of basic humanoids: a cursor, a dial, a price, a row of slats. They were given these to say READY with, and
-pub use super::knackers::{gleaner_face as gleaner, remnant_face as remnant};
 //! they have to say everything with them.
 //!
 //! All of them read the same `FaceState` as a face of flesh does, through `Feel`, which says it in few enough words for a
 //! thing that has only one lamp. What is lit is drawn as light (`Lit`): so bright, with a glow about it, and burnt in
 //! where it has stood too long.
 
+pub use super::knackers::{gleaner_face as gleaner, remnant_face as remnant};
 use super::shell::{letter, long};
 use super::visage::{self, Mask};
 use crate::body::face::{FaceState, Glint, FACE};

@@ -7,6 +7,7 @@ extends DroidPage
 ## (`life/bay.rs`); whoever it is about lies there meanwhile, and as long as nothing else has been chosen one can look on.
 
 const TABS := [["Mend", "toolbox"], ["Spray", "spark"], ["Plate", "knot"]]
+const TWICE := [["Twice", "droid"]]  # (where androids are made they make another of somebody as well: that is a page of its own)
 const GLASS := Vector2(300, 300)
 const ONE := 0.35  # seconds for each while they are being written down
 const GOOD := ["Broken", "Bare", "Failing", "Worn", "Sound", "Pristine"]
@@ -159,7 +160,13 @@ func paint() -> void:
 	var r := middle(1330, 736)
 	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The works")), 15, "title", 380.0), "toolbox", "lamp" if _job.is_empty() else "lamp_ice")
 	r.position = q.position - Vector2(23, 24)
-	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(306, 34)), TABS, tab, func(i): tab = i; said = ""; _look())
+	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(306, 34)), TABS + (TWICE if d.get("makes", false) else []), tab, func(i):
+		if i < 3:
+			tab = i
+			said = ""
+			_look()
+		else:
+			_swap("another", lot))
 	# (who there is to do it, and how well they can, before one pays)
 	var best := int(d.get("best", 0))
 	var word := "There is nobody here who could do that" if best == 0 else ("Nobody is at the bench just now" if int(d.get("busy", 0)) == 0 else ("One of them is at the bench" if int(d["busy"]) == 1 else "%d of them are at the benches" % int(d["busy"])))

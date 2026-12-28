@@ -524,6 +524,10 @@ pub fn tool_at(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, roll: f32) -> Affine
     let a = &rig.arms[arm];
     let (d, foot) = (way.normalize_or(Vec3::NEG_Y), foot_of(rig, arm));
     let w = tip - d * a.l3;
+    if rig.sideways.contains(&arm) {
+        let l = foot.inverse().transform_point3(w);
+        return crate::rig::sideways(w, d, (foot * Affine3A::from_rotation_y((-l.x).atan2(-l.z))).transform_vector3(Vec3::X), roll);
+    }
     let front = if a.free { (w - Vec3::from(foot.translation)).normalize_or(Vec3::NEG_Z) } else {
         let l = foot.inverse().transform_point3(w);
         (foot * Affine3A::from_rotation_y((-l.x).atan2(-l.z))).transform_vector3(Vec3::NEG_Z)
@@ -533,13 +537,15 @@ pub fn tool_at(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, roll: f32) -> Affine
     Affine3A::from_mat3_translation(Mat3::from_axis_angle(d, roll.to_radians()) * Mat3::from_cols(y.cross(z), y, z), w)
 }
 /// How far a hand ([`crate::arm::Tool::Hand`], tongs) has to be turned about the way it points, so that whatever runs along `along` lies across its palm. Of the two ways there are
-/// it says the shorter.
-pub fn across_palm(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, along: Vec3) -> f32 {
+/// it says the one in which the fingers come round from `fingers`; the shorter, if that says nothing.
+pub fn across_palm(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, along: Vec3, fingers: Vec3) -> f32 {
     let x = tool_at(rig, arm, tip, way, 0.0);
     let d = way.normalize_or(Vec3::NEG_Y);
     let (a, b) = (x.transform_vector3(Vec3::X), (along - d * along.dot(d)).normalize_or(x.transform_vector3(Vec3::X)));
     let deg = a.cross(b).dot(d).atan2(a.dot(b)).to_degrees();
-    if deg > 90.0 { deg - 180.0 } else if deg < -90.0 { deg + 180.0 } else { deg }
+    let other = if deg > 0.0 { deg - 180.0 } else { deg + 180.0 };
+    let round = |deg: f32| -tool_at(rig, arm, tip, way, deg).transform_vector3(Vec3::Z).dot(fingers);
+    if (round(deg) - round(other)).abs() > 0.02 { if round(deg) > round(other) { deg } else { other } } else if deg.abs() > 90.0 { other } else { deg }
 }
 /// How a tool has to stand for a thing that lies in it like that (`lies`, measured from the tool) to come to be at `at`: where its business end goes, which way it points, how far it
 /// is turned. The thing may be turned about its own length (y): it is, until the hand comes as nearly as it can from `from`. Says how the thing will be, too.

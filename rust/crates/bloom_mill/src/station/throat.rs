@@ -20,7 +20,7 @@ use super::*;
 use crate::body::{Feeling, J};
 use crate::dice::{mix, stir, Dice};
 use crate::kit::{Id, P3};
-use crate::paint::Stuff;
+use crate::paint::{Facing, Stuff, Tile, Weave};
 use crate::rig::{Cord, Join, Spot, Way};
 use crate::score::{Deed, Dof, Ease, Fx, Hand, Voice, What};
 use crate::stuff as S;
@@ -184,6 +184,26 @@ pub fn gut(k: &mut Bench, name: &str, a: (Id, P3, P3), b: (Id, P3, P3), long: f3
     first
 }
 
+/// The same stuff for small pieces. They are all edge, and rust begins at edges: as they come there would be nothing else to be seen of them. `rust`: how much of it has, all the same.
+pub fn clean(m: Stuff, rust: f32) -> Stuff {
+    m.weave(Weave::Cast).rust(rust - 0.12, 3.0).run(0.15)
+}
+/// Whatever has been made since there were so many paintings, painted again like that: for arms, whose castings come out of the box half rusted.
+pub fn cleaned(k: &mut Bench, since: usize, rust: f32) {
+    for t in &mut k.tiles[since..] {
+        if t.stuff.glow > 0.0 || !matches!(t.stuff.weave, Weave::Plate(_) | Weave::Cast) { continue; }
+        *t = Tile::of(clean(t.stuff, rust), t.w, t.h, Facing::Side, k.dice.next());
+    }
+}
+/// A vertebra of few corners (70 triangles), one high in its own measure: a body, a spur at the back (+z), a wing on either side.
+pub fn vertebra(k: &mut Bench, m: Stuff) -> crate::kit::Cast {
+    k.cast(|k| {
+        let ring = |y: f32, r: f32, z: f32| Bench::round(Vec3::new(0.0, y, z), Vec3::Y, r, 6);
+        k.skin(&[ring(-0.42, 0.44, 0.0), ring(-0.10, 0.33, 0.0), ring(0.14, 0.33, 0.0), ring(0.42, 0.44, 0.0)], [true, true], m);
+        k.gut(&[(Vec3::new(0.0, 0.10, 0.24), 0.20), (Vec3::new(0.0, 0.02, 0.62), 0.13), (Vec3::new(0.0, -0.26, 1.00), 0.03)], 4, m);
+        for s in [-1.0, 1.0] { k.cone([s * 0.26, 0.06, 0.10], [s * 0.86, 0.02, 0.30], 0.15, 0.03, 4, m); }
+    })
+}
 /// The parts of a throat, once there is a rig.
 #[derive(Clone, Copy, Debug)]
 pub struct Throat {
@@ -425,8 +445,10 @@ fn nape(m: &Mind) -> f32 {
 /// What a machine does to the face of whoever is in it by itself, with no score running: the lamp burns behind the eyes of whoever is lit. The game lays it on under whatever a score says.
 /// (A machine that does nothing of the kind is not named here.)
 pub fn face(make: &str, spec: &Spec, now: &Now, n: usize) -> crate::body::Mask {
+    let _ = (spec, n);
     match make {
-        _ => { let _ = (spec, now, n); Default::default() }
+        "lamp" => head_lamp::face(now),
+        _ => Default::default(),
     }
 }
 
@@ -607,6 +629,9 @@ pub fn meanwhile(now: &mut Now, make: &Make, s: &Score, j: &Job) {
     match make.options.get(j.option as usize).map_or("", |o| o.id) {
         "in" => { let at = when(&|d| d == Deed::Serve(0)); *m = if t < at { Mind::default() } else { Mind { there: true, ..mind(j) } }; if one { now.clocks.empty = if t < at { 99.0 } else { at - t }; } }
         "out" | "torn" => { let at = when(&|d| d == Deed::Serve(0)); *m = if t < at { Mind { there: true, ..mind(j) } } else { Mind::default() }; if one { now.clocks.empty = if t < at { -99.0 } else { t - at }; } }
+        // (a lamp burns when it has been lit)
+        "lit" => now.state = (t >= when(&|d| d == Deed::Serve(0))) as u8 as f32,
+        "dawn" | "pull" if make.id == "lamp" => now.state = (t < when(&|d| d == Deed::Serve(0))) as u8 as f32,
         "dark" => m.on = t < when(&|d| d == Deed::Quiet),
         "wake" => m.on = t >= when(&|d| d == Deed::Wake),
         _ => {}
@@ -691,7 +716,9 @@ fn goes_in(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
         None => {
             let t = limb.comes(s, rig, j, 0.0);
             s.go(q.seat, Dof::Y, t, 0.42 * k, 0.060, Ease::Stalk);
-            s.perch(who, t + 0.05, 0.45 * k, over, Quat::IDENTITY, Ease::Soft);
+            // (one holds her over it, and lets her down)
+            s.perch(who, t + 0.03, 0.31 * k, Spot::On(q.seat, Vec3::new(0.0, 0.17, -0.06)), Quat::IDENTITY, Ease::Soft);
+            s.perch(who, t + 0.04 + 0.31 * k, 0.17 * k, over, Quat::IDENTITY, Ease::Soft);
             if on { s.sees(who, 0.0, Some(q.home())); }
             t + 0.50 * k
         }
@@ -931,13 +958,19 @@ fn goes_out(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     t += 0.36 * k;
     s.sound(t, "arm.mill.head.ring", neck, 0.45, 0.85);
     s.fx(t, 0.4, Fx::Oil, Spot::On(q.plug, Vec3::Y * 0.12), [0.0, -0.6, -0.3], 0.35);
-    s.deed(t, Deed::Serve(0));
     if on { s.say(t + 0.15, Voice::Head, "out"); s.sees(who, t, Some(Spot::Of(user(rig), J::Face, Vec3::ZERO))); }
     let (hands, turn) = in_hands(rig);
     let gone = match limb.gives(s, rig, j, t) {
         Some(e) => e,
-        None => { s.perch(who, t, 0.55 * k, hands, turn, Ease::Soft); t + 0.55 * k }
+        // (up out of it first, and then to them)
+        None => {
+            s.perch(who, t, 0.20 * k, Spot::On(q.seat, Vec3::new(0.0, 0.16, -0.10)), Quat::IDENTITY, Ease::Soft);
+            s.perch(who, t + 0.20 * k, 0.40 * k, hands, turn, Ease::Out);
+            t + 0.60 * k
+        }
     };
+    // (she is out when she is in their hands)
+    s.deed(gone - 0.04, Deed::Serve(0));
     if on {
         s.power(who, t + 0.6, 0.4, Some(1.0));
         s.power(who, t + 1.05, 0.02, None);
@@ -978,10 +1011,7 @@ fn is_torn(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     s.fx(t, 0.26, Fx::Crackle, Spot::On(q.seat, Vec3::Y * 0.05), [0.0, 1.0, 0.0], 1.2);
     s.fx(t, 0.30, Fx::Gush, Spot::On(q.seat, Vec3::Y * 0.03), (way * 0.7 + Vec3::Y * 0.5).into(), 0.5);
     if on { s.power(who, t, 0.0, Some(2.0)); s.power(who, t + 0.10, 0.2, Some(0.5)); s.say(t + 0.15, Voice::Head, "torn"); }
-    // (up first, out of the fingers and clear of whatever stands before her chin; then away)
-    let tips = |a: f32| Quat::from_axis_angle(way.cross(Vec3::Y).normalize_or(Vec3::X), a);
-    s.perch(who, t, 0.11, Spot::On(q.seat, way * 0.05 + Vec3::Y * 0.14), tips(-0.15), Ease::Out);
-    s.perch(who, t + 0.11, 0.33, Spot::On(q.seat, way * 0.75 + Vec3::Y * 0.18), tips(-0.5), Ease::Out);
+    s.perch(who, t, 0.42, Spot::On(q.seat, way * 0.75 + Vec3::Y * 0.12), Quat::from_axis_angle(way.cross(Vec3::Y).normalize_or(Vec3::X), -0.5), Ease::Out);
     q.beads(s, t, 0.05, 3);
     // two of them stay bent out; the third only stands open
     let whole = d.below(3);
@@ -1244,4 +1274,152 @@ fn is_wiped(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
 /// Something to point at: for whoever wants an arm to look where somebody looks.
 pub fn towards(at: Spot) -> Way {
     Way::To(at)
+}
+
+/// What is said in any of them, whichever it is.
+pub const LINES: &[Line] = &[
+    Line { who: Voice::Head, about: "mend.warm", temper: Temper::Any, text: "Warm." },
+    Line { who: Voice::Head, about: "mend.warm", temper: Temper::Any, text: "Yes. That one is mine." },
+    Line { who: Voice::Head, about: "mend.warm", temper: Temper::Any, text: "Warmer. There. Did you see it move? I did that." },
+    Line { who: Voice::Head, about: "mend.cold", temper: Temper::Any, text: "Cold. That was my eye." },
+    Line { who: Voice::Head, about: "mend.cold", temper: Temper::Any, text: "No. Something shut that I did not shut." },
+    Line { who: Voice::Head, about: "mend.cold", temper: Temper::Any, text: "I felt that somewhere else. I could not say where. I have no such place." },
+    Line { who: Voice::Head, about: "mend", temper: Temper::Any, text: "Thank you. It does what I think again. Nearly." },
+    Line { who: Voice::Head, about: "mend", temper: Temper::Any, text: "I could see your shoes. They are good shoes." },
+    Line { who: Voice::Head, about: "mend", temper: Temper::Any, text: "Is that all? People usually find something." },
+    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "There was more of it than I had thought." },
+    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "Thank you. One forgets that one has a cheek." },
+    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "You have missed the corner of the mouth. It doesn't matter." },
+    Line { who: Voice::Head, about: "wiped", temper: Temper::Any, text: "Nobody has to do that. I know." },
+    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "Something moved before I did." },
+    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "I was in the middle of a word. I have still got half of it." },
+    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "How long was that? No. Don't tell me." },
+    Line { who: Voice::Head, about: "wake", temper: Temper::Any, text: "Is it still the same? It feels as if somebody had had it on." },
+    Line { who: Voice::Head, about: "torn", temper: Temper::Any, text: "You have left something in there. I can feel where it was." },
+    Line { who: Voice::Head, about: "torn", temper: Temper::Any, text: "It would have let go. It only wanted a moment." },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::{Body, Figure};
+    use crate::check;
+
+    /// A machine at a moment: by itself, or with what is written over it; the ends of all its parts and how its lamps burn.
+    fn stands(m: &Make, rig: &Rig, s: &Score, j: &Job, now: Now, t: f32, written: bool) -> (Vec<Vec3>, Vec<f32>) {
+        let mut now = Now { t: Some(t), clock: 50.0 + t, run: 50.0 + t, rate: 1.0, seed: 3, ..now };
+        meanwhile(&mut now, m, s, j);
+        let mut p = rig.still();
+        (m.habit)(rig, &Spec::default(), &mut p, &now);
+        if written { s.pose(&mut p, t); }
+        let fig = Figure::new(1.7);
+        let mut who: Vec<Body> = vec![];
+        let mut f = rig.solve(&p, &who);
+        for _ in 0..3 {
+            let held = s.held(rig, &p, &f, &who, t);
+            who = check::company(rig, &f, &held, &|_| fig.clone(), (&fig, Some(check::before(m))), t);
+            f = rig.solve(&p, &who);
+        }
+        (f.bones.iter().zip(&rig.bones).filter(|b| b.1.name != "aim").flat_map(|(b, _)| [b.translation.into(), b.transform_point3(Vec3::Y * 0.2)]).collect(), p.lamp)
+    }
+    fn somebody() -> Mind {
+        Mind { there: true, on: true, size: Vec3::new(0.42, 0.44, 0.44), class: 1, fear: 0.1, ..Default::default() }
+    }
+
+    /// Whoever asks for one of the seven by its number gets that one, wherever it is.
+    #[test]
+    fn the_first_seven_are_the_same_everywhere() {
+        for m in ALL.iter().filter(|m| m.sort == Sort::Head && m.options.first().is_some_and(|o| o.id == "in")) {
+            assert!(m.options.iter().zip(&SHARED).all(|(a, b)| a.id == b.id) && m.options.len() >= SHARED.len(), "{}", m.id);
+        }
+    }
+    /// Large or small, a finger lies against the cheek of whoever it holds; and round somebody who is all neck it goes round the neck.
+    #[test]
+    fn three_fingers_find_every_head() {
+        for (class, w, d) in [(0u8, 0.36, 0.41), (1, 0.43, 0.41), (2, 0.60, 0.54), (2, 0.62, 0.60), (3, 0.44, 0.53)] {
+            let g = grip(&Mind { class, size: Vec3::new(w, 0.4, d), ..Default::default() });
+            for (i, a) in g.iter().enumerate() {
+                let r = pad(a[0], a[1])[0];
+                assert!((0.14..0.28).contains(&r) && a[0] > -30.0 && a[0] < 25.0, "finger {i} of class {class}: {a:?}, {r:.3} from the middle");
+            }
+        }
+        let thin = grip(&Mind { class: 4, size: Vec3::new(0.38, 0.3, 0.28), ..Default::default() });
+        assert!(thin.iter().all(|a| pad(a[0], a[1])[0] < 0.12), "{thin:?}");
+    }
+    /// Whoever is afraid is quicker than anybody and does not wait; whoever has gone quiet does not go all the way; and whoever has given up stops in the middle of it, and then it is done
+    /// with them, to the end.
+    #[test]
+    fn mood_is_a_way_of_moving() {
+        let rig = by_id("signal").or(by_id("lamp")).expect("one of them").rig(&Spec::default());
+        let mut s = Score::new(&rig, 4);
+        let how = |s: &mut Score, m: Mind| Manner::of(&m).act(s, 1.0, 1.0);
+        let even = how(&mut s, somebody());
+        let afraid = how(&mut s, Mind { fear: 0.9, ..somebody() });
+        let quiet = how(&mut s, Mind { mute: 0.8, ..somebody() });
+        let lost = how(&mut s, Mind { mute: 0.96, ..somebody() });
+        assert!(afraid.t <= even.t && afraid.long < even.long && afraid.tremor > 0.0);
+        assert!(quiet.t > even.t + 0.3 && quiet.far < 0.8 && quiet.halts.is_none());
+        let [a, b] = lost.halts.expect("they stop");
+        assert!((1.0..=3.05).contains(&(b - a)) && lost.done > b);
+        let q = Throat::of(&rig, 0);
+        lost.go(&mut s, q.seat, Dof::Y, 0.10);
+        let at = |t: f32| s.now(q.seat, Dof::Y, t);
+        assert!((at((a + b) * 0.5) - 0.05).abs() < 0.002 && (at(lost.done + 0.01) - 0.10).abs() < 1e-4, "{} {}", at((a + b) * 0.5), at(lost.done + 0.01));
+    }
+    /// The game knows at once that somebody has been put in, taken out or switched off. The machine learns it when it is done.
+    #[test]
+    fn nothing_has_happened_before_it_has() {
+        for m in ALL.iter().filter(|m| m.sort == Sort::Head && m.option("in") == Some(0)) {
+            let rig = m.rig(&Spec::default());
+            for (what, was, is) in [("in", (false, false), (true, true)), ("out", (true, true), (false, false)), ("dark", (true, true), (true, false)), ("wake", (true, false), (true, true))] {
+                let j = Job { option: m.option(what).expect("all of them have it"), seed: 5, mind: Mind { on: what != "wake", ..somebody() }, awake: true, ..Default::default() };
+                let s = (m.score)(&rig, &Spec::default(), &Job { mind: Mind { on: true, ..j.mind }, ..j });
+                let see = |t: f32| { let mut n = Now { t: Some(t), ..Default::default() }; n.heads[0] = Mind { on: is.1, ..somebody() }; meanwhile(&mut n, m, &s, &Job { mind: Mind { on: true, ..j.mind }, ..j }); (n.heads[0].there, n.heads[0].awake()) };
+                assert_eq!((see(0.0), see(s.long)), (was, is), "{}: {what}", m.id);
+            }
+        }
+    }
+    /// Out of what it does by itself into what is asked of it, and back again: nothing jumps, however it stood and whatever has become of whoever is in it.
+    #[test]
+    fn nobody_sees_where_a_score_begins_and_ends() {
+        for m in ["lamp", "signal"].into_iter().filter_map(by_id) {
+            let rig = m.rig(&Spec::default());
+            for o in 0..m.options.len() as u8 {
+                for seed in 0..3u64 {
+                    let id = m.options[o as usize].id;
+                    let mut now = Now::default();
+                    now.heads[0] = Mind { there: id != "empty", ..somebody() };
+                    (now.clocks.near, now.eyes, now.state) = (4.0, Some(Vec3::new(0.0, 1.6, -1.2)), (m.id == "lamp") as u8 as f32);
+                    if id == "empty" { now.clocks.empty = 90_000.0; now.clocks.night = 1.0; }
+                    let j = Job { option: o, seed, has: 1, tall: 1.7, awake: true, much: 0.9, at: Vec3::new(1.0 - seed as f32, 1.5, -2.2), mind: now.heads[0], ..Default::default() };
+                    let s = (m.score)(&rig, &Spec::default(), &j);
+                    for t in [0.0, s.long] {
+                        let (a, b) = (stands(m, &rig, &s, &j, now, t, false), stands(m, &rig, &s, &j, now, t, true));
+                        let (i, far) = a.0.iter().zip(&b.0).map(|(a, b)| a.distance(*b)).enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).expect("it has parts");
+                        assert!(far < 0.03, "{}, {id}, {seed}, at {t:.2} of {:.2}: \"{}\" is {far:.2} m from where it is by itself", m.id, s.long, rig.bones.iter().filter(|b| b.name != "aim").nth(i / 2).map_or("", |b| &b.name));
+                    }
+                }
+            }
+        }
+    }
+    /// Four times the same thing is never the same; and once more out of the same dice it is what it was.
+    #[test]
+    fn no_two_times_are_alike() {
+        for m in ["lamp", "signal"].into_iter().filter_map(by_id) {
+            let rig = m.rig(&Spec::default());
+            for o in 0..m.options.len() as u8 {
+                let write = |seed: u64| format!("{:?}", (m.score)(&rig, &Spec::default(), &Job { option: o, seed, awake: true, mind: somebody(), at: Vec3::new(1.0, 1.4, -2.0), ..Default::default() }));
+                let v: Vec<String> = (0..4).map(write).collect();
+                for a in 0..4 { for b in 0..a { assert!(v[a] != v[b], "{}, {}: {a} and {b}", m.id, m.options[o as usize].id); } }
+                assert!(write(2) == v[2], "{}, {}", m.id, m.options[o as usize].id);
+            }
+        }
+    }
+    /// Whatever is said there is said by somebody, and not about what they are.
+    #[test]
+    fn what_is_said_there() {
+        for l in LINES.iter().chain(super::super::head_lamp::LINES).chain(super::super::head_signal::LINES) {
+            assert!(l.text.len() < 120 && l.text.ends_with(['.', '!', '?']) && !l.text.contains("machine") && !l.text.contains("robot"), "{}", l.text);
+        }
+    }
 }

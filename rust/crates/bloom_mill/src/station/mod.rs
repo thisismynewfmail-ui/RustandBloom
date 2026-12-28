@@ -51,6 +51,8 @@ pub mod vault;
 pub mod weigh;
 pub mod wipe;
 pub mod throat;
+pub mod head_lamp;
+pub mod head_signal;
 pub mod undoer;
 
 /// So small is a part that is not there just now.
@@ -263,6 +265,8 @@ pub struct Make {
     pub view: [f32; 4],
 }
 pub const ALL: &[Make] = &[
+    head_signal::MAKE,
+    head_lamp::MAKE,
     hanger::MAKE, cup::MAKE, belt::MAKE, cuber::MAKE, undoer::MAKE, weigh::MAKE, tally::MAKE, receive::MAKE,
     hang::MAKE, strip::MAKE, sorter::MAKE, gills::MAKE, interview::MAKE, pull::MAKE, header::MAKE, drain::MAKE,
     lamps::MAKE, unwind::MAKE, headline::MAKE, exam::MAKE, wipe::MAKE, quiet::MAKE, vault::MAKE, graft::MAKE,

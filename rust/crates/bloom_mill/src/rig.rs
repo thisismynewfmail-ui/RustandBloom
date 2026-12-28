@@ -251,6 +251,8 @@ enum Role { Plain, Foot(u8), OfArm, Free }
 pub struct Rig {
     pub bones: Vec<Bone>,
     pub arms: Vec<Arm>,
+    /// arms whose hand is turned by their own left and right, and not by where they look: for one whose shoulder sits on somebody's side, and that reaches down past them
+    pub sideways: Vec<usize>,
     pub joins: Vec<Join>,
     pub sockets: Vec<Socket>,
     pub lamps: Vec<Lamp>,
@@ -318,7 +320,7 @@ impl Rig {
         // (the first of a name is meant, if there are two)
         let mut names = rustc_hash::FxHashMap::default();
         for (i, q) in b.bones.iter().enumerate() { names.entry(q.name.clone()).or_insert(i as Id); }
-        Rig { names, bones: b.bones, arms: b.arms, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role }
+        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role }
     }
 
     /// A part by its name.
@@ -548,7 +550,7 @@ impl Rig {
             let wrist = fore * Affine3A::from_translation(Vec3::Y * a.l2);
             let at = Vec3::from(wrist.translation);
             let front = base.transform_vector3(Vec3::NEG_Z);
-            let tool = hand(at, d, front);
+            let tool = if self.sideways.contains(&k) { sideways(at, d, base.transform_vector3(Vec3::X), roll) } else { hand(at, d, front) };
             (bones[a.foot as usize], bones[a.upper as usize], bones[a.fore as usize]) = (base, upper, fore);
             let (_, qf, _) = wrist.to_scale_rotation_translation();
             let (_, qt, _) = tool.to_scale_rotation_translation();
@@ -675,6 +677,12 @@ impl Rig {
     }
 }
 
+/// How a hand stands that points along `d`, with what lies across it as nearly as it can along `x`, and is turned by so many degrees.
+pub(crate) fn sideways(at: Vec3, d: Vec3, x: Vec3, roll: f32) -> Affine3A {
+    let y = -d;
+    let x = (x - d * x.dot(d)).normalize_or(across(d).0);
+    Affine3A::from_mat3_translation(Mat3::from_axis_angle(d, roll.to_radians()) * Mat3::from_cols(x, y, x.cross(y)), at)
+}
 /// From one direction to another, so much of the way.
 fn turned_to(a: Vec3, b: Vec3, k: f32) -> Vec3 {
     if k <= 0.0 { return a; }

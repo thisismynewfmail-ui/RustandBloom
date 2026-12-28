@@ -71,9 +71,10 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("copyist", "copyist", -28, [5, 4], c::HEADS, Runs::Nobody, 0, 0.0);
     p("hopper", "hopper", if k { -35 } else { -28 }, [8, 6], c::FOUNDRY, Runs::Heads(1), 24, 0.0);
     p("shredder", "shredder", deck, [7, 5], c::FOUNDRY, Runs::Heads(2), 0, 0.0);
-    p("jaws", "jaws", deck, [8, 6], c::FOUNDRY, Runs::Nobody, 0, 0.0);
+    // (in the black house the foot of the hopper comes down where the west bay of the deck would be: there they stand on the north side)
+    p("jaws", "jaws", deck, [8, 1], c::FOUNDRY, Runs::Nobody, 0, 0.0);
     p("book", "book", deck, [1, 99], c::FOUNDRY, Runs::Staff, 0, 0.0);
-    p("mangle", "mangle", deck, [2, 1], c::FOUNDRY, Runs::Staff, 0, 0.0);
+    p("mangle", "mangle", deck, [2, 2], c::FOUNDRY, Runs::Staff, 0, 0.0);
     p("cuber", "cuber", deck, [3, 3], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
     p("furnace", "furnace", -47, [0, 0], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
     p("ladle", "ladle", -47, [0, 0], c::FOUNDRY, Runs::Staff, 0, if k { 21.0 } else { 27.0 });

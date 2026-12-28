@@ -160,7 +160,7 @@ fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
             let s = (m.score)(&rig, &spec, &j);
             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }
-            if m.sort == crate::station::Sort::Head && seed < 2 {
+            if m.sort == crate::station::Sort::Head && seed < 2 && m.options[o].takes != crate::station::takes::NOTHING {
                 for k in 0..6 {
                     let t = s.long * (k as f32 + 0.5) / 6.0;
                     let (_, f, who) = moment(m, &spec, &rig, Some(&s), &fig, t);

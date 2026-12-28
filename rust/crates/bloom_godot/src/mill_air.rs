@@ -387,10 +387,11 @@ impl Air {
         if s.run > 0.0 {
             emits.clear();
             fly::leaks(s.rig, s.key, s.run, &mut emits);
-            for (n, e) in emits.iter().enumerate().filter(|(_, e)| s.run >= e.t && s.run - self.dt <= e.t + e.long) {
+            let dt = self.dt;
+            for (n, e) in emits.iter().enumerate().filter(|(_, e)| s.run >= e.t && s.run - dt <= e.t + e.long) {
                 let share = self.share(place(e.at, e.way).0, 1.0);
                 let from = self.fresh.len();
-                if share > 0.0 && self.dt > 0.0 { self.births(e, s.key.wrapping_mul(37) ^ n as u64 * 6121 + 3, s.run - self.dt, s.run, share, &mut |q, w, _| place(q, w), around); }
+                if share > 0.0 && dt > 0.0 { self.births(e, s.key.wrapping_mul(37) ^ n as u64 * 6121 + 3, s.run - dt, s.run, share, &mut |q, w, _| place(q, w), around); }
                 let k = self.clock - s.run;
                 self.fresh[from..].iter_mut().for_each(|b| b.t += k);
             }

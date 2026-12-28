@@ -988,7 +988,7 @@ pub mod tests {
     fn the_till_is_open() {
         let mut s = world(5);
         s.advance(s.clock.t + 6.0 * HOUR);
-        let l = *s.lots.iter().filter(|(l, f)| s.land.towns[l.0 as usize].culture == METRO && f.owner > PLAYER && folk::sells(s.arch(**l)) && !super::super::hours::sleepless(s.arch(**l)) && f.open_at(s.clock.t) && !s.minds_the_till(**l) && s.land.stands(**l)).map(|x| x.0).min().expect("a shop that is open");
+        let l = *s.lots.iter().filter(|(l, f)| s.land.towns[l.0 as usize].culture == METRO && f.owner > PLAYER && folk::sells(s.arch(**l)) && !super::super::hours::sleepless(s.arch(**l)) && f.open_at(s.clock.t) && !f.is_open(3.0) && !s.minds_the_till(**l) && s.land.stands(**l)).map(|x| x.0).min().expect("a shop that is open by day");
         for i in s.lots[&l].staff.clone() {
             s.p_mut(i).body.ill = 0.9;
             s.drop_errand(i);

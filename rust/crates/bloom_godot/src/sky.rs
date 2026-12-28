@@ -763,6 +763,8 @@ impl BloomSky {
         g = g.mix(own, much * (0.35 + 0.65 * day) * (1.0 - 0.5 * over));
         g = g.mix(of([1.0, 0.96, 0.92], [1.03, 0.99, 0.92], 0.94, 0.08), smooth(0.05, 0.7, l.dust) * 0.8);
         g = g.mix(of([1.03, 0.93, 0.94], [1.04, 0.95, 0.91], 0.85, 0.20), blight * 0.5);
+        // in a works the dark is dark, and everything else has been standing in smoke for a hundred years. (`bloom_mill/src/draw.rs` prints its pictures the same way)
+        g = g.mix(Grade { shade: [1.02, 0.97, 0.90], light: [1.02, 1.0, 0.95], sat: 1.10, punch: 0.14, lift: 0.010 }, self.fume);
         g.sat *= self.knob("sat", 1.0);
         g.punch += self.knob("punch", 0.0);
         g.lift += self.knob("lift", 0.0);

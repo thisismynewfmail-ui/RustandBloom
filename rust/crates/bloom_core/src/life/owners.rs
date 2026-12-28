@@ -170,8 +170,8 @@ impl Society {
             // (it has been left there, and is waiting its turn)
             return Some((j.lot, 0));
         }
-        if let Some(c) = self.being_copied(id).filter(|c| c.lot.0 == town) {
-            return Some((c.lot, 0));
+        if let Some(l) = self.waits_for_a_copy(id).filter(|l| l.0 == town) {
+            return Some((l, 0));
         }
         let w = self.works.wants.get(&id)?;
         let with = if w.whom != id { w.whom } else { 0 };
@@ -199,7 +199,7 @@ impl Society {
         if self.works.jobs.is_empty() && self.works.wants.is_empty() && self.works.copies.is_empty() {
             return 0.0;
         }
-        if self.being_copied(id).is_some_and(|c| c.lot.0 == self.p(id).town) || self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {
+        if self.waits_for_a_copy(id).is_some_and(|l| l.0 == self.p(id).town) || self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {
             return 1.0;
         }
         self.works.wants.get(&id).filter(|w| w.aim != Aim::Lift && w.much >= 0.5).map_or(0.0, |w| w.much)
@@ -953,7 +953,7 @@ impl Stage {
         if let Some(at) = self.get(with).map(|b| b.pos).filter(|_| with != a.id) {
             self.soc.p_mut(with).at = at.into();
         }
-        if self.soc.works.jobs.iter().any(|j| j.has(a.id) && !j.ready()) {
+        if self.soc.waits_for_a_copy(a.id).is_some() || self.soc.works.jobs.iter().any(|j| j.has(a.id) && !j.ready()) {
             // it has been left already, and one waits
             a.act = Act::LookAround;
             return false;
@@ -966,7 +966,10 @@ impl Stage {
         if let Some(s) = keeper {
             a.yaw = yaw_of(s.pos - a.pos);
         }
-        self.utter(a, b.keeper, &Topic::Order(b.what.clone()));
+        match self.soc.asks_for_another(a.id) {
+            Some(l) => self.speak(a, b.keeper, l, 0.5),
+            None => self.utter(a, b.keeper, &Topic::Order(b.what.clone())),
+        }
         if keeper.is_some() {
             self.mail.push((b.keeper, Msg::Say { from: a.id, topic: Topic::Price(b.what.clone(), b.bill.abs()), secs: 2.4 }));
         }

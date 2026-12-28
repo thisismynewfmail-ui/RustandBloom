@@ -508,6 +508,10 @@ impl Score {
     pub fn hand_at(&self, arm: usize, t: f32) -> Hand {
         Hand { arm, t }
     }
+    /// Where it has been told to be last: for whoever wants it to come back there.
+    pub fn told(&self, h: &Hand) -> Spot {
+        self.arms[h.arm].tip.last().map_or(Spot::At(Vec3::ZERO), |k| k.0.v)
+    }
     /// It goes there with its tool.
     pub fn to(&mut self, h: &mut Hand, at: Spot, long: f32, e: Ease) {
         self.over(h, at, long, e, [0.0; 3]);
@@ -564,6 +568,10 @@ impl Score {
     /// So long an arm takes, as this begins, to leave whatever its habit had it do (.55 s if nothing is said): for one that has to be somewhere at once.
     pub fn leaves(&mut self, arm: usize, secs: f32) {
         self.arms[arm].leaves = secs.max(0.01);
+    }
+    /// And how far round it holds its tool then.
+    pub fn rolled(&mut self, arm: usize, deg: f32) {
+        self.arms[arm].roll = Track(vec![Key { t: 0.0, v: deg, e: Ease::Line }]);
     }
     /// Back to where it hangs when it has nothing to do.
     pub fn home(&mut self, h: &mut Hand, long: f32) {

@@ -182,7 +182,7 @@ func _process(dt: float) -> void:
 ## one is set down, with a part of somebody else to play with.
 func _meant(n: String, o: Dictionary) -> Dictionary:
 	var w: BloomWorld = game.world
-	if n in ["works", "showroom", "yard"]:
+	if n in ["works", "showroom", "yard", "another"]:
 		for q: String in (["recycling centre", "reclamation yard"] if n == "yard" else ["android factory", "android works"]):
 			var l: Dictionary = w.lot_near(q, -1)
 			if not l.is_empty():

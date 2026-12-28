@@ -24,7 +24,7 @@ use super::made;
 use super::person::{Deed, Doing, Id, Kin, Memory, Needs, Person, Post, Role, Tie, PLAYER};
 use super::recall::About;
 use super::society::{News, Society};
-use super::stage::Stage;
+use super::stage::{Event, Stage};
 use super::tidings::Tone;
 use super::twins::{self, Desk, Hand, Seen};
 use super::works::{daily, Bill};
@@ -600,6 +600,23 @@ impl Society {
     pub fn being_copied(&self, id: Id) -> Option<&Copying> {
         self.works.copies.iter().find(|c| c.run != Run::Over && (c.form.of == id || c.copy == id && id != 0))
     }
+    /// Where somebody has to be just now because of it: whoever is held there, or will be; and whoever has brought them, and stands about for as long as it takes, unless nobody has
+    /// begun with it for hours.
+    pub(super) fn waits_for_a_copy(&self, id: Id) -> Option<Place> {
+        if self.works.copies.is_empty() {
+            return None;
+        }
+        let there = |c: &&Copying| c.form.of == id && c.run != Run::Over || c.who == id && id > PLAYER && match c.run { Run::Waits => self.clock.t - c.seen < 3.0 * HOUR, Run::Bench | Run::Works => true, Run::Over => false };
+        self.works.copies.iter().find(there).map(|c| c.lot)
+    }
+    /// What somebody says at the desk who has just had that written down.
+    pub(super) fn asks_for_another(&self, who: Id) -> Option<String> {
+        let c = self.works.copies.iter().rev().find(|c| c.who == who && c.run == Run::Waits && self.clock.t - c.seen < 1.0)?;
+        let mut r = c.dice(0xA5F0);
+        let l = *r.pick(twins::customer(Desk::Asks, c.form.kind));
+        // (one that has been sent with a form in its hand says what is on the form)
+        Some(if who == c.form.of { self.voiced(who, "I am to be done twice. It says so here. I have read it.", c, &mut r) } else { self.voiced(who, l, c, &mut r) })
+    }
     /// It is done to a job, which is not in the book meanwhile. Nothing, if there is no such job.
     fn at_that<R>(&mut self, no: u32, f: impl FnOnce(&mut Society, &mut Copying) -> R) -> Option<R> {
         let k = self.works.copies.iter().position(|c| c.no == no)?;
@@ -1164,7 +1181,8 @@ impl Society {
             _ => (head.grade, head.wear, head.holes, head.mended) = (hers.grade, hers.wear, hers.holes, hers.mended),
         }
         if c.ills.contains(&Ill::Flinched) {
-            head.wear_by(60.0 * head.class.tough());
+            // (a grade of it: one sees that across a room)
+            head.wear_by(110.0 * head.class.tough());
             head.grade = head.grade.max(1);
         }
         let (hers_now, wants) = (self.p(of).mood, self.p(of).need);
@@ -1251,6 +1269,45 @@ impl Society {
             self.people[c.hands as usize].remember(m);
         }
         Some(of)
+    }
+    /// One in twenty will not have it. They have paid for one of them, and there are two who look at them, and they have understood what "moved" means; and they take both. (Whoever runs
+    /// the station asks before it chooses between the two scores: then it is a true copy, and nobody is switched off.)
+    pub fn would_take_both(&self, no: u32) -> bool {
+        let Some(c) = self.copying(no).filter(|c| c.form.kind == Kind::Moved && c.who > PLAYER && c.who != c.form.of) else { return false };
+        if !self.p(c.who).alive() || self.p(c.who).made() {
+            return false;
+        }
+        let (warm, _) = clockwork::regard(self, c.who, Some(c.form.of));
+        let dear = self.p(c.who).tie(c.form.of).map_or(0.0, |t| t.like).max(0.0);
+        c.dice(0xB07B).chance((0.015 + 0.20 * (warm - 0.30).max(0.0) + 0.05 * dear).min(0.4))
+    }
+    /// "I'll have both of them. I know what you said. Both." From now on it is only that there are two.
+    pub fn both_are_kept(&mut self, no: u32) {
+        let Some(c) = self.copying(no).cloned() else { return };
+        let (of, id, who) = (c.form.of, c.copy, c.who);
+        self.at_that(no, |_, c| c.form.kind = Kind::True);
+        if id == 0 {
+            return;
+        }
+        let (now, place, class) = (self.clock.t, c.lot.0, self.p(of).droid.as_deref().map_or(Class::Basic, |d| d.class()));
+        let knew = self.p(id).droid.as_deref().and_then(|d| d.twin()).is_some_and(|t| t.knows);
+        for (i, o) in [(of, id), (id, of)] {
+            if let Some(d) = self.people[i as usize].droid.as_deref_mut() {
+                let t = d.twin_mut();
+                (t.kind, t.knows) = (Kind::True, true);
+                if i == id && !knew {
+                    d.remember(Past { when: now, what: Change::Copied, seat: None, limb: None, by: c.hands });
+                }
+            }
+            if who != 0 && c.opened > 0.0 && self.p(i).wakeful() {
+                let t = self.people[i as usize].tie_mut(who, now);
+                (t.like, t.trust) = ((t.like + 0.35).min(1.0), (t.trust + 0.35).min(1.0));
+                self.people[i as usize].remember(Memory { when: now, act: Deed::Saved, by: who, to: i, place, feel: 0.8, sure: 1.0, from: 0, note: "would not have either of us switched off".into() });
+            }
+            if i == id && !knew {
+                self.people[i as usize].note(now, twins::first_note(true, class), 0.95, vec![o]);
+            }
+        }
     }
     /// In the books the one is where the other was: as far as anybody knows who was not there, nothing has changed but the head.
     fn takes_her_place(&mut self, of: Id, id: Id, but: &[Id]) {
@@ -1354,6 +1411,17 @@ impl Society {
                 }
             }
             self.with_their_dice(|s| s.refit(c.copy));
+        } else {
+            // somebody has taken one of them out, and both are awake: then it is over, and nobody is moved who has not been moved yet
+            let who = c.who;
+            let payer = who != 0 && who != c.form.of && self.p(who).alive() && !self.p(who).made();
+            let dark = self.p(c.form.of).droid.as_deref().is_some_and(|d| !d.on);
+            if c.form.kind == Kind::Moved && !dark {
+                self.both_are_kept(no);
+            }
+            if let Some(d) = self.people[c.copy as usize].droid.as_deref_mut().filter(|d| d.owner == 0) {
+                (d.owner, d.firm) = if payer { (who, None) } else { (0, Some(c.lot)) };
+            }
         }
         self.works.copies.retain(|o| o.no != no);
         out
@@ -1429,7 +1497,9 @@ impl Society {
             if let Some(s) = left {
                 self.shelve(c.lot, s);
             }
-            self.with_their_dice(|s| s.gives_back(&c, false));
+            if c.run != Run::Works {
+                self.double_goes_home(no);
+            }
             if who == PLAYER {
                 self.works.word.push((Tone::Gift, format!("They give you a box the size of a fist. It says something, in {}'s voice.", self.p(of).given)));
             }
@@ -1463,6 +1533,28 @@ impl Society {
                 q.tie_mut(who, now).kin = Kin::Boss;
             }
         }
+        // (where a station has done it they are still in its hands, and it brings them to wherever they are to be called for: then `double_goes_home`)
+        if c.run != Run::Works {
+            self.double_goes_home(no);
+        }
+        if who == PLAYER {
+            let (a, b) = (self.p(first).given.clone(), self.p(second).name());
+            let line = if moved { format!("{b} has been moved, they say, and looks at you out of a new head.") } else { format!("{a} is in the one frame, and {b} is in the other. They both look at you.") };
+            self.works.word.push((Tone::Gift, line));
+        }
+    }
+    /// Out of the door with them. Whoever came on two feet has them back, and goes; or, if it is she who stays, the other one goes on them. One that is to stand at a desk is given
+    /// something to stand on, and goes there. And whoever has paid for a head goes home with a head under their arm.
+    pub fn double_goes_home(&mut self, no: u32) {
+        let Some(c) = self.copying(no).cloned() else { return };
+        let (of, id, who) = (c.form.of, c.copy, c.who);
+        if id == 0 {
+            self.with_their_dice(|s| s.gives_back(&c, false));
+            return;
+        }
+        let turned = self.p(id).droid.as_deref().and_then(|d| d.twin()).is_some_and(|t| t.swapped);
+        let (first, second) = if turned { (id, of) } else { (of, id) };
+        let moved = c.form.kind == Kind::Moved;
         self.with_their_dice(|s| {
             s.gives_back(&c, moved || turned);
             // ---- and whoever is to stand at a desk has something to stand on
@@ -1471,7 +1563,7 @@ impl Society {
                 if !s.live.contains(&second) {
                     s.assign_android(second, l, role);
                 }
-            } else if !moved && who > PLAYER && !s.p(who).made() && !s.live.contains(&second) && !s.live.contains(&who) {
+            } else if !moved && who > PLAYER && who != of && !s.p(who).made() && !s.live.contains(&second) && !s.live.contains(&who) {
                 // home, under somebody's arm, and on to the table
                 s.takes_home(who, second, &mut c.dice(0x40E));
             } else if !moved && who == of && !s.live.contains(&second) {
@@ -1479,11 +1571,6 @@ impl Society {
                 s.goes_with_her(second, first, &mut c.dice(0x40E));
             }
         });
-        if who == PLAYER {
-            let (a, b) = (self.p(first).given.clone(), self.p(second).name());
-            let line = if moved { format!("{b} has been moved, they say, and looks at you out of a new head.") } else { format!("{a} is in the one frame, and {b} is in the other. They both look at you.") };
-            self.works.word.push((Tone::Gift, line));
-        }
     }
     /// A new one of the same make, off the rail, with nothing in its hands yet.
     fn put_on_a_body(&mut self, id: Id, c: &Copying) {
@@ -1848,6 +1935,17 @@ impl Society {
             Step::Cut(k) => self.double_is_spared(no, k),
             Step::Wrong(i) => self.double_went_wrong(no, i),
             Step::Open => self.double_opens_its_eyes(no),
+            Step::Out if self.would_take_both(no) => {
+                self.both_are_kept(no);
+                // (and what comes next is what would have come next if nobody had said "moved": that it is over)
+                self.at_that(no, |_, c| c.done -= 1);
+                if let Some(c) = self.copying(no).cloned().filter(|c| self.waits_there(c)) {
+                    let mut r = c.dice(0xB07C);
+                    let l = *r.pick(twins::customer(Desk::Both, Kind::Moved));
+                    let t = self.voiced(c.who, l, &c, &mut r);
+                    self.aloud(c.who, c.hands, t, 0.7);
+                }
+            }
             Step::Out => {
                 if let (Some(of), Some(l)) = (self.double_moves_out(no), self.copying(no).map(|c| c.lot)) {
                     // (until there is a chute it goes on a cart)
@@ -2343,7 +2441,7 @@ impl Stage {
         }
         let k = (self.time * 1.7) as usize % v.len();
         let at = self.you.eye;
-        self.hear("servo", at, 0.25);
+        self.events.push(Event::Sound { name: "servo", at, loud: 0.25 });
         let of = s.data;
         let whose = self.soc.people.get(of as usize).filter(|q| q.made()).map_or("somebody".to_string(), |q| q.name());
         if let Some(a) = self.get(of).filter(|a| (a.pos - self.you.pos).length() < 9.0 && self.soc.p(of).wakeful()) {
@@ -2396,7 +2494,6 @@ mod tests {
     use super::super::made::tests::in_order;
     use super::super::made::Draft;
     use super::super::owners::{Aim, Want};
-    use super::super::stage::Event;
     use super::*;
     use crate::droid::book;
     use std::collections::BTreeSet;
@@ -2581,6 +2678,34 @@ mod tests {
         in_order(&s);
     }
 
+    /// One in twenty understands what the word means, and takes both of them home. Neither forgets that.
+    #[test]
+    fn some_take_both() {
+        let (mut s, w, _) = both();
+        let (mut n, mut all) = (0, 0);
+        let v: Vec<(Id, [Id; 3])> = (0..12).map(|k| her(&mut s, w, Class::ALL[k % 5])).collect();
+        for k in 0..240 {
+            let (of, [owner, ..]) = v[k % v.len()];
+            let no = s.copying_for(w, owner, plain(of, Kind::Moved), 0.0, Run::Works);
+            all += 1;
+            if s.would_take_both(no) {
+                n += 1;
+                if n == 1 {
+                    let h = s.fitters(w)[0];
+                    s.double_is_seated(no, h, false);
+                    s.runs_through(no);
+                    let id = s.copying(no).expect("in the book").copy;
+                    assert!(droid(&s, of).on && droid(&s, id).on && s.knows_of_two(of) && s.knows_of_two(id) && droid(&s, id).owner == owner && droid(&s, of).owner == owner);
+                    assert!([of, id].iter().all(|i| s.p(*i).memory.iter().any(|m| m.act == Deed::Saved && m.by == owner)), "they will not forget that");
+                    in_order(&s);
+                }
+            }
+            s.works.copies.clear();
+        }
+        eprintln!("{n} of {all} take both");
+        assert!((1..80).contains(&n), "{n}");
+    }
+
     /// From the first bead on there is somebody. Stopped before that, there is a head with nobody in it; and stopped in the middle, somebody in the dark who has as much of
     /// her as had gone over, the oldest first, and takes that day for today.
     #[test]
@@ -2712,7 +2837,7 @@ mod tests {
             let id = s.copying(no).expect("still in the book").copy;
             assert!(droid(&s, id).on && droid(&s, of).head.grade == grade);
             match ill {
-                Ill::Flinched => assert!(twin(&s, id).scar && !twin(&s, of).scar && (droid(&s, id).head.grade < 5 || droid(&s, id).head.wear > 30)),
+                Ill::Flinched => assert!(twin(&s, id).scar && !twin(&s, of).scar && droid(&s, id).head.grade < 5),
                 Ill::Crossed => {
                     assert!(droid(&s, id).winks() && !droid(&s, of).winks());
                     s.people[id as usize].droid.as_deref_mut().expect("made").head.mend(5);

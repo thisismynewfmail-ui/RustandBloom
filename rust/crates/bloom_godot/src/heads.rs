@@ -342,8 +342,10 @@ impl One {
             let seat = self.seats[i].as_ref().map(|s| back * s.1).unwrap_or_else(|| self.bones.get(*b as usize).copied().unwrap_or(rig.solve(&rig.still(), &[]).bones[*b as usize]) * *at);
             only_a_head(&seat, *size)
         }).collect();
-        if let Some(by) = run.map(|r| r.doing.by).filter(|b| *b != 0) {
-            if let Some(b) = body_of(by, you, cast) { who.push(b.moved(back)) }
+        if let Some(by) = run.map(|r| r.doing.by) {
+            // (if there is nobody, or nobody one could see, it goes by where somebody would stand)
+            let b = if by == 0 { None } else { body_of(by, you, cast) };
+            who.push(b.map_or_else(|| Body::default().moved(Affine3A::from_rotation_translation(Quat::from_rotation_y(std::f32::consts::PI), Vec3::new(0.0, 0.0, -1.1))), |b| b.moved(back)));
         }
         let mut f = rig.solve(&pose, &who);
         let mut held = vec![];
