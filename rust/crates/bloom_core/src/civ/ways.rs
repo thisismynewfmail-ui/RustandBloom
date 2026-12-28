@@ -36,6 +36,10 @@ pub(super) struct Walk {
 }
 impl Walk {
     pub(super) fn of(c: &Canvas) -> Walk {
+        Walk::by(c, &LEGS)
+    }
+    /// The same on somebody else's legs.
+    pub(super) fn by(c: &Canvas, legs: &Legs) -> Walk {
         let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| props::DEFS[q.kind as usize].solid).map(|q| { let b = prop_box(q); [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]] }).collect();
         let row = (c.w * c.d) as usize;
         let top = c.b.chunks(row).rposition(|l| l.iter().any(|s| *s != KEEP && *s != AIR)).unwrap_or(0) as i32;
@@ -53,8 +57,28 @@ impl Walk {
         }
         k.start.push(k.v.len() as u32);
         k.seen = vec![false; k.v.len()];
-        k.flood();
+        k.flood(legs);
         k
+    }
+    /// Every place from which somebody who does not look where they go would step down further than so many metres: where they stood, and how far.
+    #[cfg(test)]
+    pub(super) fn falls(&self, deep: f32) -> Vec<((i32, i32, i32), f32)> {
+        let legs = Legs { drop: 200.0, tall: 1.0, jump: false, ..LEGS };
+        let mut v = vec![];
+        for z in 0..self.d {
+            for x in 0..self.w {
+                for i in self.at(x, z).filter(|i| self.seen[*i]) {
+                    let me = self.v[i];
+                    for d in (0..4).filter(|d| me.lets_out(*d, false)) {
+                        let (dx, dz) = DIR[d];
+                        // (the highest floor there is under that step)
+                        let far = self.at(x + dx, z + dz).filter(|j| self.v[*j].height() <= me.height() + 0.6).map(|j| self.v[j]).max_by(|a, b| a.height().total_cmp(&b.height()));
+                        if let Some(far) = far.filter(|f| me.height() - f.height() > deep && step(&me, f, d, &legs).is_some()) { v.push(((x, me.y as i32 - self.below, z), me.height() - far.height())); }
+                    }
+                }
+            }
+        }
+        v
     }
     fn at(&self, x: i32, z: i32) -> std::ops::Range<usize> {
         if x < 0 || z < 0 || x >= self.w || z >= self.d {
@@ -63,7 +87,7 @@ impl Walk {
         let i = (z * self.w + x) as usize;
         self.start[i] as usize..self.start[i + 1] as usize
     }
-    fn flood(&mut self) {
+    fn flood(&mut self, legs: &Legs) {
         let mut open: Vec<(i32, i32, usize)> = vec![];
         let street = |k: &Walk, open: &mut Vec<(i32, i32, usize)>, x: i32, z: i32| open.extend(k.at(x, z).filter(|i| (k.v[*i].y as i32 - k.below - 1).abs() <= 1 && k.v[*i].flags & FURN == 0).map(|i| (x, z, i)));
         for x in 0..self.w {
@@ -92,7 +116,7 @@ impl Walk {
                     continue;
                 }
                 for j in self.at(x + dx, z + dz) {
-                    if step(&me, &self.v[j], d, &LEGS).is_none() {
+                    if step(&me, &self.v[j], d, legs).is_none() {
                         continue;
                     }
                     if d < 4 && (self.v[j].height() - me.height()).abs() <= 0.62 {

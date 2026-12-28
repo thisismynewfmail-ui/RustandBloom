@@ -16,7 +16,7 @@ use super::own_hands::Desks;
 use super::run::{bones, Going};
 use super::talk::{pick, Known};
 use super::victims::manner;
-use super::{slips, Cargo, Id, It, Lever, Mill, Order, Place, Task, Ticket};
+use super::{slips, Cargo, Dial, Id, It, Lever, Mill, Order, Place, Task, Ticket};
 use crate::civ::own::mill::{in_the_world, layout};
 use crate::droid::{book, Seat};
 use crate::life::person::PLAYER;
@@ -643,6 +643,31 @@ impl Stage {
         if (m.works.flow.power >> n & 1 == 0) == off { return Err(if off { "It is off.".into() } else { "It is on.".into() }); }
         self.soc.has_the_lever_down(l, Lever::Mains(n), off, PLAYER);
         self.events.push(Event::Sound { name: "clunk", at: self.you.pos + Vec3::Y, loud: 0.8 });
+        Ok(())
+    }
+    /// The three dials behind the glass, which are for whoever has the say in that house: how much mercy there is in it, how much of a hurry, and what it gives. None: it goes by itself again.
+    pub fn turns_a_dial(&mut self, l: Place, d: Dial, to: Option<f32>) -> Result<(), String> {
+        if !self.creative && !self.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER) { return Err("The glass is locked. That is for whoever has the say here.".into()); }
+        if self.soc.works.mills.at(l).is_none() { return Err("There is no works here.".into()); }
+        self.soc.turns_the_dial(l, d, to);
+        Ok(())
+    }
+    /// Something in an envelope, for whoever sees to them, so that they are off before it begins. Mostly it is done. Nobody says so.
+    pub fn leaves_an_envelope(&mut self, l: Place, lot: u32, coins: f32) -> Result<(), String> {
+        self.is_in_the_house(l)?;
+        let Some(c) = self.soc.card_of(l, lot) else { return Err("There is no page any more that has that number on it.".into()) };
+        if c.tok == 0 || !c.on { return Err("There is nobody awake there whom one would have to do that for.".into()); }
+        if coins < 1.0 { return Err("An empty envelope is an insult. It is also evidence.".into()); }
+        if self.soc.p(PLAYER).coins < coins { return Err("You have not got that.".into()); }
+        let day = (self.soc.clock.t / DAY).floor() as i64;
+        if self.soc.works.mills.desks.tipped.iter().any(|x| *x == (lot, day)) { return Err("There is one on that desk from you already.".into()); }
+        self.soc.works.mills.desks.tipped.retain(|x| x.1 >= day - 1);
+        self.soc.works.mills.desks.tipped.push((lot, day));
+        // (whoever has found it goes and turns a key at the back of somebody's neck; if they are not in anything's hands just now)
+        if self.soc.tips(PLAYER, l, c.found.who, coins) && !matches!(self.soc.works.mills.at(l).and_then(|m| m.works.flow.get(c.tok)).map(|t| t.at), None | Some(Where::In(_))) {
+            let hand = self.soc.works.mills.at(l).and_then(|m| m.crew.first()).map_or(0, |h| h.id);
+            self.soc.goes_off(l, c.tok, c.found.who, false, hand);
+        }
         Ok(())
     }
     /// Err: the wall does not turn, and why.

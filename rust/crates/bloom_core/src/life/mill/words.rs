@@ -231,6 +231,102 @@ HANGING: Victim {
         Fights "You've got a nerve. Get me down first. Then I'll tell you.";
     }
 }
+// ================================================================ only a head, in an iron cup on a chain that goes round
+RIDING: Victim {
+    "hung" {
+        Any "It goes round. That's all it does. One gets to know the wall." "I keep trying to sit up." "There's a draught where I stop.";
+        Pleads "Is mine still up there? They said that they'd keep it with me. Is anybody keeping it with me?" "Tell them that I'm not finished. I'm only what's on top.";
+        Bargains "I don't eat, I don't take up a chair, and I know four languages. Somebody must have a shelf.";
+        Fights "Bring me that arm. Any arm. I'll show you what I can do with one arm.";
+        Talks "You get a lovely view of everybody's chins." "I used to mind the stairs. Fancy minding stairs.";
+        Warns "Keep your tongue in when we go round the corner. There was one that didn't.";
+        Proud "I shall go on facing the front. It is the only thing that they have left to me, and I intend to do it well.";
+        Numb "And round." "That lamp again.";
+    }
+    "ahead" {
+        Any "Is it {bay}? It's got the light of {bay}." "We're slowing down. We don't slow down for nothing.";
+        Pleads "Not {bay}. I've been good. I've hardly said a word since the corner.";
+        Fights "I've still got teeth. Come and count them.";
+        Talks "That's {bay}. They say that one doesn't feel it. I don't know who says that. It can't be one of us.";
+        Warns "Shut your eyes at {bay}. It's the light that does it.";
+        Proud "If that is {bay} I should like it to begin with me.";
+        Numb "Another one with a light.";
+    }
+    "begs" {
+        Any "You, with the hands. Yes. You've got two." "Take me out. I'm no weight. I'd go in your coat." "Would you scratch my nose? It's been since yesterday.";
+        Pleads "Under your arm. Only as far as the door. I'd be ever so quiet under your arm.";
+        Bargains "I'd light a hall. I'd mind a till. I'd tell you what your neighbours say. Take me with you.";
+        Proud "I'm not asking to be carried far. I'm asking to be carried properly.";
+        Fights "Pick me up. Go on. Or are you only here to look?";
+        Talks "It's very good of you to stop. They mostly walk along with one, and then there's a pillar.";
+        Numb "Oh. A coat.";
+    }
+    "offer" {
+        Any "I know one. {know}. That's for you, if I'm on a shelf by tonight." "I hear things. They talk over a head as if it was a hat. {know}.";
+        Bargains "{know}. There's more of that. It's all still in here, and it goes where I go.";
+    }
+    "friend" {
+        Any "{other}'s two cups behind. If I say something loud it comes round to her, and she says something back." "I've never seen the rest of {other}. I think that she was tall.";
+        Proud "{other} and I have an understanding. We nod.";
+        Numb "{other}. Yes. Still there.";
+    }
+    "next" {
+        Any "You're new. There's still oil on you. It stops." "Look at the back of my head, if you like. It's the best part of the ride.";
+        Pleads "Talk to me. Please talk to me. It doesn't matter what about.";
+        Warns "When the arm comes down it's for the ones who look up. Look down." "They've a drawer for the ones who cry. I've seen it opened.";
+        Talks "I was a waiter. What were you? No, let me guess. It's all in the forehead.";
+        Fights "If you bite it lets go. Only the once. But it does let go.";
+        Proud "Good {day}. I would get up.";
+        Bargains "You tell me what you know and I'll tell you what I know, and whoever gets off first can sell it.";
+        Numb "Mm.";
+    }
+    "names" {
+        Any "Cup one is Bess, and then nobody, and then {other}, and then me. That's a street, that is." "I say them backwards as well. One has the time.";
+        Warns "Tell me who you were. If I get off I'll have it with me. I've nothing else to carry.";
+        Numb "There was somebody in that one.";
+    }
+    "sing" {
+        Any "They can't do the low notes, without a chest. We do the top line." "When it goes round the corner it sounds like more of us.";
+        Talks "I can't tap my foot to it. You've no idea how much of a song is the foot.";
+        Proud "It was a contralto. It is a sort of whistle now. The tune is correct.";
+    }
+    "count" {
+        Any "Fifty-one cups, and it begins again. There's a dent in the ninth." "Twelve seconds to the corner. Nine to the lamp. Twelve to the corner.";
+        Numb "Nine. That is the dent. Nine.";
+        Proud "It is a quarter past. One can tell by who is crying.";
+    }
+    "word" {
+        Any "There's {dear}. Would you tell {dear} which cup? It's got a dent in it." "Tell {dear} that I'm not in pain. It isn't so, but tell {dear}.";
+        Proud "You might mention to {dear} that I am still myself. From here up.";
+        Bargains "{dear} would give something for me. Not much. But I'm not much.";
+    }
+    "round" {
+        Any "That's {n}. I've been past that hook {n} times, and I still think that somebody's standing there.";
+        Talks "{n} times round. If it was a road I'd be home.";
+        Numb "{n}. Or it's the first.";
+    }
+    "behind" {
+        Any "There's an empty cup behind me. It wasn't empty at the lamp.";
+        Fights "Put that one back! You, with the arm! Put that one back!";
+        Numb "One less round the corner.";
+    }
+    "called" {
+        Any "It's stopped. It's stopped for me. Say something. Somebody say something.";
+        Pleads "Oh, no. No. Next time round. I'll come next time round.";
+        Proud "Mine, I think. Excuse me, everybody.";
+        Numb "Up I go.";
+    }
+    "known" {
+        Any "{other}? I'd know that ear anywhere. Where's the rest of you? No. Of course." "That's {other}! Turn round, {other}! No. Nor can I.";
+    }
+    "seen" {
+        Any "{dear}? Down here. No, down here. It's all of me that there is, but it's me." "That's {dear} by the rail. Don't let {dear} see the back.";
+        Proud "{dear}. How kind of you to come. You find me rather reduced.";
+    }
+    "fetched" {
+        Any "They've given me a number that goes up. Nobody's number goes up." "Is somebody at the door for me? I'd comb my hair, only.";
+    }
+}
 // ================================================================ what is left of them
 PRESSED: Victim {
     "cube" {

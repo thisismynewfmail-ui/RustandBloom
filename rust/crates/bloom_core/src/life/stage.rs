@@ -2664,6 +2664,8 @@ impl Stage {
         let guest = e.filter(|e| matches!(e.goal, Goal::Visit | Goal::Court | Goal::Steal | Goal::Work | Goal::Guard | Goal::Sleep | Goal::Heal | Goal::Build)).and_then(|e| e.lot);
         // a bolt keeps people out, not in: whoever is inside can let themselves out
         let inside = self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32);
+        // (but whoever has only come into a works to buy something gets out again, and no further)
+        let (inside, looks_in) = match inside { Some(l) if self.soc.only_looks_in(a.id, l, a.pos) => (None, Some(l)), l => (l, None) };
         let mut keys = [[0; 4]; 4];
         for (k, l) in keys.iter_mut().zip([q.home.map(|h| (h.town, h.lot)), q.post.map(|h| (h.town, h.lot)), guest, inside]) {
             if let Some(l) = l.and_then(|l| self.soc.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)) {
@@ -2671,6 +2673,7 @@ impl Stage {
                 *k = [l.stand.x - 2, l.stand.z - 2, l.stand.x + w + 2, l.stand.z + d + 2];
             }
         }
+        if let Some(l) = looks_in { keys[3] = self.soc.way_out(l); }
         let climbs = q.droid.as_ref().map_or_else(|| q.body.arms().iter().any(|a| *a > 0.45), |d| d.able().ladders);
         let v = Legs { tall: a.tall, swim: true, crawl: sound, jump: sound && loose, arms: loose && climbs, drop: 3.3 + a.dare, key: q.role.law(), keys, haul: a.haul, stairs: true, rungs: true, squeeze: false, scout: false };
         let Some(d) = &q.droid else { return v };
@@ -2722,14 +2725,19 @@ impl Stage {
                 return Reach::Going(Vec3::ZERO);
             }
             self.paths -= 1;
-            if a.far.is_empty() && flat(to - a.pos).length() > 40.0 && a.tries == 0 {
-                a.far = self.streets(a.pos, to).into();
+            if a.far.is_empty() && a.tries == 0 {
+                // (down into a works, and up out of it, from landing to landing)
+                let stairs = self.soc.by_the_stairs(a.pos, to);
+                let first = stairs.first().copied().unwrap_or(to);
+                if flat(first - a.pos).length() > 40.0 { a.far = self.streets(a.pos, first).into(); }
+                a.far.extend(stairs);
             }
-            // the next bend in the street, or the thing itself
-            while a.far.front().is_some_and(|f| flat(*f - a.pos).length() < 5.0) {
+            // the next bend in the street, or the next landing, or the thing itself
+            let landing = |f: &Vec3| self.soc.on_a_landing(*f);
+            while a.far.front().is_some_and(|f| { let d = flat(*f - a.pos).length(); if landing(f) { d < 1.3 && (f.y - a.pos.y).abs() < 1.3 } else { d < 5.0 } }) {
                 a.far.pop_front();
             }
-            let (at, near) = match a.far.front() { Some(f) => (*f, 3.0), None => (to, ok) };
+            let (at, near) = match a.far.front() { Some(f) => (*f, if landing(f) { 0.9 } else { 3.0 }), None => (to, ok) };
             let legs = self.legs(a);
             let last = a.far.is_empty();
             let most = match (last, a.tries) { (true, 0..=3) => 9000, (true, _) => 20_000, _ => 4500 };

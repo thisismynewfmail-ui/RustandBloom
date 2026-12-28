@@ -1,7 +1,9 @@
 extends RefCounted
 ## A scrap works by itself in a meadow, with its whole clockwork in it and real androids under its dockets (`works_trial.rs`), at so many moments:
 ## tools/shot.sh /abs/out.png 1400x800 -- mode=works house=metro at=undoer.a try=undoer.a:whole [t=3,8,14] [cols=3] [yaw= pitch= far= high= fov=60]
-## `at` is a station of the plan, looked at as `mill one` looks at it, or a place in the house's own room (`at=12,-6,20 to=16,-6,12`: 33 x 37 metres, the street at 0).
+## `at` is a station of the plan, looked at as `mill one` looks at it, or a place in the house's own room (`at=12,-6,20 to=16,-6,12`: 33 x 37 metres, the street at 0;
+## `list=1` says where in it everything stands).
+## Several of them with a bar between (`at=undoer.a|header|drain`): a row for each. With `far=` and the like as many numbers as there are places, with bars between.
 ## `walk=x,y,z>x,y,z` in the room of the station: one goes along there from the first moment to the last. `t` are seconds after it has begun, `try` what is done over and over, and by
 ## whom; `halt=undoer.a:21` stops one in the middle; `alone=1` nothing else goes on; `busy=1` more of it does; `ahead=600` so long it has gone on already; `cost=1` what a frame of it costs.
 
@@ -33,46 +35,61 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	for e in w.exhibits():
 		all[String(e["name"]).get_slice("/", 0)] = e
 	var o: Vector3 = all["mill"]["at"]
+	if a.has("list"):
+		for e in w.exhibits():
+			print("%s at %s, looks %s" % [e["name"], (e["at"] - o).snapped(Vector3.ONE * 0.1), Vector3(e["size"]).round()])
 	var cam := Camera3D.new()
 	st.add_child(cam)
 	cam.near = 0.05
 	cam.far = 600.0
 	cam.fov = num.call("fov", 60.0)
 	cam.current = true
-	var at := String(a.get("at", "undoer.a"))
-	var from := Vector3.ZERO
-	var to := Vector3.ZERO
-	var goes := Vector3.ZERO
-	if all.has(at):
-		var e: Dictionary = all[at]
-		var foot: Vector3 = e["at"]
-		var way: Vector3 = e["size"]
-		var b := Basis(Vector3.UP.cross(-way), Vector3.UP, -way)
-		var v: Vector4 = MillShow.view(String(e["name"]).get_slice("/", 1))
-		var yaw := deg_to_rad(num.call("yaw", v.y))
-		var pitch := deg_to_rad(num.call("pitch", v.z))
-		to = foot + b * Vector3(num.call("side", 0.0), num.call("high", v.x), num.call("deep", 0.0))
-		from = to + b * Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)) * float(num.call("far", v.w))
-		if a.has("walk"):
-			var q := String(a["walk"]).split(">")
-			var p0 := _v(q[0])
-			var p1 := _v(q[1])
-			from = foot + b * p0
-			goes = b * (p1 - p0)
-	else:
-		from = o + _v(at)
-		to = o + _v(String(a.get("to", "16,-6,18")))
-	_look(w, cam, from, to)
+	# (for each place: from where, at what, and where one goes meanwhile)
+	var places := []
+	var names := String(a.get("at", "undoer.a")).split("|")
+	for i in names.size():
+		var one := func(k: String, d: float) -> float:
+			var v := String(a.get(k, "")).split("|")
+			return float(v[mini(i, v.size() - 1)]) if a.has(k) else d
+		var from := Vector3.ZERO
+		var to := Vector3.ZERO
+		var goes := Vector3.ZERO
+		if all.has(names[i]):
+			var e: Dictionary = all[names[i]]
+			var foot: Vector3 = e["at"]
+			var way: Vector3 = e["size"]
+			var b := Basis(Vector3.UP.cross(-way), Vector3.UP, -way)
+			var v: Vector4 = MillShow.view(String(e["name"]).get_slice("/", 1))
+			var yaw := deg_to_rad(one.call("yaw", v.y))
+			var pitch := deg_to_rad(one.call("pitch", v.z))
+			to = foot + b * Vector3(one.call("side", 0.0), one.call("high", v.x), one.call("deep", 0.0))
+			from = to + b * Vector3(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)) * float(one.call("far", v.w))
+			if a.has("walk"):
+				var q := String(a["walk"]).split(">")
+				var p0 := _v(q[0])
+				var p1 := _v(q[1])
+				from = foot + b * p0
+				goes = b * (p1 - p0)
+		else:
+			from = o + _v(names[i])
+			var aims := String(a.get("to", "16,-6,18")).split("|")
+			to = o + _v(aims[mini(i, aims.size() - 1)])
+		places.append([from, to, goes])
+	_look(w, cam, places[0][0], places[0][1])
 	# ---- the ground, and everybody
 	RenderingServer.render_loop_enabled = false
 	var times := Array(String(a.get("t", "4")).split(",")).map(func(s): return float(s))
-	w.rehearse(from, STEP)
-	var calm := 0
+	w.rehearse(cam.position, STEP)
 	t0 = Time.get_ticks_msec()
-	while calm < 4 and Time.get_ticks_msec() - t0 < int(num.call("wait", 150)) * 1000:
-		var left := w.frame(0.0, cam.position)
-		calm = calm + 1 if left == 0 and w.cast_size().y == 0 and w.heads_ready()["machines"] > 0 else 0
-		await st.get_tree().process_frame
+	# (whoever wants to see the nearest first has to have been there)
+	for p in places:
+		_look(w, cam, p[0], p[1])
+		var calm := 0
+		while calm < 4 and Time.get_ticks_msec() - t0 < int(num.call("wait", 150)) * 1000:
+			var left := w.frame(0.0, cam.position)
+			calm = calm + 1 if left == 0 and w.cast_size().y == 0 and w.heads_ready()["machines"] > 0 else 0
+			await st.get_tree().process_frame
+	_look(w, cam, places[0][0], places[0][1])
 	print("it stands after %d ms: %s, bodies %s" % [Time.get_ticks_msec() - t0, w.heads_ready(), w.cast_size()])
 	var pics := []
 	var now := 0.0
@@ -82,29 +99,40 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 		# (whoever turns up meanwhile is dressed on the way)
 		while now < times[i] - 0.001:
 			var k := now / maxf(times[-1], 0.01)
-			if a.has("walk"): _look(w, cam, from + goes * k, to)
+			if a.has("walk"): _look(w, cam, places[0][0] + places[0][2] * k, places[0][1])
 			w.rehearse(cam.position, STEP)
 			w.frame(STEP, cam.position)
 			now += STEP
 			n += 1
 			if n % 4 == 0: await st.get_tree().process_frame
-		t0 = Time.get_ticks_msec()
-		while w.cast_size().y > 0 and Time.get_ticks_msec() - t0 < 40000:
-			w.frame(0.0, cam.position)
-			await st.get_tree().process_frame
-		RenderingServer.render_loop_enabled = true
-		for k in (5 if i == 0 else 3):
-			w.frame(0.0, cam.position)
-			await st.get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		pics.append(st.get_viewport().get_texture().get_image())
-		RenderingServer.render_loop_enabled = false
+		for j in places.size():
+			if places.size() > 1: _look(w, cam, places[j][0], places[j][1])
+			t0 = Time.get_ticks_msec()
+			for k in 8: w.frame(0.0, cam.position)
+			while w.cast_size().y > 0 and Time.get_ticks_msec() - t0 < 40000:
+				w.frame(0.0, cam.position)
+				await st.get_tree().process_frame
+			RenderingServer.render_loop_enabled = true
+			for k in (5 if i == 0 else 3):
+				w.frame(0.0, cam.position)
+				await st.get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			pics.append(st.get_viewport().get_texture().get_image())
+			RenderingServer.render_loop_enabled = false
+		if places.size() > 1: _look(w, cam, places[0][0], places[0][1])
 	RenderingServer.render_loop_enabled = true
 	if a.has("cost"):
 		for q in w.laps():
 			if String(q[0]).begins_with("works") or String(q[0]).begins_with("mill") or String(q[0]).begins_with("- people"): print("%s: %.3f ms a frame, the longest %.2f" % [q[0], q[1] / maxf(n, 1), q[2]])
 	print("%d draw calls, %d k triangles; in the air %s; eye %.2f" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, w.in_the_air(), w.sky.eye()])
-	var cols := int(num.call("cols", mini(3, pics.size())))
+	# (a row for each place: first it has to be turned round)
+	if places.size() > 1:
+		var v := []
+		for j in places.size():
+			for i in times.size():
+				v.append(pics[i * places.size() + j])
+		pics = v
+	var cols := int(num.call("cols", times.size() if places.size() > 1 else mini(3, pics.size())))
 	var size: Vector2i = pics[0].get_size()
 	var sheet := Image.create(size.x * cols, size.y * ceili(float(pics.size()) / cols), false, pics[0].get_format())
 	for i in pics.size():

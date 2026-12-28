@@ -369,3 +369,220 @@ pub fn bare(k: &mut Work, h: &House, l: &Layout) {
     pit(k, h, &q);
     inside::furnish(k, h, l);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::civ::own::machina::{tests::lit, RECLAIM_YARD, RECYCLER};
+    use crate::civ::plan::{build, Order, Plan};
+    use crate::civ::style::{KURO as BLACK, METRO as TOWN};
+    use crate::civ::ways::{unreached, Walk};
+    use crate::life::space::{prop_box, Legs};
+    use crate::world::props::DEFS;
+    use bloom_mill::lay::girth;
+    use bloom_mill::station;
+    use std::sync::OnceLock;
+
+    fn order(kuro: bool, tier: u8, seed: u64) -> Order {
+        Order { arch: if kuro { RECLAIM_YARD } else { RECYCLER }, culture: if kuro { BLACK } else { TOWN }, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
+    }
+    /// Both of them, as they are built.
+    fn both() -> &'static [(&'static House, Plan); 2] {
+        static V: OnceLock<[(&'static House, Plan); 2]> = OnceLock::new();
+        V.get_or_init(|| [(&METRO, build(&order(false, 2, 7))), (&KURO, build(&order(true, 2, 7)))])
+    }
+    fn name(h: &House) -> &'static str {
+        if h.kuro { "the black one" } else { "the municipal one" }
+    }
+    fn held(bad: Vec<String>) {
+        let n = bad.len();
+        assert!(bad.is_empty(), "{n} things are wrong:\n  {}", bad.into_iter().take(60).collect::<Vec<_>>().join("\n  "));
+    }
+    /// The solid boxes of a cell, in the house's room.
+    fn stuff(p: &Plan, (x, y, z): (i32, i32, i32)) -> Vec<[f32; 6]> {
+        let s = p.c.get(x, y, z);
+        if s == KEEP || passable(s) { return vec![]; }
+        let mut v = vec![];
+        boxes(s, 0, &mut v);
+        v.into_iter().map(|b| [b[0] + x as f32, b[1] + y as f32, b[2] + z as f32, b[3] + x as f32, b[4] + y as f32, b[5] + z as f32]).collect()
+    }
+    fn meet(a: &[f32; 6], b: &[f32; 6]) -> bool {
+        (0..3).all(|i| a[i] < b[i + 3] && b[i] < a[i + 3])
+    }
+    /// Every block a box is in.
+    fn walls(p: &Plan, b: &[f32; 6]) -> Option<(i32, i32, i32)> {
+        let f = |v: f32| v.floor() as i32;
+        (f(b[1])..=f(b[4])).flat_map(|y| (f(b[2])..=f(b[5])).flat_map(move |z| (f(b[0])..=f(b[3])).map(move |x| (x, y, z)))).find(|c| stuff(p, *c).iter().any(|s| meet(s, b)))
+    }
+    /// The lumps a machine is made of, each in a box of its own, in the house's room, a little smaller than they are.
+    fn lumps(m: &course::Machine, less: f32) -> Vec<[f32; 6]> {
+        let Some(k) = station::by_id(m.make) else { return vec![] };
+        let r = k.bones(&m.spec);
+        let f = r.solve(&r.still(), &[]);
+        r.lumps.iter().map(|q| {
+            let t = m.at * f.bones[q.bone as usize];
+            let v: Vec<Vec3> = (0..8).map(|i| t.transform_point3(Vec3::new(if i & 1 == 0 { q.lo.x } else { q.hi.x }, if i & 2 == 0 { q.lo.y } else { q.hi.y }, if i & 4 == 0 { q.lo.z } else { q.hi.z }))).collect();
+            let (a, b) = v.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+            [a.x + less, a.y + less, a.z + less, b.x - less, b.y - less, b.z - less]
+        }).filter(|b| (0..3).all(|i| b[i] < b[i + 3])).collect()
+    }
+
+    /// It is as wide and as deep as the yards were, so that no town has moved; one goes in from the street; and nobody had to cut a door into it afterwards.
+    #[test]
+    fn it_stands_on_the_lot_the_yards_stood_on() {
+        for (h, p) in both() {
+            assert_eq!((p.c.w, p.c.d), if h.kuro { (27, 33) } else { (33, 37) });
+            let e = p.c.marks.iter().find(|m| m.kind == MarkKind::Entry).expect("a way in");
+            assert!(e.at.2 == 0 && e.at.0 >= h.intake.0 && e.at.0 <= h.intake.2);
+            // all round it there is rock, down to the bottom
+            for y in h.hall - 4..-1 { for (x, z) in (0..h.w).flat_map(|x| [(x, 0), (x, h.d - 1)]).chain((0..h.d).flat_map(|z| [(0, z), (h.w - 1, z)])) { assert!(full_opaque(p.c.get(x, y, z)), "{} is open at {x} {y} {z}", name(h)); } }
+        }
+    }
+    /// Everything somebody works at can be walked to from the street as it is drawn: nobody has had to cut a door afterwards.
+    #[test]
+    fn nobody_had_to_cut_a_door_afterwards() {
+        for kuro in [false, true] {
+            let (o, h) = (order(kuro, 2, 7), house(kuro as u8));
+            let mut r = crate::rng::Rng::new(5);
+            let s = crate::civ::style::style_as(o.culture, 2, 0, 3);
+            let mut k = Work::new(&o, &s, h.w, h.d, &mut r);
+            draw(&mut k, h);
+            assert_eq!(unreached(&k.c), 0, "{}", name(h));
+        }
+    }
+    /// No machine is in a wall, a floor or a piece of furniture, and every one of them stands on something.
+    #[test]
+    fn every_station_fits_its_bay_and_stands_on_something() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            for m in layout(i as u8).machines.iter().filter(|m| !m.make.is_empty()) {
+                let v = lumps(m, 0.10);
+                let mut n = 0;
+                for b in &v {
+                    if let Some(c) = walls(p, b) { n += 1; if n <= 2 { bad.push(format!("{} of {}: {:.1?} is in {} at {c:?}", m.id, name(h), b, BLOCKS[id(p.c.get(c.0, c.1, c.2)) as usize].name)); } }
+                }
+                for q in p.c.props.iter().filter(|q| DEFS[q.kind as usize].solid) {
+                    let b = prop_box(q);
+                    let b = [b[0] + 0.06, b[1] + 0.06, b[2] + 0.06, b[3] - 0.06, b[4] - 0.06, b[5] - 0.06];
+                    // (the racks of the librarian are the wall she works on)
+                    if m.id == "vault" && q.kind == crate::world::props::p::HEAD_SHELF { continue; }
+                    if v.iter().any(|a| meet(a, &b)) { bad.push(format!("{} of {} and the {} at {:.1?} are in one place", m.id, name(h), DEFS[q.kind as usize].name, q.pos)); }
+                }
+                if matches!(m.id, "magnet" | "ladle") { continue; }
+                let at = m.at.translation;
+                let under = (at.x.floor() as i32, (at.y - 0.5).floor() as i32, at.z.floor() as i32);
+                if !full_opaque(p.c.get(under.0, under.1, under.2)) { bad.push(format!("{} of {} has nothing under it", m.id, name(h))); }
+            }
+        }
+        held(bad);
+    }
+    /// Whoever goes along a way meets no wall, no floor, no machine but the two it goes between, and nobody else.
+    #[test]
+    fn no_way_goes_through_anything_without_a_hole() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            let l = layout(i as u8);
+            let g = bloom_mill::plan::graph(i as u8, &|_| None);
+            let made: Vec<(&str, Vec<[f32; 6]>)> = l.machines.iter().map(|m| (m.id, lumps(m, 0.12))).collect();
+            let ends = |w: usize| [g.ways[w].from, g.ways[w].to];
+            let mine = |w: usize, id: &str| ends(w).iter().any(|e| matches!(e, bloom_mill::flow::End::At(s) if g.posts[*s as usize].id == id));
+            let along: Vec<Vec<Vec3>> = l.ways.iter().map(|w| { let n = (w.track.long() / 0.3).ceil().max(1.0) as i32; (0..=n).map(|i| w.track.at(w.track.long() * i as f32 / n as f32).0).collect() }).collect();
+            for (j, w) in l.ways.iter().enumerate().filter(|w| w.1.drawn) {
+                let q = girth(w.kind);
+                let (mut a, mut b) = (0, 0);
+                for v in &along[j] {
+                    // (as much of it as is really there: an arm that dangles gives way)
+                    let c = [v.x - q.side * 0.7, v.y - q.down * 0.8, v.z - q.side * 0.7, v.x + q.side * 0.7, v.y + q.up * 0.7, v.z + q.side * 0.7];
+                    if let Some(c) = walls(p, &c) { a += 1; if a == 1 { bad.push(format!("{} of {} goes through {} at {c:?}", w.id, name(h), BLOCKS[id(p.c.get(c.0, c.1, c.2)) as usize].name)); } }
+                    let c = [v.x - 0.12, v.y - 0.10, v.z - 0.12, v.x + 0.12, v.y + 0.10, v.z + 0.12];
+                    if let Some(m) = made.iter().find(|m| !mine(j, m.0) && m.1.iter().any(|b| meet(b, &c))) { b += 1; if b == 1 { bad.push(format!("{} of {} goes through the {} at {v:.1}", w.id, name(h), m.0)); } }
+                }
+            }
+        }
+        held(bad);
+    }
+    /// From the street to the desk of every station, on foot: down a stair, along a gallery. Whoever is three metres tall as well.
+    #[test]
+    fn every_desk_is_reached_on_foot_from_the_street_and_by_whoever_is_three_metres_tall() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            let small = Walk::of(&p.c);
+            let tall = Walk::by(&p.c, &Legs { tall: 3.0, swim: false, crawl: false, jump: false, key: true, drop: 1.2, ..Default::default() });
+            for m in layout(i as u8).machines.iter().filter(|m| !m.make.is_empty()) {
+                let q = m.hand().floor().as_ivec3();
+                if !small.near(q.x, q.y, q.z) { bad.push(format!("nobody gets to the desk of {} in {}, at {q}", m.id, name(h))); }
+                // (behind the counter it is only for the Keeper)
+                if m.id != "weigh" && !tall.near(q.x, q.y, q.z) { bad.push(format!("nobody who is three metres tall gets to the desk of {} in {}, at {q}", m.id, name(h))); }
+            }
+            for f in h.decks.iter().chain(h.hung).chain([&h.hall]) {
+                let n = (0..h.d).flat_map(|z| (0..h.w).map(move |x| (x, z))).filter(|(x, z)| tall.near(*x, f + 1, *z)).count();
+                if n < 60 { bad.push(format!("on {f} in {} there are only {n} squares for whoever is three metres tall", name(h))); }
+            }
+        }
+        held(bad);
+    }
+    /// Wherever a floor ends over a drop there is a rail.
+    #[test]
+    fn nobody_falls_in_who_does_not_climb_over_the_rail() {
+        let mut bad = vec![];
+        for (h, p) in both() {
+            let v = Walk::of(&p.c).falls(1.4);
+            let n = v.len();
+            for ((x, y, z), deep) in v.into_iter().take(16) { bad.push(format!("in {} one steps off at {x} {y} {z} and falls {deep:.1} m ({n} such places)", name(h))); }
+        }
+        held(bad);
+    }
+    /// No daylight comes down the shaft; but wherever somebody works one sees one's feet, by lights that nobody puts out.
+    #[test]
+    fn it_is_dark_and_one_sees_ones_feet() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            let l = lit(p);
+            let s = h.sh;
+            for y in (h.hall + 2..0).step_by(4) { let c = l((s.0 + s.2) / 2, y, (s.1 + s.3) / 2); if c[3] > 0 { bad.push(format!("there is daylight in the shaft of {}, at {y}: {}", name(h), c[3])); } }
+            for m in layout(i as u8).machines.iter().filter(|m| !m.make.is_empty()) {
+                for (what, q) in [("whoever works", m.hand()), ("whoever looks at", m.watch())] {
+                    let q = q.floor().as_ivec3();
+                    let c = l(q.x, q.y, q.z);
+                    if c[0].max(c[1]).max(c[2]).max(c[3]) < 3 { bad.push(format!("{what} {} in {} stands in the dark, at {q}: {c:?}", m.id, name(h))); }
+                }
+            }
+            // and in every landing of either stair
+            for a in 0..2 { for (y, x, z) in landings(h, a) { let c = l(x, y + 1, z[0]); if y < 0 && c[0].max(c[1]).max(c[2]) < 2 { bad.push(format!("on {y} the door of stair {a} of {} is in the dark: {c:?}", name(h))); } } }
+        }
+        held(bad);
+    }
+    /// Whatever is kept has a place of its own, in the open, and nothing else is there.
+    #[test]
+    fn whatever_is_kept_has_a_place_of_its_own() {
+        for (i, (h, p)) in both().iter().enumerate() {
+            let l = layout(i as u8);
+            assert!(l.racks.len() * 6 >= 150 && l.pegs.len() >= 96 && l.cubes.len() == 24, "{}: {} {} {}", name(h), l.racks.len(), l.pegs.len(), l.cubes.len());
+            // (the racks are the first pieces of furniture, in the same order)
+            for (r, q) in l.racks.iter().zip(&p.c.props) { assert!(q.kind == crate::world::props::p::HEAD_SHELF && Vec3::from(q.pos).distance(r.translation.into()) < 0.01); }
+            for m in l.machines.iter() {
+                let n = bloom_mill::plan::posts(i as u8).iter().find(|q| q.id == m.id).map_or(0, |q| q.keeps);
+                let v: Vec<Vec3> = (0..n).filter_map(|n| l.kept(m.id, n)).map(|t| t.translation.into()).collect();
+                for (a, q) in v.iter().enumerate() {
+                    assert!(v[..a].iter().all(|o| o.distance(*q) > 0.12), "{}: two of {} are in one place, at {q}", name(h), m.id);
+                    let c = q.floor().as_ivec3();
+                    assert!(m.id != "pegs" && m.id != "yard" || stuff(p, (c.x, c.y, c.z)).is_empty(), "{}: what is kept at {} is in a wall, at {q}", name(h), m.id);
+                }
+            }
+        }
+    }
+    /// Whoever makes the blocks of a town does not have to wait for it: a tenth of a second on a thread of its own, and the picture has asked for it long before.
+    #[test]
+    fn it_does_not_take_long_to_draw() {
+        layout(0);
+        layout(1);
+        let mut v = vec![];
+        for kuro in [false, true] {
+            // (whoever measures while forty others are building measures the best of several)
+            let t = (0..5u64).map(|s| { let t = std::time::Instant::now(); std::hint::black_box(build(&order(kuro, 1, s))); t.elapsed().as_secs_f32() * 1e3 }).fold(f32::MAX, f32::min);
+            v.push(t);
+        }
+        eprintln!("the municipal one takes {:.0} ms to draw, the black one {:.0}", v[0], v[1]);
+        assert!(v.iter().all(|t| *t < 900.0), "{v:?}");
+    }
+}

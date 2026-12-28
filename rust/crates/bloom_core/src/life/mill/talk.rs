@@ -8,8 +8,8 @@
 //! works there has (`crew.rs`): that is written on a list ([`Said`]), and whoever is meant says it, if there is anybody near enough to hear, one after the other on each floor.
 
 use super::victims::{called, is_flat, manner, About, Does, Word};
-use super::words::{AFTER, CREW, HANGING, KEEPERS, OWNERS, PRESSED, SHELVED};
-use super::{Id, It, Place, Said};
+use super::words::{AFTER, CREW, HANGING, KEEPERS, OWNERS, PRESSED, RIDING, SHELVED};
+use super::{Id, It, Place, Said, Step};
 use crate::life::clockwork::voice;
 use crate::life::person::{Deed, PLAYER};
 use crate::life::society::Society;
@@ -243,23 +243,33 @@ impl Society {
         let a = self.works.mills.at(l).and_then(|m| m.token_of(s.victim)).map_or(About::default(), |t| self.about_them(l, g, t));
         let inside = self.works.mills.at(l).and_then(|m| m.inside(s.victim)).cloned();
         let flat = self.p(s.victim).droid.as_deref().is_some_and(is_flat);
+        // (whoever is only a head has no feet to look for, and no wrists)
+        let head = !flat && self.p(s.victim).droid.as_deref().is_some_and(|d| d.torso.is_none());
+        let mut about = s.about;
+        if s.who == Voice::Victim && s.st == NO && flat && !matches!(about, "cube" | "plate" | "wall") {
+            // (nobody who is half a metre each way talks about the hook)
+            let plate = self.p(s.victim).droid.as_deref().and_then(|d| d.pressed.as_deref()).is_some_and(|p| p.how == crate::droid::pressed::How::Plate);
+            let kept = self.works.mills.at(l).and_then(|m| m.token_of(s.victim).and_then(|t| m.works.flow.get(t))).is_some_and(|t| matches!(t.at, Where::Kept(..)));
+            about = if kept && r.chance(0.45) { "wall" } else if plate { "plate" } else { "cube" };
+        }
         let (who, temper, sets, k, to, loud): (Id, Temper, Vec<&[Line]>, Known, Id, f32) = match s.who {
             Voice::Victim if up(s.victim) => {
                 let to = match s.about { "begs" | "word" | "offer" => if a.guest != 0 { a.guest } else { a.hand }, "next" => a.near[1].max(if a.near[1] == 0 { a.near[0] } else { 0 }), "friend" | "names" => inside.as_ref().map_or(0, |i| i.friend), _ => 0 };
                 let gone = inside.as_ref().map_or(0.0, |i| i.gone);
-                (s.victim, manner(self.p(s.victim), inside.as_ref()), if flat { vec![own, PRESSED] } else { vec![own, HANGING, SHELVED] }, self.known_there(l, s.victim, &a, s.hands), to, (0.52 - 0.22 * gone) * if flat { 0.6 } else { 1.0 })
+                (s.victim, manner(self.p(s.victim), inside.as_ref()), if flat { vec![own, PRESSED] } else if head { vec![own, RIDING, SHELVED] } else { vec![own, HANGING] }, self.known_there(l, s.victim, &a, s.hands), to, (0.52 - 0.22 * gone) * if flat { 0.6 } else { 1.0 })
             }
             Voice::Staff if up(s.hands) => {
                 let m = self.works.mills.at(l)?;
-                let t = m.hand(s.hands).map_or(Temper::Exact, |h| h.ways.bent.temper());
+                // (whoever is built into the thing and runs it has a way of their own as well)
+                let t = m.hand(s.hands).map_or_else(|| super::crew::takes_to_it(self.p(s.hands)).0.temper(), |h| h.ways.bent.temper());
                 let to = match s.about { "mates" | "bet" | "won" => m.hand(s.hands).map_or(0, |h| h.ways.mate), "you" | "regular" | "thief" | "freer" => a.guest.max(m.guests.iter().find(|g| g.there).map_or(0, |g| g.who)), _ => s.victim };
                 let soft = matches!(s.about, "gills" | "loosens") || t == Temper::Soft;
-                (s.hands, t, vec![own, CREW], self.known_at_work(l, s.hands, s.victim), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
+                (s.hands, t, vec![own, CREW], self.at_the_gate(l, g, s.st, self.known_at_work(l, s.hands, s.victim)), to, if soft { 0.22 } else if t == Temper::Keen { 0.62 } else { 0.48 })
             }
             Voice::Head => {
                 let id = self.works.mills.at(l)?.built.iter().filter(|b| b.0 == s.st).map(|b| b.2).find(|i| up(*i))?;
                 let (bent, _) = super::crew::takes_to_it(self.p(id));
-                (id, bent.temper(), vec![own], self.known_at_work(l, id, s.victim), s.victim, 0.55)
+                (id, bent.temper(), vec![own], self.at_the_gate(l, g, s.st, self.known_at_work(l, id, s.victim)), s.victim, 0.55)
             }
             Voice::Second => {
                 let m = self.works.mills.at(l)?;
@@ -275,10 +285,26 @@ impl Society {
             _ => return None,
         };
         let ear = &self.works.mills.ear;
-        let t = pick(&sets, if matches!(s.who, Voice::Second | Voice::Watcher) && !has(&sets, s.who, s.about) { Voice::Victim } else { s.who }, s.about, temper, &k, &|t| ear.had(t), &mut r)?;
+        let t = pick(&sets, if matches!(s.who, Voice::Second | Voice::Watcher) && !has(&sets, s.who, about) { Voice::Victim } else { s.who }, about, temper, &k, &|t| ear.had(t), &mut r)?;
         self.works.mills.ear.keep(&t);
         let text = voice(t, self.p(who), &mut r);
         Some(Spoken { who, to: if to == who { 0 } else { to }, text, loud })
+    }
+    /// What whoever works a station knows besides: who stands at the gate; and which part it is about, by what is written on the page.
+    fn at_the_gate(&self, l: Place, g: &Graph, st: St, k: Known) -> Known {
+        if st == NO { return k; }
+        let k = k.maybe("next", self.whoever_is_next(l, g, st).map(|i| self.p(i).given.clone()));
+        let Some(m) = self.works.mills.at(l) else { return k };
+        let Some(d) = m.works.flow.posts.get(st as usize).and_then(|p| p.run.as_ref()).and_then(|r| r.toks.first()).and_then(|t| m.works.docket(*t)) else { return k };
+        let page = m.page(d.lot);
+        if g.posts[st as usize].make == "quiet" {
+            // (how long they have been off)
+            let off = page.and_then(|t| t.steps.iter().rev().find(|s| matches!(s.1, Step::Quiet))).map(|s| ((self.clock.t - s.0) / 60.0).max(0.0) as f32);
+            return k.maybe("part", off.map(super::victims::spell));
+        }
+        let wanted = m.orders.iter().find(|o| o.no == d.order && d.order != 0).and_then(|o| o.part).map(|p| p.0);
+        let off = page.and_then(|t| t.steps.iter().rev().find_map(|s| if let Step::Lost(p) = s.1 { Some(p) } else { None }));
+        k.maybe("part", wanted.or(off).map(|p| p.name().to_string()))
     }
     /// Whoever stands first at the gate of a station.
     fn whoever_is_next(&self, l: Place, g: &Graph, st: St) -> Option<Id> {
@@ -513,7 +539,7 @@ mod tests {
     use super::super::words::BROUGHT;
     use super::*;
 
-    const ALL: [&[Line]; 8] = [HANGING, PRESSED, SHELVED, AFTER, CREW, OWNERS, BROUGHT, KEEPERS];
+    const ALL: [&[Line]; 9] = [HANGING, RIDING, PRESSED, SHELVED, AFTER, CREW, OWNERS, BROUGHT, KEEPERS];
     fn known() -> Known {
         let mut k = Known::new();
         for s in ["name", "you", "other", "dear"] { k.set(s, "Winifred"); }

@@ -47,7 +47,7 @@ type Place = (u16, u16);
 /// Whoever is no further off than this has come along with one, metres.
 const WITH_ONE: f32 = 9.0;
 
-fn lot_of(l: Vector2i) -> Place {
+pub(crate) fn lot_of(l: Vector2i) -> Place {
     (l.x.max(0) as u16, l.y.max(0) as u16)
 }
 /// The name of a socket as the scripts write it: `left_arm`.
@@ -59,7 +59,7 @@ fn errand(what: &str, w: Id) -> Option<Order> {
     Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), "notin" => Order::NotIn, _ => return None })
 }
 /// Done, or why not.
-fn said(r: Option<Result<(), String>>) -> GString {
+pub(crate) fn said(r: Option<Result<(), String>>) -> GString {
     GString::from(&r.unwrap_or(Err("There is no world to do that in.".into())).err().unwrap_or_default())
 }
 
@@ -125,7 +125,7 @@ pub fn tell(s: &Stack, d: &mut VarDictionary) {
     put("somebody", (q.soul != 0).to_variant());
     d.set("weight", l.mass());
 }
-fn part_dict(l: Lump) -> VarDictionary {
+pub(crate) fn part_dict(l: Lump) -> VarDictionary {
     let s = Stack::part(l);
     let mut d = stack_dict(&s);
     tell(&s, &mut d);
@@ -134,7 +134,7 @@ fn part_dict(l: Lump) -> VarDictionary {
 
 /// A head with somebody in it, as a slot would show it. Behind the eyes of whoever is switched off it is dark, and that is another picture
 /// (`form::Figure::lump` goes by whether there is anybody in it).
-fn head_dict(d: &Droid) -> VarDictionary {
+pub(crate) fn head_dict(d: &Droid) -> VarDictionary {
     let l = d.ticket();
     let mut q = part_dict(l);
     if !d.on {
@@ -548,7 +548,7 @@ fn dealers(st: &Stage) -> Option<(Place, VarDictionary)> {
     let l = st.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32)?;
     house(st, l).filter(|_| { let a = st.soc.arch(l); machina::makes(a) || machina::unmakes(a) }).map(|d| (l, d))
 }
-fn house(st: &Stage, l: Place) -> Option<VarDictionary> {
+pub(crate) fn house(st: &Stage, l: Place) -> Option<VarDictionary> {
     st.soc.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
     let (a, f) = (st.soc.arch(l), st.soc.lots.get(&l));
     let who = f.map_or(0, |f| f.owner);

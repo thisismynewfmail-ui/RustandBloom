@@ -330,6 +330,11 @@ impl Stage {
         self.heads.busy.now.iter().find(|u| u.doing.head == id && matches!(u.doing.what, "out" | "thief")).map(|u| (u.gives - u.doing.t).max(0.0)).filter(|s| *s > 0.0)
     }
 
+    /// The lead that a voice comes through has been drawn, and what is left of it is only what they have in themselves.
+    pub fn speaks_thinly(&self, id: Id) -> bool {
+        self.heads.busy.now.iter().any(|u| u.doing.head == id && matches!(u.doing.what, "out" | "torn" | "thief") && u.doing.t > u.doing.long.min(1.6) * if u.doing.what == "out" { 1.0 } else { 0.0 })
+    }
+
     /// It does that now, or as soon as it has done with what it is about; whoever comes third is thought of instead of whoever came second. How many
     /// seconds that will take, from now on.
     pub(super) fn does(&mut self, q: &Prop, place: u8, what: &'static str, by: Id, much: f32, at: Vec3) -> f32 {

@@ -356,7 +356,7 @@ impl Society {
         }
         self.reads_again(l, t);
     }
-    fn goes_off(&mut self, l: Place, t: Tok, who: Id, on: bool, hand: Id) {
+    pub(super) fn goes_off(&mut self, l: Place, t: Tok, who: Id, on: bool, hand: Id) {
         self.switch_android(who, on, hand);
         self.is_written(l, t, if on { Step::Woken } else { Step::Quiet });
         self.reads_again(l, t);

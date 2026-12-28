@@ -1,9 +1,9 @@
 //! A works as it stood on the first morning.
 //!
-//! It has stood there for a good many years, and nobody in it has only just come. So every works begins with those who work in it, with those whose heads run its stations, and with some who
-//! hang there ([`Society::is_built`]); and as soon as anybody comes near enough to look, it is as full as it has always been ([`Society::is_full_of_people`]): fifteen to twenty on the Line, a
-//! wall of faces, their arms and legs on the pegs next door, a stack of cubes with somebody in most of them. Each of them was somebody's, has a name, and was given up on a certain day for
-//! a reason that was written down; and whoever signed goes about in the town.
+//! It has stood there for a good many years, and nobody in it has only just come. So every works begins with some who hang there ([`Society::is_built`]), and runs from that hour on; and as
+//! soon as anybody comes near enough to look, it is as full as it has always been ([`Society::is_full_of_people`]): those who work in it, and those whose heads run its stations; fifteen to
+//! twenty on the Line, a wall of faces, their arms and legs on the pegs next door, a stack of cubes with somebody in most of them. Each of them was somebody's, has a name, and was given up
+//! on a certain day for a reason that was written down; and whoever signed goes about in the town.
 //!
 //! What there was before that, in a world that is older than this, is carried over: whoever stood on the shelves, whoever lay on the belt.
 //!
@@ -82,8 +82,6 @@ impl Society {
         let names = [g.posts.iter().map(|p| p.id.to_string()).collect(), g.ways.iter().map(|w| w.id.clone()).collect()];
         self.works.mills.all.push((l, Mill::new(house, w, names, seen)));
         self.works.mills.plans.insert(l, g.clone());
-        self.hires(l);
-        self.whoever_runs_it(l, &g);
         self.carries_over(l, &g);
         // ---- and some who hang there, and some who are a little further on
         let few = if big { [8, 4, 6] } else { [5, 2, 3] };
@@ -104,8 +102,12 @@ impl Society {
         let mut r = Rng::new(seed);
         let want = if big { [r.int(16, 20), (keeps("vault") as i32 * r.int(74, 84)) / 100, r.int(36, 42)] } else { [r.int(12, 16), (keeps("vault") as i32 * r.int(52, 66)) / 100, r.int(18, 26)] };
         let few = [want[0].max(0) as usize - hung.min(want[0] as usize), (want[1] as usize).saturating_sub(wall), (want[2] as usize).saturating_sub(stack)];
+        let staff = [m.crew.is_empty(), m.built.is_empty()];
         let (dice, oil) = (self.rng.clone(), self.oil.clone());
         (self.rng, self.oil) = (Rng::new(seed ^ 3), Rng::new(seed ^ 4));
+        // (as long as nobody had been near it went without saying that somebody works there)
+        if staff[0] { self.hires(l); }
+        if staff[1] { self.whoever_runs_it(l, &g); }
         self.have_been_there(l, &g, few, seed);
         (self.rng, self.oil) = (dice, oil);
     }

@@ -1177,7 +1177,7 @@ const FACE_ASLEEP: [&str; 14] = [
 ];
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::civ::arch::{builds, kin, ARCHES};
     use crate::civ::history::{History, Kind as Size};
@@ -1269,7 +1269,7 @@ mod tests {
     }
 
     /// One of them on open ground, and what light there is in it with every lamp on: red, green, blue, and the sky.
-    fn lit(q: &Plan) -> impl Fn(i32, i32, i32) -> [u8; 4] {
+    pub(in crate::civ::own) fn lit(q: &Plan) -> impl Fn(i32, i32, i32) -> [u8; 4] {
         use crate::world::chunk::{ix, ColRef, Column};
         const UP: i32 = 56;
         let v: Vec<ColRef> = (0..16)

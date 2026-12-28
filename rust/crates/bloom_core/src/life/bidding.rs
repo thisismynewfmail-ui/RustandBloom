@@ -522,13 +522,11 @@ impl Stage {
         if !makes && !unmakes {
             return None;
         }
+        if let Some(at) = self.counter_at(lot, q, unmakes) { return Some((at.verb(), Then::OpenMill { lot, at })); }
         Some(match q.kind {
             p::ASSEMBLY_BENCH | p::DIAGNOSTIC_FRAME | p::GANTRY | p::TOOL_TROLLEY => (Verb::Bench, Then::OpenWorks { lot, page: 0 }),
             p::PAINT_BOOTH => (Verb::Bench, Then::OpenWorks { lot, page: 1 }),
             p::PLINTH | p::SHOWPIECE | p::FACE_BOARD | p::HAND_BOARD | p::PACKING_CASE if makes => (Verb::Choose, Then::OpenShowroom(lot)),
-            p::ARM_RACK | p::LEG_RACK | p::TRUNK_RAIL | p::PART_BIN | p::PARTS_CABINET | p::PART_HEAP | p::PART_BLANKET | p::PART_SCALE => (Verb::Sift, Then::OpenYard { lot, page: 0 }),
-            p::HEAD_SHELF | p::HEAD_HEAP | p::WAKING_FRAME => (Verb::Sift, Then::OpenYard { lot, page: 1 }),
-            p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER if unmakes => (Verb::Sift, Then::OpenYard { lot, page: 2 }),
             _ => return None,
         })
     }
@@ -993,8 +991,9 @@ mod tests {
                     assert_eq!(of(p::CRUSHER), None);
                     seen.insert("made");
                 } else if unmakes {
-                    assert_eq!(of(p::HEAD_SHELF), Some(Then::OpenYard { lot, page: 1 }));
-                    assert_eq!(of(p::CRUSHER), Some(Then::OpenYard { lot, page: 2 }));
+                    use crate::life::mill::own_hands::Counter;
+                    assert_eq!(of(p::HEAD_SHELF), Some(Then::OpenMill { lot, at: Counter::Store("heads") }));
+                    assert_eq!(of(p::PART_SCALE), Some(Then::OpenMill { lot, at: Counter::Intake }));
                     assert_eq!(of(p::PLINTH), None);
                     seen.insert("unmade");
                 } else {

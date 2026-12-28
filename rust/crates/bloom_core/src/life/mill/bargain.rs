@@ -331,11 +331,7 @@ impl Stage {
             } else { words = format!("{name} is told to stand over there. {} has been sold in the meantime.", n.name); }
         }
         // ---- the half of the ticket. Whoever has left somebody without a name has none
-        if how != Way::Leave {
-            if let Some(t) = self.soc.ticket_for(l, lot, true) {
-                if self.soc.p_mut(PLAYER).bag.add(t).is_some() { self.toast(Tone::Word, "They hold out the ticket. There is no room for it in your bag, and they let go of it."); }
-            }
-        }
+        if how != Way::Leave && !self.soc.is_handed_a_ticket(PLAYER, l, id) { self.toast(Tone::Word, "They hold out the ticket. There is no room for it in your bag, and they let go of it."); }
         self.the_keeper_says(l, true, if how == Way::Keep || ticks != Ticks::default() { "list" } else { "intake" }, id);
         Ok(Left { coins: self.soc.p(PLAYER).coins - before, lot: if how == Way::Leave { 0 } else { lot }, words, new: new.map_or(0, |n| n.who) })
     }

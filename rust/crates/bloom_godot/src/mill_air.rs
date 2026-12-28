@@ -131,9 +131,9 @@ impl Works {
         for (id, up, far, power, reach, seed) in [("cast", 1.6, 0.6, 0.45, 18.0, 3), ("forge", 1.7, 0.8, 0.35, 15.0, 4)] {
             if let Some((q, _)) = before(id, up, far) { w.fires.push(Hearth { at: p(q), reach, power, seed, ..Default::default() }); }
         }
-        // ---- what comes up out of the pit goes on up the shaft
+        // ---- what comes up out of the pit goes on up the shaft. (Its embers lie three deep)
         for (x, z, what, much) in [(-1.6, 0.8, Fx::Embers, 2.2), (1.2, -1.0, Fx::Embers, 1.8), (0.4, 0.6, Fx::Smoke, 2.6), (-0.8, -0.6, Fx::Fire, 2.0), (1.5, 1.1, Fx::Fire, 1.6)] {
-            w.vents.push(Vent { at: p(mid + Vec3::new(x, -0.9, z)), way: Vec3::Y, what, much });
+            w.vents.push(Vent { at: p(mid + Vec3::new(x, -2.9, z)), way: Vec3::Y, what, much });
         }
         // ---- the lights over the bays (`mill.rs`, `lamps`): warm, but on the floor with the tiles
         for (i, f) in h.decks.iter().enumerate().skip(1) {

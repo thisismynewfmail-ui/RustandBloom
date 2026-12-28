@@ -432,10 +432,12 @@ impl Society {
     }
     /// Midnight in there. The fires do not go out, and nobody goes home; upstairs the shutters are down, and in a kitchen somewhere somebody cannot sleep.
     pub(in crate::life) fn a_night_at_the_mill(&mut self, l: Place) {
-        if self.works.mills.at(l).is_none() { return; }
+        let Some(m) = self.works.mills.at(l) else { return };
+        // (where nobody has been near yet nobody has been counted: `fitted`)
+        let staffed = !m.unseen();
         let day = (self.clock.t / DAY).floor() as i64;
         self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0x417E], |s| {
-            s.the_crew_by_night(l);
+            if staffed { s.the_crew_by_night(l); }
             s.thinks_better_of_it(l);
             s.a_day_in_the_store(l);
         });

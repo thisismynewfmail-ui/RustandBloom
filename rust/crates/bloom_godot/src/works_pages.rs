@@ -1,0 +1,446 @@
+//! What the pages about a scrap works ask of the world (`godot/scripts/ui/works_*.gd`): the desk of a station, the two counters upstairs, the wall of drums, and the drawing of the house.
+//!
+//! Nothing is decided here (`life/mill/{own_hands, bargain, wall}.rs`). Whatever comes back as words is a whole sentence saying why not; and there is no key on any of those pages that is
+//! told nothing. Lots are `Vector2i(town, lot)`; a station is named as the plan has it (`bloom_mill::plan`), a thing in the Store by its [`key`].
+
+use crate::conv;
+use crate::droids::{head_dict, house, lot_of, part_dict, said};
+use crate::play::stack_dict;
+use crate::world::BloomWorld;
+use bloom_core::body::build::PersonLook;
+use bloom_core::civ::own::mill::layout;
+use bloom_core::droid::code::Cast;
+use bloom_core::droid::form::Figure;
+use bloom_core::droid::Droid;
+use bloom_core::life::mill::bargain::{Brought, Have, Shown, Way};
+use bloom_core::life::mill::desk::{Found, Still, Ticks, Why, BOARD};
+use bloom_core::life::mill::own_hands::{Caller, Counter, Desk, JAM};
+use bloom_core::life::mill::shop::{as_goods, Goods, BOARDS};
+use bloom_core::life::mill::wall::{By, Card, GROUNDS};
+use bloom_core::life::mill::{Dial, It};
+use bloom_core::life::person::{Id, PLAYER};
+use bloom_core::life::stage::Stage;
+use bloom_core::time::DAY;
+use bloom_mill::flow::circuit;
+use bloom_mill::plan;
+use bloom_mill::station;
+use bloom_mill::works::CLIPS;
+use godot::prelude::*;
+
+type Place = (u16, u16);
+
+const NOWHERE: &str = "There is no world to do that in.";
+
+/// One of them as a page shows them: their face or the thing itself (`lump`), and what hangs on them.
+fn caller(st: &Stage, c: &Caller) -> VarDictionary {
+    let mut d = match st.soc.people.get(c.who as usize).filter(|_| c.who != 0).and_then(|q| q.droid.as_deref()) {
+        Some(b) => { let mut d = head_dict(b); d.set("tall", b.tall()); d }
+        None => c.lump.map_or_else(VarDictionary::new, part_dict),
+    };
+    let (_, there) = if c.who != 0 { st.says_at_the_desk(c.who) } else { (String::new(), false) };
+    d.extend_dictionary(&vdict! {
+        "id" => c.who as i64, "name" => c.name.as_str(), "lot" => c.no as i64, "letter" => c.letter.letter().to_string().as_str(), "means" => c.letter.means(), "clips" => c.clips as i64, "kg" => c.kg,
+        "state" => c.state.as_str(), "on" => c.on, "far" => c.far, "in_sight" => there, "what" => format!("{:?}", c.what).to_lowercase().as_str(),
+    }, true);
+    if !d.contains_key("tall") { d.set("tall", 0.3); }
+    d
+}
+fn desk(st: &Stage, q: &Desk) -> VarDictionary {
+    let levers: VarArray = q.notches.iter().map(|n| vdict! { "id" => n.id, "name" => n.name, "about" => n.about, "why" => n.why.as_deref().unwrap_or(""), "never" => n.never }.to_variant()).collect();
+    let all = |v: &[Caller]| -> VarArray { v.iter().map(|c| caller(st, c).to_variant()).collect() };
+    let first = q.within.iter().chain(&q.waits).find(|c| c.who != 0).map_or(0, |c| c.who);
+    let ways: VarArray = JAM.iter().map(|w| vdict! { "id" => w.0, "name" => w.1, "about" => w.2, "why" => "" }.to_variant()).collect();
+    let mut d = vdict! {
+        "name" => q.name, "floor_name" => q.floor, "bay" => q.bay as i64, "house" => q.house as i64, "eye" => conv::v3(q.eye), "hands" => &vdict! { "id" => q.hand as i64, "words" => q.hands.as_str() },
+        "state" => q.stands.id(), "words" => q.words.as_str(), "option" => q.option.unwrap_or(""), "t" => q.t, "long" => q.long, "done" => q.done[0] as i64, "deeds" => q.done[1] as i64,
+        "levers" => &levers, "in_it" => &all(&q.within), "waits" => &all(&q.waits), "say" => st.says_at_the_desk(first).0.as_str(), "coins" => st.soc.p(PLAYER).coins, "clips" => &clips(),
+    };
+    d.set("jam", &vdict! { "words" => q.words.as_str(), "secs" => 2.6, "ways" => &ways });
+    if let Some(s) = &q.slip {
+        let lines: PackedStringArray = s.lines.iter().map(GString::from).collect::<Vec<_>>().into();
+        d.set("slip", &vdict! { "turn" => (s.turn >> 1) as i64, "taken" => s.taken, "lines" => &lines });
+    }
+    d
+}
+/// Which station is which square on a docket, in the order in which they are punched.
+fn clips() -> PackedStringArray {
+    CLIPS.iter().map(|c| GString::from(station::by_id(c).map_or(*c, |m| m.name))).collect::<Vec<_>>().into()
+}
+fn st_of(st: &Stage, l: Place, at: Counter) -> &'static str {
+    let Counter::Desk(s) = at else { return "" };
+    st.soc.works.mills.at(l).and_then(|m| layout(m.house).machines.get(s as usize)).map_or("", |m| m.id)
+}
+fn answer(r: Option<Result<String, String>>) -> VarDictionary {
+    match r {
+        Some(Ok(s)) => vdict! { "word" => "", "said" => s.as_str() },
+        Some(Err(e)) => vdict! { "word" => e.as_str(), "said" => "" },
+        None => vdict! { "word" => NOWHERE, "said" => "" },
+    }
+}
+/// What a page calls a thing in the Store: `part:17`, `who:204`, `no:3`.
+fn key(g: Goods) -> String {
+    match g { Goods::Part(n) => format!("part:{n}"), Goods::Somebody(n) => format!("who:{n}"), Goods::Ticket(n) => format!("no:{n}") }
+}
+fn of_key(k: &GString) -> Option<Goods> {
+    let k = k.to_string();
+    let (a, b) = k.split_once(':')?;
+    let n: u32 = b.parse().ok()?;
+    Some(match a { "part" => Goods::Part(n), "who" => Goods::Somebody(n), "no" => Goods::Ticket(n), _ => return None })
+}
+fn have(st: &Stage, h: &Have) -> VarDictionary {
+    let mut d = match (h.who, &h.lump) {
+        (0, Some(x)) => part_dict(*x),
+        (0, None) => match h.what { Brought::Slot(i) => st.soc.p(PLAYER).bag.slots.get(i).and_then(|s| s.as_ref()).map_or_else(VarDictionary::new, stack_dict), _ => VarDictionary::new() },
+        (id, _) => st.soc.p(id).droid.as_deref().map_or_else(VarDictionary::new, |b| { let mut d = head_dict(b); d.set("tall", b.tall()); d }),
+    };
+    let slot = if let Brought::Slot(i) = h.what { i as i64 } else { -1 };
+    d.extend_dictionary(&vdict! {
+        "id" => h.who as i64, "slot" => slot, "name" => h.name.as_str(), "state" => h.state.as_str(), "kg" => h.kg, "pays" => h.pays, "on" => h.on, "note" => h.note.as_deref().unwrap_or(""), "why" => h.why.as_deref().unwrap_or(""),
+        "in_sight" => h.who != 0 && st.get(h.who).is_some(),
+    }, true);
+    d
+}
+fn shown(st: &Stage, l: Place, s: &Shown) -> VarDictionary {
+    let q = &s.stall;
+    let mut d = match (q.who, &s.lump) {
+        (0, Some(x)) => part_dict(*x),
+        (0, None) => {
+            let it = if let Goods::Ticket(no) = q.what { st.soc.works.mills.at(l).and_then(|m| m.store.iter().find(|o| o.no == no)) } else { None };
+            match it.map(|o| &o.it) { Some(It::Ware(w)) => as_goods(w).first().map_or_else(VarDictionary::new, stack_dict), _ => VarDictionary::new() }
+        }
+        (id, _) => st.soc.p(id).droid.as_deref().map_or_else(VarDictionary::new, |b| { let mut d = head_dict(b); d.set("tall", b.tall()); d }),
+    };
+    let story: PackedStringArray = s.story.iter().filter(|t| !t.is_empty()).map(GString::from).collect::<Vec<_>>().into();
+    d.extend_dictionary(&vdict! {
+        "key" => key(q.what).as_str(), "board" => q.board, "name" => q.name.as_str(), "words" => q.words.as_str(), "lot" => q.lot as i64, "price" => q.coins, "asks" => s.asks, "id" => q.who as i64, "was" => q.was as i64, "story" => &story,
+        "on" => s.on, "kg" => s.kg, "in_sight" => q.who != 0 && st.get(q.who).is_some(),
+    }, true);
+    d
+}
+fn found(f: &Found, ago: f64) -> VarDictionary {
+    let still = match f.still { Still::Hangs => "hangs", Still::Kept => "kept", Still::Pressed => "pressed", Still::Built => "built", Still::Went => "went", Still::Ended => "ended" };
+    vdict! { "lot" => f.lot as i64, "id" => f.who as i64, "name" => f.name.as_str(), "still" => still, "state" => f.state.as_str(), "days" => ago, "costs" => f.costs.unwrap_or(-1.0) }
+}
+fn face(st: &Stage, id: Id, d: &mut VarDictionary) {
+    if let Some(b) = st.soc.people.get(id as usize).and_then(|q| q.droid.as_deref()) { d.extend_dictionary(&head_dict(b), false); }
+    d.set("on", st.soc.people.get(id as usize).is_some_and(|q| q.alive() && q.wakeful()));
+}
+fn card(st: &Stage, c: &Card) -> VarDictionary {
+    let now = st.soc.clock.t;
+    let mut d = found(&c.found, (now - c.found.when) / DAY);
+    face(st, c.found.who, &mut d);
+    let next: VarArray = c.next.iter().map(|n| vdict! { "name" => n.name.as_str(), "floor" => n.floor as i64, "floor_name" => plan::floor_name(n.floor), "secs" => n.secs, "last" => n.last, "st" => if n.st == bloom_mill::flow::NO { -1 } else { n.st as i64 } }.to_variant()).collect();
+    let steps: VarArray = c.steps.iter().map(|s| vdict! { "days" => (now - s.0) / DAY, "text" => s.1.as_str() }.to_variant()).collect();
+    let rest: VarArray = c.rest.iter().map(|r| vdict! { "part" => r.0.name(), "where" => r.1.as_str() }.to_variant()).collect();
+    d.extend_dictionary(&vdict! {
+        "tok" => c.tok as i64, "letter" => c.letter.letter().to_string().as_str(), "means" => c.letter.means(), "clips" => c.clips as i64, "kg" => c.kg, "floor" => c.floor.map_or(99, |f| f as i64), "floor_name" => c.floor.map_or("", plan::floor_name),
+        "at" => c.at.map_or(Vector3::ZERO, conv::v3), "is_there" => c.at.is_some(), "next" => &next, "steps" => &steps, "rest" => &rest, "by" => c.by.as_str(), "why" => c.why.as_str(), "came" => (now - c.when) / DAY, "paid" => c.paid,
+        "kept" => ((c.kept - now) / DAY).max(0.0), "whole" => c.whole.unwrap_or(-1.0),
+    }, true);
+    d
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    // ------------------------------------------------------------- a desk
+
+    /// All that is to be seen on the desk of a station: `name floor_name bay house eye`, who has the lever (`hands`), how it stands (`state words option t long done deeds`), the `levers`, who is `in_it`
+    /// and who `waits`, what the first of them says (`say`), the `jam` and the `slip`.
+    #[func]
+    fn works_desk(&self, lot: Vector2i, st: GString) -> VarDictionary {
+        let l = lot_of(lot);
+        self.stage(|s| s.desk_there(l, &st.to_string()).map(|q| desk(s, &q))).flatten().unwrap_or_default()
+    }
+    /// Somebody stands at it with a hand on the lever: as long as that is said the house begins nothing there by itself.
+    #[func]
+    fn works_hold(&self, lot: Vector2i, st: GString) {
+        self.stage(|s| s.has_hold_of(lot_of(lot), &st.to_string(), true));
+    }
+    #[func]
+    fn works_let_go(&self, lot: Vector2i, st: GString) {
+        self.stage(|s| s.has_hold_of(lot_of(lot), &st.to_string(), false));
+    }
+    /// The lever is down, the dial is at `slow` (0 as fast as it goes .. 1), and it is begun.
+    #[func]
+    fn works_pull(&self, lot: Vector2i, st: GString, option: GString, slow: f32) -> GString {
+        said(self.stage(|s| s.pulls_there(lot_of(lot), &st.to_string(), &option.to_string(), slow)))
+    }
+    #[func]
+    fn works_halt(&self, lot: Vector2i, st: GString, on: bool) -> GString {
+        said(self.stage(|s| s.holds_there(lot_of(lot), &st.to_string(), on)))
+    }
+    /// The red one, and the whole floor.
+    #[func]
+    fn works_strike(&self, lot: Vector2i, st: GString, down: bool) -> GString {
+        said(self.stage(|s| s.strikes_there(lot_of(lot), &st.to_string(), down)))
+    }
+    /// Something is between its teeth: `how` is one of the `ways` of the `jam`. `word`, or what came of it (`said`).
+    #[func]
+    fn works_unjam(&self, lot: Vector2i, st: GString, how: GString) -> VarDictionary {
+        answer(self.stage(|s| s.unjams_there(lot_of(lot), &st.to_string(), &how.to_string())))
+    }
+    #[func]
+    fn works_slip(&self, lot: Vector2i, st: GString) -> GString {
+        said(self.stage(|s| s.tears_off_there(lot_of(lot), &st.to_string())))
+    }
+
+    // ------------------------------------------------------------- the Intake
+
+    /// What lies on the counter: whom and what one has with one that could go on the scales (`with`), who could be had for them (`newer`), what is on the board, what can be written under reasons, the
+    /// tickets in one's bag, and who stands in the hall.
+    #[func]
+    fn works_intake(&self, lot: Vector2i) -> VarDictionary {
+        let l = lot_of(lot);
+        self.stage(|st| {
+            let Some(m) = st.soc.works.mills.at(l) else { return VarDictionary::new() };
+            let with: VarArray = st.brings_there(l).iter().map(|h| have(st, h).to_variant()).collect();
+            let newer: VarArray = st.newer_there(l).iter().map(|n| {
+                let mut d = st.soc.p(n.who).droid.as_deref().map_or_else(VarDictionary::new, head_dict);
+                d.extend_dictionary(&vdict! { "id" => n.who as i64, "name" => n.name.as_str(), "words" => n.words.as_str(), "price" => n.price, "on" => true }, true);
+                d.to_variant()
+            }).collect();
+            let board: VarArray = BOARD.iter().map(|b| vdict! { "id" => b.0, "name" => b.1, "coins" => b.2 }.to_variant()).collect();
+            let reasons: VarArray = Why::ALL.iter().map(|w| vdict! { "id" => format!("{w:?}").to_lowercase().as_str(), "text" => w.text() }.to_variant()).collect();
+            let tickets: VarArray = st.tickets_with_one().into_iter().map(|(i, no)| {
+                let mut d = vdict! { "slot" => i as i64, "lot" => no as i64, "ours" => m.lots.iter().any(|t| t.no == no) };
+                if let Some(t) = m.lots.iter().find(|t| t.no == no) { d.set("name", t.name.as_str()); }
+                d.to_variant()
+            }).collect();
+            let hall: VarArray = m.gate.iter().filter(|a| a.who != 0).map(|a| { let q = st.soc.p(a.who); let mut d = vdict! { "id" => a.who as i64, "name" => q.given.as_str(), "in_sight" => st.get(a.who).is_some() }; face(st, a.who, &mut d); d.to_variant() }).collect();
+            let mut d = house(st, l).unwrap_or_default();
+            // (whoever stands on the scales just now, and what they come to)
+            let on = st.soc.desk_there(l, "weigh").and_then(|q| q.within.first().cloned());
+            if let Some(c) = &on { d.set("scales", &caller(st, c)); }
+            d.extend_dictionary(&vdict! { "house" => m.house as i64, "with" => &with, "newer" => &newer, "board" => &board, "reasons" => &reasons, "tickets" => &tickets, "hall" => &hall, "coins" => st.soc.p(PLAYER).coins }, true);
+            d
+        })
+        .unwrap_or_default()
+    }
+    /// The form is signed. `o`: `who` or `slot`; `how` (`sell trade leave keep`), `new` for a trade; what is ticked (`off days unseen whole keep`), and `why`. Comes back: `word`, or `said coins lot new`.
+    #[func]
+    fn works_give(&self, lot: Vector2i, o: VarDictionary) -> VarDictionary {
+        let n = |k: &str| o.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(0);
+        let on = |k: &str| o.get(k).and_then(|v| v.try_to::<bool>().ok()).unwrap_or(false);
+        let t = |k: &str| o.get(k).map(|v| v.to_string()).unwrap_or_default();
+        let what = if n("who") > 0 { Brought::Who(n("who") as Id) } else { Brought::Slot(n("slot").max(0) as usize) };
+        let how = match t("how").as_str() { "trade" => Way::Trade(n("new").max(0) as Id), "leave" => Way::Leave, "keep" => Way::Keep, _ => Way::Sell };
+        let ticks = Ticks { off: on("off"), days: on("days"), unseen: on("unseen"), whole: on("whole"), keep: n("keep").clamp(0, 14) as u8 };
+        let why = Why::ALL.into_iter().find(|w| format!("{w:?}").to_lowercase() == t("why")).unwrap_or_default();
+        match self.stage(|st| st.gives_there(lot_of(lot), what, how, ticks, why)) {
+            Some(Ok(r)) => vdict! { "word" => "", "said" => r.words.as_str(), "coins" => r.coins, "lot" => r.lot as i64, "new" => r.new as i64 },
+            Some(Err(e)) => vdict! { "word" => e.as_str(), "said" => "", "coins" => 0.0, "lot" => 0, "new" => 0 },
+            None => vdict! { "word" => NOWHERE, "said" => "", "coins" => 0.0, "lot" => 0, "new" => 0 },
+        }
+    }
+    /// One of the sheets off the pile.
+    #[func]
+    fn works_dues(&self, lot: Vector2i) -> GString {
+        said(self.stage(|st| st.takes_the_dues(lot_of(lot))))
+    }
+    /// A ticket out of the bag is laid on the counter: which `lot` it is, or what is the matter with it (`word`).
+    #[func]
+    fn works_show(&self, lot: Vector2i, slot: i64) -> VarDictionary {
+        match self.stage(|st| st.shows_a_ticket(lot_of(lot), slot.max(0) as usize)) {
+            Some(Ok(n)) => vdict! { "word" => "", "lot" => n as i64 },
+            Some(Err(e)) => vdict! { "word" => e.as_str(), "lot" => 0 },
+            None => vdict! { "word" => NOWHERE, "lot" => 0 },
+        }
+    }
+
+    // ------------------------------------------------------------- the Store
+
+    /// Everything that is for sale there, `things`, each under one of the `boards`; whoever is `with` one, to try something on; and what one could sell there oneself (`yours`), where they buy.
+    #[func]
+    fn works_store(&self, lot: Vector2i) -> VarDictionary {
+        let l = lot_of(lot);
+        self.stage(|st| {
+            let v = st.store_there(l);
+            let things: VarArray = v.iter().map(|s| shown(st, l, s).to_variant()).collect();
+            let names = ["Arms and legs", "Heads", "Whole ones", "Cubes", "Plates", "By the kilo", "Clothes", "Odds and ends"];
+            let boards: VarArray = BOARDS.iter().zip(names).map(|(b, n)| vdict! { "id" => *b, "name" => n, "n" => v.iter().filter(|s| s.stall.board == *b).count() as i64 }.to_variant()).collect();
+            let hers = st.brings_there(l);
+            let with: VarArray = hers.iter().filter(|h| h.who != 0).map(|h| have(st, h).to_variant()).collect();
+            let yours: VarArray = hers.iter().filter(|h| h.lump.is_some()).map(|h| have(st, h).to_variant()).collect();
+            let wants: PackedStringArray = st.wanted_here(l).iter().map(GString::from).collect::<Vec<_>>().into();
+            let mut d = house(st, l).unwrap_or_default();
+            d.extend_dictionary(&vdict! { "house" => st.soc.works.mills.at(l).map_or(0, |m| m.house) as i64, "mill" => st.soc.works.mills.at(l).is_some(), "things" => &things, "boards" => &boards, "with" => &with, "yours" => &yours, "wants" => &wants, "coins" => st.soc.p(PLAYER).coins }, true);
+            d
+        })
+        .unwrap_or_default()
+    }
+    /// "Is that the last word?" `word`, or what is asked now (`asks`), and whether it has come `down`.
+    #[func]
+    fn works_haggle(&self, lot: Vector2i, what: GString) -> VarDictionary {
+        let Some(g) = of_key(&what) else { return vdict! { "word" => "Somebody else has had it.", "asks" => 0.0, "down" => false } };
+        match self.stage(|st| st.haggles_there(lot_of(lot), g)) {
+            Some(Ok((n, down))) => vdict! { "word" => "", "asks" => n, "down" => down },
+            Some(Err(e)) => vdict! { "word" => e.as_str(), "asks" => 0.0, "down" => false },
+            None => vdict! { "word" => NOWHERE, "asks" => 0.0, "down" => false },
+        }
+    }
+    #[func]
+    fn works_buy(&self, lot: Vector2i, what: GString) -> VarDictionary {
+        let Some(g) = of_key(&what) else { return answer(Some(Err("Somebody else has had it.".into()))) };
+        answer(self.stage(|st| st.buys_there(lot_of(lot), g)))
+    }
+    /// It is held against whoever that is: `word`, or in which `seat` and how it sits (`words`), and what they would look like (`look`, for a doll).
+    #[func]
+    fn works_try(&self, lot: Vector2i, what: GString, whom: i64) -> VarDictionary {
+        let Some(g) = of_key(&what) else { return vdict! { "word" => "Somebody else has had it.", "words" => "" } };
+        let l = lot_of(lot);
+        self.stage(|st| match st.tries_there(l, g, whom.max(0) as Id) {
+            Ok(t) => {
+                let look = st.with_that_on(l, g, whom.max(0) as Id).map(|d| figure_of(st, whom.max(0) as Id, &d)).unwrap_or_default();
+                vdict! { "word" => "", "words" => t.words.as_str(), "seat" => t.seat.name(), "look" => look.as_str() }
+            }
+            Err(e) => vdict! { "word" => e.as_str(), "words" => "" },
+        })
+        .unwrap_or_else(|| vdict! { "word" => NOWHERE, "words" => "" })
+    }
+
+    // ------------------------------------------------------------- the counting-house
+
+    /// The board, the floors and the mains, whoever runs the wall, and the search that is going on there (`search`: `words by t long done found why`).
+    #[func]
+    fn works_tally(&self, lot: Vector2i) -> VarDictionary {
+        let l = lot_of(lot);
+        self.stage(|st| {
+            let s = st.the_wall_says(l);
+            let Some(m) = st.soc.works.mills.at(l) else { return VarDictionary::new() };
+            let f = &m.works.flow;
+            let now = st.soc.clock.t;
+            let floors: VarArray = plan::floors(m.house).iter().map(|y| vdict! { "floor" => *y as i64, "name" => plan::floor_name(*y), "still" => f.still.contains(y), "n" => 0 }.to_variant()).collect();
+            let mains: VarArray = circuit::NAMES.iter().enumerate().map(|(i, n)| vdict! { "n" => i as i64, "name" => *n, "on" => f.power >> i & 1 == 1, "fixed" => i as u8 == circuit::CHUTES }.to_variant()).collect();
+            let mine = st.creative || st.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER);
+            let grounds: VarArray = GROUNDS.iter().map(|g| vdict! { "id" => g.0, "text" => g.1 }.to_variant()).collect();
+            let by: VarArray = By::ALL.iter().map(|b| vdict! { "id" => b.id(), "text" => b.text() }.to_variant()).collect();
+            let mut d = house(st, l).unwrap_or_default();
+            d.extend_dictionary(&vdict! {
+                "house" => m.house as i64, "due" => m.quota() as f32 / 1000.0, "done" => m.shift.1 as f32 / 1000.0, "more" => m.due as i64, "shift" => m.shift.0, "hooter" => f.now.saturating_sub(m.hooter) as f32 / 1000.0, "dinner" => m.dinner,
+                "floors" => &floors, "mains" => &mains, "all_still" => f.power != u8::MAX, "mine" => mine, "grounds" => &grounds, "by" => &by, "coins" => st.soc.p(PLAYER).coins, "clips" => &clips(),
+                "mercy" => m.works.rules.mercy, "haste" => m.works.rules.haste, "price" => m.works.rules.price,
+            }, true);
+            let clerk = m.built.iter().find(|b| layout(m.house).machines.get(b.0 as usize).is_some_and(|q| q.id == "tally")).map(|b| b.2);
+            if let Some(id) = clerk {
+                let mut q = vdict! { "id" => id as i64, "name" => st.soc.p(id).given.as_str(), "in_sight" => st.get(id).is_some(), "say" => st.says_at_the_desk(id).0.as_str() };
+                face(st, id, &mut q);
+                d.set("clerk", &q);
+            }
+            if let Some(q) = s {
+                let v: VarArray = q.found.iter().map(|x| { let mut d = found(x, (now - x.when) / DAY); face(st, x.who, &mut d); d.to_variant() }).collect();
+                d.set("search", &vdict! { "words" => q.words.as_str(), "by" => q.by.id(), "t" => q.t, "long" => q.long, "done" => q.done, "found" => &v, "why" => q.why.as_deref().unwrap_or("") });
+            }
+            d
+        })
+        .unwrap_or_default()
+    }
+    /// The wall is set going: `by` is `name number looks whose`. Why it does not turn.
+    #[func]
+    fn works_search(&self, lot: Vector2i, words: GString, by: GString) -> GString {
+        said(self.stage(|st| st.asks_the_wall(lot_of(lot), &words.to_string(), By::of(&by.to_string()))))
+    }
+    /// All that is written there about a lot.
+    #[func]
+    fn works_card(&self, lot: Vector2i, no: i64) -> VarDictionary {
+        self.stage(|st| st.soc.card_of(lot_of(lot), no.max(0) as u32).map(|c| card(st, &c))).flatten().unwrap_or_default()
+    }
+    #[func]
+    fn works_have_back(&self, lot: Vector2i, no: i64, whole: bool) -> VarDictionary {
+        answer(self.stage(|st| st.has_back(lot_of(lot), no.max(0) as u32, whole)))
+    }
+    /// Form nine: `word`, or whether it was `granted`.
+    #[func]
+    fn works_form9(&self, lot: Vector2i, no: i64, grounds: GString) -> VarDictionary {
+        match self.stage(|st| st.objects_to(lot_of(lot), no.max(0) as u32, &grounds.to_string())) {
+            Some(Ok(g)) => vdict! { "word" => "", "granted" => g },
+            Some(Err(e)) => vdict! { "word" => e.as_str(), "granted" => false },
+            None => vdict! { "word" => NOWHERE, "granted" => false },
+        }
+    }
+    /// More is due in a shift, or less: -2 .. 2.
+    #[func]
+    fn works_quota(&self, lot: Vector2i, n: i64) -> GString {
+        said(self.stage(|st| st.sets_what_is_due(lot_of(lot), n as i32)))
+    }
+    #[func]
+    fn works_hooter(&self, lot: Vector2i) -> GString {
+        said(self.stage(|st| st.pulls_the_hooter(lot_of(lot))))
+    }
+    #[func]
+    fn works_books(&self, lot: Vector2i) -> GString {
+        said(self.stage(|st| st.closes_the_books(lot_of(lot))))
+    }
+    /// A floor stands still, or goes on; 99 is all of them.
+    #[func]
+    fn works_floor(&self, lot: Vector2i, floor: i64, stop: bool) -> GString {
+        said(self.stage(|st| st.stops_a_floor(lot_of(lot), (floor != 99).then_some(floor.clamp(-100, 100) as i8), stop)))
+    }
+    #[func]
+    fn works_main(&self, lot: Vector2i, n: i64, off: bool) -> GString {
+        said(self.stage(|st| st.throws_a_main(lot_of(lot), n.clamp(0, 255) as u8, off)))
+    }
+    /// The dials of whoever has the say there: `mercy haste price`; below nought it goes by itself again.
+    #[func]
+    fn works_dial(&self, lot: Vector2i, what: GString, v: f32) -> GString {
+        let d = match what.to_string().as_str() { "mercy" => Dial::Mercy, "haste" => Dial::Haste, _ => Dial::Price };
+        said(self.stage(|st| st.turns_a_dial(lot_of(lot), d, (v >= 0.0).then_some(v))))
+    }
+    /// Something in an envelope, for whoever sees to it that they are off first.
+    #[func]
+    fn works_tip(&self, lot: Vector2i, no: i64, coins: f32) -> GString {
+        said(self.stage(|st| st.leaves_an_envelope(lot_of(lot), no.max(0) as u32, coins)))
+    }
+
+    // ------------------------------------------------------------- the drawing of the house
+
+    /// A house as it is drawn on the wall, once for all: `floors` (`floor name`), `posts` (`id name floor bay at`, in the order of the plan), and `ways` (`kind floor line`), in the house's own room.
+    #[func]
+    fn works_house(&self, house: i64) -> VarDictionary {
+        let n = house.clamp(0, 1) as u8;
+        let h = layout(n);
+        let floors: VarArray = plan::floors(n).iter().map(|y| vdict! { "floor" => *y as i64, "name" => plan::floor_name(*y) }.to_variant()).collect();
+        let posts: VarArray = h.machines.iter().map(|m| {
+            let name = station::by_id(m.make).map_or(match m.id { "store" => "the Store", "yard" => "the yard", "pegs" => "the pegs", x => x }, |k| k.name);
+            vdict! { "id" => m.id, "make" => m.make, "name" => name, "floor" => m.floor as i64, "bay" => m.bay as i64, "at" => conv::v3(m.spot([0.0, 1.0, 0.0])) }.to_variant()
+        }).collect();
+        let ways: VarArray = h.ways.iter().map(|w| {
+            // (a line on a drawing: a point every half metre is as much as anybody sees)
+            let long = w.track.long();
+            let k = (long / 0.5).ceil().clamp(1.0, 400.0) as i32;
+            let line: PackedVector3Array = (0..=k).map(|i| conv::v3(w.track.at(long * i as f32 / k as f32).0)).collect::<Vec<_>>().into();
+            vdict! { "id" => w.id.as_str(), "kind" => format!("{:?}", w.kind).to_lowercase().as_str(), "floor" => w.floor as i64, "line" => &line }.to_variant()
+        }).collect();
+        vdict! { "house" => n as i64, "floors" => &floors, "posts" => &posts, "ways" => &ways }
+    }
+    /// And what moves on it: `dots` (five numbers each: where, what sort, under which docket), `lamps` and `kept` in the order of the posts, `still`.
+    #[func]
+    fn works_dots(&self, lot: Vector2i) -> VarDictionary {
+        self.stage(|st| st.soc.the_house_now(lot_of(lot)).map(|n| {
+            let dots: PackedFloat32Array = n.dots.iter().flat_map(|d| [d.at.x, d.at.y, d.at.z, d.sort as u8 as f32, d.tok as f32]).collect::<Vec<_>>().into();
+            let lamps: PackedByteArray = n.lamps.iter().map(|l| l.0 as u8).collect::<Vec<_>>().into();
+            let kept: PackedInt32Array = n.lamps.iter().map(|l| l.1 as i32).collect::<Vec<_>>().into();
+            let still: PackedInt32Array = n.still.iter().map(|f| *f as i32).collect::<Vec<_>>().into();
+            vdict! { "dots" => &dots, "lamps" => &lamps, "kept" => &kept, "still" => &still, "due" => n.board[0], "done" => n.board[1], "dinner" => n.dinner }
+        }))
+        .flatten()
+        .unwrap_or_default()
+    }
+}
+impl BloomWorld {
+    /// One of those pages is to be opened: `mill` (which), `lot`, and at which station or which board.
+    pub(crate) fn opens_the_works(&self, l: Place, at: Counter) -> VarDictionary {
+        let st = self.stage(|s| st_of(s, l, at)).unwrap_or_default();
+        let mut d = vdict! { "mill" => at.page(), "lot" => Vector2i::new(l.0 as i32, l.1 as i32), "st" => st };
+        if let Counter::Store(b) = at { d.set("board", b); }
+        d
+    }
+}
+/// Somebody as they would look with other parts on them, for a doll to put on (`NpcRig::wear_likeness`).
+fn figure_of(st: &Stage, id: Id, d: &Droid) -> String {
+    let q = st.soc.p(id);
+    let cast = Cast::of(&q.genome);
+    let mut l = PersonLook::reference(d.model().build.person(cast.size));
+    l.outfit = if d.class().wears() { q.wear.clone() } else { Default::default() };
+    l.droid = Some(std::sync::Arc::new(Figure::of(d, cast, d.charge)));
+    serde_json::to_string(&l).unwrap_or_default()
+}

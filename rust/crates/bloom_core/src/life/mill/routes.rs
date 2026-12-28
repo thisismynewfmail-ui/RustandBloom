@@ -14,6 +14,7 @@ use crate::life::double::{Form, Kind};
 use crate::life::item::{Stack, SCRAP};
 use crate::life::person::{Deed, Memory, Person, Post, Role, PLAYER};
 use crate::life::society::Society;
+use crate::life::stage::{Event, Stage};
 use crate::life::tidings::Tone;
 use crate::life::yard::Stuff;
 use crate::rng::{hash, Rng};
@@ -22,6 +23,7 @@ use crate::world::berths;
 use crate::world::props::p;
 use bloom_mill::flow::{circuit, Graph, Ms, St, Tok, Where, BEAT};
 use bloom_mill::score::Voice;
+use bloom_mill::station;
 use bloom_mill::works::{Docket, Errand, Left, Letter, Offer, What};
 
 /// For so long the hooter goes on in everybody's ears; and so long whoever chews at the jaws has their dinner.
@@ -99,7 +101,7 @@ impl Society {
         self.is_put_at(id, Berth::Line(key(l), GATE), at);
     }
     /// It is written down as being there; and if anybody is looking, it is seen to go there.
-    fn is_put_at(&mut self, id: Id, b: Berth, at: [f32; 3]) {
+    pub(super) fn is_put_at(&mut self, id: Id, b: Berth, at: [f32; 3]) {
         if self.live.contains(&id) {
             if let Some(d) = self.people[id as usize].droid.as_deref_mut() { d.berth = b; }
             self.people[id as usize].at = at;
@@ -337,6 +339,7 @@ impl Society {
             m.orders.retain(|x| x.no != o.no);
             for t in &mut m.works.flow.toks { let d = &mut t.c.docket; if d.order == o.no { (d.errand, d.order, d.how) = (Errand::None, 0, String::new()); } }
         }
+        self.is_not_copied_after_all(l, o);
         let n = self.from_the_till(l, o.paid);
         if o.by != 0 && self.p(o.by).alive() { self.people[o.by as usize].coins += n; } else if o.by == 0 && o.to.is_some() { self.towns[l.0 as usize].treasury += n; }
         if o.by == PLAYER { self.works.word.push((Tone::Word, "The scrap works has written: what you asked for is not to be had. They have sent you the money back.".into())); }
@@ -422,6 +425,7 @@ impl Society {
     /// It has come up in the hoist. Whoever has ordered it has it; and whatever nobody has ordered is for sale.
     fn is_up_in_the_store(&mut self, l: Place, c: Cargo) {
         let (order, lot) = (c.docket.order, c.docket.lot);
+        if let It::Soul(id) = c.it { if self.is_up_again(l, id, &c.docket) { return; } }
         let o = self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order && order != 0)).cloned();
         let now = self.clock.t;
         if let It::Pair(a, b) = c.it {
@@ -448,7 +452,7 @@ impl Society {
                 if self.whoever_is_in(t.prop).iter().all(|x| x.0 != t.place) { self.is_marked(l, id, 0); self.is_put_to_use(id, t.lot.map(|n| (l.0, n)), t.place()); } else { self.onto_a_shelf(id, l); }
             }
             // (what the house has had made for itself stands in its own window)
-            (Errand::Copy, It::Soul(id)) => { let id = *id; self.is_out_of_it(id); if o.by == 0 { self.the_house_has_two(l, id); } else { self.the_other_one_is_up(l, id); } }
+            (Errand::Copy, It::Soul(id)) => { let id = *id; self.is_out_of_it(id); if o.by == 0 { self.the_house_has_two(l, id); } else if !self.the_other_one_is_up(l, id) { self.is_handed_over(l, id, order); return; } }
             (_, It::Soul(id)) if o.by != 0 && self.p(o.by).alive() => { let id = *id; if let Some(d) = self.people[id as usize].droid.as_deref_mut() { (d.owner, d.firm, d.price) = (0, Some(l), None); } self.is_handed_over(l, id, order); return; }
             (Errand::Store, It::Part(x)) if o.by != 0 && self.p(o.by).alive() => {
                 // (a part that somebody has asked for by its make lies there for them, or is sent round)
@@ -690,7 +694,7 @@ impl Society {
         let to = (0.22 + 0.9 * behind + if (1.0..5.0).contains(&hour) { -0.10 } else { 0.0 }).clamp(0.05, 1.0);
         if m.dials[Dial::Haste as usize].is_none() { m.works.rules.haste += (to - m.works.rules.haste) * 0.01; }
         // ---- somebody comes, sees that it stands, and wonders why
-        let awake = self.works.mills.at(l).map_or(0, |m| m.crew.iter().filter(|h| h.relish > 0.1 && self.p(h.id).wakeful()).count());
+        let awake = self.works.mills.at(l).map_or(0, |m| if m.unseen() { 6 } else { m.crew.iter().filter(|h| h.relish > 0.1 && self.p(h.id).wakeful()).count() });
         let Some(m) = self.works.mills.at_mut(l) else { return };
         if m.stopped.is_empty() || awake == 0 { return; }
         let v: Vec<(Lever, Id, Ms)> = m.stopped.iter().copied().filter(|s| now > s.2 + 60_000).collect();
@@ -707,7 +711,7 @@ impl Society {
         let Some(m) = self.works.mills.at_mut(l) else { return };
         if m.works.flow.posts[s as usize].run.is_some() || m.asks.is_empty() || !m.works.flow.runs(g, s as usize) { return; }
         let (o, _) = m.asks.remove(0);
-        let Some(option) = bloom_mill::station::by_id("tally").and_then(|k| k.options.iter().find(|c| c.id == o)).map(|c| c.id) else { return };
+        let Some(option) = station::by_id("tally").and_then(|k| k.options.iter().find(|c| c.id == o)).map(|c| c.id) else { return };
         let hand = self.hand_at(l, g, s);
         self.has_begun(l, g, s, Offer { option, weight: 1.0, ..Offer::default() }, hand);
     }
@@ -832,6 +836,39 @@ impl Society {
             }
         }
         v.retain(|o| o.weight > 0.0);
+    }
+}
+
+impl Stage {
+    /// Somebody takes something that is nobody: an arm off a peg, a leg off the washing line, a trunk out of a frame, a parcel that is on its way up. It is in their bag now, and there is a
+    /// number on it. (Whoever is somebody is let down, or carried off: that is another matter, and is done with their own hands.) What it was; or why not.
+    pub fn takes_from_the_works(&mut self, l: Place, tok: Tok) -> Result<String, String> {
+        let no = |t: &str| Err(t.to_string());
+        let Some(g) = self.soc.plan_at(l) else { return no("There is no works here.") };
+        let Some(t) = self.soc.works.mills.at(l).and_then(|m| m.works.flow.get(tok)).cloned() else { return no("It is not there any more.") };
+        let far = self.soc.where_on_the_line(key(l), tok).map_or(99.0, |w| (w.0 - self.you.pos).length());
+        // (whatever hangs on a wall of its own is somewhere on that wall)
+        if !self.creative && far > if matches!(t.at, Where::Kept(..)) { 8.0 } else { 4.5 } { return no("That is out of reach."); }
+        if let Where::In(s) = t.at {
+            let what = station::by_id(g.posts[s as usize].make).map_or("Something", |m| m.name);
+            if self.soc.works.mills.at(l).is_some_and(|m| m.works.flow.runs(&g, s as usize)) { return Err(format!("{what} has hold of it. It would have to be stopped first.")); }
+        }
+        let v: Vec<Stack> = match &t.c.it {
+            It::Part(x) => vec![Stack::part(*x)],
+            It::Ware(w) => super::shop::as_goods(w),
+            It::Block(_) => return no("That is half a metre each way, and weighs what a piano weighs."),
+            It::Load(_) => return no("There is nothing about it that one could take hold of."),
+            It::Frame => return no("It is an empty frame, and hangs on a chain."),
+            It::Soul(_) | It::Pair(..) => return no("That is somebody."),
+        };
+        let free = self.soc.p(PLAYER).bag.slots.iter().filter(|s| s.is_none()).count();
+        if v.is_empty() || free < v.len() { return no(if v.is_empty() { "There is nothing in it." } else { "Your hands are full." }); }
+        let name = v.first().map_or(String::new(), |s| s.name());
+        let Some(m) = self.soc.works.mills.at_mut(l) else { return no("There is no works here.") };
+        m.works.taken(&g, tok);
+        for s in v { let _ = self.soc.p_mut(PLAYER).bag.add(s); }
+        self.events.push(Event::Sound { name: "metal", at: self.you.pos + glam::Vec3::Y, loud: 0.5 });
+        Ok(name)
     }
 }
 

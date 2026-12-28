@@ -115,6 +115,16 @@ impl Society {
         let t = self.works.mills.at(l)?.page(lot)?;
         Some(printed(p::WORKS_TICKET, lot, &format!("Ticket {}", lot_no(lot)), &self.on_the_ticket(l, t, now)))
     }
+    /// Whoever has given somebody up is handed their half. False: they had no room for it, or there is no page about it.
+    pub(in crate::life) fn is_handed_a_ticket(&mut self, by: Id, l: Place, whom: Id) -> bool {
+        let Some(no) = self.works.mills.at(l).and_then(|m| m.page_of(whom)).map(|t| t.no) else { return false };
+        let Some(t) = self.ticket_for(l, no, true) else { return false };
+        self.p_mut(by).bag.add(t).is_none()
+    }
+    /// It has been shown and used: whoever had it has it no more.
+    pub(in crate::life) fn gives_up_the_ticket(&mut self, by: Id, lot: u32) {
+        for s in &mut self.p_mut(by).bag.slots { if s.as_ref().is_some_and(|s| s.id == item::goods(p::WORKS_TICKET) && lot_on(s) == Some(lot)) { *s = None; } }
+    }
     fn on_the_ticket(&self, l: Place, t: &Ticket, now: bool) -> Vec<String> {
         let q = self.p(t.who);
         let mut v = vec![self.letterhead(l), format!("# {}", lot_no(t.no))];

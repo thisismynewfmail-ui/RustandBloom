@@ -18,7 +18,7 @@ use crate::life::made::tests::in_order;
 use crate::life::made::Draft;
 use crate::life::mind::Goal;
 use crate::life::owners::Aim;
-use crate::life::person::{Deed, Person, Role};
+use crate::life::person::{Deed, Person, Role, PLAYER};
 use crate::life::society::Society;
 use crate::rng::Rng;
 use crate::time::DAY;
@@ -39,24 +39,27 @@ pub fn a_mill(s: &mut Society, l: Place) -> Arc<Graph> {
 }
 /// They hang on such a way of it, one behind the other, and there is a page about each of them.
 pub fn hung(s: &mut Society, l: Place, g: &Graph, way: &str, v: &[Id], by: Id) {
+    for (k, id) in v.iter().enumerate() { hangs_at(s, l, g.tr(way), 9_000_000 - 2_400_000 * k as u32, *id, by); }
+}
+/// Somebody hangs in a frame, so many thousandths of a millimetre along such a way.
+fn hangs_at(s: &mut Society, l: Place, way: u8, um: u32, id: Id, by: Id) {
     let now = s.clock.t;
-    for (k, id) in v.iter().enumerate() {
-        s.towns.iter_mut().for_each(|t| t.folk.retain(|x| x != id));
-        s.towns[l.0 as usize].folk.push(*id);
-        (s.p_mut(*id).town, s.p_mut(*id).home) = (l.0, Some(crate::life::person::Post { town: l.0, lot: l.1, spot: u16::MAX }));
-        s.leave_post(*id);
-        s.drop_errand(*id);
-        s.works.mills.next_lot += 1;
-        let no = s.works.mills.next_lot;
-        let name = s.p(*id).given.clone();
-        let m = s.works.mills.at_mut(l).expect("a works");
-        let c = Cargo { docket: Docket { what: What::Body, lot: no, some: true, ..Default::default() }, it: It::Soul(*id) };
-        let tok = m.works.flow.add(Where::Floor, None, c);
-        m.works.flow.put_at(tok, g.tr(way), 9_000_000 - 2_400_000 * k as u32);
-        s.people[*id as usize].droid.as_deref_mut().expect("made").berth = Berth::Line(key(l), tok);
-        let m = s.works.mills.at_mut(l).expect("a works");
-        m.lots.push(Ticket { no, who: *id, name, by, when: now, paid: 20.0, ..Default::default() });
-    }
+    s.towns.iter_mut().for_each(|t| t.folk.retain(|x| *x != id));
+    s.towns[l.0 as usize].folk.push(id);
+    s.leave_post(id);
+    s.drop_errand(id);
+    let q = s.p_mut(id);
+    (q.town, q.home) = (l.0, Some(crate::life::person::Post { town: l.0, lot: l.1, spot: u16::MAX }));
+    let name = q.given.clone();
+    s.works.mills.next_lot += 1;
+    let no = s.works.mills.next_lot;
+    let mut docket = Docket { lot: no, framed: true, ..Default::default() };
+    s.reads_the_scales(&It::Soul(id), &mut docket);
+    let m = s.works.mills.at_mut(l).expect("a works");
+    let tok = m.works.flow.add(Where::Floor, None, Cargo { docket, it: It::Soul(id) });
+    m.works.flow.put_at(tok, way, um);
+    m.lots.push(Ticket { no, who: id, name, by, when: now, paid: 20.0, ..Default::default() });
+    s.people[id as usize].droid.as_deref_mut().expect("made").berth = Berth::Line(key(l), tok);
 }
 fn somebody(s: &mut Society, town: u16, c: Class) -> Id {
     let (at, culture) = (s.middle(town), s.land.towns[town as usize].culture);
@@ -350,6 +353,68 @@ fn they_are_at_their_levers() {
         if st.floor_there(y, at) == floor { assert!(far < 16.0 && (a.pos.y - at.y).abs() < 1.2, "{} is not on the floor", st.soc.p(*id).given); seen += 1; }
     }
     assert!(seen >= 2, "there is nobody at the levers of that floor");
+}
+
+/// Somebody undoes somebody's cuffs, and there they stand on their own feet, and everybody who hangs there has seen it. Whoever works on that floor and likes it comes after them, has them by the
+/// wrists, and hangs them on the next frame that comes by empty; and if somebody makes them let go, and there is a street at the end of it, they are out, and nobody's.
+#[test]
+fn somebody_is_let_down() {
+    let (mut s, _, y) = both();
+    s.works.mills.fitted = true;
+    s.works.mills.all.clear();
+    assert!(s.has_a_works(y), "there is a house for it");
+    let mut st = in_there(s, y, "strip");
+    for _ in 0..30 { st.tick(1.0 / 15.0); }
+    let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
+    let hand = st.soc.works.mills.at(y).expect("a works").crew.iter().find(|h| h.post == "strip").expect("somebody strips").clone();
+    let lever = st.soc.lever_of(y, "strip").expect("a lever").0;
+    let floor = st.floor_there(y, lever);
+    // ---- somebody hangs on the loop of that floor, as near to the lever as there is a place to stand under them
+    let v: Vec<Id> = [Class::Nandroid, Class::Fembot].into_iter().map(|c| somebody(&mut st.soc, y.0, c)).collect();
+    let mut under: Option<(f32, u8, u32, Vec3)> = None;
+    for w in (0..g.ways.len()).filter(|w| g.ways[*w].floor == floor && g.ways[*w].id.starts_with("loop")) {
+        for k in 1..12u32 {
+            let um = g.ways[w].um / 12 * k;
+            let f = |st: &mut Stage| -> bloom_mill::flow::Tok { let f = &mut st.soc.works.mills.at_mut(y).expect("a works").works.flow; let t = f.add(Where::Floor, None, Cargo::default()); f.put_at(t, w as u8, um); t };
+            let tok = f(&mut st);
+            let at = st.soc.where_on_the_line(key(y), tok).expect("it is somewhere").0;
+            st.soc.works.mills.at_mut(y).expect("a works").works.flow.gone(tok);
+            let to = Vec3::new(at.x, lever.y, at.z);
+            let Some(q) = st.step_off(to, 2, |q| (q - to).length()).filter(|q| (q.y - lever.y).abs() < 0.8) else { continue };
+            let far = (q - lever).length();
+            if under.is_none_or(|u| far < u.0) { under = Some((far, w as u8, um, q)); }
+        }
+    }
+    let (_, w, um, q) = under.expect("one can stand under the loop somewhere");
+    for (k, id) in v.iter().enumerate() { hangs_at(&mut st.soc, y, w, um.saturating_sub(2_400_000 * k as u32), *id, 0); }
+    (st.you.pos, st.you.eye) = (q, q + Vec3::Y * 1.62);
+    st.muster();
+    assert!(st.get(v[0]).is_some_and(|a| a.put) && st.could_be_let_down(v[0]), "they hang there, in sight");
+    let hope = st.soc.works.mills.at(y).and_then(|m| m.inside(v[1])).map_or(0.6, |i| i.hope);
+    st.lets_down(v[0], PLAYER).expect("one has only to undo it");
+    assert!(st.soc.works.mills.at(y).expect("a works").token_of(v[0]).is_none() && droid(&st.soc, v[0]).berth == Berth::Free && droid(&st.soc, v[0]).marks.is_some());
+    let a = st.get(v[0]).expect("still in sight");
+    assert!(!a.put && (a.pos - q).length() < 3.0 && (a.pos.y - q.y).abs() < 1.2, "{} and {q}", a.pos);
+    assert!(st.soc.works.mills.at(y).and_then(|m| m.guest(PLAYER)).is_some_and(|g| g.freed == 1) && st.soc.p(hand.id).tie(PLAYER).is_some_and(|t| t.like < 0.0));
+    assert!(st.soc.works.mills.at(y).and_then(|m| m.inside(v[1])).is_some_and(|i| i.hope > hope - 0.1));
+    // ---- and here comes whoever strips
+    let held = |st: &Stage| st.soc.works.mills.ear.loose.first().map_or(0, |x| x.held);
+    let mut t = 0.0;
+    while held(&st) == 0 && t < 40.0 { st.tick(1.0 / 15.0); t += 1.0 / 15.0; }
+    eprintln!("after {t:.1} s {} has hold of them", st.soc.p(held(&st)).given);
+    assert!(held(&st) != 0, "nobody has come after them");
+    assert!(st.soc.works.mills.at(y).and_then(|m| m.hand(held(&st))).is_some_and(|h| h.relish > 0.2 && h.ways.bent != Bent::Soft));
+    // ---- somebody makes them let go, and it is a short way out
+    let by = held(&st);
+    st.get_mut(by).expect("in sight").react = crate::life::live::React::Startle { t: 60.0 };
+    st.tick(1.0 / 15.0);
+    assert_eq!(held(&st), 0);
+    let out = Vec3::from(st.soc.land.street_by(st.soc.entry(y)[0] as i32, st.soc.entry(y)[2] as i32).expect("a street"));
+    if let Some(a) = st.get_mut(v[0]) { a.halt(); a.pos = out; }
+    (st.you.pos, st.you.eye) = (out + Vec3::X * 1.5, out + Vec3::new(1.5, 1.62, 0.0));
+    st.tick(1.0 / 15.0);
+    assert!(st.soc.works.mills.ear.loose.is_empty() && st.soc.p(v[0]).memory.iter().any(|m| m.act == Deed::Escaped), "they are out");
+    assert!(droid(&st.soc, v[0]).owner == 0 && droid(&st.soc, v[0]).firm.is_none());
 }
 
 /// By a name, or by a number, whoever hangs there is found, and what there is left of them; and is had back, for so many coins, if one has them. Whoever comes after it is over is told when that was.

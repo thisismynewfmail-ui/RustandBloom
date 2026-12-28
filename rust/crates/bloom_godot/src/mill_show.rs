@@ -87,7 +87,7 @@ impl MillShow {
     /// class by its name, `none` for nobody; `who` a number for which one of them; `mood=fear:0.8,pain:0.3`; `wear=nanuniform:4a66c4`). Says how long it takes.
     #[func]
     fn set_up(&mut self, id: GString, o: VarDictionary) -> f32 {
-        let words = Words(o.keys_array().iter_shared().map(|k| (k.to_string(), o.get(k).map(|v| v.to_string()).unwrap_or_default())).collect());
+        let words = Words(o.keys_array().iter_shared().map(|k| (k.to_string(), o.get(&k).map(|v| v.to_string()).unwrap_or_default())).collect());
         let n = |k: &str, d: f32| words.n(k, d);
         let Some(make) = station::by_id(&id.to_string()) else { return 0.0 };
         let spec = Spec { variant: n("variant", 0.0) as u8, long: n("long", 6.0), house: n("house", 0.0) as u8 };

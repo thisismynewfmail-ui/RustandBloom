@@ -9,7 +9,8 @@
 //! * `squash.rs`, `bale.rs`: what presses, jaws, rolls and heat make of them, who are still themselves;
 //! * `heard.rs`: what is to be heard of it just now;
 //! * `draw.rs`: a picture of it, without any engine; `shown.rs`: what whoever draws a whole works keeps in mind from one picture to the next;
-//! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom.
+//! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom;
+//! * `ways.rs`, `ride.rs`: those ways as one sees them, and where whoever goes along them is between two words from there, and how they swing.
 
 pub mod arm;
 pub mod bale;
@@ -28,6 +29,7 @@ pub mod line;
 pub mod paint;
 pub mod phrases;
 pub mod plan;
+pub mod ride;
 pub mod rig;
 pub mod score;
 pub mod shapes;
@@ -37,4 +39,5 @@ pub mod station;
 pub mod stuff;
 pub mod toy;
 pub mod track;
+pub mod ways;
 pub mod works;

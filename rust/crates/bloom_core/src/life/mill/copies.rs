@@ -22,6 +22,7 @@ impl Society {
         if self.copy_of(l, who).is_some() { return None; }
         let o = self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order && order != 0)).cloned().unwrap_or_default();
         let form = o.form.map_or_else(Form::default, |f| *f);
+        self.is_off_the_slip(l, order);
         let no = self.copying_for(l, o.by, Form { of: who, kind, ..form }, o.paid, Run::Works);
         Some(self.a_station_has_her(no, hand))
     }
@@ -66,7 +67,19 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let there: Vec<Id> = m.works.flow.posts[s as usize].run.as_ref().map_or(vec![], |r| r.toks.iter().filter_map(|t| m.works.flow.get(*t)?.c.who()).collect());
         let Some(no) = self.works.copies.iter().rev().find(|c| c.lot == l && c.run == Run::Works && (there.contains(&c.form.of) || there.contains(&c.copy) || there.is_empty())).map(|c| c.no) else { return };
-        if whole { self.double_is_done(no); } else if let Some(x) = self.double_is_broken_off(no) { self.kept_or_not(l, x); }
+        if !whole { self.is_to_be_done_again(l, no); if let Some(x) = self.double_is_broken_off(no) { self.kept_or_not(l, x); } return; }
+        self.double_is_done(no);
+        // (whoever has brought one of their own has both of them: `brought`)
+        if self.goes_up_again(l, no) { return; }
+        self.is_all_that_was_wanted(l, s, no);
+    }
+    /// Of some there is nobody who would come up: it was a voice in a box. That order has been carried out.
+    fn is_all_that_was_wanted(&mut self, l: Place, s: St, no: u32) {
+        if self.copying(no).is_none_or(|c| c.copy != 0) { return; }
+        self.works.copies.retain(|c| c.no != no);
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        let order = m.task(s).map_or(0, |t| t.order);
+        m.orders.retain(|o| o.no != order || order == 0);
     }
     /// The house has had one of its own made a second time: the other one is for sale, with a ticket on it that says so.
     pub(super) fn the_house_has_two(&mut self, l: Place, id: Id) {
@@ -76,10 +89,11 @@ impl Society {
         self.reads_the_scales(&It::Soul(id), &mut d);
         self.into_the_store(l, Cargo { docket: d, it: It::Soul(id) });
     }
-    /// The other one has come up: it goes to whoever has paid for it.
-    pub(super) fn the_other_one_is_up(&mut self, l: Place, id: Id) {
-        let Some(no) = self.works.copies.iter().rev().find(|c| c.lot == l && c.copy == id).map(|c| c.no) else { return };
+    /// The other one has come up: it goes to whoever has paid for it. (False, if it was broken off, and nobody knows of it any more: then it is handed over the counter like anybody else.)
+    pub(super) fn the_other_one_is_up(&mut self, l: Place, id: Id) -> bool {
+        let Some(no) = self.works.copies.iter().rev().find(|c| c.lot == l && c.copy == id).map(|c| c.no) else { return false };
         self.double_goes_home(no);
         self.works.copies.retain(|c| c.no != no);
+        true
     }
 }

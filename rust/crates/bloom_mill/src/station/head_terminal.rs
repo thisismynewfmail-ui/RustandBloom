@@ -534,7 +534,7 @@ impl Limb for Jaw {
         let j = Job::default();
         let d = Desk::of(rig, &j, 1.0);
         if t <= 0.0 && long <= 0.0 {
-            for b in d.teeth.into_iter().chain([d.card, d.leaf, d.page]) { s.mine(b); }
+            for b in d.teeth.into_iter().chain([d.roller, d.card, d.leaf, d.page]) { s.mine(b); }
             for b in [d.card, d.leaf, d.page] { s.set(b, Dof::Size, -1.0); }
             for b in d.paper { s.mine(b); }
         }

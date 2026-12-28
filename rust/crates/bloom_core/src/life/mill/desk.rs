@@ -254,6 +254,8 @@ impl Society {
             return Some(Dealt { what: format!("something for {name}"), bill: -got.coins, looks: got.turned, ..Dealt::default() });
         }
         self.works.mills.promised.retain(|p| p.0 != id);
+        // (they stand on the scales one after the other, and look at each other)
+        if let Some(a) = self.works.mills.at_mut(l).and_then(|m| m.gate.iter_mut().rev().find(|a| a.who == old)) { a.new = new; }
         self.hands_over_the_house(old, new, id, l);
         let at = self.entry(l);
         if self.live.contains(&id) {
@@ -360,6 +362,7 @@ impl Society {
         let days = ((self.clock.t - t.when) / DAY).max(0.0) as f32;
         let costs = Some(((t.paid * 1.35).max(4.0) * (0.45 + 0.55 * d.health()) + days.min(30.0)).round());
         if m.built.iter().any(|b| b.2 == t.who) { return found(Still::Built, format!("{left}; it runs something now"), None); }
+        if m.gate.iter().any(|a| a.who == t.who) { return found(Still::Hangs, format!("{left}; in the hall, before the scales"), costs); }
         let Some(tok) = m.token_of(t.who) else {
             // (on the shelves, where anybody can see them; or gone out by the door)
             return if self.on_the_shelves(l).contains(&t.who) || d.firm == Some(l) && d.price.is_some() { found(Still::Kept, format!("{left}; in the Store"), self.head_price(l, t.who).or(d.price)) } else { found(Still::Went, match last { Some((_, Step::Sold(..))) => "sold".into(), Some((_, Step::Fetched(_))) => "had back".into(), _ => "gone".into() }, None) };
@@ -384,6 +387,17 @@ impl Society {
         let gone = Found { lot: 0, who, name: self.p(who).given.clone(), still: Still::Went, state: "nobody of that name".into(), when: self.clock.t, costs: None };
         let f = self.asks_after(l, who).ok_or(gone)?;
         let Some(price) = f.costs.filter(|_| !matches!(f.still, Still::Ended | Still::Went | Still::Built)) else { return Err(f) };
+        // (they stand in the hall yet, and have not been called: they have only to turn round)
+        if let Some(k) = self.works.mills.at(l).and_then(|m| m.gate.iter().position(|a| a.who == who)) {
+            if self.p(by).coins < price { return Err(f); }
+            self.p_mut(by).coins -= price;
+            self.into_the_till(l, price);
+            if let Some(m) = self.works.mills.at_mut(l) { m.gate.remove(k); }
+            if let Some(d) = self.p_mut(who).droid.as_deref_mut() { (d.berth, d.firm) = (crate::droid::Berth::Free, None); }
+            self.give_android(who, by);
+            self.is_had_back(by, l, who);
+            return Ok(price);
+        }
         // (a wing of the shop: whoever stands on the shelves is bought like anybody)
         if self.works.mills.at(l).is_none_or(|m| m.token_of(who).is_none()) {
             return if self.p(by).coins >= price && self.bought(who, by, l, price) { self.is_had_back(by, l, who); Ok(price) } else { Err(f) };

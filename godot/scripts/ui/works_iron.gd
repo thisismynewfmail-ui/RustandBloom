@@ -406,3 +406,112 @@ static func box(c: CanvasItem, r: Rect2, on: bool, house: int, hot := 0.0) -> vo
 		var b := r.end
 		c.draw_polyline(PackedVector2Array([a + Vector2(2, 2), b - Vector2(1, 3), b + Vector2(3, -2)]), Color("22306e"), 2.4, true)
 		c.draw_polyline(PackedVector2Array([Vector2(b.x + 1, a.y - 3), Vector2(a.x + 2, b.y - 1)]), Color("22306e"), 2.2, true)
+
+
+## A sheet of paper that lies on something, with so many copies behind it that do not lie quite straight.
+static func sheet(c: CanvasItem, r: Rect2, house: int, copies := 0) -> void:
+	r = UI.snap(r)
+	var m := of(house)
+	c.draw_rect(Rect2(r.position + Vector2(4, 7), r.size + Vector2(copies * 3.0, copies * 3.0)), Color(0, 0, 0, 0.45))
+	var under := [Color("e4b4ac"), Color("e8d68a")] if house == 0 else [Color("a9adb6"), Color("8f939c")]
+	for i in range(copies, 0, -1):
+		c.draw_set_transform(r.get_center() + Vector2(2.6, 3.0) * i, 0.0035 * i)
+		c.draw_rect(Rect2(-r.size * 0.5, r.size), under[(i - 1) % 2].darkened(0.06 * i))
+		c.draw_set_transform(Vector2.ZERO)
+	UI.ramp(c, r, m["paper"].lightened(0.05), m["paper"].darkened(0.05))
+	c.draw_texture_rect(Leaf.grain(), r, true, Color(m["print"], 0.055))
+	# (it has been folded in three, and flattened out with the side of a hand)
+	for k: float in [0.335, 0.668]:
+		var y := r.position.y + r.size.y * k
+		UI.hair(c, Rect2(r.position.x, y, r.size.x, 1.0), Color(0, 0, 0, 0.09))
+		UI.hair(c, Rect2(r.position.x, y + 1.5, r.size.x, 1.0), Color(1, 1, 1, 0.28))
+	UI.frame(c, r, Color(0, 0, 0, 0.22), 1.0)
+
+
+## The half of a ticket that one keeps: torn down the left, with the number on a red ground. `dead`: it is not one of theirs.
+static func half(c: CanvasItem, r: Rect2, lot: int, name: String, house: int, hot := 0.0, dead := false) -> void:
+	r = UI.snap(r)
+	var m := of(house)
+	var v := PackedVector2Array([r.position + Vector2(3, 0), Vector2(r.end.x, r.position.y), r.end])
+	var n := 9
+	for i in n + 1:
+		v.append(Vector2(r.position.x + (3.6 if i % 2 == 0 else 0.0), lerpf(r.end.y, r.position.y, i / float(n))))
+	var low := PackedVector2Array()
+	for p in v:
+		low.append(p + Vector2(1.5, 3.0))
+	c.draw_colored_polygon(low, Color(0, 0, 0, 0.45))
+	c.draw_colored_polygon(v, m["paper"].darkened(0.30 if dead else 0.03 - 0.03 * hot))
+	var b := Rect2(r.position + Vector2(7, 4), Vector2(r.size.x - 11.0, r.size.y * 0.50))
+	c.draw_rect(b, Color(Color("7c7f86") if dead or house == 1 else Color("a8321f"), 0.92))
+	c.draw_texture_rect(Leaf.grain(), b, true, Color(m["paper"], 0.22))
+	UI.text(c, Vector2(b.get_center().x, b.end.y - b.size.y * 0.20), spaced(lot), int(b.size.y * 0.82), Color("f6efdd"), "mono", 1)
+	UI.text(c, Vector2(r.position.x + 9, r.end.y - 6.0), name, 13, Color(m["print"], 0.95), "label", 0, r.size.x - 16.0)
+	# (the hole where it hung)
+	c.draw_circle(Vector2(r.end.x - 8.0, r.end.y - 9.0), 2.6, Color(0.05, 0.05, 0.06, 0.85), true, -1.0, true)
+	if hot > 0.02:
+		UI.frame(c, r.grow(2.0), Color(UI.ICE, hot), 1.5)
+
+
+## A number in threes, as the works write it.
+static func spaced(n: int) -> String:
+	var s := str(n)
+	var o := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0:
+			o += " "
+		o += s[i]
+	return o
+
+
+## How high it is when it has been written out over such a width: see `written`.
+static func high(lines: Array, px: int, wide: float) -> float:
+	var y := 0.0
+	for l: String in lines:
+		y += _of_a_line(l, px, wide)[1]
+	return y
+
+
+## What a line on one of their papers begins with, and what of it is read: how large, in which hand, and how high it is when it has been folded into such a width.
+static func _of_a_line(l: String, px: int, wide: float) -> Array:
+	if l.begins_with("--"):
+		return ["-", px * 0.95, PackedStringArray()]
+	if l.begins_with("# "):
+		return ["#", px * 2.05, PackedStringArray([l.substr(2)])]
+	if l.begins_with("! "):
+		return ["!", px * 3.1, PackedStringArray([l.substr(2)])]
+	if l.begins_with("~ "):
+		var h := UI.flow(l.substr(2), int(px * 1.45), wide - px, "hand")
+		return ["~", px * 1.75 * h.size(), h]
+	if l.begins_with("[x] ") or l.begins_with("[ ] "):
+		return ["x" if l[1] == "x" else "o", px * 1.65, PackedStringArray([l.substr(4)])]
+	var v := UI.flow(l, px, wide)
+	return ["", px * 1.42 * maxi(v.size(), 1), v]
+
+
+## A sheet as it has been printed there, line by line (`life/mill/slips.rs` says by which marks): figures, rules, squares with something in them, a pen, a stamp. Returns where it ends.
+static func written(c: CanvasItem, r: Rect2, lines: Array, house: int, px := 15) -> float:
+	var ink: Color = of(house)["print"]
+	var y := r.position.y
+	var x := r.position.x
+	var w := r.size.x
+	for l: String in lines:
+		var q := _of_a_line(l, px, w)
+		var v: PackedStringArray = q[2]
+		match q[0]:
+			"-":
+				UI.hair(c, Rect2(x, y + px * 0.5, w, 1.4), Color(ink, 0.6))
+			"#":
+				UI.text(c, Vector2(x + w * 0.5, y + px * 1.55), UI.fit(v[0], int(px * 1.75), "title", w), int(px * 1.75), ink, "title", 1)
+			"!":
+				stamp(c, Vector2(x + w * 0.5, y + px * 1.55), v[0], int(px * 1.7), SEALING, -0.08)
+			"~":
+				for i in v.size():
+					UI.text(c, Vector2(x + px, y + px * (1.35 + 1.75 * i)), v[i], int(px * 1.45), Color("22306e"), "hand")
+			"x", "o":
+				box(c, Rect2(x + 1.0, y + px * 0.28, px, px), q[0] == "x", house)
+				UI.text(c, Vector2(x + px * 1.7, y + px * 1.15), v[0], px, Color(ink, 0.95 if q[0] == "x" else 0.6), "text", 0, w - px * 1.7)
+			_:
+				for i in v.size():
+					UI.text(c, Vector2(x, y + px * (1.05 + 1.42 * i)), v[i], px, Color(ink, 0.94), "text")
+		y += q[1]
+	return y

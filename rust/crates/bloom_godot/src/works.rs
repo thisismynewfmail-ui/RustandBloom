@@ -670,6 +670,8 @@ pub struct Works {
     /// whom somebody has hold of, and how long ago that was said, seconds
     said: FxHashMap<Id, f32>,
     clock: f32,
+    /// from where one looked in the last picture
+    eye: Vec3,
     /// since somebody last asked: what has been heard, what goes on, what is coming; and where the floor has shaken
     pub heard: Vec<Heard>,
     pub hums: Vec<Hums>,
@@ -738,6 +740,8 @@ impl Works {
     #[allow(clippy::too_many_arguments)]
     pub fn before(&mut self, dt: f32, eye: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &mut Cast, floor: &mut Floor, air: &mut Air, on: &mut Gd<Node3D>, store: &Arc<Store>) {
         for h in &mut self.houses { h.clock.goes(dt); }
+        // (whoever has been put somewhere else altogether sees what there is at once)
+        if std::mem::replace(&mut self.eye, eye).distance(eye) > 3.0 { self.houses.iter_mut().flat_map(|h| h.all.iter_mut()).for_each(|o| o.peek = 0.0); }
         // (it begins anew when there is nobody left who goes by it: a clock that has run for days counts in jerks)
         self.clock = if self.houses.is_empty() { 0.0 } else { self.clock + dt * self.houses.iter().map(|h| h.clock.pace()).fold(0.0, f32::max).min(1.0) };
         self.hands.turns();
@@ -771,14 +775,13 @@ impl Works {
         let mut m = Moment { dt, clock: *clock, eye, facing, you, night, rain, cast, floor, air, on, store, heard, hums, soon, jolts, hands, goods, said, asks: &w.jobs };
         for h in houses {
             h.sets_up(&mut m);
-            let mut all = std::mem::take(&mut h.all);
+            let (mut all, mut ways) = (std::mem::take(&mut h.all), std::mem::take(&mut h.ways));
             let here = h.here();
             for o in &mut all {
                 let s = here.look.stations.iter().find(|s| s.st == o.st);
                 o.goes_on(&here, s, &mut m);
                 o.stands(&here, s, &mut m);
             }
-            let mut ways = std::mem::take(&mut h.ways);
             crate::laps::lap("works: ways, before", || ways.before(&here, &mut m));
             (h.all, h.ways) = (all, ways);
         }

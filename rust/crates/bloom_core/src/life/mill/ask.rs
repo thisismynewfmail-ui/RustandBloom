@@ -276,6 +276,7 @@ impl Parley {
                 let [they, them, their] = pronouns(s.p(w));
                 let k1 = k0.clone().with("they", they).with("them", them).with("their", their);
                 let g = s.gives_up(w, PLAYER, l, Ticks { off: matches!(k, Say::GiveOff(_)), ..Default::default() }, Why::None)?;
+                s.is_handed_a_ticket(PLAYER, l, w);
                 format!("{} \u{a4}{:.2}.", super::talk::over_the_counter("intake", &k1, bent, r)?, g.coins.max(0.0))
             }
             // ---- and whoever ought to know

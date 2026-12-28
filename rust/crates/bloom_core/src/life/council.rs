@@ -915,7 +915,9 @@ impl Society {
             let k = (ti as u16, i as u16);
             let a = l.arch();
             let tier = l.order.tier;
-            if !self.land.stands(k) || tier >= a.tier.1 || matches!(a.cat, Cat::Mega | Cat::Husk | Cat::Farm) || self.is_yours(l.stand.x + 2, l.stand.z + 2) {
+            // (nobody pulls down a house with so many people in its racks and on its rails to build it again, a little finer)
+            let works = crate::civ::own::machina::makes(l.order.arch) || crate::civ::own::machina::unmakes(l.order.arch);
+            if works || !self.land.stands(k) || tier >= a.tier.1 || matches!(a.cat, Cat::Mega | Cat::Husk | Cat::Farm) || self.is_yours(l.stand.x + 2, l.stand.z + 2) {
                 continue;
             }
             let Some(f) = self.lots.get(&k).filter(|f| f.owner > 1) else { continue };

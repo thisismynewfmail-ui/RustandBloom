@@ -514,6 +514,7 @@ impl Stage {
         let given = self.soc.p(id).given.clone();
         let n = self.is_scrapped(by, l, id, super::mill::desk::Ticks::default(), super::mill::desk::Why::None)?;
         if by == PLAYER {
+            self.soc.is_handed_a_ticket(by, l, id);
             self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}, and give you a slip with a number on it. {given} is told to stand over there."));
         }
         Ok(n)
@@ -526,7 +527,7 @@ impl Stage {
         if self.soc.being_seen_to(id, None) {
             return Err(format!("They have {} on the bench.", q.given));
         }
-        let (given, owner, owned) = (q.given.clone(), self.soc.says_mine(id), q.droid.as_deref().is_some_and(|d| d.owned()));
+        let (owner, owned) = (self.soc.says_mine(id), q.droid.as_deref().is_some_and(|d| d.owned()));
         let mut seen = self.onlookers(&[by, id]);
         seen.retain(|w| *w != by && *w != id);
         // (whoever has no papers for them has the money all the same, and somebody else has something to say about it)

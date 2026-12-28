@@ -163,6 +163,8 @@ impl Stage {
         let s = self.soc.land.raise(l.0, l.1);
         let (x, z) = s.stand.uncell(at.0, at.2);
         let y = at.1 - s.stand.y;
+        // (down in a works nobody ever puts a light out)
+        if y < 0 && crate::civ::own::machina::unmakes(s.plan.order.arch) { return Part::Street }
         let home = ARCHES[s.plan.order.works_as() as usize].cat == Cat::Home;
         // (a lamp on the wall is in the room it shines into)
         let room = s.plan.c.rooms.iter().filter(|r| x >= r.x0 - 1 && x <= r.x1 + 1 && z >= r.z0 - 1 && z <= r.z1 + 1 && r.y <= y + 1).max_by_key(|r| (r.y, (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) as u8));

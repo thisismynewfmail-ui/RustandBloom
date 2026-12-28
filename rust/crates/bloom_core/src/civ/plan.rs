@@ -143,7 +143,8 @@ pub fn build(o: &Order) -> Plan {
     // (where it might stand is settled while there are still rooms to choose from)
     let left = if bier(o) { Some(p::BIER) } else if strongbox(o) { Some(p::STRONGBOX) } else { None };
     let left = left.map(|k| (k, inmost(&p.c)));
-    if o.wear > 0 {
+    // (a works is rusty enough as it is drawn, and there must be no holes in its gratings)
+    if o.wear > 0 && !super::own::machina::unmakes(o.arch) {
         super::wear::age(&mut p.c, o);
         if o.wear > 45 {
             // what is left of it is not as tall as it was

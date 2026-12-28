@@ -99,6 +99,10 @@ impl Mill {
     pub(in crate::life) fn runs_it(&self, s: St) -> Id {
         self.built.iter().filter(|b| b.0 == s).min_by_key(|b| b.1).map_or(0, |b| b.2)
     }
+    /// Nobody has been near it yet, and nobody has been counted who works there: that there are some goes without saying.
+    pub(super) fn unseen(&self) -> bool {
+        !self.full && self.crew.is_empty() && self.built.is_empty()
+    }
     pub(in crate::life) fn task(&self, s: St) -> Option<&Task> {
         self.tasks.iter().find(|t| t.0 == s).map(|t| &t.1)
     }
@@ -380,7 +384,7 @@ impl Society {
     /// It begins: with that, in it.
     pub(super) fn has_begun(&mut self, l: Place, g: &Graph, s: St, o: Offer, hand: Id) {
         let post = &g.posts[s as usize];
-        let Some(house) = self.works.mills.at(l).map(|m| m.house) else { return };
+        let Some((house, unseen)) = self.works.mills.at(l).map(|m| (m.house, m.unseen())) else { return };
         let Some(b) = bones(house, s) else { return };
         let Some(n) = b.make.option(o.option) else { return };
         for t in o.toks.iter().chain(o.things.iter().map(|t| &t.1)) { self.reads_again(l, *t); }
@@ -395,7 +399,7 @@ impl Society {
             }
         }
         let order = self.works.mills.at(l).and_then(|m| m.works.docket(*o.toks.first()?)).map_or(0, |d| d.order);
-        let slow = if matches!(post.runs, Runs::Nobody) || hand != 0 { 1.0 } else { ALONE };
+        let slow = if matches!(post.runs, Runs::Nobody) || hand != 0 || unseen { 1.0 } else { ALONE };
         let mut near: Vec<(u16, Tok)> = if post.id != "hopper" { vec![] } else { self.works.mills.at(l).map_or(vec![], |m| m.works.flow.kept(s).filter(|k| k.1.c.docket.some && !o.toks.contains(&k.1.id)).map(|k| (k.0, k.1.id)).collect()) };
         near.sort_unstable();
         let t = Task { option: o.option.into(), job, hands: hand, slow, order, letter, near: near.into_iter().map(|n| n.1).collect() };
@@ -456,7 +460,7 @@ impl Society {
         for s in v {
             let hand = self.hand_at(l, g, s);
             let Some(m) = self.works.mills.at_mut(l) else { return };
-            if m.works.dice(beat << 8 | s as u64, 0x7A4) < if hand != 0 { 0.09 } else { 0.03 } { m.works.flow.posts[s as usize].stuck = false; }
+            if m.works.dice(beat << 8 | s as u64, 0x7A4) < if hand != 0 || m.unseen() { 0.09 } else { 0.03 } { m.works.flow.posts[s as usize].stuck = false; }
         }
     }
     /// It is over. Everybody goes on, or stays there, or is gone.

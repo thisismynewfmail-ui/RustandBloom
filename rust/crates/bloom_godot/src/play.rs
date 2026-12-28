@@ -353,13 +353,15 @@ pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
     if id < 1 || id as usize >= st.soc.people.len() {
         return 1.0;
     }
+    // (whoever is just being taken out of something has only what is left in themselves to speak with)
+    let thin = if st.speaks_thinly(id) { 1.25 } else { 1.0 };
     let p = st.soc.p_mut(id);
     if let Some(d) = &p.droid {
         // what it was drawn to sound like, by its works and by its boards; a cracked voice box sags, and one that is nearly empty runs slow
         let k = match d.model().voice { Pitch::He => 0.72, Pitch::She => 1.14, Pitch::It => 0.94 };
         let k = k * match d.class() { Trade::Basic => 0.98, Trade::Fembot => 1.0, Trade::Nandroid => 1.10, Trade::Labor => 0.66, Trade::Misc => 1.16 };
         let size = (d.head.shape().head_h / 12.6).clamp(0.5, 2.0);
-        return k * (1.0 + 0.05 * Boards::of(&p.genome).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
+        return thin * k * (1.0 + 0.05 * Boards::of(&p.genome).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
     }
     let ph = p.pheno();
     let age = p.age(&clock);
@@ -488,7 +490,7 @@ impl BloomWorld {
             Then::OpenDroid(i) => vdict! { "droid" => i as i64 },
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
-            Then::OpenYard { lot, page } => vdict! { "yard_of" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
+            Then::OpenMill { lot, at } => self.opens_the_works(lot, at),
         }
     }
 
@@ -1962,7 +1964,7 @@ impl BloomWorld {
     fn happenings(&mut self) -> VarArray {
         // names and voices come from the living. If they are busy the words can wait a frame
         let talk = self.news.iter().any(|e| matches!(e, Event::Say { .. }));
-        let mut heard: FxHashMap<Id, (String, f32, f32, Vec3)> = FxHashMap::default();
+        let mut heard: FxHashMap<Id, (String, f32, f32, Vec3, bool)> = FxHashMap::default();
         if talk {
             match self.sim.as_ref().and_then(|s| s.stage.try_lock()) {
                 Some(mut st) => {
@@ -1974,7 +1976,7 @@ impl BloomWorld {
                                 let p = st.soc.p(*who);
                                 // (whoever is in the bag has no head to be seen, and is heard from there)
                                 let at = if p.droid.as_ref().is_some_and(|d| d.berth.bearer() == Some(PLAYER)) { st.you.pos + Vec3::Y * 0.9 } else { Vec3::ZERO };
-                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up(), at)
+                                (if p.tie(PLAYER).is_some_and(|t| t.known > 0.05) { p.given.clone() } else { p.stranger(&st.soc.clock).to_string() }, pitch, p.broken_up(), at, p.droid.as_ref().is_some_and(|d| d.pressed.is_some()))
                             });
                         }
                     }
@@ -1994,9 +1996,9 @@ impl BloomWorld {
             .filter_map(|e| {
                 Some(match e {
                     Event::Say { who, to, text, secs, loud } => {
-                        let (name, pitch, broken, bag) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO));
+                        let (name, pitch, broken, bag, dull) = heard.get(&who).cloned().unwrap_or((String::new(), 1.0, 0.0, Vec3::ZERO, false));
                         let at = Some(place(&self.cast, who)).filter(|p| *p != Vector3::ZERO).unwrap_or(conv::v3(bag));
-                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
+                        vdict! { "kind" => "say", "pitch" => pitch, "broken" => broken, "dull" => dull, "who" => who as i64, "to" => to as i64, "name" => name.as_str(), "text" => text.as_str(), "secs" => secs, "loud" => loud, "at" => at }
                     }
                     Event::Sound { name, at, loud } => vdict! { "kind" => "sound", "name" => name, "at" => conv::v3(at), "loud" => loud },
                     Event::Blood { at, dir, amount } => vdict! { "kind" => "blood", "at" => conv::v3(at), "dir" => conv::v3(dir), "amount" => amount, "lands" => &drops(&self.terrain, at, dir, amount) },

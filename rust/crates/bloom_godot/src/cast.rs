@@ -218,6 +218,8 @@ pub struct Cast {
     pub veiled: rustc_hash::FxHashSet<Id>,
     /// whoever is held already, and is not to be seen yet
     pub unseen: rustc_hash::FxHashSet<Id>,
+    /// from where one looked in the last picture
+    from: Vec3,
     pub bodies: FxHashMap<Id, bloom_mill::body::Body>,
     /// where something has rolled or been dragged since last asked: from, to, and how broad
     pub ruts: Vec<(Vec3, Vec3, f32)>,
@@ -247,7 +249,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -666,6 +668,8 @@ impl Cast {
         self.shelve(dt, parent);
         let mut r = Reader::new(store);
         let eye = conv::g3(look);
+        // (whoever looks has been put somewhere else altogether: everybody is looked for anew, at once)
+        if std::mem::replace(&mut self.from, c).distance(c) > 3.0 { self.dolls.values_mut().for_each(|d| d.peek = 0.0); }
         if let Some(s) = &mut self.scene {
             s.talk = (s.talk - dt).max(0.0);
             s.act_t -= dt;

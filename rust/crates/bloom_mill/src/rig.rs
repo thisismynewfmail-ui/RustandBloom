@@ -237,10 +237,12 @@ pub struct Vert {
     pub polish: f32,
     /// laid over the paint: 255 leaves it as it is
     pub tint: [u8; 3],
-    /// 1: it creeps (metal that has not set)
+    /// 1: it creeps (metal that has not set); 2: it runs
     pub mark: u8,
 }
 pub const CREEPS: u8 = 1;
+/// It runs along its part's own -z, as far as the card is told in every picture (`ways.rs`): links of a chain, slats of a belt.
+pub const RUNS: u8 = 2;
 
 /// Where along a bend one looks how fast it runs, and what each look counts, to know how long it is (Gauss).
 const LOOKS: [(f32, f32); 8] = [(0.019_855_07, 0.050_614_27), (0.101_666_76, 0.111_190_52), (0.237_233_8, 0.156_853_32), (0.408_282_68, 0.181_341_89), (0.591_717_3, 0.181_341_89), (0.762_766_2, 0.156_853_32), (0.898_333_25, 0.111_190_52), (0.980_144_9, 0.050_614_27)];
@@ -276,6 +278,22 @@ impl Rig {
     /// Nothing yet but a housing and a sheet to paint on: for whoever brings corners of their own.
     pub fn bare(w: i32, h: i32) -> Rig {
         Rig { bones: vec![Bone { name: "base".into(), on: BASE, rest: Affine3A::IDENTITY, free: false }], role: vec![Role::Plain], w, h, ..Default::default() }
+    }
+    /// The same so many times over, as one model with one painting: its parts come one set after the other. Every one of them stands by itself, so whoever poses it says of each
+    /// where it is ([`Frame::bones`]); hoses, chains and arms are not taken along. (`ways.rs`: a hundred cups are one thing to draw.)
+    pub fn many(&self, n: usize) -> Rig {
+        let nb = self.bones.len();
+        let mut out = Rig { w: self.w, h: self.h, px: self.px.clone(), ..Default::default() };
+        for i in 0..n {
+            let (b0, v0) = ((i * nb) as Id, out.verts.len() as u32);
+            out.bones.extend(self.bones.iter().enumerate().map(|(k, b)| Bone { name: format!("{i}.{}", b.name), on: if k == 0 { BASE } else { b.on + b0 }, ..b.clone() }));
+            out.role.extend(std::iter::repeat_n(Role::Plain, nb));
+            out.verts.extend(self.verts.iter().map(|v| Vert { bone: v.bone + b0, ..*v }));
+            out.idx.extend(self.idx.iter().map(|k| k + v0));
+            out.open.extend(self.open.iter().map(|k| k + v0));
+            out.lamps.extend(self.lamps.iter().map(|l| Lamp { bone: l.bone + b0, ..l.clone() }));
+        }
+        out
     }
     pub fn of(b: Bench) -> Rig {
         let mut faces = b.faces;

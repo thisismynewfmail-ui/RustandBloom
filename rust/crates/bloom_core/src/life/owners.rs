@@ -320,7 +320,9 @@ impl Society {
         let of = self.purse(w.whom);
         let form = self.form_for(id, w.whom, k);
         let bill = self.copy_price(&form);
-        self.bench_of(l).filter(|b| !b.rough)?;
+        if !self.has_a_copyist(l) {
+            self.bench_of(l).filter(|b| !b.rough)?;
+        }
         self.copy_is_possible(id, l, &form).ok()?;
         if self.spare(of) < bill {
             return None;

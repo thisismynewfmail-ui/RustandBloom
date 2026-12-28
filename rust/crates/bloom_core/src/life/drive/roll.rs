@@ -292,6 +292,7 @@ impl Stage {
         if self.yard_t <= 0.0 {
             self.yard_t = 0.5;
             self.yard();
+            self.set_up_the_machines();
         }
         // two at a time, so that nobody driving into a town is held up by what stands there; but
         // all of them before anybody has looked

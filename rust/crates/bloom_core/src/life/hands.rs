@@ -142,7 +142,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// something to stop a hole with, a length of wire, an oil can: what can be done on the spot for somebody who was made (`spark`)
     Patch,
     // what only somebody can do who is in it (`doing`): show one the way, print a page, start when one taps on the glass
-    Way, Print, Tap }
+    Way, Print, Tap,
+    /// the desk of a machine in a scrap works, that somebody else has the levers of (`mill::own_hands`)
+    Levers }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -166,6 +168,7 @@ impl Verb {
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
             Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
+            Verb::Levers => "Stand to the levers",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -200,8 +203,10 @@ impl Verb {
 /// What a use of the hands leaves for the interface to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Then { Nothing, Say(String), OpenBox(Box_), OpenBench(block::Id), OpenTalk(Id), OpenTrade(Id), OpenMirror, OpenBook { title: String, text: String, paper: super::pen::Paper, key: Option<(u32, u16)> }, OpenBoard, SitAt { at: Vec3, yaw: f32, h: f32 }, SleepAt { at: Vec3, yaw: f32, h: f32 }, Tune(&'static str), OpenPhone,
-    /// the pages about androids: one of them; what a machine at a works finds; a showroom; a yard. (And which page of it to begin with)
-    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)), OpenYard { lot: (u16, u16), page: u8 } }
+    /// the pages about androids: one of them; what a machine at a works finds; a showroom. (And which page of it to begin with)
+    OpenDroid(Id), OpenWorks { lot: (u16, u16), page: u8 }, OpenShowroom((u16, u16)),
+    /// and those about a scrap works: which of its counters, or which of its desks (`mill::own_hands`)
+    OpenMill { lot: (u16, u16), at: super::mill::own_hands::Counter } }
 
 /// What the player starts out with, by slot on the belt. Whoever began before something was
 /// thought of is given it when they come back. (A bit of `Stage::gifts` for each, in order:
@@ -1544,7 +1549,7 @@ impl Stage {
         let me = self.soc.p(PLAYER);
         let mine = self.soc.lots.get(&l).is_some_and(|f| f.owner == PLAYER) || [me.home, me.post].iter().flatten().any(|h| (h.town, h.lot) == l);
         let y = self.you.pos;
-        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y)
+        mine || self.soc.land.lot_at(y.x.floor() as i32, y.z.floor() as i32) == Some(l) && self.roofed(y) && (!self.soc.only_looks_in(PLAYER, l, y) || { let k = self.soc.way_out(l); c.0 >= k[0] && c.2 >= k[1] && c.0 < k[2] && c.2 < k[3] })
     }
     fn with_block(&mut self, v: Verb, c: (i32, i32, i32), s: State) -> Then {
         let at = Vec3::new(c.0 as f32 + 0.5, c.1 as f32 + 0.5, c.2 as f32 + 0.5);

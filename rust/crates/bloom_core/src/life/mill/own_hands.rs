@@ -18,11 +18,13 @@ use super::wall::Search;
 use super::{slips, Cargo, Id, It, Lever, Mill, Place, Ware};
 use crate::civ::own::mill::layout;
 use crate::droid::{Lump, Seat};
+use crate::life::hands::Verb;
 use crate::life::person::PLAYER;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
 use crate::rng::{hash, Rng};
 use crate::time::DAY;
+use crate::world::props::{p, Prop};
 use bloom_mill::flow::{circuit, End, Graph, Ms, St, Token, Where};
 use bloom_mill::plan;
 use bloom_mill::score::Voice;
@@ -46,6 +48,7 @@ pub struct Desks {
     /// who is being looked for on which wall (`wall.rs`); what has been objected to, and on which day; and how far down which price has come (`bargain.rs`)
     pub(super) searches: Vec<Search>,
     pub(super) objected: Vec<(u32, i64)>,
+    pub(super) tipped: Vec<(u32, i64)>,
     pub(super) haggled: Vec<Haggled>,
 }
 /// What a desk has printed. It hangs out of its side until somebody tears it off, or the next one comes.
@@ -104,6 +107,24 @@ pub enum Stands {
 impl Stands {
     pub fn id(self) -> &'static str {
         match self { Stands::Idle => "idle", Stands::Waits => "waits", Stands::Works => "work", Stands::Held => "held", Stands::Struck => "struck", Stands::Stuck => "stuck", Stands::Dark => "dark" }
+    }
+}
+/// Which of the pages about a works it is that a thing there opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Counter {
+    /// the desk of a station, by its number
+    Desk(St),
+    /// the scales; the Store, at one of its boards (`shop::BOARDS`); the counting-house
+    Intake, Store(&'static str), Tally,
+}
+impl Counter {
+    /// The page (`game.gd`).
+    pub fn page(self) -> &'static str {
+        match self { Counter::Desk(_) => "works_desk", Counter::Intake => "works_intake", Counter::Store(_) => "works_store", Counter::Tally => "works_tally" }
+    }
+    /// And what one would say one was doing.
+    pub fn verb(self) -> Verb {
+        match self { Counter::Desk(_) => Verb::Levers, Counter::Intake => Verb::Weigh, Counter::Store(_) => Verb::Sift, Counter::Tally => Verb::Study }
     }
 }
 /// All that is to be seen on a desk.
@@ -396,6 +417,30 @@ fn how_it_stands(s: Stands, first: Option<&Caller>, next: Option<&Caller>, done:
 }
 
 impl Stage {
+    /// Which page a thing opens that stands there. Racks and bins of a house that makes them stand for its shop as well; a desk is the desk of whatever machine it stands before.
+    pub(in crate::life) fn counter_at(&self, l: Place, q: &Prop, unmakes: bool) -> Option<Counter> {
+        let store = |b: &'static str| Some(Counter::Store(b));
+        // (down there nothing is for sale: what stands on those shelves belongs to a station)
+        let below = q.pos[1] < self.soc.entry(l)[1] - 3.0;
+        match q.kind {
+            p::WORKS_DESK => {
+                let m = self.soc.works.mills.at(l)?;
+                let at = self.soc.where_it_stands(l)?.inverse().transform_point3(q.pos.into());
+                let (s, d) = layout(m.house).machines.iter().enumerate().filter(|m| !m.1.make.is_empty()).min_by(|a, b| (a.1.desk() - at).length().total_cmp(&(b.1.desk() - at).length()))?;
+                match d.make { "weigh" => Some(Counter::Intake), "tally" => Some(Counter::Tally), _ => Some(Counter::Desk(s as St)) }
+            }
+            p::PEG_FRAME => None,
+            _ if below => None,
+            // (over the scales, where the papers are; and whatever goes down from up here goes over the scales first)
+            p::FILES | p::SCREEN_WALL if unmakes => Some(Counter::Tally),
+            p::PART_SCALE | p::CRUSHER | p::CONVEYOR | p::CLIMBING_BELT | p::MELTER | p::ROPE_POST if unmakes => Some(Counter::Intake),
+            p::ARM_RACK | p::LEG_RACK | p::PART_BIN | p::PARTS_CABINET | p::PART_HEAP | p::PART_BLANKET | p::PART_SCALE => store("parts"),
+            p::TRUNK_RAIL => store(if unmakes { "whole" } else { "parts" }),
+            p::HEAD_SHELF | p::HEAD_HEAP | p::WAKING_FRAME => store("heads"),
+            p::HAND_BOARD | p::FACE_BOARD if unmakes => store("parts"),
+            _ => None,
+        }
+    }
     /// Which station that is, and whether one stands near enough to its desk to have a hand on it. Err: why one has not.
     fn at_a_desk(&mut self, l: Place, st: &str) -> Result<St, String> {
         let Some(g) = self.soc.plan_at(l) else { return Err("There is no works here.".into()) };

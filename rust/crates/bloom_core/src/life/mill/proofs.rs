@@ -9,8 +9,10 @@ use crate::life::bay::tests::{both, money};
 use crate::life::made::tests::in_order;
 use crate::life::person::{Deed, Person, Role, PLAYER};
 use crate::life::society::Society;
+use crate::life::stage::Stage;
 use crate::rng::{hash, Rng};
 use crate::time::HOUR;
+use crate::world::chunk::Store;
 use bloom_mill::flow::{circuit, Where};
 use bloom_mill::works::What;
 use rustc_hash::FxHashSet;
@@ -550,6 +552,29 @@ fn mercy_haste_and_money_are_numbers() {
         paid[k] = s.sent_to_the_yard(id, by, y);
     }
     assert!(paid[1] > paid[0] * 2.0, "{paid:?}");
+}
+
+/// An arm off a peg is an arm in a bag, with a number on it; and there is one less on the wall. Nobody is taken like that, and nothing that a machine has hold of.
+#[test]
+fn an_arm_off_a_peg() {
+    let (s, y) = a_works(true);
+    let mut st = Stage::new(s, Arc::new(Store::default()));
+    let g = plan_of(mill(&st.soc, y).house);
+    let peg = g.st("pegs");
+    let (tok, arm) = mill(&st.soc, y).works.flow.kept(peg).find_map(|t| if let It::Part(x) = &t.1.c.it { (x.limb.seat != Seat::Torso).then_some((t.1.id, x.limb.seed)) } else { None }).expect("something on a peg");
+    let n = mill(&st.soc, y).works.flow.kept(peg).count();
+    let at = st.soc.where_on_the_line(key(y), tok).expect("it is somewhere").0;
+    (st.you.here, st.you.pos) = (true, at + Vec3::new(40.0, 0.0, 0.0));
+    st.soc.p_mut(PLAYER).bag = crate::life::item::Bag::sized(8);
+    assert!(st.takes_from_the_works(y, tok).is_err(), "from forty metres away");
+    st.you.pos = at + Vec3::new(1.0, 0.0, 0.0);
+    let name = st.takes_from_the_works(y, tok).expect("it is within reach");
+    assert!(st.soc.p(PLAYER).bag.iter().any(|x| x.lump.as_deref().is_some_and(|l| l.limb.seed == arm)), "{name} is not in the bag");
+    assert!(mill(&st.soc, y).works.flow.get(tok).is_none() && mill(&st.soc, y).works.flow.kept(peg).count() == n - 1 && st.takes_from_the_works(y, tok).is_err());
+    let one = mill(&st.soc, y).souls().next().expect("somebody").0;
+    st.you.pos = st.soc.where_on_the_line(key(y), one).expect("somewhere").0;
+    assert!(st.takes_from_the_works(y, one).is_err_and(|t| t.contains("somebody")));
+    all_there(&st.soc, y);
 }
 
 /// The house, the plan and the books speak of the same machines; and whoever runs one has a name.
