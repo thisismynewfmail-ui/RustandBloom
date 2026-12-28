@@ -130,7 +130,7 @@ fn android(culture: u8, tier: u8, seed: u64, part: Option<bloom_core::droid::Sea
         let mut an = Animator::new(m.shape.clone(), Style::of(false, 0.5, 0.4, 0.6), true, seed);
         let ground = |_: f32, _: f32, _: f32| (0.0, Vec3::Y);
         for _ in 0..90 {
-            an.update(1.0 / 60.0, &Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: bloom_core::anim::Act::from_name(""), rate: 1.0, tgt: None, gaze: Some(Vec3::new(0.0, 1.5, -4.0)), mood: Default::default(), signs: bloom_core::anim::expr::Signs { light: 1.0, ..Default::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), ground: &ground });
+            an.update(1.0 / 60.0, &Drive { pos: Vec3::ZERO, yaw: 0.0, vel: Vec3::ZERO, stance: Stance::Stand, act: bloom_core::anim::Act::from_name(""), rate: 1.0, tgt: None, gaze: Some(Vec3::new(0.0, 1.5, -4.0)), mood: Default::default(), signs: bloom_core::anim::expr::Signs { light: 1.0, ..Default::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.45, wind: Vec3::ZERO, hold: [0, 0], arm: None, view: None, reel: None, woe: Default::default(), make: None, ground: &ground });
         }
         state = an.face;
         let mats: Vec<Affine3A> = (0..NB).map(|b| an.frames.skin(&m.rest, b)).collect();
