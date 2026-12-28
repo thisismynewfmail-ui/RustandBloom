@@ -166,6 +166,65 @@ fn whatever_cannot_be_pulled_says_why() {
     assert!(said.get("Not with this one.").copied().unwrap_or(0) * 4 < not, "it says why");
 }
 
+/// There is somebody for every lever: with them at the gate it goes down, runs for as long as the desk says, and is over; whoever was in it is in one place afterwards, and what the books say about
+/// them has changed. (`TOLD=1` prints a line for each: what was there before, and what has become of it.)
+#[test]
+fn there_is_somebody_for_every_lever() {
+    let told = std::env::var("TOLD").is_ok();
+    let (mut never, mut same, mut went): (Vec<String>, Vec<String>, u32) = (vec![], vec![], 0);
+    for house in 0..2 {
+        let (mut st, l, g) = at(house, "header");
+        st.creative = true;
+        st.soc.works.mills.watched = Some(l);
+        st.soc.works.mills.at_mut(l).expect("a works").works.rules.full = true;
+        for post in g.posts.clone() {
+            let Some(make) = bloom_mill::station::by_id(post.make).filter(|_| !matches!(post.id, "weigh" | "tally")) else { continue };
+            let s = g.st(post.id);
+            for c in make.options {
+                let what = format!("{} {} {}", ["metro", "kuro"][house], post.id, c.id);
+                let was = mill(&st, l).clone();
+                let how = |st: &Stage, who: Id| -> String {
+                    if who == 0 { return String::new(); }
+                    let (q, m) = (st.soc.p(who), mill(st, l));
+                    let page = m.page_of(who).map_or(String::new(), |t| t.steps.iter().map(|k| super::slips::step_text(&k.1)).collect::<Vec<_>>().join(", "));
+                    format!("{}: {}; {}", q.given, st.soc.asks_after(l, who).map_or(String::new(), |f| f.state), page)
+                };
+                match st.stands_at_the_gate(l, post.id, c.id) {
+                    Err(e) => { never.push(format!("{what}: {e} ({})", desk(&mut st, l, post.id).notches.iter().find(|n| n.id == c.id).and_then(|n| n.why.clone()).unwrap_or_default())); }
+                    Ok(who) => {
+                        let before = how(&st, who);
+                        st.pulls_there(l, post.id, c.id, 0.5).unwrap_or_else(|e| panic!("{what}: {e}"));
+                        let d = desk(&mut st, l, post.id);
+                        assert_eq!((d.stands, d.option), (Stands::Works, Some(c.id)), "{what}");
+                        let mut t = 0.0;
+                        while mill(&st, l).works.flow.posts[s as usize].run.is_some() && t < d.long + 40.0 {
+                            if mill(&st, l).works.flow.posts[s as usize].stuck { st.unjams_there(l, post.id, "bar").expect("it lets go"); }
+                            st.has_hold_of(l, post.id, true);
+                            seconds(&mut st, l, 1.0);
+                            t += 1.0;
+                        }
+                        let after = how(&st, who);
+                        went += 1;
+                        assert!(t < d.long + 40.0, "{what}: it is still at it after {t} seconds, and it said {}", d.long);
+                        if let Err(e) = mill(&st, l).sound(&g) { panic!("{what}: {e}"); }
+                        if told { eprintln!("{what:<24} {:>5.1} s, {} things\n        {before}\n        {after}", d.long, d.done[1]); }
+                        if who != 0 && before == after { same.push(what.clone()); }
+                    }
+                }
+                // (the works is as it was; whoever has been made for it stays in the town)
+                *st.soc.works.mills.at_mut(l).expect("a works") = was;
+                for q in st.soc.people.iter_mut() { if let Some(d) = q.droid.as_deref_mut().filter(|d| d.berth.line().is_some()) { d.berth = Berth::Free; } }
+            }
+        }
+    }
+    for t in &never { eprintln!("nobody for {t}"); }
+    for t in &same { eprintln!("nothing to be seen of it: {t}"); }
+    eprintln!("{went} levers went down; for {} there was nobody", never.len());
+    // (what the house does by itself, when it has the time)
+    let own = |t: &str| ["vault call", "vault part", "vault wall", "vault dark", "hopper cough", "hopper hold", "magnet sweep", "magnet shake", "furnace bank"].iter().any(|o| t.contains(o));
+    assert!(never.iter().all(|t| own(t)), "levers that nobody could ever pull: {:?}", never.iter().filter(|t| !own(t)).collect::<Vec<_>>());
+}
+
 /// Held in the middle, it stands exactly where it is, with whoever is in it; and let go of, it goes on from there.
 #[test]
 fn it_is_held_in_the_middle() {

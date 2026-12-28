@@ -183,6 +183,15 @@ impl BloomWorld {
     fn works_slip(&self, lot: Vector2i, st: GString) -> GString {
         said(self.stage(|s| s.tears_off_there(lot_of(lot), &st.to_string())))
     }
+    /// For whoever goes round with a list and tries every lever: somebody it is meant for stands at the gate from now on, made for it. `id`, who it is (nought: nobody), or `word`: why there is nobody.
+    #[func]
+    fn works_try_out(&self, lot: Vector2i, st: GString, option: GString) -> VarDictionary {
+        match self.stage(|s| s.stands_at_the_gate(lot_of(lot), &st.to_string(), &option.to_string())) {
+            Some(Ok(id)) => vdict! { "word" => "", "id" => id as i64 },
+            Some(Err(e)) => vdict! { "word" => e.as_str(), "id" => 0 },
+            None => vdict! { "word" => NOWHERE, "id" => 0 },
+        }
+    }
 
     // ------------------------------------------------------------- the Intake
 
