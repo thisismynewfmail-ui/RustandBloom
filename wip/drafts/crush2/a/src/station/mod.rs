@@ -1,0 +1,271 @@
+//! Every machine there is, each in a file of its own, and what they have in common: a [`Make`] in a table.
+//!
+//! To add one: a file with `pub const MAKE`, its line in [`ALL`], and `mill check <id>` until nothing is wrong with it. It is saved by its `id`, so
+//! an id is for ever; the order in the table means nothing.
+
+use crate::kit::Bench;
+use crate::rig::{Pose, Rig};
+use crate::score::Score;
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+
+pub mod belt;
+pub mod copyist;
+pub mod cup;
+pub mod dock;
+pub mod hanger;
+pub mod idle;
+pub mod robin;
+pub mod plain;
+pub mod throat;
+
+/// So small is a part that is not there just now.
+pub const GONE: f32 = 1e-4;
+
+/// What sort of thing it is, for whoever sets it up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    /// a station of the works: it has a desk, and somebody or something goes through it
+    Station,
+    /// built round one head, that runs it
+    Head,
+    /// travels along a rail with somebody or something in it
+    Carrier,
+    /// a length of belt, chain, chute
+    Track,
+    /// stands about: tanks, stacks, cranes that nobody orders
+    Fitting,
+}
+
+/// What can be put into something, or comes out of it.
+pub mod takes {
+    /// somebody with a trunk, whatever else is on it
+    pub const BODY: u8 = 1;
+    /// a trunk without a head
+    pub const TRUNK: u8 = 2;
+    /// a head by itself
+    pub const HEAD: u8 = 4;
+    pub const LIMB: u8 = 8;
+    /// somebody, or some of somebody, pressed
+    pub const CUBE: u8 = 16;
+    /// metal, wire, oil, shell: by weight
+    pub const LOAD: u8 = 32;
+    pub const NOTHING: u8 = 64;
+}
+
+/// Something that can be asked of a machine at its desk.
+#[derive(Clone, Copy, Debug)]
+pub struct Choice {
+    pub id: &'static str,
+    /// on the button
+    pub name: &'static str,
+    /// a sentence under it
+    pub about: &'static str,
+    /// what may be in it for that ([`takes`])
+    pub takes: u8,
+}
+
+/// Which of a make this one is.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Spec {
+    /// one of a few: they differ in what has been mended, hung on and painted over
+    pub variant: u8,
+    /// how long, for what comes in lengths; how high a drop, for what falls
+    pub long: f32,
+    /// 0 the municipal house, pale and brown; 1 the black one
+    pub house: u8,
+}
+
+/// How a head feels that is in a machine: whoever runs the thing, or only sits there. The game reads it off the real one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Mind {
+    /// is there anybody in this place?
+    pub there: bool,
+    /// switched on?
+    pub on: bool,
+    /// -1 .. 1
+    pub glad: f32,
+    pub fear: f32,
+    pub cross: f32,
+    /// it has given up talking, 0 .. 1; above .9 it has given up
+    pub mute: f32,
+    pub pain: f32,
+    /// it is saying something just now, 0 .. 1
+    pub talk: f32,
+    /// how wide, high and deep its head is
+    pub size: Vec3,
+    /// 0 basic, 1 fembot, 2 nandroid, 3 labour, 4 service
+    pub class: u8,
+    /// what it looks at, in the machine's own room
+    pub gaze: Option<Vec3>,
+    // ---- where a machine has several places, each has clocks of its own (`Clocks` is of all of them together)
+    /// the number that hangs under it: what it costs, what it is entered as
+    pub tag: f32,
+    /// seconds since somebody was put into this place, or since whoever was there was taken; 0: longer ago than anybody remembers
+    pub since: f32,
+    /// seconds since eyes have rested on this face; below nought, since they left it
+    pub stare: f32,
+}
+impl Mind {
+    pub fn awake(&self) -> bool {
+        self.there && self.on
+    }
+}
+/// Seconds since something began; below nought, since it ended. Habits are functions of these and need no memory.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clocks {
+    /// since somebody came within three metres
+    pub near: f32,
+    /// since eyes have rested on its face
+    pub stare: f32,
+    /// since a neighbour's head was taken
+    pub lost: f32,
+    /// since it has had nobody in it
+    pub empty: f32,
+    /// how dark it is where it stands, 0 noon .. 1, and how hard it rains there
+    pub night: f32,
+    pub rain: f32,
+}
+impl Default for Clocks {
+    fn default() -> Clocks {
+        Clocks { near: -999.0, stare: -999.0, lost: -999.0, empty: -999.0, night: 0.0, rain: 0.0 }
+    }
+}
+/// How far something has come that began so many seconds ago and takes `up` to get there, and goes again within `down` once it has ended.
+pub fn since(clock: f32, up: f32, down: f32) -> f32 {
+    let k = if clock >= 0.0 { clock / up.max(1e-3) } else { 1.0 + clock / down.max(1e-3) }.clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
+
+/// How much of what it does by itself a station may do just now, 0 .. 1: all of it while nobody asks anything of it, nothing in the middle of a job, for then the score moves the same parts;
+/// and from the one to the other within a second, so that nothing jumps (`clocks.empty`: seconds since the last job was over).
+pub fn idle(n: &Now) -> f32 {
+    match n.t { Some(t) => 1.0 - since(t, 0.9, 1.0), None if n.clocks.empty >= 0.0 => since(n.clocks.empty, 1.4, 1.0), None => 1.0 }
+}
+
+/// What a machine knows of the moment besides its score: for what it does by itself.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Now {
+    /// a clock that never stops, in seconds
+    pub clock: f32,
+    /// how long it has run under power, and how fast it is running just now, 0..1: a stopped machine stands still
+    pub run: f32,
+    pub rate: f32,
+    /// into the job, if there is one
+    pub t: Option<f32>,
+    /// where whoever is nearest has their eyes, in its own room
+    pub eyes: Option<Vec3>,
+    /// how whoever runs it feels: -1 in agony .. 1 enjoying itself
+    pub mood: f32,
+    /// is whoever runs it awake? 0 off .. 1
+    pub awake: f32,
+    /// how far it hangs back, and to the side, in degrees: for what travels
+    pub lean: [f32; 2],
+    /// so that two of a kind do not breathe together
+    pub seed: u32,
+    /// whoever is in its places, if it is built round heads
+    pub heads: [Mind; 6],
+    pub clocks: Clocks,
+    /// a number the game keeps for it: how a signal stands, how full a drawer is, how much there is on a stack
+    pub state: f32,
+}
+
+/// What is asked of it, of whom. (It is written down with a job that is going on: a new number in here needs no more than a default.)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Job {
+    pub option: u8,
+    pub seed: u64,
+    /// which parts whoever is in it had when it began (`Part::bit`)
+    pub has: u8,
+    pub tall: f32,
+    /// 1 bare .. 5 as new
+    pub grade: u8,
+    /// is anybody at home?
+    pub awake: bool,
+    /// how whoever works it goes about it: 0 as fast as it goes .. 1 taking their time over it
+    pub cruel: f32,
+    /// how much whoever is in it fights, as it begins: 0 not at all .. 1
+    pub fight: f32,
+    /// a number of its own: how many, how much, which picture; the machine knows what it means
+    pub much: f32,
+    /// for whatever keeps several at once (`place`): which of its places are taken as it begins, a bit each; whoever is new is `place`
+    pub many: u32,
+    /// which of its places is meant, if it has several
+    pub place: u8,
+    /// a place in its own room that it is about: where whoever asks stands, a road, a door, a bearing
+    pub at: Vec3,
+    /// how whoever is in that place feels as it begins
+    pub mind: Mind,
+    /// another number of its own: which card, which class, which direction
+    pub kind: u8,
+}
+
+/// How whoever says something is made: the victims' tempers, and the hands'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Temper {
+    Any,
+    /// whoever is in it: begs; offers something; fights; talks, so as not to hear; warns the next one; is too proud; has given up
+    Pleads, Bargains, Fights, Talks, Warns, Proud, Numb,
+    /// whoever works it, or runs it: never looks twice; likes them, and that is the horror of it; wants to go home; cannot bear it; is new to it and quick
+    Exact, Fond, Sour, Soft, Keen,
+}
+/// Something that may be said there, when a score says `say(t, who, about)`. `{name}` is whoever is in it, `{no}` their number, `{you}` whoever works it, `{next}` the
+/// one at the gate, `{part}` what the deed was about. Nobody says anything they could not know.
+#[derive(Clone, Copy, Debug)]
+pub struct Line {
+    pub who: crate::score::Voice,
+    pub about: &'static str,
+    pub temper: Temper,
+    pub text: &'static str,
+}
+
+pub struct Make {
+    pub id: &'static str,
+    /// what people there call it
+    pub name: &'static str,
+    pub sort: Sort,
+    /// how much room it takes: wide, deep, high
+    pub room: [f32; 3],
+    pub options: &'static [Choice],
+    pub build: fn(&mut Bench, &Spec),
+    pub habit: fn(&Rig, &Spec, &mut Pose, &Now),
+    pub score: fn(&Rig, &Spec, &Job) -> Score,
+    /// from where to look at it: at which height, degrees round it, above it, and how far off
+    pub view: [f32; 4],
+}
+pub const ALL: &[Make] = &[hanger::MAKE, cup::MAKE, belt::MAKE,
+];
+/// What is said at a station.
+pub const SAID: &[(&str, &[Line])] = &[
+];
+pub fn lines(id: &str) -> &'static [Line] {
+    SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)
+}
+/// Where somebody or something is that a station keeps for a while: the n-th place, in the station's own room, looking to -z.
+pub fn place(_id: &str, _s: &Spec, _n: u16) -> Option<glam::Affine3A> {
+    None
+}
+pub fn by_id(id: &str) -> Option<&'static Make> {
+    ALL.iter().find(|m| m.id == id)
+}
+impl Make {
+    /// Put one together.
+    pub fn rig(&self, s: &Spec) -> Rig {
+        self.made(s, false)
+    }
+    /// The same without skin and paint, a hundred times as quickly: for whoever only wants to know where its parts and places are, or what its scores are.
+    pub fn bones(&self, s: &Spec) -> Rig {
+        self.made(s, true)
+    }
+    fn made(&self, s: &Spec, dry: bool) -> Rig {
+        let mut b = Bench::new(crate::dice::mix(self.id.bytes().fold(s.variant as u64, |h, c| crate::dice::mix(h ^ c as u64)) ^ (s.house as u64) << 40));
+        b.dry = dry;
+        (self.build)(&mut b, s);
+        Rig::of(b)
+    }
+    pub fn option(&self, id: &str) -> Option<u8> {
+        self.options.iter().position(|o| o.id == id).map(|i| i as u8)
+    }
+}

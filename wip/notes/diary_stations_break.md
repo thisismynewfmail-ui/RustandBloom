@@ -1,0 +1,208 @@
+# What stations_break said and did, in order (205 steps), until everything was paused on 28 December at 13:59
+
+**11:09** I'll start by reading the binding notes.
+- 11:09 Bash: List the notes and scratchpad folders
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/36_contract.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/41_working_rules.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/40_how_to_build_a_station.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/42_interfaces.md
+- 11:09 Bash: List notes and read the frame note
+- 11:09 Bash: Outline of both station books
+- 11:09 Bash: Read common pages of book A and my station entries
+- 11:09 Bash: Read common pages of book B and my station entries
+- 11:09 Bash: Read mangle entry, extra phrases, related entries
+- 11:10 Bash: Look at the mill crate's files
+- 11:10 Bash: Read station/mod.rs
+- 11:10 Bash: Read the undoer and cuber stations
+- 11:10 Bash: Read the rest of the undoer
+- 11:10 Bash: Read the cuber station
+- 11:10 Bash: Read the dock
+- 11:10 Bash: Read robin, plain and my plinth stations
+- 11:10 Bash: Read the bench (kit.rs)
+- 11:10 Bash: Read shapes.rs
+- 11:10 Bash: Read score.rs
+- 11:10 Bash: Read phrases.rs
+- 11:10 Bash: Read kit.rs part 2
+- 11:10 Bash: Read kit.rs part 3
+- 11:10 Bash: Read score.rs part 1
+- 11:10 Bash: Read score.rs part 2
+- 11:10 Bash: Read score.rs part 3
+- 11:10 Bash: Read body.rs
+- 11:10 Bash: Read squash, check and doll
+- 11:10 Bash: Read rig.rs
+- 11:10 Bash: Read arm.rs and the picture tool
+- 11:10 Bash: Read the rest of squash.rs
+- 11:10 Bash: Read check.rs and doll.rs
+- 11:10 Bash: Read the rest of arm.rs
+- 11:10 Bash: Read the picture tool
+- 11:10 Bash: Check the time, recently changed files, and the mill scratch folder
+- 11:10 Bash: Look for the sketches, the dolls, and the shared tools
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_jaws2.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_twins.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/k1.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/cube.png
+- 11:11 Bash: Look at press folders, left-behind note, cargo files and machine resources
+- 11:11 Bash: Set up a private copy of the crate and compile it
+- 11:13 Bash: Draw the present cuber and check it
+- 11:13 Bash: Read stuffs, flying things, the cup and the hanger frame
+- 11:15 Bash: Read throat.rs
+- 11:15 Bash: Find the try_a sketch of jaws and twins
+- 11:15 Bash: Outline the try_b sketches
+- 11:15 Bash: Read the manner of head-run stations
+- 11:15 Bash: See the colleague's work in progress on squash.rs
+- 11:19 Bash: Read the colleague's newer squash.rs and the head of bale.rs
+- 11:20 ListAgents: {}
+- 11:24 Bash: Take the colleague's squash into my copy and see what has to be adapted
+- 11:25 Bash: Rewrite the sync script without rsync and compare score.rs
+- 11:25 Bash: Add the nip track method to score.rs in the tree and read new parts
+- 11:25 Bash: Sync, patch my copy's squash for nips, adapt the tool, and build
+- 11:26 Bash: See which squash.rs my copy holds
+- 11:26 Bash: Copy the newest colleague squash and patch the nip handling
+- 11:26 Bash: Patch and rebuild my copy
+- 11:28 Bash: Check machine load
+- 11:28 Bash: Trim my copy to the stations I need
+- 11:32 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/src/station/over.rs
+- 11:35 Bash: Write the first build of the jaws station and compile it
+- 11:36 Bash: Look at the idle jaws in plain light and mill light
+- 11:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j0.png
+- 11:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j1.png
+- 11:38 Bash: Rework the skull: smaller eye, real brain-pan, heavier jaw; build and look
+- 11:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j0.png
+- 11:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j1.png
+- 11:44 Bash: Write all of the jaws' scores and compile
+- 11:44 Bash: Fix the compile error, then check the station
+- 11:45 Bash: Let the cuffs follow, rebuild, check, and look at the first option
+- 11:46 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j2.png
+- 11:46 Bash: Look at the bite close up
+- 11:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j3.png
+- 11:48 Bash: Fix tongue and hands, rebuild, look at the second and third options
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j4.png
+- 11:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j5.png
+- 11:49 Bash: Render more jaws pictures in the background
+- 11:51 Bash: See whether the pictures are ready
+- 11:51 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j9.png
+- 11:51 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j7.png
+- 11:51 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/j6.png
+- 11:52 Bash: Share the belt, give the jaws a real tongue and their lines
+- 11:56 Bash: Write the shredder: build, habit, all scores; compile
+- 11:59 Bash: See which modules are new, then look at the idle shredder
+- 12:00 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/s0.png
+- 12:00 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/s1.png
+- 12:00 Bash: Draw the first two options of the shredder
+- 12:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/s2.png
+- 12:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/s3.png
+- 12:02 Bash: Refine the shredder's build, give it its lines, trim my copy again, rebuild and look
+- 12:03 Bash: See what throat.rs and hall.rs need
+- 12:03 Bash: Fix the trimming, rebuild, look
+- 12:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/s0.png
+- 12:09 Bash: See how habits may drive arms, and what others have handed in
+- 12:09 Bash: Read the idle helper and the updated interface page
+- 12:14 Bash: Write the mangle whole and compile it
+- 12:14 Bash: Make the trimming robust and compile again
+- 12:15 Bash: Fix the colours, build, check and look at the mangle
+- 12:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/m0.png
+- 12:18 Bash: Draw the mangle's first two options
+- 12:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/m1.png
+- 12:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/m2.png
+- 12:20 Bash: Fix what the check found, add the mangle's lines, rebuild and check all three
+- 12:28 Bash: Write the cuber anew with its new options, fix the mangle's hands, compile
+- 12:29 Bash: Fix the cuber, add its lines, build and check
+- 12:33 Bash: Take the newest picture tool, adapt it, and build
+- 12:33 Bash: Take the colleague's finished squash, bale and tool, and read how nips are handled
+- 12:33 Bash: See how the tool measures, build, check cuber and mangle
+- 12:37 Bash: See who else uses the press and what the shader does with nips
+- 12:37 Bash: See how the game sets the nip's extras
+- 12:37 Bash: Let nips ignore the folded measure, and use rolls and ribbons where they belong
+- 12:38 Bash: Fix what the check found in the cuber and rebuild; check all four
+- 12:42 Bash: Hand in jaws, shredder, mangle and the carriage; check that the whole crate still compiles
+- 12:42 Bash: Look at the new cuber: at rest, and the cube worked by two different people
+- 12:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/k0.png
+- 12:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/k1.png
+- 12:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/k2.png
+- 12:53 Bash: Look at the two new options of the cuber
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/k3.png
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/k4.png
+- 12:57 Bash: See all four in both houses under the new light
+- 13:00 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/all0.png
+- 13:00 Bash: Lights behind in the black house, a gap in the gate, the head in the bale; rebuild and check
+- 13:10 Bash: Split my copy into two crates so that only my stations are compiled again; draw close-ups meanwhile
+- 13:20 Bash: See how far the build and the pictures are
+- 13:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/r1.png
+- 13:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/r2.png
+- 13:21 Bash: Check the pictures and the build again
+- 13:22 Bash: Check that every topic has words and no line is too long
+- 13:22 Bash: Let the frame wait for whoever only goes through once
+- 13:22 Bash: Look at the size of my files
+- 13:22 Bash: Wait for the build and the pictures
+- 13:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/r3.png
+- 13:26 Bash: Write a picture driver and wait a little more
+- 13:29 Bash: See whether the split build has finished
+- 13:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush/pic/r4.png
+- 13:29 Bash: Wait for the split build to finish
+- 13:31 Bash: See which names the station module brings in
+- 13:31 Bash: Bring the common names into my half and build again
+- 13:31 Bash: Read the build log
+- 13:31 Bash: See what the doll module now needs
+- 13:32 Bash: Give my copy a stand-in for the one function the doll borrows, and build
+- 13:35 Bash: See how the tool uses that name
+- 13:35 Bash: Complete the stand-in, build and check cuber and mangle
+- 13:36 Bash: Leave out what only the building needs, build and check
+- 13:40 Bash: See what became of the place in the press I had changed
+- 13:40 Bash: Read my own score for the loose pieces
+- 13:40 Bash: Compare the press file with the one I had changed
+- 13:40 Bash: See how the tool and the game measure whoever is pressed
+- 13:40 Bash: Read how the game does the pressing, with nips
+- 13:40 Bash: See who asks what becomes of whoever was pressed
+- 13:40 Bash: See what the simulation makes of a pressed body, by the score's end and its deeds
+- 13:40 Bash: Read what each deed does to whoever is in a station
+- 13:40 Bash: List the deeds my scores say
+- 13:40 Bash: Read how the walls shape whoever is between them
+- 13:41 Bash: See how the simulation uses my stations' options
+- 13:41 Bash: See how the building asks for a pair, or for loose pieces
+- 13:41 Bash: Look up which ways lead to and from my stations
+- 13:41 Bash: See which sockets each way starts from
+- 13:41 Bash: List the sockets my stations have
+- 13:41 Bash: See which jobs the building gives my stations
+- 13:41 Bash: Read what my mangle does with a sheet
+- 13:42 Bash: Check what a missing socket does, and how others place a second way in
+- 13:42 Bash: Check what cracking was meant to be, and what the simulation makes of it
+- 13:42 Bash: Compare my crack with how the building ends such a job
+- 13:42 Bash: Re-read the design of my stations
+- 13:42 Bash: Follow what happens to whoever is cracked and goes on by the rail
+- 13:43 Bash: Read how the cuber is built
+- 13:43 Bash: Read how Grandfather is built
+- 13:43 Bash: Repair the press line, lengthen the cuber's arms, add the missing places; build and check
+- 13:48 Bash: Let the tongs go where the limb lies; build and check
+- 13:49 Bash: Draw all options of the cuber and the rest of the shredder's
+- 13:50 Bash: Wait for the first pictures
+- 13:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/c1.png
+- 13:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/c2.png
+- 13:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/s1.png
+- 13:52 Bash: See what becomes of the legs after the knees option
+- 13:52 Bash: Read how the dock sends somebody off
+- 13:52 Bash: See when somebody counts as being in a chamber
+- 13:52 Bash: Look closely at how the legs come out again
+- 13:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/s4.png
+- 13:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/c3.png
+- 13:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/c4.png
+- 13:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/s2.png
+- 13:53 Bash: Find out how to trace a score, and read how the shredder closes on somebody
+- 13:54 Bash: Draw the rest of the mangle and Grandfather
+- 13:54 Bash: Re-read the cuber's score
+- 13:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/c5.png
+- 13:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/c6.png
+- 13:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/s3.png
+- 13:55 Bash: Write a small counter of triangles by part
+- 13:55 Bash: Count triangles by part
+- 13:55 Bash: Read how the shafts of the shredder are made
+- 13:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/m1.png
+- 13:56 Bash: Look at how the gate is driven and whether more pictures are there
+- 13:56 Bash: Read how the shredder ends sparing a head, and its strips
+- 13:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/j1.png
+- 13:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/crush2/pic/m2.png
+- 13:56 Bash: Re-read Grandfather's habits and notice
+- 13:56 Bash: Re-read Grandfather's scores
+- 13:57 Bash: See how idle acts are written, to give Grandfather one
+- 13:57 Bash: Read the feeding scores of both, and the hand phrases there are
+- 13:57 Bash: Look up how a joint goes along with a tool, and which sounds exist

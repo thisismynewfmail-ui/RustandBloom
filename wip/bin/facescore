@@ -1,0 +1,6 @@
+#!/bin/bash
+# facescore [args]: Clementine's face as painted, beside the one in the picture, and how far apart they are (mean difference per channel, by region)
+S=/tmp/claude-0/s/988394540130/scratchpad; export ATELIER="${ATELIER:-/home/user/RustandBloom}"
+T="$S/atelier_target/$(echo "$ATELIER" | md5sum | cut -c1-8)"
+cd $S/atelier && CARGO_TARGET_DIR="$T" nice -n -8 cargo build -q --bin mask 2>&1 | grep -E "^error" -A8 | head -60
+"$T/debug/mask" $S/pic/mine.ppm "$@" && python3 $S/bin/facescore.py

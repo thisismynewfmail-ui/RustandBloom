@@ -1,0 +1,164 @@
+//! Holes, for whatever goes through a wall or through a floor, with a rim of riveted plate round every one of them; and what each of the ways hangs from or stands on.
+//!
+//! The walls are drawn as if there were no ways, and the ways are laid through whatever is there; so this comes after both, and nobody else has to think of it.
+
+use super::course::Layout;
+use super::numbers::*;
+use super::Skin;
+use crate::civ::canvas::*;
+use crate::civ::own::kit::Work;
+use crate::world::block::*;
+use bloom_mill::flow::Kind;
+use bloom_mill::lay::{girth, Girth};
+use bloom_mill::line::Hold;
+use glam::{IVec3, Vec3};
+use rustc_hash::FxHashMap;
+
+/// Every cell a way goes through, with all that is on it, and whether it stays under the middle of that cell and so under the floor.
+pub(super) fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Course, Vec3, Vec3)) {
+    for w in l.ways.iter().filter(|w| w.drawn) {
+        let g = girth(w.kind);
+        let long = w.track.long();
+        let n = (long / 0.3).ceil().max(1.0) as i32;
+        let mut was = IVec3::MAX;
+        for i in 0..=n {
+            let (p, d) = w.track.at(long * i as f32 / n as f32);
+            // (whoever hangs from a rail is as wide as their shoulders; the rail itself is not)
+            let (lo, hi) = (p - Vec3::new(g.side, g.down, g.side) + 0.06, p + Vec3::new(g.side, g.up, g.side) - 0.06);
+            let (a, b) = (lo.floor().as_ivec3(), hi.floor().as_ivec3());
+            if a + b * 97 == was { continue; }
+            was = a + b * 97;
+            for y in a.y..=b.y { for z in a.z..=b.z { for x in a.x..=b.x { f(IVec3::new(x, y, z), w, p, d); } } }
+        }
+    }
+}
+/// Is it something that is never cut: the rock round all of it, the wells of the stairs, the columns, the stack.
+fn whole(h: &House, c: IVec3) -> bool {
+    let s = h.sh;
+    let column = |x: i32, z: i32| (x == s.0 || x == s.2) && (z == s.1 || z == s.3);
+    c.y < 0 && (c.x < 1 || c.z < 1 || c.x > h.w - 2 || c.z > h.d - 2) || column(c.x, c.z)
+        || h.stairs.iter().any(|(r, _)| c.x >= r.0 - 1 && c.x <= r.2 + 1 && c.z >= r.1 - 1 && c.z <= r.3 + 1 && c.x > 0)
+}
+const SIX: [IVec3; 6] = [IVec3::new(1, 0, 0), IVec3::new(-1, 0, 0), IVec3::new(0, 1, 0), IVec3::new(0, -1, 0), IVec3::new(0, 0, 1), IVec3::new(0, 0, -1)];
+
+/// Cut them. Where a way stays under the floor that people walk on, they get a grating to walk on.
+pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
+    let mut holes: FxHashMap<IVec3, f32> = FxHashMap::default();
+    through(l, |c, w, p, _| {
+        if whole(h, c) || holes.get(&c).is_some_and(|t| *t < 0.0) { return; }
+        let s = k.c.get(c.x, c.y, c.z);
+        let there = s != AIR && s != KEEP && !passable(s);
+        if !there && !holes.contains_key(&c) { return; }
+        // (how high the top of it comes in this cell)
+        let top = p.y + girth(w.kind).up - c.y as f32;
+        let t = holes.entry(c).or_insert(0.0);
+        *t = t.max(top);
+    });
+    for c in holes.keys() { k.put(c.x, c.y, c.z, AIR); }
+    for (c, top) in &holes {
+        // ---- a rim round it
+        for d in SIX {
+            let e = *c + d;
+            if holes.contains_key(&e) || whole(h, e) { continue; }
+            let s = k.c.get(e.x, e.y, e.z);
+            if s == KEEP || s == AIR || passable(s) || fast()[id(s) as usize].kind != crate::world::block::Kind::Mat || matches!(id(s), HAZARD | EMBER | MAGMA) { continue; }
+            // (thin ones stay thin; what is glazed stays glazed)
+            if matches!(meta(s) & 31, shape::CUBE | shape::PANEL..=14 | shape::PLATE..=25) { k.put(e.x, e.y, e.z, st(q.edge, meta(s) & 31)); }
+        }
+        // ---- a grating over what goes along in the floor
+        let deck = h.decks.contains(&c.y);
+        if deck && *top < 0.92 && k.free(c.x, c.y + 1, c.z) { k.put(c.x, c.y, c.z, st(GRATE, shape::CEIL)); }
+    }
+}
+/// Everything that goes along the ways, by the cubic metre, as large as it is: for whoever puts up something thin beside it.
+pub(super) struct Sweep { at: FxHashMap<IVec3, Vec<[f32; 6]>> }
+impl Sweep {
+    pub(super) fn of(l: &Layout) -> Sweep {
+        let mut at: FxHashMap<IVec3, Vec<[f32; 6]>> = FxHashMap::default();
+        for w in l.ways.iter().filter(|w| w.drawn) {
+            let (g, long) = (girth(w.kind), w.track.long());
+            let n = (long / 0.25).ceil().max(1.0) as i32;
+            for i in 0..=n {
+                let p = w.track.at(long * i as f32 / n as f32).0;
+                // (as much of it as is really there: an arm that dangles gives way)
+                let b = [p.x - g.side * 0.8, p.y - g.down * 0.9, p.z - g.side * 0.8, p.x + g.side * 0.8, p.y + g.up * 0.8, p.z + g.side * 0.8];
+                let (lo, hi) = (Vec3::new(b[0], b[1], b[2]).floor().as_ivec3(), Vec3::new(b[3], b[4], b[5]).floor().as_ivec3());
+                for y in lo.y..=hi.y { for z in lo.z..=hi.z { for x in lo.x..=hi.x { at.entry(IVec3::new(x, y, z)).or_default().push(b); } } }
+            }
+        }
+        Sweep { at }
+    }
+    /// Would a sheet on that side of the cell be in nobody's way?
+    pub(super) fn clear(&self, x: i32, y: i32, z: i32, side: usize) -> bool {
+        let (a, b, c) = (x as f32, y as f32, z as f32);
+        let q = match side { N => [a, b, c, a + 1.0, b + 1.0, c + 0.13], E => [a + 0.87, b, c, a + 1.0, b + 1.0, c + 1.0], S => [a, b, c + 0.87, a + 1.0, b + 1.0, c + 1.0], _ => [a, b, c, a + 0.13, b + 1.0, c + 1.0] };
+        !self.at.get(&IVec3::new(x, y, z)).into_iter().flatten().any(|v| (0..3).all(|i| v[i] < q[i + 3] && q[i] < v[i + 3]))
+    }
+}
+
+// ---------------------------------------------------------------- what holds them
+
+/// How far apart they are held.
+fn apart(k: Kind) -> f32 {
+    match k { Kind::Rail => 3.4, Kind::Belt => 2.6, Kind::Chute => 2.8, Kind::Cups => 2.4, Kind::Lift => 3.4, Kind::Wire => 9.0, Kind::Line => 5.0 }
+}
+/// Everything that goes along the ways, by the cubic metre: so that nobody drives a rod through somebody's head.
+struct Traffic { at: FxHashMap<IVec3, Vec<(u16, f32, Vec3, Girth)>> }
+impl Traffic {
+    fn of(l: &Layout) -> Traffic {
+        let mut at: FxHashMap<IVec3, Vec<(u16, f32, Vec3, Girth)>> = FxHashMap::default();
+        for (i, w) in l.ways.iter().enumerate() {
+            let n = (w.track.long() / 0.5).ceil().max(1.0) as i32;
+            for j in 0..=n { let s = w.track.long() * j as f32 / n as f32; let p = w.track.at(s).0; at.entry(p.floor().as_ivec3()).or_default().push((i as u16, s, p, girth(w.kind))); }
+        }
+        Traffic { at }
+    }
+    /// Does a rod from here to there meet anybody, but whoever is held by it?
+    fn meets(&self, a: Vec3, b: Vec3, me: (u16, f32)) -> bool {
+        let n = (a.distance(b) / 0.35).ceil().max(1.0) as i32;
+        (0..=n).any(|i| {
+            let p = a.lerp(b, i as f32 / n as f32);
+            let c = p.floor().as_ivec3();
+            (-1..=1).any(|x| (-1..=1).any(|z| (-1..=3).any(|y| self.at.get(&(c + IVec3::new(x, y, z))).into_iter().flatten().any(|(w, s, q, g)| {
+                !(*w == me.0 && (s - me.1).abs() < 1.3) && (p.x - q.x).abs() < g.side + 0.04 && (p.z - q.z).abs() < g.side + 0.04 && p.y < q.y + g.up && p.y > q.y - g.down
+            }))))
+        })
+    }
+}
+/// What every way hangs from, stands on or is bracketed to, in the order of [`Layout::ways`]: looked for in the house as it has been drawn. For whoever draws them (`bloom_mill::line::build_on`).
+pub fn holds(l: &Layout, c: &Canvas) -> Vec<Vec<Hold>> {
+    let there = |p: Vec3| { let v = p.floor().as_ivec3(); let s = c.get(v.x, v.y, v.z); s != AIR && s != KEEP && !passable(s) && !matches!(id(s), GRATE | BIO_GRATE | BARS | CHAIN) || s == KEEP && p.y < 0.0 };
+    let traffic = Traffic::of(l);
+    l.ways.iter().enumerate().map(|(i, w)| {
+        let long = w.track.long();
+        if long < 1.0 || !w.drawn { return vec![]; }
+        let n = (long / apart(w.kind)).round().max(1.0) as i32;
+        let g = girth(w.kind);
+        (0..n).filter_map(|j| {
+            // (if it is in somebody's way here, perhaps a little further on)
+            [0.0f32, 0.7, -0.7, 1.3, -1.3].into_iter().find_map(|off| {
+                let s = ((j as f32 + 0.5) * long / n as f32 + off).clamp(0.2, long - 0.2);
+                let (p, d) = w.track.at(s);
+                let r = Vec3::new(-d.z, 0.0, d.x).normalize_or(Vec3::X);
+                let hangs = matches!(w.kind, Kind::Rail | Kind::Line | Kind::Wire);
+                let from = if hangs { p + Vec3::Y * (g.up + 0.1) } else { p - Vec3::Y * 0.12 };
+                // straight up or down, as far as whatever is there; then out to one side first, and up or down from there; then to a wall beside it
+                let reach = |a: Vec3, d: Vec3, most: f32| { let m = (most / 0.25) as i32; (1..=m).map(|q| a + d * q as f32 * 0.25).find(|q| there(*q)).map(|q| if d.y.abs() > 0.5 { q.with_y(if d.y > 0.0 { q.y.floor() } else { q.y.floor() + 1.0 }) } else { q }) };
+                let mut best: Option<(f32, Hold)> = None;
+                let mut offer = |cost: f32, bend: Vec3, at: Vec3| {
+                    if best.as_ref().is_some_and(|b| b.0 <= cost) || traffic.meets(from, bend, (i as u16, s)) || traffic.meets(bend, at, (i as u16, s)) { return; }
+                    best = Some((cost, Hold { s, at, bend }));
+                };
+                let ways: &[Vec3] = if hangs { &[Vec3::Y] } else if w.kind == Kind::Belt || w.kind == Kind::Chute { &[Vec3::NEG_Y, Vec3::Y] } else { &[Vec3::Y, Vec3::NEG_Y] };
+                let upright = d.y.abs() > 0.8;
+                if !upright { for (o, u) in ways.iter().enumerate() { if let Some(at) = reach(from, *u, 6.5) { offer(from.distance(at) + o as f32 * 1.5, from, at); } } }
+                for q in [r, -r, d.with_y(0.0).normalize_or(Vec3::Z), -d.with_y(0.0).normalize_or(Vec3::Z)].into_iter().take(if upright { 4 } else { 2 }) {
+                    if let Some(at) = reach(p, q, 2.6) { offer(p.distance(at) * 1.3 + 0.8, at, at); }
+                    if upright { continue; }
+                    for out in [1.0f32, 1.4, 1.8, 2.2] { for u in ways { let e = from + q * out; if there(e) { continue; } if let Some(at) = reach(e, *u, 6.5) { offer(out * 1.4 + e.distance(at) + 1.5, e, at); } } }
+                }
+                best.map(|b| b.1)
+            })
+        }).collect()
+    }).collect()
+}
