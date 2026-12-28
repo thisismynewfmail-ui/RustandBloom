@@ -281,6 +281,8 @@ struct Work<'a> {
     room: Vec3,
     fine: f32,
     sides: usize,
+    /// so far behind whatever is before it a face is seen all the same: of the way from the middle to the wall
+    clear: f32,
 }
 impl Work<'_> {
     fn sights(&self, skins: &[Skin], now: &[Vec<Vec3>]) -> Vec<Sight> {
@@ -313,7 +315,7 @@ impl Work<'_> {
                             let e = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
                             let g = [(c[2] - c[1]).perp_dot(e - c[1]) / area, (c[0] - c[2]).perp_dot(e - c[2]) / area, (c[1] - c[0]).perp_dot(e - c[0]) / area];
                             if g.iter().any(|v| *v < -1e-4) { continue; }
-                            let m = deep[0] * g[0] + deep[1] * g[1] + deep[2] * g[2];
+                            let m = deep[0] * g[0] + deep[1] * g[1] + deep[2] * g[2] + if face { self.clear } else { 0.0 };
                             let j = (y * o.w + x) as usize;
                             if m <= o.m[j] { continue; }
                             // (a face that is painted elsewhere is there, whatever is on it just now)
@@ -611,6 +613,21 @@ fn plan(d: &[(i32, i32)]) -> ([[i32; 4]; 6], i32, i32) {
     (at, wide.max(128), y)
 }
 
+/// How many points of the painting a face would have if nothing lay across it.
+fn spread(s: &Skin, q: &[Vec3], k: &Work) -> f32 {
+    s.idx.chunks_exact(3).map(|t| {
+        let v = [0, 1, 2].map(|z| q[t[z] as usize] / k.room);
+        let f = &SIDES[if k.form == Form::Plate { 0 } else { side_of(v[0]) }];
+        let (w, h) = dots(k.room, f, k.fine);
+        let c = v.map(|v| Vec2::new(v.dot(f.right) * 0.5 * w as f32, v.dot(f.up) * 0.5 * h as f32));
+        (c[1] - c[0]).perp_dot(c[2] - c[0]).abs() * 0.5
+    }).sum()
+}
+/// And how many it has.
+fn seen(v: &[Sight]) -> f32 {
+    v.iter().map(|o| o.whose.iter().filter(|w| **w == 2).count()).sum::<usize>() as f32
+}
+
 /// Bake it. `skins`: whatever is in there as it was folded into the chamber, from its middle, cut fine enough. `living`: the last of them is a face, and
 /// goes on being one.
 pub fn bale(skins: &[Skin], living: bool, p: &Press, form: Form, g: &Grain) -> Bale {
@@ -619,8 +636,17 @@ pub fn bale(skins: &[Skin], living: bool, p: &Press, form: Form, g: &Grain) -> B
     let reach = skins.iter().zip(&now).flat_map(|(s, q)| s.idx.iter().map(|i| q[*i as usize].abs())).fold(Vec3::splat(0.01), Vec3::max);
     let fine = if form == Form::Plate { FINE.min(300.0 / (reach.y * 2.0)) } else { FINE };
     let room = Vec3::from_array([0, 1, 2].map(|i| if p.now[i] < p.far.half[i] * REACH { p.now[i] } else { reach[i] + 5.0 / fine }));
-    let k = Work { form, p, g, living, room, fine, sides: if form == Form::Plate { 2 } else { 6 } };
-    let see = k.sights(skins, &now);
+    let mut k = Work { form, p, g, living, room, fine, sides: if form == Form::Plate { 2 } else { 6 }, clear: 0.0 };
+    let mut see = k.sights(skins, &now);
+    // (whoever is in there still has a face. If less than a third of it would be seen, because a shoulder or a visor has come to lie across it, that has given way)
+    if let (true, Some(s), Some(q)) = (living, skins.last(), now.last()) {
+        let whole = spread(s, q, &k);
+        for clear in [0.35, 0.8, 2.1] {
+            if seen(&see) >= whole * 0.34 { break; }
+            k.clear = clear;
+            see = k.sights(skins, &now);
+        }
+    }
     let veil = k.veils(&see);
     let (at, w, h) = plan(&see.iter().map(|s| (s.w, s.h)).collect::<Vec<_>>());
     let n = (w * h) as usize;
@@ -840,4 +866,28 @@ pub fn strips(b: &Bale, seed: u64) -> Skin {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::squash::Far;
+
+    /// A sheet, so high and so wide, that looks out in front from so far before the middle.
+    fn sheet(half: f32, z: f32) -> Skin {
+        let c = [[-half, -half], [half, -half], [half, half], [-half, half]];
+        Skin { pos: c.iter().map(|c| Vec3::new(c[0], c[1], -z)).collect(), uv: vec![Vec2::ZERO; 4], tint: vec![[255; 4]; 4], idx: vec![0, 2, 1, 0, 3, 2], w: 1, h: 1, px: vec![[90, 90, 90, 255]], ..Skin::default() }
+    }
+    /// Whoever is in there looks out: a plate that lies across a face gives way; and where nothing lies across it nothing is different.
+    #[test]
+    fn whoever_is_in_there_looks_out() {
+        let half = Vec3::splat(0.3);
+        for (before, name) in [(0.29f32, "a plate before it"), (0.10, "nothing before it")] {
+            let skins = [sheet(0.28, before), sheet(0.12, 0.20)];
+            let far = Far::of(skins.iter().flat_map(|s| s.pos.clone())).into(half);
+            let b = bale(&skins, true, &Press::shut(&far, 7), Form::Block, &Grain::of(7, Form::Block));
+            let holes = b.body.px.iter().filter(|c| c[3] < 128).count();
+            assert!(holes > 40, "{name}: one sees {holes} points of a face");
+        }
+    }
 }
