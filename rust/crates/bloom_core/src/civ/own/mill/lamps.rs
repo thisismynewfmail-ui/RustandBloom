@@ -164,11 +164,20 @@ const BASKETS: [&[(i32, i32, i32, &str)]; 2] = [
     ],
 ];
 
+/// Where a lamp hangs in the rooms down there that belong to no machine ([`List::rooms`]): the floor, about where on it, is it a bulb over a bench, and why.
+const ROOMS: [&[(i32, f32, f32, bool, &str)]; 2] = [
+    &[
+        (-7, 13.5, 32.5, true, "here the staff hang up their coats"), (-14, 13.5, 33.2, true, "here they mend one another"), (-14, 11.3, 33.2, true, "and here they look what is the matter with one of them"),
+        (-21, 13.5, 33.0, true, "here heads are read to"),
+    ],
+    &[(-21, 14.5, 4.4, false, "the hatch where heads come in that come alone")],
+];
+
 /// The whole list for one house, 0 the municipal one, 1 the black one.
 pub fn lamps(house: u8) -> &'static [Lamp] {
     static BOTH: [OnceLock<Vec<Lamp>>; 2] = [const { OnceLock::new() }; 2];
     let n = house.min(1);
-    BOTH[n as usize].get_or_init(|| { let (h, walls) = (super::house(n), walls(n)); let walked = super::course::on_foot(h, &walls, layout(n)).into_iter().collect(); let mut l = List { h, v: vec![], walls, walked }; l.below(); l.fires(); l.gloom(); l.front(); l.v })
+    BOTH[n as usize].get_or_init(|| { let (h, walls) = (super::house(n), walls(n)); let walked = super::course::on_foot(h, &walls, layout(n)).into_iter().collect(); let mut l = List { h, v: vec![], walls, walked }; l.below(); l.fires(); l.rooms(); l.gloom(); l.front(); l.v })
 }
 /// Where the chain goes up through the shaft on which pots of slag hang (`bloom_mill::lights::pot`): the middle of the wheel at its top, and how many metres under that the other one is. So much goes to and fro in
 /// a shaft that there is hardly a place in it where nothing crosses from the pit to the lid: it goes up where there is the longest way up without anything in it, as near to the middle as that is. Nothing, if
@@ -353,6 +362,23 @@ impl List {
         let near: Vec<(i32, i32)> = near.into_iter().map(|(a, b)| (x + a, z + b)).filter(|(x, z)| ok(*x, *z) && alone(*x, *z)).collect();
         near.iter().find(|(x, z)| !self.walked.contains(&(*x, f, *z))).or_else(|| near.iter().find(|(x, z)| round(*x, *z))).copied()
     }
+    /// As near as may be to a place under a ceiling where there is room for such a lamp.
+    fn by(&self, is: Fixture, p: Vec3) -> Option<Vec3> {
+        let mut near: Vec<Vec3> = (-9..=9).flat_map(|a| (-9..=9).map(move |b| p + Vec3::new(a as f32 * 0.45, 0.0, b as f32 * 0.45))).collect();
+        near.sort_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)));
+        near.into_iter().find(|q| self.room(is, *q))
+    }
+    /// The rooms where the staff see to themselves and to one another, and where heads are taken in and read to: a bulb over every bench.
+    fn rooms(&mut self) {
+        let k = self.h.kuro;
+        let own = if k { Fixture::Carbide } else { Fixture::Shade };
+        for (f, x, z, bulb, why) in ROOMS[k as usize] {
+            let p = Vec3::new(*x, *f as f32 + 2.0, *z);
+            let (make, is) = if *bulb { (Make::Bulb, own) } else { (Make::Stair, Fixture::Cage) };
+            let Some(q) = self.ceiling(p).and_then(|top| self.by(is, p.with_y(top))) else { continue };
+            self.thing(make, *f, "", is, Affine3A::from_translation(q), why);
+        }
+    }
     /// Whoever works a lever, and whoever looks on, has some light at least: where nothing else is near enough there stands another basket, or under a ceiling there hangs another lamp behind bars.
     fn gloom(&mut self) {
         let h = self.h;
@@ -366,10 +392,7 @@ impl List {
                 continue;
             }
             let Some(top) = self.ceiling(p) else { continue };
-            let mut near: Vec<Vec3> = (-9..=9).flat_map(|a| (-9..=9).map(move |b| Vec3::new(p.x + a as f32 * 0.45, top, p.z + b as f32 * 0.45))).collect();
-            near.sort_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)));
-            let at = near.into_iter().find(|q| self.room(Fixture::Cage, *q));
-            if let Some(q) = at { self.thing(Make::Stair, m.floor as i32, m.id, Fixture::Cage, Affine3A::from_translation(q), why); }
+            if let Some(q) = self.by(Fixture::Cage, p.with_y(top)) { self.thing(Make::Stair, m.floor as i32, m.id, Fixture::Cage, Affine3A::from_translation(q), why); }
         } }
     }
     fn fires(&mut self) {

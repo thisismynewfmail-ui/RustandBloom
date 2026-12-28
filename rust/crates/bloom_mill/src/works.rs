@@ -1679,6 +1679,30 @@ mod tests {
             assert_eq!(t.souls(), 0);
         }
     }
+    /// It is opened again, and the house has laid its ways anew meanwhile: some are not half as long as they were, some are longer. Everybody is somewhere, once, nobody stands further along a way than it goes, and it
+    /// goes on by itself.
+    #[test]
+    fn a_works_goes_on_when_its_ways_have_been_laid_anew() {
+        for house in [METRO, KURO] {
+            let mut t = Toy::new(house, 5, Trade::CAPITAL, usual(house));
+            t.run(DAY);
+            let was = t.g.clone();
+            t.g = crate::plan::graph(house, &|id| was.ways.iter().position(|w| w.id == id).map(|i| was.ways[i].um as f32 * 1e-6 * [0.4, 1.3, 1.0][i % 3]));
+            assert!(t.w.sound(&t.g).is_err(), "somebody stands where there is no way any more");
+            let lost = t.w.flow.shortened(&t.g);
+            for id in &lost {
+                let hangs = { let d = &t.w.flow.tok(*id).c.0; d.framed || d.what == What::Frame };
+                let s = t.g.find(if hangs { "hang" } else { "yard" }).expect("it is there");
+                t.w.keep(s, *id, None);
+            }
+            t.w.sound(&t.g).unwrap_or_else(|e| panic!("{house}: {e}"));
+            t.run(2 * DAY);
+            t.w.sound(&t.g).unwrap_or_else(|e| panic!("{house}, a day later: {e}"));
+            let n = t.at_work(DAY, 2 * DAY).len();
+            println!("{house}: {} had no room left where they were, and {n} stations are at work", lost.len());
+            assert!(n >= 20 && (t.souls(), t.mass()) == (0, 0), "{house}: {n} stations, {} {}", t.souls(), t.mass());
+        }
+    }
     /// Somebody is at the levers for half a day, stops ways and stations and floors, puts out the light, and lifts people off their hooks. When everything has
     /// been put right again it goes as before within a day.
     #[test]

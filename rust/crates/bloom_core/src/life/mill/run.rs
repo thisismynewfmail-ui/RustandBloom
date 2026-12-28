@@ -162,6 +162,8 @@ impl Society {
             }
             m.names = now;
         }
+        // (and some ways are shorter than they were, for the house has been drawn anew: nobody stands where there is no way any more)
+        for t in m.works.flow.shortened(g) { m.stands_again(g, t); }
         let house = m.house;
         // (whoever is built into one of them has its number in their berth)
         for (s, k, id) in m.built.clone() { if let Some(d) = self.people.get_mut(id as usize).and_then(|q| q.droid.as_deref_mut()) { if d.berth.line().is_some_and(|b| b.1 >= BUILT) { d.berth = Berth::Line(key(l), built_in(s, k)); } } }

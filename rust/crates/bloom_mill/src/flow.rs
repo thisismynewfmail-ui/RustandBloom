@@ -631,6 +631,23 @@ impl<C> Flow<C> {
         if let Some(w) = kept.windows(2).find(|w| w[0] == w[1]) { return Err(format!("two are in place {} of {}", w[0].1, g.posts[w[0].0 as usize].id)); }
         Ok(())
     }
+    /// Ways are laid anew now and then, and some of them are shorter for it than they were when this was written down. Whoever was further along one than it goes now stands at the end of it, and the others behind
+    /// them, as far apart as things are on it. Says for whom there is no room left there: they are on the floor, and somebody has to say where they go. (Where nobody is over the end nothing is touched.)
+    pub fn shortened(&mut self, g: &Graph) -> Vec<Tok> {
+        let mut lost = vec![];
+        for (l, w) in self.lanes.iter_mut().zip(&g.ways) {
+            if l.q.first().is_none_or(|q| q.1 <= w.um) && l.q.len() <= w.cap as usize { continue; }
+            let (mut end, mut n) = (Some(w.um), 0);
+            l.q.retain_mut(|q| {
+                let Some(e) = end.filter(|_| n < w.cap) else { lost.push(q.0); return false };
+                q.1 = q.1.min(e);
+                (end, n) = (q.1.checked_sub(w.pitch), n + 1);
+                true
+            });
+        }
+        for id in &lost { self.tok_mut(*id).at = Where::Floor; }
+        lost
+    }
     /// It was saved when the plan had other numbers, or other ways: `old` is what stations and ways were called then. Whoever was on a way that is not there
     /// any more, or in a station that is not, is put on the floor, and named: somebody has to say where they go.
     pub fn renumber(&mut self, old: &[Vec<String>; 2], g: &Graph) -> Vec<Tok> {
