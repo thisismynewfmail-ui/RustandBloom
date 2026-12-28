@@ -95,7 +95,7 @@ const HERE: &[Line] = &[
     line(&["police"], p::STRAPPED_RIG, At::Wall, [30, 30, 26, 22, 18], 1),
     // and on the table
     line(&["workshop", "garage", "garret", "flat", "lab"], p::OPEN_HAND, At::Top, [9, 9, 8, 7, 7], 1),
-    line(&["lab", "surgery", "jeweller", "workshop"], p::EYE_TRAY, At::Top, [30, 34, 38, 40, 40], 1),
+    line(&["lab", "surgery", "jeweller", "workshop", "pawn", "electronics", "apothecary", "garage"], p::EYE_TRAY, At::Top, [34, 36, 38, 40, 40], 1),
     line(&["workshop", "garage", "lab"], p::SOLDER_IRON, At::Top, [30, 34, 36, 36, 36], 1),
     // and on the wall
     line(&["garage", "workshop", "lab", "classroom", "surgery", "electronics"], p::WALL_CHART, At::Hung, [18, 22, 26, 28, 28], 1),
