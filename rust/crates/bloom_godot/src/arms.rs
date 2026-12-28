@@ -76,9 +76,13 @@ fn serve(c: Cooked) -> Look {
     a.set(ArrayType::COLOR.ord() as usize, &PackedColorArray::from(c.col).to_variant());
     a.set(ArrayType::BONES.ord() as usize, &PackedInt32Array::from(c.bone).to_variant());
     a.set(ArrayType::WEIGHTS.ord() as usize, &PackedFloat32Array::from(c.wgt).to_variant());
+    let any = !c.idx.is_empty();
     a.set(ArrayType::INDEX.ord() as usize, &PackedInt32Array::from(c.idx).to_variant());
     let mut mesh = ArrayMesh::new_gd();
-    mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    // (somebody may ask for what nobody makes: then there is nothing there, and that is all)
+    if any {
+        mesh.add_surface_from_arrays(PrimitiveType::TRIANGLES, &a.upcast_any_array());
+    }
     let base = crate::kept::materials("arms", || {
         let mut m = ShaderMaterial::new_gd();
         if let Some(s) = godot::classes::ResourceLoader::singleton().load("res://shaders/arms.gdshader").and_then(|r| r.try_cast::<godot::classes::Shader>().ok()) {
@@ -88,7 +92,9 @@ fn serve(c: Cooked) -> Look {
     });
     let mut mat = base[0].duplicate_resource();
     mat.set_shader_parameter("atlas", &conv::texture(&c.paint, true).to_variant());
-    mesh.surface_set_material(0, &mat);
+    if any {
+        mesh.surface_set_material(0, &mat);
+    }
     Look { mesh, mat, lo: c.lo, hi: c.hi, mag: c.mag }
 }
 

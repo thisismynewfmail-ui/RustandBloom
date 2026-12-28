@@ -3081,7 +3081,7 @@ pub fn compass_sight(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let (y, z, eye) = (s.crown[2], s.crown[0] - 1.6, s.crown[2] + 2.0);
     b.cube([0.0, y + 0.2, z], [2.4, 0.8, 2.4], l.dark);
     let north = if k.whim[1] > 0.5 { [".....", ".x...", "..#..", "...h.", "....."] } else { [".....", "..x..", "..#..", "..h..", "....."] };
-    b.post(&round8([0.0, z], 2.4), y + 0.5, y + 1.3, l.trim).draw(F::Top, |t, _| rings(t, &[(1.5, GANNET)])).print(F::Top, 0, 0, &north);
+    b.post(&round8([0.0, z], 2.4), y + 0.5, y + 1.3, l.trim).draw(F::Top, |t, _| discs(t, &[(1.5, GANNET)])).print(F::Top, 0, 0, &north);
     b.both(|b| { b.cube([0.8, y + 2.0, z + 1.6], [0.5, 1.6, 0.6], l.trim); });
     b.cube([0.0, eye * 0.5 - 0.5, s.face + 0.8], [0.7, eye + 0.6, 0.7], l.metal);
     b.cube([0.0, eye, s.face + 0.8], [0.6, 0.6, 0.6], l.trim);
@@ -4172,21 +4172,6 @@ pub fn bamboo_rest(b: &mut Bench, s: &mut Seat, k: &Spec) {
 // with naphtha or put through a lens.
 
 /// Rings of different stuff one inside another on a painting, from the middle outward: up to how far from it, and of what.
-fn rings(t: &mut Tile, v: &[(f32, Mat)]) {
-    let (cx, cy) = ((t.w - 1) as f32 * 0.5, (t.h - 1) as f32 * 0.5);
-    for y in 0..t.h {
-        for x in 0..t.w {
-            let (a, b) = ((x as f32 - cx).abs(), (y as f32 - cy).abs());
-            // eight-sided, like the thing it is painted on
-            let far = a.max(b).max((a + b) * 0.72);
-            if let Some((_, m)) = v.iter().find(|q| far <= q.0) {
-                let step = 3 + ((x * 7 + y * 13 + (x * y) % 5) % 3) - 1 + if y as f32 + 1.0 < cy { 1 } else { 0 } - if y as f32 - 2.0 > cy { 1 } else { 0 };
-                t.put(x, y, m.at(step));
-            }
-        }
-    }
-}
-/// The same, drawn with a steady hand: every ring as light as the light makes it there, and no square of it otherwise.
 fn discs(t: &mut Tile, v: &[(f32, Mat)]) {
     let (cx, cy) = ((t.w - 1) as f32 * 0.5, (t.h - 1) as f32 * 0.5);
     for y in 0..t.h {
