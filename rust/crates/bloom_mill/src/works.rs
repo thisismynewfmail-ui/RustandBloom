@@ -467,7 +467,7 @@ impl<C: Slip + Default> Works<C> {
             Letter::D => vec!["furnace"],
             Letter::X => self.ends(d, &pick),
             // (arms and legs are worth more than what they weigh: some of them are had off first, and what goes into the cube is a trunk and whoever is on it)
-            Letter::C if self.rules.full && d.limbs() > 2 && !d.big() && d.some && not("undoer") && pick(0x29) < 0.42 => { let mut v = taken("undoer"); v.push("cuber"); v }
+            Letter::C if self.rules.full && d.limbs() > 2 && !d.big() && d.some && not("undoer") && pick(0x29) < 0.55 => { let mut v = taken("undoer"); v.push("cuber"); v }
             Letter::C => if not("drain") && pick(0x22) < 0.35 { vec!["drain"] } else if pick(0x23) < 0.24 && !d.big() { vec!["mangle"] } else { vec!["cuber"] },
             Letter::H if head && not("header") => vec!["header"],
             Letter::A | Letter::H => {
@@ -624,8 +624,11 @@ impl<C: Slip + Default> Works<C> {
             "strip" | "sorter" if self.rules.full && wait < 2 => [1.35, 1.2][wait],
             "weigh" | "receive" | "hang" | "strip" | "sorter" | "vault" | "stacker" | "furnace" | "jaws" | "hopper" | "headline" => goes,
             // (the press and the careful bay are not in a hurry as long as nobody is held up by it)
-            "cuber" if self.rules.full => [1.5, 1.4, 1.3, 1.0][wait.min(3)],
-            "undoer" | "header" if self.rules.full => [1.35, 1.2, 1.0][wait.min(2)],
+            // (and where what comes out of it waits for the Mason already, it would only stand there with a finished one: then it takes its time over that)
+            "cuber" if self.rules.full && g.find_way("cuber.stacker").is_some_and(|w| self.flow.lanes[w as usize].q.len() >= 4) => 1.6,
+            "cuber" if self.rules.full => [1.6, 1.5, 1.35, 1.0][wait.min(3)],
+            "undoer" if self.rules.full => [1.5, 1.35, 1.1][wait.min(2)],
+            "header" if self.rules.full => [1.35, 1.2, 1.0][wait.min(2)],
             _ if self.rules.full => if wait == 0 { 1.2 } else { 1.0 },
             _ => goes,
         }
@@ -691,7 +694,7 @@ impl<C: Slip + Default> Works<C> {
             else if now % 300_000 == 0 { if let Some(t) = limbs.iter().copied().find(|t| { let d = self.flow.tok(*t).c.slip(); d.grade == 2 && !d.clipped("forge") }) { send(self, t, Errand::Forge); } }
         }
         // ---- the stack
-        if now % if self.rules.full { 45_000 } else { 120_000 } == 0 {
+        if now % if self.rules.full { 40_000 } else { 120_000 } == 0 {
             let v = free(self, "stacker");
             let old = |w: &Works<C>, some: bool| v.iter().copied().filter(|t| w.flow.tok(*t).c.slip().some == some).min_by_key(|t| (w.flow.tok(*t).c.slip().since, *t));
             // (where there is a queue before the fire they are hoisted up to the front, and lie there for a while in the light)
@@ -1105,8 +1108,8 @@ impl<C: Slip + Default> Works<C> {
                     let alone = |t: Tok| k.d(t).some || matches!(k.d(t).what, What::Cube | What::Load);
                     if alone(first) { k.add("cube", 1.0, &[first], &[("cuber.stacker", 1)]); return k.v; }
                     let v: Vec<Tok> = q.iter().copied().take_while(|t| !alone(*t)).take(5).collect();
-                    // (while somebody looks it does not wait until it has five of them: three do for a cube)
-                    let (few, long) = if self.rules.full { (3, 60_000) } else { (5, 240_000) };
+                    // (while somebody looks it does not wait until it has five of them: two do for a cube)
+                    let (few, long) = if self.rules.full { (2, 40_000) } else { (5, 240_000) };
                     if v.len() >= few || k.d(first).looked + long < self.flow.now {
                         let bits = station::by_id("cuber").is_some_and(|m| m.option("bits").is_some());
                         k.add(if bits { "bits" } else { "cube" }, 1.0, &v, &[("cuber.stacker", 1)]);
@@ -1254,7 +1257,7 @@ impl<C: Slip + Default> Works<C> {
             What::Load => if x < 0.40 { 0 } else if x < 0.75 { 1 } else { 3 },
             What::Trunk | What::Body => if x < 0.6 { 0 } else { 1 },
             // (while somebody looks the press has something on its belt at all times: whoever is to come to it by the rail has a long way to go)
-            What::Limb if self.rules.full && x < 0.60 && ["hopper.cuber", "belt.cuber"].iter().filter_map(|w| g.find_way(w)).map(|t| self.flow.lanes[t as usize].q.len()).sum::<usize>() < 4 => 2,
+            What::Limb if self.rules.full && x < 0.75 && ["hopper.cuber", "belt.cuber"].iter().filter_map(|w| g.find_way(w)).map(|t| self.flow.lanes[t as usize].q.len()).sum::<usize>() < 5 => 2,
             What::Limb => if x < 0.34 { 0 } else if x < 0.66 { 1 } else if x < 0.84 { 2 } else { 3 },
             _ => 3,
         };

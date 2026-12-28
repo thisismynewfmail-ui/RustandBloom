@@ -5,7 +5,7 @@ extends RefCounted
 ## sees besides. `culture=2` is the municipal one, `culture=3` the black one; `of=` a town of that people wherever one began.
 ##
 ## `descent`: down through all of it on foot instead, for what that costs and sounds like (`studio_descent.gd`).
-## `follow=front` goes along with one of them, from the counter to wherever their letter sends them: somebody of the town brings theirs in, now (`follow=last`: whoever was given up last; a number: whoever
+## `follow=front` goes along with one of them, from the counter to wherever their letter sends them: somebody of the town brings theirs in, now (`follow=last`: whoever was given up last; `follow=busy`: whoever is being gone through or read just now; a number: whoever
 ## has that number). `pics=12` of them at the most, `gap=30` seconds between two on the Line; `long=1500` seconds it goes on at the most; `slow=1` in steps of a twentieth of a second all the way. What is
 ## seen on each is printed: when, where, and in the middle of what. `blind=1`: only that, and no picture; so it goes without a window as well (`godot --headless`), and needs little room.
 ##
@@ -118,6 +118,15 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 	var two: PackedStringArray = world.works_bring(lot) if a["follow"] == "front" else PackedStringArray()
 	if a["follow"] == "front":
 		print("on the way there: ", two)
+	# (`busy`: whoever is being gone through or read just now, whole and awake: from there it is not far to wherever their letter sends them)
+	if a["follow"] == "busy":
+		var last := int(world.works_follow(lot, 0).get("lot", 0))
+		for n in range(last, maxi(last - 120, 0), -1):
+			var f: Dictionary = world.works_follow(lot, n)
+			if f.get("there", false) and f.get("at", "") in ["strip", "sorter"] and String(f.get("words", "")).begins_with("whole, awake"):
+				no = n
+				print("lot %d: %s" % [n, f["name"]])
+				break
 	var scales: Dictionary = world.works_desk(lot, "weigh")
 	var pics := []
 	var most := int(a.get("pics", "12"))

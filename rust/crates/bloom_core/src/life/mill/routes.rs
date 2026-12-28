@@ -856,7 +856,7 @@ impl Society {
         let hurry = r.haste;
         // (whoever gives out the letters looks up now and then. Where the careful bays stand about, more of them are taken apart with care; where the press does, more of them are pressed)
         let g = self.works.mills.plans.get(&l).filter(|_| r.full);
-        let [bays, press] = [("undoer", 4.2), ("cuber", 2.6)].map(|(s, k)| g.map_or(1.0, |g| 1.0 + k * m.works.hungry(g, s)));
+        let [bays, press] = [("undoer", 6.0), ("cuber", 3.2)].map(|(s, k)| g.map_or(1.0, |g| 1.0 + k * m.works.hungry(g, s)));
         let w = if who == 0 {
             [(0.55 * good * b(d.grade >= 3) + 0.05) * bays, 0.32 + 0.2 * hurry, 0.18 * press, 0.0, 0.0, 0.0, 0.0, 0.24 + 0.3 * (1.0 - good), 0.0]
         } else {
