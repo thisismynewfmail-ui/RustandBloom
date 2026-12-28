@@ -28,6 +28,10 @@ pub const MAKE: Make = Make {
 pub const SEAT: f32 = 1.86;
 
 fn build(k: &mut Bench, s: &Spec) {
+    frame(k, s, "");
+}
+/// The frame itself, its rail at the origin, looking to -z. A station that takes whole people has one of its own (`dock.rs`), with other names.
+pub fn frame(k: &mut Bench, s: &Spec, pre: &str) {
     let cast = if s.house == 1 { S::BLACK_IRON } else { S::BONE };
     // ---- on the rail: a trolley, four wheels, a dog that the chain takes hold of
     k.cube([0.0, -0.16, 0.0], [0.10, 0.24, 0.42], S::IRON).panel(F::Sides, 0.03);
@@ -36,11 +40,11 @@ fn build(k: &mut Bench, s: &Spec) {
         k.cube([0.075, -0.17, 0.0], [0.06, 0.05, 0.30], S::IRON);
     });
     for (i, (x, z)) in [(-0.075, -0.12), (0.075, -0.12), (-0.075, 0.12), (0.075, 0.12)].into_iter().enumerate() {
-        k.part(&format!("wheel{i}"), [x, 0.015, z], |k| { k.tube([-0.018, 0.0, 0.0], [0.018, 0.0, 0.0], 0.055, 8, S::STEEL); k.tube([-0.03, 0.0, 0.0], [0.03, 0.0, 0.0], 0.018, 5, S::IRON); });
+        k.part(&format!("{pre}wheel{i}"), [x, 0.015, z], |k| { k.tube([-0.018, 0.0, 0.0], [0.018, 0.0, 0.0], 0.055, 8, S::STEEL); k.tube([-0.03, 0.0, 0.0], [0.03, 0.0, 0.0], 0.018, 5, S::IRON); });
     }
     k.tube([0.0, -0.36, 0.0], [0.0, -0.24, 0.0], 0.055, 8, S::STEEL);
     // ---- all the rest swings
-    let swing = k.bone("swing", [0.0, -0.32, 0.0]);
+    let swing = k.bone(&format!("{pre}swing"), [0.0, -0.32, 0.0]);
     k.on(swing, |k| {
         k.lathe([0.0, 0.04, 0.0], [0.0, -1.0, 0.0], &[[0.035, 0.0], [0.075, 0.05], [0.075, 0.12], [0.04, 0.17]], 8, S::IRON);
         // a collar bone, and a spine that hangs from it
@@ -57,9 +61,10 @@ fn build(k: &mut Bench, s: &Spec) {
         });
         k.cube([0.0, -0.30, 0.17], [0.16, 0.10, 0.02], S::ENAMEL).draw(F::Back, |t, d| { let n = d.int(1000, 9999); t.write(1, 0, &n.to_string()[..1], 1, [30, 26, 24, 255]); });
         // the wrists: cuffs on short chains from the ends of the collar bone
-        k.socket("seat", [0.0, -(SEAT - 0.32), 0.0], [0.0, 1.0, 0.0]);
+        k.socket(&format!("{pre}seat"), [0.0, -(SEAT - 0.32), 0.0], [0.0, 1.0, 0.0]);
     });
     for (n, x) in [("cuff.l", -0.38f32), ("cuff.r", 0.38)] {
+        let n = &format!("{pre}{n}");
         let c = k.on(swing, |k| k.part(n, [x, -0.80, -0.06], |k| {
             k.lathe([0.0, 0.05, 0.0], [0.0, -1.0, 0.0], &[[0.030, 0.0], [0.066, 0.025], [0.066, 0.085], [0.054, 0.10]], 8, S::IRON);
             k.tube([-0.075, 0.0, 0.0], [0.075, 0.0, 0.0], 0.016, 5, S::STEEL);
@@ -67,6 +72,7 @@ fn build(k: &mut Bench, s: &Spec) {
         k.chain(&format!("{n}.chain"), (swing, [x * 1.25, -0.22, 0.02]), (c, [0.0, 0.05, 0.0]), 0.56, 0.020, S::STEEL);
     }
     for (n, x) in [("loop.l", -0.16f32), ("loop.r", 0.16)] {
+        let n = &format!("{pre}{n}");
         let c = k.on(swing, |k| k.part(n, [x, -2.12, 0.10], |k| { k.lathe([0.0, 0.03, 0.0], [0.0, -1.0, 0.0], &[[0.070, 0.0], [0.080, 0.02], [0.080, 0.06], [0.070, 0.08]], 8, S::HIDE); }));
         k.chain(&format!("{n}.chain"), (swing, [x * 0.6, -1.52, 0.16]), (c, [0.0, 0.02, 0.0]), 0.62, 0.016, S::IRON);
     }
@@ -75,19 +81,24 @@ fn build(k: &mut Bench, s: &Spec) {
 }
 
 fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
+    lives(rig, "", p, n);
+}
+/// What a frame does by itself, whoever's it is.
+pub fn lives(rig: &Rig, pre: &str, p: &mut Pose, n: &Now) {
     let s = n.seed as u64;
-    let w = rig.bone("swing");
+    let named = |x: &str| rig.bone(&format!("{pre}{x}"));
+    let w = named("swing");
     // it swings as whoever is in it moves, and as the rail jolts it
     p.turn(w, Vec3::X, n.lean[0] + stir(n.clock * 0.33, s) * 1.6);
     p.turn(w, Vec3::Z, n.lean[1] + stir(n.clock * 0.27, s ^ 5) * 1.9);
     p.turn(w, Vec3::Y, stir(n.clock * 0.11, s ^ 9) * 7.0);
-    for i in 0..4 { p.turn(rig.bone(["wheel0", "wheel1", "wheel2", "wheel3"][i]), Vec3::X, -(n.run / 0.055).to_degrees().rem_euclid(360.0)); }
+    for i in 0..4 { p.turn(named(["wheel0", "wheel1", "wheel2", "wheel3"][i]), Vec3::X, -(n.run / 0.055).to_degrees().rem_euclid(360.0)); }
     for (i, c) in ["cuff.l", "cuff.r", "loop.l", "loop.r"].into_iter().enumerate() {
-        let b = rig.bone(c);
+        let b = named(c);
         p.turn(b, Vec3::X, stir(n.clock * 0.9, s ^ (20 + i as u64)) * 7.0);
         p.turn(b, Vec3::Z, stir(n.clock * 0.8, s ^ (30 + i as u64)) * 7.0);
     }
-    p.lamp[0] = if n.awake > 0.1 { 0.55 + 0.45 * ((n.clock * 1.3 + (s % 7) as f32).sin() > 0.0) as u8 as f32 } else { 0.1 };
+    if let Some(l) = rig.lamps.iter().position(|l| l.bone == w) { p.lamp[l] = if n.awake > 0.1 { 0.55 + 0.45 * ((n.clock * 1.3 + (s % 7) as f32).sin() > 0.0) as u8 as f32 } else { 0.1 }; }
 }
 
 /// It holds them for as long as it is asked: this goes round every so many seconds, and nobody sees where.

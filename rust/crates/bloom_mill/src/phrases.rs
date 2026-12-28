@@ -257,3 +257,200 @@ impl Score {
 pub fn turns(rig: &Rig, arm: usize) -> Option<Id> {
     rig.has(&format!("{}.turns", rig.arms[arm].name))
 }
+
+// ---- and what they do beside the work: this is where one sees that there is somebody in it
+
+impl Score {
+    /// The tool stops a hand's breadth before the face and does not go on until it has been looked at. Whoever keeps their eyes shut gets a tap on the cheek.
+    pub fn waits_to_be_seen(&mut self, h: &mut Hand, m: &Hands, awake: bool) {
+        let face = Spot::limb(J::Face, [0.0; 3]);
+        self.point(h, Way::To(face), m.secs(0.4));
+        self.to(h, face.off([self.dice.clone().range(-0.10, 0.10), self.dice.clone().range(-0.04, 0.10), -0.35]), m.secs(0.7), Ease::Stalk);
+        let long = m.secs(0.5 + self.dice.range(0.2, 0.9) * (0.5 + m.cruel));
+        self.sees(0, h.t + long * 0.4, Some(Spot::limb(J::Face, [0.0, 0.0, -0.35])));
+        self.wait(h, long);
+        if awake && self.dice.chance(0.15 + 0.25 * m.cruel) {
+            // (eyes shut: it is asked, politely)
+            self.to(h, face.off([0.07, -0.03, -0.045]), m.secs(0.2), Ease::Soft);
+            for _ in 0..self.dice.int(1, 2) { self.to(h, face.off([0.07, -0.03, -0.012]), 0.09, Ease::Hit); self.sound(h.t, "arm.mill.tap", face, 0.25, 1.4); self.to(h, face.off([0.07, -0.03, -0.05]), 0.12, Ease::Out); }
+            self.to(h, face.off([0.0, 0.02, -0.33]), m.secs(0.3), Ease::Out);
+            self.wait(h, m.secs(0.5));
+        }
+        self.cue(h.t - 0.2, What::Dread(0.12 + 0.12 * m.cruel));
+    }
+    /// Shut fingers are laid on a limb, three times, a palm further each time, the last one longer: is there anything in it? From `way`, in the joint's directions.
+    pub fn feels_first(&mut self, h: &mut Hand, m: &Hands, a: J, b: J, way: Vec3) {
+        self.open(h, 0.1, 0.2, Ease::Soft);
+        let n = 3;
+        for i in 0..n {
+            // (along the limb: half way from the one joint to the other, by the lengths limbs have)
+            let at = if i * 2 < n { Spot::limb(a, [0.0, -0.06 - 0.07 * i as f32, 0.0]) } else { Spot::limb(b, [0.0, 0.04, 0.0]) };
+            self.to(h, before(at, way, 0.10), m.secs(if i == 0 { 0.5 } else { 0.22 }), Ease::Soft);
+            self.to(h, before(at, way, 0.035), m.secs(0.18), Ease::Soft);
+            self.wait(h, m.secs(if i + 1 == n { 0.5 + 0.7 * m.cruel } else { 0.28 }));
+            self.sound(h.t - 0.1, "arm.mill.tap", at, 0.15, 0.7 - 0.08 * i as f32);
+        }
+        self.to(h, before(Spot::limb(b, [0.0; 3]), way, 0.12), m.secs(0.25), Ease::Out);
+    }
+    /// Weight is put on something in steps: some, more, all of it. Between them it sinks a little and the rod sweats. `b` goes along `d` from where it is to `to`.
+    /// Says when it is there.
+    #[allow(clippy::too_many_arguments)]
+    pub fn leans(&mut self, m: &Hands, b: Id, d: crate::score::Dof, t: f32, secs: f32, to: f32, at: Spot) -> f32 {
+        let from = self.now(b, d, t);
+        let steps = self.dice.int(2, 4);
+        let twice = self.dice.int(0, steps - 1);
+        let (mut t, one) = (t, secs / (steps as f32 + 0.6));
+        for i in 0..steps {
+            let k = ((i + 1) as f32 / steps as f32).powf(0.75);
+            let v = from + (to - from) * if i + 1 == steps { 1.0 } else { k };
+            t = self.go(b, d, t, one * 0.55, v, Ease::Oil);
+            self.sound(t, "arm.mill.strain", at, 0.45 + 0.15 * i as f32, 1.1 - 0.08 * i as f32);
+            self.cue(t, What::Hurt(0.12 + 0.10 * i as f32));
+            if i + 1 < steps {
+                let sink = v + (to - from) * 0.02;
+                t = self.go(b, d, t, one * 0.45, sink, Ease::Soft);
+                if i == twice { t = self.go(b, d, t, 0.18, v - (to - from) * 0.05, Ease::Out); t = self.go(b, d, t, 0.16, sink, Ease::Hit); self.cue(t, What::Hurt(0.2)); }
+                t += m.cruel * self.dice.range(0.0, 0.6);
+            }
+        }
+        t
+    }
+    /// Fingers, ribs or petals shut one after another, each when the one before has touched. `parts`: which part, about which of its axes, and to how many
+    /// degrees. From below, from above, or from the middle; the last one looks for its place. Says when all have shut.
+    pub fn closes_like_ribs(&mut self, parts: &[(Id, crate::score::Dof, f32)], t: f32, one: f32) -> f32 {
+        let n = parts.len();
+        let mut order: Vec<usize> = (0..n).collect();
+        match self.dice.below(4) { 0 => {} 1 => order.reverse(), 2 => order.sort_by_key(|i| (*i as i32 - n as i32 / 2).abs()), _ => self.dice.shuffle(&mut order) }
+        let mut t = t;
+        for (k, i) in order.into_iter().enumerate() {
+            let (b, d, v) = parts[i];
+            if k + 1 == n && n > 2 {
+                let was = self.now(b, d, t);
+                let q = self.go(b, d, t, one * 0.9, was + (v - was) * 0.7, Ease::Soft);
+                let q = self.go(b, d, q, one * 0.5, was + (v - was) * 0.55, Ease::Soft);
+                t = self.go(b, d, q + 0.1, one * 0.6, v, Ease::Hit);
+            } else {
+                let e = self.go(b, d, t, one, v, *self.dice.clone().pick(&[Ease::Snap, Ease::Hit, Ease::Oil]));
+                self.sound(e, "arm.mill.clamp", Spot::On(b, Vec3::ZERO), 0.35, 1.0 + 0.05 * k as f32);
+                t += one * self.dice.range(0.28, 0.6);
+            }
+        }
+        self.sound(t, "arm.mill.clamp", Spot::On(parts.last().map_or(0, |p| p.0), Vec3::ZERO), 0.5, 0.9);
+        t + one * 0.5
+    }
+    /// Something goes down through a row of rings: each swells as it passes and is narrower behind it, and at the end there is a gulp. Says when it is through.
+    pub fn swallows(&mut self, rings: &[Id], t: f32, secs: f32, deep: f32) -> f32 {
+        let n = rings.len().max(1) as f32;
+        let one = secs / (n + 1.5);
+        for (i, b) in rings.iter().enumerate() {
+            let t0 = t + i as f32 * one;
+            let e = self.go(*b, crate::score::Dof::Size, t0, one * 1.1, deep, Ease::Soft);
+            let e = self.go(*b, crate::score::Dof::Size, e, one * 0.9, -deep * 0.45, Ease::Soft);
+            self.go(*b, crate::score::Dof::Size, e, one * 1.3, 0.0, Ease::Soft);
+        }
+        if let Some(b) = rings.last() { self.sound(t + secs * 0.8, "arm.mill.swallow", Spot::On(*b, Vec3::ZERO), 0.7, self.dice.clone().range(0.85, 1.1)); }
+        t + secs
+    }
+    /// Something long is drawn out of them, hand over hand or in pulls: every third sticks, trembles, and comes with a jerk. `at` is where it comes out, `way` where
+    /// to; `thing`, if there is one, comes along on the last pull.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draws_out(&mut self, h: &mut Hand, m: &Hands, at: Spot, way: Vec3, pulls: i32, far: f32) {
+        self.point(h, Way::To(at), 0.3);
+        let stuck = self.dice.int(1, 3);
+        for i in 0..pulls.max(1) {
+            self.to(h, before(at, way, 0.03), m.secs(self.dice.clone().range(0.18, 0.28)), Ease::Soft);
+            self.open(h, 0.08, 0.1, Ease::Hit);
+            self.wait(h, 0.1);
+            if i % 3 == stuck % 3 {
+                self.to(h, before(at, way, far * 0.35), m.secs(0.3), Ease::Oil);
+                let w = m.secs(0.25 + 0.4 * m.cruel);
+                self.shake(h, w, 0.007, 17.0);
+                self.wait(h, w);
+                self.sound(h.t, "arm.mill.strain", at, 0.5, 1.3);
+                self.cue(h.t, What::Hurt(0.25));
+                self.to(h, before(at, way, far * 1.15), m.secs(0.12), Ease::Hit);
+            } else {
+                self.to(h, before(at, way, far), m.secs(self.dice.clone().range(0.28, 0.4)), Ease::Oil);
+                self.cue(h.t, What::Hurt(0.08));
+            }
+            self.fx(h.t - 0.1, 0.2, Fx::Oil, at, way.into(), 0.4);
+            self.open(h, 0.6, 0.1, Ease::Out);
+            self.wait(h, 0.08);
+        }
+    }
+    /// What the hand has is held before their eyes, turned half round, and taken away over their head. It was theirs.
+    pub fn shows_them(&mut self, h: &mut Hand, m: &Hands) {
+        let face = Spot::limb(J::Face, [0.0; 3]);
+        self.point(h, Way::DOWN, m.secs(0.5));
+        self.to(h, face.off([0.0, 0.05, -0.46]), m.secs(0.8), Ease::Soft);
+        self.sees(0, h.t - 0.3, Some(face.off([0.0, 0.0, -0.42])));
+        let d = self.dice.sign() * self.dice.range(120.0, 190.0);
+        self.roll(h, d, m.secs(0.8), Ease::Soft);
+        self.wait(h, m.secs(0.8 + 0.9 * m.cruel));
+        self.cue(h.t - 0.3, What::Dread(0.2));
+        self.over(h, face.off([self.dice.clone().range(-0.3, 0.3), 0.75, -0.1]), m.secs(0.7), Ease::Soft, [0.0, 0.1, -0.15]);
+        self.roll(h, 0.0, 0.4, Ease::Soft);
+    }
+    /// It counts what is still to be done: a tap for each; the last one it only points at.
+    pub fn counts_off(&mut self, h: &mut Hand, m: &Hands, at: &[J], way: Vec3) {
+        for (i, j) in at.iter().enumerate() {
+            let q = Spot::limb(*j, [0.0; 3]);
+            self.point(h, Way::To(q), 0.2);
+            self.to(h, before(q, way, 0.13), m.secs(self.dice.clone().range(0.25, 0.45)), Ease::Snap);
+            if i + 1 < at.len() {
+                self.to(h, before(q, way, 0.045), 0.10, Ease::Hit);
+                self.sound(h.t, "arm.mill.tap", q, 0.3, 1.0 + 0.1 * i as f32);
+                self.to(h, before(q, way, 0.12), 0.14, Ease::Out);
+            } else {
+                self.wait(h, m.secs(0.35 + 0.6 * m.cruel));
+            }
+        }
+    }
+    /// It sets out for a place, stops on the way, goes back a little, looks at whoever stands there or at the face, and goes again, faster.
+    pub fn thinks_better(&mut self, h: &mut Hand, m: &Hands, from: Spot, to: Spot, long: f32) {
+        // (between two places one can only go by way of a third: a hand's breadth over the second)
+        self.to(h, to.off([0.0, 0.30, -0.12]), m.secs(long * 0.55), Ease::Soft);
+        self.wait(h, m.secs(0.2));
+        self.to(h, from.off([0.0, 0.12, 0.0]), m.secs(long * 0.35), Ease::Soft);
+        let there = if self.dice.chance(0.5) { Way::To(Spot::limb(J::Face, [0.0; 3])) } else { Way::Dir(Vec3::new(0.0, 0.1, -1.0).normalize()) };
+        self.point(h, there, 0.25);
+        self.wait(h, m.secs(0.3 + 0.7 * m.cruel));
+        self.point(h, Way::To(to), 0.2);
+        self.to(h, to, m.secs(long * 0.35), Ease::Snap);
+    }
+    /// After a blow: back a finger's breadth, down again in two, and the air let out. `b` along `d`; it stays where it is.
+    pub fn settles(&mut self, b: Id, d: crate::score::Dof, t: f32, back: f32) -> f32 {
+        let v = self.now(b, d, t);
+        let q = self.go(b, d, t, 0.10, v + back, Ease::Out);
+        let q = self.go(b, d, q, 0.16, v + back * 0.35, Ease::Soft);
+        let q = self.go(b, d, q + 0.05, 0.20, v, Ease::Soft);
+        self.fx(q, 0.4, Fx::Steam, Spot::On(b, Vec3::ZERO), [0.0, 0.3, -1.0], 0.5);
+        self.sound(q, "arm.mill.vent", Spot::On(b, Vec3::ZERO), 0.4, 1.2);
+        q
+    }
+    /// Two or three strokes over a place, and a lock of hair or a hem is laid straight: nobody had asked for it.
+    pub fn wipes_up(&mut self, h: &mut Hand, m: &Hands, at: Spot, way: Vec3) {
+        let (x, y, _) = across(way);
+        let d = if self.dice.chance(0.5) { x } else { y };
+        self.open(h, 0.35, 0.2, Ease::Soft);
+        for i in 0..self.dice.int(2, 3) {
+            let s = if i % 2 == 0 { 1.0 } else { -1.0 };
+            self.to(h, before(at, way, 0.03).off((d * -0.09 * s).into()), m.secs(0.22), Ease::Soft);
+            self.to(h, before(at, way, 0.02).off((d * 0.09 * s).into()), m.secs(self.dice.clone().range(0.3, 0.5)), Ease::Soft);
+        }
+        self.to(h, before(at, way, 0.22), m.secs(0.35), Ease::Out);
+    }
+    /// Every free hand stops where it is and turns to whoever stands at the gallery, one after another; and then they go on. `eyes` is where that one looks from.
+    pub fn turns_to_you(&mut self, hands: &mut [&mut Hand], eyes: Vec3) -> f32 {
+        let mut end = 0.0f32;
+        for (i, h) in hands.iter_mut().enumerate() {
+            h.t += i as f32 * 0.15;
+            self.point(h, Way::To(Spot::At(eyes)), 0.22);
+            self.open(h, 0.9, 0.2, Ease::Snap);
+            h.t += 0.8;
+            end = end.max(h.t);
+        }
+        self.end(end);
+        end
+    }
+}

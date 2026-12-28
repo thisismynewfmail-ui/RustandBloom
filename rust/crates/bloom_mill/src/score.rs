@@ -190,6 +190,8 @@ pub enum Deed {
     Out(u8, u8),
     /// they leave by that way out
     Pass(u8),
+    /// the frame they came in leaves by that way out, empty
+    Frame(u8),
     /// asked: they may say something
     Ask,
     /// money comes out, a ticket, a door opens: whatever this machine is there for
@@ -554,6 +556,10 @@ impl Score {
         self.until(t + long);
         t + long
     }
+    /// Where one of their joints was told to be last, if it was ever held.
+    pub fn pinned(&self, who: u8, j: J) -> Option<Spot> {
+        self.holds.get(who as usize)?.pins.iter().find(|p| p.0 == j)?.1.last().map(|k| k.v.0)
+    }
     /// An arm has them by a joint that is held already: from now on the joint goes with the tool.
     pub fn seize(&mut self, rig: &Rig, h: &mut Hand, who: u8, j: J) {
         let a = &rig.arms[h.arm];
@@ -706,7 +712,7 @@ impl Score {
                 Dof::RX => p.turn(*b, Vec3::X, v),
                 Dof::RY => p.turn(*b, Vec3::Y, v),
                 Dof::RZ => p.turn(*b, Vec3::Z, v),
-                Dof::Size => p.grow[i] *= 1.0 + v,
+                Dof::Size => p.grow[i] *= (1.0 + v).max(crate::station::GONE),
                 Dof::Heat => p.heat(*b, v),
             }
         }

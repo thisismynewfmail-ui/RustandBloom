@@ -27,8 +27,10 @@ pub const MAKE: Make = Make {
     score,
     view: [1.75, 24.0, 7.0, 6.6],
 };
-/// Where the bottom of their spine is while they are in it.
+/// Where the bottom of their spine is while the ring has them.
 const SEAT: P3 = [0.0, 1.42, 0.10];
+/// They are let down before it, and it takes them back into itself so far.
+const BACK: f32 = 0.85;
 
 fn build(k: &mut Bench, s: &Spec) {
     let bone = if s.house == 1 { S::BLACK_IRON } else { S::BONE };
@@ -77,15 +79,14 @@ fn build(k: &mut Bench, s: &Spec) {
     for (n, x) in [("ankle.l", -0.17f32), ("ankle.r", 0.17)] {
         k.part(n, [x, 0.72, 0.12], |k| { k.beam([0.0, 0.0, 0.06], [0.0, -0.10, 1.4], 0.06, 0.06, S::IRON); k.lathe([0.0, 0.05, 0.0], [0.0, -1.0, 0.0], &[[0.07, 0.0], [0.09, 0.02], [0.09, 0.08], [0.07, 0.10]], 8, S::STEEL); });
     }
-    // ---- the rail it comes in by, over all of it, and a lamp with a hood
-    k.beam([-3.2, 5.05, -0.75], [3.2, 5.05, -0.75], 0.10, 0.22, S::IRON);
-    k.beam([0.0, 5.10, -0.75], [0.0, 5.10, 0.3], 0.12, 0.16, S::IRON);
+    // ---- a lamp with a hood
+    k.beam([0.75, 5.10, -0.30], [0.30, 5.10, 0.9], 0.08, 0.10, S::IRON);
     let hood = k.part("hood", [0.75, 4.55, -0.35], |k| {
         k.lathe([0.0, 0.20, 0.0], [0.0, -1.0, 0.0], &[[0.05, 0.0], [0.10, 0.10], [0.34, 0.26], [0.36, 0.34]], 12, S::ENAMEL_GREEN);
         k.tube([0.0, -0.06, 0.0], [0.0, -0.13, 0.0], 0.24, 10, S::LAMP_AMBER.lit(1.1));
         k.lamp([0.0, -0.25, 0.0], [1.0, 0.82, 0.55], 5.2);
     });
-    k.cable("hood.cable", (0, [0.4, 5.15, 0.2]), (hood, [0.0, 0.2, 0.0]), 0.7, 0.018, S::HOSE);
+    k.cable("hood.cable", (0, [0.62, 5.15, 0.05]), (hood, [0.0, 0.2, 0.0]), 0.7, 0.018, S::HOSE);
     // ---- two tables at its sides: pegs for arms, a trough for legs; they slide out to the belt behind
     for (n, x) in [("table.l", -1.0f32), ("table.r", 1.0)] {
         k.part(n, [x * 2.35, 0.95, 0.55], |k| {
@@ -102,9 +103,13 @@ fn build(k: &mut Bench, s: &Spec) {
     k.arm("right", [1.55, 0.10, -0.75], [0.0, 30.0, 0.0], Size { upper: 1.25, fore: 1.20, heft: 0.21 }, Look::Bone, Tool::Tongs(0.40));
     k.arm("key", [-0.62, 5.0, 0.55], [180.0, 0.0, 0.0], Size { upper: 1.62, fore: 1.60, heft: 0.17 }, Look::Insect, Tool::Key(0.30));
     k.arm("saw", [0.62, 5.0, 0.55], [180.0, 0.0, 0.0], Size { upper: 1.62, fore: 1.58, heft: 0.19 }, Look::Mill, Tool::Saw(0.24));
-    k.arm("eye", [0.0, 5.02, -0.75], [180.0, 0.0, 0.0], Size { upper: 1.2, fore: 1.1, heft: 0.11 }, Look::Spine, Tool::Eye(0.20));
+    k.arm("eye", [-0.85, 5.02, -0.35], [180.0, 0.0, 0.0], Size { upper: 1.45, fore: 1.35, heft: 0.11 }, Look::Spine, Tool::Eye(0.20));
     k.block([0.0, 0.0, 1.9], [1.6, 2.2, 1.0]);
     k.both(|k| k.block([2.35, 0.0, 0.55], [1.05, 1.0, 1.75]));
+    // what comes off leaves by the tables, to the belt behind
+    k.socket("out.1", [2.35, 0.95, 2.6], [0.0, 0.0, 1.0]);
+    k.socket("out.2", [-2.35, 0.95, 2.6], [0.0, 0.0, 1.0]);
+    dock::build(k, s);
 }
 
 fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
@@ -115,37 +120,77 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     p.lamp[0] = if stir(n.clock * 5.0, s ^ 4) > 0.86 { 0.4 } else { 1.0 };
     // the ring breathes
     p.slide(rig.bone("ring"), Vec3::Y * (n.clock * 0.9).sin() * 0.006 * n.rate);
+    dock::habit(rig, p, n);
 }
 
-fn hold(s: &mut Score, rig: &Rig, j: &Job) {
-    s.seat(0, 0.0, 0.0, rig.at("seat"), Quat::IDENTITY, Ease::Line);
+/// The ring comes forward for them, shuts, and takes them back into itself; the posts have their wrists before the cuffs let go. Says when it has them.
+fn hold(s: &mut Score, rig: &Rig, d: &dock::Dock, j: &Job, t: f32) -> f32 {
+    let (ring, collar) = (rig.bone("ring"), rig.bone("collar"));
     let on = |b: &str, p: P3| Spot::on(rig.bone(b), p);
-    // (the posts come to whatever length their arms are)
     let reach = (j.tall / 1.65 - 1.0) * 0.3;
-    for (b, x, w) in [("post.l", -1.0f32, J::WristL), ("post.r", 1.0, J::WristR)] {
-        s.set(rig.bone(b), Dof::X, x * (reach - 0.40));
-        s.set(rig.bone(b), Dof::Y, -0.52);
-        s.pin(0, w, 0.0, 0.0, on(b, [-x * 0.16, 0.0, 0.0]), 1.0, Ease::Line);
+    // ---- out it comes, and round them
+    let out = -BACK;
+    for b in [ring, collar] { s.go(b, Dof::Z, (t - 1.5).max(0.0), 1.5, out, Ease::Stalk); }
+    s.hum((t - 1.5).max(0.0), 1.5, "arm.on.mill.ram", Spot::On(ring, Vec3::ZERO), 0.5, 1.0);
+    s.sound(t + 0.1, "arm.mill.collar", Spot::On(ring, Vec3::ZERO), 0.8, 1.0);
+    let t = s.seat(0, t + 0.15, 0.45, rig.at("seat"), Quat::IDENTITY, Ease::Soft);
+    // ---- the frame lets go of them, and for a moment their hands are their own
+    let mut end = t;
+    let mut order = [J::WristL, J::WristR, J::AnkleL, J::AnkleR];
+    s.dice.shuffle(&mut order);
+    for (i, w) in order.into_iter().enumerate() {
+        let t0 = t + i as f32 * s.dice.range(0.10, 0.28);
+        d.lets_go(s, w, t0);
+        let was = Spot::On(match w { J::WristL => d.cuffs[0], J::WristR => d.cuffs[1], J::AnkleL => d.loops[0], _ => d.loops[1] }, Vec3::ZERO);
+        s.pin(0, w, t0, 0.2, was, 0.0, Ease::Out);
+        end = f32::max(end, t0 + 0.2);
     }
-    s.pin(0, J::AnkleL, 0.0, 0.0, on("ankle.l", [0.0; 3]), 1.0, Ease::Line);
-    s.pin(0, J::AnkleR, 0.0, 0.0, on("ankle.r", [0.0; 3]), 1.0, Ease::Line);
-    s.fight(0, 0.0, 0.1, j.fight);
+    // ---- back it goes, with them, and the frame goes up and waits over it
+    let back = s.dice.range(0.8, 1.3);
+    for b in [ring, collar] { s.go(b, Dof::Z, end - 0.2, back, 0.0, Ease::Oil); }
+    d.lowers(s, end + 0.3, 1.5, 0.0);
+    let t = end - 0.2 + back;
+    // ---- the bars have their ankles, and the posts come to whatever length their arms are
+    let feet = s.dice.chance(0.5);
+    for (i, (b, x, w)) in [("post.l", -1.0f32, J::WristL), ("post.r", 1.0, J::WristR)].into_iter().enumerate() {
+        let b0 = rig.bone(b);
+        s.set(b0, Dof::X, x * 0.55);
+        let t0 = t + if feet { 0.5 } else { -0.1 } + i as f32 * s.dice.range(0.15, 0.9);
+        s.go(b0, Dof::X, t0, 0.7, x * (reach - 0.40), Ease::Snap);
+        s.go(b0, Dof::Y, t0, 0.7, -0.52, Ease::Soft);
+        // (somebody's hand is not where it ought to be: it is looked for)
+        let at = t0 + 0.55 + if s.dice.chance(0.2 + 0.4 * j.fight) { s.dice.range(0.2, 0.7) } else { 0.0 };
+        s.pin(0, w, at, 0.32, on(b, [-x * 0.16, 0.0, 0.0]), 1.0, Ease::Snap);
+        s.sound(at + 0.32, "arm.mill.clamp", on(b, [0.0; 3]), 0.7, 1.0);
+        end = f32::max(end, at + 0.32);
+    }
+    for (i, (b, w)) in [("ankle.l", J::AnkleL), ("ankle.r", J::AnkleR)].into_iter().enumerate() {
+        let t0 = t + if feet { -0.1 } else { 0.7 } + i as f32 * 0.25;
+        s.pin(0, w, t0, 0.3, on(b, [0.0; 3]), 1.0, Ease::Snap);
+        s.sound(t0 + 0.3, "arm.mill.clamp", on(b, [0.0; 3]), 0.5, 1.2);
+        end = f32::max(end, t0 + 0.3);
+    }
+    end
 }
 
 fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     let mut s = Score::new(rig, j.seed);
-    hold(&mut s, rig, j);
+    let d = dock::Dock::of(rig);
+    let t = d.comes(&mut s, rig, j);
+    let t = d.lowers(&mut s, t + 0.2, 2.2, dock::DROP);
+    let held = hold(&mut s, rig, &d, j, t);
     let worn = s.dice.range(0.1, 0.6);
     let m = Hands::new(j.cruel, worn, 1.15 - 0.35 * j.cruel);
     let (mut l, mut r, mut key, mut saw, mut eye) = (s.hand(rig.arm("left")), s.hand(rig.arm("right")), s.hand(rig.arm("key")), s.hand(rig.arm("saw")), s.hand(rig.arm("eye")));
     // ---- it looks at what it has got
+    eye.t = held - 1.6;
     s.sees(0, 0.0, Some(Spot::On(rig.arms[eye.arm].tool, Vec3::ZERO)));
     s.point(&eye, Way::To(Spot::Limb(J::Face, Vec3::ZERO)), 0.5);
     s.comes_near(&mut eye, &m, Spot::limb(J::Face, [0.0; 3]), Vec3::NEG_Z, 0.42);
     if j.awake { s.say(eye.t, Voice::Head, "looks"); }
     s.looks_over(&mut eye, &m, &[J::ShoulderL, J::ShoulderR, J::KneeL, J::Face], 0.45);
     let t0 = eye.t - 0.6;
-    for h in [&mut l, &mut r, &mut key, &mut saw] { h.t = t0 * 0.6; }
+    for h in [&mut l, &mut r, &mut key, &mut saw] { h.t = held + (t0 - held) * 0.6; }
     // ---- limb by limb
     let mut parts: Vec<Part> = Part::LIMBS.into_iter().filter(|p| j.has & p.bit() != 0).collect();
     if s.dice.chance(0.5) { parts.reverse(); }
@@ -212,8 +257,15 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     for (n, x) in [("table.l", -1.0f32), ("table.r", 1.0)] { let _ = x; s.go(rig.bone(n), Dof::Z, t + 0.2, 1.4, 1.9, Ease::Oil); }
     s.fx(t + 0.2, 0.8, Fx::Steam, Spot::at([0.0, 0.5, 2.3]), [0.0, 1.0, 0.0], 0.8);
     s.sound(t + 0.2, "arm.mill.vent", Spot::at([0.0, 0.5, 2.0]), 0.6, 1.0);
-    for i in 0..s.things() as u8 { s.deed(t + 1.6, Deed::Out(i, 0)); }
-    s.deed(t + 1.7, Deed::Pass(1));
-    s.end(t + 2.2);
+    for i in 0..s.things() as u8 { let left = s.part_of(i, 1e9).is_some_and(|p| p.side() < 0.0); s.deed(t + 1.6, Deed::Out(i, if left { 2 } else { 1 })); }
+    // ---- the posts let go, and the frame comes down again for what is left
+    for w in [J::AnkleL, J::AnkleR, J::WristL, J::WristR] {
+        if let Some(at) = s.pinned(0, w) { let t0 = t + s.dice.range(0.0, 0.25); s.pin(0, w, t0, 0.15, at, 0.0, Ease::Out); s.sound(t0, "arm.mill.unlatch", at, 0.4, 1.0); }
+    }
+    for b in ["ring", "collar"] { s.go(rig.bone(b), Dof::Z, t + 0.4, 1.3, -BACK, Ease::Oil); }
+    let t = d.lowers(&mut s, t + 0.6, 1.7, dock::DROP);
+    let t = d.takes_back(&mut s, rig, j, t + 0.1, 0.6);
+    for b in ["ring", "collar"] { s.go(rig.bone(b), Dof::Z, t + 0.2, 1.0, 0.0, Ease::Oil); }
+    d.goes(&mut s, t + 0.9);
     s.done()
 }

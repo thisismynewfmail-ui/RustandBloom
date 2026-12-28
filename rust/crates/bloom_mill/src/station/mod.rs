@@ -11,8 +11,13 @@ use glam::Vec3;
 pub mod belt;
 pub mod cuber;
 pub mod cup;
+pub mod dock;
 pub mod hanger;
+pub mod robin;
 pub mod undoer;
+
+/// So small is a part that is not there just now.
+pub const GONE: f32 = 1e-4;
 
 /// What sort of thing it is, for whoever sets it up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
