@@ -127,7 +127,7 @@ const HOOKS: usize = 6;
 /// How high the middle of a hoop is that lies on the sled.
 const LAID: f32 = 0.085;
 /// How hot it is when it comes out of the oven.
-const HOT: f32 = 0.70;
+const HOT: f32 = 0.61;
 const PLATES: usize = 5;
 
 fn build(k: &mut Bench, s: &Spec) {
@@ -137,6 +137,7 @@ fn build(k: &mut Bench, s: &Spec) {
     let plate = if black { S::PLATE_DARK } else { S::PLATE.rust(0.26, 12.0) };
     let hy = |y: f32| high(s, y);
     let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    idle::build(k);
     // ------------------------------------------------------------------ the bed: a plate that has sunk in, a block as heavy as a house, an anvil with a horn
     k.stand([0.0, 0.0, 0.15], [7.3, 0.28, 4.9], S::PLATE_DARK).band(F::Front, 0.02, 0.12, S::HAZARD);
     k.taper([0.0, 0.28, 0.05], [2.5, 1.9], [0.0, 0.86, 0.05], [1.7, 1.25], S::BLACK_IRON).panel(F::Sides, 0.10);
@@ -251,7 +252,7 @@ fn build(k: &mut Bench, s: &Spec) {
         for a in 0..3 { let q = a as f32 / 3.0 * TAU + 0.4; k.tube([q.sin() * 0.30, 1.05, 0.05 + q.cos() * 0.30], [q.sin() * 0.30, 1.17, 0.05 + q.cos() * 0.30], 0.03, 6, S::BLACK_IRON); }
         k.main_pipe(&[[0.42, 1.0, 0.42], [0.48, 1.9, 0.62], [0.40, 2.9, 1.35]], 0.13, S::RUSTED);
     });
-    k.part("glow.oven", [OVEN[0], 0.95, OVEN[2] - 0.95], |k| k.lamp([0.0; 3], [1.0, 0.42, 0.12], 4.6));
+    k.part("glow.oven", [OVEN[0], 0.80, OVEN[2] - 0.62], |k| k.lamp([0.0; 3], [1.0, 0.42, 0.12], 4.6));
     k.block([OVEN[0], 0.0, OVEN[2]], [1.3, 1.4, 1.15]);
     // ------------------------------------------------------------------ the trough: black oil, a cradle that goes down in it
     k.moved(TROUGH, |k| {
@@ -265,7 +266,7 @@ fn build(k: &mut Bench, s: &Spec) {
         k.beam([-0.62, 0.62, 0.40], [0.62, 0.62, 0.40], 0.05, 0.05, S::IRON);
         k.sheet([-0.55, -0.13, 0.30], [1.10, 0.0, 0.0], [0.0, 0.0, -0.50], S::GRATE);
     });
-    k.part("glow.oil", [TROUGH[0], 1.35, TROUGH[2] - 0.1], |k| k.lamp([0.0; 3], [1.0, 0.55, 0.20], 5.0));
+    k.part("glow.oil", [TROUGH[0], 1.02, TROUGH[2] - 0.05], |k| k.lamp([0.0; 3], [1.0, 0.55, 0.20], 5.0));
     k.block([TROUGH[0], 0.0, TROUGH[2]], [1.65, 1.0, 1.15]);
     // ------------------------------------------------------------------ a shelf on the right limb, and an egg-cup on it
     k.beam([-2.45, CUP[1] - 0.36, -0.12], [CUP[0], CUP[1] - 0.26, CUP[2]], 0.16, 0.10, S::IRON);
@@ -314,12 +315,12 @@ fn build(k: &mut Bench, s: &Spec) {
     // a hook of what has just been made, on the bar; a plate on the stack
     k.part("made.hook", [BAR[0] - 0.05, BAR[1], BAR[2] - 0.48], |k| { k.turned([0.0; 3], [0.0, 80.0, 0.0], |k| k.hook([0.0, -0.02, 0.0], 0.42, S::IRON)); });
     k.part("made.plate", [STACK[0], STACK[1] + 0.235, STACK[2]], |k| { k.cube([0.0, 0.0, 0.0], [1.18, 0.042, 0.60], S::IRON); });
-    k.part("glow.work", [0.0, DIE + 1.05, -1.25], |k| k.lamp([0.0; 3], [1.0, 0.44, 0.12], 7.5));
+    k.part("glow.work", [0.0, DIE + 0.16, -0.36], |k| k.lamp([0.0; 3], [1.0, 0.44, 0.12], 7.5));
     // ------------------------------------------------------------------ one lamp on a long cord, for whoever has to see what lies there
     let shade = k.part("shade", [0.62, 3.30, -1.45], |k| {
         k.lathe([0.0, 0.20, 0.0], [0.0, -1.0, 0.0], &[[0.04, 0.0], [0.09, 0.08], [0.30, 0.24], [0.32, 0.31]], 11, S::ENAMEL_GREEN);
         k.tube([0.0, -0.05, 0.0], [0.0, -0.12, 0.0], 0.20, 9, S::LAMP_AMBER.lit(1.1));
-        k.lamp([0.0, -0.25, 0.0], [1.0, 0.76, 0.46], 5.2);
+        k.lamp([0.0, -0.13, 0.0], [1.0, 0.76, 0.46], 5.2);
     });
     k.cable("shade.cord", (crown, [0.62, -0.30, -0.62]), (shade, [0.0, 0.20, 0.0]), hy(6.65) - 3.5, 0.016, S::HOSE);
     taut(k);
@@ -386,9 +387,10 @@ fn idle(x: f32) -> f32 {
     0.10 + 0.885 * ease((u - 8.0) / 1.3) * (1.0 - ease((u - 11.0) / 0.95))
 }
 
-fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
+fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
     let q = Parts::of(rig);
     let (s, c) = (n.seed as u64, n.clock);
+    idle::knows(rig, p, n, [[-1.2, 1.0, -3.0], [1.2, 2.3, -2.3]]);
     throat::alive(rig, p, n, 0);
     let own = 1.0 - n.t.map_or(0.0, |t| ease(t / 0.8));
     let near = since(n.clocks.near, 0.5, 2.5) * own;
@@ -421,6 +423,138 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     (p.lamp[q.oil], p.lamp[q.work]) = (0.0, 0.0);
     // ---- there is nothing in the tongs, and nothing has been made just now
     for b in q.hot.into_iter().chain(q.flat).chain(q.made).chain([q.ring, q.hoop]) { p.grow[b as usize] = Vec3::splat(GONE); }
+    // ---- his two hands find something to do meanwhile, in time with the block (an act is twelve beats long, and here is where the first of them falls)
+    let first = ((n.seed % 97) as f32 * 1.7).rem_euclid(BEAT);
+    idle::acts(rig, sp, p, n, "forge", 12.0 * BEAT, &|s, i| passes_time(s, rig, &q, sp, i, first));
+    if n.t.is_none() { idle::notices(rig, sp, p, n, "forge", &|s| takes_your_measure(s, rig)); }
+}
+/// Nothing lies on the anvil. He cannot leave it alone for that.
+fn passes_time(s: &mut Score, rig: &Rig, q: &Parts, sp: &Spec, i: u64, first: f32) {
+    let (mut h, mut k) = (s.hand_at(rig.arm("tongs"), first + BEAT), s.hand_at(rig.arm("mark"), first + BEAT));
+    match (i + s.dice.below(2) as u64) % 6 {
+        0 => {
+            // he plays on the horn, between the strokes: always the same tune, and never to its end
+            let at = Spot::at([-1.42, DIE + 0.045, -0.02]);
+            s.point(&k, Way::dir([0.30, -0.95, 0.10]), 0.6);
+            s.to(&mut k, at.off([-0.10, 0.26, -0.04]), 1.0, Ease::Soft);
+            let tune = [[0.5f32, 0.75, 1.5, 2.5, 2.75, 3.5, 3.75, 4.0], [0.5, 1.0, 1.25, 1.5, 2.5, 3.0, 3.25, 3.5], [0.5, 0.67, 0.84, 1.5, 2.5, 2.67, 2.84, 3.5]][s.dice.below(3)];
+            let n = s.dice.int(5, 8) as usize;
+            for (u, b) in tune[..n].iter().enumerate() {
+                let t = first + (2.0 + b) * BEAT;
+                k.t = k.t.max(t - 0.11);
+                s.to(&mut k, at, 0.10, Ease::Hit);
+                s.sound(k.t, "arm.mill.anvil", at, if u % 3 == 0 { 0.45 } else { 0.28 }, 1.45 + 0.05 * (u % 2) as f32);
+                s.to(&mut k, at.off([-0.04, 0.13, -0.02]), 0.07, Ease::Out);
+            }
+            let w = 0.6 + s.dice.range(0.0, 0.6);
+            s.wait(&mut k, w);
+            s.home(&mut k, 1.1);
+        }
+        1 => {
+            // the bars in the oven are turned over
+            let slot = Spot::at([OVEN[0] - 0.10, OVEN[1] + 0.50, OVEN[2] - 0.98]);
+            s.point(&h, Way::dir([0.12, -0.12, 1.0]), 0.8);
+            s.open(&h, 0.8, 0.4, Ease::Soft);
+            s.to(&mut h, slot.off([0.0, 0.08, -0.34]), 1.3, Ease::Soft);
+            for u in 0..s.dice.int(2, 3) {
+                let x = -0.24 + 0.23 * u as f32;
+                s.to(&mut h, slot.off([x, 0.0, 0.0]), 0.5, Ease::Stalk);
+                s.open(&h, 0.15, 0.2, Ease::Hit);
+                s.sound(h.t, "arm.mill.clamp", slot, 0.25, 1.3);
+                s.roll(&h, 90.0 * (u + 1) as f32, 0.5, Ease::Snap);
+                s.wait(&mut h, 0.55);
+                s.sound(h.t - 0.2, "arm.mill.bar", slot, 0.35, 0.8);
+                s.open(&h, 0.8, 0.2, Ease::Out);
+                s.to(&mut h, slot.off([x, 0.03, -0.26]), 0.35, Ease::Out);
+            }
+            s.lamp(q.oven, 0.0, 0.001, 1.0);
+            s.lamp(q.oven, h.t - 2.2, 0.2, 1.7);
+            s.lamp(q.oven, h.t, 1.8, 1.0);
+            s.roll(&h, 0.0, 0.8, Ease::Soft);
+            s.home(&mut h, 1.3);
+        }
+        2 => {
+            // one stroke more on the tally: for which of them, he does not say
+            let up = 0.24 + (high(sp, 4.96) - DIE - UP - 0.24).max(0.9) * 0.40;
+            let at = |x: f32, y: f32| Spot::On(q.tup, Vec3::new(x, up + y, -0.66 + 0.12 * y));
+            let x = s.dice.range(0.18, 0.34);
+            s.point(&k, Way::dir([0.35, 0.30, 0.85]), 0.8);
+            s.to(&mut k, at(x, 0.10).off([-0.10, 0.0, -0.24]), 1.5, Ease::Soft);
+            s.to(&mut k, at(x, 0.10), 0.35, Ease::Soft);
+            s.sound(k.t, "arm.mill.chalk", at(x, 0.0), 0.5, 0.75);
+            s.to(&mut k, at(x + 0.01, -0.10), 0.45, Ease::Notch(3));
+            s.to(&mut k, at(x, 0.0).off([-0.08, 0.0, -0.26]), 0.4, Ease::Out);
+            let w = 0.8 + s.dice.range(0.0, 0.8);
+            s.wait(&mut k, w);
+            s.go(q.smith, Dof::RX, k.t - 0.6, 0.4, -6.0, Ease::Soft);
+            s.go(q.smith, Dof::RX, k.t, 0.6, 0.0, Ease::Soft);
+            s.home(&mut k, 1.3);
+        }
+        3 => {
+            // where the neck comes out it itches; there is only the hammer to do it with
+            let at = |u: f32| Spot::On(q.smith, Vec3::new(-0.20 + 0.03 * u, -0.22 + 0.07 * u, 0.12));
+            s.point(&k, Way::To(Spot::On(q.smith, Vec3::new(0.0, -0.18, 0.16))), 0.8);
+            s.to(&mut k, at(0.0).off([-0.24, -0.06, -0.14]), 1.7, Ease::Soft);
+            s.to(&mut k, at(0.0), 0.4, Ease::Soft);
+            let from = k.t;
+            for u in 0..s.dice.int(4, 6) { s.to(&mut k, at(if u % 2 == 0 { 1.0 } else { -0.4 }), 0.16, Ease::Soft); if u % 2 == 0 { s.sound(k.t, "arm.mill.brush", at(0.0), 0.35, 0.7); } }
+            s.go(q.smith, Dof::RZ, from, 0.4, 9.0, Ease::Soft);
+            s.go(q.smith, Dof::RZ, k.t + 0.3, 0.9, 0.0, Ease::Oil);
+            s.to(&mut k, at(0.0).off([-0.28, -0.10, -0.16]), 0.5, Ease::Out);
+            s.home(&mut k, 1.4);
+        }
+        4 => {
+            // do they still shut? The tongs are tried on nothing: once, twice; and laid against his own cheek, whether they are cold
+            s.point(&h, Way::dir([-0.55, 0.25, -0.6]), 0.8);
+            s.to(&mut h, Spot::at([0.55, 2.55, -2.15]), 1.2, Ease::Soft);
+            for u in 0..s.dice.int(2, 3) { s.open(&h, 1.0, 0.25, Ease::Soft); s.wait(&mut h, 0.4); s.open(&h, 0.0, 0.09, Ease::Hit); s.wait(&mut h, 0.1); s.sound(h.t, "arm.mill.clamp", Spot::On(rig.arms[h.arm].tool, Vec3::NEG_Y * 0.6), 0.45, 1.05 + 0.1 * u as f32); s.wait(&mut h, 0.3); }
+            s.point(&h, Way::To(Spot::On(q.smith, Vec3::new(0.12, 0.05, 0.0))), 0.8);
+            s.to(&mut h, Spot::On(q.smith, Vec3::new(0.24, 0.02, -0.12)), 1.4, Ease::Stalk);
+            s.wait(&mut h, 0.9);
+            s.go(q.smith, Dof::RZ, h.t - 1.0, 0.5, -6.0, Ease::Soft);
+            s.go(q.smith, Dof::RZ, h.t, 0.7, 0.0, Ease::Soft);
+            s.home(&mut h, 1.5);
+        }
+        _ => {
+            // the scale is brushed off the die, in the time there is between two strokes
+            s.point(&h, Way::dir([-0.80, -0.55, 0.0]), 0.8);
+            s.open(&h, 0.3, 0.5, Ease::Soft);
+            s.to(&mut h, Spot::at([0.95, DIE + 0.24, -0.42]), 1.0, Ease::Soft);
+            for u in 0..2 {
+                h.t = h.t.max(first + (3.0 + 2.0 * u as f32) * BEAT + 0.10);
+                let y = DIE + 0.05;
+                s.to(&mut h, Spot::at([0.60, y, -0.36]), 0.20, Ease::Soft);
+                s.sound(h.t, "arm.mill.brush", Spot::at([0.2, DIE, -0.3]), 0.55, 0.6);
+                s.to(&mut h, Spot::at([0.06, y, -0.40]), 0.32, Ease::Soft);
+                s.to(&mut h, Spot::at([0.90, DIE + 0.26, -0.55]), 0.40, Ease::Out);
+            }
+            s.home(&mut h, 1.2);
+        }
+    }
+}
+/// Somebody has stopped before it. The tongs are held out to them, open, and shut a little, and open again: as wide as the head is that he sees there. And the small hammer points at the anvil.
+fn takes_your_measure(s: &mut Score, rig: &Rig) {
+    let you = |d: P3| Spot::on(rig.bone("you.near"), d);
+    let (mut h, mut k) = (s.hand_at(rig.arm("tongs"), 1.0), s.hand_at(rig.arm("mark"), 3.4));
+    s.point(&h, Way::To(Spot::on(rig.bone("you"), [0.0; 3])), 0.7);
+    s.open(&h, 1.0, 0.6, Ease::Soft);
+    s.to(&mut h, you([0.25, 0.10, 0.25]), 1.3, Ease::Stalk);
+    for u in 0..3 {
+        s.open(&h, 0.55, 0.9, Ease::Notch(4));
+        s.wait(&mut h, 1.4);
+        s.to(&mut h, you([0.15, 0.06, 0.10]), 0.7, Ease::Soft);
+        s.open(&h, 0.85, 0.5, Ease::Soft);
+        s.wait(&mut h, 1.6);
+        s.to(&mut h, you([0.28, 0.12, 0.28]), 0.8, Ease::Soft);
+        s.wait(&mut h, 0.8);
+        // (here)
+        let die = Spot::at([-0.52, DIE + 0.10, -0.30]);
+        k.t = k.t.max(3.4 + 5.4 * u as f32);
+        s.point(&k, Way::dir([0.45, -0.85, 0.2]), 0.5);
+        s.to(&mut k, die.off([-0.15, 0.30, -0.10]), 0.9, Ease::Soft);
+        for _ in 0..2 { s.to(&mut k, die, 0.12, Ease::Hit); s.sound(k.t, "arm.mill.anvil", die, 0.3, 1.5); s.to(&mut k, die.off([-0.05, 0.16, -0.04]), 0.26, Ease::Out); }
+        s.wait(&mut k, 1.2);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ what it does
@@ -444,6 +578,12 @@ impl Parts {
     /// A blow that lands at `t` on something that is `thick` (metres over the lower die), after it has been up at `from` (0 the die, 1 as high as it goes); then it goes back to `to`.
     #[allow(clippy::too_many_arguments)]
     fn blow(&self, s: &mut Score, t: f32, from: f32, thick: f32, hard: f32, to: f32) -> f32 {
+        s.sound(t, if thick < 0.01 { "arm.mill.dry" } else { "arm.mill.blow" }, Spot::at([0.0, DIE + thick, -0.30]), 0.55 + 0.4 * hard.min(1.0), 1.08 - 0.10 * hard);
+        self.falls(s, t, from, thick, hard, to)
+    }
+    /// The same without a sound.
+    #[allow(clippy::too_many_arguments)]
+    fn falls(&self, s: &mut Score, t: f32, from: f32, thick: f32, hard: f32, to: f32) -> f32 {
         let y = |up: f32| -UP * (1.0 - up);
         let low = -UP + thick;
         let was = s.now(self.tup, Dof::Y, t - 0.75);
@@ -460,15 +600,15 @@ impl Parts {
         s.go(self.crown, Dof::Y, t + 0.05, 0.45, 0.0, Ease::Soft);
         s.go(self.smith, Dof::RX, t - 0.10, 0.12, -7.0 * hard, Ease::In);
         s.go(self.smith, Dof::RX, t + 0.02, 0.5, 0.0, Ease::Soft);
-        let at = Spot::at([0.0, DIE + thick, -0.30]);
-        s.sound(t, "arm.mill.blow", at, 0.6 + 0.4 * hard.min(1.0), 1.08 - 0.10 * hard);
         s.cue(t, What::Jolt(0.45 * hard));
         s.fx(t + 0.10, 0.45, Fx::Steam, Spot::On(self.crown, Vec3::new(0.0, -0.72, -0.35)), [0.0, -0.6, -1.0], 0.5 * hard);
         up
     }
     /// The same on something hot: scale flies to both sides, the light jumps, the die glows after it.
     fn strikes(&self, s: &mut Score, t: f32, from: f32, thick: f32, hard: f32, to: f32) -> f32 {
-        let e = self.blow(s, t, from, thick, hard, to);
+        let e = self.falls(s, t, from, thick, hard, to);
+        s.sound(t, "arm.mill.hammer", Spot::at([0.0, DIE + thick, -0.30]), 0.5 + 0.5 * hard.min(1.0), 1.06 - 0.10 * hard);
+        s.sound(t, "arm.mill.blow", Spot::at([0.0, DIE, 0.0]), 0.35 * hard, 0.95);
         let side = s.dice.sign();
         for (x, m) in [(side, 1.0f32), (-side, 0.45)] { s.fx(t, 0.12, Fx::Slag, Spot::at([x * 0.42, DIE + thick * 0.5, -0.25]), [x * 0.9, 0.25, -0.75], 5.0 * hard * m); s.fx(t, 0.10, Fx::Sparks, Spot::at([x * 0.40, DIE + thick * 0.5, -0.28]), [x * 0.8, 0.35, -0.9], 5.0 * hard * m); }
         let was = s.now(self.face, Dof::Heat, t);
@@ -483,7 +623,7 @@ impl Parts {
     fn quench(&self, s: &mut Score, t: f32, much: f32) -> f32 {
         let at = Spot::at([TROUGH[0], TROUGH[1] + 0.62, TROUGH[2]]);
         s.sound(t, "arm.mill.quench", at, 1.0, 1.0);
-        s.hum_to(t, 3.4, "arm.on.mill.sizzle", at, [0.9, 0.1], [1.1, 0.7]);
+        s.hum_to(t, 3.4, "arm.on.mill.boil", at, [0.8, 0.1], [1.1, 0.7]);
         s.fx(t, 2.6, Fx::Steam, at, [0.0, 1.0, 0.0], 3.2 * much);
         s.fx(t + 0.1, 1.6, Fx::Steam, at.off([0.3, 0.1, -0.2]), [0.3, 1.0, -0.2], 2.2 * much);
         for i in 0..5 { let x = s.dice.range(-0.55, 0.55); s.fx(t + 0.10 + 0.34 * i as f32, 1.1, Fx::Fire, at.off([x, -0.04, s.dice.clone().range(-0.3, 0.2)]), [0.0, 1.0, 0.0], 0.9 * much); }
@@ -544,7 +684,7 @@ fn fetches(s: &mut Score, q: &Parts, h: &mut Hand, m: &Hands, of: &[Id], up: f32
     s.point(h, LEFT, 1.2);
     s.over(h, along(1.20, up + 0.55), m.secsish(1.5), Ease::Soft, [0.0, 0.35, -0.45]);
     s.to(h, along(0.52, up), m.secsish(0.7), Ease::Oil);
-    s.sound(h.t, "arm.mill.clank", along(0.0, up), 0.6, 1.0);
+    s.sound(h.t, "arm.mill.set", along(0.0, up), 0.6, 1.0);
     h.t
 }
 
@@ -578,7 +718,7 @@ fn hook(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
             s.to(&mut h, along(0.52 - 0.05 * (i % 3) as f32, 0.12), (next - t) * 0.35, Ease::Out);
             s.roll(&h, roll, (next - t) * 0.30, Ease::Snap);
             s.to(&mut h, along(0.52 - 0.05 * (i % 3) as f32, 0.085), (next - t) * 0.25, Ease::Soft);
-            s.sound(h.t, "arm.mill.clank", along(0.2, 0.1), 0.35, s.dice.clone().range(0.9, 1.2));
+            s.sound(h.t, "arm.mill.set", along(0.2, 0.1), 0.35, s.dice.clone().range(0.9, 1.2));
         }
         (t, hard) = (next, how);
     }
@@ -587,7 +727,7 @@ fn hook(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     h.t = h.t.max(t);
     if s.dice.chance(0.30) {
         q.blow(s, on_beat(t + 0.2), 0.4, 0.115, 0.6, 0.85);
-        s.sound(on_beat(t + 0.2), "arm.mill.ring", along(0.0, 0.1), 0.9, 1.3);
+        s.sound(on_beat(t + 0.2), "arm.mill.anvil", along(0.0, 0.1), 0.9, 1.2);
         h.t = on_beat(t + 0.2) + 0.5;
         s.say(h.t, Voice::Head, "cold");
         s.point(&h, Way::dir([0.12, -0.12, 1.0]), 0.9);
@@ -613,7 +753,7 @@ fn hook(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         for u in 0..taps {
             s.to(&mut k, at.off([-0.05, 0.26, 0.0]), 0.20, Ease::Soft);
             s.to(&mut k, at, 0.11, Ease::Hit);
-            s.sound(k.t, "arm.mill.tapping", at, 0.7, 1.0 + 0.08 * u as f32);
+            s.sound(k.t, "arm.mill.hammer", at, 0.35, 1.45 + 0.08 * u as f32);
             s.fx(k.t, 0.08, Fx::Sparks, at, [-0.8, 0.3, -0.6], 1.8);
         }
         q.shows(s, &q.hot, Some(3 + i), k.t - 0.05);
@@ -652,6 +792,13 @@ fn hook(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     s.roll(&h, whole + 180.0, 0.9, Ease::Soft);
     let w = 0.7 + j.cruel;
     s.wait(&mut h, w);
+    if j.at.length() > 0.5 && s.dice.chance(0.4) {
+        // (would it fit you? It is held towards you for a moment, the open side first)
+        s.point(&h, Way::To(Spot::At(j.at)), 0.5);
+        s.to(&mut h, show.off([0.15, -0.35, -0.55]), 0.7, Ease::Stalk);
+        s.wait(&mut h, 0.9);
+        s.point(&h, Way::dir([-1.0, -0.15, -0.1]), 0.6);
+    }
     let peg = Spot::at([BAR[0] + 0.48, BAR[1] + 0.02, BAR[2] - 0.48]);
     s.roll(&h, whole, 0.7, Ease::Soft);
     s.to(&mut h, peg.off([0.0, 0.16, 0.0]), 1.0, Ease::Soft);
@@ -748,7 +895,7 @@ fn flat(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         s.point(&k, Way::To(on), 0.5);
         s.to(&mut k, Spot::at([-0.95, 2.95, -1.55]), 0.8, Ease::Soft);
         k.t = k.t.max(h.t + 0.2);
-        for i in 0..s.dice.int(1, 2) { s.to(&mut k, Spot::at([-0.75, 3.15, -1.62]), 0.12, Ease::Hit); s.sound(k.t, "arm.mill.ring", on, 0.9, 1.5 + 0.1 * i as f32); s.to(&mut k, Spot::at([-0.98, 2.92, -1.55]), 0.35, Ease::Out); }
+        for i in 0..s.dice.int(1, 2) { s.to(&mut k, Spot::at([-0.75, 3.15, -1.62]), 0.12, Ease::Hit); s.sound(k.t, "arm.mill.anvil", on, 0.7, 1.7 + 0.1 * i as f32); s.to(&mut k, Spot::at([-0.98, 2.92, -1.55]), 0.35, Ease::Out); }
         s.say(k.t, Voice::Head, "sings");
         h.t = k.t + 0.8;
         s.home(&mut k, 0.9);
@@ -774,7 +921,7 @@ fn flat(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     q.shows(s, &[q.made[1]], Some(0), t);
     let e = s.go(q.made[1], Dof::Y, t, 0.27, 0.0, Ease::Drop);
     s.go(q.made[1], Dof::RY, t, 0.27, s.dice.clone().range(-9.0, 9.0), Ease::Line);
-    s.sound(e, "arm.mill.plate_down", lay, 1.0, 1.0);
+    s.sound(e, "arm.mill.plate", lay, 1.0, 1.0);
     s.cue(e, What::Jolt(0.12));
     s.fx(e, 0.4, Fx::Dust, lay.off([-0.6, 0.0, 0.0]), [0.0, 0.4, -1.0], 1.4);
     s.deed(e + 0.2, Deed::Serve(2));
@@ -810,7 +957,7 @@ fn hoops(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let e = *s.dice.pick(&[Ease::Oil, Ease::Soft, Ease::Notch(3)]);
     s.hum(t + 0.2, 2.2, "arm.on.mill.ram", Spot::On(q.sled, Vec3::ZERO), 0.5, 1.0);
     let t = s.go(q.sled, Dof::Z, t + 0.2, 2.2, -2.45, e);
-    s.sound(t, "arm.mill.clank", along(0.0, 0.0), 0.6, 0.9);
+    s.sound(t, "arm.mill.set", along(0.0, 0.0), 0.6, 0.9);
     let mut t = t;
     let mut h = s.hand_at(rig.arm("tongs"), 0.8);
     let mut k = s.hand_at(rig.arm("mark"), t - 1.4);
@@ -823,7 +970,7 @@ fn hoops(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         s.to(&mut k, Spot::at([-0.05 - half, DIE + half * 1.2, -0.10]), 0.25, Ease::Hit);
         s.sound(k.t, "arm.mill.tap", on(0.0), 0.6, 0.7);
         t = s.seat(0, k.t, 0.9, on(0.0), face, e);
-        s.sound(t, "arm.mill.clank", along(0.0, 0.0), 0.5, 0.8);
+        s.sound(t, "arm.mill.set", along(0.0, 0.0), 0.5, 0.8);
         s.cue(t, What::Dread(0.4));
     } else { s.seat(0, t, 0.6, on(0.0), face, Ease::Soft); }
     // ---- meanwhile the hoop is taken off its pegs, red
@@ -854,7 +1001,7 @@ fn hoops(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     s.say(h.t + 0.1, Voice::Head, "hoop");
     s.wait(&mut h, w);
     s.to(&mut h, hold(top - 0.02), 0.9, Ease::Stalk);
-    s.sound(h.t, "arm.mill.sizzle", on(half), 0.7, 1.0);
+    s.sound(h.t, "arm.mill.quench", on(half), 0.35, 1.5);
     s.cue(h.t, What::Hurt(0.6));
     s.fx(h.t, 1.6, Fx::Smoke, on(half), [0.0, 1.0, 0.0], 1.2);
     s.fight(0, h.t, 0.2, (j.fight * 0.6 + 0.35).min(1.0));
@@ -885,7 +1032,7 @@ fn hoops(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         let tilt = if i + 1 == n { 0.0 } else { 4.5 };
         s.go(q.hoop, Dof::RZ, k.t, 0.12, -x * tilt, Ease::Out);
         s.go(q.hoop, Dof::RX, k.t, 0.12, z * tilt * 0.7, Ease::Out);
-        s.sound(k.t, "arm.mill.tapping", at, 0.8, s.dice.clone().range(0.9, 1.15));
+        s.sound(k.t, "arm.mill.hammer", at, 0.40, s.dice.clone().range(1.35, 1.6));
         s.cue(k.t, What::Hurt(0.12));
         s.fx(k.t, 0.10, Fx::Sparks, at, [x, 0.4, z], 1.6);
         s.to(&mut k, at.off([-0.05, 0.22, 0.0]), 0.18, Ease::Out);
@@ -905,12 +1052,13 @@ fn hoops(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let t = t + 1.4;
     for (x, z) in [(-0.40f32, -0.33f32), (0.0, -0.36), (0.40, -0.33)] { s.fx(t, 3.2, Fx::Water, Spot::On(q.tup, Vec3::new(x, 0.05, z)), [x * 0.2, -1.0, -0.15], 1.2); }
     s.sound(t + 0.1, "arm.mill.quench", on(0.0), 0.9, 1.15);
-    s.fx(t + 0.1, 3.4, Fx::Steam, on(0.0).off([-0.2, 0.0, -half]), [-0.3, 0.7, -0.8], 2.6);
-    s.fx(t + 0.2, 3.0, Fx::Steam, on(0.0).off([0.3, 0.0, -half]), [0.4, 0.8, -0.6], 2.2);
+    s.fx(t + 0.1, 3.4, Fx::Steam, on(0.0).off([-half - 0.05, 0.05, 0.0]), [-1.0, 0.7, 0.1], 1.7);
+    s.fx(t + 0.2, 3.0, Fx::Steam, on(0.0).off([half + 0.05, 0.05, 0.0]), [1.0, 0.8, 0.1], 1.6);
+    s.fx(t + 0.1, 0.9, Fx::Steam, on(0.0).off([0.0, 0.1, -half]), [0.1, 0.9, -0.7], 1.0);
     s.go(q.hoop, Dof::Heat, t + 0.1, 2.0, 0.0, Ease::Out);
     s.lamp(q.work, t, 1.8, 0.0);
     s.go(q.hoop, Dof::Size, t + 0.6, 2.6, big - 0.055 * (1.0 + big), Ease::Notch(4));
-    for i in 0..3 { s.sound(t + 0.9 + 0.75 * i as f32, "arm.mill.creak", on(0.0), 0.7, 1.1 - 0.12 * i as f32); s.cue(t + 0.9 + 0.75 * i as f32, What::Hurt(0.35)); }
+    for i in 0..3 { s.sound(t + 0.9 + 0.75 * i as f32, "arm.mill.strain", on(0.0), 0.7, 1.1 - 0.12 * i as f32); s.cue(t + 0.9 + 0.75 * i as f32, What::Hurt(0.35)); }
     s.deed(t + 3.0, Deed::Crush(1.0));
     if j.awake { s.say(t + 3.4, Voice::Victim, "hooped"); }
     s.deed(t + 3.6, Deed::Serve(1));
@@ -955,7 +1103,7 @@ fn straight(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let long = 2.2 + 1.2 * s.dice.f();
     s.fx(h.t, long, Fx::Fire, warm.off([0.30, -0.30, 0.0]), [0.0, 1.0, 0.0], 0.45);
     s.fx(h.t + 0.6, long, Fx::Smoke, warm.off([0.35, 0.0, 0.0]), [0.0, 1.0, 0.0], 0.6);
-    s.hum(h.t, long, "arm.on.mill.sizzle", warm, 0.35, 1.3);
+    s.hum(h.t, long, "arm.on.mill.simmer", warm, 0.6, 1.2);
     let turns = s.dice.int(2, 3);
     for i in 0..turns { s.roll(&h, 120.0 * (i + 1) as f32, long / turns as f32 * 0.7, Ease::Soft); s.wait(&mut h, long / turns as f32); }
     s.say(h.t - 0.4, Voice::Head, "true");
@@ -1036,7 +1184,6 @@ fn egg(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     // ---- first it may watch: one on the bare die, as hard as it goes
     let t = on_beat(1.0);
     q.blow(s, t, 1.0, 0.0, 1.35, 0.9);
-    s.sound(t, "arm.mill.ring", along(0.0, 0.0), 0.8, 0.9);
     s.fx(t, 0.15, Fx::Sparks, Spot::at([0.2, DIE, -0.33]), [0.3, 0.3, -1.0], 2.0);
     s.cue(t, What::Dread(0.5));
     s.say(t + 0.7, Voice::Head, "egg");
@@ -1055,11 +1202,11 @@ fn egg(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     s.sound(h.t, "arm.mill.clamp", neck, 0.4, 1.2);
     let took = h.t;
     // (it goes with the tongs: where they are, it is told to be, each on its own way and both the same)
-    let ways = [(neck.off([0.25, 0.42, -0.42]), 0.9f32), (Spot::at([-1.15, DIE + 0.95, -1.05]), 1.1), (Spot::at([-0.62, DIE + 0.42, -0.10]), 1.2)];
-    let lay = Spot::at([-0.20, DIE + 0.165, 0.0]);
+    let ways = [(neck.off([0.25, 0.42, -0.42]), 0.9f32), (Spot::at([-1.15, DIE + 0.95, -1.05]), 1.1), (Spot::at([-0.20, DIE + 0.46, -0.12]), 1.2)];
+    let lay = Spot::at([0.21, DIE + 0.175, 0.03]);
     // face up, the crown of the head away from the tongs, that hold on to the neck from its left
     // (and a little on its cheek, towards the hall: whoever has laid money wants to see the face)
-    let flat = Quat::from_rotation_x(-0.62) * Quat::from_rotation_y(-FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2);
+    let flat = Quat::from_rotation_x(-0.92) * Quat::from_rotation_y(-FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2);
     let mut at = took;
     let mid = Quat::from_rotation_y(-0.8) * Quat::from_rotation_x(0.3);
     for (i, (p, secs)) in ways.into_iter().enumerate() {
@@ -1074,9 +1221,9 @@ fn egg(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     s.open(&h, 0.8, 0.3, Ease::Out);
     s.wait(&mut h, 0.3);
     // ---- the tongs draw back, and wait beside it. A small hammer puts the chin straight
-    s.to(&mut h, Spot::at([0.95, DIE + 0.55, -0.55]), 0.9, Ease::Soft);
+    s.to(&mut h, Spot::at([1.15, DIE + 0.50, -0.50]), 0.9, Ease::Soft);
     let mut k = s.hand_at(rig.arm("mark"), h.t - 1.4);
-    let brow = Spot::at([-0.42, DIE + 0.30, -0.18]);
+    let brow = Spot::at([-0.10, DIE + 0.33, -0.24]);
     s.point(&k, Way::dir([0.35, -0.9, 0.2]), 0.5);
     s.comes_near(&mut k, &m, brow, Vec3::new(-0.3, 0.6, -0.6), 0.30);
     for _ in 0..s.dice.int(1, 2) { s.to(&mut k, brow, 0.12, Ease::Hit); s.sound(k.t, "arm.mill.tap", brow, 0.3, 1.4); s.to(&mut k, brow.off([-0.10, 0.16, -0.10]), 0.25, Ease::Out); }
@@ -1086,7 +1233,7 @@ fn egg(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     s.lamp(q.work, t, 0.6, 0.35);
     s.say(t, Voice::Watcher, "money");
     // ---- how high whoever it is stands over the die when it lies on its back: the face is so far up
-    let tip = 0.165 + 0.205 * (j.tall / 1.65).clamp(0.9, 1.15);
+    let tip = 0.175 + 0.200 * (j.tall / 1.65).clamp(0.9, 1.15);
     let gaps: Vec<f32> = if j.cruel < 0.30 { vec![0.34] } else { let mut v = vec![0.30, 0.12]; if j.cruel > 0.45 || s.dice.chance(0.5) { v.push(0.045); } v.push(0.012); v };
     let wrong = j.cruel >= 0.30 && s.dice.chance(0.02 + 0.04 * (1.0 - j.cruel));
     let mut t = on_beat(t + 0.8);
@@ -1106,11 +1253,14 @@ fn egg(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         s.go(q.lever, Dof::RX, fall - 0.40, 0.18, 24.0, Ease::Snap);
         s.go(q.tup, Dof::Y, fall - 0.22, 0.22, y, Ease::In);
         s.sound(fall - 0.22, "arm.mill.valve", Spot::On(q.crown, Vec3::ZERO), 0.7, 0.8);
-        s.sound(fall, "arm.mill.stopped", Spot::On(q.tup, Vec3::ZERO), 0.9, 1.0 + 0.06 * i as f32);
+        s.sound(fall, "arm.mill.stall", Spot::On(q.tup, Vec3::ZERO), 0.6, 1.2 + 0.08 * i as f32);
+        // (nothing goes on in the whole hall, as long as it hangs there)
+        s.sound(fall + 0.05, "arm.mill.still", Spot::On(q.tup, Vec3::ZERO), 1.0, if last { 0.9 } else { 0.45 });
         s.cue(fall, What::Jolt(0.30));
         s.go(q.crown, Dof::Y, fall, 0.05, -0.035, Ease::Out);
         s.go(q.crown, Dof::Y, fall + 0.05, 0.5, 0.0, Ease::Soft);
-        s.fx(fall, 0.4, Fx::Dust, Spot::at([0.0, DIE + tip * 0.6, -0.3]), [0.0, 0.2, -1.0], 1.2);
+        // (what lay on the block comes off it, to both sides: nothing before the face)
+        for x in [-1.0f32, 1.0] { s.fx(fall, 0.25, Fx::Dust, Spot::On(q.tup, Vec3::new(x * 0.62, 0.30, -0.25)), [x, 0.1, -0.15], 0.6); }
         s.fight(0, fall, 0.05, 1.0);
         s.lid(0, 0, fall - 0.16, 0.10, Some(if last { 1.2 } else { 0.0 }));
         s.lid(0, 1, fall - 0.16, 0.10, Some(if last { 1.2 } else { 0.0 }));

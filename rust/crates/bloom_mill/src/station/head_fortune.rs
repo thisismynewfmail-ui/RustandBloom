@@ -730,7 +730,7 @@ fn tell(s: &mut Score, b: &mut Pulpit) {
         stands = e + 0.05;
     }
     // ---- whoever has gone quiet leaves the plate where it is: there is a card, and no voice
-    if b.m.is(Mood::Quiet) {
+    if b.m.omits() {
         let said = stands + b.secs(0.5);
         let e = b.gives_card(s, said - 0.2);
         s.deed(said, Deed::Serve(0));
@@ -844,7 +844,7 @@ fn tell(s: &mut Score, b: &mut Pulpit) {
 /// The ninth. It sticks, and shudders, and goes back, as it always does; and then it goes on by itself. The lights go out, but for one. And the thumbs open her eyes.
 fn ninth(s: &mut Score, b: &mut Pulpit) {
     // (there is so much of it that nobody may be as slow as they would like)
-    b.k *= if b.m.is(Mood::Quiet) { 0.62 } else { 0.85 };
+    b.k *= if b.m.omits() { 0.62 } else { 0.85 };
     s.sees(0, 0.0, Some(Spot::On(b.gullet, Vec3::Y * 0.12)));
     let down = b.swallows(s, 0.02);
     let mut hands = [b.thumb(s, 0, 0.0), b.thumb(s, 1, 0.0)];

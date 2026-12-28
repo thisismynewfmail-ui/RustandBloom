@@ -2,9 +2,11 @@
 //! breathe for it; a mouth barred with teeth as long as an arm, and light behind them; over the mouth one eye with two lids, and in it, behind the lids, somebody's head. (-47; runs it: head,
 //! the Stoker: old, slow, half asleep from the heat, always hungry, never cruel.)
 //!
-//! `in`: from the belt on to the peel, before the mouth; `in.1`: into the crop, that is held out into the hall on a long neck, from above; `in.2`: out of a chute on to that same belt; `out.0`: the end of the runner, that goes out two metres
-//! before it at its right hand: there the ladle has its ring, with its rim under it (`ladle.rs`: its origin is on the floor below `out.0`);
-//! `out.1`: on foot, before the mouth: whoever has been let off (`turn`).
+//! `in`: from the belt on to the peel, before the mouth; `in.1`: into the crop, from above: it is held out into the hall on a neck like a trunk, to where the moon can go, close under the rim of the
+//! breaking deck; `in.2`: out of a chute on to that same belt; `out.0`: the middle of the ladle where that rests: a runner of brick goes there from the beak at its right flank, on legs, and ends in a tongue
+//! that is let down over the ladle's rim when it is tapped; `out.1`: on foot, before the mouth: whoever has been let off (`turn`).
+//!
+//! Where the ladle and the moon are in the two houses is in `civ/own/mill/numbers.rs`; from here: [`ladle_at`], [`crop`].
 //!
 //! What it does (`Deed`): `door`: `Ask`, `Melt(.3)`, `Melt(1)`; `bell`: `Melt(1)`; `turn`: `Ask`, `Serve(0)`, `Pass(1)`; `tap`: `Serve(1)`; `bank`: `Serve(2)`.
 
@@ -14,6 +16,7 @@ use crate::arm::{Make as Look, Size, Tool};
 use crate::body::{Part, J};
 use crate::dice::stir;
 use crate::kit::{Id, F, P3};
+use crate::paint::Stuff;
 use crate::phrases::Hands;
 use crate::rig::{Spot, Way};
 use crate::score::{Deed, Dof, Ease, Fx, Hand, Voice, What, BEAT};
@@ -146,20 +149,28 @@ const PEEL: P3 = [0.0, 1.14, -3.25];
 const BATH: f32 = 0.92;
 /// Where the eye is.
 const EYE: P3 = [0.0, 3.74, -1.60];
-/// The mouth of the crop: it is held out into the hall on a long neck, as high as the breaking deck, like the mouth of something that wants to be fed.
-const CROP: [f32; 3] = [2.85, 6.9, -4.30];
-/// The runner: a gutter of brick on legs, from under the beak out into the hall, to where a crane can get at the ladle. Where it begins, and how low its end lies.
-const RUNNER: [f32; 3] = [-4.45, 2.78, -0.30];
-const SPILL: f32 = 2.36;
-/// How far out it goes: the black house has less room.
-fn mouth_of(s: &Spec) -> f32 {
-    if s.house == 1 { -4.95 } else { -6.40 }
+/// The mouth of the crop, the middle of its rim: it is held out into the hall on a long neck, like the mouth of something that wants to be fed.
+fn crop(s: &Spec) -> P3 {
+    if s.house == 1 { [-5.4, 3.5, -5.9] } else { [-4.9, 4.4, -7.8] }
 }
-/// Pieces of it that run red one after another.
-const GUTTER: usize = 8;
+/// Where the middle of the ladle is that is filled from here.
+fn ladle_at(s: &Spec) -> [f32; 2] {
+    if s.house == 1 { [-2.1, -8.0] } else { [-1.4, -10.9] }
+}
+/// The runner: from under the beak it goes to a basin (it has to get round a column there), and from that towards the ladle. Where it begins; where the basin is; how low its end lies.
+const RUNNER: [f32; 3] = [-4.45, 2.78, -0.10];
+fn basin(s: &Spec) -> [f32; 2] {
+    if s.house == 1 { [-3.0, -3.9] } else { [-2.28, -5.9] }
+}
+const SPILL: f32 = 2.36;
+/// How long the tongue is, and how far it is drawn up when nothing runs.
+const TONGUE: f32 = 1.30;
+const DRAWN: f32 = 82.0;
+/// Pieces of it that run red one after another: before the basin, the basin, behind it, the tongue.
+const GUTTER: usize = 10;
 const RINGS: usize = 8;
 const PIPE: usize = 8;
-const GUL: usize = 7;
+const GUL: usize = 9;
 const NECK: usize = 6;
 const LOADS: usize = 9;
 
@@ -201,7 +212,7 @@ fn build(k: &mut Bench, s: &Spec) {
     k.quad([v(-1.5, 2.92, -1.5), v(-1.5, 2.92, 1.5), v(1.5, 2.92, 1.5), v(1.5, 2.92, -1.5)], Some(Vec3::NEG_Y), S::FIREBRICK);
     k.part("bath", [0.0, BATH, 0.05], |k| {
         k.lid(&Bench::round(Vec3::ZERO, Vec3::Y, 1.62, 14), Vec3::Y, S::MOLTEN);
-        k.lamp([0.0, 0.85, -1.05], [1.0, 0.46, 0.13], 10.0);
+        k.lamp([0.0, 0.14, -1.05], [1.0, 0.46, 0.13], 10.0);
     });
     for i in 0..4 {
         let (x, z) = ([-0.62, 0.50, -0.15, 0.75][i], [-0.55, -0.70, 0.35, 0.30][i]);
@@ -331,26 +342,34 @@ fn build(k: &mut Bench, s: &Spec) {
             });
         }
     }
-    // ------------------------------------------------------------------ the crop: a funnel, a bell in it, and a gullet as long as three men back into its shoulder
-    let c = [CROP[0], hy(CROP[1]), CROP[2]];
+    // ------------------------------------------------------------------ the crop: a funnel, a bell in it, and a gullet that comes out beside its brow like a trunk
+    let c = crop(s);
     k.vessel([c[0], c[1] - 1.05, c[2]], &[[0.50, 0.0], [0.66, 0.18], [1.02, 0.72], [1.16, 1.02], [1.22, 1.05]], 0.07, 12, S::PLATE_DARK, S::SOOTED);
     k.ring([c[0], c[1] - 0.02, c[2]], 9, 1.16, |k, i| { if i != 4 { k.talon([0.0, -0.04, 0.0], [0.0, 1.0, -0.25], [0.0, 0.25, 1.0], 0.36 + 0.10 * (i % 3) as f32, 0.060, bone); } });
-    let foot = Vec3::from(round(44.0, skin(4.45) - 0.30, hy(4.45)));
-    let path = crate::shapes::curve(&[v(c[0], c[1] - 0.98, c[2]), v(c[0] + 0.02, c[1] - 1.50, c[2] + 0.22), v(c[0] - 0.12, c[1] - 1.86, c[2] + 1.10), v(c[0] - 0.42, c[1] - 1.98, c[2] + 2.35), foot], 6);
+    let path = crate::shapes::curve(&if black {
+        vec![v(c[0], c[1] - 0.98, c[2]), v(-5.45, 2.36, -5.60), v(-5.55, 2.55, -4.50), v(-5.20, 3.55, -3.20), v(-3.60, 4.30, -2.50), v(-2.05, 4.62, -2.02), v(-1.50, 4.72, -0.90), v(-1.05, 4.75, -0.10)]
+    } else {
+        vec![v(c[0], c[1] - 0.98, c[2]), v(-4.95, 3.12, -7.35), v(-4.90, 3.20, -6.10), v(-4.62, 4.15, -4.75), v(-3.50, 4.95, -3.40), v(-2.15, 5.22, -2.15), v(-1.55, 5.25, -0.95), v(-1.10, 5.20, -0.05)]
+    }, 6);
     let long: f32 = path.windows(2).map(|w| (w[1] - w[0]).length()).sum();
     for i in 0..GUL {
         let one = long / GUL as f32;
-        let pts: Vec<Vec3> = (0..=4).map(|j| crate::shapes::along(&path, one * (i as f32 + j as f32 / 4.0 * 1.08)).0).collect();
+        let pts: Vec<Vec3> = (0..=5).map(|j| crate::shapes::along(&path, one * (i as f32 + j as f32 / 5.0 * 1.08)).0).collect();
         let mid = pts[2];
-        k.part(&format!("gul{i}"), mid.into(), |k| { let q: Vec<(Vec3, f32)> = pts.iter().enumerate().map(|(j, p)| (*p - mid, (0.50 - 0.010 * i as f32) * [0.86, 1.0, 1.03, 1.0, 0.86][j])).collect(); k.gut(&q, 10, gut); });
+        k.part(&format!("gul{i}"), mid.into(), |k| { let q: Vec<(Vec3, f32)> = pts.iter().enumerate().map(|(j, p)| (*p - mid, (0.42 + 0.014 * i as f32) * [0.86, 1.0, 1.03, 1.03, 1.0, 0.86][j])).collect(); k.gut(&q, 10, gut); });
     }
-    // (it is tired, and leans on a crutch; and it is hung from its own brow by its sinews)
-    k.stand([c[0] + 0.30, 0.0, c[2] - 0.32], [0.62, 0.10, 0.62], S::BLACK_IRON);
-    k.gut(&[(v(c[0] + 0.30, 0.05, c[2] - 0.32), 0.17), (v(c[0] + 0.34, 0.50, c[2] - 0.34), 0.11), (v(c[0] + 0.42, 2.4, c[2] - 0.30), 0.10), (v(c[0] + 0.30, c[1] - 2.25, c[2] - 0.22), 0.12), (v(c[0] + 0.05, c[1] - 1.55, c[2] + 0.05), 0.20)], 8, bone);
-    k.gut(&[(v(c[0] + 0.34, c[1] - 2.55, c[2] - 0.24), 0.08), (v(c[0] + 0.72, c[1] - 1.70, c[2] - 0.30), 0.075), (v(c[0] + 0.92, c[1] - 0.60, c[2] - 0.20), 0.09)], 7, bone);
-    k.tube([c[0] + 0.40, 1.70, c[2] - 0.32], [c[0] + 0.42, 2.15, c[2] - 0.31], 0.145, 8, S::WEBBING);
-    k.tendons([0.95, hy(6.0), -0.42], [c[0] - 1.02, c[1] - 0.10, c[2] - 0.35], [c[0] - 0.20, c[1] - 0.10, c[2] + 1.10], 5, 0.045, S::SINEW_DARK);
-    for (i, (x, z, l)) in [(-0.62f32, -1.02f32, 1.9f32), (0.98, -0.72, 1.3)].into_iter().enumerate() {
+    // (it is tired, and leans on a crutch; and it is held up from its own brow by its sinews)
+    let (cx, cz) = if black { (-5.85, -2.9) } else { (-5.45, -4.75) };
+    let up = crate::shapes::along(&path, long * 0.36).0;
+    k.stand([cx, 0.0, cz], [0.62, 0.10, 0.62], S::BLACK_IRON);
+    k.block([cx, 0.0, cz], [0.6, 1.8, 0.6]);
+    k.gut(&[(v(cx, 0.05, cz), 0.17), (v(cx + 0.04, 0.50, cz - 0.02), 0.11), (v(cx + 0.02, up.y * 0.55, cz - 0.05), 0.095), (v((cx + up.x) * 0.5 - 0.10, up.y - 0.72, (cz + up.z) * 0.5), 0.115), (up - Vec3::Y * 0.40, 0.17)], 8, bone);
+    k.gut(&[(v(cx + 0.02, up.y * 0.62, cz - 0.05), 0.07), (up + v(-0.62, -0.42, 0.12), 0.080), (up + v(-0.55, 0.20, 0.02), 0.045)], 6, bone);
+    k.tube([cx + 0.03, 1.40, cz - 0.04], [cx + 0.03, 1.82, cz - 0.05], 0.140, 8, S::WEBBING);
+    let top = Vec3::from(round(-16.0, skin(7.4) - 0.05, hy(7.4)));
+    let (a, b) = (crate::shapes::along(&path, long * 0.50).0, crate::shapes::along(&path, long * 0.70).0);
+    k.tendons(top.into(), (a + Vec3::Y * 0.40).into(), (b + Vec3::Y * 0.44).into(), 5, 0.045, S::SINEW_DARK);
+    for (i, (x, z, l)) in [(-0.62f32, -1.02f32, 1.1f32), (0.98, -0.72, 0.8)].into_iter().enumerate() {
         let h = k.part(&format!("hook{i}"), [c[0] + x, c[1] - 0.10 - l, c[2] + z], |k| k.hook([0.0; 3], 0.30, S::IRON));
         k.chain(&format!("hook{i}.chain"), (0, [c[0] + x * 0.98, c[1] - 0.06, c[2] + z * 0.98]), (h, [0.0, 0.03, 0.0]), l + 0.06, 0.055, S::IRON);
     }
@@ -403,40 +422,43 @@ fn build(k: &mut Bench, s: &Spec) {
     for x in [-1.0f32, 1.0] { k.gut(&[(v(bx + x * 0.20, by + 0.42, bz + 0.05), 0.05), (v(bx + x * 0.14, by + 0.10, bz - 0.16), 0.04), (v(bx + x * 0.05, by - 0.14, bz - 0.20), 0.012)], 5, bone); }
     k.part("plug", [bx, by - 0.04, bz - 0.03], |k| { k.lathe([0.0, 0.08, 0.0], [0.0, -1.0, -0.1], &[[0.10, 0.0], [0.15, 0.06], [0.13, 0.15], [0.03, 0.21]], 8, S::HIDE.lit(1.3)); });
     k.gut(&[(v(-2.2, 0.35, -0.35), 0.13), (v(-3.0, 0.60, -0.32), 0.10), (v(-3.50, 1.95, -0.20), 0.12)], 7, bone);
-    k.on(crate::kit::BASE, |k| { stream(k, "tap", [bx, by - 0.10, bz - 0.04], [0.0, -1.0, -0.35], [RUNNER[0], RUNNER[1] - 0.12, RUNNER[2] - 0.30], 4, 0.085, S::MOLTEN); });
-    // ------------------------------------------------------------------ and the runner: a gutter of brick in an iron trough, on legs like those of a stag beetle, far out into the hall
-    let end = mouth_of(s);
-    let fall = |z: f32| RUNNER[1] + (SPILL - RUNNER[1]) * (z - RUNNER[2]) / (end - RUNNER[2]);
+    k.on(crate::kit::BASE, |k| { stream(k, "tap", [bx, by - 0.10, bz - 0.04], [0.0, -1.0, -0.35], [RUNNER[0], RUNNER[1] - 0.12, RUNNER[2] - 0.34], 4, 0.085, S::MOLTEN); });
+    // ------------------------------------------------------------------ and the runner: from under the beak to a basin, from there to the ladle; and a tongue at its end
     {
-        let (z0, z1) = (RUNNER[2] + 0.35, end);
-        let (y0, y1) = (fall(z0), fall(z1));
-        let x = RUNNER[0];
-        k.hull([[x - 0.24, y1 - 0.36, z1], [x + 0.24, y1 - 0.36, z1], [x + 0.24, y0 - 0.36, z0], [x - 0.24, y0 - 0.36, z0], [x - 0.30, y1 - 0.20, z1], [x + 0.30, y1 - 0.20, z1], [x + 0.30, y0 - 0.20, z0], [x - 0.30, y0 - 0.20, z0]], S::PLATE_DARK);
-        for d in [-1.0f32, 1.0] {
-            let (a, b) = (0.19, 0.33);
-            let (l, r) = if d < 0.0 { (x - b, x - a) } else { (x + a, x + b) };
-            k.hull([[l, y1 - 0.22, z1], [r, y1 - 0.22, z1], [r, y0 - 0.22, z0], [l, y0 - 0.22, z0], [l, y1 + 0.05, z1], [r, y1 + 0.05, z1], [r, y0 + 0.05, z0], [l, y0 + 0.05, z0]], S::FIREBRICK.soot(-0.4));
-        }
-        k.quad([v(x + 0.20, y0 - 0.17, z0), v(x + 0.20, y1 - 0.17, z1), v(x - 0.20, y1 - 0.17, z1), v(x - 0.20, y0 - 0.17, z0)], Some(Vec3::Y), S::SOOTED);
-        let n = if s.house == 1 { 3 } else { 4 };
-        for i in 0..n {
-            let z = z0 - 0.75 + (z1 - z0 + 1.35) * i as f32 / (n - 1) as f32;
-            let y = fall(z) - 0.30;
-            for d in [-1.0f32, 1.0] { k.gut(&[(v(x + d * 0.22, y, z), 0.070), (v(x + d * 0.62, y - 0.28, z + 0.05), 0.075), (v(x + d * 0.74, y * 0.48, z), 0.055), (v(x + d * 0.56, 0.02, z - 0.06), 0.030)], 6, bone); k.cube([x + d * 0.56, 0.02, z - 0.06], [0.26, 0.04, 0.26], S::BLACK_IRON); }
-        }
+        let ([kx, kz], [lx, lz]) = (basin(s), ladle_at(s));
+        let on = v(lx - kx, 0.0, lz - kz).normalize();
+        let from = Vec3::from(RUNNER);
+        let end = v(lx, SPILL, lz) - on * (TONGUE + 0.32);
+        let (la, lb) = (v(kx - from.x, 0.0, kz - from.z).length(), v(end.x - kx, 0.0, end.z - kz).length());
+        let knee = v(kx, from.y + (SPILL - from.y) * la / (la + lb), kz);
+        trough(k, from, knee + (from - knee).with_y(0.0).normalize() * 0.36, 0, 4, if black { &[0.9, 2.6] } else { &[1.0, 3.3] }, bone);
+        k.vessel([knee.x, knee.y - 0.40, knee.z], &[[0.26, 0.0], [0.46, 0.14], [0.52, 0.47]], 0.15, 11, S::PLATE_DARK, S::FIREBRICK.soot(-0.3));
+        k.part("gutter4", [knee.x, knee.y - 0.10, knee.z], |k| { k.lid(&Bench::round(Vec3::ZERO, Vec3::Y, 0.40, 11), Vec3::Y, S::MOLTEN); });
+        for i in 0..3 { let a = i as f32 / 3.0 * TAU + 0.4; let q = |r: f32, y: f32| v(knee.x + a.sin() * r, y, knee.z + a.cos() * r); k.gut(&[(q(0.36, knee.y - 0.30), 0.075), (q(0.66, knee.y - 0.62), 0.080), (q(0.72, knee.y * 0.42), 0.055), (q(0.50, 0.02), 0.030)], 6, bone); }
+        k.block([knee.x, 0.0, knee.z], [0.9, 1.2, 0.9]);
+        trough(k, knee + on * 0.36, end, 5, 4, if black { &[1.5] } else { &[1.3, 2.9] }, bone);
         // (what has been left in it from the last time hangs from its end)
-        for (i, d) in [-0.10f32, 0.02, 0.12].into_iter().enumerate() { let l = [0.22, 0.44, 0.30][i]; k.gut(&[(v(x + d, y1 - 0.16, z1 + 0.02), 0.05), (v(x + d, y1 - 0.16 - l * 0.5, z1 - 0.05), 0.036), (v(x + d, y1 - 0.16 - l, z1 - 0.04), 0.008)], 5, S::BLACK_IRON); }
-        for i in 0..GUTTER {
-            let (a, b) = (z0 + (z1 - z0) * i as f32 / GUTTER as f32, z0 + (z1 - z0) * (i + 1) as f32 / GUTTER as f32);
-            let p = v(x, fall(a) - 0.09, a);
-            k.part(&format!("gutter{i}"), p.into(), |k| { let d = v(x, fall(b) - 0.09, b) - p; k.quad([v(0.185, 0.0, 0.02), v(0.185, d.y, d.z - 0.02), v(-0.185, d.y, d.z - 0.02), v(-0.185, 0.0, 0.02)], Some(Vec3::Y), S::MOLTEN); });
-        }
-        k.on(crate::kit::BASE, |k| { stream(k, "fall", [x, y1 - 0.09, z1 - 0.02], [0.0, -0.25, -1.0], [x, 1.05, z1 - 0.34], 8, 0.085, S::MOLTEN); });
+        for (i, d) in [-0.10f32, 0.02, 0.12].into_iter().enumerate() { let l = [0.22, 0.44, 0.30][i]; let p = end + v(-on.z, 0.0, on.x) * d; k.gut(&[(p + v(0.0, -0.16, 0.0), 0.05), (p + v(0.0, -0.16 - l * 0.5, 0.0) + on * 0.04, 0.036), (p + v(0.0, -0.16 - l, 0.0) + on * 0.03, 0.008)], 5, S::BLACK_IRON); }
+        // the tongue: it is let down over the ladle's rim, and drawn up again, on a chain from a crooked bone
+        let yaw = (-on.x).atan2(-on.z).to_degrees();
+        let tongue = k.part_r("tongue", end.into(), [0.0, yaw, 0.0], |k| {
+            let l = TONGUE;
+            k.hull([[-0.12, -0.15, -l], [0.12, -0.15, -l], [0.24, -0.30, -0.02], [-0.24, -0.30, -0.02], [-0.20, -0.07, -l], [0.20, -0.07, -l], [0.31, -0.10, -0.02], [-0.31, -0.10, -0.02]], S::PLATE_DARK);
+            for d in [-1.0f32, 1.0] { let (a, b) = (d * 0.12, d * 0.20); k.hull([[a.min(b), -0.08, -l], [a.max(b), -0.08, -l], [(a + d * 0.07).max(b + d * 0.11), -0.12, 0.0], [(a + d * 0.07).min(b + d * 0.11), -0.12, 0.0], [a.min(b), 0.02, -l], [a.max(b), 0.02, -l], [(a + d * 0.07).max(b + d * 0.11), 0.07, 0.0], [(a + d * 0.07).min(b + d * 0.11), 0.07, 0.0]], S::FIREBRICK.soot(-0.5)); }
+            k.both(|k| { k.gut(&[(v(0.30, -0.14, 0.06), 0.045), (v(0.29, -0.24, -0.45), 0.055), (v(0.20, -0.22, -0.95), 0.045), (v(0.13, -0.13, -1.34), 0.012)], 6, bone); });
+            k.part("gutter9", [0.0, -0.045, 0.0], |k| { k.quad([v(0.185, 0.0, 0.04), v(0.115, -0.01, -l), v(-0.115, -0.01, -l), v(-0.185, 0.0, 0.04)], Some(Vec3::Y), S::MOLTEN); });
+            let foot = v(lx, 1.05, lz) + on * 0.02;
+            stream(k, "fall", [0.0, -0.05, -l - 0.01], [0.0, -0.25, -1.0], foot.into(), 8, 0.085, S::MOLTEN);
+        });
+        let hook = end - on * 0.42 + v(-on.z, 0.0, on.x) * 0.36;
+        k.gut(&[(v(hook.x, SPILL - 0.30, hook.z), 0.080), (v(hook.x, SPILL + 0.55, hook.z), 0.070), (v(hook.x, SPILL + 1.35, hook.z) + on * 0.10, 0.060), (end + v(0.0, 1.78, 0.0) + on * 0.16, 0.050), (end + v(0.0, 1.70, 0.0) + on * 0.42, 0.022)], 7, bone);
+        k.chain("tongue.chain", (0, (end + v(0.0, 1.70, 0.0) + on * 0.36).into()), (tongue, [0.0, 0.05, -1.06]), 1.95, 0.060, S::IRON);
+        taut(k);
         // a cinder that never goes out, at the end; and the drop that comes of it
-        k.part("drip", [x + 0.02, y1 - 0.60, z1 - 0.045], |k| { k.lathe([0.0, 0.05, 0.0], [0.0, -1.0, 0.0], &[[0.008, 0.0], [0.024, 0.05], [0.030, 0.08], [0.014, 0.11]], 6, S::MOLTEN); });
-        k.part("tapglow", [x, y1 - 0.45, z1 - 0.75], |k| k.lamp([0.0; 3], [1.0, 0.50, 0.15], 9.0));
-        k.part("runglow", [x, fall(-2.6) + 0.75, -2.6], |k| k.lamp([0.0; 3], [1.0, 0.44, 0.12], 7.0));
-        k.block([x, 0.0, z1 + 0.6], [1.2, 0.5, 0.5]);
+        k.part("drip", [end.x, SPILL - 0.60, end.z], |k| { k.lathe([0.0, 0.05, 0.0], [0.0, -1.0, 0.0], &[[0.008, 0.0], [0.024, 0.05], [0.030, 0.08], [0.014, 0.11]], 6, S::MOLTEN); });
+        k.part("tapglow", [lx, SPILL - 0.10, lz], |k| k.lamp([0.0; 3], [1.0, 0.50, 0.15], 9.0));
+        k.part("runglow", [knee.x, knee.y + 0.10, knee.z], |k| k.lamp([0.0; 3], [1.0, 0.44, 0.12], 7.0));
+        k.socket("out.0", [lx, SPILL - 0.16, lz], [0.0, -1.0, 0.0]);
     }
     // ------------------------------------------------------------------ the peel: rails, a carriage, a round table on it, and on that a board that runs out in two pieces and tips
     for x in [-0.42, 0.42] { k.beam([x, 0.07, -4.15], [x, 0.07, -2.05], 0.09, 0.12, S::STEEL); }
@@ -481,6 +503,9 @@ fn build(k: &mut Bench, s: &Spec) {
     let r = k.arm("feel.r", [1.52, 2.10, -1.74], [-90.0, 0.0, 0.0], Size { upper: 1.38, fore: 1.32, heft: 0.160 }, Look::Bone, Tool::Claw(4, 0.30));
     k.at_home(l, [-0.28, 0.92, 0.52], [0.25, 0.30, 0.9]);
     k.at_home(r, [0.28, 0.92, 0.52], [-0.25, 0.30, 0.9]);
+    // (what it finds on its board now and then: the end of somebody's finger)
+    let (hand, l3) = (k.arms[l].tool, Tool::Tongs(0.34).long());
+    k.on(hand, |k| k.part("crumb", [0.0, -l3 - 0.01, 0.0], |k| { k.gut(&[(v(0.0, 0.05, 0.0), 0.019), (v(0.004, 0.0, 0.004), 0.021), (v(0.0, -0.045, -0.004), 0.018), (v(-0.002, -0.085, -0.018), 0.009)], 6, S::SHELL); k.tube([0.0, 0.045, 0.0], [0.0, 0.075, 0.0], 0.008, 5, S::STEEL); }));
     let t = k.arm("lance", [-2.62, 3.55, -0.42], [0.0, 0.0, 78.0], Size { upper: 1.10, fore: 1.05, heft: 0.16 }, Look::Mill, Tool::Torch(0.80));
     k.at_home(t, [-1.10, 0.95, -0.55], [-0.2, 0.0, -1.0]);
     k.bare = false;
@@ -504,10 +529,10 @@ fn build(k: &mut Bench, s: &Spec) {
     }
     // ------------------------------------------------------------------ light: the crop, the floor before the mouth, and the arc
     k.part("fire", [c[0], c[1] - 0.45, c[2]], |k| { k.tube([0.0, -0.12, 0.0], [0.0, -0.08, 0.0], 0.55, 10, S::MOLTEN); k.lamp([0.0, 1.0, 0.0], [1.0, 0.48, 0.14], 9.0); });
-    k.part("glow.floor", [0.0, 0.70, -2.9], |k| k.lamp([0.0; 3], [1.0, 0.40, 0.10], 4.4));
-    k.part("glow.mouth", [0.0, 1.85, -2.35], |k| k.lamp([0.0; 3], [1.0, 0.50, 0.15], 14.0));
-    k.part("glow.arc", [0.0, 2.1, -2.0], |k| k.lamp([0.0; 3], [0.72, 0.84, 1.0], 15.0));
-    k.part("glow.green", [0.0, 1.7, -1.9], |k| k.lamp([0.0; 3], [0.34, 1.0, 0.45], 7.0));
+    k.part("glow.floor", [0.0, 1.04, -2.16], |k| k.lamp([0.0; 3], [1.0, 0.40, 0.10], 4.4));
+    k.part("glow.mouth", [0.0, 2.64, -2.04], |k| k.lamp([0.0; 3], [1.0, 0.50, 0.15], 14.0));
+    k.part("glow.arc", [0.0, 1.30, -0.62], |k| k.lamp([0.0; 3], [0.72, 0.84, 1.0], 15.0));
+    k.part("glow.green", [0.0, 1.25, -1.0], |k| k.lamp([0.0; 3], [0.34, 1.0, 0.45], 7.0));
     k.block([0.0, 0.0, BACK], [5.6, 3.0, 5.6]);
     k.block([0.0, 0.0, -1.6], [3.1, 2.9, 1.0]);
     k.block([2.85, 0.0, PEEL[2]], [3.2, 1.2, 1.05]);
@@ -515,15 +540,35 @@ fn build(k: &mut Bench, s: &Spec) {
     k.socket("in", [4.35, PEEL[1], PEEL[2]], [-1.0, 0.0, 0.0]);
     k.socket("in.1", [c[0], c[1], c[2]], [0.0, -1.0, 0.0]);
     k.socket("in.2", [3.70, PEEL[1] + 0.55, PEEL[2]], [0.0, -1.0, 0.0]);
-    k.socket("out.0", [RUNNER[0], SPILL - 0.12, mouth_of(s) - 0.34], [0.0, -1.0, 0.0]);
     k.socket("out.1", [0.0, 0.02, -5.0], [0.0, 0.0, -1.0]);
+}
+/// A length of the runner, from one place to another: a gutter of brick in an iron trough, on legs like those of a stag beetle (so many metres along it); and in it, piece by piece, what runs there.
+fn trough(k: &mut Bench, a: Vec3, b: Vec3, first: usize, n: usize, legs: &[f32], bone: Stuff) {
+    let d = b - a;
+    let l = d.with_y(0.0).length();
+    let fall = |u: f32| d.y * u / l;
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    k.within(Affine3A::from_rotation_translation(Quat::from_rotation_y((-d.x).atan2(-d.z)), a), |k| {
+        let y = d.y;
+        k.hull([[-0.24, y - 0.36, -l], [0.24, y - 0.36, -l], [0.24, -0.36, 0.0], [-0.24, -0.36, 0.0], [-0.30, y - 0.20, -l], [0.30, y - 0.20, -l], [0.30, -0.20, 0.0], [-0.30, -0.20, 0.0]], S::PLATE_DARK);
+        for (p, q) in [(-0.33f32, -0.19f32), (0.19, 0.33)] { k.hull([[p, y - 0.22, -l], [q, y - 0.22, -l], [q, -0.22, 0.0], [p, -0.22, 0.0], [p, y + 0.05, -l], [q, y + 0.05, -l], [q, 0.05, 0.0], [p, 0.05, 0.0]], S::FIREBRICK.soot(-0.4)); }
+        k.quad([v(0.20, -0.17, 0.0), v(0.20, y - 0.17, -l), v(-0.20, y - 0.17, -l), v(-0.20, -0.17, 0.0)], Some(Vec3::Y), S::SOOTED);
+        for u in legs {
+            let (y, z, floor) = (fall(*u) - 0.30, -u, -a.y);
+            for x in [-1.0f32, 1.0] { k.gut(&[(v(x * 0.22, y, z), 0.070), (v(x * 0.62, y - 0.28, z + 0.05), 0.075), (v(x * 0.74, (y + floor) * 0.5, z), 0.055), (v(x * 0.56, floor + 0.02, z - 0.06), 0.030)], 6, bone); k.cube([x * 0.56, floor + 0.02, z - 0.06], [0.26, 0.04, 0.26], S::BLACK_IRON); }
+        }
+        for i in 0..n {
+            let (p, q) = (l * i as f32 / n as f32, l * (i + 1) as f32 / n as f32);
+            k.part(&format!("gutter{}", first + i), [0.0, fall(p) - 0.09, -p], |k| { let (dy, dz) = (fall(q) - fall(p), p - q); k.quad([v(0.185, 0.0, 0.02), v(0.185, dy, dz - 0.02), v(-0.185, dy, dz - 0.02), v(-0.185, 0.0, 0.02)], Some(Vec3::Y), S::MOLTEN); });
+        }
+    });
 }
 /// Its parts, by number.
 struct Parts {
     door: Id, drums: [Id; 2], lids: [Id; 2], stoker: Id, bath: Id, crust: [Id; 4],
     lungs: [Id; 2], pipes: [[Id; PIPE]; 2], ribs: [Id; RINGS], neck: [Id; RINGS], gul: [Id; GUL], beak: [Id; NECK],
     bell: Id, rocker: Id, load: [Id; LOADS], rods: [Id; 3], plug: Id, drip: Id, car: Id, table: Id, slide: Id, peel: Id, hot: Id, clasp: [Id; 4], roll: [Id; 9], zincs: Id, gauge: Id,
-    rest: [Id; 3], tap: Stream, fall: Stream, gutter: [Id; GUTTER], runs: usize,
+    rest: [Id; 3], tap: Stream, fall: Stream, gutter: [Id; GUTTER], tongue: Id, crumb: Id, runs: usize,
     /// lamps: the fire, the eye, the floor before the mouth, the crop, the beak, the arc, copper
     fire: usize, eye: usize, floor: usize, crop: usize, beak_lamp: usize, arc: usize, green: usize,
     /// what falls out of the mouth into the hall
@@ -538,7 +583,7 @@ impl Parts {
             door: b("door"), drums: [b("drum.l"), b("drum.r")], lids: [b("lid.up"), b("lid.low")], stoker: b("stoker"), bath: b("bath"), crust: row(rig, "crust"),
             lungs: [b("lung.l"), b("lung.r")], pipes: [row(rig, "pipe.l"), row(rig, "pipe.r")], ribs: row(rig, "rib"), neck: row(rig, "neck"), gul: row(rig, "gul"), beak: row(rig, "beak"),
             bell: b("bell"), rocker: b("rocker"), load: row(rig, "load"), rods: row(rig, "rod"), plug: b("plug"), drip: b("drip"), car: b("car"), table: b("table"), slide: b("slide"), peel: b("peel"), hot: b("peel.end"),
-            clasp: row(rig, "clasp"), roll: row(rig, "roll"), zincs: b("zincs"), gauge: b("gauge"), rest: [b("rest.l"), b("rest.r"), b("rest.t")], tap: Stream::of(rig, "tap", 4), fall: Stream::of(rig, "fall", 8), gutter: row(rig, "gutter"), runs: l("runglow"),
+            clasp: row(rig, "clasp"), roll: row(rig, "roll"), zincs: b("zincs"), gauge: b("gauge"), rest: [b("rest.l"), b("rest.r"), b("rest.t")], tap: Stream::of(rig, "tap", 4), fall: Stream::of(rig, "fall", 8), gutter: row(rig, "gutter"), tongue: b("tongue"), crumb: b("crumb"), runs: l("runglow"),
             fire: l("bath"), eye: l("glow.eye"), floor: l("glow.floor"), crop: l("fire"), beak_lamp: l("tapglow"), arc: l("glow.arc"), green: l("glow.green"), mouth: l("glow.mouth"),
         }
     }
@@ -552,7 +597,7 @@ const WIDE: f32 = 87.0;
 /// How bright the fire is behind shut teeth.
 const LOW: f32 = 0.36;
 
-fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
+fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
     let q = Parts::of(rig);
     let (s, c) = (n.seed as u64, n.clock);
     throat::alive(rig, p, n, 0);
@@ -583,7 +628,8 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     for l in q.load { p.grow[l as usize] = Vec3::splat(GONE); }
     q.tap.dry(p);
     q.fall.dry(p);
-    for b in q.gutter { p.grow[b as usize] = Vec3::splat(GONE); }
+    for b in q.gutter.into_iter().chain([q.crumb]) { p.grow[b as usize] = Vec3::splat(GONE); }
+    p.turn(q.tongue, Vec3::X, DRAWN + 1.2 * stir(c * 0.5, s ^ 15));
     p.lamp[q.runs] = 0.0;
     for i in 0..2 { let b = rig.bone(["hook0", "hook1"][i]); let k = s ^ (30 + i as u64); p.slide(b, Vec3::new(0.10 * stir(c * 0.33, k), 0.0, 0.08 * stir(c * 0.29, k ^ 7))); p.turn(b, Vec3::Y, 30.0 * stir(c * 0.17, k ^ 9)); }
     // ---- its fingers are fed down as they burn away, each by itself
@@ -638,13 +684,163 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
         let mut o = Vec3::new(0.16 * stir(c * 0.31, k ^ 1), 0.16 * stir(c * 0.37, k ^ 2), 0.18 * stir(c * 0.29, k ^ 3));
         // (along the lip, up and down again)
         o = o.lerp(Vec3::new(-x * 0.36, 0.05 + 0.62 * a.sin(), 0.52), grooms);
-        if let Some(e) = n.eyes { let d = e - Vec3::from(rig.bones[rest as usize].rest.translation); o += d.normalize_or(Vec3::NEG_Z) * 0.62 * near + Vec3::new(0.0, 0.05 * stir(c * 2.1, k ^ 4), 0.0) * near; }
+        if let Some(e) = n.eyes { let d = e - Vec3::from(rig.bones[rest as usize].rest.translation); o = o * (1.0 - 0.6 * near) + d.normalize_or(Vec3::NEG_Z) * 0.62 * near + Vec3::new(0.0, 0.05 * stir(c * 2.1, k ^ 4), 0.0) * near; }
         p.slide(rest, o);
         let open = 0.35 + 0.35 * stir(c * 0.8, k ^ 5) + 0.5 * near;
         idles(rig, p, arm, rest, Vec3::new(-x * 0.35, -0.55 + 0.35 * near, 0.75 - 1.7 * near).normalize(), open.clamp(0.0, 1.0));
     }
     p.slide(q.rest[2], Vec3::new(0.05 * stir(c * 0.21, s ^ 81), 0.10 * stir(c * 0.26, s ^ 82), 0.10 * stir(c * 0.23, s ^ 83)));
     idles(rig, p, "lance", q.rest[2], Vec3::new(-0.3, -0.8, -0.4).normalize(), 0.4);
+    // ---- and it has things to see to, one after another; until somebody comes
+    idle::acts(rig, sp, p, n, "furnace", 15.0, &|s, i| passes_time(s, rig, &q, i));
+    if n.t.is_none() { idle::notices(rig, sp, p, n, "furnace", &|s| beckons(s, rig, &q)); }
+}
+impl Parts {
+    /// Its three arms begin where the habit has them, and go home to that.
+    fn hangs(&self, s: &mut Score, rig: &Rig) {
+        for (a, r, w) in [("feel.l", 0, Vec3::new(0.35, -0.55, 0.75)), ("feel.r", 1, Vec3::new(-0.35, -0.55, 0.75)), ("lance", 2, Vec3::new(-0.3, -0.8, -0.4))] { s.rests(rig.arm(a), Spot::On(self.rest[r], Vec3::ZERO), Way::With(self.rest[r], w.normalize())); }
+    }
+}
+/// Nobody is on the peel, and it is hungry: what it does then.
+fn passes_time(s: &mut Score, rig: &Rig, q: &Parts, i: u64) {
+    q.hangs(s, rig);
+    let m = Hands::new(0.45, 0.5, 1.15);
+    let t = s.dice.range(0.6, 2.4);
+    let (mut l, mut r) = (s.hand_at(rig.arm("feel.l"), t), s.hand_at(rig.arm("feel.r"), t));
+    match (i + s.dice.below(2) as u64) % 6 {
+        0 => {
+            // something has been left on the board: it is picked up, held to the eye, and eaten
+            let at = Spot::On(q.peel, Vec3::new(s.dice.range(-0.15, 0.15), 0.035, -0.55));
+            s.mine(q.crumb);
+            s.set(q.crumb, Dof::Size, -1.0);
+            s.point(&l, Way::DOWN, 0.6);
+            s.comes_near(&mut l, &m, at, Vec3::Y, 0.22);
+            s.grips(&mut l, &m, at);
+            s.go(q.crumb, Dof::Size, l.t - 0.04, 0.03, 0.0, Ease::Line);
+            s.wait(&mut l, 0.4);
+            s.point(&l, Way::dir([0.35, 0.65, 0.65]), 0.8);
+            s.to(&mut l, Spot::at([-0.30, 3.42, -2.62]), 1.4, Ease::Soft);
+            let seen = l.t;
+            s.go(q.lids[0], Dof::RX, seen - 0.6, 0.5, 34.0, Ease::Soft);
+            s.go(q.stoker, Dof::Z, seen - 0.5, 0.7, -0.14, Ease::Soft);
+            for u in 0..2 { s.roll(&l, if u == 0 { 70.0 } else { -40.0 }, 0.6, Ease::Soft); s.wait(&mut l, 0.7); }
+            s.go(q.lids[0], Dof::RX, l.t + 0.2, 0.7, 0.0, Ease::Oil);
+            s.go(q.stoker, Dof::Z, l.t + 0.2, 0.7, 0.0, Ease::Soft);
+            // (between two teeth, and pushed after with one finger)
+            let gap = Spot::at([-0.10, 1.72, -2.24]);
+            s.point(&l, Way::dir([0.12, -0.25, 1.0]), 0.6);
+            s.to(&mut l, gap.off([0.0, 0.0, -0.25]), 1.0, Ease::Soft);
+            s.go(q.door, Dof::RX, l.t - 0.2, 0.3, 4.0, Ease::Out);
+            s.to(&mut l, gap.off([0.0, 0.0, 0.10]), 0.35, Ease::In);
+            s.open(&l, 1.0, 0.12, Ease::Snap);
+            s.go(q.crumb, Dof::Size, l.t + 0.05, 0.02, -1.0, Ease::Line);
+            s.sound(l.t + 0.1, "arm.mill.in", gap, 0.25, 1.6);
+            s.to(&mut l, gap.off([0.0, 0.05, -0.30]), 0.3, Ease::Out);
+            s.go(q.door, Dof::RX, l.t, 0.25, 0.0, Ease::Hit);
+            s.sound(l.t + 0.25, "arm.mill.tooth", Spot::On(q.door, Vec3::NEG_Y), 0.35, 0.8);
+            for (k, b) in q.ribs.into_iter().enumerate() { let t0 = l.t + 0.5 + 0.07 * k as f32; s.go(b, Dof::RX, t0, 0.3, 1.6, Ease::Out); s.go(b, Dof::RX, t0 + 0.3, 0.7, 0.0, Ease::Soft); }
+            s.home(&mut l, 1.1);
+        }
+        1 => {
+            // it goes along its teeth with one claw, as one goes along a fence with a stick; and stops at the one that is loose
+            s.point(&r, Way::dir([-0.1, -0.15, 1.0]), 0.6);
+            s.open(&r, 0.2, 0.4, Ease::Soft);
+            let y = s.dice.range(1.55, 2.05);
+            s.to(&mut r, Spot::at([0.80, y, -2.42]), 0.9, Ease::Soft);
+            let from = r.t;
+            let one = s.dice.range(0.11, 0.17);
+            for i in 0..9 { let x = 0.80 - 0.20 * i as f32; s.to(&mut r, Spot::at([x, y - 0.012 * i as f32, -2.20]), one * 0.6, Ease::Hit); s.sound(r.t, "arm.mill.tooth", Spot::at([x, y, -2.1]), 0.22, 0.85 + 0.09 * i as f32); s.to(&mut r, Spot::at([x - 0.10, y, -2.27]), one * 0.4, Ease::Out); }
+            let _ = from;
+            let bad = Spot::at([0.40, 1.60, -2.22]);
+            s.wait(&mut r, 0.5);
+            s.to(&mut r, bad.off([0.0, 0.05, -0.22]), 0.8, Ease::Stalk);
+            s.open(&r, 0.7, 0.3, Ease::Soft);
+            s.grips(&mut r, &m, bad);
+            for _ in 0..2 { s.shake(&r, 0.7, 0.012, 13.0); s.go(q.door, Dof::RX, r.t, 0.2, 2.6, Ease::Out); s.go(q.door, Dof::RX, r.t + 0.5, 0.25, 0.0, Ease::Hit); s.sound(r.t + 0.1, "arm.mill.strain", bad, 0.35, 1.1); s.wait(&mut r, 1.0); }
+            s.open(&r, 1.0, 0.15, Ease::Snap);
+            s.home(&mut r, 1.2);
+        }
+        2 => {
+            // something is in its eye
+            let rim = Spot::at([-0.22, 3.98, -2.30]);
+            for (b, v) in [(q.lids[0], -17.0f32), (q.lids[1], 8.0)] { s.go(b, Dof::RX, l.t + 0.2, 0.2, v, Ease::Hit); }
+            s.point(&l, Way::dir([0.25, 0.35, 0.85]), 0.7);
+            s.comes_near(&mut l, &m, rim, Vec3::NEG_Z, 0.20);
+            s.wipes_up(&mut l, &m, rim, Vec3::NEG_Z);
+            for (b, v) in [(q.lids[0], 26.0f32), (q.lids[1], -14.0)] { s.go(b, Dof::RX, l.t, 0.4, v, Ease::Soft); s.go(b, Dof::RX, l.t + 1.5, 1.6, 0.0, Ease::Oil); }
+            s.home(&mut l, 1.2);
+        }
+        3 => {
+            // a yawn. One can see right down into it
+            s.go(q.lids[0], Dof::RX, t, 1.6, -17.0, Ease::Oil);
+            for b in q.lungs { s.go(b, Dof::Size, t, 1.8, 0.10, Ease::Soft); s.go(b, Dof::Size, t + 2.7, 1.2, 0.0, Ease::Soft); }
+            s.sound(t + 0.2, "arm.mill.draw", Spot::at([0.0, 1.8, -1.8]), 0.7, 0.55);
+            let wide = s.dice.range(24.0, 38.0);
+            s.go(q.door, Dof::RX, t + 0.3, 1.5, wide, Ease::Soft);
+            for d in q.drums { s.go(d, Dof::RX, t + 0.3, 1.5, -2.6 * wide, Ease::Soft); s.go(d, Dof::RX, t + 2.9, 0.7, 0.0, Ease::In); }
+            for (l, v) in [(q.fire, 1.9f32), (q.floor, 1.8), (q.mouth, 5.0)] { s.lamp(l, 0.0, 0.001, 1.0); s.lamp(l, t + 0.4, 1.4, v); s.lamp(l, t + 2.9, 0.7, 1.0); }
+            s.go(q.door, Dof::RX, t + 2.9, 0.7, 0.0, Ease::In);
+            s.sound(t + 2.7, "arm.mill.breath", Spot::at([0.0, 1.8, -1.8]), 0.8, 0.6);
+            s.sound(t + 3.6, "arm.mill.tooth", Spot::On(q.door, Vec3::NEG_Y), 0.7, 0.55);
+            for (b, v) in [(q.lids[0], 20.0f32), (q.lids[1], -10.0)] { s.go(b, Dof::RX, t + 3.8, 0.35, v, Ease::Snap); s.go(b, Dof::RX, t + 5.4, 2.0, 0.0, Ease::Oil); }
+            // (a feeler before its mouth: it was well brought up)
+            l.t = l.t.max(t + 0.7);
+            s.point(&l, Way::dir([0.2, 0.0, 1.0]), 0.7);
+            s.open(&l, 0.9, 0.5, Ease::Soft);
+            s.to(&mut l, Spot::at([-0.30, 1.75, -2.75]), 1.0, Ease::Soft);
+            s.wait(&mut l, 1.3);
+            s.home(&mut l, 1.2);
+        }
+        4 => {
+            // when does the next one come? Four fingers on the board, one after the other
+            let at = |x: f32| Spot::On(q.peel, Vec3::new(0.18 + 0.05 * x, 0.05, 0.20 + 0.07 * x));
+            s.point(&r, Way::dir([-0.2, -1.0, 0.1]), 0.6);
+            s.open(&r, 0.5, 0.4, Ease::Soft);
+            s.to(&mut r, at(0.0).off([0.0, 0.16, 0.0]), 1.1, Ease::Soft);
+            for u in 0..s.dice.int(2, 4) {
+                for k in 0..4 { s.to(&mut r, at(k as f32), 0.09, Ease::Hit); s.sound(r.t, "arm.mill.finger", at(k as f32), 0.45, 0.8 + 0.06 * k as f32); s.to(&mut r, at(k as f32 + 0.6).off([0.0, 0.035, 0.0]), 0.06, Ease::Out); }
+                s.to(&mut r, at(0.0).off([0.0, 0.10, 0.0]), 0.3, Ease::Soft);
+                let w = s.dice.range(0.2, 0.7) + 0.2 * u as f32;
+                s.wait(&mut r, w);
+            }
+            // (and one looks up the belt)
+            s.go(q.stoker, Dof::RY, t + 1.0, 0.8, -28.0, Ease::Soft);
+            s.go(q.lids[0], Dof::RX, t + 1.0, 0.6, 18.0, Ease::Soft);
+            s.go(q.stoker, Dof::RY, r.t, 1.4, 0.0, Ease::Soft);
+            s.go(q.lids[0], Dof::RX, r.t, 1.4, 0.0, Ease::Oil);
+            s.home(&mut r, 1.1);
+        }
+        _ => {
+            // the glass is knocked at; the needle starts, and lies down again
+            let at = Spot::at([1.60, 2.84, -2.10]);
+            s.point(&r, Way::dir([0.1, 0.15, 1.0]), 0.6);
+            s.open(&r, 0.1, 0.4, Ease::Soft);
+            s.to(&mut r, at.off([0.0, 0.0, -0.20]), 1.1, Ease::Soft);
+            for k in 0..s.dice.int(2, 3) {
+                s.to(&mut r, at, 0.10, Ease::Hit);
+                s.sound(r.t, "arm.mill.tap", at, 0.4, 1.5);
+                let d = -(18.0 + 14.0 * k as f32);
+                s.go(q.gauge, Dof::RZ, r.t, 0.08, d, Ease::Out);
+                s.go(q.gauge, Dof::RZ, r.t + 0.1, 1.0, 0.0, Ease::Snap);
+                s.to(&mut r, at.off([0.0, 0.0, -0.10]), 0.22, Ease::Out);
+            }
+            s.home(&mut r, 1.1);
+        }
+    }
+}
+/// Somebody stands there, and does not lie on anything. Both hands leave what they are at, and come out as far as they go; and one of them says: nearer.
+fn beckons(s: &mut Score, rig: &Rig, q: &Parts) {
+    q.hangs(s, rig);
+    let (mut l, mut r) = (s.hand_at(rig.arm("feel.l"), 0.2), s.hand_at(rig.arm("feel.r"), 0.5));
+    let on = |i: usize, d: P3| Spot::On(q.rest[i], d.into());
+    for _ in 0..3 {
+        for _ in 0..3 { s.to(&mut l, on(0, [0.02, 0.10, 0.10]), 0.45, Ease::Soft); s.open(&l, 0.15, 0.3, Ease::Snap); s.to(&mut l, on(0, [0.0, -0.03, -0.05]), 0.5, Ease::Soft); s.open(&l, 0.9, 0.4, Ease::Soft); }
+        s.wait(&mut l, 2.4);
+        s.to(&mut r, on(1, [0.0, 0.06, -0.04]), 1.6, Ease::Stalk);
+        s.wait(&mut r, 1.8);
+        s.to(&mut r, on(1, [0.0, -0.05, 0.03]), 1.2, Ease::Soft);
+        s.wait(&mut r, 1.0);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ what it does
@@ -655,13 +851,15 @@ impl Parts {
         for b in [self.door, self.drums[0], self.drums[1], self.lids[0], self.lids[1], self.stoker, self.bell, self.rocker, self.table].into_iter().chain(self.clasp) { s.mine(b); }
         for l in [self.fire, self.eye, self.floor, self.crop, self.beak_lamp, self.arc, self.green, self.mouth, self.runs] { s.mine_lamp(l); }
         for b in self.gutter { s.mine(b); s.set(b, Dof::Size, -1.0); }
+        s.mine(self.tongue);
+        s.set(self.tongue, Dof::RX, DRAWN);
         s.set(self.door, Dof::RX, AJAR);
         s.set(self.table, Dof::RY, 90.0);
         s.set(self.lids[0], Dof::RX, DOZE[0]);
         s.set(self.lids[1], Dof::RX, DOZE[1]);
         for (i, b) in self.clasp.into_iter().enumerate() { s.set(b, Dof::RZ, CLASP * if i % 2 == 0 { 1.0 } else { -1.0 }); }
         for (l, v) in [(self.fire, LOW), (self.eye, 0.62), (self.floor, 0.45), (self.crop, 0.12), (self.beak_lamp, 0.10), (self.arc, 0.0), (self.green, 0.0), (self.mouth, 0.06), (self.runs, 0.0)] { s.lamp(l, 0.0, 0.001, v); }
-        for (a, r, w) in [("feel.l", 0, Vec3::new(0.35, -0.55, 0.75)), ("feel.r", 1, Vec3::new(-0.35, -0.55, 0.75)), ("lance", 2, Vec3::new(-0.3, -0.8, -0.4))] { s.rests(rig.arm(a), Spot::On(self.rest[r], Vec3::ZERO), Way::With(self.rest[r], w.normalize())); }
+        self.hangs(s, rig);
     }
     /// The eye goes open so far (0 asleep, .3 as it dozes, 1 wide), and he comes forward to the glass by as much.
     fn looks(&self, s: &mut Score, t: f32, secs: f32, much: f32, e: Ease) -> f32 {
@@ -683,12 +881,13 @@ impl Parts {
         s.hum_to(t, secs, "arm.on.mill.chain", hinge, [0.6, 0.6], if deg > was { [0.8, 1.05] } else { [1.1, 0.8] });
         let t1 = s.go(self.door, Dof::RX, t, secs, deg, e);
         if deg < 6.0 {
-            s.sound(t1, "arm.mill.furnace_shut", hinge, 1.0, 1.0);
+            s.sound(t1, "arm.mill.door_steel", hinge, 0.9, 1.0);
             s.cue(t1, What::Jolt(0.35));
             s.fx(t1, 0.5, Fx::Embers, Spot::at([0.0, 1.0, -2.2]), [0.0, 0.4, -1.0], 2.2);
         } else if deg > was + 20.0 {
-            s.sound(t, "arm.mill.furnace_open", hinge, 0.9, 1.0);
-            s.hum_to(t + secs * 0.3, 2.5, "arm.on.mill.furnace_mouth", Spot::at([0.0, 1.6, -1.6]), [0.3, 0.9], [0.8, 1.0]);
+            s.sound(t, "arm.mill.door", hinge, 0.9, 1.0);
+            s.sound(t + secs * 0.3, "arm.mill.roar", Spot::at([0.0, 1.6, -1.6]), 0.8, 0.9);
+            s.hum_to(t + secs * 0.3, 2.5, "arm.on.mill.roar", Spot::at([0.0, 1.6, -1.6]), [0.3, 0.8], [0.7, 0.85]);
             s.fx(t + secs * 0.35, 1.6, Fx::Embers, Spot::at([0.0, 2.2, -2.2]), [0.0, 0.7, -1.0], 2.6);
             s.fx(t + secs * 0.4, 1.1, Fx::Fire, Spot::at([0.4, 2.35, -2.0]), [0.0, 0.8, -0.7], 0.9);
             s.fx(t + secs * 0.5, 1.0, Fx::Fire, Spot::at([-0.5, 2.4, -2.0]), [0.0, 0.8, -0.7], 0.7);
@@ -698,7 +897,7 @@ impl Parts {
     /// The board runs in towards the fire: the carriage first, then its two pieces. 0 stands before the mouth, 1 is all the way in.
     fn runs(&self, s: &mut Score, t: f32, secs: f32, to: f32, e: Ease) -> f32 {
         for (b, far) in [(self.car, 0.72), (self.slide, 0.84), (self.peel, 0.84)] { s.go(b, Dof::Z, t, secs, far * to, e); }
-        s.hum(t, secs, "arm.on.mill.peel", Spot::On(self.peel, Vec3::ZERO), 0.55, 0.9 + 0.2 * to);
+        s.hum(t, secs, "arm.on.mill.ram", Spot::On(self.peel, Vec3::ZERO), 0.55, 0.9 + 0.2 * to);
         t + secs
     }
     /// Three rods go down on to the lake, one after another, and the arc strikes. White light through the teeth, unsteadily, for so long; then they come up again.
@@ -713,7 +912,7 @@ impl Parts {
             let tip = Spot::On(self.rods[r], Vec3::new(0.0, -0.2, 0.0));
             // (it touches, starts back, and stands a hand's breadth off for as long as it burns)
             s.go(self.rods[r], Dof::Y, down, 0.12, -1.42, Ease::Out);
-            s.sound(down, "arm.mill.strike", tip, 0.9, 0.9 + 0.12 * i as f32);
+            s.sound(down, "arm.mill.arc_start", tip, 0.8, 0.9 + 0.12 * i as f32);
             s.fx(down, long * 0.9, Fx::Arc, tip, [0.0, 0.4, -1.0], 0.9 * hard);
             s.fx(down, 0.5, Fx::Slag, tip, [0.0, 0.6, -1.0], 1.4 * hard);
             let mut q = down + 0.4;
@@ -730,7 +929,6 @@ impl Parts {
             q += one;
         }
         s.lamp(self.arc, t + long, 0.10, 0.0);
-        s.hum_to(strikes - 0.6, t + long - strikes + 0.6, "arm.on.mill.arc", Spot::at([0.0, 1.5, 0.0]), [0.8, 1.0], [0.92, 1.06]);
         s.cue(strikes, What::Jolt(0.25));
         t + long
     }
@@ -740,7 +938,7 @@ impl Parts {
             let t0 = t + i as f32 * BEAT;
             for (k, l) in self.lungs.into_iter().enumerate() { let t0 = t0 + 0.12 * k as f32; s.go(l, Dof::Size, t0, BEAT * 0.34, -deep, Ease::Out); s.go(l, Dof::Size, t0 + BEAT * 0.34, BEAT * 0.6, 0.0, Ease::Soft); }
             for p in self.pipes { for (j, r) in p.into_iter().enumerate() { let t1 = t0 + 0.05 + 0.05 * j as f32; s.go(r, Dof::Size, t1, 0.14, deep * 1.3, Ease::Out); s.go(r, Dof::Size, t1 + 0.14, 0.22, 0.0, Ease::Soft); } }
-            s.sound(t0, "arm.mill.bellows", Spot::On(self.lungs[0], Vec3::Y), 0.4, 1.0);
+            s.sound(t0, "arm.mill.breath", Spot::On(self.lungs[0], Vec3::Y), 0.4, 1.0);
         }
     }
     /// Something goes round in it: the ribs heave one after another, the glow rises, and a flame gets out at the top.
@@ -750,7 +948,7 @@ impl Parts {
             let t0 = t + i as f32 * BEAT;
             for (k, r) in self.ribs.into_iter().enumerate() { let v = 2.4 * much * s.dice.range(0.5, 1.2); s.go(r, Dof::RX, t0 + 0.05 * k as f32, 0.30, v, Ease::Out); s.go(r, Dof::RX, t0 + 0.05 * k as f32 + 0.30, 0.55, 0.0, Ease::Soft); }
         }
-        s.hum_to(t, secs, "arm.on.mill.furnace_roar", Spot::at([0.0, 2.0, 0.5]), [0.4, 0.9 * much.min(1.1)], [0.8, 1.1]);
+        s.hum_to(t, secs, "arm.on.mill.roar", Spot::at([0.0, 2.0, 0.5]), [0.4, 0.8 * much.min(1.1)], [0.6, 0.75]);
         s.fx(t, secs, Fx::Embers, Spot::On(self.bell, Vec3::Y * 0.4), [0.0, 1.0, 0.0], 1.2 * much);
         s.fx(t + 0.5, secs - 0.5, Fx::Smoke, Spot::On(self.bell, Vec3::Y * 0.4), [0.0, 1.0, 0.0], 0.9);
     }
@@ -761,8 +959,8 @@ impl Parts {
         s.go(self.rocker, Dof::RX, t, 0.25, 9.0, Ease::Out);
         s.go(self.bell, Dof::Y, t + 0.9, 0.35, 0.0, Ease::Hit);
         s.go(self.rocker, Dof::RX, t + 0.9, 0.35, 0.0, Ease::Hit);
-        s.sound(t, "arm.mill.belch", at, 0.6 + 0.3 * much, 1.1 - 0.2 * much);
-        s.sound(t + 1.2, "arm.mill.bell_home", at, 0.7, 1.0);
+        s.sound(t, "arm.mill.roar", at, 0.5 + 0.3 * much, 1.25 - 0.25 * much);
+        s.sound(t + 1.2, "arm.mill.dry", at, 0.45, 1.3);
         for i in 0..(1.0 + much * 3.0) as i32 { let a = i as f32 * 2.1; s.fx(t + 0.05 * i as f32, 0.8 + 0.4 * much, Fx::Fire, at.off([a.cos() * 0.35, 0.3 * i as f32, a.sin() * 0.35]), [0.0, 1.0, 0.0], 1.0 + 1.6 * much); }
         s.lamp(self.crop, t, 0.12, 0.6 + 0.8 * much);
         s.lamp(self.crop, t + 0.9, 0.8, 0.12);
@@ -793,7 +991,7 @@ fn lies(s: &mut Score, q: &Parts, j: &Job, c: Comes, t: f32, secs: f32, up: f32,
 /// Off the belt and on to the peel, that stands across before the mouth. `side` 1: head first. Says when they lie there.
 fn arrives(s: &mut Score, q: &Parts, j: &Job, c: Comes, side: f32) -> f32 {
     let k = j.tall / 1.65;
-    let first = if side < 0.0 { let e = *s.dice.pick(&[Ease::Snap, Ease::Oil, Ease::Notch(3)]); s.hum(0.1, 1.7, "arm.on.mill.peel", Spot::On(q.table, Vec3::ZERO), 0.5, 0.8); s.go(q.table, Dof::RY, 0.1, 1.7, -90.0, e) - 0.6 } else { 0.0 };
+    let first = if side < 0.0 { let e = *s.dice.pick(&[Ease::Snap, Ease::Oil, Ease::Notch(3)]); s.hum(0.1, 1.7, "arm.on.mill.ram", Spot::On(q.table, Vec3::ZERO), 0.5, 0.8); s.go(q.table, Dof::RY, 0.1, 1.7, -90.0, e) - 0.6 } else { 0.0 };
     let rot = Quat::from_rotation_y((90.0 * side).to_radians());
     let from = Vec3::from(PEEL) + Vec3::X * 2.95;
     let at = |x: f32, y: f32, z: f32| Spot::At(from + rot * Vec3::new(x, y, z));
@@ -862,11 +1060,24 @@ fn goes_in(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, spared: bool) {
     (l.t, r.t) = (t - 0.6, t - 0.3);
     let near = if side > 0.0 { &mut l } else { &mut r };
     // (whichever is at the end where the head is)
-    match if c == Comes::Head || !body { 0 } else if j.cruel < 0.3 { 1 + s.dice.below(2) } else if j.cruel > 0.65 { 3 + s.dice.below(2) } else { 1 + s.dice.below(4) } {
+    match if c == Comes::Head || !body { 0 } else if has(Part::Head) && (!j.awake || j.mind.mute > 0.6) && s.dice.chance(0.7) { 5 } else if j.cruel < 0.3 { 1 + s.dice.below(2) } else if j.cruel > 0.65 { 3 + s.dice.below(2) } else { 1 + s.dice.below(4) } {
         0 => { s.point(near, Way::To(face), 0.4); s.comes_near(near, &m, face, Vec3::new(0.0, 0.6, -1.0), 0.30); s.makes_sure(near, &m, Spot::limb(J::Head, [0.0, 0.13, -0.05]), Vec3::Y); }
         1 => { let at = Spot::limb(J::Head, [0.0, 0.10, -0.12]); s.point(near, Way::To(Spot::limb(J::Head, [0.0; 3])), 0.5); s.comes_near(near, &m, at, Vec3::new(0.0, 0.4, -1.0), 0.28); s.wipes_up(near, &m, at, Vec3::new(0.0, 0.3, -1.0)); }
         2 => { let w = Spot::limb(if side > 0.0 { J::WristR } else { J::WristL }, [0.0; 3]); s.point(near, Way::To(w), 0.5); s.comes_near(near, &m, w, Vec3::new(0.0, 0.0, -1.0), 0.26); s.makes_sure(near, &m, w, Vec3::NEG_Z); }
         3 => { s.waits_to_be_seen(near, &m, j.awake); }
+        5 => {
+            // (nobody has said anything: is there anybody in? One finger, and a lid)
+            let eye = Spot::limb(J::Face, [if side > 0.0 { 0.07 } else { -0.07 }, 0.045, -0.02]);
+            s.point(near, Way::To(face), 0.4);
+            s.comes_near(near, &m, eye, Vec3::NEG_Z, 0.24);
+            s.open(near, 0.12, 0.3, Ease::Soft);
+            s.to(near, eye, m.secsish(0.5), Ease::Stalk);
+            s.lid(0, (side > 0.0) as usize, near.t, 0.35, Some(if j.awake { 1.1 } else { 0.8 }));
+            s.to(near, eye.off([0.0, 0.035, 0.0]), 0.35, Ease::Soft);
+            s.wait(near, m.secsish(0.9 + j.cruel));
+            s.lid(0, (side > 0.0) as usize, near.t, 0.25, None);
+            s.to(near, eye.off([0.0, 0.02, -0.20]), 0.4, Ease::Out);
+        }
         _ => { s.point(near, Way::To(Spot::limb(J::Chest, [0.0; 3])), 0.5); s.counts_off(near, &m, &[J::ShoulderL, J::ShoulderR, J::KneeL, J::Face], Vec3::NEG_Z); }
     }
     let t = near.t.max(held).max(wake);
@@ -881,7 +1092,7 @@ fn goes_in(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, spared: bool) {
     if body && j.awake { let up = 14.0 + 22.0 * j.fight; lies(s, q, j, c, ask + 0.2, 0.7, up, Ease::Snap); lies(s, q, j, c, ask + pause - 0.3, 0.8, 0.0, Ease::Hit); s.sound(ask + 0.5, "arm.mill.strain", Spot::On(q.peel, Vec3::ZERO), 0.4, 1.2); }
     let t = ask + pause;
     // ------------------------------------------------------------------ the teeth go up
-    if s.dice.chance(0.35) { let x = s.dice.range(-0.6, 0.6); s.fx(t - 0.9, 0.7, Fx::Fire, Spot::at([x, 1.5, -2.12]), [0.0, 0.6, -1.0], 1.1); s.sound(t - 0.9, "arm.mill.puff", mouth, 0.6, 1.0); }
+    if s.dice.chance(0.35) { let x = s.dice.range(-0.6, 0.6); s.fx(t - 0.9, 0.7, Fx::Fire, Spot::at([x, 1.5, -2.12]), [0.0, 0.6, -1.0], 1.1); s.sound(t - 0.9, "arm.mill.stove", mouth, 0.7, 0.8); }
     s.sees(0, t, Some(mouth));
     s.fight(0, t + 0.4, 0.8, (j.fight + 0.30).min(1.0));
     let up = match s.dice.below(4) {
@@ -899,7 +1110,7 @@ fn goes_in(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, spared: bool) {
     let half = if stop { let h = s.go(q.table, Dof::RY, up + 0.2, 0.9 * hours, 90.0 * side * 0.45, Ease::Oil); h + 0.6 + j.cruel * s.dice.range(0.3, 1.2) } else { up + 0.1 + s.dice.range(0.0, 0.5) };
     let e = *s.dice.pick(&[Ease::Soft, Ease::Oil, Ease::Snap]);
     let turned = s.go(q.table, Dof::RY, half, 1.35 * hours, 0.0, e);
-    s.hum(up, turned - up, "arm.on.mill.peel", Spot::On(q.table, Vec3::ZERO), 0.4, 0.7);
+    s.hum(up, turned - up, "arm.on.mill.ram", Spot::On(q.table, Vec3::ZERO), 0.4, 0.7);
     s.sound(turned, "arm.mill.latch", Spot::On(q.table, Vec3::ZERO), 0.6, 0.9);
     // (whoever takes his time over it tips them up, so that they can see where they are going)
     let mut t = turned + 0.1;
@@ -929,6 +1140,14 @@ fn goes_in(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, spared: bool) {
         s.point(near, Way::To(Spot::limb(J::Chest, [0.0; 3])), 0.4);
         s.comes_near(near, &m, at, Vec3::Y, 0.24);
         t = t.max(near.t - 0.3);
+    }
+    if j.at.length() > 0.5 && s.dice.chance(0.15 + 0.45 * j.cruel) {
+        // (and then everything stops, and whoever is standing there is looked at)
+        l.t = l.t.max(t - 0.2);
+        r.t = r.t.max(t - 0.2);
+        t = t.max(s.turns_to_you(&mut [&mut l, &mut r], you));
+        s.go(q.stoker, Dof::RY, t - 1.1, 0.3, (-you.x).atan2(-(you.z - EYE[2])).to_degrees().clamp(-40.0, 40.0), Ease::Snap);
+        s.go(q.stoker, Dof::RY, t + 0.1, 0.8, 0.0, Ease::Soft);
     }
     if spared { return spares(s, rig, q, j, c, t, [l, r], raised); }
     // ------------------------------------------------------------------ in
@@ -999,7 +1218,7 @@ fn goes_in(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, spared: bool) {
     let first = match c { Comes::Head => sunk - 0.16 + 0.02, _ => sunk };
     if body { for w in [J::AnkleL, J::AnkleR, J::WristL, J::WristR] { if let Some(at) = s.pinned(0, w) { s.pin(0, w, t - 0.05, 0.10, at, 0.0, Ease::Line); } } }
     let splash = if body { s.seat(0, t, 0.75, lake(first, 0.10), yaw(180.0), Ease::In) } else { s.seat(0, t, 0.65, lake(first, 0.05), yaw(s.dice.clone().range(-25.0, 25.0)) * Quat::from_rotation_x(0.25), Ease::In) };
-    s.sound(splash - 0.1, "arm.mill.furnace_in", lake(0.0, 0.0), 1.0, 1.0);
+    s.sound(splash - 0.1, "arm.mill.in", lake(0.0, 0.0), 1.0, 1.0);
     s.cue(splash, What::Jolt(0.3));
     s.cue(splash, What::Hurt(1.0));
     s.fx(splash - 0.05, 0.9, Fx::Slag, lake(0.1, -0.2), [0.0, 1.0, -0.6], 3.0);
@@ -1099,7 +1318,7 @@ fn spares(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, c: Comes, t: f32, hands:
     if j.awake { s.say(t, Voice::Victim, "sill"); }
     // ---- and there it stands. Nobody says anything; the fire does
     let hang = 1.8 + s.dice.range(0.8, 2.6) * (0.4 + j.cruel);
-    s.hum_to(t, hang, "arm.on.mill.furnace_mouth", Spot::at([0.0, 1.6, -1.8]), [0.9, 1.0], [1.0, 1.1]);
+    s.hum_to(t, hang, "arm.on.mill.roar", Spot::at([0.0, 1.6, -1.8]), [0.9, 1.0], [1.0, 1.1]);
     if s.dice.chance(0.3 + 0.5 * j.cruel) { let a = q.runs(s, t + hang * 0.45, 0.35, 0.52, Ease::Hit); s.cue(a, What::Dread(0.9)); s.sound(a, "arm.mill.clamp", Spot::On(q.car, Vec3::ZERO), 0.7, 0.7); }
     let t = t + hang;
     s.say(t - 0.2, Voice::Head, "turn");
@@ -1114,7 +1333,7 @@ fn spares(s: &mut Score, rig: &Rig, q: &Parts, j: &Job, c: Comes, t: f32, hands:
     let way = s.dice.sign();
     let e = *s.dice.pick(&[Ease::Snap, Ease::Oil, Ease::Notch(4)]);
     let round = s.go(q.table, Dof::RY, t + 0.3, 2.0, 180.0 * way, e);
-    s.hum(t + 0.3, 2.0, "arm.on.mill.peel", Spot::On(q.table, Vec3::ZERO), 0.5, 0.8);
+    s.hum(t + 0.3, 2.0, "arm.on.mill.ram", Spot::On(q.table, Vec3::ZERO), 0.5, 0.8);
     s.sees(0, t + 0.6, Some(Spot::at([0.6, 1.5, -7.0])));
     s.fight(0, t + 0.5, 1.0, 0.35);
     // (a feeler dusts them off, whoever it is that works it)
@@ -1181,7 +1400,7 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         s.block(0, h);
         s.seat(0, 0.0, 0.0, Spot::At(mid + Vec3::new(0.0, 0.66 + h, -0.42)), yaw * Quat::from_rotation_x(0.10), Ease::Line);
         s.fight(0, 0.0, 0.1, j.fight);
-        s.sees(0, 0.0, Some(Spot::at([1.0, 1.6, -7.0])));
+        s.sees(0, 0.0, Some(if j.at.length() > 0.5 { Spot::At(j.at) } else { Spot::at([1.0, 1.6, -11.0]) }));
         if j.awake { s.say(1.2, Voice::Victim, "bell"); }
     }
     // ---- he looks up, and says what he always says
@@ -1190,7 +1409,7 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let mut t = t + 0.7 + j.cruel * s.dice.range(0.3, 1.8);
     q.pants(s, t - 0.6, 3, 0.08);
     // ---- a flame looks out first, or the bell tries whether it still goes
-    if s.dice.chance(0.45) { t = q.belches(s, t, 0.25) + 0.4; } else { let a = s.go(q.bell, Dof::Y, t, 0.35, -0.10, Ease::Hit); s.go(q.rocker, Dof::RX, t, 0.35, -4.0, Ease::Hit); s.sound(a, "arm.mill.bell_home", Spot::On(q.bell, Vec3::ZERO), 0.5, 1.2); s.go(q.bell, Dof::Y, a, 0.4, 0.0, Ease::Out); s.go(q.rocker, Dof::RX, a, 0.4, 0.0, Ease::Out); t = a + 0.8; }
+    if s.dice.chance(0.45) { t = q.belches(s, t, 0.25) + 0.4; } else { let a = s.go(q.bell, Dof::Y, t, 0.35, -0.10, Ease::Hit); s.go(q.rocker, Dof::RX, t, 0.35, -4.0, Ease::Hit); s.sound(a, "arm.mill.dry", Spot::On(q.bell, Vec3::ZERO), 0.5, 1.2); s.go(q.bell, Dof::Y, a, 0.4, 0.0, Ease::Out); s.go(q.rocker, Dof::RX, a, 0.4, 0.0, Ease::Out); t = a + 0.8; }
     // ---- it sinks
     let e = *s.dice.pick(&[Ease::Oil, Ease::Notch(3), Ease::In]);
     let down = 1.1 * hours;
@@ -1215,7 +1434,7 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
         let spin = s.dice.sign() * s.dice.range(60.0, 200.0);
         s.go(b, Dof::RX, t0, long, spin, Ease::In);
         s.go(b, Dof::Size, t0 + long, 0.05, -1.0, Ease::Line);
-        s.sound(t0 + 0.1, "arm.mill.scrap", Spot::On(b, Vec3::ZERO), 0.6, s.dice.clone().range(0.8, 1.25));
+        s.sound(t0 + 0.1, "arm.mill.drop", Spot::On(b, Vec3::ZERO), 0.5, s.dice.clone().range(0.8, 1.35));
         end = end.max(t0 + long);
     }
     let mut last = end;
@@ -1240,7 +1459,7 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     // ---- down the gullet, and it is felt all the way
     let gone = s.swallows(&q.gul, last - 0.35, 1.5, 0.34);
     s.cue(gone, What::Jolt(0.6));
-    s.sound(gone, "arm.mill.furnace_in", Spot::at([0.4, 1.6, 0.2]), 1.0, 0.85);
+    s.sound(gone, "arm.mill.in", Spot::at([0.4, 1.6, 0.2]), 1.0, 0.85);
     s.cue(gone, What::Hurt(1.0));
     s.lamp(q.fire, gone, 0.15, 1.3);
     s.lamp(q.fire, gone + 0.8, 3.0, 0.7);
@@ -1248,13 +1467,13 @@ fn bell(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let e = *s.dice.pick(&[Ease::Hit, Ease::Oil]);
     s.go(q.bell, Dof::Y, gone + 0.9, 0.6, 0.0, e);
     s.go(q.rocker, Dof::RX, gone + 0.9, 0.6, 0.0, e);
-    s.sound(gone + 1.5, "arm.mill.bell_home", Spot::On(q.bell, Vec3::ZERO), 0.9, 0.9);
+    s.sound(gone + 1.5, "arm.mill.dry", Spot::On(q.bell, Vec3::ZERO), 0.9, 0.9);
     let at = Spot::At(mid + Vec3::Y * 0.5);
     let tall = s.dice.range(0.8, 1.25);
     for i in 0..7 { let a = i as f32 * 2.4; s.fx(gone + 0.12 * i as f32, 1.6 - 0.10 * i as f32, Fx::Fire, at.off([a.cos() * 0.45 * (1.0 - i as f32 * 0.1), 0.62 * i as f32 * tall, a.sin() * 0.45 * (1.0 - i as f32 * 0.1)]), [0.0, 1.0, 0.0], 3.4 - 0.3 * i as f32); }
     s.fx(gone + 0.2, 3.0, Fx::Embers, at.off([0.0, 1.5, 0.0]), [0.0, 1.0, 0.0], 4.0);
     s.fx(gone + 1.0, 3.5, Fx::Smoke, at.off([0.0, 1.0, 0.0]), [0.0, 1.0, 0.0], 1.8);
-    s.sound(gone + 0.05, "arm.mill.belch", at, 1.0, 0.8);
+    s.sound(gone + 0.05, "arm.mill.dropload", at, 1.0, 0.9);
     s.lamp(q.crop, gone, 0.12, 1.7);
     s.lamp(q.crop, gone + 1.5, 1.4, 0.12);
     // (and out between the teeth, for a moment)
@@ -1282,8 +1501,12 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
     let beak = Spot::On(q.plug, Vec3::ZERO);
     s.mine(q.drip);
     s.set(q.drip, Dof::Size, -1.0);
-    // ---- everybody is told
-    for i in 0..3 { s.sound(0.3 + i as f32 * BEAT, "arm.mill.gong", Spot::at([-2.0, 3.6, -1.0]), 0.9, 1.0); }
+    // ---- the tongue is let down over the rim of the ladle; and everybody is told
+    let e = *s.dice.pick(&[Ease::Oil, Ease::Notch(4), Ease::Soft]);
+    let down = s.go(q.tongue, Dof::RX, 0.5, 2.6, 0.0, e);
+    s.hum(0.5, 2.6, "arm.on.mill.chainrun", Spot::On(q.tongue, Vec3::ZERO), 0.5, 1.0);
+    s.sound(down, "arm.mill.set", Spot::On(q.tongue, Vec3::NEG_Z), 0.8, 0.7);
+    for i in 0..3 { s.sound(0.3 + i as f32 * BEAT, "arm.mill.bell", Spot::at([-2.0, 3.6, -1.0]), 0.9, 0.7); }
     let t = q.looks(s, 0.4, 1.5, 0.9, Ease::Soft);
     s.say(t, Voice::Head, "tap");
     let t = q.arc(s, 1.2, 5.5, 0.9);
@@ -1298,7 +1521,7 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
     h.t = h.t.max(t - 2.5);
     let burn = s.dice.range(3.2, 5.0);
     s.sound(h.t, "arm.mill.strike", tip, 0.8, 1.3);
-    s.hum_to(h.t, burn, "arm.on.mill.lance", tip, [0.6, 1.0], [0.9, 1.2]);
+    s.hum_to(h.t, burn, "arm.on.mill.roar", tip, [0.5, 0.9], [1.3, 1.6]);
     s.fx(h.t, burn, Fx::Arc, tip, [0.35, 0.75, 0.6], 0.8);
     s.fx(h.t + 0.4, burn - 0.2, Fx::Sparks, tip, [-0.6, -0.3, -0.7], 1.6);
     s.fx(h.t + 1.0, burn - 0.6, Fx::Slag, tip, [-0.4, -0.6, -0.4], 1.5);
@@ -1312,7 +1535,7 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
     // ---- it gives: the lance is snatched away
     s.to(&mut h, beak.off([0.55, 0.40, -0.75]), 0.35, Ease::Out);
     s.go(q.plug, Dof::Size, runs - 0.1, 0.2, -0.96, Ease::In);
-    s.sound(runs, "arm.mill.tapped", beak, 1.0, 1.0);
+    s.sound(runs, "arm.mill.pour_start", beak, 1.0, 1.0);
     s.fx(runs - 0.1, 0.8, Fx::Slag, beak, [-0.5, -0.4, -0.5], 4.0);
     s.cue(runs, What::Jolt(0.2));
     // ---- the ribs shut, from below, and the belly gives it up: the beak glows from its root to its tip, and then it comes
@@ -1334,7 +1557,7 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
     }
     // over its lip into the runner, and along that: the head of it feels its way like something that is alive; and at the end it falls
     q.tap.runs(s, runs, runs + long, 0.35, 1.0);
-    let step = 0.34;
+    let step = 0.30;
     for (i, b) in q.gutter.into_iter().enumerate() {
         let t0 = runs + 0.35 + step * i as f32;
         s.go(b, Dof::Size, t0, step, 0.0, Ease::Line);
@@ -1347,13 +1570,13 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
     q.fall.runs(s, there + (last - there) * 0.80, last, high, 0.55);
     let lip = Spot::On(q.fall.top, Vec3::ZERO);
     let foot = Spot::On(q.fall.foot, Vec3::ZERO);
-    s.fx(there, last - there, Fx::Pour, lip, [0.0, -0.4, -1.0], 0.8);
+    s.fx(there, last - there, Fx::Pour, lip, [0.18, -0.5, -0.9], 0.8);
     s.fx(there + 0.4, last - there, Fx::Slag, foot, [0.0, 1.0, 0.0], 1.3);
     s.fx(there + 0.4, last - there, Fx::Embers, foot.off([0.0, 0.3, 0.0]), [0.0, 1.0, 0.0], 3.0);
-    s.fx(there + 0.4, last - there, Fx::Smoke, foot.off([0.0, 0.6, 0.0]), [0.0, 1.0, 0.0], 0.8);
-    for i in [1usize, 3, 5] { let at = Spot::On(q.gutter[i], Vec3::Y * 0.05); s.fx(runs + 0.8 + step * i as f32, long, Fx::Embers, at, [0.0, 1.0, 0.0], 1.4); s.fx(runs + 1.0 + step * i as f32, long - 1.0, Fx::Fire, at, [0.0, 1.0, 0.0], 0.35); }
-    s.hum_to(runs, long, "arm.on.mill.runner", Spot::On(q.gutter[3], Vec3::ZERO), [0.7, 0.5], [1.0, 0.9]);
-    s.hum_to(there, last - there, "arm.on.mill.pour", foot, [0.9, 0.6], [1.0, 0.8]);
+    s.fx(there + 0.4, last - there, Fx::Smoke, foot.off([0.0, 1.1, 0.0]), [0.0, 1.0, 0.0], 0.8);
+    s.sound(there, "arm.mill.lip", lip, 0.6, 0.9);
+    for i in [1usize, 4, 7] { let at = Spot::On(q.gutter[i], Vec3::Y * 0.05); s.fx(runs + 0.8 + step * i as f32, long, Fx::Embers, at, [0.0, 1.0, 0.0], 1.4); s.fx(runs + 1.0 + step * i as f32, long - 1.0, Fx::Fire, at, [0.0, 1.0, 0.0], 0.35); }
+    s.hum_to(runs, long, "arm.on.mill.bath", Spot::On(q.gutter[4], Vec3::ZERO), [0.9, 0.7], [1.0, 0.9]);
     s.lamp(q.runs, runs + 0.4, 2.0, 1.1);
     s.lamp(q.runs, runs + long + 1.0, 3.0, 0.0);
     s.lamp(q.beak_lamp, there, 0.25, 1.35);
@@ -1364,14 +1587,16 @@ fn tap(s: &mut Score, rig: &Rig, q: &Parts, _: &Spec, j: &Job) {
     s.deed(there + 4.0, Deed::Serve(1));
     s.say(runs + 5.0, Voice::Watcher, "tap");
     // (it coughs in the middle of it, and spits)
-    if s.dice.chance(0.6) { let a = runs + long * s.dice.range(0.35, 0.6); s.fx(a, 0.7, Fx::Slag, beak, [-0.6, 0.5, -0.8], 5.0); s.sound(a, "arm.mill.belch", beak, 0.7, 1.3); s.cue(a, What::Jolt(0.15)); }
-    // ---- the last of it; new clay
+    if s.dice.chance(0.6) { let a = runs + long * s.dice.range(0.35, 0.6); s.fx(a, 0.7, Fx::Slag, beak, [-0.6, 0.5, -0.8], 5.0); s.sound(a, "arm.mill.spit", beak, 1.0, 0.8); s.cue(a, What::Jolt(0.15)); }
+    // ---- the last of it; the tongue is drawn up; new clay
     let dry = last + 0.3;
+    s.go(q.tongue, Dof::RX, dry + 1.6, 2.4, DRAWN, Ease::Oil);
+    s.hum(dry + 1.6, 2.4, "arm.on.mill.chainrun", Spot::On(q.tongue, Vec3::ZERO), 0.5, 1.1);
     s.say(dry, Voice::Head, "tapped");
     h.t = h.t.max(dry + 0.5);
     s.point(&h, Way::To(beak), 0.5);
     s.to(&mut h, beak.off([-0.10, -0.30, -0.18]), 0.9, Ease::Soft);
-    for _ in 0..s.dice.int(2, 4) { s.to(&mut h, beak.off([0.0, -0.10, 0.0]), 0.18, Ease::Hit); s.sound(h.t, "arm.mill.clay", beak, 0.6, s.dice.clone().range(0.85, 1.15)); s.to(&mut h, beak.off([-0.06, -0.24, -0.10]), 0.4, Ease::Out); }
+    for _ in 0..s.dice.int(2, 4) { s.to(&mut h, beak.off([0.0, -0.10, 0.0]), 0.18, Ease::Hit); s.sound(h.t, "arm.mill.squelch", beak, 0.6, s.dice.clone().range(0.85, 1.15)); s.to(&mut h, beak.off([-0.06, -0.24, -0.10]), 0.4, Ease::Out); }
     s.go(q.plug, Dof::Heat, h.t - 1.4, 0.1, 0.0, Ease::Line);
     s.go(q.plug, Dof::Size, h.t - 1.2, 0.6, 0.0, Ease::Snap);
     s.home(&mut h, 1.2);
@@ -1397,7 +1622,7 @@ fn bank(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
             s.point(h, Way::dir([-x * 0.3, -0.7, 0.75]), 0.4);
             s.to(h, Spot::at([x * 0.74, 1.24, z - 0.25]), 0.7, Ease::Soft);
             s.to(h, Spot::at([x * s.dice.clone().range(0.10, 0.30), 1.10, z]), s.dice.clone().range(0.8, 1.4), Ease::Oil);
-            s.sound(h.t - 0.5, "arm.mill.rake", Spot::at([x * 0.4, 1.1, z]), 0.5, s.dice.clone().range(0.8, 1.2));
+            s.sound(h.t - 0.5, "arm.mill.crumble", Spot::at([x * 0.4, 1.1, z]), 0.5, s.dice.clone().range(0.8, 1.2));
             s.fx(h.t - 0.7, 0.8, Fx::Embers, Spot::at([x * 0.4, 1.1, z]), [0.0, 1.0, -0.5], 1.4);
             s.fx(h.t - 0.4, 0.9, Fx::Dust, Spot::at([x * 0.3, 1.1, z]), [0.0, 1.0, -0.4], 0.7);
             s.to(h, Spot::at([x * 0.55, 1.40, z - 0.40]), 0.6, Ease::Soft);
@@ -1441,7 +1666,7 @@ fn bank(s: &mut Score, rig: &Rig, q: &Parts, j: &Job) {
     let z = q.looks(s, z + 1.0, 0.35, 0.42, Ease::Snap);
     let z = q.looks(s, z + 1.2, 3.5, 0.03, Ease::Oil);
     s.say(z - 1.0, Voice::Head, "asleep");
-    s.hum_to(e, z - e + 3.0, "arm.on.mill.furnace_mouth", Spot::at([0.0, 1.2, -1.9]), [0.5, 0.3], [0.8, 0.6]);
+    s.hum_to(e, z - e + 3.0, "arm.on.mill.roar", Spot::at([0.0, 1.2, -1.9]), [0.5, 0.3], [0.8, 0.6]);
     s.home(a, 1.6);
     s.home(b, 1.6);
     let end = a.t.max(b.t).max(z + 1.5);

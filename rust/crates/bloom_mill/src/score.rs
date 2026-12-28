@@ -310,6 +310,8 @@ struct HoldPart {
     crush: Option<CrushPart>,
     /// only a head: `seat` is the end of its neck
     neck: bool,
+    /// from then on there is a trunk under it again, and `seat` is the bottom of their spine
+    whole: Option<f32>,
     /// a block: `seat` is its middle
     block: f32,
     /// nobody: a casting of the first of them, of such parts, and how hot it is
@@ -684,6 +686,10 @@ impl Score {
         self.holds[who as usize].neck = true;
         t
     }
+    /// Whoever was only a head ([`Score::perch`]) has a trunk under them from then on, and [`Score::seat`] is the bottom of their spine again: for whoever is put together.
+    pub fn whole(&mut self, who: u8, t: f32) {
+        self.holds[who as usize].whole = Some(t);
+    }
     /// They were pressed long ago: a block, half as wide as that. From now on `seat` means its middle, and their face looks out in front of it.
     pub fn block(&mut self, who: u8, half: f32) {
         while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
@@ -1017,7 +1023,11 @@ impl Score {
         }
         for (c, q) in &self.cords {
             let Some(o) = p.cords.get_mut(*c) else { continue };
-            if let Some(l) = &q.long { o.long = Some(l.at(t)); }
+            if let Some(l) = &q.long {
+                let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+                let (to, k) = (l.at(t), s(t / 0.7).min(s((self.long - t) / 0.7)));
+                o.long = Some(o.long.map_or(to, |was| was + (to - was) * k));
+            }
             for (t0, long, far) in &q.live {
                 let u = (t - t0) / long.max(0.01);
                 if (0.0..1.0).contains(&u) { o.live += far * (u * 7.0).min((1.0 - u) * 7.0).min(1.0); }
@@ -1034,6 +1044,10 @@ impl Score {
                 Some(b) => Rests { from: (a.v.at, a.v.turn), to: (b.v.at, b.v.turn), mix: b.e.at((t - a.t) / (b.t - a.t).max(1e-4)), arc: b.v.arc, grow: 1.0 },
                 None => Rests { from: (a.v.at, a.v.turn), to: (a.v.at, a.v.turn), mix: 1.0, arc: Vec3::ZERO, grow: 1.0 },
             };
+            // (from wherever it was by itself, and back there at the end)
+            let left = { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; 1.0 - s(t / 0.7).min(s((self.long - t) / 0.7)) };
+            p.rode.retain(|q| q.0 != *b);
+            if left > 0.0 { if let Some(was) = p.rides.iter().find(|q| q.0 == *b) { p.rode.push((*b, was.1, left)); } }
             p.rides.retain(|q| q.0 != *b);
             p.rides.push((*b, r));
         }
@@ -1089,7 +1103,7 @@ impl Score {
                 };
                 out.crush = Some(Crush { room: glam::Affine3A::from_rotation_translation(q, p), from: c.from, now: Vec3::new(c.walls[0].at(t), c.walls[1].at(t), c.walls[2].at(t)), fill: c.fill.at(t), nip: c.nip.as_ref().map(|n| (n.0.at(t), n.1)), heat: c.heat.at(t), line: c.line.at(t), through: c.through, torn: c.torn });
             }
-            out.neck = h.neck;
+            out.neck = h.neck && h.whole.is_none_or(|w| t < w);
             out.block = h.block;
             out.iron = h.iron.as_ref().map(|i| (i.0, i.1.at(t)));
             out.fist = [thread(&h.fist[0], t), thread(&h.fist[1], t)];

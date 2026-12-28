@@ -245,6 +245,7 @@ fn build(k: &mut Bench, s: &Spec) {
         }
     }));
     let _ = sledge;
+    if black { k.tube([-0.84, 3.52, 2.44], [0.84, 3.52, 2.44], 0.030, 6, S::LAMP_COLD); k.both(|k| { k.beam([0.86, 3.52, 2.44], [1.60, 3.40, 1.70], 0.05, 0.05, S::IRON); }); k.lamp([0.0, 3.46, 2.46], [0.55, 0.78, 1.0], 4.8); }
     // ---- the table before it
     k.within(glam::Affine3A::from_rotation_translation(lean(), NIP.into()), |k| {
         k.cube([0.0, -1.18, 0.075], [1.00, 1.66, 0.05], S::PLATE_DARK);
@@ -686,6 +687,7 @@ fn laid(s: &mut Score, rig: &Rig, j: &Job, d: &dock::Dock, o: &Over, w: &mut Was
         s.say(h.t - 0.8, Voice::Staff, "hair");
     }
     let t = s.meet(&mut [l, r]);
+    let t = if j.at != Vec3::ZERO && s.dice.chance(0.15 + 0.30 * j.cruel) { s.turns_to_you(&mut [&mut *l, &mut *r], j.at).max(t) } else { t };
     // the wheel, a turn or two: she looks at how thick they are, and then at the gap
     let half = 0.045 * k.min(1.2);
     let long = s.dice.range(1.1, 1.8);

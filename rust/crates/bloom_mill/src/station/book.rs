@@ -7,14 +7,14 @@
 //! `in` and `out.0`: the rail (`dock.rs`); `in.1`: the cup at the nape of the cowl, where the ladle comes; `out.1`: the figure, the bust, the railings, the plates: to the Store.
 //! The figure is their own body once more ([`Score::casting`]): somebody that comes after them all, and is nobody.
 
-use super::cast::{hand, Fingers, CLAW, CUP, FIST, FLAT, LOOSE, POINT};
+use super::cast::{hand, palm, Fingers, CLAW, CUP, FIST, FLAT, LOOSE, POINT};
 use super::*;
 use crate::arm::{Make as Look, Size, Tool};
 use crate::body::{Part, J};
 use crate::dice::stir;
 use crate::kit::{Id, F, P3};
 use crate::paint::{Stuff, Weave, HOLE};
-use crate::phrases::{tool_at, Hands};
+use crate::phrases::Hands;
 use crate::rig::{Reach, Spot, Way};
 use crate::score::{Deed, Dof, Ease, Fx, Hand, Voice, What, BEAT};
 use crate::stuff as S;
@@ -479,13 +479,6 @@ fn on_page(q: f32, shut: f32, at: P3) -> Vec3 {
 }
 fn turned(q: f32, shut: f32, way: P3) -> Vec3 {
     Quat::from_rotation_y((q * (OPEN + SHUT * shut)).to_radians()) * Vec3::from(way)
-}
-/// How far a hand has to be turned about the way it points for its palm to look there.
-fn palm(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, to: Vec3) -> f32 {
-    let d = way.normalize_or(Vec3::NEG_Y);
-    let a = tool_at(rig, arm, tip, d, 0.0).transform_vector3(Vec3::Z);
-    let b = (to - d * to.dot(d)).normalize_or(a);
-    a.cross(b).dot(d).atan2(a.dot(b)).to_degrees()
 }
 /// Where a hand lies when it holds the book: flat against the outside of its page, near where it opens; and the way it points there.
 fn cover(q: f32) -> (P3, P3) {

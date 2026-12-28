@@ -107,8 +107,17 @@ pub fn stream(k: &mut Bench, name: &str, from: P3, way: P3, to: P3, n: usize, r:
     let foot = k.on(crate::kit::BASE, |k| k.bone(&format!("{name}.foot"), to));
     let far = (k.rest_of(top).translation - k.rest_of(foot).translation).length();
     let l = (far / n as f32).max(0.05);
-    let one = k.cast(|k| { k.cone([0.0, -l * 0.80, 0.0], [0.0, l * 0.80, 0.0], r * 1.06, r * 0.94, 6, m); });
-    let links: Vec<Id> = (0..n).map(|i| { let q = k.free_bone(format!("{name}.{i}")); k.on(q, |k| k.put(&one, Affine3A::IDENTITY)); q }).collect();
+    // (broad as it leaves, and thinner the faster it falls; and never quite round)
+    let one = k.cast(|k| {
+        let ring = |y: f32, r: f32, t: f32| -> Vec<Vec3> { (0..7).map(|i| { let a = i as f32 / 7.0 * std::f32::consts::TAU + t; Vec3::new(a.sin() * r * (1.0 + 0.16 * (a * 2.0 + y * 9.0).sin()), y, a.cos() * r) }).collect() };
+        k.skin(&[ring(-l * 0.80, r * 0.92, 0.5), ring(-l * 0.28, r * 1.05, 0.2), ring(l * 0.24, r * 0.93, -0.1), ring(l * 0.80, r * 1.04, -0.4)], [true, true], m);
+    });
+    let links: Vec<Id> = (0..n).map(|i| {
+        let q = k.free_bone(format!("{name}.{i}"));
+        let w = 1.30 - 0.45 * (i as f32 / n as f32).sqrt();
+        k.on(q, |k| k.put(&one, Affine3A::from_scale_rotation_translation(Vec3::new(w, 1.0, w), Quat::from_rotation_y(i as f32 * 2.1), Vec3::ZERO)));
+        q
+    }).collect();
     k.joins.push(Join::Cord(Cord { links, a: (top, Vec3::ZERO, way.into()), b: (foot, Vec3::ZERO, Vec3::Y), long: 0.0, stiff: 2.6, hang: 0.0, chain: false, live: 0.012 }));
 }
 impl Stream {
@@ -126,11 +135,15 @@ impl Stream {
             let b = self.first + i as Id;
             s.mine(b);
             if s.now(b, Dof::Size, t) == 0.0 { s.set(b, Dof::Size, -1.0); }
-            s.go(b, Dof::Size, t + fall(i), 0.07, thick - 1.0, Ease::Out);
+            s.go(b, Dof::Wide, (t + fall(i) - 0.02).max(0.0), 0.02, thick * 0.5 - 1.0, Ease::Line);
+            s.go(b, Dof::Size, t + fall(i), 0.06, 0.0, Ease::Out);
+            s.go(b, Dof::Wide, t + fall(i), 0.18, thick - 1.0, Ease::Out);
             // (it is never quite as thick twice)
             let mut q = t + fall(i) + 0.3;
-            while q < end { let v = thick * s.dice.range(0.82, 1.16) - 1.0; s.go(b, Dof::Size, q, 0.4, v, Ease::Soft); q += 0.55; }
-            s.go(b, Dof::Size, end + fall(i), 0.16, -1.0, Ease::In);
+            while q < end { let v = thick * s.dice.range(0.80, 1.18) - 1.0; s.go(b, Dof::Wide, q, 0.3, v, Ease::Soft); q += 0.42; }
+            // (and it does not stop: it thins, and tears)
+            s.go(b, Dof::Wide, end - 0.12 + fall(i), 0.26, thick * 0.35 - 1.0, Ease::In);
+            s.go(b, Dof::Size, end + fall(i) + 0.05 * ((i * 5) % 3) as f32, 0.14, -1.0, Ease::In);
         }
         t + fall(self.n - 1)
     }
@@ -159,14 +172,14 @@ impl Crane {
         let (dx, dz) = (x - s.now(self.crab, Dof::X, t), z - s.now(self.bridge, Dof::Z, t));
         let long = |d: f32| (d.abs() / speed.max(0.05) + 0.5).max(0.6);
         let (a, b) = (if dx.abs() > 0.01 { long(dx) } else { 0.0 }, if dz.abs() > 0.01 { long(dz) } else { 0.0 });
-        if a > 0.0 { s.go(self.crab, Dof::X, t, a, x, e); s.hum(t, a, "arm.on.mill.crab", Spot::On(self.crab, Vec3::ZERO), 0.45, 1.0); }
+        if a > 0.0 { s.go(self.crab, Dof::X, t, a, x, e); s.hum(t, a, "arm.on.mill.crane", Spot::On(self.crab, Vec3::ZERO), 0.45, 1.0); }
         if b > 0.0 { s.go(self.bridge, Dof::Z, t, b, z, e); s.hum(t, b, "arm.on.mill.bridge", Spot::On(self.crab, Vec3::ZERO), 0.7, 0.8); }
         t + a.max(b)
     }
     /// The ropes run until what hangs on them is so many metres above (below nought: under) where it rests.
     pub fn hoists(&self, s: &mut Score, t: f32, secs: f32, y: f32, e: Ease) -> f32 {
         let up = y > s.now(self.hoist, Dof::Y, t);
-        s.hum_to(t, secs, "arm.on.mill.hoist", Spot::On(self.crab, Vec3::ZERO), [0.5, 0.45], if up { [0.8, 1.1] } else { [1.15, 0.9] });
+        s.hum_to(t, secs, "arm.on.mill.hoistmotor", Spot::On(self.crab, Vec3::ZERO), [0.5, 0.45], if up { [0.8, 1.1] } else { [1.15, 0.9] });
         s.go(self.hoist, Dof::Y, t, secs, y, e)
     }
     /// What hangs, swings: by how the crab has been moved, and by whatever knocks against it (`kicks`: when, and how fast it is set going along x and z, in metres a second).
@@ -208,33 +221,64 @@ impl Crane {
 }
 /// How high over the rails of a bridge its ropes come off the drum.
 pub const DRUM: f32 = 1.20;
-/// The bridge and the crab of a crane whose rails lie at `high`: two lattice girders so long, their middle at x = `mid`, a carriage at either end, an engine, a drum with a rope on it. What hangs is made by
-/// `load` on the part `hoist`, whose joint rests `rest` above the floor; `cab` is made on the crab. Says which parts the ropes go between: the crab (from [`DRUM`]) and the hoist.
-#[allow(clippy::too_many_arguments)]
-pub fn crane(k: &mut Bench, s: &Spec, high: f32, long: f32, mid: f32, rest: f32, wide: f32, cab: impl FnOnce(&mut Bench), load: impl FnOnce(&mut Bench)) -> (Id, Id) {
+/// How high over the floor of the foundry the two rails lie on which its cranes run, one behind the other: under the feet of whoever comes by on the Line, and over the rim of the breaking deck.
+pub fn rails(s: &Spec) -> f32 {
+    if s.house == 1 { 6.4 } else { 7.4 }
+}
+/// How far to either side of the middle they lie. (`Spec::long` is how wide the shaft is, and there are columns in its corners.)
+pub fn apart(s: &Spec) -> f32 {
+    s.long.max(9.0) * 0.5 - 1.15
+}
+/// How far to either side a crab can go.
+pub fn reach(s: &Spec) -> f32 {
+    apart(s) - 1.15
+}
+/// The rails themselves, from one z to another, and what carries them: ribs as high as a house that stand in the floor in pairs, at these places. Whoever stands between them stands in a chest.
+pub fn runway(k: &mut Bench, s: &Spec, from: f32, to: f32, ribs: &[f32]) {
+    let (h, high) = (apart(s), rails(s));
+    let bone = if s.house == 1 { S::BLACK_IRON.lit(1.2) } else { S::BONE };
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    k.both(|k| {
+        k.beam([h + 0.07, high - 0.05, from], [h + 0.07, high - 0.05, to], 0.10, 0.10, S::STEEL);
+        k.beam([h + 0.07, high - 0.27, from], [h + 0.07, high - 0.27, to], 0.22, 0.34, S::BLACK_IRON);
+        for z in [from + 0.05, to - 0.05] { k.cube([h + 0.07, high + 0.10, z], [0.30, 0.42, 0.14], S::HAZARD); }
+        for z in ribs {
+            let z = *z;
+            k.gut(&[(v(h + 0.62, 0.10, z), 0.24), (v(h + 0.70, 0.50, z), 0.15), (v(h + 0.86, high * 0.30, z + 0.03), 0.145), (v(h + 0.88, high * 0.60, z - 0.02), 0.155), (v(h + 0.62, high - 0.75, z), 0.17), (v(h + 0.10, high - 0.42, z), 0.13)], 8, bone);
+            k.stand([h + 0.62, 0.0, z], [0.74, 0.12, 0.74], S::BLACK_IRON);
+            // (one has cracked, and has been splinted)
+            if (z * 7.0) as i32 % 3 == 0 { k.gut(&[(v(h + 1.00, high * 0.24, z), 0.05), (v(h + 1.06, high * 0.44, z), 0.055), (v(h + 1.00, high * 0.62, z), 0.045)], 6, S::STEEL); for y in [0.28f32, 0.42, 0.57] { k.tube([h + 0.87, high * y - 0.05, z], [h + 0.87, high * y + 0.05, z], 0.20, 9, S::RUSTED); } }
+            k.tendons([h + 0.80, high * 0.62, z], [h + 0.07, high - 0.46, z - 0.75], [h + 0.07, high - 0.46, z + 0.75], 4, 0.032, S::SINEW_DARK);
+        }
+    });
+}
+/// The bridge and the crab of a crane on those rails: two lattice girders, a carriage at either end, an engine, a drum with a rope on it. What hangs is made by `load` on the part `hoist`, whose joint
+/// rests `rest` above the floor; `cab` is made on the crab. Says which parts the ropes go between: the crab (from [`DRUM`]) and the hoist.
+pub fn crane(k: &mut Bench, s: &Spec, rest: f32, wide: f32, cab: impl FnOnce(&mut Bench), load: impl FnOnce(&mut Bench)) -> (Id, Id) {
     let bone = if s.house == 1 { S::BLACK_IRON } else { S::BONE };
     let plate = if s.house == 1 { S::PLATE_DARK } else { S::PLATE_RUST };
+    let (high, h) = (rails(s), apart(s));
     let bridge = k.bone("bridge", [0.0, high, 0.0]);
-    k.on(bridge, |k| k.moved([mid, 0.0, 0.0], |k| {
-        let h = long * 0.5;
+    k.on(bridge, |k| {
         for z in [-wide, wide] {
             k.girder([-h, 0.55, z], [h, 0.55, z], 0.62, 0.085, S::BLACK_IRON);
             // the rail on top of it
             k.beam([-h, 0.90, z], [h, 0.90, z], 0.10, 0.09, S::STEEL);
         }
-        // ---- a carriage at each end, on two wheels, that runs along the wall
+        // ---- a carriage at each end, on two wheels
         k.both(|k| {
-            k.cube([h - 0.12, 0.52, 0.0], [0.34, 0.42, wide * 2.0 + 1.5], S::PLATE_DARK).band(crate::kit::F::Sides, 0.02, 0.08, S::HAZARD);
-            for z in [-wide - 0.42, wide + 0.42] { k.tube([h - 0.02, 0.24, z], [h + 0.16, 0.24, z], 0.26, 10, S::STEEL); }
+            k.cube([h - 0.12, 0.52, 0.0], [0.34, 0.42, wide * 2.0 + 1.2], S::PLATE_DARK).band(F::Sides, 0.02, 0.08, S::HAZARD);
+            for z in [-wide - 0.36, wide + 0.36] { k.tube([h - 0.02, 0.24, z], [h + 0.16, 0.24, z], 0.24, 10, S::STEEL); }
             // (what the bridge is carried by has grown fast to it)
             k.tendons([h - 0.2, 0.70, 0.0], [h - 1.3, 0.88, -wide], [h - 1.3, 0.88, wide], 4, 0.035, S::SINEW_DARK);
         });
-        // ---- a walk along it, with a rail nobody holds on to
-        k.sheet([-h + 0.3, 0.92, wide + 0.10], [long - 0.6, 0.0, 0.0], [0.0, 0.0, 0.55], S::GRATE);
-        k.railing([-h + 0.3, 0.92, wide + 0.64], [h - 0.3, 0.92, wide + 0.64], 0.95, S::IRON);
-        k.socket("rail.l", [-h + 0.02, -0.02, 0.0], [-1.0, 0.0, 0.0]);
-        k.socket("rail.r", [h - 0.02, -0.02, 0.0], [1.0, 0.0, 0.0]);
-    }));
+        // ---- a walk along it; nobody could stand upright there, for the Line goes by over it
+        k.sheet([-h + 0.3, 0.92, wide + 0.10], [h * 2.0 - 0.6, 0.0, 0.0], [0.0, 0.0, 0.45], S::GRATE);
+        k.beam([-h + 0.3, 1.22, wide + 0.53], [h - 0.3, 1.22, wide + 0.53], 0.04, 0.04, S::IRON);
+        for i in 0..4 { let x = (h - 0.3) * (i as f32 / 1.5 - 1.0); k.beam([x, 0.92, wide + 0.53], [x, 1.22, wide + 0.53], 0.035, 0.035, S::IRON); }
+        k.socket("rail.l", [-h - 0.07, -0.02, 0.0], [-1.0, 0.0, 0.0]);
+        k.socket("rail.r", [h + 0.07, -0.02, 0.0], [1.0, 0.0, 0.0]);
+    });
     let crab = k.on(bridge, |k| k.bone("crab", [0.0; 3]));
     k.on(crab, |k| {
         // ---- four wheels on the bridge, a frame, a drum
@@ -244,10 +288,10 @@ pub fn crane(k: &mut Bench, s: &Spec, high: f32, long: f32, mid: f32, rest: f32,
         k.tube([-0.60, 1.38, 0.0], [0.60, 1.38, 0.0], 0.25, 12, S::IRON);
         k.tube([-0.40, 1.38, 0.0], [0.40, 1.38, 0.0], 0.29, 12, S::COIL.dyed(0x505050, 0.8).lit(0.6));
         for x in [-0.64, 0.64] { k.cube([x, 1.30, 0.0], [0.10, 0.44, 0.40], plate); k.gear([x * 1.14, 1.38, 0.0], [1.0, 0.0, 0.0], 0.34, 18, 0.05, 0.07, S::IRON); }
-        k.cube([0.30, 1.46, wide * 0.72], [0.70, 0.36, 0.36], S::PLATE_DARK).vents(crate::kit::F::Sides, [0.10, 0.12], [0.03, 0.14], [0.09, 0.0], [5, 1], crate::paint::VOID);
+        k.cube([0.30, 1.42, wide * 0.72], [0.70, 0.30, 0.36], S::PLATE_DARK).vents(F::Sides, [0.10, 0.12], [0.03, 0.14], [0.09, 0.0], [5, 1], crate::paint::VOID);
         // ---- it is humped: there are vertebrae over the drum
-        k.spine(&[[-0.95, 1.24, 0.0], [-0.50, 1.74, 0.0], [0.0, 1.90, 0.0], [0.50, 1.74, 0.0], [0.95, 1.24, 0.0]], [0.0, 1.0, 0.0], 0.26, 0.26, bone);
-        k.ribs([-0.45, 1.70, 0.0], [0.45, 1.70, 0.0], [0.0, 1.0, 0.0], 4, 1.25, 0.60, 0.035, bone);
+        k.spine(&[[-0.95, 1.22, 0.0], [-0.50, 1.62, 0.0], [0.0, 1.74, 0.0], [0.50, 1.62, 0.0], [0.95, 1.22, 0.0]], [0.0, 1.0, 0.0], 0.24, 0.22, bone);
+        k.ribs([-0.45, 1.58, 0.0], [0.45, 1.58, 0.0], [0.0, 1.0, 0.0], 4, 1.20, 0.54, 0.035, bone);
         cab(k);
         let swing = k.bone("swing", [0.0, DRUM, 0.0]);
         let hoist = k.on(swing, |k| k.bone("hoist", [0.0, rest - high - DRUM, 0.0]));

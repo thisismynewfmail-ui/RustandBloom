@@ -107,6 +107,8 @@ pub struct Sight {
     pub was: Vec<f32>,
     /// whose it is: 0 nobody's, 1 the body's, 2 the face's; and 3 what has run out of it at the edge
     pub whose: Vec<u8>,
+    /// where it was before anything was pressed, and of which of the things that went in: two that were not beside one another then have an edge between them
+    pub place: Vec<(Vec3, u16)>,
 }
 /// So many points to a metre of it.
 pub const FINE: f32 = 128.0;
@@ -240,6 +242,8 @@ impl Plates {
     }
 }
 
+/// Two points beside one another that were so far apart before are not of one piece, metres.
+const EDGED: f32 = 0.060;
 const INK: [f32; 3] = [0.0045, 0.0035, 0.0030];
 const OILY: [f32; 3] = [0.0120, 0.0075, 0.0040];
 const DUST: [f32; 3] = [0.0750, 0.0480, 0.0280];
@@ -283,7 +287,7 @@ impl Work<'_> {
         let mut out: Vec<Sight> = SIDES[..self.sides].iter().map(|s| {
             let (w, h) = dots(self.room, s, self.fine);
             let n = (w * h) as usize;
-            Sight { w, h, px: vec![[0; 4]; n], m: vec![-1.0; n], was: vec![9.0; n], whose: vec![0; n] }
+            Sight { w, h, px: vec![[0; 4]; n], m: vec![-1.0; n], was: vec![9.0; n], whose: vec![0; n], place: vec![(Vec3::ZERO, 0); n] }
         }).collect();
         let flat = self.form == Form::Plate;
         for (k, (s, q)) in skins.iter().zip(now).enumerate() {
@@ -317,6 +321,7 @@ impl Work<'_> {
                             if col[3] < 128 { continue; }
                             for z in 0..3 { col[z] = (col[z] as u32 * s.tint[i[0]][z] as u32 / 255) as u8; }
                             (o.m[j], o.px[j], o.was[j], o.whose[j]) = (m, col, own[0] * g[0] + own[1] * g[1] + own[2] * g[2], 1 + face as u8);
+                            o.place[j] = (s.pos[i[0]] * g[0] + s.pos[i[1]] * g[1] + s.pos[i[2]] * g[2], if face { 0 } else { k as u16 });
                         }
                     }
                 }
@@ -425,11 +430,22 @@ impl Work<'_> {
             let mut out = vec![Dab::default(); n];
             // ---- where one thing lies over another it is dark: along the edge of it, and less and less
             const R: i32 = 6;
+            let place = |j: usize| { let (o, t) = at(j); o.place[t] };
             let gap: Vec<f32> = (0..n).map(|j| {
                 if !there(j) { return 0.0; }
                 let (x, y) = (j as i32 % w, j as i32 / w);
                 let here = was(j);
                 let mut k = 0.0f32;
+                // (and an arm that lies flat on a knee has an outline all the same)
+                if whose(j) == 1 && o.whose[j] == 1 {
+                    let a = place(j);
+                    for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                        let q = ji(x + dx, y + dy);
+                        if q == j || roots[q] != roots[j] || o.whose[q] != 1 || whose(q) == 0 { continue; }
+                        let b = place(q);
+                        if (a.1 != b.1 || a.0.distance_squared(b.0) > EDGED * EDGED) && (here, j) > (was(q), q) { k = 0.80; }
+                    }
+                }
                 for dy in -R..=R { for dx in -R..=R {
                     let far = ((dx * dx + dy * dy) as f32).sqrt();
                     if far < 0.5 || far > R as f32 || x + dx < 0 || x + dx >= w || y + dy < 0 || y + dy >= h { continue; }

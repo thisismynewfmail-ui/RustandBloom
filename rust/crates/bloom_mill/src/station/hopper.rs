@@ -252,7 +252,7 @@ fn build(k: &mut Bench, s: &Spec) {
     dock::build(k, s);
 }
 /// An arm or a leg that was somebody's, from its root down.
-fn lost(k: &mut Bench, seed: u64) {
+pub(super) fn lost(k: &mut Bench, seed: u64) {
     let mut d = Dice::new(mix(seed ^ 0x1057));
     let leg = d.chance(0.45);
     let (m, j) = (*d.pick(&[S::SHELL, S::SHELL.lit(0.7), S::WARNING, S::ENAMEL, S::SHELL.dyed(0x3B4C7C, 0.8).lit(0.5), S::PLATE_DARK]), S::BLACK_IRON);
@@ -414,9 +414,7 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     let goes = j.option <= 2;
     let new = !bit(from);
     let sink = goes && !new;
-    // (whoever goes down is counted first, however many they are)
-    let first = if j.option == 1 { several(j) } else { goes as u8 };
-    let mut others: Vec<Other> = (0..24u16).filter(|n| bit(*n) && !(goes && *n == from)).enumerate().map(|(i, n)| Other { who: i as u8 + first, from: n, to: if sink { sinks(from, n) } else { n } }).collect();
+    let mut others: Vec<Other> = (0..24u16).filter(|n| bit(*n) && !(goes && *n == from)).enumerate().map(|(i, n)| Other { who: i as u8 + goes as u8, from: n, to: if sink { sinks(from, n) } else { n } }).collect();
     // (whoever asks and says nobody means the one at the desk's place)
     if !goes && others.is_empty() && j.has != 0 { others.push(Other { who: 0, from, to: from }); }
     for o in &others {
@@ -541,7 +539,7 @@ fn gulps(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, o
             if last { break; }
         }
     }
-    goes_down(s, j, g, m, 0, t, &arms, others, lands);
+    goes_down(s, j, g, m, h, 0, t, &arms, others, lands);
 }
 
 /// They come: by the rail, and are let go over it, one cuff after another; or they fall out of a pipe. Says when they lie in it.
@@ -578,7 +576,8 @@ fn comes_in(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand
     up(s, t - 1.5);
     if alive { s.say(t - 0.8, Voice::Head, "new"); }
     // ---- lower, till their feet are among the hands
-    let by = 0.35 + 0.55 * j.cruel;
+    // (or, whoever sees no need for that, holds them high up over it, and lets go)
+    let by = 1.25 - 0.85 * j.cruel;
     let t = d.lowers(s, t + 0.2, m.secsish(0.9 + by), by);
     s.sees(0, t - 1.0, Some(Spot::at([0.0, 0.2, 0.0])));
     s.cue(t, What::Dread(0.35));
@@ -589,6 +588,42 @@ fn comes_in(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand
     }
     if alive { s.say(t + 0.3, Voice::Victim, "over"); }
     let mut t = t + m.secsish(0.5 + 1.1 * j.cruel);
+    if j.cruel < 0.35 {
+        // ---- whoever runs it this time does not let them fall. A hand is laid round them first; then all four let go at once; and they are put down among the others, as one puts down a cup
+        h.t = t - 1.3;
+        let mid = Spot::limb(J::Chest, [0.0, -0.10, 0.17]);
+        s.point(h, Way::Dir(Vec3::new(-0.15, -0.35, -1.0).normalize()), 0.7);
+        s.open(h, 0.85, 0.4, Ease::Soft);
+        s.to(h, mid.off([0.0, 0.12, 0.45]), m.secsish(0.9), Ease::Soft);
+        s.to(h, mid, m.secsish(0.5), Ease::Stalk);
+        s.open(h, 0.22, 0.5, Ease::Oil);
+        s.wait(h, 0.5);
+        if alive { s.say(h.t - 0.4, Voice::Head, "gently"); }
+        t = t.max(h.t);
+        for (w, c) in [(J::WristL, d.cuffs[0]), (J::WristR, d.cuffs[1]), (J::AnkleL, d.loops[0]), (J::AnkleR, d.loops[1])] { if s.pinned(0, w).is_some() { d.lets_go(s, w, t); s.pin(0, w, t, 0.2, Spot::On(c, Vec3::ZERO), 0.0, Ease::Out); } }
+        s.fight(0, t, 0.6, 0.25);
+        let turned = Quat::from_rotation_y(s.dice.range(-0.5, 0.5)) * Quat::from_rotation_x(0.35);
+        let e = puts(s, 0, has, tall, t + 0.1, m.secsish(1.8), *lands, turned, Ease::Soft);
+        g.heaves(s, e - 0.2, 0.05, 1.4);
+        for o in others { for (w, _, _) in ARMS { if let Some(p) = s.pinned(o.who, w) { s.pin(o.who, w, e - 0.6, 0.3, p, 0.0, Ease::Out); } } }
+        d.sends_off(s, e - 0.9);
+        h.t = e;
+        s.open(h, 0.9, 0.4, Ease::Out);
+        s.wait(h, 0.3);
+        // (and a lock of hair is put back behind an ear)
+        if has & 1 != 0 {
+            let x = s.dice.sign();
+            let ear = |y: f32, z: f32| Spot::limb(J::Head, [x * 0.23, y, z]);
+            s.point(h, Way::Dir(Vec3::new(-0.10, -0.90, -0.30).normalize()), 0.7);
+            s.to(h, ear(0.34, -0.20), m.secsish(0.7), Ease::Soft);
+            s.to(h, ear(0.14, -0.14), m.secsish(0.6), Ease::Soft);
+            s.to(h, ear(0.12, 0.04), m.secsish(0.6), Ease::Soft);
+            s.sees(0, h.t - 1.0, Some(Spot::On(rig.arms[0].tool, Vec3::NEG_Y * 0.4)));
+        }
+        s.home(h, 1.3);
+        if alive { s.say(e + 0.7, Voice::Victim, "fell"); }
+        return e + 1.2;
+    }
     // ---- the hand takes hold of them round the middle, and turns them a little, as one looks at fruit
     if s.dice.chance(0.3 + 0.5 * j.cruel) {
         h.t = t - 1.0;
@@ -645,7 +680,7 @@ fn comes_in(s: &mut Score, rig: &Rig, j: &Job, g: &Crop, m: &Hands, h: &mut Hand
 
 /// Feet, hips, shoulders, hands; and then the rings, and the talons, and the spout. It is all one swallow.
 #[allow(clippy::too_many_arguments)]
-fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms: &[(J, f32)], others: &[Other], from: Vec3) -> f32 {
+fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, who: u8, t: f32, arms: &[(J, f32)], others: &[Other], from: Vec3) -> f32 {
     let (has, tall) = (if who == 0 { j.has } else { 63 }, if who == 0 { j.tall.clamp(1.2, 2.5) } else { 1.65 });
     let k = tall / 1.65;
     let alive = j.awake && has & 1 != 0;
@@ -671,6 +706,18 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
             s.pin(who, *w, t - 0.2 + 0.2 * i as f32, 0.35, edge, 0.9, Ease::Snap);
         }
         s.fight(who, t, 0.3, 1.0);
+        // ---- two sorts of people run this. The one lays a hand over their eyes; the other puts it on the crown of their head, and leans
+        let (hides, leans) = (alive && j.cruel < 0.35, has & 1 != 0 && j.cruel > 0.62);
+        let on = |y: f32, z: f32| Spot::limb(J::Head, [0.0, y, z]);
+        if hides || leans {
+            h.t = h.t.max(t - 1.2);
+            s.point(h, Way::Dir(if hides { Vec3::new(-0.10, -0.85, 0.45) } else { Vec3::new(-0.15, -1.0, -0.10) }.normalize()), 0.7);
+            s.open(h, if hides { 0.55 } else { 0.35 }, 0.5, Ease::Soft);
+            s.to(h, if hides { on(0.48, -0.24) } else { on(0.62, 0.04) }, m.secsish(0.9), Ease::Soft);
+            s.to(h, if hides { on(0.02, -0.265) } else { on(0.33, 0.02) }, m.secsish(0.5), if hides { Ease::Soft } else { Ease::Hit });
+            if hides { s.say(h.t - 0.3, Voice::Head, "eyes"); s.fight(who, h.t, 0.8, 0.35); t = t.max(h.t + 0.3); }
+            if leans { s.sound(h.t, "arm.mill.lean", on(0.33, 0.0), 0.7, 0.9); s.cue(h.t, What::Hurt(0.2)); s.say(h.t, Voice::Head, "down"); t = t.max(h.t - 0.1); s.shake(h, 1.6, 0.010, 18.0); }
+        }
         t += m.secsish(0.35 + 0.6 * j.cruel);
         // hips
         t = puts(s, who, has, tall, t, m.secsish(0.55), low(-0.32 * k), up, Ease::Oil);
@@ -683,6 +730,7 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
         if s.dice.chance(0.40) {
             for i in 0..s.dice.int(1, 2) {
                 let q = puts(s, who, has, tall, t, 0.22, low(-0.38 * k), up, Ease::Hit);
+                if leans { s.sound(q, "arm.mill.press", on(0.33, 0.0), 0.5, 1.1); }
                 g.wave(s, t, 0, 3, 0.10, 0.30);
                 s.sound(q, "arm.mill.strain", Spot::At(low(0.0)), 0.7, 0.8 + 0.1 * i as f32);
                 s.cue(q, What::Hurt(0.35));
@@ -693,12 +741,44 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
         t = puts(s, who, has, tall, t, m.secsish(0.5), low(-0.62 * k), up, Ease::In);
         g.wave(s, t - 0.25, 0, 5, 0.12, 0.26);
         s.sees(who, t - 0.4, Some(Spot::at([0.2, 2.6, -1.6])));
-        // hands: for as long as they last
+        if hides || leans {
+            h.t = h.t.max(t - 0.15);
+            s.open(h, 0.9, 0.35, Ease::Out);
+            s.to(h, Spot::At(Vec3::new(0.18, 0.80, 0.15)), m.secsish(0.6), Ease::Soft);
+            if hides { s.open(h, 1.0, 0.3, Ease::Soft); s.wait(h, m.secsish(1.2)); }
+            s.home(h, 1.2);
+        }
+        // hands: for as long as they last. Now and then there is somebody who takes one of them
         if arms.len() > 0 {
             let hang = m.secsish(0.5 + 1.2 * j.fight + 0.5 * j.cruel);
             if alive { s.say(t + hang * 0.4, Voice::Victim, "hands"); }
             let mut e = t + hang;
-            for (i, (w, side)) in arms.iter().enumerate() {
+            let mate = others.iter().filter(|o| { let p = lies(o.to).0; p.y < 1.25 && p.with_y(0.0).length() < 1.15 }).min_by(|a, b| { let d = |o: &Other| lies(o.to).0.distance(Vec3::new(0.0, 0.5, -0.1)); d(a).total_cmp(&d(b)) }).copied().filter(|_| s.dice.clone().chance(0.62));
+            if let Some(o) = mate {
+                let p = lies(o.to).0;
+                let n = if arms.len() > 1 && p.x < 0.0 { 0 } else { arms.len() - 1 };
+                let hold = |y: f32| Spot::At(Vec3::new(p.x * 0.40, y, p.z * 0.40));
+                let hers = if p.x < 0.0 { J::WristR } else { J::WristL };
+                s.pin(o.who, hers, t - 0.7, 0.45, hold(0.42), 0.88, Ease::Snap);
+                s.pin(who, arms[n].0, t - 0.5, 0.35, hold(0.34), 0.92, Ease::Snap);
+                s.sound(t - 0.2, "arm.mill.finger", hold(0.4), 0.5, 0.9);
+                s.sees(o.who, t - 0.6, Some(Spot::Of(who, J::Head, Vec3::ZERO)));
+                s.sees(who, t - 0.2, Some(Spot::Of(o.who, J::Head, Vec3::ZERO)));
+                s.fight(o.who, t - 0.6, 0.3, 0.9);
+                e += m.secsish(0.9);
+                // (it is drawn down, both of them; and then it is one)
+                s.pin(o.who, hers, t, e - t, hold(0.20), 0.88, Ease::In);
+                s.pin(who, arms[n].0, t, e - t, hold(0.12), 0.92, Ease::In);
+                s.pin(who, arms[n].0, e, 0.18, hold(-0.15), 0.0, Ease::Out);
+                s.sound(e, "arm.mill.slip", hold(0.2), 0.6, 1.0);
+                s.say(e - 0.8, Voice::Watcher, "held");
+                // (its hand stays where it was, and is looked at)
+                s.pin(o.who, hers, e + 0.1, 0.5, hold(0.52), 0.8, Ease::Soft);
+                s.sees(o.who, e + 0.6, Some(Spot::Of(o.who, hers, Vec3::ZERO)));
+                s.pin(o.who, hers, e + 2.6, 0.8, hold(0.52), 0.0, Ease::Soft);
+            }
+            let mated = mate.map(|o| if arms.len() > 1 && lies(o.to).0.x < 0.0 { 0 } else { arms.len() - 1 });
+            for (i, (w, side)) in arms.iter().enumerate().filter(|(i, _)| Some(*i) != mated) {
                 let edge = Vec3::new(side * 0.56, 0.16, if i == 0 { -0.46 } else { -0.38 });
                 s.pin(who, *w, e, 0.25, Spot::At(edge * 0.85 - Vec3::Y * 0.14), 0.6, Ease::In);
                 s.pin(who, *w, e + 0.25, 0.15, Spot::At(edge * 0.6 - Vec3::Y * 0.4), 0.0, Ease::Out);
@@ -754,15 +834,11 @@ fn goes_down(s: &mut Score, j: &Job, g: &Crop, m: &Hands, who: u8, t: f32, arms:
     e
 }
 
-/// How many go down when the gate stands open: `Job::much`, an eighth for each of them but the first.
-fn several(j: &Job) -> u8 {
-    4u8.min(1 + (j.much.max(0.0) * 7.9) as u8).max(1)
-}
 /// Four at once, if there are four: the gate stands open and everything is wide.
 fn bolts(s: &mut Score, j: &Job, g: &Crop, m: &Hands, h: &mut Hand, others: &[Other]) {
     g.points(s, 0.1, j.kind);
     g.looks(s, 0.1, 0.6, 134.0, 0.0);
-    let n = several(j);
+    let n = 4u8.min(1 + (j.much.max(0.0) * 7.9) as u8).max(1);
     let has = if j.has & 2 != 0 { Part::ArmL.bit() } else { j.has };
     let start = |i: u8| lies(j.place as u16 + i as u16 * 2);
     if has != 0 { for i in 0..n { let (at, q) = start(i); puts(s, i, has, 1.65, 0.0, 0.0, at, q, Ease::Line); } }
@@ -1074,6 +1150,12 @@ pub const LINES: &[Line] = &[
     says(Voice::Head, "new", Exact, "Forty-one kilos. The slip says forty-three. What have you left behind, dear?"),
     says(Voice::Head, "ripe", Any, "A little firm round the middle. That gives, with waiting."),
     says(Voice::Head, "ripe", Fond, "There, there. I only want to know whether you are done."),
+    says(Voice::Head, "gently", Any, "I have got you. I have got you. Mind the others, now."),
+    says(Voice::Head, "gently", Soft, "There. That was only a step. It is only the one step."),
+    says(Voice::Head, "eyes", Any, "Shut your eyes. I will do it with you."),
+    says(Voice::Head, "eyes", Soft, "Do not look down there. Look at my hand. It is only my hand."),
+    says(Voice::Head, "down", Any, "Down with you. Down. Down."),
+    says(Voice::Head, "down", Sour, "In you go. I have not got all day to be hungry in."),
     says(Voice::Head, "turn", Any, "You, I think. Yes. You have been looking at me."),
     says(Voice::Head, "turn", Exact, "In the order in which you came. I do keep to that."),
     says(Voice::Head, "turn", Sour, "Whichever is nearest. I am not choosing. It is late."),
@@ -1130,6 +1212,8 @@ pub const LINES: &[Line] = &[
     says(Voice::Victim, "me", Numb, "It is not for me. Move your head, dear, then it can see you better."),
     says(Voice::Victim, "found", Any, "It is you. You came. You really came down here."),
     says(Voice::Victim, "found", Talks, "I kept your key. I have got it in my hand. I did not let go of it once."),
+    says(Voice::Watcher, "held", Any, "I have got her. I have got her. I have not got her."),
+    says(Voice::Watcher, "held", Warns, "Let go! Let go, or it will have me as well!"),
     says(Voice::Watcher, "take_me", Any, "And me. I have hold of you, I am coming too. I am coming too."),
     says(Voice::Watcher, "take_me", Bargains, "I am lighter! Take me, I am lighter!"),
     says(Voice::Watcher, "dark", Any, "Leave the lamp. You need not take anybody. Only leave the lamp."),

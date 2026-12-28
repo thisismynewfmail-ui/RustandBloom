@@ -14,7 +14,7 @@ use crate::arm::{Make as Look, Size, Tool};
 use crate::dice::{mix, stir, Dice};
 use crate::kit::{Id, BASE, F, P3};
 use crate::paint::Stuff;
-use crate::phrases::Hands;
+use crate::phrases::{tool_at, Hands};
 use crate::rig::{Spot, Way};
 use crate::score::{Deed, Dof, Ease, Fx, Hand, Voice, What, BEAT};
 use crate::stuff as S;
@@ -197,16 +197,19 @@ impl Fingers {
         }
         s.end(t + secs);
     }
-    /// One finger only.
-    pub(super) fn bends(&self, s: &mut Score, i: usize, t: f32, secs: f32, c: [f32; 2], e: Ease) {
-        for q in 0..2 { s.go(self.0[i][q], Dof::RX, t, secs, c[q], e); }
-    }
     /// What it does by itself: it has this shape, and the fingers are never quite still.
     pub(super) fn lives(&self, p: &mut Pose, c: &Curl, clock: f32, seed: u64, much: f32) {
         for (i, (f, c)) in self.0.iter().zip(c).enumerate() {
             for q in 0..2 { p.turn(f[q], Vec3::X, c[q] + stir(clock * 0.55, seed ^ (i * 2 + q) as u64) * much); }
         }
     }
+}
+/// How far a hand has to be turned about the way it points for its palm to look there.
+pub(super) fn palm(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, to: Vec3) -> f32 {
+    let d = way.normalize_or(Vec3::NEG_Y);
+    let a = tool_at(rig, arm, tip, d, 0.0).transform_vector3(Vec3::Z);
+    let b = (to - d * to.dot(d)).normalize_or(a);
+    a.cross(b).dot(d).atan2(a.dot(b)).to_degrees()
 }
 /// How the fingers of this one lie when it has nothing to do.
 const REST: Curl = LOOSE;

@@ -110,6 +110,8 @@ struct Work<'a> {
     begun: f32,
     still: f32,
     woke: f32,
+    /// at whom the loose eyes on the drum look, and from when on; at nobody: up, as they lie
+    glances: Vec<(f32, Option<Vec3>)>,
 }
 
 pub fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
@@ -126,6 +128,7 @@ pub fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
         TURN => w.round(),
         _ => w.whole(),
     }
+    w.tray_looks();
     w.lives();
     w.s.done()
 }
@@ -236,6 +239,7 @@ impl<'a> Work<'a> {
         for n in ["table", "seat1", "pot", "oil", "swell", "tip.pad.l", "tip.pad.r", "glare", "drum", "mirror", "pane", "rib.l", "rib.r", "sweep", "pen", "paper", "rod", "rod.arc", "snips", "snip2", "flame", "box", "box.lamp"] { s.mine(rig.bone(n)); }
         for i in 0..6 { s.mine(rig.bone(&format!("skin{i}"))); }
         for i in 0..STROKES { s.mine(rig.bone(&format!("draw{i}"))); }
+        for i in 0..TONES { s.mine(rig.bone(&format!("tone{i}"))); }
         for i in 0..4 { s.mine(rig.bone(&format!("slime{i}.0"))); }
         for i in 0..PAIRS { s.mine(rig.bone(&format!("offer{i}"))); s.mine(rig.bone(&format!("eye{}", i * 2))); s.mine(rig.bone(&format!("eye{}", i * 2 + 1))); }
         for i in 0..4 { s.mine(rig.bone(&format!("wet{i}"))); }
@@ -246,18 +250,18 @@ impl<'a> Work<'a> {
             if ["lamp.her", "lamp.pot", "lamp.too", "glare.lamp", "flame", "rod.arc", "box.lamp", "gate.lamp", "lens"].contains(&n.as_str()) || n.starts_with("warm") || n.starts_with("cold") { s.mine_lamp(i); }
         }
         let on = awake(j);
-        let mut w = Work { s, rig, j, m, o, q, guide, maker, sew, nurse, throat, seat, big: [size, other], mid: [mid(m.class, size), mid(kind, other)], yaw: [0.0; 2], table: 0.0, drum: 0.0, tool: BURNER, last: Place { p: Vec3::new(0.0, 0.3, -0.4), n: Vec3::NEG_Z }, kind, on, hands, begun: 0.0, still: 0.0, woke: 0.0 };
+        let mut w = Work { s, rig, j, m, o, q, guide, maker, sew, nurse, throat, seat, big: [size, other], mid: [mid(m.class, size), mid(kind, other)], yaw: [0.0; 2], table: 0.0, drum: 0.0, tool: BURNER, last: Place { p: Vec3::new(0.0, 0.3, -0.4), n: Vec3::NEG_Z }, kind, on, hands, begun: 0.0, still: 0.0, woke: 0.0, glances: vec![] };
         w.stands();
         w
     }
     /// How everything stands at the first moment.
     fn stands(&mut self) {
         let b = |n: &str| self.rig.bone(n);
-        let gone: Vec<Id> = ["swell", "rod.arc", "flame", "box", "box.lamp"].iter().map(|n| b(n)).chain((0..6).map(|i| b(&format!("skin{i}")))).chain((0..WORDS.len()).map(|i| b(&format!("card{i}")))).chain((0..PAIRS).map(|i| b(&format!("offer{i}")))).chain((0..STROKES).map(|i| b(&format!("draw{i}")))).chain((0..4).map(|i| b(&format!("slime{i}.0")))).chain((1..4).map(|i| b(&format!("wet{i}")))).chain((0..BEADS).flat_map(|i| [b(&format!("memo{i}")), b(&format!("view{i}"))])).collect();
+        let gone: Vec<Id> = ["swell", "rod.arc", "flame", "box", "box.lamp"].iter().map(|n| b(n)).chain((0..6).map(|i| b(&format!("skin{i}")))).chain((0..WORDS.len()).map(|i| b(&format!("card{i}")))).chain((0..PAIRS).map(|i| b(&format!("offer{i}")))).chain((0..STROKES).map(|i| b(&format!("draw{i}")))).chain((0..TONES).map(|i| b(&format!("tone{i}")))).chain((0..4).map(|i| b(&format!("slime{i}.0")))).chain((1..4).map(|i| b(&format!("wet{i}")))).chain((0..BEADS).flat_map(|i| [b(&format!("memo{i}")), b(&format!("view{i}"))])).collect();
         for g in gone { self.s.set(g, Dof::Size, -1.0); }
         let (s, rig) = (&mut self.s, self.rig);
         for (n, d, v) in [("seat1", Dof::Y, -DEEP), ("tip.pad.l", Dof::RY, -44.0), ("tip.pad.r", Dof::RY, 44.0), ("glare", Dof::RY, 78.0), ("mirror", Dof::RX, -84.0), ("rod", Dof::RX, 158.0), ("snips", Dof::RZ, 152.0), ("snip2", Dof::RZ, -152.0)] { s.set(rig.bone(n), d, v); }
-        for (n, v) in [("lamp.pot", 0.85f32), ("lamp.her", 0.9), ("lamp.too", 0.0), ("glare.lamp", 0.0), ("flame", 0.0), ("rod.arc", 0.0), ("box.lamp", 0.0), ("gate.lamp", 0.0), ("lens", 0.3)] { self.lamp(n, 0.0, 0.0, v); }
+        for (n, v) in [("lamp.pot", 0.85f32), ("lamp.her", 0.9), ("lamp.too", 0.0), ("glare.lamp", 0.0), ("flame", 0.0), ("rod.arc", 0.0), ("box.lamp", 0.0), ("gate.lamp", 0.0), ("lens", 0.05)] { self.lamp(n, 0.0, 0.0, v); }
         for i in 0..BEADS - 1 { self.lamp(&format!("warm{i}"), 0.0, 0.0, 0.0); self.lamp(&format!("cold{i}"), 0.0, 0.0, 0.0); }
         // ---- the pieces lie on the drum, each at its place; what is inside is in the pot; and the hair is not there yet
         let drum = rig.bone("drum");
@@ -314,6 +318,13 @@ impl<'a> Work<'a> {
     /// A step begins (`seated traced lit drawn eyes plates word hair painted thread slack opens after`): whoever looks on may say something about it, and whoever keeps the books knows where one is.
     fn step(&mut self, t: f32, which: &'static str) {
         self.s.cue(t, What::Say(Voice::Watcher, which));
+        // (and for a while the loose eyes look at whoever is looking on)
+        self.glances.push((t + 0.4, Some(self.you())));
+        self.glances.push((t + 4.0, None));
+    }
+    /// Where whoever stands here has his eyes.
+    fn you(&self) -> Vec3 {
+        if self.j.at == Vec3::ZERO { Vec3::new(0.0, 1.6, -3.0) } else { self.j.at }
     }
     /// The next beat of the works, or this one.
     fn beat(t: f32) -> f32 {
@@ -373,6 +384,10 @@ impl<'a> Work<'a> {
     fn says(&mut self, t: f32, who: Voice, about: &'static str) {
         if !self.on && who == Voice::Victim { return; }
         self.s.say(t, who, about);
+        // (whatever has eyes looks at whoever speaks)
+        let from = match who { Voice::Victim => X, Voice::Second => -X, _ => return };
+        self.glances.push((t + 0.15, Some(Vec3::new(from, 1.55, Z))));
+        self.glances.push((t + 2.2, None));
     }
     /// The copy is held where its head is going to be, whether there is anything there or not.
     fn nobody(&mut self, t: f32) {
@@ -555,7 +570,7 @@ impl<'a> Work<'a> {
         self.bead(1, 0.0, 0.0, 3);
         self.not_before(t - 0.6);
         // ---- she looks at who there is: the glass, the hands, whoever stands there
-        let (you, pot) = (Spot::At(if self.j.at == Vec3::ZERO { Vec3::new(0.0, 1.6, -3.0) } else { self.j.at }), Spot::at([-X, BRIM, Z]));
+        let (you, pot) = (Spot::At(self.you()), Spot::at([-X, BRIM, Z]));
         self.sees(t - 0.8, you);
         self.sees(t + self.secs(0.6), Spot::at(PANE));
         self.says(t + 0.3, Voice::Victim, "what_for");
@@ -634,6 +649,11 @@ impl<'a> Work<'a> {
         for h in [&mut self.guide, &mut self.maker] { h.t = h.t.max(t); }
         let t0 = self.turret(self.maker.t, BURNER);
         self.maker.t = self.maker.t.max(t0);
+        // (it is not lit, as far as that goes: a flame the size of a fingernail stands on it, so that one sees where it is in the air)
+        let flame = self.b("flame");
+        self.s.go(flame, Dof::Size, t0 + 0.1, 0.12, -0.45, Ease::Out);
+        self.lamp("flame", t0 + 0.1, 0.12, 0.22);
+        self.sound(t0 + 0.1, "arm.mill.stove", Spot::On(flame, Vec3::ZERO), 0.15, 1.5);
         // ---- it stops before her, and lets itself be looked at. So does the other one, and there is nobody to look
         let first = self.front(d.range(-0.4, 0.4), 0.42);
         self.last = Place { p: Vec3::new(0.0, 0.5, -0.5), n: Vec3::new(0.0, 0.6, -1.0).normalize() };
@@ -701,6 +721,10 @@ impl<'a> Work<'a> {
                 let hop = Place { p: self.last.p + Vec3::new(0.05 * q, 0.045, 0.0), ..self.last };
                 self.both(hop, 0.015, 0.09, Ease::Out);
                 self.blinks(t, 0.5);
+                self.s.go(flame, Dof::Size, t, 0.05, 0.5, Ease::Out);
+                self.s.go(flame, Dof::Size, t + 0.35, 0.4, -0.45, Ease::Soft);
+                self.lamp("flame", t, 0.04, 1.0);
+                self.lamp("flame", t + 0.35, 0.3, 0.22);
                 self.s.fx(t, 0.25, Fx::Sparks, self.on(1, hop.p), [0.0, 0.3, -1.0], 0.5);
                 self.sound(t, "arm.mill.slip", self.on(0, hop.p), 0.5, 1.3);
                 self.hurts(t, 0.10);
@@ -721,6 +745,8 @@ impl<'a> Work<'a> {
         let e = self.secs(0.8);
         let t = self.both(up, 0.30, e, Ease::Soft);
         self.swells(t - 0.6, t, Place { p: Vec3::new(0.0, 0.4, 0.0), ..up });
+        self.s.go(flame, Dof::Size, t - 0.5, 0.1, -1.0, Ease::In);
+        self.lamp("flame", t - 0.5, 0.1, 0.0);
         self.sees(t - 0.2, Spot::at([-X, BRIM, Z]));
         t + self.secs(0.25)
     }
@@ -732,6 +758,26 @@ impl<'a> Work<'a> {
         self.s.go(b, Dof::Size, t + 0.05, 0.01, 0.0, Ease::Line);
         self.flickers(b, t + 0.05, d);
         self.sound(t + 0.05, "arm.mill.copy.tick", Spot::at(PANE), 0.15, 0.9 + 0.03 * line as f32);
+    }
+    /// A voice stands in the glass for so long: hers (0), or the other's (1 wrong, 2 nearer, 3 the same). It grows out of the row where the mouth is, and beats as long as it speaks.
+    fn tone(&mut self, n: usize, t: f32, speaks: f32, stays: f32, d: &mut Dice) {
+        let b = self.b(&format!("tone{n}"));
+        self.s.go(b, Dof::Size, t, 0.01, 0.0, Ease::Line);
+        self.s.go(b, Dof::Long, t, 0.01, -0.85, Ease::Line);
+        let mut x = t + 0.01;
+        while x < t + speaks { let long = d.range(0.06, 0.13); x = self.s.go(b, Dof::Long, x, long, d.range(-0.55, 0.12), Ease::Soft); }
+        self.s.go(b, Dof::Long, x, 0.10, 0.0, Ease::Soft);
+        self.s.go(b, Dof::Size, t + stays.max(speaks + 0.12), 0.01, -1.0, Ease::Line);
+    }
+    /// Nothing is left of the face in the glass but its mouth, for so long; then the rest comes back.
+    fn only_the_mouth(&mut self, t: f32, back: f32) {
+        for i in (0..STROKES).filter(|i| *i != 6) {
+            let b = self.b(&format!("draw{i}"));
+            if self.s.now(b, Dof::Size, t) < -0.5 { continue; }
+            let a = 0.05 * ((i * 7) % STROKES) as f32;
+            self.s.go(b, Dof::Size, t + a, 0.01, -1.0, Ease::Line);
+            self.s.go(b, Dof::Size, back + a, 0.01, 0.0, Ease::Line);
+        }
     }
     /// A stroke that is there goes out and comes on again, so many times.
     fn winks(&mut self, line: usize, t: f32, n: usize) {
@@ -774,7 +820,7 @@ impl<'a> Work<'a> {
         self.s.point(&self.maker, Way::To(self.on(0, Vec3::ZERO)), 0.8);
         let mut m = self.maker;
         self.s.to(&mut m, far, q * 1.3, Ease::Soft);
-        self.lamp("lens", t + 0.4, 0.3, 1.0);
+        self.lamp("lens", t + 0.4, 0.3, 0.55);
         self.maker = m;
         let mut g = self.guide;
         self.s.to(&mut g, Spot::at([X + 0.30, 2.25, Z + 0.25]), q * 1.1, Ease::Soft);
@@ -797,7 +843,7 @@ impl<'a> Work<'a> {
         let was = self.s.now(drum, Dof::RY, t);
         self.sees(t1, Spot::On(self.rig.arms[self.maker.arm].tool, Vec3::NEG_Y * REACH));
         self.says(t1 + 0.8, Voice::Victim, "lit");
-        self.tray_looks(t1 + 0.6, Some(Vec3::new(X, 1.55, Z)));
+        self.glances.push((t1 + 0.6, Some(Vec3::new(X, 1.55, Z))));
         let arc = self.lit("rod.arc");
         for (i, k) in order.iter().copied().enumerate() {
             let p = c(self, k);
@@ -873,7 +919,7 @@ impl<'a> Work<'a> {
         self.s.through(0, t + 0.1, 0.25, Some(0.0));
         self.s.through(0, t + 0.4, 0.05, None);
         self.lamp("glare.lamp", t + 0.1, 0.25, 0.0);
-        self.lamp("lens", t + 0.1, 0.3, 0.25);
+        self.lamp("lens", t + 0.1, 0.3, 0.05);
         self.lamp("lamp.her", t + 0.2, 0.9, 0.85);
         self.s.go(glare, Dof::RY, t + 0.4, q, 78.0, Ease::Soft);
         self.s.go(rod, Dof::RX, t + 0.2, 0.4, 158.0, Ease::Snap);
@@ -956,7 +1002,7 @@ impl<'a> Work<'a> {
             self.s.go(b, Dof::Size, burst + 0.2, 0.05, 0.0, Ease::Line);
             self.s.go(b, Dof::Size, burst + self.secs(d.range(2.2, 5.5)) + 0.4 * i as f32, 0.10, -1.0, Ease::In);
         }
-        self.tray_looks(burst + 0.2, Some(Vec3::new(-X, 1.45, Z)));
+        self.glances.push((burst + 0.2, Some(Vec3::new(-X, 1.45, Z))));
         self.sound(burst, "arm.mill.copy.tear", pot, 0.9, d.range(0.9, 1.1));
         self.s.fx(burst, 0.5, Fx::Gush, pot, [0.0, 1.0, 0.0], 0.5);
         self.s.cue(burst, What::Dread(0.18));
@@ -965,6 +1011,24 @@ impl<'a> Work<'a> {
             self.lids(burst, 0.10, [Some(1.2); 2]);
             self.s.shows(0, burst + 0.1, self.secs(1.8), Feeling::Fear, 0.5 + 0.5 * self.m.fear);
             self.sees(burst - 0.1, self.on(1, Vec3::new(0.0, 0.05, -0.1)));
+            // she pulls at what holds her: three times, and each time it gives a little, and takes hold again
+            self.s.fight(0, burst + 0.1, 0.2, 0.95);
+            self.s.fight(0, burst + self.secs(2.6), 1.2, 0.40);
+            let mut x = burst + 0.35;
+            let mut q = d.sign();
+            for i in 0..3 {
+                let much = 1.0 - 0.22 * i as f32;
+                self.s.go(self.seat[0], Dof::RZ, x, 0.10, q * 3.2 * much, Ease::Out);
+                self.pads(x, 0.10, if q > 0.0 { [4.0 * much, -0.5] } else { [-0.5, 4.0 * much] }, Ease::Out);
+                self.s.go(self.seat[0], Dof::RZ, x + 0.16, 0.22, 0.0, Ease::Soft);
+                self.pads(x + 0.16, 0.16, [-1.0; 2], Ease::Hit);
+                self.sound(x + 0.05, "arm.mill.strain", self.on(0, Vec3::NEG_Y * 0.15), 0.35 * much, 1.6);
+                x += self.secs(d.range(0.45, 0.75));
+                q = -q;
+            }
+            // and shuts her eyes, and has to open them
+            self.lids(x + 0.1, 0.12, [Some(0.0); 2]);
+            self.lids(x + self.secs(d.range(0.9, 1.5)), 0.30, [Some(1.15); 2]);
         }
         high += 0.17;
         // ---- it runs off it
@@ -1498,15 +1562,17 @@ impl<'a> Work<'a> {
         let mut m = self.maker;
         self.s.point(&m, Way::To(self.on(1, reed)), 0.5);
         self.s.to(&mut m, self.on(1, Vec3::new(-0.16, 0.06, -h.z - 0.24)), self.secs(0.9), Ease::Soft);
-        self.lamp("lens", mt + 0.3, 0.3, 1.0);
+        self.lamp("lens", mt + 0.3, 0.3, 0.5);
         self.maker = m;
         // ---- she says it; and it says it
         let tries = d.int(2, 3) + d.chance(0.3 + 0.3 * self.j.cruel) as i32;
         let mut t = self.nurse.t.max(self.sew[0].t) + self.secs(0.35);
         let mut pitch = d.range(0.55, 0.72);
         let from = d.sign();
+        let (first, mut seen) = (t, vec![]);
         for i in 0..tries {
             let right = i + 1 == tries;
+            let said = t;
             self.says(t, Voice::Victim, WORD[word]);
             self.mouths(0, t, 0.55, d.int(2, 4) as usize, 0.7 - 0.15 * i as f32);
             let mut r = t + self.secs(d.range(0.70, 0.95));
@@ -1518,8 +1584,9 @@ impl<'a> Work<'a> {
             self.says(r, Voice::Second, if right { WORD[word] } else { "word.wrong" });
             self.s.go(self.seat[1], Dof::RX, r, 0.12, 1.4, Ease::Out);
             self.s.go(self.seat[1], Dof::RX, r + 0.3, 0.3, 0.0, Ease::Soft);
+            let its = r;
             r += self.secs(0.65);
-            if right { self.s.cue(r - 0.4, What::Dread(0.15)); t = r; break; }
+            if right { self.s.cue(r - 0.4, What::Dread(0.15)); seen.push((said, its, 3, r + self.secs(0.55))); t = r + self.secs(0.35); break; }
             // ---- a screw
             let mut a = self.sew[0];
             a.t = a.t.max(r);
@@ -1531,7 +1598,15 @@ impl<'a> Work<'a> {
             self.sew[0] = a;
             pitch += (1.0 - pitch) * d.range(0.4, 0.7);
             t = a.t + self.secs(0.2);
+            seen.push((said, its, if i == 0 { 1 } else { 2 }, t - 0.08));
             self.sees(t - 0.2, hold.off([0.0, -0.05, 0.0]));
+        }
+        // ---- in the glass there is only the mouth, and what comes out of it: hers to her side, the other's to the other; and at last the one is the other in a mirror
+        let mut v = self.s.dice.fork("tones");
+        self.only_the_mouth(first - 0.4, t + self.secs(0.5));
+        for (said, its, n, gone) in seen {
+            self.tone(0, said, 0.5, gone - said, &mut v);
+            self.tone(n, its, 0.45, gone - its, &mut v);
         }
         self.says(t + 0.1, Voice::Staff, "that_is_it");
         // ---- the card goes back where it was
@@ -1549,7 +1624,7 @@ impl<'a> Work<'a> {
         a.t = a.t.max(t);
         self.s.to(&mut a, self.on(1, reed + Vec3::new(0.10, 0.08, -0.16)), 0.3, Ease::Out);
         self.sew[0] = a;
-        self.lamp("lens", t + 0.3, 0.4, 0.3);
+        self.lamp("lens", t + 0.3, 0.4, 0.05);
         t + self.secs(0.35)
     }
     /// Lips move, as with so many syllables.
@@ -1865,7 +1940,7 @@ impl<'a> Work<'a> {
             if w == 0 { self.guide = h } else { self.maker = h }
         }
         self.beam(t, self.secs(1.4), 0.10);
-        self.lamp("lens", t, 0.4, 0.25);
+        self.lamp("lens", t, 0.4, 0.05);
         self.wipes(t + 0.8);
         self.begun = t + 0.8;
         // ---- hers is hooked in
@@ -2317,7 +2392,7 @@ impl<'a> Work<'a> {
             for (i, k) in f.into_iter().enumerate() { let e = self.throat[w].finger(&mut self.s, k, q + 0.2 * i as f32, 0.24, WIDE, Ease::Snap); self.sound(e, "arm.mill.head.finger", Spot::On(self.seat[w], Vec3::ZERO), 0.4, 0.8 + 0.1 * i as f32); }
             last = a + self.secs(d.range(0.5, 1.1));
         }
-        let you = Spot::At(if self.j.at == Vec3::ZERO { Vec3::new(0.0, 1.6, -3.0) } else { self.j.at });
+        let you = Spot::At(self.you());
         self.sees(last + 0.6, you);
         self.looks_at(1, last + 0.75, you);
         let t = last + self.secs(1.6);
@@ -2372,7 +2447,19 @@ impl<'a> Work<'a> {
         if self.begun > 0.0 { self.s.go(sweep, Dof::Size, last, 0.02, -1.0, Ease::Line); }
     }
     /// The eyes that lie on the drum look somewhere, or at nothing.
-    fn tray_looks(&mut self, t: f32, at: Option<Vec3>) {
+    fn tray_looks(&mut self) {
+        let mut v = std::mem::take(&mut self.glances);
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // (at the moment itself they lie still like everything else; and of two that want them at once the later one has them)
+        let (still, woke) = if self.still > 0.0 { (self.still - 0.5, self.woke + 0.4) } else { (f32::MAX, f32::MAX) };
+        let end = self.s.long;
+        v.retain(|g| g.0 < end - 0.6 && !(still..woke).contains(&g.0));
+        for i in 0..v.len() {
+            if v.get(i + 1).is_some_and(|n| n.0 - v[i].0 < 0.5) { continue; }
+            self.tray_look(v[i].0, v[i].1);
+        }
+    }
+    fn tray_look(&mut self, t: f32, at: Option<Vec3>) {
         let drum = self.b("drum");
         let q = Quat::from_rotation_y(self.s.now(drum, Dof::RY, t + 0.4).to_radians());
         for i in 0..PAIRS * 2 {
@@ -2456,7 +2543,7 @@ impl<'a> Work<'a> {
         self.yaw = [90.0 - TURNED, 90.0 + TURNED];
         self.lamp("lamp.her", t + long * 0.3, 1.0, 0.18);
         self.lamp("lamp.too", t + long * 0.3, 1.0, 1.0);
-        let you = Spot::At(if self.j.at == Vec3::ZERO { Vec3::new(0.0, 1.6, -3.0) } else { self.j.at });
+        let you = Spot::At(self.you());
         self.looks_at(1, t + long * 0.6, you);
         // she sees the back of a head that she knows
         self.sees(t + long * 0.5, self.on(1, Vec3::Z * 0.2));
@@ -2658,17 +2745,22 @@ impl<'a> Work<'a> {
         let mut m = self.maker;
         self.s.point(&m, Way::To(grille), 0.6);
         self.s.to(&mut m, grille.off([0.0, 0.06, -0.30]), self.secs(1.2), Ease::Soft);
-        self.lamp("lens", m.t - 0.4, 0.3, 1.0);
+        self.lamp("lens", m.t - 0.4, 0.3, 0.45);
         self.maker = m;
         let reeds = self.lit("box.lamp");
         let mut pitch = 0.62;
+        // (in the glass there is a mouth, and what comes out of it, to this side and to that)
+        self.begun = x - 0.6;
+        let lip = self.b("draw6");
+        self.s.go(lip, Dof::Size, x - 0.5, 0.01, 0.0, Ease::Line);
+        let mut v = self.s.dice.fork("tones");
         for i in 0..9 {
             let quick = 1.0 - 0.055 * i as f32;
             // she says it
             let say = self.secs(d.range(0.9, 1.4)) * quick;
             self.says(x, Voice::Victim, "sentence");
             self.mouths(0, x, say, d.int(4, 7) as usize, 0.6);
-            self.sees(x, if i % 3 == 2 { Spot::At(if self.j.at == Vec3::ZERO { Vec3::new(0.0, 1.6, -3.0) } else { self.j.at }) } else { grille });
+            self.sees(x, if i % 3 == 2 { Spot::At(self.you()) } else { grille });
             // and it says it
             let r = x + say + self.secs(0.25) * quick;
             if i >= 3 { pitch = 1.0 } else { pitch += (1.0 - pitch) * 0.55 }
@@ -2690,6 +2782,8 @@ impl<'a> Work<'a> {
                 h = q;
                 n = q.t + 0.1;
             }
+            self.tone(0, x, say, n - x - 0.06, &mut v);
+            self.tone(if i == 0 { 1 } else if i < 3 { 2 } else { 3 }, r, say, n - r - 0.06, &mut v);
             self.s.deed(r + say, Deed::Bead(i as u8));
             if i == 5 { self.s.shows(0, r, say, Feeling::Grief, 0.6); }
             x = n;
@@ -2701,13 +2795,16 @@ impl<'a> Work<'a> {
         self.mouths(0, x + 0.4, 0.8, 4, 0.5);
         self.sees(x + 0.4, grille);
         let e = x + self.secs(3.2);
+        // (and that side of the glass stays dark)
+        self.tone(0, x + 0.4, 0.8, e - x - 0.9, &mut v);
+        self.s.go(lip, Dof::Size, e, 0.01, -1.0, Ease::Line);
         self.s.lamp(reeds, e - 0.8, 0.2, 0.15);
         let mut h = self.sew[0];
         h.t = h.t.max(e - 0.4);
         self.s.home(&mut h, 0.9);
         self.sew[0] = h;
         for w in 0..2 { let mut h = if w == 0 { self.guide } else { self.maker }; h.t = h.t.max(e - 0.4); self.s.home(&mut h, 1.0); if w == 0 { self.guide = h } else { self.maker = h } }
-        self.lamp("lens", e - 0.4, 0.3, 0.25);
+        self.lamp("lens", e - 0.4, 0.3, 0.05);
         self.beam(e - 0.3, 1.0, 0.0);
         // ---- the pads open. The box is held out to whoever ordered it
         self.pads(e, 0.7, [36.0; 2], Ease::Soft);
@@ -2807,7 +2904,7 @@ impl<'a> Work<'a> {
         self.lamp("lamp.her", on, 0.06, 1.0);
         self.lamp("lamp.too", on + 0.25, 0.06, 1.0);
         self.sound(on, "arm.mill.copy.switch", Spot::at([0.0, 2.0, -1.4]), 0.8, 1.0);
-        let you = Spot::At(if self.j.at == Vec3::ZERO { Vec3::new(0.0, 1.6, -3.0) } else { self.j.at });
+        let you = Spot::At(self.you());
         for w in 0..2u8 {
             self.s.power(w, on, 0.1, Some(1.0));
             for e in 0..2 { self.s.lid(w, e, on + 0.1, 0.15, Some(1.0)); }

@@ -134,7 +134,7 @@ fn build(k: &mut Bench, s: &Spec) {
     let cage = if black { S::STEEL } else { S::BRASS };
     // ---- the light first: from below, and a small one over the opening
     k.lamp([0.0, 0.95, 0.10], [1.0, 0.24, 0.07], 3.8);
-    k.lamp([0.0, 1.80, 1.30], [1.0, 0.20, 0.05], 2.6);
+    k.lamp([0.0, 1.16, 1.10], [1.0, 0.22, 0.05], 3.0);
     // ---- what it stands on, and the belt between
     over::belt(k);
     for x in [1.0f32, -1.0] {
@@ -220,6 +220,8 @@ fn build(k: &mut Bench, s: &Spec) {
         k.hose_still(&[[x * 1.34, 1.60, 0.90], [x * 1.30, 1.02, 0.50], [x * 1.00, 0.62, 0.30], [x * 0.76, 0.80, 0.18], [x * 0.70, 1.06, 0.30]], 0.062, S::HOSE);
         k.hose_still(&[[x * 1.04, 1.30, 1.20], [x * 0.92, 0.80, 0.80], [x * 0.64, 0.52, 0.60], [x * 0.52, 0.70, 0.90]], 0.050, if black { S::HOSE } else { S::GULLET });
     }
+    // in the black house there is a red light behind the breastbone
+    if black { for x in [0.42f32, -0.42] { k.tube([x, 2.45, 2.52], [x, 4.10, 2.44], 0.028, 6, S::LAMP_RED); for y in [2.40f32, 4.14] { k.beam([x, y, 2.50 - (y - 2.4) * 0.045], [x * 0.3, y, 2.24], 0.05, 0.05, S::IRON); } } k.lamp([0.0, 3.30, 2.60], [1.0, 0.16, 0.08], 4.6); }
     // ---- the ribs
     for (h, x) in [1.0f32, -1.0].into_iter().enumerate() {
         for i in 0..6 {
@@ -737,6 +739,8 @@ fn feet(s: &mut Score, rig: &Rig, j: &Job, d: &dock::Dock, o: &Over, w: &mut Twi
             last = done;
             let look = match s.dice.weighted(&[1.2, 1.2, 0.5, if j.at != Vec3::ZERO { 1.2 } else { 0.0 }]) { 0 => Spot::On(w.seat[g], Vec3::new(0.0, 0.5, 0.0)), 1 => Spot::On(w.seat[r], Vec3::new(0.0, 0.5, 0.0)), 2 => Spot::at([0.0, 1.9, IN - 0.3]), _ => Spot::At(j.at) };
             s.sees(0, p.t, Some(look));
+            // (and whoever stands there is looked at too: is that the next one?)
+            if j.at != Vec3::ZERO && s.dice.chance(0.2 + 0.4 * j.cruel) { w.looks(s, g, p.t + 0.4, Some(Spot::At(j.at))); w.looks(s, g, p.t + 2.4, Some(Spot::limb(J::Face, [0.0; 3]))); }
             if said < 3 {
                 if j.awake && said != 1 { s.say(p.t + 0.3, Voice::Victim, ["plead", "", "see"][said]); }
                 s.say(p.t + if said == 1 { 0.3 } else { 1.6 }, Voice::Head, ["glad.talk", "sore.talk", "pair.talk"][said]);

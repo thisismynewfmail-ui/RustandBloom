@@ -527,6 +527,7 @@ pub fn tool_at(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, roll: f32) -> Affine
     let (d, foot) = (way.normalize_or(Vec3::NEG_Y), foot_of(rig, arm));
     let w = tip - d * a.l3;
     if rig.sideways.contains(&arm) {
+        if a.free { return crate::rig::sideways(w, d, foot.transform_vector3(Vec3::X), roll); }
         let l = foot.inverse().transform_point3(w);
         return crate::rig::sideways(w, d, (foot * Affine3A::from_rotation_y((-l.x).atan2(-l.z))).transform_vector3(Vec3::X), roll);
     }

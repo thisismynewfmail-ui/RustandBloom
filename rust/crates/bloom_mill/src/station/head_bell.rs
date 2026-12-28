@@ -661,7 +661,7 @@ fn look(s: &mut Score, b: &mut Glass) {
         b.turns(s, t + b.secs(0.12), lacks, each * 1.2)
     };
     // ---- in, and out; it stands before her mouth, and through it one sees the wires go up
-    let (quiet, kind) = (b.m.is(Mood::Quiet), b.m.kind());
+    let (quiet, kind) = (b.m.omits(), b.m.kind());
     let out = b.breathes(s, (t - b.secs(0.55)).max(0.08), b.secs(0.50), b.secs(0.45), if quiet { 0.25 } else { 1.1 });
     let first = s.dice.below(2);
     let late = b.secs(s.dice.range(0.06, 0.34));
@@ -723,7 +723,7 @@ fn close(s: &mut Score, b: &mut Glass) {
     let up = b.lifts(s, t + 0.10, long, high, e);
     // (whatever has stood on the glass goes: there is air between them)
     let deep = b.breathes(s, t, b.secs(0.5), b.secs(0.6), 0.9);
-    if !b.m.is(Mood::Quiet) { b.mists(s, deep - b.secs(0.6), 2, 0.25); }
+    if !b.m.omits() { b.mists(s, deep - b.secs(0.6), 2, 0.25); }
     let said = up + b.secs(0.25);
     s.deed(said, Deed::Serve(0));
     b.speaks(s, said, "close");
@@ -742,7 +742,7 @@ fn close(s: &mut Score, b: &mut Glass) {
         while u < shut + 0.75 { let v = s.dice.range(0.15, 0.8); s.lips(0, u, 0.05, Some(v)); s.lips(0, u + 0.07, 0.05, Some(0.05)); u += s.dice.range(0.13, 0.21); }
         s.lips(0, u, 0.02, None);
         b.mists(s, shut + 0.05, 2, 0.5);
-    } else if !b.m.is(Mood::Quiet) { b.mists(s, shut + 0.1, 2, 0.3); }
+    } else if !b.m.omits() { b.mists(s, shut + 0.1, 2, 0.3); }
     let t = if b.yaw != 0.0 { b.turns(s, shut + b.secs(0.5), 0.0, 0.12) } else { shut + 0.4 };
     s.end((t + 0.15).max(shut + 1.25));
 }
@@ -784,7 +784,7 @@ fn tap(s: &mut Score, b: &mut Glass) {
     let t = t + 0.08 + own;
     for i in 0..2 { b.draws(s, i, t + 0.07 * (i != first) as u8 as f32, b.secs(0.24), 1.0, Ease::Stalk); }
     if b.air { s.smile(0, t, b.secs(0.28), Some(0.95)); } else { s.smile(0, t, 0.30, Some(0.0)); s.smile(0, t + 0.40, 0.02, None); }
-    if !b.m.is(Mood::Quiet) { b.mists(s, t + 0.10, 2, 0.15); }
+    if !b.m.omits() { b.mists(s, t + 0.10, 2, 0.15); }
     let t = t + b.secs(0.28) + b.secs(s.dice.range(0.12, 0.4));
     let t = b.lets_go(s, t, first, 0.05);
     s.end(t + 0.10);
@@ -837,7 +837,7 @@ fn dust(s: &mut Score, b: &mut Glass) {
     b.lets_go(s, t, 0, 0.06);
     let shut = a.goes(s, b.rig, b.j, t + 0.1);
     // ---- and it is all as it was: she breathes on it at once
-    if !b.m.is(Mood::Quiet) { b.breathes(s, shut - 0.4, 0.35, 0.40, 1.0); b.mists(s, shut + 0.22, 3, 0.35); }
+    if !b.m.omits() { b.breathes(s, shut - 0.4, 0.35, 0.40, 1.0); b.mists(s, shut + 0.22, 3, 0.35); }
     s.end((shut + 0.9).max(t + 1.2));
 }
 
@@ -869,7 +869,7 @@ fn guest(s: &mut Score, b: &mut Glass) {
     s.go(b.q.seat, Dof::RX, cut, 0.4, 0.0, Ease::Soft);
     // ---- and she goes on, in there; one sees it by the glass. Or she does not
     let mut t = shut;
-    if s.dice.chance(0.65) && !b.m.is(Mood::Quiet) {
+    if s.dice.chance(0.65) && !b.m.omits() {
         for i in 0..s.dice.int(2, 4) as usize {
             for n in 0..3 { let u = t + 0.10 * n as f32; let v = s.dice.range(0.3, 0.9); s.lips(0, u, 0.04, Some(v)); s.lips(0, u + 0.05, 0.04, Some(0.05)); }
             s.go(b.mist[0], Dof::Size, t + 0.05, 0.08, 0.0, Ease::Out);
@@ -914,7 +914,7 @@ fn witness(s: &mut Score, b: &mut Glass) {
     let hold = up + b.secs(s.dice.range(0.7, 1.4));
     s.go(b.lung, Dof::Long, hold, 0.8, 0.0, Ease::Soft);
     s.go(b.lung, Dof::Wide, hold, 0.8, 0.0, Ease::Soft);
-    if !b.m.is(Mood::Quiet) { b.mists(s, hold + 0.1, 3, 0.05); }
+    if !b.m.omits() { b.mists(s, hold + 0.1, 3, 0.05); }
     b.lets_go(s, hold + 0.2, first, 0.1);
     for e in 0..2 { s.lid(0, e, hold + 0.3, 0.3, Some(1.0)); s.lid(0, e, hold + 0.62, 0.02, None); }
     s.eyes(0, hold + 0.6, None);
@@ -974,7 +974,7 @@ fn wind(s: &mut Score, b: &mut Glass) {
     for e in 0..2 { s.lid(0, e, t, 0.06, Some(if long { 1.05 } else { 1.2 })); s.lid(0, e, t + 0.9, 0.02, None); }
     if !long { s.go(b.q.seat, Dof::RX, t, 0.10, -5.0, Ease::Hit); s.go(b.q.seat, Dof::RX, t + 0.2, 0.4, 0.0, Ease::Soft); }
     let out = b.breathes(s, t, inn, b.secs(0.45), if long { 1.0 } else { 1.4 });
-    if !b.m.is(Mood::Quiet) { b.mists(s, out - 0.35, 3, 0.25); }
+    if !b.m.omits() { b.mists(s, out - 0.35, 3, 0.25); }
     s.sees(0, t + 0.25, Some(b.user(J::Face)));
     b.speaks(s, t + 0.35, "wind");
     // ---- and one that had run down begins to turn after them again

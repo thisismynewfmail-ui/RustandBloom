@@ -96,5 +96,12 @@ pub fn notices(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now, id: &str, write: &dyn
         c.live = c.live.max(o.live * k);
         if o.wave[1] != 0.0 { c.wave = [o.wave[0], o.wave[1] * k]; }
     }
-    if k > 0.5 { for r in q.rides { p.rides.retain(|w| w.0 != r.0); p.rides.push(r); } }
+    for r in q.rides {
+        // (and a part that was where it was made goes over from there)
+        let was = p.rides.iter().find(|w| w.0 == r.0).map(|w| w.1).unwrap_or_else(|| { let b = &rig.bones[r.0 as usize]; let (_, turn, at) = b.rest.to_scale_rotation_translation(); let s = (crate::rig::Spot::On(b.on, at), turn); crate::rig::Rests { from: s, to: s, mix: 1.0, arc: Vec3::ZERO, grow: 1.0 } });
+        p.rides.retain(|w| w.0 != r.0);
+        p.rode.retain(|w| w.0 != r.0);
+        if k < 1.0 { p.rode.push((r.0, was, 1.0 - k)); }
+        p.rides.push(r);
+    }
 }

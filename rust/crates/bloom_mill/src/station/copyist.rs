@@ -102,6 +102,8 @@ pub const LIES: f32 = 0.40;
 pub const PAIRS: usize = 4;
 /// So many strokes there are to the drawing of a face in the glass: the chin, brows, eyes (theirs on the left first), nose, mouth, ears, the parting, the crack.
 pub const STROKES: usize = 11;
+/// A voice in the glass: hers, to her side of the mouth; and the other's to the other side, as the screw finds it: wrong, nearer, and the same.
+pub const TONES: usize = 4;
 /// The words on the cards.
 pub const WORDS: [&str; 7] = ["THURSDAY", "BREAD", "MOTHER", "SEVEN", "WINDOW", "TOMORROW", "SORRY"];
 /// How many beads run on the wire: eleven memories, and a blank one.
@@ -534,6 +536,13 @@ fn glass(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
                 fine(k, [[w - 0.03, h - 0.03, z], [w - 0.03, -h + 0.03, z], [-w + 0.03, -h + 0.03, z], [-w + 0.03, h - 0.03, z]], [0.0, 0.0, -e], 50, 30, S::SCREEN, |t| stroke(t, i));
             });
         }
+        // (a voice stands on the row where the mouth is, and is as long as it is loud)
+        for i in 0..TONES {
+            let lip = (22.5 - 15.0) / 30.0 * (h - 0.03) * 2.0;
+            k.part(&format!("tone{i}"), [0.0, y - lip, 0.0], |k| for (z, e) in [(-0.0143f32, 1.0f32), (0.0143, -1.0)] {
+                fine(k, [[w - 0.03, h - 0.03 + lip, z], [w - 0.03, -h + 0.03 + lip, z], [-w + 0.03, -h + 0.03 + lip, z], [-w + 0.03, h - 0.03 + lip, z]], [0.0, 0.0, -e], 50, 30, S::SCREEN, |t| tone(t, i));
+            });
+        }
         for i in 0..BEADS {
             k.part(&format!("view{i}"), [0.0, y, 0.0], |k| for (z, e) in [(-0.018f32, 1.0f32), (0.018, -1.0)] {
                 // (from behind one sees it the wrong way round: it is glass)
@@ -813,6 +822,24 @@ fn stroke(t: &mut Tile, n: usize) {
     p.bar(x, 2 + (n as i32 / 2) * 4, d.int(3, 8), 1, dim);
     p.bar(x, 4 + (n as i32 / 2) * 4, d.int(2, 6), 1, dim);
 }
+/// What a word looks like as it comes out of a mouth: hers goes to the left, to where she is; the other's to the right. When it is right it is hers in a mirror.
+fn tone(t: &mut Tile, n: usize) {
+    let mut p = Pen(t);
+    let q = if n == 0 { -1 } else { 1 };
+    let mut d = crate::dice::Dice::new(n as u64 * 91 + 5);
+    let hump = |x: f32, m: f32, w: f32, h: f32| h * (-((x - m) / w).powi(2)).exp();
+    for i in 0..19 {
+        let x = i as f32;
+        let hers = hump(x, 4.0, 2.4, 6.4).max(hump(x, 12.5, 3.2, 4.6)).max(0.4);
+        let v = match n {
+            0 | 3 => hers,
+            1 => if i < 13 { d.range(2.2, 6.6) } else { 0.4 },
+            _ => (hump(x, 5.5, 2.0, 5.4).max(hump(x, 10.5, 2.2, 5.4)) + d.range(-1.3, 1.3)).max(0.4),
+        }.round() as i32;
+        let c = if i & 1 == 0 { Pen::ON } else { Pen::DIM };
+        p.bar(25 + q * (6 + i) - (q < 0) as i32, 22 - v, 1, v * 2 + 1, c);
+    }
+}
 /// The `n`-th picture for whoever has no better one: a face that was kind, a cup, a door, two hands, rain, a dog, stairs, a lamp over a table, a face that shouted, books, this room; and
 /// last the one that is woven in.
 fn view(t: &mut Tile, n: usize) {
@@ -880,6 +907,8 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     let (near, stare, night) = (since(n.clocks.near, 1.4, 3.0), since(n.clocks.stare, 0.8, 2.0), n.clocks.night);
     let her = n.heads[0].there;
     let second = n.heads[1].there;
+    // (down in the pot nothing burns as long as there is nobody)
+    if !second { for l in Throat::of(rig, 1).bead.into_iter().flatten() { p.lamp[l] = 0.0; } }
     // ---- the chest breathes, slowly, and holds its breath when it is looked at
     let deep = 1.0 - 0.7 * stare;
     let air = ((n.run * 0.74).sin() + 0.35 * (n.run * 0.31).sin()) * deep;
@@ -900,6 +929,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     for k in ["swell", "box", "box.lamp", "flame", "rod.arc"] { sets(p, k, GONE); }
     for i in 0..6 { sets(p, &format!("skin{i}"), GONE); }
     for i in 0..STROKES { sets(p, &format!("draw{i}"), GONE); }
+    for i in 0..TONES { sets(p, &format!("tone{i}"), GONE); }
     for i in 0..4 { sets(p, &format!("slime{i}.0"), GONE); }
     for i in 0..WORDS.len() { sets(p, &format!("card{i}"), GONE); }
     for i in 0..PAIRS { sets(p, &format!("offer{i}"), GONE); }
@@ -943,7 +973,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     let lamp = |p: &mut Pose, k: &str, v: f32| { let q = rig.bone(k); for (i, l) in rig.lamps.iter().enumerate() { if l.bone == q { p.lamp[i] *= v; } } };
     for (k, v) in [("lamp.her", if her { 1.0 } else { 0.55 }), ("lamp.pot", if second { 0.0 } else { 0.85 }), ("lamp.too", up)] { lamp(p, k, v * dim); p.turn(b(k), Vec3::Z, stir(c * 0.31, s ^ (40 + v.to_bits() as u64 % 7)) * 1.6); }
     for k in ["glare.lamp", "flame", "rod.arc", "box.lamp", "gate.lamp"] { lamp(p, k, 0.0); }
-    lamp(p, "lens", 0.25 + 0.75 * near);
+    lamp(p, "lens", 0.05 + 0.45 * near);
     for i in 0..BEADS - 1 { for w in ["warm", "cold"] { lamp(p, &format!("{w}{i}"), 0.0); } }
     // ---- and the two that do the same. Whoever comes near is traced: the ball goes over their face, from where it is, and over the pot the other hand does it too
     if n.t.is_some() { return; }

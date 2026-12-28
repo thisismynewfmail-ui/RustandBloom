@@ -192,6 +192,8 @@ pub struct Pose {
     pub was: Vec<Option<(Reach, f32)>>,
     /// parts that are on nothing just now, or on somebody: where. (Measured as things are; what they ride on has to be made before them.)
     pub rides: Vec<(Id, Rests)>,
+    /// where such a part was by itself before it was told that, and how much of it is left, 1 .. 0: as `was` for arms
+    pub rode: Vec<(Id, Rests, f32)>,
     /// one for each of `Rig::joins`
     pub cords: Vec<Slack>,
     pub things: Vec<Rests>,
@@ -255,8 +257,11 @@ enum Role { Plain, Foot(u8), OfArm, Free }
 pub struct Rig {
     pub bones: Vec<Bone>,
     pub arms: Vec<Arm>,
-    /// arms whose hand is turned by their own left and right, and not by where they look: for one whose shoulder sits on somebody's side, and that reaches down past them
+    /// arms whose hand is turned by their own left and right, and not by where they look: for one whose shoulder sits on somebody's side, and that reaches down past them; and for a
+    /// spine that hangs straight down
     pub sideways: Vec<usize>,
+    /// Arms whose hands point anywhere, and may not turn over on the way: how they are turned is measured from having come there the shortest way from straight ahead.
+    pub shortest: Vec<usize>,
     pub joins: Vec<Join>,
     pub sockets: Vec<Socket>,
     pub lamps: Vec<Lamp>,
@@ -362,7 +367,7 @@ impl Rig {
         // (the first of a name is meant, if there are two)
         let mut names = rustc_hash::FxHashMap::default();
         for (i, q) in b.bones.iter().enumerate() { names.entry(q.name.clone()).or_insert(i as Id); }
-        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role }
+        Rig { names, bones: b.bones, arms: b.arms, sideways: b.sideways, shortest: b.shortest, joins: b.joins, sockets: b.sockets, lamps: b.lamps, lumps: b.lumps, w, h, px, verts, idx, open, solid: b.solid, role }
     }
 
     /// A part by its name.
@@ -392,7 +397,7 @@ impl Rig {
 
     pub fn still(&self) -> Pose {
         let n = self.bones.len();
-        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], rides: vec![], cords: vec![Slack::default(); self.joins.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0, says: vec![] }
+        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], rides: vec![], rode: vec![], cords: vec![Slack::default(); self.joins.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0, says: vec![] }
     }
 
     /// The same, over what was wanted a moment ago: for whoever asks every frame.
@@ -400,7 +405,7 @@ impl Rig {
         fn all<T: Clone>(v: &mut Vec<T>, n: usize, q: T) { v.clear(); v.resize(n, q); }
         let n = self.bones.len();
         // (named one by one, so that nothing that is added to a pose can be forgotten here)
-        let Pose { slide, turn, grow, heat, lamp, reach, was, things, heeds, rides, cords, rate, now, says } = p;
+        let Pose { slide, turn, grow, heat, lamp, reach, was, things, heeds, rides, rode, cords, rate, now, says } = p;
         all(slide, n, Vec3::ZERO);
         all(turn, n, Quat::IDENTITY);
         all(grow, n, Vec3::ONE);
@@ -411,6 +416,7 @@ impl Rig {
         things.clear();
         heeds.clear();
         rides.clear();
+        rode.clear();
         says.clear();
         all(cords, self.joins.len(), Slack::default());
         (*rate, *now) = (0.0, 0.0);
@@ -458,7 +464,14 @@ impl Rig {
             match self.role[i] {
                 Role::Free | Role::OfArm => {}
                 Role::Plain if i == BASE as usize => out.bones[0] = own(0),
-                Role::Plain if rides.get(i).is_some_and(|r| *r > 0) => out.bones[i] = self.between(&p.rides[rides[i] as usize - 1].1, p, who, &out.bones, 0) * own(i),
+                Role::Plain if rides.get(i).is_some_and(|r| *r > 0) => {
+                    let mut x = self.between(&p.rides[rides[i] as usize - 1].1, p, who, &out.bones, 0);
+                    if let Some((_, r, k)) = p.rode.iter().find(|r| r.0 as usize == i && r.2 > 0.0) {
+                        let ((_, qa, a), (_, qb, b)) = (x.to_scale_rotation_translation(), self.between(r, p, who, &out.bones, 0).to_scale_rotation_translation());
+                        x = Affine3A::from_rotation_translation(qa.slerp(qb, *k), a.lerp(b, *k));
+                    }
+                    out.bones[i] = x * own(i);
+                }
                 Role::Plain => { let on = out.bones[b.on as usize] * b.rest; let on = if p.heeds.is_empty() { on } else { on * self.heeded(i, on, p, who, &out.bones) }; out.bones[i] = if rests(i) { on } else { on * own(i) }; }
                 // an arm is worked out as a whole when it is the turn of its foot
                 Role::Foot(k) => { let on = out.bones[b.on as usize] * b.rest * own(i); out.short[k as usize] = self.bend(k as usize, on, p, who, &mut out.bones); }
@@ -556,7 +569,8 @@ impl Rig {
             let w = tip - d * a.l3;
             let front = (w - Vec3::from(foot.translation)).normalize_or(Vec3::NEG_Z);
             bones[a.foot as usize] = foot;
-            let h = hand(w, d, front);
+            // (one that hangs straight down looks nowhere: it may be told to go by its own left and right)
+            let h = if self.sideways.contains(&k) { sideways(w, d, foot.transform_vector3(Vec3::X), roll) } else { hand(w, d, front) };
             for b in [a.upper, a.fore, a.wrist, a.tool] {
                 bones[b as usize] = h;
             }
@@ -593,7 +607,7 @@ impl Rig {
             let wrist = fore * Affine3A::from_translation(Vec3::Y * a.l2);
             let at = Vec3::from(wrist.translation);
             let front = base.transform_vector3(Vec3::NEG_Z);
-            let tool = if self.sideways.contains(&k) { sideways(at, d, base.transform_vector3(Vec3::X), roll) } else { hand(at, d, front) };
+            let tool = if self.shortest.contains(&k) { shortest(at, d, roll) } else if self.sideways.contains(&k) { sideways(at, d, base.transform_vector3(Vec3::X), roll) } else { hand(at, d, front) };
             (bones[a.foot as usize], bones[a.upper as usize], bones[a.fore as usize]) = (base, upper, fore);
             let (_, qf, _) = wrist.to_scale_rotation_translation();
             let (_, qt, _) = tool.to_scale_rotation_translation();
@@ -683,6 +697,11 @@ impl Rig {
                 side = (side - d * side.dot(d)).normalize_or(across(d).0);
             }
             let mut q = line[k] + d * (s - upto[k]);
+            // (which way it lies goes over from one piece of the line to the next: or it would turn with a jerk as it comes past a corner)
+            let u = ((s - upto[k]) / (upto[k + 1] - upto[k]).max(1e-5)).clamp(0.0, 1.0);
+            let next = if u > 0.5 && k + 1 < M { line[k + 2] - line[k + 1] } else if u < 0.5 && k > 0 { line[k] - line[k - 1] } else { d };
+            let d = d.lerp(next.normalize_or(d), (u - 0.5).abs()).normalize_or(d);
+            let side = (side - d * side.dot(d)).normalize_or(side);
             let t = (s / long.max(0.01)).clamp(0.0, 1.0);
             if now.wave[1] != 0.0 {
                 let u = 1.0 - ((t - now.wave[0]) / 0.16).abs();
@@ -731,6 +750,12 @@ pub(crate) fn sideways(at: Vec3, d: Vec3, x: Vec3, roll: f32) -> Affine3A {
     let y = -d;
     let x = (x - d * x.dot(d)).normalize_or(across(d).0);
     Affine3A::from_mat3_translation(Mat3::from_axis_angle(d, roll.to_radians()) * Mat3::from_cols(x, y, x.cross(y)), at)
+}
+/// How a hand stands that points along `d`, and has come there the shortest way from pointing straight ahead with its front down; and is turned by so many degrees. However it goes about,
+/// nothing of it turns over on the way, unless it points straight back.
+pub(crate) fn shortest(at: Vec3, d: Vec3, roll: f32) -> Affine3A {
+    let ahead = Mat3::from_cols(Vec3::NEG_X, Vec3::Z, Vec3::Y);
+    Affine3A::from_mat3_translation(Mat3::from_axis_angle(d, roll.to_radians()) * Mat3::from_quat(Quat::from_rotation_arc(Vec3::NEG_Z, d)) * ahead, at)
 }
 /// From one direction to another, so much of the way.
 fn turned_to(a: Vec3, b: Vec3, k: f32) -> Vec3 {

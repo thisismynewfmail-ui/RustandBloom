@@ -634,22 +634,69 @@ pub fn mind(j: &Job) -> Mind {
 /// switched off; this puts `Now` back to how things were until the moment in the score at which it is done. Ask it before the habit.
 pub fn meanwhile(now: &mut Now, make: &Make, s: &Score, j: &Job) {
     let Some(t) = now.t else { return };
-    let when = |f: &dyn Fn(Deed) -> bool| s.cues.iter().find(|c| matches!(c.what, What::Deed(d) if f(d))).map_or(0.0, |c| c.t);
+    let at = changes(make, s, j).unwrap_or(0.0);
     let one = make.sort == Sort::Head && !now.heads.iter().enumerate().any(|(i, h)| i != j.place as usize && h.there);
     let m = &mut now.heads[j.place.min(5) as usize];
     match make.options.get(j.option as usize).map_or("", |o| o.id) {
-        "in" => { let at = when(&|d| d == Deed::Serve(0)); *m = if t < at { Mind::default() } else { Mind { there: true, ..mind(j) } }; if one { now.clocks.empty = if t < at { 99.0 } else { at - t }; } }
-        "out" | "torn" => { let at = when(&|d| d == Deed::Serve(0)); *m = if t < at { Mind { there: true, ..mind(j) } } else { Mind::default() }; if one { now.clocks.empty = if t < at { -99.0 } else { t - at }; } }
+        "in" => { *m = if t < at { Mind::default() } else { Mind { there: true, ..mind(j) } }; if one { now.clocks.empty = if t < at { 99.0 } else { at - t }; } }
+        "out" | "torn" | "thief" => { *m = if t < at { Mind { there: true, ..mind(j) } } else { Mind::default() }; if one { now.clocks.empty = if t < at { -99.0 } else { t - at }; } }
         // (a lamp burns when it has been lit)
-        "lit" => now.state = (t >= when(&|d| d == Deed::Serve(0))) as u8 as f32,
-        "dawn" | "pull" if make.id == "lamp" => now.state = (t < when(&|d| d == Deed::Serve(0))) as u8 as f32,
-        "dark" => m.on = t < when(&|d| d == Deed::Quiet),
-        "wake" => m.on = t >= when(&|d| d == Deed::Wake),
+        "lit" => now.state = (t >= at) as u8 as f32,
+        "dawn" | "pull" if make.id == "lamp" => now.state = (t < at) as u8 as f32,
+        "dark" => m.on = t < at,
+        "wake" => m.on = t >= at,
         // (the drum beside a waking frame counts on when it goes dark, and not before)
-        "again" if make.id == "frame" => if t < when(&|d| d == Deed::Quiet) { now.state = (now.state - [1.0, 10.0, 100.0][j.place.min(2) as usize]).max(0.0) },
+        "again" if make.id == "frame" => if t < at { now.state = (now.state - [1.0, 10.0, 100.0][j.place.min(2) as usize]).max(0.0) },
         // (what stands on the ticket under somebody: the old figure, until the new one is there)
-        "price" if j.mind.tag > 0.0 => m.tag = if t < when(&|d| d == Deed::Serve(0)) { j.mind.tag } else { j.much },
+        "price" if j.mind.tag > 0.0 => m.tag = if t < at { j.mind.tag } else { j.much },
         _ => {}
+    }
+}
+
+/// When what is done makes another thing of it, and it does something else by itself from then on: of nobody somebody, of dark light. Nothing, if it does not.
+fn changes(make: &Make, s: &Score, j: &Job) -> Option<f32> {
+    let when = |f: Deed| s.cues.iter().find(|c| matches!(c.what, What::Deed(d) if d == f)).map(|c| c.t);
+    match make.options.get(j.option as usize).map_or("", |o| o.id) {
+        "in" | "out" | "torn" | "thief" | "lit" | "price" => when(Deed::Serve(0)),
+        "dawn" | "pull" if make.id == "lamp" => when(Deed::Serve(0)),
+        "dark" => when(Deed::Quiet),
+        "again" if make.id == "frame" => when(Deed::Quiet),
+        "wake" => when(Deed::Wake),
+        _ => None,
+    }
+}
+/// What [`meanwhile`] says has happened has happened between two pictures, and whatever a machine does by itself would be somewhere else in the next. So for the best part of a second after
+/// that it is still partly as it was. For whoever draws one: after the habit, and before the score is laid over it.
+#[allow(clippy::too_many_arguments)]
+pub fn by_degrees(p: &mut Pose, rig: &Rig, spec: &Spec, make: &Make, now: &Now, s: &Score, j: &Job) {
+    let (Some(t), Some(at), Sort::Head) = (now.t, changes(make, s, j), make.sort) else { return };
+    // (as the score ends it has to be over: there the habit is what everything goes back to)
+    let long = (s.long - 0.45 - at).clamp(0.12, 0.85);
+    if t < at || t >= at + long { return; }
+    let mut was = *now;
+    was.t = Some(at - 1e-3);
+    meanwhile(&mut was, make, s, j);
+    was.t = now.t;
+    let mut q = rig.still();
+    (q.now, q.rate) = (p.now, p.rate);
+    (make.habit)(rig, spec, &mut q, &was);
+    let k = soft((t - at) / long);
+    for i in 0..p.slide.len() {
+        (p.slide[i], p.turn[i], p.grow[i]) = (q.slide[i].lerp(p.slide[i], k), q.turn[i].slerp(p.turn[i], k), q.grow[i].lerp(p.grow[i], k));
+        p.heat[i] = q.heat[i] + (p.heat[i] - q.heat[i]) * k;
+    }
+    for (a, b) in p.lamp.iter_mut().zip(&q.lamp) { *a = b + (*a - b) * k; }
+    for i in 0..p.reach.len() {
+        match (&mut p.reach[i], &q.reach[i]) {
+            // (it goes by the same marks as before, and they are on their way already: only its hand has to be turned)
+            (Some(a), Some(b)) if (a.from, a.to, a.way.0, a.way.1) == (b.from, b.to, b.way.0, b.way.1) => {
+                let turn = (a.roll - b.roll + 180.0).rem_euclid(360.0) - 180.0;
+                (a.roll, a.open, a.mix) = (b.roll + turn * k, b.open + (a.open - b.open) * k, b.mix + (a.mix - b.mix) * k);
+            }
+            // (otherwise an arm knows by itself how to be between two places)
+            (_, Some(b)) => p.was[i] = Some((*b, 1.0 - k)),
+            _ => {}
+        }
     }
 }
 
@@ -1313,7 +1360,7 @@ mod tests {
         meanwhile(&mut now, m, s, j);
         let mut p = rig.still();
         (m.habit)(rig, &Spec::default(), &mut p, &now);
-        if written { s.pose(&mut p, t); }
+        if written { by_degrees(&mut p, rig, &Spec::default(), m, &now, s, j); s.pose(&mut p, t); }
         let fig = Figure::new(1.7);
         let mut who: Vec<Body> = vec![];
         let mut f = rig.solve(&p, &who);
@@ -1406,6 +1453,36 @@ mod tests {
                         let (a, b) = (stands(m, &rig, &s, &j, now, t, false), stands(m, &rig, &s, &j, now, t, true));
                         let (i, far) = a.0.iter().zip(&b.0).map(|(a, b)| a.distance(*b)).enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).expect("it has parts");
                         assert!(far < 0.03, "{}, {id}, {seed}, at {t:.2} of {:.2}: \"{}\" is {far:.2} m from where it is by itself", m.id, s.long, rig.bones.iter().filter(|b| b.name != "aim").nth(i / 2).map_or("", |b| &b.name));
+                    }
+                }
+            }
+        }
+    }
+    /// Nothing is somewhere else from one picture to the next that hardly moved before and hardly moves after: not at a deed, when it all becomes another thing, and not on the way.
+    #[test]
+    fn nothing_jumps_from_one_picture_to_the_next() {
+        for m in ["lamp", "signal"].into_iter().filter_map(by_id) {
+            let rig = m.rig(&Spec::default());
+            for o in 0..m.options.len() as u8 {
+                for seed in 0..3u64 {
+                    let id = m.options[o as usize].id;
+                    let (mut now, night) = (Now::default(), (seed == 1) as u8 as f32);
+                    now.heads[0] = Mind { there: id != "empty", fear: [0.0, 0.0, 0.8][seed as usize], ..somebody() };
+                    (now.clocks.near, now.clocks.night, now.eyes, now.state) = (4.0, night, Some(Vec3::new(0.3, 1.6, -1.8)), night);
+                    if id == "empty" { now.clocks.empty = 90_000.0; }
+                    let j = Job { option: o, seed, has: 1, tall: 1.7, awake: true, much: 0.9, at: Vec3::new(1.0 - seed as f32, 1.2, -2.0), mind: now.heads[0], ..Default::default() };
+                    let s = (m.score)(&rig, &Spec::default(), &j);
+                    let mut v = std::collections::VecDeque::new();
+                    for i in 0..(s.long * 60.0) as usize {
+                        v.push_back(stands(m, &rig, &s, &j, now, i as f32 / 60.0, true).0);
+                        if v.len() < 4 { continue; }
+                        for b in 0..v[0].len() {
+                            let went = |k: usize| v[k][b].distance(v[k + 1][b]);
+                            let name = rig.bones.iter().filter(|b| b.name != "aim").nth(b / 2).map_or("", |b| &b.name);
+                            // (a mark that nobody sees may be anywhere)
+                            assert!(name.starts_with("rest") || went(1) < 0.10 || went(1) < 3.0 * went(0).max(went(2)) + 0.02, "{}, {id}, {seed}: \"{name}\" jumps by {:.2} m at {:.2} s", m.id, went(1), (i - 1) as f32 / 60.0);
+                        }
+                        v.pop_front();
                     }
                 }
             }

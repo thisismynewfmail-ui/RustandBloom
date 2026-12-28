@@ -4,7 +4,8 @@
 //! Whoever is set down before it stands with their back to it, and sees whoever stands in the gallery; what comes from behind them comes without a sound. Everything the tongue does is one shape that
 //! goes over into another ([`Lie`]), and whoever lies on it lies on that shape ([`Rides`]).
 //!
-//! `in`: the lift from the Intake sets them down there. `out.0`: down the gullet at the side, to `hang`; they come out on their back, feet first. `out.1`: over the sill again, on their feet.
+//! `in`: the lift from the Intake sets them down there. `out.0`: down the gullet at the side, to `hang`; they come out on their back, feet first. `in.1`: the same gullet the other way, head first, for
+//! whoever has been fetched (`back`); `out.1`: over the sill again, on their feet, to the lift.
 
 use super::*;
 use crate::arm::{Make as Look, Size, Tool};
@@ -270,8 +271,23 @@ fn build(k: &mut Bench, s: &Spec) {
         k.lathe([0.0, 0.14, 0.0], [0.0, 1.0, 0.0], &[[0.055, 0.0], [0.080, 0.03], [0.060, 0.08], [0.045, 0.12]], 8, if black { S::HOSE } else { S::GULLET });
     });
     throat::gut(k, "stalk", (0, [top[0], top[1] - 0.02, top[2]], [0.0, -1.0, 0.0]), (drop, [0.0, 0.24, 0.0], [0.0, 1.0, 0.0]), 1.50, 0.052, 13, 0.4, if black { S::HOSE } else { S::GULLET });
+    // ---- one has been sewn up with wire, and has been given two teeth of steel; in the other something has stayed behind
+    if s.variant == 1 {
+        for (x, z, y) in [(1.0f32, -1.1f32, 2.6f32), (-1.0, 0.2, 3.0)] {
+            let q = |a: f32, b: f32| Vec3::new(x * (1.52 - 0.10 * (b / 0.9)), y + b, z + a);
+            for i in 0..6 { let b = 0.16 * i as f32; k.beam((q(-0.10, b)).into(), (q(0.10, b + 0.08)).into(), 0.012, 0.012, S::STEEL); k.beam((q(0.10, b + 0.08)).into(), (q(-0.10, b + 0.16)).into(), 0.012, 0.012, S::STEEL); }
+        }
+        for x in [-1.34f32, 1.34] { k.cube([x, 1.05, -1.62], [0.12, 0.46, 0.13], S::PLATE_RUST); k.cube([x, 1.05, -1.62], [0.14, 0.05, 0.15], S::WEBBING); }
+    }
+    if s.variant == 2 {
+        // (gloves, a ribbon, one shoe on a string: nobody goes back in there for it)
+        for (x, y, z, m) in [(1.18f32, 2.05f32, -1.40f32, S::ENAMEL_RED), (-1.22, 2.30, -1.10, S::HOSE), (1.24, 1.80, -0.55, S::SHELL)] { k.sheet([x, y, z], [0.10, 0.0, 0.03], [0.02, -0.34, 0.0], m); }
+        k.pipe(&[[-1.20, 2.62, -1.62], [-1.19, 2.20, -1.64], [-1.20, 1.96, -1.63]], 0.006, 4, S::HIDE);
+        k.loft(&[([-1.20, 1.93, -1.71], [0.055, 0.05], 2.6), ([-1.20, 1.92, -1.63], [0.075, 0.06], 2.6), ([-1.20, 1.95, -1.55], [0.065, 0.10], 2.6)], [0.0, 0.0, 1.0], 7, S::PLATE_DARK);
+    }
     k.socket("in", DOOR, [0.0, 0.0, 1.0]);
     k.socket("out.0", [-3.30, 0.90, 1.60], [-1.0, 0.0, 0.0]);
+    k.socket("in.1", [-3.30, 0.90, 1.60], [1.0, 0.0, 0.0]);
     k.socket("out.1", DOOR, [0.0, 0.0, -1.0]);
 }
 

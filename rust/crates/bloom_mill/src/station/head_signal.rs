@@ -77,11 +77,13 @@ const HIDES: Pos = pos([0.060, 2.930, -0.420], [-0.080, 0.990, -0.060]);
 /// Laid down on the bar, for the night.
 const LAID: Pos = pos([1.020, 1.235, -0.085], [0.998, -0.050, 0.010]);
 /// Dead: hanging from the shoulders.
-const HANG: Pos = pos([0.300, 0.365, -0.050], [0.020, -0.999, -0.020]);
+const HANG: Pos = pos([0.300, 0.410, -0.050], [0.020, -0.999, -0.020]);
 /// Held out side by side at the height of one's breast, as if there were still somebody on them.
 const TRAY: Pos = pos([-0.055, 1.440, -0.640], [-0.965, 0.0, -0.260]);
 /// And folded over the hollow, like something dead on its back.
 const DEAD: Pos = pos([-0.085, 2.150, -0.470], [-0.460, -0.790, -0.400]);
+/// Laid over one another on the breast, like the hands of somebody who has been laid out.
+const CLASP: Pos = pos([-0.150, 1.560, -0.400], [-0.560, -0.820, -0.060]);
 /// Level, out over the road; and held out to whoever may go.
 const LEVEL: Pos = pos([1.880, 2.190, -0.200], [0.995, -0.020, -0.090]);
 const ASKS: Pos = pos([1.350, 1.700, -0.800], [0.800, -0.320, -0.500]);
@@ -159,6 +161,7 @@ fn build(k: &mut Bench, s: &Spec) {
         let deg = [50.0, q * 52.0, 0.0];
         k.within(Affine3A::from_rotation_translation(crate::kit::turn(deg), at.into()), |k| { k.lathe([0.0, -0.075, 0.0], [0.0, 1.0, 0.0], &[[0.030, 0.0], [0.086, 0.030], [0.094, 0.062], [0.078, 0.072]], 8, S::IRON); });
         let a = k.arm(name, at, deg, Size { upper: UPPER, fore: FORE, heft: 0.080 }, Look::Insect, Tool::Bare(0.05));
+        k.shortest.push(a);
         let (tool, foot) = (k.arms[a].tool, k.arms[a].foot);
         k.on(tool, |k| {
             // a blade: straight along its back, and teeth on the other side
@@ -252,7 +255,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, now: &Now) {
         let a = rig.arm(ARMS[i]);
         let at = Spot::On(q.rest[i], Vec3::ZERO);
         let way = Way::With(q.rest[i], Vec3::NEG_Y);
-        p.reach[a] = Some(Reach { from: at, to: at, mix: 1.0, arc: Vec3::ZERO, way: (way, way, 1.0), roll: flat(rig, i, v, Vec3::NEG_Z), open: 0.0, shake: Vec3::ZERO });
+        p.reach[a] = Some(Reach { from: at, to: at, mix: 1.0, arc: Vec3::ZERO, way: (way, way, 1.0), roll: flat(v, Vec3::NEG_Z), open: 0.0, shake: Vec3::ZERO });
     }
     // ---- the lamps: whoever may not go sees red. By night one is enough. A lamp that nobody minds goes out
     let (red, green) = match state { 2 => (1.0, 0.0), 1 => (0.0, 1.0), _ => (0.34 + 0.16 * (c * 1.4).sin(), 0.0) };
@@ -272,18 +275,15 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, now: &Now) {
 // ------------------------------------------------------------------------------------------------ what it is asked
 
 /// Which roll lays the flat of a blade so that it looks along `n`, when it is there and points that way.
-fn flat(rig: &Rig, i: usize, at: Pos, n: Vec3) -> f32 {
-    let a = &rig.arms[rig.arm(ARMS[i])];
-    let foot = rig.bones[a.foot as usize].rest;
-    let w = foot.inverse().transform_point3(at.tip - at.way * BLADE);
-    let front = foot.transform_vector3(Quat::from_rotation_y((-w.x).atan2(-w.z)) * Vec3::NEG_Z);
+fn flat(at: Pos, n: Vec3) -> f32 {
+    // (they are measured from the shortest way there from straight ahead: `Rig::shortest`)
     let d = at.way;
-    let (f, n) = ((front - d * front.dot(d)).normalize_or(Vec3::X), (n - d * n.dot(d)).normalize_or(Vec3::X));
+    let (f, n) = (Quat::from_rotation_arc(Vec3::NEG_Z, d) * Vec3::NEG_Y, (n - d * n.dot(d)).normalize_or(Vec3::X));
     d.dot(f.cross(n)).atan2(f.dot(n)).to_degrees()
 }
-/// The same angle, as many half turns on or back as bring it nearest to another. (A blade has two sides, and they are alike.)
-fn next_to(deg: f32, was: f32, turn: f32) -> f32 {
-    deg + ((was - deg) / turn).round() * turn
+/// The same angle, as many half turns on or back as bring it nearest to the other. (A blade has two sides, and they are alike.)
+fn next_to(deg: f32, was: f32) -> f32 {
+    deg + ((was - deg) / 180.0).round() * 180.0
 }
 /// A blade laid across the way to a place: before it, level, at that height, `far` from the mast; the wrist on whichever side is nearer to the shoulder.
 fn across(i: usize, to: Vec3, far: f32, high: f32) -> Pos {
@@ -307,13 +307,13 @@ fn within(i: usize, p: Pos) -> Pos {
 }
 
 /// Both arms, and until when each of them is busy.
-struct Blades<'a> { rig: &'a Rig, q: Parts, free: [Cell<f32>; 2], roll: [Cell<f32>; 2] }
+struct Blades<'a> { rig: &'a Rig, q: Parts, free: [Cell<f32>; 2], roll: [Cell<f32>; 2], /** somebody is seeing to her: there is time to lay them down somewhere */ mend: bool }
 impl Blades<'_> {
-    fn new<'a>(rig: &'a Rig, s: &mut Score) -> Blades<'a> {
+    fn new<'a>(rig: &'a Rig, s: &mut Score, j: &Job) -> Blades<'a> {
         let q = parts(rig);
-        let roll = [0, 1].map(|i| flat(rig, i, FOLD.of(i), Vec3::NEG_Z));
+        let roll = [0, 1].map(|i| flat(FOLD.of(i), Vec3::NEG_Z));
         for i in 0..2 { let a = rig.arm(ARMS[i]); s.rests(a, Spot::On(q.rest[i], Vec3::ZERO), Way::With(q.rest[i], Vec3::NEG_Y)); s.rolled(a, roll[i]); }
-        Blades { rig, q, free: [Cell::new(0.0), Cell::new(0.0)], roll: roll.map(Cell::new) }
+        Blades { rig, q, free: [Cell::new(0.0), Cell::new(0.0)], roll: roll.map(Cell::new), mend: MAKE.options[j.option as usize].id == "mend" }
     }
     fn hand(&self, s: &Score, i: usize, t: f32) -> Hand {
         s.hand_at(self.rig.arm(ARMS[i]), t.max(self.free[i].get()))
@@ -324,7 +324,10 @@ impl Blades<'_> {
         let to = within(i, to);
         let mut h = self.hand(s, i, t);
         s.point(&h, Way::Dir(to.way), long * 0.9);
-        let r = next_to(flat(self.rig, i, to, look.unwrap_or(Vec3::NEG_Z)), self.roll[i].get(), 180.0);
+        let r = next_to(flat(to, look.unwrap_or(Vec3::NEG_Z)), self.roll[i].get());
+        // (and not further and further round: it has to come back to where it is by itself)
+        let was = flat(FOLD.of(i), Vec3::NEG_Z);
+        let r = if (r - was).abs() > 135.0 { r - 180.0 * (r - was).signum() } else { r };
         self.roll[i].set(r);
         s.roll(&h, r, long * 0.9, Ease::Soft);
         s.over(&mut h, to.spot(), long, e, arc);
@@ -335,12 +338,21 @@ impl Blades<'_> {
     fn home(&self, s: &mut Score, i: usize, t: f32, long: f32, e: Ease) -> f32 {
         let mut h = self.hand(s, i, t);
         s.point(&h, Way::With(self.q.rest[i], Vec3::NEG_Y), long * 0.9);
-        let r = next_to(flat(self.rig, i, FOLD.of(i), Vec3::NEG_Z), self.roll[i].get(), 360.0);
+        let r = flat(FOLD.of(i), Vec3::NEG_Z);
         self.roll[i].set(r);
         s.roll(&h, r, long * 0.8, Ease::Soft);
         s.over(&mut h, Spot::On(self.q.rest[i], Vec3::ZERO), long, e, [0.0, 0.0, -0.08]);
         self.free[i].set(h.t);
         h.t
+    }
+    /// One of them falls, swings, and hangs.
+    fn drops(&self, s: &mut Score, i: usize, t: f32, long: f32) -> f32 {
+        let h = HANG.of(i);
+        let fall = (long * 0.55).clamp(0.42, 1.6);
+        let e = self.goes(s, i, t, fall, Pos { tip: h.tip + Vec3::new(SIDE[i] * 0.04, 0.02, -0.16), way: (h.way + Vec3::new(0.0, 0.0, -0.22)).normalize() }, None, Ease::Drop, [SIDE[i] * 0.16, 0.0, -0.10]);
+        self.knocks(s, i, e, 0.35, 0.7);
+        let e = self.goes(s, i, e, 0.34, Pos { tip: h.tip + Vec3::new(0.0, 0.01, 0.09), way: (h.way + Vec3::new(0.0, 0.0, 0.12)).normalize() }, None, Ease::Soft, [0.0; 3]);
+        self.goes(s, i, e, 0.45, h, None, Ease::Soft, [0.0; 3])
     }
     fn knocks(&self, s: &mut Score, i: usize, t: f32, loud: f32, pitch: f32) {
         s.sound(t, "arm.mill.head.blade", Spot::On(self.rig.arms[self.rig.arm(ARMS[i])].tool, Vec3::NEG_Y * 0.4), loud, pitch);
@@ -360,17 +372,15 @@ impl Limb for Blades<'_> {
             self.home(s, a, t, long, Ease::Soft);
             self.home(s, 1 - a, t + d.range(0.05, 0.25), long, Ease::Soft).min(t + long)
         } else {
-            // they fall, one a little before the other, and swing, and hang
+            // they fall, one a little before the other, and swing, and hang. (Seen to, she may lay them down: both on the bar; or one, and the other hangs; or one over the other)
             let a = d.below(2);
+            let how = if self.mend { d.below(4) } else { 0 };
             self.shows(s, t + 0.1, long * 0.5, 0.0, 0.0);
             for (n, i) in [a, 1 - a].into_iter().enumerate() {
                 let t0 = t + n as f32 * d.range(0.06, 0.22);
-                let fall = (long * 0.55).clamp(0.42, 1.6);
-                let h = HANG.of(i);
-                let e = self.goes(s, i, t0, fall, Pos { tip: h.tip + Vec3::new(SIDE[i] * 0.04, 0.02, -0.16), way: (h.way + Vec3::new(0.0, 0.0, -0.22)).normalize() }, None, Ease::Drop, [SIDE[i] * 0.16, 0.0, -0.10]);
-                self.knocks(s, i, e, 0.35, 0.7);
-                let e = self.goes(s, i, e, 0.34, Pos { tip: h.tip + Vec3::new(0.0, 0.01, 0.09), way: (h.way + Vec3::new(0.0, 0.0, 0.12)).normalize() }, None, Ease::Soft, [0.0; 3]);
-                self.goes(s, i, e, 0.45, h, None, Ease::Soft, [0.0; 3]);
+                let v = match (how, n) { (1, _) | (2, 0) => LAID.of(i), (3, _) => { let v = CLASP.of(i); Pos { tip: v.tip - Vec3::Z * 0.07 * n as f32, ..v } } _ => { self.drops(s, i, t0, long); continue } };
+                let e = self.goes(s, i, t0, long.max(0.7), v, None, Ease::Soft, [SIDE[i] * 0.20, 0.0, -0.14]);
+                self.knocks(s, i, e, 0.3, 1.0);
             }
             t + long
         }
@@ -425,7 +435,8 @@ impl Limb for Blades<'_> {
         // ---- up: before the chest and past the lamp, and back over the neck
         let up = d.range(1.05, 1.40) * k;
         let over = Vec3::from(SEAT) + Vec3::Y * 0.105;
-        let mid = Vec3::new(0.0, 2.45, -0.60);
+        // (straight up, or round by one side)
+        let mid = Vec3::new(d.sign() * d.range(0.0, 0.20), 2.45 + d.range(-0.05, 0.05), -0.60 - d.range(0.0, 0.08));
         let lift = |s: &mut Score, t: f32, long: f32, from: Vec3, to: Vec3, e: Ease| {
             for i in 0..2 { let v = TRAY.of(i); let _ = from; self.goes(s, i, t, long, Pos { tip: to + (v.tip - tray), ..v }, Some(Vec3::Y), e, [0.0; 3]); }
             s.perch(who, t, long, on(to), Quat::IDENTITY, e);
@@ -520,19 +531,66 @@ impl Limb for Blades<'_> {
         for i in 0..2 { let v = TRAY.of(i); self.goes(s, i, t + 0.05, 0.16, Pos { tip: v.tip + Vec3::Y * 0.035, ..v }, Some(Vec3::Y), Ease::Out, [0.0; 3]); self.goes(s, i, t + 0.22, 0.4, v, Some(Vec3::Y), Ease::Soft, [0.0; 3]); self.home(s, i, t + 1.15, 0.3, Ease::Soft); }
         Some(t + 0.42 * k)
     }
-    /// Out to both sides, so that somebody with a cloth gets at her.
+    /// Somebody with a cloth has to get at her: they are held out wide; or put up on either side of her face, as if she had been told to; or laid down on the bar; or one of them goes on
+    /// barring the road, and only the other is out of the way.
     fn aside(&self, s: &mut Score, _: &Rig, _: &Job, t: f32, until: f32) {
+        let mut d = s.dice.fork("aside");
+        let (how, a, by) = (d.below(4), d.below(2), d.range(-0.20, 0.20));
+        if how == 3 { self.shows(s, t, 0.10, 1.0, 0.0); }
         for i in 0..2 {
-            let v = Pos { tip: Vec3::new(SIDE[i] * 1.30, 1.55, -0.10), way: Vec3::new(SIDE[i] * 0.55, -0.83, 0.0).normalize() };
-            self.goes(s, i, t + 0.1 * i as f32, 0.7, v, None, Ease::Soft, [0.0; 3]);
+            let v = match how {
+                0 => Pos { tip: Vec3::new(SIDE[i] * 1.30, 1.55 + by, -0.10), way: Vec3::new(SIDE[i] * 0.55, -0.83, 0.0).normalize() },
+                1 => Pos { tip: Vec3::new(SIDE[i] * (0.72 + by * 0.4), 3.44, -0.10), way: Vec3::new(SIDE[i] * 0.12, 0.99, -0.04).normalize() },
+                2 => LAID.of(i),
+                _ if i == a => LEVEL.of(i),
+                _ => HANG.of(i),
+            };
+            self.goes(s, i, t + if i == a { 0.0 } else { 0.12 }, d.range(0.65, 0.95), v, None, Ease::Soft, [SIDE[i] * 0.14, 0.0, -0.08]);
             self.home(s, i, until - 0.9 + 0.1 * i as f32, 0.8, Ease::Soft);
         }
+    }
+    /// She has been taken out of it. They drop; or one of them goes after her, and shuts on nothing; or both of them come to where she was, and feel. And after that they come up by
+    /// themselves, side by side, and are held out, for whoever might bring her back.
+    fn bereft(&self, s: &mut Score, _: &Rig, j: &Job, t: f32) -> f32 {
+        let mut d = s.dice.fork("bereft");
+        let to = Vec3::new(j.at.x, 0.0, j.at.z).normalize_or(Vec3::NEG_Z);
+        let i = if to.x.abs() > 0.15 { nearer(j.at) } else { d.below(2) };
+        // (both lamps at once, and then neither)
+        self.shows(s, t, 0.04, 1.0, 1.0);
+        self.shows(s, t + d.range(0.25, 0.6), 0.25, 0.0, 0.0);
+        let e = match d.below(3) {
+            0 => { let e = self.drops(s, i, t, 0.8); self.drops(s, 1 - i, t + d.range(0.06, 0.2), 0.8).max(e) }
+            1 => {
+                self.drops(s, 1 - i, t + 0.05, 0.7);
+                let v = Pos { tip: Vec3::new(SHOULDER[0] * SIDE[i], SEAT[1] + 0.02, 0.0) + to * 1.66, way: (to + Vec3::Y * 0.08).normalize() };
+                let e = self.goes(s, i, t + 0.08, 0.30, v, Some(Vec3::Y), Ease::Out, [0.0, 0.10, 0.0]);
+                self.knocks(s, i, e, 0.5, 1.2);
+                let stays = d.range(0.8, 1.4);
+                let h = self.hand(s, i, e);
+                s.shake(&h, stays, 0.012, 10.0);
+                // (and a hand's breadth further, though there is no more of it)
+                self.goes(s, i, e + 0.15, stays - 0.15, Pos { tip: v.tip + to * 0.12, way: v.way }, Some(Vec3::Y), Ease::Stalk, [0.0; 3])
+            }
+            _ => {
+                let mut e = t;
+                for (n, k) in [i, 1 - i].into_iter().enumerate() {
+                    let over = Pos { tip: Vec3::new(-SIDE[k] * 0.12, SEAT[1] + 0.20 + 0.10 * n as f32, -0.12), way: Vec3::new(-SIDE[k] * 0.93, -0.30, -0.08).normalize() };
+                    let mut u = self.goes(s, k, t + 0.12 + 0.12 * n as f32, 0.36, over, None, Ease::Snap, [SIDE[k] * 0.10, 0.18, -0.16]);
+                    for _ in 0..2 { u = self.goes(s, k, u + d.range(0.05, 0.2), 0.16, Pos { tip: over.tip - Vec3::Y * 0.10, ..over }, None, Ease::Stalk, [0.0; 3]); self.knocks(s, k, u, 0.25, 1.3); u = self.goes(s, k, u, 0.22, over, None, Ease::Soft, [0.0; 3]); }
+                    e = e.max(u);
+                }
+                e + d.range(0.2, 0.6)
+            }
+        };
+        let (a, up) = (d.below(2), d.range(1.3, 1.9));
+        let b = self.home(s, a, e + 0.2, up, Ease::Stalk);
+        self.home(s, 1 - a, e + 0.2 + d.range(0.10, 0.45), up, Ease::Stalk).max(b)
     }
 }
 
 fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
     let mut s = Score::new(rig, j.seed);
-    let b = Blades::new(rig, &mut s);
+    let b = Blades::new(rig, &mut s, j);
     if throat::shared(&mut s, rig, spec, j, &b) { return s.done(); }
     let c = Throat::of(rig, 0);
     let m = Manner::of(&throat::mind(j));
@@ -545,7 +603,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
         "slow" => slow(&mut s, rig, &b, &c, &m, &mut d, j),
         "hit" => hit(&mut s, rig, &b, &c, &mut d, j),
         "pull" => pull(&mut s, rig, &b, &mut d),
-        _ => empty(&mut s, rig, &b, &c, &mut d),
+        _ => empty(&mut s, &b, &mut d),
     }
     s.done()
 }
@@ -739,8 +797,9 @@ fn hit(s: &mut Score, rig: &Rig, b: &Blades, c: &Throat, d: &mut Dice, j: &Job) 
     let i = nearer(j.at);
     let o = 1 - i;
     let from = Vec3::new(j.at.x, 0.0, j.at.z).normalize_or(Vec3::NEG_Z);
-    // (it came from there, and has gone on past the mast)
-    let on = from.cross(Vec3::Y) * SIDE[i] * d.sign();
+    // (it came from there, and has gone on past the mast. So the arm is thrown out and round to the front, more or less: neither across her nor up over its own shoulder, for there is no
+    // way for an elbow there)
+    let on = (from.cross(Vec3::Y) * SIDE[i] + from * d.range(0.30, 1.05)).normalize_or(Vec3::X * SIDE[i]);
     let foot = b.q.foot[i];
     let back = rig.bones[foot as usize].rest.inverse();
     let v = LEVEL.of(i);
@@ -860,21 +919,44 @@ fn pull(s: &mut Score, rig: &Rig, b: &Blades, d: &mut Dice) {
     s.end(u + 0.9);
 }
 
-/// Nobody is in it. They lift themselves a hand's breadth off the hollow, one of them feels for whoever ought to be there, and they are folded again.
-fn empty(s: &mut Score, rig: &Rig, b: &Blades, c: &Throat, d: &mut Dice) {
+/// Nobody is in it. They lift themselves a hand's breadth off the hollow. Then one of them feels for whoever ought to be there; or both shut from either side on a face that is not; or one goes
+/// out over the road, as it always has. And they are folded again.
+fn empty(s: &mut Score, b: &Blades, d: &mut Dice) {
     let i = d.below(2);
     let t = d.range(0.1, 0.35);
     for n in 0..2 {
         let v = DEAD.of(n);
         b.goes(s, n, t + 0.12 * (n != i) as i32 as f32, 0.40, Pos { tip: v.tip + Vec3::new(SIDE[n] * 0.06, 0.16, -0.05), way: v.way }, None, Ease::Stalk, [0.0; 3]);
     }
-    let over = Pos { tip: Vec3::new(0.0, SEAT[1] + 0.13, -0.04), way: Vec3::new(-SIDE[i] * 0.86, -0.42, -0.20).normalize() };
-    let mut e = b.goes(s, i, t + 0.40, 0.30, over, None, Ease::Snap, [0.0, 0.08, 0.0]);
-    s.deed(e, Deed::Serve(0));
-    for n in 0..d.int(1, 3) { e = b.goes(s, i, e, 0.10, Pos { tip: over.tip - Vec3::Y * 0.10, way: over.way }, None, Ease::Hit, [0.0; 3]); b.knocks(s, i, e, 0.35, 1.3 - 0.05 * n as f32); e = b.goes(s, i, e, 0.14, over, None, Ease::Out, [0.0; 3]); }
-    let _ = (rig, c);
-    for n in 0..2 { b.home(s, n, e + 0.10 * n as f32 + 0.1, 0.6, Ease::Drop); }
-    s.end(e + 0.95);
+    let e = match d.below(3) {
+        0 => {
+            let over = Pos { tip: Vec3::new(0.0, SEAT[1] + 0.13, -0.04), way: Vec3::new(-SIDE[i] * 0.86, -0.42, -0.20).normalize() };
+            let mut e = b.goes(s, i, t + 0.40, 0.30, over, None, Ease::Snap, [0.0, 0.08, 0.0]);
+            s.deed(e, Deed::Serve(0));
+            for n in 0..d.int(1, 3) { e = b.goes(s, i, e, 0.10, Pos { tip: over.tip - Vec3::Y * 0.10, way: over.way }, None, Ease::Hit, [0.0; 3]); b.knocks(s, i, e, 0.35, 1.3 - 0.05 * n as f32); e = b.goes(s, i, e, 0.14, over, None, Ease::Out, [0.0; 3]); }
+            e
+        }
+        1 => {
+            // where her cheeks would be; and nearer; and nearer
+            let at = |n: usize, x: f32| Pos { tip: Vec3::new(SIDE[n] * x, SEAT[1] + 0.50, -0.16), way: Vec3::new(SIDE[n] * 0.10, 0.985, -0.10).normalize() };
+            let mut e = t;
+            for n in 0..2 { e = e.max(b.goes(s, n, t + 0.40, 0.36, at(n, 0.34), None, Ease::Snap, [SIDE[n] * 0.12, 0.0, -0.12])); }
+            s.deed(e, Deed::Serve(0));
+            for x in [0.22, 0.12] { let u = e + d.range(0.08, 0.24); for n in 0..2 { e = b.goes(s, n, u, 0.16, at(n, x), None, Ease::Stalk, [0.0; 3]); } b.knocks(s, i, e, 0.25, 1.4); }
+            e + d.range(0.2, 0.5)
+        }
+        _ => {
+            b.shows(s, t + 0.45, 0.06, 0.8, 0.0);
+            let e = b.goes(s, i, t + 0.40, 0.42, LEVEL.of(i), None, Ease::Snap, [0.0, 0.15, -0.15]);
+            b.knocks(s, i, e, 0.6, 0.9);
+            s.deed(e, Deed::Serve(0));
+            let e = e + d.range(0.5, 1.1);
+            b.shows(s, e, 0.3, 0.0, 0.0);
+            e
+        }
+    };
+    for n in 0..2 { b.home(s, n, e + 0.10 * n as f32 + 0.1, 0.7, Ease::Drop); }
+    s.end(e + 1.05);
 }
 
 /// What she says about it, besides what the crossing makes her call out.

@@ -54,6 +54,10 @@ type Stands = [f32; 3];
 const SHUT: Stands = [0.0, 0.0, 1.0];
 /// Links in the neck.
 const BONES: usize = 17;
+/// The gut that climbs it: clips on these links of the neck, and so many links of its own from one to the next (one more in the last stretch, that ends in her nape).
+const CLIPS: [usize; 3] = [3, 8, 13];
+const GUT: [&str; 3] = ["gut0", "gut1", "gut2"];
+const STRETCH: usize = 4;
 /// Where it holds her when it has bowed: from where the lantern is otherwise, before whoever stands there; and how far it is tipped.
 const BOW: P3 = [0.0, -1.31, -0.37];
 const TIPPED: f32 = -24.0;
@@ -134,18 +138,29 @@ fn build(k: &mut Bench, s: &Spec) {
     // ---- the neck: vertebra on vertebra, with something wet between them
     let one = throat::vertebra(k, if black { S::PLATE_DARK } else { iron });
     let l = 1.830 / BONES as f32;
-    let links = (0..BONES).map(|i| {
+    let wide = |i: usize| 0.142 - 0.056 * i as f32 / BONES as f32;
+    let neck: Vec<Id> = (0..BONES).map(|i| {
         let b = k.free_bone(format!("neck.{i}"));
-        let w = 0.142 - 0.056 * i as f32 / BONES as f32;
+        let w = wide(i);
         k.on(b, |k| { k.put(&one, Affine3A::from_scale_rotation_translation(Vec3::new(w, l * 0.86, w), Quat::from_rotation_y(PI), Vec3::ZERO)); k.skin(&[Bench::round(Vec3::Y * -l * 0.62, Vec3::Y, w * 0.30, 5), Bench::round(Vec3::Y * l * 0.62, Vec3::Y, w * 0.30, 5)], [false, false], S::SINEW_DARK); });
         b
     }).collect();
-    k.joins.push(Join::Cord(Cord { links, a: (0, Vec3::new(0.0, 0.875, 0.0), Vec3::Y), b: (top, Vec3::new(0.0, -0.055, 0.012), Vec3::new(0.0, -0.74, 0.67)), long: 1.830, stiff: 1.0, hang: 0.0, chain: false, live: 0.003 }));
-    // ---- and one thick gut, that climbs it from the ground into her nape
+    k.joins.push(Join::Cord(Cord { links: neck.clone(), a: (0, Vec3::new(0.0, 0.875, 0.0), Vec3::Y), b: (top, Vec3::new(0.0, -0.055, 0.012), Vec3::new(0.0, -0.74, 0.67)), long: 1.830, stiff: 1.0, hang: 0.0, chain: false, live: 0.003 }));
+    // ---- and one thick gut, that climbs it from the ground into her nape, between the spurs and the wings; here and there a clip holds it. (So it goes wherever the neck goes, and
+    // none of it is ever thrown about.)
     k.gut(&[(Vec3::new(-0.030, 0.50, 0.070), 0.040), (Vec3::new(-0.060, 0.56, 0.120), 0.046), (Vec3::new(-0.062, 0.64, 0.130), 0.042)], 6, iron);
     let seat = k.bones.iter().position(|b| b.name == "seat0").expect("made just now") as Id;
     let end = k.on(seat, |k| throat::port(k, 0, 0, 0.030, S::STEEL));
-    throat::gut(k, "tip0.lead0", (0, [-0.062, 0.63, 0.130], [-0.10, 1.0, 0.10]), (end, [0.0, 0.0, 0.034], [-0.42, -0.62, 0.66]), 2.37, 0.036, 20, 0.55, S::HOSE);
+    let mut from = (0, [-0.062, 0.63, 0.130], [0.0, 1.0, -0.12]);
+    for (n, i) in CLIPS.into_iter().enumerate() {
+        let w = wide(i);
+        // (a link of it has its back at -z)
+        let (b, at) = (neck[i], [w * 0.55, 0.0, -w * 0.70]);
+        throat::gut(k, GUT[n], from, (b, at, [0.0, -1.0, 0.0]), [0.645, 0.560, 0.560][n], 0.036, STRETCH, 0.55, S::HOSE);
+        k.on(b, |k| { k.tube([at[0], -0.020, at[2]], [at[0], 0.020, at[2]], 0.044, 7, bone); k.beam([0.0, 0.0, -0.02], [at[0] * 0.9, 0.0, at[2] * 0.9], 0.030, 0.022, bone); });
+        from = (b, at, [0.0, 1.0, 0.0]);
+    }
+    throat::gut(k, "tip0.lead0", from, (end, [0.0, 0.0, 0.034], [-0.42, -0.62, 0.66]), 0.66, 0.036, STRETCH + 1, 0.55, S::HOSE);
     if worn {
         // (it has been mended with whatever there was)
         k.tube([0.067, 1.36, 0.090], [0.069, 1.50, 0.093], 0.040, 6, S::WEBBING);
@@ -193,9 +208,9 @@ fn leaf(k: &mut Bench, i: usize, out: Stuff, inn: Stuff, bone: Stuff, torn: bool
 // ------------------------------------------------------------------------------------------------ what it does by itself
 
 /// The parts it moves.
-struct Parts { top: Id, leaf: [Id; LEAVES], tip: [Id; LEAVES], arc: Id, shine: Id, carbons: [Id; 2], hook: Id, clasp: [Id; 2], ring: Id }
+struct Parts { gut: Id, top: Id, leaf: [Id; LEAVES], tip: [Id; LEAVES], arc: Id, shine: Id, carbons: [Id; 2], hook: Id, clasp: [Id; 2], ring: Id }
 fn parts(rig: &Rig) -> Parts {
-    Parts { top: rig.bone("head"), leaf: LEAF.map(|b| rig.bone(b)), tip: TIPS.map(|b| rig.bone(b)), arc: rig.bone("arc"), shine: rig.bone("shine"), carbons: [rig.bone("carbon.a"), rig.bone("carbon.b")], hook: rig.bone("hook"), clasp: [rig.bone("clasp0"), rig.bone("clasp1")], ring: rig.bone("ring") }
+    Parts { gut: rig.bone("gut0.0"), top: rig.bone("head"), leaf: LEAF.map(|b| rig.bone(b)), tip: TIPS.map(|b| rig.bone(b)), arc: rig.bone("arc"), shine: rig.bone("shine"), carbons: [rig.bone("carbon.a"), rig.bone("carbon.b")], hook: rig.bone("hook"), clasp: [rig.bone("clasp0"), rig.bone("clasp1")], ring: rig.bone("ring") }
 }
 fn lamp_of(rig: &Rig, b: Id) -> usize {
     rig.lamps.iter().position(|l| l.bone == b).expect("it has a lamp on it")
@@ -220,6 +235,9 @@ fn slit(seed: u32) -> f32 {
 fn habit(rig: &Rig, _: &Spec, p: &mut Pose, now: &Now) {
     throat::alive(rig, p, now, 0);
     let q = parts(rig);
+    // (what beats in her nape comes up from the ground)
+    let (oil, below) = (throat::Oil::of(now, 0), CLIPS.len() * STRETCH);
+    for i in 0..below { let v = 1.0 + 0.30 * oil.at((i as f32 - below as f32) * 0.035); p.grow[q.gut as usize + i] *= Vec3::new(v, 1.0, v); }
     let m = &now.heads[0];
     let (c, seed) = (throat::clock(now), now.seed as u64);
     let gone = throat::empty(now, 0);
@@ -319,6 +337,17 @@ fn leaf_goes(s: &mut Score, q: &Parts, i: usize, t: f32, long: f32, v: Stands, e
 fn leaf_at(s: &Score, q: &Parts, i: usize, t: f32) -> Stands {
     [s.now(q.leaf[i], Dof::RX, t), s.now(q.tip[i], Dof::RX, t), if COMES[i] == 0.0 { 0.0 } else { s.now(q.leaf[i], Dof::RY, t) / COMES[i] }]
 }
+/// All of them are the score's from the first, and stand like that until it says otherwise.
+fn all_stand(s: &mut Score, q: &Parts, how: impl Fn(usize) -> Stands) {
+    for i in 0..LEAVES {
+        let v = how(i);
+        s.over_from(q.leaf[i], 0.0, 0.25);
+        s.over_from(q.tip[i], 0.0, 0.25);
+        s.set(q.leaf[i], Dof::RX, v[0]);
+        s.set(q.leaf[i], Dof::RY, COMES[i] * v[2]);
+        s.set(q.tip[i], Dof::RX, v[1]);
+    }
+}
 /// In which order they go: from the one that looks at that place outwards; or anyhow.
 fn order(d: &mut Dice, from: Option<Vec3>) -> [usize; LEAVES] {
     let mut v: [usize; LEAVES] = std::array::from_fn(|i| i);
@@ -327,6 +356,10 @@ fn order(d: &mut Dice, from: Option<Vec3>) -> [usize; LEAVES] {
         None => d.shuffle(&mut v),
     }
     v
+}
+/// Is she only seen to, or wiped, and stays in it?
+fn seen_to(j: &Job) -> bool {
+    matches!(MAKE.options[j.option as usize].id, "mend" | "wiped")
 }
 /// To which side whoever stands there stands: degrees about the upright, for a neck that bows to them.
 fn side(j: &Job) -> f32 {
@@ -372,12 +405,16 @@ impl Limb for Neck {
         let q = parts(rig);
         let mut d = s.dice.fork("comes");
         let long = d.range(1.45, 1.95);
+        // (to be seen to, or wiped, nobody has to have her in their hands: it comes down more to one side or the other, lower or not so low, and holds her a little askew)
+        let loose = if seen_to(j) { 1.0 } else { 0.0 };
+        let by = Vec3::new(d.range(-0.17, 0.17), d.range(-0.09, 0.14), d.range(-0.05, 0.05)) * loose;
+        let (turn, askew, tips) = (d.range(-14.0, 14.0) * loose, d.range(-9.0, 9.0) * loose, d.range(-6.0, 9.0) * loose);
         let yaw = Quat::from_rotation_y(side(j).to_radians());
-        let to = yaw * Vec3::from(BOW);
+        let to = yaw * (Vec3::from(BOW) + by);
         self.lets_go(s, &q, t, true);
         // (it may stand bowed already: then it goes on from there)
         s.over_from(q.top, t, long);
-        for (k, v) in [(Dof::X, to.x), (Dof::Y, to.y), (Dof::Z, to.z), (Dof::RX, TIPPED), (Dof::RY, side(j))] { s.set(q.top, k, v); }
+        for (k, v) in [(Dof::X, to.x), (Dof::Y, to.y), (Dof::Z, to.z), (Dof::RX, TIPPED + tips), (Dof::RY, side(j) + turn), (Dof::RZ, askew)] { s.set(q.top, k, v); }
         // it goes down a little too far, and comes up to meet them
         let e = s.go(q.top, Dof::Y, t + long * 0.72, long * 0.28, to.y - 0.05, Ease::Soft);
         s.go(q.top, Dof::Y, e, 0.35, to.y, Ease::Soft);
@@ -386,19 +423,23 @@ impl Limb for Neck {
         let v = order(&mut d, None);
         for (n, i) in v.into_iter().enumerate() {
             let a = t + long * 0.42 + 0.07 * n as f32;
-            leaf_goes(s, &q, i, a, d.range(0.55, 0.85), offered(i), *d.pick(&[Ease::Soft, Ease::Snap, Ease::Stalk]));
+            // (the two in front stay out of the way of whoever has her in their hands)
+            let w = if loose > 0.0 { 1.0 } else if i == 0 || i == 6 { 0.0 } else { 0.6 };
+            let v = offered(i);
+            leaf_goes(s, &q, i, a, d.range(0.55, 0.85), [v[0] + d.range(-10.0, 10.0) * w, v[1] + d.range(-9.0, 9.0) * w, v[2]], *d.pick(&[Ease::Soft, Ease::Snap, Ease::Stalk]));
         }
         t + long * 0.94
     }
     /// And up again, when she has been seen to, or wiped. (Put in, she is on her way already: `fastens`. Taken out, it stays as it is for a while.)
     fn goes(&self, s: &mut Score, rig: &Rig, j: &Job, t: f32) -> f32 {
-        if matches!(MAKE.options[j.option as usize].id, "mend" | "wiped") { self.climbs(s, rig, t) } else { t }
+        if seen_to(j) { self.climbs(s, rig, t) } else { t }
     }
     /// As soon as the plug is home it climbs, and shuts round her as she goes: there is nobody in the eyes yet.
     fn fastens(&self, s: &mut Score, rig: &Rig, _: &Job, t: f32) -> f32 {
         self.climbs(s, rig, t - 0.55)
     }
-    /// She has been pulled out of it. It is thrown after her, and swings back; and then there is nobody who would hold it up, and it goes down.
+    /// She has been pulled out of it. It is thrown after her, and swings back. Then it goes down, for there is nobody who would hold it up; or it stretches after her, as far as it goes;
+    /// or all seven shut, on nothing, and it is a while before they know.
     fn bereft(&self, s: &mut Score, rig: &Rig, j: &Job, t: f32) -> f32 {
         let q = parts(rig);
         let mut d = s.dice.fork("bereft");
@@ -412,9 +453,31 @@ impl Limb for Neck {
             s.go(q.top, k, e, 0.40, 0.0, Ease::Soft);
         }
         for i in 0..LEAVES { let a = t + d.range(0.0, 0.05); leaf_goes(s, &q, i, a, 0.13, [open(i, 1.25)[0] - d.range(0.0, 16.0), -26.0, 0.0], Ease::Out); }
+        let t0 = match d.below(3) {
+            0 => t + d.range(1.0, 1.4),
+            1 => {
+                // after her; and a little further, though there is no more of it
+                let (a, w) = (t + 1.0, d.range(0.8, 1.2));
+                let far = d.range(0.34, 0.48);
+                for (k, v) in [(Dof::X, way.x * far), (Dof::Y, -0.26), (Dof::Z, way.z * far), (Dof::RX, 30.0 * way.z), (Dof::RZ, -30.0 * way.x)] { s.go(q.top, k, a, w, v, Ease::Stalk); }
+                s.hum_to(a, w, "arm.on.mill.head.cord", Spot::On(q.top, Vec3::ZERO), [0.25, 0.4], [0.9, 1.2]);
+                for i in 0..LEAVES { let v = open(i, 0.72); leaf_goes(s, &q, i, a + d.range(0.0, 0.3), w, [v[0] - 10.0, v[1] + 12.0, 0.2], Ease::Soft); }
+                let more = d.range(0.6, 1.1);
+                for (k, v) in [(Dof::X, way.x * (far + 0.09)), (Dof::Z, way.z * (far + 0.09))] { s.go(q.top, k, a + w + 0.1, more, v, Ease::Stalk); }
+                a + w + 0.1 + more + d.range(0.1, 0.4)
+            }
+            _ => {
+                let a = t + d.range(0.30, 0.50);
+                for i in 0..LEAVES { let e = leaf_goes(s, &q, i, a + d.range(0.0, 0.05), 0.16, SHUT, Ease::Hit); if i % 2 == 0 { s.sound(e - 0.03, "arm.mill.head.leaf", Spot::On(q.leaf[i], Vec3::Y * 0.3), 0.7, d.range(0.8, 1.0)); } }
+                s.cue(a + 0.17, What::Jolt(0.04));
+                // (and once more, tighter)
+                let b = a + d.range(0.6, 0.9);
+                for i in 0..LEAVES { leaf_goes(s, &q, i, b, 0.10, [5.0, 4.0, 1.0], Ease::Hit); leaf_goes(s, &q, i, b + 0.2, 0.5, SHUT, Ease::Soft); }
+                b + d.range(0.9, 1.4)
+            }
+        };
         let long = d.range(1.7, 2.4);
-        let t0 = t + d.range(1.0, 1.4);
-        for (k, v) in [(Dof::X, BOW[0]), (Dof::Y, BOW[1]), (Dof::Z, BOW[2]), (Dof::RX, TIPPED)] { s.go(q.top, k, t0, long, v, Ease::Soft); }
+        for (k, v) in [(Dof::X, BOW[0]), (Dof::Y, BOW[1]), (Dof::Z, BOW[2]), (Dof::RX, TIPPED), (Dof::RZ, 0.0)] { s.go(q.top, k, t0, long, v, Ease::Soft); }
         for i in 0..LEAVES { let a = t0 + d.range(0.0, 0.5); leaf_goes(s, &q, i, a, long * 0.7, offered(i), Ease::Soft); }
         t0 + long + 0.3
     }
@@ -425,7 +488,7 @@ impl Neck {
         let q = parts(rig);
         let mut d = s.dice.fork("up");
         let long = d.range(1.5, 1.95);
-        for k in [Dof::X, Dof::Z, Dof::RX, Dof::RY] { s.go(q.top, k, t0, long * 0.92, 0.0, Ease::Soft); }
+        for k in [Dof::X, Dof::Z, Dof::RX, Dof::RY, Dof::RZ] { s.go(q.top, k, t0, long * 0.92, 0.0, Ease::Soft); }
         s.go(q.top, Dof::Y, t0, long, 0.0, Ease::Soft);
         s.hum_to(t0, long, "arm.on.mill.head.cord", Spot::On(q.top, Vec3::ZERO), [0.45, 0.2], [1.1, 0.8]);
         let v = order(&mut d, None);
@@ -490,7 +553,10 @@ fn lit(s: &mut Score, rig: &Rig, q: &Parts, c: &Throat, neck: &Neck, m: &Manner,
     s.set(q.arc, Dof::Size, -1.0);
     // ---- it comes from below. She knows what it is, and looks straight ahead
     let climbs = 0.95 * k;
-    c.runs(s, 0.05, climbs, 0.85, false);
+    throat::swells(s, q.gut, CLIPS.len() * STRETCH + STRETCH + 1, 0.05, climbs, 0.85, false);
+    if let Some((l, n)) = c.lead[1] { throat::swells(s, l, n, climbs * 0.75, climbs * 0.4, 0.6, false); }
+    // (all of them are shut, and will not stir before they are let go)
+    all_stand(s, q, |_| SHUT);
     s.hum_to(0.05, climbs + 0.3, "arm.on.mill.head.gut", Spot::On(q.top, Vec3::NEG_Y * 1.2), [0.08, 0.20], [0.7, 1.3]);
     s.eyes(0, climbs * 0.55, Some(Spot::On(c.seat, Vec3::new(0.0, 0.22, -4.0))));
     for e in 0..2 { s.lid(0, e, climbs * 0.7, 0.02, Some(1.0)); s.lid(0, e, climbs * 0.8, 0.25, Some(1.2)); }
@@ -547,6 +613,7 @@ fn dawn(s: &mut Score, rig: &Rig, q: &Parts, neck: &Neck, m: &Manner, d: &mut Di
     let morning = d.chance(0.25).then(|| [0usize, 6][d.below(2)]);
     let dark = 0.9 * k;
     let coal = d.range(1.4, 3.2);
+    all_stand(s, q, |i| open(i, 1.0));
     for (n, i) in v.into_iter().enumerate() {
         let to = if morning == Some(i) { [-30.0, -4.0, 0.25] } else { SHUT };
         let t = 0.10 + 0.19 * k * n as f32;
@@ -576,6 +643,7 @@ fn pull(s: &mut Score, rig: &Rig, q: &Parts, neck: &Neck, m: &Manner, d: &mut Di
     s.go(q.top, Dof::RZ, 0.05, 0.12, -2.5, Ease::Out);
     s.go(q.top, Dof::RZ, 0.2, 0.5, 0.0, Ease::Snap);
     let off = d.range(0.36, 0.55);
+    all_stand(s, q, |i| open(i, 1.0));
     for e in 0..2 { s.lid(0, e, 0.10, 0.0, Some(1.0)); s.lid(0, e, 0.12 + 0.03 * e as f32, 0.12, Some(0.0)); }
     // ---- they slam, one a hair before the others
     let first = d.below(LEAVES);

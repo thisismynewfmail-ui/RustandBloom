@@ -2,8 +2,9 @@
 //! round it no head: the head sits below, at the pay desk between the pans, and has been a cashier for thirty years. Whoever is given up stands on the one pan and may hold on to the rails.
 //! (street, Intake; runs it: a head; the Keeper, who was born, stands at the desk)
 //!
-//! `in`: the lane from the street door, at -x: they come up the ramp on their own feet, or are set down on the pan. `in.1`: the new one, to the other pan (`trade`; who 1).
-//! `out.0`: backwards, on rollers, through the mouth in the back wall and down to `receive`. `out.1`: the new one steps down and goes with whoever brought the old one.
+//! `in`: the lane from the street door, at -x: they come up the ramp on their own feet, or are set down on the pan. `out.0`: backwards, on rollers, through the mouth in the back wall and down to
+//! `receive`; heads and limbs that come alone go through the same mouth (`out.2`, `out.3`). `in.1`: whoever has been fetched comes up behind it, and out of it (`back`); `out.1`: down the ramp to
+//! whoever has fetched them. `new`: whoever comes instead of the old one steps on to the other pan there, and off it (`trade`; who 1).
 //! `much`: how many kilos, and how much money. `kind`, for `back`: 0 their number hangs on its nail, 1 the nail is empty. `at`: where the eyes of whoever brings them are.
 
 use super::*;
@@ -29,7 +30,7 @@ pub const MAKE: Make = Make {
         Choice { id: "trade", name: "The old for the new", about: "The new one stands on the other pan. The difference is paid.", takes: takes::BODY },
         Choice { id: "leave", name: "Leave it here", about: "No papers, no money, no questions.", takes: takes::BODY | takes::TRUNK | takes::HEAD | takes::LIMB | takes::CUBE | takes::LOAD },
         Choice { id: "keep", name: "Keep it for me", about: "A K on the docket: so much a day, for a fortnight.", takes: takes::BODY | takes::TRUNK | takes::HEAD },
-        Choice { id: "back", name: "Have it back", about: "The slip is looked for, and a hanger is called up.", takes: takes::NOTHING },
+        Choice { id: "back", name: "Have it back", about: "The slip is looked for, and a hanger is called up.", takes: takes::NOTHING | takes::BODY | takes::TRUNK | takes::HEAD },
     ],
     build,
     habit,
@@ -41,6 +42,8 @@ pub const MAKE: Make = Make {
 const PX: f32 = 1.95;
 const BEAM: f32 = 4.0;
 const BED: f32 = 0.32;
+/// Where the rollers end, at the wall.
+const MOUTH: f32 = 1.66;
 /// So many degrees and the pan is on its stops.
 const STOP: f32 = 6.2;
 /// Rollers in the pan, and behind it.
@@ -156,16 +159,7 @@ fn build(k: &mut Bench, s: &Spec) {
         });
     }
     k.tube([0.0, 2.74, 0.60], [0.0, 2.74, 0.20], 0.12, 8, S::IRON);
-    k.tube([0.0, 2.74, 0.22], [0.0, 2.74, 0.10], 0.50, 20, brass);
-    k.tube([0.0, 2.74, 0.12], [0.0, 2.74, 0.075], 0.43, 20, if black { S::SHELL.lit(0.55) } else { S::ENAMEL.rust(0.02, 3.0).run(0.2) }).draw(F::Ends, |t, _| {
-        // (kilos: from below on the one side over the top to below on the other; the last of it is red)
-        let c = (t.w as f32 * 0.5 - 0.5, t.h as f32 * 0.5 - 0.5);
-        for i in 0..25 {
-            let a = (i as f32 / 24.0 * 264.0 - 132.0).to_radians();
-            for r in if i % 6 == 0 { 7..13 } else { 11..13 } { t.put((c.0 + a.sin() * r as f32).round() as i32, (c.1 - a.cos() * r as f32).round() as i32, if (i > 18) ^ false { [150, 24, 16, 255] } else { [26, 22, 18, 255] }); }
-        }
-    });
-    k.part("needle", [0.0, 2.74, 0.055], |k| { k.cube([0.0, 0.13, 0.0], [0.045, 0.50, 0.014], S::ENAMEL_RED); k.cube([0.0, -0.13, 0.0], [0.07, 0.10, 0.012], S::ENAMEL_RED); k.tube([0.0, 0.0, 0.01], [0.0, 0.0, -0.03], 0.055, 8, brass); });
+    scale(k, "needle", [0.0, 2.74, 0.075], 0.43, s.house);
     // (light in there, behind the ribs: her only colour)
     k.cube([0.0, 3.32, 0.44], [0.20, 0.05, 0.05], if black { S::LAMP_RED } else { S::LAMP_AMBER });
     k.lamp([0.0, 3.20, 0.36], if black { [1.0, 0.16, 0.08] } else { [1.0, 0.50, 0.18] }, 2.4);
@@ -377,9 +371,12 @@ fn build(k: &mut Bench, s: &Spec) {
     k.part("apron", [0.32, 0.815, -0.33], |k| { k.cube([0.0, 0.0, 0.0], [0.30, 0.045, 0.24], S::SHELL.run(0.0)); k.cube([0.0, 0.028, 0.0], [0.05, 0.02, 0.25], S::SHELL.lit(0.8)); });
     // ----
     k.socket("in", [-PX, 0.0, -2.2], [0.0, 0.0, 1.0]);
-    k.socket("in.1", [PX, 0.0, -2.0], [0.0, 0.0, 1.0]);
-    k.socket("out.0", [-PX, 0.30, 1.66], [0.0, 0.0, 1.0]);
-    k.socket("out.1", [PX, 0.0, -2.0], [0.0, 0.0, -1.0]);
+    k.socket("in.1", [-PX, 0.30, MOUTH], [0.0, 0.0, -1.0]);
+    k.socket("out.0", [-PX, 0.30, MOUTH], [0.0, 0.0, 1.0]);
+    k.socket("out.1", [-PX, 0.0, -2.2], [0.0, 0.0, -1.0]);
+    k.socket("out.2", [-PX - 0.20, 0.30, MOUTH], [0.0, 0.0, 1.0]);
+    k.socket("out.3", [-PX + 0.20, 0.30, MOUTH], [0.0, 0.0, 1.0]);
+    k.socket("new", [PX, 0.0, -2.0], [0.0, 0.0, 1.0]);
 }
 
 /// What moves together with the beam, by number.
@@ -978,7 +975,7 @@ impl Work<'_> {
         let mut t = t + 1.0;
         s.say(t - 0.6, Voice::Head, "next");
         // ---- the floor
-        let (z0, z1) = (0.0f32, 1.66f32);
+        let (z0, z1) = (0.0f32, MOUTH);
         let long = s.dice.range(3.0, 3.8) + 2.4 * j.cruel;
         let stop = (j.cruel > 0.5 && s.dice.chance(0.6)).then(|| s.dice.range(0.7, 1.8));
         let v = (z1 - z0) / long / (TAU * ROLL);
@@ -1258,6 +1255,20 @@ fn trade(mut s: Score, w: &Work, t: f32) -> Score {
 fn back(mut s: Score, w: &Work) -> Score {
     let (j, m) = (w.j, &w.m);
     let owner = w.owner();
+    let somebody = j.has & 3 != 0 && j.kind == 0;
+    let k = j.tall / 1.65;
+    // (they have come up with the lift, and stand behind the wall where it is dark; from the desk one sees their shoes)
+    let there = |z: f32| Spot::at([-PX, BED - 0.01, z]);
+    if somebody {
+        match w.what {
+            Load::Feet => { s.stands(0, 0.0, 0.0, j.tall, there(MOUTH), 0.0, 0.0, Ease::Line); }
+            Load::Neck => { s.perch(0, 0.0, 0.0, there(MOUTH).off([0.0, 0.03, 0.0]), Quat::IDENTITY, Ease::Line); }
+            Load::Block(h) => { s.block(0, h); s.seat(0, 0.0, 0.0, there(MOUTH).off([0.0, h, 0.0]), Quat::IDENTITY, Ease::Line); }
+            _ => { s.seat(0, 0.0, 0.0, there(MOUTH).off([0.0, 0.085 * k, 0.0]), Quat::from_rotation_x(0.10), Ease::Line); }
+        }
+        s.fight(0, 0.0, 0.1, 0.14);
+        s.sees(0, 0.0, Some(Spot::at([-PX, 0.6, -1.0])));
+    }
     w.looks(&mut s, 0.0, owner);
     s.say(0.3, Voice::Head, "back");
     let paper = Spot::at([0.0, 0.96, -1.0]);
@@ -1272,7 +1283,7 @@ fn back(mut s: Score, w: &Work) -> Score {
     let theirs = s.dice.below(TAGS.len());
     let mut order: Vec<usize> = (0..TAGS.len()).filter(|i| *i != theirs).collect();
     s.dice.shuffle(&mut order);
-    let tries = s.dice.int(1, 3) as usize;
+    let tries = s.dice.int(1, if somebody { 2 } else { 3 }) as usize;
     let at = |i: usize| Spot::At(Vec3::from(NAIL[i]) + Vec3::new(0.0, -0.075, -0.02));
     s.point(&h, Way::dir([0.0, 0.25, 1.0]), 0.7);
     if j.kind == 1 { s.set(w.b(TAGS[theirs]), Dof::Size, -1.0); }
@@ -1350,6 +1361,7 @@ fn back(mut s: Score, w: &Work) -> Score {
     s.over(&mut h, Spot::at([-0.42, 1.24, -0.62]), m.secsish(1.2), Ease::Soft, [-0.1, 0.5, 0.0]);
     s.to(&mut h, Spot::at([-0.42, 1.06, -0.62]), 0.35, Ease::Oil);
     s.sound(h.t, "arm.mill.tap", Spot::at([-0.42, 1.03, -0.62]), 0.5, 0.9);
+    if somebody { return comes_out(s, w, h, knock + 1.2); }
     s.say(knock + 4.4, Voice::Head, "one");
     s.wait(&mut h, 0.6);
     s.go(die, Dof::Size, h.t + 0.3, 0.01, -1.0, Ease::Line);
@@ -1360,6 +1372,99 @@ fn back(mut s: Score, w: &Work) -> Score {
     for g in ["gate.l", "gate.r"] { s.go(w.b(g), Dof::RY, t, 1.0, 0.0, Ease::Oil); }
     s.heeds(w.b("hood"), t, 1.0, None, 60.0, 20.0);
     s.end(t + 1.2);
+    s.done()
+}
+
+/// Out of the dark, on the rollers, with their face to the light. They are weighed once more, and there is less of them than it says on the slip.
+fn comes_out(mut s: Score, w: &Work, mut h: Hand, t: f32) -> Score {
+    let (j, q, m) = (w.j, &w.q, &w.m);
+    let k = j.tall / 1.65;
+    let owner = w.owner();
+    let there = |z: f32| Spot::at([-PX, BED - 0.01, z]);
+    let secs = m.secsish(s.dice.range(3.4, 4.4)) + j.cruel;
+    s.sees(0, t + 0.3, Some(owner));
+    match w.what {
+        Load::Feet => {
+            s.seat(0, t, secs, there(0.0).off([0.0, 0.752 * k, 0.0]), Quat::IDENTITY, Ease::Oil);
+            for (f, x) in [(J::AnkleL, -0.106f32), (J::AnkleR, 0.106)] { s.pin(0, f, t, secs, there(0.0).off([x * k, 0.081 * k, 0.0]), 1.0, Ease::Oil); }
+        }
+        Load::Neck => { s.perch(0, t, secs, there(0.0).off([0.0, 0.03, 0.0]), Quat::IDENTITY, Ease::Oil); }
+        Load::Block(b) => { s.seat(0, t, secs, there(0.0).off([0.0, b, 0.0]), Quat::IDENTITY, Ease::Oil); }
+        _ => { s.seat(0, t, secs, there(0.18).off([0.0, 0.085 * k, 0.0]), Quat::from_rotation_x(0.10), Ease::Oil); }
+    }
+    s.fight(0, t, 0.5, 0.30);
+    s.shows(0, t + secs * 0.5, 4.0, Feeling::Surprise, 0.8);
+    let t = t + secs;
+    for r in OUTS.iter().chain(ROLLS.iter()) { s.spin(w.b(r), Vec3::X, t - 0.2, 0.3, 0.0); }
+    for g in ["gate.l", "gate.r"] { s.go(w.b(g), Dof::RY, t + 0.1, 0.9, 0.0, Ease::Oil); }
+    w.looks(&mut s, t - 0.6, Spot::limb(J::Neck, [0.0, 0.2, 0.0]));
+    s.say(t - 0.3, Voice::Head, "one");
+    s.deed(t + 0.6, Deed::Ask);
+    if w.awake() { s.say(t + 0.9, Voice::Victim, "fetched"); }
+    // ---- on the pan: it gives, as it gave the first time
+    let on = |p: P3| Spot::on(q.old, p);
+    if w.what == Load::Feet { s.stands(0, t, 0.1, j.tall, on([0.0; 3]), 0.0, 0.0, Ease::Line); }
+    if w.what == Load::Seat { s.seat(0, t, 0.1, on([0.0, 0.085 * k, 0.18]), Quat::from_rotation_x(0.10), Ease::Line); }
+    if w.what == Load::Neck { s.perch(0, t, 0.1, on([0.0, 0.03, 0.0]), Quat::IDENTITY, Ease::Line); }
+    if let Load::Block(b) = w.what { s.seat(0, t, 0.1, on([0.0, b, 0.0]), Quat::IDENTITY, Ease::Line); }
+    let e = q.tips(&mut s, t + 0.25, 0.4, STOP, Ease::Hit);
+    s.sound(e, "arm.mill.set", on([0.0; 3]), 0.8, 0.9);
+    s.cue(e, What::Jolt(0.08));
+    s.fight(0, e - 0.2, 0.2, 0.6);
+    s.fight(0, e + 0.6, 0.6, 0.15);
+    if matches!(w.what, Load::Feet) && k < 1.24 { for (r, b, x) in [(J::WristL, "rail.l", 1.0f32), (J::WristR, "rail.r", -1.0)] { s.pin(0, r, e + 0.2, 0.6, Spot::on(w.b(b), [x * 0.05, 0.955, -0.06]), 0.96, Ease::Soft); } }
+    // (the number is laid on the desk: whoever has it has them)
+    h.t = h.t.max(t - 2.4);
+    s.over(&mut h, Spot::at([-0.42, 1.24, -0.62]), m.secsish(1.0), Ease::Soft, [-0.1, 0.5, 0.0]);
+    s.to(&mut h, Spot::at([-0.42, 1.06, -0.62]), 0.35, Ease::Oil);
+    s.sound(h.t, "arm.mill.tap", Spot::at([-0.42, 1.03, -0.62]), 0.5, 0.9);
+    let share = (0.12 + 0.62 * j.much).clamp(0.1, 0.8);
+    let far = 0.25 + 1.05 * share;
+    let secs = m.secsish(2.2);
+    s.hum(e + 0.4, secs, "arm.on.mill.screws", Spot::on(q.poise, [0.0; 3]), 0.45, 1.0);
+    s.sound(e + 0.5, "arm.mill.poise", Spot::on(q.poise, [0.0; 3]), 0.5, 1.0);
+    s.go(q.poise, Dof::X, e + 0.4, secs, far, Ease::Notch(6));
+    // (as far as it says on the slip: too far. A finger's breadth back)
+    let less = s.dice.range(0.05, 0.13);
+    q.says(&mut s, e + 0.4 + secs * 0.4, secs * 0.7, share, Ease::Snap);
+    let d = e + 0.4 + secs;
+    q.tips(&mut s, d - 0.4, 0.5, -2.4, Ease::Soft);
+    s.go(q.poise, Dof::X, d + 0.7, 0.6, far - less * 1.6, Ease::Notch(2));
+    s.sound(d + 0.9, "arm.mill.latch", Spot::on(q.poise, [0.0; 3]), 0.4, 0.8);
+    s.sound(d + 1.2, "arm.mill.latch", Spot::on(q.poise, [0.0; 3]), 0.4, 0.75);
+    q.says(&mut s, d + 0.8, 0.7, share - less, Ease::Snap);
+    let still = q.swings(&mut s, d + 0.9, 0.0, 1.8, 3);
+    w.counts(&mut s, d + 0.8, 1.4);
+    w.looks(&mut s, d + 0.9, owner);
+    s.say(d + 1.6, Voice::Head, "less");
+    s.wait(&mut h, 0.4);
+    s.go(w.b("die"), Dof::Size, h.t + 0.3, 0.01, -1.0, Ease::Line);
+    s.home(&mut h, 1.2);
+    // ---- the rails fold down for them too; and they go down the slope they came up by, if they can
+    let t = still.max(h.t - 0.8);
+    s.deed(t, Deed::Serve(2));
+    for (b, r, a) in [("rail.l", J::WristL, 104.0f32), ("rail.r", J::WristR, -104.0)] {
+        if let Some(at) = s.pinned(0, r) { s.pin(0, r, t + 0.1, 0.2, at, 0.0, Ease::Out); }
+        s.go(w.b(b), Dof::RZ, t, 0.9, a, Ease::Soft);
+        s.sound(t + 0.05, "arm.mill.unlatch", Spot::on(w.b(b), [0.0; 3]), 0.5, 1.0);
+    }
+    let end = if w.what == Load::Feet {
+        let ramp = |z: f32| Spot::at([-PX, ((z + 1.62) / 0.88).clamp(0.0, 1.0) * 0.30, z]);
+        // (some do not move until they are asked)
+        let wait = s.dice.range(0.3, 1.1);
+        let e = s.walks(0, t + 0.7 + wait, j.tall, &[(on([0.0; 3]), 0.0), (on([0.0, 0.0, -0.40]), 0.0), (ramp(-0.80), 0.0), (ramp(-1.14), 0.0), (ramp(-1.50), 0.0), (ramp(-1.86), 0.0), (ramp(-2.2), 0.0)], 0.62);
+        q.tips(&mut s, e - 2.6, 0.5, -STOP, Ease::Hit);
+        s.sound(e - 2.1, "arm.mill.set", Spot::on(q.new, [0.0; 3]), 0.7, 0.8);
+        e
+    } else { t + 1.6 };
+    for b in ["rail.l", "rail.r"] { s.go(w.b(b), Dof::RZ, end - 0.6, 0.9, 0.0, Ease::Oil); }
+    s.go(q.poise, Dof::X, end - 1.6, 1.4, 0.0, Ease::Oil);
+    q.says(&mut s, end - 1.6, 0.9, 0.0, Ease::Snap);
+    q.swings(&mut s, end - 0.7, 0.0, 1.4, 2);
+    s.heeds(w.b("hood"), end - 1.0, 1.0, None, 60.0, 20.0);
+    s.sound(end - 0.4, "arm.mill.clip", on([0.0, 0.9, -0.6]), 0.7, 1.0);
+    s.deed(end, Deed::Pass(1));
+    s.end(end + 0.9);
     s.done()
 }
 
@@ -1398,6 +1503,11 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Head, about: "found", temper: Temper::Any, text: "There. Is that your number? Then I'll have them called." },
     Line { who: Voice::Head, about: "calls", temper: Temper::Any, text: "It may be a minute. They have to be let down first, and find their feet." },
     Line { who: Voice::Head, about: "one", temper: Temper::Any, text: "Is this the one? Do look properly. People have gone home with the wrong one, and been very happy." },
+    Line { who: Voice::Head, about: "less", temper: Temper::Any, text: "Nine hundred grammes under the slip. They do lose a little. We do not charge for that." },
+    Line { who: Voice::Head, about: "less", temper: Temper::Exact, text: "It does not agree. It never agrees. I shall write that they were not hungry." },
+    Line { who: Voice::Victim, about: "fetched", temper: Temper::Any, text: "You came. I counted. It's eleven days, I can tell you every one of them." },
+    Line { who: Voice::Victim, about: "fetched", temper: Temper::Numb, text: "Hello. I don't think I can carry anything yet. Is that all right?" },
+    Line { who: Voice::Victim, about: "fetched", temper: Temper::Fights, text: "Don't touch me. Not yet. Walk in front, where I can see you." },
     Line { who: Voice::Head, about: "gone", temper: Temper::Any, text: "It was a fortnight yesterday. I am so sorry. I can give you the weight." },
     Line { who: Voice::Head, about: "gone", temper: Temper::Soft, text: "I kept it up a day longer than I may. I did think you would come." },
     Line { who: Voice::Watcher, about: "owner", temper: Temper::Any, text: "It's only for a few days, {name}. They'll have a look at you." },

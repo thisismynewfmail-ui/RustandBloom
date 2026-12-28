@@ -15,6 +15,8 @@ use glam::{Affine3A, Quat, Vec3, Vec4};
 pub const NEAR: f32 = 1.2;
 /// What is pressed from one side gives way to the others, by at most so much.
 pub const BULGE: f32 = 0.18;
+/// A wall that will stand farther off than this in the end is none, metres.
+pub const OPEN: f32 = 5.0;
 /// Driven into the corners, everything lies within so much of the walls, metres; and what is in the middle of it all, nobody sees.
 pub const SKIN: f32 = 0.030;
 /// A wall that stands off so many times as far as they reach is touched all the same when the others drive them; one further off is not there.
@@ -107,7 +109,7 @@ impl Default for Press {
 impl Press {
     /// As a machine's score has it just now (`Held::crush`), for whoever has been measured before it began.
     pub fn of(c: &Crush, seed: u64, far: Option<Far>) -> Press {
-        // (walls that have not come to them yet do nothing. Jaws take them as they hang there, and nobody has measured that: they are as large as the machine says)
+        // (walls that have not come to them yet do nothing; and whoever goes between jaws has not been folded up or laid flat for it, so there is only what the machine says)
         let far = far.filter(|_| c.nip.is_none() || c.through && c.torn <= 0.0).unwrap_or(Far { half: c.from, ..Far::default() });
         Press { room: c.room, far, now: c.now, fill: c.fill, seed, nip: c.nip, heat: c.heat, line: c.line }
     }
@@ -174,7 +176,8 @@ impl Press {
         let from = half * (Vec3::ONE + (last - 1.0) * done);
         // what is pressed from the other sides gives way to each
         let t = (Vec3::ONE - h / from).max(Vec3::ZERO);
-        let k = Vec3::ONE + Vec3::new(t.y.max(t.z), t.x.max(t.z), t.x.max(t.y)) * BULGE;
+        // (but nobody gets longer between rolls or under a hammer: they would be flat somewhere else than where those are)
+        let k = Vec3::ONE + Vec3::new(t.y.max(t.z), if self.far.shut.y > OPEN { 0.0 } else { t.x.max(t.z) }, t.x.max(t.y)) * BULGE;
         let e = from * k;
         let packed = |p: Vec3| Vec3::new(Self::packs(p.x * k.x, e.x, h.x), Self::packs(p.y * k.y, e.y, h.y), Self::packs(p.z * k.z, e.z, h.z));
         let mut q = packed(p);
@@ -358,6 +361,7 @@ mod tests {
         let p = Press { nip: Some((0.0, 1.0)), ..Press::on(&f, Vec3::new(9.0, 9.0, 0.0125), 0.0, 2) };
         let (up, low) = (p.inside(Vec3::new(0.1, 0.6, 0.18)), p.inside(Vec3::new(0.1, -0.4, 0.18)));
         assert!((up - Vec3::new(0.1, 0.6, 0.18)).length() < 1e-4 && low.z.abs() < 0.0126, "{up} {low}");
+        assert!([0.6, 0.1, 0.0, -0.4, -0.8].iter().all(|y| (p.inside(Vec3::new(0.2, *y, 0.1)).y - y).abs() < 0.02), "they are flat where the rolls are, and nowhere else");
         let mut last = p.inside(Vec3::new(0.1, 0.6, 0.18));
         for i in 0..200 {
             let q = p.inside(Vec3::new(0.1, 0.6 - i as f32 * 0.005, 0.18));
