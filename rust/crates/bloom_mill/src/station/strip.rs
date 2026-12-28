@@ -1970,8 +1970,8 @@ impl Valet<'_> {
                     s.wait(&mut q, 0.15);
                     d.lets_go(s, w, q.t - 0.04);
                     s.pin(0, w, q.t, 0.10, Spot::On(rig.arms[q.arm].tool, Vec3::NEG_Y * rig.arms[q.arm].l3), 1.0, Ease::Soft);
-                    // before them, where the light is
-                    let place = self.on([x * 0.33, 0.62, -0.36]);
+                    // a little higher, and before them, where the light is: they have to look up at it; and one sees their face
+                    let place = self.on([x * 0.35, 0.77, -0.16]);
                     s.to(&mut q, Spot::At(place), m.secsish(0.7), Ease::Oil);
                     self.watches(s, q.t - 0.6, q.t + m.secsish(3.4), Spot::limb(hand, [0.0; 3]));
                     self.looks(s, q.t - 0.5, Spot::limb(hand, [0.0; 3]));
@@ -2005,12 +2005,12 @@ impl Valet<'_> {
                         s.to(&mut p, Spot::On(self.carry[o], Vec3::ZERO), 0.10, Ease::Line);
                         self.hands[o] = p;
                         s.rides(rig, key, p.t - 0.08, 0.12, Spot::On(self.carry[o], Vec3::ZERO), Quat::IDENTITY, Ease::Soft, [0.0; 3]);
-                        self.brings(s, o, m.secsish(0.6), self.on([-x * 0.12, 0.80, -0.44]), [0.0, 40.0, 0.0], Ease::Soft);
+                        self.brings(s, o, m.secsish(0.6), self.on([-x * 0.34, 0.92, -0.40]), [0.0, 40.0, 0.0], Ease::Soft);
                         self.looks(s, p.t, Spot::On(self.carry[o], Vec3::ZERO));
                         self.watches(s, p.t, self.hands[o].t + 1.4, Spot::On(self.carry[o], Vec3::ZERO));
                         self.says(s, self.hands[o].t, "found");
                         s.deed(self.hands[o].t + 0.3, Deed::Strip(0.6));
-                        for v in [130.0, 10.0] { self.brings(s, o, m.secsish(0.5), self.on([-x * 0.12, 0.80, -0.44]), [0.0, v, 0.0], Ease::Soft); }
+                        for v in [130.0, 10.0] { self.brings(s, o, m.secsish(0.5), self.on([-x * 0.34, 0.92, -0.40]), [0.0, v, 0.0], Ease::Soft); }
                     } else {
                         s.to(&mut p, palm(1.5).off([0.0, 0.0, -0.13]), 0.3, Ease::Out);
                         self.hands[o] = p;
