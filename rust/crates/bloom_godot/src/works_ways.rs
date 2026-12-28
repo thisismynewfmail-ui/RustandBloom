@@ -380,9 +380,10 @@ struct Picker {
     has: Option<(Tok, f32, f32, u32)>,
     /// who waits for it: where it would have to take hold, and how far it is from there to where that goes
     waits: Vec<(Tok, Vec3, f32)>,
-    /// what it feels after when there is nothing to do, and until when
+    /// what it feels after when there is nothing to do, and until when; by a clock of its own, that stands still when it does
     after: Vec3,
     until: f32,
+    clock: f32,
     up: bool,
     seen: f32,
     tick: u32,
@@ -908,11 +909,15 @@ impl Ways {
     }
     /// It goes to whatever waits for it, and takes hold; it brings what it has; and when there is nothing to do it feels after whoever is down there, and does not quite reach them.
     fn hand_goes(&mut self, h: &Here, m: &mut Moment) {
-        let (b, dt, beat) = (&mut self.hand, m.dt.min(0.1), self.beat);
+        let (b, beat) = (&mut self.hand, self.beat);
         let Some((mid, lo, hi)) = b.bay else { return };
+        // (somebody has stopped it, or its floor stands still, or there is no current: then it hangs there with whatever it has. And when the world stands still so does it)
+        let off = h.look.stations.iter().any(|s| s.id == "pegs" && (s.halt || s.dark || s.still));
+        let dt = if off { 0.0 } else { m.dt.min(0.1) * h.pace.clamp(0.0, 1.5) };
+        b.clock += dt;
         // ---- is anything of it to be seen?
         b.tick = b.tick.wrapping_add(1);
-        b.seen += dt;
+        b.seen += m.dt;
         if b.tick % 6 == 0 {
             let (a, z) = (h.room.transform_point3(mid + Vec3::Y * 2.4), h.room.transform_point3(b.palm));
             if a.distance(m.eye) < 32.0 && (a.distance(m.eye) < 6.0 || m.shows(a) || m.shows(z)) { b.seen = 0.0; }
@@ -944,13 +949,13 @@ impl Ways {
                 (*at, 2.8)
             } else if you.cmpgt(lo).all() && you.cmplt(hi).all() {
                 // (over whoever is there, a hand's breadth higher than they can jump; and a good deal slower than they walk)
-                (open, idle) = (0.75 + 0.25 * stir(m.clock * 0.5, 77), 1.0);
+                (open, idle) = (0.75 + 0.25 * stir(b.clock * 0.5, 77), 1.0);
                 (Vec3::new(you.x, (you.y + 1.05).clamp(mid.y + 2.35, mid.y + 3.4), you.z), 0.7)
             } else {
-                (open, idle) = (0.45 + 0.35 * stir(m.clock * 0.3, 78), 1.0);
-                if m.clock > b.until || b.until > m.clock + 30.0 {
-                    let mut d = Dice::new(h.no ^ (m.clock * 9.0) as u64);
-                    b.until = m.clock + d.range(4.0, 11.0);
+                (open, idle) = (0.45 + 0.35 * stir(b.clock * 0.3, 78), 1.0);
+                if b.clock > b.until {
+                    let mut d = Dice::new(h.no ^ (b.clock * 9.0) as u64);
+                    b.until = b.clock + d.range(4.0, 11.0);
                     b.after = mid + Vec3::new(d.range(-0.4, 0.4) * (hi.x - lo.x - 2.0), d.range(2.2, 3.3), d.range(-0.4, 0.4) * (hi.z - lo.z - 2.0));
                 }
                 (b.after, 0.9)
@@ -971,7 +976,7 @@ impl Ways {
         let Some(rig) = m.floor.rig(key) else { return };
         let pose = b.pose.get_or_insert_with(|| rig.still());
         rig.still_into(pose);
-        picker::reaches(&rig, pose, &picker::Reach { palm: b.palm - top, yaw: 50.0 * stir(m.clock * 0.09, 79), open: b.open, clock: m.clock, idle });
+        picker::reaches(&rig, pose, &picker::Reach { palm: b.palm - top, yaw: 50.0 * stir(b.clock * 0.09, 79), open: b.open, clock: b.clock, idle });
         rig.solve_into(pose, &[], &mut b.frame);
         m.floor.pose(key, pose, &b.frame);
         let q = &mut Reader::new(m.store);
