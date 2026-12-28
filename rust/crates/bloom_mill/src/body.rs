@@ -105,6 +105,28 @@ pub struct Held {
     pub fold: f32,
     /// what is being done to the shape of them just now (`squash.rs`)
     pub crush: Option<Crush>,
+    /// `seat` is the end of their neck and not the bottom of their spine: a head by itself
+    pub neck: bool,
+    /// what is being done to their face
+    pub mask: Mask,
+}
+
+/// A feeling that is put on a face from outside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Feeling { Joy, Fear, Grief, Anger, Pain, Surprise, Nothing }
+/// What a machine does to a face: hooks at the lids, wires at the corners of the mouth, current. Whatever is `None` is left to whoever it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mask {
+    /// how far the lids are open, 0 .. 1.2, theirs left and right
+    pub lid: [Option<f32>; 2],
+    /// the corners of the mouth, -1 .. 1
+    pub smile: Option<f32>,
+    /// how brightly the eyes burn: 1 as always, 2 white, 0 out
+    pub power: Option<f32>,
+    pub gaze: Option<Vec3>,
+    pub show: Option<(Feeling, f32)>,
+    /// the lips move with something somebody else says
+    pub lips: Option<f32>,
 }
 
 /// Walls, jaws or heat at a moment: how much of somebody's shape they have taken.
@@ -170,6 +192,21 @@ impl Figure {
     }
     /// Bend them.
     pub fn pose(&self, h: &Held, now: f32) -> Body {
+        if h.neck {
+            // (only a head: it looks about, and that is all it does)
+            let mut b = self.piece(Part::Head).moved(h.seat);
+            let (up, n) = (h.seat.transform_vector3(Vec3::Y).normalize_or(Vec3::Y), b.pos(J::Neck));
+            let back = h.seat.transform_vector3(Vec3::Z).normalize_or(Vec3::Z);
+            if let Some(s) = h.sees {
+                let d = (s - n).normalize_or(-back);
+                let turn = Quat::from_rotation_arc((-back - up * (-back).dot(up)).normalize_or(-back), (d - up * d.dot(up)).normalize_or(-back));
+                let (ax, a) = turn.to_axis_angle();
+                let q = Affine3A::from_quat(Quat::from_axis_angle(ax, a.clamp(-0.6, 0.6) * h.fight.min(1.0)));
+                let m = Affine3A::from_translation(n) * q * Affine3A::from_translation(-n);
+                for j in [J::Head, J::Face] { b.at[j as usize] = m * b.at[j as usize]; }
+            }
+            return b;
+        }
         let b = &self.build;
         let t = b.tall / 1.65;
         let mut out = Body { at: [Affine3A::IDENTITY; NJ], has: self.has, tall: b.tall };

@@ -107,7 +107,7 @@ pub fn station(m: &Make) -> Vec<String> {
     for (o, name) in m.options.iter().map(|o| o.id).enumerate() {
         for seed in 0..4u64 {
             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
-            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, place: 0, aim: [0.6, 1.5, -2.0] };
+            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() };
             let s = (m.score)(&rig, &spec, &j);
             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }

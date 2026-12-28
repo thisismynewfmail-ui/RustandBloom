@@ -68,25 +68,58 @@ pub struct Spec {
     pub house: u8,
 }
 
-/// How a head that is in it feels: whoever runs the thing, or only sits there. A machine with several places has one of these for each.
+/// How a head feels that is in a machine: whoever runs the thing, or only sits there. The game reads it off the real one.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Sense {
-    /// is there anybody in this place? 0 .. 1: it is being put in or taken out
-    pub there: f32,
-    /// switched on, 0..1; and how far it has come round
-    pub on: f32,
+pub struct Mind {
+    /// is there anybody in this place?
+    pub there: bool,
+    /// switched on?
+    pub on: bool,
+    /// -1 .. 1
+    pub glad: f32,
     pub fear: f32,
-    pub pain: f32,
-    pub joy: f32,
-    pub sad: f32,
-    /// it has given up talking, 0..1
+    pub cross: f32,
+    /// it has given up talking, 0 .. 1; above .9 it has given up
     pub mute: f32,
-    /// it is saying something just now, 0..1
+    pub pain: f32,
+    /// it is saying something just now, 0 .. 1
     pub talk: f32,
+    /// how wide, high and deep its head is
+    pub size: Vec3,
+    /// 0 basic, 1 fembot, 2 nandroid, 3 labour, 4 service
+    pub class: u8,
     /// what it looks at, in the machine's own room
     pub gaze: Option<Vec3>,
-    /// somebody has been staring at it for so long, in seconds
-    pub stared: f32,
+}
+impl Mind {
+    pub fn awake(&self) -> bool {
+        self.there && self.on
+    }
+}
+/// Seconds since something began; below nought, since it ended. Habits are functions of these and need no memory.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Clocks {
+    /// since somebody came within three metres
+    pub near: f32,
+    /// since eyes have rested on its face
+    pub stare: f32,
+    /// since a neighbour's head was taken
+    pub lost: f32,
+    /// since it has had nobody in it
+    pub empty: f32,
+    /// how dark it is where it stands, 0 noon .. 1, and how hard it rains there
+    pub night: f32,
+    pub rain: f32,
+}
+impl Default for Clocks {
+    fn default() -> Clocks {
+        Clocks { near: -999.0, stare: -999.0, lost: -999.0, empty: -999.0, night: 0.0, rain: 0.0 }
+    }
+}
+/// How far something has come that began so many seconds ago and takes `up` to get there, and goes again within `down` once it has ended.
+pub fn since(clock: f32, up: f32, down: f32) -> f32 {
+    let k = if clock >= 0.0 { clock / up.max(1e-3) } else { 1.0 + clock / down.max(1e-3) }.clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
 }
 
 /// What a machine knows of the moment besides its score: for what it does by itself.
@@ -110,10 +143,8 @@ pub struct Now {
     /// so that two of a kind do not breathe together
     pub seed: u32,
     /// whoever is in its places, if it is built round heads
-    pub heads: [Sense; 6],
-    /// how dark it is where it stands, 0 noon .. 1; and how hard it rains
-    pub night: f32,
-    pub rain: f32,
+    pub heads: [Mind; 6],
+    pub clocks: Clocks,
     /// a number the game keeps for it: how a signal stands, how full a drawer is, how much there is on a stack
     pub state: f32,
 }
@@ -138,8 +169,12 @@ pub struct Job {
     pub much: f32,
     /// which of its places is meant, if it has several
     pub place: u8,
-    /// a place in its own room that it is about: where whoever asks stands, where somebody is to be sent
-    pub aim: [f32; 3],
+    /// a place in its own room that it is about: where whoever asks stands, a road, a door, a bearing
+    pub at: Vec3,
+    /// how whoever is in that place feels as it begins
+    pub mind: Mind,
+    /// another number of its own: which card, which class, which direction
+    pub kind: u8,
 }
 
 pub struct Make {

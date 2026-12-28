@@ -9,7 +9,7 @@
 //! another ([`Score::take`], [`Score::give`]); what flies, drips and glows ([`Score::fx`]); and cues ([`Cue`]): the moments at which something
 //! is heard, or really done to somebody by the game.
 
-use crate::body::{Body, Crush, Held, Part, J};
+use crate::body::{Body, Crush, Feeling, Held, Mask, Part, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
 use crate::rig::{Frame, Pose, Reach, Rests, Rig, Spot, Way};
@@ -182,6 +182,8 @@ pub enum Deed {
     Crush(f32), Shred(f32), Melt(f32),
     /// the copy opens its eyes: from now on there are two
     Copy,
+    /// from here on there is somebody in the copy, asleep and empty; and one memory has gone over, or has been cut out on the way
+    Begin, Bead(u8), Cut(u8),
     /// the thing has been fastened where it belongs
     Fit(u8),
     /// the thing leaves by that way out
@@ -268,6 +270,27 @@ struct HoldPart {
     fold: Track,
     sees: Vec<Key<Option<Spot>>>,
     crush: Option<CrushPart>,
+    /// only a head: `seat` is the end of its neck
+    neck: bool,
+    mask: MaskPart,
+}
+/// What is done to a face, thread by thread; each has hold of it only from its first word on, and until it is told to let go.
+#[derive(Clone, Debug, Default)]
+struct MaskPart {
+    lids: [Vec<(f32, f32, Option<f32>)>; 2],
+    smile: Vec<(f32, f32, Option<f32>)>,
+    power: Vec<(f32, f32, Option<f32>)>,
+    lips: Vec<(f32, f32, Option<f32>)>,
+    gaze: Vec<(f32, Option<Spot>)>,
+    show: Vec<(f32, f32, Feeling, f32)>,
+}
+/// Where such a thread is: from what it had before to what it was told last, so many seconds long.
+fn thread(v: &[(f32, f32, Option<f32>)], t: f32) -> Option<f32> {
+    let k = v.partition_point(|q| q.0 <= t);
+    let (t0, long, to) = *v.get(k.checked_sub(1)?)?;
+    let was = if k > 1 { v[k - 2].2 } else { None };
+    let u = ((t - t0) / long.max(1e-3)).clamp(0.0, 1.0);
+    match (was, to) { (Some(a), Some(b)) => Some(a + (b - a) * u), (None, Some(b)) => Some(b), (Some(a), None) if u < 1.0 => Some(a), _ => None }
 }
 
 #[derive(Clone, Debug)]
@@ -478,6 +501,45 @@ impl Score {
         self.until(t + long);
         t + long
     }
+    /// The same for somebody of whom there is only a head: where the end of their neck is.
+    pub fn perch(&mut self, who: u8, t: f32, long: f32, at: Spot, turn: Quat, e: Ease) -> f32 {
+        let t = self.seat(who, t, long, at, turn, e);
+        self.holds[who as usize].neck = true;
+        t
+    }
+    fn mask(&mut self, who: u8) -> &mut MaskPart {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
+        &mut self.holds[who as usize].mask
+    }
+    /// A hook has a lid (0 their left, 1 their right) and opens or shuts it, 0 .. 1.2; `None` lets go of it.
+    pub fn lid(&mut self, who: u8, eye: usize, t: f32, long: f32, to: Option<f32>) {
+        self.mask(who).lids[eye].push((t, long, to));
+        self.until(t + long);
+    }
+    /// Wires draw the corners of the mouth up or down, -1 .. 1.
+    pub fn smile(&mut self, who: u8, t: f32, long: f32, to: Option<f32>) {
+        self.mask(who).smile.push((t, long, to));
+        self.until(t + long);
+    }
+    /// What burns behind the eyes: 1 as always, 2 white, 0 out.
+    pub fn power(&mut self, who: u8, t: f32, long: f32, to: Option<f32>) {
+        self.mask(who).power.push((t, long, to));
+        self.until(t + long);
+    }
+    /// The lips move with something that somebody else says, 0 .. 1.
+    pub fn lips(&mut self, who: u8, t: f32, long: f32, to: Option<f32>) {
+        self.mask(who).lips.push((t, long, to));
+        self.until(t + long);
+    }
+    /// The eyes are turned there, whether they like it or not.
+    pub fn eyes(&mut self, who: u8, t: f32, at: Option<Spot>) {
+        self.mask(who).gaze.push((t, at));
+    }
+    /// A feeling is put on the face by current, for so long.
+    pub fn shows(&mut self, who: u8, t: f32, long: f32, what: Feeling, much: f32) {
+        self.mask(who).show.push((t, long, what, much));
+        self.until(t + long);
+    }
     /// One of their joints is held fast there, from `t` on, or let go (`firm` 0).
     #[allow(clippy::too_many_arguments)]
     pub fn pin(&mut self, who: u8, j: J, t: f32, long: f32, at: Spot, firm: f32, e: Ease) -> f32 {
@@ -596,6 +658,12 @@ impl Score {
 
     /// Put in order, as it is when nobody writes in it any more.
     pub fn done(mut self) -> Score {
+        for h in &mut self.holds {
+            let m = &mut h.mask;
+            for v in m.lids.iter_mut().chain([&mut m.smile, &mut m.power, &mut m.lips]) { v.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+            m.gaze.sort_by(|a, b| a.0.total_cmp(&b.0));
+            m.show.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
         self.cues.sort_by(|a, b| a.t.total_cmp(&b.t));
         self.fx.sort_by(|a, b| a.t.total_cmp(&b.t));
         self
@@ -721,6 +789,13 @@ impl Score {
                 };
                 out.crush = Some(Crush { room: glam::Affine3A::from_rotation_translation(q, p), from: c.from, now: Vec3::new(c.walls[0].at(t), c.walls[1].at(t), c.walls[2].at(t)), fill: c.fill.at(t), nip: c.nip.as_ref().map(|n| (n.0.at(t), n.1)), heat: c.heat.at(t), line: c.line.at(t) });
             }
+            out.neck = h.neck;
+            let m = &h.mask;
+            out.mask = Mask {
+                lid: [thread(&m.lids[0], t), thread(&m.lids[1], t)], smile: thread(&m.smile, t), power: thread(&m.power, t), lips: thread(&m.lips, t),
+                gaze: m.gaze.iter().rev().find(|g| g.0 <= t).and_then(|g| g.1).map(|s| at(s).translation.into()),
+                show: m.show.iter().rev().find(|s| s.0 <= t && t < s.0 + s.1).map(|s| (s.2, s.3)),
+            };
             let k = h.sees.partition_point(|k| k.t <= t);
             out.sees = if k > 0 { h.sees[k - 1].v.map(|s| at(s).translation.into()) } else { None };
             out

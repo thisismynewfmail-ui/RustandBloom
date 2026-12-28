@@ -2,7 +2,7 @@
 //!
 //!   mill list
 //!   mill one <station> out.png [option=0] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
-//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [fear= pain= joy= sad= mute= talk= stared= awake= night= rain= state= place= rate= mood=] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
+//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe|gullet
@@ -17,7 +17,7 @@ use bloom_mill::body::{Body, Figure, Held};
 use bloom_mill::doll::Doll;
 use bloom_mill::draw::*;
 use bloom_mill::rig::{Frame, Pose, Rig, Spot};
-use bloom_mill::station::{self, Job, Make, Now, Sense, Spec};
+use bloom_mill::station::{self, Clocks, Job, Make, Mind, Now, Spec};
 use bloom_mill::{check, fly};
 use glam::{Affine3A, Vec3};
 use std::collections::HashMap;
@@ -72,6 +72,10 @@ impl Stage<'_> {
     }
 }
 
+/// How a head feels, by words.
+fn mind(n: &dyn Fn(&str, f32) -> f32) -> Mind {
+    Mind { there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
+}
 /// One moment of it. `fine`: drawn at twice the size first.
 #[allow(clippy::too_many_arguments)]
 fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, room: &Room, nobody: bool, fine: bool) -> (Picture, f32) {
@@ -140,7 +144,7 @@ fn main() {
             let doll = match o.get("doll").copied().unwrap_or("nan") { "boxes" => None, d => Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()))) };
             let mut figure = doll.as_ref().map(|d| d.figure.clone()).unwrap_or_else(|| Figure::new(1.7));
             figure.has = n("has", 63.0) as u8;
-            let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, aim: [0.6, 1.5, -2.0] };
+            let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n) };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();
@@ -149,8 +153,8 @@ fn main() {
             let places = rig.sockets.iter().filter(|s| s.name.starts_with("neck.")).count();
             let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
             let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
-            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, night: n("night", 0.0), rain: n("rain", 0.0), state: n("state", 0.0), ..Default::default() };
-            for h in now.heads.iter_mut().take(heads.len()) { *h = Sense { there: 1.0, on: n("awake", 1.0), fear: n("fear", 0.2), pain: n("pain", 0.0), joy: n("joy", 0.0), sad: n("sad", 0.0), mute: n("mute", 0.0), talk: n("talk", 0.0), gaze: Some(Vec3::new(1.5, 1.6, -5.0)), stared: n("stared", 0.0) }; }
+            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, clocks: Clocks { near: n("near", -999.0), stare: n("stare", -999.0), lost: n("lost", -999.0), empty: n("empty", -999.0), night: n("night", 0.0), rain: n("rain", 0.0) }, state: n("state", 0.0), ..Default::default() };
+            for h in now.heads.iter_mut().take(heads.len()) { *h = mind(&n); }
             let fine = doll.as_ref().map(|d| d.finer(0.04));
             let st = Stage { rig, spec, heads, now, make: m, score, figure, fine, far: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
@@ -198,7 +202,7 @@ fn main() {
             let rig = m.rig(&spec);
             let seed = n("seed", 0.0) as u64;
             let fig = Figure { has: [63, 63, 0b001111, 0b000011][seed as usize & 3], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize & 3]) };
-            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, place: 0, aim: [0.6, 1.5, -2.0] });
+            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() });
             let k = rig.arm(o.get("arm").copied().unwrap_or("left"));
             let (a, b) = (n("from", 0.0), n("to", 1.0));
             let mut t = a;
