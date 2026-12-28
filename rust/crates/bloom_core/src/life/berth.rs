@@ -281,6 +281,13 @@ impl Live {
             self.lie = Some(l.fall.lie());
         }
     }
+    /// And there are bars across it, behind whoever lies there: however round they are, they do not roll down again.
+    pub(super) fn held_by_the_bars(&mut self, up: Vec3) {
+        if let Some(l) = &mut self.lay {
+            l.fall.vel -= up * l.fall.vel.dot(up).min(0.0);
+            l.fall.spin *= 0.8;
+        }
+    }
     /// They have been laid there just so, by somebody who will see to it that they stay: the lowest of them at that place.
     pub(super) fn laid_down(&mut self, pos: Vec3, turn: Quat) {
         let Some(l) = &mut self.lay else { return };

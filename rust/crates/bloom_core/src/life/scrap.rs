@@ -840,11 +840,14 @@ impl Stage {
         // ---- and whoever has nothing to get off it with
         let lying: Vec<(Id, Vec3, f32)> = self.live.iter().flatten().filter(|a| a.put && !a.anchored && a.go == Go::Not).map(|a| (a.id, a.pos, a.lay.as_ref().map_or(0.2, |l| l.stone.reach() * 0.6))).collect();
         for (id, pos, long) in lying {
-            if let Some((by, over)) = moving.iter().filter(|q| q.kind != p::CRUSHER && on(q)).find_map(|q| goes(q, pos, long)) {
+            let up = moving.iter().filter(|q| q.kind != p::CRUSHER && on(q)).find_map(|q| Some((goes(q, pos, long)?, (q.kind == p::CLIMBING_BELT).then(|| run(q)))));
+            if let Some(((by, over), up)) = up {
                 if let Some(a) = self.get_mut(id) {
                     a.taken_along(by);
-                    if let Some(v) = over {
-                        a.vel = v;
+                    match (over, up) {
+                        (Some(v), _) => a.vel = v,
+                        (None, Some(up)) => a.held_by_the_bars(up),
+                        _ => {}
                     }
                     // it can see where it is going
                     a.feel("fear", 0.5 * dt);
@@ -1212,22 +1215,27 @@ mod tests {
         eprintln!("up to {top:.2} m, and it took {secs:.1} s; {belt:?}\n{press:?}");
         assert!(there(&st, 1).is_none() && top > 1.6, "it lies at {:?}", there(&st, 1));
         assert!(there(&st, 2).is_some_and(|at| (at - foot).length() < 2.5));
-        // ---- and somebody
-        let id = super::super::made::tests::one(&mut st.soc, Class::Nandroid);
-        for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
-            st.soc.p_mut(id).droid.as_mut().expect("made").take(q);
+        // ---- and somebody: whatever sort of head that is, and whatever it has on it
+        let mut slow = 0.0f32;
+        for k in 0..20 {
+            let id = super::super::made::tests::one(&mut st.soc, Class::ALL[(2 + k) % 5]);
+            for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
+                st.soc.p_mut(id).droid.as_mut().expect("made").take(q);
+            }
+            st.soc.p_mut(id).refitted();
+            st.put_here(id, low);
+            st.put_android(id, Berth::Free, low);
+            let mut fear = 0.0f32;
+            let mut secs = 0.0;
+            while st.soc.p(id).alive() && secs < 60.0 {
+                st.tick(0.05);
+                secs += 0.05;
+                fear = fear.max(st.get(id).map_or(0.0, |a| a.heat.fear));
+            }
+            slow = slow.max(secs);
+            assert!(!st.soc.p(id).alive() && st.soc.p(id).cause == "the press" && st.get(id).is_none() && fear > 0.3, "{}: after {secs:.1} s it is at {:?}, and was {fear:.2} afraid", st.soc.p(id).name(), st.get(id).map(|a| a.pos));
         }
-        st.soc.p_mut(id).refitted();
-        st.put_here(id, low);
-        st.put_android(id, Berth::Free, low);
-        let mut fear = 0.0f32;
-        let mut secs = 0.0;
-        while st.soc.p(id).alive() && secs < 60.0 {
-            st.tick(0.05);
-            secs += 0.05;
-            fear = fear.max(st.get(id).map_or(0.0, |a| a.heat.fear));
-        }
-        assert!(!st.soc.p(id).alive() && st.soc.p(id).cause == "the press" && st.get(id).is_none() && fear > 0.3, "after {secs:.1} s it is at {:?}, and was {fear:.2} afraid", st.get(id).map(|a| a.pos));
+        eprintln!("twenty heads, and none of them was longer on the way than {slow:.1} s");
         // ---- with the switch thrown nothing goes anywhere
         let mut q = st.about(foot, 1.0, 2.0, |q| q.kind == p::CLIMBING_BELT).pop().expect("the belt");
         super::super::handle::tests::clear(&mut st);
