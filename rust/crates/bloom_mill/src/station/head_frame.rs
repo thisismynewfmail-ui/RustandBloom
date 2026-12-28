@@ -876,3 +876,26 @@ fn study(s: &mut Score, rig: &Rig, q: &mut Heron, j: &Job, k: f32) {
     q.away(s, 0.6 * k);
     s.end(q.t);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// First there is current, and a face that does everything it can do; then there is somebody; and then they say something, and that is what it was for.
+    #[test]
+    fn there_is_somebody_before_anything_is_said() {
+        let spec = Spec::default();
+        let rig = MAKE.bones(&spec);
+        for what in ["wake", "again"] {
+            for seed in 0..30u64 {
+                let place = (seed % 3) as u8;
+                let mind = Mind { there: true, on: what == "again", class: (seed % 5) as u8, ..Default::default() };
+                let s = (MAKE.score)(&rig, &spec, &Job { option: MAKE.option(what).unwrap(), seed, place, has: 1, tall: 1.65, grade: 3, awake: mind.on, much: 18.0, mind, ..Default::default() });
+                let at = |f: &dyn Fn(&What) -> bool| s.cues.iter().filter(|c| f(&c.what)).map(|c| c.t).fold(-1.0f32, f32::max);
+                let (wakes, serves, says) = (at(&|w| *w == What::Deed(Deed::Wake)), at(&|w| *w == What::Deed(Deed::Serve(0))), at(&|w| matches!(w, What::Say(Voice::Head, about) if *about == what)));
+                assert!(wakes > 1.0 && says > wakes && (says - serves).abs() < 0.02, "{what}, {seed}: awake at {wakes:.1}, says it at {says:.1}, and has served at {serves:.1}");
+                if what == "again" { assert!(at(&|w| *w == What::Deed(Deed::Quiet)) < wakes - 0.5, "{seed}: it was never dark") }
+            }
+        }
+    }
+}

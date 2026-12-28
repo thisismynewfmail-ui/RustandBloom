@@ -254,8 +254,11 @@ func paint() -> void:
 		_keys(v)
 		if not pick.is_empty():
 			_told(v)
+		_below_it(v)
 	else:
 		_road(v)
+		if _below:
+			_below.visible = false
 	_foot(Rect2(q.position.x, v.end.y + 5.0, q.size.x, 22.0))
 
 
@@ -264,6 +267,8 @@ func _panels() -> Array:
 	var v: Array = [Rect2(_v.position, Vector2(SIDE + 14.0, _left_h))]
 	if not pick.is_empty():
 		v.append(Rect2(_v.end.x - 312.0, _v.position.y, 312.0, _told_h + 14.0))
+	if _below_h > 0.0:
+		v.append(_below_at)
 	return v
 
 
@@ -818,6 +823,64 @@ func _address(i: int, b: Rect2) -> void:
 	var k := Rect2(b.end.x - 19, b.position.y + 3, 16, 17)
 	UI.icon(self, k.get_center(), "cross", 10.0, UI.RED if warm(id + "x") > 0.3 else UI.DIM)
 	hot(id + "x", k, func(): world.map_book(a["place"], a["at"], a["name"]); _look(), "Strike it out")
+
+
+# ------------------------------------------------------------- below the street
+
+## A scrap works goes down as far as a church goes up, and one has been on some of its floors. Those are on the map: the drawing is the one that hangs in its own counting-house
+## (`works_house.gd`), without anybody on it. (Nobody on a map can be seen to move.)
+const Below := preload("res://scripts/ui/works_house.gd")
+var _below: Control
+var _below_h := 0.0
+var _below_at := Rect2()
+var _mill := {}
+
+
+func _below_it(v: Rect2) -> void:
+	_mill = world.works_known(int(pick["id"]) if pick.get("of", "") == "place" else -1)
+	_below_h = 0.0
+	if _mill.is_empty():
+		if _below:
+			_below.visible = false
+		return
+	if not shut.has("works"):
+		shut["works"] = not _mill.has("here")
+	var w := 296.0
+	var x := v.end.x - w - 8.0 - (312.0 if not pick.is_empty() else 0.0)
+	var h := 25.0 if shut["works"] else minf(v.size.y - 250.0, 500.0)
+	var r := Rect2(x, v.position.y + 8.0, w, h)
+	_below_h = h
+	_below_at = r.grow(6.0)
+	_glass(r, "millsheet")
+	var open := _head("works", Rect2(r.position, Vector2(w, 25)), UI.fit(String(_mill["name"]).to_upper(), 13, "head", w - 66.0), "gear")
+	if _below == null:
+		_below = Below.new()
+		_below.live = false
+		add_child(_below)
+	_below.visible = open
+	if not open:
+		return
+	var g := Rect2(x + 4.0, r.position.y + 29.0, w - 8.0, h - 52.0)
+	var known := {}
+	for f in _mill["floors"]:
+		known[int(f)] = true
+	if known != _below.known:
+		_below.known = known
+		_below.plan = {}
+	_below.arrange(world, int(_mill["house"]), g)
+	for f: Dictionary in _below.plan["floors"]:
+		if known.has(int(f["floor"])):
+			var p: Vector2 = g.position + _below.put(Vector3(1.0, float(f["floor"]), 36.0))
+			var on: bool = int(_mill.get("floor", 99)) == int(f["floor"])
+			UI.text(self, Vector2(g.position.x + 4.0, p.y - 2.0), sentence(f["name"]), 12, UI.GLOW if on else UI.DIM, "label")
+	if _mill.has("here"):
+		var p: Vector2 = g.position + _below.put(_mill["here"])
+		var to: Vector2 = g.position + _below.put(_mill["here"] + _mill["way"] * 3.0)
+		draw_circle(p, 5.0 + 2.0 * sin(age * 4.0), Color(UI.AMBER, 0.25), true, -1.0, true)
+		draw_circle(p, 3.2, UI.AMBER, true, -1.0, true)
+		draw_line(p, p + (to - p).limit_length(13.0), UI.AMBER, 1.6, true)
+	var n: int = known.size()
+	UI.text(self, Vector2(x + 8.0, r.end.y - 7.0), "One has been on %s of its floors" % ("one" if n == 1 else str(n)) if n < _below.plan["floors"].size() else "One has been on all of its floors", 12, UI.DIM, "text", 0, w - 16.0)
 
 
 func _open_at(a: Dictionary) -> void:

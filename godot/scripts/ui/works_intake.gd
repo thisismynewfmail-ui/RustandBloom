@@ -209,7 +209,7 @@ func _form(r: Rect2) -> void:
 		var not_ := _not_so(id)
 		var b := Rect2(x + 26 + (i % 2) * (w - 26) * 0.5, y + 6 + (i / 2) * 27, (w - 26) * 0.5 - 6.0, 23)
 		_mark("how" + id, b, HOW[i][1], how == id, func(): how = id; _done = {}; game.sound("page", 0.25), not_)
-	y += 64.0
+	y += 66.0
 	# (so many days)
 	if how == "keep":
 		UI.text(self, Vector2(x + 26 + w * 0.02, y + 13), "For so many days, and a fortnight at the longest:", 14, ink, "text")
@@ -226,10 +226,11 @@ func _form(r: Rect2) -> void:
 		if id == "keep":
 			continue
 		var not_ := "That is only asked about somebody." if who <= 0 else ("Whoever is kept is not sold." if id == "whole" and how == "keep" else "")
-		var b := Rect2(x + 26 + (k % 2) * (w - 26) * 0.5, y + 6 + (k / 2) * 27, (w - 26) * 0.5 - 6.0, 23)
-		_mark("tick" + id, b, t["name"], ticks.get(id, false) and not_ == "", func(): ticks[id] = not ticks.get(id, false); _done = {}; game.sound("page", 0.25), not_, _coins(t["coins"]))
+		var b := Rect2(x + 26, y + 5 + k * 23, w - 26, 22)
+		# (dots from the one to the other, so that nobody says that they had not seen it)
+		_mark("tick" + id, b, t["name"], ticks.get(id, false) and not_ == "", func(): ticks[id] = not ticks.get(id, false); _done = {}; game.sound("page", 0.25), not_, _flat(t["coins"]), true)
 		k += 1
-	y += 66.0
+	y += 6.0 + k * 23.0 + 8.0
 	# ---- 4: why
 	y = _point(x, y, w, 4, "Reasons")
 	var all: Array = d.get("reasons", [])
@@ -270,8 +271,13 @@ func _point(x: float, y: float, w: float, n: int, words: String) -> float:
 	return y + 21.0
 
 
+## So many coins, without what comes after the point where there is nothing after it.
+static func _flat(v: float) -> String:
+	return "\u00a4%d" % roundi(v) if absf(v - roundf(v)) < 0.005 else _coins(v)
+
+
 ## A square, and what one puts one's mark to.
-func _mark(id: String, b: Rect2, words: String, on: bool, fn: Callable, not_ := "", price := "") -> void:
+func _mark(id: String, b: Rect2, words: String, on: bool, fn: Callable, not_ := "", price := "", dots := false) -> void:
 	var ink: Color = _iron()["print"]
 	var dead := not_ != ""
 	Iron.box(self, Rect2(b.position + Vector2(1, 3), Vector2(16, 16)), on and not dead, house, 0.0 if dead else warm(id))
@@ -279,26 +285,32 @@ func _mark(id: String, b: Rect2, words: String, on: bool, fn: Callable, not_ := 
 	UI.text(self, Vector2(b.position.x + 25, b.position.y + 16), words, 14, Color(ink, 0.38 if dead else (1.0 if on else 0.86)), "text", 0, room)
 	if price != "":
 		UI.text(self, Vector2(b.end.x - 4.0, b.position.y + 16), price, 14, Color(ink, 0.38 if dead else 0.95), "label", 2)
+	if dots:
+		var to := b.end.x - 12.0 - UI.width(price, 14, "label")
+		var at := b.position.x + 33.0 + UI.width(words, 14)
+		while at < to:
+			UI.hair(self, Rect2(at, b.position.y + 15.0, 1.4, 1.4), Color(ink, 0.4))
+			at += 6.0
 	hot(id, b, (func(): _came(not_, "")) if dead else fn, not_)
 
 
 func _sign(r: Rect2, q: Dictionary) -> void:
 	var ink: Color = _iron()["print"]
 	UI.hair(self, Rect2(r.position.x, r.position.y, r.size.x, 1.6), Color(ink, 0.7))
-	var line := r.position.y + 49.0
+	var line := r.position.y + 58.0
 	UI.text(self, Vector2(r.position.x, r.position.y + 19), "5", 17, ink, "title")
-	UI.text(self, Vector2(r.position.x + 26, r.position.y + 18), "Signed, three times. The third one is for whoever asks", 14, Color(ink, 0.85), "label", 0, r.size.x - 180.0)
+	UI.text(self, Vector2(r.position.x + 26, r.position.y + 18), "Signed, three times. The third one is for whoever asks", 14, Color(ink, 0.85), "label", 0, r.size.x - 30.0)
 	UI.hair(self, Rect2(r.position.x + 26, line, 236, 1.0), Color(ink, 0.55))
 	if not _done.is_empty():
 		var k := clampf(_age / 0.5, 0.0, 1.0)
 		UI.text(self, Vector2(r.position.x + 34, line - 5.0), UI.fit(String(game.hud.me.get("name", "you")), 24, "hand", 226.0), 24, Color(PEN, k), "hand")
-		Iron.stamp(self, r.position + Vector2(158, 40), "RECEIVED" if int(_done.get("lot", 0)) > 0 else "NO NAME", 27, Iron.SEALING, -0.10, clampf((_age - 0.35) / 0.3, 0.0, 1.0))
+		Iron.stamp(self, r.position + Vector2(158, 46), "RECEIVED" if int(_done.get("lot", 0)) > 0 else "NO NAME", 27, Iron.SEALING, -0.10, clampf((_age - 0.35) / 0.3, 0.0, 1.0))
 	var not_ := _not_so(how)
 	if not_ == "" and not q.is_empty() and q["why"] != "":
 		not_ = q["why"]
-	var b := Rect2(r.end.x - 150.0, r.position.y + 14.0, 150.0, 40.0)
-	button("sign", b, "Sign", _signed, {"emblem": "tick", "light": UI.AMBER, "off": not_ != "" or not _done.is_empty(), "tip": not_})
-	_foot_on(Rect2(r.position.x + 2, line + 9.0, r.size.x, 40.0), not_)
+	var b := Rect2(r.end.x - 150.0, r.position.y + 28.0, 150.0, 38.0)
+	button("sign", b, "Sign", _signed, {"emblem": "tick", "tone": "amber", "off": not_ != "" or not _done.is_empty(), "tip": not_})
+	_foot_on(Rect2(r.position.x + 2, line + 12.0, r.size.x, 40.0), not_)
 
 
 ## What came of it, or what it says at the foot, on paper and in ink.

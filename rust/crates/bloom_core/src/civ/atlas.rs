@@ -263,6 +263,8 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                     })
                 })
                 .collect::<Result<Vec<Lot>, String>>()?;
+            let mut lots = lots;
+            super::own::mill::afresh(&mut lots);
             let mut town = Town {
                 place: t.place,
                 culture: t.culture,

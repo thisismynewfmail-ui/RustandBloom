@@ -289,7 +289,9 @@ impl Society {
                     let now = self.clock.t;
                     self.people[id as usize].yaw = r.yaw;
                     let p = self.people[id as usize].perch_mut();
-                    (p.by, p.since, p.kind) = (0, now, Some(r.kind));
+                    // (whoever has hung there for weeks has hung there for weeks)
+                    if p.kind != Some(r.kind) { (p.by, p.since) = (0, now); }
+                    p.kind = Some(r.kind);
                 }
             }
             self.people[id as usize].refitted();
@@ -566,7 +568,13 @@ impl Society {
             let from = std::mem::replace(&mut told[k].2, r.t);
             let who = r.toks.first().and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).unwrap_or(0);
             let hands = m.task(s).map_or(0, |t| t.hands);
-            for (_, voice, about) in go.says.iter().filter(|x| x.0 > from && x.0 <= r.t) { out.push(super::Said { lot: l, st: s, who: *voice, about, victim: who, hands, when: m.works.flow.now }); }
+            // (eight are on the roundabout at once, and every word there is that of whoever stands at a certain place)
+            let round = bones(m.house, s).filter(|b| b.make.id == "headline").and_then(|_| m.task(s)).map_or(0, |t| t.job.many);
+            for (_, voice, about) in go.says.iter().filter(|x| x.0 > from && x.0 <= r.t) {
+                let at = station::headline::whom(&Cue::Say(*voice, about)).filter(|n| round >> n & 1 == 1).map(|n| (round & ((1 << n) - 1)).count_ones() as usize);
+                let who = at.and_then(|k| r.toks.get(k)).and_then(|t| m.works.flow.get(*t)).and_then(|t| t.c.who()).unwrap_or(who);
+                out.push(super::Said { lot: l, st: s, who: *voice, about, victim: who, hands, when: m.works.flow.now });
+            }
         }
         self.works.mills.told = told;
         if self.works.mills.said.len() < 80 { self.works.mills.said.extend(out); }

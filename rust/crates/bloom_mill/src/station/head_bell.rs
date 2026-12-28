@@ -142,8 +142,8 @@ fn build(k: &mut Bench, s: &Spec) {
     });
     k.tube([0.0, 0.500, 0.012], [0.0, 0.500, 0.128], 0.010, 6, d.trim);
     k.part("key", [0.0, 0.500, 0.128], |k| {
-        k.tube([0.0, 0.0, -0.006], [0.0, 0.0, 0.034], 0.0075, 6, S::STEEL);
-        for q in [-1.0f32, 1.0] { k.gut(&[(Vec3::new(0.0, 0.0, 0.032), 0.006), (Vec3::new(q * 0.022, 0.016, 0.036), 0.0065), (Vec3::new(q * 0.040, 0.0, 0.038), 0.0065), (Vec3::new(q * 0.022, -0.016, 0.036), 0.0065), (Vec3::new(0.0, 0.0, 0.032), 0.006)], 5, d.trim); }
+        k.tube([0.0, 0.0, -0.006], [0.0, 0.0, 0.040], 0.0095, 6, S::STEEL);
+        for q in [-1.0f32, 1.0] { k.gut(&[(Vec3::new(0.0, 0.0, 0.036), 0.0075), (Vec3::new(q * 0.034, 0.025, 0.041), 0.0085), (Vec3::new(q * 0.060, 0.0, 0.044), 0.0085), (Vec3::new(q * 0.034, -0.025, 0.041), 0.0085), (Vec3::new(0.0, 0.0, 0.036), 0.0075)], 5, d.trim); }
     });
     // ---- a lung
     k.part("lung", [0.0, LUNG, 0.0], |k| {
@@ -430,6 +430,16 @@ impl<'a> Glass<'a> {
         self.yaw = to;
         t
     }
+    /// Once all the way round, and on to there.
+    fn goes_round(&mut self, s: &mut Score, t: f32, to: f32, dir: f32, each: f32) -> f32 {
+        if !self.air { return t; }
+        let t = self.turns(s, t, to + 360.0 * dir, each) + 0.01;
+        // (three hundred and sixty degrees are none)
+        s.go(self.table, Dof::RY, t, 0.0001, to, Ease::Line);
+        s.go(self.pinion, Dof::RY, t, 0.0001, -to * 8.0, Ease::Line);
+        self.yaw = to;
+        t
+    }
     // ---- the glass
     fn lifts(&self, s: &mut Score, t: f32, long: f32, to: f32, e: Ease) -> f32 {
         let was = s.now(self.dome, Dof::Y, t);
@@ -646,11 +656,10 @@ fn look(s: &mut Score, b: &mut Glass) {
     // straight to them, and one too many; or the long way round, so that they have seen all of it
     let round = s.dice.chance(0.38);
     let dir = if lacks == 0.0 { s.dice.sign() } else { lacks.signum() };
-    let t = if round { b.turns(s, 0.04, lacks - 360.0 * dir, each) } else {
+    let t = if round { b.goes_round(s, 0.04, lacks, -dir, each) } else {
         let t = b.turns(s, 0.04, lacks + dir * TICK * s.dice.clone().int(1, 2) as f32, each * 1.2);
         b.turns(s, t + b.secs(0.12), lacks, each * 1.2)
     };
-    if round { let v = b.yaw + 360.0 * dir; s.go(b.table, Dof::RY, t + 0.01, 0.0001, v, Ease::Line); s.go(b.pinion, Dof::RY, t + 0.01, 0.0001, -v * 8.0, Ease::Line); b.yaw = v; }
     // ---- in, and out; it stands before her mouth, and through it one sees the wires go up
     let (quiet, kind) = (b.m.is(Mood::Quiet), b.m.kind());
     let out = b.breathes(s, (t - b.secs(0.55)).max(0.08), b.secs(0.50), b.secs(0.45), if quiet { 0.25 } else { 1.1 });
@@ -838,11 +847,7 @@ fn guest(s: &mut Score, b: &mut Glass) {
     s.sees(0, 0.0, Some(b.user(J::Face)));
     let dir = s.dice.sign();
     let each = b.secs(s.dice.range(0.085, 0.115));
-    let t = b.turns(s, 0.06, lacks + 360.0 * dir, each);
-    let v = lacks;
-    s.go(b.table, Dof::RY, t + 0.01, 0.0001, v, Ease::Line);
-    s.go(b.pinion, Dof::RY, t + 0.01, 0.0001, -v * 8.0, Ease::Line);
-    b.yaw = v;
+    let t = b.goes_round(s, 0.06, lacks, dir, each);
     let first = s.dice.below(2);
     let late = s.dice.range(0.05, 0.2);
     let up = b.smiles(s, t + 0.05, first, b.secs(0.30), late);

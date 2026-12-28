@@ -61,6 +61,9 @@ pub struct Ways {
     #[serde(skip)]
     pub by: (Id, f64),
 }
+fn not_yet(v: &u16) -> bool {
+    *v == 0
+}
 /// Somebody with a coat on who comes down there, or only as far as the window.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -74,6 +77,9 @@ pub struct Guest {
     pub took: u16,
     /// somebody has shown them out
     pub out: f64,
+    /// on which floors they have been: a bit each, from the street down (`plan::floors`). That is what is on a map in their hand
+    #[serde(skip_serializing_if = "not_yet")]
+    pub knows: u16,
     /// they are there now, and on which floor
     #[serde(skip)]
     pub there: bool,
@@ -547,9 +553,12 @@ impl Society {
     pub(in crate::life) fn is_seen_there(&mut self, l: Place, who: Id, floor: i8) {
         let day = (self.clock.t / DAY).floor() as i64;
         let Some(m) = self.works.mills.at_mut(l) else { return };
+        let house = m.house;
         let g = m.guest_mut(who);
         if g.day != day || g.days == 0 { g.days = g.days.saturating_add(1); g.day = day; }
         (g.there, g.floor) = (true, floor);
+        let k = bloom_mill::plan::floors(house).iter().position(|f| *f == floor);
+        if let Some(k) = k { g.knows |= 1 << k; }
     }
     /// They have let somebody down, and those who work there know it.
     pub(in crate::life) fn has_let_one_down(&mut self, l: Place, who: Id, whom: Id) {

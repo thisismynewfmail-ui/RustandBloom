@@ -1158,3 +1158,67 @@ fn drawers(s: &mut Score, rig: &Rig, r: &mut Reader, k: f32) {
     for o in 0..6 { if s.dice.chance(0.6) { let t = s.dice.range(0.1, 1.0); s.sees(o as u8, t, Some(Spot::On(rig.bone(["drawer0", "drawer1", "drawer2", "drawer3"][order[0]]), Vec3::Y * 0.1))); } }
     s.end(r.t.max(end) + 0.1);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::station::{head_frame, head_heap, head_niche, head_post, throat};
+    use glam::Quat;
+
+    fn all() -> [&'static Make; 5] {
+        [&MAKE, &head_frame::MAKE, &head_post::MAKE, &head_niche::MAKE, &head_heap::MAKE]
+    }
+    fn job(m: &Make, rig: &Rig, o: usize, seed: u64) -> Job {
+        let id = m.options[o].id;
+        let mind = Mind { there: id != "empty", on: id != "wake", class: (seed % 5) as u8, fear: [0.1, 0.9][(seed % 4 == 3) as usize], glad: [0.0, 0.8][(seed % 4 == 1) as usize], mute: [0.0, 0.8, 1.0][(seed % 12 / 4) as usize], tag: 240.0, ..Default::default() };
+        Job { option: o as u8, seed, has: 1, tall: 1.65, grade: 3, awake: mind.on, place: (seed as usize % throat::places(rig)) as u8, kind: (seed / 6 % 2) as u8, much: 1.0 + (seed % 8) as f32, at: Vec3::new(20.0, 1.5, -30.0), mind, ..Default::default() }
+    }
+
+    /// Nothing is moved before it begins to move, and what has been moved is back where it was when it is over: nobody sees where a score begins and ends.
+    #[test]
+    fn each_of_the_five_leaves_everything_where_it_found_it() {
+        let spec = Spec::default();
+        let mut bad = vec![];
+        for m in all() {
+            let rig = m.bones(&spec);
+            for (o, c) in m.options.iter().enumerate() {
+                for seed in 0..12u64 {
+                    let s = (m.score)(&rig, &spec, &job(m, &rig, o, seed));
+                    for t in [0.0, s.long] {
+                        let mut p = rig.still();
+                        s.pose(&mut p, t);
+                        for (i, b) in rig.bones.iter().enumerate() {
+                            let (d, a, g) = (p.slide[i].length(), p.turn[i].angle_between(Quat::IDENTITY).to_degrees(), (p.grow[i] - Vec3::ONE).length());
+                            if d > 0.004 || a > 1.5 || g > 0.03 { bad.push(format!("{}, {}, {seed}, at {t:.1}: {} is {:.0} mm, {a:.0} degrees and {g:.2} of its size off", m.id, c.id, b.name, d * 1000.0)); }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+    /// The black house has the same machine as the pale one, and so has whoever could not pay for all of it: other stuffs, and here and there something broken off, but every part and
+    /// every place by the same name. (A score is written for the one, and played on the other.)
+    #[test]
+    fn whatever_house_it_stands_in_it_has_the_same_parts() {
+        for m in all() {
+            let name = |v: u8, h: u8| m.bones(&Spec { variant: v, house: h, ..Default::default() }).bones.iter().map(|b| b.name.clone()).collect::<Vec<_>>();
+            let first = name(0, 0);
+            for (v, h) in [(1, 0), (0, 1), (1, 1)] { assert_eq!(first, name(v, h), "{}", m.id); }
+        }
+    }
+    /// Whatever somebody may say in one of them there are words for.
+    #[test]
+    fn nobody_is_at_a_loss_for_words_that_only_these_need() {
+        let spec = Spec::default();
+        for (m, own) in [(&MAKE, &["read", "chosen", "passed", "price", "sold"][..]), (&head_frame::MAKE, &["test", "again.no"]), (&head_post::MAKE, &["way", "way.corner", "hour", "map", "map.there"]), (&head_niche::MAKE, &["answer", "nobody"]), (&head_heap::MAKE, &["wake", "look", "settle"])] {
+            let rig = m.bones(&spec);
+            let mut said = std::collections::BTreeSet::new();
+            for o in 0..m.options.len() { for seed in 0..40u64 { said.extend((m.score)(&rig, &spec, &job(m, &rig, o, seed)).cues.iter().filter_map(|c| match c.what { What::Say(Voice::Head, about) => Some(about), _ => None })); } }
+            for about in own {
+                assert!(said.contains(about), "the {} never says anything about {about}", m.id);
+                assert!(crate::station::lines(m.id).iter().filter(|l| l.about == *about).count() > 1, "the {} has nothing to say about {about}", m.id);
+            }
+        }
+    }
+}

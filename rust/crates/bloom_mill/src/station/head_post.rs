@@ -445,6 +445,7 @@ fn scratches(s: &mut Score, rig: &Rig, at: Vec3, t: f32, k: f32) -> (f32, i32) {
     let mut p = vec![[0.0f32, 0.0]];
     if s.dice.chance(0.5) { p.push([to[0] * cut, 0.0]); if turns == 2 { p.push([to[0] * cut, to[1]]); p.push(to); } else { p.push(to); } } else { p.push([0.0, to[1] * cut]); if turns == 2 { p.push([to[0], to[1] * cut]); p.push(to); } else { p.push(to); } }
     let mut t = t;
+    for q in ["scratch0", "scratch1", "scratch2"] { let q = rig.bone(q); s.mine(q); s.set(q, Dof::Size, -1.0); s.set(q, Dof::Long, -1.0); }
     s.go(needle, Dof::RX, 0.0, 0.1, 16.0, Ease::Soft);
     s.go(needle, Dof::X, t, 0.24 * k, 0.0, Ease::Snap);
     s.go(bar, Dof::Y, t, 0.24 * k, 0.0, Ease::Snap);
@@ -461,9 +462,6 @@ fn scratches(s: &mut Score, rig: &Rig, at: Vec3, t: f32, k: f32) -> (f32, i32) {
         s.go(needle, Dof::X, t, long, b[0], Ease::Oil);
         s.go(bar, Dof::Y, t, long, b[1], Ease::Oil);
         let q = rig.bone(["scratch0", "scratch1", "scratch2"][i]);
-        s.mine(q);
-        s.set(q, Dof::Size, -1.0);
-        s.set(q, Dof::Long, -1.0);
         s.go(q, Dof::Size, t, 0.01, 0.0, Ease::Line);
         s.set(q, Dof::X, a[0]);
         s.set(q, Dof::Y, a[1]);
@@ -746,4 +744,39 @@ fn nobody(s: &mut Score, f: &mut Finger, k: f32) {
     f.bends(s, f.t, 0.5, [9.0, 14.0], Ease::Soft);
     f.to(s, HANGS, [3.0, 0.0], 0.55 * k, Ease::Drop);
     s.end(f.t + 0.1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::body::Figure;
+    use crate::check;
+
+    /// The finger tells the truth: whoever is in it, however they feel, and wherever that is, when it has served it points there, and it is lifted higher the farther it is.
+    #[test]
+    fn it_points_where_it_really_is() {
+        let spec = Spec::default();
+        let (rig, fig) = (MAKE.bones(&spec), Figure::new(1.65));
+        let (root, last) = (rig.bone("tip.finger") as usize, rig.bone("tip.k2") as usize);
+        let mut lifted: Vec<(f32, f32)> = vec![];
+        for what in ["way", "twice"] {
+            for seed in 0..24u64 {
+                let (a, far) = (seed as f32 * 0.71, 8.0 + 6.0 * seed as f32);
+                let at = Vec3::new(a.sin() * far, 1.0, a.cos() * far);
+                let mind = Mind { there: true, on: true, class: (seed % 5) as u8, fear: [0.1, 0.9][(seed % 4 == 3) as usize], glad: [0.0, 0.8][(seed % 4 == 1) as usize], mute: [0.0, 0.8, 1.0][(seed % 3) as usize], ..Default::default() };
+                let s = (MAKE.score)(&rig, &spec, &Job { option: MAKE.option(what).unwrap(), seed, has: 1, tall: 1.65, grade: 3, awake: true, at, mind, ..Default::default() });
+                let t = s.cues.iter().find(|c| c.what == What::Deed(Deed::Serve(0))).expect("it serves").t;
+                let (_, f, _) = check::moment(&MAKE, &spec, &rig, Some(&s), &fig, t);
+                let d = f.bones[last].transform_point3(Vec3::NEG_Y * 0.13) - Vec3::from(f.bones[root].translation);
+                let (d, w) = (d, at - SHOULDER);
+                let off = Vec3::new(d.x, 0.0, d.z).angle_between(Vec3::new(w.x, 0.0, w.z)).to_degrees();
+                assert!(off < 4.0, "{what}, {seed}: it points {off:.0} degrees past it");
+                if mind.fear < 0.5 { lifted.push((far, (d.y / d.length()).asin().to_degrees())); }
+            }
+        }
+        let near: Vec<f32> = lifted.iter().filter(|l| l.0 < 30.0).map(|l| l.1).collect();
+        let away: Vec<f32> = lifted.iter().filter(|l| l.0 > 110.0).map(|l| l.1).collect();
+        let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len() as f32;
+        assert!(mean(&near) + 10.0 < mean(&away), "{near:?} {away:?}");
+    }
 }

@@ -136,7 +136,7 @@ func _wall(r: Rect2) -> void:
 		hot("by" + id, b, func(): by = id; game.sound("tick", 0.4))
 	var y := r.position.y + 70.0
 	field("who", Rect2(r.position.x, y, r.size.x - 98.0, 36.0), words, func(t: String): words = t, {"name": "A name, or half of one", "number": "The number on the ticket", "looks": "Red, no left arm, a nursemaid", "whose": "Whoever signed for them"}.get(by, ""), false, _ask)
-	button("turn", Rect2(r.end.x - 92.0, y, 92.0, 36.0), "Turn", _ask, {"light": UI.AMBER, "off": busy, "tip": "It is turning. One question after the other." if busy else ""})
+	button("turn", Rect2(r.end.x - 92.0, y, 92.0, 36.0), "Turn", _ask, {"tone": "amber", "off": busy, "tip": "It is turning. One question after the other." if busy else ""})
 	y += 46.0
 	# ---- the drums
 	var n := 13
@@ -212,7 +212,7 @@ func _pulls(r: Rect2) -> void:
 		_came(world.works_hooter(lot), "steam", "Whoever chews has their dinner. Whoever is in the jaws waits until they have had it."), {"size": 14, "tip": "They are at their dinner." if d.get("dinner", false) else ""})
 	button("books", Rect2(r.position.x + 118, y, 118, 30), "Close the books", func(): _came(world.works_books(lot), "page", "One has them on a sheet of paper."), {"size": 14})
 	var all: bool = d.get("all_still", false)
-	button("all", Rect2(r.position.x + 242, y, r.size.x - 242, 30), "All of it on" if all else "All of it off", func(): _came(world.works_floor(lot, 99, not all), "thud" if not all else "servo"), {"size": 14, "light": UI.RED})
+	button("all", Rect2(r.position.x + 242, y, r.size.x - 242, 30), "All of it on" if all else "All of it off", func(): _came(world.works_floor(lot, 99, not all), "thud" if not all else "servo"), {"size": 14, "tone": "red"})
 	# ---- the mains
 	y += 40.0
 	var v: Array = d.get("mains", [])
@@ -379,7 +379,7 @@ func _what_to_do(r: Rect2, gone: bool) -> void:
 	var whole: float = page["whole"]
 	var coins: float = d.get("coins", 0.0)
 	var half := (r.size.x - 8.0) * 0.5
-	button("back", Rect2(r.position.x, y, half if whole > 0.0 else r.size.x, 34), "Have them back, %s" % _coins(costs) if costs >= 0.0 else "Not to be had", func(): _back(false), {"size": 14, "light": UI.AMBER, "off": costs < 0.0 or coins < costs, "tip": "You have not got that." if costs >= 0.0 and coins < costs else ""})
+	button("back", Rect2(r.position.x, y, half if whole > 0.0 else r.size.x, 34), "Have them back, %s" % _coins(costs) if costs >= 0.0 else "Not to be had", func(): _back(false), {"size": 14, "tone": "amber", "off": costs < 0.0 or coins < costs, "tip": "You have not got that." if costs >= 0.0 and coins < costs else ""})
 	if whole > 0.0:
 		button("whole", Rect2(r.position.x + half + 8.0, y, half, 34), "Put together, %s" % _coins(whole), func(): _back(true), {"size": 14, "off": coins < whole, "tip": "On whatever there is on the pegs that would do. It is not all theirs." if coins >= whole else "You have not got that."})
 	y += 40.0
@@ -434,7 +434,7 @@ func _nine(r: Rect2) -> void:
 		for i in mini(u.size(), 3):
 			UI.text(self, Vector2(x, r.end.y - 92.0 + i * 19.0), u[i], 15, Iron.SEALING if bad else PEN)
 	button("away", Rect2(x, r.end.y - 48.0, 130, 34), "Back to the page", func(): form = false; said = "", {"size": 14})
-	button("sign", Rect2(r.end.x - 24.0 - 170.0, r.end.y - 48.0, 170, 34), "Hand it in", _hand_in, {"size": 15, "emblem": "tick", "light": UI.AMBER, "off": grounds == "" or heard >= 0, "tip": "It wants grounds. 'No grounds' is allowed." if grounds == "" else ""})
+	button("sign", Rect2(r.end.x - 24.0 - 170.0, r.end.y - 48.0, 170, 34), "Hand it in", _hand_in, {"size": 15, "emblem": "tick", "tone": "amber", "off": grounds == "" or heard >= 0, "tip": "It wants grounds. 'No grounds' is allowed." if grounds == "" else ""})
 
 
 func _hand_in() -> void:

@@ -25,7 +25,6 @@ const LONG: u32 = 900;
 struct Good {
     bit: Bit,
     beat: u32,
-    cell: Vector4,
 }
 /// A block that is to be packed.
 struct Job {
@@ -54,6 +53,12 @@ impl Packer {
     }
 }
 
+/// What tells a block from every other, and whether it is a cube or as flat as a door: whatever has been through the rolls, and not into the cube after that.
+fn block(key: u64, p: &Piece, of: &[Lump]) -> (u64, How) {
+    let flat = [clip("mangle"), clip("cuber")].map(|c| c.is_some_and(|c| p.plate.clips >> c & 1 == 1)) == [true, false];
+    (of.iter().fold(key ^ flat as u64, |k, l| k.rotate_left(7) ^ l.key()), if flat { How::Plate } else { How::Cube })
+}
+
 #[derive(Default)]
 pub struct Goods {
     all: FxHashMap<u64, Good>,
@@ -78,31 +83,36 @@ impl Goods {
         // (light is looked at now and then: nothing here goes that fast)
         let looks = b.wrapping_add(key as u32) % 6 == 0;
         let fresh = !self.all.contains_key(&key);
-        let g = self.all.entry(key).or_insert_with(|| Good { bit: Bit::default(), beat: b, cell: Vector4::ZERO });
+        let g = self.all.entry(key).or_insert_with(|| Good { bit: Bit::default(), beat: b });
         g.beat = b;
         let was = g.bit.there();
         let there = match &p.is {
             Seen::Part(l) => g.bit.hang(on, l, at, 1),
             Seen::Block(of) => {
-                let flat = [clip("mangle"), clip("cuber")].map(|c| c.is_some_and(|c| p.plate.clips >> c & 1 == 1)) == [true, false];
-                let how = if flat { How::Plate } else { How::Cube };
-                let form = of.iter().fold(key ^ flat as u64, |k, l| k.rotate_left(7) ^ l.key());
-                match self.forms.get_mut(&form) {
-                    Some(q) => { q.1 = b; g.bit.bear(on, form, &q.0, at, 1); true }
-                    None => {
-                        let w = self.packer.get_or_insert_with(Packer::new);
-                        if w.asked.insert(form) { let _ = w.jobs.send(Job { key: form, of: of.clone(), how, seed: p.tok, lot: p.plate.lot }); }
-                        false
-                    }
-                }
+                let form = block(key, p, of).0;
+                match self.forms.get_mut(&form) { Some(q) => { q.1 = b; g.bit.bear(on, form, &q.0, at, 1); true } None => false }
             }
             _ => { g.bit.clear(); false }
         };
-        if there && (looks || fresh || !was) {
-            g.cell = cell();
-            g.bit.cell(g.cell);
+        if !there {
+            self.expects(key, p);
+            return false;
         }
-        there
+        if looks || fresh || !was { g.bit.cell(cell()); }
+        true
+    }
+    /// It is going to lie about soon: have it ready by then. (Until it has come off somebody, or out of a press, it is somebody else's to draw.)
+    pub fn expects(&mut self, key: u64, p: &Piece) {
+        match &p.is {
+            Seen::Part(l) => { parts::look(l); }
+            Seen::Block(of) => {
+                let (form, how) = block(key, p, of);
+                if let Some(q) = self.forms.get_mut(&form) { q.1 = self.beat; return; }
+                let w = self.packer.get_or_insert_with(Packer::new);
+                if w.asked.insert(form) { let _ = w.jobs.send(Job { key: form, of: of.clone(), how, seed: p.tok, lot: p.plate.lot }); }
+            }
+            _ => {}
+        }
     }
     /// It is not there any more, from now on: it is on somebody, or gone.
     pub fn none(&mut self, key: u64) {

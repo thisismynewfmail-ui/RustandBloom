@@ -492,6 +492,12 @@ func _answered(d: Dictionary) -> void:
 		yard = int(talk["yard"])
 		_lack = world.council()
 		_counter_open("yard")
+	elif talk.has("mill"):
+		# (over the counter of a scrap works: the form lies there, or the shelves begin)
+		var to := {"lot": talk["lot"]}
+		game.shut(self)
+		game.open(talk["mill"], to)
+		return
 	elif talk.has("rent"):
 		game.shut(self)
 		game.open("sleep", {"rent": true})

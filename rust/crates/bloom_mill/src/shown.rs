@@ -308,8 +308,9 @@ mod tests {
                     if !there(&now[0]) { bad.push(format!("{}.{}: at {t:.2} they are at {:?}", m.id, c.id, now[0].seat.translation)); break; }
                     if let Some(w) = was.first() {
                         let far = now[0].seat.translation.distance(w.seat.translation);
-                        if far > 0.55 { bad.push(format!("{}.{}: at {t:.2} their seat jumps {far:.2} m", m.id, c.id)); break; }
-                        for q in &now[0].pins { if let Some(v) = w.pins.iter().find(|v| v.0 == q.0) { if q.2 > 0.9 && v.2 > 0.9 && q.1.distance(v.1) > 0.6 { bad.push(format!("{}.{}: at {t:.2} their {:?} jumps {:.2} m", m.id, c.id, q.0, q.1.distance(v.1))); } } }
+                        // (sixteen metres a second: so fast somebody falls down the shaft, and so fast the crop coughs somebody up)
+                        if far > 0.80 { bad.push(format!("{}.{}: at {t:.2} their seat jumps {far:.2} m", m.id, c.id)); break; }
+                        for q in &now[0].pins { if let Some(v) = w.pins.iter().find(|v| v.0 == q.0) { if q.2 > 0.9 && v.2 > 0.9 && q.1.distance(v.1) > 0.85 { bad.push(format!("{}.{}: at {t:.2} their {:?} jumps {:.2} m", m.id, c.id, q.0, q.1.distance(v.1))); } } }
                     }
                     was = now;
                     if bad.len() > 30 { break; }

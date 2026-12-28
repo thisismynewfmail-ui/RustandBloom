@@ -590,7 +590,11 @@ impl BloomWorld {
         let mut st = sim.stage.lock();
         for u in v {
             match u {
-                Upshot::OpenTrade => out.set("trade", id as i64),
+                Upshot::OpenTrade => match st.soc.counter_of(id) {
+                    // (whoever stands behind the scales, or in the shop beside them, has a page of their own)
+                    Some((l, at)) => { out.set("mill", at.page()); out.set("lot", Vector2i::new(l.0 as i32, l.1 as i32)); }
+                    None => out.set("trade", id as i64),
+                },
                 Upshot::OpenYard(t) => out.set("yard", t as i64),
                 Upshot::Follow => {
                     st.soc.p_mut(id).follows = PLAYER;

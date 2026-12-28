@@ -19,6 +19,9 @@ const KINDS := {
 	"Prices": [Vector2(480, 640), "slate", "child", 25, "eef0ec", 0],
 	"On the board": [Vector2(780, 500), "chalk", "child", 36, "eef0ec", 0],
 	"Signpost": [Vector2(660, 380), "board", "text", 23, "f0e4c4", 0],
+	# what the scrap works prints is drawn by whoever draws its desks (`works_iron.gd`)
+	"Ticket": [Vector2(420, 600), "works", "text", 17, "2a251f", 0], "Docket": [Vector2(360, 600), "works", "text", 17, "2a251f", 0], "Form": [Vector2(560, 700), "works", "text", 18, "2a251f", 0],
+	"Dues": [Vector2(520, 700), "works", "text", 18, "2a251f", 0], "Slip": [Vector2(340, 600), "works", "text", 16, "2a251f", 0],
 }
 
 static var _grain: Texture2D
@@ -87,6 +90,8 @@ static func _fits(kind: String, title: String, px: int) -> int:
 
 ## How many sheets of it there are.
 static func sheets(kind: String, title: String, words: String) -> int:
+	if KINDS[kind][1] == "works":
+		return 1
 	var px := _tall(kind, title, words)
 	return maxi(ceili(UI.flow(words, px, _space(kind, title).size.x, KINDS[kind][2]).size() / float(_fits(kind, title, px))), 1)
 
@@ -94,6 +99,8 @@ static func sheets(kind: String, title: String, words: String) -> int:
 ## Lay it on the table in front of whoever reads. Returns where it lies.
 static func show(c: Screen, kind: String, title: String, words: String, leaf: int) -> Rect2:
 	var q: Array = KINDS[kind]
+	if q[1] == "works":
+		return load("res://scripts/ui/works_iron.gd").leaf(c, kind, words)
 	var ground: String = q[1]
 	var font: String = q[2]
 	var px := _tall(kind, title, words)

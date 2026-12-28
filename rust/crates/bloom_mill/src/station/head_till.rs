@@ -1795,4 +1795,20 @@ mod tests {
         }
         assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
+    /// Whatever comes to somebody in the middle of it, there are words for it: short ones, and nobody says what it is that they are in.
+    #[test]
+    fn there_is_something_to_say_to_everything() {
+        let spec = Spec::default();
+        for (m, said) in [(&MAKE, LINES), (&head_terminal::MAKE, head_terminal::LINES), (&head_fortune::MAKE, head_fortune::LINES), (&head_bell::MAKE, head_bell::LINES)] {
+            for l in said { assert!(l.text.len() < 120 && l.text.ends_with(['.', '!', '?']) && !l.text.contains("machine") && !l.text.contains("robot"), "{}", l.text); }
+            let rig = m.bones(&spec);
+            for o in throat::OWN..m.options.len() as u8 {
+                for seed in 0..12u64 {
+                    let mind = Mind { there: true, on: true, class: (seed % 5) as u8, ..Default::default() };
+                    let s = (m.score)(&rig, &spec, &Job { option: o, seed, awake: true, much: seed as f32, at: Vec3::new(0.5, 1.5, -1.0), mind, kind: [0, 255][(m.id == "bell" && seed % 3 == 0) as usize], ..Default::default() });
+                    for c in &s.cues { if let What::Say(Voice::Head, about) = c.what { assert!(said.iter().any(|l| l.about == about), "{}: nothing is said about {about}", m.id); } }
+                }
+            }
+        }
+    }
 }

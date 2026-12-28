@@ -11,7 +11,7 @@ const PAGES := [
 	["pages", {"page": "book", "title": "Ada to Tom", "text": "Tom,\n\nWords, and more of them.\n\nAda", "paper": "Letter", "sign": "letter"}], ["pages", {"page": "book", "title": "By Nell, eight", "text": "this is us", "paper": "Drawing", "sign": "heart"}],
 	["pages", {"page": "book", "title": "Tom Marsh", "text": "Tom Marsh\n560 to 611\n\nMind the step.", "paper": "Gravestone", "sign": "skull"}],
 	# (these want somebody, or somewhere: `_meant`)
-	["droid", {}], ["droid", {"tab": 1}], ["droid", {"tab": 2}], ["works", {}], ["works", {"page": 1}], ["works", {"page": 2}], ["showroom", {}], ["yard", {}], ["yard", {"page": 1}], ["yard", {"page": 2}],
+	["droid", {}], ["droid", {"tab": 1}], ["droid", {"tab": 2}], ["works", {}], ["works", {"page": 1}], ["works", {"page": 2}], ["showroom", {}], ["works_intake", {}], ["works_store", {}], ["works_store", {"board": "heads"}], ["works_tally", {}], ["works_desk", {"st": "hang"}],
 ]
 const WALKS := ["forward", "forward", "forward", "back", "left", "right"]
 ## Buttons that would end the test, leave the machine, or change how it is played for good.
@@ -182,8 +182,8 @@ func _process(dt: float) -> void:
 ## one is set down, with a part of somebody else to play with.
 func _meant(n: String, o: Dictionary) -> Dictionary:
 	var w: BloomWorld = game.world
-	if n in ["works", "showroom", "yard", "another"]:
-		for q: String in (["recycling centre", "reclamation yard"] if n == "yard" else ["android factory", "android works"]):
+	if n in ["works", "showroom", "another"] or n.begins_with("works_"):
+		for q: String in (["recycling centre", "reclamation yard"] if n.begins_with("works_") else ["android factory", "android works"]):
 			var l: Dictionary = w.lot_near(q, -1)
 			if not l.is_empty():
 				o["lot"] = Vector2i(l["town"], l["lot"])

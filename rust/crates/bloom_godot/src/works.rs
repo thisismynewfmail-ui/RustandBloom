@@ -163,6 +163,10 @@ impl Moment<'_> {
         self.goods.lies(key, p, &at, self.on, &mut || { let c = bloom_core::world::lit::light(&mut Reader::new(store), at.translation.into()); Vector4::new(c[0], c[1], c[2], c[3]) });
         at
     }
+    /// It is going to lie about soon ([`Moment::lies`]), and is to be ready by then.
+    pub fn expects(&mut self, h: &Here, p: &Piece) {
+        self.goods.expects(h.key(p.tok), p);
+    }
     /// It is not to be seen any more, from this picture on: it is on somebody, or in something.
     pub fn gone(&mut self, h: &Here, p: &Piece) {
         self.goods.none(h.key(p.tok));
@@ -532,7 +536,12 @@ impl One {
                 None => match r.score.part_of(*k, 0.0).filter(|p| first.is_some_and(|id| m.cast.has(id) & p.bit() == 0)) { Some(p) => p, None => { m.gone(h, p); continue } },
             };
             // (and it may be on its way already, cut off the body it was on: `milled.rs`. Whoever has it next is to know all the same where it comes from)
-            if came_off(&r.score, *k, r.t) && first.is_some_and(|id| m.cast.has_piece(id, part)) { m.gone(h, p); m.goes(h.key(p.tok), self.key, at); continue; }
+            if came_off(&r.score, *k, r.t) && first.is_some_and(|id| m.cast.has_piece(id, part)) {
+                m.gone(h, p);
+                m.expects(h, p);
+                m.goes(h.key(p.tok), self.key, at);
+                continue;
+            }
             m.lies(h, p, self.key, at);
         }
         // ---- limbs that have come by themselves: which of the score's things each of them is goes by what it is
@@ -545,7 +554,8 @@ impl One {
                 match there(k) { Some(at) => { m.lies(h, p, self.key, at); } None => m.gone(h, p) }
             }
         }
-        // ---- and blocks
+        // ---- and blocks. (What was somebody's trunk a moment ago, and is one by now, will go on from here as that)
+        for p in d.who.iter().flatten().filter(|p| matches!(p.is, Seen::Block(_))) { m.expects(h, p); }
         for (i, at) in &self.blocks {
             let Some(p) = d.who.get(*i).and_then(|p| p.as_ref()) else { continue };
             if matches!(&p.is, Seen::Block(_)) || matches!(&p.is, Seen::Part(l) if l.pressed.is_some()) { m.lies(h, p, self.key, self.at * *at); }

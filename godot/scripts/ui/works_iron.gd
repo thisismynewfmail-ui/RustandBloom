@@ -71,13 +71,30 @@ static func label(c: CanvasItem, r: Rect2, words: String, house: int, lit := fal
 		UI.frame(c, r, Color(m["under"], 0.55), 1.0)
 	var wide := r.size.x - 17.0
 	var v := UI.flow(words, px, wide, "label")
-	while px > 10 and (v.size() > most or Array(v).any(func(l): return UI.width(l, px, "label") > wide)):
+	while px > 11 and (v.size() > most or Array(v).any(func(l): return UI.width(l, px, "label") > wide)):
 		px -= 1
 		v = UI.flow(words, px, wide, "label")
+	# (a word that is longer than the plate is wide goes over the edge of the line, as it does on any other sign)
+	if Array(v).any(func(l): return UI.width(l, px, "label") > wide):
+		v = UI.flow(" ".join(Array(words.split(" ")).map(func(w): return _broken(w, px, wide))), px, wide, "label")
+		most = maxi(most, int(r.size.y / (px * 1.0)))
 	var step := px * 1.12
 	var y := r.get_center().y - (mini(v.size(), most) - 1) * step * 0.5 + px * 0.36
 	for i in mini(v.size(), most):
 		UI.text(c, Vector2(r.get_center().x, y + i * step), v[i], px, Color(m["ink"], 0.42 if dead else 1.0), "label", 1, wide + 3.0)
+
+
+## A word in pieces that go on a plate, with a stroke at the end of each but the last.
+static func _broken(w: String, px: int, wide: float) -> String:
+	if UI.width(w, px, "label") <= wide or w.length() < 6:
+		return w
+	var n := w.length() - 1
+	while n > 3 and UI.width(w.left(n) + "-", px, "label") > wide:
+		n -= 1
+	# (nobody breaks off two letters)
+	if w.length() - n < 3:
+		n = w.length() - 3
+	return w.left(n) + "- " + _broken(w.substr(n), px, wide)
 
 
 ## A bead of glass with something behind it, or nothing.
@@ -520,3 +537,99 @@ static func written(c: CanvasItem, r: Rect2, lines: Array, house: int, px := 15)
 					UI.text(c, Vector2(x, y + px * (1.05 + 1.42 * i)), v[i], px, Color(ink, 0.94), "text")
 		y += q[1]
 	return y
+
+
+# ------------------------------------------------------------- in somebody's hand
+
+## The papers they print, by what the library calls them, and how wide each of them is, how large its letters, and what colour it is.
+const PAPERS := {"Ticket": [420.0, 17, Color("efe3c6")], "Docket": [360.0, 17, Color("a3a9ad")], "Form": [560.0, 18, Color("ecc9c2")], "Dues": [520.0, 18, Color("efe7d1")], "Slip": [340.0, 16, Color("f1ecdc")]}
+
+
+## One of them laid on the table before whoever reads it (`leaf.gd`). Returns where it lies.
+static func leaf(c: Screen, kind: String, words: String) -> Rect2:
+	var q: Array = PAPERS[kind]
+	var lines := Array(words.strip_edges().split("\n"))
+	var pad := Vector2(38, 40)
+	var px: int = q[1]
+	var s := Vector2(q[0], 0)
+	s.y = high(lines, px, s.x - pad.x * 2.0) + pad.y * 2.0 + (22.0 if kind == "Docket" else 0.0)
+	var k := minf(1.0, (c.size.y - 110.0) / s.y)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(words.left(60))
+	var turn := r.randf_range(-0.03, 0.03)
+	var mid := Vector2(c.size.x * 0.5, (c.size.y - 66.0) * 0.5 + 22.0 * pow(1.0 - clampf(c.age / 0.22, 0.0, 1.0), 3.0))
+	var lay := Transform2D(turn, Vector2(k, k), 0.0, mid) * Transform2D(0.0, -s * 0.5)
+	c.draw_set_transform_matrix(lay)
+	var tone: Color = q[2]
+	var v := _edge_of(kind, s, r)
+	for i in 4:
+		var low := PackedVector2Array()
+		for p in v:
+			low.append(p + Vector2(4.0, 10.0) * (0.4 + i * 0.32))
+		c.draw_colored_polygon(low, Color(0, 0, 0, 0.13))
+	if kind == "Docket":
+		# (a wire that has been cut through)
+		for n: float in [-1.0, 1.0]:
+			c.draw_polyline(PackedVector2Array([Vector2(s.x * 0.5 + 7 * n, 14), Vector2(s.x * 0.5 + 34 * n, -22), Vector2(s.x * 0.5 + (62 + 14 * n) * n, -78), Vector2(s.x * 0.5 + (50 + 22 * n) * n, -104)]), Color("878d92"), 3.0, true)
+	c.draw_colored_polygon(v, tone)
+	var uv := PackedVector2Array()
+	for p in v:
+		uv.append(p / 256.0)
+	c.draw_colored_polygon(v, Color(0.18, 0.13, 0.06, 0.12) if kind != "Docket" else Color(0.10, 0.12, 0.14, 0.42), uv, Leaf.grain())
+	var top := pad.y
+	match kind:
+		"Docket":
+			c.draw_circle(Vector2(s.x * 0.5, 20.0), 7.0, Color("0c0d0e"), true, -1.0, true)
+			c.draw_arc(Vector2(s.x * 0.5, 20.0), 8.0, 0.4, PI, 20, Color(1, 1, 1, 0.5), 1.4, true)
+			top += 20.0
+		"Slip":
+			for i in 5:
+				UI.hair(c, Rect2(0, s.y * (i + 0.5) / 5.0, s.x, 1.0), Color(0, 0, 0, 0.05))
+		_:
+			# folded, and carried about in a pocket
+			for f: float in [0.34, 0.67]:
+				UI.hair(c, Rect2(4, s.y * f, s.x - 8, 1.4), Color(0, 0, 0, 0.12))
+				UI.hair(c, Rect2(4, s.y * f + 1.8, s.x - 8, 1.0), Color(1, 1, 1, 0.35))
+	var was := lay
+	written_at(c, Rect2(pad.x, top, s.x - pad.x * 2.0, s.y), lines, 0, px, was)
+	c.draw_set_transform_matrix(Transform2D.IDENTITY)
+	return Rect2(mid - s * 0.5 * k, s * k)
+
+
+## The same as `written`, on something that does not lie straight: a stamp has a place of its own, and puts things back as they were.
+static func written_at(c: CanvasItem, r: Rect2, lines: Array, house: int, px: int, lay: Transform2D) -> float:
+	var y := r.position.y
+	for l: String in lines:
+		var h: float = _of_a_line(l, px, r.size.x)[1]
+		if l.begins_with("! "):
+			var p := lay * Vector2(r.position.x + r.size.x * 0.5, y + px * 1.55)
+			var k := lay.get_scale().x
+			c.draw_set_transform_matrix(Transform2D.IDENTITY)
+			stamp(c, p, l.substr(2), int(px * 1.9 * k), SEALING if not l.contains("NOTED") else Color("4a3a6a"), -0.08 + lay.get_rotation())
+			c.draw_set_transform_matrix(lay)
+		else:
+			written(c, Rect2(r.position.x, y, r.size.x, h), [l], house, px)
+		y += h
+	return y
+
+
+## Where such a sheet ends: a ticket is torn down its left side, a slip at its foot, a docket has its corners cut off.
+static func _edge_of(kind: String, s: Vector2, r: RandomNumberGenerator) -> PackedVector2Array:
+	var v := PackedVector2Array()
+	match kind:
+		"Docket":
+			for p: Vector2 in [Vector2(26, 0), Vector2(s.x - 26, 0), Vector2(s.x, 26), Vector2(s.x, s.y - 26), Vector2(s.x - 26, s.y), Vector2(26, s.y), Vector2(0, s.y - 26), Vector2(0, 26)]:
+				v.append(p)
+		"Ticket":
+			v.append_array([Vector2(6, 0), Vector2(s.x, 0), s, Vector2(6, s.y)])
+			var n := int(s.y / 13.0)
+			for i in range(1, n):
+				v.append(Vector2(r.randf_range(0.0, 3.0) if i % 2 == 0 else r.randf_range(6.0, 9.0), s.y * (1.0 - i / float(n))))
+		"Slip":
+			v.append_array([Vector2.ZERO, Vector2(s.x, 0)])
+			var n := int(s.x / 11.0)
+			for i in n + 1:
+				v.append(Vector2(s.x * (1.0 - i / float(n)), s.y - (0.0 if i % 2 == 0 else 6.0)))
+		_:
+			v.append_array([Vector2.ZERO, Vector2(s.x, r.randf_range(-1.5, 1.5)), s + Vector2(r.randf_range(-1.5, 1.5), 0), Vector2(0, s.y)])
+	return v

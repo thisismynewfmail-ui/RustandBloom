@@ -244,6 +244,12 @@ VICTIM: Victim {
 }
 
 impl Society {
+    /// Whoever stands behind one of the two counters of a works does not hold out a basket: the page that lies there is opened instead.
+    pub fn counter_of(&self, id: Id) -> Option<(Place, Counter)> {
+        let (l, intake) = self.keeps_a_counter(id)?;
+        self.works.mills.at(l)?;
+        Some((l, if intake { Counter::Intake } else { Counter::Store("parts") }))
+    }
     /// Is it theirs, or do they work there?
     pub(in crate::life) fn is_of_the_house(&self, who: Id, l: Place) -> bool {
         self.lots.get(&l).is_some_and(|f| f.owner == who || f.staff.contains(&who)) || self.p(who).post.is_some_and(|p| (p.town, p.lot) == l)

@@ -8,7 +8,8 @@ const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
-	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "yard": "res://scripts/ui/yard.gd", "another": "res://scripts/ui/another.gd",
+	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "another": "res://scripts/ui/another.gd",
+	"works_desk": "res://scripts/ui/works_desk.gd", "works_intake": "res://scripts/ui/works_intake.gd", "works_store": "res://scripts/ui/works_store.gd", "works_tally": "res://scripts/ui/works_tally.gd",
 }
 
 var world: BloomWorld
@@ -655,8 +656,9 @@ func outcome(d: Dictionary) -> void:
 		open("works", {"lot": d["works"], "page": d.get("at", 0)})
 	elif d.has("showroom"):
 		open("showroom", {"lot": d["showroom"]})
-	elif d.has("yard_of"):
-		open("yard", {"lot": d["yard_of"], "page": d.get("at", 0)})
+	elif d.has("mill"):
+		# (a scrap works: which of its pages, and at which of its machines, or which of its shelves)
+		open(d["mill"], d)
 
 
 func sound(n: String, v := 1.0) -> void:

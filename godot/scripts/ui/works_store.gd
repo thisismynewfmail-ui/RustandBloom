@@ -345,7 +345,11 @@ func _under_the_lamp(r: Rect2) -> void:
 	var x := f.end.x + 16.0
 	var w := r.end.x - x
 	var y := r.position.y + 20.0
-	UI.over(self, Vector2(x, y), sentence(q["name"]), 20, UI.GLOW, "head", 0, w)
+	var called := sentence(q["name"])
+	var big := 20
+	while big > 13 and UI.width(called, big, "head") > w:
+		big -= 1
+	UI.over(self, Vector2(x, y), called, big, UI.GLOW, "head", 0, w)
 	y += 10.0
 	x += Iron.wheels(self, Vector2(x, y), float(q["lot"]), 6, 24.0, house) + 10.0
 	if q["kg"] > 0.05:
@@ -353,12 +357,12 @@ func _under_the_lamp(r: Rect2) -> void:
 	x = f.end.x + 16.0
 	y += 38.0
 	if q.has("grade") and int(q["id"]) == 0:
-		DroidCard.pips(self, Vector2(x + 6, y + 6), int(q["grade"]), q.get("hue", UI.GLOW))
-		UI.text(self, Vector2(x + 80, y + 11), q.get("grade_name", ""), 14, q.get("hue", UI.GLOW), "label")
+		DroidCard.pips(self, Vector2(x + 26, y + 7), int(q["grade"]), q.get("hue", UI.GLOW))
+		UI.text(self, Vector2(x + 62, y + 12), q.get("grade_name", ""), 14, q.get("hue", UI.GLOW), "label")
 		y += 22.0
-	para(Vector2(x, y), q["words"], w, 14, UI.TEXT, 3)
+	para(Vector2(x, y), q["words"], w, 14, UI.TEXT, 2)
 	# ---- what is asked for it
-	var c := Rect2(x, f.end.y - 92.0, w, 92.0)
+	var c := Rect2(x, f.end.y - 107.0, w, 107.0)
 	var was: float = q["price"]
 	var asks: float = q["asks"]
 	UI.over(self, Vector2(c.end.x - 2.0, c.position.y + 26), _coins(asks), 26, UI.AMBER, "head", 2)
@@ -367,8 +371,8 @@ func _under_the_lamp(r: Rect2) -> void:
 		var e := c.end.x - UI.width(_coins(asks), 26, "head") - 14.0
 		UI.text(self, Vector2(e, c.position.y + 24), s, 15, UI.DIM, "label", 2)
 		draw_line(Vector2(e - UI.width(s, 15, "label") - 2.0, c.position.y + 19), Vector2(e + 2.0, c.position.y + 17), Iron.SEALING, 1.8, true)
-	button("last", Rect2(c.position.x, c.position.y + 42, w * 0.5 - 4.0, 40), "Is that the last word?", _less, {"size": 13, "wrap": true})
-	button("buy", Rect2(c.position.x + w * 0.5 + 4.0, c.position.y + 42, w * 0.5 - 4.0, 40), "Have it", _have, {"emblem": "coin", "light": UI.AMBER, "off": d.get("coins", 0.0) < asks, "tip": "You have not got that." if d.get("coins", 0.0) < asks else ""})
+	button("last", Rect2(c.position.x, c.position.y + 34, w, 29), "Is that the last word?", _less, {"size": 13})
+	button("buy", Rect2(c.position.x, c.position.y + 69, w, 38), "Have it", _have, {"emblem": "coin", "tone": "amber", "off": d.get("coins", 0.0) < asks, "tip": "You have not got that." if d.get("coins", 0.0) < asks else ""})
 	# ---- its story, on a sheet that hangs from it
 	var with: Array = d.get("with", [])
 	var trying: bool = q.get("seat", "") in ["left_arm", "right_arm", "left_leg", "right_leg", "torso"] and int(q["id"]) == 0 and board != "cubes"

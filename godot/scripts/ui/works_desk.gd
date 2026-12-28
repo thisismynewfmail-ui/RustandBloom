@@ -261,7 +261,7 @@ func _levers(r: Rect2) -> void:
 	if shown.is_empty():
 		return
 	var why: String = shown["why"] if d.get("option", "") != shown["id"] else ""
-	var one := UI.flow(why if why != "" else shown["about"], 15, g.size.x - 24.0).slice(0, 2)
+	var one := UI.flow("%s. %s" % [String(shown["name"]).trim_suffix("."), why if why != "" else shown["about"]], 15, g.size.x - 24.0).slice(0, 2)
 	var two := UI.flow(said if said != "" else d.get("words", ""), 14, g.size.x - 24.0).slice(0, 3 - one.size())
 	var y := g.get_center().y + 5.0 - (one.size() + two.size() - 1) * 9.5
 	for l in one:

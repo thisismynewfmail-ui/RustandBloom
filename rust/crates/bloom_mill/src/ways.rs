@@ -731,6 +731,18 @@ impl Carrier {
     pub fn word(self) -> &'static str {
         ["cup", "tray", "basket", "peg", "tub", "plate"][self as usize]
     }
+    /// What goes on a way: which of them, for the empty ones of it that go along between the others too; nothing, where there is a belt, a slide or a rail.
+    pub fn on(w: &Lay) -> &'static [Carrier] {
+        match w.kind {
+            Kind::Cups => &[Carrier::Cup],
+            Kind::Lift if has_frames(&w.id) => &[],
+            Kind::Lift if w.id == "weigh.receive" => &[Carrier::Plate],
+            Kind::Lift => &[Carrier::Tray, Carrier::Tub],
+            Kind::Wire => &[Carrier::Basket],
+            Kind::Line => &[Carrier::Peg],
+            _ => &[],
+        }
+    }
 }
 /// One of them, where it is carried at nought, looking to -z.
 pub fn carrier(c: Carrier, s: &Spec) -> Rig {
@@ -771,7 +783,10 @@ pub fn carrier(c: Carrier, s: &Spec) -> Rig {
                 k.sheet([-0.17, -0.50, -0.12], [0.34, 0.0, 0.0], [0.0, 0.0, 0.24], S::NETTING);
                 for z in [-1.0f32, 1.0] { k.tube([-0.20, -0.30, z * 0.14], [0.20, -0.30, z * 0.14], 0.009, 4, S::STEEL); }
                 for x in [-1.0f32, 1.0] { k.tube([x * 0.20, -0.30, -0.14], [x * 0.20, -0.30, 0.14], 0.009, 4, S::STEEL); }
-                // a coat, a hat, a bag, papers: whatever it was, it is folded now
+            });
+            // a coat, a hat, a bag, papers: whatever it was, it is folded now (an empty one has none of it)
+            let goods = k.on(hang, |k| k.bone("goods", [0.0, 0.0, 0.0]));
+            k.on(goods, |k| {
                 k.cube([-0.03, -0.45, 0.01], [0.27, 0.07, 0.20], S::HIDE);
                 k.cube([0.02, -0.385, -0.02], [0.22, 0.05, 0.17], S::ENAMEL_GREEN);
                 k.cube([-0.05, -0.345, 0.02], [0.13, 0.03, 0.10], S::SHELL);

@@ -216,6 +216,9 @@ struct Books {
     /// a flower bed says by its right number which flower stands in it
     #[serde(default)]
     bedded: bool,
+    /// is there a works under every yard (`life::mill::once`)?
+    #[serde(default)]
+    mills: bool,
     /// are there androids where there ought to be?
     #[serde(default)]
     droids: bool,
@@ -421,6 +424,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             done: s.done.iter().map(|(k, v)| (*k, v.clone())).collect(),
             armed: true,
             bedded: true,
+            mills: true,
             droids: true,
             heads: true,
             bells: s.bells_looked_into(),
@@ -702,6 +706,9 @@ impl Keeper {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
             Err(_) => vec![],
         };
+        // (where there was a yard there is a works)
+        let yards = (!b.mills).then(|| crate::life::mill::once::Over::new(&soc.land));
+        let mut left = vec![];
         for p in patches {
             let mut c = Column::empty(p.at.0, p.at.1);
             for (i, s) in p.sec.iter().take(SECTIONS).enumerate() {
@@ -710,6 +717,7 @@ impl Keeper {
             c.props = p.props;
             c.edited = true;
             c.rebuild_top();
+            if let Some(y) = &yards { left.extend(y.over(&mut c)); }
             store.insert(c);
         }
         let mut st = Stage::new(soc, store);
@@ -760,6 +768,11 @@ impl Keeper {
         if !b.armed {
             // a world from before any two swords were different
             st.name_the_arms();
+        }
+        if !b.mills {
+            st.the_yards_are_works(left);
+            // (the atlas is written anew, with what there is in those houses now)
+            self.drawn = Some(u32::MAX);
         }
         st.spread_tales();
         st.welcome();

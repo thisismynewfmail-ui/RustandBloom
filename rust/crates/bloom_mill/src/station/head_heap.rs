@@ -724,3 +724,33 @@ fn look(s: &mut Score, rig: &Rig, j: &Job, k: f32) {
     s.go(first, Dof::RY, t + 0.1, 0.4, 0.0, Ease::Soft);
     s.end(t + 0.9);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lead finds everybody. Whoever is thrown on to it switched off is awake from then on, whether they wanted to be or not.
+    #[test]
+    fn whoever_is_thrown_on_to_it_wakes_up_there() {
+        let spec = Spec::default();
+        let rig = MAKE.bones(&spec);
+        for seed in 0..18u64 {
+            let mind = Mind { there: true, on: false, class: (seed % 5) as u8, ..Default::default() };
+            let s = (MAKE.score)(&rig, &spec, &Job { option: MAKE.option("thrown").unwrap(), seed, place: (seed % 3) as u8, has: 1, tall: 1.65, grade: 2, mind, ..Default::default() });
+            let at = |d: Deed| s.cues.iter().find(|c| c.what == What::Deed(d)).map(|c| c.t);
+            assert!(at(Deed::Wake).is_some_and(|t| t >= at(Deed::Serve(0)).expect("it serves")), "{seed}: it is still dark");
+        }
+    }
+    /// Somebody looks closely; it opens its lids; there is nobody; and they fall again.
+    #[test]
+    fn it_opens_its_lids_and_shuts_them_again() {
+        let spec = Spec::default();
+        let rig = MAKE.bones(&spec);
+        let lids = [rig.bone("eyelid0"), rig.bone("eyelid1")];
+        for seed in 0..18u64 {
+            let s = (MAKE.score)(&rig, &spec, &Job { option: MAKE.option("look").unwrap(), seed, has: 1, tall: 1.65, grade: 3, awake: true, ..Default::default() });
+            let t = s.cues.iter().find(|c| c.what == What::Deed(Deed::Serve(0))).expect("it serves").t;
+            for l in lids { assert!(s.now(l, Dof::RX, 0.0) == 0.0 && s.now(l, Dof::RX, t) < -40.0 && s.now(l, Dof::RX, s.long) == 0.0, "{seed}"); }
+        }
+    }
+}

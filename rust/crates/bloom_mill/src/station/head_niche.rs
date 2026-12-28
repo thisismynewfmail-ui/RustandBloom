@@ -632,3 +632,47 @@ fn empty(s: &mut Score, b: &Box_, k: f32) {
     let w = s.dice.range(0.7, 1.4);
     s.end(t + w);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asked(rig: &Rig, what: &str, seed: u64, much: f32) -> (Score, f32) {
+        let mind = Mind { there: true, on: true, class: (seed % 5) as u8, fear: [0.1, 0.9][(seed % 4 == 3) as usize], mute: [0.0, 0.8][(seed % 4 == 2) as usize], ..Default::default() };
+        let s = (MAKE.score)(rig, &Spec::default(), &Job { option: MAKE.option(what).unwrap(), seed, has: 1, tall: 1.65, grade: 3, awake: true, much, at: Vec3::new(0.0, 1.5, -1.0), mind, ..Default::default() });
+        let t = s.cues.iter().find(|c| c.what == What::Deed(Deed::Serve(0))).expect("it serves").t;
+        (s, t)
+    }
+    /// Whoever rings can count the flaps.
+    #[test]
+    fn a_flap_falls_for_everybody_who_is_in() {
+        let rig = MAKE.bones(&Spec::default());
+        let q = Parts::of(&rig);
+        for many in 0..=6usize {
+            for what in ["answer", "friend"] {
+                for seed in 0..12u64 {
+                    let (s, t) = asked(&rig, what, seed, many as f32);
+                    assert_eq!(q.flap.iter().filter(|f| s.now(**f, Dof::RX, t + 0.13) < -90.0).count(), many, "{what}, {seed}");
+                }
+            }
+        }
+    }
+    /// She has been told to say that nobody is in. Whoever has learnt what to look for can tell: the ears go after somebody, it does not knock, and the lamp goes out too early. She thinks of
+    /// one of them at most.
+    #[test]
+    fn one_can_tell_when_she_lies() {
+        let rig = MAKE.bones(&Spec::default());
+        let q = Parts::of(&rig);
+        let mut without = [0; 3];
+        for seed in 0..60u64 {
+            let (s, t) = asked(&rig, "lie", seed, 0.0);
+            let steps = (0..60).map(|i| t * i as f32 / 60.0);
+            let ears = steps.clone().any(|u| s.now(q.ear[0], Dof::RY, u).abs() > 100.0 && s.now(q.ear[1], Dof::RY, u).abs() > 100.0);
+            let quiet = !s.cues.iter().any(|c| matches!(c.what, What::Sound("arm.mill.head.knuckle", ..)));
+            let dark = s.now(q.lid, Dof::RX, t) < 1.0;
+            for (i, sign) in [ears, quiet, dark].into_iter().enumerate() { without[i] += !sign as i32 }
+            assert!([ears, quiet, dark].into_iter().filter(|x| *x).count() >= 2, "{seed}: ears {ears}, no knock {quiet}, lamp out {dark}");
+        }
+        assert!(without.iter().all(|n| *n > 2), "she always remembers the same: {without:?}");
+    }
+}

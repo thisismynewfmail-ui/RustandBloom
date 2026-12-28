@@ -284,7 +284,7 @@ fn they_are_on_the_list_themselves() {
 }
 
 /// The house itself, block by block, with whoever is in it, and somebody with a coat on on one of its galleries, before the station of that name.
-fn in_there(s: Society, l: Place, at: &str) -> Stage {
+pub fn in_there(s: Society, l: Place, at: &str) -> Stage {
     let lot = &s.land.towns[l.0 as usize].lots[l.1 as usize];
     let (w, d) = lot.stand.span();
     let store = Arc::new(Store::default());

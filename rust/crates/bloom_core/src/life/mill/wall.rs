@@ -265,6 +265,10 @@ impl Society {
     pub(in crate::life) fn where_it_stands(&self, l: Place) -> Option<Affine3A> {
         Some(in_the_world(&self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?.stand))
     }
+    /// The same, for whoever draws a map.
+    pub fn the_house_stands(&self, l: Place) -> Option<Affine3A> {
+        self.where_it_stands(l)
+    }
     /// Where something is, in the house's own room.
     fn is_where(&self, m: &Mill, g: &Graph, t: &bloom_mill::flow::Token<Cargo>) -> Option<(Vec3, i8)> {
         let h = layout(m.house);
@@ -291,6 +295,12 @@ impl Society {
             }
             Where::Floor => None,
         }
+    }
+    /// The floors of a works that the player has been on; and before that, none, not even the first of them. (Whoever can be anywhere has been everywhere.)
+    pub fn floors_known(&self, l: Place, all: bool) -> Vec<i8> {
+        let Some(m) = self.works.mills.at(l) else { return vec![] };
+        let had = m.guest(PLAYER).map_or(0, |g| g.knows);
+        plan::floors(m.house).iter().enumerate().filter(|(k, _)| all || had >> k & 1 == 1).map(|f| *f.1).collect()
     }
     /// All that is known about a lot.
     pub fn card_of(&self, l: Place, lot: u32) -> Option<Card> {

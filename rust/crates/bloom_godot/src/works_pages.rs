@@ -422,6 +422,35 @@ impl BloomWorld {
         }).collect();
         vdict! { "house" => n as i64, "floors" => &floors, "posts" => &posts, "ways" => &ways }
     }
+    /// What a map in the player's hand has of the works of a town: `lot house name floors` (those they have been on), and if they are in it, `here` (in the house's own room), `yaw` and `floor`. Empty:
+    /// there is none, or they have never set foot in it. `town`: -1 for the one they are in.
+    #[func]
+    fn works_known(&self, town: i64) -> VarDictionary {
+        self.stage(|st| {
+            let at = st.you.pos;
+            let in_ = st.soc.land.lot_at(at.x.floor() as i32, at.z.floor() as i32);
+            // (without a town: whichever is within a few hundred metres, and that is as far as such a town goes)
+            let far = |l: Place| { let e = st.soc.entry(l); (e[0] - at.x).hypot(e[2] - at.z) };
+            let mut all: Vec<Place> = st.soc.works.mills.all.iter().map(|m| m.0).filter(|l| if town >= 0 { l.0 as i64 == town } else { far(*l) < 500.0 }).collect();
+            all.sort_by(|a, b| (Some(*a) != in_).cmp(&(Some(*b) != in_)).then(far(*a).total_cmp(&far(*b))));
+            for l in all {
+                let v = st.soc.floors_known(l, st.creative);
+                let Some(m) = st.soc.works.mills.at(l).filter(|_| !v.is_empty()) else { continue };
+                let floors: PackedInt32Array = v.iter().map(|f| *f as i32).collect::<Vec<_>>().into();
+                let mut d = vdict! { "lot" => Vector2i::new(l.0 as i32, l.1 as i32), "house" => m.house as i64, "name" => st.soc.lots.get(&l).map_or("The scrap works", |f| f.name.as_str()), "floors" => &floors };
+                if let Some(room) = st.soc.the_house_stands(l).filter(|_| in_ == Some(l)) {
+                    let p = room.inverse().transform_point3(at);
+                    let way = room.inverse().transform_vector3(st.you.look);
+                    d.set("here", conv::v3(p));
+                    d.set("way", conv::v3(way));
+                    d.set("floor", bloom_core::life::mill::wall::which_floor(m.house, p.y + 0.4) as i64);
+                }
+                return d;
+            }
+            VarDictionary::new()
+        })
+        .unwrap_or_default()
+    }
     /// And what moves on it: `dots` (five numbers each: where, what sort, under which docket), `lamps` and `kept` in the order of the posts, `still`.
     #[func]
     fn works_dots(&self, lot: Vector2i) -> VarDictionary {

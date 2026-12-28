@@ -14,7 +14,7 @@
 //! * `crew.rs`, `taste.rs`: those who work there, and how they come to do the one thing and not the other; `loose.rs`: somebody has got down;
 //! * `desk.rs`, `shop.rs`: the two counters upstairs, for the player and for everybody else;
 //! * `talk.rs`, `ask.rs`, `words.rs`: who says what, what the player can say to them, and the words;
-//! * `house.rs`: the building, for whoever walks about in it: stairs, keys, and what nobody walks through.
+//! * `house.rs`: the building, for whoever walks about in it: stairs, keys, and what nobody walks through; `once.rs`: a world from before there was one.
 //!
 //! What is drawn is worked out from here and never the other way round. Nothing depends on whether anybody is looking.
 
@@ -50,11 +50,14 @@ pub mod taste;
 pub mod victims;
 pub mod words;
 pub mod house;
+pub mod once;
 // ---- what the player does there, over a counter, at a desk, before the wall of drums; and the paper that is printed
 pub mod own_hands;
 pub mod bargain;
 pub mod wall;
 pub mod slips;
+#[cfg(test)]
+mod counters;
 #[cfg(test)]
 mod lives;
 #[cfg(test)]

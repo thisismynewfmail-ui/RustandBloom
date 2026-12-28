@@ -396,7 +396,7 @@ impl Society {
             Left::Used(c) => {
                 // (somebody is never used up)
                 let v: Vec<Id> = c.all().collect();
-                for id in v { self.into_the_store(l, Cargo { docket: c.docket.clone(), it: It::Soul(id) }); self.is_out_of_it(id); }
+                for id in v { self.is_out_of_it(id); self.into_the_store(l, Cargo { docket: c.docket.clone(), it: It::Soul(id) }); }
                 match c.it {
                     It::Part(x) => self.kept_or_not(l, x),
                     It::Load(b) => if let Some(m) = self.works.mills.at_mut(l) { m.tank[b.of as usize] += b.grams as u64; },
@@ -406,11 +406,10 @@ impl Society {
             }
             Left::Front(c) => { let o = c.docket.order; for id in c.all() { self.is_handed_over(l, id, o); } }
             Left::Walks(c) => for id in c.all() {
-                if let Some(d) = self.people[id as usize].droid.as_deref_mut() { d.berth = Berth::Free; }
+                self.is_out_of_it(id);
                 self.people[id as usize].at = self.entry(l);
                 self.noted(id);
                 if !self.takes_the_offer(l, id) { self.into_the_store(l, Cargo { docket: c.docket.clone(), it: It::Soul(id) }); }
-                self.is_out_of_it(id);
             },
             Left::Store(c) => self.is_up_in_the_store(l, c),
         }
@@ -436,11 +435,9 @@ impl Society {
         let Some(o) = o else {
             let who: Vec<Id> = c.all().collect();
             let flat = c.docket.what == What::Cube;
+            for id in &who { self.is_out_of_it(*id); }
             self.into_the_store(l, c);
-            for id in who {
-                self.is_out_of_it(id);
-                if flat { self.lies_in_the_shop(l, id); }
-            }
+            if flat { for id in who { self.lies_in_the_shop(l, id); } }
             return;
         };
         match (o.what, &c.it) {
@@ -460,7 +457,7 @@ impl Society {
                 if let Some(s) = self.people[o.by as usize].bag.add(Stack::part(x)) { self.shelve(l, s); }
                 if o.by == PLAYER { self.works.word.push((Tone::Gift, format!("The scrap works has what you asked for: a {}.", x.limb.label()))); }
             }
-            _ => { let who: Vec<Id> = c.all().collect(); self.into_the_store(l, c); for id in who { self.is_out_of_it(id); } }
+            _ => { let who: Vec<Id> = c.all().collect(); for id in who { self.is_out_of_it(id); } self.into_the_store(l, c); }
         }
         if let Some(m) = self.works.mills.at_mut(l) {
             // (of a rebuilt one the parts have the same number, and are on them)

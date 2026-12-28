@@ -633,10 +633,12 @@ impl Air {
         let eye = self.eye;
         self.lamps.sort_unstable_by(|a, b| a.1.distance_squared(eye).total_cmp(&b.1.distance_squared(eye)));
         let few = [2, 4, LAMPS, LAMPS][self.fine];
+        // (whoever comes next in line is where the last of them has faded: so none goes out at a stroke because one has taken a step)
+        let cut = self.lamps.get(few).map_or(26.0, |q| q.1.distance(eye)).min(26.0);
         let flashes = if self.alone { self.glims.len().min(3) } else { 0 };
         self.glims.sort_unstable_by(|a, b| (b.2 * b.3 / (1.0 + b.0.distance(eye) * 0.25)).total_cmp(&(a.2 * a.3 / (1.0 + a.0.distance(eye) * 0.25))));
         for (i, (l, was)) in n.lamps.iter_mut().enumerate() {
-            let q = if i < flashes { self.glims.get(i).copied() } else { self.lamps.get(i - flashes).filter(|q| i < few && q.1.distance(eye) < 26.0).map(|q| (q.1, q.2, LAMP, q.3)) };
+            let q = if i < flashes { self.glims.get(i).copied() } else { self.lamps.get(i - flashes).filter(|_| i < few).map(|q| (q.1, q.2, LAMP * ((cut - q.1.distance(eye)) / 2.0).clamp(0.0, 1.0), q.3)).filter(|q| q.2 > 0.0) };
             if q.is_some() != *was { *was = q.is_some(); l.set_visible(*was); }
             if let Some((at, hue, power, reach)) = q {
                 l.set_position(conv::v3(at));

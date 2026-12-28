@@ -109,6 +109,13 @@ impl Society {
             self.shelve(l, Stack::part(x));
         }
     }
+    /// The first place of that sort up there that nobody is in. (The wall of faces down there is another matter: `mill`.)
+    fn free_upstairs(&mut self, l: Place, ok: impl Fn(u16) -> bool) -> Option<berths::Place> {
+        if !self.land.stands(l) { return None; }
+        let street = self.entry(l)[1];
+        let all = self.places_in(l);
+        all.iter().find(|q| ok(q.kind) && q.at[1] > street - 9.0 && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied()
+    }
     /// A place among the others, with its face to the room. If there is none, somebody has to make one.
     pub(super) fn onto_a_shelf(&mut self, id: Id, l: Place) {
         let Some(d) = self.p(id).droid.as_deref() else { return };
@@ -117,7 +124,7 @@ impl Society {
             return;
         }
         let price = super::bay::for_a_head(d, &self.clock);
-        let place = self.free_place(l, |k| k == p::HEAD_SHELF).or_else(|| self.free_place(l, |k| matches!(k, p::WAKING_FRAME | p::HEAD_HEAP)));
+        let place = self.free_upstairs(l, |k| k == p::HEAD_SHELF).or_else(|| self.free_upstairs(l, |k| matches!(k, p::WAKING_FRAME | p::HEAD_HEAP)));
         let now = self.clock.t;
         let q = &mut self.people[id as usize];
         q.wear = Default::default();

@@ -74,15 +74,22 @@ impl Society {
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
         v.into_iter().take(3).map(|x| x.1).collect()
     }
-    /// Which counter somebody stands behind, if it is one of the two up there: the house, and is it the one with the scales? (Whoever has the first bench has the scales.)
+    /// Which counter somebody stands behind, if it is one of the two up there: the house, and is it the one with the scales? (Where that cannot be said, the first of them has the scales.)
     pub(in crate::life) fn keeps_a_counter(&self, id: Id) -> Option<(Place, bool)> {
         let q = self.p(id);
         let w = q.post.filter(|_| !q.made() && q.role == Role::Keeper)?;
         let l = (w.town, w.lot);
         if self.arch(l) != RECYCLER { return None; }
-        let room = self.spot(l, w.spot).map_or("", |s| s.room);
+        // (by where their counter stands: beside the scales, or in the shop next door)
+        let lot = self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
+        let house = crate::civ::own::mill::numbers::house(self.works.mills.at(l).map_or(0, |m| m.house));
+        if let Some(at) = self.spot(l, w.spot).map(|s| crate::civ::own::mill::in_the_world(&lot.stand).inverse().transform_point3(glam::Vec3::from(s.at))) {
+            let within = |q: (i32, i32, i32, i32)| at.x >= q.0 as f32 && at.x <= q.2 as f32 + 1.0 && at.z >= q.1 as f32 && at.z <= q.3 as f32 + 1.0;
+            if within(house.intake) { return Some((l, true)); }
+            if within(house.store) { return Some((l, false)); }
+        }
         let first = self.lots.get(&l).and_then(|f| f.staff.iter().copied().find(|i| self.p(*i).role == Role::Keeper && !self.p(*i).made()));
-        Some((l, match room { "intake" => true, "store" => false, _ => first == Some(id) }))
+        Some((l, first == Some(id)))
     }
     /// What the player may do to somebody who hangs there, or lies there, and stands before them. (For whoever draws the list of what one's hands can do.)
     pub fn hangs_there(&self, id: Id) -> bool {
