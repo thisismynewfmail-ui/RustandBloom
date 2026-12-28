@@ -156,7 +156,11 @@ impl Stage {
             p::SCARECROW => say("The coat is a good one. The birds sit all along the arms of it, and wait for it to go on."),
             p::GROWING_RUG => say("The pattern was a border, yesterday. You lift your foot, and there is hair on the sole of it, holding on."),
             _ => match v {
-                Verb::Look => Then::Say(super::fitter::looked_at(q).unwrap_or_else(|| format!("The {}. You wish you had not looked so closely.", d.name))),
+                Verb::Look => {
+                    // (a heap gives way, and a glass turns, if one takes the time)
+                    if matches!(q.kind, p::HEAD_HEAP | p::HEAD_BELL) { self.soc.works.sets_off(q.id, 0, 0) }
+                    Then::Say(super::fitter::looked_at(q).unwrap_or_else(|| format!("The {}. You wish you had not looked so closely.", d.name)))
+                }
                 _ => Then::Nothing,
             },
         }

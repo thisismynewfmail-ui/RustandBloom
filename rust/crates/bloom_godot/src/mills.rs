@@ -41,8 +41,9 @@ const ALONE: f32 = 42.0;
 const STREET: f32 = 180.0;
 /// As far as this one sees that anything about it moves.
 const MOVES: f32 = 48.0;
-/// Machines that are handed over in one frame.
+/// Machines that are handed over in one frame, and in one second: where the frames are long there are more in each of them, or a plant would still be coming while one stands in it.
 const FRESH: usize = 2;
+const FRESH_A_SECOND: f32 = 120.0;
 /// Things fly off them, and their lamps are lit, this near.
 const LIVELY: f32 = 46.0;
 /// So long it takes the stage from one word to the next, seconds.
@@ -92,6 +93,8 @@ struct Bone {
 struct Cut {
     who: Who,
     is: Is,
+    /// how bright it was there when the casing was lit (`glimmer`): if it is not so any more by the time that it is put up, it is made anew
+    light: u32,
     pack: Option<Packed>,
     bones: Vec<Bone>,
 }
@@ -157,6 +160,8 @@ pub struct Mills {
     look: f32,
     clock: f64,
     pub air: Air,
+    /// the roofs are off, and one looks down into the rooms from above (`Terrain::lidless`)
+    pub lidless: bool,
     pub spills: Vec<Spill>,
     pub hums: Vec<Hum>,
     /// machines drawn, and joints moved, in the last frame
@@ -176,7 +181,7 @@ impl Default for Mills {
         });
         Mills {
             all: Default::default(), asked: Default::default(), jobs, dry, sheet: None, numbers: vec![], taken: vec![], mat: None, pictures: vec![], heard: 0.0, belts: Default::default(), busy: Default::default(), near: vec![],
-            look: 0.0, clock: 0.0, air: Default::default(), spills: vec![], hums: vec![], count: (0, 0), parts: Parts::default(),
+            look: 0.0, clock: 0.0, air: Default::default(), lidless: false, spills: vec![], hums: vec![], count: (0, 0), parts: Parts::default(),
         }
     }
 }
@@ -187,6 +192,7 @@ fn cut(j: Job) -> Cut {
     let (still, loose) = props::built(i.by, i.culture, i.tier, i.seed, i.fill as f32 / 10.0);
     let mut out = Mesh::default();
     let mut r = Reader::new(&j.store);
+    let light = j.at.map_or(0, |at| glimmer(&mut r, at.translation.into()));
     let mut sew = |q: &[props::Quad], bone: u8, at: Option<&Affine3A>| {
         let s = mesh::loose(q, [0.0, 0.0, 0.0, 15.0]);
         for m in [&s.solid, &s.cut, &s.blend] {
@@ -212,7 +218,7 @@ fn cut(j: Job) -> Cut {
     for (k, (_, q)) in loose.iter().enumerate().take(250) {
         sew(q, k as u8 + 2, None);
     }
-    Cut { who: j.who, is: i, pack: out.pack(), bones: loose.iter().take(250).map(|(p, _)| Bone { how: p.how, at: p.at, on: p.on }).collect() }
+    Cut { who: j.who, is: i, light, pack: out.pack(), bones: loose.iter().take(250).map(|(p, _)| Bone { how: p.how, at: p.at, on: p.on }).collect() }
 }
 
 /// How bright it is there altogether, in one number: when that changes a casing is made anew.
@@ -258,6 +264,10 @@ impl Mills {
             rs.free_rid(o.mesh);
         }
     }
+    /// How many there are that have been asked for and are not there yet.
+    pub fn to_come(&self) -> usize {
+        self.asked.len()
+    }
     /// Everything that is the engine's goes back to it.
     pub fn clear(&mut self) {
         let v: Vec<Who> = self.all.keys().copied().collect();
@@ -295,6 +305,7 @@ impl Mills {
         self.clock = clock;
         self.spills.clear();
         self.hums.clear();
+        let fresh = ((dt * FRESH_A_SECOND) as usize).clamp(FRESH, 40);
         let dt = if frozen { 0.0 } else { dt };
         // ---- which there are
         self.look -= dt.max(0.004);
@@ -351,7 +362,7 @@ impl Mills {
             }
         }
         // ---- those that have been cut out meanwhile
-        for _ in 0..FRESH {
+        for _ in 0..fresh {
             let Ok(c) = self.dry.try_recv() else { break };
             self.asked.remove(&c.who);
             let was = self.all.get(&c.who).map(|o| (o.t, o.lit.clone(), o.wanted));
@@ -373,8 +384,7 @@ impl Mills {
             let n = c.bones.len() + 2;
             self.all.insert(c.who, One { is: c.is, mesh, inst, bones: c.bones, rig: None, at: Affine3A::IDENTITY, base, cells: vec![[0.0; 4]; n], lit: l, beat: 0, shown: true, wanted, t, light: 0 });
             if let Some(q) = if let Who::Prop(id) = c.who { self.near.iter().find(|q| q.id == id) } else { None } {
-                let light = glimmer(&mut r, q.pos.into());
-                if let Some(o) = self.all.get_mut(&c.who) { (o.rig, o.at, o.light) = (rig::of(q.kind), place(q), light) }
+                if let Some(o) = self.all.get_mut(&c.who) { (o.rig, o.at, o.light) = (rig::of(q.kind), place(q), c.light) }
             }
         }
         let old: Vec<Who> = self.all.iter().filter(|o| !o.1.wanted).map(|o| *o.0).collect();
@@ -515,17 +525,22 @@ impl Mills {
             cam.x > v.0.x - 9.0 && cam.x < v.1.x + 9.0 && cam.z > v.0.z - 9.0 && cam.z < v.1.z + 9.0
         };
         let inside = self.pictures.iter().any(|v| within(&v.floor));
+        let halls: Vec<(Arc<Picture>, f32)> = self.pictures.iter().filter_map(|v| Some((v.clone(), v.floor.stands.iter().find(|s| s.q.kind == p::WEIGH_CRADLE)?.q.pos[1]))).collect();
         for cx in ((cam.x - STREET) as i32) >> 5..=((cam.x + STREET) as i32) >> 5 {
             for cz in ((cam.z - STREET) as i32) >> 5..=((cam.z + STREET) as i32) >> 5 {
                 let Some(c) = store.col(cx, cz) else { continue };
                 let c = c.read();
+                // (nobody has seen to the lamps there yet. It would be made by daylight, and then again)
+                if !c.lit { continue }
                 for q in c.props.iter().filter(|q| rig::of(q.kind).is_some()) {
                     let d = Vec3::from(q.pos) - cam;
                     let mill = self.pictures.iter().any(|v| v.floor.stands.iter().any(|s| s.q.id == q.id));
                     let p = q.pos.map(|v| v.floor() as i32);
                     let street = c.light_at(p[0] & 31, (p[1] + 1).clamp(0, HEIGHT - 1), p[2] & 31) >> 12 >= 14;
-                    let far = if mill && inside { FAR } else if street { STREET } else { ALONE };
-                    if d.length() < far && (inside || d.y > -7.0) {
+                    // (what is under the hall of a plant is only there for whoever is in that house. Everything else one can look down on: from a roof, or with the roofs off)
+                    let cellar = mill && halls.iter().any(|(l, y)| l.floor.stands.iter().any(|s| s.q.id == q.id) && q.pos[1] < y - 3.0);
+                    let far = if street { STREET } else if self.lidless { 160.0 } else if mill && inside { FAR } else { ALONE };
+                    if if cellar { inside && d.length() < FAR } else { d.length() < far } {
                         self.near.push(q.clone());
                     }
                 }

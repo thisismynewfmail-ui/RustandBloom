@@ -579,6 +579,8 @@ impl Stage {
         if trade.is_some_and(|t| t.work()) {
             self.soc.p_mut(a.id).perch_mut().done += 1;
         }
+        // (and what they are in does it with them: a lamp bends down, a signal waves somebody on whom it knows, and to whoever might have a coin one bows)
+        if let (Some(Trade::Light | Trade::Signal | Trade::Fortune), Some(Berth::Set(q, n))) = (trade, self.soc.p(a.id).droid.as_ref().map(|d| d.berth)) { self.soc.works.sets_off(q, 2, n) }
     }
 
     /// Every other second or so: is there anybody? And if there is not, what does one do about that, being what one is?
@@ -790,8 +792,11 @@ impl Stage {
         let town = self.soc.p(id).town as usize;
         match self.soc.p(id).droid.as_ref().and_then(|d| d.firm).and_then(|l| self.soc.lots.get_mut(&l)) { Some(f) => { f.coins += 1.0; f.took += 1.0; } None => self.soc.towns[town].treasury += 1.0 }
         self.soc.p_mut(id).perch_mut().done += 1;
+        // (a card that one would rather not have turned comes up once in four, and oftener for somebody who is afraid of what is coming)
+        let bad = hash01(self.soc.seed ^ id as u64, &[(self.soc.clock.t * 4.0) as i64, 0xCA4D]) < 0.25 + 0.3 * self.soc.p(id).mood.fear;
+        self.soc.works.sets_off(q.id, bad as u8, 0);
         self.cues(id, Cue::Fortune, PLAYER);
-        Some(format!("The coin drops. {} shuts both eyes.", self.soc.p(id).given))
+        Some(format!("The coin drops. {} shuts both eyes.{}", self.soc.p(id).given, if bad { " Then one of them opens again, too soon." } else { "" }))
     }
 }
 

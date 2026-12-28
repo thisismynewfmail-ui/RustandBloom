@@ -124,8 +124,17 @@ pub struct Works {
     /// what there is to tell the player
     #[serde(skip)]
     pub word: Vec<(Tone, String)>,
+    /// what somebody has just asked of a lamp, a till, a signpost: which of them, which of its ways (`Rig::ways`), and about which of its places. Whoever sees it sees it done (`Stage::the_engines`)
+    #[serde(skip)]
+    pub asked: Vec<(u32, u8, u8)>,
+    /// and what has been read out for them while they were somewhere else: what it is called, and line by line
+    pub paper: Option<(String, Vec<String>)>,
 }
 impl Works {
+    /// A till weighs something, a hand on a signpost finds a street: it is to be seen, if there is anybody to see it.
+    pub(super) fn sets_off(&mut self, prop: u32, way: u8, place: u8) {
+        if self.asked.len() < 64 { self.asked.push((prop, way, place)) }
+    }
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.
     pub(super) fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
         for j in &mut self.jobs {
@@ -944,6 +953,7 @@ impl Stage {
     /// Whatever has gone through somebody in the books, who can be seen: it shows on them now. And whoever has been put somewhere
     /// there is there.
     pub(super) fn stirred(&mut self) {
+        if let Some(p) = self.soc.works.paper.take_if(|_| self.you.here) { self.engines.paper = Some(p) }
         for (id, m) in std::mem::take(&mut self.soc.works.stirred) {
             if let Some(a) = self.get_mut(id) {
                 for n in Mood::NAMES {

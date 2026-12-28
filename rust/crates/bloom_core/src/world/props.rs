@@ -521,7 +521,8 @@ impl M {
         let (layer, fl) = (tex::id(t), sheer(t) | if self.glow { Q_GLOW } else { 0 });
         let tint = if self.s.wear < 1.0 && !self.glow { tint.scale(self.s.wear) } else { tint };
         for (p, from) in v {
-            let n = (p[1] - p[0]).cross(p[2] - p[1]) + (p[2] - p[1]).cross(p[3] - p[2]);
+            // (by the diagonals: a face with only three corners is one as well)
+            let n = (p[2] - p[0]).cross(p[3] - p[1]);
             if n.length_squared() < 1e-9 {
                 continue;
             }
@@ -1357,16 +1358,16 @@ props! {
     // ---- by the door of a shop -----------------------------------------------
     DOOR_BOARD "board by the door" Read(0.05), false false [15.0 17.0 2.0] 2.0 0.1 ["doorboard"] {ALL 0 4} goods::small::door_board;
     // ---- with a place in it for somebody's head (`world/berths.rs` says where) --------------
-    HEAD_SHELF "head rack" Store(6), false true [66.0 70.0 19.0] 90.0 -0.3 ["headrack"] {MODERN 0 4} goods::heads::head_shelf;
+    HEAD_SHELF "head rack" Store(6), false true [71.2 74.6 21.2] 90.0 -0.3 ["headrack"] {MODERN 0 4} super::rigs::shelves::rack::frame;
     WAKING_FRAME "waking frame" Study(0.5), false true [71.0 74.0 24.0] 900.0 -0.1 ["waking"] {MODERN 0 4} goods::heads::waking_frame;
-    HEAD_CRADLE "attended terminal" Study(0.6), false true [42.0 62.0 28.0] 420.0 0.0 ["attended"] {MODERN 0 4} goods::heads::head_cradle;
-    HEAD_LAMP "attended light" Light, false false [24.0 114.0 24.0] 160.0 0.1 ["street"] {MODERN 0 4} goods::heads::head_lamp;
-    HEAD_KIOSK "question post" Read(0.1), false true [28.0 82.0 24.0] 260.0 0.1 ["street"] {MODERN 0 4} goods::heads::head_kiosk;
-    HEAD_SIGNAL "attended signal" Light, false false [60.0 80.0 14.0] 240.0 0.0 ["street"] {MODERN 0 4} goods::heads::head_signal;
-    HEAD_BELL "glass bell on a stand" Admire(0.5), false true [21.0 56.0 21.0] 340.0 0.3 ["underglass"] {ALL 3 4} goods::heads::head_bell;
-    HEAD_TILL "attended till" Weigh, false true [32.0 50.0 28.0] 300.0 0.0 ["attendedtill"] {MODERN 0 4} goods::heads::head_till;
-    DOOR_NICHE "answering box" Ring, false false [23.0 27.0 18.0] 120.0 0.0 ["answering"] {MODERN 0 4} goods::heads::door_niche;
-    FORTUNE_BOX "fortune box" Play(0.6), false true [28.0 69.0 25.0] 180.0 0.4 ["fortune"] {TOWNS 1 4} goods::heads::fortune_box;
+    HEAD_CRADLE "attended terminal" Study(0.6), false true [45.6 65.5 31.4] 420.0 0.0 ["attended"] {MODERN 0 4} super::rigs::shelves::terminal::frame;
+    HEAD_LAMP "attended light" Light, false false [27.2 114.9 25.4] 160.0 0.1 ["street"] {MODERN 0 4} super::rigs::street::head_lamp;
+    HEAD_KIOSK "question post" Read(0.1), false true [30.6 84.3 27.1] 260.0 0.1 ["street"] {MODERN 0 4} super::rigs::street::head_kiosk;
+    HEAD_SIGNAL "attended signal" Light, false false [61.7 86.3 16.5] 240.0 0.0 ["street"] {MODERN 0 4} super::rigs::street::head_signal;
+    HEAD_BELL "glass bell on a stand" Admire(0.5), false true [23.7 57.5 24.1] 340.0 0.3 ["underglass"] {ALL 3 4} super::rigs::parlour::head_bell;
+    HEAD_TILL "attended till" Weigh, false true [35.5 53.0 30.3] 300.0 0.0 ["attendedtill"] {MODERN 0 4} super::rigs::parlour::head_till;
+    DOOR_NICHE "answering box" Ring, false false [25.3 28.5 19.8] 120.0 0.0 ["answering"] {MODERN 0 4} super::rigs::parlour::door_niche;
+    FORTUNE_BOX "fortune box" Play(0.6), false true [28.4 72.4 28.4] 180.0 0.4 ["fortune"] {TOWNS 1 4} super::rigs::parlour::fortune_box;
     // ---- where androids are made and mended ---------------------------------------------------
     ASSEMBLY_BENCH "assembly bench" Bench(ST_WORKBENCH), false true [66.0 68.0 40.0] 1400.0 0.0 ["fitbench"] {MODERN 0 4} goods::fitter::assembly_bench;
     ARM_RACK "rack of arms" Store(6), false true [66.0 72.0 17.0] 120.0 -0.2 ["partrack"] {MODERN 0 4} goods::fitter::arm_rack;
@@ -1391,7 +1392,7 @@ props! {
     PACKING_CASE "case for sending somebody in" Store(2), false true [38.0 85.0 30.0] 30.0 -0.1 ["packing"] {MODERN 0 4} goods::fitter::packing_case;
     // ---- and what is left of them -------------------------------------------------------------
     PART_HEAP "heap of arms and legs" Bin, false true [66.0 34.0 62.0] 20.0 -0.7 ["partheap"] {MODERN 0 4} goods::limbs::part_heap;
-    HEAD_HEAP "heap of heads" Dread(0.5), false true [62.0 30.0 54.0] 30.0 -0.9 ["partheap"] {MODERN 0 4} goods::limbs::head_heap;
+    HEAD_HEAP "heap of heads" Dread(0.5), false true [65.9 30.4 58.3] 30.0 -0.9 ["partheap"] {MODERN 0 4} super::rigs::shelves::heap::frame;
     PART_BIN "bin of parts" Store(6), false true [36.0 40.0 27.0] 18.0 -0.4 ["partbin"] {MODERN 0 4} goods::limbs::part_bin;
     SCRAP_BALE "pressed bale" Dread(0.25), false true [28.0 23.0 23.0] 9.0 -0.5 ["bale"] {MODERN 0 4} goods::limbs::scrap_bale;
     PART_BLANKET "cloth with parts laid out on it" Bin, false false [54.0 6.0 40.0] 6.0 -0.2 ["partcloth"] {MODERN 0 2} goods::limbs::part_blanket;
@@ -1435,13 +1436,13 @@ props! {
     BELT_LINE "moving belt" Tool, false true [96.0 34.0 40.0] 420.0 -0.3 ["mill"] {MODERN 0 4} super::rigs::belts::frame;
     CONSOLE "control desk" Tool, false true [109.0 68.0 52.0] 2600.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::frame;
     STOP_POST "emergency stop" Tool, false true [16.0 46.0 14.0] 60.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::stop;
-    TWINNER "duplicating cradle" Tool, false true [150.0 112.0 90.0] 12000.0 -0.6 ["headwork"] {MODERN 0 4} super::rigs::twinner::frame;
-    READER "reading chair" Tool, false true [84.0 104.0 84.0] 6400.0 -0.7 ["headwork"] {MODERN 0 4} super::rigs::reader::frame;
-    BLANKER "blanking hood" Tool, false true [76.0 112.0 76.0] 5200.0 -0.9 ["headwork"] {MODERN 0 4} super::rigs::blanker::frame;
-    SPLICER "splicing frame" Tool, false true [132.0 104.0 84.0] 9600.0 -0.9 ["headwork"] {MODERN 0 4} super::rigs::splicer::frame;
+    TWINNER "duplicating cradle" Tool, false true [148.0 116.0 97.0] 12000.0 -0.6 ["headwork"] {MODERN 0 4} super::rigs::twinner::frame;
+    READER "reading chair" Tool, false true [83.0 111.0 85.0] 6400.0 -0.7 ["headwork"] {MODERN 0 4} super::rigs::reader::frame;
+    BLANKER "blanking hood" Tool, false true [79.8 107.8 76.7] 5200.0 -0.9 ["headwork"] {MODERN 0 4} super::rigs::blanker::frame;
+    SPLICER "splicing frame" Tool, false true [125.0 105.9 90.4] 9600.0 -0.9 ["headwork"] {MODERN 0 4} super::rigs::splicer::frame;
     NECK_YOKE "suspension yoke" Tool, false false [28.0 62.0 30.0] 260.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::yoke::frame;
-    WAIT_MARK "waiting mark" Tool, false false [24.0 3.0 30.0] 20.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::front::mark;
-    HATCH "receiving hatch" Tool, false true [62.0 84.0 38.0] 900.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::front::hatch;
+    WAIT_MARK "waiting mark" Tool, false false [24.0 3.2 30.0] 20.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::front::mark;
+    HATCH "receiving hatch" Tool, false true [58.8 86.5 41.8] 900.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::front::hatch;
 }
 
 impl Def {
@@ -1936,8 +1937,11 @@ mod tests {
             let deep = lo.z.abs().max(hi.z) * 2.0;
             let off = |a: f32, b: f32| (a - b).abs() > 2.0 + b * 0.06;
             // (whoever is let down through the floor in it can see where to)
-            let down = crate::world::rig::of(k as u16).is_some_and(|r| r.ports.iter().any(|q| q.at[1] < 0.0));
-            if off(wide, d.size[0]) || off(hi.y, d.size[1]) || off(deep, d.size[2]) || lo.y < -0.9 && d.solid && !down {
+            // (and what weighs two tons has been let into the floor a little)
+            let rig = crate::world::rig::of(k as u16);
+            let down = rig.is_some_and(|r| r.ports.iter().any(|q| q.at[1] < 0.0));
+            let foot = if rig.is_some() { -2.4 } else { -0.9 };
+            if off(wide, d.size[0]) || off(hi.y, d.size[1]) || off(deep, d.size[2]) || lo.y < foot && d.solid && !down {
                 eprintln!("{}: says {:?}, is {wide:.1} {:.1} {deep:.1}, foot at {:.1}", d.name, d.size, hi.y, lo.y);
                 bad += 1;
             }
@@ -1977,7 +1981,8 @@ mod tests {
                     for i in 0..60 {
                         let n = Now { t: i as f32 * 0.37, hour: i as f32 * 0.4, wind: 1.0 };
                         let Some((o, q, s)) = p.how.pose(&n) else { continue };
-                        assert!(o.is_finite() && o.length() < 80.0 && q.is_normalized() && (0.0..2.0).contains(&s), "{}: {:?} gives {o} {q} {s}", d.name, p.how);
+                        // (in a machine as high as a floor a drop has a floor to fall)
+                        assert!(o.is_finite() && o.length() < d.size[1].max(80.0) && q.is_normalized() && (0.0..2.0).contains(&s), "{}: {:?} gives {o} {q} {s}", d.name, p.how);
                     }
                 }
             }

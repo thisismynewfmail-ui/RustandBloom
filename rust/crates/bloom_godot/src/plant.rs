@@ -108,6 +108,17 @@ impl BloomWorld {
 
     // ---- a machine with a collar in it
 
+    /// The nearest piece of furniture that is called that, for whoever is taking pictures: `id at yaw size`. Nothing, if there is none so far away.
+    #[func]
+    fn furniture_near(&self, name: GString, far: f64) -> VarDictionary {
+        let n = name.to_string();
+        self.stage(|st| {
+            let Some(q) = st.find_prop(st.you.pos, far as f32, |q| q.def().name == n) else { return VarDictionary::new() };
+            let [w, h, d] = q.def().size;
+            vdict! { "id" => q.id as i64, "at" => Vector3::new(q.pos[0], q.pos[1], q.pos[2]), "yaw" => q.yaw, "size" => Vector3::new(w, h, d) / 32.0 }
+        }).unwrap_or_default()
+    }
+
     /// What it is, who is in it, and what can be asked of it: `name says who with ops`, whoever is with one and would go in, and each of the last `op name says coins hours`, and `word` if that is not to be had just now. Nothing, if one is not standing before it.
     #[func]
     fn engine(&self, prop: i64) -> VarDictionary {

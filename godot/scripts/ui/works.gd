@@ -460,6 +460,9 @@ func _deed(r: Rect2, some: Array) -> void:
 	var due := []
 	for p: Dictionary in some:
 		if tab == 1:
+			# (nobody can be sprayed who is in a block: they would have to be cut out of it first)
+			if p["block"]:
+				continue
 			coins += spray[0]
 			hours += spray[1]
 			due.append(p)
@@ -488,11 +491,11 @@ func _deed(r: Rect2, some: Array) -> void:
 			para(r.position + Vector2(2, 2), "Whatever is taken off somebody loses a grade. Here it is given back, for money.", r.size.x - 4.0, 14, UI.DIM, 3)
 		return
 	UI.lit(self, r.position + Vector2(2, 27), _coins(coins), 21, UI.RED if short else UI.COIN, "head")
-	UI.text(self, r.position + Vector2(2, 48), "You have not got that" if short else ("%s of their time" % sentence(_hours(hours)) if not due.is_empty() else ("There is nothing the matter with it" if some.all(func(p): return p["part"]["grade"] == 5) else ("It is broken. Nobody can put that right but an android factory" if d.get("rough", false) and some.any(func(p): return p["part"]["grade"] == 0) else "They could not make it any better here"))), 14, LACK if short else SUB)
+	UI.text(self, r.position + Vector2(2, 48), "You have not got that" if short else ("%s of their time" % sentence(_hours(hours)) if not due.is_empty() else ("There is nothing there that one could spray" if tab == 1 else "There is nothing the matter with it" if some.all(func(p): return p["part"]["grade"] == 5) else ("It is broken. Nobody can put that right but an android factory" if d.get("rough", false) and some.any(func(p): return p["part"]["grade"] == 0) else "They could not make it any better here"))), 14, LACK if short else SUB)
 	if said != "":
 		UI.text(self, r.position + Vector2(2, 70), said, 14, UI.AMBER if bad else UI.GLOW, "text", 0, r.size.x - 4.0)
 	var one: Dictionary = some[0]
-	button("do", Rect2(r.end.x - 230, r.position.y + 10, 230, 44), ("Cut them out of it" if one["block"] else "Mend it" if tab == 0 else "Spray it") if some.size() == 1 else ("Mend them" if tab == 0 else "Spray them"), _start.bind(due), {"emblem": "toolbox" if tab == 0 else "spark", "tone": "amber", "size": 18, "off": short or due.is_empty(), "tip": "You have not got that" if short else ("They are as good as that already" if due.is_empty() else "It is paid for now, and done when somebody has done it")})
+	button("do", Rect2(r.end.x - 230, r.position.y + 10, 230, 44), ("Spray it" if tab == 1 else "Cut them out of it" if one["block"] else "Mend it") if some.size() == 1 else ("Mend them" if tab == 0 else "Spray them"), _start.bind(due), {"emblem": "toolbox" if tab == 0 else "spark", "tone": "amber", "size": 18, "off": short or due.is_empty(), "tip": "You have not got that" if short else (("Nobody can be sprayed who is in a block. They would have to be cut out of it first" if tab == 1 else "They are as good as that already") if due.is_empty() else "It is paid for now, and done when somebody has done it")})
 	# (from here straight on to whoever is to have it)
 	var who := v.filter(func(p): return int(p["id"]) > 1)
 	if one["slot"] >= 0 and not who.is_empty():

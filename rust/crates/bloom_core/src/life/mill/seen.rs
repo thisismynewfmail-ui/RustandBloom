@@ -24,11 +24,19 @@ impl Society {
         let house = self.lots.get(&m.lot).map_or("the yard".to_string(), |f| super::super::bidding::the(&f.name));
         Some(match l.spot {
             Spot::In { st, .. } => format!("in {}, under {house}", f.stands.get(st as usize)?.rig.calls),
-            Spot::Kept { .. } => format!("in a stack with others, under {house}"),
+            Spot::Kept { st, .. } => match f.stands.get(st as usize)?.q.kind {
+                kinds::WAIT_MARK => format!("on the mark in front of the scales at {house}, waiting for their turn"),
+                kinds::HATCH => format!("on the lip of the hatch at {house}, waiting for their turn"),
+                kinds::STACKER => format!("in a stack with others, under {house}"),
+                _ => format!("in {}, under {house}", f.stands[st as usize].rig.calls),
+            },
             Spot::On { line, s } => {
                 let t = f.lines.get(line as usize)?;
-                if t.t.round {
+                if f.shop == Some(line) {
                     return Some(format!("on the rail behind the counter at {house}, with a ticket on"));
+                }
+                if f.cold == Some(line) {
+                    return Some(format!("in the cold room under {house}, going round with the others"));
                 }
                 // what comes next, for them
                 let next = t.stops.iter().find(|q| q.s > s + 0.05 && m.wanted(self, f, q.stand as usize, l.id)).map(|q| q.stand).or(if let To::Stand(k) = t.end { Some(k) } else { None });
@@ -90,14 +98,24 @@ pub struct Nearby {
     /// station by station: which beat, and how far through it, at the last tick
     was: FxHashMap<(Place, u8), (u16, f32)>,
     /// when somebody in there last said something
-    spoke: f32,
+    pub(super) spoke: f32,
     hush: f32,
     /// what whoever was in one of them last had to say about it
     pub last: Option<String>,
+    /// when each of the crew last had a word for whoever stands there and looks
+    pub(super) met: FxHashMap<Id, f32>,
+    /// and what each of them said last
+    pub(super) said: FxHashMap<Id, String>,
+    /// whom one of them has gone after: since when, and how long there has been a hand on them
+    pub(super) after: FxHashMap<(Id, Id), (f32, f32)>,
+    /// what has been said round here in the last minutes, and when
+    lately: std::collections::VecDeque<(u64, f32)>,
     /// what whoever draws it has been given
-    pub pictures: Vec<view::Picture>,
+    pub pictures: Vec<Arc<view::Picture>>,
     /// what any other machine with joints round here is at, by the number of the piece of furniture (`life::engine`)
     pub busy: FxHashMap<u32, Cue>,
+    /// and what each of the plant's own has taken notice of
+    notice: FxHashMap<(Place, u8), super::super::engine::Notice>,
     /// where the ground has been told of the belts, and of which
     laid: FxHashMap<Place, Vec<[f32; 6]>>,
     /// how long it is until what somebody has put a foot into bites again
@@ -111,6 +129,15 @@ impl Nearby {
     }
     pub(in crate::life) fn has_spoken(&mut self, until: f32) {
         self.hush = until;
+    }
+    /// Has somebody just said that, word for word? Forty of them have forty heads between them, and as many ways of putting it.
+    pub(in crate::life) fn echoes(&self, text: &str, now: f32) -> bool {
+        let h = crate::rng::hash_str(0xEC40, text);
+        self.lately.iter().any(|q| q.0 == h && now - q.1 < 240.0)
+    }
+    pub(in crate::life) fn is_said(&mut self, text: &str, now: f32) {
+        self.lately.push_back((crate::rng::hash_str(0xEC40, text), now));
+        if self.lately.len() > 60 { self.lately.pop_front(); }
     }
 }
 impl Stage {
@@ -149,7 +176,12 @@ impl Stage {
                 let (x, z) = (s.x as f32 + w as f32 * 0.5 - c.x, s.z as f32 + d as f32 * 0.5 - c.z);
                 self.you.here && x.hypot(z) < NEAR && self.store.loaded(s.x + w / 2, s.z + d / 2)
             };
-            self.plants.lots = self.soc.yards().into_iter().filter(here).collect();
+            let now: Vec<Place> = self.soc.yards().into_iter().filter(here).collect();
+            // (what has happened while nobody was near is not news any more. What somebody has done to a lever a moment ago is: that is read below)
+            for l in now.iter().filter(|l| !self.plants.lots.contains(l)) {
+                if let Some(m) = self.soc.mill_mut(*l) { m.news.clear() }
+            }
+            self.plants.lots = now;
             for l in self.plants.lots.clone() { self.lays_the_belts(l) }
         }
         let lots = self.plants.lots.clone();
@@ -157,7 +189,6 @@ impl Stage {
         for l in lots {
             let Some(k) = self.soc.mill_at(l) else { continue };
             let Some(f) = self.soc.floor(l) else { continue };
-            self.soc.works.mills[k].news.clear();
             // (it is stepped by the stage's own seconds: nobody wants to see it run faster because the days are short)
             self.soc.run_mill(k, dt, dt);
             self.soc.works.mills[k].seen = self.soc.clock.t;
@@ -165,9 +196,13 @@ impl Stage {
             self.teases(l, k, &f, dt);
             self.what_is_heard(l, k, &f);
             self.what_is_said(l, k, &f, dt);
+            self.they_talk(l, k, &f, dt);
             self.what_lies_on_it(l, k, &f);
             self.has_a_foot_in_it(k, &f, dt);
-            let cues = self.cues_of(k, &f);
+            let mut cues = self.cues_of(k, &f);
+            for (i, c) in cues.iter_mut().enumerate() {
+                self.plants.notice.entry((l, i as u8)).or_default().takes(c, dt);
+            }
             let q = view::Picture::new(l, f, self.soc.works.mills[k].clone(), cues);
             for load in &q.mill.loads {
                 let Some(id) = load.what.who().filter(|i| self.at.contains_key(i)) else { continue };
@@ -177,7 +212,7 @@ impl Stage {
                 }
             }
             self.in_the_choir(&q);
-            pictures.push(q);
+            pictures.push(Arc::new(q));
         }
         self.plants.pictures = pictures;
         // whoever has come off it stands, or falls, like anybody
@@ -363,6 +398,8 @@ impl Stage {
     /// What every machine has to know besides its own business: who stands before it, who in it is speaking, and where they look.
     fn cues_of(&self, k: usize, f: &Floor) -> Vec<Cue> {
         let m = &self.soc.works.mills[k];
+        // (whoever waits on the first of the marks is the next)
+        let next = f.all(kinds::WAIT_MARK).find(|i| m.loads.iter().any(|l| matches!(l.spot, Spot::Kept { st, .. } if st as usize == *i)));
         (0..f.stands.len()).map(|i| {
             let mut c = m.cue(f, i);
             let st = &f.stands[i];
@@ -374,12 +411,19 @@ impl Stage {
             // whoever is nearest, on that floor, and is not in anything themselves
             let near = self.near(at + Vec3::Y, 9.0).filter(|s| !s.kept && (s.pos.y - at.y).abs() < 3.0 && !matches!(s.stance, Stance::Hang)).min_by(|a, b| (a.pos - at).length_squared().total_cmp(&(b.pos - at).length_squared()));
             c.eye = near.map(|s| st.own(s.eye));
-            if let Some(a) = m.held(i, 0).and_then(|l| l.what.who()).and_then(|id| self.get(id)) {
+            if let Some(a) = m.whoever_is_in(i).and_then(|id| self.get(id)) {
                 c.voice = a.say.as_ref().map_or(0.0, |l| if l.t < l.secs - 0.25 { l.loud } else { 0.0 });
                 c.look = Some(st.own(a.gaze));
                 let fear = passion::felt(self.soc.p(a.id), &a.heat).fear;
                 if let Some(l) = &mut c.load { l.fear = l.fear.max(fear) }
                 c.seats[0] = Sitter { here: true, awake: c.load.map_or(0.0, |l| l.awake as u8 as f32), voice: c.voice, fear };
+            }
+            if st.q.kind == kinds::WAIT_MARK {
+                let who = m.loads.iter().filter(|l| matches!(l.spot, Spot::Kept { st, .. } if st as usize == i)).find_map(|l| l.what.who());
+                if let Some(id) = who {
+                    c.seats[0] = Sitter { here: true, awake: self.soc.p(id).wakeful() as u8 as f32, voice: 0.0, fear: self.soc.p(id).mood.fear };
+                    c.full = (next == Some(i)) as u8 as f32;
+                }
             }
             if st.rig.places > 0 {
                 for (p, id) in self.soc.whoever_is_in(st.q.id).into_iter().filter(|q| q.0 < 40) {
@@ -426,7 +470,16 @@ impl Stage {
                 News::Beat { st, .. } => {
                     let m = &self.soc.works.mills[k];
                     let touch = (f.stands[st as usize].rig.feels)(&m.stations[st as usize].beat());
-                    let Some(id) = m.held(st as usize, 0).and_then(|l| l.what.who()) else { continue };
+                    // (whoever it is may be in its other hand by now: that is where a head is when it has come off)
+                    let Some(id) = m.whoever_is_in(st as usize) else {
+                        // (nobody is in there. It is only work, and one of them says so, once in a while)
+                        if matches!(touch, Touch::Taken | Touch::Looked) && self.plants.spoke <= 0.0 && self.rng.chance(0.12) {
+                            if let Some(by) = self.at_the_lever(l, st as usize, f.stands[st as usize].out(Vec3::Y * 60.0)) {
+                                if self.gloats(by, hands::NOBODY_IN, None, 0.45) { self.plants.spoke = 3.0 }
+                            }
+                        }
+                        continue;
+                    };
                     if touch == Touch::Nothing || !self.at.contains_key(&id) || !self.soc.p(id).wakeful() {
                         continue;
                     }
@@ -444,7 +497,9 @@ impl Stage {
                     let mut r = crate::rng::Rng::new(crate::rng::hash(self.soc.seed, &[id as i64, (self.time * 10.0) as i64, 0x5A1D]));
                     let mut late = 0.0;
                     if let (Some(by), Some(g), true) = (crew, hands::worth_a_word(touch), self.plants.spoke <= 0.6 && r.chance(0.55)) {
-                        if self.gloats(by, g, Some(id), 0.5) {
+                        // (somebody has got away before, and they have not forgotten it either)
+                        let g = if self.has_got_away(id) { hands::once_more(g) } else { g };
+                        if self.gloats_about(by, g, Some(id), Some(id), hands::of_what(touch), 0.5) {
                             late = 2.4;
                             self.plants.spoke = self.plants.spoke.max(3.0);
                         }
@@ -462,18 +517,29 @@ impl Stage {
                         self.is_seen_by_the_others(l, k, id, touch, at, &mut r);
                     }
                 }
+                // (that was the last of somebody)
+                News::Did { st, who } if who != 0 && !self.soc.p(who).alive() => {
+                    let at = f.stands[st as usize].out(Vec3::Y * 60.0);
+                    if let Some(by) = self.at_the_lever(l, st as usize, at).or_else(|| self.nearest_of_them(l, at, 9.0)) {
+                        if self.gloats_about(by, hands::DONE, None, Some(who), None, 0.55) { self.plants.spoke = 3.4 }
+                    }
+                    // (what there is of them now is gravel, or metal, or a block with nobody in it, and is drawn as that)
+                    self.gone_for_good(who);
+                }
                 News::Halted { st } | News::Started { st } => {
                     let on = matches!(n, News::Started { .. });
+                    let stuck = st.is_some_and(|q| self.soc.works.mills[k].stations[q as usize].halt.is_some_and(|h| h.why == Why::Jam));
                     let at = st.map_or_else(|| self.near_you(f), |k| f.stands[k as usize].out(Vec3::Y * 50.0));
                     self.events.push(Event::Sound { name: if on { "hydraulic" } else { "klaxon" }, at, loud: 0.6 });
                     // (whoever of them is nearest has something to say about it, to whoever did it)
-                    let by = self.soc.crew(l).into_iter().filter_map(|i| Some((i, (self.get(i)?.pos - at).length()))).filter(|q| q.1 < 26.0).min_by(|a, b| a.1.total_cmp(&b.1));
-                    if let Some((by, _)) = by { self.gloats(by, if on { hands::RESTARTS } else { hands::STOPPED }, None, 0.85); }
+                    if let Some(by) = self.nearest_of_them(l, at, 26.0) {
+                        if self.gloats(by, if on { hands::RESTARTS } else if stuck { hands::STUCK } else { hands::STOPPED }, None, 0.85) { self.plants.spoke = 3.2 }
+                    }
                 }
                 News::Brought { who, by: YOU } => {
                     let given = self.soc.p(who).given.clone();
                     let whole = self.soc.p(who).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not);
-                    self.toast(Tone::Gift, if whole { format!("{given} is let down, and stands there, and looks at the door, and then at you.") } else { format!("{given} has come up. They are on the rack in the shop.") });
+                    self.toast(Tone::Gift, if whole { format!("{given} is let down, and stands there, and looks at the door, and then at you.") } else { format!("{given} has come up. {}", if matches!(self.soc.p(who).droid.as_ref().map(|d| d.berth), Some(Berth::Set(..))) { "They are on the rack in the shop." } else { "There was no room on the racks. They have been put down by the door." }) });
                     if let Some(a) = self.get_mut(who).filter(|_| whole) { a.react = React::Follow { who: YOU } }
                 }
                 _ => {}

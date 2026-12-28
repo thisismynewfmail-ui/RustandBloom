@@ -22,6 +22,10 @@ extends RefCounted
 ## A world takes minutes to make on a machine without a graphics card, and a picture some seconds. So: `album=/abs/list.txt`, a line to a
 ## picture, its name and then the same words as above (and `hour= yaw= pitch= dx= dz= third= bare= for=`); each is saved beside `shot`. What
 ## was set down for one is gone before the next, unless that says `stay`.
+##
+## `house=recycling_centre room=8,1.7,2 toward=8,1,9 wait=5` in an album stands inside the nearest of those houses, by its own plan (metres east, up and south of its north west
+## corner), for so many seconds. `machine=duplicating_cradle front=3 side=0.6 up=1.5` stands before the nearest of those; `heads=nandroid:0,nandroid:0 mine=1 op=0` puts whoever is
+## asked for into it and has it begin, and the picture is taken `wait` seconds later.
 
 const CLASSES := ["basic", "fembot", "nandroid", "labor", "misc"]
 const SEATS := ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"]
@@ -391,6 +395,68 @@ static func _set_out(game: Node, args: Dictionary) -> PackedInt64Array:
 	return all
 
 
+## Inside a house, or before a machine; and there one stays until it is time.
+static func _stand_there(game: Node, o: Dictionary) -> void:
+	var w: BloomWorld = game.world
+	var p: Player = game.player
+	var at := Vector3.ZERO
+	var to := Vector3.ZERO
+	w.god(true)
+	if o.has("room"):
+		var l: Dictionary = w.lot_near(String(o.get("house", "recycling_centre")).replace("_", " "), int(o.get("of", "-1")))
+		if l.is_empty():
+			print("there is no such house")
+			return
+		var a := String(o["room"]).split_floats(",")
+		var b := String(o.get("toward", o["room"])).split_floats(",")
+		at = w.house_point(l["town"], l["lot"], Vector3(a[0], a[1], a[2]))
+		to = w.house_point(l["town"], l["lot"], Vector3(b[0], b[1], b[2]))
+	if o.has("machine"):
+		var q: Dictionary = w.furniture_near(String(o["machine"]).replace("_", " "), float(o.get("far", "60")))
+		if q.is_empty():
+			print("there is no ", o["machine"], " here")
+			return
+		var out := Vector3(-sin(q["yaw"]), 0, -cos(q["yaw"]))
+		to = q["at"] + Vector3(0, float(o.get("mid", str(q["size"].y * 0.5))), 0)
+		at = q["at"] + out * float(o.get("front", "3")) + out.cross(Vector3.UP) * float(o.get("side", "0")) + Vector3(0, float(o.get("up", "1.5")), 0)
+		var who := []
+		for h in _some(o, "heads", ""):
+			var d := _order(h, o)
+			d["lose"] = o.get("lose", "torso")
+			d["mine"] = "1"
+			who.append(w.show_droid(d, w.settle(at)))
+		if not who.is_empty():
+			var t := Time.get_ticks_msec()
+			while who.any(func(id): return w.head_of(id) == Vector3.ZERO) and Time.get_ticks_msec() - t < 40000:
+				await game.get_tree().process_frame
+			for id in who:
+				var no: String = w.engine_seat(q["id"], id, true)
+				print("into it: ", w.person(id).get("name", "nobody"), " ", no)
+			await game._linger(1.0)
+		if o.has("op"):
+			w.tweak(1, "coins", 90000.0)
+			print("it begins: ", w.engine_do(q["id"], int(o["op"])))
+	if o.has("room"):
+		var l: Dictionary = w.lot_near(String(o.get("house", "recycling_centre")).replace("_", " "), int(o.get("of", "-1")))
+		var b: Dictionary = w.plant(Vector2i(l["town"], l["lot"]))
+		var on := Array(b.get("line", []))
+		print("in the books: ", Array(b.get("rows", [])).size(), " machines, ", Array(b.get("rows", [])).filter(func(r): return r["busy"]).size(), " of them busy; on the line ", on.size(), ", such as ", on.slice(0, 3))
+	var t0 := Time.get_ticks_msec()
+	var n := Engine.get_frames_drawn()
+	while Time.get_ticks_msec() - t0 < float(o.get("wait", "4")) * 1000.0 or (w.frame(0.0, p.cam.global_position) + w.still_to_come() > 0 and Time.get_ticks_msec() - t0 < 1000.0 * float(o.get("most", "90"))):
+		w.player_at(at - Vector3(0, 1.62, 0))
+		p.look_at_point(to)
+		await game.get_tree().process_frame
+	print("%d frames; %d still to come" % [Engine.get_frames_drawn() - n, w.still_to_come()])
+	var q: Dictionary = w.air()
+	print("air: deep ", q.get("plant_deep"), " well ", q.get("plant_well"), " front ", q.get("plant_front"), "; cast ", w.cast_size())
+	var near := []
+	for x in w.people():
+		if x is Dictionary and x.has("at") and (x["at"] as Vector3).distance_to(at) < 26.0:
+			near.append([x.get("id"), x.get("name"), (x["at"] as Vector3) - at])
+	print("near: ", near.size(), " ", near.slice(0, 12), " of ", w.people().size(), " first ", w.people().slice(0, 2))
+
+
 static func _album(game: Node, args: Dictionary) -> void:
 	var p: Player = game.player
 	var home: Vector3 = game.world.player_spot()
@@ -417,7 +483,10 @@ static func _album(game: Node, args: Dictionary) -> void:
 		if not o.has("stay"):
 			game.world.player_at(game.world.settle(home + Vector3(float(o.get("dx", "0")), 0.5, float(o.get("dz", "0")))))
 		await game._linger(0.6)
-		was.append_array(await _set_out(game, o))
+		if o.has("room") or o.has("machine"):
+			await _stand_there(game, o)
+		else:
+			was.append_array(await _set_out(game, o))
 		if o.has("screen"):
 			game.open(o["screen"], {"id": was[0] if not was.is_empty() else 0, "tab": int(o.get("tab", "0"))})
 			await game._linger(1.6)

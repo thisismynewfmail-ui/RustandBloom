@@ -14,7 +14,7 @@ use super::floor::{Floor, To};
 use super::*;
 use crate::civ::track::How;
 use crate::droid::Berth;
-use crate::life::person::{Role, PLAYER};
+use crate::life::person::{Deed, Memory, PLAYER};
 use crate::rng::hash01;
 use crate::time::DAY;
 use crate::world::props::p;
@@ -51,7 +51,8 @@ impl Mill {
     }
     /// It is there from now on, and takes as long about it as it takes on foot.
     pub(super) fn walks_to(&mut self, f: &Floor, k: usize, to: Spot) {
-        let from = self.pose(f, &self.loads[k], 0.0).map(|g| g.at);
+        // (from where they are just now: they may not have got to the last place yet)
+        let from = self.grip(f, &self.loads[k], 0.0).map(|g| g.at);
         self.loads[k].spot = to;
         let there = self.pose(f, &self.loads[k], 0.0).map(|g| g.at);
         let far = match (from, there) { (Some(a), Some(b)) => (a.translation - b.translation).length(), _ => 0.0 };
@@ -107,7 +108,7 @@ impl Mill {
     }
     /// And goes again. What has jammed has to be cleared before.
     pub fn starts(&mut self, w: Which) -> bool {
-        let Some(h) = self.halt_mut(w).filter(|h| h.is_some_and(|h| !matches!(h.why, Why::Jam | Why::Tease))) else { return false };
+        let Some(h) = self.halt_mut(w).filter(|h| h.is_some_and(|h| h.why != Why::Jam)) else { return false };
         *h = None;
         self.say(News::Started { st: if let Which::Stand(k) = w { Some(k) } else { None } });
         true
@@ -125,7 +126,8 @@ impl Mill {
     }
     /// Which of its ways a machine goes the next time, whatever comes: somebody at the desk wants to see it.
     pub fn asks(&mut self, k: u8, way: u8, by: Id) -> bool {
-        self.stations.get_mut(k as usize).is_some_and(|q| { q.asked = Some((way, by)); true })
+        // (those that put things away do that by themselves, with whatever comes: there is nothing to be asked for)
+        self.stations.get_mut(k as usize).is_some_and(|q| { q.asked = Some((way, by)).filter(|_| way != super::stores::PUT_AWAY || !super::stores::stores(q.kind)); true })
     }
     /// Whoever works there sees to it, after a while: what somebody has stopped goes again, and what is stuck is pulled out.
     pub(super) fn is_minded(&mut self, s: &Society, h: f32) {
@@ -175,7 +177,7 @@ impl Mill {
     }
     /// How far along the rail behind the counter it lets go of whoever has been sold: in front, in the middle of the shop.
     pub fn lets_down_at(f: &Floor) -> Option<(usize, f32)> {
-        let k = f.lines.iter().position(|l| l.t.round)?;
+        let k = f.shop? as usize;
         let t = &f.lines[k].t;
         // (where it hangs lowest: they have sixty centimetres to go)
         let low = (0..64).map(|i| t.long() * i as f32 / 64.0).min_by(|a, b| { let h = |s: &f32| (t.at(*s).0.y * 50.0).round() as i32; h(a).cmp(&h(b)) })?;
@@ -204,14 +206,15 @@ impl Mill {
             }
         }
         let now = s.clock.t;
-        for l in self.loads.iter_mut().filter(|l| l.fate == Fate::Whole && l.wish.is_none() && l.shown > 0.0 && now - l.shown > WEEK) {
-            (l.fate, l.shown) = (Fate::Apart, 0.0);
+        let paid: Vec<u32> = self.fetch.iter().map(|q| q.0).collect();
+        for l in self.loads.iter_mut().filter(|l| l.fate == Fate::Whole && !paid.contains(&l.id) && l.shown > 0.0 && now - l.shown > WEEK) {
+            (l.fate, l.wish, l.shown) = (Fate::Apart, None, 0.0);
             if let Some(d) = l.what.who().and_then(|i| s.people[i as usize].droid.as_deref_mut()) {
                 (d.price, d.dread) = (None, (d.dread + 0.2).min(1.0));
             }
         }
         for k in 0..self.loads.len() {
-            let on = matches!(self.loads[k].spot, Spot::On { line, .. } if f.lines[line as usize].t.round);
+            let on = matches!(self.loads[k].spot, Spot::On { line, .. } if f.shop == Some(line));
             let l = &mut self.loads[k];
             if on && l.fate == Fate::Whole && l.shown <= 0.0 { l.shown = now }
             // an empty yoke has no business there: it goes out with the next
@@ -245,6 +248,8 @@ impl Society {
         let body = match &what { What::Who(i) => self.p(*i).droid.as_ref().is_some_and(|d| d.torso.is_some() && d.press.is_none()), What::Husk(d) => d.press.is_none() && d.torso.is_some(), _ => false };
         // (only for whoever sees it: out of sight they are there)
         let from = match &what { What::Who(i) if self.live.contains(i) => Some((self.p(*i).at, self.p(*i).yaw)).filter(|q| { let s = &self.land.towns[l.0 as usize].lots[l.1 as usize].stand; (q.0[0] - s.x as f32 - 14.0).hypot(q.0[2] - s.z as f32 - 6.0) < 24.0 }), _ => None };
+        // (one that somebody has in their hands sets out from there, and one that lies on the floor from a little over it)
+        let held = matches!(&what, What::Who(i) if self.p(*i).droid.as_ref().is_some_and(|d| d.berth.bearer().is_some()));
         let mut m = std::mem::take(&mut self.works.mills[k]);
         let spot = m.room_to_wait(&f, body).or_else(|| Mill::the_shaft(&f).map(|line| Spot::On { line: line as u8, s: 0.0 })).unwrap_or(Spot::On { line: 0, s: 0.0 });
         let n = m.thrown(self, what, spot);
@@ -257,7 +262,7 @@ impl Society {
         if let (Some((at, yaw)), Some(i)) = (from, m.loads.iter().position(|q| q.id == n)) {
             let long = m.loads[i].cargo.map_or(1.5, |c| c.long() / 32.0);
             let there = m.pose(&f, &m.loads[i], 0.0).map_or(Vec3::from(at), |g| g.at.translation.into());
-            let was = Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), Vec3::from(at) + Vec3::Y * if body { long } else { 1.1 });
+            let was = Affine3A::from_rotation_translation(Quat::from_rotation_y(yaw), Vec3::from(at) + Vec3::Y * if body { long } else if held { 0.0 } else { 1.1 });
             let l = &mut m.loads[i];
             (l.was, l.fresh, l.ease) = (Some(was), 0.0, ((there - Vec3::from(was.translation)).length() / if body { 0.95 } else { 2.0 }).clamp(0.4, 9.0));
         }
@@ -288,11 +293,9 @@ impl Society {
             self.towns[from as usize].folk.retain(|x| *x != id);
             self.towns[town as usize].folk.push(id);
         }
+        // (whose they are, and what they are to do there, was written down when they were paid for)
         let q = &mut self.people[id as usize];
-        (q.town, q.home) = (town, home);
-        if let Some(h) = home.filter(|_| self.p(id).droid.as_ref().is_some_and(|d| d.whole())) {
-            self.assign_android(id, (h.town, h.lot), Role::Servant);
-        }
+        (q.town, q.home) = (town, home.map(|h| crate::life::person::Post { spot: u16::MAX, ..h }));
     }
 }
 
@@ -304,9 +307,53 @@ use crate::life::stage::{Event, Msg, Stage};
 use crate::life::tidings::Tone;
 use glam::{Affine3A, Quat, Vec3};
 
+/// What somebody remembers it by who has been let down there, and by which one knows them again.
+pub(super) const OFF_THE_RAIL: &str = "off the rail";
+
+/// Would a machine of that sort know what to do with somebody who is as they are? (By hand anybody can be given to anything; but what wants a whole body lets a head go by, and the last on that rail
+/// lets nobody go by.)
+fn has_a_use(kind: u16, d: &Droid) -> bool {
+    let (body, limbs) = (d.torso.is_some() && d.press.is_none(), Seat::LIMBS.into_iter().any(|q| d.has(q)));
+    match kind {
+        p::VALET | p::HOSE_CAGE | p::ASSAYER | p::HANGER | p::WEIGH_CRADLE | p::WAIT_MARK => body,
+        p::SPREAD => body && limbs,
+        p::CROWN_LIFT => body && !limbs,
+        p::CHOIR => d.torso.is_none() && d.press.is_none(),
+        p::HATCH => !body,
+        p::STACKER => d.press.is_some(),
+        p::BOX_PRESS | p::HAMMER => d.press.is_none(),
+        // (the ladle carries whatever is in it, and the wheel looks at whoever that is, and gives them back)
+        p::JAW | p::TEETH | p::CRUCIBLE | p::SUMP | p::MAGNET | p::STITCHER | p::PICKER | p::LADLE | p::CASTER => true,
+        // (iron, water and what has been put away: nobody goes in there)
+        _ => false,
+    }
+}
+
 impl Stage {
+    /// What it would say if one held that out to it, whoever or whatever it is: nothing, if it would have it.
+    pub(in crate::life) fn turns_down(&self, q: &crate::world::props::Prop, l: &Lump) -> Option<String> {
+        let (_, k, _, f) = self.machine_there(q)?;
+        let s = &f.stands[k as usize];
+        let no = || Some(format!("{} has no use for that.", super::super::bay::capital(s.rig.calls)));
+        if l.limb.soul != 0 {
+            let who = self.soc.p(l.limb.soul);
+            let d = who.droid.as_deref()?;
+            return (!has_a_use(q.kind, d)).then(|| format!("{} has no use for {} as they are.", super::super::bay::capital(s.rig.calls), who.given));
+        }
+        if q.kind == p::HATCH {
+            return None;
+        }
+        let by = |n: &super::floor::Line| n.t.how != How::Rail && (n.end == To::Stand(k) || n.stops.iter().any(|t| t.stand == k));
+        let fits = match q.kind {
+            p::LIBRARY => l.seat().arm() || l.seat().leg(),
+            p::CHOIR => l.seat() == Seat::Head,
+            p::STACKER | p::QUENCH | p::LADLE | p::CASTER | p::SEPARATOR => false,
+            _ => true,
+        };
+        if fits && f.lines.iter().any(by) { None } else { no() }
+    }
     /// The plant round somebody, if they are in one: which of them it is, and what stands in it.
-    fn plant_of(&mut self, l: Place) -> Result<(usize, Arc<Floor>), String> {
+    pub(super) fn plant_of(&mut self, l: Place) -> Result<(usize, Arc<Floor>), String> {
         let k = self.soc.mill_at(l).ok_or("There is nothing like that here.")?;
         let f = self.soc.floor(l).ok_or("There is nothing like that here.")?;
         Ok((k, f))
@@ -329,6 +376,10 @@ impl Stage {
             self.soc.works.mills[k].at_the_desk(seed, &f, stands as u8);
         }
         self.events.push(Event::Sound { name: "clamp", at, loud: 0.7 });
+        // (whoever lets it go again is thanked for it)
+        if stands && by == PLAYER {
+            if let Some(c) = self.nearest_of_them(l, at, 18.0) { self.gloats(c, crate::life::gloat::Gloat::Starts, None, 0.8); }
+        }
         if !stands {
             // (it goes quiet, by and by, and everybody on it looks round)
             let who: Vec<Id> = self.soc.works.mills[k].everybody().filter(|i| self.at.contains_key(i)).collect();
@@ -366,9 +417,11 @@ impl Stage {
         seen.retain(|w| *w != by);
         let m = &mut self.soc.works.mills[k];
         let mut who = vec![];
+        // (whoever has been paid for is somebody's, and is let down in front as they come round)
+        let paid: Vec<u32> = m.fetch.iter().map(|q| q.0).collect();
         for q in &mut m.loads {
             let hangs = matches!(q.spot, Spot::On { line, .. } if f.lines[line as usize].t.how == How::Rail) && q.waits == 0;
-            if !hangs || q.fate.down() || !matches!(q.what, What::Who(_) | What::Husk(_)) {
+            if !hangs || q.fate.down() || paid.contains(&q.id) || !matches!(q.what, What::Who(_) | What::Husk(_)) {
                 continue;
             }
             (q.fate, q.seen_to) = ([Fate::Box, Fate::Hammer, Fate::Jaw][(q.seed % 3) as usize], q.seen_to | done::JUDGED);
@@ -389,6 +442,8 @@ impl Stage {
             if let Some(a) = self.get_mut(*i) { a.feel("fear", 0.7); a.feel("surprise", 0.5) }
             let q = &mut self.soc.people[*i as usize];
             (q.mood.fear, q.need.safety) = ((q.mood.fear + 0.25).min(1.0), (q.need.safety - 0.2).max(0.0));
+            // (nobody can buy them any more, those in the shop either: they are taken out by the back as they come round)
+            if let Some(d) = q.droid.as_deref_mut() { d.price = None }
         }
         Ok(who.len())
     }
@@ -421,6 +476,8 @@ impl Stage {
             Spot::In { st, .. } if m.stations[st as usize].run > 0.06 => return Err(format!("It has got {name}, and it does not let go of anybody while it runs.")),
             Spot::On { line, .. } if f.lines[line as usize].t.how == How::Rail && m.lines[line as usize].run > 0.06 => return Err(format!("{name} goes by faster than anybody could get that ring open. It would have to stand still.")),
             Spot::On { line, .. } if f.lines[line as usize].t.how == How::Chute => return Err(format!("{name} is past before one has put a hand out.")),
+            // (they are on the mark before the scales, or in them, or on the lip of the hatch, and whoever brought them has the money for it in their pocket)
+            Spot::Kept { st, .. } | Spot::In { st, .. } if matches!(f.stands[st as usize].q.kind, p::HATCH | p::WAIT_MARK | p::WEIGH_CRADLE) && m.load(load).is_some_and(|l| l.from == PLAYER) => return Err(format!("{name} has been paid for. They would want the money back first.")),
             _ => {}
         }
         let Some(n) = m.loads.iter().position(|l| l.id == load) else { return Ok(()) };
@@ -444,9 +501,12 @@ impl Stage {
         self.gives_them_up(id)?;
         // (as they hang there, straight down)
         let feet = Vec3::new(at.x, f.stands.iter().map(|s| s.at.translation.y).filter(|y| *y < at.y + 1.0).fold(at.y - 1.0, f32::max), at.z);
+        // (over the well there is no floor under them. Whoever has hold of them pulls them in over the edge)
+        let floor = self.standable(feet);
+        let feet = if floor { feet } else { let me = self.stands_at(by); self.step_off(me, 2, |q| (q - feet).length()).unwrap_or(me) };
         self.events.push(Event::Sound { name: "clamp", at, loud: 0.5 });
         if self.soc.p(id).droid.as_ref().is_some_and(|d| d.go() == crate::droid::Go::Not) {
-            self.put_android(id, Berth::Free, at - Vec3::Y * 0.1);
+            self.put_android(id, Berth::Free, if floor { at - Vec3::Y * 0.1 } else { feet + Vec3::Y * 0.3 });
         } else {
             self.put_android(id, Berth::Free, feet);
         }
@@ -454,18 +514,24 @@ impl Stage {
             (a.grip, a.anchored) = (None, false);
             if a.lay.is_none() { (a.lie, a.stance) = (None, Stance::Stand) }
             a.feel("surprise", 0.8);
-            a.react = React::None;
+            // (they do not mean to let go of that sleeve)
+            a.react = if by == PLAYER && a.go != crate::droid::Go::Not { React::Follow { who: by } } else { React::None };
         }
+        // ---- they are on nobody's books any more, and go where that one goes who has let them down: up the stairs, if it goes well
+        let walks = self.soc.p(id).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not) && self.soc.p(id).wakeful();
+        let q = self.soc.p_mut(id);
+        if by == PLAYER && walks { q.follows = by }
+        if let Some(d) = q.droid.as_deref_mut().filter(|d| d.owner == 0) { (d.firm, d.price) = (None, None) }
         // ---- they will not forget who that was. And whoever works there has seen it
         let now = self.soc.clock.t;
         if self.soc.p(id).wakeful() {
             let t = self.soc.p_mut(id).tie_mut(by, now);
             (t.like, t.trust, t.known) = ((t.like + 0.45).min(1.0), (t.trust + 0.5).min(1.0), (t.known + 0.3).min(1.0));
+            self.soc.p_mut(id).remember(Memory { when: now, act: Deed::Saved, by, to: id, place: lot.0, feel: 0.85, sure: 1.0, from: 0, note: OFF_THE_RAIL.into() });
             self.mail.push((id, Msg::Look { at: self.stands_at(by) + Vec3::Y * 1.6, who: by, pull: 2.0 }));
         }
-        let crew: Vec<Id> = self.soc.crew(lot).into_iter().filter(|i| self.get(*i).is_some_and(|a| (a.pos - at).length() < 11.0)).collect();
-        if let Some(c) = crew.first().copied() {
-            self.gloats(c, crate::life::gloat::Gloat::Caught, Some(id), 0.9);
+        if let Some(c) = self.nearest_of_them(lot, at, 11.0) {
+            self.gloats_about(c, crate::life::gloat::Gloat::Asks, Some(by), Some(id), None, 0.9);
         }
         Ok(())
     }
@@ -491,6 +557,9 @@ impl Stage {
         if self.soc.works.mills[k].held(st as usize, 0).is_some() {
             return Err("It is busy with somebody.".into());
         }
+        if !has_a_use(s.q.kind, d) {
+            return Err(format!("{} has no use for {name} as they are.", super::super::bay::capital(s.rig.calls)));
+        }
         let from = self.get(id).and_then(|a| a.lie).unwrap_or_else(|| glam::Affine3A::from_translation(self.get(id).map_or(mouth, |a| a.pos + Vec3::Y * 1.4)));
         let mut seen = self.onlookers(&[by, id]);
         seen.retain(|w| *w != by && *w != id);
@@ -509,7 +578,8 @@ impl Stage {
         }
         if line.is_none() {
             let way = m.way_for(&self.soc, &f, st as usize, n);
-            m.begin(&mut self.soc, &f, st as usize, n, way);
+            // (and if it cannot begin with them after all, nobody is left hanging in the air)
+            if !m.begin(&mut self.soc, &f, st as usize, n, way) && !m.begin(&mut self.soc, &f, st as usize, n, 0) { m.comes_to_nothing(&mut self.soc, &f, st as usize, 0, n) }
         }
         self.soc.works.mills[k] = m;
         self.events.push(Event::Sound { name: "hook_on", at: mouth, loud: 0.6 });
@@ -517,13 +587,24 @@ impl Stage {
             a.feel("fear", 0.8);
             a.feel("surprise", 0.6);
         }
+        // (they are glad of any help)
+        if let Some(c) = self.nearest_of_them(l, mouth, 11.0) {
+            self.gloats_about(c, crate::life::gloat::Gloat::Brings, Some(by), Some(id), None, 0.8);
+        }
         Ok(())
     }
     /// Something that is only a thing, into a machine: an arm, a coat. It gives it back if it has no use for it.
     pub(in crate::life) fn feeds_it(&mut self, l: Place, st: u8, s: super::super::item::Stack) -> Result<(), (super::super::item::Stack, String)> {
         let (k, f) = match self.plant_of(l) { Ok(q) => q, Err(e) => return Err((s, e)) };
         let q = &f.stands[st as usize];
-        let line = f.lines.iter().enumerate().find_map(|(n, q)| q.stops.iter().find(|t| t.stand == st).map(|t| (n, t.s)).or_else(|| (q.end == To::Stand(st)).then(|| (n, q.t.long()))));
+        // (over the lip of the hatch, like anything else that is brought there: it is what the hatch is for)
+        if let (p::HATCH, Some(x)) = (q.q.kind, s.lump.as_deref()) {
+            self.soc.is_handed_in(What::Part(*x, None), PLAYER, l, None);
+            return Ok(());
+        }
+        let hook = q.q.kind == p::LIBRARY;
+        // (it is laid down where whatever comes along there waits as well, and not under its hands)
+        let line = f.lines.iter().enumerate().find_map(|(n, q)| q.stops.iter().find(|t| t.stand == st).map(|t| (n, t.hold)).or_else(|| (q.end == To::Stand(st)).then(|| (n, q.t.long()))));
         let Some((n, at)) = line.filter(|(n, _)| f.lines[*n].t.how != How::Rail) else { return Err((s, format!("{} has no use for that.", super::super::bay::capital(q.rig.calls)))) };
         if !self.soc.works.mills[k].room(n, at, 0.4, &f) {
             return Err((s, "There is something in the way.".into()));
@@ -531,7 +612,7 @@ impl Stage {
         let what = match s.lump.as_deref() { Some(x) => What::Part(*x, None), None => What::Thing(s) };
         let mut m = std::mem::take(&mut self.soc.works.mills[k]);
         let id = m.thrown(&mut self.soc, what, Spot::On { line: n as u8, s: at });
-        if let Some(q) = m.load_mut(id) { (q.fate, q.seen_to, q.fresh, q.ease) = (Fate::Jaw, 31, 0.0, 0.5) }
+        if let Some(q) = m.load_mut(id) { (q.fate, q.seen_to, q.fresh, q.ease) = (if hook { Fate::Apart } else { Fate::Jaw }, 31, 0.0, 0.5) }
         self.soc.works.mills[k] = m;
         Ok(())
     }

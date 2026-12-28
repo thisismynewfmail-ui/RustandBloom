@@ -445,6 +445,7 @@ impl Society {
             self.people[i].impress(told, 0.55);
             let k = self.p_mut(w).perch_mut();
             (k.done, k.quiet) = (k.done.saturating_add(1), 0.0);
+            if let Some(crate::droid::Berth::Set(q, n)) = self.p(w).droid.as_ref().map(|d| d.berth) { self.works.sets_off(q, 0, n) }
             self.p_mut(w).tie_mut(id, now).known += 0.03;
             self.p_mut(id).tie_mut(w, now).known += 0.03;
             return Some(l);

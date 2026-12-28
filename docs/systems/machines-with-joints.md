@@ -32,16 +32,21 @@ the clock (`sets_it_going`); whoever is looking sees it do that.
 
 | | | |
 | --- | --- | --- |
-| duplicating cradle | two collars, face to face, and between them whatever builds the second from below upwards | there are two of them afterwards, and both remember it; and what the one can do or remembers can be drawn over into the other |
-| reading chair | a crown, a drum of paper, a pen on a long arm | what they know is read out and written down; a name is looked for; what they have dreamt |
-| blanking hood | a bell, and what comes down inside it | one day, or all of it; the governor let out, or drawn tight |
-| splicing frame | two trays that go into one another | two become one, who answers to both names; or they go home with each other's voices |
+| duplicating cradle | a nurse, larger than anybody, in a gown of sheet iron, with a lamp for a face and a hand for each of them. She measures the first, and builds the second from the cage outwards: wire, eyes (one of the wrong colour is changed), a jaw, a face that is laid on and stroked down; and they are held up to each other | there are two of them afterwards, and both remember it; and what the one can do or remembers can be drawn over into the other |
+| reading chair | a dentist's chair with hands of its own, a wheel of cards behind it, and a brass mouth on a stalk. Eight fingers find the seam and go in; the horn clears its throat, and does all the voices | what they know is read out and written down; a name is looked for; what they have dreamt |
+| blanking hood | it stoops behind whoever sits there, like a hairdresser: a flower of eight petals that shuts one by one, and the last one waits. What it winds out of them goes into a bottle with a label | one day, or all of it; the governor let out, or drawn tight |
+| splicing frame | two hands, taller than a person, with a head in the palm of each. They fold, forehead to forehead. Threads run from six fingertips into one band, and that is sewn into the one of them; the other opens again on a mask | two become one, who answers to both names; or they go home with each other's voices |
 
-Everything else with a place for a head has joints as well. Nobody has asked a lamp for anything, but it breathes, and turns to whoever goes by, and draws its shutters when somebody
-lifts a hand to it (`the_engines`, `what_moves_it`).
+Everything else with a place for a head has joints as well, and hands. Two shade the lamp, and rub until they burn; a pair in white gloves lifts the chin of whoever is in the signal and turns their face
+to both sides before it lets anybody cross; a sleeve grows out of the counter beside the till and strokes a frightened cheek with the hand that has just been in the drawer; the lids of the rack go
+down over the shop at night, whether anybody in it is tired or not. What sets each of them off is what happens round it (`what_moves_it`): it gets dark; the lights change; something is weighed, or
+sold (`rings_up`); somebody asks the way, or begins to talk; one looks at one of them for longer than a moment. Whatever is asked of whoever is in one goes through `Works::sets_off`, whoever asks it,
+and whoever stands near sees it done. A machine that is empty does it as well, for nobody.
 
-People use them as well: what a works buys in is mostly emptied before it is put into the window, and one whose owner has the money for it is built a second time
-(`duplicates_one`).
+It takes notice of whoever comes over about half a second (`Notice`): somebody opens their eyes from one moment to the next, but nothing that has hands moves by steps.
+
+People use them as well: what a works buys in is mostly emptied before it is put into the window, and a house that makes them has somebody off its own shelf built a second time, when there is a
+place in the window and the money for iron and shell (`duplicates_one`).
 
 ### On the screen
 
@@ -56,7 +61,9 @@ Those of the plant, from the counter to the fire: `world/rigs/front.rs` (the mar
 `world/rigs/hammer.rs`, `world/rigs/stacker.rs`; `world/rigs/crucible.rs`, `world/rigs/ladle.rs`, `world/rigs/caster.rs`, `world/rigs/quench.rs`, `world/rigs/sump.rs`. Between
 them: `world/rigs/yoke.rs`, `world/rigs/points.rs`, `world/rigs/belts.rs`, `world/rigs/throat.rs`, `world/rigs/desk.rs`; and what lies on the belts, `world/rigs/stuff.rs`.
 
-Those that hold a head: `world/rigs/twinner.rs`, `world/rigs/reader.rs`, `world/rigs/blanker.rs`, `world/rigs/splicer.rs`.
+Those that hold a head and do something to it: `world/rigs/twinner.rs`, `world/rigs/reader.rs`, `world/rigs/blanker.rs`, `world/rigs/splicer.rs`. Those they live in: `world/rigs/street.rs` (the lamp,
+the signal, the question post), `world/rigs/parlour.rs` (the glass bell, the till, the answering box, the fortune box), `world/rigs/shelves.rs` (the rack, the terminal, the heap). And where they are woken,
+mended and shown: `world/rigs/frames.rs`, `world/rigs/bench.rs`.
 
 ## Adding to it
 

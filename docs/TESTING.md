@@ -117,6 +117,7 @@ tools/shot.sh out.png 1600x900 -- mode=watch                  # the watch of nin
 tools/shot.sh out.png 1600x900 -- mode=parts class=all            # pieces of androids; icons, lying, held and shelf are more (`studio_parts.gd`)
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bear=nandroid:0  # somebody between one's own hands
+tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 lot=recycling_centre live room=20,-31,31 toward=15,-8,22 wait=6   # inside a house, by its own plan
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live work=  # one of them at its work (`studio_work.gd`)
 ```
 

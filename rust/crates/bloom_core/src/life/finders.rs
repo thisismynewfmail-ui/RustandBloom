@@ -341,7 +341,7 @@ impl Society {
         let v = self.places_in(l);
         // (a head on a trunk goes into nothing that was made for a head)
         let bust = self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_some());
-        let free: Vec<&berths::Place> = v.iter().filter(|q| !bust && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).collect();
+        let free: Vec<&berths::Place> = v.iter().filter(|q| !bust && berths::lived_in(q.kind) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).collect();
         if !free.is_empty() && r.chance(0.7) {
             let q = *r.pick(&free);
             return (q.at, Berth::Set(q.prop, q.place), Some(q.kind));

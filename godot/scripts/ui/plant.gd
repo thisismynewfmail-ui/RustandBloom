@@ -3,7 +3,7 @@ extends DroidPage
 ## somebody, or nobody. What one asks of a machine here it does with whoever comes next. The long red one stops all of it, for as
 ## long as nobody who works there minds.
 
-const FLOORS := ["The hall", "Receiving", "The stores, and to pieces", "Breaking", "The fire"]
+const FLOORS := ["The hall", "Receiving", "The stores", "Breaking", "The fire"]
 const HOT := Color("ff7a2a")
 
 var lot := Vector2i.ZERO
@@ -12,6 +12,7 @@ var pick := 0  # which of them, by its number in the house
 var said := ""
 var bad := false
 var _t := 0.0
+var _from := 0  # the first of those on the way who is to be seen
 
 
 func begin(o: Dictionary) -> void:
@@ -71,7 +72,7 @@ func _well(r: Rect2, stands: bool) -> void:
 		UI.frame(self, b, Color("2a2c34").lerp(Color("5a2c14"), i / 4.0), 1.0)
 		var tag := Rect2(b.position, Vector2(26, b.size.y))
 		UI.ramp(self, tag, Color("3a3d47"), Color("23252c"))
-		UI.upright(self, Vector2(tag.get_center().x + 5.0, tag.end.y - 6.0), FLOORS[i].left(16), 11)
+		UI.upright(self, Vector2(tag.get_center().x + 5.0, tag.end.y - 6.0), FLOORS[i], 11)
 		# the rail, and what the chain does with it
 		var y := b.position.y + 7.0
 		UI.hair(self, Rect2(tag.end.x + 4, y, b.size.x - 36, 2), Color("6a6e7a"))
@@ -173,7 +174,12 @@ func _levers(r: Rect2) -> void:
 		var v: Array = d["line"]
 		if v.is_empty():
 			UI.text(self, Vector2(x + 2, y + 14), "Nobody, just now.", 14, UI.DIM)
-		for i in mini(v.size(), int((g.end.y - y - 4.0) / 36.0)):
+		# (when there are more of them than there is room for, the last line is for turning over)
+		var n := int((g.end.y - y - 4.0) / 36.0)
+		if v.size() > n:
+			n = maxi(1, int((g.end.y - y - 34.0) / 36.0))
+		_from = _from if _from < v.size() else 0
+		for i in range(_from, mini(v.size(), _from + n)):
 			var c := UI.snap(Rect2(x, y, w, 33))
 			var k := "l%d" % i
 			draw_rect(c, LINE if warm(k) > 0.3 else LINE_LOW)
@@ -181,6 +187,13 @@ func _levers(r: Rect2) -> void:
 			UI.text(self, c.position + Vector2(10, 29), v[i]["where"], 12, PALE, "text", 0, w - 20.0)
 			hot(k, c, func(): game.open("droid", {"id": int(v[i]["id"])}))
 			y += 36.0
+		if v.size() > n:
+			var last := _from + n >= v.size()
+			button("turn", Rect2(x, y, w, 28), "From the beginning" if last else "%d behind them" % (v.size() - _from - n), _turn.bind(0 if last else _from + n), {"size": 13})
+
+
+func _turn(to: int) -> void:
+	_from = to
 
 
 func _heard_it(word: String, well: String, noise := "clamp") -> void:
@@ -204,7 +217,7 @@ func _all() -> void:
 	_heard_it(world.plant_stop(lot, -1), "All of it takes a breath, and goes on." if was else "One after another they shut. Then it is quiet, and then it is not.", "press_slam" if not was else "hydraulic")
 
 
-func _down() -> void:
+func _all_down() -> void:
 	_heard_it(world.plant_down(lot), "It goes over a good deal more easily than one would think. All along the rail they turn to look.", "klaxon")
 
 
@@ -218,7 +231,7 @@ func _pace(by: float) -> void:
 func _foot(r: Rect2, stands: bool) -> void:
 	UI.plate(self, "cell", r)
 	_twice_over("all", Rect2(r.position + Vector2(12, 14), Vector2(214, 70)), "Set all of it going" if stands else "Stop all of it", "Yes. All of it", _all, {"emblem": "press", "tone": "amber" if stands else "red", "size": 19})
-	_twice_over("down", Rect2(r.position + Vector2(236, 14), Vector2(186, 70)), "All of them down", "Break the seal", _down, {"tone": "red", "size": 16, "tip": "There is a seal on that lever. It sends down everybody who is on the rail, whatever has been decided about them"})
+	_twice_over("down", Rect2(r.position + Vector2(236, 14), Vector2(186, 70)), "All of them down", "Break the seal", _all_down, {"tone": "red", "size": 16, "tip": "There is a seal on that lever. It sends down everybody who is on the rail, whatever has been decided about them"})
 	var x := r.position.x + 444.0
 	UI.text(self, Vector2(x, r.position.y + 26), "Pace", 14, NAME, "label")
 	var p: float = d.get("pace", 1.0)
@@ -238,7 +251,7 @@ func _foot(r: Rect2, stands: bool) -> void:
 	x = r.end.x - 226.0
 	UI.text(self, Vector2(x, r.position.y + 24), "At work", 14, NAME, "label")
 	var crew: Array = d.get("crew", [])
-	for i in mini(crew.size(), 6):
-		UI.text(self, Vector2(x + (i % 2) * 112.0, r.position.y + 42 + (i / 2) * 18.0), "%s, %s" % [crew[i]["given"], String(crew[i]["at"]).trim_prefix("the ")], 12, SUB, "text", 0, 108.0)
+	for i in mini(crew.size(), 10):
+		UI.text(self, Vector2(x + (i % 2) * 112.0, r.position.y + 39 + (i / 2) * 12.5), "%s, %s" % [crew[i]["given"], String(crew[i]["at"]).trim_prefix("the ")], 11, SUB, "text", 0, 108.0)
 	if crew.is_empty():
 		UI.text(self, Vector2(x, r.position.y + 44), "Nobody. It goes by itself.", 13, UI.DIM)

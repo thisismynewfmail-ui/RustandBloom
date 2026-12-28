@@ -404,6 +404,7 @@ impl BloomWorld {
         // (and so does whatever has hold of somebody)
         let (skin, format) = { let t = terrain.bind(); (t.loose.clone(), t.format) };
         self.mills.air = air;
+        self.mills.lidless = terrain.bind().lidless;
         lap("- machines", || self.mills.show(dt, cast.clock() + if frozen { 0.0 } else { dt as f64 }, frozen, conv::g3(cam), conv::g3(look), self.clock.hour(), &mut me, &skin, format, &store));
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
@@ -784,6 +785,11 @@ impl BloomWorld {
         self.ground_age = 99.0;
     }
 
+    /// How many people and machines there are round here that have not been drawn yet, for whoever takes pictures: a rail with nobody on it is a rail where nobody has been waited for.
+    #[func]
+    fn still_to_come(&self) -> i64 {
+        (self.cast.as_ref().map_or(0, |c| c.to_come()) + self.mills.to_come()) as i64
+    }
     /// Advance and stream around `cam`. Returns how much is still on its way.
     #[func]
     fn frame(&mut self, dt: f64, cam: Vector3) -> i32 {

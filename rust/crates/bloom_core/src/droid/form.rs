@@ -268,57 +268,91 @@ fn stamped(b: &mut Builder, from: usize, s: &Shape, word: &str, seed: u32) {
     let h = |k: &[i64]| crate::rng::hash01(seed as u64 ^ 0x57A3, k);
     // (as large as there is room for, a little askew, and never quite in the middle)
     let neck = s.chin - 0.55 * s.head_h / 12.6;
-    let px = (0.36 * s.s).min(8.6 * s.s / wide as f32);
-    let mid = Vec2::new((h(&[1]) - 0.5) * 1.4 * s.s, neck - (0.44 + 0.08 * h(&[2])) * (neck - s.hip));
+    let all = (0.36 * s.s).min(8.6 * s.s / wide as f32);
+    let askew = Vec2::new((h(&[1]) - 0.5) * 1.4 * s.s, neck - (0.33 + 0.08 * h(&[2])) * (neck - s.hip));
     let (sin, cos) = ((h(&[3]) - 0.5) * 0.42).sin_cos();
-    let at = |x: i32, y: i32| {
-        let q = Vec2::new(x as f32 - wide as f32 * 0.5, high as f32 * 0.5 - y as f32) * px;
-        // (whoever reads it stands in front of them: what is right for him is left for them)
-        mid + Vec2::new(-(q.x * cos - q.y * sin), q.x * sin + q.y * cos)
-    };
     // ---- what there is in front of it to be printed on
-    let far = (wide + high) as f32 * px;
-    let near: Vec<([Vec3; 3], W)> = b.v[from..].chunks_exact(4).flat_map(|q| [[0, 1, 2], [0, 2, 3]].map(|i| (i.map(|i| q[i].p), q[0].w))).filter(|(t, _)| {
-        let (lo, hi) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
-        lo.z < 0.0 && lo.x < mid.x + far && hi.x > mid.x - far && lo.y < mid.y + far && hi.y > mid.y - far
-    }).collect();
-    let front = |p: Vec2| near.iter().filter_map(|(t, w)| {
+    let skin: Vec<([Vec3; 3], W)> = b.v[from..].chunks_exact(4).flat_map(|q| [[0, 1, 2], [0, 2, 3]].map(|i| (i.map(|i| q[i].p), q[0].w))).filter(|(t, _)| t[0].z.min(t[1].z).min(t[2].z) < 0.0).collect();
+    // where a point of the stamp comes to lie, if that is so far up or down, so far to one side, and so large
+    let lies = |(up, aside, size): (f32, f32, f32)| {
+        let px = all * size;
+        let mid = askew + Vec2::new(aside * s.s, up * (neck - s.hip));
+        // (whoever reads it stands in front of them: what is right for him is left for them)
+        (px, mid, move |x: i32, y: i32| { let q = Vec2::new(x as f32 - wide as f32 * 0.5, high as f32 * 0.5 - y as f32) * px; mid + Vec2::new(-(q.x * cos - q.y * sin), q.x * sin + q.y * cos) })
+    };
+    let near = |mid: Vec2, far: f32| -> Vec<&([Vec3; 3], W)> {
+        skin.iter().filter(|(t, _)| {
+            let (lo, hi) = (t[0].min(t[1]).min(t[2]), t[0].max(t[1]).max(t[2]));
+            lo.x < mid.x + far && hi.x > mid.x - far && lo.y < mid.y + far && hi.y > mid.y - far
+        }).collect()
+    };
+    let front = |near: &[&([Vec3; 3], W)], p: Vec2| near.iter().filter_map(|(t, w)| {
         let [a, b, c] = t.map(|q| q.truncate());
         let area = (b - a).perp_dot(c - a);
         if area.abs() < 1e-6 { return None }
         let k = Vec3::new((b - p).perp_dot(c - p), (c - p).perp_dot(a - p), (a - p).perp_dot(b - p)) / area;
         (k.min_element() >= -1e-4).then(|| (t[0].z * k.x + t[1].z * k.y + t[2].z * k.z, *w))
     }).min_by(|a, b| a.0.total_cmp(&b.0));
-    let sheet: Vec<Option<(f32, W)>> = (0..=high).flat_map(|y| (0..=wide).map(move |x| (x, y))).map(|(x, y)| front(at(x, y))).collect();
-    let touched = |x: i32, y: i32| sheet[(y * (wide + 1) + x) as usize];
-    // (it stops at whatever stands out furthest, and gives a little)
-    let Some(first) = sheet.iter().flatten().map(|q| q.0).min_by(|a, b| a.total_cmp(b)) else { return };
-    let uv = paint::Sw::Red.uv(Layer::Skin);
-    for y in 0..high {
-        for x in 0..wide {
-            let rim = x == 0 || y == 0 || x == wide - 1 || y == high - 1;
-            let corner = (x == 0 || x == wide - 1) && (y == 0 || y == high - 1);
-            let inked = rim && !corner || shell::written(word, x - 3, y - 3);
-            // (the pad was dry in one place, and there is always hair on it)
-            let dry = crate::noise::tile_value(seed as u64 ^ 0x1D, x as f32 / 6.0, y as f32 / 3.0, 64);
-            if !inked || dry < 0.16 || h(&[x as i64, y as i64, 7]) < 0.05 {
-                continue;
-            }
-            let c = [touched(x, y), touched(x, y + 1), touched(x + 1, y + 1), touched(x + 1, y)];
-            let [Some(p), Some(q), Some(r), Some(t)] = c else { continue };
-            let z = [p.0, q.0, r.0, t.0];
-            let (lo, hi) = (z.iter().copied().fold(f32::MAX, f32::min), z.iter().copied().fold(f32::MIN, f32::max));
-            if hi - lo > 1.6 * px || lo > first + 2.6 * s.s {
-                continue;
-            }
-            let ends = [at(x, y), at(x, y + 1), at(x + 1, y + 1), at(x + 1, y)];
-            let uv = uv + Vec2::new(1.0 + (x % 6) as f32, 1.0 + (y % 6) as f32);
-            let shade = (150.0 + 90.0 * dry) as u8;
-            for i in 0..4usize {
-                b.v.push(V { p: ends[i].extend(z[i] - 0.05 * s.s), uv: uv + Vec2::new((i > 1) as u8 as f32, (i == 1 || i == 2) as u8 as f32) * 0.4, w: [p, q, r, t][i].1, c: [shade, shade, shade, 255] });
+    // ---- pressed on there: what of it is to be seen, and how much there would have been of it
+    let pressed = |place: (f32, f32, f32)| -> (Vec<V>, usize) {
+        let (px, mid, at) = lies(place);
+        if at(0, 0).y.max(at(wide, 0).y) > neck || at(0, high).y.min(at(wide, high).y) < s.hip { return (vec![], 0) }
+        let near = near(mid, (wide + high) as f32 * px);
+        let sheet: Vec<Option<(f32, W)>> = (0..=high).flat_map(|y| (0..=wide).map(move |x| (x, y))).map(|(x, y)| front(&near, at(x, y))).collect();
+        let touched = |x: i32, y: i32| sheet[(y * (wide + 1) + x) as usize];
+        // (it stops at whatever stands out furthest, and gives a little)
+        let Some(first) = sheet.iter().flatten().map(|q| q.0).min_by(|a, b| a.total_cmp(b)) else { return (vec![], 0) };
+        let uv = paint::Sw::Red.uv(Layer::Skin);
+        let (mut v, mut all_of_it) = (vec![], 0);
+        for y in 0..high {
+            for x in 0..wide {
+                let rim = x == 0 || y == 0 || x == wide - 1 || y == high - 1;
+                let corner = (x == 0 || x == wide - 1) && (y == 0 || y == high - 1);
+                let inked = rim && !corner || shell::written(word, x - 3, y - 3);
+                // (the pad was dry in one place, and there is always hair on it)
+                let dry = crate::noise::tile_value(seed as u64 ^ 0x1D, x as f32 / 6.0, y as f32 / 3.0, 64);
+                if !inked || dry < 0.16 || h(&[x as i64, y as i64, 7]) < 0.05 {
+                    continue;
+                }
+                all_of_it += 1;
+                let c = [touched(x, y), touched(x, y + 1), touched(x + 1, y + 1), touched(x + 1, y)];
+                let [Some(p), Some(q), Some(r), Some(t)] = c else { continue };
+                let z = [p.0, q.0, r.0, t.0];
+                let (lo, hi) = (z.iter().copied().fold(f32::MAX, f32::min), z.iter().copied().fold(f32::MIN, f32::max));
+                if hi - lo > 1.6 * px || lo > first + 2.6 * s.s {
+                    continue;
+                }
+                let ends = [at(x, y), at(x, y + 1), at(x + 1, y + 1), at(x + 1, y)];
+                let uv = uv + Vec2::new(1.0 + (x % 6) as f32, 1.0 + (y % 6) as f32);
+                let shade = (150.0 + 90.0 * dry) as u8;
+                for i in 0..4usize {
+                    v.push(V { p: ends[i].extend(z[i] - 0.05 * s.s), uv: uv + Vec2::new((i > 1) as u8 as f32, (i == 1 || i == 2) as u8 as f32) * 0.4, w: [p, q, r, t][i].1, c: [shade, shade, shade, 255] });
+                }
             }
         }
+        (v, all_of_it)
+    };
+    let enough = |(v, all_of_it): &(Vec<V>, usize)| v.len() / 4 * 10 >= all_of_it * 7 && !v.is_empty();
+    let mut best = pressed((0.0, 0.0, 1.0));
+    if !enough(&best) {
+        // (where there is a grille or a hole it does not take. They have a look where there is most of somebody, lower or higher, to one side, and press it on there; or they take the small one)
+        let mut v: Vec<(f32, (f32, f32, f32))> = [0.0f32, -0.10, 0.10, -0.20, -0.30, 0.17].into_iter().flat_map(|up| [0.0f32, -1.8, 1.8, -3.4, 3.4].into_iter().flat_map(move |aside| [1.0f32, 0.78, 0.6].map(move |size| (up, aside, size)))).map(|q| {
+            let (px, mid, at) = lies(q);
+            let near = near(mid, (wide + high) as f32 * px);
+            let z: Vec<Option<f32>> = (0..4).flat_map(|y| (0..12).map(move |x| (x, y))).map(|(x, y)| front(&near, at(x * wide / 11, y * high / 3)).map(|f| f.0)).collect();
+            let first = z.iter().flatten().copied().fold(f32::MAX, f32::min);
+            let takes = z.iter().flatten().filter(|z| **z < first + 2.2 * s.s).count() as f32 / z.len() as f32;
+            (takes - 0.5 * q.0.abs() - 0.03 * q.1.abs() - 0.5 * (1.0 - q.2), q)
+        }).collect();
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, q) in v.into_iter().take(7) {
+            let one = pressed(q);
+            if one.0.len() > best.0.len() { best = one }
+            if enough(&best) { break }
+        }
     }
+    let best = best.0;
+    b.v.extend(best);
 }
 
 fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {

@@ -295,6 +295,10 @@ impl Cast {
     pub fn order(&self, id: Id, key: u64, look: PersonLook) {
         let _ = self.jobs.send((id, key, Box::new(look)));
     }
+    /// How many of those who are about have nothing to be seen by yet.
+    pub fn to_come(&self) -> usize {
+        self.latest.iter().filter(|p| !self.dolls.contains_key(&p.id)).count()
+    }
     /// Where somebody stands, and how tall they are; of whoever lies about, the lowest of them, and how high that is.
     pub fn at(&self, id: Id) -> Option<(Vec3, f32)> {
         let d = self.dolls.get(&id)?;
@@ -361,8 +365,9 @@ impl Cast {
     pub fn yaw(&self, id: Id) -> Option<f32> {
         self.dolls.get(&id).map(|d| d.yaw)
     }
+    /// Whoever stands or sits there by themselves, on the same floor. (Not whoever hangs under it, nor the heads on a shelf.)
     pub fn near(&self, at: Vec3, r: f32) -> impl Iterator<Item = (Vec3, Id)> + '_ {
-        self.dolls.iter().filter(move |(_, d)| (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
+        self.dolls.iter().filter(move |(_, d)| !d.lies() && (d.pos.y - at.y).abs() < 3.4 && (d.pos.x - at.x).hypot(d.pos.z - at.z) < r).map(|(i, d)| (d.pos, *i))
     }
     /// Everybody one could bump into here, and how close one can come to each before one does. (Nobody stumbles over a head on a shelf,
     /// and a loader takes up more of the pavement than a clerk.)
@@ -559,11 +564,13 @@ impl Cast {
                 self.ready.insert(id, (key, look, mesh));
             }
         }
-        // dress one at most in one frame, nearest first: whoever comes to a town would see it stop for a crowd
+        // dress one at most in one frame, nearest first: whoever comes to a town would see it stop for a crowd. (Where a frame takes as long as four of them it is four. Nobody
+        // sees the difference in that frame, and nobody wants to stand under an empty rail until the ninety who hang on it have been seen to one by one.)
+        let few = ((dt * 60.0).round() as usize).clamp(1, 12);
         let c = conv::g3(cam);
         let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
         wait.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, id) in wait.into_iter().take(1) {
+        for (_, id) in wait.into_iter().take(few) {
             let (key, look, mesh) = self.ready.remove(&id).expect("listed above");
             let p = self.latest.iter().find(|p| p.id == id).expect("listed above").clone();
             match self.dolls.get_mut(&id) {

@@ -354,6 +354,13 @@ impl BloomWorld {
         let name = self.stage(|st| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).unwrap_or_default();
         vdict! { "town" => t.place as i64, "lot" => i as i64, "entry" => Vector3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5), "mid" => Vector3::new(l.stand.x as f32 + sw as f32 * 0.5, l.stand.y as f32, l.stand.z as f32 + sd as f32 * 0.5), "size" => Vector2::new(sw as f32, sd as f32), "name" => name.as_str(), "place" => land.history.places[t.place as usize].name.as_str() }
     }
+    /// Where something is that stands at that place on the plan of a house: east, up from the floor of the ground floor, south, as it was drawn.
+    #[func]
+    fn house_point(&self, town: i64, lot: i64, at: Vector3) -> Vector3 {
+        let Some(l) = self.land.as_ref().and_then(|l| l.towns.get(town as usize)).and_then(|t| t.lots.get(lot as usize)) else { return at };
+        let (x, z) = l.stand.point(at.x, at.z);
+        Vector3::new(x, at.y + l.stand.y as f32, z)
+    }
     /// The nearest quarter of a kind (`Night`, `Homes`, ...): a spot in its street, which way that runs, and what it is called.
     #[func]
     fn quarter_near(&self, kind: GString) -> VarDictionary {

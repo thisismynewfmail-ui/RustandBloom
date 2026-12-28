@@ -14,6 +14,7 @@
 //! What stands where is not kept: that is seen from the house (`floor.rs`). What the plant does to whoever sees it, and what its crew has to say,
 //! is in `seen.rs`.
 
+pub mod cold;
 pub mod desk;
 pub mod floor;
 pub mod flow;
@@ -21,6 +22,7 @@ pub mod hands;
 pub mod run;
 pub mod seen;
 pub mod stores;
+pub mod talk;
 pub mod verbs;
 pub mod view;
 #[cfg(test)]
@@ -166,11 +168,14 @@ pub struct Load {
     /// what a machine has to know of it; worked out again whenever something has been done to it
     #[serde(skip)]
     pub cargo: Option<Cargo>,
-    #[serde(skip)]
+    #[serde(default)]
     pub to: u8,
     /// which machines have had no use for it: a bit for each
     #[serde(skip)]
     pub passed: u64,
+    /// since when it has been going round in the cold room (`cold`), seconds of the plant (`Mill::t`)
+    #[serde(default)]
+    pub hung: f64,
 }
 fn still() -> [f32; 4] {
     [0.0, 0.0, 0.0, 1.0]
@@ -249,7 +254,8 @@ impl Station {
     /// The beat it is at.
     pub fn beat(&self) -> Beat {
         // (whatever stays as it was put is told how that is: one more than the way it went)
-        let lever = matches!(self.kind, crate::world::props::p::STOP_POST | crate::world::props::p::CONSOLE | crate::world::props::p::RAIL_FORK);
+        use crate::world::props::p;
+        let lever = matches!(self.kind, p::STOP_POST | p::CONSOLE | p::RAIL_FORK | p::HEAD_SIGNAL | p::HEAD_SHELF);
         self.beats.get(self.i as usize).copied().unwrap_or(Beat { arg: if lever { 1 + self.way } else { 0 }, ..Beat::new(IDLE, 6.0) })
     }
     /// It begins with something, from wherever it stands: from where it rests, or, if it has only just come to the end of the one before, from there.
@@ -380,6 +386,10 @@ impl Mill {
     /// The one somebody is.
     pub fn whose(&self, id: Id) -> Option<&Load> {
         self.loads.iter().find(|l| l.what == What::Who(id))
+    }
+    /// Whoever it has hold of, in whichever hand. (It begins with one hand; and when a head has come off, that is where they are, and what is in the first is only a trunk.)
+    pub fn whoever_is_in(&self, st: usize) -> Option<Id> {
+        (0..8).find_map(|h| self.held(st, h).and_then(|l| l.what.who()))
     }
     /// Whatever is in that hand of that machine.
     pub fn held(&self, st: usize, hand: u8) -> Option<&Load> {

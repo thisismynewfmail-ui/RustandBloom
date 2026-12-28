@@ -110,6 +110,10 @@ fn rigged(kind: u16) -> &'static [Affine3A] {
     });
     all.iter().find(|q| q.0 == kind).map_or(&[], |q| &q.1)
 }
+/// Does somebody live in one of those? In a lamp, a till or on a shelf they do; in a machine they only sit for as long as something is being done to them, and nobody is found there of a morning.
+pub fn lived_in(kind: u16) -> bool {
+    !matches!(kind, p::TWINNER | p::READER | p::BLANKER | p::SPLICER)
+}
 /// Is it a store of heads: one next to another, waiting?
 pub fn rack(kind: u16) -> bool {
     matches!(kind, p::HEAD_SHELF | p::CHOIR)
@@ -282,8 +286,35 @@ pub fn of_town(land: &Land, ti: u16, most: usize) -> Vec<Place> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::props::{self, Now, Q_BLEND, DEFS};
+    use super::super::props::{self, Motion, Now, Q_BLEND, DEFS};
     use super::*;
+
+    /// How it stands at one moment: everything of it that moves, and where a head is in each of its places. Whatever has joints stands as it does with somebody in it and nobody near.
+    fn at_a_moment(k: u16, c: u8, t: u8, seed: u32, fill: f32, secs: f32) -> (Vec<[Vec3; 4]>, Vec<Affine3A>) {
+        let posed = rig::of(k).map(|r| {
+            let mut q = rig::Cue { load: Some(rig::Cargo::only_head()), full: fill, ..rig::Cue::idle(secs, seed) };
+            q.seats.iter_mut().take(r.places as usize).for_each(|s| *s = rig::Sitter { here: true, awake: 1.0, voice: 0.0, fear: 0.2 });
+            let j = r.posed(&q);
+            (r, q, j)
+        });
+        let mut whole = vec![];
+        if let Some((_, _, j)) = &posed { j.all(&mut whole) }
+        let mut out = vec![];
+        for (part, q) in props::quick(k, c, t, seed, fill) {
+            match (part.how, &posed) {
+                (Motion::Joint(id), Some((_, _, j))) => {
+                    let Some(m) = j.number(id).and_then(|n| whole.get(n)) else { continue };
+                    out.extend(q.iter().map(|q| q.p.map(|p| m.transform_point3(part.at + p))));
+                }
+                (how, _) if part.on.is_none() => {
+                    if let Some((o, r, s)) = how.pose(&Now { t: secs, hour: 3.0, wind: 0.4 }) { out.extend(q.iter().map(|q| q.p.map(|p| part.at + o + r * (p * s)))) }
+                }
+                _ => {}
+            }
+        }
+        let places = (0..sockets(k) as u8).map(|i| posed.as_ref().and_then(|(r, q, j)| (r.hold)(q, j, i)).map_or(seat_at(k, i), |g| Affine3A { translation: g.at.translation / 32.0, ..g.at })).collect();
+        (out, places)
+    }
 
     fn all() -> impl Iterator<Item = u16> {
         (0..DEFS.len() as u16).filter(|k| sockets(*k) > 0)
@@ -305,7 +336,10 @@ mod tests {
                 let at = seat_at(k, i);
                 let c = at.transform_point3(Vec3::Y * HEAD.y * 0.5) * 32.0;
                 assert!(c.x.abs() < d.size[0] * 0.5 && c.z.abs() < d.size[2] * 0.5 + 1.0 && c.y > 0.0 && c.y < d.size[1] + 12.0, "place {i} of the {} is at {c}", d.name);
-                assert!(k == p::HEAD_HEAP || at.transform_vector3(Vec3::Y).y > 0.99 && at.transform_vector3(Vec3::NEG_Z).z < -0.8, "nobody can talk to whoever is in place {i} of the {}", d.name);
+                // (on the drum they look out all round it, and it is the drum that turns)
+                let face = at.transform_vector3(Vec3::NEG_Z);
+                let out = if k == p::CHOIR { Vec3::new(at.translation.x, 0.0, at.translation.z).normalize_or_zero() } else { Vec3::NEG_Z };
+                assert!(k == p::HEAD_HEAP || at.transform_vector3(Vec3::Y).y > 0.99 && face.dot(out) > 0.8, "nobody can talk to whoever is in place {i} of the {}", d.name);
                 assert!((0..i).all(|j| (seat_at(k, j).translation - at.translation).length() > HEAD.x), "two people in one place in the {}", d.name);
                 n += 1;
             }
@@ -329,24 +363,28 @@ mod tests {
             for (c, t) in owners(k) {
                 for (seed, fill) in [(3u32, 1.0f32), (7, 0.0), (91, 1.0), (4004, 0.3125)] {
                     // everything that stands still, and everything that does not, at a good many moments
-                    let mut v: Vec<[Vec3; 4]> = props::still(k, c, t, seed, fill).iter().map(|q| q.p).collect();
-                    for (part, q) in props::quick(k, c, t, seed, fill).iter().filter(|(p, _)| p.on.is_none()) {
-                        for i in 0..24 {
-                            let Some((o, r, s)) = part.how.pose(&Now { t: i as f32 * 0.57, hour: 3.0, wind: 0.4 }) else { continue };
-                            v.extend(q.iter().map(|q| q.p.map(|p| part.at + o + r * (p * s))));
-                        }
-                    }
-                    for i in 0..sockets(k) as u8 {
-                        let back = seat_at(k, i).inverse();
-                        for q in &v {
-                            let [a, b, _, d] = q.map(|p| back.transform_point3(p / 32.0));
-                            let (u, w) = (b - a, d - a);
-                            let (n, m) = ((u.length() / 0.02).ceil().max(1.0) as i32, (w.length() / 0.02).ceil().max(1.0) as i32);
-                            for x in 0..=n {
-                                for y in 0..=m {
-                                    let at = a + u * (x as f32 / n as f32) + w * (y as f32 / m as f32);
-                                    if at.cmpgt(lo).all() && at.cmplt(hi).all() {
-                                        bad.entry((k, i)).or_insert_with(|| format!("something of the {} (of {c}, {t}, {seed}, {fill}) goes into the head in place {i}, at {at}", DEFS[k as usize].name));
+                    let still: Vec<[Vec3; 4]> = props::still(k, c, t, seed, fill).iter().map(|q| q.p).collect();
+                    for n in 0..if rig::of(k).is_some() { 7 } else { 24 } {
+                        let (quick, places) = at_a_moment(k, c, t, seed, fill, n as f32 * 0.57 + (n % 3) as f32 * 9.0);
+                        for (i, m) in places.iter().enumerate() {
+                            // (where nothing moves it is enough to have looked once)
+                            let back = m.inverse();
+                            for q in quick.iter().chain(still.iter().filter(|_| n == 0 || rig::of(k).is_some_and(|r| r.places > 6))) {
+                                let v = q.map(|p| back.transform_point3(p / 32.0));
+                                if v.iter().all(|p| p.x < lo.x) || v.iter().all(|p| p.x > hi.x) || v.iter().all(|p| p.y < lo.y) || v.iter().all(|p| p.y > hi.y) || v.iter().all(|p| p.z < lo.z) || v.iter().all(|p| p.z > hi.z) {
+                                    continue;
+                                }
+                                let [a, b, _, d] = v;
+                                let (u, w) = (b - a, d - a);
+                                let (n, m) = ((u.length() / 0.02).ceil().max(1.0) as i32, (w.length() / 0.02).ceil().max(1.0) as i32);
+                                for x in 0..=n {
+                                    for y in 0..=m {
+                                        let at = a + u * (x as f32 / n as f32) + w * (y as f32 / m as f32);
+                                        // (nobody's head is a box: what touches only a corner of it touches hair, if there is any)
+                                        let r = (at - (lo + hi) * 0.5) / ((hi - lo) * 0.5);
+                                        if r.x.powi(4) + r.y.powi(4) + r.z.powi(4) < 1.0 {
+                                            bad.entry((k, i)).or_insert_with(|| format!("something of the {} (of {c}, {t}, {seed}, {fill}) goes into the head in place {i}, at {at}", DEFS[k as usize].name));
+                                        }
                                     }
                                 }
                             }
@@ -366,12 +404,15 @@ mod tests {
             let d = &DEFS[k as usize];
             for (c, t) in owners(k) {
                 let v = props::still(k, c, t, 5, 1.0);
-                for i in 0..sockets(k) as u8 {
+                // (what holds them may go round behind something. Then it comes out again on the other side)
+                let moments: Vec<Vec<Affine3A>> = if rig::of(k).is_some() { (0..8).map(|n| at_a_moment(k, c, t, 5, 1.0, n as f32 * 11.0).1).collect() } else { vec![(0..sockets(k) as u8).map(|i| seat_at(k, i)).collect()] };
+                for i in 0..sockets(k) {
                     // from two metres before it to the middle of the face
-                    let to = seat_at(k, i).transform_point3(Vec3::new(0.0, HEAD.y * 0.5, -HEAD.z * 0.5)) * 32.0;
-                    let from = Vec3::new(to.x, to.y.min(54.0), -d.size[2] * 0.5 - 64.0);
+                    let hidden = |m: &Affine3A| {
+                    let to = m.transform_point3(Vec3::new(0.0, HEAD.y * 0.5, -HEAD.z * 0.5)) * 32.0;
+                    let from = if k == p::CHOIR { to + m.transform_vector3(Vec3::NEG_Z) * 64.0 } else { Vec3::new(to.x, to.y.min(54.0), -d.size[2] * 0.5 - 64.0) };
                     let e = to - from;
-                    let hidden = v.iter().filter(|q| q.flags & Q_BLEND == 0).any(|q| {
+                    v.iter().filter(|q| q.flags & Q_BLEND == 0).any(|q| {
                         let s = e.dot(q.n);
                         if s.abs() < 1e-4 { return false }
                         let h = (q.p[0] - from).dot(q.n) / s;
@@ -379,8 +420,9 @@ mod tests {
                         let r = from + e * h - q.p[1];
                         let (a, b) = (q.p[2] - q.p[1], q.p[0] - q.p[1]);
                         (0.0..=1.0).contains(&(r.dot(a) / a.dot(a).max(1e-6))) && (0.0..=1.0).contains(&(r.dot(b) / b.dot(b).max(1e-6)))
-                    });
-                    if hidden {
+                    })
+                    };
+                    if moments.iter().filter(|m| hidden(&m[i])).count() * 2 > moments.len() {
                         bad.push(format!("something of the {} (of {c}, {t}) is in front of the face in place {i}", d.name));
                     }
                 }

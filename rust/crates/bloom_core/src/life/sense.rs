@@ -748,7 +748,13 @@ impl Stage {
     }
     /// Say something aloud.
     pub fn utter(&mut self, a: &mut Live, to: Id, t: &Topic) {
-        let text = self.soc.small_talk(a.id, to, t, &mut a.rng);
+        let mut text = self.soc.small_talk(a.id, to, t, &mut a.rng);
+        // (nobody stands on a shelf and says what the next one has just said. There is something else, or there is nothing)
+        if matches!(t, Topic::Droid(..)) {
+            for _ in 0..4 { if self.plants.echoes(&text, self.time) { text = self.soc.small_talk(a.id, to, t, &mut a.rng) } }
+            if self.plants.echoes(&text, self.time) { return }
+            self.plants.is_said(&text, self.time);
+        }
         let loud = match t { Topic::Alarm | Topic::Fear | Topic::Halt | Topic::Threat | Topic::Pain => 1.0, Topic::Pray => 0.2, Topic::Arms(k, _) => say::loud(*k), Topic::Droid(k, _) => clockwork::loud(*k), _ => 0.5 };
         self.speak(a, to, text, loud);
         if let Topic::Arms(k, x) = t {

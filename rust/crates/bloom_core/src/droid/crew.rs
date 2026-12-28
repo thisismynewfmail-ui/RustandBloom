@@ -42,15 +42,15 @@ macro_rules! hand {
 pub(super) const LEGS: [Model; 9] = [
     hand!("hob" "Hob" 9000.0 Legs He "It was the stove of the canteen before the canteen was wanted for something else. They have never let it go out since, and it has never been told that it may not talk to the food."
         ["warm" "patient" "talkative"] [Labourer Smith Engineer]
-        Build { tall: 238.0, neck: 0.5, kilos: 720.0, } Paint { shell: 0x4A3A32, second: 0x2A2422, trim: 0xC8A060, glow: 0xFF6A1C, }
+        Build { tall: 238.0, neck: 0.5, kilos: 720.0, } Paint { shell: 0x3A3938, second: 0x5A3626, trim: 0xC8A060, glow: 0xFF6A1C, }
         Can { speed: 0.62, lift: 7.0, deft: 0.45, hit: 5.0, } Mind { extra: 0.80, agree: 0.34, passion: 0.85, bond: 0.40, } Labor labor hob),
     hand!("snips" "Snips" 6200.0 Legs She "Cut the uniforms for a hotel once. There are fewer guests now, and she has them all to herself."
         ["talkative" "nosy" "vain"] [Mechanic Tailor Labourer]
-        Build { tall: 214.0, neck: 3.4, kilos: 118.0, } Paint { shell: 0xA8A49A, second: 0x4A4644, trim: 0xB83A34, glow: 0xE8F0FF, }
+        Build { tall: 214.0, neck: 5.2, kilos: 118.0, } Paint { shell: 0xA8A49A, second: 0x4A4644, trim: 0xB83A34, joint: 0xB2B6BE, glow: 0xE8F0FF, }
         Can { speed: 1.15, lift: 1.6, deft: 1.70, hit: 2.6, } Mind { extra: 0.92, novelty: 0.76, neuro: 0.24, } Labor labor snips),
     hand!("forty" "Forty" 5400.0 Legs It "Keeps count. It has been asked what of, and said that that was not on the form."
         ["exact" "deadpan" "reserved"] [Labourer Porter Mechanic]
-        Build { tall: 226.0, neck: 1.0, kilos: 240.0, } Paint { shell: 0x5A5C58, second: 0x2E302E, trim: 0xD8D0B8, glow: 0xD8E0C8, }
+        Build { tall: 226.0, neck: 3.4, kilos: 240.0, } Paint { shell: 0x474A48, second: 0x2A2624, trim: 0xD8D0B8, joint: 0x86827C, glow: 0xD8E0C8, }
         Can { speed: 0.95, lift: 5.0, sight: 1.6, } Mind { extra: 0.20, consc: 0.96, open: 0.24, passion: 0.40, } Labor labor forty),
     hand!("rake" "Rake" 5800.0 Legs She "Goes over the heap by hand, since hands are what she is looking for."
         ["dreamy" "possessive" "loner"] [Labourer Porter]
@@ -58,11 +58,11 @@ pub(super) const LEGS: [Model; 9] = [
         Can { speed: 0.90, lift: 4.4, deft: 0.80, } Mind { extra: 0.36, open: 0.88, bond: 0.56, self_control: 0.40, } Labor labor rake),
     hand!("pestle" "Pestle" 7600.0 Legs He "One of his arms weighs as much as you do, and he has learnt to hold it up for a very long time."
         ["patient" "deadpan" "steady"] [Smith Labourer]
-        Build { tall: 232.0, neck: 0.4, kilos: 640.0, } Paint { shell: 0x3E444A, second: 0x22262A, trim: 0x9A8A6A, glow: 0xFFD8A0, }
+        Build { tall: 232.0, neck: 0.4, kilos: 640.0, } Paint { shell: 0x393E42, second: 0x4A2820, trim: 0xA08850, glow: 0xFFD8A0, }
         Can { speed: 0.70, lift: 9.0, deft: 0.40, hit: 7.5, guard: 0.92, } Mind { extra: 0.10, self_control: 0.96, passion: 0.60, } Labor labor pestle),
     hand!("deacon" "Deacon" 14000.0 Legs He "Reads them their particulars. He holds that nothing is ever lost, and has a place for all of it."
         ["proud" "disciplined" "eloquent"] [Engineer Clerk Captain]
-        Build { tall: 252.0, neck: 3.0, kilos: 190.0, } Paint { shell: 0x18181C, second: 0x2C2A30, trim: 0xD8B868, glow: 0xFFC860, }
+        Build { tall: 252.0, neck: 5.0, kilos: 190.0, } Paint { shell: 0x1C1C22, second: 0x2C2A30, trim: 0x8A6C34, joint: 0x78736E, glow: 0xFFC860, }
         Can { speed: 0.85, lift: 3.0, deft: 1.0, sight: 1.8, hearing: 1.8, } Mind { consc: 0.98, extra: 0.60, open: 0.70, aggro: 0.52, self_control: 0.95, learn: 0.85, } Labor labor deacon),
     hand!("bodkin" "Bodkin" 8800.0 Legs She "There were eleven of them, and they agreed on her. She will tell you whose hand that is, if you ask, and which of them did not agree."
         ["proud" "caring" "exact"] [Mechanic Tailor Medic]
@@ -70,17 +70,17 @@ pub(super) const LEGS: [Model; 9] = [
         Can { speed: 1.0, lift: 2.4, deft: 1.85, } Mind { bond: 0.50, agree: 0.20, passion: 0.88, extra: 0.62, neuro: 0.30, } Labor labor bodkin),
     hand!("clinker" "Clinker" 4800.0 Legs It "Fell in, the winter before last, and climbed out again. It says that you get used to it, and that you ought to try."
         ["cheerful" "hot-tempered" "reckless"] [Labourer Miner Smith]
-        Build { tall: 158.0, neck: 0.2, kilos: 420.0, } Paint { shell: 0x2A2624, second: 0x4A3228, trim: 0x8A5A34, glow: 0xFF5A14, }
+        Build { tall: 158.0, neck: 0.2, kilos: 420.0, } Paint { shell: 0x2A2624, second: 0xB4A684, trim: 0xB08A48, glow: 0xFF5A14, }
         Can { speed: 0.88, lift: 6.0, deft: 0.40, hit: 5.0, } Mind { extra: 0.90, novelty: 0.84, self_control: 0.18, consc: 0.36, passion: 0.90, } Labor labor clinker),
     hand!("ditto" "Ditto" 5200.0 Legs It "Never says anything of its own. If you have known somebody who came through here you have heard it before."
         ["mimic" "quiet" "watchful"] [Porter Labourer Courier]
-        Build { tall: 192.0, neck: 1.8, kilos: 96.0, } Paint { shell: 0xD8D0C4, second: 0x3A3638, trim: 0x8A2A30, glow: 0xF0ECE0, }
+        Build { tall: 192.0, neck: 3.4, kilos: 96.0, } Paint { shell: 0xC0B6A8, second: 0x322E30, trim: 0x742228, joint: 0x807A74, glow: 0xDAD6C4, }
         Can { speed: 1.30, lift: 2.2, deft: 1.2, hearing: 2.2, } Mind { extra: 0.30, open: 0.90, learn: 0.95, novelty: 0.70, aggro: 0.60, } Labor labor ditto),
 ];
 pub(super) const TRACKS: [Model; 1] = [
     hand!("lamprey" "Lamprey" 4400.0 Tracks It "Drinks what runs down. It is under the grating, and it has very good manners."
         ["polite" "patient" "sly"] [Caretaker Labourer Porter]
-        Build { tall: 96.0, neck: 0.8, kilos: 180.0, } Paint { shell: 0x2E3630, second: 0x1C201E, trim: 0x8A9A78, glow: 0xB8FF70, }
+        Build { tall: 100.0, neck: 0.8, kilos: 240.0, } Paint { shell: 0x4C5248, second: 0x3A3B38, trim: 0x8C7A34, joint: 0x7C7A72, glow: 0xCCE6A0, }
         Can { speed: 0.80, lift: 1.8, deft: 0.60, hit: 3.0, hearing: 2.0, } Mind { agree: 0.30, extra: 0.42, passion: 0.80, } Misc misc lamprey),
 ];
 

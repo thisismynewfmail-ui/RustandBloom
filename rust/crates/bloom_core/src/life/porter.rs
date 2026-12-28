@@ -152,8 +152,11 @@ impl Stage {
         if !matches!((t, v), (Trade::Reckon, Verb::Study) | (Trade::Till, Verb::Weigh) | (Trade::Fortune, Verb::Play) | (Trade::Door, Verb::Ring)) {
             return None;
         }
-        let who = self.whoever_is_in(q.id).into_iter().map(|v| v.1).find(|i| self.soc.p(*i).wakeful());
-        let Some(id) = who else {
+        let who = self.whoever_is_in(q.id).into_iter().find(|v| self.soc.p(v.1).wakeful());
+        // (the hands that go with the thing do it, whether there is anybody in it or not. To a fortune box there belongs a coin: `tells_fortune`)
+        let way = match t { Trade::Till => if self.stack_in_hand().is_some() { 1 } else { 2 }, _ => 0 };
+        if t != Trade::Fortune { self.soc.works.sets_off(q.id, way, who.map_or(0, |v| v.0)) }
+        let Some(id) = who.map(|v| v.1) else {
             return Some(Then::Say(match t {
                 Trade::Reckon => "The collar in the middle of it is empty. There is a cursor, and nobody behind it.",
                 Trade::Till => "The drawer comes out, and goes in again. Whoever knew what anything costs is not in it.",
@@ -201,6 +204,9 @@ impl Stage {
         let id = self.whoever_is_in(q.id).into_iter().map(|v| v.1).find(|i| self.soc.p(*i).wakeful())?;
         let l = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32);
         self.soc.p_mut(id).perch_mut().done += 1;
+        // (it opens. For somebody it does not want to see it shuts, and speaks through the door)
+        let shut = self.soc.p(id).tie(PLAYER).is_some_and(|t| t.like < -0.3 || t.fear > 0.5);
+        self.soc.works.sets_off(q.id, shut as u8, 0);
         self.cues(id, Cue::Greets, PLAYER);
         Some(format!("{}: \"{}\"", self.soc.p(id).given, self.who_is_in(l)))
     }

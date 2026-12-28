@@ -26,7 +26,7 @@ fn real(c: &Canvas, x: i32, y: i32, z: i32) -> State {
 }
 
 /// Every surface of a drawing, and which of them somebody coming in from the street gets to.
-pub(super) struct Walk {
+pub(crate) struct Walk {
     w: i32,
     d: i32,
     below: i32,
@@ -39,7 +39,7 @@ impl Walk {
         Walk::among(c, &[])
     }
     /// The same, with something in the way besides that is no furniture: a belt.
-    pub(super) fn among(c: &Canvas, more: &[[f32; 6]]) -> Walk {
+    pub(crate) fn among(c: &Canvas, more: &[[f32; 6]]) -> Walk {
         // (nobody who works there walks through a machine, wherever there may be room for that; but in under a crane they do, between its legs)
         let mut furn: Vec<[f32; 6]> = vec![];
         for q in c.props.iter().filter(|q| stands_there(q.kind)) {
@@ -115,7 +115,7 @@ impl Walk {
         }
     }
     /// Has anybody been within arm's reach of there?
-    pub(super) fn near(&self, x: i32, y: i32, z: i32) -> bool {
+    pub(crate) fn near(&self, x: i32, y: i32, z: i32) -> bool {
         (-1..=1).any(|a| (-1..=1).any(|b| self.at(x + a, z + b).any(|i| self.seen[i] && (self.v[i].y as i32 - self.below - y).abs() <= 1)))
     }
     /// Has anybody stood with their feet in this cell, or on the stair just under it?
@@ -402,6 +402,10 @@ fn tidy(c: &mut Canvas) -> usize {
                 || boxes.iter().enumerate().any(|(j, o)| j != i && (o[4] - p[1]).abs() < 0.2 && p[0] > o[0] - 0.1 && p[0] < o[3] + 0.1 && p[2] > o[2] - 0.1 && p[2] < o[5] + 0.1);
             if q.kind == props::p::BOAT {
                 return Some(p); // afloat, or drawn up
+            }
+            // (points lie in a rail, and a crane runs on one of its own: whatever belongs to a plant and does not stand on a floor hangs where it was hung. Up against a wall it is no use to anybody)
+            if !d.solid && !c.tracks.is_empty() && crate::world::rig::of(q.kind).is_some_and(|r| !r.ways.is_empty()) {
+                return Some(p);
             }
             if d.solid || matches!(d.what, Use::Sit(_) | Use::Sleep(_)) {
                 return (stands && !full_opaque(real(c, p[0].floor() as i32, (p[1] + 0.3).floor() as i32, p[2].floor() as i32))).then_some(p);

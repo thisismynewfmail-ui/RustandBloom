@@ -26,15 +26,18 @@ pub mod hose;
 pub mod jaw;
 pub mod ladle;
 pub mod library;
+pub mod parlour;
 pub mod picker;
 pub mod points;
 pub mod quench;
 pub mod reader;
 pub mod separator;
+pub mod shelves;
 pub mod splicer;
 pub mod spread;
 pub mod stacker;
 pub mod stitcher;
+pub mod street;
 pub mod stuff;
 pub mod sump;
 pub mod teeth;
@@ -46,4 +49,4 @@ pub mod winder;
 pub mod yoke;
 
 /// Every rig there is, file by file.
-pub static ALL: [&[Rig]; 34] = [&assayer::RIGS, &belts::RIGS, &blanker::RIGS, &caster::RIGS, &choir::RIGS, &compactor::RIGS, &crown::RIGS, &crucible::RIGS, &desk::RIGS, &front::RIGS, &grab::RIGS, &hammer::RIGS, &hanger::RIGS, &hose::RIGS, &jaw::RIGS, &ladle::RIGS, &library::RIGS, &picker::RIGS, &points::RIGS, &quench::RIGS, &reader::RIGS, &separator::RIGS, &splicer::RIGS, &spread::RIGS, &stacker::RIGS, &stitcher::RIGS, &sump::RIGS, &teeth::RIGS, &throat::RIGS, &twinner::RIGS, &valet::RIGS, &weigh::RIGS, &winder::RIGS, &yoke::RIGS];
+pub static ALL: [&[Rig]; 37] = [&assayer::RIGS, &belts::RIGS, &blanker::RIGS, &caster::RIGS, &choir::RIGS, &compactor::RIGS, &crown::RIGS, &crucible::RIGS, &desk::RIGS, &front::RIGS, &grab::RIGS, &hammer::RIGS, &hanger::RIGS, &hose::RIGS, &jaw::RIGS, &ladle::RIGS, &library::RIGS, &parlour::RIGS, &picker::RIGS, &points::RIGS, &quench::RIGS, &reader::RIGS, &separator::RIGS, &shelves::RIGS, &splicer::RIGS, &spread::RIGS, &stacker::RIGS, &stitcher::RIGS, &street::RIGS, &sump::RIGS, &teeth::RIGS, &throat::RIGS, &twinner::RIGS, &valet::RIGS, &weigh::RIGS, &winder::RIGS, &yoke::RIGS];

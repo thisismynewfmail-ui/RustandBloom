@@ -328,7 +328,8 @@ impl M {
                 // out, for whatever goes up; and that turned by as much as the line is
                 let mid = (k as f32 + 0.5) / n as f32 * std::f32::consts::TAU;
                 let out = (x * mid.cos() + z * mid.sin()) * (b[1] - a[1]) - w * (b[0] - a[0]);
-                let face = (q[1] - q[0]).cross(q[2] - q[1]) + (q[2] - q[1]).cross(q[3] - q[2]);
+                // (by its two diagonals: in the middle of a lid two of the corners are one)
+                let face = (q[2] - q[0]).cross(q[3] - q[1]);
                 v.push((if face.dot(out) < 0.0 { [q[3], q[2], q[1], q[0]] } else { q }, from));
             }
             from += l;

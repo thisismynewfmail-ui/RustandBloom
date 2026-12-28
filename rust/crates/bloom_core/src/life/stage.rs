@@ -1677,7 +1677,18 @@ impl Stage {
                 }
                 // whoever has it on them goes to the side where it is seen to; whoever comes about somebody else goes to the counter
                 let own = self.soc.p(a.id).made();
-                if !own {
+                if self.soc.only_looks(a.id) {
+                    // from one thing to the next, with their hands behind them, and longest before whatever looks back
+                    let mut v = self.about(to, 17.0, 5.0, |q| matches!(q.kind, p::PLINTH | p::ARM_RACK | p::LEG_RACK | p::PART_BIN | p::TRUNK_RAIL) || crate::world::berths::rack(q.kind));
+                    for _ in 0..3 {
+                        if v.is_empty() { break }
+                        let q = v.swap_remove(self.rng.below(v.len()));
+                        let secs = self.rng.range(4.0, 8.0) + if crate::world::berths::rack(q.kind) { 5.0 } else { 0.0 };
+                        s.push_back(Step::Go { to: q.pos.into(), ok: 1.8, pace: Pace::Stroll });
+                        s.push_back(Step::Face(q.pos.into()));
+                        s.push_back(Step::Do { act: *self.rng.pick(&[Act::Think, Act::LookAround, Act::Think]), secs, at: Some(Vec3::from(q.pos) + Vec3::Y * 1.3) });
+                    }
+                } else if !own {
                     // (and first of all along the window)
                     if let Some(q) = self.find_prop(to, 14.0, |q| q.kind == p::PLINTH || crate::world::berths::rack(q.kind)) {
                         s.push_back(Step::Go { to: q.pos.into(), ok: 1.9, pace: Pace::Stroll });

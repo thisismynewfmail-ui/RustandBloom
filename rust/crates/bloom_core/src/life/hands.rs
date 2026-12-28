@@ -1845,6 +1845,7 @@ impl Stage {
         t.trust = (t.trust + 0.01).min(1.0);
         t.known = (t.known + 0.02).min(1.0);
         self.events.push(Event::Sound { name: "coin", at: self.you.pos + Vec3::Y, loud: 0.4 });
+        self.rings_up(self.you.pos);
         Ok(bill)
     }
     /// A present. They remember who gave it and what it was worth.

@@ -248,7 +248,7 @@ impl Stage {
             return if a.is_none_or(|a| a.tend.fed) { "on the lead" } else { "looking for a socket" }.into();
         }
         if e.goal == super::mind::Goal::Refit {
-            return if p.made() { "waiting to be seen to" } else { "seeing about a part" }.into();
+            return if self.soc.only_looks(id) { "having a look round" } else if p.made() { "waiting to be seen to" } else { "seeing about a part" }.into();
         }
         let what = doing(e.goal);
         if what == Doing::Sleeping && e.lot.is_none() {

@@ -150,6 +150,11 @@ func _player3(far: float, dull := -7.0) -> Voice:
 
 # ------------------------------------------------------------- having them ready
 
+## The same for whatever else is going to be wanted all at once: a cellar full of machines.
+func have_ready(names: PackedStringArray) -> void:
+	_order(names)
+
+
 func _order(names: PackedStringArray) -> void:
 	var v := PackedStringArray()
 	for n in names:
@@ -169,7 +174,8 @@ func _fetch(most: int) -> void:
 		if not _made.has(v[i]):
 			_made[v[i]] = []
 		_made[v[i]].append(v[i + 2])
-		if _made[v[i]].size() >= (1 if v[i].begins_with("arm.on.") else 3):
+		# (of what goes round there is only one)
+		if _made[v[i]].size() >= (1 if v[i + 2].loop_mode != AudioStreamWAV.LOOP_DISABLED else 3):
 			_owed.erase(v[i])
 			# (and there may be something more like the rest now)
 			_instead.clear()

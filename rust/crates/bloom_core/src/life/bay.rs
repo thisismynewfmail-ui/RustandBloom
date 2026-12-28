@@ -488,7 +488,8 @@ impl Society {
             if let Some(id) = self.works.jobs[k].whom() {
                 // (whoever has gone for a walk meanwhile is not worked on)
                 let begun = matches!(self.works.jobs[k].what, Held::New(..));
-                if !begun && !self.is_in(id, l) || self.works.jobs.iter().any(|j| j.has(id) && j.stand != 0) {
+                // (nor whoever sits in one of those machines just now)
+                if !begun && !self.is_in(id, l) || self.works.jobs.iter().any(|j| j.has(id) && j.stand != 0) || self.works.engines.iter().any(|e| e.who.contains(&id)) {
                     continue;
                 }
                 // (the player stays on their feet, and may look about in there meanwhile)
@@ -615,7 +616,9 @@ impl Society {
             return None;
         }
         let all = self.places_in(l);
-        all.iter().find(|q| ok(q.kind) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied()
+        // (in the silo there are some who are nobody any more, and they have their places all the same)
+        let dark = |q: &berths::Place| q.kind == p::CHOIR && self.mill(l).zip(self.floor_of(l)).is_some_and(|(m, f)| f.stands.iter().position(|s| s.q.id == q.prop).is_some_and(|k| m.kept(k).any(|o| o.0 == q.place)));
+        all.iter().find(|q| ok(q.kind) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place) && !dark(q)).copied()
     }
     /// Somebody who is only a head sits in such a place from now on, and does whatever is done there (`Perch::kind`: a lamp nobody knows to be a lamp
     /// gives no light).
@@ -628,6 +631,7 @@ impl Society {
             if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
                 d.berth = Berth::Set(s.prop, s.place);
             }
+            self.noted(id);
             self.works.touched.push(id);
         } else {
             self.put_android(id, Berth::Set(s.prop, s.place), s.at);
@@ -932,7 +936,7 @@ impl Society {
 }
 
 /// How much of the price of a new one goes into it: what is bought in. The rest is wages, and what is left.
-const STUFF: f32 = 0.5;
+pub(super) const STUFF: f32 = 0.5;
 /// What a house that makes them has behind it, by how good a house it is. What stands in its window costs what some people see in a year, and
 /// all of that has to be bought in before anybody buys any of it.
 fn behind_it(tier: u8) -> f32 {
@@ -1203,6 +1207,7 @@ impl Stage {
         }
         let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        self.rings_up(at);
         // (nobody at the bench now is a reason to say so, and not a reason to say no)
         if by == PLAYER && self.soc.at_work(l).is_empty() {
             self.toast(Tone::Word, "There is nobody at the bench just now. They will see to it when there is.");
@@ -1298,6 +1303,7 @@ impl Stage {
         }
         let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        self.rings_up(at);
         if by == PLAYER {
             self.toast(Tone::Harm, format!("\u{a4}{:.2}. {given} looks at you, and then at the counter.", -d.bill));
         }
@@ -1393,6 +1399,7 @@ impl Stage {
         }
         let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.5 });
+        self.rings_up(at);
         match what {
             Wanted::Standing(id) => {
                 if !self.soc.bought(id, by, l, price) {

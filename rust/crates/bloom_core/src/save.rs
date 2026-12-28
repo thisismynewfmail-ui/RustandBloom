@@ -687,9 +687,6 @@ impl Keeper {
         }
         soc.raise_sites();
         soc.mend_places();
-        if !b.dug {
-            soc.yards_are_opened();
-        }
         soc.notable = b.notable;
         soc.known = b.known.into_iter().collect::<FxHashSet<_>>();
         for (i, v) in b.trail {
@@ -778,6 +775,10 @@ impl Keeper {
         st.release_the_young();
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
         st.soc.works = crate::life::works::Works { stocked: true, ..b.works };
+        if !b.dug {
+            // (there were only sheds then. It can only be done when the books of the works are open: some of them go straight down)
+            st.soc.yards_are_opened();
+        }
         st.soc.custody = b.custody;
         if !b.armed {
             // a world from before any two swords were different
@@ -1054,7 +1055,8 @@ mod tests {
         let (old, fresh) = (all(&again[0].soc), all(&new));
         assert!(old.len() == fresh.len() && old.iter().zip(&fresh).filter(|(a, b)| a == b).count() * 5 > fresh.len() * 4);
         let window = |s: &crate::life::society::Society| s.people[n..].iter().filter(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())).count();
-        assert!(window(&again[0].soc) > 8 && again[0].soc.works.stocked && window(&again[0].soc) == window(&new));
+        let (now, then) = (window(&again[0].soc), window(&new));
+        assert!(now > 8 && again[0].soc.works.stocked && now == then, "{now} in the windows, and in a new world {then}");
         for p in &again[0].soc.people[n..] {
             assert!(again[0].soc.towns[p.town as usize].folk.contains(&p.id) && !p.haunts.is_empty() && again[0].soc.errands[p.id as usize].is_some(), "{} does not know where it is", p.name());
         }

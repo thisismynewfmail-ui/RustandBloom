@@ -26,7 +26,6 @@ var _wheels := {}  # which cart, which sound: its player, and how loud it means 
 var _wheel_t := 0.0
 var _mute := {}  # who has no breath left for words, and until when
 var _forged := false
-var _forge := []  # what is to be heard of a plant, and has not been sent for yet
 ## everything weapons say, and whoever they are used on: `arms_noise.gd` has all of it, and is told of it by `blaze.gd`
 var arms: Node3D = preload("res://scripts/arms_noise.gd").new()
 
@@ -247,7 +246,9 @@ func _bed(n: String, v: float, dt: float) -> void:
 		return
 	if not p.playing:
 		if not _cache.has(n):
-			var s: Variant = BloomArt.noise(n, 1)
+			var s: Variant = arms.ready_made(n)
+			if s == null:
+				s = BloomArt.noise(n, 1)
 			if s == null:
 				return
 			_cache[n] = s
@@ -282,9 +283,7 @@ func _air(dt: float) -> void:
 	# (eighty noises, and none of them is to be late the first time)
 	if not _forged and a.get("plant_front", 0.0) + a.get("plant_well", 0.0) + a.get("plant_deep", 0.0) > 0.004:
 		_forged = true
-		_forge = Array(BloomArt.foundry())
-	if not _forge.is_empty() and Engine.get_process_frames() % 5 == 0:
-		_get_sound(_forge.pop_back())
+		arms.have_ready(BloomArt.foundry())
 	var me: Dictionary = game.hud.me if game.playing else {}
 	_bed("heart", clampf(me.get("pain", 0.0) + (1.0 - me.get("blood", 1.0)) * 1.4 + me.get("foes", 0) * 0.2 - 0.25, 0.0, 0.8) if me.size() > 0 else 0.0, dt)
 	_wild_t -= dt
@@ -314,7 +313,9 @@ func _rolling(dt: float) -> void:
 						if _wheels.size() >= 34 or s[2] < 0.02:
 							continue
 						if not _cache.has(s[0]):
-							var made: Variant = BloomArt.noise(s[0], 1)
+							var made: Variant = arms.ready_made(s[0])
+							if made == null:
+								made = BloomArt.noise(s[0], 1)
 							if made == null:
 								continue
 							_cache[s[0]] = made

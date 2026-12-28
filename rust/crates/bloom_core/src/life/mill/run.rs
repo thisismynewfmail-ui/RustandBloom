@@ -15,7 +15,7 @@ use glam::Vec3;
 
 /// How far apart they hang on the rail, and lie on a belt, metres.
 pub const GAP: f32 = 2.5;
-const BELT_GAP: f32 = 0.85;
+pub const BELT_GAP: f32 = 0.85;
 /// Longer than this it has not been looked at: minutes. (While somebody is near, the stage sees to it twenty times a second.)
 const AWAY: f64 = 1.6;
 /// And longer than this nobody goes through it second by second any more.
@@ -37,17 +37,19 @@ impl Society {
                 continue;
             }
             self.run_mill(k, (gap / RATE) as f32, 1.0);
+            // (nobody has been there to hear any of it)
+            self.works.mills[k].news.clear();
             self.works.mills[k].seen = now;
         }
     }
     /// The houses that have one, in order.
-    pub(in crate::life) fn yards(&self) -> Vec<Place> {
+    pub fn yards(&self) -> Vec<Place> {
         let mut v: Vec<Place> = self.lots.iter().filter(|(l, f)| f.trade == crate::civ::arch::RECYCLER && self.land.stands(**l)).map(|q| *q.0).collect();
         v.sort_unstable();
         v
     }
     /// Which of the plants is in that house. If nobody has asked for it yet, it is there from now on.
-    pub(in crate::life) fn mill_at(&mut self, l: Place) -> Option<usize> {
+    pub fn mill_at(&mut self, l: Place) -> Option<usize> {
         let f = self.floor(l)?;
         if f.stands.is_empty() {
             return None;
@@ -63,6 +65,13 @@ impl Society {
             self.works.mills[k].refit(&f);
         }
         for (i, q) in self.works.mills[k].stations.iter_mut().enumerate() { q.seed = i as u32 * 0x9E37 + 77 }
+        // (a world has been opened: what each of them is like is not written down, for it can be seen by looking)
+        let bare: Vec<u32> = self.works.mills[k].loads.iter().filter(|l| l.cargo.is_none() && l.what != What::Yoke).map(|l| l.id).collect();
+        if !bare.is_empty() {
+            let mut m = std::mem::take(&mut self.works.mills[k]);
+            for id in bare { m.measured(self, id); }
+            self.works.mills[k] = m;
+        }
         if !self.works.mills[k].begun {
             self.works.mills[k].begun = true;
             self.first_morning(k, &f);
@@ -70,7 +79,7 @@ impl Society {
         Some(k)
     }
     /// So many seconds of one of them, so many at a time.
-    pub(in crate::life) fn run_mill(&mut self, k: usize, secs: f32, step: f32) {
+    pub fn run_mill(&mut self, k: usize, secs: f32, step: f32) {
         let l = self.works.mills[k].lot;
         let Some(f) = self.floor(l) else { return };
         // (it is out of the books meanwhile, for what it does to people goes through all of them)
@@ -106,7 +115,9 @@ impl Mill {
     /// A little of it.
     pub(super) fn tick(&mut self, s: &mut Society, f: &Floor, h: f32) {
         self.t += h as f64;
-        self.whoever_is_gone(s);
+        // (with nobody there to see it whoever has a hand on a lever takes it off again all the same. On the stage there is a word to it: `teases`)
+        if h > 0.11 { self.goes_on_after_all(); }
+        self.whoever_is_gone(s, f);
         for k in 0..self.stations.len() {
             self.turn(s, f, k, h);
         }
@@ -130,7 +141,7 @@ impl Mill {
     }
 
     /// Whoever has been taken off it, or got away, or is not alive any more, is not on it.
-    fn whoever_is_gone(&mut self, s: &mut Society) {
+    fn whoever_is_gone(&mut self, s: &mut Society, f: &Floor) {
         for k in (0..self.loads.len()).rev() {
             let Some(id) = self.loads[k].what.who() else { continue };
             let there = s.p(id).alive() && s.p(id).droid.as_ref().is_some_and(|d| d.berth == crate::droid::Berth::Line(self.loads[k].id));
@@ -138,8 +149,8 @@ impl Mill {
                 continue;
             }
             match self.loads[k].spot {
-                // the yoke they hung in goes on without them
-                Spot::On { .. } if self.loads[k].waits == 0 && !self.loads[k].cargo.is_some_and(|c| c.sort != crate::world::rig::Sort::Body) => {
+                // the yoke they hung in goes on without them. (On a belt there is none, and in the shaft it would lie in everybody's way)
+                Spot::On { line, .. } if f.lines[line as usize].t.how == How::Rail && self.loads[k].waits == 0 => {
                     (self.loads[k].what, self.loads[k].cargo) = (What::Yoke, None);
                 }
                 _ => { self.drop(k); }
@@ -181,6 +192,8 @@ impl Mill {
         if self.stations[k].idle() {
             self.stations[k].rest += h;
             if goes {
+                // (whoever it was working on has been taken from it, and here is their arm)
+                if self.stations[k].hands.iter().any(|h| *h != 0) { self.finished(s, f, k); }
                 self.looks_for_work(s, f, k);
             }
             return;
@@ -199,6 +212,8 @@ impl Mill {
                 }
                 left -= (due - q.t).max(0.0);
                 q.t = q.t.max(due);
+                // (whoever it was: they may be nobody any more when it has been done)
+                let who = self.whoever_is_in(k).unwrap_or(0);
                 if !self.does(s, f, k, b) {
                     // there is nobody to take it: it stands there with it
                     let q = &mut self.stations[k];
@@ -211,7 +226,6 @@ impl Mill {
                 }
                 q.did = true;
                 if b.does != Does::Nothing {
-                    let who = self.held(k, 0).and_then(|l| l.what.who()).unwrap_or(0);
                     self.say(News::Did { st: k as u8, who });
                 }
             }
@@ -246,7 +260,9 @@ impl Mill {
 
     /// It has nothing in its hands: is there anything before it that it wants?
     fn looks_for_work(&mut self, s: &mut Society, f: &Floor, k: usize) {
-        if self.on_request(s, f, k) {
+        // (first whoever is right before it: they lie where it would put the next one down)
+        let stepping = self.is_stepping_up(s, f, k);
+        if !stepping && self.on_request(s, f, k) {
             return;
         }
         let mut next: Option<u32> = self.at_the_counter(f, k);
@@ -258,7 +274,8 @@ impl Mill {
             }
             let t = &f.lines[line as usize];
             let last = t.end == To::Stand(k as u8) && at >= t.t.long() - 0.03;
-            if !last && !t.stops.iter().any(|q| q.stand == k as u8 && (q.s - at).abs() < 0.03) {
+            // (whoever is only going by, because the next one that does the same has nothing to do, is let go by)
+            if !last && !t.stops.iter().any(|q| q.stand == k as u8 && (q.s - at).abs() < 0.03 && !self.further_on(f, line as usize, q.stand, q.s)) {
                 continue;
             }
             if self.wanted(s, f, k, l.id) {
@@ -277,6 +294,9 @@ impl Mill {
         }
         if let Some(id) = over {
             return self.is_passed_over(s, f, k, id);
+        }
+        if stepping {
+            return;
         }
         self.sees_to_its_own(s, f, k);
     }
@@ -299,7 +319,8 @@ impl Mill {
         if plan.is_empty() {
             return false;
         }
-        let from = self.pose(f, &self.loads[n], 0.0).map(|g| g.at);
+        // (from where they are just now: somebody may still be lifting them up to it)
+        let from = self.grip(f, &self.loads[n], 0.0).map(|g| g.at);
         // whoever hung on the rail leaves their yoke there
         if let Spot::On { line, s: at } = self.loads[n].spot {
             if f.lines[line as usize].t.how == How::Rail {
@@ -312,7 +333,7 @@ impl Mill {
         // (whoever has been standing in the queue steps up by themselves)
         let walks = matches!(self.loads[n].spot, Spot::Kept { st, .. } if f.stands[st as usize].q.kind == p::WAIT_MARK);
         let l = &mut self.loads[n];
-        (l.spot, l.was, l.fresh, l.cargo) = (Spot::In { st: k as u8, hand: 0 }, from, 0.0, Some(c));
+        (l.spot, l.was, l.fresh, l.to, l.cargo) = (Spot::In { st: k as u8, hand: 0 }, from, 0.0, c.to, Some(c));
         l.ease = if walks { 1.3 } else { super::view::EASE };
         let q = &mut self.stations[k];
         q.sets_out(way, plan, dice, Some(c));
@@ -381,53 +402,87 @@ impl Mill {
         let v = line.t.speed * if line.t.how == How::Chute { 1.0 } else { q.run * pace };
         q.far += (v * h) as f64;
         let long = line.t.long();
-        let gap = if line.t.how == How::Rail { GAP } else if line.t.how == How::Chute { 0.3 } else { BELT_GAP };
+        let gap = if f.cold == Some(k as u8) { super::cold::CLOSE } else if line.t.how == How::Rail { GAP } else if line.t.how == How::Chute { 0.3 } else { BELT_GAP };
         let mut order: Vec<(f32, u32)> = self.loads.iter().filter_map(|l| match l.spot { Spot::On { line, s } if line as usize == k => Some((s, l.id)), _ => None }).collect();
         if order.is_empty() {
             return;
         }
         order.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let puts: Vec<f32> = if line.t.how == How::Belt { self.wants_to_put_down(f, k) } else { vec![] };
         // (whoever comes last on one that goes round has the first before them)
         let mut ahead = if line.t.round && order.len() > 1 { order[order.len() - 1].0 + long } else { f32::MAX };
         for (at, id) in order {
             let mut to = (at + v * h).min((ahead - gap).max(at));
             // ---- somebody has come for whoever hangs there: a yoke that waits does not go anywhere
             let Some(l) = self.load(id) else { continue };
-            if l.waits != 0 {
+            // (and no longer than that has them: whoever has come out of it as something else, or by another door, is not going to need it any more)
+            let waits = l.waits != 0 && self.load(l.waits).is_some_and(|o| matches!(o.spot, Spot::In { .. }));
+            let (yoke, stale) = (l.what == What::Yoke, l.waits != 0 && !waits);
+            if waits {
                 to = at;
             }
-            let yoke = l.what == What::Yoke;
+            if stale { if let Some(l) = self.load_mut(id) { l.waits = 0 } }
             if !yoke {
-                for q in line.stops.iter().filter(|q| q.s >= at - 1e-3 && q.s <= to) {
-                    if self.wanted(s, f, q.stand as usize, id) && !self.further_on(f, k, q.stand, q.s) {
+                for q in line.stops.iter().filter(|q| q.s >= at - 1e-3 && q.hold <= to) {
+                    if !self.wanted(s, f, q.stand as usize, id) || self.further_on(f, k, q.stand, q.s) {
+                        continue;
+                    }
+                    // (whoever is on that step already, and finds that it has got its hands full after all, goes by. It wants to put that down just there)
+                    if q.hold < q.s && at > q.hold + 0.02 && !self.stations[q.stand as usize].idle() {
+                        continue;
+                    }
+                    // (it takes the last step when there is nobody on it and somebody has their hands free)
+                    if q.hold < q.s && at <= q.hold + 0.02 && !self.may_step_up(k, q, id) {
+                        to = q.hold.max(at);
+                        break;
+                    }
+                    if q.s <= to {
                         to = q.s;
                         break;
                     }
                 }
             }
-            let mut gone = false;
-            for (fs, other) in line.forks.iter().filter(|q| q.0 > at && q.0 <= to) {
-                if self.turns_off(s, f, *other, id) && self.room(*other as usize, 0.0, gap, f) {
-                    self.moves_to(id, *other, to - fs);
-                    gone = true;
+            // ---- somebody beside the belt has something to put down, and no gap to put it into: whoever is not past that yet lets them
+            if line.t.how == How::Belt {
+                for put in &puts {
+                    if at < put - 0.55 && to > put - 0.55 { to = (put - 0.55).max(at) }
+                }
+            }
+            let (mut gone, till) = (false, to);
+            for (fs, other) in line.forks.iter().filter(|q| q.0 > at && q.0 <= till) {
+                if self.turns_off(s, f, *other, id) {
+                    if self.room(*other as usize, 0.0, gap, f) {
+                        self.moves_to(id, *other, to - fs);
+                        gone = true;
+                    } else {
+                        // (there is somebody there. They wait, and do not go wherever the others go)
+                        to = (fs - 1e-3).max(at);
+                    }
                     break;
                 }
             }
             if gone {
                 continue;
             }
+            // (an empty yoke goes where the rail goes, and no further: there is a hook for them on the wall)
+            if yoke && !waits && !line.t.round && to >= long && !matches!(line.end, To::Track(t, _) if f.lines[t as usize].t.how == How::Rail) {
+                if let Some(n) = self.loads.iter().position(|q| q.id == id) { self.drop(n); }
+                continue;
+            }
             if !line.t.round && to >= long {
                 match line.end {
-                    // (a chain has trays, and one has to wait for the next)
-                    To::Track(t, _) if f.lines[t as usize].t.how == How::Lift => {
-                        if let Some(at) = self.tray(t as usize, f.lines[t as usize].t.speed * h).filter(|at| self.room(t as usize, *at, gap, f)) {
-                            self.moves_to(id, t, at);
+                    // (a chain has trays, and one has to wait for the next, there where one is)
+                    To::Track(t, up) if f.lines[t as usize].t.how == How::Lift => {
+                        if let Some(d) = self.tray(t as usize, up, f.lines[t as usize].t.speed * h).filter(|d| self.room(t as usize, up + *d, gap, f)) {
+                            self.moves_to(id, t, up + d);
                             continue;
                         }
                         to = long;
                     }
-                    To::Track(t, at) if self.room(t as usize, at, gap, f) => {
-                        self.moves_to(id, t, at + to - long);
+                    // (it falls fast, and lies still at once: how far it is carried on goes by what carries it from there)
+                    To::Track(t, at) if self.room(t as usize, at + (to - long) * (f.lines[t as usize].t.speed / line.t.speed.max(0.01)).min(1.0), if f.cold == Some(t) { super::cold::CLOSE } else { gap }, f) => {
+                        self.moves_to(id, t, at + (to - long) * (f.lines[t as usize].t.speed / line.t.speed.max(0.01)).min(1.0));
+                        if f.cold == Some(t) { let now = self.t; if let Some(l) = self.load_mut(id) { l.hung = now } }
                         continue;
                     }
                     To::Nowhere => {
@@ -447,10 +502,21 @@ impl Mill {
             l.swings(now, h);
         }
     }
-    /// Has one of the trays of that chain just come by, down where things are put on it? Then how far on it is by now, metres. (`world::rigs::points` draws the chain
+    /// Where along that belt somebody stands just now with something in their hand that is to go on it, and it is time.
+    fn wants_to_put_down(&self, f: &Floor, line: usize) -> Vec<f32> {
+        self.stations.iter().enumerate().filter_map(|(st, q)| {
+            let b = q.beat();
+            let Does::Gives(h, port) = b.does else { return None };
+            if q.did || q.idle() || q.hands[h.min(7) as usize] == 0 || q.t + 0.05 < b.secs * b.when {
+                return None;
+            }
+            match f.stands[st].outs.get(port as usize) { Some(To::Track(k, put)) if *k as usize == line => Some(*put), _ => None }
+        }).collect()
+    }
+    /// Has one of the trays of that chain just come by, `up` metres along it, where something is waiting to be put on it? Then how far on it is by now, metres. (`world::rigs::points` draws the chain
     /// by the same count: two metres from one to the next, and the first of them where the chain began.)
-    fn tray(&self, line: usize, step: f32) -> Option<f32> {
-        let past = (self.lines[line].far as f32 - 0.75).rem_euclid(2.0);
+    fn tray(&self, line: usize, up: f32, step: f32) -> Option<f32> {
+        let past = (self.lines[line].far - 0.75 - up as f64).rem_euclid(2.0) as f32;
         (past <= step + 0.02).then_some(past)
     }
     fn moves_to(&mut self, id: u32, line: u8, s: f32) {
@@ -463,6 +529,18 @@ impl Mill {
         let long = f.lines[line].t.long();
         !self.loads.iter().any(|l| match l.spot {
             Spot::On { line: k, s: at } if k as usize == line => { let d = (at - s).abs(); d < gap * 0.9 || f.lines[line].t.round && long - d < gap * 0.9 }
+            _ => false,
+        })
+    }
+    /// Before a machine that takes things off a belt: may the next of them come up to it?
+    fn may_step_up(&self, line: usize, q: &super::floor::Stop, id: u32) -> bool {
+        let m = &self.stations[q.stand as usize];
+        m.idle() && m.halt.is_none() && m.asked.is_none() && !self.loads.iter().any(|l| l.id != id && matches!(l.spot, Spot::On { line: k, s } if k as usize == line && s > q.hold + 0.02 && s < q.s + 0.6))
+    }
+    /// Is somebody on that step now, whom it wants?
+    fn is_stepping_up(&self, s: &Society, f: &Floor, k: usize) -> bool {
+        self.loads.iter().any(|l| match l.spot {
+            Spot::On { line, s: at } if l.what != What::Yoke => f.lines[line as usize].stops.iter().any(|q| q.stand == k as u8 && q.hold < q.s && at > q.hold + 0.02 && at < q.s + 0.03) && self.wanted(s, f, k, l.id),
             _ => false,
         })
     }
@@ -484,7 +562,7 @@ impl Mill {
 
 impl Load {
     pub fn new(id: u32, what: What, spot: Spot, seed: u32) -> Load {
-        Load { id, what, spot, fate: Fate::New, seen_to: 0, from: 0, since: 0.0, wish: None, hand: 0, seen_by: vec![], shown: 0.0, seed, waits: 0, turn: still(), off: [0.0; 3], was: None, fresh: 9.0, ease: super::view::EASE, swing: [0.0; 4], v: 0.0, cargo: None, to: 0, passed: 0 }
+        Load { id, what, spot, fate: Fate::New, seen_to: 0, from: 0, since: 0.0, wish: None, hand: 0, seen_by: vec![], shown: 0.0, seed, waits: 0, turn: still(), off: [0.0; 3], was: None, fresh: 9.0, ease: super::view::EASE, swing: [0.0; 4], v: 0.0, cargo: None, to: 0, passed: 0, hung: 0.0 }
     }
     /// Whoever hangs lags behind when it starts, and goes on when it stops.
     fn swings(&mut self, v: f32, h: f32) {

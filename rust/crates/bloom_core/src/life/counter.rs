@@ -218,6 +218,7 @@ impl Stage {
             a.wield.manner = manner;
             a.hold = [0; 2];
             self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 });
+            self.rings_up(a.pos);
             return true;
         }
         let f = q.facts();
@@ -231,6 +232,7 @@ impl Stage {
         }
         a.feel("joy", 0.2);
         self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 });
+        self.rings_up(a.pos);
         a.wield.stow();
         true
     }

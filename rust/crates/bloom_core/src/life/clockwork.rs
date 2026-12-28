@@ -1139,7 +1139,13 @@ pub fn pet_name(kid: Id, it: &Person) -> String {
 /// Put into words by `a`, for `b`: by one of them, or by somebody who was born. Which part it is about, if it is about one.
 pub fn said(s: &Society, a: Id, b: Id, k: Cog, seat: Option<Seat>, r: &mut Rng) -> String {
     match Case::new(s, a, b, seat) {
-        Some(m) => said_by(&m, k, r),
+        Some(m) => {
+            // (whoever has been through a press has mostly that to speak of)
+            if m.d.press.is_some() && k.chat() && r.chance(0.55) {
+                if let Some(l) = super::gloat::cubed(s, a, r) { return l }
+            }
+            said_by(&m, k, r)
+        }
         None => {
             // (whoever is not one of them has nothing to say about being one)
             let k = if k.folks() { k } else if s.p(b).made() { Cog::Civil } else { Cog::Of };
@@ -2051,7 +2057,8 @@ impl Stage {
                 (Berth::Bagged(_), Berth::Held(w)) => say.push((Cog::Aired, None, w)),
                 (_, Berth::Held(w)) => say.push((Cog::Lifted, None, w)),
                 (Berth::Held(_) | Berth::Bagged(_), Berth::Free) => say.push((Cog::Dropped, None, put)),
-                (_, Berth::Set(..)) => say.push((Cog::PutIn, None, put)),
+                // (if that was today, and not some weeks ago when nobody was looking)
+                (_, Berth::Set(..)) if q.perch.as_ref().is_none_or(|k| now - k.since < 120.0) => say.push((Cog::PutIn, None, put)),
                 _ => {}
             }
         }

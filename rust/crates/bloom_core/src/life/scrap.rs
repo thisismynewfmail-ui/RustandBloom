@@ -15,7 +15,7 @@ use super::live::Bound;
 use super::mind::Goal;
 use super::person::{Deed, Id, Memory, Post, Role, PLAYER};
 use super::society::Society;
-use super::stage::{Event, Noise, Plea, Stage};
+use super::stage::{Event, Msg, Noise, Plea, Stage};
 use super::tidings::Tone;
 use super::trade::civic;
 use super::works::{daily, resale, tide, Bill, Leave, Wanted, Yard, ASKS, GIVES, MOST};
@@ -51,7 +51,7 @@ impl Load {
 }
 
 /// Somebody has had them taken to pieces: what those make of it who knew them.
-fn unmade(by: Id, to: Id, place: u16, when: f64) -> Memory {
+pub(super) fn unmade(by: Id, to: Id, place: u16, when: f64) -> Memory {
     Memory { when, act: Deed::Unmade, by, to, place, feel: -0.8, sure: 1.0, from: 0, note: String::new() }
 }
 
@@ -383,7 +383,8 @@ impl Society {
         self.nothing_more_for(id);
         self.die(id, "being taken to pieces", 0);
         if by != 0 {
-            self.gets_about(id, by, near);
+            let (now, town) = (self.clock.t, self.p(id).town);
+            self.gets_about(id, by, near, unmade(by, id, town, now));
         }
     }
     /// Whoever would mind, besides whoever did it.
@@ -391,11 +392,11 @@ impl Society {
         self.p(id).ties.iter().filter(|t| t.like > 0.25 && t.who > PLAYER && t.who != by).map(|t| t.who).collect()
     }
     /// And they hear who it was.
-    pub(super) fn gets_about(&mut self, id: Id, by: Id, near: Vec<Id>) {
-        let (now, town) = (self.clock.t, self.p(id).town);
+    pub(super) fn gets_about(&mut self, id: Id, by: Id, near: Vec<Id>, what: Memory) {
+        let now = self.clock.t;
         for w in near.into_iter().filter(|w| self.p(*w).alive()).collect::<Vec<_>>() {
             let care = self.p(w).tie(id).map_or(0.2, |t| t.like).max(0.1);
-            self.lives_through(w, unmade(by, id, town, now));
+            self.lives_through(w, what.clone());
             let q = &mut self.people[w as usize];
             let t = q.tie_mut(by, now);
             (t.like, t.trust) = ((t.like - 0.7 * care).max(-1.0), (t.trust - 0.5 * care).max(-1.0));
@@ -729,6 +730,7 @@ impl Stage {
         self.soc.into_the_till(l, price);
         let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        self.rings_up(at);
         Ok(())
     }
     /// What a yard gives for a part, and it is gone.
@@ -744,6 +746,7 @@ impl Stage {
         self.soc.kept_or_not(l, x);
         let at = if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() };
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        self.rings_up(at);
         Ok(n)
     }
     /// And for the whole of somebody, all the way down. That is the end of them, as soon as it is their turn.
@@ -782,12 +785,21 @@ impl Stage {
             }
         }
         let at: Vec3 = self.get(id).map_or(self.you.pos, |a| a.pos);
+        // (what they have to say to that. It is asked first: afterwards they think otherwise)
+        let mut r = self.rng.fork("counter");
+        let answers = super::gloat::hands_over(&self.soc, by, id, &mut r).and_then(|t| t.1).filter(|_| awake);
+        // (the books go by where they are, and that is where they stand just now, or in whose hands)
+        if let Some((at, y)) = self.get(id).map(|a| (a.pos, a.yaw)) {
+            let q = self.soc.p_mut(id);
+            (q.at, q.yaw) = (at.into(), y);
+        }
         self.soc.is_handed_over(id, by, l, wish);
         let n = self.soc.p(by).coins - before;
         self.refit(id);
         let now = self.soc.clock.t;
         let town = self.soc.p(by).town;
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        self.rings_up(at);
         // ---- it was somebody else's
         if owned && owner != by && owner != 0 {
             if by == PLAYER {
@@ -810,6 +822,11 @@ impl Stage {
             a.feel("fear", if down { 0.9 } else { 0.6 });
             a.feel("surprise", 0.5);
         }
+        let long = answers.as_ref().map_or(0.6, |t| 1.6 + 0.052 * t.len() as f32);
+        if let Some(text) = answers {
+            self.mail.push((id, Msg::Later { from: by, text, secs: 0.7 }));
+        }
+        self.the_clerk_says(l, by, true, Some(id), long + 0.8);
         if by == PLAYER {
             let where_ = if whole { "goes and stands on the mark" } else { "is set down on the lip of the hatch, facing out" };
             self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}. {given} {where_}."));
@@ -817,7 +834,7 @@ impl Stage {
         Ok(n)
     }
     /// There is nothing left of them to be seen.
-    fn gone_for_good(&mut self, id: Id) {
+    pub(in crate::life) fn gone_for_good(&mut self, id: Id) {
         if let Some(i) = self.at.remove(&id) {
             if let Some(a) = self.live[i].take() {
                 if a.bound != Bound::Free {

@@ -194,7 +194,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
             // (it has scales on its back, where people walk past with trolleys)
             for (i, w) in half.windows(2).enumerate().skip(1).take(5) {
                 let (a, b) = ([w[0][0] + 2.0 + 0.4 * i as f32, w[0][1] + 2.3], [w[1][0] + 5.0, w[1][1] + 2.9 - 0.4 * i as f32]);
-                m.taper([x, a[0], z * a[1]], [x, b[0], z * b[1]], [6.4, 2.2], [5.0, 1.4], 0.0, k.plate, k.coat.scale(1.0 - 0.06 * (i % 2) as f32));
+                m.taper([x, a[0], z * a[1]], [x, b[0], z * b[1]], [7.2, 2.2], [6.4, 1.4], 0.0, k.plate, k.coat.scale(1.0 - 0.06 * (i % 2) as f32));
             }
             m.taper([x, 0.0, z * 42.0], [x, 11.0, z * 45.0], [14.0, 15.0], [9.0, 11.0], 0.0, k.plate, k.coat);
             m.bolts([x - 4.0, 5.0, z * 50.2], [x + 4.0, 5.0, z * 50.2], 2, 1.8, [0.0, 0.3, z]);
@@ -311,7 +311,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
             m.joint(HALF[i], [q * 2.0, LOW, 24.0], |m| {
                 let at = |a: f32, r: f32, y: f32| { let o = round(a, r); [q * o[0], LOW + y, o[1]] };
                 m.horn(&[at(0.0, 1.0, 0.0), at(0.16, 1.0, 0.0), at(0.33, 1.0, 0.0), at(0.5, 1.0, 0.0), at(0.66, 1.0, 0.0), at(0.83, 1.0, 0.0), at(1.0, 1.0, 0.0)], &[1.7, 1.5, 1.4, 1.4, 1.4, 1.4, 1.4], 6, pipe.0, pipe.1);
-                m.round(at(0.965, 1.0, 0.0), at(1.0, 1.0, 0.0), 2.0, 2.0, 7, brass.0, brass.1);
+                m.round(at(0.965, 1.0, 0.0), at(1.004, 1.0, 0.0), 2.0, 2.0, 7, brass.0, brass.1);
                 m.round([q * 2.0, LOW - 2.6, 24.0], [q * 2.0, LOW + 2.6, 24.0], 2.1, 2.1, 7, k.joint, W);
                 for (j, a) in NOZZLE.into_iter().enumerate() {
                     let up = if j % 2 == 0 { 1.4 } else { -1.4 };

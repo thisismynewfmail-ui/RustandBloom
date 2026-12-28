@@ -52,15 +52,15 @@ func paint() -> void:
 		draw_rect(b, Color("001a22") if v[i]["on"] else LINE_DEAD)
 		UI.hair(self, Rect2(b.position, Vector2(3, b.size.y)), UI.CYAN if v[i]["on"] else UI.FAINT)
 		UI.stack(self, Rect2(b.position + Vector2(8, 5), Vector2(40, 40)), v[i], world)
-		UI.text(self, b.position + Vector2(58, 21), v[i]["called"], 16, UI.GLOW if v[i]["on"] else UI.DIM, "label", 0, b.size.x - 66.0)
-		UI.text(self, b.position + Vector2(58, 40), sentence(v[i]["body"]), 13, PALE, "text", 0, b.size.x - 66.0)
+		UI.text(self, b.position + Vector2(58, 21), v[i]["called"], 16, UI.GLOW if v[i]["on"] else UI.DIM, "label", 0, b.size.x - 144.0)
+		UI.text(self, b.position + Vector2(58, 40), sentence(v[i]["body"]), 13, PALE, "text", 0, b.size.x - 144.0)
 		y += 54.0
 		button("out%d" % i, Rect2(b.end.x - 78, b.position.y + 10, 70, 30), "Out", _seat.bind(int(v[i]["id"]), false), {"size": 14, "tone": "metal"})
 	# ---- and whoever is with one, and could go in
 	for w: Dictionary in d.get("with", []):
 		if y + 38.0 > z.end.y:
 			break
-		button("in%d" % int(w["id"]), Rect2(z.position.x, y + 2.0, GLASS.x, 34), "%s, in there, please" % w["given"], _seat.bind(int(w["id"]), true), {"size": 15, "tone": "metal", "emblem": "people"})
+		button("in%d" % int(w["id"]), Rect2(z.position.x, y + 2.0, GLASS.x, 34), "%s, in there, please" % w["given"], _seat.bind(int(w["id"]), true), {"size": 15, "tone": "metal", "emblem": "droid"})
 		y += 38.0
 	# ---- what there is on the form
 	var x := f.end.x + 18.0

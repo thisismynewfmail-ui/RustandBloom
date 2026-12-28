@@ -333,11 +333,12 @@ impl Stage {
         self.soc.into_the_till(l, coins);
         // (there is a machine for it, if the house has one and nobody is in that: they stand in it, and it is one of the things it does)
         let at = self.stands_at(id);
-        let hood = self.find_prop(at, 16.0, |q| q.kind == crate::world::props::p::BLANKER).filter(|q| self.whoever_is_in(q.id).is_empty() && self.soc.p(id).droid.as_ref().is_some_and(|d| d.torso.is_none() || d.whole()));
-        if let Some(q) = hood {
+        let hood = self.find_prop(at, 16.0, |q| q.kind == crate::world::props::p::BLANKER).filter(|q| self.whoever_is_in(q.id).is_empty() && self.soc.p(id).droid.as_ref().is_some_and(|d| d.press.is_none() && (d.torso.is_none() || d.whole())));
+        if let Some(q) = hood.filter(|_| !self.soc.p(id).droid.as_ref().is_some_and(|d| d.head.broken()) && !self.soc.being_seen_to(id, None)) {
             self.soc.is_seated(id, &q, 0, by);
             self.stirred();
             if self.soc.sets_it_going(&q, if tight { super::engine::Op::Tighten } else { super::engine::Op::Loosen }, by, 0).is_ok() {
+                if let Some(e) = self.soc.works.engines.last_mut() { e.lets_go = true }
                 self.events.push(Event::Sound { name: "clamp", at: at + Vec3::Y, loud: 0.5 });
                 return Ok(coins);
             }

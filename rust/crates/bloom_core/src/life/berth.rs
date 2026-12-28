@@ -903,6 +903,9 @@ impl Stage {
         if berths::sockets(q.kind) == 0 && !straps {
             return Err(format!("{name} would not stay in that."));
         }
+        if let Some(why) = self.not_just_now(&q, id) {
+            return Err(why);
+        }
         if trunk != straps {
             return Err(if trunk { format!("There is only room for a head in it, and there is more to {name} than that.") } else { format!("There is nothing to strap {name} in by.") });
         }
@@ -910,6 +913,15 @@ impl Stage {
         let Some(m) = self.seat_in(&q, i, id) else { return Err(format!("{name} would not stay in that.")) };
         self.seated(by, id, &q, i, m);
         Ok(())
+    }
+    /// Why that thing would not have them, although there is a place: it is in the middle of something and that place is spoken for; or there is no telling where in the block the neck is.
+    pub(super) fn not_just_now(&self, q: &Prop, id: Id) -> Option<String> {
+        if self.soc.works.engines.iter().any(|e| e.prop == q.id) {
+            return Some("It is busy.".into());
+        }
+        use crate::world::props::p;
+        let block = matches!(q.kind, p::TWINNER | p::READER | p::BLANKER | p::SPLICER) && self.soc.p(id).droid.as_ref().is_some_and(|d| d.press.is_some());
+        block.then(|| format!("{} would have to be cut out of that first.", self.soc.p(id).given))
     }
     pub(super) fn seated(&mut self, by: Id, id: Id, q: &Prop, i: u8, m: Affine3A) {
         let (_, turn, at) = m.to_scale_rotation_translation();
@@ -1288,6 +1300,10 @@ impl Stage {
     /// Whoever carried it is dead, or gone, or never was: then it lies there. Tickets for people who are somewhere else are not
     /// worth anything. And what nobody is in any more is a thing.
     fn nobody_is_lost(&mut self) {
+        // (whoever is dead and is still on a line has ended in one of the machines there, whether anybody was near enough to be told of it or not. There is nothing left to fall out)
+        // (nor out of whoever has been put in with somebody else)
+        let ended: Vec<Id> = self.live.iter().flatten().map(|a| a.id).filter(|i| { let q = self.soc.p(*i); !q.alive() && (q.cause == super::engine::MINGLED || matches!(q.droid.as_ref().map(|d| d.berth), Some(Berth::Line(_)))) }).collect();
+        for id in ended { self.gone_for_good(id) }
         let carried: Vec<(Id, Id)> = self.soc.heads.with.iter().flat_map(|(w, v)| v.iter().map(move |h| (*w, *h))).collect();
         for (w, h) in carried {
             let gone = !self.soc.p(w).alive() || self.soc.p(w).prone() || w as usize >= self.soc.people.len();

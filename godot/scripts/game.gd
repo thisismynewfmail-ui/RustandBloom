@@ -763,6 +763,12 @@ func _photograph() -> void:
 			var back := float(args.get("back", "9"))
 			stand = l["entry"] + out * back + out.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "0.6")), 0)
 			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
+			if args.has("room"):
+				# in it, by its own plan: `room=16,-22,18 toward=8,-22,12`, metres east, up and south of its north west corner
+				var a := String(args["room"]).split_floats(",")
+				var b := String(args.get("toward", args["room"])).split_floats(",")
+				stand = world.house_point(l["town"], l["lot"], Vector3(a[0], a[1], a[2]))
+				gear = {"at": world.house_point(l["town"], l["lot"], Vector3(b[0], b[1], b[2]))}
 			world.garden(not args.has("live"))
 			world.god(true)
 	# or in the street of a quarter: `ward=Night` (Homes, Harbour, ...), `up` above it, `turn` degrees round

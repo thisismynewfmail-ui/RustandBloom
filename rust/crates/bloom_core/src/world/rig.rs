@@ -871,6 +871,11 @@ fn some(r: &mut Rng) -> Vec<Cargo> {
     v.push(Cargo { has: 3 | (r.below(16) as u8) << 2, ..b });
     v
 }
+/// And what there is of them after that, for whatever begins where the others leave off.
+fn no_longer_somebody() -> [Cargo; 3] {
+    let b = Cargo { has: 0, soul: false, awake: false, fear: 0.0, ..Cargo::somebody() };
+    [Cargo { sort: Sort::Loose, half: Vec3::new(8.0, 4.0, 8.0), kilos: 48.0, ..b }, Cargo { sort: Sort::Cube, half: Vec3::splat(11.0), kilos: 62.0, ..b }, Cargo { sort: Sort::Loose, half: Vec3::new(5.0, 3.0, 5.0), kilos: 11.0, ..b }]
+}
 fn whole(v: &[Beat]) -> f32 {
     v.iter().map(|b| b.secs).sum()
 }
@@ -883,13 +888,14 @@ pub fn faults(q: &Rig) -> Vec<String> {
     let f = frame(q);
     let d = &DEFS[q.kind as usize];
     let ways = || (0..q.ways.len() as u8).map(|w| (w, q.ways[w as usize].calls));
+    let given = |way: u8, r: &mut Rng| { let v = some(r); if v.iter().all(|c| q.planned(way, c, 3).is_empty()) { no_longer_somebody().to_vec() } else { v } };
     // ---- whatever it is given, it knows what to do with it, comes to the end of it, and never does it twice the same way
     for (way, calls) in ways() {
         if calls.is_empty() || q.ways[way as usize].says.is_empty() {
             bad.push("one of its ways does not say what it is".into());
         }
         let mut idle = true;
-        for c in some(&mut r) {
+        for c in given(way, &mut r) {
             let v = q.planned(way, &c, 3);
             if v.is_empty() {
                 continue;
@@ -929,7 +935,9 @@ pub fn faults(q: &Rig) -> Vec<String> {
             if let Some((w, h)) = &was {
                 // (a drop hammer goes at ten metres a second, and nothing goes faster)
                 let far = 12.0 * 32.0 * STEP;
-                if let Some((k, l)) = w.iter().zip(&v).map(|(a, b)| (*a - *b).length()).enumerate().max_by(|a, b| a.1.total_cmp(&b.1)).filter(|x| x.1 > far) {
+                // (what is drawn in to next to nothing may go out at the top and come in again at the bottom)
+                let bud = |k: usize| j.whole(k).matrix3.determinant().abs() < 0.02;
+                if let Some((k, l)) = w.iter().zip(&v).map(|(a, b)| (*a - *b).length()).enumerate().filter(|x| x.1 > far && !bud(x.0)).max_by(|a, b| a.1.total_cmp(&b.1)) {
                     return bad.push(format!("{calls}: joint {} goes {l:.1} texels between two pictures, {t:.2} s into it with dice {dice}, at beat {} about {}, {:.2} of it", f.bones[k].id, cue.beat.what, cue.beat.arg, cue.k));
                 }
                 for k in 0..3 {
@@ -944,7 +952,7 @@ pub fn faults(q: &Rig) -> Vec<String> {
         }
     };
     for (way, calls) in ways() {
-        for (n, c) in some(&mut r).into_iter().enumerate() {
+        for (n, c) in given(way, &mut r).into_iter().enumerate() {
             jumps(way, calls, n, c, &mut bad);
         }
     }
@@ -974,7 +982,7 @@ pub fn faults(q: &Rig) -> Vec<String> {
     // ---- whatever is handed to it is taken from where it was, and whatever it hands on is where the next one looks for it
     if !q.ports.is_empty() {
         for (way, calls) in ways() {
-            for (n, c) in some(&mut r).into_iter().enumerate() {
+            for (n, c) in given(way, &mut r).into_iter().enumerate() {
                 let plan = q.planned(way, &c, n as u32);
                 let mut from = 0.0;
                 for (i, b) in plan.iter().enumerate() {

@@ -2328,6 +2328,8 @@ impl Society {
             Deed::Doubled => format!("{x} had another one made of {y} in {place}"),
             Deed::Emptied if m.by == 0 => format!("they took everything out of {y} that was in there, in {place}"),
             Deed::Emptied => format!("{x} had {y} emptied in {place}, and {y} knew nobody after that"),
+            Deed::Read if m.by == 0 => format!("they had {y} read out in {place}"),
+            Deed::Read => format!("{x} had {y} read out in {place}, by a machine with a mouth"),
             Deed::Mingled => format!("{x} had {y} made one with {} in {place}", if m.note.is_empty() { "somebody else" } else { &m.note }),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),
             _ => format!("{x} {} {y} in {place}", m.act.verb()),
@@ -3078,7 +3080,7 @@ impl Society {
         let Some(e) = &self.errands[id as usize] else { return p.doing.text().into() };
         let place = e.lot.and_then(|l| self.lots.get(&l)).map(|f| if f.name.starts_with(char::is_lowercase) && !f.name.starts_with("the ") { format!("the {}", f.name) } else { f.name.clone() }).filter(|n| !n.is_empty());
         let going = self.clock.t < e.arrive;
-        let what = if going { e.goal.text() } else { match e.goal { Goal::Charge => "on the lead", Goal::Refit if p.made() => "waiting to be seen to", Goal::Refit => "seeing about a part", g => doing(g).text() } };
+        let what = if going { e.goal.text() } else { match e.goal { Goal::Charge => "on the lead", Goal::Refit if self.only_looks(id) => "having a look round", Goal::Refit if p.made() => "waiting to be seen to", Goal::Refit => "seeing about a part", g => doing(g).text() } };
         let at = if self.is_home(id, e.lot) { " at home".to_string() } else { place.map_or(String::new(), |n| format!(" at {n}")) };
         let who = if e.with > 1 { format!(" with {}", self.p(e.with).given) } else { String::new() };
         format!("{}{what}{at}{who}: {}", if going { "on the way to " } else { "" }, e.why)

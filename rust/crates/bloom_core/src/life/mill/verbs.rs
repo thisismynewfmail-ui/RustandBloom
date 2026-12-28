@@ -52,7 +52,7 @@ impl Stage {
                     Spot::In { st, .. } => v.extend([if only { Verb::Take } else { Verb::LetDown }, button(m.stations[st as usize].halt.is_some() || m.halt.is_some())]),
                     Spot::Kept { .. } => v.push(if only { Verb::Take } else { Verb::LetDown }),
                 }
-                if q.droid.as_ref().is_some_and(|d| d.price.is_some()) {
+                if l.fate == Fate::Whole && q.droid.as_ref().is_some_and(|d| d.price.is_some()) {
                     // (there is a number on them, and somebody who will want to see the money)
                     v.push(Verb::Trade);
                 }
@@ -92,8 +92,16 @@ impl Stage {
             (Verb::LetDown, Aim::Person { id, .. }) => {
                 let given = self.soc.p(*id).given.clone();
                 let r = self.takes_them_down(PLAYER, *id);
-                said(r.map(|_| format!("The ring gives, and then the cuffs. {given} has not stood on anything for some time.")))
+                let q = self.soc.p(*id);
+                let (awake, walks) = (q.wakeful(), q.droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not));
+                said(r.map(|_| match (awake, walks) {
+                    (true, true) => format!("The ring gives, and then the cuffs. {given} has not stood on anything for some time, and holds on to you. Whoever works here will have them back if they are left by themselves."),
+                    (true, false) => format!("The ring gives, and what there is of {given} comes down at your feet. They cannot walk out of here. Somebody would have to carry them."),
+                    (false, _) => format!("The ring gives, and {given} goes down like a coat off a hook. There is nobody awake in there."),
+                }))
             }
+            // (there is a ticket on them: it is the shop's page that knows what is on it)
+            (Verb::Trade, Aim::Person { id, .. }) => self.soc.on_the_line(*id).map(|(m, _)| Then::OpenYard { lot: m.lot, page: 2 }),
             (Verb::Halt | Verb::Go, Aim::Person { id, .. }) => {
                 let (lot, spot, all) = self.soc.on_the_line(*id).map(|(m, l)| (m.lot, l.spot, m.halt.is_some()))?;
                 let w = match spot { _ if all => Which::All, Spot::On { line, .. } => Which::Line(line), Spot::In { st, .. } | Spot::Kept { st, .. } => Which::Stand(st) };
@@ -160,8 +168,18 @@ impl Stage {
                 places: st.rig.places, way: s.way, busy: !s.idle(), left: s.left(), halted: s.halt.is_some(), jam: s.jam, heat: s.heat, full: s.full, done: s.count, asked: s.asked.map(|a| a.0),
             }
         }).collect();
-        // whoever is on the way: in the order in which it is their turn
-        let line = m.loads.iter().filter_map(|l| {
+        // whoever is on the way: whoever is furthest along comes first; then those who wait their turn, those who go round, those who have a ticket on; and last whoever is only kept
+        let turn = |l: &Load| match l.spot {
+            Spot::On { line, s } if f.cold == Some(line) => (3, m.t - l.hung + 0.0 * s as f64),
+            Spot::On { line, .. } if f.shop == Some(line) => (4, 0.0),
+            Spot::On { s, .. } => (1, s as f64),
+            Spot::In { .. } => (0, 0.0),
+            Spot::Kept { st, .. } if stores(f.stands[st as usize].q.kind) => (5, 0.0),
+            Spot::Kept { .. } => (2, 0.0),
+        };
+        let mut way: Vec<&Load> = m.loads.iter().filter(|l| l.what.who().is_some()).collect();
+        way.sort_by(|a, b| { let (a, b) = (turn(a), turn(b)); a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)) });
+        let line = way.into_iter().filter_map(|l| {
             let i = l.what.who()?;
             Some((i, name(i), self.soc.words_of_the_line(i).unwrap_or_default(), self.soc.p(i).wakeful()))
         }).collect();

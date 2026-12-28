@@ -462,10 +462,10 @@ impl Society {
             0.5 * own + 0.5 * d.health() + warm - 0.55 * (price / spare.max(1.0)) + 0.1 * ph.temper.empathy
         };
         let (who, price) = v.into_iter().filter(|q| q.1 <= spare).map(|(i, p)| (taste(i, p), i, p)).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| (q.1, q.2))?;
-        self.goes_home_with(id, who, price, l)
+        self.takes_along(id, who, price, l)
     }
     /// It is paid for, and the two of them go home, or whatever there is of the second.
-    fn goes_home_with(&mut self, id: Id, who: Id, price: f32, l: Place) -> Option<Dealt> {
+    fn takes_along(&mut self, id: Id, who: Id, price: f32, l: Place) -> Option<Dealt> {
         let live = self.live.contains(&who);
         let whole = self.p(who).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not);
         if !self.bought(who, id, l, price) {
@@ -492,6 +492,10 @@ impl Society {
         }
         Some(Dealt { what: name, bill: price, with: if whole { who } else { 0 }, ..Dealt::default() })
     }
+    /// Have they come without having come for anything?
+    pub(super) fn only_looks(&self, id: Id) -> bool {
+        self.works.wants.get(&id).is_some_and(|w| w.aim == Aim::Look)
+    }
     /// Whoever goes to a yard for a look. Some have a use for iron; some have come for a face, and go along the racks until they have seen all of them; and some stand at the window behind the
     /// counter, where they go by, and could not say what they are there for.
     fn looks_round(&mut self, id: Id, w: Want, l: Place) -> Option<Dealt> {
@@ -503,7 +507,7 @@ impl Society {
             let name = self.p(w.whom).given.clone();
             let price = by.iter().find(|q| q.0 == w.whom).map(|q| q.1).or_else(|| (self.on_the_shelves(l).contains(&w.whom) && !self.is_down_there(w.whom, l)).then(|| self.head_price(l, w.whom)).flatten());
             if let Some(n) = price.filter(|n| *n <= self.spare(Purse::Of(id))) {
-                return self.goes_home_with(id, w.whom, n, l);
+                return self.takes_along(id, w.whom, n, l);
             }
             let q = &mut self.people[id as usize];
             q.mood.grief = (q.mood.grief + 0.12).min(1.0);
@@ -1047,6 +1051,10 @@ impl Stage {
             a.act = Act::LookAround;
             return false;
         }
+        // (whoever gives up theirs says something first, and is answered. It has to be asked before the papers have gone over)
+        let yard = self.soc.arch(l) == RECYCLER;
+        let bye = self.soc.works.wants.get(&a.id).filter(|w| w.aim == Aim::Sell && yard).map(|w| w.whom).and_then(|whom| { let mut r = a.rng.fork("bye"); Some((whom, super::gloat::hands_over(&self.soc, a.id, whom, &mut r)?)) });
+        let bringing = self.soc.works.wants.get(&a.id).is_some_and(|w| matches!(w.aim, Aim::Sell | Aim::Hawk));
         let Some(b) = self.soc.about_a_part(a.id, Some(l)) else {
             a.act = if a.rng.chance(0.5) { Act::Shrug } else { Act::ShakeHead };
             return false;
@@ -1058,14 +1066,34 @@ impl Stage {
         if b.what.is_empty() {
             // (they were only looking)
             a.act = Act::LookAround;
+            if a.rng.chance(0.4) { self.the_clerk_says(l, a.id, false, None, 1.0) }
+            return false;
+        }
+        if let Some((whom, (says, answer))) = bye {
+            let long = 1.6 + 0.052 * says.len() as f32;
+            self.speak(a, whom, says, 0.55);
+            let mut then = long;
+            if let Some(text) = answer {
+                then += 1.6 + 0.052 * text.len() as f32;
+                self.mail.push((whom, Msg::Later { from: a.id, text, secs: long }));
+            }
+            self.the_clerk_says(l, a.id, true, Some(whom), then);
+            if b.bill != 0.0 {
+                self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 });
+                self.rings_up(a.pos);
+            }
+            a.act = Act::Point;
             return false;
         }
         self.utter(a, b.keeper, &Topic::Order(b.what.clone()));
-        if keeper.is_some() {
+        if yard && a.rng.chance(0.6) {
+            self.the_clerk_says(l, a.id, bringing, None, 2.6);
+        } else if keeper.is_some() {
             self.mail.push((b.keeper, Msg::Say { from: a.id, topic: Topic::Price(b.what.clone(), b.bill.abs()), secs: 2.4 }));
         }
         if b.bill != 0.0 {
             self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 });
+            self.rings_up(a.pos);
         }
         a.act = Act::Point;
         false
@@ -1166,6 +1194,49 @@ mod tests {
     }
     fn grade(s: &Society, id: Id, at: Seat) -> Option<u8> {
         droid(s, id).limb(at).map(|l| l.grade)
+    }
+
+    /// There are always some who only look. A smith goes home with iron, and has paid for it; and whoever was fond of one of those on the racks is there before the week is out, and takes them along.
+    #[test]
+    fn somebody_comes_and_looks() {
+        let (mut s, _, y) = both();
+        let town = y.0;
+        let id = s.on_the_shelves(y).into_iter().find(|i| !s.is_down_there(*i, y) && s.p(*i).wakeful()).expect("there is somebody on a rack");
+        let staff = s.lots[&y].staff.clone();
+        let who = someone(&s, town, |q| !staff.contains(&q.id) && !matches!(q.role, Role::Smith | Role::Mechanic | Role::Engineer));
+        let now = s.clock.t;
+        (s.p_mut(who).coins, s.p_mut(who).tie_mut(id, now).like) = (4000.0, 0.9);
+        let mut r = Rng::new(77);
+        let (mut looks, mut nights) = (0, 0);
+        while nights < 30 && !s.works.wants.get(&who).is_some_and(|w| w.whom == id) {
+            s.works.wants.clear();
+            s.would_look_round(town, &mut r);
+            looks += s.works.wants.values().filter(|w| w.aim == Aim::Look).count();
+            nights += 1;
+        }
+        eprintln!("{looks} of them in {nights} nights");
+        assert!(nights < 30 && looks >= 3 * nights, "{looks} in {nights} nights");
+        assert_eq!(s.where_about_parts(who), Some((y, 0)), "nobody has to be brought");
+        let all = money(&s);
+        let d = s.about_a_part(who, Some(y)).expect("there is money for it");
+        assert!(d.what == s.p(id).given && d.bill > 0.0 && droid(&s, id).owner == who && !matches!(droid(&s, id).berth, Berth::Line(_)), "{d:?} {:?}", droid(&s, id).berth);
+        assert!((money(&s) - all).abs() < 0.01, "what the one has less the other has more");
+        // ---- iron
+        let smith = someone(&s, town, |q| matches!(q.role, Role::Smith | Role::Mechanic | Role::Engineer) && !staff.contains(&q.id));
+        s.p_mut(smith).coins = 60.0;
+        let all = money(&s);
+        s.lots.get_mut(&y).expect("the yard").stock.give(super::super::item::SCRAP, 12);
+        s.works.wants.insert(smith, wants(Aim::Look, smith, None, 0.0));
+        let had = s.lots[&y].stock.count(super::super::item::SCRAP);
+        let d = s.about_a_part(smith, Some(y)).expect("something comes of it");
+        assert!(d.bill > 0.0 && s.lots[&y].stock.count(super::super::item::SCRAP) < had && (money(&s) - all).abs() < 0.01, "{d:?}");
+        // ---- and nothing at all, but for what is in their journal that night
+        let idle = someone(&s, town, |q| !staff.contains(&q.id) && !matches!(q.role, Role::Smith | Role::Mechanic | Role::Engineer) && q.id != who);
+        s.works.wants.insert(idle, wants(Aim::Look, idle, None, 0.0));
+        let n = s.p(idle).journal.len();
+        let d = s.about_a_part(idle, Some(y)).expect("one may look");
+        assert!(d.bill == 0.0 && d.what.is_empty() && s.p(idle).journal.len() == n + 1 && !s.works.wants.contains_key(&idle));
+        in_order(&s);
     }
 
     /// Whatever anybody agrees on over either counter, what one purse has less another has more; nobody pays with what they have not got;
@@ -1490,7 +1561,10 @@ mod tests {
         }
         eprintln!("{first} of them in the first town, and {} now; on the benches: {asked:?}, {done} of them done; on their minds: {minds:?}; gone: {gone:?}", kinds(&s));
         in_order(&s);
-        assert!(asked.len() >= 4 && done > 20, "{asked:?} {done}");
+        // (nobody is taken to pieces on a bench any more. There is something under the yards for that)
+        let down: usize = s.works.mills.iter().map(|m| m.count[super::super::mill::tally::SOMEBODY] as usize).sum();
+        eprintln!("{down} of them have gone down through the floor of a yard");
+        assert!(asked.len() >= 3 && done > 20 && down > 0, "{asked:?} {done} {down}");
         assert!(minds.len() >= 4, "{minds:?}");
         for (l, makes) in s.houses() {
             if s.lots[&l].staff.is_empty() {

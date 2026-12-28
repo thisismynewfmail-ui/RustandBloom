@@ -65,6 +65,9 @@ impl Stage {
         let now = self.soc.clock.t;
         // still counted as on the stage: the diary leaves them alone
         self.soc.live.insert(who);
+        // (off the rail, off the shelf, or out of whatever had hold of them: none of that has them any more)
+        if let Some(d) = self.soc.p_mut(who).droid.as_deref_mut() { d.berth = crate::droid::Berth::Free }
+        self.soc.noted(who);
         self.soc.drop_errand(who);
         let follows = self.soc.p(who).follows;
         self.canister.push(Capsule { who, when: now, at: at.into(), follows });

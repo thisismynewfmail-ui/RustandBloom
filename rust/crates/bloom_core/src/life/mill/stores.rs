@@ -22,6 +22,8 @@ pub const FETCH: u8 = 1;
 pub const PASTIME: u8 = 2;
 /// So many cubes there may be before the oldest of them has to go after all.
 const HIGH: usize = 22;
+/// And so many who are nobody any more in the silo.
+const DARK: usize = 8;
 
 /// Is it a machine that keeps things?
 pub fn stores(kind: u16) -> bool {
@@ -89,7 +91,8 @@ impl Mill {
                 return match what { Of::Who(i) => self.brings_out(s, f, k, i, 0), Of::Load(id) => self.fetches_down(s, f, k, id, Fate::Up) };
             }
         }
-        if self.stations[k].kind == p::STACKER && self.kept(k).count() > HIGH {
+        // (and of the dark ones in the silo: they sit there for the look of it, and every place that one of them has is one that somebody could have had)
+        if self.kept(k).count() > match self.stations[k].kind { p::STACKER => HIGH, p::CHOIR => DARK, _ => usize::MAX } {
             // somebody has to go, or there is no room for the next: whoever has been there longest
             if let Some(id) = self.kept(k).min_by(|a, b| a.1.since.total_cmp(&b.1.since)).map(|q| q.1.id) {
                 return self.fetches_down(s, f, k, id, Fate::Jaw);
@@ -117,7 +120,9 @@ impl Mill {
         match self.stations[k].kind {
             p::CHOIR => {
                 // (it does not give them away as long as it looks half empty)
-                let v = s.whoever_is_in(f.stands[k].q.id);
+                // (nor does it send up anybody who has been paid for, as if they were nobody's)
+                let mut v = s.whoever_is_in(f.stands[k].q.id);
+                v.retain(|q| s.p(q.1).droid.as_ref().is_some_and(|d| d.owner == 0));
                 let gaps = s.gaps_on_the_shelves(lot);
                 if v.len() < 12 || gaps <= coming(&|l| l.what.who().is_some()) || !r.chance(0.5) {
                     return None;
@@ -169,7 +174,7 @@ impl Mill {
     pub(super) fn is_asked(&mut self, s: &mut Society, f: &Floor, k: usize, way: u8) -> bool {
         let mut r = Rng::new(hash(s.seed, &[self.stations[k].count as i64, way as i64, k as i64, 0xA54D]));
         match (self.stations[k].kind, way) {
-            (p::CHOIR, FETCH) => { let v = s.whoever_is_in(f.stands[k].q.id); !v.is_empty() && { let who = r.pick(&v).1; self.brings_out(s, f, k, who, 0) } }
+            (p::CHOIR, FETCH) => { let mut v = s.whoever_is_in(f.stands[k].q.id); v.retain(|q| s.p(q.1).droid.as_ref().is_some_and(|d| d.owner == 0)); !v.is_empty() && { let who = r.pick(&v).1; self.brings_out(s, f, k, who, 0) } }
             (_, FETCH) => { let v: Vec<u32> = self.kept(k).map(|q| q.1.id).collect(); !v.is_empty() && { let id = *r.pick(&v); self.fetches_down(s, f, k, id, Fate::Up) } }
             (_, PASTIME) => self.passes_the_time(s, f, k, &mut r),
             _ => false,
@@ -195,6 +200,15 @@ impl Mill {
         let mut r = Rng::new(hash(s.seed, &[self.lot.0 as i64, self.lot.1 as i64, 0x57F1]));
         for k in 0..f.stands.len() {
             let n = match f.stands[k].q.kind { p::LIBRARY => 15 + 3 * tier + r.below(5), p::STACKER => 9 + tier + r.below(5), p::CHOIR => 2 + r.below(4), _ => continue };
+            // ---- half of the silo is full, and of those nearly everybody is on: nobody has ever come round to see to that. They were there before whoever sees to them now
+            if f.stands[k].q.kind == p::CHOIR {
+                let q = f.stands[k].q.clone();
+                for _ in s.whoever_is_in(q.id).len()..14 + 2 * tier + r.below(6) {
+                    let Some(place) = self.room_for(s, f, k) else { break };
+                    let id = s.has_sat_in(&q, place, self.lot);
+                    s.sits_in_the_choir(id, self.lot, q.clone(), place);
+                }
+            }
             for i in 0..n {
                 let Some(place) = self.room_for(s, f, k) else { break };
                 let mut d = flow::a_husk(s, self.lot, r.next_u64());
@@ -214,6 +228,12 @@ impl Mill {
                 (l.fate, l.seen_to, l.since) = (Fate::Apart, 31, s.clock.t - r.range(600.0, 40000.0) as f64);
                 let who = l.what.who();
                 self.loads.push(l);
+                // (those who did not come through it are dark, and are in there as well. These did)
+                if let Some(d) = who.and_then(|i| s.people[i as usize].droid.as_deref_mut()) {
+                    d.head.grade = d.head.grade.max(2);
+                    d.charge = d.charge.max(0.45);
+                    if let Some(t) = &mut d.torso { t.mark = 3 }
+                }
                 if f.stands[k].q.kind == p::STACKER {
                     self.presses(s, id, How::Cube);
                 }
@@ -249,13 +269,19 @@ impl Society {
     pub(super) fn is_brought_up(&mut self, id: Id, l: Place, by: Id) {
         let cube = self.p(id).droid.as_ref().is_some_and(|d| d.press.is_some());
         let price = self.p(id).droid.as_deref().map(|d| if cube { (d.mass() * 0.35).round().max(6.0) } else { super::super::bay::for_a_head(d, &self.clock) });
+        // (somebody has been paid for, and the racks are full. Then one of those who are nobody's goes down instead)
+        if by != 0 && !cube && self.free_place(l, |k| k == p::HEAD_SHELF).is_none() {
+            let one = self.furniture(l, |k| k == p::HEAD_SHELF).into_iter().flat_map(|q| self.whoever_is_in(q.id)).map(|q| q.1).find(|i| self.p(*i).droid.as_ref().is_some_and(|d| d.owner == 0));
+            if let Some((i, s)) = one.zip(self.free_place(l, |k| k == p::CHOIR)) { self.sits_in(i, 0, &s) }
+        }
         if cube {
             self.into_the_window(l, id, price.unwrap_or(9.0));
-        } else if let Some(q) = self.free_place(l, |k| k == p::HEAD_SHELF).or_else(|| self.free_place(l, berths::rack)) {
+            // (every stand is taken: then they are by the door)
+            if matches!(self.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Line(_))) { self.is_put_by_the_door(id, l) }
+        } else if let Some(q) = self.free_place(l, |k| k == p::HEAD_SHELF).or_else(|| if by == 0 { self.free_place(l, berths::rack) } else { None }) {
             self.sits_in(id, 0, &q);
         } else {
-            let at = self.entry(l);
-            self.put_android(id, Berth::Free, at);
+            self.is_put_by_the_door(id, l);
         }
         let q = &mut self.people[id as usize];
         // (there are windows)
@@ -269,6 +295,12 @@ impl Society {
             d.price = None;
             if by != PLAYER && self.p(by).alive() { self.goes_home_with(id, by) }
         }
+    }
+    fn is_put_by_the_door(&mut self, id: Id, l: Place) {
+        let at = self.entry(l);
+        self.put_android(id, Berth::Free, at);
+        // (whoever is looking has to see them there, and not at the top of the chain)
+        if self.live.contains(&id) { self.works.touched.push(id) }
     }
     /// One more in the choir.
     pub(super) fn sits_in_the_choir(&mut self, id: Id, l: Place, q: crate::world::props::Prop, place: u8) {
@@ -289,11 +321,21 @@ impl Society {
     /// The old sheds are gone. Whoever stood on their shelves stood on the pavement for as long as it took, and has been put on the new ones; those of them for whom there is no room
     /// up there are down with the others.
     pub fn yards_are_opened(&mut self) {
-        for l in self.yards() {
+        // (whoever was waiting at the old bench for somebody to have time to undo them goes the way that everybody goes now)
+        let y = self.yards();
+        let waited: Vec<super::super::bay::Job> = self.works.jobs.extract_if(.., |j| j.ask == super::super::bay::Ask::Undo && y.contains(&j.lot)).collect();
+        for l in y {
             let v = self.on_the_shelves(l);
+            // (they are on something that is there: then it was never the old shed)
+            let there: Vec<u32> = self.furniture(l, |k| berths::sockets(k) > 0).into_iter().map(|q| q.id).collect();
+            if !v.is_empty() && v.iter().all(|i| matches!(self.p(*i).droid.as_ref().map(|d| d.berth), Some(Berth::Set(q, _)) if there.contains(&q))) {
+                continue;
+            }
             self.turned_out(l);
             for id in v { self.onto_a_shelf(id, l) }
         }
+        // (last of all: whoever has nothing to stand on is turned out with the rest)
+        for j in waited { if let Some(id) = j.whom().filter(|i| self.p(*i).alive()) { self.goes_in(id, 0, j.lot, None); } }
     }
     /// Do they sit behind a lid, and is it shut just now? Nobody hears them then.
     pub(in crate::life) fn behind_a_lid(&self, id: Id) -> bool {

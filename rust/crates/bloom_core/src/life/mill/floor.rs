@@ -4,8 +4,10 @@
 //! machine (`world::rig::Port`) lies on a track, or on the port of the next one, and a track ends over a hopper or runs into another. Whoever draws a
 //! house (`civ::own::well`) has only to put things where they belong, and a test asks whether anything has been left lying about with no way out.
 
+use crate::civ::canvas::Canvas;
 use crate::civ::place::Placed;
 use crate::civ::track::{How, Track, SHANK};
+use crate::civ::ways::Walk;
 use crate::world::props::{p, Prop};
 use crate::world::rig::{self, Rig};
 use glam::{Affine3A, Quat, Vec3};
@@ -50,6 +52,9 @@ impl Stand {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stop {
     pub s: f32,
+    /// where whatever it is still busy for waits. On a rail that is there: there is a yoke to keep the place. On a belt it is a step before the first of the places at which anything is
+    /// put down there, by this machine or by the one across, or neither of them would ever get rid of what it has in its hands
+    pub hold: f32,
     pub stand: u8,
     /// which way whoever hangs there is turned for it
     pub yaw: f32,
@@ -75,6 +80,10 @@ pub struct Floor {
     pub blocks: Vec<[f32; 6]>,
     /// where one stands who minds a machine: two places to each
     pub beside: Vec<[Vec3; 2]>,
+    /// the rail that goes round in the shop, and the one that goes round in the cold room; and the short one by which one gets off that again
+    pub shop: Option<u8>,
+    pub cold: Option<u8>,
+    pub leaves: Option<u8>,
 }
 
 /// How far a port may be from the track or the port it belongs to, metres.
@@ -87,7 +96,18 @@ impl Floor {
         let out = |p: Vec3| { let (x, z) = s.point(p.x, p.z); Vec3::new(x, p.y + s.y as f32, z) };
         let _ = turn;
         let props = house.props();
-        Floor::with(&props, house.plan.c.tracks.iter().map(|t| t.moved(out)).collect())
+        let mut f = Floor::with(&props, house.plan.c.tracks.iter().map(|t| t.moved(out)).collect());
+        let own = Floor::drawn(&house.plan.c);
+        if own.stands.len() == f.stands.len() { f.beside = own.beside.iter().map(|b| b.map(out)).collect() }
+        f
+    }
+    /// The same of a house as it was drawn, wherever that is going to stand; and whoever minds a machine stands where they can get to on foot, round the belts and whatever else there is.
+    pub fn drawn(c: &Canvas) -> Floor {
+        let mut f = Floor::with(&c.props, c.tracks.clone());
+        let k = Walk::among(c, &f.blocks);
+        let goes = |p: Vec3| k.near(p.x.floor() as i32, p.y.round() as i32, p.z.floor() as i32);
+        f.beside = (0..f.stands.len()).map(|k| [f.side_of(k, 1.0, &goes), f.side_of(k, -1.0, &goes)]).collect();
+        f
     }
     /// Out of furniture and tracks, wherever they come from.
     pub fn with(props: &[Prop], tracks: Vec<Track>) -> Floor {
@@ -101,11 +121,11 @@ impl Floor {
         f.lines = tracks.into_iter().map(|t| Line { t, stops: vec![], forks: vec![], end: To::Nowhere }).collect();
         f.wire();
         f.blocks = super::view::Picture::blocks(&f);
-        f.beside = (0..f.stands.len()).map(|k| [f.side_of(k, 1.0), f.side_of(k, -1.0)]).collect();
+        f.beside = (0..f.stands.len()).map(|k| [f.side_of(k, 1.0, &|_| true), f.side_of(k, -1.0, &|_| true)]).collect();
         f
     }
-    /// Where somebody stands who minds one of them: beside it, a little before it, on that side if there is room.
-    fn side_of(&self, k: usize, side: f32) -> Vec3 {
+    /// Where somebody stands who minds one of them: beside it, a little before it, on that side if there is room. `goes`: whether one gets there.
+    fn side_of(&self, k: usize, side: f32, goes: &dyn Fn(Vec3) -> bool) -> Vec3 {
         let s = &self.stands[k];
         let [w, _, d] = s.q.def().size;
         // (whoever hangs there comes by right in front: one keeps to the side of that)
@@ -115,8 +135,21 @@ impl Floor {
         for z in [front - 24.0, front - 38.0, front + 30.0, 0.0, -d * 0.5 - 26.0, d * 0.5 + 12.0] {
             for x in [side * (w * 0.5 + 18.0), -side * (w * 0.5 + 18.0), side * w * 0.3, -side * w * 0.3] {
                 let p = at(x, z);
-                if (x.abs() > w * 0.5 + 10.0 || z.abs() > d * 0.5 + 10.0) && self.is_clear(p, 0.3) { return p }
+                if (x.abs() > w * 0.5 + 10.0 || z.abs() > d * 0.5 + 10.0) && self.is_clear(p, 0.3) && goes(p) { return p }
             }
+        }
+        // (then from wherever one can see it, as near to its front as one gets, and rather on that side)
+        let mut best: Option<(f32, Vec3)> = None;
+        for i in -10..=10 {
+            for j in -10..=10 {
+                let (x, z) = (i as f32 * 14.0, front + j as f32 * 14.0);
+                let far = x.hypot(z - front) + if x * side < 0.0 { 30.0 } else { 0.0 };
+                let p = at(x, z);
+                if (x.abs() > w * 0.5 + 8.0 || z.abs() > d * 0.5 + 8.0) && best.is_none_or(|b| far < b.0) && self.is_clear(p, 0.3) && goes(p) { best = Some((far, p)) }
+            }
+        }
+        if let Some((_, p)) = best {
+            return p;
         }
         at(side * (w * 0.5 + 18.0), (front - 24.0).max(-d * 0.5 - 26.0))
     }
@@ -126,9 +159,11 @@ impl Floor {
         if self.blocks.iter().any(hits) {
             return false;
         }
+        // (as those see it who go round there on foot: nobody walks in between the legs of anything that weighs two tons. `civ::ways`)
+        use crate::life::space::{prop_box, solids, stands_there};
         let mut free = true;
-        for s in &self.stands {
-            crate::life::space::solids(&s.q, |b| free &= !hits(&b));
+        for s in self.stands.iter().filter(|s| stands_there(s.q.kind)) {
+            if s.q.def().solid { free &= !hits(&prop_box(&s.q)) } else { solids(&s.q, |b| free &= !hits(&b)) }
         }
         free
     }
@@ -166,7 +201,7 @@ impl Floor {
                         if off >= NEAR { continue }
                         if !l.t.round && s > l.t.long() - 0.3 { l.end = To::Stand(i as u8) } else if by.is_none_or(|b| off < b.2) { by = Some((t, s, off)) }
                     }
-                    if let Some((t, s, _)) = by { self.lines[t].stops.push(Stop { s, stand: i as u8, yaw }) }
+                    if let Some((t, s, _)) = by { self.lines[t].stops.push(Stop { s, hold: s, stand: i as u8, yaw }) }
                     continue;
                 }
                 let at = self.track_at(here, rail);
@@ -210,6 +245,22 @@ impl Floor {
             l.stops.sort_by(|a, b| a.s.total_cmp(&b.s));
             l.forks.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
+        // ---- one of those that go round is upstairs, in the light, and the other is not
+        let mut round: Vec<(usize, f32)> = self.lines.iter().enumerate().filter(|(_, l)| l.t.round && l.t.how == How::Rail).map(|(i, l)| (i, l.t.at(0.0).0.y)).collect();
+        round.sort_by(|a, b| b.1.total_cmp(&a.1));
+        self.shop = round.first().map(|q| q.0 as u8);
+        self.cold = round.get(1).map(|q| q.0 as u8);
+        self.leaves = self.cold.and_then(|k| self.lines[k as usize].forks.first()).map(|q| q.1);
+        // ---- where one waits
+        for (i, l) in self.lines.iter_mut().enumerate().filter(|(_, l)| l.t.how != How::Rail) {
+            let mut v: Vec<f32> = l.stops.iter().map(|q| q.s).collect();
+            v.extend(self.stands.iter().flat_map(|s| &s.outs).filter_map(|o| match o { To::Track(t, s) if *t as usize == i => Some(*s), _ => None }));
+            for q in &mut l.stops {
+                let mut first = q.s;
+                while let Some(s) = v.iter().copied().filter(|s| *s < first - 1e-3 && first - *s < 1.2).min_by(f32::total_cmp) { first = s }
+                q.hold = (first - super::run::BELT_GAP).max(0.0);
+            }
+        }
         // ---- do the points lie where one goes off another, and the way round that these two go?
         for s in self.stands.iter().filter(|s| s.q.kind == p::RAIL_FORK) {
             let at = |i: usize| s.port(i).unwrap_or(s.at.translation.into());
@@ -221,6 +272,14 @@ impl Floor {
             if !fits {
                 let forks: Vec<String> = self.lines.iter().flat_map(|l| l.forks.iter().map(|q| format!("{:.1}", l.t.at(q.0).0))).collect();
                 self.loose.push(format!("the points lie at {:.1}, out to {:.1} and {:.1}; one rail goes off another at {}", at(0), at(1), at(2), forks.join(", ")));
+            }
+        }
+        // ---- does anything fall off the end of something?
+        for i in 0..self.lines.len() {
+            let l = &self.lines[i];
+            let used = self.stands.iter().any(|s| s.outs.iter().any(|o| matches!(o, To::Track(t, _) if *t as usize == i))) || self.lines.iter().any(|o| matches!(o.end, To::Track(t, _) if t as usize == i));
+            if used && !l.t.round && l.end == To::Nowhere && matches!(l.t.how, How::Belt | How::Chute) {
+                self.loose.push(format!("track {i} ({:?}) ends in the air at {:.1}", l.t.how, l.t.at(1e9).0));
             }
         }
         // ---- does everything that is waited for ever come?

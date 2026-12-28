@@ -9,7 +9,7 @@ extends RefCounted
 ## and by itself with `screen=droid make=class:nandroid,lose:right_arm+left_leg,mine:1`. `class` and what follows are what
 ## `droid_make` takes; `up` puts them into one's hands, `follow` has them come along; `loose=5` is so many loose parts in the bag.
 
-const HOUSES := {"works": ["android factory", "android works"], "showroom": ["android factory", "android works"], "yard": ["recycling centre", "reclamation yard"]}
+const HOUSES := {"works": ["android factory", "android works"], "showroom": ["android factory", "android works"], "yard": ["recycling centre", "reclamation yard"], "plant": ["recycling centre", "reclamation yard"]}
 const MAKES := ["class", "model", "grade", "coat", "lose", "worn", "mine", "price", "off", "charge"]
 const SEATS := ["left_arm", "right_leg", "torso", "right_arm", "left_leg"]
 

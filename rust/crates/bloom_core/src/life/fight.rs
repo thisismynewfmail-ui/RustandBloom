@@ -951,6 +951,8 @@ impl Stage {
             self.drops(who, h, Vec3::Y * 0.4);
         }
         self.soc.live.remove(&who);
+        // (a ring holds nobody up who has nothing to stand on any more: the yoke goes on without them)
+        if let Some(d) = self.soc.p_mut(who).droid.as_deref_mut().filter(|d| matches!(d.berth, crate::droid::Berth::Line(_))) { d.berth = crate::droid::Berth::Free }
         self.soc.die_before(who, how, by, &seen);
         for w in seen {
             if let Some(a) = self.get_mut(w) {

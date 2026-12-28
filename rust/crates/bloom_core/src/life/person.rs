@@ -119,6 +119,8 @@ pub enum Deed {
     Doubled,
     Emptied,
     Mingled,
+    /// everything that somebody remembers has been read out to somebody else
+    Read,
 }
 impl Deed {
     /// How it leaves people feeling about whoever did it, and how much it is worth telling.
@@ -160,6 +162,7 @@ impl Deed {
             Deed::Doubled => (-0.25, 0.7),
             Deed::Emptied => (-0.6, 0.85),
             Deed::Mingled => (-0.6, 0.85),
+            Deed::Read => (-0.2, 0.3),
             // (for one of those who were made: nobody is ever let go for anything else, and everybody has something to say about it)
             Deed::Fired => (-0.3, 0.5),
             _ => (0.02, 0.08),
@@ -177,7 +180,7 @@ impl Deed {
             Deed::Wonder => "marvelled with", Deed::Nightmare => "dreamed of", Deed::Seized => "held captive", Deed::Escaped => "got away from", Deed::Told => "told the watch about", Deed::Menaced => "pointed a weapon at", Deed::Wrecked => "drove into something belonging to", Deed::Broke => "broke something that belonged to", Deed::Robbed => "robbed", Deed::Beast => "met a beast with",
             Deed::Unlimbed => "took a limb off", Deed::Unmade => "had the pieces of", Deed::Worn => "wore something of", Deed::Stilled => "switched off",
             Deed::Balked => "would not do as it was told by",
-            Deed::Doubled => "had another one made of", Deed::Emptied => "had everything taken out of", Deed::Mingled => "had somebody else put in with",
+            Deed::Doubled => "had another one made of", Deed::Emptied => "had everything taken out of", Deed::Mingled => "had somebody else put in with", Deed::Read => "had read out",
         }
     }
 }

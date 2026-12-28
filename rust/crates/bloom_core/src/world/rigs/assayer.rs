@@ -1174,7 +1174,7 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.turn(id, Vec3::Z, -54.0 * down * (i == q.verdict) as u8 as f32 + 0.8 * c.sway(0.09, i as f32 * 0.4));
     }
     // ---- the stamp. It chooses which, and comes down in one long swing, and stays a moment
-    let chest = neck(&l) + if l.sort == Sort::Body { Vec3::new(0.0, -10.0 * l.hip[1] / 20.0, -l.half.z + 0.4) } else { Vec3::new(0.0, if l.sort == Sort::Head { l.head[0] * 0.62 } else { 0.0 }, -l.half.z.max(2.0)) };
+    let chest = neck(&l) + if l.sort == Sort::Body { Vec3::new(0.0, -0.37 * l.hip[1], -l.half.z + 0.4) } else { Vec3::new(0.0, if l.sort == Sort::Head { l.head[0] * 0.62 } else { 0.0 }, -l.half.z.max(2.0)) };
     let (swing, press) = if b.what == PRINT { let k = ((c.k - 0.14) / 0.30).clamp(0.0, 1.0); (k * k * (3.0 - 2.0 * k) * (1.0 - c.from(0.64, 0.99)), c.over(0.42, 0.5, 0.58, 0.68)) } else { (0.0, 0.0) };
     // (the wrist of it first, before the breast, and then the last hand's breadth, straight)
     let wrist = chest + Vec3::new(0.0, 5.0 * (1.0 - press), -11.6 - 15.0 * (1.0 - press));

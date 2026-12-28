@@ -874,7 +874,7 @@ impl Droid {
     /// Changes when the body has to be built again.
     pub fn key(&self) -> u64 {
         let k = Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
-        self.press.as_ref().map_or(k, |q| splitmix(k ^ (q.press.seed as u64) << 20 ^ (q.press.edge as u64) << 8 ^ q.press.how as u64 ^ q.with.map_or(0, |l| l.key())))
+        self.press.as_ref().map_or(k, |q| splitmix(k ^ (q.press.seed as u64) << 20 ^ (q.press.edge as u64) << 8 ^ q.press.how as u64 ^ (q.out as u64) << 6 ^ q.with.map_or(0, |l| l.key())))
     }
     /// Its body in one line: "a Clementine head on a Yellowback body, one arm missing".
     pub fn describe(&self) -> String {

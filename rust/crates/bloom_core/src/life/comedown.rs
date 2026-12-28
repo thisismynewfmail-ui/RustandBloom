@@ -172,7 +172,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         let most = if yard.is_some() { (most * 2).div_ceil(3) } else { most };
         let v = if modern { berths::of_town(land, ti as u16, most * 5) } else { berths::in_street(t) };
         // ---- how likely each of them is to have somebody in it
-        let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| !berths::rack(q.kind) || q.lot.is_none() || q.lot != yard).map(|q| {
+        let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| berths::lived_in(q.kind) && (!berths::rack(q.kind) || q.lot.is_none() || q.lot != yard)).map(|q| {
             let k = match berths::trade_of(q.kind) {
                 _ if !modern => 0.6,
                 Some(Trade::Show) => 1.0,
@@ -284,6 +284,12 @@ impl Society {
         self.shown_round(id);
         self.next(id);
         id
+    }
+    /// The same for one of the places of a piece of furniture that has many of them.
+    pub(super) fn has_sat_in(&mut self, q: &crate::world::props::Prop, place: u8, l: Place) -> Id {
+        let (_, turn, o) = berths::placed(q, place).to_scale_rotation_translation();
+        let f = turn * Vec3::NEG_Z;
+        self.somebody_for(&Placeholder { prop: q.id, place, kind: q.kind, at: o.into(), yaw: (-f.x).atan2(-f.z), tier: q.tier }, l)
     }
 }
 

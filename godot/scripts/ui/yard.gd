@@ -332,7 +332,7 @@ func _form(r: Rect2) -> void:
 	UI.frame(self, p, Color("8a7f62"), 1.0)
 	var ink := Color("2a2418")
 	var faint := Color("7a6f55")
-	UI.text(self, p.position + Vector2(20, 34), "FORM 9. RECEIPT OF THAT WHICH THINKS", 17, ink, "head", 0, p.size.x - 40.0)
+	UI.text(self, p.position + Vector2(20, 34), "FORM 9. RECEIPT OF THAT WHICH THINKS", 14, ink, "head", 0, p.size.x - 40.0)
 	UI.hair(self, Rect2(p.position + Vector2(20, 42), Vector2(p.size.x - 40, 1.5)), ink)
 	var one := v.filter(func(h): return int(h["id"]) == pick)
 	var name: String = one[0]["called"] if not one.is_empty() else ""
@@ -363,7 +363,7 @@ func _form(r: Rect2) -> void:
 	y += 6.0
 	UI.text(self, Vector2(p.position.x + 20, y + 14), "It has been told: ", 13, faint, "text")
 	UI.text(self, Vector2(p.position.x + 126, y + 14), "yes" if not one.is_empty() and one[0]["on"] else "", 14, Color("23307a"), "head")
-	UI.text(self, Vector2(p.position.x + 196, y + 14), "Nobody has ever left that empty. Nobody has ever been asked about it.", 12, faint, "text", 0, p.size.x - 216.0)
+	para(Vector2(p.position.x + 196, y), "Nobody has ever left that empty. Nobody has ever been asked about it.", p.size.x - 216.0, 12, faint, 2)
 	# what has just been signed: a stamp across it, a little crooked, that dries
 	if _signed_t > 0.0:
 		var t := clampf((3.0 - _signed_t) / 0.16, 0.0, 1.0)

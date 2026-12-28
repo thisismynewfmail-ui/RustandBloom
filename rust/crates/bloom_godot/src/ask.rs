@@ -303,7 +303,7 @@ impl BloomWorld {
             }
         }
         let crickets = if night && warm && !choir.contains_key("dread") { 1.0 } else { 0.0 };
-        let [low, well, front] = self.glance(|st| st.air_of_the_plant()).unwrap_or_default();
+        let [low, well, front] = self.sim.as_ref().map_or([0.0; 3], |s| s.out.lock().hum);
         // (sand hisses, and it blows harder than the leaves say)
         vdict! { "plant_deep" => low, "plant_well" => well, "plant_front" => front, "open" => open, "dust" => l.choking(), "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => crickets, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "near" => near, "choir" => &choir, "thunder" => l.thunder }
     }

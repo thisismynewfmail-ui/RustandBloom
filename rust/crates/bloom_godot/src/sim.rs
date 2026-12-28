@@ -58,6 +58,8 @@ pub struct Out {
     /// the plants near by, as they stand; and what any other machine with joints is at (`mills.rs`)
     pub mills: Vec<Arc<Picture>>,
     pub busy: FxHashMap<u32, Cue>,
+    /// what there is to be heard of a plant from where the player is (`Stage::air_of_the_plant`)
+    pub hum: [f32; 3],
     /// milliseconds the last steps took, smoothed
     pub ms: f32,
 }
@@ -162,7 +164,9 @@ impl Sim {
             }
         }
         // the bodies on the rails that nobody is in are drawn as people are, who hang there and do nothing
-        let mills: Vec<Arc<Picture>> = std::mem::take(&mut st.plants.pictures).into_iter().map(Arc::new).collect();
+        let hum = st.air_of_the_plant();
+        // (they are only lent: when the world is held still there are no new ones, and all of it is still there)
+        let mills: Vec<Arc<Picture>> = st.plants.pictures.clone();
         let eye = st.you.eye;
         for (l, d, g) in mills.iter().flat_map(|m| m.husks()).filter(|h| (glam::Vec3::from(h.2.at.translation) - eye).length() < HUSKS) {
             let p = husk(l, d, &g);
@@ -216,7 +220,7 @@ impl Sim {
         o.wheels.extend(wheels);
         (o.yard, o.ride) = (yard, ride);
         o.seq += 1;
-        (o.mills, o.busy) = (mills, busy);
+        (o.mills, o.busy, o.hum) = (mills, busy, hum);
         o.puppets = v;
         o.beasts = beasts;
         for e in st.events.drain(..) {

@@ -183,7 +183,7 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
         // (and at the end of that something hangs down, so that one does not see where it goes)
         for n in 0..6 {
             let (w, a) = (rx * 1.76 / 6.0, x - rx * 0.88 + rx * 1.76 / 6.0 * n as f32);
-            m.film([[a + w * 1.04, y + ry * 0.92, 43.8], [a + w * 0.98, y - ry * (0.86 + 0.06 * s.h(690 + n as i64)), 43.6 + 0.4 * (n % 2) as f32], [a, y - ry * (0.86 + 0.06 * s.h(690 + n as i64)), 43.6 + 0.4 * (n % 2) as f32], [a - w * 0.04, y + ry * 0.92, 43.8]], "cast_black", hx(0x605860).scale(1.0 - 0.18 * (n % 2) as f32));
+            m.film([[a + w * 1.04, y + ry * 0.92, 43.8 + 0.4 * (n % 2) as f32], [a + w * 0.98, y - ry * (0.86 + 0.06 * s.h(690 + n as i64)), 43.6 + 0.4 * (n % 2) as f32], [a, y - ry * (0.86 + 0.06 * s.h(690 + n as i64)), 43.6 + 0.4 * (n % 2) as f32], [a - w * 0.04, y + ry * 0.92, 43.8 + 0.4 * (n % 2) as f32]], "cast_black", hx(0x605860).scale(1.0 - 0.18 * (n % 2) as f32));
         }
     }
     for (i, x) in AT.into_iter().enumerate() {

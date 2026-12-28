@@ -8,8 +8,10 @@
 //!
 //! Two things to know when changing a drawing here. Whoever is in a rack, a frame or a till is remembered by the number
 //! of that piece of furniture, which comes of where it stands and of how many were set down before it: so all that has
-//! a place for a head is set down before anything else, and new ones go after the last of them. And a benchful of
-//! people work here: the first bench on the ground floor has to be one that means something to somebody (`role_at`).
+//! a place for a head is set down before anything else, and new ones go after the last of them. (What is under the
+//! ground came later. It is drawn last of all, behind everything that may have a number in somebody's world.) And a
+//! benchful of people work here: the first bench on the ground floor has to be one that means something to somebody
+//! (`role_at`).
 
 use super::kit::{v, Rect, Work};
 use super::own;
@@ -20,7 +22,6 @@ use crate::civ::lately::{self, At};
 use crate::civ::mover::Motion;
 use crate::civ::shell::Front;
 use crate::civ::style::*;
-use crate::noise::fbm2;
 use crate::rng::hash01;
 use crate::world::block::*;
 use crate::world::props::{p, DEFS};
@@ -213,41 +214,6 @@ fn lettering(k: &mut Work, t: &str, x: i32, y: i32, z: i32, on: Id, off: Id, gon
     }
 }
 
-/// What has been tipped against a wall, trodden down and tipped on again: pressed flat below, and arms and legs still on
-/// top of it, a step at a time. `up` is the side it is highest at; there have to be six squares from there to the front.
-fn heap(k: &mut Work, (x0, z0, x1, z1): Rect, high: i32, up: usize) {
-    let seed = k.r.next_u64();
-    let wide = if up % 2 == 1 { z1 - z0 + 1 } else { x1 - x0 + 1 };
-    let of = [GREEBLE_RUST, GREEBLE_DARK, RUST_PLATE, GREEBLE_RUST, RUST_HEAVY, GREEBLE_DARK, GREEBLE_RUST, STEEL_DARK];
-    // two squares to a step, from the wall outward
-    let step = |a: i32| (high - (a / 2) * ((high + 1) / 3).max(1)).max(0);
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            let (a, b) = match up { W => (x - x0, z - z0), E => (x1 - x, z - z0), N => (z - z0, x - x0), _ => (z1 - z, x - x0) };
-            let rough = hash01(seed, &[x as i64, z as i64]);
-            // (at its two ends it has slid)
-            let end = b.min(wide - 1 - b);
-            let half = step(a) * 2 - if end == 0 { 1 + (rough * 3.4) as i32 } else { 0 } - if a % 2 == 1 && rough > 0.72 && end == 0 { 1 } else { 0 };
-            for y in 1..=(half + 1) / 2 {
-                let m = of[(hash01(seed, &[(x / 2) as i64, y as i64, (z / 2) as i64, 3]) * of.len() as f32) as usize % of.len()];
-                k.put(x, y, z, if y * 2 > half { st(m, shape::SLAB) } else { m });
-            }
-        }
-    }
-    let mid = (wide as f32) * 0.5;
-    for a in 0..3 {
-        let y = step(a * 2) as f32 + 1.0;
-        let (u, v) = (a as f32 * 2.0 + 1.0, mid + (hash01(seed, &[a as i64, 9]) - 0.5) * (wide as f32 - 4.4).max(0.0));
-        let (x, z) = match up { W => (x0 as f32 + u, z0 as f32 + v), E => (x1 as f32 + 1.0 - u, z0 as f32 + v), N => (x0 as f32 + v, z0 as f32 + u), _ => (x0 as f32 + v, z1 as f32 + 1.0 - u) };
-        k.prop(p::PART_HEAP, x, y, z, [1.0, 0.0, 3.0, 2.0][(hash01(seed, &[a as i64, 8]) * 4.0) as usize % 4]);
-    }
-}
-/// The ground of a yard: asphalt once, and what the carts have made of it since.
-fn yard(seed: u64, x: i32, z: i32) -> Id {
-    let n = fbm2(seed as u32, x as f32 * 0.21, z as f32 * 0.21, 3) * 1.6;
-    let g = hash01(seed, &[x as i64, z as i64]);
-    if n < -0.34 { MUD } else if n > 0.40 { CONCRETE_DARK } else if g < 0.03 { GRATE } else if g < 0.09 { GRAVEL } else { ASPHALT }
-}
 /// A wheel in a hole in the wall that moves the air about: its middle, how far out, which wall it is in (its axis).
 fn fan(k: &mut Work, (x, y, z): (i32, i32, i32), r: i32, axis: u8, rib: Id) {
     for a in -r..=r {
@@ -270,19 +236,6 @@ fn fan(k: &mut Work, (x, y, z): (i32, i32, i32), r: i32, axis: u8, rib: Id) {
 fn v3(x: i32, y: i32, z: i32) -> glam::Vec3 {
     v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5)
 }
-/// A claw on a rope, open, as the blocks of something that moves: how long the rope is above it.
-fn claw(b: &mut Vec<([i16; 3], State)>, (x, y, z): (i16, i16, i16), rope: i16) {
-    for q in 0..rope {
-        b.push(([x, y + 2 + q, z], CHAIN));
-    }
-    b.push(([x, y + 1, z], st(HAZARD, 0)));
-    b.push(([x, y, z], st(STEEL_DARK, 0)));
-    for (d, (a, c)) in DIR.iter().enumerate() {
-        b.push(([x + *a as i16, y, z + *c as i16], st(STEEL_DARK, shape::STAIR_TOP + (d as u16 + 2) % 4)));
-        b.push(([x + *a as i16, y - 1, z + *c as i16], st(STEEL, shape::PANEL + d as u16)));
-    }
-}
-
 // ---------------------------------------------------------------- the large ones
 
 /// A head nine blocks across, in the manner of the better sort of android: `put` is given how far a block is to the side
@@ -418,6 +371,35 @@ fn factory(k: &mut Work) {
     lettering(k, "ANDROIDS", cx, y, z, on, off, gone);
 }
 
+/// Whatever stands where there is going to be a hole, or a way, is pushed aside, to the nearest bit of floor with room for it, and what stands on it goes along. (It is not thrown out: it keeps its
+/// number, and somebody may have written that down.)
+fn aside(k: &mut Work, (x0, z0, x1, z1): Rect, y: i32) {
+    use crate::life::space::prop_box;
+    let meets = |a: &[f32; 6], b: &[f32; 6]| (0..3).all(|n| a[n] < b[n + 3] - 0.01 && a[n + 3] > b[n] + 0.01);
+    let hole = [x0 as f32, y as f32 - 0.5, z0 as f32, x1 as f32 + 1.0, y as f32 + 2.5, z1 as f32 + 1.0];
+    for i in 0..k.c.props.len() {
+        let b = prop_box(&k.c.props[i]);
+        if (k.c.props[i].pos[1] - y as f32).abs() > 0.6 || !meets(&b, &hole) {
+            continue;
+        }
+        let on: Vec<usize> = (0..k.c.props.len()).filter(|j| *j != i).filter(|j| { let p = k.c.props[*j].pos; (p[1] - b[4]).abs() < 0.12 && p[0] > b[0] && p[0] < b[3] && p[2] > b[2] && p[2] < b[5] }).collect();
+        let others: Vec<[f32; 6]> = (0..k.c.props.len()).filter(|j| *j != i && !on.contains(j)).map(|j| prop_box(&k.c.props[j])).collect();
+        let mut tries: Vec<(f32, f32)> = (-14..=14).flat_map(|a| (-14..=14).map(move |c| (a as f32 * 0.5, c as f32 * 0.5))).collect();
+        tries.sort_by(|p, q| p.0.hypot(p.1).total_cmp(&q.0.hypot(q.1)));
+        let room = tries.into_iter().find(|(dx, dz)| {
+            let n = [b[0] + dx, b[1], b[2] + dz, b[3] + dx, b[4], b[5] + dz];
+            let cells = || (n[0].floor() as i32..=(n[3] - 0.02).floor() as i32).flat_map(|x| (n[2].floor() as i32..=(n[5] - 0.02).floor() as i32).map(move |z| (x, z)));
+            !meets(&n, &hole) && !others.iter().any(|o| meets(&n, o)) && cells().all(|(x, z)| x > 0 && z > 0 && k.c.is_solid(x, y - 1, z) && (y..=(n[4] - 0.02).floor() as i32).all(|h| k.free(x, h, z)))
+        });
+        if let Some((dx, dz)) = room {
+            for j in on.into_iter().chain([i]) {
+                let p = &mut k.c.props[j].pos;
+                (p[0], p[2]) = (p[0] + dx, p[2] + dz);
+            }
+        }
+    }
+}
+
 /// Under the works, where the noise of it does not come: a tiled room with a drain in the floor, and against the two long walls of it the four that do something to whoever is in a head
 /// (`world::rigs::{twinner, splicer, reader, blanker}`). One goes down to it by a stair at the edge of the hall. It is very clean. There is a bench for those who have come with somebody.
 fn quiet_room(k: &mut Work, q: &Coat, (x0, z0, x1, z1): Rect, (sx, sz): (i32, i32)) {
@@ -439,19 +421,22 @@ fn quiet_room(k: &mut Work, q: &Coat, (x0, z0, x1, z1): Rect, (sx, sz): (i32, i3
     let (mx, mz) = ((x0 + x1) / 2, (z0 + z1) / 2);
     for x in mx - 2..=mx + 2 { k.put(x, y, mz, GRATE) }
     lights(k, (x0, z0, x1, z1), over, (5, 4), if k.o.tier >= 3 { LAMP_TUBE } else { q.lamp });
-    // ---- the way down
+    // ---- the way down, and room to get to it
+    aside(k, (sx, sz, sx + 1, sz + 6), 1);
+    aside(k, (sx - 1, sz - 2, sx + 1, sz - 1), 1);
     k.flight((sx, y + 1, sz + 6), N, 7, 2, TREAD_PLATE, KEEP);
     for z in sz..=sz + 5 {
         for x in sx..=sx + 1 {
-            for a in over..=0 { if z > sz { k.put(x, a, z, AIR) } }
+            for a in over..=0 { if z > sz + 1 { k.put(x, a, z, AIR) } }
         }
     }
-    for z in sz..=sz + 6 {
-        for x in [sx - 1, sx + 2] {
-            if k.free(x, 1, z) { k.put(x, 1, z, st(q.rib, shape::FENCE)) }
-        }
-    }
-    for x in sx - 1..=sx + 2 { if k.free(x, 1, sz + 7) { k.put(x, 1, sz + 7, st(q.rib, shape::FENCE)) } }
+    // (where a crate stands at the edge of it nobody falls in either)
+    let mut fence = |x: i32, z: i32| {
+        let there = k.c.props.iter().filter(|q| (0.5..3.0).contains(&q.pos[1])).any(|q| { let b = crate::life::space::prop_box(q); b[0] < x as f32 + 1.0 && b[3] > x as f32 && b[2] < z as f32 + 1.0 && b[5] > z as f32 });
+        if k.free(x, 1, z) && !there { k.put(x, 1, z, st(q.rib, shape::FENCE)) }
+    };
+    for z in sz..=sz + 6 { for x in [sx - 1, sx + 2] { fence(x, z) } }
+    for x in sx - 1..=sx + 2 { fence(x, sz + 7) }
     // ---- the two that hold two of them to one side, where there is room; and the two that hold one
     let feet = (y + 1) as f32;
     let (a, b) = (z0 as f32, z1 as f32 + 1.0);
@@ -777,7 +762,7 @@ fn glass_hall(k: &mut Work) -> (i32, i32) {
     let (x0, x1, z0, zp, z1) = (1, w - 2, 3, 12, d - 2);
     let (up, top) = (5, 10);
     // ---- who is in the racks: along a gallery over the shop, all of them looking out
-    shelves(k, 8, (5.2, zp as f32), 6.0, N);
+    shelves(k, 8, (4.7, zp as f32), 6.0, N);
     row(k, &[p::WAKING_FRAME], (22.8, zp as f32), 6.0, N, 0.0);
     k.prop(p::HEAD_TILL, 13.5, 1.0, 9.5, 0.0);
     k.prop(p::HEAD_CRADLE, 9.0, 1.0, 11.4, 0.0);
@@ -1527,12 +1512,15 @@ mod tests {
         held(bad);
     }
 
-    /// Whatever has a place for a head is set down first, so that its number never depends on the chairs.
+    /// Whatever has a place for a head is set down first, so that its number never depends on the chairs. (All but what stands under the ground: that was dug when there was somebody on
+    /// everything else, and comes last for the same reason.)
     #[test]
     fn whoever_is_in_a_rack_was_set_down_first() {
         for p in some() {
             let n = p.c.props.iter().take_while(|q| berths::sockets(q.kind) > 0).count();
-            assert!(p.c.props[n..].iter().all(|q| berths::sockets(q.kind) == 0), "{}", name(&p));
+            assert!(p.c.props[n..].iter().all(|q| berths::sockets(q.kind) == 0 || q.pos[1] < 0.0), "{}", name(&p));
+            // (and from there on everything is under the ground: nothing upstairs has been given another number by it)
+            if let Some(m) = makes(p.order.arch).then(|| p.c.props.iter().position(|q| q.pos[1] < 0.0)).flatten() { assert!(p.c.props[m..].iter().all(|q| q.pos[1] < 0.0 || q.kind == p::DOOR_BOARD), "{}", name(&p)) }
             let places: usize = p.c.props.iter().map(|q| berths::sockets(q.kind)).sum();
             assert!(places >= 40, "{} has room for {places}", name(&p));
             let stands = p.c.props.iter().filter(|q| berths::holds_body(q.kind)).count();
@@ -1554,8 +1542,8 @@ mod tests {
                 let d = &DEFS[q.kind as usize];
                 let [x, y, z] = q.pos;
                 // (what hangs on a wall has been looked at by whoever hung it: `lately`, and `plan` for the hours beside the door. And there is a shaft
-                // under the scales, and one under the mouth in the wall: that is what they are for)
-                if matches!(q.kind, p::DOOR_BOARD | p::WEIGH_CRADLE | p::HATCH) || !d.solid && (y - y.round()).abs() > 0.02 {
+                // under the scales, and one under the mouth in the wall, and one that a chain goes up through: that is what they are for)
+                if matches!(q.kind, p::DOOR_BOARD | p::WEIGH_CRADLE | p::HATCH | p::THROAT) || !d.solid && (y - y.round()).abs() > 0.02 {
                     continue;
                 }
                 let foot = |a: f32, b: f32| {
