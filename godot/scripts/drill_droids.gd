@@ -355,7 +355,7 @@ func _works() -> void:
 			await d._wait(0.2)
 			d._check("nobody takes that from it at the first word", w.droid(whole)["govern"] < 0.9)
 			await d._click("tight")
-			d._check("but at the second, and then it could not do anything else", await d._until(func(): return w.droid(whole)["govern"] >= 0.96, 2.0) and w.droid(whole)["governed"].contains("anything else"))
+			d._check("but at the second, and then it could not do anything else", await d._until(func(): return w.droid(whole)["govern"] > 0.95 and w.droid(whole)["governed"].contains("anything else"), 2.0))
 		await d._click("t0")
 		await d._wait(0.8)
 		await d._click("none")

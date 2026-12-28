@@ -527,8 +527,13 @@ impl Society {
     pub(super) fn puts_it_on(&self, who: Id, id: Id) -> f32 {
         let (warm, uneasy) = regard(self, who, Some(id));
         let by = match Manner::of(self, who, Some(id)) { Manner::Kind => 0.97, Manner::Fair => 0.88, Manner::Careless => 0.55, Manner::Cruel => 0.66 };
-        // (whoever put it out themselves, for the night, meant the night: not that they come down once more for a glass of water, and it is on again)
-        let meant = match self.p(id).told.as_deref().filter(|t| t.what == Order::Off && t.by == who).map(|t| (self.clock.t - t.when) / HOUR) { Some(h) if h < 5.0 => return 0.02, Some(h) if h < 16.0 => 0.35, _ => 0.0 };
+        // (whoever put it out for the night meant the night: nobody of the house who comes down once more for a glass of water puts it on again. And they themselves
+        // think of it in the morning)
+        let meant = match self.p(id).told.as_deref().filter(|t| t.what == Order::Off).map(|t| (t.by, (self.clock.t - t.when) / HOUR, (t.when / HOUR).rem_euclid(24.0))) {
+            Some((_, h, at)) if h < 6.0 && !(5.0..19.0).contains(&at) => return 0.02,
+            Some((by, h, _)) if by == who && h < 16.0 => 0.35,
+            _ => 0.0,
+        };
         (by + meant + 0.3 * warm.min(0.3) - 0.75 * (uneasy - 0.35).max(0.0) - if self.frightens_a_child(who, id) { 0.3 } else { 0.0 }).clamp(0.05, 0.99)
     }
     /// How likely somebody is to have it along for that: for its two hands, for its company, or because it is dark and a long way.

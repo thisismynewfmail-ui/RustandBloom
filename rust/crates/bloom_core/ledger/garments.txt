@@ -144,3 +144,9 @@ corselet
 headcloth
 firecoat
 firehelm
+nanuniform
+lobecap
+courtshoes
+librarygown
+wardgown
+foldedcap
