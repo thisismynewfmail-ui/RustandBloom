@@ -142,23 +142,6 @@ func flash(weapon: Dictionary, at: Vector3, way: Vector3) -> void:
 	blaze.flash(weapon, at, way)
 
 
-## What comes down so hard that one has it in one's knees, and as far as so many metres; and dust out of every seam of the ceiling.
-const FELT := {"drop_hammer": 26.0, "press_slam": 17.0, "drop_heavy": 11.0, "deep_crunch": 8.0}
-
-
-func _felt(e: Dictionary) -> void:
-	var me: Vector3 = game.player.cam.global_position
-	var far: float = me.distance_to(e["at"])
-	var k: float = clampf(1.0 - far / FELT[e["name"]], 0.0, 1.0) * clampf(e["loud"], 0.3, 1.0)
-	if k <= 0.02:
-		return
-	game.player.jolt(4.2 * k * k)
-	if blaze.harmed:
-		blaze.harmed.shake(0.55 * k)
-	for i in roundi(5.0 * k):
-		burst(me + Vector3(randf_range(-3.5, 3.5), 2.4, randf_range(-3.5, 3.5)), Vector3.DOWN, 5, Color(0.42, 0.37, 0.32), 0.5, 0.9, 0.6)
-
-
 func take(v: Array) -> void:
 	for e in v:
 		if blaze.take(e):
@@ -171,8 +154,6 @@ func take(v: Array) -> void:
 				game.ears.at(e["name"], e["at"], e["loud"])
 				if e["name"] in ["soil", "stone", "wood", "metal", "glass", "leaves", "flesh"]:
 					burst(e["at"], Vector3.UP, 14, TINTS[e["name"]], 2.6, 0.6, 2.0)
-				if FELT.has(e["name"]):
-					_felt(e)
 			"step":
 				game.ears.at("stone_step", e["at"], clampf(e["loud"], 0.1, 0.6) * 0.5)
 				if e["heavy"] > 20.0:

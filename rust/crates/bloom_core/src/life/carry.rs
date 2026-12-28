@@ -39,8 +39,6 @@ pub enum Onto {
     Hang(u16, u16),
     /// a head, onto a cart or into a boat, and in which place on it (`aboard`)
     Aboard(u32, u8),
-    /// into one of the machines of a plant, by the number of the furniture
-    Fed(u32),
 }
 impl Onto {
     /// What the key for it says.
@@ -53,7 +51,6 @@ impl Onto {
             Onto::Crown(_) => "Put it on that body",
             Onto::Hang(..) => "Hang it up",
             Onto::Aboard(..) => "Take it aboard",
-            Onto::Fed(_) => "Throw it in",
         }
     }
 }
@@ -141,11 +138,6 @@ impl Stage {
     pub fn onto(&self, a: &Aim) -> Option<Result<Onto, String>> {
         let l = self.part_in_hand()?;
         let who = l.limb.soul;
-        if let Aim::Prop { prop, dist, .. } = a {
-            if *dist < REACH + 1.4 && self.machine_there(prop).is_some_and(|(_, _, _, f)| f.stands.iter().any(|s| s.q.id == prop.id && !s.rig.ports.is_empty() && !s.rig.ways.is_empty())) {
-                return Some(Ok(Onto::Fed(prop.id)));
-            }
-        }
         match a {
             // (a head goes into a collar, and a head on a trunk is strapped in)
             Aim::Prop { prop, dist, .. } if who != 0 && *dist < REACH && berths::how_held(prop.kind) == Some(Hold::Strapped) && self.has_trunk(who) => {
@@ -201,17 +193,6 @@ impl Stage {
                 Some(i) => self.crown(PLAYER, who, i),
                 None => Err("It is not there any more.".into()),
             },
-            Onto::Fed(prop) => {
-                let there = self.find_prop(self.you.pos, 9.0, |q| q.id == prop).and_then(|q| self.machine_there(&q).map(|m| (m.0, m.1)));
-                match there {
-                    Some((l, st)) if who != 0 => self.puts_them_in(PLAYER, who, l, st),
-                    Some((l, st)) => {
-                        let s = self.me().bag.slots.get_mut(slot).and_then(|s| s.take())?;
-                        match self.feeds_it(l, st, s) { Ok(()) => Ok(()), Err((s, why)) => { self.me().bag.slots[slot] = Some(s); Err(why) } }
-                    }
-                    None => Err("That is out of reach.".into()),
-                }
-            }
             Onto::Hang(t, l) => {
                 let s = self.me().bag.slots.get_mut(slot).and_then(|s| s.take())?;
                 match self.open_box(Box_::Lot(t, l)).add(s) {

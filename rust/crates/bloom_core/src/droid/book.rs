@@ -38,7 +38,7 @@ impl Gear {
 
 /// The outline of a body drawn by hand and not grown: cross-sections from row to row, as `Shape::moulded` takes them, and
 /// the heights of its joints, all in texels of a body fifty-three high.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug)]
 pub struct Mould {
     pub torso: &'static [[f32; 4]],
     pub arm: &'static [[f32; 3]],

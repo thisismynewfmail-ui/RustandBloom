@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/bloom_arms", "crates/bloom_mill", "crates/bloom_core", "crates/bloom_godot"]
+members = ["crates/bloom_arms", "crates/bloom_core", "crates/bloom_godot"]
 
 [workspace.package]
 version = "0.1.0"

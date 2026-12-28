@@ -31,8 +31,6 @@ pub enum Motion {
     /// Along an axis, and then again from the beginning: how far, how long that takes, what share of the way it had
     /// gone at first. Where it sets out and where it arrives had better be out of sight.
     Belt { axis: u8, far: f32, every: f32, late: f32 },
-    /// Not at all: something too crooked to be built of blocks, that stays where it is.
-    Still,
 }
 
 #[derive(Clone, Debug)]
@@ -46,8 +44,6 @@ pub struct Mover {
     pub props: Vec<Prop>,
     /// stops when nobody is at work here
     pub works: bool,
-    /// faces of any shape besides, texels from the still point (`civ::track` draws rails like that)
-    pub more: Vec<Quad>,
 }
 
 fn axis(a: u8) -> Vec3 {
@@ -76,13 +72,11 @@ impl Mover {
                 (match a % 3 { 0 => Vec3::new(0.0, k.cos() * r, k.sin() * r), 1 => Vec3::new(k.sin() * r, 0.0, k.cos() * r), _ => Vec3::new(-k.sin() * r, k.cos() * r, 0.0) }, Quat::IDENTITY)
             }
             Motion::Belt { axis: a, far, every, late } => (axis(a) * far * (t / every + late).rem_euclid(1.0), Quat::IDENTITY),
-            Motion::Still => (Vec3::ZERO, Quat::IDENTITY),
         }
     }
     /// How far any of it gets from the still point.
     pub fn reach(&self) -> f32 {
         let own = self.b.iter().map(|(p, _)| Vec3::from(p.map(|v| v as f32)).length() + 1.0).fold(0.5, f32::max);
-        let own = self.more.iter().flat_map(|q| q.p).map(|p| p.length() / 32.0).fold(own, f32::max);
         own + match self.motion { Motion::Slide { far, .. } | Motion::Belt { far, .. } => far.abs(), Motion::Ring { r, .. } => r, _ => 0.0 }
     }
     /// What there is of it to push against and to stand on, in blocks round its still point.
@@ -108,7 +102,7 @@ impl Mover {
     pub fn quads(&self) -> Vec<Quad> {
         let has: FxHashMap<[i16; 3], State> = self.b.iter().copied().collect();
         let off = Vec3::from(self.at.map(|v| v.floor() - v));
-        let mut out = self.more.clone();
+        let mut out = vec![];
         let mut bx = vec![];
         for (p, s) in &self.b {
             if *s == KEEP || *s == AIR {
@@ -196,7 +190,7 @@ mod tests {
     use super::*;
     #[test]
     fn a_part_turns_about_its_still_point() {
-        let mut m = Mover { at: [4.5, 9.5, 2.5], motion: Motion::Spin { axis: 2, rate: 0.25 }, b: vec![([0, 0, 0], OAK), ([1, 0, 0], OAK)], props: vec![], works: false, more: vec![] };
+        let mut m = Mover { at: [4.5, 9.5, 2.5], motion: Motion::Spin { axis: 2, rate: 0.25 }, b: vec![([0, 0, 0], OAK), ([1, 0, 0], OAK)], props: vec![], works: false };
         // two blocks side by side show ten faces between them, wound so that they face outward
         let q = m.quads();
         assert_eq!(q.len(), 10);

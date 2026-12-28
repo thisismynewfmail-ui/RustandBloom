@@ -9,7 +9,6 @@ const SCREENS := {
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
 	"sleep": "res://scripts/ui/rest.gd", "death": "res://scripts/ui/death.gd", "help": "res://scripts/ui/help.gd", "say": "res://scripts/ui/say.gd",
 	"droid": "res://scripts/ui/droid.gd", "works": "res://scripts/ui/works.gd", "showroom": "res://scripts/ui/showroom.gd", "yard": "res://scripts/ui/yard.gd",
-	"plant": "res://scripts/ui/plant.gd", "engine": "res://scripts/ui/engine.gd",
 }
 
 var world: BloomWorld
@@ -366,11 +365,6 @@ func _process(dt: float) -> void:
 	if _marks_t <= 0.0:
 		_marks_t = 1.0
 		_marks = world.landmarks()
-		if screen == null:
-			# (a machine with a mouth of its own has read something out: it is on paper as well)
-			var p: Dictionary = world.engine_paper()
-			if not p.is_empty():
-				open("pages", {"page": "book", "title": p["title"], "text": "\n\n".join(p["lines"]), "paper": "Note", "sign": "pen"})
 	if not hud.me.get("alive", true) and screen == null and not args.has("shot"):
 		open("death")
 
@@ -663,10 +657,6 @@ func outcome(d: Dictionary) -> void:
 		open("showroom", {"lot": d["showroom"]})
 	elif d.has("yard_of"):
 		open("yard", {"lot": d["yard_of"], "page": d.get("at", 0)})
-	elif d.has("plant"):
-		open("plant", {"lot": d["plant"]})
-	elif d.has("engine"):
-		open("engine", {"prop": d["engine"]})
 
 
 func sound(n: String, v := 1.0) -> void:

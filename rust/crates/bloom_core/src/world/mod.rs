@@ -20,8 +20,6 @@ pub mod old;
 pub mod parts;
 pub mod plate;
 pub mod props;
-pub mod rig;
-pub mod rigs;
 pub mod rounds;
 pub mod seals;
 pub mod scene;

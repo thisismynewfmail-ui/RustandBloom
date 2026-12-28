@@ -22,9 +22,8 @@ use super::works::{daily, hands_of, Bill, Leave, Place, GIVES};
 use crate::anim::clip::Act;
 use crate::civ::arch::*;
 use crate::droid::{book, Berth, Change, Droid, Limb, Lump, Past, Seat};
-use crate::rng::{hash, Rng};
+use crate::rng::Rng;
 use crate::time::DAY;
-use crate::world::props::p;
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
@@ -48,8 +47,6 @@ pub enum Aim {
     /// have the governor of one of theirs turned as far as it goes, for it has said no to them; or have it let out, so that it can (`theirs`)
     Curb,
     Ease,
-    /// have a look round a yard: for iron, for nothing in particular, or for somebody they knew (`whom`) who has gone that way. (What is new comes last: they are written down by their number.)
-    Look,
 }
 /// Something somebody has made up their mind about, or is saving up for.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -170,7 +167,7 @@ impl Society {
             return Some((j.lot, 0));
         }
         let w = self.works.wants.get(&id)?;
-        let with = if w.whom != id && w.aim != Aim::Look { w.whom } else { 0 };
+        let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
             Aim::Mend => self.bench_to_mend(w.whom, w.seat, w.coins),
             Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
@@ -179,7 +176,7 @@ impl Society {
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
             // (what can stand in a window again goes to the works. They give no more for it, but one need not look)
             Aim::Sell if self.p(w.whom).droid.as_ref().is_some_and(|d| d.health() > 0.62) => self.house_in(town, true).or_else(|| self.house_in(town, false)),
-            Aim::Swap | Aim::Sell | Aim::Hawk | Aim::Look => self.house_in(town, false),
+            Aim::Swap | Aim::Sell | Aim::Hawk => self.house_in(town, false),
             Aim::Buy => {
                 let purse = self.spare(Purse::Of(id));
                 let there = |l: &Place| self.on_offer(*l).iter().any(|i| self.p(*i).droid.as_ref().and_then(|d| d.price).is_some_and(|p| p <= purse));
@@ -216,7 +213,7 @@ impl Society {
             return None;
         }
         let w = self.works.wants.get(&id).copied()?;
-        let there = w.whom == id || matches!(w.aim, Aim::Buy | Aim::Hawk | Aim::Look) || self.is_brought(w.whom, l);
+        let there = w.whom == id || matches!(w.aim, Aim::Buy | Aim::Hawk) || self.is_brought(w.whom, l);
         let mut out = match w.aim {
             _ if !there => None,
             Aim::Mend => self.leaves_it_to_be_mended(w, l),
@@ -226,7 +223,6 @@ impl Society {
             Aim::Buy => self.has_one_of_them(id, l),
             Aim::Hawk => self.sells_what_is_in_the_bag(id, l),
             Aim::Curb | Aim::Ease => self.has_a_governor_turned(id, w, l),
-            Aim::Look => self.looks_round(id, w, l),
             Aim::Lift => None,
         };
         match &mut out {
@@ -245,34 +241,7 @@ impl Society {
                 }
             }
         }
-        if w.aim == Aim::Buy && out.is_some() {
-            self.and_the_old_one(id);
-        }
         out
-    }
-    /// There is a new one in the house. What is to become of the old one has mostly been decided on the way home; and it has carried things in and out of that house for years, and knows
-    /// how somebody looks at something that is in the way.
-    fn and_the_old_one(&mut self, id: Id) {
-        let (now, town) = (self.clock.t, self.p(id).town);
-        let old = self.towns[town as usize].folk.iter().copied().filter_map(|i| {
-            let q = self.p(i);
-            let d = q.droid.as_deref().filter(|d| q.alive() && d.owner == id && d.berth == Berth::Free && d.price.is_none() && d.torso.is_some())?;
-            // (not the one who came through the door just now)
-            (!d.past.last().is_some_and(|p| p.what == Change::Sold && now - p.when < 0.5 * DAY)).then(|| (d.health(), i))
-        }).min_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((health, old)) = old else { return };
-        let like = self.p(id).tie(old).map_or(0.0, |t| t.like);
-        let mut r = daily(self, 0x01D0, old as i64);
-        if self.being_seen_to(old, None) || !r.chance((1.05 - 0.75 * health - 0.9 * like.max(0.0)).clamp(0.04, 0.94)) {
-            return;
-        }
-        self.works.wants.insert(id, Want { aim: Aim::Sell, whom: old, seat: None, much: 0.9, coins: 0.0, since: now, tried: 0 });
-        let new = self.p(id).given.clone();
-        let q = &mut self.people[old as usize];
-        if q.wakeful() {
-            (q.mood.fear, q.need.safety) = ((q.mood.fear + 0.25).min(1.0), (q.need.safety - 0.3).max(0.0));
-            q.note(now, format!("There is another one in the hall, and it is standing where I stand. {new} has asked me whether I still have the box that I came in."), 0.8, vec![id]);
-        }
     }
     /// Whoever it is about has come along, or has been brought: on a barrow, or under somebody's arm. (Not from under the eyes of anybody
     /// who is looking at them somewhere else.)
@@ -436,11 +405,6 @@ impl Society {
             d.dread = (d.dread + 0.12).min(1.0);
         }
         self.into_the_window(l, whom, ask);
-        let mut r = Rng::new(hash(self.seed, &[whom as i64, self.clock.t as i64, 0xB1A6]));
-        if self.furniture(l, |k| k == p::BLANKER).first().is_some() && r.chance(0.55) {
-            // (nobody wants to be told about the last people. It takes a minute, and it is in the price)
-            self.is_emptied(whom, 0);
-        }
         Some(Dealt { what, bill: -n, ..Dealt::default() })
     }
     /// Somebody stands before those who stand there, and goes home with one of them; or before the shelves.
@@ -448,12 +412,7 @@ impl Society {
         let spare = self.spare(Purse::Of(id));
         let ph = self.p(id).nature();
         let lonely = 1.0 - self.p(id).need.company;
-        let v: Vec<(Id, f32)> = if self.arch(l) == ANDROID_FACTORY { self.on_offer(l).into_iter().filter_map(|i| Some((i, self.p(i).droid.as_ref()?.price?))).collect() } else {
-            // (nobody is let down to where the rest of them are. One takes what is there: on the racks, or on the rail behind the counter, as it comes round)
-            let mut v: Vec<(Id, f32)> = self.on_the_shelves(l).into_iter().filter(|i| !self.is_down_there(*i, l)).filter_map(|i| Some((i, self.head_price(l, i)?))).collect();
-            v.extend(self.whole_ones(l));
-            v
-        };
+        let v: Vec<(Id, f32)> = if self.arch(l) == ANDROID_FACTORY { self.on_offer(l).into_iter().filter_map(|i| Some((i, self.p(i).droid.as_ref()?.price?))).collect() } else { self.on_the_shelves(l).into_iter().filter_map(|i| Some((i, self.head_price(l, i)?))).collect() };
         let taste = |i: Id, price: f32| {
             let q = self.p(i);
             let d = q.droid.as_deref().expect("somebody who was made");
@@ -462,20 +421,12 @@ impl Society {
             0.5 * own + 0.5 * d.health() + warm - 0.55 * (price / spare.max(1.0)) + 0.1 * ph.temper.empathy
         };
         let (who, price) = v.into_iter().filter(|q| q.1 <= spare).map(|(i, p)| (taste(i, p), i, p)).max_by(|a, b| a.0.total_cmp(&b.0)).map(|q| (q.1, q.2))?;
-        self.goes_home_with(id, who, price, l)
-    }
-    /// It is paid for, and the two of them go home, or whatever there is of the second.
-    fn goes_home_with(&mut self, id: Id, who: Id, price: f32, l: Place) -> Option<Dealt> {
         let live = self.live.contains(&who);
         let whole = self.p(who).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not);
         if !self.bought(who, id, l, price) {
             return None;
         }
         let name = self.p(who).given.clone();
-        if self.is_sent_for(who, id, l) {
-            // (they are on the rail, and it has to come round first. Whoever has paid waits, or they are sent after them)
-            return Some(Dealt { what: name, bill: price, ..Dealt::default() });
-        }
         if live {
             // (whoever is looking sees them get down, and go along)
             let d = self.people[who as usize].droid.as_deref_mut().expect("it was made");
@@ -491,60 +442,6 @@ impl Society {
             self.takes_home(id, who, &mut r);
         }
         Some(Dealt { what: name, bill: price, with: if whole { who } else { 0 }, ..Dealt::default() })
-    }
-    /// Whoever goes to a yard for a look. Some have a use for iron; some have come for a face, and go along the racks until they have seen all of them; and some stand at the window behind the
-    /// counter, where they go by, and could not say what they are there for.
-    fn looks_round(&mut self, id: Id, w: Want, l: Place) -> Option<Dealt> {
-        let now = self.clock.t;
-        let mut r = daily(self, 0x100C, id as i64);
-        let by: Vec<(Id, f32)> = self.whole_ones(l);
-        // ---- for somebody
-        if w.whom != id {
-            let name = self.p(w.whom).given.clone();
-            let price = by.iter().find(|q| q.0 == w.whom).map(|q| q.1).or_else(|| (self.on_the_shelves(l).contains(&w.whom) && !self.is_down_there(w.whom, l)).then(|| self.head_price(l, w.whom)).flatten());
-            if let Some(n) = price.filter(|n| *n <= self.spare(Purse::Of(id))) {
-                return self.goes_home_with(id, w.whom, n, l);
-            }
-            let q = &mut self.people[id as usize];
-            q.mood.grief = (q.mood.grief + 0.12).min(1.0);
-            q.note(now, match price {
-                Some(n) => format!("{name} is at the yard, with a ticket on. {n:.0} coins. I have not got that. I said that I would be back, and I do not know who I said it to."),
-                None => format!("I went to the yard to ask after {name}. They let me look along the racks. They were all very quiet while I did, and then one of them asked me who I was looking for."),
-            }, 0.75, vec![w.whom]);
-            return None;
-        }
-        // ---- for iron
-        let q = self.p(id);
-        if matches!(q.role, Role::Smith | Role::Mechanic | Role::Engineer) {
-            let each = Stack::new(super::item::SCRAP, 1).value().max(0.3);
-            let most = (self.spare(Purse::Of(id)) / each) as u32;
-            let n = self.lots.get(&l).map_or(0, |f| f.stock.count(super::item::SCRAP)).min(most).min(3 + r.below(8) as u32) as u16;
-            if n > 0 {
-                let post = q.post.map(|w| (w.town, w.lot)).filter(|w| *w != l);
-                if let Some(f) = self.lots.get_mut(&l) { f.stock.take(super::item::SCRAP, n); }
-                let bill = (each * n as f32).max(0.5);
-                self.people[id as usize].coins -= bill;
-                self.into_the_till(l, bill);
-                match post.and_then(|w| self.lots.get_mut(&w)) { Some(f) => f.stock.give(super::item::SCRAP, n), None => self.people[id as usize].bag.give(super::item::SCRAP, n) }
-                return Some(Dealt { what: "scrap iron".into(), bill, ..Dealt::default() });
-            }
-        }
-        // ---- and for nothing. It is dry in there, and warm, and there is always something going past
-        let seen = by.iter().map(|q| q.0).find(|i| self.p(*i).wakeful());
-        let t = self.p(id).nature().temper;
-        let made = self.p(id).made();
-        let (feels, text) = match seen {
-            Some(_) if made => (-0.5, "I went to see. They go by behind the glass, with a hand's breadth of air under their feet. I stood so that they could see that somebody was there."),
-            Some(_) if t.empathy < 0.35 => (0.4, "Had a look at them going round behind the window. One of them looked at me, so I waved. It is as good as the pictures, and it costs nothing."),
-            Some(_) if t.empathy > 0.65 => (-0.4, "There is a window at the yard, and they go past behind it, by the neck, with tickets on. One of them looked at me until the rail took her round. I bought nothing. I have thought of it all day."),
-            Some(_) => (-0.05, "Went round the yard. One gets used to the smell. I did not know that they are switched on."),
-            None => (0.05, "Went round the yard. Arms, mostly. I had one in my hand for a while, and it was warm."),
-        };
-        let q = &mut self.people[id as usize];
-        if feels > 0.0 { q.mood.joy = (q.mood.joy + 0.3 * feels).min(1.0) } else { q.mood.grief = (q.mood.grief - 0.25 * feels).min(1.0) }
-        if made { q.mood.fear = (q.mood.fear + 0.2).min(1.0) }
-        q.note(now, text, 0.2 + 0.6 * f32::abs(feels), seen.into_iter().collect());
-        Some(Dealt::default())
     }
     /// Somewhere in the house where one would leave somebody who cannot stand up by themselves: by the chair, or by the bed.
     fn beside_a_chair(&self, l: Place, who: Id) -> [f32; 3] {
@@ -757,7 +654,6 @@ impl Society {
         let mut r = daily(self, 0x0712, town as i64);
         self.with_a_spanner(town, &tin, &mut r);
         self.would_like_one(town, &mut r);
-        self.would_look_round(town, &mut r);
         self.a_place_would_like_one(town, &mut r);
         self.nobody_to_do_it(town);
         // (whoever has a head under their arm puts it down somewhere by themselves: `heads_by_night`)
@@ -766,7 +662,7 @@ impl Society {
         }
         // and what nobody means any more, or who is not there to mean it
         let now = self.clock.t;
-        let stale: Vec<Id> = self.works.wants.iter().filter(|(who, w)| self.p(**who).town == town && (now - w.since > if w.aim == Aim::Look { 4.0 } else { 40.0 } * DAY || !self.p(**who).alive() || w.whom != 0 && w.aim != Aim::Buy && !self.p(w.whom).alive())).map(|q| *q.0).collect();
+        let stale: Vec<Id> = self.works.wants.iter().filter(|(who, w)| self.p(**who).town == town && (now - w.since > 40.0 * DAY || !self.p(**who).alive() || w.whom != 0 && w.aim != Aim::Buy && !self.p(w.whom).alive())).map(|q| *q.0).collect();
         for who in stale {
             self.works.wants.remove(&who);
         }
@@ -897,42 +793,6 @@ impl Society {
         }
     }
 
-    /// Most of those one meets in a yard have not come to have anything done. Whoever works in iron looks in every other week; so does whoever has one at home with a bad knee, in case; there are always
-    /// a few who like to look; and if somebody was fond of one who has gone that way they are there the next morning.
-    fn would_look_round(&mut self, town: u16, r: &mut Rng) {
-        let Some(y) = self.house_in(town, false) else { return };
-        let (clock, now) = (self.clock, self.clock.t);
-        let folk = self.towns[town as usize].folk.clone();
-        let owners: Vec<Id> = folk.iter().filter_map(|i| self.p(*i).droid.as_ref().map(|d| d.owner)).filter(|o| *o > PLAYER).collect();
-        let staff = self.lots.get(&y).map_or(vec![], |f| f.staff.clone());
-        // (whoever has sold them there does not come and look)
-        let inside: Vec<Id> = self.works.mills.iter().filter(|m| m.lot == y).flat_map(|m| m.loads.iter().filter_map(|l| l.what.who())).chain(self.on_the_shelves(y)).filter(|i| self.p(*i).alive()).collect();
-        let mut v: Vec<(f32, Id, Id)> = vec![];
-        for i in folk.iter().copied().filter(|i| *i > PLAYER) {
-            let q = self.p(i);
-            if !q.alive() || !q.adult(&clock) || staff.contains(&i) || inside.contains(&i) || q.role == Role::Stock || self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.trek_of(i).is_some() {
-                continue;
-            }
-            if q.droid.as_ref().is_some_and(|d| d.owner != 0 || d.firm.is_some() || d.price.is_some() || !d.on || !d.moves()) {
-                continue;
-            }
-            let of = inside.iter().filter(|k| !self.p(**k).memory.iter().any(|m| m.act == Deed::Parted && m.by == i)).filter_map(|k| q.tie(*k).map(|t| (t.like + if t.kin != Kin::None { 0.4 } else { 0.0 }, *k))).max_by(|a, b| a.0.total_cmp(&b.0)).filter(|b| b.0 > 0.45);
-            let t = q.nature().temper;
-            let trade = matches!(q.role, Role::Smith | Role::Mechanic | Role::Engineer) as u8 as f32;
-            let odds = 0.012 + 0.10 * trade + 0.05 * owners.contains(&i) as u8 as f32 + 0.10 * (0.42 - t.empathy).max(0.0) + 0.05 * (q.has_tag("nosy") || q.has_tag("cruel")) as u8 as f32 + 0.05 * q.made() as u8 as f32;
-            if let Some((_, k)) = of.filter(|_| r.chance(0.45)) {
-                v.push((r.f32() - 1.0, i, k));
-            } else if r.chance(odds) {
-                v.push((r.f32(), i, i));
-            }
-        }
-        v.sort_by(|a, b| a.0.total_cmp(&b.0));
-        v.truncate(5 + folk.len() / 16);
-        for (_, i, whom) in v {
-            self.works.wants.insert(i, Want { aim: Aim::Look, whom, seat: None, much: 0.8, coins: 0.0, since: now, tried: 0 });
-        }
-    }
-
     /// A shop, a school, the town: what a place would have one for, if it could (`made::calls_for`). It takes one out of the window that was drawn for
     /// such work, or as near to that as there is money for; and those who have been doing that work until now may look on while it is shown the way.
     fn a_place_would_like_one(&mut self, town: u16, r: &mut Rng) {
@@ -1054,11 +914,6 @@ impl Stage {
         let keeper = self.shade(b.keeper).copied().filter(|s| b.keeper != 0 && (s.pos - a.pos).length() < 6.0);
         if let Some(s) = keeper {
             a.yaw = yaw_of(s.pos - a.pos);
-        }
-        if b.what.is_empty() {
-            // (they were only looking)
-            a.act = Act::LookAround;
-            return false;
         }
         self.utter(a, b.keeper, &Topic::Order(b.what.clone()));
         if keeper.is_some() {
@@ -1289,7 +1144,7 @@ mod tests {
             let owner = someone(&s, w.0, |q| if rich { q.class() >= 2 } else { q.class() <= 1 });
             s.p_mut(owner).coins = if rich { 4000.0 } else { 4.0 };
             let (mut seen, mut gone, mut sold) = (0, 0, 0);
-
+            for _ in 0..8 {
                 let id = made(&mut s, w.0, Class::Basic, owner);
                 for q in Seat::LIMBS {
                     if let Some(l) = s.p_mut(id).droid.as_mut().and_then(|d| d.limb_mut(q)) {
@@ -1322,6 +1177,8 @@ mod tests {
             eprintln!("{}: {seen} were to be mended, {gone} stood in the street, {sold} were to be sold", if rich { "well off, and fond of them" } else { "with nothing, and not" });
             out.push((seen, gone + sold));
         }
+        assert!(out[0].0 >= 6 && out[1].0 <= 1 && out[1].1 >= 3, "{out:?}");
+    }
 
     /// Somebody with a spanner, at night, and one who is not in. In the morning there is an arm less, and nobody knows who; the thief has it,
     /// and a bad conscience, and sells it.
@@ -1503,7 +1360,7 @@ mod tests {
         let (rich, poor) = (mean(&|c| c >= 3.0), mean(&|c| c <= 1.0));
         eprintln!("with the rich {rich:?}, with the poor {poor:?}");
         // (two dozen of them, in two towns: that says which way it goes, and not how far)
-        assert!(rich.1 + poor.1 > 15 && rich.0 > poor.0);
+        assert!(rich.1 + poor.1 > 15 && rich.0 > poor.0 + 0.05);
         // (nobody lies on a bench that nobody has written anything down about)
         for q in everyone(&s) {
             let d = droid(&s, q.id);

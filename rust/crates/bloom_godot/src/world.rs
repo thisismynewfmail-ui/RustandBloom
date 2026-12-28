@@ -63,8 +63,6 @@ pub struct BloomWorld {
     pub engines: crate::herd::Engines,
     /// parts of buildings that turn
     pub(crate) movers: crate::movers::Movers,
-    /// the machines with joints: the plants, and whatever holds a head
-    pub(crate) mills: crate::mills::Mills,
     pub yard: crate::carts::Yard,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
@@ -342,7 +340,6 @@ impl BloomWorld {
                 (ground, pieces) = (std::mem::take(&mut o.ground), std::mem::take(&mut o.pieces));
                 let v = std::mem::take(&mut o.puppets);
                 let b = std::mem::take(&mut o.beasts);
-                let plants = (std::mem::take(&mut o.mills), std::mem::take(&mut o.busy));
                 self.grip.tethers.clone_from(&o.tethers);
                 cast.kept.clone_from(&o.kept);
                 (cast.makes, cast.borne, cast.bears) = (std::mem::take(&mut o.makes), std::mem::take(&mut o.borne), std::mem::take(&mut o.bears));
@@ -350,7 +347,6 @@ impl BloomWorld {
                 let (all, ride) = (std::mem::take(&mut o.yard), o.ride);
                 drop(o);
                 self.yard.hear(w, Some(all));
-                self.mills.hear(plants.0, plants.1, cast.clock());
                 self.play.rides(ride);
                 self.yard.mine = ride.map_or(0, |r| r.0);
                 cast.sucked.extend(fresh.iter().filter_map(|e| if let Event::Sucked { who, .. } = e { Some(*who) } else { None }));
@@ -401,10 +397,6 @@ impl BloomWorld {
         let frozen = cast.frozen;
         // (whoever sits in something is drawn where that is, so it goes first)
         lap("- carts", || self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false));
-        // (and so does whatever has hold of somebody)
-        let (skin, format) = { let t = terrain.bind(); (t.loose.clone(), t.format) };
-        self.mills.air = air;
-        lap("- machines", || self.mills.show(dt, cast.clock() + if frozen { 0.0 } else { dt as f64 }, frozen, conv::g3(cam), conv::g3(look), self.clock.hour(), &mut me, &skin, format, &store));
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
@@ -944,7 +936,6 @@ impl BloomWorld {
 #[godot_api]
 impl INode3D for BloomWorld {
     fn exit_tree(&mut self) {
-        self.mills.clear();
         if let Some(s) = self.sim.take() {
             s.stop.store(true, std::sync::atomic::Ordering::Relaxed);
         }

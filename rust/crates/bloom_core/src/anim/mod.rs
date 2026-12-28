@@ -7,7 +7,6 @@ pub mod clip;
 pub mod cloth;
 pub mod expr;
 pub mod gait;
-pub mod gripped;
 pub mod ik;
 pub mod laid;
 pub mod links;
@@ -26,7 +25,7 @@ use clip::{A, P};
 use cloth::{Cloth, Under};
 use expr::Signs;
 use gait::Way;
-use glam::{Affine3A, Quat, Vec3};
+use glam::{Quat, Vec3};
 use ik::*;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{PI, TAU};
@@ -224,8 +223,6 @@ pub struct Animator {
     plan: servo::Plan,
     /// what makes whoever was put together move as they do. Nobody else has any
     works: Option<Box<servo::Works>>,
-    /// a machine has hold of them: it is the chest that is held to its place, and not the hips (`gripped`)
-    gripped: bool,
 }
 
 fn deg(v: f32) -> f32 {
@@ -329,7 +326,6 @@ impl Animator {
             reels: Default::default(),
             plan: Default::default(),
             works: None,
-            gripped: false,
             rest,
             shape,
         }
@@ -526,7 +522,6 @@ impl Animator {
             }
         }
 
-        self.gripped = d.make.is_some_and(|m| m.grip.is_some()) && d.stance == Stance::Hang;
         let sp = is_special(d.stance);
         if sp {
             self.last_special = d.stance;
@@ -1621,10 +1616,6 @@ impl Animator {
                 }
                 let fr = Frames::solve(&self.rest, q);
                 self.look(q, &fr, dt, d, [14.0, 0.0, 0.0], Vec3::ZERO);
-            }
-            Stance::Hang if d.make.is_some_and(|m| m.grip.is_some()) => {
-                let h = d.make.and_then(|m| m.grip).expect("just looked");
-                self.gripped(q, dt, d, &h);
             }
             Stance::Hang => {
                 // weight on the wrists: ribs lift, legs search for the floor

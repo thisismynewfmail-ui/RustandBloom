@@ -78,7 +78,7 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
     let has = |v: &[&str]| v.iter().any(|k| t.contains(k));
     Some(if on(&["bio_"]) || any(&["hide", "meat", "skull", "crust", "crumb", "cooked", "fish"]) {
         if any(&["crust", "crumb", "cooked", "fish", "meat"]) { Stuff::Soft } else if t == "hide" { Stuff::Hide } else { Stuff::Flesh }
-    } else if on(&["fruit_", "veg_"]) || any(&["cake", "cheese", "coffee", "tea", "beer", "wine", "milk", "water", "ichor", "lava", "melt", "peel", "steam", "fire", "ember", "holo"]) {
+    } else if on(&["fruit_", "veg_"]) || any(&["cake", "cheese", "coffee", "tea", "beer", "wine", "milk", "water", "ichor", "lava", "peel", "steam", "fire", "ember", "holo"]) {
         Stuff::Soft
     } else if on(&["glass", "crystal", "lamp_", "ore_ruby", "ore_sapphire"]) || any(&["ice", "packed_ice"]) {
         Stuff::Glass
@@ -86,24 +86,18 @@ pub fn stuff(texture: &str) -> Option<Stuff> {
         Stuff::Works
     } else if any(&["iron", "steel", "steel_dark", "brushed", "tread_plate", "wrought", "rust_plate", "rust_heavy", "copper", "verdigris", "brass", "gold", "grate", "bars", "vent", "pipes", "tin", "chain", "coin", "sluice", "hazard", "roof_copper", "roof_gold", "clock", "engraved"]) || on(&["corrugated", "cladding"]) {
         Stuff::Metal
-    } else if on(&["greeble_", "cast_"]) || any(&["blued", "scorched", "vertebrae", "ribbed", "red_hot", "masks", "link", "tally"]) {
-        Stuff::Metal
-    } else if any(&["shreds", "crushed", "nest"]) {
+    } else if on(&["greeble_"]) {
         // (pressed so hard that nobody can say what it was)
         Stuff::Metal
-    } else if any(&["lens", "board"]) {
-        Stuff::Works
-    } else if any(&["slag", "clinker"]) {
-        Stuff::Stone
     } else if t == "wrought" {
         Stuff::Metal
     } else if has(&["porcelain", "terracotta", "ceramic", "delft", "zellige", "crackle", "clay"]) {
         Stuff::Clay
-    } else if on(&["cloth", "awning", "carpet", "gingham", "velvet", "damask", "ticking", "sackcloth", "patchwork", "knit", "wool", "fleece", "plume", "kilim", "medallion", "tapestry", "hanging", "sampler", "apron"]) {
+    } else if on(&["cloth", "awning", "carpet", "gingham", "velvet", "damask", "ticking", "sackcloth", "patchwork", "knit", "wool", "fleece", "plume", "kilim", "medallion", "tapestry", "hanging", "sampler"]) {
         Stuff::Cloth
     } else if any(&["leather", "fur"]) {
         Stuff::Hide
-    } else if any(&["rubber", "plastic", "windpipe", "strips"]) || on(&["plaster", "cable_"]) {
+    } else if any(&["rubber", "plastic"]) || on(&["plaster"]) {
         // (on a thing it is paint, over whatever is cheapest)
         Stuff::Plastic
     } else if on(&["art_", "scroll_", "ledger_", "bill_", "crayon_", "sketch_", "scrawl_"]) || any(&["paper", "books", "map", "menu", "sign", "label", "stave", "saint", "seachart", "playbill", "poster_neon", "shoji"]) {

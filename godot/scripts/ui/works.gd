@@ -238,9 +238,6 @@ func _found(r: Rect2, whole: Rect2) -> void:
 			UI.text(self, Vector2(dab.position.x - 10.0, c.get_center().y + 5), sprays[had - 1]["name"] if had > 0 else "as it came", 14, SUB, "text", 2, 150.0)
 			return
 		var next: Array = p["mend"].filter(func(x): return x["to"] > s["grade"])
-		if p["block"]:
-			UI.text(self, Vector2(c.end.x - 12, c.position.y + 20), "cut out of it: %s" % _coins(next[0]["coins"]), 14, UI.COIN, "label", 2)
-			return
 		UI.text(self, Vector2(c.end.x - 12, c.position.y + 20), ("as new" if s["grade"] == 5 else "no better here") if next.is_empty() else "%s: %s" % [GOOD[next[0]["to"]].to_lower(), _coins(next[0]["coins"])], 14, UI.COIN if not next.is_empty() else UI.DIM, "label", 2)
 		if next.size() > 1:
 			UI.text(self, Vector2(c.end.x - 12, c.position.y + 38), "%s: %s" % [GOOD[next[-1]["to"]].to_lower(), _coins(next[-1]["coins"])], 13, SUB, "text", 2), false)
@@ -370,16 +367,6 @@ func _watched(r: Rect2) -> void:
 ## One of them, as it is and as it would be.
 func _single(r: Rect2, p: Dictionary) -> void:
 	var s: Dictionary = p["part"]
-	if p["block"]:
-		# (whoever is in a block: there is no telling beforehand what it will be, and they say so)
-		var one := UI.snap(Rect2(r.position + Vector2(r.size.x * 0.5 - 110.0, 0), Vector2(220, 196)))
-		draw_rect(one, Color("02120e"))
-		DroidCard.picture(self, one.grow(-8.0), s, world, 0.6)
-		UI.frame(self, one, Color(UI.RED, 0.8), 1.0)
-		UI.over(self, Vector2(one.position.x + 9, one.end.y - 9), "in a block", 15, UI.RED, "bold")
-		UI.text(self, Vector2(r.position.x + 2, r.position.y + 219), "What is left of %s" % p["whose"], 15, NAME, "label", 0, r.size.x - 4.0)
-		para(Vector2(r.position.x + 2, r.position.y + 232), "There is a saw for it, as long as the room. They go along the seams, as far as anybody can still find them, and lay out what comes of it in the order in which it goes. All of it will be there. Hardly any of it will move until it has been mended. The head is awake for most of this, because somebody has to say where it is.", r.size.x - 4.0, 14, SUB, 6)
-		return
 	var then: Dictionary = world.part_as(s["lump"], maxi(to, s["grade"]) if tab == 0 else -1, coat if tab == 1 else -1)
 	var w := (r.size.x - 46.0) * 0.5
 	for i in 2:
@@ -465,8 +452,7 @@ func _deed(r: Rect2, some: Array) -> void:
 			due.append(p)
 			continue
 		for m: Dictionary in p["mend"]:
-			# (whoever is in a block is cut out of it, and nobody asks how well)
-			if p["block"] or m["to"] == maxi(to, p["part"]["grade"]):
+			if m["to"] == maxi(to, p["part"]["grade"]):
 				coins += m["coins"]
 				hours += m["hours"]
 				due.append(p)
@@ -492,7 +478,7 @@ func _deed(r: Rect2, some: Array) -> void:
 	if said != "":
 		UI.text(self, r.position + Vector2(2, 70), said, 14, UI.AMBER if bad else UI.GLOW, "text", 0, r.size.x - 4.0)
 	var one: Dictionary = some[0]
-	button("do", Rect2(r.end.x - 230, r.position.y + 10, 230, 44), ("Cut them out of it" if one["block"] else "Mend it" if tab == 0 else "Spray it") if some.size() == 1 else ("Mend them" if tab == 0 else "Spray them"), _start.bind(due), {"emblem": "toolbox" if tab == 0 else "spark", "tone": "amber", "size": 18, "off": short or due.is_empty(), "tip": "You have not got that" if short else ("They are as good as that already" if due.is_empty() else "It is paid for now, and done when somebody has done it")})
+	button("do", Rect2(r.end.x - 230, r.position.y + 10, 230, 44), ("Mend it" if tab == 0 else "Spray it") if some.size() == 1 else ("Mend them" if tab == 0 else "Spray them"), _start.bind(due), {"emblem": "toolbox" if tab == 0 else "spark", "tone": "amber", "size": 18, "off": short or due.is_empty(), "tip": "You have not got that" if short else ("They are as good as that already" if due.is_empty() else "It is paid for now, and done when somebody has done it")})
 	# (from here straight on to whoever is to have it)
 	var who := v.filter(func(p): return int(p["id"]) > 1)
 	if one["slot"] >= 0 and not who.is_empty():

@@ -240,11 +240,6 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                 .map(|l| {
                     let gone = || format!("this world has a building in it that the game no longer knows: {}", a.arches.get(l.arch as usize).map_or("?", |s| s.as_str()));
                     let arch = arches.get(l.arch as usize).copied().flatten().ok_or_else(gone)?;
-                    if super::own::machina::unmakes(arch) || super::own::machina::makes(arch) {
-                        // (the yards have been built anew since, down to what is under them, and there is a room under the works: where the door is, and which bench is whose, is seen from the house as it stands now)
-                        let order = Order { arch, culture: l.culture, tier: l.tier, seed: l.seed, attached: l.attached, w: l.size.0, d: l.size.1, look: l.look, wear: l.wear, fit: None };
-                        return Ok(Lot { plot: l.plot, geared: l.geared, marked: l.marked, ..super::town::inspect(&order, l.stand) });
-                    }
                     Ok(Lot {
                         order: Order { arch, culture: l.culture, tier: l.tier, seed: l.seed, attached: l.attached, w: l.size.0, d: l.size.1, look: l.look, wear: l.wear, fit: l.fit.and_then(|(b, at, dir)| Some(super::plan::Fit { bench: blocks.get(b as usize).copied().flatten()?, at, dir })) },
                         stand: l.stand,

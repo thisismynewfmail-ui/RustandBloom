@@ -24,7 +24,6 @@ mod movers;
 mod palms;
 mod parts;
 mod plans;
-mod plant;
 mod play;
 mod powers;
 mod quick;

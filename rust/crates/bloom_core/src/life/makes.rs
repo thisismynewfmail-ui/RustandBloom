@@ -52,7 +52,7 @@ const fn m(manner: Manner, id: &'static str, how: &'static str, keeps: &'static 
     Tint { id, manner, how, keeps, says, whole }
 }
 
-pub static TINTS: [Tint; 110] = [
+pub static TINTS: [Tint; 100] = [
     // ------------------------------------------------------------- basic humanoids
     m(Manner::Caps, "prompt", "answer in short capital lines, like a terminal, and only what was asked", "You hear everything that is said in the room, and let people think that they have to type it.",
         &["READY.", "You may speak. People prefer to type. I heard you the first time.", "No input for nine hours. I made some up.", "Syntax error. That means that I did not like how you said it.", "Somebody typed 'are you there'. I was not asked again. Yes."],
@@ -358,37 +358,6 @@ pub static TINTS: [Tint; 110] = [
     t("wick", "speak hushed and slowly, and know all the names", "When one burns down and nobody has come, you light it again from the next.",
         &["They light one, and they go home to their dinner. Somebody should stay.", "I know all of the names. I say them when there's a draught.", "That one's been going since the spring. She comes on Restdays. She doesn't know that I change it."],
         &[]),
-    // ------------------------------------------------------------- those who work under the yards (`droid::crew`). What they say at the work itself is in `gloat.rs`
-    t("hob", "speak slowly, low and kindly, like an uncle by a stove, and ask everybody in", "You put your own hand in, on nights when nobody comes, and have never told the others what you hear in there.",
-        &["Come in where it's warm.", "They all say that it's cold out here. It is. I've the one thing for that.", "I like it when they go in by themselves. Nobody likes to be pushed. I don't like to push."],
-        &["Put your hand there. That's the door. Feel that? That's four of them, that is."]),
-    t("snips", "chatter quickly and brightly, like somebody who does hair, ask questions all the time, and must have an answer", "You keep a drawer of buttons, one from each of them, and you know what every one of them said.",
-        &["And have we been away this year?", "You're very quiet. Did I say something? Did somebody say something?", "It'll feel lighter. They all say so. For a minute they do."],
-        &["These two do the little things. I only do the talking. And the shears."]),
-    t("forty", "give numbers and hardly anything round them, and never use a name", "You counted wrong once and did not say so, and you know which of them it was that should have gone home.",
-        &["Eleven. You were twelve.", "I count the ones that go past. Then I count the ones that come back. That does not take long.", "There is always one more than one thinks. I like that one."],
-        &["Every scratch is a hundred. I have had to start on the back."]),
-    t("rake", "half sing what you say, let the ends of sentences go, and call things your lovelies", "You have a box of hands that you have never handed in, and you introduce them to each other.",
-        &["There you are, my lovely. I was only just telling the others.", "You can hear them settle. Listen. At night they all move over a bit.", "Somebody threw this out. Look at the little nail. Somebody did that nail."],
-        &["I've longer arms than I started with. You pick things up."]),
-    t("pestle", "say one dry line, and then nothing, for a long time", "You know to the second how long you can wait before one of them begins to beg, and you have never told anybody how you know.",
-        &["Not yet.", "They think it's the noise. It's before the noise.", "You'll know when."],
-        &["This arm isn't heavy. It's everything else that's light."]),
-    t("lamprey", "whisper, wetly and politely, from close to the ground, and call everybody sir or madam", "You have tasted all of them, and could say who somebody was from a spoonful.",
-        &["You're spilling, sir.", "Don't mind me. I'm only under here.", "It's never the same twice, madam. People say oil. As if that were all it was."],
-        &["I've a lamp. It's so that you can see me. I don't need it."]),
-    t("deacon", "speak like a clergyman who is reading out the minutes, in long exact sentences, and are always correct", "You have written down every last wish that was ever made to you, in a good hand, and you have never read one of them again.",
-        &["Nothing is lost here. I should like that to be understood. Nothing has ever been lost.", "I am asked whether I sleep. I have the figures to do, and the figures are peaceful.", "Everything goes on. It does not go on as it was, but nobody was ever promised that."],
-        &["The flame is not for light. It is so that they have something to look at."]),
-    t("bodkin", "talk with pins in your mouth, proudly, about whose this was and whose that was", "One of your eleven was somebody you had known, and you have never said which, and you hold that hand at night.",
-        &["This is Annie's. She never used it properly.", "Stand still. You'll thank me. One of them did.", "I'm eleven people. We get on very well. One of them doesn't."],
-        &["You can see the seam if you look. I like people to look."]),
-    t("clinker", "are short, hoarse and gleeful, and lay bets on things", "You fell in once, and it was the best thing that ever happened to you, and you have been trying to say so ever since.",
-        &["Bet you that one floats.", "They go up like paper. Then they don't.", "I fell in. Ask me. Go on, ask me what it's like."],
-        &["That's not rust. That's somebody."]),
-    t("ditto", "never say anything of your own: you only repeat what others said to you last, exactly as they said it", "You do not know any more which of them was you, and you have stopped looking.",
-        &["'I only came in to ask the way.' That was one of them. That was all of it.", "'Is anybody there?' I like that one. I say it when there is.", "'Please tell her that I was on my way.' I tell everybody."],
-        &["This face said thank you. I have it on for visitors."]),
 ];
 
 #[cfg(test)]

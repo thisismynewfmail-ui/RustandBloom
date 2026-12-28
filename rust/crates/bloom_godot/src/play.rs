@@ -14,8 +14,9 @@ use bloom_core::body::build;
 use bloom_core::body::skeleton::B;
 use bloom_core::body::wardrobe::{self, Slot};
 use bloom_core::civ::history::Kind as Size;
+use bloom_core::droid::book::Voice as Pitch;
 use bloom_core::droid::code::Cast as Boards;
-use bloom_core::droid::Lump;
+use bloom_core::droid::{Class as Trade, Lump};
 use bloom_core::life::folk;
 use bloom_core::life::hands::*;
 use bloom_core::life::item::{self, *};
@@ -355,7 +356,10 @@ pub fn voice_of(st: &mut Stage, id: Id) -> f32 {
     let p = st.soc.p_mut(id);
     if let Some(d) = &p.droid {
         // what it was drawn to sound like, by its works and by its boards; a cracked voice box sags, and one that is nearly empty runs slow
-        return d.organ(&p.genome) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
+        let k = match d.model().voice { Pitch::He => 0.72, Pitch::She => 1.14, Pitch::It => 0.94 };
+        let k = k * match d.class() { Trade::Basic => 0.98, Trade::Fembot => 1.0, Trade::Nandroid => 1.10, Trade::Labor => 0.66, Trade::Misc => 1.16 };
+        let size = (d.head.shape().head_h / 12.6).clamp(0.5, 2.0);
+        return k * (1.0 + 0.05 * Boards::of(&p.genome).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25) * (0.88 + 0.12 * d.head.sound()) * (0.84 + 0.16 * (d.charge / 0.14).clamp(0.0, 1.0));
     }
     let ph = p.pheno();
     let age = p.age(&clock);
@@ -485,8 +489,6 @@ impl BloomWorld {
             Then::OpenWorks { lot, page } => vdict! { "works" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
             Then::OpenShowroom(lot) => vdict! { "showroom" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
             Then::OpenYard { lot, page } => vdict! { "yard_of" => Vector2i::new(lot.0 as i32, lot.1 as i32), "at" => page as i64 },
-            Then::OpenPlant(lot) => vdict! { "plant" => Vector2i::new(lot.0 as i32, lot.1 as i32) },
-            Then::OpenEngine(prop) => vdict! { "engine" => prop as i64 },
         }
     }
 
@@ -911,10 +913,6 @@ impl BloomWorld {
             }
             nudge(q, &mut r, spans.as_ref(), Vec3::new(by.x, 0.0, by.z), h);
             swing = round;
-        }
-        // ---- and so does whoever stands on a belt (`life::mill::view`). It goes to one place only
-        if q.touch.ground && !q.flies {
-            if let Some(v) = self.mills.drift(q.pos) { nudge(q, &mut r, spans.as_ref(), v * dt, h) }
         }
         if !fly {
             let m = Vec3::splat(0.8) + q.vel.abs() * dt;

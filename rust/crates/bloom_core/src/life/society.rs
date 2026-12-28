@@ -285,8 +285,6 @@ pub struct Society {
     pub mores: Vec<crate::nn::Mlp>,
     /// what the android works and the yards have in hand, and who has made up their mind about a part (`works`)
     pub works: super::works::Works,
-    /// and what stands in the plants under the yards, as the houses are drawn (`mill::floor`)
-    pub floors: super::mill::Floors,
     /// what everybody who was made has done since midnight (`duty`)
     pub done: FxHashMap<Id, super::duty::Tally>,
     /// those of them whom the watch has in a cell (`custody`), and those whom it has let go this minute, for whoever can see them
@@ -518,7 +516,6 @@ impl Society {
             ajar: Default::default(),
             mores: vec![],
             works: Default::default(),
-            floors: Default::default(),
             done: FxHashMap::default(),
             custody: vec![],
             let_go: vec![],
@@ -767,8 +764,6 @@ impl Society {
         self.roll_on();
         self.postman();
         self.the_two_houses();
-        self.the_mills();
-        self.engines_go_on();
     }
 
     /// The council of a place is to sit next.
@@ -826,10 +821,6 @@ impl Society {
         if let Some(at) = p.droid.as_ref().and_then(|d| if let crate::droid::Berth::Rig(v, i) = d.berth { self.rides_along(v, i) } else { None }) {
             // (on a cart: wherever that is)
             return at.into();
-        }
-        if let Some(at) = self.where_on_the_line(id) {
-            // (on a rail, or in a machine: wherever that has got to)
-            return at;
         }
         let Some(e) = &self.errands[id as usize] else { return p.at };
         if self.live.contains(&id) || e.arrive <= e.set_out {
@@ -2324,11 +2315,6 @@ impl Society {
             Deed::Balked => format!("{x} was told by {y} to {}, in {place}, and said no", if m.note.is_empty() { "do something" } else { &m.note }),
             Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
             Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
-            Deed::Doubled if m.by == 0 => format!("they built another one of {y} in {place}"),
-            Deed::Doubled => format!("{x} had another one made of {y} in {place}"),
-            Deed::Emptied if m.by == 0 => format!("they took everything out of {y} that was in there, in {place}"),
-            Deed::Emptied => format!("{x} had {y} emptied in {place}, and {y} knew nobody after that"),
-            Deed::Mingled => format!("{x} had {y} made one with {} in {place}", if m.note.is_empty() { "somebody else" } else { &m.note }),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),
             _ => format!("{x} {} {y} in {place}", m.act.verb()),
         };

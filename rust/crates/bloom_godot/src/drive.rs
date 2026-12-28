@@ -109,8 +109,6 @@ impl BloomWorld {
                 let v: VarArray = h.v.iter().map(|(n, p, l)| varray![*n, *p, *l * if mine { 0.42 } else { 1.0 }].to_variant()).collect();
                 vdict! { "id" => h.id as i64, "at" => conv::v3(h.at), "sounds" => &v }.to_variant()
             })
-            // (and whatever runs in a plant, the loudest of it: the engines of a place like that carry farther than a cart does)
-            .chain(self.mills.loudest(conv::g3(ear)).into_iter().map(|h| vdict! { "id" => h.id as i64, "at" => conv::v3(h.at), "sounds" => &varray![&varray![h.name, h.pitch, h.loud]], "wide" => 9.0 }.to_variant()))
             .collect()
     }
 

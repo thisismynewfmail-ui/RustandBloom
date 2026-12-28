@@ -61,7 +61,7 @@ fn gibbet(k: &mut Work, x: i32, y: i32, z: i32, links: i16, full: bool) {
         b.push(([0, -2 - links, 0], st(SKULLS, shape::POST)));
     }
     let motion = Motion::Swing { axis: if k.r.chance(0.5) { 0 } else { 2 }, far: k.r.range(0.03, 0.09), every: k.r.range(4.0, 6.5), late: k.r.f32() };
-    k.c.movers.push(Mover { at: [x as f32 + 0.5, y as f32 + 1.0, z as f32 + 0.5], motion, b, props, works: false, more: vec![] });
+    k.c.movers.push(Mover { at: [x as f32 + 0.5, y as f32 + 1.0, z as f32 + 0.5], motion, b, props, works: false });
 }
 
 fn coffins(k: &mut Work) {
