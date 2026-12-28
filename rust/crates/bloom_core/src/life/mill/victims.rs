@@ -322,6 +322,10 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let beat = m.works.flow.now / bloom_mill::flow::BEAT;
         let turn: Vec<(Tok, Id)> = m.souls().filter(|s| (s.0 as u64 * 5 + beat) % TURN == 0 && self.p(s.1).wakeful()).map(|s| (s.0, s.1)).collect();
+        // (whoever has just been hung there has it all before them, and knows that much)
+        let fresh: Vec<Id> = m.souls().map(|s| s.1).filter(|i| m.inside(*i).is_none()).collect();
+        let now = self.clock.t;
+        if let Some(m) = self.works.mills.at_mut(l) { for id in fresh { m.inside_mut(id, now); } }
         for (tok, id) in turn {
             let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, id as i64, beat as i64, 0xD0E5]));
             let a = self.about_them(l, g, tok);

@@ -113,7 +113,7 @@ fn beds(net: &Net, drawn: &[bool]) -> Vec<Bed> {
     }
     v
 }
-enum Came { Yard(Arc<Yard>, usize), Part(usize, Arc<Part>, Option<Cooked>) }
+enum Came { Yard(Arc<Yard>, usize), Part(usize, Arc<Part>, Option<Cooked>), Scrap(Kind, Cooked) }
 
 /// Is there anything of the house at a place in its own room?
 fn stands(n: u8) -> impl Fn(Vec3) -> bool {
@@ -137,6 +137,7 @@ fn stands(n: u8) -> impl Fn(Vec3) -> bool {
 }
 /// The names of the models: the engine wants them to last.
 const PART: &str = "ways";
+const SCRAP: &str = "scrap";
 const FRAME: &str = "hanger";
 
 /// Everything that is alike, once.
@@ -169,6 +170,14 @@ fn builds(n: u8, known: Vec<Kind>, eye: Vec3, to: Sender<Came>) {
     let beds = beds(&net, &drawn);
     let yard = Arc::new(Yard { net, drawn, of, shapes: forms, beds });
     if to.send(Came::Yard(yard.clone(), all)).is_err() { return; }
+    // ---- a heap that lies somewhere by itself
+    for i in 0..ways::HEAPS {
+        let kind = Kind { make: SCRAP, variant: i as u8, house: 0, long: 0 };
+        if known.contains(&kind) { continue; }
+        let r = ways::heap(i);
+        let (lo, hi) = r.bounds();
+        if to.send(Came::Scrap(kind, Cooked::of(r, lo - 0.1, hi + 0.1))).is_err() { return; }
+    }
     let solid = stands(n);
     for (i, v) in groups.iter().enumerate() {
         let (part, cooked) = one_part(&yard.net, v, n, i, &solid, &rigs, &known);
@@ -273,6 +282,11 @@ struct Rider {
     tug: (u8, f32, f32),
     next: f32,
     size: Option<Vec3>,
+    /// it was under way in the last picture; and it has come off the end of that, and falls: from where, and for how long
+    goes: bool,
+    fall: Option<(Affine3A, f32)>,
+    /// a heap of scrap that lies by itself: what it goes by on the sheet
+    pile: Option<u64>,
 }
 impl Rider {
     fn new(tok: Tok) -> Rider {
@@ -280,7 +294,7 @@ impl Rider {
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, tick: seed as u32, owed: 0.0,
-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None,
+            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None,
         }
     }
     /// How often it is worked out just now, in pictures.
@@ -297,6 +311,27 @@ impl Rider {
         let open = !behind && self.dist < FAR && (self.dist < 2.5 || [0.0, high, -high].iter().any(|y| m.shows(mid + Vec3::Y * *y)));
         self.blind = if open { 0 } else { (self.blind + 1).min(9) };
         self.shown = self.blind < 2;
+    }
+    /// It is put away somewhere, there. What has come off the end of a way that lies a good deal higher falls, and turns over as it does; whatever else there is goes there as it went anywhere.
+    /// Says besides whether it has just come down, and how far.
+    fn drops(&mut self, dt: f32, to: &Affine3A) -> (Affine3A, Option<f32>) {
+        let (a, b) = (Vec3::from(self.at.translation), Vec3::from(to.translation));
+        if std::mem::take(&mut self.goes) && a.y - b.y > 0.5 && a.distance(b) < 12.0 { self.fall = Some((self.at, 0.0)); }
+        let Some((from, t)) = &mut self.fall else { return (self.soft.step(dt, to, 0.02), None) };
+        *t += dt;
+        let a = Vec3::from(from.translation);
+        let high = (a.y - b.y).max(0.05);
+        let k = *t / (2.0 * high / 9.81).sqrt();
+        if k >= 1.0 {
+            self.fall = None;
+            self.soft = Soft::from(*to);
+            return (*to, Some(high));
+        }
+        // (once over, or nearly, about an axis of its own, and it ends as it is going to lie)
+        let r = |n: u32| (self.seed >> n & 255) as f32 / 127.5 - 1.0;
+        let over = Quat::from_axis_angle(Vec3::new(r(3), 0.4 * r(13), r(23)).normalize_or(Vec3::X), (1.0 - k) * k * 2.6 * high.min(3.0).sqrt());
+        let q = Quat::from_mat3a(&from.matrix3).normalize().slerp(Quat::from_mat3a(&to.matrix3).normalize(), k) * over;
+        (Affine3A::from_rotation_translation(q, Vec3::new(a.x + (b.x - a.x) * k, a.y - high * k * k, a.z + (b.z - a.z) * k)), None)
     }
     /// They have had enough of it, or have been frightened by what they see: a pull at one of the cuffs, and the frame goes with it.
     fn pulls(&mut self, dt: f32, fight: f32, ear: Option<Vec3>, m: &mut Moment) {
@@ -388,6 +423,7 @@ impl Ways {
         all.retain(|_, r| {
             if r.beat == beat { return true; }
             self.lets_go(m.floor, r);
+            if let Some(k) = r.pile { m.floor.keep(|q| q != k); }
             false
         });
         self.all = all;
@@ -414,7 +450,7 @@ impl Ways {
     fn takes_in(&mut self, h: &Here, m: &mut Moment) {
         let Some(rx) = &self.came else {
             let (tx, rx) = unbounded();
-            let known: Vec<Kind> = (0..32).map(|i| Kind { make: PART, variant: i, house: h.house, long: 0 }).filter(|k| m.floor.knows(*k)).collect();
+            let known: Vec<Kind> = (0..32).map(|i| Kind { make: PART, variant: i, house: h.house, long: 0 }).chain((0..ways::HEAPS).map(|i| Kind { make: SCRAP, variant: i as u8, house: 0, long: 0 })).filter(|k| m.floor.knows(*k)).collect();
             let (n, eye) = (h.house, h.room.inverse().transform_point3(m.eye));
             bloom_core::crew::run("linesman", move || builds(n, known, eye, tx));
             self.came = Some(rx);
@@ -428,6 +464,7 @@ impl Ways {
                 (self.parts, self.stood) = ((0..n).map(|_| None).collect(), (0..n).map(|_| Stood { seen: 9.0, ..Stood::default() }).collect());
                 self.yard = Some(y);
             }
+            Ok(Came::Scrap(k, c)) => m.floor.brings(k, c),
             Ok(Came::Part(i, p, c)) => {
                 if let Some(c) = c { m.floor.brings(p.kind, c); }
                 self.parts[i] = Some(p);
@@ -475,6 +512,7 @@ impl Ways {
             _ => Quat::from_rotation_y(yaw),
         };
         let was = r.at;
+        (r.goes, r.fall) = (true, None);
         let at = r.soft.step(m.dt, &Affine3A::from_rotation_translation(turn, at), speed.abs() * m.dt * 1.8 + 0.01);
         let step = Vec3::from(at.translation - was.translation).length();
         if step < 0.5 { r.gone += step; }
@@ -694,10 +732,11 @@ impl Ways {
             }
             return;
         }
-        let at = r.soft.step(m.dt, &at, 0.02);
+        let (at, down) = r.drops(m.dt, &at);
         r.at = at;
         r.tick = r.tick.wrapping_add(1);
         let world = h.room * at;
+        if let Some(high) = down.filter(|_| r.dist < 24.0) { m.heard.push((if matches!(p.is, Seen::Load { .. }) { "arm.mill.dropload" } else { "arm.mill.drop" }, world.translation.into(), (0.25 + 0.16 * high).min(0.9), 1.0)); }
         r.looked_for(m, world.translation.into(), 0.0, m.dt);
         let of = self.room_of(h, st);
         if let Some(id) = who {
@@ -712,10 +751,11 @@ impl Ways {
             }
             let sees = if on && r.shown && r.dist < 22.0 { self.looks_at(h, m, id, p, r, world.transform_point3(Vec3::Y * 0.3)) } else { None };
             let fear = m.cast.told(id).map_or(0.0, |q| q.mood.get("fear")).clamp(0.0, 1.0);
-            let held = Held { seat: at, fight: if on && p.what != What::Cube { 0.15 + 0.5 * fear } else { 0.0 }, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() };
+            let held = Held { seat: at, fight: if !on || p.what == What::Cube { 0.0 } else if r.fall.is_some() { 1.0 } else { 0.15 + 0.5 * fear }, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() };
             m.holds(id, h.key(5) | WAY, Milled { room: h.room, held, ..Default::default() });
             return;
         }
+        if let Seen::Load { hot: false, .. } = p.is { if c.id == "hopper" { self.piles(h, m, p, r, &world); } return; }
         let size = *r.size.get_or_insert_with(|| size_of(p, who, m));
         // (a limb hangs by its root, on a peg; on a heap it lies)
         let own = match &p.is { Seen::Part(l) if l.pressed.is_none() && c.id != "pegs" => limb_lies(size, &mut Dice::new(r.seed), 3.0, 0.0), _ => Affine3A::IDENTITY };
@@ -730,10 +770,22 @@ impl Ways {
             if r.held.take().is_some() { m.gone(h, p); }
             return;
         }
-        if !r.shown || (r.tick % 8 != 0 && r.held.is_some()) { return; }
+        if !r.shown || (r.tick % 8 != 0 && r.held.is_some() && r.fall.is_none()) { return; }
         m.lies(h, p, h.key(5) | WAY, world * own);
         // (it is there: a few times a second will do from now on)
         r.held = Some(Held::default());
+    }
+
+    /// A shovelful of whatever there was, in the crop, between those who lie there: it lies by itself, and flat.
+    fn piles(&mut self, h: &Here, m: &mut Moment, p: &Piece, r: &mut Rider, at: &Affine3A) {
+        let kind = Kind { make: SCRAP, variant: (r.seed % ways::HEAPS as u64) as u8, house: 0, long: 0 };
+        let key = r.pile.unwrap_or(WAY | h.no << 32 | 0x5000_0000 | p.tok as u64 & 0xFF_FFFF);
+        if r.pile.is_none() && (!r.shown || !m.floor.has(kind)) { return; }
+        let fat = (p.plate.kg.max(4.0) / 30.0).cbrt().clamp(0.7, 1.9);
+        let at = Affine3A::from_scale_rotation_translation(Vec3::new(fat, fat * 1.2, fat), Quat::from_rotation_y(r.seed as f32 % 6.28), at.transform_point3(Vec3::Y * 0.15) - Vec3::Y * 0.10);
+        if !m.floor.put(key, kind, at, m.on, false) { return; }
+        if r.pile.replace(key).is_none() || r.tick % 40 == 0 { let q = &mut Reader::new(m.store); m.floor.light(key, &mut |p| round_it(q, p)); }
+        if let Some(n) = m.floor.node(key) { if n.is_visible() != r.shown { n.set_visible(r.shown); } }
     }
 
     // ------------------------------------------------------------- one of many (`works_many.rs`)
@@ -809,6 +861,11 @@ impl Ways {
             }
         }
         best.map(|b| (b.1, b.2, b.3))
+    }
+    /// How many dozens of those who are far off, and how many they are; how many frames, how many things on the ways, how many of the models that the ways are.
+    pub(crate) fn drawn(&self) -> [usize; 5] {
+        let (a, b) = self.many.count();
+        [a, b, self.all.values().filter(|r| r.stand.is_some()).count(), self.goers.len(), self.stood.iter().filter(|q| q.shown).count()]
     }
     /// Where something on a way is that has no node of its own, in the world.
     pub(crate) fn spot(&self, h: &Here, tok: Tok) -> Option<Vec3> {

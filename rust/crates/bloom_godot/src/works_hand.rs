@@ -245,6 +245,14 @@ impl BloomWorld {
         let Some((h, _)) = self.works.in_sight().next() else { return at };
         conv::v3(if out { h.room.inverse() } else { h.room }.transform_point3(conv::g3(at)))
     }
+    /// How much of it is drawn, and as what: `crowds` of a dozen each and how many are in them (`works_many.rs`), `frames` that have a model of their own, `goers`: cups, trays, pegs, heaps on the ways,
+    /// `goods` with a node of their own, `parts`: models that are the ways.
+    #[func]
+    fn works_drawn(&self) -> VarDictionary {
+        let mut n = [0i64; 5];
+        for (_, w) in self.works.in_sight() { for (a, b) in n.iter_mut().zip(w.drawn()) { *a += b as i64; } }
+        vdict! { "crowds" => n[0], "in_crowds" => n[1], "frames" => n[2], "goers" => n[3], "parts" => n[4], "goods" => self.works.goods().count() as i64 }
+    }
     /// The belts that one could stand on, piece by piece: `id` of the way, `at` the middle of its top, `way` it goes and how fast (`speed`).
     #[func]
     fn works_belts(&self) -> VarArray {
@@ -257,14 +265,18 @@ impl BloomWorld {
         let mut out = vec![];
         let mut now: FxHashMap<(u64, Tok), Was> = FxHashMap::default();
         for (h, ways, p, how, at, far) in self.works.all_there() {
+            // (whom nobody sees is worked out once in a while, and that is what it looks like)
+            if h.who(p).is_some_and(|i| !cast.is_seen(i)) { continue; }
             let Some(q) = self.works.drawn_at(&h, ways, p, cast).filter(|q| (*q - self.play.eye).length() < 40.0) else { continue };
+            // (so fast it can go there: the wire goes as fast as somebody runs, and what falls falls)
+            let fast = match (how, at.as_str()) { ("on", "strip.store") => 7.5, ("kept", "hopper") => 12.0, ("on", "yard.hopper" | "mouth.hopper" | "pull.mouth" | "parts.wash" | "parts.mouth" | "weigh.parts" | "chute.breaking" | "jaws.heap" | "shredder.heap" | "magnet.furnace") => 4.5, _ => 3.0 };
             let by = format!("{how} {at} {far:.2}");
             let who = h.who(p).filter(|i| !is_nobody(*i));
             let name = format!("{} {}{}", word(p), p.tok, who.map_or(String::new(), |i| format!(" ({i})")));
             if let Some(w) = now.insert((h.no, p.tok), Was { at: q, by: by.clone() }) { out.push(format!("{name} is there twice: {} and {by}", w.by)); }
             if let Some(w) = self.seams.were.get(&(h.no, p.tok)) {
                 let gone = q.distance(w.at);
-                if gone > 0.10 + 3.0 * dt { out.push(format!("{name} goes {gone:.2} m at once, from {} ({:.2}) to {by} ({:.2})", w.by, h.room.inverse().transform_point3(w.at), h.room.inverse().transform_point3(q))); }
+                if gone > 0.10 + fast * dt { out.push(format!("{name} goes {gone:.2} m at once, from {} ({:.2}) to {by} ({:.2})", w.by, h.room.inverse().transform_point3(w.at), h.room.inverse().transform_point3(q))); }
             }
         }
         self.seams.were = now;

@@ -442,7 +442,7 @@ impl BloomWorld {
         let verbs: Vec<Verb> = t.verbs.iter().copied().filter(|_| near).collect();
         let v: PackedStringArray = verbs.iter().map(|v| GString::from(v.text())).collect::<Vec<_>>().into();
         let take = bare && verbs.contains(&Verb::Take);
-        let mut d = vdict! { "kind" => "goods", "name" => t.name.as_str(), "sub" => t.sub.as_str(), "verbs" => &v, "hand" => if take { "Take it" } else { "" }, "key" => bloom_core::rng::hash(tok as u64, &[lot.0 as i64, lot.1 as i64]) as i64, "droid" => false, "lift" => take, "kick" => false, "dist" => u.dist, "works" => true };
+        let mut d = vdict! { "kind" => "goods", "name" => t.name.as_str(), "sub" => t.sub.as_str(), "verbs" => &v, "hand" => if take { "Take it" } else { "" }, "key" => bloom_core::rng::hash(tok as u64, &[lot.0 as i64, lot.1 as i64]) as i64, "droid" => false, "lift" => take, "kick" => false, "dist" => u.dist, "works" => true, "tok" => tok as i64 };
         if let Some(c) = u.corners {
             let (lo, hi) = c.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
             d.set("box", Aabb::new(conv::v3(lo), conv::v3(hi - lo)));

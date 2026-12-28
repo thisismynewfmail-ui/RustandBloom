@@ -92,15 +92,16 @@ func _press(a: String, secs := 0.08) -> void:
 		await d._press(a, secs)
 
 
+## Nothing in one's hand.
 func _empty() -> void:
 	var w: BloomWorld = game.world
-	var v: Array = w.slots("me").slice(0, 9)
-	var free: int = v.find(null)
+	var v: Array = w.slots("me")
+	var free: int = v.slice(0, 9).find(null)
 	if free < 0:
 		free = 8
-		w.move_item("me", 8, "me", 35, 999)
+		w.move_item("me", 8, "me", v.rfind(null), 999)
 	await d._press("slot%d" % (free + 1))
-	await d._until(func(): return game.player._held().is_empty(), 1.0)
+	d._check("one's hands are empty", await d._until(func(): return game.player._held().is_empty(), 2.0))
 
 
 ## Until the crosshair rests on that; they go on meanwhile.
@@ -113,13 +114,18 @@ func _on(tok: int, id: int, secs := 3.0) -> bool:
 		_look(q["at"])
 		await d._wait(0.12)
 		var a: Dictionary = game.player.aimed
-		if id > 0 and int(a.get("id", 0)) == id or id == 0 and a.get("kind", "") == "goods":
+		if id > 0 and int(a.get("id", 0)) == id or id == 0 and a.get("kind", "") == "goods" and int(a.get("tok", tok)) == tok:
 			return true
 	return false
 
 
 func _said(what: String) -> void:
 	d._because(what)
+
+
+## What one has been told lately.
+func _told() -> String:
+	return " / ".join(game.hud.notes.rows.map(func(r): return r["text"]))
 
 
 # ------------------------------------------------------------- whoever goes by overhead
@@ -155,7 +161,7 @@ func _mill_line() -> void:
 		await _press("use")
 		if d._check("%s talks to them, over one's head" % Prefs.hint("use"), await d._until(d._shows.bind("meet"), 2.0) and game.screen.id == id):
 			await d._wait(1.2)
-			_said("they say: %s" % game.screen.words)
+			_said("they say: %s" % str(game.screen.log.back() if not game.screen.log.is_empty() else ""))
 			game.shut_all()
 			await d._wait(0.3)
 		if not await _on(q["tok"], id, 2.0):
@@ -166,7 +172,7 @@ func _mill_line() -> void:
 			await d._wait(2.0)
 			var f: Vector3 = w.feet_of(id)
 			d._check("they stand on the gallery, %.1f m away" % f.distance_to(w.player_spot()), f != Vector3.ZERO and f.distance_to(w.player_spot()) < 4.0)
-			_said(game.hud.notes.rows.map(func(r): return r["text"]))
+			_said(_told())
 			done = true
 			break
 	d._check("somebody could be let down", done)
@@ -210,7 +216,7 @@ func _mill_cups() -> void:
 			if back:
 				break
 	d._check("and puts them back into one that goes by empty", back)
-	_said(game.hud.notes.rows.map(func(r): return r["text"]))
+	_said(_told())
 
 
 # ------------------------------------------------------------- arms and legs
@@ -311,7 +317,7 @@ func _mill_feet() -> void:
 		var b: Vector3 = w.player_spot()
 		hung = p.move.get("held", false) and a.distance_to(b) > 0.2
 		if d._check("one holds on to it, and it takes one along: %.2f m in two seconds, %s" % [a.distance_to(b), game.hud.mode], hung):
-			_said(game.hud.notes.rows.map(func(r): return r["text"]))
+			_said(_told())
 			await _press("jump")
 			d._check("%s, and one is let go of" % Prefs.hint("jump"), await d._until(func(): return not p.move.get("held", false), 2.0))
 			break
@@ -334,7 +340,7 @@ func _mill_feet() -> void:
 		if caught:
 			break
 	if d._check("whoever jumps under one is taken along by it", caught):
-		_said("%s; %s" % [game.hud.mode, game.hud.notes.rows.map(func(r): return r["text"])])
+		_said("%s; %s" % [game.hud.mode, _told()])
 		var n := 0
 		while p.move.get("held", false) and n < 20:
 			await _press("jump")
@@ -362,7 +368,7 @@ func _mill_cubes() -> void:
 			await _press("use")
 			if await d._until(d._shows.bind("meet"), 2.0):
 				await d._wait(1.0)
-				_said("they say: %s" % game.screen.words)
+				_said("they say: %s" % str(game.screen.log.back() if not game.screen.log.is_empty() else ""))
 				game.shut_all()
 				await d._wait(0.3)
 			await _on(q["tok"], q["id"], 1.0)
@@ -371,7 +377,7 @@ func _mill_cubes() -> void:
 			if p.bears() == q["id"]:
 				id = q["id"]
 				break
-			_said(game.hud.notes.rows.map(func(r): return r["text"]))
+			_said(_told())
 	if not d._check("one has them out of the wall, under one's arm", id > 0):
 		return
 	d._check("and there is a hole in it", _there("cube", "kept", "stacker").all(func(q): return q["id"] != id))

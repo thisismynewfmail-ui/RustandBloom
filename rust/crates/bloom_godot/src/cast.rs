@@ -884,8 +884,10 @@ impl Cast {
             }
             // (somebody round the corner may cast a shadow past it)
             let (hidden, shade) = (d.walled > 1, d.shade);
-            // (one hears them walk behind a wall; farther off not even that)
-            let every = if !hidden { every } else { every.max(if dist < 24.0 { 4 } else { 30 }) };
+            // (one hears them walk behind a wall; farther off not even that. Whoever hangs in something, or lies on a shelf, is not heard to do so; and only what stands beside one behind that wall
+            // goes on asking where they are)
+            let quiet = still || lie.is_some() || mill.is_some() && dist > 11.0;
+            let every = if !hidden { every } else { every.max(if quiet { 40 } else if dist < 24.0 { 4 } else { 30 }) };
             // the body follows every frame even when the joints do not
             // (a seat that only leans takes whoever sits in it along)
             let moved = d.node != node || perch.is_some();
@@ -1312,6 +1314,10 @@ impl Cast {
         let rig = d.rig.bind();
         let (p, _) = rig.stuff()?;
         Some((p.clone(), rig.anim.as_ref()?.frames.clone(), rig.face.clone(), d.node))
+    }
+    /// Does one see them just now, by themselves or among many?
+    pub(crate) fn is_seen(&self, id: Id) -> bool {
+        self.many.contains_key(&id) || self.dolls.get(&id).is_some_and(|d| !d.hidden && d.walled == 0 && d.age > 4 && d.rig.is_visible())
     }
     /// A number that is another when they look different.
     pub(crate) fn looks(&self, id: Id) -> Option<u64> {

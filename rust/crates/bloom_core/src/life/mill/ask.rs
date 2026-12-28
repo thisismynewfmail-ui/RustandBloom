@@ -101,13 +101,14 @@ impl Parley {
     /// Whoever hangs there does not begin with the weather, and whoever has the lever in their hand does not either.
     pub(in crate::life) fn first_words_there(s: &Society, with: Id, r: &mut Rng) -> Option<String> {
         let k = Known::new().with("day", if s.clock.hour() < 12.0 { "morning" } else { "afternoon" }).with("today", crate::time::DAYS[s.clock.weekday()]);
-        if let Some((_, i)) = s.how_it_is_in_there(with) {
+        if s.hangs_there(with) {
             let q = s.p(with);
             if !q.wakeful() { return None; }
-            let k = k.with("name", q.given.clone()).maybe("bay", i.next().map(|b| b.to_string()));
+            let i = s.how_it_is_in_there(with).map(|x| x.1);
+            let k = k.with("name", q.given.clone()).maybe("bay", i.and_then(|i| i.next()).map(|b| b.to_string()));
             // (somebody has come back who said that they would)
-            let about = if i.bearer == PLAYER && i.word == Word::Promised && r.chance(0.5) { "promise" } else { "begs" };
-            return pick(&[HANGING], Voice::Victim, about, manner(q, Some(i)), &k, &|_| false, r);
+            let about = if i.is_some_and(|i| i.bearer == PLAYER && i.word == Word::Promised) && r.chance(0.5) { "promise" } else { "begs" };
+            return pick(&[HANGING], Voice::Victim, about, manner(q, i), &k, &|_| false, r);
         }
         let l = s.works_there(with)?;
         let m = s.works.mills.at(l)?;
