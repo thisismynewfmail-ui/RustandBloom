@@ -27,7 +27,8 @@ use crate::rng::{hash, Rng};
 use crate::time::{Clock, DAY};
 use crate::world::berths::{self, Trade};
 use crate::world::props::p;
-use glam::Quat;
+use glam::{Quat, Vec3};
+use rustc_hash::FxHashMap;
 
 /// One place for one head, and how well off whoever put it there was.
 struct Placeholder {
@@ -151,23 +152,39 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
         if most == 0 {
             continue;
         }
-        let v = if modern { berths::of_town(land, ti as u16, most * 4) } else { berths::in_street(t) };
+        // ---- the yard, where they wait to be fetched: one rack after another, from the door on. Whoever comes in is looked at
+        let yard = (0..t.lots.len() as u16).find(|l| { let q = &t.lots[*l as usize]; q.plot == 0 && machina::unmakes(q.order.arch) && land.stands((ti as u16, *l)) }).filter(|_| modern && matches!(s.kind, Size::Capital | Size::Town));
+        let mut chosen: Vec<berths::Place> = vec![];
+        if let Some(l) = yard {
+            let hall = if s.kind == Size::Capital { r.int(20, 30) } else { r.int(8, 14) }.min(4 + (0.16 * souls) as i32) as usize;
+            let door = Vec3::from(t.lots[l as usize].entry.map(|v| v as f32));
+            let mut v: Vec<berths::Place> = berths::in_house(&land.raise(ti as u16, l), l).into_iter().filter(|q| q.kind == p::HEAD_SHELF).collect();
+            let mut far: FxHashMap<u32, f32> = FxHashMap::default();
+            for q in &v {
+                let d = far.entry(q.prop).or_insert(f32::MAX);
+                *d = d.min((Vec3::from(q.at) - door).length());
+            }
+            v.sort_by(|a, b| far[&a.prop].total_cmp(&far[&b.prop]).then(a.prop.cmp(&b.prop)).then(a.place.cmp(&b.place)));
+            // (one of them has been sold this morning)
+            chosen.extend(v.into_iter().filter(|_| r.chance(0.92)).take(hall));
+        }
+        // (and where there is a yard, those who would have been on its shelves are)
+        let most = if yard.is_some() { (most * 2).div_ceil(3) } else { most };
+        let v = if modern { berths::of_town(land, ti as u16, most * 5) } else { berths::in_street(t) };
         // ---- how likely each of them is to have somebody in it
-        let mut want: Vec<(f32, berths::Place)> = v.into_iter().map(|q| {
-            let yard = q.lot.is_some_and(|l| machina::unmakes(t.lots[l as usize].order.arch));
+        let mut want: Vec<(f32, berths::Place)> = v.into_iter().filter(|q| q.kind != p::HEAD_SHELF || q.lot.is_none() || q.lot != yard).map(|q| {
             let k = match berths::trade_of(q.kind) {
                 _ if !modern => 0.6,
                 Some(Trade::Show) => 1.0,
                 Some(Trade::Wait) if q.kind == p::WAKING_FRAME => 0.3,
-                Some(Trade::Wait) if q.kind == p::HEAD_HEAP => 0.35,
-                Some(Trade::Wait) => if yard { 0.72 } else { 0.35 },
+                Some(Trade::Wait) => 0.35,
                 Some(Trade::Light | Trade::Signal | Trade::Till) => 0.52,
                 Some(Trade::Door) => 0.3,
                 _ => 0.5,
             };
             (k, q)
         }).collect();
-        // (a third of them in the yard at the most: there are to be some in the streets as well)
+        // (a third of these on somebody's shelf at the most: there are to be some in the streets as well)
         r.shuffle(&mut want);
         let (mut n, mut racked) = (0, 0);
         for (k, q) in want {
@@ -175,11 +192,14 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
                 break;
             }
             let wait = berths::trade_of(q.kind) == Some(Trade::Wait);
-            if !r.chance(k) || wait && racked * 5 >= most * 2 {
+            if !r.chance(k) || wait && racked * 4 >= most {
                 continue;
             }
             racked += wait as usize;
             n += 1;
+            chosen.push(q);
+        }
+        for q in chosen {
             let id = all.len() as Id;
             let slot = Placeholder { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, tier: q.tier };
             let culture = q.lot.map_or(t.culture, |l| t.lots[l as usize].order.culture);
@@ -195,7 +215,7 @@ pub fn people_the_places(land: &Land, all: &mut Vec<Person>, lots: &super::folk:
             m.house = Some(q.tier.min(4));
             all.push(m);
             // ---- whom it knows: whoever goes past, and whoever put it there
-            let near: Vec<Id> = lots.get(&(ti as u16, home)).map(|f| f.staff.iter().copied().chain([f.owner]).filter(|i| *i > PLAYER && all.get(*i as usize).is_some_and(|p| p.alive())).take(4).collect()).unwrap_or_default();
+            let near: Vec<Id> = lots.get(&(ti as u16, home)).map(|f| f.staff.iter().copied().chain([f.owner]).filter(|i| *i > PLAYER && all.get(*i as usize).is_some_and(|p| p.alive())).take(if Some(home) == yard { 1 } else { 4 }).collect()).unwrap_or_default();
             let by = if near.is_empty() { *r.pick(&folk) } else { *r.pick(&near) };
             faces(all, id, by, &near, &folk, clock, &mut r);
         }
@@ -320,7 +340,7 @@ mod tests {
         let mut taken = std::collections::HashSet::new();
         for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && s.souls(h.id as usize) > 0) {
             let n = towns.get(&h.id).map_or(0, |v| v.len());
-            let ok = match h.kind { Size::Capital => (12..=62).contains(&n), Size::Town => (6..=24).contains(&n), Size::Village => n <= 7, _ => n <= 1 };
+            let ok = match h.kind { Size::Capital => (20..=74).contains(&n), Size::Town => (10..=31).contains(&n), Size::Village => n <= 7, _ => n <= 1 };
             assert!(ok, "{} ({:?}) has {n}", h.name, h.kind);
         }
         for i in &v {
@@ -360,6 +380,20 @@ mod tests {
         for (a, b) in with.iter().zip(&again).skip(first) {
             assert!(a.given == b.given && a.droid == b.droid && a.perch == b.perch && a.at == b.at);
         }
-        assert!(v.len() < 700, "{}", v.len());
+        assert!(v.len() < 1200, "{}", v.len());
+        // ---- and whoever goes into a yard is looked at: the racks nearest the door are the full ones
+        let (mut halls, mut row) = (0, 0);
+        for h in s.land.history.living().filter(|h| matches!(h.culture, METRO | KURO) && matches!(h.kind, Size::Capital | Size::Town)) {
+            let mut racks: BTreeMap<u32, usize> = BTreeMap::new();
+            for i in towns.get(&h.id).into_iter().flatten().filter(|i| s.p(**i).perch.as_ref().is_some_and(|k| k.kind == Some(p::HEAD_SHELF)) && s.p(**i).home.is_some_and(|q| machina::unmakes(s.arch((q.town, q.lot))) || machina::unmakes(s.land.towns[q.town as usize].lots[q.lot as usize].order.arch))) {
+                if let Some(Berth::Set(q, _)) = s.p(*i).droid.as_ref().map(|d| d.berth) {
+                    *racks.entry(q).or_default() += 1;
+                }
+            }
+            halls += 1;
+            row += racks.values().any(|n| *n >= 4) as usize;
+        }
+        eprintln!("{} heads; {row} of {halls} yards have a rack of them that is as good as full", v.len());
+        assert!(row * 10 >= halls * 9, "{row} of {halls}");
     }
 }

@@ -609,7 +609,7 @@ pub fn paint_booth(m: &mut M, s: &Look, f: f32) {
             }
         }
     });
-    m.swag([-21.0, 78.0, 8.0], [-21.0, 34.0, 7.0], 5.0, 1.0, "rubber", RUB);
+    m.swag([-21.0, 80.2, 8.0], [-21.0, 34.0, 7.0], 5.0, 1.0, "rubber", RUB);
     // strips in the doorway, that one goes through with one's eyes shut
     for i in 0..8 {
         let x = -25.0 + (i % 4) as f32 * 5.0 + if i > 3 { 35.0 } else { 0.0 };
