@@ -207,11 +207,13 @@ const PAIL: [P3; 2] = [[1.38, 0.0, -1.98], [0.92, 0.0, -1.94]];
 const PALE: Ramp = [0x2A2F22, 0x565F45, 0x8E9A72, 0xC2CDA4, 0xE6EECB, 0xFBFFF0];
 const CHILL: Ramp = [0x101C2C, 0x22405E, 0x3F7396, 0x78AECB, 0xBCE0EE, 0xF2FCFF];
 
-struct Dress { bone: Stuff, brass: Stuff, copper: Stuff, tin: Stuff, leaf: Stuff, strap: Stuff, light: Stuff, rgb: [f32; 3] }
+struct Dress { bone: Stuff, bird: Stuff, brass: Stuff, copper: Stuff, tin: Stuff, leaf: Stuff, strap: Stuff, light: Stuff, rgb: [f32; 3] }
 fn dress(s: &Spec) -> Dress {
     let black = s.house == 1;
     Dress {
         bone: if black { S::BLACK_IRON.polish(0.7) } else { S::BONE },
+        // (it is paler than anything round it: it has stood in the water)
+        bird: if black { S::STEEL.rust(0.10, 6.0).lit(0.80).polish(0.8) } else { S::BONE.lit(1.32).rust(0.02, 6.0) },
         brass: if black { S::STEEL } else { S::BRASS },
         copper: if black { S::IRON.polish(0.7) } else { S::COPPER },
         tin: if black { S::PLATE_DARK.polish(0.6) } else { S::ENAMEL_GREEN },
@@ -356,12 +358,12 @@ fn dip(k: &mut Bench, s: &Spec, z: &Dress) {
     front.stencil(F::Front, [2.02, 0.09], "WASH", 2, if s.house == 1 { 0x9C1E14 } else { 0xD8CFA8 });
     // (what one is told, on a plate on a stake)
     k.beam([2.22, 0.0, -1.42], [2.22, 1.22, -1.42], 0.05, 0.03, S::IRON);
-    k.cube_r([2.22, 1.06, -1.455], [0.80, 0.60, 0.025], [0.0, 0.0, if s.variant == 1 { -5.0 } else { 2.0 }], S::ENAMEL.lit(0.66).run(1.0)).draw(F::Front, |t, _| { for (i, w) in ["MIND", "THE", "STRAPS"].into_iter().enumerate() { let x = (t.w - w.len() as i32 * 4 + 1) / 2; t.stencil(x, 1 + 6 * i as i32, w, 1, 0x5E120C, 0.10); } t.frame(0, 1.2); });
+    k.cube_r([2.22, 1.06, -1.455], [0.80, 0.66, 0.025], [0.0, 0.0, if s.variant == 1 { -5.0 } else { 2.0 }], S::ENAMEL.lit(0.95).run(0.25).rust(0.05, 5.0)).draw(F::Front, |t, _| { for (i, w) in ["MIND", "THE", "STRAPS"].into_iter().enumerate() { t.write((t.w - w.len() as i32 * 4 + 1) / 2, 2 + 6 * i as i32, w, 1, [112, 20, 14, 255]); } t.frame(0, 1.2); });
     k.stand([m, 0.0, z1], [w, h, 0.10], z.tin);
     for x in [x0, x1] { k.stand([x, 0.0, (z0 + z1) * 0.5], [0.10, h, z1 - z0 + 0.1], z.tin).band(F::Sides, 0.0, 0.05, z.brass); }
     k.rivets([x0 + 0.1, 0.06, z0 - 0.05], [x1 - 0.1, 0.06, z0 - 0.05], [0.0, 0.0, -1.0], 15, 0.018, S::IRON);
     for x in [-2.0f32, 0.25, 1.75] { k.talon([x, 0.40, z0 - 0.04], [0.0, -1.0, -0.4], [0.0, 0.0, -1.0], 0.46, 0.06, z.bone); }
-    k.part("water", [m, 0.27, (z0 + z1) * 0.5], |k| { k.quad([Vec3::new(-w * 0.5 + 0.05, 0.0, 1.11), Vec3::new(-w * 0.5 + 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, 1.11)], Some(Vec3::Y), S::OIL.dyed(if s.house == 1 { 0x22303A } else { 0x3A3A20 }, 0.8).lit(1.5).polish(1.0)); });
+    k.part("water", [m, 0.27, (z0 + z1) * 0.5], |k| { k.quad([Vec3::new(-w * 0.5 + 0.05, 0.0, 1.11), Vec3::new(-w * 0.5 + 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, 1.11)], Some(Vec3::Y), S::OIL.dyed(if s.house == 1 { 0x22303A } else { 0x3A3A20 }, 0.8).lit(1.5).polish(1.0).glow(0.18)); k.lamp([-0.10, 0.34, -0.10], if s.house == 1 { [0.20, 0.52, 0.80] } else { [0.46, 0.66, 0.34] }, 3.4); });
     // ---- the grate; and where that ends something lies under the water, and its neck comes up out of it
     k.sheet([-0.98, 0.385, -0.42], [x1 + 0.93, 0.0, 0.0], [0.0, 0.0, -1.18], S::GRATE);
     for zz in [-1.52f32, -0.42] { k.beam([-1.0, 0.36, zz], [x1 - 0.04, 0.36, zz], 0.05, 0.05, S::IRON); }
@@ -372,7 +374,7 @@ fn dip(k: &mut Bench, s: &Spec, z: &Dress) {
     k.block([m, 0.0, (z0 + z1) * 0.5], [w, h + 0.05, z1 - z0]);
     k.block([m, 0.0, 1.25], [w + 0.6, 2.3, 0.6]);
     // ---- the great vessel along the back, that feeds all five
-    k.strand("main", (0, [2.18, 0.62, 1.22], [-1.0, 0.0, 0.0]), (0, [-2.55, 0.62, 1.22], [1.0, 0.0, 0.0]), 4.78, 15, 0.150, 8, true, [0.2, 0.0, 0.004], if s.house == 1 { S::HOSE } else { S::GULLET });
+    k.strand("main", (0, [2.18, 0.62, 1.22], [-1.0, 0.0, 0.0]), (0, [-2.55, 0.62, 1.22], [1.0, 0.0, 0.0]), 4.78, 15, 0.150, 8, true, [0.2, 0.0, 0.002], if s.house == 1 { S::IRON.polish(0.6) } else { S::COPPER_PIPE });
     k.lathe([-2.50, 0.62, 1.22], [-1.0, 0.0, 0.0], &[[0.12, 0.0], [0.17, 0.03], [0.17, 0.10], [0.05, 0.16]], 9, S::IRON);
     for x in ARCH { k.beam([x, 0.05, 1.20], [x, 0.50, 1.20], 0.10, 0.10, S::IRON); }
 }
@@ -423,7 +425,7 @@ fn heron(k: &mut Bench, s: &Spec, z: &Dress) {
     let wrist = part(k, fore, "heron.wrist");
     let tool = part(k, wrist, "heron.tool");
     // ---- the neck: thick below, thin above, with a tendon through it
-    let one = throat::vertebra(k, z.bone);
+    let one = throat::vertebra(k, z.bird);
     let l = LONG / NECK as f32;
     let links = (0..NECK).map(|i| {
         let b = k.free_bone(format!("heron.{i}"));
@@ -439,8 +441,8 @@ fn heron(k: &mut Bench, s: &Spec, z: &Dress) {
     let black = s.house == 1;
     let glim = if black { (S::LAMP_COLD, [0.35, 0.65, 0.95]) } else { (S::LAMP_AMBER, [1.0, 0.58, 0.20]) };
     let jaw = k.on(tool, |k| {
-        k.loft(&[([0.0, 0.165, 0.065], [0.120, 0.120], 2.2), ([0.0, 0.080, 0.014], [0.262, 0.240], 2.3), ([0.0, -0.055, -0.017], [0.290, 0.268], 2.4), ([0.0, -0.175, -0.008], [0.212, 0.212], 2.4), ([0.0, -0.285, 0.003], [0.118, 0.126], 2.2)], [0.0, -1.0, 0.0], 9, z.bone);
-        k.gut(&[(Vec3::new(0.0, -0.24, -0.017), 0.062), (Vec3::new(0.0, -0.42, -0.028), 0.044), (Vec3::new(0.0, -0.62, -0.016), 0.029), (Vec3::new(0.0, -BILL, 0.022), 0.008)], 6, if s.variant == 1 { S::RUSTED } else { z.bone });
+        k.loft(&[([0.0, 0.165, 0.065], [0.120, 0.120], 2.2), ([0.0, 0.080, 0.014], [0.262, 0.240], 2.3), ([0.0, -0.055, -0.017], [0.290, 0.268], 2.4), ([0.0, -0.175, -0.008], [0.212, 0.212], 2.4), ([0.0, -0.285, 0.003], [0.118, 0.126], 2.2)], [0.0, -1.0, 0.0], 9, z.bird);
+        k.gut(&[(Vec3::new(0.0, -0.24, -0.017), 0.062), (Vec3::new(0.0, -0.42, -0.028), 0.044), (Vec3::new(0.0, -0.62, -0.016), 0.029), (Vec3::new(0.0, -BILL, 0.022), 0.008)], 6, if s.variant == 1 { S::RUSTED } else { z.bird });
         // a seam along the bill, and a ring on it, that somebody has put there
         k.tube([0.0, -0.385, -0.026], [0.0, -0.425, -0.028], 0.056, 8, z.brass);
         for x in [-1.0f32, 1.0] {
@@ -449,13 +451,13 @@ fn heron(k: &mut Bench, s: &Spec, z: &Dress) {
             k.gut(&[(Vec3::new(x * 0.106, 0.04, 0.07), 0.014), (Vec3::new(x * 0.100, -0.10, 0.110), 0.022), (Vec3::new(x * 0.040, -0.28, 0.085), 0.008)], 4, S::SINEW);
         }
         // three quills on its nape: all that is left of what it wore
-        for (x, l) in [(-0.05f32, 0.30f32), (0.0, 0.46), (0.05, 0.25)] { k.gut(&[(Vec3::new(x, 0.07, -0.105), 0.014), (Vec3::new(x * 1.6, 0.07 + l * 0.55, -0.165), 0.010), (Vec3::new(x * 2.4, 0.07 + l, -0.13), 0.003)], 4, z.bone); }
+        for (x, l) in [(-0.05f32, 0.30f32), (0.0, 0.46), (0.05, 0.25)] { k.gut(&[(Vec3::new(x, 0.07, -0.105), 0.014), (Vec3::new(x * 1.6, 0.07 + l * 0.55, -0.165), 0.010), (Vec3::new(x * 2.4, 0.07 + l, -0.13), 0.003)], 4, z.bird); }
         k.lamp([0.0, -0.04, -0.20], glim.1.map(|c: f32| c * 0.22), 0.7);
         // the bag under its jaw
         k.part("heron.bag", [0.0, -0.14, 0.102], |k| { k.loft(&[([0.0, 0.14, -0.03], [0.07, 0.04], 2.0), ([0.0, 0.04, 0.025], [0.150, 0.105], 2.2), ([0.0, -0.11, 0.017], [0.115, 0.078], 2.2), ([0.0, -0.27, -0.021], [0.030, 0.022], 2.0)], [0.0, -1.0, 0.0], 7, S::HIDE.lit(if black { 0.7 } else { 1.1 }).polish(0.8)); });
         let jaw = k.bone("heron.jaw", [0.0, -0.160, 0.070]);
         k.on(jaw, |k| {
-            k.gut(&[(Vec3::new(0.0, 0.03, 0.0), 0.042), (Vec3::new(0.0, -0.20, -0.042), 0.031), (Vec3::new(0.0, -0.44, -0.064), 0.020), (Vec3::new(0.0, -0.61, -0.048), 0.005)], 5, z.bone);
+            k.gut(&[(Vec3::new(0.0, 0.03, 0.0), 0.042), (Vec3::new(0.0, -0.20, -0.042), 0.031), (Vec3::new(0.0, -0.44, -0.064), 0.020), (Vec3::new(0.0, -0.61, -0.048), 0.005)], 5, z.bird);
             k.tube([-0.098, 0.0, 0.0], [0.098, 0.0, 0.0], 0.028, 6, S::IRON);
         });
         jaw
@@ -472,8 +474,8 @@ const TOOL: [&str; 2] = ["tool.lye", "tool.wax"];
 fn pails(k: &mut Bench, s: &Spec, z: &Dress) {
     for (i, at) in PAIL.into_iter().enumerate() {
         let m = if i == 0 { z.tin } else { z.brass };
-        k.vessel([at[0], 0.02, at[2]], &[[0.130, 0.0], [0.165, 0.34], [0.180, 0.36]], 0.014, 10, m, if i == 0 { S::SHELL.polish(0.9).rust(0.0, 4.0) } else { S::HIDE.lit(1.5).polish(0.9) });
-        k.tube([at[0], 0.10, at[2]], [at[0], 0.25, at[2]], 0.140, 10, if i == 0 { S::SHELL.polish(0.95).rust(0.0, 4.0).dyed(0xD8E0B0, 0.5) } else { S::HIDE.lit(1.7).polish(0.95) });
+        k.vessel([at[0], 0.02, at[2]], &[[0.130, 0.0], [0.165, 0.34], [0.180, 0.36]], 0.014, 10, m, if i == 0 { S::OIL.dyed(0x5A4E36, 0.8).lit(1.6).polish(0.9) } else { S::HIDE.lit(1.5).polish(0.9) });
+        k.tube([at[0], 0.10, at[2]], [at[0], 0.25, at[2]], 0.140, 10, if i == 0 { S::OIL.dyed(0x5A4E36, 0.8).lit(1.8).polish(1.0) } else { S::HIDE.lit(1.7).polish(0.95) });
         k.stand([at[0] - 0.02, 0.17, at[2] - 0.158], [0.20, 0.12, 0.02], S::ENAMEL).sign(F::Front, ["LYE", "WAX"][i], 1, if i == 0 { 0x8A1C12 } else { 0x3A3428 });
         for a in [1.2f32, -1.9] { k.tube([at[0] + a.cos() * 0.17, 0.33, at[2] + a.sin() * 0.17], [at[0] + a.cos() * 0.20, 0.25, at[2] + a.sin() * 0.20], 0.012, 4, S::STEEL); }
     }
@@ -518,19 +520,17 @@ fn bits(k: &mut Bench, s: &Spec) {
 
 /// Its parts, by number.
 #[derive(Clone, Copy)]
-struct Parts { finger: [Id; 5], beak: [[Id; 2]; 5], strap: [[Id; 5]; 5], end: [[Id; 5]; 5], bar: [usize; 5], fire: usize, coil: usize, coils: Id, bell: Id, water: Id, heat: Id, main: Id, bird: usize, cord: usize, neck: Id, glim: usize, bag: Id, tool: [Id; 2], you: Id, near: Id, bit: [Id; 4], scale: [Id; 10] }
+struct Parts { finger: [Id; 5], beak: [[Id; 2]; 5], strap: [[Id; 5]; 5], end: [[Id; 5]; 5], bar: [usize; 5], fire: usize, coil: usize, coils: Id, bell: Id, water: Id, heat: Id, bird: usize, cord: usize, glim: usize, bag: Id, tool: [Id; 2], you: Id, near: Id, bit: [Id; 4], scale: [Id; 10] }
 impl Parts {
     fn of(rig: &Rig) -> Parts {
         let b = |n: &str| rig.bone(n);
         let l = |n: &str| { let b = rig.bone(n); rig.lamps.iter().position(|l| l.bone == b).unwrap_or(0) };
         Parts {
-            finger: FINGER.map(b), beak: BEAK.map(|v| v.map(b)), strap: HANGS.map(|v| v.map(b)), end: ENDS.map(|v| v.map(b)), bar: BARS.map(l), fire: l("fire"), coil: l("coils"), coils: b("coils"), bell: b("bell"), water: b("water"), heat: b("heat"), main: b("main.0"),
-            bird: rig.arm("heron"), cord: rig.cord("heron"), neck: b("heron.0"), glim: l("heron.tool"), bag: b("heron.bag"), tool: TOOL.map(b), you: b("you"), near: b("you.near"), bit: BIT.map(b), scale: SCALE.map(b),
+            finger: FINGER.map(b), beak: BEAK.map(|v| v.map(b)), strap: HANGS.map(|v| v.map(b)), end: ENDS.map(|v| v.map(b)), bar: BARS.map(l), fire: l("fire"), coil: l("coils"), coils: b("coils"), bell: b("bell"), water: b("water"), heat: b("heat"),
+            bird: rig.arm("heron"), cord: rig.cord("heron"), glim: l("heron.tool"), bag: b("heron.bag"), tool: TOOL.map(b), you: b("you"), near: b("you.near"), bit: BIT.map(b), scale: SCALE.map(b),
         }
     }
 }
-/// Links of the great vessel at the back, and of the neck.
-const MAIN: usize = 15;
 const NECK: usize = 25;
 /// So much of its neck is out of the water while it has nothing to do.
 const REST: f32 = 2.70;
@@ -599,8 +599,6 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
         p.lamp[l] = (0.50 + 0.10 * stir(c * 0.7, sd ^ (62 + i as u64)) + 0.45 * near) * (1.0 - 0.88 * shade * (1.0 - near)) * bad;
     }
     // ---- what goes round in it: a swelling runs along the vessel at the back with every breath, from the boiler on
-    let run = (c / (BEAT * 4.0)).fract() * (MAIN as f32 + 7.0) - 3.0;
-    for i in 0..MAIN { let v = 1.0 + 0.24 * soft(1.0 - (run - i as f32).abs() / 2.6) * (0.4 + 0.6 * own); p.grow[q.main as usize + i] *= Vec3::new(v, 1.0, v); }
     p.lamp[q.fire] = 0.80 + 0.16 * stir(c * 5.0, sd ^ 71) + 0.04 * stir(c * 13.0, sd ^ 72);
     p.turn(q.heat, Vec3::Z, 40.0 + 9.0 * stir(c * 0.13, sd ^ 73) + 2.0 * stir(c * 3.0, sd ^ 74));
     p.slide(q.water, Vec3::Y * 0.018 * stir(c * 0.22, sd ^ 75));
@@ -627,12 +625,12 @@ fn noses(s: &mut Score, rig: &Rig, q: &Parts, h: &mut Hand, to: Vec3, way: Way, 
     s.point(h, way, secs * 0.7);
     s.to(h, Spot::At(to), secs, e);
 }
-/// What it has caught goes down: it throws its head back for that; the bag fills, and one sees it go down the neck, bone by bone.
+/// What it has caught goes down: it throws its head back for that; the bag fills, and one hears it go down the neck, bone by bone.
 fn gulps(s: &mut Score, q: &Parts, t: f32, secs: f32) {
     s.go(q.bag, Dof::Size, t, 0.18, 0.55, Ease::Snap);
     s.go(q.bag, Dof::Size, t + 0.35, 0.5, 0.0, Ease::Soft);
     s.sound(t + 0.25, "arm.mill.swallow", Spot::On(q.bag, Vec3::ZERO), 0.45, 1.15);
-    throat::swells(s, q.neck, NECK, t + 0.3, secs, 0.30, true);
+    s.rattles(q.cord, t + 0.3, secs, 0.014);
 }
 /// Its bill claps, so many times.
 fn claps(s: &mut Score, h: &mut Hand, n: i32) {
@@ -705,7 +703,7 @@ fn act(s: &mut Score, rig: &Rig, i: u64) {
         1 => {
             let up = Vec3::new(-0.35, 2.25, -1.55);
             let to = Way::To(Spot::at([2.6, 3.4, -2.9]));
-            noses(s, rig, &q, &mut h, up, to, 1.8, Ease::Oil, 0.20);
+            noses(s, rig, &q, &mut h, up, to, 1.8, Ease::Oil, 0.70);
             for _ in 0..3 { let r = s.dice.range(-55.0, 55.0); s.roll(&h, r, 0.35, Ease::Snap); let d = Vec3::new(s.dice.range(-0.12, 0.12), s.dice.range(-0.10, 0.12), 0.0); s.to(&mut h, Spot::At(up + d), 0.4, Ease::Snap); let w = s.dice.range(0.9, 1.8); s.wait(&mut h, w); }
             // (nobody)
             claps(s, &mut h, 3);
@@ -717,7 +715,7 @@ fn act(s: &mut Score, rig: &Rig, i: u64) {
             let (top, foot) = (STRAP[k].2[0], STRAP[k].2[1]);
             let at = Vec3::new(ARCH[a] + STRAP[k].0[0], BAR - top - 0.1, STRAP[k].0[1]);
             let way = Vec3::new(0.05, 0.25, 1.0).normalize();
-            noses(s, rig, &q, &mut h, at - way * 0.30, Way::Dir(way), 1.9, Ease::Soft, 0.10);
+            noses(s, rig, &q, &mut h, at - way * 0.30, Way::Dir(way), 1.9, Ease::Soft, 0.55);
             s.open(&h, 0.8, 0.3, Ease::Soft);
             s.to(&mut h, Spot::On(end, Vec3::new(0.0, -0.05, 0.0)), 0.45, Ease::Oil);
             s.open(&h, 0.05, 0.15, Ease::Soft);
@@ -739,7 +737,7 @@ fn act(s: &mut Score, rig: &Rig, i: u64) {
             takes_up(s, rig, &q, &mut h, 0, 0.9);
             let on = Vec3::new(ARCH[2], 4.62, -1.60);
             let way = Vec3::new(0.10, 0.55, 0.84).normalize();
-            noses(s, rig, &q, &mut h, on - way * (REACH + 0.14), Way::Dir(way), 1.5, Ease::Soft, 0.12);
+            noses(s, rig, &q, &mut h, on - way * (REACH + 0.14), Way::Dir(way), 1.5, Ease::Soft, 0.55);
             for n in 0..s.dice.int(4, 7) { let y = if n % 2 == 0 { 0.13 } else { -0.15 }; let secs = s.dice.range(0.30, 0.50); s.to(&mut h, Spot::At(on - way * REACH + Vec3::Y * y), secs, Ease::Soft); s.sound(h.t - 0.1, "arm.mill.brush", Spot::At(on), 0.30, 0.95); }
             // (and looks at what it has done)
             s.to(&mut h, Spot::At(on - way * (REACH + 0.30)), 0.5, Ease::Soft);
@@ -848,11 +846,11 @@ struct Trip<'a> {
 /// How it is washed at an arch: how much water, is it warm, does it go into the face.
 #[derive(Clone, Copy)]
 struct Wet { much: f32, warm: bool, face: bool }
-/// A place on them that the brush goes over: which part has to be there for that, on which joint, from where to where.
+/// A place on them that the brush goes over: which part has to be there for that, on which joint, from where to where. (Arms above and below the elbow, shins, hair: nothing else is its business.)
 type Place = (Part, J, P3, P3);
 const FRONT: [Place; 7] = [
-    (Part::ArmL, J::ShoulderL, [0.0, -0.21, -0.09], [0.0, -0.02, -0.11]),
-    (Part::ArmR, J::ShoulderR, [0.0, -0.21, -0.09], [0.0, -0.02, -0.11]),
+    (Part::ArmL, J::ShoulderL, [0.0, -0.25, -0.09], [0.0, -0.13, -0.10]),
+    (Part::ArmR, J::ShoulderR, [0.0, -0.25, -0.09], [0.0, -0.13, -0.10]),
     (Part::ArmL, J::ElbowL, [0.0, -0.18, -0.08], [0.0, -0.02, -0.09]),
     (Part::ArmR, J::ElbowR, [0.0, -0.18, -0.08], [0.0, -0.02, -0.09]),
     (Part::LegL, J::KneeL, [0.0, -0.03, -0.11], [0.0, -0.24, -0.10]),
@@ -1110,9 +1108,9 @@ impl Trip<'_> {
         let (q, c) = (self.q, self.c);
         let x = ARCH[i];
         let long = (t1 - t0).max(0.4);
-        // (the swelling has to be there when it opens)
-        let first = 2 + i as Id * 2;
-        throat::swells(s, q.main, (first + 3).min(MAIN as Id) as usize, (t0 - 1.0).max(0.0), 1.0, 0.34, false);
+        // (the water has to be there when it opens: the great pipe knocks)
+        s.rattles(self.rig.cord("main"), (t0 - 1.0).max(0.0), 1.1, 0.012);
+        s.sound((t0 - 0.9).max(0.0), "arm.mill.knock", Spot::at([x + 0.4, 0.62, 1.22]), 0.45, 0.6);
         s.lamp(q.bar[i], (t0 - 0.30).max(0.0), 0.12, 1.15);
         s.lamp(q.bar[i], t1 + 0.35, 0.8, 0.34);
         let f = q.finger[i];
@@ -1181,7 +1179,7 @@ impl Trip<'_> {
             let x = self.x(self.bird.t + secs * 0.8);
             let to = Vec3::new((x + s.dice.range(0.25, 0.60)).clamp(-1.5, 1.7), s.dice.range(2.35, 2.85), s.dice.range(-1.95, -1.70));
             let mut h = self.bird;
-            noses(s, self.rig, &self.q, &mut h, to, Way::To(Spot::limb(J::Neck, [0.0, 0.2, 0.0])), secs, Ease::Soft, 0.25);
+            noses(s, self.rig, &self.q, &mut h, to, Way::To(Spot::limb(J::Neck, [0.0, 0.2, 0.0])), secs, Ease::Soft, 0.65);
             if s.dice.chance(0.5) { let r = s.dice.range(-50.0, 50.0); s.roll(&h, r, 0.25, Ease::Snap); let w = s.dice.range(0.2, 0.7).min((until - h.t).max(0.0)); s.wait(&mut h, w); }
             self.bird = h;
         }
@@ -1216,7 +1214,7 @@ impl Trip<'_> {
         self.bird.t = self.bird.t.max(from - 1.4).max(0.2);
         let mut h = self.bird;
         let way = Vec3::new(0.10, 0.35, 0.93).normalize();
-        noses(s, self.rig, &self.q, &mut h, Vec3::new(ARCH[i], BAR - STRAP[0].2[0] - foot, STRAP[0].0[1]) - way * 0.22, Way::Dir(way), 0.9, Ease::Soft, 0.12);
+        noses(s, self.rig, &self.q, &mut h, Vec3::new(ARCH[i], BAR - STRAP[0].2[0] - foot, STRAP[0].0[1]) - way * 0.22, Way::Dir(way), 0.9, Ease::Soft, 0.45);
         s.open(&h, 0.7, 0.2, Ease::Soft);
         s.to(&mut h, Spot::On(b, Vec3::new(0.0, -foot, 0.0)), 0.22, Ease::Soft);
         s.open(&h, 0.03, 0.10, Ease::Hit);
@@ -1236,7 +1234,7 @@ impl Trip<'_> {
         let mut h = self.bird;
         let x = self.x(t + 0.8);
         let face = Spot::limb(J::Neck, [0.0, 0.24, -0.18]);
-        noses(s, self.rig, &self.q, &mut h, Vec3::new(x + 0.30, 3.05, -1.95), Way::To(face), 0.7, Ease::Soft, 0.15);
+        noses(s, self.rig, &self.q, &mut h, Vec3::new(x + 0.30, 3.05, -1.95), Way::To(face), 0.7, Ease::Soft, 0.55);
         s.pays(self.rig, self.q.cord, h.t, 0.7, 3.8, Ease::Soft);
         let side = s.dice.sign();
         s.roll(&h, 55.0 * side, 0.3, Ease::Snap);
@@ -1250,7 +1248,7 @@ impl Trip<'_> {
         if self.wakes { shuts(s, h.t - 0.1, secs * 0.5, 0.04); }
         s.wait(&mut h, secs * 0.45);
         claps(s, &mut h, 1);
-        noses(s, self.rig, &self.q, &mut h, Vec3::new(x + 0.4, 2.5, -1.9), Way::To(face), 0.8, Ease::Soft, 0.3);
+        noses(s, self.rig, &self.q, &mut h, Vec3::new(x + 0.4, 2.5, -1.9), Way::To(face), 0.8, Ease::Soft, 0.65);
         self.bird = h;
         h.t - 0.8
     }
@@ -1543,7 +1541,7 @@ impl Trip<'_> {
         let mut h = self.bird;
         let x = self.x(t0);
         let side = s.dice.sign();
-        noses(s, self.rig, &self.q, &mut h, Vec3::new((x + 0.95 * side).clamp(-1.5, 1.7), 2.45, -1.85), Way::dir([-0.20 * side, 1.0, 0.10]), 1.1, Ease::Soft, 0.35);
+        noses(s, self.rig, &self.q, &mut h, Vec3::new((x + 0.95 * side).clamp(-1.5, 1.7), 2.45, -1.85), Way::dir([-0.20 * side, 1.0, 0.10]), 1.1, Ease::Soft, 0.65);
         for _ in 0..2 { let d = [s.dice.range(-0.10, 0.10), s.dice.range(-0.10, 0.12), s.dice.range(-0.08, 0.08)]; let w = (long - 1.4).max(0.8) * 0.5; let to = s.told(&h).off(d); s.to(&mut h, to, w, Ease::Soft); }
         self.bird = h;
         self.waits(long);
@@ -1680,7 +1678,7 @@ impl Trip<'_> {
         self.bird.t = self.bird.t.max(t0 + 0.4);
         let mut h = self.bird;
         takes_up(s, self.rig, &self.q, &mut h, 1, 1.0);
-        noses(s, self.rig, &self.q, &mut h, Vec3::new(REACHED[2] + 0.75, 1.9, -1.75), Way::dir([-0.2, 1.0, 0.2]), 1.2, Ease::Soft, 0.3);
+        noses(s, self.rig, &self.q, &mut h, Vec3::new(REACHED[2] + 0.75, 1.9, -1.75), Way::dir([-0.2, 1.0, 0.2]), 1.2, Ease::Soft, 0.65);
         self.bird = h;
         self.goes(s, REACHED[2], 0.9, Ease::Oil);
         self.jolts(s, self.t, 2.0);

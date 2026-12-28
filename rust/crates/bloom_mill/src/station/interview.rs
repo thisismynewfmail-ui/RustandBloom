@@ -1596,7 +1596,7 @@ impl Interview<'_> {
         let d = s.dice.range(2.0, 2.8);
         self.says(s, t, "address", d, 0.8);
         self.look(t + 0.2, self.eyes());
-        self.look(t + 1.2, Spot::On(q.drawer[n], Vec3::new(0.0, 0.1, 0.25)));
+        self.look(t + 1.0, self.shade());
         self.draws(s, t, d + 0.4, 8.0, 7.0);
         // ---- they have said it. It goes on
         if self.out { self.out = false; self.flickers(s, (t + 0.3).max(self.lamp.t), 1.55); }
@@ -1739,8 +1739,11 @@ impl Interview<'_> {
         self.shines(s, up + 0.8, Vec3::new(-0.35, 2.30, -0.30), Way::To(Spot::at([2.5, 1.7, 2.1])), 1.0, Ease::Soft);
         self.pulls(s, up + 3.0, 2.2, 0.95);
         s.deed(up + 1.0, Deed::Serve(1));
-        self.look(out - 0.4, self.eyes());
-        self.look(out + 0.7, Spot::at([2.5, 1.7, 2.1]));
+        // (they look round at the pane; at whoever sits there and types; and then to you, for as long as they can)
+        self.look(up + 2.2, self.eyes());
+        self.look(up + 3.1, self.you());
+        self.look(out - 0.5, Spot::at([2.5, 1.7, 2.1]));
+        self.look(out + 0.5, self.eyes());
         if c > 0.5 { self.turns(s, up + 1.2, 0.8, self.face()); self.nods(s, out - 0.6, 9.0); }
         self.t = (out + 0.2 + 0.8 * c).max(self.a.t - 0.4);
     }
