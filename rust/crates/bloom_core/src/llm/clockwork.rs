@@ -806,7 +806,9 @@ mod tests {
         let id = one(&mut st.soc, c);
         let clock = st.soc.clock;
         let town = st.soc.p(id).town;
-        let o = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.town == town && p.home.is_some() && p.role != Role::Stock }).expect("somebody");
+        // (somebody with a household: whoever lives over the shop has none that anything could be posted to)
+        let keeps_house = |h: crate::life::person::Post| crate::civ::arch::ARCHES[st.soc.arch((h.town, h.lot)) as usize].cat == crate::civ::arch::Cat::Home;
+        let o = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.town == town && p.home.is_some_and(keeps_house) && p.role != Role::Stock }).expect("somebody");
         st.soc.give_android(id, o);
         st.put_here(id, at);
         st.get_mut(id).expect("there").busy_with_you = true;
