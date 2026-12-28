@@ -2020,6 +2020,10 @@ pub mod tests {
                     // (and where is she, then? How sound she is, and how often she has been mended)
                     let d = p.droid.as_deref().expect("made");
                     let why = s.errands[*i as usize].as_ref().map(|e| (e.goal, e.lot, e.why.as_str()));
+                    if !d.on {
+                        let by = d.past.last().map_or(0, |x| x.by);
+                        eprintln!("   put out {:.0} h ago by {} ({:?}), told {:?}; she is at {:?}, {:?}, and the desk is {:?}", d.past.last().map_or(0.0, |x| (s.clock.t - x.when) / HOUR), s.p(by).name(), s.p(by).role, p.told.as_deref().map(|t| (t.by, t.what)), s.land.lot_at(p.at[0].floor() as i32, p.at[2].floor() as i32), d.berth, (w.town, w.lot));
+                    }
                     eprintln!("night {d0}, {}: {} | {why:?} | company {:.2}, cell {:.2}, sound {:.2} {:?}, mended {} times, compelled {:.2}, away {:.0} h", p.name(), s.status(*i), p.need.company, d.charge, d.health(), d.all().map(|(_, l)| l.grade).collect::<Vec<_>>(), d.past.iter().filter(|x| x.what == Change::Mended).count(), d.compelled(p.nature().temper.consc, p.nature().temper.agree), d.away);
                 }
                 let f = &s.lots[&(w.town, w.lot)];
