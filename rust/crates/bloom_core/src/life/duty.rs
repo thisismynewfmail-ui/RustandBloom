@@ -543,7 +543,9 @@ impl Society {
             return false;
         }
         let home = ARCHES[self.arch(l) as usize].cat == Cat::Home;
-        if home {
+        if self.shops_for_you(id, l) {
+            // (that was the player's errand, and it has what there was with it)
+        } else if home {
             // from wherever there is any, to whoever has none
             let from = self.towns[l.0 as usize].uses[Goal::Shop as usize].iter().map(|x| (l.0, *x)).find(|x| self.lots.get(x).is_some_and(|f| f.stock.iter().any(|s| chores::feeds(s) > 0.03)));
             if let Some(shop) = from {
@@ -558,8 +560,12 @@ impl Society {
     /// So many things to eat go from a shop to a house, and the money for them the other way.
     fn fetches(&mut self, shop: Place, house: Place, most: usize) -> usize {
         let Some(who) = self.lots.get(&house).map(|f| f.owner).filter(|o| *o > PLAYER) else { return 0 };
-        let mut n = 0;
-        while n < most {
+        self.buys_food(shop, who, most, &|s, one| s.lots.get_mut(&house).is_none_or(|h| h.stock.add(one).is_some())).len()
+    }
+    /// So many things to eat out of a shop, for as much as somebody can spare. `puts` finds a place for each, and says so if there was none.
+    pub(super) fn buys_food(&mut self, shop: Place, who: Id, most: usize, puts: &dyn Fn(&mut Society, Stack) -> bool) -> Vec<Stack> {
+        let mut got = vec![];
+        while got.len() < most {
             let purse = self.p(who).coins * 0.4;
             let m = &self.towns[shop.0 as usize].market;
             let Some(f) = self.lots.get(&shop) else { break };
@@ -568,9 +574,10 @@ impl Society {
             let one = f.stock.slots[k].as_ref().expect("just found");
             let (cost, one) = (price(one), Stack { n: 1, ..one.clone() });
             // (not if there is nowhere to put it)
-            if self.lots.get_mut(&house).is_none_or(|h| h.stock.add(one).is_some()) {
+            if puts(self, one.clone()) {
                 break;
             }
+            got.push(one);
             let f = self.lots.get_mut(&shop).expect("just looked");
             if let Some(s) = &mut f.stock.slots[k] {
                 s.n -= 1;
@@ -581,9 +588,8 @@ impl Society {
             f.coins += cost;
             f.took += cost;
             self.p_mut(who).coins -= cost;
-            n += 1;
         }
-        n
+        got
     }
 
     // ------------------------------------------------------------- something to run on
