@@ -27,7 +27,7 @@ use godot::prelude::*;
 
 /// That lens makes everything half as large again as it is. Hands can bear that and a face cannot: at arm's length one would see nothing of
 /// somebody but their fringe. So they are drawn as much smaller, about the point between the hands, and the hands are nearer to each other.
-const SMALL: f32 = 0.76;
+const SMALL: f32 = 0.64;
 
 #[derive(Default)]
 pub struct Palms {
@@ -53,6 +53,18 @@ pub struct Palms {
 fn metres(m: Affine3A) -> Affine3A {
     Affine3A { translation: m.translation / 32.0, ..m }
 }
+/// Held with its middle there, and looking up into that eye. (Nobody who is looked at from above looks quite so far up. But it is near by.)
+fn looks_up(mid: Vec3, eye: Vec3, tall: f32) -> Affine3A {
+    let to = eye - mid;
+    let z = -Vec3::new(to.x, to.y * 0.92, to.z).normalize_or(Vec3::Z);
+    let x = Vec3::Y.cross(z).normalize_or(Vec3::X);
+    let q = Quat::from_mat3(&glam::Mat3::from_cols(x, z.cross(x), z));
+    Affine3A::from_rotation_translation(q, mid - q * Vec3::Y * tall * 0.5)
+}
+/// Where the middle of whoever is `tall` is between somebody's hands, texels.
+fn between(a: &Animator, tall: f32) -> Vec3 {
+    a.cradle(tall).transform_point3(Vec3::Y * tall * 0.5)
+}
 
 impl Palms {
     /// Is there anything there that both hands are wanted for?
@@ -66,7 +78,8 @@ impl Palms {
 
     /// Hold one's own arms out to it, `w` of the way: before one and a little below the eye, and up to one's face while one is talking to it.
     /// (Through that lens the picture ends where something is half as low as it is far off, and the belt stands before the last of that: so
-    /// nobody would see the eyes of whoever is held as low as people do hold things.)
+    /// nobody would see the eyes of whoever is held as low as people do hold things. Nor is anybody's arm long enough to hold a face where one sees
+    /// the whole of it. So one leans after it, and that is not seen: all that there is of one in this picture is two forearms.)
     pub fn reach(&mut self, a: &mut Animator, cast: Option<&mut Cast>, dt: f32, w: f32) {
         let (h, k) = (a.shape.h * 0.925, a.shape.h / 53.0);
         let talks = cast.as_ref().is_some_and(|c| c.scene.as_ref().is_some_and(|s| Some(s.id) == self.id));
@@ -80,10 +93,13 @@ impl Palms {
         });
         match (of, &self.part) {
             (Some((wide, trunk)), _) => {
-                let mid = Vec3::new(0.0, h - (if trunk { 15.0 } else { 5.6 } - 2.4 * u) * k, -23.0 * k);
+                // (while one talks to it there is a window across the lower part of the picture: over that)
+                let mid = Vec3::new(0.0, h - (if trunk { 11.0 - 7.0 * u } else { 3.6 - 5.6 * u }) * k, -21.0 * k);
                 for side in [-1.0f32, 1.0] {
                     a.present(side > 0.0, mid + Vec3::new(side * (wide * 0.5 * SMALL + 0.6), -1.3 * k, 0.8), w, 0.10);
                 }
+                let after = glam::Vec3A::from((mid - between(a, 12.0)) * w.clamp(0.0, 1.0));
+                a.frames.0.iter_mut().for_each(|f| f.translation += after);
             }
             (None, Some(l)) if parts::both_hands(l) => {
                 let (lo, hi) = l.bulk();
@@ -155,8 +171,10 @@ impl Palms {
 
         // ---- where it is between the hands: facing whoever has it
         let tall = rig.bind().anim.as_ref().map_or(13.0, |a| a.shape.h);
-        let sits = |on: &Gd<NpcRig>| on.bind().anim.as_ref().map(|a| (metres(a.cradle(tall)), a.eye_pos() / 32.0, a.frames.pos(B::Pelvis) / 32.0, a.shape.s));
-        let (Some((at, eyes, ..)), Some((body, _, hips, s))) = (sits(arms), sits(full)) else { return };
+        // (in the arms that one sees oneself it looks at where one is looking from, and that does not lean)
+        let near_by = arms.bind().anim.as_ref().map(|a| { let eye = Vec3::new(0.0, a.shape.h * 0.925, 0.0); (metres(looks_up(between(a, tall), eye, tall)), eye / 32.0) });
+        let sits = full.bind().anim.as_ref().map(|a| (metres(a.cradle(tall)), a.frames.pos(B::Pelvis) / 32.0, a.shape.s));
+        let (Some((at, eyes)), Some((body, hips, s))) = (near_by, sits) else { return };
         self.at = at;
         // (in one's lap it looks where one is going)
         self.body = if rides { Affine3A::from_translation(hips + Vec3::new(0.0, 0.05, -0.24) * s) } else { body };
