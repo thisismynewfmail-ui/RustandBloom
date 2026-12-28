@@ -13,6 +13,8 @@ use super::basic_more as more;
 use super::basic_rest as rest;
 use super::book::*;
 use super::kit::Kit;
+use super::knackers;
+use super::labor::NOBODYS;
 use super::shell::Coat;
 use super::visage::Mask;
 use super::Seat;
@@ -253,6 +255,28 @@ static LINE: Mould = Mould {
     head: [8.2, 10.2, 11.8], shoulder: 41.8, hip: 25.2, crotch: 23.0, knee: 13.2, ankle: 2.9, joint: 3.30, elbow: 12.0, wrist: 19.6, hand: 4.5, reach: 5.95, foot: [7.6, 3.1], neck: 1.35,
 };
 
+/// A coat stand that has learnt to walk: a cage where there was a chest, no waist, and all of it a hand longer than it should be.
+static GAUNT: Mould = Mould {
+    torso: &[
+        [0.0, 3.60, 2.10, 2.30], [0.7, 4.70, 2.50, 2.80], [2.4, 4.90, 2.90, 3.10], [5.0, 4.70, 3.00, 3.00], [8.0, 4.20, 2.70, 2.70], [10.6, 3.50, 2.30, 2.40], [12.4, 3.30, 2.20, 2.30], [14.0, 3.90, 2.50, 2.70], [16.6, 4.20, 2.70, 3.00], [18.6, 3.90, 2.40, 2.70], [20.0, 3.30, 2.10, 2.30],
+    ],
+    arm: &[[0.0, 1.30, 1.42], [3.0, 1.34, 1.46], [8.6, 1.14, 1.24], [10.4, 1.08, 1.16], [13.0, 1.18, 1.28], [18.6, 1.00, 1.08], [20.0, 0.86, 0.92]],
+    leg: &[
+        [0.0, 1.60, 1.75, 1.90, 2.05], [2.5, 1.70, 1.85, 1.95, 2.05], [11.0, 1.36, 1.46, 1.42, 2.05], [12.5, 1.28, 1.36, 1.30, 2.05], [16.0, 1.34, 1.32, 1.56, 2.05], [20.0, 1.20, 1.20, 1.36, 2.05], [24.0, 1.08, 1.10, 1.16, 2.05], [26.0, 0.96, 0.96, 1.00, 2.05],
+    ],
+    head: [8.6, 11.6, 9.8], shoulder: 42.4, hip: 25.2, crotch: 24.0, knee: 13.4, ankle: 2.8, joint: 2.20, elbow: 12.0, wrist: 20.6, hand: 5.4, reach: 6.70, foot: [7.8, 3.2], neck: 1.20,
+};
+/// Bent, and small, and its hands come down to its knees.
+static STOOP: Mould = Mould {
+    torso: &[
+        [0.0, 4.20, 2.40, 3.30], [0.8, 5.00, 2.90, 4.10], [3.0, 5.20, 3.30, 4.40], [6.5, 5.00, 3.40, 4.10], [10.0, 4.50, 3.10, 3.50], [12.0, 4.30, 3.00, 3.20], [14.0, 4.50, 3.10, 3.20], [16.6, 4.50, 3.00, 3.20], [18.8, 4.00, 2.60, 2.80], [20.0, 3.60, 2.40, 2.50],
+    ],
+    arm: &[[0.0, 1.32, 1.45], [3.0, 1.36, 1.48], [8.6, 1.16, 1.26], [10.6, 1.10, 1.18], [13.4, 1.22, 1.34], [18.6, 1.04, 1.12], [20.0, 0.88, 0.94]],
+    leg: &[
+        [0.0, 1.80, 1.95, 2.05, 2.15], [2.5, 1.88, 2.02, 2.10, 2.15], [11.0, 1.54, 1.64, 1.60, 2.15], [12.5, 1.42, 1.52, 1.46, 2.15], [16.0, 1.52, 1.50, 1.74, 2.15], [20.6, 1.36, 1.38, 1.52, 2.15], [24.0, 1.22, 1.24, 1.32, 2.15], [26.0, 1.02, 1.02, 1.06, 2.15],
+    ],
+    head: [10.6, 10.8, 10.2], shoulder: 39.6, hip: 22.6, crotch: 21.4, knee: 12.0, ankle: 2.8, joint: 2.50, elbow: 11.6, wrist: 19.8, hand: 4.8, reach: 7.10, foot: [7.4, 3.6], neck: 1.30,
+};
 // ---------------------------------------------------------------- the models
 // None of them weighs more than eighty-two kilograms: whoever finds a head and a trunk by the road has to be able to carry
 // that home (`Droid::portable`).
@@ -272,7 +296,7 @@ macro_rules! basic {
     };
 }
 
-pub static MODELS: [Model; 20] = [
+pub static MODELS: [Model; 22] = [
     basic!("prompt" "Prompt" "Amberley Office Machines" 380.0 7.0 It "Answers in capital letters, and only when it has been asked. There is a keyboard in its chest. It can hear perfectly well, but people like to type."
         ["literal" "patient" "terse" "dutiful"] [Clerk Scribe Librarian] [METRO DEEP SALT]
         Build { tall: 160.0, mould: Some(&TERMINAL), neck: 1.6, kilos: 64.0, } Paint { shell: 0xD2C4A0, second: 0x5E4838, trim: 0xB8372C, joint: 0x8C8A86, rubber: 0x33261F, glow: 0x5CFF86, } Can { speed: 0.82, deft: 1.05, lift: 0.8, } Mind { extra: 0.18, neuro: 0.44, }
@@ -353,4 +377,15 @@ pub static MODELS: [Model; 20] = [
         ["composed" "private" "perfectionist" "lonely"] [Clerk Banker Medic Scientist] [KURO METRO]
         Build { tall: 180.0, mould: Some(&LINE), neck: 1.5, kilos: 56.0, } Paint { shell: 0x8B8F94, second: 0x15171B, trim: 0xEAF4FF, joint: 0x5A6066, rubber: 0x15171B, glow: 0xEAF6FF, } Can { speed: 1.12, deft: 1.35, sight: 1.2, hearing: 1.2, guard: 0.18, } Mind { self_control: 0.96, extra: 0.26, open: 0.66, learn: 0.80, neuro: 0.58, passion: 0.52, stray: 0.60, }
         rest meridian_head meridian_torso meridian_arm meridian_leg meridian_paint meridian),
+    // ---- not for sale: the scrap works puts them together for itself, out of whatever has come in (`knackers`)
+    basic!("remnant" "Remnant" "The works that uses it" 700.0 0.000000001 It "Not in the catalogue. It holds the coat for you, and the door, and your wrists. The face is somebody's: she was a great favourite, and it seemed a pity."
+        ["polite" "patient" "exact" "cruel"] [Porter Clerk Nurse] [NOBODYS]
+        Build { tall: 192.0, mould: Some(&GAUNT), neck: 1.9, kilos: 66.0, } Paint { shell: 0xB6A68A, second: 0x3E2C22, trim: 0xD6CBB0, joint: 0x9C9890, rubber: 0x1E1B1A, glow: 0xA8D8E8, } Can { speed: 0.96, lift: 1.7, deft: 1.25, hit: 1.4, guard: 0.22, hearing: 1.2, }
+        Mind { empathy: 0.16, agree: 0.62, aggro: 0.60, self_control: 0.94, neuro: 0.18, extra: 0.46, open: 0.52, consc: 0.86, passion: 0.44, novelty: 0.40, stray: 0.75, }
+        knackers remnant remnant remnant remnant remnant_paint remnant),
+    basic!("gleaner" "Gleaner" "The works that uses it" 640.0 0.000000001 It "Not in the catalogue. Five eyes, because there were five. It finds the one good screw in a hundredweight, and it will want to know what you were called."
+        ["curious" "exact" "patient" "cruel"] [Mechanic Tailor Scientist] [NOBODYS]
+        Build { tall: 168.0, mould: Some(&STOOP), neck: 1.2, kilos: 58.0, arms: 1.12, hands: 1.15, } Paint { shell: 0x5E564C, second: 0x3A2A20, trim: 0xCDBF9E, joint: 0xA6A49C, rubber: 0x1E1B1A, glow: 0xFFB45A, } Can { speed: 0.90, lift: 0.9, deft: 1.45, hit: 0.9, sight: 1.6, }
+        Mind { empathy: 0.20, agree: 0.46, aggro: 0.46, self_control: 0.80, neuro: 0.34, extra: 0.52, open: 0.86, novelty: 0.84, consc: 0.78, learn: 0.80, passion: 0.60, stray: 0.75, }
+        knackers gleaner gleaner gleaner gleaner gleaner_paint gleaner),
 ];

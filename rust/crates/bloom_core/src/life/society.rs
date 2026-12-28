@@ -764,6 +764,7 @@ impl Society {
         self.roll_on();
         self.postman();
         self.the_two_houses();
+        self.the_copyists();
     }
 
     /// The council of a place is to sit next.
@@ -1934,6 +1935,9 @@ impl Society {
             // whose arm is that?
             let _ = self.give_back(a, b) || self.own_on_another(a, b) | self.own_on_another(b, a);
         }
+        // (somebody they have known for years, and it is not she)
+        self.sees_double(a, b);
+        self.sees_double(b, a);
         if self.p(a).stand != 0.0 || self.p(b).stand != 0.0 {
             // (one of them has had to do with somebody who was made, and it comes up)
             self.of_one_mind(a, b, 0.03 * hours.min(2.0));
@@ -2214,6 +2218,8 @@ impl Society {
             Deed::Beast => p.mood.fear = (p.mood.fear + if m.to != 0 { 0.18 } else { 0.08 } * m.sure).min(1.0),
             Deed::Died | Deed::Killed if care > 0.3 => p.mood.grief = (p.mood.grief + care * 0.7).min(1.0),
             Deed::Wed | Deed::Born if care > 0.2 => p.mood.joy = (p.mood.joy + 0.2).min(1.0),
+            // (whoever was made hears of it, and looks at their own hands)
+            Deed::Copied if p.made() => p.need.safety = (p.need.safety - 0.08 * m.sure).max(0.0),
             _ => {}
         }
         p.remember(Memory { feel: m.feel * much, ..m.clone() });
@@ -2313,6 +2319,9 @@ impl Society {
             Deed::Unlimbed => format!("{x} took {} off {y} in {place}", if m.note.is_empty() { "a limb".into() } else { format!("the {}", m.note) }),
             Deed::Stilled => format!("{x} switched {y} off in {place}, and {y} did not want to be"),
             Deed::Balked => format!("{x} was told by {y} to {}, in {place}, and said no", if m.note.is_empty() { "do something" } else { &m.note }),
+            Deed::Copied if m.note == "moved" => format!("{x} had {y} moved into a new head in {place}"),
+            Deed::Copied if m.by == 0 => format!("{y} was made a second time in {place}"),
+            Deed::Copied => format!("{x} had {y} made a second time in {place}"),
             Deed::Unmade if m.by == 0 => format!("{y} went up the belt in {place}"),
             Deed::Unmade => format!("{x} had {y} taken to pieces in {place}"),
             Deed::Worn => format!("{x} was going about {place} with a {} on that had been somebody else's: {y} knew it", if m.note.is_empty() { "limb" } else { &m.note }),

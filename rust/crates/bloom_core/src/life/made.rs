@@ -98,6 +98,7 @@ impl Droid {
             re(&mut p.by);
             p.limb.iter_mut().for_each(|l| l.rename(re));
         }
+        self.twin.iter_mut().for_each(|t| t.rename(re));
         if let Berth::Held(w) | Berth::Bagged(w) = &mut self.berth {
             re(w);
         }
@@ -339,13 +340,12 @@ pub(super) const DREAMS: [&str; 18] = [
 
 /// Which of a class somebody there would have for such work. What nobody of that class was drawn for, any of them has to do.
 fn pick(c: Class, role: Role, culture: u8, r: &mut Rng) -> u8 {
-    let v = book::models(c);
-    let any = v.iter().any(|m| m.jobs.contains(&role));
+    let any = book::sold(c).any(|(_, m)| m.jobs.contains(&role));
     if !any {
         return book::pick(c, culture, r);
     }
-    let w: Vec<f32> = v.iter().map(|m| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 } * match m.jobs.iter().position(|j| *j == role) { Some(k) => 1.0 / (1.0 + 0.3 * k as f32), Option::None => 0.03 }).collect();
-    r.weighted(&w) as u8
+    let w: Vec<f32> = book::sold(c).map(|(_, m)| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 } * match m.jobs.iter().position(|j| *j == role) { Some(k) => 1.0 / (1.0 + 0.3 * k as f32), Option::None => 0.03 }).collect();
+    book::sold(c).nth(r.weighted(&w)).map_or(0, |v| v.0)
 }
 
 /// The years get at it. What it does all day has worn the part it does it with; what came off was not always found again; and
@@ -679,7 +679,7 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
             continue;
         }
         let c = Class::ALL[r.weighted(&Class::ALL.map(|c| c.share()))];
-        let w: Vec<f32> = open.iter().map(|o| o.pull * suits(c, o.role) * if book::models(c).iter().any(|m| m.jobs.contains(&o.role)) { 1.6 } else { 1.0 }).collect();
+        let w: Vec<f32> = open.iter().map(|o| o.pull * suits(c, o.role) * if book::sold(c).any(|(_, m)| m.jobs.contains(&o.role)) { 1.6 } else { 1.0 }).collect();
         if w.iter().sum::<f32>() <= 1e-4 {
             // nobody has work for that kind here
             lost += 1;
@@ -762,7 +762,7 @@ fn settle(land: &Land, ti: usize, folk: &[Id], all: &mut Vec<Person>, lots: &mut
 
 /// Which kind one would ask for, for work that somebody has set their heart on.
 fn for_the(role: Role, r: &mut Rng) -> Class {
-    Class::ALL[r.weighted(&Class::ALL.map(|c| suits(c, role) * c.share().sqrt() * if book::models(c).iter().any(|m| m.jobs.contains(&role)) { 3.0 } else { 0.35 }))]
+    Class::ALL[r.weighted(&Class::ALL.map(|c| suits(c, role) * c.share().sqrt() * if book::sold(c).any(|(_, m)| m.jobs.contains(&role)) { 3.0 } else { 0.35 }))]
 }
 
 /// Give it its place among the staff, at a bench of its own if there is one that is only the proprietor's by default. Nobody
@@ -1058,6 +1058,7 @@ impl Society {
         self.people[i].refitted();
         self.learns_from_the_hand(id);
         self.thinks_of(id);
+        self.a_night_as_two(id);
     }
     /// Whoever it belongs to pays for having it mended, if they have it to spare and there is anybody who can.
     pub(super) fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {

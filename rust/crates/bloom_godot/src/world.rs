@@ -402,9 +402,9 @@ impl BloomWorld {
         lap("- carts", || self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false));
         // (and so is whoever sits in a till)
         let one = self.sim.as_ref().map(|s| s.you.lock().clone()).unwrap_or_default();
-        let (hour, rain) = (self.clock.hour(), self.play.sky.rain);
+        let rain = self.play.sky.rain;
         self.heads.sitter = cast.sitter;
-        lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, hour, rain, &cast, &mut me, &store));
+        lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, night, rain, &cast, &mut me, &store));
         cast.set = self.heads.places();
         for (name, at, loud, _) in self.heads.heard.drain(..) {
             self.news.push(Event::Sound { name, at, loud });

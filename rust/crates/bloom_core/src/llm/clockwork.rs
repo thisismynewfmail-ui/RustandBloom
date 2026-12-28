@@ -129,6 +129,10 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     // ---- whose it is
     let boss = if d.owner == PLAYER { "the traveller has your papers".to_string() } else if d.owner != 0 { format!("{} has your papers{}", s.p(d.owner).name(), q.tie(d.owner).map_or(String::new(), |t| format!(" ({})", prompt::feeling(t)))) } else if m.by_place() { "you belong to the place, like the chairs".into() } else if m.free() { "you belong to nobody: your papers were torn up".into() } else { "you belong to nobody, because nobody has come back for you".into() };
     o.say(1, format!("\nBy law {boss}.{}", d.price.map_or(String::new(), |p| format!(" There is a ticket on you: {p:.0} coins."))));
+    // ---- there are two of it: that comes before anything else that it could think of itself
+    if let Some(t) = crate::life::double::as_it_knows(s, id) {
+        o.say(0, format!("\n{t}"));
+    }
     // ---- and what it has noticed about them, and about whoever was there before it. (Nobody has asked)
     let mut v: Vec<String> = vec![];
     if m.owner_known() {

@@ -6,7 +6,7 @@
 //! rams are told nothing and follow.
 
 use crate::body::{Body, J};
-use crate::dice::stir;
+use crate::dice::Stirs;
 use crate::kit::{across, Bench, Bone, Face, Id, Lamp, Lump, Socket, BASE, TEXEL};
 use crate::paint::{Rgba, Tile, HOLE};
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
@@ -205,6 +205,8 @@ pub struct Frame {
     pub things: Vec<Affine3A>,
     /// how far each arm's tool has stayed from where it was wanted
     pub short: Vec<f32>,
+    /// how far each hose went out at its ends to be as long as it is: the next time one begins there
+    pub bows: Vec<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -221,6 +223,9 @@ pub struct Vert {
     pub mark: u8,
 }
 pub const CREEPS: u8 = 1;
+
+/// Where along a bend one looks how fast it runs, and what each look counts, to know how long it is (Gauss).
+const LOOKS: [(f32, f32); 8] = [(0.019_855_07, 0.050_614_27), (0.101_666_76, 0.111_190_52), (0.237_233_8, 0.156_853_32), (0.408_282_68, 0.181_341_89), (0.591_717_3, 0.181_341_89), (0.762_766_2, 0.156_853_32), (0.898_333_25, 0.111_190_52), (0.980_144_9, 0.050_614_27)];
 
 /// How a part is worked out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -325,24 +330,32 @@ impl Rig {
         Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
     }
 
+    /// The same, over what was wanted a moment ago: for whoever asks every frame.
+    pub fn still_into(&self, p: &mut Pose) {
+        fn all<T: Clone>(v: &mut Vec<T>, n: usize, q: T) { v.clear(); v.resize(n, q); }
+        let n = self.bones.len();
+        all(&mut p.slide, n, Vec3::ZERO);
+        all(&mut p.turn, n, Quat::IDENTITY);
+        all(&mut p.grow, n, Vec3::ONE);
+        all(&mut p.heat, n, 0.0);
+        all(&mut p.lamp, self.lamps.len(), 1.0);
+        all(&mut p.reach, self.arms.len(), None);
+        all(&mut p.was, self.arms.len(), None);
+        p.things.clear();
+        p.heeds.clear();
+        (p.rate, p.now) = (0.0, 0.0);
+    }
+
     /// Where every part is.
     pub fn solve(&self, p: &Pose, who: &[Body]) -> Frame {
-        debug_assert_eq!(p.slide.len(), self.bones.len());
-        let mut out = Frame { bones: vec![Affine3A::IDENTITY; self.bones.len()], things: vec![Affine3A::IDENTITY; p.things.len()], short: vec![0.0; self.arms.len()] };
-        let own = |i: usize| Affine3A::from_scale_rotation_translation(p.grow[i], p.turn[i], p.slide[i]);
-        for i in 0..self.bones.len() {
-            let b = &self.bones[i];
-            match self.role[i] {
-                Role::Free | Role::OfArm => {}
-                Role::Plain if i == BASE as usize => out.bones[0] = own(0),
-                Role::Plain => { let on = out.bones[b.on as usize] * b.rest; out.bones[i] = on * self.heeded(i, on, p, who, &out.bones) * own(i); }
-                // an arm is worked out as a whole when it is the turn of its foot
-                Role::Foot(k) => { let on = out.bones[b.on as usize] * b.rest * own(i); out.short[k as usize] = self.bend(k as usize, on, p, who, &mut out.bones); }
-            }
-        }
-        for i in 0..p.things.len() {
-            out.things[i] = self.lies(i, p, who, &out.bones, 0);
-        }
+        let mut out = Frame::default();
+        self.solve_into(p, who, &mut out);
+        out
+    }
+    /// The same, written over what was worked out the last time: for whoever asks every frame.
+    pub fn solve_into(&self, p: &Pose, who: &[Body], out: &mut Frame) {
+        self.solve_parts(p, who, out);
+        out.bows.resize(self.joins.len(), 0.0);
         for (k, j) in self.joins.iter().enumerate() {
             match j {
                 Join::Ram { barrel, rod, a, b } => {
@@ -352,10 +365,35 @@ impl Rig {
                     out.bones[*barrel as usize] = Affine3A::from_mat3_translation(m(d), pa);
                     out.bones[*rod as usize] = Affine3A::from_mat3_translation(m(-d), pb);
                 }
-                Join::Cord(c) => self.string(c, k as u64, p, &mut out.bones),
+                Join::Cord(c) => out.bows[k] = self.string(c, k as u64, p, out.bows[k], &mut out.bones),
             }
         }
-        out
+    }
+    /// Everything but what only follows: hoses, chains and rams are where they were. Enough to know how somebody is held ([`crate::score::Score::held`]), and a third of
+    /// the trouble.
+    pub fn solve_parts(&self, p: &Pose, who: &[Body], out: &mut Frame) {
+        debug_assert_eq!(p.slide.len(), self.bones.len());
+        out.bones.resize(self.bones.len(), Affine3A::IDENTITY);
+        out.things.clear();
+        out.things.resize(p.things.len(), Affine3A::IDENTITY);
+        out.short.clear();
+        out.short.resize(self.arms.len(), 0.0);
+        let own = |i: usize| Affine3A::from_scale_rotation_translation(p.grow[i], p.turn[i], p.slide[i]);
+        // (most parts of most machines stand still)
+        let rests = |i: usize| p.turn[i] == Quat::IDENTITY && p.slide[i] == Vec3::ZERO && p.grow[i] == Vec3::ONE;
+        for i in 0..self.bones.len() {
+            let b = &self.bones[i];
+            match self.role[i] {
+                Role::Free | Role::OfArm => {}
+                Role::Plain if i == BASE as usize => out.bones[0] = own(0),
+                Role::Plain => { let on = out.bones[b.on as usize] * b.rest; let on = if p.heeds.is_empty() { on } else { on * self.heeded(i, on, p, who, &out.bones) }; out.bones[i] = if rests(i) { on } else { on * own(i) }; }
+                // an arm is worked out as a whole when it is the turn of its foot
+                Role::Foot(k) => { let on = out.bones[b.on as usize] * b.rest * own(i); out.short[k as usize] = self.bend(k as usize, on, p, who, &mut out.bones); }
+            }
+        }
+        for i in 0..p.things.len() {
+            out.things[i] = self.lies(i, p, who, &out.bones, 0);
+        }
     }
 
     /// How a part turns or leans because of where somebody is.
@@ -497,51 +535,73 @@ impl Rig {
         short
     }
 
-    fn string(&self, c: &Cord, seed: u64, p: &Pose, bones: &mut [Affine3A]) {
+    fn string(&self, c: &Cord, seed: u64, p: &Pose, was: f32, bones: &mut [Affine3A]) -> f32 {
         let end = |e: &(Id, Vec3, Vec3)| { let b = bones[e.0 as usize]; (b.transform_point3(e.1), b.transform_vector3(e.2).normalize_or(Vec3::NEG_Y)) };
         let ((a, da), (b, db)) = (end(&c.a), end(&c.b));
         let n = c.links.len();
         let gap = (b - a).length();
-        const M: usize = 14;
-        let mut line = [Vec3::ZERO; M + 1];
-        let mut lay = |h: f32| {
-            let sag = Vec3::NEG_Y * c.hang * (c.long - gap).max(0.0) * 0.75;
-            let (p1, p2) = (a + da * h + sag, b + db * h + sag);
-            let mut long = 0.0;
-            for i in 0..=M {
-                let t = i as f32 / M as f32;
-                let s = 1.0 - t;
-                line[i] = a * (s * s * s) + p1 * (3.0 * s * s * t) + p2 * (3.0 * s * t * t) + b * (t * t * t);
-                if i > 0 { long += (line[i] - line[i - 1]).length(); }
-            }
-            long
+        let sag = Vec3::NEG_Y * c.hang * (c.long - gap).max(0.0) * 0.75;
+        // As long as it is: find how far it has to go out at its ends for that. (How long a bend is one need not walk along: eight looks at how fast it runs
+        // do as well, and there are many hoses in a hall.)
+        let run = |h: f32| {
+            let (u, v) = (da * h + sag, db * h + sag);
+            let (d0, d1, d2) = (u, b - a + v - u, -v);
+            LOOKS.iter().map(|(t, w)| { let s = 1.0 - t; (d0 * (s * s) + d1 * (2.0 * s * t) + d2 * (t * t)).length() * w }).sum::<f32>() * 3.0
         };
-        // as long as it is: find how far it has to go out at its ends for that
         let least = gap * 0.12 * c.stiff.max(0.05);
-        let mut long = lay(least);
-        if long < c.long {
+        // (it hangs nearly as it hung a moment ago)
+        let mut h = was.max(least);
+        let mut under = if was > least && (run(was) - c.long).abs() < c.long * 0.002 { 0.0 } else { h = least; run(least) - c.long };
+        if under < 0.0 {
             let (mut lo, mut hi) = (least, c.long * 1.5);
-            for _ in 0..9 {
-                let mid = (lo + hi) * 0.5;
-                long = lay(mid);
-                if long < c.long { lo = mid } else { hi = mid }
+            let mut over = run(hi) - c.long;
+            h = hi;
+            if over > 0.0 {
+                let mut last = 0;
+                for _ in 0..8 {
+                    h = lo + (hi - lo) * under / (under - over);
+                    let q = run(h) - c.long;
+                    if q.abs() < c.long * 0.002 { break; }
+                    // (whichever end stays twice running counts for half: or it would creep up from one side for ever)
+                    if q < 0.0 { (lo, under) = (h, q); if last < 0 { over *= 0.5 } last = -1; } else { (hi, over) = (h, q); if last > 0 { under *= 0.5 } last = 1; }
+                }
             }
         }
-        let mut side = across(line[1] - line[0]).0;
+        const M: usize = 14;
+        let (p1, p2) = (a + da * h + sag, b + db * h + sag);
+        let mut line = [Vec3::ZERO; M + 1];
+        let mut upto = [0.0f32; M + 1];
+        for i in 0..=M {
+            let t = i as f32 / M as f32;
+            let s = 1.0 - t;
+            line[i] = a * (s * s * s) + p1 * (3.0 * s * s * t) + p2 * (3.0 * s * t * t) + b * (t * t * t);
+            if i > 0 { upto[i] = upto[i - 1] + (line[i] - line[i - 1]).length(); }
+        }
+        let long = upto[M];
+        let mut k = 0;
+        let mut d = (line[1] - line[0]).normalize_or(Vec3::Y);
+        let mut side = across(d).0;
+        let live = c.live * p.rate;
+        let mut stirs = [Stirs::new(seed), Stirs::new(seed ^ 7), Stirs::new(seed ^ 9)];
         for (i, link) in c.links.iter().enumerate() {
             let s = (i as f32 + 0.5) / n as f32 * long;
-            let (mut q, d) = crate::shapes::along(&line, s);
-            if c.live > 0.0 && p.rate > 0.0 {
-                let t = i as f32 / n as f32;
-                let much = c.live * p.rate * (t * (1.0 - t) * 4.0);
-                q += Vec3::new(stir(p.now * 9.0 + i as f32 * 0.4, seed), stir(p.now * 11.0 + i as f32 * 0.4, seed ^ 7), stir(p.now * 10.0 + i as f32 * 0.4, seed ^ 9)) * much;
+            while k + 1 < M && s > upto[k + 1] {
+                k += 1;
+                d = (line[k + 1] - line[k]).normalize_or(d);
+                side = (side - d * side.dot(d)).normalize_or(across(d).0);
             }
-            side = (side - d * side.dot(d)).normalize_or(across(d).0);
+            let mut q = line[k] + d * (s - upto[k]);
+            if live > 0.0 {
+                let t = i as f32 / n as f32;
+                let on = i as f32 * 0.4;
+                q += Vec3::new(stirs[0].at(p.now * 9.0 + on), stirs[1].at(p.now * 11.0 + on), stirs[2].at(p.now * 10.0 + on)) * (live * t * (1.0 - t) * 4.0);
+            }
             let x = if c.chain && i & 1 == 1 { d.cross(side) } else { side };
             // (what runs through it swells it)
             let g = p.grow[*link as usize];
             bones[*link as usize] = Affine3A::from_mat3_translation(Mat3::from_cols(x * g.x, d * g.y, x.cross(d) * g.z), q);
         }
+        h
     }
 
     /// The box it fits in while nothing has moved.
@@ -555,13 +615,18 @@ impl Rig {
     /// How brightly each part's own lamps burn.
     pub fn glow(&self, p: &Pose) -> Vec<f32> {
         let mut g = vec![1.0f32; self.bones.len()];
-        let mut set = vec![false; self.bones.len()];
-        for (l, k) in self.lamps.iter().zip(&p.lamp) {
-            let i = l.bone as usize;
-            g[i] = if set[i] { g[i].max(*k) } else { *k };
-            set[i] = true;
-        }
+        self.glow_into(p, &mut g);
         g
+    }
+    /// The same, into what somebody has ready.
+    pub fn glow_into(&self, p: &Pose, g: &mut Vec<f32>) {
+        g.clear();
+        g.resize(self.bones.len(), 1.0);
+        for (n, (l, k)) in self.lamps.iter().zip(&p.lamp).enumerate() {
+            // (two on one part: the brighter one)
+            let i = l.bone as usize;
+            g[i] = if self.lamps[..n].iter().any(|q| q.bone == l.bone) { g[i].max(*k) } else { *k };
+        }
     }
 }
 
@@ -644,4 +709,50 @@ fn pack(v: &[Tile]) -> (i32, i32, Vec<(i32, i32)>) {
     let used = (y + row).max(1);
     // (a card wants nothing square; a multiple of 16 makes smaller copies of it come out even)
     (w, (used + 15) / 16 * 16, place)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A hose is as long as it was made wherever its ends are, and the short way of finding out how it hangs comes to the same as walking along it; asked again a moment
+    /// later it hangs there still.
+    #[test]
+    fn a_hose_keeps_its_length() {
+        let mut k = Bench::new(4);
+        let a = k.part("far", [0.0, 2.0, 0.0], |k| { k.cube([0.0; 3], [0.2; 3], crate::stuff::IRON); });
+        k.hose("h", (0, [0.0, 2.5, 0.0], [0.3, -1.0, 0.0]), (a, [0.0, 0.0, 0.0], [0.0, 1.0, 0.2]), 2.6, 0.05, crate::stuff::HOSE);
+        let r = Rig::of(k);
+        let links = r.joins.iter().find_map(|j| match j { Join::Cord(c) => Some(c.links.clone()), _ => None }).unwrap();
+        let mut f = Frame::default();
+        for i in 0..60 {
+            let mut p = r.still();
+            let t = i as f32 / 60.0;
+            p.slide[a as usize] = Vec3::new(1.9 * t, -1.2 * t, 0.8 * (t * 5.0).sin());
+            r.solve_into(&p, &[], &mut f);
+            let v: Vec<Vec3> = links.iter().map(|l| Vec3::from(f.bones[*l as usize].translation)).collect();
+            let long: f32 = v.windows(2).map(|w| (w[1] - w[0]).length()).sum::<f32>() * v.len() as f32 / (v.len() - 1) as f32;
+            assert!((long - 2.6).abs() < 0.12, "{i}: {long}");
+            let fresh = r.solve(&p, &[]);
+            for l in &links { assert!((f.bones[*l as usize].translation - fresh.bones[*l as usize].translation).length() < 0.03, "{i}"); }
+        }
+    }
+    /// What only follows is left out of the first look, and everything else is where it will be.
+    #[test]
+    fn parts_are_known_before_their_hoses() {
+        let m = crate::station::by_id("cuber").unwrap();
+        let spec = crate::station::Spec::default();
+        let r = m.rig(&spec);
+        let s = (m.score)(&r, &spec, &crate::station::Job { seed: 3, has: 63, tall: 1.65, ..Default::default() });
+        let mut p = r.still();
+        s.pose(&mut p, 7.0);
+        let (mut a, b) = (Frame::default(), r.solve(&p, &[]));
+        r.solve_parts(&p, &[], &mut a);
+        // (and a pose that has been used before is as good as a new one)
+        let mut q = p.clone();
+        r.still_into(&mut q);
+        s.pose(&mut q, 7.0);
+        assert!(r.solve(&q, &[]).bones.iter().zip(&b.bones).all(|(a, b)| a.abs_diff_eq(*b, 1e-5)));
+        for i in (0..r.bones.len()).filter(|i| !r.bones[*i].free) { assert!(a.bones[i].abs_diff_eq(b.bones[i], 1e-5), "{}", r.bones[i].name); }
+    }
 }

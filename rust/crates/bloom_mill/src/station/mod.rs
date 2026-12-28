@@ -7,6 +7,7 @@ use crate::kit::Bench;
 use crate::rig::{Pose, Rig};
 use crate::score::Score;
 use glam::Vec3;
+use serde::{Deserialize, Serialize};
 
 pub mod belt;
 pub mod cuber;
@@ -24,6 +25,7 @@ pub mod gills;
 pub mod graft;
 pub mod hang;
 pub mod header;
+pub mod head_till;
 pub mod headline;
 pub mod hopper;
 pub mod interview;
@@ -108,7 +110,8 @@ pub struct Spec {
 }
 
 /// How a head feels that is in a machine: whoever runs the thing, or only sits there. The game reads it off the real one.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Mind {
     /// is there anybody in this place?
     pub there: bool,
@@ -194,8 +197,9 @@ pub struct Now {
     pub state: f32,
 }
 
-/// What is asked of it, of whom.
-#[derive(Clone, Copy, Debug, Default)]
+/// What is asked of it, of whom. (It is written down with a job that is going on: a new number in here needs no more than a default.)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Job {
     pub option: u8,
     pub seed: u64,
@@ -263,6 +267,7 @@ pub const ALL: &[Make] = &[
     lamps::MAKE, unwind::MAKE, headline::MAKE, exam::MAKE, wipe::MAKE, quiet::MAKE, vault::MAKE, graft::MAKE,
     rebuild::MAKE, scullery::MAKE, hopper::MAKE, jaws::MAKE, shredder::MAKE, mangle::MAKE, stacker::MAKE, magnet::MAKE,
     furnace::MAKE, ladle::MAKE, cast::MAKE, book::MAKE, forge::MAKE,
+    head_till::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[

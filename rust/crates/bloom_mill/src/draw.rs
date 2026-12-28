@@ -2,6 +2,8 @@
 //! at a moment, or at a row of moments side by side, in about a second.
 
 use crate::body::Vert4;
+use crate::fly::Sort;
+use crate::hall::{self, Haze, Hearth};
 use crate::kit::Bench;
 use crate::paint::shines;
 use crate::rig::{Frame, Rig};
@@ -41,15 +43,66 @@ pub struct Room {
     pub floor: bool,
     /// how far behind it a wall stands
     pub wall: Option<f32>,
+    /// the light and the air of the game (`hall.rs`), instead of what stands above; `lights` are then the lamps on a machine itself
+    pub hall: Option<Hall>,
 }
+/// A place in the works, as far as light goes.
+#[derive(Clone, Debug)]
+pub struct Hall {
+    /// lamps and fires that are blocks: where, and their levels of red, green and blue, up to fifteen
+    pub blocks: Vec<(Vec3, [f32; 3])>,
+    /// fires that live, and how much of its light each gives just now
+    pub fires: Vec<(Hearth, f32)>,
+    /// what flashes at this moment: where, its colour, how strong, how far it reaches (`fly::glims`)
+    pub glims: Vec<(Vec3, [f32; 3], f32, f32)>,
+    pub haze: Haze,
+    /// how far the eye has opened in the dark
+    pub eye: f32,
+}
+impl Hall {
+    /// The flood at a place: every lamp gives up a level for every metre along the three ways.
+    pub fn cell(&self, w: Vec3) -> [f32; 3] {
+        self.blocks.iter().fold([0.0; 3], |c, (at, l)| { let far = (*at - w).abs().element_sum(); [0, 1, 2].map(|i| c[i].max((l[i] - far).max(0.0) / 15.0)) })
+    }
+    /// All the light there is on a face at `w` that looks along `n`.
+    pub fn light(&self, w: Vec3, n: Vec3, lamps: &[(Vec3, [f32; 3], f32)]) -> [f32; 3] {
+        let mut l = hall::light_on(hall::kindle(self.cell(w + n * 0.15), w, &self.fires), n);
+        let f = hall::fire_on(w, n, &self.fires);
+        (0..3).for_each(|i| l[i] += f[i]);
+        for (at, hue, power, reach) in lamps.iter().map(|q| (q.0, q.1, LAMP, q.2)).chain(self.glims.iter().copied()) {
+            // (a lamp of the engine's, without a shadow)
+            let d = at - w;
+            let r = d.length();
+            if r >= reach { continue; }
+            let k = (1.0 - (r / reach).powi(4)).powi(2) * r.max(0.12).powf(-1.4) * ((n.dot(d / r.max(1e-3)) + 0.1) / 1.1).clamp(0.0, 1.0) * power;
+            (0..3).for_each(|i| l[i] += hue[i] * k);
+        }
+        l
+    }
+}
+/// How strong the lamps on a machine are. (`mill_air.rs` has the same.)
+pub const LAMP: f32 = 1.5;
+
 impl Room {
+    /// As in the works: a furnace to the left and in front, somewhere below in the shaft; a lamp in a cage high on the right; embers behind.
+    pub fn works() -> Room {
+        let at = Vec3::new(9.0, 0.6, -10.0);
+        Room {
+            hall: Some(Hall {
+                blocks: vec![(Vec3::new(5.0, 0.5, -5.5), [14.0, 7.0, 2.0]), (Vec3::new(-4.5, 6.0, -2.5), [15.0, 11.0, 6.0]), (Vec3::new(1.0, 5.0, 5.0), [14.0, 7.0, 2.0])],
+                fires: vec![(Hearth { at, power: 1.25, ..Default::default() }, 1.0)],
+                glims: vec![], haze: Haze::default(), eye: 1.30,
+            }),
+            floor: true, wall: Some(2.9), ..Room::plain()
+        }
+    }
     /// By the light of a furnace somewhere to the left, and a lamp high on the right.
     pub fn mill() -> Room {
-        Room { dim: [0.060, 0.046, 0.042], lights: vec![(Vec3::new(5.0, 3.0, -5.0), [1.0, 0.50, 0.17], 13.0), (Vec3::new(-4.5, 5.5, -2.5), [0.95, 0.72, 0.42], 9.0), (Vec3::new(0.0, 4.0, 4.0), [0.55, 0.22, 0.08], 8.0)], haze: ([0.016, 0.0078, 0.0036], 0.045), floor: true, wall: None }
+        Room { dim: [0.060, 0.046, 0.042], lights: vec![(Vec3::new(5.0, 3.0, -5.0), [1.0, 0.50, 0.17], 13.0), (Vec3::new(-4.5, 5.5, -2.5), [0.95, 0.72, 0.42], 9.0), (Vec3::new(0.0, 4.0, 4.0), [0.55, 0.22, 0.08], 8.0)], haze: ([0.016, 0.0078, 0.0036], 0.045), floor: true, wall: None, hall: None }
     }
     /// Plain light, for looking at how a thing is made.
     pub fn plain() -> Room {
-        Room { dim: [0.46, 0.46, 0.48], lights: vec![(Vec3::new(5.0, 8.0, -7.0), [0.95, 0.93, 0.88], 26.0)], haze: ([0.0; 3], 0.0), floor: true, wall: None }
+        Room { dim: [0.46, 0.46, 0.48], lights: vec![(Vec3::new(5.0, 8.0, -7.0), [0.95, 0.93, 0.88], 26.0)], haze: ([0.0; 3], 0.0), floor: true, wall: None, hall: None }
     }
 }
 
@@ -62,6 +115,14 @@ pub struct Mote {
     pub r: f32,
     pub c: [f32; 3],
     pub a: f32,
+    /// how high it is for its width
+    pub flat: f32,
+    /// 0 it is seen by the light that falls on it .. 1 by its own
+    pub shine: f32,
+    pub sort: Sort,
+    /// which one it is, and how far it is turned
+    pub seed: f32,
+    pub turn: f32,
 }
 
 pub struct Scene<'a> {
@@ -165,10 +226,16 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
             ([0, 1, 2].map(|i| lut[p[i] as usize] * t.c[i] as f32 / 255.0), shines(p[3]))
         };
         let n = t.n;
+        let look = (wp - eye.at).normalize_or(Vec3::NEG_Z);
+        let h = hot(t.heat);
+        if let Some(q) = &room.hall {
+            let (l, g) = (q.light(wp, n, &room.lights), hall::glint(wp, n, look, t.polish, &q.fires));
+            let c = [0, 1, 2].map(|i| rgb[i] * (l[i] * (1.0 - glow) + glow * (0.3 + 2.2 * t.lit)) + g[i] * (0.06 + 0.5 * rgb[i]) * (1.0 - glow) + h[i] * (0.55 + 0.45 * rgb[i]));
+            return Some(hall::through(c, eye.at, look, (wp - eye.at).length(), &q.fires, &q.haze));
+        }
         let q = n * n;
         let face = q.x * 0.74 + q.z * 0.87 + q.y * if n.y > 0.0 { 1.0 } else { 0.5 };
         let mut l = room.dim.map(|d| d * face);
-        let look = (wp - eye.at).normalize_or(Vec3::NEG_Z);
         for (at, c, reach) in &room.lights {
             let d = *at - wp;
             let far = d.length();
@@ -178,7 +245,6 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
             let shine = (look - n * 2.0 * look.dot(n)).dot(d / far.max(1e-3)).max(0.0).powf(18.0 + 40.0 * t.polish) * t.polish * t.polish * fall * 2.4;
             for i in 0..3 { l[i] += c[i] * (much + shine * 1.2); }
         }
-        let h = hot(t.heat);
         let mut c = [0, 1, 2].map(|i| rgb[i] * (l[i] * (1.0 - glow) + glow * 2.3 * t.lit) + h[i] * (0.55 + 0.45 * rgb[i]));
         let air = 1.0 - (-dist * room.haze.1).exp();
         for i in 0..3 { c[i] += (room.haze.0[i] - c[i]) * air; }
@@ -194,7 +260,15 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
             sc.spawn(move || {
                 let y0 = (b * rows) as i32;
                 let y1 = y0 + (px.len() / w as usize) as i32;
-                px.fill(room.haze.0);
+                match &room.hall {
+                    // (where nothing stands there is still the air)
+                    Some(q) => for (i, c) in px.iter_mut().enumerate() {
+                        let (x, y) = (i as i32 % w, y0 + i as i32 / w);
+                        let d = view.transpose() * Vec3::new((x as f32 + 0.5 - w as f32 * 0.5) / k, -(y as f32 + 0.5 - h as f32 * 0.5) / k, -1.0);
+                        *c = hall::through([0.0; 3], eye.at, d.normalize(), 28.0, &q.fires, &q.haze);
+                    },
+                    None => px.fill(room.haze.0),
+                }
                 for (p, uv, wp, ti) in seen {
                     let area = (p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y);
                     if area.abs() < 1e-6 { continue; }
@@ -224,30 +298,141 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
     });
     // what flies about: streaks and puffs, over what lies behind them
     let mut motes: Vec<&Mote> = s.motes.iter().collect();
-    motes.sort_by(|a, b| (b.p - eye.at).length_squared().total_cmp(&(a.p - eye.at).length_squared()));
+    motes.sort_by(|a, b| (b.sort == Sort::Flat).cmp(&(a.sort == Sort::Flat)).then((b.p - eye.at).length_squared().total_cmp(&(a.p - eye.at).length_squared())));
     for m in motes {
+        // (what does not shine is lit like everything else: a cloud from all round it)
+        let mut c = m.c;
+        if m.shine < 1.0 {
+            let l = match &room.hall {
+                Some(q) => { let (a, b) = (q.light(m.p, Vec3::Y, &room.lights), q.light(m.p, -(m.p - eye.at).normalize_or(Vec3::Z), &room.lights)); [0, 1, 2].map(|i| (a[i] + b[i]) * 0.62 + 0.012) }
+                None => room.lights.iter().fold(room.dim, |l, (at, c, reach)| { let far = at.distance(m.p); let k = (1.0 - far / reach).max(0.0).powi(2) / (1.0 + far * 0.10) * 1.1; [0, 1, 2].map(|i| l[i] + c[i] * k) }),
+            };
+            let wet = if m.sort == Sort::Drop && (m.seed * 13.0).fract() > 0.7 { 0.14 } else { 0.0 };
+            c = [0, 1, 2].map(|i| (m.c[i] + wet) * (l[i] * (1.0 - m.shine) + m.shine));
+        }
+        if let Some(q) = &room.hall {
+            let d = m.p - eye.at;
+            let far = d.length();
+            c = hall::through(c, eye.at, d / far.max(1e-3), far, &[], &Haze { hue: [0.0; 3], ..q.haze });
+        }
+        if m.sort == Sort::Flat {
+            // squares on the floor, as many as there have run together by now
+            let n = (m.r * 32.0).ceil() as i32;
+            for i in -n..n {
+                for j in -n..n {
+                    let q = Vec2::new(i as f32 + 0.5, j as f32 + 0.5) / 32.0;
+                    let rough = crate::dice::soft(q.x * 7.0 + m.seed * 90.0, q.y * 7.0, 5) * 0.55 + crate::dice::soft(q.x * 19.0, q.y * 19.0 + m.seed * 70.0, 6) * 0.25;
+                    if q.length() > m.r * (0.55 + rough * 0.75) { continue; }
+                    let p = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)].map(|(a, b)| view * (m.p + Vec3::new(q.x + a / 32.0, 0.012, q.y + b / 32.0) - eye.at));
+                    if p.iter().any(|p| -p.z < near) { continue; }
+                    let c = match &room.hall { Some(h) => { let at = m.p + Vec3::new(q.x, 0.01, q.y); let g = mirrors(at, (at - eye.at).normalize_or(Vec3::NEG_Y), h); [0, 1, 2].map(|i| c[i] + g[i]) } None => c };
+                    let put = |v: Vec3| Vec2::new(w as f32 * 0.5 + v.x / -v.z * k, h as f32 * 0.5 - v.y / -v.z * k);
+                    let p2 = p.map(put);
+                    let (lo, hi) = (p2.iter().copied().reduce(Vec2::min).unwrap(), p2.iter().copied().reduce(Vec2::max).unwrap());
+                    let z = -p[0].z;
+                    for y in (lo.y.floor() as i32).max(0)..=(hi.y as i32).min(h - 1) {
+                        for x in (lo.x.floor() as i32).max(0)..=(hi.x as i32).min(w - 1) {
+                            let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                            let side = |a: Vec2, b: Vec2| (b - a).perp_dot(at - a);
+                            let e = [0, 1, 2, 3].map(|i| side(p2[i], p2[(i + 1) % 4]));
+                            if !(e.iter().all(|v| *v >= -0.01) || e.iter().all(|v| *v <= 0.01)) { continue; }
+                            let i = (y * w + x) as usize;
+                            if depth[i] < z - 0.05 { continue; }
+                            for j in 0..3 { img[i][j] = img[i][j] * (1.0 - m.a) + c[j] * m.a; }
+                        }
+                    }
+                }
+            }
+            continue;
+        }
         let (a, b) = (view * (m.p - eye.at), view * (m.q - eye.at));
         if -a.z < near || -b.z < near { continue; }
         let put = |v: Vec3| Vec2::new(w as f32 * 0.5 + v.x / -v.z * k, h as f32 * 0.5 - v.y / -v.z * k);
         let (pa, pb) = (put(a), put(b));
         let r = (m.r / -a.z * k).max(0.6);
-        let (lo, hi) = (pa.min(pb) - r, pa.max(pb) + r);
+        let soft = matches!(m.sort, Sort::Puff | Sort::Flame);
+        let wide = if soft { r * 1.3 } else { r };
+        let (lo, hi) = (pa.min(pb) - wide, pa.max(pb) + wide);
+        let (cs, sn) = (m.turn.cos(), m.turn.sin());
+        let squares = (m.r * 2.0 * 34.0).floor().clamp(3.0, 9.0);
+        let gone = 1.0 - (m.a / 0.6).min(1.0);
         for y in (lo.y as i32).max(0)..=(hi.y as i32).min(h - 1) {
             for x in (lo.x as i32).max(0)..=(hi.x as i32).min(w - 1) {
-                let c = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                let d = pb - pa;
-                let u = if d.length_squared() > 1e-6 { ((c - pa).dot(d) / d.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
-                let off = (c - pa - d * u).length() / r;
+                let at = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
                 let i = (y * w + x) as usize;
-                if off >= 1.0 || depth[i] < -a.z { continue; }
-                // (a puff in whole squares, like the rest)
-                let soft = if m.r > 0.06 { ((1.0 - off) * 4.0).ceil() / 4.0 } else { 1.0 };
-                let al = m.a * soft;
-                for j in 0..3 { img[i][j] = if m.c[0] > 1.0 { img[i][j] + m.c[j] * al } else { img[i][j] * (1.0 - al) + m.c[j] * al }; }
+                if depth[i] < -a.z { continue; }
+                let (mut al, mut c) = (m.a, c);
+                if soft {
+                    // a cloud is a square that tumbles, with squares missing at its corners (`puff.gdshader`)
+                    let o = (at - pa) / r;
+                    let q = Vec2::new(o.x * cs + o.y * sn, o.y * cs - o.x * sn);
+                    if q.x.abs() >= 1.0 || q.y.abs() >= 1.0 { continue; }
+                    let cell = ((q * 0.5 + 0.5) * squares).floor();
+                    let grain = crate::dice::at(cell.x as i32, cell.y as i32, (m.seed * 1e6) as u64);
+                    let e = (cell + 0.5 - squares * 0.5).abs() / (squares * 0.5);
+                    if e.dot(e) * 0.62 + grain * 0.42 > 1.06 - 0.45 * gone * (m.sort == Sort::Puff) as u8 as f32 { continue; }
+                    if m.sort == Sort::Puff { c = c.map(|v| v * (0.88 + 0.24 * grain)); }
+                } else {
+                    let d = pb - pa;
+                    let u = if d.length_squared() > 1e-6 { ((at - pa).dot(d) / d.length_squared()).clamp(0.0, 1.0) } else { 0.0 };
+                    let off = (at - pa - d * u).length() / r;
+                    if off >= 1.0 { continue; }
+                    // (what runs is hotter in the middle than at its rim)
+                    if m.sort == Sort::Thread && off > 0.62 { c = [c[0] * 0.80, c[1] * 0.52, c[2] * 0.30]; }
+                    // (thinner than a dot: then as much weaker)
+                    al *= (m.r / -a.z * k / 0.6).min(1.0).max(0.25);
+                }
+                for j in 0..3 { img[i][j] = img[i][j] * (1.0 - al) + c[j] * al; }
             }
         }
     }
+    if let Some(q) = &room.hall {
+        for c in &mut img { for v in c { *v *= q.eye; } }
+        halo(&mut img, w as usize, h as usize);
+    }
+    if room.hall.is_some() {
+        // the game bends nothing on the way to the screen, and lifts the dark a hair
+        let lin = |v: f32| { let v = v.clamp(0.0, 1.0); let v = if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }; ((0.020 + 0.980 * v) * 255.0) as u8 };
+        return Picture { w, h, px: img.iter().map(|c| [lin(c[0]), lin(c[1]), lin(c[2]), 255]).collect() };
+    }
     Picture { w, h, px: img.iter().map(|c| [out(c[0]), out(c[1]), out(c[2]), 255]).collect() }
+}
+/// What something wet that lies on the floor has of the hall in it: the glow over there, the more the flatter one looks.
+fn mirrors(at: Vec3, look: Vec3, q: &Hall) -> [f32; 3] {
+    let up = Vec3::new(look.x, -look.y, look.z);
+    let f = 0.05 + 0.80 * (1.0 + look.y).clamp(0.0, 1.0).powi(4);
+    hall::through([0.0; 3], at, up, 24.0, &q.fires, &q.haze).map(|v| v * f)
+}
+/// What is brighter than a screen can show spills over: the halo of the game (`sky.rs`: above 1.15).
+fn halo(img: &mut [[f32; 3]], w: usize, h: usize) {
+    const Q: usize = 4;
+    let (a, b) = (w.div_ceil(Q), h.div_ceil(Q));
+    let mut low = vec![[0.0f32; 3]; a * b];
+    for y in 0..h { for x in 0..w { let c = img[y * w + x]; let m = c[0].max(c[1]).max(c[2]); if m > 1.15 { let k = (m - 1.15).min(3.0) / m / (Q * Q) as f32; for j in 0..3 { low[y / Q * a + x / Q][j] += c[j] * k; } } } }
+    let mut sum = vec![[0.0f32; 3]; a * b];
+    for (r, k) in [(1usize, 0.34f32), (3, 0.28), (8, 0.20)] {
+        let mut v = low.clone();
+        for _ in 0..2 {
+            for (nx, ny) in [(1usize, 0usize), (0, 1)] {
+                let was = v.clone();
+                for y in 0..b { for x in 0..a {
+                    let mut s = [0.0f32; 3];
+                    for i in 0..=2 * r { let (u, t) = ((x + nx * i) as i32 - (nx * r) as i32, (y + ny * i) as i32 - (ny * r) as i32); if u >= 0 && t >= 0 && (u as usize) < a && (t as usize) < b { let q = was[t as usize * a + u as usize]; for j in 0..3 { s[j] += q[j]; } } }
+                    v[y * a + x] = s.map(|q| q / (2 * r + 1) as f32);
+                } }
+            }
+        }
+        for (s, q) in sum.iter_mut().zip(&v) { for j in 0..3 { s[j] += q[j] * k; } }
+    }
+    for y in 0..h { for x in 0..w {
+        // (between the four that are nearest)
+        let (u, v) = (((x as f32 + 0.5) / Q as f32 - 0.5).max(0.0), ((y as f32 + 0.5) / Q as f32 - 0.5).max(0.0));
+        let (i, j) = (u as usize, v as usize);
+        let (f, g) = (u - i as f32, v - j as f32);
+        let at = |x: usize, y: usize| sum[y.min(b - 1) * a + x.min(a - 1)];
+        let (p, q, r, s) = (at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+        for c in 0..3 { img[y * w + x][c] += (p[c] * (1.0 - f) + q[c] * f) * (1.0 - g) + (r[c] * (1.0 - f) + s[c] * f) * g; }
+    } }
 }
 
 /// A floor to stand on, a square metre to the slab, and a wall behind.

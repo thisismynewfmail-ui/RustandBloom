@@ -11,10 +11,9 @@ use super::hands::{Aim, Then, Verb};
 use super::handle::capital;
 use super::item::Stack;
 use super::person::*;
-use super::plaint::Cue;
 use super::stage::*;
 use crate::droid::Berth;
-use crate::world::berths::{self, Trade};
+use crate::world::berths;
 use crate::world::props::{p, Prop};
 use glam::Vec3;
 

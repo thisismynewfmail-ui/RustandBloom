@@ -335,10 +335,15 @@ pub fn by_id(id: &str) -> Option<(Class, u8)> {
 pub fn list(c: Class) -> Vec<String> {
     models(c).iter().map(|m| m.id.to_string()).collect()
 }
+/// Those of a class that anybody can come by, with their numbers: all but what the scrap works puts together for itself (`knackers`), which is never seen in a
+/// street, nor in a window.
+pub fn sold(c: Class) -> impl Iterator<Item = (u8, &'static Model)> + Clone {
+    models(c).iter().enumerate().filter(|(_, m)| !m.homes.contains(&labor::NOBODYS)).map(|(i, m)| (i as u8, m))
+}
 /// Which one somebody of these people would come by.
 pub fn pick(c: Class, culture: u8, r: &mut crate::rng::Rng) -> u8 {
-    let w: Vec<f32> = models(c).iter().map(|m| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 }).collect();
-    r.weighted(&w) as u8
+    let w: Vec<f32> = sold(c).map(|(_, m)| m.common * if m.homes.is_empty() { 0.8 } else if m.homes.contains(&culture) { 1.6 } else { 0.12 }).collect();
+    sold(c).nth(r.weighted(&w)).map_or(0, |v| v.0)
 }
 
 /// What a works will spray a part with, for money: a name, and the colour.

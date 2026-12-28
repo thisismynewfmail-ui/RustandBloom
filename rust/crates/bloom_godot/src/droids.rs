@@ -56,7 +56,7 @@ fn seat_name(s: Seat) -> String {
 }
 /// What it can be sent out for, as the scripts call it; `w` is whom it is about, if it is about anybody.
 fn errand(what: &str, w: Id) -> Option<Order> {
-    Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), _ => return None })
+    Some(match what { "food" => Order::Food, "fill" => Order::Fill, "say" => Order::Say(w), "fetch" => Order::Fetch(w), "notin" => Order::NotIn, _ => return None })
 }
 /// Done, or why not.
 fn said(r: Option<Result<(), String>>) -> GString {
@@ -490,7 +490,7 @@ fn dossier(st: &Stage, id: Id) -> Option<VarDictionary> {
     let past: VarArray = s.parts_history(id).into_iter().map(|(t, w)| vdict! { "when" => ((now - t) / DAY).max(0.0), "text" => w.as_str() }.to_variant()).collect();
     let bids = Bid::ALL.into_iter().fold(VarDictionary::new(), |mut v, b| { v.set(b.name(), st.would_bid(PLAYER, id, b).err().unwrap_or_default().as_str()); v });
     // (and what it can be sent out for, if it is one's own to send)
-    let bids = ["food", "fill"].into_iter().fold(bids, |mut v, k| { v.set(k, errand(k, 0).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default().as_str()); v });
+    let bids = ["food", "fill", "notin"].into_iter().fold(bids, |mut v, k| { v.set(k, errand(k, 0).and_then(|o| st.could_do(PLAYER, id, o).err()).unwrap_or_default().as_str()); v });
     let spare: VarArray = p.bag.slots.iter().enumerate().filter_map(|(i, x)| { let x = x.as_ref()?; x.lump.as_ref()?; let mut q = stack_dict(x); tell(x, &mut q); q.set("at", i as i64); Some(q.to_variant()) }).collect();
     let wears = d.class().wears() && d.torso.is_some();
     let wear: VarArray = if wears { p.wear.items.iter().filter(|g| !matches!(g.slot(), wardrobe::Slot::InnerTop | wardrobe::Slot::InnerBottom)).map(|g| { let mut q = stack_dict(&Stack::garment(g.clone())); q.set("slot", format!("{:?}", g.slot()).as_str()); q.set("off", p.wear.off.contains(&g.slot())); q.to_variant() }).collect() } else { VarArray::new() };
@@ -630,7 +630,7 @@ impl BloomWorld {
         said(self.stage(|st| st.bid(PLAYER, id as Id, b)))
     }
     /// It is sent out: for something to eat (`food`), to a socket (`fill`), with a word for somebody (`say`), or to see somebody home who is still
-    /// out (`fetch`). `to` is whoever that is.
+    /// out (`fetch`). `to` is whoever that is. Or, beside a front door, it is to say that there is nobody in (`notin`).
     #[func]
     fn droid_send(&self, id: i64, what: GString, to: i64, words: GString) -> GString {
         let Some(o) = errand(&what.to_string(), to.max(0) as Id) else { return "It does not know what that means.".into() };

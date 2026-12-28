@@ -110,6 +110,9 @@ pub struct Works {
     /// what is on its way to the press, at which yard
     pub belt: Vec<(Place, super::scrap::Load)>,
     pub unfelt: Vec<Unfelt>,
+    /// who is being made a second time, and how far that has got (`double`)
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<super::double::Copying>,
     /// when the benches were last looked at
     pub seen: f64,
     /// those in sight whom something has been done to in the books, for the stage to see to; and what went through them
@@ -120,6 +123,9 @@ pub struct Works {
     /// what there is to tell the player
     #[serde(skip)]
     pub word: Vec<(Tone, String)>,
+    /// what is said while somebody is made a second time: by whom, to whom, and how loud
+    #[serde(skip)]
+    pub aloud: Vec<(Id, Id, String, f32)>,
 }
 impl Works {
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.
@@ -131,6 +137,7 @@ impl Works {
         for (_, l) in &mut self.belt {
             l.rename(re);
         }
+        self.copies.iter_mut().for_each(|c| c.rename(re));
         for u in &mut self.unfelt {
             [&mut u.id, &mut u.by].into_iter().for_each(re);
             u.limb.rename(re);
@@ -977,6 +984,7 @@ impl Stage {
         for (tone, line) in std::mem::take(&mut self.soc.works.word) {
             self.toast(tone, line);
         }
+        self.said_at_the_copyist();
         if !self.soc.let_go.is_empty() {
             self.let_out_in_sight();
         }

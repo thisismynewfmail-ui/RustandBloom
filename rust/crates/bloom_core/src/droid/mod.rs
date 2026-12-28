@@ -30,6 +30,7 @@ pub mod fem_work;
 pub mod form;
 pub mod gang;
 pub mod kit;
+pub mod knackers;
 pub mod labor;
 pub mod misc;
 pub mod names;
@@ -439,7 +440,7 @@ impl Berth {
 
 /// Something that has been done to its body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped }
+pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped, /** another one has been made of it, or it out of another (`life::double`) */ Copied }
 
 /// How an android remembers that.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -497,6 +498,9 @@ pub struct Droid {
     /// hours since it last did what it is for
     #[serde(default)]
     pub away: f32,
+    /// there is another one of it: who, and what it knows of that
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin: Option<Box<crate::life::double::Twin>>,
 }
 fn full() -> f32 {
     1.0
@@ -573,7 +577,7 @@ impl Droid {
         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
         }
-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0 }
+        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, twin: None }
     }
 
     pub fn class(&self) -> Class {

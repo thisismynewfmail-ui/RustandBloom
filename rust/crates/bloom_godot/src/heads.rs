@@ -15,7 +15,7 @@
 use crate::cast::Cast;
 use crate::mill::{Floor, Kind};
 use bloom_core::body::skeleton::B;
-use bloom_core::life::doing::{Doing, Seated};
+use bloom_core::life::doing::{only_a_head, Doing, Seated};
 use bloom_core::life::person::{Id, PLAYER};
 use bloom_core::life::stage::You;
 use bloom_core::world::berths;
@@ -130,7 +130,7 @@ impl Heads {
 
     /// Once a frame, before people are drawn: they are drawn where this has them.
     #[allow(clippy::too_many_arguments)]
-    pub fn show(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, hour: f32, rain: f32, cast: &Cast, parent: &mut Gd<Node3D>, store: &Store) {
+    pub fn show(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &Cast, parent: &mut Gd<Node3D>, store: &Store) {
         self.clock += dt;
         self.floor.frame();
         self.look -= dt;
@@ -165,9 +165,8 @@ impl Heads {
             o.takes_in(dt, &self.seated, &self.doing, cast);
             o.state = self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0));
         }
-        self.keep_the_clocks(dt, cam, facing, you, hour, rain, cast);
+        self.keep_the_clocks(dt, cam, facing, you, cast);
         self.hums.clear();
-        let night = (0.12 - bloom_core::time::sun_height(hour, 1.0) * 1.6).clamp(0.0, 1.0);
         for o in self.all.values_mut() {
             let Some(rig) = o.rig.clone() else { continue };
             let d = o.pos - cam;
@@ -238,9 +237,7 @@ impl Heads {
     }
 
     /// Since when has somebody been standing there, or looking at her; and has one of them been taken who was next to another?
-    #[allow(clippy::too_many_arguments)]
-    fn keep_the_clocks(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, hour: f32, rain: f32, cast: &Cast) {
-        let _ = (hour, rain);
+    fn keep_the_clocks(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, cast: &Cast) {
         let taken: Vec<(Vec3, u32)> = self.all.values().filter(|o| o.running.as_ref().is_some_and(|r| matches!(r.doing.what, "out" | "torn" | "sold" | "thief") && r.t < 0.4)).map(|o| (o.pos, o.prop)).collect();
         for o in self.all.values_mut() {
             if (o.pos - cam).length() > HABIT {
@@ -311,7 +308,6 @@ impl One {
     /// Work it out: what it does by itself, over that what it is about, and with it everybody who has to do with it.
     #[allow(clippy::too_many_arguments)]
     fn works(&mut self, rig: &Arc<Rig>, dt: f32, clock: f32, night: f32, rain: f32, you: &You, cast: &Cast, dist: f32, floor: &mut Floor, heard: &mut Vec<Heard>, hums: &mut Vec<Hums>) {
-        let _ = dt;
         let back = self.at.inverse();
         let mut now = Now {
             clock, run: clock, rate: 1.0,
@@ -419,13 +415,6 @@ fn between(a: &Affine3A, b: &Affine3A, k: f32) -> Affine3A {
     Affine3A::from_scale_rotation_translation(sa.lerp(sb, k), qa.slerp(qb, k), ta.lerp(tb, k))
 }
 
-/// Somebody of whom there is only a head, as a machine is told of them: the end of the neck, the middle of the head, and the skin between the eyes.
-fn only_a_head(seat: &Affine3A, size: Vec3) -> Body {
-    let mut b = Body { at: [*seat; NJ], has: bloom_mill::body::Part::Head.bit(), tall: 1.65 };
-    b.at[J::Head as usize] = *seat * Affine3A::from_translation(Vec3::Y * size.y * 0.5);
-    b.at[J::Face as usize] = *seat * Affine3A::from_translation(Vec3::new(0.0, size.y * 0.5, -size.z * 0.5));
-    b
-}
 /// Whoever uses it, in the world: the player as far as one knows where they are (they have an eye, and hands before it), and everybody else as they stand.
 fn body_of(id: Id, you: &You, cast: &Cast) -> Option<Body> {
     if id == PLAYER {
@@ -492,5 +481,20 @@ impl Heads {
     /// Has everything been put together that is near? (For photographs: there nobody has the time to wait and see.)
     pub fn ready(&self) -> bool {
         self.all.values().all(|o| o.rig.is_some())
+    }
+}
+
+#[godot_api(secondary)]
+impl crate::world::BloomWorld {
+    /// What goes on being heard of whatever runs on a head near by: `[key, name, where, how loud, how high]` for each, under the same key for as long as it does.
+    /// (What is heard once comes with everything else that is: `news`.)
+    #[func]
+    fn head_hums(&self) -> VarArray {
+        self.heads.hums.iter().map(|h| varray![h.0 as i64, h.1, crate::conv::v3(h.2), h.3, h.4].to_variant()).collect()
+    }
+    /// How many of them have been put together, and is that all there are near by?
+    #[func]
+    fn heads_ready(&self) -> VarDictionary {
+        vdict! { "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready() }
     }
 }

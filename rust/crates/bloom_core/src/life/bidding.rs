@@ -601,6 +601,11 @@ impl Society {
                     Change::Sold => format!("Sold{}", if p.by == 0 { " to somebody else".into() } else if d.owner == p.by { by(p.by, "to") } else { by(p.by, "by") }),
                     Change::Freed => format!("The papers torn up{}", by(p.by, "by")),
                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
+                    // (of the one who was there it is said that there is another; and of that one, out of whom it was made)
+                    Change::Copied => match d.twin().filter(|t| t.second && (p.when - t.when).abs() < 60.0).and_then(|t| t.others.first()) {
+                        Some(o) => format!("Made, out of {}{}", self.people.get(*o as usize).map_or("somebody".into(), |q| q.name()), by(p.by, "for")),
+                        None => format!("Made a second time{}", by(p.by, "for")),
+                    },
                 };
                 (p.when, s + ".")
             })

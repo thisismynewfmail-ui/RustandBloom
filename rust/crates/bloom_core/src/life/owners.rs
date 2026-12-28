@@ -47,6 +47,8 @@ pub enum Aim {
     /// have the governor of one of theirs turned as far as it goes, for it has said no to them; or have it let out, so that it can (`theirs`)
     Curb,
     Ease,
+    /// have it made a second time, or as they call it, moved (`double`)
+    Copy(super::double::Kind),
 }
 /// Something somebody has made up their mind about, or is saving up for.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -168,11 +170,15 @@ impl Society {
             // (it has been left there, and is waiting its turn)
             return Some((j.lot, 0));
         }
+        if let Some(c) = self.being_copied(id).filter(|c| c.lot.0 == town) {
+            return Some((c.lot, 0));
+        }
         let w = self.works.wants.get(&id)?;
         let with = if w.whom != id { w.whom } else { 0 };
         let l = match w.aim {
             Aim::Mend => self.bench_to_mend(w.whom, w.seat, w.coins),
             Aim::Curb | Aim::Ease => self.bench_for(w.whom, w.coins),
+            Aim::Copy(_) => self.house_in(town, true),
             // (a house that can afford it has what goes with the rest, and if there is none it is made)
             Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
@@ -190,10 +196,10 @@ impl Society {
     }
     /// How much it is on their mind just now, 0..1, for whoever is deciding what to do next.
     pub(super) fn part_pull(&self, id: Id) -> f32 {
-        if self.works.jobs.is_empty() && self.works.wants.is_empty() {
+        if self.works.jobs.is_empty() && self.works.wants.is_empty() && self.works.copies.is_empty() {
             return 0.0;
         }
-        if self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {
+        if self.being_copied(id).is_some_and(|c| c.lot.0 == self.p(id).town) || self.works.jobs.iter().any(|j| j.has(id) && !j.ready() && j.lot.0 == self.p(id).town) {
             return 1.0;
         }
         self.works.wants.get(&id).filter(|w| w.aim != Aim::Lift && w.much >= 0.5).map_or(0.0, |w| w.much)
@@ -225,6 +231,7 @@ impl Society {
             Aim::Buy => self.has_one_of_them(id, l),
             Aim::Hawk => self.sells_what_is_in_the_bag(id, l),
             Aim::Curb | Aim::Ease => self.has_a_governor_turned(id, w, l),
+            Aim::Copy(k) => self.has_another_made(id, w, k, l),
             Aim::Lift => None,
         };
         match &mut out {
@@ -297,6 +304,20 @@ impl Society {
         self.pays(of, l, bill);
         self.turns_the_governor(id, w.whom, w.aim == Aim::Curb);
         Some(Dealt { what: if w.aim == Aim::Curb { "a governor tightened" } else { "a governor let out" }.into(), bill, ..Dealt::default() })
+    }
+    /// The form is filled in, and it is paid for. She stands beside it, and reads it upside down.
+    fn has_another_made(&mut self, id: Id, w: Want, k: super::double::Kind, l: Place) -> Option<Dealt> {
+        let of = self.purse(w.whom);
+        let form = self.form_for(id, w.whom, k);
+        let bill = self.copy_price(&form);
+        self.bench_of(l).filter(|b| !b.rough)?;
+        self.copy_is_possible(id, l, &form).ok()?;
+        if self.spare(of) < bill {
+            return None;
+        }
+        self.pays(of, l, bill);
+        self.copying_for(l, id, form, bill, super::double::Run::Waits);
+        Some(Dealt { what: if k == super::double::Kind::Moved { "somebody moved into a new head" } else { "another one of somebody" }.into(), bill, ..Dealt::default() })
     }
     /// Who is told when it is done: whoever has the papers, or they themselves.
     fn on_whose_account(&self, id: Id) -> Id {
@@ -458,6 +479,11 @@ impl Society {
         // (of two that are liked as well as each other it is the last, as it always has been)
         v.reverse();
         v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // (whoever has stood before one of them already, and has made up their mind)
+        if let Some(i) = self.works.wants.get(&id).filter(|w| w.aim == Aim::Buy && w.whom != 0).and_then(|w| v.iter().position(|x| x.1 == w.whom)) {
+            let x = v.remove(i);
+            v.insert(0, x);
+        }
         v
     }
     /// Somewhere in the house where one would leave somebody who cannot stand up by themselves: by the chair, or by the bed.
@@ -511,6 +537,14 @@ impl Society {
         let mut r = daily(self, 0x0571, id as i64);
         let of = self.purse(id);
         let spare = self.spare(of);
+        if let Some((k, coins)) = self.would_have_another(id).filter(|k| k.1 <= spare) {
+            // (one that belongs to a house goes there by itself, with the form)
+            let goer = if owner != 0 { owner } else { id };
+            if !self.works.wants.contains_key(&goer) && !self.is_away(goer) && self.p(goer).town == q.town {
+                self.works.wants.insert(goer, Want { aim: Aim::Copy(k), whom: id, seat: None, much: 0.85, coins, since: now, tried: 0 });
+                return;
+            }
+        }
         let means = q.class().min(4) as f32;
         let free = owner == 0 && d.firm.is_none();
         let walks = d.moves();

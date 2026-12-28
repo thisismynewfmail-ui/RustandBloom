@@ -221,6 +221,12 @@ pub struct Token<C> {
 pub struct Run {
     /// who and what is in it, in the order of the score's bodies. 0: somebody has been taken out of it
     pub toks: Vec<Tok>,
+    /// what has come off them, or is being put on, by its number in the score
+    #[serde(default)]
+    pub things: Vec<(u8, Tok)>,
+    /// the ways on which it has bespoken places, once for each
+    #[serde(default)]
+    pub owes: Vec<Tr>,
     pub t: Ms,
     pub long: Ms,
     /// when its deeds are due, and how many of them have been done
@@ -345,7 +351,7 @@ impl<C> Flow<C> {
         let was = self.tok(id).at;
         match was {
             Where::On(t) => { let l = &mut self.lanes[t as usize]; l.q.retain(|q| q.0 != id); if l.rang == id { l.rang = 0; } }
-            Where::In(s) => if let Some(r) = &mut self.posts[s as usize].run { for t in &mut r.toks { if *t == id { *t = 0; } } },
+            Where::In(s) => if let Some(r) = &mut self.posts[s as usize].run { for t in &mut r.toks { if *t == id { *t = 0; } } r.things.retain(|t| t.1 != id); },
             _ => {}
         }
         self.tok_mut(id).at = Where::Floor;
@@ -412,25 +418,25 @@ impl<C> Flow<C> {
         self.lanes[t as usize].q.first().filter(|q| q.1 == g.ways[t as usize].um).map(|q| q.0)
     }
 
-    /// Set down at the beginning of a way.
+    /// Set down at the beginning of a way. If somebody lies there already it waits its turn: they leave one after the other, a pitch apart.
     pub fn put(&mut self, id: Tok, t: Tr) {
+        self.lift(id);
         self.tok_mut(id).at = Where::On(t);
         self.lanes[t as usize].q.push((id, 0));
     }
-    /// The same, where a job had bespoken the place.
-    pub fn emit(&mut self, id: Tok, t: Tr) {
-        self.let_off(t);
+    /// The same out of a station, on to a way on which its job has bespoken a place. If it has not, nothing is done, and it says so.
+    pub fn emit(&mut self, s: St, id: Tok, t: Tr) -> bool {
+        if !self.unowe(s, t) { return false; }
         self.put(id, t);
+        true
     }
-    /// So many places are wanted on it, later.
-    pub fn owe(&mut self, t: Tr, n: u8) {
-        self.lanes[t as usize].owed += n;
-    }
-    /// One of them is not wanted any more.
-    pub fn let_off(&mut self, t: Tr) {
-        let l = &mut self.lanes[t as usize];
-        debug_assert!(l.owed > 0, "nobody had bespoken it");
-        l.owed = l.owed.saturating_sub(1);
+    /// A place that a job has bespoken is not wanted any more.
+    pub fn unowe(&mut self, s: St, t: Tr) -> bool {
+        let Some(r) = &mut self.posts[s as usize].run else { return false };
+        let Some(i) = r.owes.iter().position(|o| *o == t) else { return false };
+        r.owes.remove(i);
+        self.lanes[t as usize].owed -= 1;
+        true
     }
     /// Somewhere along a way, behind whoever is further: for setting a works up.
     pub fn put_at(&mut self, id: Tok, t: Tr, um: Um) {
@@ -442,19 +448,35 @@ impl<C> Flow<C> {
 
     // ------------------------------------------------------------- the jobs
 
-    pub fn begin(&mut self, s: St, toks: Vec<Tok>, long: Ms, due: Vec<Ms>, jam: Option<Ms>) {
-        for id in toks.iter().filter(|t| **t != 0) {
+    /// A job begins, with these in it, and these things; and on each of these ways a place is bespoken for something that will come out of it.
+    pub fn begin(&mut self, s: St, toks: Vec<Tok>, things: Vec<(u8, Tok)>, owes: Vec<Tr>, long: Ms, due: Vec<Ms>, jam: Option<Ms>) {
+        for id in toks.iter().chain(things.iter().map(|t| &t.1)).filter(|t| **t != 0) {
             self.lift(*id);
             self.tok_mut(*id).at = Where::In(s);
         }
+        for t in &owes { self.lanes[*t as usize].owed += 1; }
         let p = &mut self.posts[s as usize];
-        p.run = Some(Run { toks, t: 0, long, due, done: 0, jam, over: false });
+        p.run = Some(Run { toks, things, owes, t: 0, long, due, done: 0, jam, over: false });
         p.told = false;
+    }
+    /// Something new has come into being in a station: off somebody, or out of a mould.
+    pub fn born(&mut self, s: St, thing: Option<u8>, c: C) -> Tok {
+        let id = self.add(Where::In(s), None, c);
+        let r = self.posts[s as usize].run.as_mut().expect("somebody at work");
+        match thing { Some(n) => { r.things.retain(|t| t.0 != n); r.things.push((n, id)); } None => r.toks.push(id) }
+        id
     }
     /// It is over, now, whatever was still to come.
     pub fn cut_short(&mut self, s: St) {
         if let Some(r) = &mut self.posts[s as usize].run { r.over = true; r.done = r.due.len() as u8; }
         self.posts[s as usize].told = false;
+    }
+    /// The station is empty again. What it had bespoken and not used is let off; whoever is still in it is on the floor now, and named.
+    pub fn finish(&mut self, s: St) -> Option<Run> {
+        let r = self.posts[s as usize].run.take()?;
+        for t in &r.owes { self.lanes[*t as usize].owed -= 1; }
+        for id in r.toks.iter().chain(r.things.iter().map(|t| &t.1)).filter(|t| **t != 0) { self.tok_mut(*id).at = Where::Floor; }
+        Some(r)
     }
     /// Somebody has looked at it again, or something has come: it is asked once more whether it has anything to do.
     pub fn nudge(&mut self, s: St) {
@@ -485,11 +507,8 @@ impl<C> Flow<C> {
             let t = &g.ways[i];
             let by = (dt * t.mm_s as u64).min(u32::MAX as u64 / 2) as u32;
             let q = &mut self.lanes[i].q;
-            if t.rigid {
-                let d = by.min(t.um - q[0].1);
-                q.iter_mut().for_each(|q| q.1 += d);
-                continue;
-            }
+            // (a chain goes no further than its first cup; and whoever waits at the mouth gets into the next one that is free)
+            let by = if t.rigid { by.min(t.um - q[0].1) } else { by };
             let mut ahead = t.um + t.pitch;
             for q in q.iter_mut() {
                 q.1 = (q.1 + by).min(ahead.saturating_sub(t.pitch).max(q.1));
@@ -580,8 +599,10 @@ impl<C> Flow<C> {
             if l.q.windows(2).any(|q| q[0].1 < q[1].1) { return Err(format!("\"{}\": one has gone through another", w.id)); }
             if l.q.iter().any(|q| q.1 > w.um) { return Err(format!("\"{}\": somebody has gone over the end of it", w.id)); }
             seen.extend(l.q.iter().map(|q| (q.0, Where::On(i as Tr))));
+            let owed = self.posts.iter().filter_map(|p| p.run.as_ref()).flat_map(|r| &r.owes).filter(|t| **t == i as Tr).count();
+            if owed != l.owed as usize { return Err(format!("\"{}\": {} places are bespoken, and {owed} are wanted", w.id, l.owed)); }
         }
-        for (s, p) in self.posts.iter().enumerate() { seen.extend(p.run.iter().flat_map(|r| &r.toks).filter(|t| **t != 0).map(|t| (*t, Where::In(s as St)))); }
+        for (s, p) in self.posts.iter().enumerate() { seen.extend(p.run.iter().flat_map(|r| r.toks.iter().chain(r.things.iter().map(|t| &t.1))).filter(|t| **t != 0).map(|t| (*t, Where::In(s as St)))); }
         seen.sort_unstable_by_key(|s| s.0);
         if let Some(w) = seen.windows(2).find(|w| w[0].0 == w[1].0) { return Err(format!("{} is in two places: {:?} and {:?}", w[0].0, w[0].1, w[1].1)); }
         for t in &self.toks {
@@ -608,9 +629,10 @@ impl<C> Flow<C> {
         self.lanes = vec![Lane::default(); g.ways.len()];
         let mut lost = vec![];
         for (i, p) in posts.into_iter().enumerate() {
-            match st.get(i).copied().flatten() { Some(s) => self.posts[s as usize] = p, None => lost.extend(p.run.into_iter().flat_map(|r| r.toks).filter(|t| *t != 0)) }
+            match st.get(i).copied().flatten() { Some(s) => self.posts[s as usize] = p, None => lost.extend(p.run.into_iter().flat_map(|r| r.toks.into_iter().chain(r.things.into_iter().map(|t| t.1))).filter(|t| *t != 0)) }
         }
         for (i, mut l) in lanes.into_iter().enumerate() {
+            l.owed = 0;
             match tr.get(i).copied().flatten() {
                 Some(t) => {
                     let w = &g.ways[t as usize];
@@ -629,6 +651,11 @@ impl<C> Flow<C> {
                 Where::Kept(s, n) => match st.get(s as usize).copied().flatten() { Some(s) => Where::Kept(s, n), None => { lost.push(t.id); Where::Floor } },
                 Where::Floor => Where::Floor,
             };
+        }
+        for p in &mut self.posts {
+            let Some(r) = &mut p.run else { continue };
+            r.owes = r.owes.iter().filter_map(|o| tr.get(*o as usize).copied().flatten()).collect();
+            for t in &r.owes { self.lanes[*t as usize].owed += 1; }
         }
         for id in &lost { self.tok_mut(*id).at = Where::Floor; }
         lost.sort_unstable();

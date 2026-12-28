@@ -219,6 +219,17 @@ fn thing(id: u16, m: &mut M) {
         }
         // what comes off an android, as anybody would draw it who has not got the very one in front of them
         // (`droid::form::loose` has)
+        VOICE_BOX => {
+            // the size of a fist: black tin, a brass grille with a reed behind it, and the end of a neck, that it would have been fitted to
+            m.t(0.0, 0.0, 0.0, 5.6, 1.0, 5.0, "steel_dark", W);
+            m.t(0.0, 1.0, 0.0, 5.0, 4.2, 4.4, "steel_dark", a);
+            m.t(0.0, 5.2, 0.0, 3.6, 0.6, 3.0, "steel_dark", W);
+            m.drum(0.0, 5.6, 0.0, 1.8, 1.2, "brass", "brass", W);
+            for k in 0..5 {
+                m.t(0.0, 1.6 + 0.7 * k as f32, -2.35, 3.4 - 0.3 * (k as f32 - 2.0).abs(), 0.36, 0.5, "brass", b);
+            }
+            m.glow(1.9, 1.4, -2.3, 0.6, 0.6, 0.4, "plaster_white", hue(0xF0A03A));
+        }
         DROID_HEAD => {
             m.drum(0.0, 0.0, 0.0, 1.8, 1.6, "steel_dark", "steel_dark", W);
             m.t(0.0, 1.5, -0.4, 6.2, 1.8, 6.8, "plaster_white", a);

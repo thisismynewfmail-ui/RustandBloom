@@ -27,6 +27,7 @@ use super::dealings::{Dealing, What};
 use super::person::Deed;
 use super::person::Role::{self, *};
 use super::society::Society;
+use super::twins;
 use crate::civ::style::*;
 use crate::droid::{Class, Seat};
 use crate::world::berths::Trade;
@@ -1202,7 +1203,14 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(m.portable() && m.you_hands(), &["You've got hands. Would you wipe my eye? The left. Thank you. Oh, look at that. That's a tree."]);
         }
         // (what people say has a table of its own)
-        Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
+        // ------------------------------------------------------------- there are two of it (`twins`, `double`)
+        Cog::Twin => {
+            let two = m.d.twin();
+            let to_it = two.is_some() && m.s.twins_of(m.me.id).contains(&m.b);
+            v.class(m, if two.is_some_and(|t| !t.knows) { twins::MOVED } else if to_it { twins::BESIDE } else { twins::TWICE });
+            v.so(to_it && two.is_some_and(|t| t.gap), m, twins::GAP);
+        }
+        Cog::Which | Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
     }
     p
 }
@@ -1813,6 +1821,8 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         }
         // whoever has something to thank it for, or to be sorry about, and cannot say what (`to_it`)
         Cog::Owing => v.any(&["I've been meaning to say something to you. It's thank you. It's only that.", "You were good to me. I haven't forgotten. I thought that somebody ought to tell you when it's been noticed."]),
+        // there are two of them, and one has said good morning to the other
+        Cog::Which => v.any(q.to_one_of_two()),
         Cog::Amends => v.any(&["I've not been good to you. I do know that.", "I'm sorry. You needn't say that it's quite all right."]),
         // a child of the house, to theirs
         Cog::Child => {

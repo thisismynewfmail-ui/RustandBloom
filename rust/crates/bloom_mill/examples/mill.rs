@@ -3,7 +3,7 @@
 //!   mill list
 //!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
 //!   mill one <station> out.png [option=0|name] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
-//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
+//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe|gullet
@@ -172,6 +172,11 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     // (its own lamps light it as well)
     let mut room = room.clone();
     for (l, k) in st.rig.lamps.iter().zip(&p.lamp) { room.lights.push((f.bones[l.bone as usize].transform_point3(l.at), l.rgb.map(|c| c * k), l.reach)); }
+    // (and whatever flashes, sprays or is poured just then)
+    if let (Some(q), Some(s)) = (&mut room.hall, &st.score) {
+        for (h, g) in &mut q.fires { *g = h.gain(t, false); }
+        q.glims = fly::glims(s, t, false, &mut |spot: Spot, way: Vec3, _: f32| { let x = st.rig.frame(spot, &p, &who, &f.bones, 0); (x.translation.into(), x.transform_vector3(way).normalize_or(Vec3::Y)) });
+    }
     let k = if fine { 2 } else { 1 };
     let q = picture(w * k, h * k, eye, &room, &Scene { rigs, loose, motes });
     (if fine { q.half() } else { q }, f.short.iter().copied().fold(0.0, f32::max))
@@ -232,8 +237,8 @@ fn main() {
             let mut out = Picture::new(w * cols, h * ((times.len() as i32 + cols - 1) / cols), [0, 0, 0, 255]);
             let to = o.get("at").map(|v| { let v: Vec<f32> = v.split(',').filter_map(|v| v.parse().ok()).collect(); Vec3::new(v[0], v[1], v[2]) }).unwrap_or(Vec3::new(0.0, n("high", m.view[0]), 0.0));
             let eye = Eye { fov: n("fov", 45.0), ..Eye::round(to, n("yaw", m.view[1]), n("pitch", m.view[2]), n("far", m.view[3])) };
-            let mut room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::mill() };
-            room.wall = o.get("wall").and_then(|w| w.parse().ok());
+            let mut room = match o.get("light").copied() { Some("plain") => Room::plain(), Some("mill") => Room::mill(), _ => Room::works() };
+            if let Some(w) = o.get("wall") { room.wall = w.parse().ok(); }
             for (i, t) in times.iter().enumerate() {
                 let (mut q, short) = moment(&st, &doll, *t, w, h, &eye, &room, o.get("doll") == Some(&"none"), true);
                 q.note(4, 4, &format!("{t:.1}"), 2);
@@ -286,7 +291,7 @@ fn main() {
                 let fine = doll.as_ref().map(|d| d.finer(0.05));
                 let st = Stage { rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
                 let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
-                let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::mill() };
+                let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::works() };
                 let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);
                 q.note(4, 4, m.id, 2);
                 out.lock().unwrap().stamp(&q, i as i32 % cols * w, i as i32 / cols * h);
@@ -321,7 +326,7 @@ fn main() {
             println!("{} triangles, painting {}x{}, {:.1} m", rig.triangles(), rig.w, rig.h, t.long());
             let f = rig.solve(&rig.still(), &[]);
             let eye = Eye::round(Vec3::new(0.0, 1.8, -1.0), n("yaw", 20.0), n("pitch", 14.0), n("far", 8.0));
-            std::fs::write(words[1], picture(1000, 640, &eye, &Room::mill(), &Scene { rigs: vec![(&rig, &f, Affine3A::IDENTITY, &[], &[])], loose: vec![], motes: vec![] }).png()).expect("somewhere to write to");
+            std::fs::write(words[1], picture(1000, 640, &eye, &Room::works(), &Scene { rigs: vec![(&rig, &f, Affine3A::IDENTITY, &[], &[])], loose: vec![], motes: vec![] }).png()).expect("somewhere to write to");
         }
         "time" => {
             for m in station::ALL {

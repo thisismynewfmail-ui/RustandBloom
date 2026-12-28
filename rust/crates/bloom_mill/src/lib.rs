@@ -7,7 +7,7 @@
 //! * `rig.rs`: a machine as it moves; `body.rs`: whoever is in it;
 //! * `score.rs`: what it does with them, written anew each time out of a seed;
 //! * `draw.rs`: a picture of it, without any engine;
-//! * `plan.rs`, `flow.rs`: which machines stand where in a works, by which ways everything gets from one to the next, and what happens next.
+//! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom.
 
 pub mod arm;
 pub mod body;
@@ -17,6 +17,8 @@ pub mod doll;
 pub mod draw;
 pub mod flow;
 pub mod fly;
+pub mod hall;
+pub mod heard;
 pub mod kit;
 pub mod line;
 pub mod paint;
@@ -29,3 +31,4 @@ pub mod squash;
 pub mod station;
 pub mod stuff;
 pub mod track;
+pub mod works;

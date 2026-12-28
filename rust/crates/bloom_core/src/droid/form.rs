@@ -109,10 +109,10 @@ pub fn goes_on(f: &Figure, s: Slot) -> bool {
     }
 }
 
-fn draw(k: &mut Kit) {
+pub(super) fn draw(k: &mut Kit) {
     match k.l.class { Class::Basic => basic::part(k), Class::Fembot => fem::part(k), Class::Nandroid => nan::part(k), Class::Labor => labor::part(k), Class::Misc => misc::draw(k) }
 }
-fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
+pub(super) fn colour(c: &mut Canvas, q: &Coat, seat: Seat) {
     match q.l.class { Class::Basic => basic::paint(c, q, seat), Class::Fembot => fem::paint(c, q, seat), Class::Nandroid => nan::paint(c, q, seat), Class::Labor => labor::paint(c, q, seat), Class::Misc => misc::colour(c, q, seat) }
 }
 /// The wig on a head, if it has one: which, and its colour.

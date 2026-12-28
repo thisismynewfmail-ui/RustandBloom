@@ -38,6 +38,13 @@ pub fn of(m: &Model, class: Class, house: Option<&str>, r: &mut Rng) -> (String,
     }
 }
 
+/// What one of two calls itself, who has had enough of being called by the name of the other one.
+pub fn another(class: Class, not: &str, r: &mut Rng) -> &'static str {
+    let v: &[&'static str] = match class { Class::Nandroid | Class::Fembot => &PARLOUR, _ => &FOND };
+    let k = r.below(v.len());
+    if v[k] == not { v[(k + 1) % v.len()] } else { v[k] }
+}
+
 /// He, him, his, himself; and so on.
 pub fn pronoun(v: Voice) -> [&'static str; 4] {
     match v { Voice::He => ["he", "him", "his", "himself"], Voice::She => ["she", "her", "her", "herself"], Voice::It => ["it", "it", "its", "itself"] }

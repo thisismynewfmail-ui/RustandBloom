@@ -284,7 +284,7 @@ impl Society {
     }
     /// Has that been left somewhere already?
     pub(super) fn being_seen_to(&self, id: Id, at: Option<Seat>) -> bool {
-        self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
+        self.being_copied(id).is_some() || self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
     }
     /// Something of its own make for a place where there is none, with nothing made of it yet: a frame, and a number.
     pub(super) fn one_like_it(&self, id: Id, at: Seat) -> Option<Limb> {

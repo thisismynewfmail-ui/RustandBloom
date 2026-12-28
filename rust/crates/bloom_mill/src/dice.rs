@@ -29,6 +29,25 @@ pub fn stir(t: f32, seed: u64) -> f32 {
     g(i as i32) * (1.0 - u) + g(i as i32 + 1) * u
 }
 
+/// The same for many places in a row, one a little after the other: neighbours lie between the same two numbers, and need not throw for them again.
+pub struct Stirs { seed: u64, i: f32, a: f32, b: f32 }
+impl Stirs {
+    pub fn new(seed: u64) -> Stirs {
+        Stirs { seed, i: f32::NAN, a: 0.0, b: 0.0 }
+    }
+    pub fn at(&mut self, t: f32) -> f32 {
+        let i = t.floor();
+        if i != self.i {
+            let g = |k: f32| at(k as i32, 977, self.seed) * 2.0 - 1.0;
+            self.a = if i == self.i + 1.0 { self.b } else { g(i) };
+            (self.b, self.i) = (g(i + 1.0), i);
+        }
+        let u = t - i;
+        let u = u * u * u * (u * (u * 6.0 - 15.0) + 10.0);
+        self.a * (1.0 - u) + self.b * u
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Dice(u64);
 

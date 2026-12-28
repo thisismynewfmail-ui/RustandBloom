@@ -1465,6 +1465,9 @@ impl Stage {
             return Some(t);
         }
         let s = self.soc.p(PLAYER).bag.slots.get(slot)?.clone()?;
+        if s.id == VOICE_BOX {
+            return Some(self.says_its_piece(&s));
+        }
         let food = matches!(s.def().kind, What::Food { .. });
         if !food && s.def().kind != What::Goods {
             return None;

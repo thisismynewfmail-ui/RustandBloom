@@ -307,7 +307,7 @@ impl Society {
         (t.like, t.trust) = ((t.like + 0.2).min(1.0), (t.trust + 0.18).min(1.0));
     }
     /// Somewhere in that house, by somebody's hand.
-    fn stands_in(&mut self, by: Id, id: Id, l: Place, r: &mut Rng) {
+    pub(super) fn stands_in(&mut self, by: Id, id: Id, l: Place, r: &mut Rng) {
         let (at, berth, kind) = self.somewhere_in(id, l, r);
         let now = self.clock.t;
         // (whoever puts it down does not always think of what it will have before its eyes)

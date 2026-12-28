@@ -701,7 +701,8 @@ func _keys(r: Rect2) -> void:
 		y += UI.heading(self, r.position, "What can be done with it", r.size.x)
 		_lift_key(Rect2(r.position.x, y, r.size.x, 46), 18)
 		y += 53.0
-		names = ["stow", "talk", "switch", "cell", "into", "mend", "sell", "free"]
+		# (whoever sits beside a front door can be told what to say there. The bag is for later)
+		names = ["notin" if who["bids"].get("notin", "-") == "" else "stow", "talk", "switch", "cell", "into", "mend", "sell", "free"]
 		h = minf((r.end.y - y) / 4.0, 44.0)
 	else:
 		y += UI.heading(self, r.position, "What it can be told", r.size.x)
@@ -748,6 +749,7 @@ func _key(n: String, b: Rect2) -> void:
 		"stow":
 			var in_it: bool = who["berth"] == "bagged" and who["with"] == 1
 			button(n, b, "Into the bag", _stow, {"icon": "bag", "left": true, "size": 15, "off": in_it or who["near"] != "", "tip": "That is where it is" if in_it else (who["near"] if who["near"] != "" else "It is dark in there")})
+		"notin": button(n, b, "I am not in", _send.bind("notin", 0), {"emblem": "talk", "left": true, "size": 15, "tip": "Whoever rings is told that there is nobody there, for two days. It will do as you say. Whether it does it well is another matter"})
 		"into": button(n, b, "Look into it", func(): game.open("person", {"id": id}), {"emblem": "lens", "left": true, "size": 15, "tip": "What it needs, feels, knows and remembers (%s)" % Prefs.hint("inspect")})
 		"talk": button(n, b, "Talk", _talk, {"emblem": "talk", "left": true, "size": 15, "off": not on or who["near"] != "", "tip": "There is nobody in to talk to" if not on else who["near"]})
 		"mend": button(n, b, "Have it mended", func(): game.open("works", {"lot": house["lot"], "id": id}), {"emblem": "toolbox", "left": true, "size": 15, "off": not makes, "tip": "" if makes else "At an android factory. A machine there finds every part one has brought"})

@@ -1,4 +1,5 @@
 //! The faces of basic humanoids: a cursor, a dial, a price, a row of slats. They were given these to say READY with, and
+pub use super::knackers::{gleaner_face as gleaner, remnant_face as remnant};
 //! they have to say everything with them.
 //!
 //! All of them read the same `FaceState` as a face of flesh does, through `Feel`, which says it in few enough words for a

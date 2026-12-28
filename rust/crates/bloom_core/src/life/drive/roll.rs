@@ -498,6 +498,9 @@ impl Stage {
             return;
         }
         self.jolts_heads(v, speed);
+        if let Bang::Wall { at, .. } = worst {
+            self.has_not_stopped_for_it(at, speed, by);
+        }
         let k = ((speed - 2.2) / 15.0).clamp(0.0, 1.0).powf(1.25);
         match worst {
             Bang::Ground { .. } => {

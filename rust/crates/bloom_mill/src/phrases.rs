@@ -482,6 +482,8 @@ impl Score {
             let ((was, _), (at, deg)) = (way[i - 1], way[i]);
             let left = (i % 2 == 0) == first;
             let long = match (was, at) { (Spot::At(a), Spot::At(b)) => (b - a).with_y(0.0).length(), (Spot::On(a, p), Spot::On(b, q)) if a == b => (q - p).with_y(0.0).length(), _ => 0.34 * k };
+            // (up a slope or a step the rest of them comes later than the foot; down one, it stays up a little longer)
+            let rise = match (was, at) { (Spot::At(a), Spot::At(b)) => b.y - a.y, (Spot::On(a, p), Spot::On(b, q)) if a == b => q.y - p.y, _ => 0.0 };
             let back = turn(deg) * Vec3::Z;
             let to = ankle(at, deg, tall, left);
             let one = secs * self.dice.range(0.92, 1.08);
@@ -490,9 +492,9 @@ impl Score {
             self.pin(who, foot(left), t + one * 0.50, one * 0.26, to, 1.0, Ease::In);
             // and the rest of them comes after, between the one foot and the other
             let up = |low: f32| Vec3::Y * (0.766 - low) * k;
-            let drop = long * long * 0.20 + 0.012;
-            self.seat(who, t, one * 0.5, at.off((back * long * 0.92 + up(drop * 0.35)).into()), turn(deg), Ease::Line);
-            self.seat(who, t + one * 0.5, one * 0.5, at.off((back * long * 0.46 + up(drop)).into()), turn(deg), Ease::Line);
+            let drop = long * long / (k * k) * 0.24 + 0.016;
+            self.seat(who, t, one * 0.5, at.off((back * long * 0.90 + up(drop * 0.45) - Vec3::Y * rise * 0.75).into()), turn(deg), Ease::Line);
+            self.seat(who, t + one * 0.5, one * 0.5, at.off((back * long * 0.47 + up(drop) - Vec3::Y * rise.max(0.0) * 0.62).into()), turn(deg), Ease::Line);
             t += one;
         }
         let Some(&(at, deg)) = way.last() else { return t };

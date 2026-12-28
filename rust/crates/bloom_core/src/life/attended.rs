@@ -342,6 +342,8 @@ impl Stage {
             }
         }
         self.soc.p_mut(id).perch_mut().kind = None;
+        // (there are two of it, and both have been waiting to see)
+        self.soc.first_of_the_two(by, id);
         let long = self.soc.p(id).perch.as_ref().map_or(0.0, |k| k.quiet);
         let c = match from {
             Berth::Bagged(_) => Cue::OutOfBag,
@@ -869,7 +871,7 @@ pub mod tests {
         let board = put_prop(&mut st, p::DOOR_BOARD, Vec3::new(5.5, 65.0, 4.6), 0.0);
         let till = put_prop(&mut st, p::HEAD_TILL, Vec3::new(4.5, 64.0, 4.5), 0.0);
         let rack = put_prop(&mut st, p::HEAD_SHELF, Vec3::new(7.0, 64.0, 4.5), 0.0);
-        let mut put = |st: &mut Stage, q: &Prop, i: u8, said: u32| {
+        let put = |st: &mut Stage, q: &Prop, i: u8, said: u32| {
             let id = head(st, Class::ALL[i as usize % 5], Vec3::new(4.5, 64.0, 7.5));
             let neck: Vec3 = st.seat_in(q, i, id).expect("a place in it").translation.into();
             st.put_android(id, Berth::Set(said, i), neck);

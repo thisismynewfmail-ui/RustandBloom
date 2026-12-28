@@ -95,6 +95,10 @@ pub fn startled_by(s: &Society, who: Id, m: &Memory) -> f32 {
         // whoever has had hold of one, and seen to it, has had hold of one
         x -= 0.06 * feel;
     }
+    if to && m.act == Deed::Copied && m.by != who {
+        // there are two of it. It might be any of them that one has been talking to
+        x += 0.07 * nerve;
+    }
     x * m.sure * news_in(q, m)
 }
 
@@ -102,6 +106,12 @@ impl Society {
     /// Whatever has been written down about somebody and those who were made; it begins with the first of it.
     fn outlook_of(&mut self, who: Id) -> &mut Outlook {
         self.p_mut(who).outlook.get_or_insert_with(Default::default)
+    }
+    /// So much more it makes the hair stand up on their neck, or so much less.
+    pub(super) fn uneasy_about(&mut self, who: Id, x: f32) {
+        if who > PLAYER && !made(self, who) {
+            self.outlook_of(who).shift(x);
+        }
     }
     /// They were there, or it has come to their ears: what is left of the fright, or of the relief.
     pub(super) fn shaken_by(&mut self, who: Id, m: &Memory) {
