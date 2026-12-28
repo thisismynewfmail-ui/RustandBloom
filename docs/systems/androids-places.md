@@ -21,7 +21,7 @@ is a scene: who is in a lamp is a person with a `Berth`, and the lamp only says 
 | where they are made (`ANDROID_FACTORY`) | an old mill with a glass box in the front and one of them leaning on the sign, or a glass hall with a head on a pole that goes round: two ground plans | `ANDROID_WORKS`: four floors, a shaft of light up the middle with bodies riding up in it, a face in tubes on the roof |
 | where they are taken apart (`RECYCLER`) | a yard behind a wall, a crane, a machine at the end of it, a long quiet room behind | `RECLAIM_YARD`: a slot under a travelling crane, and one of its walls is three floors of shelves behind glass |
 
-They are the tenth table of [what only one people builds](own-structures.md), and the last. Kurogane's two count as
+They are the tenth table of [what only one people builds](own-structures.md); behind it comes only what has been built since. Kurogane's two count as
 Meridian's (`kin`), so whoever asks what a house is good for asks for `ANDROID_FACTORY` or `RECYCLER` and has both;
 `makes` and `unmakes` say it of any number, and `both` gives a people its pair. Every other one is built the other way
 round (`turn_over`): draw it once, write on it afterwards.
@@ -66,8 +66,9 @@ be drawn for it: ask once, and for as many as are wanted.
 
 A house is drawn from its order every time, and a piece of furniture is known by where it comes in the list of its
 house. A new line in an old recipe would give every later chair another number, and saved worlds remember chairs. So
-`arrive` runs last of all, with dice of its own, and only ever adds to the end; what would shut somebody out of their bed
-is taken away again. Streets are done by `streets` and `relight`, out of where a lamp stands, so that an old town is
+`arrive` runs when everything else is there, with dice of its own, and only ever adds to the end; what would shut somebody out of their bed
+is taken away again. (Behind it comes only what is newer still: `Canvas::since`, and a board by a door that had none.) Should a number move on all
+the same, whoever sits in the thing is found by where they are: `Stage::what_holds`. Streets are done by `streets` and `relight`, out of where a lamp stands, so that an old town is
 furnished once when it is opened, and opening it again changes nothing.
 
 ## Adding to it

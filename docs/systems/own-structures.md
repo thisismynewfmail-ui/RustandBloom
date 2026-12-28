@@ -12,9 +12,11 @@ Everybody has bakeries, and the same bakery in nine coats is still one bakery. T
 theirs: a lane one stove wide, a chapel roofed with ribs, a stair down to water. A structure here is a function that
 draws it, and a line in a table that says what the rest of the world needs to know.
 
-The last table is not one people's: `civ/own/machina.rs` has the two houses that Meridian and Kurogane both have, each in
-its own manner ([where androids are made, kept and taken apart](androids-places.md)). It comes after all the others
-because the numbers of the others are in saved worlds.
+The tenth table is not one people's: `civ/own/machina.rs` has the two houses that Meridian and Kurogane both have, each in
+its own manner ([where androids are made, kept and taken apart](androids-places.md)). It comes after the other nine
+because the numbers of the others are in saved worlds. For the same reason what a people has been given since stands in a second
+table of its own (`since`, at the top of its file), and all of these come after `machina`: seven peoples have their watch houses and their seat
+of government there. **A new line goes to the end of the last table there is** (`TABLES` in `civ/own/mod.rs`; `ledger/buildings.txt` holds you to it).
 
 ## A line of the table
 
@@ -58,6 +60,8 @@ beyond it. What is left `KEEP` is whatever the land has there. Then, as needed:
 | edges | `brink` puts a fence wherever a floor ends over a drop, and leaves the stair open; `hem` does it thinly, where there is no room for posts (floors and stairs first) |
 | rooms without doors | `room_from`: where people come in; those cells stay clear, and so does a way from them |
 | indoors | `supper`, a table that has been set; `paper` on the walls, after the furniture |
+| under lock | `cells`: a row of them with a door in the bars of each, a bed and a bucket |
+| so that a stranger knows it | `badge` hangs the picture of the common kind it stands in for (`facades.md`); what is built inside `known` is dressed as that kind is; `shield`, a small star for a small front |
 | more that moves | `bucket_wheel`, `flame`; `bell` and `birds` for something of your own that swings or turns |
 
 ## Three peoples, as they stand
@@ -91,8 +95,12 @@ in the blocks, and nowhere else: nobody in the game explains it.
 * **Used.** Somebody works there: benches (`ST_…`) with a trade behind them (`folk::role_at`), rooms with names, things
   to pick up. A façade with nothing behind it is not a building.
 * **Theirs.** Recognisable by outline alone, from three streets away, as that people's and as that kind of place.
-* **Lit** at night, and it has something that moves if there is any excuse for it. Movers are out of reach: nobody can
-  stand on one.
+* **Lit** at night, and it has something that moves if there is any excuse for it. Whoever plays can push against a mover
+  and ride on it (`Mover::solids`; `solids`, `foot_on` and `carried` in `bloom_godot/src/movers.rs`): a lift lifts, a roundabout takes one round,
+  and a wheel pushes one out of its way. What comes right down over somebody goes through them, and if it is hollow they stand in it
+  then: give every cabin a door. People know nothing of movers and would walk through them, so put them overhead, in a pit
+  or behind a rail as high as a chest (`shape::FENCE` or `WALL`: a `PANE` can be jumped). None may stand in the only way to anything
+  for most of the time (`civ::ways::tests::what_moves_bars_nobodys_way`).
 * **Never the same twice.** Use `k.r` for sizes, colours and what is in the windows, and the tier for what it is built of.
 * Built inside its own plot: x from 0 to `k.w - 1`, z from 0 to `k.d - 1`, with the way in at the front.
 
@@ -117,6 +125,28 @@ in the blocks, and nowhere else: nobody in the game explains it.
 | Hearthvale | moot oak, oast houses, dovecote, cider tun, common ovens, hill burrows, shearing ring, maypole green, hedge maze, bell of the counted, wicker works, mill of five sails, bridge inn, house of faces, smoke loft | the Mother Oak, the Long Barrow |
 | the Crownlands | glass passage, carousel, iron lift, puppet theatre, catacomb bar, house of clocks, painters hive, chapel of glass, white elephant, gaming boat, palm house, perfume works, panorama, house of the balance, talking tower | the Iron Tower, the Grand Opera |
 | Meridian, where nobody drives | rail diner, velodrome, open-air cinema, food hall, laundromat, container village, cube houses, harvest wheel, television house, church of two hands, donor centre, crematorium, fish bowl, tram roundhouse, print hall | the Interchange, the Bowl |
+
+## Who keeps the peace, and who governs
+
+Everybody has a watch house and a town hall (`civ/arch.rs`), and in a village that is enough. Over a certain size each people
+builds its own. The post is for a street and wants two dozen people; the large one wants a hundred and fifty or more, and
+a place has one of it. Both are drawn by the same function, which looks at how wide it has been made (`k.w`). The seat of
+government wants two hundred and fifty and is for crowds: steps or a square, a balcony to speak from (`focus`), a chamber, desks for
+those who write, and somewhere to keep what they wrote. Something forty blocks wide and forty deep seldom finds room along a
+street, so most of these are entered as `Height`: that ground is chosen before the streets are filled.
+
+| | the post | the large one | the seat of government |
+| --- | --- | --- | --- |
+| Hearthvale | moot lock-up: a house in the shape of a padlock, in by the keyhole | great lock: cells, court and beds in one, a yard with dogs and straw men | hall of the sheaf: the council sits in a sheaf as high as a church, tied with a ribbon one can walk round |
+| the Crownlands | gendarmes' post: a hat with a house under it, two boxes to stand in | gendarmes' court: the same with a gate, a balcony with drums, a court, fourteen cells | palace of the crown: six columns, a hall in rising rings, and on it the crown, as large as it ought to be |
+| Meridian | beat house: a glass front, a counter, bars | precinct house: handcuffs down its face, a round window with the telephones behind it, rooms for questions, a laboratory, shelves of evidence, a cage on the roof | civic centre: two bent towers round a saucer |
+| Yukimori | helmet post: a gate, a bell on legs, two cells | helmet gate: one goes in under the brim to a yard of raked sand | hall of petitions: a red hall on a step, two galleries on legs, water in front |
+| the Deepworks | short arm: a fist with a lamp in it, and a lodge | long arm: the same up to the elbow, and under it two galleries of cells and a cage to let people down in | the Governor: a hall built as they build round an engine that is too good for a shed, and what governs it turning on the roof |
+| the Saltmarch | beached cutter, on the shore | prison hulk, in a dock of its own; the hold is under water | hall of the conch: whoever has the shell may speak |
+| Ossuun | cobra post: the snake is on the roof, the star on its chest | cobra court: rooms in the coils of it, a pit in the middle with cells round it, a stair of judgement down into the pit | house of the empty throne: a council under the seat, clerks in the lions that are its arms, and the archive in its back |
+
+Kurogane had the eye tower and Grauholt the witch-finder's archive already; and as for governing, the Black Pyramid was
+going to be a ministry and has the desks for it, and somebody has always ruled from the Hanging Keep.
 
 ## Looking at one
 

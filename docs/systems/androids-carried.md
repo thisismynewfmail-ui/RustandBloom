@@ -73,7 +73,8 @@ There is a seat beside whoever drives, boards in the back, a rack behind the sad
 * **Light.** An attended lamp burns when somebody is in it, awake, who thinks it is dark: a frightened one lights up early. With nobody in it it is dark (`sees_to`, `seen_to`; `life/lamps.rs` leaves them alone).
 * **Signal.** Says when one may cross. Carts wait for it (`held_up`), and people on foot go (`waved_across`).
 * **Reckon.** Has the books of the house in its head and says what they come to (`comes_to`); a day's work goes up to an eighth further there (`reckoned`).
-* **Till.** Names a price for whatever is in one's hand. The shop is open in its hours whoever has not come in (`minds_the_till`), and whoever has a hand in the drawer is seen (`always_there`).
+* **Till.** Names a price for whatever is in one's hand. The shop is open in its hours whoever has not come in (`minds_the_till`), and when those are over
+  it is locked and dark like any other, with whoever is in the till (`attended`); and whoever has a hand in the drawer is seen (`always_there`).
 * **Answer.** Asked the way by people who do not know it (`whom_to_ask`, in `recall::look_for`).
 * **Door.** Says who is in, truthfully. **Fortune.** For a coin.
 * **Wait** and **Show** are not work, and are the worst of it.

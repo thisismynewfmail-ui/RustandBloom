@@ -4,7 +4,8 @@
 `world/deep.rs` (caves), `world/wonders.rs` (landmarks), `world/flora.rs` (trees and undergrowth), `world/block.rs`,
 `world/chunk.rs` (storage), `world/light.rs`, `world/lit.rs` (light on whatever moves), `world/tread.rs` (footprints),
 `world/mesh.rs`, `world/far.rs` (the horizon), `world/tex.rs` (textures, with `world/tex/build.rs` for what is built,
-`world/tex/wild.rs` for what grows and `world/tex/run.rs` for what runs, creeps and cracks through it), `world/props.rs`
+`world/tex/wild.rs` for what grows, `world/tex/ground.rs` for soil and rock, `world/tex/run.rs` for what runs, creeps and cracks
+through it, and `world/tex/cut.rs` for the tools they all have), `world/sight.rs` (what is seen from where), `world/props.rs`
 (furniture), `world/things.rs` (things in the hand), `world/weather.rs`, `world/scene.rs` (behind the title), `world/chart.rs`
 (maps), `world/glyph.rs`, `world/emblem.rs` and `world/plate.rs` ([the interface](interface.md)), `noise.rs`, `rng.rs`, `time.rs`.
 On screen: `bloom_godot/src/terrain.rs`, `bloom_godot/src/sky.rs`, and the shaders `godot/shaders/light.gdshaderinc`,
@@ -42,10 +43,10 @@ Workers generate, light and mesh; the main thread uploads a few finished meshes 
 are there, and put up as a whole as soon as they are lit. Whatever happens in it before that (a door, a lamp, new snow) is
 left to that moment: a single piece of it drawn early would make it count as done, and the street would be missing.
 
-All art is painted by code at 32 texels to the metre. In a texture's alpha, `TINT` takes a dye or biome colour and `GLOW`
-shines in the dark. `tex::relief` works out the lie of every texel from its picture, and `feel` says how deep, how rough
-and how metallic a material is; the shader lights each texel by that. `shuffles` names the materials that show another
-part of their picture on every block, so a hillside does not repeat.
+All art is painted by code at 32 texels to the metre, each texel one of a few flat tones that are well apart, with hard edges
+(`tones`, `Pieces` and `fleck` in `world/tex/cut.rs`). What stands out of a wall is painted so, light from above and to the left;
+no light is worked out for a texel. In a texture's alpha, `TINT` takes a dye or biome colour and `GLOW` shines in the dark.
+`shuffles` names the materials that show another part of their picture on every block, so a hillside does not repeat.
 
 ## Landmarks
 
@@ -101,7 +102,11 @@ house in its way, and how wet, snowed on and dusty it has got by being out. The 
 
 **Every shader asks `godot/shaders/light.gdshaderinc`** (`light_on` for walls, `light_round` for whatever moves, `lie_on` for what
 has come down on it). That is what keeps a face, a cart and the wall behind them in one picture. A shader with a light of its
-own will be right at noon and wrong everywhere else.
+own will be right at noon and wrong everywhere else. It is a plain light, and meant to be: the sky from above, less from the sides,
+least from below; the sun, where no cloud and no house is in its way; the lamps, warm, falling off as they are flooded. The
+colours of a texture come through as they were painted. Nothing glistens but water, glass and wet stone, only what shines has a
+halo, and the air is clear until there is fog in it. Beyond the farthest shadow nothing keeps the sun out, not even a roof: there
+everything goes by how much open sky is over it (`beyond`), walls and people and the weapons in their hands alike.
 
 `sky.rs` writes a handful of shader globals each frame (`sun_state`, `sun_colour`, `cloud_state`, `sky_ambient`, `weather`, `air`),
 and every material reads the same ones, so a cloud, its shadow on the field and the glint on the river agree.
@@ -110,15 +115,13 @@ and every material reads the same ones, so a cloud, its shadow on the field and 
 in front of the viewer, a few a frame, and the exposure follows, more slowly into the dark than out of it. **The grade** is the
 last thing: what a printer would do to a photograph of this hour, this weather and this country (`Grade`), handed over as a table.
 
-`finery` is how much of all this the player's machine is asked for (Settings, *Picture*; `BloomSky::dress`): 0 plain walls,
-coarse hard shadows and half the rain; 1 relief, sheen, halos and splashes; 2 also mirrors in water and puddles, which is how it
-comes; 3 also light standing in the air, softer shadows and smoother edges.
+`finery` is how much of all this the player's machine is asked for (Settings, *Picture*; `BloomSky::dress`): 0 the same light with
+rough edges, coarse hard shadows, half the rain and one deck of clouds; 1 the second deck, halos, splashes and puddles; 2 also
+smooth edges and light on the bottom of the water, which is how it comes; 3 also mirrors in the water, soft shadows, and edges as
+fine as they get.
 
-**What it costs.** Under each picture of a tour stands how much was drawn for it, shadows and all. With four to six columns of
-near distance a meadow is some 300 to 400 draw calls and 1.2 to 1.4 million triangles, a wood up to 850 and 3.8 million, the
-middle of a town 600 to 1000 and 3 to 5 million. Lying snow adds between a third and three quarters to the triangles, so a snowed-in
-town is the picture to try a slow machine with. A column is made in about 6 ms and lit in 2, a busy section meshed in 7, none
-of it on the main thread.
+**What it costs**, and how it is kept low, has [a page of its own](speed.md). Under each picture of a tour stands how much was drawn
+for it, shadows and all. A column is made in about 6 ms and lit in 2, a busy section meshed in 7, none of it on the main thread.
 
 ## The hour and the season
 
@@ -148,8 +151,10 @@ as somebody's; the second tells the mesher, the pathfinder, the water and the pe
 * **Something that drifts in a country's air:** a sort in `godot/shaders/fall.gdshader` and an arm in `BloomSky::falling`.
 * **Something that moves:** `cell_light`, `lamp_from` and `weathered` in its shader, `light_round` and `lie_on` out of
   `godot/shaders/light.gdshaderinc`, a `Lit` beside it in the bridge, and `conv::lit` a few times a second.
-* **A texture:** a painter in `world/tex.rs` or beside it. Lines that wander are `veins`, not noise crossing a half. What the
-  shader must know of it (it shines, feet mark it, it burns) is in `tex::marks`.
+* **A texture:** a painter in `world/tex.rs` or beside it, with the tools of `world/tex/cut.rs`: three to six tones of a colour,
+  shapes with an edge, nothing blended and nothing finer than a texel. Lines that wander are `veins`, not noise crossing a half.
+  What the shader must know of it (it shines, feet mark it, it burns) is in `tex::marks`. Look at it by the dozen (`tiles`) and on
+  a wall, from three metres and from thirty: what is only noise from there was too much.
 
 ## Do not
 
