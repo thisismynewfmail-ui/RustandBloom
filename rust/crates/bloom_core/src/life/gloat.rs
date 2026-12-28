@@ -3030,7 +3030,7 @@ mod tests {
         // ---- whoever is flat does not say that they have six sides, and whoever is a cube does not say that they have two
         for id in ids.iter().copied() {
             for q in [How::Slab, How::Cube, How::Crumple] {
-                s.p_mut(id).droid.as_deref_mut().expect("made").press = Some(Box::new(Pressed { press: Press::of(q, 60.0, 1), with: None }));
+                s.p_mut(id).droid.as_deref_mut().expect("made").press = Some(Box::new(Pressed { press: Press::of(q, 60.0, 1), with: None, out: false }));
                 let v: std::collections::HashSet<String> = (0..120).filter_map(|_| cubed(&s, id, &mut r)).collect();
                 let of = |t: &[&str]| t.iter().filter(|l| v.contains(**l)).count();
                 let own = of(CUBED[s.p(id).droid.as_ref().expect("made").class() as usize]) + of(&SQUARE);

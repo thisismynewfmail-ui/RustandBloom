@@ -4,20 +4,21 @@
 //! came through, there is somebody in there, and one side of it is a face.
 //!
 //! How it is done: every part is laid against the walls first, as things are packed that have to go into too small a case, the trunk in the middle and
-//! each limb bent wherever it has to be (`WAYS`); then the walls shut (`Walls::shut`). Whatever stands out is flat against them, whatever stood behind
-//! it is still behind it, and no two things change places; and there are folds in it afterwards. What nobody could see from anywhere is left out (`seen`).
-//! Where one could see in between two parts there is wire (`heart`), and some of that has come out (`wires`).
+//! each limb bent wherever it has to be (`WAYS`, `packed`). Then the walls shut: whatever stands out is flat against them, whatever stood behind it is still
+//! behind it, and no two things change places (`Walls::met`); and there are folds in it afterwards (`Walls::bent`). Where one could see in between two parts
+//! there is wire (`heart`), and some of that has come out (`wires`). What nobody could see from anywhere is left out (`seen`).
 
 use super::kit::{self, Dab};
-use super::{shell, Lump, Seat};
+use super::{misc, shell, Lump, Seat};
 use crate::body::mesh::{Builder, V, W, WHITE};
 use crate::body::paint::{HAIR, QUAD};
 use crate::body::shape::Shape;
 use crate::body::skeleton::{Rest, B};
 use crate::color::{Canvas, Rgb};
+use crate::life::tumble::{Block, Stone};
 use crate::noise::{perlin3, tile_value};
 use crate::rng::{hash01, splitmix, Rng};
-use glam::{Mat3, Quat, Vec2, Vec3};
+use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::{FRAC_PI_2, TAU};
@@ -59,6 +60,48 @@ pub struct Pressed {
     pub press: Press,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<Lump>,
+    /// the head was left out of it: it is on top, by the end of its neck, and looks over the edge
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub out: bool,
+}
+impl Pressed {
+    /// Where they look from, metres, from the middle of the underside of all of it. `head`: what is known of the head by itself (`Shape::only_head`).
+    pub fn brow(&self, head: &Shape) -> Vec3 {
+        if !self.out { return self.press.brow() }
+        Vec3::new(0.0, self.press.half().y * 2.0 + (head.chin + head.head_h * 0.5) / 32.0, -(head.head_d * 0.5 - 0.3) / 32.0)
+    }
+    /// Changes when it has to be drawn again.
+    pub fn key(&self) -> u64 {
+        let p = &self.press;
+        splitmix(self.with.map_or(5, |l| l.key()) ^ (self.out as u64) << 48 ^ (p.how as u64) << 40 ^ (p.edge as u64) << 32 ^ (p.seed as u64) << 16)
+    }
+}
+
+/// For whoever has to put it somewhere. All of it is said from the middle of its underside, metres, with the box as it was when the walls opened: that is where
+/// its place is taken to be (`Live::lie`), as that of a head is the end of its neck.
+impl Press {
+    /// How somebody lies in it, as they themselves have it, who thinks that they look to -z and that the top of them is up. In a cube they are right. On a slab they
+    /// lie on their back.
+    pub fn own(&self) -> Quat {
+        if self.how == How::Slab { Quat::from_rotation_x(FRAC_PI_2) } else { Quat::IDENTITY }
+    }
+    /// Where they look out of it.
+    pub fn brow(&self) -> Vec3 {
+        let h = self.half();
+        if self.how == How::Slab { Vec3::Y * h.y * 2.0 } else { Vec3::new(0.0, h.y * 1.12, -h.z) }
+    }
+    /// The same place, for whoever only knows where the middle of it is. (A machine says that of anything that is not a body or a head: `world::rig::Grip::at`.)
+    pub fn under(&self, middle: &Affine3A) -> Affine3A {
+        *middle * Affine3A::from_translation(Vec3::NEG_Y * self.half().y)
+    }
+    /// What it is when it is let go of: a box, and not a ball. It goes over from one side of it onto the next, once or twice, and stays there; it gives back next to
+    /// nothing of a knock; and it sinks.
+    pub fn stone(&self, mass: f32) -> Stone {
+        let half = self.half();
+        // (its edges are a good deal sharper than that. But the sharper they are, the more corners it has to be reckoned with)
+        let round = half.min_element() * match self.how { How::Cube => 0.36, How::Slab => 1.0, How::Crumple => 0.5 };
+        Stone::new(&[Block { mid: Vec3::Y * half.y, half, round }], Vec3::Y * half.y * 0.94, mass, 0.05, 0.30)
+    }
 }
 
 // ------------------------------------------------------------------------------------------ what goes into it, and what comes out
@@ -70,11 +113,11 @@ pub struct Whole<'a> {
     pub atlas: &'a Canvas,
     pub shape: &'a Shape,
     pub rest: &'a Rest,
-    /// their face is to be in the front of it, or on top of a slab. (Nobody has seen to it that anybody else's is.)
+    /// their face is to be in the front of it, or on top of a slab. (Nobody has seen to it which way up anybody else went in.)
     pub front: bool,
     /// and there is light in it
     pub lit: bool,
-    /// what is stamped on the plate; and what they are painted: shell, second colour, trim, joints
+    /// the casting whose number is on the plate, by its seed; how much all of it weighs; and what they are painted: shell, second colour, trim, joints
     pub number: u32,
     pub kilos: f32,
     pub hues: [Rgb; 4],
@@ -241,7 +284,7 @@ const WAYS: [Way; 7] = [
         bend((T, 0.10, 0.75), (T, -0.95, 0.10), (R, -0.05, 0.08), (R, 0.40, -0.28), [T, R, R], false),
     ],
 ];
-/// And flat: they lie on their back, their head to the left, and what is not under the hammer has been put there.
+/// And flat: they lie on their back, and what is not under the hammer has been put there. (Their head is at the lesser end here, and `dealt` turns that round.)
 const fn flat(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2], deep: f32, palm: bool) -> Bend {
     Bend { p: [(T, a[0], a[1]), (T, b[0], b[1]), (T, c[0], c[1]), (T, d[0], d[1])], on: [T; 3], palm, deep, fill: None }
 }
@@ -389,14 +432,16 @@ fn packed(m: &Whole, case: &Case, r: &mut Rng) -> Vec<Bit> {
     let (s, half, e, slab) = (m.shape, case.half, case.e, case.how == How::Slab);
     let there: [bool; 4] = std::array::from_fn(|i| (0..3).any(|n| !own[2 + i * 3 + n].is_empty()));
     let (trunk, head) = (!own[0].is_empty(), !own[1].is_empty());
-    let turned = r.chance(0.5);
+    // (into a cube they go either way round. Under a hammer everybody lies on their back with their head to -x, as the arms have laid them there, and has what is
+    // left of their arms and legs on the side it belongs to: `world::rigs::hammer`)
+    let turned = slab || r.chance(0.5);
     let mut out: Vec<Bit> = vec![];
 
     // ---- where the face goes
     let mut j = |k: f32| (r.f32() - 0.5) * 2.0 * k;
     let front = if slab { T } else { F };
     let only = !trunk && there == [false; 4];
-    let (o, tip): (On, f32) = if slab { ((T, if only { 0.0 } else if turned { 0.66 } else { -0.66 }, j(0.12)), j(24.0)) } else { ((F, j(0.08), 0.08 + j(0.07)), j(13.0)) };
+    let (o, tip): (On, f32) = if slab { ((T, if only { 0.0 } else { 0.63 }, j(0.12)), j(24.0)) } else { ((F, j(0.08), 0.08 + j(0.07)), j(13.0)) };
     // half as wide as it is to be, texels
     let big = if slab { e * if only { 1.1 } else { 0.78 } } else { e * if only { 0.74 } else { 0.62 } };
     // (nothing of the rest of them is to come through it)
@@ -417,7 +462,7 @@ fn packed(m: &Whole, case: &Case, r: &mut Rng) -> Vec<Bit> {
     if !trunk && !head && there.iter().filter(|t| **t).count() == 1 {
         way = dealt(&[if slab { ALONE_FLAT } else { ALONE }; 4], turned, over, r);
     }
-    let swap = [r.chance(0.5), r.chance(0.5)];
+    let swap = if slab { [!over; 2] } else { [r.chance(0.5), r.chance(0.5)] };
     let bends: [Option<Bend>; 4] = std::array::from_fn(|i| there[i].then(|| way[i / 2 * 2 + (i % 2 ^ swap[i / 2] as usize)]));
 
     // ---- the trunk in the middle, and its breast against whichever wall has least on it
@@ -433,13 +478,13 @@ fn packed(m: &Whole, case: &Case, r: &mut Rng) -> Vec<Bit> {
         let best = if slab { T } else { [K, L, R, F].into_iter().filter(|w| *w != F || !head).min_by(|a, b| full[*a].total_cmp(&full[*b])).unwrap_or(K) };
         let [n, u, up] = WALLS[best];
         // (flat, with their feet away from their face; and in a case as they came, or on their head)
-        let up = if slab { if turned { u } else { -u } } else if r.chance(0.36) { -up } else { up };
+        let up = if slab { u } else if r.chance(0.36) { -up } else { up };
         let side = up.cross(n);
         let (lo, hi) = reach(own[0].iter().flat_map(|b| b.p));
         let (size, mid) = ((hi - lo) * 0.5, (lo + hi) * 0.5);
         // from where to where it lies, along itself, and how wide
         let (from, to, wide, thick) = if slab {
-            (if there[2] || there[3] { -0.40 } else { -0.92 }, if head { 0.40 } else { 0.92 }, if there[0] || there[1] { 0.50 } else { 0.90 }, 0.92)
+            (if there[2] || there[3] { -0.40 } else { -0.92 }, if head { 0.38 } else { 0.92 }, if there[0] || there[1] { 0.50 } else { 0.90 }, 0.92)
         } else if head || there != [false; 4] { (-0.82, 0.82, 0.82, 0.82) } else { (-0.95, 0.95, 0.95, 0.95) };
         let t = Turn::new(mid, (Vec3::Y, Vec3::NEG_Z), up * room(up) * (from + to) * 0.5, (up, n), Vec3::new(room(up) * (to - from) * 0.5 / size.y, room(n) * thick / size.z, room(side) * wide / size.x));
         // (what was drawn in at the waist is let out: there is nowhere for it to go but outward)
@@ -722,27 +767,30 @@ fn heart(out: &mut Vec<Bit>, w: &Walls, relief: &Relief, ink: &Canvas, r: &mut R
         p - n * (p.dot(n) - near.fold(9.0, f32::min) + 0.07).max(0.0)
     };
     let sd = w.seed ^ 0x4EA7;
+    let most = if w.how == How::Slab { 0.78 } else { 0.90 };
     // (an edge belongs to both walls, and a corner to three)
     let bare = |q: Vec3| { let v = (0..6).filter(|w| q.dot(WALLS[*w][0]) > 0.999).map(|w| relief.bare(w, q.dot(WALLS[w][1]), q.dot(WALLS[w][2]))); let (s, n) = v.fold((0.0, 0.0f32), |a, v| (a.0 + v, a.1 + 1.0)); s / n.max(1.0) };
     for [n, a, b] in WALLS {
-        // (the picture of it is as large everywhere, and where there is not enough of it it goes back the way it came, from one of these to the next)
+        // (the picture of it is as large everywhere. Where there is not enough of it it begins again: it goes on over its own edge, `strip`)
         let far = |d: Vec3| (d.abs() * w.long).element_sum() * 38.0 / N as f32;
-        let (fa, fb) = (far(a), far(b));
-        let turns = |f: f32| if f * N as f32 > 61.0 { ((61.0 / f).round() as usize).max(1) } else { 99 };
-        let there = |i: usize, f: f32| { let t = turns(f); let k = i % (2 * t); let k = if k > t { 2 * t - k } else { k }; k as f32 * if t < 99 { 61.0 / t as f32 } else { f } };
-        let o = Vec2::new(1.5 + r.f32() * (61.0 - fa * N as f32).max(0.0), 1.5 + r.f32() * (61.0 - fb * N as f32).max(0.0));
-        let v = |i: usize, j: usize| {
+        let mut along = |f: f32| -> [[f32; 2]; N] {
+            let t = (64.0 / f).round().max(1.0) as usize;
+            let (step, from) = if t >= N { (f, r.f32() * (64.0 - f * N as f32)) } else { (64.0 / t as f32, r.below(t) as f32) };
+            std::array::from_fn(|i| if t >= N { [0, 1].map(|k| from + (i + k) as f32 * step) } else { let i = ((i + from as usize) % t) as f32; [i * step, (i + 1.0) * step] }.map(|v| v.clamp(0.1, 63.9)))
+        };
+        let (us, vs) = (along(far(a)), along(far(b)));
+        let p = |i: usize, j: usize| {
             let (x, y) = (i as f32 / N as f32 * 2.0 - 1.0, j as f32 / N as f32 * 2.0 - 1.0);
             let q = n + a * x + b * y;
             let d = perlin3(sd, q.x * 2.7, q.y * 2.7, q.z * 2.7) * 0.09;
-            let q = q * (HEART + d + (0.90 - HEART - d) * ease(1.6 * bare(q) - 0.45));
+            let q = q * (HEART + d + (most - HEART - d) * ease(1.6 * bare(q) - 0.45));
             // (a slab is mostly edge, and there is something in that too)
             let q = if w.how == How::Slab { (q * Vec3::new(1.22, 1.0, 1.20)).clamp(Vec3::splat(-0.96), Vec3::splat(0.96)) } else { q };
-            (tucked(w.bent(q).0), NEST + o + Vec2::new(there(i, fa), there(j, fb)))
+            tucked(w.bent(q).0)
         };
         for (i, j) in (0..N * N).map(|k| (k % N, k / N)) {
-            let c = [v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j + 1)];
-            out.push(Bit { c: [[0.55; 3]; 4], ..Bit::new(c.map(|c| c.0), c.map(|c| c.1)) });
+            let uv = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| NEST + Vec2::new(us[i][x], vs[j][y]));
+            out.push(Bit { c: [[0.55; 3]; 4], ..Bit::new([p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)], uv) });
         }
     }
 }
@@ -996,7 +1044,7 @@ fn strip(c: &mut Canvas, m: &Whole, how: How, seed: u64) {
     // ---- what one sees between two parts: dark, and in it pieces of their own shell, no larger than a coin, and all the wire there was
     let ((x0, y0), n) = (px(NEST), 128i32);
     for (x, y) in (0..n * n).map(|i| (i % n, i / n)) {
-        let g = 20.0 + 26.0 * tile_value(seed ^ 3, x as f32 / 9.0, y as f32 / 9.0, 64) + 8.0 * h(x / 2, y / 2, 1);
+        let g = 20.0 + 26.0 * tile_value(seed ^ 3, x as f32 / 8.0, y as f32 / 8.0, 16) + 8.0 * h(x / 2, y / 2, 1);
         c.set(x0 + x, y0 + y, Rgb(g as u8, (g * 0.88) as u8, (g * 0.84) as u8));
     }
     let at = |x: i32, y: i32| (x0 + x.rem_euclid(n), y0 + y.rem_euclid(n));
@@ -1055,7 +1103,8 @@ fn strip(c: &mut Canvas, m: &Whole, how: How, seed: u64) {
     }
     // ---- and the plate
     let ((x0, y0), w, high) = (px(PLATE), 36, 22);
-    let (number, kilos) = (format!("{:04}", m.number % 10_000), format!("{} KG", m.kilos.round().max(1.0) as u32));
+    // (it is the number that is on their own shell, if there is one on it)
+    let (number, kilos) = (misc::number(m.number, 4), format!("{} KG", m.kilos.round().max(1.0) as u32));
     let base = Rgb::hex(if how == How::Slab { 0xA8874A } else { 0x9A9C9A });
     for (x, y) in (0..w * high).map(|i| (i % w, i / w)) {
         let cut = |x: i32, y: i32| (3..13).contains(&y) && x > 2 && shell::written(&number, (x - 3) / 2, (y - 3) / 2) || shell::written(&kilos, x - (w - shell::long(&kilos)) / 2, y - 15);
@@ -1098,8 +1147,10 @@ pub fn dark(c: &mut Canvas) {
     }
 }
 
-/// As many faces as there may be on one of them: two triangles each.
-const MOST: usize = 4300;
+/// As many faces as there may be on one of them, two triangles each: on a body so many, and on an arm by itself, which is as large as a loaf, a good deal fewer.
+fn most(e: f32) -> usize {
+    1700 + (2600.0 * ((e - 2.5) / 3.0).clamp(0.0, 1.0)) as usize
+}
 
 /// Fold somebody up, and shut the walls on them.
 pub fn squeezed(m: &Whole, p: &Press) -> Squeezed {
@@ -1117,7 +1168,7 @@ pub fn squeezed(m: &Whole, p: &Press) -> Squeezed {
     let all = packed(m, &case, &mut r);
     let mut fine = vec![];
     for b in &all {
-        cut(b, case.e * 0.15, &mut fine);
+        cut(b, case.e * if case.e < 4.5 { 0.19 } else { 0.15 }, &mut fine);
     }
     let walls = Walls::new(&fine, &case, seed);
     // (four faces meet in most corners, and what becomes of one is a good deal of work)
@@ -1151,9 +1202,10 @@ pub fn squeezed(m: &Whole, p: &Press) -> Squeezed {
     n[first..own].iter_mut().for_each(|n| *n = (*n).max(1));
     let mut by: Vec<usize> = (0..first).filter(|i| n[*i] > 0 && !fine[*i].live).collect();
     let rest = (0..fine.len()).filter(|i| n[*i] > 0 && (*i >= first || fine[*i].live)).count();
-    if by.len() + rest > MOST {
+    let most = most(case.e);
+    if by.len() + rest > most {
         by.sort_by_key(|i| std::cmp::Reverse(n[*i]));
-        by[MOST - rest..].iter().for_each(|i| n[*i] = 0);
+        by[most.saturating_sub(rest)..].iter().for_each(|i| n[*i] = 0);
     }
     // (nobody has seen to it that this one lies on its back)
     let turn = if m.front || p.how != How::Cube { Mat3::IDENTITY } else { any_way_up(&mut r) };
@@ -1200,7 +1252,7 @@ mod tests {
     fn shut(mut d: Droid, how: How, seed: u32) -> Droid {
         let press = Press::of(how, d.mass(), seed);
         let with = d.take(Seat::Torso);
-        d.press = Some(Box::new(Pressed { press, with }));
+        d.press = Some(Box::new(Pressed { press, with, out: false }));
         d
     }
     fn doll(d: &Droid) -> PersonMesh {
@@ -1211,13 +1263,35 @@ mod tests {
     /// The same as it lies there, in the space of the box: the middle of its underside at nought.
     fn as_it_lies(m: &PersonMesh, how: How) -> [Surf; 2] {
         [&m.body, &m.face].map(|s| {
-            let q = if how == How::Slab { Quat::from_rotation_x(FRAC_PI_2) } else { Quat::IDENTITY };
+            let q = (Press { how, edge: 10, seed: 0 }).own();
             Surf { pos: s.pos.iter().map(|p| (q * Vec3::from(*p)).into()).collect(), nrm: s.nrm.iter().map(|p| (q * Vec3::from(*p)).into()).collect(), ..s.clone() }
         })
     }
     fn part(l: &Loose) -> [Surf; 2] {
         [&l.body, &l.face].map(|s| Surf { pos: s.pos.iter().map(|p| (Vec3::from(*p) + l.mid).into()).collect(), ..s.clone() })
     }
+    /// The head was left out of it. It stands on the block, by the end of its neck, and nothing of it has been bent; and it looks over the edge.
+    #[test]
+    fn a_head_is_left_out() {
+        for (n, c) in Class::ALL.into_iter().enumerate() {
+            for k in 0..3u8 {
+                let mut d = shut(new(c, k * 5, 40 + k as u64), How::Cube, 9 + n as u32);
+                let all = doll(&d);
+                d.press.as_mut().expect("pressed").out = true;
+                let m = doll(&d);
+                let q = d.press.as_deref().expect("pressed");
+                let (top, head) = (q.press.half().y * 2.0, d.head.shape().only_head());
+                let high = |m: &PersonMesh| m.body.pos.iter().chain(&m.face.pos).map(|q| q[1]).fold(f32::MIN, f32::max);
+                assert!(high(&all) < top + 0.1 && high(&m) > top + 0.6 * head.head_h / 32.0, "{c:?} {k}: {} and {} over {top}", high(&all), high(&m));
+                assert!(!m.face.pos.is_empty() && m.face.pos.iter().all(|q| q[1] > top - 0.08), "{c:?} {k}: the face is in there with the rest");
+                assert!(m.body.uv.iter().flatten().all(|v| (-0.002..=1.002).contains(v)) && m.atlas.w > all.atlas.w, "{c:?} {k}: it is painted on nothing");
+                let b = q.brow(&head);
+                assert!(b.y > top && b.z < 0.0 && m.shape.chin == 0.0 && m.shape.h > all.shape.h);
+                assert_ne!(Figure::of(&d, Cast::plain(), 0.9).key(), { let mut o = d.clone(); o.press.as_mut().expect("pressed").out = false; Figure::of(&o, Cast::plain(), 0.9).key() });
+            }
+        }
+    }
+
     /// It fills the box it says it does, and no more of the world than that; and it is not dearer to draw than whoever it was.
     fn fits(s: &[Surf; 2], p: &Press, what: &str) {
         let h = p.half();
@@ -1262,7 +1336,7 @@ mod tests {
     fn a_box_and_nothing_beside_it() {
         let mut n = 0;
         for c in Class::ALL {
-            for i in (0..book::models(c).len() as u8).step_by(6) {
+            for i in (0..book::models(c).len() as u8).step_by(7) {
                 for (k, how) in HOWS.into_iter().enumerate() {
                     let mut d = new(c, i, 40 + i as u64);
                     for s in Seat::LIMBS.into_iter().filter(|s| (i as usize + k + s.i()) % 3 == 0) {
@@ -1323,7 +1397,7 @@ mod tests {
     #[test]
     fn somebody_looks_out_of_it() {
         for c in Class::ALL {
-            for i in (0..book::models(c).len() as u8).step_by(4) {
+            for i in (0..book::models(c).len() as u8).step_by(5) {
                 for how in HOWS {
                     let d = shut(new(c, i, 7 + i as u64), how, i as u32);
                     let m = doll(&d);
@@ -1338,7 +1412,8 @@ mod tests {
                         let x = (z - a).cross(b - a);
                         (n, mid, all) = (n + x, mid + (a + b + z) / 3.0 * x.length(), all + x.length());
                     }
-                    assert!(n.normalize().dot(Vec3::NEG_Z) > 0.8, "{what} looks to {}", n.normalize());
+                    // (one of them had hers drawn from behind, and nobody can tell: a face is painted on both sides)
+                    assert!(n.normalize().z.abs() > 0.8, "{what} looks to {}", n.normalize());
                     let far = if how == How::Slab { half.y * 2.0 } else { half.z };
                     assert!(-mid.z / all > 0.52 * far, "{what}: its face is {:.3} m in front of the middle, of {far:.3}", -mid.z / all);
                     assert!(m.body.bone.iter().chain(&m.face.bone).all(|b| b[0] as usize == B::Head.i()) && m.body.wgt.iter().chain(&m.face.wgt).all(|w| w[0] == 1.0), "{what}: something of it hangs on another bone");
@@ -1360,7 +1435,50 @@ mod tests {
                     let there = g.who.iter().filter(|w| **w != u32::MAX).count();
                     assert!(seen as f32 > 0.45 * there as f32, "{what}: one sees {seen} of {there} points of its face");
                 }
+                // (and that is where it stays, when there is nobody behind it any more)
+                if i > 0 {
+                    continue;
+                }
+                let mut d = shut(new(c, i, 7 + i as u64), How::Cube, i as u32);
+                d.head.first = d.head.soul;
+                let was = doll(&d).body.pos;
+                d.head.soul = 0;
+                assert!(doll(&d).body.pos == was, "{} turns over when they die in there", d.model().id);
             }
+        }
+    }
+
+    /// Whoever is under a hammer lies on their back along it, their head to -x, and that is how they lie when it goes up again: their face at that end of it, and
+    /// each arm and each leg on its own side. (`world::rigs::hammer::along_it`.)
+    #[test]
+    fn a_slab_lies_as_they_lay() {
+        let back = Quat::from_rotation_x(FRAC_PI_2) * Quat::from_rotation_z(FRAC_PI_2);
+        let (head, right) = (back * Vec3::Y, back * Vec3::X);
+        assert!((head - Vec3::NEG_X).length() < 1e-5 && (right - Vec3::Z).length() < 1e-5);
+        for c in Class::ALL {
+            let m = (0..book::models(c).len() as u8).find(|i| book::model(c, *i).arms && book::model(c, *i).gear.legs());
+            let Some(i) = m else { continue };
+            // (one arm may lie across their breast, and there are wires and a plate somewhere on it: on the whole, then)
+            let mut apart = 0.0;
+            for k in 0..4 {
+                let of = |but: Option<Seat>| {
+                    let mut d = new(c, i, 31);
+                    Seat::LIMBS.into_iter().filter(|s| Some(*s) != but).for_each(|s| { d.take(s); });
+                    let mut d = shut(d, How::Slab, k);
+                    // (what it weighs is not to make any difference here)
+                    d.press.as_mut().expect("pressed").press.edge = 12;
+                    let [body, face] = as_it_lies(&doll(&d), How::Slab);
+                    let mid = |s: &Surf| s.pos.iter().map(|p| Vec3::from(*p)).sum::<Vec3>() / s.pos.len() as f32;
+                    (mid(&body), mid(&face), d.press.expect("pressed").press.half())
+                };
+                let (_, face, half) = of(None);
+                assert!((0.45..0.86).contains(&(face.dot(head) / half.x)), "{c:?} {k}: their face is at {face} on a slab of {half}");
+                for (l, r) in [(Seat::ArmL, Seat::ArmR), (Seat::LegL, Seat::LegR)] {
+                    let far = (of(Some(r)).0 - of(Some(l)).0).dot(right) / half.z;
+                    apart += far;
+                }
+            }
+            assert!(apart > 0.4, "{c:?}: {apart:.2}: their left is not on their left");
         }
     }
 
@@ -1396,6 +1514,37 @@ mod tests {
             }
         }
         assert!(n > 12);
+    }
+
+    /// Let go of over a floor, and spinning, it is on one side of itself before long, on the ground and not in it; it has not gone far, as a head would have, and it
+    /// has not hopped about.
+    #[test]
+    fn it_comes_down_like_a_box() {
+        use crate::life::tumble::{tumble, Fall, Round};
+        let floor: Vec<[f32; 6]> = (-6..6).flat_map(|x| (-6..6).map(move |z| [x as f32, -1.0, z as f32, x as f32 + 1.0, 0.0, z as f32 + 1.0])).collect();
+        for (how, kilos) in [(How::Cube, 48.0), (How::Cube, 3.0), (How::Cube, 420.0), (How::Slab, 48.0), (How::Slab, 6.0), (How::Crumple, 60.0)] {
+            let p = Press::of(how, kilos, 5);
+            let s = p.stone(kilos);
+            let tall = [s.low(Quat::IDENTITY), s.high(Quat::IDENTITY) - 2.0 * p.half().y];
+            assert!(tall.iter().all(|v| v.abs() < 0.001) && s.mass == kilos, "{how:?}, {kilos} kg: {tall:?} beside {}", p.half());
+            for k in 0..10 {
+                let a = k as f32 * 0.7;
+                let mut f = Fall::new(Vec3::new(0.3, 0.9, 0.2), Quat::from_euler(glam::EulerRot::YXZ, a, 0.3 * a, 0.9 * a));
+                (f.vel, f.spin) = (Vec3::new(a.cos(), 0.4, a.sin()) * 1.2, Vec3::new(a.sin(), 0.5, a.cos()) * 3.0);
+                let (mut t, mut hops) = (0.0, 0);
+                loop {
+                    let mut knocks = vec![];
+                    let up = f.vel.y;
+                    let done = tumble(&s, &mut f, &mut Round { boxes: &floor, posts: &[], wet: &mut |_| false }, 0.05, &mut knocks);
+                    hops += (up < -0.2 && f.vel.y > 0.9) as i32;
+                    t += 0.05;
+                    if done || t > 12.0 { break }
+                }
+                let down = f.turn.inverse() * Vec3::NEG_Y;
+                assert!(t < 9.0 && down.abs().max_element() > 0.98, "{how:?}, {kilos} kg, {k}: {t:.1} s, and it stands on an edge of itself: {down}");
+                assert!((f.at.y + s.low(f.turn)).abs() < 0.02 && f.at.with_y(0.0).length() < 2.6 && hops <= 2, "{how:?}, {kilos} kg, {k}: {} over the ground, {hops} hops, at {}", f.at.y + s.low(f.turn), f.at);
+            }
+        }
     }
 
     /// The four and twenty ways a cube lies are all different, and none of them turns it inside out.

@@ -97,6 +97,9 @@ impl Stone {
     }
     /// Whoever has nothing to stand on, as they are just now.
     pub fn of(d: &Droid, s: &Shape) -> Stone {
+        if let Some(q) = &d.press {
+            return q.press.stone(d.mass());
+        }
         let head = d.head.mass();
         if d.torso.is_none() { Stone::head(s, head, d.class()) } else { Stone::bust(s, head, d.mass() - head) }
     }

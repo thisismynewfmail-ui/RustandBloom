@@ -151,7 +151,8 @@ impl Floor {
     fn wire(&mut self) {
         // ---- from machine to machine, and from machine to track
         // (nobody stops at the points: they lie in the rail, and are looked for by themselves further down)
-        for i in (0..self.stands.len()).filter(|i| self.stands[*i].q.kind != p::RAIL_FORK) {
+        for i in 0..self.stands.len() {
+            if self.stands[i].q.kind == p::RAIL_FORK { continue }
             for (k, port) in self.stands[i].rig.ports.iter().enumerate() {
                 let here = self.stands[i].out(port.at.into());
                 let rail = Floor::by_rail(port);
@@ -171,6 +172,8 @@ impl Floor {
                 let at = self.track_at(here, rail);
                 let next = (0..self.stands.len()).filter(|o| *o != i).find(|o| self.stands[*o].port(0).is_some_and(|p| (p - here).length() < NEAR));
                 self.stands[i].outs[k] = match (next, at) {
+                    // (two of them stand on either side of one belt, and each would wait for ever for the other to have its hands free)
+                    (Some(_), Some((t, s))) if self.lines[t].t.how != How::Chute => To::Track(t as u8, s),
                     (Some(o), _) => To::Stand(o as u8),
                     (_, Some((t, s))) => To::Track(t as u8, s),
                     _ => To::Nowhere,

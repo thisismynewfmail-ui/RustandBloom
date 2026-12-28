@@ -891,7 +891,9 @@ mod tests {
         assert!((st.me().coins - had - v).abs() < 0.01 && v < worth && offer == Ok(v), "{offer:?} {v} {worth}");
         let q = st.soc.p(id);
         let d = q.droid.as_ref().expect("made");
-        assert!(d.firm == Some(l) && d.owner == 0 && d.price.is_some_and(|p| p > v) && q.tie(PLAYER).is_some_and(|t| t.trust < 0.0), "{d:?}");
+        assert!(d.firm == Some(l) && d.owner == 0 && d.price.is_some_and(|p| p > v), "{d:?}");
+        // (it knows whose doing that was; or it has been under the hood since, and knows nobody)
+        assert!(q.tie(PLAYER).map_or(q.memory.is_empty() || q.ties.is_empty(), |t| t.trust < 0.0), "{:?}", q.tie(PLAYER));
         assert!(st.bid(PLAYER, id, Bid::Follow).unwrap_err().contains("ticket") && st.berth_words(id).starts_with("for sale"), "{}", st.berth_words(id));
         // ---- and one of whom there is not enough left for a window
         let half = one(&mut st.soc, Class::Basic);
@@ -1004,8 +1006,8 @@ mod tests {
                     seen.insert("made");
                 } else if unmakes {
                     assert_eq!(of(p::HEAD_SHELF), Some(Then::OpenYard { lot, page: 1 }));
-                    assert_eq!(of(p::CRUSHER), Some(Then::OpenYard { lot, page: 2 }));
-                    assert_eq!(of(p::PLINTH), None);
+                    assert_eq!(of(p::PLINTH), Some(Then::OpenYard { lot, page: 2 }));
+                    assert!([p::WEIGH_CRADLE, p::HATCH, p::WAIT_MARK, p::CRUSHER].iter().all(|k| of(*k) == Some(Then::OpenYard { lot, page: 3 })));
                     seen.insert("unmade");
                 } else {
                     assert!([p::ASSEMBLY_BENCH, p::HEAD_SHELF, p::PLINTH, p::CRUSHER].iter().all(|k| of(*k).is_none()));

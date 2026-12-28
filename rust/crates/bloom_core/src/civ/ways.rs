@@ -6,7 +6,7 @@
 //! a floor was left without one.
 
 use super::canvas::*;
-use crate::life::space::{leaves, prop_box, shaft, step, surface, Legs, Span, BODY, CLIMB, FURN};
+use crate::life::space::{leaves, prop_box, shaft, solids, stands_there, step, surface, Legs, Span, BODY, CLIMB, FURN};
 use crate::world::block::*;
 use crate::world::props::{self, Prop, Use};
 use std::cmp::Reverse;
@@ -36,7 +36,16 @@ pub(super) struct Walk {
 }
 impl Walk {
     pub(super) fn of(c: &Canvas) -> Walk {
-        let furn: Vec<[f32; 6]> = c.props.iter().filter(|q| props::DEFS[q.kind as usize].solid).map(|q| { let b = prop_box(q); [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]] }).collect();
+        Walk::among(c, &[])
+    }
+    /// The same, with something in the way besides that is no furniture: a belt.
+    pub(super) fn among(c: &Canvas, more: &[[f32; 6]]) -> Walk {
+        // (nobody who works there walks through a machine, wherever there may be room for that; but in under a crane they do, between its legs)
+        let mut furn: Vec<[f32; 6]> = vec![];
+        for q in c.props.iter().filter(|q| stands_there(q.kind)) {
+            if props::DEFS[q.kind as usize].solid { furn.push(prop_box(q)) } else { solids(q, |b| furn.push(b)) }
+        }
+        let furn: Vec<[f32; 6]> = furn.into_iter().chain(more.iter().copied()).map(|b| [b[0], b[1] + c.below as f32, b[2], b[3], b[4] + c.below as f32, b[5]]).collect();
         let row = (c.w * c.d) as usize;
         let top = c.b.chunks(row).rposition(|l| l.iter().any(|s| *s != KEEP && *s != AIR)).unwrap_or(0) as i32;
         let hi = (top + 3).min(250);

@@ -182,8 +182,10 @@ it loses a grade. At X it is broken: no socket will close on it, and nobody but 
 keep theirs in order; in poor ones an arm is missing, or somebody else's.
 
 **In every modern town and capital** there is an android factory, where you can buy one, have one made,
-and stand at a machine that finds every part you have with you and mends what you choose; and a recycling yard,
-where they are taken to pieces, and the heads are kept on racks. The heads are awake too.
+and stand at a machine that finds every part you have with you and mends what you choose; and a recycling yard. There is a counter in the front of
+it, and a shop. Under it is the rest: four floors round a well, a rail with those on it who have been handed in, and twenty-six machines that take
+them by turns, down to the fire. Nothing of it is for show. Everybody on that rail is somebody, and is awake, mostly; every arm that hangs in the shop was
+theirs. You can go down, and stop it, and look for somebody, and not always too late.
 
 ![The showroom of an android factory](docs/img/android_houses.jpg)
 

@@ -141,7 +141,8 @@ began earlier get it when they come back.
 
 **A sound.** An arm in `make` in `sound.rs`, and its name in `Event::Sound { name: "yours", .. }`. A test fails if the
 simulation asks for one nobody has made. What belongs to weapons is an arm of `recipe` in `sound/arms.rs` instead, and
-stands in `common` if it has to be ready before a fight; how the work of a new maker sounds is in `hand` and `manner` there.
+stands in `common` if it has to be ready before a fight; how the work of a new maker sounds is in `hand` and `manner` there. What belongs to the plant is an arm of `make` or of `on_and_on` in `sound/foundry.rs`, and its
+name in `ONCE` or `ONGOING` there.
 `cargo run --profile quick -p bloom_core --example hear` writes any of them to a file.
 
 **A line at the upper left, or a new sort of line.** `toast` with a `Tone`: [tidings](systems/tidings.md).

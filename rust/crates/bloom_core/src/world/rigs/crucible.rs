@@ -75,6 +75,8 @@ const LUNG: u8 = 90;
 const PLATE: u8 = 92;
 const PUMP: u8 = 94;
 const DAMPER: u8 = 98;
+/// what it has poured already
+const POOL: u8 = 99;
 /// the links of the chain, from the hand upwards
 const LINK: u8 = 100;
 
@@ -88,7 +90,7 @@ const HOLLOW: [[f32; 2]; 7] = [[45.0, 118.0], [37.5, 118.5], [38.4, 111.0], [39.
 const GLOWS: [u32; 6] = [0x5A3020, 0x9A3A14, 0xC85A1C, 0xF08A34, 0xFFC060, 0xFFE0A0];
 /// The petals: which way each of them lies from the middle, degrees from the front, and how far it goes when it is asked to open.
 const WAYS: [f32; 6] = [-30.0, 30.0, 90.0, 150.0, -150.0, -90.0];
-const WIDE: [f32; 6] = [142.0, 142.0, 128.0, 98.0, 98.0, 128.0];
+const WIDE: [f32; 6] = [138.5, 138.5, 128.0, 98.0, 98.0, 128.0];
 /// How long a petal is from its hinge to its tip: how far from the middle, how high, and half as wide as it is there.
 const LEAF: [[f32; 3]; 6] = [[44.0, 119.5, 24.6], [36.0, 125.0, 20.2], [26.0, 128.6, 14.6], [15.0, 129.2, 8.3], [6.0, 127.0, 3.2], [0.8, 123.0, 0.3]];
 /// The courses of the brick that shines, from so high to so high.
@@ -100,6 +102,11 @@ const LINKS: u8 = 16;
 const PITCH: f32 = 7.0;
 /// Where the metal lands that comes over the lip.
 const LAND: Vec3 = Vec3::new(0.0, 64.0, -96.0);
+/// What waits there is the ladle's bucket. Where the middle of the crust is that lies in it, and how high it stands when it has been filled.
+const BUCKET: Vec3 = Vec3::new(0.0, 39.5, -108.0);
+const FILLED: f32 = 49.6;
+/// Where what is in there is drawn, for nobody is to see it as long as nothing runs: at the bottom of the pot.
+const HID: Vec3 = Vec3::new(0.0, 64.0, 0.0);
 /// The two that push: the shoulder, the elbow and the wrist of the right one as it is drawn, and how long the rod is that it has for a hand.
 const JOINTS: [[f32; 3]; 3] = [[68.0, 146.0, 36.0], [80.0, 188.0, 30.0], [54.0, 168.0, 0.0]];
 const STICK: f32 = 62.0;
@@ -164,11 +171,25 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     hips(m, &k, on);
     hood(m, &k);
     pot(m, &k, on);
+    pool(m, on);
     arms(m, &k);
     chain(m, &k);
     lens(m, &k, on);
     lungs(m, &k);
     left_there(m, &k, on);
+}
+
+/// What it has poured is in the ladle; but as long as the ladle has not been told so it is this that one sees in there.
+fn pool(m: &mut M, on: bool) {
+    m.joint(POOL, HID.to_array(), |m| {
+        m.glow = on;
+        let from = m.q.len();
+        m.lathe(HID.to_array(), [0.0, 1.0, 0.0], &[[22.2, -0.5], [12.0, 0.3], [0.0, 0.0]], 12, if on { "melt" } else { "slag" }, W);
+        for q in &mut m.q[from..] {
+            q.uv = q.p.map(|v| Vec2::new(v.x, v.z) / 32.0);
+        }
+        m.glow = false;
+    });
 }
 
 /// What it stands over: a hearth of brick with a mouth to it, and a ring of nozzles.
@@ -247,12 +268,12 @@ fn hips(m: &mut M, k: &Skin, on: bool) {
         m.gut(&[[q * 80.0, 2.0, 44.0], [q * 82.0, 40.0, 40.0], [q * 80.0, 84.0, 34.0], [q * 82.0, 120.0, 40.0], [q * 71.0, 145.0, 42.0]], 2.3, k.hose, RUB);
         m.gut(&[[q * 58.0, 2.0, 70.0], [q * 52.0, 40.0, 74.0], [q * 58.0, 90.0, 70.0], [q * 40.0, 120.0, 68.0], [q * 10.0, 140.0, 76.0]], 1.8, "bio_conduit", W);
         // horns, from the hips up to the hood
-        m.horn(&[[q * 74.0, 134.0, 40.0], [q * 74.0, 156.0, 46.0], [q * 60.0, 176.0, 40.0], [q * 40.0, 184.0, 24.0], [q * 21.0, 183.0, 8.0]], &[4.6, 4.2, 3.6, 3.0, 2.6], 7, k.bone, k.tint);
+        m.horn(&[[q * 74.0, 134.0, 40.0], [q * 74.0, 155.0, 46.0], [q * 60.0, 172.0, 40.0], [q * 41.0, 178.4, 25.0], [q * 24.6, 175.6, 8.6]], &[4.6, 4.2, 3.6, 3.0, 2.6], 7, k.bone, k.tint);
     }
     // ---- the back: up from the floor, and bent forward over the pot
     m.taper([0.0, 2.0, 74.0], [0.0, 24.0, 75.0], [40.0, 20.0], [18.0, 14.0], 0.0, k.plate, k.coat);
     m.spine([0.0, 20.0, 72.0], [0.0, 122.0, 71.0], 10, 9.6, [0.0, 0.0, 1.0], 4.0, k.bone, k.tint);
-    m.spine([0.0, 120.0, 71.0], [0.0, 184.0, 25.0], 8, 9.0, [0.0, 0.7, 1.0], 12.0, k.bone, k.tint);
+    m.spine([0.0, 120.0, 71.0], [0.0, 175.0, 27.0], 8, 9.0, [0.0, 0.7, 1.0], 10.0, k.bone, k.tint);
     m.taper([0.0, 104.0, 66.0], [0.0, 128.0, 68.0], [30.0, 7.0], [20.0, 6.0], 0.0, k.plate, k.coat);
     // a lamp on the left shoulder, for whoever has to see to the hinge
     m.horn(&[[-64.0, 173.0, 41.0], [-72.0, 184.0, 36.0], [-70.0, 192.0, 30.0], [-64.0, 190.0, 26.0]], &[1.1, 0.9, 0.8, 0.7], 5, k.joint, W);
@@ -265,10 +286,12 @@ fn hood(m: &mut M, k: &Skin) {
     for i in 0..n {
         let (o, _) = outward(i as f32 * 30.0 + 15.0);
         let at = |r: f32, y: f32| (o * r + Vec3::Y * y).to_array();
-        m.horn(&[at(25.0, 197.0), at(21.6, 190.0), at(21.0, 178.0), at(23.6, 168.0), at(31.0, 159.0), at(34.6, 152.6), at(33.4, 149.6)], &[1.2, 1.9, 1.7, 1.9, 2.2, 1.8, 0.4], 5, k.bone, k.tint.scale(0.94 + 0.06 * (i % 2) as f32));
+        m.horn(&[at(23.6, 179.0), at(21.4, 174.0), at(22.6, 168.0), at(31.0, 159.0), at(34.6, 152.6), at(33.4, 149.6)], &[1.0, 1.8, 1.9, 2.2, 1.8, 0.4], 5, k.bone, k.tint.scale(0.94 + 0.06 * (i % 2) as f32));
     }
-    m.lathe([0.0; 3], [0.0, 1.0, 0.0], &[[21.0, 192.6], [25.6, 193.6], [26.6, 196.6], [22.0, 196.0], [21.0, 192.6]], 14, k.plate, k.coat);
-    m.lathe([0.0, 178.0, 0.0], [0.0, 1.0, 0.0], &[[20.4, 0.0], [23.2, 0.3], [23.2, 2.4], [20.4, 2.6]], 14, k.joint, W);
+    // its rim, like a collar. Over that there is nothing but the head of whoever hangs in it: what comes down the chutes needs the room, and one likes to see
+    // their faces
+    m.lathe([0.0; 3], [0.0, 1.0, 0.0], &[[20.4, 174.2], [24.8, 175.0], [25.8, 177.8], [21.4, 177.4], [20.4, 174.2]], 14, k.plate, k.coat);
+    m.lathe([0.0, 166.6, 0.0], [0.0, 1.0, 0.0], &[[22.4, 0.0], [25.8, 0.3], [25.4, 2.4], [22.0, 2.6]], 12, k.joint, W);
     // the skirt: a sheet between every two ribs, or there was. Some have burnt through, and one is new
     for i in 0..12 {
         let (a, b) = (outward(i as f32 * 30.0 + 15.0).0, outward(i as f32 * 30.0 + 45.0).0);
@@ -282,13 +305,6 @@ fn hood(m: &mut M, k: &Skin) {
         }
     }
     m.lathe([0.0, 159.0, 0.0], [0.0, 1.0, 0.0], &[[30.0, 0.0], [32.2, 0.0], [32.2, 1.8], [30.0, 1.8]], 12, k.joint, W);
-    // (closed behind, where the back comes to it)
-    for i in 0..5 {
-        let deg = |i: i32| outward(180.0 + (i as f32 - 2.5) * 30.0).0;
-        let (a, b) = (deg(i), deg(i + 1));
-        let at = |o: Vec3, y: f32| (o * 21.0 + Vec3::Y * y).to_array();
-        m.film([at(a, 193.0), at(a, 171.0), at(b, 171.0), at(b, 193.0)], k.plate, k.coat);
-    }
     // two pipes that take away what comes off the fire
     for q in LR {
         m.gut(&[[q * 34.0, 14.0, 44.0], [q * 40.0, 20.0, 66.0], [q * 36.0, 60.0, 78.0], [q * 32.0, 110.0, 80.0], [q * 34.0, 150.0, 78.0], [q * 34.0, 186.0, 76.0]], 6.0, "windpipe", hx(0x70686A));
@@ -352,22 +368,22 @@ fn pot(m: &mut M, k: &Skin, on: bool) {
         }
         m.horn(&[[0.0, 97.0, -40.0], [0.0, 106.0, -56.0], [0.0, 114.0, -70.0]], &[11.0, 8.0, 4.0], 6, "soot_brick", W);
         for q in LR {
-            m.horn(&[[q * 20.0, 100.0, -39.0], [q * 16.0, 113.0, -48.0], [q * 12.0, 120.0, -60.0], [q * 7.6, 122.4, -71.0], [q * 3.6, 120.0, -76.0]], &[6.0, 5.6, 4.4, 3.0, 1.6], 6, k.bone, k.tint);
+            m.horn(&[[q * 20.0, 100.0, -39.0], [q * 16.0, 113.0, -48.0], [q * 12.0, 120.0, -60.0], [q * 7.6, 122.2, -69.0], [q * 3.6, 120.0, -73.0]], &[6.0, 5.6, 4.4, 3.0, 1.6], 6, k.bone, k.tint);
             m.taper([q * 12.0, 109.0, -38.0], [q * 7.6, 118.0, -72.0], [5.0, 12.0], [3.0, 7.0], 0.0, "fire_brick", if on { hx(0xE8A070) } else { W });
         }
         m.glow = on;
-        m.film([[-10.0, 112.6, -35.0], [-6.6, 118.8, -73.0], [6.6, 118.8, -73.0], [10.0, 112.6, -35.0]], "fire_brick", if on { hx(0xD05818) } else { hx(0x8A7060) });
+        m.film([[-10.0, 112.6, -35.0], [-6.6, 118.8, -71.4], [6.6, 118.8, -71.4], [10.0, 112.6, -35.0]], "fire_brick", if on { hx(0xD05818) } else { hx(0x8A7060) });
         m.glow = false;
-        m.taper([-7.0, 118.2, -74.4], [7.0, 118.2, -74.4], [3.0, 3.0], [3.0, 3.0], 0.0, "blued", W);
+        m.taper([-6.4, 118.2, -72.4], [6.4, 118.2, -72.4], [3.0, 3.0], [3.0, 3.0], 0.0, "blued", W);
         m.joint(RILL, [0.0, 113.6, -34.0], |m| {
             m.glow = on;
-            m.film([[-6.6, 113.8, -34.0], [-4.6, 120.0, -74.0], [4.6, 120.0, -74.0], [6.6, 113.8, -34.0]], "melt", W);
-            m.film([[-4.6, 120.0, -74.0], [-4.2, 116.6, -77.0], [4.2, 116.6, -77.0], [4.6, 120.0, -74.0]], "melt", W);
+            m.film([[-6.6, 113.8, -34.0], [-4.6, 120.0, -72.4], [4.6, 120.0, -72.4], [6.6, 113.8, -34.0]], "melt", W);
+            m.film([[-4.6, 120.0, -72.4], [-4.2, 116.6, -74.9], [4.2, 116.6, -74.9], [4.6, 120.0, -72.4]], "melt", W);
             m.glow = false;
         });
         // what has run over it, and set there
-        for (x, l) in [(-5.4, 9.0), (-2.6, 15.0), (0.6, 7.0), (3.0, 12.0), (5.6, 6.0)] {
-            m.taper([x, 118.0, -75.6], [x * 1.04, 118.0 - l, -75.0], [2.6, 2.2], [0.5, 0.5], 0.0, "clinker", W);
+        for (x, l) in [(-5.4, 6.0), (-2.6, 9.0), (0.6, 5.0), (3.0, 7.6), (5.6, 4.4)] {
+            m.taper([x, 118.0, -73.4], [x * 1.04, 118.0 - l, -73.0], [2.6, 2.2], [0.5, 0.5], 0.0, "clinker", W);
         }
         m.joint(CRUST, [0.0, 119.0, -64.0], |m| {
             m.taper([-1.0, 118.0, -56.0], [0.6, 120.0, -73.0], [11.0, 3.6], [8.0, 3.0], 0.0, "slag", W);
@@ -547,18 +563,22 @@ fn bent(q: f32) -> [Vec3; 2] {
 
 /// What lets them down: a wheel on the end of the back, a chain that goes over it, and a hand with six fingers.
 fn chain(m: &mut M, k: &Skin) {
-    // the neck it hangs from, and what winds it in
-    for q in LR {
-        m.horn(&[[q * 7.0, 186.0, 24.0], [q * 6.4, 198.0, 20.0], [q * 5.0, 204.6, 11.0], [q * 4.0, 205.0, 0.0]], &[3.0, 2.8, 2.4, 2.0], 6, k.bone, k.tint);
+    // an arch from the one side of the hood to the other, high enough for whatever comes down the chutes to come in under it
+    let arch = [[-23.4, 173.0, 3.6], [-27.0, 187.0, 4.6], [-25.0, 200.0, 4.4], [-16.0, 207.0, 3.8], [0.0, 207.4, 3.8], [16.0, 207.0, 3.8], [25.0, 200.0, 4.4], [27.0, 187.0, 4.6], [23.4, 173.0, 3.6]];
+    m.horn(&arch, &[2.6, 3.0, 2.6, 2.2, 1.9, 2.2, 2.6, 3.0, 2.6], 6, k.bone, k.tint);
+    // a wheel hangs in the middle of it, and another at its shoulder; and what winds the chain in is on the outside, where nothing falls on it
+    for (x, y, r) in [(-3.6, 203.4, 3.2), (-27.6, 200.6, 3.2)] {
+        m.round([x, y, -1.5], [x, y, 1.5], r, r, 8, "blued", W);
+        m.round([x, y, -2.4], [x, y, 5.6], 1.1, 1.1, 5, "brushed", W);
     }
-    m.round([-6.0, 203.6, 3.4], [6.0, 203.6, 3.4], 1.3, 1.3, 6, "brushed", W);
-    m.round([-13.0, 190.0, 31.0], [13.0, 190.0, 31.0], 2.0, 2.0, 6, "brushed", W);
-    m.taper([0.0, 182.0, 31.0], [0.0, 192.0, 32.0], [22.0, 8.0], [17.0, 5.0], 0.0, k.joint, W);
-    m.joint(REEL, [0.0, 190.0, 31.0], |m| {
-        m.round([-6.0, 190.0, 31.0], [6.0, 190.0, 31.0], 4.4, 4.4, 9, "blued", W);
-        m.cog([9.0, 190.0, 31.0], [1.0, 0.0, 0.0], 5.6, 2.2, 8, "brass", OILED);
+    m.chain([-4.0, 206.8, 0.0], [-27.0, 204.0, 0.0], 3.6, OILED);
+    m.chain([-30.8, 200.0, 0.0], [-34.2, 184.0, 0.0], 3.6, OILED);
+    m.taper([-26.0, 176.0, 8.4], [-30.6, 184.6, 8.4], [9.0, 3.0], [6.0, 3.0], 0.0, k.joint, W);
+    m.round([-30.0, 183.0, -7.0], [-30.0, 183.0, 10.4], 1.7, 1.7, 6, "brushed", W);
+    m.joint(REEL, [-30.0, 183.0, 0.0], |m| {
+        m.round([-30.0, 183.0, -5.4], [-30.0, 183.0, 5.4], 4.2, 4.2, 9, "blued", W);
+        m.cog([-30.0, 183.0, -6.8], [0.0, 0.0, 1.0], 5.6, 2.2, 8, "brass", OILED);
     });
-    m.chain([0.0, 205.4, 3.0], [0.0, 194.4, 31.0], 4.4, OILED);
     let low = |d: f32| [TOP.x, TOP.y - d, TOP.z];
     let long = LINKS as f32 * PITCH;
     m.joint(HOIST, TOP.to_array(), |m| {
@@ -771,12 +791,13 @@ fn pour(_: &Cargo, r: &mut Rng) -> Vec<Beat> {
         v.push(Beat::of(RUN, 0, r.range(2.0, 3.4)));
         v.push(Beat::of(CHOKE, r.below(2) as u8, r.range(2.6, 3.4)));
     }
-    v.push(Beat::of(RUN, 1, r.range(4.0, 6.5)).does(Does::Gives(1, 1)).at(0.92));
+    v.push(Beat::of(RUN, 1, r.range(4.0, 6.5)));
     v.push(Beat::new(LAST, r.range(1.8, 2.6)));
     if r.chance(0.7) {
         v.push(Beat::new(WIPE, r.range(2.8, 3.6)));
     }
-    v.push(Beat::new(BACK, r.range(2.6, 3.4)));
+    // (the ladle may have it when there is nothing over it any more that it could knock against)
+    v.push(Beat::new(BACK, r.range(2.6, 3.4)).does(Does::Gives(1, 1)).at(0.92));
     v.push(Beat::of(SHUT, 1, r.range(2.0, 2.6)).does(Does::Gives(0, 2)).at(0.95));
     v
 }
@@ -823,23 +844,47 @@ fn hot(c: &Cue) -> f32 {
     };
     (0.35 + 0.5 * c.heat + blown).min(1.25)
 }
+/// How much of what it is going to pour has run out of it.
+fn poured(c: &Cue) -> f32 {
+    let again = c.was.what == CHOKE;
+    match c.beat.what {
+        LEAN => 0.05 * c.from(c.beat.when, 1.0),
+        RUN if c.beat.arg == 0 => 0.05 + 0.38 * c.k,
+        CHOKE => 0.43 + 0.07 * c.k,
+        RUN => { let a = if again { 0.50 } else { 0.05 }; a + (0.96 - a) * c.k }
+        LAST => 0.96 + 0.04 * c.from(0.0, 0.6),
+        WIPE | BACK => 1.0,
+        _ => 0.0,
+    }
+}
+/// How full it is. In the books whatever it pours is taken from it at one stroke, as soon as there is metal in its other hand; here it sinks for as long as
+/// it runs.
+fn fill(c: &Cue) -> f32 {
+    let left = c.full.clamp(0.0, 1.0);
+    if !c.has(1) {
+        return left;
+    }
+    // (they take three quarters of what there is, and never more than so much: this is what there was)
+    let was = if left < 0.4 / 3.0 { left * 4.0 } else { left + 0.4 };
+    was + (left - was) * poured(c)
+}
 /// How high the metal stands in it when it is upright: there is always some left.
 fn level(c: &Cue) -> f32 {
-    74.0 + 34.0 * c.full.clamp(0.0, 1.0)
+    80.0 + 30.0 * fill(c).min(1.0)
 }
 /// So many degrees it has to lean for what is in it to come to the lip.
 fn enough(c: &Cue) -> f32 {
     ((LIP.y - level(c)) / -LIP.z).atan().to_degrees()
 }
 fn tilt(c: &Cue) -> f32 {
-    let full = enough(c) + 6.0;
+    let full = enough(c) + 4.0;
     let rest = 0.45 * c.sway(0.07, 0.0);
     match c.beat.what {
         // it leans back first, as anybody does who is to lift something
         LEAN => rest - 3.5 * c.over(0.0, 0.16, 0.18, 0.34) + (full - rest) * c.from(0.20, 1.0),
-        RUN => full + 0.35 * c.sway(0.4, 0.0) + if c.beat.arg == 1 { 2.0 * c.k } else { 0.0 },
+        RUN => full + 0.35 * c.sway(0.4, 0.0) + if c.beat.arg == 1 { 1.5 * c.k } else { 0.0 },
         CHOKE => full + 2.4 * c.over(0.1, 0.3, 0.7, 1.0) * (c.since() * 9.0).sin(),
-        LAST => full + 2.0 - (9.0 + 2.0) * c.from(0.0, 0.4) + 3.0 * hump(c.from(0.5, 0.9)),
+        LAST => full + 1.5 - (9.0 + 1.5) * c.from(0.0, 0.4) + 3.0 * hump(c.from(0.5, 0.9)),
         WIPE => full - 9.0 + 0.4 * c.sway(0.3, 0.0),
         BACK => { let k = c.k; (full - 9.0) * (1.0 - c.from(0.0, 0.62)) - 3.0 * hump(((k - 0.6) / 0.22).clamp(0.0, 1.0)) + 1.6 * hump(((k - 0.8) / 0.2).clamp(0.0, 1.0)) + rest * c.from(0.6, 1.0) }
         _ => rest,
@@ -859,7 +904,8 @@ fn open(c: &Cue, i: usize) -> f32 {
     let part = [0.86, 0.86, 0.42, 0.0, 0.0, 0.42][i];
     let wide = 1.0 + 0.012 * c.sway(0.5, i as f32 * 0.21);
     match b.what {
-        OPEN => asleep.max(thrown(0.20, 0.055, 0.42, b.arg as usize)),
+        // (the two in front do not swing so far beyond it: that is where the ladle goes by)
+        OPEN => { let k = thrown(0.20, 0.055, 0.42, b.arg as usize); asleep.max(if front { k - 0.5 * (k - 1.0).max(0.0) } else { k }) }
         LOWER | LOOK | WAIT | AGAIN | LAY | DROP | FLOAT | CLING | PUSH | RISE | STIR => wide,
         SHUT if !upper(c) => { let k = c.from(0.16 + 0.05 * i as f32, 0.70 + 0.05 * i as f32); 1.0 + (asleep - 1.0) * k }
         SHUT => { let was = if c.was.what == FLARE { 0.16 } else { part }; was + (asleep - was) * c.from(0.1, 0.8) }
@@ -1017,6 +1063,13 @@ fn pose(c: &Cue, j: &mut Joints) {
         if fall > 96.0 { j.size(CRUST, Vec3::splat((1.0 - (fall - 96.0) / 13.0).max(0.02))); }
     }
 
+    // what has run out of it already: a spot on the crust in there, and then a pond, and that rises
+    let ran = poured(c);
+    let there = match b.what { LEAN => c.from(b.when + 0.04, 1.0), RUN | CHOKE | LAST | WIPE | BACK => 1.0, _ => 0.0 };
+    let wide = (ran * 2.2).min(1.0).sqrt() * there;
+    j.slide(POOL, Vec3::new(BUCKET.x, BUCKET.y + (FILLED - BUCKET.y) * ran, BUCKET.z) - HID).turn(POOL, Vec3::Y, c.t * 6.0);
+    j.size(POOL, if wide < 0.02 { Vec3::splat(0.01) } else { Vec3::new(wide, 1.0, wide) });
+
     // ---- the lid
     for (i, deg) in WAYS.into_iter().enumerate() {
         let (o, t) = outward(deg);
@@ -1046,7 +1099,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     }
     j.turn(PINION, Vec3::X, a * 4.3);
     j.turn(NEEDLE[0], SEEN, -120.0 + 220.0 * (hot / 1.25) + 2.0 * (c.now * 9.0).sin() * hot);
-    j.turn(NEEDLE[1], SEEN, -120.0 + 240.0 * c.full);
+    j.turn(NEEDLE[1], SEEN, -120.0 + 240.0 * fill(c));
     j.turn(DAMPER, Vec3::X, 50.0 * (hot - 0.5) + 4.0 * c.sway(0.2, 0.0));
 
     // ---- the lungs
@@ -1075,7 +1128,8 @@ fn pose(c: &Cue, j: &mut Joints) {
     let (over, round) = l.map_or((15.0, 4.0), |l| match sort(c, &l) { Sort::Body | Sort::Head => (l.head[0] + 2.4, l.head[1] * 0.5), Sort::Limb => (l.half.y + 1.0, 3.0), _ => (l.half.y + 4.0, l.half.x.max(l.half.z)) });
     let hub_of = |w: &Whom| w.at + w.turn * Vec3::Y * over;
     let up = Vec3::new(0.0, 196.0, 0.0);
-    let away = (up + Vec3::Y * 1.2 * c.sway(0.1, 0.0), Quat::IDENTITY, 0.2);
+    // (and as long as it has nothing to hold it is shut)
+    let away = (up + Vec3::Y * 1.2 * c.sway(0.1, 0.0), Quat::IDENTITY, 1.0);
     let (hub, tip, grip) = match (&w, b.what) {
         (None, _) | (_, STIR | CLING | PUSH | RISE) => away,
         // it has nothing to do with what is only poured
@@ -1088,7 +1142,7 @@ fn pose(c: &Cue, j: &mut Joints) {
             // (it lets them go, and stays a moment, and goes up)
             let was = whom(&Cue { beat: Beat { what: LAY, ..b }, was: b, k: 1.0, ..*c }, &l.unwrap_or(Cargo::somebody()));
             let k = c.from(0.06, 0.40);
-            ((was.at + was.turn * Vec3::Y * (over + 5.0 * c.from(0.0, 0.1))).lerp(away.0, k), was.turn.slerp(Quat::IDENTITY, c.from(0.05, 0.3)), 0.2 * k)
+            ((was.at + was.turn * Vec3::Y * (over + 5.0 * c.from(0.0, 0.1))).lerp(away.0, k), was.turn.slerp(Quat::IDENTITY, c.from(0.05, 0.3)), c.from(0.3, 0.7))
         }
         (_, FLOAT) => away,
         (Some(_), DROP) => (PORT + Vec3::Y * (over + (up.y - PORT.y - over) * c.from(0.12, 0.6)), Quat::IDENTITY, 1.0 - 0.8 * c.from(0.0, 0.16)),
@@ -1104,7 +1158,7 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.size(LINK + n, Vec3::splat((d / 4.0 + 0.5).clamp(0.01, 1.0)));
     }
     j.slide(CLAW, Vec3::NEG_Y * (far - long));
-    j.turn(REEL, Vec3::X, far * 11.0);
+    j.turn(REEL, Vec3::Z, far * 13.0);
     j.face(CLAW, tip, 1.0);
     for i in 0..6 {
         let (_, t) = outward(i as f32 * 60.0);
@@ -1272,16 +1326,16 @@ fn hold(c: &Cue, j: &Joints, hand: u8) -> Option<Grip> {
             Some(Grip { at: place(w.at, w.turn), held: h })
         }
         1 => {
-            let k = match c.beat.what { LEAN if c.done() => ((c.k - c.beat.when) * c.beat.secs / 0.45).clamp(0.0, 1.0), RUN | CHOKE => 1.0, _ => return None };
+            let k = match c.beat.what { LEAN if c.done() => ((c.k - c.beat.when) * c.beat.secs / 0.45).clamp(0.0, 1.0), RUN | CHOKE | LAST | WIPE | BACK => 1.0, _ => return None };
             let lip = j.point(POT, LIP.to_array());
-            Some(Grip { held: Held { size: Vec3::splat(0.25), ..Held::hung() }, ..Grip::new(place(stream(lip, k), Quat::IDENTITY)) })
+            Some(Grip { held: Held { size: Vec3::splat(0.25), ..Held::hung() }, ..Grip::new(place(stream(lip, LAND, k), Quat::IDENTITY)) })
         }
         _ => None,
     }
 }
 /// Where the metal is that has gone so far from the lip to where it lands: forward as fast as it came, and down faster and faster.
-fn stream(lip: Vec3, k: f32) -> Vec3 {
-    Vec3::new(lip.x + (LAND.x - lip.x) * k, lip.y + (LAND.y - lip.y) * k * k, lip.z + (LAND.z - lip.z) * k)
+fn stream(lip: Vec3, to: Vec3, k: f32) -> Vec3 {
+    Vec3::new(lip.x + (to.x - lip.x) * k, lip.y + (to.y - lip.y) * k * k, lip.z + (to.z - lip.z) * k)
 }
 
 fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
@@ -1337,17 +1391,18 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
             _ => {}
         }
     }
-    let lip = j.point(POT, [0.0, 120.0, -75.0]);
+    let lip = j.point(POT, [0.0, 120.0, -73.4]);
+    let land = Vec3::new(LAND.x, BUCKET.y + (FILLED - BUCKET.y) * poured(c), LAND.z);
     let runs = match b.what { LEAN => c.from(b.when - 0.02, 1.0), RUN => 1.0, CHOKE => 0.25 + 0.75 * (1.0 - c.over(0.0, 0.15, 0.7, 0.9)), LAST => 0.7 * (1.0 - c.from(0.1, 0.75)), _ => 0.0 };
     if runs > 0.02 {
         let far = if c.is(LEAN) { ((c.k - b.when) * b.secs / 0.45).clamp(0.0, 1.0) } else { 1.0 };
         for i in 0..4 {
-            let (p, q) = (stream(lip, i as f32 / 4.0 * far), stream(lip, (i + 1) as f32 / 4.0 * far));
+            let (p, q) = (stream(lip, land, i as f32 / 4.0 * far), stream(lip, land, (i + 1) as f32 / 4.0 * far));
             out.push(Fx { what: Stuff::Molten, at: p, way: q - p, much: 0.9 * runs * (0.94 + 0.06 * (c.now * 17.0).sin()), hue: 0xFFB648 });
         }
         if far > 0.95 {
-            out.push(Fx { what: Stuff::Sparks, at: LAND, way: Vec3::new(0.0, 34.0, -20.0), much: 1.1 * runs, hue: 0xFFC870 });
-            out.push(Fx { what: Stuff::Glow, at: LAND + Vec3::Y * 6.0, way: Vec3::X * 190.0, much: 1.2 * runs * flick, hue: 0xFFB050 });
+            out.push(Fx { what: Stuff::Sparks, at: land + Vec3::Y * 2.0, way: Vec3::new(0.0, 44.0, -20.0), much: 1.1 * runs, hue: 0xFFC870 });
+            out.push(Fx { what: Stuff::Glow, at: land + Vec3::Y * 14.0, way: Vec3::X * 190.0, much: 1.2 * runs * flick, hue: 0xFFB050 });
         }
     }
     if b.what == RAKE {

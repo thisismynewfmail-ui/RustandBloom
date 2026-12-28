@@ -1407,33 +1407,33 @@ props! {
     WALL_CHART "chart of what is in one" Study(0.25), false false [32.0 44.0 2.0] 14.0 0.1 ["fitwall"] {MODERN 0 4} goods::limbs::wall_chart;
     // ---- the machines of the yard: they have joints, and somebody runs them (`world::rigs`) ---
     SPREAD "disassembly frame" Tool, false true [121.0 204.0 100.0] 4200.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::spread::frame;
-    WEIGH_CRADLE "weighing cradle" Tool, false true [96.0 134.0 84.0] 3200.0 -0.5 ["mill"] {MODERN 0 4} super::rigs::weigh::frame;
-    HANGER "hanging frame loader" Tool, false true [110.0 176.0 110.0] 3800.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::hanger::frame;
-    VALET "stripping station" Tool, false true [116.0 150.0 100.0] 2600.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::valet::frame;
-    HOSE_CAGE "washing cage" Tool, false true [110.0 144.0 108.0] 2200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::hose::frame;
-    ASSAYER "assaying carousel" Tool, false true [230.0 190.0 230.0] 7800.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::assayer::frame;
-    PICKER "picking belt" Tool, false true [196.0 112.0 84.0] 4200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::picker::frame;
-    CROWN_LIFT "head lifter" Tool, false true [100.0 164.0 92.0] 4600.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::crown::frame;
+    WEIGH_CRADLE "weighing cradle" Tool, false true [102.0 142.0 84.0] 3200.0 -0.5 ["mill"] {MODERN 0 4} super::rigs::weigh::frame;
+    HANGER "hanging frame loader" Tool, false true [108.0 183.0 115.0] 3800.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::hanger::frame;
+    VALET "stripping station" Tool, false true [114.0 149.0 107.0] 2600.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::valet::frame;
+    HOSE_CAGE "washing cage" Tool, false true [108.0 154.0 116.0] 2200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::hose::frame;
+    ASSAYER "assaying carousel" Tool, false true [221.0 193.0 229.0] 7800.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::assayer::frame;
+    PICKER "picking belt" Tool, false true [199.0 114.0 90.0] 4200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::picker::frame;
+    CROWN_LIFT "head lifter" Tool, false true [102.0 163.0 92.0] 4600.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::crown::frame;
     WINDER "winding engine" Tool, false true [112.0 132.0 100.0] 3000.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::winder::frame;
-    STITCHER "stitching bench" Tool, false true [160.0 146.0 112.0] 6800.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::stitcher::frame;
-    CHOIR "head silo" Tool, false true [140.0 208.0 140.0] 5200.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::choir::frame;
-    LIBRARY "limb stacker" Tool, false true [176.0 204.0 76.0] 4400.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::library::frame;
-    THROAT "chain elevator" Tool, false true [76.0 256.0 76.0] 2800.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::throat::frame;
-    JAW "jaw crusher" Tool, false true [132.0 190.0 128.0] 5200.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::jaw::frame;
-    TEETH "shredder" Tool, false true [132.0 160.0 116.0] 4800.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::teeth::frame;
-    SEPARATOR "separating drum" Tool, false true [184.0 142.0 104.0] 3800.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::separator::frame;
-    BOX_PRESS "compactor" Tool, false true [176.0 176.0 132.0] 6400.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::compactor::frame;
-    HAMMER "drop forge" Tool, false true [140.0 216.0 116.0] 6000.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::hammer::frame;
-    STACKER "bale stacker" Tool, false true [140.0 176.0 140.0] 3600.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::stacker::frame;
-    MAGNET "claw crane" Tool, false false [150.0 150.0 150.0] 4200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::grab::frame;
-    CRUCIBLE "tilting crucible" Tool, false true [172.0 196.0 172.0] 9000.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::crucible::frame;
-    LADLE "ladle crane" Tool, false false [320.0 216.0 120.0] 7000.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::ladle::frame;
-    CASTER "casting wheel" Tool, false true [176.0 96.0 176.0] 4600.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::caster::frame;
-    QUENCH "quenching tank" Tool, false true [136.0 136.0 100.0] 2400.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::quench::frame;
-    SUMP "sump" Tool, false true [200.0 170.0 96.0] 0.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::sump::frame;
+    STITCHER "stitching bench" Tool, false true [160.0 144.0 110.0] 6800.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::stitcher::frame;
+    CHOIR "head silo" Tool, false true [141.0 208.0 131.0] 5200.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::choir::frame;
+    LIBRARY "limb stacker" Tool, false true [178.0 207.0 76.0] 4400.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::library::frame;
+    THROAT "chain elevator" Tool, false true [76.0 261.0 76.0] 2800.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::throat::frame;
+    JAW "jaw crusher" Tool, false true [132.0 196.0 134.0] 5200.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::jaw::frame;
+    TEETH "shredder" Tool, false true [134.0 152.0 121.0] 4800.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::teeth::frame;
+    SEPARATOR "separating drum" Tool, false true [186.0 143.0 104.0] 3800.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::separator::frame;
+    BOX_PRESS "compactor" Tool, false true [178.0 177.0 136.0] 6400.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::compactor::frame;
+    HAMMER "drop forge" Tool, false true [147.0 210.0 116.0] 6000.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::hammer::frame;
+    STACKER "bale stacker" Tool, false true [148.0 175.0 135.0] 3600.0 -0.6 ["mill"] {MODERN 0 4} super::rigs::stacker::frame;
+    MAGNET "claw crane" Tool, false false [203.0 221.0 114.0] 4200.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::grab::frame;
+    CRUCIBLE "tilting crucible" Tool, false true [174.0 209.0 176.0] 9000.0 -0.9 ["mill"] {MODERN 0 4} super::rigs::crucible::frame;
+    LADLE "ladle crane" Tool, false false [319.0 224.0 118.0] 7000.0 -0.8 ["mill"] {MODERN 0 4} super::rigs::ladle::frame;
+    CASTER "casting wheel" Tool, false true [176.0 101.0 180.0] 4600.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::caster::frame;
+    QUENCH "quenching tank" Tool, false true [139.0 135.0 107.0] 2400.0 -0.7 ["mill"] {MODERN 0 4} super::rigs::quench::frame;
+    SUMP "sump" Tool, false true [208.0 172.0 103.0] 0.0 -1.0 ["mill"] {MODERN 0 4} super::rigs::sump::frame;
     RAIL_FORK "rail points" Tool, false false [70.0 36.0 60.0] 900.0 -0.3 ["mill"] {MODERN 0 4} super::rigs::points::frame;
     BELT_LINE "moving belt" Tool, false true [96.0 34.0 40.0] 420.0 -0.3 ["mill"] {MODERN 0 4} super::rigs::belts::frame;
-    CONSOLE "control desk" Tool, false true [110.0 70.0 48.0] 2600.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::frame;
+    CONSOLE "control desk" Tool, false true [109.0 68.0 52.0] 2600.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::frame;
     STOP_POST "emergency stop" Tool, false true [16.0 46.0 14.0] 60.0 -0.2 ["mill"] {MODERN 0 4} super::rigs::desk::stop;
     TWINNER "duplicating cradle" Tool, false true [150.0 112.0 90.0] 12000.0 -0.6 ["headwork"] {MODERN 0 4} super::rigs::twinner::frame;
     READER "reading chair" Tool, false true [84.0 104.0 84.0] 6400.0 -0.7 ["headwork"] {MODERN 0 4} super::rigs::reader::frame;
@@ -1935,7 +1935,9 @@ mod tests {
             let wide = lo.x.abs().max(hi.x) * 2.0;
             let deep = lo.z.abs().max(hi.z) * 2.0;
             let off = |a: f32, b: f32| (a - b).abs() > 2.0 + b * 0.06;
-            if off(wide, d.size[0]) || off(hi.y, d.size[1]) || off(deep, d.size[2]) || lo.y < -0.9 && d.solid {
+            // (whoever is let down through the floor in it can see where to)
+            let down = crate::world::rig::of(k as u16).is_some_and(|r| r.ports.iter().any(|q| q.at[1] < 0.0));
+            if off(wide, d.size[0]) || off(hi.y, d.size[1]) || off(deep, d.size[2]) || lo.y < -0.9 && d.solid && !down {
                 eprintln!("{}: says {:?}, is {wide:.1} {:.1} {deep:.1}, foot at {:.1}", d.name, d.size, hi.y, lo.y);
                 bad += 1;
             }

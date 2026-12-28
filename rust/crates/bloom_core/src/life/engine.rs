@@ -23,7 +23,7 @@ use crate::rng::{hash, Rng};
 use crate::time::{DAY, HOUR};
 use crate::world::berths;
 use crate::world::props::{p, Prop, DEFS};
-use crate::world::rig::{self, Beat, Cargo, Cue, Does, Rig, Touch, IDLE};
+use crate::world::rig::{self, Beat, Cargo, Does, Rig, Touch, IDLE};
 use glam::{Affine3A, Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -150,9 +150,7 @@ impl Station {
         if plan.is_empty() {
             return false;
         }
-        let was = self.beat();
-        (self.way, self.was, self.beats, self.i, self.t, self.did, self.dice) = (way, was, plan, 0, 0.0, false, dice);
-        (self.rest, self.looks) = (0.0, 0.0);
+        self.sets_out(way, plan, dice, Some(*c));
         true
     }
     /// So many seconds on, and what has happened meanwhile, in order.
@@ -180,26 +178,11 @@ impl Station {
                 return out;
             }
             left -= b.secs - self.t;
-            (self.was, self.t, self.did) = (b, 0.0, false);
-            self.i += 1;
-            if self.i as usize >= self.beats.len() {
-                (self.beats, self.i) = (vec![], 0);
-                self.count += 1;
+            if !self.goes_over() {
                 out.push(Moment::Through);
                 return out;
             }
             out.push(Moment::Begins(self.i));
-        }
-    }
-    /// What there is to be seen of it, but for who looks on and who speaks.
-    pub fn cue(&self, load: Option<Cargo>) -> Cue {
-        let b = self.beat();
-        Cue {
-            t: self.own, now: self.own, run: self.run, beat: b,
-            k: if self.idle() { (self.own / 6.0).fract() } else { (self.t / b.secs.max(0.05)).clamp(0.0, 1.0) },
-            was: if self.idle() { b } else { self.was },
-            dice: self.dice, load, heat: self.heat, full: self.full, jam: self.jam, way: self.way,
-            ..Cue::default()
         }
     }
 }
@@ -816,7 +799,7 @@ impl Stage {
                 match self.engines.near.get_mut(&q.id) {
                     Some(a) => (a.q, a.at) = (q, at),
                     None => {
-                        let st = Station { kind: q.kind, run: 0.4, own: (q.id % 997) as f32 * 0.31, dice: q.id, ..Station::default() };
+                        let st = Station { kind: q.kind, run: 0.4, own: (q.id % 997) as f32 * 0.31, dice: q.id, seed: q.id, ..Station::default() };
                         self.engines.near.insert(q.id, Alive { fill: q.fill, q, rig, at, st, was: (0, -1.0), cargo: None, awake: u64::MAX, cross: None, eyed: (0, 0.0) });
                     }
                 }
@@ -922,7 +905,7 @@ impl Stage {
         let before = std::mem::replace(&mut a.awake, on);
         let rest = a.st.rest;
         // (each of them takes a breath in between, and none the same)
-        let mut again = |least: f32| rest > least + 5.0 * crate::rng::hash01(a.q.id as u64, &[a.st.count as i64, 0x4E57]);
+        let again = |least: f32| rest > least + 5.0 * crate::rng::hash01(a.q.id as u64, &[a.st.count as i64, 0x4E57]);
         let begun = now == GOING && was != GOING;
         match a.q.kind {
             p::WAKING_FRAME if before != u64::MAX && on & !before != 0 => Some((0, (on & !before).trailing_zeros() as u8)),
@@ -1093,6 +1076,10 @@ mod tests {
     /// One of them, standing in a works; and so many in it who are only heads, awake.
     fn seated(kind: u16, n: usize) -> (Society, Prop, Vec<Id>, Place) {
         let (mut s, w, _) = both();
+        // (somebody has come in who asks for it, with a bag and enough money)
+        let t = s.clock.t;
+        let m = s.p_mut(PLAYER);
+        (m.died, m.born, m.bag, m.coins) = (None, t - 30.0 * 48.0 * DAY, super::super::item::Bag::sized(super::super::hands::BAG), 900.0);
         let at = s.entry(w);
         let q = Prop { id: 0x5EA7, kind, pos: at, yaw: 0.7, culture: 2, tier: 2, fill: 1.0, ..Prop::default() };
         let v: Vec<Id> = (0..n).map(|i| {
@@ -1153,6 +1140,8 @@ mod tests {
         let friend = s.people.iter().find(|q| q.id > PLAYER && q.alive() && !q.made()).expect("somebody").id;
         for (a, b) in [(id, friend), (friend, id)] { let t = s.p_mut(a).tie_mut(b, now); (t.like, t.known) = (0.8, 0.9) }
         s.p_mut(id).droid.as_mut().expect("made").dread = 0.8;
+        assert!(s.may_be_asked(&q, Op::Wipe, PLAYER).is_err(), "there is nothing in there yet");
+        s.p_mut(id).remember(Memory { when: now - DAY, act: Deed::Hit, by: 5, to: id, place: 0, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
         done(&mut s, &q, Op::Wipe, PLAYER);
         let a = s.p(id);
         let d = a.droid.as_ref().expect("made");

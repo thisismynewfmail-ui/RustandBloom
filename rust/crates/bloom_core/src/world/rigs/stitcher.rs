@@ -834,6 +834,13 @@ struct Fetch {
     yaw: f32,
     open: f32,
 }
+/// From the first of four places to the last, by way of the others, and round the corners.
+fn along(p: [Vec3; 4], k: f32) -> Vec3 {
+    let x = (k * 3.0).clamp(0.0, 2.999);
+    let (i, t) = (x as usize, x.fract());
+    let (a, b, c, d) = (p[i.saturating_sub(1)], p[i], p[i + 1], p[(i + 2).min(3)]);
+    0.5 * (2.0 * b + (c - a) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t * t + (3.0 * b - a - 3.0 * c + d) * t * t * t)
+}
 fn fetching(c: &Cue, l: &Cargo) -> Fetch {
     let b = c.beat;
     let idle = 6.0 + 34.0 * c.sway(0.0105, 0.05);
@@ -847,7 +854,7 @@ fn fetching(c: &Cue, l: &Cargo) -> Fetch {
     let free = |round: f32, wrist: Vec3| Fetch { round, part: (wrist - Vec3::Y * 9.6, Quat::IDENTITY), wrist, up: Vec3::Y, yaw: 0.0, open: 0.45 + 0.1 * c.sway(0.15, 0.0) };
     // where it waits, with nothing in it; and the way in there and out again, for its wrist: round behind the wall, and through the strips
     let waits = Vec3::new(30.0, 106.0, 0.0);
-    let way = |k: f32, a: Vec3| { let p = [a, Vec3::new(41.0, 97.0, 18.0), Vec3::new(54.0, 91.0, 32.0), COLD + Vec3::Y * far]; let x = (k * 3.0).clamp(0.0, 2.999); let (i, t) = (x as usize, x.fract()); let v = |i: i32| p[i.clamp(0, 3) as usize]; let i = i as i32; let (p0, p1, p2, p3) = (v(i - 1), v(i), v(i + 1), v(i + 2)); 0.5 * ((2.0 * p1) + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t) };
+    let way = |k: f32, a: Vec3| along([a, Vec3::new(41.0, 97.0, 18.0), Vec3::new(54.0, 91.0, 32.0), COLD + Vec3::Y * far], k);
     let into = |k: f32| Fetch { open: 0.8, ..free(AT_WORK, way(ease(k), waits)) };
     let out = |k: f32| by((way(1.0 - ease(k), SHOWN + hangs * Vec3::Y * far) - hangs * Vec3::Y * far, hangs), 0.0);
     let grab = |k: f32| by((COLD, hangs), 0.8 * (1.0 - k));
@@ -1202,7 +1209,10 @@ fn pose(c: &Cue, j: &mut Joints) {
     // what is left of that on them, until it has been drawn tight
     let o = KNOT;
     let (p, way, big) = match (what, seat(c.beat.arg)) {
-        (SEW, Some(s)) => { let head = s == Seat::Head; (at + r * if head { Vec3::NEG_Y * 0.4 } else { l.socket(s) + lying(s) * 0.8 }, r * if head { Vec3::NEG_Y } else { lying(s) }, (if s.arm() { 0.95 } else if head { 0.8 } else { 1.05 }) * c.from(0.10, 0.60) * (1.0 - c.from(0.78, 0.92))) }
+        (SEW, Some(s)) => {
+            let (from, way, big) = if s == Seat::Head { (Vec3::NEG_Y * 0.4, Vec3::NEG_Y, 0.8) } else { (l.socket(s) + lying(s) * 0.8, lying(s), if s.arm() { 0.95 } else { 1.05 }) };
+            (at + r * from, r * way, big * c.from(0.10, 0.60) * (1.0 - c.from(0.78, 0.92)))
+        }
         _ => (LIES - lean(LEAN) * Vec3::Y * 6.0, Vec3::NEG_Y, 0.0),
     };
     j.slide(SEAM, p - o).size(SEAM, Vec3::splat(big.max(0.01)));

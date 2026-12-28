@@ -31,7 +31,7 @@ use super::person::Id;
 use super::society::Society;
 use crate::droid::press::Press;
 use crate::droid::{Droid, Lump, Seat};
-use crate::world::rig::{Beat, Cargo, IDLE};
+use crate::world::rig::{Beat, Before, Cargo, Cue, IDLE, REST};
 use floor::Floor;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
@@ -97,6 +97,10 @@ pub mod done {
     pub const JUDGED: u8 = 4;
     pub const OPENED: u8 = 8;
     pub const SORTED: u8 = 16;
+    /// there is a number on them: they belong to the house, and are to be let down
+    pub const HIRED: u8 = 32;
+    /// the box has been told to leave the head out of it
+    pub const HEADED: u8 = 64;
 }
 
 /// Where it is.
@@ -162,6 +166,11 @@ pub struct Load {
     /// what a machine has to know of it; worked out again whenever something has been done to it
     #[serde(skip)]
     pub cargo: Option<Cargo>,
+    #[serde(skip)]
+    pub to: u8,
+    /// which machines have had no use for it: a bit for each
+    #[serde(skip)]
+    pub passed: u64,
 }
 fn still() -> [f32; 4] {
     [0.0, 0.0, 0.0, 1.0]
@@ -182,6 +191,7 @@ pub enum Why {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Halt {
     pub by: Id,
+    /// seconds of the plant (`Mill::t`): when that was; or, if somebody is only playing with it, until when
     pub since: f64,
     pub why: Why,
 }
@@ -219,10 +229,17 @@ pub struct Station {
     pub rest: f32,
     #[serde(skip)]
     pub looks: f32,
+    /// dice that are never thrown again: how it idles is its own affair. How it stood when it left off with what it did before; and whoever it has, or had until just now
+    #[serde(skip)]
+    pub seed: u32,
+    #[serde(skip)]
+    pub before: Option<Before>,
+    #[serde(skip)]
+    pub had: Option<Cargo>,
 }
 impl Default for Station {
     fn default() -> Station {
-        Station { kind: 0, way: 0, beats: vec![], i: 0, t: 0.0, did: false, was: Beat::new(IDLE, 6.0), dice: 1, own: 0.0, run: 0.0, halt: None, heat: 0.0, full: 0.0, jam: 0.0, hands: [0; 8], count: 0, asked: None, rest: 0.0, looks: 0.0 }
+        Station { kind: 0, way: 0, beats: vec![], i: 0, t: 0.0, did: false, was: Beat::new(IDLE, 6.0), dice: 1, own: 0.0, run: 0.0, halt: None, heat: 0.0, full: 0.0, jam: 0.0, hands: [0; 8], count: 0, asked: None, rest: 0.0, looks: 0.0, seed: 1, before: None, had: None }
     }
 }
 impl Station {
@@ -234,6 +251,52 @@ impl Station {
         // (whatever stays as it was put is told how that is: one more than the way it went)
         let lever = matches!(self.kind, crate::world::props::p::STOP_POST | crate::world::props::p::CONSOLE | crate::world::props::p::RAIL_FORK);
         self.beats.get(self.i as usize).copied().unwrap_or(Beat { arg: if lever { 1 + self.way } else { 0 }, ..Beat::new(IDLE, 6.0) })
+    }
+    /// It begins with something, from wherever it stands: from where it rests, or, if it has only just come to the end of the one before, from there.
+    pub fn sets_out(&mut self, way: u8, plan: Vec<Beat>, dice: u32, load: Option<Cargo>) {
+        if self.idle() && self.rest >= REST {
+            (self.was, self.before) = (self.beat(), Some(Before { was: self.beat(), k: (self.own / 6.0).fract(), dice: self.seed, load: None }));
+        } else if !self.idle() {
+            self.breaks_off();
+        }
+        (self.way, self.beats, self.i, self.t, self.did, self.dice) = (way, plan, 0, 0.0, false, dice);
+        (self.rest, self.looks, self.had) = (0.0, 0.0, load);
+    }
+    /// The next beat. False, if that was the last.
+    pub fn goes_over(&mut self) -> bool {
+        let was = self.was;
+        (self.was, self.before) = (self.beat(), None);
+        (self.i, self.t, self.did) = (self.i + 1, 0.0, false);
+        if (self.i as usize) < self.beats.len() {
+            return true;
+        }
+        self.before = Some(Before { was, k: 1.0, dice: self.dice, load: self.had });
+        (self.beats, self.i, self.rest) = (vec![], 0, 0.0);
+        self.count += 1;
+        false
+    }
+    /// Whatever it was at has been taken away from it. It goes back from where it is.
+    pub fn breaks_off(&mut self) {
+        let b = self.beat();
+        (self.was, self.before) = (b, Some(Before { was: self.was, k: (self.t / b.secs.max(0.05)).clamp(0.0, 1.0), dice: self.dice, load: self.had }));
+        (self.beats, self.i, self.t, self.did, self.rest) = (vec![], 0, 0.0, false, 0.0);
+    }
+    /// What there is to be seen of it, but for who looks on and who speaks. `load`: what is in its first hand. (When it has given that away it goes on as if it knew still how large it was, until it is
+    /// through.)
+    pub fn cue(&self, load: Option<Cargo>) -> Cue {
+        let (b, idle) = (self.beat(), self.idle());
+        let long = idle && self.rest > REST;
+        Cue {
+            t: self.own, now: self.own, run: self.run, beat: b,
+            k: if idle { (self.own / 6.0).fract() } else { (self.t / b.secs.max(0.05)).clamp(0.0, 1.0) },
+            was: if long { b } else { self.was },
+            before: if long { None } else { self.before },
+            into: idle.then_some(self.rest),
+            dice: if idle { self.seed } else { self.dice },
+            load: load.or(if idle { None } else { self.had }),
+            heat: self.heat, full: self.full, jam: self.jam, way: self.way,
+            ..Cue::default()
+        }
     }
     /// How many seconds there are still to go.
     pub fn left(&self) -> f32 {

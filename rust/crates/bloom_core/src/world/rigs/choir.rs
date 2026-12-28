@@ -792,6 +792,11 @@ fn hush(c: &Cue, r: usize) -> (f32, f32) {
     }
 }
 
+/// How much of a murmur there is among them: when the lamps are out in a ring that ring is quiet.
+pub fn murmurs(c: &Cue) -> f32 {
+    1.0 - (0..5).map(|r| hush(c, r).0).sum::<f32>() * 0.19
+}
+
 /// The place of the one who sits there, whoever it is.
 fn sits(j: &Joints, i: usize) -> Grip {
     let (r, a) = ((i / 8).min(4), (i % 8) as f32 * 45.0);

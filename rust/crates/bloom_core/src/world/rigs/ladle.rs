@@ -5,6 +5,10 @@
 //! other, and nobody has ever thought of a reason for that. It fetches what the crucible has to give, and takes it down to the wheel. It spills. There
 //! is a line on the floor of what it has spilt, and whoever is wise walks beside that line.
 //!
+//! At home it has a bed of brick with embers in it, before the crucible, and there it waits with its mouth held out, as they do who are used to being fed.
+//! It is as well to know how it stands there: the crucible is behind the rails, at the end where it takes hold, and its lip hangs over the bucket; the
+//! wheel is behind them too, at the other end; and people are before them.
+//!
 //! There is a cabin to it, with a seat, and levers, and a lamp. The levers move. There is a pair of gloves on them. If there is somebody in its way it
 //! stops over them, and comes down a little, and one can hear it boil.
 
@@ -46,6 +50,11 @@ const CRUST: u8 = 14;
 const CRACK: u8 = 15;
 /// the three chains: which way each of them hangs; and their links, from below
 const CHAIN: [u8; 3] = [20, 21, 22];
+/// what they hang from: a star that turns, under something that goes across; the wheel that turns the one, and the ram that pushes the other
+const SLED: u8 = 23;
+const STAR: u8 = 24;
+const PINION: u8 = 25;
+const PUSH: [u8; 2] = [26, 27];
 const LINK: [u8; 3] = [30, 45, 60];
 const LINKS: [u8; 3] = [10, 10, 19];
 const LEVER: u8 = 85;
@@ -60,8 +69,8 @@ const PITCH: f32 = 9.0;
 /// How high the rails are, and how far apart.
 const RAIL: f32 = 196.0;
 const WIDE: f32 = 42.0;
-/// Where the chains come out of what winds them, against the middle of that: two on either side, and the third behind.
-const FROM: [Vec3; 3] = [Vec3::new(0.0, 189.0, -24.0), Vec3::new(0.0, 189.0, 24.0), Vec3::new(-39.0, 189.0, 0.0)];
+/// Where the chains come out of the star, against the middle of that: two on either side, and the third behind.
+const FROM: [Vec3; 3] = [Vec3::new(0.0, 183.0, -24.0), Vec3::new(0.0, 183.0, 24.0), Vec3::new(-33.0, 183.0, 0.0)];
 /// The bucket hangs by two pins. All of it is said from the middle between those: here they are as it is drawn.
 const PIN: Vec3 = Vec3::new(0.0, 55.0, 0.0);
 /// How high over them the metal stands, where the lip is, where the third chain takes hold, and how high the yoke is.
@@ -78,8 +87,10 @@ const GLOWS: [u32; 5] = [0x9A3A14, 0xD8601E, 0xF89A40, 0xFFC868, 0xFFE0A0];
 /// Where it takes the metal, and where it gives it; how high the pins are when it waits, and when it goes over somebody.
 const IN: Vec3 = Vec3::new(-120.0, 64.0, 0.0);
 const OUT: Vec3 = Vec3::new(120.0, 84.0, 0.0);
-const LOW: f32 = 55.0;
+const LOW: f32 = 46.6;
 const HIGH: f32 = 119.0;
+/// How far it keeps out of the way of the crucible, whose lip hangs over it there.
+const ASIDE: f32 = 12.0;
 /// How high over the place it pours into the lip is when it begins to tip.
 const ABOVE: f32 = 48.0;
 
@@ -101,23 +112,70 @@ pub fn frame(m: &mut M, s: &Look, f: f32) {
     m.joint(CRAB, [0.0, RAIL, 0.0], |m| {
         crab(m, &k, on);
         cabin(m, &k, on);
-        for i in 0..3 {
-            let long = LINKS[i] as f32 * PITCH;
-            m.joint(CHAIN[i], FROM[i].to_array(), |m| {
-                for n in 0..LINKS[i] {
-                    link(m, LINK[i] + n, FROM[i] - Vec3::Y * (long - (n as f32 + 0.5) * PITCH), n, if i == 2 { 1.7 } else { 2.5 });
+        m.ram(PUSH[0], PUSH[1], RAM[0].to_array(), RAM[1].to_array(), 1.8, k.joint, W);
+        m.joint(SLED, [0.0, 191.5, 0.0], |m| {
+            sled(m, &k);
+            m.joint(STAR, [0.0, 184.0, 0.0], |m| {
+                star(m, &k);
+                for i in 0..3 {
+                    let long = LINKS[i] as f32 * PITCH;
+                    m.joint(CHAIN[i], FROM[i].to_array(), |m| {
+                        for n in 0..LINKS[i] {
+                            link(m, LINK[i] + n, FROM[i] - Vec3::Y * (long - (n as f32 + 0.5) * PITCH), n, if i == 2 { 1.7 } else { 2.5 });
+                        }
+                    });
                 }
-            });
-        }
-        m.joint(SWING, [0.0, FROM[0].y, 0.0], |m| {
-            m.joint(YAW, PIN.to_array(), |m| {
-                yoke(m, &k);
-                m.joint(BUCKET, PIN.to_array(), |m| bucket(m, &k, on));
+                m.joint(SWING, [0.0, FROM[0].y, 0.0], |m| {
+                    m.joint(YAW, PIN.to_array(), |m| {
+                        yoke(m, &k);
+                        m.joint(BUCKET, PIN.to_array(), |m| bucket(m, &k, on));
+                    });
+                });
             });
         });
     });
 }
+/// What pushes the carriage across: from the truck on the far side to its edge.
+const RAM: [Vec3; 2] = [Vec3::new(0.0, 193.0, 37.0), Vec3::new(0.0, 193.0, 17.0)];
 
+/// A carriage that hangs on the two beams by four claws, and can go a little to the side on them.
+fn sled(m: &mut M, k: &Skin) {
+    let y = 191.6;
+    m.taper([-19.0, y, 0.0], [19.0, y, 0.0], [4.0, 24.0], [4.0, 24.0], 0.0, k.plate, k.coat);
+    for x in LR {
+        m.taper([x * 18.0, y, -18.0], [x * 18.0, y, 18.0], [10.0, 3.6], [10.0, 3.6], 0.0, k.joint, W);
+        for z in LR {
+            // a claw on either side of the beam, and a wheel in each that runs on the edge of it
+            m.horn(&[[x * 23.4, y - 1.0, z * 12.0], [x * 23.8, y + 5.0, z * 12.0], [x * 22.6, y + 9.6, z * 12.0], [x * 20.4, y + 11.6, z * 12.0]], &[2.0, 1.7, 1.4, 0.5], 4, k.bone, k.tint);
+            m.round([x * 21.8, y + 3.4, z * 6.6], [x * 24.4, y + 3.4, z * 6.6], 2.6, 2.6, 6, "brushed", W);
+        }
+    }
+    m.lathe([0.0, 186.6, 0.0], [0.0, 1.0, 0.0], &[[9.0, 0.0], [13.0, 0.6], [13.6, 3.4], [11.0, 4.0]], 10, k.joint, W);
+    // what turns the ring: a motor on end, and a small wheel under it
+    let o = [14.4, 0.0, 14.4];
+    m.round([o[0], 189.4, o[2]], [o[0], 195.6, o[2]], 3.8, 3.2, 8, "greeble_dark", W);
+    m.gut(&[[o[0], 195.0, o[2]], [10.0, 199.0, 19.0], [2.0, 198.0, 24.0], [-6.0, 196.0, 30.0]], 0.9, "cable_red", W);
+    m.joint(PINION, [o[0], 187.6, o[2]], |m| m.cog([o[0], 187.6, o[2]], [0.0, 1.0, 0.0], 3.4, 2.6, 8, "brass", OILED));
+}
+/// Three arms on a ring with teeth, and at the end of each a mouth that a chain comes out of.
+fn star(m: &mut M, k: &Skin) {
+    m.lathe([0.0, 181.0, 0.0], [0.0, 1.0, 0.0], &[[0.0, 0.0], [7.0, 0.4], [11.0, 2.4], [11.6, 5.4]], 10, k.plate, k.coat);
+    m.cog([0.0, 187.6, 0.0], [0.0, 1.0, 0.0], 15.0, 2.2, 17, "brass", OILED);
+    for (i, p) in FROM.into_iter().enumerate() {
+        let out = Vec3::new(p.x, 0.0, p.z).normalize();
+        let o = Vec3::new(p.x, 184.0, p.z);
+        m.bone((out * 8.0 + Vec3::Y * 184.0).into(), (o - out * 2.0).into(), 2.8, k.bone, k.tint);
+        let wide = if i == 2 { 6.0 } else { 8.0 };
+        m.taper([p.x, 180.6, p.z], [p.x, 187.0, p.z], [wide, wide], [wide * 0.72, wide * 0.72], 0.0, k.plate, k.coat);
+        m.b(p.x, 179.6, p.z, wide + 1.0, 1.4, wide + 1.0, k.joint);
+        // (a rib from each of them to the next, so that they do not give)
+        let n = FROM[(i + 1) % 3];
+        if i != 0 { m.horn(&[[p.x, 183.0, p.z], [(p.x + n.x) * 0.36, 182.0, (p.z + n.z) * 0.36], [n.x, 183.0, n.z]], &[1.1, 1.4, 1.1], 4, k.bone, k.tint.scale(0.92)); }
+    }
+}
+
+/// How far out the wire is on which the cable runs.
+const WIRE: f32 = -57.4;
 /// A back along the ceiling, and ribs that come down from it and hold two rails.
 fn track(m: &mut M, k: &Skin, on: bool) {
     m.spine([-157.0, 219.0, 0.0], [157.0, 219.0, 0.0], 22, 6.6, [0.0, -1.0, 0.0], 0.0, k.bone, k.tint.scale(0.9));
@@ -146,30 +204,33 @@ fn track(m: &mut M, k: &Skin, on: bool) {
             m.round([e * 149.0, RAIL + 6.0, z], [e * 147.0, RAIL + 6.0, z], 3.4, 3.2, 8, "rubber", RUB);
             m.b(e * 158.0, RAIL - 5.0, 0.0, 3.0, 8.0, 88.0, k.joint);
         }
-        // what runs along it
-        let line: Vec<[f32; 3]> = (0..=17).map(|i| [(i as f32 - 8.5) * 18.2, RAIL - 10.4 - 2.6 * ((i % 2) as f32), q * (WIDE + 5.0)]).collect();
+        // what runs along it (on the one side only as far as the crucible, that would have it down)
+        let from = if q > 0.0 { 8 } else { 0 };
+        let line: Vec<[f32; 3]> = (from..=17).map(|i| [(i as f32 - 8.5) * 18.2, RAIL - 10.4 - 2.6 * ((i % 2) as f32), q * (WIDE + 7.4)]).collect();
         m.horn(&line, &[1.5], 5, if q > 0.0 { k.hose } else { "bio_conduit" }, W);
-        for i in 0..8 {
+        for i in from / 2..8 {
             let x = (i as f32 - 3.5) * 36.4;
-            m.taper([x, RAIL - 7.4, q * (WIDE + 3.0)], [x, RAIL - 12.6, q * (WIDE + 5.0)], [1.6, 0.8], [2.0, 4.2], 0.0, k.joint, W);
+            m.taper([x, RAIL - 7.4, q * (WIDE + 3.0)], [x, RAIL - 12.6, q * (WIDE + 7.4)], [1.6, 0.8], [2.0, 4.2], 0.0, k.joint, W);
         }
     }
     // a wire for the cable that goes along with it
-    m.horn(&[[-156.0, RAIL + 9.0, -52.0], [156.0, RAIL + 9.0, -52.0]], &[0.5], 4, "brushed", W);
+    m.horn(&[[-156.0, RAIL + 9.0, WIRE], [156.0, RAIL + 9.0, WIRE]], &[0.5], 4, "brushed", W);
     for x in [-155.0f32, 155.0] {
-        m.horn(&[[x, RAIL + 9.0, -53.0], [x * 1.01, RAIL + 9.0, -42.0]], &[1.2], 5, k.joint, W);
+        m.horn(&[[x, RAIL + 9.0, WIRE - 1.0], [x * 1.01, RAIL + 9.0, -42.0]], &[1.2], 5, k.joint, W);
     }
     for i in 0..7 {
         // (loops of it, that are drawn out and pushed together)
         let x = -155.0 + i as f32 * 20.0;
-        let a = [x, RAIL + 9.0, -52.0];
+        let a = [x, RAIL + 9.0, WIRE];
         m.joint(LOOP + i, a, |m| {
-            m.horn(&[[x, RAIL + 8.6, -52.0], [x + 1.2, RAIL - 1.0, -52.4], [x + 5.0, RAIL - 9.0, -52.8], [x + 10.0, RAIL - 11.4, -53.0], [x + 15.0, RAIL - 9.0, -52.8], [x + 18.8, RAIL - 1.0, -52.4], [x + 20.0, RAIL + 8.6, -52.0]], &[1.5], 5, "cable_black", W);
+            let at = |a: f32, y: f32, z: f32| [x + a, RAIL + y, WIRE - z];
+            m.horn(&[at(0.0, 8.6, 0.0), at(1.2, -1.0, 0.2), at(5.0, -9.0, 0.4), at(10.0, -11.4, 0.5), at(15.0, -9.0, 0.4), at(18.8, -1.0, 0.2), at(20.0, 8.6, 0.0)], &[1.5], 5, "cable_black", W);
         });
     }
+    bed_of_it(m, k, on);
     // ---- and on the floor, what it has lost on the way
     let look = m.s.clone();
-    for i in 0..13 {
+    for i in 1..13 {
         let h = |n: i64| look.h(40 + i * 5 + n);
         let (x, z, r) = (-128.0 + i as f32 * 17.5 + 8.0 * h(0), (h(1) - 0.5) * 24.0, 3.0 + 5.0 * h(2));
         let (hot, from) = (on && h(4) > 0.45, m.q.len());
@@ -182,6 +243,26 @@ fn track(m: &mut M, k: &Skin, on: bool) {
         if h(3) > 0.4 {
             m.lathe([x + r * 1.5, 0.0, z + r * (h(1) - 0.3) * 2.0], [0.0, 1.0, 0.0], &[[1.8, 0.0], [1.0, 0.6], [0.0, 0.6]], 5, "clinker", W);
         }
+    }
+}
+
+/// Where it comes down when it is at home: a ring of brick with embers in it, and four horns that lead it in, one of them longer than the others. It has
+/// come down there so often that each of them has been worn thin on the inside.
+fn bed_of_it(m: &mut M, k: &Skin, on: bool) {
+    let o = Vec3::new(IN.x, 0.0, -ASIDE);
+    m.lathe(o.into(), [0.0, 1.0, 0.0], &[[30.0, 0.0], [29.4, 3.0], [25.6, 3.6], [24.4, 1.0]], 14, "soot_brick", W);
+    m.glow = on;
+    let from = m.q.len();
+    m.lathe(o.into(), [0.0, 1.0, 0.0], &[[24.6, 1.0], [12.0, 0.5], [0.0, 0.4]], 10, if on { "ember" } else { "ash" }, if on { hx(0xB86038) } else { W });
+    for q in &mut m.q[from..] {
+        q.uv = q.p.map(|v| Vec2::new(v.x, v.z) / 32.0);
+    }
+    m.glow = false;
+    for i in 0..4 {
+        let (s, c) = ((i as f32 + 0.5) * TAU / 4.0).sin_cos();
+        let (at, tall) = (|r: f32, y: f32| (o + Vec3::new(c * r, y, s * r)).to_array(), if i == 2 { 1.5 } else { 1.0 });
+        m.horn(&[at(28.4, 1.0), at(27.8, 7.0), at(29.4, 13.0 * tall), at(33.6, 18.0 * tall)], &[3.6, 2.7, 2.1, 0.7], 6, k.bone, k.tint);
+        m.taper(at(30.0, 0.7), at(29.4, 5.0), [8.0, 8.0], [5.4, 5.4], (i as f32 + 0.5) * -90.0, k.joint, W);
     }
 }
 
@@ -198,8 +279,9 @@ fn crab(m: &mut M, k: &Skin, on: bool) {
                 m.lathe([o[0], o[1], o[2] - 1.4], [0.0, 0.0, 1.0], &[[0.0, -2.6], [5.4, -2.6], [5.4, 3.4], [7.0, 3.4], [7.0, 5.0], [0.0, 5.0]], 10, "steel", W);
                 m.taper([o[0] - 3.0, o[1], o[2] - 4.4], [o[0] + 3.0, o[1], o[2] - 4.4], [1.4, 1.0], [1.4, 1.0], 0.0, k.joint, W);
             });
-            // brushes that take the current, and a guard that pushes away whatever lies on the rail
-            m.taper([e * 31.0, y + 5.0, q * WIDE], [e * 35.0, y + 0.6, q * WIDE], [6.0, 7.0], [2.0, 8.0], 0.0, "hazard", W);
+            // brushes that take the current, and a guard that pushes away whatever lies on the rail (before the cabin, where there is one)
+            let e = if e > 0.0 && q < 0.0 { 2.14 } else { e };
+            m.taper([e * 31.0, y + 5.0, q * WIDE], [e * 31.0 + e.signum() * 4.0, y + 0.6, q * WIDE], [6.0, 7.0], [2.0, 8.0], 0.0, "hazard", W);
         }
     }
     for x in [-18.0, 18.0] {
@@ -209,9 +291,6 @@ fn crab(m: &mut M, k: &Skin, on: bool) {
     // the drum, and the wheel that turns it
     for q in LR {
         m.taper([8.0, y - 2.0, q * 35.0], [8.0, y + 11.0, q * 35.0], [12.0, 3.4], [7.0, 3.0], 0.0, k.joint, W);
-        // where a chain goes in
-        m.taper([0.0, 188.0, q * 24.0], [0.0, y + 2.0, q * 24.0], [8.4, 9.6], [11.0, 11.0], 0.0, k.plate, k.coat);
-        m.b(0.0, 186.8, q * 24.0, 9.6, 1.4, 10.8, k.joint);
     }
     m.joint(DRUM, [8.0, y + 5.0, 0.0], |m| {
         m.horn(&[[8.0, y + 5.0, -33.0], [8.0, y + 5.0, 33.0]], &[6.4], 10, "ribbed", W);
@@ -225,38 +304,38 @@ fn crab(m: &mut M, k: &Skin, on: bool) {
     for q in LR {
         m.taper([-20.0, y + 5.0, q * 12.0], [-36.0, y + 2.0, q * 12.0], [6.0, 3.0], [5.0, 3.0], 0.0, k.joint, W);
     }
-    m.taper([-39.0, 188.0, 0.0], [-38.0, y - 1.0, 0.0], [7.0, 7.0], [8.0, 9.0], 0.0, k.plate, k.coat);
-    m.taper([-37.0, y - 3.0, -13.0], [-37.0, y - 3.0, 13.0], [5.0, 3.0], [5.0, 3.0], 0.0, k.joint, W);
     // what drives it, in a case that has been open for years
     m.round([22.0, y + 9.0, -14.0], [22.0, y + 9.0, 10.0], 5.6, 5.6, 9, "greeble_dark", W);
     m.round([22.0, y + 9.0, 10.0], [22.0, y + 9.0, 15.0], 6.4, 5.0, 9, k.joint, W);
     m.gut(&[[22.0, y + 13.0, -8.0], [14.0, y + 14.0, -16.0], [-4.0, y + 12.0, -20.0], [-20.0, y + 10.0, -14.0], [-32.0, y + 7.0, -8.0]], 1.2, k.hose, RUB);
-    m.gut(&[[24.0, y + 4.0, 12.0], [28.0, y - 6.0, 18.0], [22.0, y - 12.0, 24.0], [12.0, y - 4.0, 30.0]], 1.0, "cable_red", W);
-    m.horn(&[[-10.0, y + 9.0, -WIDE], [-10.0, y + 12.0, -47.0], [-10.0, y + 9.4, -52.0]], &[1.4, 1.1, 1.6], 5, k.joint, W);
+    m.gut(&[[24.0, y + 4.0, 12.0], [29.0, y - 2.0, 18.0], [27.0, y - 5.0, 25.0], [12.0, y - 2.0, 31.0]], 1.0, "cable_red", W);
+    m.horn(&[[-10.0, y + 9.0, -WIDE], [-10.0, y + 12.0, -50.0], [-10.0, y + 9.4, WIRE]], &[1.4, 1.1, 1.6], 5, k.joint, W);
     // a light that goes round when it goes over somebody
-    m.taper([24.0, y + 9.6, -39.0], [31.0, y + 9.8, -34.0], [6.0, 1.6], [7.0, 1.6], 0.0, k.joint, W);
-    m.round([30.0, y + 9.6, -34.0], [30.0, y + 12.4, -34.0], 3.4, 3.0, 8, k.joint, W);
-    m.joint(BEACON, [30.0, y + 12.0, -34.0], |m| {
-        if on { m.glow(30.0, y + 12.0, -34.0, 3.4, 3.6, 3.4, "lamp_warm", hx(0xFF9030)) } else { m.b(30.0, y + 12.0, -34.0, 3.4, 3.6, 3.4, "glass_dark") }
-        m.b(30.0, y + 12.0, -36.2, 4.4, 4.2, 0.8, k.joint);
+    let x = 19.0;
+    m.taper([x - 6.0, y + 9.6, -39.0], [x + 1.0, y + 9.8, -34.0], [6.0, 1.6], [7.0, 1.6], 0.0, k.joint, W);
+    m.round([x, y + 9.6, -34.0], [x, y + 12.4, -34.0], 3.4, 3.0, 8, k.joint, W);
+    m.joint(BEACON, [x, y + 12.0, -34.0], |m| {
+        if on { m.glow(x, y + 12.0, -34.0, 3.4, 3.6, 3.4, "lamp_warm", hx(0xFF9030)) } else { m.b(x, y + 12.0, -34.0, 3.4, 3.6, 3.4, "glass_dark") }
+        m.b(x, y + 12.0, -36.2, 4.4, 4.2, 0.8, k.joint);
     });
     // names, on a wire under it. They ring a little when it moves
-    m.horn(&[[-16.0, y - 0.4, -36.0], [0.0, y - 3.0, -36.4], [16.0, y - 0.4, -36.0]], &[0.4], 4, "brushed", W);
+    m.horn(&[[-16.0, y - 0.4, 36.0], [0.0, y - 3.0, 36.4], [16.0, y - 0.4, 36.0]], &[0.4], 4, "brushed", W);
     for i in 0..9 {
         let x = (i as f32 - 4.0) * 3.4;
         let top = y - 3.0 + x.abs() * 0.1625;
-        m.r(x, top - 1.7, -36.4, 2.0, 3.6, 0.3, [0.0, 12.0 * m.s.h(i), 16.0 * (m.s.h(i + 20) - 0.5)], if i % 4 == 1 { "brass" } else { "brushed" }, W);
+        m.r(x, top - 1.7, 36.4, 2.0, 3.6, 0.3, [0.0, 12.0 * m.s.h(i), 16.0 * (m.s.h(i + 20) - 0.5)], if i % 4 == 1 { "brass" } else { "brushed" }, W);
     }
 }
 
-/// Where the middle of the cabin is, against what it hangs from: before the bucket, and to the right of it.
-const SITS: Vec3 = Vec3::new(35.0, 146.0, 44.0);
-/// A seat, and levers, and windows: hung beside the bucket, for somebody to look down from. There is nobody in it.
+/// Where the middle of the cabin is, against what it hangs from: on the side people are on, and ahead of the bucket.
+const SITS: Vec3 = Vec3::new(47.0, 146.0, -44.0);
+/// A seat, and levers, and windows: hung beside the bucket, for somebody to look down from, and not at what they carry but at whoever is about. There is
+/// nobody in it.
 fn cabin(m: &mut M, k: &Skin, on: bool) {
     let (cx, mid) = (SITS.x, SITS.z);
     let (lo, hi, z0, z1) = (122.0, 170.0, mid - 11.0, mid + 11.0);
     // it hangs by four long bones, two on this side of the rail and two on that
-    m.taper([24.0, RAIL + 7.0, mid], [52.0, RAIL + 7.0, mid], [7.0, 24.0], [5.0, 22.0], 0.0, k.plate, k.coat);
+    m.taper([26.0, RAIL + 7.0, mid], [cx + 17.0, RAIL + 7.0, mid], [7.0, 24.0], [5.0, 22.0], 0.0, k.plate, k.coat);
     for x in LR {
         for z in [z0 + 1.0, z1 - 1.0] {
             m.bone([cx + x * 12.0, RAIL + 8.0, z], [cx + x * 13.6, hi - 1.0, z], 1.9, k.bone, k.tint);
@@ -372,8 +451,8 @@ fn bucket(m: &mut M, k: &Skin, on: bool) {
     m.lathe(PIN.to_array(), [0.0, 1.0, 0.0], &[[25.4, -5.0], [28.6, -4.0], [28.8, 4.0], [26.0, 5.0]], 16, k.plate, k.coat);
     for q in LR {
         m.round(at(0.0, 0.0, q * 27.0), at(0.0, 0.0, q * 30.6), 8.0, 6.4, 9, k.plate, k.coat);
-        m.round(at(0.0, 0.0, q * 30.0), at(0.0, 0.0, q * 38.4), 3.6, 3.6, 8, "brushed", OILED);
-        m.round(at(0.0, 0.0, q * 37.4), at(0.0, 0.0, q * 39.4), 4.8, 4.4, 8, k.joint, W);
+        m.round(at(0.0, 0.0, q * 30.0), at(0.0, 0.0, q * 37.0), 3.6, 3.6, 8, "brushed", OILED);
+        m.round(at(0.0, 0.0, q * 36.2), at(0.0, 0.0, q * 37.7), 4.6, 4.0, 8, k.joint, W);
     }
     // cracks in it, that shine while there is metal behind them
     let look = m.s.clone();
@@ -467,6 +546,14 @@ fn bucket(m: &mut M, k: &Skin, on: bool) {
 /// The places it may stop at, and the two ends of its way. (A beat has only a byte to say from where to where in.)
 const HOME: u8 = 0;
 const THERE: u8 = 15;
+/// How far along each of them is: none of them before it is past the crucible.
+fn place_of(i: u8) -> f32 {
+    match i { HOME => IN.x, THERE => OUT.x - LIP.x, i => -24.0 + 12.0 * i as f32 }
+}
+/// How long it takes from the one to the other: so many texels a second, and it is never in a hurry.
+fn long(from: u8, to: u8) -> f32 {
+    1.5 + (place_of(to) - place_of(from)) / 44.0
+}
 
 fn carrying(l: &Cargo, r: &mut Rng, slow: f32) -> Vec<Beat> {
     let k = 1.0 + 0.7 * slow;
@@ -474,8 +561,7 @@ fn carrying(l: &Cargo, r: &mut Rng, slow: f32) -> Vec<Beat> {
     let mut at = HOME;
     let mut next = 1 + r.below(4) as u8;
     for n in 0..if slow > 0.5 { 2 + r.below(2) } else { 1 + r.below(2) } {
-        // (so many seconds a step, and it is never in a hurry)
-        v.push(Beat::of(GO, at << 4 | next, (1.4 + 0.62 * (next - at) as f32) * r.range(0.95, 1.2) * k));
+        v.push(Beat::of(GO, at << 4 | next, long(at, next) * r.range(0.95, 1.2) * k));
         // (what is only a shell nobody has to be shown)
         let shell = !l.soul && matches!(l.sort, Sort::Body | Sort::Head);
         if !shell && (n == 0 || r.chance(0.7)) || shell && r.chance(0.25) {
@@ -488,7 +574,7 @@ fn carrying(l: &Cargo, r: &mut Rng, slow: f32) -> Vec<Beat> {
         next += 2 + r.below(2) as u8;
         if next > 8 { break }
     }
-    v.push(Beat::of(GO, at << 4 | THERE, (1.4 + 0.62 * (11 - at) as f32) * r.range(0.95, 1.2) * k));
+    v.push(Beat::of(GO, at << 4 | THERE, long(at, THERE) * r.range(0.95, 1.2) * k));
     v.push(Beat::new(STEADY, r.range(1.4, 2.4) * k));
     v.push(Beat::new(TIP, r.range(3.6, 4.6) * k).does(Does::Gives(0, 1)).at(0.60));
     v.push(Beat::of(DRAIN, 1 + r.below(3) as u8, r.range(1.8, 3.0)));
@@ -520,17 +606,18 @@ fn feels(b: &Beat) -> Touch {
 fn under(c: &Cue) -> (f32, Vec3) {
     c.eye.map_or((0.0, Vec3::ZERO), |e| {
         let aside = 1.0 - ((e.z.abs() - 44.0) / 46.0).clamp(0.0, 1.0);
-        let along = 1.0 - ((e.x + 15.0).abs() - 95.0).clamp(0.0, 40.0) / 40.0;
+        let along = 1.0 - ((e.x - 20.0).abs() - 54.0).clamp(0.0, 40.0) / 40.0;
         (ease(aside) * ease(along), e)
     })
 }
 /// How far along its way one of its places is. Where it was going to stop anyhow, unless there is somebody to stop over.
 fn stop(c: &Cue, i: u8) -> f32 {
-    match i {
-        HOME => IN.x,
-        THERE => OUT.x - LIP.x,
-        i => { let (k, e) = under(c); let at = -92.0 + 19.0 * i as f32; at + (e.x.clamp(-96.0, 66.0) - at) * k }
+    let at = place_of(i);
+    if matches!(i, HOME | THERE) {
+        return at;
     }
+    let (k, e) = under(c);
+    at + (e.x.clamp(-14.0, 66.0) - at) * k
 }
 /// How all of it hangs: where what it runs on is, where the pins are, how far it swings, turns and has tipped.
 struct Hangs {
@@ -539,6 +626,21 @@ struct Hangs {
     swing: f32,
     yaw: f32,
     tip: f32,
+}
+impl Hangs {
+    /// As long as it is under the lip of the crucible, or beside it, there is a way it has to hang there; and past it there is not.
+    fn near(&self) -> f32 {
+        1.0 - ease(((self.x + 48.0) / 32.0).clamp(0.0, 1.0))
+    }
+    /// So far to the side: the carriage goes across.
+    fn aside(&self) -> f32 {
+        ASIDE * self.near()
+    }
+    /// And so far round: down there it holds its mouth out to whoever feeds it, and has its arms to either side; and it goes up past that lip with a
+    /// shoulder first. The star turns it.
+    fn round(&self) -> f32 {
+        -(45.0 + 35.0 * ease(((72.0 - self.pin) / 22.0).clamp(0.0, 1.0))) * self.near()
+    }
 }
 /// It swings, and less and less.
 fn dies(t: f32, much: f32, every: f32, long: f32) -> f32 {
@@ -557,19 +659,19 @@ fn hangs(c: &Cue) -> Hangs {
     let b = &c.beat;
     let t = c.since();
     let breath = 0.5 * c.sway(0.21, 0.0);
-    // (turning on its chains: a little to this side and to that; and round to whoever is there)
-    let idly = 13.0 * c.sway(0.031, 0.0) + 5.0 * c.sway(0.083, 0.3);
+    // (turning on its chains: a little to this side and to that; and as far round to whoever is there as it can, with its mouth where it has to be)
+    let idly = 7.0 * c.sway(0.031, 0.0) + 4.0 * c.sway(0.083, 0.3);
     let free = Hangs { x: IN.x, pin: LOW, swing: 0.0, yaw: idly, tip: 0.0 };
     match b.what {
         IDLE => {
-            let yaw = c.eye.map_or(idly, |e| { let d = e - Vec3::new(IN.x, 0.0, 0.0); let near = ease(1.0 - ((d.length() - 60.0) / 120.0).clamp(0.0, 1.0)); idly * (1.0 - 0.7 * near) + (-d.z.atan2(d.x.abs().max(20.0))).to_degrees().clamp(-38.0, 38.0) * near });
+            let yaw = c.eye.map_or(idly, |e| { let d = e - Vec3::new(IN.x, 0.0, 0.0); let near = ease(1.0 - ((d.length() - 60.0) / 120.0).clamp(0.0, 1.0)); idly * (1.0 - 0.7 * near) + (d.x * 0.3).clamp(-24.0, 11.0) * near });
             Hangs { pin: LOW + breath, swing: 0.5 * c.sway(0.34, 0.1), yaw, ..free }
         }
-        // up to meet it, and down a little when it has it
-        TAKE => Hangs { pin: IN.y - STANDS - 3.4 * dies(t.max(0.6) - 0.6, 1.0, 1.1, 0.7).max(-0.4) - 1.6 * c.from(0.3, 0.45), swing: 0.7 * c.sway(0.34, 0.1), yaw: idly * (1.0 - c.from(0.0, 0.8)), ..free },
+        // it has been filled, and it is as if it only noticed now how heavy it is; and then the chains are drawn taut, one after the other
+        TAKE => Hangs { pin: LOW - 0.9 * c.from(0.0, 0.2) + 0.5 * dies(t, 1.0, 0.7, 0.5), swing: 0.5 * c.sway(0.34, 0.1), yaw: idly * (1.0 - c.from(0.0, 0.8)), ..free },
         LIFT => {
             let taut = c.from(0.0, 0.14);
-            Hangs { pin: IN.y - STANDS - 1.6 + taut * 0.8 + (HIGH - IN.y + STANDS + 0.8) * c.from(0.12, 1.0), swing: 1.4 * c.sway(0.36, 0.0) * c.from(0.2, 0.6), yaw: 3.0 * c.sway(0.1, 0.0) * c.from(0.0, 0.5), ..free }
+            Hangs { pin: LOW - 0.9 + taut * 0.8 + (HIGH - LOW + 0.1) * c.from(0.12, 1.0), swing: 1.0 * c.sway(0.36, 0.0) * c.from(0.2, 0.6), yaw: 3.0 * c.sway(0.1, 0.0) * c.from(0.0, 0.5), ..free }
         }
         GO => {
             let (from, to) = (stop(c, b.arg >> 4), stop(c, b.arg & 15));
@@ -589,7 +691,8 @@ fn hangs(c: &Cue) -> Hangs {
             Hangs { x: stop(c, b.arg >> 4) + kick, pin: HIGH + breath - 1.6 * (dies(t, 1.0, 0.34, 0.3)).abs(), swing: dies(t, 6.4, 1.6, 0.9), yaw: 3.0 * c.sway(0.1, 0.0) + dies(t, 5.0, 0.9, 0.6), tip: 0.0 }
         }
         STEADY => { let (x, y) = round_the_lip(0.0, ABOVE); Hangs { x, pin: HIGH + (y - HIGH) * c.from(0.3, 1.0) + breath * (1.0 - c.k), swing: dies(t, 4.6, 2.5, 0.9) * (1.0 - c.from(0.5, 1.0)), yaw: 3.0 * c.sway(0.1, 0.0) * (1.0 - c.from(0.0, 0.8)), tip: 0.0 } }
-        TIP => { let a = tipped(c.k); let (x, y) = round_the_lip(a, ABOVE * (1.0 - c.from(0.0, 0.42))); Hangs { x, pin: y, swing: 0.0, yaw: 0.0, tip: a } }
+        // (it comes lower while it leans, and not before: the bottom of it goes down on the other side, and there is the wheel)
+        TIP => { let a = tipped(c.k); let (x, y) = round_the_lip(a, ABOVE * (1.0 - c.from(0.10, 0.70))); Hangs { x, pin: y, swing: 0.0, yaw: 0.0, tip: a } }
         DRAIN => {
             // shaken, as one shakes a cup
             let a = tipped(1.0) + 7.0 * c.from(0.0, 0.3);
@@ -613,7 +716,7 @@ fn hangs(c: &Cue) -> Hangs {
 fn metal(c: &Cue) -> f32 {
     // (once it has been given away there is no load any more, and there is still metal in the air)
     let is = c.load.map_or(c.is(TIP) && c.done(), |l| l.sort == Sort::Metal) as i32 as f32;
-    match c.beat.what { TAKE => is * c.from(0.0, 0.2), LIFT | GO | PAUSE | JERK | STEADY | TIP => is, _ => 0.0 }
+    match c.beat.what { TAKE | LIFT | GO | PAUSE | JERK | STEADY | TIP => is, _ => 0.0 }
 }
 /// How high the brick is inside it, so far from the middle.
 fn bed(r: f32) -> f32 {
@@ -648,6 +751,8 @@ fn pose(c: &Cue, j: &mut Joints) {
     for i in 0..4 {
         j.turn(WHEEL + i, Vec3::Z, -(h.x / 5.4).to_degrees());
     }
+    j.slide(SLED, Vec3::NEG_Z * h.aside()).turn(STAR, Vec3::Y, h.round()).turn(PINION, Vec3::Y, -4.4 * h.round());
+    j.ram(PUSH[0], PUSH[1], RAM[1] - RAM[0], j.point(CRAB, RAM[0].into()), j.point(SLED, RAM[1].into()));
     let wound = PIN.y - h.pin;
     j.turn(DRUM, Vec3::Z, (wound / 6.4).to_degrees()).turn(SMALL, Vec3::Z, ((wound - h.tip * 0.7) / 5.0).to_degrees());
     let far = h.x + 146.0;
@@ -659,7 +764,9 @@ fn pose(c: &Cue, j: &mut Joints) {
     }
 
     // ---- the bucket: it swings from where the chains come out, and turns, and tips on its pins
-    j.turn(SWING, Vec3::Z, h.swing).turn(SWING, Vec3::X, 0.7 * c.sway(0.29, 0.2));
+    // (it swings along the rails, whichever way it is turned)
+    let back = Quat::from_rotation_y(-h.round().to_radians());
+    j.turn(SWING, back * Vec3::Z, h.swing).turn(SWING, Vec3::X, 0.7 * c.sway(0.29, 0.2));
     j.slide(YAW, Vec3::Y * (h.pin - PIN.y)).turn(YAW, Vec3::Y, h.yaw);
     j.turn(BUCKET, Vec3::Z, -h.tip + 0.8 * c.sway(0.23, 0.4));
     // what is in it stays level, and goes to the lip, and is less and less
@@ -688,7 +795,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     // ---- the chains. Each is as long as it has to be, and what is over is on the drum
     let ends = [j.point(YAW, [0.0, PIN.y + YOKE + 5.0, -24.0]), j.point(YAW, [0.0, PIN.y + YOKE + 5.0, 24.0]), j.point(BUCKET, (PIN + TAIL + Vec3::Y * 2.4).into())];
     for i in 0..3 {
-        let from = j.point(CRAB, FROM[i].into());
+        let from = j.point(STAR, FROM[i].into());
         let far = (ends[i] - from).length();
         j.aim(CHAIN[i], Vec3::NEG_Y, ends[i], 1.0);
         let long = LINKS[i] as f32 * PITCH;
@@ -743,8 +850,7 @@ fn hold(c: &Cue, j: &Joints, hand: u8) -> Option<Grip> {
     let x = j.grip(YAW).matrix3.x_axis;
     let q = Quat::from_rotation_y((-x.z).atan2(x.x));
     let (p, turn) = match b.what {
-        // it was there before the bucket was
-        TAKE => { let k = ease(((c.since() - 0.4) / 0.7).clamp(0.0, 1.0)); (IN.lerp(at(mid), k), Quat::IDENTITY.slerp(q, k)) }
+        TAKE => { let k = ease(((c.since() - 0.2) / 0.8).clamp(0.0, 1.0)); (IN.lerp(at(mid), k), Quat::IDENTITY.slerp(q, k)) }
         TIP => {
             // to the lip, and over it
             let k = c.from(0.20, 0.52);
@@ -818,7 +924,8 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
     if c.is(TIP) && full > 0.5 {
         let runs = c.over(0.24, 0.34, 0.70, 0.94);
         if runs > 0.02 {
-            let end = Vec3::new(OUT.x + 1.0, OUT.y - 12.0, 0.0);
+            // (into the bowl, and not on the edge of it)
+            let end = Vec3::new(OUT.x + 1.0, OUT.y - 17.0, 0.0);
             out.push(Fx { what: Stuff::Molten, at: lip, way: end - lip, much: 0.2 + 0.7 * runs, hue: 0xFFB648 });
             out.push(Fx { what: Stuff::Sparks, at: end, way: Vec3::new(8.0, 30.0, 0.0), much: 1.2 * runs, hue: 0xFFC870 });
             out.push(Fx { what: Stuff::Glow, at: end + Vec3::Y * 8.0, way: Vec3::X * 170.0, much: 1.1 * runs * flick, hue: 0xFFB050 });
@@ -893,5 +1000,5 @@ pub static RIGS: [Rig; 1] = [Rig {
     hum: Some(("winch", 0.5)),
     places: 0,
     ports: &[Port { at: [-120.0, 64.0, 0.0], way: [1.0, 0.0, 0.0] }, Port { at: [120.0, 84.0, 0.0], way: [0.6, -0.8, 0.0] }],
-    solid: &[[-160.0, 186.0, -50.0, 160.0, 216.0, -36.0], [-160.0, 186.0, 36.0, 160.0, 216.0, 50.0]],
+    solid: &[[-160.0, 186.0, -50.0, 160.0, 216.0, -36.0], [-160.0, 186.0, 36.0, 160.0, 216.0, 50.0], [-151.0, 0.0, -43.0, -89.0, 30.0, 19.0]],
 }];

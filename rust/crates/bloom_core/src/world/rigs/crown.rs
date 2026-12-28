@@ -716,6 +716,16 @@ fn crown_at(c: &Cue, l: &Cargo) -> Pose {
     let nod = Quat::from_rotation_z(0.10 * c.voice * c.sway(0.21, 0.1).signum()) * Quat::from_rotation_x(0.02 * c.sway(0.27, 0.0));
     let put = on(BELT, Quat::IDENTITY);
     let away = on(BELT + Vec3::Y * 5.0, Quat::IDENTITY);
+    // (from where one sees all of what is left hanging there, and which way that is)
+    let below = n + Vec3::new(0.0, -13.0, 0.0);
+    let seen = |k: f32| { let e = ASIDE.lerp(Vec3::new(below.x, ASIDE.y, below.z), 0.16 * k); (e, (below - e).normalize()) };
+    let front = facing(Vec3::new(-0.3, 0.0, -1.0));
+    // where one beat ends the next begins
+    let before = || match c.was.what {
+        SHOW => { let (e, way) = seen(1.0); on(e, facing(way)) }
+        TRIM | LET => on(OVER, front),
+        _ => on(up, Quat::IDENTITY),
+    };
     match c.beat.what {
         IDLE => rest,
         TAKE => mix(rest, above, c.from(0.30, 1.0)),
@@ -737,32 +747,26 @@ fn crown_at(c: &Cue, l: &Cargo) -> Pose {
         LAST => on(up + Vec3::Y * 1.4 * hump(c.from(0.70, 0.86)), nod),
         SHOW => {
             // out from over it, round, and near enough to see
-            let to = n + Vec3::new(0.0, -13.0, 0.0);
             let k = c.from(0.02, 0.40);
-            let near = ASIDE.lerp(Vec3::new(to.x, ASIDE.y, to.z), 0.16 * c.from(0.45, 0.8));
-            let lean = Quat::from_axis_angle((to - near).normalize(), 0.13 * (c.k * 9.0).sin() * c.from(0.4, 0.55));
-            let way = facing((to - near).normalize());
-            let (a, b) = (on(up, Quat::IDENTITY), on(near, lean * way));
+            let (near, way) = seen(c.from(0.45, 0.8));
+            let lean = Quat::from_axis_angle(way, 0.13 * (c.k * 9.0).sin() * c.from(0.4, 0.55));
+            let (a, b) = (on(up, Quat::IDENTITY), on(near, lean * facing(way)));
             (a.0.lerp(b.0, k) + Vec3::new(0.0, 4.0, -7.0) * hump(k), a.1.slerp(b.1, c.from(0.12, 0.46)))
         }
         TRIM => {
-            let from = if c.was.what == SHOW { let to = n + Vec3::new(0.0, -13.0, 0.0); let e = ASIDE.lerp(Vec3::new(to.x, ASIDE.y, to.z), 0.16); on(e, facing((to - e).normalize())) } else { on(up, Quat::IDENTITY) };
-            let to = on(OVER, facing(Vec3::new(-0.3, 0.0, -1.0)));
             let k = c.from(0.0, 0.34);
-            let (p, q) = mix(from, to, k);
+            let (p, q) = mix(before(), on(OVER, front), k);
             (p + Vec3::new(-2.0, 3.0, -4.0) * hump(k), q)
         }
         LET if c.beat.arg & HAS != 0 => {
             // it has them look after it
             let e = OVER + Vec3::new(0.0, 3.0 * c.from(0.0, 0.3), 0.0);
             let look = facing((ring(c, l) + Vec3::NEG_Y * 16.0 - e).normalize());
-            let front = facing(Vec3::new(-0.3, 0.0, -1.0));
             on(e, front.slerp(look, c.over(0.0, 0.2, 0.80, 1.0)))
         }
         LAY => {
-            let from = if matches!(c.was.what, TRIM | LET) { on(OVER, facing(Vec3::new(-0.3, 0.0, -1.0))) } else if c.was.what == SHOW { let to = n + Vec3::new(0.0, -13.0, 0.0); let e = ASIDE.lerp(Vec3::new(to.x, ASIDE.y, to.z), 0.16); on(e, facing((to - e).normalize())) } else { on(up, Quat::IDENTITY) };
             let k = c.from(0.02, 0.80);
-            let (p, q) = mix(from, put, k);
+            let (p, q) = mix(before(), put, k);
             let (p, q) = (p + Vec3::new(-3.0, 7.0, -7.0) * hump(k), q);
             // (whoever is only a thing is let go here)
             if c.beat.does != Does::Nothing { (p.lerp(away.0, c.from(0.90, 1.0)), q) } else { (p, q) }
@@ -998,7 +1002,11 @@ fn pose(c: &Cue, j: &mut Joints) {
     }
     j.turn(STONE, Vec3::X, c.t * if busy { 40.0 } else { 420.0 });
     // what it hears
-    let hears = 0.8 * c.voice + match what { QUARTER => 0.7 * hump(((c.k - 0.06) / 0.52 * 6.0).fract()) * c.over(0.05, 0.1, 0.55, 0.6), LISTEN => c.over(0.36, 0.42, 0.74, 0.8) * (0.35 + 0.25 * c.sway(1.2, 0.0).max(0.0).powi(6)), _ => 0.04 + 0.03 * c.sway(0.6, 0.0) };
+    let hears = 0.8 * c.voice + match what {
+        QUARTER => 0.7 * hump(((c.k - 0.06) / 0.52 * 6.0).fract()) * c.over(0.05, 0.1, 0.55, 0.6),
+        LISTEN => c.over(0.36, 0.42, 0.74, 0.8) * (0.35 + 0.25 * c.sway(1.2, 0.0).max(0.0).powi(6)),
+        _ => 0.04 + 0.03 * c.sway(0.6, 0.0),
+    };
     j.turn(NEEDLE, Vec3::new(-0.24, 0.1, -1.0).normalize(), -58.0 + 104.0 * hears.min(1.0));
 
     out_of_them(c, j, &l, n, head);

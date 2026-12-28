@@ -672,6 +672,11 @@ impl Page {
         self.step as u8 | (self.order as u8) << 3 | (self.verdict as u8) << 5 | (self.again as u8) << 7
     }
 }
+/// What it comes to: 0 whole, 1 apart, 2 down. Every beat knows it from the first, for the arm that falls and what is printed have to say the same. Whoever
+/// has not told them beforehand what it is to be (`Cargo::to`: 1, 2 or 3) can ask here what they have made of it, at the moment of `Does::Judges` or before.
+pub fn verdict(b: &Beat) -> usize {
+    Page::of(b).verdict
+}
 /// From the top down; from the feet up; round; and the trunk first, as somebody does it who is buying.
 const ORDER: [[Seat; 6]; 4] = [
     [Seat::Head, Seat::Torso, Seat::ArmL, Seat::ArmR, Seat::LegR, Seat::LegL],
@@ -715,7 +720,7 @@ fn assaying(l: &Cargo, r: &mut Rng, slow: f32) -> Vec<Beat> {
     let brisk = if live { slow } else { 0.62 };
     let mut v = vec![Beat::of(COME, at.arg(), r.range(2.9, 3.6) * brisk.clamp(0.85, 1.0))];
     if live {
-        v.push(Beat::of(CIRCLE, at.arg(), r.range(7.0, 9.0)));
+        v.push(Beat::of(CIRCLE, at.arg(), r.range(8.2, 9.8)));
     }
     let (list, n) = parts(l, at.order);
     for round in 0..if slow > 1.0 { 2 } else { 1 } {
@@ -857,6 +862,10 @@ fn lights(c: &Cue, l: &Cargo) -> [f32; 6] {
     v
 }
 
+/// How much they mind whoever stands there and looks on: when they have nobody, and when they are done with somebody.
+fn heeds(c: &Cue) -> f32 {
+    match c.beat.what { IDLE => 1.0, PART => c.from(0.72, 1.0), _ => 0.0 }
+}
 /// Where one of the three stands and what it does with its head: degrees round the ring, where the head begins, and which way that looks.
 #[derive(Clone, Copy)]
 struct Stand {
@@ -909,6 +918,14 @@ fn stand(c: &Cue, b: &Beat, k: f32, i: usize, l: &Cargo) -> Stand {
         let f = to.map_or(ahead, |t| (t - c).normalize_or(ahead));
         let far = Vec3::new(ahead.x, 0.0, ahead.z).normalize_or(ahead).dot(Vec3::new(f.x, 0.0, f.z).normalize_or(ahead));
         Stand { a, c, f: round_to(ahead, f, near * ((far + 0.80) / 0.5).clamp(0.0, 1.0)) }
+    };
+    // each in its place, and they look at whoever has come in; now and then at one another; and back
+    let parked = |much: f32| {
+        let turns = c.t * 0.11 + 0.4;
+        let other = ((turns.floor() as i64 + i as i64).rem_euclid(3) as usize + 1) % 3;
+        let to = if turns.fract() > 0.72 && other != i { Some(Spot::at(PARK[other], ROUND).v(0.0, 104.0, -10.0)) } else { c.eye };
+        let away = [turns.fract(), 1.0 - turns.fract(), (turns.fract() - 0.72).abs()].into_iter().fold(0.06, f32::min) / 0.06;
+        folded(PARK[i], to, 0.8 * ease(away) * much)
     };
     // where all three of them are when they are only near: two in front, to the sides, and one behind
     const NEAR: [f32; 3] = [-60.0, 60.0, 182.0];
@@ -1023,19 +1040,11 @@ fn stand(c: &Cue, b: &Beat, k: f32, i: usize, l: &Cargo) -> Stand {
             // one of them stays a moment longer, and puts its ear to where it was printed
             let a = -64.0;
             let near = held_to(0, a, chest + Vec3::new(-1.0, 7.0, -1.0), inward(a, 0.1), 0.4 + 0.3 * slow(0.6, 0.0));
-            let away = folded(PARK[0], c.eye, 0.0);
+            let away = parked(heeds(&own));
             let t = own.from(0.46, 0.92);
             Stand { a: a + (PARK[0] - a) * t, c: near.c.lerp(away.c, t), f: round_to(near.f, away.f, t) }
         }
-        PART => folded(PARK[i], None, 0.0),
-        _ => {
-            // nobody there. They look at whoever has come in; now and then at one another; and back
-            let turns = c.t * 0.11 + 0.4;
-            let other = ((turns.floor() as i64 + i as i64).rem_euclid(3) as usize + 1) % 3;
-            let to = if turns.fract() > 0.72 && other != i { Some(Spot::at(PARK[other], ROUND).v(0.0, 104.0, -10.0)) } else { c.eye };
-            let away = [turns.fract(), 1.0 - turns.fract(), (turns.fract() - 0.72).abs()].into_iter().fold(0.06, f32::min) / 0.06;
-            folded(PARK[i], to, 0.8 * ease(away))
-        }
+        _ => parked(heeds(&own)),
     }
 }
 /// How far a limb is held out for them: 0 .. 1.
@@ -1045,8 +1054,9 @@ fn raised(c: &Cue, s: Seat, l: &Cargo) -> f32 {
 /// Degrees, and where its head begins and looks: where it was before, on the way to where it is to be. They keep their distance from one another without having to
 /// look, because all three of them go the same share of their way in the same time.
 fn figures(c: &Cue, l: &Cargo) -> [Stand; 3] {
-    let share = match c.beat.what { COME | GRADE => 0.94, IDLE => 0.4, CIRCLE => 0.3, PART => 0.9, _ => (2.6 / c.beat.secs).clamp(0.16, 0.66) };
-    let k = c.from(0.0, share);
+    let share = match c.beat.what { COME | GRADE => 0.94, CIRCLE => 0.3, PART => 0.9, LOOK | LOOK2 => (3.0 / c.beat.secs).min(0.72), _ => (2.6 / c.beat.secs).clamp(0.16, 0.66) };
+    // (back to where they rest they go by themselves: `Rig::posed`)
+    let k = if c.is(IDLE) { 1.0 } else { c.from(0.0, share) };
     std::array::from_fn(|i| {
         let now = stand(c, &c.beat, c.k, i, l).own();
         let mut v = now;
@@ -1078,7 +1088,7 @@ fn pose(c: &Cue, j: &mut Joints) {
         j.turn(WALK[i], Vec3::Y, PARK[i] - w.a);
         j.turn(ORBIT[i], Vec3::Y, PARK[i] - w.a);
         // under the rail they bow
-        let under = 1.0 - ((w.a.to_radians().cos().abs() - 0.34) / 0.28).clamp(0.0, 1.0);
+        let under = 1.0 - ((w.a.to_radians().cos().abs() - 0.30) / 0.34).clamp(0.0, 1.0);
         let tall = (w.c.y + 14.0).clamp(64.0, SHOULDER + 1.5 * c.sway(0.12, i as f32 * 0.3));
         let tall = tall + (tall.min(88.0) - tall) * ease(under);
         j.slide(STOOP[i], Vec3::Y * (tall - SHOULDER));
@@ -1095,7 +1105,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     let axis = |i: usize| Spot::at(PARK[i], 1.0);
     // the hammers: up, and down, and each a little after the one before, like fingers on a table
     for (n, id) in HAMMER.into_iter().enumerate() {
-        let mut up = if b.what == IDLE { 9.0 + 5.0 * c.sway(0.5, n as f32 * 0.21).max(0.0) } else { 14.0 };
+        let mut up = 14.0 + (5.0 * c.sway(0.5, n as f32 * 0.21).max(0.0) - 5.0) * heeds(c);
         for (k, _) in knocks(&b) {
             let t = (c.k - k) * b.secs - 0.028 * n as f32;
             if (-0.16..0.22).contains(&t) {
@@ -1121,7 +1131,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     let into = match b.what { PINCH => 5.6 * c.over(0.36, 0.44, 0.76, 0.84) + 0.4 * c.over(0.44, 0.5, 0.7, 0.76) * (c.since() * 31.0).sin(), GLANCE => 2.0 + 2.0 * (c.since() * 8.0).sin(), _ => -9.0 };
     j.slide(PINS, -axis(1).out * into);
     // the glass: it blinks when the others do not look, and lets the second one down for what matters
-    let lid = match b.what { LOOK | LOOK2 | PLAY => -2.2, HUSH => 1.4, IDLE => 0.6, _ => -1.0 };
+    let lid = match b.what { LOOK | LOOK2 | PLAY => -2.2, HUSH => 1.4, _ => -1.0 + 1.6 * heeds(c) };
     let blink = (1.0 - ((c.now * 0.23 + 0.3).fract() - 0.96).abs() / 0.03).max(0.0);
     let lid = lid + (2.8 - lid) * ease(blink);
     for (i, y) in LR.into_iter().enumerate() {
@@ -1212,7 +1222,7 @@ fn hold(c: &Cue, _: &Joints, hand: u8) -> Option<Grip> {
 fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
     let run = 0.25 + 0.75 * c.run;
     // the ring of lamps; and when they are quiet it goes down, and one sees by the organ
-    let dim = match c.beat.what { HUSH => 1.0 - 0.75 * c.from(0.0, 0.25), TELL => 0.25 + 0.75 * c.from(0.42, 0.6), IDLE => 0.7, _ => 1.0 };
+    let dim = match c.beat.what { HUSH => 1.0 - 0.75 * c.from(0.0, 0.25), TELL => 0.25 + 0.75 * c.from(0.42, 0.6), COME => 0.7 + 0.3 * c.from(0.0, 0.3), _ => 1.0 - 0.3 * heeds(c) };
     out.push(Fx { what: Stuff::Glow, at: Vec3::new(0.0, 150.5, 0.0), way: Vec3::X * 170.0, much: 1.3 * dim * run, hue: 0xFFECC8 });
     let eye = j.pivot(NECK[2][2]);
     let l = c.load;
@@ -1221,8 +1231,10 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
         for (i, [a, step]) in COLUMN.into_iter().enumerate().filter(|x| lit[x.0] > 0.05) {
             out.push(Fx { what: Stuff::Glow, at: Spot::at(180.0 + a, 92.0).v(0.0, SILL + 2.5 * step * lit[i], 0.0), way: Vec3::X * 60.0, much: 0.4 * lit[i], hue: 0xFFB050 });
         }
-        let looks = matches!(c.beat.what, LOOK | LOOK2);
-        out.push(Fx { what: Stuff::Glow, at: eye.lerp(neck(&l) + Vec3::Y * 6.0, 0.5), way: Vec3::X * if looks { 44.0 } else { 60.0 }, much: if looks { 0.9 } else { 0.4 }, hue: 0xFFF6E0 });
+        // (the light beside the glass: it goes on when somebody comes, and gathers itself when it looks)
+        let there = match c.beat.what { COME => c.from(0.0, 0.3), PART => 1.0 - c.from(0.6, 1.0), _ => 1.0 };
+        let looks = if matches!(c.beat.what, LOOK | LOOK2) { c.over(0.0, 0.12, 0.92, 1.0) } else { 0.0 };
+        out.push(Fx { what: Stuff::Glow, at: eye.lerp(neck(&l) + Vec3::Y * 6.0, 0.5), way: Vec3::X * (60.0 - 16.0 * looks), much: (0.4 + 0.5 * looks) * there, hue: 0xFFF6E0 });
         for (k, n) in knocks(&c.beat) {
             let t = (c.k - k) * c.beat.secs;
             if (0.0..0.09).contains(&t) {
@@ -1256,9 +1268,10 @@ fn fx(c: &Cue, j: &Joints, out: &mut Vec<Fx>) {
             _ => {}
         }
     }
-    if c.is(TELL) && c.k > 0.42 || matches!(c.beat.what, PRINT) {
-        let v = Page::of(&c.beat).verdict;
-        out.push(Fx { what: Stuff::Glow, at: Vec3::new(-8.4, 181.0 - 17.0 * v as f32, 96.0), way: Vec3::X * 70.0, much: 0.8, hue: [0xFFF4D8, 0xFFB040, 0xFF4030][v] });
+    let told = match c.beat.what { TELL => c.from(0.42, 0.48), PRINT => 1.0, PART => 1.0 - c.from(0.1, 0.5), _ => 0.0 };
+    if told > 0.0 {
+        let v = verdict(&c.beat);
+        out.push(Fx { what: Stuff::Glow, at: Vec3::new(-8.4, 181.0 - 17.0 * v as f32, 96.0), way: Vec3::X * 70.0, much: 0.8 * told, hue: [0xFFF4D8, 0xFFB040, 0xFF4030][v] });
     }
 }
 

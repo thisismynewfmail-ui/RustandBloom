@@ -359,6 +359,14 @@ pub struct Sitter {
     pub fear: f32,
 }
 
+/// How far it had got with what it was at before, by which dice, and what it had in its hands then. `was`: and what it had done before that, for whatever walks from where that had left it.
+#[derive(Clone, Copy, Debug)]
+pub struct Before {
+    pub was: Beat,
+    pub k: f32,
+    pub dice: u32,
+    pub load: Option<Cargo>,
+}
 /// Everything there is to know of a machine at one moment.
 #[derive(Clone, Copy, Debug)]
 pub struct Cue {
@@ -371,6 +379,10 @@ pub struct Cue {
     pub beat: Beat,
     pub k: f32,
     pub was: Beat,
+    /// how that stood when it left off with it, if that was not at the end of it, or not with the same thing in its hands; and how many seconds ago that was, if the beat does not
+    /// say (nobody knows where in it one that idles began)
+    pub before: Option<Before>,
+    pub into: Option<f32>,
     /// dice that belong to this time through and to no other
     pub dice: u32,
     pub load: Option<Cargo>,
@@ -392,7 +404,7 @@ pub struct Cue {
 }
 impl Default for Cue {
     fn default() -> Cue {
-        Cue { t: 0.0, now: 0.0, run: 1.0, beat: Beat::new(IDLE, 6.0), k: 0.0, was: Beat::new(IDLE, 6.0), dice: 1, load: None, hands: 0, eye: None, heat: 0.0, full: 0.0, jam: 0.0, voice: 0.0, look: None, way: 0, seats: [Sitter::default(); 8] }
+        Cue { t: 0.0, now: 0.0, run: 1.0, beat: Beat::new(IDLE, 6.0), k: 0.0, was: Beat::new(IDLE, 6.0), before: None, into: None, dice: 1, load: None, hands: 0, eye: None, heat: 0.0, full: 0.0, jam: 0.0, voice: 0.0, look: None, way: 0, seats: [Sitter::default(); 8] }
     }
 }
 impl Cue {
@@ -435,13 +447,14 @@ impl Cue {
     pub fn idle(t: f32, dice: u32) -> Cue {
         let t = t + (dice % 977) as f32 * 0.37;
         let beat = Beat::new(IDLE, 6.0);
-        Cue { t, now: t, run: 0.4, beat, k: (t / 6.0).fract(), was: beat, dice: dice ^ (t / 6.0) as u32, ..Cue::default() }
+        Cue { t, now: t, run: 0.4, beat, k: (t / 6.0).fract(), was: beat, dice, ..Cue::default() }
     }
     /// The same moment for whoever does not run it but watches it: so many seconds on.
     pub fn later(mut self, dt: f32) -> Cue {
         self.now += dt;
         self.t += dt * self.run;
         self.k = (self.k + dt * self.run / self.beat.secs.max(0.05)).min(1.0);
+        self.into = self.into.map(|v| v + dt);
         self
     }
 }
@@ -777,6 +790,8 @@ pub fn all() -> impl Iterator<Item = &'static Rig> {
 }
 /// How long it takes from one beat to be wholly in the next, seconds: nothing in a machine is anywhere from one moment to the next.
 const BLEND: f32 = 0.38;
+/// And from the last of them back to where it rests. It has all the time there is.
+pub const REST: f32 = 1.4;
 
 impl Rig {
     /// How its joints stand at that moment, whatever it did just before.
@@ -787,11 +802,12 @@ impl Rig {
             j
         };
         let now = at(c);
-        let k = c.since() / BLEND.min(c.beat.secs * 0.45).max(0.02);
-        if k >= 1.0 || c.was == c.beat {
+        let k = c.into.unwrap_or(c.since()) / if c.is(IDLE) { REST } else { BLEND.min(c.beat.secs * 0.45).max(0.02) };
+        if k >= 1.0 || c.was == c.beat && c.before.is_none() {
             return now;
         }
-        at(&Cue { beat: c.was, was: c.was, k: 1.0, ..*c }).between(&now, ease(k.clamp(0.0, 1.0)))
+        let b = c.before.unwrap_or(Before { was: c.was, k: 1.0, dice: c.dice, load: c.load });
+        at(&Cue { beat: c.was, was: b.was, before: None, k: b.k, dice: b.dice, load: b.load, ..*c }).between(&now, ease(k.clamp(0.0, 1.0)))
     }
     /// Everything it is going to do, and what for: the same for the same dice.
     pub fn planned(&self, way: u8, load: &Cargo, dice: u32) -> Vec<Beat> {

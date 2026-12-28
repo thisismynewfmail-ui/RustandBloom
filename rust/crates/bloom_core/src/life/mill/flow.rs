@@ -46,13 +46,14 @@ impl Mill {
             (_, What::Thing(_) | What::Yoke) => Cargo { half: Vec3::splat(3.0), ..Cargo::a_limb(false) },
         };
         let c = match &l.what { What::Who(who) => Cargo { fear: fear(*who), awake: s.p(*who).droid.as_ref().is_some_and(|d| d.on && d.boot <= 0.0), ..c }, _ => c };
+        let c = Cargo { to: if l.cargo.is_some() { c.to } else { l.to }, ..c };
         l.cargo = Some(c);
         c
     }
-    /// Something has been done to it: it is measured again.
+    /// Something has been done to it: it is measured again. (Where it is to go is as it was.)
     fn changed(&mut self, id: u32) {
         if let Some(l) = self.load_mut(id) {
-            l.cargo = None;
+            if let Some(c) = l.cargo.take() { l.to = c.to }
         }
     }
 
@@ -60,7 +61,7 @@ impl Mill {
 
     /// Does that machine want it, as it comes by?
     pub(super) fn wanted(&self, s: &Society, f: &Floor, k: usize, id: u32) -> bool {
-        let Some(l) = self.load(id) else { return false };
+        let Some(l) = self.load(id).filter(|l| l.passed >> (k as u64 % 64) & 1 == 0) else { return false };
         let had = |b: u8| l.seen_to & b != 0;
         let c = l.cargo.unwrap_or_else(|| match &l.what { What::Who(w) => s.p(*w).droid.as_deref().map_or(Cargo::only_head(), |d| of_droid(d, 0.0)), What::Husk(d) => of_droid(d, 0.0), What::Part(x, q) => of_part(x, *q), _ => heap(1.0, Sort::Loose) });
         let body = c.sort == Sort::Body;
@@ -76,7 +77,7 @@ impl Mill {
             p::BOX_PRESS => l.fate == Fate::Box,
             p::HAMMER => l.fate == Fate::Hammer,
             p::JAW => true,
-            p::PICKER => !had(done::SORTED),
+            p::PICKER => true,
             // (one that is dark is put in among them now and then, so that there is no gap)
             p::CHOIR => c.sort == Sort::Head && !matches!(l.fate, Fate::Remade | Fate::Up) && !l.fate.down() && (c.soul || l.seed % 6 == 0) && self.room_for(s, f, k).is_some(),
             p::LIBRARY => matches!(&l.what, What::Part(x, None) if x.seat().arm() || x.seat().leg()) && l.fate != Fate::Up && !l.fate.down() && self.room_for(s, f, k).is_some() && (matches!(&l.what, What::Part(x, _) if self.keeps(s, x)) || l.seed % 5 == 0),
@@ -116,6 +117,8 @@ impl Mill {
             p::CHOIR | p::STACKER => self.room_for(s, f, k).unwrap_or(0),
             // (and what is not worth a hook goes in at the side)
             p::LIBRARY => if matches!(&l.what, What::Part(x, None) if self.keeps(s, x)) { self.room_for(s, f, k).unwrap_or(255) } else { 255 },
+            // (it knows what it is going to say before it has looked)
+            p::ASSAYER => match self.verdict(s, f, id) { Fate::Whole => 1, q if q.down() => 3, _ => 2 },
             // (a trunk that somebody can still use goes on the belt, and the rest hangs there until it is dropped)
             p::WINDER => if matches!(&l.what, What::Part(x, None) if self.keeps(s, x)) { 2 } else { 1 },
             _ => 0,
@@ -234,6 +237,16 @@ impl Mill {
             Does::Governs(tight) => if let Some(d) = who.and_then(|i| s.people[i as usize].droid.as_deref_mut()) { d.govern = (d.govern + if tight { 0.25 } else { -0.25 }).clamp(0.05, 1.0) },
             Does::Mends(q) => if let Some(l) = who.and_then(|i| s.people[i as usize].droid.as_deref_mut()).and_then(|d| d.limb_mut(q)) { let to = (l.grade + 1).min(5); l.mend(to) },
             Does::Own(1) if super::stores::stores(self.stations[k].kind) => self.is_put_there(s, f, k),
+            // (what has been undressed can be dressed as well: an apron, and then a number)
+            Does::Own(1) if self.stations[k].kind == p::VALET => if let Some(i) = who {
+                let mut r = Rng::new(hash(s.seed, &[i as i64, 0xA9A0]));
+                if let Some(g) = crate::body::wardrobe::def("apronshirt").map(|d| crate::body::wardrobe::Garment::make(d, 3, &mut r)) {
+                    s.people[i as usize].wear.put(g);
+                    self.touched(s, who);
+                }
+            },
+            Does::Own(2) if self.stations[k].kind == p::VALET => self.marks(me, done::HIRED),
+            Does::Own(1) if self.stations[k].kind == p::BOX_PRESS => self.marks(me, done::HEADED),
             Does::Own(2) if self.stations[k].kind == p::CHOIR => {
                 // the lids are down. It is dark in there, and nobody knows for how long
                 for (_, i) in s.whoever_is_in(f.stands[k].q.id) {
@@ -293,15 +306,15 @@ impl Mill {
         self.marks(me, done::STRIPPED);
     }
 
-    /// What they are worth, and whether anybody wants that; and it is said aloud.
-    fn judges(&mut self, s: &mut Society, f: &Floor, me: u32) {
-        let lot = self.lot;
+    /// What they are worth, and whether anybody wants that. Whoever asks twice hears the same twice, for as long as nothing has changed in the house.
+    fn verdict(&self, s: &Society, f: &Floor, me: u32) -> Fate {
         let shown = self.loads.iter().filter(|l| l.fate == Fate::Whole).count();
-        let Some(n) = self.loads.iter().position(|l| l.id == me) else { return };
+        let Some(l) = self.load(me) else { return Fate::Jaw };
         let mut r = Rng::new(hash(s.seed, &[me as i64, 0x7D6E]));
-        let l = &self.loads[n];
         let (d, somebody) = match &l.what { What::Who(i) => (s.p(*i).droid.clone(), true), What::Husk(d) => (Some(d.clone()), false), _ => (None, false) };
-        let fate = match (l.wish, d) {
+        match (l.wish, d) {
+            // (whoever is to be made into somebody else has to come off what they are first)
+            (Some(Fate::Remade), _) => Fate::Apart,
             (Some(w), _) => w,
             (_, None) => Fate::Jaw,
             (None, Some(d)) => {
@@ -314,9 +327,30 @@ impl Mill {
                 else if somebody || good > 0 && r.chance(0.62) { Fate::Apart }
                 else { down }
             }
-        };
+        }
+    }
+    /// And it is said aloud. One of three arms has begun to fall already, so that it is what that one says, whatever has happened in the house since; unless somebody at the desk has
+    /// had another idea meanwhile.
+    fn judges(&mut self, s: &mut Society, f: &Floor, me: u32) {
+        let lot = self.lot;
+        let fate = self.verdict(s, f, me);
+        let Some(n) = self.loads.iter().position(|l| l.id == me) else { return };
         let l = &mut self.loads[n];
+        let fate = match (l.wish, l.cargo.map_or(l.to, |c| c.to)) {
+            (None, 1) => Fate::Whole,
+            (None, 2) if fate == Fate::Whole || fate.down() => Fate::Apart,
+            (None, 3) if !fate.down() => Fate::Jaw,
+            _ => fate,
+        };
         (l.fate, l.seen_to) = (fate, l.seen_to | done::JUDGED);
+        // (and it is on their breast from now on, in red, wherever they or it may get to)
+        let mark = match fate { Fate::Whole => 1, q if q.down() => 3, _ => 2 };
+        match &mut l.what {
+            What::Who(i) => if let Some(t) = s.people[*i as usize].droid.as_deref_mut().and_then(|d| d.torso.as_mut()) { t.mark = mark },
+            What::Husk(d) => if let Some(t) = &mut d.torso { t.mark = mark },
+            _ => {}
+        }
+        let l = &self.loads[n];
         if let (Fate::Whole, What::Who(i)) = (fate, &l.what) {
             let i = *i;
             let price = s.p(i).droid.as_ref().map_or(1.0, |d| (d.worth() * super::super::works::ASKS).round().max(4.0));
@@ -399,6 +433,8 @@ impl Mill {
         let kilos = self.kilos(s, me);
         let Some(n) = self.loads.iter().position(|l| l.id == me) else { return };
         let q = Press::of(how, kilos, self.loads[n].seed);
+        // (and they see it all from above)
+        let out = how == How::Cube && self.loads[n].seen_to & done::HEADED != 0;
         match &mut self.loads[n].what {
             What::Who(i) => {
                 let i = *i;
@@ -406,14 +442,14 @@ impl Mill {
                 // (nothing has come off: it is all in there. But it is felt as if it had)
                 if s.p(i).droid.as_ref().is_some_and(|d| d.torso.is_some()) {
                     let with = s.comes_off(i, 0, if on { Leave::Force } else { Leave::Dark }, Seat::Torso);
-                    if let Some(d) = s.people[i as usize].droid.as_deref_mut() { d.press = Some(Box::new(Pressed { press: q, with })) }
+                    if let Some(d) = s.people[i as usize].droid.as_deref_mut() { d.press = Some(Box::new(Pressed { press: q, with, out })) }
                 } else if let Some(d) = s.people[i as usize].droid.as_deref_mut().filter(|d| d.press.is_none()) {
-                    d.press = Some(Box::new(Pressed { press: q, with: None }));
+                    d.press = Some(Box::new(Pressed { press: q, with: None, out: false }));
                 }
                 if let Some(d) = s.people[i as usize].droid.as_deref_mut() {
                     d.remember(crate::droid::Past { when: s.clock.t, what: crate::droid::Change::Pressed, seat: None, limb: None, by: 0 });
                     // (what is in the middle of it has mostly come through, and not always)
-                    d.head.wear_by(130.0 * d.head.class.tough());
+                    if !d.press.as_ref().is_some_and(|q| q.out) { d.head.wear_by(55.0 * d.head.class.tough()); }
                     d.dread = (d.dread + 0.35).min(1.0);
                 }
                 if s.p(i).droid.as_ref().is_some_and(|d| d.head.broken()) {
@@ -425,7 +461,8 @@ impl Mill {
             }
             What::Husk(d) => {
                 let with = d.take(Seat::Torso);
-                d.press = Some(Box::new(Pressed { press: q, with }));
+                let out = out && with.is_some();
+                d.press = Some(Box::new(Pressed { press: q, with, out }));
             }
             What::Part(_, p) => *p = Some(q),
             _ => {}
@@ -489,8 +526,7 @@ impl Mill {
         if !hung.is_empty() {
             let id = *r.pick(&hung);
             if let Some(n) = self.loads.iter().position(|l| l.id == id) {
-                let what = self.loads.remove(n).what;
-                self.makes(s, k, h, what);
+                if let What::Part(x, _) = self.loads.remove(n).what { self.makes(s, k, h, What::Part(Lump::from(x.limb), None)); }
                 return;
             }
         }
@@ -506,7 +542,10 @@ impl Mill {
                 Lump::from(l)
             }
         };
-        self.makes(s, k, h, What::Part(x, None));
+        // (it wants a trunk with nothing on it: what was still in the sockets is hung up again)
+        let bare = Lump::from(x.limb);
+        for l in x.on.into_iter().flatten() { s.shelve(lot, Stack::part(Lump::from(l))) }
+        self.makes(s, k, h, What::Part(bare, None));
     }
     fn fits(&mut self, s: &mut Society, k: usize, me: u32, q: Seat, h: u8) {
         let id = self.stations[k].hands[h.min(7) as usize];
@@ -527,6 +566,17 @@ impl Mill {
             return true;
         }
         let to = f.stands[k].outs.get(port as usize).copied().unwrap_or_default();
+        if let Some(i) = self.load(id).filter(|l| l.seen_to & done::HIRED != 0).and_then(|l| l.what.who()) {
+            // (they are let down there and then, onto their own feet, and shown a broom)
+            let at = f.beside.get(k).map_or(s.whereabouts(i), |b| b[0].to_array());
+            if let Some(n) = self.loads.iter().position(|l| l.id == id) {
+                self.stations[k].hands[h.min(7) as usize] = 0;
+                for y in self.loads.iter_mut().filter(|y| y.waits == id) { y.waits = 0 }
+                self.loads.remove(n);
+            }
+            s.set_down(i, at, self.lot, true);
+            return true;
+        }
         // (by the way it came, for whoever has only been looked at)
         let to = if port == 0 || to == To::Nowhere && self.loads.iter().any(|y| y.waits == id) { self.loads.iter().find(|y| y.waits == id).map_or(to, |y| if let Spot::On { line, s } = y.spot { To::Track(line, s) } else { to }) } else { to };
         let from = self.load(id).and_then(|l| self.pose(f, l, 0.0)).map(|g| g.at);
@@ -576,7 +626,7 @@ impl Mill {
         true
     }
     /// There it is, and nobody is waiting for it: somebody gets up, or is set down; and a thing is a thing.
-    fn comes_to_nothing(&mut self, s: &mut Society, f: &Floor, k: usize, port: u8, id: u32) {
+    pub(super) fn comes_to_nothing(&mut self, s: &mut Society, f: &Floor, k: usize, port: u8, id: u32) {
         let Some(n) = self.loads.iter().position(|l| l.id == id) else { return };
         let at = f.stands[k].port(port as usize).unwrap_or(f.stands[k].at.translation.into());
         if let Some(i) = self.loads[n].what.who() {
@@ -737,13 +787,20 @@ impl Mill {
     }
     /// Has anybody pressed something?
     pub(super) fn on_request(&mut self, s: &mut Society, f: &Floor, k: usize) -> bool {
-        // ---- the pot pours by itself when it is full enough and there is something to pour into
-        if self.stations[k].kind == p::CRUCIBLE && self.stations[k].full > 0.45 {
-            if let Some(To::Stand(o)) = f.stands[k].outs.get(1).copied() {
-                if self.stations[o as usize].idle() && self.stations[o as usize].halt.is_none() {
-                    let id = self.thrown(s, What::Metal(60.0), Spot::In { st: k as u8, hand: 0 });
-                    return self.begin(s, f, k, id, 1);
+        // ---- the pot pours by itself when it is full enough, or when somebody says so, and has its bellows trodden: there is nothing in its hands for that but the word. It does not pour
+        // on to the floor: the ladle has to stand under it, and be empty
+        if self.stations[k].kind == p::CRUCIBLE {
+            let said = self.stations[k].asked.map(|a| a.0).filter(|w| *w > 0);
+            if let Some(way) = said.or((self.stations[k].full > 0.45).then_some(1)) {
+                let under = matches!(f.stands[k].outs.get(1), Some(To::Stand(o)) if self.stations[*o as usize].idle() && self.stations[*o as usize].halt.is_none());
+                if way != 1 || under && self.stations[k].full > 0.08 {
+                    if said.is_some() { self.stations[k].asked = None }
+                    let id = self.thrown(s, What::Metal(0.0), Spot::In { st: k as u8, hand: 0 });
+                    let goes = self.begin(s, f, k, id, way);
+                    if !goes { self.loads.retain(|l| l.id != id) }
+                    return goes;
                 }
+                if said.is_some() { return false }
             }
         }
         let Some((way, _)) = self.stations[k].asked else { return false };

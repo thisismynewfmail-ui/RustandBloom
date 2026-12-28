@@ -16,6 +16,10 @@ use std::sync::Arc;
 fn plant() -> (Society, Place, Arc<Floor>) {
     let (mut s, _, y) = both();
     s.towns[y.0 as usize].treasury += 4000.0;
+    // (and somebody has come in from the street, with a bag)
+    let t = s.clock.t;
+    let m = s.p_mut(PLAYER);
+    (m.died, m.born, m.bag) = (None, t - 30.0 * 48.0 * DAY, crate::life::item::Bag::sized(crate::life::hands::BAG));
     s.mill_at(y).expect("there is a plant under it");
     let f = s.floor(y).expect("and it can be seen from the house");
     (s, y, f)
@@ -178,16 +182,19 @@ fn it_can_be_stopped() {
     let (id, who) = owned(&mut s, y, Class::Nandroid);
     s.is_handed_over(id, who, y, None);
     run(&mut s, y, 200.0);
-    let now = s.clock.t;
-    assert!(s.mill_mut(y).expect("there").stops(desk::Which::All, PLAYER, now));
+    assert!(s.mill_mut(y).expect("there").stops(desk::Which::All, PLAYER));
     run(&mut s, y, 8.0);
     let of = |s: &Society| -> Vec<(u32, Spot, u16)> { let m = s.mill(y).expect("there"); m.loads.iter().filter(|l| !matches!(l.spot, Spot::On { .. }) || l.what.who().is_some()).map(|l| (l.id, l.spot, if let Spot::In { st, .. } = l.spot { m.stations[st as usize].i } else { 0 })).collect() };
     let was = of(&s);
-    run(&mut s, y, 120.0);
+    run(&mut s, y, 60.0);
     assert_eq!(was, of(&s), "something has gone on");
     assert!(s.mill_mut(y).expect("there").starts(desk::Which::All));
     run(&mut s, y, 60.0);
     assert_ne!(was, of(&s), "nothing goes on");
+    // (and nobody who works there leaves it standing for ever)
+    assert!(s.mill_mut(y).expect("there").stops(desk::Which::All, PLAYER));
+    run(&mut s, y, 260.0);
+    assert!(!s.mill(y).expect("there").stands_still(), "it stands, and nobody minds");
     is_whole(&s);
 }
 

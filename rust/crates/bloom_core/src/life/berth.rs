@@ -212,6 +212,8 @@ pub struct Lay {
     was: Berth,
     /// where the eyes are, from the end of the neck
     brow: Vec3,
+    /// how they have it themselves: whoever was pressed flat lies on their back in it (`Press::own`)
+    own: Quat,
     /// what everybody else has been told: where they are, and where they are off to
     told: (Vec3, Vec3),
     /// in the water
@@ -229,10 +231,10 @@ impl Lay {
     }
     /// Which way they face.
     pub fn face(&self) -> Vec3 {
-        self.fall.turn * Vec3::NEG_Z
+        self.fall.turn * self.own * Vec3::NEG_Z
     }
     pub fn up(&self) -> Vec3 {
-        self.fall.turn * Vec3::Y
+        self.fall.turn * self.own * Vec3::Y
     }
     /// Where the lowest of them is, under the middle.
     pub fn pos(&self) -> Vec3 {
@@ -326,7 +328,8 @@ impl Stage {
             foot: pos.y,
             sees: 1.0,
             was: d.berth,
-            brow: Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX),
+            brow: d.press.as_ref().map_or(Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX), |q| q.brow(&d.head.shape().only_head())),
+            own: d.press.as_ref().map_or(Quat::IDENTITY, |q| q.press.own()),
             told: (pos, Vec3::ZERO),
             wet: false,
             met: vec![],

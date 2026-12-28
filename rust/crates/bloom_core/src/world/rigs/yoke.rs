@@ -125,13 +125,13 @@ fn pose(c: &Cue, j: &mut Joints) {
     j.turn(SCREW, Vec3::Z, 210.0 * shut + 70.0 * tight);
     let w = l.map_or(WRIST, |l| cuffs(&l));
     for (i, q) in LR.into_iter().enumerate() {
-        // ---- the two halves of the ring: open like a hand, or shut, and then a little more
-        j.turn(HALF[i], Vec3::Y, q * (78.0 * (1.0 - shut) - 5.0 * tight + (1.0 - shut) * 3.0 * c.sway(0.21, 0.2 * i as f32)));
+        // ---- the two halves of the ring: open like a hand, away from the neck, or shut, and then a little more
+        j.turn(HALF[i], Vec3::Y, -q * (78.0 * (1.0 - shut) - 5.0 * tight + (1.0 - shut) * 3.0 * c.sway(0.21, 0.2 * i as f32)));
         // ---- and the bar, folded down along its own back when there is nobody in it
         let fold = Quat::from_rotation_z((-q * (96.0 + 3.0 * c.sway(0.11, 0.4 * i as f32)) * (1.0 - shut)).to_radians());
         j.slide(ARM[i], Vec3::new(q * (w.x - WRIST.x), w.y - (WRIST.y - NECK.y), w.z - WRIST.z) * shut);
         j.face(ARM[i], fold, 1.0);
-        j.turn(CUFF[i], Vec3::Y, q * (84.0 * (1.0 - shut) - 6.0 * tight));
+        j.turn(CUFF[i], Vec3::Y, -q * (84.0 * (1.0 - shut) - 6.0 * tight));
     }
 }
 

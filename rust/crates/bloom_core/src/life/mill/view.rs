@@ -26,26 +26,9 @@ impl Mill {
     /// The moment a machine is at. Whoever is near fills in the rest: who looks on, who speaks (`Stage::cues_of`).
     pub fn cue(&self, f: &Floor, k: usize) -> Cue {
         let q = &self.stations[k];
-        let b = q.beat();
         let load = self.held(k, 0).and_then(|l| l.cargo);
-        let idle = 6.0;
         let hands = q.hands.iter().enumerate().skip(1).filter(|h| *h.1 != 0).fold(0u8, |a, (i, _)| a | 1 << i);
-        let mut c = Cue {
-            t: q.own,
-            now: q.own,
-            run: q.run * self.pace.clamp(0.3, 2.0),
-            beat: b,
-            k: if q.idle() { (q.own / idle).fract() } else { (q.t / b.secs.max(0.05)).clamp(0.0, 1.0) },
-            was: if q.idle() { b } else { q.was },
-            dice: q.dice,
-            load,
-            hands,
-            heat: q.heat,
-            full: q.full,
-            jam: q.jam,
-            way: q.way,
-            ..Cue::default()
-        };
+        let mut c = Cue { run: q.run * self.pace.clamp(0.3, 2.0), hands, ..q.cue(load) };
         // the chain goes by what it has run, and not by the clock: what lies in a tray has to stay in it
         if q.kind == crate::world::props::p::THROAT {
             if let Some(g) = f.lines.iter().position(|l| l.t.how == How::Lift).and_then(|k| self.lines.get(k)) {
@@ -59,7 +42,17 @@ impl Mill {
     }
     /// Where a load is, in the world, metres: the end of the neck of somebody or of a head, the middle of anything else. `later`: so many seconds on.
     pub fn grip(&self, f: &Floor, l: &Load, later: f32) -> Option<Grip> {
-        let now = self.pose(f, l, later)?;
+        self.grip_by(f, l, later, &|k| self.stood(f, k, later))
+    }
+    /// How one of its machines stands, so many seconds on.
+    fn stood(&self, f: &Floor, k: usize, later: f32) -> Arc<(Cue, Joints)> {
+        let c = self.cue(f, k).later(later);
+        let j = f.stands[k].rig.posed(&c);
+        Arc::new((c, j))
+    }
+    /// The same, for whoever has worked out already how the machines stand.
+    fn grip_by(&self, f: &Floor, l: &Load, later: f32, stood: &dyn Fn(usize) -> Arc<(Cue, Joints)>) -> Option<Grip> {
+        let now = self.pose_by(f, l, later, stood)?;
         let k = (l.fresh + later) / l.ease.max(0.05);
         let (Some(was), true) = (l.was, k < 1.0) else { return Some(now) };
         // from hand to hand
@@ -69,24 +62,25 @@ impl Mill {
         Some(Grip { at: Affine3A::from_rotation_translation(qa.slerp(qb, k), a.lerp(b, k)), ..now })
     }
     pub(super) fn pose(&self, f: &Floor, l: &Load, later: f32) -> Option<Grip> {
+        self.pose_by(f, l, later, &|k| self.stood(f, k, later))
+    }
+    fn pose_by(&self, f: &Floor, l: &Load, later: f32, stood: &dyn Fn(usize) -> Arc<(Cue, Joints)>) -> Option<Grip> {
         match l.spot {
             Spot::In { st, hand } => {
-                let c = self.cue(f, st as usize).later(later);
                 let s = f.stands.get(st as usize)?;
-                let j = s.rig.posed(&c);
-                Some(out(s.at, (s.rig.hold)(&c, &j, hand)?))
+                let q = stood(st as usize);
+                Some(out(s.at, (s.rig.hold)(&q.0, &q.1, hand)?))
             }
             Spot::Kept { st, place } => {
                 let s = f.stands.get(st as usize)?;
-                let c = self.cue(f, st as usize).later(later);
-                let j = s.rig.posed(&c);
+                let (c, j) = &*stood(st as usize);
                 if super::stores::stores(s.q.kind) {
                     // (it stands where it was put, whatever the hands are at meanwhile: that is asked as if it were all there is)
-                    let q = Cue { load: l.cargo.map(|x| Cargo { to: place, ..x }), beat: Beat::new(IDLE, 6.0), k: 0.0, ..c };
-                    return Some(out(s.at, (s.rig.hold)(&q, &j, 0)?));
+                    let q = Cue { load: l.cargo.map(|x| Cargo { to: place, ..x }), beat: Beat::new(IDLE, 6.0), k: 0.0, ..*c };
+                    return Some(out(s.at, (s.rig.hold)(&q, j, 0)?));
                 }
                 // (what does nothing with anybody only has to know how tall they are)
-                Some(out(s.at, (s.rig.hold)(&Cue { load: l.cargo, ..c }, &j, place)?))
+                Some(out(s.at, (s.rig.hold)(&Cue { load: l.cargo, ..*c }, j, place)?))
             }
             Spot::On { line, s } => {
                 let t = f.lines.get(line as usize)?;
@@ -169,24 +163,46 @@ pub struct Picture {
     pub mill: Mill,
     /// station by station, with who looks on and who speaks
     pub cues: Vec<Cue>,
+    stood: Stood,
+}
+/// How its machines stood when somebody last asked, and for which moment that was. Everything that is in one of them asks for the same one, one after another, and there may be forty in it.
+#[derive(Default)]
+struct Stood(parking_lot::Mutex<(u32, Vec<Option<Arc<(Cue, Joints)>>>)>);
+impl Clone for Stood {
+    fn clone(&self) -> Stood {
+        Stood::default()
+    }
 }
 impl Picture {
+    pub fn new(lot: Place, floor: Arc<Floor>, mill: Mill, cues: Vec<Cue>) -> Picture {
+        Picture { lot, floor, mill, cues, stood: Stood::default() }
+    }
     /// How the joints of a machine stand, so many seconds on.
-    pub fn joints(&self, k: usize, later: f32) -> (Cue, Joints) {
-        let c = self.cues[k].later(later);
-        let j = self.floor.stands[k].rig.posed(&c);
-        (c, j)
+    pub fn joints(&self, k: usize, later: f32) -> Arc<(Cue, Joints)> {
+        let mut q = self.stood.0.lock();
+        if q.0 != later.to_bits() || q.1.len() != self.cues.len() {
+            *q = (later.to_bits(), vec![None; self.cues.len()]);
+        }
+        q.1[k].get_or_insert_with(|| {
+            let c = self.cues[k].later(later);
+            let j = self.floor.stands[k].rig.posed(&c);
+            Arc::new((c, j))
+        }).clone()
     }
     /// Where a load is by then, and how it is held.
     pub fn grip(&self, l: &Load, later: f32) -> Option<Grip> {
-        self.mill.grip(&self.floor, l, later).map(Grip::hangs)
+        self.held(l, later).map(Grip::hangs)
+    }
+    /// (Whoever stands on their own feet is not hung by anything.)
+    pub fn held(&self, l: &Load, later: f32) -> Option<Grip> {
+        self.mill.grip_by(&self.floor, l, later, &|k| self.joints(k, later))
     }
     /// Where somebody sits who has a place in one of its machines: the end of their neck.
     pub fn seat(&self, prop: u32, place: u8, later: f32) -> Option<Affine3A> {
         let k = self.floor.stands.iter().position(|s| s.q.id == prop)?;
-        let (c, j) = self.joints(k, later);
+        let q = self.joints(k, later);
         let s = &self.floor.stands[k];
-        (s.rig.hold)(&c, &j, place).map(|g| out(s.at, g).at)
+        (s.rig.hold)(&q.0, &q.1, place).map(|g| out(s.at, g).at)
     }
     /// The yokes there are to draw: where each hangs, how far it is shut, and on whom.
     pub fn yokes(&self, later: f32) -> impl Iterator<Item = (Affine3A, f32, &Load)> {

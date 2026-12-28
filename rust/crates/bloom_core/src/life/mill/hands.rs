@@ -81,12 +81,12 @@ impl Mill {
             return false;
         }
         let by = 0;
-        self.stations[k].halt = Some(Halt { by, since: s.clock.t + r.range(4.0, 9.5) as f64 * RATE, why: Why::Tease });
+        self.stations[k].halt = Some(Halt { by, since: self.t + r.range(4.0, 9.5) as f64, why: Why::Tease });
         true
     }
     /// And takes it off again. Says of which machines.
-    pub(super) fn goes_on_after_all(&mut self, now: f64) -> Vec<usize> {
-        let mut v = vec![];
+    pub(super) fn goes_on_after_all(&mut self) -> Vec<usize> {
+        let (mut v, now) = (vec![], self.t);
         for (k, q) in self.stations.iter_mut().enumerate() {
             if q.halt.is_some_and(|h| h.why == Why::Tease && now >= h.since) {
                 q.halt = None;
@@ -206,8 +206,7 @@ impl Stage {
     }
     /// Now and then one of them puts a hand on the lever, and waits.
     pub(super) fn teases(&mut self, l: Place, k: usize, f: &Floor, dt: f32) {
-        let now = self.soc.clock.t;
-        for st in self.soc.works.mills[k].goes_on_after_all(now) {
+        for st in self.soc.works.mills[k].goes_on_after_all() {
             let at = f.stands[st].out(Vec3::Y * 46.0);
             self.events.push(Event::Sound { name: "hydraulic", at, loud: 0.5 });
             if let Some(by) = self.at_the_lever(l, st, at) {

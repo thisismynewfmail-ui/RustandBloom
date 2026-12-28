@@ -372,8 +372,8 @@ mod tests {
         let put = |p: &Person| p.perch.is_some() && p.droid.as_ref().is_some_and(|d| d.price.is_none());
         let (first, last) = (with.iter().position(put).expect("some"), with.iter().rposition(put).expect("some"));
         assert!(with[first..=last].iter().all(put), "they come after everybody else");
-        // (and after them nobody but whoever stands in a window with a ticket on: `bay::open_houses`)
-        assert!(with[last + 1..].iter().all(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some())));
+        // (and after them nobody but whoever stands in a window with a ticket on, `bay::open_houses`, and those who work under the yards, `made::crews`)
+        assert!(with[last + 1..].iter().all(|p| p.droid.as_ref().is_some_and(|d| d.price.is_some()) || super::super::gloat::cruel(p)));
         let mut again = with[..first].to_vec();
         people_the_places(&s.land, &mut again, &lots, &clock, 5);
         assert_eq!(again.len(), last + 1);

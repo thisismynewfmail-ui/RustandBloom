@@ -1042,6 +1042,8 @@ mod tests {
         // (and before there was anybody in a window with a ticket on)
         c.books.works = Default::default();
         c.books.heads = false;
+        // (or anybody at work in a cellar)
+        (c.books.crewed, c.books.dug) = (false, false);
         let mut k = Keeper::new(&dir);
         k.write(&c).expect("written");
         let mut again = [0, 1].map(|_| Keeper::new(&dir).open(st.soc.land.clone(), Arc::default()).expect("an old world opens"));

@@ -7,7 +7,7 @@ use super::floor::Floor;
 use super::stores::stores;
 use super::*;
 use crate::civ::track::How;
-use crate::droid::{Berth, Go};
+use crate::droid::Go;
 use crate::life::engine::{self, Op};
 use crate::life::hands::{Aim, Then, Verb};
 use crate::life::person::PLAYER;

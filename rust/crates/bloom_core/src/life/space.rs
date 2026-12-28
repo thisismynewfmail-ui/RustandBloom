@@ -78,6 +78,10 @@ pub fn prop_box(q: &props::Prop) -> [f32; 6] {
     [q.pos[0] - w * 0.5, q.pos[1], q.pos[2] - l * 0.5, q.pos[0] + w * 0.5, q.pos[1] + h, q.pos[2] + l * 0.5]
 }
 
+/// Does anything of it stand in the way? A crane does not, that hangs over a whole hall; but what holds it up does.
+pub fn stands_there(kind: u16) -> bool {
+    props::DEFS[kind as usize].solid || crate::world::rig::of(kind).is_some_and(|r| !r.solid.is_empty())
+}
 /// What of it one cannot walk through, one box after another. Of a machine with joints that is what of it stands (`rig::Rig::solid`), and not all the room it takes up: between the legs of some
 /// of them one can go in, and sees them from underneath.
 pub fn solids(q: &props::Prop, mut to: impl FnMut([f32; 6])) {
@@ -97,7 +101,7 @@ impl Spans {
     pub fn build(c: &Column, over: &[[f32; 6]]) -> Spans {
         let mut furn = vec![];
         for q in &c.props {
-            if props::DEFS[q.kind as usize].solid {
+            if stands_there(q.kind) {
                 solids(q, |b| furn.push((b, q.id)));
             }
         }
@@ -504,7 +508,7 @@ impl Space {
             let Some(n) = store.col(cx + dx, cz + dz) else { continue };
             let Some(n) = n.try_read() else { continue };
             // (the largest of them reaches five metres across the line)
-            for q in n.props.iter().filter(|q| props::DEFS[q.kind as usize].solid && q.pos[0] > x0 - 5.0 && q.pos[0] < x0 + 37.0 && q.pos[2] > z0 - 5.0 && q.pos[2] < z0 + 37.0) {
+            for q in n.props.iter().filter(|q| stands_there(q.kind) && q.pos[0] > x0 - 5.0 && q.pos[0] < x0 + 37.0 && q.pos[2] > z0 - 5.0 && q.pos[2] < z0 + 37.0) {
                 solids(q, |b| if b[3] > x0 - 1.0 && b[0] < x0 + 33.0 && b[5] > z0 - 1.0 && b[2] < z0 + 33.0 { over.push(b) });
             }
         }

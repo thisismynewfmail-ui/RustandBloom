@@ -964,7 +964,7 @@ fn worked(l: &mut Limb, ask: &Ask, rough: bool, r: &mut Rng) {
                 }
             }
         }
-        Ask::Spray(c) => l.coat = (*c).min(book::SPRAYS.len() as u8),
+        Ask::Spray(c) => (l.coat, l.mark) = ((*c).min(book::SPRAYS.len() as u8), 0),
         _ => {}
     }
 }
@@ -2039,7 +2039,7 @@ pub(super) mod tests {
         }
         let d = droid(&s, id);
         assert!(d.price.is_none() && d.firm != Some(w) && (d.firm == Some(y) || d.firm.is_none()), "{:?}", d.firm);
-        assert!(d.firm.is_none() || s.works.jobs.iter().any(|j| j.has(id) && j.ask == Ask::Undo && j.lot == y));
+        assert!(d.firm.is_none() || s.on_the_line(id).is_some_and(|q| q.0.lot == y), "{:?}", d.berth);
         in_order(&s);
     }
 

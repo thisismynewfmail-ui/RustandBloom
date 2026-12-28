@@ -62,6 +62,7 @@ impl Society {
         if !self.works.mills[k].suits(&f) {
             self.works.mills[k].refit(&f);
         }
+        for (i, q) in self.works.mills[k].stations.iter_mut().enumerate() { q.seed = i as u32 * 0x9E37 + 77 }
         if !self.works.mills[k].begun {
             self.works.mills[k].begun = true;
             self.first_morning(k, &f);
@@ -153,7 +154,7 @@ impl Mill {
             if q.hands[hand as usize] == l.id {
                 q.hands[hand as usize] = 0;
                 if hand == 0 && !q.idle() {
-                    (q.beats, q.i, q.t, q.did) = (vec![], 0, 0.0, false);
+                    q.breaks_off();
                 }
             }
         }
@@ -184,6 +185,7 @@ impl Mill {
             }
             return;
         }
+        if let Some(c) = self.held(k, 0).and_then(|l| l.cargo) { self.stations[k].had = Some(c) }
         let mut left = h * self.stations[k].run * pace;
         // (whatever has gone wrong, it does not go round here for ever)
         for _ in 0..64 {
@@ -219,9 +221,7 @@ impl Mill {
                 return;
             }
             left -= b.secs - q.t;
-            (q.was, q.t, q.did) = (b, 0.0, false);
-            q.i += 1;
-            if q.i as usize >= q.beats.len() {
+            if !q.goes_over() {
                 self.finished(s, f, k);
                 return;
             }
@@ -239,7 +239,7 @@ impl Mill {
         // (now and then something gets into it that does not belong there)
         if self.stations[k].count > 3 && Rng::new(hash(self.stations[k].dice as u64, &[i as i64, 0x7A3])).chance(0.0011) {
             self.stations[k].jam = 1.0;
-            self.stations[k].halt = Some(Halt { by: 0, since: s.clock.t, why: Why::Jam });
+            self.stations[k].halt = Some(Halt { by: 0, since: self.t, why: Why::Jam });
             self.say(News::Halted { st: Some(k as u8) });
         }
     }
@@ -250,24 +250,44 @@ impl Mill {
             return;
         }
         let mut next: Option<u32> = self.at_the_counter(f, k);
+        let mut over = None;
         for l in self.loads.iter().filter(|_| next.is_none()) {
             let Spot::On { line, s: at } = l.spot else { continue };
             if l.what == What::Yoke {
                 continue;
             }
             let t = &f.lines[line as usize];
-            let here = t.end == To::Stand(k as u8) && at >= t.t.long() - 0.03 || t.stops.iter().any(|q| q.stand == k as u8 && (q.s - at).abs() < 0.03);
-            if here && self.wanted(s, f, k, l.id) {
+            let last = t.end == To::Stand(k as u8) && at >= t.t.long() - 0.03;
+            if !last && !t.stops.iter().any(|q| q.stand == k as u8 && (q.s - at).abs() < 0.03) {
+                continue;
+            }
+            if self.wanted(s, f, k, l.id) {
                 next = Some(l.id);
                 break;
             }
+            // (what it does not want may go by. But there is nothing after the end of a line, and more is coming)
+            if last { over = Some(l.id) }
         }
         if let Some(id) = next {
             let way = self.way_for(s, f, k, id);
-            self.begin(s, f, k, id, way);
+            if !self.begin(s, f, k, id, way) && !self.begin(s, f, k, id, 0) {
+                self.is_passed_over(s, f, k, id);
+            }
             return;
         }
+        if let Some(id) = over {
+            return self.is_passed_over(s, f, k, id);
+        }
         self.sees_to_its_own(s, f, k);
+    }
+    /// It can do nothing with that, whatever it is: nothing is to be held up for it. If it is only going by it goes on; and at the end of a line it is taken off.
+    fn is_passed_over(&mut self, s: &mut Society, f: &Floor, k: usize, id: u32) {
+        let Some(l) = self.load_mut(id) else { return };
+        l.passed |= 1 << (k as u64 % 64);
+        let ends = matches!(l.spot, Spot::On { line, .. } if f.lines[line as usize].end == To::Stand(k as u8));
+        if ends || !matches!(l.spot, Spot::On { .. }) {
+            self.comes_to_nothing(s, f, k, 0, id);
+        }
     }
     /// It takes something into its hands, and will not stop before it is through with it.
     pub(super) fn begin(&mut self, s: &mut Society, f: &Floor, k: usize, id: u32, way: u8) -> bool {
@@ -295,9 +315,7 @@ impl Mill {
         (l.spot, l.was, l.fresh, l.cargo) = (Spot::In { st: k as u8, hand: 0 }, from, 0.0, Some(c));
         l.ease = if walks { 1.3 } else { super::view::EASE };
         let q = &mut self.stations[k];
-        (q.way, q.beats, q.i, q.t, q.did, q.dice) = (way, plan, 0, 0.0, false, dice);
-        q.was = Beat::new(IDLE, 6.0);
-        (q.rest, q.looks) = (0.0, 0.0);
+        q.sets_out(way, plan, dice, Some(c));
         q.hands = [0; 8];
         q.hands[0] = id;
         self.begins_beat(s, f, k);
@@ -311,8 +329,8 @@ impl Mill {
         let dice = hash(seed, &[k as i64, self.stations[k].count as i64, way as i64, 0x90E5]) as u32;
         let plan = f.stands[k].rig.planned(way, &Cargo::only_head(), dice);
         let q = &mut self.stations[k];
-        (q.way, q.beats, q.i, q.t, q.did, q.dice, q.was) = (way, plan, 0, 0.0, false, dice, q.beat());
-        (q.rest, q.looks, q.hands) = (0.0, 0.0, [0; 8]);
+        q.sets_out(way, plan, dice, None);
+        q.hands = [0; 8];
         self.say(News::Beat { st: k as u8, i: 0 });
         true
     }
@@ -346,9 +364,6 @@ impl Mill {
     /// It is through with it. Whatever it still has in its hands stays where it is, if it is a place where things stay.
     fn finished(&mut self, s: &mut Society, f: &Floor, k: usize) {
         let hands = std::mem::take(&mut self.stations[k].hands);
-        let q = &mut self.stations[k];
-        q.count += 1;
-        (q.beats, q.i, q.t, q.did) = (vec![], 0, 0.0, false);
         for (h, id) in hands.into_iter().enumerate().filter(|h| h.1 != 0) {
             self.left_with(s, f, k, h as u8, id);
         }
@@ -469,7 +484,7 @@ impl Mill {
 
 impl Load {
     pub fn new(id: u32, what: What, spot: Spot, seed: u32) -> Load {
-        Load { id, what, spot, fate: Fate::New, seen_to: 0, from: 0, since: 0.0, wish: None, hand: 0, seen_by: vec![], shown: 0.0, seed, waits: 0, turn: still(), off: [0.0; 3], was: None, fresh: 9.0, ease: super::view::EASE, swing: [0.0; 4], v: 0.0, cargo: None }
+        Load { id, what, spot, fate: Fate::New, seen_to: 0, from: 0, since: 0.0, wish: None, hand: 0, seen_by: vec![], shown: 0.0, seed, waits: 0, turn: still(), off: [0.0; 3], was: None, fresh: 9.0, ease: super::view::EASE, swing: [0.0; 4], v: 0.0, cargo: None, to: 0, passed: 0 }
     }
     /// Whoever hangs lags behind when it starts, and goes on when it stops.
     fn swings(&mut self, v: f32, h: f32) {

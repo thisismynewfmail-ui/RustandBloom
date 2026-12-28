@@ -78,6 +78,18 @@ pub fn belongings(m: &mut M, s: &Look, _: f32) {
     m.r(-3.0, 0.3, 3.4, 2.6, 0.5, 3.6, [0.0, 14.0, 0.0], "paper", hx(0xF0E8D0));
 }
 
+/// What somebody ran on: a cell out of a chest, on its side, with the wires that it was cut off with. `f`: is there anything left in it?
+pub fn cell(m: &mut M, s: &Look, f: f32) {
+    m.round([-7.0, 0.0, 0.0], [7.0, 0.0, 0.0], 3.9, 3.9, 9, "steel_dark", W);
+    for x in [-5.2, 0.0, 5.2] { m.round([x - 0.7, 0.0, 0.0], [x + 0.7, 0.0, 0.0], 4.4, 4.4, 9, "cast_black", W) }
+    m.round([7.0, 0.0, 0.0], [8.8, 0.0, 0.0], 2.0, 1.6, 7, "copper", W);
+    m.round([-8.0, 0.0, 0.0], [-7.0, 0.0, 0.0], 2.6, 3.2, 7, "brass", W);
+    let up = s.h(951) * 2.0 - 1.0;
+    m.horn(&[[8.6, 0.4, 0.8], [11.0, 2.4 + up, 2.0], [13.6, 1.0, 3.4 + up]], &[0.5, 0.45, 0.3], 4, "cable_red", W);
+    m.horn(&[[8.6, 0.2, -0.8], [10.4, -1.2, -2.6], [13.0, -2.4 + up * 0.5, -2.2]], &[0.5, 0.45, 0.3], 4, "cable_black", W);
+    m.b(1.0, 0.4, -4.1, 6.0, 2.2, 0.5, if f > 0.4 { "lamp_warm" } else { "glass_dark" });
+}
+
 #[cfg(test)]
 mod tests {
     use crate::world::props::built;
@@ -85,7 +97,7 @@ mod tests {
     /// Each of them is there, is not large, and lies about its own middle.
     #[test]
     fn it_lies_on_a_belt() {
-        for (n, by) in [super::gravel as crate::world::props::Build, super::ingot, super::belongings, super::filings, super::sherds, super::tangle].into_iter().enumerate() {
+        for (n, by) in [super::gravel as crate::world::props::Build, super::ingot, super::belongings, super::filings, super::sherds, super::tangle, super::cell].into_iter().enumerate() {
             for f in [0.0, 0.3, 1.0] {
                 let (q, parts) = built(by, 2, 2, 5, f);
                 assert!(parts.is_empty() && q.len() > 8, "{n}: {}", q.len());

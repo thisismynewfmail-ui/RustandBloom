@@ -575,6 +575,8 @@ fn the_face(r: &mut Rng, v: &mut Vec<Beat>) {
         v.push(Beat::of(MOUTH, r.below(2) as u8, r.range(2.2, 3.4)));
     }
 }
+/// Before this stroke the brushes hung on the wall, and have to come out first.
+const OUT: u8 = 4;
 fn washing(l: &Cargo, r: &mut Rng, hot: bool) -> Vec<Beat> {
     if matches!(l.sort, Sort::Cube | Sort::Loose | Sort::Metal) {
         return vec![];
@@ -603,7 +605,7 @@ fn washing(l: &Cargo, r: &mut Rng, hot: bool) -> Vec<Beat> {
         // up one side and down the other; across; and never the same way twice running
         let mut how = r.below(4) as u8;
         for i in 0..if live && body { 2 + r.below(3) } else { 1 + r.below(2) } {
-            v.push(Beat::of(SCRUB, how, r.range(3.0, 4.2) * brisk));
+            v.push(Beat::of(SCRUB, how | if i == 0 { OUT } else { 0 }, r.range(3.0, 4.2) * brisk));
             how = (how + 1 + r.below(3) as u8) % 4;
             if i == 0 && face && r.chance(0.4) {
                 v.push(Beat::of(HALT, 1, r.range(1.6, 3.2)));
@@ -641,7 +643,7 @@ fn rinse(l: &Cargo, r: &mut Rng) -> Vec<Beat> {
     }
     let mut v = vec![Beat::of(SHUT, r.below(4) as u8, r.range(1.8, 2.3)), Beat::of(WET, r.below(2) as u8, r.range(2.2, 3.0))];
     if r.chance(0.4) {
-        v.push(Beat::of(SCRUB, r.below(4) as u8, r.range(2.4, 3.2)));
+        v.push(Beat::of(SCRUB, r.below(4) as u8 | OUT, r.range(2.4, 3.2)));
     }
     v.push(Beat::of(RINSE, r.below(2) as u8, r.range(2.2, 3.0)).does(Does::Washes).at(0.9));
     v.push(Beat::of(BLOW, 1, r.range(2.4, 3.2)));
@@ -700,6 +702,10 @@ fn ring(c: &Cue, l: &Cargo) -> [f32; 3] {
         _ => [lo, 1.0, 0.0],
     }
 }
+/// How much it minds whoever stands there and looks on: when it has nobody, and as soon as it has let go of somebody.
+fn heeds(c: &Cue) -> f32 {
+    match c.beat.what { IDLE => 1.0, OPEN => c.from(0.84, 1.0), _ => 0.0 }
+}
 /// How far each of the ribs has shut. They go one after another, from one end or from the other, or from both, or out from the middle.
 fn shut(c: &Cue, i: usize, n: usize) -> f32 {
     let x = i as f32 / (n - 1) as f32;
@@ -726,7 +732,9 @@ fn swung(c: &Cue) -> (f32, Vec3) {
 /// How full the lungs are, 0..1, and how hard they blow.
 fn breath(c: &Cue) -> [f32; 2] {
     if !c.is(BLOW) {
-        let slow = 0.5 + 0.5 * c.sway(if c.is(IDLE) { 0.13 } else { 0.24 }, 0.2);
+        // (slower, when it has nobody to do it for)
+        let calm = if c.is(OPEN) { c.from(0.5, 1.0) } else { heeds(c) };
+        let slow = 0.5 + 0.5 * (c.sway(0.24, 0.2) * (1.0 - calm) + c.sway(0.13, 0.2) * calm);
         return [0.30 + 0.24 * slow, 0.0];
     }
     let k = c.k * c.beat.arg.max(1) as f32;
@@ -755,11 +763,11 @@ fn brushing(c: &Cue, b: &Beat, k: f32, i: usize, l: &Cargo) -> (Vec3, Vec3, f32)
     let first = (b.arg & 1) as usize == i;
     let t = own.since();
     // (in, along, and out again; and if they come from the wall, they come round to the side of whoever it is first)
-    let late = if matches!(c.was.what, SCRUB | SOLES | HALT) { 0.0 } else { 0.24 };
+    let late = if b.arg & OUT != 0 { 0.24 } else { 0.0 };
     let on = if b.what == SOLES { own.over(0.0, 0.3, 0.72, 1.0) } else { own.over(late, late + 0.2, 0.85, 1.0) };
     let along = own.from(late + 0.16, 0.88);
     match b.what {
-        SCRUB if b.arg < 2 => {
+        SCRUB if b.arg & 2 == 0 => {
             let y = if first { low + (top - low) * along } else { top + (low - top) * along };
             let press = 0.7 * (t * 5.0 + i as f32).sin();
             let to = Vec3::new(q * (wide + 5.2 + press), y + REACH, 2.6 * (t * 2.6 + i as f32 * 2.0).sin());
@@ -801,11 +809,11 @@ fn gloved(c: &Cue, b: &Beat, k: f32, l: &Cargo) -> Glove {
     // in from where it hangs, to where the tips of it are at `tip`, and back; in front of them, and not through their shoulder
     let to = |tip: Vec3, from: Vec3, long: f32, k: f32, open: f32| Glove { at: rest.lerp(tip - from * long, k) - Vec3::Z * 9.0 * hump(k), way: easy.lerp(from, k), open, firm: 0.0 };
     match b.what {
-        IDLE => match c.eye {
+        IDLE | OPEN => match c.eye {
             // towards whoever is there: it holds out two fingers, and waits for a face to come between them
             Some(e) => {
                 let way = (e + Vec3::Y * 4.0 - rest).normalize_or(easy);
-                let near = (1.0 - ((e - rest).length() - 40.0) / 130.0).clamp(0.0, 1.0) * ((-e.z - 40.0) / 24.0).clamp(0.0, 1.0);
+                let near = (1.0 - ((e - rest).length() - 40.0) / 130.0).clamp(0.0, 1.0) * ((-e.z - 40.0) / 24.0).clamp(0.0, 1.0) * heeds(&own);
                 Glove { at: rest + (way * 14.0 + Vec3::new(1.5 * c.sway(0.21, 0.0), 2.0 * c.sway(0.17, 0.3), 0.0)) * near, way: easy.lerp(way, 0.85 * ease(near)), open: 8.0 + 9.0 * near, firm: 0.0 }
             }
             None => Glove { at: rest, way: easy, open: 6.0, firm: 0.0 },
@@ -850,7 +858,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     // ---- the mouth. It is never quite still, and it opens a little further in front of whoever stands before it
     let calls = c.voice * 1.4;
     for (i, id) in UPPER.into_iter().enumerate() {
-        let to = c.eye.filter(|_| idle).map_or(0.0, |e| (1.0 - (e - Vec3::new(RIBS[i], 60.0, -40.0)).length() / 130.0).max(0.0) * (1.0 - (e.x - RIBS[i]).abs() / 90.0).max(0.0));
+        let to = c.eye.map_or(0.0, |e| (1.0 - (e - Vec3::new(RIBS[i], 60.0, -40.0)).length() / 130.0).max(0.0) * (1.0 - (e.x - RIBS[i]).abs() / 90.0).max(0.0)) * heeds(c);
         let open = 40.0 + 1.8 * c.sway(0.11, i as f32 * 0.09) + 9.0 * to;
         j.turn(id, Vec3::X, open * (1.0 - shut(c, i, 6)) + 0.5 * c.sway(0.24, i as f32 * 0.13) - calls * 0.4);
     }
@@ -881,7 +889,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     j.reach(HOSE, Vec3::new(9.0, y - 1.0, 32.0), Vec3::new(1.0, -0.2, -0.5));
     j.face(HOSE[2], Quat::IDENTITY, 1.0);
     // ---- the pump: one chamber and then the other
-    let beat = |late: f32| { let x = (c.t * if idle { 0.5 } else { 1.15 } + late).rem_euclid(1.0); (1.0 - (x - 0.2).abs() / 0.2).max(0.0) };
+    let beat = |late: f32| { let x = (c.t * 1.15 + late).rem_euclid(1.0); (1.0 - (x - 0.2).abs() / 0.2).max(0.0) };
     for (i, id) in HEART.into_iter().enumerate() {
         j.size(id, Vec3::splat(1.0 - 0.13 * ease(beat(i as f32 * 0.72))));
     }
@@ -890,7 +898,8 @@ fn pose(c: &Cue, j: &mut Joints) {
     }
 
     // ---- the brushes: from where they were to where they are wanted
-    let share = c.from(0.0, (1.1 / b.secs).min(0.5));
+    // (not back to where they rest: that is seen to for all of it at once, `Rig::posed`)
+    let share = if idle { 1.0 } else { c.from(0.0, (1.1 / b.secs).min(0.5)) };
     for (i, q) in LR.into_iter().enumerate() {
         let (mut hand, mut way, mut out) = brushing(c, &b, c.k, i, &l);
         if share < 1.0 && c.was != b {
@@ -911,7 +920,7 @@ fn pose(c: &Cue, j: &mut Joints) {
 
     // ---- the hand, from where it was to where it is wanted, and round them, not through
     let mut g = gloved(c, &b, c.k, &l);
-    let share = c.from(0.0, (1.1 / b.secs).min(0.4));
+    let share = if idle { 1.0 } else { c.from(0.0, (1.1 / b.secs).min(0.4)) };
     if share < 1.0 && c.was != b {
         let was = gloved(c, &c.was, 1.0, &l);
         let far = ((was.at - g.at).length() / 30.0).min(1.0);

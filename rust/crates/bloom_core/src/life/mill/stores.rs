@@ -204,8 +204,8 @@ impl Mill {
                         What::Part(x, None)
                     }
                     p::CHOIR => What::Part(Lump::from(d.head), None),
-                    // (two or three of them are somebody)
-                    _ if i % 5 == 1 => What::Who(flow::somebody(s, self.lot, r.next_u64())),
+                    // (three or four of them are somebody)
+                    _ if i % 4 == 1 => What::Who(flow::somebody(s, self.lot, r.next_u64())),
                     _ => What::Husk(Box::new(d)),
                 };
                 s.works.next += 1;

@@ -488,8 +488,8 @@ fn sorting(l: &Cargo, r: &mut Rng, twice: bool) -> Vec<Beat> {
     let mut by = if heap || heavy { goal } else { match goal { 0 => (r.chance(0.3)) as usize, g => r.below(g + 1) } };
     let mut how = ABOVE;
     let slow = if who { 1.25 } else { 1.0 } * if twice { 1.12 } else { 1.0 };
-    let mut v = vec![beat(RIDE, by, 0, 0, r.below(4), (AT[by] + r.range(-12.0, 0.0) + 104.0) / PACE)];
-    v.push(beat(TAKE, by, 0, 0, r.below(4), r.range(1.05, 1.35) * slow));
+    let take = beat(TAKE, by, 0, 0, r.below(4), r.range(1.05, 1.35) * slow);
+    let mut v = vec![beat(RIDE, by, 0, 0, r.below(4), (AT[by] + met(&take) + 104.0) / PACE), take];
     let mut hushed = false;
     let near = |i: usize, r: &mut Rng| if i == 1 { if r.chance(0.5) { 0 } else { 2 } } else { 1 };
     for leg in 0..4 {
@@ -529,10 +529,10 @@ fn bearing(l: &Cargo, goal: usize, r: &mut Rng, twice: bool) -> Vec<Beat> {
     // which two: the first of them, or the last
     let mut two = match goal { 0 => 0, 1 => r.below(2), _ => r.chance(0.35) as usize };
     let about = |what: u8, two: usize, r: &mut Rng, secs: f32| beat(what, two + 1, two, 0, r.below(4), secs);
-    let ride = (between(two) + long(l) * 0.5 + r.range(-14.0, -8.0) + 104.0) / PACE;
-    let mut v = vec![about(RIDE, two, r, ride)];
     let secs = r.range(1.7, 2.1);
-    v.push(about(TAKE, two, r, secs));
+    let take = about(TAKE, two, r, secs);
+    let ride = (between(two) + long(l) * 0.5 - 5.0 + met(&take) + 104.0) / PACE;
+    let mut v = vec![about(RIDE, two, r, ride), take];
     for n in 0..3 {
         if r.chance(if twice { 0.9 } else { 0.65 }) {
             let secs = r.range(3.2, 4.2);
@@ -576,13 +576,17 @@ fn feels(b: &Beat) -> Touch {
 
 /// So fast goes every belt in the place.
 const PACE: f32 = 14.0;
+/// How far before it has come to the hand it is, when that begins to take it: the one time further, and the other less.
+fn met(take: &Beat) -> f32 {
+    4.0 * (About::of(take).kind as f32 - 3.0)
+}
 /// So far through a TAKE it is off the belt; and through a DROP it is let go of, and has gone in.
 const OFF: f32 = 0.42;
+const LOOSE: f32 = 0.52;
+const IN: f32 = 0.80;
 /// So far through a TOSS it is in the air, and in the next hand.
 const THROWN: f32 = 0.36;
 const CAUGHT: f32 = 0.66;
-const LOOSE: f32 = 0.52;
-const IN: f32 = 0.80;
 /// So far back is the middle of it when it is put down before each of the mouths.
 const MOUTH: [f32; 3] = [26.0, 21.0, 27.0];
 
@@ -632,9 +636,9 @@ fn mix(a: &Affine3A, b: &Affine3A, k: f32) -> Affine3A {
 fn thick(l: &Cargo) -> f32 {
     match l.sort { Sort::Head => 0.0, Sort::Limb => l.half.x, Sort::Body => l.half.z * 0.9, _ => l.half.y }
 }
-/// How much higher than a head it goes in, over a lip or the lower teeth; and behind those down again. (Before the first of them there is a cushion, and on that it stays.)
-fn over(l: &Cargo, i: usize, z: f32) -> f32 {
-    (thick(l) - 2.5).max(0.0) * if i == 0 { 1.0 } else { 1.0 - ((z - 27.0) / 17.0).clamp(0.0, 1.0) }
+/// How much higher than a head it goes in, over a lip or the lower teeth.
+fn over(l: &Cargo) -> f32 {
+    (thick(l) - 2.5).max(0.0)
 }
 /// So far back is the middle of it when it is let go of. (Whatever is large stays further out, and a hand that has it by its side does as well.)
 fn brink(l: &Cargo, i: usize, how: usize) -> f32 {
@@ -642,7 +646,7 @@ fn brink(l: &Cargo, i: usize, how: usize) -> f32 {
 }
 /// Where it goes into the wall: before the mouth, and at the end of the throat. An arm goes in with its shoulder first, so that one sees the hand last.
 fn sill(l: &Cargo, i: usize, z: f32) -> Affine3A {
-    place(Vec3::new(AT[i], 34.0 + over(l, i, z), z), if l.sort == Sort::Limb { both(Vec3::NEG_Y, Vec3::NEG_Z, Vec3::NEG_Z, Vec3::Y) } else { Quat::IDENTITY })
+    place(Vec3::new(AT[i], 34.0 + over(l), z), if l.sort == Sort::Limb { both(Vec3::NEG_Y, Vec3::NEG_Z, Vec3::NEG_Z, Vec3::Y) } else { Quat::IDENTITY })
 }
 /// The thing itself, as long as they have it: whatever holds it goes by where it is, and not the other way about.
 fn thing(c: &Cue, l: &Cargo) -> Option<Affine3A> {
@@ -658,7 +662,7 @@ fn thing(c: &Cue, l: &Cargo) -> Option<Affine3A> {
     Some(match b.what {
         RIDE => on_belt(l, -104.0 + PACE * c.since()),
         TAKE => {
-            let from = -104.0 + PACE * c.was.secs;
+            let from = AT[q.by] + met(b);
             if c.k < OFF { return Some(on_belt(l, from + PACE * c.since())); }
             let k = c.from(OFF, 0.98);
             up(mix(&on_belt(l, from + PACE * (OFF * b.secs + 0.4 * b.secs * (1.0 - (1.0 - k).powi(2)) * (1.0 - OFF))), &here, k), 5.0 * hump(k))
@@ -677,12 +681,13 @@ fn thing(c: &Cue, l: &Cargo) -> Option<Affine3A> {
             let slow = 30.0 * (c.from(0.2, 0.85) * TAU).sin() - 24.0 * way * k;
             about(Affine3A::from_translation(Vec3::new(way * 26.0, -1.0, 5.0) * k) * here, Quat::from_rotation_y((slow * if q.how == ABOVE { 1.0 } else { 0.5 }).to_radians()))
         }
-        HUSH => up(here, 0.0),
+        HUSH => here,
         WAVER => mix(&here, &sill(l, q.by, brink(l, q.by, q.how).min(22.0)), c.over(0.16, 0.42, 0.66, 0.95) * 0.86),
         PASS => {
             let there = home(c, l, q.other);
             let mid = handed(&here, &there);
-            if c.k < 0.5 { mix(&here, &mid, c.from(0.12, 0.36)) } else { mix(&mid, &there, c.from(0.68, 0.98)) }
+            // (down first, and under the hand that waits there)
+            if c.k < 0.5 { let drop = here.translation.y - mid.translation.y; up(mix(&here, &mid, c.from(0.15, 0.36)), drop * (c.from(0.15, 0.36) - c.from(0.10, 0.27))) } else { mix(&mid, &there, c.from(0.68, 0.98)) }
         }
         TOSS if l.sort == Sort::Limb => {
             // an arm goes like a knife, straight ahead, and once round itself
@@ -743,7 +748,7 @@ const HIPS: f32 = 0.80;
 fn supine(way: Vec3) -> Quat {
     both(Vec3::Y, Vec3::NEG_Z, way, Vec3::Y)
 }
-/// The same for a trunk: the end of the neck of it. It is only ever as far up as the two of them like it.
+/// The same for a trunk, by the end of its neck. Two of them have it, and now and then for a moment only one.
 fn borne(c: &Cue, l: &Cargo) -> Option<Affine3A> {
     let b = &c.beat;
     let q = About::of(b);
@@ -759,7 +764,7 @@ fn borne(c: &Cue, l: &Cargo) -> Option<Affine3A> {
     Some(match b.what {
         RIDE => { let (m, t) = on_belt(-104.0 + PACE * c.since()); by(m, t) }
         TAKE => {
-            let from = -104.0 + PACE * c.was.secs;
+            let from = between(two) + half - 5.0 + met(b);
             if c.k < OFF { let (m, t) = on_belt(from + PACE * c.since()); return Some(by(m, t)); }
             // (the hips a little after the shoulders)
             let k = c.from(OFF, 0.98);
@@ -794,7 +799,7 @@ fn borne(c: &Cue, l: &Cargo) -> Option<Affine3A> {
 }
 /// Before a mouth, with the end of its neck so far back: its middle, and how it lies.
 fn laid(l: &Cargo, i: usize, z: f32) -> (Vec3, Quat) {
-    (Vec3::new(AT[i], 34.0 + over(l, i, 0.0), z - long(l) * 0.5), supine(Vec3::Z))
+    (Vec3::new(AT[i], 34.0 + over(l), z - long(l) * 0.5), supine(Vec3::Z))
 }
 /// Where the ball of a wrist has to be, and how the hand is turned, to hold a thing that is so held: seen from the thing. (`along`: so far up an arm from the middle.)
 fn grasp(l: &Cargo, how: usize, along: f32) -> Affine3A {
@@ -837,16 +842,19 @@ impl Wants {
         Wants { at: self.at.lerp(o.at, k), turn: self.turn.slerp(o.turn, k).normalize(), out: self.out + (o.out - self.out) * k }
     }
 }
+/// How much they mind whoever stands there and looks on: when there is nothing else to do, and a little before.
+fn heeds(c: &Cue) -> f32 {
+    match c.beat.what { IDLE => 1.0, WIPE => c.from(0.55, 1.0), _ => 0.0 }
+}
 /// With nothing to do they are never quite still: they go to and fro over the belt, and feel the air.
 fn idling(c: &Cue, i: usize) -> Wants {
     let n = i as f32 * 0.37 + 0.1;
-    let at = Vec3::new(AT[i] + 9.0 * c.sway(0.17, n) + 3.0 * c.sway(0.53, n * 2.0), 63.0 + 3.0 * c.sway(0.29, n) - 5.0 * c.sway(0.11, n * 3.0).max(0.0), 1.0 + 7.0 * c.sway(0.13, n * 1.7));
+    let mut at = Vec3::new(AT[i] + 9.0 * c.sway(0.17, n) + 3.0 * c.sway(0.53, n * 2.0), 63.0 + 3.0 * c.sway(0.29, n) - 5.0 * c.sway(0.11, n * 3.0).max(0.0), 1.0 + 7.0 * c.sway(0.13, n * 1.7));
     let mut turn = Quat::from_rotation_y(0.9 * c.sway(0.09, n)) * Quat::from_rotation_x(0.22 * c.sway(0.21, n)) * Quat::from_rotation_z(0.20 * c.sway(0.27, n + 0.3));
-    let mut at = at;
-    if let Some(e) = c.eye.filter(|_| c.is(IDLE)) {
+    if let Some(e) = c.eye {
         // the nearest of them turns its palm to whoever stands there, and there is a glass in it
         let near = (1.0 - ((e - at).length() - 40.0) / 110.0).clamp(0.0, 1.0) * (1.0 - ((e.x - AT[i]).abs() / 40.0)).clamp(0.0, 1.0);
-        let k = ease(near.min(0.5) * 2.0) * (0.55 + 0.45 * c.sway(0.05, n)).clamp(0.0, 1.0);
+        let k = ease(near.min(0.5) * 2.0) * (0.55 + 0.45 * c.sway(0.05, n)).clamp(0.0, 1.0) * heeds(c);
         turn = turn.slerp(Quat::from_rotation_arc(Vec3::NEG_Y, (e - at).normalize_or(Vec3::NEG_Y)), k);
         at += Vec3::new(0.0, 2.0, -6.0) * k;
     }
@@ -987,7 +995,7 @@ fn wants(c: &Cue, l: &Cargo, i: usize) -> Wants {
             // (what is wide it looks at from the end of it)
             let (a, by) = if l.sort == Sort::Cube { (66.0, 16.0) } else if l.half.y > 15.0 { (30.0, 16.0) } else { (36.0, 22.0) };
             let a = (way * (a + by * (c.from(0.2, 0.85) * TAU).sin())).to_radians();
-            let from = Vec3::new(a.sin(), 0.10 + 0.22 * (c.since() * 2.1).sin(), -a.cos()).normalize();
+            let from = Vec3::new(a.sin(), 0.10 + if l.half.y > 15.0 { 0.05 } else { 0.22 } * (c.since() * 2.1).sin(), -a.cos()).normalize();
             let k = c.over(0.02, 0.26, 0.80, 1.0);
             // (up to it, and away from it again to its own side, before it goes anywhere)
             let off = Vec3::new(way * 12.0, 2.0, 4.0) * (1.0 - c.over(0.24, 0.38, 0.68, 0.82));
@@ -1101,16 +1109,18 @@ fn at_the_edge(c: &Cue, l: Option<&Cargo>, i: usize) -> Lies {
     let n = i as f32 * 0.41;
     let rest = Lies { at: Vec3::new(x + 1.6 * c.sway(0.06, n), 32.4, -24.0), way: Vec3::new(0.10 * c.sway(0.08, n), -0.13, 1.0).normalize(), back: Vec3::Y, bent: 6.0, drums: 1.0 };
     let b = &c.beat;
-    if c.is(IDLE) || l.is_none() {
-        // whoever comes to stand there: it stops drumming, and turns over, and lies there open
-        let Some(e) = c.eye else { return rest };
-        let near = (1.0 - ((e.x - x).abs() - 10.0) / 22.0).clamp(0.0, 1.0) * (1.0 - (-e.z - 70.0) / 60.0).clamp(0.0, 1.0) * ((-e.z - 30.0) / 14.0).clamp(0.0, 1.0);
-        let k = ease(near);
-        // (over its side, not through itself)
-        let half = Lies { at: Vec3::new(x + 2.0, 35.0, -28.0), way: Vec3::new(-1.0, 0.0, -0.1).normalize(), back: Vec3::new(0.0, 0.5, 1.0).normalize(), bent: 10.0, drums: 0.0 };
-        let open = Lies { at: Vec3::new(x + 2.0, 33.4, -30.0), way: Vec3::new(((e.x - x) * 0.012).clamp(-0.4, 0.4), 0.10, -1.0).normalize(), back: Vec3::NEG_Y, bent: 14.0 + 5.0 * c.sway(0.22, n), drums: 0.0 };
-        return if k < 0.5 { rest.to(half, k * 2.0) } else { half.to(open, k * 2.0 - 1.0) };
-    }
+    // whoever comes to stand there: it stops drumming, and turns over, and lies there open
+    let near = c.eye.map_or(0.0, |e| (1.0 - ((e.x - x).abs() - 10.0) / 22.0).clamp(0.0, 1.0) * (1.0 - (-e.z - 70.0) / 60.0).clamp(0.0, 1.0) * ((-e.z - 30.0) / 14.0).clamp(0.0, 1.0)) * heeds(c);
+    let rest = match c.eye {
+        Some(e) if near > 0.0 => {
+            // (over its side, not through itself)
+            let half = Lies { at: Vec3::new(x + 2.0, 35.0, -28.0), way: Vec3::new(-1.0, 0.0, -0.1).normalize(), back: Vec3::new(0.0, 0.5, 1.0).normalize(), bent: 10.0, drums: 0.0 };
+            let open = Lies { at: Vec3::new(x + 2.0, 33.4, -30.0), way: Vec3::new(((e.x - x) * 0.012).clamp(-0.4, 0.4), 0.10, -1.0).normalize(), back: Vec3::NEG_Y, bent: 14.0 + 5.0 * c.sway(0.22, n), drums: 0.0 };
+            let k = ease(near);
+            if k < 0.5 { rest.to(half, k * 2.0) } else { half.to(open, k * 2.0 - 1.0) }
+        }
+        _ => rest,
+    };
     let Some(l) = l else { return rest };
     let q = About::of(b);
     let Some(it) = thing(c, l) else { return rest };
@@ -1122,7 +1132,7 @@ fn at_the_edge(c: &Cue, l: Option<&Cargo>, i: usize) -> Lies {
             let low = if trunk { 26.2 + l.half.z } else { on_belt(l, 0.0).translation.y };
             let on = ease(((1.0 - (o.x - x).abs() / 26.0) * 1.6).clamp(0.0, 1.0)) * (1.0 - ease(((o.y - low - 1.0) / 10.0).clamp(0.0, 1.0)));
             let high = match l.sort { Sort::Head => 7.0, Sort::Body => 1.0, _ => l.half.x.min(l.half.y) * 0.5 };
-            let to = o + Vec3::new(0.0, high, -(match l.sort { Sort::Head => l.head[1] * 0.5, Sort::Limb => l.half.x, Sort::Body => l.shoulder[0], _ => l.half.z + 1.4 } + 12.6));
+            let to = o + Vec3::new(0.0, high, -(match l.sort { Sort::Head => l.head[1] * 0.5, Sort::Limb => l.half.x, Sort::Body => l.shoulder[0], _ => l.half.z * 1.12 + 0.9 } + 12.6));
             rest.to(Lies { at: to + Vec3::Y * 1.0, way: Vec3::new(0.12, -0.10, 1.0).normalize(), back: Vec3::Y, bent: 8.0, drums: 0.15 }, on)
         }
         HUSH if q.by == i => {
@@ -1183,8 +1193,8 @@ fn pose(c: &Cue, j: &mut Joints) {
     // ---- the three over it
     for i in 0..3 {
         let mut w = match some { Some(l) => wants(c, &l, i), None => idling(c, i) };
-        // (from one thing to the next without a stop; and whatever is in it goes along with it as it is)
-        let share = c.from(0.0, (0.55 / b.secs).min(0.5));
+        // (from one thing to the next without a stop; and whatever is in it goes along with it as it is. Back to where they rest is seen to elsewhere: `Rig::posed`)
+        let share = if b.what == IDLE { 1.0 } else { c.from(0.0, (0.55 / b.secs).min(0.5)) };
         if share < 1.0 && c.was != b && !some.is_some_and(|l| keeps(&l, &c.was, &b, i)) {
             let was = Cue { beat: c.was, k: 1.0, ..*c };
             let from = match some { Some(l) => wants(&was, &l, i), None => idling(&was, i) };
@@ -1206,7 +1216,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     // ---- and the three at the edge of it
     for i in 0..3 {
         let mut w = at_the_edge(c, some.as_ref(), i);
-        let share = c.from(0.0, (0.5 / b.secs).min(0.5));
+        let share = if b.what == IDLE { 1.0 } else { c.from(0.0, (0.5 / b.secs).min(0.5)) };
         if share < 1.0 && c.was != b {
             w = at_the_edge(&Cue { beat: c.was, k: 1.0, ..*c }, some.as_ref(), i).to(w, share);
         }
@@ -1235,7 +1245,7 @@ fn pose(c: &Cue, j: &mut Joints) {
     let mine = |i: usize| dropping && q.by == i;
     let out = if mine(0) { let far = 34.0 - 8.0 * c.from(0.10, 0.42); if c.k < LOOSE + 0.06 { far } else { far.max(z.min(46.0)) - 12.0 * c.from(0.84, 1.0) } } else { 34.0 };
     // (and gives way under whatever has no neck to stand on)
-    let low = some.filter(|_| mine(0)).map_or(0.0, |l| (thick(&l) - over(&l, 0, 0.0)).min(2.5)) * c.over(0.06, 0.30, 0.9, 1.0);
+    let low = some.filter(|_| mine(0)).map_or(0.0, |l| thick(&l) - over(&l)) * c.over(0.06, 0.30, 0.9, 1.0);
     j.slide(CUSHION, Vec3::new(0.0, -low, out - 34.0));
     // the tongue: out over the edge of the belt, under it, and in again; and round its lips
     let lick = if b.what == WIPE && q.by == 1 && some.is_some() { c.over(0.0, 0.2, 0.7, 0.95) } else { 0.0 };

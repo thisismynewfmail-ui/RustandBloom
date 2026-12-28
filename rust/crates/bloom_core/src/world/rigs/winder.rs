@@ -815,7 +815,7 @@ fn looks(c: &Cue, l: &Cargo) -> (Vec3, Vec3) {
     let over = (n + if side > 0.0 { Vec3::new(past, 16.0, 1.0) } else { Vec3::new(-9.0 - past, 30.0, 1.0) } + Vec3::Y * 1.2 * c.sway(0.11, 0.0), h);
     let m = |a: (Vec3, Vec3), b: (Vec3, Vec3), k: f32| (a.0.lerp(b.0, k), a.1.lerp(b.1, k));
     // (the wire hangs between the one side and the other: if it has to go across, it goes round behind that)
-    let across = |a: (Vec3, Vec3), b: (Vec3, Vec3), k: f32, s: f32| { let q = m(a, b, k); (q.0 + Vec3::Z * if side == s { 15.0 * hump(k.sqrt()) } else { 0.0 }, q.1) };
+    let across = |a: (Vec3, Vec3), b: (Vec3, Vec3), k: f32, s: f32| { let q = m(a, b, k); (q.0 + Vec3::Z * if side == s { 17.0 * hump(k.powf(0.6)) } else { 0.0 }, q.1) };
     match c.beat.what {
         IDLE => rest,
         TAKE => m(rest, (HOME, ring(c, l).0 + Vec3::Y * 4.0), c.from(0.1, 0.6)),
@@ -827,7 +827,7 @@ fn looks(c: &Cue, l: &Cargo) -> (Vec3, Vec3) {
             let close = (face + Vec3::new(-10.0 + 1.6 * s * (c.k * 7.0).sin(), 8.0 + 1.2 * (c.k * 5.0).cos(), 10.5 - 2.5 * hump(c.k)), face);
             across(over, close, c.over(0.04, 0.32, 0.74, 1.0), -1.0)
         }
-        WARM => across(over, (n + Vec3::new(12.0, 21.0, 4.0), LIT - Vec3::Y * 1.0), c.over(0.06, 0.34, 0.8, 1.0), -1.0),
+        WARM => across(over, (n + Vec3::new(12.0, 21.0, 4.0), LIT - Vec3::Y * 1.0), c.over(0.04, 0.34, 0.66, 1.0), -1.0),
         DRAW | FEED => {
             // it watches it go by; and now and then the face, to see how they take it
             let up = (c.t * 0.42 + c.die(7) * 6.0).sin().max(0.0).powi(8);
@@ -932,7 +932,9 @@ fn span(j: &mut Joints, id: u8, was: [Vec3; 2], now: [Vec3; 2], spin: f32) {
     let k = d1.length() / d0.length();
     // (what is drawn upright is drawn out along itself. Whatever is drawn aslant is never much longer or shorter than that)
     let up = d0.normalize_or(Vec3::Y).y.abs() > 0.999;
-    j.slide(id, now[0] - was[0]).size(id, if up { Vec3::new(1.0, k.max(0.01), 1.0) } else { Vec3::splat(k.max(0.01)) });
+    // (and what is as good as nothing is not to be seen from the end, either)
+    let thick = if up && k > 0.03 { 1.0 } else { k.max(0.01) };
+    j.slide(id, now[0] - was[0]).size(id, Vec3::new(thick, k.max(0.01), thick));
     j.face(id, Quat::from_axis_angle(d1.normalize_or(Vec3::Y), spin) * Quat::from_rotation_arc(d0.normalize_or(Vec3::Y), d1.normalize_or(Vec3::Y)), 1.0);
 }
 

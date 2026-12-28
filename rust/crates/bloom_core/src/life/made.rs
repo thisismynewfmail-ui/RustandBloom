@@ -93,6 +93,7 @@ impl Droid {
     pub fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
         self.head.rename(re);
         self.torso.iter_mut().chain(self.limbs.iter_mut().flatten()).for_each(|l| l.rename(re));
+        self.press.iter_mut().filter_map(|q| q.with.as_mut()).for_each(|l| l.rename(re));
         re(&mut self.owner);
         for p in &mut self.past {
             re(&mut p.by);

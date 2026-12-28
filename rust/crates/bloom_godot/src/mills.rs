@@ -12,6 +12,7 @@
 
 use crate::conv;
 use crate::terrain;
+use bloom_core::life::item::{CELL, SPENT_CELL};
 use bloom_core::life::mill::floor::Floor;
 use bloom_core::life::mill::view::Picture;
 use bloom_core::life::mill::{Place, Spot, What};
@@ -337,6 +338,10 @@ impl Mills {
                     What::Loose(k, c) => { let f = (k / 40.0).clamp(0.1, 1.0); match c & 3 { 1 => (stuff::filings, 60004, f), 2 => (stuff::sherds, 60005, f), 3 => (stuff::tangle, 60006, f), _ => (stuff::gravel, 60001, f) } }
                     // (it glows when it falls out, and is black by the time that it has been in the water)
                     What::Ingot(_) => (stuff::ingot, 60002, (1.0 - l.fresh / 40.0).clamp(0.0, 1.0)),
+                    // (what is drawn out of somebody's chest is in the machine's own drawing, until it lies on the belt)
+                    What::Thing(_) if matches!(l.spot, Spot::In { st, .. } if v.floor.stands[st as usize].q.kind == p::WINDER) => continue,
+                    What::Thing(s) if s.id == CELL => (stuff::cell, 60007, 1.0),
+                    What::Thing(s) if s.id == SPENT_CELL => (stuff::cell, 60007, 0.0),
                     What::Thing(_) => (stuff::belongings, 60003, 1.0),
                     _ => continue,
                 };
@@ -395,7 +400,7 @@ impl Mills {
                     let Some(g) = o.rig else { continue };
                     let hit = pictures.iter().find_map(|v| Some((v, v.floor.stands.iter().position(|s| s.q.id == *id)?)));
                     let (c, j) = match hit {
-                        Some((v, k)) => { let (c, j) = v.joints(k, later); (c, Some(j)) }
+                        Some((v, k)) => { let q = v.joints(k, later); (q.0, Some(q.1.clone())) }
                         None => {
                             let mut c = self.busy.get(id).map_or_else(|| Cue::idle(o.t, *id), |c| c.later(later));
                             if c.eye.is_none() && far < 7.0 { c.eye = Some(o.at.inverse().transform_point3(cam) * 32.0) }
@@ -496,6 +501,7 @@ impl Mills {
     /// The loops of it that one can hear: a machine that is stopped runs down by itself, for it goes by how fast it still is.
     fn hears(&mut self, c: &Cue, g: &Rig, o: &One, id: u64, far: f32) {
         if let Some((name, loud)) = g.hum.filter(|_| far < 60.0 && c.run > 0.03) {
+            let loud = if g.kind == p::CHOIR { loud * bloom_core::world::rigs::choir::murmurs(c) } else { loud };
             self.hums.push(Hum { id: 1 << 33 | id, at: o.at.transform_point3(Vec3::Y * 1.2), name, pitch: 0.45 + 0.55 * c.run.min(1.3), loud: loud * c.run.min(1.0).sqrt() });
         }
     }

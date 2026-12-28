@@ -20,7 +20,9 @@ use crate::time::DAY;
 use crate::world::props::p;
 
 /// So long nobody restarts what somebody has stopped, minutes by the clock; and so much longer at the most.
-const PATIENCE: [f64; 2] = [45.0, 80.0];
+const PATIENCE: [f64; 2] = [75.0, 135.0];
+/// And what has got into one of them is out again a good deal sooner, for there is somebody in the next one.
+const A_JAM: f64 = 0.45;
 /// Whoever hangs behind the counter hangs there so many days, and goes out by the back.
 const WEEK: f64 = 6.0 * DAY;
 
@@ -96,7 +98,8 @@ impl Mill {
         }
     }
     /// It stands. (It takes a while about it: there is a good deal of iron in it that would rather go on.)
-    pub fn stops(&mut self, w: Which, by: Id, now: f64) -> bool {
+    pub fn stops(&mut self, w: Which, by: Id) -> bool {
+        let now = self.t;
         let Some(h) = self.halt_mut(w).filter(|h| h.is_none()) else { return false };
         *h = Some(Halt { by, since: now, why: Why::Button });
         self.say(News::Halted { st: if let Which::Stand(k) = w { Some(k) } else { None } });
@@ -130,8 +133,8 @@ impl Mill {
         if (self.t % 4.0) as f32 >= h {
             return;
         }
-        let now = s.clock.t;
-        let long = |q: &Halt, n: i64| PATIENCE[0] + PATIENCE[1] * hash01(s.seed, &[q.since as i64, n, 0x51A7]) as f64;
+        let now = self.t;
+        let long = |q: &Halt, n: i64| (PATIENCE[0] + PATIENCE[1] * hash01(s.seed, &[q.since as i64, n, 0x51A7]) as f64) * if q.why == Why::Jam { A_JAM } else { 1.0 };
         let due = |q: &Option<Halt>, n: i64| q.is_some_and(|q| !matches!(q.why, Why::Rest | Why::Tease) && now - q.since > long(&q, n));
         let any = due(&self.halt, 0) || self.stations.iter().enumerate().any(|(k, q)| due(&q.halt, 1 + k as i64)) || self.lines.iter().enumerate().any(|(k, q)| due(&q.halt, 101 + k as i64));
         if !any || !self.somebody_works_there(s) {
@@ -311,14 +314,13 @@ impl Stage {
     /// Somebody presses the red one: all of it, or one machine, or one of the rails. Or presses it again.
     pub fn stops_it(&mut self, by: Id, l: Place, w: Which) -> Result<bool, String> {
         let (k, f) = self.plant_of(l)?;
-        let now = self.soc.clock.t;
         let at = match w { Which::Stand(s) => f.stands.get(s as usize).map(|s| s.out(Vec3::Y * 44.0)), _ => None }.unwrap_or(if by == PLAYER { self.you.pos } else { self.soc.p(by).at.into() });
         let m = &mut self.soc.works.mills[k];
         let stands = m.halted(w).is_some();
         if stands && m.halted(w).is_some_and(|h| h.why == Why::Jam) {
             return Err("It is not that. Something has got into it, and that has to come out first.".into());
         }
-        let done = if stands { m.starts(w) } else { m.stops(w, by, now) };
+        let done = if stands { m.starts(w) } else { m.stops(w, by) };
         if !done {
             return Err("It does not take any notice.".into());
         }

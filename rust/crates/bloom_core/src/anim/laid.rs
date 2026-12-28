@@ -219,6 +219,56 @@ mod tests {
         assert!(n > 0, "nobody was only a head on a trunk");
     }
 
+    /// Somebody who has been through a press lies as a box does, whichever way up: whatever goes on in there, none of it nods, leans or rocks. All that goes is
+    /// the eyes, and they are on whoever stands there: before a cube, and over a slab, for that is where the face of one is.
+    #[test]
+    fn a_box_does_not_nod() {
+        use super::super::gait::tests::one;
+        use crate::droid::press::{How, Press, Pressed};
+        use crate::droid::{code::Cast, Class, Droid};
+        let mut n = 0;
+        for (i, c) in Class::ALL.into_iter().enumerate() {
+            for how in [How::Cube, How::Slab, How::Crumple] {
+                let mut d = Droid::new(c, 0, &mut Rng::new(i as u64));
+                let press = Press::of(how, d.mass(), 5);
+                let with = d.take(Seat::Torso);
+                d.press = Some(Box::new(Pressed { press, with, out: false }));
+                let (mut a, m) = one(&d, &Cast::plain(), 5);
+                assert!((size(&a.shape) - press.half() * 2.0).with_y(0.0).length() < 1e-4 && a.shape.chin == 0.0);
+                // from their own space to that of the box
+                let face = if how == How::Slab { Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) } else { Quat::IDENTITY };
+                for (k, lie) in ways().iter().enumerate() {
+                    let look = Vec3::new(0.30, 0.18, -1.0).normalize();
+                    let there = lie.transform_point3(face * (look * 3.0));
+                    let mut at = Affine3A::IDENTITY;
+                    for f in 0..150 {
+                        let m = told(&m, lie);
+                        let mut q = drive(&FLAT, &m, Stance::Stand);
+                        (q.pos, q.yaw) = (Vec3::new(12.0, 65.0, -7.0), 0.4);
+                        (q.mood.fear, q.mood.sadness) = (0.9, 0.5);
+                        let (gaze, wind) = askew(&at, q.pos, q.yaw, there, Vec3::ZERO);
+                        (q.gaze, q.wind) = (Some(gaze), wind);
+                        a.update(1.0 / 60.0, &q);
+                        at = node(&a, lie, q.yaw);
+                        if f < 2 {
+                            continue;
+                        }
+                        let drawn = at * metres(a.frames.skin(&a.rest, B::Head.i()));
+                        for p in [Vec3::ZERO, Vec3::new(0.3, 0.4, -0.2), Vec3::new(-0.2, 0.1, 0.3)] {
+                            let off = (drawn.transform_point3(p) - lie.transform_point3(face * p)).length();
+                            assert!(off < 1e-3, "{c:?} {how:?}, way {k}: {:.2} cm from where it was put", off * 100.0);
+                        }
+                    }
+                    for g in a.face.gaze {
+                        assert!((g[0] + look.x / 0.46).abs() < 0.22 && (g[1] - look.y / 0.42).abs() < 0.22, "{c:?} {how:?}, way {k}: whoever stands there is not who they are looking at: {g:?}");
+                    }
+                    n += 1;
+                }
+            }
+        }
+        assert!(n > 100);
+    }
+
     /// What hangs from somebody on their side hangs down, and what they look at is where it is.
     #[test]
     fn down_is_down() {

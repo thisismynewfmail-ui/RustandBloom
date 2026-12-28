@@ -673,7 +673,8 @@ fn left(c: &Cue) -> f32 {
 /// Where the middle of the bowl is, and how far it is tipped away from whoever holds it.
 fn bowl_at(c: &Cue) -> (Vec3, f32) {
     let breath = Vec3::Y * 0.5 * c.sway(0.13, 0.0);
-    let calm = HELD + breath;
+    // (low before it, for the ladle comes over it with its bottom first; unless there is somebody in it)
+    let calm = HELD + breath - Vec3::Y * if matches!(c.beat.what, CUP | GAZE | STROKE | NEAR | GIVE) { 0.0 } else { 5.4 };
     let under = Vec3::new(0.0, 70.0, -60.0);
     match c.beat.what {
         // out to where it comes down, and it gives a little with the weight

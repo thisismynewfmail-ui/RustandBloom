@@ -187,6 +187,9 @@ fn middling() -> [u8; 4] {
 #[repr(u8)]
 pub enum Soil { Dirt, Rust, Soot, Oil }
 
+/// The three things a yard has to say about anybody (`life::mill`, the assaying carousel).
+pub const STAMPS: [&str; 3] = ["WHOLE", "APART", "DOWN"];
+
 /// One part of an android, whether anybody is using it or not. A handful of numbers: what it looks like and what can be
 /// done with it are worked out from them, the same every time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -218,6 +221,9 @@ pub struct Limb {
     /// a coat of paint it did not come with: one more than its place in `book::SPRAYS`
     #[serde(default, skip_serializing_if = "is_zero")]
     pub coat: u8,
+    /// of a trunk: what it says on the breast, in red, since somebody has been through a yard: one more than its place in `STAMPS`. It does not wash off
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mark: u8,
     /// whose it was when it was new
     #[serde(default, skip_serializing_if = "nobody")]
     pub first: Id,
@@ -230,7 +236,7 @@ impl Limb {
     /// Out of the mould.
     pub fn new(class: Class, model: u8, seat: Seat, seed: u32) -> Limb {
         let n = |k: i64| { let v = (0..3).map(|i| hash01(seed as u64, &[k, i])).sum::<f32>() / 3.0; (v * 255.0) as u8 };
-        Limb { class, model, seat, grade: 5, wear: 0, seed, cast: [n(1), n(2), n(3), n(4)], soil: [0; 4], holes: 0, off: 0, mended: 0, coat: 0, first: 0, soul: 0 }
+        Limb { class, model, seat, grade: 5, wear: 0, seed, cast: [n(1), n(2), n(3), n(4)], soil: [0; 4], holes: 0, off: 0, mended: 0, coat: 0, mark: 0, first: 0, soul: 0 }
     }
     pub fn model(&self) -> &'static Model {
         book::model(self.class, self.model)
@@ -248,6 +254,10 @@ impl Limb {
     /// "failing Clementine left arm".
     pub fn label(&self) -> String {
         format!("{} {} {}", self.grade_name(), self.model().name, self.seat.name())
+    }
+    /// What has been stamped on it.
+    pub fn stamped(&self) -> Option<&'static str> {
+        STAMPS.get((self.mark as usize).checked_sub(1)?).copied()
     }
     /// Without what state it is in.
     pub fn plain(&self) -> String {
@@ -295,6 +305,7 @@ impl Limb {
         self.grade = to.min(5).max(self.grade);
         self.wear = 0;
         self.holes = 0;
+        self.mark = 0;
         self.soil = [0; 4];
         self.mended = self.mended.saturating_add(1);
     }
@@ -325,7 +336,7 @@ impl Limb {
     }
     /// Changes when it has to be drawn again.
     pub fn key(&self) -> u64 {
-        let a = self.class as u64 | (self.model as u64) << 4 | (self.seat as u64) << 12 | (self.grade as u64) << 16 | (self.wear as u64 / 25) << 20 | (self.coat as u64) << 24 | (self.holes.min(15) as u64) << 32;
+        let a = self.class as u64 | (self.model as u64) << 4 | (self.seat as u64) << 12 | (self.grade as u64) << 16 | (self.wear as u64 / 25) << 20 | (self.coat as u64) << 24 | (self.holes.min(15) as u64) << 32 | (self.mark as u64 & 7) << 36;
         let s = self.soil.iter().fold(0u64, |k, v| k << 4 | (*v / 3) as u64);
         let c = self.cast.iter().fold(0u64, |k, v| k << 8 | *v as u64);
         splitmix(splitmix(a ^ s << 40) ^ (self.seed as u64) << 32 ^ c)
@@ -877,6 +888,9 @@ impl Droid {
         let gone: Vec<String> = self.lacks().map(|q| format!("no {}", q.name())).collect();
         if !gone.is_empty() {
             s += &format!(", {}", list(&gone));
+        }
+        if let Some(w) = t.stamped() {
+            s += &format!(", with {w} stamped across the breast");
         }
         s
     }

@@ -302,13 +302,13 @@ fn tracks(q: &Plan) -> Vec<Track> {
     // ---- cubes, all along the east side and the south, and over the edge
     v.push(Track::through(How::Belt, &[[q.three[2] + 98.0 / 32.0, belt(3), LINE[3]], [e3, belt(3), LINE[3]], [e3, belt(3), q.south], [cx, belt(3), q.south]], 0.7, 14.0 / 32.0, false));
     v.push(Track::through(How::Belt, &[[cx, belt(3), q.south], [cx, belt(3), w1 + 0.9]], 0.4, 14.0 / 32.0, false));
-    let pot = feet(4) + 186.0 / 32.0;
+    // (what lets them down there opens a hand's breadth over the lip, and not in it)
+    let pot = feet(4) + 196.0 / 32.0;
     v.push(Track::through(How::Chute, &[[cx, belt(3), w1 + 0.9], [cx, belt(3) - 0.5, w1 - 0.2], [cx, pot, cz]], 0.4, 3.0, false));
-    // ---- slabs, to the other edge
+    // ---- slabs, along the edge of the well, and over to the cubes: on this side of it the ladle runs, and nothing can be let down through that
     let hx = q.three[1] + 78.0 / 32.0;
     let hz = LINE[3] + 62.0 / 32.0;
-    v.push(Track::through(How::Belt, &[[hx, belt(3), hz], [hx, belt(3), w0 - 0.9]], 0.4, 14.0 / 32.0, false));
-    v.push(Track::through(How::Chute, &[[hx, belt(3), w0 - 0.9], [hx, belt(3) - 0.5, w0 + 0.2], [cx, pot, cz]], 0.4, 3.0, false));
+    v.push(Track::through(How::Belt, &[[hx, belt(3), hz], [hx, belt(3), w0 - 1.5], [e3, belt(3), w0 - 1.5]], 0.5, 14.0 / 32.0, false));
     // ---- out of the jaw, round behind it, and up over the rim of the teeth
     let (tx, tz) = q.teeth;
     let rim = feet(3) + 3.85;
@@ -467,15 +467,16 @@ fn galleries(k: &mut Work, q: &Plan, m: &Stuff) {
         let y = FEET[l];
         // (on the ground floor it is open as far as the window)
         let z0 = if l == 0 { 14 } else { z0 };
-        // the edge of the floor, painted once
+        // the edge of the floor: iron, and it was painted once. In some places one can still see how
+        let edge = |x: i32, z: i32| if ((x + 2 * z) / 6 + l as i32 + m.dice) % 4 == 0 { HAZARD } else { m.rib };
         for x in x0 - 1..=x1 + 1 {
             for z in [z0 - 1, z1 + 1] {
-                if k.c.get(x, y - 1, z) != AIR { k.put(x, y - 1, z, HAZARD) }
+                if k.c.get(x, y - 1, z) != AIR { k.put(x, y - 1, z, edge(x, z)) }
             }
         }
         for z in z0 - 1..=z1 + 1 {
             for x in [x0 - 1, x1 + 1] {
-                if k.c.get(x, y - 1, z) != AIR { k.put(x, y - 1, z, HAZARD) }
+                if k.c.get(x, y - 1, z) != AIR { k.put(x, y - 1, z, edge(x, z)) }
             }
         }
         // (nothing under the floor of the gallery but what holds it: brackets)
@@ -915,6 +916,27 @@ mod tests {
                 let _ = dead;
             }
         }
+    }
+
+    /// The belts are as much in one's way as a table is. Whoever works there gets round them all the same, or over them, and to one side or the other of every machine.
+    #[test]
+    fn one_gets_round_the_belts() {
+        let mut bad = vec![];
+        for (arch, culture) in [(RECYCLER, 2u8), (RECLAIM_YARD, 3)] {
+            for tier in [0, 2, 4] {
+                let h = house(arch, culture, tier, 5);
+                let c = &h.plan.c;
+                let f = Floor::with(&c.props, c.tracks.clone());
+                assert!(f.blocks.len() > 20 && f.beside.len() == f.stands.len());
+                let k = crate::civ::ways::Walk::among(c, &f.blocks);
+                for (s, b) in f.stands.iter().zip(&f.beside).filter(|s| !matches!(s.0.q.kind, p::THROAT | p::RAIL_FORK | p::MAGNET | p::LADLE | p::WAIT_MARK | p::HATCH)) {
+                    if !b.iter().any(|p| k.near(p.x.floor() as i32, p.y.round() as i32, p.z.floor() as i32)) {
+                        bad.push(format!("people {culture}, tier {tier}: nobody gets to {} at {:.1}: {:.1} or {:.1}", s.rig.calls, s.at.translation, b[0], b[1]));
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 
     /// Nothing is in the way of whoever hangs there: no wall, no post, no floor, all the way along.

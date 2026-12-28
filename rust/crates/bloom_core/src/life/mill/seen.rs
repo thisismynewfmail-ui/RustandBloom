@@ -73,11 +73,11 @@ use glam::{Affine3A, Quat, Vec3};
 
 /// Where one had better not put one's foot: over which of them, how far to each side of its middle and from how high to how high (texels), what it does to whoever is there, and how
 /// hard. (They were built with a rim that comes up to one's waist, for those who work there, and nobody has ever thought of anybody who comes down from the gallery.)
-const MOUTHS: [(u16, [f32; 2], [f32; 2], crate::life::med::How, f32); 4] = [
-    (kinds::JAW, [36.0, 30.0], [52.0, 96.0], crate::life::med::How::Crush, 52.0),
-    (kinds::TEETH, [46.0, 26.0], [40.0, 92.0], crate::life::med::How::Edge, 46.0),
-    (kinds::CRUCIBLE, [38.0, 38.0], [30.0, 122.0], crate::life::med::How::Fire, 70.0),
-    (kinds::CASTER, [54.0, 54.0], [40.0, 62.0], crate::life::med::How::Fire, 16.0),
+const MOUTHS: [(u16, [f32; 2], [f32; 2], crate::life::item::How, f32); 4] = [
+    (kinds::JAW, [36.0, 30.0], [52.0, 96.0], crate::life::item::How::Crush, 52.0),
+    (kinds::TEETH, [46.0, 26.0], [40.0, 92.0], crate::life::item::How::Edge, 46.0),
+    (kinds::CRUCIBLE, [38.0, 38.0], [30.0, 122.0], crate::life::item::How::Fire, 70.0),
+    (kinds::CASTER, [54.0, 54.0], [40.0, 62.0], crate::life::item::How::Fire, 16.0),
 ];
 /// As far as this a plant is stepped with the stage, and its people are put where it has them, metres.
 const NEAR: f32 = 74.0;
@@ -168,16 +168,16 @@ impl Stage {
             self.what_lies_on_it(l, k, &f);
             self.has_a_foot_in_it(k, &f, dt);
             let cues = self.cues_of(k, &f);
-            for i in 0..self.soc.works.mills[k].loads.len() {
-                let m = &self.soc.works.mills[k];
-                let Some(id) = m.loads[i].what.who().filter(|i| self.at.contains_key(i)) else { continue };
-                let on_foot = matches!(m.loads[i].spot, Spot::Kept { st, .. } if f.stands[st as usize].q.kind == kinds::WAIT_MARK);
-                if let Some(g) = m.grip(&f, &m.loads[i], 0.0) {
+            let q = view::Picture::new(l, f, self.soc.works.mills[k].clone(), cues);
+            for load in &q.mill.loads {
+                let Some(id) = load.what.who().filter(|i| self.at.contains_key(i)) else { continue };
+                let on_foot = matches!(load.spot, Spot::Kept { st, .. } if q.floor.stands[st as usize].q.kind == kinds::WAIT_MARK);
+                if let Some(g) = q.held(load, 0.0) {
                     if on_foot { self.stands_there(id, g, dt) } else { self.hangs_there(id, g.hangs()) }
                 }
             }
-            self.in_the_choir(k, &f, &cues);
-            pictures.push(view::Picture { lot: l, floor: f, mill: self.soc.works.mills[k].clone(), cues });
+            self.in_the_choir(&q);
+            pictures.push(q);
         }
         self.plants.pictures = pictures;
         // whoever has come off it stands, or falls, like anybody
@@ -219,7 +219,7 @@ impl Stage {
             let (_, wide, high, how, hard) = MOUTHS.into_iter().find(|q| q.0 == s.q.kind)?;
             let p = s.at.inverse().transform_point3(self.you.pos) * 32.0;
             // (metal is as hot when it stands still)
-            let runs = if how == crate::life::med::How::Fire { 0.4 + m.stations[i].heat } else { m.stations[i].run };
+            let runs = if how == crate::life::item::How::Fire { 0.4 + m.stations[i].heat } else { m.stations[i].run };
             (p.x.abs() < wide[0] && p.z.abs() < wide[1] && (high[0]..high[1]).contains(&p.y) && runs > 0.15).then_some((i, how, hard * (0.5 + 0.5 * runs)))
         }) else { return };
         self.plants.bites = 0.45;
@@ -228,7 +228,7 @@ impl Stage {
         let part = *r.pick(&[Part::FootL, Part::FootR, Part::ShinL, Part::ShinR, Part::ThighL, Part::ThighR]);
         let b = self.soc.p_mut(YOU).hurt(part, how, hard, 0.0, &mut r);
         self.events.push(Event::Hurt { part, force: b.depth.max(0.4), how });
-        self.events.push(Event::Sound { name: if how == crate::life::med::How::Fire { "quench_hiss" } else { "deep_crunch" }, at: self.you.pos, loud: 0.8 });
+        self.events.push(Event::Sound { name: if how == crate::life::item::How::Fire { "quench_hiss" } else { "deep_crunch" }, at: self.you.pos, loud: 0.8 });
         self.plants.last = Some(f.stands[s].rig.calls.to_string());
         if b.killed || !self.soc.p(YOU).alive() {
             self.soc.die(YOU, &format!("one step too far into {}", f.stands[s].rig.calls), 0);
@@ -325,6 +325,8 @@ impl Stage {
     pub(in crate::life) fn hangs_there(&mut self, id: Id, g: Grip) {
         let Some(d) = self.soc.p(id).droid.as_deref() else { return };
         let trunk = d.torso.is_some();
+        // (a machine says where the middle of a cube is; whoever is in it is where its underside is)
+        let g = d.press.as_ref().map_or(g, |q| Grip { at: q.press.under(&g.at), ..g });
         let Some(a) = self.get(id) else { return };
         // (from the end of the neck to the soles, which is asked for once)
         let long = if trunk { a.dangle.unwrap_or_else(|| collar(d)) } else { 0.0 };
@@ -343,21 +345,20 @@ impl Stage {
         self.soc.p_mut(id).at = at.into();
     }
     /// The forty of them, who go round. (They sit in it like anybody in a rack: only that the rack turns.)
-    fn in_the_choir(&mut self, k: usize, f: &Floor, cues: &[Cue]) {
-        for s in f.all(crate::world::props::p::CHOIR) {
-            let st = &f.stands[s];
-            let j = st.rig.posed(&cues[s]);
+    fn in_the_choir(&mut self, q: &view::Picture) {
+        for s in q.floor.all(crate::world::props::p::CHOIR) {
+            let st = &q.floor.stands[s];
+            let j = q.joints(s, 0.0);
             for (place, id) in self.soc.whoever_is_in(st.q.id) {
                 if !self.at.contains_key(&id) {
                     continue;
                 }
-                if let Some(g) = (st.rig.hold)(&cues[s], &j, place) {
+                if let Some(g) = (st.rig.hold)(&j.0, &j.1, place) {
                     let m = st.at * Affine3A { translation: g.at.translation / 32.0, ..g.at };
                     self.sits_on(id, m, Vec3::ZERO, m.translation.y - 0.3);
                 }
             }
         }
-        let _ = k;
     }
     /// What every machine has to know besides its own business: who stands before it, who in it is speaking, and where they look.
     fn cues_of(&self, k: usize, f: &Floor) -> Vec<Cue> {
@@ -532,7 +533,7 @@ pub fn husk(l: &Load, d: &Droid, g: &Grip) -> Puppet {
     Puppet {
         id: NOBODY | l.id, key: d.key() ^ l.seed as u64, pos: at, yaw, vel: Vec3::ZERO, stance: Stance::Hang, act: crate::anim::Act::None, rate: 1.0, tgt: None, gaze: Vec3::from(g.at.translation) + f * 1.2 - Vec3::Y * 2.4,
         mood: Default::default(), signs: Signs { light: 0.0, ..Signs::default() }, talk: 0.0, hurt: [0.0; 6], shock: 0.0, seat: 0.0, bearing: yaw, hold: [0; 2], tall: long.max(0.3), ride: None, arm: None, slung: [None; 2], reel: None,
-        woe: Default::default(), lie: Some(g.at), make: Some(crate::anim::servo::Make { grip: trunk.then_some(g.held), ..make }),
+        woe: Default::default(), lie: Some(d.press.as_ref().map_or(g.at, |q| q.press.under(&g.at))), make: Some(crate::anim::servo::Make { grip: trunk.then_some(g.held), ..make }),
     }
 }
 /// And what it looks like.
