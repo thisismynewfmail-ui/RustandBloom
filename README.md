@@ -139,7 +139,7 @@ what it carries, how good each part is, what it makes of you, and a key to **pic
 head. With a head between your hands the right button puts it down, or into a lamp, a till, a rack, a terminal or
 onto a body; the left kicks one that lies there; Q throws it. It is awake all the while.
 
-![Somebody between your own hands](docs/img/android_head.jpg)
+![Somebody between your own hands, and a talk with her](docs/img/android_head.jpg)
 
 ![The page of one of them: an arm is missing](docs/img/android_page.jpg)
 
@@ -154,6 +154,8 @@ where they are taken to pieces, and the heads are kept on racks. The heads are a
 ![The showroom of an android works](docs/img/android_houses.jpg)
 
 ![A recycling yard](docs/img/android_yard.jpg)
+
+![Night: a head in one's hands, a rack of them, and somebody in the lamp](docs/img/android_night.jpg)
 
 **What people make of them they find out for themselves.** One was sat up with when they had the fever; one was let go, and an
 android stands at their counter now; one grew up with a nandroid in the kitchen, and asks where she is when she has been sold. It goes round a town in

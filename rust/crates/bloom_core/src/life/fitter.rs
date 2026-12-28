@@ -161,7 +161,7 @@ mod tests {
         use crate::civ::{arch::kin, own::machina, style::{KURO, METRO}};
         let s = world(5);
         let mut n = 0;
-        for (ti, t) in s.land.towns.iter().enumerate().filter(|(ti, t)| matches!(t.culture, METRO | KURO) && s.towns[*ti].folk.len() >= 60) {
+        for (ti, t) in s.land.towns.iter().enumerate().filter(|(ti, t)| matches!(t.culture, METRO | KURO) && s.mortals(*ti).count() >= 60) {
             let two = machina::both(t.culture);
             for (li, _) in t.lots.iter().enumerate().filter(|l| two.contains(&l.1.order.arch)) {
                 s.land.gone.lock().insert((ti as u16, li as u16));
