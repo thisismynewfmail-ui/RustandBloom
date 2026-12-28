@@ -470,9 +470,9 @@ impl Society {
         self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0x417E], |s| {
             if staffed { s.the_crew_by_night(l); }
             s.thinks_better_of_it(l);
-            // (one of the town every other day: more there are not)
+            // (one of the town two days out of three: more there are not)
             let mut r = Rng::new(hash(s.seed, &[l.0 as i64, l.1 as i64, day, 0x61BD]));
-            if r.chance(0.5) { s.the_town_gives_one_up(l, false, &mut r); }
+            if r.chance(0.7) { s.the_town_gives_one_up(l, false, &mut r); }
             s.a_day_in_the_store(l);
         });
     }

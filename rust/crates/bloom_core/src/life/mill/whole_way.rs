@@ -230,18 +230,20 @@ fn the_town_brings_theirs() {
     s.works.mills.watched = Some(l);
     let owned = |s: &Society| s.towns[l.0 as usize].folk.iter().filter(|i| s.p(**i).alive() && s.p(**i).droid.as_deref().is_some_and(|d| d.owner > PLAYER)).count();
     let (from, had) = (s.clock.t, owned(&s));
-    let mut on_the_way: std::collections::BTreeSet<Id> = Default::default();
+    let (mut on_the_way, mut meant): (std::collections::BTreeSet<Id>, std::collections::BTreeMap<Id, Id>) = Default::default();
     while s.clock.t < from + 2.0 * crate::time::DAY {
         let t = s.clock.t + 1.0;
         s.advance(t);
         s.works.mills.said.clear();
+        for (id, w) in &s.works.wants { if matches!(w.aim, crate::life::owners::Aim::Sell | crate::life::owners::Aim::Trade) && s.p(*id).town == l.0 { meant.insert(w.whom, *id); } }
         for (id, e) in s.errands.iter().enumerate() { if e.as_ref().is_some_and(|e| e.goal == crate::life::mind::Goal::Refit && e.lot == Some(l) && e.arrive > s.clock.t && e.with != 0) { on_the_way.insert(id as Id); } }
     }
+    // (those who come on a lorry have been given up somewhere as well; but not here)
     let m = s.works.mills.at(l).expect("a works");
-    let v: Vec<&Ticket> = m.lots.iter().filter(|t| t.by > PLAYER && t.when > from).collect();
+    let v: Vec<&Ticket> = m.lots.iter().filter(|t| t.when > from && meant.get(&t.who) == Some(&t.by)).collect();
     for t in &v { eprintln!("  {}: {} by {}, \u{201c}{}\u{201d}, {}", crate::life::mill::desk::ago((s.clock.t - t.when) / crate::time::DAY, s.clock.hour()), t.name, s.p(t.by).name(), t.why, t.steps.iter().map(|x| slips::step_text(&x.1)).collect::<Vec<_>>().join(", ")); }
     let new = s.towns[l.0 as usize].folk.iter().filter(|i| s.p(**i).journal.iter().any(|n| n.when > from && n.text.contains("There was one before me"))).count();
-    eprintln!("{} given up in two days, {new} of them for a new one; {had} were somebody's in the town, and {} are; {} were seen on the way", v.len(), owned(&s), on_the_way.len());
+    eprintln!("{} of the town meant to, {} given up in two days, {new} of them for a new one; {had} were somebody's in the town, and {} are; {} were seen on the way", meant.len(), v.len(), owned(&s), on_the_way.len());
     assert!(v.len() >= 2 && v.iter().all(|t| s.p(t.by).adult(&s.clock) && !s.p(t.by).made() && t.when - (t.when / crate::time::DAY).floor() * crate::time::DAY > 7.0 * 60.0), "hardly anybody comes");
     assert!(!on_the_way.is_empty() && owned(&s) * 2 > had, "there will be nobody left to give up");
     in_order(&s);

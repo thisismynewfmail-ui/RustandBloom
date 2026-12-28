@@ -98,7 +98,6 @@ pub fn pick(from: &[&[Line]], who: Voice, about: &str, temper: Temper, k: &Known
             let w = near(temper, l.temper).max(odd);
             if w <= 0.0 { return None; }
             let t = fill(l.text, k)?;
-            let w = if said(&t) { w * 0.02 } else { w };
             Some((w, t))
         }).collect()
     };
@@ -108,6 +107,7 @@ pub fn pick(from: &[&[Line]], who: Voice, about: &str, temper: Temper, k: &Known
     if !new(&v) { v = good(0.1); }
     // (then they say nothing. One does not hear the same thing twice in five minutes)
     if !new(&v) { return None; }
+    v.retain(|q| !said(&q.1));
     let w: Vec<f32> = v.iter().map(|q| q.0).collect();
     Some(v.swap_remove(r.weighted(&w)).1)
 }

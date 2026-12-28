@@ -123,6 +123,8 @@ impl Society {
         loop {
             let Some(m) = self.works.mills.at(l) else { return false };
             if m.works.flow.posts[s as usize].run.is_some() || !m.works.flow.runs(g, s as usize) { return false; }
+            // (whoever comes up again goes before whoever comes in: somebody stands there with their hand out)
+            if g.find_way("receive.weigh").is_some_and(|t| m.works.flow.first(g, t).is_some()) { return false; }
             let Some(a) = m.gate.first().cloned() else { return false };
             // ---- whoever is not in the hall any more has changed their mind, or somebody has changed it for them
             let there = a.who == 0 || { let q = self.p(a.who); q.alive() && q.droid.as_deref().is_some_and(|d| d.berth == Berth::Line(key(l), GATE)) };
@@ -440,7 +442,7 @@ impl Society {
             }
         }
         // ---- the town, by day: it has gone round that they pay over the odds
-        if now % (24 * BEAT) == 0 && (8.6..17.4).contains(&self.clock.hour()) && m.works.dice(k, 0x85) < 0.42 {
+        if now % (24 * BEAT) == 0 && (8.6..17.4).contains(&self.clock.hour()) && m.works.dice(k, 0x85) < 0.55 {
             let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, now as i64, 0x61BE]));
             let day = (self.clock.t * 4.0) as i64;
             self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0x61BF], |s| { s.the_town_gives_one_up(l, true, &mut r); });

@@ -9,6 +9,8 @@ extends RefCounted
 ## has that number). `pics=12` of them at the most, `gap=30` seconds between two on the Line; `long=1500` seconds it goes on at the most; `slow=1` in steps of a twentieth of a second all the way. What is
 ## seen on each is printed: when, where, and in the middle of what.
 ##
+## `heard=1` writes down all that is said meanwhile, over whoever's head it stands; `hud=1` has it in the picture.
+##
 ## Run it with `SHOT_FPS=20`: every frame is a twentieth of a second, however long it takes to draw, and the world goes on by hand, so much with every frame.
 
 const Works := preload("res://scripts/studio_works.gd")
@@ -78,6 +80,7 @@ static func run(game: Node, a: Dictionary) -> void:
 		await _follow(game, a, l, eye)
 		return
 	# ---- and now
+	var had := {}
 	var times := Array(String(a.get("t", "0")).split(",")).map(func(s): return float(s))
 	var pics := []
 	now = 0.0
@@ -89,6 +92,8 @@ static func run(game: Node, a: Dictionary) -> void:
 			_stand(game, places[0][0] + places[0][2] * (now / maxf(times[-1], 0.01)), places[0][1])
 			world.live_on(STEP)
 			await game.get_tree().process_frame
+			if a.has("heard"):
+				_hears(game, had, now)
 			now += STEP
 			n += 1
 		for j in places.size():
@@ -110,8 +115,10 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 	var world: BloomWorld = game.world
 	var lot := Vector2i(l["town"], l["lot"])
 	var no := int(a["follow"]) if String(a["follow"]).is_valid_int() else 0
+	var two: PackedStringArray = world.works_bring(lot) if a["follow"] == "front" else PackedStringArray()
 	if a["follow"] == "front":
-		print("on the way there: ", world.works_bring(lot))
+		print("on the way there: ", two)
+	var scales: Dictionary = world.works_desk(lot, "weigh")
 	var pics := []
 	var most := int(a.get("pics", "12"))
 	var gap := float(a.get("gap", "30"))
@@ -120,13 +127,18 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 	var since := 1e9
 	var was := ""
 	var due := []
+	var had := {}
 	while pics.size() < most and now < long:
 		var f: Dictionary = world.works_follow(lot, no)
+		# (as long as they are on foot yet one looks at whoever brings them, and then across the scales)
+		var on_foot: bool = no == 0 and two.size() > 1 and f.get("name", "") != two[1] and now < 600.0
+		if on_foot:
+			f = _coming(world, two, scales, f.get("clock", ""))
 		if f.is_empty() or (no != 0 and not f["there"]):
 			print("%s %s" % [f.get("clock", ""), f.get("words", "there is nobody")])
 			break
 		# (whoever it is one goes along with from now on)
-		if no == 0 and f["there"] and (a["follow"] != "front" or now > 20.0 or f["words"].contains("hall")):
+		if no == 0 and not on_foot and f["there"]:
 			no = f["lot"]
 			print("lot %d: %s" % [no, f["name"]])
 		_stand(game, f["from"], f["to"])
@@ -136,7 +148,7 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 			if was != "":
 				var d: Dictionary = world.works_desk(lot, was)
 				due = [now + 2.0, now + 0.45 * float(d.get("long", 20.0)), now + 0.8 * float(d.get("long", 20.0))]
-		elif was == "" and since > gap and due.is_empty():
+		elif was == "" and since > (minf(gap, 14.0) if on_foot else gap) and due.is_empty():
 			due = [now]
 		if not due.is_empty() and now >= due[0]:
 			due.pop_front()
@@ -157,12 +169,40 @@ static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> 
 		var step := STEP if a.has("slow") or (not due.is_empty() and due[0] - now < 1.6) else 0.5
 		world.live_on(step)
 		await game.get_tree().process_frame
+		if a.has("heard"):
+			_hears(game, had, now)
 		now += step
 		since += step
 	if pics.is_empty():
 		print("nothing was to be seen")
 		return
 	Works.sheet_of(pics, 1, int(a.get("cols", "4"))).save_png(a["shot"])
+
+
+## Whoever has made up their mind, and whoever comes along with them, from a few steps before them: until they are at the counter. If they are not to be seen, the scales.
+static func _coming(world: BloomWorld, two: PackedStringArray, scales: Dictionary, clock: String) -> Dictionary:
+	for p in world.people():
+		if p["name"] == two[0]:
+			var ahead := Vector3(-sin(p["yaw"]), 0.0, -cos(p["yaw"]))
+			var at: Vector3 = p["at"]
+			return {"lot": 0, "name": "%s, with %s" % [two[0], two[1]], "words": p["status"], "at": "", "there": true, "clock": clock,
+				"from": at + ahead * 3.2 + Vector3(ahead.z, 0.0, -ahead.x) * 1.1 + Vector3(0, 1.55, 0), "to": at + Vector3(0, 1.3, 0)}
+	return {"lot": 0, "name": "nobody yet", "words": "one looks across the scales", "at": "", "there": true, "clock": clock, "from": scales["stand"] + Vector3(0, 1.62, 0), "to": scales["eye"]}
+
+
+## What is said where one stands is written down as it is said (`heard=1`): when, by whom, from how far off, and whether it was said to one.
+static func _hears(game: Node, had: Dictionary, now: float) -> void:
+	for b: Dictionary in game.hud._bubbles:
+		var k := "%d %s" % [b["who"], b["text"]]
+		if had.has(k):
+			continue
+		had[k] = true
+		var name := "somebody"
+		for p in game.world.people():
+			if p["id"] == b["who"]:
+				name = p["name"]
+		var at: Vector3 = b["at"]
+		print("      %5.1f s  %s, %s: \"%s\"" % [now, name, "%.0f m off" % at.distance_to(game.player.cam.global_position) if at != Vector3.ZERO else "not to be seen", b["text"]])
 
 
 ## With one's eyes there, looking at that.
