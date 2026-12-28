@@ -13,6 +13,7 @@ use crate::heads::round_it;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
 use crate::works::{Here, Moment, WAY};
+use crate::works_many::{self, as_drawn, Look, Many};
 use bloom_core::civ::canvas::KEEP;
 use bloom_core::civ::own::kit::Work;
 use bloom_core::civ::own::mill::{self, numbers};
@@ -351,6 +352,9 @@ pub struct Ways {
     /// the nearest place of each way, and how far that is
     ears: Vec<(Vec3, f32)>,
     ear: usize,
+    /// whoever is so far off that they are one of many (`works_many.rs`); and how much room everything takes up that is kept at a station
+    many: Many,
+    rooms: FxHashMap<St, works_many::Place>,
 }
 
 impl Ways {
@@ -363,6 +367,7 @@ impl Ways {
         if h.news { self.hears(h, net); }
         self.runs.step(dt, net.ways.len(), |t| h.look.ways.get(t as usize).map_or(0.0, |w| w.speed * net.way(t).k));
         self.beat = self.beat.wrapping_add(1);
+        self.many.begins();
         self.goers.clear();
         self.swells.clear();
         let mut all = std::mem::take(&mut self.all);
@@ -393,6 +398,11 @@ impl Ways {
         self.sets_up(h, m);
         self.lays_out(h, m, &yard);
         self.sounds(h, m, &yard);
+        // ---- and those who are far off, a dozen at a time
+        let (eye, store, bare) = (m.eye, m.store, m.cast.bare);
+        let r = &mut Reader::new(store);
+        let shows = |p: Vec3| bare || bloom_core::life::space::shows(&mut Reader::new(store), eye, p);
+        self.many.ends(WAY | h.no << 32, h.house, &h.room, eye, m.dt, &shows, &mut |p| round_it(r, p), m.floor, m.on);
     }
     /// One has gone too far away: whatever it has put on the sheet is taken off it. (Nodes go when this does.)
     pub fn leaves(&mut self, _h: u64) {
@@ -589,6 +599,10 @@ impl Ways {
         self.adds(yard, r.tr, Bears::On(Carrier::Cup), r.at, lean, who.is_some(), 1.0, 0.0, 0);
         let Some(id) = who else { return };
         let seat = r.at * Affine3A::from_translation(Vec3::Y * 0.08) * Affine3A::from_quat(lean) * Affine3A::from_translation(Vec3::Y * (cup::NECK - 0.08));
+        if let Some(q) = self.parts.get(yard.of[r.tr as usize] as usize).and_then(|p| p.as_ref()) {
+            let of = works_many::Place { no: yard.of[r.tr as usize] as u32, lo: q.lo, hi: q.hi };
+            if self.is_one_of_many(h, m, of, id, r.dist, &seat) { return; }
+        }
         m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, ..Default::default() });
     }
 
@@ -674,14 +688,24 @@ impl Ways {
         let Some(c) = h.plan.machines.get(st as usize) else { return };
         let Some(at) = h.plan.kept(c.id, n) else { return };
         let who = h.who(p);
-        // (a head in a rack is in that rack: whoever draws those has it already)
-        if who.is_some_and(|id| m.cast.set.contains_key(&id)) { return; }
+        // (a head in a rack is in that rack: whoever draws those has it already, as long as it is not one of many)
+        if let Some((id, (at, _, still))) = who.and_then(|id| Some((id, *m.cast.set.get(&id)?))) {
+            if still {
+                let (dist, at) = (Vec3::from(at.translation).distance(m.eye), h.room.inverse() * at);
+                let of = self.room_of(h, st);
+                self.is_one_of_many(h, m, of, id, dist, &at);
+            }
+            return;
+        }
         let at = r.soft.step(m.dt, &at, 0.02);
         r.at = at;
         r.tick = r.tick.wrapping_add(1);
         let world = h.room * at;
         r.looked_for(m, world.translation.into(), 0.0, m.dt);
+        let of = self.room_of(h, st);
         if let Some(id) = who {
+            // (whoever lies there with arms and legs moves them, however far off)
+            if matches!(p.what, What::Head | What::Cube) && self.is_one_of_many(h, m, of, id, r.dist, &at) { return; }
             let on = m.cast.told(id).is_some_and(|q| q.make.is_some_and(|k| k.on));
             if p.what == What::Head {
                 // (on a shelf nothing about them changes but their face)
@@ -695,17 +719,47 @@ impl Ways {
             m.holds(id, h.key(5) | WAY, Milled { room: h.room, held, ..Default::default() });
             return;
         }
-        if !r.shown || (r.tick % 8 != 0 && r.held.is_some()) { return; }
-        let mut d = Dice::new(r.seed);
         let size = *r.size.get_or_insert_with(|| size_of(p, who, m));
-        match &p.is {
-            // (a limb hangs by its root, on a peg; on a heap it lies)
-            Seen::Part(l) if l.pressed.is_none() => { let own = if c.id == "pegs" { Affine3A::IDENTITY } else { limb_lies(size, &mut d, 3.0, 0.0) }; m.lies(h, p, h.key(5) | WAY, world * own); }
-            Seen::Part(_) | Seen::Block(_) => { m.lies(h, p, h.key(5) | WAY, world); }
+        // (a limb hangs by its root, on a peg; on a heap it lies)
+        let own = match &p.is { Seen::Part(l) if l.pressed.is_none() && c.id != "pegs" => limb_lies(size, &mut Dice::new(r.seed), 3.0, 0.0), _ => Affine3A::IDENTITY };
+        let (key, look) = match &p.is {
+            Seen::Part(l) => (l.key(), Some(Look::Part(*l))),
+            Seen::Block(v) => { let (k, how) = crate::works_goods::block(0, p, v); (k, Some(Look::Block(v.clone(), how, p.tok, p.plate.lot))) }
             _ => return,
+        };
+        let key = mix(key ^ (p.tok as u64) << 32);
+        let far = r.dist > if self.many.has(key) { works_many::NEAR } else { works_many::FAR };
+        if far && self.many.far(key, of, || look, &(at * own), m.floor) {
+            if r.held.take().is_some() { m.gone(h, p); }
+            return;
         }
+        if !r.shown || (r.tick % 8 != 0 && r.held.is_some()) { return; }
+        m.lies(h, p, h.key(5) | WAY, world * own);
         // (it is there: a few times a second will do from now on)
         r.held = Some(Held::default());
+    }
+
+    // ------------------------------------------------------------- one of many (`works_many.rs`)
+
+    /// How much room everything takes up that is kept at a station, and a pace to every side of it.
+    fn room_of(&mut self, h: &Here, st: St) -> works_many::Place {
+        *self.rooms.entry(st).or_insert_with(|| {
+            let id = h.plan.machines[st as usize].id;
+            let (lo, hi) = (0..200).filter_map(|n| h.plan.kept(id, n)).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(a, b), q| (a.min(q.translation.into()), b.max(q.translation.into())));
+            works_many::Place { no: 1000 + st as u32, lo: lo - 1.2, hi: hi + 1.2 }
+        })
+    }
+    /// Somebody is so far off that nobody sees more of them than whose head that is, and they are drawn with the others who are. (`at`: by what something has them, in the house's room.)
+    fn is_one_of_many(&mut self, h: &Here, m: &mut Moment, of: works_many::Place, id: Id, dist: f32, at: &Affine3A) -> bool {
+        if m.cast.is_taken(id) { return false; }
+        let Some(k) = m.cast.looks(id) else { return false };
+        let who = mix(k ^ (id as u64) << 32);
+        if dist < if self.many.has(who) { works_many::NEAR } else { works_many::FAR } { return false; }
+        let world = h.room * *at;
+        let cast = &*m.cast;
+        if !self.many.far(who, of, || as_drawn(cast, id, &world), at, m.floor) { return false; }
+        m.cast.many.insert(id, world);
+        true
     }
 
     // ------------------------------------------------------------- for the hand (`works_hand.rs`)

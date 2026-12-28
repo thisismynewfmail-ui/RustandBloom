@@ -767,6 +767,7 @@ impl Works {
         self.hums.clear();
         cast.veiled.clear();
         cast.unseen.clear();
+        cast.many.clear();
         for h in &self.houses {
             let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten()).chain(h.look.ways.iter().flat_map(|w| w.on.iter().map(|p| &p.1))).chain(h.look.kept.iter().map(|k| &k.2));
             cast.veiled.extend(all.filter_map(|p| if let Seen::Pair(_, b) = p.is { Some(b) } else { None }));

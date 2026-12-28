@@ -79,13 +79,15 @@ struct Doll {
     /// what a machine has made of them that has hold of them (`milled.rs`); and where it had them when it let go, and how long ago that was
     pieces: Pieces,
     freed: Option<(Affine3A, f32)>,
+    /// from the place by which something has them to their own space, as long as they are one of many
+    far: Option<Affine3A>,
 }
 impl Doll {
     fn new(rig: Gd<NpcRig>, key: u64, p: Puppet, at: f64) -> Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), freed: None, now: p }
+        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, pieces: Default::default(), freed: None, far: None, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
     fn lies(&self) -> bool {
@@ -218,6 +220,8 @@ pub struct Cast {
     pub veiled: rustc_hash::FxHashSet<Id>,
     /// whoever is held already, and is not to be seen yet
     pub unseen: rustc_hash::FxHashSet<Id>,
+    /// whoever is one of many just now, and is drawn with them by somebody else (`works_many.rs`): by what something has them, in the world
+    pub many: FxHashMap<Id, Affine3A>,
     /// from where one looked in the last picture
     from: Vec3,
     pub bodies: FxHashMap<Id, bloom_mill::body::Body>,
@@ -249,7 +253,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), unseen: Default::default(), many: Default::default(), from: Vec3::ZERO, bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -732,6 +736,15 @@ impl Cast {
                 d.hidden = true;
                 continue;
             }
+            // (whoever is one of many is drawn with them, and is where they are. When that is over they are somebody again in the same picture)
+            if let Some(at) = self.many.get(id) {
+                let own = *d.far.get_or_insert_with(|| at.inverse() * d.node);
+                if !d.hidden { d.rig.set_visible(false); }
+                (d.hidden, d.age, d.node) = (true, 0, *at * own);
+                d.pos = d.node.translation.into();
+                continue;
+            }
+            d.far = None;
             // (and one that is about to be seen, when somebody's head has gone off without it, hangs there already as it will)
             let unseen = self.unseen.contains(id);
             if std::mem::replace(&mut d.hidden, unseen) != unseen {
@@ -1288,5 +1301,23 @@ impl Cast {
             let rig = d.rig.bind();
             Some((*id, rounds_at(rig.anim.as_ref()?, &d.node, d.vel).into_iter().filter(|q| q.r > 0.0).collect()))
         }).collect()
+    }
+}
+impl Cast {
+    /// Somebody as they are drawn at this moment, for whoever draws them with many others (`works_many.rs`): what they are made of, how they hold themselves, their face, and where all of that
+    /// is. Nothing, of whoever has only just come.
+    pub(crate) fn as_seen(&self, id: Id) -> Option<(PersonMesh, bloom_core::body::skeleton::Frames, bloom_core::body::face::FaceState, Affine3A)> {
+        let d = self.dolls.get(&id).filter(|d| d.age > 20 && d.born.is_none() && !d.hidden)?;
+        let rig = d.rig.bind();
+        let (p, _) = rig.stuff()?;
+        Some((p.clone(), rig.anim.as_ref()?.frames.clone(), rig.face.clone(), d.node))
+    }
+    /// A number that is another when they look different.
+    pub(crate) fn looks(&self, id: Id) -> Option<u64> {
+        self.dolls.get(&id).map(|d| d.key)
+    }
+    /// Is there somebody who has them for themselves just now: whoever talks to them, whoever carries them, the small window?
+    pub(crate) fn is_taken(&self, id: Id) -> bool {
+        self.sitter == id || self.scene.as_ref().is_some_and(|s| s.id == id) || self.borne.contains_key(&id) || self.palmed.is_some_and(|p| p.0 == id)
     }
 }

@@ -222,7 +222,7 @@ func _heads() -> void:
 	d._check("it is put down, and the token goes with it", await d._until(func(): return w.droid(id)["berth"] == "free" and w.slots("me").all(func(q): return not DroidCard.is_part(q) or not q["somebody"]), 2.0))
 	d._check("a step ahead, and not in the wall (%.1f m)" % w.feet_of(id).distance_to(w.player_spot()), await d._until(func(): return w.feet_of(id).distance_to(w.player_spot()) < 2.2, 4.0))
 	# into something that has a place for one: a machine has been grown on to that, and it goes to work
-	var ahead := (game.player.look_dir() * Vector3(1, 0, 1)).normalized()
+	var ahead: Vector3 = (game.player.look_dir() * Vector3(1, 0, 1)).normalized()
 	w.show_goods(PackedStringArray(["attended till"]), w.settle(w.player_spot() + ahead * 2.2), game.player.yaw + PI, 1.0)
 	await d._wait(0.5)
 	d._check("there is a place for it in a till", w.show_in(id, 9.0) and w.droid(id)["berth"] == "set")

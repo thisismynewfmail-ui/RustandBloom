@@ -57,7 +57,7 @@ impl Packer {
 }
 
 /// What tells a block from every other, and whether it is a cube or as flat as a door: whatever has been through the rolls, and not into the cube after that.
-fn block(key: u64, p: &Piece, of: &[Lump]) -> (u64, How) {
+pub(crate) fn block(key: u64, p: &Piece, of: &[Lump]) -> (u64, How) {
     let flat = [clip("mangle"), clip("cuber")].map(|c| c.is_some_and(|c| p.plate.clips >> c & 1 == 1)) == [true, false];
     (of.iter().fold(key ^ flat as u64, |k, l| k.rotate_left(7) ^ l.key()), if flat { How::Plate } else { How::Cube })
 }

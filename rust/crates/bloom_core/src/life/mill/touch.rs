@@ -55,9 +55,9 @@ HUNG: Victim {
     "beside" {
         Any "You've still got your coat on. They always have the coat first." "You weren't on the plate. I'd have heard them call you." "Don't pull. It's the pulling that shuts it.";
         Pleads "Tell them there's been a mistake. They might listen to you. Say that there were two mistakes." "You can get down. I can see that you can. Take me with you. Take my hand, only my hand, and hold on to it.";
-        Bargains "I can tell you where it opens. I'll tell you if you do mine first." "There's a hook on mine that doesn't lock. We might change.";
+        Bargains "I can tell you where that hook opens. I'll tell you, if you open mine." "There's a hook on mine that doesn't lock. We might change.";
         Fights "Kick! It swings. If it swings far enough it lets go. Mine didn't.";
-        Talks "It's quite comfortable, once one has stopped waiting to be put down." "One sees a good deal of the house like this. That's the bath there. That one isn't the bath." "First time?";
+        Talks "It's quite comfortable, once one has stopped waiting to be put down." "One sees a good deal of the house like this. That's the bath there. That one isn't the bath." "One gets used to the draught.";
         Warns "Get off before the edge. There's nothing under one after that. It's a long way, and then there's the fire." "Not at the corner. It shuts tighter at the corner.";
         Proud "One keeps one's chin up. It looks better, and the hook sits better." "You'll excuse my not getting down.";
         Numb "Oh. Another one." "It goes round. That's all. It goes round.";

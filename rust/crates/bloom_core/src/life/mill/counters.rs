@@ -26,15 +26,15 @@ use bloom_mill::plan;
 use bloom_mill::station::{takes, Choice};
 use bloom_mill::works::{once, What};
 
-fn somebody(s: &mut Society, town: u16, c: Class) -> Id {
+pub(super) fn somebody(s: &mut Society, town: u16, c: Class) -> Id {
     let (at, culture) = (s.middle(town), s.land.towns[town as usize].culture);
     s.make_android(&Draft::new(c, Role::None, town, culture), at)
 }
-fn mill(st: &Stage, l: Place) -> &Mill {
+pub(super) fn mill(st: &Stage, l: Place) -> &Mill {
     st.soc.works.mills.at(l).expect("a works")
 }
 /// A works of that house with nobody in it but whoever is put there; and the player stands before the station of that name.
-fn at(house: usize, station: &str) -> (Stage, Place, Arc<Graph>) {
+pub(super) fn at(house: usize, station: &str) -> (Stage, Place, Arc<Graph>) {
     let mut s = world(5);
     let l = s.lots.keys().copied().filter(|l| s.arch(*l) == crate::civ::arch::RECYCLER && s.land.stands(*l) && (s.land.towns[l.0 as usize].lots[l.1 as usize].order.culture == crate::civ::style::KURO) == (house == 1)).min().expect("a works of that house");
     let g = a_mill(&mut s, l);
@@ -43,7 +43,7 @@ fn at(house: usize, station: &str) -> (Stage, Place, Arc<Graph>) {
     (st, l, g)
 }
 /// Somebody, or something, has come to the gate of a station.
-fn comes(st: &mut Stage, l: Place, g: &Graph, s: St, it: It, how: impl FnOnce(&mut Docket)) -> u32 {
+pub(super) fn comes(st: &mut Stage, l: Place, g: &Graph, s: St, it: It, how: impl FnOnce(&mut Docket)) -> u32 {
     let mut d = Docket { ..Docket::default() };
     st.soc.reads_the_scales(&it, &mut d);
     d.framed = matches!(d.what, What::Body | What::Trunk);
@@ -71,7 +71,7 @@ fn desk(st: &mut Stage, l: Place, id: &str) -> Desk {
     st.desk_there(l, id).expect("a desk")
 }
 /// The works goes on for so many of its own seconds, and nothing else does.
-fn seconds(st: &mut Stage, l: Place, n: f32) {
+pub(super) fn seconds(st: &mut Stage, l: Place, n: f32) {
     let step = |s: &mut Society| { let m = s.works.mills.at(l).expect("a works"); if m.zero.2 > 0.0 { m.zero.2 as f64 } else { 0.016 * s.pace as f64 } };
     let mut left = n;
     while left > 0.0 {

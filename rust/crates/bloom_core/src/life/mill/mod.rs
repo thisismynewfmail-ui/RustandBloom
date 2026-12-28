@@ -61,6 +61,8 @@ pub mod slips;
 #[cfg(test)]
 mod counters;
 #[cfg(test)]
+mod touched;
+#[cfg(test)]
 mod lives;
 #[cfg(test)]
 mod proofs;

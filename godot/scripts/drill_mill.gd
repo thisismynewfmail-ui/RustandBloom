@@ -176,7 +176,7 @@ func _mill_line() -> void:
 		if not await _on(q["tok"], id, 2.0):
 			continue
 		await _press("alt")
-		var down := await d._until(func(): return _again(q["tok"]).get("id", 0) != id, 3.0)
+		var down: bool = await d._until(func(): return _again(q["tok"]).get("id", 0) != id, 3.0)
 		if d._check("%s undoes the cuffs, and the frame goes on without them" % Prefs.hint("alt"), down):
 			await d._wait(2.0)
 			var f: Vector3 = w.feet_of(id)
