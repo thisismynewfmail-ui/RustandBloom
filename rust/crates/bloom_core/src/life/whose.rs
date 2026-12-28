@@ -502,7 +502,7 @@ impl Stage {
         let q = self.soc.p(it);
         match q.droid.as_ref().map_or(Berth::Free, |d| d.berth) {
             Berth::Held(w) => w,
-            Berth::Bagged(_) | Berth::Set(..) | Berth::Line(_) => 0,
+            Berth::Bagged(_) | Berth::Set(..) => 0,
             Berth::Rig(v, _) => self.soc.fleet.get(v).map_or(0, |v| v.owner),
             Berth::Free => match self.get(it).map(|a| (a.bound, a.react)) {
                 Some((Bound::Led, _)) => if self.leash(it).is_some_and(|l| l.held) { PLAYER } else { 0 },

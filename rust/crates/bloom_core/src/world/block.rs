@@ -695,26 +695,6 @@ blocks! {
     // ---- streets with a tram in them
     TRAM_RAIL_X "tram rail (crosswise)" Mat ["tram_rail_x" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
     TRAM_RAIL_Z "tram rail" Mat ["tram_rail_z" "concrete_dark" "concrete_dark"] D 4.0 OPAQUE|ROCK|FLOOR, 0.1 1.6;
-    // ---- what a reclamation works is built of, and what is left lying about in it (`civ::own::well`)
-    SOOT_BRICK "sooty brick" Mat ["soot_brick" "soot_brick" "soot_brick"] D 4.0 OPAQUE|ROCK, -0.3 1.6;
-    FIRE_BRICK "firebrick" Mat ["fire_brick" "fire_brick" "fire_brick"] D 5.0 OPAQUE|ROCK, -0.1 2.4;
-    CAST_IRON "cast iron" Mat ["cast_iron" "cast_iron" "cast_iron"] D 8.0 OPAQUE|METAL, -0.3 4.0;
-    CAST_BONE "bone casting" Mat ["cast_bone" "cast_bone" "cast_bone"] D 7.0 OPAQUE|METAL, -0.4 5.0;
-    CAST_BLACK "black casting" Mat ["cast_black" "cast_black" "cast_black"] D 7.0 OPAQUE|METAL, -0.3 5.0;
-    CAST_RIBS "ribbed casting" Mat ["cast_bone" "ribbed" "cast_bone"] D 7.0 OPAQUE|METAL, -0.5 5.0;
-    CAST_SPINE "cast vertebrae" Mat ["cast_bone" "vertebrae" "cast_bone"] D 7.0 OPAQUE|METAL, -0.6 5.0;
-    FACE_WALL "wall of faces" Mat ["cast_black" "masks" "cast_black"] D 7.0 OPAQUE|METAL, -0.9 6.0;
-    CABLE_LOOM "cable loom" Mat ["cable_black" "cable_black" "cable_black"] D 3.0 OPAQUE|METAL, -0.4 3.0;
-    WASH_TILE "stained tile" Mat ["wash_tile" "wash_tile" "wash_tile"] D 3.0 OPAQUE|ROCK|FLOOR, -0.4 1.8;
-    SCORCHED_PLATE "scorched plate" Mat ["scorched" "scorched" "scorched"] D 5.0 OPAQUE|METAL|FLOOR, -0.4 2.4;
-    CLINKER "clinker" Mat ["clinker" "clinker" "clinker"] D 3.0 OPAQUE|ROCK|FLOOR, -0.4 0.6;
-    SLAG "slag" Mat ["slag" "slag" "slag"] (7, 3, 0) 4.0 OPAQUE|ROCK|GLOW, -0.3 0.6;
-    HOT_STEEL "hot steel" Mat ["red_hot" "red_hot" "red_hot"] (14, 6, 1) 6.0 OPAQUE|METAL|GLOW, -0.1 5.0;
-    TALLY_BOARD "tally board" Mat ["steel_dark" "tally" "steel_dark"] D 3.0 OPAQUE|METAL, -0.3 1.6;
-    SHELL_WASTE "shredded shell" Mat ["shreds" "shreds" "shreds"] D 1.6 OPAQUE|METAL, -0.7 0.8;
-    SHELL_BALE "crushed shell" Mat ["crushed" "crushed" "crushed"] D 5.0 OPAQUE|METAL, -0.7 1.4;
-    WIRE_WASTE "wire waste" Mat ["nest" "nest" "nest"] D 1.2 OPAQUE|METAL|SOFT, -0.6 1.0;
-    CHAIN_LINK "chain-link" Glass ["link" "link" "link"] D 3.0 METAL|CUT, -0.3 1.4;
 }
 
 #[inline]

@@ -212,8 +212,6 @@ pub struct Lay {
     was: Berth,
     /// where the eyes are, from the end of the neck
     brow: Vec3,
-    /// how they have it themselves: whoever was pressed flat lies on their back in it (`Press::own`)
-    own: Quat,
     /// what everybody else has been told: where they are, and where they are off to
     told: (Vec3, Vec3),
     /// in the water
@@ -231,10 +229,10 @@ impl Lay {
     }
     /// Which way they face.
     pub fn face(&self) -> Vec3 {
-        self.fall.turn * self.own * Vec3::NEG_Z
+        self.fall.turn * Vec3::NEG_Z
     }
     pub fn up(&self) -> Vec3 {
-        self.fall.turn * self.own * Vec3::Y
+        self.fall.turn * Vec3::Y
     }
     /// Where the lowest of them is, under the middle.
     pub fn pos(&self) -> Vec3 {
@@ -328,8 +326,7 @@ impl Stage {
             foot: pos.y,
             sees: 1.0,
             was: d.berth,
-            brow: d.press.as_ref().map_or(Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX), |q| q.brow(&d.head.shape().only_head())),
-            own: d.press.as_ref().map_or(Quat::IDENTITY, |q| q.press.own()),
+            brow: Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX),
             told: (pos, Vec3::ZERO),
             wet: false,
             met: vec![],
@@ -513,10 +510,6 @@ impl Stage {
             if let Some(bed) = super::scrap::bed_of(&q, self.time) {
                 // (what is thrown on a belt lies on the belt, and not on the crate it was delivered in)
                 v.extend(bed.into_iter().filter(|b| b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y));
-                continue;
-            }
-            if crate::world::rig::of(q.kind).is_some_and(|r| !r.solid.is_empty()) {
-                space::solids(&q, |b| if b[0] < hi.x && b[3] > lo.x && b[2] < hi.z && b[5] > lo.z && b[1] < hi.y && b[4] > lo.y { v.push(b) });
                 continue;
             }
             let mut b = space::prop_box(&q);
@@ -811,12 +804,7 @@ impl Stage {
         if from != Berth::Bagged(by) && !self.within_arms(by, at) {
             return Err(format!("{name} is out of reach."));
         }
-        if matches!(from, Berth::Line(_)) {
-            self.gives_them_up(id)?;
-        }
         if by == PLAYER && !self.ticket_for(by, id, true) {
-            // (then they lie there, and not on the belt again)
-            if matches!(from, Berth::Line(_)) { self.put_android(id, Berth::Free, at) }
             return Err("There is no room left in the bag.".into());
         }
         self.put_android(id, Berth::Held(by), at);

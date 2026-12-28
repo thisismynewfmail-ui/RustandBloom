@@ -1317,7 +1317,6 @@ pub fn populate(land: &Land, clock: &Clock, seed: u64, say: &(dyn Fn(&str, f32) 
     // and after them, whoever there is no more of than fits into a lamp
     super::comedown::people_the_places(land, &mut all, &lots, clock, seed);
     super::bay::open_houses(land, &mut all, &mut lots, clock, seed);
-    super::made::crews(land, &mut all, &mut lots, clock, seed);
     (all, lots)
 }
 

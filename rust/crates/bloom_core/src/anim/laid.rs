@@ -31,29 +31,14 @@ fn metres(m: Affine3A) -> Affine3A {
     Affine3A { translation: m.translation / 32.0, ..m }
 }
 
-/// Somebody who has been through a press has no chin to tell the ground by: the box they are is said from the middle of its underside (`form::Figure::shape`).
-/// Whoever that is: how their own space lies in that of the box. In front of a cube there is a face, and on a slab it looks up.
-fn boxed(a: &Animator) -> Option<Quat> {
-    let s = &a.shape;
-    (s.chin <= 0.0 && !a.has_trunk()).then(|| if s.head_h < 0.4 * s.head_d { Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) } else { Quat::IDENTITY })
-}
-
 /// From somebody's own space (where their feet are, or would be) to the world, metres, so that their head lies as `lie` has it.
 /// `yaw` is which way the animator has been told that they face.
 pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
     let (s, q) = (&a.shape, Quat::from_rotation_y(yaw));
-    if a.gripped {
-        return *lie * metres(a.by_the_neck()).inverse();
-    }
     if a.has_trunk() {
         // the trunk lies as it was put, and the head on it goes on turning: so it is the hips that are held to their place
         let hips = a.frames.0[B::Pelvis.i()] * Affine3A::from_translation(neck(s) - a.rest.at(B::Pelvis));
         return *lie * metres(hips).inverse();
-    }
-    if let Some(face) = boxed(a) {
-        // (whatever the head in it would do, it is the box that lies there: it does not lean to anybody, or nod. All that is left are the eyes)
-        let held = a.frames.0[B::Head.i()] * Affine3A::from_translation(-a.rest.at(B::Head));
-        return *lie * Affine3A::from_quat(face) * metres(held).inverse();
     }
     let turn = turn_of(lie);
     if (turn * Vec3::Y).y > STANDS {
@@ -71,10 +56,6 @@ pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
 /// What the animator has to be told of a body that lies like that: how the head by itself is turned. A head on a trunk is
 /// turned with the trunk (`node`), and the animator need not know.
 pub fn told(m: &Make, lie: &Affine3A) -> Make {
-    if let Some(h) = m.grip {
-        // (whoever hangs in a machine hangs by the world's down, whichever way it has turned them)
-        return Make { grip: Some(crate::world::rig::Held { down: turn_of(lie).inverse() * Vec3::NEG_Y, ..h }), ..*m };
-    }
     if m.only_head() { Make { held: false, turn: Some(turn_of(lie)), ..*m } } else { *m }
 }
 
@@ -217,56 +198,6 @@ mod tests {
             }
         }
         assert!(n > 0, "nobody was only a head on a trunk");
-    }
-
-    /// Somebody who has been through a press lies as a box does, whichever way up: whatever goes on in there, none of it nods, leans or rocks. All that goes is
-    /// the eyes, and they are on whoever stands there: before a cube, and over a slab, for that is where the face of one is.
-    #[test]
-    fn a_box_does_not_nod() {
-        use super::super::gait::tests::one;
-        use crate::droid::press::{How, Press, Pressed};
-        use crate::droid::{code::Cast, Class, Droid};
-        let mut n = 0;
-        for (i, c) in Class::ALL.into_iter().enumerate() {
-            for how in [How::Cube, How::Slab, How::Crumple] {
-                let mut d = Droid::new(c, 0, &mut Rng::new(i as u64));
-                let press = Press::of(how, d.mass(), 5);
-                let with = d.take(Seat::Torso);
-                d.press = Some(Box::new(Pressed { press, with, out: false }));
-                let (mut a, m) = one(&d, &Cast::plain(), 5);
-                assert!((size(&a.shape) - press.half() * 2.0).with_y(0.0).length() < 1e-4 && a.shape.chin == 0.0);
-                // from their own space to that of the box
-                let face = if how == How::Slab { Quat::from_rotation_x(std::f32::consts::FRAC_PI_2) } else { Quat::IDENTITY };
-                for (k, lie) in ways().iter().enumerate() {
-                    let look = Vec3::new(0.30, 0.18, -1.0).normalize();
-                    let there = lie.transform_point3(face * (look * 3.0));
-                    let mut at = Affine3A::IDENTITY;
-                    for f in 0..150 {
-                        let m = told(&m, lie);
-                        let mut q = drive(&FLAT, &m, Stance::Stand);
-                        (q.pos, q.yaw) = (Vec3::new(12.0, 65.0, -7.0), 0.4);
-                        (q.mood.fear, q.mood.sadness) = (0.9, 0.5);
-                        let (gaze, wind) = askew(&at, q.pos, q.yaw, there, Vec3::ZERO);
-                        (q.gaze, q.wind) = (Some(gaze), wind);
-                        a.update(1.0 / 60.0, &q);
-                        at = node(&a, lie, q.yaw);
-                        if f < 2 {
-                            continue;
-                        }
-                        let drawn = at * metres(a.frames.skin(&a.rest, B::Head.i()));
-                        for p in [Vec3::ZERO, Vec3::new(0.3, 0.4, -0.2), Vec3::new(-0.2, 0.1, 0.3)] {
-                            let off = (drawn.transform_point3(p) - lie.transform_point3(face * p)).length();
-                            assert!(off < 1e-3, "{c:?} {how:?}, way {k}: {:.2} cm from where it was put", off * 100.0);
-                        }
-                    }
-                    for g in a.face.gaze {
-                        assert!((g[0] + look.x / 0.46).abs() < 0.22 && (g[1] - look.y / 0.42).abs() < 0.22, "{c:?} {how:?}, way {k}: whoever stands there is not who they are looking at: {g:?}");
-                    }
-                    n += 1;
-                }
-            }
-        }
-        assert!(n > 100);
     }
 
     /// What hangs from somebody on their side hangs down, and what they look at is where it is.

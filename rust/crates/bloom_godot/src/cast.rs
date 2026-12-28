@@ -281,10 +281,6 @@ impl Cast {
         }
         v
     }
-    /// The seconds that it is all shown by.
-    pub fn clock(&self) -> f64 {
-        self.clock
-    }
     pub fn len(&self) -> usize {
         self.dolls.len()
     }

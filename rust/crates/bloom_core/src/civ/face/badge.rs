@@ -793,7 +793,7 @@ impl Dresser<'_> {
         (self.sh.wings.iter().map(|g| g.x0).min().unwrap_or(0), self.sh.wings.iter().map(|g| g.x1).max().unwrap_or(0), self.door.2)
     }
     fn mover(&mut self, at: (f32, f32, f32), motion: Motion, b: Vec<([i16; 3], State)>) {
-        self.c.movers.push(Mover { at: [at.0, at.1, at.2], motion, b, props: vec![], works: false, more: vec![] });
+        self.c.movers.push(Mover { at: [at.0, at.1, at.2], motion, b, props: vec![], works: false });
     }
 }
 

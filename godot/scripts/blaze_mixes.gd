@@ -447,43 +447,4 @@ const ALL := {
 		{"of": "puff", "size": [0.03, 0.055], "grow": 5.0, "speed": [0.05, 0.28], "lean": [0, 45], "life": [1.2, 2.6], "thick": 0.62, "hue": Color("4c4744"), "rise": 0.95, "drag": 1.4},
 		{"of": "ember", "n": 0.10, "size": [0.005, 0.009], "speed": [0.2, 0.9], "lean": [0, 60], "life": [0.4, 1.0], "glow": 4.0, "hue": FIRE},
 	],
-
-	# ---------------------------------------------------------------- the works under the yard (`BloomBlaze.forge`: so many a second, along the way it goes)
-	# off a wheel or a blade: long, in one direction, and they bounce
-	"mill_sparks": [
-		{"of": "spark", "n": 2.2, "size": [0.006, 0.013], "speed": [2.4, 8.5], "lean": [0, 15], "life": [0.25, 0.85], "glow": 6.5, "hue": Color("ffb858")},
-		{"of": "star", "n": 0.10, "size": [0.05, 0.10], "life": 0.04, "glow": 2.6, "hue": Color("ffe0a0")},
-	],
-	# out of a valve: a hard white jet, that loses heart
-	"mill_steam": [
-		{"of": "puff", "n": 1.0, "size": [0.05, 0.10], "grow": 6.4, "speed": [1.4, 3.6], "lean": [0, 13], "life": [0.8, 1.9], "thick": 0.46, "hue": STEAM, "rise": 1.1, "drag": 2.6},
-	],
-	"mill_smoke": [
-		{"of": "puff", "n": 1.0, "size": [0.09, 0.18], "grow": 5.2, "speed": [0.2, 0.9], "lean": [0, 26], "life": [1.8, 4.2], "thick": 0.52, "hue": Color("3a3432"), "rise": 0.95, "drag": 1.2},
-	],
-	"mill_embers": [
-		{"of": "ember", "n": 1.0, "size": [0.006, 0.013], "speed": [0.4, 2.4], "lean": [0, 42], "life": [1.0, 3.2], "glow": 4.6, "hue": Color("ff8a34"), "fall": -0.9, "drag": 0.8},
-	],
-	"mill_flame": [
-		{"of": "flame", "n": 1.0, "size": [0.14, 0.32], "grow": 1.5, "speed": [0.5, 1.7], "lean": [0, 16], "life": [0.22, 0.5], "glow": 2.3, "hue": Color("ff8a30")},
-		{"of": "ember", "n": 0.22, "size": [0.006, 0.011], "speed": [0.8, 2.6], "lean": [0, 30], "life": [0.6, 1.6], "glow": 4.4, "hue": FIRE, "fall": -0.6},
-		{"of": "puff", "n": 0.16, "size": [0.08, 0.14], "grow": 4.2, "speed": [0.6, 1.4], "lean": [0, 18], "life": [1.0, 2.2], "thick": 0.42, "hue": SOOT, "rise": 1.2, "drag": 1.2},
-	],
-	# what splashes where a stream comes down, and what runs off the lip of it
-	"mill_slag": [
-		{"of": "drop", "n": 1.6, "size": [0.012, 0.030], "speed": [0.9, 3.4], "lean": [0, 58], "life": [0.5, 1.4], "glow": 3.4, "hue": Color("ff9a2c")},
-		{"of": "spark", "n": 1.8, "size": [0.006, 0.012], "speed": [1.8, 6.0], "lean": [0, 66], "life": [0.3, 0.9], "glow": 6.5, "hue": Color("ffd070")},
-	],
-	"mill_drip": [{"of": "drop", "n": 1.0, "size": [0.006, 0.012], "speed": [0.0, 0.3], "lean": [0, 50], "life": [0.9, 1.8], "shade": 0.08}],
-	"mill_jet": [
-		{"of": "drop", "n": 2.4, "size": [0.006, 0.012], "speed": [4.0, 6.4], "lean": [0, 7], "life": [0.35, 0.7], "hue": Color("bcd4e0"), "shade": 0.1},
-		{"of": "puff", "n": 0.34, "size": [0.04, 0.07], "grow": 4.0, "speed": [2.0, 4.0], "lean": [0, 12], "life": [0.4, 0.9], "thick": 0.24, "hue": STEAM, "drag": 3.4},
-	],
-	"mill_dust": [
-		{"of": "puff", "n": 1.0, "size": [0.07, 0.14], "grow": 4.0, "speed": [0.3, 1.6], "lean": [0, 60], "life": [0.9, 2.4], "thick": 0.46, "hue": Color("9a8a76"), "rise": 0.1, "drag": 3.0},
-	],
-	"mill_shards": [
-		{"of": "chip", "n": 1.6, "size": [0.010, 0.034], "speed": [0.8, 4.2], "lean": [0, 64], "life": [0.8, 2.4], "shade": 0.24},
-		{"of": "flake", "n": 0.6, "size": [0.010, 0.022], "speed": [0.6, 2.4], "lean": [0, 70], "life": [0.9, 2.0], "hue": BISCUIT, "shade": 0.2},
-	],
 }

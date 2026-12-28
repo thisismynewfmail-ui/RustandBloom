@@ -20,16 +20,6 @@ instance uniform vec4 lamp_from = vec4(0.0, 0.0, 0.0, 1.0); // toward the lamps;
 instance uniform vec4 weathered = vec4(0.0);                // wet, snow, dust
 instance uniform vec2 inset = vec2(1.0, 0.0);
 #endif
-#ifdef JOINTED
-// where every joint is: three rows of four, the light it is in, and what else there is to know of it. `sheet`: where the numbers of this one begin
-uniform sampler2D joints : filter_nearest, repeat_disable;
-instance uniform float sheet = 0.0;
-const int SHEET_WIDE = 256;
-const int SHEET_ROW = 5;
-vec4 joint_number(int i) {
-	return texelFetch(joints, ivec2(i % SHEET_WIDE, i / SHEET_WIDE), 0);
-}
-#endif
 // where feet and wheels have been, eight texels to the metre, going round every 64 metres
 uniform sampler2D tread : filter_linear, repeat_enable, hint_default_black;
 #include "res://shaders/light.gdshaderinc"
@@ -70,18 +60,7 @@ void vertex() {
 	flags = int(CUSTOM0.z * 255.0 + 0.5);
 	marks = int(CUSTOM1.a * 255.0 + 0.5);
 	dye = pow(CUSTOM1.rgb, vec3(2.2));
-#ifdef JOINTED
-	{
-		// (what stands still, joint nought, has the light of its own corners)
-		int j = int(CUSTOM0.w * 255.0 + 0.5);
-		int at = (int(sheet + 0.5) + j) * SHEET_ROW;
-		vec4 x = joint_number(at), y = joint_number(at + 1), z = joint_number(at + 2), p = vec4(VERTEX, 1.0);
-		VERTEX = vec3(dot(x, p), dot(y, p), dot(z, p));
-		// (a ram is drawn out, and its sides still look sideways)
-		NORMAL = normalize(vec3(dot(cross(y.xyz, z.xyz), NORMAL), dot(cross(z.xyz, x.xyz), NORMAL), dot(cross(x.xyz, y.xyz), NORMAL)) + vec3(1e-9));
-		cell = j == 0 ? COLOR : joint_number(at + 3);
-	}
-#elif defined(LOOSE)
+#ifdef LOOSE
 	cell = cell_light;
 #else
 	cell = COLOR;

@@ -16,7 +16,6 @@ use bloom_core::anim::clip::Act;
 use bloom_core::body::mesh::Surf;
 use bloom_core::color::Canvas;
 use bloom_core::droid::form::{self, Loose};
-use bloom_core::droid::press::Press;
 use bloom_core::droid::{book, Berth, Class, Droid, Limb, Lump, Seat, Soil, GRADE_HUE};
 use bloom_core::life::carry;
 use bloom_core::life::hands::{Box_, Thing};
@@ -146,8 +145,6 @@ fn serve(c: Cut) -> Look {
 enum Want {
     Form(u64),
     Picture(u64, i32, i32),
-    /// what a press has made of it
-    Cube(u64, Press),
 }
 enum Made {
     Form(Box<Cut>),
@@ -186,13 +183,7 @@ impl Bench {
                     match rx.try_recv() { Ok(j) => pile.push(j), Err(TryRecvError::Empty) => break, Err(_) => return }
                 }
                 let Some((want, l)) = pile.pop() else { continue };
-                if let Want::Cube(_, q) = want {
-                    if tx.send((want, Made::Form(Box::new(cut(form::pressed(&l, &q)))))).is_err() {
-                        return;
-                    }
-                    continue;
-                }
-                let key = match want { Want::Form(k) | Want::Picture(k, ..) | Want::Cube(k, _) => k };
+                let key = match want { Want::Form(k) | Want::Picture(k, ..) => k };
                 let i = last.iter().position(|m| m.0 == key).unwrap_or_else(|| {
                     if last.len() > 4 {
                         last.remove(0);
@@ -201,7 +192,7 @@ impl Bench {
                     last.len() - 1
                 });
                 let q = &last[i].1;
-                let made = match want { Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)), _ => Made::Form(Box::new(cut(q.clone()))) };
+                let made = match want { Want::Form(_) => Made::Form(Box::new(cut(q.clone()))), Want::Picture(_, w, h) => Made::Picture(parts::drawn(q, w, h)) };
                 if tx.send((want, made)).is_err() {
                     return;
                 }
@@ -224,7 +215,7 @@ impl Bench {
             match made {
                 Made::Form(c) => {
                     self.left -= 3;
-                    if let Want::Form(k) | Want::Cube(k, _) = want {
+                    if let Want::Form(k) = want {
                         self.forms.insert(k, (serve(*c), now));
                     }
                 }
@@ -296,21 +287,6 @@ pub fn look(l: &Lump) -> Option<Look> {
         None
     })
 }
-/// The same, when it has been through a press.
-pub fn cube(l: &Lump, q: &Press) -> Option<Look> {
-    let mut h = FxHasher::default();
-    (which(l), q).hash(&mut h);
-    let k = h.finish();
-    bench(|b| {
-        b.turn();
-        if let Some(q) = b.forms.get_mut(&k) {
-            q.1 = b.frame;
-            return Some(q.0.clone());
-        }
-        b.ask(Want::Cube(k, *q), l);
-        None
-    })
-}
 /// A picture of it, `w` by `h`. Nothing, for as long as it takes to draw: ask again.
 pub fn picture(l: &Lump, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
     let want = Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024));
@@ -355,20 +331,13 @@ impl Bit {
     /// `at` says where it goes, from its own space to that of `on`, once one knows how large it is: metres. Until it has been drawn
     /// there is nothing there; is there?
     pub fn show(&mut self, on: &mut Gd<Node3D>, l: Option<&Lump>, at: &dyn Fn(Vec3, Vec3) -> Affine3A, inset: Vector2, layer: u32) -> bool {
-        self.shows(on, l, None, at, inset, layer)
-    }
-    /// The same for a piece that may have been through a press.
-    pub fn show_pressed(&mut self, on: &mut Gd<Node3D>, l: &Lump, press: Option<&Press>, at: &dyn Fn(Vec3, Vec3) -> Affine3A) -> bool {
-        self.shows(on, Some(l), press, at, Vector2::new(1.0, 0.0), 1)
-    }
-    fn shows(&mut self, on: &mut Gd<Node3D>, l: Option<&Lump>, press: Option<&Press>, at: &dyn Fn(Vec3, Vec3) -> Affine3A, inset: Vector2, layer: u32) -> bool {
         let Some(l) = l else {
             self.clear();
             return false;
         };
-        let key = which(l) ^ press.map_or(0, |q| 0x9E37 + ((q.seed as u64) << 24 | (q.edge as u64) << 16 | q.how as u64));
+        let key = which(l);
         if self.key != key || self.node.is_none() {
-            let Some(q) = (match press { Some(q) => cube(l, q), None => look(l) }) else {
+            let Some(q) = look(l) else {
                 if self.key != key {
                     self.clear();
                 }

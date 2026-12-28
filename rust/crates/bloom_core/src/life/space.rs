@@ -78,31 +78,13 @@ pub fn prop_box(q: &props::Prop) -> [f32; 6] {
     [q.pos[0] - w * 0.5, q.pos[1], q.pos[2] - l * 0.5, q.pos[0] + w * 0.5, q.pos[1] + h, q.pos[2] + l * 0.5]
 }
 
-/// Does anything of it stand in the way? A crane does not, that hangs over a whole hall; but what holds it up does.
-pub fn stands_there(kind: u16) -> bool {
-    props::DEFS[kind as usize].solid || crate::world::rig::of(kind).is_some_and(|r| !r.solid.is_empty())
-}
-/// What of it one cannot walk through, one box after another. Of a machine with joints that is what of it stands (`rig::Rig::solid`), and not all the room it takes up: between the legs of some
-/// of them one can go in, and sees them from underneath.
-pub fn solids(q: &props::Prop, mut to: impl FnMut([f32; 6])) {
-    let Some(r) = crate::world::rig::of(q.kind).filter(|r| !r.solid.is_empty()) else { return to(prop_box(q)) };
-    let (s, c) = q.yaw.sin_cos();
-    for b in r.solid {
-        let b = b.map(|v| v / 32.0);
-        let (mx, mz, w, l) = ((b[0] + b[3]) * 0.5, (b[2] + b[5]) * 0.5, (b[3] - b[0]) * 0.5, (b[5] - b[2]) * 0.5);
-        let (x, z) = (q.pos[0] + mx * c + mz * s, q.pos[2] - mx * s + mz * c);
-        let (w, l) = (w * c.abs() + l * s.abs(), w * s.abs() + l * c.abs());
-        to([x - w, q.pos[1] + b[1], z - l, x + w, q.pos[1] + b[4], z + l]);
-    }
-}
-
 impl Spans {
     /// `over`: furniture next door that reaches across the line.
     pub fn build(c: &Column, over: &[[f32; 6]]) -> Spans {
         let mut furn = vec![];
         for q in &c.props {
-            if stands_there(q.kind) {
-                solids(q, |b| furn.push((b, q.id)));
+            if props::DEFS[q.kind as usize].solid {
+                furn.push((prop_box(q), q.id));
             }
         }
         // (carts left standing are in everybody's way as much as tables are)
@@ -507,10 +489,7 @@ impl Space {
             // whoever is changing the ground next door can be waited for another time
             let Some(n) = store.col(cx + dx, cz + dz) else { continue };
             let Some(n) = n.try_read() else { continue };
-            // (the largest of them reaches five metres across the line)
-            for q in n.props.iter().filter(|q| stands_there(q.kind) && q.pos[0] > x0 - 5.0 && q.pos[0] < x0 + 37.0 && q.pos[2] > z0 - 5.0 && q.pos[2] < z0 + 37.0) {
-                solids(q, |b| if b[3] > x0 - 1.0 && b[0] < x0 + 33.0 && b[5] > z0 - 1.0 && b[2] < z0 + 33.0 { over.push(b) });
-            }
+            over.extend(n.props.iter().filter(|q| props::DEFS[q.kind as usize].solid && q.pos[0] > x0 - 3.0 && q.pos[0] < x0 + 35.0 && q.pos[2] > z0 - 3.0 && q.pos[2] < z0 + 35.0).map(prop_box).filter(|b| b[3] > x0 - 1.0 && b[0] < x0 + 33.0 && b[5] > z0 - 1.0 && b[2] < z0 + 33.0));
         }
         let s = Arc::new(Spans::build(&c, &over));
         self.spans.insert((cx, cz), s.clone());

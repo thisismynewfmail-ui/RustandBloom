@@ -13,7 +13,6 @@ use std::sync::OnceLock;
 mod build;
 mod cut;
 mod ground;
-mod mill;
 mod run;
 mod paper;
 mod wild;
@@ -2106,7 +2105,7 @@ fn rail(x: i32, y: i32, w: i32) -> Option<i32> {
 
 /// Every painting there is: the first ones here, then what is built with and what grows.
 fn every() -> impl Iterator<Item = &'static (&'static str, Paint)> {
-    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST).chain(mill::LIST)
+    LIST.iter().chain(build::LIST).chain(wild::LIST).chain(paper::LIST)
 }
 
 /// All textures in layer order. After the paintings come the lamps among them once more, as they look when they are out.
@@ -2186,7 +2185,7 @@ pub fn marks(layer: u16) -> u8 {
                 if ["sand", "red_sand", "snow", "mud", "ash", "peat", "clay", "farmland", "frost_soil"].contains(&n) { v |= TREAD }
                 if n == "snow" { v |= SNOWY }
                 if n == "fire" { v |= FLAME }
-                if ["lava", "magma", "ember", "melt"].contains(&n) { v |= MOLTEN }
+                if ["lava", "magma", "ember"].contains(&n) { v |= MOLTEN }
                 if n.starts_with("roof_") || n == "thatch" { v |= ROOFING }
                 v
             })

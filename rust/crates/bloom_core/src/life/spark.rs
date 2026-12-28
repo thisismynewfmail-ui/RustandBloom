@@ -639,7 +639,7 @@ impl Society {
         let m = Memory { when: now, act, by, to: who, place: town, feel, sure: 1.0, from: 0, note: String::new() };
         for w in seen.iter().copied().filter(|w| *w != by && *w != who && *w > 1) {
             let q = self.p(w);
-            if !q.alive() || super::gloat::cruel(q) {
+            if !q.alive() {
                 continue;
             }
             let (mine, much) = (q.made(), self.minds_for(w, who));
@@ -1595,11 +1595,6 @@ impl Stage {
         let eyes = at + Vec3::Y * 1.1;
         let till = self.time + 5.0;
         a.focus = Focus { at: eyes, who, pull: 1.4, until: self.time + 2.0 };
-        if super::gloat::cruel(self.soc.p(a.id)) {
-            // (there are ten to a yard who look on for another reason, and go on with what they were doing)
-            a.feel("joy", 0.45);
-            return;
-        }
         if let Some(c) = made {
             // ---- one of their own. They do not look away
             a.feel("fear", 0.15 + 0.5 * t.neuro);

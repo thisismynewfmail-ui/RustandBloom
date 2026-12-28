@@ -148,7 +148,7 @@ pub struct BloomTerrain {
     #[export]
     blend: Option<Gd<ShaderMaterial>>,
     #[export]
-    pub loose: Option<Gd<ShaderMaterial>>,
+    loose: Option<Gd<ShaderMaterial>>,
     items: std::cell::RefCell<FxHashMap<u32, Gd<ArrayMesh>>>,
     #[export]
     #[init(val = 10)]
@@ -165,7 +165,7 @@ pub struct BloomTerrain {
     ring_view: i32,
     backlog: Vec<(Key, i32, u32, Option<Box<Laid>>, Look)>,
     /// the engine's own mark for how the bytes of a surface lie
-    pub format: i64,
+    format: i64,
     /// from which section it was last worked out what can be seen, and is it out of date
     looked: Option<(i32, i32, i32)>,
     stale: bool,
@@ -258,7 +258,7 @@ fn layout() -> i64 {
 }
 
 /// Hand a surface over.
-pub(crate) fn give(rs: &mut Gd<RenderingServer>, mesh: Rid, p: &Packed, format: i64, mat: Rid) {
+fn give(rs: &mut Gd<RenderingServer>, mesh: Rid, p: &Packed, format: i64, mat: Rid) {
     let v = |a: [f32; 3]| Vector3::new(a[0], a[1], a[2]);
     // (what throws shadows has places and corners only: every other bit that says "and then there is…" goes)
     let bare = format & (1 | 1 << 12 | !((1 << 25) - 1));

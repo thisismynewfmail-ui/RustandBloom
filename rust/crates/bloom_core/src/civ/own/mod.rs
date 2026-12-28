@@ -19,7 +19,6 @@ pub mod hearth;
 pub mod kit;
 pub mod kuro;
 pub mod machina;
-pub mod well;
 pub mod metro;
 pub mod ossu;
 pub mod salt;

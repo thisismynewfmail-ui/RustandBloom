@@ -387,9 +387,6 @@ pub struct Live {
     /// and how it lies there, if it is only a head, or a head on a trunk: the space of its head (the end of the neck at
     /// nought, metres) in the world
     pub lie: Option<glam::Affine3A>,
-    /// how it is held, if it is a machine that has hold of it (`mill`); and how far it is from there to its soles
-    pub grip: Option<crate::world::rig::Held>,
-    pub dangle: Option<f32>,
     /// what there is to it, for whoever lies there like that: how heavy, how round, and where it is off to (`berth`)
     pub lay: Option<Box<super::berth::Lay>>,
     /// the small job they have in hand, or had when somebody spoke to them (`chores`)
@@ -511,8 +508,6 @@ impl Live {
             quick: 1.0,
             put: false,
             lie: None,
-            grip: None,
-            dangle: None,
             lay: None,
             chore: None,
             tend: Default::default(),
@@ -524,10 +519,6 @@ impl Live {
         if let Some(l) = &self.lay {
             // (wherever the face has got to)
             return l.eye();
-        }
-        if let (Some(m), Stance::Hang) = (&self.lie, self.stance) {
-            // (held by something: they may hang there any way up)
-            return m.transform_point3(Vec3::new(0.0, 0.20, -0.17));
         }
         let h = match self.stance {
             Stance::Sit => self.seat + self.tall * 0.44,

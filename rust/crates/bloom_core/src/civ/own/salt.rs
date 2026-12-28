@@ -916,7 +916,7 @@ fn towers(k: &mut Work) {
 fn bob(k: &mut Work, x: f32, y: f32, z: f32, turn: f32, late: f32) {
     let (culture, tier) = (k.o.culture, k.o.tier);
     let boat = Prop { id: 0, kind: p::BOAT, pos: [0.0, 0.0, 0.0], yaw: turn, culture, tier, seed: 7, fill: 1.0, owner: 0 };
-    k.c.movers.push(Mover { at: [x, y, z], motion: Motion::Slide { axis: 1, far: 0.22, every: 6.5, rest: 0.0, late }, b: vec![], props: vec![boat], works: false, more: vec![] });
+    k.c.movers.push(Mover { at: [x, y, z], motion: Motion::Slide { axis: 1, far: 0.22, every: 6.5, rest: 0.0, late }, b: vec![], props: vec![boat], works: false });
 }
 
 fn houseboats(k: &mut Work) {
