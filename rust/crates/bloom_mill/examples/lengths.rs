@@ -1,6 +1,17 @@
-//! How long each thing takes that a station can do: at the least, on the average and at the most, by who has the lever and who is in it.
+//! How long each thing takes that a station can do: at the least, on the average and at the most, by who has the lever and who is in it. `lengths till sale` says when what is done in it, for one of them.
 use bloom_mill::station::{self, takes, Job, Sort, Spec};
 fn main() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    if let [make, option, ..] = &words[..] {
+        let m = station::by_id(make).expect("there is no such station");
+        let s = Spec { variant: 0, long: 0.0, house: 0 };
+        for seed in [1u64, 77, 4711] {
+            let j = Job { option: m.option(option).expect("it cannot do that"), seed, has: 1, tall: 1.68, grade: 3, awake: true, much: 3.0, many: 1, at: glam::Vec3::new(0.0, 1.5, -1.2), ..Job::default() };
+            let q = (m.score)(&m.bones(&s), &s, &j);
+            println!("seed {seed}, {:.2} s: {}", q.long, q.cues.iter().filter_map(|c| if let bloom_mill::score::What::Deed(d) = c.what { Some(format!("{:.2} {d:?}", c.t)) } else { None }).collect::<Vec<_>>().join(", "));
+        }
+        return;
+    }
     std::panic::set_hook(Box::new(|_| {}));
     for house in 0..2u8 {
         println!("== house {house}");

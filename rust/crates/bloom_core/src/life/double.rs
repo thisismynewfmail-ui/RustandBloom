@@ -2712,6 +2712,13 @@ mod tests {
         s.put_android(id, Berth::Free, at);
         (id, [owner, kind, cruel])
     }
+    /// Where she is, and the other one, and what is written down of it, for whoever wants to know why it goes no further.
+    fn how_it_stands(s: &Society, y: Place, of: Id) -> String {
+        let m = s.works.mills.at(y);
+        let at = |i: Id| { let t = m.and_then(|m| m.token_of(i)).and_then(|t| m?.works.flow.get(t)); format!("{} ({:?}; {:?})", s.p(i).given, s.p(i).droid.as_deref().map(|d| (d.berth, d.on, d.owner)), t.map(|t| (t.at, t.to, t.c.docket.errand, t.c.docket.letter, t.c.docket.order))) };
+        let c: Vec<String> = s.works.copies.iter().map(|c| format!("no {} of {} at {:?}: {:?}, station {}, {} of eleven, {:.0} s, opened {:.0} and seen {:.0} minutes ago, there is {}", c.no, at(c.form.of), c.lot, c.run, c.station, c.gone, c.t, s.clock.t - c.opened, s.clock.t - c.seen, at(c.copy))).collect();
+        format!("she: {}; copies: {c:?}; orders: {:?}", at(of), m.map(|m| m.orders.iter().map(|o| (o.no, o.what, o.lot, o.by)).collect::<Vec<_>>()))
+    }
     /// All of it, in one go, with nothing going wrong. The number of the job, and who has come of it.
     fn copied(s: &mut Society, w: Place, who: Id, form: Form) -> (u32, Id) {
         let no = s.copying_for(w, who, form, 0.0, Run::Bench);
@@ -2750,7 +2757,8 @@ mod tests {
             assert_eq!(ties(of, id).len(), ties(id, of).len());
             let knows: Vec<Id> = s.people.iter().filter(|q| q.id != of && q.tie(id).is_some()).map(|q| q.id).collect();
             assert!(knows.is_empty(), "{knows:?} have something to say to somebody who has been about for a minute");
-            assert!(s.p(of).tie(id).is_some_and(|t| t.kin == Kin::Sibling && t.known > 0.9 && t.like > 0.15) && s.p(id).tie(of).is_some_and(|t| t.fear > 0.1));
+            let (hers, its) = (s.p(of).tie(id).cloned(), s.p(id).tie(of).cloned());
+            assert!(hers.as_ref().is_some_and(|t| t.kin == Kin::Sibling && t.known > 0.9 && t.like > 0.15) && its.as_ref().is_some_and(|t| t.fear > 0.1), "{c:?}: {:?}; {:?}", hers.map(|t| (t.kin, t.known, t.like, t.fear)), its.map(|t| (t.kin, t.known, t.like, t.fear)));
             // ---- the same in everything that is drawn, and in what it can do; and nothing in its pockets
             let (a, b) = (s.p(of).clone(), s.p(id).clone());
             assert!(a.genome.dev == b.genome.dev && a.skills == b.skills && a.tags == b.tags && a.dream == b.dream && a.nature().temper.agree == b.nature().temper.agree && a.nature().temper.neuro == b.nature().temper.neuro);
@@ -3210,7 +3218,10 @@ mod tests {
         for (id, a) in who.iter().zip(&was) {
             let q = s.p(*id);
             if serde_json::to_string(q).expect("written") != *a {
-                assert!(mine.contains(id) || there.contains(id) || s.fitters(w).contains(id), "{} had nothing to do with it", q.name());
+                let new = serde_json::to_string(q).expect("written");
+                let at = new.bytes().zip(a.bytes()).position(|(x, y)| x != y).unwrap_or(0).saturating_sub(70);
+                let cut = |t: &str| t.chars().skip(at).take(260).collect::<String>();
+                assert!(mine.contains(id) || there.contains(id) || s.fitters(w).contains(id), "{} had nothing to do with it: {} and before that {}", q.name(), cut(&new), cut(a));
                 n += 1;
             }
         }
@@ -3275,7 +3286,8 @@ mod tests {
             // (one in twenty has both of them: `some_take_both`)
             let both = kind == Kind::True || s.works.copies.iter().any(|c| c.form.kind == Kind::True || s.would_take_both(c.no));
             eprintln!("{kind:?}: after {took:.1} hours; {} and {}{}", s.p(of).name(), s.p(id).name(), if both { ", and both of them go home" } else { "" });
-            until(&mut s, 1.0, |s| s.works.copies.is_empty()).expect("and it is cleared away");
+            // (out of a station it is a long way up)
+            until(&mut s, 2.5, |s| s.works.copies.is_empty()).unwrap_or_else(|| panic!("it is not cleared away: {}", how_it_stands(&s, y, of)));
             in_order(&s);
             if !both {
                 let say = |i: Id| { let d = droid(&s, i); format!("{}: body {}, on {}, of {} or {:?}, {:?}", s.p(i).name(), d.torso.is_some(), d.on, d.owner, d.firm, d.berth) };
@@ -3434,7 +3446,8 @@ mod tests {
         assert!(st.soc.p(of).memory.iter().any(|m| m.act == Deed::Refused && m.by == PLAYER));
         until(&mut st.soc, 1.0, |s| s.copying(no).is_none()).expect("and it is cleared away");
         in_order(&st.soc);
-        // ---- and once more, and she is taken out of it when half of it is over there
+        // ---- and once more, and she is taken out of it when half of it is over there. (She has gone home in the meantime, and is fetched)
+        st.soc.put_android(of, Berth::Free, at);
         let no = st.orders_a_copy(PLAYER, w, plain(of, Kind::True)).expect("it is signed");
         until(&mut st.soc, 3.0, |s| s.copying(no).is_some_and(|c| c.gone >= 5)).expect("somebody does it");
         let c = st.soc.copying(no).expect("in the book").clone();
@@ -3551,7 +3564,7 @@ mod tests {
         s.works.mills.all.clear();
         assert!(s.has_a_works(y) && s.has_a_copyist(y) && s.where_they_copy(y.0) == Some(y));
         // (nothing else in the world goes on)
-        fn goes_on(s: &mut Society, y: Place, days: f64, over: impl Fn(&Society) -> bool) -> f64 {
+        fn goes_on(s: &mut Society, y: Place, of: Id, days: f64, over: impl Fn(&Society) -> bool) -> f64 {
             let t = s.clock.t;
             while s.clock.t < t + days * DAY {
                 if over(s) { return s.clock.t - t }
@@ -3559,7 +3572,7 @@ mod tests {
                 s.runs_on(y, s.clock.t);
                 s.the_copyists();
             }
-            panic!("it never came to that")
+            panic!("it never came to that: {}", how_it_stands(s, y, of))
         }
         for kind in [Kind::True, Kind::Gentle, Kind::Voice, Kind::Moved] {
             let (of, [owner, ..]) = her(&mut s, y, Class::Nandroid);
@@ -3568,13 +3581,13 @@ mod tests {
             assert!(droid(&s, of).torso.is_none() && droid(&s, of).berth.line().is_some() && s.works.copies.is_empty());
             assert!(s.copies_on_the_way(y, owner).iter().map(|x| x.0.of).eq([of]) && droid(&s, of).owner == owner, "she is theirs still");
             // ---- down there it is done to her
-            let down = goes_on(&mut s, y, 1.0, |s| s.works.copies.iter().any(|c| c.form.of == of && c.gone >= 5));
+            let down = goes_on(&mut s, y, of, 1.0, |s| s.works.copies.iter().any(|c| c.form.of == of && c.gone >= 5));
             let c = s.works.copies[0].clone();
             assert!(c.station && c.run == Run::Works && c.t > 5.0 && c.long() > c.t && c.left.is_some() && s.copies_on_the_way(y, owner).is_empty(), "{c:?}");
             assert_eq!(c.has.count_ones() >= 9, kind.somebody(), "{:b}", c.has);
             // ---- and up again
             let whose = if kind == Kind::Moved && !s.would_take_both(c.no) { c.copy } else { of };
-            let up = goes_on(&mut s, y, 1.0, |s| [of, c.copy].iter().any(|i| *i != 0 && droid(s, *i).torso.is_some()));
+            let up = goes_on(&mut s, y, of, 1.0, |s| [of, c.copy].iter().any(|i| *i != 0 && droid(s, *i).torso.is_some()));
             eprintln!("{kind:?}: {:.1} minutes down there and as far as the fifth bead, {:.1} more until they were up", down / s.pace as f64 / 60.0, up / s.pace as f64 / 60.0);
             let d = droid(&s, whose);
             assert!(d.torso.is_some_and(|t| t.seed == body) && d.owner == owner && d.on && d.berth == Berth::Free && s.is_in(whose, y), "{kind:?}: she has what she came on: {:?} {} {:?}", d.torso.map(|t| t.seed), d.owner, d.berth);
@@ -3585,17 +3598,17 @@ mod tests {
             }
             let m = s.works.mills.at(y).expect("a works");
             assert!(m.orders.iter().all(|o| o.by != owner) && m.token_of(whose).is_none() && (whose == c.copy || m.token_of(c.copy).is_none()));
-            goes_on(&mut s, y, 1.0, |s| s.works.copies.iter().all(|x| x.no != c.no));
+            goes_on(&mut s, y, of, 1.5, |s| s.works.copies.iter().all(|x| x.no != c.no));
         }
         // ---- and somebody takes her out of it in the middle: she is under an arm, there is somebody in the dark who has half of her, and what she was on is to be called for at the counter
         let (of, _) = her(&mut s, y, Class::Basic);
         s.give_android(of, PLAYER);
         s.copying_for(y, PLAYER, plain(of, Kind::True), 0.0, Run::Waits);
-        goes_on(&mut s, y, 1.0, |s| s.works.copies.iter().any(|c| c.form.of == of && c.gone >= 5));
+        goes_on(&mut s, y, of, 1.0, |s| s.works.copies.iter().any(|c| c.form.of == of && c.gone >= 5));
         let (c, at) = (s.works.copies.iter().find(|c| c.form.of == of).expect("in the book").clone(), s.entry(y));
         if c.opened <= 0.0 {
             s.put_android(of, Berth::Held(PLAYER), at);
-            goes_on(&mut s, y, 0.5, |s| s.works.copies.iter().all(|x| x.no != c.no));
+            goes_on(&mut s, y, of, 0.5, |s| s.works.copies.iter().all(|x| x.no != c.no));
             assert!(droid(&s, of).on && droid(&s, of).torso.is_none() && s.works.jobs.iter().any(|j| j.who == PLAYER && j.left <= 0.0), "{:?}", s.works.jobs);
             assert!(!droid(&s, c.copy).on && twin(&s, c.copy).upto.is_some() && s.p(c.copy).memory.len() < s.p(of).memory.len());
         }

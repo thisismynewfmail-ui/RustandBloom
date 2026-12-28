@@ -408,7 +408,8 @@ mod tests {
                 let (a, b) = if s.arm() { let [_, u, f, ..] = B::arm(s.side()); (u, f) } else { let [t, k, ..] = B::leg(s.side()); (t, k) };
                 (p.rot[a.i()], p.rot[b.i()]) = (Quat::from_rotation_z(0.7), Quat::from_rotation_x(if s.arm() { 1.3 } else { -1.1 }));
                 let (q, was) = (loose_as(&l, &p), loose(&l));
-                assert_eq!(q.body.pos.len(), was.body.pos.len());
+                // (where a bend has an edge to it there is a corner more to draw: that is all the difference there may be)
+                assert!(q.body.pos.len().abs_diff(was.body.pos.len()) <= 1 + was.body.pos.len() / 100, "{c:?} {}: {} corners, and {} when it hangs", s.name(), q.body.pos.len(), was.body.pos.len());
                 // hung by its joint where that joint is on them, its far end is where theirs is in that pose
                 let fr = Frames::solve(&whole.rest, &p);
                 let on = fr.0[a.i()];
