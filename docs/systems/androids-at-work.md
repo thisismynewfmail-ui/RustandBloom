@@ -124,5 +124,5 @@ seen and unseen; a cell that runs out; a gutter at night; sixty nights with a ki
 
 How many of them there are is `life::made`: `a_town_of_people_with_androids_in_it` adds up whoever goes about, whoever looks out of a lamp and whoever stands in a window, and sixty days later there are to be about as many.
 
-A look at it: `SHOT_FPS=20 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live bare=1 work=book` waits until somebody has a book in her hand and stands in front of
-her (`godot/scripts/studio_work.gd`); with `work=` alone it takes whoever there is, and prints what everybody in sight is doing. `SHOT_FPS` makes it a matter of so many steps and not of how fast the machine can draw.
+A look at it: `tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 hour=3 lot=library back=-5 live bare=1 work=book` waits until somebody has a book in her hand and stands in front of
+her (`godot/scripts/studio_work.gd`); with `work=` alone it takes whoever there is, and prints what everybody in sight is doing. The world is held and let go on by hand for it, so that it does not matter how long a picture takes to draw.
