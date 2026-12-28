@@ -1,0 +1,29 @@
+rebuild: own, 0: at 56.00 their AnkleR is 6 cm from where it is held
+    odd, 0: at 64.20 arm "master" stays 6 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.66, -1.97], and it is 2.66 long without that
+    odd, 0: at 64.27 arm "master" stays 12 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.61, -1.91], and it is 2.66 long without that
+    odd, 0: at 64.33 arm "master" stays 15 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.58, -1.87], and it is 2.66 long without that
+    odd, 1: at 67.00 arm "master" stays 7 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.27, 2.65, -1.95], and it is 2.66 long without that
+    odd, 1: at 67.07 arm "master" stays 10 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.28, 2.65, -1.95], and it is 2.66 long without that
+    odd, 1: at 67.13 arm "master" stays 13 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.30, 2.65, -1.94], and it is 2.66 long without that
+    odd, 2: at 83.20 arm "master" stays 8 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.65, -1.95], and it is 2.66 long without that
+    odd, 2: at 83.27 arm "master" stays 13 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.60, -1.90], and it is 2.66 long without that
+    odd, 2: at 83.33 arm "master" stays 16 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.24, 2.57, -1.86], and it is 2.66 long without that
+    odd, 3: at 99.80 arm "master" stays 7 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.64, -1.94], and it is 2.66 long without that
+    odd, 3: at 99.87 arm "master" stays 10 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.62, -1.92], and it is 2.66 long without that
+    odd, 3: at 99.93 arm "master" stays 11 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.25, 2.60, -1.90], and it is 2.66 long without that
+    limb, 0: at 17.20 arm "rivet" stays 6 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.10, 1.87, -1.03], and it is 2.55 long without that
+    limb, 0: at 17.23 arm "rivet" stays 11 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.11, 1.86, -1.04], and it is 2.55 long without that
+    limb, 0: at 17.27 arm "rivet" stays 13 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.12, 1.86, -1.05], and it is 2.55 long without that
+    limb, 1: at 19.80 arm "rivet" stays 7 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.16, 1.95, -1.03], and it is 2.55 long without that
+    limb, 1: at 19.83 arm "rivet" stays 10 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.17, 1.95, -1.04], and it is 2.55 long without that
+    limb, 1: at 19.87 arm "rivet" stays 10 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.20, 1.98, -1.04], and it is 2.55 long without that
+    limb, 3: at 17.13 arm "rivet" stays 7 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.13, 1.89, -1.05], and it is 2.55 long without that
+    limb, 3: at 17.17 arm "rivet" stays 9 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.14, 1.89, -1.06], and it is 2.55 long without that
+    limb, 3: at 17.20 arm "rivet" stays 11 cm short: its foot is at [-2.02, 0.30, 0.62], its tool got to [-0.14, 1.89, -1.06], and it is 2.55 long without that
+    offer, 0: at 23.40 arm "master" stays 12 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.33, 2.05, -0.96], and it is 2.66 long without that
+    offer, 0: at 23.47 arm "master" stays 18 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.32, 2.04, -0.95], and it is 2.66 long without that
+    offer, 0: at 23.53 arm "master" stays 25 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.31, 2.04, -0.94], and it is 2.66 long without that
+    offer, 1: at 25.00 arm "master" stays 7 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.33, 2.06, -1.01], and it is 2.66 long without that
+    offer, 1: at 25.07 arm "master" stays 11 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.33, 2.06, -1.00], and it is 2.66 long without that
+    offer, 1: at 25.13 arm "master" stays 12 cm short: its foot is at [-0.31, 4.67, -0.02], its tool got to [0.33, 2.06, -1.00], and it is 2.66 long without that
+ended 1

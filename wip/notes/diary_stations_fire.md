@@ -1,0 +1,229 @@
+# What stations_fire said and did, in order (220 steps), until everything was paused on 28 December at 13:59
+
+**11:09** I'll start by reading the binding notes and the code I have to work with.
+- 11:09 Bash: List scratchpad and notes folder contents
+- 11:09 Bash: Show repository state and recent history
+- 11:09 Bash: List notes and mill picture folders with sizes
+- 11:09 Bash: Read the binding working rules
+- 11:09 Bash: Read the binding contract whole
+- 11:09 Bash: Read station building guide, interfaces and leftovers notes
+- 11:10 Bash: Read the frame note
+- 11:10 Bash: List headings of both station books
+- 11:10 Bash: Read book A common page and entries 24 to 28
+- 11:10 Bash: Read book B common page and entries 24 to 28
+- 11:10 Bash: List the mill crate's files with their lengths
+- 11:10 Bash: Read the crate root and the station module
+- 11:10 Bash: Read the bench kit
+- 11:10 Bash: Read the score code
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/kit.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/score.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/phrases.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/shapes.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/arm.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/station/undoer.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/station/cuber.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/station/dock.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/station/robin.rs
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/station/plain.rs
+- 11:10 Bash: Read the four plinth files that are mine
+- 11:10 Bash: Read the checker, the stuffs and the body code
+- 11:10 Bash: Read the picture tool
+- 11:10 Bash: Read the checker and the stuffs
+- 11:10 Bash: Read the body code
+- 11:10 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/rig.rs
+- 11:10 Bash: Read the paint code
+- 11:10 Bash: Read the drawing and flying code
+- 11:10 Bash: Read pressing, dice, hanger, cup, hopper and stacker code
+- 11:10 Bash: Read the pressing code
+- 11:10 Bash: Read dice, hanger and cup
+- 11:10 Bash: Read hopper, stacker, belt, line, track and doll
+- 11:11 Bash: List the rough sketches
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_belly.png
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes.png
+- 11:11 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/23.jpg
+- 11:11 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/24.jpg
+- 11:11 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/25.jpg
+- 11:11 Read: /tmp/claude-0/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/images/26.jpg
+- 11:11 Bash: Read the rough sketches of my four machines
+- 11:11 Bash: Find how the flow and house use my stations
+- 11:11 Bash: Read the flow note
+- 11:11 Bash: See who works where, tools and room on the machine
+- 11:12 Bash: Make my own working copy of the crate
+- 11:14 Bash: Check whether the throat for built-in heads is in the tree yet
+- 11:14 Bash: List the throat's public functions
+- 11:14 Bash: Read the first part of the throat
+- 11:14 Bash: Read the throat's parts, habits and manners
+- 11:14 Bash: Set up my copy with a sync script and build it
+- 11:15 Bash: Read the changed working rules again
+- 11:15 Bash: Try the picture tool on an existing station
+- 11:15 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/u.png
+- 11:20 Bash: See what changed in the kit since I read it
+- 11:22 Bash: List the mill sounds named so far
+- 11:22 Bash: Look up light, sound and house notes that touch my stations
+- 11:24 Bash: Write the shared module for cranes and running metal
+- 11:25 Bash: Tie the crane's rope to rail and load heights
+- 11:27 Bash: Write the furnace's body and build it
+- 11:28 Bash: Build and draw the furnace in plain light
+- 11:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/f1.png
+- 11:31 Bash: Slim my copy, add a tool that lists what the painting is spent on
+- 11:32 Bash: See what the furnace's painting is spent on
+- 11:33 Bash: Add small helpers to the shared module
+- 11:37 Bash: Write the furnace's habits and five scores, and build
+- 11:37 Bash: Mend the borrow errors and build again
+- 11:38 Bash: Draw twelve moments of the door
+- 11:38 Bash: Fix the order and draw twelve moments of the door
+- 11:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/f_door.png
+- 11:40 Bash: Trace which arm is short, and look into the mouth from the front
+- 11:41 Bash: Fix the resting places, light the mouth, look into it
+- 11:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/f_door2.png
+- 11:43 Bash: Compare a kind and a cruel run at the door
+- 11:44 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/f_s1.png
+- 11:44 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/f_s2.png
+- 11:44 Bash: Look at the whole furnace in both houses with its mouth open
+- 11:44 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 11:45 Bash: Draw the bell and the tapping
+- 11:45 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 11:47 Bash: Improve the furnace, give it words, draw being spared and the banked fire
+- 11:48 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 11:49 Bash: Add a tool that lists what happens when, and list the furnace's
+- 11:49 Bash: Look closely at whoever lies on the peel
+- 11:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 11:51 Bash: Deepen the peel, draw a head and a limb, start the check
+- 11:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 11:54 Bash: See what others have added that touches my stations
+- 11:54 Bash: Read the plan's entries about doors and ways of the foundry
+- 11:54 Bash: See the furnace's check and the newest interface notes
+- 11:54 Bash: See how the plant treats ways out and options of my stations
+- 11:54 Bash: Read the rest of the works' rules and the plan
+- 11:55 Bash: Mend what the check found at the furnace
+- 12:01 Bash: Write the forge whole and build it
+
+**12:03** Compiled at the first go. Now I look at it.
+- 12:03 Bash: Look at the forge standing idle
+- 12:04 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:04 Bash: Turn the forge into something on its fists, and draw a hook being made
+- 12:06 Bash: Fix the slip and build again in the background
+- 12:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/b.png
+- 12:06 Bash: Let the work go black when it is quenched, and look at both houses
+- 12:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:10 Bash: Draw the egg and the hooping of a cube
+- 12:12 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:15 Bash: Write the ladle whole, improve the forge, and build
+- 12:19 Bash: Mend the ladle's slips, build, and write the magnet whole
+- 12:20 Bash: Build the magnet and look at both cranes
+- 12:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:25 Bash: Draw the ladle pouring and the magnet taking somebody
+- 12:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:28 Bash: Give three stations their words, mend ladle and magnet, build
+- 12:30 Bash: Check all four of my stations
+- 12:31 Bash: Trace the feeler's jump and fix what the checks found
+- 12:31 Bash: Build and look closer at the ladle and the magnet
+- 12:33 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:33 Bash: Look at whoever is carried, from below, and at the leap
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:34 Bash: Look at how the four notice somebody who comes near
+- 12:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:35 Bash: Draw the options not yet looked at
+- 12:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:39 Bash: Give the dump a flood of its own, then check all four again
+- 12:41 Bash: Take the module the throat now needs, fix two slips, build
+- 12:48 Bash: Check all four, and look at the tree's module list
+- 12:49 Bash: Hand in the first version of my four stations and start another build
+- 12:49 Bash: See where the house has put my machines
+- 12:49 Bash: Read the house's numbers for the foundry
+- 12:49 Bash: Read how the house builds stack, rails and pit
+- 12:49 Bash: Read how the house lays the ways between machines
+- 12:49 Bash: Read the rest of the course code
+- 12:50 Bash: Check how high the black house's foundry really is
+- 12:52 Bash: Give the furnace a begging crop and a runner of metal, let the ladle's bridge lie off its middle
+- 12:53 Bash: Build and look at the furnace's new neck and runner
+- 12:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:57 Bash: Check again, and look at a cube in the crop and somebody heavy on the peel
+- 12:59 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 12:59 Bash: Hand in again, build, and list what happens at the forge
+- 13:00 Bash: Look closely at the egg and the hoop
+- 13:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 13:02 Bash: Lay the egg under the block, and look at the cranes in the black house
+- 13:09 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 13:09 Bash: See how lamps are shown in haze, in the tool and in the game
+- 13:09 Bash: Read how lamps on machines light things near by
+- 13:10 Bash: Put every lamp where its light comes from, and let the furnace look at whoever looks on
+- 13:11 Bash: Read the new module for idle acts
+- 13:11 Bash: See whether idle acts are drawn as well as heard
+- 13:11 Bash: List what a score can say by now
+
+**13:12** I'll add the newly needed modules to my copy and build again.
+- 13:12 Bash: See which new modules my copy needs
+- 13:12 Bash: Compare my files with the tree's and see its state
+- 13:12 Bash: Add the new modules to my copy
+- 13:12 Bash: Build my copy with the new modules
+- 13:12 Bash: See how others write idle acts
+- 13:12 Bash: Read my shared foundry module again
+- 13:12 Bash: Read the beginning of the furnace again
+- 13:12 Bash: Read how the furnace is built
+- 13:12 Bash: Read the furnace's habit and the start of its scores
+- 13:12 Bash: Check the build and read the furnace's main score
+- 13:12 Bash: Read the rest of the furnace's scores
+- 13:13 Bash: Check the build; read how the forge is built
+- 13:13 Bash: Read the forge's habit and scores
+- 13:13 Bash: Read the rest of the forge
+- 13:13 Bash: Check the build; read the ladle
+- 13:13 Bash: Read the magnet's build and habit
+- 13:13 Bash: Read the magnet's scores, check the build
+- 13:13 Bash: Read the ladle's build and habit
+- 13:13 Bash: Read the ladle's scores, check the build
+- 13:13 Bash: Wait for the build, and read how a score is laid over a habit
+- 13:21 Bash: Look at all four at rest with their lamps where the light comes from
+- 13:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/s.png
+- 13:22 Bash: Look at the furnace's door score close up
+- 13:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/a.png
+- 13:24 Bash: Look at the egg and the hoop close up
+- 13:24 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 13:26 Bash: List what the ladle does and when
+- 13:26 Bash: Look at the ladle's four scores at their moments
+- 13:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/s.png
+- 13:28 Bash: List what the magnet does and look at two scores
+- 13:29 Bash: Put the two magnet strips together
+- 13:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/hearth/pics/ab.png
+- 13:29 Bash: See the phrases there are, and how a notice is written elsewhere
+- 13:29 Bash: See where the works' sounds are listed
+- 13:29 Bash: Read the list of the works' sounds
+- 13:30 Bash: Check which of my sound names the library knows
+- 13:30 Bash: Read what each of the existing sounds is
+- 13:30 Bash: Read what the continuing sounds are
+- 13:30 Bash: Find which sounds were meant for these machines
+- 13:30 Bash: Read the note on sounds
+- 13:31 Bash: See what the plan says about these machines' sounds and about idle acts
+- 13:31 Bash: Read what has been asked for, the interfaces, and the plan's pages on my machines
+- 13:31 Bash: Read the working rules again and what is heard by itself
+- 13:31 Bash: See how the hall gets its light from the furnace, and how sprays are shown
+- 13:31 Bash: Find who refers to my four machines, and how
+- 13:31 Bash: Read how the simulation gives my machines their goals
+- 13:31 Bash: Read where the house puts everything now
+- 13:32 Bash: Read how the house itself is built round my machines
+- 13:32 Bash: Read the hall, the hung decks, the pit and what is built for cranes
+- 13:32 Bash: Read the house's newest numbers and courses
+- 13:33 Bash: Read how the Line comes down through the shaft over my cranes
+- 13:34 Bash: Find how high the Line hangs, and who uses my rails
+- 13:36 Bash: Find where ways cross the lines on which the crane's ribs would stand
+- 13:36 Bash: Read how the ways are laid round machines
+- 13:36 Bash: See what stands at the corners of the shaft, down in the hall
+- 13:36 Bash: See where the cast, the book and the hopper have their mouths
+- 13:37 Bash: Prepare a way to ask any station where its mouths are
+- 13:40 Bash: Rewrite the crane and what it runs on, and the stream of metal
+- 13:40 Bash: Check how parts are moved in their own directions; read the ladle's beginning
+- 13:41 Bash: Look at how a score takes a part over, and how cables count their links
+- 13:41 Bash: Find how cables are made
+
+**13:41** Now the ladle, written anew from its measures on.
+- 13:44 Bash: Rewrite the ladle: a lake that comes to the lip, a pin to turn on, a cup from the book, idle habits
+- 13:44 Bash: Put the cup on a bent bone beside its chain; look at the magnet's lines
+- 13:46 Bash: Rework the magnet: low rails, a basket for the hopper, a lantern, a game of its own
+- 13:49 Bash: Give the furnace a trunk, a runner to where the ladle really hangs, and a tongue
+- 13:50 Bash: Give the furnace things to do while nobody is on its peel, and the sounds that exist
+- 13:51 Bash: Give the forge its idle work and its measure-taking, clear the face, map its sounds, and build
+- 13:53 Bash: See what the two new modules need
+- 13:53 Bash: Find which few functions of them the shared files use
+- 13:53 Bash: Read those functions, to stand in for them in my copy
+- 13:53 Bash: Stand-ins for two modules I do not need; build again

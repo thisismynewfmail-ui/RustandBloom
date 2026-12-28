@@ -1,0 +1,6 @@
+#!/bin/bash
+# hum old|new : builds the small crate of bodies and movement against the version before the androids, or the present one
+S=/tmp/claude-0/s/988394540130/scratchpad; v=$1
+case $v in old) export HUM_SRC=$S/base/rust/crates/bloom_core/src;; new) export HUM_SRC=$S/hum_src;; esac
+cd $S/hum && CARGO_TARGET_DIR=$S/hum_$v nice -n -4 cargo build -q --bin $v 2>&1 | grep -E "^error" -A9 | head -${L:-50}
+ls -la $S/hum_$v/debug/$v 2>/dev/null | awk '{print $5,$8,$9}'

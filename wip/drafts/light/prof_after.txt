@@ -1,0 +1,21 @@
+90 samples, 6 of them within Works>::after
+   3  <bloom_godot::works_ways::Ways>::after
+   3  <bloom_godot::mill_lamps::Lamps>::show
+   2  bloom_godot::heads::round_it
+   2  <bloom_godot::mill::Floor>::light_some
+   1  bloom_core::world::lit::light
+   1  <bloom_core::world::chunk::Reader>::with::<u16, <bloom_core::world::chunk::Reader>::light::{closure#0}>
+   1  <bloom_core::world::chunk::Reader>::light
+   1  core::slice::sort::shared::smallsort::small_sort_general_with_scratch::<(usize, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3, f32, f32), <[(usize, gla
+   1  core::slice::sort::stable::driftsort_main::<(usize, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3, f32, f32), <[(usize, glam::f32::vec3::Vec3, glam::f3
+   1  core::slice::sort::stable::drift::sort::<(usize, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3, f32, f32), <[(usize, glam::f32::vec3::Vec3, glam::f32::
+   1  core::slice::sort::shared::smallsort::insert_tail::<(usize, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3, f32, f32), <[(usize, glam::f32::vec3::Vec3, 
+   1  core::slice::sort::stable::quicksort::quicksort::<(usize, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3, f32, f32), <[(usize, glam::f32::vec3::Vec3, gl
+   1  <bloom_godot::works_many::Many>::ends
+   1  <bloom_core::world::chunk::Reader>::with::<u16, <bloom_core::world::chunk::Reader>::get::{closure#0}>
+--- innermost
+   2  <bloom_godot::mill_lamps::Lamps>::show
+   1  <bloom_godot::works_ways::Ways>::after
+   1  <bloom_core::world::chunk::Reader>::with::<u16, <bloom_core::world::chunk::Reader>::light::{closure#0}>
+   1  core::slice::sort::shared::smallsort::insert_tail::<(usize, glam::f32::vec3::Vec3, glam::f32::vec3::Vec3, f32, f32), <[(usize, glam::f32::vec3::Vec3, 
+   1  <bloom_core::world::chunk::Reader>::with::<u16, <bloom_core::world::chunk::Reader>::get::{closure#0}>
