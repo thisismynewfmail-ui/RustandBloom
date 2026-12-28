@@ -220,6 +220,8 @@ pub struct Lay {
     met: Vec<Id>,
     /// against whose boot they have come to lie; 0 for nobody's
     against: Id,
+    /// for how many seconds they have gone up with a belt and hardly stirred
+    rides: f32,
 }
 impl Lay {
     pub fn eye(&self) -> Vec3 {
@@ -281,11 +283,15 @@ impl Live {
             self.lie = Some(l.fall.lie());
         }
     }
-    /// And there are bars across it, behind whoever lies there: however round they are, they do not roll down again.
-    pub(super) fn held_by_the_bars(&mut self, up: Vec3) {
-        if let Some(l) = &mut self.lay {
-            l.fall.vel -= up * l.fall.vel.dot(up).min(0.0);
-            l.fall.spin *= 0.8;
+    /// And there are bars across it, behind whoever lies there: however round they are, they do not roll down again, and as soon as they have found
+    /// a corner between two of them that is where they lie until they are at the top.
+    pub(super) fn held_by_the_bars(&mut self, up: Vec3, dt: f32) {
+        let Some(l) = self.lay.as_mut().filter(|l| !l.rest) else { return };
+        l.fall.vel -= up * l.fall.vel.dot(up).min(0.0);
+        l.fall.spin *= 0.8;
+        l.rides = if l.fall.vel.length() < 0.35 && l.fall.spin.length() < 2.0 { l.rides + dt } else { 0.0 };
+        if l.rides > 0.3 {
+            (l.fall.vel, l.fall.spin, l.rest, l.rides) = (Vec3::ZERO, Vec3::ZERO, true, 0.0);
         }
     }
     /// They have been laid there just so, by somebody who will see to it that they stay: the lowest of them at that place.
@@ -325,6 +331,7 @@ impl Stage {
             wet: false,
             met: vec![],
             against: 0,
+            rides: 0.0,
         });
         l.stand_at(pos);
         Some(l)

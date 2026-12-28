@@ -847,7 +847,7 @@ impl Stage {
                     a.taken_along(by);
                     match (over, up) {
                         (Some(v), _) => a.vel = v,
-                        (None, Some(up)) => a.held_by_the_bars(up),
+                        (None, Some(up)) => a.held_by_the_bars(up, dt),
                         _ => {}
                     }
                     // it can see where it is going
@@ -1244,6 +1244,7 @@ mod tests {
             assert!(!st.soc.p(id).alive() && st.soc.p(id).cause == "the press" && st.get(id).is_none() && fear > 0.3, "{}: after {secs:.1} s it is at {:?}, and was {fear:.2} afraid", st.soc.p(id).name(), st.get(id).map(|a| a.pos));
         }
         eprintln!("twenty heads, and none of them was longer on the way than {slow:.1} s");
+        assert!(slow < 30.0, "{slow:.1} s");
         // ---- with the switch thrown nothing goes anywhere
         let mut q = st.about(foot, 1.0, 2.0, |q| q.kind == p::CLIMBING_BELT).pop().expect("the belt");
         super::super::handle::tests::clear(&mut st);

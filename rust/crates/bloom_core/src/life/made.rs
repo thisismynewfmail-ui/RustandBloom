@@ -1883,10 +1883,12 @@ pub mod tests {
         let s = world(5);
         let mut all: BTreeMap<u8, [usize; 4]> = BTreeMap::new();
         let mut out = [0usize; 2];
+        // (whoever is on the racks of a yard is met by nobody who does not go in there)
+        let rack = crate::world::props::p::HEAD_SHELF;
         for h in s.land.history.living().filter(|h| book::MAKERS.contains(&h.culture) && h.kind != Size::Works && !h.kept()) {
             let ti = h.id as usize;
             let of = |f: &dyn Fn(&Person) -> bool| s.towns[ti].folk.iter().filter(|i| f(s.p(**i))).count();
-            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.is_some()), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
+            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.as_ref().is_some_and(|k| k.kind != Some(rack))), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
             let e = all.entry(h.culture).or_default();
             (0..4).for_each(|k| e[k] += n[k]);
             if n[0] < 40 {
