@@ -2533,18 +2533,20 @@ pub fn injector_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
 /// A long head of bone with the works let into it, and the jaw still on.
 pub fn skull_body(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
-    b.cube([0.0, 0.9, 2.2], [5.2, 5.4, 7.0], l.accent).print(F::Sides, 0, 0, &["..1....", ".1.....", "..1....", ".1.....", "1......"]).print(F::Top, 0, 2, &["1111111"]);
-    b.taper([-1.0, 0.6, 4.4, 4.2], [-8.4, 0.0, 3.0, 3.0], l.accent);
+    // bone, where there is any that is paler than the rest of it; otherwise it is cast in whatever the rest of it is
+    let (bone, plate) = if l.accent.light() > l.metal.light() + 0.08 { (l.accent, l.metal) } else { (l.metal, l.trim) };
+    b.cube([0.0, 0.9, 2.2], [5.2, 5.4, 7.0], bone).print(F::Sides, 0, 0, &["..1....", ".1.....", "..1....", ".1.....", "1......"]).print(F::Top, 0, 2, &["1111111"]);
+    b.taper([-1.0, 0.6, 4.4, 4.2], [-8.4, 0.0, 3.0, 3.0], bone);
     b.both(|b| {
         b.cube_r([2.55, 1.2, 0.2], [0.6, 2.4, 2.4], [45.0, 0.0, 0.0], l.dark);
         b.cube_r([2.7, 1.2, 0.2], [0.6, 1.1, 1.1], [45.0, 0.0, 0.0], l.glow);
-        b.cube([2.2, 3.2, 1.6], [1.4, 1.1, 5.0], l.accent);
+        b.cube([2.2, 3.2, 1.6], [1.4, 1.1, 5.0], bone);
         for i in 0..4 { b.cube([1.35 - 0.1 * i as f32, -1.7, -2.4 - i as f32 * 1.5], [0.8, 1.1, 0.8], l.accent); }
-        b.rod([1.8, -1.4, 3.6], [1.3, -3.0, -6.8], 0.9, false, l.accent);
+        b.rod([1.8, -1.4, 3.6], [1.3, -3.0, -6.8], 0.9, false, bone);
     });
     b.cube([0.0, -0.4, 0.0], [2.2, 2.0, 15.0], l.dark);
-    b.cube([0.0, -2.6, 2.2], [3.2, 2.2, 6.0], l.metal);
-    b.cube([0.0, 0.4, 6.2], [4.0, 4.4, 1.4], l.metal).print(F::Back, 1, 1, &["##", "##"]);
+    b.cube([0.0, -2.6, 2.2], [3.2, 2.2, 6.0], plate);
+    b.cube([0.0, 0.4, 6.2], [4.0, 4.4, 1.4], plate).print(F::Back, 1, 1, &["##", "##"]);
     if k.whim[0] > 0.5 { b.both(|b| { b.rod([2.0, 3.6, 3.4], [3.6, 5.2, 4.4], 1.0, false, l.accent); b.rod([3.6, 5.1, 4.4], [4.0, 6.4, 2.8], 0.7, false, l.accent); }); }
     trigger(b, -3.4, -0.2);
     *s = Seat { nose: -8.2, face: -8.2, chin: [-7.2, -2.6], tail: [6.9, 0.2, 4.0], hand: [2.5, -3.6], well: [-3.4, -2.9], crown: [5.0, -1.0, 3.75], flank: [2.6, 0.0, 3.6], wide: 5.2, port: [2.4, 0.6, -3.0], bore: 3.0 };
@@ -2784,7 +2786,11 @@ pub fn ear_tag(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (one, other) = if k.whim[1] > 0.5 { (TAG_YELLOW, TAG_ORANGE) } else { (TAG_ORANGE, TAG_YELLOW) };
     let paint = if one.apart(&l.metal) > 0.12 { one } else { other };
-    let sign = [["###", "..#", ".#.", ".#."], ["#.#", "#.#", "###", "..#"], [".#.", "##.", ".#.", ".#."]][(k.whim[2] * 2.99) as usize];
+    // (on something for the hand it hangs any way round, so it gets a sign that is the same from everywhere)
+    let sign = match k.action {
+        Action::Hand => [["#.#", ".#.", "#.#"], ["###", "#.#", "###"], ["###", "...", "###"]][(k.whim[2] * 2.99) as usize].to_vec(),
+        _ => [["###", "..#", ".#.", ".#."], ["#.#", "#.#", "###", "..#"], [".#.", "##.", ".#.", ".#."]][(k.whim[2] * 2.99) as usize].to_vec(),
+    };
     let rows: Vec<String> = [".444.", "44#44"].iter().map(|r| r.to_string()).chain(sign.iter().map(|r| format!("3{}3", r.replace('.', "4")))).chain(["33333".to_string()]).collect();
     // one to be read from either side
     let back: Vec<String> = rows.iter().map(|r| r.chars().rev().collect()).collect();
@@ -2889,7 +2895,8 @@ pub fn calf_bottle(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, y) = (under(s, 4.4), s.well[1]);
     let h = 5.0 + k.whim[0] * 1.8;
-    let milk = l.glow.toned(0.92, 0.6);
+    // milk, unless the rest of it is as white as that already
+    let milk = if l.metal.light() < 0.74 { CHINA.toned(0.97, 1.0).sheen(0.6) } else { l.glow };
     b.on(Bone::Mag, |b| {
         snug(b, [0.0, y - 0.3, z], [2.2, 1.6, 2.2], organ(&l));
         snug(b, [0.0, y - 1.3, z], [2.9, 0.9, 2.9], l.trim);
@@ -3177,7 +3184,7 @@ fn ground(b: &mut Bench, x: f32, z: f32, n: usize, back: impl Fn(f32) -> f32, ed
         let (up, down) = ((0..v).rev().take_while(|w| there(u, *w)).count(), (v + 1..tall).take_while(|w| there(u, *w)).count());
         // (a little darker toward the hilt and toward the tip)
         let far = u * 5 < n || u * 6 > n * 5;
-        match (up, down) { (_, 0) => '5', (_, 1) if up > 1 => '4', (0, _) => '1', _ => if far { '2' } else { '3' } }
+        match (up, down) { (_, 0) => '5', (_, 1) if up > 1 => '4', (0, _) => '1', (1, _) if down > 2 => if far { '1' } else { '2' }, _ => if far { '2' } else { '3' } }
     }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     b.plate(x, top, z, &rows, mat);
@@ -3306,8 +3313,9 @@ pub fn branding_iron(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let marks = [["333_333", "3_3_3_3", "333_333", "__333__", "333_333", "3_3_3_3", "333_333"], ["3_____3", "33___33", "3_3_3_3", "3__3__3", "3_3_3_3", "33___33", "3333333"], ["3333333", "3_____3", "3_333_3", "3_3_3_3", "3_333_3", "3_____3", "3333333"]];
     let face = z - long - 2.2;
     b.on(Bone::Coil, |b| {
-        for q in [0.0, 0.45, 0.9] { b.plate_at([3.5, 3.5, face - q], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], &marks[(k.whim[3] * 2.99) as usize], l.glow); }
-        for y in [3.0, -3.0] { b.cube([0.0, y, face - 0.45], [7.0, 0.9, 1.0], l.glow); }
+        // iron from behind, and hot only where it is of any use
+        for (q, mat) in [(0.0, l.trim), (0.45, l.trim), (0.9, l.glow)] { b.plate_at([3.5, 3.5, face - q], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], &marks[(k.whim[3] * 2.99) as usize], mat); }
+        for y in [3.0, -3.0] { b.cube([0.0, y, face - 0.2], [7.04, 0.9, 0.6], l.trim); b.cube([0.0, y, face - 0.67], [6.96, 0.86, 0.4], l.glow); }
     });
     b.at.prongs = vec![[[2.8, 2.8, face - 1.0].into(), [-2.8, -2.8, face - 1.0].into()]];
     b.at.edge = Some([[0.0, 0.0, z - 2.0].into(), [0.0, 0.0, face - 1.0].into()]);
@@ -3413,22 +3421,32 @@ pub fn bone_saw(b: &mut Bench, s: &mut Seat, k: &Spec) {
 pub fn ear_notcher(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let l = b.look;
     let (z, n) = (s.nose + 0.3, (k.long * 0.95).round() as usize);
-    for (y, q) in [(1.0f32, 0.0), (-1.0, 0.24)] { b.turned([0.0, 0.0, z - 1.0], [y * (7.0 + k.whim[2] * 6.0), 0.0, 0.0], |b| ground(b, q - 0.12, z - 0.6, n, move |t| if y > 0.0 { 3.0 - t } else { -0.1 - if t > 0.45 && t < 0.75 { 1.0 } else { 0.0 } }, move |t| if y > 0.0 { 0.1 + if t > 0.45 && t < 0.75 { 1.0 } else { 0.0 } } else { -3.0 + t }, l.blade)); }
+    // two jaws three squares deep, ground where they meet; the upper has a piece out of it, and the lower has the piece
+    let n = n.max(8);
+    let bite = |u: usize| (n / 2..n / 2 + 2).contains(&u);
+    let row = |f: &dyn Fn(usize) -> char| (0..n).map(f).collect::<String>();
+    let upper = [row(&|u| if u + 1 == n { '.' } else { '1' }), row(&|u| if bite(u) { '5' } else { '3' }), row(&|u| if bite(u) { '.' } else { '5' })];
+    let lower = [row(&|u| if bite(u) { '4' } else { '.' }), row(&|u| if bite(u) { '4' } else { '5' }), row(&|_| '3'), row(&|u| if u + 1 == n { '.' } else { '1' })];
+    let open = 7.0 + k.whim[2] * 6.0;
+    b.turned([0.0, 0.0, z - 1.0], [open, 0.0, 0.0], |b| { b.plate(-0.12, 3.1, z - 0.6, &upper.each_ref().map(|r| r.as_str()), l.blade); });
+    b.turned([0.0, 0.0, z - 1.0], [-open, 0.0, 0.0], |b| { b.plate(0.12, 0.9, z - 0.6, &lower.each_ref().map(|r| r.as_str()), l.blade); });
     b.cube_r([0.0, 0.0, z - 1.6], [1.4, 1.9, 1.9], [45.0, 0.0, 0.0], l.metal);
     b.at.edge = Some([[0.0, 0.0, z - 2.0].into(), [0.0, 0.0, z - n as f32].into()]);
     s.nose = z - n as f32;
 }
 
-/// Turns of something, hanging one over the other: so many squares across, so many down, and how thick.
+/// One turn of something: so many squares across, so many down, and how thick. `ink` is what it is on the outside, what it is on
+/// the inside, and the strand that comes up every so often.
 fn coil(b: &mut Bench, c: [f32; 2], r: [f32; 2], x: f32, ink: &str, mat: Mat) {
     let ink = ink.as_bytes();
     let (w, h) = ((r[0] * 2.0).round().max(3.0) as usize, (r[1] * 2.0).round().max(3.0) as usize);
     let rows: Vec<String> = (0..h).map(|v| (0..w).map(|u| {
         let (a, e) = ((u as f32 + 0.5 - w as f32 * 0.5) / (w as f32 * 0.5), (v as f32 + 0.5 - h as f32 * 0.5) / (h as f32 * 0.5));
         let q = (a * a + e * e).sqrt();
-        // one light and one dark, by turns, all the way round
-        let lay = (e.atan2(a) / std::f32::consts::TAU + 1.0) * (w + h) as f32;
-        if q < 1.04 && q > 1.0 - 1.6 / (w.min(h) as f32 * 0.5) { ink[lay as usize % ink.len()] as char } else { '.' }
+        let lay = ((e.atan2(a) / std::f32::consts::TAU + 1.0) * (w + h) as f32) as usize;
+        let thick = 1.0 / (w.min(h) as f32 * 0.5);
+        if q >= 1.04 || q <= 1.0 - 1.7 * thick { return '.' }
+        (if lay % 5 == 0 { ink[2] } else if q > 1.0 - 0.75 * thick { ink[0] } else { ink[1] }) as char
     }).collect()).collect();
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     b.plate(x, c[1] + h as f32 * 0.5, c[0] + w as f32 * 0.5, &rows, mat);
@@ -3445,7 +3463,8 @@ pub fn hide_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 0.3;
     b.rod([0.0, 0.0, z], [0.0, -1.2, z - 1.4], 1.1, false, l.wrap);
     b.rod([0.0, -1.0, z - 1.3], [0.0, -4.0, z - 0.6], 0.9, false, l.wrap);
-    for (i, x) in [-0.7, -0.25, 0.2, 0.65].into_iter().enumerate() { let q = i as f32; coil(b, [z + 4.6 + q * 0.6, -4.9 - (q - 1.0) * 0.4], [5.2 + k.whim[0] * 1.4 + (i % 2) as f32 * 0.6, 4.3 - (i % 2) as f32 * 0.4], x, if i % 2 == 0 { "30" } else { "52" }, l.wrap); }
+    // the wide turns inside and the narrow ones on either side of them, so that one sees one turn after another from both
+    for (x, q, ink) in [(-0.22, 1.0, "213"), (0.22, 1.0, "213"), (-0.66, 0.0, "435"), (0.66, 0.0, "435")] { coil(b, [z + 5.2, -5.0], [4.8 + k.whim[0] + q * 1.5, 3.6 + q * 1.4], x, ink, l.wrap); }
     b.cube([0.0, -4.2, z + 0.6], [2.1, 2.0, 1.0], l.trim);
     wire(b, 0.9, &[[z + 8.6, -6.0], [z + 10.4, -7.4], [z + 12.4, -7.0]], l.wrap);
     lash(b, s);
@@ -3457,7 +3476,7 @@ pub fn cable_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
     let z = s.nose + 0.3;
     b.cube([0.0, 0.0, z - 0.8], [1.6, 1.8, 2.0], l.metal);
     b.rod([0.0, 0.0, z - 1.2], [0.0, -3.2, z - 1.6], 0.8, false, l.dark);
-    for (i, x) in [-0.6, 0.0, 0.6].into_iter().enumerate() { let q = i as f32; coil(b, [z + 3.8 + q * 0.7, -4.8 + q * 0.3], [5.2 - q * 0.5, 3.8 + k.whim[0] - q * 0.4], x, if i % 2 == 0 { "20" } else { "51" }, l.dark); }
+    for (x, q, ink) in [(0.0, 1.0, "102"), (-0.5, 0.0, "324"), (0.5, 0.0, "324")] { coil(b, [z + 4.4, -4.9], [4.0 + q * 1.5, 3.0 + k.whim[0] * 0.8 + q * 1.4], x, ink, l.dark); }
     for (y, q) in [(-1.3, 3.0), (-8.0, 5.0), (-4.6, 8.6)] { b.cube([0.0, y, z + q], [1.9, 1.1, 1.1], if q > 8.0 { l.glow } else { l.trim }); }
     wire(b, 0.5, &[[z + 8.4, -5.0], [z + 11.0, -6.6]], l.dark);
     b.cube([0.5, -6.8, z + 11.6], [0.9, 0.9, 1.6], l.glow);
@@ -3481,7 +3500,7 @@ pub fn bone_lash(b: &mut Bench, s: &mut Seat, k: &Spec) {
         b.cube_r(c, [q, q, q * 0.9], [a.to_degrees() * 0.5 + 45.0, 7.0, 0.0], l.accent);
         if i % 3 == 0 { b.cube_r(c, [q * 0.5, q * 1.7, q * 0.4], [a.to_degrees() * 0.5 + 45.0, 7.0, 0.0], l.accent); }
     }
-    coil(b, [z + 3.8, -4.6], [5.0 + k.whim[0], 4.0], 0.0, "31", l.wood);
+    coil(b, [z + 3.8, -4.6], [5.0 + k.whim[0], 4.0], 0.0, "313", l.wood);
     b.rod([0.0, -0.9, z - 1.1], [-0.4, -2.4, z - 0.6], 0.8, false, l.wood);
     lash(b, s);
 }
