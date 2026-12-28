@@ -167,6 +167,8 @@ pub struct Shape {
     pub drape: Option<super::drape::Drape>,
     /// Limbs that did not come with this body, each with measurements of its own (`droid`). Nobody born has any.
     pub odd: Option<std::sync::Arc<Odd>>,
+    /// all of it is one block, down to the ground, and so high up in it are the eyes, texels (`droid::pressed`)
+    pub block: Option<f32>,
     torso: [Curve; 3],
     leg: [Curve; 4],
     arm: [Curve; 2],
@@ -422,6 +424,7 @@ impl Shape {
             stoop: 0.30 * smooth(62.0, 92.0, c.age),
             drape: None,
             odd: None,
+            block: None,
             torso,
             leg,
             arm,
@@ -490,6 +493,10 @@ impl Shape {
         s
     }
 
+    /// How far the end of its neck stands out under the jaw, texels. (Whoever is a block has none.)
+    pub fn stub(&self) -> f32 {
+        if self.block.is_some() { 0.0 } else { 0.55 * self.head_h / 12.6 }
+    }
     /// Nothing but the head, standing on the end of its neck: everything else is where the ground is.
     pub fn only_head(mut self) -> Shape {
         let neck = 0.55 * self.head_h / 12.6;

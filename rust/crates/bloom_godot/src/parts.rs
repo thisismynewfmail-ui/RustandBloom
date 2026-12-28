@@ -539,7 +539,9 @@ pub fn rolled(o: &VarDictionary) -> Option<Lump> {
     }
     let seat = Seat::by_name(&word(o, "seat")).unwrap_or(Seat::ArmL);
     let l = *d.limb(seat)?;
-    Some(if seat == Seat::Torso && word(o, "bare").is_empty() { Lump { limb: l, on: d.limbs } } else { Lump::from(l) })
+    // (`pressed=cube`, `plate`, `strips`)
+    let l = if seat == Seat::Torso && word(o, "bare").is_empty() { Lump { limb: l, on: d.limbs, pressed: None } } else { Lump::from(l) };
+    Some(Lump { pressed: bloom_core::droid::pressed::How::by_name(&word(o, "pressed")), ..l })
 }
 /// The same for the whole of somebody: what is not there (`lose=left_arm,right_leg`; `torso` leaves only the head), and what is there
 /// instead (`mix=right_arm:labor:0`).

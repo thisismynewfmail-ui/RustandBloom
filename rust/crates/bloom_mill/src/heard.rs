@@ -10,7 +10,7 @@
 use crate::body::Body;
 use crate::rig::{Frame, Pose, Rig, Spot};
 use crate::score::{Fx, Score, What};
-use crate::station::{Job, Make, Spec};
+use crate::station::{idle, Job, Make, Spec};
 use glam::{Affine3A, Vec3};
 
 /// Once: what, where, how loud, how high.
@@ -41,6 +41,8 @@ pub struct Ear {
     /// up to which second of its score it has been asked what is coming, and where it was then
     asked: f32,
     last: f32,
+    /// how far into which act one had listened
+    acts: Vec<(u64, f32)>,
 }
 /// So many seconds ahead.
 const AHEAD: f32 = 9.0;
@@ -48,6 +50,7 @@ const AHEAD: f32 = 9.0;
 /// Arms, and what flies, have numbers of their own behind those of the score: there are never more than so many of each.
 const ARMS: u64 = 128;
 const FLIES: u64 = 160;
+const ACTS: u64 = 176;
 const RESTS: u64 = 240;
 /// No more arms than this are heard of one machine: the busiest.
 const MOST: usize = 3;
@@ -93,6 +96,30 @@ impl Ear {
                 let Some((name, loud, pitch)) = says(e.what).filter(|_| e.what != Fx::Sparks || !works) else { continue };
                 let loud = loud * much.min(1.6) * less;
                 if loud > 0.01 { hums.push((key | FLIES + e.what as u64, name, place(e.at), loud, pitch * slow)); }
+            }
+        }
+        // ---- what it does of its own accord, as long as there is nobody it has to see to: then its hands are busy, and it is all about them
+        let busy = m.score.is_some_and(|s| to >= 0.0 && to < s.long);
+        let was = std::mem::take(&mut self.acts);
+        for (n, &(number, t)) in m.pose.says.iter().enumerate() {
+            let Some(a) = idle::act(number) else { continue };
+            let from = match was.iter().find(|w| w.0 == number) {
+                Some(w) => w.1,
+                None => {
+                    for c in &a.cues { if let What::Sound(n, ..) = c.what { if !self.soon.contains(&n) { self.soon.push(n); } } }
+                    for h in &a.hums { if !self.soon.contains(&h.name) { self.soon.push(h.name); } }
+                    t - 0.01
+                }
+            };
+            self.acts.push((number, t));
+            if busy || rate < 0.05 { continue; }
+            // (whoever has been away for longer than a moment has missed it)
+            for c in a.between(from.max(t - 0.6), t) { if let What::Sound(name, at, loud, pitch) = c.what { heard.push((name, place(at), loud, pitch)); } }
+            for (i, h) in a.hums.iter().enumerate().filter(|(_, h)| t >= h.t && t < h.t + h.long) {
+                let u = (t - h.t) / h.long;
+                let edge = ((t - h.t) * 5.0).min((h.t + h.long - t) * 5.0).clamp(0.0, 1.0);
+                let loud = (h.loud[0] + (h.loud[1] - h.loud[0]) * u) * edge * less;
+                if loud > 0.004 { hums.push((key | ACTS + (n as u64 % 2) * 32 + i as u64 % 32, h.name, place(h.at), loud, (h.pitch[0] + (h.pitch[1] - h.pitch[0]) * u) * slow)); }
             }
         }
         // ---- what it does all day, whoever is in it (unless the score has taken that in hand)
@@ -157,7 +184,7 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "undoer" => &[("arm.on.mill.lamp", [1.4, 2.6, 0.4], 0.6, 1.0)],
         "pull" => &[("arm.on.mill.hum", [1.8, 1.0, 1.4], 0.6, 1.0)],
         "header" => &[("arm.on.mill.mains", [0.0, 3.4, 1.2], 0.5, 1.0)],
-        "drain" => &[("arm.on.mill.heart", [0.0, 1.8, 0.9], 1.0, 1.0), ("arm.on.mill.vein", [-1.6, 1.6, -0.4], 0.6, 1.0)],
+        "drain" => &[("arm.on.mill.heart", [0.0, 1.8, 0.9], 0.8, 1.0), ("arm.on.mill.vein", [-1.6, 1.6, -0.4], 0.5, 1.0)],
         "lamps" => &[("arm.on.mill.lungs", [0.0, 1.4, 1.2], 0.6, 1.0)],
         "unwind" => &[("arm.on.mill.reels", [0.0, 1.8, 1.0], 0.6, 1.0)],
         "headline" => &[("arm.on.mill.cams", [0.0, 1.0, 0.6], 0.6, 1.0), ("arm.on.mill.organ", [0.0, 3.2, 1.6], 0.35, 1.0)],

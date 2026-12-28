@@ -90,13 +90,13 @@ impl HeadKit {
 
 /// The face of it by itself, with such a look: as somebody has kept it in mind.
 pub fn face_of(head: &Limb, cast: Cast, st: &FaceState) -> Canvas {
-    let f = Figure { head: Some(*head), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0 };
+    let f = Figure { head: Some(*head), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0, pressed: None };
     face::paint(&form::face_of(&f, head.seed as u64), st)
 }
 
 /// The head as `form` draws it, taken to pieces. (Some sixty milliseconds: for a thread that has the time.)
 pub fn kit_of(head: &Limb, cast: Cast) -> HeadKit {
-    let f = Figure { head: Some(*head), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0 };
+    let f = Figure { head: Some(*head), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0, pressed: None };
     let m = form::make(&f, None, head.seed as u64);
     let look = form::face_of(&f, head.seed as u64);
     let s = &m.shape;
@@ -904,7 +904,7 @@ mod tests {
     fn put_together_it_is_the_head_itself() {
         for (l, cast) in heads().into_iter().step_by(3) {
             let k = kit_of(&l, cast);
-            let f = Figure { head: Some(l), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0 };
+            let f = Figure { head: Some(l), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0, pressed: None };
             let m = form::make(&f, None, l.seed as u64);
             let key = |p: &[f32; 3], uv: &[f32; 2]| ([p[0], p[1], p[2]].map(|v| (v * 4000.0).round() as i32), uv.map(|v| (v * 6000.0).round() as i32));
             for (own, there) in [(m.body.finish(form::FACET, 1.0 / PX, Vec2::splat(ATLAS as f32)), &k.body), (m.face.finish(form::FACET, 1.0 / PX, Vec2::splat(FACE as f32)), &k.face)] {

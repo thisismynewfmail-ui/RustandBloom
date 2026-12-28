@@ -128,6 +128,9 @@ pub struct Works {
     /// what is said while somebody is made a second time: by whom, to whom, and how loud
     #[serde(skip)]
     pub aloud: Vec<(Id, Id, String, f32)>,
+    /// and when anything was last heard of the work itself, stage seconds
+    #[serde(skip)]
+    pub hummed: f32,
 }
 impl Works {
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.
@@ -473,6 +476,22 @@ impl Society {
                 (like, trust, fear) = (0.10 * own, 0.08 * own, -0.04 * own);
                 told = (how != Leave::Own).then_some((Deed::Healed, 0.2 + 0.1 * own));
             }
+            // (everything at once, and they were there for all of it: `life::pressed`)
+            Change::Pressed => {
+                (h.fear, h.surprise, h.grief) = ((0.75 * nerve).min(1.0), 0.6, 0.45);
+                h.anger = if how == Leave::Force { 0.2 + 0.6 * q.aggro } else { 0.05 };
+                (p.need.safety, p.need.comfort, p.need.purpose) = (0.0, 0.0, (p.need.purpose - 0.5).max(0.0));
+                d.dread = (d.dread + 0.50 * nerve).clamp(0.0, 1.0);
+                (like, trust, fear) = (-0.45 * k, -0.45 * k, 0.55 * k * nerve);
+                told = (how != Leave::Own).then_some((Deed::Unmade, -0.95));
+            }
+            Change::Opened => {
+                (h.joy, h.surprise, h.fear) = (0.45, 0.5, 0.15 * nerve);
+                (p.need.safety, p.need.comfort) = ((p.need.safety + 0.3).min(1.0), (p.need.comfort + 0.2).min(1.0));
+                d.dread = (d.dread - 0.30).max(0.0);
+                (like, trust, fear) = (0.35, 0.30, -0.10);
+                told = (how != Leave::Own).then_some((Deed::Healed, 0.85));
+            }
             _ => {}
         }
         // what goes through them now, and what is left of it by the evening
@@ -491,7 +510,8 @@ impl Society {
             }
         }
         if let Some((act, feel)) = told {
-            p.remember(Memory { when: now, act, by, to: id, place: town, feel, sure: 1.0, from: 0, note: l.plain() });
+            let note = p.droid.as_ref().and_then(|d| d.block()).filter(|_| what == Change::Pressed).map_or_else(|| l.plain(), |q| q.how.done().into());
+            p.remember(Memory { when: now, act, by, to: id, place: town, feel, sure: 1.0, from: 0, note });
         }
         if let Some((text, weight)) = words {
             p.note(now, text, weight, if by > PLAYER && by != id { vec![by] } else { vec![] });
@@ -508,6 +528,9 @@ impl Society {
         // (whoever had it before, if that can be told from the number on it)
         let of = Some(l.first).filter(|f| *f != 0 && !mine).and_then(|f| self.people.get(f as usize)).map_or(String::new(), |q| format!(" It was {}'s before.", q.given));
         let kind = l.model().name;
+        if let (Change::Pressed | Change::Opened, Some(d)) = (what, self.p(id).droid.as_deref()) {
+            return Some((super::pressed::written(d, what, &hand, self.p(id).genome.dev), 0.95));
+        }
         Some(match (what, how) {
             (Change::Lost, Leave::Own) => (format!("I took the {part} off myself. It takes one hand, and one has to look."), 0.45),
             (Change::Lost, _) if !mine => (format!("{hand} has the {part} that I had on. It was a {kind}. I had only just stopped looking at it."), 0.4),

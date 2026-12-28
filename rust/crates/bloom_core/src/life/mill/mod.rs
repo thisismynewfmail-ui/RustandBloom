@@ -8,6 +8,7 @@
 //! * `deeds.rs`: what a score says is done, done, by the functions that do such things anywhere else.
 //! * `routes.rs`: who comes in, by which door, and where they come out again; orders; the wall, the pegs, the stacks.
 //! * `ledger.rs`: lots, tickets, what has become of whom; by it somebody is found again.
+//! * `fitted.rs`: a works as it stood on the first morning, full of people with a past.
 //! * `look.rs`: all of that for whoever draws it.
 //! * `victims.rs`: what goes on in those it is done to, what they do about it, and what stays with them;
 //! * `crew.rs`, `taste.rs`: those who work there, and how they come to do the one thing and not the other;
@@ -17,16 +18,21 @@
 //! What is drawn is worked out from here and never the other way round. Nothing depends on whether anybody is looking.
 
 use super::item::Stack;
-use super::person::{Id, PLAYER};
+use super::person::Id;
 use crate::droid::{Class, Limb, Lump};
 use bloom_mill::flow::{Graph, Ms, St};
-use bloom_mill::score::{Score, Voice};
+use bloom_mill::score::Voice;
 use bloom_mill::station;
 use bloom_mill::works::{Docket, Errand, Letter, Slip, Works};
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+pub mod run;
+pub mod deeds;
+pub mod routes;
+pub mod ledger;
+pub mod fitted;
 pub mod look;
 pub mod ask;
 pub mod crew;
@@ -94,6 +100,8 @@ pub enum It {
     Frame,
     /// somebody, in whatever shape they are
     Soul(Id),
+    /// two who have been pressed in one mould, and are one block: whose lot it goes by, and the other one
+    Pair(Id, Id),
     /// a limb, or a trunk with whatever is on it: nobody
     Part(Lump),
     /// pressed together, and nobody's
@@ -113,10 +121,24 @@ impl Slip for Cargo {
     fn slip_mut(&mut self) -> &mut Docket {
         &mut self.docket
     }
+    /// What falls on a heap is one with it: so many kilograms more, and the numbers of all who are in it.
+    fn joins(&mut self, o: Cargo) {
+        self.docket.grams += o.docket.grams;
+        if let (It::Load(a), It::Load(b)) = (&mut self.it, o.it) {
+            a.grams += b.grams;
+            for n in b.lots { if !a.lots.contains(&n) { a.lots.push(n); } }
+        }
+    }
 }
 impl Cargo {
+    /// Whoever wears it; the first, where there are two in one block.
     pub fn who(&self) -> Option<Id> {
-        match self.it { It::Soul(id) => Some(id), _ => None }
+        match self.it { It::Soul(id) | It::Pair(id, _) => Some(id), _ => None }
+    }
+    /// Everybody who is in it.
+    pub fn all(&self) -> impl Iterator<Item = Id> {
+        let v = match self.it { It::Soul(id) => [id, 0], It::Pair(a, b) => [a, b], _ => [0; 2] };
+        v.into_iter().filter(|i| *i != 0)
     }
 }
 
@@ -247,9 +269,11 @@ pub struct Mill {
     pub works: Works<Cargo>,
     /// what stations and ways were called when it was written down: their numbers may have moved since
     pub names: [Vec<String>; 2],
-    /// up to when it has been run, in the world's minutes, and what was left over of a thousandth of a second
+    /// up to when it has been run, in the world's minutes
     pub seen: f64,
-    pub rest: f64,
+    /// its clock stood at so many thousandths of a second when the world's was at that minute, and so many minutes went by in a second then
+    #[serde(default)]
+    pub zero: (f64, Ms, f32),
     #[serde(default)]
     pub tasks: Vec<(St, Task)>,
     #[serde(default)]
@@ -297,9 +321,9 @@ pub struct Mills {
     /// the plans, with the ways as long as the houses have laid them
     #[serde(skip)]
     pub plans: FxHashMap<Place, Arc<Graph>>,
-    /// the scores of the jobs that are going on
+    /// what is being played at the stations that are at work: when what is done, and what may be said
     #[serde(skip)]
-    pub scores: FxHashMap<(Place, St), Arc<Score>>,
+    pub going: FxHashMap<(Place, St), Arc<run::Going>>,
     /// somebody may say something now, at which station, and about what: for whoever finds the words
     #[serde(skip)]
     pub said: Vec<Said>,
@@ -360,6 +384,7 @@ impl It {
     fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
         match self {
             It::Soul(id) => re(id),
+            It::Pair(a, b) => { re(a); re(b); }
             It::Part(l) => l.rename(re),
             It::Block(v) => v.iter_mut().for_each(|l| l.rename(re)),
             It::Ware(w) => match w {
@@ -388,4 +413,3 @@ impl Mill {
         for g in &mut self.guests { re(&mut g.who); }
     }
 }
-const _: () = assert!(PLAYER == 1);

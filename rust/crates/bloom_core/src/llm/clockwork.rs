@@ -250,7 +250,8 @@ pub fn spot(st: &Stage, id: Id) -> String {
     if d.berth.line().is_some() {
         return String::new();
     }
-    let what = if d.torso.is_none() { "only a head" } else { "a head and a trunk, and nothing to stand on" };
+    let pressed = d.block().map(|q| q.you());
+    let what = if let Some(q) = &pressed { q.as_str() } else if d.torso.is_none() { "only a head" } else { "a head and a trunk, and nothing to stand on" };
     let g = q.gist().cloned().unwrap_or_default();
     let (since, by) = put_there(q);
     let long = span(&s.clock, (s.clock.t - if since > 0.0 { since } else { s.clock.t - DAY }).max(1.0));
@@ -305,7 +306,7 @@ pub fn asked_along(s: &Society, id: Id, who: Id) -> String {
 pub fn seen(s: &Society, x: Id) -> String {
     let q = s.p(x);
     let Some(d) = &q.droid else { return String::new() };
-    let mut o = if d.torso.is_none() { ", only a head".to_string() } else { String::new() };
+    let mut o = if let Some(q) = d.block() { format!(", {}, with the face still in it", q.how.done()) } else if d.torso.is_none() { ", only a head".to_string() } else { String::new() };
     match perch(q) {
         Perch::Hand(PLAYER) => o += ", held in the traveller's hands",
         Perch::Hand(w) => o += &format!(", held in {}'s hands", s.p(w).given),
@@ -336,6 +337,8 @@ fn state(s: &Society, who: Id, x: Id, here: bool) -> String {
     let mut v: Vec<String> = vec![];
     if here {
         // (what is not there anybody can see, and has been told)
+    } else if let Some(q) = d.block() {
+        v.push(format!("{they} has been {}", q.how.done()));
     } else if d.torso.is_none() {
         v.push(format!("{they} is only a head"));
     } else {

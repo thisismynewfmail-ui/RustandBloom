@@ -199,6 +199,8 @@ pub struct Pose {
     /// how fast it is running (0..1), for whatever trembles; and its clock
     pub rate: f32,
     pub now: f32,
+    /// what it is doing of its own accord, by the number of the act, and how far into it: so that that can be heard as well (`station::idle::act`, `heard`)
+    pub says: Vec<(u64, f32)>,
 }
 impl Pose {
     pub fn slide(&mut self, b: Id, by: Vec3) {
@@ -350,7 +352,7 @@ impl Rig {
 
     pub fn still(&self) -> Pose {
         let n = self.bones.len();
-        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], rides: vec![], cords: vec![Slack::default(); self.joins.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
+        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], rides: vec![], cords: vec![Slack::default(); self.joins.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0, says: vec![] }
     }
 
     /// The same, over what was wanted a moment ago: for whoever asks every frame.
@@ -358,7 +360,7 @@ impl Rig {
         fn all<T: Clone>(v: &mut Vec<T>, n: usize, q: T) { v.clear(); v.resize(n, q); }
         let n = self.bones.len();
         // (named one by one, so that nothing that is added to a pose can be forgotten here)
-        let Pose { slide, turn, grow, heat, lamp, reach, was, things, heeds, rides, cords, rate, now } = p;
+        let Pose { slide, turn, grow, heat, lamp, reach, was, things, heeds, rides, cords, rate, now, says } = p;
         all(slide, n, Vec3::ZERO);
         all(turn, n, Quat::IDENTITY);
         all(grow, n, Vec3::ONE);
@@ -369,6 +371,7 @@ impl Rig {
         things.clear();
         heeds.clear();
         rides.clear();
+        says.clear();
         all(cords, self.joins.len(), Slack::default());
         (*rate, *now) = (0.0, 0.0);
     }

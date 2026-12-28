@@ -11,6 +11,7 @@
 //! asks afterwards where their joints have got to, because that is what the machine wants to know for its next picture.
 
 use crate::conv;
+use crate::pressed::Due;
 use crate::rig::NpcRig;
 use bloom_core::anim::held::{Hold, Shed};
 use bloom_core::anim::servo::Make;
@@ -38,6 +39,8 @@ pub struct Milled {
     pub apart: Vec<(Part, Affine3A)>,
     /// something has just been done to them that hurts: how much, 0..1
     pub hurts: f32,
+    /// it is a press of some kind: what they will be when it has done with them. Said as soon as it has hold of them, because that takes a while to work out (`pressed.rs`)
+    pub due: Option<Due>,
 }
 
 /// Which part of somebody hangs on that bone. (What is round the hips is the trunk's, and so is the neck, up to where the head goes on.)
@@ -209,6 +212,7 @@ impl Pieces {
     /// Nothing has hold of them any more, and nothing of them lies about.
     pub fn let_go(&mut self, rig: &mut NpcRig) {
         if std::mem::take(&mut self.held) {
+            rig.press_off();
             self.limbs.clear();
             self.parted = None;
             rig.without(0);
@@ -222,6 +226,7 @@ impl Pieces {
     /// world's. `long_ago`: it all happened long before this, and lies as it lies.
     pub fn hold(&mut self, rig: &mut NpcRig, m: &Milled, make: &Make, on: &mut Gd<Node3D>, long_ago: bool) -> Make {
         self.held = true;
+        if let Some(due) = m.due { rig.press_soon(due); }
         // (whoever has been built again since without it has none that could be cut off them; but the piece is there still)
         let taken = m.off.iter().fold(0, |b, p| b | p.0.bit());
         let off = taken & rig.has();
@@ -296,8 +301,10 @@ impl Pieces {
                 a.held_by(Some(h));
             }
         }
+        // (whoever is a block by now is where the chamber is that has made it, or where the machine has the middle of it)
+        let block = rig.figure().and_then(|f| f.pressed.as_ref()).map(|q| m.room * m.held.crush.as_ref().map_or(m.held.seat, |c| c.room) * Affine3A::from_translation(Vec3::NEG_Y * q.size[1] * 0.5));
         let Some(a) = &mut rig.anim else { return left };
-        let hold = match (&self.parted, m.off.iter().find(|p| p.0 == Part::Head)) {
+        let hold = if let Some(seat) = block { Hold { seat, neck: true, fight: m.held.fight, sees: m.held.sees.map(|s| m.room.transform_point3(s)), ..Default::default() } } else { match (&self.parted, m.off.iter().find(|p| p.0 == Part::Head)) {
             (Some(p), Some((_, joint))) => {
                 // (it goes by the joint that was under it; and from where it was to where such a thing is on that, in a moment or two)
                 let k = { let u = (p.t / 0.4).clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
@@ -306,7 +313,7 @@ impl Pieces {
                 Hold { seat, neck: true, fight: m.held.fight.max(0.25), sees: m.held.sees.map(|s| m.room.transform_point3(s)), mask: bloom_mill::body::Mask { gaze: m.held.mask.gaze.map(|s| m.room.transform_point3(s)), ..m.held.mask }, ..Default::default() }
             }
             _ => Hold::of(&m.held, &m.room, a, &k),
-        };
+        } };
         a.held_by(Some(hold));
         if m.hurts > 0.0 {
             a.hurts(m.hurts);
@@ -346,6 +353,10 @@ impl Pieces {
         for s in Seat::ALL {
             let at = m.apart.iter().find(|p| Seat::ALL[p.0 as usize] == s).zip(node).map(|(p, n)| n.inverse() * m.room * p.1);
             rig.draw_apart(s, at);
+        }
+        // ---- and what walls, rolls or a fire make of them just now
+        if let Some(n) = node {
+            rig.press(m.held.crush.as_ref(), m.held.fold, &(n.inverse() * m.room));
         }
     }
     /// The same light on all of it as is on them.

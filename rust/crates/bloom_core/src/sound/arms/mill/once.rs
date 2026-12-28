@@ -1482,6 +1482,81 @@ pub fn make(what: &str, seed: u64) -> Option<Vec<i16>> {
         // up, or down: it does not like to be in between
         "switch" => { let mut a = t(0.4); a.creak(0.0, &[(0.0, 90.0), (0.035, 150.0)], 830.0, 0.4, STEEL, 0.1, &[(0.0, 0.1), (0.034, 0.25), (0.036, 0.0)]); a.clack(0.038, 505.0, 0.0003, 0.9); a.struck(0.038, 1650.0, 0.08, STEEL, 0.00006, 0.7); a.tone(0.040, &[(0.0, 740.0), (0.08, 700.0)], 0.1, (51.0, 0.08), &[(0.0, 0.0), (0.001, 0.14), (0.08, 0.0)]); a.told(-20.0) }
 
+        // the bell on a counter, once, as somebody sets it down
+        "bell_one" => { let mut a = t(1.7); a.struck(0.0, 1240.0, 1.0, &[(0.5, 0.35, 0.25), (1.0, 0.46, 1.0), (1.004, 0.44, 0.7), (2.71, 0.20, 0.45), (5.15, 0.08, 0.22)], 0.00010, 1.0); a.tic(0.0, 0.9, 0.35); a.thump(0.018, 210.0, 130.0, 0.008, 0.020, 0.35); a.told(-19.0) }
+        // three teeth, and a line of paper has gone up
+        "paper" => { let mut a = t(0.4); for i in 0..3 { let q = 0.040 * i as f32; a.tic(q, 1.05 - 0.08 * i as f32, 0.9); a.struck(q, 980.0, 0.10, TIN, 0.0002, 0.35); } a.air(0.0, &[(0.0, 3100.0), (0.12, 4300.0)], 0.7, &[(0.0, 0.0), (0.01, 0.40), (0.115, 0.32), (0.15, 0.0)]); a.crumble(0.0, &[(0.0, 170.0), (0.12, 60.0), (0.3, 6.0)], 2100.0, 5200.0, 0.0012, &[(0.0, 0.4), (0.12, 0.3), (0.3, 0.0)]); a.told(-23.0) }
+        // what was poured round a neck has gone hard, comes off, and does not survive the floor
+        "crumble" => {
+            let mut a = t(1.3);
+            a.thump(0.0, 146.0, 74.0, 0.014, 0.040, 1.1);
+            a.struck(0.0, 415.0, 1.0, SHELL, 0.0006, 0.7);
+            a.crumble(0.0, &[(0.0, 560.0), (0.10, 330.0), (0.45, 90.0), (1.0, 8.0)], 640.0, 2700.0, 0.0034, &[(0.0, 1.5), (0.12, 0.9), (0.5, 0.4), (1.0, 0.0)]);
+            for _ in 0..7 { let q = v(0.05, 0.75); a.struck(q, v(720.0, 1700.0), 0.35, SHELL, 0.0002, 0.55 * (1.0 - q)); }
+            a.told(-17.0)
+        }
+        // through all of it at once: the skin, the wires, and what runs in them
+        "cut" => {
+            let mut a = t(0.8);
+            a.tear(0.0, 5200.0, 2300.0, 0.8, 0.0006, 0.012, 1.2);
+            a.crumble(0.0, &[(0.0, 900.0), (0.03, 500.0), (0.05, 0.0)], 1700.0, 4800.0, 0.0014, &[(0.0, 0.9), (0.04, 0.5), (0.05, 0.0)]);
+            a.clack(0.034, 604.0, 0.0002, 1.2);
+            a.struck(0.034, 1860.0, 0.16, STEEL, 0.00006, 0.55);
+            // (the two ends fly apart, and one of them runs out)
+            a.pluck(0.036, v(126.0, 142.0), 0.16, 0.5, 0.8);
+            for (q, w) in [(0.13, 0.8), (0.215, 0.5), (0.36, 0.35)] { a.blob(q + v(-0.012, 0.012), 0.045, v(260.0, 330.0), v(560.0, 760.0), w); }
+            a.told(-16.5)
+        }
+        // a nail against thick glass that is full
+        "glass" => { let mut a = t(0.4); let f = [1430.0, 1510.0, 1370.0, 1460.0][way]; a.struck(0.0, f, 1.0, &[(1.0, 0.070, 1.0), (2.32, 0.040, 0.5), (4.25, 0.022, 0.25)], 0.00016, 1.0); a.struck(0.0, 306.0, 0.30, SHELL, 0.0010, 0.55); if way != 2 { a.struck([0.046, 0.058, 0.0, 0.052][way], f, 1.0, &[(1.0, 0.06, 1.0), (2.32, 0.03, 0.4)], 0.00020, 0.35); } a.told(-24.5) }
+        // two valves the size of plates, and what they shut on; it is not anybody's
+        "heart" => {
+            let mut a = t(0.8);
+            for (q, f, w) in [(0.0, 318.0, 1.0), (0.285, 402.0, 0.62)] {
+                a.thump(q, 92.0, 50.0, 0.022, 0.060, 1.7 * w);
+                a.struck(q, f, 0.9, WOOD, 0.0022, 0.75 * w);
+                a.tic(q + 0.012, 0.7, 0.30 * w);
+                a.air(q, &[(0.0, 420.0), (0.17, 210.0)], 1.0, &[(0.0, 0.0), (0.02, 0.45 * w), (0.18, 0.0)]);
+            }
+            a.told(-15.5)
+        }
+        // it has come off, and beats about with what is still in it
+        "hose" => {
+            let mut a = t(1.8);
+            a.thump(0.0, 250.0, 84.0, 0.012, 0.034, 1.7);
+            a.tear(0.0, 2700.0, 620.0, 0.6, 0.0004, 0.080, 1.9);
+            a.jet(0.004, &[(0.0, 1.0), (0.12, 0.55), (0.7, 0.30), (1.4, 0.0)], 1.3, 0.42);
+            let mut q = 0.09;
+            let mut gap = 0.068;
+            let mut w = 1.0;
+            while q < 1.5 { a.struck(q, v(196.0, 236.0), 0.9, WOOD, 0.0012, 0.95 * w); a.thump(q, 150.0, 86.0, 0.008, 0.020, 0.7 * w); a.blob(q + 0.02, 0.05, v(240.0, 330.0), v(520.0, 840.0), 0.45 * w); q += gap; gap *= 1.085; w *= 0.915; }
+            a.told(-13.0)
+        }
+        // so many points at once, one after another, and then it has hold of whoever it is; and a current goes that was not there before
+        "root_in" => {
+            let mut a = t(0.7);
+            for i in 0..6 { a.tic(0.009 * i as f32, 0.75 + 0.06 * i as f32, 0.30 + 0.05 * i as f32); }
+            a.blob(0.012, 0.05, 210.0, 380.0, 0.75);
+            a.clack(0.062, 748.0, 0.0003, 1.0);
+            a.struck(0.062, 2240.0, 0.05, STEEL, 0.00008, 0.5);
+            a.arcs(0.080, 0.35, &[(0.0, 0.45), (0.10, 0.22), (0.24, 0.0)]);
+            for (f, w) in [(200.0, 0.10), (600.0, 0.07)] { a.tone(0.066, &[(0.0, f * 0.8), (0.09, f), (0.4, f)], 0.5, (0.0, 0.0), &[(0.0, 0.0), (0.02, w), (0.16, w * 0.6), (0.42, 0.0)]); }
+            a.told(-18.0)
+        }
+        // fingers, up to the first joint, where nothing ought to give
+        "squelch" => {
+            let mut a = t(0.7);
+            let l = [0.17, 0.13, 0.22, 0.16][way];
+            for i in 0..[7, 5, 9, 6][way] { a.blob(l * i as f32 / 8.0 + v(0.0, 0.018), v(0.030, 0.055), v(170.0, 250.0), v(420.0, 760.0), v(0.35, 0.9)); }
+            a.air(0.0, &[(0.0, 1050.0), (l, 520.0)], 0.9, &[(0.0, 0.0), (0.03, 0.40), (l, 0.22), (l + 0.05, 0.0)]);
+            // (and it lets go of them)
+            a.tear(l + 0.085, 700.0, 1500.0, 0.6, 0.004, 0.012, 0.9);
+            a.thump(l + 0.090, 230.0, 330.0, 0.010, 0.014, 0.6);
+            a.told(-20.0)
+        }
+        // once round, through a hose with somebody at the other end of it
+        "vein" => { let mut a = t(0.6); a.thump(0.0, 138.0, 78.0, 0.030, 0.050, 1.1); a.air(0.0, &[(0.0, 560.0), (0.14, 300.0), (0.36, 230.0)], 1.0, &[(0.0, 0.0), (0.035, 0.75), (0.16, 0.35), (0.38, 0.0)]); a.struck(0.004, 236.0, 0.5, WOOD, 0.0030, 0.6); a.tic(0.230, 0.55, 0.20); a.told(-23.0) }
+
         // nobody moves. One hears how large the place is
         "still" => { let mut a = t(3.0); a.air(0.0, &[(0.0, 420.0), (2.6, 170.0)], 0.7, &[(0.0, 0.0), (0.3, 0.30), (2.7, 0.0)]); for (q, w) in [(0.31, 0.5), (0.74, 0.3), (1.42, 0.35), (2.30, 0.2)] { a.struck(q, v(1500.0, 2500.0), 0.05, STEEL, 0.00008, w); } a.told(-31.0) }
 

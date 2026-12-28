@@ -828,11 +828,12 @@ impl Score {
         self.jaws(who, nip, slope);
         if let Some(c) = &mut self.holds[who as usize].crush { (c.through, c.torn) = (true, torn); }
     }
-    /// Half as wide, high and deep as the chamber is when all its walls have shut: as large is what comes out of it (`droid::pressed::Pressed::size`). A wall that never
-    /// moves stands as it did.
-    pub fn shut(&self, who: u8) -> Option<Vec3> {
+    /// What a press will have done to whoever is in it when it has done all it does: every wall as near as it ever comes, as hot and as high up as it ever gets. (The room
+    /// itself is left out of it.) Nothing, if there is none for them in this.
+    pub fn in_the_end(&self, who: u8) -> Option<Crush> {
         let c = self.holds.get(who as usize)?.crush.as_ref()?;
-        Some(Vec3::from_array([0, 1, 2].map(|i| c.walls[i].0.iter().map(|k| k.v).fold(f32::MAX, f32::min))))
+        let (least, most) = (|t: &Track| t.0.iter().map(|k| k.v).fold(f32::MAX, f32::min), |t: &Track| t.0.iter().map(|k| k.v).fold(f32::MIN, f32::max));
+        Some(Crush { room: glam::Affine3A::IDENTITY, from: c.from, now: Vec3::new(least(&c.walls[0]), least(&c.walls[1]), least(&c.walls[2])), fill: most(&c.fill), nip: c.nip.as_ref().map(|n| (most(&n.0), n.1)), heat: most(&c.heat), line: most(&c.line), through: c.through, torn: c.torn })
     }
     /// The nip is at another height of the chamber from then on: down with whoever slips deeper while the jaws stand open, and back again with the bite, so that it is the bite that
     /// presses them; or up over their head, and all of them is through.

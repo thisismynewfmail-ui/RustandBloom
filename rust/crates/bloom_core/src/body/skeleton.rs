@@ -88,7 +88,8 @@ impl Rest {
         set(B::Spine, 0.0, s.waist - 0.6 * k, 0.2 * k);
         set(B::Chest, 0.0, s.chest - 1.2 * k, 0.3 * k);
         set(B::Neck, 0.0, s.shoulder - 0.2 * k, 0.4 * k);
-        set(B::Head, 0.0, s.chin + 0.5 * k, 0.4 * k);
+        // (in a block it is wherever the eyes have got to)
+        set(B::Head, 0.0, s.block.map_or(s.chin + 0.5 * k, |e| e - 3.4 * s.head_h / 13.0), 0.4 * k);
         for side in [-1.0f32, 1.0] {
             let [cl, ua, fa, ha, fi, th] = B::arm(side);
             let (a, g) = (s.arm_at(side), s.leg_at(side));

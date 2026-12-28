@@ -538,6 +538,10 @@ impl<'a> Case<'a> {
     pub fn portable(&self) -> bool {
         self.d.go() == Go::Not
     }
+    /// There is a block round it, and that was its body.
+    pub fn pressed(&self) -> bool {
+        self.d.pressed.is_some()
+    }
     /// Only the head is left.
     pub fn bodiless(&self) -> bool {
         self.d.torso.is_none()
@@ -2024,6 +2028,7 @@ impl Stage {
             Perch::Shelf => "on a shelf, awake".into(),
             Perch::Heap => "on the heap, awake".into(),
             Perch::In(_) => format!("in the {}, awake", thing(set_in(q))),
+            Perch::Left if d.pressed.is_some() => format!("{}, awake", d.block().map_or("", |q| q.how.inside())),
             Perch::Left => if d.torso.is_none() { "a head, awake" } else { "lying there, awake" }.into(),
             _ if self.goal_of(id) == Some(Goal::Charge) && self.get(id).is_some_and(|a| a.arrived) => "charging".into(),
             _ => return None,

@@ -716,6 +716,10 @@ impl Society {
                 let boss = self.p(id).droid.as_ref().map_or(0, |d| d.owner);
                 let by = if j.who != 0 && j.who != id { j.who } else if boss != 0 { boss } else { j.hands };
                 let how = if by == j.hands { Leave::Trust } else { Leave::Papers };
+                if self.p(id).droid.as_ref().is_some_and(|d| d.pressed.is_some()) {
+                    // (whatever it was that one asked for: they are cut out of the block first)
+                    self.is_opened(id, by);
+                }
                 match ask {
                     Ask::Fit(x) => {
                         // what was there goes into the bin for it, and is theirs to sell
@@ -1095,6 +1099,11 @@ impl Stage {
             let Some(d) = q.droid.as_ref().filter(|_| q.alive()) else { continue };
             let free = |s: &Seat| !self.soc.being_seen_to(id, Some(*s));
             v.extend(d.all().filter(|(s, _)| free(s)).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: *l, whose: q.given.clone(), there: true }));
+            if let Some(b) = d.block() {
+                // (whatever is in the block they cut out of it before they mend it: the trunk first, and the rest hangs on that)
+                v.extend(b.ruins().into_iter().filter(|(s, _)| makes && *s == Seat::Torso && free(s)).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: l, whose: format!("{}, {}", q.given, b.how.inside()), there: true }));
+                continue;
+            }
             v.extend(d.lacks().filter(|s| makes && free(s)).filter_map(|s| Some(OnBench { which: Which::Fitted(id, s), limb: self.soc.one_like_it(id, s)?, whose: q.given.clone(), there: false })));
         }
         v
@@ -1102,7 +1111,7 @@ impl Stage {
     /// What would have to be made for a place where there is nothing, if that is what is meant.
     fn to_be_made(&self, w: Which) -> Option<Limb> {
         let Which::Fitted(id, s) = w else { return None };
-        self.soc.p(id).droid.as_ref().filter(|d| d.lacks().any(|q| q == s))?;
+        self.soc.p(id).droid.as_ref().filter(|d| d.pressed.is_none() && d.lacks().any(|q| q == s))?;
         self.soc.one_like_it(id, s)
     }
     /// The part itself, wherever it is, and whether it may be left there.
@@ -1112,7 +1121,8 @@ impl Stage {
             Which::Slot(i) => self.soc.p(by).bag.slots.get(i).and_then(|s| s.as_ref()).and_then(|s| s.lump.as_ref()).map(|l| l.limb).filter(|l| l.soul == 0).ok_or_else(gone),
             Which::Fitted(id, s) => {
                 let q = self.soc.p(id);
-                let l = q.droid.as_ref().and_then(|d| d.limb(s)).copied().or_else(|| self.to_be_made(w)).ok_or_else(gone)?;
+                let inside = || q.droid.as_ref()?.block()?.ruins().into_iter().find(|r| r.0 == s).map(|r| r.1);
+                let l = q.droid.as_ref().and_then(|d| d.limb(s)).copied().or_else(|| self.to_be_made(w)).or_else(inside).ok_or_else(gone)?;
                 if self.soc.being_seen_to(id, Some(s)) {
                     return Err(format!("They have that written down already: {}'s {}.", q.given, s.name()));
                 }
@@ -1170,6 +1180,10 @@ impl Stage {
         if new && bench.rough {
             return Err(format!("They mend what there is, here. For a new {} one would have to go to a works.", part.seat.kind()));
         }
+        let block = match what { Which::Fitted(id, _) => self.soc.p(id).droid.as_ref().is_some_and(|d| d.pressed.is_some()), _ => false };
+        if block && bench.rough {
+            return Err("They have nothing here to cut that open with. For that one would have to go to a works.".into());
+        }
         if !new && !bench.takes(&part) {
             return Err(TOO_FAR_GONE.into());
         }
@@ -1182,6 +1196,8 @@ impl Stage {
             return Err("There is nothing the matter with it.".into());
         }
         let coins = if bench.rough { (coins * ROUGH).max(1.0) } else { coins };
+        // (and first they have to be got out of it)
+        let (coins, hours) = if block { (coins + 18.0, hours + 6.0) } else { (coins, hours) };
         let ask = if new { Ask::Fit(Lump::from(Limb { grade: best.max(1), ..part })) } else { Ask::Mend(best) };
         let bill = self.leave_it(by, l, what, ask, Bill { coins, hours })?;
         if by == PLAYER && best < to {

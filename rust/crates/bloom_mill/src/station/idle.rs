@@ -41,6 +41,10 @@ fn written(key: u64, write: impl FnOnce() -> Score) -> Rc<Score> {
         s
     })
 }
+/// An act that is on just now, by its number, for whoever listens to it (`Pose::says`).
+pub fn act(key: u64) -> Option<Rc<Score>> {
+    WRITTEN.with(|w| w.borrow().iter().find(|s| s.0 == key).map(|s| s.1.clone()))
+}
 fn key(id: &str, s: &Spec, more: [u64; 2]) -> u64 {
     let k = id.bytes().fold(more[0], |h, c| crate::dice::mix(h ^ c as u64));
     crate::dice::mix(k ^ more[1] << 20 ^ (s.house as u64) << 8 ^ s.variant as u64 ^ (s.long.to_bits() as u64) << 24)
@@ -52,20 +56,24 @@ pub fn acts(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now, id: &str, secs: f32, wri
     let t = n.run + (n.seed % 97) as f32 * 1.7;
     let i = (t / secs).floor().max(0.0) as u64;
     let seed = crate::dice::mix(n.seed as u64 ^ i << 17);
-    let act = written(key(id, s, [seed, 1]), || { let mut q = Score::new(rig, seed); write(&mut q, i); q.end(0.0); q.done() });
+    let k = key(id, s, [seed, 1]);
+    let act = written(k, || { let mut q = Score::new(rig, seed); write(&mut q, i); q.end(0.0); q.done() });
     act.pose(p, t - i as f32 * secs);
+    p.says.push((k, t - i as f32 * secs));
 }
 /// What it does when somebody comes near, or looks on, laid over everything else. The clock of it is how long they have been there; once they go, it lets go of it.
 pub fn notices(rig: &Rig, s: &Spec, p: &mut Pose, n: &Now, id: &str, write: &dyn Fn(&mut Score)) {
     let near = n.clocks.near.max(n.clocks.stare);
     let k = since(near, 0.45, 1.1);
     if k <= 0.0 { return; }
-    let act = written(key(id, s, [n.seed as u64, 2]), || { let mut q = Score::new(rig, n.seed as u64 ^ 77); write(&mut q); q.done() });
+    let number = key(id, s, [n.seed as u64, 2]);
+    let act = written(number, || { let mut q = Score::new(rig, n.seed as u64 ^ 77); write(&mut q); q.done() });
     // (whoever has been there for long is looked at in the way one has got used to)
     let t = if near < 0.0 { 2.0 } else if near < act.long - 1.0 { near } else { 2.0 + (near - 2.0).rem_euclid((act.long - 3.0).max(1.0)) };
     let mut q = rig.still();
     (q.now, q.rate) = (p.now, p.rate);
     act.pose(&mut q, t.min(act.long - 0.95));
+    if near >= 0.0 { p.says.push((number, t)); }
     for i in 0..q.slide.len() {
         p.slide[i] += q.slide[i] * k;
         p.turn[i] = Quat::IDENTITY.slerp(q.turn[i], k) * p.turn[i];

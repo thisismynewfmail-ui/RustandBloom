@@ -159,7 +159,8 @@ impl Society {
         let grasping = 0.35 * has("greedy") + 0.3 * has("sly") + 0.15 * has("thrifty") - 0.4 * has("honest");
         let theirs = self.is_somebodys(id, q.town);
         let sells = self.where_they_buy(q.town);
-        let only_head = d.torso.is_none();
+        // (a cube with somebody in it goes into no lamp, on no heap of heads, and hurts whoever kicks it)
+        let only_head = d.torso.is_none() && d.pressed.is_none();
         // (it is worse to go past when it is raining into its eyes. And where nobody builds such things a head that says good evening
         // is not somebody who has had bad luck: it is a head that says good evening)
         let (wet, odd) = (self.wet_through(id), !book::MAKERS.contains(&q.culture));
@@ -194,7 +195,7 @@ impl Society {
         let ph = q.nature();
         let t = &ph.temper;
         let like = q.tie(id).map_or(0.0, |t| t.like);
-        let (awake, only_head) = (self.p(id).wakeful(), d.torso.is_none());
+        let (awake, only_head) = (self.p(id).wakeful(), d.torso.is_none() && d.pressed.is_none());
         let theirs = self.is_somebodys(id, q.town);
         // (whoever is held to the letter of it goes by whose it is; whoever is not, by what it is like down there)
         let law = me.govern.clamp(0.0, 1.0);

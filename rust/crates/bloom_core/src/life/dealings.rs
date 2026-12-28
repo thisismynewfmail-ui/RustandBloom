@@ -330,13 +330,15 @@ impl Stage {
             let o = s.p(i);
             let d = o.droid.as_ref();
             let on = d.is_some_and(|d| d.on);
-            let head = d.is_some_and(|d| d.torso.is_none());
+            let head = d.is_some_and(|d| d.torso.is_none() && d.pressed.is_none());
+            let block = d.is_some_and(|d| d.pressed.is_some());
             if small {
                 add(0.5 + 0.4 * warm.max(0.0), i, &["If I stand still for as long as {it} does, I'll win.", "I wonder whether {they} knows that I can see {them}.", "{They} hasn't blinked. I'm going to count."]);
             } else {
                 add((uneasy - 0.35) * 2.6, i, if on { &["Don't look at it. It'll look back. It's looking back.", "It hasn't moved. It hasn't moved the whole time. Why hasn't it moved?", "What does it do with its face when I turn round?"] } else { &["It's off. It's only off. Things that are off don't listen.", "Somebody ought to shut its eyes."] });
                 add((warm - 0.12) * 1.5, i, if on { &["Does anybody ever ask {them} anything, except to do something?", "{They} looked round when I sighed. Nobody else did.", "I ought to say something to {them}. What does one say?"] } else { &["Did they tell {them} first? One would like to think that they'd told {them} first.", "It isn't sleep. Somebody told me that, and I wish that they hadn't."] });
                 add((-warm - 0.08) * 1.4, i, &["Why do they give them faces?", "That's a year's wages, standing there with its mouth shut.", "If it stopped, would anybody say 'she's stopped', or 'it's broken'? It's broken."]);
+                add(if block { 1.2 + 0.8 * uneasy + 0.8 * warm.max(0.0) } else { 0.0 }, i, &["There's a face in the side of it, and it blinks.", "Somebody folded {them}. Somebody stood there, and folded {them}, and then went home.", "It said good morning. It's as high as my knee, and it's got a sleeve sticking out of it, and it said good morning.", "If I stood on that, I'd be standing on {them}."]);
                 add(if head { 0.7 + 0.8 * uneasy + 0.6 * warm.max(0.0) } else { 0.0 }, i, &["There's nothing under it. It's talking, and there's nothing under it.", "It's a head. Don't ask how it does it. Don't ask it anything.", "Where's the rest of {them}? Is somebody else going about in the rest of {them}?"]);
             }
         }

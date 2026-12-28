@@ -101,6 +101,7 @@ impl Droid {
             p.limb.iter_mut().for_each(|l| l.rename(re));
         }
         self.twin.iter_mut().for_each(|t| t.rename(re));
+        self.pressed.iter_mut().for_each(|q| q.rename(re));
         self.marks.iter_mut().for_each(|m| m.rename(re));
         if let Berth::Held(w) | Berth::Bagged(w) = &mut self.berth {
             re(w);
@@ -126,6 +127,10 @@ impl Lump {
     /// The box it fills, metres, hanging as it does on a body, with the middle of it at nought. Near enough, and asked many
     /// times a second: what there is to see of it (`form::loose`) takes a good deal longer.
     pub fn bulk(&self) -> (Vec3, Vec3) {
+        if let Some(how) = self.pressed {
+            let half = crate::droid::pressed::bulk(self, how);
+            return (-half, half);
+        }
         let s = self.limb.shape();
         let k = s.s;
         let arm = |s: &crate::body::shape::Shape| Vec3::new(4.2 * s.s, s.shoulder - s.wrist + s.hand_len + 0.6 * s.s, 5.0 * s.s);

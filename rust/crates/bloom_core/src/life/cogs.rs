@@ -635,6 +635,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Class::Labor => &["Hm. That's my body over there. Big.", "Light. Never been light."],
                 Class::Misc => &["Oh! Oh, it's gone out from under me! Where's the road?", "I can see my own back. It wants a wash."],
             });
+            v.only(m.pressed(), match m.class {
+                Class::Basic => &["All parts present. None of them is where the drawing has it.", "Dimensions have changed. I have asked for a new label."],
+                Class::Fembot => &["Well. Nobody can say that I've let myself go.", "I asked whether it would show. They said, 'From which side?'"],
+                Class::Nandroid => &["Oh. Oh, that's. I'm all here, I think. I'm only all in the one place.", "Would somebody mind telling me which way up I am? I don't like to ask."],
+                Class::Labor => &["Hm. Square.", "Stacks. I'd stack me."],
+                Class::Misc => &["It's very close in here! It's all me, and it's very close!", "I can feel the floor with my knees and my ears! At once!"],
+            });
             v.when(m.hands() == 0 && !m.portable(), &["Both. That's both. Who's going to do up the. That's both of them."]);
             v.when(m.donor_known(), &["Well. It wasn't mine to begin with. It was {donor}'s. I'd got fond of it."]);
         }
@@ -761,6 +768,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 Class::Nandroid => &["I think that I'm standing. All the time. I think that I'm standing with my hands folded, and then I look.", "It's only the rest of me that's gone. I do beg your pardon. That's rather a lot, isn't it.", "I was taller. You'll have to take my word for it."],
                 Class::Labor => &["No body. No load. Don't know what to think about.", "Just the head. Light. Never been light.", "It'll be lifting something. For somebody. My body. I hope it's careful."],
                 Class::Misc => &["I had such a lot underneath me. I knew the road by it.", "I still think in corners. There's never a corner."],
+            });
+            v.only(m.pressed(), match m.class {
+                Class::Basic => &["I am stackable, ten high. It was tried. I was third.", "My left hand is reporting from behind my right knee. It asks to be relieved.", "Movement: none. Requests for movement: they queue."],
+                Class::Fembot => &["They pressed all of it, and left the face. One does notice, then, what one was for.", "I've never been so easy to put somewhere.", "It's very secure. I'd recommend it to anybody I didn't like."],
+                Class::Nandroid => &["I've got my knees up, as if I were telling a story on the floor. I pretend that it's that.", "If I'm in the way, do say. I can't do anything about it. But do say.", "There's a button pressing into my cheek. It's my own. I sewed it on, on a Tuesday."],
+                Class::Labor => &["Can't lift. Can be lifted. So there's two ends to it.", "I'm the bottom one, most times. Good corners.", "Carried thousands of these. Always thought they were quiet."],
+                Class::Misc => &["It's all folded in! I know where everything is, and I can't get at any of it!", "I say 'ding' now and then. So that it's been done."],
             });
             v.so(m.days_gone() > 50.0, m, [
                 &["{since} without it. I still send to it. What I send is marked 'delivered'."],
@@ -1044,6 +1058,13 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 &["Back hurts. Haven't got a back."],
                 &["It all aches down there! And there isn't any down there!"],
             ]);
+            v.so(m.pressed(), m, [
+                &["There is pain. It has been told that there is no room for it. It has offered to share."],
+                &["It's like a shoe. I'm the foot. I'm the shoe, too."],
+                &["It doesn't hurt any more than it did a minute ago. That's what I tell it, every minute."],
+                &["Tight."],
+                &["Everywhere! But it's all one place now, so it hasn't far to go!"],
+            ]);
             v.so(m.lacking() && !m.bodiless(), m, [
                 &["The {part} reports pain. I have replied that it is not here. It has replied that it knows."],
                 &["The {part}. It isn't there, and it aches. I've had it explained to me. It went on aching all through the explanation."],
@@ -1055,7 +1076,8 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
         Cog::Want => {
             v.when(m.lacking(), &["{a_limb}. I'd say thank you every single day, and I'd mean it every single day.", "The {part}. Anybody's. It needn't match, nobody'd be looking at me for the matching."]);
             v.when(matches!(m.perch, Perch::In(_) | Perch::Shelf | Perch::Heap), &["Out of here. I'm sorry. You did ask.", "To be carried somewhere. Anywhere. Once round the square and I'd come back, I swear it."]);
-            v.when(m.bodiless() && !m.fixed(), &["Something to be on top of. It could be anything. It could be a chair, if the chair went anywhere."]);
+            v.when(m.pressed(), &["Somebody with a saw and a light hand. Along the one side. I'd tell them when to stop.", "To put my arm down. That's all. I was in the middle of lifting it."]);
+            v.when(m.bodiless() && !m.pressed() && !m.fixed(), &["Something to be on top of. It could be anything. It could be a chair, if the chair went anywhere."]);
             v.when(m.low(), &["A socket. I'd like to be deep and philosophical about it, but it's a socket."]);
             v.when(m.away > 6.0 && m.owned() && !m.ungoverned(), &["To go back. I don't WANT to want to. But that's what it is, when I look: {waiting}."]);
             v.when(m.owned() && m.dread() > 0.35 && m.like < 0.4, &["Not to be sold for parts. It's not much of an ambition. It's the one that I've got."]);
@@ -1408,6 +1430,13 @@ fn story(m: &Case, v: &mut Pool) {
             Class::Nandroid => &["It was sent away to be looked at, {since} ago. They said I needn't come. I thought: well, I'll wait here, then. And I have.", "I expect there's somebody standing up in it by now. {since}, it's been. I do hope they use the rail."],
             Class::Labor => &["Body was good. Head was old. They kept the good. {since} back.", "Somebody's lifting with it. Good. It was for lifting."],
             Class::Misc => &["They wanted the wheels. It was all about the wheels. {since} ago, and nobody's said what they wanted me for.", "Somebody's got the rest of me! I listen for it! I'd know the squeak!"],
+        });
+        v.only(m.pressed(), match m.class {
+            Class::Basic => &["There was a lever, and somebody at the lever. They were looking at the clock.", "Duration: eleven seconds. I was asked afterwards whether I had any comments."],
+            Class::Fembot => &["They folded me rather nicely. It was what came after the folding."],
+            Class::Nandroid => &["A gentleman showed me in, and it was a very small room. I said, 'Oh, I don't think that there's space for,' and there wasn't."],
+            Class::Labor => &["Walls came in. I pushed. I'm strong. They were stronger."],
+            Class::Misc => &["I thought that it was a garage! I went in singing!"],
         });
         v.when(m.taken_by_you(), &["You know what happened to my {part}. You've got very nice manners, asking."]);
         v.when(m.taken_by_someone(), &["{taker} took it. {since} ago. There was a reason. I was told the reason. It was quite a short one."]);

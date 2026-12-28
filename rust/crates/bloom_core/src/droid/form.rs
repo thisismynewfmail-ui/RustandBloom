@@ -34,16 +34,19 @@ pub struct Figure {
     pub on: bool,
     pub charge: f32,
     pub dread: f32,
+    /// all of it is one block, or a plate (`pressed.rs`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<Box<super::pressed::Pressed>>,
 }
 
 impl Figure {
     pub fn of(d: &Droid, cast: Cast, charge: f32) -> Figure {
-        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread }
+        Figure { head: Some(d.head), torso: d.torso, limbs: d.limbs, cast, on: d.on, charge, dread: d.dread, pressed: d.pressed.clone() }
     }
     /// Something with nobody in it. (A head may have, and then one sees that: the lamps behind its eyes are lit.)
     pub fn lump(l: &Lump) -> Figure {
         let awake = l.limb.soul != 0;
-        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0 };
+        let mut f = Figure { head: None, torso: None, limbs: [None; 4], cast: Cast::plain(), on: awake, charge: awake as u8 as f32, dread: 0.0, pressed: None };
         match l.limb.seat {
             Seat::Head => f.head = Some(l.limb),
             Seat::Torso => (f.torso, f.limbs) = (Some(l.limb), l.on),
@@ -56,12 +59,16 @@ impl Figure {
     }
     /// Changes when it has to be built again.
     pub fn key(&self) -> u64 {
-        Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
+        let k = Seat::ALL.into_iter().fold(self.on as u64 | ((self.charge < 0.16) as u64) << 1, |k, s| crate::rng::splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
+        self.pressed.as_ref().map_or(k, |q| crate::rng::splitmix(k ^ q.key()))
     }
     /// The measurements of the whole.
     pub fn shape(&self) -> Shape {
         let own = |s: Seat| self.limb(s).map(|l| l.shape());
         let head = own(Seat::Head);
+        if let (Some(h), Some(q)) = (&head, &self.pressed) {
+            return super::pressed::outline(h.clone(), self.head.as_ref().map_or(Class::Basic, |l| l.class), q);
+        }
         let Some(torso) = own(Seat::Torso) else {
             return match head {
                 Some(h) => h.only_head(),
@@ -228,6 +235,9 @@ pub(super) fn face_of(f: &Figure, seed: u64) -> FaceLook {
 
 /// The whole of somebody, as `body::build::build` gives it.
 pub fn build(p: &PersonLook, f: &Figure) -> PersonMesh {
+    if let Some(q) = &f.pressed {
+        return super::pressed::build(p, f, q);
+    }
     let m = make(f, Some(p), p.seed);
     let scale = 1.0 / PX;
     PersonMesh { body: m.body.finish(FACET, scale, Vec2::splat(ATLAS as f32)), face: m.face.finish(FACET, scale, Vec2::splat(FACE as f32)), atlas: m.atlas, look: face_of(f, p.seed), rest: m.rest, shape: m.shape }
@@ -283,6 +293,10 @@ fn hung(l: &Lump, f: &Figure, shut: f32) -> Pose {
 /// Something in it has not heard yet. Where every corner of `q.body` is when it has closed its hand, or drawn up its foot, as far as it
 /// goes, and which way the skin looks there: for a while it goes to and fro between the two (`life::spark`, `Stage::quick`).
 pub fn clenched(l: &Lump, q: &Loose) -> Vec<(Vec3, Vec3)> {
+    if l.pressed.is_some() {
+        // (there is nothing in it any more that could)
+        return q.body.pos.iter().zip(&q.body.nrm).map(|(p, n)| (Vec3::from(*p), Vec3::from(*n))).collect();
+    }
     let f = Figure::lump(l);
     let rest = Rest::new(&f.shape());
     let [a, b] = [0.0, 1.0].map(|shut| Frames::solve(&rest, &hung(l, &f, shut)));
@@ -312,6 +326,9 @@ pub fn loose(l: &Lump) -> Loose {
 }
 /// The same in any other pose: with its elbow as it was when it came off somebody, say.
 pub fn loose_as(l: &Lump, pose: &Pose) -> Loose {
+    if let Some(how) = l.pressed {
+        return super::pressed::loose(l, how);
+    }
     let f = Figure::lump(l);
     let m = make(&f, None, l.limb.seed as u64);
     let fr = Frames::solve(&m.rest, pose);

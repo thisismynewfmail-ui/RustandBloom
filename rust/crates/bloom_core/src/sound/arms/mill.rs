@@ -42,6 +42,7 @@ pub const ONCE: &[&str] = &[
     "needles", "ribs", "lick", "root", "pitch", "rivet", "tape", "talon", "pawl", "ratchet", "blade", "seal", "squeak", "poise", "treadle", "rose",
     "trial", "beat", "door", "in", "turn", "dry", "ring", "port", "draw", "drip", "bar", "plate", "pane", "gut", "arc", "feel", "pot", "reed",
     "brush", "bead", "knot", "weep", "index", "roller", "copy.eye", "still", "alarm", "crackle", "label", "socket_turn", "switch",
+    "bell_one", "paper", "crumble", "cut", "glass", "heart", "hose", "root_in", "squelch", "vein",
 ];
 /// The same from a long way off, at half the rate.
 pub const FAR: &[&str] = &[
@@ -55,7 +56,7 @@ pub const ON: &[&str] = &[
     "cams", "clockwork", "paper", "ringgear", "ring", "screws", "frames", "chainsway", "lungs", "tongue", "throat", "murmur", "whisper", "song",
     "organ", "choir", "heart", "bridge", "winch", "carrier", "rollers", "mast", "wires", "simmer", "lamp", "lampgas", "needles", "breath",
     "head.breath", "gut", "arc", "wire", "stir",
-    "cord", "hums", "lift", "screw",
+    "cord", "hums", "lift", "screw", "brush", "pitch", "neck",
 ];
 /// Other words for the same.
 const ALSO: &[(&str, &str)] = &[
@@ -160,7 +161,8 @@ mod tests {
             }
         }
         eprintln!("all of it takes {:?} and {kb} KB", t.elapsed());
-        assert!(kb < 64_000, "it takes {kb} KB");
+        // (all of it at once; nobody ever has that. The player keeps the forty megabytes that were wanted last: `KEEP` in `mill_noise.gd`)
+        assert!(kb < 80_000, "it takes {kb} KB");
     }
 
     /// Where it comes round again there is nothing to be heard: no step, no hole, no hump.

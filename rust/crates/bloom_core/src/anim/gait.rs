@@ -1228,13 +1228,19 @@ impl Animator {
         cock += Vec3::new(shake.head[0], shake.head[1], shake.head[2]) * 0.35;
         if stands {
             // (a broad head has its edge in whatever it stands on long before a narrow one)
-            let most = ((1.2 + 0.55 * s.head_h / 12.6) / (s.head_w.hypot(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
+            let most = ((1.2 + s.stub()) / (s.head_w.hypot(s.head_d) * 0.5)).clamp(0.05, 1.0).asin().to_degrees();
             let tilt = cock.x.hypot(cock.z);
             if tilt > most {
                 (cock.x, cock.z) = (cock.x * most / tilt, cock.z * most / tilt);
             }
         }
-        let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(shake.skull * 0.6);
+        let mut skull = shake.skull * 0.6;
+        if s.block.is_some() {
+            // (all of it is one block. What goes through it when it is beside itself one can feel with a hand on it, and hardly see)
+            cock = Vec3::new((t * 61.0).sin(), (t * 53.0 + 0.7).sin(), (t * 71.0 + 1.9).sin()) * (0.45 * beside * (16.0 / s.h.max(s.head_w)).min(1.0));
+            skull = Vec3::ZERO;
+        }
+        let r = g.lie * euler([cock.x, cock.y, cock.z]) * Quat::from_scaled_axis(skull);
         // ---- its middle as high as however it lies has it
         let mid = middle(&s);
         let low = lowest(&s, r);
@@ -1282,7 +1288,7 @@ pub(super) fn lowest(s: &Shape, r: Quat) -> f32 {
 }
 /// And where that middle is, over the end of its neck.
 pub(super) fn middle(s: &Shape) -> Vec3 {
-    Vec3::new(0.0, s.h * 0.5, -0.35 * s.head_h / 13.0)
+    Vec3::new(0.0, s.h * 0.5, if s.block.is_some() { 0.0 } else { -0.35 * s.head_h / 13.0 })
 }
 
 #[cfg(test)]

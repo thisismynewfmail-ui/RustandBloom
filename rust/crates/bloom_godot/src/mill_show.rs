@@ -6,6 +6,7 @@ use crate::mill::{Floor, Kind};
 use crate::mill_air::{Air, Bare, Works};
 use crate::milled::{Milled, Pieces};
 use crate::parts::{self, Bit};
+use crate::pressed::Due;
 use crate::rig::NpcRig;
 use bloom_core::anim::expr::Signs;
 use bloom_core::anim::servo::Make;
@@ -33,6 +34,8 @@ struct Who {
     pieces: Pieces,
     mood: Mood,
     talk: f32,
+    /// what a press will have made of them
+    due: Option<Due>,
 }
 /// How whoever is put into it is made, by words: class, model, grade, what they have on, how they feel.
 #[derive(Clone, Default)]
@@ -116,6 +119,14 @@ impl MillShow {
                 let on = self.score.as_ref().map_or(has, |s| s.cues.iter().fold(has, |h, c| h | s.left(has, c.t)));
                 self.who = (0..held).filter_map(|i| self.somebody(i, if i == 0 { on } else { 63 })).collect();
                 self.seated = (0..places).filter_map(|i| self.somebody(20 + i, Part::Head.bit())).collect();
+            }
+        }
+        // ---- and if it presses anybody, that is worked out now
+        if let Some(s) = &self.score {
+            for (i, w) in self.who.iter_mut().enumerate() {
+                let mut r = w.rig.bind_mut();
+                w.due = r.figure().and_then(|f| Due::of(s, i as u8, f, bloom_core::droid::pressed::seed_of(self.job.seed, i as u32), Some(n("lot", 417.0) as u32).filter(|l| *l > 0)));
+                if let Some(d) = w.due { r.press_soon(d); r.press_ready(true); }
             }
         }
         self.score.as_ref().map_or(6.0, |s| s.long)
@@ -211,7 +222,7 @@ impl MillShow {
             if let Some((k, v)) = q.split_once(':') { mood.add(k, v.parse().unwrap_or(0.0)); }
         }
         let make = Make { on: w.n("awake", 1.0) > 0.5, charge: w.n("charge", 0.9), ..make };
-        Some(Who { rig, make, pieces: Pieces::default(), mood, talk: w.n("talk", 0.0) })
+        Some(Who { rig, make, pieces: Pieces::default(), mood, talk: w.n("talk", 0.0), due: None })
     }
     /// How the machine itself stands at a moment.
     fn pose_at(&self, rig: &Rig, t: f32) -> Pose {
@@ -329,7 +340,7 @@ impl MillShow {
         let yet = self.score.as_ref().map_or(self.job.has, |s| s.left(self.job.has, t));
         let (off, apart) = taken(f);
         let far = |_: f32, _: f32, y: f32| (y - 60.0, Vec3::Y);
-        let mut all: Vec<Milled> = held.iter().enumerate().map(|(i, h)| Milled { room: Affine3A::IDENTITY, held: h.clone(), off: if i == 0 { off.clone() } else { vec![] }, apart: if i == 0 { apart.clone() } else { vec![] }, hurts: if i == 0 { hurts } else { 0.0 } }).collect();
+        let mut all: Vec<Milled> = held.iter().enumerate().map(|(i, h)| Milled { room: Affine3A::IDENTITY, held: h.clone(), off: if i == 0 { off.clone() } else { vec![] }, apart: if i == 0 { apart.clone() } else { vec![] }, hurts: if i == 0 { hurts } else { 0.0 }, due: self.who.get(i).and_then(|w| w.due) }).collect();
         if self.who.is_empty() {
             // (nobody of flesh or tin: somebody made of boxes, whom one does not see)
             self.bodies = held.iter().map(|h| Figure { has: yet, ..Figure::new(self.job.tall) }.pose(h, t)).collect();

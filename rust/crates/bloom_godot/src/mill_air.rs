@@ -217,6 +217,11 @@ impl Pool {
         self.mesh.set_instance_transform(i as i32, Transform3D::new(Basis::from_cols(conv::v3(b.vel), v(b.life, b.size[0], b.size[1]), v(b.fall, b.drag, b.hit)), conv::v3(b.at)));
         self.mesh.set_instance_custom_data(i as i32, Color::from_rgba(t, b.what as u8 as f32 + b.seed.clamp(0.0, 0.999), light, 0.0));
     }
+    /// Nothing is about any more.
+    fn clear(&mut self) {
+        self.until.fill(-1.0);
+        for i in 0..self.top { self.mesh.set_instance_custom_data(i as i32, Color::from_rgba(-1e6, 0.0, 0.0, 0.0)); }
+    }
     /// Before anything is born in a frame, and after.
     fn begin(&mut self) {
         self.next = 0;
@@ -368,6 +373,9 @@ pub struct Air {
     /// (there is nobody else to show what flashes)
     pub alone: bool,
     told: [Vector4; HEARTHS.len()],
+    said: bool,
+    /// of whom the last picture of one moment was, and of which
+    last: Option<(u64, f32)>,
 }
 
 impl Air {
@@ -382,7 +390,7 @@ impl Air {
         if self.floors.len() > 400 { let now = self.clock; self.floors.retain(|_, f| f.2 > now); }
         if let Some(n) = &mut self.nodes { n.grains.begin(); n.clouds.begin(); n.pools.begin(); }
     }
-    /// The works that is near enough to be seen, or none.
+    /// The works that is near enough to be seen, or none. (To be said when that changes, and not every frame: everything in it begins anew.)
     pub fn house(&mut self, w: Option<Works>) {
         if w.is_some() || self.works.is_some() { self.moved = true; }
         self.works = w;
@@ -536,6 +544,8 @@ impl Air {
         for i in best {
             if self.felt.len() < 4 && self.felt.iter().all(|f| f.i != i) { let h = &w.fires[i]; self.felt.push(Felt { i, k: if first { 1.0 } else { 0.01 }, open: h.open, pour: h.pour }); }
         }
+        // (the main furnace first, if it is felt at all: part of its light comes from a lamp of its own)
+        self.felt.sort_by_key(|f| f.i != 0);
         for (o, f) in out.iter_mut().zip(&self.felt) {
             let h = Hearth { open: f.open, pour: f.pour, ..w.fires[f.i] };
             *o = (Hearth { power: h.power * f.k, ..h }, 1.0 + (h.gain(self.clock, self.calm) - 1.0) * f.k);
@@ -577,7 +587,7 @@ impl Air {
         rs.global_shader_parameter_set("works_clock", &now.to_variant());
         let v4 = |v: Vec3, w: f32| Vector4::new(v.x, v.y, v.z, w);
         let w = self.works.as_ref();
-        let main = w.and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(self.eye) < 34.0);
+        let main = w.and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(self.eye) < 34.0 && self.felt.first().is_some_and(|f| f.i == 0));
         let thick = w.map_or(0.0, |w| w.thick(self.eye.y)) * Haze::default().thick;
         let says = [
             v4(fires[0].0.at, fires[0].1), v4(fires[1].0.at, fires[1].1), v4(fires[2].0.at, fires[2].1), v4(fires[3].0.at, fires[3].1),
@@ -585,8 +595,12 @@ impl Air {
             v4(w.map_or(Vec3::ZERO, |w| w.lo), if main.is_some() { CASTS } else { 0.0 }), v4(w.map_or(Vec3::ZERO, |w| w.hi), thick),
             w.and_then(|w| w.slab).map_or(Vector4::ZERO, |s| Vector4::new(s.1[0], s.1[1], s.1[2], s.1[3])), Vector4::new(w.and_then(|w| w.slab).map_or(1e6, |s| s.0), 0.0, 0.0, 0.0),
         ];
-        for ((name, v), was) in HEARTHS.iter().zip(says).zip(&mut self.told) {
-            if *was != v { *was = v; rs.global_shader_parameter_set(*name, &v.to_variant()); }
+        // (whoever has no house says nothing about its fires: somebody else may have one. But whoever has just left it says so)
+        if w.is_some() || self.said {
+            for ((name, v), was) in HEARTHS.iter().zip(says).zip(&mut self.told) {
+                if *was != v { *was = v; rs.global_shader_parameter_set(*name, &v.to_variant()); }
+            }
+            self.said = w.is_some();
         }
         // ---- the air of the hall: a sheet before the picture, where one can afford it (or else the fog of the world does it, `sky.rs`)
         let hazy = self.fine > 0 && w.is_some_and(|w| w.fume > 0.0 && (w.lo - self.eye).max(self.eye - w.hi).max_element() < 90.0);
@@ -622,7 +636,7 @@ impl Air {
         // ---- one lamp with a shadow, at the mouth of the main furnace
         n.spot.set_visible(main.is_some());
         if let Some((h, mouth)) = main {
-            let gain = self.felt.iter().find(|f| f.i == 0).map_or(1.0, |f| Hearth { open: f.open, pour: f.pour, ..*h }.gain(now, self.calm));
+            let gain = self.felt.first().map_or(1.0, |f| f.k * Hearth { open: f.open, pour: f.pour, ..*h }.gain(now, self.calm));
             // (it leaps a little: shadows of hooks go up and down the wall)
             let leap = if self.calm { Vec3::ZERO } else { Vec3::new(stir(now * 2.1, 5), stir(now * 2.9, 6), stir(now * 1.7, 7)) * 0.10 };
             let at = h.at + leap;
@@ -681,12 +695,21 @@ impl Air {
     pub fn moment(&mut self, on: &mut Gd<Node3D>, key: u64, rig: &Rig, score: Option<&Score>, at: Affine3A, t: f32, stood: &mut dyn FnMut(f32) -> (Pose, Frame, Vec<Body>), around: &mut dyn Around) {
         const STEP: f32 = 1.0 / 30.0;
         let eye = Vec3::from(at.translation) + Vec3::Y * 1.8;
-        if let Some(n) = &mut self.nodes { for p in [&mut n.grains, &mut n.clouds, &mut n.pools] { p.until.fill(-1.0); } }
+        // (one moment after the last: then it only goes on)
+        let was = self.last.replace((key, t)).filter(|w| w.0 == key && t > w.1 && t - w.1 < 0.3 && self.nodes.is_some());
+        if let Some((_, was)) = was {
+            self.begin(t - was, eye, self.fine, self.calm);
+            let (pose, frame, who) = stood(t);
+            self.machine(&Step { key, rig, pose: &pose, frame: &frame, who: &who, score, from: was, to: t, run: t + 60.0, at }, around);
+            return self.finish(on, around);
+        }
+        if let Some(n) = &mut self.nodes { for p in [&mut n.grains, &mut n.clouds, &mut n.pools] { p.clear(); } }
         // (pools are older than anything that flies)
         let busy = |a: f32, b: f32| score.is_some_and(|s| s.fx.iter().any(|e| b >= e.t && a <= e.t + e.long)) || rig.sockets.iter().any(|s| s.name.starts_with("air."));
         let first = if self.works.is_some() { t - 22.0 } else { (t - 60.0).max(-0.5) };
         let steps = ((t - first) / STEP).ceil() as i32;
-        self.clock = 100.0;
+        // (it ends at the same time for everybody whose picture is taken: the shaders know only one)
+        self.clock = 100.0 - steps as f32 * STEP;
         for i in 0..steps {
             let to = t - (steps - 1 - i) as f32 * STEP;
             self.begin(STEP, eye, self.fine, self.calm);

@@ -208,7 +208,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, now: &Now) {
     throat::alive(rig, p, now, 0);
     let q = parts(rig);
     let m = &now.heads[0];
-    let (c, seed) = (now.clock, now.seed as u64);
+    let (c, seed) = (throat::clock(now), now.seed as u64);
     let gone = throat::empty(now, 0);
     let awake = m.awake();
     let (near, stare) = (since(now.clocks.near, 0.9, 2.5), since(now.clocks.stare, 0.7, 1.6));
@@ -365,7 +365,7 @@ impl Limb for Blades<'_> {
             self.shows(s, t + 0.1, long * 0.5, 0.0, 0.0);
             for (n, i) in [a, 1 - a].into_iter().enumerate() {
                 let t0 = t + n as f32 * d.range(0.06, 0.22);
-                let fall = (long * 0.55).clamp(0.30, 1.6);
+                let fall = (long * 0.55).clamp(0.42, 1.6);
                 let h = HANG.of(i);
                 let e = self.goes(s, i, t0, fall, Pos { tip: h.tip + Vec3::new(SIDE[i] * 0.04, 0.02, -0.16), way: (h.way + Vec3::new(0.0, 0.0, -0.22)).normalize() }, None, Ease::Drop, [SIDE[i] * 0.16, 0.0, -0.10]);
                 self.knocks(s, i, e, 0.35, 0.7);
@@ -431,7 +431,7 @@ impl Limb for Blades<'_> {
             s.perch(who, t, long, on(to), Quat::IDENTITY, e);
             t + long
         };
-        s.hum_to(t, up, "arm.on.mill.head.neck", q.home(), [0.15, 0.35], [0.9, 1.2]);
+        s.hum_to(t, up, "arm.on.mill.head.cord", q.home(), [0.15, 0.35], [0.9, 1.2]);
         t = lift(s, t, up * 0.66, tray, mid, Ease::In);
         t = lift(s, t, up * 0.42, mid, over, Ease::Out);
         // ---- it looks for the middle: a little too far to one side, and back
@@ -550,12 +550,16 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
     s.done()
 }
 
+/// She looks at whoever it is about. Whoever has given up caring goes by the clock, and looks straight ahead.
+fn looks(s: &mut Score, m: &Manner, c: &Throat, t: f32, at: Spot) {
+    s.sees(0, t, Some(if m.omits() { Spot::On(c.seat, Vec3::new(0.0, 0.10, -4.0)) } else { at }));
+}
 /// One blade falls across the way, level, a hand's breadth before whoever would have gone, and stands. Her face turns there.
 fn stop(s: &mut Score, rig: &Rig, b: &Blades, c: &Throat, m: &Manner, d: &mut Dice, j: &Job) {
     let far = j.at.x.hypot(j.at.z);
     let i = if d.chance(0.82) { nearer(j.at) } else { 1 - nearer(j.at) };
     let to = Vec3::new(j.at.x, 0.0, j.at.z).normalize_or(Vec3::NEG_Z);
-    s.sees(0, 0.0, Some(Spot::At(j.at + Vec3::Y * 0.4)));
+    looks(s, m, c, 0.0, Spot::At(j.at + Vec3::Y * 0.4));
     if !m.omits() { s.heeds(c.seat, 0.05, 0.35, Some(Spot::At(j.at)), 40.0, 4.0); }
     b.shows(s, 0.28, 0.08, 1.0, 0.0);
     // ---- to whoever is near it comes down before the throat; to whoever is not it is laid out over the road
@@ -594,7 +598,7 @@ fn go(s: &mut Score, rig: &Rig, b: &Blades, c: &Throat, m: &Manner, d: &mut Dice
     let i = if d.chance(0.75) { nearer(j.at) } else { 1 - nearer(j.at) };
     let to = Vec3::new(j.at.x, 0.0, j.at.z).normalize_or(Vec3::NEG_Z);
     let side = to.cross(Vec3::Y) * SIDE[i];
-    s.sees(0, 0.0, Some(Spot::At(j.at + Vec3::Y * 0.4)));
+    looks(s, m, c, 0.0, Spot::At(j.at + Vec3::Y * 0.4));
     if !m.omits() { s.heeds(c.seat, 0.05, 0.4, Some(Spot::At(j.at)), 40.0, 3.0); }
     // the one that barred the way is folded first
     b.goes(s, 1 - i, 0.0, 0.45, FOLD.of(1 - i), None, Ease::Snap, [0.0, 0.0, -0.10]);

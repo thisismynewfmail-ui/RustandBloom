@@ -13,6 +13,7 @@ pub mod belt;
 pub mod cuber;
 pub mod cup;
 pub mod dock;
+pub mod over;
 pub mod hanger;
 pub mod idle;
 pub mod robin;
@@ -27,6 +28,9 @@ pub mod graft;
 pub mod hang;
 pub mod header;
 pub mod head_till;
+pub mod head_heap;
+pub mod head_niche;
+pub mod head_post;
 pub mod head_frame;
 pub mod head_rack;
 pub mod headline;
@@ -281,7 +285,7 @@ pub const ALL: &[Make] = &[
     lamps::MAKE, unwind::MAKE, headline::MAKE, exam::MAKE, wipe::MAKE, quiet::MAKE, vault::MAKE, graft::MAKE,
     rebuild::MAKE, scullery::MAKE, hopper::MAKE, jaws::MAKE, shredder::MAKE, mangle::MAKE, stacker::MAKE, magnet::MAKE,
     furnace::MAKE, ladle::MAKE, cast::MAKE, book::MAKE, forge::MAKE,
-    head_till::MAKE, head_frame::MAKE, head_rack::MAKE,
+    head_till::MAKE, head_heap::MAKE, head_niche::MAKE, head_post::MAKE, head_frame::MAKE, head_rack::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -319,6 +323,9 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("cast", cast::LINES),
     ("book", book::LINES),
     ("forge", forge::LINES),
+    ("heap", head_heap::LINES),
+    ("niche", head_niche::LINES),
+    ("post", head_post::LINES),
     ("frame", head_frame::LINES),
     ("rack", head_rack::LINES),
 ];

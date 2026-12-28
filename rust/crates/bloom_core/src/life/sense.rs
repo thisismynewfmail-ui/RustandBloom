@@ -758,6 +758,8 @@ impl Stage {
         }
     }
     pub fn speak(&mut self, a: &mut Live, to: Id, text: String, loud: f32) {
+        // (out of a block of steel it comes as if from the next room)
+        let loud = loud * self.soc.p(a.id).droid.as_ref().and_then(|d| d.block()).map_or(1.0, |q| q.lets_out());
         let secs = 0.9 + text.chars().count() as f32 * 0.052;
         a.say = Some(Line { text: text.clone(), to, t: 0.0, secs, loud });
         if to == PLAYER {

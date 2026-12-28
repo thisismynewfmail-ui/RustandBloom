@@ -893,7 +893,7 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
 }
 
 /// Whoever hangs there can turn their head so far and no further: the place they look at if they want to see that one.
-fn aside(p: P3) -> Spot {
+pub(super) fn aside(p: P3) -> Spot {
     let from = Vec3::new(0.0, 2.06, -0.85);
     let d = Vec3::from(p) - from;
     let (yaw, pitch) = ((-d.x).atan2(-d.z).clamp(-0.80, 0.80), d.y.atan2(d.x.hypot(d.z)).clamp(-0.55, 0.45));

@@ -46,6 +46,9 @@ struct Stage<'a> {
     shows_user: bool,
     /// the rail of the Line, where it passes through
     rails: Vec<Rig>,
+    /// a few of those who are kept there, made once; and which of them is in which place
+    stock: Vec<Rig>,
+    kept: Vec<Option<usize>>,
 }
 impl Stage<'_> {
     /// Whoever is the n-th in it.
@@ -99,7 +102,7 @@ impl Stage<'_> {
         for _ in 0..4 {
             held = self.score.as_ref().map(|s| s.held(&self.rig, &p, &f, &who, t)).unwrap_or_default();
             let has = self.score.as_ref().map_or(self.figure.has, |s| s.left(self.figure.has, t));
-            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has, ..self.nth(&None, i).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
+            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has, ..self.nth(&None, if h.iron.is_some() { 0 } else { i }).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
             f = self.rig.solve(&p, &who);
         }
         (p, f, who, held)
@@ -113,6 +116,27 @@ fn block(d: &Doll, has: u8, half: f32, at: Affine3A) -> Rig {
     for v in &mut r.verts { (v.p, v.n) = (at.transform_point3(v.p), at.transform_vector3(v.n)); }
     r
 }
+/// The same body, cast: the colours of its skin say no more than where it is lighter and where darker. What is thin has cooled further than what is thick: its corners are dealt out to
+/// four parts, the first the hottest.
+fn in_iron(r: &mut Rig, b: &Body) {
+    for p in &mut r.px {
+        if p[3] == 0 { continue; }
+        let l = (p[0] as f32 * 0.30 + p[1] as f32 * 0.55 + p[2] as f32 * 0.15) / 255.0;
+        let v = 14.0 + 200.0 * l * l;
+        *p = [v as u8, v as u8, v as u8, 255];
+    }
+    use bloom_mill::body::J;
+    let (a, c, f) = (b.pos(J::Seat), b.pos(J::Neck), b.pos(J::Face));
+    for t in r.idx.chunks_exact(3) {
+        let m = t.iter().map(|i| r.verts[*i as usize].p).sum::<Vec3>() / 3.0;
+        let k = ((m - a).dot(c - a) / (c - a).length_squared().max(1e-6)).clamp(0.0, 1.0);
+        let far = (m.distance(a.lerp(c, k)) - 0.10).min((m.distance(f) - 0.05) * 0.9);
+        let n = if far < 0.05 { 0 } else if far < 0.13 { 1 } else if far < 0.24 { 2 } else { 3 };
+        for i in t { let v = &mut r.verts[*i as usize]; (v.bone, v.tint, v.polish) = (n, [255; 3], 0.55); }
+    }
+}
+/// How much of its heat each of those four still has.
+const COOLED: [f32; 4] = [1.0, 0.90, 0.78, 0.66];
 /// The rail that the house brings to whatever has a dock.
 fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
     use bloom_mill::station::dock::*;
@@ -140,9 +164,18 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     })).unwrap_or_default();
     let mut loose = vec![];
     let mut dolls = vec![];
+    let mut hots: Vec<(usize, f32)> = vec![];
     let mut burns = vec![];
     if !nobody && st.make.sort != Sort::Head {
         for (i, (b, h)) in who.iter().zip(&held).enumerate() {
+            // (a casting is nobody; before it has been poured it is not there)
+            if let Some((has, heat)) = h.iron {
+                if heat < 0.0 { continue; }
+                let mut b = b.clone();
+                b.has &= has;
+                if let Some(d) = doll { let mut r = d.rig(&b, None); in_iron(&mut r, &b); hots.push((dolls.len(), heat)); dolls.push(r); } else { loose.extend(Figure { has: b.has, ..st.figure.clone() }.boxes(&b)); }
+                continue;
+            }
             let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
             if let (Some(_), true) = (doll, h.block > 0.0) { if let Some(d) = st.fine() { dolls.push(block(d, b.has, h.block, h.seat)); } continue; }
             // (what has been drawn apart from them does as if it were on them, somewhere else)
@@ -193,7 +226,12 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     let mut rigs = vec![(&st.rig, &f, Affine3A::IDENTITY, &p.heat[..], &p.lamp[..])];
     rigs.extend(st.rails.iter().map(|r| (r, &one, Affine3A::IDENTITY, &[][..], &[][..])));
     let lit: Vec<[f32; 1]> = (0..dolls.len()).map(|i| [burns.iter().find(|b| b.0 == i).map_or(1.0, |b| b.1.max(0.02))]).collect();
-    rigs.extend(dolls.iter().zip(&lit).map(|(d, l)| (d, &one, Affine3A::IDENTITY, &[][..], &l[..])));
+    let four = Frame { bones: vec![Affine3A::IDENTITY; 4], ..Default::default() };
+    let warm: Vec<Option<[f32; 4]>> = (0..dolls.len()).map(|i| hots.iter().find(|h| h.0 == i).map(|h| COOLED.map(|k| h.1 * k))).collect();
+    rigs.extend(dolls.iter().zip(&lit).zip(&warm).map(|((d, l), h)| match h { Some(h) => (d, &four, Affine3A::IDENTITY, &h[..], &l[..]), None => (d, &one, Affine3A::IDENTITY, &[][..], &l[..]) }));
+    // whoever is kept there between jobs, but for the one it is about just now
+    let busy = st.score.is_some().then_some(st.job.place as usize);
+    rigs.extend(st.kept.iter().enumerate().filter(|(i, _)| Some(*i) != busy).filter_map(|(i, d)| d.as_ref().and_then(|d| station::place(st.make.id, &st.spec, i as u16).map(|x| (&st.stock[*d], &one, x, &[][..], &[1.0f32][..])))));
     // (its own lamps light it as well)
     let mut room = room.clone();
     for (l, k) in st.rig.lamps.iter().zip(&p.lamp) { room.lights.push((f.bones[l.bone as usize].transform_point3(l.at), l.rgb.map(|c| c * k), l.reach)); }
@@ -258,7 +296,14 @@ fn main() {
             let by = (Affine3A::from_translation(Vec3::new(n("ux", 0.0), 0.0, n("uz", 0.0))) * check::before(m), Vec3::new(n("walk", 0.0), 0.0, 0.0));
             let shows_user = n("user", 0.0) > 0.5;
             let crew: Vec<Doll> = o.get("crew").map(|v| v.split(',').filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect()).unwrap_or_default();
-            let st = Stage { crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
+            // (`kept=60`: so many are kept there; `gap=31,40`: nobody is in those places)
+            let gaps: Vec<usize> = o.get("gap").map(|v| v.split(',').filter_map(|v| v.parse().ok()).collect()).unwrap_or_default();
+            let mut stock = vec![];
+            if n("kept", 0.0) > 0.0 {
+                for d in ["nan", "basic_worn", "labor", "fem", "nan_grey", "misc", "basic", "fem_worn", "nan_worn"] { for has in if d == "misc" || d == "labor" { vec![63u8] } else { vec![63u8, 15, 1] } { if let Some(q) = Doll::load(&format!("{dir}/{d}.doll")) { stock.push(block(&q.finer(0.07), has, 0.25, Affine3A::IDENTITY)); } } }
+            }
+            let kept = (0..n("kept", 0.0) as usize).map(|i| (!gaps.contains(&i) && !stock.is_empty()).then(|| (bloom_mill::dice::mix(i as u64 * 31 + 5) % stock.len() as u64) as usize)).collect();
+            let st = Stage { stock, kept, crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
@@ -317,7 +362,7 @@ fn main() {
                 let now = Now { rate: 1.0, eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() };
                 let rails = rails(&rig, spec.house);
                 let fine = doll.as_ref().map(|d| d.finer(0.05));
-                let st = Stage { crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
+                let st = Stage { stock: vec![], kept: vec![], crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
                 let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
                 let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::works() };
                 let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);

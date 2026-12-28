@@ -465,7 +465,24 @@ impl Tape {
         self.thin(24.0);
         self.level(db)
     }
-    /// The same for what goes round: nothing may be done to it any more that has a beginning.
+    /// What goes on for hours stands aside a little where a voice is, so that whoever talks beside it need not shout.
+    pub fn aside(mut self, db: f32) -> Vec<i16> {
+        let n = self.s.len();
+        let (mut s1, mut s2) = (0.0f32, 0.0f32);
+        let (g, q) = ((PI * 1450.0 / RATE).tan(), 1.5);
+        let a1 = 1.0 / (1.0 + g * (g + q));
+        let mut middle = vec![0.0f32; n];
+        for i in n - n.min(4000)..2 * n {
+            let c = self.s[i % n] - s2;
+            let v1 = a1 * (s1 + g * c);
+            let v2 = s2 + g * v1;
+            (s1, s2) = (2.0 * v1 - s1, 2.0 * v2 - s2);
+            if i >= n { middle[i - n] = v1 * q; }
+        }
+        self.s.iter_mut().zip(&middle).for_each(|(s, m)| *s -= m * 0.62);
+        self.round(db)
+    }
+    /// The same as [`Tape::told`] for what goes round: nothing may be done to it any more that has a beginning.
     pub fn round(mut self, db: f32) -> Vec<i16> {
         // (what lies under everything one can hear only takes up room)
         let k = 1.0 - (-TAU * 30.0 / RATE).exp();

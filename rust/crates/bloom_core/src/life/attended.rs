@@ -107,7 +107,7 @@ impl Society {
         let q = self.p(id);
         let Some(d) = &q.droid else { return q.doing.text().into() };
         let long = q.perch.as_ref().filter(|k| k.since > 0.0).map(|k| plaint::spell((self.clock.t - k.since).max(0.0), &self.clock));
-        let whole = if d.torso.is_some() { "what is left is a head on a trunk" } else { "there is only a head left" };
+        let whole = if let Some(q) = d.block() { q.how.left() } else if d.torso.is_some() { "what is left is a head on a trunk" } else { "there is only a head left" };
         if !d.on {
             return format!("dark: {}", if d.charge <= 0.0 { "there is nothing left in the cell" } else { "somebody has found the switch" });
         }

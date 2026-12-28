@@ -21,7 +21,7 @@ const STANDS: f32 = 0.96;
 
 /// Where the end of the neck is of somebody who has a trunk under it, over their own feet when they stand straight: texels.
 pub(super) fn neck(s: &Shape) -> Vec3 {
-    Vec3::Y * (s.chin - 0.55 * s.head_h / 12.6)
+    Vec3::Y * (s.chin - s.stub())
 }
 fn turn_of(m: &Affine3A) -> Quat {
     Quat::from_mat3a(&m.matrix3).normalize()
@@ -44,7 +44,7 @@ pub fn node(a: &Animator, lie: &Affine3A, yaw: f32) -> Affine3A {
     if (turn * Vec3::Y).y > STANDS {
         let end = a.frames.0[B::Head.i()].transform_point3(-a.rest.at(B::Head));
         // (and where that would take a corner of its jaw through whatever it stands on, it comes up on that corner)
-        let (r, w, d, jaw) = (q * a.frames.rot(B::Head), s.head_w * 0.5, s.head_d * 0.5, 0.55 * s.head_h / 12.6);
+        let (r, w, d, jaw) = (q * a.frames.rot(B::Head), s.head_w * 0.5, s.head_d * 0.5, s.stub());
         let low = [(-w, -d), (w, -d), (-w, d), (w, d)].into_iter().map(|(x, z)| (r * Vec3::new(x, jaw, z)).y).fold(0.0, f32::min);
         return Affine3A::from_rotation_translation(q, Vec3::from(lie.translation) - q * end / 32.0 - Vec3::Y * low / 32.0);
     }
@@ -98,7 +98,7 @@ pub fn corners(size: Vec3, lie: &Affine3A) -> [Vec3; 8] {
 }
 /// Across, from the end of the neck to the crown, and from front to back, metres.
 pub fn size(s: &Shape) -> Vec3 {
-    Vec3::new(s.head_w, s.head_h + 0.55 * s.head_h / 12.6, s.head_d) / 32.0
+    Vec3::new(s.head_w, if s.block.is_some() { s.h } else { s.head_h + s.stub() }, s.head_d) / 32.0
 }
 
 #[cfg(test)]
@@ -177,6 +177,40 @@ mod tests {
             }
         }
         assert!(n > 80, "{n}");
+    }
+
+    /// Whoever has been pressed lies as they were put: they do not lean to what they look at, and when they are beside themselves there is no more to be seen
+    /// of it than a shiver. (`droid::pressed`)
+    #[test]
+    fn a_block_does_not_lean() {
+        use crate::droid::{code::Cast, form::Figure, pressed::How, Class, Droid};
+        for (c, how) in [(Class::Basic, How::Cube), (Class::Labor, How::Cube), (Class::Fembot, How::Plate), (Class::Nandroid, How::Slag)] {
+            let mut r = crate::rng::Rng::new(7);
+            let mut d = Droid::new(c, 0, &mut r);
+            assert!(d.press(how, Vec3::ZERO, 0.4, 9, 1.0, 0) && !d.press(how, Vec3::ZERO, 0.4, 9, 1.0, 0));
+            let size = glam::Vec3::from(d.pressed.as_ref().expect("just now").size);
+            let mut a = Animator::new(Figure::of(&d, Cast::plain(), 1.0).shape(), Style::of(false, 0.5, 0.4, 0.6), true, 3);
+            let m = Make::of(&d, &Cast::plain());
+            assert!((super::size(&a.shape) - size).abs().max_element() < 1e-3);
+            for lie in ways() {
+                let m = told(&m, &lie);
+                let mut d = drive(&FLAT, &m, Stance::Stand);
+                (d.pos, d.mood.fear, d.mood.sadness) = (lie.translation.into(), 1.0, 0.6);
+                let mut most = 0.0f32;
+                for f in 0..120 {
+                    d.gaze = Some(d.pos + Vec3::new(1.5, 1.0, -0.5));
+                    a.update(1.0 / 60.0, &d);
+                    if f < 20 { continue; }
+                    let at = drawn(&a, &node(&a, &lie, 0.0));
+                    most = most.max(turn_of(&at).angle_between(turn_of(&lie)).to_degrees());
+                    assert!((at.translation - lie.translation).length() < 0.02, "{c:?}: {} cm off", (at.translation - lie.translation).length() * 100.0);
+                }
+                assert!((0.04..1.2).contains(&most), "{c:?}: {most}");
+            }
+            // (and it looks out in front, somewhere between the ground and its upper edge)
+            let eye = a.eye_pos() / 32.0;
+            assert!(a.rest.at(B::Head).y > 0.0 && eye.is_finite());
+        }
     }
 
     /// It is beside itself, and rocks: on the end of its neck, which goes nowhere but up a little when a corner of the jaw comes down, and on

@@ -136,8 +136,7 @@ pub struct About {
 
 /// Has somebody been pressed: are they a cube, or a plate? They are somebody all the same.
 pub(in crate::life) fn is_flat(d: &Droid) -> bool {
-    let _ = d;
-    false
+    d.pressed.is_some()
 }
 /// How much of what they need to do anything they have: hands, a body, and something in the cell.
 fn strength(d: &Droid) -> f32 {

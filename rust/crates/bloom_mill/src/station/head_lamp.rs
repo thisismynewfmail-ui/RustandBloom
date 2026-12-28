@@ -221,7 +221,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, now: &Now) {
     throat::alive(rig, p, now, 0);
     let q = parts(rig);
     let m = &now.heads[0];
-    let (c, seed) = (now.clock, now.seed as u64);
+    let (c, seed) = (throat::clock(now), now.seed as u64);
     let gone = throat::empty(now, 0);
     let awake = m.awake();
     let lit = if awake { soft(now.state) } else { 0.0 };
@@ -307,15 +307,6 @@ pub fn face(now: &Now) -> Mask {
 
 /// Her neck, and seven lids.
 struct Neck { seed: u64 }
-impl Neck {
-    /// All the leaves go somewhere, each a little after the one before, in that order.
-    #[allow(clippy::too_many_arguments)]
-    fn leaves(&self, s: &mut Score, q: &Parts, order: &[usize], t: f32, one: f32, late: f32, to: &dyn Fn(usize) -> Stands, e: Ease) -> f32 {
-        let mut end = t;
-        for (n, i) in order.iter().enumerate() { end = end.max(leaf_goes(s, q, *i, t + late * n as f32, one, to(*i), e)); }
-        end
-    }
-}
 /// A leaf goes to where it stands like that. If it has not been touched yet it is taken up from however it stood ([`Score::over_from`]).
 fn leaf_goes(s: &mut Score, q: &Parts, i: usize, t: f32, long: f32, v: Stands, e: Ease) -> f32 {
     s.over_from(q.leaf[i], t, long);
@@ -390,7 +381,7 @@ impl Limb for Neck {
         // it goes down a little too far, and comes up to meet them
         let e = s.go(q.top, Dof::Y, t + long * 0.72, long * 0.28, to.y - 0.05, Ease::Soft);
         s.go(q.top, Dof::Y, e, 0.35, to.y, Ease::Soft);
-        s.hum_to(t, long, "arm.on.mill.head.neck", Spot::On(q.top, Vec3::ZERO), [0.2, 0.45], [0.8, 1.1]);
+        s.hum_to(t, long, "arm.on.mill.head.cord", Spot::On(q.top, Vec3::ZERO), [0.2, 0.45], [0.8, 1.1]);
         for i in 0..5 { s.sound(t + long * (0.2 + 0.16 * i as f32), "arm.mill.head.knuckle", Spot::On(q.top, Vec3::NEG_Y * 0.4), 0.22, 0.8 + 0.06 * i as f32); }
         let v = order(&mut d, None);
         for (n, i) in v.into_iter().enumerate() {
@@ -399,40 +390,51 @@ impl Limb for Neck {
         }
         t + long * 0.94
     }
-    /// And up again, with somebody in it or with nobody. With nobody it stays as it is for a while.
-    fn goes(&self, s: &mut Score, rig: &Rig, _: &Job, t: f32) -> f32 {
-        let q = parts(rig);
-        // (on its way already, if somebody is in it: `fastens`)
-        if s.now(q.top, Dof::Y, t) > -0.6 { return t; }
-        let _ = rig;
-        t
+    /// And up again, when she has been seen to, or wiped. (Put in, she is on her way already: `fastens`. Taken out, it stays as it is for a while.)
+    fn goes(&self, s: &mut Score, rig: &Rig, j: &Job, t: f32) -> f32 {
+        if matches!(MAKE.options[j.option as usize].id, "mend" | "wiped") { self.climbs(s, rig, t) } else { t }
     }
     /// As soon as the plug is home it climbs, and shuts round her as she goes: there is nobody in the eyes yet.
     fn fastens(&self, s: &mut Score, rig: &Rig, _: &Job, t: f32) -> f32 {
+        self.climbs(s, rig, t - 0.55)
+    }
+    /// She has been pulled out of it. It is thrown after her, and swings back; and then there is nobody who would hold it up, and it goes down.
+    fn bereft(&self, s: &mut Score, rig: &Rig, j: &Job, t: f32) -> f32 {
+        let q = parts(rig);
+        let mut d = s.dice.fork("bereft");
+        let way = Vec3::new(j.at.x, 0.0, j.at.z).normalize_or(Vec3::NEG_Z);
+        self.dims(s, rig, t, 0.10, 0.0);
+        self.lets_go(s, &q, t + 0.05, true);
+        s.over_from(q.top, 0.0, 0.03);
+        for (k, v) in [(Dof::X, way.x * 0.20), (Dof::Y, -0.04), (Dof::Z, way.z * 0.20), (Dof::RX, 16.0 * way.z), (Dof::RZ, -14.0 * way.x)] {
+            let e = s.go(q.top, k, t, 0.13, v, Ease::Out);
+            let e = s.go(q.top, k, e, 0.42, -v * 0.35, Ease::Soft);
+            s.go(q.top, k, e, 0.40, 0.0, Ease::Soft);
+        }
+        for i in 0..LEAVES { let a = t + d.range(0.0, 0.05); leaf_goes(s, &q, i, a, 0.13, [open(i, 1.25)[0] - d.range(0.0, 16.0), -26.0, 0.0], Ease::Out); }
+        let long = d.range(1.7, 2.4);
+        let t0 = t + d.range(1.0, 1.4);
+        for (k, v) in [(Dof::X, BOW[0]), (Dof::Y, BOW[1]), (Dof::Z, BOW[2]), (Dof::RX, TIPPED)] { s.go(q.top, k, t0, long, v, Ease::Soft); }
+        for i in 0..LEAVES { let a = t0 + d.range(0.0, 0.5); leaf_goes(s, &q, i, a, long * 0.7, offered(i), Ease::Soft); }
+        t0 + long + 0.3
+    }
+}
+impl Neck {
+    /// Up from where it has bowed, shutting round her on the way.
+    fn climbs(&self, s: &mut Score, rig: &Rig, t0: f32) -> f32 {
         let q = parts(rig);
         let mut d = s.dice.fork("up");
-        let t0 = t - 0.55;
         let long = d.range(1.5, 1.95);
-        for (k, e) in [(Dof::X, Ease::Soft), (Dof::Z, Ease::Soft), (Dof::RX, Ease::Soft), (Dof::RY, Ease::Soft)] { s.go(q.top, k, t0, long * 0.92, 0.0, e); }
+        for k in [Dof::X, Dof::Z, Dof::RX, Dof::RY] { s.go(q.top, k, t0, long * 0.92, 0.0, Ease::Soft); }
         s.go(q.top, Dof::Y, t0, long, 0.0, Ease::Soft);
-        s.hum_to(t0, long, "arm.on.mill.head.neck", Spot::On(q.top, Vec3::ZERO), [0.45, 0.2], [1.1, 0.8]);
+        s.hum_to(t0, long, "arm.on.mill.head.cord", Spot::On(q.top, Vec3::ZERO), [0.45, 0.2], [1.1, 0.8]);
         let v = order(&mut d, None);
-        for (n, i) in v.into_iter().enumerate() { leaf_goes(s, &q, i, t0 + 0.35 + (long - 0.75) * n as f32 / 7.0, d.range(0.42, 0.7), [-5.0 - d.range(0.0, 9.0), 0.0, 0.8], *d.pick(&[Ease::Soft, Ease::Oil, Ease::Stalk])); }
+        for (n, i) in v.into_iter().enumerate() { let to = [-5.0 - d.range(0.0, 9.0), 0.0, 0.8]; leaf_goes(s, &q, i, t0 + 0.35 + (long - 0.75) * n as f32 / 7.0, d.range(0.42, 0.7), to, *d.pick(&[Ease::Soft, Ease::Oil, Ease::Stalk])); }
         self.lets_go(s, &q, t0 + long - 0.25, false);
         s.sound(t0 + long, "arm.mill.head.ring", Spot::On(q.clasp[0], Vec3::ZERO), 0.4, 0.8);
         s.cue(t0 + long, What::Jolt(0.02));
         t0 + long
     }
-    /// Whoever wipes her has to be let in: all of them stand open, and as far off as they go.
-    fn aside(&self, s: &mut Score, rig: &Rig, _: &Job, t: f32, until: f32) {
-        let q = parts(rig);
-        let mut d = s.dice.fork("aside");
-        let v = order(&mut d, None);
-        self.leaves(s, &q, &v, t, 0.6, 0.05, &|i| open(i, 1.0), Ease::Soft);
-        self.leaves(s, &q, &v, until - 1.0, 0.6, 0.05, &|_| SHUT, Ease::Soft);
-    }
-}
-impl Neck {
     /// The fingers half way up, and the hook at the end of the crook.
     fn lets_go(&self, s: &mut Score, q: &Parts, t: f32, open: bool) {
         for (i, b) in q.clasp.into_iter().enumerate() { s.over_from(b, t, 0.2); s.go(b, Dof::RY, t + 0.06 * i as f32, 0.22, if open { [-58.0, 58.0][i] } else { 0.0 }, if open { Ease::Out } else { Ease::Hit }); }
@@ -454,8 +456,7 @@ impl Neck {
         s.go(q.carbons[0], Dof::Y, t, 0.10, 0.0, Ease::Out);
         s.go(q.carbons[1], Dof::Y, t, 0.10, 0.0, Ease::Out);
         for b in [q.arc, q.shine] { let l = lamp_of(rig, b); s.lamp_from(l, t - 0.04, 0.02); s.lamp(l, t, 0.02, bright); s.lamp(l, t + 0.03, long, 0.0); }
-        s.fx(t, 0.10, Fx::Arc, Spot::On(q.arc, Vec3::ZERO), [0.0, -1.0, 0.3], 0.7);
-        s.fx(t, 0.08, Fx::Crackle, Spot::On(q.arc, Vec3::ZERO), [0.0, 1.0, 0.0], 0.6);
+        s.fx(t, 0.10, Fx::Crackle, Spot::On(q.arc, Vec3::ZERO), [0.0, -0.3, 1.0], 0.8);
         s.sound(t, "arm.mill.head.carbon", Spot::On(q.arc, Vec3::ZERO), 0.5, s.dice.clone().range(0.9, 1.2));
     }
 }

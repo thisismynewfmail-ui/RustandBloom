@@ -330,6 +330,11 @@ pub fn soft(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
+/// The clock that a limb goes by in a habit. When somebody beside it has been taken it stands still for two seconds; and makes up for it afterwards.
+pub fn clock(now: &Now) -> f32 {
+    let lost = now.clocks.lost;
+    now.clock - if lost < 0.0 { 0.0 } else if lost < 2.0 { lost } else { 2.0 * (1.0 - ((lost - 2.0) / 38.0).min(1.0)) }
+}
 /// How long ago a place was emptied, as a share of the way from held to open: 0 somebody is in it, 1 nobody.
 pub fn empty(now: &Now, n: usize) -> f32 {
     let e = now.clocks.empty;
@@ -377,8 +382,10 @@ pub fn alive(rig: &Rig, p: &mut Pose, now: &Now, n: usize) {
     let fear = Oil::of(now, n).fear;
     let quiet = soft((m.mute - 0.62) / 0.16);
     // ---- the beads
-    let blink = 0.55 + 0.45 * (c * 0.9).sin();
-    for (i, v) in [(0, if awake { 1.0 - quiet } else { 0.0 }), (1, if awake { quiet * (0.55 + 0.45 * blink) } else { 0.0 }), (2, if m.there && !m.on { 0.8 } else { 0.0 })] {
+    let blink = (0.55 + 0.45 * (c * 0.9).sin()) * (1.0 - 0.5 * m.talk);
+    // (and while she speaks it speaks with her)
+    let says = 1.0 - 0.55 * m.talk * soft(stir(c * 7.0, seed ^ 53) * 1.6);
+    for (i, v) in [(0, if awake { (1.0 - quiet) * says } else { 0.0 }), (1, if awake { quiet * (0.55 + 0.45 * blink) } else { 0.0 }), (2, if m.there && !m.on { 0.8 } else { 0.0 })] {
         if let Some(l) = q.bead[i] { p.lamp[l] *= v * (1.0 - gone); }
     }
     // ---- the oil
@@ -431,6 +438,9 @@ pub fn alive(rig: &Rig, p: &mut Pose, now: &Now, n: usize) {
     p.turn(q.seat, Vec3::Z, is * (lean(seed) * off + stir(c * 0.15, seed ^ 31) * 1.1 * (1.0 - off)));
     p.turn(q.seat, Vec3::Y, is * stir(c * 0.17, seed ^ 37) * 2.4 * (1.0 - off));
     if fear > 0.5 && awake { p.slide(q.seat, Vec3::new(stir(c * 13.0, seed ^ 43), 0.0, stir(c * 12.0, seed ^ 47)) * 0.0012 * fear); }
+    // (it hurts: now and then all of it jerks to one side, and the collar holds)
+    let hurts = soft((m.pain - 0.25) / 0.4) * if awake { is } else { 0.0 };
+    if hurts > 0.0 { let x = (c * 0.9).rem_euclid(1.0); let k = soft(x / 0.06) * (1.0 - soft((x - 0.10) / 0.5)) * hurts; p.turn(q.seat, Vec3::Z, 5.0 * k * if (c * 0.9).floor() as i64 & 1 == 0 { 1.0 } else { -1.0 }); p.turn(q.seat, Vec3::X, 3.0 * k); }
 }
 /// How far forward a head hangs that has been switched off, in degrees; and to which side.
 const SUNK: f32 = -9.0;
@@ -655,7 +665,8 @@ pub trait Limb {
     /// Where one sees it, for eyes that have to watch it.
     fn at(&self, rig: &Rig) -> Spot;
     // ---- what only some of them have
-    /// The collar comes to the hands, or whatever carries it does, and says when it is there: a neck that bows, a place that slides out.
+    /// The collar comes to the hands, or whatever carries it does, and says when it is there: a neck that bows, a place that slides out. To be filled or emptied; and so that somebody can
+    /// see to her, or wipe her face.
     fn comes(&self, _s: &mut Score, _rig: &Rig, _j: &Job, t: f32) -> f32 { t }
     /// And goes back, with somebody in it or with nobody.
     fn goes(&self, _s: &mut Score, _rig: &Rig, _j: &Job, t: f32) -> f32 { t }
@@ -669,6 +680,8 @@ pub trait Limb {
     fn undoes(&self, _s: &mut Score, _rig: &Rig, _j: &Job, t: f32) -> f32 { t }
     /// A lead (0 at the nape, 1 under the jaw) is being drawn, from `t` on for so long: whoever has a hand may help, or hold on to the sleeve.
     fn helps(&self, _s: &mut Score, _rig: &Rig, _j: &Job, _lead: usize, _t: f32, _long: f32) {}
+    /// She has been torn out of it at `t`: what it does then, and until when. As a rule it falls where it is; a neck that nobody holds up any more goes down with it.
+    fn bereft(&self, s: &mut Score, rig: &Rig, _j: &Job, t: f32) -> f32 { self.lies(s, rig, 0.0, t, 0.35) }
     /// Somebody goes over the face with a cloth from `t` until then: it holds itself out of the way.
     fn aside(&self, _s: &mut Score, _rig: &Rig, _j: &Job, _t: f32, _until: f32) {}
 }
@@ -1013,7 +1026,9 @@ fn is_torn(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     s.fx(t, 0.26, Fx::Crackle, Spot::On(q.seat, Vec3::Y * 0.05), [0.0, 1.0, 0.0], 1.2);
     s.fx(t, 0.30, Fx::Gush, Spot::On(q.seat, Vec3::Y * 0.03), (way * 0.7 + Vec3::Y * 0.5).into(), 0.5);
     if on { s.power(who, t, 0.0, Some(2.0)); s.power(who, t + 0.10, 0.2, Some(0.5)); s.say(t + 0.15, Voice::Head, "torn"); }
-    s.perch(who, t, 0.42, Spot::On(q.seat, way * 0.75 + Vec3::Y * 0.12), Quat::from_axis_angle(way.cross(Vec3::Y).normalize_or(Vec3::X), -0.5), Ease::Out);
+    // (from there on she has nothing to do with it any more, wherever it goes)
+    let was: Vec3 = rig.solve(&rig.still(), &[]).bones[q.seat as usize].translation.into();
+    s.perch(who, t, 0.42, Spot::At(was + way * 0.75 + Vec3::Y * 0.12), Quat::from_axis_angle(way.cross(Vec3::Y).normalize_or(Vec3::X), -0.5), Ease::Out);
     q.beads(s, t, 0.05, 3);
     // two of them stay bent out; the third only stands open
     let whole = d.below(3);
@@ -1046,8 +1061,8 @@ fn is_torn(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     s.go(q.seat, Dof::Z, t, 0.4, 0.0, Ease::Snap);
     s.go(q.seat, Dof::X, t, 0.4, 0.0, Ease::Snap);
     // what the limb was doing is cut off where it was
-    limb.lies(s, rig, 0.0, t + d.range(0.0, 0.15), 0.35);
-    s.end(t + d.range(1.3, 1.7));
+    let e = limb.bereft(s, rig, j, t + d.range(0.0, 0.15));
+    s.end(e.max(t + d.range(1.3, 1.7)));
 }
 
 /// A rod beside the nape is pressed by three millimetres. The limb runs down first and stays where it is; then it sinks. The face goes out, one eye last.
@@ -1169,13 +1184,14 @@ fn is_mended(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     q.beads(s, 0.0, 0.0, if !on { 2 } else if m.mute > 0.7 { 1 } else { 0 });
     limb.lies(s, rig, 1.0, 0.0, 0.0);
     s.fight(who, 0.0, 0.1, if on { 0.3 } else { 0.0 });
-    // ---- tipped, in two goes
+    // ---- it comes to whoever is to do it; and she is tipped, in two goes
     limb.lies(s, rig, 0.0, 0.1, 0.9 * k);
-    s.go(q.seat, Dof::RX, 0.15, 0.6 * k, -14.0, Ease::Oil);
-    s.go(q.seat, Dof::RX, 0.15 + 0.75 * k, 0.45 * k, -25.0, Ease::Notch(2));
-    s.sound(0.3, "arm.mill.head.ring", q.home(), 0.3, 0.8);
-    if on { s.sees(who, 0.3, Some(Spot::On(q.seat, Vec3::new(0.0, -1.2, -0.9)))); }
-    let mut t = 1.5 * k;
+    let t = limb.comes(s, rig, j, 0.12) - 0.12;
+    s.go(q.seat, Dof::RX, t + 0.15, 0.6 * k, -14.0, Ease::Oil);
+    s.go(q.seat, Dof::RX, t + 0.15 + 0.75 * k, 0.45 * k, -25.0, Ease::Notch(2));
+    s.sound(t + 0.3, "arm.mill.head.ring", q.home(), 0.3, 0.8);
+    if on { s.sees(who, t + 0.3, Some(Spot::On(q.seat, Vec3::new(0.0, -1.2, -0.9)))); }
+    let mut t = t + 1.5 * k;
     // ---- one contact after another, in whatever order
     let mut order = [0usize, 1, 2, 3];
     d.shuffle(&mut order);
@@ -1220,8 +1236,9 @@ fn is_mended(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     s.go(q.seat, Dof::RX, t, 0.7 * k, 0.0, Ease::Oil);
     s.deed(t + 0.4, Deed::Serve(0));
     if on { s.sees(who, t + 0.5 * k, Some(Spot::Of(user(rig), J::Face, Vec3::ZERO))); s.say(t + 0.9 * k, Voice::Head, "mend"); }
-    let e = limb.lies(s, rig, if on { 1.0 } else { 0.0 }, t + 0.2, 0.9 * k);
-    s.end(e.max(t + 1.3));
+    let t = limb.goes(s, rig, j, t + 0.7 * k);
+    let e = limb.lies(s, rig, if on { 1.0 } else { 0.0 }, t - 0.4, 0.9 * k);
+    s.end(e.max(t + 0.6));
 }
 
 /// Somebody goes over her face with a cloth, for as long as they like (`much` seconds; six if nothing is said). The limb holds itself out of the way.
@@ -1233,18 +1250,20 @@ fn is_wiped(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
     let on = awake(j);
     s.mine(q.seat);
     limb.lies(s, rig, if on { 1.0 } else { 0.0 }, 0.0, 0.0);
-    limb.aside(s, rig, j, 0.0, long);
+    let t0 = limb.comes(s, rig, j, 0.05) - 0.05;
+    let long = long + t0;
+    limb.aside(s, rig, j, t0, long);
     s.fight(who, 0.0, 0.1, if on { 0.2 } else { 0.0 });
     let glad = m.glad > 0.3 && on;
     if on {
         s.sees(who, 0.0, Some(Spot::Of(user(rig), J::HandR, Vec3::ZERO)));
-        for e in 0..2 { s.lid(who, e, 0.5, 0.02, Some(1.0)); s.lid(who, e, 0.55 + 0.05 * e as f32, 0.25, Some(0.0)); }
+        for e in 0..2 { s.lid(who, e, t0 + 0.5, 0.02, Some(1.0)); s.lid(who, e, t0 + 0.55 + 0.05 * e as f32, 0.25, Some(0.0)); }
     } else {
         s.set(q.seat, Dof::RX, SUNK);
         s.set(q.seat, Dof::Y, -0.016);
     }
     // the cloth pushes: to and fro, and round; whoever likes it leans into it
-    let mut t = 0.7;
+    let mut t = t0 + 0.7;
     let mut side = d.sign();
     while t < long - 0.8 {
         let one = d.range(0.35, 0.75);
@@ -1270,7 +1289,8 @@ fn is_wiped(s: &mut Score, rig: &Rig, j: &Job, limb: &dyn Limb) {
         s.say(t + 0.7, Voice::Head, "wiped");
     }
     s.deed(t + 0.5, Deed::Serve(0));
-    s.end(long.max(t + 1.0));
+    let t = limb.goes(s, rig, j, t + 0.6);
+    s.end(long.max(t + 0.45));
 }
 
 /// Something to point at: for whoever wants an arm to look where somebody looks.
@@ -1357,6 +1377,13 @@ mod tests {
                 assert_eq!((see(0.0), see(s.long)), (was, is), "{}: {what}", m.id);
             }
         }
+    }
+    /// Somebody beside it has been taken: for two seconds it does not move at all. And after a while it has lost no time by that.
+    #[test]
+    fn for_two_seconds_nothing_moves() {
+        let at = |clock: f32, lost: f32| super::clock(&Now { clock, clocks: Clocks { lost, ..Default::default() }, ..Default::default() });
+        assert_eq!((at(100.0, -1.0), at(101.5, 1.5), at(102.0, 2.0)), (100.0, 100.0, 100.0));
+        assert!((at(140.0, 40.0) - 140.0).abs() < 1e-3 && (0..400).all(|i| { let t = i as f32 * 0.1; let d = at(100.0 + t + 0.1, t + 0.1) - at(100.0 + t, t); (-1e-3..0.12).contains(&d) }));
     }
     /// Out of what it does by itself into what is asked of it, and back again: nothing jumps, however it stood and whatever has become of whoever is in it.
     #[test]

@@ -602,6 +602,8 @@ impl Society {
                     Change::Sold => format!("Sold{}", if p.by == 0 { " to somebody else".into() } else if d.owner == p.by { by(p.by, "to") } else { by(p.by, "by") }),
                     Change::Freed => format!("The papers torn up{}", by(p.by, "by")),
                     Change::Scrapped => format!("Taken to pieces{}", by(p.by, "by")),
+                    Change::Pressed => format!("{}{}", capital(d.block().filter(|q| q.when == p.when).map_or("pressed", |q| q.how.done())), by(p.by, "by")),
+                    Change::Opened => format!("Cut open again{}", by(p.by, "by the leave of")),
                     // (of the one who was there it is said that there is another; and of that one, out of whom it was made)
                     Change::Copied => match d.twin().filter(|t| t.second && (p.when - t.when).abs() < 60.0).and_then(|t| t.others.first()) {
                         Some(o) => format!("Made, out of {}{}", self.people.get(*o as usize).map_or("somebody".into(), |q| q.name()), by(p.by, "for")),

@@ -135,7 +135,7 @@ fn part_dict(l: Lump) -> VarDictionary {
 /// A head with somebody in it, as a slot would show it. Behind the eyes of whoever is switched off it is dark, and that is another picture
 /// (`form::Figure::lump` goes by whether there is anybody in it).
 fn head_dict(d: &Droid) -> VarDictionary {
-    let l = Lump::from(d.head);
+    let l = d.ticket();
     let mut q = part_dict(l);
     if !d.on {
         q.set("lump", note(&Lump { limb: Limb { soul: 0, ..d.head }, ..l }));
@@ -157,6 +157,7 @@ pub fn about(p: &Person, d: &mut VarDictionary) {
     d.set("dread", q.dread);
     d.set("bears", bears(q.dread));
     d.set("body", q.describe().as_str());
+    d.set("pressed", q.block().map_or("", |b| b.how.word()));
     d.set("tall", q.tall());
     d.set("height", q.tall() * 100.0);
     d.set("wears", q.class().wears() && q.torso.is_some());
@@ -211,7 +212,9 @@ impl Board {
                     last.push((ask.0, form::loose(&l)));
                     last.len() - 1
                 });
-                if tx.send((ask, drawn(&last[k].1, l.limb.seat, l.on.iter().any(|o| o.is_some()), ask.1, ask.2))).is_err() {
+                // (what has been pressed is as broad as it is long, whatever it was)
+                let (seat, whole) = if l.pressed.is_some() { (Seat::Torso, false) } else { (l.limb.seat, l.on.iter().any(|o| o.is_some())) };
+                if tx.send((ask, drawn(&last[k].1, seat, whole, ask.1, ask.2))).is_err() {
                     return;
                 }
             }

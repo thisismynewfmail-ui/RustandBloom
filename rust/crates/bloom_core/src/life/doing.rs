@@ -625,6 +625,21 @@ impl Stage {
         let you = if by > PLAYER { self.soc.p(by).given.clone() } else { "you".into() };
         self.one_of(id, &v).replace("{name}", &self.soc.p(id).given).replace("{you}", &you)
     }
+    /// When what is so has been said, now and then something of their own comes after it: the more so, the more there is to them. Nothing in it is ever to be against what they have just
+    /// said: `not` is what must not be in it. (Whoever has given up talking says no more than they have to.)
+    fn aside(&mut self, id: Id, by: Id, make: &str, about: &str, not: &[&str]) -> String {
+        let q = self.soc.p(id);
+        if q.perch.as_ref().is_some_and(|k| k.mute > 0.6) {
+            return String::new();
+        }
+        let own = station::lines(make).iter().any(|l| l.about == about);
+        let odd = hash01(self.soc.seed, &[id as i64, by as i64, (self.time * 10.0) as i64, 0xA51D]);
+        if !own || odd > (0.34 + 0.22 * q.nature().temper.extra).clamp(0.12, 0.6) {
+            return String::new();
+        }
+        let l = self.a_word(id, by, make, about);
+        if l.is_empty() || not.iter().any(|n| l.contains(n)) { String::new() } else { format!(" {l}") }
+    }
     /// Somebody has knocked on the inside: whoever is nearest to the door comes down, turns the key, and sees who it is.
     pub(super) fn somebody_comes(&mut self, l: Place, door: Vec3, by: Id) {
         let eye = self.shade(by).map_or(door, |s| s.eye);
@@ -684,10 +699,13 @@ impl Stage {
                         (Some(l), "way") => self.soc.which_way_it_goes(l),
                         (Some(l), _) => self.soc.on_the_books(l),
                     };
-                    let more = here.filter(|_| m.glad > 0.3 && what == "way").and_then(|l| self.soc.why_that_is(l));
+                    let more = here.filter(|_| m.glad > 0.3 && what == "way").and_then(|l| self.soc.why_that_is(l)).map(|b| format!(" {b}"));
                     w.much = n;
                     note = text.clone();
-                    w.after.push(says(more.map_or(text.clone(), |b| format!("{text} {b}"))));
+                    // (and nothing that is not so: whether it goes up, or down, or whether anybody has stayed away)
+                    let not: &[&str] = match what { "way" if n > 1.0 => &["goes down", "Down."], "way" if n < -1.0 => &["goes up", "good day"], "way" => &["goes ", "good day", "Down."], _ => &["has not come"] };
+                    let more = more.unwrap_or_else(|| self.aside(id, by, make, what, not));
+                    w.after.push(says(text + &more));
                 }
                 "print" => {
                     let l = here?;
@@ -695,11 +713,13 @@ impl Stage {
                     let (house, day) = (self.soc.house_of(l), self.soc.clock.date());
                     w.after.push(After::Gives(Box::new(Stack { text: Some(format!("{house}\n{day}\n\n{}\n\n{}", text.replace(". ", ".\n"), given)), ..Stack::new(item::goods(p::LETTER), 1) })));
                     w.after.push(After::Reads("It holds the page out to you between its teeth.".into()));
+                    if !quiet { w.after.push(After::Says(self.a_word(id, by, make, "print"), 0.45)) }
                 }
                 "find" => match self.soc.whom_it_finds(id, by, &mut r) {
                     Some((of, text)) => {
                         note = text.clone();
-                        w.after.push(says(text));
+                        let more = self.aside(id, by, make, "find", &[]);
+                        w.after.push(says(text + &more));
                         if by > PLAYER { self.soc.told_where(by, of, id) }
                     }
                     None => { w.what = "none"; w.after.push(After::Says(self.a_word(id, by, make, "none"), 0.5)); }
@@ -724,9 +744,14 @@ impl Stage {
                     if by == PLAYER && self.stack_in_hand().is_none() { w.what = "naught"; w.much = 0.0 }
                     let text = if w.what == "naught" { "Nothing comes to nothing.".into() } else { text };
                     note = text.clone();
-                    w.after.push(says(text));
+                    let more = self.aside(id, by, make, w.what, &["yesterday"]);
+                    w.after.push(says(text + &more));
                 }
-                "naught" => { note = "Nothing comes to nothing.".into(); w.after.push(says(note.clone())); }
+                "naught" => {
+                    note = "Nothing comes to nothing.".into();
+                    let more = self.aside(id, by, make, "naught", &[]);
+                    w.after.push(says(note.clone() + &more));
+                }
                 "sale" | "short" | "refuse" | "count" | "thief" => {
                     let text = self.a_word(id, by, make, what).replace("{n}", &coins(much));
                     note = text.clone();
@@ -741,13 +766,16 @@ impl Stage {
                     if again > 1 { w.what = "twice" }
                     let text = if w.what == "twice" { self.a_word(id, by, make, "twice") } else { self.soc.way_there(q.pos.into(), to) };
                     note = text.clone();
-                    if !quiet { w.after.push(After::Says(text, 0.55)) }
+                    let more = if w.what == "way" { self.aside(id, by, make, "way", &[]) } else { String::new() };
+                    if !quiet { w.after.push(After::Says(text + &more, 0.55)) }
                 }
                 "hour" => {
                     let h = self.soc.clock.hour();
                     w.much = ((h.floor() as i32 + 11) % 12 + 1) as f32;
                     note = format!("It has struck {}.", number(w.much as i32));
-                    if !quiet { w.after.push(After::Says(note.clone(), 0.5)) }
+                    // (not everybody has time, and it is not always late)
+                    let more = self.aside(id, by, make, "hour", if (6.0..17.0).contains(&h) { &["late"] } else { &[] });
+                    if !quiet { w.after.push(After::Says(note.clone() + &more, 0.5)) }
                 }
                 "always" | "lost" => { note = self.a_word(id, by, make, what); if !quiet { w.after.push(After::Says(note.clone(), 0.5)) } }
                 _ => {}
@@ -759,7 +787,8 @@ impl Stage {
                 let (how, text, n) = self.at_the_door(id, by, house, m.fear);
                 (w.what, w.much) = (how, n as f32);
                 note = text.clone();
-                w.after.push(says(text));
+                let more = if matches!(how, "answer" | "nobody") { self.aside(id, by, make, how, &[]) } else { String::new() };
+                w.after.push(says(text + &more));
                 if matches!(how, "answer" | "night" | "friend") && n > 0 { w.after.push(After::Knocks(l, self.stands_at(by))) }
                 if quiet && by == PLAYER && how == "answer" { w.after.push(After::Reads(format!("{} plates come down.", super::handle::capital(&number(n as i32))))) }
             }
@@ -774,8 +803,9 @@ impl Stage {
                         let text = if ninth { self.soc.truth_about(by) } else { PLATES[n as usize - 1].to_string() };
                         (w.what, w.much) = (if ninth { "ninth" } else { what }, if ninth { 9.0 } else { n as f32 });
                         note = text.clone();
+                        let more = self.aside(id, by, make, w.what, &[]);
                         // (the ninth is said by whoever says nothing else any more)
-                        w.after.push(if ninth { After::Says(text, 0.5) } else { says(text) });
+                        w.after.push(if ninth { After::Says(format!("{more} {text}").trim().to_string(), 0.5) } else { says(text + &more) });
                         self.takes_to_heart(by, n, ninth);
                         if grown && !ninth && r.chance(0.04) {
                             // it has to be fetched up again first
@@ -1748,10 +1778,11 @@ mod tests {
         assert!(!told.note.is_empty() && st.soc.p(id).memory.iter().any(|m| m.by == who) && st.soc.p(id).tie(who).is_some());
         let serves = st.heads.busy.now.iter().find(|u| u.doing.prop == q.id).map(|u| u.serves).expect("it is about it");
         assert!(serves > 1.5 && serves < secs, "{serves} of {secs}");
-        assert!(!heard(&st).contains(&told.note), "it is said before it has been read");
+        let said = |st: &Stage| heard(st).iter().any(|h| h.contains(&told.note));
+        assert!(!said(&st), "it is said before it has been read");
         st.get_mut(who).expect("there").plan.push_front(Step::Wait(60.0));
         go_on(&mut st, serves + 0.3);
-        assert!(heard(&st).contains(&told.note), "{:?} and not {:?}", heard(&st), told.note);
+        assert!(said(&st), "{:?} and not {:?}", heard(&st), told.note);
         // ---- and whoever has walked off has paid, and has heard nothing
         go_on(&mut st, secs);
         st.events.clear();
@@ -1759,7 +1790,7 @@ mod tests {
         let next = st.soc.p(who).memory.iter().filter(|m| m.by == id).map(|m| m.note.clone()).collect::<Vec<_>>();
         st.get_mut(who).expect("there").pos = Vec3::new(4.5, 64.0, 16.5);
         go_on(&mut st, 9.0);
-        assert!(st.soc.p(who).coins == 3.0 && !heard(&st).iter().any(|h| next.contains(h)), "{:?}", heard(&st));
+        assert!(st.soc.p(who).coins == 3.0 && !heard(&st).iter().any(|h| next.iter().any(|n| h.contains(n.as_str()))), "{:?}", heard(&st));
     }
 
     /// Whoever it is that asks, it is the same door: the box by the front door says the same to somebody who lives there next door as it does to the player.
@@ -1778,7 +1809,9 @@ mod tests {
             go_on(&mut st, 4.5);
             said.push(st.events.iter().find_map(|e| match e { Event::Say { who, to, text, .. } if *who == id && *to == by => Some(text.clone()), _ => None }).expect("an answer"));
         }
-        assert_eq!(said[0], said[1]);
+        // (what comes after that is a matter of who is asking, and of the moment)
+        let first = |s: &String| s.split_inclusive('.').next().map(str::to_string);
+        assert_eq!(first(&said[0]), first(&said[1]));
         assert!(st.soc.p(id).perch.as_ref().is_some_and(|k| k.done >= 2));
         // and a child is told the hour, and nobody shuts anybody's eyes for one
         let c = st.soc.clock;

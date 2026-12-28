@@ -74,6 +74,9 @@ struct One {
     necks: Vec<(u16, Affine3A)>,
     heads: [Option<Seated>; 6],
     clocks: Clocks,
+    /// and each of its places by itself: since when eyes have rested on that face, and since when somebody has been in it, or nobody (0: longer ago than anybody remembers)
+    stares: [f32; 6],
+    sits: [f32; 6],
     running: Option<Running>,
     state: f32,
     /// how it stood when it was last worked out, and when it last turned to something else; and how long ago that was
@@ -261,7 +264,7 @@ impl Heads {
         let Some(make) = station::by_id(make) else { return };
         let spec = berths::spec_of(q);
         self.all.insert(q.id, One {
-            prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
+            prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), stares: [-999.0; 6], sits: [0.0; 6], running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
             seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false, dealt: vec![], lies: vec![], shells: vec![], real: false, light: Vector4::ZERO, burns: vec![], ear: Ear::default(), hums: vec![],
         });
     }
@@ -277,15 +280,18 @@ impl Heads {
             let foot = Vec3::new(mid.x, o.pos.y, mid.z);
             let near = you.here && (you.pos - foot).length() < COMES || cast.near(foot, COMES).any(|v| (v.0.y - foot.y).abs() < 2.2);
             // (one's own eyes, and everybody else's)
-            let stared = o.seats.iter().flatten().any(|s| {
+            let rests = |s: &(Id, Affine3A, Mask)| {
                 let face = s.1.transform_point3(Vec3::new(0.0, 0.2, -0.18));
                 let d = face - cam;
                 d.length() < 7.0 && d.normalize_or(Vec3::X).dot(facing.normalize_or(Vec3::NEG_Z)) > 1.0 - 0.012 - 0.02 / d.length().max(1.0) || cast.looked_at(face, 5.0, s.0)
-            });
+            };
+            let stared = o.seats.iter().flatten().any(rests);
+            let each: [bool; 6] = std::array::from_fn(|i| o.seats[i].as_ref().is_some_and(rests));
             let lost = taken.iter().any(|t| (t.0 - o.pos).length() < 8.0);
             let tick = |c: &mut f32, on: bool| *c = if on { if *c < 0.0 { 0.0 } else { *c + dt } } else if *c >= 0.0 { -dt } else { *c - dt };
             tick(&mut o.clocks.near, near);
             tick(&mut o.clocks.stare, stared);
+            for (c, on) in o.stares.iter_mut().zip(each) { tick(c, on) }
             tick(&mut o.clocks.empty, o.heads.iter().all(|h| h.is_none()));
             if lost { o.clocks.lost = 0.0 } else if o.clocks.lost >= 0.0 { o.clocks.lost += dt; if o.clocks.lost > 600.0 { o.clocks.lost = -1.0 } }
         }
@@ -298,6 +304,9 @@ impl One {
         let mut now: [Option<Seated>; 6] = [None; 6];
         for s in seated.iter().filter(|s| s.prop == self.prop && s.place < 6) {
             now[s.place as usize] = Some(*s);
+        }
+        for i in 0..6 {
+            if self.met && self.heads[i].map(|h| h.id) != now[i].map(|h| h.id) { self.sits[i] = 1e-3 } else if self.sits[i] > 0.0 { self.sits[i] += dt }
         }
         self.heads = now;
         if !std::mem::replace(&mut self.met, true) && now.iter().all(|h| h.is_none()) {
@@ -356,6 +365,7 @@ impl One {
                 *m = Mind { gaze: cast.gaze(h.id).map(|g| back.transform_point3(g)), ..h.mind };
             }
         }
+        for (i, m) in now.heads.iter_mut().enumerate() { (m.stare, m.since) = (self.stares[i], self.sits[i]) }
         let run = self.running.as_ref();
         if let Some(r) = run {
             throat::meanwhile(&mut now, self.make, &r.score, &r.doing.job);
