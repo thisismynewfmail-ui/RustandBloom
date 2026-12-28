@@ -140,7 +140,9 @@ pub enum Verb { Talk, Trade, Search, Tend, Free, Sit, Sleep, Eat, Drink, Read, P
     /// whoever one has with one, and has the papers for, sees to it (`duty`)
     Send,
     /// something to stop a hole with, a length of wire, an oil can: what can be done on the spot for somebody who was made (`spark`)
-    Patch }
+    Patch,
+    // what only somebody can do who is in it (`doing`): show one the way, print a page, start when one taps on the glass
+    Way, Print, Tap }
 impl Verb {
     pub fn text(self) -> &'static str {
         match self {
@@ -163,6 +165,7 @@ impl Verb {
             Verb::Down => "Put down", Verb::In => "Put in", Verb::Out => "Take out", Verb::On => "Put it on",
             Verb::Bench => "See what can be mended", Verb::Choose => "See who is for sale", Verb::Sift => "See what there is", Verb::Send => "Have it seen to",
             Verb::Patch => "Stop the leaks",
+            Verb::Way => "Ask the way", Verb::Print => "Have a page of it", Verb::Tap => "Tap on the glass",
         }
     }
     /// What the arms do meanwhile, and for how many seconds.
@@ -186,6 +189,8 @@ impl Verb {
             Verb::Train => (Act::Punch, 1.2),
             Verb::Ring => (Act::Wave, 0.8),
             Verb::Send => (Act::Point, 1.2),
+            Verb::Tap => (Act::Push, 0.5),
+            Verb::Print => (Act::PickUp, 0.6),
             Verb::Groom | Verb::Wear | Verb::Smell | Verb::Breathe | Verb::Smoke => (Act::FixHair, 1.4),
             _ => return None,
         })
@@ -757,6 +762,7 @@ impl Stage {
         }
         let who = self.soc.p(seen[0]).given.clone();
         self.toast(Tone::Warn, format!("{who} saw that."));
+        self.the_till_has_seen_it(PLAYER, &seen);
     }
 
     /// Hand something to the player, or drop it at their feet.
@@ -1549,6 +1555,10 @@ impl Stage {
             Verb::Knock => {
                 self.events.push(Event::Sound { name: "knock", at, loud: 0.8 });
                 self.noises.push(Noise { at, loud: 16.0, by: PLAYER, dire: false, plea: Plea::None });
+                if self.answers_the_door(at) {
+                    // (there is somebody in the wall whose work that is, and it is they who call whoever is in)
+                    return Then::Nothing;
+                }
                 let eye = self.you.eye;
                 let inside = self.near(at, 14.0).find(|q| q.kind == Being::Person && !q.head).map(|q| q.id);
                 if let Some(w) = inside {
@@ -1561,8 +1571,7 @@ impl Stage {
                         a.plan.push_front(Step::Go { to, ok: 1.4, pace: Pace::Walk });
                     }
                 }
-                let said = self.answers_the_door(at);
-                Then::Say(said.unwrap_or_else(|| if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() }))
+                Then::Say(if inside.is_some() { "Footsteps, somewhere inside.".into() } else { "Nobody answers.".into() })
             }
             Verb::Pick => {
                 if self.me().bag.count(LOCKPICK) == 0 {
@@ -1830,6 +1839,10 @@ impl Stage {
         t.trust = (t.trust + 0.01).min(1.0);
         t.known = (t.known + 0.02).min(1.0);
         self.events.push(Event::Sound { name: "coin", at: self.you.pos + Vec3::Y, loud: 0.4 });
+        if let (false, Box_::Lot(..)) = (selling, shop) {
+            // (and where there is somebody in the till it goes through her hand)
+            if let Some(q) = self.till_by(self.you.pos) { self.asks_for(PLAYER, &q, "sale", bill, None); }
+        }
         Ok(bill)
     }
     /// A present. They remember who gave it and what it was worth.

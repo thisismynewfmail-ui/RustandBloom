@@ -30,10 +30,23 @@ pub struct V {
     pub c: [u8; 4],
 }
 
+/// What a stretch of hair is, for whoever has to take a head apart again (`droid::pieces`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hair {
+    /// what the locks are sewn to
+    Sewn,
+    /// one lock of it
+    Lock,
+    /// a ribbon, a comb: whatever has been tied into it
+    Tied,
+}
+
 /// Unindexed quads while building; welded at the end.
 #[derive(Default, Clone)]
 pub struct Builder {
     pub v: Vec<V>,
+    /// which of it is hair: from which corner to which. Nothing that is drawn goes by it
+    pub hair: Vec<(u32, u32, Hair)>,
 }
 
 /// Finished, indexed surface.
@@ -79,6 +92,10 @@ impl Unwrap {
 }
 
 impl Builder {
+    /// Everything since `from` is that sort of hair.
+    pub fn is_hair(&mut self, from: usize, what: Hair) {
+        self.hair.push((from as u32, self.v.len() as u32, what));
+    }
     /// Counter-clockwise when seen from outside.
     pub fn quad(&mut self, a: V, b: V, c: V, d: V) {
         self.v.extend_from_slice(&[a, b, c, d]);

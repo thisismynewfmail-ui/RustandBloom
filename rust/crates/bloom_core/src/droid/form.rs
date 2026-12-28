@@ -22,6 +22,8 @@ use crate::rng::Rng;
 use glam::{Quat, Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+pub use super::pieces::{kit_of, HeadKit, Strokes};
+
 /// What there is to see of an android, or of a piece of one: enough to build it from on another thread.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Figure {
@@ -120,18 +122,18 @@ fn hair(l: &Limb, cast: &Cast) -> Option<(&'static wig::Wig, Rgb)> {
 }
 
 /// Every face of an android catches the light by itself: they are cut, not grown. Degrees, as `Builder::finish` takes them.
-const FACET: f32 = 2.0;
+pub(super) const FACET: f32 = 2.0;
 
-struct Made {
-    body: Builder,
-    face: Builder,
-    atlas: Canvas,
-    shape: Shape,
-    rest: Rest,
+pub(super) struct Made {
+    pub body: Builder,
+    pub face: Builder,
+    pub atlas: Canvas,
+    pub shape: Shape,
+    pub rest: Rest,
 }
 
 /// Build whatever there is of it, in whatever it has on.
-fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
+pub(super) fn make(f: &Figure, look: Option<&PersonLook>, seed: u64) -> Made {
     let none = Outfit::default();
     let o = look.map_or(&none, |p| &p.outfit);
     let shown = |s: Slot| o.get(s).filter(|_| goes_on(f, s));
@@ -217,7 +219,7 @@ fn mask(f: &Figure, seed: u64) -> Option<Box<Mask>> {
     f.head.map(|head| Box::new(Mask { head, cast: f.cast, on: f.on, charge: f.charge, dread: f.dread, seed: seed ^ head.seed as u64 }))
 }
 /// A `FaceLook` that is all mask.
-fn face_of(f: &Figure, seed: u64) -> FaceLook {
+pub(super) fn face_of(f: &Figure, seed: u64) -> FaceLook {
     FaceLook {
         skin: Rgb::hex(0xD9D6D5), hair: Rgb::BLACK, iris: [Rgb::BLACK; 2], male: false, age: 26.0, eye_w: 1.0, eye_h: 1.0, eye_gap: 0.0, tilt: 0.0, lash: 0.0, brow: 0.0, arch: 0.0, nose: 0.0, lip: 0.0, freckle: 0.0, liner: 0.0,
         shadow: None, lipstick: None, stubble: 0.0, mole: None, marks: vec![], seed, mask: mask(f, seed),

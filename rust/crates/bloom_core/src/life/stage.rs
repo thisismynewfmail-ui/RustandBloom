@@ -834,7 +834,7 @@ impl Stage {
     pub fn puppets(&self) -> Vec<Puppet> {
         self.live.iter().flatten().map(|a| self.puppet(a)).collect()
     }
-    fn puppet(&self, a: &Live) -> Puppet {
+    pub(super) fn puppet(&self, a: &Live) -> Puppet {
         let q = self.soc.p(a.id);
         let b = &q.body;
         // what is felt now, over what is felt in general
@@ -1517,6 +1517,8 @@ impl Stage {
                         if of != 0 {
                             s.push_back(Step::Order { of, what: goods(what) });
                         }
+                        // (and where there is a till with somebody in it, that is where one pays)
+                        s.extend(self.steps_to_the_till(at, item::def(goods(what)).value * 1.3));
                         s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                     }
                 } else if let Some(q) = &laid {
@@ -1550,6 +1552,9 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Still));
             }
             Goal::Chat | Goal::Visit | Goal::Court => {
+                if let Some(l) = e.lot.filter(|l| !there && ARCHES[self.soc.arch(*l) as usize].cat == Cat::Home) {
+                    s.extend(self.steps_to_the_bell(a, l));
+                }
                 s.push_back(Step::Go { to, ok: 2.2, pace: Pace::Walk });
                 if e.with > 1 {
                     s.push_back(Step::Talk { who: e.with, turns: if e.goal == Goal::Chat { 6 } else { 9 } });
@@ -1603,11 +1608,12 @@ impl Stage {
                     s.push_back(Step::Go { to: at, ok: 2.6, pace: Pace::Walk });
                     s.push_back(Step::Do { act: Act::LookAround, secs: 3.4, at: None });
                     s.push_back(Step::Go { to: at, ok: 0.7, pace: Pace::Stroll });
+                    let l = e.lot.expect("matched above");
+                    let what = self.soc.lots.get(&l).and_then(|f| f.stock.iter().next().map(|s| s.id)).unwrap_or(goods(p::BREAD));
                     if of != 0 {
-                        let l = e.lot.expect("matched above");
-                        let what = self.soc.lots.get(&l).and_then(|f| f.stock.iter().next().map(|s| s.id)).unwrap_or(goods(p::BREAD));
                         s.push_back(Step::Order { of, what });
                     }
+                    s.extend(self.steps_to_the_till(at, item::def(what).value * 1.3));
                     s.push_back(Step::Do { act: Act::PickUp, secs: 1.2, at: None });
                 } else {
                     s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Walk });
@@ -1756,6 +1762,12 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Hide));
             }
             Goal::Charge => s = self.steps_to_the_wall(a, to, e.lot),
+        }
+        // whoever has been told where that is by somebody in a post on the corner has it pointed out to them first
+        if let Some(l) = e.lot.filter(|_| !there) {
+            for k in self.steps_to_the_post(a, l).into_iter().rev() {
+                s.push_front(k);
+            }
         }
         // a full house has a line outside it
         if let Some(l) = e.lot.filter(|l| !there && matches!(e.goal, Goal::Drinkup | Goal::Fun) && matches!(self.soc.arch(*l), CLUB | CASINO | MUSIC_HALL | THEATRE | TAVERN | INN | NOODLES)) {
@@ -2316,6 +2328,8 @@ impl Stage {
             Step::Tells { who, what } => done = self.tells_it(a, *who, *what, dt),
             Step::Regain { thing } => (want, done) = self.regains(a, *thing, dt),
             Step::Refit { leg } => done = self.puts_on(a, *leg),
+            Step::Ask { prop, at, what, of } => done = self.puts_to(a, *prop, *at, what, *of, dt),
+            Step::Pay { prop, at, price } => done = self.pays_at(a, *prop, *at, *price, dt),
             Step::Board(id) => done = self.board(a, *id),
             Step::Drive(_) => {
                 // (one does that sitting in it)

@@ -36,6 +36,7 @@ pub mod names;
 pub mod nan;
 pub mod nights;
 pub mod paws;
+pub mod pieces;
 pub mod relief;
 pub mod rovers;
 pub mod shell;

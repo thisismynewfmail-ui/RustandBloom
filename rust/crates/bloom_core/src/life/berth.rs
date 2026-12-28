@@ -210,6 +210,8 @@ pub struct Lay {
     pub sees: f32,
     /// where they were, when last looked at
     was: Berth,
+    /// how large the head is: across, from the end of the neck to the crown, and from front to back
+    pub size: Vec3,
     /// where the eyes are, from the end of the neck
     brow: Vec3,
     /// what everybody else has been told: where they are, and where they are off to
@@ -326,6 +328,7 @@ impl Stage {
             foot: pos.y,
             sees: 1.0,
             was: d.berth,
+            size: crate::anim::laid::size(&s),
             brow: Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX),
             told: (pos, Vec3::ZERO),
             wet: false,
@@ -650,6 +653,10 @@ impl Stage {
         }
         self.soc.put_android(a.id, Berth::Free, a.pos.into());
         self.events.push(Event::Sound { name: "click", at: a.pos, loud: 0.6 });
+        if let Berth::Set(q, i) = b {
+            // (out of what had hold of it, and not as that is meant to let go)
+            if let Some(q) = self.the_thing(q, a.pos) { self.torn_from(&q, i, a.id, by) }
+        }
     }
     /// A wheel has gone over it, or has knocked it on ahead.
     pub(super) fn run_over(&mut self, id: Id, by: Id, dir: Vec3, into: f32, mass: f32) {
@@ -894,6 +901,9 @@ impl Stage {
         if trunk != straps {
             return Err(if trunk { format!("There is only room for a head in it, and there is more to {name} than that.") } else { format!("There is nothing to strap {name} in by.") });
         }
+        if !trunk && self.soc.p(id).droid.as_deref().is_some_and(|d| !berths::takes(q.kind, super::doing::head_size(d))) {
+            return Err(format!("{name} is too wide for it. Somebody would have to take something off, and there is nothing left to take off."));
+        }
         let Some(i) = self.room_in(&q, place) else { return Err("There is somebody in it.".into()) };
         let Some(m) = self.seat_in(&q, i, id) else { return Err(format!("{name} would not stay in that.")) };
         self.seated(by, id, &q, i, m);
@@ -922,7 +932,9 @@ impl Stage {
                 a.pos = l.told.0;
             }
         }
-        self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+        if berths::make_of(q.kind).is_none() {
+            self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
+        }
         self.put_to_use(by, id, q);
     }
 
@@ -1235,6 +1247,7 @@ impl Stage {
             }
         }
         self.mind_attended(dt);
+        self.mind_doing(dt);
     }
 
     /// What is in the player's hand is what the belt says is in it: whoever's ticket that is comes out of the bag, and goes back into
@@ -1298,6 +1311,9 @@ impl Stage {
             }
             // (there is nobody left in it. What lies there is a shell, and whoever wants it may have it)
             let turn = a.lay.as_ref().map(|l| l.fall.turn);
+            if let Some(Berth::Set(q, i)) = self.soc.p(id).droid.as_deref().map(|d| d.berth) {
+                if let Some(q) = self.the_thing(q, at) { self.does(&q, i, "torn", 0, 0.0, Vec3::ZERO); }
+            }
             if let Some(d) = self.soc.p(id).droid.as_deref().cloned() {
                 let mut v = vec![Lump::from(crate::droid::Limb { soul: 0, ..d.head })];
                 if let Some(t) = d.torso {
@@ -1323,6 +1339,7 @@ impl Stage {
         // (and whatever stood on it, or lay against it, looks what it is lying on now)
         self.unsettle(q.pos.into(), 1.8);
         if berths::sockets(q.kind) > 0 || berths::holds_body(q.kind) {
+            self.leaves_off(q.id);
             if !self.whoever_is_in(q.id).is_empty() {
                 self.heads.adrift.push((q.id, q.pos.into(), self.time));
             }
@@ -1368,6 +1385,8 @@ pub struct Minding {
     pub(super) read: usize,
     /// signals with somebody in them: may one cross, and until when
     pub(super) signals: FxHashMap<u32, super::attended::Signal>,
+    /// what everything that runs on a head is about just now
+    pub(super) busy: super::doing::Busy,
 }
 
 /// What somebody means to do with a head that has nobody to carry it.

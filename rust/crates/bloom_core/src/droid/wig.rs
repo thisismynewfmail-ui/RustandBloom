@@ -463,6 +463,7 @@ pub fn dye(c: &mut Canvas, col: Rgb, up: bool, rolled: bool, seed: u64, old: f32
 pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Option<f32>, keep: f32) {
     let k = s.head_h / 13.0;
     let mut m = Comb { b, s, k, top: s.chin + s.head_h * 1.04, span: 27.0 * k, r: Rng::new(seed ^ 0x3116), rolled: w.rolled() };
+    let sewn = m.b.v.len();
     if w.cap > 0.0 && keep > 0.45 {
         let t = 0.62 * k * w.cap;
         let from = hat.unwrap_or(0.0).min(5.0);
@@ -477,6 +478,7 @@ pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Opti
         low.hf *= 0.42;
         low.hb *= 0.45;
         m.b.cap(&low, t * 0.6, false, W::one(B::Head), v(HEAD_BOT), Vec2::splat(13.0));
+        m.b.is_hair(sewn, Hair::Sewn);
     }
     let full = (1.0 + 0.05 * c.girth + 0.05 * c.wig_curl).clamp(0.86, 1.18);
     for (i, l) in w.locks.iter().flat_map(|g| g.iter()).enumerate() {
@@ -487,7 +489,9 @@ pub fn build(b: &mut Builder, s: &Shape, w: &Wig, c: &Cast, seed: u64, hat: Opti
         }
         for q in if l.pair { &[1.0f32, -1.0][..] } else { &[1.0f32][..] } {
             if hash01(seed, &[i as i64, *q as i64, 0xBA1D]) <= keep {
+                let at = m.b.v.len();
                 m.lock(l, *q, full, c.wig_curl, c.wig_long);
+                m.b.is_hair(at, Hair::Lock);
             }
         }
     }
@@ -504,7 +508,9 @@ pub fn strands(b: &mut Builder, s: &Shape, locks: &[&[Lock]], rolled: bool, c: &
     for (i, l) in locks.iter().flat_map(|g| g.iter()).enumerate() {
         for q in if l.pair { &[1.0f32, -1.0][..] } else { &[1.0f32][..] } {
             if hash01(seed, &[i as i64, *q as i64, 0xBA1E]) <= keep {
+                let at = m.b.v.len();
                 m.lock(l, *q, full, c.wig_curl, c.wig_long);
+                m.b.is_hair(at, Hair::Lock);
             }
         }
     }

@@ -894,6 +894,7 @@ impl Stage {
         if let Some(p) = self.get(id).map(|a| a.eye()) {
             self.events.push(Event::Sound { name: "click", at: p, loud: 0.45 });
         }
+        self.switched_in_there(by, id, on);
         if by == PLAYER {
             self.soc.p_mut(id).keep_word(now, Voice::Deed, format!("You switch {given} {}.", if on { "on" } else { "off" }));
         }

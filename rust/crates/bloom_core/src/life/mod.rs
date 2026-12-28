@@ -72,6 +72,7 @@ pub mod porter;
 pub mod post;
 pub mod presence;
 pub mod digging;
+pub mod doing;
 pub mod findings;
 pub mod recall;
 pub mod regard;

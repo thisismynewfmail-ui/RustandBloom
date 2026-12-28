@@ -11,7 +11,7 @@ use super::visage::{self, Mask};
 use super::wig::{Lock, Made, Pin, Sway, Wig};
 use super::Seat;
 use crate::body::face::{FaceState, Glint, FACE};
-use crate::body::mesh::W;
+use crate::body::mesh::{Hair, W};
 use crate::body::paint::{Part, Tx, GLIMMER};
 use crate::body::shape::Sec;
 use crate::body::skeleton::B;
@@ -553,7 +553,9 @@ fn head(k: &mut Kit, a: &Art) {
     // the lower end of it, that goes over a neck
     let c = Vec3::new(0.0, k.s.chin - 0.34 * hk, 0.35 * k.k);
     k.hull(c, Quat::IDENTITY, &[[0.46 * hk, 1.36 * hk, 1.36 * hk, 0.0, 0.0], [0.24 * hk, 1.50 * hk, 1.50 * hk, 0.0, 0.0], [-0.20 * hk, 1.54 * hk, 1.54 * hk, 0.0, 0.0], [-0.40 * hk, 1.40 * hk, 1.40 * hk, 0.0, 0.0]], 0.56, Dab::Joint, &|_| h);
+    let at = k.b.v.len();
     pins(k, a);
+    k.b.is_hair(at, Hair::Tied);
 }
 
 /// Ribbons and things in her hair.
