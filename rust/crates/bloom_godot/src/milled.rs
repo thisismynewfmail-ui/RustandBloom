@@ -41,6 +41,8 @@ pub struct Milled {
     pub hurts: f32,
     /// it is a press of some kind: what they will be when it has done with them. Said as soon as it has hold of them, because that takes a while to work out (`pressed.rs`)
     pub due: Option<Due>,
+    /// they hang there, or lie there, and nothing is being done to them: it is enough to work them out once in so many pictures. (0: in every one)
+    pub every: u32,
 }
 
 /// Which part of somebody hangs on that bone. (What is round the hips is the trunk's, and so is the neck, up to where the head goes on.)

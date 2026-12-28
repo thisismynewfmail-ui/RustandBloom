@@ -613,7 +613,7 @@ impl Ways {
         let sees = if on { self.looks_at(h, m, id, p, r, ear + Vec3::Y * 0.35) } else { None };
         let mut held = r.held.clone().unwrap_or_default();
         held.sees = sees.map(|q| room.inverse().transform_point3(q));
-        m.holds(id, h.key(1) | WAY, Milled { room: *room, held, ..Default::default() });
+        m.holds(id, h.key(1) | WAY, Milled { room: *room, held, every: r.every(), ..Default::default() });
     }
 
     /// In a cup on the chain. Whoever is only a head has nothing but the cup to turn with, and it does turn, slowly, with a noise.
@@ -641,7 +641,7 @@ impl Ways {
             let of = works_many::Place { no: yard.of[r.tr as usize] as u32, lo: q.lo, hi: q.hi };
             if self.is_one_of_many(h, m, of, id, r.dist, &seat) { return; }
         }
-        m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, ..Default::default() });
+        m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
     }
 
     /// On a belt, in a chute, on the shelf of a hoist, on a peg: whatever it is, it lies there as it has come to lie, or hangs by what one has it by.
@@ -693,7 +693,7 @@ impl Ways {
                 // (on their backs, feet first)
                 _ => held.seat = Affine3A::from_translation(Vec3::new(d.range(-0.06, 0.06), 0.13, 0.0)) * Affine3A::from_quat(Quat::from_rotation_y(d.range(-0.10, 0.10)) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
             }
-            m.holds(id, h.key(3) | WAY, Milled { room: bed, held, ..Default::default() });
+            m.holds(id, h.key(3) | WAY, Milled { room: bed, held, every: r.every(), ..Default::default() });
             return;
         }
         if !r.shown { return; }
@@ -752,7 +752,7 @@ impl Ways {
             let sees = if on && r.shown && r.dist < 22.0 { self.looks_at(h, m, id, p, r, world.transform_point3(Vec3::Y * 0.3)) } else { None };
             let fear = m.cast.told(id).map_or(0.0, |q| q.mood.get("fear")).clamp(0.0, 1.0);
             let held = Held { seat: at, fight: if !on || p.what == What::Cube { 0.0 } else if r.fall.is_some() { 1.0 } else { 0.15 + 0.5 * fear }, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() };
-            m.holds(id, h.key(5) | WAY, Milled { room: h.room, held, ..Default::default() });
+            m.holds(id, h.key(5) | WAY, Milled { room: h.room, held, every: if r.fall.is_some() { 1 } else { r.every() }, ..Default::default() });
             return;
         }
         if let Seen::Load { hot: false, .. } = p.is { if c.id == "hopper" { self.piles(h, m, p, r, &world); } return; }
@@ -986,10 +986,11 @@ impl Ways {
                 q.shown = want;
                 if let Some(n) = m.floor.node(key) { n.set_visible(want); }
             }
-            if q.up && q.shown {
+            // (one of them after another is looked at again: lamps go out now and then, and that is all)
+            if q.up && q.shown && i == self.beat as usize % self.parts.len().max(1) {
                 let r = &mut Reader::new(m.store);
-                let n = m.floor.light_some(key, q.lit, 40, &mut |p| round_it(r, p));
-                q.lit = if q.lit + 40 >= n { 0 } else { q.lit + 40 };
+                let n = m.floor.light_some(key, q.lit, 90, &mut |p| round_it(r, p));
+                q.lit = if q.lit + 90 >= n { 0 } else { q.lit + 90 };
             }
         }
     }

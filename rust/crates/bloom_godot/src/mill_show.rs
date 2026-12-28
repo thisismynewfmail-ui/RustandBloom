@@ -341,7 +341,7 @@ impl MillShow {
         let yet = self.score.as_ref().map_or(self.job.has, |s| s.left(self.job.has, t));
         let (off, apart) = taken(f);
         let far = |_: f32, _: f32, y: f32| (y - 60.0, Vec3::Y);
-        let mut all: Vec<Milled> = held.iter().enumerate().map(|(i, h)| Milled { room: Affine3A::IDENTITY, held: h.clone(), off: if i == 0 { off.clone() } else { vec![] }, apart: if i == 0 { apart.clone() } else { vec![] }, hurts: if i == 0 { hurts } else { 0.0 }, due: self.who.get(i).and_then(|w| w.due) }).collect();
+        let mut all: Vec<Milled> = held.iter().enumerate().map(|(i, h)| Milled { room: Affine3A::IDENTITY, held: h.clone(), off: if i == 0 { off.clone() } else { vec![] }, apart: if i == 0 { apart.clone() } else { vec![] }, hurts: if i == 0 { hurts } else { 0.0 }, due: self.who.get(i).and_then(|w| w.due), every: 0 }).collect();
         if self.who.is_empty() {
             // (nobody of flesh or tin: somebody made of boxes, whom one does not see)
             self.bodies = held.iter().map(|h| Figure { has: yet, ..Figure::new(self.job.tall) }.pose(h, t)).collect();

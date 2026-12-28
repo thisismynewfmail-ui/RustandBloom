@@ -853,9 +853,9 @@ impl Cast {
                 // smoothly
                 let e = if behind { 24 } else if dist < 3.0 { 1 } else if dist < 7.0 { 3 } else if dist < 14.0 { 6 } else if dist < 30.0 { 12 } else { 24 };
                 if talks { e.min(if behind { 12 } else { 3 }) } else { e }
-            } else if mill.is_some() {
+            } else if let Some(q) = &mill {
                 // (its tools go by where they are)
-                if behind { 4 } else if dist < 26.0 { 1 } else { 3 }
+                if behind { 4.max(q.every) } else if dist < 26.0 { q.every.max(1) } else { 3.max(q.every) }
             } else if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
             // whoever has a wall before them is not in the picture. One looks for the crown of the head, the middle, an arm's length to
             // either side of it and the feet, ten times a second, and believes it the second time; whoever steps out is there at once.

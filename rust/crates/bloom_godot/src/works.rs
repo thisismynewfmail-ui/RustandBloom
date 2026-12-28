@@ -450,7 +450,7 @@ impl One {
                 if !m.cast.bodies.contains_key(&id) { q.who[i] = fig.pose(&h, r.t); }
                 let one = i == 0;
                 if let Some(id) = r.left.filter(|_| one) { self.held.push((id, Milled { room: self.at, held: Held { fight: 0.0, sees: None, ..h.clone() }, ..Default::default() })); }
-                self.held.push((id, Milled { room: self.at, held: h, off: if one { off.clone() } else { vec![] }, apart: if one { apart.clone() } else { vec![] }, hurts: if one { hurts } else { 0.0 }, due: r.due.get(i).copied().flatten().flatten() }));
+                self.held.push((id, Milled { room: self.at, held: h, off: if one { off.clone() } else { vec![] }, apart: if one { apart.clone() } else { vec![] }, hurts: if one { hurts } else { 0.0 }, due: r.due.get(i).copied().flatten().flatten(), every: 0 }));
             }
             // (a head that is a thing here, and somebody all the same: one that lies there to be put on, or whose trunk one has not seen come away from it)
             for (k, p) in d.iter().flat_map(|d| &d.things) {
