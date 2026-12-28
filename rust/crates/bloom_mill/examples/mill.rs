@@ -5,6 +5,7 @@
 //!            [doll=nan|nan_worn|..|boxes|none] [has=63] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
+//!   mill line out.png way=rail|chute|cups|pipe|gullet
 //!   mill time                   how long it takes to work out where everything is
 //!   mill cube out.png [doll=nan,labor] [has=63,15,3,1] [size=300x300] [yaw=30] [k=0,0.4,0.8,1]    what the cube makes of somebody, from outside to shut
 //!   mill check [station]        what is wrong with them
@@ -172,6 +173,17 @@ fn main() {
                 println!("{t:6.2}  wrist {:.2}  tip {:.2}  {:?} -> {:?} {:.2}   way {:?} -> {:?} {:.2}  short {:.2}", Vec3::from(x.translation), x.transform_point3(Vec3::NEG_Y * rig.arms[k].l3), r.from, r.to, r.mix, r.way.0, r.way.1, r.way.2, f.short[k]);
                 t += n("step", 1.0 / 30.0);
             }
+        }
+        "line" => {
+            // a way of every sort, and somebody on it
+            use bloom_mill::{line, track::Track};
+            let t = Track::new(&[Vec3::new(-3.5, 3.4, 1.5), Vec3::new(3.2, 2.6, 1.5), Vec3::new(3.2, 1.8, -3.0), Vec3::new(-2.0, 1.2, -3.6)], 1.1, false);
+            let w = match o.get("way").copied().unwrap_or("rail") { "chute" => line::Way::Chute, "cups" => line::Way::Cups, "pipe" => line::Way::Pipe(70), "gullet" => line::Way::Gullet(50), _ => line::Way::Rail };
+            let rig = line::build(&t, w, n("house", 0.0) as u8);
+            println!("{} triangles, painting {}x{}, {:.1} m", rig.triangles(), rig.w, rig.h, t.long());
+            let f = rig.solve(&rig.still(), &[]);
+            let eye = Eye::round(Vec3::new(0.0, 1.8, -1.0), n("yaw", 20.0), n("pitch", 14.0), n("far", 8.0));
+            std::fs::write(words[1], picture(1000, 640, &eye, &Room::mill(), &Scene { rigs: vec![(&rig, &f, Affine3A::IDENTITY, &[], &[])], loose: vec![], motes: vec![] }).png()).expect("somewhere to write to");
         }
         "time" => {
             for m in station::ALL {

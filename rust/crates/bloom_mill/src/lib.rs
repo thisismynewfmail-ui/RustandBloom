@@ -16,6 +16,7 @@ pub mod doll;
 pub mod draw;
 pub mod fly;
 pub mod kit;
+pub mod line;
 pub mod paint;
 pub mod phrases;
 pub mod rig;
