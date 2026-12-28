@@ -933,9 +933,13 @@ impl Stage {
             return;
         }
         if let Some((at, to, k)) = a.tend.owes.filter(|o| self.time >= o.0) {
-            a.tend.owes = None;
-            // (not if they have gone meanwhile, or something else has happened)
-            if self.time - at < 5.0 && a.say.is_none() && !a.react.urgent() && self.shade(to).is_some_and(|s| !s.down && (s.pos - a.pos).length() < 14.0) {
+            let there = self.shade(to).is_some_and(|s| !s.down && (s.pos - a.pos).length() < 14.0);
+            if self.time - at > 5.0 || !there || a.react.urgent() {
+                // (they have gone meanwhile, or something else has happened)
+                a.tend.owes = None;
+            } else if a.say.is_none() {
+                // (and whoever is in the middle of saying something else says that first)
+                a.tend.owes = None;
                 self.says_to(a, to, k, 0.45);
             }
         }
@@ -2324,8 +2328,7 @@ pub mod tests {
             st.dismiss(who);
         }
         eprintln!("{said} of {} said good night, and {answered} had an answer", v.len() - 1);
-        // (it does not always get a word in before they are out of the door)
-        assert!(said > 1 && said < v.len() as i32 - 3 && answered * 2 >= said, "{said} {answered}");
+        assert!(said > 1 && said < v.len() as i32 - 3 && answered * 10 >= said * 7, "{said} {answered}");
     }
 
     /// The desk of a library, in a town of those who have one there, and whoever stands behind it.
@@ -2350,43 +2353,58 @@ pub mod tests {
         (st, id, l)
     }
 
+    /// Seven hours in a real library, step by step: what she did, for how many of them she was out of doors, and what for.
+    fn in_the_library(day: f64, hour: f64) -> (Stage, Id, usize, i32, String) {
+        let (mut st, id, l) = open_the_doors(day, hour);
+        let (mut did, mut out, mut far) = (BTreeMap::<&str, u32>::new(), 0, BTreeSet::new());
+        let (mut last, mut trail) = (None, vec![String::new()]);
+        let show = std::env::var("SHOW").is_ok();
+        until(&mut st, 420.0, |st| {
+            let Some(a) = st.get(id) else { return true };
+            let w = st.at_what(id);
+            if w != last {
+                if let Some(w) = w {
+                    *did.entry(w).or_default() += 1;
+                    if show { eprintln!("{:6.1} {} at {:.1}: {w} {:?}", st.time, st.soc.clock.hour(), a.pos, a.chore.map(|j| (j.leg, j.from, j.at, j.to))); }
+                }
+                last = w;
+            }
+            let gone = st.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) != Some(l);
+            out += gone as i32;
+            far.insert(((a.pos.x / 3.0) as i32, (a.pos.z / 3.0) as i32));
+            // (what she was out for, and who had told her, whenever that was something else)
+            let q = st.soc.p(id);
+            let at = format!("{:?}, {:?}, told {:?}{}", st.soc.errands[id as usize].as_ref().map(|e| (e.goal, e.lot, e.why.as_str())), a.react, q.told.as_deref().map(|t| (t.by, t.what)), if gone { ", out of doors" } else { "" });
+            if !trail.last().is_some_and(|l| l.ends_with(&at)) {
+                trail.push(format!("{:.1} h: {at}", st.soc.clock.hour()));
+            }
+            false
+        });
+        let t = st.soc.tally(id).cloned().unwrap_or_default();
+        eprintln!("{} at {hour}: {did:?}; {:.0} done, {:.1} h of nothing; {} places; {out} steps out of doors", st.soc.house_of(l), t.all(), t.nothing, far.len());
+        assert!(t.all() >= 10.0 && far.len() > 4, "{did:?} {t:?}");
+        (st, id, did.len(), out, trail.join("\n"))
+    }
     /// A real library, at three in the morning and at three in the afternoon. She goes from one thing to the next, and never
     /// out of the door; somebody asks her for something, and she asks them what; she is sent for, and comes back.
     #[test]
     fn a_library_and_whoever_is_in_it() {
         for hour in [3.0, 15.0] {
-            let (mut st, id, l) = open_the_doors(1.0, hour);
-            let (mut did, mut out, mut far) = (BTreeMap::<&str, u32>::new(), 0, BTreeSet::new());
-            let (mut last, mut trail) = (None, vec![String::new()]);
-            let show = std::env::var("SHOW").is_ok();
-            until(&mut st, 420.0, |st| {
-                let Some(a) = st.get(id) else { return true };
-                let w = st.at_what(id);
-                if w != last {
-                    if let Some(w) = w {
-                        *did.entry(w).or_default() += 1;
-                        if show { eprintln!("{:6.1} {} at {:.1}: {w} {:?}", st.time, st.soc.clock.hour(), a.pos, a.chore.map(|j| (j.leg, j.from, j.at, j.to))); }
-                    }
-                    last = w;
-                }
-                let gone = st.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) != Some(l);
-                out += gone as i32;
-                far.insert(((a.pos.x / 3.0) as i32, (a.pos.z / 3.0) as i32));
-                // (what she was out for, and who had told her, whenever that was something else)
-                let q = st.soc.p(id);
-                let at = format!("{:?}, {:?}, told {:?}{}", st.soc.errands[id as usize].as_ref().map(|e| (e.goal, e.lot, e.why.as_str())), a.react, q.told.as_deref().map(|t| (t.by, t.what)), if gone { ", out of doors" } else { "" });
-                if !trail.last().is_some_and(|l| l.ends_with(&at)) {
-                    trail.push(format!("{:.1} h: {at}", st.soc.clock.hour()));
-                }
-                false
-            });
-            let t = st.soc.tally(id).cloned().unwrap_or_default();
-            eprintln!("{} at {hour}: {did:?}; {:.0} done, {:.1} h of nothing; {} places; {} steps out of doors", st.soc.house_of(l), t.all(), t.nothing, far.len(), out);
-            assert!(did.len() >= 4 && t.all() >= 10.0 && far.len() > 4, "{did:?} {t:?}");
-            assert!(out < 200, "she has been out for {out} steps{}", trail.join("\n"));
+            let (mut st, id, did, out, trail) = in_the_library(1.0, hour);
+            assert!(did >= 4, "{did} things");
+            assert!(out < 200, "she has been out for {out} steps{trail}");
             assert!(st.doing(id).len() > 3);
             let d = droid(&mut st.soc, id);
             assert!(d.away < 0.5 && d.charge > 0.5 && d.charge < 0.95);
+        }
+    }
+    /// And on other days: is there anything that takes her away from it, and what? (To be read, now and then.)
+    #[test]
+    #[ignore]
+    fn a_week_of_afternoons() {
+        for day in 2..7 {
+            let (_, _, _, out, trail) = in_the_library(day as f64, 15.0);
+            eprintln!("day {day}, {out} steps out of doors{trail}\n");
         }
     }
 

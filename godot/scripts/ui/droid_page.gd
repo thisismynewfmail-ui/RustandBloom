@@ -96,7 +96,8 @@ func _watch(dt: float) -> void:
 	# whichever of the two is the tighter: how high they are, or how broad, seen from anywhere round about
 	var px := Vector2(face.size)
 	var half := tan(deg_to_rad(FOV * 0.5))
-	var broad := Vector2(_room.size.x, _room.size.z).length() * 0.5
+	# (corner to corner; but a head is round, and so are those that go about under the furniture)
+	var broad := Vector2(_room.size.x, _room.size.z).length() * (0.37 if _tall < 0.5 else 0.5)
 	var far := maxf(_room.size.y * 0.5 / half, broad / (half * px.x / px.y)) * 1.08 + broad * 0.6
 	_mid = mid if not _mid.is_finite() or _mid.distance_to(mid) > 2.0 else _mid.lerp(mid, 1.0 - exp(-dt * 8.0))
 	face.face(_mid, world.yaw_of(_sitting), maxf(far, 0.9), 0.0, 0.34 + turn, FOV, dt)
