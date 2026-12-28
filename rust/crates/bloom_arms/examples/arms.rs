@@ -9,6 +9,7 @@
 //!   arms hands out.png [maker|all] [class|all] [columns] [seed] [grade] [rows]   the same, each in the hand
 //!   arms finishes <maker> out.png [class] [seed]                    one weapon in every finish its maker has
 //!   arms book <maker> out.png [class] [seed]                        and with every page of the pattern book laid over it
+//!   arms steel <maker> out.png [class] [seed]                       a blade of theirs with every page of the book of blades
 //!   arms marks <maker> out.png                                      every mark
 //!   arms mats <maker|common> out.png                                every material: on a flank, on top, underneath, on a bar
 //!   arms weaves out.png                                             every way of working one
