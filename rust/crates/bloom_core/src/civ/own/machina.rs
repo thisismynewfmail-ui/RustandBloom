@@ -135,6 +135,20 @@ fn turn_over(k: &mut Work) {
 
 // ---------------------------------------------------------------- setting things down
 
+/// A lamp on a chain over every place where somebody is lain down and seen to. What burns under the roof of a hall does not reach as far
+/// as that, and whoever has the screwdriver would like to see what they are doing.
+fn over_the_benches(k: &mut Work, lamp: Id) {
+    let v: Vec<(i32, i32, i32)> = k.c.props.iter().filter(|q| matches!(q.kind, p::ASSEMBLY_BENCH | p::DIAGNOSTIC_FRAME)).map(|q| (q.pos[0].floor() as i32, q.pos[1].floor() as i32 + 4, q.pos[2].floor() as i32)).collect();
+    for (x, y, z) in v {
+        // (a room with a ceiling has lamps enough)
+        let Some(roof) = (y..y + 12).find(|h| k.c.get(x, *h, z) != AIR).filter(|h| *h > y + 2) else { continue };
+        for h in y + 1..roof {
+            k.put(x, h, z, CHAIN);
+        }
+        k.put(x, y, z, st(lamp, shape::SLAB_TOP));
+    }
+}
+
 /// Things side by side, their backs to the wall behind `face`, along x or along z from a corner of the room, with so
 /// much between them.
 fn row(k: &mut Work, what: &[u16], (x, z): (f32, f32), y: f32, face: usize, gap: f32) {
@@ -392,6 +406,8 @@ fn coat(k: &mut Work, sort: Sort) -> Coat {
 fn factory(k: &mut Work) {
     let (hall, over) = (k.r.chance(0.5), k.r.chance(0.5));
     let word = if hall { glass_hall(k) } else { mill(k) };
+    let lamp = if k.o.tier == 0 { LAMP_WARM } else { LAMP };
+    over_the_benches(k, lamp);
     if over {
         turn_over(k);
     }
@@ -604,7 +620,7 @@ fn mill(k: &mut Work) -> (i32, i32) {
     k.bench(ST_LAB, 14, 7, 6, N);
     k.bench(ST_DESK, 26, 7, 6, S);
     k.door(26, 7, zp, S, DOOR_STEEL);
-    lights(k, (2, 3, 19, 11), up, (4, 4), if t >= 3 { LED_WHITE } else { q.lamp });
+    lights(k, (2, 3, 19, 11), up, (4, 4), if t >= 3 { LAMP_TUBE } else { q.lamp });
     lights(k, (21, 3, 30, 11), up, (5, 4), q.lamp);
     lights(k, (2, 3, 18, 11), top, (6, 9), LED_BLUE);
     k.room_from("office", (24, 3, 30, 11), 7, top, &[(23, 11), (26, 11)]);
@@ -858,7 +874,7 @@ fn glass_hall(k: &mut Work) -> (i32, i32) {
     k.prop(p::LIMB_STAND, 5.0, 1.0, 9.6, 1.0);
     k.bench(ST_TERMINAL, 4, 1, 11, N);
     k.bench(ST_DESK, 7, 1, 11, N);
-    lights(k, (2, 4, 25, 11), top, (6, 4), if t >= 3 { LED_WHITE } else { q.lamp });
+    lights(k, (2, 4, 25, 11), top, (6, 4), if t >= 3 { LAMP_TUBE } else { q.lamp });
     lights(k, (27, 4, 30, 11), top, (4, 4), q.lamp);
     k.place("showroom", (2, 4, 25, 11), 1);
     clutter(k, &[(p::SOFA, At::Open, 1), (p::POT_PLANT, At::Open, 2), (p::WATER_COOLER, At::Wall, 1)]);
@@ -1174,7 +1190,8 @@ fn town_yard(k: &mut Work) -> (i32, i32) {
     k.gap((split, 1, 31), S, 1, 4);
     k.gap((split, 1, 32), S, 1, 4);
     k.floor((split + 1, zb + 1, x1 - 1, z1 - 1), 0, |_, _| TILE_SLATE);
-    lights(k, (split + 1, zb + 1, x1 - 1, z1 - 1), 7, (6, 4), if t == 0 { LAMP_WARM } else { LED_WHITE });
+    // (tubes, that hum; and they go out when the last of those goes home who can)
+    lights(k, (split + 1, zb + 1, x1 - 1, z1 - 1), 7, (6, 4), if t == 0 { LAMP_WARM } else { LAMP_TUBE });
     k.bench(ST_DESK, 29, 1, 33, W);
     for z in (zb + 3..z1).step_by(4) {
         k.put(x1, 4, z, GLASS_FROST);
@@ -1208,6 +1225,8 @@ fn town_yard(k: &mut Work) -> (i32, i32) {
 fn works(k: &mut Work) {
     let over = k.r.chance(0.5);
     black_works(k);
+    let lamp = if k.o.tier == 0 { LAMP_WARM } else { LAMP };
+    over_the_benches(k, lamp);
     if over {
         turn_over(k);
     }
@@ -1823,6 +1842,68 @@ mod tests {
     fn held(bad: Vec<String>) {
         let n = bad.len();
         assert!(bad.is_empty(), "{n} things are wrong:\n  {}", bad.into_iter().take(40).collect::<Vec<_>>().join("\n  "));
+    }
+
+    /// One of them on open ground, and what light there is in it with every lamp on: red, green, blue, and the sky.
+    fn lit(q: &Plan) -> impl Fn(i32, i32, i32) -> [u8; 4] {
+        use crate::world::chunk::{ix, ColRef, Column};
+        const UP: i32 = 40;
+        let v: Vec<ColRef> = (0..16)
+            .map(|i| {
+                let (cx, cz) = (i % 4 - 1, i / 4 - 1);
+                let mut c = Column::empty(cx, cz);
+                for z in 0..32 {
+                    for x in 0..32 {
+                        for y in 0..=UP {
+                            c.set(x, y, z, STONE);
+                        }
+                        for y in -q.c.below..q.c.h {
+                            let s = q.c.get(cx * 32 + x, y, cz * 32 + z);
+                            if s != KEEP {
+                                c.set(x, UP + y, z, s);
+                            }
+                        }
+                    }
+                }
+                c.rebuild_top();
+                std::sync::Arc::new(parking_lot::RwLock::new(c))
+            })
+            .collect();
+        let l: Vec<_> = (0..4).map(|i| crate::world::light::solve(&std::array::from_fn(|k| v[(i / 2 + k / 3) * 4 + i % 2 + k % 3].clone()), &mut Default::default())).collect();
+        move |x, y, z| {
+            let v = l[((z >> 5) * 2 + (x >> 5)) as usize][((UP + y) >> 5) as usize].get(ix(x & 31, UP + y, z & 31));
+            [8, 4, 0, 12].map(|s| (v >> s & 15) as u8)
+        }
+    }
+
+    /// Somebody lies there and is seen to, and somebody else stands on a shelf and looks out: one ought to be able to see them. So there is a
+    /// light over every bench, and the lamps of a hall of racks reach the faces in them.
+    #[test]
+    fn it_is_not_done_in_the_dark() {
+        let (mut bad, mut least, mut n) = (vec![], [15u8; 2], [0; 2]);
+        for q in some() {
+            let l = lit(&q);
+            for t in &q.c.props {
+                let bench = matches!(t.kind, p::ASSEMBLY_BENCH | p::DIAGNOSTIC_FRAME);
+                if !bench && berths::sockets(t.kind) == 0 {
+                    continue;
+                }
+                let [x, y, z] = t.pos.map(|v| v.floor() as i32);
+                // (whoever lies out in the yard has the sky)
+                if !bench && l(x, y + 1, z)[3] >= 12 {
+                    continue;
+                }
+                // (whatever is over it, or before it)
+                let k = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().map(|(a, b)| l(x + a, y + 1, z + b)).map(|c| c[0].max(c[1]).max(c[2])).max().unwrap_or(0);
+                let i = !bench as usize;
+                (least[i], n[i]) = (least[i].min(k), n[i] + 1);
+                if k < [9, 5][i] {
+                    bad.push(format!("{}: {} at {:?} has {k}", name(&q), DEFS[t.kind as usize].name, t.pos));
+                }
+            }
+        }
+        eprintln!("{} benches with at least {} on them, {} places for a head with {}", n[0], least[0], n[1], least[1]);
+        held(bad);
     }
 
     /// A bench nobody has a word for is a table: all of these have somebody who works at them, the one nearest the street

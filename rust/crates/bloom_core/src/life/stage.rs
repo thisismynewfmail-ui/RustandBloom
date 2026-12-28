@@ -2676,7 +2676,8 @@ impl Stage {
                     // a dead end: try the bend after it
                     a.far.pop_front();
                 }
-                a.tries += 1;
+                // (there are those who go on asking for as long as somebody stands behind that wall)
+                a.tries = a.tries.saturating_add(1);
                 // as near as the furniture allows is near enough
                 if last && a.way.is_empty() && flat(to - a.pos).length() < ok + 1.8 && (to.y - a.pos.y).abs() < 1.6 {
                     return Reach::There;
@@ -2833,7 +2834,7 @@ impl Stage {
         }
         if a.stuck > 1.6 {
             a.stuck = 0.0;
-            a.tries += 1;
+            a.tries = a.tries.saturating_add(1);
             a.way.clear();
             a.wi = 0;
             if a.tries > 6 {

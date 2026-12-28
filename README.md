@@ -153,7 +153,13 @@ where they are taken to pieces, and the heads are kept on racks. The heads are a
 
 ![The showroom of an android works](docs/img/android_houses.jpg)
 
+![On the bench: she has been left there to have her arm seen to](docs/img/android_bench.jpg)
+
 ![A recycling yard](docs/img/android_yard.jpg)
+
+![The hall where they are kept. They are all awake](docs/img/android_racks.jpg)
+
+![Beside the belt that goes up to the press](docs/img/android_press.jpg)
 
 ![Night: a head in one's hands, a rack of them, and somebody in the lamp](docs/img/android_night.jpg)
 

@@ -1883,10 +1883,12 @@ pub mod tests {
         let s = world(5);
         let mut all: BTreeMap<u8, [usize; 4]> = BTreeMap::new();
         let mut out = [0usize; 2];
+        // (whoever is on the racks of a yard is met by nobody who does not go in there)
+        let rack = crate::world::props::p::HEAD_SHELF;
         for h in s.land.history.living().filter(|h| book::MAKERS.contains(&h.culture) && h.kind != Size::Works && !h.kept()) {
             let ti = h.id as usize;
             let of = |f: &dyn Fn(&Person) -> bool| s.towns[ti].folk.iter().filter(|i| f(s.p(**i))).count();
-            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.is_some()), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
+            let n = [s.souls(ti), of(&|p| goes_about(p)), of(&|p| p.perch.as_ref().is_some_and(|k| k.kind != Some(rack))), of(&|p| p.perch.is_none() && p.droid.as_ref().is_some_and(|d| d.price.is_some()))];
             let e = all.entry(h.culture).or_default();
             (0..4).for_each(|k| e[k] += n[k]);
             if n[0] < 40 {
@@ -2007,22 +2009,33 @@ pub mod tests {
         let desks: Vec<Id> = at_desks(&s).into_iter().map(|q| q.0).collect();
         assert!(!desks.is_empty(), "there is nobody at any desk");
         let day = (s.clock.t / DAY).floor();
-        let (mut there, mut all) = (0, 0);
+        let (mut there, mut all, mut works) = (0, 0, 0);
         // (whatever day of the week it is, and whatever they are keeping)
-        for d in 1..8 {
-            s.advance((day + d as f64) * DAY + 3.0 * HOUR);
+        for d0 in 1..8 {
+            s.advance((day + d0 as f64) * DAY + 3.0 * HOUR);
             for i in &desks {
                 let (p, w) = (s.p(*i), s.p(*i).post.expect("a desk"));
                 all += 1;
-                if std::env::var("SAY").is_ok() { eprintln!("{}: {} | {:?} charge {:.2}", p.name(), s.status(*i), p.need, p.droid.as_ref().map_or(0.0, |d| d.charge)); }
-                there += (p.alive() && s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.lot == Some((w.town, w.lot)) && e.arrive <= s.clock.t)) as usize;
+                let here = p.alive() && s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work && e.lot == Some((w.town, w.lot)) && e.arrive <= s.clock.t);
+                there += here as usize;
+                // (with an arm off, on a stand at the works, she can hardly be here. That is a matter of arms, and not of what draws her away)
+                works += (!here && (s.being_seen_to(*i, None) || s.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Refit))) as usize;
+                if !here {
+                    // (and where is she, then? How sound she is, and how often she has been mended)
+                    let d = p.droid.as_deref().expect("made");
+                    let why = s.errands[*i as usize].as_ref().map(|e| (e.goal, e.lot, e.why.as_str()));
+                    if !d.on {
+                        let by = d.past.last().map_or(0, |x| x.by);
+                        eprintln!("   put out {:.0} h ago by {} ({:?}), told {:?}; she is at {:?}, {:?}, and the desk is {:?}", d.past.last().map_or(0.0, |x| (s.clock.t - x.when) / HOUR), s.p(by).name(), s.p(by).role, p.told.as_deref().map(|t| (t.by, t.what)), s.land.lot_at(p.at[0].floor() as i32, p.at[2].floor() as i32), d.berth, (w.town, w.lot));
+                    }
+                    eprintln!("night {d0}, {}: {} | {why:?} | company {:.2}, cell {:.2}, sound {:.2} {:?}, mended {} times, compelled {:.2}, away {:.0} h", p.name(), s.status(*i), p.need.company, d.charge, d.health(), d.all().map(|(_, l)| l.grade).collect::<Vec<_>>(), d.past.iter().filter(|x| x.what == Change::Mended).count(), d.compelled(p.nature().temper.consc, p.nature().temper.agree), d.away);
+                }
                 let f = &s.lots[&(w.town, w.lot)];
                 assert!(!s.able(*i) || f.open == (0.0, 24.0) && f.is_open(3.0), "{} is shut, and {} is sitting in it", f.name, p.name());
             }
         }
-        eprintln!("{there} of {all}");
-        // (one of them is at the works having an arm seen to, and one has gone to see somebody. Most nights she is there)
-        assert!(there * 10 > all * 6, "{there} of {all}");
+        eprintln!("{there} of {all}, and {works} times at the works");
+        assert!(there * 10 > (all - works) * 8 && works * 3 < all, "{there} of {all}, and {works} times at the works");
         // and nobody else has to stay up for it
         for i in &desks {
             let w = s.p(*i).post.expect("a desk");
@@ -2066,10 +2079,14 @@ pub mod tests {
         s.next(id);
         let at = s.p(id).at;
         s.advance(s.clock.t + 20.0 * HOUR);
-        assert!(s.p(id).at == at && s.errands[id as usize].as_ref().is_some_and(|e| e.lot.is_none()));
-        s.wake(id, 40);
-        assert!(d(&s).on && s.p(id).body.conscious() && !s.p(id).put());
-        assert_eq!(d(&s).past.last().map(|p| (p.what, p.by)), Some((Change::Woken, 40)));
+        // (one night in twenty somebody comes by who has a lead with them. Then it is up and about by now)
+        eprintln!("twenty hours later: on {}, {:?}, {} | {:?}", d(&s).on, d(&s).berth, s.status(id), d(&s).past.last());
+        if !d(&s).on {
+            assert!(s.p(id).at == at && s.errands[id as usize].as_ref().is_some_and(|e| e.lot.is_none()), "somebody has moved it");
+            s.wake(id, 40);
+            assert_eq!(d(&s).past.last().map(|p| (p.what, p.by)), Some((Change::Woken, 40)));
+        }
+        assert!(d(&s).on && s.p(id).body.conscious() && !s.p(id).put() && d(&s).past.last().is_some_and(|p| p.what == Change::Woken));
     }
 
     /// They are made, given, set to work, sold, set free and taken to pieces, and through all of it every list there is says the

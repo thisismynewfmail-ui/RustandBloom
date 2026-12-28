@@ -65,16 +65,30 @@ static func _look(world: Node, words: String, within: float, known: Dictionary, 
 	return found
 
 
-## In front of them, a little to the side, with one's eyes on their hands and their face.
+## In front of them, a little to the side, with one's eyes on their hands and their face: on the same floor, as far off as was asked for, and with
+## nothing in between. If there is no room on that side of them, then on another.
 static func _stand(game: Node, id: int, args: Dictionary) -> void:
 	var world: Node = game.world
 	var head: Vector3 = world.face_of(id)
 	if head == Vector3.ZERO:
 		return
+	var feet: Vector3 = world.feet_of(id)
 	var off := float(args.get("off", "2.6"))
-	var ahead: Vector3 = world.beside(id, off) - head
+	var ahead: Vector3 = world.beside(id, off) - feet
 	ahead.y = 0.0
-	var out := ahead.normalized().rotated(Vector3.UP, deg_to_rad(float(args.get("round", "35"))))
-	var spot: Vector3 = world.settle(head + out * off - Vector3(0, float(args.get("eyes", "1.5")), 0))
-	world.player_at(spot)
-	game.player.look_at_point(head - Vector3(0, float(args.get("low", "0.35")), 0))
+	var best := Vector3.ZERO
+	var least := INF
+	for k: float in [1.0, -1.0, 2.4, -2.4, 4.0, -4.0]:
+		var spot: Vector3 = world.settle(feet + ahead.normalized().rotated(Vector3.UP, deg_to_rad(float(args.get("round", "35")) * k)) * off)
+		var eye := spot + Vector3(0, float(args.get("eyes", "1.6")), 0)
+		var way := head - eye
+		var much := absf(Vector2(spot.x - feet.x, spot.z - feet.z).length() - off) + 0.08 * absf(k)
+		if absf(spot.y - feet.y) > 0.7:
+			much += 4.0
+		if world.clear_to(eye, way.normalized(), way.length()) < way.length() - 0.3:
+			much += 8.0
+		if much < least:
+			least = much
+			best = spot
+	world.player_at(best)
+	game.player.look_at_point(head - Vector3(0, minf(float(args.get("low", "0.35")), (head.y - feet.y) * 0.5), 0))

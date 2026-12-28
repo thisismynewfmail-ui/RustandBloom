@@ -754,12 +754,23 @@ mod tests {
             (t.known, t.like) = (0.8, 0.7);
         }
         let bread = goods(props::p::BREAD);
-        st.soc.p_mut(id).bag.give(bread, 2);
-        st.soc.p_mut(who).need.food = 0.05;
-        stand(&mut st, id, AT, AT + Vec3::Z);
-        stand(&mut st, who, AT + Vec3::Z * 4.0, AT);
-        let fed = until(&mut st, 60.0, |st| st.soc.p(who).need.food > 0.15);
-        assert!(fed && st.soc.p(id).bag.count(bread) == 1, "food {}, left {}", st.soc.p(who).need.food, st.soc.p(id).bag.count(bread));
+        // (now and then it only says that they ought to eat, and once in a while it leaves them in peace: so eight noons of it)
+        let mut fed = 0;
+        for _ in 0..8 {
+            let had = st.soc.p(id).bag.count(bread);
+            st.soc.p_mut(id).bag.give(bread, 2 - had as u16);
+            st.soc.p_mut(who).need.food = 0.05;
+            stand(&mut st, id, AT, AT + Vec3::Z);
+            stand(&mut st, who, AT + Vec3::Z * 4.0, AT);
+            st.get_mut(id).expect("there").eyes = Default::default();
+            let ate = until(&mut st, 40.0, |st| st.soc.p(who).need.food > 0.15);
+            assert_eq!(st.soc.p(id).bag.count(bread), 2 - ate as u32, "food {}", st.soc.p(who).need.food);
+            fed += ate as i32;
+            st.dismiss(id);
+            st.dismiss(who);
+        }
+        eprintln!("somebody had not eaten, eight times over, and was brought something {fed} times");
+        assert!(fed >= 3, "brought something {fed} times of eight");
         assert!(st.soc.p(who).memory.iter().any(|m| m.act == Deed::Kind && m.by == id));
         assert!(st.soc.p(who).tie(id).is_some_and(|t| t.like > 0.0));
         // and nobody brings anything to somebody who has
