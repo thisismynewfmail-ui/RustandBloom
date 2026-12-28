@@ -12,7 +12,7 @@ use crate::world::BloomWorld;
 use bloom_arms::dice::Dice;
 use bloom_arms::piece::{GRADES, GRADE_HUE};
 use bloom_arms::story::STORIES;
-use bloom_arms::{Load, Weapon};
+use bloom_arms::{Load, Maker, Weapon};
 use bloom_core::anim::wield::Grasp;
 use bloom_core::color::Canvas;
 use bloom_core::life::hands::Aim;
@@ -303,7 +303,10 @@ fn card(p: &Piece) -> VarDictionary {
     if let Some(f) = bloom_arms::finish::FINISHES.get(p.finish as usize) {
         say("brush", &format!("finish: {}", f.id));
     }
-    say("gear", p.maker.gift());
+    // (what is said of their shots, their barrels and their jams is not said of a sword)
+    if flies || !matches!(p.maker, Maker::Verrier | Maker::Wrackham | Maker::Gutter) {
+        say("gear", p.maker.gift());
+    }
     for q in p.quirk.iter().filter_map(|q| bloom_arms::quirk::at(*q)) {
         say("star", q.line);
     }

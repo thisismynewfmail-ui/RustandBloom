@@ -944,8 +944,12 @@ pub(crate) mod tests {
             ARCHES[q.arch(**l) as usize].cat == Cat::Shop && f.staff.len() == 1 && f.owner == f.staff[0] && near(q, **l, f.staff[0]) && (16.5..19.5).contains(&f.open.1) && f.noon.1 == 0.0 && q.able(f.staff[0]) && !q.p(f.staff[0]).has_tag("careless")
         }).map(|x| *x.0).collect();
         v.sort();
-        // a day on which it is open, and the next one too
-        let (l, day) = v.iter().find_map(|l| (0..5).map(|d| (st.soc.clock.t / DAY).floor() + d as f64).find(|d| (0..2).all(|k| st.soc.keeps_open(*l, (d + k as f64) * DAY + 15.0 * HOUR))).map(|d| (*l, d))).expect("a shop with one pair of hands");
+        // a day on which it is open, and the next one too; and half an hour before the end of it somebody is behind the counter. (Three
+        // in ten are out for a moment at any time, `a_day_behind_the_counter`, and whoever is out tells nobody to go.)
+        let now = st.soc.clock.t;
+        let mut ends: Vec<(f64, Place, f64)> = v.iter().flat_map(|l| (0..5).map(|d| (*l, (now / DAY).floor() + d as f64))).filter(|(l, d)| (0..2).all(|k| st.soc.keeps_open(*l, (d + k as f64) * DAY + 15.0 * HOUR))).map(|(l, d)| (d * DAY + (st.soc.lots[&l].open.1 as f64 - 0.5) * HOUR, l, d)).filter(|q| q.0 > now).collect();
+        ends.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let (l, day) = ends.iter().find_map(|(t, l, d)| { st.soc.advance(*t); st.soc.attended(*l).then_some((*l, *d)) }).expect("a shop with one pair of hands");
         let (who, open, shut) = { let f = &st.soc.lots[&l]; (f.staff[0], f.open.0, f.open.1) };
         let e = st.soc.entry(l);
         lay(&st, e, 3);
