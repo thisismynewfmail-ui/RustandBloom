@@ -207,11 +207,11 @@ const PAIL: [P3; 2] = [[1.38, 0.0, -1.98], [0.92, 0.0, -1.94]];
 const PALE: Ramp = [0x2A2F22, 0x565F45, 0x8E9A72, 0xC2CDA4, 0xE6EECB, 0xFBFFF0];
 const CHILL: Ramp = [0x101C2C, 0x22405E, 0x3F7396, 0x78AECB, 0xBCE0EE, 0xF2FCFF];
 
-struct Dress { bone: Stuff, bird: Stuff, brass: Stuff, copper: Stuff, tin: Stuff, leaf: Stuff, strap: Stuff, light: Stuff, rgb: [f32; 3] }
+struct Dress { bone: Stuff, bird: Stuff, brass: Stuff, copper: Stuff, tin: Stuff, leaf: Stuff, strap: Stuff, light: Stuff, rgb: [f32; 3], bright: f32 }
 fn dress(s: &Spec) -> Dress {
     let black = s.house == 1;
     Dress {
-        bone: if black { S::BLACK_IRON.polish(0.7) } else { S::BONE },
+        bone: if black { S::IRON.lit(0.95).rust(0.06, 6.0).polish(0.9) } else { S::BONE },
         // (it is paler than anything round it: it has stood in the water)
         bird: if black { S::STEEL.rust(0.10, 6.0).lit(0.80).polish(0.8) } else { S::BONE.lit(1.32).rust(0.02, 6.0) },
         brass: if black { S::STEEL } else { S::BRASS },
@@ -221,6 +221,7 @@ fn dress(s: &Spec) -> Dress {
         strap: S::RUBBER.weave(Weave::Strap).lit(0.9).polish(0.85).edge(1.4),
         light: Stuff::new(if black { CHILL } else { PALE }, Weave::Cast).glow(0.95).run(0.0).grain(0.2).edge(0.0),
         rgb: if black { [0.42, 0.72, 1.0] } else { [0.80, 0.95, 0.66] },
+        bright: if black { 1.35 } else { 1.0 },
     }
 }
 
@@ -229,6 +230,7 @@ fn build(k: &mut Bench, s: &Spec) {
     idle::build(k);
     backbone(k, s, &z);
     for i in 0..5 { arch(k, s, &z, i); }
+    tiles(k, s);
     lights(k, &z);
     dip(k, s, &z);
     boiler(k, s, &z);
@@ -335,6 +337,34 @@ macro_rules! straps { ($e:literal $($i:literal)*) => { [$([concat!("strap", $i, 
 const HANGS: [[&str; 5]; 5] = straps!["" 0 1 2 3 4];
 const ENDS: [[&str; 5]; 5] = straps!["b" 0 1 2 3 4];
 
+/// The wall behind it is tiled, as in a wash-house. It was white. Whatever hangs in the arches is seen against it; and one sees where it runs down, day after day.
+fn tiles(k: &mut Bench, s: &Spec) {
+    let black = s.house == 1;
+    let ramp: Ramp = if black { [0x0B1016, 0x17212B, 0x2A3A48, 0x445B6C, 0x6D8898, 0xB4CCD8] } else { [0x25231A, 0x4A4636, 0x736B53, 0x9C9172, 0xC2B892, 0xE8E0C0] };
+    let m = Stuff::new(ramp, Weave::Cast).polish(0.85).run(0.35).grain(0.35).edge(0.2).rust(0.03, 8.0);
+    let (x0, x1, y0, y1, zz) = (-2.50f32, 2.04f32, 0.50f32, 4.74f32, 1.66f32);
+    let grout = if black { [9, 13, 17, 255] } else { [52, 47, 34, 255] };
+    k.cube([(x0 + x1) * 0.5, (y0 + y1) * 0.5, zz], [x1 - x0, y1 - y0, 0.08], m).draw(F::Front, |t, d| {
+        const N: i32 = 6;
+        for v in 0..t.h { for u in 0..t.w { if v % N == N - 1 || u % N == N - 1 { t.put(u, v, grout); } else if v % N == 0 { t.lift(u, v, 0.8); } } }
+        // no two of them are quite the same white; some are cracked; and some are not there
+        for b in 0..t.h / N { for a in 0..t.w / N {
+            let e = d.int(-10, 10) as f32 * 0.06;
+            for v in 0..N - 1 { for u in 0..N - 1 { t.lift(a * N + u, b * N + v, e); } }
+            if d.chance(0.045) { t.rect(a * N, b * N, N - 1, N - 1, if black { [18, 24, 30, 255] } else { [70, 60, 44, 255] }); }
+            else if d.chance(0.07) { for i in 0..N - 1 { t.put(a * N + i, b * N + (i * 3 / 4 + 1).min(N - 2), grout); } }
+        } }
+        // ---- it runs down behind every arch, and has done for years
+        for x in ARCH {
+            let mid = ((x1 - x - 0.10) * 32.0) as i32;
+            for _ in 0..16 { let (u, v0, long, w) = (mid + d.int(-13, 13), d.int(0, t.h / 2), d.int(t.h / 6, t.h * 2 / 3), d.int(1, 2)); for v in v0..(v0 + long).min(t.h) { for q in 0..w { t.lift(u + q, v, -0.55); } } }
+        }
+        // (and from the floor up it is as brown as what stands in the dip)
+        for v in t.h * 3 / 4..t.h { for u in 0..t.w { let by = (v - t.h * 3 / 4) as f32 / (t.h / 4) as f32; if d.chance(by) { t.lift(u, v, -1.0 * by); } } }
+    });
+    for x in [x0 - 0.04, x1 + 0.04] { k.cube([x, (y0 + y1) * 0.5, zz - 0.03], [0.09, y1 - y0 + 0.08, 0.14], S::IRON); k.beam([x, 0.0, zz], [x, y0 + 0.1, zz], 0.09, 0.09, S::IRON); }
+    k.cube([(x0 + x1) * 0.5, y1 + 0.03, zz - 0.02], [x1 - x0 + 0.1, 0.07, 0.13], S::IRON);
+}
 /// Five bars of light at the back, one to a gap, and one beyond.
 const GAP: [f32; 5] = [0.95, 0.15, -0.65, -1.45, -2.28];
 const BARS: [&str; 5] = ["bar0", "bar1", "bar2", "bar3", "bar4"];
@@ -345,7 +375,7 @@ fn lights(k: &mut Bench, z: &Dress) {
         k.beam([x, 0.0, 1.52], [x, hi + 0.12, 1.52], 0.05, 0.04, S::IRON);
         k.beam([x, hi + 0.10, 1.42], [x, hi + 0.10, 1.54], 0.04, 0.03, S::IRON);
         for dx in [-0.075f32, 0.075] { k.beam([x + dx, lo, 1.345], [x + dx, hi, 1.345], 0.012, 0.012, S::IRON); }
-        k.part(BARS[i], [x, lo, 1.42], |k| { k.tube([0.0, -0.02, 0.0], [0.0, hi - lo + 0.07, 0.0], 0.046, 7, z.light); k.lamp([0.0, (hi - lo) * 0.65, -0.40], z.rgb.map(|c| c * 0.75), 3.1); });
+        k.part(BARS[i], [x, lo, 1.42], |k| { k.tube([0.0, -0.02, 0.0], [0.0, hi - lo + 0.07, 0.0], 0.046, 7, z.light); k.lamp([0.0, (hi - lo) * 0.65, -0.40], z.rgb.map(|c| c * z.bright), 4.0); });
     }
 }
 
@@ -363,7 +393,7 @@ fn dip(k: &mut Bench, s: &Spec, z: &Dress) {
     for x in [x0, x1] { k.stand([x, 0.0, (z0 + z1) * 0.5], [0.10, h, z1 - z0 + 0.1], z.tin).band(F::Sides, 0.0, 0.05, z.brass); }
     k.rivets([x0 + 0.1, 0.06, z0 - 0.05], [x1 - 0.1, 0.06, z0 - 0.05], [0.0, 0.0, -1.0], 15, 0.018, S::IRON);
     for x in [-2.0f32, 0.25, 1.75] { k.talon([x, 0.40, z0 - 0.04], [0.0, -1.0, -0.4], [0.0, 0.0, -1.0], 0.46, 0.06, z.bone); }
-    k.part("water", [m, 0.27, (z0 + z1) * 0.5], |k| { k.quad([Vec3::new(-w * 0.5 + 0.05, 0.0, 1.11), Vec3::new(-w * 0.5 + 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, 1.11)], Some(Vec3::Y), S::OIL.dyed(if s.house == 1 { 0x22303A } else { 0x3A3A20 }, 0.8).lit(1.5).polish(1.0).glow(0.18)); k.lamp([-0.10, 0.34, -0.10], if s.house == 1 { [0.20, 0.52, 0.80] } else { [0.46, 0.66, 0.34] }, 3.4); });
+    k.part("water", [m, 0.27, (z0 + z1) * 0.5], |k| { k.quad([Vec3::new(-w * 0.5 + 0.05, 0.0, 1.11), Vec3::new(-w * 0.5 + 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, -1.11), Vec3::new(w * 0.5 - 0.05, 0.0, 1.11)], Some(Vec3::Y), S::OIL.dyed(if s.house == 1 { 0x22303A } else { 0x3A3A20 }, 0.8).lit(1.5).polish(1.0).glow(0.18)); k.lamp([-0.10, 0.34, -0.10], if s.house == 1 { [0.32, 0.80, 1.20] } else { [0.66, 0.92, 0.48] }, 4.4); });
     // ---- the grate; and where that ends something lies under the water, and its neck comes up out of it
     k.sheet([-0.98, 0.385, -0.42], [x1 + 0.93, 0.0, 0.0], [0.0, 0.0, -1.18], S::GRATE);
     for zz in [-1.52f32, -0.42] { k.beam([-1.0, 0.36, zz], [x1 - 0.04, 0.36, zz], 0.05, 0.05, S::IRON); }
