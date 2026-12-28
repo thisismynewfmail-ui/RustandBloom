@@ -461,7 +461,9 @@ mod tests {
         let (m, shut) = count(&st, &shop);
         assert!(n > 8 && m > 2, "{n} houses and {m} shops");
         assert!(dusk * 3 > n && night * 5 < n, "{dusk} of {n} houses lit at eight, {night} at three");
-        assert_eq!(shut, 0, "a shop with its lamps on at three in the morning, of {m}");
+        // (whoever never sleeps keeps a shop open all night, and is not left to stand there in the dark)
+        let (_, kept) = count(&st, &|s, l| shop(s, l) && (s.present(l).any(|i| s.p(i).tireless()) || s.minds_the_till(l)));
+        assert_eq!(shut, kept, "a shop with its lamps on at three in the morning and nobody in it, of {m}");
         // the clock is moved on, and everything is seen to in the first few seconds, not house by house
         let noon = st.soc.clock.t + 9.0 * HOUR;
         st.let_pass(noon);
