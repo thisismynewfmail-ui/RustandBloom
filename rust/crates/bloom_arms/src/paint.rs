@@ -65,7 +65,8 @@ pub struct Mat {
     pub weave: Weave,
     /// 0 lit from outside only .. 1 a lamp
     pub glow: f32,
-    /// 0 cloth, 0.15 wood, 0.4 iron .. 1 a mirror: how much of the sky one sees in it
+    /// 0 cloth, 0.15 wood, 0.4 iron .. 1 a mirror. This is about the paint alone (`stride`): what shines has further to go from its
+    /// dark steps to its light ones. How the light of the world falls on it is the same for all of them (`godot/shaders/arms.gdshader`).
     pub sheen: f32,
     pub role: Role,
 }

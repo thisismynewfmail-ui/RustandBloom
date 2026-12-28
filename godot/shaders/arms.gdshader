@@ -76,8 +76,6 @@ void fragment() {
 	vec3 sky = mix(sky_horizon * 0.16, mix(sky_horizon, sky_zenith, smoothstep(0.05, 0.75, r.y)), smoothstep(-0.10, 0.04, r.y));
 	vec3 around = sky * cell_light.a * cell_light.a + cell_light.rgb * 0.5;
 	float fres = (0.05 + 0.42 * pow(1.0 - clamp(-dot(v, n), 0.0, 1.0), 4.0)) * gloss;
-	// metal shows the sky in its own colour: a red shell with blue on it would be mud
-	around *= mix(vec3(1.0), c / max(max(c.r, max(c.g, c.b)), 0.02), 0.75 * (1.0 - wet));
 	float beat = 0.5 + 0.5 * sin((TIME * pulse.w - far_out * pulse.z) * TAU);
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;

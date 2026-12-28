@@ -57,7 +57,7 @@ fn cook(m: &Model) -> Cooked {
         c.pos.extend(p.pos.iter().map(|v| conv::v3(*v * M)));
         c.nrm.extend(p.nrm.iter().map(|v| conv::v3(*v)));
         c.uv.extend(p.uv.iter().map(|v| Vector2::new(v.x, v.y)));
-        c.col.extend(p.pos.iter().zip(&p.sheen).map(|(v, s)| Color::from_rgba((v.length() / far).min(1.0), *s, 0.0, 1.0)));
+        c.col.extend(p.pos.iter().map(|v| Color::from_rgba((v.length() / far).min(1.0), 0.42, 0.0, 1.0)));
         c.bone.extend(p.pos.iter().flat_map(|_| [p.bone as i32, 0, 0, 0]));
         c.wgt.extend(p.pos.iter().flat_map(|_| [1.0, 0.0, 0.0, 0.0]));
         // (the engine takes a face to be seen from the front when it runs clockwise)

@@ -12,8 +12,6 @@ pub struct PartMesh {
     pub nrm: Vec<Vec3>,
     /// shares of the whole painting
     pub uv: Vec<Vec2>,
-    /// how much of the sky one sees in it, 0 .. 1 (`Mat::sheen`)
-    pub sheen: Vec<f32>,
     /// counter-clockwise from outside
     pub idx: Vec<u32>,
 }
@@ -68,7 +66,6 @@ impl Model {
                 m.pos.extend(f.p.map(|p| p - o));
                 m.nrm.extend([n; 4]);
                 m.uv.extend(uv);
-                m.sheen.extend([t.mat.sheen; 4]);
                 let q: [u32; 6] = if ccw != flip { [0, 1, 2, 0, 2, 3] } else { [0, 2, 1, 0, 3, 2] };
                 m.idx.extend(q.map(|q| q + i));
             }
