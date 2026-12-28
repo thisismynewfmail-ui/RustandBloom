@@ -1,9 +1,19 @@
 extends DroidPage
 ## A yard. What is in the heaps and on the racks, and what is asked for it; the shelves, where whoever is still in one of the
-## heads looks back; and the belt, on which whatever one brings goes the same way as everything else here. What one has oneself
-## lies on the right, with what they would give for it.
+## heads looks back; the rail behind the counter, with those on it whom somebody has thought worth more as they are; and the form at the other
+## counter, on which one ticks what is to become of whoever one has brought. What one has oneself lies on the right, with what they would give for it.
 
-const TABS := [["Parts", "part"], ["Heads", "droid"], ["The belt", "press"]]
+const TABS := [["Parts", "part"], ["Heads", "droid"], ["On the rail", "people"], ["Hand in", "press"]]
+## What can be ticked, as the counter has it (`yard_hand_in`), what it says on the form, and what is printed under that, smaller.
+const WISHES := [
+	["", "No instructions", "The yard decides. It has a lamp for that."],
+	["whole", "Whole", "Put it on the rail behind the counter. Somebody may want it."],
+	["apart", "To pieces", "Limbs to the cloakroom, the head to the others."],
+	["remade", "To pieces, and something else under the head", "Whatever is there. It will not be asked what it would like."],
+	["box", "The box", "As large as a stool. It is not switched off for that."],
+	["hammer", "The hammer", "Flat. They stack better."],
+	["jaw", "All the way down", "There is nothing left to sign for."],
+]
 const GLASS := Vector2(316, 316)
 
 var lot := Vector2i.ZERO
@@ -14,22 +24,27 @@ var them := {}  # and all there is to know of whoever that is
 var said := ""
 var bad := false
 var _t := 0.0
-var _run := 0.0  # how far the belt has gone
+var _run := 0.0  # how far the rail has gone
+var _rail := []  # who hangs on it
+var _wish := 0  # what has been ticked
+var _signed := ""  # and whom one has just signed for
+var _signed_t := 0.0
 
 
 func begin(o: Dictionary) -> void:
 	keeps = "desk"
 	moves = false
 	lot = o.get("lot", Vector2i.ZERO)
-	tab = clampi(int(o.get("tab", o.get("page", 0))), 0, 2)
+	tab = clampi(int(o.get("tab", o.get("page", 0))), 0, 3)
 	_glass_for(GLASS)
 	_look()
 
 
 func _look() -> void:
 	d = world.yard(lot)
+	_rail = world.yard_whole(lot) if tab == 2 else []
 	stale()
-	var v: Array = d.get("heads" if tab == 1 else "with", [])
+	var v: Array = _rail if tab == 2 else d.get("heads" if tab == 1 else "with", [])
 	if tab == 0 or not v.any(func(h): return int(h["id"]) == pick):
 		pick = int(v[0]["id"]) if tab > 0 and not v.is_empty() else 0
 	them = world.droid(pick) if pick > 0 else {}
@@ -38,7 +53,8 @@ func _look() -> void:
 
 func _process(dt: float) -> void:
 	super(dt)
-	_run += dt * 26.0
+	_run += dt * 20.0
+	_signed_t -= dt
 	_t -= dt
 	if _t <= 0.0:
 		_t = 0.7
@@ -57,17 +73,18 @@ func _turn_to(i: int) -> void:
 func paint() -> void:
 	dim(0.35)
 	var r := middle(1330, 736)
-	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The yard")), 15, "title", 380.0), "bin", "lamp_red" if tab == 2 else "lamp")
+	var q := sheet(r, UI.fit(UI.cut(d.get("name", "The yard")), 15, "title", 380.0), "bin", "lamp_red" if tab == 3 else "lamp")
 	r.position = q.position - Vector2(23, 24)
-	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(420, 34)), TABS, tab, _turn_to)
+	tabs("t", Rect2(q.position + Vector2(0, 5), Vector2(540, 34)), TABS, tab, _turn_to)
 	_purse(Rect2(q.end.x - 170, q.position.y + 3, 170, 36), d.get("coins", 0.0))
 	if said != "":
-		UI.text(self, Vector2(q.position.x + 436, q.position.y + 27), said, 15, UI.AMBER if bad else UI.GLOW, "text", 0, q.size.x - 436.0 - 186.0)
+		UI.text(self, Vector2(q.position.x + 556, q.position.y + 27), said, 15, UI.AMBER if bad else UI.GLOW, "text", 0, q.size.x - 556.0 - 186.0)
 	var z := Rect2(q.position + Vector2(0, 50), q.size - Vector2(0, 50))
 	match tab:
 		0: _heaps(z, r)
 		1: _shelves(z)
-		2: _belt(z)
+		2: _on_the_rail(z)
+		3: _form(z)
 
 
 ## What is asked for something, under it: red when that is more than one has.
@@ -230,7 +247,7 @@ func _one(r: Rect2, h: Dictionary, belt: bool) -> void:
 	button("ask", Rect2(r.position.x, foot - 42, w, 36), "Talk", func(): game.open("meet", {"id": id, "talk": true}), {"emblem": "talk", "size": 15, "off": not h["on"]})
 	button("over", Rect2(r.position.x + w + 8.0, foot - 42, w, 36), "Look it over", func(): game.open("droid", {"id": id}), {"emblem": "lens", "size": 15})
 	if belt:
-		_twice_over("belt", Rect2(r.position.x, foot, r.size.x, 46), "Onto the belt, for %s" % _coins(h["price"]), "That is the end of %s" % h["given"], _end_of.bind(id, String(h["called"])), {"emblem": "press", "tone": "red", "size": 17})
+		_twice_over("belt", Rect2(r.position.x, foot, r.size.x, 46), "Sign, for %s" % _coins(h["price"]), "Yes. That is %s" % h["given"], _hands_in.bind(id, String(h["given"])), {"emblem": "pen" if BloomArt.has_emblem("pen") else "press", "tone": "red", "size": 17})
 	else:
 		var short: bool = h["price"] > d.get("coins", 0.0)
 		button("buy", Rect2(r.position.x, foot, r.size.x, 46), "Take %s away, %s" % [h["given"], _coins(h["price"])], _buy.bind(id), {"emblem": "coin", "tone": "amber", "size": 17, "off": short, "tip": "You have not got that" if short else ""})
@@ -249,86 +266,123 @@ func _buy(id: int) -> void:
 	close()
 
 
-# ------------------------------------------------------------- the belt
+# ------------------------------------------------------------- the rail behind the counter
 
-## Where everything here goes in the end. Whoever is on it is awake, if nobody has switched them off.
-func _belt(r: Rect2) -> void:
+## They hang there by the neck, switched on, and go round. Somebody has thought that they are worth more as they are.
+func _on_the_rail(r: Rect2) -> void:
+	var a := Rect2(r.position, Vector2(736, r.size.y))
+	var g := UI.panel(self, a, "On the rail")
+	draw_rect(g, Color("0a0907"))
+	# the rail itself, along the top, and what the chain does
+	UI.ramp(self, Rect2(g.position.x, g.position.y + 12, g.size.x, 9), Color("7a7e8a"), Color("3a3d47"))
+	var x := g.position.x + fposmod(_run, 26.0)
+	while x < g.end.x - 6.0:
+		draw_rect(Rect2(x, g.position.y + 14, 9, 4), Color("a8acb8"))
+		x += 26.0
+	if _rail.is_empty():
+		nothing(Rect2(g.position + Vector2(0, 30), g.size - Vector2(0, 30)), "people", "Nobody hangs there today. The yokes go round empty.")
+		return
+	var step := 78.0
+	rows("w", Rect2(g.position + Vector2(6, 30), g.size - Vector2(12, 34)), _rail.size(), step, func(n: int, b: Rect2):
+		var h: Dictionary = _rail[n]
+		var k := "w/%d" % n
+		var on: bool = int(h["id"]) == pick
+		b = UI.snap(Rect2(b.position, b.size - Vector2(0, 5)))
+		draw_rect(b, Color("0f3a2d") if on else (Color("15241e") if warm(k) > 0.3 else Color("0d1613")))
+		UI.frame(self, b, UI.GLOW if on else Color("23443a"), 1.0)
+		# the hook it hangs by
+		draw_line(Vector2(b.position.x + 40, b.position.y - 5), Vector2(b.position.x + 40, b.position.y + 6), Color("8a8e9a"), 2.0)
+		UI.stack(self, Rect2(b.position + Vector2(8, 5), Vector2(64, 64)), h, world)
+		UI.text(self, b.position + Vector2(86, 25), h["called"], 18, UI.GLOW if h["on"] else UI.DIM, "head", 0, b.size.x - 220.0)
+		UI.text(self, b.position + Vector2(86, 45), sentence(h["body"]), 14, SUB, "text", 0, b.size.x - 220.0)
+		UI.text(self, b.position + Vector2(86, 63), "\"%s\"" % h["say"] if h["say"] != "" else "It hangs still.", 13, UI.CYAN if h["on"] else UI.FAINT, "text", 0, b.size.x - 220.0)
+		UI.text(self, Vector2(b.end.x - 14, b.get_center().y + 6), _coins(h["price"]), 19, UI.COIN if h["price"] <= d.get("coins", 0.0) else LACK, "label", 2)
+		hot(k, b, _pick.bind(int(h["id"]))))
+	var one := _rail.filter(func(h): return int(h["id"]) == pick)
+	if not one.is_empty():
+		_one(Rect2(a.end.x + 14, r.position.y, r.end.x - a.end.x - 14, r.size.y), one[0], false)
+
+
+# ------------------------------------------------------------- the form
+
+## One sheet of paper to each. It asks for a name, and has a box for what is to become of them, and it is all quite clearly printed.
+func _form(r: Rect2) -> void:
 	var v: Array = d.get("with", [])
 	var a := Rect2(r.position, Vector2(736, r.size.y))
-	var g := UI.panel(self, a, "The belt")
-	draw_rect(g, UI.BLACK)
-	# it runs, whether there is anything on it or not
-	var y := g.end.y - 128.0
-	UI.ramp(self, Rect2(g.position.x, y, g.size.x, 34), Color("30333c"), Color("16181e"))
-	var x := g.position.x + fposmod(_run, 34.0) - 34.0
-	while x < g.end.x:
-		if x > g.position.x:
-			draw_line(Vector2(x, y + 1), Vector2(minf(x + 10.0, g.end.x), y + 33), Color("4a4e5a"), 2.0)
-		x += 34.0
-	for i in 9:
-		draw_circle(Vector2(g.position.x + 40.0 + i * (g.size.x - 80.0) / 8.0, y + 46.0), 10.0, Color("24262e"))
-	# what lies on it: whatever was brought in this morning, on its way
-	var parts: Array = d.get("parts", [])
-	for i in mini(parts.size(), 7):
-		var at := fposmod(_run + i * 104.0, 730.0) - 60.0
-		if at > g.size.x - 128.0 or at < 0.0:
-			continue
-		var t := ArmsCard._dry(world.part_picture(parts[i]["lump"], roundi(96 * UI.k), roundi(60 * UI.k)))
-		if t:
-			draw_texture_rect(t, Rect2(g.position.x + at, y - 56.0, 96, 60), false)
-	_jaws(Rect2(g.end.x - 116.0, y - 150.0, 104.0, 196.0))
-	para(Vector2(g.position.x + 14, g.position.y + 8), "Whatever goes onto it comes out at the other end by the kilo. They pay %d in the hundred of what it was worth." % roundi(d.get("pays", 0.0) * 100.0), g.size.x - 28.0, 15, SUB, 3)
-	para(Vector2(g.position.x + 14, g.end.y - 62), "The shelves face this way. Nobody has ever said why.", g.size.x - 28.0, 14, UI.DIM, 2)
-	# whoever is with one
-	var top := g.position.y + 70.0
+	var g := UI.panel(self, a, "Intake")
+	draw_rect(g, Color("15120d"))
+	# ---- whoever is with one
+	var side := Rect2(g.position + Vector2(8, 8), Vector2(212, g.size.y - 16))
+	UI.text(self, side.position + Vector2(2, 14), "You have brought", 13, UI.AMBER, "label")
 	if v.is_empty():
-		nothing(Rect2(g.position.x, top, g.size.x - 130.0, y - top - 60.0), "people", "Nobody who is yours to put on it.")
-		return
-	for i in mini(v.size(), 5):
+		para(side.position + Vector2(2, 26), "Nobody who is yours to bring.", side.size.x, 14, UI.DIM, 3)
+	for i in mini(v.size(), 8):
 		var h: Dictionary = v[i]
 		var k := "w%d" % i
-		var b := Rect2(g.position.x + 14.0, top + i * 52.0, g.size.x - 190.0, 48)
+		var b := UI.snap(Rect2(side.position.x, side.position.y + 24.0 + i * 58.0, side.size.x, 53))
 		var on: bool = int(h["id"]) == pick
 		draw_rect(b, Color("4a0a1c") if on else (Color("33222a") if warm(k) > 0.3 else Color("20151b")))
-		UI.stack(self, Rect2(b.position + Vector2(4, 4), Vector2(40, 40)), h, world)
-		UI.text(self, b.position + Vector2(54, 20), h["called"], 16, Color("ffc2cc"), "label", 0, b.size.x - 160.0)
-		UI.text(self, b.position + Vector2(54, 39), sentence(h["body"]) + ("" if h["on"] else ", switched off"), 13, Color("c88a98"), "text", 0, b.size.x - 160.0)
-		UI.text(self, Vector2(b.end.x - 10, b.get_center().y + 5), _coins(h["price"]), 15, UI.COIN, "label", 2)
+		UI.stack(self, Rect2(b.position + Vector2(5, 6), Vector2(41, 41)), h, world)
+		UI.text(self, b.position + Vector2(54, 21), h["given"], 16, Color("ffc2cc"), "label", 0, b.size.x - 60.0)
+		UI.text(self, b.position + Vector2(54, 40), _coins(h["price"]) + ("" if h["on"] else ", dark"), 13, UI.COIN, "label", 0, b.size.x - 60.0)
 		hot(k, b, _pick.bind(int(h["id"])))
+	# ---- the paper
+	var p := UI.snap(Rect2(side.end.x + 14, g.position.y + 10, g.end.x - side.end.x - 24, g.size.y - 20))
+	UI.ramp(self, p, Color("e9e2cc"), Color("d8cfb4"))
+	UI.frame(self, p, Color("8a7f62"), 1.0)
+	var ink := Color("2a2418")
+	var faint := Color("7a6f55")
+	UI.text(self, p.position + Vector2(20, 34), "FORM 9. RECEIPT OF THAT WHICH THINKS", 17, ink, "head", 0, p.size.x - 40.0)
+	UI.hair(self, Rect2(p.position + Vector2(20, 42), Vector2(p.size.x - 40, 1.5)), ink)
 	var one := v.filter(func(h): return int(h["id"]) == pick)
+	var name: String = one[0]["called"] if not one.is_empty() else ""
+	UI.text(self, p.position + Vector2(20, 66), "Answers to", 13, faint, "text")
+	UI.hair(self, Rect2(p.position + Vector2(100, 69), Vector2(p.size.x - 120, 1)), faint)
+	UI.text(self, p.position + Vector2(106, 65), name, 17, Color("23307a"), "head", 0, p.size.x - 130.0)
+	UI.text(self, p.position + Vector2(20, 90), "What there is", 13, faint, "text")
+	UI.hair(self, Rect2(p.position + Vector2(100, 93), Vector2(p.size.x - 120, 1)), faint)
+	UI.text(self, p.position + Vector2(106, 89), sentence(one[0]["body"]) if not one.is_empty() else "", 14, Color("23307a"), "text", 0, p.size.x - 130.0)
+	UI.text(self, p.position + Vector2(20, 118), "What is to become of it. Tick one.", 14, ink, "label")
+	var y := p.position.y + 128.0
+	for i in WISHES.size():
+		var b := UI.snap(Rect2(p.position.x + 16, y, p.size.x - 32, 45))
+		var k := "f%d" % i
+		if warm(k) > 0.05:
+			draw_rect(b, Color(0.35, 0.28, 0.1, 0.12 * warm(k)))
+		var c := Rect2(b.position + Vector2(4, 7), Vector2(18, 18))
+		UI.frame(self, c, ink, 1.6)
+		if i == _wish:
+			draw_line(c.position + Vector2(3, 9), c.position + Vector2(8, 15), Color("23307a"), 2.6, true)
+			draw_line(c.position + Vector2(8, 15), c.position + Vector2(19, -3), Color("23307a"), 2.6, true)
+		UI.text(self, b.position + Vector2(34, 21), WISHES[i][1], 16, ink, "label", 0, b.size.x - 40.0)
+		UI.text(self, b.position + Vector2(34, 38), WISHES[i][2], 13, faint, "text", 0, b.size.x - 40.0)
+		hot(k, b, func():
+			_wish = i
+			game.sound("tick", 0.5))
+		y += 46.0
+	y += 6.0
+	UI.text(self, Vector2(p.position.x + 20, y + 14), "It has been told: ", 13, faint, "text")
+	UI.text(self, Vector2(p.position.x + 126, y + 14), "yes" if not one.is_empty() and one[0]["on"] else "", 14, Color("23307a"), "head")
+	UI.text(self, Vector2(p.position.x + 196, y + 14), "Nobody has ever left that empty. Nobody has ever been asked about it.", 12, faint, "text", 0, p.size.x - 216.0)
+	# what has just been signed: a stamp across it, a little crooked, that dries
+	if _signed_t > 0.0:
+		var t := clampf((3.0 - _signed_t) / 0.16, 0.0, 1.0)
+		var at := p.position + p.size * Vector2(0.62, 0.80)
+		draw_set_transform(at, -0.16, Vector2.ONE * lerpf(1.9, 1.0, t))
+		var red := Color(0.75, 0.08, 0.10, clampf(_signed_t, 0.0, 0.85) * t)
+		UI.frame(self, Rect2(-118, -30, 236, 60), red, 4.0)
+		UI.text(self, Vector2(0, 12), "RECEIVED", 34, red, "head", 1)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not one.is_empty():
 		_one(Rect2(a.end.x + 14, r.position.y, r.end.x - a.end.x - 14, r.size.y), one[0], true)
 
 
-## What stands at the end of it, and does not stand still: steel above and steel below, and the light of the furnace between.
-func _jaws(r: Rect2) -> void:
-	var bite := pow(absf(sin(age * 1.9)), 0.6)
-	var gap := 10.0 + 58.0 * bite
-	var mid := r.end.y - 66.0
-	draw_rect(r, Color("0a0406"))
-	UI.halo(self, Rect2(r.position.x + 8.0, mid - gap * 0.5 - 6.0, r.size.x - 16.0, gap + 12.0), Color(1.0, 0.28, 0.12, 0.10 + 0.10 * bite), 10)
-	UI.ramp(self, Rect2(r.position.x + 6.0, mid - gap * 0.5, r.size.x - 12.0, gap), Color("5a1408"), Color("a83a14"))
-	var w := (r.size.x - 8.0) / 5.0
-	for side: float in [-1.0, 1.0]:
-		var edge := mid + side * gap * 0.5
-		var far := r.position.y if side < 0.0 else r.end.y
-		var b := Rect2(r.position.x + 4.0, minf(edge, far), r.size.x - 8.0, absf(far - edge))
-		UI.ramp(self, b, Color("6c7078") if side < 0.0 else Color("4a4d56"), Color("3a3d45") if side < 0.0 else Color("24262c"))
-		for i in 5:
-			var x := b.position.x + i * w
-			var tooth := PackedVector2Array([Vector2(x, edge), Vector2(x + w * 0.5, edge - side * 17.0), Vector2(x + w, edge)])
-			draw_colored_polygon(tooth, Color("7c808a") if side < 0.0 else Color("565a64"))
-			draw_polyline(PackedVector2Array([tooth[0], tooth[1]]), Color("b4b8c2"), 1.2, true)
-		# (the stripes that say: not your hand)
-		var s := Rect2(b.position.x, edge + side * 14.0 - (7.0 if side > 0.0 else 0.0), b.size.x, 7.0)
-		draw_rect(s, Color("1a1408"))
-		var k := s.position.x + 2.0
-		while k < s.end.x - 8.0:
-			draw_colored_polygon(PackedVector2Array([Vector2(k, s.end.y), Vector2(k + 5.0, s.position.y), Vector2(k + 11.0, s.position.y), Vector2(k + 6.0, s.end.y)]), Color("c8961e"))
-			k += 14.0
-	UI.frame(self, r, Color("05060a"), 2.0)
-
-
-func _end_of(id: int, name: String) -> void:
-	var b: Dictionary = world.yard_belt(lot, id)
-	_done(b["word"], "crunch", "%s. That was %s." % [_coins(b["coins"]), name])
+func _hands_in(id: int, name: String) -> void:
+	var b: Dictionary = world.yard_hand_in(lot, id, WISHES[_wish][0])
+	bad = b["word"] != ""
+	said = b["word"] if bad else "%s. %s goes with somebody through the door with the strips." % [_coins(b["coins"]), name]
+	game.sound("click" if bad else "stamp", 0.9)
+	if not bad:
+		_signed = name
+		_signed_t = 3.0
+	_look()

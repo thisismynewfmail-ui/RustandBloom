@@ -142,7 +142,7 @@ impl Stage {
         Ok(())
     }
     /// It is there now, to a hair, and goes as fast as that goes.
-    fn sits_on(&mut self, id: Id, m: Affine3A, vel: Vec3, foot: f32) {
+    pub(super) fn sits_on(&mut self, id: Id, m: Affine3A, vel: Vec3, foot: f32) {
         let Some(a) = self.get_mut(id) else { return };
         let (_, turn, at) = m.to_scale_rotation_translation();
         (a.lie, a.anchored, a.vel) = (Some(m), true, vel);

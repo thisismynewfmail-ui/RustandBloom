@@ -70,6 +70,8 @@ pub enum Ask {
     Make,
     /// and taken apart
     Undo,
+    /// cut out of the block that a press has made of them
+    Cut,
 }
 /// A ticket: whose it is, what is to be done, and how far that has got.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -510,6 +512,8 @@ impl Society {
         let what = match (&j.ask, &j.what) {
             (_, Held::New(..)) => return,
             (Ask::Undo, _) => 1.0,
+            // (it is a saw again. But somebody has told them what it is for, and has come along)
+            (Ask::Cut, _) => 0.5,
             (Ask::Mend(_), Held::On(_, Seat::Head)) => 0.6,
             (Ask::Fit(_), _) => 0.45,
             (Ask::Mend(_), _) => 0.25,
@@ -557,6 +561,10 @@ impl Society {
             self.book_in(l, 0, Held::Part(worst.1), Ask::Mend(to), Bill { coins: 0.0, hours });
         } else {
             if self.room_in_the_window(l)? == 0 {
+                return None;
+            }
+            if r.chance(0.35) && till > 260.0 && self.duplicates_one(l, &mut r) {
+                // (somebody who sells well is sat in the cradle, and there will be two)
                 return None;
             }
             let (culture, tier) = { let o = &self.land.towns[l.0 as usize].lots[l.1 as usize].order; (o.culture, o.tier) };
@@ -708,6 +716,16 @@ impl Society {
                     self.shelve(j.lot, s);
                 }
             }
+            (Held::On(id, _), Ask::Cut) => {
+                let id = *id;
+                self.works.jobs.remove(k);
+                self.is_cut_out(id, if j.who != 0 { j.who } else { j.hands });
+                self.next_or_off(id, &j);
+                if j.who == PLAYER {
+                    let line = format!("They have cut {} out of it. What there is lies on the bench, in the order in which it goes. It is all there. Nobody has said that it works.", self.p(id).given);
+                    self.works.word.push((Tone::Word, line));
+                }
+            }
             (Held::On(id, at), ask) => {
                 let (id, at) = (*id, *at);
                 self.works.jobs.remove(k);
@@ -781,6 +799,25 @@ impl Society {
                 }
             }
         }
+    }
+    /// Somebody can see daylight again on both sides, and has shoulders, and knows who has seen to it.
+    pub(super) fn is_cut_out(&mut self, id: Id, by: Id) {
+        let now = self.clock.t;
+        let Some(d) = self.people[id as usize].droid.as_deref_mut() else { return };
+        if !d.cut_out() {
+            return;
+        }
+        d.remember(Past { when: now, what: Change::CutOut, seat: None, limb: None, by });
+        d.dread = (d.dread - 0.15).max(0.0);
+        let l = d.torso.unwrap_or(d.head);
+        if self.p(id).wakeful() {
+            self.felt(id, by, Leave::Papers, Change::Mended, Seat::Torso, &l, 2.0, false);
+            let q = &mut self.people[id as usize];
+            q.mood.joy = (q.mood.joy + 0.4).min(1.0);
+            q.need.safety = (q.need.safety + 0.35).min(1.0);
+            q.note(now, "They have got me out of it. I had begun to think of it as how large I am.", 0.9, vec![by]);
+        }
+        if self.live.contains(&id) { self.works.touched.push(id) } else { self.people[id as usize].refitted() }
     }
     /// There may be something else about them that wants doing, while they are lying there. If not, they may get up.
     fn next_or_off(&mut self, id: Id, j: &Job) {
@@ -902,6 +939,10 @@ fn behind_it(tier: u8) -> f32 {
     600.0 + 500.0 * tier.min(4) as f32
 }
 
+/// What it costs to have somebody cut out of a block, and how long that takes: it goes by how much of it there is to be sawn.
+pub fn cutting(d: &Droid) -> Bill {
+    Bill { coins: (55.0 + 0.45 * d.mass()).round(), hours: 7.0 + d.mass() / 24.0 }
+}
 /// How many hours it takes one pair of hands to make a new one of a model that costs so much.
 pub fn put_together(price: f32) -> f32 {
     3.0 + 0.004 * price
@@ -923,7 +964,7 @@ fn worked(l: &mut Limb, ask: &Ask, rough: bool, r: &mut Rng) {
                 }
             }
         }
-        Ask::Spray(c) => l.coat = (*c).min(book::SPRAYS.len() as u8),
+        Ask::Spray(c) => (l.coat, l.mark) = ((*c).min(book::SPRAYS.len() as u8), 0),
         _ => {}
     }
 }
@@ -1094,6 +1135,13 @@ impl Stage {
             let q = self.soc.p(id);
             let Some(d) = q.droid.as_ref().filter(|_| q.alive()) else { continue };
             let free = |s: &Seat| !self.soc.being_seen_to(id, Some(*s));
+            if let Some(b) = &d.press {
+                // (they would have to be got out of that first, and until then there is only the one thing to be seen to)
+                if makes && free(&Seat::Torso) {
+                    v.push(OnBench { which: Which::Fitted(id, Seat::Torso), limb: Limb { grade: 0, ..b.with.map_or(d.head, |l| l.limb) }, whose: q.given.clone(), there: true });
+                }
+                continue;
+            }
             v.extend(d.all().filter(|(s, _)| free(s)).map(|(s, l)| OnBench { which: Which::Fitted(id, s), limb: *l, whose: q.given.clone(), there: true }));
             v.extend(d.lacks().filter(|s| makes && free(s)).filter_map(|s| Some(OnBench { which: Which::Fitted(id, s), limb: self.soc.one_like_it(id, s)?, whose: q.given.clone(), there: false })));
         }
@@ -1164,6 +1212,11 @@ impl Stage {
     /// It is to be made as good as that. What that costs is paid now, and it is done when somebody has done it. Where there is nothing, something of
     /// its own make is made for that place, from the frame up.
     pub fn mend_part(&mut self, by: Id, l: Place, what: Which, to: u8) -> Result<Bill, String> {
+        if let Which::Fitted(id, _) = what {
+            if self.soc.p(id).droid.as_ref().is_some_and(|d| d.press.is_some()) {
+                return self.have_them_cut_out(by, l, id);
+            }
+        }
         let part = self.the_part(by, what)?;
         let bench = self.bench_here(l)?;
         let new = self.to_be_made(what).is_some();
@@ -1188,6 +1241,22 @@ impl Stage {
             self.toast(Tone::Word, format!("They will make it {}, and that is as good as it gets here.", crate::droid::GRADES[best as usize]));
         }
         Ok(bill)
+    }
+    /// Whoever has been through a press is put on the bench, and cut out of it, along the seams, as far as anybody can still find them.
+    pub fn have_them_cut_out(&mut self, by: Id, l: Place, id: Id) -> Result<Bill, String> {
+        let bench = self.bench_here(l)?;
+        let q = self.soc.p(id);
+        let bill = q.droid.as_deref().filter(|d| q.alive() && d.press.is_some()).map(cutting).ok_or_else(|| format!("{} has nothing round them that could be cut.", q.given))?;
+        if bench.rough {
+            return Err("It takes a saw as long as this room, and somebody who knows where to stop. One would have to go to a works.".into());
+        }
+        if self.soc.being_seen_to(id, None) {
+            return Err(format!("They have {} written down already.", q.given));
+        }
+        if by != id {
+            self.may_touch(by, id)?;
+        }
+        self.leave_it(by, l, Which::Fitted(id, Seat::Torso), Ask::Cut, bill)
     }
     /// Another colour: `coat` is a place in `book::SPRAYS`, counted from one; nought takes it off again.
     pub fn respray(&mut self, by: Id, l: Place, what: Which, coat: u8) -> Result<Bill, String> {
@@ -1299,7 +1368,7 @@ impl Stage {
         let makes = self.soc.lots.get(&l).is_some_and(|f| f.trade == ANDROID_FACTORY) && !self.soc.fitters(l).is_empty();
         let culture = self.soc.land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).map_or(2, |q| q.order.culture);
         for c in Class::ALL.into_iter().filter(|_| makes) {
-            for (i, m) in book::models(c).iter().enumerate().filter(|(_, m)| m.homes.is_empty() || m.homes.contains(&culture)) {
+            for (i, m) in book::models(c).iter().enumerate().filter(|(_, m)| !crate::droid::crew::is(m) && (m.homes.is_empty() || m.homes.contains(&culture))) {
                 let grades = Seat::ALL.map(|s| (matches!(s, Seat::Head | Seat::Torso) || s.arm() && m.arms || s.leg() && m.gear.legs()).then_some(5));
                 v.push(Offered { what: Wanted::Order { class: c, model: i as u8, coat: 0 }, name: m.name.into(), words: m.blurb.into(), price: m.price, grades });
             }
@@ -1334,7 +1403,14 @@ impl Stage {
                     self.soc.p_mut(id).follows = PLAYER;
                 }
                 let whole = self.soc.p(id).droid.as_ref().is_some_and(|d| d.go() != crate::droid::Go::Not);
-                if whole {
+                let below = self.soc.is_down_there(id, l) && self.get(id).is_none_or(|a| (a.pos - at).length() > 4.0);
+                if (below || matches!(self.soc.p(id).droid.as_ref().map(|d| d.berth), Some(Berth::Line(_)))) && self.soc.is_sent_for(id, by, l) {
+                    // they have to be fetched: round on the rail, or up on the chain
+                    if by == PLAYER {
+                        let given = self.soc.p(id).given.clone();
+                        self.toast(Tone::Gift, if below { format!("{given} is yours. Somebody turns a crank, and a long way down something begins to move. It will take a minute or two.") } else { format!("{given} is yours. The rail will bring them round.") });
+                    }
+                } else if whole {
                     if let Some(from) = self.get(id).map(|a| a.pos).filter(|_| still) {
                         // down from there, and along
                         let to = self.step_off(from, 3, |q| (q - at).length()).unwrap_or(from);
@@ -1596,7 +1672,7 @@ impl Stage {
 /// What is taken for it by somebody who does it in the street, against what a works would ask.
 pub(super) const ROUGH: f32 = 0.6;
 
-pub(super) fn capital(s: &str) -> String {
+pub(in crate::life) fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
@@ -1964,7 +2040,7 @@ pub(super) mod tests {
         }
         let d = droid(&s, id);
         assert!(d.price.is_none() && d.firm != Some(w) && (d.firm == Some(y) || d.firm.is_none()), "{:?}", d.firm);
-        assert!(d.firm.is_none() || s.works.jobs.iter().any(|j| j.has(id) && j.ask == Ask::Undo && j.lot == y));
+        assert!(d.firm.is_none() || s.on_the_line(id).is_some_and(|q| q.0.lot == y), "{:?}", d.berth);
         in_order(&s);
     }
 

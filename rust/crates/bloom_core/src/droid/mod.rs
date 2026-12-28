@@ -20,6 +20,7 @@ pub mod bench;
 pub mod book;
 pub mod code;
 pub mod crawlers;
+pub mod crew;
 pub mod fem;
 pub mod fem_art;
 pub mod fem_brush;
@@ -36,6 +37,7 @@ pub mod names;
 pub mod nan;
 pub mod nights;
 pub mod paws;
+pub mod press;
 pub mod relief;
 pub mod rovers;
 pub mod shell;
@@ -185,6 +187,9 @@ fn middling() -> [u8; 4] {
 #[repr(u8)]
 pub enum Soil { Dirt, Rust, Soot, Oil }
 
+/// The three things a yard has to say about anybody (`life::mill`, the assaying carousel).
+pub const STAMPS: [&str; 3] = ["WHOLE", "APART", "DOWN"];
+
 /// One part of an android, whether anybody is using it or not. A handful of numbers: what it looks like and what can be
 /// done with it are worked out from them, the same every time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -216,6 +221,9 @@ pub struct Limb {
     /// a coat of paint it did not come with: one more than its place in `book::SPRAYS`
     #[serde(default, skip_serializing_if = "is_zero")]
     pub coat: u8,
+    /// of a trunk: what it says on the breast, in red, since somebody has been through a yard: one more than its place in `STAMPS`. It does not wash off
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mark: u8,
     /// whose it was when it was new
     #[serde(default, skip_serializing_if = "nobody")]
     pub first: Id,
@@ -228,7 +236,7 @@ impl Limb {
     /// Out of the mould.
     pub fn new(class: Class, model: u8, seat: Seat, seed: u32) -> Limb {
         let n = |k: i64| { let v = (0..3).map(|i| hash01(seed as u64, &[k, i])).sum::<f32>() / 3.0; (v * 255.0) as u8 };
-        Limb { class, model, seat, grade: 5, wear: 0, seed, cast: [n(1), n(2), n(3), n(4)], soil: [0; 4], holes: 0, off: 0, mended: 0, coat: 0, first: 0, soul: 0 }
+        Limb { class, model, seat, grade: 5, wear: 0, seed, cast: [n(1), n(2), n(3), n(4)], soil: [0; 4], holes: 0, off: 0, mended: 0, coat: 0, mark: 0, first: 0, soul: 0 }
     }
     pub fn model(&self) -> &'static Model {
         book::model(self.class, self.model)
@@ -246,6 +254,10 @@ impl Limb {
     /// "failing Clementine left arm".
     pub fn label(&self) -> String {
         format!("{} {} {}", self.grade_name(), self.model().name, self.seat.name())
+    }
+    /// What has been stamped on it.
+    pub fn stamped(&self) -> Option<&'static str> {
+        STAMPS.get((self.mark as usize).checked_sub(1)?).copied()
     }
     /// Without what state it is in.
     pub fn plain(&self) -> String {
@@ -293,6 +305,7 @@ impl Limb {
         self.grade = to.min(5).max(self.grade);
         self.wear = 0;
         self.holes = 0;
+        self.mark = 0;
         self.soil = [0; 4];
         self.mended = self.mended.saturating_add(1);
     }
@@ -323,7 +336,7 @@ impl Limb {
     }
     /// Changes when it has to be drawn again.
     pub fn key(&self) -> u64 {
-        let a = self.class as u64 | (self.model as u64) << 4 | (self.seat as u64) << 12 | (self.grade as u64) << 16 | (self.wear as u64 / 25) << 20 | (self.coat as u64) << 24 | (self.holes.min(15) as u64) << 32;
+        let a = self.class as u64 | (self.model as u64) << 4 | (self.seat as u64) << 12 | (self.grade as u64) << 16 | (self.wear as u64 / 25) << 20 | (self.coat as u64) << 24 | (self.holes.min(15) as u64) << 32 | (self.mark as u64 & 7) << 36;
         let s = self.soil.iter().fold(0u64, |k, v| k << 4 | (*v / 3) as u64);
         let c = self.cast.iter().fold(0u64, |k, v| k << 8 | *v as u64);
         splitmix(splitmix(a ^ s << 40) ^ (self.seed as u64) << 32 ^ c)
@@ -396,6 +409,8 @@ pub enum Wont {
     Wrong,
     /// there is somebody in that head
     Somebody,
+    /// it is in a block, and there is no neck to be seen
+    Pressed,
 }
 impl Wont {
     pub fn text(self) -> &'static str {
@@ -406,6 +421,7 @@ impl Wont {
             Wont::NoHips => "That body has no hips: it goes about on something else.",
             Wont::Wrong => "It is not made to go there.",
             Wont::Somebody => "There is somebody in that head.",
+            Wont::Pressed => "There is no neck to put it on. They would have to be cut out of that first, and nobody can do it but an android factory.",
         }
     }
 }
@@ -424,6 +440,8 @@ pub enum Berth {
     Set(u32, u8),
     /// the same, on something that goes about: which vehicle (`life::drive::Vid`)
     Rig(u32, u8),
+    /// on their way through a plant: which of the loads in it they are (`life::mill::Load::id`)
+    Line(u32),
 }
 impl Berth {
     /// Who has it, if somebody has.
@@ -432,13 +450,17 @@ impl Berth {
     }
     /// Is it fixed into something?
     pub fn fixed(self) -> bool {
-        matches!(self, Berth::Set(..) | Berth::Rig(..))
+        matches!(self, Berth::Set(..) | Berth::Rig(..) | Berth::Line(_))
     }
 }
 
 /// Something that has been done to its body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped }
+pub enum Change { Lost, Fitted, Mended, Broke, Shot, Sold, Freed, Woken, Switched, Scrapped,
+    /// another one was built after it, or it is that one; all that it knew was taken out; somebody else was put in with it (`life::engine`)
+    Copied, Blanked, Joined,
+    /// it went through a press; and it was cut out of what that had made of it
+    Pressed, CutOut }
 
 /// How an android remembers that.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -496,6 +518,16 @@ pub struct Droid {
     /// hours since it last did what it is for
     #[serde(default)]
     pub away: f32,
+    /// it has been through a press, and this is what it is now, with whatever of it was pressed with the head (`press::Pressed`). It has no body
+    /// besides
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub press: Option<Box<press::Pressed>>,
+    /// how high it speaks, if that is not how it was built to: it has got somebody else's voice (`life::engine`). Nought is its own
+    #[serde(default, skip_serializing_if = "is_nought")]
+    pub tongue: f32,
+}
+fn is_nought(v: &f32) -> bool {
+    *v == 0.0
 }
 fn full() -> f32 {
     1.0
@@ -572,9 +604,19 @@ impl Droid {
         for (i, s) in Seat::LIMBS.into_iter().enumerate() {
             limbs[i] = (if s.arm() { arms } else { hips }).then(|| mk(s, r));
         }
-        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0 }
+        Droid { head, torso: Some(mk(Seat::Torso, r)), limbs, own: [1.0; 5], owner: 0, firm: None, berth: Berth::Free, on: true, govern: 0.8, price: None, past: vec![], dread: 0.0, boot: 0.0, charge: 1.0, away: 0.0, press: None, tongue: 0.0 }
     }
 
+    /// How high it speaks when nothing is the matter with it, 1 being the middle of all voices: what it was drawn to sound like, by its works and by its boards.
+    pub fn organ(&self, g: &Genome) -> f32 {
+        if self.tongue > 0.0 {
+            return self.tongue;
+        }
+        let k = match self.model().voice { book::Voice::He => 0.72, book::Voice::She => 1.14, book::Voice::It => 0.94 };
+        let k = k * match self.class() { Class::Basic => 0.98, Class::Fembot => 1.0, Class::Nandroid => 1.10, Class::Labor => 0.66, Class::Misc => 1.16 };
+        let size = (self.head.shape().head_h / 12.6).clamp(0.5, 2.0);
+        k * (1.0 + 0.05 * code::Cast::of(g).pitch.clamp(-2.4, 2.4)) * size.powf(-0.25)
+    }
     pub fn class(&self) -> Class {
         self.head.class
     }
@@ -621,6 +663,9 @@ impl Droid {
         if l.limb.broken() {
             return Err(Wont::Broken);
         }
+        if self.press.is_some() {
+            return Err(Wont::Pressed);
+        }
         if socket != Seat::Torso {
             let Some(t) = &self.torso else { return Err(Wont::NoTorso) };
             if socket.leg() && !t.model().gear.legs() {
@@ -664,6 +709,19 @@ impl Droid {
             }
         }
         Ok(())
+    }
+    /// It is cut out of the block it is in. Whatever was pressed together with the head is a body once more, to look at: every part of it has been through a press, and hardly any of it will
+    /// ever move again before somebody has had it on a bench. False, if it is not in one.
+    pub fn cut_out(&mut self) -> bool {
+        let Some(q) = self.press.take() else { return false };
+        if let Some(x) = q.with.filter(|x| x.limb.seat == Seat::Torso) {
+            let flat = |l: Limb| Limb { grade: (l.grade > 2 && l.seed % 3 == 0) as u8, wear: 88, ..l };
+            self.torso = Some(flat(x.limb));
+            self.limbs = x.on.map(|l| l.map(flat));
+            // (it knows them again, more or less)
+            self.own = [0.4; 5];
+        }
+        true
     }
     /// Take something off it. It comes away a grade worse; what it came off does not. A torso takes with it whatever is
     /// fitted to it, and none of that has been out of its own socket.
@@ -717,7 +775,7 @@ impl Droid {
         self.go() == Go::Not && self.mass() < 110.0
     }
     pub fn mass(&self) -> f32 {
-        self.all().map(|(_, l)| l.mass()).sum()
+        self.all().map(|(_, l)| l.mass()).sum::<f32>() + self.press.as_ref().and_then(|p| p.with).map_or(0.0, |l| l.mass())
     }
     /// Metres, from the soles to the crown, as it stands or lies.
     pub fn tall(&self) -> f32 {
@@ -815,7 +873,8 @@ impl Droid {
     }
     /// Changes when the body has to be built again.
     pub fn key(&self) -> u64 {
-        Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())))
+        let k = Seat::ALL.into_iter().fold(self.on as u64, |k, s| splitmix(k.rotate_left(11) ^ self.limb(s).map_or(s as u64, |l| l.key())));
+        self.press.as_ref().map_or(k, |q| splitmix(k ^ (q.press.seed as u64) << 20 ^ (q.press.edge as u64) << 8 ^ q.press.how as u64 ^ q.with.map_or(0, |l| l.key())))
     }
     /// Its body in one line: "a Clementine head on a Yellowback body, one arm missing".
     pub fn describe(&self) -> String {
@@ -829,6 +888,9 @@ impl Droid {
         let gone: Vec<String> = self.lacks().map(|q| format!("no {}", q.name())).collect();
         if !gone.is_empty() {
             s += &format!(", {}", list(&gone));
+        }
+        if let Some(w) = t.stamped() {
+            s += &format!(", with {w} stamped across the breast");
         }
         s
     }

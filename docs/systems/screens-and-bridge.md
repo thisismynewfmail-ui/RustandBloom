@@ -89,6 +89,10 @@ pressed: `press` and `under` in `godot/scripts/ui/hud.gd`, explained in [the int
 itself sounds like (wind, rain, sand, crickets, and what calls in each country by day and by night) is `air` in
 `bloom_godot/src/ask.rs`, and `_air` in `godot/scripts/sounds.gd` plays it.
 
+What the reclamation plant sounds like is made in `sound/foundry.rs`; the head of the file lists every name. `ONCE` has what ends, for `Rig::heard`; `ONGOING` has what goes on, for
+`Rig::hum`, and may never be asked for as if it ended. All of it is made when somebody comes near a yard for the first time (`foundry`), and what one hears of it from the street, from a gallery and
+from the lowest floor are three sounds that go on (`air_of_the_plant`).
+
 What weapons say, and people they are used on, is made in `sound/arms.rs` and played by `godot/scripts/arms_noise.gd`. Names begin with
 `arm.` or `cry.` and go on with small numbers: `arm.shot.1.7.1` is a heavy bullet (1) out of the Cinderlock works (7) through a long
 barrel (1); the head of the file lists them all. Every maker has a metal and a manner of its own (`hand`, `manner`), and a test holds

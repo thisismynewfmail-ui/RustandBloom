@@ -885,7 +885,7 @@ impl<'a> Work<'a> {
     /// A part that moves: its still point, how, and the blocks of it, counted from the one the still point
     /// is in.
     pub fn mover(&mut self, at: Vec3, motion: Motion, b: Vec<([i16; 3], State)>) {
-        self.c.movers.push(Mover { at: at.into(), motion, b, props: vec![], works: false });
+        self.c.movers.push(Mover { at: at.into(), motion, b, props: vec![], works: false, more: vec![] });
     }
     /// A toothed wheel standing on edge, facing along `axis` (0 or 2), or lying flat (1).
     pub fn gear(&mut self, at: Vec3, r: i32, axis: u8, rate: f32, m: Id, hub: Id) {
@@ -920,7 +920,7 @@ impl<'a> Work<'a> {
             .iter()
             .map(|(kind, pos, dir)| crate::world::props::Prop { id: 0, kind: *kind, pos: *pos, yaw: -dir * std::f32::consts::FRAC_PI_2, culture: self.o.culture, tier: self.o.tier, seed: self.r.next_u64() as u32, fill: 1.0, owner: 0 })
             .collect();
-        self.c.movers.push(Mover { at: at.into(), motion, b, props, works: false });
+        self.c.movers.push(Mover { at: at.into(), motion, b, props, works: false, more: vec![] });
     }
     /// Arms about a hub, standing across `axis` (0 or 2): how many, where the cloth on them begins and how long they are,
     /// how wide it is to one side of the spar. Sails, fans, the hammers of a watch.

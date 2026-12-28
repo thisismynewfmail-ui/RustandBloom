@@ -1,7 +1,7 @@
 # Parts: what comes off, what goes on, and who has it done
 
 **Code:** `life/works.rs` (taking off and putting on, with whose leave, what that is like, and what is asked for a part), `life/bay.rs`
-(the works: benches, tickets, new ones, the window), `life/scrap.rs` (the yard: scales, shelves, belt and press),
+(the works: benches, tickets, new ones, the window), `life/scrap.rs` (the yard: what is handed in, the shelves, and what becomes of them at night),
 `life/owners.rs` (what everybody else has to do with it). What a part is: `droid/mod.rs`. The board by the gate:
 `life/fitter.rs`.
 **Seen in the game:** at the android works and the recycling yard of every town and capital of Meridian and Kurogane; in a
@@ -100,22 +100,21 @@ whatever it would have one for (`a_place_would_like_one`, by the same table that
 
 ### The yard
 
-A yard gives money for anything and does not ask. Somebody whose papers were handed over the counter (`sent_to_the_yard`) is laid on the
-sorting belt and taken to pieces, awake if they were awake. What can still be sold is hung up, the rest goes on the belt
-(`kept_or_not`), and the head is put on a shelf with a price on it, because it is worth more than the rest and there is somebody in
-it. There it waits, facing the press. Somebody may buy it, and has bought somebody (`Stage::buy_droid`): it is fetched down for them and put
-into their hands. The town takes one now and then for a lamp or a signal (`one_for_the_town`), and some shop or office for its till, its
-terminal or its door (`one_for_a_house`); and when the shelves are full the ones that would bring least go up (`in_the_yard`). Whoever is
-still on the shelves has seen it (`seen_from_the_shelves`), and it was the one from the next place but two.
+A yard gives money for anything and does not ask. Somebody whose papers were handed over the counter (`is_handed_over`) steps onto the mark, if they can stand, and is behind
+the glass from then on; what has been ticked on the form is what becomes of them, or, if nothing has, what the lamp makes of them. All of that is really there, down four floors:
+[the plant under the yard](reclamation.md). What can still be sold is hung up and comes up again when there is a gap on the shelves; the head goes to the others in the
+silo, because it is worth more than the rest and there is somebody in it. Somebody may buy it, and has bought somebody (`Stage::buy_droid`): it is fetched down for them, or
+let down from the rail behind the counter, and that takes as long as it takes. The town has one now and then for a lamp or a signal (`one_for_the_town`), and some shop or office for its till, its
+terminal or its door (`one_for_a_house`).
 
-In sight the belt and the press are what they look like (`belts`). A belt has a bed and two cheeks, and the press is open at the top (`bed_of`):
-things fall on the one as they fall on anything (`life/tumble.rs`), come to lie, and are carried to the other, whoever put them there; and what comes
-over the top falls in. The slope is a stair that goes up with the bars, so that what is round is carried as well, and does not roll down again. A
-head too: as soon as it has found a corner between two bars it lies there until it is at the top (`held_by_the_bars`), a quarter of a minute later. If it was somebody's hand that laid it there, then that is who did it, to whoever saw it and to the watch
-(`put_into_it`). The switch stops them, and what lies in the hopper lies there until it is thrown again.
+Whoever has bought a new one looks at the old one with other eyes, and mostly brings it along within the week (`and_the_old_one`). It knows.
 
 One in whom nothing does as it is told any more may be gone before anybody has turned round, and in sight it runs when it sees whose turn it is
 (`walks_out`). And whoever is out of work and not too proud goes through the heap by hand (`heap_for`, `gleaned`; the player: `through_the_heap`).
+
+**Whoever has been through a press** is still there, mostly: a block with somebody's face in it (`Droid::press`). Nothing can be fitted to them until they have been cut out of
+it, and that is done at a works, for a good deal of money, and takes the better part of a day (`have_them_cut_out`). What comes out of it is a body, and none of it moves until it
+has been mended.
 
 ### Everybody else
 
