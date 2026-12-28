@@ -4,6 +4,10 @@ extends RefCounted
 ## `at`, `to`, `yaw`, `far`, `walk`, `tune`, `list` and all of that as in `studio_works.gd`; `settle=20`: so many seconds it has gone on by then, with somebody looking on; `hud=1` with what one
 ## sees besides. `culture=2` is the municipal one, `culture=3` the black one; `of=` a town of that people wherever one began.
 ##
+## `follow=front` goes along with one of them, from the counter to wherever their letter sends them: somebody of the town brings theirs in, now (`follow=last`: whoever was given up last; a number: whoever
+## has that number). `pics=12` of them at the most, `gap=30` seconds between two on the Line; `long=1500` seconds it goes on at the most; `slow=1` in steps of a twentieth of a second all the way. What is
+## seen on each is printed: when, where, and in the middle of what.
+##
 ## Run it with `SHOT_FPS=20`: every frame is a twentieth of a second, however long it takes to draw, and the world goes on by hand, so much with every frame.
 
 const Works := preload("res://scripts/studio_works.gd")
@@ -57,6 +61,9 @@ static func run(game: Node, a: Dictionary) -> void:
 		_stand(game, places[0][0], places[0][1])
 		await game.get_tree().process_frame
 	print("%s, bodies %s" % [world.heads_ready(), world.cast_size()])
+	if a.has("follow"):
+		await _follow(game, a, l, eye)
+		return
 	# ---- and now
 	var times := Array(String(a.get("t", "0")).split(",")).map(func(s): return float(s))
 	var pics := []
@@ -83,6 +90,66 @@ static func run(game: Node, a: Dictionary) -> void:
 			if q[1] / maxf(n, 1) > 0.02:
 				print("%s: %.3f ms a frame, the longest %.2f" % [q[0], q[1] / maxf(n, 1), q[2]])
 	Works.sheet_of(pics, places.size(), int(a.get("cols", str(mini(3, pics.size()))))).save_png(a["shot"])
+
+
+## One of them, from the counter on. A picture whenever something new is being done to them, one more in the middle of it, and now and then one on the way.
+static func _follow(game: Node, a: Dictionary, l: Dictionary, eye: Viewport) -> void:
+	var world: BloomWorld = game.world
+	var lot := Vector2i(l["town"], l["lot"])
+	var no := int(a["follow"]) if String(a["follow"]).is_valid_int() else 0
+	if a["follow"] == "front":
+		print("on the way there: ", world.works_bring(lot))
+	var pics := []
+	var most := int(a.get("pics", "12"))
+	var gap := float(a.get("gap", "30"))
+	var long := float(a.get("long", "1500"))
+	var now := 0.0
+	var since := 1e9
+	var was := ""
+	var due := []
+	while pics.size() < most and now < long:
+		var f: Dictionary = world.works_follow(lot, no)
+		if f.is_empty() or (no != 0 and not f["there"]):
+			print("%s %s" % [f.get("clock", ""), f.get("words", "there is nobody")])
+			break
+		# (whoever it is one goes along with from now on)
+		if no == 0 and f["there"] and (a["follow"] != "front" or now > 20.0 or f["words"].contains("hall")):
+			no = f["lot"]
+			print("lot %d: %s" % [no, f["name"]])
+		_stand(game, f["from"], f["to"])
+		if f["at"] != was:
+			was = f["at"]
+			due = [now + 1.5]
+			if was != "":
+				var d: Dictionary = world.works_desk(lot, was)
+				due = [now + 2.0, now + 0.45 * float(d.get("long", 20.0)), now + 0.8 * float(d.get("long", 20.0))]
+		elif was == "" and since > gap and due.is_empty():
+			due = [now]
+		if not due.is_empty() and now >= due[0]:
+			due.pop_front()
+			since = 0.0
+			eye.disable_3d = false
+			for k in 6:
+				_stand(game, f["from"], f["to"])
+				await game.get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			pics.append(eye.get_texture().get_image())
+			eye.disable_3d = true
+			var what := ""
+			if was != "":
+				var d: Dictionary = world.works_desk(lot, was)
+				what = " \"%s\" %d of %d s; %s" % [d.get("option", ""), int(d.get("t", 0)), int(d.get("long", 0)), d.get("say", "")]
+			print("%2d  %s  %s: %s%s" % [pics.size(), f["clock"], f["name"], f["words"], what])
+		# (as long as nothing is about to be looked at it goes by half seconds)
+		var step := STEP if a.has("slow") or (not due.is_empty() and due[0] - now < 1.6) else 0.5
+		world.live_on(step)
+		await game.get_tree().process_frame
+		now += step
+		since += step
+	if pics.is_empty():
+		print("nothing was to be seen")
+		return
+	Works.sheet_of(pics, 1, int(a.get("cols", "4"))).save_png(a["shot"])
 
 
 ## With one's eyes there, looking at that.

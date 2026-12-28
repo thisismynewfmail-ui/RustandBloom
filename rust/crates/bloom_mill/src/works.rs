@@ -605,7 +605,7 @@ impl<C: Slip + Default> Works<C> {
         let coming = hall + on("weigh.receive") + on("receive.hang");
         let nobodys = self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed && !d.some && matches!(d.what, What::Body | What::Trunk) && !d.begun }).count();
         Low {
-            souls: if hall < 2 && coming < 5 && wheel > 1 { 3 + (self.dice(k, 0x71) * 4.0) as u8 } else { 0 },
+            souls: if hall == 0 && coming < 4 && wheel > 1 { 3 + (self.dice(k, 0x71) * 4.0) as u8 } else { 0 },
             body: wheel > 3 && nobodys < 4 && on("receive.hang") < 2 && self.dice(k, 0x72) < 0.05,
             load: self.flow.kept(g.st("hopper")).count() + on("yard.hopper") < 9 && self.dice(k, 0x73) < 0.6 && g.find_way("yard.hopper").is_some_and(|t| self.flow.room(g, t)),
         }
@@ -813,7 +813,7 @@ impl<C: Slip + Default> Works<C> {
                 let n = k.d(t).limbs() as usize;
                 let belt = format!("{}.belt", post.id);
                 let one = k.d(t).how == "one";
-                for (o, w) in [("whole", 1.0), ("quick", 0.45), ("asleep", 0.2), ("drawing", 0.3)] { k.add(o, w * b(!one), &[t], &[(&rail, 1), (&belt, n)]); }
+                for (o, w) in [("whole", 1.0), ("quick", if self.rules.full { 0.25 } else { 0.45 }), ("asleep", 0.2), ("drawing", 0.4)] { k.add(o, w * b(!one), &[t], &[(&rail, 1), (&belt, n)]); }
                 // (whatever somebody has ordered; or only the one of them, and then they are hung up again, and have all the way round to think about the others)
                 k.add("one", if one { 1.0 } else { 1.1 * b(self.rules.full && n > 1 && k.d(t).some && k.d(t).on) }, &[t], &[(&rail, 1), (&belt, 1)]);
             },
@@ -1045,7 +1045,7 @@ impl<C: Slip + Default> Works<C> {
                 }
                 if let Some(t) = k.at("cast.mangle") { k.add("sheet", 1.0, &[t], &[("mangle.stacker", 1)]); return k.v; }
                 let q = k.queue("belt.mangle");
-                if q.len() >= 3 { k.add("limbs", 1.0, &q[..3.min(q.len())], &[("mangle.stacker", 1)]); }
+                if q.len() >= 3 || q.first().is_some_and(|t| k.d(*t).looked + 150_000 < self.flow.now) { k.add("limbs", 1.0, &q[..3.min(q.len())], &[("mangle.stacker", 1)]); }
             }
             "book" => {
                 let hot = k.at("ladle.book");

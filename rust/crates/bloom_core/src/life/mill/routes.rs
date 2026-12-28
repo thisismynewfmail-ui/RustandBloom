@@ -159,7 +159,9 @@ impl Society {
                 self.reads_again(l, tok);
                 self.is_there_now(l, tok);
             }
-            let option = match (a.new, a.letter) { (n, _) if n != 0 => "trade", (_, Letter::K) => "keep", _ if a.by == 0 => "leave", _ => "sell" };
+            // (whoever has come on a lorry has papers all the same, as a rule: the driver has them in a bundle, and signs)
+            let signed = a.by != 0 || self.works.mills.at(l).and_then(|m| m.page_of(a.who)).is_some_and(|t| t.by != 0);
+            let option = match (a.new, a.letter) { (n, _) if n != 0 => "trade", (_, Letter::K) => "keep", _ if signed => "sell", _ => "leave" };
             let hand = self.hand_at(l, g, s);
             self.has_begun(l, g, s, Offer { option, toks: vec![tok], owes: vec![t], weight: 1.0, ..Offer::default() }, hand);
             return true;
@@ -406,6 +408,20 @@ impl Society {
     pub(super) fn kind_wanted(&self, l: Place, order: u32) -> u16 {
         self.works.mills.at(l).and_then(|m| m.orders.iter().find(|o| o.no == order)).map_or(p::HEAD_LAMP, |o| if o.kind == 0 { p::HEAD_LAMP } else { o.kind })
     }
+    /// Somebody who is in a lamp, or in a till, and might as well not be: they are off, or have not said a word for so long that nobody expects it any more.
+    fn has_given_up(&self, id: Id) -> bool {
+        let q = self.p(id);
+        q.alive() && !self.live.contains(&id) && q.droid.as_deref().is_some_and(|d| d.owner == 0) && (!q.wakeful() || q.perch.as_ref().is_some_and(|p| p.mute > 0.72))
+    }
+    /// They are taken out of it, and are where they came from: in the hall, with a new number.
+    fn is_sent_back(&mut self, l: Place, id: Id) {
+        let now = self.clock.t;
+        self.nothing_more_for(id);
+        if let Some(d) = self.people[id as usize].droid.as_deref_mut() { (d.firm, d.price) = (Some(l), None); }
+        self.people[id as usize].home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
+        self.opens_a_page(l, id, 0, "had given up talking", 0.0);
+        self.stands_in_the_hall(l, Arrival { who: id, at: now, ..Arrival::default() });
+    }
     /// At full stretch the house has something for everybody to do. Those who are on the wall are made into something, or put together out of what hangs on the pegs; and the drums are asked who
     /// that was, by whoever has a docket in their hand that cannot be read.
     pub(super) fn keeps_itself_busy(&mut self, l: Place, g: &Graph) {
@@ -447,7 +463,10 @@ impl Society {
         if self.works.mills.at(l).is_none_or(|m| m.orders.iter().filter(|o| o.by == 0).count() >= 3) { return; }
         let work = |k: u16| berths::trade_of(k).is_some_and(|t| t.work());
         if r.chance(0.30) {
-            let free: Vec<berths::Place> = self.places_outside(l.0).iter().filter(|q| work(q.kind) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
+            let all: Vec<berths::Place> = self.places_outside(l.0).iter().filter(|q| work(q.kind)).copied().collect();
+            let mut free: Vec<berths::Place> = all.iter().filter(|q| self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
+            // (and where there is somebody in every one of them: one that has given up talking is as good as empty, and is sent back)
+            if free.is_empty() { free = all.into_iter().filter(|q| self.whoever_is_in(q.prop).iter().any(|o| o.0 == q.place && self.has_given_up(o.1))).collect(); }
             if free.is_empty() { return; }
             let s = free[r.below(free.len())];
             let price = 34.0 + 10.0 * r.f32();
@@ -529,7 +548,9 @@ impl Society {
                 let id = *id;
                 self.is_out_of_it(id);
                 let t = o.to.unwrap_or_default();
-                if self.whoever_is_in(t.prop).iter().all(|x| x.0 != t.place) { self.is_marked(l, id, 0); self.is_put_to_use(id, t.lot.map(|n| (l.0, n)), t.place()); } else { self.onto_a_shelf(id, l); }
+                let there = self.whoever_is_in(t.prop).iter().find(|x| x.0 == t.place).map(|x| x.1);
+                if let Some(old) = there.filter(|o| self.has_given_up(*o)) { self.is_sent_back(l, old); }
+                if there.is_none_or(|o| self.p(o).droid.as_deref().is_none_or(|d| d.berth != Berth::Set(t.prop, t.place))) { self.is_marked(l, id, 0); self.is_put_to_use(id, t.lot.map(|n| (l.0, n)), t.place()); } else { self.onto_a_shelf(id, l); }
             }
             // (what the house has had made for itself stands in its own window)
             (Errand::Copy, It::Soul(id)) => { let id = *id; self.is_out_of_it(id); if o.by == 0 { self.the_house_has_two(l, id); } else if !self.the_other_one_is_up(l, id) { self.is_handed_over(l, id, order); return; } }
@@ -792,10 +813,12 @@ impl Society {
     pub(super) fn somebody_asks(&mut self, l: Place, g: &Graph, s: St) {
         let Some(m) = self.works.mills.at_mut(l) else { return };
         if m.works.flow.posts[s as usize].run.is_some() || m.asks.is_empty() || !m.works.flow.runs(g, s as usize) { return; }
-        let (o, _) = m.asks.remove(0);
+        let (o, lot) = m.asks.remove(0);
         let Some(option) = station::by_id("tally").and_then(|k| k.options.iter().find(|c| c.id == o)).map(|c| c.id) else { return };
         let hand = self.hand_at(l, g, s);
         self.has_begun(l, g, s, Offer { option, weight: 1.0, ..Offer::default() }, hand);
+        // (whom it is about: nought, and it is whoever stands before it who wants to know)
+        if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.tasks.iter_mut().find(|t| t.0 == s)) { t.1.order = lot; }
     }
     /// The Clerk is asked for something, by its word (`find`, `close`, `quota`, `appeal`, `hooter`, `stop`): about which lot.
     pub fn asks_the_clerk(&mut self, l: Place, what: &str, lot: u32) {
@@ -822,12 +845,12 @@ impl Society {
         let hurry = r.haste;
         // (whoever gives out the letters looks up now and then. Where the careful bays stand about, more of them are taken apart with care; where the press does, more of them are pressed)
         let g = self.works.mills.plans.get(&l).filter(|_| r.full);
-        let [bays, press] = ["undoer", "cuber"].map(|s| g.map_or(1.0, |g| 1.0 + 2.0 * m.works.hungry(g, s)));
+        let [bays, press] = [("undoer", 3.2), ("cuber", 2.6)].map(|(s, k)| g.map_or(1.0, |g| 1.0 + k * m.works.hungry(g, s)));
         let w = if who == 0 {
             [(0.55 * good * b(d.grade >= 3) + 0.05) * bays, 0.32 + 0.2 * hurry, 0.18 * press, 0.0, 0.0, 0.0, 0.0, 0.24 + 0.3 * (1.0 - good), 0.0]
         } else {
             [
-                (0.10 + 0.55 * good * good + 0.9 * b(wanted)) * (1.25 - 0.6 * hurry) * bays,
+                (0.12 + 0.55 * good * good + 0.9 * b(wanted)) * (1.25 - 0.6 * hurry) * bays,
                 0.20 + 0.30 * hurry,
                 (0.24 + 0.20 * (1.0 - good) + 0.15 * hurry) * press,
                 0.03 + 0.12 * b(d.grade <= 1) + 0.04 * hurry,

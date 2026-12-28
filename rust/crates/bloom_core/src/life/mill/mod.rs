@@ -66,6 +66,10 @@ mod touched;
 mod lives;
 #[cfg(test)]
 mod proofs;
+#[cfg(test)]
+mod trial;
+#[cfg(test)]
+mod whole_way;
 
 pub(super) type Place = (u16, u16);
 

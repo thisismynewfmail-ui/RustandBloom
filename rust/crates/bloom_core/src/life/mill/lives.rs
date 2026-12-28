@@ -321,7 +321,15 @@ fn every_lever_can_be_got_at() {
             let floor = g.posts[g.find(o).expect("it is in the plan") as usize].floor;
             assert!((at.y - street - floor as f32).abs() < 1.6 && (face - at).with_y(0.0).dot(crate::life::live::dir_of(yaw)) > 1.0, "{o}: {at} {face}");
             assert_eq!(st.floor_there(l, at), floor, "{o}");
-            if !st.standable(at) { bad.push(format!("{n}: {o}, on {floor}, at {at}")); }
+            if !st.standable(at) {
+                // (where one could, in the machine's own room: the nearest first)
+                let q = crate::civ::own::mill::layout(n as u8);
+                let m = q.machine(o).or_else(|| q.machines.iter().find(|q| q.make == o)).expect("a machine");
+                let room = crate::civ::own::mill::in_the_world(&st.soc.land.towns[l.0 as usize].lots[l.1 as usize].stand);
+                let mut v: Vec<(f32, [f32; 2])> = (-9..=9).flat_map(|x| (-12..=2).map(move |z| [x as f32 * 0.5, z as f32 * 0.5])).filter(|p| st.standable(room.transform_point3(m.spot([p[0], 0.0, p[1]])))).map(|p| ((p[0] + 3.0).hypot(p[1] + 1.7), p)).collect();
+                v.sort_by(|a, b| a.0.total_cmp(&b.0));
+                bad.push(format!("{n}: {o}, on {floor}, at {at}; one could at {:?}", v.iter().take(10).map(|p| p.1).collect::<Vec<_>>()));
+            }
         }
     }
     assert!(bad.is_empty(), "nobody can stand there:\n{}", bad.join("\n"));

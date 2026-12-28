@@ -357,6 +357,18 @@ impl BloomWorld {
     fn works_card(&self, lot: Vector2i, no: i64) -> VarDictionary {
         self.stage(|st| st.soc.card_of(lot_of(lot), no.max(0) as u32).map(|c| card(st, &c))).flatten().unwrap_or_default()
     }
+    /// Whoever has that number (nought: whoever was given up last), for a camera that goes along with them: `lot name words at there`, and in the world `from`, `to`.
+    #[func]
+    fn works_follow(&self, lot: Vector2i, no: i64) -> VarDictionary {
+        self.stage(|st| st.follows_there(lot_of(lot), no.max(0) as u32).map(|f| vdict! {
+            "lot" => f.lot as i64, "id" => f.who as i64, "name" => f.name.as_str(), "words" => f.words.as_str(), "at" => f.at, "there" => f.there, "from" => conv::v3(f.from), "to" => conv::v3(f.to), "clock" => st.soc.clock.clock().as_str(),
+        })).flatten().unwrap_or_default()
+    }
+    /// Somebody of the town is on the way there with one of theirs, from this moment on. Their names; nothing, if nobody there has one.
+    #[func]
+    fn works_bring(&self, lot: Vector2i) -> PackedStringArray {
+        self.stage(|st| st.somebody_brings_theirs(lot_of(lot)).map(|(a, b)| [st.soc.p(a).name(), st.soc.p(b).given.clone()])).flatten().iter().flatten().map(GString::from).collect::<Vec<_>>().into()
+    }
     #[func]
     fn works_have_back(&self, lot: Vector2i, no: i64, whole: bool) -> VarDictionary {
         answer(self.stage(|st| st.has_back(lot_of(lot), no.max(0) as u32, whole)))

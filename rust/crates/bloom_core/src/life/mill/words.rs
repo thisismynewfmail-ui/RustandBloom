@@ -37,7 +37,7 @@ HANGING: Victim {
         Any "Is that where we stop? We're slowing down." "That's {bay}. Somebody said so, further up.";
         Pleads "Not {bay}. Anything, but not that one. I've seen that one." "Let me go round once more. Only once more, and then I'll be good.";
         Bargains "If it's all the same to you I'd go round again. I'd tell you something for it." "I'll go in first, if you'll leave me the hands. That's fair. Isn't that fair?";
-        Fights "If that comes near me I'll have it off at the elbow." "Come on, then. Come on. I've still got both of them.";
+        Fights "If that comes near me I'll break it at the elbow." "Come on, then. Come on. I've still got both arms.";
         Talks "That's {bay}, I think. They've names for all of them. I suppose that one has to call them something." "It has a nice lamp, that one. You'd not think that they'd trouble with a lamp.";
         Warns "It's {bay} next. Make yourself heavy. They don't like it when you're heavy." "Two clicks, and then it's you. Remember: two.";
         Proud "{bay}. I shall keep my eyes open. I should like to see them do it with my eyes open." "Don't hold me. I can hang perfectly well by myself.";
@@ -58,7 +58,7 @@ HANGING: Victim {
     "fires" {
         Any "It's warm. That's the first time today that I've been warm." "One can see the others by it. Look how many. Look how many of us there are.";
         Pleads "It's only on the way. Tell me that it's only on the way." "I'm slipping. I'm not. I thought that I was slipping.";
-        Bargains "There's thirty in the mattress. It isn't mine, it's his. I'll tell you which bed.";
+        Bargains "There's thirty in the mattress. It isn't mine, it's his. I'll tell you which house.";
         Fights "Swing. If we all swing. Come on, the whole row of you, swing!";
         Talks "They do say that it never goes out. Somebody must sit up with it." "It does something for one's colour. I expect that we all look very well.";
         Warns "Don't shut your eyes for it. It comes through the lids. Look at the ones who are further on.";
@@ -129,7 +129,7 @@ HANGING: Victim {
     // to somebody who came down the stairs in a coat, and will go up them again
     "begs" {
         Any "You can go. You can just go up those stairs. Do you know that?" "Have you come for somebody?";
-        Pleads "You're not one of them. You've a coat on. Please. It's only two catches." "Don't go. You needn't do anything. Only don't go yet." "Buy me. They'll tell you that I don't cost much any more. I don't cost much any more.";
+        Pleads "You're not one of them. You've a coat on. Please. It's only two catches." "Don't go. You needn't do anything. Only don't go yet." "Buy me out. They'll tell you that it doesn't cost much any more. It doesn't cost much any more.";
         Bargains "I'd work it off. Every coin of it, and I don't sleep. Think what that comes to in a year." "I can keep books. I can cook. I can sit very still. One of those must be wanted.";
         Fights "What are you looking at? Get me down, or go away. Get me down!" "Lend me that. Whatever you've got there. Lend me it for one minute.";
         Talks "I expect you've come for somebody. One can tell, by how they look along the row." "Is it still raining? It was raining when I came in. I'd left the washing.";
@@ -441,7 +441,7 @@ CREW: Staff {
     // and somebody has not
     "limp" {
         Exact "This one does not answer. That is not a defect.";
-        Fond "Come along. Don't sulk. It's no good to either of us if you sulk.";
+        Fond "Come along. Don't sulk. One likes to know that somebody's listening.";
         Sour "Best sort.";
         Soft "That's right. You be somewhere else. You stay there.";
         Keen "Is it broken? Hello? There! It blinked!";
@@ -489,7 +489,7 @@ CREW: Staff {
     // to somebody with a coat on
     "you" {
         Exact "Visitors keep behind the yellow line. There used to be one.";
-        Fond "Would you like to hold this end? You've the hands for it.";
+        Fond "Would you like to hold the lamp? You've a steady hand.";
         Sour "Shop's up the stairs.";
         Soft "You shouldn't see this. Go up. Please go up.";
         Keen "Are you the new one? They said that there'd be a new one! Can you do knots?";
@@ -575,8 +575,8 @@ CREW: Staff {
         Exact "We are four behind.";
         Fond "What a pity. No time to do it properly.";
         Sour "It'll be dark by the time I get off.";
-        Soft "It's better when it's quick. Isn't it? It's better when it's quick.";
-        Keen "Faster! We can do two at once!";
+        Soft "Quick is kinder. Isn't it? They say that quick is kinder.";
+        Keen "Hurry up! There's nine of them on the stairs!";
     }
     "done" {
         Exact "Next, please.";
@@ -589,7 +589,7 @@ CREW: Staff {
     // got as far as the stairs, and here we are again
     "caught" {
         Exact "Nineteen metres. The last one got as far as twenty-two.";
-        Fond "There we are. There. You've run yourself quite hot. Give me your hands, {name}.";
+        Fond "There we are. There. You've quite worn yourself out. Give me your hands, {name}.";
         Sour "You'll make me late. Hold still.";
         Keen "Got you! Got you! Did you see how it ran? Oh, do it again!";
         Soft "I'm sorry. They were looking. I'm sorry.";

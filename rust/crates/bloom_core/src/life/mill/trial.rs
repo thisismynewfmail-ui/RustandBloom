@@ -1,0 +1,54 @@
+//! For whoever wants to see how something comes about, and does not only want to be told that it does: each of these does nothing unless it is asked for by its word (`TRIAL=owners`), and
+//! then prints what it has seen. (`tb/current life::mill::trial --nocapture`)
+
+use super::*;
+use crate::life::bay::tests::both;
+use crate::life::owners::Aim;
+use crate::life::person::{Id, PLAYER};
+use crate::life::society::Society;
+use crate::time::DAY;
+use std::collections::BTreeMap;
+
+fn asked_for(what: &str) -> bool {
+    std::env::var("TRIAL").is_ok_and(|t| t.split(',').any(|t| t == what))
+}
+fn number(what: &str, or: f64) -> f64 {
+    std::env::var(what).ok().and_then(|v| v.parse().ok()).unwrap_or(or)
+}
+fn aim(a: Aim) -> String {
+    format!("{a:?}").split('(').next().unwrap_or("").to_string()
+}
+
+/// Those who have one, those who mean to be rid of it, and what comes of that: night after night.
+#[test]
+fn owners() {
+    if !asked_for("owners") { return; }
+    let (mut s, _, _) = both();
+    let from = s.clock.t;
+    let mut had: BTreeMap<Id, (String, Id, f64)> = BTreeMap::new();
+    let (mut began, mut ended): (BTreeMap<String, usize>, BTreeMap<String, usize>) = Default::default();
+    let owned = |s: &Society| s.people.iter().filter(|q| q.alive() && q.made() && q.droid.as_deref().is_some_and(|d| d.owner > PLAYER)).count();
+    let with_both = (0..s.towns.len() as u16).filter(|t| s.house_in(*t, false).is_some() && s.house_in(*t, true).is_some()).count();
+    let with_one = (0..s.towns.len() as u16).filter(|t| s.house_in(*t, false).is_some()).count();
+    eprintln!("{} towns, {with_one} with a scrap works that has somebody in it, {with_both} of them with a works that makes them; {} of them are somebody's", s.towns.len(), owned(&s));
+    for l in s.houses() { if !l.1 { let t = l.0 .0 as usize; eprintln!("  {:?}: {} people, {} of them somebody's, till {:.0}, staff {}", l.0, s.mortals(t).count(), s.towns[t].folk.iter().filter(|i| s.p(**i).droid.as_deref().is_some_and(|d| d.owner > PLAYER)).count(), s.till(l.0), s.lots[&l.0].staff.len()); } }
+    let days = number("DAYS", 6.0);
+    let mut went = 0;
+    while s.clock.t < from + days * DAY {
+        let t = s.clock.t + 30.0;
+        s.advance(t);
+        let now: BTreeMap<Id, (String, Id)> = s.works.wants.iter().map(|(k, w)| (*k, (aim(w.aim), w.whom))).collect();
+        for (k, w) in &now { if !had.contains_key(k) { *began.entry(w.0.clone()).or_default() += 1; had.insert(*k, (w.0.clone(), w.1, s.clock.t)); } }
+        let gone: Vec<Id> = had.keys().copied().filter(|k| !now.contains_key(k)).collect();
+        for k in gone {
+            let (a, whom, since) = had.remove(&k).expect("just looked");
+            let done = matches!(a.as_str(), "Sell" | "Trade") && s.p(whom).droid.as_deref().is_none_or(|d| d.owner != k);
+            *ended.entry(format!("{a}: {}", if done { "done" } else { "not done" })).or_default() += 1;
+            if matches!(a.as_str(), "Sell" | "Trade") { eprintln!("  {} of {:?}: {a} {}, after {:.1} hours: {}", s.p(k).name(), s.p(k).town, s.p(whom).given, (s.clock.t - since) / 60.0, if done { "done" } else { "let it be" }); }
+        }
+        went += s.errands.iter().flatten().filter(|e| e.goal == crate::life::mind::Goal::Refit).count();
+    }
+    eprintln!("in {days} days: meant to {began:?}; came of it {ended:?}; on the way {went} times half an hour; still {:?}", had.values().map(|h| h.0.as_str()).fold(BTreeMap::<&str, usize>::new(), |mut m, k| { *m.entry(k).or_default() += 1; m }));
+    let signed: usize = s.works.mills.all.iter().map(|(_, m)| m.lots.iter().filter(|t| t.by > PLAYER && t.when > from).count()).sum();
+    eprintln!("{signed} given up over the scales; {} are somebody's now", owned(&s));
+}

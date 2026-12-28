@@ -272,3 +272,72 @@ impl Stage {
         (a.pos, a.yaw, a.anchored) = (to, yaw, true);
     }
 }
+
+/// Somebody is followed through a works, from the counter on: where they are, from where one sees their face, and what is to be said of it in a few words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Followed {
+    pub lot: u32,
+    pub who: Id,
+    pub name: String,
+    pub from: Vec3,
+    pub to: Vec3,
+    /// where, and in the middle of what: "on the Line, at Taking apart"
+    pub words: String,
+    /// what is being done to them, by which machine, if something is
+    pub at: &'static str,
+    /// they are somewhere in there still
+    pub there: bool,
+}
+impl Stage {
+    /// Whoever has that number, or, for nought, whoever was given up last by somebody who has a name, and is awake.
+    pub fn follows_there(&self, l: Place, lot: u32) -> Option<Followed> {
+        let m = self.soc.works.mills.at(l)?;
+        let up = |id: Id| id != 0 && self.soc.p(id).wakeful() && (m.token_of(id).is_some() || m.gate.iter().any(|a| a.who == id));
+        let t = if lot != 0 { m.page(lot)? } else { m.lots.iter().rev().find(|t| t.by != 0 && up(t.who)).or_else(|| m.lots.iter().rev().find(|t| up(t.who)))? };
+        let f = self.soc.stands_so(l, m, t);
+        let q = self.soc.p(t.who);
+        let tok = m.token_of(t.who);
+        let g = self.soc.works.mills.plans.get(&l)?;
+        let at = tok.and_then(|k| m.works.flow.get(k)).map(|k| k.at);
+        // ---- where the face is, and from where one looks into it: a little to the side, and not from above
+        let (soles, yaw) = tok.and_then(|k| self.soc.where_on_the_line(super::key(l), k)).unwrap_or((Vec3::from(self.soc.whereabouts(t.who)), q.yaw));
+        let (soles, yaw) = self.get(t.who).filter(|_| tok.is_none()).map_or((soles, yaw), |a| (a.pos, a.yaw));
+        let only_head = q.droid.as_deref().is_some_and(|d| d.torso.is_none());
+        let tall = if only_head { 0.15 } else { q.droid.as_deref().map_or(1.6, |d| d.tall()) * 0.9 };
+        let (ahead, eyes) = (crate::life::live::dir_of(yaw), soles + Vec3::Y * tall);
+        let side = Vec3::new(ahead.z, 0.0, -ahead.x);
+        let (from, to, make) = match at {
+            Some(Where::In(s)) => {
+                let room = self.soc.room_of(l, s)?;
+                (room.transform_point3(Vec3::new(1.3, 1.9, -4.6)), room.transform_point3(Vec3::new(0.0, 1.75, 0.0)), g.posts[s as usize].id)
+            }
+            Some(Where::Kept(..)) => (eyes + ahead * 1.5 + side * 0.35 + Vec3::Y * 0.1, eyes, ""),
+            _ => (eyes + ahead * if only_head { 1.4 } else { 3.0 } + side * 0.9 + Vec3::Y * 0.1, eyes - Vec3::Y * 0.25, ""),
+        };
+        Some(Followed { lot: t.no, who: t.who, name: t.name.clone(), from, to, words: f.state, at: make, there: q.alive() && (tok.is_some() || m.gate.iter().any(|a| a.who == t.who)) })
+    }
+    /// Somebody of the town makes up their mind, now, and is on the way there already, with one of theirs beside them: a few steps from the door. (For whoever would like to see how it begins, and has not got
+    /// a fortnight.) Who, and whom.
+    pub fn somebody_brings_theirs(&mut self, l: Place) -> Option<(Id, Id)> {
+        let s = &self.soc;
+        let now = s.clock.t;
+        let fits = |id: Id| { let q = s.p(id); id > crate::life::person::PLAYER && q.alive() && q.wakeful() && !q.put() && q.town == l.0 && q.droid.as_deref().is_some_and(|d| d.moves() && d.torso.is_some()) };
+        let whose = |id: Id| s.p(id).droid.as_deref().map_or(0, |d| d.owner);
+        let of = |o: Id| o > crate::life::person::PLAYER && { let q = s.p(o); q.alive() && q.adult(&s.clock) && q.town == l.0 && !s.is_away(o) };
+        let (it, owner) = s.towns[l.0 as usize].folk.iter().copied().filter(|i| fits(*i) && of(whose(*i))).map(|i| (i, whose(i))).next()?;
+        self.soc.works.wants.insert(owner, crate::life::owners::Want { aim: crate::life::owners::Aim::Sell, whom: it, seat: None, much: 1.0, coins: 0.0, since: now, tried: 0 });
+        let door = Vec3::from(self.soc.entry(l));
+        let out = self.soc.land.street_by(door.x as i32, door.z as i32).map_or(door, Vec3::from);
+        for (id, k) in [(owner, 0.0), (it, 1.2)] {
+            self.dismiss(id);
+            let at: [f32; 3] = (out + Vec3::new(k, 0.0, 0.6 * k)).into();
+            self.soc.people[id as usize].at = at;
+            self.soc.drop_errand(id);
+            self.soc.noted(id);
+        }
+        let from: [f32; 3] = out.into();
+        self.soc.set(owner, crate::life::mind::Errand { goal: crate::life::mind::Goal::Refit, lot: Some(l), spot: u16::MAX, with: 0, set_out: now, arrive: now + 3.0, until: now + 60.0, from, to: door.into(), why: "it has been decided".into(), task: 0, haste: false });
+        for id in [owner, it] { self.embody(id); }
+        Some((owner, it))
+    }
+}

@@ -491,8 +491,9 @@ impl Stage {
         let s = g.st("tally");
         let q = self.soc.works.mills.desks.sought(l)?.clone();
         let m = self.soc.works.mills.at(l)?;
-        let run = m.works.flow.posts[s as usize].run.as_ref().filter(|_| m.works.did_last(s) == "find");
-        let waits = m.asks.iter().any(|a| a.0 == "find");
+        // (the house asks it things as well, and those are nobody's business)
+        let run = m.works.flow.posts[s as usize].run.as_ref().filter(|_| m.works.did_last(s) == "find" && m.task(s).is_some_and(|t| t.order == 0));
+        let waits = m.asks.iter().any(|a| a.0 == "find" && a.1 == 0);
         let mut w = Turning { words: q.words.clone(), by: q.by, t: run.map_or(0.0, |r| r.t as f32 / 1000.0), long: run.map_or(0.0, |r| r.long as f32 / 1000.0), done: q.found.is_some(), found: vec![], why: None };
         if q.found.is_none() {
             // (it has not come to an end yet; and if somebody has cut off the current, it does not)

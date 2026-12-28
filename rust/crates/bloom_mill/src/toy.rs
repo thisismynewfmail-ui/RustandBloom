@@ -120,7 +120,7 @@ impl Toy {
     fn letter(&self, d: &Docket) -> Letter {
         let x = self.dice(d.lot as u64, 11);
         // (where the careful bays stand about, more of them are taken apart with care)
-        let [more, cubes] = ["undoer", "cuber"].map(|s| if self.w.rules.full { 1.0 + 2.0 * self.w.hungry(&self.g, s) } else { 1.0 });
+        let [more, cubes] = ["undoer", "cuber"].map(|s| if self.w.rules.full { 1.0 + 3.0 * self.w.hungry(&self.g, s) } else { 1.0 });
         let v: [(Letter, f32); 8] = if d.some { [(Letter::W, 0.05), (Letter::A, 0.24 * more), (Letter::B, 0.22), (Letter::C, 0.25 * cubes), (Letter::D, 0.04), (Letter::H, 0.12 * more), (Letter::S, 0.05), (Letter::K, 0.05)] }
             else { [(Letter::A, if d.grade >= 3 { 0.30 * more } else { 0.0 }), (Letter::B, 0.32), (Letter::C, 0.24 * cubes), (Letter::X, 0.20), (Letter::X, 0.0), (Letter::X, 0.0), (Letter::X, 0.0), (Letter::X, 0.0)] };
         let mut k = x * v.iter().map(|l| l.1).sum::<f32>();

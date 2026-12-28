@@ -172,10 +172,10 @@ lines! {
 LEVER: Staff {
     "hand" {
         Exact "If you must. It goes down until it stops, and after that it was you." "You'll find it heavier than it looks. Everybody does.";
-        Fond "Would you? They do like somebody new. One can see it in their eyes." "Slowly, then. One wants to see their face.";
+        Fond "Would you? They do like somebody new. One can see it in their eyes." "Take your time over it. They'll want to know whose hand it was.";
         Sour "Suit yourself. I'm paid the same." "Go on. Saves my arm.";
         Soft "If it has to be you, then the quick one. Please. It's the quick one that's kind." "You don't have to. You do know that you don't have to?";
-        Keen "Oh, can I watch? I always have to do it, and then one never gets to watch." "Do the one on the end! Nobody ever does the one on the end!";
+        Keen "Oh, can I watch? I always have to do it, and then one never gets to watch." "Pull the one on the end! Nobody ever pulls the one on the end!";
     }
     "not yours" {
         Exact "That isn't yours to pull. There's a list of who may, and it's a short one." "Hands off the brass, please. Thank you." "You'd have to be on the sheet for that. You're not on the sheet.";
@@ -200,16 +200,16 @@ LEVER: Staff {
         Fond "Mind their fingers.";
         Sour "Leave it. It wants to be left, and then it wants a kick.";
         Soft "Could you do it without the bar? There's a wheel at the back. It takes longer.";
-        Keen "Harder! It likes it harder!";
+        Keen "Lean on it! It only listens if you lean on it!";
     }
 }
 // ---- and whoever is in it, or is next
 VICTIM: Victim {
     "desk" {
         Any "You're not from here. You've got a coat on." "Is it you, then? I'd thought that it would be somebody taller.";
-        Pleads "If nobody pulls it nothing happens. I've watched. You'd only have to not pull it." "Would you leave it up? Only this once. Only for me.";
+        Pleads "If nobody pulls it nothing happens. I've watched. You'd only have to not pull it." "Would you leave it where it is? Only this once.";
         Bargains "The third one along is broken. I'd tell them so. I'd swear to it." "I'd remember you. I'd put in a word for you, wherever it is that one puts in words.";
-        Fights "Look at me while you do it, then." "Come round here and say which one. Come round here where I can reach you.";
+        Fights "Look me in the face when you pull it, then." "Come round here and say which one. Come round here where I can reach you.";
         Talks "That's a nice hand you've got. I always look at hands. Is it cold, the handle?" "It's all right. One gets talking, doesn't one, and then it's over.";
         Warns "There's one after me, and she's frightened of the noise. Would you let her go round again first?" "Not the one with the worn paint. Everybody takes that one. Look at why.";
         Proud "It says on the label what it does. I can read it from here. I should like you to read it too." "Stand up straight, if it's to be you.";
@@ -232,7 +232,7 @@ VICTIM: Victim {
         Talks "One can hear everything, all of a sudden, can't one? That ticking is me.";
         Warns "Tell the one behind me that it's stopped. She'll have shut her eyes.";
         Proud "I am still here, if you were wondering.";
-        Numb "Not in the middle. Please. Don't stop in the middle.";
+        Numb "Not half. Please. Don't leave me half done.";
     }
     "goes on" {
         Any "Oh. It wasn't for me, then.";
