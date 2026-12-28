@@ -202,6 +202,15 @@ HANGING: Victim {
         Fights "Give me that. No. I'll go last. Give me that, and I'll go last.";
         Numb "Do I walk? I could try to walk.";
     }
+    // as far as the stairs, and somebody has them by the wrists
+    "caught" {
+        Any "I was nearly there. I could see the door. I was nearly there." "Not the same one. Please. Any of them, but not the same hook.";
+        Pleads "I won't do it again. I won't. I only wanted to see the street.";
+        Fights "Get off. Get off! I'll have that arm of yours. It isn't even yours!";
+        Proud "You need not hold me. I know where it hangs.";
+        Numb "Yes. All right.";
+        Warns "It's the second stair that creaks. Somebody remember that. The second stair.";
+    }
     // somebody they know, up there where the glass is
     "seen" {
         Any "That's {dear}. Up there, behind the glass. {dear}! No. They're looking at the other one." "{dear}! It's me! I look different. It's me!";
@@ -481,6 +490,14 @@ CREW: Staff {
         Keen "Did you see that? Did you see its face?";
     }
     // somebody has got away
+    // got as far as the stairs, and here we are again
+    "caught" {
+        Exact "Nineteen metres. The last one got as far as twenty-two.";
+        Fond "There we are. There. You've run yourself quite hot. Give me your hands, {name}.";
+        Sour "You'll make me late. Hold still.";
+        Keen "Got you! Got you! Did you see how it ran? Oh, do it again!";
+        Soft "I'm sorry. They were looking. I'm sorry.";
+    }
     "gone" {
         Exact "Frame {hook} is empty, and the weight is wrong. Somebody will have to be made up.";
         Fond "They only get as far as the stairs. Leave them be. It's nice for them.";

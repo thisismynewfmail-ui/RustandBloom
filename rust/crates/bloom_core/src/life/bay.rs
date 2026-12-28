@@ -284,7 +284,7 @@ impl Society {
     }
     /// Has that been left somewhere already?
     pub(super) fn being_seen_to(&self, id: Id, at: Option<Seat>) -> bool {
-        self.being_copied(id).is_some() || self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
+        self.being_copied(id).is_some() || at.is_none() && self.p(id).droid.as_ref().is_some_and(|d| d.berth.line().is_some()) || self.works.jobs.iter().any(|j| !j.ready() && match j.what { Held::On(i, s) => i == id && at.is_none_or(|a| a == s || a == Seat::Torso || s == Seat::Torso), Held::New(i, _) => i == id, Held::Part(_) => false })
     }
     /// Something of its own make for a place where there is none, with nothing made of it yet: a frame, and a number.
     pub(super) fn one_like_it(&self, id: Id, at: Seat) -> Option<Limb> {
@@ -395,11 +395,8 @@ impl Society {
         }
         while now - self.works.seen >= QUARTER {
             self.works.seen += QUARTER;
-            for (l, makes) in &v {
+            for (l, _) in &v {
                 self.at_the_benches(*l, (QUARTER / HOUR) as f32);
-                if !makes {
-                    self.in_the_yard(*l);
-                }
             }
         }
     }
@@ -632,10 +629,6 @@ impl Society {
         let j = &self.works.jobs[k];
         let done = 1.0 - (j.left / j.hours).clamp(0.0, 1.0);
         let (f, stand) = (j.hands, j.prop());
-        if j.ask == Ask::Undo {
-            self.comes_apart(k, done);
-            return;
-        }
         let Held::New(id, _) = j.what else { return };
         let fitted = self.p(id).droid.as_ref().map_or(0, |d| d.all().count() - 1);
         let mut on = fitted;
@@ -686,10 +679,8 @@ impl Society {
         let rough = self.bench_of(j.lot).is_some_and(|b| b.rough);
         let mut r = Rng::new(hash(self.seed, &[j.id as i64, 0xD0E]));
         match (&j.what, &j.ask) {
-            (_, Ask::Undo) => {
-                self.works.jobs.remove(k);
-                self.comes_to_the_end(&j);
-            }
+            // (nobody is taken to pieces on a bench any more: `mill`)
+            (_, Ask::Undo) => { self.works.jobs.remove(k); }
             (Held::Part(x), ask) => {
                 let mut x = *x;
                 worked(&mut x.limb, ask, rough, &mut r);
@@ -804,7 +795,7 @@ impl Society {
         let s = Stack { owner: 0, ..s };
         let left = match self.lots.get_mut(&l) { Some(f) => f.stock.add(s), None => Some(s) };
         if let Some(x) = left.and_then(|s| s.lump) {
-            self.pressed(l, &x);
+            self.is_thrown_away(l, *x);
         }
     }
 
@@ -1457,15 +1448,6 @@ impl Stage {
                 }
                 let was = j.way;
                 j.way += dt;
-                if undo && was <= 0.0 && moves && on && self.soc.walks_out(id) {
-                    // (it has seen the belt, and there is nothing in it any more that would make it go there)
-                    if let Some(a) = self.get_mut(id) {
-                        a.halt();
-                        a.react = React::Flee { from: foot, t: 14.0 };
-                        a.feel("fear", 0.8);
-                    }
-                    continue;
-                }
                 // over there on their own feet; and whoever cannot get through to it is lifted across in the end
                 if moves && on && !new && far > 1.3 && was < 50.0 {
                     // (told once, and again if anything has come between)

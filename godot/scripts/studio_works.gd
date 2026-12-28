@@ -81,9 +81,9 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 	for i in times.size():
 		# (whoever turns up meanwhile is dressed on the way)
 		while now < times[i] - 0.001:
-			w.live_on(STEP)
 			var k := now / maxf(times[-1], 0.01)
 			if a.has("walk"): _look(w, cam, from + goes * k, to)
+			w.rehearse(cam.position, STEP)
 			w.frame(STEP, cam.position)
 			now += STEP
 			n += 1

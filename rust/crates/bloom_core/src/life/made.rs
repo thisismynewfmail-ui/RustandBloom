@@ -945,6 +945,7 @@ impl Society {
         let (on, why) = (d.on, match () {
             _ if !d.on && d.charge <= 0.0 => "there is nothing left in the cell",
             _ if !d.on => "somebody has switched it off",
+            _ if d.berth.line().is_some() => "it hangs in the scrap works",
             _ if d.berth.fixed() => "it has been fitted there",
             _ if d.berth.bearer().is_some() => "it is being carried",
             _ if d.price.is_some() => "there is a ticket on it",
@@ -952,6 +953,8 @@ impl Society {
         });
         // (one that is off is not company)
         let lot = if on { self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32) } else { None };
+        // (nor is one who hangs under the floor of a house company for whoever stands on it)
+        let lot = lot.filter(|_| self.p(id).droid.as_ref().is_none_or(|d| d.berth.line().is_none()));
         self.people[id as usize].at = at;
         self.set(id, Errand { goal: Goal::Rest, lot, spot: u16::MAX, with: 0, set_out: now, arrive: now, until, from: at, to: at, why: why.into(), task: 0, haste: false });
         self.people[id as usize].doing = if on { Doing::Idle } else { Doing::Unconscious };
@@ -1571,6 +1574,8 @@ impl Stage {
         if d.go() == droid::Go::Not {
             // whoever has nothing to stand on lies there, or is held, or rolls (`berth`)
             self.lies(a, dt);
+        } else if let Some(at) = berth.line() {
+            self.hangs(a, at, dt);
         } else if berth == Berth::Free && !a.anchored {
             self.drift(a, Vec3::ZERO, dt);
         } else {
@@ -1768,11 +1773,7 @@ pub mod tests {
             }
         }
         for p in everyone(s) {
-            // (whoever is in a scrap works is on its books, and on nobody else's: `mill`)
-            if s.works.mills.all.iter().any(|m| m.1.token_of(p.id).is_some()) {
-                assert!(!at.contains_key(&p.id), "{} hangs on the Line, and lives in a town", p.name());
-                continue;
-            }
+            // (whoever is in a scrap works is written down in its town like anybody else, and is there where its books say: `mill`)
             assert!(at.contains_key(&p.id) && s.people[p.id as usize].id == p.id, "{} is written down nowhere", p.name());
             let d = p.droid.as_ref().expect("made");
             assert_eq!(d.head.soul, p.id);

@@ -107,6 +107,11 @@ const OPENINGS: &[Opening] = openings! {
     "book" "mangle" "gleaner" Mechanic "Pattern" Keen 0.56 0.78;
     "pegs" "rebuild" "remnant" Porter "Tally" Sour 0.30 0.44;
 };
+/// The levers of a house that somebody has.
+pub fn posts_of_a_house(house: u8) -> impl Iterator<Item = &'static str> {
+    // (the black house has no book)
+    OPENINGS.iter().map(|o| o.post).filter(move |p| !(house == 1 && *p == "book"))
+}
 /// How many a house has.
 pub fn hands_of_a_house(tier: u8) -> usize {
     8 + tier.min(4) as usize
@@ -309,6 +314,11 @@ impl Society {
     /// (`Choice::id`), and who would be in it.
     pub(in crate::life) fn picks_among(&self, l: Place, make: &str, last: &str, v: &[(f32, &str, Id)], hand: Id, r: &mut Rng) -> Option<usize> {
         if v.is_empty() { return None; }
+        // ---- now and then she cannot. She stands there with her hand on it, for as long as it takes, and then she does
+        if let Some(h) = self.works.mills.at(l).and_then(|m| m.hand(hand)).filter(|h| h.ways.bent == Bent::Soft && h.ways.sorry > 0.3) {
+            let who = v[0].2;
+            if who != 0 && self.p(who).wakeful() && r.chance(0.45 * h.ways.sorry) { return None; }
+        }
         let w: Vec<f32> = v.iter().map(|(weight, option, who)| {
             let h = self.humour_of(l, hand, *who);
             // (nobody does the same twice running, if there is anything else)
@@ -342,6 +352,9 @@ impl Society {
             h.ways.up = h.ways.up.saturating_add(d);
             if let Some(o) = m.hand_mut(mate) { o.ways.up = o.ways.up.saturating_sub(d); }
         }
+        // ---- a word over it, one time in three: to whoever has only just come, about whatever was on it, or that it is done
+        let word = if bet { "won" } else if make == "hang" && awake { "welcome" } else { "done" };
+        if r.chance(if bet { 0.8 } else { 0.34 }) { self.may_say(l, Voice::Staff, word, victim, hand, 500); }
         let q = self.p_mut(hand);
         if awake && relish > 0.4 { q.mood.add("joy", 0.02 * t.cruel.max(0) as f32 / 10.0); }
         if awake && relish < 0.15 { q.mood.add("sadness", 0.03); q.mood.add("shame", 0.03); }
@@ -496,7 +509,7 @@ impl Society {
         i.gone = (i.gone - 0.2).max(0.0);
         match what {
             Mercy::Whisper => i.whispered = true,
-            Mercy::Cuff => { i.whispered = true; i.cuff = 1.0; }
+            Mercy::Cuff => { i.whispered = true; i.cuff = 1.0; self.may_say(l, Voice::Staff, "loosens", who, hand, 200); }
             // the house goes by the zinc, and never by the face
             Mercy::Zinc => if let Some(t) = tok {
                 let d = &mut m.works.flow.tok_mut(t).c.docket;
@@ -754,6 +767,8 @@ impl Stage {
         // (somebody stands at the gate: then it is not the time to go and see anybody)
         let waits = !m.works.flow.at_door(&g, st).is_empty();
         a.hold = [0; 2];
+        // ---- somebody is loose
+        if let Some(v) = Some(()).filter(|_| into.is_none() || h.ways.bent == Keen).and_then(|_| self.goes_after(a, l, &h.ways, h.relish, dt)) { return Some(v); }
         if h.ways.rests > now {
             // ---- four minutes, on their feet, with their back to the wall; and there is nobody in
             if let Some(v) = self.walks_to(a, stand, 0.5, dt) { return Some(v); }
@@ -762,7 +777,7 @@ impl Stage {
             return Some(Vec3::ZERO);
         }
         let over = Some(h.ways.by).filter(|b| b.0 != 0 && b.1 > now && into.is_none() && !waits).map(|b| b.0);
-        if let Some(v) = over.and_then(|o| self.goes_over_to(a, l, &h, o, stand, dt)) { return Some(v); }
+        if let Some(v) = over.and_then(|o| self.goes_across_to(a, l, &h, o, stand, dt)) { return Some(v); }
         let near = into.is_some_and(|t| t > 2.4) && left > 2.0 && awake && matches!(h.ways.bent, Fond | Keen) && h.relish > 0.4;
         if let Some(v) = self.walks_to(a, if near { stand + (face - stand).with_y(0.0) * 0.46 } else { stand }, 0.4, dt) { return Some(v); }
         match into {
@@ -805,7 +820,7 @@ impl Stage {
         None
     }
     /// Over to somebody. One stands under them, and looks up into the face, and they cannot look anywhere else for long; or beside whoever one gets on with, and it is Tuesday.
-    fn goes_over_to(&mut self, a: &mut Live, l: Place, h: &super::Hand, who: Id, stand: Vec3, dt: f32) -> Option<Vec3> {
+    fn goes_across_to(&mut self, a: &mut Live, l: Place, h: &super::Hand, who: Id, stand: Vec3, dt: f32) -> Option<Vec3> {
         use Bent::*;
         let (pos, eye) = self.get(who).map(|o| (o.pos, o.eye()))?;
         let mate = who == h.ways.mate;

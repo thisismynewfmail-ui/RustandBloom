@@ -112,12 +112,13 @@ impl MillShow {
         if words.st("droid", "") != "none" {
             let (p, places) = (self.pose_at(&rig, 0.0), throat::places(&rig));
             let f = rig.solve(&p, &[]);
-            let held = self.score.as_ref().map_or(0, |s| s.held(&rig, &p, &f, &[Body::default()], 0.0).len());
+            // (which of them it has by the neck: that is a head, and nothing else)
+            let held: Vec<bool> = self.score.as_ref().map(|s| s.held(&rig, &p, &f, &[Body::default()], 0.0).iter().map(|h| h.neck).collect()).unwrap_or_default();
             if make.sort == Sort::Head {
                 self.who = (0..places).filter_map(|i| self.somebody(i, Part::Head.bit())).collect();
             } else {
                 let on = self.score.as_ref().map_or(has, |s| s.cues.iter().fold(has, |h, c| h | s.left(has, c.t)));
-                self.who = (0..held).filter_map(|i| self.somebody(i, if i == 0 { on } else { 63 })).collect();
+                self.who = held.iter().enumerate().filter_map(|(i, neck)| self.somebody(i, if *neck { Part::Head.bit() } else if i == 0 { on } else { 63 })).collect();
                 self.seated = (0..places).filter_map(|i| self.somebody(20 + i, Part::Head.bit())).collect();
             }
         }

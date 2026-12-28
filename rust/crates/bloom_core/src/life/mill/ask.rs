@@ -9,7 +9,7 @@ use super::desk::{pronouns, Found, Still, Ticks, Why, BOARD};
 use super::talk::{listed, pick, times, Known};
 use super::taste::Bent;
 use super::victims::{manner, Word};
-use super::words::{AFTER, CREW, HANGING, KEEPERS, OWNERS};
+use super::words::{AFTER, CREW, HANGING, OWNERS};
 use super::{Id, Place};
 use crate::civ::arch::RECYCLER;
 use crate::droid::Berth;

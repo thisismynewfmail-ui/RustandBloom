@@ -329,7 +329,7 @@ impl Stage {
             sees: 1.0,
             was: d.berth,
             size: crate::anim::laid::size(&s),
-            brow: Vec3::new(0.0, s.head_h * 0.50 / PX, -(s.head_d * 0.5 - 0.3) / PX),
+            brow: Vec3::new(0.0, s.block.unwrap_or(s.head_h * 0.50) / PX, -(s.head_d * 0.5 - 0.3) / PX),
             told: (pos, Vec3::ZERO),
             wet: false,
             met: vec![],

@@ -298,9 +298,14 @@ impl Pieces {
         let Some(k) = rig.measure else { return left };
         if let Some(p) = &mut self.parted {
             gone(&mut p.make, off);
+            // (the hands have not heard yet: for some seconds they go on closing on something, and open again)
+            let since = p.t;
+            let ease = |u: f32| { let u = u.clamp(0.0, 1.0); u * u * (3.0 - 2.0 * u) };
+            let late = ease((since - 0.6) / 0.5) * (1.0 - ease((since - 6.5) / 2.0));
+            let fist = [0usize, 1].map(|i| m.held.fist[i].or((late > 0.01).then(|| 0.25 + 0.7 * late * (since * 1.9 + i as f32 * 1.3).sin().max(0.0).powi(2))));
             let mut t = p.trunk.bind_mut();
             t.without(off);
-            let h = Held { fight: 0.0, sees: None, mask: Default::default(), ..m.held.clone() };
+            let h = Held { fight: 0.0, sees: None, mask: Default::default(), fist, ..m.held.clone() };
             if let Some(a) = &mut t.anim {
                 let h = Hold::of(&h, &m.room, a, &k);
                 a.held_by(Some(h));

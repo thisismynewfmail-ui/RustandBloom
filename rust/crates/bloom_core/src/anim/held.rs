@@ -1177,6 +1177,8 @@ impl Animator {
                 }
                 hung(m)
             };
+            // (whoever has only just been seized does not do all of that at once)
+            let might = if g.from.is_some() { might * ease(g.since / SEIZED) } else { might };
             let f = Fall { root: hung(root), base: turn * base, long: lens, side, arm, want: want.map(hung), pull: 26.0 * might, out: &out };
             // ---- what is held of it, and how fast
             let mut to = Vec3::ZERO;
@@ -1224,7 +1226,12 @@ impl Animator {
             // (an arm can be turned about itself a good way, and a leg hardly at all)
             let bent = towards(natural, bent.normalize_or(natural), if arm { 1.75 } else { 0.7 });
             let bent = (base.inverse() * bent).normalize_or(Vec3::X);
-            q.hinge = if begins { bent } else { towards(q.hinge, bent, (9.0 + 16.0 * (off.length() / (3.0 * k)).min(1.0) * (1.0 - firm)) * dt) };
+            if let (true, true, Some((_, n))) = (begins, g.fresh, &g.from) {
+                // (it was bent some way or other until now)
+                let was = turn.inverse() * Quat::from_mat3a(&n.matrix3) * self.frames.rot(a);
+                q.hinge = base.inverse() * was * Vec3::X * if arm { 1.0 } else { -1.0 };
+            }
+            q.hinge = if begins && g.from.is_none() { bent } else { towards(q.hinge, bent, (9.0 + 16.0 * (off.length() / (3.0 * k)).min(1.0) * (1.0 - firm)) * dt) };
             let hinge = base * q.hinge;
 
             // ---- where the middle and the end of it are: as they fall, or as something has them
@@ -1299,6 +1306,12 @@ impl Animator {
                 for x in [a, b, c] {
                     if let Some(q) = ball(x) { pose.rot[x.i()] = pose.rot[x.i()].slerp(q, fold * (1.0 - firm)); }
                 }
+            }
+            if let Some((was, _)) = &g.from {
+                // (nor do a hand and a foot turn over at once)
+                let k = ease(g.since / SEIZED);
+                let ends = if arm { let [_, _, _, ha, fi, tb] = B::arm(side); [ha, fi, tb] } else { let [_, _, ft, toe] = B::leg(side); [ft, toe, toe] };
+                for x in &ends[..if arm { 3 } else { 2 }] { pose.rot[x.i()] = was.rot[x.i()].slerp(pose.rot[x.i()], k); }
             }
             fr.update_from(&self.rest, pose, a.i());
         }
@@ -1833,6 +1846,69 @@ mod tests {
         let mut open = 0.0f32;
         go(&mut a, &m, 1.0, &mut |_| plain.clone(), &|_| {}, &mut |a, _| open = open.max(a.face.open));
         assert!(open > 0.8, "{open}");
+    }
+
+    /// Whoever stood there until something took hold of them goes on from how they stood: nothing of them is anywhere else from one picture to the next.
+    #[test]
+    fn seized_where_they_stood() {
+        for class in [Class::Nandroid, Class::Basic, Class::Labor] {
+            let d = Droid::new(class, 0, &mut Rng::new(8));
+            let (mut a, m) = one(&d, &Cast::plain(), 3);
+            let mut e = drive(&FLAT, &m, Stance::Stand);
+            (e.pos, e.yaw) = (Vec3::new(4.0, 0.0, -3.0), 1.1);
+            for _ in 0..90 { a.update(DT, &e); }
+            let stood = Affine3A::from_rotation_translation(Quat::from_rotation_y(e.yaw), e.pos);
+            let all = |a: &Animator, n: &Affine3A| -> Vec<Vec3> { (1..B::Tail1.i()).map(|b| n.transform_point3(Vec3::from(a.frames.0[b].translation) / 32.0)).collect() };
+            let mut was = all(&a, &stood);
+            let hips = stood.transform_point3(a.frames.pos(B::Pelvis) / 32.0);
+            let mut most = 0.0f32;
+            for n in 0..60 {
+                let t = n as f32 * DT;
+                a.held_by(Some(Hold { seat: Affine3A::from_rotation_translation(Quat::from_rotation_y(e.yaw), hips + Vec3::Y * 0.5 * ease(t / 0.8)), fight: 0.9, ..Default::default() }));
+                a.update(DT, &e);
+                assert!(whole(&a));
+                let now = all(&a, &a.node().unwrap());
+                let far = was.iter().zip(&now).map(|(a, b)| (*a - *b).length()).fold(0.0, f32::max);
+                assert!(far < 0.16 * a.shape.s.max(1.0), "{class:?}: {:.0} cm in a picture, {t:.2} s after", far * 100.0);
+                if n == 0 { assert!(far < 0.07 * a.shape.s.max(1.0), "{class:?}: {:.1} cm in the very first", far * 100.0); }
+                (most, was) = (most.max(far), now);
+            }
+        }
+    }
+
+    /// What is left when a head has been taken off: a trunk, with whatever is on it, hangs like washing; and so it is held by its arm as well as by its seat.
+    #[test]
+    fn a_trunk_with_nobody_in_it() {
+        for class in [Class::Nandroid, Class::Fembot, Class::Basic, Class::Labor] {
+            let mut d = Droid::new(class, 1, &mut Rng::new(8));
+            let l = d.take(Seat::Torso).expect("a trunk");
+            let m = Make::lump(&l);
+            assert!(m.parts[0].is_none() && !m.on);
+            let mut a = Animator::new(Figure::lump(&l).shape(), Style::default(), true, 1);
+            let seat = somewhere(2);
+            let high = Pin { on: B::HandR, off: Vec3::ZERO, at: seat.transform_point3(Vec3::new(0.35, 0.62, -0.1) * a.shape.h / 53.0), firm: 1.0 };
+            go(&mut a, &m, 6.0, &mut |_| Hold { seat, pins: vec![high], fight: 1.0, ..Default::default() }, &|_| {}, &mut |a, t| if t > 0.3 { assert!((at(a, B::HandR) - high.at).length() < 0.02, "{class:?}"); });
+            let (u, l) = (at(&a, B::HandL) - at(&a, B::UArmL), at(&a, B::FootL) - at(&a, B::ThighL));
+            assert!(u.normalize().y < -0.85 && l.normalize().y < -0.9, "{class:?}: {u:.2} {l:.2}");
+        }
+    }
+
+    /// Where nothing hears them any more a limb hangs, whatever the other does; and a hand that is shut by a thread is a fist, whoever it belongs to.
+    #[test]
+    fn numb_and_drawn_by_a_thread() {
+        let d = Droid::new(Class::Fembot, 0, &mut Rng::new(8));
+        let (mut a, m) = one(&d, &Cast::plain(), 3);
+        let seat = somewhere(0);
+        let mut most = [-1.0f32; 2];
+        go(&mut a, &m, 9.0, &mut |_| Hold { seat, fight: 1.0, numb: 1 << Seat::ArmL.i(), fist: [Some(1.0), Some(0.0)], ..Default::default() }, &|d| d.mood.fear = 0.8, &mut |a, t| if t > 2.0 {
+            for i in 0..2 {
+                let v = (at(a, bones(i)[3]) - at(a, bones(i)[1])).normalize();
+                most[i] = most[i].max(v.y);
+            }
+        });
+        assert!(most[0] < -0.80 && most[1] > -0.6, "{most:.2?}");
+        let shut = |b: B| a.pose.rot[b.i()].to_axis_angle().1.to_degrees();
+        assert!(shut(B::FingL) > 80.0 && shut(B::FingR) < 12.0, "{} {}", shut(B::FingL), shut(B::FingR));
     }
 
     /// Let go of, they are themselves again, and stand on their feet.

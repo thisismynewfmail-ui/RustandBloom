@@ -34,9 +34,9 @@ use bloom_core::droid::{Lump, Seat};
 use bloom_core::life::mill::look::{Doing, Look, Piece, Seen, Station};
 use bloom_core::life::person::Id;
 use bloom_core::life::space;
-use bloom_core::life::stage::{Puppet, You};
+use bloom_core::life::stage::{Puppet, Stage, You};
 use bloom_core::world::chunk::{Reader, Store};
-use bloom_mill::body::{Body, Figure, Held, Part};
+use bloom_mill::body::{Body, Figure, Held, Part, J};
 use bloom_mill::flow::{St, Tok};
 use bloom_mill::heard::{Ear, Heard, Hums, Sight};
 use bloom_mill::rig::{Frame, Pose, Rig};
@@ -101,7 +101,8 @@ impl Here<'_> {
 }
 fn doll(no: u64, p: &Piece) -> Option<Id> {
     match &p.is {
-        Seen::Soul(id) => Some(*id),
+        // (of two in one block it is the first whose block it is. The other is in there, and has none of their own)
+        Seen::Soul(id) | Seen::Pair(id, _) => Some(*id),
         Seen::Part(l) if l.seat() == Seat::Torso && l.pressed.is_none() => Some(nobody(no, p.tok)),
         _ => None,
     }
@@ -437,7 +438,7 @@ impl One {
             let w = Sight { id: self.make.id, rig: &q.rig, score: run.as_ref().map(|r| &r.score), pose: &q.pose, frame: &q.frame, who: &q.who, at: &self.at };
             self.ear.listen(&w, from, to, owed, self.rate, self.key << 8, m.heard, &mut self.hums);
             for n in self.ear.soon.drain(..) { if !m.soon.contains(&n) { m.soon.push(n) } }
-            for c in run.iter().flat_map(|r| r.score.between(from.max(to - 0.5), to)) { if let What::Jolt(v) = c.what { m.jolts.push((self.at.translation.into(), v)); } }
+            for c in run.iter().flat_map(|r| r.score.between(from.max(to - 0.5), to)) { if let What::Jolt(v) = c.what { m.jolts.push((self.at.translation.into(), v)); m.cast.jolted(self.at.translation.into(), v); } }
         }
         if let Some(r) = run { r.heard = r.t.max(r.heard); }
         self.lays_out(h, s, m);
@@ -578,6 +579,13 @@ impl House {
     }
 }
 
+/// What there is to be seen of the works that somebody is in or before, new at every step: for whoever hands it to the screen (`sim.rs`).
+pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
+    let v = crate::works_trial::looks(st);
+    if !v.is_empty() { return v; }
+    st.soc.works.mills.watched.and_then(|l| st.soc.look_at(l)).map(Arc::new).into_iter().collect()
+}
+
 /// Whichever works are near enough to be seen.
 #[derive(Default)]
 pub struct Works {
@@ -594,6 +602,8 @@ pub struct Works {
     /// trunks with nobody on them, and whose looks have been handed to the tailors
     trunks: FxHashMap<Id, (Lump, Vec3)>,
     sent: FxHashMap<Id, u64>,
+    /// in a works to try things in: where everybody was in the last picture (`tells`)
+    were: FxHashMap<Id, Vec3>,
 }
 
 impl Works {
@@ -651,6 +661,11 @@ impl Works {
         self.hands.turns();
         self.hums.clear();
         cast.milled.clear();
+        cast.veiled.clear();
+        for h in &self.houses {
+            let all = h.look.stations.iter().filter_map(|s| s.doing.as_ref()).flat_map(|d| d.who.iter().flatten()).chain(h.look.ways.iter().flat_map(|w| w.on.iter().map(|p| &p.1))).chain(h.look.kept.iter().map(|k| &k.2));
+            cast.veiled.extend(all.filter_map(|p| if let Seen::Pair(_, b) = p.is { Some(b) } else { None }));
+        }
         // ---- whoever has gone away from one does not see it any more
         for h in &mut self.houses { h.quiet += dt; }
         let mut gone = vec![];
@@ -702,6 +717,7 @@ impl Works {
             h.news = false;
         }
         m.floor.shadows(&|at| m.air.shadowed(at));
+        if crate::works_trial::stand((0, 0)).is_some() { tells(m.cast, &mut self.were, dt); }
         if self.heard.len() > 96 { let n = self.heard.len() - 96; self.heard.drain(..n); }
         self.soon.truncate(96);
     }
@@ -741,6 +757,14 @@ impl House {
         let mut r = Reader::new(m.store);
         if o.it.is_some() && o.seen { m.floor.light(o.key, &mut |p| round_it(&mut r, p)); }
     }
+}
+/// Somebody has been in two places within one picture: for whoever tries all this out, that is written down.
+fn tells(cast: &Cast, were: &mut FxHashMap<Id, Vec3>, dt: f32) {
+    let now: FxHashMap<Id, Vec3> = cast.milled.iter().filter_map(|(id, m)| Some((*id, m.room.transform_point3(cast.bodies.get(id)?.pos(if m.held.neck { J::Neck } else { J::Seat }))))).collect();
+    for (id, p) in &now {
+        if let Some(w) = were.get(id).filter(|w| p.distance(**w) > 0.12 + 4.0 * dt) { godot_print!("{id:x} jumps {:.2} m, from {w:.2} to {p:.2}, neck {}", p.distance(*w), cast.milled[id].held.neck); }
+    }
+    *were = now;
 }
 /// A trunk with nobody on it, as a tailor wants to have it described.
 fn as_one_sees(l: &Lump) -> PersonLook {

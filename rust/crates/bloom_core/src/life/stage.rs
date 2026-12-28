@@ -609,6 +609,7 @@ impl Stage {
         }
         let mut t = Stopwatch::new(std::mem::take(&mut self.laps));
         self.time += dt;
+        self.minds_the_mill();
         self.soc.advance(self.soc.clock.t + (dt * self.soc.pace) as f64);
         self.stirred();
         t.lap(0);
@@ -937,7 +938,7 @@ impl Stage {
                 }
                 let w = self.soc.whereabouts(*id);
                 let d = (w[0] - c.x).hypot(w[2] - c.z);
-                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) && !self.soc.is_down_there(*id, w, c) {
                     v.push((d, *id));
                 }
             }

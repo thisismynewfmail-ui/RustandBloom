@@ -765,6 +765,7 @@ impl Society {
         self.postman();
         self.the_two_houses();
         self.the_copyists();
+        self.the_mills();
     }
 
     /// The council of a place is to sit next.
@@ -821,6 +822,10 @@ impl Society {
         }
         if let Some(at) = p.droid.as_ref().and_then(|d| if let crate::droid::Berth::Rig(v, i) = d.berth { self.rides_along(v, i) } else { None }) {
             // (on a cart: wherever that is)
+            return at.into();
+        }
+        if let Some((at, _)) = p.droid.as_ref().and_then(|d| d.berth.line()).and_then(|(k, t)| self.where_on_the_line(k, t)) {
+            // (in a scrap works: wherever the frame is by now, or the cup)
             return at.into();
         }
         let Some(e) = &self.errands[id as usize] else { return p.at };

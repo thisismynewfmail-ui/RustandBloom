@@ -185,7 +185,9 @@ impl Heads {
         // ---- who is where, and what is being done
         for o in self.all.values_mut() {
             o.takes_in(dt, &self.seated, &self.doing, cast);
-            o.state = if o.dealt.is_empty() { self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0)) } else { o.real as u8 as f32 };
+            let to = if o.dealt.is_empty() { self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0)) } else { o.real as u8 as f32 };
+            // (a shop is shut, or somebody sits down to work: what one could see jump goes over into it, within the second)
+            o.state = if matches!(o.make.id, "till" | "terminal") { o.state + (to - o.state).clamp(-1.2 * dt, 1.2 * dt) } else { to };
         }
         self.keep_the_clocks(dt, cam, facing, you, cast);
         for o in self.all.values_mut() {

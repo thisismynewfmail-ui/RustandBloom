@@ -11,7 +11,7 @@
 
 use super::{Id, Mill, Place};
 use crate::droid::{Change, Class, Droid};
-use crate::life::person::{Deed, Memory, Person, Post, Role};
+use crate::life::person::{Deed, Memory, Person};
 use crate::life::society::Society;
 use crate::rng::{hash, hash01, Rng};
 use crate::time::DAY;
@@ -357,7 +357,11 @@ impl Society {
         let i = self.works.mills.at_mut(l)?.inside_mut(id, now);
         i.last = Some(k);
         i.hope = (i.hope - 0.004 - 0.004 * nerve).max(0.0);
-        let about = super::talk::topic(k, a, &i.clone(), a.rounds, r);
+        let mut about = super::talk::topic(k, a, &i.clone(), a.rounds, r);
+        let (dear, turns) = (i.dear, i.turn);
+        // (there is somebody up there behind the glass whom they know better than anybody; or the one beside them is no stranger)
+        if a.guest != 0 && a.guest == dear { about = Some("seen"); }
+        else if turns < 4 && a.near.iter().any(|n| *n != 0 && self.p(id).tie(*n).is_some_and(|t| t.known > 0.4 && now - t.last > 0.2 * DAY)) { about = Some("known"); }
         self.does_that(l, g, id, k, a, r);
         if let Some(t) = about { self.may_say(l, Voice::Victim, t, id, a.hand, 0); }
         Some(k)
@@ -493,6 +497,8 @@ impl Society {
         i.seen |= 1 << c;
         if called { i.learns(c, 1.0); } else if who.is_some() && i.sure < 0.5 { i.learns(c, 0.4); }
         if let Some(w) = who.filter(|_| known > 0.05) { self.saw_it_done(id, w, make); }
+        // (the switch goes over, and it is for them)
+        if called { self.may_say(l, Voice::Victim, "called", id, 0, 300); }
     }
     /// They have come to the door of a station, first in the queue; and from there one looks in.
     pub(in crate::life) fn looks_in(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, st: St) {
@@ -525,6 +531,7 @@ impl Society {
             i.heard = i.heard.saturating_add(1);
             i.hope = (i.hope - 0.06).max(0.0);
             if i.friend == who { i.gone = (i.gone + 0.10).min(1.0); }
+            self.may_say(l, Voice::Victim, "behind", f, 0, 900);
         }
     }
     /// They have looked on while it was done to somebody they know.
@@ -575,10 +582,17 @@ impl Society {
         let on_the_rail = m.works.flow.along(tok).is_some_and(|(t, _)| g.ways[t as usize].kind == Kind::Rail);
         let d = self.p(id).droid.as_deref();
         let walks = d.is_some_and(|d| d.gear().rolls() || d.gear().legs() && d.has(crate::droid::Seat::LegL) && d.has(crate::droid::Seat::LegR));
-        if !on_the_rail || !walks || a.fires || self.live.contains(&id) { return; }
+        // (over the floor of a gallery, that is. In the shaft there is nothing to come down on)
+        let over = m.works.flow.along(tok).is_some_and(|(t, _)| ["loop", "in.", "out."].iter().any(|w| g.ways[t as usize].id.starts_with(w)));
+        if !on_the_rail || !walks || a.fires { return; }
         let whispered = m.inside(id).is_some_and(|i| i.whispered);
         let nerve = self.p(id).nature().temper.neuro;
         if !r.chance((0.10 + if a.up { 0.25 } else { 0.0 } + if a.alone { 0.15 } else { 0.0 } + if whispered { 0.2 } else { 0.0 }) * (1.2 - 0.6 * nerve)) { return; }
+        // ---- where somebody is looking it is seen how they get on (`loose`)
+        if self.live.contains(&id) {
+            if over && !self.works.mills.ear.drops.contains(&id) { self.works.mills.ear.drops.push(id); }
+            return;
+        }
         let speed = d.map_or(0.0, |d| d.able().speed);
         // (there are two doors at the top, and one that nobody has shut)
         let odds = (0.14 + 0.20 * speed + if a.alone { 0.15 } else { -0.05 } + if whispered { 0.30 } else { 0.0 }).clamp(0.05, 0.85);
@@ -588,48 +602,34 @@ impl Society {
             self.is_brought_back(l, id, a.hand);
         }
     }
-    /// Out of whatever they hang in or lie on, in the middle of whatever is being done to them. A frame stays on the rail, empty.
-    pub(in crate::life) fn off_the_line(&mut self, l: Place, id: Id) -> bool {
-        let Some(m) = self.works.mills.at_mut(l) else { return false };
-        let Some(tok) = m.token_of(id) else { return false };
-        let at = m.works.flow.tok(tok).at;
-        let framed = match at { Where::On(w) => self.works.mills.plans.get(&l).is_some_and(|g| g.ways[w as usize].kind == Kind::Rail), _ => false };
-        let Some(m) = self.works.mills.at_mut(l) else { return false };
-        if framed {
-            let t = m.works.flow.tok_mut(tok);
-            (t.c, t.to) = (super::Cargo::default(), None);
-        } else {
-            m.works.flow.gone(tok);
-            if let Where::In(s) = at { m.works.flow.cut_short(s); }
-        }
-        true
+    /// Out of whatever they hang in or lie on, in the middle of whatever is being done to them, with what was on their docket. A frame stays on the rail, empty.
+    pub(in crate::life) fn off_the_line(&mut self, l: Place, id: Id) -> Option<super::Cargo> {
+        let g = self.works.mills.plans.get(&l)?.clone();
+        let m = self.works.mills.at_mut(l)?;
+        let tok = m.token_of(id)?;
+        Some(m.works.taken(&g, tok))
     }
     /// Up the stairs, and out by a door that nobody has shut. They are nobody's now, and stand in the street. `thanks`: whoever has helped them.
     pub(in crate::life) fn gets_out(&mut self, l: Place, id: Id, thanks: Id) -> bool {
-        if !self.off_the_line(l, id) { return false; }
+        if self.off_the_line(l, id).is_none() { return false; }
         let now = self.clock.t;
         self.is_marked(l, id, thanks);
-        if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.lots.iter_mut().rev().find(|t| t.who == id)) { t.steps.push((now, super::Step::Missing)); }
+        self.is_missing(l, id);
         let e = self.entry(l);
         let mut r = Rng::new(hash(self.seed, &[id as i64, (now / DAY) as i64, 0x0E5C]));
         let at = self.land.street_by(e[0] as i32 + r.int(-14, 14), e[2] as i32 + r.int(-14, 14)).unwrap_or(e);
-        let from = self.p(id).town;
-        for t in [from, l.0] { self.towns[t as usize].folk.retain(|x| *x != id); }
-        self.towns[l.0 as usize].folk.push(id);
+        self.is_nobodys(l, id);
         let q = self.p_mut(id);
-        (q.town, q.role, q.house, q.post) = (l.0, Role::None, None, None);
-        q.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
         q.mood.add("fear", 0.3);
         q.mood.add("joy", 0.3);
-        if let Some(d) = q.droid.as_deref_mut() { (d.owner, d.firm, d.price, d.berth) = (0, None, None, crate::droid::Berth::Free); }
-        self.put_android(id, crate::droid::Berth::Free, at);
+        self.by_other_dice(&[id as i64, (now / DAY) as i64, 0x0E5D], |s| s.put_android(id, crate::droid::Berth::Free, at));
         self.deed(Deed::Escaped, id, 0, l.0, None, "the Line".into());
         if let Some(m) = self.works.mills.at_mut(l) { for h in &mut m.crew { if h.relish > 0.4 && h.ways.sore_at == 0 { h.ways.sore_at = id; } } }
         self.may_say(l, Voice::Staff, "gone", id, self.works.mills.at(l).and_then(|m| m.crew.first()).map_or(0, |h| h.id), 1_500);
         true
     }
     /// As far as the stairs. They hang again now, and somebody has looked at the cuffs.
-    fn is_brought_back(&mut self, l: Place, id: Id, by: Id) {
+    pub(super) fn is_brought_back(&mut self, l: Place, id: Id, by: Id) {
         let now = self.clock.t;
         if let Some(m) = self.works.mills.at_mut(l) {
             let i = m.inside_mut(id, now);

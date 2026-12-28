@@ -269,8 +269,8 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("wash.pegs", Line, "scullery.1", "pegs", 7.0, 0.467, 6, -28);
     d.way("pegs.store", Lift, "pegs.0", "store", 30.0, 0.5, 8, -28);
     d.way("pegs.rebuild", Belt, "pegs.1", "rebuild.2", 7.0, 0.30, 6, -28);
-    // (in the municipal house the rim of the hopper is higher than the pegs)
-    d.way("pegs.mouth", if kuro { Chute } else { Belt }, "pegs.2", "mouth", 10.0, if kuro { 3.0 } else { 0.30 }, 5, -28);
+    // (the great mouth is higher than the pegs)
+    d.way("pegs.mouth", Belt, "pegs.2", "mouth", 10.0, 0.30, 5, -28);
     d.way("pegs.wash", Belt, "pegs.3", "scullery.1", 6.0, 0.30, 3, -28);
     d.way("pegs.forge", Lift, "pegs.4", "forge.1", 20.0, 0.5, 3, -28);
     d.way("forge.pegs", Lift, "forge.4", "pegs.1", 20.0, 0.5, 3, -47);

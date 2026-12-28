@@ -183,7 +183,7 @@ pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
     let gone = if t.seen < 0.0 { 0.0 } else { (st.time - t.seen).clamp(0.0, 60.0) };
     t.seen = st.time;
     t.goes_on(gone);
-    vec![Arc::new(t.look(st.you.eye))]
+    vec![Arc::new(t.look(st.you.pos + Vec3::Y * 1.6))]
 }
 
 impl Trial {

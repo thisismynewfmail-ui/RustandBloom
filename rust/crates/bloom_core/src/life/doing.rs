@@ -247,6 +247,8 @@ pub struct Busy {
     turned: rustc_hash::FxHashSet<Id>,
     /// what somebody has asked of it last, how often, and when
     asked: FxHashMap<(u32, Id), (&'static str, u8, f32)>,
+    /// when somebody next says something that nobody has asked them for
+    spoke: FxHashMap<Id, f32>,
     /// whom somebody has tried to wake today, and which day that was
     woken: FxHashMap<Id, i64>,
     /// how far round a glass has turned to the door that somebody went out by, in degrees, and until when it stays like that; and the day on which one was last wound
@@ -560,9 +562,19 @@ impl Stage {
                 if let Some(a) = self.get_mut(id) { a.feel("fear", k) }
             }
             What::Say(_, about) => {
+                // (whoever has been asked for something says it. What comes to them by themselves, forty times a day at the same crossing, is said now and then, and not by all of them at once)
+                let own = by == 0 && !matches!(about, "hit" | "warn" | "thief" | "unscrewed");
+                if own && (self.time < self.heads.hush || self.heads.busy.spoke.get(&id).is_some_and(|t| self.time < *t)) {
+                    return;
+                }
                 if self.soc.p(id).perch.as_ref().is_none_or(|k| k.mute < 0.7) && self.get(id).is_some_and(|a| a.say.is_none()) {
                     let l = self.a_word(id, by, make, about);
-                    if !l.is_empty() { self.says_there(id, by, l, 0.4) }
+                    if l.is_empty() { return }
+                    if own {
+                        self.heads.hush = self.time + 3.0;
+                        self.heads.busy.spoke.insert(id, self.time + 45.0);
+                    }
+                    self.says_there(id, by, l, 0.4);
                 }
             }
             _ => {}
@@ -1256,6 +1268,7 @@ impl Stage {
         let now = self.time;
         self.heads.busy.asked.retain(|_, v| now - v.2 < 300.0);
         self.heads.busy.minded.retain(|_, t| *t > now);
+        self.heads.busy.spoke.retain(|_, t| *t > now);
         let v: Vec<(Id, u32, u8, Vec3)> = self.live.iter().flatten().filter(|a| a.lay.is_some()).filter_map(|a| match self.soc.p(a.id).droid.as_ref()?.berth { Berth::Set(q, i) => Some((a.id, q, i, a.pos)), _ => None }).collect();
         let hour = self.soc.clock.hour();
         for (id, prop, place, at) in v {

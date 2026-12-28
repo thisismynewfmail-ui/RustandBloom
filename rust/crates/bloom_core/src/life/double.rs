@@ -297,7 +297,8 @@ pub struct Copying {
     /// how it is being done where there is no station: how many seconds of it are over, how many things have been done, until when that is reckoned
     pub t: f32,
     pub done: u16,
-    /// how long it takes, if there is a station for it, which knows that better; nought where there is none
+    /// a station does it, and by the time that it is over it has said all there was to be said; and how long it takes there, which it knows better
+    pub station: bool,
     pub whole: f32,
     pub seen: f64,
     pub stopped: bool,
@@ -633,7 +634,7 @@ impl Society {
     /// (`Choice::id`), which is not always what is written on the form: somebody at the lever may have asked her; and whoever has paid for one of them may be going to take both. So it is asked
     /// before anything is written, and then for whatever else there is to be known (`Copying::for_the_station`).
     pub fn a_station_has_her(&mut self, no: u32, hands: Id) -> &'static str {
-        self.at_that(no, |_, c| c.run = Run::Works);
+        self.at_that(no, |_, c| (c.run, c.station) = (Run::Works, true));
         self.double_is_seated(no, hands, false);
         self.double_is_at(no, Beat::Seated);
         let both = self.would_take_both(no);
@@ -2167,8 +2168,8 @@ impl Society {
                 return;
             }
             let k = self.at_that(no, |_, c| { c.after += 1; c.after - 1 }).unwrap_or(99);
-            // (a station has said it all by then, at the seconds at which it wanted it said)
-            if c.run == Run::Works || c.cradles[0].is_none() || !self.live.contains(&of) && !self.live.contains(&id) {
+            // (a station says it all at the seconds at which it wants it said)
+            if c.station || c.run == Run::Works || !self.live.contains(&of) && !self.live.contains(&id) {
                 continue;
             }
             let mut r = c.dice(0xF1A6 + k as i64);
@@ -2586,7 +2587,7 @@ impl Stage {
     /// look up together; and seven times out of ten it is at one another.
     pub(super) fn said_at_the_copyist(&mut self) {
         let (now, pace) = (self.soc.clock.t, self.soc.pace.max(1e-3) as f64);
-        for (of, id, frames) in self.soc.works.copies.iter().filter(|c| c.opened > 0.0 && now - c.opened < 21.0 * pace && c.form.kind != Kind::Moved).map(|c| (c.form.of, c.copy, c.cradles[0].is_some())).collect::<Vec<_>>() {
+        for (of, id, frames) in self.soc.works.copies.iter().filter(|c| c.opened > 0.0 && now - c.opened < 21.0 * pace && c.form.kind != Kind::Moved).map(|c| (c.form.of, c.copy, !c.station)).collect::<Vec<_>>() {
             let (Some(a), Some(b)) = (self.get(of), self.get(id)) else { continue };
             let (dice, eyes, free) = (a.rng.clone(), [a.eye(), b.eye()], a.focus.until < self.time && self.soc.p(of).wakeful());
             // (in a station it is the station that turns their heads)
@@ -3224,10 +3225,12 @@ mod tests {
             s.works.wants.insert(owner, Want { aim: Aim::Copy(kind), whom: of, seat: None, much: 0.95, coins: 300.0, since: now, tried: 0 });
             let took = until(&mut s, 6.0, |s| s.twins_of(of).first().is_some_and(|i| droid(s, *i).on)).expect("somebody does it");
             let id = s.twins_of(of)[0];
-            eprintln!("{kind:?}: after {took:.1} hours; {} and {}", s.p(of).name(), s.p(id).name());
+            // (one in twenty has both of them: `some_take_both`)
+            let both = kind == Kind::True || s.works.copies.iter().any(|c| c.form.kind == Kind::True || s.would_take_both(c.no));
+            eprintln!("{kind:?}: after {took:.1} hours; {} and {}{}", s.p(of).name(), s.p(id).name(), if both { ", and both of them go home" } else { "" });
             until(&mut s, 1.0, |s| s.works.copies.is_empty()).expect("and it is cleared away");
             in_order(&s);
-            if kind == Kind::Moved {
+            if !both {
                 let say = |i: Id| { let d = droid(&s, i); format!("{}: body {}, on {}, of {} or {:?}, {:?}", s.p(i).name(), d.torso.is_some(), d.on, d.owner, d.firm, d.berth) };
                 assert!(droid(&s, id).torso.is_some() && droid(&s, id).owner == owner && droid(&s, of).torso.is_none() && droid(&s, of).owner != owner, "one has gone home on her feet to {owner}: {}; {}", say(id), say(of));
                 assert!(droid(&s, of).firm == Some(y) || droid(&s, of).owner != 0, "and one is on a shelf in a yard, or somebody has taken her away from there: {:?}", droid(&s, of).firm);

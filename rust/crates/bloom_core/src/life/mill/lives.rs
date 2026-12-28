@@ -1,6 +1,11 @@
 //! Whether all of that is so: those who hang there, those who work there, and those who come in at the front.
 
 use super::crew::{hands_of_a_house, Mercy};
+use crate::civ::land::Land;
+use crate::life::stage::Stage;
+use crate::world::chunk::Store;
+use crate::world::gen::Generator;
+use glam::Vec3;
 use super::desk::{Still, Ticks, Why, FORTNIGHT};
 use super::taste::Bent;
 use super::victims::{clip, leanings, manner, About, Does};
@@ -37,6 +42,8 @@ pub fn hung(s: &mut Society, l: Place, g: &Graph, way: &str, v: &[Id], by: Id) {
     let now = s.clock.t;
     for (k, id) in v.iter().enumerate() {
         s.towns.iter_mut().for_each(|t| t.folk.retain(|x| x != id));
+        s.towns[l.0 as usize].folk.push(*id);
+        (s.p_mut(*id).town, s.p_mut(*id).home) = (l.0, Some(crate::life::person::Post { town: l.0, lot: l.1, spot: u16::MAX }));
         s.leave_post(*id);
         s.drop_errand(*id);
         s.works.mills.next_lot += 1;
@@ -46,6 +53,8 @@ pub fn hung(s: &mut Society, l: Place, g: &Graph, way: &str, v: &[Id], by: Id) {
         let c = Cargo { docket: Docket { what: What::Body, lot: no, some: true, ..Default::default() }, it: It::Soul(*id) };
         let tok = m.works.flow.add(Where::Floor, None, c);
         m.works.flow.put_at(tok, g.tr(way), 9_000_000 - 2_400_000 * k as u32);
+        s.people[*id as usize].droid.as_deref_mut().expect("made").berth = Berth::Line(key(l), tok);
+        let m = s.works.mills.at_mut(l).expect("a works");
         m.lots.push(Ticket { no, who: *id, name, by, when: now, paid: 20.0, ..Default::default() });
     }
 }
@@ -269,6 +278,78 @@ fn they_are_on_the_list_themselves() {
     for _ in 0..4 { s.clock.t += DAY; s.the_crew_by_night(y); }
     let m = s.works.mills.at(y).expect("a works");
     assert!(m.hand(h.id).is_none() && m.crew.iter().any(|o| o.post == "pull" && o.id != h.id));
+}
+
+/// The house itself, block by block, with whoever is in it, and somebody with a coat on on one of its galleries, before the station of that name.
+fn in_there(s: Society, l: Place, at: &str) -> Stage {
+    let lot = &s.land.towns[l.0 as usize].lots[l.1 as usize];
+    let (w, d) = lot.stand.span();
+    let store = Arc::new(Store::default());
+    let gen = Generator { map: s.land.map.clone(), over: Some(s.land.clone()) };
+    for cx in (lot.stand.x >> 5) - 1..=((lot.stand.x + w) >> 5) + 1 { for cz in (lot.stand.z >> 5) - 1..=((lot.stand.z + d) >> 5) + 1 { store.insert(gen.column(cx, cz)); } }
+    let mut st = Stage::new(s, store);
+    let (stand, face, _) = st.soc.lever_of(l, at).expect("there is such a station");
+    let to = st.step_off(stand + (stand - face).with_y(0.0).normalize() * 2.5, 3, |q| (q - stand).length() + 9.0 * (q.y - stand.y).abs()).unwrap_or(stand);
+    (st.you.here, st.you.pos, st.you.eye) = (true, to, to + Vec3::Y * 1.62);
+    st.soc.works.mills.watched = Some(l);
+    st
+}
+/// One works of either house: the town's, and the black one.
+fn both_houses(land: &Land, s: &Society) -> [Option<Place>; 2] {
+    [false, true].map(|black| s.lots.keys().copied().filter(|l| s.arch(*l) == RECYCLER && land.stands(*l) && (land.towns[l.0 as usize].lots[l.1 as usize].order.culture == KURO) == black).min())
+}
+
+/// Every lever has a place before it where one can stand, on the floor on which the plan has it, in both houses; and the face of whoever is in it is before one's eyes from there.
+#[test]
+fn every_lever_can_be_got_at() {
+    let s = crate::life::society::tests::world(5);
+    let land = s.land.clone();
+    let mut bad = vec![];
+    for (n, l) in both_houses(&land, &s).into_iter().enumerate() {
+        let Some(l) = l else { panic!("no works of house {n}") };
+        let mut s = crate::life::society::tests::world(5);
+        let g = a_mill(&mut s, l);
+        let mut st = in_there(s, l, "hang");
+        let street = st.soc.entry(l)[1];
+        for o in super::crew::posts_of_a_house(n as u8) {
+            let (at, face, yaw) = st.soc.lever_of(l, o).expect("it stands somewhere");
+            let floor = g.posts[g.find(o).expect("it is in the plan") as usize].floor;
+            assert!((at.y - street - floor as f32).abs() < 1.6 && (face - at).with_y(0.0).dot(crate::life::live::dir_of(yaw)) > 1.0, "{o}: {at} {face}");
+            assert_eq!(st.floor_there(l, at), floor, "{o}");
+            if !st.standable(at) { bad.push(format!("{n}: {o}, on {floor}, at {at}")); }
+        }
+    }
+    assert!(bad.is_empty(), "nobody can stand there:\n{}", bad.join("\n"));
+}
+
+/// They are at their levers, in sight as well as out of it: whoever comes down finds them there, on their feet, each at the station that is theirs; and nobody is up in the shop.
+#[test]
+fn they_are_at_their_levers() {
+    let (mut s, _, y) = both();
+    a_mill(&mut s, y);
+    s.hires(y);
+    let crew: Vec<(Id, String)> = s.works.mills.at(y).expect("a works").crew.iter().map(|h| (h.id, h.post.clone())).collect();
+    for (id, post) in &crew {
+        let at = s.lever_of(y, post).expect("it stands somewhere").0;
+        assert!((Vec3::from(s.whereabouts(*id)) - at).length() < 0.1, "{} at {post}", s.p(*id).given);
+        assert!(!s.present(y).any(|i| i == *id), "nobody meets them upstairs");
+    }
+    // ---- three days later, and somebody has come down
+    let t = s.clock.t + 3.0 * DAY;
+    s.advance(t);
+    let mut st = in_there(s, y, "lamps");
+    for _ in 0..240 { st.tick(1.0 / 12.0); }
+    let floor = st.floor_there(y, st.you.pos);
+    assert_eq!(floor, -14);
+    let mut seen = 0;
+    for (id, post) in &crew {
+        let Some(at) = st.soc.lever_of(y, post).map(|x| x.0) else { continue };
+        let Some(a) = st.get(*id) else { continue };
+        let far = (a.pos - at).length();
+        eprintln!("{:<10} at {post:<8} {far:.1} m from it, {:?}, {:?}", st.soc.p(*id).given, a.stance, a.act);
+        if st.floor_there(y, at) == floor { assert!(far < 16.0 && (a.pos.y - at.y).abs() < 1.2, "{} is not on the floor", st.soc.p(*id).given); seen += 1; }
+    }
+    assert!(seen >= 2, "there is nobody at the levers of that floor");
 }
 
 /// By a name, or by a number, whoever hangs there is found, and what there is left of them; and is had back, for so many coins, if one has them. Whoever comes after it is over is told when that was.

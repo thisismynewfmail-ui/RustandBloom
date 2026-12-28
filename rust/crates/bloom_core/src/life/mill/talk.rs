@@ -138,6 +138,9 @@ pub struct Ear {
     pub scales: Vec<(Id, f32)>,
     /// where one of those who work there can stand to look at somebody who hangs over there
     pub walks: Vec<(Id, [i32; 2], Option<Vec3>)>,
+    /// whoever has been let down, or has let themselves down, and is not out yet; and whoever is about to
+    pub loose: Vec<super::loose::Loose>,
+    pub drops: Vec<Id>,
 }
 impl Ear {
     pub(super) fn had(&self, t: &str) -> bool {
@@ -385,12 +388,14 @@ impl Stage {
     pub(in crate::life) fn in_the_mill(&mut self, dt: f32) {
         let Some(l) = self.soc.works.mills.watched else {
             if !self.soc.works.mills.said.is_empty() { self.soc.works.mills.said.clear(); }
+            self.soc.works.mills.ear.drops.clear();
             return;
         };
         let Some(g) = self.soc.works.mills.plans.get(&l).cloned() else { return };
         self.who_has_come_down(l);
         self.what_is_said_there(l, &g);
         self.whoever_only_looks(l, dt);
+        self.who_is_loose(l, &g);
         self.at_the_levers(l, &g, dt);
     }
     /// The player, and anybody else who does not work there and is on a gallery.

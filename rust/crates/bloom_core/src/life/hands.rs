@@ -454,6 +454,10 @@ impl Stage {
             }
         }
         match a {
+            // (whoever hangs in the scrap works: `mill::loose`)
+            Aim::Person { id, dist, .. } if near(*dist) && self.could_be_let_down(*id) => {
+                v.extend(if self.soc.p(*id).wakeful() { [Verb::Talk, Verb::Free] } else { [Verb::Free, Verb::SwitchOn] });
+            }
             Aim::Person { id, dist, .. } if near(*dist) => {
                 let q = self.soc.p(*id);
                 let kin = self.get(*id).map_or(React::None, |l| l.react);
@@ -1371,6 +1375,10 @@ impl Stage {
                 }
                 Then::Say(format!("You see to {} as best you can.", self.soc.p(id).given))
             }
+            Verb::Free if self.could_be_let_down(id) => match self.lets_down(id, PLAYER) {
+                Ok(()) => Then::Say(format!("You undo the cuffs. {} is down.", self.soc.p(id).given)),
+                Err(e) => Then::Say(e),
+            },
             Verb::Free => {
                 self.soc.live.remove(&id);
                 self.soc.free(id, PLAYER);

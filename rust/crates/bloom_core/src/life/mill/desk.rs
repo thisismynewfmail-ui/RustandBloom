@@ -402,6 +402,7 @@ impl Society {
         if let Some(t) = m.lots.iter_mut().rev().find(|t| t.who == who) { t.kept = now + FORTNIGHT; }
         let i = m.inside_mut(who, now);
         (i.hope, i.gone) = (1.0, (i.gone - 0.25).max(0.0));
+        self.may_say(l, Voice::Victim, "fetched", who, 0, 1_500);
         Ok(price)
     }
     /// They stand on the scales again, or are lifted off a shelf, and somebody has their hand out. What each of them makes of that.

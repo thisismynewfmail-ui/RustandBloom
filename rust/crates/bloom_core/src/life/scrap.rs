@@ -1,15 +1,11 @@
-//! The yard they come to afterwards: what is brought in and by whom, what is hung up again, who is on the shelves, and what goes on
-//! the belt.
+//! The shop over the scrap works: what is given for a part and what is asked for one, what hangs on the pegs upstairs, who is on the shelves there, and what it all comes to at night.
 //!
-//! A yard buys whatever is brought, by what it is worth, and does not ask. Somebody whose papers have been handed over is laid
-//! on the sorting belt and taken to pieces by whoever works there; the pieces go on the pegs, and the head goes on a shelf, for it
-//! is worth more than the rest and has somebody in it. There it waits. The town takes one now and then, for a lamp or a till, and now
-//! and then somebody buys one who wanted to talk to somebody. When the shelves are full the ones that have been there longest go up
-//! the belt with the arms that nobody wanted; and the shelves face that way, because that was where the light came from.
+//! A works buys whatever is brought, by what it is worth, and does not ask. What becomes of whoever is brought is another matter, and has a folder of its own (`mill`): what comes up again
+//! from down there comes up here. A head is worth more than the rest, and has somebody in it. There it waits. The town takes one now and then, for a lamp or a till, and now and then somebody
+//! buys one who wanted to talk to somebody. When the shelves are full they go down again.
 //!
-//! Belt and press are what they look like (`Stage::belts`). Whatever lies on the one is carried to the other, whoever put it there.
+//! Belts and presses, wherever there still are any, are what they look like (`Stage::belts`). Whatever lies on the one is carried to the other, whoever put it there.
 
-use super::bay::{Ask, Held, Job};
 use super::item::{Stack, SCRAP};
 use super::live::Bound;
 use super::mind::Goal;
@@ -17,10 +13,9 @@ use super::person::{Deed, Id, Memory, Post, Role, PLAYER};
 use super::society::Society;
 use super::stage::{Event, Noise, Plea, Stage};
 use super::tidings::Tone;
-use super::trade::civic;
-use super::works::{daily, resale, tide, Bill, Leave, Wanted, Yard, ASKS, GIVES, MOST};
+use super::works::{daily, resale, tide, Wanted, Yard, ASKS, GIVES, MOST};
 use super::yard::Stuff;
-use crate::civ::arch::{Cat, ARCHES, RECYCLER, TOWN_HALL};
+use crate::civ::arch::RECYCLER;
 use crate::droid::{Berth, Change, Class, Go, Limb, Lump, Past, Seat};
 use crate::mood::Mood;
 use crate::rng::{hash, Rng};
@@ -37,7 +32,7 @@ pub const HEADS: f32 = 0.72;
 /// Under this it is not worth the room on the shelf, coins.
 const LEAST: f32 = 4.0;
 
-/// Something on its way up the belt.
+/// Something on its way up the belt of an old yard, in a world that is older than the works are: `mill::fitted` carries it over.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Load {
     Part(Lump),
@@ -90,7 +85,8 @@ impl Society {
         let Some(t) = self.towns.get(l.0 as usize) else { return vec![] };
         t.folk.iter().copied().filter(|i| {
             let q = self.p(*i);
-            q.droid.as_ref().is_some_and(|d| d.owner == 0 && d.torso.is_none() && d.firm.is_none_or(|f| f == l) && matches!(d.berth, Berth::Set(..) | Berth::Free)) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(l)
+            // (those who hang on the wall down there are not for sale up here)
+            q.at[1] > self.entry(l)[1] - 9.0 && q.droid.as_ref().is_some_and(|d| d.owner == 0 && d.torso.is_none() && d.firm.is_none_or(|f| f == l) && matches!(d.berth, Berth::Set(..) | Berth::Free)) && self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == Some(l)
         }).collect()
     }
     /// What is asked for one of them.
@@ -103,124 +99,10 @@ impl Society {
 
     // ------------------------------------------------------------- what comes in
 
-    /// Whoever had the papers has handed them over the counter. They are laid on the sorting belt when it is their turn; and one that has
-    /// nothing left in it that does as it is told may be gone before anybody has turned round. Says what was given for them.
-    pub(super) fn sent_to_the_yard(&mut self, id: Id, by: Id, l: Place) -> f32 {
-        let now = self.clock.t;
-        let q = &self.people[id as usize];
-        let Some(d) = q.droid.as_deref().filter(|_| q.alive()) else { return 0.0 };
-        let ph = q.nature();
-        let bound = d.compelled(ph.temper.consc, ph.temper.agree);
-        let (firm, town) = (d.firm, q.town);
-        let runs = d.moves() && bound < 0.24 && !self.live.contains(&id);
-        let worth: f32 = d.all().map(|(_, x)| self.gives_for(l, &Lump::from(*x))).sum();
-        let pays = self.from_the_till(l, worth);
-        if by != 0 && self.p(by).alive() {
-            self.people[by as usize].coins += pays;
-        } else if let Some(f) = firm.filter(|f| self.lots.contains_key(f)) {
-            self.into_the_till(f, pays);
-        } else {
-            self.towns[town as usize].treasury += pays;
-        }
-        self.leave_post(id);
-        if self.p(id).town != l.0 {
-            let from = self.p(id).town;
-            self.towns[from as usize].folk.retain(|x| *x != id);
-            self.towns[l.0 as usize].folk.push(id);
-            self.people[id as usize].town = l.0;
-        }
-        let q = &mut self.people[id as usize];
-        (q.role, q.follows) = (Role::None, 0);
-        q.home = Some(Post { town: l.0, lot: l.1, spot: u16::MAX });
-        let nerve = q.nature().temper.neuro;
-        let d = q.droid.as_deref_mut().expect("just looked");
-        d.remember(Past { when: now, what: Change::Sold, seat: None, limb: None, by });
-        (d.owner, d.price) = (0, None);
-        if runs {
-            // out by the gate, that nobody has shut since they lost the key
-            d.firm = None;
-            q.mood.fear = 0.8;
-            self.refit(id);
-            return pays;
-        }
-        d.firm = Some(l);
-        if d.on {
-            // everybody knows what sort of place it is
-            d.dread = (d.dread + 0.25 * (0.6 + nerve)).min(1.0);
-            q.mood.fear = (q.mood.fear + 0.4 + 0.5 * nerve).min(1.0);
-            q.need.safety = 0.1;
-            if by != 0 {
-                let t = q.tie_mut(by, now);
-                (t.like, t.trust) = ((t.like - 0.35).max(-1.0), (t.trust - 0.7).max(-1.0));
-                q.remember(Memory { when: now, act: Deed::Parted, by, to: id, place: l.0, feel: -0.8, sure: 1.0, from: 0, note: String::new() });
-            }
-        }
-        if self.p(id).droid.as_ref().is_some_and(|d| d.torso.is_none()) {
-            self.onto_a_shelf(id, l);
-            return pays;
-        }
-        let n = self.p(id).droid.as_ref().map_or(0, |d| d.all().count() - 1);
-        if !self.live.contains(&id) {
-            let at = self.entry(l);
-            self.put_android(id, Berth::Free, at);
-        }
-        self.book_in(l, 0, Held::On(id, Seat::Torso), Ask::Undo, Bill { coins: 0.0, hours: 0.6 + 0.35 * n as f32 });
-        if let Some(j) = self.works.jobs.last_mut() {
-            // (how much there was of them when they came)
-            j.slot = n as u16;
-        }
-        pays
-    }
-    /// It is their turn on the belt, and they can see it from where they stand. Most go: they have been told to. One in whom nothing does as it is told
-    /// any more is out by the gate, and is nobody's. (Out of sight that is settled over the counter: `sent_to_the_yard`.)
-    pub(super) fn walks_out(&mut self, id: Id) -> bool {
-        let q = self.p(id);
-        let t = &q.nature().temper;
-        if q.droid.as_ref().is_none_or(|d| d.compelled(t.consc, t.agree) >= 0.24) {
-            return false;
-        }
-        self.nothing_more_for(id);
-        let q = &mut self.people[id as usize];
-        q.mood.fear = q.mood.fear.max(0.8);
-        if let Some(d) = q.droid.as_deref_mut() {
-            (d.firm, d.price) = (None, None);
-        }
-        true
-    }
-    /// So far has it got: the arms first, and then the legs, and the body last of all. Nobody has told anybody to switch them off.
-    pub(super) fn comes_apart(&mut self, k: usize, done: f32) {
-        let j = self.works.jobs[k].clone();
-        let Some(id) = j.whom() else { return };
-        let all = j.slot.clamp(1, 5) as usize;
-        loop {
-            let Some(d) = self.p(id).droid.as_deref() else { return };
-            let left = d.all().count() - 1;
-            let next = Seat::LIMBS.into_iter().chain([Seat::Torso]).find(|s| d.has(*s));
-            let Some(s) = next.filter(|_| done >= (all - left.min(all) + 1) as f32 / (all + 1) as f32) else { return };
-            let how = if d.on { Leave::Force } else { Leave::Dark };
-            if let Some(x) = self.comes_off(id, j.hands, how, s) {
-                self.kept_or_not(j.lot, x);
-            }
-            if s == Seat::Torso {
-                return;
-            }
-        }
-    }
-    /// And what is left of them goes on a shelf.
-    pub(super) fn comes_to_the_end(&mut self, j: &Job) {
-        let Some(id) = j.whom().filter(|i| self.p(*i).alive()) else { return };
-        for s in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
-            let how = if self.p(id).droid.as_ref().is_some_and(|d| d.on) { Leave::Force } else { Leave::Dark };
-            if let Some(x) = self.comes_off(id, j.hands, how, s) {
-                self.kept_or_not(j.lot, x);
-            }
-        }
-        self.onto_a_shelf(id, j.lot);
-    }
-    /// What can still be sold is hung up, and what cannot goes on the belt.
+    /// What can still be sold is hung up, and what cannot goes down the mouth.
     pub(super) fn kept_or_not(&mut self, l: Place, x: Lump) {
         if x.limb.broken() && x.on.iter().all(|o| o.is_none()) || x.worth() < 0.6 {
-            self.works.belt.push((l, Load::Part(x)));
+            self.is_thrown_away(l, x);
         } else {
             if let Some(f) = self.lots.get_mut(&l) {
                 super::bay::shelves(f);
@@ -232,7 +114,7 @@ impl Society {
     pub(super) fn onto_a_shelf(&mut self, id: Id, l: Place) {
         let Some(d) = self.p(id).droid.as_deref() else { return };
         if d.head.broken() || super::bay::for_a_head(d, &self.clock) < LEAST {
-            self.works.belt.push((l, Load::Head(id)));
+            self.is_not_wanted(l, id);
             return;
         }
         let price = super::bay::for_a_head(d, &self.clock);
@@ -245,7 +127,7 @@ impl Society {
         // (it is on. Nobody has gone round and seen to that; and the shelves have current in them, or one could not show them)
         d.charge = d.charge.max(0.5);
         let Some(s) = place else {
-            self.works.belt.push((l, Load::Head(id)));
+            self.is_not_wanted(l, id);
             return;
         };
         // whoever is on either side of it is the first it gets to know
@@ -261,44 +143,6 @@ impl Society {
 
     // ------------------------------------------------------------- the belt
 
-    /// A quarter of an hour in the yard. Whoever works there by day or by night has the belt to feed.
-    pub(super) fn in_the_yard(&mut self, l: Place) {
-        // ---- what nobody has seen go up has gone up
-        while let Some(k) = self.works.belt.iter().position(|b| b.0 == l) {
-            match self.works.belt.remove(k).1 {
-                Load::Part(x) => self.pressed(l, &x),
-                Load::Head(id) => self.under_the_press(id, l, 0, &[]),
-            }
-        }
-        let hands = self.present(l).filter(|i| self.errands[*i as usize].as_ref().is_some_and(|e| e.goal == Goal::Work) && !matches!(self.p(*i).role, Role::Keeper | Role::Guard | Role::Clerk)).count();
-        if hands == 0 {
-            return;
-        }
-        let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, (self.works.seen / super::bay::QUARTER) as i64, 0xBE17]));
-        if !r.chance((0.10 + 0.05 * hands as f32).min(0.4)) {
-            return;
-        }
-        // ---- the worst there is of what has been lying about for longest
-        let tier = self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier;
-        let due = super::bay::due(RECYCLER, tier);
-        let Some(f) = self.lots.get(&l) else { return };
-        let v: Vec<Lump> = f.stock.iter().filter_map(|s| s.lump.as_deref().copied()).collect();
-        let full = v.len() > due + 4;
-        if let Some(x) = v.into_iter().filter(|x| x.limb.broken() || full).min_by(|a, b| a.worth().total_cmp(&b.worth())) {
-            self.out_of_stock(l, &x);
-            self.works.belt.push((l, Load::Part(x)));
-            return;
-        }
-        // ---- or somebody. The shelves only hold so many
-        let heads = self.on_the_shelves(l);
-        let room = self.places_in(l).iter().filter(|q| !berths::trade_of(q.kind).is_some_and(|t| t.work())).count();
-        if heads.len() * 20 > room * 19 && r.chance(0.12) {
-            let cheap = |i: &Id| self.p(*i).droid.as_deref().map_or(0.0, |d| d.price.unwrap_or_else(|| d.worth()));
-            if let Some(id) = heads.into_iter().min_by(|a, b| cheap(a).total_cmp(&cheap(b))) {
-                self.works.belt.push((l, Load::Head(id)));
-            }
-        }
-    }
     /// A part is gravel now, in three sorts, and somebody builds something with it.
     pub(super) fn pressed(&mut self, l: Place, x: &Lump) {
         let mass = x.mass();
@@ -437,8 +281,7 @@ impl Society {
             self.kept_or_not(l, x);
         }
         // ---- somebody for a lamp, if there is one that nobody is in; and somebody for a till
-        self.one_for_the_town(l, &mut r);
-        self.one_for_a_house(l, &mut r);
+        if self.has_a_works(l) { self.the_town_orders(l, &mut r); }
         // ---- and the tickets on the shelves are written again
         for id in self.on_the_shelves(l) {
             if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
@@ -446,52 +289,8 @@ impl Society {
             }
         }
     }
-    /// The town has bought a head: it sees to a light from now on, or minds a crossing, or tells people the way.
-    fn one_for_the_town(&mut self, l: Place, r: &mut Rng) {
-        if !r.chance(0.14) {
-            return;
-        }
-        let land = self.land.clone();
-        let t = &land.towns[l.0 as usize];
-        let free: Vec<berths::Place> = self.places_outside(l.0).iter().filter(|q| berths::trade_of(q.kind).is_some_and(|t| t.work()) && self.whoever_is_in(q.prop).iter().all(|o| o.0 != q.place)).copied().collect();
-        if free.is_empty() {
-            return;
-        }
-        let s = free[r.below(free.len())];
-        let Some((id, price)) = self.one_that_will_do(l).filter(|o| self.goes_into(o.0, s.kind)) else { return };
-        if self.towns[l.0 as usize].treasury < price * 5.0 + 60.0 {
-            return;
-        }
-        // (from one of the town's pockets into another, where the yard is the town's)
-        self.towns[l.0 as usize].treasury -= price;
-        self.into_the_till(l, price);
-        let hall = (0..t.lots.len() as u16).map(|i| (l.0, i)).filter(|k| self.land.stands(*k) && self.lots.contains_key(k)).min_by_key(|k| if self.arch(*k) == TOWN_HALL { 0 } else if civic(self.arch(*k)) { 1 } else { 2 });
-        self.is_put_to_use(id, hall, s);
-    }
-    /// The cheapest on the shelves that is on, and can still see: that is what one asks for who wants one for a post.
-    fn one_that_will_do(&self, l: Place) -> Option<(Id, f32)> {
-        self.on_the_shelves(l).into_iter().filter(|i| !self.live.contains(i) && self.p(*i).droid.as_ref().is_some_and(|d| d.on && d.head.grade >= 2)).filter_map(|i| Some((i, self.head_price(l, i)?))).min_by(|a, b| a.1.total_cmp(&b.1))
-    }
-    /// Some shop or office has a place for one as well, and nobody in it: behind the till, in the terminal, beside the door. It comes out of what
-    /// they have taken. (One has to have been in a house to know that, so it is one house a night that anybody thinks of.)
-    fn one_for_a_house(&mut self, l: Place, r: &mut Rng) {
-        if !r.chance(0.5) {
-            return;
-        }
-        let some: Vec<Place> = (0..self.land.towns[l.0 as usize].lots.len() as u16).map(|i| (l.0, i)).filter(|k| *k != l && self.land.stands(*k) && self.lots.get(k).is_some_and(|f| !f.staff.is_empty() && ARCHES[f.trade as usize].cat != Cat::Home)).collect();
-        let Some((id, price)) = self.one_that_will_do(l).filter(|_| !some.is_empty()) else { return };
-        let to = some[r.below(some.len())];
-        if self.till(to) < price * 2.5 + 30.0 {
-            return;
-        }
-        let size = self.how_large(id);
-        let Some(s) = self.free_place(to, |k| berths::trade_of(k).is_some_and(|t| t.work()) && berths::takes(k, size)) else { return };
-        let n = self.from_the_till(to, price);
-        self.into_the_till(l, n);
-        self.is_put_to_use(id, Some(to), s);
-    }
     /// Off the shelf, and into whatever it is, for good, as far as anybody has thought about it.
-    fn is_put_to_use(&mut self, id: Id, hall: Option<Place>, s: berths::Place) {
+    pub(super) fn is_put_to_use(&mut self, id: Id, hall: Option<Place>, s: berths::Place) {
         let now = self.clock.t;
         let q = &mut self.people[id as usize];
         q.home = hall.map(|h| Post { town: h.0, lot: h.1, spot: u16::MAX }).or(q.home);
@@ -707,61 +506,47 @@ impl Stage {
         self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
         Ok(n)
     }
-    /// And for the whole of somebody. That is the end of them.
+    /// And for the whole of somebody. They stand on the scales, and whoever sold them goes out by the door: what comes after that is not to be seen from up here (`mill::desk`).
     pub fn scrap_droid(&mut self, by: Id, l: Place, id: Id) -> Result<f32, String> {
         self.may_touch(by, id)?;
         let q = self.soc.p(id);
-        let Some(d) = q.droid.as_deref() else { return Err("They do not take that.".into()) };
+        if !q.made() { return Err("They do not take that.".into()); }
         if self.soc.being_seen_to(id, None) {
             return Err(format!("They have {} on the bench.", q.given));
         }
-        let v: f32 = d.all().map(|(_, x)| self.soc.gives_for(l, &Lump::from(Limb { soul: 0, ..*x }))).sum();
-        if self.soc.till(l) < v {
-            return Err("There is not that much in the till today.".into());
-        }
-        let (given, owner, awake) = (q.given.clone(), self.soc.says_mine(id), d.on && d.boot <= 0.0);
-        let owned = d.owned();
+        let (given, owner, owned) = (q.given.clone(), self.soc.says_mine(id), q.droid.as_deref().is_some_and(|d| d.owned()));
         let mut seen = self.onlookers(&[by, id]);
         seen.retain(|w| *w != by && *w != id);
-        if awake {
-            // (they are told, or they are not; they can read the sign over the gate)
-            self.soc.seen_from_the_shelves(l, id, by);
-        }
+        // (whoever has no papers for them has the money all the same, and somebody else has something to say about it)
+        let thief = owned && owner != by && owner != 0;
+        if thief { if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.owner = by; } }
+        let before = self.soc.p(by).coins;
+        if self.soc.gives_up(id, by, l, super::mill::desk::Ticks::default(), super::mill::desk::Why::None).is_none() { return Err("They do not take that.".into()); }
+        let n = self.soc.p(by).coins - before;
         // the ticket for them, if they were in somebody's bag
         for s in &mut self.soc.p_mut(by).bag.slots {
             if s.as_ref().and_then(|s| s.lump.as_ref()).is_some_and(|x| x.limb.soul == id) {
                 *s = None;
             }
         }
-        let n = self.soc.from_the_till(l, v);
-        self.soc.p_mut(by).coins += n;
         let at: Vec3 = self.get(id).map_or(self.you.pos, |a| a.pos);
-        let now = self.soc.clock.t;
-        let town = self.soc.p(id).town;
-        for x in self.soc.scrap_android(id, by) {
-            self.soc.kept_or_not(l, x);
-        }
-        self.gone_for_good(id);
-        // ---- it was somebody else's; or it was only somebody
-        if owned && owner != by && owner != 0 {
+        self.events.push(Event::Sound { name: "coin", at: at + Vec3::Y, loud: 0.4 });
+        if thief {
             if by == PLAYER {
-                self.caught(owner, v * 2.0);
+                self.caught(owner, n * 2.0);
             } else {
                 self.soc.wrong(Deed::Stole, by, owner, -0.8, at.into(), &seen);
             }
         }
         for w in seen {
             let (made, soft) = (self.soc.p(w).made(), self.soc.minds_for(w, id));
-            if made || soft > 0.6 {
-                self.soc.hear(w, &unmade(by, id, town, now), by);
-            }
             if let Some(a) = self.get_mut(w) {
-                a.feel("fear", if made { 0.7 } else { 0.15 });
-                a.feel("disgust", 0.3 * soft);
+                a.feel("fear", if made { 0.5 } else { 0.05 });
+                a.feel("disgust", 0.2 * soft);
             }
         }
         if by == PLAYER {
-            self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}. Nobody says anything about {given}."));
+            self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}, and give you a slip with a number on it. {given} is told to stand over there."));
         }
         Ok(n)
     }
@@ -790,7 +575,6 @@ impl Stage {
             return;
         }
         let moving = std::mem::take(&mut self.moving);
-        self.load_up(&moving);
         let press: Vec<&Prop> = moving.iter().filter(|q| q.kind == p::CRUSHER).collect();
         let on = |q: &Prop| goes_round(q);
         // (whichever way it was built, it runs towards the press, if there is one)
@@ -897,51 +681,6 @@ impl Stage {
             }
         }
     }
-    /// Whatever somebody has sent up is lifted onto the foot of it.
-    fn load_up(&mut self, moving: &[Prop]) {
-        if self.soc.works.belt.is_empty() {
-            return;
-        }
-        for q in moving.iter().filter(|q| q.kind == p::CLIMBING_BELT) {
-            let Some(l) = self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) else { continue };
-            // (one at a time. There is somebody who sees to that)
-            let turn = Quat::from_rotation_y(-q.yaw);
-            let busy = |at: Vec3| { let at = turn * (at - Vec3::from(q.pos)); on_belt(q.kind, at, 0.8) && at.x < FOOT + 0.8 };
-            if self.things.iter().any(|t| busy(t.pos)) || self.live.iter().flatten().any(|a| a.put && !a.anchored && busy(a.pos)) {
-                continue;
-            }
-            let Some(k) = self.soc.works.belt.iter().position(|b| b.0 == l) else { continue };
-            let foot = Vec3::from(q.pos) + Quat::from_rotation_y(q.yaw) * Vec3::new(FOOT, height_on(q.kind, FOOT).unwrap_or(0.6) + 0.06, 0.0);
-            match self.soc.works.belt.remove(k).1 {
-                Load::Part(x) => {
-                    let owner = self.soc.lots.get(&l).map_or(0, |f| f.owner);
-                    self.drop_at(Stack { owner, ..Stack::part(x) }, foot, Vec3::ZERO);
-                    // laid along it, more or less, as anybody would lay it who has done it all day
-                    if let Some(t) = self.things.last_mut() {
-                        let askew = (t.yaw * 3.0).sin() * 0.16;
-                        let turn = Quat::from_rotation_y(q.yaw + askew) * Quat::from_rotation_z(RISE.atan() + std::f32::consts::FRAC_PI_2);
-                        t.turn = Some((turn, super::tumble::Stone::part(&x).low(turn).abs()));
-                    }
-                }
-                Load::Head(id) => if self.soc.p(id).alive() {
-                    self.put_android(id, Berth::Free, foot);
-                    if self.get(id).is_none() {
-                        self.embody(id);
-                    }
-                    if let Some(a) = self.get_mut(id) {
-                        a.feel("fear", 0.8);
-                        a.feel("surprise", 0.7);
-                    }
-                    // whoever can see it from where they are looks that way
-                    let near: Vec<Id> = self.near(foot, 22.0).filter(|s| s.id != id && s.id != PLAYER).map(|s| s.id).collect();
-                    for w in near {
-                        self.mail.push((w, super::stage::Msg::Look { at: foot, who: id, pull: 1.1 }));
-                    }
-                },
-            }
-            self.events.push(Event::Sound { name: "metal", at: foot, loud: 0.6 });
-        }
-    }
     /// It takes whatever there is of anybody.
     fn into_the_jaws(&mut self, at: Vec3) {
         self.events.push(Event::Sound { name: "crunch", at, loud: 1.0 });
@@ -1003,9 +742,23 @@ mod tests {
     use super::super::works::Which;
     use super::*;
     use crate::droid::Droid;
+    use crate::life::person::Role;
 
     fn droid(s: &Society, id: Id) -> &Droid {
         s.p(id).droid.as_deref().expect("somebody who was made")
+    }
+    fn only_a_head(s: &mut Society, id: Id) {
+        for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
+            s.p_mut(id).droid.as_mut().expect("made").take(q);
+        }
+        s.p_mut(id).refitted();
+    }
+    /// A belt that goes up, and the press at the end of it, turned so many quarters.
+    fn a_belt_and_a_press(k: usize) -> (Prop, Prop) {
+        let yaw = k as f32 * std::f32::consts::FRAC_PI_2;
+        let one = |kind: u16, pos: Vec3, yaw: f32| Prop { id: 0, kind, pos: pos.into(), yaw, culture: 2, tier: 2, seed: 3, fill: 1.0, owner: 0 };
+        let run = Quat::from_rotation_y(yaw) * Vec3::X;
+        (one(p::CLIMBING_BELT, Vec3::ZERO, yaw), one(p::CRUSHER, run * 2.6 - Vec3::Y, yaw + std::f32::consts::FRAC_PI_2))
     }
     /// Somebody new, in the town of that yard, who belongs to somebody there.
     fn of_somebody(s: &mut Society, y: Place, c: Class) -> (Id, Id) {
@@ -1019,11 +772,10 @@ mod tests {
         (id, who)
     }
 
-    /// Whoever had the papers has the money, and it came out of somebody else's. One limb goes after another, and nobody has switched anybody off; what
-    /// is good is hung up, and the head is put on a shelf with a ticket on, and is somebody. One in whom nothing does as it is told any more was not
-    /// there when they turned round.
+    /// Whoever had the papers has the money, and it came out of somebody else's. They stand in the hall, and are afraid, and know what for. One in whom nothing does as it is told any more
+    /// was not there when they turned round.
     #[test]
-    fn they_are_taken_to_pieces_and_are_still_there() {
+    fn whoever_is_brought_in_stands_in_the_hall() {
         let (mut s, _, y) = both();
         s.towns[y.0 as usize].treasury += 5000.0;
         let (id, who) = of_somebody(&mut s, y, Class::Nandroid);
@@ -1034,38 +786,14 @@ mod tests {
         let d = droid(&s, id);
         assert!(d.owner == 0 && d.firm == Some(y) && d.on && d.dread > dread + 0.1 && s.p(id).mood.fear > 0.3 && s.p(id).role == Role::None);
         assert!(s.p(id).tie(who).is_some_and(|t| t.trust < 0.0) && s.p(id).memory.iter().any(|m| m.act == Deed::Parted && m.by == who));
+        assert!(d.berth.line().is_some() && s.p(id).put() && s.being_seen_to(id, None) && s.works.mills.at(y).is_some_and(|m| m.gate.iter().any(|a| a.who == id) && m.lots.iter().any(|t| t.who == id && t.by == who)));
         in_order(&s);
-        let mut seen: Vec<(usize, bool)> = vec![];
-        let took = until(&mut s, 5.0, |s| {
-            let d = droid(s, id);
-            let now = (d.all().count(), d.on);
-            if seen.last() != Some(&now) {
-                seen.push(now);
-            }
-            s.works.jobs.iter().all(|j| !j.has(id))
-        }).expect("somebody sees to it");
-        eprintln!("{took:.1} hours, by way of {seen:?}; dread {dread:.2} and then {:.2}", droid(&s, id).dread);
-        assert!(seen.len() >= 4 && seen.windows(2).all(|w| w[1].0 < w[0].0) && seen.iter().all(|q| q.1), "{seen:?}");
-        let (q, d) = (s.p(id), droid(&s, id));
-        assert!(q.alive() && d.all().count() == 1 && d.on && d.price.is_some() && matches!(d.berth, Berth::Set(..)) && s.is_in(id, y) && d.dread > dread + 0.3);
-        assert!(q.memory.iter().filter(|m| m.act == Deed::Unlimbed && m.feel < -0.3).count() >= 3);
-        assert!(s.on_the_shelves(y).contains(&id) && s.head_price(y, id) == d.price);
-        let theirs = s.lots[&y].stock.iter().filter_map(|x| x.lump.as_deref()).filter(|x| x.all().any(|l| l.first == id)).count();
-        assert!(theirs >= 3, "{theirs} of the pieces are to be had");
-        in_order(&s);
-        // ---- and one that nothing holds. It would not go to the belt if it were led there; the others go
-        let (id, _) = of_somebody(&mut s, y, Class::Fembot);
-        s.p_mut(id).droid.as_mut().expect("made").firm = Some(y);
-        s.p_mut(id).droid.as_mut().expect("made").owner = 0;
-        s.book_in(y, 0, Held::On(id, Seat::Torso), Ask::Undo, Bill { coins: 0.0, hours: 2.0 });
-        assert!(!s.walks_out(id) && s.works.jobs.iter().any(|j| j.has(id)));
-        s.p_mut(id).droid.as_mut().expect("made").govern = 0.0;
-        assert!(s.walks_out(id) && s.works.jobs.iter().all(|j| !j.has(id)) && droid(&s, id).firm.is_none() && s.p(id).mood.fear >= 0.8);
+        // ---- and one that nothing holds
         let (id, who) = of_somebody(&mut s, y, Class::Fembot);
         s.p_mut(id).droid.as_mut().expect("made").govern = 0.0;
         s.sent_to_the_yard(id, who, y);
         let d = droid(&s, id);
-        assert!(d.owner == 0 && d.firm.is_none() && d.whole() && !s.p(id).put() && s.works.jobs.iter().all(|j| !j.has(id)));
+        assert!(d.owner == 0 && d.firm.is_none() && d.whole() && !s.p(id).put() && s.p(id).mood.fear >= 0.8);
         in_order(&s);
     }
 
@@ -1074,8 +802,8 @@ mod tests {
     fn buying_a_head_is_buying_somebody() {
         let (mut st, _, y) = visit();
         let (id, _) = of_somebody(&mut st.soc, y, Class::Basic);
-        st.soc.sent_to_the_yard(id, 0, y);
-        until(&mut st.soc, 5.0, |s| s.works.jobs.iter().all(|j| !j.has(id))).expect("somebody sees to it");
+        only_a_head(&mut st.soc, id);
+        st.soc.onto_a_shelf(id, y);
         let shelf = st.yard_of(y);
         let (k, price) = shelf.heads.iter().enumerate().find(|(_, h)| h.0 == id).map(|(k, h)| (k, h.1)).expect("on the shelf");
         assert!(price < droid(&st.soc, id).head.worth() && shelf.parts.iter().all(|(x, ask)| *ask >= st.soc.gives_for(y, x) * 1.5));
@@ -1102,25 +830,18 @@ mod tests {
         assert!(st.scrap_part(PLAYER, y, head).is_err() && st.bench_parts(PLAYER, y).iter().all(|o| o.which != Which::Slot(head)));
     }
 
-    /// The whole of somebody, over the counter, for coins. It is the end of them, and whoever was fond of them hears who it was.
+    /// The whole of somebody, over the counter, for coins. It is not the end of them. They are told to stand over there.
     #[test]
     fn somebody_is_sold_for_what_the_pieces_are_worth() {
         let (mut st, _, y) = visit();
         st.soc.towns[y.0 as usize].treasury += 5000.0;
-        let (id, friend) = of_somebody(&mut st.soc, y, Class::Fembot);
+        let (id, _) = of_somebody(&mut st.soc, y, Class::Fembot);
         assert!(st.scrap_droid(PLAYER, y, id).is_err() && st.soc.p(id).alive(), "they are not the player's to sell");
-        let now = st.soc.clock.t;
-        for (a, b) in [(id, friend), (friend, id)] {
-            let t = st.soc.p_mut(a).tie_mut(b, now);
-            (t.like, t.known) = (0.7, 0.8);
-        }
         st.soc.give_android(id, PLAYER);
         let (all, worth) = (money(&st.soc), droid(&st.soc, id).worth());
         let n = st.scrap_droid(PLAYER, y, id).expect("the papers are in order");
         assert!(n > 0.0 && n < worth * MOST && (money(&st.soc) - all).abs() < 0.05 && (st.me().coins - n).abs() < 0.01);
-        assert!(!st.soc.p(id).alive() && everyone(&st.soc).all(|q| q.id != id));
-        let q = st.soc.p(friend);
-        assert!(q.memory.iter().any(|m| m.act == Deed::Unmade && m.by == PLAYER && m.to == id) && q.tie(PLAYER).is_some_and(|t| t.like < -0.2));
+        assert!(st.soc.p(id).alive() && droid(&st.soc, id).berth.line().is_some() && st.soc.works.mills.at(y).is_some_and(|m| m.gate.iter().any(|a| a.who == id)));
         in_order(&st.soc);
     }
 
@@ -1131,10 +852,8 @@ mod tests {
         let (mut s, _, y) = both();
         let v: Vec<Id> = (0..3).map(|_| {
             let (id, _) = of_somebody(&mut s, y, Class::Basic);
-            for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
-                s.p_mut(id).droid.as_mut().expect("made").take(q);
-            }
-            s.sent_to_the_yard(id, 0, y);
+            only_a_head(&mut s, id);
+            s.onto_a_shelf(id, y);
             id
         }).collect();
         assert!(v.iter().all(|i| s.on_the_shelves(y).contains(i) && droid(&s, *i).on), "three heads on the shelves");
@@ -1161,49 +880,12 @@ mod tests {
         in_order(&s);
     }
 
-    /// Whichever way round the house was built, what is laid on the belt goes up to the press.
-    #[test]
-    fn the_belt_runs_to_the_press() {
-        let s = world(5);
-        let (mut n, mut yaws) = (0, vec![]);
-        for (l, makes) in s.houses() {
-            if makes {
-                continue;
-            }
-            let all = s.furniture(l, |k| matches!(k, p::CLIMBING_BELT | p::CRUSHER));
-            for q in all.iter().filter(|q| q.kind == p::CLIMBING_BELT) {
-                let run = Quat::from_rotation_y(q.yaw) * Vec3::X;
-                let Some(c) = all.iter().filter(|c| c.kind == p::CRUSHER).min_by(|a, b| (Vec3::from(a.pos) - Vec3::from(q.pos)).length().total_cmp(&(Vec3::from(b.pos) - Vec3::from(q.pos)).length())) else { continue };
-                let to = Vec3::from(c.pos) - Vec3::from(q.pos);
-                if Vec3::new(to.x, 0.0, to.z).length() > 7.0 {
-                    continue;
-                }
-                assert!(to.dot(run) > 0.8, "in {l:?} it runs the other way: {to} and {run}");
-                // (for whoever wants to go and look: `spot=` in the engine)
-                eprintln!("{} at {l:?}: belt {:?}, press {:?}, door {:?}", s.lots.get(&l).map_or("", |f| &f.name), q.pos, c.pos, s.entry(l));
-                n += 1;
-                yaws.push((q.yaw.rem_euclid(std::f32::consts::TAU) * 10.0) as i32);
-            }
-        }
-        yaws.sort_unstable();
-        yaws.dedup();
-        eprintln!("{n} belts, lying {} ways", yaws.len());
-        assert!(n > 4 && yaws.len() > 1);
-    }
-
     /// Whichever way the belt lies, and whatever shape the head is that has been thrown on it: there are some as round as a ball, and they do not
     /// lie at the foot of it, rolling, for as long as it goes round.
     #[test]
     fn whoever_it_is_it_goes_up() {
         let mut st = super::super::handle::tests::room();
-        let mut pairs: Vec<(Prop, Prop)> = vec![];
-        for (l, _) in st.soc.houses().into_iter().filter(|h| !h.1) {
-            let all = st.soc.furniture(l, |k| matches!(k, p::CLIMBING_BELT | p::CRUSHER));
-            let Some(b) = all.iter().find(|q| q.kind == p::CLIMBING_BELT) else { continue };
-            let Some(c) = all.iter().filter(|q| q.kind == p::CRUSHER).find(|c| (Vec3::from(c.pos) - Vec3::from(b.pos)).length() < 6.0) else { continue };
-            if !pairs.iter().any(|q| (q.0.yaw - b.yaw).abs() < 0.1) { pairs.push((b.clone(), c.clone())) }
-        }
-        assert!(pairs.len() > 1, "they all lie the same way");
+        let pairs: Vec<(Prop, Prop)> = (0..4).map(a_belt_and_a_press).collect();
         // (one of every model there is)
         let mut ids: Vec<Id> = vec![];
         for q in st.soc.people.iter().skip(20).filter(|q| q.made() && q.alive() && !q.put()) {
@@ -1250,14 +932,7 @@ mod tests {
     /// An arm that is thrown on the belt goes up and falls in, and so does whoever is only a head. What lies beside it does not.
     #[test]
     fn whatever_lies_on_it_goes_in() {
-        // (as far from the belt, and that way round, as it stands in a yard)
-        let s = world(5);
-        let (belt, press) = s.houses().into_iter().filter(|h| !h.1).find_map(|(l, _)| {
-            let all = s.furniture(l, |k| matches!(k, p::CLIMBING_BELT | p::CRUSHER));
-            let b = all.iter().find(|q| q.kind == p::CLIMBING_BELT)?.clone();
-            let c = all.iter().filter(|q| q.kind == p::CRUSHER).find(|c| (Vec3::from(c.pos) - Vec3::from(b.pos)).length() < 6.0)?.clone();
-            Some((b, c))
-        }).expect("a belt and a press");
+        let (belt, press) = a_belt_and_a_press(1);
         let mut st = super::super::handle::tests::room();
         let foot = Vec3::new(6.5, 64.0, 6.5);
         let by = foot - Vec3::from(belt.pos);
@@ -1323,22 +998,13 @@ mod tests {
         assert!(there(&st, 3).is_some_and(|at| (at - low).length() < 1.2));
     }
 
-    /// Nights in the yard: the town has a head for one of its lamps, the works has what was as good as new, the cart has brought more, and what
+    /// Nights in the shop: the town wants a head for one of its lamps, the works that makes them has what was as good as new, the cart has brought more, and what
     /// is paid for is paid for by somebody.
     #[test]
     fn what_goes_out_at_the_gate() {
         let (mut s, w, y) = both();
         s.towns[y.0 as usize].treasury += 3000.0;
         s.lots.get_mut(&w).expect("the works").coins += 2000.0;
-        let set = |s: &Society| -> Vec<Id> { everyone(s).filter(|q| q.town == y.0 && matches!(q.droid.as_ref().map(|d| (d.berth, d.torso.is_none())), Some((Berth::Set(..), true))) && !s.is_in(q.id, y)).map(|q| q.id).collect() };
-        let was = set(&s);
-        for _ in 0..4 {
-            let (id, _) = of_somebody(&mut s, y, Class::Nandroid);
-            for q in Seat::LIMBS.into_iter().chain([Seat::Torso]) {
-                s.p_mut(id).droid.as_mut().expect("made").take(q);
-            }
-            s.sent_to_the_yard(id, 0, y);
-        }
         // (a good arm among the bad ones, and room for it on the other wall)
         let good = Lump::from(Limb::new(Class::Fembot, 0, Seat::ArmL, 4242));
         s.kept_or_not(y, good);
@@ -1355,22 +1021,16 @@ mod tests {
             }
         }
         let few = had(&s);
-        for _ in 0..60 {
+        for _ in 0..20 {
             s.clock.t += DAY;
             let all = money(&s);
             s.yard_at_night(y);
             assert!(money(&s) <= all + 0.05, "coins out of nothing");
         }
         assert!(had(&s) > few && s.lots[&w].stock.iter().any(|x| x.lump.as_deref().is_some_and(|l| l.limb.seed == 4242)), "{few} and then {}", had(&s));
-        let new: Vec<Id> = set(&s).into_iter().filter(|i| !was.contains(i)).collect();
-        eprintln!("{} of them have been put to use: {:?}", new.len(), new.iter().map(|i| (s.p(*i).name(), s.trade_there(*i), s.lots.get(&droid(&s, *i).firm.unwrap_or_default()).map(|f| f.name.clone()))).collect::<Vec<_>>());
-        assert!(!new.is_empty(), "no lamp has got anybody");
-        for i in new {
-            let (q, d) = (s.p(i), droid(&s, i));
-            assert!(d.owner == 0 && d.price.is_none() && d.firm.is_some_and(|l| l != y) && q.home.is_some() && d.on);
-            // (and it is a lamp, or a till, and not only somewhere to be)
-            assert!(s.trade_there(i).is_some_and(|t| t.work()), "{} does nothing there", q.name());
-        }
+        // (and the town wants a head for a lamp, and has paid for it: who that will be is settled down there, `mill`)
+        let m = s.works.mills.at(y).expect("a works");
+        assert!(m.orders.iter().any(|o| o.to.is_some() && o.paid > 0.0), "nobody wants anything");
         in_order(&s);
     }
 

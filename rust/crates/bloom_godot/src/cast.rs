@@ -214,6 +214,8 @@ pub struct Cast {
     /// says so before people are drawn, in every picture anew; who is not in here any more has been let go of. And where the joints of each of them have got to since, in the room of that
     /// machine: it wants to know that for its next picture
     pub milled: FxHashMap<Id, Milled>,
+    /// whoever is somewhere in there where nobody sees them: in somebody else's block
+    pub veiled: rustc_hash::FxHashSet<Id>,
     pub bodies: FxHashMap<Id, bloom_mill::body::Body>,
     /// where something has rolled or been dragged since last asked: from, to, and how broad
     pub ruts: Vec<(Vec3, Vec3, f32)>,
@@ -243,7 +245,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, set: Default::default(), milled: Default::default(), veiled: Default::default(), bodies: Default::default(), ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -494,6 +496,18 @@ impl Cast {
         }
     }
 
+    /// The floor has shaken there, so much (1: a press has come down): whoever stands near by has it in their knees, and blinks.
+    pub fn jolted(&mut self, at: Vec3, how: f32) {
+        for (id, d) in self.dolls.iter_mut().filter(|(id, d)| !d.lies() && !is_nobody(**id)) {
+            let far = d.pos.distance(at);
+            let k = how / (1.0 + far * far * 0.03);
+            if far > 12.0 || (d.pos.y - at.y).abs() > 3.0 || k < 0.04 { continue; }
+            // (each of them another way)
+            let way = Quat::from_rotation_y((*id % 97) as f32 * 1.7) * Vec3::X;
+            if let Some(a) = &mut d.rig.bind_mut().anim { a.hit(B::Chest, way, (k * 14.0).min(9.0)); }
+        }
+    }
+
     /// The latest word from the simulation.
     pub fn hear(&mut self, v: Vec<Puppet>) {
         for p in &v {
@@ -701,7 +715,7 @@ impl Cast {
             let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
             let Some(d) = self.dolls.get_mut(id) else { continue };
             // (a trunk with nobody on it is there as long as something has hold of it, and nowhere else)
-            if is_nobody(*id) && mill.is_none() {
+            if is_nobody(*id) && mill.is_none() || self.veiled.contains(id) {
                 if !d.hidden { d.rig.set_visible(false); }
                 d.hidden = true;
                 continue;
@@ -964,7 +978,9 @@ impl Cast {
             let node = d.node;
             d.stale += step;
             if d.beat % if still { every * 6 } else if dist < 12.0 { 2 } else { 6 } == 0 || d.age < 8 || *id == self.sitter {
-                let mid = if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(if d.now.make.is_some() { 0.2 } else { 0.4 }, 1.3) };
+                // (whoever is in a machine may stand on their head there)
+                let chest = rig.anim.as_ref().filter(|_| mill.is_some()).map(|a| node.transform_point3(a.frames.pos(B::Chest) / 32.0));
+                let mid = if let Some(c) = chest { c } else if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(if d.now.make.is_some() { 0.2 } else { 0.4 }, 1.3) };
                 d.lit.feel(&mut cell.borrow_mut(), mid, std::mem::take(&mut d.stale), &self.air);
                 // whoever sits for the small window is seen, even at the bottom of a mine
                 let mut l = d.lit;

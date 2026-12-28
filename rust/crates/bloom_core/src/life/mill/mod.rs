@@ -5,13 +5,13 @@
 //! in it has [`Berth::Line`] for a berth, and is in no two places and in none by mistake (`Mill::sound`).
 //!
 //! * `run.rs`: the one hand on all of it. The same function for the works one stands in and for those three countries away; only the steps are longer there.
-//! * `deeds.rs`: what a score says is done, done, by the functions that do such things anywhere else.
+//! * `deeds.rs`: what a score says is done, done, by the functions that do such things anywhere else; `copies.rs`: the same for whoever is made a second time.
 //! * `routes.rs`: who comes in, by which door, and where they come out again; orders; the wall, the pegs, the stacks.
 //! * `ledger.rs`: lots, tickets, what has become of whom; by it somebody is found again.
 //! * `fitted.rs`: a works as it stood on the first morning, full of people with a past.
 //! * `look.rs`: all of that for whoever draws it.
 //! * `victims.rs`: what goes on in those it is done to, what they do about it, and what stays with them;
-//! * `crew.rs`, `taste.rs`: those who work there, and how they come to do the one thing and not the other;
+//! * `crew.rs`, `taste.rs`: those who work there, and how they come to do the one thing and not the other; `loose.rs`: somebody has got down;
 //! * `desk.rs`, `shop.rs`: the two counters upstairs, for the player and for everybody else;
 //! * `talk.rs`, `ask.rs`, `words.rs`: who says what, what the player can say to them, and the words.
 //!
@@ -20,10 +20,13 @@
 use super::item::Stack;
 use super::person::Id;
 use crate::droid::{Class, Limb, Lump};
-use bloom_mill::flow::{Graph, Ms, St};
+use crate::time::DAY;
+use crate::world::berths;
+use bloom_mill::flow::{Graph, Ms, St, Tr};
 use bloom_mill::score::Voice;
 use bloom_mill::station;
 use bloom_mill::works::{Docket, Errand, Letter, Slip, Works};
+use glam::Vec3;
 use rustc_hash::FxHashMap;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -33,10 +36,12 @@ pub mod deeds;
 pub mod routes;
 pub mod ledger;
 pub mod fitted;
+pub mod copies;
 pub mod look;
 pub mod ask;
 pub mod crew;
 pub mod desk;
+pub mod loose;
 pub mod shop;
 pub mod talk;
 pub mod taste;
@@ -86,7 +91,7 @@ pub enum Ware {
     /// somebody's likeness, in iron, and whose; the bust only from the ribs up
     Likeness { lot: u32, who: Id, name: String, bust: bool, grams: u32 },
     /// what has been combed out of somebody, on a reel: how much of it, and from when to when
-    Reel { lot: u32, who: Id, name: String, share: f32, lines: Vec<String> },
+    Reel { lot: u32, who: Id, name: String, share: f32, lines: Vec<String>, #[serde(default)] gone: Box<deeds::Combed> },
     /// somebody's voice in a box, and nine sentences
     Voice { lot: u32, who: Id, name: String },
     /// a machine with somebody grafted into it: a piece of furniture, by its kind
@@ -155,6 +160,8 @@ pub struct Task {
     pub slow: f32,
     /// the order it is for; 0 for none
     pub order: u32,
+    /// what it will come to, if letters are given there
+    pub letter: Letter,
 }
 
 /// Somebody stands at the Intake with somebody, or with something.
@@ -234,7 +241,34 @@ pub struct Order {
     /// what a head is to be grafted into, by the kind of furniture; how it is to be copied (`Choice::id`)
     pub kind: u16,
     pub how: String,
+    /// what is written on the form, if it is to be copied; and where it is to be put up, if it is for a lamp or a till
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub form: Option<Box<super::double::Form>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<Spot>,
 }
+/// A place for a head somewhere in the town (`berths::Place`), as it is written on an order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Spot {
+    pub prop: u32,
+    pub place: u8,
+    pub kind: u16,
+    pub at: [f32; 3],
+    pub yaw: f32,
+    /// the house that will have the papers
+    pub lot: Option<u16>,
+}
+impl Spot {
+    pub fn of(q: &berths::Place, lot: Option<u16>) -> Spot {
+        Spot { prop: q.prop, place: q.place, kind: q.kind, at: q.at, yaw: q.yaw, lot }
+    }
+    pub fn place(&self) -> berths::Place {
+        berths::Place { prop: self.prop, place: self.place, kind: self.kind, at: self.at, yaw: self.yaw, lot: self.lot, tier: 2 }
+    }
+}
+/// Something that somebody can put their hand on: a station, a way, a whole floor, one of the mains (`flow::circuit`), or the one that stops all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Lever { Station(St), Way(Tr), Floor(i8), Mains(u8), All }
 
 /// Something in the Store with a ticket on it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -304,6 +338,30 @@ pub struct Mill {
     /// who has come down there with a coat on
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guests: Vec<crew::Guest>,
+    /// somebody has been near enough to look, and it is as full as it has always been (`fitted.rs`)
+    #[serde(default)]
+    pub full: bool,
+    /// what the Clerk has been asked, and about which lot
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<(String, u32)>,
+    /// what somebody has stopped, who, and when
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stopped: Vec<(Lever, Id, Ms)>,
+    /// which shift it is, and how many grams have gone through teeth, rolls and fire in it; when the hooter last went; and whoever chews has their dinner
+    #[serde(default)]
+    pub shift: (i64, u64),
+    #[serde(default)]
+    pub hooter: Ms,
+    #[serde(default)]
+    pub dinner: bool,
+}
+impl Mill {
+    pub(in crate::life) fn new(house: u8, works: Works<Cargo>, names: [Vec<String>; 2], seen: f64) -> Mill {
+        Mill {
+            house, works, names, seen, zero: (seen, 0, 0.0), tasks: vec![], gate: vec![], lots: vec![], orders: vec![], store: vec![], tank: [0; 8], off: vec![], built: vec![], crew: vec![], hired: 0,
+            minds: vec![], guests: vec![], full: false, asks: vec![], stopped: vec![], shift: (0, 0), hooter: 0, dinner: false,
+        }
+    }
 }
 
 /// All of them, and what is only in the head of whoever keeps them.
@@ -333,6 +391,21 @@ pub struct Mills {
     /// what has just been said there, and who may speak next
     #[serde(skip)]
     pub ear: talk::Ear,
+    /// how far the scores have been listened to: at which station, by the seed of the job
+    #[serde(skip)]
+    pub told: Vec<(St, u64, Ms)>,
+    /// where the eyes are of whoever is looking on
+    #[serde(skip)]
+    pub eye: Option<Vec3>,
+    /// which rack in the house is which place on the wall, once somebody has counted them; none, where there is none
+    #[serde(skip)]
+    pub racks: FxHashMap<Place, Vec<Option<berths::Place>>>,
+    /// when each station was last done with somebody
+    #[serde(skip)]
+    pub over: FxHashMap<(Place, St), Ms>,
+    /// where the player has been, and when
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub been: Vec<(Place, f64)>,
 }
 impl PartialEq for Mills {
     fn eq(&self, o: &Mills) -> bool {
@@ -361,6 +434,8 @@ pub fn place_of(key: u32) -> Place {
 }
 /// Tokens from here on are not tokens: they are heads that have been built into a station, `BUILT | place << 8 | station`.
 pub const BUILT: u32 = 0xFFF0_0000;
+/// And this is nobody's either: whoever has it stands in the hall upstairs, and waits for the scales.
+pub const GATE: u32 = 0xFFE0_0000;
 pub fn built_in(st: St, place: u8) -> u32 {
     BUILT | (place as u32) << 8 | st as u32
 }
@@ -371,6 +446,10 @@ impl Mills {
     }
     pub fn at_mut(&mut self, l: Place) -> Option<&mut Mill> {
         self.all.iter_mut().find(|m| m.0 == l).map(|m| &mut m.1)
+    }
+    /// Has anybody been there in the last days? (There the carts come as they come to a great house; everywhere else they are on short time.)
+    pub fn lately(&self, l: Place, now: f64) -> bool {
+        self.watched == Some(l) || self.been.iter().any(|b| b.0 == l && now - b.1 < 3.0 * DAY)
     }
     /// Somebody has changed places with somebody else in the books: every number in it that is a person's.
     pub(super) fn rename(&mut self, re: impl Fn(&mut Id) + Copy) {
@@ -389,7 +468,8 @@ impl It {
             It::Block(v) => v.iter_mut().for_each(|l| l.rename(re)),
             It::Ware(w) => match w {
                 Ware::Goods(v) => v.iter_mut().for_each(|s| { re(&mut s.owner); if let Some(l) = &mut s.lump { l.rename(re); } }),
-                Ware::Likeness { who, .. } | Ware::Reel { who, .. } | Ware::Voice { who, .. } | Ware::Grafted { who, .. } => re(who),
+                Ware::Reel { who, gone, .. } => { re(who); gone.rename(re); }
+                Ware::Likeness { who, .. } | Ware::Voice { who, .. } | Ware::Grafted { who, .. } => re(who),
                 _ => {}
             },
             _ => {}
@@ -405,7 +485,8 @@ impl Mill {
             [&mut t.who, &mut t.by].into_iter().for_each(re);
             for (_, s) in &mut t.steps { if let Step::Copied(id) | Step::Sold(id, _) | Step::Fetched(id) = s { re(id); } }
         }
-        for o in &mut self.orders { re(&mut o.by); }
+        for o in &mut self.orders { re(&mut o.by); if let Some(f) = &mut o.form { re(&mut f.of); f.into.iter_mut().for_each(|l| l.rename(re)); } }
+        for s in &mut self.stopped { re(&mut s.1); }
         for o in &mut self.store { o.it.rename(re); }
         for (_, _, id) in &mut self.built { re(id); }
         for h in &mut self.crew { re(&mut h.id); h.ways.rename(re); }

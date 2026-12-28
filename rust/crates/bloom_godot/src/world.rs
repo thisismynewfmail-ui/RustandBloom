@@ -965,6 +965,11 @@ impl BloomWorld {
         self.herd.posed = false;
         if let Some(s) = &self.sim {
             *s.you.lock() = You { pos: conv::g3(at), ..Default::default() };
+            // (in a works to try things in somebody really stands there, and looks: the machines take notice)
+            if self.opts.contains_key("mill") {
+                let (eye, look) = (conv::g3(at), conv::g3(self.facing));
+                *s.you.lock() = You { pos: eye - glam::Vec3::Y * 1.6, eye, look, yaw: (-look.x).atan2(-look.z), hand: eye, here: true, ..Default::default() };
+            }
             s.step((seconds / crate::sim::STEP) as i32);
         }
     }
