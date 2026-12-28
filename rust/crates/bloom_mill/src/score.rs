@@ -246,6 +246,8 @@ struct ArmPart {
     way: Vec<Key<Way>>,
     roll: Track,
     open: Track,
+    /// so many seconds until it has left what its habit had it do; 0: as long as they all take
+    leaves: f32,
 }
 #[derive(Clone, Debug)]
 struct Shake {
@@ -558,6 +560,10 @@ impl Score {
         let a = &mut self.arms[arm];
         a.tip[0].0.v = at;
         a.way[0].v = way;
+    }
+    /// So long an arm takes, as this begins, to leave whatever its habit had it do (.55 s if nothing is said): for one that has to be somewhere at once.
+    pub fn leaves(&mut self, arm: usize, secs: f32) {
+        self.arms[arm].leaves = secs.max(0.01);
     }
     /// Back to where it hangs when it has nothing to do.
     pub fn home(&mut self, h: &mut Hand, long: f32) {
@@ -950,11 +956,12 @@ impl Score {
             p.heeds.push(Heeds { bone: h.bone, from: a.v, to: b.v, mix: if b.t > a.t { b.e.at((t - a.t) / (b.t - a.t)) } else { 1.0 }, turns: h.turns, leans: h.leans, much: h.much.at(t) });
         }
         // (an arm that its habit has kept busy sets out from there, and goes back to it at the end)
-        let gives = { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; 1.0 - s(t / 0.55).min(s((self.long - t) / 0.60)) };
+        let gives = |out: f32| { let s = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) }; 1.0 - s(t / out).min(s((self.long - t) / 0.60)) };
         for (i, a) in self.arms.iter().enumerate() {
             if a.tip.len() < 2 && a.way.len() < 2 {
                 continue;
             }
+            let gives = gives(if a.leaves > 0.0 { a.leaves } else { 0.55 });
             p.was[i] = p.reach[i].filter(|_| gives > 0.0).map(|r| (r, gives));
             let k = a.tip.partition_point(|k| k.0.t <= t).max(1);
             let (from, to, mix, arc) = match a.tip.get(k) {

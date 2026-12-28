@@ -261,6 +261,10 @@ func _air(dt: float) -> void:
 		a = game.world.air()
 	var open: float = a.get("open", 0.0)
 	arms.air(open)
+	arms.mill.place(a.get("mill", {}))
+	if game.playing:
+		var m: Array = game.world.mill_heard()
+		arms.mill.hear(m[0], m[1], m[2])
 	_bed("wind", clampf(a.get("wind", 0.0) * 0.05, 0.0, 0.8) * (0.25 + 0.75 * open), dt)
 	_bed("sand", clampf(a.get("dust", 0.0) * 1.1 - 0.1, 0.0, 0.9) * (0.2 + 0.8 * open), dt)
 	_bed("rain", clampf(a.get("rain", 0.0) * 1.1, 0.0, 0.9) * (0.3 + 0.7 * open), dt)

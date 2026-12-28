@@ -21,8 +21,8 @@ pub fn of(v: &Five, c: Class) -> Lines {
     v[c as usize]
 }
 
-/// The words on the card, that a voice is tried with: something in each that a reed gets wrong.
-pub const WORDS: [&str; 7] = ["Thursday", "kettle", "window", "remember", "seven", "tomorrow", "good night"];
+/// The words on the card, that a voice is tried with: something in each that a reed gets wrong. (The station has the same ones, by the same numbers.)
+pub const WORDS: [&str; 7] = ["Thursday", "Bread", "Mother", "Seven", "Window", "Tomorrow", "Sorry"];
 
 // ---------------------------------------------------------------------------------------- before, and while it is done
 

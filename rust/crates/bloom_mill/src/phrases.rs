@@ -157,8 +157,10 @@ impl Score {
             }
         }
         self.fx(h.t - 0.2, 0.6, Fx::Oil, at, [0.0, -1.0, 0.0], 1.0);
-        let _ = from;
         self.to(h, before(at, d, 0.18), m.secs(0.4), Ease::Out);
+        // (the blade is heard for as long as it turns, whether there is anything in it or not)
+        let up = from - run + 0.6;
+        self.hum(up, (h.t - 0.2 - up).max(0.1), "arm.on.mill.saw", at, 0.4, 1.0);
         if let Some(b) = turns { self.spin(b, Vec3::X, h.t - 0.3, 1.4, 0.0); }
         self.hum_to(h.t - 0.3, 1.4, "arm.on.mill.saw", at, [0.5, 0.05], [1.0, 0.3]);
     }
@@ -267,7 +269,8 @@ impl Score {
         self.point(h, Way::To(face), m.secs(0.4));
         self.to(h, face.off([self.dice.clone().range(-0.10, 0.10), self.dice.clone().range(-0.04, 0.10), -0.35]), m.secs(0.7), Ease::Stalk);
         let long = m.secs(0.5 + self.dice.range(0.2, 0.9) * (0.5 + m.cruel));
-        self.sees(0, h.t + long * 0.4, Some(Spot::limb(J::Face, [0.0, 0.0, -0.35])));
+        // (measured from the neck: from the face it would run after itself, and turn the head right over)
+        self.sees(0, h.t + long * 0.4, Some(Spot::limb(J::Neck, [0.0, 0.24, -0.55])));
         self.wait(h, long);
         if awake && self.dice.chance(0.15 + 0.25 * m.cruel) {
             // (eyes shut: it is asked, politely)
@@ -383,7 +386,7 @@ impl Score {
         let face = Spot::limb(J::Face, [0.0; 3]);
         self.point(h, Way::DOWN, m.secs(0.5));
         self.to(h, face.off([0.0, 0.05, -0.46]), m.secs(0.8), Ease::Soft);
-        self.sees(0, h.t - 0.3, Some(face.off([0.0, 0.0, -0.42])));
+        self.sees(0, h.t - 0.3, Some(Spot::limb(J::Neck, [0.0, 0.22, -0.60])));
         let d = self.dice.sign() * self.dice.range(120.0, 190.0);
         self.roll(h, d, m.secs(0.8), Ease::Soft);
         self.wait(h, m.secs(0.8 + 0.9 * m.cruel));

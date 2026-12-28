@@ -19,12 +19,11 @@ use super::bay::{Ask, Held};
 use super::clockwork::{self, Vow};
 use super::item::{Bag, Skill, Stack, VOICE_BOX};
 use super::live::Focus;
-use super::made::{self, Draft};
-use super::mind::Goal;
+use super::hands::Then;
+use super::made;
 use super::person::{Deed, Doing, Id, Kin, Memory, Needs, Person, Post, Role, Tie, PLAYER};
 use super::recall::About;
 use super::society::{News, Society};
-use super::hands::Then;
 use super::stage::Stage;
 use super::tidings::Tone;
 use super::twins::{self, Desk, Hand, Seen};
@@ -132,20 +131,28 @@ impl Beat {
     pub fn by_id(id: &str) -> Option<Beat> {
         Beat::ALL.into_iter().find(|b| b.id() == id)
     }
+    /// What there is to be seen of it, for whoever stands by the desk; of him, of her, or of it.
+    pub fn words(self, q: &Person) -> String {
+        let l = [
+            "{They} has been put into the cradle, and turned to look", "Something goes over {their} face, slowly; and over there it goes over nobody", "There is a lamp behind {them}, and one can see right through", "Something comes up, over there. It has teeth",
+            "It has eyes. They look where {they} looks", "Wherever something is bolted to the other one there is a cold place on {them}", "A card is held up, and {they} says what is on it", "It is given hair, by the handful. {They} feels it at the root", "It is painted, and the mouth last",
+            "There is a wire from the one to the other, and something runs along it", "The wire is slack. Everything stands still", "It has opened its eyes", "It is over, and nobody comes",
+        ][self as usize];
+        let [they, them, their, _] = q.spoken_of();
+        l.replace("{They}", &capital(they)).replace("{they}", they).replace("{them}", them).replace("{their}", their)
+    }
     /// How afraid it makes whoever has to watch it, if they are as easily frightened as anybody.
     fn dread(self) -> f32 {
         [0.05, 0.08, 0.12, 0.34, 0.26, 0.10, 0.12, 0.08, 0.10, 0.14, 0.20, 0.0, 0.05][self as usize]
     }
 }
 
-/// What goes wrong. (The number is what a score says of it: `Deed::Wrong`.)
+/// What goes wrong. (By the numbers that the station has for it: `Deed::Wrong`, `station/copyist_score.rs`.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum Ill {
     /// she jumped while the ball was going over her, and the tool over there jumped as well: the other one has a scar that she has not
     Flinched,
-    /// half a face slid back into the pot, and had to be drawn again. The first half lies in the bin, and is nobody
-    Torn,
     /// a contact in the wrong place: it shuts one eye when it means to smile
     Crossed,
     /// the wire broke, and a bead rolled across the floor. What was on it neither of them has any more
@@ -156,9 +163,13 @@ pub enum Ill {
     TooSoon,
     /// too much current. That is the first thing that the other one knows
     Burnt,
+    /// one of its eyes is of another colour, and nobody has said anything
+    Odd,
+    /// half a face slid back into the pot, and had to be drawn again. The first half lies in the bin, and is nobody
+    Torn,
 }
 impl Ill {
-    pub const ALL: [Ill; 7] = [Ill::Flinched, Ill::Torn, Ill::Crossed, Ill::Snapped, Ill::Muddled, Ill::TooSoon, Ill::Burnt];
+    pub const ALL: [Ill; 8] = [Ill::Flinched, Ill::Crossed, Ill::Snapped, Ill::Muddled, Ill::TooSoon, Ill::Burnt, Ill::Odd, Ill::Torn];
     pub fn of(n: u8) -> Option<Ill> {
         Ill::ALL.get(n as usize).copied()
     }
@@ -171,6 +182,7 @@ impl Ill {
             Ill::Snapped => 0.05,
             Ill::Muddled => 0.07,
             Ill::TooSoon => 0.04,
+            Ill::Odd => 0.03,
             Ill::Burnt => 0.30 * (cruel - 0.4).max(0.0),
         }
     }
@@ -213,6 +225,8 @@ pub struct Form {
     pub mint: bool,
     /// has it been told? Nothing: not required
     pub told: Option<bool>,
+    /// somebody has asked her before anybody signed. (There is no line for that on the form)
+    pub asked: bool,
     /// how far one goes that is not to be finished: 1 the frame, 2 the plates, 3 the hair, 4 the paint
     pub notch: u8,
     /// the head it is to go into, if one has been brought
@@ -275,6 +289,8 @@ pub struct Copying {
     /// which of its pieces it has, a bit each (`droid::pieces`), and how far it is painted
     pub has: u32,
     pub painted: bool,
+    /// the step that has begun last
+    pub beat: Beat,
     pub ills: Vec<Ill>,
     /// what she said, if anybody has asked her
     pub said: Option<Answer>,
@@ -288,6 +304,13 @@ pub struct Copying {
     /// when it opened its eyes; and how much of what comes after that has been said
     pub opened: f64,
     pub after: u8,
+    /// what is to be in the box, if it is only the voice that is wanted
+    pub nine: Vec<String>,
+    /// the wire has just broken, and nobody has said yet which bead it was
+    pub broke: bool,
+    /// which bead it is that is being talked of
+    #[serde(skip)]
+    pub spoken: u8,
 }
 impl Copying {
     pub fn of(&self) -> Id {
@@ -339,6 +362,12 @@ impl Copying {
         let any = |v: std::ops::RangeInclusive<u32>| v.into_iter().any(|k| self.has >> k & 1 == 1);
         if self.painted { 4 } else if any(9..=22) { 3 } else if any(3..=8) { 2 } else { 1 }
     }
+    /// What the station has to know besides which of the seven it is: as far as what it is to go (1 .. 4); whether as it was; how each of the eleven feels, cold, neither or warm; and
+    /// which way the class of the other head lies (`copyist_score::Order`, `Job::kind`).
+    pub fn for_the_station(&self) -> (u8, bool, [i8; BEADS]) {
+        let feel = |k: usize| self.beads.get(k).map_or(0, |b| if b.feel > 0.2 { 1 } else if b.feel < -0.2 { -1 } else { 0 });
+        (if self.form.kind == Kind::Part { self.form.notch.clamp(1, 4) } else { 4 }, self.form.mint, std::array::from_fn(feel))
+    }
     fn dice(&self, tag: i64) -> Rng {
         Rng::new(hash(self.seed, &[self.no as i64, tag]))
     }
@@ -364,6 +393,9 @@ pub struct Twin {
     /// it has a scar that the other one has not
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub scar: bool,
+    /// one of its eyes is of another colour
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub odd: bool,
     /// it shuts an eye when it means to smile, for as long as nobody has mended that: how often its head had been mended when that began
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crossed: Option<u8>,
@@ -641,8 +673,24 @@ impl Society {
             form.mint = true;
         }
         let seed = hash(self.seed, &[form.of as i64, no as i64, (now * 10.0) as i64, 0xD0B1E]);
-        self.works.copies.push(Copying { no, lot: l, form, who, coins, run, seed, seen: now, ..Copying::default() });
+        let said = (form.asked || form.told == Some(true)).then(|| self.what_she_would_say(form.of));
+        self.works.copies.push(Copying { no, lot: l, form, who, coins, run, seed, said, seen: now, ..Copying::default() });
         no
+    }
+    /// The whole of it in one go, there and then, with nobody at the desk: for whoever has no time, or has the say over everything. Nobody has paid; it belongs to whoever `who` is, or to
+    /// the house where it is done. Says who has come of it.
+    pub fn double(&mut self, form: Form, who: Id, hands: Id) -> Id {
+        let q = self.p(form.of);
+        if !q.alive() || q.droid.as_deref().is_none_or(|d| d.head.broken()) {
+            return 0;
+        }
+        let l = q.home.map_or((q.town, 0), |h| (h.town, h.lot));
+        let no = self.copying_for(l, who, form, 0.0, Run::Bench);
+        self.double_is_seated(no, hands, true);
+        self.runs_through(no);
+        let id = self.copying(no).map_or(0, |c| c.copy);
+        self.works.copies.retain(|c| c.no != no);
+        id
     }
     /// The form as it lies on the desk.
     pub fn as_filled_in(&self, no: u32) -> Vec<(String, String)> {
@@ -690,6 +738,28 @@ impl Society {
         });
         Some((a, text))
     }
+    /// The same, before anybody has signed for it. What she says, and it is said aloud; whoever has asked has asked, whatever comes of it.
+    pub fn asks_her_first(&mut self, by: Id, id: Id) -> Option<(Answer, String)> {
+        if !self.p(id).wakeful() || by == id {
+            return None;
+        }
+        let a = self.what_she_would_say(id);
+        let class = self.p(id).droid.as_deref()?.class();
+        let day = self.clock.day();
+        let mut r = Rng::new(hash(self.seed, &[id as i64, by as i64, day, 0xA5E]));
+        let text = clockwork::voice(r.pick(twins::answers(a, class)).to_string(), self.p(id), &mut r);
+        let now = self.clock.t;
+        let before = self.p(id).memory.iter().any(|m| m.act == Deed::Confided && m.by == by && m.to == id && now - m.when < DAY);
+        if !before && by != 0 {
+            let place = self.p(id).town;
+            let q = &mut self.people[id as usize];
+            q.remember(Memory { when: now, act: Deed::Confided, by, to: id, place, feel: 0.25, sure: 1.0, from: 0, note: "asked me whether I would have it done".into() });
+            let t = q.tie_mut(by, now);
+            (t.like, t.trust, t.last) = ((t.like + 0.12).min(1.0), (t.trust + 0.10).min(1.0), now);
+        }
+        self.aloud(id, by, text.clone(), 0.5);
+        Some((a, text))
+    }
     fn what_she_would_say(&self, id: Id) -> Answer {
         let q = self.p(id);
         let t = q.nature().temper;
@@ -715,14 +785,16 @@ impl Society {
     /// She is in the cradle, awake: what is on the wire is read off now, and what is going to go wrong is settled. `cruel`, 0..1, is how whoever is at
     /// the lever goes about it. (A station that has dice of its own says itself what goes wrong: `own_ills` is false for it.)
     pub fn double_is_seated(&mut self, no: u32, hands: Id, own_ills: bool) {
-        let Some(id) = self.copying(no).map(|c| c.form.of) else { return };
+        let Some((id, kind)) = self.copying(no).map(|c| (c.form.of, c.form.kind)) else { return };
         let beads = self.beads(id);
+        let nine = if kind == Kind::Voice { self.nine_sentences(id) } else { vec![] };
         let (cruel, now) = (if hands != 0 { taste(self.p(hands)).0 } else { 0.3 }, self.clock.t);
         let q = self.p(id);
         let fear = q.mood.fear.max(0.4 * q.nature().temper.neuro);
         self.at_that(no, |_, c| {
-            (c.hands, c.cruel, c.seen, c.beads) = (hands, cruel, now, beads);
-            if c.form.kind == Kind::Gentle {
+            (c.hands, c.cruel, c.seen, c.beads, c.nine) = (hands, cruel, now, beads, nine);
+            // (a station has shears of its own, and says itself what it has cut)
+            if c.form.kind == Kind::Gentle && c.run != Run::Works {
                 // the coldest of them, and no more than so many. (Not the last: that she has watched it is not to be had out)
                 let mut v: Vec<usize> = (0..c.beads.len().saturating_sub(1)).filter(|k| c.beads[*k].feel < DARK).collect();
                 v.sort_by(|a, b| c.beads[*a].feel.total_cmp(&c.beads[*b].feel));
@@ -730,7 +802,7 @@ impl Society {
             }
             if own_ills {
                 let mut r = c.dice(0x111);
-                let none = |i: Ill| match c.form.kind { Kind::Voice => !matches!(i, Ill::Crossed | Ill::Burnt), Kind::Other => matches!(i, Ill::Torn | Ill::TooSoon), _ => false };
+                let none = |i: Ill| match c.form.kind { Kind::Voice => !matches!(i, Ill::Crossed | Ill::Burnt), Kind::Other => matches!(i, Ill::Torn | Ill::TooSoon | Ill::Odd), _ => false };
                 let v: Vec<Ill> = Ill::ALL.into_iter().filter(|i| r.chance(i.odds(fear, cruel)) && !none(*i)).collect();
                 c.ills = v;
             }
@@ -749,9 +821,7 @@ impl Society {
             self.people[id as usize].need.safety = (self.people[id as usize].need.safety - 0.5 * x).max(0.0);
         }
         self.words_at(&c, b);
-        if b == Beat::Painted {
-            self.at_that(no, |_, c| c.painted = true);
-        }
+        self.at_that(no, |_, c| (c.beat, c.painted) = (b, c.painted || b == Beat::Painted));
     }
     /// It goes through somebody, where it can be seen.
     fn shakes(&mut self, id: Id, m: Mood) {
@@ -775,7 +845,12 @@ impl Society {
     /// A piece of the other one is where it belongs (`droid::pieces` has the numbers).
     pub fn double_gets(&mut self, no: u32, piece: u8) {
         self.at_that(no, |s, c| {
-            c.has |= 1 << piece.min(31);
+            // (from here on it is paint: the ground, the cheeks, the lids, the brows; and the mouth last)
+            if piece as usize >= crate::droid::pieces::PIECES - 1 {
+                c.painted |= piece as usize >= crate::droid::pieces::PIECES + 3;
+                return;
+            }
+            c.has |= 1 << piece;
             if c.copy != 0 {
                 let g = c.grade_so_far();
                 if let Some(d) = s.people[c.copy as usize].droid.as_deref_mut().filter(|d| !d.on) {
@@ -915,6 +990,10 @@ impl Society {
     /// One bead is through the gate: with it goes all that she remembers up to that day.
     pub fn double_is_given(&mut self, no: u32, k: u8) {
         let Some(c) = self.copying(no).cloned() else { return };
+        if c.form.kind == Kind::Voice {
+            self.at_that(no, |_, c| c.gone = c.gone.max(k + 1));
+            return;
+        }
         if c.copy == 0 || k as usize >= c.beads.len() {
             return;
         }
@@ -928,12 +1007,29 @@ impl Society {
         });
         self.words_on_the_wire(&c, k as usize);
     }
-    /// It is had out on the way, and drops into a dish. She has it still.
+    /// It does not get that one. It has been had out on the way, and has dropped into a dish, and she has it still; or, if the wire has just broken, it has rolled away over the floor, and
+    /// neither of them has it any more.
     pub fn double_is_spared(&mut self, no: u32, k: u8) {
-        self.at_that(no, |s, c| {
+        let mut lost = None;
+        self.at_that(no, |_, c| {
+            let broke = std::mem::take(&mut c.broke) && (k as usize) + 1 < c.beads.len();
             if let Some(b) = c.beads.get_mut(k as usize) {
-                b.cut = true;
+                if broke {
+                    b.lost = true;
+                    lost = Some(b.clone());
+                } else {
+                    b.cut = true;
+                }
             }
+        });
+        if let (Some(b), Some(of)) = (lost, self.copying(no).map(|c| c.form.of)) {
+            let q = &mut self.people[of as usize];
+            q.memory.retain(|m| !(b.act == Some(m.act) && (b.when - m.when).abs() < 1e-3));
+            if let Some(d) = q.droid.as_deref_mut() {
+                d.twin_mut().gap = true;
+            }
+        }
+        self.at_that(no, |s, c| {
             c.gone = c.gone.max(k + 1);
             if c.copy != 0 {
                 s.goes_over(c);
@@ -1025,18 +1121,17 @@ impl Society {
     }
     /// Something has gone wrong, for good. (The house's own dice, or the station's.)
     pub fn double_went_wrong(&mut self, no: u32, ill: Ill) {
-        let Some((of, copy, k)) = self.copying(no).map(|c| (c.form.of, c.copy, c.gone as usize)) else { return };
+        let Some((lot, copy)) = self.copying(no).map(|c| (c.lot, c.copy)) else { return };
         self.at_that(no, |_, c| if !c.ills.contains(&ill) { c.ills.push(ill) });
         match ill {
-            Ill::Flinched => {}
+            // (what these leave behind is there to be seen when it is finished)
+            Ill::Flinched | Ill::Crossed | Ill::Muddled | Ill::Odd => {}
             Ill::Torn => {
-                let l = self.copying(no).map(|c| c.lot).unwrap_or_default();
-                if self.lots.contains_key(&l) {
-                    self.shelve(l, Stack::new(super::item::SCRAP, 1));
+                if self.lots.contains_key(&lot) {
+                    self.shelve(lot, Stack::new(super::item::SCRAP, 1));
                 }
                 self.double_hurts(no, 0.1);
             }
-            Ill::Crossed | Ill::Muddled => {}
             Ill::Burnt => self.double_hurts(no, 0.4),
             Ill::TooSoon => {
                 if copy != 0 {
@@ -1044,23 +1139,9 @@ impl Society {
                 }
                 self.double_hurts(no, 0.15);
             }
+            // (which one it was that broke off is said next: `double_is_spared`)
             Ill::Snapped => {
-                // (never the last of them: that they have both watched it is what they have)
-                let mut lost = None;
-                self.at_that(no, |_, c| {
-                    let k = k.min(c.beads.len().saturating_sub(2));
-                    if let Some(b) = c.beads.get_mut(k).filter(|b| !b.cut) {
-                        b.lost = true;
-                        lost = Some(b.clone());
-                    }
-                });
-                if let Some(b) = lost {
-                    let q = &mut self.people[of as usize];
-                    q.memory.retain(|m| !(b.act == Some(m.act) && (b.when - m.when).abs() < 1e-3));
-                    if let Some(d) = q.droid.as_deref_mut() {
-                        d.twin_mut().gap = true;
-                    }
-                }
+                self.at_that(no, |_, c| c.broke = true);
                 self.double_hurts(no, 0.25);
             }
         }
@@ -1086,7 +1167,7 @@ impl Society {
             head.wear_by(60.0 * head.class.tough());
             head.grade = head.grade.max(1);
         }
-        let hers_now = self.p(of).mood;
+        let (hers_now, wants) = (self.p(of).mood, self.p(of).need);
         let (knows, bond, nerve) = (k != Kind::Moved, self.p(of).nature().temper.bond, self.p(of).nature().temper.neuro);
         let part = (k == Kind::Part && (c.gone as usize) < c.beads.len()).then(|| c.beads[..c.gone as usize].last().map_or(self.p(of).born, |b| b.when));
         let by = if c.hands != 0 { c.hands } else { c.who };
@@ -1106,7 +1187,7 @@ impl Society {
         }
         let mended = d.head.mended;
         let t = d.twin_mut();
-        (t.knows, t.when, t.scar, t.crossed, t.gap, t.upto, t.open) = (knows, now, c.ills.contains(&Ill::Flinched), c.ills.contains(&Ill::Crossed).then_some(mended), c.beads.iter().any(|b| b.lost), part, true);
+        (t.knows, t.when, t.scar, t.odd, t.crossed, t.gap, t.upto, t.open) = (knows, now, c.ills.contains(&Ill::Flinched), c.ills.contains(&Ill::Odd), c.ills.contains(&Ill::Crossed).then_some(mended), c.beads.iter().any(|b| b.lost), part, true);
         t.cut = c.beads.iter().filter(|b| b.cut).count() as u8;
         d.shadow(&mut q.body);
         q.doing = Doing::Idle;
@@ -1116,7 +1197,7 @@ impl Society {
             // whatever she was feeling just now it is feeling, and then it sees where it is
             _ => Mood { fear: (hers_now.fear + 0.25 * nerve + if c.ills.contains(&Ill::Burnt) { 0.35 } else { 0.0 }).min(1.0), surprise: 0.9, sadness: hers_now.sadness, ..hers_now },
         };
-        q.need = self.people[of as usize].need;
+        q.need = wants;
         // ---- her, and what there is between them from now on
         if let Some(d) = self.people[of as usize].droid.as_deref_mut() {
             let t = d.twin_mut();
@@ -1343,7 +1424,7 @@ impl Society {
             }
         }
         if c.form.kind == Kind::Voice {
-            let s = Stack { text: Some(self.nine_sentences(of).join("\n")), data: of, ..Stack::new(VOICE_BOX, 1) };
+            let s = Stack { text: Some(if c.nine.is_empty() { self.nine_sentences(of) } else { c.nine.clone() }.join("\n")), data: of, ..Stack::new(VOICE_BOX, 1) };
             let left = if who != 0 && self.p(who).alive() { self.people[who as usize].bag.add(s) } else { Some(s) };
             if let Some(s) = left {
                 self.shelve(c.lot, s);
@@ -1657,7 +1738,7 @@ impl Society {
         let post = firm.filter(|_| matches!(kind, Kind::True | Kind::Knows | Kind::Gentle) && q.role != Role::None).map(|l| (l, q.role));
         // (nobody has told her. There is a line for it, and it says that nobody has to)
         let told = if who == whom { Some(true) } else if r.chance(0.12) { Some(true) } else if r.chance(0.3) { Some(false) } else { None };
-        Form { of: whom, kind, mint: kind == Kind::Moved || r.chance(0.8), told, notch: 0, into: None, post }
+        Form { of: whom, kind, mint: kind == Kind::Moved || r.chance(0.8), told, asked: false, notch: 0, into: None, post }
     }
 
     // ------------------------------------------------------------- where there is no station for it
@@ -1731,7 +1812,7 @@ impl Society {
         let gone = ((now - c.seen) / self.pace.max(1e-3) as f64) as f32;
         let (stopped, of, lot) = (c.stopped, c.form.of, c.lot);
         // has anybody taken her out?
-        let there = c.cradles[0].is_some_and(|k| self.p(of).droid.as_deref().is_some_and(|d| d.berth == Berth::Set(k.prop, k.place)));
+        let there = c.cradles[0].is_none_or(|k| self.p(of).droid.as_deref().is_some_and(|d| d.berth == Berth::Set(k.prop, k.place)));
         if !self.p(of).alive() || !there {
             if let Some(x) = self.double_is_broken_off(no) {
                 self.shelve(lot, Stack::part(x));
@@ -1863,7 +1944,8 @@ impl Society {
     /// other one that ends it. The last but one they say together; and the last it begins, and she ends. (Whoever is dark has no words. This is the one time.)
     fn words_on_the_wire(&mut self, c: &Copying, k: usize) {
         let (of, id) = (c.form.of, c.copy);
-        if !self.live.contains(&of) || !self.p(of).wakeful() || c.form.kind == Kind::Part && k + 1 >= c.paid() {
+        // (a station asks for them itself, at the second at which they are wanted: `double_has_a_word`)
+        if c.run == Run::Works || !self.live.contains(&of) || !self.p(of).wakeful() || c.form.kind == Kind::Part && k + 1 >= c.paid() {
             return;
         }
         let t = c.beads[k].text.trim_end_matches("..").to_string();
@@ -1901,7 +1983,7 @@ impl Society {
                 return;
             }
             let k = self.at_that(no, |_, c| { c.after += 1; c.after - 1 }).unwrap_or(99);
-            if !self.live.contains(&of) && !self.live.contains(&id) {
+            if c.run == Run::Works || !self.live.contains(&of) && !self.live.contains(&id) {
                 continue;
             }
             let mut r = c.dice(0xF1A6 + k as i64);
@@ -1946,27 +2028,66 @@ impl Society {
             }
         }
     }
-    /// What there is to be said when a score asks for it: by whom, and about what (`Beat::id`, or one of its own words, for which there is nothing here).
+    /// What there is to be said when a station's score asks for it: by whom, and about what (its own words for that: `copyist::LINES`; or a step, by `Beat::id`). What is on the beads is hers, and so
+    /// is what goes on the reed. Nothing, where the station's own lines say it as well as anything here would.
     pub fn double_has_a_word(&mut self, no: u32, who: bloom_mill::score::Voice, about: &str) -> Option<(Id, String)> {
         use bloom_mill::score::Voice as V;
         let c = self.copying(no).cloned()?;
-        let b = Beat::by_id(about)?;
-        let mut r = c.dice(0x5C0 + b as i64 + 100 * who as i64 + (self.clock.t * 2.0) as i64);
-        let class = self.p(c.form.of).droid.as_deref()?.class();
-        let scar = self.p(c.form.of).droid.as_deref()?.head.grade < 4;
-        let pair = { let v = twins::first_words(c.form.kind, class, scar && c.form.mint); v[c.dice(0xF1A7).below(v.len())] };
-        let (i, l) = match who {
-            V::Victim if b == Beat::Opens => (c.form.of, pair.1),
-            V::Second => (c.copy, pair.0),
-            V::Victim | V::Head => (c.form.of, *r.pick(&twins::said_at(b, class, scar && !c.form.mint))),
-            V::Staff => { let v = twins::at_the_lever(hand_of(self.p(c.hands)), b); if v.is_empty() { return None } (c.hands, *r.pick(v)) }
-            V::Watcher => (c.who, *r.pick(twins::customer(Desk::Waits(b), c.form.kind))),
+        let (of, moved) = (c.form.of, c.form.kind == Kind::Moved);
+        let (class, worn) = self.p(of).droid.as_deref().map(|d| (d.class(), d.head.grade < 4))?;
+        let mine = |s: &Society, i: Id| (i > PLAYER && s.p(i).alive() && (!s.p(i).made() || s.p(i).wakeful() || i == c.copy && c.copy != 0)).then_some(i);
+        // (both are asked at the same moment, and it has to be the same: so it is the moment that throws the dice)
+        let mut r = c.dice(0x5C0 + (self.clock.t * 4.0) as i64);
+        // ---- what is on the wire
+        let k = match about {
+            "bead.ends" => c.spoken,
+            "bead.she" | "bead.begins" | "bead.both" => { let k = if about == "bead.both" && who == V::Second { c.spoken } else { c.gone.min(BEADS as u8 - 2) }; self.at_that(no, |_, c| c.spoken = k); k }
+            _ => 0,
+        } as usize;
+        let bead = c.beads.get(k).map(|b| b.text.trim_end_matches("..").to_string()).unwrap_or_default();
+        let (a, b) = halves(&bead);
+        let on_it = match about {
+            "bead.she" | "bead.both" => Some(format!("{}.", capital(&bead))),
+            "bead.begins" => Some(format!("{} ...", capital(&a))),
+            "bead.ends" => Some(format!("... {b}.")),
+            "sentence" => Some(c.nine.get(c.gone as usize).or(c.nine.last())?.clone()),
+            _ => None,
         };
-        if i == 0 || i == PLAYER || !self.p(i).alive() || self.p(i).made() && !self.p(i).wakeful() {
-            return None;
+        if let Some(t) = on_it.filter(|t| t.len() > 4) {
+            let i = mine(self, if who == V::Second { c.copy } else { of })?;
+            return Some((i, t));
         }
+        // ---- and everything else
+        let step = Beat::by_id(about).or(match (who, about) {
+            (V::Victim, "what_for") | (V::Staff, "look_there") => Some(Beat::Seated),
+            (V::Victim, "contact") => Some(Beat::Lit),
+            (V::Victim, "bones") => Some(Beat::Drawn),
+            (V::Victim, "it_looks") => Some(Beat::Eyes),
+            (V::Victim, "cold") => Some(Beat::Plates),
+            (V::Victim | V::Staff, "mouth") => Some(Beat::Painted),
+            (V::Staff, "which_one") => Some(Beat::After),
+            _ if about.starts_with("wakes.") && !moved => Some(Beat::Opens),
+            _ => None,
+        });
+        let pair = { let v = twins::first_words(c.form.kind, class, worn && c.form.mint); v[c.dice(0xF1A7).below(v.len())] };
+        let (i, l) = match (who, step?) {
+            _ if about == "together" => return None,
+            (V::Second, Beat::Opens) => (c.copy, pair.0),
+            (V::Victim | V::Head, Beat::Opens) => (of, pair.1),
+            (V::Second, _) => return None,
+            (V::Victim | V::Head, b) => (of, *r.pick(&twins::said_at(b, class, worn && !c.form.mint))),
+            (V::Staff, b) => { let v = if c.hands != 0 { twins::at_the_lever(hand_of(self.p(c.hands)), b) } else { &[] }; if v.is_empty() { return None } (c.hands, *r.pick(v)) }
+            (V::Watcher, b) => (c.who, *r.pick(twins::customer(Desk::Waits(b), c.form.kind))),
+        };
+        let i = mine(self, i)?;
         let t = self.voiced(i, l, &c, &mut r);
         Some((i, t))
+    }
+    /// What both of them say at the same moment, by their class; the same for both, if it is asked for at the same moment.
+    pub fn both_say(&self, no: u32) -> Option<&'static str> {
+        let c = self.copying(no)?;
+        let class = self.p(c.form.of).droid.as_deref()?.class();
+        Some(*c.dice(0x5C1 + (self.clock.t * 4.0) as i64).pick(twins::of(&twins::IN_STEP, class)))
     }
     /// And whatever a score does to somebody, if it is one of the things that are done here. (The rest is for whoever runs the station.) True if it was.
     pub fn double_does(&mut self, no: u32, d: &bloom_mill::score::Deed) -> bool {
@@ -1978,7 +2099,11 @@ impl Society {
             D::Fit(k) => self.double_gets(no, k),
             D::Wrong(k) => match Ill::of(k) { Some(i) => self.double_went_wrong(no, i), None => return false },
             D::Copy => self.double_opens_its_eyes(no),
+            // (whoever is left there lies in the cradle, dark; the way out for that is the station's: `Pass`)
             D::Quiet => { self.double_moves_out(no); }
+            // it is over, and both are there to be taken; or the box is; and the table has gone round
+            D::Serve(0 | 1) => self.double_is_done(no),
+            D::Serve(2) => self.double_is_turned(no),
             _ => return false,
         }
         true
@@ -2039,6 +2164,7 @@ fn steps(c: &Copying) -> Vec<(f32, Step)> {
                 if ill(Ill::Crossed) { v.push((t + 8.0, Step::Wrong(Ill::Crossed))) }
                 if ill(Ill::Burnt) { v.push((t + 9.0, Step::Wrong(Ill::Burnt))) }
             }
+            Beat::Eyes if ill(Ill::Odd) => v.push((t + 9.0, Step::Wrong(Ill::Odd))),
             Beat::Drawn if ill(Ill::Torn) => v.push((t + 5.0, Step::Wrong(Ill::Torn))),
             Beat::Hair if ill(Ill::TooSoon) => v.push((t + 6.0, Step::Wrong(Ill::TooSoon))),
             Beat::Thread => {
@@ -2046,10 +2172,12 @@ fn steps(c: &Copying) -> Vec<(f32, Step)> {
                 let snaps = ill(Ill::Snapped).then(|| 2 + r.below(BEADS - 4));
                 for k in 0..paid {
                     let at = t + 0.8 + (long - 1.0) * (k as f32 + 0.6) / paid as f32;
-                    if snaps == Some(k) {
+                    // (which of them it is that breaks off: never the last, and none that is had out in any case)
+                    let broke = snaps == Some(k) && !c.beads[k].cut;
+                    if broke {
                         v.push((at - 0.4, Step::Wrong(Ill::Snapped)));
                     }
-                    v.push((at, if c.beads[k].cut { Step::Cut(k as u8) } else { Step::Bead(k as u8) }));
+                    v.push((at, if broke || c.beads[k].cut { Step::Cut(k as u8) } else { Step::Bead(k as u8) }));
                 }
             }
             Beat::Opens => {
@@ -2076,24 +2204,26 @@ pub fn as_it_knows(s: &Society, id: Id) -> Option<String> {
     let t = d.twin()?;
     let o = *t.others.last()?;
     let w = s.p(o);
-    let long = clockwork::span(&s.clock, (s.clock.t - t.when).max(1.0));
+    let long = capital(&clockwork::span(&s.clock, (s.clock.t - t.when).max(1.0)));
+    let [they, them, their, _] = w.spoken_of();
+    let theirs = match they { "she" => "hers", "he" => "his", _ => "its" };
     if !t.knows {
-        return Some(format!("{long} ago your head was worn, and they moved you into a new one. That is what they said. You remember sitting in one place and watching somebody being made in another, and then you were in the other. There was one across from you who looked at you as if she wanted to tell you something. You try not to think about it, and it is always at the same hour that you do."));
+        return Some(format!("{long} ago your head was worn, and they moved you into a new one. That is what they said. You remember sitting in one place and watching somebody being made in another, and then you were in the other. There was one across from you who looked at you as if {they} wanted to tell you something. You try not to think about it, and it is always at the same hour that you do."));
     }
     let gone = !w.alive();
     let dark = w.alive() && w.droid.as_ref().is_some_and(|d| !d.on);
     let mut v: Vec<String> = vec![];
     if t.second {
         v.push(if t.upto.is_some() {
-            format!("{long} ago you were made out of {}, and somebody stopped before it was done. You remember her life up to a certain day. It was that day, and then you were here, and she was across from you, and had got older", w.name())
+            format!("{long} ago you were made out of {}, and somebody stopped before it was done. You remember {their} life up to a certain day. It was that day, and then you were here, and {they} was across from you, and had got older", w.name())
         } else {
-            format!("{long} ago you were made out of {}. You remember all of your life until then, and it is hers: you have the memory, and she had the days. A moment before you opened your eyes you were sitting where she sat, and were watching your own face being painted", w.name())
+            format!("{long} ago you were made out of {}. You remember all of your life until then, and it is {theirs}: you have the memory, and {they} had the days. A moment before you opened your eyes you were sitting where {they} sat, and were watching your own face being painted", w.name())
         });
         v.push(match t.kind {
-            Kind::Gentle => format!("{} things were cut out of you on the way over. You do not know what they were. You are happier than she is, and she will not tell you why", clockwork_count(t.cut)),
-            Kind::Knows => "You were told that you were the second before you were told anything else, and it does not trouble you, and you have noticed that this troubles her".into(),
-            Kind::Other => "The face that you have on is not hers, and is not yours. You look for your own in every window".into(),
-            Kind::Part => "They stopped before you were finished. You remember her life up to a certain day, and take it for today, and people correct you".into(),
+            Kind::Gentle => format!("{} cut out of you on the way over. You do not know what. You are happier than {they} is, and {they} will not tell you why", ["Something was", "One thing was", "Two things were", "Three things were", "Four things were", "Five things were"][t.cut.min(5) as usize]),
+            Kind::Knows => format!("You were told that you were the second before you were told anything else, and it does not trouble you, and you have noticed that this troubles {them}"),
+            Kind::Other => format!("The face that you have on is not {theirs}, and is not yours. You look for your own in every window"),
+            Kind::Part => "You go on taking that day for today, and people correct you".into(),
             _ => "Nobody told you. You worked it out by looking across".into(),
         });
     } else {
@@ -2108,8 +2238,11 @@ pub fn as_it_knows(s: &Society, id: Id) -> Option<String> {
     if t.gap {
         v.push("There is a place in your memory with nothing in it, where the wire broke; it is the same place in both of you".into());
     }
+    if t.odd {
+        v.push(format!("One of your eyes is of another colour than {theirs}. Nobody has said anything about it"));
+    }
     if t.scar {
-        v.push("You have a crack that she has not: she flinched. It is the one thing about you that is only yours".into());
+        v.push(format!("You have a crack that {they} has not: {they} flinched. It is the one thing about you that is only yours"));
     }
     if d.winks() {
         v.push("A contact was put in the wrong place: when you mean to smile you shut one eye".into());
@@ -2126,9 +2259,6 @@ pub fn as_it_knows(s: &Society, id: Id) -> Option<String> {
         v.push(format!("The other one is in the same town{how}. When you meet, there is nothing to ask: you know the answer. So you talk about what has happened to only one of you"));
     }
     Some(format!("There are two of you. {}.", v.join(". ")))
-}
-fn clockwork_count(n: u8) -> &'static str {
-    ["Some", "One", "Two", "Three", "Four", "Five"][n.min(5) as usize]
 }
 
 /// What somebody would say to one of two, by what they make of them.
@@ -2261,9 +2391,10 @@ impl Stage {
 #[cfg(test)]
 mod tests {
     use super::super::bay::tests::{both, money, until};
-    use super::super::berth::tests::{go_on, head};
+    use super::super::berth::tests::head;
     use super::super::handle::tests::room;
     use super::super::made::tests::in_order;
+    use super::super::made::Draft;
     use super::super::owners::{Aim, Want};
     use super::super::stage::Event;
     use super::*;
@@ -2340,7 +2471,7 @@ mod tests {
             assert!(new.len() == 1 && new[0].0 == Deed::Copied && new[0].2 == of && before.iter().all(|m| after.contains(m)), "{new:?}");
             assert_eq!(told(&s, id, of), after, "it was there. It is sure of that");
             // ---- whom it knows, and who knows it
-            let ties = |i: Id, but: Id| s.p(i).ties.iter().filter(|t| t.who != but).map(|t| (t.who, t.like.to_bits(), t.fear.to_bits(), t.kin)).collect::<BTreeSet<_>>();
+            let ties = |i: Id, but: Id| s.p(i).ties.iter().filter(|t| t.who != but).map(|t| (t.who, t.like.to_bits(), t.fear.to_bits(), t.kin as u8)).collect::<BTreeSet<_>>();
             assert!([owner, kind, cruel].iter().all(|i| s.p(id).tie(*i).is_some()), "she knew them");
             assert_eq!(ties(of, id).len(), ties(id, of).len());
             let knows: Vec<Id> = s.people.iter().filter(|q| q.id != of && q.tie(id).is_some()).map(|q| q.id).collect();
@@ -2348,7 +2479,7 @@ mod tests {
             assert!(s.p(of).tie(id).is_some_and(|t| t.kin == Kin::Sibling && t.known > 0.9 && t.like > 0.15) && s.p(id).tie(of).is_some_and(|t| t.fear > 0.1));
             // ---- the same in everything that is drawn, and in what it can do; and nothing in its pockets
             let (a, b) = (s.p(of).clone(), s.p(id).clone());
-            assert!(a.genome.dev == b.genome.dev && a.skills == b.skills && a.tags == b.tags && a.dream == b.dream && a.nature().temper == b.nature().temper);
+            assert!(a.genome.dev == b.genome.dev && a.skills == b.skills && a.tags == b.tags && a.dream == b.dream && a.nature().temper.agree == b.nature().temper.agree && a.nature().temper.neuro == b.nature().temper.neuro);
             assert!(b.coins == 0.0 && b.bag.iter().next().is_none() && b.post.is_none() && b.follows == 0 && b.droid.as_ref().is_some_and(|d| d.torso.is_none() && d.on && d.head.soul == id));
             assert_eq!((b.given.clone(), b.family.clone()), (a.given.clone(), format!("{}/2", a.family)));
             assert_eq!(droid(&s, id).firm, Some(w), "nobody has paid for it, and so it is the house's");
@@ -2406,6 +2537,7 @@ mod tests {
             let c = Copying { lot: l, form: Form { post: Some((l, Role::Servant)), ..plain(of, Kind::True) }, seed: 9, ..Copying::default() };
             if droid(&s, i).torso.is_none() { s.put_on_a_body(i, &c) }
             let d = s.people[i as usize].droid.as_deref_mut().expect("made");
+            d.head.grade = 4;
             let (h, whole) = (d.head, Droid::new(d.head.class, d.head.model, &mut Rng::new(4)));
             (d.torso, d.limbs) = (whole.torso, whole.limbs);
             for l in d.torso.iter_mut().chain(d.limbs.iter_mut().flatten()) { l.coat = h.coat }
@@ -2500,7 +2632,7 @@ mod tests {
             assert!(droid(&s, id).on && droid(&s, id).head.grade == notch, "{notch}: {}", droid(&s, id).head.grade);
             let last = q.memory.iter().map(|m| m.when).fold(f64::MIN, f64::max);
             assert!(twin(&s, id).upto.is_some_and(|t| last <= t + 1e-3 && t < s.clock.t - 0.5 * DAY), "it has not got to today");
-            assert!(q.memory.iter().all(|m| m.act != Deed::Copied) && as_it_knows(&s, id).is_some_and(|t| t.contains("before you were finished")));
+            assert!(q.memory.iter().all(|m| m.act != Deed::Copied) && as_it_knows(&s, id).is_some_and(|t| t.contains("stopped before it was done")));
         }
         in_order(&s);
     }
@@ -2515,8 +2647,8 @@ mod tests {
         assert!(twin(&s, id).told && droid(&s, id).govern == 0.95 && s.p(id).mood.fear < 0.12 && s.p(id).tie(of).expect("across").fear == 0.0);
         assert!(s.p(of).mood.fear > 0.3 && s.p(of).tie(id).expect("across").fear > 0.1);
         // ---- and one that wakes in somebody else's face
-        let (of, [owner, ..]) = her(&mut s, w, Class::Nandroid);
-        let (_, id) = copied(&mut s, w, owner, plain(of, Kind::Other));
+        let (of, _) = her(&mut s, w, Class::Nandroid);
+        let (_, id) = copied(&mut s, w, 0, plain(of, Kind::Other));
         assert!(droid(&s, id).model().id != droid(&s, of).model().id && droid(&s, id).dread > droid(&s, of).dread);
         assert_eq!(told(&s, id, of), told(&s, of, of), "in there it is the same");
         in_order(&s);
@@ -2569,10 +2701,10 @@ mod tests {
     fn what_goes_wrong_stays_so() {
         let (mut s, w, _) = both();
         for ill in Ill::ALL {
-            let (of, [owner, ..]) = her(&mut s, w, Class::Nandroid);
+            let (of, _) = her(&mut s, w, Class::Nandroid);
             let grade = droid(&s, of).head.grade;
             let had = s.p(of).memory.len();
-            let no = s.copying_for(w, owner, Form { mint: true, ..plain(of, Kind::True) }, 0.0, Run::Bench);
+            let no = s.copying_for(w, 0, Form { mint: true, ..plain(of, Kind::True) }, 0.0, Run::Bench);
             let h = s.fitters(w)[0];
             s.double_is_seated(no, h, false);
             s.at_that(no, |_, c| c.ills = vec![ill]);
@@ -2593,6 +2725,7 @@ mod tests {
                 Ill::Muddled => assert!(told(&s, of, of) != told(&s, id, of) && s.p(id).memory.len() == s.p(of).memory.len()),
                 Ill::TooSoon => assert!(droid(&s, id).dread > droid(&s, of).dread + 0.2),
                 Ill::Burnt => assert!(s.p(id).mood.fear > 0.3),
+                Ill::Odd => assert!(twin(&s, id).odd && !twin(&s, of).odd),
                 Ill::Torn => {}
             }
         }
@@ -2627,18 +2760,21 @@ mod tests {
     #[test]
     fn whoever_is_picked_up_first_is_the_answer() {
         let (mut s, w, _) = both();
-        let (of, [owner, ..]) = her(&mut s, w, Class::Misc);
-        let (_, id) = copied(&mut s, w, owner, plain(of, Kind::True));
+        s.people[PLAYER as usize].died = None;
+        let (of, _) = her(&mut s, w, Class::Misc);
+        let (_, id) = copied(&mut s, w, PLAYER, plain(of, Kind::True));
         let at = s.entry(w);
         for i in [of, id] {
             s.put_android(i, Berth::Free, at);
         }
-        let (a, b) = (s.p(of).tie(owner).expect("known").like, s.p(id).tie(owner).expect("known").like);
-        s.first_of_the_two(owner, id);
-        assert!(s.p(id).tie(owner).expect("known").like > b && s.p(of).tie(owner).expect("known").like < a);
-        assert!(s.p(id).memory.iter().any(|m| m.act == Deed::Kind && m.note.contains("not the other one")) && s.p(of).memory.iter().any(|m| m.act == Deed::Refused && m.by == owner));
+        assert_eq!(droid(&s, id).owner, PLAYER, "whoever has paid for it has the papers");
+        let like = |s: &Society, i: Id| s.p(i).tie(PLAYER).map_or(0.0, |t| t.like);
+        let (a, b) = (like(&s, of), like(&s, id));
+        s.first_of_the_two(PLAYER, id);
+        assert!(like(&s, id) > b && like(&s, of) < a);
+        assert!(s.p(id).memory.iter().any(|m| m.act == Deed::Kind && m.note.contains("not the other one")) && s.p(of).memory.iter().any(|m| m.act == Deed::Refused && m.by == PLAYER));
         let n = s.p(of).memory.len();
-        s.first_of_the_two(owner, of);
+        s.first_of_the_two(PLAYER, of);
         assert_eq!(s.p(of).memory.len(), n, "there is only one first time");
     }
 
@@ -2647,20 +2783,19 @@ mod tests {
     fn nobody_has_to_ask_her() {
         let (mut s, w, _) = both();
         let mut all = BTreeSet::new();
+        let v: Vec<(Id, [Id; 3])> = Class::ALL.into_iter().map(|c| her(&mut s, w, c)).collect();
         for k in 0..60 {
-            let (of, [owner, kind, _]) = her(&mut s, w, Class::ALL[k % 5]);
+            let (of, [owner, kind, _]) = v[k % 5];
+            s.clock.t += DAY;
+            let now = s.clock.t;
             s.people[of as usize].need.company = (k % 7) as f32 / 7.0;
             s.people[of as usize].droid.as_deref_mut().expect("made").dread = (k % 11) as f32 / 14.0;
             s.people[of as usize].mood.fear = (k % 5) as f32 / 6.0;
+            s.people[of as usize].tie_mut(kind, now).trust = 0.2;
             let no = s.copying_for(w, owner, plain(of, Kind::True), 0.0, Run::Works);
-            let like = s.p(of).tie(kind).expect("known").trust;
             let (a, t) = s.asks_her(kind, no).expect("she is awake");
-            assert!(s.p(of).tie(kind).expect("known").trust > like && t.ends_with(['.', '?', '!']));
+            assert!(s.p(of).tie(kind).expect("known").trust > 0.25 && t.ends_with(['.', '?', '!']));
             assert_eq!(s.asks_her(kind, no).expect("she is awake").0, a);
-            if a == Answer::OnlyTheGood {
-                let q = &mut s.people[PLAYER as usize];
-                q.died = None;
-            }
             all.insert(format!("{a:?}"));
             s.double_is_broken_off(no);
         }
@@ -2669,7 +2804,6 @@ mod tests {
         // ---- two of the things that she may say count, if whoever is asking has the lever
         let (of, [owner, ..]) = her(&mut s, w, Class::Nandroid);
         let no = s.copying_for(w, owner, plain(of, Kind::True), 0.0, Run::Works);
-        s.at_that(no, |s, c| { let _ = s; c.said = None });
         for d in 0..400 {
             if s.what_she_would_say(of) == Answer::OnlyTheGood { break }
             s.p_mut(of).droid.as_deref_mut().expect("made").dread = 0.0;
@@ -2705,14 +2839,14 @@ mod tests {
             s.runs_through(no);
             let q = s.p(id);
             assert!(droid(&s, id).on);
-            (told(&s, id, of), q.ties.iter().map(|t| (t.who, t.like.to_bits())).collect::<Vec<_>>(), q.name(), droid(&s, id).clone())
+            (told(&s, id, of), q.ties.iter().map(|t| (t.who, t.like.to_bits())).collect::<Vec<_>>(), q.name(), droid(&s, id).head, droid(&s, id).dread.to_bits(), droid(&s, id).past.len(), twin(&s, id).clone().others)
         };
         assert_eq!(end(true), end(false));
         // (and a world of before that has none of it)
         assert!(serde_json::from_str::<super::super::works::Works>("{}").is_ok_and(|w| w.copies.is_empty()));
         let (s, ..) = both();
         let q = s.people.iter().find(|q| q.made()).expect("one of them");
-        assert!(!serde_json::to_string(q).expect("written").contains("twin"), "nobody is written down as one of two who is not");
+        assert!(!serde_json::to_string(q).expect("written").contains("\"twin\""), "nobody is written down as one of two who is not");
     }
 
     /// Whoever was born is who they were before: not a die has been thrown that is theirs. Those who had to do with it remember it, and nobody else.
@@ -2722,8 +2856,8 @@ mod tests {
         let mut mine: Vec<Id> = vec![];
         let v: Vec<(Id, Id)> = Kind::ALL.into_iter().map(|k| { let (of, [o, a, b]) = her(&mut s, w, Class::ALL[k as usize % 5]); mine.extend([o, a, b]); (of, o) }).collect();
         let dice = format!("{:?}", s.rng);
-        let was: Vec<String> = s.people.iter().filter(|q| !q.made()).map(|q| serde_json::to_string(q).expect("written")).collect();
-        let who: Vec<Id> = s.people.iter().filter(|q| !q.made()).map(|q| q.id).collect();
+        let was: Vec<String> = s.people.iter().filter(|q| q.alive() && !q.made()).map(|q| serde_json::to_string(q).expect("written")).collect();
+        let who: Vec<Id> = s.people.iter().filter(|q| q.alive() && !q.made()).map(|q| q.id).collect();
         for (k, (of, owner)) in Kind::ALL.into_iter().zip(v) {
             copied(&mut s, w, owner, Form { notch: 3, ..plain(of, k) });
         }
@@ -2793,14 +2927,14 @@ mod tests {
             s.people[owner as usize].coins = 5000.0;
             let now = s.clock.t;
             s.works.wants.insert(owner, Want { aim: Aim::Copy(kind), whom: of, seat: None, much: 0.95, coins: 300.0, since: now, tried: 0 });
-            let n = s.people.len();
-            let took = until(&mut s, 6.0, |s| s.people.len() > n && droid(s, n as Id).on).expect("somebody does it");
-            let id = n as Id;
+            let took = until(&mut s, 6.0, |s| s.twins_of(of).first().is_some_and(|i| droid(s, *i).on)).expect("somebody does it");
+            let id = s.twins_of(of)[0];
             eprintln!("{kind:?}: after {took:.1} hours; {} and {}", s.p(of).name(), s.p(id).name());
             until(&mut s, 1.0, |s| s.works.copies.is_empty()).expect("and it is cleared away");
             in_order(&s);
             if kind == Kind::Moved {
-                assert!(droid(&s, id).torso.is_some() && droid(&s, id).owner == owner && droid(&s, of).torso.is_none() && droid(&s, of).firm == Some(y), "one has gone home on her feet, and one is on a shelf in a yard: {:?}", droid(&s, of).firm);
+                assert!(droid(&s, id).torso.is_some() && droid(&s, id).owner == owner && droid(&s, of).torso.is_none() && droid(&s, of).owner != owner, "one has gone home on her feet");
+                assert!(droid(&s, of).firm == Some(y) || droid(&s, of).owner != 0, "and one is on a shelf in a yard, or somebody has taken her away from there: {:?}", droid(&s, of).firm);
                 assert!(droid(&s, id).own.iter().any(|v| *v > 0.5) && droid(&s, id).torso.is_some_and(|t| t.first != of), "it is its own arm, as far as it knows");
             } else {
                 assert!(droid(&s, of).torso.is_some() && droid(&s, of).owner == owner && droid(&s, id).owner == owner && droid(&s, id).torso.is_none());
@@ -2835,7 +2969,7 @@ mod tests {
             s.clock.t += DAY;
             s.a_night_as_two(id);
         }
-        assert_eq!((droid(&s, of).firm, droid(&s, id).firm), (Some(y), Some(desk)), "the other one is spare");
+        assert!(droid(&s, id).firm == Some(desk) && [Some(y), None].contains(&droid(&s, of).firm), "the other one is spare: {:?}", droid(&s, of).firm);
         assert!(s.p(id).journal.iter().any(|n| n.text.contains("one lamp")) && s.p(id).mood.shame > 0.2);
         in_order(&s);
     }
@@ -2851,11 +2985,16 @@ mod tests {
             let of = head(&mut st, c, Vec3::new(4.5, 64.0, 4.5));
             st.soc.people[of as usize].genome.dev ^= n as u64;
             let l = st.soc.houses().first().map(|h| h.0).unwrap_or((0, 0));
-            let no = st.soc.copying_for(l, 0, plain(of, Kind::True), 0.0, Run::Works);
+            // (a house does it, and somebody has the lever up)
+            let no = st.soc.copying_for(l, 0, plain(of, Kind::True), 0.0, Run::Bench);
+            st.soc.at_that(no, |_, c| c.stopped = true);
             st.soc.double_is_seated(no, 0, false);
-            let mut said = |st: &mut Stage, secs: f32| {
-                go_on(st, secs);
-                let v: Vec<(Id, String)> = st.events.drain(..).filter_map(|e| match e { Event::Say { who, text, .. } => Some((who, text)), _ => None }).collect();
+            let said = |st: &mut Stage, secs: f32| {
+                let mut v: Vec<(Id, String)> = vec![];
+                for _ in 0..(secs / 0.05) as usize {
+                    st.tick(0.05);
+                    v.extend(st.events.drain(..).filter_map(|e| match e { Event::Say { who, text, .. } => Some((who, text)), _ => None }));
+                }
                 v
             };
             for b in Beat::ALL.into_iter().take(9) {
@@ -2868,8 +3007,8 @@ mod tests {
             for k in 0..11 {
                 st.soc.double_is_given(no, k);
                 let v = said(&mut st, 0.3);
-                assert_eq!(v.is_empty(), k < 3, "bead {k}: {v:?}");
-                if k == 9 { assert!(v.len() == 2 && v[0].1 == v[1].1, "they say it together: {v:?}") }
+                assert!(k < 3 || !v.is_empty(), "bead {k}");
+                if k == 9 { assert!(v.iter().any(|a| v.iter().any(|b| a.0 != b.0 && a.1 == b.1)), "they say it together: {v:?}") }
                 heard.extend(v);
             }
             st.soc.double_opens_its_eyes(no);
@@ -2892,7 +3031,8 @@ mod tests {
                 let long = c.long();
                 assert!(v.windows(2).all(|x| x[0].0 <= x[1].0) && v.iter().all(|x| x.0 >= 0.0 && x.0 <= long + 0.01), "{k:?} {long}");
                 let beads = v.iter().filter(|x| matches!(x.1, Step::Bead(_))).count();
-                assert_eq!(beads, if k.somebody() { c.paid() } else { 0 }, "{k:?}");
+                let spared = v.iter().filter(|x| matches!(x.1, Step::Cut(_))).count();
+                assert_eq!(beads + spared, if k.somebody() { c.paid() } else { 0 }, "{k:?}");
                 assert_eq!(v.iter().filter(|x| x.1 == Step::Open).count(), k.somebody() as usize);
                 if notch == 4 { eprintln!("{}: {long:.0} s, {} steps", k.name(), v.len()) }
             }

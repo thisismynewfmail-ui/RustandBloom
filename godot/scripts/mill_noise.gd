@@ -6,12 +6,13 @@ extends Node3D
 ## than that at once, and a hall in which one hears everything is only a noise.
 ##
 ## Whoever knows what the machines are about says so, every frame, or ten times a second (`told` in `bloom_godot/src/mill_ear.rs`):
-##   `hear(cues, hums)`  cues: [name, at, loud, pitch], each of them once.
+##   `hear(cues, hums, soon)`  cues: [name, at, loud, pitch], each of them once.
 ##                       hums: [key, name, at, loud, pitch], all there are just now. A key stays the same for as long as the thing goes on. What is not
 ##                       said again has been switched off, and runs down in its own time; and so does everything, if nobody says anything any more.
+##                       soon: names of what is coming in the next few seconds, so that it can be made.
 ##   `place(where)`      where the ear is: `mill` of what `air` says (`bloom_godot/src/ask.rs`): `in` 0 outside .. 1 in the halls, `at` the top of the shaft, `far`
-##                       metres to it, `deep` how far down one is, `run` how much of the works is running, `hour`.
-##   `ready(names)`      these are going to be wanted.
+##                       metres to it, `deep` how far down one is, `run` how much of the works is running, `hour`; and `clock`, if the works has one of its own.
+##   `wanted(names)`     these are going to be asked for: have them made.
 ##   `once(name, at, loud, pitch)`  one by itself.
 
 const ONCE := 16
@@ -48,8 +49,9 @@ const RUNS := {"saw": 1.3, "bite": 0.35, "grind": 0.9, "drill": 0.35, "key": 0.1
 const BEDS := {"arm.on.mill.choir": [0.55, 1.0], "arm.on.mill.heart": [0.42, 0.62], "arm.on.mill.hum": [0.55, 0.25]}
 ## What one hears of it from further down, or from the street, now and then; the oftener it stands here, the oftener.
 const FAR := ["fall", "chain", "groan", "door", "vent", "saw", "fall", "door", "chain"]
-## (as long as a chamber of the heart is empty)
+## The heart beats so many seconds apart; and what keeps time with it is let in on the beat, and not anywhere.
 const BEAT := 1.1
+const IN_TIME := ["heart", "jaws", "rail", "bridge", "steamwait", "flywheel", "cams", "pendulum"]
 
 
 ## Something that is being heard.
@@ -159,7 +161,7 @@ func _player() -> Voice:
 
 # ------------------------------------------------------------- what one is told
 
-func ready(names: PackedStringArray) -> void:
+func wanted(names: PackedStringArray) -> void:
 	arms._order(names)
 
 
@@ -168,9 +170,14 @@ func place(where: Dictionary) -> void:
 	_where = where
 
 
-func hear(cues: Array, hums: Array) -> void:
+func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
+	if soon.size() > 0:
+		wanted(soon)
 	for c: Array in cues:
 		once(c[0], c[1], c[2], c[3])
+	# (who is the nearest does not change sixty times a second)
+	if _t - _heard < 0.045:
+		return
 	_heard = _t
 	var ear := _ear()
 	# the loudest first, as one hears them from here; whoever is being heard already has a little credit, or two of a kind would take turns
@@ -235,6 +242,11 @@ func once(n: String, p: Vector3, loud := 1.0, pitch := 1.0) -> void:
 		_now(n, p, loud, pitch)
 
 
+## Is one in there?
+func inside() -> bool:
+	return _in > 0.5
+
+
 ## Everything holds its breath, for so many seconds.
 func hold(secs: float) -> void:
 	_still = secs
@@ -277,7 +289,8 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 	var here := loud * _fall(d, reach)
 	if here < 0.005:
 		return
-	var walled := _behind(p, d)
+	# (what is made to be heard from far off has been through all the walls there are)
+	var walled := sort != "far" and _behind(p, d)
 	if walled:
 		here *= 0.5
 	# a player that is free; and if there are enough of its sort, or enough of everything, somebody has to give way
@@ -373,8 +386,13 @@ func _begins(h: Array) -> Voice:
 	v.node.bus = _bus(d)
 	v.node.pitch_scale = clampf(v.high * v.turn, 0.1, 4.0)
 	_tell(v, 0.0)
-	v.node.play(randf() * s.get_length() * 0.95)
+	v.node.play(_when(sort, s.get_length()))
 	return v
+
+
+## Where in it one comes in: anywhere; but what keeps time comes in in time.
+func _when(sort: String, long: float) -> float:
+	return fmod(float(_where.get("clock", _t)), long) if sort in IN_TIME else randf() * long * 0.95
 
 
 ## So loud at its source, and as much of it as comes through whatever is between.
@@ -454,8 +472,12 @@ func _process(dt: float) -> void:
 func _house(dt: float) -> void:
 	var run: float = _where.get("run", 1.0)
 	var deep := clampf(float(_where.get("deep", 0.0)) / 45.0, 0.0, 1.0)
+	# (whoever stands before the heart itself does not hear another one behind it)
+	var near := _on.any(func(v: Voice) -> bool: return v.goes and v.sort == "heart" and v.now > 0.1)
 	for n: String in BEDS:
 		var want: float = lerpf(BEDS[n][0], BEDS[n][1], deep) * _in * _breath * (run if n != "arm.on.mill.choir" else 1.0)
+		if near and n.ends_with("heart"):
+			want = 0.0
 		var p: AudioStreamPlayer = _beds.get(n)
 		if p == null:
 			if want < 0.01:
@@ -468,7 +490,7 @@ func _house(dt: float) -> void:
 			p.bus = "Hall"
 			p.volume_db = -60.0
 			add_child(p)
-			p.play(0.0 if n.ends_with("heart") else randf() * 3.0)
+			p.play(_when(sort_of(n), s.get_length()))
 			_beds[n] = p
 		var now := move_toward(db_to_linear(p.volume_db), want, dt * (0.5 if want > 0.0 else 0.8))
 		if now < 0.002 and want < 0.002:

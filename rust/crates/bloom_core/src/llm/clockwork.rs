@@ -249,7 +249,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
     match perch(q) {
         Perch::Hand(w) => format!(" You are {what}, and {} is holding you in both hands. You go where they go, and see what they turn you to.", name(w)),
         Perch::Bag(w) => format!(" You are {what}, and you are in {}'s bag, and have been for {long}. It is dark. You hear everything, you can be heard a little, and you see nothing.", name(w)),
-        Perch::In(t) => format!(" You are {what}, set into {}, and have been for {long}.{put} {} You cannot turn, reach for anything, or leave; somebody would have to take you out.{seen}", an(thing(set_in(q))), match t {
+        Perch::In(t) => format!(" You are {what}, set into {}, and have been for {long}.{put} {} {} You cannot leave; somebody would have to take you out.{seen}", an(thing(set_in(q))), match t {
             Trade::Light => "You are the lamp: it is lit from you, and you may not close your eyes.",
             Trade::Signal => "You are the signal: you say when people may cross.",
             Trade::Reckon => "They use you to reckon with: figures go in at one side, and you cannot help knowing the answer.",
@@ -259,7 +259,7 @@ pub fn spot(st: &Stage, id: Id) -> String {
             Trade::Fortune => "They put a coin in, and you tell them something that you have made up.",
             Trade::Show => "You are there to be looked at.",
             Trade::Wait => "You are kept there until somebody has a use for you.",
-        }),
+        }, crate::life::doing::limb(set_in(q))),
         Perch::Shelf => format!(" You are {what}, on a shelf in a rack of heads, and have been for {long}.{put} The others are on as well. People come and turn you to the light, and put you back.{seen}"),
         Perch::Heap => format!(" You are {what}, thrown on a heap of others, and have been for {long}.{put} You were left switched on. You hear the belt.{seen}"),
         Perch::Left => format!(" You are {what}, lying where you were left.{put} You cannot get up.{seen}"),

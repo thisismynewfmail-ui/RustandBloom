@@ -355,16 +355,20 @@ impl Rig {
     pub fn still_into(&self, p: &mut Pose) {
         fn all<T: Clone>(v: &mut Vec<T>, n: usize, q: T) { v.clear(); v.resize(n, q); }
         let n = self.bones.len();
-        all(&mut p.slide, n, Vec3::ZERO);
-        all(&mut p.turn, n, Quat::IDENTITY);
-        all(&mut p.grow, n, Vec3::ONE);
-        all(&mut p.heat, n, 0.0);
-        all(&mut p.lamp, self.lamps.len(), 1.0);
-        all(&mut p.reach, self.arms.len(), None);
-        all(&mut p.was, self.arms.len(), None);
-        p.things.clear();
-        p.heeds.clear();
-        (p.rate, p.now) = (0.0, 0.0);
+        // (named one by one, so that nothing that is added to a pose can be forgotten here)
+        let Pose { slide, turn, grow, heat, lamp, reach, was, things, heeds, rides, cords, rate, now } = p;
+        all(slide, n, Vec3::ZERO);
+        all(turn, n, Quat::IDENTITY);
+        all(grow, n, Vec3::ONE);
+        all(heat, n, 0.0);
+        all(lamp, self.lamps.len(), 1.0);
+        all(reach, self.arms.len(), None);
+        all(was, self.arms.len(), None);
+        things.clear();
+        heeds.clear();
+        rides.clear();
+        all(cords, self.joins.len(), Slack::default());
+        (*rate, *now) = (0.0, 0.0);
     }
 
     /// Where every part is.

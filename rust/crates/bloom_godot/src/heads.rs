@@ -376,7 +376,8 @@ impl One {
             } else if let (true, Some(w)) = (k < 1.0, &self.seats[i]) {
                 if w.0 == id { seat = between(&w.1, &seat, (k * 1.2).min(1.0)) }
             }
-            let mut mask = h.map(|h| h.mask).unwrap_or_default();
+            // (what it does to a face by itself, and over that whatever is being done to it just now)
+            let mut mask = laid_on(throat::face(self.make.id, &self.spec, &now, i), h.map(|h| h.mask).unwrap_or_default());
             mask.gaze = mask.gaze.or(h.and_then(|h| h.sees)).map(|g| self.at.transform_point3(g));
             self.seats[i] = Some((id, seat, mask));
         }
@@ -397,6 +398,11 @@ impl One {
         }
         self.bones = f.bones;
     }
+}
+
+/// One hand on a face, and another over it: whatever the second has hold of is the second's.
+fn laid_on(a: Mask, b: Mask) -> Mask {
+    Mask { lid: [b.lid[0].or(a.lid[0]), b.lid[1].or(a.lid[1])], smile: b.smile.or(a.smile), power: b.power.or(a.power), gaze: b.gaze.or(a.gaze), show: b.show.or(a.show), lips: b.lips.or(a.lips), like: b.like.or(a.like), through: b.through.or(a.through) }
 }
 
 /// What light there is at a place near one of them; and none that counts, inside a wall.

@@ -219,6 +219,8 @@ pub struct Busy {
     before: FxHashMap<Id, Vec<(u8, Id)>>,
     /// what has been paid for, by whom, and until when they have to go and get it
     paid: Vec<(Id, Id, f32)>,
+    /// how often somebody in a waking frame has been begun again since the world was opened
+    begun: FxHashMap<Id, u32>,
     /// what stood on the ticket under somebody's chin when it was last looked at
     tickets: FxHashMap<Id, f32>,
     /// whoever has been told at the door that there is nobody in, or that they are not wanted
@@ -243,7 +245,8 @@ impl Stage {
     }
     /// How each of these things stands, for whoever draws it: one number, and what it means is its own affair. A signal: 0 the road is anybody's, 1 those on
     /// foot may go, 2 they wait. A lamp: does it burn. A till: 0 it is open, a quarter if somebody before it has something in their hand, 1 the shop is shut. A terminal: 1 there is somebody at work round it. A box by the door: how many are in,
-    /// and -1 if it has been told that there is nobody. A rack: 0, or which place has come forward (the first is 1).
+    /// and -1 if it has been told that there is nobody. A rack: 0, or which place has come forward (the first is 1). A waking frame: how often each of the three has been
+    /// begun again, the first place in the ones, the second in the tens, the third in the hundreds.
     pub fn how_they_stand(&self) -> Vec<(u32, f32)> {
         let mut v: Vec<(u32, f32)> = vec![];
         for a in self.live.iter().flatten().filter(|a| a.lay.is_some()) {
@@ -260,6 +263,7 @@ impl Stage {
                 p::HEAD_CRADLE => (open() && l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.iter().any(|i| self.at.contains_key(i))))) as u8 as f32,
                 p::DOOR_NICHE => if self.soc.told_to_lie(a.id).is_some() { -1.0 } else { l.or_else(|| q.home.map(|h| (h.town, h.lot))).map_or(0.0, |l| self.soc.present(l).filter(|i| !self.soc.p(*i).prone() && *i != PLAYER).take(4).count() as f32) },
                 p::HEAD_SHELF => self.heads.busy.forward.get(&prop).copied().unwrap_or(0.0),
+                p::WAKING_FRAME => self.whoever_is_in(prop).iter().map(|v| 10u32.pow(v.0.min(2) as u32) * self.heads.busy.begun.get(&v.1).copied().unwrap_or(0).min(9)).sum::<u32>() as f32,
                 _ => continue,
             }));
         }
@@ -752,6 +756,7 @@ impl Stage {
                 }
                 "again" => {
                     // it is awake, and has said something that is not to be on the paper
+                    *self.heads.busy.begun.entry(id).or_insert(0) += 1;
                     if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.dread = (d.dread + 0.03).min(1.0) }
                     self.soc.p_mut(id).mood.add("fear", 0.2);
                     if !quiet { w.after.push(After::Says(self.one_of(id, lines("again")), 0.4)) }
@@ -1331,6 +1336,23 @@ fn words(make: &str, about: &str, q: &super::person::Person) -> Vec<&'static str
     let last = about.rsplit('.').next().unwrap_or(about);
     let v = lines(&format!("{make}.{last}"));
     if v.is_empty() { lines(last) } else { v }.to_vec()
+}
+
+/// The one limb that whoever is in a thing of that kind has been given back, as they would say it themselves. (Whoever asks them goes by this: they know what they can do.)
+pub fn limb(kind: u16) -> &'static str {
+    match kind {
+        p::HEAD_LAMP => "You have a neck again, a long black one that bends, and seven leaves of iron that shut over you like a hand.",
+        p::HEAD_SIGNAL => "You have two arms again, that end in red blades, and no hands.",
+        p::HEAD_CRADLE => "You have forty iron teeth in a half circle before your chin, and what you know comes out on paper over them.",
+        p::HEAD_KIOSK => "You have one arm again, that comes over your roof and ends in a single long finger, to point with.",
+        p::HEAD_TILL => "You have one forearm again, with a hand of steel; and every time the drawer opens, two rods go right through you.",
+        p::DOOR_NICHE => "You have ribs that open and shut before your face, two ears that turn, and a fist on the inside of the wall to knock with.",
+        p::FORTUNE_BOX => "You have two thumbs of rubber that are not yours: they shut your eyes when the wheel runs.",
+        p::HEAD_BELL => "You have breath again: a bellows mists the glass before your lips. When somebody looks, two wires draw up the corners of your mouth.",
+        p::HEAD_SHELF => "There is one spine for six of you, and one pump, and you breathe together.",
+        p::WAKING_FRAME => "Something hangs over you on a neck of bone, with a lamp, and hooks for your lids.",
+        _ => "Something has hold of your neck that gives you current, whether you want it or not.",
+    }
 }
 
 /// Where the end of the neck of whoever is in that place is just then, in the room the thing stands in, if it is about something that moves them.

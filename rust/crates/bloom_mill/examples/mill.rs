@@ -3,7 +3,7 @@
 //!   mill list
 //!   (a limb that lies there from the beginning, a head, somebody who is a block already: see `Score::limb`, `Score::block`)
 //!   mill one <station> out.png [option=0|name] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
-//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
+//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [crew=fem,basic,..: whoever is in it besides] [many=255] [there= on= glad= fear= cross= mute= pain= talk= class=] [near= stare= lost= empty= night= rain=] [state= place= kind= ax= ay= az= rate= mood= awake=] [light=works|plain|mill] [user=1 ux= uz= walk=] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe|gullet
@@ -38,12 +38,18 @@ struct Stage<'a> {
     score: Option<bloom_mill::score::Score>,
     figure: Figure,
     fine: Option<Doll>,
+    /// whoever is in it besides, if several are at once: the second, the third, and round again
+    crew: Vec<Doll>,
     far: std::sync::OnceLock<bloom_mill::squash::Far>,
     shows_user: bool,
     /// the rail of the Line, where it passes through
     rails: Vec<Rig>,
 }
 impl Stage<'_> {
+    /// Whoever is the n-th in it.
+    fn nth<'b>(&'b self, first: &'b Option<Doll>, n: usize) -> Option<&'b Doll> {
+        if n == 0 || self.crew.is_empty() { first.as_ref() } else { self.crew.get((n - 1) % self.crew.len()) }
+    }
     fn fine(&self) -> Option<&Doll> {
         self.fine.as_ref()
     }
@@ -81,7 +87,7 @@ impl Stage<'_> {
         for _ in 0..4 {
             held = self.score.as_ref().map(|s| s.held(&self.rig, &p, &f, &who, t)).unwrap_or_default();
             let has = self.score.as_ref().map_or(self.figure.has, |s| s.left(self.figure.has, t));
-            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().map(|h| Figure { has, ..self.figure.clone() }.pose(h, t)).collect() };
+            who = if self.make.sort == Sort::Head { self.company(&f, &held, t) } else { held.iter().enumerate().map(|(i, h)| Figure { has, ..self.nth(&None, i).map_or(self.figure.clone(), |d| d.figure.clone()) }.pose(h, t)).collect() };
             f = self.rig.solve(&p, &who);
         }
         (p, f, who, held)
@@ -129,7 +135,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     let mut dolls = vec![];
     let mut burns = vec![];
     if !nobody && st.make.sort != Sort::Head {
-        for (b, h) in who.iter().zip(&held) {
+        for (i, (b, h)) in who.iter().zip(&held).enumerate() {
             let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
             if let (Some(_), true) = (doll, h.block > 0.0) { if let Some(d) = st.fine() { dolls.push(block(d, b.has, h.block, h.seat)); } continue; }
             // (what has been drawn apart from them does as if it were on them, somewhere else)
@@ -144,7 +150,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
             match (doll, &h.crush) {
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
                 // (what is done to their face is seen here as well)
-                (Some(d), None) => { let mut r = d.rig_with(&b, fist, None); d.masked(&mut r, &h.mask); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
+                (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_with(&b, fist, None); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
                 _ => loose.extend(st.figure.boxes(&b)),
             }
         }
@@ -239,7 +245,8 @@ fn main() {
             let rails = rails(&rig, spec.house);
             let by = (Affine3A::from_translation(Vec3::new(n("ux", 0.0), 0.0, n("uz", 0.0))) * check::before(m), Vec3::new(n("walk", 0.0), 0.0, 0.0));
             let shows_user = n("user", 0.0) > 0.5;
-            let st = Stage { rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default() };
+            let crew: Vec<Doll> = o.get("crew").map(|v| v.split(',').filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect()).unwrap_or_default();
+            let st = Stage { crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
@@ -298,7 +305,7 @@ fn main() {
                 let now = Now { rate: 1.0, eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() };
                 let rails = rails(&rig, spec.house);
                 let fine = doll.as_ref().map(|d| d.finer(0.05));
-                let st = Stage { rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
+                let st = Stage { crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
                 let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
                 let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::works() };
                 let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);

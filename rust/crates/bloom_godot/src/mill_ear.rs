@@ -10,11 +10,13 @@ use bloom_mill::score::Score;
 use bloom_mill::station::{self, Job, Make, Spec};
 use godot::prelude::*;
 
-/// As the scripts want it: `[[name, at, loud, pitch], ..]` of what has happened, and `[[key, name, at, loud, pitch], ..]` of what goes on.
-pub fn told(heard: &[Heard], hums: &[Hums]) -> VarArray {
+/// As the scripts want it: `[[name, at, loud, pitch], ..]` of what has happened, `[[key, name, at, loud, pitch], ..]` of what goes on, and the names of what is
+/// going to be wanted soon.
+pub fn told(heard: &[Heard], hums: &[Hums], soon: &[&'static str]) -> VarArray {
     let once: VarArray = heard.iter().map(|(n, at, loud, pitch)| varray![*n, conv::v3(*at), *loud, *pitch].to_variant()).collect();
     let on: VarArray = hums.iter().map(|(key, n, at, loud, pitch)| varray![*key as i64, *n, conv::v3(*at), *loud, *pitch].to_variant()).collect();
-    varray![&once, &on]
+    let soon: PackedStringArray = soon.iter().map(|n| GString::from(*n)).collect();
+    varray![&once, &on, &soon]
 }
 
 /// One machine, and an ear to it.
@@ -54,11 +56,11 @@ impl MillEar {
     /// What is heard of it between two moments of its score, `dt` seconds after one listened last, while it runs at `rate`; it stands at `at`.
     #[func]
     fn listen(&mut self, from: f32, to: f32, dt: f32, rate: f32, at: Transform3D, key: i64) -> VarArray {
-        let Some((make, spec, rig, score)) = &self.is else { return varray![&VarArray::new(), &VarArray::new()] };
+        let Some((make, spec, rig, score)) = &self.is else { return told(&[], &[], &[]) };
         let fig = bloom_mill::body::Figure::new(1.65);
         let (pose, frame, who) = check::moment(make, spec, rig, Some(score), &fig, to);
         let (mut heard, mut hums) = (vec![], vec![]);
-        self.ear.listen(&Sight { rig, score: Some(score), pose: &pose, frame: &frame, who: &who, at: &conv::af(&at) }, from, to, dt, rate, (key as u64) << 8, &mut heard, &mut hums);
-        told(&heard, &hums)
+        self.ear.listen(&Sight { id: make.id, rig, score: Some(score), pose: &pose, frame: &frame, who: &who, at: &conv::af(&at) }, from, to, dt, rate, (key as u64) << 8, &mut heard, &mut hums);
+        told(&heard, &hums, &std::mem::take(&mut self.ear.soon))
     }
 }

@@ -14,13 +14,16 @@
 //! How loud each of them is, is said in decibels where it is made (`told`, `round`), as an ear counts them, and it is said of the loudest moment: a finger
 //! that taps on somebody lies at -22, a gate that shuts at -14, a press that comes home at -10, Old Tom at -9. So whoever plays them need not know what they are.
 //!
-//! `mill/bench.rs` is what they are put together from, `mill/once.rs` and `mill/going.rs` are the sounds.
+//! `mill/bench.rs` is what they are put together from, `mill/once.rs` and `mill/going.rs` are the sounds, `mill/air.rs` the music of the place.
 //!
 //! To add one: an arm in `mill/once.rs` or `mill/going.rs`, its name in the list here, and look at the test at the end: it says if it is too much like another.
 
+mod air;
 mod bench;
 mod going;
 mod once;
+
+pub use air::tune;
 
 /// Heard once. In a score: `s.sound(t, "arm.mill.clamp", at, loud, pitch)`, at the moment at which the thing touches.
 pub const ONCE: &[&str] = &[
@@ -38,7 +41,7 @@ pub const ONCE: &[&str] = &[
     "spool", "wind", "thread", "filament", "rustle", "snick", "stick", "wipe", "lullaby", "last", "copy_wake", "fork", "lens", "whisper", "hush",
     "needles", "ribs", "lick", "root", "pitch", "rivet", "tape", "talon", "pawl", "ratchet", "blade", "seal", "squeak", "poise", "treadle", "rose",
     "trial", "beat", "door", "in", "turn", "dry", "ring", "port", "draw", "drip", "bar", "plate", "pane", "gut", "arc", "feel", "pot", "reed",
-    "brush", "bead", "knot", "weep", "index", "roller", "copy.eye",
+    "brush", "bead", "knot", "weep", "index", "roller", "copy.eye", "still",
 ];
 /// The same from a long way off, at half the rate.
 pub const FAR: &[&str] = &[
@@ -78,4 +81,217 @@ pub fn make(name: &str, seed: u64) -> Option<Vec<i16>> {
 /// Make one that goes on.
 pub fn going(name: &str, seed: u64) -> Option<Vec<i16>> {
     find(name.strip_prefix("arm.on.mill.")?, ALSO_ON, |w| going::make(w, seed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::tests::fit;
+    use super::super::super::{round, RATE};
+    use super::super::rate;
+    use super::*;
+    use bloom_mill::heard;
+    use bloom_mill::station::{self, Spec};
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::f32::consts::PI;
+    use std::path::Path;
+
+    fn made(n: &str, take: u32) -> Vec<i16> {
+        super::super::make(n, take).unwrap_or_else(|| panic!("nobody has made {n}"))
+    }
+    fn there_is(n: &str) -> bool {
+        // (it is only asked whether there is a way of making it: that costs less than making it)
+        thread_local!(static KNOWN: std::cell::RefCell<BTreeMap<String, bool>> = Default::default());
+        KNOWN.with(|k| *k.borrow_mut().entry(n.to_string()).or_insert_with(|| super::super::make(n, 0).is_some()))
+    }
+
+    /// Whatever a score of any machine asks for has been made: every option, each a few times over, in both houses; and so has every name that stands anywhere in the
+    /// millwright's papers, though it may come up once in a hundred years.
+    #[test]
+    fn every_machine_asks_only_for_what_there_is() {
+        let mut asked: BTreeMap<&'static str, BTreeSet<&'static str>> = Default::default();
+        for m in station::ALL {
+            for (house, variant) in [(0, 0), (1, 1), (0, 2)] {
+                for n in heard::names(m, &Spec { long: 6.0, house, variant }) { asked.entry(n).or_default().insert(m.id); }
+            }
+        }
+        let mut bad: Vec<String> = asked.iter().filter(|(n, _)| !there_is(n)).map(|(n, m)| format!("{n} ({m:?})")).collect();
+        fn walk(d: &Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(d).expect("source").flatten() { let p = e.path(); if p.is_dir() { walk(&p, out) } else if p.extension().is_some_and(|x| x == "rs") { out.push(p) } }
+        }
+        let mut v = vec![];
+        walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../bloom_mill/src"), &mut v);
+        for p in v {
+            let t = std::fs::read_to_string(&p).expect("readable");
+            for n in t.split('"').skip(1).filter(|n| (n.starts_with("arm.mill.") || n.starts_with("arm.on.mill.")) && !n.ends_with('.') && !n.contains(['{', ' ', '<', '\n'])) {
+                if !there_is(n) { bad.push(format!("{n} in {}", p.display())); }
+            }
+        }
+        eprintln!("the machines ask for {} sounds", asked.len());
+        assert!(bad.is_empty(), "nobody has made:\n{}", bad.join("\n"));
+        assert!(asked.len() > 30, "they ask for hardly anything: {asked:?}");
+    }
+
+    /// There are enough of them; each is heard, none is pressed flat against the top of the tape, and what is heard once has died away before it ends.
+    #[test]
+    fn they_are_heard_and_they_end() {
+        assert!(ONCE.len() > 200 && ON.len() > 70 && ONCE.iter().chain(FAR).chain(ON).all(|n| !n.is_empty()), "{} {}", ONCE.len(), ON.len());
+        assert_eq!(ONCE.iter().collect::<BTreeSet<_>>().len(), ONCE.len());
+        assert_eq!(ON.iter().collect::<BTreeSet<_>>().len(), ON.len());
+        let (mut kb, t) = (0, std::time::Instant::now());
+        for n in all() {
+            for take in if round(&n) { vec![1] } else { vec![0, 1, 2] } {
+                let v = fit(&n, take);
+                kb += v.len() / 512;
+                let top = v.iter().map(|x| x.unsigned_abs()).max().unwrap_or(0);
+                assert!((1800..31200).contains(&top), "{n}: its loudest is {top}");
+                assert!(v.iter().filter(|x| x.unsigned_abs() + 40 >= top).count() * 40 < v.len(), "{n} is flattened at {top}");
+                if !round(&n) {
+                    let secs = v.len() as f32 / rate(&n);
+                    assert!(secs < 6.0, "{n} takes {secs} seconds");
+                    let last = &v[v.len() - (rate(&n) * 0.004) as usize..];
+                    assert!(last.iter().all(|x| x.unsigned_abs() < 420), "{n} is cut off: {:?}", last.iter().map(|x| x.unsigned_abs()).max());
+                }
+            }
+        }
+        eprintln!("all of it takes {:?} and {kb} KB", t.elapsed());
+        assert!(kb < 64_000, "it takes {kb} KB");
+    }
+
+    /// Where it comes round again there is nothing to be heard: no step, no hole, no hump.
+    #[test]
+    fn what_goes_on_has_no_seam() {
+        for n in ON.iter().map(|w| format!("arm.on.mill.{w}")) {
+            let v = made(&n, 1);
+            let l = v.len();
+            let at = |i: usize| v[i % l] as f32;
+            // how sharply it turns: at the seam no more sharply than it does somewhere else
+            let bend = |i: usize| (at(i + 2) - 2.0 * at(i + 1) + at(i)).abs();
+            let most = (0..l - 2).map(bend).fold(0.0f32, f32::max);
+            let here = bend(l - 2).max(bend(l - 1));
+            assert!(here <= most * 1.02 + 2.0, "{n} clicks where it comes round: {here} against {most}");
+            // and how loud: twenty milliseconds across it are like some other twenty
+            let w = 640;
+            let loud = |a: usize| ((0..w).map(|i| at(a + i).powi(2)).sum::<f32>() / w as f32).sqrt();
+            let all: Vec<f32> = (0..l / 160).map(|k| loud(k * 160)).collect();
+            let (lo, hi) = all.iter().fold((f32::MAX, 0.0f32), |b, x| (b.0.min(*x), b.1.max(*x)));
+            let q = loud(l - w / 2);
+            assert!(q >= lo * 0.7 - 1.0 && q <= hi * 1.2 + 1.0, "{n}: {q} at the seam, {lo} to {hi} elsewhere");
+        }
+    }
+
+    /// What an ear makes of a sound: how loud it is in each of twenty bands, every ten milliseconds, 0 for nothing .. 1 for as loud as it gets.
+    fn print_of(v: &[i16], hz: f32) -> Vec<[f32; 20]> {
+        let step = (hz * 0.010) as usize;
+        let mut out = vec![[0.0f32; 20]; v.len() / step + 1];
+        for b in 0..20 {
+            let f = 55.0 * 1.335f32.powi(b as i32);
+            if f > hz * 0.45 { break; }
+            let g = (PI * f / hz).tan();
+            let (q, mut s1, mut s2) = (0.35, 0.0f32, 0.0f32);
+            let a1 = 1.0 / (1.0 + g * (g + q));
+            // (what is low counts for less, as it does with us)
+            let w = if f < 200.0 { (f / 200.0).powf(0.8) } else { 1.0 };
+            for (i, x) in v.iter().enumerate() {
+                let c = *x as f32 / 32768.0 - s2;
+                let v1 = a1 * s1 + g * a1 * c;
+                let v2 = s2 + g * a1 * s1 + g * g * a1 * c;
+                (s1, s2) = (2.0 * v1 - s1, 2.0 * v2 - s2);
+                out[i / step][b] += (v1 * q * w).powi(2) / step as f32;
+            }
+        }
+        let top = out.iter().flatten().fold(1e-12f32, |m, x| m.max(*x));
+        out.iter_mut().flatten().for_each(|x| *x = ((10.0 * (*x / top).max(1e-9).log10() + 45.0) / 45.0).max(0.0));
+        out
+    }
+    /// How far two of them are apart: 0 the same, 1 nothing in common. What comes first counts for most.
+    fn apart(a: &[[f32; 20]], b: &[[f32; 20]]) -> f32 {
+        let none = [0.0f32; 20];
+        let (mut d, mut all) = (0.0, 1e-6);
+        for i in 0..a.len().max(b.len()) {
+            let (x, y, w) = (a.get(i).unwrap_or(&none), b.get(i).unwrap_or(&none), 1.0 / (0.10 + i as f32 * 0.010).sqrt());
+            for k in 0..20 { d += (x[k] - y[k]).abs() * w; all += x[k].max(y[k]) * w; }
+        }
+        d / all
+    }
+    /// With closed eyes: no two that are called something else sound alike, whatever take of them it is; and every sort of them has something in common with itself.
+    #[test]
+    fn one_can_tell_them_apart_with_closed_eyes() {
+        let v: Vec<(&str, [Vec<[f32; 20]>; 2])> = ONCE.iter().map(|w| { let n = format!("arm.mill.{w}"); (*w, [0, 1].map(|t| print_of(&made(&n, t), RATE))) }).collect();
+        let mut near = vec![];
+        for (i, (n, a)) in v.iter().enumerate() {
+            for (m, b) in &v[i + 1..] {
+                let d = a.iter().flat_map(|x| b.iter().map(move |y| apart(x, y))).fold(9.0f32, f32::min);
+                near.push((d, *n, *m));
+            }
+        }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        eprintln!("the most alike: {:?}", &near[..12]);
+        assert!(near[0].0 > 0.20, "{:?}", &near[..6]);
+        let own: Vec<(f32, &str)> = v.iter().map(|(n, a)| (apart(&a[0], &a[1]), *n)).collect();
+        for (d, n) in own { assert!(d < 0.72, "two of {n} are {d} apart"); }
+        // what goes on is told by what it is made of
+        let v: Vec<(&str, Vec<[f32; 20]>)> = ON.iter().map(|w| (*w, print_of(&made(&format!("arm.on.mill.{w}"), 1), RATE))).collect();
+        let mean = |p: &[[f32; 20]]| { let mut m = [0.0f32; 40]; for q in p { for k in 0..20 { m[k] += q[k] / p.len() as f32; } } for w in p.windows(2) { for k in 0..20 { m[20 + k] += (w[1][k] - w[0][k]).abs() * 4.0 / p.len() as f32; } } m };
+        let v: Vec<(&str, [f32; 40])> = v.iter().map(|(n, p)| (*n, mean(p))).collect();
+        let mut near = vec![];
+        for (i, (n, a)) in v.iter().enumerate() { for (m, b) in &v[i + 1..] { near.push((a.iter().zip(b).map(|(x, y)| (x - y).abs()).sum::<f32>() / 40.0, *n, *m)); } }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        eprintln!("the most alike of what goes on: {:?}", &near[..12]);
+        assert!(near[0].0 > 0.030, "{:?}", &near[..6]);
+    }
+
+    /// How much of a sound lies between two heights, as an ear counts it.
+    fn share(v: &[i16], lo: f32, hi: f32) -> f32 {
+        let p = print_of(v, RATE);
+        let sum = |a: f32, b: f32| p.iter().map(|q| (0..20).filter(|k| (a..b).contains(&(55.0 * 1.335f32.powi(*k as i32)))).map(|k| if q[k] > 0.0 { 10f32.powf(q[k] * 4.5) } else { 0.0 }).sum::<f32>()).sum::<f32>();
+        sum(lo, hi) / sum(20.0, 20000.0)
+    }
+    /// People talk in there, and are understood: what is heard for hours leaves room where a voice is, and whatever has weight has it at once and does not stand about in the room.
+    #[test]
+    fn a_voice_is_heard_through_it() {
+        for w in ["belt", "rail", "hum", "mains", "fan", "pump", "ram", "furnace", "bath", "oven", "steam", "boil", "crane", "bridge", "carrier", "magnet", "flywheel", "shafts", "choir", "heart", "strain", "murmur", "ringgear", "screws", "chainrun", "capstan", "breath", "gut"] {
+            let k = share(&made(&format!("arm.on.mill.{w}"), 1), 800.0, 3900.0);
+            assert!(k < 0.34, "{w} talks as well: {k}");
+        }
+        for w in ["press_home", "stroke", "cube_drop", "hammer", "blow", "bite", "bitebig", "door_steel", "hook_home", "magnet_off", "beat"] {
+            let v = made(&format!("arm.mill.{w}"), 0);
+            // (only what lies under ninety)
+            let k = 1.0 - (-2.0 * PI * 90.0 / RATE).exp();
+            let (mut a, mut b) = (0.0f32, 0.0f32);
+            let low: Vec<f32> = v.iter().map(|x| { a += (*x as f32 - a) * k; b += (a - b) * k; b * b }).collect();
+            let e: Vec<f32> = low.chunks(640).map(|c| c.iter().sum::<f32>()).collect();
+            let i = (0..e.len()).max_by(|a, b| e[*a].total_cmp(&e[*b])).expect("something");
+            let long = e[i..].iter().position(|x| *x < e[i] * 0.01).unwrap_or(e.len() - i) as f32 * 0.02;
+            assert!(long < 0.62, "{w} booms for {long} seconds");
+            let all: f32 = v.iter().map(|x| (*x as f32).powi(2)).sum();
+            assert!(low.iter().sum::<f32>() > all * 0.10, "{w} has no weight");
+        }
+    }
+
+    /// The heart, the presses and the music keep the same time, and the machines are built to it.
+    #[test]
+    fn the_whole_house_keeps_one_time() {
+        assert_eq!(going::BEAT, bloom_mill::score::BEAT);
+        for w in ["heart", "jaws", "rail", "bridge", "steamwait", "flywheel", "cams", "pendulum"] {
+            let beats = made(&format!("arm.on.mill.{w}"), 0).len() as f32 / RATE / going::BEAT;
+            assert!((beats - beats.round()).abs() < 0.001, "{w} lasts {beats} beats");
+        }
+        let beats = tune(5).len() as f32 / RATE / going::BEAT;
+        assert!((beats - 32.0).abs() < 0.001, "{beats}");
+    }
+
+    /// The script that plays them knows them by the same names, and none that there is not.
+    #[test]
+    fn the_script_knows_them_by_name() {
+        let t = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../godot/scripts/mill_noise.gd")).expect("the script");
+        let words: BTreeSet<&str> = ONCE.iter().chain(ON).map(|w| w.rsplit('.').next().unwrap_or(w)).chain(["far"]).collect();
+        for list in ["const REACH := {", "const MOST := {", "const RUNS := {"] {
+            let part = t.split(list).nth(1).and_then(|q| q.split('}').next()).unwrap_or_else(|| panic!("there is no {list}"));
+            let keys: Vec<&str> = part.split('"').skip(1).step_by(2).collect();
+            assert!(keys.len() > 20, "{list}: {keys:?}");
+            for k in keys { assert!(words.contains(k), "{list} has {k}, and there is no such thing"); }
+        }
+        let far = t.split("const FAR := [").nth(1).and_then(|q| q.split(']').next()).expect("what is far");
+        for k in far.split('"').skip(1).step_by(2) { assert!(FAR.contains(&format!("far.{k}").as_str()), "nobody has made far.{k}"); }
+    }
 }

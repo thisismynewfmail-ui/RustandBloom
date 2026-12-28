@@ -67,7 +67,7 @@ impl BloomWorld {
     #[func]
     fn mill_heard(&mut self) -> VarArray {
         let once = std::mem::take(&mut self.heads.heard);
-        crate::mill_ear::told(&once, &self.heads.hums)
+        crate::mill_ear::told(&once, &self.heads.hums, &[])
     }
     /// How far one can look before something solid is in the way.
     #[func]

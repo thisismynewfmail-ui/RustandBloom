@@ -3,7 +3,7 @@
 //! Its score says what is heard at which moment, and what goes on for how long ([`Score::sound`], [`Score::hum`]). But nobody writes down what goes without
 //! saying: an arm that moves is heard moving, the faster the higher, the longer it is the lower, and lower still with something in its hand; steam hisses,
 //! iron roars as it runs, an arc spits. That is found out here, from how everything stands. It takes a little memory, for one has to know where an arm was a
-//! moment ago: an [`Ear`] for each machine.
+//! moment ago: an [`Ear`] for each machine. And most of them have something to say while nobody is in them: [`rests`].
 //!
 //! The names are those of `sound/arms/mill.rs` in the core; there is a test there that walks through every score of every machine and asks for each of them.
 
@@ -21,6 +21,8 @@ pub type Hums = (u64, &'static str, Vec3, f32, f32);
 /// How a machine stands at the moment one listens to it.
 #[derive(Clone, Copy)]
 pub struct Sight<'a> {
+    /// which make it is
+    pub id: &'a str,
     pub rig: &'a Rig,
     pub score: Option<&'a Score>,
     pub pose: &'a Pose,
@@ -30,15 +32,23 @@ pub struct Sight<'a> {
     pub at: &'a Affine3A,
 }
 
-/// Where its arms were a moment ago, and how fast they went.
+/// Where its arms were a moment ago, and how fast they went; and what is going to be heard of it in the next few seconds, for whoever has to make that first
+/// (take it out when you have read it).
 #[derive(Clone, Debug, Default)]
 pub struct Ear {
     tips: Vec<(Vec3, f32)>,
+    pub soon: Vec<&'static str>,
+    /// up to which second of its score it has been asked what is coming, and where it was then
+    asked: f32,
+    last: f32,
 }
+/// So many seconds ahead.
+const AHEAD: f32 = 9.0;
 
 /// Arms, and what flies, have numbers of their own behind those of the score: there are never more than so many of each.
 const ARMS: u64 = 128;
 const FLIES: u64 = 160;
+const RESTS: u64 = 240;
 /// No more arms than this are heard of one machine: the busiest.
 const MOST: usize = 3;
 
@@ -51,6 +61,15 @@ impl Ear {
         // (what runs down goes lower, and is fainter)
         let (slow, less) = (0.3 + 0.7 * rate, rate.clamp(0.0, 1.0));
         if let Some(s) = m.score {
+            if to < self.last - 1.0 || self.last == 0.0 { self.asked = to - 0.01; }
+            self.last = to.max(0.001);
+            if to + AHEAD * 0.6 > self.asked {
+                let end = to + AHEAD;
+                let all = s.between(self.asked, end).iter().filter_map(|c| match c.what { What::Sound(n, ..) => Some(n), _ => None });
+                let all = all.chain(s.hums.iter().filter(|h| h.t > self.asked && h.t <= end).map(|h| h.name)).chain(s.fx.iter().filter(|e| e.t > self.asked && e.t <= end).filter_map(|e| says(e.what)).map(|q| q.0));
+                for n in all { if !self.soon.contains(&n) { self.soon.push(n); } }
+                self.asked = end;
+            }
             for c in s.between(from, to) {
                 if let What::Sound(name, at, loud, pitch) = c.what { heard.push((name, place(at), loud, pitch)); }
             }
@@ -75,6 +94,11 @@ impl Ear {
                 let loud = loud * much.min(1.6) * less;
                 if loud > 0.01 { hums.push((key | FLIES + e.what as u64, name, place(e.at), loud, pitch * slow)); }
             }
+        }
+        // ---- what it does all day, whoever is in it (unless the score has taken that in hand)
+        for (i, (name, at, loud, pitch)) in rests(m.id).iter().enumerate() {
+            let own = m.score.is_some_and(|s| s.hums.iter().any(|h| h.name == *name && to >= h.t - 0.1 && to < h.t + h.long + 0.1));
+            if !own && loud * less > 0.01 { hums.push((key | RESTS + i as u64, name, m.at.transform_point3(Vec3::from_array(*at)), loud * less, pitch * slow)); }
         }
         // ---- the arms
         let all = m.rig.arms.len();
@@ -118,10 +142,52 @@ fn says(w: Fx) -> Option<(&'static str, f32, f32)> {
     })
 }
 
+/// What a machine is heard doing while nobody is in it, by its make: what, where in its own room, how loud, how high. A fire does not go out, a wheel of that size
+/// does not stop, and those on the shelves talk.
+pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
+    match id {
+        "weigh" => &[("arm.on.mill.simmer", [1.6, 1.2, 0.6], 0.5, 1.0)],
+        "tally" => &[("arm.on.mill.drums", [0.0, 2.0, 1.6], 0.5, 1.0)],
+        "receive" => &[("arm.on.mill.throat", [0.0, 1.6, 1.4], 0.45, 1.1)],
+        "hang" => &[("arm.on.mill.wheel", [0.0, 3.0, 0.6], 0.7, 0.72)],
+        "strip" => &[("arm.on.mill.wires", [0.0, 3.6, 1.8], 0.6, 1.0)],
+        "sorter" => &[("arm.on.mill.lamp", [0.0, 4.2, 0.2], 0.6, 1.0)],
+        "gills" => &[("arm.on.mill.drip", [0.4, 0.6, 0.0], 0.9, 1.0), ("arm.on.mill.steam", [-1.4, 1.6, 1.4], 0.35, 0.9)],
+        "interview" => &[("arm.on.mill.needles", [-1.8, 1.0, -0.6], 0.5, 1.0)],
+        "undoer" => &[("arm.on.mill.lamp", [1.4, 2.6, 0.4], 0.6, 1.0)],
+        "pull" => &[("arm.on.mill.hum", [1.8, 1.0, 1.4], 0.6, 1.0)],
+        "header" => &[("arm.on.mill.mains", [0.0, 3.4, 1.2], 0.5, 1.0)],
+        "drain" => &[("arm.on.mill.heart", [0.0, 1.8, 0.9], 1.0, 1.0), ("arm.on.mill.vein", [-1.6, 1.6, -0.4], 0.6, 1.0)],
+        "lamps" => &[("arm.on.mill.lungs", [0.0, 1.4, 1.2], 0.6, 1.0)],
+        "unwind" => &[("arm.on.mill.reels", [0.0, 1.8, 1.0], 0.6, 1.0)],
+        "headline" => &[("arm.on.mill.cams", [0.0, 1.0, 0.6], 0.6, 1.0), ("arm.on.mill.organ", [0.0, 3.2, 1.6], 0.35, 1.0)],
+        "exam" => &[("arm.on.mill.pen", [1.2, 1.1, -0.4], 0.7, 1.0)],
+        "wipe" => &[("arm.on.mill.gasring", [1.6, 0.8, 0.8], 0.7, 1.0), ("arm.on.mill.ticker", [-1.2, 1.8, 1.0], 0.5, 1.0)],
+        "quiet" => &[("arm.on.mill.pendulum", [0.9, 1.7, 1.2], 0.9, 1.0), ("arm.on.mill.lampgas", [-0.8, 2.0, 0.2], 0.7, 1.0)],
+        "vault" => &[("arm.on.mill.murmur", [-1.6, 1.8, 1.6], 0.9, 1.0), ("arm.on.mill.whisper", [1.7, 3.0, 1.6], 0.6, 1.0)],
+        "graft" => &[("arm.on.mill.gasring", [1.5, 0.9, 0.6], 0.8, 0.9), ("arm.on.mill.stir", [1.5, 0.9, 0.6], 0.5, 1.0)],
+        "rebuild" => &[("arm.on.mill.mains", [-1.8, 1.0, 1.4], 0.4, 1.0)],
+        "scullery" => &[("arm.on.mill.boil", [0.0, 0.9, 0.8], 0.8, 1.0)],
+        "hopper" => &[("arm.on.mill.throat", [0.0, -1.0, 0.0], 0.9, 0.9), ("arm.on.mill.murmur", [0.0, 0.4, 0.0], 0.5, 0.94)],
+        "jaws" => &[("arm.on.mill.flywheel", [1.8, 2.0, 1.4], 0.9, 1.0)],
+        "shredder" => &[("arm.on.mill.shafts", [0.0, 1.6, 0.4], 0.8, 1.0)],
+        "cuber" => &[("arm.on.mill.pump", [2.0, 0.9, 0.8], 0.5, 0.9)],
+        "mangle" => &[("arm.on.mill.song", [0.0, 2.2, 0.8], 0.7, 1.0), ("arm.on.mill.steam", [-1.2, 1.0, 0.8], 0.3, 1.0)],
+        "stacker" => &[("arm.on.mill.murmur", [0.0, 1.4, 0.0], 0.7, 0.86)],
+        "magnet" => &[("arm.on.mill.chainsway", [0.0, 6.0, 0.0], 0.7, 1.0)],
+        "furnace" => &[("arm.on.mill.furnace", [0.0, 2.0, 0.0], 1.0, 1.0), ("arm.on.mill.breath", [0.0, 4.5, 0.6], 0.8, 1.0)],
+        "ladle" => &[("arm.on.mill.bath", [0.0, 3.0, 0.0], 0.9, 1.0)],
+        "cast" => &[("arm.on.mill.drip", [0.8, 0.5, 0.0], 0.9, 0.9), ("arm.on.mill.steam", [-0.8, 1.2, 0.4], 0.5, 0.95)],
+        "book" => &[("arm.on.mill.gasring", [0.6, 0.8, 0.4], 0.8, 0.8)],
+        "forge" => &[("arm.on.mill.steamwait", [0.0, 4.0, 0.4], 0.9, 1.0), ("arm.on.mill.oven", [1.9, 1.0, 1.0], 0.8, 1.0)],
+        _ => &[],
+    }
+}
+
 /// Everything a machine may ask for, whatever it is told to do: so that it can be made before anybody hears it. (All its options, a few times over.)
 pub fn names(m: &Make, spec: &Spec) -> Vec<&'static str> {
     let rig = m.bones(spec);
-    let mut v = std::collections::BTreeSet::new();
+    let mut v: std::collections::BTreeSet<&'static str> = rests(m.id).iter().map(|r| r.0).collect();
     if !rig.arms.is_empty() { v.insert("arm.on.mill.servo"); }
     for option in 0..m.options.len() as u8 {
         for seed in 0..5u64 {
@@ -142,6 +208,16 @@ mod tests {
     use crate::body::Figure;
     use crate::station;
 
+    /// What is said here of a make is said of one there is; and nearly every station has something to say for itself.
+    #[test]
+    fn hardly_any_of_them_is_ever_quite_silent() {
+        let t = include_str!("heard.rs");
+        let part = t.split("pub fn rests(").nth(1).and_then(|q| q.split("_ => &[]").next()).expect("the list");
+        for id in part.lines().filter_map(|l| l.trim().strip_prefix('"')?.split('"').next()) { assert!(station::by_id(id).is_some(), "nobody makes a {id}"); }
+        let quiet: Vec<&str> = station::ALL.iter().filter(|m| m.sort == station::Sort::Station && rests(m.id).is_empty()).map(|m| m.id).collect();
+        assert!(quiet.is_empty(), "{quiet:?}");
+    }
+
     /// An arm that goes somewhere is heard going there, and one that only trembles is not; what is written in the score is heard once each, in its order; and a
     /// machine that has been stopped says nothing more.
     #[test]
@@ -157,11 +233,13 @@ mod tests {
             let t = i as f32 * step;
             let (p, f, who) = crate::check::moment(m, &spec, &rig, Some(&s), &fig, t);
             hums.clear();
-            ear.listen(&Sight { rig: &rig, score: Some(&s), pose: &p, frame: &f, who: &who, at: &Affine3A::IDENTITY }, t - step, t, step, 1.0, 5 << 8, &mut heard, &mut hums);
+            ear.listen(&Sight { id: m.id, rig: &rig, score: Some(&s), pose: &p, frame: &f, who: &who, at: &Affine3A::IDENTITY }, t - step, t, step, 1.0, 5 << 8, &mut heard, &mut hums);
             assert!(hums.iter().all(|h| h.0 >> 8 == 5 && h.2.is_finite() && (0.0..3.0).contains(&h.3) && (0.1..3.5).contains(&h.4)), "{hums:?}");
             arms += hums.iter().filter(|h| h.1.ends_with("servo")).count();
             assert!(hums.iter().filter(|h| h.1.ends_with("servo")).count() <= MOST);
             said += (heard.len() > said) as usize * (heard.len() - said);
+            // (whoever makes them knows of it some seconds before)
+            assert!(heard.iter().all(|h| ear.soon.contains(&h.0)), "{:?}", heard.last());
         }
         let all = s.cues.iter().filter(|c| matches!(c.what, What::Sound(..)) && c.t <= s.long - step * 2.0).count();
         assert!(heard.len() >= all && heard.len() <= all + 6 && all > 10, "{} of {all}", heard.len());
@@ -170,7 +248,7 @@ mod tests {
         let (p, f, who) = crate::check::moment(m, &spec, &rig, Some(&s), &fig, t);
         for _ in 0..40 {
             (heard, hums) = (vec![], vec![]);
-            ear.listen(&Sight { rig: &rig, score: Some(&s), pose: &p, frame: &f, who: &who, at: &Affine3A::IDENTITY }, t, t, step, 0.0, 5 << 8, &mut heard, &mut hums);
+            ear.listen(&Sight { id: m.id, rig: &rig, score: Some(&s), pose: &p, frame: &f, who: &who, at: &Affine3A::IDENTITY }, t, t, step, 0.0, 5 << 8, &mut heard, &mut hums);
         }
         assert!(heard.is_empty() && hums.is_empty(), "{heard:?} {hums:?}");
     }

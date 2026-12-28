@@ -121,16 +121,20 @@ pub fn waking_frame(m: &mut M, s: &Look, _: f32) {
     along(m, &[[-1.07, 1.972, 0.385], [1.07, 1.972, 0.385]], 0.026, w.iron);
 }
 
-/// A desk on a windpipe, and a tower of drawers behind it.
+/// A desk on a windpipe, and a back to it. Its lungs, its jaw and its drawers are not here.
 pub fn head_cradle(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    stand(m, [0.0, 0.0, 0.05], [1.16, 0.06, 0.68], w.iron);
-    round(m, [0.0, 0.06, 0.02], 0.17, 0.60, w.bone);
-    round(m, [0.0, 0.62, 0.02], 0.24, 0.13, w.bone);
-    stand(m, [0.0, 0.748, 0.0], [1.26, 0.042, 0.78], ("brushed", hx(0x8E9294)));
-    stand(m, [0.0, 0.06, 0.345], [0.76, 1.78, 0.115], w.case);
-    stand(m, [0.0, 1.80, 0.335], [0.82, 0.05, 0.15], w.iron);
-    round(m, [0.0, 0.79, 0.05], 0.045, 0.17, w.bone);
+    let top: Of = ("brushed", if s.culture == 3 { hx(0x6A6E74) } else { hx(0x8E9294) });
+    stand(m, [0.0, 0.0, 0.05], [0.96, 0.046, 0.56], w.iron);
+    round(m, [0.0, 0.04, 0.02], 0.080, 0.48, w.bone);
+    round(m, [0.0, 0.52, 0.02], 0.118, 0.11, w.bone);
+    round(m, [0.0, 0.63, 0.02], 0.170, 0.130, w.bone);
+    stand(m, [0.0, 0.754, 0.11], [1.24, 0.038, 0.54], top);
+    stand(m, [0.0, 0.754, -0.275], [0.86, 0.038, 0.23], top);
+    stand(m, [0.0, 0.040, 0.365], [0.36, 0.76, 0.085], w.iron);
+    stand(m, [0.0, 0.785, 0.397], [0.58, 0.81, 0.050], w.iron);
+    stand(m, [0.0, 1.590, 0.395], [0.36, 0.22, 0.044], w.iron);
+    stand(m, [0.0, 1.805, 0.382], [0.14, 0.080, 0.036], w.iron);
 }
 
 /// The lamp: a root with five claws that hold on to the pavement, and a crook that stays upright whatever the neck does, and goes round behind and over. The neck is not here,
@@ -156,41 +160,36 @@ pub fn head_lamp(m: &mut M, s: &Look, f: f32) {
     }
 }
 
-/// The post on the corner: a case, narrow at the shoulder, and the ribs that stand round whoever is in it. Over it the letter that means that one may ask.
-pub fn head_kiosk(m: &mut M, s: &Look, f: f32) {
+/// The post on the corner: a case that grows narrower the higher it gets, the edges that go up past its shoulders, and at the back the wire that it is fed by. What is folded over its
+/// roof, and what one sees of it by night, are not here.
+pub fn head_kiosk(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    stand(m, [0.0, 0.0, 0.01], [0.82, 0.06, 0.66], w.iron);
-    stand(m, [0.0, 0.06, 0.03], [0.60, 0.50, 0.46], w.case);
-    stand(m, [0.0, 0.56, 0.035], [0.49, 0.50, 0.40], w.case);
-    stand(m, [0.0, 1.06, 0.02], [0.34, 0.08, 0.34], w.iron);
-    both(m, &[[0.33, 0.05, -0.215], [0.31, 0.60, -0.195], [0.27, 1.10, -0.16], [0.32, 1.50, -0.02], [0.27, 1.88, 0.02], [0.12, 2.04, 0.06]], 0.034, w.iron);
-    along(m, &[[0.0, 1.05, 0.255], [0.0, 1.40, 0.31], [0.0, 1.80, 0.26], [0.0, 2.04, 0.12]], 0.048, w.bone);
-    stand(m, [0.0, 2.025, 0.0], [0.40, 0.036, 0.38], w.iron);
-    // beside what lies folded over the roof
-    along(m, &[[0.165, 2.05, 0.125], [0.165, 2.36, 0.125]], 0.020, w.iron);
-    stand(m, [0.165, 2.34, 0.125], [0.17, 0.17, 0.035], w.iron);
-    let lit = f > 0.5;
-    for (z, n) in [(0.102, -1.0f32), (0.148, 1.0)] {
-        let c = if lit { if s.culture == 3 { hx(0xBFE4FF) } else { hx(0xFFD890) } } else { hx(0x6A665C) };
-        for (y, h) in [(2.365, 0.075), (2.455, 0.025)] {
-            if lit { m.glow(0.165 * K, y * K, (z + 0.002 * n) * K, 0.8, h * K, 0.3, "lamp_white", c) } else { m.t(0.165 * K, y * K, (z + 0.002 * n) * K, 0.8, h * K, 0.3, "porcelain", c) }
-        }
-    }
+    stand(m, [0.0, 0.0, 0.01], [0.83, 0.045, 0.67], w.iron);
+    stand(m, [0.0, 0.045, 0.02], [0.68, 0.060, 0.54], w.case);
+    stand(m, [0.0, 0.105, 0.035], [0.48, 0.32, 0.39], w.case);
+    stand(m, [0.0, 0.425, 0.042], [0.40, 0.32, 0.34], w.case);
+    stand(m, [0.0, 0.745, 0.050], [0.33, 0.29, 0.29], w.case);
+    both(m, &[[0.350, 0.05, -0.250], [0.300, 0.48, -0.225], [0.200, 1.02, -0.130], [0.300, 1.28, -0.075], [0.345, 1.55, -0.045], [0.265, 1.86, -0.020]], 0.030, w.iron);
+    both(m, &[[0.200, 1.00, -0.130], [0.130, 0.98, -0.060]], 0.026, w.iron);
+    along(m, &[[0.0, 0.92, 0.190], [0.0, 0.95, 0.250], [0.0, 1.15, 0.300], [0.0, 1.42, 0.390], [0.0, 1.66, 0.392], [0.0, 1.90, 0.325]], 0.036, w.bone);
+    along(m, &[[0.0, 1.89, 0.330], [0.105, 1.99, 0.385], [0.120, 2.385, 0.385]], 0.013, w.iron);
 }
 
-/// The signal: a mast like a shin bone, a chest to it, and the bar across on which its arms are laid down.
+/// The signal: a boot of iron, a shin, the bar across on which its blades are laid down by night, and a chest.
 pub fn head_signal(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    round(m, [0.0, 0.0, 0.0], 0.195, 0.07, w.iron);
-    round(m, [0.0, 0.07, 0.0], 0.095, 0.10, w.iron);
-    round(m, [0.0, 0.17, 0.0], 0.048, 1.68, w.iron);
-    along(m, &[[-0.90, 1.70, 0.135], [0.90, 1.70, 0.135]], 0.045, w.iron);
-    along(m, &[[0.0, 1.70, 0.135], [0.0, 1.62, 0.0]], 0.045, w.iron);
-    both(m, &[[0.88, 1.70, 0.135], [0.92, 1.76, 0.02]], 0.030, w.iron);
-    stand(m, [0.0, 1.90, 0.0], [0.24, 0.10, 0.17], w.case);
-    stand(m, [0.0, 2.00, 0.0], [0.32, 0.22, 0.22], w.case);
-    stand(m, [0.0, 1.84, 0.0], [0.13, 0.08, 0.13], w.iron);
-    round(m, [0.0, 2.21, 0.0], 0.060, 0.15, w.iron);
+    round(m, [0.0, 0.0, 0.0], 0.180, 0.036, w.iron);
+    round(m, [0.0, 0.036, 0.0], 0.084, 0.19, w.iron);
+    stand(m, [0.0, 0.22, 0.0], [0.070, 0.62, 0.064], w.bone);
+    stand(m, [0.0, 0.84, -0.005], [0.062, 0.62, 0.070], w.bone);
+    stand(m, [0.0, 1.46, 0.0], [0.075, 0.33, 0.080], w.bone);
+    both(m, &[[0.0, 1.165, -0.070], [0.30, 1.165, -0.080], [0.86, 1.185, -0.095]], 0.023, w.iron);
+    both(m, &[[0.855, 1.183, -0.094], [0.900, 1.235, -0.105]], 0.014, w.iron);
+    along(m, &[[0.0, 1.165, -0.070], [0.0, 1.165, 0.0]], 0.030, w.iron);
+    stand(m, [0.0, 1.785, 0.0], [0.140, 0.10, 0.120], w.case);
+    stand(m, [0.0, 1.880, 0.0], [0.230, 0.17, 0.180], w.case);
+    stand(m, [0.0, 2.045, 0.0], [0.330, 0.22, 0.225], w.case);
+    stand(m, [0.0, 2.260, 0.0], [0.170, 0.10, 0.140], w.case);
 }
 
 /// For the drawing-room: three claws, a column of good wood, and the rods along which the glass goes up. The table turns, and is not here.
@@ -224,14 +223,15 @@ pub fn head_till(m: &mut M, s: &Look, _: f32) {
     along(m, &[[-0.06, 0.89, 0.372], [-0.13, 1.06, 0.405], [-0.169, 1.26, 0.415], [-0.16, 1.46, 0.370], [-0.12, 1.59, 0.245]], 0.050, w.bone);
 }
 
-/// Beside a front door, let into the wall: the arch of a chest.
+/// Beside a front door: a plate on the wall, a sill, and the arch over it, like something's collar bones. The ribs before it are not here.
 pub fn door_niche(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    stand(m, [0.0, 0.0, 0.258], [0.66, 0.80, 0.036], w.case);
-    stand(m, [0.0, 0.0, 0.03], [0.46, 0.026, 0.44], w.iron);
-    both(m, &[[0.22, 0.013, -0.19], [0.27, 0.03, -0.17], [0.33, 0.22, 0.02], [0.32, 0.52, 0.04], [0.20, 0.74, 0.04], [0.0, 0.80, 0.02]], 0.036, w.iron);
-    both(m, &[[0.32, 0.30, 0.04], [0.31, 0.30, 0.25]], 0.030, w.iron);
-    both(m, &[[0.20, 0.72, 0.04], [0.20, 0.72, 0.25]], 0.030, w.iron);
+    stand(m, [0.0, 0.005, 0.267], [0.665, 0.80, 0.022], w.case);
+    stand(m, [0.0, 0.003, 0.03], [0.50, 0.012, 0.46], w.iron);
+    stand(m, [0.0, 0.004, -0.205], [0.545, 0.013, 0.070], w.iron);
+    stand(m, [0.0, 0.010, -0.176], [0.520, 0.074, 0.012], w.iron);
+    both(m, &[[0.255, 0.045, -0.170], [0.265, 0.045, 0.262]], 0.040, w.iron);
+    both(m, &[[0.280, 0.012, -0.190], [0.325, 0.16, -0.050], [0.330, 0.42, -0.020], [0.275, 0.65, -0.020], [0.135, 0.775, -0.030], [0.0, 0.812, -0.040]], 0.036, w.iron);
 }
 
 /// A pulpit in oxblood with a table of brass, and the rib of bone that goes over it. What turns behind her head like the glory behind a saint is not here.
