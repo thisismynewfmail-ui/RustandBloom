@@ -1,0 +1,16 @@
+#!/bin/bash
+# wake <run,run> [minutes]: ends (and so wakes the lead) when a builder of one of those runs has finished, when the guard has found something red that was green, when the machine has killed
+# something for want of memory, when the shared build has failed twice running, or when the time is up; and says what has happened since
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; runs=${1//,/ }; end=$(( $(date +%s) + ${2:-30}*60 ))
+done_() { local n=0; for r in $runs; do n=$((n+$(cat /root/.claude/projects/-home-user-RustandBloom/*/subagents/workflows/$r/journal.jsonl 2>/dev/null | grep -c '"type":"result"'))); done; echo $n; }
+al() { stat -c %Y $S/tb/guard/alarm 2>/dev/null || echo 0; }; asks() { wc -l < $S/tb/asks.txt 2>/dev/null || echo 0; }
+f0=$(done_); k0=$(dmesg 2>/dev/null | grep -c "Killed process"); h0=$(git -C $R rev-parse HEAD); l0=$(ls $S/tb/fail_lib_* $S/tb/fail_build_* 2>/dev/null | wc -l); a0=$(al); q0=$(asks); why="time is up"
+while [ $(date +%s) -lt $end ]; do
+  sleep 15
+  [ "$(done_)" -gt $f0 ] && { why="A BUILDER HAS FINISHED"; break; }
+  [ "$(al)" != "$a0" ] && { why="THE GUARD: something that was green is red"; break; }
+  [ "$(asks)" -gt "$q0" ] && { why="SOMEBODY ASKS FOR SOMETHING: $(tail -n +$((q0+1)) $S/tb/asks.txt | cut -c1-300)"; break; }
+  [ "$(dmesg 2>/dev/null | grep -c 'Killed process')" -gt $k0 ] && { why="KILLED FOR WANT OF MEMORY: $(dmesg | grep 'Killed process' | tail -1 | sed 's/.*Killed process/killed/' | cut -c1-60)"; break; }
+  [ "$(ls $S/tb/fail_lib_* $S/tb/fail_build_* 2>/dev/null | wc -l)" -ge $((l0+2)) ] && { why="THE SHARED BUILD HAS FAILED TWICE"; break; }
+done
+echo "$(date -u +%H:%M) $why"; git -C $R log --format='%h %ad %s' --date=format:%H:%M $h0..HEAD | cut -c1-200; $S/bin/guard show 2>/dev/null | head -12; $S/bin/how $runs | cut -c1-200; uptime; df -h /tmp | tail -1 | awk '{print $4" free"}'

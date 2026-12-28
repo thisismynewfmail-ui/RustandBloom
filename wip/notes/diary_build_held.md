@@ -1,0 +1,255 @@
+# What build_held said and did, in order (246 steps), until everything was paused on 28 December at 13:59
+
+**10:52** I'll start by reading the binding notes and what was left behind.
+- 10:52 Bash: List scratchpad notes and pictures
+- 10:52 Bash: Read working rules and frame notes
+- 10:52 Bash: Read station how-to, left-behind and interfaces notes
+- 10:52 Bash: List notes with sizes
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/24_android_bodies.md
+- 10:52 Bash: List mill pictures, helper scripts and the held play folder
+- 10:52 Bash: Read the props and machines note
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/u1.png
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/cube.png
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/eng1.png
+- 10:52 Bash: Read sections 9 onward of note 22
+- 10:52 Bash: Show git state and code sizes
+- 10:52 Bash: Read the shared build scripts and machine state
+- 10:52 Bash: See what is running on the shared machine
+- 10:52 Bash: Read the mill crate's body and rig sources
+- 10:52 Bash: Read the mill crate's score source
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/body.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/rig.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_mill/src/score.rs
+- 10:53 Bash: Read doll and squash sources
+- 10:53 Bash: Read stations table, hanger and cup
+- 10:53 Bash: Read undoer station and the picture tool
+- 10:53 Bash: Read the rest of the undoer station
+- 10:53 Bash: Read the picture tool and the movement phrases
+- 10:53 Bash: Read the bridge's mill drawing and mill studio
+- 10:53 Bash: Read the mill studio script
+
+**10:53** Now the animator itself: this is where most of my work sits.
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/mod.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/mod.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/mod.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/servo.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/servo.rs
+- 10:53 Bash: Read laid and ik sources
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/gait.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/gait.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/anim/gait.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/rig.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_core/src/droid/form.rs
+- 10:53 Bash: Read skeleton and mesh basics
+
+**10:53** Now the cast, the loose parts, and the rest of the rig's studio functions.
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/rig.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/cast.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/cast.rs
+- 10:53 Read: /home/user/RustandBloom/rust/crates/bloom_godot/src/parts.rs
+- 10:53 Bash: Read world parts and conversion helpers
+- 10:53 Bash: Read studio scripts
+- 10:53 Bash: Read the droid data model
+- 10:53 Bash: Find every use of the Hang stance
+- 10:53 Bash: Read droid data model part one
+- 10:53 Bash: Read droid data model part two
+- 10:53 Bash: Outline the reel module
+- 10:53 Bash: Read the blow handling code
+- 10:53 Bash: Read the rest of the blow handling code
+- 10:54 Bash: Read arm helpers and lowest-point code
+- 10:54 Bash: Read expression, face state and mood
+- 10:54 Bash: Read the doll exporter and the cargo files
+- 10:54 Bash: Skim the first book of stations
+- 10:54 Bash: Read the flow note
+- 10:54 Bash: Find what stations ask of held bodies
+- 10:56 Bash: Read hanging arm simulation and hair chains
+- 10:56 Bash: Read the cloth stepping code
+- 10:56 Bash: Find stance uses in the simulation
+- 10:58 Bash: Read phrases and the cuber's score
+- 10:58 Bash: Read the picture tool's stage
+- 10:58 Bash: Check tree state, play folder, shot script and load
+- 10:58 Bash: See what others are changing in the mill crate now
+- 10:58 Bash: Read how limbs are torn off and set down
+- 10:58 Bash: Read the cube press score
+- 10:59 Bash: Find prebuilt core libraries for a private bench
+- 10:59 Bash: Read the shaders for people, light and machines
+- 10:59 Bash: Read the shape structure
+- 10:59 Bash: Look at the private bench layout used before
+- 10:59 Bash: Find the dependency libraries for the lab
+- 10:59 Bash: Set up a private lab with a copy of the animation module
+- 11:00 Bash: Look at the core's module list
+- 11:00 Bash: Try compiling the animation module by itself
+- 11:00 Bash: Compile the lab and run the existing animation tests
+- 11:04 Bash: Check which animator parts can be copied
+- 11:04 Bash: Read how shapes are measured and joined
+- 11:04 Bash: Look at models, sockets and what hangs on the neck bone
+- 11:04 Bash: Read how joined and head-only shapes are measured and how weights go
+- 11:04 Bash: Read sockets and model builds
+- 11:06 Bash: Read the simulation's stance dependent lines and the puppet
+- 11:06 Bash: Read boards, dice helpers and affect
+
+**11:07** Now I have what I need. Let me write the core module in my lab copy.
+- 11:11 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/held/lab/src/anim/held.rs
+- 11:12 Bash: Wire the new module into the lab copy and compile
+- 11:14 Bash: Fix borrow errors and read the new contract
+- 11:16 Bash: Build the machine crate for the lab and read its renderer
+- 11:16 Bash: Read the rest of the renderer and current Held
+- 11:18 Bash: Write the lab picture tool and compile it
+- 11:18 Bash: Draw the first picture of a held android
+- 11:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/a1.png
+- 11:19 Bash: Draw a struggling android in the suspension frame, twelve moments
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/h1.png
+- 11:19 Bash: Run each class through seven seconds of struggle in the frame
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/h_basic.png
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/h_fembot.png
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/h_nandroid.png
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/h_labor.png
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/h_misc.png
+- 11:19 Bash: Look closely at the dismantling bay with an awake and an unpowered fembot
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/u1.png
+- 11:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/u2.png
+- 11:20 Bash: Draw a film strip of a struggling nandroid without the machine
+- 11:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/f1.png
+- 11:20 Bash: Add a bench for single efforts and draw kicks, running, curling and prying
+- 11:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/e1.png
+- 11:21 Bash: Draw limp bodies upright, lying, askew and folded
+- 11:21 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/l.png
+- 11:23 Bash: Write the tests for held bodies and compile them in the lab
+- 11:23 Bash: Fix the two type errors in the tests and compile again
+- 11:23 Bash: See what has changed in the notes and the tree meanwhile
+- 11:24 Bash: Read the new mask file and what changed in the animation module
+- 11:24 Bash: Run the held tests in the background and see the latest commits
+- 11:24 Bash: Read what a colleague changed in the android forms
+- 11:24 Bash: Read what changed in the bridge and the machine crate
+- 11:24 Bash: Read the new heads file of the bridge, first half
+- 11:24 Bash: Read the rest of the bridge changes
+- 11:24 Bash: Look at the test results and re-read the interface note and rules
+- 11:24 Bash: Read the rest of the machine crate changes and the test results
+- 11:24 Bash: See the crate manifests as they are now
+- 11:25 Bash: Check on the running tests
+- 11:25 Bash: Re-read the held module, first part
+- 11:26 Bash: Re-read the held module, second part
+- 11:26 Bash: Re-read the held module, third part
+- 11:26 Bash: Re-read the held module, fourth part
+- 11:26 Bash: Read the failures of the first test run
+- 11:27 Bash: See who uses standing and walking in machines, and the current body contract
+- 11:27 Bash: Re-read how the plain dolls hold their feet
+- 11:27 Bash: See how box figures are bent and who uses the new mask fields
+- 11:28 Bash: List functions and uses of special stances in the animator
+- 11:28 Bash: Re-read my wiring script
+- 11:28 Bash: Bring the lab copy of the animation module up to date and re-read the face code
+- 11:28 Bash: Re-read the update function of the animator
+- 11:30 Bash: Rework how the back settles, how limbs bend, and how somebody is seized and let go of; compile
+- 11:31 Bash: Look at how lying heads are placed and at the limb solver
+- 11:32 Bash: Share the neck helper and compile again
+- 11:33 Bash: Run the held tests again after the rework
+- 11:34 Bash: Look into which joints jump, and why
+- 11:36 Bash: Soften joint limits and speeds, let the back settle longer, and test again
+- 11:37 Bash: Keep the hinge of each limb instead of the bend direction, then look into the worst jumps
+- 11:39 Bash: Keep hinges near their natural direction, and test again
+- 11:42 Bash: Compare what falls with what is seen at the worst jumps
+- 11:44 Bash: Show limbs exactly as they fall and limit how fast a back moves, then test
+- 11:46 Bash: Limit all movement of free limbs, add friction, and look at the remaining jumps
+- 11:48 Bash: See how scores let go, soften the release in the test, and measure again
+- 11:50 Bash: See what still moves on somebody who is off
+- 11:51 Bash: Find every conversion between world and body space
+- 11:52 Bash: Measure hanging limbs from near by, add dry friction, and test again
+- 11:54 Bash: Look at the labour robot that will not hang still
+- 11:56 Bash: Print the back of the labour robot over time and re-read the motors of the trunk
+- 11:57 Bash: Re-read how a head turns to what it looks at
+- 11:57 Bash: Keep the chest of whoever is off out of their looking about; test again
+- 11:57 Bash: Bring the picture tool up to date with the shared mask type
+- 12:02 Bash: Draw strips of wrenching, arching, twisting and warding
+- 12:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/e2.png
+- 12:02 Bash: Draw the dismantling bay and the neck cup with real androids
+- 12:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/u3.png
+- 12:02 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/c1.png
+- 12:03 Bash: Run all animation tests in the background and re-read the android forms
+- 12:03 Bash: Re-read how loose parts are drawn in the bridge
+- 12:03 Bash: Compare where a neck ends on a whole android and on a lone head
+- 12:03 Bash: See which parts the stations take off, and what the deeds are now
+- 12:03 Bash: Re-read the contract of the machine crate
+- 12:03 Bash: Check on the whole animation test run
+- 12:05 Bash: Write the two-way conversion as a core module, let feet stand on a floor, and re-read how scores say who is held
+- 12:05 Bash: See the newest fields of the contract between machine and body
+- 12:05 Bash: See who has touched the files I own since this morning
+- 12:05 Bash: Re-read the places where a floor under somebody's feet has to be told
+- 12:05 Bash: Tell scores and bodies of a floor under somebody's feet, and compile the machine crate
+- 12:10 Bash: Let hands be shut and parts go numb, use the new module in the picture tool, compile both
+- 12:15 Bash: Read the whole run and test the new pieces
+- 12:17 Bash: Find every place outside the animator that a new stance touches
+- 12:17 Bash: Hold a hand by its knuckles exactly, and drop my debugging tests
+- 12:17 Bash: Read each place that has to know of the new stance
+- 12:17 Bash: Let a loose part be shown in any bend and measured from its joint
+- 12:18 Bash: Check that the tree has not moved, then compile and test the last changes in the lab
+- 12:20 Bash: See what changed in the tree and mend the test's reach
+- 12:23 Bash: Hand the animation part in to the tree and start the shared compile check
+- 12:23 Bash: Re-read the rig of people, first half
+- 12:23 Bash: Re-read the rig of people, second half
+- 12:24 Bash: See whether the shared build has finished
+- 12:24 Bash: Re-read the sheet that machines are drawn from
+- 12:24 Bash: See how loose limbs and blocks belong to a score
+- 12:24 Bash: See how the machine crate itself shows bodies and things at a moment
+- 12:24 Bash: Re-read bits, the studio's machine show and its scripts
+- 12:25 Bash: Re-read how people are kept and drawn, first part
+- 12:25 Bash: Re-read the loop that draws everybody
+- 12:26 Bash: See how people are lit and what the machine crate says of who is left
+- 12:26 Bash: Let a head come off without a jump, measure people by what they are made of, and test it
+- 12:28 Bash: Hand in the updated animation files, and teach the bridge about joints, missing parts and parts drawn apart
+- 12:29 Bash: Write the module that draws whoever a machine has hold of, in one piece or several
+- 12:30 Bash: Tidy the new module and wire it into the bridge
+- 12:30 Bash: Re-read the station interface that the studio has to fill in
+- 12:31 Bash: Write the studio's machine with real androids in it
+- 12:32 Bash: Hand in the studio's machine show and its script
+- 12:32 Bash: See where the shared builds stand
+- 12:32 Bash: Read the errors of the last shared build
+- 12:32 Bash: Queue the library build and re-read the rest of the cast
+- 12:33 Bash: Give the cast a hook for whoever a machine has hold of
+- 12:33 Bash: Two small corrections in the cast, then look at the queue
+- 12:33 Bash: Rebuild the machines and the picture tool in the lab from the newest tree
+- 12:42 Bash: Look at the state of the queue and the machine
+- 12:42 Bash: Draw a labour robot in the frame and a fembot at the draining station
+- 12:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/k1.png
+- 12:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/k2.png
+- 12:43 Bash: See what keeps the shared build from compiling now
+- 12:43 Bash: Hold everybody who was born against the version before my changes, bone for bone
+- 12:47 Bash: Let the picture tool list the deeds of a score
+- 12:48 Bash: Draw the moment at which an arm comes off, picture by picture
+- 12:48 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/o1.png
+- 12:49 Bash: Re-read how the machine crate folds somebody
+- 12:49 Bash: Check the folded pose against the press, joint for joint
+- 12:52 Bash: Loosen that comparison to what matters, and keep asking for the shared builds in the background
+- 12:53 Bash: Hand in the test, and proofread the drawing module
+- 12:53 Bash: See what colleagues have built onto my module
+- 12:53 Bash: See what has changed in the studio's machine show and who uses the cast's hook
+- 12:53 Bash: Look at the build queue again
+- 12:53 Bash: Compare the lab's animation module with the tree's
+- 12:54 Bash: Add tests for being seized, a trunk alone, numb limbs and threads; and say what Held means when nobody has said more
+- 12:56 Bash: Let the works of whoever has just been seized set in gradually, mend a test, run both
+- 12:58 Bash: Let hinges, hands and feet begin from how they were, then test
+- 13:01 Bash: Hand the module in again and run all of its tests once more
+- 13:03 Bash: Look at the build queue again
+- 13:04 Bash: See whether a face that copies another is seen to by anybody, and how the works use my interface
+- 13:04 Bash: Take the light for whoever is in a machine from where their chest is
+- 13:05 Bash: See whether androids have fears of their own that the struggle could follow
+- 13:05 Bash: Re-read the picture script and check the queue
+- 13:05 Bash: Let the hands of a trunk go on for some seconds after the head is off
+- 13:06 Bash: Make that safer to borrow, and wait a little for the build
+- 13:08 Bash: Re-read how the studio fills a machine
+- 13:08 Bash: Put only heads into what has somebody by the neck, and look at the queue
+- 13:08 Bash: Proofread the studio's machine show
+- 13:09 Bash: Make the studio's builder of androids visible to its neighbours, and look at the queue
+- 13:09 Bash: Check which version of my files the running build has
+- 13:09 Bash: Wait for the library build
+- 13:17 Bash: Draw a labour robot being taken apart and somebody who is off, in the lab
+- 13:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/r1.png
+- 13:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/held/pics/r2.png
+- 13:17 Bash: Wait for the shared builds
+- 13:26 Bash: Wait on for the shared builds
+- 13:36 Bash: Read the two errors in the bridge
+- 13:36 Bash: Mend my error, and see whether the other one has been mended
+- 13:36 Bash: Check the neighbour's borrow and wait for the next build
+- 13:43 Bash: See whether any library has been built since, and what the newest errors are
+- 13:43 Bash: Go on asking for builds for as long as it takes
+- 13:44 Bash: Rebuild the lab's machines in the background while waiting
+- 13:52 Bash: Wait on

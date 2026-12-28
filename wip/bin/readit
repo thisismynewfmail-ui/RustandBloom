@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+# readit: has each builder read the newest instruction, and what have they done in the last minutes?   readit [how many lines] [since HH:MM]
+import json,glob,os,sys
+n=int(sys.argv[1]) if len(sys.argv)>1 else 5; since=sys.argv[2] if len(sys.argv)>2 else '22:03'
+B='/root/.claude/projects/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/subagents/workflows/'
+for run in ('wf_1939a707-cc7','wf_57363d67-c1e'):
+    done_=set()
+    for l in open(B+run+'/journal.jsonl'):
+        try: j=json.loads(l)
+        except ValueError: continue
+        if j.get('type')=='result': done_.add(j.get('agentId'))
+    for f in sorted(glob.glob(B+run+'/agent-*.jsonl')):
+        m=json.load(open(f[:-6]+'.meta.json')); who=m.get('label') or m.get('description')
+        a=os.path.basename(f)[6:-6]
+        if a in done_ or 'entry' in who: continue
+        read=False; done=[]
+        with open(f,'rb') as h:
+            h.seek(max(0,os.path.getsize(f)-2500000)); L=h.read().decode('utf8','replace').split('\n')[1:]
+        for l in L:
+            try: j=json.loads(l)
+            except ValueError: continue
+            t=j.get('timestamp','')[11:16]
+            c=j.get('message',{}).get('content')
+            if isinstance(c,str): continue
+            for p in c or []:
+                if p.get('type')=='tool_result' and t>='22:03' and 'Stop rebuilding what is done' in json.dumps(p.get('content')): read=read or t
+                if t<since: continue
+                if p.get('type')=='tool_use': i=p['input']; done.append(f"{t} {(i.get('description') or i.get('file_path') or i.get('command') or '')[:190]}".replace('\n',' '))
+                if p.get('type')=='text' and j.get('type')=='assistant': done.append(f"{t} SAYS {p['text'][:400]}".replace('\n',' '))
+        print('==',who,'| has read it:',read or 'NOT YET'); [print('    ',d) for d in done[-n:]]
