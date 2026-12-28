@@ -9,6 +9,7 @@
 //!   mill line out.png way=rail|chute|cups|pipe|gullet
 //!   mill time                   how long it takes to work out where everything is
 //!   mill cube out.png [doll=nan,labor] [has=63,15,3,1] [size=300x300] [yaw=30] [k=0,0.4,0.8,1]    what the cube makes of somebody, from outside to shut
+//!   mill all out.png [ids..] [cols=7] [size=300x260] [at=0.4] [option=0] [house=0] [idle=1]    every machine side by side
 //!   mill check [station]        what is wrong with them
 //!
 //! Without `t` it is shown at `n` moments from beginning to end. Dolls are real androids; `cargo run -p bloom_core --example doll -- folder` writes them, and
@@ -252,6 +253,35 @@ fn main() {
                 return;
             }
             std::fs::write(words[2], out.png()).expect("somewhere to write to");
+        }
+        "all" => {
+            // every machine there is, side by side, a third of the way into what is asked of it
+            let ids: Vec<&Make> = station::ALL.iter().filter(|m| words.len() < 3 || words[2..].contains(&m.id)).collect();
+            let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((300, 260));
+            let cols = (n("cols", 7.0) as i32).min(ids.len() as i32).max(1);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let out = std::sync::Mutex::new(Picture::new(w * cols, h * ((ids.len() as i32 + cols - 1) / cols), [0, 0, 0, 255]));
+            let doll = Doll::load(&format!("{}/{}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()), o.get("doll").copied().unwrap_or("nan")));
+            std::thread::scope(|sc| for _ in 0..3 { sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(m) = ids.get(i) else { return };
+                let spec = Spec { long: 6.5, house: n("house", 0.0) as u8, ..Default::default() };
+                let rig = m.rig(&spec);
+                let figure = doll.as_ref().map(|d| d.figure.clone()).unwrap_or_else(|| Figure::new(1.7));
+                let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: 63, tall: figure.build.tall, grade: 4, awake: true, cruel: 0.6, fight: 0.6, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), many: 0b10110111, ..Default::default() };
+                let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
+                let t = score.as_ref().map_or(3.0, |s| s.long) * n("at", 0.4);
+                let now = Now { rate: 1.0, eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() };
+                let rails = rails(&rig, spec.house);
+                let fine = doll.as_ref().map(|d| d.finer(0.05));
+                let st = Stage { rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
+                let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
+                let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::mill() };
+                let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);
+                q.note(4, 4, m.id, 2);
+                out.lock().unwrap().stamp(&q, i as i32 % cols * w, i as i32 / cols * h);
+            }); });
+            std::fs::write(words[1], out.into_inner().unwrap().png()).expect("somewhere to write to");
         }
         "trace" => {
             // where an arm is, picture by picture: for finding out why it jumps

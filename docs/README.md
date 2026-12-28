@@ -55,6 +55,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 [what is remembered](systems/lore.md) ·
 [how each people dresses a wall](systems/facades.md) ·
 [what only one people builds](systems/own-structures.md) ·
+[machines that move, and take hold of somebody](systems/machines-that-move.md) ·
 [where androids are made, kept and taken apart](systems/androids-places.md) ·
 [places that grow, and new ones](systems/settlements.md) ·
 [explorers](systems/explorers.md) ·

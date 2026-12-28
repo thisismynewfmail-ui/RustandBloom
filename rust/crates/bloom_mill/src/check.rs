@@ -122,6 +122,13 @@ fn heads(m: &Make, rig: &Rig, f: &Frame, who: &[Body], said: &str) -> Vec<String
 
 /// Everything that is wrong with a station, in words.
 pub fn station(m: &Make) -> Vec<String> {
+    looked_at(m, &[0, 1, 2, 3], 1.0)
+}
+/// The same with one sort of person for each option, and three times as few looks: a twentieth of the work, for whoever asks after all of them at once.
+pub fn quick(m: &Make) -> Vec<String> {
+    looked_at(m, &[], 3.0)
+}
+fn looked_at(m: &Make, seeds: &[u64], coarse: f32) -> Vec<String> {
     let spec = Spec { long: 6.0, ..Default::default() };
     let rig = m.rig(&spec);
     let mut bad = floating(&rig);
@@ -135,7 +142,8 @@ pub fn station(m: &Make) -> Vec<String> {
     if rig.triangles() > 60_000 { bad.push(format!("{} triangles are too many", rig.triangles())); }
     if rig.w > 2048 || rig.h > 2048 { bad.push(format!("its painting is {}x{}", rig.w, rig.h)); }
     for (o, name) in m.options.iter().map(|o| o.id).enumerate() {
-        for seed in 0..4u64 {
+        let one = [o as u64 % 4];
+        for seed in if seeds.is_empty() { &one[..] } else { seeds }.iter().copied() {
             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
             let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, at: Vec3::new(0.6, 1.5, -2.0), ..Default::default() };
             let s = (m.score)(&rig, &spec, &j);
@@ -151,7 +159,7 @@ pub fn station(m: &Make) -> Vec<String> {
             }
             let mut last: Option<Frame> = None;
             // (what takes a minute is looked at half as often)
-            let step = if s.long > 30.0 { 1.0 / 15.0 } else { 1.0 / 30.0 };
+            let step = coarse * if s.long > 30.0 { 1.0 / 15.0 } else { 1.0 / 30.0 };
             let jump = 0.75 * step * 30.0;
             let mut said = 0;
             for i in 0..(s.long / step) as usize {
@@ -207,9 +215,25 @@ mod tests {
             }
         }
     }
+    /// All of them, a few at a time.
+    fn every(f: impl Fn(&crate::station::Make) -> Vec<String> + Sync) {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let bad = std::sync::Mutex::new(vec![]);
+        std::thread::scope(|sc| for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get().min(4)) { sc.spawn(|| while let Some(m) = ALL.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+            let v = f(m);
+            bad.lock().unwrap().extend(v.into_iter().map(|b| format!("{}: {b}", m.id)));
+        }); });
+        let bad = bad.into_inner().unwrap();
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
     #[test]
     fn there_is_nothing_wrong_with_any_station() {
-        let bad: Vec<String> = crate::station::ALL.iter().flat_map(|m| super::station(m).into_iter().map(|b| format!("{}: {b}", m.id))).collect();
-        assert!(bad.is_empty(), "{}", bad.join("\n"));
+        every(super::quick);
+    }
+    /// Every option with four sorts of people, thirty times a second: some minutes (`mill check` does it for one).
+    #[test]
+    #[ignore]
+    fn there_is_nothing_wrong_with_any_station_at_any_moment() {
+        every(super::station);
     }
 }
