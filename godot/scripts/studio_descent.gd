@@ -83,6 +83,7 @@ static func run(game: Node, world: BloomWorld, l: Dictionary, a: Dictionary) -> 
 			# ---- what is heard
 			if a.has("ear"):
 				most = maxi(most, _hears(mill, now, room, heard, hums))
+	print("how light it is before the eye, and how far that is open: ", world.sky.eye())
 	if a.has("cost"):
 		print("floor   frames   works, ms a frame   the longest   people, ms a frame")
 		for f in floors:

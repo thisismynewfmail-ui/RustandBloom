@@ -115,6 +115,8 @@ struct Manner {
     /// how a limb gets to where it is thrown: swings a second, how soon they die down, and the most degrees in a second
     limb: [f32; 3],
 }
+/// How far a thigh goes from hanging straight down, and a shin, under a skirt, radians.
+const HEM: [f32; 2] = [0.34, 0.80];
 /// In the order of `Class`.
 const MANNERS: [Manner; 5] = [
     // one thing after another, each at one speed, each to its end: it is trying them all
@@ -1244,8 +1246,12 @@ impl Animator {
             if let Some((at, w)) = joint {
                 u = part_way(u, (at - root).normalize_or(u), w);
             }
+            // (under a skirt legs stay together, and under it, whatever has hold of them and whatever they do about it: nobody's skirt goes up in here)
+            let hem = if !arm && self.cloth.is_some() && fold < 0.3 { Some(base * Vec3::NEG_Y) } else { None };
+            if let Some(d) = hem { u = towards(d, u, HEM[0]); }
             let mid = root + u * ru.length();
             v = part_way(v, (there_ - mid).normalize_or(v), if firm > 0.0 { ease(firm) } else { 0.0 });
+            if let Some(d) = hem { v = towards(d, v, HEM[1]); }
             let end = mid + v * rl.length();
             let l = {
                 let f = beside(hinge.cross(u), u).normalize_or(folds_to(u));
@@ -1591,6 +1597,33 @@ mod tests {
         }
         assert!(n > 40, "{n}");
         assert!(bad.is_empty(), "{} of them:\n  {}", bad.len(), bad.join("\n  "));
+    }
+
+    /// Whoever wears a skirt keeps it where it is: clamps that pull their legs apart and up, and all they do about it themselves, lift neither thigh by more than a step on a stair does.
+    #[test]
+    fn nobodys_skirt_goes_up_in_here() {
+        let mut r = Rng::new(31);
+        let mut n = 0;
+        for class in Class::ALL {
+            let (c, d) = (Cast::of(&crate::droid::founder(class, &mut r)), Droid::new(class, 0, &mut r));
+            let mut s = Figure::of(&d, c, 1.0).shape();
+            s.drape = Some(crate::body::drape::Drape { from: 13.0, len: 14.0, flare: 0.6, stiff: 0.5, under: [0.0; 2], bell: false });
+            let (mut a, m) = (Animator::new(s, Style::of(false, 0.5, 0.4, 0.6), true, 5), Make::of(&d, &c));
+            if a.cloth.is_none() || !a.has_leg(0) || !a.has_leg(1) || a.plan.way == Way::Roll { continue; }
+            n += 1;
+            let seat = somewhere(n);
+            let pin = |on: B, x: f32, y: f32, z: f32| Pin { on, off: Vec3::ZERO, at: seat.transform_point3(Vec3::new(x, y, z)), firm: 1.0 };
+            let pins = vec![pin(B::FootL, -0.9, -0.2, -0.3), pin(B::FootR, 0.5, 0.1, -0.9)];
+            for (fight, pins) in [(0.0, pins.clone()), (1.0, pins), (1.0, vec![])] {
+                let mut most = 0.0f32;
+                go(&mut a, &m, 5.0, &mut |_| Hold { seat, pins: pins.clone(), fight, ..Default::default() }, &|_| {}, &mut |a, _| {
+                    let down = a.frames.rot(B::Pelvis) * Vec3::NEG_Y;
+                    for side in [-1.0f32, 1.0] { let [t, k, ..] = B::leg(side); most = most.max((a.frames.pos(k) - a.frames.pos(t)).angle_between(down)); }
+                });
+                assert!(most < HEM[0] + 0.12, "{}: a thigh goes up {:.0} degrees with {} clamps, and {fight} of them fights it", class.name(), most.to_degrees(), pins.len());
+            }
+        }
+        assert!(n > 0, "nobody wears a skirt");
     }
 
     /// Whole or in pieces, on, off or worn out, held upright, askew, lying or on their heads, torn at from all sides and carried about: every bone is as long as it was, and

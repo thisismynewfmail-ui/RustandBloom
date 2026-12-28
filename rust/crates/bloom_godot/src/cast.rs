@@ -462,6 +462,10 @@ impl Cast {
         }
         Some((t, d.now.make?))
     }
+    /// Is there nothing before them, as far as one has looked?
+    pub fn in_sight(&self, id: Id) -> bool {
+        self.dolls.get(&id).is_some_and(|d| d.walled < 2 && !d.hidden)
+    }
     /// Which parts there are of them as they are drawn just now, a bit for each (`droid::Seat`).
     pub fn has(&self, id: Id) -> u8 {
         self.dolls.get(&id).map_or(0, |d| d.rig.bind().has())

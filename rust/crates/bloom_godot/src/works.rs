@@ -928,7 +928,8 @@ impl House {
 }
 /// Somebody has been in two places within one picture: for whoever tries all this out, that is written down.
 fn tells(cast: &Cast, were: &mut FxHashMap<Id, Vec3>, dt: f32) {
-    let now: FxHashMap<Id, Vec3> = cast.milled.iter().filter_map(|(id, m)| Some((*id, m.room.transform_point3(cast.bodies.get(id)?.pos(if m.held.neck { J::Neck } else { J::Seat }))))).collect();
+    // (of whoever nobody sees, or who is far off, one hears where they are only now and then)
+    let now: FxHashMap<Id, Vec3> = cast.milled.iter().filter(|(id, m)| m.every <= 1 && cast.in_sight(**id)).filter_map(|(id, m)| Some((*id, m.room.transform_point3(cast.bodies.get(id)?.pos(if m.held.neck { J::Neck } else { J::Seat }))))).collect();
     for (id, p) in &now {
         if let Some(w) = were.get(id).filter(|w| p.distance(**w) > 0.12 + 4.0 * dt) { godot_print!("{id:x} jumps {:.2} m, from {w:.2} to {p:.2}, neck {}", p.distance(*w), cast.milled[id].held.neck); }
     }
