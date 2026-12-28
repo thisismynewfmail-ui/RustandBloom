@@ -12,13 +12,14 @@
 
 use super::course::{busy, layout, Machine};
 use super::numbers::*;
-use super::{ends, landings, platforms, within};
+use super::{ends, grow, landings, platforms, within};
 use crate::civ::canvas::*;
 use crate::civ::own::kit::Work;
 use crate::rng::hash01;
 use crate::world::block::*;
 use bloom_mill::lights::Fixture;
 use glam::{Affine3A, IVec3, Quat, Vec3};
+use rustc_hash::FxHashSet;
 use std::sync::OnceLock;
 
 /// What sort of light it is.
@@ -49,8 +50,9 @@ pub enum Make {
     Letters,
     /// on a pole in the yard
     Pole,
-    /// what burns down there, and shows in the front: an eye in the gable, or a slit from the ground to the roof
+    /// what burns down there, and shows in the front: an eye in the gable, or a slit from the ground to the roof; and in the tall windows of the hall
     Eye,
+    Panes,
     /// out of the top of the stack; out of a flare
     Crown,
     Flare,
@@ -85,9 +87,10 @@ impl Make {
             Make::Bulb => s(AMBER, 0.9, 6.0, 0.6, 0.0),
             Make::Door => s(CARBIDE, 0.6, 5.0, 0.6, 0.0),
             Make::Lip => s(AMBER, 0.5, 4.0, 0.0, 0.0),
-            Make::Letters => s(if kuro { AMBER } else { CARBIDE }, 0.7, 9.0, 0.0, 0.0),
+            Make::Letters => s([1.0, 0.16, 0.06], 0.8, 9.0, 0.0, 0.1),
             Make::Pole => s(AMBER, 1.0, 9.0, 0.0, 0.2),
             Make::Eye => s(FIRES, 1.6, 24.0, 0.0, 0.7),
+            Make::Panes => s(FIRES, 0.5, 9.0, 0.0, 0.5),
             Make::Crown => s(FIRES, 2.6, 40.0, 0.0, 1.0),
             Make::Flare => s(FIRES, 1.8, 30.0, 0.0, 1.0),
         }
@@ -104,7 +107,8 @@ impl Make {
             Make::Crack => MAGMA,
             Make::Tube => st(LAMP_TUBE, shape::SLAB_TOP),
             Make::Bulb => st(LAMP_WARM, shape::SLAB_TOP),
-            Make::Letters => if kuro { NEON_BAR_AMBER } else { LAMP_WARM },
+            Make::Letters => TUBE_I,
+            Make::Panes => PANES_LIT,
         }
     }
 }
@@ -153,7 +157,7 @@ const BASKETS: [&[(i32, i32, i32, &str)]; 2] = [
     ],
     &[
         (-35, 5, 2, "the end of the deck, by the stair"), (-35, 22, 24, "the way in from the far stair"),
-        (-41, 6, 13, "the lever of the jaws"), (-41, 6, 20, "the lever of the shredder"), (-41, 14, 8, "the lever of the mangle"), (-41, 20, 10, "the way to the hoist"), (-41, 20, 19, "the lever of the cuber"),
+        (-41, 6, 13, "where the throat of the hopper comes down"), (-41, 19, 13, "the lever of the jaws"), (-41, 6, 20, "the lever of the shredder"), (-41, 14, 8, "the lever of the mangle"), (-41, 20, 10, "the way to the hoist"), (-41, 20, 19, "the lever of the cuber"),
         (-41, 5, 2, "the end of the deck, by the stair"), (-41, 24, 21, "the way in from the far stair"),
         (-47, 4, 4, "the way in from the stair"), (-47, 12, 11, "the lever of the magnet"), (-47, 18, 19, "the lever of the wheel"), (-47, 16, 23, "the lever of the ladle"), (-47, 8, 25, "the lever of the furnace"),
         (-47, 16, 25, "the lever of the forge"),
@@ -164,7 +168,7 @@ const BASKETS: [&[(i32, i32, i32, &str)]; 2] = [
 pub fn lamps(house: u8) -> &'static [Lamp] {
     static BOTH: [OnceLock<Vec<Lamp>>; 2] = [const { OnceLock::new() }; 2];
     let n = house.min(1);
-    BOTH[n as usize].get_or_init(|| { let mut l = List { h: super::house(n), v: vec![] }; l.below(); l.fires(); l.front(); l.v })
+    BOTH[n as usize].get_or_init(|| { let (h, walls) = (super::house(n), walls(n)); let walked = super::course::on_foot(h, &walls, layout(n)).into_iter().collect(); let mut l = List { h, v: vec![], walls, walked }; l.below(); l.fires(); l.gloom(); l.front(); l.v })
 }
 /// Where the chain goes up through the shaft on which pots of slag hang (`bloom_mill::lights::pot`): the middle of the wheel at its top, and how many metres under that the other one is. So much goes to and fro in
 /// a shaft that there is hardly a place in it where nothing crosses from the pit to the lid: it goes up where there is the longest way up without anything in it, as near to the middle as that is. Nothing, if
@@ -199,9 +203,25 @@ pub fn slag(house: u8) -> Option<(Vec3, f32)> {
         best.map(|b| (b.1, b.2))
     })
 }
+/// The house before anything has been cut and before any lamp hangs in it: for whoever wants to know where there is a wall.
+fn walls(n: u8) -> Canvas {
+    use crate::civ::own::machina::{RECLAIM_YARD, RECYCLER};
+    use crate::civ::style::{style_as, KURO, METRO};
+    let h = super::house(n);
+    let (arch, culture) = if n == 1 { (RECLAIM_YARD, KURO) } else { (RECYCLER, METRO) };
+    let o = crate::civ::plan::Order { arch, culture, tier: 2, seed: 7, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None };
+    let mut r = crate::rng::Rng::new(5);
+    let style = style_as(culture, 2, 0, 3);
+    let mut k = Work::new(&o, &style, h.w, h.d, &mut r);
+    super::bare(&mut k, h, layout(n));
+    std::mem::replace(&mut k.c, Canvas::new(1, 1, 1, 1))
+}
 struct List {
     h: &'static House,
     v: Vec<Lamp>,
+    walls: Canvas,
+    /// where people go by on their way from the street to a desk
+    walked: FxHashSet<(i32, i32, i32)>,
 }
 impl List {
     fn add(&mut self, make: Make, floor: i32, of: &'static str, way: Vec3, cells: impl IntoIterator<Item = (i32, i32, i32, State)>, why: &'static str) {
@@ -240,7 +260,7 @@ impl List {
         let n = (is.long() / 0.5).ceil() as i32;
         [(0.0f32, 0.0f32), (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().all(|(x, z)| {
             let e = q + Vec3::new(x * is.broad(), 0.0, z * is.broad());
-            self.ceiling(e - Vec3::Y * 0.5) == Some(q.y) && (0..=n).all(|i| !full.contains(&(e - Vec3::Y * (0.05 + (i as f32 * 0.5).min(is.long()))).floor().as_ivec3()))
+            self.ceiling(e - Vec3::Y * 0.5) == Some(q.y) && (0..=n).all(|i| { let c = (e - Vec3::Y * (0.05 + (i as f32 * 0.5).min(is.long()))).floor().as_ivec3(); !full.contains(&c) && matches!(self.walls.get(c.x, c.y, c.z), AIR) })
         })
     }
     /// The lamp over a machine: as near as may be to where one stands who sees the face of whoever is in it, and turned to them.
@@ -316,9 +336,48 @@ impl List {
             self.thing(Make::Landing, y, "", Fixture::Cage, hook, "nobody is to break their neck");
         } }
     }
+    /// The square nearest to one down there on which something can stand and be in nobody's way: a whole floor under it, nothing that goes by, no machine and nobody's desk there or right beside it.
+    fn ground(&self, f: i32, x: i32, z: i32) -> Option<(i32, i32)> {
+        let h = self.h;
+        let full = busy(h.number());
+        let floor = |x: i32, z: i32| x > 0 && z > 0 && x < h.w - 1 && z < h.d - 1 && !full.contains(&IVec3::new(x, f, z)) && !h.stairs.iter().any(|(r, _)| within((r.0 - 2, r.1 - 1, r.2 + 2, r.3 + 1), x, z))
+            && if f == h.hall { !within(grow(h.pit(), 1), x, z) } else { platforms(h, f).iter().any(|r| within(*r, x, z)) && !within(h.hoist, x, z) && !within(h.riser, x, z) };
+        let air = |x: i32, y: i32, z: i32| self.walls.get(x, y, z) == AIR;
+        let ok = |x: i32, z: i32| floor(x, z) && (1..=3).all(|y| !full.contains(&IVec3::new(x, f + y, z)) && air(x, f + y, z)) && DIR.iter().all(|(a, b)| floor(x + a, z + b)) && DIR.iter().filter(|(a, b)| (1..=2).all(|y| !full.contains(&IVec3::new(x + a, f + y, z + b)))).count() >= 2;
+        let mut near: Vec<(i32, i32)> = (-7..=7).flat_map(|a| (-7..=7).map(move |b| (a, b))).collect();
+        near.sort_by_key(|(a, b)| a * a + b * b);
+        // (nor does it stand where people have to go by, or beside another)
+        let alone = |x: i32, z: i32| self.v.iter().all(|l| l.make != Make::Brazier || l.floor != f || (l.at.x - x as f32 - 0.5).hypot(l.at.z - z as f32 - 0.5) > 1.6);
+        // (if there is nothing else, where they do go by, but have room to go round it)
+        let round = |x: i32, z: i32| (-1..=1).flat_map(|a| (-1..=1).map(move |b| (x + a, z + b))).filter(|(x, z)| floor(*x, *z) && (1..=2).all(|y| !full.contains(&IVec3::new(*x, f + y, *z)) && air(*x, f + y, *z))).count() >= 7;
+        let near: Vec<(i32, i32)> = near.into_iter().map(|(a, b)| (x + a, z + b)).filter(|(x, z)| ok(*x, *z) && alone(*x, *z)).collect();
+        near.iter().find(|(x, z)| !self.walked.contains(&(*x, f, *z))).or_else(|| near.iter().find(|(x, z)| round(*x, *z))).copied()
+    }
+    /// Whoever works a lever, and whoever looks on, has some light at least: where nothing else is near enough there stands another basket, or under a ceiling there hangs another lamp behind bars.
+    fn gloom(&mut self) {
+        let h = self.h;
+        let l = layout(h.number());
+        for m in l.machines.iter().filter(|m| !m.make.is_empty() && m.floor < 0) { for (p, why) in [(m.hand(), "whoever works it sees what they do"), (m.watch(), "whoever comes to look on sees where they stand")] {
+            let p = p + Vec3::Y;
+            if self.v.iter().flat_map(|l| &l.blocks).any(|(c, s)| { let q = c.as_vec3() + 0.5; let d = (q - p).abs(); d.y < 4.0 && d.x + d.y + d.z < crate::world::block::block(*s).light.0 as f32 - 4.5 }) { continue; }
+            if (m.floor as i32) < *h.decks.last().unwrap() {
+                let Some((x, z)) = self.ground(m.floor as i32, p.x.floor() as i32, p.z.floor() as i32) else { continue };
+                self.thing(Make::Brazier, m.floor as i32, m.id, Fixture::Basket, Affine3A::from_translation(Vec3::new(x as f32 + 0.5, m.floor as f32 + 1.0, z as f32 + 0.5)), why);
+                continue;
+            }
+            let Some(top) = self.ceiling(p) else { continue };
+            let mut near: Vec<Vec3> = (-9..=9).flat_map(|a| (-9..=9).map(move |b| Vec3::new(p.x + a as f32 * 0.45, top, p.z + b as f32 * 0.45))).collect();
+            near.sort_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)));
+            let at = near.into_iter().find(|q| self.room(Fixture::Cage, *q));
+            if let Some(q) = at { self.thing(Make::Stair, m.floor as i32, m.id, Fixture::Cage, Affine3A::from_translation(q), why); }
+        } }
+    }
     fn fires(&mut self) {
         let h = self.h;
-        for (f, x, z, why) in BASKETS[h.number() as usize] { self.thing(Make::Brazier, *f, "", Fixture::Basket, Affine3A::from_rotation_translation(Quat::from_rotation_y((x * 7 + z) as f32), Vec3::new(*x as f32 + 0.5, *f as f32 + 1.0, *z as f32 + 0.5)), why); }
+        for (f, x, z, why) in BASKETS[h.number() as usize] {
+            let Some((x, z)) = self.ground(*f, *x, *z) else { continue };
+            self.thing(Make::Brazier, *f, "", Fixture::Basket, Affine3A::from_rotation_translation(Quat::from_rotation_y((x * 7 + z) as f32), Vec3::new(x as f32 + 0.5, *f as f32 + 1.0, z as f32 + 0.5)), why);
+        }
         // ---- the pit
         let r = h.pit();
         let f = h.hall;
@@ -344,14 +403,16 @@ impl List {
         self.hangs(Make::Strip, 0, "weigh", own, (if k { x0 + 3 } else { x1 - 4 }, 6, z0 + 3), 0.0, "the scales, and the counter");
         if k { for z in [z0, z1] { self.add(Make::Lip, 0, "weigh", Vec3::ZERO, (l.0 - 1..=l.2 + 1).map(|x| (x, 5, z, NEON_BAR_AMBER)), if z == z0 { "here they are brought in" } else { "here they go through the wall" }); } }
         self.add(Make::Door, 0, "", n, [h.door, h.door + 1].map(|x| (x, 4, z0, LED_WHITE)), "the door for people");
-        self.add(Make::Letters, 0, "weigh", n, super::street::written(h, "IN").into_iter().map(|(x, y, z)| (x, y, z, LED_WHITE)), "it says so");
+        // (what it says over the opening and over the shop: tubes, or plates of enamel that need a lamp)
+        let words = super::street::written(h);
+        if k { self.add(Make::Letters, 0, "weigh", n, words[..6].iter().copied(), "it says so"); self.add(Make::Letters, 0, "store", n, words[6..].iter().copied(), "it says so"); }
+        else { for (x, y, z, _) in [words[1], words[4], words[7], words[9]] { self.one(Make::Strip, 0, "", (x, y + 1, z - 1), "it says so, and one is to be able to read it"); } }
         for x in [x0 + 3, x1 - 3] { self.hangs(Make::Strip, 6, "", own, (x, 11, z0 + 3), 0.0, "one window of the office is lit all night"); }
         // ================ the Store
         let (x0, z0, x1, z1) = h.store;
         for z in (z0 + 4..=z1 - 2).step_by(4) { self.hangs(Make::Strip, 0, "store", own, (x0 + 3, 10, z), 90.0, "the faces in the racks along the wall"); }
         for x in (x0 + if k { 6 } else { 5 }..x1 - 1).step_by(4) { self.hangs(Make::Strip, 0, "store", own, (x, 10, z1 - 3), 180.0, "the faces in the racks behind the counter"); }
         for (x, z) in [if k { (x0 + 4, z0 + 5) } else { (x0 + 3, z0 + 3) }, (x1 - 3, z0 + 7)] { self.hangs(Make::Tube, 0, "store", own, (x, 6, z), 0.0, "the shop is open"); }
-        self.add(Make::Letters, 0, "store", n, super::street::written(h, if k { "USED" } else { "BUY" }).into_iter().map(|(x, y, z)| (x, y, z, Make::Letters.block(k))), "it says so");
         // ================ the yard: the head of the staff's stair, whoever watches it, the gate
         self.hangs(Make::Watch, 0, "", Fixture::Cage, (1, 5, 9), 0.0, "here is the stair");
         if k {
@@ -366,6 +427,12 @@ impl List {
         for z in if k { [14, 17, 20] } else { [15, 18, 22] } { self.hangs(Make::Bulb, 0, "", own, (x, 6, z), 0.0, "somebody goes through what is left over by hand"); }
         // ================ what burns
         self.add(Make::Eye, 20, "", n, super::street::pupil(h), "what burns down there shows in the front");
+        for d in 0..4 {
+            let (x0, z0, x1, z1) = h.hut;
+            let of = |x: i32, z: i32| if z == z0 { N } else if z == z1 { S } else if x == x1 { E } else { W };
+            debug_assert!(x0 < x1);
+            self.add(Make::Panes, 12, "", way(d), super::street::windows(h).into_iter().filter(|q| q.3 && of(q.0, q.2) == d).map(|(x, y, z, _)| (x, y, z, PANES_LIT)), "and in the windows: they never go home in there");
+        }
         self.add(Make::Crown, 40, "furnace", Vec3::Y, super::street::crown(h), "the stack");
         for (x, z, _, y) in super::street::flares(h) { self.add(Make::Flare, *y, "", Vec3::Y, [(*x, y + 1, *z, EMBER)], "gas that nobody pays for"); }
     }
@@ -376,7 +443,7 @@ pub(super) fn hang(k: &mut Work, h: &House) {
     for l in lamps(h.number()) { for (c, s) in &l.blocks {
         let room = match l.make {
             // (it stands on a foot that nobody walks through)
-            Make::Brazier => { let free = full_opaque(k.c.get(c.x, c.y - 2, c.z)) && (-1..=1).all(|y| k.free(c.x, c.y + y, c.z)); if free { k.put(c.x, c.y - 1, c.z, st(STEEL_DARK, shape::THIN)); } free }
+            Make::Brazier => { let free = stand_height(k.c.get(c.x, c.y - 2, c.z)).is_some_and(|v| v >= 0.94) && (-1..=1).all(|y| k.free(c.x, c.y + y, c.z)); if free { k.put(c.x, c.y - 1, c.z, st(STEEL_DARK, shape::THIN)); } free }
             _ => l.fixture.is_none() || k.free(c.x, c.y, c.z),
         };
         if room { k.put(c.x, c.y, c.z, *s); }

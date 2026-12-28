@@ -530,3 +530,102 @@ violet coral
 tram rail (crosswise)
 tram rail
 lamplight
+tooth-coloured tile
+tooth-coloured tile, sooty foot
+tooth-coloured tile, scratched
+tooth-coloured tile, run down
+tooth-coloured tile, fallen off
+tooth-coloured tile, under soot
+bile-green tile
+bile-green tile, sooty foot
+bile-green tile, scratched
+bile-green tile, run down
+bile-green tile, fallen off
+bile-green tile, under soot
+small iron doors
+small iron doors, one open
+small iron doors, sooty foot
+small iron doors, under soot
+weeping plate
+weeping plate, sooty foot
+weeping plate, scratched
+patched plate
+plate with old numbers
+plate with older numbers
+plate with the oldest numbers
+umber plaster
+umber plaster, under soot
+umber plaster, run down
+umber plaster, peeling
+umber plaster, ribs under it (left)
+umber plaster, ribs under it (right)
+umber plaster, a spine under it
+umber plaster, pipes under it
+jet tile
+jet tile, crusted foot
+jet tile, scratched
+jet tile, run down
+jet tile, fallen off
+black hide
+black hide, under soot
+black hide, ribs under it (left)
+black hide, ribs under it (right)
+black hide, a spine under it
+black hide, pipes under it
+worn tread plate
+worn tread plate, trodden (crosswise)
+worn tread plate, trodden
+worn tread plate, greasy
+grimed slabs
+grimed slabs, drag marks (crosswise)
+grimed slabs, drag marks
+grimed slabs, stained
+grimed slabs over ribs
+grimed slabs over ribs, drag marks (crosswise)
+grimed slabs over ribs, drag marks
+grimed slabs over ribs, stained
+black slabs
+black slabs, drag marks (crosswise)
+black slabs, drag marks
+black slabs, stained
+slag
+slag that has not gone out
+burnt brick
+brick that has run
+backbone
+old backbone
+backbone, wet
+black backbone
+black backbone, wet
+pipe rail
+black pipe rail
+rusted wire mesh
+bandaged pipe
+worn hazard plate
+plate painted with a broom
+plate painted red with a broom
+bulbs in enamel
+red bulbs in enamel
+black rubber strips
+black rubber strips, worn
+curtain of black rubber
+sooty panes
+sooty panes with fire behind them
+enamel plate: I
+enamel plate: N
+enamel plate: T
+enamel plate: A
+enamel plate: K
+enamel plate: E
+enamel plate: S
+enamel plate: O
+enamel plate: R
+tubes: I
+tubes: N
+tubes: T
+tubes: A
+tubes: K
+tubes: E
+tubes: S
+tubes: O
+tubes: R

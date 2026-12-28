@@ -8,6 +8,10 @@ use crate::world::block::{DIR, E, N, S, W};
 use bloom_mill::station::Spec;
 use glam::{Affine3A, Quat, Vec3};
 
+/// How often the two houses have been drawn otherwise than before. A world that was saved with an older number has them drawn anew on its ground when it is opened (`life/mill/once.rs`): whoever moves a wall, a
+/// stair or a machine adds one.
+pub const DRAWN: u16 = 2;
+
 /// A bay: its number, the middle of the machine in it (three metres from the wall behind it), and which way it looks.
 #[derive(Clone, Copy, Debug)]
 pub struct Bay {
@@ -144,6 +148,37 @@ impl House {
     pub fn gate(&self) -> (i32, i32, i32) {
         if self.kuro { (7, 9, 11) } else { (8, 10, 12) }
     }
+    /// The well of the cage in which one goes up and down who hangs on nothing: two by two, toward which side one gets out of it, and at which floors it stops, from the top down. (The black house has
+    /// none: whoever has any business down there comes down by the stair, or on the Line.)
+    pub fn cage(&self) -> Option<(Rect, usize, &'static [i32])> {
+        (!self.kuro).then_some(((27, 31, 28, 32), W, &[0, -7, -14, -21, -28, -47]))
+    }
+    /// Where the cage is at such a time, seconds: how high its floor is, how fast it goes, upward more than nought, and how far its gate stands open, 0 .. 1. It goes by itself, down through all the house and up
+    /// again, and at every floor it stands for as long as it takes to count to nine.
+    pub fn caged(&self, t: f64) -> (f32, f32, f32) {
+        const STANDS: f64 = 9.0;
+        let Some((_, _, stops)) = self.cage() else { return (0.0, 0.0, 0.0) };
+        let n = stops.len();
+        // (down, and then up: the last of either is the first of the other)
+        let round: Vec<i32> = stops.iter().copied().chain(stops[1..n - 1].iter().rev().copied()).collect();
+        let long = |a: i32, b: i32| 1.6 + (a - b).abs() as f64 / 1.7;
+        let whole: f64 = (0..round.len()).map(|i| STANDS + long(round[i], round[(i + 1) % round.len()])).sum();
+        let mut t = t.rem_euclid(whole);
+        for i in 0..round.len() {
+            let (a, b) = (round[i], round[(i + 1) % round.len()]);
+            let from = a as f32 + 1.0;
+            if t < STANDS { return (from, 0.0, (t / 1.1).min((STANDS - t) / 1.3).clamp(0.0, 1.0) as f32); }
+            t -= STANDS;
+            let l = long(a, b);
+            if t < l {
+                let q = (t / l) as f32;
+                let far = (b - a) as f32;
+                return (from + far * q * q * (3.0 - 2.0 * q), far * 6.0 * q * (1.0 - q) / l as f32, 0.0);
+            }
+            t -= l;
+        }
+        (stops[0] as f32 + 1.0, 0.0, 1.0)
+    }
     /// The pit with the fire in it, under the shaft.
     pub fn pit(&self) -> Rect {
         if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
@@ -195,6 +230,10 @@ pub fn place(h: &House, id: &str, make: &str, floor: i32, bay: u8, long: f32) ->
         "stacker" => if k { ((13.6, 4.2), f - 1.0, S) } else { ((18.0, 4.2), f - 1.0, S) },
         "magnet" => if k { ((13.5, 14.5), f, N) } else { ((16.5, 16.0), f, N) },
         "ladle" => if k { ((13.5, 24.5), f, N) } else { ((16.5, 27.5), f, N) },
+        // (a step further from the wall of the stair, for the cube comes out on that side)
+        "cuber" if k => ((23.0, 17.9), f, W),
+        // (a hand's breadth from the wall of the stair)
+        "sorter" if !k => ((29.0, 22.8), f, W),
         _ => { let b = h.bay(bay); (b.mid, f, b.dir) }
     };
     let spec = match make { "magnet" | "ladle" => Spec { long: h.sh.2 as f32 + 1.0 - h.sh.0 as f32, ..spec }, _ => spec };
@@ -211,6 +250,10 @@ pub fn desk(h: &House, id: &str) -> Option<((f32, f32), usize)> {
         // (the pit is where it would have been)
         ("ladle", false) => ((21.4, 26.4), N),
         ("ladle", true) => ((17.9, 23.8), N),
+        // (these have something standing there)
+        ("cast", false) => ((14.7, 28.2), N),
+        ("cast", true) => ((18.15, 20.9), W),
+        ("furnace", false) => ((7.9, 25.4), E),
         _ => return None,
     })
 }

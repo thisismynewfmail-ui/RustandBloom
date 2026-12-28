@@ -87,6 +87,24 @@ impl Walk {
         }
         v
     }
+    /// Everywhere somebody gets to, but not away from again: a hole they cannot climb out of. (Reckoned from the street backwards: whoever can step to somebody who gets out gets out.)
+    #[cfg(test)]
+    pub(super) fn traps(&self, legs: &Legs) -> Vec<(i32, i32, i32)> {
+        let mut out = vec![false; self.v.len()];
+        let mut open: Vec<(i32, i32, usize)> = (0..self.w).flat_map(|x| self.at(x, 0).map(move |i| (x, 0, i))).filter(|q| self.seen[q.2]).collect();
+        open.iter().for_each(|q| out[q.2] = true);
+        while let Some((x, z, i)) = open.pop() {
+            if self.v[i].flags & CLIMB != 0 { for j in self.at(x, z) { if self.seen[j] && !out[j] && (self.v[j].y as i32 - self.v[i].y as i32).abs() == 1 { out[j] = true; open.push((x, z, j)); } } }
+            for d in 0..8 {
+                let (dx, dz) = if d < 4 { DIR[d] } else { CORNERS[d - 4] };
+                let (a, b) = (x - dx, z - dz);
+                for j in self.at(a, b) { if self.seen[j] && !out[j] && self.v[j].lets_out(d, false) && step(&self.v[j], &self.v[i], d, legs).is_some() { out[j] = true; open.push((a, b, j)); } }
+            }
+        }
+        let mut v = vec![];
+        for z in 0..self.d { for x in 0..self.w { for i in self.at(x, z) { if self.seen[i] && !out[i] { v.push((x, self.v[i].y as i32 - self.below, z)); } } } }
+        v
+    }
     fn at(&self, x: i32, z: i32) -> std::ops::Range<usize> {
         if x < 0 || z < 0 || x >= self.w || z >= self.d {
             return 0..0;

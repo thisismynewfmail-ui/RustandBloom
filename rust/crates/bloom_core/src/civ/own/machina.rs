@@ -27,9 +27,9 @@ use crate::world::props::{p, DEFS};
 own! {
     super::ossu::END, METRO;
     ANDROID_FACTORY "android factory" Shop (33, 33) (35, 35) (2, 2) (0, 4) "one:showroom", "seller,mechanic*2,porter", "", ANDROID_FACTORY (60, 900) Middle factory;
-    RECYCLER "recycling centre" Works (33, 33) (37, 37) (2, 2) (0, 4) "one:partsyard", "labourer*2,foreman,guard", "", RECYCLER (60, 900) Outer recycler;
+    RECYCLER "recycling centre" Works (33, 33) (37, 37) (2, 2) (0, 4) "one:scrapyard", "labourer*2,foreman,guard", "", RECYCLER (60, 900) Outer recycler;
     ANDROID_WORKS "android works" Shop (27, 27) (33, 33) (4, 4) (0, 4) "one:showroom", "seller,mechanic*2,porter", "", ANDROID_FACTORY (60, 900) Middle works;
-    RECLAIM_YARD "reclamation yard" Works (27, 27) (33, 33) (3, 3) (0, 4) "one:partsyard", "labourer*2,foreman,guard", "", RECYCLER (60, 900) Outer reclaim;
+    RECLAIM_YARD "reclamation yard" Works (27, 27) (33, 33) (3, 3) (0, 4) "one:scrapyard", "labourer*2,foreman,guard", "", RECYCLER (60, 900) Outer reclaim;
 }
 /// The table as it stands: the last two are Kurogane's, and all of them have a door with the hours on it.
 pub const LINES: [Arch; SIZE] = {
@@ -1406,7 +1406,7 @@ pub(super) mod tests {
                     }
                 }
             }
-            for kind in if makes(p.order.arch) { ["fitters", "assembly"] } else { ["partsyard", "intake"] } {
+            for kind in if makes(p.order.arch) { ["fitters", "assembly"] } else { ["scrapyard", "intake"] } {
                 let n = c.rooms.iter().find(|r| r.kind == kind).map_or(0, |r| seen.iter().filter(|q| (r.x0..=r.x1).contains(&q.0) && (r.z0..=r.z1).contains(&q.1)).count());
                 if n < 16 {
                     bad.push(format!("a labour robot gets to {n} squares of the {kind} of {}", name(&p)));
@@ -1468,7 +1468,7 @@ pub(super) mod tests {
                         let b = prop_box(k);
                         let deep = |n: usize| (a[n + 3].min(b[n + 3]) - a[n].max(b[n])).max(0.0);
                         // (the belt is meant to reach over the edge of the machine, and heaps lie against one another)
-                        let meant = matches!((q.kind, k.kind), (p::CRUSHER, p::CLIMBING_BELT) | (p::CLIMBING_BELT, p::CRUSHER) | (p::PART_HEAP, p::PART_HEAP));
+                        let meant = matches!((q.kind, k.kind), (p::PART_HEAP, p::PART_HEAP));
                         if !meant && deep(0).min(deep(2)) > 0.25 && deep(1) > 0.2 {
                             bad.push(format!("the {} and the {} of {} are in one place, at {:?}", d.name, DEFS[k.kind as usize].name, name(&p), q.pos));
                         }

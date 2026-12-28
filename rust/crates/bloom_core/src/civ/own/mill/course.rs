@@ -55,7 +55,8 @@ impl Machine {
     }
     /// Where somebody stands who only wants to look: at the rail, or as far off as one gets.
     pub fn watch(&self) -> Vec3 {
-        self.spot([0.4, 0.0, -4.4])
+        // (the wall of heads is deeper than anything else, and there the rail is nearer)
+        self.spot([0.4, 0.0, if self.make == "vault" { -3.4 } else { -4.4 }])
     }
     /// Where whoever of the staff pulls its lever stands, beside its front.
     pub fn beside(&self) -> Vec3 {
@@ -125,6 +126,11 @@ pub fn busy(n: u8) -> &'static FxHashSet<IVec3> {
         let l = layout(n);
         let mut v = FxHashSet::default();
         super::cut::through(l, |c, _, _, _| { v.insert(c); });
+        // (the well of the cage, and before its door on every floor)
+        if let Some(((x0, z0, x1, z1), out, stops)) = house(n).cage() {
+            let (dx, dz) = crate::world::block::DIR[out];
+            for y in stops[stops.len() - 1] + 1..=stops[0] + 7 { for z in z0..=z1 { for x in x0..=x1 { v.insert(IVec3::new(x, y, z)); if stops.iter().any(|f| (1..=3).contains(&(y - f))) { v.insert(IVec3::new(x + dx, y, z + dz)); } } } }
+        }
         for m in &l.machines {
             let Some(k) = station::by_id(m.make) else { continue };
             let r = k.bones(&m.spec);
@@ -294,7 +300,8 @@ impl Layout {
         let side = (lay::girth(w.kind).side * 0.8).max(0.5);
         let free = |(p, d): (Vec3, Vec3), off: bool| {
             let q = p + d * if off { 1.3 } else { -1.3 };
-            let shut = q.x < lo.x || q.z < lo.z || q.x > hi.x || q.z > hi.z || q.y < 0.0 && h.stairs.iter().any(|(r, _)| q.x > r.0 as f32 - 1.0 && q.x < r.2 as f32 + 2.0 && q.z > r.1 as f32 - 1.0 && q.z < r.3 as f32 + 2.0);
+            let e = side * 0.9;
+            let shut = q.x < lo.x + e || q.z < lo.z + e || q.x > hi.x - e || q.z > hi.z - e || q.y < 0.0 && h.stairs.iter().any(|(r, _)| q.x > r.0 as f32 - 1.0 && q.x < r.2 as f32 + 2.0 && q.z > r.1 as f32 - 1.0 && q.z < r.3 as f32 + 2.0);
             let d = if shut && d.y.abs() < 0.9 { if off && w.kind != Kind::Chute { Vec3::Y } else { Vec3::NEG_Y } } else { d };
             // (and never so near to the rock, or to the wall of a stair, that whatever goes there gets caught in it)
             let mut p = Vec3::new(p.x.clamp(lo.x + side, hi.x - side), p.y, p.z.clamp(lo.z + side, hi.z - side));
@@ -368,7 +375,7 @@ fn knot(h: &House, name: &str) -> Option<Vec3> {
         // from where whoever was wanted after all goes up
         "w.up" => if k { Vec3::new(6.9, -36.0, 6.0) } else { Vec3::new(16.4, -34.5, 2.0) },
         // the end of the belt behind the careful bays; the great mouth over the hopper; the fork over the breaking deck
-        "p.wash" => if k { Vec3::new(1.6, -13.2, 17.2) } else { Vec3::new(1.55, -12.3, 12.0) },
+        "p.wash" => if k { Vec3::new(1.6, -13.2, 16.55) } else { Vec3::new(1.55, -12.3, 12.0) },
         "mouth" => if k { Vec3::new(2.2, -26.0, 12.5) } else { Vec3::new(3.0, -19.3, 12.2) },
         "fork" => if k { Vec3::new(6.4, -32.4, 19.6) } else { Vec3::new(7.4, -30.6, 21.0) },
         // where the belt over the north side of the breaking deck parts
@@ -454,7 +461,7 @@ pub fn lay_all(n: u8, c: &Canvas, keep: &str, say: &mut dyn FnMut(String)) -> St
     let h = house(n);
     let l = Layout::new(n, "");
     let g = plan::graph(n, &|_| None);
-    let empty = field(h, c, &l);
+    let empty = [field(h, c, &l, true), field(h, c, &l, false)];
     let ruled = |i: usize| g.ways[i].kind == Kind::Rail || g.ways[i].id.starts_with("ring");
     let well = |id: &str, p: Vec3| { let (x0, z0, x1, z1) = h.hoist; rope(h, id).is_some() && p.x > x0 as f32 && p.x < x1 as f32 + 1.0 && p.z > z0 as f32 && p.z < z1 as f32 + 1.0 };
     let bar = |f: &mut lay::Field, i: usize, v: &[Vec3], but: &[(End, Vec3)]| {
@@ -487,20 +494,32 @@ pub fn lay_all(n: u8, c: &Canvas, keep: &str, say: &mut dyn FnMut(String)) -> St
     let mut order: Vec<usize> = (0..g.ways.len()).filter(|i| first[*i].is_none()).collect();
     let rank = |i: usize| { let w = &g.ways[i]; let [a, b] = l.ends(h, &g, w); (match w.kind { Kind::Wire => 0, _ if w.id == "hang.receive" => 1, _ if w.id.starts_with("undoer") || w.id == "receive.hang" => 0, Kind::Line => 1, Kind::Chute => 2, Kind::Belt => 3, Kind::Cups => 4, _ => 5 }, (a.0.distance(b.0) * 10.0) as i32) };
     order.sort_by_key(|i| rank(*i));
-    // (whoever finds no way through comes before all the others, and then everything is laid once more)
-    let mut best: Option<(Vec<Option<Vec<Vec3>>>, Vec<String>)> = None;
-    for round in 0..12 {
-        let (there, missing) = round_of_laying(h, &g, &l, &empty, &first, &order, &bar);
+    // (whoever finds no way comes before all the others, and then everything is laid once more. When everybody has one, those who go through a machine come first, one at a time, and it stays like that if it
+    // is any better for it)
+    let mut best: Option<(Vec<Option<Vec<Vec3>>>, Vec<String>, (usize, usize))> = None;
+    let mut base = order.clone();
+    let (mut tries, mut dull) = (vec![], 0);
+    for round in 0..18 {
+        let (there, missing, through) = round_of_laying(h, &g, &l, &empty, &first, &order, &bar);
         let lost: Vec<usize> = missing.iter().map(|m| m.0).collect();
         let words: Vec<String> = missing.into_iter().map(|m| m.1).collect();
-        if !words.is_empty() { say(format!("{name}, round {}: {} have no way yet: {}", round + 1, lost.len(), lost.iter().map(|i| g.ways[*i].id.as_str()).collect::<Vec<_>>().join(" "))); }
-        let better = best.as_ref().is_none_or(|b| words.len() < b.1.len());
-        if better { best = Some((there, words)); }
-        if lost.is_empty() { break; }
-        order.retain(|i| !lost.contains(i));
-        order.splice(0..0, lost);
+        let names = |v: &[usize]| v.iter().map(|i| g.ways[*i].id.as_str()).collect::<Vec<_>>().join(" ");
+        say(format!("{name}, round {}: {} have no way yet: {}; {} go through a machine: {}", round + 1, lost.len(), names(&lost), through.len(), names(&through)));
+        let how = (lost.len(), through.len());
+        let done = best.as_ref().is_some_and(|b| b.2.0 == 0);
+        if best.as_ref().is_none_or(|b| how < b.2) { best = Some((there, words, how)); base = order.clone(); if how.0 == 0 { tries = through.clone(); dull = 0; } } else if done { dull += 1; }
+        if best.as_ref().is_some_and(|b| b.2.0 == 0) {
+            if tries.is_empty() || dull > 5 { break; }
+            let next = tries.remove(0);
+            order = base.clone();
+            order.retain(|i| *i != next);
+            order.insert(0, next);
+        } else {
+            order.retain(|i| !lost.contains(i));
+            order.splice(0..0, lost);
+        }
     }
-    let (there, words) = best.expect("at least one round");
+    let (there, words, _) = best.expect("at least one round");
     for w in words { say(format!("{name}: {w}")); }
     let mut out = String::new();
     for (i, (w, v)) in g.ways.iter().zip(&there).enumerate() {
@@ -510,34 +529,38 @@ pub fn lay_all(n: u8, c: &Canvas, keep: &str, say: &mut dyn FnMut(String)) -> St
 }
 /// All of them once, one after the other, in this order. Says for whom there was no way.
 #[allow(clippy::type_complexity)]
-fn round_of_laying(h: &House, g: &Graph, l: &Layout, empty: &lay::Field, first: &[Option<Vec<Vec3>>], order: &[usize], bar: &dyn Fn(&mut lay::Field, usize, &[Vec3], &[(End, Vec3)])) -> (Vec<Option<Vec<Vec3>>>, Vec<(usize, String)>) {
+fn round_of_laying(h: &House, g: &Graph, l: &Layout, empty: &[lay::Field; 2], first: &[Option<Vec<Vec3>>], order: &[usize], bar: &dyn Fn(&mut lay::Field, usize, &[Vec3], &[(End, Vec3)])) -> (Vec<Option<Vec<Vec3>>>, Vec<(usize, String)>, Vec<usize>) {
     let mut there = first.to_vec();
     let mut f = empty.clone();
-    for (i, v) in there.iter().enumerate() { if let Some(v) = v { bar(&mut f, i, v, &[]); } }
-    let mut lost = vec![];
+    for (i, v) in there.iter().enumerate() { if let Some(v) = v { for f in &mut f { bar(f, i, v, &[]); } } }
+    let (mut lost, mut through) = (vec![], vec![]);
     for &i in order {
         let w = &g.ways[i];
         let [a, b] = l.ends(h, g, w);
         // (whoever is fetched back lies on the same belt, and it runs the other way)
         let back = if w.id == "hang.receive" { g.ways.iter().position(|q| q.id == "receive.hang").and_then(|j| there[j].clone()).map(|mut v| { v.reverse(); v }) } else { None };
         let mut near = Vec3::ZERO;
-        let mut v = back.or_else(|| by_hand(h, &w.id, a, b)).or_else(|| one(h, g, &mut f, w, a, b, &there, &mut near));
-        if v.is_none() {
-            // once more, without minding those who have the same mouth
-            let mut f = empty.clone();
-            for (j, q) in there.iter().enumerate() {
-                // (an empty frame waits for a gap between the others)
-                if w.id == "out.furnace" && g.ways[j].id.starts_with("fires") { continue; }
-                if let Some(q) = q { bar(&mut f, j, q, &[(w.from, a.0), (w.to, b.0)]); }
+        let mut v = back.or_else(|| by_hand(h, &w.id, a, b));
+        // round every machine, first of all; if there is no way like that, then without minding those who have the same mouth; and only then through one
+        for soft in 0..2 {
+            if v.is_none() { v = one(h, g, &mut f[soft], w, a, b, &there, &mut near); }
+            if v.is_none() {
+                let mut f = empty[soft].clone();
+                for (j, q) in there.iter().enumerate() {
+                    // (an empty frame waits for a gap between the others)
+                    if w.id == "out.furnace" && g.ways[j].id.starts_with("fires") { continue; }
+                    if let Some(q) = q { bar(&mut f, j, q, &[(w.from, a.0), (w.to, b.0)]); }
+                }
+                v = one(h, g, &mut f, w, a, b, &there, &mut near);
             }
-            v = one(h, g, &mut f, w, a, b, &there, &mut near);
+            if v.is_some() { if soft == 1 { through.push(i); } break; }
         }
         match v {
-            Some(v) => { bar(&mut f, i, &v, &[]); there[i] = Some(v); }
+            Some(v) => { for f in &mut f { bar(f, i, &v, &[]); } there[i] = Some(v); }
             None => lost.push((i, format!("there is no way for {} from {:.1} ({:.1}) to {:.1} ({:.1}): it got as far as {near:.1}", w.id, a.0, a.1, b.0, b.1))),
         }
     }
-    (there, lost)
+    (there, lost, through)
 }
 /// One of them.
 #[allow(clippy::too_many_arguments)]
@@ -583,7 +606,7 @@ fn m_store(g: &Graph, e: End) -> bool {
 }
 /// First come those on foot. From either stair to the desk of every machine, and to where one looks at it from, on every floor, round whatever is solid: every square they step on (its floor, and
 /// the square), before anything is laid across it.
-fn on_foot(h: &House, c: &Canvas, l: &Layout) -> Vec<(i32, i32, i32)> {
+pub(super) fn on_foot(h: &House, c: &Canvas, l: &Layout) -> Vec<(i32, i32, i32)> {
     use crate::world::block::{stand_height, DIR};
     let made: Vec<[f32; 6]> = l.machines.iter().filter_map(|m| station::by_id(m.make).map(|k| (m, k.bones(&m.spec)))).flat_map(|(m, r)| r.solid.iter().map(|b| boxed(&m.at, b)).collect::<Vec<_>>()).collect();
     let mut out = FxHashSet::default();
@@ -593,7 +616,7 @@ fn on_foot(h: &House, c: &Canvas, l: &Layout) -> Vec<(i32, i32, i32)> {
             x > 0 && z > 0 && x < h.w - 1 && z < h.d - 1 && stand_height(c.get(x, *f, z)).is_some_and(|v| v > 0.9) && (1..=3).all(|q| { let s = c.get(x, *f + q, z); s == KEEP || passable(s) })
                 && !made.iter().any(|b| b[0] < fx + 0.4 && b[3] > fx - 0.4 && b[2] < fz + 0.4 && b[5] > fz - 0.4 && b[1] < y + 2.9 && b[4] > y + 0.2)
         };
-        let goals: Vec<(i32, i32)> = l.machines.iter().filter(|m| !m.make.is_empty() && (m.floor as i32 - *f).abs() <= 1).flat_map(|m| [m.hand(), m.watch()]).map(|p| (p.x.floor() as i32, p.z.floor() as i32)).collect();
+        let goals: Vec<(i32, i32)> = l.machines.iter().filter(|m| !m.make.is_empty() && (m.floor as i32 - *f).abs() <= 1).flat_map(|m| [m.hand(), m.watch()]).map(|p| (p.x.floor() as i32, p.z.floor() as i32)).chain(h.cage().filter(|c| c.2.contains(f)).map(|((x0, z0, _, _), out, _)| (x0 + DIR[out].0, z0 + DIR[out].1))).collect();
         for s in 0..2 {
             let Some((_, x, z)) = super::landings(h, s).into_iter().find(|d| d.0 == *f) else { continue };
             // (one keeps a step away from walls and edges where one can)
@@ -622,7 +645,8 @@ fn on_foot(h: &House, c: &Canvas, l: &Layout) -> Vec<(i32, i32, i32)> {
     v
 }
 /// How dear every place in the building is to somebody who wants to get a belt through.
-fn field(h: &House, c: &Canvas, l: &Layout) -> lay::Field {
+/// The house as a way sees it that has to be laid. `hard`: nothing goes through a machine that belongs to somebody else; if there is no way at all like that, through it, but only if it is much the shorter way.
+fn field(h: &House, c: &Canvas, l: &Layout, hard: bool) -> lay::Field {
     let (w, d) = (h.w as f32, h.d as f32);
     let low = h.hall as f32;
     let mut f = lay::Field::new(Vec3::new(0.0, low - 2.0, 0.0), Vec3::new(w, 9.0, d));
@@ -649,14 +673,22 @@ fn field(h: &House, c: &Canvas, l: &Layout) -> lay::Field {
     }
     // stairs, the stack, the columns, the rooms people are let into
     for (r, _) in h.stairs { f.rock(Vec3::new(r.0 as f32 - 1.0, low, r.1 as f32 - 1.0), Vec3::new(r.2 as f32 + 2.0, 0.9, r.3 as f32 + 2.0)); bar(&mut f, [r.0 as f32 - 1.0, r.1 as f32 - 1.0, r.2 as f32 + 2.0, r.3 as f32 + 2.0], low, 9.0); }
+    // (the cage has a well of its own, and before its door there is room for somebody)
+    if let Some(((x0, z0, x1, z1), out, stops)) = h.cage() {
+        f.rock(Vec3::new(x0 as f32, low, z0 as f32), Vec3::new(x1 as f32 + 1.0, stops[0] as f32 + 8.0, z1 as f32 + 1.0));
+        let before = way(out) * 1.4;
+        for y in stops { f.bar(Vec3::new(x0 as f32, *y as f32 + 0.6, z0 as f32) + before, Vec3::new(x1 as f32 + 1.0, *y as f32 + 4.2, z1 as f32 + 1.0) + before); }
+    }
     let (cx, cz, r) = h.fire;
-    for i in 0..12 { let q = -r + (i as f32 + 0.5) * r / 6.0; let e = (r * r - q * q).max(0.0).sqrt(); bar(&mut f, [cx - e - 0.2, cz + q - r / 12.0, cx + e + 0.2, cz + q + r / 12.0], *h.decks.last().unwrap() as f32 - 5.0, 9.0); }
+    for i in 0..12 { let q = -r + (i as f32 + 0.5) * r / 6.0; let e = (r * r - q * q).max(0.0).sqrt(); bar(&mut f, [cx - e - 0.5, cz + q - r / 12.0 - 0.3, cx + e + 0.5, cz + q + r / 12.0 + 0.3], *h.decks.last().unwrap() as f32 - 5.0, 9.0); }
     let s = h.sh;
     for (x, z) in [(s.0, s.1), (s.2, s.1), (s.2, s.3), (s.0, s.3)] { f.rock(Vec3::new(x as f32, low, z as f32), Vec3::new(x as f32 + 1.0, 9.0, z as f32 + 1.0)); }
     let up = if h.kuro { [6.0, 2.0, 27.0, 13.0] } else { [8.0, 2.0, 33.0, 13.0] };
     bar(&mut f, [up[0], up[1], up[2], if h.kuro { 8.0 } else { 8.0 }], 0.9, 9.0);
     // (the back of the shop is open to whatever comes up out of the floor behind it)
     bar(&mut f, [up[0], up[1], if h.kuro { 18.0 } else { 21.0 }, 9.0], 0.9, 9.0);
+    // (nothing goes out into the yard that has no business there: through the wall comes daylight)
+    f.bar(Vec3::new(0.0, 0.9, 0.0), Vec3::new(h.hut.0 as f32 + 1.4, 9.0, d));
     let (hx0, hz0, hx1, hz1) = h.hoist;
     f.unbar(Vec3::new(hx0 as f32, low + 1.0, hz0 as f32), Vec3::new(hx1 as f32 + 1.0, 3.0, hz1 as f32 + 1.0));
     f.dear(Vec3::new(hx0 as f32, low + 1.0, hz0 as f32), Vec3::new(hx1 as f32 + 1.0, 3.0, hz1 as f32 + 1.0), 0.8);
@@ -676,7 +708,7 @@ fn field(h: &House, c: &Canvas, l: &Layout) -> lay::Field {
     if h.kuro { for r in [[4.0, 1.0, 8.0, 11.0], [6.2, 11.0, 8.0, 18.0], [21.0, 23.0, 23.0, 28.0]] { bar(&mut f, r, -35.0, -31.4); } }
     let deck = h.breaking() as f32 + 1.0;
     for r in if h.kuro { [[6.4, 11.0, 8.8, 22.0], [5.0, 8.0, 21.0, 10.4], [18.2, 8.0, 20.4, 22.0], [4.0, 1.0, 5.6, 11.0]] } else { [[8.0, 11.0, 10.8, 26.0], [5.0, 9.4, 25.0, 12.0], [22.2, 11.0, 25.6, 19.0], [4.0, 1.0, 6.0, 12.0]] } { bar(&mut f, r, deck - 1.0, deck + 2.6); }
-    for (x, y, z) in on_foot(h, c, l) { bar(&mut f, [x as f32, z as f32, x as f32 + 1.0, z as f32 + 1.0], y as f32 + 1.0, y as f32 + 4.0); }
+    for (x, y, z) in on_foot(h, c, l) { bar(&mut f, [x as f32, z as f32, x as f32 + 1.0, z as f32 + 1.0], y as f32 + 1.0, y as f32 + 3.3); }
     // ---- the machines: what they are made of, and where a dock lets somebody down
     for m in &l.machines {
         let Some(k) = station::by_id(m.make) else { continue };
@@ -686,7 +718,16 @@ fn field(h: &House, c: &Canvas, l: &Layout) -> lay::Field {
             let t = m.at * fr.bones[q.bone as usize];
             let v: Vec<Vec3> = (0..8).map(|i| t.transform_point3(Vec3::new(if i & 1 == 0 { q.lo.x } else { q.hi.x }, if i & 2 == 0 { q.lo.y } else { q.hi.y }, if i & 4 == 0 { q.lo.z } else { q.hi.z }))).collect();
             let (a, b) = v.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
-            f.bar(a - 0.05, b + 0.05);
+            // (through somebody else's machine only if there is nothing else for it. What is no thicker than an arm gives way)
+            let q = b - a;
+            if q.x.max(q.y).max(q.z) < 0.35 || [q.x, q.y, q.z].iter().filter(|v| **v < 0.16).count() > 1 { continue; }
+            let e = Vec3::new(0.4, 0.3, 0.4);
+            // (nor through the floor right under its feet)
+            let foot = if (a.y - m.at.translation.y).abs() < 0.35 { 1.1 } else { 0.0 };
+            // (past it by a hand's breadth is far enough)
+            let (mid, half) = ((a + b) * 0.5, ((b - a) * 0.5 - 0.24).max(Vec3::splat(0.26)));
+            // (a sheet of plate is only dear: it can be cut)
+            if hard && q.min_element() > 0.24 { f.bar(mid - half - Vec3::Y * foot, mid + half); } else { f.dearer(a - e - Vec3::Y * foot, b + e, 25.0); }
         }
         if m.places.iter().any(|p| p.0 == "dock") {
             for (a, b) in [([-0.9, 0.6, -1.6], [0.9, 5.9, 0.1]), ([-3.4, 2.3, -3.6], [3.4, 5.6, 0.1])] {

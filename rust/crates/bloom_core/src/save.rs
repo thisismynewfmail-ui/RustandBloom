@@ -219,6 +219,9 @@ struct Books {
     /// is there a works under every yard (`life::mill::once`)?
     #[serde(default)]
     mills: bool,
+    /// and as which of its drawings does it stand there (`civ::own::mill::numbers::DRAWN`)?
+    #[serde(default)]
+    mills_drawn: u16,
     /// are there androids where there ought to be?
     #[serde(default)]
     droids: bool,
@@ -425,6 +428,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             armed: true,
             bedded: true,
             mills: true,
+            mills_drawn: crate::civ::own::mill::numbers::DRAWN,
             droids: true,
             heads: true,
             bells: s.bells_looked_into(),
@@ -706,8 +710,8 @@ impl Keeper {
             Ok(v) => lz4_flex::decompress_size_prepended(&v).map_err(|e| e.to_string()).and_then(|v| bincode::deserialize(&v).map_err(|e| e.to_string()))?,
             Err(_) => vec![],
         };
-        // (where there was a yard there is a works)
-        let yards = (!b.mills).then(|| crate::life::mill::once::Over::new(&soc.land));
+        // (where there was a yard there is a works; and where there was a works that was drawn otherwise there is one as it is drawn today)
+        let yards = (!b.mills || b.mills_drawn != crate::civ::own::mill::numbers::DRAWN).then(|| crate::life::mill::once::Over::new(&soc.land));
         let mut left = vec![];
         for p in patches {
             let mut c = Column::empty(p.at.0, p.at.1);
@@ -772,6 +776,9 @@ impl Keeper {
         if !b.mills {
             st.the_yards_are_works(left);
             // (the atlas is written anew, with what there is in those houses now)
+            self.drawn = Some(u32::MAX);
+        } else if yards.is_some() {
+            st.the_works_are_drawn_anew(left);
             self.drawn = Some(u32::MAX);
         }
         st.spread_tales();

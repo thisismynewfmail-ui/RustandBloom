@@ -526,8 +526,8 @@ pub static ROOMS: &[(&str, &str)] = &[
     ("assembly", "c:conveyor*2^m w:#workbench*2 w:assembly bench*2^m w:rack of arms^m w:rack of legs^m w:tool trolley^m h:lamp*3 T:=tool"),
     ("partstore", "w:rack of arms^m w:rack of legs^m w:rail of bodies^m w:cabinet of small parts*2^m w:bin of parts*2^m h:lamp"),
     ("charging", "w:charging post*5^m w:rack of cells*2^m w:=desk+ h:lamp"),
-    ("partsyard", "c:heap of arms and legs*2^m k:heap of heads^m w:pressed bale*3^m w:bin of parts*2^m"),
-    ("crusher", "c:crusher^m w:pressed bale*3^m w:#generator k:drum of oil with a pump^m h:lamp*2"),
+    // (what stands in the yard of a works says the works: `own/mill/inside.rs`)
+    ("scrapyard", "h:lamp"),
     ("rackhall", "w:head rack*6^m w:#clerk's desk h:lamp*2"),
     ("partsorting", "c:conveyor^m w:bin of parts*4^m w:#workbench*2 w:tool trolley^m h:lamp*2"),
     ("partshop", "f:#till|service counter w:wanted-parts board^m w:platform scale^m w:cabinet of small parts^m w:rack of arms^m h:lamp*2 T:=paper"),

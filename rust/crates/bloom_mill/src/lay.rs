@@ -44,7 +44,8 @@ pub struct Field {
     /// how dear a metre is there, in tenths; 10 is what it costs anywhere
     dear: Vec<u8>,
     /// the same for whatever is so thick: made when the first of its sort is laid
-    seen: Vec<(Girth, Vec<bool>, Vec<bool>)>,
+    /// (and rock by itself: that is there before a mouth as well)
+    seen: Vec<(Girth, Vec<bool>, Vec<bool>, Vec<bool>)>,
 }
 /// How it goes on from a place: so many cells along, so many up, and how dear a metre of that is.
 struct Pace { run: i32, rise: i32, dear: f32 }
@@ -86,7 +87,7 @@ impl Field {
     pub fn bar(&mut self, lo: Vec3, hi: Vec3) {
         for i in self.each(lo, hi) { self.hard[i] = true; }
         let mut seen = std::mem::take(&mut self.seen);
-        for (g, hard, _) in &mut seen {
+        for (g, hard, ..) in &mut seen {
             for i in self.each(lo - Vec3::new(g.side, g.up, g.side) + 0.1, hi + Vec3::new(g.side, g.down, g.side) - 0.1) { hard[i] = true; }
         }
         self.seen = seen;
@@ -109,6 +110,11 @@ impl Field {
     pub fn dear(&mut self, lo: Vec3, hi: Vec3, k: f32) {
         let k = (k * 10.0).round().clamp(1.0, 250.0) as u8;
         for i in self.each(lo, hi) { self.dear[i] = k; }
+    }
+    /// The same, where it is not dearer already.
+    pub fn dearer(&mut self, lo: Vec3, hi: Vec3, k: f32) {
+        let k = (k * 10.0).round().clamp(1.0, 250.0) as u8;
+        for i in self.each(lo, hi) { self.dear[i] = self.dear[i].max(k); }
     }
     /// Something that goes along a line of points is in the way of others.
     pub fn bar_along(&mut self, pts: &[Vec3], g: Girth) {
@@ -143,8 +149,8 @@ impl Field {
     /// The cheapest course from a place that is left in such a direction to another that is come to in such a one, past these places on the way. If there is none: how near it got.
     pub fn route(&mut self, k: Kind, from: (Vec3, Vec3), to: (Vec3, Vec3), past: &[Vec3]) -> Result<Vec<Vec3>, Vec3> {
         let g = girth(k);
-        let i = self.seen.iter().position(|s| s.0 == g).unwrap_or_else(|| { let (a, b) = (self.grown(&self.hard, g), self.grown(&self.wall, g)); self.seen.push((g, a, b)); self.seen.len() - 1 });
-        let (_, mut hard, wall) = std::mem::replace(&mut self.seen[i], (g, vec![], vec![]));
+        let i = self.seen.iter().position(|s| s.0 == g).unwrap_or_else(|| { let (a, b, c) = (self.grown(&self.hard, g), self.grown(&self.wall, g), self.grown(&self.rock, Girth { side: g.side + 0.25, ..g })); let a = a.iter().zip(&c).map(|(a, c)| *a || *c).collect(); self.seen.push((g, a, b, c)); self.seen.len() - 1 });
+        let (_, mut hard, wall, rock) = std::mem::replace(&mut self.seen[i], (g, vec![], vec![], vec![]));
         // (right at its two mouths it goes through whatever is there, for as far as somebody hangs down from a rail at the most: that is the machine. If it is shut in on that side, then by way of the next)
         let mouth = |p: Vec3, ways: [Vec3; 3]| {
             for d in ways {
@@ -160,7 +166,12 @@ impl Field {
         // (which way it goes there, if it is not the one that was asked for)
         let (out, into) = ((a0 - from.0).normalize_or(from.1), (to.0 - b1).normalize_or(to.1));
         let mut was = vec![];
-        for p in go.iter().chain(&come).chain(past) { for i in self.each(*p - 0.8, *p + 0.8) { was.push((i, hard[i])); hard[i] = self.rock[i]; } }
+        // (a mouth that is itself in a wall of rock, or a hand's breadth from one, has to do with what there is)
+        let close = |p: Vec3| self.ix(self.cell(p)).is_none_or(|i| rock[i]);
+        for part in [&go[..], &come[..], past] {
+            let tight = part.iter().any(|p| close(*p));
+            for p in part { for i in self.each(*p - 0.8, *p + 0.8) { was.push((i, hard[i])); hard[i] = if tight { self.rock[i] } else { rock[i] }; } }
+        }
         let mut v = vec![from.0];
         let mut a = (a0, if from.1.length() > 0.1 { out } else { from.1 });
         let mut bad = None;
@@ -170,7 +181,7 @@ impl Field {
             v.extend(leg);
         }
         for (i, h) in was.into_iter().rev() { hard[i] = h; }
-        self.seen[i] = (g, hard, wall);
+        self.seen[i] = (g, hard, wall, rock);
         v.push(to.0);
         match bad { Some(e) => Err(e), None => Ok(plain(&v)) }
     }

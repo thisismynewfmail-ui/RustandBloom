@@ -43,14 +43,14 @@ pub fn pegs(m: &Machine) -> Vec<Affine3A> {
     use crate::world::goods::mill::PEGS;
     frames(m).into_iter().flat_map(|(at, dir)| { let f = stands((at.x, at.z), at.y, dir); PEGS.iter().map(move |q| f * Affine3A::from_translation(Vec3::from(*q) / 32.0)) }).collect()
 }
-/// Where the cubes lie that have been sent up into the yard: the middle of each.
+/// Where the cubes lie that have been sent up into the yard: the middle of each. The first of them right behind the wire, on top of one another, and whoever is on the outside of them looks into the street; the
+/// rest by the hole, where they are let down.
 pub fn cubes(h: &House) -> Vec<Vec3> {
-    let (x, z) = if h.kuro { (1.6, 21.0) } else { (6.0, 21.6) };
-    let _ = z;
     let g = gullet(h);
-    // rows between the hole and the wall of the hall, four high
-    let (x0, z0) = if h.kuro { (x, g.3 as f32 + 2.3) } else { (1.7, g.3 as f32 + 2.4) };
-    (0..24).map(|i| Vec3::new(x0 + (i % 4) as f32 * 0.86, 1.37 + (i / 8) as f32 * 0.74, z0 - (i / 4 % 2) as f32 * 0.0 + (i / 4 % 2) as f32 * 0.86)).collect()
+    let (n, x) = if h.kuro { (2, 1.46f32) } else { (3, 1.46) };
+    let fence = (0..12).map(|i| Vec3::new(x + (i % n) as f32 * 0.87, 1.37 + (i / n) as f32 * 0.74, 3.02));
+    let hole = (0..12).map(|i| Vec3::new(1.46 + (i % 4) as f32 * 0.87, 1.37 + (i / 4) as f32 * 0.74, g.3 as f32 + 1.62));
+    fence.chain(hole).collect()
 }
 
 fn put(k: &mut Work, what: u16, (x, y, z): (f32, f32, f32), dir: usize) {
@@ -99,7 +99,7 @@ pub(super) fn furnish(k: &mut Work, h: &House, l: &Layout) {
 }
 fn municipal(k: &mut Work) {
     // ================ the Intake: a rail for whoever waits, the list of prices, a bench, a clock
-    for z in [3.5, 4.6] { put(k, p::ROPE_POST, (14.6, 1.0, z), E); }
+    for x in [14.7, 16.0] { put(k, p::ROPE_POST, (x, 1.0, 3.4), S); }
     put(k, p::PRICE_LIST, (15.6, 2.0, 7.93), N);
     put(k, p::CLOCK, (18.6, 3.3, 7.92), N);
     put(k, p::BENCH, (20.7, 1.0, 4.0), W);
@@ -120,7 +120,7 @@ fn municipal(k: &mut Work) {
     put(k, p::PART_HEAP, (2.4, 1.0, 20.9), N);
     for x in [1.7, 2.7] { put(k, p::BARREL, (x, 1.0, 11.4), N); }
     put(k, p::PART_BIN, (4.4, 1.0, 11.4), S);
-    k.place("partsyard", (5, 3, 7, 21), 1);
+    k.place("scrapyard", (5, 3, 7, 21), 1);
     // ================ over the Intake
     row(k, &[p::FILES, p::FILES, p::FILES, p::FILES], (10.0, 3.2), 7.0, E, 0.03);
     put(k, p::COAT_RACK, (19.4, 7.0, 3.4), S);
@@ -179,7 +179,7 @@ fn black(k: &mut Work) {
     for (x, z, d) in [(4.0, 13.2, E), (4.0, 15.4, W), (4.0, 17.6, E)] { put(k, p::PART_HEAP, (x, 1.0, z), d); }
     for z in [11.2, 12.0] { put(k, p::BARREL, (5.4, 1.0, z), N); }
     put(k, p::PART_HEAP, (1.9, 1.0, 26.9), N);
-    k.place("partsyard", (4, 3, 6, 21), 1);
+    k.place("scrapyard", (4, 3, 6, 21), 1);
     // ================ over the Intake
     row(k, &[p::FILES, p::FILES, p::FILES], (7.0, 3.2), 7.0, E, 0.03);
     put(k, p::CHAIR, (9.5, 7.0, 6.5), N);

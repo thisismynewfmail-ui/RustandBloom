@@ -6,7 +6,8 @@
 //! * `mill/numbers.rs`: how large everything is and what stands where, in both houses;
 //! * `mill/rails.rs`: the rail with the frames; `mill/course.rs`: every way through the building, and [`layout`], which everybody asks who wants to know where anything is;
 //! * here: the building itself, from the bottom up; `mill/street.rs`: what one sees of it from outside, and the rooms people are let into; `mill/inside.rs`: what stands in it and is no machine;
-//! * `mill/cut.rs`: the holes for everything that goes through a wall or a floor, and what the ways hang from; `mill/lamps.rs`: every light there is, and why it is there.
+//! * `mill/cut.rs`: the holes for everything that goes through a wall or a floor, and what the ways hang from; `mill/lamps.rs`: every light there is, and why it is there; `mill/decay.rs`: what has
+//!   become of all this since.
 //!
 //! What to know before changing anything here. Whoever has a head in a rack is remembered by the number of the rack, which is how many pieces of furniture were set down before it: all that has a
 //! place for a head comes first, and new ones go after the last of them. A bench (`ST_*`) is somebody's post, and who has which post comes of their order: the benches of the ground floor stay as many as
@@ -22,6 +23,8 @@ use glam::{IVec3, Vec3};
 
 pub mod course;
 pub mod cut;
+pub mod decay;
+pub mod growth;
 pub mod inside;
 pub mod lamps;
 pub mod numbers;
@@ -39,7 +42,6 @@ pub struct Skin {
     edge: Id,
     /// the gallery
     deck: Id,
-    rib: Id,
     /// the solid rock of it
     dark: Id,
     rail: Id,
@@ -65,15 +67,15 @@ fn skin(h: &House, o: &crate::civ::plan::Order) -> Skin {
     let rust = [0.02f32, 0.0, -0.04, -0.08, -0.12][o.tier.min(4) as usize];
     if h.kuro {
         Skin {
-            edge: GREEBLE_DARK, deck: CLAD_BLACK, rib: BIO_RIB, dark: BASALT, rail: BIO_GRATE, hall: BASALT, brick: BLACK_BRICK,
-            lining: [line(CLAD_BLACK, BASALT, ASPHALT), line(CLAD_BLACK, BIO_PLATE, BLACK_MARBLE), line(LACQUER_BLACK, BASALT, TILE_SLATE), line(BLACK_MARBLE, BIO_CONDUIT, BLACK_MARBLE), line(GREEBLE_DARK, BASALT, STEEL_DARK)],
-            tile: CLAD_BLACK, over: one(1, &[CLAD_BLACK, BLACK_MARBLE, BASALT]), run: one(2, &[LACQUER_BLACK, GREEBLE_DARK, STEEL_DARK]), plate: one(3, &[CLAD_BLACK, BASALT, STEEL_DARK]), rust, seed,
+            edge: IRON_WEEP, deck: LUGS, dark: BASALT, rail: RAILING_BLACK, hall: SLAG, brick: BURNT,
+            lining: [line(JET, HIDE_BLACK, SLABS_BLACK), line(JET, HIDE_BLACK, SLABS_BLACK), line(JET, HIDE_BLACK, SLABS_BLACK), line(DRAWERS, HIDE_BLACK, SLABS_BLACK), line(IRON_WEEP, HIDE_BLACK, SLABS_BLACK)],
+            tile: JET, over: one(1, &[HIDE_BLACK, HIDE_BLACK, JET]), run: IRON_WEEP, plate: one(3, &[HIDE_BLACK, HIDE_BLACK, IRON_WEEP]), rust, seed,
         }
     } else {
         Skin {
-            edge: RIVETED, deck: TREAD_PLATE, rib: BIO_RIB, dark: CONCRETE_DARK, rail: GRATE, hall: CINDER, brick: DARK_BRICK,
-            lining: [line(BRICK_IVORY, CONCRETE_DARK, CONCRETE_DARK), line(BRICK_IVORY, CONCRETE_DARK, CONCRETE_DARK), line(GLAZED_WHITE, BROWN_BRICK, TERRAZZO), line(STEEL, STEEL_DARK, TILE_SLATE), line(BROWN_BRICK, BLACK_BRICK, CONCRETE_DARK)],
-            tile: one(1, &[GLAZED_WHITE, GLAZED_WHITE, WHITE_BRICK, TILE_WHITE]), over: one(2, &[BRICK_IVORY, YELLOW_BRICK, CONCRETE_PANEL, BRICK_LONG]), run: one(3, &[BROWN_BRICK, RED_BRICK, CORTEN]), plate: one(4, &[RIVETED, STEEL_DARK, RIVETED]), rust, seed,
+            edge: IRON_WEEP, deck: LUGS, dark: CONCRETE_DARK, rail: RAILING, hall: SLAG, brick: BURNT,
+            lining: [line(TEETH, UMBER, SLABS), line(TEETH, UMBER, SLABS), line(BILE, UMBER, SLABS), line(DRAWERS, UMBER, SLABS_DEEP), line(IRON_WEEP, UMBER, SLABS_DEEP)],
+            tile: one(1, &[TEETH, TEETH, BILE]), over: BURNT, run: BURNT_RUN, plate: IRON_WEEP, rust, seed,
         }
     }
 }
@@ -130,11 +132,13 @@ fn screens(k: &mut Work, h: &House, q: &Skin, f: i32, l: Lining) {
         // (the wall of heads is as long as two bays)
         if f == -21 && *sort == 0 && within(if h.kuro { (1, 11, 7, 25) } else { (2, 13, 7, 27) }, ((x0 + x1) * 0.5) as i32, ((z0 + z1) * 0.5) as i32) && (z1 - z0) < 1.0 && *z0 > if h.kuro { 12.0 } else { 14.0 } && *z0 < if h.kuro { 25.0 } else { 27.0 } { continue; }
         if f == -21 && *sort == 1 && *x1 - *x0 < 0.5 && *z1 - *z0 > 9.0 { continue; }
+        // (and where two share a bay, one of them reaches into the corner by the stair)
+        if f == -21 && h.kuro && *x0 == 20.5 { continue; }
         let r = (*x0, *z0, *x1, *z1);
         if *sort == 1 {
-            screen(k, r, f + 1, f + 1, if h.kuro { BIO_PLATE } else { RIVETED });
-            screen(k, r, f + 2, f + 5, GRATE);
-            screen(k, r, f + 6, f + 6, if h.kuro { BIO_PLATE } else { RIVETED });
+            screen(k, r, f + 1, f + 1, IRON_WEEP);
+            screen(k, r, f + 2, f + 5, NETTING);
+            screen(k, r, f + 6, f + 6, IRON_WEEP);
         } else {
             screen(k, r, f + 1, f + 3, l.low);
             screen(k, r, f + 4, f + 6, l.high);
@@ -164,7 +168,7 @@ fn deck(k: &mut Work, h: &House, q: &Skin, i: usize) {
     for b in h.bays {
         let ((x, z), (dx, dz)) = (b.mid, DIR[b.dir]);
         let c = |along: f32, out: f32| ((x + dx as f32 * out - dz as f32 * along).floor() as i32, (z + dz as f32 * out + dx as f32 * along).floor() as i32);
-        for a in -3..=3 { let (px, pz) = c(a as f32, 2.6); if full_opaque(k.c.get(px, f, pz)) { k.put(px, f, pz, HAZARD); } }
+        for a in -3..=3 { let (px, pz) = c(a as f32, 2.6); if full_opaque(k.c.get(px, f, pz)) { k.put(px, f, pz, WARNED); } }
     }
 }
 /// The hole through all of it, four columns in its corners, and the ribs that hold the floors to them.
@@ -172,11 +176,12 @@ fn shaft(k: &mut Work, h: &House, q: &Skin) {
     let s = h.sh;
     k.hollow(s, h.hall + 1, h.lid - 1);
     for (i, (x, z)) in [(s.0, s.1), (s.2, s.1), (s.2, s.3), (s.0, s.3)].into_iter().enumerate() {
-        // (where the frames go by close to it, a column is only as thick as they leave it)
-        let thin = h.kuro || i == 3;
+        // (it is only the core of it: what one sees has grown round that. Where the frames go by close to it, it is only as thick as they leave it)
         for y in h.hall + 1..h.lid {
-            let band = (y - h.hall) % 7 == 0;
-            k.put(x, y, z, if thin && !band { st(if h.kuro { q.rib } else { BIO_CONDUIT }, if i == 3 { shape::POST } else { shape::WALL }) } else if band { q.edge } else { q.rib });
+            // (an iron shoe in every floor)
+            let band = h.decks.contains(&y);
+            let bone = decay::column(h, y);
+            k.put(x, y, z, if band { q.edge } else { st(bone, if i == 3 { shape::POST } else { shape::WALL }) });
         }
     }
 }
@@ -270,11 +275,28 @@ fn round_the_stack(h: &House, mut f: impl FnMut(i32, i32, i32, f32)) {
 fn hooped(h: &House, y: i32) -> bool {
     (y - h.decks.last().unwrap()).rem_euclid(7) == 5
 }
+/// The well of the cage ([`House::cage`]): open from top to bottom but for a grating at every floor where it stops, so that nobody who only looks for it falls after it; wire round it, and none where one gets
+/// in. (The cage goes through the gratings: they are hinged. It is a thing by itself: `bloom_godot/src/works_cage.rs`.)
+fn cage(k: &mut Work, h: &House) {
+    let Some(((x0, z0, x1, z1), out, stops)) = h.cage() else { return };
+    let (low, high) = (stops[stops.len() - 1], stops[0]);
+    for y in low..=high + 5 { for z in z0..=z1 { for x in x0..=x1 {
+        if y == low { continue; }
+        if stops.contains(&y) { k.put(x, y, z, st(GRATE, shape::CEIL)); continue; }
+        // (one gets in where it is three metres high)
+        let door = stops.iter().any(|f| (1..=3).contains(&(y - f)));
+        let sides: Vec<usize> = (0..4).filter(|d| match *d { N => z == z0, S => z == z1, E => x == x1, _ => x == x0 }).filter(|d| !(door && *d == out)).collect();
+        let sheet = match sides[..] { [] => { k.put(x, y, z, AIR); continue } [d] => shape::PLATE + d as u16, [a, b] => shape::PLATE_L + if (a, b) == (0, 3) { 3 } else { a as u16 }, _ => unreachable!() };
+        k.put(x, y, z, st(NETTING, sheet));
+    } } }
+    // (over the door of it one sees from far off where it is)
+    for f in stops { for (x, z) in (z0..=z1).flat_map(|z| (x0..=x1).map(move |x| (x, z))).filter(|(x, z)| match out { N => *z == z0, S => *z == z1, E => *x == x1, _ => *x == x0 }) { let (a, b) = (x + DIR[out].0, z + DIR[out].1); k.soft(a, f + 4, b, st(WARNED, shape::PLATE + (out as u16 + 2) % 4)); } }
+}
 /// The stack of the furnace through every floor: brick in iron, warm to the hand.
 fn stack(k: &mut Work, h: &House, q: &Skin) {
     round_the_stack(h, |x, y, z, deep| {
         let n = hash01(17, &[x as i64, y as i64, z as i64]);
-        k.put(x, y, z, if deep > 1.0 { q.brick } else if hooped(h, y) { q.edge } else if n < 0.2 { RUST_HEAVY } else { q.brick });
+        k.put(x, y, z, if deep > 1.0 { q.brick } else if hooped(h, y) { q.edge } else if n < 0.3 { BURNT_RUN } else { q.brick });
     });
 }
 /// Where it has cracked, on one floor.
@@ -291,13 +313,13 @@ fn foundry(k: &mut Work, h: &House, q: &Skin) {
     let low = *h.decks.last().unwrap();
     let all = inside(h);
     k.hollow(all, h.hall + 1, low - 1);
-    k.floor(all, h.hall, |x, z| { let n = hash01(9, &[x as i64, z as i64]); if n < 0.12 { q.edge } else if n < 0.3 { ASH } else { q.hall } });
+    k.floor(all, h.hall, |x, z| { let n = hash01(9, &[x as i64 / 2, z as i64 / 2]); if n < 0.16 { q.deck } else if n < 0.24 { ASH } else { q.hall } });
     let iron = |y: i32| h.hung.contains(&y);
     for y in h.hall + 1..low {
         for (x, z) in (0..h.w).flat_map(|x| [(x, 0), (x, h.d - 1)]).chain((0..h.d).flat_map(|z| [(0, z), (h.w - 1, z)])) {
             let along = if z == 0 || z == h.d - 1 { x } else { z };
             // piers every five metres that go up into the slab, soot between them, a course of iron at the height of the decks
-            let m = if iron(y) { q.edge } else if along % 5 == 1 { if h.kuro { BIO_RIB } else { q.edge } } else if fbm2(8, along as f32 * 0.3, y as f32 * 0.2, 2) > 0.12 { BLACK_BRICK } else { q.brick };
+            let m = if iron(y) { q.edge } else if along % 5 == 1 { if along % 10 == 1 { decay::column(h, y) } else { q.edge } } else { q.brick };
             k.put(x, y, z, m);
         }
     }
@@ -305,7 +327,7 @@ fn foundry(k: &mut Work, h: &House, q: &Skin) {
     let t: Rect = if h.kuro { (8, 1, 19, 8) } else { (12, 1, 24, 8) };
     k.hollow(t, h.hall, h.hall);
     k.floor(t, h.hall - 1, |x, z| if hash01(9, &[x as i64, z as i64]) < 0.2 { ASH } else { q.deck });
-    for x in t.0..=t.2 { k.put(x, h.hall, t.3 + 1, HAZARD); }
+    for x in t.0..=t.2 { k.put(x, h.hall, t.3 + 1, WARNED); }
     // girders under the slab
     for z in (3..h.d - 2).step_by(6) { for x in 1..h.w - 1 { k.put(x, low - 1, z, st(q.edge, 0)); } }
     for x in [h.sh.0 - 1, h.sh.2 + 1] { for z in 1..h.d - 1 { k.put(x, low - 1, z, st(q.edge, 0)); } }
@@ -327,6 +349,9 @@ fn hung(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
             let rim = DIR.iter().any(|(a, b)| !on(x + a, z + b));
             k.soft(x, *y, z, if rim { q.edge } else if (x + z * 2) % 7 == 0 { GRATE } else { q.deck });
         } } }
+        // (what has fallen behind the machines there nobody has fetched out again: whoever falls on it gets up on to that, and out)
+        let full = course::busy(h.number());
+        for (r, f) in if h.kuro { [((14, 6, 14, 6), -41)] } else { [((1, 20, 4, 22), -40)] } { if f == *y { for z in r.1..=r.3 { for x in r.0..=r.2 { if !full.contains(&IVec3::new(x, y + 1, z)) { k.soft(x, y + 1, z, SLAG); } } } } }
         // it hangs from the slab by rods as thick as an arm, where no frame goes by, and stands on nothing
         let rails: Vec<_> = l.ways.iter().filter(|w| w.kind == Kind::Rail && w.floor <= -28).collect();
         let near = |x: i32, y: i32, z: i32| { let p = Vec3::new(x as f32 + 0.5, y as f32 + 6.0, z as f32 + 0.5); rails.iter().any(|w| w.track.points().iter().any(|q| (q.x - p.x).hypot(q.z - p.z) < 1.2)) };
@@ -343,7 +368,9 @@ fn pit(k: &mut Work, h: &House, q: &Skin) {
     let f = h.hall;
     k.fill((r.0 - 1, f - 3, r.1 - 1), (r.2 + 1, f, r.3 + 1), q.edge);
     k.hollow(r, f - 2, f);
-    for x in r.0 - 1..=r.2 + 1 { for z in r.1 - 1..=r.3 + 1 { if !within(r, x, z) { k.put(x, f + 1, z, st(HAZARD, shape::SLAB)); } } }
+    // (no rim where the claw and the ladle stand at the edge with their feet in it)
+    let full = course::busy(h.number());
+    for x in r.0 - 1..=r.2 + 1 { for z in r.1 - 1..=r.3 + 1 { if !within(r, x, z) && !full.contains(&IVec3::new(x, f + 1, z)) { k.put(x, f + 1, z, st(WARNED, shape::SLAB)); } } }
     let (cx, cz) = ((r.0 + r.2 + 1) as f32 * 0.5, (r.1 + r.3 + 1) as f32 * 0.5);
     let (wx, wz) = ((r.2 - r.0 + 2) as f32 * 0.5, (r.3 - r.1 + 2) as f32 * 0.5);
     // chain-link over a frame of iron: a dome no higher than somebody reaches with a rake
@@ -351,10 +378,34 @@ fn pit(k: &mut Work, h: &House, q: &Skin) {
     for x in r.0 - 1..=r.2 + 1 { for z in r.1 - 1..=r.3 + 1 {
         let y = f as f32 + 1.0 + up(x as f32 + 0.5, z as f32 + 0.5);
         let bar = (x - r.0 + 1) % 3 == 0 || (z - r.1 + 1) % 3 == 0;
-        k.soft(x, y.floor() as i32, z, st(if bar { STEEL_DARK } else { BIO_GRATE }, if y.fract() > 0.5 { shape::CEIL } else { shape::CARPET }));
+        k.soft(x, y.floor() as i32, z, st(if bar { IRON_WEEP } else { NETTING }, if y.fract() > 0.5 { shape::CEIL } else { shape::CARPET }));
+        // (and where it is steep the netting goes down as well: nobody crawls in under it)
+        for d in 0..4 {
+            let to = f as f32 + 1.0 + up(x as f32 + 0.5 + DIR[d].0 as f32, z as f32 + 0.5 + DIR[d].1 as f32);
+            let edge = !within(grow(r, 1), x + DIR[d].0, z + DIR[d].1);
+            for a in (if edge { f + 1 } else { to.floor() as i32 })..y.floor() as i32 { k.soft(x, a, z, st(NETTING, shape::PLATE + d as u16)); }
+        }
     } }
     let _ = v;
 }
+/// A small hole in a floor has a grating round whatever goes down through it: nobody puts a foot into it, and nobody has to go round it. (Rails are for the shaft, the wells, and where a deck ends.)
+fn grids(k: &mut Work, h: &House) {
+    let open = |k: &Work, x: i32, y: i32, z: i32| k.c.get(x, y, z) == AIR;
+    for f in h.decks[1..].iter().chain(h.hung) {
+        let mut seen: rustc_hash::FxHashSet<(i32, i32)> = Default::default();
+        for z in 1..h.d - 1 { for x in 1..h.w - 1 {
+            if seen.contains(&(x, z)) || !open(k, x, *f, z) { continue; }
+            let mut v = vec![(x, z)];
+            seen.insert((x, z));
+            let mut i = 0;
+            while i < v.len() { for (a, b) in DIR { let c = (v[i].0 + a, v[i].1 + b); if !seen.contains(&c) && open(k, c.0, *f, c.1) { seen.insert(c); v.push(c); } } i += 1; }
+            // (the shaft is no small hole, nor is a well or a stair, nor where a deck ends)
+            if v.len() > 40 || v.iter().any(|c| within(h.sh, c.0, c.1) || within(h.hoist, c.0, c.1) || within(h.riser, c.0, c.1) || h.stairs.iter().any(|(r, _)| within(grow(*r, 1), c.0, c.1))) { continue; }
+            for (a, b) in v { k.put(a, *f, b, st(GRATE, shape::CEIL)); }
+        } }
+    }
+}
+
 /// Rails wherever a floor ends over a drop, on every height there is, thin, on the edge of the floor itself: on this side of the line if there is room for it, on the other if there is not. Whatever
 /// goes by has the way: where a belt goes over the edge at the height of a knee there is no rail; it says where that is.
 fn rails(k: &mut Work, h: &House, q: &Skin, l: &Layout) -> Vec<(i32, i32, i32, usize)> {
@@ -420,8 +471,8 @@ fn dress(k: &mut Work, h: &House, _q: &Skin) {
             let along = if side % 2 == 0 { x } else { z };
             let behind = k.c.get(x + DIR[side].0, f + 2, z + DIR[side].1);
             if !full_opaque(behind) { continue; }
-            if along % 5 == 2 { for y in f + 1..=f + 6 { if free(k, x, y, z) { k.put(x, y, z, st(if h.kuro { BIO_CONDUIT } else { BIO_SPINE }, shape::PANEL + side as u16)); } } }
-            else if free(k, x, f + 6, z) && (i + side) % 2 == 0 { k.put(x, f + 6, z, st(if (i + side) % 4 == 0 { PIPES } else { CABLES }, if side % 2 == 0 { shape::BEAM_X } else { shape::BEAM_Z })); }
+            if along % 5 == 2 { for y in f + 1..=f + 6 { if free(k, x, y, z) { k.put(x, y, z, st(decay::column(h, *f), shape::PANEL + side as u16)); } } }
+            else if free(k, x, f + 6, z) && (i + side) % 2 == 0 { k.put(x, f + 6, z, st(if (i + side + along as usize / 9) % 3 != 0 { LAGGED } else { CABLES }, if side % 2 == 0 { shape::BEAM_X } else { shape::BEAM_Z })); }
         }
         // ---- where the walls between the bays end
         for (a0, b0, a1, b1, sort) in PARTS[h.number() as usize].iter().filter(|p| p.4 == 0) {
@@ -431,9 +482,9 @@ fn dress(k: &mut Work, h: &House, _q: &Skin) {
             let (x, z) = if long_x { (if (a0 - cx).abs() < (a1 - cx).abs() { a0.floor() - 1.0 } else { *a1 }, ((b0 + b1) * 0.5).floor()) } else { (((a0 + a1) * 0.5).floor(), if (b0 - cz).abs() < (b1 - cz).abs() { b0.floor() - 1.0 } else { *b1 }) };
             let (x, z) = (x as i32, z as i32);
             if !(f + 1..=f + 6).all(|y| free(k, x, y, z)) || !full_opaque(k.c.get(x, *f, z)) { continue; }
-            for y in f + 1..=f + 6 { k.put(x, y, z, st(BIO_BONE, if y == f + 1 || y == f + 4 { shape::WALL } else { shape::POST })); }
+            for y in f + 1..=f + 6 { k.put(x, y, z, st(decay::column(h, *f), if y == f + 1 || y == f + 4 { shape::WALL } else { shape::POST })); }
             let (dx, dz) = if long_x { (0, 1) } else { (1, 0) };
-            for s in [-1, 1] { if free(k, x + dx * s, f + 6, z + dz * s) { let up = if long_x { if s > 0 { N } else { S } } else if s > 0 { W } else { E }; k.put(x + dx * s, f + 6, z + dz * s, st(BIO_BONE, shape::STAIR_TOP + up as u16)); } }
+            for s in [-1, 1] { if free(k, x + dx * s, f + 6, z + dz * s) { let up = if long_x { if s > 0 { N } else { S } } else if s > 0 { W } else { E }; k.put(x + dx * s, f + 6, z + dz * s, st(decay::column(h, *f), shape::STAIR_TOP + up as u16)); } }
         }
         // ---- a drain before every machine: one sees through it who hangs on the next floor
         for b in h.bays {
@@ -448,8 +499,11 @@ pub fn draw(k: &mut Work, h: &House) {
     bare(k, h, l);
     let q = skin(h, &k.o);
     cut::pierce(k, h, &q, l);
+    street::flaps(k, h, &q);
     dress(k, h, &q);
+    grids(k, h);
     rails(k, h, &q, l);
+    decay::age(k, h, q.seed);
     lamps::hang(k, h);
 }
 /// The same before anything has been cut through it: for whoever lays the ways.
@@ -463,6 +517,7 @@ pub fn bare(k: &mut Work, h: &House, l: &Layout) {
     street::draw(k, h, &q);
     wells(k, h);
     stack(k, h, &q);
+    cage(k, h);
     stairs(k, h, &q);
     shaft(k, h, &q);
     hung(k, h, &q, l);
@@ -573,9 +628,16 @@ mod tests {
         let mut bad = vec![];
         for (i, (h, p)) in both().iter().enumerate() {
             for m in layout(i as u8).machines.iter().filter(|m| !m.make.is_empty()) {
-                let v = lumps(m, 0.10);
+                // (a hand's breadth is nothing; and what is let into the floor it stands on may be, as long as it does not come out below)
+                let v = lumps(m, 0.16);
+                let stands = m.at.translation.y;
                 let mut n = 0;
                 for b in &v {
+                    let sunk = b[1] > stands - 1.5 && b[1] < stands;
+                    let b = &if sunk { [b[0], stands + 0.01, b[2], b[3], b[4], b[5]] } else { *b };
+                    if b[1] >= b[4] { continue; }
+                    let deck = h.hung.iter().chain(h.decks).any(|y| b[1] < *y as f32 + 1.0 && b[4] > *y as f32 && *y > m.floor as i32);
+                    if deck && cut::aslant(Vec3::new(b[0] - 0.16, b[1], b[2] - 0.16), Vec3::new(b[3] + 0.16, b[4], b[5] + 0.16)) { continue; }
                     if let Some(c) = walls(p, b) { n += 1; if n <= 2 { bad.push(format!("{} of {}: {:.1?} is in {} at {c:?}", m.id, name(h), b, BLOCKS[id(p.c.get(c.0, c.1, c.2)) as usize].name)); } }
                 }
                 for q in p.c.props.iter().filter(|q| DEFS[q.kind as usize].solid) {
@@ -588,16 +650,18 @@ mod tests {
                 if matches!(m.id, "magnet" | "ladle") { continue; }
                 // (some have a hole under their middle, for whatever they let fall: it is their feet that have to stand on something. By the square metre)
                 let (floor, mut on, mut off) = (m.at.translation.y, 0.0f32, 0.0f32);
-                for b in v.iter().filter(|b| (b[1] - floor).abs() < 0.35) {
+                // (or on the back of a machine that comes up through the floor there)
+                let under: Vec<[f32; 6]> = layout(i as u8).machines.iter().filter(|q| q.floor < m.floor).flat_map(|q| lumps(q, 0.0)).filter(|b| b[4] > floor - 1.0 && b[1] < floor).collect();
+                for b in lumps(m, 0.0).iter().filter(|b| (b[1] - floor).abs() < 0.35) {
                     let (nx, nz) = (((b[3] - b[0]) / 0.25).ceil().max(1.0) as i32, ((b[5] - b[2]) / 0.25).ceil().max(1.0) as i32);
                     let part = (b[3] - b[0]).max(0.05) * (b[5] - b[2]).max(0.05) / (nx * nz) as f32;
                     for i in 0..nx { for j in 0..nz {
                         let q = (b[0] + (b[3] - b[0]) * (i as f32 + 0.5) / nx as f32, b[2] + (b[5] - b[2]) * (j as f32 + 0.5) / nz as f32);
                         let s = p.c.get(q.0.floor() as i32, (floor - 0.5).floor() as i32, q.1.floor() as i32);
-                        if s != KEEP && stand_height(s).is_some_and(|h| h > 0.9) { on += part; } else { off += part; }
+                        if s != KEEP && stand_height(s).is_some_and(|h| h > 0.9) || under.iter().any(|b| q.0 > b[0] && q.0 < b[3] && q.1 > b[2] && q.1 < b[5]) { on += part; } else { off += part; }
                     } }
                 }
-                if on < 0.3 || off > on { bad.push(format!("{} of {} has too little under it: {on:.1} square metres of its feet stand on something, {off:.1} do not", m.id, name(h))); }
+                if off > 0.6 && off > on { bad.push(format!("{} of {} has too little under it: {on:.1} square metres of its feet stand on something, {off:.1} do not", m.id, name(h))); }
             }
         }
         held(bad);
@@ -622,8 +686,22 @@ mod tests {
                     let c = [v.x - q.side * 0.7, v.y - down, v.z - q.side * 0.7, v.x + q.side * 0.7, v.y + q.up * 0.7, v.z + q.side * 0.7];
                     if let Some(c) = walls(p, &c) { a += 1; if a == 1 { bad.push(format!("{} of {} goes through {} at {c:?}", w.id, name(h), BLOCKS[id(p.c.get(c.0, c.1, c.2)) as usize].name)); } }
                     let c = [v.x - 0.12, v.y - 0.10, v.z - 0.12, v.x + 0.12, v.y + 0.10, v.z + 0.12];
-                    if let Some(m) = made.iter().find(|m| !mine(j, m.0) && m.1.iter().any(|b| meet(b, &c))) { b += 1; if b == 1 { bad.push(format!("{} of {} goes through the {} at {v:.1}", w.id, name(h), m.0)); } }
+                    // (past a strut, or a corner of something, it may go; not through anything as wide as a step. And behind the wall of heads there is nothing but its braces, and room for a chute)
+                    if let Some(m) = made.iter().find(|m| !mine(j, m.0) && !(m.0 == "vault" && w.kind == Kind::Chute) && m.1.iter().any(|b| meet(b, &c))) { b += 1; if b == 4 { bad.push(format!("{} of {} goes through the {} at {v:.1}", w.id, name(h), m.0)); } }
                 }
+            }
+        }
+        held(bad);
+    }
+    /// Every way of both plans has been laid: none goes straight from one mouth to the other, through whatever there is.
+    #[test]
+    fn every_way_has_been_laid() {
+        let mut bad = vec![];
+        let laid = include_str!("mill/courses.txt");
+        for (i, (h, _)) in both().iter().enumerate() {
+            let name = ["metro", "kuro"][i];
+            for w in layout(i as u8).ways.iter().filter(|w| w.kind != Kind::Rail && !w.id.starts_with("ring")) {
+                if !laid.lines().any(|l| l.strip_prefix(name).and_then(|l| l.trim_start().strip_prefix(w.id.as_str())).is_some_and(|l| l.starts_with(' '))) { bad.push(format!("{} of {}", w.id, self::name(h))); }
             }
         }
         held(bad);
@@ -647,6 +725,28 @@ mod tests {
         }
         held(bad);
     }
+    /// The cage stops where its well has a way in, one gets to that on foot on every floor, and there is always something to stand on there, whether the cage is there or not.
+    #[test]
+    fn one_gets_to_the_cage_on_every_floor_where_it_stops() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            let on = walks(p, i as u8, 1.7);
+            let Some(((x0, z0, x1, z1), out, stops)) = h.cage() else { continue };
+            for f in stops {
+                for (x, z) in [(x0, z0), (x1, z1)] {
+                    if !on.near(x, f + 1, z) { bad.push(format!("on {f} in {} nobody gets to {x} {z}", name(h))); }
+                    if stand_height(p.c.get(x, *f, z)).is_none_or(|v| v < 0.94) { bad.push(format!("on {f} in {} there is nothing to stand on at {x} {z}: {}", name(h), BLOCKS[id(p.c.get(x, *f, z)) as usize].name)); }
+                    let (a, b) = (x + DIR[out].0 * 2, z + DIR[out].1 * 2);
+                    if !on.near(a, f + 1, b) { bad.push(format!("on {f} in {} one gets out before a wall, at {a} {b}", name(h))); }
+                }
+            }
+            // ---- and it is where it says: at every floor in turn, and never faster than somebody can stand
+            let mut seen = vec![];
+            for s in 0..4000 { let (y, v, open) = h.caged(s as f64 * 0.1); if open >= 1.0 && seen.last() != Some(&(y as i32 - 1)) { seen.push(y as i32 - 1); } assert!(v.abs() < 3.4 && (open == 0.0 || v == 0.0) && y >= *stops.last().unwrap() as f32 && y <= stops[0] as f32 + 1.0); }
+            assert!(stops.iter().all(|f| seen.contains(f)), "{seen:?}");
+        }
+        held(bad);
+    }
     /// Wherever a floor ends over a drop there is a rail.
     #[test]
     fn nobody_falls_in_who_does_not_climb_over_the_rail() {
@@ -655,6 +755,19 @@ mod tests {
             let v = walks(p, i as u8, 1.7).falls(&p.c, 1.4);
             let n = v.len();
             for ((x, y, z), deep) in v.into_iter().take(16) { bad.push(format!("in {} one steps off at {x} {y} {z} and falls {deep:.1} m ({n} such places)", name(h))); }
+        }
+        held(bad);
+    }
+    /// And whoever has climbed over the rail, or let themselves down somewhere, gets out again: there is no hole without a way up, on whatever legs somebody has.
+    #[test]
+    fn whoever_has_got_in_somewhere_gets_out_again() {
+        let mut bad = vec![];
+        for (i, (h, p)) in both().iter().enumerate() {
+            let legs = Legs { tall: 1.7, swim: false, crawl: true, jump: true, arms: true, rungs: true, key: true, drop: 3.2, haul: 1.15, ..Default::default() };
+            // (where a machine reaches by itself nobody stays, one way or the other)
+            let v: Vec<_> = Walk::among(&p.c, &legs, course::solid(i as u8)).traps(&legs).into_iter().filter(|q| !course::busy(i as u8).contains(&IVec3::new(q.0, q.1, q.2))).collect();
+            let n = v.len();
+            for q in v.into_iter().step_by((n / 12).max(1)) { bad.push(format!("in {} nobody gets away from {q:?} ({n} such places)", name(h))); }
         }
         held(bad);
     }

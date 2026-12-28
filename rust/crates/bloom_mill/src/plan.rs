@@ -74,7 +74,8 @@ pub fn posts(house: u8) -> Vec<Stand> {
     p("copyist", "copyist", -28, [5, 4], c::HEADS, Runs::Nobody, 0, 0.0);
     p("hopper", "hopper", if k { -35 } else { -28 }, [8, 6], c::FOUNDRY, Runs::Heads(1), 24, 0.0);
     p("shredder", "shredder", deck, [7, 5], c::FOUNDRY, Runs::Heads(2), 0, 0.0);
-    p("jaws", "jaws", deck, [8, 6], c::FOUNDRY, Runs::Nobody, 0, 0.0);
+    // (in the black house the throat of the hopper comes down where they would have stood: the belts begin there)
+    p("jaws", "jaws", deck, [8, 2], c::FOUNDRY, Runs::Nobody, 0, 0.0);
     p("book", "book", deck, [1, 99], c::FOUNDRY, Runs::Staff, 0, 0.0);
     p("mangle", "mangle", deck, [2, 1], c::FOUNDRY, Runs::Staff, 0, 0.0);
     p("cuber", "cuber", deck, [3, 3], c::FOUNDRY, Runs::Heads(1), 0, 0.0);
@@ -203,7 +204,7 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
         d.loop_(-14, "loop14", &[("undoer.a", 8.0), ("pull", 8.0), ("header", 9.0), ("drain", 9.0), ("lamps", 8.0), ("unwind", 9.0)], 8.0);
         d.loop_(-28, "loop28", &[("pegs", 8.0), ("interview", 16.0), ("rebuild", 9.0)], 24.0);
         d.loop_(-35, "loop35", &[("hopper", 12.0)], 12.0);
-        d.loop_(deck, "loop40", &[("shredder", 8.0), ("jaws", 8.0), ("mangle", 9.0), ("cuber", 16.0)], 10.0);
+        d.loop_(deck, "loop40", &[("shredder", 8.0), ("mangle", 16.0), ("jaws", 9.0), ("cuber", 8.0)], 10.0);
     } else {
         d.loop_(-7, "loop7", &[("interview", 8.0), ("hang", 24.0), ("strip", 10.0), ("sorter", 8.0), ("gills", 10.0)], 12.0);
         d.loop_(-14, "loop14", &[("undoer.a", 8.0), ("undoer.b", 9.0), ("pull", 10.0), ("header", 9.0), ("drain", 10.0), ("lamps", 8.0), ("unwind", 10.0)], 12.0);
@@ -257,7 +258,7 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     // (no slope goes that far: from the copyist to the fork, and on to the east side of the deck, they lie on a belt)
     d.way("copyist.mouth", Belt, "copyist.1", "fork", 18.0, 0.30, 9, -28);
     for (s, n) in [("jaws", 1), ("shredder", 1), ("cuber", 1), ("furnace", 2), ("forge", 2)] {
-        let far = matches!(s, "cuber" | "forge");
+        let far = matches!(s, "cuber" | "forge") || kuro && s == "jaws";
         d.way(&format!("drop.{s}"), if far { Belt } else { Chute }, "fork", &format!("{s}.{n}"), if far { 22.0 } else { 8.0 }, if far { 0.30 } else { 3.0 }, if far { 6 } else { 4 }, deck);
     }
     // and those who were wanted after all: a claw has them out of the teeth, and up they go

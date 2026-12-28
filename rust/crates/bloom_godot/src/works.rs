@@ -18,7 +18,9 @@ use crate::conv;
 use crate::heads::{nearest_eyes, round_it};
 use crate::mill::{Floor, Kind};
 use crate::mill_air::{self, Air, Blocks, Step};
+use crate::mill_growth::{Fronts, Grown};
 use crate::mill_lamps::{Lamps, LAMP};
+use crate::works_cage::Cage;
 use crate::milled::Milled;
 use crate::pressed::Due;
 use crate::rig::NpcRig;
@@ -661,6 +663,10 @@ struct House {
     ways: Ways,
     /// what it has hung up to see by
     lamps: Lamps,
+    /// and what has grown in it
+    grown: Grown,
+    /// the cage in which one goes up and down there
+    cage: Cage,
     /// whose lattice of light is looked at next
     turn: usize,
 }
@@ -704,6 +710,8 @@ pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
 #[derive(Default)]
 pub struct Works {
     houses: Vec<House>,
+    /// what the fronts of all of them stand on that are in sight, whether they have anything to say or not
+    fronts: Fronts,
     /// the last word about houses whose plans are not done yet
     late: Vec<Arc<Look>>,
     hands: Hands,
@@ -731,6 +739,7 @@ pub struct Works {
 impl Works {
     /// The latest word from the simulation.
     pub fn hear(&mut self, looks: Vec<Arc<Look>>, land: Option<&Land>) {
+        self.fronts.hear(land, self.eye);
         // (what was said of a house while somebody was still at its plans is not lost: as long as the world stands still nobody says it again)
         let late = std::mem::take(&mut self.late);
         for l in late.into_iter().filter(|l| looks.iter().all(|q| q.lot != l.lot)).collect::<Vec<_>>().into_iter().chain(looks) {
@@ -747,7 +756,7 @@ impl Works {
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();
                     let mut clock = Clock::default();
                     clock.hears(l.now);
-                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), turn: 0 });
+                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), grown: Grown::default(), cage: Cage::default(), turn: 0 });
                 }
             }
         }
@@ -815,6 +824,8 @@ impl Works {
             Some(h) => if self.airs != Some(h.lot) { self.airs = Some(h.lot); air.house(Some(mill_air::Works::of(h.house, h.room))); },
             None => if self.airs.take().is_some() { air.house(None); },
         }
+        for h in &self.houses { self.fronts.has(h.lot, h.house, h.room); }
+        crate::laps::lap("works: fronts", || self.fronts.show(floor, on, store));
         let Works { houses, hands, goods, said, clock, heard, hums, soon, jolts, writer, .. } = self;
         let w = writer.get_or_insert_with(Writer::default);
         while let Ok((key, turn, score)) = w.done.try_recv() { if let Some(o) = houses.iter_mut().flat_map(|h| &mut h.all).find(|o| o.key == key) { o.came = Some((turn, score)); } }
@@ -860,6 +871,12 @@ impl Works {
             crate::laps::lap("works: ways, after", || ways.after(&here, &mut m));
             // (its lamps: only of the one whose air one breathes)
             let mut lamps = std::mem::take(&mut h.lamps);
+            let mut grown = std::mem::take(&mut h.grown);
+            crate::laps::lap("works: growth", || grown.show(&h.here(), &mut m));
+            h.grown = grown;
+            let mut cage = std::mem::take(&mut h.cage);
+            cage.show(&h.here(), &mut m);
+            h.cage = cage;
             let mut dark = false;
             if self.airs == Some(h.lot) {
                 crate::laps::lap("works: lamps", || lamps.show(&h.here(), &|st| all.iter().find(|o| o.st == st).map_or(1.0, |o| o.lit(h.house)), runs(&all), &mut m));

@@ -129,8 +129,8 @@ impl Marks {
                 let fire = match ARCHES[a as usize].cat {
                     Cat::Home => if up > 0 && (cold > 0.42 || (5.5..9.5).contains(&hour) || (16.5..21.5).contains(&hour)) { 0.75 } else { 0.0 },
                     Cat::Husk => 1.0,
-                    // (under a works there is a fire that never goes out)
-                    _ if bloom_core::civ::own::machina::unmakes(l.order.arch) => 1.0,
+                    // (under a works there is a fire that never goes out; and its chimneys are another matter: `smoke.gdshader`)
+                    _ if bloom_core::civ::own::machina::unmakes(l.order.arch) => 2.0,
                     _ => if firm.is_some_and(|f| f.is_open(hour)) { 0.9 } else { 0.0 },
                 };
                 if bloom_core::life::hours::sleepless(a) || !st.soc.barred(key) && st.soc.keeps_open(key, st.soc.clock.t) {

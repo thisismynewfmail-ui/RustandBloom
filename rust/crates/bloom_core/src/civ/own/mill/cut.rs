@@ -20,15 +20,12 @@ pub(super) fn through(l: &Layout, mut f: impl FnMut(IVec3, &super::course::Cours
         let g = girth(w.kind);
         let long = w.track.long();
         let n = (long / 0.3).ceil().max(1.0) as i32;
-        let mut was = IVec3::MAX;
         for i in 0..=n {
             let (p, d) = w.track.at(long * i as f32 / n as f32);
             // (whoever hangs from a rail is as wide as their shoulders; the rail itself is not; and at either end a tray lies on the floor there is)
             let end = w.kind == Kind::Lift && (i as f32 * long / (n as f32)).min(long - i as f32 * long / n as f32) < 0.8;
             let (lo, hi) = (p - Vec3::new(g.side, if end { 0.1 } else { g.down }, g.side) + 0.06, p + Vec3::new(g.side, g.up, g.side) - 0.06);
             let (a, b) = (lo.floor().as_ivec3(), hi.floor().as_ivec3());
-            if a + b * 97 == was { continue; }
-            was = a + b * 97;
             for y in a.y..=b.y { for z in a.z..=b.z { for x in a.x..=b.x { f(IVec3::new(x, y, z), w, p, d); } } }
         }
     }
@@ -42,33 +39,83 @@ fn whole(h: &House, c: IVec3) -> bool {
 }
 const SIX: [IVec3; 6] = [IVec3::new(1, 0, 0), IVec3::new(-1, 0, 0), IVec3::new(0, 1, 0), IVec3::new(0, -1, 0), IVec3::new(0, 0, 1), IVec3::new(0, 0, -1)];
 
+/// What may be left standing of a block when something goes through part of it: the half of it, or a sheet, that is in nobody's way. `floor`: people walk on it, so nothing is left but the upper half.
+fn rest(q: &[f32; 6], floor: bool) -> Option<u16> {
+    let free = |b: [f32; 6]| (0..3).any(|i| q[i] >= b[i + 3] - 0.01 || b[i] >= q[i + 3] - 0.01);
+    let half = |s: usize| match s { N => [0.0, 0.0, 0.0, 1.0, 1.0, 0.5], E => [0.5, 0.0, 0.0, 1.0, 1.0, 1.0], S => [0.0, 0.0, 0.5, 1.0, 1.0, 1.0], _ => [0.0, 0.0, 0.0, 0.5, 1.0, 1.0] };
+    if free([0.0, 0.5, 0.0, 1.0, 1.0, 1.0]) { return Some(shape::SLAB_TOP); }
+    if floor { return None; }
+    (0..4).find(|s| free(half(*s))).map(|s| shape::PANEL + s as u16)
+}
+/// Something of a machine that is as wide as a step both ways and yet goes through a deck does so aslant: a pipe, a shoulder. That has no hole of its own; one would only see how large the box is it came in.
+pub(super) fn aslant(lo: Vec3, hi: Vec3) -> bool {
+    let d = hi - lo;
+    d.x > 1.6 && d.z > 1.6
+}
 /// Cut them. Where a way stays under the floor that people walk on, they get a grating to walk on.
 pub(super) fn pierce(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
-    let mut holes: FxHashMap<IVec3, f32> = FxHashMap::default();
+    // (how high the top of what goes there comes in this cell; and how much of the cell it needs)
+    let mut holes: FxHashMap<IVec3, (f32, [f32; 6])> = FxHashMap::default();
     through(l, |c, w, p, _| {
-        if whole(h, c) || holes.get(&c).is_some_and(|t| *t < 0.0) { return; }
+        if whole(h, c) { return; }
         let s = k.c.get(c.x, c.y, c.z);
         let there = s != AIR && s != KEEP && !passable(s);
         if !there && !holes.contains_key(&c) { return; }
-        // (how high the top of it comes in this cell)
-        let top = p.y + girth(w.kind).up - c.y as f32;
-        let t = holes.entry(c).or_insert(0.0);
-        *t = t.max(top);
+        let g = girth(w.kind);
+        let o = holes.entry(c).or_insert((0.0, [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]));
+        o.0 = o.0.max(p.y + g.up - c.y as f32);
+        let (lo, hi) = (p - Vec3::new(g.side, g.down, g.side) - c.as_vec3(), p + Vec3::new(g.side, g.up, g.side) - c.as_vec3());
+        for i in 0..3 { o.1[i] = o.1[i].min(lo[i].max(0.0)); o.1[i + 3] = o.1[i + 3].max(hi[i].min(1.0)); }
     });
+    // (machines that stand lower than a deck or a girder and are higher than that go through it as well)
+    let low = *h.decks.last().unwrap();
+    for m in &l.machines {
+        let Some(make) = bloom_mill::station::by_id(m.make) else { continue };
+        if m.floor as i32 >= low { continue; }
+        let r = make.bones(&m.spec);
+        let f = r.solve(&r.still(), &[]);
+        for b in &r.lumps {
+            let t = m.at * f.bones[b.bone as usize];
+            let v: Vec<Vec3> = (0..8).map(|i| t.transform_point3(Vec3::new(if i & 1 == 0 { b.lo.x } else { b.hi.x }, if i & 2 == 0 { b.lo.y } else { b.hi.y }, if i & 4 == 0 { b.lo.z } else { b.hi.z }))).collect();
+            let (lo, hi) = v.iter().fold((Vec3::MAX, Vec3::MIN), |(a, b), p| (a.min(*p), b.max(*p)));
+            if aslant(lo, hi) { continue; }
+            let (a, e) = ((lo - 0.06).floor().as_ivec3(), (hi + 0.06).floor().as_ivec3());
+            for y in a.y.max(m.floor as i32 + 1)..=e.y.min(low - 1) { for z in a.z..=e.z { for x in a.x..=e.x {
+                let c = IVec3::new(x, y, z);
+                if whole(h, c) { continue; }
+                let s = k.c.get(x, y, z);
+                if (s == AIR || s == KEEP || passable(s)) && !holes.contains_key(&c) { continue; }
+                let o = holes.entry(c).or_insert((0.0, [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]));
+                o.0 = 1.0;
+                for i in 0..3 { o.1[i] = o.1[i].min((lo[i] - 0.06 - c[i] as f32).max(0.0)); o.1[i + 3] = o.1[i + 3].max((hi[i] + 0.06 - c[i] as f32).min(1.0)); }
+            } } }
+        }
+    }
+    // (what stands on it needs what is left)
+    let loads: Vec<[f32; 6]> = k.c.props.iter().filter(|q| crate::world::props::DEFS[q.kind as usize].solid).map(crate::life::space::prop_box).collect();
+    let left: Vec<(IVec3, State)> = holes.iter().filter_map(|(c, (_, need))| {
+        let s = k.c.get(c.x, c.y, c.z);
+        if meta(s) & 31 != shape::CUBE || fast()[id(s) as usize].kind != crate::world::block::Kind::Mat { return None; }
+        let deck = h.decks.contains(&c.y) || h.hung.contains(&c.y);
+        let under = loads.iter().any(|b| (b[1] - c.y as f32 - 1.0).abs() < 0.1 && b[0] < c.x as f32 + 1.0 && b[3] > c.x as f32 && b[2] < c.z as f32 + 1.0 && b[5] > c.z as f32);
+        rest(need, deck && !under).map(|m| (*c, st(id(s), m)))
+    }).collect();
     for c in holes.keys() { k.put(c.x, c.y, c.z, AIR); }
+    for (c, s) in &left { k.put(c.x, c.y, c.z, *s); }
+    let holes: FxHashMap<IVec3, f32> = holes.into_iter().map(|(c, v)| (c, v.0)).collect();
     for (c, top) in &holes {
         // ---- a rim round it
         for d in SIX {
             let e = *c + d;
             if holes.contains_key(&e) || whole(h, e) { continue; }
             let s = k.c.get(e.x, e.y, e.z);
-            if s == KEEP || s == AIR || passable(s) || fast()[id(s) as usize].kind != crate::world::block::Kind::Mat || matches!(id(s), HAZARD | EMBER | MAGMA) { continue; }
+            if s == KEEP || s == AIR || passable(s) || fast()[id(s) as usize].kind != crate::world::block::Kind::Mat || matches!(id(s), HAZARD | WARNED | EMBER | MAGMA) { continue; }
             // (thin ones stay thin; what is glazed stays glazed)
             if matches!(meta(s) & 31, shape::CUBE | shape::PANEL..=14 | shape::PLATE..=25) { k.put(e.x, e.y, e.z, st(q.edge, meta(s) & 31)); }
         }
         // ---- a grating over what goes along in the floor
         let deck = h.decks.contains(&c.y) || h.hung.contains(&c.y);
-        if deck && *top < 0.92 && k.free(c.x, c.y + 1, c.z) { k.put(c.x, c.y, c.z, st(GRATE, shape::CEIL)); }
+        if deck && *top < 0.92 && k.free(c.x, c.y, c.z) && k.free(c.x, c.y + 1, c.z) { k.put(c.x, c.y, c.z, st(GRATE, shape::CEIL)); }
     }
 }
 /// Everything that goes along the ways, by the cubic metre, as large as it is: for whoever puts up something thin beside it.
@@ -88,6 +135,11 @@ impl Sweep {
             }
         }
         Sweep { at }
+    }
+    /// Does nothing go by within so much of a place?
+    pub(super) fn free(&self, p: Vec3, r: f32) -> bool {
+        let (lo, hi) = ((p - r).floor().as_ivec3(), (p + r).floor().as_ivec3());
+        !(lo.y..=hi.y).any(|y| (lo.z..=hi.z).any(|z| (lo.x..=hi.x).any(|x| self.at.get(&IVec3::new(x, y, z)).into_iter().flatten().any(|v| p.clamp(Vec3::new(v[0], v[1], v[2]), Vec3::new(v[3], v[4], v[5])).distance_squared(p) < r * r))))
     }
     /// Would a sheet on that side of the cell be in nobody's way?
     pub(super) fn clear(&self, x: i32, y: i32, z: i32, side: usize) -> bool {
@@ -128,7 +180,7 @@ impl Traffic {
 }
 /// What every way hangs from, stands on or is bracketed to, in the order of [`Layout::ways`]: looked for in the house as it has been drawn. For whoever draws them (`bloom_mill::line::build_on`).
 pub fn holds(l: &Layout, c: &Canvas) -> Vec<Vec<Hold>> {
-    let there = |p: Vec3| { let v = p.floor().as_ivec3(); let s = c.get(v.x, v.y, v.z); s != AIR && s != KEEP && !passable(s) && !matches!(id(s), GRATE | BIO_GRATE | BARS | CHAIN) || s == KEEP && p.y < 0.0 };
+    let there = |p: Vec3| { let v = p.floor().as_ivec3(); let s = c.get(v.x, v.y, v.z); s != AIR && s != KEEP && !passable(s) && !matches!(id(s), GRATE | BIO_GRATE | BARS | CHAIN | RAILING | RAILING_BLACK | NETTING) || s == KEEP && p.y < 0.0 };
     let traffic = Traffic::of(l);
     l.ways.iter().enumerate().map(|(i, w)| {
         let long = w.track.long();

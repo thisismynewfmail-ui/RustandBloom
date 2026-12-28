@@ -981,6 +981,13 @@ impl BloomWorld {
             q.lifted = (left > dt).then_some((at, left - dt));
             return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => 0.0, "vel" => Vector3::ZERO, "ground" => false, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "soil", "crouch" => false, "wall" => Vector3::ZERO, "held" => true };
         }
+        // ---- in the cage of a works, while its gate is shut: one walks about in it, and is where it is (`works_cage.rs`)
+        if let Some(c) = self.works.rides(q.pos).filter(|_| mode < 3) {
+            q.pos = c.holds(q.pos + along * if mode == 2 { 1.5 } else { 2.6 } * dt);
+            (q.vel, q.crouch, q.touch) = (Vec3::Y * c.goes, mode == 2, Touch { ground: true, ..Default::default() });
+            q.eye = q.pos + Vec3::Y * if q.crouch { (q.tall * 0.62).min(0.98) } else { q.tall } * 0.925;
+            return vdict! { "pos" => conv::v3(q.pos), "eye" => conv::v3(q.eye), "speed" => along.length() * 2.6, "vel" => Vector3::ZERO, "ground" => true, "water" => 0.0, "ladder" => false, "fell" => 0.0, "step" => false, "floor" => "metal", "crouch" => q.crouch, "wall" => Vector3::ZERO };
+        }
         let mut r = Reader::new(&store);
         let spans = q.space.spans(&store, (q.pos.x.floor() as i32) >> 5, (q.pos.z.floor() as i32) >> 5);
         let gather = |sol: &mut Solid, r: &mut Reader, p: Vec3, v: Vec3, h: f32| {
@@ -1142,6 +1149,8 @@ impl BloomWorld {
                 }
             }
         }
+        // (and a cage that comes down on one, or up under one, waits for nobody)
+        if !fly { shove += self.works.is_in_its_way(self.play.pos, h) * dt; }
         nudge(&mut self.play, &mut r, spans.as_ref(), shove, h);
         let q = &mut self.play;
         q.footing = if q.touch.ground && !fly {
