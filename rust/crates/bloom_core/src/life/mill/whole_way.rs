@@ -114,7 +114,7 @@ fn goes_on_until(st: &mut Stage, l: Place, g: &Graph, d: &mut Diary, most: usize
 /// beforehand; and she does not make exceptions for somebody who only wants to see how it goes.
 fn until_auntie_says(st: &mut Stage, l: Place, g: &Graph, c: Class, years: f32, why: Why, letter: Letter) -> (Id, Id, Diary) {
     let mut had: Vec<String> = vec![];
-    for _ in 0..60 {
+    for _ in 0..90 {
         let (owner, id) = a_household(st, l, c, years);
         let by = st.soc.p(owner).name();
         let coins = money(&st.soc);

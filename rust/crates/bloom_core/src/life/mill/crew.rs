@@ -811,8 +811,8 @@ impl Stage {
         // (somebody stands at the gate: then it is not the time to go and see anybody)
         let waits = !m.works.flow.at_door(&g, st).is_empty();
         a.hold = [0; 2];
-        // ---- somebody is loose
-        if let Some(v) = Some(()).filter(|_| into.is_none() || h.ways.bent == Keen).and_then(|_| self.goes_after(a, l, &h.ways, h.relish, dt)) { return Some(v); }
+        // ---- somebody is loose (and what has been begun goes on without them, once the lever is down)
+        if let Some(v) = Some(()).filter(|_| into.is_none_or(|t| t > 2.4) || h.ways.bent == Keen).and_then(|_| self.goes_after(a, l, &h.ways, h.relish, dt)) { return Some(v); }
         if h.ways.rests > now {
             // ---- four minutes, on their feet, with their back to the wall; and there is nobody in
             if let Some(v) = self.walks_to(a, stand, 0.5, dt) { return Some(v); }

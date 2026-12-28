@@ -98,8 +98,10 @@ impl Society {
         let keeps = |s: &str| g.find(s).map_or(0, |s| g.posts[s as usize].keeps as usize);
         let big = self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier >= 2;
         let mut r = Rng::new(seed);
-        let want = if big { [r.int(16, 20), (keeps("vault") as i32 * r.int(74, 84)) / 100, r.int(36, 42)] } else { [r.int(12, 16), (keeps("vault") as i32 * r.int(52, 66)) / 100, r.int(18, 26)] };
+        let want = if big { [r.int(40, 46), (keeps("vault") as i32 * r.int(74, 84)) / 100, r.int(36, 42)] } else { [r.int(28, 34), (keeps("vault") as i32 * r.int(52, 66)) / 100, r.int(18, 26)] };
         let few = [want[0].max(0) as usize - hung.min(want[0] as usize), (want[1] as usize).saturating_sub(wall), (want[2] as usize).saturating_sub(stack)];
+        // (and it stays as full as that)
+        m.works.rules.keep = Rules::crowded(m.house, big);
         let staff = [m.crew.is_empty(), m.built.is_empty()];
         let (dice, oil) = (self.rng.clone(), self.oil.clone());
         (self.rng, self.oil) = (Rng::new(seed ^ 3), Rng::new(seed ^ 4));

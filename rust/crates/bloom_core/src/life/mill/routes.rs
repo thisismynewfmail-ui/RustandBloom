@@ -864,7 +864,8 @@ impl Society {
                 (0.12 + 0.55 * good * good + 0.9 * b(wanted)) * (1.25 - 0.6 * hurry) * bays,
                 0.20 + 0.30 * hurry,
                 (0.24 + 0.20 * (1.0 - good) + 0.15 * hurry) * press,
-                0.03 + 0.12 * b(d.grade <= 1) + 0.04 * hurry,
+                // (what is worn through is not worth the trouble: it goes into the fire as it is, whoever is in it)
+                0.04 + 0.24 * b(d.grade <= 1) + 0.10 * b(d.grade == 2) + 0.04 * hurry,
                 (0.12 + 0.16 * heads.min(3.0) + 0.05 * good) * bays,
                 0.04 + 0.22 * b(self.has_an_opening(l)) * b(d.walks && d.grade >= 2),
                 0.0, 0.0,

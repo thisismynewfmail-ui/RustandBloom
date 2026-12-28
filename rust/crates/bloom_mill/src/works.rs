@@ -7,7 +7,7 @@
 
 use crate::body::Part;
 use crate::dice::mix;
-use crate::flow::{End, Flow, Graph, Kind, Ms, St, Tok, Token, Tr, Where};
+use crate::flow::{End, Flow, Graph, Kind, Ms, St, Tok, Token, Tr, Um, Where};
 use crate::score::Deed;
 use crate::station;
 use serde::{Deserialize, Serialize};
@@ -215,6 +215,10 @@ impl Default for Rules {
 }
 
 impl Rules {
+    /// So many hang there before anybody is begun, in a house in which somebody has been: it is full, and there are always frames left for whoever comes. (Where nobody has ever been it is not worth the while.)
+    pub fn crowded(house: u8, big: bool) -> [u8; 2] {
+        match (house, big) { (0, true) => [40, 16], (0, false) => [30, 14], (_, true) => [38, 14], _ => [28, 12] }
+    }
     /// What is usual in such a house, by what it has room for: a great one, or a small one.
     pub fn of(g: &Graph, house: u8, big: bool) -> Rules {
         let keeps = |id: &str| g.find(id).map_or(0, |s| g.posts[s as usize].keeps);
@@ -440,6 +444,8 @@ impl<C: Slip + Default> Works<C> {
                 Errand::None if !d.clipped("exam") => vec!["exam"],
                 Errand::None if !d.clipped("wipe") && pick(0x31) < 0.38 => vec!["wipe"],
                 Errand::None if !d.clipped("quiet") && d.on && pick(0x32) < 0.10 + 0.45 * self.rules.mercy => vec!["quiet"],
+                // (and whoever has only just been read goes round in their cup for a while, past everybody who has time to look: the wall is there tomorrow as well)
+                Errand::None if self.rules.full && !d.clipped("vault") && self.flow.now < d.looked + 540_000 => vec![],
                 _ => vec!["vault", "cuber"],
             },
             What::Limb => {
@@ -456,6 +462,8 @@ impl<C: Slip + Default> Works<C> {
     fn course(&self, d: &Docket, pick: impl Fn(u64) -> f32) -> Vec<&'static str> {
         let not = |s: &str| !d.clipped(s);
         let head = d.what == What::Body;
+        // (while somebody looks not everything that is nobody's any more hangs there until the drain has time for it: it would keep the place of somebody)
+        let dry = |s: &str| s == "drain" && self.rules.full && !d.some && pick(0x2C) < 0.20;
         // (there are two bays of that sort in one of the houses, one after the other along the gallery: whoever finds the first one taken, or has been in it and has something left, goes to the next)
         let taken = |s: &'static str| if s != "undoer" { vec![s] } else if not("undoer") && (!self.rules.full && d.lot % 2 == 0 || self.rules.full) { vec!["undoer.a", "undoer.b"] } else { vec!["undoer.b", "undoer.a"] };
         if matches!(d.letter, Letter::A | Letter::B | Letter::H | Letter::S) && d.some && not("interview") && (d.letter == Letter::S || pick(0x21) < 0.30) { return vec!["interview"]; }
@@ -474,7 +482,9 @@ impl<C: Slip + Default> Works<C> {
                 // (what is still to be done can be done in any order, as they come past it: whoever finds the careful bays taken, or has been there and has something left, goes on along the
                 // gallery with what is on them)
                 let mut v = if d.limbs() == 0 { vec![] } else if d.big() { vec!["pull"] } else { taken("undoer") };
-                v.extend(["header", "drain", "lamps", "unwind"].into_iter().filter(|s| (*s != "header" || head) && (*s != "lamps" || pick(0x24) < 0.6) && not(s)).take(if v.is_empty() || self.rules.full { 1 } else { 0 }));
+                // (and where nobody is on it any more it does not hang about until there is time for care: it is let down to where they are pulled off)
+                if self.rules.full && !d.some && !head && !v.is_empty() { v.push("pull"); }
+                v.extend(["header", "drain", "lamps", "unwind"].into_iter().filter(|s| (*s != "header" || head) && (*s != "lamps" || pick(0x24) < 0.6) && !dry(s) && not(s)).take(if v.is_empty() || self.rules.full { 1 } else { 0 }));
                 if v.is_empty() || d.limbs() == 0 && d.clipped("unwind") { return self.ends(d, &pick); }
                 v
             }
@@ -482,7 +492,7 @@ impl<C: Slip + Default> Works<C> {
                 // (now and then nobody has time for all that, and they go to the deck as they are)
                 if head && d.some && pick(0x25) < 0.22 { return if pick(0x26) < 0.6 { vec!["shredder"] } else { vec!["jaws"] }; }
                 if d.limbs() > 0 { return vec!["pull"]; }
-                for s in ["header", "drain", "unwind"] { if (s != "header" || head) && (s != "unwind" || pick(0x27) < 0.7) && not(s) { return vec![s]; } }
+                for s in ["header", "drain", "unwind"] { if (s != "header" || head) && (s != "unwind" || pick(0x27) < 0.7) && !dry(s) && not(s) { return vec![s]; } }
                 self.ends(d, &pick)
             }
             Letter::None => vec!["sorter"],
@@ -499,7 +509,9 @@ impl<C: Slip + Default> Works<C> {
         // (whoever is still somebody does not come out of the crop as anybody)
         let x = pick(0x28);
         if d.some { return if x < 0.75 { vec!["cuber"] } else { vec!["mangle"] }; }
-        if x < 0.10 { vec!["jaws"] } else if x < 0.26 { vec!["shredder"] } else if x < 0.36 { vec!["hopper"] } else { vec!["cuber"] }
+        // (a trunk with nobody on it is not worth a cube when the press has its hands full)
+        let y = if self.rules.full { [0.14, 0.50, 0.60] } else { [0.10, 0.26, 0.36] };
+        if x < y[0] { vec!["jaws"] } else if x < y[1] { vec!["shredder"] } else if x < y[2] { vec!["hopper"] } else { vec!["cuber"] }
     }
     /// So many are on their way to a station, or stand before it: empty frames, whoever hangs in one, heads. (What lies on belts comes of itself.)
     fn coming(&self, g: &Graph) -> Vec<[u8; 3]> {
@@ -628,6 +640,7 @@ impl<C: Slip + Default> Works<C> {
             "cuber" if self.rules.full && g.find_way("cuber.stacker").is_some_and(|w| self.flow.lanes[w as usize].q.len() >= 4) => 1.6,
             "cuber" if self.rules.full => [1.6, 1.5, 1.35, 1.0][wait.min(3)],
             "undoer" if self.rules.full => [1.5, 1.35, 1.1][wait.min(2)],
+            "drain" if self.rules.full && wait > 0 => goes.min(0.92),
             "header" if self.rules.full => [1.35, 1.2, 1.0][wait.min(2)],
             _ if self.rules.full => if wait == 0 { 1.2 } else { 1.0 },
             _ => goes,
@@ -1182,7 +1195,7 @@ impl<C: Slip + Default> Works<C> {
                 let space = (post.keeps as usize).saturating_sub(bath.len());
                 // ---- when there is enough in it, it is tapped before anything else goes in
                 // (the bigger house has the smaller ladle)
-                let enough = match (self.rules.full, g.find("book").is_some()) { (true, true) => 235, (true, false) => 280, _ => 380 };
+                let enough = match (self.rules.full, g.find("book").is_some()) { (true, true) => 225, (true, false) => 250, _ => 380 };
                 if kg >= enough || bath.len() + 4 >= post.keeps as usize || !bath.is_empty() && bath.iter().all(|x| k.d(x.1).looked + 600_000 < self.flow.now) {
                     let v: Vec<Tok> = bath.iter().map(|x| x.1).collect();
                     if let Some(o) = k.add("tap", 1.0, &[], &[("furnace.ladle", 1)]) { o.things = v.iter().enumerate().map(|(i, t)| (ASIDE + i as u8, *t)).collect(); }
@@ -1557,6 +1570,25 @@ impl<C: Slip + Default> Works<C> {
         if let Where::In(s) = at { if first { self.flow.cut_short(s); } }
         c
     }
+    /// So many more frames, empty ones, wherever there is the most room for one on the Line: a house in an old world has as many as it had when that was put away. Says how many there was room for.
+    pub fn more_frames(&mut self, g: &Graph, n: usize) -> usize {
+        for k in 0..n {
+            let mut best: Option<(Um, Tr, Um)> = None;
+            for (w, t) in g.ways.iter().enumerate().filter(|(_, w)| w.main && w.kind == Kind::Rail && !w.id.starts_with("loop")) {
+                let q = &self.flow.lanes[w].q;
+                if q.len() + 1 + self.flow.lanes[w].owed as usize >= t.cap as usize { continue; }
+                // (from the one before to the one behind it; the ends of a way are looked at as if somebody stood there)
+                let mut at: Vec<Um> = q.iter().map(|q| q.1).collect();
+                at.extend([0, t.um]);
+                at.sort_unstable();
+                for v in at.windows(2) { let room = v[1] - v[0]; if room > 2 * t.pitch && best.is_none_or(|b| room > b.0) { best = Some((room, w as Tr, v[0] + room / 2)); } }
+            }
+            let Some((_, w, um)) = best else { return k };
+            let id = self.frame();
+            self.flow.put_at(id, w, um);
+        }
+        n
+    }
     /// Every frame there is, hung full or empty.
     pub fn frames(&self) -> usize {
         self.flow.toks.iter().filter(|t| { let d = t.c.slip(); d.framed || d.what == What::Frame }).count()
@@ -1656,6 +1688,27 @@ mod tests {
             println!("{house}/{seed}: the longest was {} minutes; {}", worst.0 / 60_000, worst.1);
             if worst.0 >= 50 * 60_000 { t.dump(); }
             assert!(worst.0 < 50 * 60_000, "{}, and has lain there for {} minutes", worst.1, worst.0 / 60_000);
+        }
+    }
+    /// A house in an old world has half as many frames as one has now. It is given the others when it is opened, wherever there is room on the Line, and nobody is pushed for it; and from then on it is as full
+    /// as any other.
+    #[test]
+    fn an_old_house_is_given_the_frames_it_has_not_got() {
+        for house in [0u8, 1] {
+            let old = if house == KURO { 40 } else { 46 };
+            let mut t = Toy::framed(crate::plan::graph(house, &|_| None), house, 9, Trade::CAPITAL, usual(house), old);
+            t.run(DAY);
+            let had = t.w.frames();
+            let where_ = |t: &Toy| t.w.flow.toks.iter().map(|x| (x.id, x.at)).collect::<Vec<_>>();
+            let before = where_(&t);
+            let n = t.w.more_frames(&t.g, frames(house) + 5 - had);
+            assert_eq!((had + n, t.w.frames()), (frames(house) + 5, frames(house) + 5), "{house}");
+            assert_eq!(where_(&t)[..before.len()], before[..], "everybody hangs where they hung");
+            t.w.sound(&t.g).expect("in order");
+            t.w.rules = stretched(house);
+            for q in 1..=8u64 { t.run(DAY + q * DAY / 4); t.w.sound(&t.g).unwrap_or_else(|e| panic!("{house}, {q}: {e}")); }
+            let hang = t.w.flow.toks.iter().filter(|x| x.c.0.framed && x.c.0.some).count();
+            assert!(hang >= 26 && t.w.frames() == frames(house) + 5 && t.souls() == 0, "{house}: {hang} hang there");
         }
     }
     /// Somebody has been pressed, and the cube has been hoisted up to the front, where one sees it from the street; and there somebody sees it, and pays. It has not to go down again for that.

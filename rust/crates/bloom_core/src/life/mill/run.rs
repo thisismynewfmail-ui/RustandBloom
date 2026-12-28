@@ -135,7 +135,17 @@ impl Society {
         let g = plan_of(self.works.mills.at(l)?.house).clone();
         self.works.mills.plans.insert(l, g.clone());
         self.wakes_up(l, &g);
+        self.has_as_many_frames_as_the_others(l, &g);
         Some(g)
+    }
+    /// A works out of a world in which there were half as many. (Whoever hangs there already hangs where they hung; the others come of themselves, as soon as somebody stands there.)
+    fn has_as_many_frames_as_the_others(&mut self, l: Place, g: &Graph) {
+        let big = self.land.towns[l.0 as usize].lots[l.1 as usize].order.tier >= 2;
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        let (has, all) = (m.works.frames(), bloom_mill::plan::frames(m.house) + 5);
+        if has >= all { return; }
+        m.works.more_frames(g, all - has);
+        if m.full { m.works.rules.keep = bloom_mill::works::Rules::crowded(m.house, big); }
     }
     /// A works that has been written down and is opened again. Stations and ways may have other numbers by now, and the machines other scores: whoever was in the middle of something is in
     /// the middle of it still, and between the same two deeds.

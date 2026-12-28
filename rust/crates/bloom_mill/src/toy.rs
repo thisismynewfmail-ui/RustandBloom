@@ -156,6 +156,8 @@ impl Toy {
     fn arrives(&mut self) {
         let s = self.g.st("weigh");
         if self.w.flow.posts[s as usize].run.is_some() || !self.w.flow.runs(&self.g, s as usize) || self.gate == 0 { return; }
+        // (whoever comes up again goes over the scales first)
+        if self.w.flow.first(&self.g, self.g.tr("receive.weigh")).is_some() { return; }
         let t = self.g.tr("weigh.receive");
         if !self.w.flow.room(&self.g, t) { return; }
         self.gate -= 1;

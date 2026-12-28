@@ -126,7 +126,7 @@ fn owner_and_owned(s: &Society, l: Place) -> (Id, Id) {
     s.people.iter().skip(2).filter(|q| q.town == l.0 && q.alive() && q.made() && !q.prone()).find_map(|q| { let o = q.droid.as_deref()?.owner; (o > PLAYER && s.p(o).alive() && s.p(o).town == l.0).then_some((o, q.id)) }).expect("somebody has one")
 }
 
-/// Fourteen to twenty hang there, a wall of faces, their arms and legs on the pegs next door, a stack of cubes. Every one of them has a name, somebody whom they belonged to, a day on which
+/// Forty to forty-six hang there (in a small house thirty), a wall of faces, their arms and legs on the pegs next door, a stack of cubes. Every one of them has a name, somebody whom they belonged to, a day on which
 /// they were given up and a reason that somebody has written down; and some of those who signed go about in the town, and have not forgotten it either.
 #[test]
 fn it_is_full_of_people_with_a_past() {
@@ -137,7 +137,7 @@ fn it_is_full_of_people_with_a_past() {
     eprintln!("{}: {}", if m.house == 1 { "the black one" } else { "the municipal one" }, a_table(&s, y));
     let kept = |id: &str| m.works.flow.kept(g.st(id)).count();
     let hung = m.works.waiting(true);
-    assert!((12..=22).contains(&hung), "{hung} hang there");
+    assert!((26..=48).contains(&hung), "{hung} hang there");
     assert!((36..=95).contains(&kept("vault")) && kept("pegs") >= 60 && (18..=44).contains(&kept("stacker")));
     let mut signed: FxHashSet<Id> = FxHashSet::default();
     let mut whys: FxHashSet<String> = FxHashSet::default();
@@ -518,6 +518,35 @@ fn every_score_can_be_played() {
     assert!(n > 150);
 }
 
+/// A house out of a world that was put away when there were half as many frames is given the others as soon as it is opened. Whoever hangs there hangs where they hung, and nobody is missing.
+#[test]
+fn an_old_house_has_as_many_frames_as_the_others_when_it_is_opened() {
+    let (mut s, y) = a_works(true);
+    let g = plan_of(mill(&s, y).house);
+    let old = if mill(&s, y).house == 1 { 45 } else { 51 };
+    let m = s.works.mills.at_mut(y).expect("a works");
+    let empty: Vec<Tok> = m.works.flow.toks.iter().filter(|t| t.c.docket.what == What::Frame).map(|t| t.id).collect();
+    let all = m.works.frames();
+    assert_eq!(all, bloom_mill::plan::frames(m.house) + 5);
+    // (as many as there is nobody in; if there are not so many of those, as few as there can be)
+    for t in empty.into_iter().take(all - old) { m.works.flow.gone(t); }
+    m.works.rules.keep = [14, 10];
+    let (few, there) = (m.works.frames(), all_there(&s, y));
+    assert!(few < all);
+    let kept = serde_json::to_string(&s.works.mills).expect("json");
+    s.works.mills = serde_json::from_str(&kept).expect("what was put away");
+    assert!(s.plan_at(y).is_some());
+    let m = mill(&s, y);
+    assert_eq!((m.works.frames(), m.works.rules.keep[0] >= 28), (all, true));
+    m.works.sound(g).expect("in order");
+    let now = all_there(&s, y);
+    assert_eq!(there, now, "somebody is missing");
+    s.works.mills.watched = Some(y);
+    goes_on(&mut s, y, 6.0 * HOUR, 1.0);
+    all_there(&s, y);
+    in_order(&s);
+}
+
 /// Days and days of one works, with nobody but the cart and the lorry to feed it, and the town that buys: once as it is when somebody has been there yesterday, and once for a whole week in which
 /// somebody never goes home. What has come, what has become of it, what has been taken over the counter.
 #[test]
@@ -552,9 +581,9 @@ fn a_works_that_goes_on_for_days_does_not_fill_up_or_run_dry() {
             let hung = m.works.flow.toks.iter().filter(|t| t.c.docket.framed && t.c.docket.some).count();
             let dead = m.lots.iter().filter(|t| t.steps.iter().any(|x| matches!(x.1, Step::Ended(_)) && x.0 > s.clock.t - DAY)).count();
             eprintln!("day {}: {} jobs, {} new numbers, {} new people, {dead} ended, {hung} hang, haste {:.2}; {}", d + 1, m.works.jobs - jobs, s.works.mills.next_lot - lot, s.people.len() - people, m.works.rules.haste, a_table(&s, y));
-            if looked_at && hung < 14 { eprintln!("    {}", what_stands(&s, y)); }
-            assert!(hung >= if looked_at { 8 } else { 4 }, "nobody hangs there any more");
-            assert!(m.gate.len() < 12 && hung < 46, "it fills up");
+            if looked_at && hung < 24 { eprintln!("    {}", what_stands(&s, y)); }
+            assert!(hung >= if looked_at { 16 } else { 12 }, "nobody hangs there any more");
+            assert!(m.gate.len() < 12 && hung < 84, "it fills up");
             assert!(kept("vault") > 12 && kept("vault") <= g.posts[g.st("vault") as usize].keeps as usize);
             assert!(kept("pegs") <= g.posts[g.st("pegs") as usize].keeps as usize && kept("stacker") <= g.posts[g.st("stacker") as usize].keeps as usize);
         }
@@ -653,7 +682,7 @@ fn it_is_at_work_while_somebody_looks() {
             let slow: Vec<String> = ["undoer.a", "undoer.b", "header", "strip", "sorter", "drain", "jaws", "shredder", "cuber", "furnace", "ladle", "cast"].iter().filter(|id| share(id) < 0.5).map(|id| format!("{id} {:.0}%", share(id) * 100.0)).collect();
             eprintln!("   less than half of the time: {slow:?}");
             assert!(five.iter().all(|f| f.len() >= 20), "in some five minutes hardly anything is at work: {:?}", five.iter().map(|f| f.len()).collect::<Vec<_>>());
-            assert!(low >= 8, "there was a time when only {low} hung there");
+            assert!(low >= 16, "there was a time when only {low} hung there");
             // (the second careful bay takes what the first has not got the time for)
             assert!(slow.iter().all(|t| t.starts_with("undoer.b") || t.starts_with("cuber")) && share("undoer.b") > 0.2 && share("cuber") > 0.3, "{slow:?}");
         }

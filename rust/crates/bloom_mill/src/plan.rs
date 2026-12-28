@@ -28,9 +28,9 @@ pub fn floors(house: u8) -> &'static [i8] {
 pub fn floor_name(floor: i8) -> &'static str {
     match floor { 0 => "the street", -7 => "Receiving", -14 => "Taking apart", -21 => "Heads", -28 => "Making", -35 => "the Crop", -41 | -40 => "the breaking deck", _ => "the foundry" }
 }
-/// Frames in all, hung full or empty.
+/// Frames in all, hung full or empty. On four hundred metres of rail that is one every four and a half: whoever stands in the shaft and looks up sees them hang one over the other, on every floor.
 pub fn frames(house: u8) -> usize {
-    if house == KURO { 40 } else { 46 }
+    if house == KURO { 90 } else { 96 }
 }
 
 /// Every place at which something is done, in one house or the other.
