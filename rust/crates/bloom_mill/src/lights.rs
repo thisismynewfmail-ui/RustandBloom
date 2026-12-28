@@ -189,7 +189,7 @@ pub fn pot(house: u8) -> Rig {
     // ---- the pot: plate, riveted, burnt black, with what has run over its lip and set there
     k.vessel([0.0, -1.78, 0.0], &[[0.30, 0.0], [0.41, 0.06], [0.45, 0.50], [0.47, 0.86], [0.51, 0.93]], 0.055, 14, S::SOOTED, S::FIREBRICK);
     for (y, r) in [(-1.62f32, 0.44f32), (-1.26, 0.462), (-0.93, 0.49)] { k.lathe([0.0, y, 0.0], [0.0, 1.0, 0.0], &[[r, 0.0], [r + 0.022, 0.012], [r + 0.022, 0.066], [r, 0.078]], 14, band); }
-    for i in 0..9 { let a = (i as f32 + 0.3 * k.dice.f()) / 9.0 * TAU; let (c, s) = (a.cos(), a.sin()); let l = 0.10 + 0.24 * k.dice.f(); k.cone([c * 0.50, -0.87, s * 0.50], [c * 0.505, -0.87 - l, s * 0.505], 0.040, 0.010, 5, if i % 3 == 0 { S::EMBER } else { S::SOOTED }); }
+    for i in 0..9 { let a = (i as f32 + 0.3 * k.dice.f()) / 9.0 * TAU; let (c, s) = (a.cos(), a.sin()); let l = 0.10 + 0.24 * k.dice.f(); k.cone([c * 0.50, -0.87, s * 0.50], [c * 0.505, -0.87 - l, s * 0.505], 0.040, 0.010, 5, S::SOOTED); if i % 4 == 0 { k.tube([c * 0.505, -0.862 - l, s * 0.505], [c * 0.505, -0.892 - l, s * 0.505], 0.013, 5, S::EMBER); } }
     // (its bottom has been red too often: it glows through)
     k.lathe([0.0, -1.79, 0.0], [0.0, 1.0, 0.0], &[[0.05, 0.0], [0.24, 0.006], [0.27, 0.02]], 9, S::EMBER);
     k.lathe([0.0, -1.00, 0.0], [0.0, 1.0, 0.0], &[[0.42, 0.0], [0.40, 0.03], [0.10, 0.05]], 14, S::MOLTEN);

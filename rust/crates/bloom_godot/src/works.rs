@@ -675,6 +675,23 @@ impl House {
     }
 }
 
+/// What has to be worked out about a house once, and takes a moment: where everything stands and goes by in it, where a lamp may hang, where the pots go up. Somebody does that the first time one hears of
+/// such a house, on a thread of their own. Is it done?
+fn surveyed(house: u8) -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static DONE: [AtomicU8; 2] = [const { AtomicU8::new(0) }; 2];
+    let n = house.min(1);
+    let d = &DONE[n as usize];
+    if d.compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+        bloom_core::crew::run("surveyor", move || {
+            course::layout(n);
+            crate::mill_lamps::laid(n);
+            mill_air::Works::of(n, Affine3A::IDENTITY);
+            d.store(2, Ordering::Release);
+        });
+    }
+    d.load(Ordering::Acquire) == 2
+}
 /// What there is to be seen of the works that somebody is in or before, new at every step: for whoever hands it to the screen (`sim.rs`).
 pub fn looks(st: &mut Stage) -> Vec<Arc<Look>> {
     let v = crate::works_trial::looks(st);
@@ -719,6 +736,7 @@ impl Works {
                 }
                 None => {
                     let Some(stand) = land.and_then(|d| Some(d.towns.get(l.lot.0 as usize)?.lots.get(l.lot.1 as usize)?.stand.clone())).or_else(|| crate::works_trial::stand(l.lot)) else { continue };
+                    if !surveyed(l.house) { continue; }
                     let no = (0..8).find(|n| self.houses.iter().all(|h| h.no != *n)).unwrap_or(7);
                     let (room, plan) = (course::in_the_world(&stand), course::layout(l.house));
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();

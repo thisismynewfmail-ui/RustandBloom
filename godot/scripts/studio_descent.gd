@@ -1,6 +1,6 @@
 extends RefCounted
 ## Down through a scrap works on foot, from the street to the pit, and what that costs and sounds like. No picture is made of it, so it needs no screen:
-## godot --headless --path godot res://scenes/main.tscn --fixed-fps 20 -- play seed=5 culture=2 hour=14 tour descent [cost=1] [ear=1] [stop=undoer.a:40 | stop=floor.undoer.a:40] [pace=3]
+## godot --headless --path godot res://scenes/main.tscn --fixed-fps 20 -- shot=/tmp/none.png play seed=5 culture=2 hour=14 view=2 tour descent [cost=1] [ear=1] [stop=undoer.a:40 | stop=floor.undoer.a:40] [pace=3]
 ## `cost`: what the works has taken of every frame, floor by floor, and the longest of them with the name of whatever took it. `ear`: everything that has been heard: when, what, where, how loud at its source, how
 ## far off, was there a wall before it, and how many were heard at once. `stop=<station>:<second>`: somebody pulls the lever of that one then, and what it hums is to be gone soon after.
 ## `at=x,y,z for=30`: one stands there instead, for so long.
@@ -31,6 +31,8 @@ static func run(game: Node, world: BloomWorld, l: Dictionary, a: Dictionary) -> 
 	var pace := float(a.get("pace", "3"))
 	var mill: Node = game.ears.arms.mill
 	var stop := String(a.get("stop", "")).split(":")
+	# (whoever pulls a lever from afar has to be allowed to do anything)
+	world.creative(a.has("stop"))
 	var now := 0.0
 	var worst := []
 	var floors := {}

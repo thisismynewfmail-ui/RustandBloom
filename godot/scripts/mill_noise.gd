@@ -103,6 +103,8 @@ var _hour := -1.0
 var _hooted := -1.0
 var _heart := -9.0  # when the great heart last beat before one
 var _sorts := {}
+var _walls := {}
+var _looks := 0
 
 
 func _ready() -> void:
@@ -186,6 +188,9 @@ func _take(n: String) -> AudioStream:
 
 ## What nobody has wanted for a while is forgotten, if there is too much of it.
 func _tidies() -> void:
+	for k in _walls.keys():
+		if _t - _walls[k][1] > 5.0:
+			_walls.erase(k)
 	var all := []
 	var mb := 0.0
 	for n: String in arms._made:
@@ -227,12 +232,16 @@ func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
 	for v in _on:
 		if v.goes and not v.leaving:
 			by[v.key] = v
+	# (and a wall counts for whoever is not being heard as well: or of two behind it the one would be let in for having been thought to be before it, and be sent out again for the other, twenty times a second)
+	_looks = 5
 	var all := []
 	for h: Array in hums:
 		var had: Voice = by.get(h[0])
-		var here := float(h[3]) * _fall(ear.distance_to(h[2]), REACH.get(sort_of(h[1]), 4.0)) * (0.5 if had and had.wall > 0.5 else 1.0)
+		var d := ear.distance_to(h[2])
+		var here := float(h[3]) * _fall(d, REACH.get(sort_of(h[1]), 4.0))
 		if here > 0.004:
-			all.append([here * (1.35 if had else 1.0), h])
+			here *= 1.0 - 0.5 * _wall(h[0], h[2], d)
+			all.append([here * (1.0 if had == null else 1.35 if _t - had.since > 0.7 else 3.0), h])
 	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var many := {}
 	var chosen := {}
@@ -292,6 +301,19 @@ func inside() -> bool:
 ## Everything holds its breath, for so many seconds.
 func hold(secs: float) -> void:
 	_still = secs
+
+
+## Is there a wall before something that goes on, 0 or 1? One looks for a few of them at a time, and remembers for half a second what one has seen; and thinks so of whoever nobody has looked for yet.
+func _wall(key: int, p: Vector3, d: float) -> float:
+	var w: Array = _walls.get(key, [])
+	if w.is_empty() or _t - w[1] > 0.5:
+		if _looks > 0:
+			_looks -= 1
+			w = [1.0 if _behind(p, d) else 0.0, _t]
+			_walls[key] = w
+		elif w.is_empty():
+			return 1.0
+	return w[0]
 
 
 # ------------------------------------------------------------- who is heard
