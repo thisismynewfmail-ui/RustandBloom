@@ -39,6 +39,7 @@ func _ready() -> void:
 		"watch": _watch()
 		"droids": Droids.fill(self, args)
 		"mill": Mill.fill(self, args)
+		"hall": await preload("res://scripts/studio_hall.gd").fill(self, args)
 		"parts", "icons", "lying", "held", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
 	for i in 6:
 		await get_tree().process_frame

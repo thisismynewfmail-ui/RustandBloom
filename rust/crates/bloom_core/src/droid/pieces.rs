@@ -88,6 +88,12 @@ impl HeadKit {
     }
 }
 
+/// The face of it by itself, with such a look: as somebody has kept it in mind.
+pub fn face_of(head: &Limb, cast: Cast, st: &FaceState) -> Canvas {
+    let f = Figure { head: Some(*head), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0 };
+    face::paint(&form::face_of(&f, head.seed as u64), st)
+}
+
 /// The head as `form` draws it, taken to pieces. (Some sixty milliseconds: for a thread that has the time.)
 pub fn kit_of(head: &Limb, cast: Cast) -> HeadKit {
     let f = Figure { head: Some(*head), torso: None, limbs: [None; 4], cast, on: true, charge: 1.0, dread: 0.0 };

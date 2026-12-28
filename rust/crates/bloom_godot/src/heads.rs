@@ -361,7 +361,7 @@ impl One {
             for (b, w) in f.bones.iter_mut().zip(&self.was) { *b = between(w, b, k) }
         }
         // ---- and where that has everybody's heads
-        let gone = run.filter(|r| matches!(r.doing.what, "out" | "torn" | "thief") && r.t < served(&r.score, r.doing.long)).map(|r| (r.doing.place as usize, r.doing.head));
+        let gone = run.filter(|r| matches!(r.doing.what, "out" | "torn" | "thief") && r.t < r.score.carried_until(r.doing.place as usize).max(served(&r.score, r.doing.long))).map(|r| (r.doing.place as usize, r.doing.head));
         for i in 0..self.necks.len() {
             let id = self.heads[i].map(|h| h.id).or_else(|| gone.filter(|g| g.0 == i && g.1 != 0).map(|g| g.1));
             let Some(id) = id else { self.seats[i] = None; continue };
@@ -478,6 +478,10 @@ impl Heads {
     pub fn standing(&self) -> usize {
         self.floor.standing()
     }
+    /// How many seconds the nearest that is about something has been about it.
+    pub fn how_far(&self, at: Vec3) -> f32 {
+        self.all.values().filter_map(|o| o.running.as_ref().map(|r| ((o.pos - at).length(), r.t))).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(-1.0, |v| v.1)
+    }
     /// Has everything been put together that is near? (For photographs: there nobody has the time to wait and see.)
     pub fn ready(&self) -> bool {
         self.all.values().all(|o| o.rig.is_some())
@@ -492,9 +496,16 @@ impl crate::world::BloomWorld {
     fn head_hums(&self) -> VarArray {
         self.heads.hums.iter().map(|h| varray![h.0 as i64, h.1, crate::conv::v3(h.2), h.3, h.4].to_variant()).collect()
     }
-    /// How many of them have been put together, and is that all there are near by?
+    /// How many of them have been put together, and is that all there are near by? And how far the nearest has got with what it is about, in seconds: under nought, if it is about nothing.
     #[func]
     fn heads_ready(&self) -> VarDictionary {
-        vdict! { "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready() }
+        vdict! { "standing" => self.heads.standing() as i64, "near" => self.heads.count() as i64, "ready" => self.heads.ready(), "t" => self.heads.how_far(self.play.pos) }
+    }
+    /// For photographs, and for whoever goes through all that there is: whichever is nearest does that now (`Choice::id`). `by` is who has asked for it: 0 nobody, 1 the player. Says how
+    /// long that will take; nought, if it cannot be had.
+    #[func]
+    fn head_tries(&self, what: GString, by: i64) -> f32 {
+        let at = self.play.pos;
+        self.stage(|st| st.has_it_do(at, by.max(0) as Id, &what.to_string())).flatten().map_or(0.0, |v| v.1)
     }
 }

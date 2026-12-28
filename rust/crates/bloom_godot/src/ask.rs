@@ -44,10 +44,31 @@ impl BloomWorld {
     pub fn here(&self) -> Option<u16> {
         self.land.as_ref()?.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| t.place)
     }
+    /// The nearest place where androids are taken apart, as far as its noise carries: the middle of its ground, how far off that is, and how far one is inside: 0 in the
+    /// street, a little in its yard, 1 under its roof or under the ground it stands on.
+    fn mill_near(&self, p: Vec3, open: f32) -> Option<(Vec3, f32, f32)> {
+        let l = self.land.as_ref()?;
+        let t = l.map_at(p.x.floor() as i32, p.z.floor() as i32)?;
+        let all = t.lots.iter().enumerate().filter(|(i, q)| bloom_core::civ::own::machina::unmakes(q.order.arch) && l.stands((t.place, *i as u16)));
+        all.map(|(_, q)| {
+            let (w, d) = q.stand.span();
+            let mid = Vec3::new(q.stand.x as f32 + w as f32 * 0.5, q.stand.y as f32, q.stand.z as f32 + d as f32 * 0.5);
+            let out = (p.x - mid.x).abs() > w as f32 * 0.5 || (p.z - mid.z).abs() > d as f32 * 0.5;
+            (mid, mid.distance(p), if out { 0.0 } else if open < 0.25 || p.y < mid.y - 1.5 { 1.0 } else { 0.3 })
+        })
+        .filter(|q| q.1 < 190.0)
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
 }
 
 #[godot_api(secondary)]
 impl BloomWorld {
+    /// What the machines near by have let be heard since one asked last, and what goes on in them just now: `hear` in `mill_noise.gd` wants it like that.
+    #[func]
+    fn mill_heard(&mut self) -> VarArray {
+        let once = std::mem::take(&mut self.heads.heard);
+        crate::mill_ear::told(&once, &self.heads.hums)
+    }
     /// How far one can look before something solid is in the way.
     #[func]
     fn clear_to(&self, from: Vector3, dir: Vector3, most: f32) -> f32 {
@@ -279,9 +300,14 @@ impl BloomWorld {
         let crowd = self.cast.as_ref().map_or(0, |c| c.near(self.play.pos, 11.0).count()) as f32;
         let works = self.here().and_then(|t| self.land.as_ref().map(|l| l.history.places[t as usize].kind == Size::Works)).unwrap_or(false);
         let deep = open < 0.05 && p.y < 58.0;
+        // a house that is taken to be alive has noises of its own (`mill_noise.gd`), and one hears it two streets away
+        let mill = self.mill_near(p, open);
+        let inside = mill.is_some_and(|m| m.2 > 0.5);
         // who sings here at this hour, and who can be heard from over the hill
         let (mut choir, mut call, mut near) = (VarDictionary::new(), "", true);
-        if works || deep {
+        if inside {
+            // (nobody else has anything to say in there)
+        } else if works || deep {
             call = "groan";
         } else if open > 0.2 && l.choking() < 0.4 {
             if let Some(g) = &t.bind().gen {
@@ -302,13 +328,18 @@ impl BloomWorld {
                 }
             }
         }
-        let crickets = if night && warm && !choir.contains_key("dread") { 1.0 } else { 0.0 };
+        let crickets = if night && warm && !inside && !choir.contains_key("dread") { 1.0 } else { 0.0 };
+        let mill = mill.map_or_else(VarDictionary::new, |(at, far, within)| vdict! { "in" => within, "at" => conv::v3(at), "far" => far, "deep" => (at.y - p.y).max(0.0), "run" => 1.0f32, "hour" => h });
         // (sand hisses, and it blows harder than the leaves say)
-        vdict! { "open" => open, "dust" => l.choking(), "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => crickets, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "near" => near, "choir" => &choir, "thunder" => l.thunder }
+        vdict! { "open" => open, "dust" => l.choking(), "wind" => l.wind.length() * (1.0 + 0.5 * l.dust), "rain" => if l.snowing { 0.0 } else { l.rain }, "crickets" => crickets, "crowd" => (crowd - 2.0).max(0.0), "machine" => if works { 0.7 } else { 0.0 }, "call" => call, "near" => near, "choir" => &choir, "thunder" => l.thunder, "mill" => &mill }
     }
     /// Which people's music belongs here now; nothing, most of the time.
     #[func]
     fn score(&self) -> GString {
+        // (whoever is inside the works hears what the works has for music, and nothing else)
+        if self.terrain.is_some() && self.mill_near(self.play.eye, self.light_at(conv::v3(self.play.eye)).w).is_some_and(|m| m.2 > 0.5) {
+            return "10".into();
+        }
         let Some(t) = self.here() else { return GString::new() };
         let Some(l) = &self.land else { return GString::new() };
         let h = self.clock.hour();

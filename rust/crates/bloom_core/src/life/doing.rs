@@ -194,6 +194,8 @@ struct Under {
     /// the second that everybody waits for; and the one at which it has hold of somebody, if it ever has
     serves: f32,
     holds: f32,
+    /// and the one at which whoever is taken out of it is in the hands of whoever has taken them
+    gives: f32,
     after: Vec<After>,
     /// it has been settled what is said when it has done it: then the score need not find anything
     worded: bool,
@@ -256,7 +258,7 @@ impl Stage {
                 p::HEAD_SIGNAL => match self.heads.signals.get(&prop) { Some(s) if s.rest => 0.0, Some(s) if s.cross => 1.0, Some(_) => 2.0, None => 0.0 },
                 p::HEAD_TILL => if !open() { 1.0 } else if self.near(a.pos, 2.1).any(|s| if s.id == PLAYER { self.stack_in_hand().is_some() } else { self.get(s.id).is_some_and(|b| b.hold.iter().any(|h| *h != 0)) }) { 0.25 } else { 0.0 },
                 p::HEAD_CRADLE => (open() && l.is_some_and(|l| self.soc.lots.get(&l).is_some_and(|f| f.staff.iter().any(|i| self.at.contains_key(i))))) as u8 as f32,
-                p::DOOR_NICHE => if self.soc.told_to_lie(a.id).is_some() { -1.0 } else { l.map_or(0.0, |l| self.who_is_in(l).0 as f32) },
+                p::DOOR_NICHE => if self.soc.told_to_lie(a.id).is_some() { -1.0 } else { l.or_else(|| q.home.map(|h| (h.town, h.lot))).map_or(0.0, |l| self.soc.present(l).filter(|i| !self.soc.p(*i).prone() && *i != PLAYER).take(4).count() as f32) },
                 p::HEAD_SHELF => self.heads.busy.forward.get(&prop).copied().unwrap_or(0.0),
                 _ => continue,
             }));
@@ -277,7 +279,7 @@ impl Stage {
     }
     /// Somebody is being taken out of such a thing, and it has not let go of them yet: for how many seconds more.
     pub fn still_in(&self, id: Id) -> Option<f32> {
-        self.heads.busy.now.iter().find(|u| u.doing.head == id && matches!(u.doing.what, "out" | "thief")).map(|u| (u.serves - u.doing.t).max(0.0)).filter(|s| *s > 0.0)
+        self.heads.busy.now.iter().find(|u| u.doing.head == id && matches!(u.doing.what, "out" | "thief")).map(|u| (u.gives - u.doing.t).max(0.0)).filter(|s| *s > 0.0)
     }
 
     /// It does that now, or as soon as it has done with what it is about; whoever comes third is thought of instead of whoever came second. How many
@@ -332,18 +334,19 @@ impl Stage {
         let (long, serves) = nominal(make, w.what);
         let mut d = Doing { prop: q.id, kind: q.kind, make, spec, what: w.what, place: w.place, head, by: w.by, t: 0.0, rate: 1.0, long, turn, job };
         let mut k = known(make, spec).and_then(|k| d.score(k.make, &k.rig).map(|s| (k, s)));
-        let (mut at, mut holds) = (serves, serves);
+        let (mut at, mut holds, mut gives) = (serves, serves, serves);
         if let Some((k, s)) = &mut k {
             d.job.option = k.make.option(w.what).unwrap_or(0);
             // (it knows best when it has done it. One that says nothing of that has done it when such a thing is done as a rule)
             let says = |f: fn(&What) -> bool| s.cues.iter().find(|c| f(&c.what)).map(|c| c.t);
             at = says(|c| matches!(c, What::Deed(score::Deed::Serve(0)))).or_else(|| says(|c| matches!(c, What::Deed(score::Deed::Serve(_))))).unwrap_or(serves * (s.long / long.max(0.1)).clamp(0.5, 3.0));
             holds = says(|c| matches!(c, What::Deed(score::Deed::Serve(1)))).unwrap_or(at);
+            gives = s.carried_until(w.place as usize).max(at);
             d.long = s.long;
         }
         let long = d.long;
         let worded = w.after.iter().any(|a| matches!(a, After::Says(..) | After::Cries(..)));
-        self.heads.busy.now.push(Under { doing: d, room, known: k, serves: at.min(long), holds: holds.min(long), after: w.after, worded, from, moved: vec![] });
+        self.heads.busy.now.push(Under { doing: d, room, known: k, serves: at.min(long), holds: holds.min(long), gives: gives.min(long), after: w.after, worded, from, moved: vec![] });
         long
     }
     /// How whoever does it goes about it, and how whoever it is done to takes that: 0 .. 1 each.
@@ -355,6 +358,18 @@ impl Stage {
         let cruel = if by == PLAYER { 0.3 } else { (0.35 + 0.28 * t.temper.aggro - 0.30 * t.temper.empathy).clamp(0.0, 1.0) };
         let fight = if head == 0 { 0.0 } else { let q = self.soc.p(head); q.tie(by).map_or(0.35 + 0.3 * q.mood.fear, |t| (0.3 + t.fear - 0.8 * t.trust - 0.2 * t.like).clamp(0.0, 1.0)) };
         (cruel, fight)
+    }
+
+    /// For photographs, and for whoever goes through all that there is: the one that is nearest to a place does that now, whoever is to have asked for it, and whether anybody would.
+    /// Which one that is, and how long it takes.
+    pub fn has_it_do(&mut self, near: Vec3, by: Id, what: &str) -> Option<(u32, f32)> {
+        let far = |q: &Prop| (Vec3::from(q.pos) - near).length();
+        let q = self.about(near, 16.0, 6.0, |q| berths::make_of(q.kind).is_some()).into_iter().min_by(|a, b| far(a).total_cmp(&far(b)))?;
+        let make = berths::make_of(q.kind)?;
+        let what = TIMES.iter().filter(|t| t.0 == make || t.0.is_empty()).flat_map(|t| t.1).find(|o| o.0 == what)?.0;
+        let place = self.whoever_is_in(q.id).first().map_or(0, |v| v.0);
+        let at = if by == 0 { near + Vec3::Y * 1.5 } else { self.shade(by).map_or(near, |s| s.eye) };
+        Some((q.id, self.does_so(&q, Wish { much: 3.0, at, ..Wish::new(what, place, by) })))
     }
 
     // ------------------------------------------------------------------------------------ going on
@@ -679,8 +694,10 @@ impl Stage {
                 _ => {}
             },
             Trade::Door => {
-                let l = here.unwrap_or((u16::MAX, u16::MAX));
-                let (how, text, n) = self.at_the_door(id, by, here, m.fear);
+                // (it hangs on the wall outside, and that may be the pavement's side of it)
+                let house = here.or_else(|| self.soc.p(id).home.map(|h| (h.town, h.lot)));
+                let l = house.unwrap_or((u16::MAX, u16::MAX));
+                let (how, text, n) = self.at_the_door(id, by, house, m.fear);
                 (w.what, w.much) = (how, n as f32);
                 note = text.clone();
                 w.after.push(says(text));
@@ -1152,7 +1169,7 @@ impl Stage {
         let Some(who) = who else { return };
         let Some(i) = self.at.get(&who).copied() else { return };
         let Some(mut a) = self.live[i].take() else { return };
-        if a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.anchored && !a.plan.iter().take(2).any(|s| s.firm()) && self.could_do(who, id, super::sayso::Order::NotIn).is_ok() {
+        if a.react.is_none() && a.chat.is_none() && !a.busy_with_you && !a.anchored && !a.plan.iter().take(2).any(|s| s.firm()) && self.soc.rank_with(who, id) >= super::sayso::Rank::House {
             self.goes_and_tells(&mut a, id, super::sayso::Order::NotIn);
         }
         self.live[i] = Some(a);
@@ -1840,7 +1857,9 @@ mod tests {
     #[test]
     fn whoever_is_turned_away_goes() {
         let mut st = room();
-        let (q, _) = put(&mut st, p::DOOR_NICHE, Class::Basic);
+        let (q, id) = put(&mut st, p::DOOR_NICHE, Class::Basic);
+        // (there is no house to it, and so there is nobody in)
+        st.soc.p_mut(id).home = None;
         let who = somebody(&mut st, Vec3::new(4.5, 64.0, 3.7), &[]);
         let now = st.soc.clock.t;
         let l = *st.soc.lots.keys().min().expect("a house");
@@ -1850,6 +1869,35 @@ mod tests {
         a.plan = [Step::Ask { prop: q.id, at: q.pos.into(), what: "answer", of: Vec3::ZERO }, Step::Go { to: Vec3::new(9.5, 64.0, 9.5), ok: 1.0, pace: Pace::Walk }].into_iter().collect();
         until_over(&mut st, who, 14.0, |st, a| st.puts_to(a, q.id, q.pos.into(), "answer", Vec3::ZERO, 0.05));
         assert!(st.soc.errands[who as usize].is_none() && matches!(st.get(who).expect("there").plan.back(), Some(Step::Stay(Stay::Mill))));
+    }
+
+    /// Whoever lives there has gone to the box beside their door, and told it what it is to say. It says so; but not to them. And whoever has learnt what it does
+    /// with its ears when it lies can tell: that is another thing that it does, and not the same one.
+    #[test]
+    fn it_has_been_told_to_say_so() {
+        let mut st = room();
+        let (q, id) = put(&mut st, p::DOOR_NICHE, Class::Basic);
+        let a = somebody(&mut st, Vec3::new(4.5, 64.0, 3.7), &[]);
+        let b = somebody(&mut st, Vec3::new(6.5, 64.0, 3.7), &[a]);
+        let home = st.soc.p(a).home.expect("somewhere");
+        st.soc.p_mut(b).home = st.soc.lots.keys().copied().find(|l| *l != (home.town, home.lot)).map(|l| super::super::person::Post { town: l.0, lot: l.1, spot: 0 });
+        st.soc.p_mut(id).home = Some(home);
+        assert!(st.soc.rank_with(a, id) >= super::super::sayso::Rank::House && st.soc.rank_with(b, id) < super::super::sayso::Rank::House);
+        assert!(st.could_do(b, id, super::super::sayso::Order::NotIn).is_err(), "anybody could say that");
+        // (it has nothing against them)
+        let now = st.soc.clock.t;
+        { let t = st.soc.p_mut(id).tie_mut(a, now); (t.like, t.trust) = (0.6, 0.6); }
+        st.gives_word(a, id, super::super::sayso::Order::NotIn, "").expect("it is to say so");
+        assert_eq!(st.soc.told_to_lie(id), Some(a));
+        for by in [PLAYER, b] {
+            st.asks(by, &q, "answer").expect("somebody rings");
+            assert!(st.is_about(q.id).is_some_and(|d| d.what == "lie"), "{:?}", st.is_about(q.id));
+            go_on(&mut st, 6.0);
+        }
+        assert_eq!(st.how_they_stand().iter().find(|s| s.0 == q.id).map(|s| s.1), Some(-1.0));
+        // two days, and it has forgotten that anybody asked it to
+        st.soc.clock.t += 2.5 * crate::time::DAY;
+        assert_eq!(st.soc.told_to_lie(id), None);
     }
 
     /// Somebody has put out a lamp that has somebody in it. In the street it is whoever goes round with the lamps who finds the switch, at the hour at

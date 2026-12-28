@@ -93,30 +93,32 @@ pub fn head_shelf(m: &mut M, s: &Look, _: f32) {
     for q in LR { stand(m, [q * 0.925, 0.085, 0.035], [0.03, 0.375, 0.40], w.case); }
     along(m, &[[0.0, 0.48, 0.235], [0.0, 0.95, 0.262], [0.0, 1.45, 0.240], [0.0, 1.85, 0.250], [0.0, 2.10, 0.165]], 0.055, w.bone);
     for y in [0.632f32, 1.363] { along(m, &[[-0.95, y - 0.02, 0.10], [-0.60, y - 0.005, 0.115], [-0.14, y + 0.01, 0.175], [0.14, y + 0.01, 0.175], [0.60, y - 0.005, 0.115], [0.95, y - 0.02, 0.10]], 0.032, w.bone); }
-    both(m, &[[0.985, 0.03, -0.205], [0.985, 2.12, -0.262]], 0.014, w.iron);
+    both(m, &[[0.985, 0.49, -0.215], [0.985, 2.10, -0.262]], 0.014, w.iron);
     both(m, &[[0.90, 0.49, 0.225], [0.90, 2.09, 0.13], [0.985, 2.09, -0.262]], 0.016, w.iron);
-    both(m, &[[0.0, 2.085, 0.170], [0.20, 2.120, 0.120], [0.52, 2.165, 0.035], [0.82, 2.185, -0.070], [0.985, 2.150, -0.240]], 0.034, w.bone);
+    both(m, &[[0.0, 2.085, 0.170], [0.20, 2.120, 0.120], [0.52, 2.165, 0.035], [0.82, 2.185, -0.070], [0.985, 2.145, -0.278]], 0.034, w.bone);
     along(m, &[[-1.01, 2.135, -0.285], [1.01, 2.135, -0.285]], 0.030, w.iron);
 }
 
-/// The table at which they are switched on for the first time, three at once. What bends over them is not here.
+/// The table at which they are switched on for the first time, three at once, on three windpipes. What bends over them is not here; behind it all is a rail with what has
+/// been written down already.
 pub fn waking_frame(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    stand(m, [0.0, 0.0, 0.04], [2.06, 0.06, 0.58], w.iron);
+    stand(m, [0.0, 0.0, 0.03], [2.08, 0.04, 0.58], w.iron);
     for q in WAKING {
         let x = q.at[0] / K;
-        round(m, [x, 0.06, 0.08], 0.135, 0.64, w.bone);
-        round(m, [x, 0.70, 0.08], 0.18, 0.09, w.bone);
-        round(m, [x, 0.865, 0.031], 0.075, 0.09, w.iron);
-        // the forms that have been filled in already
-        stand(m, [x, 1.99, 0.335], [0.42, 0.24, 0.11], w.case);
-        stand(m, [x, 2.06, 0.276], [0.34, 0.10, 0.012], ("paper", hx(0xC8BC9C)));
+        round(m, [x, 0.04, 0.06], 0.112, 0.50, w.bone);
+        round(m, [x, 0.54, 0.06], 0.145, 0.13, w.bone);
+        round(m, [x, 0.67, 0.06], 0.180, 0.125, w.bone);
+        // the forms that have been filled in, one on another
+        stand(m, [x, 1.985, 0.375], [0.44, 0.25, 0.065], w.case);
+        stand(m, [x, 2.06, 0.340], [0.35, 0.10, 0.010], ("paper", hx(0xC8BC9C)));
+        stand(m, [x + 0.05, 2.010, 0.341], [0.20, 0.03, 0.010], w.trim);
     }
-    stand(m, [0.0, 0.79, 0.03], [2.13, 0.075, 0.65], ("brushed", hx(0x8E9294)));
-    stand(m, [0.0, 0.865, 0.31], [2.06, 0.08, 0.09], w.iron);
-    both(m, &[[1.04, 0.86, 0.335], [1.04, 2.28, 0.335]], 0.045, w.iron);
-    along(m, &[[-1.08, 2.265, 0.335], [1.08, 2.265, 0.335]], 0.050, w.iron);
-    along(m, &[[-1.06, 1.975, 0.340], [1.06, 1.975, 0.340]], 0.030, w.iron);
+    stand(m, [0.0, 0.795, 0.02], [2.15, 0.072, 0.66], ("brushed", hx(0x8E9294)));
+    stand(m, [0.0, 0.866, 0.305], [2.10, 0.056, 0.10], w.iron);
+    both(m, &[[1.04, 0.86, 0.330], [1.06, 1.60, 0.385], [1.06, 2.28, 0.385]], 0.040, w.iron);
+    along(m, &[[-1.09, 2.262, 0.385], [1.09, 2.262, 0.385]], 0.046, w.iron);
+    along(m, &[[-1.07, 1.972, 0.385], [1.07, 1.972, 0.385]], 0.026, w.iron);
 }
 
 /// A desk on a windpipe, and a tower of drawers behind it.
@@ -131,24 +133,26 @@ pub fn head_cradle(m: &mut M, s: &Look, _: f32) {
     round(m, [0.0, 0.79, 0.05], 0.045, 0.17, w.bone);
 }
 
-/// The lamp: a clawed foot, and a mast that stays upright whatever the neck does. The neck is not here, and neither is what shuts over the head.
+/// The lamp: a root with five claws that hold on to the pavement, and a crook that stays upright whatever the neck does, and goes round behind and over. The neck is not here,
+/// and neither is what shuts over the head.
 pub fn head_lamp(m: &mut M, s: &Look, f: f32) {
     let w = dress(s);
-    round(m, [0.0, 0.0, 0.0], 0.225, 0.06, w.iron);
-    round(m, [0.0, 0.06, 0.0], 0.105, 0.38, w.iron);
-    round(m, [0.0, 0.44, 0.0], 0.062, 0.48, w.iron);
+    round(m, [0.0, 0.0, 0.0], 0.088, 0.12, w.iron);
+    round(m, [0.0, 0.12, 0.0], 0.072, 0.46, w.iron);
+    round(m, [0.0, 0.58, 0.0], 0.046, 0.31, w.iron);
     m.ring(5, 1.0, |m, x, z, _| {
-        let at = |r: f32, y: f32| [x * r, y, z * r];
-        along(m, &[at(0.34, 0.012), at(0.25, 0.11), at(0.14, 0.40), at(0.075, 0.74)], 0.045, w.iron);
+        let at = |r: f32, y: f32| [-x * r, y, -z * r];
+        along(m, &[at(0.055, 0.60), at(0.105, 0.44), at(0.150, 0.27), at(0.225, 0.185), at(0.285, 0.075)], 0.036, w.iron);
+        along(m, &[at(0.280, 0.080), at(0.342, 0.008)], 0.018, w.iron);
     });
-    // the number of it
-    stand(m, [0.0, 0.63, -0.085], [0.10, 0.18, 0.035], ("porcelain", if s.culture == 3 { hx(0x4A4E58) } else { hx(0x5C7A64) }));
-    along(m, &[[0.0, 0.88, 0.05], [0.0, 1.10, 0.10], [0.0, 2.36, 0.10], [0.150, 2.60, 0.345], [0.150, 3.36, 0.345]], 0.042, w.iron);
-    along(m, &[[0.150, 3.35, 0.345], [0.100, 3.47, 0.230], [0.0, 3.46, 0.090], [0.0, 3.40, 0.060]], 0.026, w.iron);
-    // the arc behind the skull is the machine's; from far off this is all that one sees of it
+    let crook = [[0.040, 0.62, 0.060], [0.066, 1.10, 0.090], [0.070, 1.95, 0.096], [0.110, 2.42, 0.200], [0.176, 2.72, 0.372], [0.182, 3.14, 0.392], [0.140, 3.44, 0.290], [0.052, 3.545, 0.090]];
+    let bent: Vec<[f32; 3]> = bloom_mill::shapes::curve(&crook.map(Vec3::from), 2).into_iter().map(|p| p.into()).collect();
+    along(m, &bent, 0.026, w.iron);
+    // the arc behind the skull is the machine's. From far off this is all that one sees of it
     if f > 0.5 {
-        along(m, &[[0.150, 3.10, 0.345], [0.035, 3.10, 0.235]], 0.014, w.iron);
-        m.glow(0.4, 3.04 * K, 0.222 * K, 2.6, 4.2, 0.7, "lamp_white", if s.culture == 3 { hx(0xC0E8FF) } else { hx(0xFFE8C0) });
+        along(m, &[[0.180, 3.06, 0.390], [0.060, 3.05, 0.285]], 0.012, w.iron);
+        along(m, &[[0.062, 3.05, 0.285], [0.0, 3.05, 0.270]], 0.012, w.iron);
+        m.glow(0.0, 3.020 * K, 0.262 * K, 1.3, 2.0, 1.3, "lamp_white", if s.culture == 3 { hx(0xC0E8FF) } else { hx(0xFFE8C0) });
     }
 }
 
@@ -206,18 +210,18 @@ pub fn head_bell(m: &mut M, s: &Look, _: f32) {
     });
 }
 
-/// A length of counter on a trunk; and behind whoever keeps the till, what they lean against.
+/// A length of counter on something dark, with ribs round it that are not here; and behind whoever keeps the till, what goes on up and over them.
 pub fn head_till(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    stand(m, [0.0, 0.0, 0.03], [0.90, 0.09, 0.70], w.iron);
-    stand(m, [0.0, 0.09, 0.05], [0.82, 0.52, 0.62], w.case);
-    stand(m, [-0.17, 0.61, 0.05], [0.48, 0.26, 0.62], w.iron);
-    stand(m, [0.29, 0.61, 0.05], [0.36, 0.045, 0.62], w.iron);
-    stand(m, [0.29, 0.825, 0.05], [0.36, 0.045, 0.62], w.iron);
-    stand(m, [0.29, 0.655, 0.345], [0.36, 0.17, 0.03], w.iron);
-    stand(m, [0.466, 0.655, 0.05], [0.018, 0.17, 0.62], w.iron);
-    stand(m, [0.0, 0.87, 0.0], [0.97, 0.036, 0.83], ("brushed", hx(0x8E9294)));
-    along(m, &[[-0.169, 0.90, 0.36], [-0.169, 1.20, 0.39], [-0.169, 1.42, 0.335], [-0.169, 1.54, 0.21]], 0.048, w.bone);
+    stand(m, [0.0, 0.0, 0.03], [0.80, 0.058, 0.62], w.iron);
+    stand(m, [0.0, 0.058, 0.07], [0.27, 0.33, 0.23], w.iron);
+    stand(m, [0.0, 0.388, 0.075], [0.35, 0.32, 0.30], w.iron);
+    stand(m, [-0.20, 0.708, 0.06], [0.515, 0.157, 0.675], w.iron);
+    stand(m, [0.28, 0.706, 0.06], [0.42, 0.018, 0.675], w.iron);
+    stand(m, [0.476, 0.724, 0.06], [0.018, 0.141, 0.675], w.iron);
+    stand(m, [0.26, 0.724, 0.400], [0.41, 0.141, 0.010], w.iron);
+    stand(m, [0.0, 0.865, 0.02], [0.965, 0.044, 0.79], ("brushed", if s.culture == 3 { hx(0x6A6E74) } else { hx(0x7E9086) }));
+    along(m, &[[-0.06, 0.89, 0.372], [-0.13, 1.06, 0.405], [-0.169, 1.26, 0.415], [-0.16, 1.46, 0.370], [-0.12, 1.59, 0.245]], 0.050, w.bone);
 }
 
 /// Beside a front door, let into the wall: the arch of a chest.

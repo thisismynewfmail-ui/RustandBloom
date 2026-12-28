@@ -111,6 +111,10 @@ pub struct Held {
     pub block: f32,
     /// what is being done to their face
     pub mask: Mask,
+    /// how far their hands are shut, left and right, 0 open .. 1 a fist; `None`: as they like
+    pub fist: [Option<f32>; 2],
+    /// parts in which nothing hears them any more (`Part::bit`): those hang, whatever the rest of them does
+    pub numb: u8,
 }
 
 /// A feeling that is put on a face from outside.
@@ -224,6 +228,7 @@ impl Figure {
         let pin = |j: J| h.pins.iter().find(|p| p.0 == j).map(|p| (p.1, p.2));
         let seat = h.seat;
         let stir = |k: u64, r: f32| crate::dice::stir(now * r, k) * h.fight;
+        let lives = |p: Part| if h.numb & p.bit() != 0 { 0.0 } else { 1.0 };
         // the spine leans to where the chest is held, and writhes a little by itself
         let up = seat.transform_vector3(Vec3::Y).normalize_or(Vec3::Y);
         let seat_at = Vec3::from(seat.translation);
@@ -255,7 +260,8 @@ impl Figure {
             let root = chest.transform_point3(b.from(J::Chest, sh));
             let (u, f) = (b.long(sh, el), b.long(el, wr));
             let hangs = (down + right * s * 0.12).normalize();
-            let free = root + (hangs + Vec3::new(stir(seed, 2.1), stir(seed + 1, 1.8) * 0.8 + h.fight * 0.25, stir(seed + 2, 2.4)) * 0.75).normalize() * (u + f) * 0.93;
+            let l = lives(Part::of(sh));
+            let free = root + (hangs + Vec3::new(stir(seed, 2.1), stir(seed + 1, 1.8) * 0.8 + h.fight * 0.25, stir(seed + 2, 2.4)) * 0.75 * l).normalize() * (u + f) * (0.93 + 0.06 * (1.0 - l));
             let free = free.lerp(chest.transform_point3(Vec3::new(s * 0.10, -0.12, -0.28) * t), h.fold);
             let end = pin(wr).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
             let (e, w) = two(root, end, u, f, back + right * s * 0.4 - up * 0.2);
@@ -268,7 +274,8 @@ impl Figure {
             let root = seat_at + spine * b.from(J::Seat, hi);
             let (u, f) = (b.long(hi, kn), b.long(kn, an));
             let hangs = (down * 0.9 - up * 0.25 + right * s * 0.05).normalize();
-            let free = root + (hangs + Vec3::new(stir(seed, 1.9), stir(seed + 1, 1.5) * 0.7 + h.fight * 0.2, stir(seed + 2, 2.2)) * 0.6).normalize() * (u + f) * 0.95;
+            let l = lives(Part::of(hi));
+            let free = root + (hangs + Vec3::new(stir(seed, 1.9), stir(seed + 1, 1.5) * 0.7 + h.fight * 0.2, stir(seed + 2, 2.2)) * 0.6 * l).normalize() * (u + f) * (0.95 + 0.04 * (1.0 - l));
             let free = free.lerp(seat_at + spine * Vec3::new(s * 0.09, -0.02, -0.30) * t, h.fold);
             let end = pin(an).map(|(p, w)| free.lerp(p, w)).unwrap_or(free);
             let (k, a) = two(root, end, u, f, -back + right * s * 0.2 + up * h.fold);

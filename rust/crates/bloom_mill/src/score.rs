@@ -208,6 +208,9 @@ pub enum Deed {
     Serve(u8),
     /// something has gone wrong with what is being made, and for good; the machine says what the numbers mean
     Wrong(u8),
+    /// a part is drawn apart from them on its wires, and is the n-th thing from now on, but it is still theirs: it feels and does what they want, and can be put back
+    /// ([`Deed::Fit`]) or taken for good ([`Deed::Off`], the same number). It bends as if it were on; all of it stands where the thing does
+    Loose(Part, u8),
 }
 /// Who may say something at that moment, and about what: the game finds the words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -272,6 +275,14 @@ struct HeedPart {
     to: Vec<Key<Spot>>,
     much: Track,
 }
+/// What a chain or a hose is told.
+#[derive(Clone, Debug, Default)]
+struct CordPart {
+    long: Option<Track>,
+    live: Vec<(f32, f32, f32)>,
+    /// from when, how long, how high, and does it come back the other way?
+    waves: Vec<(f32, f32, f32, bool)>,
+}
 /// What a chamber does with whoever is in it.
 #[derive(Clone, Debug)]
 struct CrushPart {
@@ -298,6 +309,8 @@ struct HoldPart {
     /// a block: `seat` is its middle
     block: f32,
     mask: MaskPart,
+    fist: [Vec<(f32, f32, Option<f32>)>; 2],
+    numb: Vec<(f32, Part, bool)>,
 }
 /// What is done to a face, thread by thread; each has hold of it only from its first word on, and until it is told to let go.
 #[derive(Clone, Debug, Default)]
@@ -334,6 +347,8 @@ pub struct Score {
     heeds: Vec<HeedPart>,
     arms: Vec<ArmPart>,
     shakes: Vec<Shake>,
+    rides: Vec<(Id, Vec<Key<Lay>>)>,
+    cords: Vec<(usize, CordPart)>,
     things: Vec<ThingPart>,
     loose: Vec<(u8, Part)>,
     holds: Vec<HoldPart>,
@@ -344,7 +359,7 @@ pub struct Score {
 
 impl Score {
     pub fn new(rig: &Rig, seed: u64) -> Score {
-        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
+        let mut s = Score { long: 0.0, dice: Dice::new(seed), bones: vec![], alone: vec![], lone: vec![], spins: vec![], lamps: vec![], heeds: vec![], arms: vec![ArmPart::default(); rig.arms.len()], shakes: vec![], rides: vec![], cords: vec![], things: vec![], loose: vec![], holds: vec![], fx: vec![], hums: vec![], cues: vec![] };
         for (p, a) in s.arms.iter_mut().zip(&rig.arms) {
             let on = rig.bones[a.foot as usize].on;
             let x = rig.bones[a.foot as usize].rest;
@@ -423,6 +438,64 @@ impl Score {
         }
         h.much.go(t, long, if to.is_some() { 1.0 } else { 0.0 }, Ease::Soft);
         self.until(t + long);
+    }
+
+    /// A part leaves its joint and goes wherever it is told from then on: to a place on somebody, on a thing, on another part. Whatever is on it goes along. Until it is
+    /// told for the first time it is where it was made; what it rides on has to be made before it. Says when it is there.
+    #[allow(clippy::too_many_arguments)]
+    pub fn rides(&mut self, rig: &Rig, b: Id, t: f32, long: f32, at: Spot, turn: Quat, e: Ease, arc: [f32; 3]) -> f32 {
+        let i = self.rides.iter().position(|r| r.0 == b).unwrap_or_else(|| {
+            let q = &rig.bones[b as usize];
+            let (_, turn, at) = q.rest.to_scale_rotation_translation();
+            self.rides.push((b, vec![Key { t: 0.0, v: Lay { at: Spot::On(q.on, at), turn, arc: Vec3::ZERO }, e: Ease::Line }]));
+            self.rides.len() - 1
+        });
+        let k = &mut self.rides[i].1;
+        if t <= 0.0 && long <= 0.0 && k.len() == 1 { k[0].v = Lay { at, turn, arc: Vec3::ZERO }; return 0.0; }
+        let l = *k.last().expect("it is somewhere");
+        let t = t.max(l.t);
+        k.push(Key { t, v: Lay { arc: Vec3::ZERO, ..l.v }, e: Ease::Line });
+        k.push(Key { t: t + long.max(0.01), v: Lay { at, turn, arc: arc.into() }, e });
+        self.until(t + long);
+        t + long
+    }
+    /// Back to its joint, as it was made.
+    pub fn returns(&mut self, rig: &Rig, b: Id, t: f32, long: f32, e: Ease, arc: [f32; 3]) -> f32 {
+        let q = &rig.bones[b as usize];
+        let (_, turn, at) = q.rest.to_scale_rotation_translation();
+        self.rides(rig, b, t, long, Spot::On(q.on, at), turn, e, arc)
+    }
+    /// A part is not there, or is there again.
+    pub fn shown(&mut self, b: Id, t: f32, long: f32, yes: bool) {
+        let v = if yes { 0.0 } else { -1.0 };
+        if t <= 0.0 && long <= 0.0 { self.set(b, Dof::Size, v) } else { self.go(b, Dof::Size, t, long.max(0.01), v, Ease::Soft); }
+    }
+
+    // ------------------------------------------------------------- chains and hoses
+
+    fn cord(&mut self, c: usize) -> &mut CordPart {
+        let i = self.cords.iter().position(|q| q.0 == c).unwrap_or_else(|| { self.cords.push((c, CordPart::default())); self.cords.len() - 1 });
+        &mut self.cords[i].1
+    }
+    /// The drum at the first end of a chain ([`Rig::cord`]) turns until so many metres of it are out; 0: until it is tight, and tight from then on, wherever its other end goes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn pays(&mut self, rig: &Rig, c: usize, t: f32, long: f32, metres: f32, e: Ease) -> f32 {
+        let all = match &rig.joins[c] { crate::rig::Join::Cord(c) => c.long, _ => 0.0 };
+        let k = self.cord(c).long.get_or_insert_with(|| Track(vec![Key { t: 0.0, v: all, e: Ease::Line }]));
+        if t <= 0.0 && long <= 0.0 { k.0[0].v = metres; return 0.0; }
+        k.go(t, long, metres, e);
+        self.until(t + long);
+        t + long
+    }
+    /// It rattles, so far.
+    pub fn rattles(&mut self, c: usize, t: f32, long: f32, metres: f32) {
+        self.cord(c).live.push((t, long, metres));
+    }
+    /// It is flicked: a wave runs along it, from its first end to the other, or back.
+    pub fn whips(&mut self, c: usize, t: f32, long: f32, high: f32, back: bool) -> f32 {
+        self.cord(c).waves.push((t, long, high, back));
+        self.until(t + long);
+        t + long
     }
 
     // ------------------------------------------------------------- arms
@@ -531,6 +604,16 @@ impl Score {
         }
         h.t += 0.18;
     }
+    /// The same, but the thing keeps the place and the turn it has to the tool. `lies` is how it stands, measured from the tool (`phrases::tool_at(..).inverse() * thing`). It is not
+    /// drawn up to the grip, as with [`Score::take`]: a limb that was taken hold of by its middle is held by its middle.
+    pub fn takes_as_it_is(&mut self, rig: &Rig, h: &mut Hand, i: u8, lies: glam::Affine3A) {
+        let (_, q, at) = lies.to_scale_rotation_translation();
+        self.lay(i, h.t, 0.10, Spot::On(rig.arms[h.arm].tool, at), q, Ease::Soft, [0.0; 3]);
+        if let Some((k, _)) = self.arms[h.arm].tip.last_mut() {
+            if let Spot::Thing(j, o) = k.v { if j == i { k.v = Spot::Was(j, o); } }
+        }
+        h.t += 0.10;
+    }
     /// It lets go of it: from now on it lies there.
     pub fn give(&mut self, h: &mut Hand, i: u8, at: Spot, turn: Quat) {
         self.lay(i, h.t, 0.14, at, turn, Ease::Out, [0.0; 3]);
@@ -628,6 +711,15 @@ impl Score {
     pub fn shows(&mut self, who: u8, t: f32, long: f32, what: Feeling, much: f32) {
         self.mask(who).show.push((t, long, what, much));
         self.until(t + long);
+    }
+    /// A hand of theirs shuts, 0 .. 1 a fist, or is left to them again: 0 their left, 1 their right.
+    pub fn fist(&mut self, who: u8, side: usize, t: f32, long: f32, to: Option<f32>) {
+        self.holds[who as usize].fist[side].push((t, long, to));
+        self.until(t + long);
+    }
+    /// From then on nothing in that part hears them any more: it hangs. Or it does again.
+    pub fn numbs(&mut self, who: u8, p: Part, t: f32, gone: bool) {
+        self.holds[who as usize].numb.push((t, p, gone));
     }
     /// One of their joints is held fast there, from `t` on, or let go (`firm` 0).
     #[allow(clippy::too_many_arguments)]
@@ -764,6 +856,10 @@ impl Score {
             m.like.sort_by(|a, b| a.0.total_cmp(&b.0));
             m.show.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
+        for h in &mut self.holds {
+            for f in &mut h.fist { f.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+            h.numb.sort_by(|a, b| a.0.total_cmp(&b.0));
+        }
         self.cues.sort_by(|a, b| a.t.total_cmp(&b.t));
         self.fx.sort_by(|a, b| a.t.total_cmp(&b.t));
         self
@@ -777,15 +873,24 @@ impl Score {
     pub fn part_of(&self, i: u8, t: f32) -> Option<Part> {
         let mut p = self.loose.iter().find(|l| l.0 == i).map(|l| l.1);
         for c in self.cues.iter().take_while(|c| c.t <= t) {
-            match c.what { What::Deed(Deed::Off(q, k)) if k == i => p = Some(q), What::Deed(Deed::Fit(k)) if k == i => p = None, _ => {} }
+            match c.what { What::Deed(Deed::Off(q, k) | Deed::Loose(q, k)) if k == i => p = Some(q), What::Deed(Deed::Fit(k)) if k == i => p = None, _ => {} }
         }
         p
     }
-    /// What is on somebody then who had `has` when it began.
+    /// What is drawn apart from them just then and is theirs all the same ([`Deed::Loose`]): which part, which thing.
+    pub fn apart(&self, t: f32) -> Vec<(Part, u8)> {
+        let mut v: Vec<(Part, u8)> = vec![];
+        for c in self.cues.iter().take_while(|c| c.t <= t) {
+            match c.what { What::Deed(Deed::Loose(p, k)) => v.push((p, k)), What::Deed(Deed::Off(_, k) | Deed::Fit(k)) => v.retain(|q| q.1 != k), _ => {} }
+        }
+        v
+    }
+    /// What is on somebody then who had `has` when it began. What has been drawn apart from them and is still theirs is not on them: see [`Score::apart`].
     pub fn left(&self, has: u8, t: f32) -> u8 {
+        let mut apart: Vec<(Part, u8)> = vec![];
         self.cues.iter().take_while(|c| c.t <= t).fold(has, |h, c| match c.what {
-            What::Deed(Deed::Off(p, _)) => h & !p.bit(),
-            What::Deed(Deed::Fit(k)) => h | self.loose.iter().find(|l| l.0 == k).map_or(0, |l| l.1.bit()),
+            What::Deed(Deed::Off(p, k) | Deed::Loose(p, k)) => { apart.push((p, k)); h & !p.bit() }
+            What::Deed(Deed::Fit(k)) => h | self.loose.iter().find(|l| l.0 == k).map(|l| l.1).or(apart.iter().find(|q| q.1 == k).map(|q| q.0)).map_or(0, |p| p.bit()),
             _ => h,
         })
     }
@@ -870,6 +975,28 @@ impl Score {
             }
             p.reach[i] = Some(Reach { from, to, mix, arc, way, roll: a.roll.at(t), open: a.open.at(t), shake });
         }
+        for (c, q) in &self.cords {
+            let Some(o) = p.cords.get_mut(*c) else { continue };
+            if let Some(l) = &q.long { o.long = Some(l.at(t)); }
+            for (t0, long, far) in &q.live {
+                let u = (t - t0) / long.max(0.01);
+                if (0.0..1.0).contains(&u) { o.live += far * (u * 7.0).min((1.0 - u) * 7.0).min(1.0); }
+            }
+            for (t0, long, high, back) in &q.waves {
+                let u = (t - t0) / long.max(0.01);
+                if (0.0..1.0).contains(&u) { o.wave = [if *back { 1.0 - u } else { u }, *high]; }
+            }
+        }
+        for (b, keys) in &self.rides {
+            let k = keys.partition_point(|k| k.t <= t).max(1);
+            let a = &keys[k - 1];
+            let r = match keys.get(k) {
+                Some(b) => Rests { from: (a.v.at, a.v.turn), to: (b.v.at, b.v.turn), mix: b.e.at((t - a.t) / (b.t - a.t).max(1e-4)), arc: b.v.arc, grow: 1.0 },
+                None => Rests { from: (a.v.at, a.v.turn), to: (a.v.at, a.v.turn), mix: 1.0, arc: Vec3::ZERO, grow: 1.0 },
+            };
+            p.rides.retain(|q| q.0 != *b);
+            p.rides.push((*b, r));
+        }
         p.things = self.things.iter().map(|q| {
             let k = q.keys.partition_point(|k| k.t <= t).max(1);
             let a = &q.keys[k - 1];
@@ -880,6 +1007,10 @@ impl Score {
                 None => { let was = q.keys.iter().rev().find(|k| k.v.at != a.v.at).map(|k| (k.v.at, k.v.turn)).unwrap_or((a.v.at, a.v.turn)); Rests { from: was, to: (a.v.at, a.v.turn), mix: 1.0, arc: Vec3::ZERO, grow } }
             }
         }).collect();
+    }
+    /// The second from which somebody is not carried about in it any more: they are where they are going to be, in it, or in somebody's hands.
+    pub fn carried_until(&self, who: usize) -> f32 {
+        self.holds.get(who).and_then(|h| h.seat.iter().map(|k| k.t).max_by(f32::total_cmp)).unwrap_or(0.0)
     }
     /// How everybody in it is held at a moment, by parts that are where they are.
     pub fn held(&self, rig: &Rig, p: &Pose, f: &Frame, who: &[Body], t: f32) -> Vec<Held> {
@@ -920,6 +1051,8 @@ impl Score {
             }
             out.neck = h.neck;
             out.block = h.block;
+            out.fist = [thread(&h.fist[0], t), thread(&h.fist[1], t)];
+            for (_, p, gone) in h.numb.iter().take_while(|n| n.0 <= t) { if *gone { out.numb |= p.bit() } else { out.numb &= !p.bit() } }
             let m = &h.mask;
             out.mask = Mask {
                 lid: [thread(&m.lids[0], t), thread(&m.lids[1], t)], smile: thread(&m.smile, t), power: thread(&m.power, t), lips: thread(&m.lips, t),

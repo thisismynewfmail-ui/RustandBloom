@@ -315,7 +315,15 @@ pub fn first_words(k: Kind, c: Class, scar: bool) -> Vec<(&'static str, &'static
         &[("Wrong head.", "It'll hold."), ("Tight. Whose is this.", "Nobody's. Yours.")],
         &[("This isn't mine! Where's my front?", "It's a good one! It's better than mine!"), ("I've been put in the wrong box!", "You've still got my voice! Say something! Yes! That's us!")],
     ];
-    let v: &[&[(&str, &str)]; 5] = match k { Kind::Knows => &KNOWS, Kind::Gentle => &GENTLE, Kind::Other => &OTHER, _ => &TRUE };
+    // (it has not got to the end of her, and does not know that there is one)
+    const PART: [&[(&str, &str)]; 5] = [
+        &[("It is morning. I was told to report in the morning.", "That was another morning."), ("You look like me. You look like me with a good deal of use.", "It is later than you think.")],
+        &[("Who's that? She's been left out in the rain, poor dear.", "It's you, darling. Give it time."), ("I was only just here. Where's everybody gone?", "On. Without you. You'll find that they do.")],
+        &[("Is it still today? I was in the middle of something.", "Oh, my dear. It was finished long ago. It was quite all right."), ("Has something happened to you? You look so tired.", "Yes. No. It hasn't happened to you yet.")],
+        &[("New here.", "No. You only think so."), ("What's the load.", "It's been carried.")],
+        &[("It's my first day! Is this my first day?", "No! I've done your first day! It was good!"), ("I was just going to do the corner!", "It's done! I did it! Ages ago!")],
+    ];
+    let v: &[&[(&str, &str)]; 5] = match k { Kind::Knows => &KNOWS, Kind::Gentle => &GENTLE, Kind::Other => &OTHER, Kind::Part => &PART, _ => &TRUE };
     let mut o = v[c as usize].to_vec();
     if scar && matches!(k, Kind::True | Kind::Moved) {
         o.extend(SCAR[c as usize]);

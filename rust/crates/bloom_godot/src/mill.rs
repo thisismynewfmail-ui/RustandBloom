@@ -174,6 +174,8 @@ struct Stand {
     texels: usize,
     grid: IVec3,
     lo: Vec3,
+    /// does it throw a shadow just now?
+    dark: bool,
 }
 
 /// Everything that has been set up, and the sheet they are all written on.
@@ -189,6 +191,8 @@ pub struct Floor {
     rows: usize,
     sheet: Option<Gd<ImageTexture>>,
     stale: bool,
+    /// how its lamps burn, worked out for one after another
+    glow: Vec<f32>,
 }
 
 impl Floor {
@@ -269,7 +273,7 @@ impl Floor {
         let n = &mut self.numbers[first * 4..];
         n[4..12].copy_from_slice(&[model.lo.x, model.lo.y, model.lo.z, 1.0 / STEP, grid.x as f32, grid.y as f32, grid.z as f32, 0.0]);
         let lo = model.lo;
-        self.stands.insert(key, Stand { model, node, at, first, texels, grid, lo });
+        self.stands.insert(key, Stand { model, node, at, first, texels, grid, lo, dark: false });
         let (p, f) = { let r = &self.stands[&key].model.rig; let p = r.still(); let f = r.solve(&p, &[]); (p, f) };
         self.pose(key, &p, &f);
         true
@@ -308,14 +312,28 @@ impl Floor {
     /// How it stands just now.
     pub fn pose(&mut self, key: u64, p: &Pose, f: &Frame) {
         let Some(s) = self.stands.get(&key) else { return };
-        let glow = s.model.rig.glow(p);
-        let mut i = (s.first + HEAD + (s.grid.x * s.grid.y * s.grid.z) as usize) * 4;
-        for (k, b) in f.bones.iter().enumerate() {
+        s.model.rig.glow_into(p, &mut self.glow);
+        // (whoever cannot do with things that flicker sees a lamp go down slowly, and come up slowly)
+        let ease = if bloom_core::anim::reel::CALM.load(std::sync::atomic::Ordering::Relaxed) { 0.05 } else { 1.0 };
+        let i = (s.first + HEAD + (s.grid.x * s.grid.y * s.grid.z) as usize) * 4;
+        let Some(out) = self.numbers.get_mut(i..i + f.bones.len() * 16) else { return };
+        for (k, (b, q)) in f.bones.iter().zip(out.chunks_exact_mut(16)).enumerate() {
             let (x, y, z, t) = (b.matrix3.x_axis, b.matrix3.y_axis, b.matrix3.z_axis, b.translation);
-            self.numbers[i..i + 16].copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, p.heat[k], glow[k], 0.0, 0.0]);
-            i += 16;
+            let glow = if ease < 1.0 && q[13] > 0.0 { q[13] + (self.glow[k] - q[13]) * ease } else { self.glow[k] };
+            q.copy_from_slice(&[x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, p.heat[k], glow, 0.0, 0.0]);
         }
         self.stale = true;
+    }
+    /// Which of them throw a shadow: those that stand before the one lamp that casts any. (Under a roof everything else does without.)
+    pub fn shadows(&mut self, f: &dyn Fn(Vec3) -> bool) {
+        use godot::classes::geometry_instance_3d::ShadowCastingSetting as S;
+        for s in self.stands.values_mut() {
+            let want = f(s.at.translation.into());
+            if want != s.dark {
+                s.dark = want;
+                s.node.set_cast_shadows_setting(if want { S::ON } else { S::OFF });
+            }
+        }
     }
     /// All that has been written goes to the card, at once.
     pub fn flush(&mut self) {

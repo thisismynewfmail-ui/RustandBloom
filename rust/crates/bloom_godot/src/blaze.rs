@@ -1655,7 +1655,8 @@ impl BloomBlaze {
         let c = w.and_then(|w| w.cast.as_ref());
         let Some(mut nodes) = self.nodes.take() else { return };
         let (right, up, look) = (conv::g3(eye.basis.col_a()), conv::g3(eye.basis.col_b()), self.eye);
-        // ---- light: the strongest few, as they are seen from here
+        // ---- light: the strongest few, as they are seen from here. (What flashes in a works has the same lamps, `mill_air.rs`)
+        if let Some(w) = w { self.glims.extend(w.air.glims.iter().map(|g| Glim { at: g.0, hue: g.1, power: g.2, range: g.3 })); }
         for l in &self.lamps {
             if l.age < 0.0 {
                 continue;
@@ -2036,6 +2037,11 @@ impl BloomBlaze {
         drop(g);
         self.walls = walls;
         yes
+    }
+    /// A light for this frame: whoever has something that glows and is none of the things in here.
+    #[func]
+    fn glow(&mut self, at: Vector3, hue: Color, power: f32, range: f32) {
+        if self.glims.len() < 64 { self.glims.push(Glim { at: conv::g3(at), hue: lin(hue), power, range }); }
     }
     /// Which block is under a point, and how far under it, if there is one near.
     #[func]

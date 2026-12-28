@@ -159,6 +159,11 @@ impl Society {
                 return Rank::House;
             }
         }
+        // (whoever sits beside a front door says there what they are told to say by whoever lives behind it, whoever has the papers)
+        let roof = |p: &Person| p.home.map(|h| (h.town, h.lot));
+        if w.home.is_some() && self.trade_there(id) == Some(crate::world::berths::Trade::Door) && (roof(q) == roof(w) || self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32) == roof(w)) {
+            return if w.adult(&self.clock) { Rank::House } else { Rank::Work };
+        }
         // (somebody's own four walls are not a place where one works)
         let stands = |l: &Place| self.land.towns.get(l.0 as usize).is_some_and(|t| (l.1 as usize) < t.lots.len()) && ARCHES[self.arch(*l) as usize].cat != Cat::Home;
         if q.post.map(|p| (p.town, p.lot)).filter(stands).is_some_and(there) { Rank::Work } else { Rank::None }

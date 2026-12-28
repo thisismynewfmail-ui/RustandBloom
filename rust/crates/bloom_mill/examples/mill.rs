@@ -132,16 +132,25 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
         for (b, h) in who.iter().zip(&held) {
             let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
             if let (Some(_), true) = (doll, h.block > 0.0) { if let Some(d) = st.fine() { dolls.push(block(d, b.has, h.block, h.seat)); } continue; }
+            // (what has been drawn apart from them does as if it were on them, somewhere else)
+            let fist = h.fist.map(|f| f.unwrap_or(0.0));
+            let mut whole = b.clone();
+            for (part, k) in st.score.as_ref().map(|s| s.apart(t)).unwrap_or_default() {
+                let Some(x) = f.things.get(k as usize) else { continue };
+                whole.has = part.bit();
+                let q = whole.moved(*x * b.at(part.root()).inverse());
+                match doll { Some(d) => { let mut r = d.rig_with(&q, fist, None); if part == bloom_mill::body::Part::Head { d.masked(&mut r, &h.mask); } dolls.push(r) } None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&q)) }
+            }
             match (doll, &h.crush) {
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
                 // (what is done to their face is seen here as well)
-                (Some(d), None) => { let mut r = d.rig(&b, None); d.masked(&mut r, &h.mask); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
+                (Some(d), None) => { let mut r = d.rig_with(&b, fist, None); d.masked(&mut r, &h.mask); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
                 _ => loose.extend(st.figure.boxes(&b)),
             }
         }
         // whatever it handles that was a part of somebody
         for (i, x) in f.things.iter().enumerate() {
-            let Some(part) = st.score.as_ref().and_then(|s| s.part_of(i as u8, t)) else { continue };
+            let Some(part) = st.score.as_ref().and_then(|s| if s.apart(t).iter().any(|q| q.1 == i as u8) { None } else { s.part_of(i as u8, t) }) else { continue };
             let b = st.figure.piece(part).moved(*x);
             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
         }

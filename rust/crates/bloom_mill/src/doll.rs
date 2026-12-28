@@ -98,6 +98,10 @@ impl Doll {
     }
     /// What moves each of their bones, by where their joints are.
     pub fn bones(&self, b: &Body) -> Vec<Affine3A> {
+        self.bones_with(b, [0.0; 2])
+    }
+    /// The same with their hands shut so far, left and right.
+    pub fn bones_with(&self, b: &Body, fist: [f32; 2]) -> Vec<Affine3A> {
         let of = |j: J| {
             // (a joint and the bone that turns about it are at the same place, but for the head, whose middle is meant)
             b.at(j) * Affine3A::from_translation(-self.figure.build.pos(j))
@@ -108,6 +112,12 @@ impl Doll {
                 let (_, qb, _) = b.at(J::Chest).to_scale_rotation_translation();
                 let at = b.at(J::Seat).transform_point3(self.rest[2] - self.rest[1]).lerp(b.at(J::Chest).transform_point3(self.rest[2] - self.rest[3]), 0.5);
                 Affine3A::from_rotation_translation(qa.slerp(qb, 0.5), at) * Affine3A::from_translation(-self.rest[2])
+            }
+            // (fingers, and a thumb across them)
+            10 | 11 | 16 | 17 if fist[i / 16] > 0.0 => {
+                let s = if i < 12 { 1.0 } else { -1.0 };
+                let deg = fist[i / 16] * if i % 6 == 4 { 88.0 } else { 34.0 };
+                of(FIRST[i]) * Affine3A::from_translation(self.rest[i]) * Affine3A::from_rotation_z((s * deg).to_radians()) * Affine3A::from_translation(-self.rest[i])
             }
             0..=23 => of(FIRST[i]),
             24 | 25 => of(J::AnkleR),
@@ -185,7 +195,11 @@ impl Doll {
     }
     /// Them, or what there is of them, as something to draw. `press` may do more to every corner.
     pub fn rig(&self, b: &Body, press: Option<&dyn Fn(Vec3) -> Vec3>) -> Rig {
-        let m = self.bones(b);
+        self.rig_with(b, [0.0; 2], press)
+    }
+    /// The same with their hands shut so far, left and right.
+    pub fn rig_with(&self, b: &Body, fist: [f32; 2], press: Option<&dyn Fn(Vec3) -> Vec3>) -> Rig {
+        let m = self.bones_with(b, fist);
         let w = self.body.w.max(self.face.w);
         let mut out = Rig::bare(w, self.body.h + self.face.h);
         out.px = vec![[0; 4]; (w * out.h) as usize];

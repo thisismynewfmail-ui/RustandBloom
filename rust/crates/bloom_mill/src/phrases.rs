@@ -5,7 +5,7 @@ use crate::body::{Part, J};
 use crate::kit::{across, Id};
 use crate::rig::{Rig, Spot, Way};
 use crate::score::{Deed, Ease, Fx, Hand, Score, What};
-use glam::{Quat, Vec3};
+use glam::{Affine3A, Mat3, Quat, Vec3};
 
 /// How whoever works these arms goes about it.
 #[derive(Clone, Copy, Debug)]
@@ -504,4 +504,55 @@ impl Score {
         self.pin(who, foot(!left), t + secs * 0.42, secs * 0.28, to, 1.0, Ease::In);
         self.seat(who, t, secs * 0.7, at.off([0.0, 0.766 * k, 0.0]), turn(deg), Ease::Soft)
     }
+}
+
+// ---- how something lies in a hand
+
+/// Where the foot of an arm is as long as nothing has moved.
+fn foot_of(rig: &Rig, arm: usize) -> Affine3A {
+    let mut b = rig.arms[arm].foot;
+    let mut x = Affine3A::IDENTITY;
+    while b != crate::kit::BASE { x = rig.bones[b as usize].rest * x; b = rig.bones[b as usize].on; }
+    x
+}
+/// How the tool of an arm stands in the room when its business end is at `tip` and it points along `way`, turned about that by `roll` degrees: for whoever has to know
+/// beforehand how a limb will lie in it. (The arm's foot has to be where it was made.)
+pub fn tool_at(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, roll: f32) -> Affine3A {
+    let a = &rig.arms[arm];
+    let (d, foot) = (way.normalize_or(Vec3::NEG_Y), foot_of(rig, arm));
+    let w = tip - d * a.l3;
+    let front = if a.free { (w - Vec3::from(foot.translation)).normalize_or(Vec3::NEG_Z) } else {
+        let l = foot.inverse().transform_point3(w);
+        (foot * Affine3A::from_rotation_y((-l.x).atan2(-l.z))).transform_vector3(Vec3::NEG_Z)
+    };
+    let y = -d;
+    let z = -(front - d * front.dot(d)).normalize_or(across(d).1);
+    Affine3A::from_mat3_translation(Mat3::from_axis_angle(d, roll.to_radians()) * Mat3::from_cols(y.cross(z), y, z), w)
+}
+/// How far a hand ([`crate::arm::Tool::Hand`], tongs) has to be turned about the way it points, so that whatever runs along `along` lies across its palm. Of the two ways there are
+/// it says the shorter.
+pub fn across_palm(rig: &Rig, arm: usize, tip: Vec3, way: Vec3, along: Vec3) -> f32 {
+    let x = tool_at(rig, arm, tip, way, 0.0);
+    let d = way.normalize_or(Vec3::NEG_Y);
+    let (a, b) = (x.transform_vector3(Vec3::X), (along - d * along.dot(d)).normalize_or(x.transform_vector3(Vec3::X)));
+    let deg = a.cross(b).dot(d).atan2(a.dot(b)).to_degrees();
+    if deg > 90.0 { deg - 180.0 } else if deg < -90.0 { deg + 180.0 } else { deg }
+}
+/// How a tool has to stand for a thing that lies in it like that (`lies`, measured from the tool) to come to be at `at`: where its business end goes, which way it points, how far it
+/// is turned. The thing may be turned about its own length (y): it is, until the hand comes as nearly as it can from `from`. Says how the thing will be, too.
+pub fn hand_for(rig: &Rig, arm: usize, lies: Affine3A, at: Affine3A, from: Vec3) -> (Vec3, Vec3, f32, Affine3A) {
+    let a = &rig.arms[arm];
+    let (mut best, mut out) = (f32::MIN, None);
+    for i in 0..36 {
+        let thing = at * Affine3A::from_rotation_y(i as f32 / 36.0 * std::f32::consts::TAU);
+        let tool = thing * lies.inverse();
+        let d = tool.transform_vector3(Vec3::NEG_Y).normalize_or(Vec3::NEG_Y);
+        let k = -d.dot(from.normalize_or(Vec3::Y));
+        if k > best { best = k; out = Some((tool, d, thing)); }
+    }
+    let (tool, d, thing) = out.expect("there are always thirty-six ways");
+    let tip = Vec3::from(tool.translation) + d * a.l3;
+    let x = tool_at(rig, arm, tip, d, 0.0);
+    let (p, q) = (x.transform_vector3(Vec3::X), tool.transform_vector3(Vec3::X));
+    (tip, d, p.cross(q).dot(d).atan2(p.dot(q)).to_degrees(), thing)
 }

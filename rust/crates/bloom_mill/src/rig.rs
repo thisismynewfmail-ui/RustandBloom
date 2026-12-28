@@ -165,6 +165,18 @@ pub struct Heeds {
     pub much: f32,
 }
 
+/// What is said of a hose or a chain just now. Whoever says nothing has it as it was made.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Slack {
+    /// how much of it there is between its ends, in metres; the rest is wound up at the first of them (a drum), and comes out link by link. 0: it is tight.
+    /// `None`: all of it
+    pub long: Option<f32>,
+    /// how far it rattles, metres
+    pub live: f32,
+    /// a wave runs along it: where it is, 0 the first end .. 1 the other, and how high it is, metres
+    pub wave: [f32; 2],
+}
+
 /// What somebody wants of every part.
 #[derive(Clone, Debug)]
 pub struct Pose {
@@ -178,6 +190,10 @@ pub struct Pose {
     pub reach: Vec<Option<Reach>>,
     /// what the habit wanted of an arm, and how much of that is still in it: while a score begins, and as it ends
     pub was: Vec<Option<(Reach, f32)>>,
+    /// parts that are on nothing just now, or on somebody: where. (Measured as things are; what they ride on has to be made before them.)
+    pub rides: Vec<(Id, Rests)>,
+    /// one for each of `Rig::joins`
+    pub cords: Vec<Slack>,
     pub things: Vec<Rests>,
     pub heeds: Vec<Heeds>,
     /// how fast it is running (0..1), for whatever trembles; and its clock
@@ -313,6 +329,11 @@ impl Rig {
     pub fn has(&self, name: &str) -> Option<Id> {
         self.names.get(name).copied()
     }
+    /// Which of the hoses and chains is called that (`Pose::cords`).
+    pub fn cord(&self, name: &str) -> usize {
+        let first = self.bone(&format!("{name}.0"));
+        self.joins.iter().position(|j| matches!(j, Join::Cord(c) if c.links.first() == Some(&first))).unwrap_or_else(|| panic!("no hose or chain is called {name:?}"))
+    }
     pub fn arm(&self, name: &str) -> usize {
         self.arms.iter().position(|a| a.name == name).unwrap_or_else(|| panic!("no arm is called {name:?}"))
     }
@@ -327,7 +348,7 @@ impl Rig {
 
     pub fn still(&self) -> Pose {
         let n = self.bones.len();
-        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
+        Pose { slide: vec![Vec3::ZERO; n], turn: vec![Quat::IDENTITY; n], grow: vec![Vec3::ONE; n], heat: vec![0.0; n], lamp: vec![1.0; self.lamps.len()], reach: vec![None; self.arms.len()], was: vec![None; self.arms.len()], rides: vec![], cords: vec![Slack::default(); self.joins.len()], things: vec![], heeds: vec![], rate: 0.0, now: 0.0 }
     }
 
     /// The same, over what was wanted a moment ago: for whoever asks every frame.
@@ -381,11 +402,14 @@ impl Rig {
         let own = |i: usize| Affine3A::from_scale_rotation_translation(p.grow[i], p.turn[i], p.slide[i]);
         // (most parts of most machines stand still)
         let rests = |i: usize| p.turn[i] == Quat::IDENTITY && p.slide[i] == Vec3::ZERO && p.grow[i] == Vec3::ONE;
+        let mut rides = vec![0u16; if p.rides.is_empty() { 0 } else { self.bones.len() }];
+        for (k, r) in p.rides.iter().enumerate() { rides[r.0 as usize] = k as u16 + 1; }
         for i in 0..self.bones.len() {
             let b = &self.bones[i];
             match self.role[i] {
                 Role::Free | Role::OfArm => {}
                 Role::Plain if i == BASE as usize => out.bones[0] = own(0),
+                Role::Plain if rides.get(i).is_some_and(|r| *r > 0) => out.bones[i] = self.between(&p.rides[rides[i] as usize - 1].1, p, who, &out.bones, 0) * own(i),
                 Role::Plain => { let on = out.bones[b.on as usize] * b.rest; let on = if p.heeds.is_empty() { on } else { on * self.heeded(i, on, p, who, &out.bones) }; out.bones[i] = if rests(i) { on } else { on * own(i) }; }
                 // an arm is worked out as a whole when it is the turn of its foot
                 Role::Foot(k) => { let on = out.bones[b.on as usize] * b.rest * own(i); out.short[k as usize] = self.bend(k as usize, on, p, who, &mut out.bones); }
@@ -425,7 +449,10 @@ impl Rig {
         }
     }
     fn lies(&self, i: usize, p: &Pose, who: &[Body], bones: &[Affine3A], deep: u8) -> Affine3A {
-        let r = &p.things[i];
+        self.between(&p.things[i], p, who, bones, deep)
+    }
+    /// Where something is that is on its way from one place to another.
+    fn between(&self, r: &Rests, p: &Pose, who: &[Body], bones: &[Affine3A], deep: u8) -> Affine3A {
         let get = |s: (Spot, Quat)| (self.frame(s.0, p, who, bones, deep) * Affine3A::from_quat(s.1)).to_scale_rotation_translation();
         if r.mix >= 1.0 {
             let (_, q, t) = get(r.to);
@@ -530,7 +557,8 @@ impl Rig {
         for (b, deg, far) in &a.fingers {
             let i = *b as usize;
             let on = self.bones[i].on as usize;
-            bones[i] = bones[on] * self.bones[i].rest * Affine3A::from_rotation_translation(Quat::from_rotation_x((deg * open).to_radians()), Vec3::Z * (far * open));
+            // (each may be told something besides, for itself)
+            bones[i] = bones[on] * self.bones[i].rest * Affine3A::from_rotation_translation(Quat::from_rotation_x((deg * open).to_radians()), Vec3::Z * (far * open)) * Affine3A::from_scale_rotation_translation(p.grow[i], p.turn[i], p.slide[i]);
         }
         short
     }
@@ -540,7 +568,10 @@ impl Rig {
         let ((a, da), (b, db)) = (end(&c.a), end(&c.b));
         let n = c.links.len();
         let gap = (b - a).length();
-        let sag = Vec3::NEG_Y * c.hang * (c.long - gap).max(0.0) * 0.75;
+        // (some of it may be wound up)
+        let now = p.cords.get(seed as usize).copied().unwrap_or_default();
+        let all = now.long.map_or(c.long, |l| l.max(0.0));
+        let sag = Vec3::NEG_Y * c.hang * (all - gap).max(0.0) * 0.75;
         // As long as it is: find how far it has to go out at its ends for that. (How long a bend is one need not walk along: eight looks at how fast it runs
         // do as well, and there are many hoses in a hall.)
         let run = |h: f32| {
@@ -551,17 +582,17 @@ impl Rig {
         let least = gap * 0.12 * c.stiff.max(0.05);
         // (it hangs nearly as it hung a moment ago)
         let mut h = was.max(least);
-        let mut under = if was > least && (run(was) - c.long).abs() < c.long * 0.002 { 0.0 } else { h = least; run(least) - c.long };
+        let mut under = if was > least && (run(was) - all).abs() < all * 0.002 { 0.0 } else { h = least; run(least) - all };
         if under < 0.0 {
-            let (mut lo, mut hi) = (least, c.long * 1.5);
-            let mut over = run(hi) - c.long;
+            let (mut lo, mut hi) = (least, all * 1.5);
+            let mut over = run(hi) - all;
             h = hi;
             if over > 0.0 {
                 let mut last = 0;
                 for _ in 0..8 {
                     h = lo + (hi - lo) * under / (under - over);
-                    let q = run(h) - c.long;
-                    if q.abs() < c.long * 0.002 { break; }
+                    let q = run(h) - all;
+                    if q.abs() < all * 0.002 { break; }
                     // (whichever end stays twice running counts for half: or it would creep up from one side for ever)
                     if q < 0.0 { (lo, under) = (h, q); if last < 0 { over *= 0.5 } last = -1; } else { (hi, over) = (h, q); if last > 0 { under *= 0.5 } last = 1; }
                 }
@@ -581,18 +612,28 @@ impl Rig {
         let mut k = 0;
         let mut d = (line[1] - line[0]).normalize_or(Vec3::Y);
         let mut side = across(d).0;
-        let live = c.live * p.rate;
+        let live = c.live * p.rate + now.live;
+        // (its links keep their size, and come out of the drum one after the other)
+        let pitch = (c.long / n as f32).max(long / n as f32);
         let mut stirs = [Stirs::new(seed), Stirs::new(seed ^ 7), Stirs::new(seed ^ 9)];
         for (i, link) in c.links.iter().enumerate() {
-            let s = (i as f32 + 0.5) / n as f32 * long;
+            let s = if now.long.is_some() { long - (n as f32 - i as f32 - 0.5) * pitch } else { (i as f32 + 0.5) / n as f32 * long };
+            if s < -0.5 * pitch {
+                bones[*link as usize] = Affine3A::from_scale_rotation_translation(Vec3::splat(crate::station::GONE), Quat::IDENTITY, a);
+                continue;
+            }
             while k + 1 < M && s > upto[k + 1] {
                 k += 1;
                 d = (line[k + 1] - line[k]).normalize_or(d);
                 side = (side - d * side.dot(d)).normalize_or(across(d).0);
             }
             let mut q = line[k] + d * (s - upto[k]);
+            let t = (s / long.max(0.01)).clamp(0.0, 1.0);
+            if now.wave[1] != 0.0 {
+                let u = 1.0 - ((t - now.wave[0]) / 0.16).abs();
+                if u > 0.0 { q += (Vec3::Y - d * d.y).normalize_or(across(d).1) * now.wave[1] * u * u * (3.0 - 2.0 * u) * (t * (1.0 - t) * 14.0).min(1.0); }
+            }
             if live > 0.0 {
-                let t = i as f32 / n as f32;
                 let on = i as f32 * 0.4;
                 q += Vec3::new(stirs[0].at(p.now * 9.0 + on), stirs[1].at(p.now * 11.0 + on), stirs[2].at(p.now * 10.0 + on)) * (live * t * (1.0 - t) * 4.0);
             }

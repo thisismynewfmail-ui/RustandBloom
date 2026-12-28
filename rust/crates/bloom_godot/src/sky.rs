@@ -120,6 +120,9 @@ pub struct Place {
     pub blight: f32,
     /// how bright what one looks at is (`lit::glance`)
     pub glare: f32,
+    /// how much soot there is in the air, 0..1, and how brightly the nearest fire lights it (`mill_air.rs`): only within the hall of a works
+    pub fume: f32,
+    pub blaze: f32,
 }
 
 /// One sort of thing in the air, a cloud of little quads that only the shader moves.
@@ -230,6 +233,8 @@ pub struct BloomSky {
     #[init(val = 1.0)]
     brightness: f32,
     smooth_sky: f32,
+    /// how far the air of a works has closed round one
+    fume: f32,
     /// how far the eye is open, and for what
     #[init(val = 1.0)]
     pupil: f32,
@@ -306,7 +311,7 @@ impl INode3D for BloomSky {
     /// The light, the frost and the clouds of this world are not those of whatever is looked at next: everything as `project.godot` has it.
     fn exit_tree(&mut self) {
         let (mut rs, ps) = (RenderingServer::singleton(), ProjectSettings::singleton());
-        for n in ["sky_ambient", "sky_horizon", "sky_zenith", "weather", "air", "wind", "sun_state", "sun_colour", "shade_at", "cloud_state"] {
+        for n in ["sky_ambient", "sky_horizon", "sky_zenith", "weather", "air", "wind", "sun_state", "sun_colour", "shade_at", "cloud_state"].into_iter().chain(crate::mill_air::HEARTHS) {
             if let Some(v) = ps.get_setting(&format!("shader_globals/{n}")).try_to::<VarDictionary>().ok().and_then(|d| d.get("value")) {
                 rs.global_shader_parameter_set(n, &v);
             }
@@ -411,6 +416,10 @@ impl INode3D for BloomSky {
 }
 
 impl BloomSky {
+    /// What the picture is allowed to cost, 0..3.
+    pub fn fine(&self) -> usize {
+        self.finery as usize
+    }
     /// Snow, wet, cloud and rain over the whole map, four numbers to a cell. The picture gets there in
     /// its own time, unless it is wanted `now`.
     pub fn set_ground(&mut self, v: Vec<f32>, now: bool) {
@@ -499,7 +508,10 @@ impl BloomSky {
                 self.show_ground();
             }
         }
-        let Place { inside, biome, blight, glare } = *at;
+        let Place { inside, biome, blight, glare, fume, blaze } = *at;
+        // (the air of a works closes round one as one goes in, and lets go of one again outside)
+        self.fume += (fume - self.fume) * if snap { 1.0 } else { (dt * 1.5).min(1.0) };
+        let fume = self.fume;
         self.glare = glare;
         let e = c.sun_height();
         let i = (0..KEYS.len() - 1).rfind(|i| KEYS[*i].e <= e).unwrap_or(0);
@@ -577,7 +589,7 @@ impl BloomSky {
         let speed = l.wind.length();
         let low = 1.0 - smooth(0.04, 0.34, (e - 0.06).abs());
         let dens = 0.00062 + 0.00085 * low + 0.0008 * over * l.humid + 0.0026 * rain + 0.024 * l.fog * l.fog + 0.013 * snow * (0.3 + speed * 0.08).min(1.4) + 0.0045 * blight + 0.055 * l.dust * l.dust + 0.0060 * l.dust + 0.0065 * l.ash;
-        self.air = Air { sun: crate::conv::g3(dir), power: energy, sky: lum(amb), rain, snow, dust: l.choking(), temp: l.temp, mist: [dens, lum(hor_seen)] };
+        self.air = Air { sun: crate::conv::g3(dir), power: energy, sky: lum(amb), rain, snow, dust: l.choking(), temp: l.temp, mist: [dens + 0.016 * fume, lum(hor_seen) * (1.0 - fume) + 0.03 * fume] };
         let mut rs = RenderingServer::singleton();
         rs.global_shader_parameter_set("sky_ambient", &self.ambient.to_variant());
         rs.global_shader_parameter_set("sky_horizon", &vec(hor_seen).to_variant());
@@ -602,10 +614,13 @@ impl BloomSky {
         let open = (0.16 / glare.max(1e-3)).powf(0.20).clamp(0.92, 1.45);
         self.pupil += (open - self.pupil) * if snap { 1.0 } else { 1.0 - (-dt * if open < self.pupil { 1.5 } else { 0.55 }).exp() };
         if let Some(env) = &mut self.env {
-            env.set_fog_density(dens);
-            env.set_fog_light_color(col(hor_seen));
+            // (in a works it is soot that shines by the light of the fires, and breathes with them. Where one can afford it a sheet before the picture does that,
+            // round every fire by itself, `mill_haze.gdshader`; this is for whoever cannot)
+            let soot = if self.finery == 0 { fume } else { 0.0 };
+            env.set_fog_density(dens + 0.014 * soot);
+            env.set_fog_light_color(col(l3(hor_seen, [0.80, 0.29, 0.075], soot)));
             // indoors and underground the air is not full of daylight
-            env.set_fog_light_energy(0.12 + 0.88 * smooth(0.0, 0.55, self.smooth_sky));
+            env.set_fog_light_energy((0.12 + 0.88 * smooth(0.0, 0.55, self.smooth_sky)) * (1.0 - soot) + 0.16 * blaze * soot);
             // mist lies in the low places, thickest at dawn
             env.set_fog_height(bloom_core::world::map::SEA + 9.0);
             env.set_fog_height_density(0.018 * l.fog + 0.004 * l.humid * (1.0 - day));

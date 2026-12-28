@@ -66,6 +66,10 @@ pub struct BloomWorld {
     /// parts of buildings that turn
     pub(crate) movers: crate::movers::Movers,
     pub yard: crate::carts::Yard,
+    /// fire, air and light of whichever works is near
+    pub air: crate::mill_air::Air,
+    /// a hall to try them in, for the studio
+    trial: Option<crate::mill_hall::Trial>,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
     /// chains, link by link
@@ -131,6 +135,14 @@ impl BloomWorld {
     /// `exhibit=<culture>` lays its buildings out on a field: `only` filters by name,
     /// `first`/`count` page through them, `tier` fixes wealth.
     fn exhibit(&mut self, opts: &VarDictionary, map: &Map) -> Option<Arc<dyn Overlay>> {
+        // (`hall=1`: a hall to try the fire and the air of the works in)
+        if opts.contains_key("hall") {
+            let (over, trial) = crate::mill_hall::raise(map, opts)?;
+            let o = conv::v3(trial.origin);
+            self.shown = vec![("hall".into(), o + Vector3::new(16.5, 1.0, 18.5), Vector3::new(33.0, 19.0, 37.0), VarArray::new())];
+            self.trial = Some(trial);
+            return Some(over);
+        }
         let int = |k: &str| opts.get(k).and_then(|v| v.try_to::<i64>().ok());
         let culture = int("exhibit")? as u8;
         let only = opts.get("only").and_then(|v| v.try_to::<GString>().ok()).map(|s| s.to_string()).unwrap_or_default();
@@ -276,6 +288,15 @@ impl BloomWorld {
         }
         v.sort_by(|a, b| (a.2 - c).length_squared().total_cmp(&(b.2 - c).length_squared()));
         v
+    }
+
+    /// The air of the works, once everything that stirs it has been said; and the hall it is tried in, if that has been put up.
+    fn breathe(&mut self, dt: f32, cam: glam::Vec3) {
+        let Some(t) = self.terrain.clone() else { return };
+        let store = t.bind().store.clone();
+        let mut me: Gd<Node3D> = self.base().clone().upcast();
+        if let Some(h) = &mut self.trial { h.show(dt, cam, &mut me, &store, &mut self.air); }
+        lap("mill: air", || self.air.finish(&mut me, &mut crate::mill_air::Blocks(Reader::new(&store))));
     }
 
     /// Everybody who has set a foot down, or rolled over something, out of doors.
@@ -707,6 +728,17 @@ impl BloomWorld {
         Vector2::new(m.0, std::mem::take(&mut m.1))
     }
 
+    /// In the hall that is put up with `hall=1`: where whoever is in the n-th machine sits, and which way they look; nowhere, if nobody does.
+    #[func]
+    fn hall_seat(&self, n: i32) -> Transform3D {
+        self.trial.as_ref().and_then(|h| h.seat(n.max(0) as usize)).unwrap_or(Transform3D::new(Basis::IDENTITY, Vector3::new(0.0, -999.0, 0.0)))
+    }
+    /// How much of what flies is about just now: hard things, clouds, pools.
+    #[func]
+    fn in_the_air(&self) -> PackedInt32Array {
+        self.air.count().map(|n| n as i32).into()
+    }
+
     /// Where the exhibited buildings stand: centre and size, for the camera.
     #[func]
     fn exhibits(&self) -> VarArray {
@@ -838,7 +870,7 @@ impl BloomWorld {
             let v = (0..looks).map(|i| lit::glance(&mut rd, conv::g3(cam), conv::g3(self.facing).normalize_or(glam::Vec3::NEG_Z), &air, self.glances + i, 1.0).max(1e-3).ln()).sum::<f32>() / looks as f32;
             self.glances = self.glances.wrapping_add(looks);
             self.glare = if self.glare == 0.0 { v } else { self.glare + (v - self.glare) * (1.0 - (-dt as f32 * 5.0).exp()).min(0.5) };
-            s.bind_mut().drive(dt as f32, &self.clock, &l, &Place { inside, biome: b, blight: if b == Biome::Blight as u8 { 1.0 } else { 0.0 }, glare: self.glare.exp() });
+            s.bind_mut().drive(dt as f32, &self.clock, &l, &Place { inside, biome: b, blight: if b == Biome::Blight as u8 { 1.0 } else { 0.0 }, glare: self.glare.exp(), fume: self.air.fume().0, blaze: self.air.fume().1 });
             // snow and wind fill the prints again
             let fall = if l.snowing { l.rain } else { 0.0 };
             tb.show_tread(dt as f32, cam, 0.0006 + 0.014 * fall + if l.snowing { 0.0 } else { 0.02 * l.rain } + 0.0005 * (l.wind.length() - 3.0).max(0.0) + 0.02 * l.dust);
@@ -858,7 +890,11 @@ impl BloomWorld {
                 lap("what is kept on shelves", || self.pegs.show(dt as f32, conv::g3(cam), &mut me, &store, &sim));
             }
         }
+        // (whatever sprays, smokes and burns is said between these two)
+        let still = self.cast.as_ref().is_some_and(|c| c.frozen);
+        self.air.begin(if still { 0.0 } else { dt as f32 }, conv::g3(cam), s.bind().fine(), bloom_core::anim::reel::CALM.load(Relaxed));
         lap("life, all of it", || self.show_life(dt as f32, cam, self.facing, wind));
+        self.breathe(if still { 0.0 } else { dt as f32 }, conv::g3(cam));
         lap("footprints", || self.leave_prints());
         left
     }

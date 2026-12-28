@@ -1463,6 +1463,10 @@ fn old(b: &mut Brush, m: &Mark, r: f32, fresh: f32) {
     });
 }
 
+/// A face by itself, with nobody behind it: as somebody has kept it in mind, and the look that it had.
+pub fn remembered(p: &PersonLook, st: &super::face::FaceState) -> Canvas {
+    super::face::paint(&face_look(p), st)
+}
 fn face_look(p: &PersonLook) -> FaceLook {
     let g = &p.pheno;
     let adult = p.cond.age >= 18.0;

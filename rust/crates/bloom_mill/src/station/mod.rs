@@ -14,6 +14,7 @@ pub mod cuber;
 pub mod cup;
 pub mod dock;
 pub mod hanger;
+pub mod idle;
 pub mod robin;
 pub mod book;
 pub mod cast;
