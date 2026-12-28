@@ -1980,7 +1980,10 @@ pub mod tests {
                 assert!(p.need.list().iter().all(|v| v.is_finite()) && p.droid.as_ref().is_some_and(|d| d.charge.is_finite() && d.away.is_finite() && d.dread.is_finite()));
                 if let Some(e) = &s.errands[*i as usize] {
                     assert!(!flesh.contains(&e.goal), "{} means to {}", p.name(), e.goal.text());
-                    *did.entry(format!("{:?}", e.goal)).or_insert(0) += 1;
+                    // (what a head on a rack is at all day says nothing about the others)
+                    if goes_about(p) {
+                        *did.entry(format!("{:?}", e.goal)).or_insert(0) += 1;
+                    }
                 }
                 assert!(!p.tireless() || p.coins == 0.0, "{} has {} coins of its own: a {} with {:?}, by way of {:?}", p.name(), p.coins, p.role.title(), s.errands[*i as usize].as_ref().map(|e| e.goal), p.droid.as_ref().map(|d| (d.owner, d.firm, d.price, d.past.iter().rev().take(3).map(|x| x.what).collect::<Vec<_>>())));
             }
@@ -1994,7 +1997,7 @@ pub mod tests {
         let all: usize = did.values().sum();
         eprintln!("{n} of them: {gone} gone ({causes:?}), {off} dark; {did:?}");
         assert!(gone * 20 < n && causes.iter().all(|c| !["old age", "a weak heart", "winter fever"].contains(c)));
-        assert!(did["Work"] + did.get("Guard").copied().unwrap_or(0) > all / 3, "they are hardly ever at it");
+        assert!(did["Work"] + did.get("Guard").copied().unwrap_or(0) > all / 2, "they are hardly ever at it");
         assert!(did["Charge"] > 0 && off * 5 < n);
         // and whoever has them has them yet, or somebody else has
         assert!(everyone(&s).filter(|p| p.tireless()).count() * 10 > n * 7);
