@@ -59,7 +59,7 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec4 cell = cell_at(at + 1, VERTEX + NORMAL * 0.15);
-	shade = light_on(vec4(kindle(cell.rgb, wpos), cell.a), wnrm, 1.0) + fire_on(wpos, wnrm);
+	shade = light_on(kindled(cell, wpos), wnrm, 1.0) + fire_on(wpos, wnrm);
 	sunny = under_clouds(wpos) * beyond(cell.a, distance(wpos, CAMERA_POSITION_WORLD));
 	POSITION = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// with the roofs off a part goes as a whole

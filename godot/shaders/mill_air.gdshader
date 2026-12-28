@@ -56,7 +56,7 @@ void vertex() {
 	if (shines && h < 0.125) { paint = own_light; own_light = vec3(0.0); }
 	if (!shines || h < 0.125) {
 		vec4 cell = cell_of(INSTANCE_CUSTOM.z);
-		lit = light_on(vec4(kindle(cell.rgb, w), cell.a), n, 1.0) + fire_on(w, n);
+		lit = light_on(kindled(cell, w), n, 1.0) + fire_on(w, n);
 	}
 	side = n;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;

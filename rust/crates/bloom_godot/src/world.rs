@@ -458,7 +458,7 @@ impl BloomWorld {
         self.cast = Some(cast);
         let c = conv::g3(cam);
         lap("- animals", || self.herd.show(dt, c, conv::g3(look), &mut me, &store, frozen));
-        let began = std::time::Instant::now();
+        let began = crate::laps::began();
         if let Some(land) = self.land.clone() {
             let sim = self.sim.clone();
             let amb = self.sky.as_ref().map_or(Vector3::ONE, |s| s.bind().ambient);
@@ -477,7 +477,7 @@ impl BloomWorld {
         self.movers.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.hour(), &store);
         // held still, they are still lit
         self.engines.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.is_night(), &store);
-        crate::laps::put("- smoke, machines", began.elapsed().as_secs_f64() * 1e3);
+        crate::laps::put("- smoke, machines", began.ms());
     }
 }
 
@@ -862,7 +862,7 @@ impl BloomWorld {
         let (mut t, mut s) = (t, s);
         crate::laps::mark();
         let left = lap("ground: what has come in", || t.bind_mut().stream(cam, self.budget_ms));
-        let began = std::time::Instant::now();
+        let began = crate::laps::began();
         let mut tb = t.bind_mut();
         let Some(gen) = tb.gen.clone() else { return left };
         self.roof_age += dt as f32;
@@ -906,7 +906,7 @@ impl BloomWorld {
         }
         tb.sway(dt as f32);
         drop(tb);
-        crate::laps::put("sky, weather, prints", began.elapsed().as_secs_f64() * 1e3);
+        crate::laps::put("sky, weather, prints", began.ms());
         let sky = self.pinned.or_else(|| self.weather.as_ref().map(|w| w.at(cam.x, cam.y, cam.z, &self.clock))).unwrap_or_default();
         self.play.sky = sky;
         let wind = sky.wind;

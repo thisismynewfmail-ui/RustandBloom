@@ -12,7 +12,7 @@ varying float cloud;
 void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	lit = vec4(kindle(INSTANCE_CUSTOM.rgb, w), INSTANCE_CUSTOM.a);
+	lit = kindled(INSTANCE_CUSTOM, w);
 	fire = fire_on(w, world_n);
 	kind = fract(sin(float(INSTANCE_ID) * 12.9898) * 43758.5453);
 	cloud = under_clouds((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz) * beyond(lit.a, distance((MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD));

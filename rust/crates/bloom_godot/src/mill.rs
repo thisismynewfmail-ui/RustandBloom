@@ -47,6 +47,8 @@ impl Kind {
     }
 }
 
+const NO_KIND: Kind = Kind { make: "?", variant: 0, house: 0, long: 0 };
+
 struct Faces {
     pos: Vec<Vector3>,
     nrm: Vec<Vector3>,
@@ -66,6 +68,7 @@ pub struct Cooked {
 /// What a make looks like: shared by all that stand anywhere.
 pub struct Model {
     pub rig: Arc<Rig>,
+    kind: Option<Kind>,
     mesh: Gd<ArrayMesh>,
     mats: Vec<Gd<ShaderMaterial>>,
     pub lo: Vec3,
@@ -167,7 +170,7 @@ fn serve(c: Cooked, sheet: &Option<Gd<Texture2DArray>>) -> Option<Model> {
         mesh.surface_set_material(i, &m);
         mats.push(m);
     }
-    Some(Model { rig: c.rig, mesh, mats, lo: c.lo, hi: c.hi })
+    Some(Model { rig: c.rig, kind: None, mesh, mats, lo: c.lo, hi: c.hi })
 }
 
 /// One that stands somewhere.
@@ -208,7 +211,7 @@ impl Floor {
             return Some(m.clone());
         }
         if now {
-            let m = Rc::new(serve(cook(&k)?, &self.sheet)?);
+            let m = Rc::new(Model { kind: Some(k), ..serve(cook(&k)?, &self.sheet)? });
             self.models.insert(k, m.clone());
             return Some(m);
         }
@@ -234,7 +237,7 @@ impl Floor {
         let Some((_, done)) = &self.shop else { return };
         if let Ok((k, c)) = done.try_recv() {
             if let Some(m) = crate::laps::lap("works: a machine comes from the millwright", || c.and_then(|c| serve(c, &self.sheet))) {
-                self.models.insert(k, Rc::new(m));
+                self.models.insert(k, Rc::new(Model { kind: Some(k), ..m }));
             }
         }
     }
@@ -391,6 +394,16 @@ impl Floor {
     pub fn standing(&self) -> usize {
         self.stands.len()
     }
+    /// What there is to draw: thousands of triangles of all that stand there, and of those that may be seen just now; and the five heaviest of these, by name.
+    pub fn weighs(&self) -> (usize, usize, String) {
+        let v: Vec<(&Kind, usize, bool)> = self.stands.values().map(|s| (s.model.kind.as_ref().unwrap_or(&NO_KIND), s.model.rig.triangles(), s.node.is_visible())).collect();
+        let mut by: FxHashMap<&Kind, (usize, usize)> = FxHashMap::default();
+        for (k, n, _) in v.iter().filter(|q| q.2) { let e = by.entry(*k).or_default(); (e.0, e.1) = (e.0 + n, e.1 + 1); }
+        let mut by: Vec<_> = by.into_iter().collect();
+        by.sort_by_key(|q| std::cmp::Reverse(q.1.0));
+        let names: Vec<String> = by.iter().take(5).map(|(k, (n, m))| format!("{} {}: {} k in {}", k.make, k.variant, n / 1000, m)).collect();
+        (v.iter().map(|q| q.1).sum::<usize>() / 1000, v.iter().filter(|q| q.2).map(|q| q.1).sum::<usize>() / 1000, names.join(", "))
+    }
 }
 
 // ---------------------------------------------------------------- for whoever brings models of his own (`works_ways.rs`)
@@ -406,7 +419,7 @@ impl Cooked {
 impl Floor {
     /// From now on there is a model of that name: [`Floor::put`] finds it.
     pub fn brings(&mut self, k: Kind, c: Cooked) {
-        if let Some(m) = serve(c, &self.sheet) { self.models.insert(k, Rc::new(m)); }
+        if let Some(m) = serve(c, &self.sheet) { self.models.insert(k, Rc::new(Model { kind: Some(k), ..m })); }
     }
     pub fn knows(&self, k: Kind) -> bool {
         self.models.contains_key(&k)

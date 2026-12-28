@@ -61,6 +61,24 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 			await st.get_tree().process_frame
 	_look(w, cam, places[0][0], places[0][1])
 	print("it stands after %d ms: %s, bodies %s" % [Time.get_ticks_msec() - t0, w.heads_ready(), w.cast_size()])
+	if a.has("live"):
+		# it stays open, and does what is written into a file (`studio_live.gd`)
+		var step := func() -> void:
+			w.rehearse(cam.position, STEP)
+			w.frame(STEP, cam.position)
+			await st.get_tree().process_frame
+		var anew := func(words: Dictionary) -> void:
+			for k in ["try", "halt", "alone", "busy", "ahead"]:
+				opts.erase(k)
+				if words.has(k): opts[k] = str(words[k])
+			w.open(opts)
+			w.pin_weather({"cloud": 0.3, "temp": 14.0, "wind": 3.0})
+			w.rehearse(cam.position, STEP)
+			t0 = Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 60000 and (w.frame(0.0, cam.position) > 0 or w.cast_size().y > 0): await st.get_tree().process_frame
+		await preload("res://scripts/studio_live.gd").serve(st, w, a, func(from: Vector3, to: Vector3) -> void: _look(w, cam, from, to), step, anew)
+		st.get_tree().quit()
+		return
 	var pics := []
 	var now := 0.0
 	var n := 0
@@ -85,15 +103,17 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 				w.frame(0.0, cam.position)
 				await st.get_tree().process_frame
 			RenderingServer.render_loop_enabled = true
-			for k in (5 if i == 0 else 3):
+			for k in (4 if pics.is_empty() else 2):
 				w.frame(0.0, cam.position)
 				await st.get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			pics.append(st.get_viewport().get_texture().get_image())
 			RenderingServer.render_loop_enabled = false
+			print("picture %d of %d after %.1f s" % [pics.size(), times.size() * places.size() * tunes.size(), (Time.get_ticks_msec() - t0) / 1000.0])
 		if places.size() > 1: _look(w, cam, places[0][0], places[0][1])
 	RenderingServer.render_loop_enabled = true
 	if a.has("cost"):
+		print(w.heads_ready())
 		for q in w.laps():
 			if String(q[0]).begins_with("works") or String(q[0]).begins_with("mill") or String(q[0]).begins_with("- people"): print("%s: %.3f ms a frame, the longest %.2f" % [q[0], q[1] / maxf(n, 1), q[2]])
 	print("%d draw calls, %d k triangles; in the air %s; eye %s" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000, w.in_the_air(), w.sky.eye()])
@@ -102,14 +122,20 @@ static func fill(st: Node3D, a: Dictionary) -> void:
 		st.get_tree().quit()
 
 
+## From the own room of the house that is near into the world.
+static func room_of(w: BloomWorld) -> Transform3D:
+	for e in w.exhibits():
+		if e["name"] == "mill":
+			return e["rooms"][0] if not e["rooms"].is_empty() else Transform3D(Basis.IDENTITY, e["at"])
+	return Transform3D.IDENTITY
+
+
 ## For each place that is asked for (`at`): from where, at what, and how far one goes meanwhile. All of it in the world, wherever the house stands and whichever way it looks.
 static func places_of(w: BloomWorld, a: Dictionary) -> Array:
 	var all := {}
 	for e in w.exhibits():
 		all[String(e["name"]).get_slice("/", 0)] = e
-	var room := Transform3D(Basis.IDENTITY, all["mill"]["at"])
-	if not all["mill"]["rooms"].is_empty():
-		room = all["mill"]["rooms"][0]
+	var room := room_of(w)
 	if a.has("list"):
 		for e in w.exhibits():
 			print("%s at %s, looks %s" % [e["name"], (room.affine_inverse() * Vector3(e["at"])).snapped(Vector3.ONE * 0.1), (room.basis.inverse() * Vector3(e["size"])).round()])

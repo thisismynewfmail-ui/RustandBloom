@@ -2,6 +2,7 @@
 //! page behind F7 read them.
 
 use parking_lot::{Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::thread::ThreadId;
 use std::time::Instant;
@@ -18,6 +19,40 @@ pub struct Lap {
 static ALL: Mutex<Vec<Lap>> = Mutex::new(Vec::new());
 /// The thread that draws.
 static HERE: OnceLock<ThreadId> = OnceLock::new();
+
+/// By which clock (`tune=laps.own:1`): the one on the wall, or the one that only goes while this thread is at work. On a machine that has a great deal else to do the first says how long one has waited, and the
+/// second how much there was to do.
+static OWN: AtomicBool = AtomicBool::new(false);
+pub fn own(on: bool) {
+    OWN.store(on, Ordering::Relaxed);
+}
+/// A moment from which on something is timed.
+pub struct Began(Instant, f64);
+pub fn began() -> Began {
+    Began(Instant::now(), if OWN.load(Ordering::Relaxed) { toils() } else { -1.0 })
+}
+impl Began {
+    /// Milliseconds since then.
+    pub fn ms(&self) -> f64 {
+        if self.1 >= 0.0 { toils() - self.1 } else { self.0.elapsed().as_secs_f64() * 1e3 }
+    }
+}
+/// How long this thread has been at work altogether, in milliseconds; where the system keeps count of that.
+#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+fn toils() -> f64 {
+    #[repr(C)]
+    struct Span { s: i64, n: i64 }
+    extern "C" { fn clock_gettime(which: i32, at: *mut Span) -> i32; }
+    let mut t = Span { s: 0, n: 0 };
+    // SAFETY: it writes the two numbers into the room that is given to it here, and nothing else. (3: the clock of whichever thread asks)
+    unsafe { clock_gettime(3, &mut t) };
+    t.s as f64 * 1e3 + t.n as f64 * 1e-6
+}
+#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
+fn toils() -> f64 {
+    static T0: OnceLock<Instant> = OnceLock::new();
+    T0.get_or_init(Instant::now).elapsed().as_secs_f64() * 1e3
+}
 
 pub fn put(name: &'static str, ms: f64) {
     let mut v = ALL.lock();
@@ -44,9 +79,9 @@ pub fn put_named(name: &str, ms: f64) {
     put(known, ms);
 }
 pub fn lap<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
-    let t = Instant::now();
+    let t = began();
     let v = f();
-    put(name, t.elapsed().as_secs_f64() * 1e3);
+    put(name, t.ms());
     v
 }
 /// Everything since the last time it was asked.

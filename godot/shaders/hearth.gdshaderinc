@@ -79,6 +79,16 @@ vec3 kindle(vec3 l, vec3 w) {
 	return mix(l / max(much, 1e-3), works_hue.rgb, works_dusk.z) * pow(much, works_dusk.y) * works_dusk.x + works_hue.rgb * works_dusk.w;
 }
 
+// How much of the day there is at some place, out of as much as the flood says: under the street, in a house of the works, none; and through the hole in its hall a little for the first few steps.
+float day_in(float sky, vec3 w) {
+	if (works_dusk.y <= 0.0 || w.y > hearth_hi.y + 1.0 || any(lessThan(w.xz, hearth_lo.xz - 1.2)) || any(greaterThan(w.xz, hearth_hi.xz + 1.2))) return sky;
+	return sky * smoothstep(hearth_hi.y - 2.5, hearth_hi.y + 1.0, w.y);
+}
+// Lamps and day together, as they are there just now.
+vec4 kindled(vec4 cell, vec3 w) {
+	return vec4(kindle(cell.rgb, w), day_in(cell.a, w));
+}
+
 // What they throw on a face that looks that way: more on whatever is turned to them, and a little round the corner.
 vec3 fire_on(vec3 w, vec3 n) {
 	if (!by_the_fire(w)) return vec3(0.0);

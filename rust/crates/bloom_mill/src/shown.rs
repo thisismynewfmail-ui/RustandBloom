@@ -11,8 +11,9 @@ use rustc_hash::FxHashMap;
 
 /// The simulation says it twenty times a second, not to the beat: so far behind it one goes, to have something to go by.
 const LAG: f64 = 0.05;
-/// Seconds in which somebody is taken from one hand into another.
+/// Seconds in which somebody is taken from one hand into another; and so much more for every metre there is between the two: nobody flies.
 pub const HANDS: f32 = 0.40;
+const AMETRE: f32 = 0.24;
 /// Whoever turns up farther away than that has been carried there while nobody looked, metres.
 const FAR: f32 = 3.5;
 /// For so many pictures one remembers where somebody was whom nobody has had since: the one who lets go and the one who takes hold do not always see it in the same picture.
@@ -90,8 +91,9 @@ struct Had<T> {
     by: u64,
     now: T,
     from: Option<T>,
-    /// seconds since it has gone from one to the other; and in which picture it was last asked after
+    /// seconds since it has gone from one to the other, and how many it takes; and in which picture it was last asked after
     t: f32,
+    long: f32,
     beat: u32,
 }
 /// Where everybody and everything was in the last picture, and who had it.
@@ -101,8 +103,11 @@ pub struct Hands {
     what: FxHashMap<u64, Had<Affine3A>>,
     beat: u32,
 }
-fn ease(t: f32) -> f32 {
-    let x = (t / HANDS).clamp(0.0, 1.0);
+fn takes(d: f32) -> f32 {
+    HANDS + AMETRE * (d - 0.6).max(0.0)
+}
+fn ease(t: f32, long: f32) -> f32 {
+    let x = (t / long).clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
 /// Part of the way from the one to the other.
@@ -123,15 +128,15 @@ impl Hands {
     /// says no, and nothing is changed.
     pub fn holds(&mut self, id: u32, by: u64, room: &Affine3A, held: &mut Held, head: Option<&Affine3A>, dt: f32) -> bool {
         let (to, beat) = (Grip::of(room, held, head), self.beat);
-        let h = self.who.entry(id).or_insert_with(|| Had { by, now: to.clone(), from: None, t: 0.0, beat: beat.wrapping_sub(1) });
+        let h = self.who.entry(id).or_insert_with(|| Had { by, now: to.clone(), from: None, t: 0.0, long: HANDS, beat: beat.wrapping_sub(1) });
         if h.beat == beat { return false; }
         if h.by != by {
-            let near = Vec3::from(h.now.seat.translation).distance(to.seat.translation.into()) < FAR;
-            (h.by, h.from, h.t) = (by, near.then(|| h.now.clone()), 0.0);
+            let d = Vec3::from(h.now.seat.translation).distance(to.seat.translation.into());
+            (h.by, h.from, h.t, h.long) = (by, (d < FAR).then(|| h.now.clone()), 0.0, takes(d));
         }
         h.t += dt;
         h.beat = beat;
-        let k = ease(h.t);
+        let k = ease(h.t, h.long);
         if k >= 1.0 { h.from = None; }
         if let (Some(f), None) = (&h.from, head) {
             // (a head that has been on a body until now begins where the neck of that was, and the other way round)
@@ -156,15 +161,15 @@ impl Hands {
     /// The same for something that nobody is. Says where it is in this picture.
     pub fn goes(&mut self, what: u64, by: u64, to: Affine3A, dt: f32) -> Affine3A {
         let beat = self.beat;
-        let h = self.what.entry(what).or_insert_with(|| Had { by, now: to, from: None, t: 0.0, beat: beat.wrapping_sub(1) });
+        let h = self.what.entry(what).or_insert_with(|| Had { by, now: to, from: None, t: 0.0, long: HANDS, beat: beat.wrapping_sub(1) });
         if h.beat == beat { return h.now; }
         if h.by != by {
-            let near = Vec3::from(h.now.translation).distance(to.translation.into()) < FAR;
-            (h.by, h.from, h.t) = (by, near.then_some(h.now), 0.0);
+            let d = Vec3::from(h.now.translation).distance(to.translation.into());
+            (h.by, h.from, h.t, h.long) = (by, (d < FAR).then_some(h.now), 0.0, takes(d));
         }
         h.t += dt;
         h.beat = beat;
-        let k = ease(h.t);
+        let k = ease(h.t, h.long);
         if k >= 1.0 { h.from = None; }
         h.now = h.from.map_or(to, |f| between(&f, &to, k));
         h.now

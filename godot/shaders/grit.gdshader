@@ -20,7 +20,7 @@ void vertex() {
 	int l = int(INSTANCE_CUSTOM.x + 0.5), w = int(INSTANCE_CUSTOM.w + 0.5);
 	lit = vec4(float(l >> 8 & 15), float(l >> 4 & 15), float(l & 15), float(l >> 12 & 15)) / 15.0;
 	at = MODEL_MATRIX[3].xyz;
-	lit.rgb = kindle(lit.rgb, at);
+	lit = kindled(lit, at);
 	own = vec4(INSTANCE_CUSTOM.yz, float(w & 63), COLOR.a);
 	dye = COLOR.rgb;
 	spot = VERTEX;

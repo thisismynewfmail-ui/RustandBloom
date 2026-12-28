@@ -18,7 +18,7 @@ void vertex() {
 	mid = b.at;
 	at = b.at + vec3(VERTEX.x, 0.0, VERTEX.y) * b.size.y * 2.8 + vec3(0.0, 0.006 + 0.006 * b.seed, 0.0);
 	vec4 cell = cell_of(INSTANCE_CUSTOM.z);
-	lit = light_on(vec4(kindle(cell.rgb, at), cell.a), vec3(0.0, 1.0, 0.0), 1.0) + fire_on(at, vec3(0.0, 1.0, 0.0));
+	lit = light_on(kindled(cell, at), vec3(0.0, 1.0, 0.0), 1.0) + fire_on(at, vec3(0.0, 1.0, 0.0));
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
 	POSITION = a < 0.0 || a >= b.life || cut_off(b.at, false) ? vec4(2.0, 2.0, 2.0, 1.0) : PROJECTION_MATRIX * vec4(VERTEX, 1.0);

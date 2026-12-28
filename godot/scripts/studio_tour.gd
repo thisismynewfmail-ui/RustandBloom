@@ -4,6 +4,7 @@ extends RefCounted
 ## `at`, `to`, `yaw`, `far`, `walk`, `tune`, `list` and all of that as in `studio_works.gd`; `settle=20`: so many seconds it has gone on by then, with somebody looking on; `hud=1` with what one
 ## sees besides. `culture=2` is the municipal one, `culture=3` the black one; `of=` a town of that people wherever one began.
 ##
+## `descent`: down through all of it on foot instead, for what that costs and sounds like (`studio_descent.gd`).
 ## `follow=front` goes along with one of them, from the counter to wherever their letter sends them: somebody of the town brings theirs in, now (`follow=last`: whoever was given up last; a number: whoever
 ## has that number). `pics=12` of them at the most, `gap=30` seconds between two on the Line; `long=1500` seconds it goes on at the most; `slow=1` in steps of a twentieth of a second all the way. What is
 ## seen on each is printed: when, where, and in the middle of what.
@@ -45,6 +46,10 @@ static func run(game: Node, a: Dictionary) -> void:
 	if world.exhibits().size() < 2:
 		print("nobody has seen anything of it")
 		return
+	if a.has("descent"):
+		Works.tuned(world, String(a.get("tune", "")))
+		await preload("res://scripts/studio_descent.gd").run(game, world, l, a)
+		return
 	var places := Works.places_of(world, a)
 	print("one stands before it after %d ms" % (Time.get_ticks_msec() - t0))
 	Works.tuned(world, String(a.get("tune", "")))
@@ -61,6 +66,14 @@ static func run(game: Node, a: Dictionary) -> void:
 		_stand(game, places[0][0], places[0][1])
 		await game.get_tree().process_frame
 	print("%s, bodies %s" % [world.heads_ready(), world.cast_size()])
+	if a.has("live"):
+		# it goes on, and does what is written into a file (`studio_live.gd`)
+		var step := func() -> void:
+			world.live_on(STEP)
+			await game.get_tree().process_frame
+		RenderingServer.render_loop_enabled = false
+		await preload("res://scripts/studio_live.gd").serve(game, world, a, func(from: Vector3, to: Vector3) -> void: _stand(game, from, to), step, Callable())
+		return
 	if a.has("follow"):
 		await _follow(game, a, l, eye)
 		return

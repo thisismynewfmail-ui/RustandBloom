@@ -441,6 +441,7 @@ impl Air {
         for (n, v) in all {
             match self.tried.iter_mut().find(|t| t.0 == *n) { Some(t) => t.1 = *v, None => self.tried.push((n.clone(), *v)) }
         }
+        if let Some(t) = self.tried.iter().find(|t| t.0 == "laps.own") { crate::laps::own(t.1 > 0.5); }
         self.dusk = Dusk::of(self.works.as_ref().and_then(|w| w.house).unwrap_or(0));
         for (n, v) in &self.tried { if let Some(k) = n.strip_prefix("dusk.").and_then(|n| self.dusk.knob(n)) { *k = *v; } }
     }

@@ -9,6 +9,7 @@ void fragment() {
 	vec4 t = look(UV, wnrm, shine);
 	vec3 c = t.rgb * dye;
 	if (t.a < 0.90) c *= leaf_tint;
+	if (shine <= 0.0) c = sooted(c, wpos, wnrm);
 	sunny = ground_now.w * under_clouds(wpos);
 	EMISSION = vec3(0.0);
 	if (weathers()) {

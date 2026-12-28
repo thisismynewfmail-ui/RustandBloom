@@ -301,7 +301,7 @@ impl One {
     }
     /// How much light it wants over it: little as long as nobody is in it, and none without current.
     fn lit(&self, house: u8) -> f32 {
-        self.power * if self.run.is_some() { 1.0 } else if house == 1 { 0.20 } else { 0.34 }
+        self.power * if self.run.is_some() { 1.0 } else if house == 1 { 0.26 } else { 0.42 }
     }
     /// The middle of it, at the height of whoever is in it.
     fn mid(&self) -> Vec3 {

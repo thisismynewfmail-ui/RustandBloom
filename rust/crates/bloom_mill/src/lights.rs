@@ -49,7 +49,7 @@ impl Fixture {
         match self {
             Fixture::Shade => Gives { hue: [1.0, 0.60, 0.24], power: 1.0, reach: 9.5, wide: 41.0 },
             // (green, as things look that have been under glass for long; in the black house only white)
-            Fixture::Eyes => if black { Gives { hue: [0.84, 0.93, 1.0], power: 1.7, reach: 8.5, wide: 30.0 } } else { Gives { hue: [0.74, 1.0, 0.80], power: 1.6, reach: 8.5, wide: 32.0 } },
+            Fixture::Eyes => if black { Gives { hue: [0.84, 0.93, 1.0], power: 1.7, reach: 8.5, wide: 30.0 } } else { Gives { hue: [0.62, 1.0, 0.66], power: 1.9, reach: 8.5, wide: 32.0 } },
             Fixture::Hood => if black { Gives { hue: [0.90, 0.95, 1.0], power: 2.6, reach: 19.0, wide: 27.0 } } else { Gives { hue: [1.0, 0.58, 0.20], power: 3.2, reach: 19.0, wide: 34.0 } },
             Fixture::Cage => if black { Gives { hue: [1.0, 0.10, 0.045], power: 0.42, reach: 5.0, wide: 78.0 } } else { Gives { hue: [1.0, 0.50, 0.15], power: 0.40, reach: 5.0, wide: 78.0 } },
             Fixture::Carbide => Gives { hue: [0.88, 0.95, 1.0], power: 1.15, reach: 10.0, wide: 33.0 },

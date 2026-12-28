@@ -30,7 +30,7 @@ void vertex() {
 	own = vec4(u, mix(b.heat.x, b.heat.y, min(u + hot_ * fract(b.seed * 7.0) * 0.4, 1.0)), b.seed, hot_ > 0.5 ? b.heat.w : thick);
 	// lit through and through: a cloud has no dark side, only one that is nearer to the fire
 	vec4 cell = cell_of(INSTANCE_CUSTOM.z);
-	vec3 l = light_on(vec4(kindle(cell.rgb, p), cell.a), vec3(0.0, 1.0, 0.0), 1.0) * (0.86 + 0.22 * n.y) + fire_on(p, normalize(n + vec3(0.0, 0.01, 0.0))) * 1.25 + fire_on(p, vec3(0.0)) * 0.6;
+	vec3 l = light_on(kindled(cell, p), vec3(0.0, 1.0, 0.0), 1.0) * (0.86 + 0.22 * n.y) + fire_on(p, normalize(n + vec3(0.0, 0.01, 0.0))) * 1.25 + fire_on(p, vec3(0.0)) * 0.6;
 	l += sun_colour * sun_state.w * smoothstep(0.86, 1.0, cell.a) * (0.15 + 0.16 * max(dot(n, normalize(sun_state.xyz)), 0.0));
 	tone = mix(kinds[b.kind * 4 + 2].rgb, kinds[b.kind * 4 + 3].rgb, u) * (l + 0.012);
 	vec4 seen = VIEW_MATRIX * vec4(w, 1.0);

@@ -64,6 +64,12 @@ func _ready() -> void:
 	ears = Sounds.new()
 	ears.game = self
 	add_child(ears)
+	if args.has("knobs"):
+		# numbers of the light that are turned while one plays (`knobs.gd`)
+		var n: Node = load("res://scripts/knobs.gd").new()
+		n.game = self
+		n.path = String(args["knobs"])
+		add_child(n)
 	add_child(preload("res://scripts/pad.gd").new(self))
 	if args.has("title") and args.has("drill"):
 		# (from the front door: `drill.gd` presses the keys)

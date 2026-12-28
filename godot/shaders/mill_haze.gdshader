@@ -65,7 +65,10 @@ void fragment() {
 			thick += air.x * air.w * max(over.y - max(over.x, CLEAR), 0.0) * (0.6 + 0.8 * soft(at.xz * 0.16 + works_clock * 0.05));
 		}
 		left = exp(-thick);
-		sum = hue * (1.0 - left);
+		// (over the foundry only what is near the shaft has anything to glow with)
+		vec3 there = eye + d * mix(ab.x, min(ab.y, ab.x + 16.0), 0.5);
+		vec2 off = max(max(hearth_shaft.xy - there.xz, there.xz - hearth_shaft.zw), vec2(0.0));
+		sum = hue * (1.0 - left) * (works_shaft.w > 0.0 && there.y > hearth_slab.x ? 0.16 + 0.55 * exp(-length(off) / 3.5) * exp(-max(there.y - hearth_slab.x, 0.0) / works_shaft.y) : 1.0);
 		// round every fire
 		mat4 fires = mat4(hearth_a, hearth_b, hearth_c, hearth_d);
 		for (int i = 0; i < 4; i++) {
@@ -94,9 +97,11 @@ void fragment() {
 		vec2 rim = abs(at.xz - (hearth_shaft.xy + hearth_shaft.zw) * 0.5) / ((hearth_shaft.zw - hearth_shaft.xy) * 0.5);
 		rolls *= 1.0 - 0.45 * pow(clamp(max(rim.x, rim.y), 0.0, 1.0), 3.0);
 		many *= rolls;
+		// (smoke throws light on the way it was going: whoever looks down into it looks into the fire, and whoever looks up from the pit sees how black it is)
+		many *= mix(0.16, 1.30, smoothstep(-0.95, 0.75, -d.y));
 		float behind = exp(-to_metre * max(up.x - CLEAR, 0.0) * 1.2);
-		float hides = exp(-many * 0.030);
-		sum = mix(sum, sum * hides, behind) + works_shaft.w * works_shaft.x * many * behind * fire_hue(clamp(0.18 + 0.42 * min(a, b), 0.0, 1.0));
+		float hides = exp(-many * 0.034);
+		sum = mix(sum, sum * hides, behind) + works_shaft.w * works_shaft.x * many * behind * fire_hue(clamp(0.22 + 0.62 * min(a, b) + 0.25 * max(d.y, 0.0), 0.0, 1.0));
 		left *= mix(1.0, hides, behind);
 	}
 	ALBEDO = sum;

@@ -37,8 +37,8 @@ pub fn ours(make: &str) -> bool {
 }
 /// Numbers on the sheet (`works.rs`).
 pub const LAMP: u64 = 1 << 43;
-/// The floors that have any, one after the other: those that go all round the shaft, without the street; and the foundry, with whatever hangs in it.
-const STOREYS: u8 = 5;
+/// The floors that have any, one after the other: the street and whatever is over it, those that go all round the shaft; and the foundry, with whatever hangs in it, is the last.
+const STOREYS: u8 = 6;
 /// How many of them are lamps of the engine's, and how many of those have a shadow, by what the picture is allowed to cost.
 const LIT: [usize; 4] = [6, 10, 16, 22];
 const DARK: [usize; 4] = [0, 0, 3, 5];
@@ -77,7 +77,7 @@ fn hung(house: u8) -> Vec<Lamp> {
     lamps::lamps(house).iter().filter_map(|q| {
         let (is, hook) = q.fixture?;
         let of = l.machines.iter().position(|m| !q.of.is_empty() && m.id == q.of).map(|i| i as u8);
-        let storey = h.decks.iter().position(|d| *d == q.floor).map_or(STOREYS, |i| i as u8);
+        let storey = if q.floor >= 0 { 0 } else { h.decks.iter().position(|d| *d == q.floor).map_or(STOREYS - 1, |i| i as u8) };
         let seed = (hash01(house as u64, &[hook.translation.x as i64 * 97, hook.translation.y as i64 * 13, hook.translation.z as i64 * 31]) * 9e4) as u32;
         Some(Lamp { is, hook, of, storey, seed, rest: rests[number(is)] })
     }).collect()
@@ -211,7 +211,7 @@ impl Lamps {
     /// `goes`: how much of the house runs.
     pub fn show(&mut self, h: &Here, burn: &dyn Fn(u8) -> f32, goes: f32, m: &mut Moment) {
         // ---- hang them up, as soon as somebody has made them. (Only their own light falls on them, and the fire's)
-        for s in 1..=STOREYS {
+        for s in 0..STOREYS {
             let key = LAMP | h.no << 32 | s as u64;
             if m.floor.at(key).is_none() && m.floor.put(key, Kind { make: MAKE, variant: s, house: h.house, long: 0 }, h.room, m.on, false) { self.all.iter_mut().filter(|o| o.lamp.storey == s).for_each(|o| o.told = -1.0); }
         }
@@ -219,8 +219,8 @@ impl Lamps {
         if self.slag.is_none() { self.slag = lamps::slag(h.house).map(|(top, long)| Slag { top, long, run: h.now, speed: HASTE, rig: None, parts: [0; 4] }); }
         if let Some(s) = &mut self.slag { s.show(h, goes, self.clock, m); }
         if self.all.is_empty() {
-            let parts: Vec<Vec<usize>> = (1..=STOREYS).map(|s| heads(laid, s)).collect();
-            self.all = laid.iter().enumerate().map(|(i, l)| Own { lamp: *l, at: h.room * l.hook, part: parts[l.storey as usize - 1][i], k: 0.0, off: Vec2::ZERO, speed: Vec2::ZERO, down: 0.0, told: -1.0 }).collect();
+            let parts: Vec<Vec<usize>> = (0..STOREYS).map(|s| heads(laid, s)).collect();
+            self.all = laid.iter().enumerate().map(|(i, l)| Own { lamp: *l, at: h.room * l.hook, part: parts[l.storey as usize][i], k: 0.0, off: Vec2::ZERO, speed: Vec2::ZERO, down: 0.0, told: -1.0 }).collect();
         }
         let (dt, calm, fine) = (m.dt, m.air.calm(), m.air.fine());
         self.clock += dt;
