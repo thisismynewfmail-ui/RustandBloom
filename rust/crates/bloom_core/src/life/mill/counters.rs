@@ -123,7 +123,8 @@ fn whatever_cannot_be_pulled_says_why() {
             let s = g.st(post.id);
             for sort in ["nobody", "body", "off", "bare", "head", "limb", "trunk"] {
                 for c in make.options {
-                    let was = st.soc.clone();
+                    // (whoever has been made for it stays in the town; the works is as it was before)
+                    let was = mill(&st, l).clone();
                     let one = |st: &mut Stage, take: &[Seat]| { let i = somebody(&mut st.soc, l.0, Class::Nandroid); for q in take { st.soc.p_mut(i).droid.as_deref_mut().expect("made").take(*q); } i };
                     match sort {
                         "body" => { let i = one(&mut st, &[]); comes(&mut st, l, &g, s, It::Soul(i), |d| d.begun = true); }
@@ -147,7 +148,7 @@ fn whatever_cannot_be_pulled_says_why() {
                         }
                         (a, b) => panic!("{} {} with {sort}: the page says {a:?}, and the works {b:?}", post.id, c.id),
                     }
-                    st.soc = was;
+                    *st.soc.works.mills.at_mut(l).expect("a works") = was;
                 }
             }
         }
@@ -380,7 +381,7 @@ fn the_counter_says_why_not() {
     let none = Ticks::default();
     let who = Brought::Who(id);
     let was = (money(&st.soc), st.me().bag.clone(), mill(&st, y).gate.len());
-    let mut no = |st: &mut Stage, what: Brought, how: Way, t: Ticks, starts: &str| {
+    let no = |st: &mut Stage, what: Brought, how: Way, t: Ticks, starts: &str| {
         let e = st.gives_there(y, what, how, t, Why::None).expect_err(starts);
         assert!(e.starts_with(starts), "{e}  (and not: {starts})");
     };
@@ -390,7 +391,8 @@ fn the_counter_says_why_not() {
     no(&mut st, Brought::Slot(7), Way::Keep, none, "Parts are not kept.");
     no(&mut st, Brought::Slot(7), Way::Trade(5), none, "One thing is not given for another here.");
     no(&mut st, who, Way::Keep, none, "Kept for how many days?");
-    no(&mut st, who, Way::Trade(PLAYER), none, if st.newer_there(y).is_empty() { "There is no new one to be had" } else { "That one has been sold." });
+    let gone = if st.newer_there(y).is_empty() { "There is no new one to be had" } else { "That one has been sold." };
+    no(&mut st, who, Way::Trade(PLAYER), none, gone);
     st.me().coins = 0.5;
     no(&mut st, who, Way::Leave, Ticks { days: true, ..none }, "That comes to \u{a4}5.00.");
     if let Some(n) = st.newer_there(y).last().cloned() { no(&mut st, who, Way::Trade(n.who), none, "That comes to"); }
@@ -628,11 +630,12 @@ fn an_objection_is_heard_on_the_right_grounds() {
     let lot = mill(&st, l).page_of(v[0]).expect("a page").no;
     let by = st.soc.mortals(l.0 as usize).find(|i| *i > PLAYER && !st.soc.p(*i).made()).expect("somebody of the town");
     let mut won = [[0; 5]; 2];
-    let was = st.soc.clone();
+    let was = (mill(&st, l).clone(), st.soc.clock);
+    let again = |st: &mut Stage| { *st.soc.works.mills.at_mut(l).expect("a works") = was.0.clone(); st.soc.clock = was.1; };
     for (k, signed) in [false, true].into_iter().enumerate() {
         for (i, ground) in GROUNDS.iter().enumerate() {
             for day in 0..30 {
-                st.soc = was.clone();
+                again(&mut st);
                 st.soc.clock.t += day as f64 * DAY;
                 if signed { st.soc.works.mills.at_mut(l).and_then(|m| m.page_mut(lot)).expect("a page").by = by; }
                 won[k][i] += st.objects_to(l, lot, ground.0).expect("it can be handed in") as i32;
@@ -641,7 +644,7 @@ fn an_objection_is_heard_on_the_right_grounds() {
     }
     eprintln!("granted of thirty, nobody has signed {:?}, somebody has {:?}", won[0], won[1]);
     assert!(won[0][0] >= 14 && won[1][0] < won[0][0] / 2 && won[0][4] < won[0][0] / 2);
-    st.soc = was;
+    again(&mut st);
     st.me().bag.slots.iter_mut().for_each(|s| *s = None);
     let heard = st.objects_to(l, lot, "mistake").expect("it can be handed in");
     let s = st.me().bag.iter().find(|s| s.id == goods(p::WORKS_FORM)).cloned().expect("a third copy");

@@ -1186,11 +1186,11 @@ impl<C: Slip + Default> Works<C> {
         if matches!((k.errand, make), (Errand::Forge, "forge") | (Errand::Look, "exam") | (Errand::Graft, "graft") | (Errand::Copy, "copyist") | (Errand::Rebuild, "rebuild") | (Errand::Rejoin, "header") | (Errand::Book, "book") | (Errand::Jaws, "jaws") | (Errand::Shredder, "shredder") | (Errand::Yard, "stacker")) { k.errand = Errand::None; }
         if make == "exam" { k.looked = now; }
     }
-    /// An empty frame goes off along the rail, if one is owed.
+    /// An empty frame goes off along the rail, if there is a place for it; and if there is none it stays here: there is one frame less only when one is taken apart.
     fn frame_goes(&mut self, g: &Graph, s: St) {
-        let Some(t) = self.owed(g, s, |w| w.starts_with("out.")) else { return };
         let f = self.frame();
-        self.flow.emit(s, f, t);
+        let gone = self.owed(g, s, |w| w.starts_with("out.")).is_some_and(|t| self.flow.emit(s, f, t));
+        if !gone { self.keep(s, f, None); }
     }
     /// Whoever is in a frame here is out of it now, and it goes.
     pub fn unframes(&mut self, g: &Graph, s: St, id: Tok) {
@@ -1293,10 +1293,8 @@ impl<C: Slip + Default> Works<C> {
             match id {
                 "weigh" => if option == "back" { let c = self.flow.gone(t); out.push(Left::Front(c)); } else if self.leaves(g, s, t, None).is_none() { let c = self.flow.gone(t); out.push(Left::Front(c)); },
                 "hang" if option == "down" => {
-                    // (their frame goes back on the wheel)
-                    self.flow.tok_mut(t).c.slip_mut().framed = false;
-                    let f = self.frame();
-                    self.keep(s, f, None);
+                    // (their frame goes back on the wheel, if it has not yet)
+                    self.unframes(g, s, t);
                     self.leaves(g, s, t, None);
                 }
                 "header" if option == "rejoin" => {

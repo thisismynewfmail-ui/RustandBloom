@@ -598,8 +598,8 @@ fn spread(f: &Figure, seed: u32, thin: f32) -> Vec3 {
         let r = Vec2::new(s.head_w, s.head_h) * 0.55;
         (lo, hi) = (lo.min(c - r), hi.max(c + r));
     }
-    let d = (hi - lo).max(Vec2::splat(2.0)) / PX * (1.0 + squash::BULGE);
-    Vec3::new(d.x, d.y * 1.05, thin)
+    let d = (hi - lo).max(Vec2::splat(2.0)) / PX;
+    Vec3::new(d.x * (1.0 + squash::BULGE), d.y * 1.05, thin)
 }
 /// And how large what is left of somebody who has run so far up.
 fn ran(f: &Figure, much: f32) -> Vec3 {

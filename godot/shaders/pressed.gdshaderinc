@@ -14,6 +14,7 @@ uniform vec4 press_wave[3];              // the waves that whatever is squeezed 
 
 const float PRESS_NEAR = 1.2;
 const float PRESS_BULGE = 0.18;
+const float PRESS_OPEN = 5.0;
 const float PRESS_SKIN = 0.030;
 const float PRESS_REACH = 1.7;
 const float PRESS_WAVE = 0.014;
@@ -46,7 +47,7 @@ vec3 press_shape(vec3 p, vec3 now, float fill) {
 	p += (even - p) * done;
 	vec3 from = press_half * (1.0 + (vec3(press_even[1].w, press_even[3].w, press_even[5].w) - 1.0) * done);
 	vec3 t = max(1.0 - h / from, vec3(0.0));
-	vec3 k = 1.0 + vec3(max(t.y, t.z), max(t.x, t.z), max(t.x, t.y)) * PRESS_BULGE;
+	vec3 k = 1.0 + vec3(max(t.y, t.z), press_shut.y > PRESS_OPEN ? 0.0 : max(t.x, t.z), max(t.x, t.y)) * PRESS_BULGE;
 	vec3 e = from * k;
 	vec3 q = press_packed(p * k, e, h);
 	vec3 far = abs(p * k - q);

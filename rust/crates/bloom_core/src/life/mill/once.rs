@@ -43,8 +43,8 @@ impl Over {
         Over { v: works(land) }
     }
     pub fn over(&self, c: &mut Column) -> Vec<Prop> {
-        let mut out = vec![];
-        for (_, p) in self.v.iter().filter(|q| q.1.touches(c.cx, c.cz)) {
+        let (mut out, cx, cz) = (vec![], c.cx, c.cz);
+        for (_, p) in self.v.iter().filter(|q| q.1.touches(cx, cz)) {
             let s = &p.stand;
             let (w, d) = s.span();
             let (ox, oz) = (c.cx * CS, c.cz * CS);
