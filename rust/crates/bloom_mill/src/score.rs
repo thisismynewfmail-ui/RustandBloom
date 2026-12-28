@@ -192,14 +192,20 @@ pub enum Deed {
     Pass(u8),
     /// the frame they came in leaves by that way out, empty
     Frame(u8),
+    /// soil off, all of them; and all of them a grade better, or it looks so
+    Clean, Better,
+    /// they stay here, in the place the game has given them (`Job::place`, at `Job::at`)
+    Keep,
     /// asked: they may say something
     Ask,
     /// money comes out, a ticket, a door opens: whatever this machine is there for
     Serve(u8),
+    /// something has gone wrong with what is being made, and for good; the machine says what the numbers mean
+    Wrong(u8),
 }
 /// Who may say something at that moment, and about what: the game finds the words.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Voice { Victim, Staff, Head, Watcher }
+pub enum Voice { Victim, Staff, Head, Watcher, /** whoever is being made out of the one who is in it */ Second }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum What {
@@ -285,6 +291,8 @@ struct MaskPart {
     lips: Vec<(f32, f32, Option<f32>)>,
     gaze: Vec<(f32, Option<Spot>)>,
     show: Vec<(f32, f32, Feeling, f32)>,
+    like: Vec<(f32, Option<u8>)>,
+    through: Vec<(f32, f32, Option<f32>)>,
 }
 /// Where such a thread is: from what it had before to what it was told last, so many seconds long.
 fn thread(v: &[(f32, f32, Option<f32>)], t: f32) -> Option<f32> {
@@ -537,6 +545,15 @@ impl Score {
     pub fn eyes(&mut self, who: u8, t: f32, at: Option<Spot>) {
         self.mask(who).gaze.push((t, at));
     }
+    /// From then on their eyes and lids do whatever those of somebody else in it do, or are their own again.
+    pub fn mirrors(&mut self, who: u8, t: f32, whom: Option<u8>) {
+        self.mask(who).like.push((t, whom));
+    }
+    /// A lamp is held behind the skull, and one sees what is in it, 0 .. 1; `None`: it is taken away.
+    pub fn through(&mut self, who: u8, t: f32, long: f32, to: Option<f32>) {
+        self.mask(who).through.push((t, long, to));
+        self.until(t + long);
+    }
     /// A feeling is put on the face by current, for so long.
     pub fn shows(&mut self, who: u8, t: f32, long: f32, what: Feeling, much: f32) {
         self.mask(who).show.push((t, long, what, much));
@@ -666,8 +683,9 @@ impl Score {
     pub fn done(mut self) -> Score {
         for h in &mut self.holds {
             let m = &mut h.mask;
-            for v in m.lids.iter_mut().chain([&mut m.smile, &mut m.power, &mut m.lips]) { v.sort_by(|a, b| a.0.total_cmp(&b.0)); }
+            for v in m.lids.iter_mut().chain([&mut m.smile, &mut m.power, &mut m.lips, &mut m.through]) { v.sort_by(|a, b| a.0.total_cmp(&b.0)); }
             m.gaze.sort_by(|a, b| a.0.total_cmp(&b.0));
+            m.like.sort_by(|a, b| a.0.total_cmp(&b.0));
             m.show.sort_by(|a, b| a.0.total_cmp(&b.0));
         }
         self.cues.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -801,6 +819,7 @@ impl Score {
                 lid: [thread(&m.lids[0], t), thread(&m.lids[1], t)], smile: thread(&m.smile, t), power: thread(&m.power, t), lips: thread(&m.lips, t),
                 gaze: m.gaze.iter().rev().find(|g| g.0 <= t).and_then(|g| g.1).map(|s| at(s).translation.into()),
                 show: m.show.iter().rev().find(|s| s.0 <= t && t < s.0 + s.1).map(|s| (s.2, s.3)),
+                like: m.like.iter().rev().find(|s| s.0 <= t).and_then(|s| s.1), through: thread(&m.through, t),
             };
             let k = h.sees.partition_point(|k| k.t <= t);
             out.sees = if k > 0 { h.sees[k - 1].v.map(|s| at(s).translation.into()) } else { None };

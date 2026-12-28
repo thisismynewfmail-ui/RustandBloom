@@ -144,7 +144,7 @@ fn main() {
             let doll = match o.get("doll").copied().unwrap_or("nan") { "boxes" => None, d => Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()))) };
             let mut figure = doll.as_ref().map(|d| d.figure.clone()).unwrap_or_else(|| Figure::new(1.7));
             figure.has = n("has", 63.0) as u8;
-            let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n) };
+            let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, at: Vec3::new(n("ax", 0.6), n("ay", 1.5), n("az", -2.0)), kind: n("kind", 0.0) as u8, mind: mind(&n), many: n("many", 0.0) as u32 };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();

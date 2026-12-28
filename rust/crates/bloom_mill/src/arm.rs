@@ -127,8 +127,10 @@ impl Bench {
                     self.ram_between(&format!("{name}.ram"), foot, [0.0, lift * 0.55, h * 0.72], upper, [0.0, l1 * 0.62, h * 0.46], r, l1 * 0.52);
                 }
                 // what feeds it hangs from joint to joint
+                if !self.bare {
                 self.hose(&format!("{name}.feed"), (upper, [h * 0.42, l1 * 0.30, h * 0.1], [0.6, 0.5, 0.6]), (fore, [h * 0.34, l2 * 0.42, h * 0.1], [0.7, -0.5, 0.6]), l1 * 0.70 + l2 * 0.42 + h * 0.6, h * 0.085, S::HOSE);
                 self.hose(&format!("{name}.nerve"), (fore, [-h * 0.30, l2 * 0.55, h * 0.12], [-0.7, 0.5, 0.5]), (hand, [-h * 0.16, h * 0.06, h * 0.14], [-0.5, 0.6, 0.6]), l2 * 0.45 + h * 0.8, h * 0.055, S::SINEW);
+                }
             }
         }
         let l3 = tool.long();

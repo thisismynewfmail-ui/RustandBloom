@@ -105,6 +105,8 @@ pub struct Bench {
     /// what nobody walks through: corners below and above, in the room it stands in
     pub solid: Vec<[f32; 6]>,
     pub dice: Dice,
+    /// arms are made without the hoses that feed them, from now on: for thin ones, and where there are many
+    pub bare: bool,
     bone: Id,
     xf: Affine3A,
 }
@@ -136,7 +138,7 @@ impl Bench {
     pub fn new(seed: u64) -> Bench {
         Bench {
             bones: vec![Bone { name: "base".into(), on: 0, rest: Affine3A::IDENTITY, free: false }],
-            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], solid: vec![], dice: Dice::new(seed), bone: BASE, xf: Affine3A::IDENTITY,
+            faces: vec![], tiles: vec![], lumps: vec![], sockets: vec![], lamps: vec![], joins: vec![], arms: vec![], solid: vec![], dice: Dice::new(seed), bare: false, bone: BASE, xf: Affine3A::IDENTITY,
         }
     }
 

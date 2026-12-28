@@ -127,6 +127,10 @@ pub struct Mask {
     pub show: Option<(Feeling, f32)>,
     /// the lips move with something somebody else says
     pub lips: Option<f32>,
+    /// eyes and lids do whatever those of somebody else in it do (which of them, as they are handed to the machine)
+    pub like: Option<u8>,
+    /// a lamp behind the skull: how much of what is inside shows through the shell, 0 .. 1
+    pub through: Option<f32>,
 }
 
 /// Walls, jaws or heat at a moment: how much of somebody's shape they have taken.
@@ -321,7 +325,8 @@ impl Figure {
     /// One part of them by itself, as it hangs, about the joint it was on by.
     pub fn piece(&self, p: Part) -> Body {
         let f = Figure { build: self.build, has: p.bit() };
-        let mut b = f.pose(&Held { seat: Affine3A::from_translation(self.build.pos(J::Seat)), ..Default::default() }, 0.0);
+        // (a head by itself does not hang: whatever has it holds it upright)
+        let mut b = f.pose(&Held { seat: Affine3A::from_translation(self.build.pos(J::Seat)), fight: if p == Part::Head { 0.05 } else { 0.0 }, ..Default::default() }, 0.0);
         let back = b.at(p.root()).inverse();
         b.at.iter_mut().for_each(|a| *a = back * *a);
         b

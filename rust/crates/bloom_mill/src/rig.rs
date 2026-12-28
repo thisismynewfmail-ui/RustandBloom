@@ -547,8 +547,10 @@ fn part_planes(f: &mut [Face]) {
         let list = by.entry(key).or_default();
         let (c, u, w) = (g.p[0], (g.p[3] - g.p[0]).normalize_or(across(g.n).0), g.n);
         let w = w.cross(u);
-        let flat = |p: &[Vec3; 4]| p.iter().fold((Vec2::MAX, Vec2::MIN), |b, q| { let v = Vec2::new((*q - c).dot(u), (*q - c).dot(w)); (b.0.min(v), b.1.max(v)) });
+        let flat = |p: &[Vec3; 4]| p.map(|q| Vec2::new((q - c).dot(u), (q - c).dot(w)));
+        let round = |p: &[Vec2; 4]| p.iter().fold((Vec2::MAX, Vec2::MIN), |b, v| (b.0.min(*v), b.1.max(*v)));
         let own = flat(&g.p);
+        let box_ = round(&own);
         let mut under: Vec<f32> = list.iter().filter_map(|i| {
             let e = &f[*i];
             let d = (e.p[0] - c).dot(g.n);
@@ -556,8 +558,10 @@ fn part_planes(f: &mut [Face]) {
                 return None;
             }
             let e = flat(&e.p);
-            let over = own.1.min(e.1) - own.0.max(e.0);
-            (over.x > 0.004 && over.y > 0.004).then_some(d)
+            let b = round(&e);
+            let over = box_.1.min(b.1) - box_.0.max(b.0);
+            // (neighbours that only share an edge lie beside one another, however slanting it is)
+            (over.x > 0.004 && over.y > 0.004 && !apart(&own, &e) && !apart(&e, &own)).then_some(d)
         }).collect();
         list.push(j);
         under.sort_by(f32::total_cmp);
@@ -566,6 +570,15 @@ fn part_planes(f: &mut [Face]) {
             f[j].p.iter_mut().for_each(|p| *p += g.n * out);
         }
     }
+}
+
+/// Is there an edge of the first with all of the second on its far side?
+fn apart(a: &[Vec2; 4], b: &[Vec2; 4]) -> bool {
+    (0..4).any(|i| {
+        let e = (a[(i + 1) % 4] - a[i]).perp().normalize_or_zero();
+        let most = |p: &[Vec2; 4], s: f32| p.iter().map(|q| (*q - a[i]).dot(e) * s).fold(f32::MIN, f32::max);
+        e != Vec2::ZERO && [1.0, -1.0].iter().any(|s| most(a, *s) < 0.002 && most(b, -*s) < 0.004)
+    })
 }
 
 /// Lay the paintings out on one sheet, tall ones first, in rows.

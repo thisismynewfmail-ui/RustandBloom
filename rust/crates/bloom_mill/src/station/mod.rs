@@ -14,6 +14,39 @@ pub mod cup;
 pub mod dock;
 pub mod hanger;
 pub mod robin;
+pub mod book;
+pub mod cast;
+pub mod drain;
+pub mod exam;
+pub mod forge;
+pub mod furnace;
+pub mod gills;
+pub mod graft;
+pub mod hang;
+pub mod header;
+pub mod headline;
+pub mod hopper;
+pub mod interview;
+pub mod jaws;
+pub mod ladle;
+pub mod lamps;
+pub mod magnet;
+pub mod mangle;
+pub mod plain;
+pub mod pull;
+pub mod quiet;
+pub mod rebuild;
+pub mod receive;
+pub mod scullery;
+pub mod shredder;
+pub mod sorter;
+pub mod stacker;
+pub mod strip;
+pub mod tally;
+pub mod unwind;
+pub mod vault;
+pub mod weigh;
+pub mod wipe;
 pub mod undoer;
 
 /// So small is a part that is not there just now.
@@ -172,6 +205,8 @@ pub struct Job {
     pub fight: f32,
     /// a number of its own: how many, how much, which picture; the machine knows what it means
     pub much: f32,
+    /// for whatever keeps several at once (`place`): which of its places are taken as it begins, a bit each; whoever is new is `place`
+    pub many: u32,
     /// which of its places is meant, if it has several
     pub place: u8,
     /// a place in its own room that it is about: where whoever asks stands, a road, a door, a bearing
@@ -180,6 +215,25 @@ pub struct Job {
     pub mind: Mind,
     /// another number of its own: which card, which class, which direction
     pub kind: u8,
+}
+
+/// How whoever says something is made: the victims' tempers, and the hands'.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Temper {
+    Any,
+    /// whoever is in it: begs; offers something; fights; talks, so as not to hear; warns the next one; is too proud; has given up
+    Pleads, Bargains, Fights, Talks, Warns, Proud, Numb,
+    /// whoever works it, or runs it: never looks twice; likes them, and that is the horror of it; wants to go home; cannot bear it; is new to it and quick
+    Exact, Fond, Sour, Soft, Keen,
+}
+/// Something that may be said there, when a score says `say(t, who, about)`. `{name}` is whoever is in it, `{no}` their number, `{you}` whoever works it, `{next}` the
+/// one at the gate, `{part}` what the deed was about. Nobody says anything they could not know.
+#[derive(Clone, Copy, Debug)]
+pub struct Line {
+    pub who: crate::score::Voice,
+    pub about: &'static str,
+    pub temper: Temper,
+    pub text: &'static str,
 }
 
 pub struct Make {
@@ -196,7 +250,60 @@ pub struct Make {
     /// from where to look at it: at which height, degrees round it, above it, and how far off
     pub view: [f32; 4],
 }
-pub const ALL: &[Make] = &[hanger::MAKE, cup::MAKE, belt::MAKE, cuber::MAKE, undoer::MAKE];
+pub const ALL: &[Make] = &[
+    hanger::MAKE, cup::MAKE, belt::MAKE, cuber::MAKE, undoer::MAKE, weigh::MAKE, tally::MAKE, receive::MAKE,
+    hang::MAKE, strip::MAKE, sorter::MAKE, gills::MAKE, interview::MAKE, pull::MAKE, header::MAKE, drain::MAKE,
+    lamps::MAKE, unwind::MAKE, headline::MAKE, exam::MAKE, wipe::MAKE, quiet::MAKE, vault::MAKE, graft::MAKE,
+    rebuild::MAKE, scullery::MAKE, hopper::MAKE, jaws::MAKE, shredder::MAKE, mangle::MAKE, stacker::MAKE, magnet::MAKE,
+    furnace::MAKE, ladle::MAKE, cast::MAKE, book::MAKE, forge::MAKE,
+];
+/// What is said at a station.
+pub const SAID: &[(&str, &[Line])] = &[
+    ("weigh", weigh::LINES),
+    ("tally", tally::LINES),
+    ("receive", receive::LINES),
+    ("hang", hang::LINES),
+    ("strip", strip::LINES),
+    ("sorter", sorter::LINES),
+    ("gills", gills::LINES),
+    ("interview", interview::LINES),
+    ("pull", pull::LINES),
+    ("header", header::LINES),
+    ("drain", drain::LINES),
+    ("lamps", lamps::LINES),
+    ("unwind", unwind::LINES),
+    ("headline", headline::LINES),
+    ("exam", exam::LINES),
+    ("wipe", wipe::LINES),
+    ("quiet", quiet::LINES),
+    ("vault", vault::LINES),
+    ("graft", graft::LINES),
+    ("rebuild", rebuild::LINES),
+    ("scullery", scullery::LINES),
+    ("hopper", hopper::LINES),
+    ("jaws", jaws::LINES),
+    ("shredder", shredder::LINES),
+    ("mangle", mangle::LINES),
+    ("stacker", stacker::LINES),
+    ("magnet", magnet::LINES),
+    ("furnace", furnace::LINES),
+    ("ladle", ladle::LINES),
+    ("cast", cast::LINES),
+    ("book", book::LINES),
+    ("forge", forge::LINES),
+];
+pub fn lines(id: &str) -> &'static [Line] {
+    SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)
+}
+/// Where somebody or something is that a station keeps for a while: the n-th place, in the station's own room, looking to -z.
+pub fn place(id: &str, s: &Spec, n: u16) -> Option<glam::Affine3A> {
+    match id {
+        "headline" => Some(headline::place(s, n)),
+        "hopper" => Some(hopper::place(s, n)),
+        "stacker" => Some(stacker::place(s, n)),
+        _ => None,
+    }
+}
 pub fn by_id(id: &str) -> Option<&'static Make> {
     ALL.iter().find(|m| m.id == id)
 }
