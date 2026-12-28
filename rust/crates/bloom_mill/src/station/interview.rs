@@ -154,7 +154,7 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "louder", temper: Temper::Proud, text: "I shall not be told who I am by a lamp." },
     Line { who: Voice::Victim, about: "louder", temper: Temper::Numb, text: "It began with something. I had it this morning." },
     Line { who: Voice::Victim, about: "another", temper: Temper::Any, text: "I don't know." },
-    Line { who: Voice::Victim, about: "another", temper: Temper::Pleads, text: "Whoever you like. I'm whoever you like." },
+    Line { who: Voice::Victim, about: "another", temper: Temper::Pleads, text: "Whoever it says there. I'm whoever it says there." },
     Line { who: Voice::Victim, about: "another", temper: Temper::Bargains, text: "You say it. You've got it there in writing." },
     Line { who: Voice::Victim, about: "another", temper: Temper::Fights, text: "Nobody! There! Nobody!" },
     Line { who: Voice::Victim, about: "another", temper: Temper::Talks, text: "There were so many of us. I may have been one of the others." },
@@ -413,8 +413,6 @@ fn dress(s: &Spec) -> Dress {
 fn build(k: &mut Bench, s: &Spec) {
     let z = dress(s);
     idle::build(k);
-    k.bone("lamp.at", [0.0, 1.5, -1.4]);
-    k.bone("lamp.to", [0.0, 1.5, -0.8]);
     wall(k, s, &z);
     board(k, &z);
     door(k, s, &z);
@@ -777,7 +775,7 @@ fn copies(k: &mut Bench, z: &Dress) {
 #[derive(Clone, Copy)]
 struct Office {
     drawer: [Id; 13], flap: [Id; 16], bead: [Id; 9], bar: [Id; BARS], carriage: Id, sheet: Id, chest: Id, registrar: Id, needle: [Id; 3], drum: Id, stamp: [Id; 4], teeth: [Id; 2], lid: Id, capsule: Id, strips: Id, blank: [Id; 2],
-    pane: usize, shade: Id, sleeve: Id, hat: Id, lamp: usize, light: usize, pit: usize, at: Id, to: Id, a: usize, b: usize, far: Id, end: Id, thing: [Id; 5], copy: [Id; 3], chair: Id, you: Id, near: Id,
+    pane: usize, shade: Id, sleeve: Id, hat: Id, lamp: usize, light: usize, pit: usize, a: usize, b: usize, far: Id, end: Id, thing: [Id; 5], copy: [Id; 3], chair: Id, you: Id, near: Id,
 }
 impl Office {
     fn of(rig: &Rig) -> Office {
@@ -785,7 +783,7 @@ impl Office {
         let l = |n: &str| { let b = rig.bone(n); rig.lamps.iter().position(|l| l.bone == b).unwrap_or(0) };
         Office {
             drawer: DRAWER.map(b), flap: FLAP.map(b), bead: BEAD.map(b), bar: BAR.map(b), carriage: b("carriage"), sheet: b("sheet"), chest: b("chest"), registrar: b("registrar"), needle: NEEDLE.map(b), drum: b("drum"), stamp: STAMP.map(b), teeth: [b("teeth.a"), b("teeth.b")],
-            lid: b("lid"), capsule: b("capsule"), strips: b("strips"), blank: [b("sheet.blank"), b("copy.blank")], pane: l("pane"), shade: b("shade"), sleeve: b("shade.arm"), hat: b("shade.hat"), lamp: rig.arm("lamp"), light: l("lamp.tool"), pit: l("pit"), at: b("lamp.at"), to: b("lamp.to"), a: rig.arm("left"), b: rig.arm("right"), far: b("long.box"), end: b("long.end"),
+            lid: b("lid"), capsule: b("capsule"), strips: b("strips"), blank: [b("sheet.blank"), b("copy.blank")], pane: l("pane"), shade: b("shade"), sleeve: b("shade.arm"), hat: b("shade.hat"), lamp: rig.arm("lamp"), light: l("lamp.tool"), pit: l("pit"), a: rig.arm("left"), b: rig.arm("right"), far: b("long.box"), end: b("long.end"),
             thing: THING.map(b), copy: COPY.map(b), chair: b("chair"), you: b("you"), near: b("you.near"),
         }
     }
@@ -881,9 +879,7 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
     let stands = there(STANDS);
     let (at, to) = (at.lerp(rest(q.near) + p.slide[q.near as usize] + Vec3::new(-0.25, 0.10, 0.35) + sway, near), to.lerp(eyes, near));
     let at = stands + (at - stands).clamp_length_max(2.12);
-    p.slide(q.at, at - rest(q.at));
-    p.slide(q.to, to - rest(q.to));
-    let (s, w) = (Spot::On(q.at, Vec3::ZERO), Way::To(Spot::On(q.to, Vec3::ZERO)));
+    let (s, w) = (Spot::At(at), Way::To(Spot::At(to)));
     p.reach[q.lamp] = Some(crate::rig::Reach { from: s, to: s, mix: 1.0, arc: Vec3::ZERO, way: (w, w, 1.0), roll: 0.0, open: 0.0, shake: Vec3::ZERO });
     p.lamp[q.light] = 0.86 + 0.05 * stir(c * 2.0, sd ^ 64) + 0.35 * near;
     // ---- what glows between the types
