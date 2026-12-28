@@ -10,7 +10,8 @@
 //! * `heard.rs`: what is to be heard of it just now;
 //! * `draw.rs`: a picture of it, without any engine; `shown.rs`: what whoever draws a whole works keeps in mind from one picture to the next;
 //! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom;
-//! * `ways.rs`, `ride.rs`: those ways as one sees them, and where whoever goes along them is between two words from there, and how they swing.
+//! * `ways.rs`, `ride.rs`: those ways as one sees them, and where whoever goes along them is between two words from there, and how they swing;
+//! * `lay.rs`, `toy.rs`: how a way is laid through a room; and a whole works to play with, which the tests do.
 
 pub mod arm;
 pub mod bale;
