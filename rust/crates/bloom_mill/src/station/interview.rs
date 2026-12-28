@@ -1016,9 +1016,13 @@ impl Interview<'_> {
         let seat = 1.42 - (self.k - 1.0) * 0.26 + (dock::DROP - self.drop());
         Vec3::new(ASIDE, seat, dock::DOCK[2]) + Quat::from_rotation_y(deg) * Vec3::new(0.0, 0.678, -0.165) * self.k
     }
-    /// So far they are let down: until their feet are over the chair, whatever their size.
+    /// Is there a chair for somebody of that size? (Whoever is longer than most stands before it.)
+    fn fits(&self) -> bool {
+        self.k < 1.30
+    }
+    /// So far they are let down: until their feet are over the chair; or over the floor, whoever is too long for it.
     fn drop(&self) -> f32 {
-        dock::DROP.min(3.19 - (self.k - 1.0) * 0.26 - 0.77 * self.k - 0.12)
+        dock::DROP.min(3.19 - (self.k - 1.0) * 0.26 - 0.77 * self.k - if self.fits() { 0.52 } else { 0.12 })
     }
     /// A place before their face: so far off, so many degrees round from the gallery to the desk (they hang at [`LOOKS`]), so many up.
     fn before(&self, far: f32, round: f32, up: f32) -> Vec3 {
@@ -1341,9 +1345,9 @@ impl Interview<'_> {
         s.home(&mut h, 0.9);
         self.b = h;
         let back = Quat::from_rotation_y((LOOKS + 4.0).to_radians()) * Vec3::Z * 0.52;
-        for (d, v) in [(Dof::X, back.x), (Dof::Z, back.z)] { s.go(q.chair, d, 0.6, 1.4, v, Ease::Soft); s.go(q.chair, d, b - 0.75, 0.6, 0.0, Ease::Hit); }
+        for (d, v) in [(Dof::X, back.x), (Dof::Z, back.z)] { s.go(q.chair, d, 0.6, 1.4, v, Ease::Soft); if self.fits() { s.go(q.chair, d, b - 0.75, 0.6, 0.0, Ease::Hit); } }
         s.hum(0.6, 1.4, "arm.on.mill.rollers", Spot::On(q.chair, Vec3::ZERO), 0.25, 0.8);
-        s.sound(b - 0.18, "arm.mill.stop", Spot::On(q.chair, Vec3::ZERO), 0.5, 1.1);
+        if self.fits() { s.sound(b - 0.18, "arm.mill.stop", Spot::On(q.chair, Vec3::ZERO), 0.5, 1.1); }
         s.say(b - 0.4, Voice::Head, "sit");
         self.look(t0 + 0.3, self.eyes());
         let seat = Spot::On(q.chair, Vec3::new(0.0, 0.5, 0.0));
@@ -1386,6 +1390,7 @@ impl Interview<'_> {
             s.go(q.shade, Dof::Y, t + 1.7, 0.6, SITS, Ease::Soft);
             s.go(q.sleeve, Dof::RZ, t + 1.7, 0.6, -24.0, Ease::Soft);
         }
+        if !self.fits() { for d in [Dof::X, Dof::Z] { s.go(q.chair, d, t + 1.2, 1.3, 0.0, Ease::Soft); } }
         s.go(q.carriage, Dof::X, t + 0.8, 0.5, 0.0, Ease::Soft);
         s.go(q.sheet, Dof::Long, t + 0.8, 0.9, -0.28, Ease::Notch(4));
         s.say(t + 1.9, Voice::Watcher, "next");
@@ -1573,28 +1578,29 @@ impl Interview<'_> {
         self.glares(s, l - 0.1, 1.55);
         self.look(l, self.shade());
         self.look(l + 0.9, self.eyes());
-        // ---- your name
-        t = self.asks(s, t, 1);
-        s.say(t, Voice::Head, "name");
+        // ---- your name; or where you were last
+        let (one, two) = if s.dice.chance(0.35) { ((2usize, "address"), (1usize, "name")) } else { ((1, "name"), (2, "address")) };
+        t = self.asks(s, t, one.0);
+        s.say(t, Voice::Head, one.1);
         // (one who takes its time over it looks at them, and writes all the same)
         if c > 0.45 { self.turns(s, t, 0.6, self.face()); }
         t += s.dice.range(0.8, 1.3) * k;
         s.deed(t, Deed::Ask);
         let d = s.dice.range(1.3, 1.9);
-        self.says(s, t, "name", d, 0.75);
+        self.says(s, t, one.1, d, 0.75);
         self.draws(s, t, d, 6.0, 6.0);
         let e = self.types(s, t + 0.10, d, 9.0, 0.5);
         // ---- and before they have said all of it the next one falls
-        t = self.asks(s, e - 0.15 + 0.7 * c, 2);
-        s.say(t, Voice::Head, "address");
-        self.look(t - 0.1, Spot::On(q.flap[2], Vec3::ZERO));
+        t = self.asks(s, e - 0.15 + 0.7 * c, two.0);
+        s.say(t, Voice::Head, two.1);
+        self.look(t - 0.1, Spot::On(q.flap[two.0], Vec3::ZERO));
         t = (t + 0.6 * k).max(e + 0.1);
         s.deed(t, Deed::Ask);
         // the drawer it belongs in has opened. There is a card in it already
         let n = [2usize, 5, 8][s.dice.below(3)];
         self.drawer(s, n, t + 0.7, 0.9, 0.36);
         let d = s.dice.range(2.0, 2.8);
-        self.says(s, t, "address", d, 0.8);
+        self.says(s, t, two.1, d, 0.8);
         self.look(t + 0.2, self.eyes());
         self.look(t + 1.0, self.shade());
         self.draws(s, t, d + 0.4, 8.0, 7.0);
@@ -1748,14 +1754,10 @@ impl Interview<'_> {
         self.t = (out + 0.2 + 0.8 * c).max(self.a.t - 0.4);
     }
 
-    /// A sum, seven figures backwards, a song. For the sum they are given a hand, to count on.
-    fn skills(&mut self, s: &mut Score) {
-        let (q, c, k, rig) = (self.q, self.c, self.slow, self.rig);
-        let mut t = self.t;
-        self.shines(s, t - 0.5, self.before(0.95, 42.0, 28.0), self.on_them(), 1.0, Ease::Soft);
-        let l = self.lamp.t;
-        s.lamp(q.light, l - 0.2, 0.2, 1.15);
-        // ---- twice seventeen
+    /// Twice seventeen. A hand is let go for it, and is fetched back when it has been used.
+    fn sum(&mut self, s: &mut Score, t: f32) -> f32 {
+        let (q, c, k) = (self.q, self.c, self.slow);
+        let mut t = t;
         t = self.asks(s, t, 6);
         s.say(t, Voice::Head, "sum");
         self.look(t - 0.1, Spot::On(q.flap[6], Vec3::ZERO));
@@ -1804,8 +1806,13 @@ impl Interview<'_> {
             t += 2.7;
         }
         t = self.types(s, t + 0.25, 0.28, 8.0, 0.55);
-        // ---- seven figures. The beads count along; and back
-        t = self.asks(s, t + 0.25, 7);
+        t
+    }
+    /// Seven figures. The beads count along; and back.
+    fn figures(&mut self, s: &mut Score, t: f32) -> f32 {
+        let (q, c, k) = (self.q, self.c, self.slow);
+        let mut t = t;
+        t = self.asks(s, t, 7);
         s.say(t, Voice::Head, "figures");
         self.look(t, Spot::On(q.flap[7], Vec3::ZERO));
         t += 0.9 * k;
@@ -1830,6 +1837,16 @@ impl Interview<'_> {
                 else { for i in 0..7 { if s.now(q.bead[1 + i], Dof::Size, t) > -0.5 { self.bead(s, 1 + i, t + 0.03 * i as f32, false); } } }
             }
         }
+        t
+    }
+    /// A sum, seven figures backwards, a song. For the sum they are given a hand, to count on.
+    fn skills(&mut self, s: &mut Score) {
+        let (q, c, k, rig) = (self.q, self.c, self.slow, self.rig);
+        let mut t = self.t;
+        self.shines(s, t - 0.5, self.before(0.95, 42.0, 28.0), self.on_them(), 1.0, Ease::Soft);
+        let l = self.lamp.t;
+        s.lamp(q.light, l - 0.2, 0.2, 1.15);
+        if s.dice.chance(0.65) { t = self.sum(s, t); t = self.figures(s, t + 0.25); } else { t = self.figures(s, t); t = self.sum(s, t + 0.35); }
         t = self.types(s, t + 0.2, 0.7, 10.0, 0.5);
         if self.out { self.out = false; t = self.flickers(s, t.max(self.lamp.t), 1.15); }
         // ---- a song
@@ -1915,11 +1932,14 @@ impl Interview<'_> {
         let mut t = self.t;
         // (whoever is in a hurry asks five times, and writes the other four down by itself. Nine lines have to be on it)
         let real = if c < 0.35 { 5 } else { 9 };
-        // how far off the lamp is, how far round, how far up, each time
-        let far = |i: usize| 1.28 - (1.28 - 0.30) * (i as f32 / (real - 1) as f32).powf(1.15);
+        // how far off the lamp is, how far round, how far up, each time: straight on; from the one side and from the other; down from above, as if on a thread; or up from below, so that they
+        // have a face that they have never seen themselves
+        let way = s.dice.below(4);
         let side = s.dice.sign();
-        let round = |i: usize| 46.0 + 12.0 * side * (1.0 - i as f32 / 8.0);
-        let up = |i: usize| 14.0 + 26.0 * i as f32 / (real - 1) as f32;
+        let near = |i: usize| i as f32 / (real - 1) as f32;
+        let far = |i: usize| { let (a, b) = [(1.28f32, 0.30f32), (1.10, 0.32), (0.92, 0.34), (1.05, 0.40)][way]; a - (a - b) * near(i).powf(1.15) };
+        let round = |i: usize| match way { 1 => 42.0 + 44.0 * side * if i % 2 == 0 { 1.0 } else { -1.0 } * (1.0 - near(i)), 3 => 36.0 + 14.0 * side * (1.0 - near(i)), _ => 46.0 + 12.0 * side * (1.0 - near(i)) };
+        let up = |i: usize| match way { 0 => 14.0 + 26.0 * near(i), 1 => 16.0 + 14.0 * near(i), 2 => 56.0 - 18.0 * near(i), _ => -36.0 + 14.0 * near(i) };
         let kind = c > 0.55 && s.dice.chance(0.75);
         self.shines(s, t - 0.6, self.before(far(0), round(0), up(0)), self.on_them(), 1.0, Ease::Soft);
         let l = self.lamp.t;
