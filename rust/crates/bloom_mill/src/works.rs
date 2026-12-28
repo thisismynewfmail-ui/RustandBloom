@@ -765,6 +765,8 @@ impl<C: Slip + Default> Works<C> {
         // ---- and off again, whatever has been fetched off a peg or out of the yard
         if matches!(post.id, "pegs" | "yard") {
             for (_, id) in self.kept(g, post.id) {
+                // (whoever lies out in front and has been paid for has not far to go: they are lifted over the counter from there)
+                if post.id == "yard" && matches!(self.flow.tok(id).c.slip().errand, Errand::Owner | Errand::Store) { out.push(Left::Store(self.flow.gone(id))); moved = true; continue; }
                 let way = match (post.id, self.flow.tok(id).c.slip().errand) {
                     ("pegs", Errand::Store) => "pegs.store", ("pegs", Errand::Rebuild) => "pegs.rebuild", ("pegs", Errand::Forge) => "pegs.forge",
                     ("pegs", Errand::Mouth | Errand::Hopper) => "pegs.mouth", ("yard", Errand::Hopper) => "yard.hopper",
@@ -1651,6 +1653,27 @@ mod tests {
             println!("{house}/{seed}: the longest was {} minutes; {}", worst.0 / 60_000, worst.1);
             if worst.0 >= 50 * 60_000 { t.dump(); }
             assert!(worst.0 < 50 * 60_000, "{}, and has lain there for {} minutes", worst.1, worst.0 / 60_000);
+        }
+    }
+    /// Somebody has been pressed, and the cube has been hoisted up to the front, where one sees it from the street; and there somebody sees it, and pays. It has not to go down again for that.
+    #[test]
+    fn whoever_lies_out_in_front_is_had_back_from_there() {
+        for house in [0u8, 1] {
+            let mut t = Toy::new(house, 5, Trade::CAPITAL, usual(house));
+            t.run(60_000);
+            let c = Docket { what: What::Cube, some: true, on: true, letter: Letter::C, grams: 60_000, ..Docket::default() };
+            (t.came, t.grams[0]) = (t.came + 1, t.grams[0] + 60_000);
+            let id = t.w.flow.add(Where::Floor, None, crate::toy::Bare(c));
+            t.w.keep(t.g.st("yard"), id, None);
+            t.run(120_000);
+            assert!(t.w.flow.get(id).is_some(), "nobody has asked for it yet");
+            let d = &mut t.w.flow.tok_mut(id).c.0;
+            (d.letter, d.errand, d.order) = (Letter::K, Errand::Owner, 7);
+            let gone = |t: &Toy| t.ends.iter().filter(|e| e.0.starts_with("up to the Store")).map(|e| e.1).sum::<u32>();
+            let was = gone(&t);
+            t.run(140_000);
+            assert!(t.w.flow.get(id).is_none() && gone(&t) > was, "{house}: it lies there yet, and has been paid for");
+            assert_eq!(t.souls(), 0);
         }
     }
     /// Somebody is at the levers for half a day, stops ways and stations and floors, puts out the light, and lifts people off their hooks. When everything has

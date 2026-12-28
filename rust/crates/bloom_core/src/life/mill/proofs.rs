@@ -529,9 +529,23 @@ fn a_works_that_goes_on_for_days_does_not_fill_up_or_run_dry() {
         let g = plan_of(mill(&s, y).house);
         let started = std::time::Instant::now();
         eprintln!("{}", if looked_at { "a week in which somebody stands there day and night" } else { "five days after somebody has been there" });
+        let mut lies: FxHashMap<Tok, (Tr, f64)> = Default::default();
         for d in 0..days {
             let (jobs, lot, people) = (mill(&s, y).works.jobs, s.works.mills.next_lot, s.people.len());
-            for _ in 0..24 { s.works.mills.been[0].1 = s.clock.t - 60.0; s.works.mills.said.clear(); goes_on(&mut s, y, HOUR, 5.0); }
+            for _ in 0..24 {
+                s.works.mills.been[0].1 = s.clock.t - 60.0;
+                s.works.mills.said.clear();
+                goes_on(&mut s, y, HOUR, 5.0);
+                // (one single thing that has nowhere to go is enough, in the end everybody hangs where they hang: so nothing at all lies at the end of a way for ever)
+                let (f, now) = (&mill(&s, y).works.flow, s.clock.t);
+                let ends: Vec<(Tok, Tr)> = f.lanes.iter().enumerate().filter_map(|(w, l)| l.q.first().filter(|q| q.1 == g.ways[w].um).map(|q| (q.0, w as Tr))).collect();
+                lies.retain(|k, v| ends.contains(&(*k, v.0)));
+                for (t, w) in ends {
+                    let at = lies.entry(t).or_insert((w, now)).1;
+                    let d = &f.tok(t).c.docket;
+                    assert!(now - at < 2.5 * DAY, "at the end of {} lies {:?} with an errand to {:?}, and has lain there for {:.0} hours; {}", g.ways[w as usize].id, d.what, d.errand, (now - at) / HOUR, what_stands(&s, y));
+                }
+            }
             s.a_night_at_the_mill(y);
             let m = mill(&s, y);
             let kept = |id: &str| m.works.flow.kept(g.st(id)).count();
