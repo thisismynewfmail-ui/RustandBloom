@@ -1721,7 +1721,8 @@ mod tests {
     fn the_first_morning(s: &Society) {
         let clock = s.clock;
         let (mut by, mut armed, mut all, mut own, mut kinds) = (FxHashMap::<Role, (u32, u32)>::default(), 0, 0, (0, 0), FxHashMap::<Class, u32>::default());
-        for p in s.people.iter().skip(2).filter(|p| p.alive()) {
+        // (whoever was made to stand guard is given no weapon, and some of those have not a hand to hold it in)
+        for p in s.people.iter().skip(2).filter(|p| p.alive() && !p.made()) {
             let v: Vec<Piece> = p.bag.iter().filter_map(|s| s.piece).collect();
             assert!(p.bag.iter().all(|s| s.piece.is_some() == class_of(s.id).is_some()), "{} has one that is nothing in particular", p.name());
             assert!(v.is_empty() || p.adult(&clock) && p.role != Role::Stock, "{}, {:?}", p.name(), p.role);

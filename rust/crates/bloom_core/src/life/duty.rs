@@ -2398,9 +2398,9 @@ pub mod tests {
             assert!(d.away < 0.5 && d.charge > 0.5 && d.charge < 0.95);
         }
     }
-    /// And on other days: is there anything that takes her away from it, and what? (To be read, now and then.)
+    /// And on other days: is there anything that takes her away from it, and what?
     #[test]
-    #[ignore]
+    #[ignore = "to be read, and not to be passed"]
     fn a_week_of_afternoons() {
         for day in 2..7 {
             let (_, _, _, out, trail) = in_the_library(day as f64, 15.0);

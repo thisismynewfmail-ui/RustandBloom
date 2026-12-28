@@ -910,6 +910,10 @@ impl BloomWorld {
                     d.set("model", m as i64);
                     d.set("model_name", book::model(c, m).name);
                     d.set("maker", book::model(c, m).maker);
+                    if let book::Art::Nan(a) = book::model(c, m).art {
+                        // (each line of them goes about in a colour of its own)
+                        d.set("dress", format!("{:06x}", a.dress).as_str());
+                    }
                     d.set("does", &model_does(c, m));
                     d.to_variant()
                 })
