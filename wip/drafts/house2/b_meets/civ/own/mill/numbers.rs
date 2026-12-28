@@ -1,0 +1,225 @@
+//! The numbers of the two houses: how wide, how deep, where the shaft goes down, where the bays are, where every machine of the plan stands.
+//!
+//! All of it in the house's own room: x to the left hand of whoever comes in from the street, z away from it, y = 0 the slab of the pavement; so whoever stands on a floor `f` has their
+//! feet at `f + 1`. Everything else (`mill.rs` draws the house, `course.rs` lays the ways through it) is worked out from here, and nothing is written down twice.
+
+use crate::civ::own::kit::Rect;
+use crate::world::block::{DIR, E, N, S, W};
+use bloom_mill::station::Spec;
+use glam::{Affine3A, Quat, Vec3};
+
+/// A bay: its number, the middle of the machine in it (three metres from the wall behind it), and which way it looks.
+#[derive(Clone, Copy, Debug)]
+pub struct Bay {
+    pub n: u8,
+    pub mid: (f32, f32),
+    pub dir: usize,
+}
+/// Everything that has to agree with everything else, for one of the two houses.
+pub struct House {
+    pub kuro: bool,
+    pub w: i32,
+    pub d: i32,
+    /// the shaft
+    pub sh: Rect,
+    /// the floors that go all round it, the street first; what hangs in the foundry (the breaking deck last); the floor of the foundry
+    pub decks: &'static [i32],
+    pub hung: &'static [i32],
+    pub hall: i32,
+    pub bays: &'static [Bay],
+    /// the lanes of the two stairs, two wide, and the corners from which they set out at the bottom
+    pub stairs: [(Rect, usize); 2],
+    /// the wells: the goods hoist, right down; the riser for heads
+    pub hoist: Rect,
+    pub riser: Rect,
+    /// the stack of the furnace: its middle on the upper floors, and half how wide
+    pub fire: (f32, f32, f32),
+    /// the lid of the shaft
+    pub lid: i32,
+    /// the outline of the great hall over the shaft, and how high its walls go; the Intake and the Store, wall to wall
+    pub hut: Rect,
+    pub eaves: i32,
+    pub intake: Rect,
+    pub store: Rect,
+    /// the door from the street and the one for the staff, x: of the Intake (the first is two wide), and of the Store; where the stair to the office begins
+    pub door: i32,
+    pub back: i32,
+    pub shop: (i32, i32),
+    pub up: (i32, i32),
+    /// the lane in the Intake: whoever is given up goes along it, and through the wall at its end; and how far back behind that the plate sinks with them
+    pub lane: Rect,
+    pub sinks: f32,
+    /// where the turns of the Line end, one after the other, whether there is a loop or not
+    pub turns: &'static [i32],
+    /// the course of the loops round the galleries, and of the Line in the shaft: corners, and how round
+    pub loop_: [f32; 4],
+    pub line: [f32; 4],
+    pub turn: f32,
+    /// where the loops come back on to the Line, on its south side
+    pub meet: f32,
+}
+
+pub const METRO: House = House {
+    kuro: false,
+    w: 33,
+    d: 37,
+    sh: (11, 13, 21, 25),
+    decks: &[0, -7, -14, -21, -28],
+    hung: &[-40],
+    hall: -47,
+    bays: &[
+        Bay { n: 1, mid: (12.5, 6.0), dir: S }, Bay { n: 2, mid: (20.5, 6.0), dir: S }, Bay { n: 3, mid: (29.0, 15.5), dir: W }, Bay { n: 4, mid: (29.0, 23.0), dir: W },
+        Bay { n: 5, mid: (22.0, 33.0), dir: N }, Bay { n: 6, mid: (13.5, 33.0), dir: N }, Bay { n: 7, mid: (5.25, 24.5), dir: E }, Bay { n: 8, mid: (5.25, 17.0), dir: E },
+    ],
+    stairs: [((1, 1, 2, 9), N), ((30, 27, 31, 35), S)],
+    hoist: (28, 3, 31, 6),
+    riser: (15, 1, 17, 2),
+    fire: (5.25, 31.8, 3.4),
+    lid: 16,
+    hut: (8, 9, 32, 36),
+    eaves: 17,
+    intake: (9, 2, 21, 8),
+    store: (21, 2, 32, 12),
+    door: 17,
+    back: 20,
+    shop: (23, 30),
+    up: (20, 10),
+    lane: (11, 3, 13, 7),
+    sinks: 9.35,
+    turns: &[-7, -14, -21, -28, -34, -40],
+    loop_: [10.0, 12.0, 24.3, 28.3],
+    line: [12.5, 14.2, 20.8, 24.8],
+    turn: 1.6,
+    meet: 18.4,
+};
+pub const KURO: House = House {
+    kuro: true,
+    w: 27,
+    d: 33,
+    sh: (9, 12, 17, 22),
+    decks: &[0, -7, -14, -21, -28],
+    hung: &[-35, -41],
+    hall: -47,
+    bays: &[
+        Bay { n: 1, mid: (12.9, 5.0), dir: S }, Bay { n: 2, mid: (23.0, 11.3), dir: W }, Bay { n: 3, mid: (23.0, 18.5), dir: W },
+        Bay { n: 4, mid: (17.0, 29.0), dir: N }, Bay { n: 5, mid: (4.0, 21.7), dir: E }, Bay { n: 6, mid: (4.0, 14.5), dir: E },
+    ],
+    stairs: [((1, 1, 2, 9), N), ((24, 23, 25, 31), S)],
+    hoist: (22, 3, 25, 5),
+    riser: (6, 5, 7, 7),
+    fire: (5.0, 28.7, 2.4),
+    lid: 16,
+    hut: (7, 9, 26, 32),
+    eaves: 27,
+    intake: (6, 2, 18, 8),
+    store: (18, 2, 26, 12),
+    door: 8,
+    back: 8,
+    shop: (20, 25),
+    up: (17, 10),
+    lane: (12, 3, 14, 7),
+    sinks: 8.45,
+    turns: &[-7, -14, -21, -28, -35, -41],
+    loop_: [8.45, 9.6, 18.55, 24.4],
+    line: [10.4, 12.9, 16.6, 22.1],
+    turn: 1.6,
+    meet: 13.4,
+};
+pub fn house(n: u8) -> &'static House {
+    if n == 1 { &KURO } else { &METRO }
+}
+
+impl House {
+    pub fn number(&self) -> u8 {
+        self.kuro as u8
+    }
+    pub fn bay(&self, n: u8) -> &Bay {
+        self.bays.iter().find(|b| b.n == n).expect("a bay")
+    }
+    /// The breaking deck.
+    pub fn breaking(&self) -> i32 {
+        self.hung[self.hung.len() - 1]
+    }
+    /// The great gate from the yard into the hall over the shaft, behind the Intake: in the wall x, from z to z, four metres high. Whoever does not go through a door goes through that.
+    pub fn gate(&self) -> (i32, i32, i32) {
+        if self.kuro { (7, 9, 11) } else { (8, 10, 12) }
+    }
+    /// The pit with the fire in it, under the shaft.
+    pub fn pit(&self) -> Rect {
+        if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
+    }
+    /// Every height at which somebody can step off a stair, from the bottom up.
+    pub fn heights(&self) -> Vec<i32> {
+        let mut v = vec![self.hall];
+        v.extend(self.hung.iter().rev());
+        v.extend(self.decks.iter().rev());
+        v
+    }
+    /// Every height at which a stair turns, from the bottom up: those, and a landing without a door wherever two floors are further apart than a flight is long.
+    pub fn rests(&self) -> Vec<i32> {
+        let v = self.heights();
+        let mut out = vec![v[0]];
+        for w in v.windows(2) {
+            if w[1] - w[0] > 8 { out.push((w[0] + w[1]) / 2); }
+            out.push(w[1]);
+        }
+        out
+    }
+}
+
+/// The room of something that stands at (x, z) with its feet on `y` and looks toward `dir`.
+pub fn stands((x, z): (f32, f32), y: f32, dir: usize) -> Affine3A {
+    use std::f32::consts::FRAC_PI_2;
+    let turn = match dir { N => 0.0, E => -FRAC_PI_2, S => 2.0 * FRAC_PI_2, _ => FRAC_PI_2 };
+    Affine3A::from_rotation_translation(Quat::from_rotation_y(turn), Vec3::new(x, y, z))
+}
+
+/// Where a machine of the plan (`bloom_mill::plan`) stands: its middle, the block of the floor under it, which way it looks, and which of its make it is.
+pub fn place(h: &House, id: &str, make: &str, floor: i32, bay: u8, long: f32) -> (Affine3A, usize, Spec) {
+    let spec = Spec { variant: (id.bytes().map(|b| b as u32).sum::<u32>() % 3) as u8, long: if long > 0.0 { long } else { 1.0 }, house: h.number() };
+    let k = h.kuro;
+    let f = floor as f32 + 1.0;
+    let (at, y, dir) = match if make.is_empty() { id } else { make } {
+        "store" => if k { ((22.5, 7.5), f, N) } else { ((27.0, 8.0), f, N) },
+        "yard" => if k { ((3.0, 22.0), f, E) } else { ((3.5, 24.0), f, E) },
+        "weigh" => if k { ((15.4, 5.6), f, N) } else { ((14.6, 5.6), f, N) },
+        // (its wall is as long as two bays, and stands off the wall behind it, so that a chute can go down there)
+        "vault" => if k { ((5.0, 18.1), f, E) } else { ((5.25, 20.75), f, E) },
+        // two to a bay
+        "wipe" if k => ((19.6, 28.6), f, N),
+        "quiet" if k => ((15.2, 29.0), f, N),
+        "furnace" => if k { ((5.5, 26.6), f, E) } else { ((5.6, 28.9), f, E) },
+        "cast" => if k { ((21.6, 18.2), f, W) } else { ((18.2, 31.6), f, N) },
+        "forge" => if k { ((17.6, 28.8), f, N) } else { ((28.9, 22.0), f, W) },
+        // (in a trench: its wall is higher than the deck over it allows)
+        "stacker" => if k { ((13.6, 4.2), f - 1.0, S) } else { ((18.0, 4.2), f - 1.0, S) },
+        "magnet" => if k { ((13.5, 13.6), f, N) } else { ((16.5, 15.4), f, N) },
+        "ladle" => if k { ((13.5, 25.1), f, N) } else { ((16.5, 28.1), f, N) },
+        // (a hand's breadth from the wall of the stair)
+        "sorter" if !k => ((29.0, 22.8), f, W),
+        // (the foot of the hopper comes down behind it: it stands farther out)
+        "jaws" if k => ((4.6, 14.5), f, E),
+        _ => { let b = h.bay(bay); (b.mid, f, b.dir) }
+    };
+    let spec = match make { "magnet" | "ladle" => Spec { long: h.sh.2 as f32 + 1.0 - h.sh.0 as f32, ..spec }, _ => spec };
+    (stands(at, y, dir), dir, spec)
+}
+
+/// The desk of a station that cannot have it where all the others have theirs (before it, on the right hand of whoever looks at it): the middle of its foot, and which way its front looks, where
+/// whoever works it stands.
+pub fn desk(h: &House, id: &str) -> Option<((f32, f32), usize)> {
+    Some(match (id, h.kuro) {
+        // beside the counter of the Intake, for the Keeper
+        ("weigh", false) => ((18.45, 6.5), S),
+        ("weigh", true) => ((9.45, 6.5), S),
+        // (the pit is where it would have been)
+        ("ladle", false) => ((21.4, 26.4), N),
+        ("ladle", true) => ((17.9, 23.8), N),
+        _ => return None,
+    })
+}
+
+/// The four ways a wall can look, as a direction in the house's own room.
+pub fn way(dir: usize) -> Vec3 {
+    Vec3::new(DIR[dir].0 as f32, 0.0, DIR[dir].1 as f32)
+}

@@ -1,0 +1,10 @@
+#!/bin/bash
+# room <command ..>: starts a game when there is room for it: never more than two at a time on the whole machine, and only while so much memory is free (a running game takes up to
+# 4 GB, and it takes that within its first minute, so they start one after the other). `room timeout 300 godot --headless --path godot -- ..`
+D=/tmp/claude-0/s/988394540130/scratchpad/tb
+while :; do for i in 1 2; do exec 6>$D/godot$i; flock -n 6 && break 2; exec 6>&-; done; sleep 1; done
+exec 5>$D/godotstart; flock 5
+until [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -gt 5200 ]; do sleep 3; done
+sleep 45 6>&- &
+exec 5>&-
+exec "$@"

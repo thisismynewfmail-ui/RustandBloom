@@ -1,0 +1,396 @@
+# What heads_rows said and did, in order (385 steps), until everything was paused on 28 December at 13:59
+
+**10:52** I'll start by reading the binding notes and the design.
+- 10:52 Bash: List the notes and scratchpad folders
+- 10:52 Bash: Read the binding working rules
+- 10:52 Bash: Read the head machines design
+- 10:52 Bash: Read the design, first part
+- 10:52 Bash: Count lines in the notes
+- 10:52 Bash: Read the design, second part
+- 10:52 Bash: Read the design, third part
+- 10:52 Bash: Read the design, last part
+- 10:52 Bash: Read how to build a station, interfaces, left behind
+- 10:52 Bash: Read frame note, the user's words, the brief
+- 10:52 Bash: Read what is there today, first half
+- 10:52 Bash: Read what is there today, second half
+- 10:52 Bash: Look at the state of the tree and the mill crate
+- 10:52 Bash: List the mill scratch folder and designer sketches
+- 10:52 Bash: Read the crate's root and the station module
+- 10:52 Bash: Read the kit
+- 10:52 Bash: Read the score module
+- 10:52 Bash: Read the kit, first part
+- 10:52 Bash: Read the kit, second part
+- 10:52 Bash: Read the score module, first part
+- 10:53 Bash: Read the score module, second part
+- 10:53 Bash: Read the score module, last part
+- 10:53 Bash: Read the rig module, first part
+- 10:53 Bash: Read the rig module, second part
+- 10:53 Bash: Read the arm module
+- 10:53 Bash: Read the shapes module
+- 10:53 Bash: Read the body and check modules
+- 10:53 Bash: Read the mill tool, dice and stuffs
+- 10:53 Bash: Read the finished stations cup, hanger, undoer
+- 10:53 Bash: Read the cube press and the phrases
+- 10:53 Bash: Read the body module in full
+- 10:53 Bash: Read the checks
+- 10:53 Bash: Read the mill tool
+- 10:53 Bash: Read dice, stuffs, dolls
+- 10:53 Bash: Read the cube press
+- 10:53 Bash: Read the phrases
+- 10:53 Bash: Read the designer's rough rigs, first part
+- 10:53 Bash: Read the designer's rough rigs, second part
+- 10:53 Bash: Read the last lines of the sketch, list dolls
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_rack.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_frame.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_post.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_niche.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_heads_heap.png
+- 10:53 Bash: Check the time, running processes, disk and tools
+- 10:53 Bash: Read the build tools and workspace manifest
+- 10:53 Bash: Read paint and draw modules
+- 10:53 Bash: See how others laid out their copies
+- 10:53 Bash: Make my own copy of the mill crate and build it
+- 10:53 Bash: Skim the first book of stations
+- 10:53 Bash: Read the art notes and flow
+- 10:55 Bash: Find the builders of today's props
+- 10:55 Bash: See whether the throat has appeared
+- 10:55 Bash: Read the builders of the rack and the frame props
+- 10:55 Bash: Read the builders of post, niche and heap props
+- 10:55 Bash: See what others have changed in the tree meanwhile
+- 10:55 Bash: See the interfaces page and how far the throat has got
+- 10:55 Bash: Read how the bridge draws rigs
+- 10:55 Bash: Look at the bridge's test show and shaders
+- 10:56 ListAgents: {}
+- 10:56 Bash: Read the machine shader and the rest of the drawing module
+- 11:00 Bash: See what has come into the tree meanwhile
+- 11:00 Bash: Sync and try the drawing tool
+- 11:01 Bash: Let the picture tool show how brightly each part's lamps burn
+- 11:01 Bash: Compare the station table and see where the neighbours are
+- 11:01 Bash: Write a patch script that lays my lines over the tree's newest files
+- 11:01 Bash: Patch checks and picture tool for machines built round heads
+- 11:02 Bash: Check whether the throat is there yet
+- 11:02 Bash: Write a stand-in throat into my own copy
+- 11:06 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/src/station/head_rack.rs
+- 11:06 Bash: Build the rack and look at it standing by itself
+- 11:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p1.png
+- 11:06 Bash: Look at it in mill light, from behind, close, and from ten metres
+- 11:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p2.png
+- 11:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p35.png
+- 11:06 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p4.png
+- 11:07 Bash: Give it ribs that go as ribs go, a neck that was closed, less rust; look again
+- 11:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p1.png
+- 11:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p35.png
+- 11:08 Bash: Read the new contract
+- 11:08 Bash: Sync and read the new table of stations
+- 11:08 Bash: See what others changed in the shared modules
+- 11:08 Bash: Mend my patches for the changed tool and build
+- 11:10 Bash: Add a clock for the job itself, and check it builds
+- 11:10 Bash: Fix the patch and rebuild; see what the builders' guide says now
+- 11:10 Bash: Read the throat as far as its builder has got
+- 11:10 Bash: Read the throat, first part
+- 11:10 Bash: Read the throat, second part
+- 11:10 Bash: Read the throat, last part, and its trial machine
+- 11:10 Bash: See what the throat's builder has changed in shared files
+- 11:11 Bash: Sync again and read what checks and scores do now
+- 11:11 Bash: Read the picture tool as it is now
+- 11:11 Bash: Read how a score takes a part for its own
+- 11:11 Bash: Rewrite my patches for the tree as it is now
+- 11:13 Bash: Fit the rack to the real throat
+- 11:14 Bash: Measure the heads of all classes
+- 11:16 Bash: Measure the heads with an empty habit for the moment
+- 11:17 Bash: Make the reader's head a part that is led, with the arm going after it
+- 11:20 Bash: Write what the rack does by itself and what is asked of it
+- 11:20 Bash: Build, check, and look at the reader at work
+- 11:21 Bash: Make the lens before its arm; count triangles; check and look
+- 11:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/a1.png
+- 11:22 Bash: Look closely at the finger under the chin
+- 11:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/a2.png
+- 11:24 Bash: It turns the face aside with one finger; look at the other uses
+- 11:26 Bash: See how busy the computer is
+- 11:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/b_chosen.png
+- 11:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/b_passed.png
+- 11:27 Bash: See whether the pictures are done
+- 11:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/b_price.png
+- 11:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/b_sold.png
+- 11:28 Bash: Draw going in and out in the background
+- 11:32 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/src/station/head_frame.rs
+- 11:32 Bash: Build the waking frame
+- 11:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/r_in.png
+- 11:34 Bash: See how the tool sets up heads now
+- 11:34 Bash: Fix the patch, build and look at the waking frame
+- 11:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f1.png
+- 11:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f2.png
+- 11:35 Bash: Draw the waking and check the frame
+- 11:35 Bash: See what stands before the middle place when it is empty
+- 11:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f3.png
+- 11:35 Bash: Look at the later moments
+- 11:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f3.png
+- 11:36 Bash: Ask which part stands before a face
+- 11:36 Bash: Print where the hoods are in the check
+- 11:36 Bash: See how the check sets up a moment now
+- 11:36 Bash: It turns on whoever stares, instead of hiding the face
+- 11:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f_wake.png
+- 11:37 Bash: Bolder hooks, a quicker waking, a longer way round for reading
+- 11:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f_again.png
+- 11:39 Bash: Lead the neck further round, see how the pictures are getting on
+- 11:39 Bash: See who else makes a Mind, sync, build, check
+- 11:41 Bash: Read how the bridge is going to run machines with heads
+- 11:41 Bash: See the simulation's side of it as far as it exists
+- 11:41 Bash: See what the simulation will ask of my five
+- 11:41 Bash: See the checks and pictures that ran in the background
+- 11:41 Bash: Read how a use becomes a job
+- 11:41 Bash: Read what follows from it, and the rack's uses
+- 11:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f_wake.png
+- 11:41 Bash: See how prices are kept
+- 11:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f_test.png
+- 11:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/f_study.png
+- 11:42 Bash: See what the simulation says when one is woken there
+- 11:45 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/src/station/head_post.rs
+- 11:45 Bash: Build the question post
+- 11:49 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/src/station/head_niche.rs
+- 11:49 Bash: Build post and answering box
+- 11:54 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/src/station/head_heap.rs
+- 11:54 Bash: See how the build went
+- 11:55 Bash: Draw post and box while the heap is being built
+- 11:56 Bash: Mend a bracket and build the heap; read the checks
+- 11:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/q_post.png
+- 11:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/q_niche.png
+- 11:57 Bash: See what the throat offers now
+- 11:57 Bash: Read what has changed in it
+- 11:57 Bash: Read the throat's building half again
+- 11:57 Bash: Read habits, manners and the limb trait again
+- 11:57 Bash: Read the shared scores, first half
+- 11:57 Bash: Read the shared scores, second half
+- 11:58 Bash: Fit the heap to the new hose, and open the ribs where somebody must get at her
+- 12:00 Bash: See the state of the tree and of the build
+- 12:00 Bash: Re-read the interface notes for what concerns heads
+- 12:00 Bash: Re-read interfaces, sounds and rules
+- 12:00 Bash: Look at the build again
+- 12:01 Bash: Draw the heap for the first time
+- 12:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/q_heap.png
+- 12:01 Bash: Check four machines in the background and look at the heap from three sides
+- 12:01 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/h_all.png
+- 12:01 Bash: Read the checks
+- 12:02 Bash: Look up the order of turns; see the checks so far
+- 12:02 Bash: Ask which piece of the box stands in the head
+- 12:02 Bash: Let twenty heads settle round the three that are fixed
+- 12:02 Bash: Read the checks of heap and frame
+- 12:04 Bash: Turn each head so that it looks outwards and nobody is covered
+- 12:05 Bash: Read the heap's design again
+- 12:05 Bash: Read the designs of post and answering box again
+- 12:06 Bash: Rebuild the heap round an iron ring; lift the head out of the post; deepen the box
+- 12:06 Bash: See which stuffs there are
+- 12:06 Bash: Build again
+- 12:08 Bash: Find what is to be tidied in rack and frame
+- 12:08 Bash: Read how the frame wakes somebody
+- 12:08 Bash: See how the simulation uses the five machines
+- 12:08 Bash: Read how a use of a machine is begun in the simulation
+- 12:08 Bash: See what the bridge gives to a head machine
+- 12:08 Bash: List what is said, and where
+- 12:08 Bash: See how lines are found and written
+- 12:08 Bash: See what comes of what a score says
+- 12:09 Bash: Read the words that are there already
+- 12:09 Bash: Read the test about words, and see what keeps the machine busy
+- 12:09 Bash: Write what may be said in the five machines, and tidy rack and frame
+- 12:10 Bash: Build in the background; read the tree's own table of stations
+- 12:10 Bash: See where the price on a ticket comes from
+- 12:10 Bash: Read how the bridge keeps the clocks
+- 12:10 Bash: Look at the build
+- 12:11 Bash: Read my patches and see what has changed in the tree
+- 12:11 Bash: Write the script that hands my machines in; look at the places it touches
+- 12:11 Bash: Look at the build
+- 12:13 Bash: Check all five in the background, draw the heap
+- 12:13 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/q_heap.png
+- 12:13 Bash: Draw what happens when one looks closely at the heap
+- 12:13 Bash: Draw one more being thrown on
+- 12:13 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/h_look.png
+- 12:13 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/h_thrown.png
+- 12:14 Bash: Let the top head come in under the ring; see whether the rack's check is through
+- 12:14 Bash: Read the new checks, and how the rack's place behaves in the shared scores
+- 12:14 Bash: Read the rack's habit again
+- 12:15 Bash: See how the lamp strip hangs, and how the reader roams
+- 12:15 Bash: Keep the reader out of the way while somebody is put in or taken out
+- 12:15 Bash: Let the lamp fly up when somebody is torn out; build in the background
+- 12:15 Bash: Keep leads on their own side; wait for the build
+- 12:17 Bash: Ask where the corners are that stand in heads
+- 12:18 Bash: Check rack and box; draw how the post shows the way
+- 12:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p_way.png
+- 12:19 Bash: Draw the pointing from the side
+- 12:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/p_way2.png
+- 12:19 Bash: Draw how the box answers a ring
+- 12:19 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/n_ans.png
+- 12:19 Bash: Write down the lines the game needs for clocks of each place
+- 12:20 Bash: Wait for the rack's check
+- 12:21 Bash: Compare where the game thinks the necks are
+- 12:21 Bash: Let the box show that it is afraid, or kind, in what it does
+- 12:22 Bash: Compare the places in the game with mine
+- 12:22 Bash: Hand in rack and frame with the few lines they need
+- 12:22 Bash: Ask for the core to be compiled; see the other builds
+- 12:23 Bash: Move two ribs by a finger; wait for the build
+- 12:24 Bash: Set up a queue of pictures; check the heap; take the newest files and build
+- 12:24 Bash: See what the check asks now
+- 12:25 Bash: Read how real heads are dealt to the heap
+- 12:25 Bash: Keep the one with the lids always there
+- 12:25 Bash: Let the lead wait until the head lies still
+- 12:25 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/rack_out.png
+- 12:25 Bash: Add the frame's pictures to the queue
+- 12:26 Bash: Put two strips under each other
+- 12:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s1.png
+- 12:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/rack_night.png
+- 12:26 Bash: See how far the queue and the builds are
+- 12:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/rack_empty.png
+- 12:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/rack_black.png
+- 12:27 Bash: See how the shared compile works and what it says
+- 12:27 Bash: Wait for pictures and builds
+- 12:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/frame_in.png
+- 12:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/frame_out.png
+- 12:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/frame_night.png
+- 12:29 Bash: Put three pictures of the frame on one sheet
+- 12:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s2.png
+- 12:29 Bash: Write down the pictures of the other three; look at the build
+- 12:29 Bash: See how one photographs these machines in the running game
+- 12:30 Bash: Wait for the build; look at the studio for machines
+- 12:31 Bash: See how my copy is compiled
+- 12:31 Bash: Wait for the build
+- 12:33 Bash: See which compilers are running and how far they are
+- 12:33 Bash: Start the queue for the other three, check them, and build once more
+- 12:34 Bash: Put three views of the post beside each other
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s3.png
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/post_lost.png
+- 12:34 Bash: Lay the finger beside the letter, and let it knock where there is iron
+- 12:34 Bash: Look at the hour and the map
+- 12:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s4.png
+- 12:35 Bash: See what has been drawn since
+- 12:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s5.png
+- 12:36 Bash: Bring the arm down beside her instead of through her
+- 12:36 Bash: Sheets of putting in, taking out, and the habits of the post
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s6.png
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s7.png
+- 12:36 Bash: Wait for the box; look at the post switched off, black and old
+- 12:36 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s8.png
+- 12:37 Bash: Sheet of nobody and refuse
+- 12:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s9.png
+- 12:38 Bash: Sheet of lie, friend, night and empty
+- 12:38 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s10.png
+- 12:39 Bash: Build with the last changes; check the heap; sheet of putting in and taking out
+- 12:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s11.png
+- 12:39 Bash: See whether the shared compile gets on
+- 12:40 Bash: See what does not compile, and look at the heap being used
+- 12:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s12.png
+- 12:40 Bash: Sheet of the box's habits and the heap by night, black and old
+- 12:40 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s13.png
+- 12:40 Bash: Check post, box and heap with the last changes
+- 12:41 Bash: Hand in the other three
+- 12:41 Bash: Take the tree as it is now and see that the machines compile in it
+- 12:43 Bash: Write a small program that says how long everything takes
+- 12:43 Bash: Ask for the core's tests about these machines, in the background
+- 12:43 Bash: Give each place clocks of its own in the game's bridge
+- 12:43 Bash: Find how the studio shows machines with heads in them
+- 12:43 Bash: Read how one photographs a machine in the game that is being used
+- 12:44 Bash: See how the builds are getting on
+- 12:44 Bash: See what is heard of these machines by themselves
+- 12:44 Bash: Compare the sounds that I ask for with those that there are
+- 12:44 Bash: See who listens to a machine at rest
+
+**12:44** Now the lines for what is heard of my machines by themselves.
+- 12:45 Bash: Say what is heard of the five machines by themselves
+- 12:45 Bash: Wait for my copy of the tree to compile
+- 12:47 Bash: Let the ring round a neck go with whoever it belongs to
+- 12:47 Bash: Wait on
+- 12:49 Bash: See who asks what a machine takes
+- 12:49 Bash: Mark what is done with nobody in it, and wait for the build
+
+**12:50** The tree's own machine crate compiles with all five in it. Now build once more with the last changes and the program that measures how long everything takes.
+- 12:50 Bash: Draw what has not been looked at yet
+- 12:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s14.png
+- 12:51 Bash: Measure how long everything takes, in five moods
+- 12:53 Bash: Find the names under which the five stand in the game
+- 12:53 Bash: See what the game itself draws where one of these stands
+- 12:53 Bash: Read the feet of post, box and heap
+- 12:54 Bash: See whether a test holds the feet against the machines
+- 12:54 Bash: Fit the heap's foot to the machine as it is now; see what does not compile
+- 12:54 Bash: Write down which pictures to take in the game; wait for the build
+- 12:55 Bash: Measure how long everything takes, in five moods
+- 12:56 Bash: See why testing takes so long
+- 12:56 Bash: Let the hood leave while the pen is still writing; take the newest files and build
+- 12:56 Bash: Hand in the last versions of four of them
+- 12:56 Bash: Read how the game words what is said in the frame, the rack and the box
+- 12:56 Bash: Let it be cut off in the middle of a word when it is begun again
+- 12:57 Bash: Queue pictures from far off, four of each beside each other, and what is left of the rack
+- 12:58 Bash: Sheet: from eleven metres at night, and four of each
+- 12:58 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s15.png
+- 12:59 Bash: Look at the rest of the rack; see the builds
+- 12:59 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/s16.png
+- 12:59 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/rack_kind.png
+- 12:59 Bash: See who uses the rack in the works
+- 12:59 Bash: Wait for the build
+- 13:01 Bash: Ask for the game's library in the background
+- 13:02 Bash: Look for leftovers in my files
+- 13:02 Bash: Read the places where something is left over
+- 13:03 Bash: Sweep up what is left over in my files
+- 13:03 Bash: Take out what nobody uses
+
+**13:03** Now the last of them, and the line by which the drum in the frame counts on at the right moment.
+- 13:03 Bash: Clean the rack; let the frame's drum count on when it goes dark
+- 13:03 Bash: Find the build that I started myself
+- 13:04 Bash: Stop that one build of mine, whose result nobody needs, and begin it anew
+- 13:05 Bash: See which pictures there are
+- 13:05 Bash: Wait for the build
+- 13:07 Bash: Write down the last pictures; wait for the build
+- 13:09 Bash: Wait for the build
+- 13:11 Bash: See how the shared builds are doing; go on waiting
+- 13:13 Bash: See what stands in the way of the core
+- 13:14 Bash: See how far my compiler is among all the others
+- 13:14 Bash: See what a smaller copy would need
+- 13:14 Bash: Read how somebody else has made a small copy
+- 13:15 Bash: Make a small copy of the crate for my own trying
+- 13:15 Bash: Wait for the whole crate to compile
+- 13:17 Bash: Build the small copy beside it
+- 13:19 Bash: Wait for either of them
+- 13:21 Bash: Draw the last sheets of the four that will not change any more
+- 13:23 Bash: Put the last sheets together
+- 13:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/rack.png
+- 13:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/heap.png
+- 13:23 Bash: Check all five as they are to be handed in
+
+**13:25** Three are clean, and there are no warnings. Hand in rack, frame and post now; box and heap follow as soon as their checks are through.
+- 13:25 Bash: Hand in the first three; read the other two checks
+- 13:26 Bash: Hand in the last two; draw the frame's sheet
+- 13:27 Bash: Put the frame's sheet together; see the shared builds
+- 13:27 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/frame.png
+- 13:27 Bash: See what the shared builds stumble over, and whether any of it is mine
+- 13:27 Bash: Throw away my old pictures, programs and lists
+- 13:27 Bash: Wait for the core's tests and the game's library
+- 13:29 Bash: Look at three of them from as near as one can stand
+- 13:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/zz.png
+- 13:30 Bash: Make the fresh scratch in the map a red one that can be seen
+- 13:32 Bash: Let it heal again; build the small copy
+- 13:33 Bash: Give the small copy what it lacks
+- 13:35 Bash: Once more, with what it lacks
+- 13:37 Bash: Wait for it, and look at the scratch in the map
+- 13:37 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/z1.png
+- 13:39 Bash: Wait for the small copy, and draw the map again
+- 13:40 Bash: See how the shared builds are getting on
+- 13:41 Bash: Draw the map again as soon as the small copy is there
+- 13:41 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/racks/pics/z1.png
+- 13:42 Bash: Check the post once more and hand it in
+- 13:42 Bash: Try everything that can be asked of the five, in every dress, place and mood
+- 13:43 Bash: See how others have written tests in their stations
+- 13:43 Bash: Read how a score is laid over what a machine does by itself
+- 13:43 Bash: Ask whether everything is where it was when a score begins and ends
+- 13:44 Bash: Write tests that hold the five to what they promise, and build them
+- 13:46 Bash: Leave other people's tests out of the small copy, and build mine
+- 13:48 Bash: Wait for the tests and run mine
+- 13:49 Bash: Hand them in with their tests; check the post once more
+- 13:51 Bash: Wait for the core and the library
+- 13:53 Bash: Look up how many triangles such a thing may have
+- 13:53 Bash: See the checks, and how to count triangles by part
+- 13:53 Bash: Count triangles by part in rack and frame
+- 13:56 Bash: See which words the game looks for in my machines
+- 13:56 Bash: Give everybody more words, each by their own temper
+- 13:57 Bash: See who speaks when somebody is thrown on to the heap
+- 13:57 Bash: Read how somebody is put on to the heap in the game
+- 13:57 Bash: Let whoever is thrown on speak for themselves; run my tests again
+- 13:59 Bash: Hand the words in; see what the shared builds say
+- 13:59 Bash: Wait for the core and the library
+- 13:59 Bash: See who is building the core just now
