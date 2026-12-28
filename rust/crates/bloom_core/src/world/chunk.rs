@@ -70,6 +70,8 @@ pub struct Column {
     pub version: u32,
     /// Bumped only when somebody might no longer walk where they could: not for doors.
     pub ground: u32,
+    /// And this one whenever its light has been worked out anew.
+    pub glow: u32,
     /// How deep the snow lies, in steps of an eighth of a block. Only drawn: it comes and goes with the
     /// weather, and is nobody's work to be saved.
     pub white: u8,
@@ -93,6 +95,7 @@ impl Column {
             edited: false,
             version: 1,
             ground: 1,
+            glow: 0,
             white: 0,
             tended: false,
         }
@@ -123,35 +126,39 @@ impl Column {
     pub fn rebuild_top(&mut self) {
         for z in 0..32 {
             for x in 0..32 {
-                let mut y = HEIGHT - 1;
-                while y >= 0 {
-                    // skip empty sections quickly
-                    if y & 31 == 31 {
-                        if let Sec::Same(v) = self.sec[(y >> 5) as usize] {
-                            if dims(v) == 0 {
-                                y -= 32;
-                                continue;
-                            }
-                        }
-                    }
-                    let v = self.get(x, y, z);
-                    if dims(v) > 0 {
-                        break;
-                    }
-                    // a slab or a stair has its own cell open to the sky, and nothing below it
-                    match if v == AIR { 0 } else { closes(v) } {
-                        c if c & 16 != 0 => break,
-                        c if c & 32 != 0 => {
-                            y -= 1;
-                            break;
-                        }
-                        _ => {}
-                    }
-                    y -= 1;
-                }
-                self.top[(z << 5 | x) as usize] = (y + 1).max(0) as u16;
+                self.retop(x, z);
             }
         }
+    }
+    /// The same at one spot, where something has been laid or taken away.
+    pub fn retop(&mut self, x: i32, z: i32) {
+        let mut y = HEIGHT - 1;
+        while y >= 0 {
+            // skip empty sections quickly
+            if y & 31 == 31 {
+                if let Sec::Same(v) = self.sec[(y >> 5) as usize] {
+                    if dims(v) == 0 {
+                        y -= 32;
+                        continue;
+                    }
+                }
+            }
+            let v = self.get(x, y, z);
+            if dims(v) > 0 {
+                break;
+            }
+            // a slab or a stair has its own cell open to the sky, and nothing below it
+            match if v == AIR { 0 } else { closes(v) } {
+                c if c & 16 != 0 => break,
+                c if c & 32 != 0 => {
+                    y -= 1;
+                    break;
+                }
+                _ => {}
+            }
+            y -= 1;
+        }
+        self.top[(z << 5 | x) as usize] = (y + 1).max(0) as u16;
     }
     pub fn max_top(&self) -> i32 {
         self.top.iter().copied().max().unwrap_or(0) as i32

@@ -162,6 +162,12 @@ struct Books {
     treks: Vec<Trek>,
     #[serde(default)]
     unsaid: Vec<(Id, crate::life::society::Find)>,
+    /// what has been dug out of the ground and cut down, by column
+    #[serde(default)]
+    worked: Vec<((i32, i32), Vec<([i32; 3], u16)>)>,
+    /// the trees by their cell of the lattice, and when
+    #[serde(default)]
+    felled: Vec<((i32, i32), f64)>,
     #[serde(default)]
     lost: Vec<Trek>,
     #[serde(default)]
@@ -207,6 +213,9 @@ struct Books {
     /// is every weapon in it one in particular?
     #[serde(default)]
     armed: bool,
+    /// a flower bed says by its right number which flower stands in it
+    #[serde(default)]
+    bedded: bool,
     /// are there androids where there ought to be?
     #[serde(default)]
     droids: bool,
@@ -391,6 +400,8 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             pitched: st.pitched.iter().map(|(k, v)| (*k, v.clone())).collect(),
             treks: s.treks.clone(),
             unsaid: s.unsaid.clone(),
+            worked: s.land.worked.read().iter().map(|(k, v)| (*k, v.clone())).collect(),
+            felled: s.land.felled.read().iter().map(|(k, t)| (*k, *t)).collect(),
             lost: s.lost.clone(),
             next_trek: s.next_trek,
             next_find: s.next_find,
@@ -409,6 +420,7 @@ pub fn copy(st: &Stage, name: &str, lore: bool) -> Copy_ {
             mores: s.mores.clone(),
             done: s.done.iter().map(|(k, v)| (*k, v.clone())).collect(),
             armed: true,
+            bedded: true,
             droids: true,
             heads: true,
             bells: s.bells_looked_into(),
@@ -617,6 +629,8 @@ impl Keeper {
         *land.gone.lock() = b.gone.into_iter().collect();
         *land.made_do.write() = b.made_do.into_iter().collect();
         *land.care.write() = b.care.into_iter().collect();
+        *land.worked.write() = b.worked.into_iter().collect();
+        *land.felled.write() = b.felled.into_iter().collect();
         if !b.droids {
             // a world from before anybody was made: they have been there all the time, and nobody thought to mention it
             crate::life::made::populate(&land, &mut people, &mut lots, &b.clock, card.seed);
@@ -725,6 +739,10 @@ impl Keeper {
         st.pitched = b.pitched.into_iter().collect();
         st.grades = b.grades.into_iter().collect();
         (st.sown, st.beds) = (b.sown.into_iter().collect(), b.beds);
+        if !b.bedded {
+            // (every one of them used to be out by one)
+            st.beds.iter_mut().for_each(|q| q.prop += 1);
+        }
         // those in capsules are nowhere, and the diary is to leave them be
         for c in &b.canister {
             st.soc.drop_errand(c.who);
@@ -735,6 +753,7 @@ impl Keeper {
         }
         st.soc.decree = b.decree;
         (st.canister, st.leashes, st.creative, st.gifts) = (b.canister, b.leashes, b.creative, b.gifts);
+        st.release_the_young();
         (st.soc.pack, st.soc.tales, st.soc.unsettled) = (b.pack, b.tales, b.unsettled);
         st.soc.works = crate::life::works::Works { stocked: true, ..b.works };
         st.soc.custody = b.custody;
@@ -775,7 +794,11 @@ mod tests {
         store.insert(c);
         store.insert(Column::empty(9, 9));
         let mut st = Stage::new(s, store);
+        // a hole that somebody has dug a long way off, and a tree that is no more
+        st.soc.land.felled.write().insert((200, -43), 7.5);
+        st.soc.land.worked.write().insert((31, -7), vec![([1000, 61, -210], AIR), ([1001, 61, -210], AIR)]);
         st.chests.insert((1, 2, 3), Bag::sized(27));
+        st.beds.push(crate::life::plant::Bed { prop: 42, strain: 1, since: 7.5, cell: (3, -4) });
         let cow = st.spawn(crate::life::beast::COW, Vec3::new(100.0, 70.0, -90.0), 7);
         st.beast_mut(cow).expect("a cow").owner = PLAYER;
         st.spawn(crate::life::beast::HOUND, Vec3::new(104.0, 70.0, -90.0), 7);
@@ -875,8 +898,14 @@ mod tests {
         assert_eq!((sky.snow[77], &sky.temp), (1.25, &c.weather.as_ref().expect("put there above").temp));
         let store = Arc::new(Store::default());
         let t = std::time::Instant::now();
+        // (the same land is opened again: what is written on it has to come out of the books and not from there)
+        let (dug, cut) = (std::mem::take(&mut *st.soc.land.worked.write()), std::mem::take(&mut *st.soc.land.felled.write()));
+        land.worked.write().clear();
+        land.felled.write().clear();
         let mut s2 = k2.open(land, store.clone()).expect("opened");
         eprintln!("opened in {:?}", t.elapsed());
+        assert!(dug.len() == 1 && *s2.soc.land.worked.read() == dug, "a hole that was dug is a hole");
+        assert!(cut.len() == 1 && *s2.soc.land.felled.read() == cut);
         assert_eq!(s2.soc.people.len(), st.soc.people.len());
         assert_eq!(st.soc.p_mut(4000).ties.pop(), Some(twice));
         for id in [2u32, 77, 4000, 9001] {
@@ -911,6 +940,7 @@ mod tests {
         }
         assert!(store.col(9, 9).is_none(), "untouched ground is not kept");
         assert_eq!(s2.chests.len(), 1);
+        assert_eq!(s2.beds, st.beds);
         assert_eq!((s2.soc.leaf(letter), s2.soc.next_leaf), (st.soc.leaf(letter), st.soc.next_leaf), "the letter is still waiting");
         assert_eq!((&s2.soc.guilt, &s2.soc.clues, &s2.soc.truths, &s2.soc.dug), (&st.soc.guilt, &st.soc.clues, &st.soc.truths, &st.soc.dug));
         assert!(s2.brain.library.get((77, crate::world::props::p::BOOK)).is_some_and(|g| g.text == "And found again.") && s2.brain.library.read.len() == 1);
@@ -952,9 +982,11 @@ mod tests {
         fs::write(dir.join("history.json"), serde_json::to_vec(&h).expect("json")).expect("written");
         let again = Keeper::new(&dir).land(s2.soc.land.map.clone(), &|_, _| {}).expect("it can be opened all the same");
         assert_eq!((again.towns.len(), again.history.places.len()), (n, n));
-        // ---- the same world, as it would have been put away before any two swords were different
+        // ---- the same world, as it would have been put away before any two swords were different, and when a bed of flowers went by
+        // the number before its own
         let mut old = copy(&s2, "Oakacre", false);
         (old.books.armed, old.books.tales) = (false, vec![]);
+        (old.books.bedded, old.books.beds[0].prop) = (false, 41);
         let plain = |b: &mut Bag| b.slots.iter_mut().flatten().filter(|s| s.piece.is_some()).for_each(|s| *s = crate::life::item::Stack::new(if s.id < crate::life::item::COLLAR { s.id } else { crate::life::item::SPEAR }, 1));
         old.people.iter_mut().for_each(|p| { p.lore = Default::default(); plain(&mut p.bag) });
         old.lots.iter_mut().for_each(|l| plain(&mut l.1.stock));
@@ -963,6 +995,7 @@ mod tests {
         let mut again = [0, 1].map(|_| Keeper::new(&dir).open(land.clone(), Arc::default()).expect("an old world opens"));
         let v = again.each_ref().map(arms);
         assert!(v[0].len() > 2500 && v[0] == v[1], "and the same ones every time");
+        assert_eq!(again[0].beds, st.beds, "the flower is found again");
         assert!(again[0].soc.people.iter().skip(1).all(|p| p.bag.iter().all(|s| s.piece.is_some() == crate::life::item::class_of(s.id).is_some())));
         assert_eq!(again[0].soc.tales.len(), bloom_arms::story::STORIES.len());
         let to = again[0].soc.clock.t + 600.0;

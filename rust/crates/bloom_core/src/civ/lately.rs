@@ -641,7 +641,7 @@ mod tests {
     use crate::world::berths;
 
     fn order(arch: u16, culture: u8, tier: u8, seed: u64) -> Order {
-        Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }
+        Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
     }
     fn anybody(c: &Canvas) -> usize {
         c.props.iter().map(|q| berths::sockets(q.kind)).sum()
@@ -689,7 +689,7 @@ mod tests {
             (MUSEUM, CROWN, 3, (30, 29), 0x225f2428ae81fa97, 248, 0x6b47ac2933090c4a),
         ];
         for (a, c, tier, size, blocks, n, things) in WAS {
-            let p = build(&Order { arch: *a, culture: *c, tier: *tier, seed: 5000 + *c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
+            let p = build(&Order { arch: *a, culture: *c, tier: *tier, seed: 5000 + *c as u64, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
             let b = p.c.b.iter().fold(7u64, |h, s| splitmix(h ^ *s as u64));
             let b = p.c.marks.iter().fold(b, |h, m| splitmix(h ^ (m.at.0 as u64) << 40 ^ (m.at.1 as u64) << 20 ^ m.at.2 as u64 ^ (m.dir as u64) << 56));
             let f = p.c.props[..*n].iter().fold(9u64, |h, q| splitmix(h ^ (q.kind as u64) << 32 ^ q.seed as u64 ^ (q.pos[0].to_bits() as u64) << 16 ^ (q.pos[1].to_bits() as u64) << 8 ^ q.pos[2].to_bits() as u64 ^ (q.yaw.to_bits() as u64) << 24));

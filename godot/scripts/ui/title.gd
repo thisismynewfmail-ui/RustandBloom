@@ -1,7 +1,7 @@
 extends Screen
 ## The front door: a ruin in flower, somebody waiting in it, and the way in.
 
-const ABOUT := ["Green valleys, market crosses, long suppers.", "Stone, heraldry, debts of honour.", "Glass towers and corner cafes.", "Neon, noodles, and other people's data.", "Concrete, sirens, and the long war.", "Snow, tea, and red gates.", "Halls under the mountain.", "Tar, rope and bad weather.", "Bone temples in the dry country."]
+const ABOUT := ["Green valleys, market crosses, long suppers.", "Stone, heraldry, debts of honour.", "Glass towers and corner cafes.", "Neon, noodles, and other people's data.", "Black spires, candles, and the long war.", "Snow, tea, and red gates.", "Halls under the mountain.", "Tar, rope and bad weather.", "Bone temples in the dry country."]
 const PLACES := [["Village", "homestead"], ["Town", "town"], ["Capital", "crown"]]
 const HINTS := ["The bell means the same thing everywhere.", "Rust on the outside. You do not want to know about the inside.", "Shopkeepers go home at night. So should you.", "Anyone can be talked to. Not everyone can be talked round.", "They count us. Nobody knows what they do with the number."]
 const LEFT := 56.0  # where every window here begins

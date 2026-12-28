@@ -323,9 +323,22 @@ fn hides(n: &Nature) -> bool {
 
 /// How much livelier it is than it would be if one had to walk as far as one really has to.
 const LIVELY: f32 = 1.7;
-/// No more of them than this are about at once.
+/// No more of them than this are about at once; and so many over it, in all, while day and night change places.
 const MOST: i32 = 64;
+const OVER: i32 = 10;
 const SQUARE: f32 = 48.0;
+/// Which square of country a place lies in.
+fn square_of(p: Vec3) -> (i32, i32) {
+    ((p.x / SQUARE).floor() as i32, (p.z / SQUARE).floor() as i32)
+}
+/// Is it one of those that nobody keeps?
+fn wild(b: &Creature) -> bool {
+    b.owner == 0 && b.pen == 0.0 && b.hitch == 0 && b.alive() && !b.kind().machine
+}
+/// One company in seven or so does not go home when its hour is over, and is found at its own front door. Not the same ones every day.
+fn lingers(pack: u32, day: i64) -> bool {
+    hash01(pack as u64, &[71, day]) < 0.15
+}
 
 impl Stage {
     /// Give every square of country within reach its company, once: whoever lives there at this hour and
@@ -335,11 +348,11 @@ impl Stage {
         let clock = self.soc.clock;
         let (hour, sun, season) = (clock.hour(), clock.sun_height(), clock.season());
         let far = |p: Vec3| (p.x - c.x).hypot(p.z - c.z);
-        let wild = |b: &Creature| b.owner == 0 && b.pen == 0.0 && b.hitch == 0 && b.alive() && !b.kind().machine;
-        // ---- off to bed, unless somebody is watching. A few are found at their own front door
+        // ---- off to bed, unless somebody is watching: those who sleep, and those of the twilight who only lie there until it comes again.
+        // (One that limps stays where it has lain down: there may be somebody on its trail)
         for b in self.herd.iter_mut().filter(|b| wild(b)) {
             let n = nature(b.kind);
-            if hides(n) && !n.awake(hour, sun) && far(b.pos) > 46.0 && (n.way == Way::Cloud || matches!(b.urge, Urge::Sleep) && hash01(b.id as u64, &[71]) > 0.15) {
+            if hides(n) && !n.awake(hour, sun) && far(b.pos) > 46.0 && b.limp == 0 && (n.way == Way::Cloud || matches!(b.urge, Urge::Sleep | Urge::Rest) && !lingers(b.pack, clock.day())) {
                 b.gone = true;
             }
         }
@@ -351,8 +364,8 @@ impl Stage {
             self.shift.sort_unstable();
         }
         self.pass_over(c, sun, season);
-        // ---- those who are only getting up now, a few squares at a time
-        let mut late = room.max(0) + 10;
+        // ---- those who are only getting up now, a few squares at a time. (They may come when it is full already: ten in all, and not ten at a time)
+        let mut late = (room + OVER).max(0);
         for _ in 0..9 {
             let Some(k) = self.shift.pop() else { break };
             let d = far(Vec3::new((k.0 as f32 + 0.5) * SQUARE, 0.0, (k.1 as f32 + 0.5) * SQUARE));
@@ -360,6 +373,7 @@ impl Stage {
                 self.company_of(k, true, &mut late, land, store);
             }
         }
+        room = room.min(late - OVER);
         // ---- and country that nobody has seen yet
         let first = self.cells.is_empty();
         let (cx, cz) = ((c.x / SQUARE).floor() as i32, (c.z / SQUARE).floor() as i32);
@@ -384,7 +398,8 @@ impl Stage {
         }
     }
 
-    /// One square of country, and who is in it: everybody, or, when it is `late`, only those who slept until now.
+    /// One square of country, and who is in it: everybody, or, when it is `late`, only those who slept until now. (Whoever has slept the hours
+    /// away themselves finds the last lot still there: those are not dealt out again.)
     fn company_of(&mut self, k: (i32, i32), late: bool, room: &mut i32, land: &crate::civ::land::Land, store: &crate::world::chunk::Store) {
         let clock = self.soc.clock;
         let (hour, sun, season) = (clock.hour(), clock.sun_height(), clock.season());
@@ -423,7 +438,7 @@ impl Stage {
                 continue;
             }
             let up = n.awake(hour, sun);
-            if late && !(up && hides(n) && !if sun > 0.0 { n.awake(1.0, -0.8) } else { n.awake(12.0, 0.8) }) {
+            if late && (!(up && hides(n) && !if sun > 0.0 { n.awake(1.0, -0.8) } else { n.awake(12.0, 0.8) }) || self.herd.iter().any(|b| b.kind == kd && wild(b) && square_of(b.home) == k)) {
                 continue;
             }
             let share = self.soc.wild.share(&land.map, kd, x, z) * about(kd, season, temp) * tide(kd, season) * if up { 1.0 } else if hides(n) { 0.12 } else { 0.8 };
@@ -443,7 +458,9 @@ impl Stage {
     /// A herd, a pack, a pair: whoever goes about together, with their young if it is the time for that.
     pub(super) fn band(&mut self, kd: u8, mid: Vec3, many: i32, r: &mut Rng, up: bool, season: f32, water: bool) -> i32 {
         let (n, q) = (nature(kd), kind(kd));
-        let seed = r.next_u64();
+        // (whoever is met with out of their hour is one of those who do not go home that day, or they would be gone again in a moment)
+        let day = self.soc.clock.day();
+        let seed = if up || !hides(n) { r.next_u64() } else { (0..99).map(|_| r.next_u64()).find(|s| lingers(*s as u32 | 1, day)).unwrap_or(1) };
         let store = self.store.clone();
         let mut rd = Reader::new(&store);
         let now = self.soc.clock.t;
@@ -459,7 +476,7 @@ impl Stage {
             let put = if n.way == Way::Fin || water && n.wet == Wet::Both {
                 self.pool(&mut rd, at.x, at.z, mid.y).filter(|p| p.1 - p.0 >= if q.size[1] > 0.4 { 1.6 } else { 0.7 }).map(|p| Vec3::new(at.x, if n.way == Way::Fin { (p.0 + p.1) * 0.5 } else { p.1 - 0.3 }, at.z))
             } else {
-                self.turf(at).filter(|p| self.soc.land.lot_at(p.x as i32, p.z as i32).is_none())
+                self.turf(at).filter(|p| self.in_the_open(*p))
             };
             let Some(at) = put else { continue };
             // one bull to a herd of cows, and the odd young one
@@ -714,6 +731,76 @@ mod tests {
         let late: Vec<&str> = st.herd.iter().filter(|b| known.contains(&b.id) && day(b) && nature(b.kind).way == Way::Cloud && (b.pos.x - x).hypot(b.pos.z - z) > 46.0).map(|b| b.kind().name).collect();
         assert!(late.is_empty(), "still out in the middle of the night: {late:?}");
         eprintln!("{all} animals at noon, {} by night, {met} of them new", st.herd.len());
+
+        // ---- a country as full as it gets, and somebody in it who goes to bed with the sun: nine nights running they see nobody go home. There
+        // are never more than a few over the number, and whoever came in the first days does not stay for good
+        let count = |st: &Stage| st.herd.iter().filter(|b| wild(b)).count() as i32;
+        while count(&st) < MOST {
+            let a = st.herd.len() as f32 * 2.4;
+            st.spawn(DEER, Vec3::new(x + a.cos() * 90.0, y, z + a.sin() * 90.0), 7);
+        }
+        let midnight = (st.soc.clock.t / DAY).floor() * DAY;
+        let mut came: std::collections::BTreeSet<Id> = Default::default();
+        for n in 1..=9 {
+            for h in [6.0, 12.0, 19.0] {
+                st.soc.clock.t = midnight + n as f64 * DAY + h * 60.0;
+                let (hour, sun) = (st.soc.clock.hour(), st.soc.clock.sun_height());
+                for b in st.herd.iter_mut().filter(|b| h == 12.0 && hides(nature(b.kind)) && !nature(b.kind).awake(hour, sun)) {
+                    // (as they do of their own accord)
+                    b.urge = if nature(b.kind).hours == Hours::Dusk { Urge::Rest } else { Urge::Sleep };
+                }
+                for _ in 0..7 {
+                    st.lay.left = 40;
+                    st.stock();
+                    // (the last to come may have a litter with them)
+                    assert!(count(&st) <= MOST + OVER + 12, "{} of them at {h} on day {n}", count(&st));
+                }
+            }
+            if n <= 3 {
+                came.extend(st.herd.iter().filter(|b| sleeper(b)).map(|b| b.id));
+            }
+        }
+        let stuck: Vec<&str> = st.herd.iter().filter(|b| sleeper(b) && came.contains(&b.id) && (b.pos.x - x).hypot(b.pos.z - z) > 46.0).map(|b| b.kind().name).collect();
+        assert!(came.len() >= 5 && stuck.is_empty(), "of {} who came in the first days these never went home: {stuck:?}", came.len());
+
+        // ---- a few of them are met with by day all the same, and they are still there a moment later
+        let (land, store) = (st.soc.land.clone(), st.store.clone());
+        let k = square_of(Vec3::new(x + 72.0, y, z));
+        let noon = (10..99).map(|n| midnight + n as f64 * DAY + 12.0 * 60.0).find(|t| !lingers(3, (*t / DAY).floor() as i64)).expect("a day on which the third lot goes home");
+        let mut met = 0;
+        for n in 0..16 {
+            st.soc.clock.t = noon + n as f64 * DAY;
+            st.herd.clear();
+            for i in 0..49 {
+                st.company_of((k.0 + i % 7 - 4, k.1 + i / 7 - 3), false, &mut 99, &land, &store);
+            }
+            let lie: Vec<Id> = st.herd.iter().filter(|b| sleeper(b) && nature(b.kind).way != Way::Cloud && (b.pos.x - x).hypot(b.pos.z - z) < 150.0).map(|b| b.id).collect();
+            st.stock();
+            assert!(lie.iter().all(|i| st.beast(*i).is_some()), "some of them were there and gone again");
+            met += lie.len();
+        }
+        assert!(met > 0, "nobody ever meets a fox by day");
+        // ---- when the others of its lot go home, one that limps is still there for whoever has followed it
+        st.soc.clock.t = noon;
+        st.herd.clear();
+        for (kd, limp) in [(RABBIT, 1), (FOX, 1), (BOAR, 1), (BOAR, 0)] {
+            let id = st.spawn(kd, Vec3::new((k.0 as f32 + 0.5) * SQUARE, y, (k.1 as f32 + 0.5) * SQUARE), 3);
+            let b = st.beast_mut(id).expect("just made");
+            (b.limp, b.urge) = (limp, Urge::Rest);
+        }
+        st.stock();
+        st.herd.retain(|b| b.pack == 3);
+        assert!(st.herd.len() == 3 && st.herd.iter().all(|b| b.limp > 0), "{} of the lot are left", st.herd.len());
+        // ---- and a square that has them still is not given them again, whatever the evening
+        st.soc.clock.t = noon + 7.0 * 60.0;
+        for _ in 0..60 {
+            st.soc.clock.t += DAY;
+            st.company_of(k, true, &mut 99, &land, &store);
+        }
+        assert!(st.herd.len() > 3, "nobody lives there at all");
+        for kd in [RABBIT, FOX, BOAR] {
+            assert_eq!(st.herd.iter().filter(|b| b.kind == kd).count(), 1, "a second {} in the same square", kind(kd).name);
+        }
     }
 
     #[test]

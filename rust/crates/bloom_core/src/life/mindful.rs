@@ -708,9 +708,10 @@ mod tests {
                     st.soc.p_mut(id).remember(Memory { when: now - k as f64 * DAY, act: Deed::Hit, by: who, to: id, place, feel: -0.6, sure: 1.0, from: 0, note: String::new() });
                 }
             }
-            // eight evenings: how often it has gone up to them, how often it has gone off, and how often it has done nothing of the kind
+            // twenty-five evenings: how often it has gone up to them, how often it has gone off, and how often it has done nothing of the kind.
+            // (It does not do the same every evening, and out of seven of them one learns very little)
             let mut n = [0; 3];
-            for k in 0..8 {
+            for k in 0..25 {
                 stand(&mut st, id, AT, AT + Vec3::Z);
                 stand(&mut st, who, AT + Vec3::Z * 3.0, AT);
                 st.get_mut(id).expect("there").eyes = Default::default();
@@ -735,8 +736,8 @@ mod tests {
             gap.push(n);
         }
         eprintln!("went up to them, went off, neither: afraid of them {:?}, fond of them {:?}", gap[0], gap[1]);
-        assert!(gap[0][1] >= 3 && gap[0][0] <= 1, "it stands there: {gap:?}");
-        assert!(gap[1][0] >= 2 && gap[1][1] <= 1, "it does not go near them: {gap:?}");
+        assert!(gap[0][1] >= 10 && gap[0][0] <= 3, "it stands there: {gap:?}");
+        assert!(gap[1][0] >= 5 && gap[1][0] > 2 * gap[0][0] && gap[1][1] * 2 < gap[0][1], "it does not go near them: {gap:?}");
     }
 
     /// Somebody has not eaten, and there is something in the house. It is brought to them, and they are the better for it, and it is one fewer in the
@@ -842,13 +843,25 @@ mod tests {
             a.plan = [Step::Stay(Stay::Hide)].into();
             a.feel("fear", 0.9);
         }
-        let mut said = None;
-        let by = until(&mut st, 60.0, |st| {
-            let a = st.get(id).expect("there");
-            said = said.take().or_else(|| a.say.as_ref().map(|l| l.text.clone()));
-            a.stance == Stance::Kneel && said.is_some()
-        });
-        assert!(by, "nobody has noticed: {said:?}");
+        // (sometimes it only says something, from where it stands: `moved_to`. So half a dozen times of it)
+        let (mut knelt, mut all) = (0, vec![]);
+        for _ in 0..6 {
+            let mut said = None;
+            knelt += until(&mut st, 40.0, |st| {
+                let a = st.get(id).expect("there");
+                said = said.take().or_else(|| a.say.as_ref().map(|l| l.text.clone()));
+                a.stance == Stance::Kneel && said.is_some()
+            }) as u32;
+            all.extend(said);
+            st.dismiss(id);
+            stand(&mut st, id, AT, AT + Vec3::Z);
+            st.get_mut(id).expect("there").eyes = Default::default();
+            let a = st.get_mut(kid).expect("there");
+            a.plan = [Step::Stay(Stay::Hide)].into();
+            a.feel("fear", 0.9);
+        }
+        eprintln!("down on its knees {knelt} times of 6: {all:?}");
+        assert!(knelt >= 2 && all.len() >= 4, "nobody has noticed: {knelt} {all:?}");
         assert!(st.soc.p(kid).tie(id).is_some_and(|t| t.trust > 0.0));
     }
 

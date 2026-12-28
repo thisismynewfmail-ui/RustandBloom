@@ -486,7 +486,8 @@ mod tests {
         st.you.pos = Vec3::new(s.x as f32, 70.0, s.z as f32);
         st.you.here = true;
         let place = st.soc.land.town_at(s.x, s.z).expect("the middle of a town is in it").place;
-        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && p.role != Role::Stock }).take(3).collect();
+        // (who comes after somebody who ruled the place is news as well, and other news)
+        let ids: Vec<Id> = st.soc.towns[place as usize].folk.iter().copied().filter(|i| { let p = st.soc.p(*i); *i > PLAYER && p.alive() && !p.made() && p.adult(&c) && !matches!(p.role, Role::Stock | Role::Mayor | Role::Ruler) }).take(3).collect();
         for (k, id) in ids.iter().enumerate() {
             st.live.push(Some(Box::new(Live::new(*id, Vec3::new(3.0 + 2.0 * k as f32, 64.0, 5.0), 0.0, 1.7, 3))));
             st.at.insert(*id, k);

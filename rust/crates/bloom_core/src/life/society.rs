@@ -4,6 +4,7 @@
 //! set out, arrive and finish at known times, so eleven thousand lives cost a few
 //! milliseconds a second. Anyone near the player keeps the same errand and walks it.
 
+use super::build::Work;
 use super::folk::{self, Firm, Lots};
 use super::item::*;
 use super::market::{labour, Market};
@@ -132,8 +133,8 @@ pub struct Society {
     thoughts: Vec<Option<Box<(Thought, f32)>>>,
     queue: BinaryHeap<Reverse<(u64, Id)>>,
     /// who has business where
-    here: FxHashMap<(u16, u16), Vec<Id>>,
-    taken: FxHashSet<(u16, u16, u16)>,
+    pub(super) here: FxHashMap<(u16, u16), Vec<Id>>,
+    pub(super) taken: FxHashSet<(u16, u16, u16)>,
     /// people the player can see, stepped elsewhere
     pub live: FxHashSet<Id>,
     /// where explorers' feet have been worth following; fades
@@ -195,6 +196,8 @@ pub struct Society {
     pub treks: Vec<super::trek::Trek>,
     /// what somebody has seen out there and has not told the town yet
     pub unsaid: Vec<(Id, Find)>,
+    /// blocks that have gone out of the ground this step, for whoever has that ground loaded
+    pub hewn: Vec<super::digging::Gone>,
     pub lost: Vec<super::trek::Trek>,
     pub next_trek: u32,
     pub next_find: u32,
@@ -473,6 +476,7 @@ impl Society {
             mending: Default::default(),
             treks: vec![],
             unsaid: vec![],
+            hewn: vec![],
             lost: vec![],
             next_trek: 0,
             next_find: 0,
@@ -558,6 +562,11 @@ impl Society {
         for p in self.people.iter().skip(2).filter(|p| p.alive()) {
             self.towns[p.town as usize].folk.push(p.id);
         }
+        // (a world from before the player could be widowed)
+        let mate = self.people[PLAYER as usize].partner;
+        if mate != 0 && !self.p(mate).alive() {
+            self.people[PLAYER as usize].partner = 0;
+        }
         for (ti, t) in self.land.towns.iter().enumerate() {
             let place = &self.land.history.places[ti];
             for (li, l) in t.lots.iter().enumerate() {
@@ -565,7 +574,7 @@ impl Society {
                 if !self.land.stands((ti as u16, li as u16)) || place.kept() && !l.roofed() {
                     continue;
                 }
-                for g in serves(l.order.arch) {
+                for g in serves(l.order.works_as()) {
                     self.towns[ti].uses[*g as usize].push(li as u16);
                 }
                 // (nobody knows where those are, and nobody ought to behave as if they did)
@@ -617,7 +626,7 @@ impl Society {
     }
     /// What it is called, and drawn as: a structure of one people's own is not the common kind it stands in for.
     pub fn drawn(&self, l: (u16, u16)) -> u16 {
-        self.land.towns[l.0 as usize].lots[l.1 as usize].order.arch
+        self.land.towns[l.0 as usize].lots[l.1 as usize].order.works_as()
     }
     pub fn entry(&self, l: (u16, u16)) -> [f32; 3] {
         let e = self.land.towns[l.0 as usize].lots[l.1 as usize].entry;
@@ -830,6 +839,9 @@ impl Society {
         let up = |i: Id| self.people.get(i as usize).is_some_and(|q| q.alive() && q.town == p.town) && self.errands[i as usize].as_ref().is_some_and(|e| !matches!(e.goal, Goal::Sleep | Goal::Work | Goal::Explore | Goal::Trade));
         let dear = p.ties.iter().filter(|t| t.love > 0.35 || t.kin == Kin::Spouse).any(|t| up(t.who));
         let friend = p.ties.iter().filter(|t| t.like > 0.35 && t.kin != Kin::Spouse).take(6).any(|t| up(t.who));
+        // a bench of one's own to be carried into an empty house: nobody else will do it
+        let own = t.sites.iter().any(|s| s.work == Work::Fit && s.foreman == id);
+        let sites = t.sites.iter().any(|s| s.work != Work::Fit);
         Moment {
             hour: self.clock.hour(),
             weekday: self.clock.weekday(),
@@ -839,14 +851,14 @@ impl Society {
             sweetheart: dear,
             friend,
             alarm: t.alarm,
-            sites: !t.sites.is_empty(),
-            call: self.call(p.town),
+            sites: sites || own,
+            call: if own { 1.0 } else { self.call(p.town) },
             feast: self.feast(p.town).is_some() as u8 as f32,
             eve: if (15.0..24.0).contains(&self.clock.hour()) || self.clock.hour() < 5.0 { self.eve(id) } else { 0.0 },
             market: self.market_day(p.town) == self.clock.weekday(),
             part: self.part_pull(id),
             prey: self.easy_arm(id).is_some() as u8 as f32,
-            handy: if t.sites.is_empty() || p.role == Role::Builder { 0.0 } else { self.handy(id) },
+            handy: if own { 1.0 } else if !sites || p.role == Role::Builder { 0.0 } else { self.handy(id) },
         }
     }
 
@@ -854,7 +866,7 @@ impl Society {
     pub fn call(&self, town: u16) -> f32 {
         let t = &self.towns[town as usize];
         let (mut want, mut have) = (0.0f32, 0.0f32);
-        for s in &t.sites {
+        for s in t.sites.iter().filter(|s| s.work != Work::Fit) {
             want += 5.0 + 4.0 * t.zeal;
             have += self.here.get(&(town, s.lot)).map_or(0, |v| v.len()) as f32;
         }
@@ -983,8 +995,12 @@ impl Society {
                 if w.town != town {
                     return None;
                 }
-                let (_, end) = q.shift();
+                let (start, end) = q.shift();
                 let h = if hour + 24.0 < end { hour + 24.0 } else { hour };
+                // (whoever was made for it would go on pouring all night: not where the house has to shut because people sleep over it)
+                if q.tireless() && end - start < 23.0 && (h < start - 0.5 || h >= end || super::mind::day_off(q, self.clock.weekday())) {
+                    return None;
+                }
                 // (up to the dinner hour, where there is one)
                 let end = q.rota.map_or(end, |r| if r.noon.1 > r.noon.0 && h < r.noon.0 { r.noon.0 } else { end });
                 span = span.min((end - h).max(0.25));
@@ -1016,8 +1032,8 @@ impl Society {
                 to = Some(at);
             }
             Goal::Build => {
-                let v = &self.towns[town as usize].sites;
-                let s = v.get(id as usize % v.len().max(1))?;
+                let v: Vec<&super::build::Site> = self.towns[town as usize].sites.iter().filter(|s| s.work != Work::Fit || s.foreman == id).collect();
+                let s = v.iter().find(|s| s.work == Work::Fit).or_else(|| v.get(id as usize % v.len().max(1)))?;
                 let l = s.lot;
                 // no use standing about at a site that has nothing left to build with: somebody has to go for it
                 let out = s.short.iter().filter(|q| self.towns[town as usize].yard.have[q.what as usize] < 12.0).max_by(|a, b| a.wish.total_cmp(&b.wish)).map(|q| q.what);
@@ -1075,7 +1091,8 @@ impl Society {
                     let from = self.people[with as usize].at;
                     let to = self.entry(l);
                     let arrive = now + self.journey(with, from, to, g, false);
-                    let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + span as f64 * HOUR, from, to, why: "asked them to come".into(), task: 0, haste: false };
+                    let until = self.last_orders_at(with, g, Some(l), arrive, arrive.max(now) + span as f64 * HOUR);
+                    let e = Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until, from, to, why: "asked them to come".into(), task: 0, haste: false };
                     self.set(with, e);
                 }
             }
@@ -1096,7 +1113,7 @@ impl Society {
                         let from = self.people[who as usize].at;
                         let to = self.entry(l);
                         let arrive = now + self.journey(who, from, to, g, false);
-                        self.set(who, Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: arrive.max(now) + (span as f64 + 1.0) * HOUR, from, to, why: "was told to come along".into(), task: 0, haste: false });
+                        self.set(who, Errand { goal: g, lot: Some(l), spot: u16::MAX, with: id, set_out: now, arrive, until: self.last_orders_at(who, g, Some(l), arrive.max(now), arrive.max(now) + (span as f64 + 1.0) * HOUR), from, to, why: "was told to come along".into(), task: 0, haste: false });
                     }
                 }
             }
@@ -1129,7 +1146,9 @@ impl Society {
             Goal::Forage => {
                 let (r, s) = (self.land.towns[town as usize].radius, &self.land.history.places[town as usize]);
                 let c = [s.x as f32, s.z as f32];
-                to = Some(self.open_country(c, r + 20.0, r + 140.0)?);
+                // (those who were here before do not go out by the gate: enough grows between their own ruins)
+                let (near, far) = if s.kept() { (r * 0.3, r * 0.8) } else { (r + 20.0, r + 140.0) };
+                to = Some(self.open_country(c, near, far)?);
             }
             Goal::Steal => {
                 let l = self.mark(id)?;
@@ -1207,9 +1226,30 @@ impl Society {
             Goal::Work | Goal::Learn | Goal::Sleep => (now + span as f64 * HOUR).max(arrive + 20.0),
             Goal::Trade | Goal::Heal | Goal::Hide | Goal::Report => arrive + span as f64 * HOUR,
             // whoever has a door to open keeps an eye on the clock
-            _ => self.by_the_clock(id, to, arrive, arrive + span as f64 * HOUR),
+            _ => self.by_the_clock(id, to, arrive, self.last_orders_at(id, g, lot, arrive, arrive + span as f64 * HOUR)),
         };
         Some(Errand { goal: g, lot, spot, with, set_out: now, arrive, until, from: at, to, why: why.to_string(), task: 0, haste: false })
+    }
+
+    /// A place that is anybody's while it is open and nobody's once it has shut: no home, and no park or square.
+    fn has_a_door(&self, l: (u16, u16)) -> bool {
+        let a = self.arch(l);
+        arch::ARCHES[a as usize].cat != arch::Cat::Home && !super::sense::public(a) && arch::kin(a) != arch::BANDSTAND
+    }
+    /// Nobody goes on sitting in the dark in a place that has shut: until when a guest is there at the most. Some have their hat on by
+    /// then, and some have to be asked (`see_out`); and before a door that is locked already nobody waits for long.
+    pub(super) fn last_orders_at(&self, id: Id, g: Goal, lot: Option<(u16, u16)>, arrive: f64, until: f64) -> f64 {
+        let guest = matches!(g, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Shop | Goal::Arm | Goal::Read | Goal::Wash | Goal::Chat | Goal::Court | Goal::Play)
+            // (unless they are lying on the bench just then)
+            || g == Goal::Refit && !self.being_seen_to(id, None);
+        let theirs = |l: &(u16, u16)| self.people[id as usize].home.is_some_and(|h| (h.town, h.lot) == *l);
+        let Some(l) = lot.filter(|l| guest && !theirs(l) && self.has_a_door(*l)) else { return until };
+        if !self.received(l, arrive) {
+            return until.min(arrive + 0.06 * HOUR);
+        }
+        let Some(left) = self.lots.get(&l).and_then(|f| f.left(arrive)) else { return until };
+        let linger = 0.3 * crate::rng::hash01(id as u64, &[0x10F, (arrive / DAY) as i64]);
+        until.min(arrive + ((left + linger) as f64 * HOUR).max(4.0))
     }
 
     /// Would they find a locked door there, or a house with nobody they know in it? This is
@@ -1221,6 +1261,8 @@ impl Society {
             Goal::Refit if self.being_seen_to(id, None) => false,
             Goal::Eat | Goal::Drinkup | Goal::Shop | Goal::Arm | Goal::Refit | Goal::Fun | Goal::Read | Goal::Drink | Goal::Wash | Goal::Heal => self.people[id as usize].home.is_none_or(|h| (h.town, h.lot) != l) && !self.received(l, when),
             Goal::Visit => !self.present(l).any(|x| x == with || self.fond(id, x) > 0.1),
+            // (two who only have eyes for each other, and somebody who wants to talk, stand before a locked inn as well as the thirsty)
+            Goal::Chat | Goal::Court | Goal::Play => self.has_a_door(l) && !self.received(l, when),
             _ => false,
         }
     }
@@ -1269,6 +1311,8 @@ impl Society {
         // so many heads a place is likely to have in it, and whether that is what they want
         let taste = (social.warm - 0.42) * 0.11 - q.crowded * 0.12;
         let lively = matches!(g, Goal::Drinkup | Goal::Fun | Goal::Chat | Goal::Play);
+        // (an evening out is spent where the others spend theirs, and not at the end of one's own street)
+        let lights = if matches!(g, Goal::Drinkup | Goal::Fun) { 1.7 } else { 1.0 };
         // (the town is smaller for whoever has a bicycle at the door)
         let reach = self.reach(id);
         let mut best: Option<(f32, (u16, u16))> = None;
@@ -1286,7 +1330,7 @@ impl Society {
             let friends = q.haunts.iter().filter(|o| matches!(o.what, super::recall::About::Soul(_)) && o.lot == Some(l) && o.worth > 0.2 && now - o.when < 2.0 * DAY).count() as f32;
             let heads = h.heads.min(9.0) * if matches!(g, Goal::Relieve | Goal::Wash) { -0.12 } else if lively { taste } else { taste.min(0.0) };
             let r = crate::rng::hash01(id as u64, &[l.1 as i64, now as i64 / 30]) * 0.5;
-            let s = r + if lively { self.draw(l) - (self.room_for_more(l) <= 0) as u8 as f32 * 0.35 } else { 0.0 } - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8
+            let s = r + if lively { self.draw(l) * lights - (self.room_for_more(l) <= 0) as u8 as f32 * 0.35 } else { 0.0 } - d / reach - (lot.order.tier as f32 - class).abs() * 0.18 + friends.min(3.0) * 0.30 * social.warm * 1.6 + heads + h.worth * 0.75 + (firm - 0.6) * 0.3 - self.thinks_shut(h, hour) * 1.7 - q.dreads(self.entry(l), now) * 1.8
                 + if g == Goal::Arm { self.deals_in(id, l) } else { 0.0 };
             if best.is_none_or(|b| s > b.0) {
                 best = Some((s, l));
@@ -2034,7 +2078,10 @@ impl Society {
         let roomy = |s: &Society, i: Id| s.p(i).home.map(|h| (h, s.spot((h.town, h.lot), h.spot).map_or(1, |q| if let SpotKind::Bed(n) = q.what { n } else { 1 })));
         let home = match (roomy(self, a), roomy(self, b)) { (Some(x), Some(y)) => if x.1 >= y.1 { Some(x.0) } else { Some(y.0) }, (x, y) => x.or(y).map(|x| x.0) };
         for i in [a, b] {
-            self.p_mut(i).home = home;
+            // (nobody sleeps in one town and is of another. Whoever plays can live anywhere)
+            if i == PLAYER || home.is_none_or(|h| h.town == self.p(i).town) {
+                self.p_mut(i).home = home;
+            }
         }
         self.towns[town as usize].wed += 1;
         self.deed(Deed::Wed, a, b, town, None, String::new());
@@ -2387,6 +2434,15 @@ impl Society {
             }
         }
         self.never_heard_of();
+        // whoever is due has the child, wherever they are: also those somebody is looking at, and whoever plays, who is on no town's list
+        let due: Vec<(Id, Id)> = self.people.iter().filter(|p| p.alive()).filter_map(|p| p.expecting.filter(|e| self.clock.t >= e.0).map(|e| (p.id, e.1))).collect();
+        for (mother, father) in due {
+            let k = self.birth(mother, father);
+            if [mother, father].contains(&PLAYER) {
+                let (what, name) = (if self.p(k).male { "son" } else { "daughter" }, self.p(k).given.clone());
+                self.cries.push((u16::MAX, format!("You have a {what}. {} name is {name}.", if self.p(k).male { "His" } else { "Her" })));
+            }
+        }
         for ti in 0..self.towns.len() {
             if self.towns[ti].folk.is_empty() {
                 continue;
@@ -2440,6 +2496,7 @@ impl Society {
         let land = self.land.clone();
         self.wild.pass(&land.map, &self.clock);
         self.settle_estates();
+        self.woods_come_back();
         self.carts_home();
         self.keep_shop();
         self.share_out();
@@ -2466,11 +2523,6 @@ impl Society {
         let now = self.clock.t;
         let age = self.people[i].age(&self.clock);
         let ph = self.people[i].pheno();
-        if let Some((due, father)) = self.people[i].expecting {
-            if now >= due {
-                self.birth(id, father);
-            }
-        }
         // old age is a hazard, not an appointment
         if self.aging && self.oldest <= 0.0 {
             let span = 71.0 + 7.0 * ph.med.lifespan;
@@ -2538,9 +2590,9 @@ impl Society {
         }
         // two who are content together
         let q = &self.people[i];
-        if !q.male && q.expecting.is_none() && q.partner > 1 && (19.0..45.0).contains(&age) && q.children.len() < 6 {
+        if !q.male && q.expecting.is_none() && q.partner > 1 && (19.0..45.0).contains(&age) && q.children.len() < 6 && q.role != Role::Stock {
             let f = &self.people[q.partner as usize];
-            if f.male && f.alive() && f.adult(&self.clock) && f.town == q.town {
+            if f.male && f.alive() && f.adult(&self.clock) && f.town == q.town && f.role != Role::Stock {
                 let young = q.children.iter().map(|c| self.people[*c as usize].age(&self.clock)).fold(99.0, f32::min);
                 let warm = q.tie(f.id).map_or(0.0, |t| t.like + t.love).clamp(0.0, 1.6);
                 let roomy = 1.0 / (1.0 + q.children.len() as f32 * 0.7);
@@ -2562,7 +2614,17 @@ impl Society {
         self.people[mo].expecting = None;
         let g = Genome::cross(&HUMAN, &self.people[mo].genome, &self.people[fa].genome, &mut self.rng);
         let c = if self.rng.chance(0.5) { self.people[mo].culture } else { self.people[fa].culture };
-        let (fam, town, home) = (self.people[fa].family.clone(), self.people[mo].town, self.people[mo].home);
+        let fam = self.people[fa].family.clone();
+        // nobody is born to the machines: with the mother in their pens it is a child of the place where she is missed
+        let held = self.people[mo].role == Role::Stock;
+        let (town, home) = if held {
+            self.missed_in(mother).unwrap_or((self.people[fa].town, self.people[fa].home))
+        } else {
+            // (under the roof of the one who has one there; and whoever plays may not be of any town yet)
+            let here = self.people[mo].town;
+            let home = self.people[mo].home.or(self.people[fa].home.filter(|h| mother == PLAYER || h.town == here));
+            (if mother == PLAYER { home.map_or(self.people[fa].town, |h| h.town) } else { here }, home)
+        };
         let mut k = folk::newborn(g, c, &fam, now, town, &mut self.rng);
         if self.people[mo].elder {
             (k.elder, k.given) = (true, crate::civ::names::elder(k.male, &mut self.rng).to_string());
@@ -2575,7 +2637,7 @@ impl Society {
         k.mother = mother;
         k.father = father;
         k.role = Role::Child;
-        k.at = self.people[mo].at;
+        k.at = if held { home.map_or_else(|| self.middle(town), |h| self.entry((h.town, h.lot))) } else { self.people[mo].at };
         let ph = k.pheno();
         k.tags = folk::persona(&ph.temper, &mut self.rng);
         k.tags.retain(|t| t != "romantic" && t != "vain");
@@ -2673,12 +2735,15 @@ impl Society {
         }
         // what they leave behind goes to whoever is left
         let heirs: Vec<Id> = std::iter::once(partner).chain(kids).filter(|h| *h > 1 && self.people[*h as usize].alive()).collect();
-        if let Some(h) = heirs.first().copied() {
+        // (the player is left the purse, and the roof the two of them had over their heads where it was theirs to leave: a town hall is not)
+        let widowed = partner == PLAYER && self.people[PLAYER as usize].alive();
+        let shared = self.people[PLAYER as usize].home.map(|h| (h.town, h.lot)).filter(|l| widowed && self.owns(id, *l));
+        if let Some(h) = widowed.then_some(PLAYER).or(heirs.first().copied()) {
             self.people[h as usize].coins += coins;
         } else {
             self.towns[town as usize].treasury += coins;
         }
-        if partner > 1 {
+        if partner != 0 {
             self.people[partner as usize].partner = 0;
         }
         let grown = heirs.iter().copied().find(|h| self.people[*h as usize].adult(&self.clock));
@@ -2686,14 +2751,14 @@ impl Society {
         for d in self.androids_of(id) {
             // (in some drawers there is an envelope with its name on it: `theirs`)
             if !self.left_it_its_papers(id, d) {
-                self.falls_to(d, grown.unwrap_or(0));
+                self.falls_to(d, if widowed { PLAYER } else { grown.unwrap_or(0) });
             }
         }
-        for f in self.lots.iter_mut().filter(|(k, f)| k.0 == town && (f.owner == id || f.staff.contains(&id))).map(|x| x.1) {
+        for (k, f) in self.lots.iter_mut().filter(|(k, f)| (k.0 == town || shared == Some(**k)) && (f.owner == id || f.staff.contains(&id))) {
             f.staff.retain(|x| *x != id);
             // (what somebody has at home is not one of those who might take the place over)
             let next = if made { f.owner } else { f.staff.iter().copied().find(|x| !tin.contains(x)).unwrap_or(0) };
-            let new = grown.unwrap_or(next);
+            let new = if shared == Some(*k) { PLAYER } else { grown.unwrap_or(next) };
             f.benches.iter_mut().filter(|b| b.1 == id).for_each(|b| b.1 = new);
             if f.owner == id {
                 f.owner = new;
@@ -2781,7 +2846,7 @@ impl Society {
     }
 
     /// Benches without a hand find one, if anyone is idle.
-    fn vacancies(&mut self, ti: usize) {
+    pub(super) fn vacancies(&mut self, ti: usize) {
         let clock = self.clock;
         let idle: Vec<Id> = self.mortals(ti).filter(|i| {
             let p = self.p(*i);
@@ -2798,15 +2863,19 @@ impl Society {
             let li = ((j + k) % n) as u16;
             let key = (ti as u16, li);
             let Some(f) = self.lots.get(&key) else { continue };
-            let a = f.trade;
             // (somebody has to answer for a place. An android in it answers for nothing)
-            if ARCHES[a as usize].cat == Cat::Home || f.staff.iter().any(|x| !self.p(*x).made()) {
+            let (a, whose) = (f.trade, f.owner);
+            if ARCHES[a as usize].cat == Cat::Home || f.staff.iter().any(|x| !self.p(*x).made()) || self.spoken_for(key) {
                 continue;
             }
-            let spots = &self.land.towns[ti].lots[li as usize].spots;
+            // (where a bench was carried in it is that one they are wanted at, and not the stove in the kitchen)
+            let lot = &self.land.towns[ti].lots[li as usize];
+            let brought = lot.order.fit.map(|f| f.bench);
             // (at a bench that nothing sits at, if there is one)
             let held = |si: u16| f.benches.iter().any(|b| b.0 == si && tin.contains(&b.1));
-            let Some((si, role)) = spots.iter().enumerate().filter_map(|(si, s)| if let SpotKind::Bench(b) = s.what { let r = folk::role_at(b, a); (r != Role::None).then_some((si as u16, r)) } else { None }).min_by_key(|q| held(q.0)) else { continue };
+            let Some((si, role)) = lot.spots.iter().enumerate().filter_map(|(si, s)| if let SpotKind::Bench(b) = s.what { let r = folk::role_at(b, a); (r != Role::None && brought.is_none_or(|k| k == b)).then_some((si as u16, r)) } else { None }).min_by_key(|q| held(q.0)) else { continue };
+            // whoever has the place has it still, and pays a wage; only what is nobody's, or was left behind, is theirs who take it up
+            let kept = whose != 0 && self.p(whose).alive() && (whose == PLAYER || self.p(whose).town as usize == ti);
             let Some(who) = idle.get(hired).copied() else { return };
             hired += 1;
             let p = self.p_mut(who);
@@ -2815,9 +2884,13 @@ impl Society {
             let coins = p.coins;
             let f = self.lots.get_mut(&key).expect("seen above");
             f.staff.push(who);
-            f.owner = who;
             f.coins += (coins * 0.2).min(20.0);
-            f.benches.iter_mut().filter(|b| !tin.contains(&b.1)).for_each(|b| b.1 = who);
+            if kept {
+                match f.benches.iter_mut().find(|b| b.0 == si) { Some(b) => b.1 = who, None => f.benches.push((si, who)) }
+            } else {
+                f.owner = who;
+                f.benches.iter_mut().filter(|b| !tin.contains(&b.1)).for_each(|b| b.1 = who);
+            }
             if hired >= 3 {
                 return;
             }
@@ -2841,7 +2914,7 @@ impl Society {
         }
     }
 
-    /// Those nearest the edge, in the dark, alone. Never anyone under age.
+    /// Those nearest the edge, in the dark, alone. Never anyone under age, nor anyone who is expecting a child.
     pub fn raid(&mut self, works: u16, town: u16) -> Vec<Id> {
         let clock = self.clock;
         let s = self.land.history.places[town as usize].clone();
@@ -2849,7 +2922,7 @@ impl Society {
         let far = |q: &Society, i: Id| { let a = q.whereabouts(i); (a[0] - s.x as f32).hypot(a[2] - s.z as f32) };
         // (whoever is out in the hills, or on the road, is not to be found here)
         // (nor is there anything for it in whoever has never had a weight that was their own)
-        let mut out: Vec<(f32, Id)> = self.mortals(town as usize).filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && self.trek_of(*i).is_none() && !self.is_away(*i)).map(|i| (far(self, i), i)).filter(|q| q.0 < reach).collect();
+        let mut out: Vec<(f32, Id)> = self.mortals(town as usize).filter(|i| !self.live.contains(i) && self.p(*i).adult(&clock) && self.p(*i).expecting.is_none() && self.trek_of(*i).is_none() && !self.is_away(*i)).map(|i| (far(self, i), i)).filter(|q| q.0 < reach).collect();
         out.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         out.truncate(24);
         // (the watch counts for what it has in its hands, and for knowing what to do with it)
@@ -2886,7 +2959,7 @@ impl Society {
     }
     /// If nobody saw, all that anybody knows in the morning is that they are not there.
     fn seize_before(&mut self, id: Id, works: u16, seen: bool) {
-        if !self.p(id).adult(&self.clock) || self.p(id).role == Role::Stock || self.p(id).made() {
+        if !self.p(id).adult(&self.clock) || self.p(id).role == Role::Stock || self.p(id).expecting.is_some() || self.p(id).made() || self.land.history.places[works as usize].kind != Size::Works {
             return;
         }
         let from = self.p(id).town;
@@ -2926,21 +2999,44 @@ impl Society {
         self.first(id);
     }
 
+    /// Where the people who miss them live, and under which roof; or where they come from; or anywhere there are people.
+    fn missed_in(&self, id: Id) -> Option<(u16, Option<Post>)> {
+        let dear = self.p(id).ties.iter().filter(|t| t.who > 1 && t.like > 0.3).map(|t| self.p(t.who)).find(|q| q.alive() && q.role != Role::Stock).map(|q| (q.town, q.home));
+        let mut there = self.land.history.living().filter(|s| s.culture < 9).map(|s| (s.culture == self.p(id).culture, s.id)).collect::<Vec<_>>();
+        there.sort_by_key(|s| (!s.0, s.1));
+        dear.or(there.first().map(|s| (s.1, None)))
+    }
+    fn go_home(&mut self, id: Id) -> Option<u16> {
+        let here = self.p(id).town;
+        let (town, bed) = self.missed_in(id)?;
+        self.drop_errand(id);
+        self.towns[here as usize].folk.retain(|x| *x != id);
+        self.towns[town as usize].folk.push(id);
+        let p = self.p_mut(id);
+        (p.town, p.home) = (town, bed);
+        Some(town)
+    }
+    /// A world from before anybody saw to it: whoever is under eighteen and on the machines' list goes to the people who miss them.
+    pub fn release_the_young(&mut self) {
+        let clock = self.clock;
+        let works: Vec<u16> = self.land.history.places.iter().filter(|p| p.kind == Size::Works).map(|p| p.id).collect();
+        let young: Vec<Id> = works.iter().flat_map(|w| self.towns[*w as usize].folk.iter().copied()).filter(|i| !self.p(*i).adult(&clock)).collect();
+        for id in young {
+            if let Some(town) = self.go_home(id) {
+                let at = self.p(id).home.map_or_else(|| self.middle(town), |h| self.entry((h.town, h.lot)));
+                let p = self.p_mut(id);
+                (p.role, p.plight, p.at) = (Role::Child, None, at);
+                self.next(id);
+            }
+        }
+    }
     /// Out of the pens and home again.
     pub fn free(&mut self, id: Id, by: Id) {
         if self.p(id).role != Role::Stock {
             return;
         }
-        let here = self.p(id).town;
-        // where the people who miss them live
-        let home = self.p(id).ties.iter().filter(|t| t.who > 1 && t.like > 0.3).map(|t| self.p(t.who)).find(|q| q.alive() && q.role != Role::Stock).map(|q| (q.town, q.home));
-        let Some((town, bed)) = home.or_else(|| self.land.history.living().find(|s| s.culture == self.p(id).culture).map(|s| (s.id, None))) else { return };
-        self.drop_errand(id);
-        self.towns[here as usize].folk.retain(|x| *x != id);
-        self.towns[town as usize].folk.push(id);
+        let Some(town) = self.go_home(id) else { return };
         let p = self.p_mut(id);
-        p.town = town;
-        p.home = bed;
         p.role = Role::None;
         p.plight = None;
         p.mood.fear = 0.4;
@@ -3133,6 +3229,88 @@ pub mod tests {
                 assert!(p.partner == 0 && p.expecting.is_none() && p.role != Role::Stock && p.ties.iter().all(|t| t.love == 0.0));
             }
         }
+    }
+
+    /// Whoever is taken on is taken on: who has bought the place has it still in the morning. What is nobody's is theirs who take it up.
+    #[test]
+    fn a_hand_is_not_the_owner() {
+        let mut s = world(5);
+        s.people[PLAYER as usize].died = None;
+        let clock = s.clock;
+        let worked = |s: &Society, l: (u16, u16), a: u16| s.land.towns[l.0 as usize].lots[l.1 as usize].spots.iter().any(|q| matches!(q.what, SpotKind::Bench(b) if folk::role_at(b, a) != Role::None));
+        let l = s.lots.iter().filter(|(l, f)| ARCHES[f.trade as usize].cat == Cat::Shop && f.staff.len() == 1 && s.land.stands(**l) && worked(&s, **l, f.trade) && (18.0..60.0).contains(&s.p(f.staff[0]).age(&clock)) && !s.is_away(f.staff[0])).map(|(l, _)| *l).min().expect("a shop with one keeper");
+        for whose in [PLAYER, 0] {
+            // (whoever had it is looking for something, if nobody else is)
+            for i in s.lots[&l].staff.clone() {
+                s.leave_post(i);
+                s.p_mut(i).role = Role::None;
+            }
+            // (there is only the one place to be had)
+            s.lots.iter_mut().filter(|(k, f)| k.0 == l.0 && **k != l && f.staff.is_empty()).for_each(|(_, f)| f.staff.push(0));
+            s.lots.get_mut(&l).expect("looked").owner = whose;
+            s.vacancies(l.0 as usize);
+            let f = &s.lots[&l];
+            let who = f.staff.first().copied().expect("nobody was found");
+            assert!(who > PLAYER && f.owner == if whose == PLAYER { PLAYER } else { who }, "it was {whose}'s, and is {}'s", f.owner);
+            assert!(s.p(who).post.is_some_and(|q| (q.town, q.lot) == l && f.benches.contains(&(q.spot, who))), "and they have a bench to stand at");
+        }
+    }
+
+    /// Nobody waits for a child for ever: not whoever plays, who is on no town's list, and not somebody who is being looked at every
+    /// night when it would be time.
+    #[test]
+    fn whoever_is_due_has_the_child() {
+        let mut s = world(5);
+        s.people[PLAYER as usize].died = None;
+        let clock = s.clock;
+        let two = |s: &Society| -> Vec<(Id, Id)> { s.people.iter().skip(2).filter(|p| p.alive() && !p.male && p.adult(&clock) && p.partner > 1 && p.home.is_some() && p.children.len() < 4 && p.expecting.is_none() && s.p(p.partner).alive()).map(|p| (p.id, p.partner)).take(2).collect() };
+        let v = two(&s);
+        let ((a, b), (_, him)) = (v[0], v[1]);
+        s.people[a as usize].expecting = Some((clock.t + HOUR, b));
+        s.live.insert(a);
+        (s.people[PLAYER as usize].home, s.people[PLAYER as usize].male) = (None, false);
+        s.people[PLAYER as usize].expecting = Some((clock.t + HOUR, him));
+        let (n, mine) = (s.p(a).children.len(), s.p(PLAYER).children.len());
+        s.advance(clock.t + 1.2 * DAY);
+        assert!(s.p(a).children.len() == n + 1 && s.p(a).expecting.is_none(), "she was in sight, and has none");
+        assert!(s.p(PLAYER).children.len() == mine + 1 && s.p(PLAYER).expecting.is_none());
+        let k = s.p(*s.p(PLAYER).children.last().expect("one"));
+        assert!(k.mother == PLAYER && k.father == him && k.home.map(|h| (h.town, h.lot)) == s.p(him).home.map(|h| (h.town, h.lot)) && s.towns[k.town as usize].folk.contains(&k.id), "with a roof, in a town");
+        assert!(s.cries.iter().any(|c| c.0 == u16::MAX && c.1.contains(&k.given)), "and is told what it is called");
+    }
+
+    /// The player is left behind like anybody else: with the purse and the roof, and free to marry again.
+    #[test]
+    fn the_player_can_be_widowed() {
+        let mut s = world(5);
+        s.people[PLAYER as usize].died = None;
+        let clock = s.clock;
+        // somebody who lives by themselves in a house of their own
+        let (l, who) = s
+            .lots
+            .iter()
+            .filter(|(l, f)| s.land.stands(**l) && f.owner > PLAYER && ARCHES[s.drawn(**l) as usize].cat == Cat::Home && !super::super::takeover::too_large(&s.land.towns[l.0 as usize].lots[l.1 as usize]))
+            .filter(|(l, f)| { let p = s.p(f.owner); p.town == l.0 && p.adult(&clock) && p.partner == 0 && p.children.is_empty() && s.dwellers(**l) == [f.owner] })
+            .map(|(l, f)| (*l, f.owner))
+            .min()
+            .expect("somebody who lives alone");
+        s.p_mut(PLAYER).home = None;
+        // (and somebody who was made does the house. They have never been fond of it)
+        let it = super::super::made::tests::one(&mut s, crate::droid::Class::Nandroid);
+        s.give_android(it, who);
+        s.p_mut(who).tie_mut(it, clock.t).like = -0.2;
+        s.wed(who, PLAYER);
+        assert!(s.p(PLAYER).partner == who && s.p(PLAYER).home.is_some_and(|h| (h.town, h.lot) == l), "the two of them live there");
+        let sum = s.p(PLAYER).coins + s.p(who).coins;
+        s.die(who, "a weak heart", 0);
+        assert!(!s.p(who).alive() && s.p(PLAYER).partner == 0, "and is not married to the dead");
+        assert!(s.lots[&l].owner == PLAYER && (s.p(PLAYER).coins - sum).abs() < 0.01, "{} has the house", s.lots[&l].owner);
+        assert!(s.p(it).droid.as_ref().is_some_and(|d| d.owner == PLAYER) && s.p(it).home.is_some_and(|h| (h.town, h.lot) == l), "it has gone to the town hall");
+        assert!(!s.homes_for_sale(l.0).iter().any(|h| h.0 == l.1) && !s.standing_empty(l.0 as usize).contains(&l.1), "and it is nobody else's to have");
+        // ---- one that was put away before that
+        s.p_mut(PLAYER).partner = who;
+        s.index();
+        assert_eq!(s.p(PLAYER).partner, 0);
     }
 
     /// The tenth child of a house is not called after the third: a new brother or sister gets a name that nobody at the

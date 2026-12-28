@@ -45,7 +45,7 @@ in: its owner, most mornings; a passer-by, some year or other.
 What is on its mind besides is the work. `Droid::compelled` is how tightly the governor has it, and `mind::weigh` adds that to `Work` and `Guard`, more for every hour it has been away (`Droid::pull`; what a day of it
 is made of, and what can come between, is in [androids at work](androids-at-work.md)). It has no
 day off (`Person::tireless`), keeps no feast, and stands behind the counter by day and by night; so a shop or a library that has one does not shut (`keep_hours` in `life/hours.rs`), and the people who
-work there go home at the hour they always did. One that is its own keeps the hours that people keep.
+work there go home at the hour they always did. (An inn where people live does shut, whoever pours: `last_glass`. There it has the hours of the house.) One that is its own keeps the hours that people keep.
 
 ### Whose it is
 

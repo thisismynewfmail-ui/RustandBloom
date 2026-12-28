@@ -26,6 +26,51 @@ pub struct Order {
     pub look: u8,
     /// how far gone it is: 0 sound, 30 shabby, 60 falling down, 100 an outline in the grass (`wear`)
     pub wear: u8,
+    /// a bench that was carried into it since, and made a shop of it
+    pub fit: Option<Fit>,
+}
+
+/// Something to work at, in a house that was not built for it: which bench, in which of the building's own cells, and which way
+/// whoever works at it stands from it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit {
+    pub bench: u16,
+    pub at: [i16; 3],
+    pub dir: u8,
+}
+
+/// The trade a set of benches adds up to.
+pub fn trade_of(benches: &[u16], seats: usize, beds: usize) -> Option<u16> {
+    let has = |b: u16| benches.contains(&b);
+    Some(match () {
+        _ if has(ST_SURGERY) => if beds > 2 { HOSPITAL } else { CLINIC },
+        _ if has(ST_TAP) => if beds > 1 { INN } else { TAVERN },
+        _ if has(ST_ESPRESSO) => CAFE,
+        _ if has(ST_OVEN) => BAKERY,
+        _ if has(ST_FORGE) || has(ST_ANVIL) => SMITHY,
+        _ if has(ST_BUTCHER) => BUTCHER,
+        _ if has(ST_CHEESE) => DAIRY,
+        _ if has(ST_BREWER) => BREWERY,
+        _ if has(ST_SEWING) => TAILOR,
+        _ if has(ST_LOOM) => WEAVER,
+        _ if has(ST_WHEEL) => POTTERY,
+        _ if has(ST_KILN) => GLASSWORKS,
+        _ if has(ST_TANNER) => TANNERY,
+        _ if has(ST_APOTHECARY) => PHARMACY,
+        _ if has(ST_JEWELER) => JEWELLER,
+        _ if has(ST_BARBER) => BARBER,
+        _ if has(ST_PRESS) => PRESS_HOUSE,
+        _ if has(ST_LAB) => LABORATORY,
+        _ if has(ST_TERMINAL) || has(ST_GENERATOR) => ELECTRONICS,
+        _ if has(ST_SAW) || has(ST_WORKBENCH) => JOINERY,
+        _ if has(ST_ALTAR) => CHAPEL,
+        _ if has(ST_LECTERN) => SCHOOL,
+        _ if has(ST_STOVE) && seats >= 4 => RESTAURANT,
+        _ if has(ST_COUNTER) || has(ST_REGISTER) || has(ST_STALL) => GENERAL,
+        _ if has(ST_COOP) || has(ST_TROUGH) => COOP,
+        _ if has(ST_DESK) => GUILDHALL,
+        _ => return None,
+    })
 }
 
 /// A mass on the skyline: corner, size, how much the top narrows.
@@ -94,6 +139,7 @@ fn indoors(o: &Order) -> bool {
 
 pub fn build(o: &Order) -> Plan {
     let mut p = raise(o);
+    let no_board = keeps_hours(o.arch) && o.wear <= 45 && !p.c.props.iter().any(|q| q.kind == p::DOOR_BOARD);
     // (where it might stand is settled while there are still rooms to choose from)
     let left = if bier(o) { Some(p::BIER) } else if strongbox(o) { Some(p::STRONGBOX) } else { None };
     let left = left.map(|k| (k, inmost(&p.c)));
@@ -111,7 +157,88 @@ pub fn build(o: &Order) -> Plan {
         set_down(&mut p.c, o, k, at);
     }
     super::lately::arrive(&mut p.c, o);
+    // (what has come since goes behind everything that may have a number in somebody's saved world)
+    let since = std::mem::take(&mut p.c.since);
+    p.c.props.extend(since);
+    if no_board {
+        board(&mut p.c, o);
+    }
+    // (last, for whatever has become of the house the bench is looked after)
+    if let Some(f) = o.fit {
+        p.c.put(f.at[0] as i32, f.at[1] as i32, f.at[2] as i32, bench(o, &f));
+        name_it(&mut p.c, o);
+    }
     p
+}
+impl Order {
+    /// What it is worked as: as it was drawn, unless somebody has carried the bench of another trade into it since.
+    pub fn works_as(&self) -> u16 {
+        self.fit.and_then(|f| trade_of(&[f.bench], 0, 0)).unwrap_or(self.arch)
+    }
+}
+fn bench(o: &Order, f: &Fit) -> State {
+    st(f.bench, f.dir as u16 | (o.culture as u16) << 2)
+}
+
+/// Where in a building a bench could go that was not drawn for it: on the level of the door, with its back to a wall and room to stand
+/// before it, where nothing else is and nobody is shut in by it. A corner by the door, if there is one.
+pub fn room_for(o: &Order, what: u16) -> Option<Fit> {
+    let mut c = build(&Order { fit: None, ..*o }).c;
+    let e = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at)?;
+    let before = ways::unreached(&c);
+    // (a mat on the floor is in nobody's way, nor is the panelling along a wall)
+    let free = |s: State| s == AIR || s != KEEP && passable(s) && fast()[id(s) as usize].kind == Kind::Mat;
+    let boxes: Vec<[f32; 6]> = c.props.iter().map(crate::life::space::prop_box).collect();
+    let clear = |c: &Canvas, x: i32, y: i32, z: i32| {
+        let (a, b, d) = (x as f32 + 0.08, y as f32 + 0.12, z as f32 + 0.08);
+        (0..2).all(|k| free(c.get(x, y + k, z))) && !boxes.iter().any(|q| q[0] < a + 0.84 && q[3] > a && q[2] < d + 0.84 && q[5] > d && q[1] < b + 1.6 && q[4] > b)
+    };
+    let wall = |c: &Canvas, x: i32, y: i32, z: i32| { let s = c.get(x, y, z); s != KEEP && !passable(s) && fast()[id(s) as usize].kind == Kind::Mat };
+    let mut v: Vec<(f32, Fit)> = vec![];
+    for r in c.rooms.iter().filter(|r| (r.y - e.1).abs() <= 1) {
+        for z in r.z0..=r.z1 {
+            for x in r.x0..=r.x1 {
+                if !clear(&c, x, r.y, z) || passable(c.get(x, r.y - 1, z)) {
+                    continue;
+                }
+                for (d, f) in DIR.iter().enumerate() {
+                    if !wall(&c, x - f.0, r.y, z - f.1) || !clear(&c, x + f.0, r.y, z + f.1) {
+                        continue;
+                    }
+                    let sides = [(f.1, f.0), (-f.1, -f.0)].iter().filter(|s| wall(&c, x + s.0, r.y, z + s.1)).count() as f32;
+                    let far = ((x - e.0) as f32).hypot((z - e.2) as f32);
+                    v.push((sides * 1.2 - far * 0.16, Fit { bench: what, at: [x as i16, r.y as i16, z as i16], dir: d as u8 }));
+                }
+            }
+        }
+    }
+    v.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (_, f) in v.into_iter().take(12) {
+        let (x, y, z) = (f.at[0] as i32, f.at[1] as i32, f.at[2] as i32);
+        let was = c.get(x, y, z);
+        c.put(x, y, z, bench(o, &f));
+        if ways::unreached(&c) <= before {
+            return Some(f);
+        }
+        c.put(x, y, z, was);
+    }
+    None
+}
+/// The name over the door and the hours beside it, for a house that had neither.
+fn name_it(c: &mut Canvas, o: &Order) {
+    if keeps_hours(o.arch) {
+        return;
+    }
+    let Some((e, way)) = front(c) else { return };
+    if !c.marks.iter().any(|m| m.kind == MarkKind::Sign) {
+        // on the wall over the door, where there is most of it
+        let (n, r) = (DIR[way], DIR[(way + 1) % 4]);
+        let wall = |d: i32, y: i32| { let (x, z) = (e.0 + r.0 * d, e.2 + r.1 * d); let (s, f) = (c.get(x - n.0, y, z - n.1), c.get(x, y, z)); s != KEEP && !passable(s) && fast()[id(s) as usize].kind == Kind::Mat && matches!(f, KEEP | AIR) };
+        let room = |d: i32, k: i32| if wall(d, e.1 + k) { (-1..=1).filter(|q| wall(d + q, e.1 + k)).count() as i32 * 2 - d.abs() } else { -1 };
+        let (d, up) = [0, -1, 1].into_iter().flat_map(|d| (2..5).map(move |k| (d, k))).max_by_key(|(d, k)| (room(*d, *k), -k)).unwrap_or((0, 2));
+        c.mark(MarkKind::Sign, e.0 + r.0 * d, e.1 + up, e.2 + r.1 * d, way);
+    }
+    board(c, o);
 }
 
 /// Everywhere it could stand, the nearest to the middle of the largest room on the ground first, or to that of the plot,
@@ -197,7 +324,9 @@ fn raise(o: &Order) -> Plan {
         if a.cat != Cat::Husk && o.arch != RUIN {
             ways::open_up(&mut c);
         }
-        board(&mut c, o);
+        if keeps_hours(o.arch) {
+            first_board(&mut c, o);
+        }
         return Plan { order: *o, c, bulk, storeys };
     }
     let mut wings = masses(a, o, mass, &st, body, floors, &mut r);
@@ -238,31 +367,92 @@ fn raise(o: &Order) -> Plan {
     sh.board = matches!(a.front, Front::House | Front::Blank) && matches!(a.cat, Cat::Shop | Cat::Table | Cat::Craft | Cat::Play | Cat::Civic);
     raise_shell(&mut c, &mut sh, &mut r);
     super::face::crown_it(&mut c, &sh, o.arch, &mut r);
-    rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r);
+    if a.cat == Cat::Home { rooms::furnish_home(&mut c, &sh, a.ground, a.upper, &mut r) } else { rooms::furnish(&mut c, &sh, a.ground, a.upper, &mut r) }
     yard(&mut c, &sh, o, body, &mut r);
     ways::open_up(&mut c);
-    board(&mut c, o);
+    if keeps_hours(o.arch) {
+        first_board(&mut c, o);
+    }
     let bulk = bulk_of(&sh);
     Plan { order: *o, c, bulk, storeys: n }
 }
 
-/// The hours, on a board beside the door, on whichever side there is a wall for it and no lamp in front.
-fn board(c: &mut Canvas, o: &Order) {
-    if !keeps_hours(o.arch) {
-        return;
+/// The cell before the front door. (Behind a porch, or up a step, that is a little further in than where one comes up to the house.)
+fn doorstep(c: &Canvas) -> Option<(i32, i32, i32)> {
+    let (x, y, z) = c.marks.iter().find(|m| m.kind == MarkKind::Entry)?.at;
+    let door = |y: i32, z: i32| { let s = c.get(x, y, z); s != KEEP && fast()[id(s) as usize].kind == Kind::Door };
+    (0..4).flat_map(|k| [(y, z + k), (y + 1, z + k)]).find(|(y, z)| door(*y, *z + 1)).map(|(y, z)| (x, y, z))
+}
+
+/// The cell before the door people go in by, and which way one comes out of it. That is the one behind where one comes up to the house;
+/// where houses stand round a yard, the nearest that leads from a room into the open; and where there is no door at all, the open arch.
+fn front(c: &Canvas) -> Option<((i32, i32, i32), usize)> {
+    if let Some(at) = doorstep(c) {
+        return Some((at, 0));
     }
+    let e = c.marks.iter().find(|m| m.kind == MarkKind::Entry)?.at;
+    let room = |x: i32, y: i32, z: i32| c.rooms.iter().any(|r| x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && (r.y - y).abs() <= 1);
+    let mut best = None;
+    for (z, x, y) in (0..c.d).flat_map(|z| (0..c.w).flat_map(move |x| (0..7).map(move |y| (z, x, y)))) {
+        let s = c.get(x, y, z);
+        if s == KEEP || fast()[id(s) as usize].kind != Kind::Door || meta(s) & 8 != 0 {
+            continue;
+        }
+        for d in [0, 2].map(|k| (meta(s) as usize + k) % 4) {
+            let n = DIR[d];
+            let far = (x - e.0).pow(2) + (z - e.2).pow(2) + 4 * (y - e.1).pow(2);
+            if room(x - n.0, y, z - n.1) && !room(x + n.0, y, z + n.1) && best.is_none_or(|b: (i32, _, _)| far < b.0) {
+                best = Some((far, (x + n.0, y, z + n.1), d));
+            }
+        }
+    }
+    best.map(|b| (b.1, b.2)).or_else(|| {
+        // there are houses one walks into through an arch, with no door in it: before the first wall that stands on both sides of the way
+        let wall = |x: i32, z: i32| { let s = c.get(x, e.1 + 1, z); s != KEEP && fast()[id(s) as usize].kind == Kind::Mat && meta(s) & 31 == shape::CUBE };
+        let z = (e.2 + 1..e.2 + 5).find(|z| !wall(e.0, *z) && [-1, 1].iter().all(|q| (1..5).any(|k| wall(e.0 + q * k, *z))))?;
+        Some(((e.0, e.1, z - 1), 0))
+    })
+}
+
+/// How thick the boards are that a front is clad with (`shape::PLATE`).
+const LINING: f32 = 0.125;
+
+/// Where the door is straight behind the place one comes up to, and a bare wall beside it, there the hours have hung from the beginning.
+/// That board keeps its place among the things of the house; any other comes last (`build`).
+fn first_board(c: &mut Canvas, o: &Order) {
     let Some((x, y, z)) = c.marks.iter().find(|m| m.kind == MarkKind::Entry).map(|m| m.at) else { return };
-    let door = |c: &Canvas, a: i32| fast()[id(c.get(a, y, z + 1)) as usize].kind == Kind::Door;
-    if !door(c, x) {
-        return;
-    }
-    let side = [1, -1, 2, -2].into_iter().find(|k| {
-        let (w, f) = (c.get(x + k, y + 1, z + 1), c.get(x + k, y + 1, z));
-        !door(c, x + k) && w != KEEP && !passable(w) && (f == KEEP || f == AIR)
-    });
-    if let Some(k) = side {
+    let door = |a: i32| fast()[id(c.get(a, y, z + 1)) as usize].kind == Kind::Door;
+    let bare = |k: i32| { let (w, f) = (c.get(x + k, y + 1, z + 1), c.get(x + k, y + 1, z)); !door(x + k) && w != KEEP && !passable(w) && (f == KEEP || f == AIR) };
+    if let Some(k) = [1, -1, 2, -2].into_iter().find(|k| door(x) && bare(*k)) {
         // (no dice: the same building is to come out of the same order)
         c.prop(p::DOOR_BOARD, (x + k) as f32 + 0.5, y as f32 + 1.02, z as f32 + 0.965, 0.0, o.culture, o.tier, o.seed as u32);
+    }
+}
+
+/// The hours, on a board beside the door, on whichever side there is a wall for it and no lamp in front.
+fn board(c: &mut Canvas, o: &Order) {
+    let Some(((x, y, z), d)) = front(c) else { return };
+    let boxes: Vec<[f32; 6]> = c.props.iter().map(crate::life::space::prop_box).collect();
+    let [wide, high, _] = crate::world::props::DEFS[p::DOOR_BOARD as usize].size.map(|v| v / 32.0);
+    // (out of the door, and along the wall)
+    let (n, r) = (DIR[d], DIR[(d + 1) % 4]);
+    let hangs = |(a, b): (i32, i32)| {
+        let (w, f) = (c.get(a - n.0, y + 1, b - n.1), c.get(a, y + 1, b));
+        let wall = fast()[id(c.get(a - n.0, y, b - n.1)) as usize].kind != Kind::Door && w != KEEP && !passable(w);
+        // (where the front is clad with boards it hangs on those)
+        let clad = passable(f) && crate::life::space::leaves(f) == 1 << ((d + 2) % 4);
+        // (nor does it hang over whatever else is on that wall: some doors have somebody beside them who asks what one wants)
+        let (px, pz, w) = (a as f32 + 0.5 - n.0 as f32 * 0.4, b as f32 + 0.5 - n.1 as f32 * 0.4, wide * 0.5);
+        let (wx, wz) = if n.0 == 0 { (w, 0.1) } else { (0.1, w) };
+        let bare = !boxes.iter().any(|q| q[0] < px + wx && q[3] > px - wx && q[2] < pz + wz && q[5] > pz - wz && q[1] < y as f32 + 1.02 + high && q[4] > y as f32 + 1.02);
+        (wall && bare && (f == KEEP || f == AIR || clad)).then_some((a, b, if clad { 0.465 - LINING } else { 0.465 }))
+    };
+    // (where columns stand to either side of it there may be no wall for it but farther along, or one step out)
+    let along = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+    let side = (0..3).flat_map(|out| along.map(|k| (x + r.0 * k + n.0 * out, z + r.1 * k + n.1 * out))).find_map(hangs);
+    if let Some((a, b, off)) = side {
+        // (no dice: the same building is to come out of the same order)
+        c.prop(p::DOOR_BOARD, a as f32 + 0.5 - n.0 as f32 * off, y as f32 + 1.02, b as f32 + 0.5 - n.1 as f32 * off, d as f32, o.culture, o.tier, o.seed as u32);
     }
 }
 
@@ -1025,6 +1215,38 @@ fn escape(l: &mut Lot) {
 mod tests {
     use super::*;
 
+    /// Whoever comes to a shop can read by the door when it is open, wherever the door is: behind a porch, across a yard, between
+    /// columns. And so at a house somebody has made one of.
+    #[test]
+    fn a_board_beside_every_door() {
+        let (mut n, mut none) = (0, vec![]);
+        for arch in 0..crate::civ::arch::COUNT as u16 {
+            let home = ARCHES[arch as usize].cat == Cat::Home;
+            if !home && !keeps_hours(arch) {
+                continue;
+            }
+            for culture in (0..9u8).filter(|c| builds(*c, arch)) {
+                let o = Order { arch, culture, tier: ARCHES[arch as usize].tier.0, seed: 7 + arch as u64, attached: [false; 4], w: 0, d: 0, look: culture, wear: 0, fit: None };
+                let o = if home { match room_for(&o, ST_OVEN) { Some(f) => Order { fit: Some(f), ..o }, None => continue } } else { o };
+                let c = build(&o).c;
+                n += 1;
+                let v: Vec<_> = c.props.iter().filter(|q| q.kind == p::DOOR_BOARD).collect();
+                assert!(v.len() <= 1, "{} has {}", ARCHES[arch as usize].name, v.len());
+                let Some(q) = v.first() else { none.push((ARCHES[arch as usize].name, culture)); continue };
+                // (it hangs on something)
+                let d = DIR[(-q.yaw / std::f32::consts::FRAC_PI_2).round() as usize % 4];
+                let (x, y, z) = (q.pos[0].floor() as i32, (q.pos[1] + 0.1).floor() as i32, q.pos[2].floor() as i32);
+                let (wall, here) = (c.get(x - d.0, y, z - d.1), c.get(x, y, z));
+                assert!(wall != KEEP && !passable(wall), "the board of {} of {culture} hangs in the air", ARCHES[arch as usize].name);
+                // (and on the boards a front is clad with, not behind them)
+                let out = (q.pos[0] - x as f32 - 0.5) * -d.0 as f32 + (q.pos[2] - z as f32 - 0.5) * -d.1 as f32;
+                assert!(matches!(here, AIR | KEEP) || passable(here) && crate::life::space::leaves(here) != 0 && out < 0.5 - LINING, "the board of {} of {culture} hangs in {}", ARCHES[arch as usize].name, BLOCKS[id(here) as usize].name);
+            }
+        }
+        eprintln!("{n} shops, {} of them without a board: {none:?}", none.len());
+        assert!(n > 400 && none.is_empty(), "{none:?}");
+    }
+
     /// Where somebody was laid to rest, or hid what they had, there is a floor to stand on and room to stoop, and hardly
     /// ever has anything else had to make way for it; and in a house that people live in there is neither.
     #[test]
@@ -1036,7 +1258,7 @@ mod tests {
             let Some(culture) = (0..9u8).find(|c| builds(*c, a)) else { continue };
             for seed in 0..5u64 {
                 for (look, wear) in [(ELDER, 66 + seed as u8 * 3), (0, 50 + seed as u8 * 9), (0, 30)] {
-                    let o = Order { arch: a, culture, tier: q.tier.1.min(3).max(q.tier.0), seed: 71 + seed, attached: [false; 4], w: 0, d: 0, look, wear };
+                    let o = Order { arch: a, culture, tier: q.tier.1.min(3).max(q.tier.0), seed: 71 + seed, attached: [false; 4], w: 0, d: 0, look, wear, fit: None };
                     let want = bier(&o) as usize + strongbox(&o) as usize;
                     assert!(want < 2 && (wear > 48 || want == 0));
                     if want == 0 {

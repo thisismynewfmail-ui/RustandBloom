@@ -75,6 +75,17 @@ pub fn merry(a: u16) -> bool {
     matches!(arch::kin(a), TAVERN | INN | CLUB | CASINO | THEATRE | MUSIC_HALL | ARCADE | NOODLES | RESTAURANT | STREETFOOD | TEAHOUSE | BATHHOUSE)
 }
 
+/// A part of town where people want to sleep.
+fn quiet(q: Option<Quarter>) -> bool {
+    matches!(q, Some(Quarter::Homes | Quarter::Edge | Quarter::Villas | Quarter::Faith | Quarter::College | Quarter::Garrison))
+}
+/// When the inns there shut.
+const LAST_GLASS: f32 = 22.5;
+/// Is it one of those? (A house that lives by the night was never meant for such a street, and does as it always does.)
+fn last_glass(a: u16, q: Option<Quarter>) -> bool {
+    merry(a) && !matches!(arch::kin(a), CLUB | CASINO) && quiet(q)
+}
+
 /// What hours such a trade keeps, when nothing else has a say in it.
 fn trade(a: u16) -> (f32, f32) {
     match arch::kin(a) {
@@ -148,9 +159,8 @@ pub fn hours(a: u16, culture: u8, q: Option<Quarter>, size: Size, hands: usize, 
             Some(Quarter::Night) => 2.5,
             Some(Quarter::Harbour) => 1.0,
             Some(Quarter::Market | Quarter::Heart | Quarter::Slum | Quarter::Foreign) => 0.5,
-            Some(Quarter::Homes | Quarter::Edge | Quarter::Villas | Quarter::Faith | Quarter::College | Quarter::Garrison) => -1.0,
             Some(Quarter::Works) => -0.5,
-            None => -1.0,
+            _ => -1.0,
         } + if matches!(size, Size::Hamlet | Size::Village) { -0.5 } else { 0.0 };
     } else if q == Some(Quarter::Market) {
         from -= 0.5;
@@ -158,6 +168,11 @@ pub fn hours(a: u16, culture: u8, q: Option<Quarter>, size: Size, hands: usize, 
     // a village shop shuts when whoever keeps it wants their supper
     let own = (hash01(seed, &[0x40, 1]) * 3.0).floor() * 0.5 - 0.5;
     (from, to) = (from + if early { 0.0 } else { own * 0.5 }, to + own);
+    // (where people live the last glass is drawn by half past ten, however late that people goes to bed, and whoever draws it. Whoever
+    // wants another goes where the lights are)
+    if last_glass(a, q) {
+        to = to.min(LAST_GLASS);
+    }
     // ---- the heat of the day, and the length of a proper dinner
     let mut noon = (0.0, 0.0);
     if shop && culture == OSSU {
@@ -279,7 +294,7 @@ impl Society {
         }
         for (li, l) in t.lots.iter().enumerate() {
             let key = (ti, li as u16);
-            let (a, c) = (l.order.arch, l.order.culture);
+            let (a, c) = (l.order.works_as(), l.order.culture);
             if ARCHES[a as usize].cat == Cat::Home || !self.land.stands(key) {
                 continue;
             }
@@ -290,13 +305,15 @@ impl Society {
             let front = staff.iter().filter(|s| serves_there(s.1)).count();
             let q = t.ward_at(l.stand.x + l.stand.w / 2, l.stand.z + l.stand.d / 2).map(|w| w.kind);
             let h = hours(a, c, q, t.kind, front.max(1), l.order.seed);
-            // and where there is one of those behind the counter there is no call for shutting
-            let round = tin.iter().any(|s| serves_there(s.1) && self.able(s.0));
+            // and where there is one of those behind the counter there is no call for shutting; but where people live they do not pour all
+            // night either
+            let sleeps = last_glass(a, q);
+            let round = !sleeps && tin.iter().any(|s| serves_there(s.1) && self.able(s.0));
             if let Some(f) = self.lots.get_mut(&key) {
                 (f.open, f.noon, f.rest) = if round { ((0.0, 24.0), (0.0, 0.0), NEVER) } else { (h.open, h.noon, h.rest) };
             }
             for (i, _) in tin {
-                self.p_mut(i).rota = Some(Rota { from: 0.0, to: 24.0, noon: (0.0, 0.0), off: NEVER });
+                self.p_mut(i).rota = Some(if sleeps { Rota { from: h.open.0, to: h.open.1, noon: h.noon, off: h.rest } } else { Rota { from: 0.0, to: 24.0, noon: (0.0, 0.0), off: NEVER } });
             }
             // each sort of work divides the day among those who do it
             let kind = |r: Role| if serves_there(r) && !matches!(r, Role::Medic | Role::Nurse | Role::Baker) { Role::Keeper } else if matches!(r, Role::Guard | Role::Soldier) { Role::Guard } else { r };
@@ -374,14 +391,16 @@ impl Society {
         // (and where there is somebody in the till, it does not matter who has come in to work)
         sleepless(a) || ARCHES[a as usize].cat == Cat::Home || f.owner == PLAYER || f.staff.iter().any(|i| self.able(*i)) || self.minds_the_till(l)
     }
-    /// Is anybody at their place there, who would serve one?
+    /// Is anybody at their place there, who would serve one? (Whoever is in the till serves in the hours of the place. When those are over the
+    /// key is turned, the lamps are put out, and there they are.)
     pub fn attended(&self, l: Place) -> bool {
         let Some(f) = self.lots.get(&l) else { return false };
-        self.present(l).any(|i| f.staff.contains(&i) && self.errands[i as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Work | Goal::Guard))) || self.minds_the_till(l)
+        self.present(l).any(|i| f.staff.contains(&i) && self.errands[i as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Work | Goal::Guard))) || f.open_at(self.clock.t) && self.minds_the_till(l)
     }
-    /// Anybody in there with their eyes open?
+    /// Anybody in there with their eyes open? (Those who never shut them need no lamp to see by, and the house is locked over their
+    /// heads when everybody else has gone to bed.)
     pub fn awake_in(&self, l: Place) -> bool {
-        self.present(l).any(|i| self.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep))
+        self.present(l).any(|i| !self.p(i).made() && self.errands[i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep))
     }
     /// How sure one can be that the people of a house turn the key at night, 0..1: where they live, and how frightened
     /// they are.
@@ -538,7 +557,9 @@ impl Stage {
     /// The board that hangs by the door of a shop: this side out, or the other.
     pub fn board_of(&self, l: Place) -> Option<crate::world::props::Prop> {
         let e = Vec3::from(self.soc.entry(l));
-        self.find_prop(e + Vec3::Y * 1.2, 4.0, |q| q.kind == p::DOOR_BOARD && self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) == Some(l))
+        let ours = |q: &crate::world::props::Prop| q.kind == p::DOOR_BOARD && self.soc.land.lot_at(q.pos[0].floor() as i32, q.pos[2].floor() as i32) == Some(l);
+        // (the door may be on the far side of a yard, and up a few steps)
+        [(1.2, 4.0), (1.2, 22.0), (4.2, 22.0)].iter().find_map(|(up, r)| self.find_prop(e + Vec3::Y * *up, *r, ours))
     }
     /// Turn it. Where it hangs, if there is one.
     pub fn turn_board(&mut self, l: Place, open: bool) -> Option<Vec3> {
@@ -555,7 +576,7 @@ impl Stage {
         for (li, l) in t.lots.iter().enumerate() {
             let e = Vec3::new(l.entry[0] as f32 + 0.5, l.entry[1] as f32, l.entry[2] as f32 + 0.5);
             let key = (t.place, li as u16);
-            if (e.x - c.x).hypot(e.z - c.z) > 80.0 || super::sense::public(l.order.arch) || !self.soc.land.stands(key) || !self.store.loaded(l.entry[0], l.entry[2]) {
+            if (e.x - c.x).hypot(e.z - c.z) > 80.0 || super::sense::public(l.order.works_as()) || !self.soc.land.stands(key) || !self.store.loaded(l.entry[0], l.entry[2]) {
                 continue;
             }
             if self.live.iter().flatten().any(|a| a.plan.iter().take(9).any(|s| matches!(s, Step::Key { lot, .. } if *lot == key))) {
@@ -571,7 +592,7 @@ impl Stage {
             if (meta(s) & 16 != 0) != shut {
                 self.bolt(key, shut);
             }
-            if ARCHES[l.order.arch as usize].cat != Cat::Home {
+            if l.arch().cat != Cat::Home {
                 let open = !shut && self.soc.keeps_open(key, self.soc.clock.t);
                 self.turn_board(key, open);
             }
@@ -763,6 +784,7 @@ impl Stage {
                 }
                 None => {
                     self.bolt(l, true);
+                    self.turn_board(l, false);
                     self.events.push(Event::Sound { name: "click", at, loud: 0.5 });
                 }
             }
@@ -782,7 +804,7 @@ impl Stage {
             .lots
             .iter()
             .enumerate()
-            .map(|(i, l)| ((l.entry[0] as f32 - me.x).hypot(l.entry[2] as f32 - me.z), (t.place, i as u16), l.order.arch))
+            .map(|(i, l)| ((l.entry[0] as f32 - me.x).hypot(l.entry[2] as f32 - me.z), (t.place, i as u16), l.order.works_as()))
             .filter(|(d, l, k)| *d < 38.0 && matches!(ARCHES[*k as usize].cat, Cat::Shop | Cat::Craft | Cat::Table | Cat::Civic) && !super::sense::public(*k) && !a.tried_doors.iter().any(|q| q.0 == *l))
             .map(|(d, l, _)| (d, l))
             .collect();
@@ -821,7 +843,20 @@ pub(crate) mod tests {
         use Quarter::*;
         assert!(h(BAKERY, HEARTH, Homes, 1).open.0 < h(TAILOR, HEARTH, Homes, 1).open.0);
         assert!(h(TAVERN, HEARTH, Homes, 2).open.1 < 24.0 && h(TAVERN, SALT, Night, 2).open.1 > 26.0);
-        assert!(h(TAVERN, GRAU, Homes, 2).open.1 < h(TAVERN, KURO, Homes, 2).open.1 - 2.0);
+        assert!(h(TAVERN, GRAU, Night, 2).open.1 < h(TAVERN, KURO, Night, 2).open.1 - 2.0);
+        // where people live nobody pours anything after half past ten, and where the lights are the evening has hardly begun
+        for c in 0..9 {
+            for seed in 0..40 {
+                for a in [TAVERN, INN, NOODLES, STREETFOOD, RESTAURANT, THEATRE, MUSIC_HALL, ARCADE] {
+                    for q in [Homes, Villas, Edge, College, Faith, Garrison] {
+                        let v = hours(a, c, Some(q), Size::Capital, 2, seed);
+                        assert!(v.open.1 <= LAST_GLASS, "{} of {c} in {q:?}: {v:?}", ARCHES[a as usize].name);
+                    }
+                }
+                let v = hours(TAVERN, c, Some(Night), Size::Capital, 2, seed);
+                assert!(v.open.1 >= LAST_GLASS + 1.0, "a tavern of {c} where the lights are: {v:?}");
+            }
+        }
         for a in [HOSPITAL, CLINIC, WATCH_HOUSE] {
             assert_eq!(h(a, GRAU, Homes, 1), Hours { open: (0.0, 24.0), noon: (0.0, 0.0), rest: NEVER });
         }
@@ -940,6 +975,63 @@ pub(crate) mod tests {
         }
     }
 
+    /// When a place has shut nobody goes on sitting in it in the dark, whether anybody is looking or not: in no town, at no hour of the
+    /// evening, not for having come late, been asked to come or promised to be there. (Before anybody saw to that there were more
+    /// guests in the locked inns at eleven than in the open ones.)
+    #[test]
+    fn nobody_is_locked_in() {
+        let mut s = world(5);
+        let day = (s.clock.t / DAY).floor() + 1.0;
+        for hour in [19.0, 21.0, 23.0, 25.0, 27.0] {
+            s.advance(day * DAY + hour * HOUR);
+            let now = s.clock.t;
+            let (mut open, mut shut, mut out, mut late) = (0, 0, 0, vec![]);
+            for (l, f) in s.lots.iter().filter(|(l, f)| ARCHES[s.arch(**l) as usize].cat != Cat::Home && !super::super::sense::public(s.arch(**l)) && arch::kin(s.arch(**l)) != BANDSTAND && !matches!(f.open, (0.0, 24.0) | (0.0, 0.0))) {
+                let theirs = |i: &Id| f.staff.contains(i) || s.p(*i).home.is_some_and(|h| (h.town, h.lot) == *l);
+                // (whoever has come to a locked door and is turning round again is not inside)
+                let guests = s.present(*l).filter(|i| !theirs(i) && s.errands[*i as usize].as_ref().is_some_and(|e| s.keeps_open(*l, now) || f.open_at(e.arrive) || e.until - e.arrive > 0.1 * HOUR)).filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Eat | Goal::Drink | Goal::Drinkup | Goal::Fun | Goal::Shop | Goal::Read | Goal::Wash | Goal::Chat | Goal::Court | Goal::Play)));
+                if s.keeps_open(*l, now) {
+                    (open, out) = (open + 1, out + guests.count());
+                } else if !f.open_at(now - 0.35 * HOUR) {
+                    shut += 1;
+                    late.extend(guests.map(|i| format!("{} in {} ({:?} till {:.1})", s.p(i).name(), f.name, s.errands[i as usize].as_ref().map(|e| e.goal), s.errands[i as usize].as_ref().map_or(0.0, |e| (e.until - now) / HOUR))));
+                }
+            }
+            eprintln!("{:2.0}:00: {open} open, {out} guests; {shut} shut, and {} in them {:?}", hour % 24.0, late.len(), &late[..late.len().min(4)]);
+            assert!(shut > 1000 && late.len() * 200 < shut, "{} people sit in the dark: {:?}", late.len(), &late[..late.len().min(12)]);
+        }
+    }
+
+    /// Somebody who never sleeps pours in an inn where people live. It shuts all the same: there is nobody behind the counter, it is dark, and one
+    /// tries the handle in vain. The next evening they are there again.
+    #[test]
+    fn who_never_sleeps_calls_last_orders_too() {
+        use super::super::lamps::Part;
+        let mut s = world(5);
+        let ward = |s: &Society, l: Place| { let t = &s.land.towns[l.0 as usize]; let q = &t.lots[l.1 as usize].stand; t.ward_at(q.x + q.w / 2, q.z + q.d / 2).map(|w| w.kind) };
+        let l = s.lots.iter().filter(|(l, f)| s.land.towns[l.0 as usize].culture == METRO && s.land.stands(**l) && !f.staff.is_empty() && last_glass(s.arch(**l), ward(&s, **l))).map(|x| *x.0).min().expect("an inn where people live");
+        let id = super::super::made::tests::one(&mut s, crate::droid::Class::Fembot);
+        // (somebody has the papers: whoever is their own keeps the hours that people keep)
+        s.assign_android(id, l, Role::Barkeep);
+        assert!(s.p(id).tireless() && s.p(id).post.is_some_and(|w| (w.town, w.lot) == l));
+        let day = (s.clock.t / DAY).floor() + 1.0;
+        let mut worked = 0;
+        for d in 0..8 {
+            for hour in [18.5, 23.3, 27.0] {
+                s.advance((day + d as f64) * DAY + hour * HOUR);
+                let there = s.present(l).any(|i| i == id) && s.errands[id as usize].as_ref().is_some_and(|e| e.goal == Goal::Work);
+                if hour < 20.0 {
+                    worked += (there && s.keeps_open(l, s.clock.t)) as usize;
+                    continue;
+                }
+                assert!(!s.keeps_open(l, s.clock.t) && !there && !s.attended(l), "day {d}, {:.1}: {}", hour % 24.0, s.status(id));
+                assert!(s.barred(l) || s.ajar.contains(&l), "the door is open at {:.1}", hour % 24.0);
+                assert!(s.burns(Part::House(l.0, l.1)).is_none_or(|b| !b.0), "a light burns at {:.1}", hour % 24.0);
+            }
+        }
+        assert!(worked >= 5, "on {worked} evenings of eight");
+    }
+
     /// The end of a day in one shop, seen from inside it, and the beginning of the next: the last customer is told, and told
     /// again; the lamps go out, the board is turned, the key is turned, the handle is tried, and somebody goes home. In the morning
     /// the other way about.
@@ -963,6 +1055,10 @@ pub(crate) mod tests {
         let e = st.soc.entry(l);
         lay(&st, e, 3);
         st.soc.advance(day * DAY + (shut as f64 - 0.5) * HOUR);
+        // (it does happen that somebody forgets the key. Not to this one, tonight)
+        let p = st.soc.p_mut(who);
+        p.tags.retain(|t| *t != "careless" && *t != "daydreamer");
+        p.need.sleep = 0.9;
         let door = st.front_door(l).expect("a door");
         assert!(st.board_of(l).is_some(), "a board beside it");
         let locked = |st: &Stage| st.store.get(door.0, door.1, door.2).is_some_and(|s| meta(s) & 16 != 0);
@@ -1018,10 +1114,12 @@ pub(crate) mod tests {
         let at = std::mem::replace(&mut st.you.pos, Vec3::new(sp.x + 900.0, 90.0, sp.z));
         for _ in 0..60 { st.tick(0.05); }
         assert!(st.get(who).is_none(), "{} is still in sight", st.soc.p(who).name());
+        // (somebody who wants for nothing goes straight to work; anybody else may have breakfast at the inn first, and be late)
+        st.soc.p_mut(who).need = Needs { food: 0.95, water: 0.95, company: 0.95, ..Default::default() };
         st.soc.advance((day + 1.0) * DAY + (open as f64 - 0.9) * HOUR);
         seen.clear();
         st.you.pos = at;
-        let until = (day + 1.0) * DAY + (open as f64 + 0.8) * HOUR;
+        let until = (day + 1.0) * DAY + (open as f64 + 2.0) * HOUR;
         while st.soc.clock.t < until && (locked(&st) || st.board_of(l).is_none_or(|q| q.fill < 0.5)) {
             st.tick(0.05);
             if let Some(a) = st.get(who) {
@@ -1058,8 +1156,9 @@ pub(crate) mod tests {
         let (there, open) = (st.get(who).is_some(), !locked(&st));
         eprintln!("at four {} is {}, the door is {}", st.soc.p(who).name(), if there { "in sight" } else { "elsewhere" }, if open { "open" } else { "locked" });
         st.sleep(10.4);
-        for _ in 0..80 { st.tick(0.05); }
-        assert!(locked(&st) && st.soc.barred(l), "not locked at {}", st.soc.clock.clock());
+        // (every five seconds somebody looks to the doors)
+        for _ in 0..130 { st.tick(0.05); }
+        assert!(locked(&st) && st.soc.barred(l), "not locked at {}: the key was turned: {}, somebody is up in there: {}, forgotten: {}, open: {}, {}", st.soc.clock.clock(), locked(&st), st.soc.awake_in(l), st.soc.ajar.contains(&l), st.soc.keeps_open(l, st.soc.clock.t), st.soc.status(who));
         assert_eq!(st.lit_in(l).1, 0, "{:?} lamps burn", st.lit_in(l));
         assert!(st.board_of(l).is_none_or(|q| q.fill < 0.5), "the board says open");
         assert!(st.soc.errands[who as usize].as_ref().is_some_and(|e| e.goal != Goal::Work), "still at work at two in the night");

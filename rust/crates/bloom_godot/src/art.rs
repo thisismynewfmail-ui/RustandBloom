@@ -104,18 +104,15 @@ impl BloomArt {
         let n = name.to_string();
         wav(&bytes(&sound::make(&n, take as u32)), sound::round(&n), sound::arms::rate(&n))
     }
-    /// The same, but an animal's voice (or a morning full of them) takes a while to make and is made on another
-    /// thread: nothing, until it is ready.
+    /// The same, made on another thread: nothing, until it is ready. (A gust of wind or a morning full of birds takes as long
+    /// to make as three pictures.)
     #[func]
     fn noise(name: GString, take: i32) -> Variant {
         static ASKED: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
         let n = name.to_string();
-        if sound::voices::carry(&n).is_none() {
-            return Self::sound(name, take).to_variant();
-        }
         let t = format!("noise {n} {take}");
         if let Some(Work::Noise(v, round)) = DONE.lock().remove(&t) {
-            return wav(&bytes(&v), round, sound::RATE).to_variant();
+            return wav(&bytes(&v), round, sound::arms::rate(&n)).to_variant();
         }
         if ASKED.lock().insert(t.clone()) {
             begin(&t, move || Work::Noise(sound::make(&n, take as u32), sound::round(&n)));
@@ -308,7 +305,7 @@ impl BloomDiorama {
         // a mild spring everywhere
         let flat = |c: Color| Image::create(2, 2, false, godot::classes::image::Format::RGBA8).and_then(|mut i| { i.fill(c); ImageTexture::create_from_image(&i) });
         let (climate, ground) = (flat(Color::from_rgba(0.5, 0.6, 0.3, 0.0)), flat(Color::from_rgba(0.0, 0.0, 0.0, 0.0)));
-        let (tiles, relief) = (BloomTerrain::textures(), BloomTerrain::reliefs());
+        let tiles = BloomTerrain::textures();
         let mats = ["solid", "cut", "blend"].map(|n| {
             let mut m = ShaderMaterial::new_gd();
             if let Some(s) = ResourceLoader::singleton().load(&format!("res://shaders/voxel_{n}.gdshader")).and_then(|r| r.try_cast::<Shader>().ok()) {
@@ -316,9 +313,6 @@ impl BloomDiorama {
             }
             if let Some(t) = &tiles {
                 m.set_shader_parameter("tiles", &t.to_variant());
-            }
-            if let Some(t) = &relief {
-                m.set_shader_parameter("relief", &t.to_variant());
             }
             if let Some(t) = &climate {
                 m.set_shader_parameter("climate", &t.to_variant());
@@ -338,6 +332,7 @@ impl BloomDiorama {
                     upload(&mut am, &m.solid, &mats[0]);
                     upload(&mut am, &m.cut, &mats[1]);
                     upload(&mut am, &m.plant, &mats[1]);
+                    upload(&mut am, &m.small, &mats[1]);
                     upload(&mut am, &m.blend, &mats[2]);
                     if am.get_surface_count() == 0 {
                         continue;

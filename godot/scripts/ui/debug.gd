@@ -330,6 +330,9 @@ func _plans(r: Rect2) -> void:
 		if _d.has("spotted"):
 			_say(Vector2(x, y), "their eyes are on: " + _d["spotted"], 14, Color(1.0, 0.9, 0.3), 0, q.size.x)
 			y += 18
+		if _d.has("face"):
+			_say(Vector2(x, y), "at work on: " + _d["face"], 14, UI.TEXT, 0, q.size.x)
+			y += 18
 	if _d.has("arm"):
 		_say(Vector2(x, y), "armed: %s" % _d["arm"], 14, UI.ICE, 0, q.size.x)
 		y += 17

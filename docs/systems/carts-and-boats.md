@@ -39,8 +39,8 @@ apart. The beasts in front count (`Spec::beasts`, `Spec::fore`): a cart needs ro
    by it. Each knock is a `Bang`: `Stage::crunch` makes a dent, a broken lantern, a cracked axle of it.
 
 A wagon's front axle swivels under the box, so at a walk a team is led round tightly (`Motion::reach`). Even so nobody turns round in a
-street with a beast in front (`WITH_A_TEAM`): they go round the block, or on foot if there is no such way. Everybody else begins to turn well
-before the end of the street (`Net::lanes`).
+street with a beast in front (`WITH_A_TEAM`): they go round the block, or on foot if there is no such way, to the next town as to the next
+corner (`Society::way`). Everybody else begins to turn well before the end of the street (`Net::lanes`).
 
 A boat is rowed: a stroke is a pull and a rest, and one oar alone turns it (`Motion::row`).
 
@@ -121,7 +121,7 @@ sight.
 On a flat field (`life/drive/tests.rs`): it settles, steers, stops, climbs a kerb and no wall, goes through nothing at top
 speed, slides on ice, floods; a bend is one street however it is laid; a day of journeys. In a town (`life/drive/street.rs`): a
 picture of a cart becomes one cart, somebody drives to a door and gets off, whoever is run over is hurt and was seen to be, and
-a hundred at rest cost nothing.
+a hundred at rest cost nothing. A cart that stands facing the end of a street is asked the way to the next town, and has none (`life/drive/trip.rs`).
 
 `cargo run --example roads -- 5 1 capital 4 9` watches four minutes of a town's streets and says what held everybody up;
 `TRACE=<number>` follows one of them. The drill (`godot/scripts/drill.gd`) puts one down beside the player and does with it

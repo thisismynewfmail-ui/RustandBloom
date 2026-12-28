@@ -9,9 +9,10 @@ bench of your own.
 ## The idea
 
 Nothing is conjured. A baker at a bench turns flour from the town's `Market` into bread for the shop's shelf (`labour`);
-what is left over goes to market, and carters fill other shelves from it (`life/trade.rs`). Prices follow what was
-wanted and what was left (`settle`, overnight). Wages come out of tills, tills out of purses. A `Firm` that cannot pay
-closes; an empty bench is a job for somebody.
+what is left over goes to market, and carters fill other shelves from it (`life/trade.rs`). On a tailor's rail they hang
+what is worn in that town (`rail`), and in a city that was never empty what has always been worn there (`elder_rail`).
+Prices follow what was wanted and what was left (`settle`, overnight). Wages come out of tills, tills out of purses. A
+`Firm` that cannot pay closes; an empty bench is a job for somebody.
 
 A `Notice` puts its reward by when it is pinned up. Anybody may take it, player or not, and `hand_in` pays out when the
 thing is done.

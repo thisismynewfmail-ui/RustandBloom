@@ -27,6 +27,9 @@ pub struct NpcRig {
     skel: Option<Rid>,
     face_tex: Option<Gd<ImageTexture>>,
     face_key: u64,
+    /// when it may be painted next, and how long after that again
+    face_due: Option<std::time::Instant>,
+    face_pace: f32,
     person: Option<PersonMesh>,
     look: Option<PersonLook>,
     pub pose: Pose,
@@ -242,9 +245,11 @@ impl NpcRig {
         }
     }
 
-    /// Pose the body; repaint the face only if anyone is close enough to read it. Says whether it has been painted anew.
-    pub fn show(&mut self, close: bool) -> bool {
-        if close {
+    /// Pose the body; and paint the face again only if anyone is close enough to read it, and no oftener than every so many seconds: a
+    /// glance to one side is another picture, and somebody who looks round would be painted anew for every frame. Says whether it has been painted.
+    pub fn show(&mut self, pace: Option<f32>) -> bool {
+        self.face_pace = pace.unwrap_or(0.0);
+        if pace.is_some() {
             if let Some(a) = &self.anim {
                 self.face = a.face;
             }
@@ -265,7 +270,8 @@ impl NpcRig {
             rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
         }
         let key = self.face.key();
-        if key != self.face_key {
+        if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {
+            self.face_due = Some(std::time::Instant::now() + std::time::Duration::from_secs_f32(self.face_pace));
             self.face_key = key;
             if let Some(t) = &mut self.face_tex {
                 t.update(&conv::image(&face::paint(&p.look, &self.face), true));
@@ -441,6 +447,27 @@ impl NpcRig {
         for n in what.as_slice() {
             l.outfit.put(Garment::named(&n.to_string(), hex(tone), hex(tone.darkened(0.55)), Pattern::Solid, worn.clamp(1, 5) as u8));
         }
+        self.set_look(l);
+    }
+
+    /// One of a people's watch in what their town gave them to wear, for seeing nine of them side by side. Number nine is
+    /// somebody who puts out fires.
+    #[func]
+    fn build_watch(&mut self, people: i32, male: bool, seed: i64) {
+        use bloom_core::life::{folk, person::Role};
+        use bloom_core::time::{Clock, DAY};
+        let (c, mut r) = (people.clamp(0, 8) as u8, Rng::new(seed as u64));
+        let clock = Clock::new(600, 28);
+        let years = 31.0 * 12.0 * clock.month as f64 * DAY;
+        let mut p = folk::newborn(folk::founder(c, male, seed as u64, &mut r), c, "", clock.t - years, 0, &mut r);
+        p.role = if people > 8 { Role::Firefighter } else { Role::Guard };
+        folk::clothe(&mut p, c, &clock, 0.2, &mut r);
+        for g in std::mem::take(&mut p.closet) {
+            p.wear.put(g);
+        }
+        // (nothing over the coat: it is the coat one wants to see)
+        p.wear.items.retain(|g| g.slot() != wardrobe::Slot::Jacket);
+        let l = p.look(&clock);
         self.set_look(l);
     }
 

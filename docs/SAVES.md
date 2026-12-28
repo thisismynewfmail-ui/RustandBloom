@@ -30,7 +30,7 @@ and an old world opens with nobody crowded. Without it, no old world opens at al
 right start, name a function: `#[serde(default = "one")]`.
 
 **2. What is saved by number is added to at the end.** Blocks, furniture, things, garments, beasts,
-skills, goals and senses are written as numbers, and so are the parts, finishes, quirks and stories a weapon
+skills, goals and senses are written as numbers, and so are the kinds of buildings (a firm knows its house by one), the parts, finishes, quirks and stories a weapon
 is put together from (`bloom_arms`), and an android's model, paint and boards (`droid/book.rs`, `droid/code.rs`). Put a new line in the middle of one of those tables and
 every wall, pocket and wardrobe in every saved world turns into its neighbour. `ledger/` holds the lists
 as they were promised, and `ledger::tests::nothing_has_been_renumbered` fails the moment one is broken.
@@ -65,13 +65,22 @@ only while both lists grow at the end (rule 2).
 Towns follow from the seed, the history and the town planner, and the planner is code. So that a new kind
 of shop does not move every street in worlds already begun, `civ/atlas.rs` writes the towns down once,
 with buildings, benches and street furniture **by name**. A world saved before that was so is laid out by
-the planner as before, and written down at its next save. You may therefore add buildings anywhere in the
-table. If you take one out that a world still uses, it says which, and does not open.
+the planner as before, and written down at its next save. If you take a building out that a world still uses, it says
+which, and does not open. New ones go to the end all the same: what a firm trades in is a number (`ledger/buildings.txt`).
+That is why what has come to a people since stands in a second table (`since`, for example in `civ/own/hearth.rs`), behind everybody's first.
 
-The inside of a building nobody has touched is drawn afresh each time from its plan. Change a room recipe
-and old worlds get the new furniture too, except where the player has built. People's own beds and benches are kept
-by their number in the building, and those may shift when you do: `Society::mend_places` runs whenever a world is
-opened, and gives anybody whose bed has become a chair the nearest bed in the same house.
+The inside of a building nobody has touched is drawn afresh each time from its plan, and a piece of furniture in it is
+known by **where it comes in the list**: whoever sits in a lamp there is in "number seventeen". So
+
+* what is new in an old recipe is set down **last** (`lately::arrive`, `Canvas::since`, the board by the door in `plan::build`);
+* where something in the middle has to change, only the houses that need it are drawn anew. A home that came out without a bed is
+  furnished again with one (`rooms::furnish_home`); any other comes out as it always did;
+* `cargo run --profile quick -p bloom_core --example fingerprint` says which drawings have changed, and
+  `civ::lately::tests::an_old_house_is_the_house_it_was` holds a few of them to it.
+
+Where a number does move on, it is put right when the world is opened, or when somebody comes near: people's beds and benches are kept
+by their number in the building, and `Society::mend_places` gives anybody whose bed has become a chair the nearest bed in the same house;
+and for a head in a piece of furniture the place goes before the number (`Stage::what_holds`).
 
 ## The ground itself
 

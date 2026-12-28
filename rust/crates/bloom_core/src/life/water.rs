@@ -4,8 +4,11 @@
 //! from it falls first, spreads second, and thins as it goes; cut it off and it dries.
 //! Only water beside something that has changed is ever thought about.
 
-use super::person::PLAYER;
+use super::beast::nature::{self, Way};
+use super::item::{goods, Skill, Stack, ROD};
+use super::person::{Id, PLAYER};
 use super::stage::{Event, Stage};
+use super::tidings::Tone;
 use crate::world::block::*;
 use crate::world::chunk::Reader;
 use glam::Vec3;
@@ -23,6 +26,21 @@ pub struct Flood {
     known: FxHashSet<Cell>,
     t: f32,
 }
+
+/// The line of a rod, out in the water. Nobody writes it down: whoever comes back to the world throws it out again.
+#[derive(Clone, Copy, Debug)]
+pub struct Line {
+    /// where it goes in
+    pub at: Vec3,
+    /// so long until something takes it
+    wait: f32,
+    /// something has: so long until it has thought better of it
+    pub bite: f32,
+    /// one of those that can be seen down there, if it is one of those
+    fish: Id,
+}
+/// How far out one can throw it.
+const THROW: f32 = 9.0;
 
 fn wet(s: State) -> bool {
     id(s) == WATER
@@ -147,6 +165,90 @@ impl Stage {
         }
     }
 
+    /// The rod in the player's hand is used: the line goes out where they look, or it comes in, with whatever is on it. What there is to
+    /// say about it.
+    pub fn angle(&mut self) -> String {
+        if let Some(l) = self.line.take() {
+            return if l.bite > 0.0 { self.land_it(l) } else { "The line comes in, and nothing with it.".into() };
+        }
+        let mut r = Reader::new(&self.store);
+        let Some(h) = super::space::cast(&mut r, self.you.eye, self.you.look, THROW, true).filter(|h| wet(h.state)) else { return "It wants water.".into() };
+        // a well, a trough or a fountain is not a pond
+        let (x, y, z) = h.cell;
+        let wide = (-3..=3).flat_map(|a| (-3..=3).map(move |b| (a, b))).filter(|(a, b)| wet(r.get(x + a, y, z + b))).count();
+        if wide < 16 {
+            return "There is nothing in there but water.".into();
+        }
+        let at = Vec3::new(h.at.x, y as f32 + 0.9, h.at.z);
+        self.line = Some(Line { at, wait: 0.0, bite: 0.0, fish: 0 });
+        self.wait_for_it();
+        self.events.push(Event::Sound { name: "plop", at, loud: 0.6 });
+        "The line is out. Now one waits.".into()
+    }
+    /// How long it takes for one to come: less where they can be seen, at dusk and at dawn, and in the rain.
+    fn wait_for_it(&mut self) {
+        let Some(at) = self.line.map(|l| l.at) else { return };
+        let near = self.herd.iter().filter(|c| c.alive() && c.kind().size[2] < 1.1 && nature::nature(c.kind).way == Way::Fin).map(|c| ((c.pos - at).length(), c.id)).filter(|c| c.0 < 18.0).min_by(|a, b| a.0.total_cmp(&b.0));
+        let hour = self.soc.clock.hour();
+        let keen = if (5.0..8.5).contains(&hour) || (17.5..21.0).contains(&hour) { 0.6 } else { 1.0 } * if self.soc.clock.season() > 2.5 { 1.5 } else { 1.0 } * if near.is_some() { 0.6 } else { 1.0 };
+        let wait = self.rng.range(7.0, 22.0) * keen;
+        if let Some(l) = &mut self.line {
+            (l.wait, l.bite, l.fish) = (wait, 0.0, near.map_or(0, |c| c.1));
+        }
+    }
+    fn land_it(&mut self, l: Line) -> String {
+        let skill = self.me().skill(Skill::Animals);
+        self.me().practise(Skill::Animals, 0.4);
+        self.events.push(Event::Sound { name: "splash", at: l.at, loud: 0.6 });
+        if self.rng.chance(0.14 - 0.10 * skill) {
+            return "Weed. It had one going there for a moment.".into();
+        }
+        // one that could be seen down there is not down there any more
+        let c = self.herd.iter_mut().find(|c| c.id == l.fish && c.alive()).map(|c| { c.gone = true; c.kind() });
+        self.herd.retain(|c| !c.gone);
+        match c {
+            Some(q) => {
+                for (what, n) in q.drops {
+                    self.give(Stack::new(*what, *n as u16));
+                }
+                format!("{} {}. It looks as surprised as one is oneself.", if q.name.starts_with(['a', 'e', 'i', 'o', 'u']) { "An" } else { "A" }, q.name)
+            }
+            None => {
+                self.give(Stack::new(goods(crate::world::props::p::FISH), 1));
+                "A fish, and not a small one. It is not at all pleased.".into()
+            }
+        }
+    }
+    /// The water gets on with it, as long as somebody stands there with the rod in their hand.
+    pub(super) fn watch_the_line(&mut self, dt: f32) {
+        let Some(mut l) = self.line else { return };
+        let rod = self.soc.p(PLAYER).bag.slots.get(self.you.slot).and_then(|s| s.as_ref()).is_some_and(|s| s.id == ROD);
+        if !rod || !self.you.here || (self.you.pos - l.at).length() > THROW + 4.0 {
+            self.line = None;
+            return;
+        }
+        if l.bite > 0.0 {
+            l.bite -= dt;
+            if l.bite <= 0.0 {
+                self.toast(Tone::Word, "It has gone again, and the bait with it.");
+                self.wait_for_it();
+                return;
+            }
+        } else {
+            l.wait -= dt;
+            // (it comes and has a look first)
+            if let Some(c) = self.herd.iter_mut().find(|c| c.id == l.fish && l.wait < 6.0) {
+                c.goal = Some(l.at - Vec3::Y * 0.4);
+            }
+            if l.wait <= 0.0 {
+                l.bite = 2.4 + 1.6 * self.me().skill(Skill::Animals);
+                self.events.push(Event::Sound { name: "plop", at: l.at, loud: 1.0 });
+                self.toast(Tone::Word, "Something has taken it!");
+            }
+        }
+        self.line = Some(l);
+    }
+
     /// Raise a floodgate, or let it down, and every gate joined to it.
     pub fn work_gate(&mut self, c: Cell) -> usize {
         let Some(s) = self.store.get(c.0, c.1, c.2).filter(|s| matches!(id(*s), SLUICE | SLUICE_UP)) else { return 0 };
@@ -202,6 +304,65 @@ mod tests {
     use super::super::ropes::tests::floor;
     use super::super::society::tests::world;
     use super::*;
+
+    /// A line goes out where there is water enough, somebody bites after a while, and whoever strikes in time has a fish. Whoever does not
+    /// may wait for the next; and it comes in by itself when the rod is put away.
+    #[test]
+    fn patience_is_rewarded() {
+        use super::super::item::{Bag, ROD};
+        use super::super::stage::You;
+        let mut st = Stage::new(world(5), floor());
+        st.soc.people[PLAYER as usize].died = None;
+        st.me().bag = Bag::sized(24);
+        let _ = st.me().bag.add(Stack::new(ROD, 1));
+        let slot = st.me().bag.find(|s| s.id == ROD).expect("a rod");
+        let eye = Vec3::new(8.5, 65.6, 8.5);
+        st.you = You { pos: Vec3::new(8.5, 64.0, 8.5), eye, hand: eye, look: Vec3::new(0.0, -0.45, 1.0).normalize(), here: true, slot, ..Default::default() };
+        assert_eq!(st.angle(), "It wants water.");
+        // a puddle, and then a pond
+        for (r, some) in [(0, false), (4, true)] {
+            for x in 8 - r..=8 + r {
+                for z in 11 - r.min(1)..=13 + 2 * r {
+                    assert!(super::super::space::put(&st.store, x, 63, z, WATER).is_some());
+                }
+            }
+            let said = st.angle();
+            assert_eq!(st.line.is_some(), some, "{said}");
+        }
+        let fish = goods(crate::world::props::p::FISH);
+        let (mut struck, mut missed) = (0, 0);
+        for k in 0..40 {
+            if st.line.is_none() {
+                st.angle();
+            }
+            let mut t = 0.0;
+            while st.line.is_some_and(|l| l.bite <= 0.0) {
+                st.watch_the_line(0.1);
+                t += 0.1;
+                assert!(t < 60.0, "nothing ever bites");
+            }
+            assert!(t > 1.0, "at once");
+            if k % 4 == 3 {
+                while st.line.is_some_and(|l| l.bite > 0.0) {
+                    st.watch_the_line(0.1);
+                }
+                missed += 1;
+                assert!(st.line.is_some(), "the line is still out");
+            } else {
+                let had = st.me().bag.count(fish);
+                st.angle();
+                struck += (st.me().bag.count(fish) > had) as i32;
+                assert!(st.line.is_none());
+            }
+        }
+        assert!(struck >= 20 && missed == 10, "{struck} of 30");
+        if st.line.is_none() {
+            st.angle();
+        }
+        st.you.slot = slot + 1;
+        st.watch_the_line(0.1);
+        assert!(st.line.is_none(), "nobody has hold of it");
+    }
 
     #[test]
     fn it_runs_falls_thins_and_dries() {

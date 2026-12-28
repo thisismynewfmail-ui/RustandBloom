@@ -88,6 +88,9 @@ struct Plot {
     /// how far gone it is
     #[serde(default)]
     wear: u8,
+    /// a bench carried in since: which, where in the building, facing
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fit: Option<(u16, [i16; 3], u8)>,
     /// place, facing, what (0 bed, 1 bench, 2 seat), how many or which, room, storey
     spots: Vec<([f32; 3], u8, u8, u16, u16, u16)>,
     mass: Vec<([f32; 3], [f32; 3], [u8; 3], [u8; 3], f32, bool, bool)>,
@@ -167,6 +170,7 @@ pub fn write(v: &Survey) -> Result<Vec<u8>, String> {
                     size: (l.order.w, l.order.d),
                     look: l.order.look,
                     wear: l.order.wear,
+                    fit: l.order.fit.map(|f| (f.bench, f.at, f.dir)),
                     stand: l.stand,
                     entry: l.entry,
                     plot: l.plot,
@@ -237,7 +241,7 @@ pub fn read(b: &[u8]) -> Result<Read, String> {
                     let gone = || format!("this world has a building in it that the game no longer knows: {}", a.arches.get(l.arch as usize).map_or("?", |s| s.as_str()));
                     let arch = arches.get(l.arch as usize).copied().flatten().ok_or_else(gone)?;
                     Ok(Lot {
-                        order: Order { arch, culture: l.culture, tier: l.tier, seed: l.seed, attached: l.attached, w: l.size.0, d: l.size.1, look: l.look, wear: l.wear },
+                        order: Order { arch, culture: l.culture, tier: l.tier, seed: l.seed, attached: l.attached, w: l.size.0, d: l.size.1, look: l.look, wear: l.wear, fit: l.fit.and_then(|(b, at, dir)| Some(super::plan::Fit { bench: blocks.get(b as usize).copied().flatten()?, at, dir })) },
                         stand: l.stand,
                         spots: l
                             .spots

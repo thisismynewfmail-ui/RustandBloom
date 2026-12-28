@@ -7,6 +7,7 @@
 
 use super::build::{Idea, Place, Work};
 use super::council::Choice;
+use super::digging::{alone, floor, trunk};
 use super::space;
 use super::stage::Stage;
 use crate::civ::canvas::{rotate, KEEP};
@@ -14,7 +15,7 @@ use crate::civ::growth::Draft;
 use crate::world::block::*;
 use crate::civ::land::Roads;
 use crate::world::chunk::{Column, Sec, CS, HEIGHT, SECTIONS};
-use crate::world::gen::Generator;
+use crate::world::gen::{Generator, LATTICE};
 use crate::world::map::MAP;
 use crate::world::props::Prop;
 
@@ -50,6 +51,13 @@ impl Stage {
         }
         let Some(mut k) = self.looking.take() else {
             let Some(choice) = self.soc.chosen.pop_front() else { return };
+            // (a bench is carried through the door: there is no ground to look at)
+            if matches!(&choice, Choice::Better { idea, .. } if idea.work == Work::Fit) {
+                if let Some((l, idea)) = self.soc.take_ground(&choice) {
+                    self.soc.begin(l, idea, vec![], vec![]);
+                }
+                return;
+            }
             let area = match &choice {
                 Choice::Ground { draft, .. } => Some(bounds(draft)),
                 Choice::Better { old, .. } => {
@@ -155,8 +163,41 @@ impl Stage {
         }
     }
 
+    /// One tree that stands where there is a road or a village now goes from the foot to the last leaf, for its crown may hang over ground that
+    /// neither of them has any business with. False if there is none in this column.
+    fn make_room(&mut self, c: (i32, i32), by: &Generator) -> bool {
+        let Some(h) = self.store.col(c.0, c.1) else { return false };
+        let wild = Generator { map: by.map.clone(), over: None };
+        let cells = |o: i32| (o * CS).div_euclid(LATTICE)..=(o * CS + CS - 1).div_euclid(LATTICE);
+        for (gx, gz) in cells(c.1).flat_map(|z| cells(c.0).map(move |x| (x, z))) {
+            let Some((x, z, ..)) = wild.tree_in(gx, gz).filter(|t| (t.0 >> 5, t.1 >> 5) == c && !self.soc.is_yours(t.0, t.1)) else { continue };
+            if by.stands(gx, gz) || self.soc.land.felled.read().contains_key(&(gx, gz)) {
+                continue;
+            }
+            // (nobody has written down how high it stood; but there it stands, or it does not)
+            let foot = [x, floor(&h.read(), x & 31, z & 31) + 1, z];
+            let get = |x: i32, y: i32, z: i32| self.store.get(x, y, z).unwrap_or(AIR);
+            let was = id(get(foot[0], foot[1], foot[2]));
+            let Some(t) = wild.tree_from(gx, gz, foot).filter(|t| t.1.iter().any(|(p, s)| *p == foot && trunk(*s) && id(*s) == was)) else { continue };
+            let (lo, hi) = t.1.iter().fold(((x, z), (x, z)), |(a, b), (p, _)| ((a.0.min(p[0]), a.1.min(p[2])), (b.0.max(p[0]), b.1.max(p[2]))));
+            // what belongs to one that stays, stays
+            let mut trees = by.trees_about(lo, hi);
+            trees.push(t);
+            let mut v = alone(&trees, trees.len() - 1, &mut |x, y, z| get(x, y, z));
+            v.retain(|(p, ..)| !self.soc.is_yours(p[0], p[2]));
+            for (p, _, now) in &v {
+                space::put(&self.store, p[0], p[1], p[2], *now);
+                self.changed((p[0], p[1], p[2]));
+            }
+            if !v.is_empty() {
+                return true;
+            }
+        }
+        false
+    }
+
     /// A road has been brought a little further, or there is a village where there was none, and there is somebody
-    /// there to see it: the ground catches up, a column a step.
+    /// there to see it: the ground catches up, a tree or a column a step.
     pub(super) fn catch_up_land(&mut self) {
         for (a, b) in std::mem::take(&mut self.soc.paved) {
             for c in Roads::reach(&self.soc.land.map, a, b) {
@@ -176,31 +217,33 @@ impl Stage {
                 }
             }
         }
-        let Some(c) = self.behind.pop_front() else { return };
-        let Some(h) = self.store.col(c.0, c.1) else { return };
+        let Some(c) = self.behind.front().copied() else { return };
         let land = self.soc.land.clone();
-        let new = Generator { map: land.map.clone(), over: Some(land.clone()) }.column(c.0, c.1);
+        let by = Generator { map: land.map.clone(), over: Some(land.clone()) };
+        // (first whatever stood in the way, and then the ground)
+        if self.make_room(c, &by) {
+            return;
+        }
+        self.behind.pop_front();
+        let Some(h) = self.store.col(c.0, c.1) else { return };
+        let new = by.column(c.0, c.1);
         // only what the road or the village has any business with, and nothing the player has touched
         let ours = |x: i32, z: i32| land.roads.by(&land.map, x, z).is_some_and(|d| d < 11.0) || land.map_at(x, z).is_some_and(|t| t.ix(x, z).is_some_and(|i| t.hold.at(i) > 0));
         let mut put = vec![];
         {
             let old = h.read();
-            for z in 0..CS {
-                for x in 0..CS {
-                    let (wx, wz) = (c.0 * CS + x, c.1 * CS + z);
-                    if self.soc.is_yours(wx, wz) || !ours(wx, wz) || land.lot_at(wx, wz).is_some() {
-                        continue;
-                    }
-                    let i = (z * CS + x) as usize;
-                    let top = (old.top[i] as i32).max(new.top[i] as i32) + 2;
-                    for y in (top - 26).max(1)..top.min(HEIGHT) {
-                        let (a, b) = (old.get(x, y, z), new.get(x, y, z));
-                        if a != b {
-                            put.push(([wx, y, wz], b));
-                        }
-                    }
+            // so far down it goes, from the ground and not from the top of whatever stands on it: what is under that has nothing to do with it
+            let low: Vec<i32> = (0..CS * CS).map(|i| {
+                let (x, z) = (i % CS, i / CS);
+                let (wx, wz) = (c.0 * CS + x, c.1 * CS + z);
+                let not = self.soc.is_yours(wx, wz) || !ours(wx, wz) || land.lot_at(wx, wz).is_some();
+                if not { HEIGHT } else { (floor(&old, x, z).min(floor(&new, x, z)) - 23).max(1) }
+            }).collect();
+            differences(&old, &new, |x, y, z, _, now| {
+                if y >= low[((z & 31) * CS + (x & 31)) as usize] {
+                    put.push(([x, y, z], now));
                 }
-            }
+            });
         }
         // (not under anybody's feet)
         let you = self.you.pos;
@@ -215,6 +258,8 @@ impl Stage {
                 self.stand_prop(q);
             }
         }
+        // (there are lamps along a road)
+        h.write().tended = false;
     }
 }
 
@@ -240,6 +285,92 @@ fn differences(a: &Column, b: &Column, mut f: impl FnMut(i32, i32, i32, State, S
                     }
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::society::tests::world;
+    use super::*;
+    use crate::civ::land::{node, unbend, Link};
+    use crate::world::chunk::Store;
+    use crate::world::flora::Tree;
+    use crate::world::map::{mi, Biome, SEA};
+    use rustc_hash::FxHashMap;
+
+    /// A road laid through tall forest before somebody's eyes is a road: the giants that stood in its way are gone from the foot to the last leaf,
+    /// and it is there under the crowns of the others.
+    #[test]
+    fn a_road_through_tall_forest() {
+        for (biome, giant) in [(Biome::Jungle, Tree::Kapok), (Biome::Redwood, Tree::Redwood)] {
+            let s = world(5);
+            let land = s.land.clone();
+            let map = land.map.clone();
+            let by = Generator { map: map.clone(), over: Some(land.clone()) };
+            // two squares of such country, level and dry, that nobody has touched, with a giant on the line between them
+            let open = |x: i32, z: i32| {
+                let i = mi(x, z);
+                map.h[i] > SEA + 3.0 && map.lake[i] <= 0.0 && land.map_at(x * 32 + 16, z * 32 + 16).is_none() && land.roads.by(&map, x * 32 + 16, z * 32 + 16).is_none()
+            };
+            let on_it = |x: i32, z: i32| {
+                let (p, q) = (node(map.seed, mi(x, z)), node(map.seed, mi(x + 1, z)));
+                let way: Vec<(f32, f32)> = (4..=28).map(|k| k as f32 / 32.0).map(|t| unbend(map.seed, p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)).collect();
+                let near = |tx: i32, tz: i32| way.iter().any(|w| (w.0 - tx as f32 - 0.5).hypot(w.1 - tz as f32 - 0.5) < 1.4);
+                (0..15 * 9).map(|k| ((x * 32).div_euclid(LATTICE) + k % 15, (z * 32).div_euclid(LATTICE) - 1 + k / 15)).filter(|(gx, gz)| by.tree_in(*gx, *gz).is_some_and(|t| t.4 == giant && near(t.0, t.1)) && by.stands(*gx, *gz)).collect::<Vec<_>>()
+            };
+            let (x, z, giants) = (0..MAP * MAP)
+                .map(|i| (i % MAP, i / MAP))
+                .filter(|(x, z)| (6..MAP - 6).contains(x) && (6..MAP - 6).contains(z) && [0, 1].iter().all(|a| map.biome[mi(x + a, *z)] == biome as u8))
+                .filter(|(x, z)| (-1..=2).all(|a| (-1..=1).all(|b| open(x + a, z + b))) && (map.h[mi(*x, *z)] - map.h[mi(x + 1, *z)]).abs() < 4.0)
+                .find_map(|(x, z)| { let v = on_it(x, z); (!v.is_empty()).then_some((x, z, v)) })
+                .expect("a giant in the way");
+            let store = std::sync::Arc::new(Store::default());
+            for (a, b) in (-2..=3).flat_map(|a| (-2..=2).map(move |b| (a, b))) {
+                store.insert(by.column(x + a, z + b));
+            }
+            // (every piece of them that is above the ground, as it stands there)
+            let pieces: Vec<([i32; 3], State)> = giants.iter().flat_map(|g| {
+                let (tx, tz, ..) = by.tree_in(g.0, g.1).expect("just seen");
+                let y = floor(&store.col(tx >> 5, tz >> 5).expect("ground").read(), tx & 31, tz & 31) + 1;
+                by.tree_from(g.0, g.1, [tx, y, tz]).expect("just seen").1.into_iter().filter(move |p| p.0[1] >= y)
+            }).collect();
+            let still = |st: &Stage, p: &([i32; 3], State)| st.store.get(p.0[0], p.0[1], p.0[2]).is_some_and(|b| id(b) == id(p.1));
+            let mut st = Stage::new(s, store);
+            assert!(pieces.iter().filter(|p| still(&st, p)).count() * 10 > pieces.len() * 7, "that is not how they stand");
+            for l in land.roads.stretches(&map, &[mi(x, z), mi(x + 1, z)], 0.8, 0) {
+                let l = Link { half: 0.8, ..l };
+                assert!(land.pave(l));
+                st.soc.paved.push((l.a, l.b));
+            }
+            assert!(giants.iter().all(|g| !by.stands(g.0, g.1)), "they do not stand in its way at all");
+            let mut steps = 0;
+            while steps == 0 || !st.behind.is_empty() {
+                st.catch_up_land();
+                steps += 1;
+                assert!(steps < 600, "there is no end to it");
+            }
+            // ---- nothing of them hangs anywhere, but what is a piece of one that stays
+            let stays: FxHashMap<[i32; 3], State> = by.trees_about((x * 32 - 32, z * 32 - 32), (x * 32 + 95, z * 32 + 63)).into_iter().flat_map(|t| t.1).collect();
+            let left = pieces.iter().filter(|p| still(&st, p) && !stays.contains_key(&p.0)).count();
+            assert_eq!(left, 0, "{giant:?}: so many of {} pieces are there yet", pieces.len());
+            // ---- and the road is there, with nothing on it, whatever hangs over it
+            let (mut odd, mut paved) = (0, 0);
+            for (a, b) in (-1..=2).flat_map(|a| (-1..=1).map(move |b| (x + a, z + b))) {
+                let new = by.column(a, b);
+                for i in 0..CS * CS {
+                    let (wx, wz) = (a * CS + (i & 31), b * CS + (i >> 5));
+                    if land.roads.by(&map, wx, wz).is_none_or(|d| d >= 11.0) {
+                        continue;
+                    }
+                    paved += land.high_road(wx, wz) as usize;
+                    let g = floor(&new, i & 31, i >> 5);
+                    odd += ((g - 3).max(1)..(g + 90).min(HEIGHT)).filter(|y| st.store.get(wx, *y, wz) != Some(new.get(i & 31, *y, i >> 5))).count();
+                }
+            }
+            // (a wisp of moss is neither here nor there)
+            assert!(paved > 60 && odd < 5, "{giant:?}: {odd} blocks along {paved} m2 of road are not as they are drawn");
+            eprintln!("{giant:?}: {} pieces of {} trees out of the way of {paved} m2 of road, in {steps} steps", pieces.len(), giants.len());
         }
     }
 }

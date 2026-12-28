@@ -17,6 +17,7 @@ use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::fauna::{self, Look, Skin};
 use crossbeam_channel::{unbounded, Receiver, Sender};
 use glam::Vec3;
+use godot::classes::geometry_instance_3d::ShadowCastingSetting;
 use godot::classes::image::Format;
 use godot::classes::mesh::{ArrayCustomFormat, ArrayFormat, ArrayType, PrimitiveType};
 use godot::classes::multi_mesh::TransformFormat;
@@ -65,6 +66,9 @@ struct Pup {
     pos: Vec3,
     /// put it where it is before it is first shown
     fresh: bool,
+    /// until one looks again whether anything stands before it, and for how many looks something has
+    peek: f32,
+    walled: u8,
 }
 
 pub struct Flocks {
@@ -76,6 +80,9 @@ pub struct Flocks {
     jobs: Sender<Job>,
     dry: Receiver<Done>,
     clock: f64,
+    /// nothing is in the way of the eye (see `Cast::bare`); and how much nearer a glass brings things
+    pub bare: bool,
+    pub zoom: f32,
     /// where feet came down: where, how hard, and whether it was iron
     pub steps: Vec<(Vec3, f32, bool)>,
     /// where a foot has been set down, which way it points, and how large it is
@@ -96,7 +103,7 @@ impl Default for Flocks {
                 }
             }
         });
-        Flocks { kinds: Default::default(), pups: Default::default(), sheet: None, rows: 0, numbers: vec![], jobs, dry, clock: 0.0, steps: vec![], prints: vec![], ms: (0.0, 0.0) }
+        Flocks { kinds: Default::default(), pups: Default::default(), sheet: None, rows: 0, numbers: vec![], jobs, dry, clock: 0.0, steps: vec![], prints: vec![], ms: (0.0, 0.0), bare: false, zoom: 1.0 }
     }
 }
 
@@ -263,7 +270,7 @@ impl Flocks {
                 }
                 None => {
                     let beat = s.id % 7;
-                    self.pups.insert(s.id, Pup { kind: s.kind, look: s.look, pos: s.pos, was: s.clone(), at: clock, walk: Walker::default(), layer: None, wears: Look::default(), asked: Look { seed: s.hide.seed ^ 1, ..s.hide }, lit: Lit::default(), wet: 0.0, beat, owed: 0.0, fresh: true, now: s });
+                    self.pups.insert(s.id, Pup { kind: s.kind, look: s.look, pos: s.pos, was: s.clone(), at: clock, walk: Walker::default(), layer: None, wears: Look::default(), asked: Look { seed: s.hide.seed ^ 1, ..s.hide }, lit: Lit::default(), wet: 0.0, beat, owed: 0.0, fresh: true, now: s, peek: 0.0, walled: 0 });
                 }
             }
         }
@@ -274,8 +281,12 @@ impl Flocks {
         let dry = self.pups.values().filter(|p| p.layer.is_some()).count();
         (dry, self.pups.len() - dry)
     }
+    /// One of them as it was last heard of, and where it is drawn. Nobody whose hide is not dry yet.
+    pub fn find(&self, id: Id) -> Option<(&Shape, Vec3)> {
+        self.pups.get(&id).filter(|p| p.layer.is_some()).map(|p| (&p.now, p.pos))
+    }
 
-    pub fn show(&mut self, dt: f32, clock: f64, cam: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>, air: &Air) {
+    pub fn show(&mut self, dt: f32, clock: f64, cam: Vec3, look: Vec3, parent: &mut Gd<Node3D>, store: &Arc<Store>, air: &Air) {
         let began = std::time::Instant::now();
         self.clock = clock;
         // ---- hides that are dry: a few a frame
@@ -310,9 +321,31 @@ impl Flocks {
             p.beat += 1;
             let Some(layer) = p.layer.filter(|_| far < FAR) else { continue };
             let Some(b) = fauna::body(p.kind) else { continue };
+            // whoever cannot be seen is left out: behind one's back, too small for so far off, or with a wall before it (a picture that is
+            // being taken knows no walls, and neither does a swarm)
+            let tall = kind(p.kind).size[1] * p.now.size;
+            let near = far < 9.0 + b.reach;
+            let out = dt > 0.0 && !near && ((pos - cam).dot(look) < -b.reach || far > 34.0 + tall.max(b.reach) * 170.0 * self.zoom.max(1.0));
+            // (it goes about its business all the same, in long steps, or it would only now fall over that has long been dead)
+            let seldom = p.beat % 12 != 0;
+            if out && seldom {
+                p.owed += dt;
+                continue;
+            }
+            p.peek -= dt * if out { 12.0 } else { 1.0 };
+            if p.peek <= 0.0 && dt > 0.0 {
+                p.peek = 0.12 + (p.now.id % 5) as f32 * 0.01;
+                let side = Vec3::new(cam.z - pos.z, 0.0, pos.x - cam.x).normalize_or_zero() * (b.reach * 0.7).max(0.4);
+                let mid = pos + Vec3::Y * (tall * 0.6).max(0.15);
+                let open = self.bare || far < 3.0 || p.now.air || matches!(b.form, fauna::Form::Swarm(_)) || [mid, mid + side, mid - side, pos + Vec3::Y * (tall + 0.1)].iter().any(|q| space::shows(&mut r, cam, *q));
+                p.walled = if open { 0 } else { (p.walled + 1).min(9) };
+            }
             p.owed += dt;
+            if p.walled > 1 && dt > 0.0 && far > 20.0 && seldom {
+                continue;
+            }
             p.look = p.now.look;
-            if p.fresh || dt > 0.0 && (far < NEAR || p.beat % 3 == 0) {
+            if p.fresh || dt > 0.0 && (far < NEAR || p.beat % 3 == 0 || !seldom) {
                 p.walk.step(b, &p.now, pos, yaw, p.look, p.owed.max(1e-3), time, &mut |q| space::footing(&mut r, q.x, q.y + 0.2, q.z).0);
                 p.owed = 0.0;
                 if far < 24.0 && !p.now.air {
@@ -328,6 +361,9 @@ impl Flocks {
             p.pos = pos;
             let swims = p.now.water > 0.3;
             p.wet = if swims { 1.0 } else { (p.wet - dt * 0.03).max(0.0) };
+            if dt > 0.0 && (out || p.walled > 1) {
+                continue;
+            }
             let start = self.numbers.len() / 4;
             self.numbers.extend(p.lit.cell);
             let hunts = matches!(nature::nature(p.kind).hours, nature::Hours::Night | nature::Hours::Dusk | nature::Hours::Any) as u8 as f32;
@@ -378,6 +414,7 @@ impl Flocks {
                 (lo, hi) = (lo.min(*pos), hi.max(*pos));
             }
             f.many.set_visible_instance_count(v.len() as i32);
+            f.node.set_cast_shadows_setting(if v.iter().any(|q| (q.0 - cam).length() < 30.0 + fauna::body(*k).map_or(0.0, |b| b.reach) * 10.0) { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
             let far = fauna::body(*k).map_or(2.0, |b| b.reach * 1.6 + 2.0).max(if matches!(fauna::body(*k).map(|b| &b.form), Some(fauna::Form::Swarm(_))) { 14.0 } else { 0.0 });
             let (lo, hi) = (lo - Vec3::splat(far), hi + Vec3::splat(far));
             f.node.set_custom_aabb(Aabb::new(conv::v3(lo), conv::v3(hi - lo)));

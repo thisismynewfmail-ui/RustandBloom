@@ -29,7 +29,8 @@ hour), how many people are usually there, and who said so if it is hearsay (`fro
 * **Going there.** `Society::been` runs when an errand ends: firmer, better or worse liked, and
   the hour is noted as open or shut. A wasted walk teaches the opening hours.
 * **On the way.** `glimpse` and `pass_by` leave a faint trace of doors that were passed.
-* **Being told.** `share(a, b)`: what `b` is short of, or a warning, or a favourite. Trust decides
+* **Being told.** `share(a, b)`: what `b` is short of, or a warning, or something `a` has seen that is news to
+  `b` and to the whole town (`pass_on` in `life/findings.rs`), or a favourite. Trust decides
   how much of it sticks. In sight it is said aloud in the middle of a talk (`Stage::converse`), in
   the words `put` finds for it (`Topic::Where`, `Topic::Avoid`; `good_for` names what a place is
   good for); out of sight it is part of `meet`.

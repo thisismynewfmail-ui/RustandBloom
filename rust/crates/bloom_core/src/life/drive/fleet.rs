@@ -295,9 +295,9 @@ fn stowed(v: &Vehicle) -> Vec<Stack> {
     let give = |n: &str, c: u16| item::by_name(n).map(|i| Stack::new(i, c));
     let mut out: Vec<Option<Stack>> = vec![];
     match v.make {
-        Make::Rowboat => { if h(5) < 0.6 { out.push(give("fishing rod", 1)) } if h(6) < 0.5 { out.push(give("raw fish", 3)) } }
+        Make::Rowboat => { if h(5) < 0.6 { out.push(give("fishing rod", 1)) } if h(6) < 0.5 { out.push(give("fish", 3)) } }
         Make::HandCart | Make::Wain => {
-            let what: &[&str] = match v.culture { HUSK => &["bone", "leather", "raw meat"], DEEP => &["coal", "iron ore", "stone"], SALT => &["raw fish", "salt", "rope"], _ => &["wheat", "apple", "carrot", "wool", "oak log", "potato"] };
+            let what: &[&str] = match v.culture { HUSK => &["bone", "leather", "raw meat"], DEEP => &["coal", "iron ore", "stone"], SALT => &["fish", "salt", "rope"], _ => &["wheat", "apple", "carrot", "wool", "oak log", "potato"] };
             for k in 0..4 {
                 if h(20 + k) < 0.55 { out.push(give(what[(h(30 + k) * what.len() as f32) as usize % what.len()], 4 + (h(40 + k) * 12.0) as u16)) }
             }

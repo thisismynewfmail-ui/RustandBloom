@@ -7,7 +7,8 @@
 //! has changed, and none of it is saved with the ground (`hung`). What each says is settled when it is put up, so that the letters one
 //! sees from across the street are the ones one reads when one gets there.
 //!
-//! And in a town that fell silent there is somebody's last word on a wall, and a box that nobody came back for.
+//! And in a town that fell silent there is somebody's last word on a wall, and a box that nobody came back for. (In a city that was
+//! never empty, `Settlement::kept`, it is nobody's last, and the box has been put by for whoever comes in.)
 
 use super::item::{self, *};
 use super::pen::{Desk, Matter, Page, Paper, Why};
@@ -38,6 +39,8 @@ pub struct Up {
 /// How far off things are put up, and taken down again.
 const NEAR: f32 = 46.0;
 const FAR: f32 = 88.0;
+/// And from how far off one can still make out what is on them (a step more than `marks.rs` letters them).
+const LEGIBLE: f32 = 31.0;
 
 /// Is that the number of something that only hangs there for the time being? (What is drawn with a building has an odd number,
 /// what people set down a very high one.)
@@ -121,6 +124,7 @@ impl Stage {
             // ---- what the place itself has on its walls
             let week = self.soc.clock.day().div_euclid(5);
             let (now, hour) = (self.soc.clock.t, self.soc.clock.hour());
+            let feast = self.soc.feast_at(ti, now).is_some();
             for (li, l) in t.lots.iter().enumerate() {
                 let key = (ti, li as u16);
                 if !close(l, me) || !land.stands(key) || matches!(l.arch().cat, Cat::Husk | Cat::Farm) || self.soc.is_yours(l.stand.x + 2, l.stand.z + 2) {
@@ -130,7 +134,7 @@ impl Stage {
                 let chance = |slot: i64, turn: i64| hash01(t.seed, &[li as i64, slot, turn, 0x9A9]);
                 let ward = t.ward_at(l.entry[0], l.entry[2]).map(|w| w.kind);
                 let (bills, scratches) = habits(ward);
-                let shop = self.soc.lots.get(&key).filter(|f| !f.name.is_empty() && f.owner > 0 && !matches!(l.arch().cat, Cat::Home | Cat::Faith | Cat::Mega) && !matches!(arch::kin(l.order.arch), MONUMENT | ARCH | CLOCK_TOWER)).map(|f| (f.open_at(now) && self.soc.feast_at(ti, now).is_none(), f.owner));
+                let shop = self.soc.lots.get(&key).filter(|f| !f.name.is_empty() && f.owner > 0 && !matches!(l.arch().cat, Cat::Home | Cat::Faith | Cat::Mega) && !matches!(arch::kin(l.order.arch), MONUMENT | ARCH | CLOCK_TOWER)).map(|f| (f.open_at(now) && (!feast || super::nights::serves_feasts(self.soc.arch(key))), f.owner));
                 // (`ought` is what the board says; whether anybody has come to turn the key is another matter)
                 if let Some((ought, owner)) = shop {
                     let open = ought && self.soc.keeps_open(key, now);
@@ -145,9 +149,9 @@ impl Stage {
                         let span = |a: f32, b: f32| format!("{} to {}", hour_of(a), hour_of(b));
                         u.label = format!("{}\n{}", if open { "OPEN" } else { "SHUT" }, if b - a >= 23.5 { "day and night".to_string() } else if y > x { format!("{}\n{}", span(a, x), span(y, b)) } else { span(a, b) });
                     }
-                    // whoever ought to be behind the counter, and is not
+                    // whoever ought to be behind the counter, and is not (on a feast day most of them need not be, wherever they work)
                     let there = self.soc.present(key).any(|i| self.soc.lots[&key].staff.contains(&i) || i == owner);
-                    if ought && !there && owner > PLAYER && self.soc.p(owner).alive() && self.live_near(l) == 0 {
+                    if ought && !there && !(feast && super::nights::spared(self.soc.p(owner).role)) && owner > PLAYER && self.soc.p(owner).alive() && self.live_near(l) == 0 {
                         let day = self.soc.clock.day();
                         let seed = own(2, day);
                         self.hang_up(number(0x20_0000 + (seed & 0xF_FFFF)), l, 1, p::PINNED_NOTE, seed, &mut todo, |st| {
@@ -311,11 +315,12 @@ impl Stage {
                 None => {}
             }
         }
-        // what a model has said better by now: but nothing changes on a wall that somebody is looking at
+        // what a model has said better by now: but nothing changes on a wall that somebody is looking at (whatever has been read there has been
+        // settled by then, and looks as it did: `as_it_hangs`)
         let (eye, look) = (self.you.eye, self.you.look);
         for u in self.papers.values_mut().filter(|u| !u.page.told) {
             let d = Vec3::from(u.q.pos) - eye;
-            if !u.label.is_empty() && d.length() < 26.0 && look.dot(d.normalize_or_zero()) > 0.4 && !self.brain.library.read.contains(&(u.q.seed, u.q.kind)) {
+            if !u.label.is_empty() && d.length() < LEGIBLE && look.dot(d.normalize_or_zero()) > 0.4 && !self.brain.library.read.contains(&(u.q.seed, u.q.kind)) {
                 continue;
             }
             if let Some(g) = self.brain.library.get((u.q.seed, u.q.kind)).filter(|g| g.told) {
@@ -393,7 +398,7 @@ impl Stage {
             return;
         }
     }
-    /// What nobody came back for.
+    /// What nobody came back for; or, where somebody still lives, what has been put by for whoever should come in.
     fn left_in_it(&self, ti: u16, who: &str, seed: u32) -> Bag {
         let mut r = Rng::new(seed as u64 ^ 0xB0C5);
         let mut b = Bag::sized(27);
@@ -404,10 +409,15 @@ impl Stage {
                 b.give(i, 1);
             }
         }
-        b.give(TAG, r.int(1, 5) as u16);
         let mut s = Stack::new(goods(p::LETTER), 1);
-        let who = if who.is_empty() { "somebody".to_string() } else { who.to_string() };
-        s.text = Some(format!("On top, in {who}'s hand\n\nWhoever you are: it is yours. We had meant to come back for it. Of {} there is not much else, and you will have read what is on the wall. Do not stay until it is dark.\n\nYou might say our names, if you know any. It is thought to help.", place.name));
+        s.text = Some(if place.kept() {
+            // (the machines have never counted anybody there, and `who` is somebody from outside, who only wrote of the place)
+            "On top, in a very even hand\n\nWhoever you are: you are late. It does not matter. This was put by for you, and has been dusted on every ninth day since. Nobody has looked what is in it; one was asked not to.\n\nTake what you can use, and shut the lid. Then come in and sit down.".to_string()
+        } else {
+            b.give(TAG, r.int(1, 5) as u16);
+            let who = if who.is_empty() { "somebody" } else { who };
+            format!("On top, in {who}'s hand\n\nWhoever you are: it is yours. We had meant to come back for it. Of {} there is not much else, and you will have read what is on the wall. Do not stay until it is dark.\n\nYou might say our names, if you know any. It is thought to help.", place.name)
+        });
         let _ = b.add(s);
         b
     }
@@ -553,9 +563,34 @@ mod tests {
         }
         assert!(sorts.len() >= 5 && all.len() > 15, "{sorts:?}");
         assert!(all.values().filter(|u| u.q.kind == p::SCRAWL).count() >= 2, "{sorts:?}");
+        // ---- somebody has thought of better words while one was looking at a wall. It goes on saying what it said, and so does whatever one
+        // reads there
+        let better = |g: &Page| Page { title: "Quite another thing".into(), text: "What nobody has ever seen on that wall.".into(), told: true, ..g.clone() };
+        let u = st.papers.values().filter(|u| matches!(u.q.kind, p::SCRAWL | p::BILL) && !u.label.is_empty() && !u.page.told).min_by_key(|u| (u.q.kind != p::SCRAWL, u.q.id)).expect("something on a wall").clone();
+        let out = Vec3::new(-u.q.yaw.sin(), 0.0, -u.q.yaw.cos());
+        // (from as far off as it can be read)
+        (st.you.eye, st.you.look) = (Vec3::from(u.q.pos) + out * 29.0, -out);
+        st.brain.library.keep((u.q.seed, u.q.kind), better(&u.page));
+        st.put_up_papers(2.0);
+        assert_eq!(st.papers[&u.q.id].label, u.label, "it changes while one looks at it");
+        let Then::OpenBook { text, key: None, .. } = st.open_page(&u.q) else { panic!("nobody waits for what is on a wall already") };
+        assert_eq!(text, u.page.text, "and on the wall it says [{}]", u.label);
+        st.put_up_papers(2.0);
+        assert!(st.papers[&u.q.id].label == u.label && st.written_on(&u.q).text == u.page.text, "it changes as soon as one has read it");
+        // (better words that look the same from the street are welcome: of a bill one sees how it is headed)
+        if let Some(u) = st.papers.values().find(|u| u.q.kind == p::BILL && !u.page.told).cloned() {
+            let g = Page { title: u.page.title.clone(), ..better(&u.page) };
+            st.brain.library.keep((u.q.seed, u.q.kind), g.clone());
+            let Then::OpenBook { text, .. } = st.open_page(&u.q) else { panic!("it is there to be read") };
+            st.put_up_papers(2.0);
+            assert!(text == g.text && st.papers[&u.q.id].label == u.label, "[{}]", st.papers[&u.q.id].label);
+        }
         // the letter can be read, taken, and does not grow back
         let u = st.papers.values().find(|u| u.q.seed == LEAF + id).expect("the letter is on the door").clone();
         assert!(u.page.text.contains("in no hurry") && st.written_on(&u.q).text == u.page.text);
+        // (and whoever takes it has what hung there, whatever its writer would rather have written)
+        st.brain.library.keep((u.q.seed, u.q.kind), better(&u.page));
+        st.soc.leaves.iter_mut().find(|l| l.id == id).expect("the letter").page = better(&u.page);
         let (cx, cz) = (u.q.pos[0] as i32 >> 5, u.q.pos[2] as i32 >> 5);
         let took = st.lift_prop(u.q.id, cx, cz).expect("it comes off");
         let mut s = st.bagged(&took);
@@ -569,6 +604,36 @@ mod tests {
         st.put_up_papers(2.0);
         assert!(st.papers.is_empty());
         assert!(st.store.cols.read().values().all(|c| c.read().props.iter().all(|q| !hung(q.id))));
+        // ---- on a day that is kept the shops are shut. But the watch is up, and so is the healer, and the card by their door says so
+        use super::super::hours::{sleepless, tests::lay};
+        let from = (st.soc.clock.t / DAY).floor() + 0.5;
+        let day = (0..st.soc.clock.year_days()).map(|d| from + d as f64).find(|d| st.soc.feast_at(ti, d * DAY).is_some()).expect("they keep something");
+        st.soc.clock.t = day * DAY;
+        let t = st.soc.land.towns[ti as usize].clone();
+        let mut up: Vec<(u16, u16)> = t.lots.iter().enumerate().filter(|(i, l)| {
+            let k = (ti, *i as u16);
+            sleepless(l.order.arch) && !arch::keeps_hours(l.order.arch) && !matches!(l.arch().cat, Cat::Home | Cat::Faith | Cat::Mega | Cat::Farm | Cat::Husk) && !matches!(arch::kin(l.order.arch), MONUMENT | ARCH | CLOCK_TOWER) && st.soc.land.stands(k) && st.soc.lots.get(&k).is_some_and(|f| !f.name.is_empty() && f.owner > 0)
+        }).map(|(i, _)| (ti, i as u16)).collect();
+        up.sort_by(|a, b| { let d = |k: &(u16, u16)| { let e = st.soc.entry(*k); (e[0] - me.x).hypot(e[2] - me.z) }; d(a).total_cmp(&d(b)) });
+        let mut cards = 0;
+        for k in up.iter().take(30) {
+            let e = st.soc.entry(*k);
+            lay(&st, e, 1);
+            st.you.pos = e.into();
+            for _ in 0..25 {
+                st.put_up_papers(2.0);
+            }
+            let name = st.soc.lots[k].name.clone();
+            for u in st.papers.values().filter(|u| u.q.kind == p::HOURS_CARD && u.page.title == name) {
+                let g = st.compose(&at_door(&t.lots[k.1 as usize], p::HOURS_CARD, u.q.seed));
+                assert!(u.label.starts_with("OPEN") && g.text.contains("Open day and night"), "{name}: on the card it says [{}], and close to\n{}", u.label, g.text);
+                cards += 1;
+            }
+            if cards > 1 {
+                break;
+            }
+        }
+        assert!(cards > 0, "none of the {} houses that never shut has a card", up.len());
     }
 
     /// Somebody came home with a notebook. It can be bought, and read, and what was found is on one's map from then on.
@@ -630,5 +695,17 @@ mod tests {
         assert!(g.text.contains(&st.soc.land.history.places[ti as usize].name));
         st.soc.clues.clear();
         assert!(st.soc.learn_from(&g)[0].contains("on your map") && st.soc.bearings.of(ti) >= super::super::bearings::Ken::Told);
+        // ---- in a city that was never empty it is nobody's last word, and nothing has been left behind there: it has been put by
+        let kept: Vec<crate::civ::history::Settlement> = st.soc.land.history.places.iter().filter(|p| p.kept()).cloned().collect();
+        assert!(!kept.is_empty());
+        for q in kept {
+            let k = st.soc.land.history.lore.secret_of(q.id).cloned().expect("what they were told as children");
+            let g = st.compose(&Prop { id: 5, kind: p::PLAQUE, pos: [q.x as f32, 70.0, q.z as f32], yaw: 0.0, culture: q.culture, tier: 2, seed: 7, fill: 1.0, owner: 0 });
+            assert!(g.text.contains(&k.truth) && !g.text.contains("in a hurry") && g.gives == q.id + 1, "{}", g.text);
+            let b = st.left_in_it(q.id, &k.who, 7);
+            let sheet = b.iter().find_map(|s| s.text.clone()).expect("a sheet of paper");
+            assert!(b.count(COIN) > 0 && b.count(TAG) == 0, "the machines have counted somebody at {}", q.name);
+            assert!(whole(&sheet) && !sheet.contains("come back") && !sheet.contains(&k.who) && !sheet.contains(&q.name), "{sheet}");
+        }
     }
 }

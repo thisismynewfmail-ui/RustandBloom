@@ -133,7 +133,7 @@ impl Stage {
         // how near the surface they keep it
         let open = (0.5 + 0.12 * t.extra + 0.10 * t.neuro - 0.16 * t.self_control + 0.08 * t.passion + (manners(p.culture) - 0.5) * 0.45 + 0.12 * has("impulsive") + 0.10 * has("romantic") + 0.12 * has("life of the party") - 0.12 * has("disciplined") - 0.14 * has("reserved") - 0.08 * has("shy") + if age < 12.0 { 0.35 } else if age < 19.0 { 0.10 } else { 0.0 }).clamp(0.05, 1.15);
         let seen = a.alone <= 0.0;
-        let (sat, busy) = (a.anchored, !matches!(a.plan.front(), Some(Step::Stay(Stay::Mill | Stay::Still | Stay::Watch | Stay::Mourn | Stay::Alone | Stay::Hide | Stay::Seat | Stay::Dance | Stay::Play) | Step::Wait(_) | Step::Go { .. }) | None));
+        let (sat, busy) = (a.anchored, !matches!(a.plan.front(), Some(Step::Stay(Stay::Mill | Stay::Still | Stay::Watch | Stay::Mourn | Stay::Alone | Stay::Outside | Stay::Hide | Stay::Seat | Stay::Dance | Stay::Play) | Step::Wait(_) | Step::Go { .. }) | None));
         let walking = a.vel.length() > 0.5;
         let mut v: Vec<(usize, f32)> = vec![];
         for (i, s) in SHOWS.iter().enumerate() {

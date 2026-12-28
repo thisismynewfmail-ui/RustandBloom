@@ -59,6 +59,8 @@ cogs! {
     /// a hand on the shoulder: glad of it, or not
     Touched, Shrunk,
     Fear, Pain, Yield, Threat, Beg, Pray, Lonely, Mutter, Held, Plead, Collared, Adrift,
+    /// made fast to something out in the open
+    Tied,
     // ---- what is the matter with it just now
     /// there is not much left in the cell; or it is being filled
     Low,
@@ -1268,7 +1270,7 @@ fn own_way(t: &Topic) -> Option<(Cog, Option<Seat>)> {
         Topic::Greet => Cog::Hello, Topic::Bye => Cog::Bye, Topic::Weather => Cog::Weather, Topic::Work => Cog::Work, Topic::Small => Cog::Small, Topic::Feeling => Cog::Mood, Topic::Dream => Cog::Dream, Topic::Thanks => Cog::Thanks,
         Topic::Agree => Cog::Yes, Topic::Refuse | Topic::NoCoat | Topic::Flirt => Cog::No, Topic::Sorry => Cog::Sorry, Topic::Laugh => Cog::Laugh, Topic::Joke => Cog::Joke, Topic::Compliment => Cog::Praise, Topic::Comfort | Topic::Safe => Cog::Comfort,
         Topic::Insult => Cog::Insult, Topic::Town => Cog::Town, Topic::Family => Cog::House, Topic::Fear => Cog::Fear, Topic::Pain => Cog::Pain, Topic::Yield => Cog::Yield, Topic::Threat => Cog::Threat, Topic::Beg | Topic::LendMe => Cog::Beg, Topic::Pray => Cog::Pray,
-        Topic::Lonely | Topic::Whoses => Cog::Lonely, Topic::Mutter | Topic::Leave | Topic::Nobody => Cog::Mutter, Topic::Touched(_, true) => Cog::Touched, Topic::Touched(_, false) => Cog::Shrunk, Topic::Held(_) | Topic::Shut => Cog::Held, Topic::Plea | Topic::Beseech => Cog::Plead,
+        Topic::Lonely | Topic::Whoses => Cog::Lonely, Topic::Mutter | Topic::Leave | Topic::Nobody => Cog::Mutter, Topic::Touched(_, true) => Cog::Touched, Topic::Touched(_, false) => Cog::Shrunk, Topic::Held(_) | Topic::Shut => Cog::Held, Topic::Tethered(4) => Cog::Plead, Topic::Tethered(_) => Cog::Tied, Topic::Plea | Topic::Beseech => Cog::Plead,
         Topic::Sell => Cog::Serve,
         Topic::Collared(_) => Cog::Collared, Topic::Loosed(_) => Cog::Shrunk, Topic::Adrift => Cog::Adrift, Topic::Need | Topic::Hunger => Cog::Low, Topic::InLine => Cog::Small, Topic::Freed => Cog::Laugh,
         Topic::Burst(f, _) => match *f { "fear" => Cog::Fear, "pain" => Cog::Pain, _ => Cog::Mood },

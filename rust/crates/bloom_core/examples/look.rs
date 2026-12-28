@@ -418,7 +418,7 @@ fn main() {
             for t in list("tier", "2") {
                 for s in list("seed", "1") {
                     if !builds(c, a) { continue }
-                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0, look, wear: num("wear", 0.0) as u8 }));
+                    plans.push((plans.len(), plan::Order { arch: a, culture: c, tier: t, seed: s as u64, attached: [false; 4], w: 0, d: 0, look, wear: num("wear", 0.0) as u8, fit: None }));
                 }
             }
         }
@@ -446,7 +446,7 @@ fn main() {
             x += w + 0.7;
             deep = deep.max(d);
         }
-        let mut p = plan::build(&plan::Order { arch: COTTAGE, culture: 0, tier: 1, seed: 1, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
+        let mut p = plan::build(&plan::Order { arch: COTTAGE, culture: 0, tier: 1, seed: 1, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
         let (w, d) = (wide.ceil() as i32 + 1, (z + deep).ceil() as i32 + 2);
         p.c = bloom_core::civ::canvas::Canvas::new(w, d, 6, 1);
         let floor = match opt("ground").as_deref() { Some("paved") => PAVER, Some("asphalt") => ASPHALT, _ => CONCRETE_DARK };

@@ -7,7 +7,7 @@ render_mode cull_disabled, skip_vertex_transform, specular_disabled, ambient_lig
 // the middle of this piece, and how large that is, [3] where. Custom: born, which one, the light of its cell (sky, red,
 // green, blue, four bits each), what (`LEFT` in `blaze.rs`). Colour: that of the block, and seconds until it is gone
 uniform float clock = 0.0;
-global uniform vec3 sky_ambient;
+#include "res://shaders/light.gdshaderinc"
 #include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 lit;
@@ -16,12 +16,8 @@ varying flat vec3 mid; // the middle of the mark along both sides, and half its 
 varying vec2 spot;     // in the world, along both sides
 varying vec3 here;     // and altogether
 varying vec3 dye;
+varying vec3 amb;
 
-float hash12(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
 float lump(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
@@ -61,6 +57,7 @@ void vertex() {
 	spot = vec2(dot(w, a), dot(w, b));
 	here = w;
 	dye = COLOR.rgb;
+	amb = light_on(lit, n, 1.0);
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;
 	NORMAL = (VIEW_MATRIX * vec4(n, 0.0)).xyz;
 }
@@ -166,6 +163,11 @@ void fragment() {
 	// and in the end a square at a time
 	if (a < 0.0 || hash12(cell + s + 3.0) < smoothstep(own.w * 0.8, own.w, age)) discard;
 	ALBEDO = c;
-	EMISSION = c * (sky_ambient * lit.a + lit.rgb * 1.12 + vec3(0.013, 0.015, 0.021)) + hot;
+	EMISSION = c * amb + hot;
 	ALPHA = a;
+}
+
+void light() {
+	// (nothing throws a shadow on it: it goes by how much of the sky there is over it)
+	DIFFUSE_LIGHT += LIGHT_COLOR / PI * max(dot(NORMAL, LIGHT), 0.0) * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? smoothstep(0.80, 0.93, lit.a) : 1.0);
 }

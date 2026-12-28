@@ -115,15 +115,14 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
                 let b = g.map.biome_at(wx as f32, wz as f32);
                 let s = g.over.as_ref().and_then(|o| o.paint(wx as f32, wz as f32)).unwrap_or_else(|| g.skin(wx, wz, h, w, slope, b).0);
                 let (c, k) = paint(s);
-                // mottling, so far fields are not a flat colour
-                let v = 0.94 + 0.04 * (hash01(3, &[(wx / step / 3) as i64, (wz / step / 3) as i64]) * 4.0).floor();
+                // (what keeps a far field from being one flat colour is laid over it by the shader, or no two squares could be one)
                 // coarser land steps in taller courses, which also merges into fewer faces
                 let q = [2, 4, 8][level];
-                let (mut c, mut k, mut h) = (c.scale(v), k, h);
+                let (mut c, mut k, mut h) = (c, k, h);
                 if level == 2 {
                     // nobody can tell one tree from another out there, but a wood is still dark, and stands higher
                     if let Some((leaf, top)) = canopy(g, wx, wz, step) {
-                        (c, k) = (tex::mean(tex::id(leaf)).scale(0.74 * v), if tinted(leaf) { LEAFY } else { PLAIN });
+                        (c, k) = (tex::mean(tex::id(leaf)).scale(0.74), if tinted(leaf) { LEAFY } else { PLAIN });
                         h += (top * 0.6) as i32;
                     }
                 }
@@ -131,41 +130,55 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
             };
         }
     }
-    // tops, merged along rows; walls where a neighbour is lower
+    // tops, in areas as large as they go; walls where a neighbour is lower, as long as they go
     let st = step as f32;
+    let mut done = vec![false; (n + 2) * (n + 2)];
     for z in 1..=n {
-        let mut x = 1;
-        while x <= n {
-            let c = cells[at(x, z)];
-            let mut e = x + 1;
-            while e <= n && cells[at(e, z)] == c {
-                e += 1;
-            }
-            let (x0, x1) = ((x - 1) as f32 * st, (e - 1) as f32 * st);
-            let (z0, z1) = ((z - 1) as f32 * st, z as f32 * st);
-            let y = c.y as f32;
-            m.quad([[x1, y, z1], [x1, y, z0], [x0, y, z0], [x0, y, z1]], [0.0, 1.0, 0.0], c.c, c.k);
-            x = e;
-        }
         for x in 1..=n {
-            let c = cells[at(x, z)];
-            if c.k == WATERY {
+            if done[at(x, z)] {
                 continue;
             }
-            let (x0, x1) = ((x - 1) as f32 * st, x as f32 * st);
-            let (z0, z1) = ((z - 1) as f32 * st, z as f32 * st);
+            let c = cells[at(x, z)];
+            let fits = |done: &[bool], x: usize, z: usize| !done[at(x, z)] && cells[at(x, z)] == c;
+            let e = (x..=n).take_while(|e| fits(&done, *e, z)).count() + x;
+            let f = (z..=n).take_while(|f| (x..e).all(|q| fits(&done, q, *f))).count() + z;
+            for k in z..f {
+                done[at(x, k)..at(e, k)].fill(true);
+            }
+            let (x0, x1, z0, z1) = ((x - 1) as f32 * st, (e - 1) as f32 * st, (z - 1) as f32 * st, (f - 1) as f32 * st);
             let y = c.y as f32;
-            let side = if c.k == GRASSY { (tex::mean(tex::id("dirt")).lerp(c.c, 0.35), PLAIN) } else { (c.c.scale(0.92), c.k) };
-            let mut wall = |o: Cell, p: [[f32; 2]; 2], nn: [f32; 3]| {
-                if o.y < c.y {
-                    let b = o.y as f32;
-                    m.quad([[p[0][0], y, p[0][1]], [p[0][0], b, p[0][1]], [p[1][0], b, p[1][1]], [p[1][0], y, p[1][1]]], nn, side.0, side.1);
+            m.quad([[x1, y, z1], [x1, y, z0], [x0, y, z0], [x0, y, z1]], [0.0, 1.0, 0.0], c.c, c.k);
+        }
+    }
+    let side = |c: Cell| if c.k == GRASSY { (tex::mean(tex::id("dirt")).lerp(c.c, 0.35), PLAIN) } else { (c.c.scale(0.92), c.k) };
+    for (turn, back) in [(false, true), (false, false), (true, true), (true, false)] {
+        for i in 1..=n {
+            let mut j = 1;
+            while j <= n {
+                // the square itself, and the one it looks out over
+                let pair = |j: usize| {
+                    let o = if back { i - 1 } else { i + 1 };
+                    if turn { (cells[at(i, j)], cells[at(o, j)]) } else { (cells[at(j, i)], cells[at(j, o)]) }
+                };
+                let (c, o) = pair(j);
+                if c.k == WATERY || o.y >= c.y {
+                    j += 1;
+                    continue;
                 }
-            };
-            wall(cells[at(x, z - 1)], [[x1, z0], [x0, z0]], [0.0, 0.0, -1.0]);
-            wall(cells[at(x, z + 1)], [[x0, z1], [x1, z1]], [0.0, 0.0, 1.0]);
-            wall(cells[at(x - 1, z)], [[x0, z0], [x0, z1]], [-1.0, 0.0, 0.0]);
-            wall(cells[at(x + 1, z)], [[x1, z1], [x1, z0]], [1.0, 0.0, 0.0]);
+                let e = (j..=n).take_while(|e| { let (d, p) = pair(*e); d == c && p.y == o.y }).count() + j;
+                let (a0, a1) = ((j - 1) as f32 * st, (e - 1) as f32 * st);
+                let q = if back { (i - 1) as f32 * st } else { i as f32 * st };
+                let (y, b) = (c.y as f32, o.y as f32);
+                let (p, nn) = match (turn, back) {
+                    (false, true) => ([[a1, q], [a0, q]], [0.0, 0.0, -1.0]),
+                    (false, false) => ([[a0, q], [a1, q]], [0.0, 0.0, 1.0]),
+                    (true, true) => ([[q, a0], [q, a1]], [-1.0, 0.0, 0.0]),
+                    (true, false) => ([[q, a1], [q, a0]], [1.0, 0.0, 0.0]),
+                };
+                let s = side(c);
+                m.quad([[p[0][0], y, p[0][1]], [p[0][0], b, p[0][1]], [p[1][0], b, p[1][1]], [p[1][0], y, p[1][1]]], nn, s.0, s.1);
+                j = e;
+            }
         }
     }
     // Finer land replaces this tile square by square. Along every line where that can
@@ -199,11 +212,12 @@ pub fn build(g: &Generator, level: usize, tx: i32, tz: i32) -> FarMesh {
     trees(g, level, ox, oz, &mut m);
     let mut v = Vec::new();
     for w in g.map.sights(ox, oz, ox + size - 1, oz + size - 1) {
-        // each landmark is drawn by the one tile its middle stands in
-        if (ox..ox + size).contains(&w.x) && (oz..oz + size).contains(&w.z) {
-            super::wonders::outline(&g.map, w, &mut v);
-        }
+        super::wonders::outline(&g.map, w, &mut v);
     }
+    // each piece of a landmark is drawn by the one tile its middle stands in: a tile goes when the land it lies on has come, and what
+    // reached out of it would go too
+    let within = |lo: f32, hi: f32, o: i32| ((lo + hi) * 0.5 >= o as f32) && ((lo + hi) * 0.5 < (o + size) as f32);
+    v.retain(|b| within(b.lo[0], b.hi[0], ox) && within(b.lo[2], b.hi[2], oz));
     if let Some(o) = &g.over {
         o.skyline(ox as f32, oz as f32, (ox + size) as f32, (oz + size) as f32, level as u8, &mut v);
     }

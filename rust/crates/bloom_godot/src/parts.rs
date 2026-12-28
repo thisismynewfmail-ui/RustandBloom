@@ -367,6 +367,8 @@ impl Bit {
     fn cell(&mut self, v: Vector4) {
         if let Some(n) = &mut self.node {
             n.set_instance_shader_parameter("cell_light", &v.to_variant());
+            // (is the sun on it? Under a roof nothing of its own shadow is let off)
+            n.set_instance_shader_parameter("lamp_from", &Vector4::new(0.0, 0.0, 0.0, if v.w > 0.96 { 1.0 } else { 0.0 }).to_variant());
         }
     }
 }
@@ -420,9 +422,9 @@ impl Pegs {
             let pos: Vec3 = q.pos.into();
             let c = (pos + Vec3::Y * 0.6).floor().as_ivec3();
             let l = store.light(c.x, c.y, c.z);
-            // (lamps would make them brighter than the wall behind them: as `fx.gd` has it for whatever lies about)
-            let lamp = |s: u32| { let v = (l >> s & 15) as f32 / 15.0; 0.9 * v / (3.4 - 2.4 * v) };
-            let light = Vector4::new(lamp(8), lamp(4), lamp(0), (l >> 12 & 15) as f32 / 15.0);
+            // (the plain levels, as for whatever lies about and for weapons on a rack: what the eye makes of them the shader knows)
+            let level = |s: u32| (l >> s & 15) as f32 / 15.0;
+            let light = Vector4::new(level(8), level(4), level(0), level(12));
             match self.up.get_mut(&q.id).filter(|h| h.q.kind == q.kind && h.q.pos == q.pos) {
                 Some(h) => {
                     h.wanted = true;

@@ -3,6 +3,7 @@
 //! The screen never waits for it: each step leaves a snapshot behind, and anything the
 //! player does is handed over between steps.
 
+use crate::laps::Gate;
 use bloom_core::anim::servo::Make;
 use bloom_core::body::build::PersonLook;
 use bloom_core::droid::code::Cast as Boards;
@@ -15,7 +16,7 @@ use bloom_core::life::person::Id;
 use bloom_core::life::stage::{Event, Puppet, Stage, You};
 use bloom_core::time::Clock;
 use parking_lot::Mutex;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -29,6 +30,10 @@ pub struct Out {
     pub puppets: Vec<Puppet>,
     pub beasts: Vec<Shape>,
     pub events: Vec<Event>,
+    /// Columns that have to be lit again, and pieces of columns that only look different now. Every one of them, however many
+    /// that is: nothing else would ever have them drawn again.
+    pub ground: FxHashSet<(i32, i32)>,
+    pub pieces: FxHashSet<(i32, i32, i32)>,
     pub looks: Vec<(Id, u64, PersonLook)>,
     pub clock: Option<Clock>,
     /// who is on a chain, and how hard they are leaning on it
@@ -50,7 +55,7 @@ pub struct Out {
 }
 
 pub struct Sim {
-    pub stage: Mutex<Stage>,
+    pub stage: Gate<Stage>,
     pub you: Mutex<You>,
     pub out: Mutex<Out>,
     pub stop: AtomicBool,
@@ -66,7 +71,7 @@ pub struct Sim {
 impl Sim {
     pub fn start(stage: Stage) -> Arc<Sim> {
         let s = Arc::new(Sim {
-            stage: Mutex::new(stage),
+            stage: Gate::new(stage),
             you: Mutex::default(),
             out: Mutex::default(),
             stop: AtomicBool::new(false),
@@ -92,6 +97,12 @@ impl Sim {
         while !self.stop.load(Relaxed) {
             let speed = self.speed();
             if self.paused.load(Relaxed) || speed <= 0.0 {
+                {
+                    // (somebody may look about in it all the same, and before a world is entered it stands still as well)
+                    let mut st = self.stage.lock();
+                    st.you.pos = self.you.lock().pos;
+                    st.new_ground();
+                }
                 std::thread::sleep(Duration::from_millis(8));
                 due = Instant::now();
                 continue;
@@ -186,7 +197,15 @@ impl Sim {
         o.seq += 1;
         o.puppets = v;
         o.beasts = beasts;
-        o.events.append(&mut st.events);
+        for e in st.events.drain(..) {
+            match e {
+                // (a night's work of two crews is thousands of blocks, and light reaches 15 of them: up to four columns each)
+                Event::Block { x, z, .. } => o.ground.extend([(0, 0), (-15, 0), (15, 0), (0, -15), (0, 15), (-15, -15), (15, 15), (-15, 15), (15, -15)].map(|(a, b)| ((x + a) >> 5, (z + b) >> 5))),
+                // (and what is at the top of its piece may reach into the next one)
+                Event::Door { x, y, z } => o.pieces.extend([y, y + 1].map(|y| (x >> 5, y >> 5, z >> 5))),
+                e => o.events.push(e),
+            }
+        }
         if o.events.len() > 600 {
             let n = o.events.len() - 600;
             o.events.drain(..n);

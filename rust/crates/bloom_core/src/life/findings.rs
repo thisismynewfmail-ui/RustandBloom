@@ -7,7 +7,8 @@
 //! handset, tells the town, and then it is a find like any other (`trek`); a baker who saw it can only tell people,
 //! and sooner or later tells somebody who goes out for a living.
 //!
-//! Nobody is told what is there. A line of sight has to end on it.
+//! Nobody is told what is there. A line of sight has to end on it, there has to be light on it, and it has to be the land's: the
+//! lamp by somebody's door is no find.
 
 use super::live::*;
 use super::mind::Goal;
@@ -22,14 +23,17 @@ use crate::anim::clip::Act;
 use crate::time::HOUR;
 use crate::world::block::{f, fast, id, passable, Kind, AIR};
 use crate::world::chunk::Reader;
+use crate::world::gen::Generator;
 use crate::world::map::{mi, MAP};
 use glam::{IVec3, Vec3};
 
-/// Lines of sight to one look, and how far they go, metres.
+/// Lines of sight to one look, and how far they go by day, metres.
 const LINES: usize = 4;
 const REACH: f32 = 34.0;
 /// Smoke, and things that stand against the sky, are seen from further.
 const FAR: f32 = 150.0;
+/// So much of the way to them is gone over block by block, for whatever stands there. After that it is the hills that count.
+const NEAR: f32 = 60.0;
 
 /// What the eyes rest on, for as long as they do.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +71,25 @@ fn flat(a: [i32; 3], b: [i32; 3]) -> f32 {
 fn same(sort: Sort, a: [i32; 3], other: Sort, b: [i32; 3]) -> bool {
     sort == other && flat(a, b) < if matches!(sort, Sort::Ore | Sort::Gems) { 12.0 } else if sort == Sort::Cave { 30.0 } else { 90.0 }
 }
+/// Is it among what a town has been told of?
+fn among(finds: &[Find], sort: Sort, at: [i32; 3], place: u16) -> bool {
+    finds.iter().any(|f| same(sort, at, f.sort, f.at) || place != 0 && f.place == place)
+}
+/// Has somebody got this in their head already, whether they stood in front of it or were told?
+fn minds(p: &Person, code: u32, at: [i32; 3]) -> bool {
+    p.haunts.iter().any(|h| h.what == About::Sight(code) && (h.at[0] - at[0] as f32).hypot(h.at[2] - at[2] as f32) < 30.0)
+}
+
+/// How much light there is on a spot, 0..1: its share of the day, or a lamp, if that is more.
+fn lit(r: &mut Reader, c: IVec3, sun: f32) -> f32 {
+    let l = r.light(c.x, c.y, c.z);
+    let lamp = (l >> 8 & 15).max(l >> 4 & 15).max(l & 15);
+    ((l >> 12) as f32 * sun).max(lamp as f32) / 15.0
+}
+/// What is left of the distance one sees by day, by so much light: the measure that goes for people too (`clarity`).
+fn sees(light: f32) -> f32 {
+    0.22 + 0.78 * light
+}
 
 impl Stage {
     /// One look about. Costs a few lines of sight, and only if somebody has the time for it.
@@ -88,6 +111,7 @@ impl Stage {
         let store = self.store.clone();
         let mut r = Reader::new(&store);
         let (eye, yaw) = (a.eye(), a.yaw + a.head);
+        let sun = self.soc.clock.sun_height().clamp(0.03, 1.0);
         let mut best: Option<(f32, Sight, Vec3)> = None;
         let mut take = |s: Sight, c: Vec3| {
             if best.as_ref().is_none_or(|b| s.worth.abs() > b.0) {
@@ -99,11 +123,15 @@ impl Stage {
             let wide = if k % 2 == 0 { 0.7 } else { 1.4 };
             let d = dir_of(yaw + a.rng.range(-wide, wide)) + Vec3::Y * a.rng.range(-0.45, 0.14);
             let Some(h) = space::cast(&mut r, eye, d, REACH, false) else { continue };
-            if let Some((s, c)) = lode(&mut r, IVec3::new(h.cell.0, h.cell.1, h.cell.2)) {
+            let (hit, last) = (IVec3::new(h.cell.0, h.cell.1, h.cell.2), (eye + d.normalize_or_zero() * (h.dist - 0.3)).floor().as_ivec3());
+            // by night one makes out what is close by, or has a lamp on it
+            let light = lit(&mut r, last, sun);
+            let ore = if h.dist < REACH * sees(light) { lode(&mut r, hit).filter(|(s, _)| !self.soc.built(s.at[0], s.at[2])) } else { None };
+            if let Some((s, c)) = ore {
                 take(s, c);
-            } else if h.dist > 3.0 {
-                let last = (eye + d.normalize_or_zero() * (h.dist - 0.3)).floor().as_ivec3();
-                if let Some((s, c)) = self.mouth(&mut r, eye, IVec3::new(h.cell.0, h.cell.1, h.cell.2), last) {
+            } else if h.dist > 3.0 && h.dist < REACH * sees(light.max(sun)) {
+                // (a hole is dark by itself: what shows it is the daylight round about)
+                if let Some((s, c)) = self.mouth(&mut r, eye, hit, last) {
                     take(s, c);
                 }
             }
@@ -111,20 +139,20 @@ impl Stage {
         if a.rng.chance(0.4) {
             // and up, to where the hills are
             let ti = self.soc.p(a.id).town as usize;
-            for s in self.soc.landmarks(ti, a.pos.x as i32, a.pos.z as i32, FAR) {
+            for s in self.soc.landmarks(ti, a.pos.x as i32, a.pos.z as i32, FAR * sees(sun)) {
                 let y = if s.at[1] > 0 { s.at[1] as f32 + 7.0 } else { self.soc.land.map.ground(s.at[0] as f32, s.at[2] as f32).0 + 9.0 };
                 let c = Vec3::new(s.at[0] as f32, y, s.at[2] as f32);
                 let to = c - eye;
                 let ahead = Vec3::new(to.x, 0.0, to.z).normalize_or_zero().dot(dir_of(yaw)) > 0.55;
-                // (what is close about one hides it, or nothing does)
-                if ahead && space::cast(&mut r, eye, to, to.length().min(60.0), false).is_none_or(|h| h.dist > to.length() - 14.0) {
+                // (what is close about one hides it, or a hill further off, or nothing does)
+                if ahead && space::cast(&mut r, eye, to, to.length().min(NEAR), false).is_none_or(|h| h.dist > to.length() - 14.0) && !self.soc.behind_a_hill(eye, c, &s) {
                     take(s, c);
                 }
             }
         }
         let Some((_, s, c)) = best else { return };
         // ---- is it anything to them?
-        let mine = self.soc.p(a.id).haunts.iter().any(|h| h.what == About::Sight(code(s.sort, s.item)) && (h.at[0] - s.at[0] as f32).hypot(h.at[2] - s.at[2] as f32) < 30.0);
+        let mine = minds(self.soc.p(a.id), code(s.sort, s.item), s.at);
         let old = self.soc.town_knows(self.soc.p(a.id).town as usize, &s);
         let pull = s.worth.abs() * 0.8 + keen - if old { 0.45 } else { 0.0 } - (c - eye).length() * 0.004;
         if mine || pull < 0.60 {
@@ -208,7 +236,7 @@ impl Stage {
         // the darkest of it that is in plain view: nobody knows what is under the ground they stand on
         ways.sort_by_key(|w| (w.0, (w.1 - last).abs().element_sum()));
         let c = ways.into_iter().take(5).map(|w| w.1).find(|q| space::sight(r, eye, q.as_vec3() + Vec3::splat(0.5)) > 0.3)?;
-        if self.soc.land.map_at(c.x, c.z).is_some_and(|t| t.ix(c.x, c.z).is_some_and(|i| t.hold.at(i) > 0)) {
+        if self.soc.built(c.x, c.z) {
             // somebody's cellar
             return None;
         }
@@ -245,6 +273,10 @@ impl Stage {
             return None;
         }
         let m = door.1;
+        if self.soc.built(m.x, m.z) {
+            // (or a mine: how far in it goes nobody has marked, but that somebody has been digging at the door of it)
+            return None;
+        }
         Some((Sight { sort: Sort::Cave, at: [m.x, m.y, m.z], what: "a cave that breathes".into(), worth: 0.62, item: 0, left: 0.0, place: 0 }, m.as_vec3() + Vec3::splat(0.5)))
     }
 }
@@ -290,9 +322,31 @@ fn lode(r: &mut Reader, c: IVec3) -> Option<(Sight, Vec3)> {
 }
 
 impl Society {
+    /// Has somebody built here, a town or the player? Then whatever glitters is a lamp, and whatever is black is a cellar or a heap of coal in a
+    /// yard, and none of it is the land's.
+    fn built(&self, x: i32, z: i32) -> bool {
+        self.land.neighbour(u16::MAX, x, z) || self.is_yours(x, z)
+    }
+    /// Does a hill stand in front of something, further off than it is gone over block by block? Its own ground hides nothing: whoever sees the
+    /// side of a burning mountain sees the mountain, and of a town the first roofs will do.
+    fn behind_a_hill(&self, eye: Vec3, c: Vec3, s: &Sight) -> bool {
+        let far = (c - eye).length();
+        let g = Generator { map: self.land.map.clone(), over: Some(self.land.clone()) };
+        let town = (s.place as usize).checked_sub(1).and_then(|i| self.land.towns.get(i));
+        let own = |x: i32, z: i32| match town {
+            Some(t) => t.ix(x, z).is_some_and(|i| t.hold.at(i) > 0),
+            None => self.land.map.sight_at(x, z, 0).is_some_and(|w| (w.x, w.z) == (s.at[0], s.at[2])),
+        };
+        (0..).map(|k: i32| NEAR + k as f32 * 8.0).take_while(|d| *d < far - 14.0).any(|d| {
+            let p = eye.lerp(c, d / far);
+            let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
+            g.height(x, z).0 as f32 + 1.0 > p.y && !own(x, z)
+        })
+    }
+
     /// Does the town know of this already?
     pub(super) fn town_knows(&self, ti: usize, s: &Sight) -> bool {
-        self.towns.get(ti).is_some_and(|t| t.finds.iter().any(|f| same(s.sort, s.at, f.sort, f.at) || s.place != 0 && f.place == s.place))
+        self.towns.get(ti).is_some_and(|t| among(&t.finds, s.sort, s.at, s.place))
     }
 
     /// Somebody has seen something with their own eyes. A party keeps it for the notebook, and anybody else until they
@@ -313,16 +367,22 @@ impl Society {
             }
             return;
         }
-        if self.unsaid.iter().filter(|u| u.0 == id).count() >= 3 {
-            // the oldest of it was not that much
-            if let Some(i) = self.unsaid.iter().position(|u| u.0 == id) {
-                self.unsaid.remove(i);
-            }
-        }
+        self.to_tell(id, f);
+    }
+
+    /// One more thing for somebody to tell, seen or heard of. Nobody carries more than three of them about, and the dead carry none.
+    fn to_tell(&mut self, id: Id, f: Find) {
+        let people = &self.people;
+        // (the oldest of it was not that much)
+        let mut over = (self.unsaid.iter().filter(|u| u.0 == id).count() + 1).saturating_sub(3);
+        self.unsaid.retain(|(w, _)| {
+            let out = *w == id && over > 0;
+            over -= out as usize;
+            !out && people.get(*w as usize).is_some_and(|p| p.alive())
+        });
         self.unsaid.push((id, f));
-        if self.unsaid.len() > 400 {
-            self.unsaid.remove(0);
-        }
+        let k = self.unsaid.len().saturating_sub(400);
+        self.unsaid.drain(..k);
     }
 
     /// Whoever has something to tell, and is somebody people listen to about such things, tells it: at home, or into a
@@ -340,6 +400,10 @@ impl Society {
         let rings = p.bag.count(super::item::HANDSET) > 0;
         let goes = matches!(p.role, Role::Miner | Role::Explorer | Role::Hunter | Role::Woodcutter | Role::Mayor | Role::Clerk | Role::Guard);
         let home = self.land.town_at(at[0] as i32, at[2] as i32).is_some_and(|t| t.place as usize == ti);
+        // what the town knows by now is nothing to tell, whoever it was that brought it home and whatever trade one has
+        if let Some(t) = self.towns.get(ti) {
+            self.unsaid.retain(|(w, f)| *w != id || !among(&t.finds, f.sort, f.at, f.place));
+        }
         // (nobody is stopped in the street in the first minute of it)
         let ripe = |f: &Find| self.clock.t - f.t > 0.05 * HOUR;
         if ti >= self.towns.len() || self.trek_of(id).is_some() || !(goes && home || rings) || !self.unsaid.iter().any(|u| u.0 == id && ripe(&u.1)) {
@@ -351,6 +415,9 @@ impl Society {
         for (_, f) in Vec::from(mine) {
             let s = Sight { sort: f.sort, at: f.at, what: f.what.clone(), worth: f.worth, item: f.item, left: f.left, place: f.place };
             if !self.town_knows(ti, &s) {
+                // (and nobody else of the place need bring it home any more)
+                let people = &self.people;
+                self.unsaid.retain(|(w, q)| people.get(*w as usize).is_none_or(|p| p.town as usize != ti) || !same(f.sort, f.at, q.sort, q.at));
                 self.reported(ti, f, !home);
                 n += 1;
             }
@@ -358,15 +425,18 @@ impl Society {
         n
     }
 
-    /// Something one of them saw and the other has not heard of: now both have something to tell.
+    /// Something one of them saw and the other has not heard of: now both have something to tell. What the whole town knows is no news, and
+    /// nobody is told a thing twice.
     pub(super) fn pass_on(&mut self, a: Id, b: Id) -> Option<Haunt> {
-        let (ta, tb) = (self.p(a).town as usize, self.p(b).town as usize);
-        if ta != tb || !self.p(b).adult(&self.clock) {
+        let (p, q) = (self.p(a), self.p(b));
+        if p.town != q.town || !q.adult(&self.clock) {
             return None;
         }
-        let f = self.unsaid.iter().find(|(w, f)| *w == a && !self.unsaid.iter().any(|(o, q)| *o == b && same(f.sort, f.at, q.sort, q.at))).map(|u| u.1.clone())?;
+        let town = self.towns.get(p.town as usize);
+        let news = |f: &Find| town.is_none_or(|t| !among(&t.finds, f.sort, f.at, f.place)) && !minds(q, code(f.sort, f.item), f.at) && !self.unsaid.iter().any(|(o, u)| *o == b && same(f.sort, f.at, u.sort, u.at));
+        let f = self.unsaid.iter().find(|(w, f)| *w == a && news(f)).map(|u| u.1.clone())?;
         let h = Haunt { worth: f.worth, ..Haunt::new(About::Sight(code(f.sort, f.item)), None, [f.at[0] as f32 + 0.5, f.at[1] as f32, f.at[2] as f32 + 0.5], self.clock.t) };
-        self.unsaid.push((b, f));
+        self.to_tell(b, f);
         Some(h)
     }
 
@@ -388,8 +458,9 @@ pub(super) mod tests {
     use super::super::person::PLAYER;
     use super::super::society::tests::world;
     use super::*;
-    use crate::world::block::{ORE_GOLD, STONE};
-    use crate::world::chunk::{ColRef, Column, Store};
+    use crate::civ::town::Town;
+    use crate::world::block::{CRYSTAL_BLUE, GRASS, ORE_COAL, ORE_COPPER, ORE_GOLD, STONE};
+    use crate::world::chunk::{ix, ColRef, Column, Store};
     use crate::world::light;
     use std::sync::Arc;
 
@@ -404,7 +475,7 @@ pub(super) mod tests {
             for x in -3..=3 {
                 let mut c = Column::empty(x, z);
                 for i in 0..1024 {
-                    c.set(i & 31, 63, i >> 5, crate::world::block::GRASS);
+                    c.set(i & 31, 63, i >> 5, GRASS);
                     let (wx, wz) = (x * 32 + (i & 31), z * 32 + (i >> 5));
                     if (10..26).contains(&wz) && (-60..60).contains(&wx) {
                         for y in 64..70 {
@@ -435,12 +506,19 @@ pub(super) mod tests {
         Arc::new(s)
     }
 
-    /// Walk somebody along the bank and see what they make of it.
+    /// Somebody grown whom nothing keeps from a walk, without a handset, and with at least so much of an eye for what is new.
+    fn idler(st: &Stage, novelty: f32) -> Id {
+        let clock = st.soc.clock;
+        (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() && p.bag.count(crate::life::item::HANDSET) == 0 && p.nature().temper.novelty > novelty }).expect("somebody")
+    }
+
+    /// Walk somebody along the bank at noon and see what they make of it.
     fn walk_past(role: Role, what: Bank) -> (Stage, Id, Vec<String>) {
         let mut st = Stage::new(world(5), bank(what));
         st.soc.pace = 0.0;
+        st.soc.clock.t += 5.0 * HOUR;
         let clock = st.soc.clock;
-        let who = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && !p.made() && p.adult(&clock) && p.role != Role::Stock && p.plight.is_none() && p.follows == 0 && st.soc.trek_of(*i).is_none() && p.bag.count(crate::life::item::HANDSET) == 0 }).expect("somebody");
+        let who = idler(&st, f32::MIN);
         st.soc.p_mut(who).role = role;
         st.soc.errands[who as usize] = Some(super::super::mind::Errand { goal: Goal::Stroll, lot: None, spot: u16::MAX, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 600.0, from: [-14.0, 64.0, 4.0], to: [26.0, 64.0, 4.0], why: "to get out for a bit".into(), task: 0, haste: false });
         let mut l = Live::new(who, Vec3::new(-14.0, 64.0, 4.0), yaw_of(Vec3::X), 1.7, 9);
@@ -455,6 +533,10 @@ pub(super) mod tests {
             // (`sit_in` moves them and has no eyes; a whole `tick` would take them off the stage, with nobody there to see them)
             let mut a = st.live[0].take().expect("on the stage");
             st.notice(&mut a, &[], 0.05);
+            // (and they look about them far more than anybody does: it is not their luck that is tried here)
+            if a.say.is_none() {
+                st.gaze_over(&mut a);
+            }
             st.live[0] = Some(a);
             st.sit_in(0.05);
             let a = st.get(who).expect("on the stage");
@@ -517,7 +599,163 @@ pub(super) mod tests {
         assert!(!st.soc.p(who).haunts.iter().any(|h| matches!(h.what, About::Sight(_))), "made a cave out of a nook; said {said:?}");
     }
 
-    /// A baker does not go to the council about it. She tells people, and one of them goes out for a living.
+    /// Somebody stands at a spot and lets their eyes go, until something stops them or they have had every chance.
+    fn stare(st: &mut Stage, who: Id, at: Vec3, to: Vec3) -> Option<Spotted> {
+        st.soc.p_mut(who).haunts.clear();
+        st.soc.unsaid.clear();
+        let mut a = Live::new(who, at, yaw_of(to - at), 1.7, 9);
+        for _ in 0..900 {
+            st.looks = 1;
+            st.gaze_over(&mut a);
+            if a.spotted.is_some() {
+                break;
+            }
+        }
+        a.spotted
+    }
+
+    /// Level grass in full daylight round a spot, and on it whatever is put there.
+    fn green(x: i32, z: i32, put: &[([i32; 3], u16)]) -> Arc<Store> {
+        let s = Store::default();
+        for k in 0..49 {
+            let (cx, cz) = ((x >> 5) + k % 7 - 3, (z >> 5) + k / 7 - 3);
+            let mut c = Column::empty(cx, cz);
+            for i in 0..1024 {
+                c.set(i & 31, 63, i >> 5, GRASS);
+            }
+            for (q, b) in put.iter().filter(|q| (q.0[0] >> 5, q.0[2] >> 5) == (cx, cz)) {
+                c.set(q[0] & 31, q[1], q[2] & 31, *b);
+            }
+            c.rebuild_top();
+            s.insert(c);
+        }
+        Arc::new(s)
+    }
+
+    /// The middle of the first plot of a place.
+    fn doorstep(t: &Town) -> (i32, i32) {
+        let l = &t.lots[0].stand;
+        let (w, d) = l.span();
+        (l.x + w / 2, l.z + d / 2)
+    }
+
+    /// In the dark nobody makes out what is twenty metres off, unless there is a lamp on it. What people have built of, or have lying in the
+    /// yard, is no find. And a landmark with a ridge in front of it is not seen, however far the ridge is from whoever looks; but nothing stands in
+    /// its own way.
+    #[test]
+    fn eyes_go_no_further_than_the_light_and_the_land_let_them() {
+        let mut st = Stage::new(world(5), bank(Bank::Shows));
+        let who = idler(&st, 0.0);
+        st.soc.p_mut(who).role = Role::Miner;
+        let seven = st.soc.clock.t;
+        let (noon, night) = (seven + 5.0 * HOUR, seven + 19.0 * HOUR);
+        // ---- twenty metres from the bank, and looking at it
+        let (at, to) = (Vec3::new(7.5, 64.0, -10.5), Vec3::new(7.5, 64.0, 10.0));
+        let gold = |s: Option<Spotted>| s.is_some_and(|s| s.sort == Sort::Gems);
+        st.soc.clock.t = noon;
+        assert!(gold(stare(&mut st, who, at, to)), "stands before it at noon and sees nothing");
+        st.soc.clock.t = night;
+        assert_eq!(stare(&mut st, who, at, to), None, "makes out gold at two in the morning");
+        assert!(gold(stare(&mut st, who, Vec3::new(7.5, 64.0, 5.5), to)), "does not see what is in front of their nose");
+        {
+            let c = st.store.col(0, 0).expect("ground");
+            let mut c = c.write();
+            for i in 0..7 * 5 * 3 {
+                c.light[2].set(ix(4 + i % 7, 64 + i / 7 % 5, 7 + i / 35), 0x0DB7);
+            }
+        }
+        assert!(gold(stare(&mut st, who, at, to)), "does not see it by a lamp either");
+        // a hole in it is dark by day as well, and seen
+        (st.store, st.space) = (bank(Bank::Hollow), Default::default());
+        assert_eq!(stare(&mut st, who, at, to), None, "a black hole, in the black");
+        st.soc.clock.t = noon;
+        assert!(stare(&mut st, who, at, to).is_some_and(|s| s.sort == Sort::Cave), "stands before a cave and sees none");
+        // (unless the player has been digging at the door of it: how deep a mine goes nobody has marked)
+        st.soc.mine.extend([(6 >> 2, 10 >> 2), (8 >> 2, 10 >> 2)]);
+        assert_eq!(stare(&mut st, who, at, to), None, "the player's own mine is a find");
+        st.soc.mine.clear();
+        // (which it is from the first blow, also in the side of a cliff)
+        (st.store, st.space) = (bank(Bank::Hides), Default::default());
+        assert!(st.smash((20, 65, 10), PLAYER, false) && st.smash((20, 65, 13), PLAYER, false));
+        assert!(st.soc.is_yours(20, 10) && !st.soc.is_yours(20, 13));
+        st.soc.mine.clear();
+
+        // ---- a post of crystal and a heap of coal on somebody's ground, in a place with nothing else to be seen from it
+        let land = st.soc.land.clone();
+        let ti = (0..land.towns.len()).find(|i| {
+            let t = &land.towns[*i];
+            if t.lots.is_empty() {
+                return false;
+            }
+            let (x, z) = doorstep(t);
+            (0..15).all(|k| t.ix(x + k % 5, z + k / 5).is_some_and(|k| t.hold.at(k) > 0)) && st.soc.landmarks(*i, x, z, FAR + 20.0).is_empty()
+        }).expect("a place by itself");
+        st.soc.p_mut(who).town = ti as u16;
+        st.soc.towns[ti].finds.clear();
+        let t = land.towns[ti].clone();
+        let (x, z) = doorstep(&t);
+        let mut v: Vec<([i32; 3], u16)> = (64..67).map(|y| ([x, y, z], CRYSTAL_BLUE)).collect();
+        v.extend([(3, 64, 1), (4, 64, 1), (3, 65, 1), (3, 64, 2)].map(|(a, y, b)| ([x + a, y, z + b], ORE_COAL)));
+        (st.store, st.space) = (green(x, z, &v), Default::default());
+        let (at, to) = (Vec3::new(x as f32 + 0.5, 64.0, z as f32 - 11.5), Vec3::new(x as f32 + 0.5, 64.0, z as f32));
+        assert_eq!(stare(&mut st, who, at, to), None, "the lamp by somebody's door is a find");
+        // the same where nobody has built anything
+        for i in 0..41 * 41 {
+            if let Some(k) = t.ix(x + i % 41 - 20, z + i / 41 - 20) {
+                t.hold.set(k, 0);
+            }
+        }
+        assert!(stare(&mut st, who, at, to).is_some_and(|s| matches!(s.sort, Sort::Gems | Sort::Ore)), "and out in the country it is none");
+        // what the player has built out there is on no town's map
+        st.soc.mine.extend((0..25).map(|i| ((x >> 2) + i % 5 - 2, (z >> 2) + i / 5 - 2)));
+        assert_eq!(stare(&mut st, who, at, to), None, "the lamp by the player's door is a find");
+        st.soc.mine.clear();
+
+        // ---- a landmark a hundred metres beyond its own edge, over open country and then with a ridge in between; and one that lies behind its own near
+        // side, as the middle of a burning mountain does from half way up. There is nothing at all close by
+        let g = Generator { map: land.map.clone(), over: Some(land.clone()) };
+        let grass = |x: f32, z: f32| g.height(x.floor() as i32, z.floor() as i32).0 as f32 + 1.0;
+        for before in ["nothing", "a ridge", "its own side"] {
+            let near = before == "its own side";
+            let (at, c, what) = land.map.wonders.iter().filter(|w| near || w.r <= 40).flat_map(|w| (0..16).map(move |k| (w, k))).find_map(|(w, k)| {
+                let (a, d) = (k as f32 * 0.39, if near { w.r as f32 * 0.9 + 45.0 } else { w.r as f32 + 100.0 });
+                let (x, z) = (w.x as f32 + a.cos() * d, w.z as f32 + a.sin() * d);
+                let at = Vec3::new(x, grass(x, z), z);
+                let (eye, c) = (at + Vec3::Y * 1.7 * 0.925, Vec3::new(w.x as f32, w.y as f32 + 7.0, w.z as f32));
+                // the line to it so many metres on: how high does it go over the land, and is that the thing's own ground? Past the first sixty it is well
+                // clear of the land, or under it for eight together
+                let far = (c - eye).length();
+                let on = |m: i32| eye.lerp(c, m as f32 / far);
+                let over = |m: i32| { let p = on(m); p.y - grass(p.x, p.z) };
+                let own = |m: i32| { let p = on(m); land.map.sight_at(p.x.floor() as i32, p.z.floor() as i32, 0).is_some_and(|q| (q.x, q.z) == (w.x, w.z)) };
+                let end = far as i32 - 24;
+                let fits = match before {
+                    "nothing" => (58..end + 12).all(|m| over(m) > 2.0),
+                    "a ridge" => (61..end).any(|m| (m..m + 8).all(|m| over(m) < 0.0 && !own(m))),
+                    _ => (60..end + 12).all(own) && (61..end).any(|m| (m..m + 8).all(|m| over(m) < 0.0)),
+                };
+                (fits && st.soc.landmarks(ti, x as i32, z as i32, FAR).len() == 1).then(|| (at, c, w.name()))
+            }).expect("a landmark like that");
+            let s = Store::default();
+            for k in 0..49 {
+                s.insert(Column::empty((at.x as i32 >> 5) + k % 7 - 3, (at.z as i32 >> 5) + k / 7 - 3));
+            }
+            (st.store, st.space) = (Arc::new(s), Default::default());
+            st.soc.clock.t = noon;
+            let seen = stare(&mut st, who, at, c).map(|s| s.what);
+            if before == "a ridge" {
+                assert_eq!(seen, None, "{what} is seen through a hill");
+                continue;
+            }
+            assert_eq!(seen, Some(what.clone()), "with {before} in front of it nobody sees {what}");
+            if !near {
+                st.soc.clock.t = night;
+                assert_eq!(stare(&mut st, who, at, c), None, "{what}, in the dark");
+            }
+        }
+    }
+
+    /// A baker does not go to the council about it. She tells people, and one of them goes out for a living. After that it is no news to anybody.
     #[test]
     fn it_gets_round_to_somebody_who_minds() {
         let mut s = world(5);
@@ -533,7 +771,8 @@ pub(super) mod tests {
             s.p_mut(i).ties.clear();
             s.p_mut(i).need = Default::default();
         }
-        s.saw(a, Sight { sort: Sort::Ore, at: [h.x + 900, 70, h.z], what: "a seam of iron in the rock".into(), worth: 0.8, item: crate::world::block::ORE_IRON, left: 54.0, place: 0 });
+        let iron = |x: i32| Sight { sort: Sort::Ore, at: [h.x + x, 70, h.z], what: "a seam of iron in the rock".into(), worth: 0.8, item: crate::world::block::ORE_IRON, left: 54.0, place: 0 };
+        s.saw(a, iron(900));
         s.clock.t += HOUR;
         assert_eq!(s.tell_town(a), 0, "nobody asks a baker");
         let mut told = None;
@@ -550,5 +789,27 @@ pub(super) mod tests {
         assert!(what.contains("iron") && way.contains("east"), "{what}, {way}");
         assert!(s.p(b).haunts.iter().any(|h| matches!(h.what, About::Sight(_))), "in at one ear");
         assert_eq!(s.tell_town(b), 1, "and there it stopped");
+        // ---- the whole town knows it: she has nothing left to tell, to him or to anybody
+        assert!(s.unsaid.is_empty(), "{:?}", s.unsaid);
+        let hears = |s: &mut Society| (0..12).filter(|_| s.share(a, b).is_some_and(|t| matches!(t.h.what, About::Sight(_)))).count();
+        assert_eq!(hears(&mut s), 0);
+        // nor is it news to him when the town has lost its list, for he has it in his head
+        s.towns[ti].finds.clear();
+        s.saw(a, iron(900));
+        assert_eq!((s.unsaid.len(), hears(&mut s)), (1, 0), "she tells him again what he told the town");
+        // and it does not matter who brought it home: a baker forgets about it too
+        let f = s.unsaid[0].1.clone();
+        s.reported(ti, Find { by: b, ..f }, false);
+        assert_eq!((s.tell_town(a), s.unsaid.len()), (0, 0), "she carries it about for ever");
+        // ---- nobody carries more than three such things about, whoever they have them from, and whoever dies takes theirs along
+        let has = |s: &Society| [a, b].map(|i| s.unsaid.iter().filter(|u| u.0 == i).count());
+        for k in 0..6 {
+            s.saw(a, Sight { item: ORE_COPPER, ..iron(1400 + k * 60) });
+            s.pass_on(a, b);
+        }
+        assert_eq!(has(&s), [3, 3]);
+        s.die(a, "the cold", 0);
+        s.saw(b, iron(2000));
+        assert_eq!(has(&s), [0, 3], "the dead are still telling people things");
     }
 }

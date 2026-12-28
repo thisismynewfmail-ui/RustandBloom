@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn it_goes_downhill_from_there() {
         for (a, cu) in [(TOWN_HALL, CROWN), (COTTAGE, HEARTH), (APARTMENTS, METRO), (TEMPLE, OSSU), (TAVERN, YUKI)] {
-            let of = |wear: u8| build(&Order { arch: a, culture: cu, tier: 2, seed: 77, attached: [false; 4], w: 0, d: 0, look: 0, wear });
+            let of = |wear: u8| build(&Order { arch: a, culture: cu, tier: 2, seed: 77, attached: [false; 4], w: 0, d: 0, look: 0, wear, fit: None });
             let mass = |p: &super::super::plan::Plan| (1..p.c.h).map(|y| (0..p.c.d).map(|z| (0..p.c.w).filter(|x| p.c.is_solid(*x, y, z)).count()).sum::<usize>()).sum::<usize>() as f32;
             let (new, shabby, ruin, old) = (of(0), of(28), of(70), of(98));
             let n = mass(&new);

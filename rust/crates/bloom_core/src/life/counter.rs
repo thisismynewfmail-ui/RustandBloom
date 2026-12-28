@@ -468,6 +468,10 @@ impl Stage {
             // (back to where they belong, and not all of them onto the same spot)
             let to = c.home + (c.pos - c.home) * 0.25 + dir_of(c.id as f32 * 2.4) * 1.5;
             (c.urge, c.t, c.goal) = (Urge::Roam, 0.0, Some(to));
+            // (and it does not ask itself on the way whether it would not rather graze, `Stage::animal`)
+            if c.pen > 0.0 {
+                c.seek = 14.0;
+            }
         }
     }
 }
@@ -554,6 +558,7 @@ mod tests {
         off_the_pegs(&mut st);
         one_can_watch_them_do_it(&mut st);
         behind_a_cow(&mut st);
+        and_all_the_way(&mut st);
     }
 
     /// Whoever points at one of three on a rack is told which it is, and has it in the bag a moment later. The others
@@ -663,14 +668,38 @@ mod tests {
             st.at.insert(id, 0);
             let far = |st: &Stage| { let c = st.beast(cow).expect("the cow"); (c.pos - Vec3::new(4.5, 64.0, 8.5)).length() };
             let (was, mut best, mut shown) = (far(st), 99.0f32, false);
-            for _ in 0..(20 * 40) {
+            for i in 0..(20 * 40) {
                 st.time += 0.05;
                 st.sit_in(0.05);
-                shown |= st.get(id).expect("the farmer").wield.what == Do::Warn;
+                let a = st.get(id).expect("the farmer");
+                shown |= a.wield.what == Do::Warn;
+                if std::env::var("COW").is_ok() && i % 10 == 0 {
+                    let c = st.beast(cow).expect("the cow");
+                    eprintln!("{:.1}: farmer {:.1?} t {:.2} sub {:.1} {:?} {:.2} load {}, plan {:?}, react {:?} | cow {:.1?} {:?} t {:.2} stun {:.2}, {:.2} from home", i as f32 * 0.05, a.pos, a.t, a.sub, a.wield.what, a.wield.t, a.wield.load, a.plan.front(), a.react, c.pos, c.urge, c.t, c.stun, far(st));
+                }
                 best = best.min(far(st));
             }
             assert!(shown && best < was * 0.6, "{class:?}: from {was} to {best}, shown {shown}");
             assert!(st.beast(cow).is_some_and(|c| c.alive()));
+        }
+    }
+
+    /// Whatever it was just about to do, one that has seen the stick does not stop until it is back where it belongs.
+    fn and_all_the_way(st: &mut Stage) {
+        let home = Vec3::new(4.5, 64.0, 8.5);
+        for left in [0.05, 0.5, 1.0, 2.0] {
+            (st.live, st.at, st.herd) = (vec![], Default::default(), vec![]);
+            let cow = st.spawn(beast::COW, home + Vec3::X * 10.0, 7);
+            let c = st.beast_mut(cow).expect("a cow");
+            (c.home, c.pen, c.owner, c.seek) = (home, 6.0, 20, left);
+            st.set_going(cow);
+            let mut best = 99.0f32;
+            for _ in 0..(20 * 14) {
+                st.time += 0.05;
+                st.sit_in(0.05);
+                best = best.min((st.beast(cow).expect("the cow").pos - home).length());
+            }
+            assert!(best < 6.5, "it was going to think again in {left} s, and got no nearer than {best} m");
         }
     }
 }

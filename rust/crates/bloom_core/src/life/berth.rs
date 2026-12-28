@@ -409,8 +409,8 @@ impl Stage {
                 }
             }
             Berth::Set(q, i) if !l.rest => {
-                match self.the_thing(q, a.pos).and_then(|q| self.seat_in(&q, i, a.id).map(|m| (q, m))) {
-                    Some((q, m)) => {
+                match self.what_holds(a.id, q, i, a.pos) {
+                    Some((q, _, m)) => {
                         let (_, turn, at) = m.to_scale_rotation_translation();
                         (l.fall.at, l.fall.turn, l.rest) = (at, turn, true);
                         let f = l.face();
@@ -498,7 +498,8 @@ impl Stage {
     fn hard(&self, r: &mut Reader, c: Vec3, far: f32) -> Vec<[f32; 6]> {
         let (lo, hi) = (c - Vec3::splat(far), c + Vec3::splat(far));
         let mut sol = Solid::default();
-        sol.bare = true;
+        // (and a thin wall that stands by itself holds whatever rolls against it, as it does whoever walks into it)
+        (sol.bare, sol.sheets) = (true, true);
         sol.gather(r, None, lo, hi);
         let mut v = std::mem::take(&mut sol.b);
         // (and whatever stands there on wheels)
@@ -1518,6 +1519,8 @@ pub mod tests {
             let id = head(&mut st, c, Vec3::new(-0.6, 70.0, 4.5));
             st.make_good(id);
             let who = somebody(&mut st, Vec3::new(-1.5, 70.0, 4.5), &[]);
+            // (somebody who has carried coal)
+            st.soc.p_mut(who).muscle = 1.2;
             go_on(&mut st, 0.6);
             let was = st.soc.p(id).droid.as_ref().expect("made").head;
             st.events.clear();
@@ -1700,11 +1703,12 @@ pub mod tests {
         st.dismiss(w);
         st.dismiss(other);
         let home = st.soc.p(w).home.map(|h| (h.town, h.lot));
-        for _ in 0..6 {
+        // (some have a word with it first, for an evening or two: `Bear::Word`)
+        for _ in 0..15 {
             st.soc.advance(st.soc.clock.t + DAY);
         }
         let q = st.soc.p(id);
-        assert!(q.droid.as_ref().is_some_and(|d| d.berth.bearer() != Some(w)), "they have carried it about for a week");
+        assert!(q.droid.as_ref().is_some_and(|d| d.berth.bearer() != Some(w)), "they have carried it about for a fortnight");
         assert!(q.home.is_some() && home.is_some());
     }
 
@@ -1867,6 +1871,12 @@ pub mod tests {
         }
         st.muster();
         assert!(ids.iter().all(|i| st.get(*i).is_some()) && v.iter().all(|i| st.get(*i).is_some()));
+        // nor does it send anybody home, to be fetched back in the same breath as somebody who knows nothing of what has been said
+        let at = std::mem::replace(&mut st.you.pos, Vec3::new(4.5, 64.0, -60.0));
+        st.live.iter_mut().flatten().for_each(|a| a.fumble = 0.77);
+        (st.muster(), st.muster());
+        assert!(ids.iter().chain(&v).all(|i| st.get(*i).is_some_and(|a| a.fumble == 0.77)), "somebody has been sent off and fetched again");
+        st.you.pos = at;
         // half a minute of it: they look about them, somebody says something, and nobody shouts everybody else down. (When they have got over
         // being put there, one like the other, all in one moment)
         go_on(&mut st, 9.0);

@@ -359,6 +359,7 @@ impl Arm {
         node.set_transform(conv::xf(&Affine3A::from_rotation_translation(q, t), 1.0));
         node.set_layer_mask(layer);
         node.set_instance_shader_parameter("cell_light", &light.to_variant());
+        node.set_instance_shader_parameter("lamp_from", &Vector4::new(0.0, 0.0, 0.0, if light.w > 0.96 { 1.0 } else { 0.0 }).to_variant());
     }
 
     /// The same light as falls on whoever has it: from where, whether the sun is on it, and what has come down on it.

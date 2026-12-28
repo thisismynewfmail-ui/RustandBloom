@@ -549,7 +549,7 @@ pub const KEPT_BOOKS: &[(&str, &[&str])] = &[
 ];
 pub const KEPT_NEWS: &[&str] = &[
     "Swept: all of it, as far as the [bell|second well]. Come: nobody. The weather is as it was, and expected to go on. The house of {other} has a new broom, and would like it to be mentioned",
-    "The lamps burnt evenly. The {n}th stair has a crack in it, and {who} has been shown it. Nobody has come. There is soup at the house of {other}, for whoever is on the stairs after dark",
+    "The lamps burnt evenly. Stair number {n} has a crack in it, and {who} has been shown it. Nobody has come. There is soup at the house of {other}, for whoever is on the stairs after dark",
     "It is said that somebody saw a light in the wood. It was the moon. The house of {house} asks for its ladder back. Nobody has come",
 ];
 pub const KEPT_LESSONS: &[&str] = &[
@@ -560,10 +560,34 @@ pub const KEPT_LESSONS: &[&str] = &[
 pub const KEPT_NOTICES: &[&str] = &[
     "Whoever has the broom with the red band: it is the house of {other}'s, and they have been sweeping with a coat",
     "The gate has been oiled. Nobody is to read anything into it. It has only been oiled",
-    "There is to be a table in the street when the {n}th lamp has been cleaned. Bring the chair as well",
+    "There is to be a table in the street when lamp number {n} has been cleaned. Bring the chair as well",
 ];
 pub const KEPT_LETTERS: &[&str] = &[
     "You left your lamp with us, and it has been lit every evening since, so that it should not feel it. Send somebody small to fetch it; they like the stairs. {who} of the house of {house}",
     "I said a thing yesterday, on the stairs, about your corners. They are good corners. I have swept past them again this morning, slowly. {who}",
     "I have been thinking about what is on the other side of the wood. Burn this. Or do not burn it, but put it under something. {who} of the house of {house}",
 ];
+/// What is cut under the name on a stone. There is no year to put there.
+pub const KEPT_STONES: Lines = &[
+    "Has been thanked. The chair is in use again",
+    "Swept as far as here. [Somebody else has the broom|The rest is being seen to]",
+    "Did the ninth stair twice, every morning. [Nobody knew of it until there was dust there|Now we do it twice]",
+    "Was never late. [There was nowhere to be late for|It was mentioned at supper]",
+    "Had the lamps on the left hand, going down. They burn [evenly|a little lower there, and we leave them so]",
+    "Did not see who comes. [Would like to be told|If you are whoever comes, knock]",
+    "Heard something at the gate, once, and spoke of it for the rest of [the evening|a long life]. It was a branch",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whatever is filled in is filled in as one says it, numbers too: nothing can hang on to the end of it, or there will be a
+    /// thirty-threeth stair.
+    #[test]
+    fn nothing_hangs_on_to_a_number() {
+        for l in KEPT_NEWS.iter().chain(KEPT_LESSONS).chain(KEPT_NOTICES).chain(KEPT_LETTERS).chain(KEPT_STONES).chain(KEPT_BOOKS.iter().flat_map(|b| b.1)) {
+            assert!(l.split('}').skip(1).all(|rest| !rest.starts_with(char::is_alphabetic)), "{l}");
+        }
+    }
+}

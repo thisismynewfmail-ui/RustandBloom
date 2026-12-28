@@ -17,8 +17,9 @@ use super::mind::{self, Goal};
 use super::person::{Id, *};
 use super::society::{Find, Society};
 use super::stage::{Event, Stage};
+use super::talk::compass;
 use crate::civ::arch::{self, *};
-use crate::civ::history::{Kind as Size, Settlement};
+use crate::civ::history::{History, Kind as Size, Settlement};
 use crate::civ::land::{node, unbend, Land};
 use crate::civ::style::*;
 use crate::civ::town::{PLAZA_T, ROAD, WALK};
@@ -212,7 +213,7 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
             continue;
         }
         roofs += 1.0;
-        match arch::kin(l.order.arch) {
+        match arch::kin(l.order.works_as()) {
             MINE_HEAD | QUARRY => pit += 1.0,
             WHARF | FISHERY | BOATYARD | LIGHTHOUSE => net += 1.0,
             FIELD | ORCHARD | PASTURE | GREENHOUSE => farm += 0.6,
@@ -247,6 +248,12 @@ pub fn sort_of(land: &Land, ti: usize, folk: usize) -> (Sort, u8) {
 /// Older than anybody who could say whose it was.
 pub fn hidden(p: &Settlement) -> bool {
     p.lost()
+}
+
+/// What the people of a place tell of themselves, for whoever picks it on the map. Of a lost city that is nothing: `culture` says in whose
+/// style it was built, and not who lived there, or does yet.
+pub fn folklore(h: &History, place: u16) -> Vec<String> {
+    h.places.get(place as usize).filter(|p| !hidden(p)).and_then(|p| h.lore.people(p.culture)).map_or(vec![], |q| q.lines())
 }
 
 // ------------------------------------------------------------- going there
@@ -478,6 +485,22 @@ impl Stage {
         q
     }
 
+    /// What the needle of a compass says, and where the nearest of the places lies that one has heard of.
+    pub fn by_compass(&self) -> String {
+        let (me, l) = (self.you.pos, self.you.look * 100.0);
+        let land = &self.soc.land;
+        let near = land.history.living()
+            .filter(|p| self.soc.bearings.of(p.id) >= Ken::Told)
+            .map(|p| ((p.x as f32 - me.x).hypot(p.z as f32 - me.z), p))
+            .filter(|p| p.0 > land.towns[p.1.id as usize].radius)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        let to = near.map_or(String::new(), |(d, p)| {
+            let far = if d < 950.0 { format!("{} m", (d / 10.0).round() as i32 * 10) } else { format!("{:.1} km", d / 1000.0) };
+            format!(" {} lies {far} to the {}.", p.name, compass((p.x as f32 - me.x) as i32, (p.z as f32 - me.z) as i32))
+        });
+        format!("You are looking {}.{to}", compass(l.x as i32, l.z as i32))
+    }
+
     /// Why the player cannot set out just now, if they cannot.
     fn kept_from(&self, to: u16) -> Option<String> {
         let land = &self.soc.land;
@@ -497,6 +520,9 @@ impl Stage {
         let d = (p.x as f32 - me.x).hypot(p.z as f32 - me.z);
         if d < land.towns[to as usize].radius * 0.6 + 10.0 {
             return say("You are there.");
+        }
+        if self.herd.iter().any(|b| b.grab == PLAYER) {
+            return say("Something has hold of you.");
         }
         if self.creative {
             return None;
@@ -822,6 +848,13 @@ mod tests {
         assert!(Sort::ALL.iter().all(|q| by.contains_key(q)), "there is no {:?}", Sort::ALL.iter().find(|q| !by.contains_key(*q)));
         assert!(plain * 10 > settled * 2 && plain * 10 < settled * 8);
         assert!(sizes.iter().all(|n| *n > 0));
+        // whose a place is, its people tell; of a lost city nobody does, whoever built like that
+        let h = &s.land.history;
+        for p in h.places.iter().filter(|p| p.culture < HUSK) {
+            let v = folklore(h, p.id);
+            assert_eq!(v.is_empty(), p.lost(), "{}: {v:?}", p.name);
+        }
+        assert!(h.places.iter().any(|p| p.kept()) && folklore(h, u16::MAX).is_empty());
     }
 
     #[test]

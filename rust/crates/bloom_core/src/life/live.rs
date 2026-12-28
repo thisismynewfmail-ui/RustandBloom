@@ -134,7 +134,7 @@ impl Pace {
 
 /// How the time is spent once there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge }
+pub enum Stay { Bed, Bench, Serve, Seat, Mill, Field, Patrol, Pray, Dance, Watch, Study, Teach, Play, Hide, Build, Beg, Mourn, Still, /** by oneself */ Alone, /** with a guitar, for whoever stops */ Busk, /** in front of the house, glass in hand */ Outside, /** one small job after another (`chores`) */ Tend, /** with a lead in one's side */ Charge }
 
 /// Whatever has hold of someone's attention.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -278,6 +278,11 @@ pub struct Live {
     pub met: FxHashMap<Id, f64>,
     /// what the eyes rest on, when it is neither a person nor an animal
     pub spotted: Option<super::findings::Spotted>,
+    /// what they are digging at, or felling; and when to look for something again, having found nothing
+    pub face: Option<super::digging::Face>,
+    pub face_due: f32,
+    /// there is work here, only not for them just now
+    pub face_wait: bool,
     // ---- speaking
     pub say: Option<Line>,
     pub chat: Option<Chat>,
@@ -444,6 +449,9 @@ impl Live {
             react: React::None,
             met: FxHashMap::default(),
             spotted: None,
+            face: None,
+            face_due: 0.0,
+            face_wait: false,
             say: None,
             chat: None,
             busy_with_you: false,

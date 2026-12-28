@@ -32,6 +32,17 @@ own! {
     STORM_WALL "the Storm Wall" Mega (78, 78) (74, 74) (11, 11) (2, 4) "one:barracks", "ruler,guard*8,sailor*8,cook*3,keeper*2", "bell", MEGA_HULK (0, 1) Crown storm_wall;
 }
 
+/// What has come since. The numbers of all the others are in saved worlds, so these have theirs behind everybody's.
+pub mod since {
+    use super::*;
+    own! {
+        super::super::deep::since::END, SALT;
+        BEACHED_CUTTER "beached cutter" Civic (29, 29) (21, 21) (3, 3) (0, 4) "one:police", "guard*2", "bell", WATCH_HOUSE (24, 230) Shore hulk;
+        PRISON_HULK "prison hulk" Civic (49, 49) (28, 28) (3, 3) (0, 4) "one:police", "guard*7,captain,clerk,cook", "bell", WATCH_HOUSE (130, 2000) Shore hulk;
+        CONCH_HALL "hall of the conch" Civic (51, 51) (49, 49) (3, 3) (2, 4) "one:council", "mayor,captain,clerk*2,scribe,guard*2,caretaker", "", TOWN_HALL (250, 2000) Height conch;
+    }
+}
+
 /// What a whale is made of once the weather has finished with it.
 const BONE: Id = BIO_BONE;
 
@@ -2322,12 +2333,10 @@ fn pier(k: &mut Work) {
             let q = (a as f32).hypot(c as f32);
             let t = (c as f32).atan2(a as f32) / std::f32::consts::TAU;
             let spoke = { let f = (t * 12.0).rem_euclid(1.0); f.min(1.0 - f) / 12.0 * std::f32::consts::TAU * q < 0.45 };
-            for z in [-1i16, 1] {
-                let s = if q < 2.3 { GILT } else if (r - 0.6..r + 0.5).contains(&q) { if (t * 48.0).rem_euclid(2.0) < 1.0 { SIDING_WHITE } else { SIDING_RED } } else if (r - 4.4..r - 3.6).contains(&q) { SIDING_WHITE } else if spoke && q < r { st(SIDING_WHITE, shape::CUBE) } else { continue };
+            // (one rim on either side of the cars, and the lamps in them)
+            for z in [-2i16, 2] {
+                let s = if q < 2.3 { GILT } else if (r - 0.4..r + 0.4).contains(&q) && (t * 24.0).rem_euclid(1.0) < 0.3 { LAMP_WARM } else if (r - 0.6..r + 0.5).contains(&q) { if (t * 48.0).rem_euclid(2.0) < 1.0 { SIDING_WHITE } else { SIDING_RED } } else if (r - 4.4..r - 3.6).contains(&q) { SIDING_WHITE } else if spoke && q < r { st(SIDING_WHITE, shape::CUBE) } else { continue };
                 wheel.push(([a, c, z], s));
-            }
-            if (r - 0.4..r + 0.4).contains(&q) && (t * 24.0).rem_euclid(1.0) < 0.3 {
-                wheel.push(([a, c, 0], LAMP_WARM));
             }
         }
     }
@@ -2342,8 +2351,9 @@ fn pier(k: &mut Work) {
                 if x != 0 && z != 0 {
                     car.push(([x, -2, z], st(SIDING_WHITE, shape::THIN)));
                     car.push(([x, -1, z], st(SIDING_WHITE, shape::THIN)));
-                } else if x != 0 || z != 0 {
-                    car.push(([x, -2, z], st(coat, if x == 0 { if z < 0 { shape::PLATE + N as u16 } else { shape::PLATE + S as u16 } } else if x < 0 { shape::PLATE + W as u16 } else { shape::PLATE + E as u16 })));
+                } else if x != 0 || z > 0 {
+                    // (open on the side of the stage)
+                    car.push(([x, -2, z], st(coat, if x == 0 { shape::PLATE + S as u16 } else if x < 0 { shape::PLATE + W as u16 } else { shape::PLATE + E as u16 })));
                 }
             }
         }
@@ -2360,8 +2370,15 @@ fn pier(k: &mut Work) {
     for z in 38..=45 {
         k.put(cx, 24, z, IRON);
     }
-    // where one gets on: a stage, a rail to queue along, a lever nobody is ever seen at
-    k.fill((cx - 3, 1, 39), (cx + 3, 1, 44), st(DARK_OAK, shape::SLAB));
+    // where one gets on, as the cars go by: a stage as high as their floor, a rail to queue along, a lever nobody is ever seen at
+    k.fill((cx - 3, 1, 38), (cx + 3, 3, 39), DARK_OAK);
+    for (i, x) in (cx - 6..cx - 3).enumerate() {
+        let y = i as i32 + 1;
+        k.fill((x, 1, 38), (x, y, 39), DARK_OAK);
+        for z in [38, 39] {
+            k.put(x, y, z, st(DARK_OAK, shape::STAIR + E as u16));
+        }
+    }
     k.bench(ST_LEVER, cx + 8, 1, 38, N);
     for x in [cx - 9, cx - 7, cx - 5] {
         k.prop(p::ROPE_POST, x as f32 + 0.5, 1.0, 37.5, 0.0);
@@ -3019,4 +3036,635 @@ fn storm_wall(k: &mut Work) {
         k.far([tx - 6, 0, tz - 6], [tx + 7, top + 7, tz + 7], 0.0, ASHLAR_GREY, ROOF_PATINA, true);
         k.far([tx - 7, top + 7, tz - 7], [tx + 8, top + 16, tz + 8], 0.95, ROOF_PATINA, ROOF_PATINA, false);
     }
+}
+
+/// The lines of something that will never float again: from stern to bow along x, how wide, how high its rail is over its keel.
+#[derive(Clone, Copy)]
+struct Hulk {
+    x0: f32,
+    long: f32,
+    z: f32,
+    half: f32,
+    keel: f32,
+    rim: f32,
+}
+impl Hulk {
+    /// How far a place is from her sides and her bottom, less than nought within. (Broad below, for what they keep there.)
+    fn hold(&self, p: Vec3) -> f32 {
+        let t = (p.x - self.x0) / self.long;
+        let k = ((p.y - self.keel) / (self.rim - self.keel)).clamp(0.0, 1.0);
+        let bow = (((t - 0.70) / 0.30).clamp(0.0, 1.0) * (1.25 - 0.25 * k)).min(1.0);
+        let wide = self.half * (1.0 - bow.powf(2.4)).max(0.0) * (1.0 - ((0.10 - t).max(0.0) / 0.10).powi(2) * 0.28) * (k.powf(0.27) * (1.0 - 0.06 * k));
+        ((p.z - self.z).abs() - wide).max(self.keel - p.y).max((self.x0 - p.x).max(p.x - self.x0 - self.long))
+    }
+    /// The same with the rail for a top.
+    fn far(&self, p: Vec3) -> f32 {
+        let t = (p.x - self.x0) / self.long;
+        self.hold(p).max(p.y - self.rim - 2.4 * ((t - 0.45).abs() * 1.8).powi(3))
+    }
+}
+
+/// A shed on somebody's deck: its outside, the deck it stands on, its boards, its roof, and what it is for. The door is toward the
+/// street, a pipe comes out at the back, and it has no cellar, whatever is under it.
+fn deckhouse(k: &mut Work, (x0, z0, x1, z1): (i32, i32, i32, i32), y: i32, wall: Id, (kind, top): (Roof, Id), what: &'static str) {
+    for z in z0..=z1 {
+        for x in x0..=x1 {
+            let (a, b) = (x == x0 || x == x1, z == z0 || z == z1);
+            let i = if b { x - x0 } else { z - z0 };
+            for h in 1..=4 {
+                k.put(x, y + h, z, if !(a || b) { AIR } else if a && b || h == 4 { DARK_LOG } else if i % 3 == 1 && h > 1 { WINDOW } else { wall });
+            }
+            k.put(x, y + 5, z, DARK_OAK);
+        }
+    }
+    lid(k, (x0, z0, x1, z1), y + 5, kind, top);
+    close(k, (x0, z0, x1, z1), y + 6, |_, _| wall);
+    let door = (x0 + x1 + 1) / 2;
+    k.fill((door - 1, y + 1, z0), (door + 1, y + 3, z0), wall);
+    k.door(door, y + 1, z0, N, DOOR_PLANK);
+    k.put(door - 1, y + 3, z0 - 1, st(LANTERN, 0));
+    let (px, pz) = (x1 - 1, z1 - 1);
+    k.fill((px, y + 6, pz), (px, y + 10, pz), st(IRON, shape::POST));
+    k.put(px, y + 11, pz, st(RUST_PLATE, shape::SLAB));
+    k.smoke(px, y + 12, pz);
+    k.room(what, (x0 + 1, z0 + 1, x1 - 1, z1 - 1), y + 1, y + 5);
+}
+
+fn hulk(k: &mut Work) {
+    // she was condemned forty years ago, and so has everybody been who ever came aboard. In the last cell of the hold somebody
+    // has cut a mark for how high the tide came each time he was there. The marks go on up past the ceiling
+    let big = k.w > 35;
+    let (w, d, cx) = (k.w, k.d, k.w / 2);
+    let h = if big { Hulk { x0: 1.5, long: 46.0, z: 16.5, half: 7.4, keel: -6.0, rim: 7.6 } } else { Hulk { x0: 1.5, long: 26.0, z: 12.5, half: 5.6, keel: -5.0, rim: 6.6 } };
+    let decks = if big { [-4, 1, 6] } else { [-4, 0, 5] };
+    let zc = h.z as i32;
+    k.sheet(36, 9);
+    let band = k.pick(&[SIDING_YELLOW, SIDING_PEELING, SIDING_WHITE, HULL_RED]);
+    let wood = if k.o.tier >= 2 { TEAK } else { GREY_WOOD };
+    // ---- a quay to stand on and look at her from
+    k.floor((0, 0, w - 1, 5), 0, |x, z| if z == 5 { ASHLAR_GREY } else if (x * 3 + z * 5) % 7 < 3 { GRAVEL } else { COBBLE });
+    if big {
+        // (she was brought up a cut, and the cut was closed behind her. She lies in what is left of the sea in there)
+        k.pool((1, 6, w - 2, d - 2), -1, 6, ASHLAR_GREY);
+        k.floor((0, 6, w - 1, d - 1), 0, |x, z| if x == 0 || x == w - 1 || z == d - 1 { ASHLAR_GREY } else { AIR });
+    }
+    // ---- the hull of her: weed, tar, and a band of paint along the ports from when she was somebody
+    let skin = move |p: Vec3| {
+        let y = p.y.floor() as i32;
+        if y <= -3 { BARNACLES } else if y < 0 { HULL_GREEN } else if y == decks[1] + 2 || y == decks[1] + 3 { band } else if y as f32 > h.rim - 1.4 { DARK_OAK } else { TARRED }
+    };
+    let (lo, hi) = (v(0.0, h.keel - 1.0, h.z - h.half - 1.0), v(w as f32, h.rim + 3.0, h.z + h.half + 1.0));
+    k.sculpt(lo, hi, move |p| h.far(p), skin);
+    k.carve(lo, hi, move |p| h.hold(p) < -0.95 && p.y > h.keel + 1.0, |_| AIR);
+    let inside = move |x: i32, y: i32, z: i32, less: f32| h.hold(v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5)) < -less;
+    for (i, y) in decks.into_iter().enumerate() {
+        for z in 0..d {
+            for x in 0..w {
+                if inside(x, y, z, 0.9) {
+                    k.put(x, y, z, if i == 0 { if (x * 5 + z * 3) % 11 < 2 { WATER } else { SPRUCE } } else { wood });
+                    if i == 0 {
+                        k.put(x, y - 1, z, TARRED);
+                    }
+                }
+            }
+        }
+    }
+    // ---- the hold: under the water, in the dark. The cells are on the far side, so that they cannot hear the street
+    let (s0, s1) = if big { (cx - 17, cx + 12) } else { (cx - 9, cx + 6) };
+    let bars = zc + if big { 0 } else { 0 };
+    let depth = if big { 4 } else { 3 };
+    for x in s0..=s1 {
+        for z in bars..=bars + depth {
+            k.put(x, decks[0], z, SPRUCE);
+        }
+    }
+    let n = k.cells((s0, bars, s1, bars + depth), (decks[0] + 1, decks[1]), N, 3, TARRED).len();
+    let _ = n;
+    // ---- the deck one comes in on: the desk, and doors to either side of it
+    let y1 = decks[1];
+    let (b0, b1) = if big { (cx - 7, cx + 7) } else { (cx - 5, cx + 5) };
+    for x in [b0, b1] {
+        for z in 0..d {
+            for y in y1 + 1..decks[2] {
+                if inside(x, y, z, 0.9) {
+                    k.put(x, y, z, if y == decks[2] - 1 { DARK_LOG } else { BATTEN_TAR });
+                }
+            }
+        }
+        k.door(x, y1 + 1, zc - 1, if x < cx { W } else { E }, if x < cx { DOOR_BARS } else { DOOR_PLANK });
+    }
+    if big {
+        // aft, two rows of them with a passage between, and a port to each; she had thirty-two guns
+        for x in b0 - 12..b0 {
+            for z in zc - 6..=zc + 6 {
+                k.put(x, y1, z, if inside(x, y1, z, 0.4) { wood } else { k.c.get(x, y1, z) });
+            }
+        }
+        k.cells((b0 - 12, zc + 1, b0 - 1, zc + 4), (y1 + 1, decks[2]), N, 3, TARRED);
+        k.cells((b0 - 12, zc - 5, b0 - 1, zc - 2), (y1 + 1, decks[2]), S, 3, TARRED);
+        // forward, the ones who look after them, in hammocks, and what they do it with
+        for i in 0..4 {
+            k.prop(p::HAMMOCK, b1 as f32 + 2.4 + i as f32 * 1.9, y1 as f32 + 1.0, h.z + 2.4, 0.0);
+            k.prop(p::SEA_CHEST, b1 as f32 + 2.4 + i as f32 * 1.9, y1 as f32 + 1.0, h.z - 3.6, 2.0);
+        }
+        k.supper(p::TABLE, b1 as f32 + 3.4, y1 as f32 + 1.0, h.z - 1.4, true, p::STOOL, &[p::TANKARD, p::CARDS]);
+        k.place("barracks", (b1 + 1, zc - 4, b1 + 9, zc + 4), y1 + 1);
+    } else {
+        k.prop(p::HAMMOCK, b1 as f32 + 3.2, y1 as f32 + 1.0, h.z + 1.5, 1.0);
+        k.prop(p::SEA_CHEST, b1 as f32 + 2.0, y1 as f32 + 1.0, h.z - 2.2, 2.0);
+        k.place("barracks", (b1 + 1, zc - 2, b1 + 5, zc + 2), y1 + 1);
+        k.cells((b0 - 5, zc, b0 - 1, zc + 3), (y1 + 1, decks[2]), N, 4, TARRED);
+    }
+    let (near, far) = if big { (zc - 3, zc + 4) } else { (zc - 2, zc + 3) };
+    k.flight((cx - 5 + (!big) as i32, y1 + 1, far), E, decks[2] - y1, 1, DARK_OAK, KEEP);
+    let low = y1 - decks[0];
+    k.flight((cx - 1 - low, decks[0] + 1, near), E, low, 1, DARK_OAK, KEEP);
+    k.brink((b0 + 2, near - 1, b1, near + 1), y1, st(DARK_OAK, shape::FENCE));
+    k.bench(ST_GUARD, cx + 3, y1 + 1, zc - 2, E);
+    k.prop(p::COUNTER_S, cx as f32 + 3.5, y1 as f32 + 1.0, zc as f32 - 0.4, 3.0);
+    k.prop(p::LEDGER, cx as f32 + 3.5, y1 as f32 + 2.0, zc as f32 - 0.5, 1.0);
+    k.prop(p::WEAPON_RACK, b1 as f32 - 0.2, y1 as f32 + 1.0, zc as f32 - 2.4, 3.0);
+    k.prop(p::BENCH, cx as f32 - 3.0, y1 as f32 + 1.0, zc as f32 + 1.6, 0.0);
+    k.prop(p::OILSKINS, b0 as f32 + 1.1, y1 as f32 + 2.0, zc as f32 - 2.4, 1.0);
+    k.bench(ST_BOARD, b1 - 1, y1 + 1, zc + if big { 3 } else { 2 }, W);
+    k.prop(p::RUM_CASK, b1 as f32 - 0.3, y1 as f32 + 1.0, zc as f32 + 1.4, 3.0);
+    k.prop(p::STOOL, cx as f32 + 1.6, y1 as f32 + 1.0, zc as f32 - 0.6, 1.0);
+    k.prop(p::BAROMETER, b0 as f32 + 1.1, y1 as f32 + 2.2, zc as f32 + 1.6, 1.0);
+    // a light every few steps, on every deck of her, for those who come round with the keys
+    for y in [decks[0], y1] {
+        let top = if y == y1 { decks[2] } else { y1 };
+        for x in (if big { cx - 18 } else { cx - 9 }..=cx + if big { 16 } else { 7 }).step_by(5) {
+            for z in [zc - 1, zc - 2] {
+                if k.free(x, top - 1, z) && !k.free(x, top, z) && inside(x, top - 1, z, 1.2) {
+                    k.put(x, top - 1, z, st(LANTERN, 1));
+                    break;
+                }
+            }
+        }
+    }
+    k.place("police", (b0 + 1, zc - 4, b1 - 1, zc + 3), y1 + 1);
+    // ---- her sides again, wherever a room was cut too near them; then the ports, and iron in the ports
+    let hollow = |k: &Work, x: i32, y: i32, z: i32| k.c.get(x, y, z) == AIR || k.c.get(x, y, z) == KEEP;
+    for y in h.keel as i32..=h.rim as i32 - 1 {
+        for z in 0..d {
+            for x in 0..w {
+                let q = h.hold(v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5));
+                if q <= -0.05 && q > -0.9 && (hollow(k, x, y, z) || id(k.c.get(x, y, z)) == BARS) {
+                    k.put(x, y, z, skin(v(x as f32, y as f32 + 0.5, z as f32)));
+                }
+            }
+        }
+    }
+    for x in (3..w - 9).step_by(4) {
+        for (dir, side) in [(N, -1i32), (S, 1)] {
+            for y in [y1 + 3] {
+                let Some(z) = (0..d).map(|q| if side < 0 { q } else { d - 1 - q }).find(|z| !k.free(x, y, *z)) else { continue };
+                if (z - zc).abs() < 3 || (x - cx).abs() < 3 && side < 0 {
+                    continue;
+                }
+                k.put(x, y, z, st(BARS, shape::PANE));
+                k.put(x, y, z - side, AIR);
+                // the lid of it, propped up
+                k.put(x, y + 1, z + side, st(HULL_RED, shape::STAIR + if dir == N { S } else { N } as u16));
+            }
+        }
+    }
+    // ---- a plank to come aboard by, and a hole in her side at the end of the plank
+    let near = (0..d).find(|z| !k.free(cx, y1 + 2, *z)).unwrap_or(zc - 6);
+    for z in 6..=near + 1 {
+        for x in cx - 1..=cx + 1 {
+            for y in y1 + 1..=y1 + 3 {
+                k.put(x, y, z, AIR);
+            }
+            if z <= near {
+                k.put(x, 0, z, if big || z > 6 { DRIFTWOOD } else { GRAVEL });
+                if y1 > 0 && z >= near - 1 {
+                    k.put(x, 1, z, if z == near { wood } else { st(DRIFTWOOD, shape::STAIR + S as u16) });
+                }
+            }
+        }
+        for x in [cx - 2, cx + 2] {
+            if z < near {
+                k.put(x, 1, z, st(ROPE_BALE, shape::PANE));
+                k.put(x, 0, z, st(DRIFTWOOD, shape::SLAB));
+                if z % 3 == 0 {
+                    k.fill((x, if big { -7 } else { 0 }, z), (x, 2, z), DARK_LOG);
+                }
+            }
+        }
+    }
+    for x in [cx - 2, cx + 2] {
+        k.fill((x, y1 + 1, near), (x, y1 + 4, near), IRON);
+        k.put(x, y1 + 3, near - 1, st(LANTERN, 0));
+    }
+    k.fill((cx - 1, y1 + 4, near), (cx + 1, y1 + 4, near), IRON);
+    // ---- on deck: the stumps of three masts, and sheds, which is what she has now instead of sails
+    let y2 = decks[2];
+    for z in 0..d {
+        for x in 0..w {
+            // (a board all round it, so that they fall in rather than out)
+            if inside(x, y2 + 1, z, 0.0) && !inside(x, y2 + 1, z, 0.9) {
+                k.put(x, y2 + 1, z, DARK_OAK);
+            }
+            let y = (h.rim as i32 - 1..h.rim as i32 + 4).rev().find(|y| !k.free(x, *y, z));
+            if let Some(y) = y.filter(|y| *y > y2 && !inside(x, *y, z, 0.9) && inside(x, y2, z, -0.4)) {
+                if (x - cx).abs() > 1 || z > zc {
+                    k.soft(x, y + 1, z, st(DRIFTWOOD, shape::FENCE));
+                }
+            }
+        }
+    }
+    let masts: &[(i32, i32)] = if big { &[(-13, 13), (2, 21), (15, 12)] } else { &[(2, 16)] };
+    for (i, (a, top)) in masts.iter().enumerate() {
+        let (x, top) = (cx + a, *top);
+        for y in y2 + 1..=top {
+            k.put(x, y, zc, DARK_LOG);
+            if y < y2 + 4 && big {
+                for (p, q) in DIR {
+                    k.soft(x + p, y, zc + q, st(DARK_LOG, shape::POST));
+                }
+            }
+        }
+        k.put(x, top + 1, zc, st(if i == 1 { IRON } else { DARK_LOG }, shape::SLAB));
+    }
+    // the tall one has a yard across it still, with two black balls: up is one more, down is one fewer
+    let (mx, mt) = (cx + masts[big as usize].0, masts[big as usize].1);
+    k.fill((mx - 5, mt - 3, zc), (mx + 5, mt - 3, zc), st(DARK_LOG, shape::BEAM_X));
+    for (q, late) in [(-4i32, 0.0f32), (4, 0.5)] {
+        let ball = vec![([0, 0, 0], OBSIDIAN), ([0, 1, 0], st(OBSIDIAN, shape::SLAB)), ([0, -1, 0], st(OBSIDIAN, shape::SLAB_TOP)), ([1, 0, 0], st(OBSIDIAN, shape::PANEL + W as u16)), ([-1, 0, 0], st(OBSIDIAN, shape::PANEL + E as u16)), ([0, 0, 1], st(OBSIDIAN, shape::PANEL + N as u16)), ([0, 0, -1], st(OBSIDIAN, shape::PANEL + S as u16))];
+        let from = y2 + 5;
+        k.mover(v((mx + q) as f32 + 0.5, from as f32 + 0.5, zc as f32 + 0.5), Motion::Slide { axis: 1, far: (mt - 5 - from) as f32, every: 47.0, rest: 0.3, late }, ball);
+        for y in from..mt - 3 {
+            k.soft(mx + q, y, zc + 1, st(ROPE_BALE, shape::THIN));
+        }
+    }
+    let nest = mt - 7;
+    k.floor((mx - 2, zc - 2, mx + 2, zc + 2), nest, |x, z| if (x - mx).abs() + (z - zc).abs() == 4 { KEEP } else { wood });
+    k.put(mx, nest, zc, DARK_LOG);
+    for (a, b) in (-2..=2).flat_map(|a| (-2..=2).map(move |b| (a, b))) {
+        let (a, b): (i32, i32) = (a, b);
+        if a.abs().max(b.abs()) == 2 && a.abs() + b.abs() < 4 {
+            k.put(mx + a, nest + 1, zc + b, st(DRIFTWOOD, shape::FENCE));
+        }
+    }
+    k.ladder(mx, zc - 1, y2 + 1, nest, S);
+    k.put(mx, nest + 1, zc - 1, AIR);
+    k.put(mx + 2, nest + 2, zc, LANTERN);
+    k.place("guardpost", (mx + 1, zc - 1, mx + 1, zc), nest + 1);
+    let tiles = k.pick(&[ROOF_WOOD, ROOF_RED, CORRUGATED_RUST]);
+    let boards = k.pick(&[SIDING_PEELING, SIDING_GREEN, SIDING_WHITE]);
+    if big {
+        deckhouse(k, (cx - 21, zc - 4, cx - 14, zc + 4), y2, boards, (Roof::Gable, tiles), "office");
+        deckhouse(k, (cx + 6, zc - 4, cx + 12, zc + 3), y2, k.s.wall, (Roof::Shed, CORRUGATED_RUST), "messhall");
+    } else {
+        deckhouse(k, (cx - 10, zc - 3, cx - 4, zc + 3), y2, boards, (Roof::Gable, tiles), "guardpost");
+    }
+    // the washing, which is never dry
+    let line = if big { (cx - 11, cx + 1) } else { (cx - 3, cx + 2) };
+    k.garland(v(line.0 as f32 + 0.5, y2 as f32 + 4.5, h.z + 2.0), v(line.1 as f32 + 0.5, y2 as f32 + 4.8, h.z), 0.8, ROPE_BALE, 2, st(k.s.shutter, shape::PLATE + N as u16));
+    for i in 0..if big { 5 } else { 2 } {
+        let m = k.pick(&[SAILCLOTH, PLASTER_BLUE, DAMASK_FADED, AWNING_OCHRE]);
+        k.soft(line.0 + 1 + i * 2, y2 + 3, zc + 1, st(m, shape::PLATE + N as u16));
+    }
+    // ---- at the bow the lady who was to bring them all luck. Somebody has tied a cloth round her eyes
+    let bow = h.x0 + h.long;
+    let hy = h.rim + if big { 1.0 } else { 0.4 };
+    let g = |a: f32, y: f32, z: f32| v(bow - 1.4 + a, hy + y, h.z + z);
+    let lady = [Lump::limb(g(-1.6, -4.4, 0.0), g(0.6, -0.6, 0.0), 0.8, 1.3, SAILCLOTH), Lump::egg(g(1.0, 0.8, 0.0), v(1.0, 1.4, 1.2), SAILCLOTH), Lump::egg(g(1.7, 2.9, 0.0), v(0.95, 1.15, 0.95), DRIFTWOOD), Lump::limb(g(1.75, 3.0, -0.95), g(1.75, 3.0, 0.95), 0.5, 0.5, CLAD_BLACK), Lump::limb(g(1.0, 1.4, -0.9), g(-0.2, -1.2, -1.6), 0.45, 0.4, DRIFTWOOD), Lump::limb(g(1.0, 1.4, 0.9), g(-0.2, -1.2, 1.6), 0.45, 0.4, DRIFTWOOD)];
+    k.model(&lady, 0.4);
+    // what she lies to: a chain each end, and stumps on the quay to put the chain round
+    for (x, to) in [(4, 6.0f32), (w - 5, bow - 7.0)] {
+        for y in 1..=2 {
+            k.put(x, y, 4, st(if y == 1 { IRON } else { STEEL_DARK }, if y == 1 { shape::CUBE } else { shape::SLAB }));
+        }
+        let z = (0..d).find(|z| !k.free(to as i32, h.rim as i32 - 1, *z)).unwrap_or(zc - 5);
+        k.garland(v(x as f32 + 0.5, 2.0, 4.5), v(to, h.rim - 1.0, z as f32 - 0.5), if big { 1.6 } else { 0.8 }, RUST_HEAVY, 0, KEEP);
+    }
+    // ---- an arm over the edge of the quay with a cage on it. It is for washing them
+    let (ax, az) = if big { (cx - 9, 4) } else { (cx - 6, 3) };
+    k.fill((ax, 0, az), (ax, 9, az), DARK_LOG);
+    let reach = if big { 4 } else { 3 };
+    k.fill((ax, 9, az), (ax, 9, az + reach), st(DARK_LOG, shape::BEAM_Z));
+    k.put(ax, 8, az + 1, st(DARK_LOG, shape::STAIR_TOP + N as u16));
+    let mut cage: Vec<([i16; 3], State)> = (5..=14i16).map(|y| ([0, y, 0], CHAIN)).collect();
+    for a in -1..=1i16 {
+        for c in -1..=1i16 {
+            cage.push(([a, 0, c], st(RUST_HEAVY, shape::SLAB)));
+            cage.push(([a, 4, c], st(RUST_HEAVY, shape::SLAB_TOP)));
+            if (a, c) != (0, 0) {
+                cage.extend((1..=3).map(|y| ([a, y, c], st(BARS, shape::PANE))));
+            }
+        }
+    }
+    let (from, far) = if big { (-4.0, 7.0) } else { (1.0, 2.6) };
+    k.mover(v(ax as f32 + 0.5, from, (az + reach) as f32 + 0.5), Motion::Slide { axis: 1, far, every: 39.0, rest: 0.26, late: 0.0 }, cage);
+    k.prop(p::PILLORY, cx as f32 + 5.6, 1.0, 3.0, 0.2);
+    k.bench(ST_BOARD, cx + 3, 1, 2, N);
+    k.prop(p::LOBSTER_POT, cx as f32 + 8.4, 1.0, 2.4, 0.6);
+    // ---- and nailed up over the hole in her side what she is now
+    if big {
+        for x in [cx - 2, cx + 2] {
+            k.fill((x, y1 + 5, near), (x, h.rim as i32 + 2, near), st(DRIFTWOOD, shape::POST));
+        }
+        k.badge((cx, h.rim as i32 + 1, near), 1, true);
+    } else {
+        k.shield((cx, y1 + 5, near - 1), HULL_GREEN, SIDING_BLUE, SIDING_YELLOW);
+        // she stands on the shore, held up by whatever was lying about
+        for x in [6, 11, 18, 22] {
+            for (z, q) in [(zc - 7, 1), (zc + 7, -1)] {
+                if (x - cx).abs() > 2 { k.strut((x, 0, z), (x, 4, z + q * 2), DARK_LOG) }
+            }
+        }
+    }
+    k.entry(cx, 0);
+    k.storeys = 3;
+    k.far([2, 0, zc - 6], [w - 8, h.rim as i32 + 1, zc + 7], 0.0, TARRED, wood, false);
+    k.far([cx - 1 + masts[big as usize].0, y2, zc - 1], [cx + 1 + masts[big as usize].0, mt, zc + 1], 0.0, DARK_LOG, DARK_LOG, false);
+}
+
+/// A shell as large as a church, standing on its lip: where its axis is, and how high its point. It is one tube wound upward,
+/// smaller by so much with every turn, and the first of it opens toward the street.
+#[derive(Clone, Copy)]
+struct Conch {
+    x: f32,
+    z: f32,
+    top: f32,
+}
+impl Conch {
+    const FAT: f32 = 8.4;
+    const OUT: f32 = 7.6;
+    /// How much smaller it is by then; where the middle of the tube is, out from the axis and up; how thick it is.
+    fn at(&self, t: f32) -> (f32, f32, f32) {
+        let g = 0.62f32.powf(t);
+        (Self::OUT * g, self.top - (self.top - Self::FAT) * g, Self::FAT * g)
+    }
+    /// How many times round one has been, on the lowest turn that comes by there.
+    fn turn(&self, p: Vec3) -> f32 {
+        ((p.x - self.x).atan2(self.z - p.z) / std::f32::consts::TAU - 0.25).rem_euclid(1.0)
+    }
+    /// How far a place is from the outside of it, and which turn it belongs to.
+    fn far(&self, p: Vec3) -> (f32, f32) {
+        let (q, t0) = ((p.x - self.x).hypot(p.z - self.z), self.turn(p));
+        let mut best = (0..5).map(|n| { let t = t0 + n as f32; let (o, y, r) = self.at(t); ((q - o).hypot(p.y - y) - r, t) }).fold((99.0f32, 0.0), |a, b| if b.0 < a.0 { b } else { a });
+        // the belly of it, which goes down into the ground
+        let e = (p - v(self.x, 6.0, self.z)) / v(12.6, 11.5, 12.6);
+        let d = (e.length() - 1.0) * 11.0;
+        if d < best.0 {
+            best = (d, t0 + 0.0);
+        }
+        // the lip
+        let on = (self.z - p.z) / 9.6;
+        if (-0.1..=1.0).contains(&on) {
+            let d = (p.x - self.x - Self::OUT).hypot(p.y - Self::FAT) - Self::FAT - on.max(0.0).powi(3) * 2.6;
+            if d < best.0 {
+                best = (d, -on * 0.3);
+            }
+        }
+        best
+    }
+}
+
+fn conch(k: &mut Work) {
+    // whoever has the shell in his hands may speak, and nobody else. If one puts one's ear to that one it is the sea. If one puts
+    // it to the wall of the house it is somebody reading out names
+    k.sheet(46, 4);
+    let (w, d) = (k.w, k.d);
+    let c = Conch { x: 17.9, z: 30.5, top: 34.0 };
+    let mouth = 25; // the middle of the lip, across the front
+    let (ax, az) = (c.x as i32, c.z as i32);
+    let tints = [[ADOBE_WHITE, ASHLAR_ROSE], [PLASTER_CREAM, PLASTER_PINK], [CHALK, ASHLAR_ROSE]][k.r.below(3)];
+    const F: i32 = 2;
+    // ---- boards and sand in front of it, and steps to listen from
+    k.floor((0, 0, w - 1, d - 1), 0, |x, z| if z < 13 { if x % 5 == 4 { GREY_WOOD } else { DRIFTWOOD } } else if (x * 3 + z * 7) % 9 < 2 { GRAVEL } else { SAND });
+    for (r, y) in [(12.5f32, 1), (10.8, 2)] {
+        for z in 0..az {
+            for x in 0..w {
+                let q = (x as f32 - mouth as f32).hypot(z as f32 - (c.z - 8.0));
+                if q <= r {
+                    k.put(x, y, z, if q > r - 1.0 { st(ASHLAR_GREY, shape::CUBE) } else { ASHLAR_GREY });
+                    k.put(x, y - 1, z, ASHLAR_GREY);
+                }
+            }
+        }
+    }
+    // ---- a long house beside it, that was a ship the other way up
+    k.family(3);
+    k.known(|k| {
+        k.house(vec![Wing::new(37, 17, 47, 43, 2, Roof::Vault)], vec![1, 6, 11], Front::House, "split:offices/6,offices/5,library/6", "split:office/4,office/4,dining/6,study/4");
+    });
+    // ---- the shell
+    let (lo, hi) = (v(0.0, 0.0, 10.0), v(37.0, 45.0, d as f32));
+    k.carve(lo, hi, |p| c.far(p).0 < 0.4, |_| AIR);
+    k.sculpt(lo, hi, |p| c.far(p).0, |p| {
+        let (_, t) = c.far(p);
+        // (a line for every year of it, and pink where it opens)
+        if t < -0.10 { PLASTER_PINK } else { tints[((t * 14.0).rem_euclid(1.0) < 0.16) as usize] }
+    });
+    k.carve(lo, hi, |p| { let (f, _) = c.far(p); f < -1.05 || p.z < c.z - 7.6 && (p.x - c.x - Conch::OUT).hypot(p.y - Conch::FAT) < Conch::FAT + 0.4 }, |_| AIR);
+    let mut thorns: Vec<Lump> = vec![];
+    for i in 0..15 {
+        let t = 0.05 + i as f32 * 0.125;
+        let (o, y, r) = c.at(t);
+        let a = (t + 0.25) * std::f32::consts::TAU;
+        let (s, q) = (a.sin(), -a.cos());
+        let g = r / Conch::FAT;
+        let p = |out: f32, up: f32| v(c.x + s * (o + out), y + up, c.z + q * (o + out));
+        thorns.push(Lump::limb(p(r * 0.62, r * 0.62), p(r * 0.62 + 5.4 * g, r * 0.62 + 4.6 * g), 1.9 * g, 0.3, tints[0]));
+    }
+    k.model(&thorns, 0.3);
+    k.model(&[Lump::limb(v(c.x, c.top - 2.0, c.z), v(c.x, c.top + 3.6, c.z), 1.1, 0.3, tints[1])], 0.0);
+    // ---- the floor of it; and round the wall a way up, wide enough for whoever wants to hear, that is only the shell going on
+    for z in 0..d {
+        for x in 0..37 {
+            for y in 0..=F {
+                if k.c.get(x, y, z) == AIR {
+                    let q = (x as f32 + 0.5 - c.x).hypot(z as f32 + 0.5 - c.z);
+                    k.put(x, y, z, if y < F { ASHLAR_GREY } else if q < 2.4 { TILE_STAR } else if (q as i32) % 3 == 0 { TILE_SLATE } else { HERRING_STONE });
+                }
+            }
+        }
+    }
+    let up = |t: f32| { let (_, y, r) = c.at(t); y - r * 0.72 };
+    let loft = up(1.0).round() as i32;
+    for z in az - 14..=az + 14 {
+        for x in ax - 14..=ax + 14 {
+            let p = v(x as f32 + 0.5, 0.0, z as f32 + 0.5);
+            let (q, t) = ((p.x - c.x).hypot(p.z - c.z), c.turn(p));
+            let (o, y, r) = c.at(t);
+            let h = (up(t) - F as f32).max(0.0) + F as f32;
+            let half = (h * 2.0).round() as i32;
+            let reach = o + ((r - 1.0).powi(2) - (y - h - 1.0).powi(2)).max(0.0).sqrt() + 0.4;
+            if q > reach || q < reach - 3.6 || half <= F * 2 {
+                continue;
+            }
+            // half a block at a time, on props where it is high and on nothing where it is not
+            let fy = half.div_euclid(2);
+            for k_ in fy + 1..=fy + 4 {
+                if k.c.get(x, k_, z) != AIR && !k.free(x, k_, z) && q < reach - 0.6 {
+                    k.put(x, k_, z, AIR);
+                }
+            }
+            k.put(x, fy, z, if q < reach - 2.7 { ASHLAR_WHITE } else { GREY_WOOD });
+            if half % 2 == 1 {
+                k.put(x, fy + 1, z, st(if q < reach - 2.7 { ASHLAR_WHITE } else { GREY_WOOD }, shape::SLAB));
+            }
+            if fy < F + 4 {
+                k.fill((x, F, z), (x, fy, z), if q < reach - 2.7 { ASHLAR_WHITE } else { GREY_WOOD });
+            }
+            if q < reach - 2.7 && t > 0.06 && t < 0.95 {
+                k.put(x, fy + 1 + half % 2, z, st(ROPE_BALE, shape::PANE));
+            }
+        }
+    }
+    // ---- where the ring of the floor is widest, they sit: captains on what they brought with them, the shell on a post between
+    let mid = v(c.x, F as f32 + 1.0, c.z);
+    k.fill((ax, F + 1, az), (ax, F + 1, az), ASHLAR_WHITE);
+    k.prop(p::CONCH, mid.x, mid.y + 1.0, mid.z, 0.6);
+    let seat = if k.o.tier >= 3 { p::ARMCHAIR } else { p::DRIFTWOOD_CHAIR };
+    for i in 0..9 {
+        let a = 0.34 + i as f32 / 9.0 * 0.86;
+        let (s, q) = (a * std::f32::consts::TAU).sin_cos();
+        k.prop(seat, mid.x + s * 4.2, mid.y, mid.z - q * 4.2, (a + 0.5) * 4.0);
+        if i % 2 == 0 {
+            k.prop([p::SEA_CHEST, p::BARREL, p::CHART_TABLE, p::SEA_CHEST, p::RUM_CASK][i / 2], mid.x + s * 6.2, mid.y, mid.z - q * 6.2, (a + 0.5) * 4.0);
+        } else {
+            k.prop(p::BENCH, mid.x + s * 6.0, mid.y, mid.z - q * 6.0, (a + 0.5) * 4.0);
+        }
+    }
+    k.bench(ST_DESK, mouth - 5, F + 1, az - 4, E);
+    k.bench(ST_GUARD, mouth + 4, F + 1, az - 5, W);
+    k.focus(mouth, F + 1, az - 9, N);
+    k.place("council", (ax - 7, az - 7, ax + 7, az + 7), F + 1);
+    // the light: a pearl, or something that is as round as one
+    let pearl = [Lump::egg(v(0.5, -1.6, 0.5), v(1.7, 1.7, 1.7), LAMP), Lump::limb(v(0.5, 0.0, 0.5), v(0.5, 0.6, 0.5), 0.5, 0.4, BRASS)];
+    k.mover(v(mid.x, 12.0, mid.z), Motion::Swing { axis: 0, far: 0.05, every: 5.2, late: 0.0 }, cast_model(&pearl, 0.0));
+    for t in [0.2f32, 0.4, 0.6, 0.8] {
+        let (o, y, r) = c.at(t);
+        let a = (t + 0.25) * std::f32::consts::TAU;
+        let q = o + r - 1.8;
+        let (x, z) = ((c.x + a.sin() * q) as i32, (c.z - a.cos() * q) as i32);
+        k.soft(x, y as i32 + 1, z, LANTERN);
+        let (x, z) = ((c.x + a.sin() * 3.0) as i32, (c.z - a.cos() * 3.0) as i32);
+        k.soft(x, F + 1, z, st(ASHLAR_WHITE, shape::WALL));
+        k.soft(x, F + 2, z, LANTERN);
+    }
+    for x in [mouth - 6, mouth + 6] {
+        k.fill((x, F + 1, az - 11), (x, F + 3, az - 11), st(DARK_LOG, shape::POST));
+        k.put(x, F + 4, az - 11, LANTERN);
+    }
+    // ---- at the top of the way, a floor: the charts, and the log of every ship that did not come back
+    for z in az - 9..=az + 9 {
+        for x in ax - 9..=ax + 9 {
+            let p = v(x as f32 + 0.5, 0.0, z as f32 + 0.5);
+            let (q, t) = ((p.x - c.x).hypot(p.z - c.z), c.turn(p));
+            // (it goes on for a step or two where the way up comes to it)
+            if q <= if t < 0.16 { 8.6 } else { 6.4 } && k.c.get(x, loft, z) == AIR && !(t > 0.62 && q > 2.6) {
+                k.put(x, loft, z, GREY_WOOD);
+            }
+        }
+    }
+    k.brink((ax - 8, az - 8, ax + 8, az + 8), loft, st(DRIFTWOOD, shape::FENCE));
+    let (lx, lz) = (ax, az + 1);
+    let point = loft + 9;
+    // (the pillar it is wound round comes to an end here, and there is a room as large as a barrel)
+    k.carve(v(c.x - 5.0, point as f32 + 1.0, c.z - 5.0), v(c.x + 5.0, point as f32 + 5.0, c.z + 5.0), |p| (p.x - c.x).hypot(p.z - c.z) < 3.9 && p.y > point as f32 + 1.0 && p.y < point as f32 + 5.0, |_| AIR);
+    for z in az - 3..=az + 3 {
+        for x in ax - 3..=ax + 3 {
+            if k.c.get(x, point, z) == AIR {
+                k.put(x, point, z, GREY_WOOD);
+            }
+        }
+    }
+    k.fill((lx, loft + 1, lz), (lx, point, lz), st(DARK_LOG, shape::CUBE));
+    k.ladder(lx, lz - 1, loft + 1, point, S);
+    for (i, a) in [0.3f32, 0.42, 0.55, 0.68, 0.8].into_iter().enumerate() {
+        let (s, q) = (a * std::f32::consts::TAU).sin_cos();
+        let (x, z) = ((c.x + s * 4.6) as i32, (c.z - q * 4.6) as i32);
+        if k.free(x, loft + 1, z) && k.c.is_solid(x, loft, z) {
+            if i == 2 { k.bench(ST_DESK, x, loft + 1, z, N) } else { k.fill((x, loft + 1, z), (x, loft + 3, z), BOOKSHELF) }
+        }
+    }
+    k.prop(p::TELESCOPE, c.x - 1.4, point as f32 + 1.0, c.z - 1.2, 0.0);
+    k.prop(p::STOOL, c.x + 1.4, point as f32 + 1.0, c.z - 0.9, 0.0);
+    k.put(ax - 2, loft + 5, az - 2, st(LANTERN, 1));
+    k.place("library", (ax - 4, az - 4, ax + 4, az + 4), loft + 1);
+    k.place("observatory", (ax - 2, az - 2, ax + 2, az + 1), point + 1);
+    for a in [0.0f32, 0.125, 0.875] {
+        // a hole for the telescope, and one for whoever has to breathe up there
+        let (s, q) = (a * std::f32::consts::TAU).sin_cos();
+        for r in 1..9 {
+            let (x, z) = ((c.x + s * r as f32) as i32, (c.z - q * r as f32) as i32);
+            if !k.free(x, point + 2, z) && r > 1 {
+                k.put(x, point + 2, z, GLASS);
+                break;
+            }
+        }
+    }
+    // ---- out at the side to the long house
+    let pz = az + 5;
+    for x in 28..=37 {
+        for z in pz - 2..=pz + 2 {
+            let edge = (z - pz).abs() == 2;
+            let shell = x < 34;
+            for h in 0..=4 {
+                let y = 1 + h;
+                if edge || h == 4 || h == 0 {
+                    if !shell || h == 0 && k.free(x, y, z) { k.put(x, y, z, if h == 0 { GREY_WOOD } else if h == 4 { st(k.s.roof, shape::SLAB) } else { k.s.wall }) }
+                } else if !shell || !k.free(x, y, z) {
+                    k.put(x, y, z, AIR);
+                }
+            }
+            if shell && !edge {
+                k.put(x, F, z, if x > 31 { st(GREY_WOOD, shape::CUBE) } else { k.c.get(x, F, z) });
+            }
+        }
+    }
+    k.fill((37, 2, pz), (37, 3, pz), AIR);
+    k.door(37, 2, pz, E, DOOR_BLUE);
+    for z in [pz - 1, pz + 1] {
+        k.fill((37, 2, z), (37, 4, z), k.s.wall);
+    }
+    k.put(37, 4, pz, k.s.wall);
+    for y in 2..=3 {
+        k.put(38, y, pz, AIR);
+    }
+    // ---- a mast for telling the harbour what has been decided, which is done with flags
+    let (mx, mz) = (43, 8);
+    k.disc(mx as f32, mz as f32, 2.4, 0, ASHLAR_GREY);
+    k.disc(mx as f32, mz as f32, 1.4, 1, ASHLAR_GREY);
+    k.fill((mx, 1, mz), (mx, 27, mz), DARK_LOG);
+    k.fill((mx, 28, mz), (mx, 31, mz), st(DARK_LOG, shape::POST));
+    k.put(mx, 32, mz, st(GILT, shape::POST));
+    for (y, l) in [(16, 6), (23, 4)] {
+        k.fill((mx - l, y, mz), (mx + l, y, mz), st(DARK_LOG, shape::BEAM_X));
+    }
+    let colours = [HULL_RED, SIDING_YELLOW, SIDING_BLUE, SAILCLOTH, CLAD_BLACK, SIDING_GREEN];
+    for (i, (x, y, n)) in [(mx - 5, 16, 4), (mx + 5, 16, 4), (mx - 3, 23, 5), (mx + 3, 23, 5)].into_iter().enumerate() {
+        let mut b: Vec<([i16; 3], State)> = vec![];
+        for j in 0..n as i16 {
+            let m = k.pick(&colours);
+            for a in 0..2i16 {
+                for h in 0..2i16 {
+                    b.push(([a, -1 - j * 3 - h, 0], st(m, shape::PLATE + N as u16)));
+                }
+            }
+            b.push(([0, -3 - j * 3, 0], st(ROPE_BALE, shape::THIN)));
+        }
+        k.mover(v(x as f32 + 0.5, y as f32, mz as f32 + 0.5), Motion::Swing { axis: if i % 2 == 0 { 0 } else { 2 }, far: 0.09, every: 3.4 + i as f32 * 0.4, late: i as f32 * 0.2 }, b);
+    }
+    for (x, z, t, a) in [(6.0, 7.0, p::ANCHOR, 0.4f32), (12.0, 5.0, p::BENCH, 0.0), (36.0, 5.0, p::BENCH, 0.0), (8.6, 12.0, p::NET, 0.0), (46.6, 13.0, p::LOBSTER_POT, 0.3), (47.4, 13.6, p::BARREL, 0.0)] {
+        k.prop(t, x, 1.0, z, a);
+    }
+    for x in [mouth - 12, mouth + 12] {
+        k.fill((x, 1, 2), (x, 3, 2), st(DARK_LOG, shape::POST));
+        k.put(x, 4, 2, LANTERN);
+    }
+    k.bench(ST_BOARD, mouth - 7, 1, 4, N);
+    k.entry(mouth, 0);
+    k.storeys = 3;
+    for (t, m) in [(0usize, tints[0]), (1, tints[1]), (2, tints[0])] {
+        let (o, y, r) = c.at(t as f32 + 0.5);
+        k.far([(c.x - o - r) as i32, (y - r) as i32, (c.z - o - r) as i32], [(c.x + o + r) as i32, (y + r) as i32, (c.z + o + r) as i32], 0.35, m, m, false);
+    }
+    k.far([mouth - 8, 0, 20], [mouth + 9, 17, 31], 0.2, tints[1], PLASTER_PINK, false);
 }

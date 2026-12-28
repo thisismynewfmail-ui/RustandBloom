@@ -26,19 +26,19 @@ bed. There the houses are whole and the streets are there; round about it is a r
 
 **The people** are made like everybody else (`settle_town`), with `Person::elder` set: names of their own and one of fourteen houses, each of which has something to look after; undyed cloth or black, long and
 tied, with a band in the colour of the house. Their children are the same. They work, eat, marry, quarrel and die as people do. They send nobody
-out, found nothing and build nothing (`midnight`), and they talk of what they know: stairs, lamps, the gate. What lies on their tables was written there (`from_the_house`). What
+out, found nothing and build nothing (`midnight`), what they gather grows between their own ruins and not beyond the wall (`arrange`), and they talk of what they know: stairs, lamps, the gate. What lies on their tables was written there (`from_the_house`), and the stones over their dead have a name on them and no years (`KEPT_STONES`). What
 they carry and what hangs in their gatehouses was made there too, by makers there are no others of (`Person::arms_of`), and on a bier in a house that is lived in lies what was laid on it
-(`as_it_was` in `life/armoury.rs`). A language model is told who they are, and not about nine peoples (`prompt::who`).
+(`as_it_was` in `life/armoury.rs`). A language model is told who they are, and not about nine peoples (`prompt::who`; for whatever is written, `from_within`; for what stands over their doors, `ask_names`).
 
 **The first from outside.** `first_met` happens to a city once, and `TownState::first` keeps who and when. It may be the player: whoever of them sees somebody they do not know comes over (`outsider` in `life/sense.rs`) and says what has been
-ready to be said since before there were years. Or explorers see smoke where there should be none (`seen_from`), their town sends somebody to say good day (`Aim::Call`), and it is
+ready to be said since before there were years. It has to be in the city: whoever runs into one of them out in the wood has not been there. Or explorers see smoke where there should be none (`seen_from`), their town sends somebody to say good day (`Aim::Call`), and it is
 said to them. Either way it is in the newspapers, and from then on what happens there is news like any other (`heard_of`), there may be a pact and a road. They still build nothing: it is all there.
 
 **Old worlds** have the lost cities they had, with nobody in them: which are lived in is settled when a world is made.
 
 ## Adding to it
 
-* **A line:** `at_last` (the greeting), `from_outside`, `house_hello`, `house_talk`, `no_way_on` in `life/patter.rs`.
+* **A line:** `at_last` (the greeting), `from_outside`, `house_hello`, `house_talk`, `no_way_on`, `no_such_word` (of the machines) in `life/patter.rs`; for a stone `KEPT_STONES` in `life/inkwell.rs`.
 * **A book of theirs:** a title and its paragraphs at the end of `KEPT_BOOKS`. A name, or something to wear, goes into `names::ELDER` or `wardrobe::elder`.
 * **Something only they do:** ask `Person::elder` of a person, `kept` of a place.
 

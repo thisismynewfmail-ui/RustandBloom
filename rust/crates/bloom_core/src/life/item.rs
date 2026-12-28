@@ -573,7 +573,8 @@ impl Stack {
             }
         }
     }
-    fn joins(&self, o: &Stack) -> bool {
+    /// Will it go on the same pile?
+    pub fn joins(&self, o: &Stack) -> bool {
         self.id == o.id && self.q == o.q && self.wear.is_none() && o.wear.is_none() && self.lump.is_none() && o.lump.is_none() && self.text == o.text && self.owner == o.owner && self.make == o.make && self.piece == o.piece && self.cut == o.cut && self.def().stack > 1 && self.data == o.data
     }
 }
@@ -595,6 +596,12 @@ impl Bag {
     }
     pub fn find(&self, f: impl Fn(&Stack) -> bool) -> Option<usize> {
         self.slots.iter().position(|s| s.as_ref().is_some_and(&f))
+    }
+    /// Where a stack goes that is sent across: on a pile of its like that has room, or else into the first empty place. Onto anything
+    /// else it would only change places with that.
+    pub fn place_for(&self, s: &Stack) -> Option<usize> {
+        let max = s.def().stack;
+        self.slots.iter().position(|t| t.as_ref().is_some_and(|t| t.joins(s) && t.n < max)).or_else(|| self.slots.iter().position(|t| t.is_none()))
     }
     /// Put something in; what does not fit comes back.
     pub fn add(&mut self, mut s: Stack) -> Option<Stack> {
@@ -1084,7 +1091,7 @@ pub fn drops(s: State, r: &mut Rng) -> Vec<Stack> {
         BIO_CONDUIT => if r.chance(0.3) { one(NERVE, 1) } else { one(SCRAP, 1) },
         RUST_PLATE | RUST_HEAVY | CORRUGATED_RUST => one(SCRAP, r.int(1, 3) as u16),
         // (what has been cut stays as it is, and what lines a corner is two sheets)
-        _ => vec![Stack { cut: block::cut(s), ..Stack::new(i, if matches!(block::fast()[i as usize].kind, block::Kind::Mat) && matches!(meta(s) & 31, 28..=31) { 2 } else { 1 }) }],
+        _ => vec![Stack { cut: block::cut(s), ..Stack::new(i, if matches!(block::fast()[i as usize].kind, block::Kind::Mat | block::Kind::Glass) && matches!(meta(s) & 31, 28..=31) { 2 } else { 1 }) }],
     }
 }
 
@@ -1219,6 +1226,21 @@ mod tests {
                 assert!(a.take != c.take, "{} or {}?", def(a.make.0).name, def(c.make.0).name);
             }
         }
+    }
+    /// Sheets are not laid on whole boards, nor stolen boards on one's own; there is an empty place for them, as long as there is one.
+    #[test]
+    fn a_place_for_everything() {
+        let mut b = Bag::sized(4);
+        let (whole, sheets) = (Stack::new(OAK, 12), Stack { cut: block::SHEET, ..Stack::new(OAK, 12) });
+        b.slots[1] = Some(Stack { n: 20, ..whole.clone() });
+        assert_eq!((b.place_for(&whole), b.place_for(&sheets)), (Some(1), Some(0)));
+        b.slots[3] = Some(Stack { n: 60, ..sheets.clone() });
+        assert_eq!((b.place_for(&sheets), b.place_for(&Stack { owner: 9, ..whole.clone() })), (Some(3), Some(0)));
+        // a pile that is as high as it goes is no place for more
+        b.slots[3] = Some(Stack { n: def(OAK).stack, ..sheets.clone() });
+        assert_eq!(b.place_for(&sheets), Some(0));
+        (b.slots[0], b.slots[2]) = (Some(Stack::new(SWORD, 1)), Some(Stack::new(COAL, 1)));
+        assert_eq!((b.place_for(&whole), b.place_for(&sheets), b.place_for(&Stack::new(SWORD, 1))), (Some(1), None, None));
     }
     #[test]
     fn bags_hold_and_give_back() {

@@ -267,7 +267,18 @@ func _blaze() -> void:
 	# there by now)
 	game.world.player_at(w.settle(w.player_spot() + Vector3(9.0, 0.5, 9.0)))
 	await d._outside()
-	d._check("there is a block to leave marks on", await d._open_ground())
+	var solid := false
+	for go in 8:
+		solid = await d._open_ground()
+		var under: AABB = game.player.aimed.get("box", AABB())
+		# (nothing leaves a mark on water, nor on the leaves of a tree)
+		if solid and not BloomBlaze.made_of(int(air.under(w, under.position + under.size * Vector3(0.5, 1.0, 0.5)).x)) in ["water", "leaves"]:
+			break
+		solid = false
+		game.player.yaw += 0.9
+		if go % 3 == 2:
+			await d._press("forward", 0.8)
+	d._check("there is a block to leave marks on (%s)" % d._at(), solid)
 	var box: AABB = game.player.aimed.get("box", AABB(at, Vector3.ONE))
 	var top := box.position + box.size * Vector3(0.5, 1.0, 0.5)
 	for h in how.values():

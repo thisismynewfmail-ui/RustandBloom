@@ -58,6 +58,14 @@ below it. Hold Alt, or open a window, and all of it can be pressed.
 
 ![The bag, the map, the market and somebody's file](docs/img/interface.jpg)
 
+**The map** (M) shows the places you have been to, seen, or been told of. The ring of a sign says how
+large a place is, its colour whose it is, and the picture what sort of place. Wheel to look closer,
+drag to move about, right button for a marker that also shows on the compass. The key at the lower
+left has five pages; click a kind to see only that, more clicks add more, a double click is that kind
+alone. *Bookmark* writes a place into the book above it.
+
+![The map](docs/img/map.jpg)
+
 **Travel.** A place you have set foot in you can go back to from anywhere: press it on the map,
 and go on foot, on wheels, or by coach for a fare. The hours go by, whoever is with you comes
 along, and the road costs meals and nights. The world saves itself when you get there, every
@@ -107,7 +115,33 @@ for everybody:
 ![The overseer's view, with the roof off the tavern](docs/img/overseer.jpg)
 
 **F7** shows how the simulation is running; press it again for the full view, with
-each person's nerves, plans and cone of sight.
+each person's nerves, plans and cone of sight; and a third time for the place itself: what its council
+wants and why, what is being built, which block each builder has in mind and with whom, and who is out
+exploring.
+
+**If it stutters:** *Keep it smooth* (Settings, *Picture*) is on from the start. It watches how fast the
+pictures come and takes away what is missed least until they come fast enough, and gives it back when
+there is room. What you choose on that page is the most there will be.
+
+## The world
+
+* **Thirty-two kilometres across**, with some five hundred settlements: capitals, towns, villages, lonely
+  places, ruins, and a few that are on nobody's map. Thirty-six kinds of country, from ice fields to
+  jungle; caves, rivers, landmarks one can see for miles.
+* **Nine peoples who build nine ways**: more than a hundred kinds of building each, and about twenty that
+  nobody else has, among them cathedrals one lives in, a walking mine, a pier with a wheel on it. All of them can
+  be walked through, and everything in them can be used. What turns or rises in them takes along whoever steps
+  onto it: the roundabout, the lift, the big wheel.
+* **No two quarters alike.** Every town is divided by the lie of the land and the depth of the purse; each
+  neighbourhood has its name, its way of building and its trades. One can tell a watch house from a bakery
+  across the street.
+* **Weather one can watch coming**: clouds gather and throw shadows, rain begins with single drops, snow
+  settles on roofs, hats and the backs of cows, and feet leave prints in it.
+* **Ninety-five kinds of animal**, each country with its own, eating and eaten; by night and by day it is
+  not the same ones. In a town they are kept, harnessed, milked, and chased out of the cabbages.
+* There are bicycles, handcarts, carts and coaches behind horses, and rowing boats. There are no motor cars.
+
+![Four peoples' towns](docs/img/towns.jpg)
 
 ## Androids
 
@@ -176,6 +210,21 @@ walked out of the library with you will want to go back, unless you give it reas
 
 None of this is scripted. Each is something people sense, remember or feel, weighed with the rest:
 
+* **Villages grow.** Every place weighs what it lacks and builds it, block by block, out of what is in its
+  yard. What is not to be had is looked for, waited for, and in the end done without. Bring them timber,
+  stone or glass and it goes faster: talk to a builder. People move house, found new villages, wear paths
+  and lay roads between them.
+* **Explorers** pack for the journey, take a friend, camp, keep a notebook, and come home or ring up with
+  what they found. Then others go: to dig, to trade, to say good day, or to take it. Two places that have
+  agreed send each other carts and dig a road; two that have not may come over the hill and kick in the shop doors.
+* **Shops shut.** The last customers are told, and told again; the lamps go out, the sign is turned, the key
+  is tried, and the keeper walks home. One quarter of a town wakes up then, with a line at the door and
+  somebody seeing somebody home. There are feasts, each people's own.
+* They **know what they have on**, what it is for and what has become of it, and what the place they are in
+  asks for. Somebody caught in the street in a nightshirt covers up, hurries, asks for a coat, or does not
+  care, and it is remembered. (Grown people only, and there is always something underneath.)
+* They **write**: letters, diaries, bills, orders, recipes, things scratched into walls. All of it can be
+  read, and it is about what happened.
 * They **remember where things are**: water, work, shops, friends, places something bad happened.
   What they go back to they know better; what they do not use, they forget; they tell each other.
 * A crime is only known to **whoever saw it**. Somebody has to find a guard and say so, or ring if
@@ -195,7 +244,7 @@ and point it at any server that speaks the OpenAI chat protocol. It starts out s
 `http://10.0.0.125:5080/v1`. **Connect** reads the sampling settings, context size and chat
 template from the server if it offers them.
 
-* *Let a language model speak for people*: conversations, letters, books.
+* *Let a language model speak for people*: conversations, letters, books, what stands over a shop's door.
 * *True LLM Mode*: it also decides what they do.
 * *Language model writes the lore* (on the New world page): it adds to the world's history.
 
@@ -221,12 +270,13 @@ recipe for every kind of thing you might add, and the rules that keep saved worl
 * **No sexual content or nudity.** Everybody has an under-layer that does not come off, and
   there are no scenes built on sexual touching or humiliation. Romance, marriage and children
   exist; what happens in between is off screen, between willing adults.
-* **Under-18s** take no part in romance, hugs, collars, clothing toggles, imported skins or the
-  harvest horror. The simulation itself enforces this, not the menus.
+* **Under-18s** take no part in romance, hugs, collars, ropes, capsules, clothing toggles, imported
+  skins or the harvest horror. The simulation itself enforces this, not the menus.
 * **Romance ends where fear or a chain begins.** Nobody who is bound, collared, held or afraid
   can be courted, hugged or asked for children.
 * **Androids** are nobody's lovers. Their shells do not come off, nobody courts them, and none of them is
   or looks like a child. What is done to them is shown for what it is.
+* **Motor cars** are not in it.
 
 ## Not yet tried
 

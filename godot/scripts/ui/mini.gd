@@ -66,7 +66,13 @@ func _pane(paint: Callable, on: Node) -> Hud.Pane:
 
 func step(dt: float, open: bool) -> void:
 	_around_t -= dt
-	if _around_t <= 0.0:
+	if open:
+		_faces_t -= dt
+		_life_t -= dt
+	# (none of this is worth a wait: not while the world is about something else, but for a second at most)
+	var due := minf(_around_t, minf(_faces_t, _life_t)) if open else _around_t
+	var ready := due <= 0.0 and (due < -1.0 or world.at_rest())
+	if ready and _around_t <= 0.0:
 		_around_t = 1.0
 		var d: Dictionary = world.around()
 		if not d.is_empty():
@@ -75,12 +81,10 @@ func step(dt: float, open: bool) -> void:
 		return
 	var p3: Vector3 = world.player_spot()
 	var p := Vector2(p3.x, p3.z)
-	_faces_t -= dt
-	if _faces_t <= 0.0:
+	if ready and _faces_t <= 0.0:
 		_faces_t = 0.35
 		_faces = world.faces(60.0)
-	_life_t -= dt
-	if _life_t <= 0.0:
+	if ready and _life_t <= 0.0:
 		_life_t = 1.0
 		_life = world.map_life().filter(func(m): return ABROAD.has(m["kind"]) and Vector2(m["at"].x, m["at"].z).distance_to(p) < 90.0)
 	_folk_t -= dt

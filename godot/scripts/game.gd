@@ -3,7 +3,7 @@ extends Node
 ## What the program is doing right now: the title, a world being made, or a life.
 
 ## Which compiled library these scripts belong to: `rust/crates/bloom_core/tests/bridge.rs` says what it has to be.
-const EDITION := "bloom-bridge-15958acb"
+const EDITION := "bloom-bridge-440eb80f"
 const SCREENS := {
 	"title": "res://scripts/ui/title.gd", "bag": "res://scripts/ui/bag.gd", "meet": "res://scripts/ui/meet.gd", "person": "res://scripts/ui/person.gd", "pages": "res://scripts/ui/pages.gd",
 	"pause": "res://scripts/ui/pause.gd", "settings": "res://scripts/ui/settings.gd", "map": "res://scripts/ui/map.gd", "market": "res://scripts/ui/market.gd", "admin": "res://scripts/ui/admin.gd",
@@ -34,6 +34,9 @@ var _wrong := ""     # what went wrong when the world was last written down
 var _warned := -60000
 var _marks := []
 var _marks_t := 0.0
+var _ails := {}  # what the picture shows of the body's troubles
+## what is drawn, and whether that is more than this machine can keep up with
+var smooth: Node = preload("res://scripts/smooth.gd").new()
 
 
 func _ready() -> void:
@@ -43,6 +46,8 @@ func _ready() -> void:
 		var kv := a.split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	get_tree().auto_accept_quit = false
+	smooth.game = self
+	add_child(smooth)
 	var under_layer := CanvasLayer.new()
 	under_layer.layer = 0
 	add_child(under_layer)
@@ -81,6 +86,10 @@ func _ready() -> void:
 			opts["lore"] = 1
 		if args.has("drill"):
 			var k: Node = load("res://scripts/drill.gd").new()
+			k.game = self
+			add_child(k)
+		if args.has("bench"):
+			var k: Node = load("res://scripts/bench.gd").new()
 			k.game = self
 			add_child(k)
 		if args.has("soak"):
@@ -309,7 +318,6 @@ func _arrive() -> void:
 	world.budget_ms = 3.0
 	hud.visible = true
 	playing = true
-	senses.visible = true
 	while screen:
 		shut(screen)
 	world.life(true)
@@ -368,31 +376,41 @@ func _senses(dt: float) -> void:
 		return
 	var m: ShaderMaterial = senses.material
 	var ease := 1.0 - exp(-dt * 4.0)
-	var put := func(k: String, v: float) -> void:
-		var o = m.get_shader_parameter(k)
-		m.set_shader_parameter(k, lerpf(o if o != null else 0.0, v, ease))
-	put.call("pale", clampf((0.80 - me["blood"]) * 2.4, 0.0, 1.0))
-	put.call("pain", clampf(me["pain"] * 0.8, 0.0, 1.0))
-	put.call("drunk", me["drunk"] + me["nausea"] * 0.5)
-	put.call("faint", clampf(1.0 - me["wits"], 0.0, 1.0) if me["alive"] else 1.0)
-	put.call("shock", me["shock"])
-	put.call("cold", clampf((35.8 - me["heat"]) * 0.4, 0.0, 1.0))
-	put.call("sleepy", clampf((0.12 - me["needs"][2]) * 7.0, 0.0, 1.0))
-	put.call("fear", clampf(me["foes"] * 0.35, 0.0, 1.0))
 	var eyes: Vector2 = me["eyes"]
-	put.call("left_eye", eyes.x)
-	put.call("right_eye", eyes.y)
+	var ails := {
+		"pale": clampf((0.80 - me["blood"]) * 2.4, 0.0, 1.0), "pain": clampf(me["pain"] * 0.8, 0.0, 1.0), "drunk": me["drunk"] + me["nausea"] * 0.5,
+		"faint": clampf(1.0 - me["wits"], 0.0, 1.0) if me["alive"] else 1.0, "shock": me["shock"], "cold": clampf((35.8 - me["heat"]) * 0.4, 0.0, 1.0),
+		"sleepy": clampf((0.12 - me["needs"][2]) * 7.0, 0.0, 1.0), "fear": clampf(me["foes"] * 0.35, 0.0, 1.0), "left_eye": eyes.x, "right_eye": eyes.y,
+	}
+	var worst := 0.0
+	for k: String in ails:
+		var was: float = _ails.get(k, 0.0)
+		var v := lerpf(was, ails[k], ease)
+		if absf(v - ails[k]) < 0.002:
+			v = ails[k]
+		worst = maxf(worst, 1.0 - v if k.ends_with("eye") else v)
+		if v != was or not _ails.has(k):
+			_ails[k] = v
+			m.set_shader_parameter(k, v)
+	# (it wants a copy of the whole picture, and smaller ones of that: not for somebody who is well)
+	senses.visible = worst > 0.004
 
 
 ## Tell the world what the settings page wants of it.
 func prefer() -> void:
 	if world == null or world.sky == null:
 		return
-	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": Prefs.v["folk"], "bright": Prefs.v["bright_night"]})
+	world.prefer({"aging": Prefs.v["aging"], "oldest": Prefs.v["stop_aging"], "season": Prefs.v["season"], "day": Prefs.v["day"], "folk": int(smooth.now("folk")), "bright": Prefs.v["bright_night"]})
 	world.mind_set(Prefs.mind())
-	world.sky.shadow_distance(float(Prefs.v["shadows"]))
-	world.sky.dress(int(Prefs.v["finery"]))
-	world.terrain.view = int(Prefs.v["view"])
+	world.sky.shadow_distance(smooth.now("shadows"))
+	world.sky.dress(int(smooth.now("finery")))
+	world.terrain.view = int(smooth.now("view"))
+	# fewer dots, and sharp all the same: half as many each way are simply larger, and anything between is drawn out along its edges.
+	# (What is done otherwise is to blur them into one another, and that is the end of every texel)
+	var dots := clampf(smooth.now("scale"), 0.5, 1.5)
+	var half: int = 5 if ClassDB.class_has_integer_constant("Viewport", "SCALING_3D_MODE_NEAREST") else Viewport.SCALING_3D_MODE_FSR
+	get_viewport().scaling_3d_mode = (Viewport.SCALING_3D_MODE_BILINEAR if dots >= 1.0 else half if dots <= 0.5 else Viewport.SCALING_3D_MODE_FSR) as Viewport.Scaling3DMode
+	get_viewport().scaling_3d_scale = dots
 
 
 func marks() -> Array:
@@ -722,15 +740,16 @@ func _photograph() -> void:
 			stand = gear["at"] + f * float(args["gb"]) + f.cross(Vector3.UP) * float(args.get("gs", "0")) + Vector3(0, float(args.get("gy", "0")), 0)
 		world.garden(true)
 		world.god(true)
-	# or outside a building: `lot=bakery back=9 up=2 side=0`; `in` steps inside
-	if args.has("lot"):
-		var l: Dictionary = world.lot_near(String(args["lot"]).replace("_", " "), int(args.get("of", "-1")))
+	# or outside a building: `lot=bakery back=9 up=2 side=0`; `in` steps inside. `bench=baker's_oven` has one carried into the nearest
+	# house first, which is a shop from then on
+	if args.has("lot") or args.has("bench"):
+		var l: Dictionary = world.open_shop(String(args["bench"]).replace("_", " ")) if args.has("bench") else world.lot_near(String(args["lot"]).replace("_", " "), int(args.get("of", "-1")))
 		if not l.is_empty():
 			var out: Vector3 = l["entry"] - l["mid"]
 			out.y = 0.0
 			# straight out from the door, not from the middle
 			out = Vector3(signf(out.x), 0, 0) if absf(out.x) / l["size"].x > absf(out.z) / l["size"].y else Vector3(0, 0, signf(out.z))
-			print("lot ", args["lot"], " \"", l["name"], "\" in ", l["place"], " ", l["size"])
+			print("lot ", args.get("lot", args.get("bench", "")), " \"", l["name"], "\" in ", l["place"], " ", l["size"])
 			var back := float(args.get("back", "9"))
 			stand = l["entry"] + out * back + out.cross(Vector3.UP) * float(args.get("side", "0")) + Vector3(0, float(args.get("up", "0.6")), 0)
 			gear = {"at": l["entry"] + Vector3(0, float(args.get("gl", "2.4")), 0) - out * (2.0 if back > 0.0 else 12.0)}
@@ -764,6 +783,16 @@ func _photograph() -> void:
 		await preload("res://scripts/studio_range.gd").run(self, args)
 		get_tree().quit()
 		return
+	if args.has("thick"):
+		# `thick=9`: so many metres from wherever in the street most people are together, looking at them
+		var q: Dictionary = world.thickest()
+		if not q.is_empty():
+			print(q["n"], " people about at ", q["at"])
+			stand = q["at"] + q["from"] * float(args["thick"]) + Vector3(0, float(args.get("up", "0.4")), 0)
+			gear = {"at": q["at"] + Vector3(0, 0.9, 0)}
+			world.player_at(stand)
+			player.look_at_point(gear["at"])
+			await _linger(3.0)
 	if args.has("trip") and not newborn.is_empty():
 		# there and back: keep the world, forget it, and open it again
 		folder = "review"

@@ -289,13 +289,13 @@ impl Society {
             let lot = self.errands.get(s.who as usize).and_then(|e| e.as_ref()).filter(|e| e.arrive <= now && s.who != PLAYER).and_then(|e| e.lot);
             let goal = match s.goal { Goal::Chat | Goal::Visit | Goal::Court | Goal::Drinkup | Goal::Fun | Goal::Stroll | Goal::Eat => s.goal, _ => Goal::Chat };
             let arrive = now + self.journey(id, at, to, goal, false);
-            Errand { goal, lot, spot: u16::MAX, with: s.who, set_out: now, arrive, until: arrive + span(goal), from: at, to, why: s.why.clone(), task: s.task, haste: false }
+            Errand { goal, lot, spot: u16::MAX, with: s.who, set_out: now, arrive, until: self.last_orders_at(id, goal, lot, arrive, arrive + span(goal)), from: at, to, why: s.why.clone(), task: s.task, haste: false }
         } else if let Some(l) = s.lot.filter(|l| self.land.towns.get(l.0 as usize).is_some_and(|t| t.lots.len() > l.1 as usize)) {
             let own = self.p(id).post.filter(|p| (p.town, p.lot) == l && s.goal == Goal::Work).map(|p| p.spot);
             let spot = own.unwrap_or_else(|| self.seat(l));
             let to = self.spot(l, spot).map_or_else(|| self.entry(l), |s| s.at);
             let arrive = now + self.journey(id, at, to, s.goal, false);
-            Errand { goal: s.goal, lot: Some(l), spot, with: 0, set_out: now, arrive, until: arrive + span(s.goal), from: at, to, why: s.why.clone(), task: s.task, haste: false }
+            Errand { goal: s.goal, lot: Some(l), spot, with: 0, set_out: now, arrive, until: self.last_orders_at(id, s.goal, Some(l), arrive, arrive + span(s.goal)), from: at, to, why: s.why.clone(), task: s.task, haste: false }
         } else {
             let mut e = self.arrange(id, s.goal, &s.why)?;
             e.task = s.task;
@@ -375,6 +375,8 @@ impl Society {
                     }
                 }
             }
+            // (whoever is home already, because somebody else was there first, does not have to be fetched)
+            Task::Rescue { who } if self.p(who).role != Role::Stock || !self.p(who).alive() => give_up(self),
             Task::Rescue { who } => {
                 let odds = 0.06 + 0.16 * self.strength(id).min(3.2) + 0.15 * self.p(id).skill(Skill::Stealth) + if e.with > 1 { 0.12 } else { 0.0 };
                 let works = self.p(who).town;

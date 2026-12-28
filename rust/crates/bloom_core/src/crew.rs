@@ -29,6 +29,39 @@ pub fn run(name: &str, f: impl FnOnce() + Send + 'static) {
 pub fn deep(name: &str, stack: usize, f: impl FnOnce() + Send + 'static) {
     watch(Builder::new().name(name.into()).stack_size(stack).spawn(f).expect("the system can spare a thread"));
 }
+/// Give back to the system what nobody uses any more. A world that has been put away is gone, but where it was is kept by the
+/// allocator, piece by piece, for each thread that ever asked for some; and the next world is made by other threads.
+pub fn sweep() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        extern "C" {
+            fn malloc_trim(pad: usize) -> i32;
+        }
+        // Safety: it takes a number and gives one back.
+        unsafe { malloc_trim(0) };
+    }
+}
+/// Let others go first: for threads that have a good deal to do and no hurry, on a machine where the one that draws the picture
+/// has to share.
+pub fn humble() {
+    #[cfg(windows)]
+    {
+        extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn SetThreadPriority(thread: isize, priority: i32) -> i32;
+        }
+        // SAFETY: both only concern the thread that calls them; -1 is "below normal"
+        unsafe { SetThreadPriority(GetCurrentThread(), -1) };
+    }
+    #[cfg(target_os = "linux")]
+    {
+        extern "C" {
+            fn setpriority(which: i32, who: u32, prio: i32) -> i32;
+        }
+        // SAFETY: `PRIO_PROCESS` and nobody in particular is the calling thread itself
+        unsafe { setpriority(0, 0, 6) };
+    }
+}
 /// Take over a thread whose answer is no longer wanted.
 pub fn watch<T: Send + 'static>(h: JoinHandle<T>) {
     let mut v = HANDS.lock();

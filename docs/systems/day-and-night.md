@@ -29,7 +29,9 @@ works there has a `Rota`, made from the same numbers. When the last of them leav
 
 In the morning `open_up` does it the other way about. A quarter of an hour before, `last_orders`. Guests get
 `Msg::Out`, finish up or go, and read the board, so they know better next time (`read_board`). Whoever comes too late
-does the same. Out of sight the same is reckoned in `leave_off`; now and then a careless keeper forgets the key
+does the same. Nobody plans to stay longer than the place is open (`last_orders_at` in `life/society.rs`, some with a quarter of an hour
+too much, for somebody has to be asked), and before a door that is locked already nobody waits for long, not even two in love (`in_vain`).
+Out of sight the rest is reckoned in `leave_off`; now and then a careless keeper forgets the key
 (`Society::ajar`), and one of the watch, trying doors on the round (`next_door`), finds it (`found_ajar`), or somebody
 else does.
 
@@ -42,13 +44,19 @@ A lamp of a building is a block or a piece of furniture. Out, a block has the bi
 the same picture gone grey (`tex::out`) and gives no light. `tend` finds the lamps on fresh ground and puts out those
 nobody needs before anybody has seen it; after that a part of a house (a shop, a flat, a guest's room) is only
 touched when the answer of `burns` *changes*, so a lamp the player has switched stays as it was left. The player's own
-rooms are never touched. Nothing of this is saved.
+rooms are never touched. Nothing of this is saved. Where something has been built, or a house goes by another number, `sort_lamps`
+has that ground looked over again: a lamp in no list burns day and night, and one in the wrong list never.
 
 ## Nights
 
+Where people live the last glass is drawn by half past ten (`LAST_GLASS` in `life/hours.rs`), however late that people goes to bed
+otherwise, and though it be one who never sleeps that draws it: whoever wants another goes where the lights are.
+
 `civ/ward.rs` says which quarter is the one that lives at night, and `Planner::evening` (`civ/site.rs`) builds it its
 houses before anybody else gets the ground. `draw(l)` makes places there more tempting the later it is, and a pub among
-the homes less. A house that is full has a line at the door (`stand_in_line`). Whoever comes out (`homeward`) may
+the homes less. A house that is full has a line at the door (`stand_in_line`). On a mild, dry night
+half of those inside stand in front of it, by twos and threes to either side of the door, glass in hand (`out_in_front`,
+`Stay::Outside`); when it rains or the lamps go out behind them they are gone. Whoever comes out (`homeward`) may
 be sick round the corner, or see somebody home who ought not to walk alone (`Along`). Somebody musical with nothing
 better to do plays where people pass (`Goal::Busk`). The watch goes where there will be trouble (`beat`).
 
@@ -73,4 +81,6 @@ spared (`spared`), and people go to the square, or to the graves if it is one fo
 
 `cargo test -p bloom_core life::hours life::lamps life::nights`: everybody keeps hours a person can stand, a whole day
 behind every counter in the world, no keeper no shop, who turns the key, the lamps of one street at eight, at three and
-at ten, one quarter awake and the rest asleep, a feast kept.
+at ten, one quarter awake and the rest asleep (in the capitals, and in every town that has both), who stands in the street at half past ten
+where the lights are and where people live, a feast kept. That there is a board with the hours beside the door of every single shop is seen to
+in `civ::plan` (`a_board_beside_every_door`): on the cladding where the front is clad, and by the arch where a house has no door.

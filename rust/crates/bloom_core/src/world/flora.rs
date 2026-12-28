@@ -536,8 +536,11 @@ fn form(t: Tree, seed: u64, snowy: bool) -> Vec<Bit> {
                 let (dx, dz) = round(b, f.r.range(1.8, 3.4));
                 let e = (from.0 + dx, from.1 + f.r.range(0.8, 2.6), from.2 + dz);
                 f.limb(from, e, 0.0, DEAD_LOG);
-                let (dx, dz) = round(b + 0.8, 1.4);
-                f.limb(e, (e.0 + dx, e.1 + 1.2, e.2 + dz), 0.0, st(DEAD_LOG, shape::THIN));
+                // what is left of it above that: straight up, for anything so thin only holds on to what is under it
+                let e = cell(e);
+                for k in 1..=f.r.int(1, 2) {
+                    f.put((e.0, e.1 + k, e.2), st(DEAD_LOG, shape::THIN));
+                }
             }
         }
         BoneTree => {

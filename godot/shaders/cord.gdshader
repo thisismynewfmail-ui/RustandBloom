@@ -15,7 +15,7 @@ void vertex() {
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	lit = INSTANCE_CUSTOM;
-	cloud = under_clouds(at, air.x);
+	cloud = under_clouds(at) * beyond(lit.a, distance(at, CAMERA_POSITION_WORLD));
 }
 
 void fragment() {
@@ -25,7 +25,7 @@ void fragment() {
 	c *= 1.0 - 0.3 * weather.x * lit.a * lit.a;
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	EMISSION = c * light_on(lit, n, n, n, 1.0, cloud);
+	EMISSION = c * light_on(lit, n, 1.0);
 }
 
 void light() {

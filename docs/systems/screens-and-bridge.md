@@ -26,7 +26,8 @@
 
 A frame: `BloomWorld::frame` streams terrain, drives the sky, takes the newest `Out`, moves the cast between the last two
 snapshots, and hands `Event`s to `happenings()`. `godot/scripts/fx.gd` and `godot/scripts/sounds.gd` turn those into what
-is seen and heard; what is written comes from [tidings](tidings.md).
+is seen and heard; what is written comes from [tidings](tidings.md). Only the newest few hundred events are kept. Changed blocks are not
+among them, since nothing else would ever have them drawn: `Out::ground` has every column that is to be lit again, and has it once.
 
 To add something for scripts to call: a `#[func]` in the file it belongs to (a new `impl` block in a new file needs
 `#[godot_api(secondary)]`). For something asked once, `self.stage(|st| ..)`. For something asked every frame,

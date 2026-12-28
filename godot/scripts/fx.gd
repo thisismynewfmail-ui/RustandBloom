@@ -336,11 +336,11 @@ func _stir(q: Dictionary, dt: float) -> void:
 	q["node"].set_blend_shape_value(0, q["shut"])
 
 
-## The light it lies in. (Weapons are lit as people are, and lamps would make them brighter than the floor.)
+## The light it lies in.
 func _glint(q: Dictionary) -> void:
 	var l: Vector4 = world.light_at(q["to"] + Vector3(0, 0.25, 0))
-	var lamp := func(v: float) -> float: return 0.9 * v / (3.4 - 2.4 * v)
-	q["node"].set_instance_shader_parameter("cell_light", Vector4(lamp.call(l.x), lamp.call(l.y), lamp.call(l.z), l.w))
+	q["node"].set_instance_shader_parameter("cell_light", l)
+	q["node"].set_instance_shader_parameter("lamp_from", Vector4(0.0, 0.0, 0.0, 1.0 if l.w > 0.96 else 0.0)) # is the sun on it
 
 
 ## Falling, it turns over; lying, it lies.
@@ -380,8 +380,10 @@ func _ropes() -> void:
 	for r in all:
 		var k := 1 if r["chain"] else 0
 		var p: PackedVector3Array = r["pts"]
+		# (a fishing line is a thin one with a cork at the end)
+		var thin: float = r.get("thin", 1.0)
 		for i in p.size() - 1:
-			_link(k, at, p[i], p[i + 1], i)
+			_link(k, at, p[i], p[i + 1], i, thin if thin == 1.0 or i < p.size() - 2 else 3.6)
 		# split at the end, one tail to each wrist
 		var q: PackedVector3Array = r["tails"]
 		for j in q.size() / 2:
@@ -392,13 +394,13 @@ func _ropes() -> void:
 const TAIL := 3
 
 
-func _link(k: int, at: Array, a: Vector3, b: Vector3, i: int) -> void:
+func _link(k: int, at: Array, a: Vector3, b: Vector3, i: int, wide := 1.0) -> void:
 	var d := b - a
 	var l := maxf(d.length(), 0.001)
 	var t := Basis.looking_at(d / l, Vector3.UP if absf(d.y / l) < 0.98 else Vector3.RIGHT)
 	if k == 1 and i % 2 == 1:
 		t = t.rotated(d / l, PI * 0.5)
-	_cords[k].multimesh.set_instance_transform(at[k], Transform3D(t.scaled_local(Vector3(1, 1, l * 1.06)), (a + b) * 0.5))
+	_cords[k].multimesh.set_instance_transform(at[k], Transform3D(t.scaled_local(Vector3(wide, wide, l * 1.06)), (a + b) * 0.5))
 	# (light is asked for now and then along it: it changes slowly, and there may be hundreds of links)
 	if at[k] % 5 == 0:
 		var v: Vector4 = world.light_at((a + b) * 0.5 + Vector3(0, 0.1, 0))

@@ -64,19 +64,44 @@ impl Society {
     pub fn openings(&self, ti: usize) -> (i32, i32) {
         let t = &self.land.towns[ti];
         let gone = self.land.gone.lock();
+        // (tents are no beds; and what the player has bought is for the player, and for whoever lives there with them)
+        let counts = |l: u16| arch::kin(t.lots[l as usize].order.arch) != CAMP && !self.is_your_lot((ti as u16, l));
         let (mut beds, mut jobs) = (0i32, 0i32);
         for (i, l) in t.lots.iter().enumerate() {
             let k = (ti as u16, i as u16);
             if gone.contains(&k) {
                 continue;
             }
-            if arch::kin(l.order.arch) != CAMP {
-                beds += l.beds_for_locals() as i32;
+            let n = l.beds_for_locals() as i32;
+            if n > 0 && counts(k.1) {
+                beds += n;
             }
-            jobs += (l.arch().cat != Cat::Home && self.lots.get(&k).is_none_or(|f| f.staff.is_empty()) && l.spots.iter().any(|s| matches!(s.what, SpotKind::Bench(b) if super::folk::role_at(b, l.order.arch) != Role::None))) as i32;
+            jobs += (l.arch().cat != Cat::Home && self.lots.get(&k).is_none_or(|f| f.staff.is_empty()) && l.spots.iter().any(|s| matches!(s.what, SpotKind::Bench(b) if super::folk::role_at(b, l.order.works_as()) != Role::None))) as i32;
         }
-        let housed = self.mortals(ti).filter(|i| self.p(*i).home.is_some_and(|h| arch::kin(self.drawn((h.town, h.lot))) != CAMP)).count() as i32;
+        let housed = self.mortals(ti).chain([PLAYER]).filter_map(|i| self.p(i).home).filter(|h| h.town as usize == ti && counts(h.lot)).count() as i32;
         (beds - housed, jobs)
+    }
+    /// The beds of a town that nobody sleeps in, house by house, the player counted with everybody else.
+    pub(super) fn free_beds(&self, town: u16) -> Vec<Post> {
+        let mut taken: FxHashMap<(u16, u16), u8> = FxHashMap::default();
+        for h in self.mortals(town as usize).chain([PLAYER]).filter_map(|i| self.p(i).home).filter(|h| h.town == town) {
+            *taken.entry((h.lot, h.spot)).or_insert(0) += 1;
+        }
+        let mut free = vec![];
+        for (li, l) in self.land.towns[town as usize].lots.iter().enumerate() {
+            if !self.land.stands((town, li as u16)) || l.beds_for_locals() == 0 {
+                continue;
+            }
+            for (si, s) in l.spots.iter().enumerate() {
+                if let SpotKind::Bed(n) = s.what {
+                    if !matches!(s.room, "cell" | "ward" | "guestroom" | "furniture" | "department" | "pens") {
+                        let used = taken.get(&(li as u16, si as u16)).copied().unwrap_or(0);
+                        free.extend((used..n).map(|_| Post { town, lot: li as u16, spot: si as u16 }));
+                    }
+                }
+            }
+        }
+        free
     }
 
     /// How a place looks from a day's walk away.
@@ -102,6 +127,11 @@ impl Society {
         v
     }
 
+    /// Whoever is married to the player goes nowhere without them.
+    fn waits_for_you(&self, id: Id) -> bool {
+        self.p(id).partner == PLAYER && self.p(PLAYER).alive()
+    }
+
     /// How little is keeping them.
     fn restless(&self, id: Id) -> f32 {
         let p = self.p(id);
@@ -125,7 +155,7 @@ impl Society {
             }
             let id = all.get(self.rng.below(all.len().max(1))).copied().unwrap_or(0);
             let p = self.p(id);
-            if !p.alive() || p.made() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() {
+            if !p.alive() || p.made() || !p.adult(&clock) || p.age(&clock) > 62.0 || self.live.contains(&id) || p.town as usize >= self.towns.len() || matches!(p.role, Role::Stock | Role::Ruler | Role::Mayor | Role::Captain) || p.follows != 0 || p.plight.is_some() || self.is_away(id) || self.trek_of(id).is_some() || self.waits_for_you(id) {
                 continue;
             }
             let (ti, c) = (p.town as usize, p.culture);
@@ -171,27 +201,10 @@ impl Society {
         let from = self.p(head).town;
         let left = self.p(head).home.map(|h| (h.town, h.lot)).filter(|h| self.dwellers(*h).iter().all(|i| who.contains(i)) && self.p(head).adult(&self.clock));
         // beds first: whoever gets there and finds nothing has only themselves to blame
-        let mut taken: FxHashMap<(u16, u16), u8> = FxHashMap::default();
-        for i in &self.towns[to as usize].folk {
-            if let Some(h) = self.p(*i).home {
-                *taken.entry((h.lot, h.spot)).or_insert(0) += 1;
-            }
-        }
         let t = self.land.towns[to as usize].clone();
-        let mut free: Vec<Post> = vec![];
-        for (li, l) in t.lots.iter().enumerate() {
-            if !self.land.stands((to, li as u16)) || l.beds_for_locals() == 0 {
-                continue;
-            }
-            for (si, s) in l.spots.iter().enumerate() {
-                if let SpotKind::Bed(n) = s.what {
-                    if !matches!(s.room, "cell" | "ward" | "guestroom" | "furniture" | "department" | "pens") {
-                        let used = taken.get(&(li as u16, si as u16)).copied().unwrap_or(0);
-                        free.extend((used..n).map(|_| Post { town: to, lot: li as u16, spot: si as u16 }));
-                    }
-                }
-            }
-        }
+        let mut free = self.free_beds(to);
+        // (a house the player has bought may well look empty from outside)
+        free.retain(|f| !self.is_your_lot((to, f.lot)));
         // under one roof, if there is a roof with room for all of them
         let mut by: FxHashMap<u16, usize> = FxHashMap::default();
         free.iter().for_each(|f| *by.entry(f.lot).or_insert(0) += 1);
@@ -315,7 +328,7 @@ impl Society {
         let clock = self.clock;
         let Some((at, why)) = self.somewhere(ti) else { return false };
         let folk: Vec<Id> = self.mortals(ti).collect();
-        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() };
+        let fit = |s: &Society, i: Id| { let p = s.p(i); i > PLAYER && p.adult(&clock) && p.age(&clock) < 55.0 && !s.live.contains(&i) && p.follows == 0 && p.plight.is_none() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Stock) && !s.is_away(i) && s.trek_of(i).is_none() && !s.waits_for_you(i) };
         // (nobody leaves a husband behind who is somewhere in the hills with a notebook)
         let whole = |s: &Society, i: Id| s.household(i).iter().all(|q| s.trek_of(*q).is_none() && !s.is_away(*q));
         let lead = folk.iter().copied().filter(|i| fit(self, *i) && whole(self, *i)).max_by(|a, b| {
@@ -630,6 +643,36 @@ mod tests {
         assert!(s.land.roads.joined(s.land.roads.door(ti), s.land.roads.door(b as usize)));
         assert!(s.neighbours(ti).contains(&b) && s.towns[ti].news.iter().any(|n| n.text.contains("is finished")));
         eprintln!("{} nights for {:.0} m from {} to {}", nights, far(&s, a, b), s.land.history.places[ti].name, s.land.history.places[b as usize].name);
+    }
+
+    /// Whoever is married to the player does not go off to begin a village without them, however little else is keeping them.
+    #[test]
+    fn nobody_leaves_the_player_behind() {
+        let mut s = world(5);
+        s.people[PLAYER as usize].died = None;
+        let clock = s.clock;
+        let mate = (0..s.towns.len())
+            .find_map(|ti| {
+                let p = s.land.history.places[ti].clone();
+                if s.land.towns[ti].culture >= HUSK || s.towns[ti].folk.len() < 40 {
+                    return None;
+                }
+                let who = s.towns[ti].folk.iter().copied().find(|i| { let p = s.p(*i); p.partner == 0 && (20.0..40.0).contains(&p.age(&clock)) && p.children.is_empty() && !matches!(p.role, Role::Ruler | Role::Mayor | Role::Captain | Role::Stock) && s.trek_of(*i).is_none() })?;
+                // no bed, no work and no friends; and they are afraid of the place, and bored with it
+                s.leave_post(who);
+                let q = s.p_mut(who);
+                (q.home, q.partner, q.mood.fear, q.mood.boredom) = (None, PLAYER, 1.0, 1.0);
+                q.ties.clear();
+                for z in -85..=85 {
+                    for x in -85..=85 {
+                        s.known.insert(((p.x >> 5) + x, (p.z >> 5) + z));
+                    }
+                }
+                s.towns[ti].treasury = 900.0;
+                s.set_forth(ti).then_some(who)
+            })
+            .expect("nobody has had enough of anywhere");
+        assert!(!s.is_away(mate) && s.restless(mate) > 0.7, "and nobody had more cause to go");
     }
 
     /// A handful of people who have had enough set out, get where they were going at whatever hour that is, and begin. Nobody is

@@ -846,7 +846,7 @@ impl Stage {
             End::Washed => { self.tidied(j.id, 0.0, Some(CLEAN)); }
             End::Lit => {
                 let dark = !(6.5..19.0).contains(&self.soc.clock.hour());
-                if let Some(q) = self.find_prop(a.pos, 3.4, |q| q.id == j.id).filter(|q| q.fill >= 0.0 && q.fill <= 0.5 && (dark || candle(q))) {
+                if let Some(q) = self.find_prop(a.pos, 3.4, |q| q.id == j.id).filter(|q| q.fill >= 0.0 && q.fill <= 0.5 && (dark && !self.has_gone_dark(q) || candle(q))) {
                     self.lamp(&q, 1.0);
                 }
             }
@@ -1209,6 +1209,10 @@ impl Stage {
             }
             if let At::Thing(ok) = r.at {
                 if !all.iter().any(|q| ok(q)) {
+                    continue;
+                }
+                // (where they have all gone to bed no lamp is wanted: `lamps::burns`)
+                if r.end == End::Lit && !all.iter().any(|q| ok(q) && (candle(q) || !self.has_gone_dark(q))) {
                     continue;
                 }
             }

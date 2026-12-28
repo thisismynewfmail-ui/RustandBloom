@@ -29,11 +29,24 @@ struct Part {
     node: Gd<MeshInstance3D>,
     seen: bool,
     lit: Lit,
+    /// where it is at this moment, and how it is turned
+    now: (Vec3, Quat),
+    /// what of it one can push against and stand on, round its still point
+    solid: Vec<[f32; 6]>,
 }
 impl Part {
     fn mover(&self, k: u16) -> &Mover {
         &self.of.plan.c.movers[k as usize]
     }
+}
+
+/// Where a body stands on something that moves: on what, where on it, and where that was.
+#[derive(Clone, Copy)]
+pub struct Footing {
+    on: Key,
+    at: Vec3,
+    was: Vec3,
+    turn: Quat,
 }
 
 #[derive(Default)]
@@ -80,7 +93,7 @@ impl Movers {
                 node.set_cast_shadows_setting(if reach > 2.5 { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
                 parent.add_child(&node);
                 let yaw = Quat::from_rotation_y(-(s.rot as f32) * std::f32::consts::FRAC_PI_2);
-                self.all.insert(key, Part { of: of.clone(), at, yaw, reach, node, seen: true, lit: Lit::default() });
+                self.all.insert(key, Part { of: of.clone(), at, yaw, reach, node, seen: true, lit: Lit::default(), now: (at, yaw), solid: m.solids() });
                 made += 1;
                 if made == 3 {
                     return;
@@ -106,6 +119,7 @@ impl Movers {
             let late = (k.0 as f64 * 13.7 + k.1 as f64 * 5.3) % 97.0;
             let (off, turn) = p.mover(k.2).pose((self.t + late) as f32, wind, hour);
             let at = p.at + p.yaw * off;
+            p.now = (at, p.yaw * turn);
             node_at(&mut p.node, at, p.yaw * turn);
             // the light changes slowly, and the best of what falls on it will do
             if (n + self.frame).is_multiple_of(12) || self.frame < 3 {
@@ -117,6 +131,42 @@ impl Movers {
                 conv::lit(&mut p.node, &p.lit);
             }
         }
+    }
+}
+
+impl Movers {
+    /// What there is of them between two corners to push against, where they are just now, and of which it is.
+    pub fn solids(&self, lo: Vec3, hi: Vec3, out: &mut Vec<(Key, [f32; 6])>) {
+        let (mid, far) = ((lo + hi) * 0.5, (hi - lo).length() * 0.5);
+        for (k, p) in self.all.iter().filter(|(_, p)| !p.solid.is_empty() && (p.now.0 - mid).length() < p.reach + far) {
+            let near = p.now.1.inverse() * (mid - p.now.0);
+            let m = glam::Mat3::from_quat(p.now.1);
+            let size = glam::Mat3::from_cols(m.x_axis.abs(), m.y_axis.abs(), m.z_axis.abs());
+            // (a block at a slant has no straight sides: somewhat less than what it would take to box it in)
+            let snug = if [size.x_axis, size.y_axis, size.z_axis].iter().all(|v| v.max_element() > 0.9995) { 1.0 } else { 0.84 };
+            for b in &p.solid {
+                let (a, b) = (Vec3::new(b[0], b[1], b[2]), Vec3::new(b[3], b[4], b[5]));
+                let (c, half) = ((a + b) * 0.5, (b - a) * 0.5);
+                if (c - near).length_squared() > (far + 1.0) * (far + 1.0) {
+                    continue;
+                }
+                let (c, half) = (p.now.0 + p.now.1 * c, size * half * snug);
+                let (a, b) = (c - half, c + half);
+                if a.cmplt(hi).all() && b.cmpgt(lo).all() {
+                    out.push((*k, [a.x, a.y, a.z, b.x, b.y, b.z]));
+                }
+            }
+        }
+    }
+    pub fn foot_on(&self, on: Key, at: Vec3) -> Option<Footing> {
+        let (o, turn) = self.all.get(&on)?.now;
+        Some(Footing { on, at: turn.inverse() * (at - o), was: at, turn })
+    }
+    /// How far whoever stands there has been carried since, and how far round.
+    pub fn carried(&self, f: &Footing) -> Option<(Vec3, f32)> {
+        let (o, turn) = self.all.get(&f.on)?.now;
+        let v = turn * f.turn.inverse() * Vec3::Z;
+        Some((o + turn * f.at - f.was, v.x.atan2(v.z)))
     }
 }
 
@@ -145,6 +195,6 @@ impl BloomWorld {
             }
         }
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
-        v.into_iter().map(|(_, l)| (l, land.raise(l.0, l.1))).filter(|p| !p.1.plan.c.movers.is_empty()).collect()
+        v.into_iter().filter_map(|(_, l)| Some((l, land.at_hand(l.0, l.1)?))).filter(|p| !p.1.plan.c.movers.is_empty()).collect()
     }
 }

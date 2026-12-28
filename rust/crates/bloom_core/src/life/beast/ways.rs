@@ -183,7 +183,14 @@ impl Stage {
             Urge::Driven(way) => {
                 // a jump, a few steps at a run, and then on at a trot until it has forgotten why
                 c.doing = Doing::Stand;
-                if c.t > 5.0 {
+                if let Some(home) = c.goal {
+                    // (and one that is sent home, until it is well inside or past the middle of it; and that is still where it belongs)
+                    let d = Vec3::new(home.x - c.pos.x, 0.0, home.z - c.pos.z);
+                    if d.length() < c.pen * 0.7 || d.dot(way) <= 0.0 || c.t > 11.0 {
+                        (c.urge, c.t, c.goal) = (Urge::Graze, 0.0, None);
+                        return none;
+                    }
+                } else if c.t > 5.0 {
                     // and here it stays
                     (c.urge, c.t, c.home) = (Urge::Graze, 0.0, c.pos);
                     return none;
@@ -646,7 +653,7 @@ impl Stage {
     // ------------------------------------------------------------- on foot
 
     /// The ground at a place as feet would find it from here: how high, and what about it.
-    fn footing_by(&mut self, x: f32, z: f32, y: f32, tall: f32) -> Option<(f32, u16)> {
+    pub(super) fn footing_by(&mut self, x: f32, z: f32, y: f32, tall: f32) -> Option<(f32, u16)> {
         let (cx, cz) = (x.floor() as i32, z.floor() as i32);
         let s = self.space.spans(&self.store, cx >> 5, cz >> 5)?;
         let need = ((tall * 8.0) as u8).clamp(4, 30);

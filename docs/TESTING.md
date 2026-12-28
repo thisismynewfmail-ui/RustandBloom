@@ -29,6 +29,8 @@ that would have caught the bug you just fixed.
 | `lost` | seed, days, culture | none lost, or a handful in thousands; nobody who thinks they are held and is not; see [walking](systems/walking.md) |
 | `wild` | seed, country, minutes, hour, season; or `years` seed, country, years, share shot | who is about and what they do all day, milliseconds a step; numbers that settle |
 | `winds` | seed | how often it blows hard enough for sand to fly, country by country: a few hours in a hundred over a desert, never over a wood |
+| `beds` | seeds | how many plans of homes there are, and which of them have no bed: none |
+| `weigh` | seed, culture, kind, radius | the faces of a town, sort by sort, over ground and under it, and of its shadows and the land far off |
 | `ledger` | | see [saves](SAVES.md) |
 
 Five more make a picture and stop, for looking at without starting the game: `looks -- out.ppm` (the metal of the
@@ -81,8 +83,8 @@ seconds pass before the picture. `folk=10 near=0` puts somebody in front of the 
 Cultures are numbered 0 hearth, 1 crown, 2 metro, 3 kuro, 4 grau, 5 yuki, 6 deep, 7 salt, 8 ossu.
 
 A part of the drill at a time: `drill=map`, or several with commas (`keys`, `consoles`, `edges`, `lines`, `frames`, `pack`, `menu`,
-`iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
-`air`, `map`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `keep`).
+`iron`, `jar`, `wings`, `words`, `aloud`, `things`, `wreck`, `rides`, `rod`, `wheels`, `switches`, `gardener`, `glass`, `papers`, `town`, `lost`,
+`air`, `map`, `arrivals`, `afar`, `gun`, `bench`, `arms`, `blaze`, `droids`, `heads`, `works`, `workbench`, `palms`, `limbs`, `pegs`, `heads_up`, `cell`, `keep`).
 Everything that asks a language model can be tried without one: `tools/stand_in.py`, see [the language model](systems/language-model.md).
 
 ## Budgets
@@ -95,6 +97,13 @@ Everything that asks a language model can be tried without one: `tools/stand_in.
 F7 shows both, chore by chore. The main thread never waits: calls made every frame use `try_lock` and do
 without if the simulation is busy.
 
+```bash
+godot --headless --path godot -- play bench=8 seed=5 culture=0
+```
+
+stands in a town, looks round, walks and flies, and says how long pictures took and what the time went on. Do it before and after
+anything that is drawn or that runs every frame: [what a picture costs](systems/speed.md).
+
 ## Pictures
 
 ```bash
@@ -104,6 +113,7 @@ tools/shot.sh out.png 1600x900 -- mode=dresses how=run        # skirts, or walk,
 tools/shot.sh out.png 1000x600 -- mode=blaze what=shock t=0.02,0.1,0.4 cols=3   # what weapons do, at several moments (`studio_blaze.gd`)
 tools/shot.sh out.png 1600x900 -- mode=cards class=rifle,sword  # the cards of weapons, and what they look like in a slot
 tools/shot.sh out.png 1600x900 -- mode=hud class=shotgun aim charge=0.6 jam lying=pistol  # the screen of somebody armed
+tools/shot.sh out.png 1600x900 -- mode=watch                  # the watch of nine peoples, and whoever puts out fires
 tools/shot.sh out.png 1600x900 -- mode=parts class=all            # pieces of androids; icons, lying, held and shelf are more (`studio_parts.gd`)
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 near=1 screen=meet
 tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=5 culture=2 bear=nandroid:0  # somebody between one's own hands
@@ -111,7 +121,7 @@ tools/shot.sh out.png 1600x900 res://scenes/main.tscn -- shot=out.png play seed=
 ```
 
 The last three start a world, and the first of those walks up to somebody and opens a screen. Other things they know: `hour=22`,
-`lot=tavern back=9`, `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `give=rope:3,pistol` (into the
+`lot=tavern back=9`, `bench=baker's_oven back=9` (one is carried into the nearest house first), `collar=1`, `capsules=4`, `creative=1`, `cell=stone`, `crouch=1`, `give=rope:3,pistol` (into the
 bag), `arm=rifle:cinderlock:3:7` (a weapon in the bag, by its sort, maker, grade and number), `lay=8` (as many of all sorts
 on the ground), `slot=2` (the third on the belt: they are counted from nought), `tweak=relief:0,wanted:60,coins:120` (how one is),
 `log=1` (a line of every sort at the left), `wait=4` (let it live for so many seconds), `press=alt` (hold a key down while the

@@ -131,6 +131,9 @@ impl BloomWorld {
                 if st.canister.len() >= capsule::ROOM {
                     return vdict! { "say" => "The canister is full." };
                 }
+                if !st.soc.p(id).adult(&st.soc.clock) {
+                    return vdict! { "say" => "No. Not a child." };
+                }
                 return if st.draw_in(id) { vdict! { "in" => id as i64, "name" => st.soc.p(id).given.as_str() } } else { VarDictionary::new() };
             }
             if st.canister.is_empty() {
@@ -160,12 +163,15 @@ impl BloomWorld {
     #[func]
     fn canister(&mut self) -> VarArray {
         let pick = self.grip.pick;
-        let v = self.stage(|st| {
+        let v = self.glance(|st| {
             let c = st.soc.clock;
             let n = st.canister.len();
             st.canister.iter().enumerate().map(|(i, k)| vdict! { "id" => k.who as i64, "name" => st.soc.p(k.who).given.as_str(), "tall" => tall(&mut st.soc, k.who, &c), "hours" => ((c.t - k.when) / 60.0) as f32, "next" => i == pick.min(n - 1) }.to_variant()).collect::<VarArray>()
         });
-        v.unwrap_or_default()
+        if v.is_some() {
+            self.last_kept = v;
+        }
+        self.last_kept.clone().unwrap_or_default()
     }
     #[func]
     fn canister_room() -> i64 {

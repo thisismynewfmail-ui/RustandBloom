@@ -13,6 +13,7 @@ use super::quill::decent;
 use super::wire::{Reply, Turn, Who};
 use crate::civ::arch;
 use crate::civ::style::PEOPLES;
+use crate::life::pen::Page;
 use crate::life::person::{Id, PLAYER};
 use crate::life::stage::Stage;
 use glam::Vec3;
@@ -84,7 +85,8 @@ impl Stage {
                 }
                 let Some(f) = self.soc.lots.get(&k) else { continue };
                 let d = (k.0, k.1, f.owner);
-                if f.owner > PLAYER && f.named != f.owner && self.soc.p(f.owner).alive() && !self.brain.signs.iter().any(|s| s.of == d) && self.brain.tried.get(&d).is_none_or(|n| *n < TRIES) {
+                // (nor is anybody asked again who is still thinking about it)
+                if f.owner > PLAYER && f.named != f.owner && self.soc.p(f.owner).alive() && !self.brain.naming(&d) && !self.brain.signs.iter().any(|s| s.of == d) && self.brain.tried.get(&d).is_none_or(|n| *n < TRIES) {
                     v.push((f.named == 0, far, d));
                 }
             }
@@ -103,9 +105,11 @@ impl Stage {
         let place = &h.places[first.0 as usize];
         let c = place.culture.min(8);
         let brief = h.lore.people(c).filter(|_| !place.kept()).map_or(String::new(), |x| x.brief());
+        // (in a city that nobody has found they count no years, and nothing has ever counted them)
+        let world = if place.kept() { String::new() } else { format!("It is the year {}. Machines come at night and count people. ", s.clock.year()) };
         let sys = format!(
-            "You are the signwriter of {}, among {}, in a dark, strange, pastoral world. It is the year {}. Machines come at night and count people. {brief}\n\nWhat stands over a door is short, and particular to that door: who keeps it, what one gets there, or something that once happened there. People have to be able to say \"I will be at\" and then the name. Plain words, a little crooked. No puns, nothing that could not be read out to a child, nothing out of our own world. Never mention games, players or models. No markdown.",
-            place.name, if place.kept() { "people who have never met anybody from outside" } else { PEOPLES[c as usize] }, s.clock.year()
+            "You are the signwriter of {}, among {}, in a dark, strange, pastoral world. {world}{brief}\n\nWhat stands over a door is short, and particular to that door: who keeps it, what one gets there, or something that once happened there. People have to be able to say \"I will be at\" and then the name. Plain words, a little crooked. No puns, nothing that could not be read out to a child, nothing out of our own world. Never mention games, players or models. No markdown.",
+            place.name, if place.kept() { "people who have never met anybody from outside" } else { PEOPLES[c as usize] }
         );
         let mut ask = String::from("What is to stand over these doors?\n");
         for (i, d) in of.iter().enumerate() {
@@ -159,18 +163,20 @@ impl Stage {
     /// What they said.
     pub(super) fn hear_names(&mut self, of: &[Door], r: &Reply) {
         let mut no = vec![];
-        for (i, name, says) in read(&r.text, of.len()) {
+        let v = read(&r.text, of.len());
+        if v.is_empty() {
+            no.push("there was no name in it".to_string());
+        }
+        for (i, name, says) in v {
             let d = of[i];
-            if self.brain.signs.iter().any(|s| s.of == d) {
+            // (one name is enough for a keeper: what is thought of, or up already, is not painted over)
+            if self.brain.signs.iter().any(|s| s.of == d) || self.soc.lots.get(&(d.0, d.1)).is_none_or(|f| f.named == d.2) {
                 continue;
             }
             match self.fits((d.0, d.1), &name) {
                 Ok(name) => self.brain.signs.push(Sign { of: d, name, says: under(&says) }),
                 Err(e) => no.push(format!("{name}, {e}")),
             }
-        }
-        if !of.iter().any(|d| self.brain.signs.iter().any(|s| s.of == *d)) && no.is_empty() {
-            no.push("there was no name in it".into());
         }
         if let Some(l) = self.brain.log.front_mut().filter(|_| !no.is_empty()) {
             l.came = format!("Not used: {}. {}", no.join("; "), l.came);
@@ -191,8 +197,10 @@ impl Stage {
                 continue;
             }
             let other = plain(&old) != plain(&s.name);
-            // (what nobody has ever read or been told, nobody misses)
-            let known = other && (new || self.brain.library.kept.iter().any(|x| x.1.text.contains(&old)) || self.soc.leaves.iter().any(|l| l.page.text.contains(&old)));
+            // (what nobody has ever read or been told, nobody misses. In the middle of a sentence it is written without its "The")
+            let bare = old.strip_prefix("The ").or(old.strip_prefix("the ")).unwrap_or(&old);
+            let has = |g: &Page| g.text.contains(bare) || g.title.contains(bare);
+            let known = other && (new || self.brain.library.kept.iter().any(|x| has(&x.1)) || self.soc.leaves.iter().any(|l| has(&l.page)) || self.soc.notices.iter().any(|n| n.text.contains(bare)));
             let Some(f) = self.soc.lots.get_mut(&k) else { continue };
             if other {
                 f.once = if known { old } else { String::new() };
@@ -259,6 +267,14 @@ mod tests {
         let own = st.soc.lots[&mine].name.clone();
         (st.soc.p_mut(PLAYER).given, st.soc.p_mut(PLAYER).family) = ("Zebulon".into(), "Quill".into());
         st.brain.set(true, false, Dial { url, ..Default::default() });
+        // ---- whoever is still thinking about it is not asked again meanwhile, however long it takes them
+        let first = st.unsigned();
+        assert!(st.ask_names() && first.len() == ROUND && first.iter().all(|d| st.brain.naming(d)));
+        assert!(st.unsigned().iter().all(|d| !first.contains(d)), "asked again before they have answered");
+        let from = Instant::now();
+        while heard.lock().expect("log").is_empty() && from.elapsed().as_secs() < 8 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
         assert!(until(&mut st, |st| st.soc.lots.values().filter(|f| f.named != 0).count() > 6), "nobody has been asked: {:?}", st.brain.log);
         assert_eq!(st.soc.lots[&a].name, old, "it changed while somebody was looking at it");
         assert!(st.brain.log.iter().any(|l| l.came.contains("there is one of that name") && l.came.contains("does not go on the board") && l.came.contains("not with children about")), "{:?}", st.brain.log);
@@ -268,6 +284,9 @@ mod tests {
         let read = |st: &Stage| st.compose(&Prop { id: 3, kind: p::HANG_SIGN, pos: at(st, a).into(), yaw: 0.0, culture: 0, tier: 1, seed: 7, fill: 1.0, owner: 0 });
         let g = read(&st);
         assert!(g.title == "The Patient Kettle" && g.text.contains("Hot, when it is hot.") && !g.text.contains("Under the paint"), "{g:?}");
+        // (and whoever has a second idea keeps it to themselves)
+        st.hear_names(&[(a.0, a.1, before)], &crate::llm::quill::reply("1 | The Other Kettle | and again"));
+        assert_eq!((st.soc.lots[&a].name.as_str(), st.soc.lots[&a].once.as_str()), ("The Patient Kettle", ""), "it was painted over while somebody stood there");
         assert!(st.soc.lots[&mine].name == own && st.soc.lots[&mine].named == 0, "nobody names what is the player's");
         let mut all: Vec<String> = st.soc.lots.iter().filter(|(k, f)| k.0 == 0 && f.named != 0).map(|(_, f)| plain(&f.name)).collect();
         let many = all.len();
@@ -292,5 +311,31 @@ mod tests {
         assert!(!asked.iter().any(|b| b.contains(&st.soc.p(PLAYER).name())), "not a word about the player");
         let back: crate::life::folk::Firm = serde_json::from_str(&serde_json::to_string(&f).expect("written")).expect("read");
         assert_eq!((back.name, back.says, back.once, back.named), (f.name, f.says, f.once, f.named));
+        // ---- what it was called stays under the paint for as long as anybody has it in writing: in a letter or on a bill, where nobody
+        // gives it its "The", or on the notice board
+        use crate::life::board::{How, Task};
+        st.you.here = false;
+        st.brain.signs.clear();
+        st.brain.library.keep((71, p::BILL), Page { text: "There is a chair for you at the Golden Fox, on Wellday.".into(), ..Default::default() });
+        st.soc.ask_for(before, 0, Task::Favour, 0.0, "Wanted: four planks, good ones. Ask at Brandt's Bakery.".into(), How::Board, 0).expect("it is pinned up");
+        for (k, (old, known)) in doors.iter().filter(|k| **k != a && **k != mine).zip([("The Golden Fox", true), ("Brandt's Bakery", true), ("The Left Elbow", false)]) {
+            let f = st.soc.lots.get_mut(k).expect("it");
+            (f.name, f.once, f.named) = (old.into(), String::new(), 0);
+            let of = (k.0, k.1, f.owner);
+            st.brain.signs.push(Sign { of, name: "Something Else".into(), says: String::new() });
+            st.hang_out();
+            assert_eq!((st.soc.lots[k].name.as_str(), st.soc.lots[k].once.as_str()), ("Something Else", if known { old } else { "" }));
+        }
+        // ---- and in a city that nobody has found the signwriter is told no year, and of no machines
+        let q = st.soc.land.history.places.iter().find(|p| p.kept()).expect("a city that was never empty").clone();
+        st.you.pos = Vec3::new(q.x as f32, 70.0, q.z as f32);
+        assert!(st.ask_names(), "nobody keeps a shop at {}", q.name);
+        let told = || heard.lock().expect("log").iter().map(|x| x.1.to_string()).find(|b| b.contains(&q.name));
+        let from = Instant::now();
+        while told().is_none() && from.elapsed().as_secs() < 8 {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let b = told().expect("the signwriter has been asked");
+        assert!(b.contains("people who have never met anybody from outside") && !b.contains("It is the year") && !b.contains("Machines"), "{b}");
     }
 }

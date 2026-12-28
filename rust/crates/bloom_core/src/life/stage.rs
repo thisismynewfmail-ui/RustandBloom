@@ -317,6 +317,8 @@ pub struct Stage {
     pub(super) surveys: i32,
     /// how many more may let their eyes go this step
     pub(super) looks: i32,
+    /// rock and trees that somebody has tried to get to, and could not
+    pub(super) shy: rustc_hash::FxHashSet<[i32; 3]>,
     /// and how many may look round for something to do (`chores`)
     pub(super) tasks: i32,
     /// who stands about here with nobody in, for want of anything to run on (`duty`)
@@ -410,6 +412,8 @@ pub struct Stage {
     pub(super) sparks: super::spark::Sparks,
     /// and what somebody has torn down
     pub taken: FxHashSet<u32>,
+    /// what hangs from the player's rod
+    pub line: Option<super::water::Line>,
 }
 
 /// What somebody carries for all to see, apart from what is in their hand: the longest thing over the shoulder, and
@@ -523,6 +527,7 @@ impl Stage {
             canister: vec![],
             surveys: 0,
             looks: 0,
+            shy: Default::default(),
             tasks: 0,
             dark: vec![],
             threads: FxHashMap::default(),
@@ -579,6 +584,7 @@ impl Stage {
             papers_t: 0.0,
             sparks: Default::default(),
             taken: FxHashSet::default(),
+            line: None,
         }
     }
 
@@ -616,6 +622,7 @@ impl Stage {
         self.paths = 5;
         self.surveys = 2;
         self.looks = 4;
+        self.show_hewn();
         self.tasks = 2;
         for (to, m) in std::mem::take(&mut self.mail) {
             match m {
@@ -642,6 +649,7 @@ impl Stage {
         t.lap(9);
         self.catch_up(dt);
         self.run_water(dt);
+        self.watch_the_line(dt);
         self.grow_things(dt);
         self.swing_ropes(dt);
         self.pull_chains(dt);
@@ -708,7 +716,7 @@ impl Stage {
         self.strewn(dt);
     }
     #[cfg(test)]
-    pub(super) fn glance_for_test(&mut self) {
+    pub(crate) fn glance_for_test(&mut self) {
         self.paths = 5;
         self.glance();
     }
@@ -892,6 +900,26 @@ impl Stage {
                 self.retire(*a);
             }
         }
+        // fewer are wanted than there are, of those who were born or of those who were made (the same two numbers as further down, and whoever can
+        // neither come nor go is in neither): whoever is behind one's back goes first, then whoever is farthest; and nobody one has to do with
+        for (most, made) in [(self.most, false), (self.most / 4, true)] {
+            let there = self.live.iter().flatten().filter(|a| !a.put && self.soc.p(a.id).made() == made);
+            let over = there.clone().count().saturating_sub(most);
+            if over == 0 {
+                continue;
+            }
+            let look = self.you.look;
+            let mut v: Vec<(bool, f32, Id)> = there
+                .filter(|a| a.id > PLAYER && a.bound == Bound::Free && !a.posed && !a.busy_with_you && a.ride.is_none() && a.chat.is_none() && a.react.is_none())
+                .filter(|a| { let p = self.soc.p(a.id); p.alive() && p.follows != PLAYER && self.soc.raider(a.id).is_none() })
+                .map(|a| ((a.pos - c).dot(look) > 0.0, (a.pos - c).length(), a.id))
+                .filter(|q| q.1 > 40.0)
+                .collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
+            for (_, _, id) in v.into_iter().take(over.min(6)) {
+                self.dismiss(id);
+            }
+        }
         // on: residents of towns close by, and travellers
         let mut v: Vec<(f32, Id)> = vec![];
         let places = &self.soc.land.history.places;
@@ -932,14 +960,15 @@ impl Stage {
         }
         // and whoever is a long way from their own door: explorers, and people looking for somewhere to live
         let t = self.soc.clock.t;
-        let far = self.soc.treks.iter().map(|k| (k.at(t), &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), &q.who))));
-        for (w, who) in far {
-            let d = (w[0] - c.x).hypot(w[2] - c.z);
-            if d < REACH + 30.0 {
+        let far = self.soc.treks.iter().map(|k| (k.at(t), k.leg == super::trek::Leg::Fall, &k.who)).chain(self.soc.parties.iter().filter_map(|q| Some((self.soc.whereabouts(*q.who.first()?), false, &q.who))));
+        for (w, robbing, who) in far {
+            // (people who are robbing a town are not together where they came in, but each at a door)
+            if robbing || (w[0] - c.x).hypot(w[2] - c.z) < REACH + 30.0 {
                 for id in who {
                     if !self.at.contains_key(id) && !self.soc.live.contains(id) && !v.iter().any(|q| q.1 == *id) {
                         let w = self.soc.whereabouts(*id);
-                        if (w[0] - c.x).hypot(w[2] - c.z) < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
+                        let d = (w[0] - c.x).hypot(w[2] - c.z);
+                        if d < REACH && self.store.loaded(w[0] as i32, w[2] as i32) {
                             v.push((d, *id));
                         }
                     }
@@ -947,14 +976,14 @@ impl Stage {
             }
         }
         v.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // whoever comes driving into sight is on the stage before anybody else, and over the number
+        // whoever comes driving into sight is on the stage before anybody else, and over the number; and so is whoever comes to rob the place
         v.retain(|(_, id)| {
             // (and so is whoever can neither come nor go: a head on a shelf keeps nobody out)
-            let drives = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.p(*id).put();
-            if drives {
+            let first = self.soc.fleet.trips.get(id).is_some_and(|t| t.gone) || self.soc.raider(*id).is_some() || self.soc.p(*id).put();
+            if first {
                 self.embody(*id);
             }
-            !drives
+            !first
         });
         // (those who were made have a number of their own, a quarter as many, and keep nobody who was born out of the street)
         let (tin, folk): (Vec<(f32, Id)>, Vec<(f32, Id)>) = v.into_iter().partition(|q| self.soc.p(q.1).made());
@@ -1103,7 +1132,9 @@ impl Stage {
             let me = a.pos;
             let c = (to + Vec3::Y * 0.3).floor().as_ivec3();
             let open = self.store.get(c.x, c.y, c.z).is_none_or(block::passable);
-            let q = self.step_off(to, 2, |q| (q - me).length() * 0.2 + (q - to).length()).or_else(|| self.room_for(to)).or(open.then_some(to));
+            // (what a party has stopped for may be nothing one can stand beside: then they are where they stopped)
+            let stop = self.soc.trek_of(id).filter(|t| t.leg == super::trek::Leg::Look).map(|t| Vec3::from(t.to));
+            let q = self.step_off(to, 2, |q| (q - me).length() * 0.2 + (q - to).length()).or_else(|| self.room_for(to)).or_else(|| stop.and_then(|s| self.step_off(s, 3, |q| (q - s).length()))).or(open.then_some(to));
             let Some(q) = q else {
                 // (somebody has filled in the place they were going to)
                 self.soc.live.remove(&id);
@@ -1345,7 +1376,13 @@ impl Stage {
                     let bed = self.find_prop(to, 0.8, |q| matches!(props::DEFS[q.kind as usize].what, Use::Sleep(_)));
                     let (h, yaw, mut at) = match &bed {
                         Some(q) => (props::rest_height(q.kind, q.culture, q.tier), q.yaw, Vec3::from(q.pos)),
-                        None => (0.5, -(sp.dir as f32) * std::f32::consts::FRAC_PI_2, to),
+                        None => {
+                            // (a bed that is a block of the house. Or somebody has had the bed, and there is the floor)
+                            let c = to.floor().as_ivec3();
+                            let built = self.store.get(c.x, c.y, c.z).is_none_or(|s| block::id(s) == ST_BED);
+                            let floor = if built { to.y } else { space::footing(&mut Reader::new(&self.store), to.x, to.y, to.z).0 };
+                            (if built { 0.5 } else { 0.04 }, -(sp.dir as f32) * std::f32::consts::FRAC_PI_2, Vec3::new(to.x, floor, to.z))
+                        }
                     };
                     let wide = bed.as_ref().is_some_and(|q| q.kind != p::BUNK && props::sleeps(q.kind) == 2);
                     if wide {
@@ -1493,8 +1530,12 @@ impl Stage {
                 if laid.is_none() {
                     s.push_back(Step::Hold { right: goods(what), left: 0 });
                 }
-                self.settle(&mut s, to, spot.is_some_and(|q| q.what == SpotKind::Seat), brisk);
-                s.push_back(Step::Stay(Stay::Seat));
+                if let Some((at, mid)) = e.lot.filter(|_| out && e.goal == Goal::Drinkup).and_then(|l| self.out_in_front(a, l)) {
+                    s.extend([Step::Go { to: at, ok: 0.4, pace: Pace::Stroll }, Step::Face(mid), Step::Stay(Stay::Outside)]);
+                } else {
+                    self.settle(&mut s, to, spot.is_some_and(|q| q.what == SpotKind::Seat), brisk);
+                    s.push_back(Step::Stay(Stay::Seat));
+                }
             }
             Goal::Relieve | Goal::Wash => {
                 let bath = e.goal == Goal::Wash;
@@ -1521,11 +1562,15 @@ impl Stage {
             Goal::Fun => {
                 let a0 = arch.unwrap_or(PARK);
                 let stay = match a0 { THEATRE | MUSIC_HALL | BANDSTAND | ARENA => Stay::Watch, CLUB => Stay::Dance, GYM | ARCADE => Stay::Bench, _ => Stay::Mill };
-                s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Walk });
-                if stay == Stay::Watch || a0 == CASINO {
-                    self.settle(&mut s, to, true, Pace::Walk);
+                if let Some((at, mid)) = e.lot.and_then(|l| self.out_in_front(a, l)) {
+                    s.extend([Step::Go { to: at, ok: 0.4, pace: Pace::Walk }, Step::Face(mid), Step::Stay(Stay::Outside)]);
+                } else {
+                    s.push_back(Step::Go { to, ok: 1.6, pace: Pace::Walk });
+                    if stay == Stay::Watch || a0 == CASINO {
+                        self.settle(&mut s, to, true, Pace::Walk);
+                    }
+                    s.push_back(Step::Stay(stay));
                 }
-                s.push_back(Step::Stay(stay));
             }
             Goal::Rest | Goal::Read => {
                 if e.goal == Goal::Read {
@@ -1574,7 +1619,8 @@ impl Stage {
                 let f = self.soc.before_them(a.id).expect("just looked");
                 let c = Vec3::new(f.at[0] as f32 + 0.5, f.at[1] as f32 + 0.5, f.at[2] as f32 + 0.5);
                 let cave = f.sort == super::trek::Sort::Cave;
-                let foot = self.beside_it(a, c, cave).unwrap_or(to);
+                // (what grows in a crown has a floor under it as well, and so has what lies in a hollow of the hill: but who gets there?)
+                let foot = self.beside_it(a, c, cave).filter(|f| there || self.within_reach(a, *f, 1.3, 1500)).unwrap_or(to);
                 let digs = self.soc.trek_of(a.id).is_some_and(|t| matches!(t.aim, super::trek::Aim::Fetch(_)) && t.way.is_empty() && !t.back);
                 if cave {
                     s.push_back(Step::Hold { right: TORCH, left: 0 });
@@ -1652,6 +1698,10 @@ impl Stage {
                 s.push_back(Step::Stay(Stay::Beg));
             }
             Goal::Steal if self.soc.raider(a.id).is_some() => {
+                // whoever has had them in view for a while took them for strangers like any others: now everybody looks again, and so do they
+                let me = a.id;
+                a.seen.clear();
+                self.live.iter_mut().flatten().for_each(|b| b.seen.retain(|q| q.id != me));
                 // nobody who comes with six others and a torch goes on tiptoe
                 s.push_back(Step::Go { to, ok: 1.8, pace: Pace::Run });
                 let l = e.lot.expect("a raider has a door to go to");
@@ -1892,7 +1942,8 @@ impl Stage {
             want = self.on_the_chain(a, dt);
         } else if !react.is_none() {
             want = self.respond(a, dt);
-        } else if a.chat.is_some() {
+        } else if a.chat.is_some() && self.soc.raider(a.id).is_none() {
+            // (whoever has come to rob the place has nothing more to say to anybody)
             self.converse(a, dt);
         } else if let Some(v) = self.fret(a, dt) {
             want = v;
@@ -3141,6 +3192,35 @@ mod tests {
             st.drift(&mut a, v, 0.05);
         }
         assert!((a.pos - to).length() < 1.5, "still at {} in {:?}, water {}", a.pos, a.stance, a.touch.water);
+    }
+
+    /// Somebody has the bed from under a sleeper. From then on there is the floor to lie on, and not the air where the bed was.
+    #[test]
+    fn who_has_no_bed_has_the_floor() {
+        use super::super::hands::Aim;
+        use super::super::hours::tests::lay;
+        use super::super::mind::Errand;
+        use super::super::society::tests::world;
+        let mut st = Stage::new(world(5), Default::default());
+        let clock = st.soc.clock;
+        let (who, l, spot) = st.soc.people.iter().skip(2).filter(|p| p.alive() && p.adult(&clock) && p.role != Role::Stock).find_map(|p| p.home.filter(|h| st.soc.spot((h.town, h.lot), h.spot).is_some_and(|s| matches!(s.what, SpotKind::Bed(1)))).map(|h| (p.id, (h.town, h.lot), h.spot))).expect("somebody with a bed to themselves");
+        let at = Vec3::from(st.soc.spot(l, spot).expect("just seen").at);
+        lay(&st, at.into(), 1);
+        let bed = st.find_prop(at, 0.8, |q| matches!(q.def().what, Use::Sleep(_))).expect("the bed");
+        st.soc.drop_errand(who);
+        st.soc.set(who, Errand { goal: Goal::Sleep, lot: Some(l), spot, with: 0, set_out: clock.t, arrive: clock.t, until: clock.t + 400.0, from: at.into(), to: at.into(), why: "it is late".into(), task: 0, haste: false });
+        let mut a = Live::new(who, at, 0.0, 1.7, 3);
+        st.script(&mut a, true);
+        assert!(a.anchored && matches!(a.stance, Stance::Lie | Stance::Side), "{:?}", a.stance);
+        st.soc.live.insert(who);
+        st.live.push(Some(Box::new(a)));
+        st.at.insert(who, 0);
+        assert!(st.undo(&Aim::Prop { at: bed.pos.into(), prop: Box::new(bed), dist: 1.0 }));
+        let mut a = st.live[0].take().expect("still there");
+        assert!(!a.anchored, "they go on lying in it");
+        st.script(&mut a, true);
+        let over = a.pos.y + a.seat - space::footing(&mut Reader::new(&st.store), a.pos.x, a.pos.y, a.pos.z).0;
+        assert!(a.anchored && matches!(a.stance, Stance::Lie | Stance::Side) && over < 0.1, "{:?}, {over} m over the floor", a.stance);
     }
 
     /// Halfway up a wall they see a friend and wave. They do not go on rising.
