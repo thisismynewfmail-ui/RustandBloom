@@ -759,6 +759,10 @@ impl Ways {
         }
         best.map(|b| (b.1, b.2, b.3))
     }
+    /// Where something on a way is that has no node of its own, in the world.
+    pub(crate) fn spot(&self, h: &Here, tok: Tok) -> Option<Vec3> {
+        self.all.get(&tok).filter(|r| r.beat == self.beat).map(|r| h.room.transform_point3(r.at.translation.into()))
+    }
     /// A frame with nobody in it: from its own space (the rail at nought) to the world, how fast it goes, and which way; nothing, if it has gone in somewhere.
     pub(crate) fn frame(&self, h: &Here, tok: Tok) -> Option<(Affine3A, f32)> {
         let r = self.all.get(&tok).filter(|r| r.beat == self.beat)?;
@@ -790,6 +794,12 @@ impl Ways {
             let v = self.runs.speed.get(q.tr as usize).copied().unwrap_or(0.0) * h.pace.min(1.0);
             out.push(([p.x, p.y, p.z, r.x, r.y, r.z], h.room.transform_vector3(q.way) * v));
         }
+    }
+
+    /// All of them: which way it is, the middle of the top of each piece, which way it goes and how fast.
+    pub(crate) fn all_beds(&self, h: &Here) -> Vec<(String, Vec3, Vec3, f32)> {
+        let Some(yard) = self.yard.as_ref() else { return vec![] };
+        yard.beds.iter().map(|q| (yard.net.way(q.tr).id.clone(), h.room.transform_point3(((q.lo + q.hi) * 0.5).with_y(q.hi.y)), h.room.transform_vector3(q.way), self.runs.speed.get(q.tr as usize).copied().unwrap_or(0.0))).collect()
     }
 
     // ------------------------------------------------------------- what they look at

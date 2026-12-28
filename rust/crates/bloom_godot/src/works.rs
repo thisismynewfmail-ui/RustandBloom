@@ -72,6 +72,7 @@ const FAR: f32 = 62.0;
 // ------------------------------------------------------------------------------------------ what everybody is told
 
 /// One house in one picture: what is the same for everything in it.
+#[derive(Clone, Copy)]
 pub struct Here<'a> {
     /// a small number that no other house in sight has
     pub no: u64,

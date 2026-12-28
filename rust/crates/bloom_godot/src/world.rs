@@ -55,6 +55,8 @@ pub struct BloomWorld {
     pub heads: crate::heads::Heads,
     /// the scrap works that is near: every machine in it, and whoever they have hold of
     pub works: crate::works::Works,
+    /// where everybody in it was in the last picture, for whoever looks for seams (`works_hand.rs`)
+    pub seams: crate::works_hand::Seams,
     /// weapons where they are kept
     pub racks: crate::racks::Racks,
     /// and pieces of androids on the racks of whoever deals in them

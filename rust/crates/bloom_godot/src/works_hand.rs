@@ -8,12 +8,17 @@
 //! it goes, along the gallery, out over the shaft, down past every floor.
 
 use crate::cast::Cast;
+use crate::conv;
 use crate::works::{is_nobody, Here, Works};
-use bloom_core::life::mill::look::Piece;
+use crate::works_ways::Ways;
+use crate::world::BloomWorld;
+use bloom_core::life::mill::look::{Look, Piece};
 use bloom_core::life::mill::touch::There;
 use bloom_core::life::person::Id;
 use bloom_mill::flow::Tok;
 use glam::Vec3;
+use godot::prelude::*;
+use rustc_hash::FxHashMap;
 
 /// Which works: its town, and its lot there.
 pub type Lot = (u16, u16);
@@ -175,5 +180,94 @@ impl Works {
     /// One has thrown oneself about in it.
     pub fn tugs_at(&mut self, q: &Hooked, by: Vec3) {
         self.jostled(q.no, q.tok, by);
+    }
+}
+
+// ------------------------------------------------------------------------------------------ for whoever tries it out, and takes pictures of it
+
+/// What there is of somebody or something in a works in one picture: where it is drawn, and what has it.
+#[derive(Clone, Debug)]
+struct Was {
+    at: Vec3,
+    by: String,
+}
+/// Where everybody was in the last picture, for whoever looks for seams ([`BloomWorld::works_seams`]).
+#[derive(Default)]
+pub struct Seams {
+    were: FxHashMap<(u64, Tok), Was>,
+}
+/// What sort of thing it is, in a word.
+fn word(p: &Piece) -> &'static str {
+    use bloom_mill::works::What::*;
+    match p.what { Frame => "frame", Body => "body", Trunk => "trunk", Head => "head", Limb => "limb", Cube => "cube", Load => "load", Ware => "ware" }
+}
+impl Works {
+    /// Everything there is in sight, and what has it: the way so and so, so many metres along it; or the station; or the place that a station keeps it in.
+    fn all_there(&self) -> Vec<(Here<'_>, &Ways, &Piece, &'static str, String, f32)> {
+        let mut v = vec![];
+        for (h, ways) in self.in_sight() {
+            let name = |st: u8| h.plan.machines.get(st as usize).map_or(String::new(), |m| m.id.to_string());
+            let l: &Look = h.look;
+            for s in &l.stations { for p in s.doing.iter().flat_map(|d| d.who.iter().flatten().chain(d.things.iter().map(|t| &t.1))) { v.push((h, ways, p, "in", s.id.to_string(), s.doing.as_ref().map_or(0.0, |d| d.t))); } }
+            for w in &l.ways { for (s, p) in &w.on { v.push((h, ways, p, "on", w.id.to_string(), *s)); } }
+            for (st, n, p) in &l.kept { v.push((h, ways, p, "kept", name(*st), *n as f32)); }
+        }
+        v
+    }
+    /// Where that is drawn: the middle of somebody's face; whatever is no person where it lies. Nothing: there is nothing to be seen of it.
+    fn drawn_at(&self, h: &Here, ways: &Ways, p: &Piece, cast: &Cast) -> Option<Vec3> {
+        match h.who(p) {
+            Some(id) if !is_nobody(id) => cast.face(id),
+            Some(id) => cast.at(id).map(|a| a.0),
+            None => self.goods().at(h.key(p.tok)).or_else(|| ways.spot(h, p.tok)),
+        }
+    }
+}
+
+#[godot_api(secondary)]
+impl BloomWorld {
+    /// Everything that is under way, at work or put away in the works that one is in, as it is drawn just now: `tok`; `id`, who it is (0: nobody); `what`: frame body trunk head limb cube load ware;
+    /// `how`: on in kept; `where`, the way or the station; `far`, so many metres along it; `at`, where one sees it (nought, if one does not); `lot`, `letter`, `lump`, by which it could be asked for.
+    #[func]
+    fn works_there(&self) -> VarArray {
+        let Some(cast) = &self.cast else { return VarArray::new() };
+        self.works.all_there().into_iter().map(|(h, ways, p, how, at, far)| {
+            let id = h.who(p).filter(|i| !is_nobody(*i)).unwrap_or(0);
+            vdict! {
+                "tok" => p.tok as i64, "id" => id as i64, "what" => word(p), "how" => how, "where" => at.as_str(), "far" => far, "at" => self.works.drawn_at(&h, ways, p, cast).map_or(Vector3::ZERO, conv::v3),
+                "lot" => p.plate.lot as i64, "letter" => p.plate.letter.letter().to_string().as_str(), "town" => h.lot.0 as i64, "house" => h.lot.1 as i64,
+            }.to_variant()
+        }).collect()
+    }
+    /// A place in the works' own room (`civ/own/mill/numbers.rs`), in the world; and back, with `out`.
+    #[func]
+    fn works_spot(&self, at: Vector3, out: bool) -> Vector3 {
+        let Some((h, _)) = self.works.in_sight().next() else { return at };
+        conv::v3(if out { h.room.inverse() } else { h.room }.transform_point3(conv::g3(at)))
+    }
+    /// The belts that one could stand on, piece by piece: `id` of the way, `at` the middle of its top, `way` it goes and how fast (`speed`).
+    #[func]
+    fn works_belts(&self) -> VarArray {
+        self.works.in_sight().flat_map(|(h, w)| w.all_beds(&h)).map(|(id, at, way, speed)| vdict! { "id" => id.as_str(), "at" => conv::v3(at), "way" => conv::v3(way), "speed" => speed }.to_variant()).collect()
+    }
+    /// What has been in two places since one asked last, or in none: one line for each of them. To be asked once in every picture; `dt` is how long that was.
+    #[func]
+    fn works_seams(&mut self, dt: f32) -> PackedStringArray {
+        let Some(cast) = &self.cast else { return PackedStringArray::new() };
+        let mut out = vec![];
+        let mut now: FxHashMap<(u64, Tok), Was> = FxHashMap::default();
+        for (h, ways, p, how, at, far) in self.works.all_there() {
+            let Some(q) = self.works.drawn_at(&h, ways, p, cast).filter(|q| (*q - self.play.eye).length() < 40.0) else { continue };
+            let by = format!("{how} {at} {far:.2}");
+            let who = h.who(p).filter(|i| !is_nobody(*i));
+            let name = format!("{} {}{}", word(p), p.tok, who.map_or(String::new(), |i| format!(" ({i})")));
+            if let Some(w) = now.insert((h.no, p.tok), Was { at: q, by: by.clone() }) { out.push(format!("{name} is there twice: {} and {by}", w.by)); }
+            if let Some(w) = self.seams.were.get(&(h.no, p.tok)) {
+                let gone = q.distance(w.at);
+                if gone > 0.10 + 3.0 * dt { out.push(format!("{name} goes {gone:.2} m at once, from {} ({:.2}) to {by} ({:.2})", w.by, h.room.inverse().transform_point3(w.at), h.room.inverse().transform_point3(q))); }
+            }
+        }
+        self.seams.were = now;
+        out.iter().map(GString::from).collect::<Vec<_>>().into()
     }
 }

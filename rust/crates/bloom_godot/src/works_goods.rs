@@ -124,6 +124,10 @@ impl Goods {
     pub fn count(&self) -> usize {
         self.all.len()
     }
+    /// Where it lies, if one sees it.
+    pub fn at(&self, key: u64) -> Option<Vec3> {
+        self.all.get(&key).filter(|g| g.bit.there()).map(|g| g.at.translation.into())
+    }
     /// Does a line of sight meet it where it lies? How far off; and its corners, in the world.
     pub fn met(&self, key: u64, p: &Piece, eye: Vec3, dir: Vec3, reach: f32) -> Option<(f32, [Vec3; 8])> {
         let g = self.all.get(&key).filter(|g| g.bit.there() && (Vec3::from(g.at.translation) - eye).length() < reach + 1.6)?;
