@@ -1,0 +1,193 @@
+# What stations_entry said and did, in order (188 steps), until everything was paused on 28 December at 13:59
+
+**11:09** I'll start by reading the binding documents.
+- 11:09 Bash: List the scratchpad and notes
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/36_contract.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/41_working_rules.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/40_how_to_build_a_station.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/42_interfaces.md
+- 11:09 Read: /tmp/claude-0/s/988394540130/scratchpad/notes/30_frame.md
+- 11:09 Bash: List the headings of both station books
+- 11:09 Bash: Read book A common pages, strip and sorter
+- 11:10 Bash: Read book A gills and phrases, and book B common pages and first stations
+- 11:10 Bash: Read book B undoer, exam/interview and wash entries
+- 11:10 Bash: Look at the crate's layout and sizes
+- 11:10 Bash: Read the undoer station pattern
+- 11:10 Bash: Read dock, robin and plain
+- 11:10 Bash: Read the cuber and my four placeholder files
+- 11:10 Bash: Read phrases.rs
+- 11:10 Bash: Read shapes.rs
+- 11:10 Bash: Read kit.rs
+- 11:10 Bash: Read first half of score.rs
+- 11:10 Bash: Read kit.rs first half
+- 11:10 Bash: Read kit.rs second half
+- 11:10 Bash: Read second half of score.rs
+- 11:10 Bash: Read station/mod.rs
+- 11:10 Bash: Read arm.rs
+- 11:10 Bash: Read first half of rig.rs
+- 11:10 Bash: Read second half of rig.rs
+- 11:10 Bash: Read check.rs and body.rs
+- 11:10 Bash: Read stuffs, hanger, cup and dice
+- 11:10 Bash: Read the picture tool, dolls and flying things
+- 11:10 Bash: Read the rest of the picture tool
+- 11:10 Bash: Read the rest of check.rs
+- 11:10 Bash: Read body.rs
+- 11:10 Bash: Read doll, fly, lib, draw
+- 11:10 Bash: List sketch pictures, sketch code and dolls
+- 11:10 Bash: Read paint.rs first part
+- 11:10 Bash: Read note 35 on manner
+- 11:10 Bash: Read note 43 and manner section
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_a_ring.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes.png
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/try_b_silhouettes2.png
+- 11:11 Bash: Find the ring sketch in try_a
+- 11:11 Bash: List the functions in the try_b sketches
+- 11:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/show_bay.png
+- 11:11 Bash: Read the relevant sketches
+- 11:11 Bash: Read the rest of paint.rs
+- 11:11 Bash: List the sound names in use
+- 11:11 Bash: Look at the workspace profile and other agents' working copies
+- 11:11 Bash: Set up my working copy of the crate and build it
+- 11:11 Bash: Look at the shared helper scripts
+- 11:20 Bash: See what has changed in the tree since I copied it
+- 11:20 Bash: Look at the throat being built by the heads' group and the rest of check
+- 11:20 Bash: Read the throat's interface and its living habits
+- 11:20 Bash: See the newest changes to the kit
+- 11:20 Bash: Write my sync and build helpers, sync, build, and read the throat's habit
+- 11:20 Bash: Sync with the newest kit, build and list the stations
+- 11:24 Bash: Look at the new docs page and how clocks.empty is used
+- 11:24 Bash: Read the new helper in station/mod.rs
+- 11:26 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/src/station/sorter.rs
+- 11:26 Bash: Compile the first version of the sorter
+- 11:26 Bash: Sync, fix, build and draw the machine alone
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 11:29 Bash: Count triangles by part
+- 11:32 Bash: Improve the shapes of the sorter and draw it again
+- 11:33 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:33 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 11:34 Bash: Write the taking and giving back, build and draw
+- 11:35 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:39 Bash: Write the whole examination of the sorter and compile
+- 11:39 Bash: Fix borrow errors and compile
+- 11:39 Bash: Look at the failing line
+- 11:39 Bash: Build, check, and draw sixteen moments
+- 11:43 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:43 Bash: Write a finer checker and list everything that is out of reach
+- 11:43 Bash: Write a small tool that shows where joints are held
+- 11:44 Bash: Fix rays, make the ring heavy, check again
+- 11:45 Bash: Trace the hand where it cannot reach
+- 11:45 Bash: Build the ring after what its arms reach for, and check again
+- 11:46 Bash: List the jumps that matter
+- 11:46 Bash: Give the cars and the ring more time, and trace the eye
+- 11:47 Bash: Give the eye a place of its own, and look from nearer
+- 11:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:49 Bash: Lower the ring into the floor and rework the ruff
+- 11:50 Bash: Rebuild with the lower ring, check, and look
+- 11:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:50 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 11:53 Bash: Let her nod on her neck, tidy, rebuild and look at trunk and head
+- 11:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:56 Bash: Look at the verdict
+- 11:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 11:57 Bash: Write a tool that lists cues, and compare tempi
+- 11:58 Bash: Tighten the tempo and rebuild
+- 12:02 Bash: Write glance, wanted and plead
+- 12:02 Bash: Show the borrow error in full
+- 12:02 Bash: Build, check, and draw the three other options
+- 12:07 Bash: Check the file's structure
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/g1.png
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/w1.png
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/p1.png
+- 12:07 Bash: Look at the notice, the black house and the wooden arm
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n1.png
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n2.png
+- 12:07 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/w2.png
+- 12:11 Bash: Dress it by house and variant, fix the notice, and look
+- 12:12 Bash: Fix names and look again
+- 12:12 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n1.png
+- 12:12 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n3.png
+- 12:15 Bash: Fix the lens in the notice; four seeds beside each other
+- 12:15 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/seeds.png
+- 12:15 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n1.png
+- 12:20 Bash: Write everything that is said at the sorter and put it into the file
+- 12:23 Bash: Check that everything that is spoken of has words
+- 12:23 Bash: Look at bodies with limbs missing, trunks, large ones and those who are off
+- 12:23 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/bodies.png
+- 12:27 Bash: Sync, check, time, and hand in the sorter
+- 12:36 Bash: Look at the background build
+- 12:36 Bash: See the results, make builds leaner, look at what is new in the kit
+- 12:36 Bash: Read the new idle helper and what changed in the kit
+- 12:36 Bash: List the kit's functions as they are now, and the newest notes
+- 12:37 Bash: Read the new score functions
+- 12:37 Bash: Read the list of sounds
+- 12:37 Bash: Extract the lists of sound names and what my stations sound like at rest
+- 12:37 Bash: Read how sounds are heard and see how another builder has done a station
+- 12:37 Bash: Check my sound names against the ones that exist
+- 12:37 Bash: Use the new words of the kit and rebuild in the background
+- 12:38 Bash: Look at the build and at how parts ride
+- 12:41 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/src/station/strip.rs
+- 12:41 Bash: See how the background build has gone
+- 12:41 Bash: See what my copy needs of the crate, to make it compile faster
+- 12:41 Bash: Leave other machines out of my copy so it compiles quickly
+- 12:41 Bash: Stop my own old build and build the lean copy
+- 12:42 Bash: Keep the lamp, build again and look at the first strip
+- 12:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 12:47 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 12:47 Bash: Count triangles of the strip
+- 12:53 Bash: Write the list score of the strip and compile
+- 12:55 Bash: Check the first list score and see its course
+- 12:56 Bash: Look at the list, moment by moment
+- 12:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 12:56 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 13:04 Bash: Write the other four ways of the strip and rebuild the crab
+- 13:12 Bash: Check all five ways of the strip
+- 13:13 Bash: Rebuild helpers, check the sorter with the newest kit
+- 13:13 Bash: See what is in the tree now
+- 13:14 Bash: Hand in the newest sorter
+- 13:14 Bash: Look at the course of the search and at the arm that jumps
+- 13:14 Bash: Read the book on the strip again and the tone of the lines
+- 13:14 Bash: Read the sack score again
+- 13:15 Bash: List the sounds there are and find the sack in the build
+- 13:15 Bash: Rewrite the sack and mend the search, build again
+- 13:19 Bash: Check all five ways again
+- 13:20 Bash: Look at the sack
+- 13:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 13:24 Bash: Read the build of the strip again
+- 13:24 Bash: Look at keep and return
+- 13:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 13:29 Bash: Wait for the pictures of the return
+- 13:29 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o3.png
+- 13:30 Bash: See which topics are asked for from outside
+- 13:30 Bash: Look at how lines are chosen and at the materials
+- 13:30 Bash: Look at the materials and at the things
+- 13:31 Bash: Find what may stand in braces in a line
+- 13:32 Bash: Words for the strip, footlights, dark shelves; build
+- 13:34 Bash: Check, topics without words, and the look from nine metres
+- 13:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n1.png
+- 13:35 Bash: Read the habit of the strip
+
+**13:35** Now the standing lamp in place of the footlights.
+- 13:35 Bash: Put a lamp on a stalk beside the stage, see what the pose offers
+- 13:35 Bash: See how a pose turns a part
+- 13:35 Bash: Build with the lamp; look from the gallery and at the notice
+- 13:35 Bash: See whether the pictures are there and how the notice is asked for
+- 13:39 Bash: Show the error
+- 13:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n2.png
+- 13:39 Bash: Mend, build, look at the lamp and the notice
+- 13:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n1.png
+- 13:39 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n2.png
+- 13:43 Bash: How the picture tool lets somebody come near
+- 13:44 Bash: Smaller lamp, a notice one can read; build and look
+- 13:48 Bash: Put the three pictures beside each other
+- 13:48 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n1.png
+- 13:48 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/n2.png
+- 13:48 Bash: How a lathe decides which side is out
+- 13:48 Bash: A real shade for the lamp; build
+- 13:49 Bash: Build and look at the list with the new light
+- 13:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 13:55 Bash: Look at the search and at keep from nearer
+- 13:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png
+- 13:55 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o2.png
+- 13:59 Bash: Black house, and bodies that lack something
+- 13:59 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/auntie/o1.png

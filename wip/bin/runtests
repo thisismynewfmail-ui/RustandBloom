@@ -1,0 +1,8 @@
+#!/bin/bash
+# runtests <binary> <outdir> <jobs>: runs every group of tests as a process of its own, so many at a time; a line for each group at the end
+B=$1; O=$2; J=${3:-3}; mkdir -p $O; rm -f $O/*.log $O/summary
+cd /home/user/RustandBloom/rust/crates/bloom_core
+one() { n=$1; shift; s=$(date +%s); timeout ${LIMIT:-1500} nice -n 2 "$B" "$@" --test-threads=${THREADS:-2} > $O/$n.log 2>&1; e=$?; r=$(grep -a "^test result" $O/$n.log | cut -c1-90); echo "$n: exit $e, $(( $(date +%s)-s )) s, ${r:-no result}" >> $O/summary; }
+export -f one; export B O LIMIT THREADS
+grep -v '^#' $S_GROUPS | xargs -P $J -L 1 bash -c 'one "$@"' _
+sort $O/summary

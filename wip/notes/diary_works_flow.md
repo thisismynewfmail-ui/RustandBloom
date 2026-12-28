@@ -1,0 +1,439 @@
+# What works_flow said and did, in order (432 steps), until everything was paused on 28 December at 13:59
+
+**11:15** I'll start by reading the binding notes in full.
+- 11:15 Bash: List the notes and scratch folders
+- 11:15 Bash: Show working tree status and recent commits
+- 11:15 Bash: Read the frame note
+- 11:15 Bash: Read the contract note
+- 11:15 Bash: Read working rules, interfaces and what was left behind
+- 11:15 Bash: Read the flow design note
+- 11:15 Bash: Read the note on the present yard works
+- 11:15 Bash: Read the note on android bodies
+- 11:15 Bash: Read note 25 first part
+- 11:15 Bash: Count note lines
+- 11:15 Bash: Read the rest of note 25
+- 11:15 Bash: Read note 24 first half
+- 11:15 Bash: Read note 24 second half
+- 11:15 Bash: Read note 26 first half
+- 11:15 Bash: Read note 26 second half
+- 11:16 Bash: Read note 28 first half
+- 11:16 Bash: Read note 28 second half
+- 11:16 Bash: Read how to build a station and what the user says
+- 11:16 Bash: List the prototype and the mill crate
+- 11:16 Bash: Read the prototype flow engine
+- 11:16 Bash: Read the toy works on the flow engine
+- 11:16 Bash: Read the toy works part 1
+- 11:16 Bash: Read the toy works part 2
+- 11:16 Bash: Read the toy works part 3
+- 11:16 Bash: Read the mill crate root and station module
+- 11:16 Bash: Read stand-in, dock and robin
+- 11:16 Bash: Read the score first part
+- 11:16 Bash: Read the score second part
+- 11:16 Bash: Read station stand-ins of the upper floors
+- 11:16 Bash: Read station stand-ins of the middle floors
+- 11:16 Bash: Read station stand-ins of the lower floors
+- 11:16 Bash: Check time and list house prototype and build tools
+- 11:16 Bash: Read the house prototype first part
+- 11:16 Bash: Read the dismantling bay station
+- 11:16 Bash: Read the cube press, cup and hanger
+- 11:17 Bash: Read the beginning of stations book A
+- 11:17 Bash: Read the beginning of stations book B
+- 11:17 Bash: Look for rails and breaking machines in the house prototype
+- 11:17 Bash: Read the hall model
+- 11:17 Bash: Read tracks and lines, list life files
+- 11:17 Bash: Read the ways of the house prototype
+- 11:17 Bash: Read the great machines and intake of the house prototype
+- 11:17 Bash: Find the copyist station in the head machines note
+- 11:17 Bash: See which stations other builders are working on
+- 11:20 Bash: Set up my own copy of the mill crate
+- 11:20 Bash: Read life modules list and droid limb types
+- 11:20 Bash: Read the droid data model
+- 11:21 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/flow/src/flow.rs
+- 11:23 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/flow/src/plan.rs
+- 11:23 Bash: Read the rebuild station in both books
+- 11:23 Bash: Build my copy and run the plan tests
+- 11:23 Bash: Build with literal manifest and run plan tests
+- 11:27 Bash: Rename methods and rerun plan tests
+- 11:27 Bash: Read the present works order book
+- 11:28 Bash: Hand in flow and plan to the shared tree
+- 11:28 Bash: Read works.rs middle
+- 11:29 Bash: Read berth.rs first part
+- 11:29 Bash: Find where berths and works are matched and saved
+- 11:29 Bash: See how other code uses the mill crate
+- 11:29 Bash: Look for pressed bodies and current changes
+- 11:30 Bash: Teach jobs what they have bespoken and what came off in them
+- 11:31 Bash: Write docket types and compile
+- 11:32 Bash: Read scrap.rs head and stacks
+- 11:32 Bash: Read bay.rs first part
+- 11:32 Bash: Write the saved types of the works
+- 11:33 Bash: Write the snapshot types, register the module, make jobs saveable
+- 11:33 Bash: Check that the core compiles with the new types
+- 11:33 Bash: Read more of stations book A
+- 11:36 Bash: Check build result and read the dice
+- 11:36 Bash: Read the last stations of book A
+- 11:36 Bash: Extend the plan with the fire hoist, pegs rail and other links
+- 11:37 Bash: Check the build and read breaking stations in book B
+- 11:37 Bash: Read the last stations and end of book B
+- 11:38 Bash: Write the docket, rules and option manners
+- 11:41 Bash: Write offers, calls and house keeping of the works
+- 11:41 Bash: Write begin, deed, over and taken
+- 11:43 Bash: Fix the logic gaps and check compile
+- 11:43 Bash: See whether the core build has finished
+- 11:44 Bash: Check file structure and the core build log
+- 11:44 Bash: List the score API
+- 11:45 Bash: Write the toy works and its example, then build
+- 11:48 Bash: Core compiles; run the toy works for one day
+- 11:48 Bash: Separate cup switches from rail switches and rerun
+- 11:49 Bash: Call only from nearby, merge heaps, retune and rerun
+- 11:51 Bash: Count jobs by option and show the final state
+- 11:51 Bash: Clear errands on leaving, pass gates, reroute limbs, rerun
+- 11:53 Bash: Write works tests, sabotage and run stress
+- 11:55 Bash: Loosen thresholds and run many sabotage seeds
+- 11:56 Bash: Find where a frame is lost
+- 11:58 Bash: Trace every event that changes the number of frames
+- 11:59 Bash: Let empty frames pass gates and rerun stress
+- 12:06 Bash: Run the works and plan tests in my copy
+- 12:06 Bash: Look at the state of the shared tree
+- 12:09 Bash: Read what others have added about halls and plans
+- 12:09 Bash: Clean up, hand in, refresh my copy from the tree and test again
+- 12:15 Bash: Find which station's score panics
+- 12:15 Bash: Guard against scores that fail and rerun
+- 12:19 Bash: Read berth.rs middle part
+- 12:19 Bash: Read berth.rs later part
+- 12:19 Bash: Read scrap.rs middle part
+- 12:19 ListAgents: {}
+- 12:19 Bash: See new notes, others' folders and house file
+- 12:19 Bash: Read the crew builder's module header
+- 12:19 Bash: Read the rest of crew.rs
+- 12:19 Bash: Read the module's types as they are now
+- 12:19 Bash: Read taste.rs and the stage half of crew.rs
+- 12:20 Bash: Read desk.rs
+- 12:20 Bash: Read desk.rs first half
+- 12:20 Bash: Read desk.rs second half
+- 12:20 Bash: Read shop.rs
+- 12:20 Bash: Read victims.rs
+- 12:20 Bash: Read the rest of victims.rs
+- 12:20 Bash: Read talk.rs
+- 12:20 Bash: See where others already refer to the works in the core
+- 12:20 Bash: Read what others changed in shared core files
+- 12:20 Bash: Read the stage half of talk.rs
+- 12:20 Bash: Read the house builder's file as it stands
+- 12:20 Bash: Look at the pressed and held builders' progress
+- 12:20 Bash: Read the pressed builder's droid module draft
+- 12:20 Bash: Read the house layout API
+- 12:21 Bash: Read made.rs on berths and making androids
+- 12:21 Bash: Read made.rs on androids in the books
+- 12:21 Bash: Read comedown.rs
+- 12:21 Bash: Read the pass, whereabouts and dice helpers
+- 12:21 Bash: Read how somebody dies in the books
+- 12:22 Bash: Read the person fields and wardrobe slots
+- 12:22 Bash: Read deeds, errands and presence helpers
+- 12:22 Bash: Read how the books reach the stage
+- 12:22 Bash: Read the stage tick, muster and embodiment
+- 12:23 Bash: Read the interface of the copying module
+- 12:23 Bash: Read bodies, wires and how androids shadow them
+- 12:24 Bash: Check the machine, the tree and recent commits
+- 12:24 Bash: Reread the binding working rules
+- 12:25 Bash: Run the tests of the works dispatcher in my copy
+- 12:25 Bash: Reread the types as they stand now
+- 12:25 Bash: Reread the contract
+- 12:25 Bash: Reread the flow design and the interface notes
+- 12:25 Bash: Check the test and list signatures of the crew's files
+- 12:25 Bash: List signatures of the desk, shop and talk files
+- 12:25 Bash: Read the crew file, first part
+- 12:25 Bash: Read the crew file, second part
+- 12:25 Bash: Read the victims file, first part
+- 12:25 Bash: Read the victims file, second part
+- 12:25 Bash: Read the desk file
+- 12:25 Bash: Read the shop file and the talk file's hooks
+- 12:25 Bash: Check test progress and what others have added
+- 12:25 Bash: Read the desk: giving up, trading
+- 12:25 Bash: Read the desk: asking after somebody, fetching
+- 12:25 Bash: Read the shop
+- 12:25 Bash: Read the hooks of the talk
+- 12:25 Bash: Reread my dispatcher, first part
+- 12:25 Bash: Reread my dispatcher, second part
+- 12:25 Bash: Reread my dispatcher, third part
+- 12:25 Bash: Reread the toy works, the pattern to follow
+- 12:25 Bash: Reread the last part of my dispatcher
+- 12:25 Bash: Check tests and list every use of Berth in the core
+- 12:26 Bash: Reread the old yard's code, first part
+- 12:26 Bash: Reread the old yard's code, second part
+- 12:26 Bash: See where recycling centres are referred to
+- 12:26 Bash: Read the interface of the house
+- 12:26 Bash: Read the courses of the ways and where furniture stands
+- 12:26 Bash: Reread the two houses file, first part
+- 12:26 Bash: Reread the two houses file, second part
+- 12:26 Bash: See what furniture the house will set down
+- 12:26 Bash: Read the droid model's interface
+- 12:27 Bash: Check test progress and build profiles
+- 12:27 Bash: Reread the works file: how parts come off and go on
+- 12:27 Bash: Reread the works file: second part
+- 12:27 Bash: See who is building and how busy the machine is
+- 12:27 Bash: Read the job and machine types again
+- 12:27 Bash: Read deeds, cues and parts again
+- 12:28 Bash: See what each station reads from its job
+- 12:28 Bash: Read the stations' own descriptions, first half
+- 12:28 Bash: Read the stations' own descriptions, second half
+- 12:28 Bash: See the vault's places and my table of posts
+- 12:28 Bash: Check the test and read how places for heads are found
+- 12:29 Bash: See how far the pressed bodies are
+- 12:29 Bash: Read how heads lie, sit and are held
+- 12:29 Bash: Read the index of heads and how a lot stands in the world
+- 12:29 Bash: Read the places that match on a berth
+- 12:29 Bash: Read further places that look at a berth
+- 12:30 Bash: Add the berth on the Line to the droid model
+- 12:30 Bash: Read the rest of how heads lie to add the Line
+- 12:30 Bash: See how the places of heads are named for talk
+- 12:30 Bash: See matches on a berth in the bridge
+- 12:30 Bash: Teach every match on a berth about the Line
+- 12:30 Bash: Read why the test about losing nobody failed
+- 12:31 Bash: Look at the failing test and the panicking score
+- 12:31 Bash: See which scores cannot be written
+- 12:32 Bash: Check whether the weigh score has been mended in the tree
+- 12:32 Bash: Find where the weigh score puts somebody on the floor first
+- 12:32 Bash: Mend the floor call and bring my copy up to date
+- 12:32 Bash: Let the wall hold as many as its racks, and build my copy
+- 12:32 Bash: List who calls the old yard's functions
+- 12:32 Bash: List the rest of the old yard's functions and its tests
+- 12:33 Bash: Read limbs and lumps
+- 12:33 Bash: Read how a copy is run
+- 12:33 Bash: Read the steps of making a copy
+- 12:33 Bash: Read how a copy ends
+- 12:33 Bash: Read the compile errors of my copy
+- 12:33 Bash: Look up dice, moods, firms and stock helpers
+- 12:35 Bash: Look up track, hanger and dock measures
+- 12:35 Bash: Build my copy again
+- 12:35 Bash: Read how a finished job and a night at the window go
+- 12:35 Bash: Read what happens to the houses at midnight and who sends androids to the yard
+- 12:35 Bash: See which hooks the crew builder has already set
+- 12:35 Bash: Read the crew builder's newest files
+- 12:35 Bash: Look up my engine's exact signatures
+- 12:35 Bash: Look up person helpers
+- 12:35 Bash: Look up stacks and bags
+- 12:36 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/mill/ledger.rs
+- 12:36 Bash: Look up how tall a model is and how the desk words a place
+- 12:36 Bash: Use the desk's own short words for where somebody is
+- 12:36 Bash: Extend the types of a works with pairs, its clock and what is going on
+- 12:36 Bash: Check the build of my copy
+- 12:36 Bash: Put stand-ins in place so that the tree compiles meanwhile
+- 12:36 Bash: Ask the shared compiler whether the tree still compiles
+- 12:37 Bash: See whether my edits for the Line are still in place
+- 12:37 Bash: See what the Line does to whoever lies in a cup
+- 12:37 Bash: See how scores tell what lies in them from the job
+- 12:37 Bash: See what jobs the station builders try their scores with
+- 12:39 Write: /home/user/RustandBloom/rust/crates/bloom_core/src/life/mill/run.rs
+- 12:39 Bash: Work on the integrator in my own folder and leave a stand-in in the tree
+- 12:40 Bash: Check the fields I am going to write to
+- 12:40 Bash: Check builds and read the sorter's newest description
+- 12:41 Bash: See how the sorter is told its letter and its figures
+- 12:43 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/flow/core/deeds.rs
+- 12:44 Bash: Try the refreshed toy works and look up a few helpers
+- 12:44 Bash: Check the shared build and how often the town gives somebody up
+- 12:44 Bash: Read the pressed bodies as they have landed
+- 12:44 Bash: Read how a body is pressed and what comes out
+- 12:45 Bash: Look up how scores end and how houses are fitted out today
+- 12:47 Bash: Write how everybody comes in and goes out, in my own folder
+- 12:49 Bash: Write the first morning of a works, in my own folder
+- 12:49 Bash: Read the draft of the copying station for its deeds and numbers
+- 12:49 Bash: See how the shared build is getting on
+- 12:49 Bash: Read how the copying station is told what to do
+- 12:49 Bash: Match its numbers with those of the books
+- 12:51 Bash: Fit pressing and copying into the deeds and tidy up
+- 12:51 Bash: Remove what is not needed and look at the types again
+- 12:52 Bash: Write the look at a works and a patch for the shared types, tried on a copy
+- 12:53 Bash: Read the result of the shared build and where souls are matched
+- 12:53 Bash: Read what else in the two houses belongs to the old yard
+- 12:53 Bash: Proofread the deeds, first part
+- 12:53 Bash: Check the signatures I lean on
+- 12:53 Bash: Proofread the deeds, second part
+- 12:54 Bash: Proofread the deeds, last part
+- 12:54 Bash: Settle the letter before the score is written, and proofread the integrator
+- 12:55 Bash: Correct the integrator and read its middle part once more
+- 12:55 Bash: Read the visible half of the old yard before replacing it
+- 12:56 Bash: Prepare my lines in the other files, tried on a copy
+- 12:56 Bash: Read the old yard's tests
+- 12:57 Bash: Rewrite the old yard as the shop over the works, with its tests
+- 12:58 Bash: Write a script that puts my work in and takes it out again if it does not compile
+- 12:58 Bash: Check by script that every method I call exists with as many arguments
+- 12:58 Bash: Check by script that whatever I call may be called from there
+- 12:59 Bash: Check the constructor and what the shared build is doing
+- 12:59 Bash: See whether the tree itself is sound just now
+- 12:59 Bash: Proofread the routes with a compiler's eye, first part
+- 12:59 Bash: Proofread the routes with a compiler's eye, second part
+- 12:59 Bash: Proofread the routes with a compiler's eye, third part
+- 13:00 Bash: Correct the order in which somebody becomes a head, and proofread the first morning
+- 13:00 Bash: See the state of the tree and of the shared build
+- 13:00 Bash: See what is in the mill folder of the tree now
+- 13:00 Bash: See what others have just written in the files I touch
+- 13:00 Bash: See what the crew builder and the bridge have changed and use of mine
+- 13:00 Bash: Try the patch on a fresh copy and check that everything parses
+- 13:01 Bash: Read my patch for the types and the look as it is now
+- 13:01 Bash: Read the types as they will be
+- 13:01 Bash: Correct the patch and lint against the newest tree
+- 13:01 Bash: Read the errors of the shared build
+- 13:01 Bash: Look for names defined twice
+- 13:01 Bash: Find my uses of the names that are taken
+- 13:02 Bash: Rename them and read the integrator once more
+- 13:02 Bash: Read the rest of the integrator once more
+- 13:02 Bash: Make the trial script take my files out at the first failing build
+- 13:02 Bash: Let my own build run to its end rather than stopping it
+- 13:02 Bash: Put my work in, build, and take it out again if it does not compile
+- 13:02 Bash: Meanwhile proofread the deeds
+- 13:03 Bash: Look for callers of what has gone from the old yard
+- 13:03 Bash: Proofread the rest of the deeds
+- 13:03 Bash: See why an old call is still in the bay
+- 13:03 Bash: Correct the patch script and the one line it had skipped
+- 13:04 Bash: Read the crew builder's tests
+- 13:04 Bash: See how the queue for the build is
+- 13:05 Bash: Read the newest build error
+- 13:05 Bash: Read again how a works is built and filled
+- 13:05 Bash: Read the helpers of the tests
+- 13:06 Bash: See the queue again, and read what the crew does by night
+- 13:06 Bash: See how the others keep the books of who lives where
+- 13:06 Bash: Read the working rules again and the new file
+- 13:07 Bash: Let the tests of others follow the same rule about who is written down where
+- 13:08 Bash: See what the build says now
+- 13:08 Bash: Add these lines to what is already in the tree
+- 13:09 Bash: Look at how a world is saved and compared in the tests
+- 13:09 Bash: See the queue, and read how a death gets about
+- 13:09 Bash: See which build is running
+- 13:09 Bash: List what the others offer
+- 13:09 Bash: Read how the others take somebody out of the flow and walk the crew about
+- 13:11 Write: /tmp/claude-0/s/988394540130/scratchpad/mill/flow/core/proofs.rs
+- 13:11 Bash: See how far the build is and whether the build script has changed
+- 13:11 Bash: Read how a stage is set in there, and my part of the look
+- 13:12 Bash: Put in what the tests need, and check that it parses
+- 13:12 Bash: Try it all again on a fresh copy and lint
+- 13:12 Bash: Put the rest in, and compare my machine crate copy with the tree
+- 13:13 Bash: See how the trial ended
+- 13:13 Bash: Read the first errors and see what is in the tree now
+- 13:13 Bash: Correct the one error and the warnings, in the tree
+- 13:13 Bash: Tidy the bay and the shop, and look at how the library is built now
+- 13:13 Bash: Wait for the next build and say how it went
+- 13:13 Bash: See who has changed my plan and what for
+- 13:14 Bash: Look at the place in the plan before I add to it
+- 13:14 Bash: Hand in the wall as large as it is, and run the clockwork's tests on the newest tree
+- 13:14 Bash: Read what the bridge does with the plan so far
+- 13:14 Bash: See how the builds go
+- 13:14 Bash: Read the errors of the build that is running
+- 13:14 Bash: Tidy the imports of the shop's tests and look again
+- 13:15 Bash: Look for everything that still has to do with the old centre
+- 13:15 Bash: See how the builds go
+- 13:15 Bash: Read what the bay still says of the yard
+- 13:15 Bash: See the build, and what the book of the works still says of the yard
+- 13:15 Bash: Find what still speaks of undoing on a bench, and of belts and presses
+- 13:16 Bash: Look at the build, and at the test that has to be adapted
+- 13:16 Bash: Adapt the bay to the works below
+- 13:16 Bash: Look at the builds again
+
+**13:17** Fix it at once, in the tree and in my copy.
+- 13:17 Bash: Correct the borrow in the test
+- 13:17 Bash: Build, and run all tests of the works
+- 13:17 Bash: See who builds now and how tests are asked for
+- 13:17 Bash: See why the correction did not go in
+- 13:17 Bash: See the build, and how things are looked up in the clockwork
+- 13:19 Bash: See which stations read which numbers of a job
+- 13:19 Bash: Read what each finished station says of itself, first part
+- 13:19 Bash: Read what each finished station says of itself, second part
+- 13:19 Bash: Read what each finished station says of itself, third part
+- 13:20 Bash: See how the bridge's trial fills the numbers of a job
+- 13:20 Bash: Read how the house gives the places of its machines
+- 13:20 Bash: See the build, and read where the ladle goes to
+- 13:20 Bash: Read how the clockwork deals with the wall
+- 13:21 Bash: Read the helpers of the clockwork
+- 13:21 Bash: Let the wall's own work know who hangs there
+- 13:21 Bash: Read where a head goes next
+- 13:21 Bash: Finish the wall and the lamps of the eye test
+- 13:22 Bash: Tell the machines that carry something where to carry it
+- 13:22 Bash: Put it into the integrator, and see the builds
+- 13:22 Bash: Read what the crop's score is told
+- 13:22 Bash: See whether those in the crop sink when somebody has gone down
+- 13:22 Bash: Read how something settles in the crop
+- 13:23 Bash: Read who is who when the gate stands open
+- 13:23 Bash: Make the crop agree with its score: who lies where, and who sinks
+- 13:23 ToolSearch: {"query": "select:TaskStop"}
+- 13:24 TaskStop: {"task_id": "bou6biky4"}
+- 13:24 Bash: Bring my copy of the machine crate up to date and see what is running
+- 13:24 Bash: Run the clockwork's own tests on the newest tree, in my copy
+- 13:24 Bash: Check that all I have changed parses, and go on reading my routes
+- 13:24 Bash: Read what the house does with what it has
+- 13:24 Bash: See what becomes of those who are kept
+- 13:24 Bash: Whoever is kept is kept until the day that is written down
+- 13:25 Bash: Read how the player works a station by hand, and what it wants of mine
+- 13:25 Bash: Read the first half of the desk at every station
+- 13:25 Bash: Read the second half of it
+- 13:25 Bash: See how the library build goes
+- 13:26 Bash: See whether the new house stands in the towns yet
+- 13:26 Bash: Read how the stage chooses who is on it
+- 13:26 Bash: Read what happens in the shop at night, and who earns what
+- 13:26 Bash: See the builds, and what the tanks are for so far
+- 13:27 Bash: See how scrap becomes something that is built with
+- 13:27 Bash: Let what comes together in the tanks be sold by weight at midnight
+- 13:27 Bash: Lint the newest state of the tree
+- 13:28 Bash: Look for what a town thinks of them, and where mercy is asked about
+- 13:28 Bash: Read how people regard androids
+- 13:28 Bash: Make mercy, haste and price dials that somebody can turn
+- 13:28 Bash: See who counts as somebody of the town
+- 13:29 Bash: See how the bridge's trial makes a look, to agree with it
+- 13:29 Bash: See what the bridge reads of a look
+- 13:29 Bash: Read what the bridge does with a look, and agree with it
+- 13:29 Bash: See the builds
+- 13:30 Bash: Tidy the tests before they are built
+- 13:31 Bash: See how those who make a second one of somebody connect to the works
+- 13:31 Bash: Read the interface of the copies as it is now
+- 13:31 Bash: Read the function that a station calls at every cue
+- 13:31 Bash: See the builds, and who calls these so far
+- 13:31 Bash: Read how words are found for a station
+- 13:32 Bash: Read what becomes of the two when it is over
+- 13:32 Bash: See the queue again
+- 13:32 Bash: Bring whoever is made a second time in line with the interface as it is now
+- 13:32 Bash: An order for a voice is carried out when the box is there
+- 13:33 Bash: Let the player take what is nobody's out of the works
+- 13:33 Bash: See which build has begun
+- 13:33 Bash: Wait for the next build and say how it went
+- 13:33 Bash: Add a test for what is carried off
+- 13:33 Bash: See how the build goes
+- 13:35 Bash: See whether there are errors
+- 13:37 Bash: See in whose files the errors are, and how my own tests get on
+- 13:37 Bash: Far works are staffed when somebody first comes near
+- 13:37 Bash: Wait for the build and my own tests
+- 13:39 Bash: Read what the clockwork's tests say
+- 13:40 Bash: Run that one test again and read what it prints
+- 13:40 Bash: Build the trial works to look into what stands still
+- 13:40 Bash: Read the trial's switches, and see the queue
+- 13:40 Bash: See whether my own test run is still waiting
+- 13:41 Bash: Run the older trial of the black house to compare
+- 13:41 Bash: Keep the usual numbers of a house in one place
+- 13:41 Bash: The same usual numbers for the tests, the trial and the real houses
+- 13:41 Bash: See whether the others have mended what did not compile
+- 13:42 Bash: Read why the library did not compile
+- 13:42 Bash: Wait for the next build and say how it went
+- 13:42 Bash: Wait a little for the builds
+- 13:45 Bash: See how the builds stand
+- 13:45 Bash: See whether the trial is ready
+- 13:46 Bash: Wait for the next build
+- 13:47 Bash: See whether that has been mended, and who builds
+- 13:48 Bash: Wait for the next build and say how it went
+- 13:48 Bash: See what the others have added beside mine meanwhile
+- 13:48 Bash: Read how whoever builds the copies has connected to the flow
+- 13:48 Bash: Wait for the build and the trial
+- 13:49 Bash: Wait on
+- 13:51 Bash: Read the contract again, to see what I still owe
+- 13:51 Bash: Wait on
+- 13:52 Bash: See whether the Store can fill up without end
+- 13:52 Bash: Whoever leaves is out of it first, and then wherever they come to
+- 13:52 Bash: The same for whoever comes up in the hoist
+- 13:52 Bash: See which racks count as upstairs
+- 13:52 Bash: Whoever is for sale upstairs sits upstairs
+- 13:52 Bash: Whoever has hung there for weeks has hung there for weeks
+- 13:53 Bash: Wait on
+- 13:53 Bash: Wait on
+
+**13:57** The trial is built. Look into the black house with it.
+- 13:57 Bash: Run the trial of both houses with the newest clockwork
+- 13:58 Bash: Let both bays have their own, and test the clockwork again in my copy
+- 13:58 Bash: See the queue
+- 13:59 Bash: Date everything by the works' own clock, however long the step is
+- 13:59 Bash: Wait on
+- 13:59 Bash: Wait on
