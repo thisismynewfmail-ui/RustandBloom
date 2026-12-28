@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+# how: what each builder of the running workflows did last (reads the workflows' own transcripts)
+import json,glob,os,time,sys
+B='/root/.claude/projects/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/subagents/workflows'
+runs=sys.argv[1:] or ['wf_5405509d-675','wf_841afac5-032','wf_f9e49461-3de','wf_b4689944-a7e','wf_afb5c75e-5f0']
+for r in runs:
+    d=f'{B}/{r}'
+    done={}
+    try:
+        for l in open(f'{d}/journal.jsonl'):
+            j=json.loads(l)
+            if j.get('type')=='result': done[j.get('agentId')]=len(json.dumps(j.get('result')))
+    except Exception as e: print(e)
+    print('==',r,'finished:',len(done))
+    for m in sorted(glob.glob(f'{d}/agent-*.jsonl')):
+        a=os.path.basename(m)[6:-6]
+        meta=json.load(open(m[:-6]+'.meta.json')) if os.path.exists(m[:-6]+'.meta.json') else {}
+        size=os.path.getsize(m); age=time.time()-os.path.getmtime(m)
+        last=[];n=0
+        with open(m,'rb') as f:
+            f.seek(max(0,size-400000)); tail=f.read().decode('utf8','replace').split('\n')
+        for l in tail:
+            try: j=json.loads(l)
+            except: continue
+            c=j.get('message',{}).get('content')
+            if isinstance(c,str): continue
+            for p in c or []:
+                if p.get('type')=='text' and j.get('type')=='assistant': last.append('SAYS '+p['text'].replace('\n',' ')[:260])
+                if p.get('type')=='tool_use':
+                    i=p['input']; last.append('DOES '+(i.get('description') or i.get('file_path') or str(i))[:160])
+        print(f"  {meta.get('label') or meta.get('description') or a}  {a}  {'FINISHED' if a in done else ''} {size//1000}k, {int(age)} s ago")
+        for x in last[-3:]: print('       ',x)

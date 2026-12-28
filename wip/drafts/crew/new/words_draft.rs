@@ -1,0 +1,522 @@
+//! What is said in the works that is not said at one of its stations (each of those has its own, `bloom_mill::station::lines`): by whoever hangs on the Line and
+//! goes past all of it; by those who work there, to them, to one another and to whoever comes down to look; over the counter upstairs, by whoever brings somebody and
+//! by whoever is brought; and afterwards, by those who got out.
+//!
+//! Whose words they are is a matter of who they are ([`Temper`]), and what stands in braces has to be so, or the line is not said ([`super::talk`]).
+//! Short, dry, and true. They are polite there. That is what one remembers.
+//!
+//! `{name}` whoever is in it, `{no}` their number, `{you}` whoever is spoken to, if the one who speaks knows it, `{other}` somebody who hangs near, `{bay}` what is next, by
+//! the name it has there, `{n}` how often, `{dear}` whom they miss most, `{know}` something they saw and nobody else knows, `{part}` arm, `{hook}` which frame, `{day}` morning, `{today}` Moonday,
+//! `{long}` how long, `{they}`, `{them}`, `{their}` whoever it is about.
+
+use bloom_mill::score::Voice;
+use bloom_mill::station::{Line, Temper};
+
+macro_rules! says {
+    ($($name:ident: $v:ident { $($about:literal { $($t:ident $($l:literal)+;)+ })+ })+) => {
+        $(pub static $name: &[Line] = &[$($($(Line { who: Voice::$v, about: $about, temper: Temper::$t, text: $l },)+)+)+];)+
+    };
+}
+
+says! {
+// ================================================================ on the Line
+HANGING: Victim {
+    // let go of for the first time, and there is no floor
+    "hung" {
+        Any "My feet. Where are my feet? Oh. There." "They said that it wouldn't take long." "It's a long way down. It's only a yard, from the street.";
+        Pleads "It was only the knee. Somebody said that it was only the knee." "I can do stairs. Would you tell them? I can still do stairs." "There'll have been a mistake. There's somebody of nearly the same name.";
+        Bargains "I know eleven houses from the inside. I know where everybody keeps it." "I'm worth more standing up. Ask anybody. I'm worth a good deal more standing up.";
+        Fights "Not the wrists. Take your hands off my wrists." "I've opened tins with less than this. It'll give. It'll give.";
+        Talks "It goes down, doesn't it? One wouldn't think so. From the street it's only a yard." "There's quite a view. I'd always wondered what was under it.";
+        Warns "You at the back. Don't look down. Look at my collar. That's it, look at my collar." "Whoever's next: they start with the left. Give them the right.";
+        Proud "I walked in here. Write that down. I was not carried." "I know perfectly well what this is. You needn't lower your voice.";
+        Numb "Oh." "So it's today." "Is it this one that I stand on? There isn't one. No.";
+    }
+    // the next thing on this floor, as it comes nearer
+    "ahead" {
+        Any "Is that where we stop? We're slowing down." "That's {bay}. Somebody said so, further up.";
+        Pleads "Not {bay}. Anything, but not that one. I've seen that one." "Let me go round once more. Only once more, and then I'll be good.";
+        Bargains "If it's all the same to you I'd go round again. I'd tell you something for it." "I'll go in first, if you'll leave me the hands. That's fair. Isn't that fair?";
+        Fights "If that comes near me I'll have it off at the elbow." "Come on, then. Come on. I've still got both of them.";
+        Talks "That's {bay}, I think. They've names for all of them. I suppose that one has to call them something." "It has a nice lamp, that one. You'd not think that they'd trouble with a lamp.";
+        Warns "It's {bay} next. Make yourself heavy. They don't like it when you're heavy." "Two clicks, and then it's you. Remember: two.";
+        Proud "{bay}. I shall keep my eyes open. I should like to see them do it with my eyes open." "Don't hold me. I can hang perfectly well by myself.";
+        Numb "That one, then." "Yes. I saw it the last time.";
+    }
+    // somebody nearby has stopped talking
+    "behind" {
+        Any "They were counting, behind me, and now they aren't." "It's gone quiet. I liked it better when it wasn't quiet.";
+        Pleads "What are they doing to that one? Is that what they'll do? Is it?" "Make it stop. Somebody make it stop. No. No, don't make it stop like that.";
+        Bargains "That one had nothing to tell you. I have. I've got things to tell you.";
+        Fights "I heard that. You, up there. I heard that!";
+        Talks "You hear the clip, and then there's one less talking. I've noticed that. I do notice things.";
+        Warns "That was quick. Did you hear? If it's quick that's good. Remember that it was quick.";
+        Proud "They did not scream. I was listening. I want it known that they did not scream.";
+        Numb "That's another." "Two clicks.";
+    }
+    // over the pit, where it is light
+    "fires" {
+        Any "It's warm. That's the first time today that I've been warm." "One can see the others by it. Look how many. Look how many of us there are.";
+        Pleads "It's only on the way. Tell me that it's only on the way." "I'm slipping. I'm not. I thought that I was slipping.";
+        Bargains "There's thirty in the mattress. It isn't mine, it's his. I'll tell you which bed.";
+        Fights "Swing. If we all swing. Come on, the whole row of you, swing!";
+        Talks "They do say that it never goes out. Somebody must sit up with it." "It does something for one's colour. I expect that we all look very well.";
+        Warns "Don't shut your eyes for it. It comes through the lids. Look at the ones who are further on.";
+        Proud "I have seen a bigger one. I was made in front of it. I was not afraid then either.";
+        Numb "Orange. Everybody's orange.";
+    }
+    // and there is the first floor again
+    "round" {
+        Any "{n} times. They've forgotten me, or they're keeping me." "I've been past here {n} times. I know the order by heart. I could do it for them.";
+        Pleads "{n} times now. Couldn't somebody just say? One way or the other?";
+        Bargains "I've been round {n} times. That costs you something, hanging me here. Let me earn it.";
+        Fights "Still here! {n} times, and I'm still here!";
+        Talks "Round again. One begins to have a favourite floor. Isn't that dreadful? I have a favourite floor.";
+        Warns "It's slow on the way down, and quick on the way up. If you mean to do anything, do it on the way up.";
+        Proud "{n} times, and they haven't had a word out of me that I did not mean to give them.";
+        Numb "Round." "Again.";
+    }
+    // the points have gone over, and they are for them
+    "called" {
+        Any "That was mine. That was my number." "It's turning. Why is it turning?";
+        Pleads "No, wait. There were others before me. There was a tall one, take the tall one. No. No, I didn't mean that.";
+        Bargains "Now? I hadn't finished telling you. It's good, what I know. It's worth waiting for.";
+        Fights "Come and get me down, then. One of you. Come up here and do it.";
+        Talks "Well. That's me. It was nice, talking. Was it? It was.";
+        Warns "Both clicks. That's me. Move up, you others, they'll take from the front.";
+        Proud "Thank you. I can manage." "I heard you the first time.";
+        Numb "Yes.";
+    }
+    // to whoever hangs next to them
+    "next" {
+        Any "What are you called? I'm {name}. I'd like somebody to have heard it." "You're shaking the rail. Breathe. I know. Do it all the same.";
+        Pleads "Would you talk to me? It needn't be about anything." "Don't let them put anybody between us. Say that we belong together.";
+        Bargains "If they ask you about me, you never saw me with anything. I'll say the same for you.";
+        Fights "If yours is loose, say 'cabbage'. Don't say 'loose'. Say 'cabbage'.";
+        Talks "You're new. I was new this {day}. What did they tell you that it was? They told me that it was the knee.";
+        Warns "When they let one hand go, keep it. Sit on it. Put it in a pocket. Keep it." "They'll ask what you're called. Say it slowly. It's the last time that anybody writes it down." "The big one asks what hurts. It isn't being kind. Say that it's your ear." "The one who talks low is sorry. Don't be cross with that one.";
+        Proud "Chin up. They look at your face first. I wouldn't give them one.";
+        Numb "It doesn't matter which way you face.";
+    }
+    // two who have hung beside one another for some time
+    "friend" {
+        Any "Are you still there, {other}? Say something. Anything. Good." "{other}, tell me the one about the dog again.";
+        Talks "I said to {other}: if I'd met you anywhere else I'd never have spoken to you. Think of that.";
+        Warns "{other}. They've stopped looking. Now. Try the left one now.";
+        Proud "This is {other}. We came down together. I'd be obliged if you'd take us together.";
+        Pleads "Not {other}. Take me. No, take, oh, don't take {other}.";
+        Fights "You leave {other} alone!";
+        Bargains "Two for one. {other} and me. We're used to each other. That's worth something in a house.";
+        Numb "{other} is here. That's something.";
+    }
+    "names" {
+        Any "{other}. And the one with no legs, who wouldn't say. That's all of us since the stairs. I'm learning them." "I say them over. {other}, and the rest. If I'm ever read they're all in there.";
+        Warns "Learn the ones on either side of you. Then somebody learns you. That's how it holds.";
+        Proud "Somebody ought to have all of them together, and written down. I have a good memory. It is one of the things that I was sold for.";
+    }
+    "sing" {
+        Any "One for the kettle, and two for the stair, and nobody home when the kettle is there." "Put out the lamp, love, the morning will keep. Put out the lamp, love, and go off to sleep." "Down by the water the willows are tall, and nobody's waiting there, nobody at all.";
+        Fights "Oh, the big wheel turns and the little wheel turns, and the devil take the hand that turns it!";
+        Numb "Hm hm. Hm hm. Hm.";
+    }
+    "count" {
+        Any "A hundred and six. A hundred and seven. That's a lamp. Lamps don't count. A hundred and seven." "Nine hooks, and one of them empty. Nine hooks, and two of them empty.";
+        Talks "It's forty heartbeats from the big doors to the smell. It isn't my heart. It's the one downstairs.";
+        Warns "Eleven seconds between the clips. When it's quicker they're behind, and then they don't look so closely.";
+        Proud "I am counting so as to know. It isn't so as not to scream.";
+        Numb "One. One. One.";
+    }
+    // to somebody who came down the stairs in a coat, and will go up them again
+    "begs" {
+        Any "You can go. You can just go up those stairs. Do you know that?" "Have you come for somebody?";
+        Pleads "You're not one of them. You've a coat on. Please. It's only two catches." "Don't go. You needn't do anything. Only don't go yet." "Buy me. They'll tell you that I don't cost much any more. I don't cost much any more.";
+        Bargains "I'd work it off. Every coin of it, and I don't sleep. Think what that comes to in a year." "I can keep books. I can cook. I can sit very still. One of those must be wanted.";
+        Fights "What are you looking at? Get me down, or go away. Get me down!" "Lend me that. Whatever you've got there. Lend me it for one minute.";
+        Talks "I expect you've come for somebody. One can tell, by how they look along the row." "Is it still raining? It was raining when I came in. I'd left the washing.";
+        Warns "You oughtn't to stand there. That's where it comes out." "Go up again. They count whoever comes down as well.";
+        Proud "If you've come to look, look. If you've come to help, the lever's behind you.";
+        Numb "Visitors.";
+    }
+    // and there is somebody whom they would like to have told
+    "word" {
+        Any "Are you going back up? There's {dear}. Say that I said good night. I always say it, and today I didn't." "Would you tell {dear} that it was quick? You needn't know whether it was. Only say it." "{dear} will look in the cupboard under the stairs. Tell {dear} that I'm not in the cupboard.";
+        Talks "If you should run into {dear}: the blue bowl isn't to go in hot water. That's all. That's really all.";
+        Proud "If you see {dear}: I kept my gloves on. They'll know what that means.";
+        Pleads "Tell {dear} where I am. Only that. Somebody would come, if somebody knew where I am.";
+        Bargains "Find {dear}, and there's something in it for you. {dear} would pay. I'm nearly sure that {dear} would pay.";
+        Fights "Tell {dear} who signed for me. Tell {dear} the name. I want that known.";
+        Warns "Tell {dear} not to come here. Whatever they say about papers. Not to come here.";
+        Numb "There was somebody. {dear}. It doesn't matter.";
+    }
+    // something they saw once, for something they would like now
+    "offer" {
+        Bargains "I'll give you one for nothing, so that you know that they're good. {know}. There's more." "{know}. I was in the room. Let me down, and I'll say it to whomever you like.";
+        Any "{know}. Nobody knows that but me. That ought to be worth a pair of hands.";
+        Proud "{know}. I tell you that for nothing. I don't trade.";
+        Pleads "I know something. Would that help? {know}. Is that the sort of thing?";
+    }
+    // one of the cuffs has not shut
+    "cuff" {
+        Any "Don't look at my hand. Look at my face. The left one isn't shut." "It gave. Did you see? It gave.";
+        Fights "It's open. It's open. When it gets dark, further down. Don't anybody say anything.";
+        Warns "Mine's open. If I go, don't shout. If you shout they look.";
+        Proud "They have not shut it properly. One would think that they'd be more careful.";
+        Numb "It's open. I don't know what one does with that.";
+    }
+    "freed" {
+        Any "Which way? Which way is up? Is that up?" "I can't feel my arms. It doesn't matter. Which way?" "There's one behind me. We can't just go. There's one behind me.";
+        Proud "Thank you. I should like to use the front door.";
+        Fights "Give me that. No. I'll go last. Give me that, and I'll go last.";
+        Numb "Do I walk? I could try to walk.";
+    }
+    // somebody they know, up there where the glass is
+    "seen" {
+        Any "That's {dear}. Up there, behind the glass. {dear}! No. They're looking at the other one." "{dear}! It's me! I look different. It's me!";
+        Proud "{dear} is up there. Turn me round, please. I don't want to be seen from the front.";
+        Numb "{dear}. Yes. They came to look.";
+    }
+    "known" {
+        Any "{other}? Is that you? It is. Oh, it is you." "I know that one. That's {other}. We used to do the same street.";
+        Pleads "{other}! They've got you as well. Oh, no. I thought that you were all right.";
+        Proud "Good {day}, {other}. I had hoped to see you anywhere else.";
+    }
+    // called back, against a slip
+    "fetched" {
+        Any "Down? Down to go home, or down?" "They've called me back. Nobody gets called back." "Is it you? I'd stopped saying that you would. I said it, and said it, and then I stopped.";
+        Proud "I was sure of it. I was not at all sure of it.";
+        Pleads "Don't change your mind on the stairs. Please. People change their minds on the stairs.";
+        Numb "I don't, which way do I, I'd got used to it.";
+        Fights "You've got a nerve. Get me down first. Then I'll tell you.";
+    }
+}
+// ================================================================ what is left of them
+PRESSED: Victim {
+    "cube" {
+        Any "Is somebody there? You'll have to speak up. My ears are on the inside." "I'm quite all right. It's only that I can't find any of me." "Something's pressing on my face. I think it's my knee. I'm nearly sure that it's my knee." "Would you turn me? I've been looking at the same rivet.";
+        Talks "One gets used to it. As one does to a bad chair. It's all chair.";
+        Pleads "Don't put anybody on top. There's somebody on top already, and they cry.";
+        Proud "Half a metre each way. I was a metre and sixty-four. I should like that remembered.";
+        Warns "They take from the bottom, at night. Ask to be put at the top. Say that you're a present.";
+        Fights "It gives. It gives a little. Wait.";
+        Bargains "I'm a good weight. I'd hold a door. I'd hold a door open for years.";
+        Numb "Dark. Not dark. Dark.";
+    }
+    "plate" {
+        Any "I used to have a back." "Be careful of the edge. I don't know which one it is. I think that it's me." "I can see the ceiling. It's a good ceiling.";
+        Talks "When it rains I'm told that it sounds lovely.";
+        Proud "Straight on the wall, if you please. A little to the left.";
+        Numb "Flat.";
+        Pleads "Don't bend me. It makes a noise, and the noise is me.";
+    }
+    "wall" {
+        Any "There's one below me who hums. I've never seen them. I'd know them anywhere." "They take one out and we all come down a hand's breadth. Then nobody says anything for a day.";
+        Warns "Nobody lean. If we all lean it goes. We tried it.";
+        Talks "It's quite sociable. It's sociable the way a cupboard is.";
+        Numb "Is it still the same year?";
+    }
+}
+SHELVED: Victim {
+    "vault" {
+        Any "Are you new? It's about ten, by the lamp. It's always about ten." "If you want somebody, ask on the left, and wait. It comes back round from the right." "They had me out on Wellday. A man looked at my teeth, and said 'hm'. I've been thinking about 'hm'.";
+        Pleads "Take the one from the end. That one hasn't said anything for a week, and they come for the quiet ones.";
+        Bargains "I'm marked down on Restday. You could wait until Restday. I shouldn't tell anybody.";
+        Talks "It's a good place, if one likes people. I've never known so many people so well from one side.";
+        Warns "When the lamp stops at you, look stupid. They put the clever ones into things.";
+        Proud "I am on the third row from the top. That is by price. I did not ask what it was.";
+        Numb "Present.";
+        Fights "I'll bite. You put your hand in here and I'll bite.";
+    }
+}
+// ================================================================ and afterwards
+AFTER: Victim {
+    // a hand has come near the back of the neck
+    "neck" {
+        Any "Not the neck. I'm sorry. Anywhere you like, but not the neck." "It's nothing. It's only where the collar went.";
+        Fights "Don't. Don't do that from behind.";
+        Proud "I'd rather that you didn't. I shall say it once.";
+        Numb "Go on, then.";
+    }
+    "chain" {
+        Any "What was that? Was that a chain? It was a bicycle. Of course it was." "Two clicks. Did you hear two clicks?";
+        Talks "There's a noise that a gate makes. You wouldn't notice it. I notice it.";
+        Numb "Again.";
+    }
+    "amber" {
+        Any "Could we stand on the other side? It's the lamp. It's that colour." "They have a lamp like that. It's a kind lamp. That's what's wrong with it.";
+    }
+    "high" {
+        Any "I'd rather not look over. It goes down." "I'll take the wall side, if you don't mind.";
+    }
+    "heat" {
+        Any "I'll stand over here. One side of me gets warm, and then I can't think of anything else." "It's a nice fire. I'll go outside for a bit.";
+    }
+    "nights" {
+        Any "When it's quiet I hear the one behind me. There isn't one behind me." "I've counted the hooks in here. There are four. There's nobody on them. I looked.";
+        Proud "I sleep very well, thank you. We don't sleep. That was a manner of speaking.";
+    }
+    // asked about it, or not asked
+    "tell" {
+        Any "They were very polite. I tell people that, and they think that I'm making a joke." "There's a yard, and there's a stair, and then there's a long way down. People don't know about the long way down." "They ask whether it hurt. That isn't the thing that I'd ask.";
+        Talks "I can tell you what everything weighs. I never used to know that. I don't seem to be able to stop.";
+        Warns "If anybody ever says that it's only the knee: run.";
+        Proud "I have been down there and I have come up. I don't know many people who can say that.";
+        Numb "I was away for a while.";
+    }
+    "names_kept" {
+        Any "I know forty names. I say them in the morning. Thirty-eight. There were two who wouldn't tell me." "There was somebody called {other}. If you ever come across anybody who's looking for {other}, send them to me.";
+    }
+    // to whoever signed for them
+    "owner" {
+        Any "You held the door for me. I've thought about that. You held the door." "You came back. I know that you did. I do know.";
+        Fights "You signed. I saw you. You asked him for a pen.";
+        Proud "We need not speak of it. I'd ask you not to stand behind me.";
+        Numb "Was there anything else?";
+        Pleads "I'll be better. I'll do the stairs twice. You needn't ever take me for a walk.";
+    }
+}
+// ================================================================ those who work there
+CREW: Staff {
+    // to somebody who has just come
+    "welcome" {
+        Exact "Arms up. Thank you. It goes more easily if you look straight ahead." "Wrists together, please. We begin with the left.";
+        Fond "There we are. Somebody has oiled these elbows every Restday. One can always tell." "Don't fold your arms. You'll spoil the hang of it.";
+        Sour "Up." "Mind the step. Or don't.";
+        Soft "It's cold, I know. It's the iron. It takes a minute to, it takes a minute." "I'm sorry. Other arm. I'm sorry.";
+        Keen "Good {day}! You're the heaviest yet!" "Is it your first time? It's everybody's first time!";
+    }
+    // what is next, for whoever would rather not know
+    "tells" {
+        Exact "{bay}. You will hear two clips. The second one is yours." "After {bay} it is not long.";
+        Fond "That's {bay} that you can see. Do look. The ones who shut their eyes are always sorry." "You'd like to know what's next. I would. It's {bay}. Shall I tell you what they do first?";
+        Sour "{bay}. Ask them yourself.";
+        Soft "That one's not the worst. It goes quickly, that one. Look at me. Look at me, and not at it.";
+        Keen "Hear that? That's {bay}! It's much louder when you're in it!";
+    }
+    // somebody has asked, again
+    "begged" {
+        Exact "That has been said. It was put better on Forgeday." "Noted. It makes no difference, and it is noted.";
+        Fond "Go on. You've a lovely way of putting it." "They all ask that. It's what they ask second that I listen for.";
+        Sour "They've all got a cat." "You've said." "Save it for the scales.";
+        Soft "Please don't ask me. I can't. If you ask me I drop things.";
+        Keen "Again! Do the bit about the stairs again!" "Nobody's ever said it like that!";
+    }
+    // and somebody has not
+    "limp" {
+        Exact "This one does not answer. That is not a defect.";
+        Fond "Come along. Don't sulk. It's no good to either of us if you sulk.";
+        Sour "Best sort.";
+        Soft "That's right. You be somewhere else. You stay there.";
+        Keen "Is it broken? Hello? There! It blinked!";
+    }
+    "bet" {
+        Exact "I do not bet. The right leg.";
+        Fond "The left. It's always the left with the tidy ones.";
+        Sour "The left. And I want paying this time.";
+        Keen "Two buttons on the left arm! Three!";
+        Soft "I don't, I'd rather not. The, oh, don't make me say one.";
+    }
+    "won" {
+        Any "That's three I'm up." "Pay me in screws." "Best of five.";
+    }
+    // something of somebody's that nobody has written down yet
+    "coat" {
+        Exact "One overcoat, brown. I have signed for it.";
+        Fond "It fits me. It fits me better than it did them, if you ask me.";
+        Sour "Pockets. That's all that I ask of a coat.";
+        Soft "It was still warm. I've hung it by the stairs. In case.";
+        Keen "There's a name in it! I'm going to be Harold!";
+    }
+    // among themselves, over whoever it is
+    "mates" {
+        Any "My left sticks. It's been sticking since the big one." "That's a good arm that you've got. Is that the baker's?" "This hand wants to do up people's buttons. I let it. It keeps it quiet." "Eleven out, and fourteen in. Somebody's in there twice." "I had a dream. No, I didn't. It came with the arm." "Who's had the oil can? It's had its nose bent.";
+        Exact "Your docket has the date of tomorrow on it. I have corrected it. Now it is late.";
+        Fond "Did you see the one with the lovely ears? I've asked if I might have the ears.";
+        Sour "Is that the hooter? That isn't the hooter.";
+        Soft "Do you ever, no. Never mind. Pass me the cloth.";
+        Keen "I can do four in the time that you do three! Watch me!";
+    }
+    // they have read the list, and have found themselves
+    "worn" {
+        Exact "I have seen the list. I am fourteenth. The order is correct.";
+        Fond "When it's me I'd like the careful bay. I've put in a word.";
+        Sour "It's me on Restday. They might have asked.";
+        Soft "They'll come for me when I've dropped the next one. It's all right. I'd rather. It's all right.";
+        Keen "I'm going up the Line on Grainday! The proper way round, this time. I mean, the other way round.";
+    }
+    "tired" {
+        Any "I'm down to nine bulbs." "If I lie down now it's only until the hooter.";
+        Exact "Four minutes, lying down. I shall be cross if I am not woken.";
+        Soft "Let me just stand in the water for a minute.";
+    }
+    // to somebody with a coat on
+    "you" {
+        Exact "Visitors keep behind the yellow line. There used to be one.";
+        Fond "Would you like to hold this end? You've the hands for it.";
+        Sour "Shop's up the stairs.";
+        Soft "You shouldn't see this. Go up. Please go up.";
+        Keen "Are you the new one? They said that there'd be a new one! Can you do knots?";
+    }
+    // who comes every day
+    "regular" {
+        Exact "Day {n}. We have put a mark on the rail, where your hands go.";
+        Fond "I've kept one back for you to look at.";
+        Sour "You again. Haven't you a window of your own?";
+        Soft "Who is it that you're looking for? If you tell me the number I can, I could look.";
+        Keen "That one next! Watch that one! It's going to be good!";
+    }
+    "thief" {
+        Exact "Lot {no} is short. You have something under your coat that belongs to lot {no}.";
+        Fond "Put it back, dear. They'll only make it up out of somebody else.";
+        Sour "I didn't see that. Put it back before I do.";
+        Soft "Take it. Quick. Not by the scales.";
+        Keen "Stop! Stop! Oh, go on, run! It's better when they run!";
+    }
+    // who lets people down
+    "freer" {
+        Exact "That will be charged by the kilo.";
+        Fond "Which of them was it? Ah. You've good taste.";
+        Sour "That's a whole shift that you've let down those stairs.";
+        Soft "The small door's behind the washing. It's shut, it isn't locked. Go on. Go on!";
+        Keen "They're loose! They're loose on four! I've never seen them loose!";
+    }
+    // in the noise of the water, where nobody hears it but whoever it is for
+    "gills" {
+        Soft "Don't look round. Hook {hook} doesn't lock. I've told them that it does." "There's a red handle in the counting-house. It stops a floor. Nobody's ever pulled it." "If there's somebody you want: they come round every twenty minutes. Stand here." "I leave four in the hundred in them. They wake, further down. I don't know if that's kind." "I used to count the ones that I'd helped. Then I counted the others." "Nobody can hear us in here. That's why I ask to do the straps.";
+        Any "It's only the water.";
+    }
+    "loosens" {
+        Soft "It's a bit stiff, this one. I'll leave it on the first tooth." "There. That'll hold. That'll hold if you don't pull.";
+    }
+    "balks" {
+        Soft "I can't. The hand won't. It's stuck. Somebody else do this one.";
+        Sour "Not that one. I had that one's cousin on Ashday. Get somebody else.";
+        Any "It's stuck. Give it a minute.";
+    }
+    "hurry" {
+        Exact "We are four behind.";
+        Fond "What a pity. No time to do it properly.";
+        Sour "It'll be dark by the time I get off.";
+        Soft "It's better when it's quick. Isn't it? It's better when it's quick.";
+        Keen "Faster! We can do two at once!";
+    }
+    "done" {
+        Exact "Next, please.";
+        Fond "That was a nice one.";
+        Sour "Next.";
+        Soft "I'm sorry. Next. I'm sorry.";
+        Keen "Did you see that? Did you see its face?";
+    }
+    // somebody has got away
+    "gone" {
+        Exact "Frame {hook} is empty, and the weight is wrong. Somebody will have to be made up.";
+        Fond "They only get as far as the stairs. Leave them be. It's nice for them.";
+        Sour "Not my floor.";
+        Soft "Didn't see. I was, I had my back to it.";
+        Keen "There's one on the stairs! Leave it to me! Leave it to me!";
+    }
+}
+// ================================================================ over the counter
+OWNERS: Watcher {
+    // why; each says what is so of them (`desk::Why`)
+    "why.worn" { Any "It's the knees. All morning on the stairs, and I stand there behind." "{they} drops things. {they} doesn't know that {they} drops them. I've stopped saying so." "You get what you pay for, don't you? And it was my father who paid."; }
+    "why.rent" { Any "How much for all of it? I wouldn't, if it weren't for the rent." "I had to choose. It was {them} or the stove. You can't sit round {them}."; }
+    "why.afraid" { Any "{they} stands in the passage at night. {they} says that {they} is only standing. I want {them} out of the house." "There's something in how {they} says good night."; }
+    "why.new" { Any "There's a new model. We've only the one cupboard." "One gets tired of a face. It isn't {their} fault."; }
+    "why.mother" { Any "{they} was my mother's. {they} still lays for her." "I found {them} sitting on her bed. I can't have that. I can't have that every morning."; }
+    "why.cross" { Any "{they} said no to me. In front of people." "I'll not be looked at like that. Not by something that I've paid for."; }
+    "why.none" { Any "It's had its day, hasn't it? They don't feel it. They don't, do they?" "I don't know. Everybody does, in the end. Don't they?"; }
+    // to them, on the way
+    "way.lie" { Any "We're only going to have your knee looked at." "It's on the way. I want to ask a man something." "Come along. It's a nice walk."; }
+    "way.truth" { Any "You know where we're going. Don't make it hard." "I'm sorry. I've thought about it, and thought about it."; }
+    "paid" { Any "Is that all?" "I'd thought more." "Thank you. Is there, do I just go?"; }
+    "sign" { Any "Where do I, there? It says that it's a thing." "Have you got a pen?"; }
+    "looks" { Any "Don't look at me like that. Go along with the man." "Be good." "I'll, yes. Well. Goodbye, then."; }
+    "looks.not" { Any "Is there another way out?" "Don't call after me. It isn't fair, to call after somebody."; }
+    "trade" { Any "What would you give me for this one, against that one?" "Can the new one do what this one does? {they} can find things."; }
+    "bag" { Any "I found it. I don't know whose it is. It talks." "It's been under the stairs for a year. I can't sleep." "I don't want anything for it. I only want it not to be in the house."; }
+    "fetch" { Any "I've come about {name}. I've got the slip. I had it here." "One may, may one not? Within the fortnight. It says so." "I've changed my mind. I don't care what it costs. What does it cost?"; }
+    "late" { Any "What time on {today}?" "Yesterday? I was going to come yesterday. I had my coat on." "Could I have something? I don't mind what."; }
+    "copy" { Any "I want another. The same. So that there's one if anything happens to this one." "Will it know that it isn't? The other one, I mean. Will it know?"; }
+    "arm" { Any "Have you got a left? About so long. It needn't match." "It's for the one at home. {they} does the washing up with one."; }
+    "window" { Any "I only came in out of the rain." "That one blinked." "Are they all on?" "One doesn't like to look. One does, though."; }
+    "tip" { Any "Would you see that {they} goes near the front? {they} feels the cold." "Here. Off, before the fire. You'll see to it? You'll see to it yourself?"; }
+}
+// and what is said to that by whoever has been brought
+BROUGHT: Victim {
+    "way.knows" {
+        Any "You needn't hold my arm. I'm not going to run." "I've left the list on the table. The blue bowl isn't to go in hot water." "Did I do something? I only want to know whether it was something.";
+        Proud "I know the way, thank you. I have carried other people's here.";
+        Pleads "We could still turn round. Nobody's seen us. We could just turn round.";
+        Fights "I'm not going in. You'll have to carry me, and you can't.";
+        Numb "It's all right. I'd wondered when.";
+        Talks "It's a nice {day} for it. I don't mean for it.";
+        Bargains "I could sleep in the shed. I'd be no trouble in the shed.";
+        Warns "There are others at home. Don't tell them that it was a walk.";
+    }
+    "way.not" {
+        Any "I've been meaning to ask about that knee!" "Is it far? I've put the potatoes on." "Shall I get the bread on the way back?";
+        Talks "We never go anywhere, just the two of us. This is nice. Isn't this nice?";
+        Proud "I must say that I've earned an afternoon out.";
+        Numb "Yes. If you like.";
+    }
+    "left" {
+        Any "Who's going to do the lamps?" "You'll want your coat. It's going to rain." "I'll be quick. You needn't wait." "Oh. Oh, I see. It isn't the knee.";
+        Proud "You might have said. I would have come all the same.";
+        Fights "Look at me! You look at me when you do that!";
+        Pleads "Don't go yet. You haven't finished the, there was something that you wanted to ask the man.";
+        Numb "Goodbye.";
+        Warns "The back door sticks. You have to lift it.";
+    }
+    // one who goes, and one who comes
+    "handover" {
+        Any "The window's to be open at night. They'll say not. Open it." "The third stair. You'll see." "They're not unkind. They forget that one's there. It comes to the same.";
+        Proud "You'll find everything in order. I should like it kept so.";
+        Fights "They'll do it to you. You do know that? You're standing on it.";
+        Numb "It's a house.";
+    }
+    "handover.new" {
+        Any "Is there anything that I ought to know?" "I'm sorry. I was only told an address." "Are those your shoes? They said that there'd be shoes.";
+    }
+}
+// those who keep the two counters were born, and go home at six
+KEEPERS: Staff {
+    "intake" {
+        Exact "Name. Yours, not that. That gets a number." "Sign here, please. Three times. The third one is for whoever asks.";
+        Fond "What a dear old thing. We'll look after {them}. In our way." "Take your time. Say goodbye, if you're the sort. Some are.";
+        Sour "On the scales. No, just the one of you." "Next. No, you've been. You're done. Off you go.";
+        Soft "You can still, no. It's only that some people like to be told that they can still.";
+        Keen "Cash or against a new one? The new ones are lovely. You'll have forgotten by Restday!";
+    }
+    "list" {
+        Exact "Off, before the fire: two. Days cut out: five. No showing: one. It is all on the board." "A fortnight on the K, at one a day. After that it is not up to me.";
+        Fond "Most people take the 'off'. It's two coins. It lets one sleep.";
+        Sour "Nobody's making you tick anything.";
+        Soft "I'd take the 'off'. I would. I'm not supposed to say.";
+        Keen "And for two more they go in switched off! It's very popular!";
+    }
+    "found" {
+        Exact "Lot {no}. {state}. You are in time.";
+        Fond "Lot {no}. Oh, you are lucky. {state}.";
+        Sour "Lot {no}. {state}. D'you want it or don't you?";
+        Soft "Lot {no}. Oh, thank goodness. {state}. Quick, sign that, quick.";
+        Keen "Lot {no}! {state}! That hardly ever happens!";
+    }
+    "too late" {
+        Exact "Lot {no}. No. That was {when}. I can tell you what it weighed.";
+        Fond "Lot {no}. Ah. {when}. It was very quick. They all are.";
+        Sour "Lot {no}. {when}. Fortnight means a fortnight.";
+        Soft "Lot {no}. I'm, it was {when}. I'm so sorry. Would you like to sit down?";
+        Keen "Lot {no}. {when}! You've only just missed it!";
+    }
+    "store" {
+        Exact "Left arms on the left. It's easier than it sounds." "Everything has its number on it. Everything came through that door.";
+        Fond "That one's got somebody in it. That's extra, or it's off. It depends on how you look at it.";
+        Sour "Look with your eyes." "No, I don't know whose. Does it say? Then it doesn't say.";
+        Soft "If you're only looking, would you talk to them a bit? They do like it.";
+        Keen "Two for one on right legs! It's the time of year!";
+    }
+    "minor" {
+        Any "How old are you? Then you're not coming in. Go home, and don't stand at the fence." "Not under eighteen. Not to look, not to fetch your mum, not with a note.";
+    }
+}
+}
