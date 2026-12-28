@@ -1562,8 +1562,10 @@ mod tests {
                 let seat = somewhere(k) * Affine3A::from_quat(Quat::from_rotation_x([0.0, 0.0, -0.4, 1.2][k % 4]));
                 a.held_by(Some(Hold { seat, ..Default::default() }));
                 a.update(DT, &drive(&FLAT, &m, Stance::Stand));
-                let pins = clamps(&a, &seat, how);
+                let mut pins = clamps(&a, &seat, how);
                 n += pins.len();
+                // (but not the legs of whoever wears a skirt: those stay under it, wherever the clamp is: `HEM`)
+                if a.cloth.is_some() { pins.retain(|p| ![-1.0f32, 1.0].iter().any(|s| B::leg(*s).contains(&p.on))); }
                 let (mut off, mut gone) = ((0.0f32, B::Root, 0.0f32), 0.0f32);
                 go(&mut a, &m, 5.0, &mut |t| Hold { seat, pins: pins.clone(), fight: 1.0, sees: Some(Vec3::from(seat.translation) + Vec3::new((t * 2.0).sin(), 1.0, -1.0)), ..Default::default() }, &|d| (d.mood.fear, d.mood.anger) = (0.8, 0.5), &mut |a, t| if t > 0.1 {
                     for p in &pins {
