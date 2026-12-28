@@ -62,9 +62,9 @@ func _ready() -> void:
 		var held: RefCounted = preload("res://scripts/drill_palms.gd").new(self)
 		for part: Callable in held.parts():
 			all.insert(all.find(_cell), part)
-		if game.args.has("drill") and String(game.args["drill"]).contains("mill"):
+		var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
+		if String(game.args.get("drill", "")).contains("mill"):
 			# (under the ground of a town with a scrap works in it: a day out of its own)
-			var under: RefCounted = preload("res://scripts/drill_mill.gd").new(self)
 			for part: Callable in under.parts():
 				all.append(part)
 		all.insert(all.find(_gun), _arrivals)

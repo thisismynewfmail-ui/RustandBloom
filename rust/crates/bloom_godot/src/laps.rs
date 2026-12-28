@@ -84,6 +84,10 @@ pub fn lap<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
     put(name, t.ms());
     v
 }
+/// A piece of a piece, of which there are hundreds in a picture: timed only as long as it is work that is measured ([`own`]).
+pub fn fine<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
+    if OWN.load(Ordering::Relaxed) { lap(name, f) } else { f() }
+}
 /// Everything since the last time it was asked.
 pub fn take() -> Vec<Lap> {
     std::mem::take(&mut *ALL.lock())

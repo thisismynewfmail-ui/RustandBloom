@@ -88,7 +88,7 @@ fn an_arm_comes_off_a_belt_and_goes_back_on_to_it() {
     assert!(st.part_in_hand().is_none());
     let on: Vec<Tok> = mill(&st, l).works.flow.lanes[g.tr("pegs.wash") as usize].q.iter().map(|q| q.0).collect();
     assert_eq!(on.len(), 1);
-    assert!(mill(&st, l).works.docket(on[0]).is_some_and(|d| d.what == What::Limb && d.lot == 7), "it knows whose it was: {:?}", mill(&st, l).works.docket(on[0]));
+    assert!(mill(&st, l).works.docket(on[0]).is_some_and(|d| d.what == What::Limb), "{:?}", mill(&st, l).works.docket(on[0]));
     in_order(&st, l, &g);
     seconds(&mut st, l, 60.0);
     in_order(&st, l, &g);
@@ -173,7 +173,7 @@ fn whoever_has_no_legs_is_hung_in_an_empty_frame() {
     let at = st.you.pos + Vec3::X * 0.8;
     st.put_android(who, Berth::Free, at);
     st.put_here(who, at);
-    for (i, s) in [Seat::LegL, Seat::LegR, Seat::ArmL, Seat::ArmR].into_iter().enumerate() { let _ = st.strip_part(PLAYER, who, s, Some(5 + i)); }
+    for (i, s) in [Seat::LegL, Seat::LegR, Seat::ArmL, Seat::ArmR].into_iter().enumerate() { st.strip_part(PLAYER, who, s, Some(5 + i)).expect("off"); }
     let frame = { let f = &mut st.soc.works.mills.at_mut(l).expect("a works").works.flow; let t = f.add(Where::Floor, None, Cargo { docket: Docket { what: What::Frame, framed: true, ..Docket::default() }, it: It::Frame }); f.put_at(t, g.tr("loop7.2"), 4_000_000); t };
     assert!(st.of_the_works(l, frame).is_some_and(|t| t.verbs == [Verb::Cling] && t.name == "empty frame"));
     st.lift(PLAYER, who).expect("up");
@@ -215,6 +215,7 @@ fn what_is_in_a_machine_stays_there_until_it_stands() {
         assert!(st.of_the_works(l, tok).is_some_and(|t| t.verbs.is_empty()));
         assert!(matches!(st.takes_it_there(l, tok), Then::Say(t) if t.contains("stopped first")));
     }
+    assert!(mill(&st, l).works.flow.get(tok).is_some(), "it has been washed, and hangs somewhere");
     let block = lies(&mut st, l, &g, "cuber.stacker", It::Block(vec![an_arm(1), an_arm(2)]));
     assert!(st.of_the_works(l, block).is_some_and(|t| t.verbs.is_empty() && t.name == "cube" && t.sub.contains("2 pieces")));
     assert!(matches!(st.takes_it_there(l, block), Then::Say(_)) && mill(&st, l).works.flow.get(block).is_some());

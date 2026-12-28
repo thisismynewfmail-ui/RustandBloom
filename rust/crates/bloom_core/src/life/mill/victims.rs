@@ -657,8 +657,8 @@ impl Society {
         let now = self.clock.t;
         let Some(m) = self.works.mills.at_mut(l) else { return };
         let by = m.lots.iter().rev().find(|t| t.who == id).map_or(0, |t| t.by);
-        let Some(k) = m.minds.iter().position(|i| i.who == id) else { return };
-        let i = m.minds.remove(k);
+        // (whoever has only just been hung there has seen the inside of it all the same)
+        let i = match m.minds.iter().position(|i| i.who == id) { Some(k) => m.minds.remove(k), None => Inside { who: id, since: now, ..Default::default() } };
         let hours = ((now - i.since) / 60.0).max(0.0) as f32;
         let names: Vec<(Id, String)> = i.names.iter().take(40).filter_map(|n| self.people.get(*n as usize).map(|q| (*n, q.given.clone()))).collect();
         let nerve = self.p(id).nature().temper.neuro;

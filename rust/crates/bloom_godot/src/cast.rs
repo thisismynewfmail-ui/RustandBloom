@@ -5,6 +5,7 @@
 
 use crate::conv;
 use crate::arms::Arm;
+use crate::laps::fine;
 use crate::milled::{Milled, Pieces};
 use crate::parts::Bit;
 use crate::rig::NpcRig;
@@ -868,7 +869,7 @@ impl Cast {
                 let up = if (lie.is_some() || mill.is_some()) && !head { node.transform_vector3(Vec3::Y).normalize_or(Vec3::Y) } else { Vec3::Y };
                 let side = Vec3::new(-to.z, 0.0, to.x).normalize_or_zero() * if head { 0.3 } else { 0.75 * (d.now.tall / 1.7).max(1.0) };
                 let (high, mid) = (pos + up * tall * 0.97, pos + up * tall * 0.55 + d.vel * 0.15);
-                let open = self.bare || dist < 3.0 || *id == self.sitter || star.is_some() || perch.is_some() || cradle.is_some() || dist > 200.0 || [high, mid + side, mid - side, mid, pos + up * tall * 0.18].iter().any(|q| space::shows(&mut r, c, *q));
+                let open = self.bare || dist < 3.0 || *id == self.sitter || star.is_some() || perch.is_some() || cradle.is_some() || dist > 200.0 || fine("people: looked for", || [high, mid + side, mid - side, mid, pos + up * tall * 0.18].iter().any(|q| space::shows(&mut r, c, *q)));
                 if open && d.walled > 1 {
                     // (they are posed in this very picture, lit as they are now, and are no longer only a shadow)
                     d.age = 0;
@@ -919,7 +920,7 @@ impl Cast {
             let mut rig = d.rig.bind_mut();
             let mut fell = None;
             // (and of whoever is in a machine there may be less by now than one has heard)
-            let make = match (&mill, make) { (Some(m), Some(q)) => Some(d.pieces.hold(&mut rig, m, &q, parent, false)), (_, q) => q };
+            let make = match (&mill, make) { (Some(m), Some(q)) => Some(fine("people: held", || d.pieces.hold(&mut rig, m, &q, parent, false))), (_, q) => q };
             if let Some(a) = &mut rig.anim {
                 // (whatever has hold of their face has it as long as it has)
                 if mill.is_none() { a.mask = set.map(|s| s.1); }
@@ -947,7 +948,7 @@ impl Cast {
                         make: make.as_ref(),
                         ground: &ground,
                 };
-                a.update(step, &drive);
+                fine("people: joints", || a.update(step, &drive));
                 d.pieces.follow(step, &drive);
                 fell = a.footfall.filter(|_| within.is_none());
                 if let Some(q) = perch.as_ref().filter(|_| p.stance != Stance::Down) {
@@ -999,7 +1000,7 @@ impl Cast {
                 if let Some(n) = rig.anim.as_ref().and_then(|a| a.node()) {
                     d.node = n;
                 }
-                d.pieces.hang(&mut rig, m, step);
+                fine("people: pieces", || d.pieces.hang(&mut rig, m, step));
                 if let Some(b) = d.pieces.body(&rig, &m.room) {
                     self.bodies.insert(*id, b);
                 }
@@ -1010,7 +1011,7 @@ impl Cast {
                 // (whoever is in a machine may stand on their head there)
                 let chest = rig.anim.as_ref().filter(|_| mill.is_some()).map(|a| node.transform_point3(a.frames.pos(B::Chest) / 32.0));
                 let mid = if let Some(c) = chest { c } else if lie.is_some() { pos + Vec3::Y * 0.2 } else { pos + Vec3::Y * (d.now.tall * 0.62).clamp(if d.now.make.is_some() { 0.2 } else { 0.4 }, 1.3) };
-                d.lit.feel(&mut cell.borrow_mut(), mid, std::mem::take(&mut d.stale), &self.air);
+                fine("people: light", || d.lit.feel(&mut cell.borrow_mut(), mid, std::mem::take(&mut d.stale), &self.air));
                 // whoever sits for the small window is seen, even at the bottom of a mine
                 let mut l = d.lit;
                 if *id == self.sitter {
@@ -1029,7 +1030,7 @@ impl Cast {
             let close = dist < 26.0 && !hidden && (!made || dist < 4.0 || paints > 0 || star.is_some());
             if !hidden || shade {
                 let pace = if dist < 5.0 || star.is_some() || *id == self.sitter { 0.05 } else if dist < 11.0 { 0.14 } else { 0.4 };
-                paints -= (rig.show(close.then_some(pace)) && made) as i32;
+                paints -= (fine("people: shown", || rig.show(close.then_some(pace))) && made) as i32;
             }
             rig.cast_shadow(if shade { ShadowCastingSetting::SHADOWS_ONLY } else if dist < if lie.is_some() { 12.0 } else { 32.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
             // what is round the neck, if there are shoulders for it to rest on
