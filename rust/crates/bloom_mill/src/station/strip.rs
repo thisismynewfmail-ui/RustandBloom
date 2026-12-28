@@ -1,6 +1,6 @@
 //! Lost property. Coats hang in the dark on a wheel of bone, buttoned up over nobody, and go on one place at a time; behind them a wall of pigeon-holes with other people's things;
-//! over a small round stage under the only honest lamp on the floor something like a crab climbs up and down a spine. It has the hands of a valet. Whoever stands there is helped
-//! out of everything they have on or with them, piece by piece, most politely, and what was theirs goes up into the light on a wire, very fast; or it is hung on an empty hanger in the
+//! over a small round stage under the only honest lamp on the floor something like a crab climbs up and down a spine. It has the hands of a valet. Whoever stands there is relieved of
+//! hat and bag, letter, coat and apron, shoes and spectacles, one after another, most politely, and what was theirs goes up into the light on a wire, very fast; or it is hung on an empty hanger in the
 //! order in which it was worn, and moves off beside them at their own height. (-7; runs it: staff, who call the list aloud)
 //!
 //! `out.0`: the rail. `out.1`: the wire, up to the Store. `Job.many`: what they have, a bit each, in the order of [`THINGS`]; 0: the dice say. They are let down until they stand.
@@ -25,8 +25,8 @@ pub const MAKE: Make = Make {
     room: [6.8, 5.0, 5.6],
     options: &[
         Choice { id: "list", name: "By the list", about: "Hat, bag, papers, coat, apron. Each thing is held up, named and weighed.", takes: takes::BODY | takes::TRUNK },
-        Choice { id: "sack", name: "All in one", about: "Shears up the back seams, and into the sack.", takes: takes::BODY | takes::TRUNK },
-        Choice { id: "search", name: "Search", about: "Hands opened finger by finger, hems felt, seams tapped.", takes: takes::BODY | takes::TRUNK },
+        Choice { id: "sack", name: "All in one", about: "The coat in two with the shears, and all of it into the sack.", takes: takes::BODY | takes::TRUNK },
+        Choice { id: "search", name: "Search", about: "Hands opened finger by finger, the collar turned up, the cuffs shaken out.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "keep", name: "One thing", about: "They may keep one thing, and have to say which.", takes: takes::BODY | takes::TRUNK },
         Choice { id: "return", name: "Give back", about: "The sheet is shown, and the sack comes down.", takes: takes::BODY | takes::TRUNK },
     ],
@@ -38,10 +38,10 @@ pub const MAKE: Make = Make {
 pub const LINES: &[Line] = &[
     Line { who: Voice::Staff, about: "list", temper: Temper::Any, text: "Item by item, then. It doesn't take long." },
     Line { who: Voice::Staff, about: "list", temper: Temper::Exact, text: "{no}. What isn't on the list was never here." },
-    Line { who: Voice::Staff, about: "list", temper: Temper::Fond, text: "Now, what have we got? Don't tell me. I like to look." },
-    Line { who: Voice::Staff, about: "list", temper: Temper::Sour, text: "Stand still. The sooner it's off you, the sooner it's off my sheet." },
+    Line { who: Voice::Staff, about: "list", temper: Temper::Fond, text: "Now, what have we got? Don't tell me. I like to guess." },
+    Line { who: Voice::Staff, about: "list", temper: Temper::Sour, text: "Stand still. The sooner it's on the sheet, the sooner I'm at my tea." },
     Line { who: Voice::Staff, about: "list", temper: Temper::Soft, text: "I'll fold everything. I promise you that. I'll fold all of it." },
-    Line { who: Voice::Staff, about: "list", temper: Temper::Keen, text: "Oh, you've dressed for it. How nice." },
+    Line { who: Voice::Staff, about: "list", temper: Temper::Keen, text: "Oh, you've put your good coat on. For this!" },
     Line { who: Voice::Staff, about: "bag", temper: Temper::Any, text: "One bag." },
     Line { who: Voice::Staff, about: "bag", temper: Temper::Exact, text: "Bag, one. Contents loose." },
     Line { who: Voice::Staff, about: "bag", temper: Temper::Fond, text: "And what does one take along? I always wonder what one takes along." },
@@ -66,7 +66,7 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Staff, about: "hat", temper: Temper::Exact, text: "Hat, one. Brim worn on the left, where it was raised." },
     Line { who: Voice::Staff, about: "hat", temper: Temper::Fond, text: "That's a hat for being seen in. Who were you going to see?" },
     Line { who: Voice::Staff, about: "hat", temper: Temper::Sour, text: "Hat. Another one. I could stuff a road with hats." },
-    Line { who: Voice::Staff, about: "hat", temper: Temper::Soft, text: "I'll take it off quite slowly." },
+    Line { who: Voice::Staff, about: "hat", temper: Temper::Soft, text: "I'll mind your hair." },
     Line { who: Voice::Staff, about: "hat", temper: Temper::Keen, text: "Hats off, dear. We're indoors." },
     Line { who: Voice::Staff, about: "name", temper: Temper::Any, text: "There's a name in it. It isn't yours." },
     Line { who: Voice::Staff, about: "name", temper: Temper::Exact, text: "Name in the lining. Struck out." },
@@ -76,18 +76,18 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Staff, about: "price.hat", temper: Temper::Sour, text: "Two. One, if it was wet." },
     Line { who: Voice::Staff, about: "price.hat", temper: Temper::Keen, text: "Two. It'll be on somebody by the weekend." },
     Line { who: Voice::Staff, about: "coat", temper: Temper::Any, text: "One coat. Arms loose, please." },
-    Line { who: Voice::Staff, about: "coat", temper: Temper::Exact, text: "Coat, one. Buttons, six. I count them as I go." },
-    Line { who: Voice::Staff, about: "coat", temper: Temper::Fond, text: "Let me. One shouldn't have to do one's own buttons." },
+    Line { who: Voice::Staff, about: "coat", temper: Temper::Exact, text: "Coat, one. Buttons, five. There ought to be six." },
+    Line { who: Voice::Staff, about: "coat", temper: Temper::Fond, text: "Let me. That's how one ruins a sleeve, by doing it oneself." },
     Line { who: Voice::Staff, about: "coat", temper: Temper::Sour, text: "Coat. Don't help. When they help it takes twice as long." },
-    Line { who: Voice::Staff, about: "coat", temper: Temper::Soft, text: "It's warm in here. You won't need it. It's really quite warm." },
-    Line { who: Voice::Staff, about: "coat", temper: Temper::Keen, text: "A good one. Feel that. No, you can't, can you." },
+    Line { who: Voice::Staff, about: "coat", temper: Temper::Soft, text: "It's warm down here. You won't need a coat. It's really quite warm." },
+    Line { who: Voice::Staff, about: "coat", temper: Temper::Keen, text: "That's real wool. Somebody saved up for that." },
     Line { who: Voice::Staff, about: "sleeve", temper: Temper::Any, text: "This arm." },
     Line { who: Voice::Staff, about: "sleeve", temper: Temper::Fond, text: "And out. As at home." },
     Line { who: Voice::Staff, about: "sleeve", temper: Temper::Exact, text: "Left goes where left went. Next." },
     Line { who: Voice::Staff, about: "sleeve", temper: Temper::Sour, text: "Arm." },
-    Line { who: Voice::Staff, about: "sleeve", temper: Temper::Soft, text: "There. You can have it back in a moment." },
+    Line { who: Voice::Staff, about: "sleeve", temper: Temper::Soft, text: "There. You'll have your hand back in a moment." },
     Line { who: Voice::Staff, about: "sticks", temper: Temper::Any, text: "Would you let go of the sleeve, please? Please." },
-    Line { who: Voice::Staff, about: "sticks", temper: Temper::Fond, text: "Little finger in, dear. That's how it always sticks." },
+    Line { who: Voice::Staff, about: "sticks", temper: Temper::Fond, text: "It's caught on your little finger, dear. It always is the little finger." },
     Line { who: Voice::Staff, about: "sticks", temper: Temper::Sour, text: "Let go of it. It isn't holding you." },
     Line { who: Voice::Staff, about: "sticks", temper: Temper::Exact, text: "Resistance at the left cuff. Noted. Again." },
     Line { who: Voice::Staff, about: "hung", temper: Temper::Any, text: "There. As if somebody were in it." },
@@ -133,29 +133,35 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Staff, about: "off", temper: Temper::Fond, text: "Doesn't it look well? Wave to it, if you like. Oh. No." },
     Line { who: Voice::Staff, about: "off", temper: Temper::Soft, text: "Don't look. Look over here. Look at me." },
     Line { who: Voice::Staff, about: "off", temper: Temper::Keen, text: "Watch. Watch how it goes. As if it had somewhere to be." },
-    Line { who: Voice::Staff, about: "sack", temper: Temper::Any, text: "Turn round, please. We'll do it in one." },
+    Line { who: Voice::Staff, about: "sack", temper: Temper::Any, text: "Everything into one sack today." },
     Line { who: Voice::Staff, about: "sack", temper: Temper::Exact, text: "No list. One sack. Contents: one person's." },
-    Line { who: Voice::Staff, about: "sack", temper: Temper::Sour, text: "There isn't time for buttons. Turn round." },
-    Line { who: Voice::Staff, about: "sack", temper: Temper::Soft, text: "It goes quicker this way. You needn't see it." },
-    Line { who: Voice::Staff, about: "sack", temper: Temper::Keen, text: "I do like it when there's no time." },
-    Line { who: Voice::Staff, about: "stuff", temper: Temper::Any, text: "All of it. In." },
-    Line { who: Voice::Staff, about: "stuff", temper: Temper::Sour, text: "It'll fit. It has always fitted." },
+    Line { who: Voice::Staff, about: "sack", temper: Temper::Sour, text: "There isn't time for hangers." },
+    Line { who: Voice::Staff, about: "sack", temper: Temper::Soft, text: "I'd have folded it. There isn't time today. I would have folded it." },
+    Line { who: Voice::Staff, about: "sack", temper: Temper::Keen, text: "No time? Then I may use the shears!" },
+    Line { who: Voice::Staff, about: "good", temper: Temper::Any, text: "It was a good coat." },
+    Line { who: Voice::Staff, about: "good", temper: Temper::Exact, text: "Coat, one. After this: two." },
+    Line { who: Voice::Staff, about: "good", temper: Temper::Fond, text: "Look at the lining. Somebody has mended that by lamplight." },
+    Line { who: Voice::Staff, about: "good", temper: Temper::Sour, text: "It'll never go in there in one piece." },
+    Line { who: Voice::Staff, about: "good", temper: Temper::Soft, text: "It's a lovely coat. I'm sorry. It's a lovely coat." },
+    Line { who: Voice::Staff, about: "good", temper: Temper::Keen, text: "Hold it still! Right down the middle!" },
+    Line { who: Voice::Staff, about: "stuff", temper: Temper::Any, text: "Into the sack with it." },
+    Line { who: Voice::Staff, about: "stuff", temper: Temper::Sour, text: "It fits, now that it's two." },
     Line { who: Voice::Staff, about: "stuff", temper: Temper::Exact, text: "Sleeves first. One loses less." },
     Line { who: Voice::Staff, about: "sacked", temper: Temper::Any, text: "One sack. Up." },
     Line { who: Voice::Staff, about: "sacked", temper: Temper::Exact, text: "Sack, one, tied. Nine pounds." },
     Line { who: Voice::Staff, about: "sacked", temper: Temper::Fond, text: "That's you, dear. That's the lot. One could carry it under one arm." },
     Line { who: Voice::Staff, about: "sacked", temper: Temper::Keen, text: "Look how small. I always tell people: look how small." },
     Line { who: Voice::Staff, about: "search", temper: Temper::Any, text: "Hands first. Then we shall see." },
-    Line { who: Voice::Staff, about: "search", temper: Temper::Exact, text: "Search, by the book. Hands, collar, back, hair." },
+    Line { who: Voice::Staff, about: "search", temper: Temper::Exact, text: "Search, by the book. Hands, collar, cuffs, hair." },
     Line { who: Voice::Staff, about: "search", temper: Temper::Fond, text: "Everybody has something. It's nearly always in the hand." },
     Line { who: Voice::Staff, about: "search", temper: Temper::Sour, text: "Empty them. They say it's empty and then it isn't." },
     Line { who: Voice::Staff, about: "search", temper: Temper::Soft, text: "If you've got something, don't tell me. Then I needn't have heard it." },
-    Line { who: Voice::Staff, about: "search", temper: Temper::Keen, text: "Now we play a little game. Which hand?" },
-    Line { who: Voice::Staff, about: "open", temper: Temper::Any, text: "Open it, please." },
-    Line { who: Voice::Staff, about: "open", temper: Temper::Fond, text: "Open up, dear. One finger. And one more." },
+    Line { who: Voice::Staff, about: "search", temper: Temper::Keen, text: "Which hand is it in? Don't say! I want to guess!" },
+    Line { who: Voice::Staff, about: "open", temper: Temper::Any, text: "Open your hand, please." },
+    Line { who: Voice::Staff, about: "open", temper: Temper::Fond, text: "Let go of it, dear. One finger. And the next." },
     Line { who: Voice::Staff, about: "open", temper: Temper::Exact, text: "That fist is closed. A closed fist is a container." },
-    Line { who: Voice::Staff, about: "open", temper: Temper::Sour, text: "Open it. I've got all day and you haven't." },
-    Line { who: Voice::Staff, about: "open", temper: Temper::Keen, text: "There it is. Oh, there it is. You should see your face." },
+    Line { who: Voice::Staff, about: "open", temper: Temper::Sour, text: "Open your hand. I've got all day and you haven't." },
+    Line { who: Voice::Staff, about: "open", temper: Temper::Keen, text: "I knew it! In the hand! They think that one can't see a fist!" },
     Line { who: Voice::Staff, about: "hand", temper: Temper::Any, text: "And this one." },
     Line { who: Voice::Staff, about: "hand", temper: Temper::Exact, text: "Hand, empty. Lines worn." },
     Line { who: Voice::Staff, about: "hand", temper: Temper::Fond, text: "Nothing. That's what they all say, and now and then it's true." },
@@ -163,20 +169,20 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Staff, about: "found", temper: Temper::Exact, text: "Key, one. For what, does not go on the list." },
     Line { who: Voice::Staff, about: "found", temper: Temper::Fond, text: "A key! And whose door is that, dear?" },
     Line { who: Voice::Staff, about: "found", temper: Temper::Sour, text: "A key. Everybody has a key. There aren't as many doors as I've got keys." },
-    Line { who: Voice::Staff, about: "found", temper: Temper::Soft, text: "Oh, why did you have to have it there. I'd have looked the other way." },
-    Line { who: Voice::Staff, about: "found", temper: Temper::Keen, text: "And you thought we wouldn't look there. Everybody thinks that." },
+    Line { who: Voice::Staff, about: "found", temper: Temper::Soft, text: "Oh, why did it have to be a key. I'd have looked the other way." },
+    Line { who: Voice::Staff, about: "found", temper: Temper::Keen, text: "The left hand! Everybody thinks of the left hand!" },
     Line { who: Voice::Staff, about: "collar", temper: Temper::Any, text: "Collar." },
     Line { who: Voice::Staff, about: "collar", temper: Temper::Exact, text: "Collar, both sides. A needle, usually." },
-    Line { who: Voice::Staff, about: "collar", temper: Temper::Fond, text: "Chin up. I'm only feeling whether somebody has sewn something in." },
-    Line { who: Voice::Staff, about: "hollow", temper: Temper::Any, text: "There's something in there." },
+    Line { who: Voice::Staff, about: "collar", temper: Temper::Fond, text: "People sew things into collars. One wouldn't believe what." },
+    Line { who: Voice::Staff, about: "hollow", temper: Temper::Any, text: "That one sounds hollow." },
     Line { who: Voice::Staff, about: "hollow", temper: Temper::Exact, text: "Third from the top sounds otherwise. Again." },
     Line { who: Voice::Staff, about: "hollow", temper: Temper::Keen, text: "Hear that? Hollow. Somebody has been clever." },
     Line { who: Voice::Staff, about: "hair", temper: Temper::Any, text: "And the hair." },
     Line { who: Voice::Staff, about: "hair", temper: Temper::Fond, text: "Pins. It's always pins. And once a bird's feather." },
     Line { who: Voice::Staff, about: "hair", temper: Temper::Sour, text: "Hairpins, one. I'm drowning in hairpins." },
-    Line { who: Voice::Staff, about: "arms", temper: Temper::Any, text: "Arms." },
-    Line { who: Voice::Staff, about: "arms", temper: Temper::Exact, text: "Sleeves, both at once. Pinch and move on." },
-    Line { who: Voice::Staff, about: "arms", temper: Temper::Keen, text: "Does that tickle? It's never written down whether it tickles." },
+    Line { who: Voice::Staff, about: "arms", temper: Temper::Any, text: "And the cuffs." },
+    Line { who: Voice::Staff, about: "arms", temper: Temper::Exact, text: "Cuffs, two. Turned back, shaken out. Crumbs." },
+    Line { who: Voice::Staff, about: "arms", temper: Temper::Keen, text: "Nothing up this one! And nothing up that one!" },
     Line { who: Voice::Staff, about: "clean", temper: Temper::Any, text: "That's all of it. Nothing left on them." },
     Line { who: Voice::Staff, about: "clean", temper: Temper::Exact, text: "Nothing further. Struck off." },
     Line { who: Voice::Staff, about: "clean", temper: Temper::Fond, text: "There. Now you've really got nothing. Doesn't that feel light?" },
@@ -214,9 +220,9 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Staff, about: "right", temper: Temper::Soft, text: "It's you. It is you. Come on, bring it down, quick." },
     Line { who: Voice::Staff, about: "right", temper: Temper::Sour, text: "That's the one. More's the work." },
     Line { who: Voice::Staff, about: "into", temper: Temper::Any, text: "Arms back." },
-    Line { who: Voice::Staff, about: "into", temper: Temper::Fond, text: "In you go. It's a little cold from hanging." },
+    Line { who: Voice::Staff, about: "into", temper: Temper::Fond, text: "There's your coat again. It's a little cold from hanging." },
     Line { who: Voice::Staff, about: "into", temper: Temper::Exact, text: "Left sleeve. Right sleeve. As worn." },
-    Line { who: Voice::Staff, about: "into", temper: Temper::Soft, text: "There. Can you feel it? That's yours." },
+    Line { who: Voice::Staff, about: "into", temper: Temper::Soft, text: "There. That's yours again. It's all there." },
     Line { who: Voice::Staff, about: "there", temper: Temper::Any, text: "There. As if nothing had been." },
     Line { who: Voice::Staff, about: "there", temper: Temper::Exact, text: "Returned complete. Less two pence for the hanger." },
     Line { who: Voice::Staff, about: "there", temper: Temper::Fond, text: "There. You look just as you did. Nearly just as you did." },
@@ -226,10 +232,10 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "here", temper: Temper::Any, text: "Is this the cloakroom? I was told there'd be a cloakroom." },
     Line { who: Voice::Victim, about: "here", temper: Temper::Pleads, text: "I'm only here about a repair. It's written on the slip." },
     Line { who: Voice::Victim, about: "here", temper: Temper::Bargains, text: "I can leave the coat. If it's the coat you want, take the coat." },
-    Line { who: Voice::Victim, about: "here", temper: Temper::Fights, text: "Take your hands off. Take that off me. Take it off!" },
+    Line { who: Voice::Victim, about: "here", temper: Temper::Fights, text: "Leave my things alone! Do you hear? Those are my things!" },
     Line { who: Voice::Victim, about: "here", temper: Temper::Talks, text: "Whose are all those? Where are the people they belong to?" },
     Line { who: Voice::Victim, about: "here", temper: Temper::Warns, text: "I know that hat. That one there. I know who that belongs to." },
-    Line { who: Voice::Victim, about: "here", temper: Temper::Proud, text: "I can undress myself, thank you." },
+    Line { who: Voice::Victim, about: "here", temper: Temper::Proud, text: "I can hang up my own coat, thank you." },
     Line { who: Voice::Victim, about: "here", temper: Temper::Numb, text: "There's an empty hanger." },
     Line { who: Voice::Victim, about: "bag", temper: Temper::Any, text: "Careful with that. There's glass in it." },
     Line { who: Voice::Victim, about: "bag", temper: Temper::Pleads, text: "There's something in there I've got to give to somebody. Today." },
@@ -249,8 +255,8 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "coat", temper: Temper::Any, text: "Will I get a ticket for that?" },
     Line { who: Voice::Victim, about: "coat", temper: Temper::Pleads, text: "It'll be cold later. I'll need it on the way home." },
     Line { who: Voice::Victim, about: "coat", temper: Temper::Bargains, text: "There's money in the lining. You can have it. Only leave me the coat." },
-    Line { who: Voice::Victim, about: "coat", temper: Temper::Fights, text: "That's enough now. That's enough!" },
-    Line { who: Voice::Victim, about: "coat", temper: Temper::Numb, text: "You've buttoned it up wrong. It goes the other way." },
+    Line { who: Voice::Victim, about: "coat", temper: Temper::Fights, text: "That's my coat! Give me back my coat!" },
+    Line { who: Voice::Victim, about: "coat", temper: Temper::Numb, text: "You've hung it up wrong. It goes the other way." },
     Line { who: Voice::Victim, about: "coat", temper: Temper::Proud, text: "It has been in one family for thirty years. So have I." },
     Line { who: Voice::Victim, about: "apron", temper: Temper::Any, text: "I need that. I'm on at six." },
     Line { who: Voice::Victim, about: "apron", temper: Temper::Pleads, text: "I'll be told off if I come back without it." },
@@ -270,12 +276,12 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "off", temper: Temper::Pleads, text: "Couldn't I go with it? I could go in it." },
     Line { who: Voice::Victim, about: "off", temper: Temper::Talks, text: "From here one would think it was somebody." },
     Line { who: Voice::Victim, about: "off", temper: Temper::Proud, text: "It always did carry itself well." },
-    Line { who: Voice::Victim, about: "back", temper: Temper::Any, text: "What's behind me? What have you got behind me?" },
-    Line { who: Voice::Victim, about: "back", temper: Temper::Pleads, text: "Do it from the front. Please. So that I can see." },
-    Line { who: Voice::Victim, about: "back", temper: Temper::Fights, text: "What's that noise? What is that behind me!" },
+    Line { who: Voice::Victim, about: "back", temper: Temper::Any, text: "What have you got there? What are you doing to my coat?" },
+    Line { who: Voice::Victim, about: "back", temper: Temper::Pleads, text: "Mind the lining. Please. It's the only one that I have." },
+    Line { who: Voice::Victim, about: "back", temper: Temper::Fights, text: "What's that noise? What do you want with shears?" },
     Line { who: Voice::Victim, about: "back", temper: Temper::Numb, text: "I heard scissors." },
-    Line { who: Voice::Victim, about: "cut", temper: Temper::Any, text: "Oh. It's cold." },
-    Line { who: Voice::Victim, about: "cut", temper: Temper::Proud, text: "I could have taken it off. You only had to ask." },
+    Line { who: Voice::Victim, about: "cut", temper: Temper::Any, text: "But that was a good coat." },
+    Line { who: Voice::Victim, about: "cut", temper: Temper::Proud, text: "I'd have given it to you. One only has to ask." },
     Line { who: Voice::Victim, about: "cut", temper: Temper::Numb, text: "I sewed that seam twice. So that it would hold." },
     Line { who: Voice::Victim, about: "cut", temper: Temper::Fights, text: "That was mine! That was mine, you had no right!" },
     Line { who: Voice::Victim, about: "mine", temper: Temper::Any, text: "It's only a key." },
@@ -338,6 +344,8 @@ const COAT: usize = 3;
 const APRON: usize = 4;
 const SHOES: usize = 5;
 const SPECS: usize = 6;
+/// The side of the neck, measured from the seat: there the strap of an apron is.
+const STRAP: P3 = [-0.085, 0.475, -0.035];
 /// Parts that are only there when they are wanted.
 const ITEM: [&str; 7] = ["it.bag", "it.paper", "it.hat", "it.coat", "it.apron", "it.shoes", "it.specs"];
 const MORE: [&str; 6] = ["it.fold", "it.key", "it.sack", "it.half.l", "it.half.r", "it.tag"];
@@ -547,9 +555,12 @@ fn wheel(k: &mut Bench, s: &Spec, bone: Stuff, green: Stuff) {
 fn pinafore(k: &mut Bench) {
     let m = cloth(LINEN);
     let p = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
-    for (a, b, c, d) in [(-0.15f32, -0.05f32, -0.21f32, -0.08f32), (-0.05, 0.05, -0.08, 0.07), (0.05, 0.15, 0.07, 0.21)] { k.quad([p(a, 0.0, 0.0), p(c, -0.62, -0.02 - 0.05 * (1.0 - (c + d).abs() * 2.0)), p(d, -0.62, -0.02 - 0.05 * (1.0 - (c + d).abs() * 2.0)), p(b, 0.0, 0.0)], None, m); }
-    k.beam([-0.17, 0.0, 0.0], [0.17, 0.0, 0.0], 0.012, 0.05, m);
-    k.both(|k| { k.gut(&[(p(0.17, 0.0, 0.0), 0.010), (p(0.23, -0.12, 0.03), 0.008), (p(0.22, -0.34, 0.02), 0.007)], 4, m); });
+    let w = -0.34;
+    k.both(|k| { k.gut(&[(p(0.0, 0.0, 0.03), 0.008), (p(0.055, -0.03, 0.01), 0.008), (p(0.085, -0.15, 0.0), 0.007)], 4, m); });
+    k.quad([p(-0.095, -0.15, 0.0), p(-0.115, w, 0.0), p(0.115, w, 0.0), p(0.095, -0.15, 0.0)], None, m.lit(0.94));
+    for (a, b, c, d) in [(-0.15f32, -0.05f32, -0.21f32, -0.08f32), (-0.05, 0.05, -0.08, 0.07), (0.05, 0.15, 0.07, 0.21)] { let z = -0.02 - 0.05 * (1.0 - (c + d).abs() * 2.0); k.quad([p(a, w, 0.0), p(c, w - 0.58, z), p(d, w - 0.58, z), p(b, w, 0.0)], None, m); }
+    k.beam([-0.17, w, 0.0], [0.17, w, 0.0], 0.012, 0.05, m);
+    k.both(|k| { k.gut(&[(p(0.17, w, 0.0), 0.010), (p(0.23, w - 0.12, 0.03), 0.008), (p(0.22, w - 0.34, 0.02), 0.007)], 4, m); });
 }
 
 /// What does the work: a shell, two eyes on stalks, something busy about the mouth, and four arms. Two of them end in hands.
@@ -557,15 +568,17 @@ fn crab(k: &mut Bench, s: &Spec, bone: Stuff, brass: Stuff) {
     let c = k.bone("crab", CRAB);
     k.on(c, |k| {
         let under = if s.house == 1 { S::HOSE } else { S::SINEW };
-        let shell = if s.house == 1 { S::BLACK_IRON.polish(0.8) } else { [S::ENAMEL_RED.rust(0.05, 4.0).lit(1.1), S::ENAMEL_RED.rust(0.05, 4.0).lit(0.8), S::BONE][s.variant as usize % 3] };
+        // (lacquer, as deep as a piano; and its ribs are drawn on it in steel)
+        let black = s.house == 1;
+        let shell = if black { Stuff::new([0x0A0C11, 0x141922, 0x202935, 0x344252, 0x56697C, 0xA6BCD0], Weave::Cast).polish(1.0).run(0.0).edge(0.95).grain(0.25) } else { [S::ENAMEL_RED.rust(0.05, 4.0).lit(1.1), S::ENAMEL_RED.rust(0.05, 4.0).lit(0.8), S::BONE][s.variant as usize % 3] };
         k.turned([0.0; 3], [-30.0, 0.0, 0.0], |k| {
             k.loft(&[([0.0, -0.20, 0.06], [0.60, 0.36], 2.4), ([0.0, -0.10, 0.0], [1.50, 0.78], 2.5), ([0.0, 0.0, 0.0], [1.86, 1.00], 2.7)], [0.0, 1.0, 0.0], 16, bone);
             k.loft(&[([0.0, 0.0, 0.0], [1.90, 1.03], 2.7), ([0.0, 0.13, 0.02], [1.72, 0.90], 2.6), ([0.0, 0.29, 0.07], [1.22, 0.62], 2.4), ([0.0, 0.39, 0.10], [0.50, 0.26], 2.2)], [0.0, 1.0, 0.0], 16, shell);
             // ribs under it that show, and the marks of old repairs
-            for i in 0..7 { let x = (i as f32 - 3.0) * 0.23; k.gut(&[(Vec3::new(x * 1.18, 0.05, -0.47 + x * x * 0.34), 0.026), (Vec3::new(x * 0.98, 0.21, -0.29 + x * x * 0.14), 0.034), (Vec3::new(x * 0.45, 0.385, 0.03), 0.014)], 5, shell.lit(0.70)); }
+            for i in 0..7 { let x = (i as f32 - 3.0) * 0.23; k.gut(&[(Vec3::new(x * 1.18, 0.05, -0.47 + x * x * 0.34), 0.026), (Vec3::new(x * 0.98, 0.21, -0.29 + x * x * 0.14), 0.034), (Vec3::new(x * 0.45, 0.385, 0.03), 0.014)], 5, if black { S::STEEL.rust(0.10, 6.0).polish(1.0) } else { shell.lit(0.70) }); }
             for (x, z) in [(-0.50f32, -0.16f32), (-0.42, -0.20), (0.33, -0.26)] { k.bolt([x, 0.24, z], [x * 0.4, 1.0, -0.6], 0.030, brass); }
             // its rim has thorns; two of them have been filed down and have buttons on them
-            for i in 0..13 { let a = (i as f32 - 6.0) * 15.5; let (sn, cs) = a.to_radians().sin_cos(); let f = Vec3::new(sn * 0.90, 0.01, -cs * 0.48); let o = Vec3::new(sn, 0.16, -cs * 0.8); if i == 4 || i == 9 { k.lathe(f.into(), o.into(), &[[0.034, 0.0], [0.034, 0.05], [0.055, 0.055], [0.055, 0.075]], 6, brass); } else { k.cone(f.into(), (f + o * (0.14 + 0.05 * (i % 3) as f32)).into(), 0.055, 0.004, 5, bone); } }
+            for i in 0..13 { let a = (i as f32 - 6.0) * 15.5; let (sn, cs) = a.to_radians().sin_cos(); let f = Vec3::new(sn * 0.90, 0.01, -cs * 0.48); let o = Vec3::new(sn, 0.16, -cs * 0.8); if i == 4 || i == 9 { k.lathe(f.into(), o.into(), &[[0.034, 0.0], [0.034, 0.05], [0.055, 0.055], [0.055, 0.075]], 6, brass); } else { k.cone(f.into(), (f + o * (0.14 + 0.05 * (i % 3) as f32)).into(), 0.055, 0.004, 5, if black { S::STEEL } else { bone }); } }
         });
         // what holds it on the rods, and four legs that have nothing to do but hold on
         let back = 1.52 - CRAB[2];
@@ -648,14 +661,23 @@ fn things(k: &mut Bench, s: &Spec, brass: Stuff) {
     k.part(MORE[0], [0.0; 3], |k| { let m = cloth(LINEN); k.cube([0.0, -0.045, 0.0], [0.24, 0.045, 0.19], m); k.cube([0.004, -0.010, 0.003], [0.225, 0.028, 0.18], m.lit(0.95)); k.cube([0.0, -0.026, -0.094], [0.23, 0.006, 0.006], S::HIDE); });
     k.part(MORE[1], [0.0; 3], |k| { let ring: Vec<(Vec3, f32)> = (0..=7).map(|i| { let a = i as f32 / 7.0 * TAU; (Vec3::new(a.cos() * 0.022, -0.02 + a.sin() * 0.022, 0.0), 0.005) }).collect(); k.gut(&ring, 4, brass); k.tube([0.0, -0.042, 0.0], [0.0, -0.115, 0.0], 0.006, 5, brass); k.cube([0.014, -0.100, 0.0], [0.024, 0.024, 0.007], brass); });
     k.part(MORE[2], [0.0; 3], |k| { k.loft(&[([0.0, 0.03, 0.0], [0.15, 0.12], 2.2), ([0.0, -0.03, 0.0], [0.07, 0.07], 2.2), ([0.0, -0.13, 0.0], [0.30, 0.26], 2.3), ([0.0, -0.30, 0.01], [0.40, 0.34], 2.4), ([0.0, -0.46, 0.0], [0.30, 0.27], 2.6)], [0.0, 1.0, 0.0], 10, S::WEBBING.into(S::HIDE.ramp, 0.55, 8.0).weave(Weave::Cast)); k.tube([0.0, -0.045, 0.0], [0.0, -0.015, 0.0], 0.042, 7, S::HIDE); });
+    // (each half as it hung on the whole one, from the back of the collar; and one sees what it was lined with)
     for (i, x) in [-1.0f32, 1.0].into_iter().enumerate() {
         k.part(MORE[3 + i], [0.0; 3], |k| {
             let m = cloth([CAMEL, CHARCOAL, NAVY][v % 3]);
-            k.gut(&[(Vec3::new(0.0, 0.0, 0.0), 0.064), (Vec3::new(x * 0.06, -0.14, 0.0), 0.060), (Vec3::new(x * 0.08, -0.34, -0.01), 0.052), (Vec3::new(x * 0.08, -0.56, -0.04), 0.046)], 6, m);
-            let p = |a: f32, b: f32, c: f32| Vec3::new(-x * a, b, c);
-            k.quad([p(0.0, 0.05, -0.08), p(-0.06, -0.86, -0.15), p(0.20, -0.86, -0.17), p(0.19, 0.04, -0.09)], None, m);
-            k.quad([p(0.0, 0.05, 0.09), p(-0.06, -0.86, 0.14), p(0.17, -0.90, 0.10), p(0.19, 0.03, 0.06)], None, m.lit(0.85));
-            k.quad([p(-0.02, 0.03, -0.08), p(-0.08, -0.86, -0.14), p(-0.08, -0.86, 0.14), p(-0.02, 0.03, 0.09)], None, m.lit(0.9));
+            let p = |a: f32, b: f32, c: f32| Vec3::new(x * a, b, c);
+            let (q, r) = ([p(0.0, -0.02, -0.105), p(0.0, -1.08, -0.185), p(0.30, -1.08, -0.150), p(0.235, -0.34, -0.108), p(0.225, -0.09, -0.080)], [p(0.0, 0.02, 0.095), p(0.0, -1.08, 0.170), p(0.30, -1.08, 0.130), p(0.235, -0.34, 0.095), p(0.225, -0.08, 0.075)]);
+            let face = |k: &mut Bench, v: [Vec3; 4], m: Stuff| k.quad(v, None, m);
+            face(k, [q[0], q[1], q[2], q[3]], m);
+            face(k, [q[0], q[3], q[4], q[4]], m);
+            face(k, [r[0], r[1], r[2], r[3]], m.lit(0.85));
+            face(k, [r[0], r[3], r[4], r[4]], m.lit(0.85));
+            face(k, [q[2], r[2], r[3], q[3]], m.lit(0.9));
+            face(k, [q[3], r[3], r[4], q[4]], m.lit(0.9));
+            face(k, [q[0], r[0], r[4], q[4]], m.lit(1.05));
+            face(k, [q[0] + p(0.012, -0.03, 0.01), q[1] + p(0.012, 0.0, 0.01), r[1] + p(0.012, 0.0, -0.01), r[0] + p(0.012, -0.03, -0.01)], cloth(WINE).lit(1.35).polish(0.4));
+            k.gut(&[(p(0.200, -0.13, 0.0), 0.064), (p(0.265, -0.26, 0.004), 0.061), (p(0.285, -0.46, -0.008), 0.052), (p(0.290, -0.68, -0.050), 0.046)], 6, m);
+            k.gut(&[(p(0.0, 0.028, 0.088), 0.026), (p(0.070, 0.022, 0.050), 0.024), (p(0.088, -0.022, -0.036), 0.021), (p(0.030, -0.125, -0.112), 0.010)], 5, m);
         });
     }
     k.part(MORE[5], [0.0; 3], |k| { let ring: Vec<(Vec3, f32)> = (0..=8).map(|i| { let a = i as f32 / 8.0 * TAU; (Vec3::new(a.cos() * 0.044, 0.02, a.sin() * 0.044), 0.0045) }).collect(); k.gut(&ring, 4, S::HIDE); k.tube([0.0, 0.02, -0.044], [0.0, -0.04, -0.062], 0.004, 4, S::HIDE); k.cube_r([0.0, -0.075, -0.066], [0.095, 0.070, 0.010], [-10.0, 0.0, 0.0], brass); });
@@ -867,6 +889,12 @@ impl Valet<'_> {
         self.hands[h].t += secs;
         s.end(self.hands[h].t);
     }
+    /// They are pulled backwards for a moment, hanger and all.
+    fn strains(&self, s: &mut Score, t: f32, much: f32) {
+        let b = self.d.swing;
+        for (dt, long, v) in [(0.0f32, 0.12f32, 5.0f32), (0.12, 0.35, -3.0), (0.47, 0.35, 1.4), (0.82, 0.4, 0.0)] { s.go(b, Dof::RX, t + dt, long, v * much, Ease::Soft); }
+        s.sound(t + 0.02, "arm.mill.chain", Spot::On(b, Vec3::ZERO), 0.4, 1.0);
+    }
     fn wait(&mut self, s: &mut Score, h: usize, secs: f32) {
         self.hands[h].t += secs;
         s.end(self.hands[h].t);
@@ -923,26 +951,6 @@ impl Valet<'_> {
         s.to(&mut q, Spot::At(at + away), self.m.secsish(0.35), Ease::Soft);
         self.hands[h] = q;
         q.t
-    }
-    /// It gets hold of what lies about there, all of it at once; and from then on that hangs from its hand.
-    fn grabs(&mut self, s: &mut Score, h: usize, at: Vec3, what: &[(Id, Vec3, Quat)]) {
-        let mut q = self.hands[h];
-        s.point(&q, Way::DOWN, 0.35);
-        s.open(&q, 1.0, 0.2, Ease::Soft);
-        s.over(&mut q, Spot::At(at + Vec3::Y * 0.26), self.m.secsish(0.55), Ease::Soft, [0.0, 0.10, 0.0]);
-        s.to(&mut q, Spot::At(at), self.m.secsish(0.20), Ease::Hit);
-        s.open(&q, 0.08, 0.10, Ease::Snap);
-        s.sound(q.t, "arm.mill.clamp", Spot::At(at), 0.4, 1.2);
-        s.wait(&mut q, 0.12);
-        self.put(s, h, q.t - 0.03, at, [0.0; 3]);
-        s.to(&mut q, Spot::On(self.carry[h], Vec3::ZERO), 0.03, Ease::Line);
-        for (i, (id, lay, turn)) in what.iter().enumerate() {
-            s.rides(self.rig, *id, q.t - 0.03, 0.03, Spot::On(self.carry[h], *lay - at), *turn, Ease::Line, [0.0; 3]);
-            let hang = if what.len() == 1 { Vec3::ZERO } else { Vec3::new([0.05, -0.09, 0.08, -0.03][i % 4], [0.02, 0.05, 0.0, -0.02][i % 4], [0.05, -0.04, -0.05, 0.08][i % 4]) };
-            s.rides(self.rig, *id, q.t + 0.02, 0.35, Spot::On(self.carry[h], hang), Quat::from_rotation_y(1.3 * i as f32), Ease::Soft, [0.0; 3]);
-        }
-        self.hands[h] = q;
-        self.brings(s, h, self.m.secsish(0.4), at + Vec3::Y * 0.62, [0.0; 3], Ease::Snap);
     }
     /// Into the mouth of the sack with it, pushed down with the fist, and pushed down once more. It is so and so full now.
     fn stuffs(&mut self, s: &mut Score, what: &[Id], mouth: Vec3, full: f32) {
@@ -1309,15 +1317,19 @@ impl Valet<'_> {
         }
         end
     }
-    /// What was in their pocket. It is held up to the lamp.
+    /// Where somebody has a letter who does not want it to be found: in the cuff of a sleeve; or in the collar, whoever has no sleeve on that side.
+    fn pocket(&self, x: f32) -> Vec3 {
+        if self.j.has & if x > 0.0 { 8 } else { 4 } != 0 { self.cuff(x) + Vec3::new(-x * 0.035, -0.10, 0.03) } else { self.on([x * 0.09, 0.47, 0.03]) }
+    }
+    /// What was in their cuff. It is held up to the lamp.
     fn paper(&mut self, s: &mut Score, t: f32) -> f32 {
         let (m, j) = (self.m, self.j);
-        let x = s.dice.sign();
         let h = if s.dice.chance(0.8) { C } else { A };
+        let x = if h == A { 1.0 } else { -1.0f32 };
         let id = self.part(ITEM[PAPER]);
         self.hands[h].t = self.hands[h].t.max(t);
-        let at = [x * 0.185, 0.085, -0.045];
-        let e = self.takes(s, h, id, Spot::limb(J::Seat, [at[0] * self.big, at[1] * self.big, at[2] * self.big]), Quat::IDENTITY, self.on(at), Vec3::new(x * 0.55, 0.75, -0.35), [0.0; 3]);
+        let at = self.pocket(x);
+        let e = self.takes(s, h, id, Spot::At(at), Quat::IDENTITY, at, Vec3::new(x * 0.65, 0.60, -0.45), [0.0; 3]);
         self.strips(s, e, PAPER);
         s.sound(e, "arm.mill.leaf", Spot::On(self.carry[h], Vec3::ZERO), 0.5, 1.0);
         self.looks(s, e, Spot::On(self.carry[h], Vec3::ZERO));
@@ -1380,25 +1392,27 @@ impl Valet<'_> {
         let (m, j, rig, d) = (self.m, self.j, self.rig, self.d);
         let id = self.part(ITEM[COAT]);
         self.climbs(s, t - 0.3, 1.2, 2.72);
-        self.looks(s, t, Spot::At(self.on([0.0, 0.30, 0.0])));
-        // ---- buttons, from the top. (One has to hold still for that)
+        self.looks(s, t, Spot::At(self.on([0.0, 0.46, 0.06])));
+        // ---- first the collar is turned up, at the nape: one wants to know where it was bought
         let h = if s.dice.chance(0.5) { A } else { C };
         let x = if h == A { 1.0 } else { -1.0f32 };
         let mut q = self.hands[h];
         q.t = q.t.max(t);
-        s.point(&q, Way::Dir(Vec3::new(-x * 0.55, -0.55, 0.45).normalize()), 0.5);
+        let label = Spot::At(self.on([x * 0.045, 0.485, 0.105]));
+        s.point(&q, Way::Dir(Vec3::new(-x * 0.35, -0.60, -0.55).normalize()), 0.5);
         s.open(&q, 0.35, 0.3, Ease::Soft);
-        for i in 0..4 {
-            let at = Spot::At(self.on([0.0, 0.335 - 0.085 * i as f32, -0.185]));
-            s.to(&mut q, at.off([0.0, 0.02, -0.05]), m.secsish(if i == 0 { 0.9 } else { 0.22 }), Ease::Soft);
-            s.to(&mut q, at, 0.10, Ease::Snap);
-            s.open(&q, 0.10, 0.08, Ease::Snap);
-            s.sound(q.t + 0.05, "arm.mill.button", at, 0.5, 1.0 + 0.05 * i as f32);
-            s.wait(&mut q, 0.10);
-            s.open(&q, 0.35, 0.10, Ease::Out);
-            // (one of them is stiff, and the finger waits before it tries again)
-            if s.dice.chance(0.18) { s.to(&mut q, at.off([0.0, 0.0, -0.06]), 0.2, Ease::Out); s.wait(&mut q, 0.25 + 0.4 * j.cruel); s.to(&mut q, at, 0.12, Ease::Hit); s.sound(q.t, "arm.mill.button", at, 0.6, 0.85); }
-        }
+        s.to(&mut q, label.off([x * 0.10, 0.12, 0.12]), m.secsish(0.9), Ease::Soft);
+        s.to(&mut q, label, m.secsish(0.25), Ease::Oil);
+        s.open(&q, 0.10, 0.10, Ease::Snap);
+        s.sound(q.t + 0.05, "arm.mill.felt", label, 0.4, 1.2);
+        s.wait(&mut q, 0.15);
+        s.to(&mut q, label.off([0.0, 0.035, 0.045]), m.secsish(0.30), Ease::Soft);
+        self.leans_over(s, q.t - 0.3, 0.7, 9.0, 4.0 * x);
+        let w = m.secsish(0.5) + 0.8 * j.cruel;
+        s.wait(&mut q, w);
+        s.to(&mut q, label, 0.14, Ease::Hit);
+        self.leans_over(s, q.t, 0.7, 0.0, 0.0);
+        s.open(&q, 0.35, 0.10, Ease::Out);
         self.says(s, q.t - 0.4, "coat");
         self.hands[h] = q;
         // ---- the sleeves
@@ -1514,12 +1528,16 @@ impl Valet<'_> {
         self.home(s, A, m.secsish(0.8));
         free + 0.2
     }
-    /// The bow at their back is undone; the apron is taken off them and folded, and patted.
+    /// Where the strap of an apron lies on them, by which it is held.
+    fn strap(&self) -> P3 {
+        STRAP.map(|v| v * self.big)
+    }
+    /// The bow at their nape is undone; the apron is lifted away by its strap, and folded, and patted.
     fn apron(&mut self, s: &mut Score, t: f32) -> f32 {
         let (m, rig) = (self.m, self.rig);
         let (id, fold) = (self.part(ITEM[APRON]), self.part(MORE[0]));
         self.climbs(s, t - 0.2, 0.9, 2.45);
-        let bow = self.on([0.0, 0.165, 0.150]);
+        let bow = self.on([0.0, 0.475, 0.115]);
         for (h, x) in [(A, 1.0f32), (C, -1.0)] {
             let mut q = self.hands[h];
             q.t = q.t.max(t);
@@ -1560,12 +1578,12 @@ impl Valet<'_> {
             self.hands[D] = q;
         } else { s.sound(self.hands[A].t - 0.2, "arm.mill.knot", Spot::At(bow), 0.5, 1.1); }
         self.home(s, A, m.secsish(0.7));
-        // ---- off, from the front
-        let e = self.takes(s, C, id, Spot::limb(J::Seat, [0.0, 0.175 * self.big, -0.135 * self.big]), Quat::IDENTITY, self.on([0.0, 0.175, -0.135]), Vec3::new(-0.65, 0.25, -0.70), [0.0; 3]);
+        // ---- off, by its strap
+        let e = self.takes(s, C, id, Spot::limb(J::Seat, self.strap()), Quat::IDENTITY, self.on(STRAP), Vec3::new(-0.70, 0.45, -0.40), [0.0; 3]);
         self.strips(s, e, APRON);
         let seen = e;
         self.looks(s, e, Spot::On(self.carry[C], Vec3::Y * -0.2));
-        let show = Vec3::new(-0.34, 1.98, -1.06);
+        let show = Vec3::new(-0.52, 2.16, -1.06);
         self.brings(s, C, m.secsish(0.8), show, [0.0, -12.0, 0.0], Ease::Oil);
         self.says(s, self.hands[C].t - 0.1, "apron");
         self.answers(s, self.hands[C].t + 0.8, "apron");
@@ -1734,132 +1752,165 @@ impl Valet<'_> {
         }
         self.dismisses(s, t, true);
     }
-    /// Turned about, so that they have its face before them; and behind them the shears go down, from the collar to the hem. It all falls off them at once, and into the sack.
+    /// No list. Their coat is drawn off them from behind in one pull and held up before them, by both its shoulders; and there it is cut in two, from the collar to the hem, so that it goes into
+    /// the sack. The rest goes after it.
     fn sack(&mut self, s: &mut Score) {
         let (m, j, rig, d) = (self.m, self.j, self.rig, self.d);
         let t = self.stands(s);
         self.says(s, t, "sack");
-        let t = self.turns_them(s, t + 0.1, 1.9 - 0.4 * j.cruel, 180.0);
-        if j.awake { s.sees(0, t - 1.0, Some(Spot::On(self.part("crab"), Vec3::new(0.0, -0.05, -0.55)))); }
-        self.climbs(s, t - 1.2, 1.2, 2.52);
-        self.leans_over(s, t - 1.0, 1.0, -6.0, 0.0);
-        self.looks(s, t - 0.8, Spot::limb(J::Face, [0.0; 3]));
-        self.answers(s, t + 0.2, "back");
-        // ---- the shears try the air, once; and then down the back of them
-        let mut q = self.hands[D];
-        q.t = t - 0.9;
-        s.point(&q, Way::DOWN, 0.5);
-        s.to(&mut q, Spot::At(self.on([0.05, 0.86, 0.32])), m.secsish(1.0), Ease::Snap);
-        for v in [1.0, 0.0, 1.0] { s.open(&q, v, 0.10, Ease::Hit); s.wait(&mut q, 0.16); }
-        s.sound(q.t - 0.2, "arm.mill.snick", Spot::At(self.on([0.0, 0.8, 0.3])), 0.6, 1.0);
-        s.cue(q.t, What::Dread(0.3));
-        let n = s.dice.int(5, 7);
-        for i in 0..=n {
-            let y = 0.47 - 0.62 * i as f32 / n as f32;
-            let at = Spot::At(self.on([0.012 * (i % 2) as f32, y, 0.165]));
-            s.open(&q, 0.9, 0.07, Ease::Out);
-            s.to(&mut q, at.off([0.0, 0.05, 0.0]), m.secsish(if i == 0 { 0.5 } else { 0.10 }), Ease::Soft);
-            s.to(&mut q, at, 0.07, Ease::Hit);
-            s.open(&q, 0.0, 0.07, Ease::Hit);
-            s.sound(q.t + 0.05, "arm.mill.snip", at, 0.7, 0.95 + 0.03 * i as f32);
-            s.fx(q.t, 0.12, Fx::Dust, at, [0.0, 0.0, -1.0], 0.5);
-            s.wait(&mut q, 0.07);
-            // (something hard: a seam that somebody has sewn twice)
-            if i == n / 2 && s.dice.chance(0.4) { for _ in 0..2 { s.open(&q, 0.6, 0.06, Ease::Out); s.wait(&mut q, 0.07); s.open(&q, 0.0, 0.05, Ease::Hit); s.wait(&mut q, 0.07); } s.sound(q.t, "arm.mill.snip", at, 0.9, 0.75); }
-        }
-        s.home(&mut q, 0.9);
-        self.hands[D] = q;
-        let t = q.t - 0.9;
-        // ---- both wrists are let go for as long as it takes to fall
-        let halves = [self.part(MORE[3]), self.part(MORE[4])];
-        let lie = |x: f32| Vec3::new(x * 0.60, STAGE[1] + 0.13, STAGE[2] + 0.04);
-        let mut left = t;
-        for (n, (h, x, w)) in [(C, -1.0f32, J::WristR), (A, 1.0, J::WristL)].into_iter().enumerate() {
-            // (they stand with their back to us: what is on the left of the crab is their right)
-            let half = halves[1 - n];
-            let there = j.has & crate::body::Part::of(w).bit() != 0;
-            let cuff = Vec3::new(0.38 * x, self.cuff(1.0).y, STAGE[2] + 0.06);
-            let mut q = self.hands[h];
-            q.t = q.t.max(t - 0.9);
-            s.point(&q, Way::Dir(Vec3::new(-x * 0.8, -0.4, -0.3).normalize()), 0.4);
-            s.open(&q, 0.8, 0.3, Ease::Soft);
-            s.to(&mut q, Spot::At(cuff + Vec3::new(x * 0.16, 0.0, 0.10)), 0.6, Ease::Soft);
-            q.t = q.t.max(t);
-            s.to(&mut q, Spot::At(cuff + Vec3::new(x * 0.02, -0.02, 0.0)), 0.2, Ease::Soft);
-            s.open(&q, 0.1, 0.12, Ease::Snap);
-            s.wait(&mut q, 0.14);
-            if there {
-                d.lets_go(s, w, q.t - 0.04);
-                s.pin(0, w, q.t, 0.10, Spot::On(rig.arms[q.arm].tool, Vec3::NEG_Y * rig.arms[q.arm].l3), 1.0, Ease::Soft);
-            }
-            let from = self.seat + Vec3::new(x * 0.235, 0.36, 0.0) * self.big;
-            s.to(&mut q, Spot::At(from + Vec3::new(x * 0.32, -0.20, -0.06) * self.big), m.secsish(0.40), Ease::Oil);
-            // the half of a coat goes off over the hand
-            if self.has & 1 << COAT != 0 {
-                let turn = Quat::from_rotation_y(std::f32::consts::PI);
-                s.rides(rig, half, 0.0, 0.0, Spot::At(from), turn, Ease::Line, [0.0; 3]);
-                s.shown(half, t + 0.05, 0.02, true);
-                let e = s.rides(rig, half, q.t - 0.10, 0.45, Spot::At(lie(x)), Quat::from_rotation_z(x * 1.30) * turn, Ease::Drop, [x * 0.10, 0.0, 0.0]);
-                s.sound(e, "arm.mill.flapdown", Spot::On(half, Vec3::ZERO), 0.5, 0.8);
-                s.fx(e, 0.3, Fx::Dust, Spot::On(half, Vec3::ZERO), [0.0, 1.0, 0.0], 0.5);
-            }
-            s.to(&mut q, Spot::At(cuff), m.secsish(0.55), Ease::Soft);
-            if there { s.pin(0, w, q.t, 0.12, Spot::On(d.cuffs[if w == J::WristL { 0 } else { 1 }], Vec3::ZERO), 1.0, Ease::Soft); s.sound(q.t + 0.1, "arm.mill.cuff", Spot::At(cuff), 0.5, 1.0); }
-            s.open(&q, 0.8, 0.15, Ease::Out);
-            s.to(&mut q, Spot::At(cuff + Vec3::new(x * 0.22, 0.05, 0.12)), 0.35, Ease::Soft);
-            self.hands[h] = q;
-            left = left.max(q.t);
-        }
-        s.deed(t + 0.06, Deed::Strip(SHARE[COAT]));
-        self.answers(s, t + 0.9, "cut");
-        // the apron's strings, and it lies behind their feet; and what they had on their head goes after it, all on one heap
-        let heap = Vec3::new(-0.30, STAGE[1], STAGE[2] - 0.36);
-        let mut fallen: Vec<(Id, Vec3, Quat)> = vec![];
-        for (i, item) in [APRON, HAT, BAG, SHOES].into_iter().enumerate() {
-            if self.has & 1 << item == 0 { continue; }
-            let id = self.part(ITEM[item]);
-            let (from, to) = match item { APRON => (self.on([0.0, 0.175, -0.135]), heap + Vec3::new(0.10, 0.06, 0.02)), HAT => (self.on([0.0, 0.943, 0.0]), heap + Vec3::new(-0.12, 0.165, -0.06)), BAG => (self.on([0.2, 0.40, 0.0]), heap + Vec3::new(0.16, 0.33, 0.06)), _ => (self.on([0.0, -0.60, 0.0]), heap + Vec3::new(0.02, 0.33, -0.10)) };
-            let q = t + 0.35 + 0.26 * i as f32;
-            s.rides(rig, id, 0.0, 0.0, Spot::At(from), Quat::from_rotation_y(std::f32::consts::PI), Ease::Line, [0.0; 3]);
-            s.shown(id, q, 0.02, true);
-            let turn = Quat::from_rotation_y(2.4 + i as f32) * Quat::from_rotation_x(if item == APRON { 1.4 } else { 0.2 });
-            let e = s.rides(rig, id, q, 0.42, Spot::At(to), turn, Ease::Drop, [0.0, 0.10, -0.25]);
-            s.sound(e, "arm.mill.flapdown", Spot::At(to), 0.4, 1.0);
-            fallen.push((id, to, turn));
-        }
-        s.deed(t + 1.3, Deed::Strip(SHARE[SHOES]));
-        // ---- the sack hangs open in its basket. Two hands stuff it, and are not gentle about it
+        self.climbs(s, t, 1.0, 2.70);
+        self.leans_over(s, t + 0.1, 0.9, 6.0, 0.0);
+        self.looks(s, t, Spot::At(self.on([0.0, 0.46, 0.06])));
+        let (coat, halves) = (self.part(ITEM[COAT]), [self.part(MORE[3]), self.part(MORE[4])]);
         let (sack, basket) = (self.part(MORE[2]), self.part(BASKET[0]));
         let mouth = Vec3::from(WIRE[0]) + Vec3::new(BESIDE[0], 0.10, 0.0);
         s.rides(rig, sack, 0.0, 0.0, Spot::On(basket, Vec3::Y * 0.10), Quat::IDENTITY, Ease::Line, [0.0; 3]);
         s.shown(sack, 0.2, 0.05, true);
         s.go(sack, Dof::Wide, 0.0, 0.01, -0.45, Ease::Line);
-        self.climbs(s, left - 1.0, 1.0, 1.95);
-        self.says(s, left - 0.3, "stuff");
-        let mut some = fallen.is_empty() as usize as f32 * -1.0 + 3.0;
-        if self.has & 1 << COAT == 0 { some = 1.0; }
+        let rest: Vec<usize> = [HAT, BAG, APRON].into_iter().filter(|i| self.has & 1 << i != 0).collect();
+        let some = (rest.len() + if self.has & 1 << COAT != 0 { 2 } else { 0 }).max(1) as f32;
         let mut full = 0.0;
         if self.has & 1 << COAT != 0 {
-            let turn = |x: f32| Quat::from_rotation_z(x * 1.30) * Quat::from_rotation_y(std::f32::consts::PI);
-            // each has its half; and the right one is held before their eyes until the left one has room for it
-            for h in [A, C] { self.hands[h].t = self.hands[h].t.max(left - 0.4); }
-            self.grabs(s, A, lie(1.0) + Vec3::new(0.02, 0.04, 0.0), &[(halves[0], lie(1.0), turn(1.0))]);
-            self.grabs(s, C, lie(-1.0) + Vec3::new(-0.02, 0.04, 0.0), &[(halves[1], lie(-1.0), turn(-1.0))]);
-            self.brings(s, A, m.secsish(0.7), self.seat + Vec3::new(0.10, 0.92 * self.big, 0.52), [0.0, 18.0, 0.0], Ease::Soft);
-            if j.awake { s.sees(0, self.hands[A].t - 0.4, Some(Spot::On(self.carry[A], Vec3::Y * -0.2))); }
-            full += 1.0;
-            self.stuffs(s, &[halves[1]], mouth, full / some);
-            self.passes(s, A, C, halves[0]);
-            if j.awake { s.sees(0, self.hands[C].t + 0.2, Some(Spot::On(self.part("crab"), Vec3::new(0.0, -0.05, -0.55)))); }
+            // ---- two hands at the collar, behind them: they only hear it
+            self.answers(s, t + 0.9, "back");
+            if j.awake { for (dt, x) in [(0.5f32, 0.55f32), (1.1, -0.55)] { s.sees(0, t + dt, Some(Spot::limb(J::Chest, [x, 0.28, -0.12]))); } s.sees(0, t + 1.8, Some(Spot::On(self.part("gaze"), Vec3::ZERO))); }
+            let nape = self.on([0.0, 0.455, 0.085]);
+            for (h, x) in [(A, 1.0f32), (C, -1.0)] {
+                let mut q = self.hands[h];
+                q.t = q.t.max(t + 0.2);
+                s.point(&q, Way::Dir(Vec3::new(-x * 0.25, -0.45, -0.85).normalize()), 0.4);
+                s.open(&q, 0.7, 0.2, Ease::Soft);
+                s.to(&mut q, Spot::At(nape + Vec3::new(x * 0.13, 0.05, 0.16)), m.secsish(0.7), Ease::Soft);
+                s.to(&mut q, Spot::At(nape + Vec3::new(x * 0.12, 0.0, 0.0)), m.secsish(0.25), Ease::Soft);
+                s.open(&q, 0.08, 0.15, Ease::Snap);
+                s.wait(&mut q, 0.20 + 0.7 * j.cruel);
+                self.hands[h] = q;
+            }
+            let t0 = self.hands[A].t.max(self.hands[C].t);
+            // ---- both wrists are let go for as long as it takes, and are fetched back
+            for i in 0..2 {
+                let (x, w) = if i == 0 { (-1.0f32, J::WristL) } else { (1.0, J::WristR) };
+                if j.has & [4u8, 8][i] == 0 { continue; }
+                d.lets_go(s, w, t0 - 0.05);
+                let was = s.pinned(0, w).unwrap_or(Spot::At(self.cuff(x)));
+                s.pin(0, w, t0 - 0.05, 0.05, was, 1.0, Ease::Soft);
+                let q = s.pin(0, w, t0 + 0.02, 0.30, Spot::At(self.on([x * 0.40, 0.20, 0.10])), 1.0, Ease::Out);
+                let q = s.pin(0, w, q + 0.12, m.secsish(0.55), Spot::On(d.cuffs[i], Vec3::ZERO), 1.0, Ease::Soft);
+                s.sound(q, "arm.mill.cuff", Spot::At(self.cuff(x)), 0.5, 1.0);
+            }
+            self.put(s, A, t0 - 0.03, nape, [0.0; 3]);
+            for (h, x) in [(A, 1.0f32), (C, -1.0)] { self.hands[h].t = t0; let mut q = self.hands[h]; s.to(&mut q, Spot::On(self.carry[A], Vec3::new(x * 0.12, 0.0, 0.0)), 0.04, Ease::Line); self.hands[h] = q; }
+            s.rides(rig, coat, 0.0, 0.0, Spot::limb(J::Chest, [0.0, 0.193 * self.big, 0.075 * self.big]), Quat::IDENTITY, Ease::Line, [0.0; 3]);
+            s.shown(coat, t0, 0.02, true);
+            s.rides(rig, coat, t0, 0.12, Spot::On(self.carry[A], Vec3::ZERO), Quat::IDENTITY, Ease::Soft, [0.0; 3]);
+            s.sound(t0 + 0.05, "arm.mill.strap", Spot::On(self.carry[A], Vec3::ZERO), 0.7, 0.8);
+            s.cue(t0 + 0.05, What::Hurt(0.08));
+            s.deed(t0 + 0.06, Deed::Strip(SHARE[COAT]));
+            self.strains(s, t0, 0.8);
+            self.brings(s, A, 0.35, nape + Vec3::new(0.0, 0.42, 0.34), [-16.0, 0.0, 0.0], Ease::Snap);
+            // ---- over their head with it, and down before them: a good coat. One can see that it was a good coat
+            let show = Vec3::new(-0.66, 2.30, -0.98);
+            self.looks(s, self.hands[A].t, Spot::On(self.carry[A], Vec3::Y * -0.3));
+            self.brings(s, A, m.secsish(0.55), Vec3::new(-0.16, self.on([0.0, 1.36, 0.0]).y.min(2.86), -0.62), [-6.0, 0.0, 0.0], Ease::Soft);
+            self.brings(s, A, m.secsish(0.60), show, [0.0, 0.0, 0.0], Ease::Soft);
+            self.climbs(s, self.hands[A].t - 1.0, 1.1, 2.52);
+            self.watches(s, self.hands[A].t - 0.9, self.hands[A].t + 1.0, Spot::On(self.carry[A], Vec3::Y * -0.25));
+            self.wait(s, A, 0.25 + 1.4 * j.cruel);
+            let t1 = self.hands[A].t;
+            self.says(s, t1 - 0.3, "good");
+            // ---- the shears try the air, once; twice; and then down the middle of it
+            let mut q = self.hands[D];
+            q.t = q.t.max(t1 - 0.9);
+            s.point(&q, Way::DOWN, 0.5);
+            s.open(&q, 0.2, 0.2, Ease::Soft);
+            s.to(&mut q, Spot::At(show + Vec3::new(0.0, 0.24, -0.16)), m.secsish(0.9), Ease::Stalk);
+            for v in [1.0, 0.0, 1.0] { s.open(&q, v, 0.10, Ease::Hit); s.wait(&mut q, 0.17); }
+            s.sound(q.t - 0.2, "arm.mill.snick", Spot::At(show), 0.7, 1.0);
+            s.cue(q.t, What::Dread(0.35));
+            if j.awake { s.sees(0, q.t - 0.2, Some(Spot::On(rig.arms[q.arm].tool, Vec3::NEG_Y * 0.1))); }
+            let from = q.t;
+            let n = s.dice.int(6, 8);
+            for i in 0..=n {
+                let y = -0.03 - 0.90 * i as f32 / n as f32;
+                let at = Spot::At(show + Vec3::new(0.012 * (i % 2) as f32, y, -0.165));
+                s.open(&q, 0.9, 0.07, Ease::Out);
+                s.to(&mut q, at.off([0.0, 0.05, 0.0]), m.secsish(if i == 0 { 0.4 } else { 0.10 }), Ease::Soft);
+                s.to(&mut q, at, 0.07, Ease::Hit);
+                s.open(&q, 0.0, 0.07, Ease::Hit);
+                s.sound(q.t + 0.05, "arm.mill.snip", at, 0.7, 0.95 + 0.03 * i as f32);
+                s.fx(q.t, 0.08, Fx::Dust, at, [0.0, -0.6, -0.4], 0.10);
+                // ---- it comes apart from above: each hand has its own half from now on, and they still hang together at the hem
+                if i == 0 {
+                    let t = q.t + 0.06;
+                    self.put(s, C, t - 0.01, show, [0.0; 3]);
+                    for (k, h) in [(0usize, C), (1, A)] {
+                        s.rides(rig, halves[k], 0.0, 0.0, Spot::On(self.carry[h], Vec3::ZERO), Quat::IDENTITY, Ease::Line, [0.0; 3]);
+                        s.shown(halves[k], t, 0.02, true);
+                    }
+                    s.shown(coat, t, 0.02, false);
+                    for (h, x) in [(A, 1.0f32), (C, -1.0)] { self.hands[h].t = t; let mut q = self.hands[h]; s.to(&mut q, Spot::On(self.carry[h], Vec3::new(x * 0.12, 0.0, 0.0)), 0.04, Ease::Line); self.hands[h] = q; self.hands[h].t = t; }
+                } else {
+                    let deg = 9.0 * i as f32 / n as f32;
+                    for (h, x) in [(A, 1.0f32), (C, -1.0)] { self.hands[h].t = self.hands[h].t.max(q.t); self.brings(s, h, 0.12, show + Vec3::new(x * 0.90 * deg.to_radians().sin(), 0.0, 0.0), [0.0, 0.0, -x * deg], Ease::Out); }
+                }
+                s.wait(&mut q, 0.09 + 0.10 * j.cruel);
+                // (something hard: a seam that somebody has sewn twice)
+                if i == n / 2 && s.dice.chance(0.4) { for _ in 0..2 { s.open(&q, 0.6, 0.06, Ease::Out); s.wait(&mut q, 0.07); s.open(&q, 0.0, 0.05, Ease::Hit); s.wait(&mut q, 0.07); } s.sound(q.t, "arm.mill.snip", at, 0.9, 0.75); }
+            }
+            self.answers(s, from + 0.9, "cut");
+            let t2 = q.t;
+            s.to(&mut q, Spot::At(show + Vec3::new(0.06, -0.50, -0.30)), 0.3, Ease::Out);
+            s.home(&mut q, 1.0);
+            self.hands[D] = q;
+            // ---- and it is two
+            for h in [A, C] { self.hands[h].t = self.hands[h].t.max(t2); }
+            self.brings(s, A, 0.35, show + Vec3::new(0.30, 0.02, -0.06), [0.0, 0.0, 6.0], Ease::Snap);
+            self.brings(s, C, 0.35, show + Vec3::new(-0.26, 0.02, 0.06), [0.0, 0.0, -6.0], Ease::Snap);
+            s.sound(t2 + 0.1, "arm.mill.tear", Spot::At(show), 0.5, 1.2);
+            // (one button is left over. It rolls, and nobody looks at anything else)
+            if s.dice.chance(0.7) { self.scatters(s, t2 + 0.05, show + Vec3::new(0.05, -0.3, 0.10), 1); }
+            self.watches(s, t2 + 0.1, t2 + 1.0, Spot::On(self.carry[A], Vec3::Y * -0.3));
+            self.says(s, t2 + 0.9, "stuff");
+            self.climbs(s, t2 + 0.4, 1.0, 2.45);
+            // each half by itself; and the second waits before their eyes until there is room for it
             full += 1.0;
             self.stuffs(s, &[halves[0]], mouth, full / some);
-        }
-        if !fallen.is_empty() {
-            self.grabs(s, C, heap + Vec3::new(0.0, 0.22, 0.0), &fallen);
-            let ids: Vec<Id> = fallen.iter().map(|f| f.0).collect();
+            self.passes(s, A, C, halves[1]);
             full += 1.0;
-            self.stuffs(s, &ids, mouth, full / some);
+            self.stuffs(s, &[halves[1]], mouth, full / some);
+        } else { self.climbs(s, t + 1.0, 1.0, 2.45); self.says(s, t + 1.2, "stuff"); }
+        // ---- and whatever else there is, one after another, without a look at it
+        for (n, item) in rest.into_iter().enumerate() {
+            let id = self.part(ITEM[item]);
+            let b = self.big;
+            let (at, lies, world, way, rot): (Spot, Quat, Vec3, Vec3, P3) = match item {
+                HAT => (Spot::limb(J::Head, [0.0, 0.265 * b, 0.01]), Quat::IDENTITY, self.on([0.0, 0.943, 0.0]), Vec3::new(-0.15, 0.95, 0.20), [0.0; 3]),
+                BAG => (Spot::limb(J::Chest, [-0.20 * b, 0.145 * b, 0.0]), Quat::from_rotation_y(FRAC_PI_2), self.on([-0.20, 0.407, 0.0]), Vec3::new(-0.5, 0.75, -0.35), [0.0, 90.0, 0.0]),
+                _ => (Spot::limb(J::Seat, self.strap()), Quat::IDENTITY, self.on(STRAP), Vec3::new(-0.70, 0.45, -0.40), [0.0; 3]),
+            };
+            // (an apron is tied. There is no time for that)
+            if item == APRON {
+                let mut q = self.hands[D];
+                let bow = self.on([0.02, 0.485, 0.115]);
+                q.t = q.t.max(self.hands[C].t - 0.6);
+                s.point(&q, Way::DOWN, 0.4);
+                s.open(&q, 1.0, 0.2, Ease::Snap);
+                s.to(&mut q, Spot::At(bow + Vec3::Y * 0.14), m.secsish(0.7), Ease::Soft);
+                s.to(&mut q, Spot::At(bow + Vec3::Y * 0.02), 0.12, Ease::Hit);
+                s.open(&q, 0.0, 0.07, Ease::Hit);
+                s.sound(q.t + 0.05, "arm.mill.snip", Spot::At(bow), 0.8, 1.0);
+                s.wait(&mut q, 0.15);
+                self.hands[C].t = self.hands[C].t.max(q.t - 0.9);
+                s.home(&mut q, 0.8);
+                self.hands[D] = q;
+            }
+            let e = self.takes(s, C, id, at, lies, world, way, rot);
+            if n == 0 { self.watches(s, e, e + 1.4, Spot::On(self.carry[C], Vec3::Y * -0.1)); }
+            self.brings(s, C, m.secsish(0.4), world + way.normalize() * 0.28, rot, Ease::Snap);
+            full += 1.0;
+            self.stuffs(s, &[id], mouth, full / some);
         }
+        s.deed(self.hands[C].t, Deed::Strip(SHARE[SHOES]));
         // tied, and patted: one would think that somebody was in it
         let mut q = self.hands[C];
         s.to(&mut q, Spot::At(mouth + Vec3::Y * 0.03), 0.2, Ease::Soft);
@@ -1868,8 +1919,6 @@ impl Valet<'_> {
         s.wait(&mut q, 0.28);
         self.hands[C] = q;
         s.deed(q.t, Deed::Strip(1.0));
-        // one button is left over. It rolls, and nobody looks at anything else
-        if s.dice.chance(0.6) { let t = q.t - 0.1; let e = self.scatters(s, t, Vec3::new(-0.10, 0.9, STAGE[2] - 0.30), 1); let w = (e - self.hands[C].t).max(0.0) * j.cruel; self.wait(s, C, w); }
         self.says(s, self.hands[C].t - 0.2, "sacked");
         let up = self.hands[C].t;
         self.flies(s, 0, up, Some(sack));
@@ -1878,13 +1927,12 @@ impl Valet<'_> {
         s.to(&mut q, Spot::At(mouth + Vec3::new(0.10, 0.30, -0.10)), 0.3, Ease::Out);
         self.hands[C] = q;
         self.home(s, C, 0.8);
-        let t = self.turns_them(s, up + 0.2, 1.6, 0.0);
-        if j.awake { s.sees(0, t - 0.9, Some(Spot::On(self.part("gaze"), Vec3::ZERO))); }
-        self.climbs(s, t - 1.0, 1.2, CRAB[1]);
-        self.dismisses_with(s, t, s.dice.clone().chance(0.4), 0.0);
+        self.listens_after(s, up - 0.1, -2.4, 1.3);
+        self.climbs(s, up + 0.3, 1.2, CRAB[1]);
+        self.dismisses_with(s, up + 0.9, s.dice.clone().chance(0.4), 0.0);
     }
 
-    /// A fist is opened, finger by finger; fingers go round their collar, and down every seam. Something is always found.
+    /// A fist is opened, finger by finger; a collar is turned up, cuffs are shaken out, the shoulder blades are knocked at. Something is always found.
     fn search(&mut self, s: &mut Score) {
         let (m, j, rig, d, b) = (self.m, self.j, self.rig, self.d, self.big);
         let t = self.stands(s);
@@ -1921,7 +1969,7 @@ impl Valet<'_> {
                     d.lets_go(s, w, q.t - 0.04);
                     s.pin(0, w, q.t, 0.10, Spot::On(rig.arms[q.arm].tool, Vec3::NEG_Y * rig.arms[q.arm].l3), 1.0, Ease::Soft);
                     // before them, where the light is
-                    let place = self.on([x * 0.24, 0.42, -0.27]);
+                    let place = self.on([x * 0.33, 0.62, -0.36]);
                     s.to(&mut q, Spot::At(place), m.secsish(0.7), Ease::Oil);
                     self.watches(s, q.t - 0.6, q.t + m.secsish(3.4), Spot::limb(hand, [0.0; 3]));
                     self.looks(s, q.t - 0.5, Spot::limb(hand, [0.0; 3]));
@@ -1985,7 +2033,7 @@ impl Valet<'_> {
                         t = t.max(self.hands[C].t - 2.0);
                     }
                 },
-                // ---- round the collar, from the nape to the throat, with two fingers of each hand
+                // ---- the collar, from the nape as far as the shoulders, with two fingers of each hand
                 1 => {
                     for (h, x) in [(A, 1.0f32), (C, -1.0)] {
                         let mut q = self.hands[h];
@@ -1993,14 +2041,14 @@ impl Valet<'_> {
                         s.point(&q, Way::Dir(Vec3::new(-x * 0.55, -0.55, -0.55).normalize()), 0.4);
                         s.open(&q, 0.12, 0.3, Ease::Soft);
                         s.to(&mut q, Spot::At(self.on([x * 0.03, 0.475, 0.105])), m.secsish(0.8), Ease::Soft);
-                        for p in [[0.085f32, 0.470, 0.050], [0.105, 0.455, -0.030], [0.060, 0.430, -0.110]] { s.to(&mut q, Spot::At(self.on([x * p[0], p[1], p[2]])), m.secsish(0.42), Ease::Soft); s.sound(q.t - 0.2, "arm.mill.felt", Spot::At(self.on([0.0, 0.45, 0.0])), 0.3, 1.2); }
+                        for p in [[0.075f32, 0.478, 0.070], [0.110, 0.468, 0.025]] { s.to(&mut q, Spot::At(self.on([x * p[0], p[1], p[2]])), m.secsish(0.42), Ease::Soft); s.sound(q.t - 0.2, "arm.mill.felt", Spot::At(self.on([0.0, 0.45, 0.0])), 0.3, 1.2); }
                         self.hands[h] = q;
                         t = t.max(q.t);
                     }
                     self.says(s, t - 0.8, "collar");
                     for h in [A, C] { self.home(s, h, m.secsish(0.7)); }
                 }
-                // ---- down the back, knock by knock. One of them sounds otherwise
+                // ---- between the shoulder blades, knock by knock. One of them sounds otherwise
                 2 => {
                     let mut q = self.hands[A];
                     q.t = q.t.max(t);
@@ -2008,7 +2056,7 @@ impl Valet<'_> {
                     s.open(&q, 0.05, 0.3, Ease::Soft);
                     let bad = s.dice.int(2, 4);
                     for i in 0..5 {
-                        let at = Spot::At(self.on([0.03 * (i % 2) as f32, 0.38 - 0.10 * i as f32, 0.150]));
+                        let at = Spot::At(self.on([0.09 * (i % 2) as f32 - 0.045, 0.40 - 0.036 * i as f32, 0.150]));
                         s.to(&mut q, at.off([0.0, 0.0, 0.08]), m.secsish(if i == 0 { 0.8 } else { 0.18 }), Ease::Soft);
                         s.to(&mut q, at, 0.08, Ease::Hit);
                         s.sound(q.t, if i == bad { "arm.mill.ring1" } else { "arm.mill.tap" }, at, 0.6, 1.0);
@@ -2030,7 +2078,7 @@ impl Valet<'_> {
                     // what was in the lining is a letter, folded very small
                     if self.has & 1 << PAPER != 0 {
                         let id = self.part(ITEM[PAPER]);
-                        let at = [0.02f32, 0.38 - 0.10 * bad as f32, 0.12];
+                        let at = [0.02f32, 0.40 - 0.036 * bad as f32, 0.12];
                         let e = self.takes(s, C, id, Spot::limb(J::Seat, [at[0] * b, at[1] * b, at[2] * b]), Quat::IDENTITY, self.on(at), Vec3::new(-0.4, 0.4, 0.75), [0.0; 3]);
                         s.sound(e, "arm.mill.thread", Spot::At(self.on(at)), 0.6, 1.0);
                         self.has &= !(1 << PAPER);
@@ -2053,25 +2101,27 @@ impl Valet<'_> {
                     self.says(s, e - 0.2, "hair");
                     t = e;
                 }
-                // ---- along both arms at once, from the shoulder to the wrist, pinching as it goes
+                // ---- both cuffs at once: turned back, and shaken out. A crumb falls; or a coin
                 _ => {
                     for (h, x) in [(A, 1.0f32), (C, -1.0)] {
                         let i = if h == A { 1 } else { 0 };
                         if !arms.contains(&i) { continue; }
-                        let (sh, el) = if h == A { (J::ShoulderR, J::ElbowR) } else { (J::ShoulderL, J::ElbowL) };
+                        let cuff = self.cuff(x);
                         let mut q = self.hands[h];
                         q.t = q.t.max(t);
                         s.point(&q, Way::Dir(Vec3::new(-x * 0.9, -0.3, -0.25).normalize()), 0.4);
-                        for (k, at) in [Spot::limb(sh, [0.0, -0.04 * b, 0.0]), Spot::limb(sh, [0.0, -0.14 * b, 0.0]), Spot::limb(el, [0.0, 0.0, 0.0]), Spot::limb(el, [0.0, -0.10 * b, 0.0])].into_iter().enumerate() {
-                            s.open(&q, 0.6, 0.12, Ease::Out);
-                            s.to(&mut q, at, m.secsish(if k == 0 { 0.8 } else { 0.30 }), Ease::Soft);
-                            s.open(&q, 0.12, 0.12, Ease::Snap);
-                            s.sound(q.t + 0.05, "arm.mill.finger", at, 0.35, 0.9);
-                            s.wait(&mut q, m.secsish(0.18));
-                        }
+                        s.open(&q, 0.6, 0.3, Ease::Soft);
+                        s.to(&mut q, Spot::At(cuff + Vec3::new(x * 0.17, 0.0, 0.08)), m.secsish(0.8), Ease::Soft);
+                        s.to(&mut q, Spot::At(cuff + Vec3::new(x * 0.03, -0.08, 0.0)), m.secsish(0.25), Ease::Soft);
+                        s.open(&q, 0.12, 0.12, Ease::Snap);
+                        s.wait(&mut q, 0.14);
+                        for _ in 0..s.dice.int(2, 3) { s.shake(&q, 0.32, 0.012, 13.0); s.sound(q.t, "arm.mill.strap", Spot::At(cuff), 0.4, 1.3); s.wait(&mut q, 0.32); s.wait(&mut q, 0.12); }
+                        s.fx(q.t - 0.4, 0.4, Fx::Dust, Spot::At(cuff - Vec3::Y * 0.10), [0.0, -1.0, 0.0], 0.4);
+                        s.open(&q, 0.6, 0.12, Ease::Out);
                         self.hands[h] = q;
                         t = t.max(q.t);
                     }
+                    if s.dice.chance(0.5) { let x = s.dice.sign(); self.scatters(s, t - 0.5, self.cuff(x) - Vec3::Y * 0.08, 1); }
                     self.says(s, t - 0.7, "arms");
                     for h in [A, C] { self.home(s, h, m.secsish(0.7)); }
                 }
@@ -2099,7 +2149,7 @@ impl Valet<'_> {
         if self.has & 1 << COAT != 0 { self.dresses = true; t = self.coat(s, t); t = t.max(self.hands[A].t - 1.0); }
         s.deed(t, Deed::Strip(0.70));
         // ---- what the two are: whatever is smallest
-        let mut two: Vec<usize> = [SPECS, PAPER, HAT, SHOES, BAG].into_iter().filter(|i| self.has & 1 << i != 0).collect();
+        let mut two: Vec<usize> = [SPECS, PAPER, HAT, BAG].into_iter().filter(|i| self.has & 1 << i != 0).collect();
         for i in [PAPER, HAT, SPECS] { if two.len() < 2 && !two.contains(&i) { two.push(i); } }
         two.truncate(2);
         if s.dice.chance(0.5) { two.reverse(); }
@@ -2112,12 +2162,11 @@ impl Valet<'_> {
             let (at, lies, from, way): (Spot, Quat, Vec3, Vec3) = match i {
                 HAT => (Spot::limb(J::Head, [0.0, 0.265 * b, 0.01]), Quat::IDENTITY, self.on([0.0, 0.943, 0.0]), Vec3::new(x * 0.3, 0.9, 0.2)),
                 SPECS => (Spot::limb(J::Face, [0.0, 0.015 * b, -0.012]), Quat::IDENTITY, self.on([0.0, 0.690, -0.200]), Vec3::new(x * 0.5, 0.3, -0.8)),
-                SHOES => (Spot::limb(J::Seat, [x * 0.2 * b, 0.05, -0.05]), Quat::IDENTITY, self.on([x * 0.2, 0.05, -0.05]), Vec3::new(x * 0.6, 0.6, -0.3)),
                 BAG => (Spot::limb(J::Chest, [x * 0.20 * b, 0.145 * b, 0.0]), Quat::from_rotation_y(1.57), self.on([x * 0.20, 0.407, 0.0]), Vec3::new(x * 0.5, 0.75, -0.35)),
-                _ => (Spot::limb(J::Seat, [x * 0.185 * b, 0.085 * b, -0.045 * b]), Quat::IDENTITY, self.on([x * 0.185, 0.085, -0.045]), Vec3::new(x * 0.55, 0.75, -0.35)),
+                _ => (Spot::At(self.pocket(x)), Quat::IDENTITY, self.pocket(x), Vec3::new(x * 0.65, 0.60, -0.45)),
             };
             let e = self.takes(s, h, id, at, lies, from, way, [0.0; 3]);
-            let high = if i == BAG { 0.96 } else if i == SHOES { 0.84 } else { 0.60 };
+            let high = if i == BAG { 0.96 } else { 0.60 };
             self.brings(s, h, m.secsish(1.0), self.on([x * 0.38, high, -0.50]), [0.0; 3], Ease::Soft);
             let _ = e;
             up = up.max(self.hands[h].t);
@@ -2143,7 +2192,7 @@ impl Valet<'_> {
         self.looks(s, up + long - 0.9, Spot::limb(J::Face, [0.0; 3]));
         for (h, x) in [(A, 1.0f32), (C, -1.0)] {
             let i = if h == A { two[0] } else { two[1] };
-            let high = if i == BAG { 0.96 } else if i == SHOES { 0.84 } else { 0.60 };
+            let high = if i == BAG { 0.96 } else { 0.60 };
             let base = self.on([x * 0.38, high, -0.50]);
             for k in 0..(long / 0.8) as i32 { let w = s.dice.range(-0.015, 0.015); self.brings(s, h, 0.8, base + Vec3::new(0.0, w, 0.0), [0.0, 9.0 * if k % 2 == 0 { 1.0 } else { -1.0 }, 3.0 * w * 60.0], Ease::Soft); }
         }
@@ -2303,11 +2352,11 @@ impl Valet<'_> {
             s.shown(coat, t1 + 0.08, 0.06, false);
             self.hands[C].t = t1;
             self.home(s, C, 0.8);
-            // buttoned, by somebody who has unbuttoned a great many
+            // the collar is laid straight; and once more; and it looks whether it lies
             let mut q = self.hands[A];
             s.open(&q, 0.35, 0.2, Ease::Out);
-            s.point(&q, Way::Dir(Vec3::new(-0.55, -0.45, 0.55).normalize()), 0.4);
-            for k in 0..3 { let at = Spot::At(self.on([0.0, 0.08 + 0.12 * k as f32, -0.185])); s.over(&mut q, at.off([0.0, 0.0, -0.05]), m.secsish(if k == 0 { 0.8 } else { 0.22 }), Ease::Soft, if k == 0 { [0.35, 0.0, -0.30] } else { [0.0; 3] }); s.to(&mut q, at, 0.1, Ease::Soft); s.open(&q, 0.1, 0.08, Ease::Snap); s.sound(q.t + 0.05, "arm.mill.button", at, 0.5, 1.1); s.wait(&mut q, 0.12); s.open(&q, 0.35, 0.08, Ease::Out); }
+            s.point(&q, Way::Dir(Vec3::new(-0.45, -0.60, -0.45).normalize()), 0.4);
+            for k in 0..3 { let at = Spot::At(self.on([0.10 - 0.02 * k as f32, 0.485, 0.05 - 0.02 * k as f32])); s.to(&mut q, at.off([0.05, 0.07, 0.03]), m.secsish(if k == 0 { 0.7 } else { 0.25 }), Ease::Soft); s.to(&mut q, at, 0.14, Ease::Soft); s.sound(q.t, "arm.mill.felt", at, 0.35, 1.2); }
             self.hands[A] = q;
             self.home(s, A, 0.9);
             t = q.t;

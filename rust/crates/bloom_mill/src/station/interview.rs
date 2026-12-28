@@ -361,7 +361,7 @@ fn there(p: P3) -> Vec3 {
     Quat::from_rotation_y(YAW.to_radians()) * Vec3::from(p) + Vec3::from(DESK)
 }
 /// How far to the side of the dock they are drawn, so that there is room for a desk; and which way they look then.
-const ASIDE: f32 = 0.44;
+const ASIDE: f32 = 0.35;
 const LOOKS: f32 = 56.0;
 /// The wall: where its drawers begin, from the left of whoever stands before it down; how large each is; how many.
 const WALL: P3 = [1.80, 4.46, 2.16];
@@ -370,8 +370,8 @@ const CELLS: [i32; 2] = [11, 12];
 /// Those of them that open: which column, which row.
 const OPENS: [[i32; 2]; 13] = [[0, 3], [1, 6], [2, 5], [2, 8], [3, 2], [5, 8], [5, 5], [6, 1], [7, 6], [8, 1], [8, 8], [10, 2], [10, 6]];
 const DRAWER: [&str; 13] = ["drawer0", "drawer1", "drawer2", "drawer3", "drawer4", "drawer5", "drawer6", "drawer7", "drawer8", "drawer9", "drawer10", "drawer11", "drawer12"];
-/// The one that comes right out to them (the fifth, in the eighth row): where it is in the wall, and how far that is.
-const FAR: P3 = [-0.169, 1.882, WALL[2]];
+/// The one that comes right out to them (the fifth, in the ninth row): where it is in the wall, and how far that is.
+const FAR: P3 = [-0.169, 1.538, WALL[2]];
 const COMES: f32 = 3.10;
 /// Where the types strike, on the desk.
 const NIP: P3 = [0.0, 1.27, -0.47];
@@ -982,8 +982,9 @@ struct Interview<'a> {
     lines: f32,
     /// nothing of it is ever written: the ribbon is dry, and nobody says so
     dry: bool,
-    /// two of the types will hold one another fast before it is over
+    /// two of the types will hold one another fast before it is over; or the bulb goes
     jam: bool,
+    out: bool,
     looks: Vec<(f32, Spot)>,
 }
 
@@ -993,9 +994,9 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     let q = Office::of(rig);
     let c = j.cruel.clamp(0.0, 1.0);
     let slow = s.dice.range(0.90, 1.10) * (0.84 + 0.36 * c);
-    let mut o = Interview { rig, j, q, d: dock::Dock::of(rig), c, k: (j.tall / 1.65).clamp(0.6, 2.0), slow, lamp: s.hand(q.lamp), a: s.hand(q.a), b: s.hand(q.b), t: 0.0, wakes: j.awake && j.has & Part::Head.bit() != 0, asked: 0, col: 0.20, lines: 0.0, dry: false, jam: false, looks: vec![] };
+    let mut o = Interview { rig, j, q, d: dock::Dock::of(rig), c, k: (j.tall / 1.65).clamp(0.6, 2.0), slow, lamp: s.hand(q.lamp), a: s.hand(q.a), b: s.hand(q.b), t: 0.0, wakes: j.awake && j.has & Part::Head.bit() != 0, asked: 0, col: 0.20, lines: 0.0, dry: false, jam: false, out: false, looks: vec![] };
     o.dry = j.option == 4 && s.dice.chance(0.3);
-    o.jam = s.dice.chance(0.4);
+    match s.dice.below(5) { 0 | 1 => o.jam = true, 2 | 3 => o.out = true, _ => {} }
     o.begins(&mut s);
     match j.option { 0 => o.particulars(&mut s), 1 => o.who_else(&mut s), 2 => o.skills(&mut s), 3 => o.sane(&mut s), _ => o.statement(&mut s) }
     let end = o.leaves(&mut s);
@@ -1390,6 +1391,23 @@ impl Interview<'_> {
         s.say(t + 1.9, Voice::Watcher, "next");
         self.d.goes(s, t + 0.25)
     }
+    /// The bulb has had enough. It goes, and comes back; the lamp shakes itself, as a dog does that has been out in the rain. (Between two questions, while it stands still.)
+    fn flickers(&mut self, s: &mut Score, t: f32, was: f32) -> f32 {
+        let q = self.q;
+        for (dt, v) in [(0.0, 0.25f32), (0.07, 1.0), (0.15, 0.10), (0.24, 0.8), (0.33, 0.0)] { s.lamp(q.light, t + dt, 0.03, v * was); }
+        s.sound(t + 0.05, "arm.mill.crackle", self.shade(), 0.6, 1.0);
+        self.look(t + 0.5, self.eyes());
+        let e = t + 0.8 + 0.9 * self.c;
+        let mut h = self.lamp;
+        h.t = h.t.max(e);
+        s.shake(&h, 0.45, 0.028, 12.0);
+        s.sound(h.t + 0.05, "arm.mill.clip", self.shade(), 0.5, 1.4);
+        s.wait(&mut h, 0.45);
+        self.lamp = h;
+        for (dt, v) in [(-0.10, 0.7f32), (-0.05, 0.1), (0.05, 1.0)] { s.lamp(q.light, h.t + dt, 0.03, v * was); }
+        self.look(h.t + 0.1, self.shade());
+        h.t + 0.15
+    }
     /// The bulb is turned up, or down. Whoever it shines on screws up their eyes.
     fn glares(&mut self, s: &mut Score, t: f32, v: f32) {
         s.lamp(self.q.light, t, 0.05, v);
@@ -1581,6 +1599,7 @@ impl Interview<'_> {
         self.look(t + 1.2, Spot::On(q.drawer[n], Vec3::new(0.0, 0.1, 0.25)));
         self.draws(s, t, d + 0.4, 8.0, 7.0);
         // ---- they have said it. It goes on
+        if self.out { self.out = false; self.flickers(s, (t + 0.3).max(self.lamp.t), 1.55); }
         let more = 2.2 + 3.6 * c;
         let e = self.types(s, t + 0.10, d + more, 11.0, 0.55);
         let u = t + d;
@@ -1648,7 +1667,7 @@ impl Interview<'_> {
         for i in (1..4).rev() { let j = s.dice.below(i + 1); what.swap(i, j); }
         let n = 1 + (c * 2.3) as usize;
         let tray = Spot::On(q.end, Vec3::new(0.0, 0.10, 0.16));
-        let over = Vec3::new(FAR[0] - 0.22, FAR[1] + 0.62, FAR[2] - COMES - 0.05);
+        let over = Vec3::new(FAR[0] - 0.24, FAR[1] + 0.86, FAR[2] - COMES - 0.05);
         for (i, w) in what.into_iter().take(n).enumerate() {
             self.lies(s, w, t, true);
             let secs = [1.7f32, 1.0, 1.0][i] * k;
@@ -1747,9 +1766,9 @@ impl Interview<'_> {
             // (a small kindness: one of their hands is let go. They hold it before their eyes, as if they had not seen it for a long time)
             self.d.lets_go(s, w, t);
             s.pin(0, w, t + 0.05, 0.10, Spot::On(cuff, Vec3::ZERO), 0.0, Ease::Out);
-            let x = Spot::At(self.before(0.36 * self.k, if side == 0 { 68.0 } else { 38.0 }, -14.0));
+            let x = Spot::At(self.before(0.40 * self.k, if side == 0 { 78.0 } else { 26.0 }, -22.0));
             s.pin(0, w, t + 0.35, 0.65 * k, x, 0.85, Ease::Soft);
-            let up = Spot::At(self.before(0.34 * self.k, if side == 0 { 66.0 } else { 40.0 }, 2.0));
+            let up = Spot::At(self.before(0.40 * self.k, if side == 0 { 76.0 } else { 28.0 }, 0.0));
             self.look(t + 0.5, up);
             let mut u = t + 1.15 * k;
             for i in 0..s.dice.int(3, 5) { self.fist(s, side, u, 0.10, Some(1.0)); self.fist(s, side, u + 0.22, 0.10, Some(0.0)); self.lips(s, u, 0.06, Some(0.35)); self.lips(s, u + 0.14, 0.08, Some(0.0)); u += [0.50, 0.44, 0.55, 0.42, 0.50][i as usize % 5] * (0.8 + 0.4 * c); }
@@ -1809,6 +1828,7 @@ impl Interview<'_> {
             }
         }
         t = self.types(s, t + 0.2, 0.7, 10.0, 0.5);
+        if self.out { self.out = false; t = self.flickers(s, t.max(self.lamp.t), 1.15); }
         // ---- a song
         t = self.asks(s, t + 0.2, 8);
         s.say(t + 0.05, Voice::Head, "song");
@@ -1841,10 +1861,10 @@ impl Interview<'_> {
         for e in 0..2 { self.lid(s, e, from + 2.6, 0.9, Some(0.18)); }
         for h in 0..2 { self.fist(s, h, from + 1.4, 1.0, Some(0.15)); }
         s.fight(0, from + 0.6, 1.0, 0.12);
-        // ---- it listens; everything does. All the drawers open by a finger's breadth, those nearest to them first
+        // ---- it listens; everything does. All the drawers open, those nearest to them first
         let mut near: Vec<(usize, f32)> = (0..13).map(|n| (n, cell(OPENS[n][0], OPENS[n][1]).distance(Vec3::new(ASIDE, 2.1, WALL[2])))).collect();
         near.sort_by(|a, b| a.1.total_cmp(&b.1));
-        for (i, (n, _)) in near.iter().enumerate() { let v = s.dice.range(0.10, 0.26); s.go(q.drawer[*n], Dof::Z, from + 1.0 + 0.24 * i as f32, 1.3, -v, Ease::Soft); }
+        for (i, (n, _)) in near.iter().enumerate() { let v = s.dice.range(0.20, 0.42); s.go(q.drawer[*n], Dof::Z, from + 1.0 + 0.24 * i as f32, 1.3, -v, Ease::Soft); }
         self.turns(s, from + 0.8, 1.2, self.face() + Vec3::Y * 0.10);
         let mut u = from + 1.6;
         let mut x = 1.0;
@@ -2034,8 +2054,9 @@ impl Interview<'_> {
         // ---- it is read back to them. They speak along with it, without a sound; and then they do not
         self.takes_sheet(s, t + 0.1, 0);
         let mut h = self.a;
-        s.point(&h, self.way([-0.35, 0.30, -0.80]), 0.5);
-        s.to(&mut h, Spot::At(there([0.20, 1.86, -0.68])), 0.7 * k, Ease::Soft);
+        // (so that they see it as well)
+        s.point(&h, self.way([0.15, 0.22, -0.95]), 0.6);
+        s.to(&mut h, Spot::At(there([0.24, 1.80, -0.72])), 0.7 * k, Ease::Soft);
         self.a = h;
         t = h.t;
         let sheet = Spot::On(q.copy[0], Vec3::ZERO);
@@ -2069,7 +2090,7 @@ impl Interview<'_> {
         let e = self.comes_out(s, a + 0.1, 1.3 * k, 1.0, Ease::Oil);
         let tray = Vec3::new(FAR[0], FAR[1] + 0.09, FAR[2] - COMES + 0.14);
         self.look(e - 0.3, Spot::At(tray));
-        self.shines(s, e - 0.7, tray + Vec3::new(-0.20, 0.62, -0.10), Way::To(Spot::At(tray)), 0.9, Ease::Soft);
+        self.shines(s, e - 0.7, tray + Vec3::new(-0.24, 0.80, -0.12), Way::To(Spot::At(tray)), 0.9, Ease::Soft);
         let side = if self.j.has & Part::ArmL.bit() != 0 && s.dice.chance(0.5) || self.j.has & Part::ArmR.bit() == 0 { 0usize } else { 1 };
         let hand = self.j.has & [Part::ArmL, Part::ArmR][side].bit() != 0;
         let (w, cuff) = ([J::WristL, J::WristR][side], self.d.cuffs[side]);
@@ -2079,7 +2100,9 @@ impl Interview<'_> {
             self.d.lets_go(s, w, t);
             s.pin(0, w, t + 0.05, 0.10, Spot::On(cuff, Vec3::ZERO), 0.0, Ease::Out);
             // (as far as it reaches, over the paper)
-            let over = |x: f32, y: f32, z: f32| Spot::At(tray + Vec3::new(0.19 + x, 0.10 + y, z));
+            // (from where their shoulder is: an arm is only so long)
+            let from = Vec3::new(ASIDE, self.face().y - 0.29 * self.k, dock::DOCK[2]) + Quat::from_rotation_y(LOOKS.to_radians()) * Vec3::X * if side == 0 { -0.17 } else { 0.17 } * self.k;
+            let over = |x: f32, y: f32, z: f32| { let to = tray + Vec3::new(0.17 + x, 0.09 + y, z); Spot::At(from + (to - from).clamp_length_max(0.455 * self.k)) };
             s.pin(0, w, t + 0.35, 0.7 * k, over(0.0, 0.10, 0.0), 0.9, Ease::Soft);
             self.fist(s, side, t + 0.5, 0.4, Some(0.65));
             t += 1.05 * k + 0.5 + 1.2 * c;
