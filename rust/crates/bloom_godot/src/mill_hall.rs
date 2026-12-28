@@ -70,7 +70,8 @@ impl Ground {
         // ---- pillars, beams under the roof, the rails of the crane
         if (x == 1 || x == W - 2) && z % 6 == 3 && y < H - 1 { return STEEL_DARK; }
         if y == H - 2 && z % 6 == 3 { return RIVETED; }
-        if y == H - 3 && (x == 8 || x == 24) { return RUST_PLATE; }
+        if y == H - 3 && (x == 13 || x == 20) { return RUST_PLATE; }
+        if (x == 13 || x == 20) && z == 15 && y < H - 3 { return STEEL_DARK; }
         // ---- a walk along the left wall, with a rail
         if y == 7 && within((1, 3), x) { return if x == 3 { STEEL_DARK } else { GRATE }; }
         if y == 8 && x == 3 { return st(IRON, shape::FENCE); }
@@ -139,7 +140,7 @@ fn works(o: Vec3, pours: bool) -> Works {
     ];
     if pours { vents.push(vent(v(15.95, 11.9, 19.2), [-1.0, -0.2, 0.0], Fx::Pour, 1.3)); }
     Works {
-        lo: v(1.0, 1.0, 1.0), hi: v(W as f32 - 1.0, H as f32 - 1.0, D as f32 - 1.0), fume: 1.0, thins: [0.0; 2], mouth: Vec3::NEG_Z,
+        lo: v(1.0, 1.0, 1.0), hi: v(W as f32 - 1.0, H as f32 - 1.0, D as f32 - 1.0), fume: 1.0, slab: None, thins: [0.0; 2], mouth: Vec3::NEG_Z,
         fires: vec![
             Hearth { at: v(16.5, 2.9, 26.8), reach: 38.0, power: 1.5, seed: 1, ..Default::default() }, Hearth { at: v(17.3, 14.0, 19.4), reach: 28.0, power: 0.85, seed: 2, ..Default::default() },
             Hearth { at: v(7.0, 2.0, 22.0), reach: 22.0, power: 0.70, seed: 3, ..Default::default() }, Hearth { at: v(25.7, 3.5, 10.5), reach: 13.0, power: 0.30, seed: 4, ..Default::default() },

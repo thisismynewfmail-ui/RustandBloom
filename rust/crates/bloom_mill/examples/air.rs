@@ -31,7 +31,10 @@ fn hall_rig() -> Rig {
         for x in [1.5, w - 1.5] { k.stand([x, 1.0, z], [1.0, 17.0, 1.0], S::BLACK_IRON); }
         k.cube([w * 0.5, h - 1.5, z], [31.0, 1.0, 1.0], S::RUSTED);
     }
-    for x in [8.5, 24.5] { k.cube([x, h - 2.5, d * 0.5], [1.0, 1.0, 35.0], S::PLATE_RUST); }
+    for x in [13.5, 20.5] {
+        k.cube([x, h - 2.5, d * 0.5], [1.0, 1.0, 35.0], S::PLATE_RUST);
+        k.stand([x, 1.0, 15.5], [0.9, 15.0, 0.9], S::BLACK_IRON);
+    }
     // the furnace and its mouth
     k.cube([11.9, 5.0, 32.0], [3.8, 8.0, 7.9], S::PLATE_DARK);
     k.cube([21.1, 5.0, 32.0], [3.8, 8.0, 7.9], S::PLATE_DARK);
@@ -67,7 +70,7 @@ const LAMPS: [[f32; 3]; 4] = [[6.5, 9.0, 7.5], [24.5, 8.0, 5.5], [12.5, 8.0, 25.
 
 fn hall(a: &[String]) {
     use bloom_mill::doll::Doll;
-    use bloom_mill::hall::{Haze, Hearth};
+    use bloom_mill::hall::{Cone, Haze, Hearth};
     use bloom_mill::score::Emit;
     use bloom_mill::station::{self, Job, Now, Spec};
     use glam::Quat;
@@ -124,8 +127,8 @@ fn hall(a: &[String]) {
     for (r, f, p, x, b) in &kept { rigs.push((r, f, *x, &p.heat[..], &p.lamp[..])); if let Some(b) = b { rigs.push((b, &one, *x, &[][..], &[][..])); } }
     if let Some(b) = &by { rigs.push((b, &one, Affine3A::IDENTITY, &[][..], &[][..])); }
     let haze = Haze { lo: v(1.0, 1.0, 1.0), hi: v(32.0, 18.0, 36.0), thick: n("thick", Haze::default().thick), roof: n("roof", 0.05), hangs: 5.0, glow: n("glow", Haze::default().glow), ..Default::default() };
-    let room = Room { floor: false, wall: None, lights: lamps, hall: Some(Hall { blocks, fires: fires.iter().map(|h| (*h, h.gain(3.0, false))).collect(), glims: vec![], haze, eye: n("eye", 1.3) }), ..Room::plain() };
-    let cams = get("cam").unwrap_or("15.5,3.4,3.0:16.5,5.2,22:72;9.5,2.7,15.0:21.5,3.2,15.5:62;20.5,2.6,24.5:7.0,2.0,20.0:66;2.0,8.7,30.0:20,4.0,12:70".into());
+    let room = Room { floor: false, wall: None, lights: lamps, hall: Some(Hall { blocks, fires: fires.iter().map(|h| (*h, h.gain(3.0, false))).collect(), glims: vec![], haze, lamps: LAMPS.iter().map(|q| Cone { at: Vec3::from(*q) - Vec3::Y * 0.05, way: Vec3::NEG_Y, hue: [1.0, 0.70, 0.30], power: n("lamp", 1.1), reach: 6.5, wide: 0.52 }).collect(), eye: n("eye", 1.3) }), ..Room::plain() };
+    let cams = get("cam").unwrap_or("15.5,3.4,3.0:16.5,5.2,22:72;9.5,2.7,15.0:21.5,3.2,15.5:62;4.6,2.7,12.6:11.0,5.4,26.0:74;2.0,8.7,30.0:20,4.0,12:70".into());
     let cams: Vec<&str> = cams.split(';').collect();
     let cols = (n("cols", 2.0) as i32).min(cams.len() as i32).max(1);
     let mut out = Picture::new(w * cols, h * ((cams.len() as i32 + cols - 1) / cols), [0, 0, 0, 255]);

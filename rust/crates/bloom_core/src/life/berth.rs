@@ -175,7 +175,7 @@ impl Society {
     }
     /// Whoever may be anywhere, because they have been carried there: not only near the place whose people they are.
     pub(super) fn strays(&self) -> Vec<Id> {
-        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_))).map(|(i, _)| *i).collect();
+        let mut v: Vec<Id> = self.heads.last.iter().filter(|(_, b)| !matches!(b, Berth::Bagged(_) | Berth::Line(..))).map(|(i, _)| *i).collect();
         v.sort_unstable();
         v
     }
@@ -433,6 +433,12 @@ impl Stage {
                 if let Some((v, m)) = self.soc.fleet.get(v).and_then(|v| Some((v, self.rides_at(v, i, a.id)?))) {
                     let (_, turn, at) = m.to_scale_rotation_translation();
                     (l.fall.at, l.fall.turn, l.foot, l.rest) = (at, turn, v.pos.y, true);
+                }
+            }
+            // (in a scrap works: wherever the cup is by now, or the belt)
+            Berth::Line(k, t) => {
+                if let Some((at, yaw)) = self.soc.where_on_the_line(k, t) {
+                    (l.fall.at, l.fall.turn, l.foot, l.rest) = (at, Quat::from_rotation_y(yaw), at.y, true);
                 }
             }
             Berth::Free => {

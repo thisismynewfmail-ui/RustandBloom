@@ -75,6 +75,8 @@ impl Droid {
         }
         if g == Goal::Charge || self.berth.fixed() {
             self.charge = (self.charge + FILLS * hours).min(1.0);
+        } else if self.berth.line().is_some() {
+            // (there is current in the hooks, as much as keeps somebody awake: `mill::run`)
         } else {
             self.charge = (self.charge - self.draw(g) * hours).max(0.0);
         }
@@ -1064,6 +1066,10 @@ impl Society {
         self.learns_from_the_hand(id);
         self.thinks_of(id);
         self.a_night_as_two(id);
+        if self.p(id).droid.as_deref().is_some_and(|d| d.marks.is_some()) {
+            let mut r = Rng::new(hash(self.seed, &[id as i64, (self.clock.t / DAY).floor() as i64, 0xA0F7]));
+            self.a_night_after(id, &mut r);
+        }
     }
     /// Whoever it belongs to pays for having it mended, if they have it to spare and there is anybody who can.
     pub(super) fn have_seen_to(&mut self, id: Id, s: Seat, to: u8) {
@@ -1757,6 +1763,11 @@ pub mod tests {
             }
         }
         for p in everyone(s) {
+            // (whoever is in a scrap works is on its books, and on nobody else's: `mill`)
+            if s.works.mills.all.iter().any(|m| m.1.token_of(p.id).is_some()) {
+                assert!(!at.contains_key(&p.id), "{} hangs on the Line, and lives in a town", p.name());
+                continue;
+            }
             assert!(at.contains_key(&p.id) && s.people[p.id as usize].id == p.id, "{} is written down nowhere", p.name());
             let d = p.droid.as_ref().expect("made");
             assert_eq!(d.head.soul, p.id);

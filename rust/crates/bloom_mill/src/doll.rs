@@ -3,7 +3,9 @@
 
 use crate::body::{Body, Build, Figure, Part, J, NJ, WHOLE};
 use crate::kit::BASE;
+use crate::bale::{bale, strips, Bale, Form, Grain, Skin};
 use crate::rig::{Rig, Vert};
+use crate::squash::{Far, Press};
 use glam::{Affine3A, Mat3, Vec2, Vec3};
 
 #[derive(Clone, Debug, Default)]
@@ -304,4 +306,77 @@ impl Doll {
         }
         out
     }
+}
+
+// ---- pressed (`squash.rs`, `bale.rs`)
+impl Doll {
+    /// Them, or what there is of them, bent so: the body and the face, each with its painting.
+    pub fn skins(&self, b: &Body) -> [Skin; 2] {
+        let m = self.bones(b);
+        [&self.body, &self.face].map(|s| {
+            let top = |i: usize| (0..4).max_by(|a, b| s.wgt[i][*a].total_cmp(&s.wgt[i][*b])).map_or(0, |k| s.bone[i][k] as usize);
+            Skin {
+                pos: (0..s.pos.len()).map(|i| (0..4).filter(|k| s.wgt[i][*k] > 0.0).map(|k| m[s.bone[i][k] as usize].transform_point3(s.pos[i]) * s.wgt[i][k]).sum()).collect(),
+                uv: s.uv.clone(),
+                tint: s.col.clone(),
+                idx: s.idx.chunks_exact(3).filter(|t| t.iter().all(|i| b.has & Self::part(top(*i as usize)).bit() != 0)).flatten().copied().collect(),
+                w: s.w,
+                h: s.h,
+                px: s.px.clone(),
+            }
+        })
+    }
+    /// Pressed for good, about the middle of what they are now: folded so, into a block or a plate half as large as that.
+    fn done(&self, ball: &Body, shut: Vec3, form: Form, living: bool, seed: u64) -> Bale {
+        let mut s = self.skins(ball);
+        let (mid, _) = crate::squash::room(s.iter().flat_map(|s| s.idx.iter().map(|i| s.pos[*i as usize])));
+        for s in &mut s {
+            s.pos.iter_mut().for_each(|p| *p -= mid);
+            *s = s.finer(0.035).0;
+        }
+        let far = Far::of(s.iter().flat_map(|s| s.idx.iter().map(|i| s.pos[*i as usize]))).into(shut);
+        let b = bale(&s, living, &Press::shut(&far, seed), form, &Grain::of(seed, form));
+        let face = Skin { w: s[1].w, h: s[1].h, px: s[1].px.clone(), ..b.face };
+        Bale { face, ..b }
+    }
+    /// The same as something to draw.
+    pub fn baled(&self, ball: &Body, shut: Vec3, form: Form, seed: u64) -> Rig {
+        let b = self.done(ball, shut, form, true, seed);
+        painted(&[&b.body, &b.face])
+    }
+    /// And torn lengthwise, once they have been rolled flat: what lies there then, on the ground.
+    pub fn stripped(&self, lying: &Body, seed: u64) -> Rig {
+        let mut s = strips(&self.done(lying, Vec3::new(9.0, 9.0, 0.0125), Form::Plate, false, seed), seed);
+        // (seen from either side)
+        let back: Vec<u32> = s.idx.chunks_exact(3).flat_map(|t| [t[0], t[2], t[1]]).collect();
+        s.idx.extend(back);
+        painted(&[&s])
+    }
+}
+/// Whatever has a painting of its own, as something to draw.
+fn painted(of: &[&Skin]) -> Rig {
+    let w = of.iter().map(|s| s.w).max().unwrap_or(1);
+    let mut out = Rig::bare(w, of.iter().map(|s| s.h).sum());
+    out.px = vec![[0; 4]; (w * out.h) as usize];
+    let mut y0 = 0;
+    for s in of {
+        for y in 0..s.h {
+            for x in 0..s.w {
+                let mut p = s.px[(y * s.w + x) as usize];
+                p[3] = if p[3] < 128 { 0 } else if (230..252).contains(&p[3]) { 190 } else if (204..228).contains(&p[3]) { 236 } else { 255 };
+                out.px[((y0 + y) * w + x) as usize] = p;
+            }
+        }
+        for t in s.idx.chunks_exact(3) {
+            let v = [t[0], t[1], t[2]].map(|i| s.pos[i as usize]);
+            let n = (v[2] - v[0]).cross(v[1] - v[0]).normalize_or(Vec3::Y);
+            for i in t {
+                let (uv, c) = (s.uv[*i as usize], s.tint[*i as usize]);
+                out.idx.push(out.verts.len() as u32);
+                out.verts.push(Vert { p: s.pos[*i as usize], n, uv: Vec2::new(uv.x * s.w as f32 / w as f32, (y0 as f32 + uv.y * s.h as f32) / out.h as f32), bone: BASE, polish: 0.3, tint: [c[0], c[1], c[2]], mark: 0 });
+            }
+        }
+        y0 += s.h;
+    }
+    out
 }

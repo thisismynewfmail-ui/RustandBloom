@@ -11,6 +11,7 @@ use super::held::{Hold, Pin};
 use super::Animator;
 use crate::body::build::PersonMesh;
 use crate::body::skeleton::B;
+use crate::droid::form::Figure;
 use bloom_mill::body::{Body, Build, Held, Mask, J, NJ};
 use glam::{Affine3A, Vec3};
 
@@ -25,10 +26,12 @@ pub struct Measure {
     pub front: f32,
 }
 impl Measure {
-    /// Of somebody who has been built. `tall`: whole, metres.
-    pub fn of(p: &PersonMesh, tall: f32) -> Measure {
+    /// Of somebody who has been built out of that.
+    pub fn of(p: &PersonMesh, f: &Figure) -> Measure {
+        let whole = f.head.is_some() && f.torso.is_some() && (f.limbs[2].is_some() || f.limbs[3].is_some());
+        let tall = if whole { p.shape.h } else { f.torso.or(f.head).map_or(p.shape.h, |l| l.shape().h) };
         let head = p.rest.at(B::Head);
-        Measure { tall, front: head.z - p.face.pos.iter().map(|q| q[2] * 32.0).fold(head.z - 0.12 * 32.0, f32::min) }
+        Measure { tall: tall / 32.0, front: head.z - p.face.pos.iter().map(|q| q[2] * 32.0).fold(head.z - 0.12 * 32.0, f32::min) }
     }
 }
 
@@ -130,18 +133,17 @@ mod tests {
     use super::*;
     use crate::anim::servo::Make;
     use crate::droid::code::Cast;
-    use crate::droid::form::{self, Figure};
+    use crate::droid::form;
     use crate::droid::{Class, Droid, Seat};
     use crate::rng::Rng;
     use bloom_mill::body::Part;
 
     fn somebody(class: Class, model: u8, but: &[Seat]) -> (Animator, Make, Measure, PersonMesh) {
         let mut d = Droid::new(class, model, &mut Rng::new(5));
-        let tall = d.tall();
         for s in but { d.take(*s); }
         let f = Figure::of(&d, Cast::plain(), 1.0);
         let p = form::build(&crate::body::build::PersonLook::reference(d.model().build.person(0.0)), &f);
-        let m = Measure::of(&p, tall);
+        let m = Measure::of(&p, &f);
         (Animator::new(p.shape.clone(), Style::default(), true, 1), Make::of(&d, &Cast::plain()), m, p)
     }
     fn hang(a: &mut Animator, make: &Make, m: &Measure, h: &Held, room: &Affine3A, secs: f32) -> Body {

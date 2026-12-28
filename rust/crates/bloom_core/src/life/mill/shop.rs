@@ -72,7 +72,7 @@ pub fn as_goods(w: &Ware) -> Vec<Stack> {
 
 impl Society {
     /// The lot that a limb came off, and who that was: as far as the books go.
-    pub(in crate::life) fn whose_it_was(&self, l: Place, x: &Lump) -> (u32, Id) {
+    pub(in crate::life) fn whose_limb_it_was(&self, l: Place, x: &Lump) -> (u32, Id) {
         let Some(m) = self.works.mills.at(l) else { return (0, x.limb.first) };
         let lot = m.off.iter().rev().find(|o| o.0 == x.limb.seed).map_or(0, |o| o.1);
         let who = m.lots.iter().rev().find(|t| t.no == lot && lot != 0).map_or(x.limb.first, |t| t.who);
@@ -83,7 +83,7 @@ impl Society {
         let mut v = vec![];
         let given = |i: Id| self.people.get(i as usize).filter(|_| i > PLAYER).map_or(String::new(), |q| q.given.clone());
         for x in self.lots.get(&l).into_iter().flat_map(|f| f.stock.iter()).filter_map(|s| s.lump.as_deref()) {
-            let (lot, was) = self.whose_it_was(l, x);
+            let (lot, was) = self.whose_limb_it_was(l, x);
             let words = match (lot, given(was)) { (0, _) => "No number on it.".to_string(), (n, w) if w.is_empty() => format!("Lot {n}."), (n, w) => format!("Lot {n}: {w}.") };
             v.push(Stall { what: Goods::Part(x.limb.seed), board: "parts", name: x.limb.plain(), words, lot, coins: self.asks_for(l, x), who: 0, was });
         }

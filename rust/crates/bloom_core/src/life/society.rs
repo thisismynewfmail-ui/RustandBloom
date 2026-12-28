@@ -1319,7 +1319,7 @@ impl Society {
         let mut best: Option<(f32, (u16, u16))> = None;
         for h in q.haunts.iter().filter(|h| h.what == super::recall::About::Place) {
             let Some(l) = h.lot.filter(|l| l.0 == town) else { continue };
-            if !serves(self.arch(l)).contains(&g) || !self.land.stands(l) || self.dead_ends.get(&(id, l)).is_some_and(|t| now < *t) {
+            if !serves(self.arch(l)).contains(&g) || !self.land.stands(l) || !self.is_let_in(id, l) || self.dead_ends.get(&(id, l)).is_some_and(|t| now < *t) {
                 continue;
             }
             let firm = h.firm(now);
@@ -1339,7 +1339,7 @@ impl Society {
         }
         let nose = 0.03 + 0.03 * new.max(-0.8) + 0.07 * bored;
         if best.is_none_or(|b| b.0 < -1.1) || self.rng.chance(nose) {
-            if let Some(l) = self.look_for(id, g) {
+            if let Some(l) = self.look_for(id, g).filter(|l| self.is_let_in(id, *l)) {
                 return Some(l);
             }
         }

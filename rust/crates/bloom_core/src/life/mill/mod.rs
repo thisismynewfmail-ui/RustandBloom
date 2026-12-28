@@ -12,7 +12,7 @@
 //! * `victims.rs`: what goes on in those it is done to, what they do about it, and what stays with them;
 //! * `crew.rs`, `taste.rs`: those who work there, and how they come to do the one thing and not the other;
 //! * `desk.rs`, `shop.rs`: the two counters upstairs, for the player and for everybody else;
-//! * `talk.rs`, `words.rs`: who says what, and the words.
+//! * `talk.rs`, `ask.rs`, `words.rs`: who says what, what the player can say to them, and the words.
 //!
 //! What is drawn is worked out from here and never the other way round. Nothing depends on whether anybody is looking.
 
@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 pub mod look;
+pub mod ask;
 pub mod crew;
 pub mod desk;
 pub mod shop;
@@ -35,6 +36,8 @@ pub mod talk;
 pub mod taste;
 pub mod victims;
 pub mod words;
+#[cfg(test)]
+mod lives;
 
 pub(super) type Place = (u16, u16);
 

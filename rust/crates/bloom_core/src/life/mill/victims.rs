@@ -338,7 +338,7 @@ impl Society {
     /// One of them does what they would do. Says what that was.
     pub(in crate::life) fn a_turn(&mut self, l: Place, g: &bloom_mill::flow::Graph, id: Id, a: &About, r: &mut Rng) -> Option<Does> {
         let now = self.clock.t;
-        let dear = self.dearest(id, l);
+        let dear = self.dearest_of(id, l);
         let m = self.works.mills.at_mut(l)?;
         let i = m.inside_mut(id, now);
         if i.dear == 0 { i.dear = dear; }
@@ -451,7 +451,7 @@ impl Society {
         t.last = now;
     }
     /// Whom somebody would like told: whoever it is that they like best, and who would mind; not whoever signed.
-    pub(in crate::life) fn dearest(&self, id: Id, l: Place) -> Id {
+    pub(in crate::life) fn dearest_of(&self, id: Id, l: Place) -> Id {
         let by = self.works.mills.at(l).and_then(|m| m.lots.iter().rev().find(|t| t.who == id)).map_or(0, |t| t.by);
         let q = self.p(id);
         let worth = |t: &crate::life::person::Tie| t.like + 0.4 * t.known + 0.3 * t.trust;
@@ -575,7 +575,7 @@ impl Society {
         let Some(tok) = m.token_of(id) else { return };
         let on_the_rail = m.works.flow.along(tok).is_some_and(|(t, _)| g.ways[t as usize].kind == Kind::Rail);
         let d = self.p(id).droid.as_deref();
-        let walks = d.is_some_and(|d| d.gear().legs() && d.has(crate::droid::Seat::LegL) && d.has(crate::droid::Seat::LegR) || d.is_some_and(|d| d.gear().rolls()));
+        let walks = d.is_some_and(|d| d.gear().rolls() || d.gear().legs() && d.has(crate::droid::Seat::LegL) && d.has(crate::droid::Seat::LegR));
         if !on_the_rail || !walks || a.fires || self.live.contains(&id) { return; }
         let whispered = m.inside(id).is_some_and(|i| i.whispered);
         let nerve = self.p(id).nature().temper.neuro;

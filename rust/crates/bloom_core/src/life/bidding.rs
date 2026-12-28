@@ -460,6 +460,7 @@ impl Stage {
                 format!("fitted into {thing}{}", house().map_or(", out in the street".into(), |h| format!(", at {h}")))
             }
             Berth::Rig(..) => "on top of something that goes about".into(),
+            Berth::Line(..) => self.soc.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
             Berth::Free if d.go() == Go::Not => "lying there".into(),
             Berth::Free => String::new(),
         }

@@ -8,7 +8,7 @@
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe|gullet
 //!   mill time                   how long it takes to work out where everything is
-//!   mill cube out.png [doll=nan,labor] [has=63,15,3,1] [size=300x300] [yaw=30] [k=0,0.4,0.8,1]    what the cube makes of somebody, from outside to shut
+//!   mill cube out.png [doll=nan,labor] [has=63,15,3,1] [size=300x300] [yaw=30] [k=0,0.4,0.8,1] [side=0.5 | plate=1 | strips=1] [seed=7] [fov=34]    what the cube makes of somebody, from outside to shut
 //!   mill all out.png [ids..] [cols=7] [size=300x260] [at=0.4] [option=0] [house=0] [idle=1]    every machine side by side
 //!   mill check [station]        what is wrong with them
 //!
@@ -41,6 +41,8 @@ struct Stage<'a> {
     /// whoever is in it besides, if several are at once: the second, the third, and round again
     crew: Vec<Doll>,
     far: std::sync::OnceLock<bloom_mill::squash::Far>,
+    /// whoever has been pressed in it, once the walls have shut: as they will be from then on
+    baled: std::sync::OnceLock<Rig>,
     shows_user: bool,
     /// the rail of the Line, where it passes through
     rails: Vec<Rig>,
@@ -63,6 +65,16 @@ impl Stage<'_> {
             let ball = bloom_mill::squash::folded(&self.figure.build, b.has, h.seat);
             bloom_mill::squash::Press::measure(&c, &d.corners(&ball))
         }).clone()
+    }
+    /// Pressed for good, wherever the block is just now.
+    fn baled(&self, d: &Doll, has: u8, seat: Affine3A, c: &bloom_mill::body::Crush) -> Rig {
+        let mut r = self.baled.get_or_init(|| {
+            let ball = bloom_mill::squash::folded(&self.figure.build, has, c.room.inverse() * seat);
+            let flat = self.far().shut.max_element() > 1.5;
+            d.baled(&ball, self.far().shut, if flat { bloom_mill::bale::Form::Plate } else { bloom_mill::bale::Form::Block }, 7)
+        }).clone();
+        for v in &mut r.verts { (v.p, v.n) = (c.room.transform_point3(v.p), c.room.transform_vector3(v.n)); }
+        r
     }
     /// The heads in their places, and whoever uses it.
     fn company(&self, f: &Frame, held: &[Held], t: f32) -> Vec<Body> {
@@ -96,15 +108,10 @@ impl Stage<'_> {
 
 /// Somebody who was pressed long ago, about the middle of what they are now: their corners, their colours.
 fn block(d: &Doll, has: u8, half: f32, at: Affine3A) -> Rig {
-    use bloom_mill::squash::*;
-    let ball = folded(&d.figure.build, has, Affine3A::from_translation(Vec3::Y * 0.35));
-    let pts = d.corners(&ball);
-    let (mid, h) = room(pts.iter().copied());
-    let now = Vec3::splat(half).min(h * 1.01);
-    let shut = Press { room: Affine3A::from_translation(mid), from: h * 1.01, now, fill: 0.0, seed: 7, far: None };
-    let far = Far::of(pts.iter().map(|p| shut.inside(*p - mid) / now));
-    let press = Press { fill: 1.0, far: Some(far), ..shut };
-    d.rig(&ball, Some(&|p| at.transform_point3((press.at(p) - mid) * (half / now))))
+    let ball = bloom_mill::squash::folded(&d.figure.build, has, Affine3A::from_translation(Vec3::Y * 0.35));
+    let mut r = d.baled(&ball, Vec3::splat(half), bloom_mill::bale::Form::Block, 7);
+    for v in &mut r.verts { (v.p, v.n) = (at.transform_point3(v.p), at.transform_vector3(v.n)); }
+    r
 }
 /// The rail that the house brings to whatever has a dock.
 fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
@@ -148,6 +155,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
                 match doll { Some(d) => { let mut r = d.rig_with(&q, fist, None); if part == bloom_mill::body::Part::Head { d.masked(&mut r, &h.mask); } dolls.push(r) } None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&q)) }
             }
             match (doll, &h.crush) {
+                (Some(d), Some(c)) if c.fill > 0.999 && c.nip.is_none() && c.heat <= 0.0 => dolls.push(st.baled(d, b.has, h.seat, c)),
                 (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
                 // (what is done to their face is seen here as well)
                 (Some(_), None) => { let d = st.nth(doll, i).expect("there is one"); let mut r = d.rig_with(&b, fist, None); d.faced(&mut r, &b, h); burns.push((dolls.len(), h.mask.power.unwrap_or(1.0))); dolls.push(r); }
@@ -250,7 +258,7 @@ fn main() {
             let by = (Affine3A::from_translation(Vec3::new(n("ux", 0.0), 0.0, n("uz", 0.0))) * check::before(m), Vec3::new(n("walk", 0.0), 0.0, 0.0));
             let shows_user = n("user", 0.0) > 0.5;
             let crew: Vec<Doll> = o.get("crew").map(|v| v.split(',').filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect()).unwrap_or_default();
-            let st = Stage { crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default() };
+            let st = Stage { crew, rig, spec, heads, now, job, by, shows_user, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
@@ -309,7 +317,7 @@ fn main() {
                 let now = Now { rate: 1.0, eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() };
                 let rails = rails(&rig, spec.house);
                 let fine = doll.as_ref().map(|d| d.finer(0.05));
-                let st = Stage { crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
+                let st = Stage { crew: vec![], rig, spec, heads: vec![], now, make: m, score, figure, fine, rails, far: Default::default(), baled: Default::default(), by: (Affine3A::from_translation(Vec3::new(0.0, 0.9, -2.0)), Vec3::new(0.0, 1.2, -1.5)), job, shows_user: false };
                 let eye = Eye { fov: 45.0, ..Eye::round(Vec3::new(0.0, m.view[0], 0.0), m.view[1], m.view[2], m.view[3] * n("far", 1.0)) };
                 let room = if o.get("light") == Some(&"plain") { Room::plain() } else { Room::works() };
                 let (mut q, _) = moment(&st, &doll, t, w, h, &eye, &room, false, false);
@@ -371,21 +379,29 @@ fn main() {
             for (r, (d, hs)) in dolls.iter().flat_map(|d| has.iter().map(move |h| (d, h))).enumerate() {
                 let doll = Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()))).expect("no such doll").finer(0.035);
                 let has: u8 = hs.parse().unwrap();
-                let seat = Affine3A::from_translation(Vec3::Y * 0.35);
-                let ball = bloom_mill::squash::folded(&doll.figure.build, has, seat);
-                let pts = doll.corners(&ball);
+                let flat = o.contains_key("plate") || o.contains_key("strips");
+                let lying = if flat {
+                    use bloom_mill::body::J;
+                    Figure { has, ..doll.figure.clone() }.pose(&Held { seat: Affine3A::from_translation(Vec3::Y * 0.8), pins: vec![(J::WristL, Vec3::new(-0.5, 0.75, 0.0), 1.0), (J::WristR, Vec3::new(0.5, 0.75, 0.0), 1.0)], ..Default::default() }, 0.0)
+                } else {
+                    bloom_mill::squash::folded(&doll.figure.build, has, Affine3A::from_translation(Vec3::Y * 0.35))
+                };
+                let form = if flat { bloom_mill::bale::Form::Plate } else { bloom_mill::bale::Form::Block };
+                let pts = doll.corners(&lying);
                 let (mid, half) = bloom_mill::squash::room(pts.iter().copied());
-                let side = o.get("side").and_then(|s| s.parse().ok()).unwrap_or_else(|| bloom_mill::squash::cube(half)) * 0.5;
-                println!("{d} {has}: folded {:.2} x {:.2} x {:.2}, a cube of {:.2}", half.x * 2.0, half.y * 2.0, half.z * 2.0, side * 2.0);
-                let shut = bloom_mill::squash::Press { room: Affine3A::from_translation(mid), from: half * 1.01, now: Vec3::splat(side).min(half * 1.01), fill: 0.0, seed: 7, far: None };
-                let far = bloom_mill::squash::Far::of(pts.iter().map(|p| shut.inside(*p - mid) / shut.now));
+                let (side, seed) = (n("side", 0.5) * 0.5, n("seed", 7.0) as u64);
+                let shut = if flat { Vec3::new(9.0, 9.0, 0.0125) } else { Vec3::splat(side) };
+                let side = if flat { half.max_element() * 0.8 } else { side };
+                println!("{d} {has}: folded {:.2} x {:.2} x {:.2}", half.x * 2.0, half.y * 2.0, half.z * 2.0);
+                let far = bloom_mill::squash::Far::of(pts.iter().map(|p| *p - mid)).into(shut);
+                let done = if o.contains_key("strips") { doll.stripped(&lying, seed) } else { doll.baled(&lying, shut, form, seed) };
                 for (c, k) in ks.iter().enumerate() {
                     let k: f32 = k.parse().unwrap();
-                    let from = half * 1.01;
-                    let press = bloom_mill::squash::Press { now: from.lerp(Vec3::splat(side).min(from), (k / 0.75).min(1.0)), fill: ((k - 0.6) / 0.4).clamp(0.0, 1.0), far: Some(far.clone()), ..shut.clone() };
-                    let shown = doll.rig(&ball, (k > 0.0).then_some(&(|p: Vec3| press.at(p)) as &dyn Fn(Vec3) -> Vec3));
+                    let press = bloom_mill::squash::Press { room: Affine3A::from_translation(mid), ..bloom_mill::squash::Press::on(&far, far.half.lerp(shut, (k / 0.75).min(1.0)), ((k - 0.75) / 0.25).clamp(0.0, 1.0), seed) };
+                    let mid = if k < 1.0 { mid } else { Vec3::ZERO };
+                    let shown = if k < 1.0 { doll.rig(&lying, (k > 0.0).then_some(&(|p: Vec3| press.at(p)) as &dyn Fn(Vec3) -> Vec3)) } else { done.clone() };
                     let one = Frame { bones: vec![Affine3A::IDENTITY], ..Default::default() };
-                    let eye = Eye { fov: 34.0, ..Eye::round(mid, n("yaw", 24.0) + if c >= 4 { (c - 3) as f32 * 95.0 } else { 0.0 }, 22.0, 1.75 * (side / 0.25).max(1.0)) };
+                    let eye = Eye { fov: n("fov", 34.0), ..Eye::round(mid, n("yaw", 24.0) + if c >= 4 { (c - 3) as f32 * 95.0 } else { 0.0 }, 22.0, 1.75 * (side / 0.25).max(1.0)) };
                     let room = Room { floor: false, haze: ([0.02, 0.012, 0.008], 0.0), ..Room::plain() };
                     out.stamp(&picture(w * 2, h * 2, &eye, &room, &Scene { rigs: vec![(&shown, &one, Affine3A::IDENTITY, &[], &[])], loose: vec![], motes: vec![] }).half(), c as i32 * w, r as i32 * h);
                 }

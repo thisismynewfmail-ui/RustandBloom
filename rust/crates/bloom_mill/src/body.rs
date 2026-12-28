@@ -111,6 +111,9 @@ pub struct Held {
     pub block: f32,
     /// what is being done to their face
     pub mask: Mask,
+    /// they are nobody, but a casting in the shape of the first of those in it, as far as these parts go (`Part::bit`), and so hot, 0 cold .. 1 white; below nought nothing has
+    /// been poured yet, and nothing is to be seen ([`crate::score::Score::casting`])
+    pub iron: Option<(u8, f32)>,
     /// how far their hands are shut, left and right, 0 open .. 1 a fist; `None`: as they like
     pub fist: [Option<f32>; 2],
     /// parts in which nothing hears them any more (`Part::bit`): those hang, whatever the rest of them does
@@ -156,6 +159,10 @@ pub struct Crush {
     /// how hot, 0..1, and up to which height of the chamber it has run
     pub heat: f32,
     pub line: f32,
+    /// rolls: whatever has gone through is still there below them, as flat as they stand (jaws eat it)
+    pub through: bool,
+    /// and they have teeth: it hangs down in ribbons so broad, metres; nought for none
+    pub torn: f32,
 }
 
 /// Where somebody's joints are when they stand with their arms down, in metres, feet at nought.

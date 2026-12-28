@@ -11,6 +11,8 @@ global uniform vec4 hearth_far;   // how far each is felt; all nought: there are
 global uniform vec4 hearth_power; // 1 a furnace mouth that a man could walk into
 global uniform vec4 hearth_lo;    // the corners of the hall they are in: outside of it nobody knows of them. w: how much of the first one's light a real lamp gives, with shadows
 global uniform vec4 hearth_hi;    // w: how much soot there is in the air, to the metre
+global uniform vec4 hearth_shaft; // x, z of two corners: over the slab only whoever stands in the shaft sees the fires, and a few metres round it less and less
+global uniform vec4 hearth_slab;  // x: how high that slab is
 global uniform float works_clock; // seconds, for everything that flies, creeps and drifts in there: it stands still when the world does
 
 // A furnace, near by and far off: the red carries farther.
@@ -28,12 +30,19 @@ bool by_the_fire(vec3 w) {
 	return hearth_far.x > 0.0 && all(greaterThan(w, hearth_lo.xyz - 0.3)) && all(lessThan(w, hearth_hi.xyz + 0.3));
 }
 
+// They burn at the bottom of a house with floors: how much of them there is to be seen from here. (Only the game has that; a picture of one machine has no floors.)
+float from_below(vec3 w) {
+	if (w.y < hearth_slab.x) return 1.0;
+	vec2 off = max(max(hearth_shaft.xy - w.xz, w.xz - hearth_shaft.zw), vec2(0.0));
+	return 1.0 - smoothstep(0.0, 4.5, length(off));
+}
+
 // The flood of a cell, as much of it as there is just now. (Only what is warm wavers; a cold lamp beside it does not.)
 vec3 kindle(vec3 l, vec3 w) {
 	if (!by_the_fire(w)) return l;
 	vec4 d = vec4(distance(w, hearth_a.xyz), distance(w, hearth_b.xyz), distance(w, hearth_c.xyz), distance(w, hearth_d.xyz));
 	vec4 far = max(hearth_far, vec4(0.01));
-	vec4 k = 1.0 - smoothstep(far * 0.25, far * 0.60, d);
+	vec4 k = (1.0 - smoothstep(far * 0.25, far * 0.60, d)) * from_below(w);
 	vec4 g = 1.0 + (vec4(hearth_a.w, hearth_b.w, hearth_c.w, hearth_d.w) - 1.0) * k;
 	return min(l * (1.0 + (g.x * g.y * g.z * g.w - 1.0) * clamp((l.r - l.b) * 3.0, 0.0, 1.0)), vec3(1.2));
 }
@@ -47,6 +56,7 @@ vec3 fire_on(vec3 w, vec3 n) {
 	vec4 q = r / max(hearth_far, vec4(0.01));
 	vec4 k = max(1.0 - q, vec4(0.0));
 	vec4 much = hearth_power * vec4(hearth_a.w, hearth_b.w, hearth_c.w, hearth_d.w) * k * k / (0.35 + 0.16 * r) * (max(side, vec4(0.0)) * 0.88 + 0.12 * (1.0 + min(side, vec4(0.0))));
+	much *= from_below(w);
 	much.x *= 1.0 - hearth_lo.w;
 	float all_ = dot(much, vec4(1.0));
 	return all_ * mix(FIRE_NEAR, FIRE_AFAR, dot(much, min(q * 1.6, vec4(1.0))) / max(all_, 1e-5));
@@ -61,5 +71,5 @@ vec3 glint(vec3 w, vec3 n, vec3 look, float polish, float grain) {
 	vec4 r = sqrt(vec4(dot(a, a), dot(b, b), dot(c, c), dot(d, d)));
 	vec4 s = pow(max(vec4(dot(back, a), dot(back, b), dot(back, c), dot(back, d)) / max(r, vec4(0.05)), vec4(0.0)), vec4(10.0 + 34.0 * polish));
 	s = floor(s * 3.0 + 0.9 * grain) / 3.0 * max(1.0 - r / max(hearth_far, vec4(0.01)), vec4(0.0)) * hearth_power * vec4(hearth_a.w, hearth_b.w, hearth_c.w, hearth_d.w);
-	return dot(s, vec4(1.0)) * polish * polish * 1.1 * mix(FIRE_NEAR, FIRE_AFAR, 0.3);
+	return dot(s, vec4(from_below(w))) * polish * polish * 1.1 * mix(FIRE_NEAR, FIRE_AFAR, 0.3);
 }

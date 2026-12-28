@@ -122,6 +122,7 @@ impl Society {
             Berth::Held(w) => format!("in the hands of {}: {whole}", if w == PLAYER { "you".into() } else { self.p(w).given.clone() }).replace("the hands of you", "your hands"),
             Berth::Bagged(w) => format!("in {} bag, where it is dark", if w == PLAYER { "your".to_string() } else { format!("{}'s", self.p(w).given) }),
             Berth::Rig(v, _) => format!("on {}: {whole}", self.fleet.get(v).map_or("something with wheels".to_string(), |v| if v.owner == PLAYER { format!("your {}", v.spec().name) } else { format!("somebody's {}", v.spec().name) })),
+            Berth::Line(..) => self.where_it_hangs(id).unwrap_or_else(|| "in the scrap works".into()),
             Berth::Free => {
                 let l = self.land.lot_at(q.at[0].floor() as i32, q.at[2].floor() as i32);
                 let home = l.is_some() && l == q.home.map(|h| (h.town, h.lot));
@@ -174,7 +175,7 @@ impl Society {
         let l = self.land.lot_at(at[0].floor() as i32, at[2].floor() as i32);
         let folk: Vec<Id> = l.map(|l| self.present(l).filter(|i| *i != id && !self.p(*i).prone()).take(6).collect()).unwrap_or_default();
         let busy = match (berth, l) {
-            (Berth::Bagged(_), _) => 0.0,
+            (Berth::Bagged(_) | Berth::Line(..), _) => 0.0,
             (Berth::Held(_), _) => 1.0,
             (Berth::Rig(..), _) => 0.6,
             (_, Some(_)) => (folk.len() as f32 * 0.35).min(1.2),

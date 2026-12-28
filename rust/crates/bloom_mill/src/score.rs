@@ -297,6 +297,8 @@ struct CrushPart {
     nip: Option<(Track, f32)>,
     heat: Track,
     line: Track,
+    through: bool,
+    torn: f32,
 }
 #[derive(Clone, Debug, Default)]
 struct HoldPart {
@@ -310,6 +312,8 @@ struct HoldPart {
     neck: bool,
     /// a block: `seat` is its middle
     block: f32,
+    /// nobody: a casting of the first of them, of such parts, and how hot it is
+    iron: Option<(u8, Track)>,
     mask: MaskPart,
     fist: [Vec<(f32, f32, Option<f32>)>; 2],
     numb: Vec<(f32, Part, bool)>,
@@ -739,6 +743,7 @@ impl Score {
     /// From then on they have a floor under their feet, so high as that place is: a foot that is pinned close to it stands on it, flat. `None`: there is nothing under them
     /// any more, and their feet hang.
     pub fn floor(&mut self, who: u8, t: f32, at: Option<Spot>) {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
         self.holds[who as usize].floor.push((t, at));
     }
     /// One of their joints is held fast there, from `t` on, or let go (`firm` 0).
@@ -782,7 +787,7 @@ impl Score {
     /// same numbers into the parts that are seen.
     pub fn chamber(&mut self, who: u8, t: f32, room: Spot, turn: Quat, half: [f32; 3]) {
         let still = |v: f32| Track(vec![Key { t: 0.0, v, e: Ease::Line }]);
-        self.holds[who as usize].crush = Some(CrushPart { t, room: vec![Key { t: 0.0, v: (room, turn), e: Ease::Line }], from: half.into(), walls: half.map(still), fill: still(0.0), nip: None, heat: still(0.0), line: still(-9.0) });
+        self.holds[who as usize].crush = Some(CrushPart { t, room: vec![Key { t: 0.0, v: (room, turn), e: Ease::Line }], from: half.into(), walls: half.map(still), fill: still(0.0), nip: None, heat: still(0.0), line: still(-9.0), through: false, torn: 0.0 });
     }
     /// Whoever has been pressed is moved, block and all: the room they were pressed in goes there, and they with it.
     pub fn moves_room(&mut self, who: u8, t: f32, long: f32, to: Spot, turn: Quat, e: Ease) -> f32 {
@@ -816,6 +821,18 @@ impl Score {
     /// The walls are jaws or rolls: at the height `nip` of the chamber they are as near as [`Score::wall`] says, and stand open above it by so much for every metre.
     pub fn jaws(&mut self, who: u8, nip: f32, slope: f32) {
         if let Some(c) = &mut self.holds[who as usize].crush { c.nip = Some((Track(vec![Key { t: 0.0, v: nip, e: Ease::Line }]), slope)); }
+    }
+    /// They are rolls: whatever has gone through is still there below them, as flat as they stand. `torn`: they have teeth, and it hangs down in ribbons so broad, metres
+    /// (0: in one piece).
+    pub fn rolls(&mut self, who: u8, nip: f32, slope: f32, torn: f32) {
+        self.jaws(who, nip, slope);
+        if let Some(c) = &mut self.holds[who as usize].crush { (c.through, c.torn) = (true, torn); }
+    }
+    /// Half as wide, high and deep as the chamber is when all its walls have shut: as large is what comes out of it (`droid::pressed::Pressed::size`). A wall that never
+    /// moves stands as it did.
+    pub fn shut(&self, who: u8) -> Option<Vec3> {
+        let c = self.holds.get(who as usize)?.crush.as_ref()?;
+        Some(Vec3::from_array([0, 1, 2].map(|i| c.walls[i].0.iter().map(|k| k.v).fold(f32::MAX, f32::min))))
     }
     /// The nip is at another height of the chamber from then on: down with whoever slips deeper while the jaws stand open, and back again with the bite, so that it is the bite that
     /// presses them; or up over their head, and all of them is through.
@@ -1069,10 +1086,11 @@ impl Score {
                     Some(b) => { let m = b.e.at((t - c.room[k - 1].t) / (b.t - c.room[k - 1].t).max(1e-4)); let b = one(b.v); (a.0.slerp(b.0, m), a.1.lerp(b.1, m)) }
                     None => a,
                 };
-                out.crush = Some(Crush { room: glam::Affine3A::from_rotation_translation(q, p), from: c.from, now: Vec3::new(c.walls[0].at(t), c.walls[1].at(t), c.walls[2].at(t)), fill: c.fill.at(t), nip: c.nip.as_ref().map(|n| (n.0.at(t), n.1)), heat: c.heat.at(t), line: c.line.at(t) });
+                out.crush = Some(Crush { room: glam::Affine3A::from_rotation_translation(q, p), from: c.from, now: Vec3::new(c.walls[0].at(t), c.walls[1].at(t), c.walls[2].at(t)), fill: c.fill.at(t), nip: c.nip.as_ref().map(|n| (n.0.at(t), n.1)), heat: c.heat.at(t), line: c.line.at(t), through: c.through, torn: c.torn });
             }
             out.neck = h.neck;
             out.block = h.block;
+            out.iron = h.iron.as_ref().map(|i| (i.0, i.1.at(t)));
             out.fist = [thread(&h.fist[0], t), thread(&h.fist[1], t)];
             for (_, p, gone) in h.numb.iter().take_while(|n| n.0 <= t) { if *gone { out.numb |= p.bit() } else { out.numb &= !p.bit() } }
             out.floor = h.floor.iter().rev().find(|f| f.0 <= t).and_then(|f| f.1).map(|s| at(s).translation.y);
@@ -1087,6 +1105,21 @@ impl Score {
             out.sees = if k > 0 { h.sees[k - 1].v.map(|s| at(s).translation.into()) } else { None };
             out
         }).collect()
+    }
+}
+
+// ---- castings (`station/book.rs`)
+impl Score {
+    /// Whoever comes after them all, `who`, is nobody: a casting in iron, in the shape of the first of them, with only such parts of them as `has` says (`Part::bit`), standing however
+    /// it is held. It is not there before it [`Score::glows`]; and it is alive in no way.
+    pub fn casting(&mut self, who: u8, has: u8) {
+        while self.holds.len() <= who as usize { self.holds.push(HoldPart::default()); }
+        self.holds[who as usize].iron = Some((has, Track(vec![Key { t: 0.0, v: -1.0, e: Ease::Line }])));
+    }
+    /// So hot is it from then on: 0 cold .. 1 white. Below nought it is gone again.
+    pub fn glows(&mut self, who: u8, t: f32, long: f32, heat: f32) {
+        if let Some((_, k)) = &mut self.holds[who as usize].iron { k.go(t, long, heat, Ease::Line); }
+        self.until(t + long);
     }
 }
 

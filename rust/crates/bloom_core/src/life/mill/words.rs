@@ -155,6 +155,39 @@ HANGING: Victim {
         Proud "{know}. I tell you that for nothing. I don't trade.";
         Pleads "I know something. Would that help? {know}. Is that the sort of thing?";
     }
+    // asked what they know, and it is nothing
+    "nothing" {
+        Any "Nothing that anybody would pay for. I was always told that I was discreet." "I know where the spoons are. I don't suppose that's any use to you.";
+        Bargains "Not that one. I'd need to think. Give me until the next floor.";
+        Proud "I know a good deal. I don't know anything that I would say.";
+        Numb "I used to.";
+        Talks "I know how eleven people like their eggs. It isn't that sort of thing, is it?";
+    }
+    // somebody has said that they will get them out
+    "promise" {
+        Any "Do you mean now? Now would be good." "Say which hook. Say it back to me, so that I know that you know." "You needn't. It's very kind. When?";
+        Pleads "Don't say it if you don't mean it. No. Say it. Say it anyway.";
+        Fights "Then stop talking, and start with the left.";
+        Talks "People do say that. I say it to the ones behind me. It helps, I think.";
+        Proud "I shan't hold you to it. I should like you to know that I heard it.";
+        Numb "If you like.";
+        Warns "Not from there. They can see you from there. From behind the lamp.";
+        Bargains "I'd not forget it. I don't forget anything. That's what's wrong with me.";
+    }
+    // and who the others are
+    "others" {
+        Any "There's {others}. There were more, this {day}." "{others}. I've got them all in order. I can do it backwards.";
+        Proud "{others}. I should like it to be known that they were here.";
+        Numb "{others}.";
+    }
+    "no others" {
+        Any "I don't know any of them. I didn't like to ask." "They don't put us together for long enough.";
+    }
+    "nobody" {
+        Any "There isn't anybody. That's all right. It makes it simpler." "I've been thinking who. Isn't that funny? I can't think who.";
+        Proud "Nobody who would wish to hear it from a stranger.";
+        Numb "There was. I think that there was.";
+    }
     // one of the cuffs has not shut
     "cuff" {
         Any "Don't look at my hand. Look at my face. The left one isn't shut." "It gave. Did you see? It gave.";
@@ -392,6 +425,47 @@ CREW: Staff {
         Sour "Not that one. I had that one's cousin on Ashday. Get somebody else.";
         Any "It's stuck. Give it a minute.";
     }
+    // where is so-and-so?
+    "asked" {
+        Exact "Lot {no}. {state}. It is all written down. One need only ask.";
+        Fond "{name}? Oh, I know {name}. {state}. Shall I keep that one back for you?";
+        Sour "Upstairs. Ask upstairs.";
+        Soft "Don't say the name so loud. {state}. They come round. Stand by the stairs, and wait.";
+        Keen "{name}! That's a good one! {state}!";
+    }
+    "asked, gone" {
+        Exact "Lot {no} is closed.";
+        Fond "Ah. No. That was a lovely one.";
+        Sour "You're late.";
+        Soft "I'm sorry. I looked, and I'm sorry.";
+        Keen "You should have come before! You should have seen it!";
+    }
+    // let that one be
+    "spare" {
+        Exact "On what grounds? There's a form. It's upstairs, and it's in triplicate.";
+        Fond "But look at it. It would be a pity not to.";
+        Sour "And then what do I do till the hooter?";
+        Soft "Give me a minute. Look at something else. Look over there.";
+        Keen "Let it be what?";
+    }
+    "spared" {
+        Any "Written down wrong. It happens. K. You never saw me.";
+        Soft "There. It says K now. They only ever look at the zinc.";
+        Sour "Five's five. It's a K. For all I know it always was one.";
+    }
+    // do they like it?
+    "like" {
+        Exact "The question is not on the sheet." "It is done correctly here. There are not many places where one can say that.";
+        Fond "I love it. I love every one of them. You should see their faces when they've understood it.";
+        Sour "It's inside.";
+        Soft "No.";
+        Keen "I was in a box before this! In a BOX! Now look at me!";
+    }
+    // is there a way out?
+    "door" {
+        Soft "Behind the washing. There's a small door, and nobody's shut it since the spring. Not with that light on.";
+        Any "There's the way that you came. Everybody else goes down.";
+    }
     "hurry" {
         Exact "We are four behind.";
         Fond "What a pity. No time to do it properly.";
@@ -439,6 +513,9 @@ OWNERS: Watcher {
     "copy" { Any "I want another. The same. So that there's one if anything happens to this one." "Will it know that it isn't? The other one, I mean. Will it know?"; }
     "arm" { Any "Have you got a left? About so long. It needn't match." "It's for the one at home. {they} does the washing up with one."; }
     "window" { Any "I only came in out of the rain." "That one blinked." "Are they all on?" "One doesn't like to look. One does, though."; }
+    // somebody has come with a word from down there
+    "word.goes" { Any "Where? Where is that? No. I know where it is. I'll get my coat." "They said that it was the knee. Who told you? Never mind. When do they shut?" "Say that again. Say what they said. I'm going down there now."; }
+    "word.not" { Any "I see. Thank you for coming out all this way. It's only that there's nothing that I can do." "I'd wondered. One does wonder. Would you say that I, no. Don't say anything."; }
     "tip" { Any "Would you see that {they} goes near the front? {they} feels the cold." "Here. Off, before the fire. You'll see to it? You'll see to it yourself?"; }
 }
 // and what is said to that by whoever has been brought
@@ -514,6 +591,37 @@ KEEPERS: Staff {
         Sour "Look with your eyes." "No, I don't know whose. Does it say? Then it doesn't say.";
         Soft "If you're only looking, would you talk to them a bit? They do like it.";
         Keen "Two for one on right legs! It's the time of year!";
+    }
+    "nobody" {
+        Exact "Nobody of that name has come over these scales. I should have written it down.";
+        Fond "No. Nobody like that. I'd have remembered.";
+        Sour "Not here. Try the river.";
+        Soft "No. No, they've not been here. Isn't that good? That's good.";
+        Keen "Not yet!";
+    }
+    // it has been paid for, and they are called up
+    "called up" {
+        Exact "Thank you. They will come up over those scales when the Line has brought them round. That may be tonight.";
+        Fond "There. I've rung down. Somebody will be so surprised.";
+        Sour "Paid. Sit there. Or don't. It takes as long as it takes.";
+        Soft "I've rung. I've rung twice. Do sit down.";
+        Keen "All done! We hardly ever get to ring that bell!";
+    }
+    "poor" {
+        Any "That's what it costs. We don't do it on account." "I'm sorry. It has to be the whole of it.";
+        Sour "Come back with the rest of it. Don't be long.";
+    }
+    "appeal" {
+        Exact "Form nine. Name, number, grounds. It's read out to them, down there. They may say something.";
+        Any "You can object. It's three copies. I'll be honest with you: I've never seen the third one again.";
+    }
+    "appeal heard" {
+        Any "Well, I never. Three days. That's what it says. They've stopped it for three days.";
+        Exact "Granted, for three days. After that it is as it was.";
+    }
+    "appeal not" {
+        Any "Noted. It says 'noted'. That's a no.";
+        Soft "It came back. I'm sorry. It's come back already.";
     }
     "minor" {
         Any "How old are you? Then you're not coming in. Go home, and don't stand at the fence." "Not under eighteen. Not to look, not to fetch your mum, not with a note.";

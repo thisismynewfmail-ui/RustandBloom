@@ -47,7 +47,7 @@ impl Stage {
                         v.push(Verb::Kick);
                     }
                 }
-                Berth::Rig(..) => v.push(Verb::Take),
+                Berth::Rig(..) | Berth::Line(..) => v.push(Verb::Take),
                 _ => {}
             }
             if d.price.is_some() {

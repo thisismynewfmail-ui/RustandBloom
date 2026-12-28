@@ -389,6 +389,13 @@ impl Society {
         // ---- and whoever used to come every day, and does not any more
         if let Some(m) = self.works.mills.at_mut(l) { m.guests.retain(|g| day - g.day < 30 || g.freed + g.took > 0); }
     }
+    /// Midnight in there. The fires do not go out, and nobody goes home; upstairs the shutters are down, and in a kitchen somewhere somebody cannot sleep.
+    pub(in crate::life) fn a_night_at_the_mill(&mut self, l: Place) {
+        if self.works.mills.at(l).is_none() { return; }
+        self.the_crew_by_night(l);
+        self.thinks_better_of_it(l);
+        self.a_day_in_the_store(l);
+    }
     fn leaves_the_crew(&mut self, l: Place, id: Id) {
         if let Some(m) = self.works.mills.at_mut(l) {
             m.crew.retain(|h| h.id != id);
@@ -452,7 +459,7 @@ impl Society {
     /// One of the few things that somebody can do who works there.
     pub(in crate::life) fn does_her_a_kindness(&mut self, l: Place, hand: Id, who: Id, what: Mercy) {
         let now = self.clock.t;
-        let dear = self.dearest(who, l);
+        let dear = self.dearest_of(who, l);
         let Some(m) = self.works.mills.at_mut(l) else { return };
         let tok = m.token_of(who);
         let i = m.inside_mut(who, now);

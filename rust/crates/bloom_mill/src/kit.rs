@@ -565,6 +565,7 @@ impl Bench {
     }
     /// A sheet thin as paper, seen from both sides: a corner of it above, one side along, one side down.
     pub fn sheet(&mut self, at: P3, along: P3, down: P3, m: Stuff) -> Cut<'_> {
+        if self.dry { return Cut { b: self, of: vec![] }; }
         let (o, a, d) = (v(at), v(along), v(down));
         self.lump([o, o + a, o + d, o + a + d]);
         let t = self.face([o, o + d, o + d + a, o + a], a.cross(-d).normalize_or(Vec3::X), m, true);

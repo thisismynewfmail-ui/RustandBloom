@@ -472,7 +472,7 @@ impl Her {
     /// The bud comes down so far, or goes up again.
     fn falls(&self, s: &mut Score, t: f32, secs: f32, by: f32, e: Ease) -> f32 {
         for (i, b) in self.draw.into_iter().enumerate() { s.go(b, Dof::Y, t, secs, -by * (i + 1) as f32 / 4.0, e); }
-        s.hum_to(t, secs, "arm.on.mill.cord", Spot::On(self.hood, Vec3::Y * 0.2), [0.30, 0.25], if by > 0.3 { [1.0, 0.8] } else { [0.8, 1.05] });
+        s.hum_to(t, secs, "arm.on.mill.winder", Spot::On(self.hood, Vec3::Y * 0.2), [0.30, 0.25], if by > 0.3 { [1.0, 0.8] } else { [0.8, 1.05] });
         s.go(self.hood, Dof::Y, t, secs, -by, e)
     }
     fn petal(&self, s: &mut Score, i: usize, t: f32, secs: f32, deg: f32, e: Ease) -> f32 {
@@ -550,7 +550,7 @@ impl Her {
     /// So many degrees of a turn, and what comes of it.
     fn turns(&self, s: &mut Score, key: &mut crate::score::Hand, x: f32, deg: f32, secs: f32) {
         s.roll(key, deg, secs, Ease::Hit);
-        s.sound(key.t + secs * 0.7, "arm.mill.key_turn", nape(x), 0.6, if deg.abs() < 60.0 { 1.25 } else { 1.0 });
+        s.sound(key.t + secs * 0.7, "arm.mill.keyturn", nape(x), 0.6, if deg.abs() < 60.0 { 1.25 } else { 1.0 });
         s.wait(key, secs);
     }
     /// It is drawn out again and goes home.
@@ -614,7 +614,7 @@ fn goes_out(s: &mut Score, rig: &Rig, t: f32, lids: f32, was: f32) {
     s.sees(0, t + 0.3, None);
     let a = s.dice.range(-5.0, 5.0f32).to_radians();
     s.perch(0, t + 0.12, 0.9, rig.at("robin.neck"), Quat::from_rotation_z(a) * Quat::from_rotation_x(-0.13), Ease::Soft);
-    s.hum_to(t, 1.2, "arm.on.mill.last", FACE, [0.5, 0.05], [1.0, 0.28]);
+    s.sound(t, "arm.mill.last", FACE, 0.6, s.dice.clone().range(0.94, 1.06));
 }
 /// And lit again: a flicker, both eyes not together; then they look for whoever they saw last.
 fn comes_on(s: &mut Score, rig: &Rig, t: f32, first: Spot) -> f32 {
@@ -752,6 +752,7 @@ fn good_night(s: &mut Score, rig: &Rig, h: &Her, j: &Job, t0: f32) -> (f32, Opti
     // (whoever fights counts ahead of her; and she has to begin again)
     let again = if s.dice.chance(j.fight * 0.45) && j.awake { s.dice.int(falls as i32 + 1, 8) as usize } else { 99 };
     let step = if fond { BEAT } else { BEAT * 0.5 };
+    if fond && s.dice.chance(0.6) { s.sound(t - 0.2, "arm.mill.lullaby", Spot::On(h.pend, Vec3::ZERO), 0.35, 1.0); }
     // (which petals shut first: from behind, from the one side, or here and there; the one before the face is the last)
     let mut order: Vec<usize> = (0..PETALS).filter(|i| *i != FRONT).collect();
     match s.dice.below(3) { 0 => order.sort_by_key(|i| (*i as i32 * 2 - 9).abs()), 1 => {} _ => s.dice.shuffle(&mut order) }
@@ -921,7 +922,7 @@ fn half_way(s: &mut Score, rig: &Rig, h: &Her, j: &Job, t0: f32) -> (f32, Option
     if s.dice.chance(0.35) {
         // ---- it hums on, behind the finger: another hair
         s.lips(0, key.t + 0.3, 0.2, Some(0.22));
-        s.hum(key.t + 0.3, 1.1, "arm.on.mill.hums", FACE, 0.25, 1.0);
+        s.sound(key.t + 0.3, "arm.mill.reed", FACE, 0.3, 0.8);
         s.say(key.t + 0.7, Voice::Head, "sorry");
         s.wait(&mut key, 1.2);
         h.turns(s, &mut key, x, 58.0, 0.14);
@@ -981,7 +982,7 @@ fn wakes(s: &mut Score, rig: &Rig, h: &Her, j: &Job, t0: f32) -> (f32, Option<[f
         on = key.t;
         for k in 0..4 { let q = on + 0.09 * k as f32; s.lamp(h.bulb, q, 0.02, [1.6, 0.1, 1.2, 0.0][k]); }
         s.fx(on, 0.35, Fx::Crackle, Spot::limb(J::Head, [0.0, 0.0, 0.0]), [0.0, 1.0, 0.0], 1.4);
-        s.sound(on, "arm.mill.crackle", FACE, 0.5, 1.0);
+        s.sound(on, "arm.mill.spark", FACE, 0.5, 1.0);
         if i + 1 < tries {
             // ---- nothing. A slap on the housing, with the flat of the hand, and once more
             s.wait(&mut key, 1.0);
@@ -1006,7 +1007,7 @@ fn wakes(s: &mut Score, rig: &Rig, h: &Her, j: &Job, t0: f32) -> (f32, Option<[f
     s.lamp(h.lamp, light - 0.1, 0.05, 2.0);
     s.lamp(h.lamp, light + 2.4, 1.2, 1.0);
     let open = h.opens(s, light, 38.0, 0.26, 0.0, Ease::Snap);
-    s.sound(light, "arm.mill.alarm", Spot::On(h.alarm, Vec3::ZERO), 0.7, 1.0);
+    s.sound(light, "arm.mill.threebells", Spot::On(h.alarm, Vec3::ZERO), 0.7, 1.9);
     for i in 0..22 { let q = light + 0.055 * i as f32; s.go(h.alarm, Dof::RZ, q, 0.05, if i == 21 { 0.0 } else if i % 2 == 0 { 5.0 } else { -5.0 }, Ease::Line); }
     let seen = comes_on(s, rig, on + 0.02, first);
     key.t = key.t.max(open);

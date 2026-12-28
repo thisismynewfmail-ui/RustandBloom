@@ -61,7 +61,7 @@ pub struct Haze {
 }
 impl Default for Haze {
     fn default() -> Haze {
-        Haze { lo: Vec3::splat(-1e3), hi: Vec3::splat(1e3), thick: 0.016, roof: 0.0, hangs: 5.0, hue: [0.046, 0.0156, 0.0016], glow: 8.0 }
+        Haze { lo: Vec3::splat(-1e3), hi: Vec3::splat(1e3), thick: 0.016, roof: 0.0, hangs: 5.0, hue: [0.020, 0.0066, 0.0007], glow: 10.0 }
     }
 }
 
@@ -155,16 +155,62 @@ pub fn through(c: [f32; 3], eye: Vec3, d: Vec3, far: f32, fires: &[(Hearth, f32)
         let near = (off2 + 0.5 + 0.5 * h.power).sqrt();
         let k = (1.0 - off2.sqrt() / h.reach).max(0.0);
         let along = (((b - t0) / near).atan() - ((a - t0) / near).atan()) / near;
-        let much = z.glow * z.thick * h.power * gain * along * k * k * (-z.thick * (t0.clamp(a, b) - a)).exp();
+        let much = z.glow * z.thick * h.power * gain * along * k * k * k * (-z.thick * (t0.clamp(a, b) - a)).exp();
         let far = (near / h.reach * 2.4).min(1.0);
         for i in 0..3 { sum[i] += much * (NEAR[i] + (AFAR[i] - NEAR[i]) * far); }
     }
     sum
 }
 
+/// A lamp in air that is full of soot: where, which way it shines, its colour, how strong, how far one sees of that, and how wide it is (the cosine of half its cone;
+/// -1 all round).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cone {
+    pub at: Vec3,
+    pub way: Vec3,
+    pub hue: [f32; 3],
+    pub power: f32,
+    pub reach: f32,
+    pub wide: f32,
+}
+impl Cone {
+    /// Round a lamp that sits on a machine and is felt so far: a halo no larger than a head, or nobody could see what it is there to show.
+    pub fn small(at: Vec3, hue: [f32; 3], reach: f32) -> Cone {
+        Cone { at, way: Vec3::NEG_Y, hue, power: 0.20, reach: (reach * 0.35).min(1.8), wide: -1.0 }
+    }
+    /// What one sees of it on a line from `eye` along `d` that ends after `far` metres, where there is so much soot to the metre: the same sum as round a fire
+    /// ([`through`]), and the cone by which side of the lamp the line goes past it. (`mill_halo.gdshader`)
+    pub fn seen(&self, eye: Vec3, d: Vec3, far: f32, thick: f32) -> [f32; 3] {
+        let h = self.at - eye;
+        let t0 = h.dot(d);
+        let off2 = (h.length_squared() - t0 * t0).max(0.0);
+        let off = off2.sqrt();
+        let (a, b) = ((t0 - self.reach).max(0.3), (t0 + self.reach).min(far));
+        if b <= a || off >= self.reach { return [0.0; 3]; }
+        let near = (off2 + 0.012).sqrt();
+        let along = (((b - t0) / near).atan() - ((a - t0) / near).atan()) / near;
+        let cone = if self.wide > -0.99 {
+            let past = eye + d * t0.clamp(a, b) - self.at;
+            let c = smooth(self.wide - 0.10, self.wide + 0.16, past.dot(self.way) / past.length().max(1e-3));
+            c + (1.0 - c) * (-off * 9.0).exp() + 0.06
+        } else { 1.0 };
+        let k = 1.0 - off / self.reach;
+        self.hue.map(|v| v * self.power * thick * 9.0 * along * k * k * cone)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Under a lamp that hangs in soot there is a cone of light, over it next to nothing; and a wall before it hides it.
+    #[test]
+    fn a_lamp_in_soot_has_a_cone() {
+        let c = Cone { at: Vec3::new(0.0, 6.0, 0.0), way: Vec3::NEG_Y, hue: [1.0, 0.7, 0.3], power: 1.0, reach: 6.0, wide: 0.55 };
+        let see = |y: f32, far: f32| { let eye = Vec3::new(0.0, 3.0, -9.0); c.seen(eye, (Vec3::new(0.0, y, 0.0) - eye).normalize(), far, 0.016)[0] };
+        assert!(see(4.5, 30.0) > 0.05 && see(4.5, 30.0) > see(7.5, 30.0) * 6.0, "{} {}", see(4.5, 30.0), see(7.5, 30.0));
+        assert_eq!(see(4.5, 2.0), 0.0);
+    }
 
     /// It wavers, but nobody would call it a lamp that is broken; with the door shut there is a quarter of it left; whoever cannot bear flicker sees none.
     #[test]

@@ -194,22 +194,26 @@ pub fn head_signal(m: &mut M, s: &Look, _: f32) {
     stand(m, [0.0, 2.045, 0.0], [0.330, 0.22, 0.225], w.case);
     stand(m, [0.0, 2.260, 0.0], [0.170, 0.10, 0.140], w.case);
 }
-
-/// For the drawing-room: three claws, a column of good wood, and the rods along which the glass goes up. The table turns, and is not here.
+/// The bell: three claws, a column that is open in the middle, so that one sees it breathe, and a table. Behind it a staff goes up with a small looking-glass on it, for the back of
+/// her head. (The glass, the lung, and the table that turns are the machine's.)
 pub fn head_bell(m: &mut M, s: &Look, _: f32) {
     let w = dress(s);
-    let wood: Of = if s.tier >= 4 { ("black_marble", W) } else { (s.wood2, hx(0x9A8272)) };
-    round(m, [0.0, 0.11, 0.0], 0.095, 0.07, wood);
-    round(m, [0.0, 0.18, 0.0], 0.048, 0.40, wood);
-    round(m, [0.0, 0.58, 0.0], 0.085, 0.06, wood);
-    round(m, [0.0, 0.64, 0.0], 0.044, 0.17, wood);
-    round(m, [0.0, 0.795, 0.0], 0.285, 0.075, w.trim);
-    m.ring(3, 1.0, |m, x, z, _| {
-        let at = |r: f32, y: f32| [x * r, y, z * r];
-        along(m, &[at(0.04, 0.20), at(0.15, 0.24), at(0.25, 0.10), at(0.305, 0.016)], 0.036, w.trim);
-        along(m, &[at(0.27, 0.83), at(0.318, 0.86), at(0.318, 1.66)], 0.011, w.trim);
-        along(m, &[at(0.318, 1.65), at(0.0, 1.70)], 0.009, w.trim);
-    });
+    let wood: Of = if s.culture == 3 { w.iron } else { ("hide", hx(0x8A6A54)) };
+    let at = |deg: f32, r: f32, y: f32| { let (s, c) = deg.to_radians().sin_cos(); [s * r, y, -c * r] };
+    for deg in [58.0f32, -58.0, 180.0] {
+        along(m, &[at(deg, 0.030, 0.328), at(deg, 0.094, 0.317), at(deg, 0.176, 0.261), at(deg, 0.225, 0.178)], 0.026, w.bone);
+        along(m, &[at(deg, 0.226, 0.182), at(deg, 0.226, 0.112), at(deg, 0.242, 0.076), at(deg, 0.262, 0.036), at(deg, 0.262, 0.003)], 0.018, w.bone);
+    }
+    for (y, r, h) in [(0.262f32, 0.030f32, 0.088f32), (0.349, 0.052, 0.027), (0.734, 0.048, 0.068), (0.801, 0.088, 0.085), (0.885, 0.200, 0.030)] { round(m, [0.0, y, 0.0], r, h, wood); }
+    for deg in [25.7f32, 128.6, 282.9] {
+        along(m, &[at(deg, 0.064, 0.366), at(deg, 0.094, 0.440), at(deg, 0.106, 0.540), at(deg, 0.097, 0.650), at(deg, 0.062, 0.745)], 0.013, wood);
+    }
+    round(m, [0.0, 0.902, 0.0], 0.255, 0.014, w.trim);
+    for (y, h, x, z) in [(0.903f32, 0.0125f32, 0.600f32, 0.090f32), (0.9035, 0.0115, 0.090, 0.600)] { stand(m, [0.0, y, 0.0], [x, h, z], w.trim); }
+    // (it stands behind all that turns)
+    along(m, &[[0.0, 0.180, 0.226], [0.0, 0.310, 0.330], [0.0, 0.400, 0.358], [0.0, 1.560, 0.358]], 0.012, w.trim);
+    for (x, h) in [(0.116f32, 0.110f32), (0.080, 0.158)] { m.r(0.0, 1.632 * K, 0.356 * K, x * K, h * K, 0.010 * K, [9.0, 0.0, 0.0], w.trim.0, w.trim.1); }
+    for (x, h) in [(0.096f32, 0.092f32), (0.066, 0.138)] { m.r(0.0, 1.632 * K, 0.350 * K, x * K, h * K, 0.006 * K, [9.0, 0.0, 0.0], "packed_ice", hx(0x8E9CA0)); }
 }
 
 /// A length of counter on something dark, with ribs round it that are not here; and behind whoever keeps the till, what goes on up and over them.

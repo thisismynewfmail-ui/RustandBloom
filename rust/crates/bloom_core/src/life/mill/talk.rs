@@ -8,12 +8,13 @@
 //! works there has (`crew.rs`): that is written on a list ([`Said`]), and whoever is meant says it, if there is anybody near enough to hear, one after the other on each floor.
 
 use super::victims::{called, is_flat, manner, About, Does, Word};
-use super::words::{AFTER, CREW, HANGING, KEEPERS, PRESSED, SHELVED};
+use super::words::{AFTER, CREW, HANGING, KEEPERS, OWNERS, PRESSED, SHELVED};
 use super::{Id, It, Place, Said};
 use crate::life::clockwork::voice;
 use crate::life::person::{Deed, PLAYER};
 use crate::life::society::Society;
-use crate::life::stage::{Event, Stage};
+use crate::life::live::Live;
+use crate::life::stage::{Event, Msg, Stage};
 use crate::rng::{hash, Rng};
 use bloom_mill::flow::{Graph, Ms, St, Where, NO};
 use bloom_mill::plan;
@@ -280,7 +281,7 @@ impl Society {
 
     /// Where somebody hangs, lies or rides just now, what is being done to them this minute, and what they know of what comes next; for whoever speaks as them. In the second
     /// person, and nothing in it that they could not know.
-    pub fn where_it_hangs(&self, id: Id) -> Option<String> {
+    pub fn told_where_it_hangs(&self, id: Id) -> Option<String> {
         let (l, m) = self.works.mills.all.iter().find(|m| m.1.token_of(id).is_some() || m.1.built.iter().any(|b| b.2 == id)).map(|m| (m.0, &m.1))?;
         let g = self.works.mills.plans.get(&l)?;
         let q = self.p(id);
@@ -387,6 +388,7 @@ impl Stage {
         let Some(g) = self.soc.works.mills.plans.get(&l).cloned() else { return };
         self.who_has_come_down(l);
         self.what_is_said_there(l, &g);
+        self.whoever_only_looks(l, dt);
         self.at_the_levers(l, &g, dt);
     }
     /// The player, and anybody else who does not work there and is on a gallery.
@@ -427,6 +429,37 @@ impl Stage {
         }
         self.soc.works.mills.said.extend(later);
     }
+    /// Upstairs, where the window is: those who have come for a hinge, or out of the rain, and stand before the wall of heads for longer than they meant to.
+    fn whoever_only_looks(&mut self, l: Place, dt: f32) {
+        if self.soc.works.mills.ear.floor != Some(0) { return; }
+        let street = self.soc.entry(l)[1];
+        let slot = (self.time / 9.0) as i64;
+        if (self.time / 9.0).fract() > dt / 9.0 { return; }
+        let mut r = Rng::new(hash(self.soc.seed, &[l.0 as i64, l.1 as i64, slot, 0x3100]));
+        if !r.chance(0.45) { return; }
+        let v: Vec<Id> = self.live.iter().flatten().filter(|a| a.id > PLAYER && (a.pos.y - street).abs() < 3.0 && a.say.is_none() && a.react.is_none() && a.chat.is_none() && a.vel.length() < 0.3 && (a.pos - self.you.pos).length() < 14.0).map(|a| a.id).filter(|i| {
+            let q = self.soc.p(*i);
+            !q.made() && q.adult(&self.soc.clock) && self.soc.keeps_a_counter(*i).is_none() && self.soc.land.lot_at(self.get(*i).map_or(0, |a| a.pos.x.floor() as i32), self.get(*i).map_or(0, |a| a.pos.z.floor() as i32)) == Some(l) && !self.soc.works.mills.ear.scales.iter().any(|s| s.0 == *i && s.1 > self.time)
+        }).collect();
+        if v.is_empty() { return; }
+        let who = v[r.below(v.len())];
+        let Some(t) = pick(&[OWNERS], Voice::Watcher, "window", Temper::Any, &Known::new(), &|t| self.soc.works.mills.ear.had(t), &mut r) else { return };
+        self.soc.works.mills.ear.keep(&t);
+        self.says_there(who, 0, t, 0.3);
+    }
+    /// Somebody has come in with something in a bag, and it talks; and the bag is put on the counter.
+    pub(in crate::life) fn words_over_a_bag(&mut self, a: &mut Live, l: Place) {
+        if self.soc.arch(l) != crate::civ::arch::RECYCLER || a.id <= PLAYER || self.soc.p(a.id).made() { return; }
+        let mut r = Rng::new(hash(self.soc.seed, &[a.id as i64, (self.time * 3.0) as i64, 0xBA6]));
+        let keeper = self.near(a.pos, 6.0).map(|s| s.id).find(|i| *i != a.id && self.soc.keeps_a_counter(*i).is_some()).unwrap_or(0);
+        let Some(t) = pick(&[OWNERS], Voice::Watcher, "bag", Temper::Any, &Known::new(), &|_| false, &mut r) else { return };
+        let secs = 1.4 + t.chars().count() as f32 * 0.052;
+        self.speak(a, keeper, t, 0.45);
+        if keeper == 0 { return; }
+        let k = Known::new().with("them", "it").with("they", "it").with("their", "its");
+        let bent = super::desk::behind_a_counter(self.soc.p(keeper));
+        if let Some(t) = over_the_counter("intake", &k, bent, &mut r) { self.mail.push((keeper, Msg::Later { from: a.id, text: t, secs })); }
+    }
     /// Somebody who has been in there and has got out hears two clicks, or a chain; or somebody comes up behind them.
     pub(in crate::life) fn it_comes_back(&mut self, dt: f32) {
         let marked: Vec<Id> = self.live.iter().flatten().filter(|a| self.soc.p(a.id).droid.as_deref().is_some_and(|d| d.on && d.marks.as_deref().is_some_and(|m| m.deep() > 0.05))).map(|a| a.id).collect();
@@ -466,14 +499,14 @@ pub(in crate::life) fn is_anybody(it: &It) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::words::{BROUGHT, OWNERS};
+    use super::super::words::BROUGHT;
     use super::*;
 
     const ALL: [&[Line]; 8] = [HANGING, PRESSED, SHELVED, AFTER, CREW, OWNERS, BROUGHT, KEEPERS];
     fn known() -> Known {
         let mut k = Known::new();
         for s in ["name", "you", "other", "dear"] { k.set(s, "Winifred"); }
-        for (s, w) in [("no", "4711"), ("bay", "the collar"), ("n", "three"), ("know", "the baker has a second set of books"), ("part", "arm"), ("hook", "nine"), ("day", "morning"), ("today", "Moonday"), ("they", "she"), ("them", "her"), ("their", "her"), ("state", "one arm, no legs, awake"), ("when", "yesterday, at four"), ("long", "eleven years")] { k.set(s, w); }
+        for (s, w) in [("no", "4711"), ("bay", "the collar"), ("n", "three"), ("know", "the baker has a second set of books"), ("part", "arm"), ("hook", "nine"), ("day", "morning"), ("today", "Moonday"), ("they", "she"), ("them", "her"), ("their", "her"), ("state", "one arm, no legs, awake"), ("when", "yesterday, at four"), ("others", "Bess, Rusty and somebody who would not say"), ("long", "eleven years")] { k.set(s, w); }
         k
     }
 

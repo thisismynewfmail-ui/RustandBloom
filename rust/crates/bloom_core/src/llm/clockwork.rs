@@ -133,6 +133,13 @@ pub fn who(s: &Society, id: Id, o: &mut Brief) {
     if let Some(t) = crate::life::double::as_it_knows(s, id) {
         o.say(0, format!("\n{t}"));
     }
+    // ---- it hangs in the scrap works, or works there; or has been in there, and has come out
+    if let Some(t) = s.told_where_it_hangs(id).or_else(|| s.how_it_works_there(id)) {
+        o.say(0, format!("\n{t}"));
+    }
+    if let Some(t) = s.what_it_has_left(id) {
+        o.say(1, format!("\n{t}"));
+    }
     // ---- and what it has noticed about them, and about whoever was there before it. (Nobody has asked)
     let mut v: Vec<String> = vec![];
     if m.owner_known() {
@@ -239,6 +246,10 @@ pub fn spot(st: &Stage, id: Id) -> String {
     let s = &st.soc;
     let q = s.p(id);
     let Some(d) = &q.droid else { return String::new() };
+    // (whoever hangs in the scrap works has been told where that is: `who`)
+    if d.berth.line().is_some() {
+        return String::new();
+    }
     let what = if d.torso.is_none() { "only a head" } else { "a head and a trunk, and nothing to stand on" };
     let g = q.gist().cloned().unwrap_or_default();
     let (since, by) = put_there(q);

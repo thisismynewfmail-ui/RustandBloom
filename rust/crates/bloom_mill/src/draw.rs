@@ -3,7 +3,7 @@
 
 use crate::body::Vert4;
 use crate::fly::Sort;
-use crate::hall::{self, Haze, Hearth};
+use crate::hall::{self, Cone, Haze, Hearth};
 use crate::kit::Bench;
 use crate::paint::shines;
 use crate::rig::{Frame, Rig};
@@ -56,6 +56,8 @@ pub struct Hall {
     /// what flashes at this moment: where, its colour, how strong, how far it reaches (`fly::glims`)
     pub glims: Vec<(Vec3, [f32; 3], f32, f32)>,
     pub haze: Haze,
+    /// lamps that hang in the hall: only what one sees of them in the air
+    pub lamps: Vec<Cone>,
     /// how far the eye has opened in the dark
     pub eye: f32,
 }
@@ -91,7 +93,7 @@ impl Room {
             hall: Some(Hall {
                 blocks: vec![(Vec3::new(5.0, 0.5, -5.5), [14.0, 7.0, 2.0]), (Vec3::new(-4.5, 6.0, -2.5), [15.0, 11.0, 6.0]), (Vec3::new(1.0, 5.0, 5.0), [14.0, 7.0, 2.0])],
                 fires: vec![(Hearth { at, power: 1.25, ..Default::default() }, 1.0)],
-                glims: vec![], haze: Haze::default(), eye: 1.30,
+                glims: vec![], haze: Haze::default(), lamps: vec![], eye: 1.30,
             }),
             floor: true, wall: Some(2.9), ..Room::plain()
         }
@@ -378,7 +380,7 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
                     let off = (at - pa - d * u).length() / r;
                     if off >= 1.0 { continue; }
                     // (what runs is hotter in the middle than at its rim)
-                    if m.sort == Sort::Thread && off > 0.62 { c = [c[0] * 0.80, c[1] * 0.52, c[2] * 0.30]; }
+                    if m.sort == Sort::Thread && (at - pa).perp_dot(d.normalize_or_zero()).abs() / r > 0.62 { c = [c[0] * 0.80, c[1] * 0.52, c[2] * 0.30]; }
                     // (thinner than a dot: then as much weaker)
                     al *= (m.r / -a.z * k / 0.6).min(1.0).max(0.25);
                 }
@@ -387,6 +389,16 @@ pub fn picture(w: i32, h: i32, eye: &Eye, room: &Room, s: &Scene) -> Picture {
         }
     }
     if let Some(q) = &room.hall {
+        // lamps in the soot: a halo, and the cone they throw
+        let lamps: Vec<Cone> = q.lamps.iter().copied().chain(room.lights.iter().filter(|l| l.1.iter().any(|v| *v > 0.02)).map(|l| Cone::small(l.0, l.1, l.2))).collect();
+        if !lamps.is_empty() {
+            for (i, c) in img.iter_mut().enumerate() {
+                let (x, y) = (i as i32 % w, i as i32 / w);
+                let d = view.transpose() * Vec3::new((x as f32 + 0.5 - w as f32 * 0.5) / k, -(y as f32 + 0.5 - h as f32 * 0.5) / k, -1.0);
+                let long = d.length();
+                for l in &lamps { let g = l.seen(eye.at, d / long, depth[i].min(1e4) * long, q.haze.thick); for j in 0..3 { c[j] += g[j]; } }
+            }
+        }
         for c in &mut img { for v in c { *v *= q.eye; } }
         halo(&mut img, w as usize, h as usize);
     }

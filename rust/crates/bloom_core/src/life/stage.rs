@@ -663,6 +663,9 @@ impl Stage {
         self.strewn(dt);
         self.mind_heads(dt);
         self.at_the_works(dt);
+        self.in_the_mill(dt);
+        self.on_the_way_there();
+        self.it_comes_back(dt);
         self.wind_down();
         self.keep_you(dt);
         t.lap(6);

@@ -806,6 +806,8 @@ pub enum Ask {
     /// and to one of the watch, about one's own that they have in there: what it costs; and what it is really like (`custody`)
     Bail,
     Plead,
+    /// to whoever hangs in the scrap works, or works there, or stands behind one of its counters (`mill::ask`)
+    Mill(super::mill::ask::Say),
 }
 
 /// The words of it, and a space between each and the next, and at either end.
@@ -937,6 +939,10 @@ impl Parley {
         if let Some(l) = Parley::it_begins(s, with, r).filter(|_| !hostile) {
             return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
         }
+        // (nor does whoever hangs in the scrap works, or works there: `mill::ask`)
+        if let Some(l) = Parley::first_words_there(s, with, r).filter(|_| !hostile) {
+            return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
+        }
         // whoever has somebody's head held under their nose does not begin with the weather
         if let Some(l) = Parley::at_the_sight(s, with, arms.head, arms.part, r).filter(|_| !hostile) {
             return Parley { with, said: vec![(false, l)], hostile, arms, ..Default::default() };
@@ -978,7 +984,7 @@ impl Parley {
         if q.made() {
             let mut v = self.of_it(s);
             let at = v.len().saturating_sub(1);
-            v.splice(at..at, self.of_what_is_held(s));
+            v.splice(at..at, self.of_the_mill(s).into_iter().chain(self.of_what_is_held(s)));
             return v;
         }
         // one does not ask a child what the granary's paying
@@ -1095,7 +1101,7 @@ impl Parley {
             }
             add(Ask::Part, "This isn't working.".into(), None);
         }
-        for c in self.of_what_is_held(s) {
+        for c in self.of_what_is_held(s).into_iter().chain(self.of_the_mill(s)) {
             add(c.ask, c.text, c.check);
         }
         add(Ask::Insult, "You're a waste of good boots.".into(), None);
@@ -1191,7 +1197,7 @@ impl Parley {
             return;
         }
         // those who were made answer for themselves; and so does whoever has one
-        let held = self.of_it_in_the_hand(s, c.ask, r).or_else(|| self.over_the_desk(s, c.ask, won, r));
+        let held = self.of_it_in_the_hand(s, c.ask, r).or_else(|| self.over_the_desk(s, c.ask, won, r)).or_else(|| self.the_mill_answers(s, c.ask, r));
         if let Some(l) = if held.is_some() { held } else if s.p(id).made() { self.it_answers(s, c.ask, won, r) } else { self.they_answer(s, c.ask, won, r) } {
             self.said.push((false, l));
             if self.used.len() == 1 {

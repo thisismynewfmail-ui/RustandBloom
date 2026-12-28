@@ -570,6 +570,12 @@ impl Rig {
     }
 
     fn string(&self, c: &Cord, seed: u64, p: &Pose, was: f32, bones: &mut [Affine3A]) -> f32 {
+        // (what hangs between parts that are not there just now is not there either)
+        if [c.a.0, c.b.0].iter().any(|e| bones[*e as usize].matrix3.x_axis.length_squared() < 1e-6) {
+            let at = Vec3::from(bones[c.a.0 as usize].translation);
+            for l in &c.links { bones[*l as usize] = Affine3A::from_scale_rotation_translation(Vec3::splat(crate::station::GONE), Quat::IDENTITY, at); }
+            return was;
+        }
         let end = |e: &(Id, Vec3, Vec3)| { let b = bones[e.0 as usize]; (b.transform_point3(e.1), b.transform_vector3(e.2).normalize_or(Vec3::NEG_Y)) };
         let ((a, da), (b, db)) = (end(&c.a), end(&c.b));
         let n = c.links.len();

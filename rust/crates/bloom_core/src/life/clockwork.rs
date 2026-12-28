@@ -137,15 +137,17 @@ cogs! {
     Owing, Amends,
     /// there are two of it (`double`); and what people say to one of two
     Twin, Which,
+    /// it has hung in the scrap works, and has come out; and what one of theirs is told that has said no: that there is such a place (`mill`)
+    Been, Warned,
 }
 impl Cog {
     /// Is it something that people say, and not they?
     pub fn folks(self) -> bool {
-        matches!(self, Cog::Order | Cog::Civil | Cog::Eyed | Cog::Head | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Owing | Cog::Amends | Cog::Which)
+        matches!(self, Cog::Order | Cog::Civil | Cog::Eyed | Cog::Head | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Owing | Cog::Amends | Cog::Which | Cog::Warned)
     }
     /// Is it only talk, to pass the time? A labour robot does that once in an hour.
     fn chat(self) -> bool {
-        matches!(self, Cog::Hello | Cog::Bye | Cog::Work | Cog::Small | Cog::Weather | Cog::Mood | Cog::Dream | Cog::Joke | Cog::Praise | Cog::Town | Cog::House | Cog::Strange | Cog::Missing | Cog::Worn | Cog::Placed | Cog::InHand | Cog::Astride | Cog::Aside | Cog::Kindred | Cog::Ticket | Cog::Twin)
+        matches!(self, Cog::Hello | Cog::Bye | Cog::Work | Cog::Small | Cog::Weather | Cog::Mood | Cog::Dream | Cog::Joke | Cog::Praise | Cog::Town | Cog::House | Cog::Strange | Cog::Missing | Cog::Worn | Cog::Placed | Cog::InHand | Cog::Astride | Cog::Aside | Cog::Kindred | Cog::Ticket | Cog::Twin | Cog::Been)
     }
 }
 
@@ -444,7 +446,7 @@ pub fn perch(p: &Person) -> Perch {
     match d.berth {
         Berth::Held(w) => Perch::Hand(w),
         Berth::Bagged(w) => Perch::Bag(w),
-        Berth::Rig(..) => Perch::Rig,
+        Berth::Rig(..) | Berth::Line(..) => Perch::Rig,
         Berth::Set(..) => match set_in(p) {
             prop::HEAD_SHELF => Perch::Shelf,
             prop::HEAD_HEAP => Perch::Heap,
@@ -933,6 +935,8 @@ impl<'a> Case<'a> {
             "sky" => { let v = cogs::sky(s); v[r.below(v.len())].into() }
             "today" => crate::time::DAYS[s.clock.weekday()].into(),
             "spent" => span(&s.clock, self.gist().map_or(0.0, |g| g.spent)),
+            "hung" => d.marks.as_deref().map_or("a night".into(), |m| super::mill::victims::spell(m.hours)),
+            "those" => d.marks.as_deref().map_or(String::new(), |m| super::mill::talk::listed(&m.names.iter().rev().take(3).map(|n| n.1.as_str()).collect::<Vec<_>>())),
             "vow" | "vowed" | "do" => { let [a, b, c] = self.vow(of).map_or(Vowed::Mend, |v| v.what).words(); match k { "vow" => a, "vowed" => b, _ => c } }
             _ => String::new(),
         }
@@ -1042,7 +1046,7 @@ impl<'a> View<'a> {
         let seat = seat.or_else(|| Some(notable(d?, it?))).unwrap_or(Seat::ArmL);
         View {
             s, me, you, b, warm, uneasy, perch: it.map_or(Perch::About, |i| perch(s.p(i))), stand: me.stand, why: if me.stand.abs() > 0.12 { super::regard::because(s, a) } else { None }, it: it.map(|i| s.p(i)), mine: d.is_some_and(|d| d.owner == a), head: d.is_some_and(|d| d.torso.is_none() || d.berth.fixed()), lack: d.is_some_and(|d| d.torso.is_some() && d.lacks().next().is_some()),
-            odd: d.is_some_and(|d| d.limb(seat).is_some_and(|l| Some(l.first) != it)), yard: matches!(k, Cog::Of) && has(machina::unmakes), works: matches!(k, Cog::Of) && has(machina::makes),
+            odd: d.is_some_and(|d| d.limb(seat).is_some_and(|l| Some(l.first) != it)), yard: matches!(k, Cog::Of | Cog::Child) && has(machina::unmakes), works: matches!(k, Cog::Of) && has(machina::makes),
             kids: me.children.iter().any(|c| s.p(*c).alive() && s.p(*c).age(&s.clock) < 13.0),
             years: it.map_or(1.0, |i| ((s.clock.t - dealings::had_since(s, i)) / (s.clock.year_days() as f64 * DAY)) as f32), sore: if k == Cog::Envy { dealings::sore(s, a, it) } else { 0.0 }, with: dealings::with(s, a, None), seat,
         }
@@ -1250,6 +1254,7 @@ fn apt(m: &Case, k: Cog) -> Cog {
         Cog::Door => m.goes() && m.me.follows == 0,
         Cog::Spies => m.lacking(),
         Cog::Twin => m.d.twin().is_some(),
+        Cog::Been => m.d.marks.is_some(),
         _ => true,
     };
     if ok {
@@ -1260,7 +1265,7 @@ fn apt(m: &Case, k: Cog) -> Cog {
         Cog::Lifted | Cog::Aired | Cog::InHand | Cog::InBag | Cog::Placed | Cog::PutIn | Cog::Dropped if m.portable() || m.fixed() => match m.perch { Perch::Hand(_) => Cog::InHand, Perch::Bag(_) => Cog::InBag, Perch::About | Perch::Rig => Cog::Small, _ => Cog::Placed },
         Cog::Kindred => Cog::Hello,
         Cog::Weather => Cog::InBag,
-        Cog::Abroad | Cog::Yard | Cog::Door | Cog::Spies | Cog::Twin => Cog::Small,
+        Cog::Abroad | Cog::Yard | Cog::Door | Cog::Spies | Cog::Twin | Cog::Been => Cog::Small,
         Cog::Back => Cog::Work,
         Cog::Torn | Cog::Ticket | Cog::Owed | Cog::Astride | Cog::Low | Cog::Down | Cog::Missing | Cog::Strange | Cog::Worn => Cog::Small,
         Cog::Vowed | Cog::Kept | Cog::Mended | Cog::Fitted => Cog::Thanks,
@@ -1491,6 +1496,8 @@ pub fn gesture(k: Cog, seat: Option<Seat>, r: &mut Rng) -> Act {
         Cog::Mood | Cog::Worn | Cog::Haunted => *r.pick(&[Act::HugSelf, Act::Shrug, Act::Gesture]),
         Cog::Envy => Act::CrossArms,
         Cog::Twin | Cog::Which => Act::None,
+        Cog::Been => *r.pick(&[Act::RubNeck, Act::HugSelf, Act::None]),
+        Cog::Warned => *r.pick(&[Act::Point, Act::CrossArms]),
         Cog::Comfort | Cog::Civil | Cog::Owing => Act::Nod,
         Cog::Amends => *r.pick(&[Act::RubNeck, Act::HugSelf]),
         _ => *r.pick(&[Act::Gesture, Act::Explain]),
@@ -1518,6 +1525,11 @@ fn of_itself(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
         let two = s.twins_of(a);
         let days = ((s.clock.t - t.when) / DAY) as f32;
         add(if two.contains(&b) { 6.0 } else if two.is_empty() { 0.0 } else { (0.2 + 1.8 * (-days / 20.0).exp()) * talk }, Cog::Twin, None);
+    }
+    // ---- it has hung in the scrap works, and has come out. It does not speak of it to everybody; and there are evenings when it does
+    if let Some(m) = d.marks.as_deref() {
+        let days = ((s.clock.t - m.out) / DAY) as f32;
+        add((0.12 + 1.5 * m.deep() * near) * (0.4 + 0.9 * (-days / 30.0).exp()), Cog::Been, None);
     }
     // ---- the parts
     for seat in &Seat::ALL[1..] {
@@ -1631,6 +1643,12 @@ fn of_them(s: &Society, a: Id, b: Id) -> Vec<(f32, Topic)> {
         // who thinks of it as a thing does not talk to it about the weather
         add(3.0 * (0.12 - warm).clamp(0.0, 0.7) * 3.0 + if d.owner == a { 0.7 } else { 0.0 }, Cog::Order);
         add(1.0 + 3.2 * warm.max(0.0) - 0.8 * uneasy, Cog::Civil);
+        // (it has said no to them, or they cannot look at it any more; and there is somewhere in the town that takes anything)
+        if d.owner == a && age >= 18.0 && s.house_in(x.town, false).is_some() {
+            let balked = x.memory.iter().any(|m| m.act == Deed::Balked && m.by == b && s.clock.t - m.when < 8.0 * DAY);
+            let hard = (0.55 - x.nature().temper.empathy).max(0.0) + 0.4 * (-warm).max(0.0);
+            add(hard * if balked { 4.0 } else { 0.5 } * (0.4 + x.mood.anger), Cog::Warned);
+        }
         add(sore * 1.2 * (d.owned() && y.role != Role::Servant) as u8 as f32, Cog::Envy);
         add(if d.dread > 0.5 || d.lacks().next().is_some() { 0.8 * warm.max(0.0) } else { 0.0 }, Cog::Pity);
         if let Some((w, k)) = dealings::has_to_say(s, a, b, &been) {
@@ -1708,6 +1726,7 @@ pub fn reply(s: &Society, a: Id, b: Id, to: &Topic, r: &mut Rng) -> Option<Topic
             Topic::Droid(Cog::Pity, _) => droid(if d.lacks().next().is_some() { Cog::Missing } else { Cog::Thanks }),
             Topic::Droid(Cog::Child, _) => droid(*r.pick(&[Cog::Hello, Cog::Yes, Cog::Joke, Cog::Praise])),
             Topic::Droid(Cog::Owing, _) => droid(Cog::Praised),
+            Topic::Droid(Cog::Warned, _) => droid(if t.neuro + 0.4 * d.govern > 0.62 || d.marks.is_some() { Cog::Cowed } else { Cog::Defied }),
             // (sorry is not a thing that one of them has often been told. What it says depends on who is saying it)
             Topic::Droid(Cog::Amends, _) => droid(if like < -0.45 { Cog::Shrugged } else if x.tie(b).is_some_and(|t| t.fear > 0.45) { Cog::Yes } else { Cog::Comfort }),
             Topic::Droid(Cog::Aside, _) => droid(if r.chance(0.7) { Cog::Aside } else { Cog::Laugh }),
@@ -1794,6 +1813,7 @@ impl Society {
                 t.like = (t.like - 0.004 - if k == Cog::Envy { 0.01 } else { 0.0 }).max(-1.0);
             }
             Cog::Owing | Cog::Amends if self.p(b).made() => self.has_been_said(a, b, k == Cog::Amends),
+            Cog::Warned if self.p(b).made() => self.is_threatened_with_it(a, b),
             Cog::Civil | Cog::Pity | Cog::Child if self.p(b).made() => {
                 let q = self.p_mut(b);
                 q.mood.joy = (q.mood.joy + 0.05).min(1.0);

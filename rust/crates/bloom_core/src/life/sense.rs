@@ -89,8 +89,10 @@ impl Stage {
         a.felt.retain(|f| f.t < 6.0);
         let asleep = matches!(a.plan.front(), Some(Step::Stay(Stay::Bed))) && a.anchored;
         // ---- ears
+        // (whoever works in a scrap works has it in their ears all day, and does not look up for it: `mill::crew`)
+        let deaf = self.soc.works_there(a.id).is_some();
         for n in noises {
-            if n.by == a.id {
+            if n.by == a.id || deaf && n.plea == Plea::None {
                 continue;
             }
             let d = (n.at - a.pos).length();
@@ -1045,6 +1047,12 @@ impl Stage {
     pub fn stay(&mut self, a: &mut Live, k: Stay, dt: f32) -> Vec3 {
         let mut want = Vec3::ZERO;
         a.sub -= dt;
+        // (whoever is on the staff of a scrap works has a lever: `mill::crew`)
+        if !matches!(k, Stay::Bed) {
+            if let Some(v) = self.at_the_lever(a, dt) {
+                return v;
+            }
+        }
         if matches!(k, Stay::Serve | Stay::Bench | Stay::Mill | Stay::Teach | Stay::Tend) {
             self.last_orders(a);
         }

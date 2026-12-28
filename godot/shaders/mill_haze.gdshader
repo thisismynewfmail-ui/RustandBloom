@@ -7,8 +7,8 @@ render_mode unshaded, blend_premul_alpha, cull_disabled, depth_test_disabled, de
 
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 // how much more of it hangs under the roof, to the metre, and how deep it hangs; how brightly it shines round a fire; how much of all this there is just now
-uniform vec4 air = vec4(0.05, 5.0, 8.0, 1.0);
-uniform vec3 hue = vec3(0.046, 0.0156, 0.0016);
+uniform vec4 air = vec4(0.05, 5.0, 10.0, 1.0);
+uniform vec3 hue = vec3(0.020, 0.0066, 0.0007);
 const float CLEAR = 3.0; // so far off it begins
 
 float hash12(vec2 p) {
@@ -68,7 +68,7 @@ void fragment() {
 		float along = (atan((ab.y - t0) / near) - atan((ab.x - t0) / near)) / near;
 		vec3 at = eye + d * clamp(t0, ab.x, ab.y);
 		float smoky = 0.62 + 0.76 * soft(vec2(at.x + at.z, at.y * 1.4 - works_clock * 0.55) * 0.42 + float(i) * 7.0);
-		float much = air.z * to_metre * hearth_power[i] * fires[i].w * along * k * k * exp(-to_metre * (clamp(t0, ab.x, ab.y) - ab.x)) * smoky;
+		float much = air.z * to_metre * hearth_power[i] * fires[i].w * along * k * k * k * exp(-to_metre * (clamp(t0, ab.x, ab.y) - ab.x)) * smoky;
 		sum += much * mix(FIRE_NEAR, FIRE_AFAR, min(near / hearth_far[i] * 2.4, 1.0));
 	}
 	ALBEDO = sum;

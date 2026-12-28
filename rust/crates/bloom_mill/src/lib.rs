@@ -6,11 +6,13 @@
 //! * `kit.rs`, `shapes.rs`, `arm.rs`: the bench on which a machine is put together, and larger things to put it together from;
 //! * `rig.rs`: a machine as it moves; `body.rs`: whoever is in it;
 //! * `score.rs`: what it does with them, written anew each time out of a seed;
+//! * `squash.rs`, `bale.rs`: what presses, jaws, rolls and heat make of them, who are still themselves;
 //! * `heard.rs`: what is to be heard of it just now;
 //! * `draw.rs`: a picture of it, without any engine;
 //! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom.
 
 pub mod arm;
+pub mod bale;
 pub mod body;
 pub mod check;
 pub mod dice;

@@ -1210,7 +1210,19 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.class(m, if two.is_some_and(|t| !t.knows) { twins::MOVED } else if to_it { twins::BESIDE } else { twins::TWICE });
             v.so(to_it && two.is_some_and(|t| t.gap), m, twins::GAP);
         }
-        Cog::Which | Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
+        // ------------------------------------------------------------- it has hung in the scrap works, and has come out (`mill`)
+        Cog::Been => {
+            v.class(m, [
+                &["I hung there for {hung}. I have the number of hooks, if it is wanted.", "It goes down forty-seven metres. From the street one would say one.", "They were exact. I had always thought that I should like a place where they were exact."],
+                &["They were so civil. I've had worse evenings from people who loved me.", "I've been somewhere. I came back with my own face, which I'm told is unusual."],
+                &["I was only there for {hung}. It isn't anything. I still say good night to the ones on either side.", "They took my coat, and they gave me a number for it. I'd like to know who's got the coat."],
+                &["Hung there. {hung}. Got down.", "Heavy, down there. Not the weight. The other thing."],
+                &["I've been right to the bottom! You wouldn't like it! There's a bottom!", "They've a line, and you go round on it! I came off! You don't all come off!"],
+            ]);
+            v.when(m.d.marks.as_deref().is_some_and(|k| !k.names.is_empty()), &["I know {those}. I say them in the morning, so that somebody has.", "If you ever hear of {those}, would you tell me? It needn't be good."]);
+            v.when(m.trust > 0.3, &["When somebody stands behind me I stop talking. You'll have noticed. It isn't you."]);
+        }
+        Cog::Warned | Cog::Which | Cog::Owing | Cog::Amends | Cog::Order | Cog::Civil | Cog::Eyed | Cog::Of | Cog::OfOurs | Cog::Envy | Cog::Pity | Cog::Child | Cog::Seller | Cog::Selling | Cog::Head => {}
     }
     p
 }
@@ -1789,7 +1801,7 @@ pub fn folk(k: Cog, q: &View) -> Pool {
             // (and what has made them think so, if anything has)
             v.when(q.stand > 0.12 && q.has_seen(), &["{seen}. I've said 'who' ever since, and not 'which'.", "{seen}. You can't have that in your head and go on thinking of it as the thing that does the stairs.", "I'd never given it a thought. Then: {seen}. I've thought about it a good deal since."]);
             v.when(q.stand < -0.12 && q.has_seen(), &["{seen}. So don't tell me that there's nothing in there. And don't tell me that it's something good.", "{seen}. I've put a second bolt on the door. I couldn't tell you which side of it I'm more afraid of.", "People say that they can't help it. {seen}. Well, then. I can't help it either."]);
-            v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge."]);
+            v.when(q.yard, &["You can hear the yard when the wind's this way. I tell the children that it's trams.", "There's a wall of heads, down at the yard, behind glass. I went to buy a hinge. I didn't buy a hinge.", "It goes down, you know. From the street it's only a yard. My brother-in-law did the drains.", "The sky's orange over there, of an evening. I say that it's the bakers.", "You can smell it on the days when they do the oil. We shut the windows, and nobody says what for.", "I went in there out of the rain, once. They were all awake. They all looked round to see who it was."]);
             // (what is handed down about them where one comes from; and nobody has ever checked)
             v.put(1.3, &["{built} That's how I was told it.", "They told it like this when I was small. {built} I don't know that any of them had ever seen one."]);
             v.when(q.works, &["They've a new one in the window at the works. It waved. Somebody'd told it to. I hope that somebody'd told it to."]);
@@ -1824,11 +1836,17 @@ pub fn folk(k: Cog, q: &View) -> Pool {
         // there are two of them, and one has said good morning to the other
         Cog::Which => v.any(q.to_one_of_two()),
         Cog::Amends => v.any(&["I've not been good to you. I do know that.", "I'm sorry. You needn't say that it's quite all right."]),
+        // to one of theirs, that has said no: that there is such a place
+        Cog::Warned => {
+            v.any(&["You do know that there's a place for the ones who don't.", "They take them at any hour, down there. I've looked it up.", "One more of those, and we go for a walk, you and I.", "They don't ask one why, at the scales. I thought that you'd like to know that.", "I'd not have to give a reason. You think about that, while you do the floor."]);
+            v.when(cool, &["Do you know what they give for one like you? By the kilo?", "I kept the slip from the last one. It's in the drawer. You dust that drawer."]);
+        }
         // a child of the house, to theirs
         Cog::Child => {
             v.any(&["{pet}! {pet}, look! Look what I can do!", "{pet}, do the voice. The one for the bear.", "{pet}, are you cold? You feel cold. You can have my scarf.", "Why don't you ever go to bed, {pet}?", "When I'm big, I'm going to buy you, and then you'll be nobody's.", "{pet}, were you ever little?"]);
             v.when(q.lack, &["Does it hurt where your {limb} was, {pet}? I drew you a new one. It's got six fingers.", "I'll hold it for you, {pet}. The other side. I've got two."]);
             v.when(q.head, &["{pet}! It's me! I came to see you! Mum says that I'm not to, but I came!"]);
+            v.when(q.yard, &["What's down at the yard, {pet}? Dad says that it's trams.", "You won't go for a walk with anybody, will you, {pet}? Say that you won't."]);
         }
         // asked whether they would part with theirs
         Cog::Seller => {

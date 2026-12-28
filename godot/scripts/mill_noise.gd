@@ -21,6 +21,8 @@ const ON := 14
 const SPARE := 6
 ## metres a second
 const SOUND := 340.0
+## So many megabytes of what has been made are kept. What nobody has wanted for the longest time goes first; it takes a tenth of a second to make it again.
+const KEEP := 40.0
 
 ## How far from it one hears a thing as loud as it is, metres: what lies at the edge of what one can hear at all; what is small; what is not here, 4; and what the house
 ## hears. All that has more than seven carries as far as sound carries, and what has less is lost among everything else.
@@ -82,6 +84,8 @@ var game: Node
 var _once: Array[Voice] = []
 var _on: Array[Voice] = []
 var _late := []  # still on its way
+var _used := {}  # a name: when it was last wanted
+var _tidy := 20.0
 var _beds := {}
 var _where := {}
 var _in := 0.0  # how far one is inside
@@ -162,7 +166,38 @@ func _player() -> Voice:
 # ------------------------------------------------------------- what one is told
 
 func wanted(names: PackedStringArray) -> void:
+	for n in names:
+		_used[n] = _t
 	arms._order(names)
+
+
+## Any of its takes; nothing, if it has not been made yet (then it is sent for).
+func _take(n: String) -> AudioStream:
+	_used[n] = _t
+	return arms._take(n)
+
+
+## What nobody has wanted for a while is forgotten, if there is too much of it.
+func _tidies() -> void:
+	var all := []
+	var mb := 0.0
+	for n: String in arms._made:
+		if n.begins_with("arm.mill.") or n.begins_with("arm.on.mill."):
+			var m := 0.0
+			for s: AudioStreamWAV in arms._made[n]:
+				m += s.get_length() * s.mix_rate * 2e-6
+			mb += m
+			all.append([_used.get(n, 0.0), n, m])
+	if mb < KEEP:
+		return
+	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for q: Array in all:
+		if mb < KEEP * 0.8 or _t - q[0] < 60.0:
+			break
+		# (whoever is still playing it keeps it until it is over)
+		arms._made.erase(q[1])
+		arms._instead.erase(q[1])
+		mb -= q[2]
 
 
 ## Where the ear is. Asked every frame; in the street it is this that knocks.
@@ -193,9 +228,9 @@ func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
 			all.append([here * (1.35 if had else 1.0), h])
 	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var many := {}
-	var wanted := {}
+	var chosen := {}
 	for q: Array in all:
-		if wanted.size() >= ON:
+		if chosen.size() >= ON:
 			break
 		var h: Array = q[1]
 		var sort := sort_of(h[1])
@@ -205,13 +240,13 @@ func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
 			continue
 		there.append(h[2])
 		many[sort] = there
-		wanted[h[0]] = h
+		chosen[h[0]] = h
 	for v in _on:
-		if v.goes and not v.leaving and not wanted.has(v.key):
+		if v.goes and not v.leaving and not chosen.has(v.key):
 			# what one thing leaves off another may take up: a blade that has been running up is running now
 			var heir = null
-			for k in wanted:
-				if not by.has(k) and wanted[k][1] == v.name and v.at.distance_to(wanted[k][2]) < 2.5:
+			for k in chosen:
+				if not by.has(k) and chosen[k][1] == v.name and v.at.distance_to(chosen[k][2]) < 2.5:
 					heir = k
 					break
 			if heir == null:
@@ -219,8 +254,8 @@ func hear(cues: Array, hums: Array, soon := PackedStringArray()) -> void:
 			else:
 				v.key = heir
 				by[heir] = v
-	for k in wanted:
-		var h: Array = wanted[k]
+	for k in chosen:
+		var h: Array = chosen[k]
 		var v: Voice = by.get(k)
 		if v == null:
 			v = _begins(h)
@@ -327,7 +362,7 @@ func _now(n: String, p: Vector3, loud: float, pitch: float) -> void:
 			return
 	if free == null:
 		return
-	var s: AudioStream = arms._take(n)
+	var s: AudioStream = _take(n)
 	if s == null:
 		return
 	if out:
@@ -361,7 +396,7 @@ func _begins(h: Array) -> Voice:
 			break
 	if v == null:
 		return null
-	var s: AudioStream = arms._take(h[1])
+	var s: AudioStream = _take(h[1])
 	if s == null:
 		return null
 	var sort := sort_of(h[1])
@@ -412,6 +447,10 @@ func _tell(v: Voice, loud: float) -> void:
 
 func _process(dt: float) -> void:
 	_t += dt
+	_tidy -= dt
+	if _tidy <= 0.0:
+		_tidy = 20.0
+		_tidies()
 	var stands: bool = game != null and game.playing and game.busy() and game.screen.stops
 	_in = move_toward(_in, float(_where.get("in", 0.0)) if game == null or game.playing else 0.0, dt * 1.2)
 	_still = maxf(_still - dt, 0.0)
@@ -482,7 +521,7 @@ func _house(dt: float) -> void:
 		if p == null:
 			if want < 0.01:
 				continue
-			var s: AudioStream = arms._take(n)
+			var s: AudioStream = _take(n)
 			if s == null:
 				continue
 			p = AudioStreamPlayer.new()

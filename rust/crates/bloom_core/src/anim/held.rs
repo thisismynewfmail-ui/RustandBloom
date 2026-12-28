@@ -208,6 +208,8 @@ pub(super) struct Grip {
     /// they have only just been seized: how they were, where that was, and how long ago
     from: Option<(Box<Pose>, Affine3A)>,
     since: f32,
+    /// for how long there has been nothing left of them but a head, seconds
+    alone: Option<f32>,
     /// it has just hurt: how much, and how long ago; and how much it hurt altogether when they were last asked
     ache: (f32, f32),
     pain: f32,
@@ -456,7 +458,7 @@ impl Animator {
         let bout = Bout { what: Effort::Listen, n: 0, t: 0.0, long: 0.2, side: 1.0, much: 0.0 };
         self.grip = Some(Box::new(Grip {
             node: h.seat, seat: h.seat.translation.into(), hold: h, fresh: true, clock: 0.0, seed: 0, bout, tone: Follow::default(), vigour: Follow::default(), want: Want::default(), limb: [Swing::default(); 4], near: Vec3::ZERO, sag: Wobble::default(), nod: Wobble::default(),
-            speed: Vec3::ZERO, yaw: 0.0, back: [Quat::IDENTITY; 7], gave: [Quat::IDENTITY; 7], slip: Vec3::ZERO, from: None, since: 0.0, ache: (0.0, 9.0), pain: 0.0, glance: (0.0, 0),
+            speed: Vec3::ZERO, yaw: 0.0, back: [Quat::IDENTITY; 7], gave: [Quat::IDENTITY; 7], slip: Vec3::ZERO, from: None, since: 0.0, alone: None, ache: (0.0, 9.0), pain: 0.0, glance: (0.0, 0),
         }));
     }
     /// Out of what had them, into whatever comes next.
@@ -500,8 +502,22 @@ impl Animator {
             }
         }
     }
+    /// A limb has been put back on them, and goes on from where it is: its elbow and its wrist, its knee and its ankle, in the world.
+    pub fn takes_back(&mut self, seat: Seat, joints: [Vec3; 2]) {
+        let Some(i) = seat.hook() else { return };
+        let root = self.frames.pos(bones(i)[1]) / 32.0;
+        if let Some(g) = &mut self.grip {
+            let p = joints.map(|p| p - g.near);
+            let s = &mut g.limb[i];
+            (s.p, s.was, s.from, s.live) = (p, p, g.node.transform_point3(root) - g.near, true);
+        }
+    }
+    /// They have a head again that has been somebody's all the while: the face that it has now, and what it was looking at.
+    pub fn faces(&mut self, head: &Animator) {
+        (self.fs, self.face, self.head, self.wander, self.mood, self.mask) = (head.fs, head.face, head.head, head.wander, head.mood, head.mask);
+    }
     /// The end of their neck, wherever the head has got to: their own space, texels.
-    pub(super) fn neck_now(&self) -> Affine3A {
+    pub fn neck_now(&self) -> Affine3A {
         self.frames.0[B::Head.i()] * Affine3A::from_translation(laid::neck(&self.shape) - self.rest.at(B::Head))
     }
 
@@ -521,6 +537,8 @@ impl Animator {
                 g.from = Some((Box::new(self.pose.clone()), was));
             }
         }
+        // (whose head has come off in it is that head from then on)
+        g.alone = if head_only { Some(g.alone.map_or(if g.fresh { 9.0 } else { 0.0 }, |t| t + dt)) } else { None };
         g.since += dt;
         if g.since > SEIZED + dt {
             g.from = None;
@@ -1312,9 +1330,15 @@ impl Animator {
     /// Only a head: it is where the end of its neck is, and what it can do on the end of that is little enough (`only_head`).
     pub(super) fn head_held(&mut self) {
         let end = self.neck_now();
+        let end = Affine3A { translation: end.translation / 32.0, ..end };
+        let only = self.plan.way == Way::Head;
         if let Some(g) = &mut self.grip {
-            if g.hold.neck || self.plan.way == Way::Head {
-                g.node = if self.plan.way == Way::Head { g.hold.seat * Affine3A::from_translation(-Vec3::from(end.translation) / 32.0) } else { g.hold.seat * Affine3A { translation: end.translation / 32.0, ..end }.inverse() };
+            if only {
+                // (one that has only just come off looks where it looked; whatever it does by itself begins from there)
+                let own = Quat::from_mat3a(&end.matrix3).inverse().slerp(Quat::IDENTITY, ease(g.alone.unwrap_or(9.0) / 0.5));
+                g.node = g.hold.seat * Affine3A::from_quat(own) * Affine3A::from_translation(-Vec3::from(end.translation));
+            } else if g.hold.neck {
+                g.node = g.hold.seat * end.inverse();
             }
         }
     }
@@ -1409,6 +1433,11 @@ impl Shed {
             let s = (self.t * 1.9).sin().max(0.0).powi(2) * late;
             self.rot[2] = self.rot[2].slerp(rz(-self.seat.side() * 82.0), s * 0.6);
         }
+    }
+    /// Where its two joints are, in the world: elbow and wrist, knee and ankle.
+    pub fn joints(&self, root: &Affine3A, rest: &Rest) -> [Vec3; 2] {
+        let v = self.frames(root, rest);
+        [1, 2].map(|n| v[n].1.transform_point3(rest.at(v[n].0) / 32.0))
     }
     /// Where each of its bones is, in the world, metres, for whoever has the mesh of it: from the space it was cut in to there.
     pub fn frames(&self, root: &Affine3A, rest: &Rest) -> [(B, Affine3A); 5] {
@@ -1729,6 +1758,32 @@ mod tests {
             assert!(off < 0.001, "{what}: the end of its neck is {:.1} cm from where it is held", off * 100.0);
             assert!(open > 0.3 && a.face.gaze[0][0].abs() > 0.2, "{what}: {open} {:?}", a.face.gaze);
             assert!((0.02..0.55).contains(&turned), "{what}: it turns by {:.0} degrees at the most", turned.to_degrees());
+        }
+    }
+
+    /// A head comes off in there, and is somebody all the same: where the neck was that very instant it still is, and it looks where it looked; and only then does it go anywhere.
+    #[test]
+    fn a_head_comes_off_and_looks_on() {
+        for class in [Class::Nandroid, Class::Fembot, Class::Basic] {
+            let mut d = Droid::new(class, 0, &mut Rng::new(8));
+            let (mut a, m) = one(&d, &Cast::plain(), 3);
+            let seat = somewhere(3);
+            let sees = Some(seat.transform_point3(Vec3::new(1.2, 0.9, -1.0)));
+            go(&mut a, &m, 2.0, &mut |_| Hold { seat, fight: 0.7, sees, ..Default::default() }, &|d| d.mood.fear = 0.7, &mut |_, _| {});
+            let end = |a: &Animator| { let e = a.neck_now(); a.node().unwrap() * Affine3A { translation: e.translation / 32.0, ..e } };
+            let was = end(&a);
+            d.take(Seat::Torso);
+            let m = Make::of(&d, &Cast::plain());
+            let (mut last, mut first) = (was, None);
+            go(&mut a, &m, 1.5, &mut |t| Hold { seat: Affine3A::from_translation(Vec3::Y * 0.4 * ease(t - 0.2)) * was, neck: true, fight: 0.7, sees, ..Default::default() }, &|d| d.mood.fear = 0.7, &mut |a, t| {
+                let now = end(a);
+                let (far, turn) = ((now.translation - last.translation).length(), Quat::from_mat3a(&now.matrix3).angle_between(Quat::from_mat3a(&last.matrix3)).to_degrees());
+                first.get_or_insert((far, turn));
+                assert!(far < 0.03 && turn < 6.0, "{class:?} after {t:.2} s: {:.1} cm and {turn:.1} degrees in a picture", far * 100.0);
+                last = now;
+            });
+            let f = first.unwrap();
+            assert!(f.0 < 0.001 && f.1 < 1.5, "{class:?}: {f:?}");
         }
     }
 

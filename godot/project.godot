@@ -130,6 +130,14 @@ hearth_hi={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+hearth_shaft={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+hearth_slab={
+"type": "vec4",
+"value": Vector4(1000000, 0, 0, 0)
+}
 works_clock={
 "type": "float",
 "value": 0.0

@@ -792,6 +792,7 @@ impl Stage {
                 }
             }
             Bear::Sell(l) => {
+                self.words_over_a_bag(a, l);
                 self.leaves_the_stage(who);
                 self.soc.sells_it(me, who, l, &mut r);
                 self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 });

@@ -426,6 +426,8 @@ pub enum Berth {
     Set(u32, u8),
     /// the same, on something that goes about: which vehicle (`life::drive::Vid`)
     Rig(u32, u8),
+    /// in a scrap works: hung up, in a cup, on a belt, in something's hands. Which works (`life::mill::key`), and under which docket
+    Line(u32, u32),
 }
 impl Berth {
     /// Who has it, if somebody has.
@@ -435,6 +437,10 @@ impl Berth {
     /// Is it fixed into something?
     pub fn fixed(self) -> bool {
         matches!(self, Berth::Set(..) | Berth::Rig(..))
+    }
+    /// Is it in a scrap works, and under which docket?
+    pub fn line(self) -> Option<(u32, u32)> {
+        match self { Berth::Line(k, t) => Some((k, t)), _ => None }
     }
 }
 

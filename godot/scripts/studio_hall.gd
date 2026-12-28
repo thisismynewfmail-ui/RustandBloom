@@ -4,7 +4,7 @@ extends RefCounted
 ## `cam` is from where to where in metres of the hall itself: 33 wide, 19 high, 37 deep, the mouth of the furnace at the far end (16.5 2.9 27). Several of them, and
 ## each is a picture of the same moment; `beat=0.5` lets so much time pass between one and the next. `cost=300` counts what so many frames of it cost.
 
-const VIEWS := "15.5,3.4,3.0:16.5,5.2,22:72;9.5,2.7,15.0:21.5,3.2,15.5:62;20.5,2.6,24.5:7.0,2.0,20.0:66;2.0,8.7,30.0:20,4.0,12:70"
+const VIEWS := "15.5,3.4,3.0:16.5,5.2,22:72;9.5,2.7,15.0:21.5,3.2,15.5:62;4.6,2.7,12.6:11.0,5.4,26.0:74;2.0,8.7,30.0:20,4.0,12:70"
 
 
 static func fill(st: Node3D, a: Dictionary) -> void:

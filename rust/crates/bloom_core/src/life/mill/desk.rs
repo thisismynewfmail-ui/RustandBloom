@@ -13,7 +13,8 @@ use crate::droid::{Droid, Seat};
 use super::talk::{over_the_counter, pick, Known};
 use super::words::{BROUGHT, OWNERS};
 use crate::anim::clip::Act;
-use crate::life::live::{yaw_of, Focus, Live, Step as Does};
+use crate::anim::Stance;
+use crate::life::live::{yaw_of, Bound, Focus, Live, React, Step as Does};
 use crate::life::mind::Goal;
 use crate::life::owners::{Aim, Dealt, Want};
 use crate::life::person::{Deed, Memory, Person, PLAYER};
@@ -300,6 +301,28 @@ impl Society {
         v.max_by(|a, b| a.0.total_cmp(&b.0)).map(|v| (v.1, v.2))
     }
 
+    /// Would they have a new one for an old one? There has to be a scrap works in the town, a new one in the window that they can pay for, and nobody else who has set their heart on
+    /// it. (Whoever has made up their mind has seen it already, and it knows.)
+    pub(in crate::life) fn would_trade(&mut self, owner: Id, id: Id, odds: f32) -> bool {
+        let town = self.p(owner).town;
+        if self.house_in(town, false).is_none_or(|l| self.works.mills.at(l).is_none()) { return false; }
+        if !crate::life::works::daily(self, 0x7ADE, id as i64).chance(odds) { return false; }
+        let Some((new, _)) = self.new_for(owner, id) else { return false };
+        self.works.mills.promised.retain(|p| p.0 != owner);
+        self.works.mills.promised.push((owner, new));
+        true
+    }
+    /// One gets tired of a face. It is not the face's fault; and it is commoner where there is money.
+    pub(in crate::life) fn is_tired_of_its_face(&self, owner: Id, id: Id) -> bool {
+        let (o, q) = (self.p(owner), self.p(id));
+        if o.class() < 2 || self.live.contains(&owner) || !o.adult(&self.clock) || o.town != q.town { return false; }
+        let like = o.tie(id).map_or(0.0, |t| t.like);
+        let t = o.nature().temper;
+        let years = ((self.clock.t - q.born) / (DAY * self.clock.year_days() as f64)) as f32;
+        let p = (0.0012 * (o.class() as f32 - 1.0) + 0.0008 * years.min(10.0)) * (0.6 + 0.8 * t.novelty) * (1.0 - 1.3 * like).max(0.0);
+        crate::life::works::daily(self, 0xFACE, id as i64).chance(p)
+    }
+
     // ------------------------------------------------------------- where are they?
 
     /// The ledger, about somebody: by who they are. The last lot that they were.
@@ -307,6 +330,11 @@ impl Society {
         let m = self.works.mills.at(l)?;
         let t = m.lots.iter().rev().find(|t| t.who == who)?;
         Some(self.stands_so(l, m, t))
+    }
+    /// Where one of them is who is in a works, and what there is left of them, for whoever asks after their own.
+    pub fn where_it_hangs(&self, id: Id) -> Option<String> {
+        let l = self.works.mills.all.iter().find(|m| m.1.token_of(id).is_some() || m.1.built.iter().any(|b| b.2 == id))?.0;
+        Some(self.asks_after(l, id).map_or("in the scrap works".to_string(), |f| format!("in the scrap works, lot {}: {}", f.lot, f.state)))
     }
     /// By a number, or by a name, or by the beginning of one: whoever is written down there. Those who are still there first.
     pub fn who_is_there(&self, l: Place, q: &str) -> Vec<Found> {
@@ -352,7 +380,7 @@ impl Society {
 
     /// Somebody has come for somebody, with the slip or without. It is paid for, and they are called up; they come out over the scales when the Line has brought them round.
     /// Err: what the ledger says.
-    pub(in crate::life) fn fetches(&mut self, by: Id, l: Place, who: Id) -> Result<f32, Found> {
+    pub(in crate::life) fn fetches_back(&mut self, by: Id, l: Place, who: Id) -> Result<f32, Found> {
         let gone = Found { lot: 0, who, name: self.p(who).given.clone(), still: Still::Went, state: "nobody of that name".into(), when: self.clock.t, costs: None };
         let f = self.asks_after(l, who).ok_or(gone)?;
         let Some(price) = f.costs.filter(|_| !matches!(f.still, Still::Ended | Still::Went | Still::Built)) else { return Err(f) };
@@ -462,10 +490,26 @@ impl Society {
     /// Somebody stands at the counter and has come for somebody. True: it is settled, one way or the other, and what came of it.
     pub(in crate::life) fn comes_for_somebody(&mut self, id: Id, w: Want, l: Place) -> Option<Dealt> {
         let name = self.p(w.whom).given.clone();
-        match self.fetches(id, l, w.whom) {
+        match self.fetches_back(id, l, w.whom) {
             Ok(n) => Some(Dealt { what: name, bill: n, ..Dealt::default() }),
             Err(f) if f.costs.is_some_and(|c| c > self.p(id).coins) && !matches!(f.still, Still::Ended | Still::Went | Still::Built) => None,
             Err(f) => { self.is_too_late(id, l, &f); Some(Dealt { what: name, late: Some(f), ..Dealt::default() }) }
+        }
+    }
+
+    /// One of theirs has been told that there is such a place. It does as it is told, for a while; and it has something to lie awake with.
+    pub(in crate::life) fn is_threatened_with_it(&mut self, owner: Id, id: Id) {
+        let now = self.clock.t;
+        let nerve = self.p(id).nature().temper.neuro;
+        let q = self.p_mut(id);
+        q.mood.add("fear", 0.12 + 0.25 * nerve);
+        q.need.safety = (q.need.safety - 0.15).max(0.0);
+        let t = q.tie_mut(owner, now);
+        (t.like, t.trust, t.fear) = ((t.like - 0.08).max(-1.0), (t.trust - 0.15).max(-1.0), (t.fear + 0.12 + 0.1 * nerve).min(1.0));
+        if let Some(d) = q.droid.as_deref_mut() { d.dread = (d.dread + 0.02 + 0.04 * nerve).min(1.0); }
+        let name = self.p(owner).given.clone();
+        if !self.p(id).journal.iter().any(|n| now - n.when < 5.0 * DAY && n.who.contains(&owner) && n.text.contains("such a place")) {
+            self.p_mut(id).note(now, format!("{name} says that there is such a place, and that nobody asks one why. I have done the floor twice."), 0.7, vec![owner]);
         }
     }
 
@@ -507,7 +551,7 @@ pub fn pronouns(q: &Person) -> [&'static str; 3] {
 // ---------------------------------------------------------------------------------------- the same in sight
 
 /// How somebody is behind a counter who was born, and does it from nine to six.
-fn behind_a_counter(q: &Person) -> Temper {
+pub(in crate::life) fn behind_a_counter(q: &Person) -> Temper {
     let n = q.nature();
     let t = &n.temper;
     let v = [(Temper::Exact, 0.7 * t.consc), (Temper::Fond, 0.5 * t.agree + 0.25 * t.extra), (Temper::Sour, 0.55 * (1.0 - t.agree) + 0.2 * (1.0 - t.extra)), (Temper::Soft, 0.75 * t.empathy * t.neuro + 0.1), (Temper::Keen, 0.45 * t.extra + 0.25 * t.novelty)];
@@ -563,7 +607,7 @@ impl Stage {
             2 => { v.push((me, him, owner("arm", &mut r, &k))); v.push((him, me, over_the_counter("store", &k, bent, &mut r))); }
             _ => { v.push((me, 0, owner("window", &mut r, &k))); v.push((him, me, over_the_counter("store", &k, bent, &mut r))); }
         }
-        let mut at = 0.0;
+        let mut at = 0.0f32;
         for (who, to, t) in v {
             let Some(t) = t.filter(|_| who != 0 && (who == me || self.at.contains_key(&who) && self.soc.p(who).alive() && (!self.soc.p(who).made() || self.soc.p(who).wakeful()))) else { continue };
             let secs = takes(&t);
@@ -571,13 +615,14 @@ impl Stage {
             at += secs + 0.5;
         }
         if kind == 0 {
+            if let Some(b) = self.get_mut(it) { if b.react == (React::Follow { who: me }) { b.react = React::None; } }
             // (they stop once at the door, or they do not)
             let (door, scales) = (Vec3::from(self.soc.entry(l)), self.get(it).map_or(a.pos, |x| x.eye()));
             if b.looks {
-                a.plan.push_front(Does::Do { act: Act::None, secs: 2.6, at: Some(scales) });
-                a.plan.push_front(Does::Face(scales));
+                a.plan.insert(1.min(a.plan.len()), Does::Do { act: Act::None, secs: 2.6, at: Some(scales) });
+                a.plan.insert(1.min(a.plan.len()), Does::Face(scales));
             }
-            a.plan.push_front(Does::Go { to: door, ok: 2.2, pace: if b.looks { crate::life::live::Pace::Walk } else { crate::life::live::Pace::Brisk } });
+            a.plan.insert(1.min(a.plan.len()), Does::Go { to: door, ok: 2.2, pace: if b.looks { crate::life::live::Pace::Walk } else { crate::life::live::Pace::Brisk } });
         }
         Some(at)
     }
@@ -590,8 +635,15 @@ impl Stage {
             let w = self.soc.works.wants.get(&a.id).filter(|w| matches!(w.aim, Aim::Sell | Aim::Trade) && w.whom != 0)?;
             Some((a.id, w.whom, l))
         }).collect();
-        for (owner, it, _) in v {
+        for (owner, it, l) in v {
             let (Some(a), Some(b)) = (self.get(owner), self.get(it)) else { continue };
+            // ---- they go there together: it has been told to come along, and it keeps a step behind
+            let far = (a.pos - b.pos).length();
+            let there = self.soc.land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32) == Some(l);
+            if !there && far < 18.0 && b.react.is_none() && b.chat.is_none() && !b.put && !b.busy_with_you && b.bound == Bound::Free && b.stance == Stance::Stand {
+                if let Some(b) = self.get_mut(it) { b.react = React::Follow { who: owner }; }
+                continue;
+            }
             if (a.pos - b.pos).length() > 6.0 || (a.pos - self.you.pos).length() > 24.0 || a.vel.length() < 0.3 || a.say.is_some() || b.say.is_some() || !a.react.is_none() { continue; }
             let slot = (self.time / 11.0) as i64;
             let mut r = Rng::new(hash(self.soc.seed, &[owner as i64, it as i64, slot, 0x3A7]));
@@ -617,7 +669,7 @@ impl Stage {
     }
 }
 /// How long ago that was, as somebody says it who has it before them in writing.
-fn ago(days: f64, hour: f32) -> String {
+pub(in crate::life) fn ago(days: f64, hour: f32) -> String {
     match days {
         d if d < 0.02 => "a minute ago".into(),
         d if d < 0.12 => "within the hour".into(),

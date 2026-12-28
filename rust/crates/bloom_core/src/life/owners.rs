@@ -590,8 +590,15 @@ impl Society {
                 if grown && health < 0.34 && r.chance(0.45 - 0.05 * means) {
                     self.put_out(id, owner);
                 } else if grown && self.p(owner).town == self.p(id).town {
-                    want(self, owner, Aim::Sell, None, 0.8, 0.0);
+                    // (what stands in the window is newer, and there is somewhere that takes the old one for it: `mill::desk`)
+                    let aim = if self.would_trade(owner, id, 0.62) { Aim::Trade } else { Aim::Sell };
+                    want(self, owner, aim, None, 0.8, 0.0);
                 }
+                return;
+            }
+            // ---- there is nothing the matter with it. There is only a new one
+            if self.is_tired_of_its_face(owner, id) && self.would_trade(owner, id, 1.0) {
+                want(self, owner, Aim::Trade, None, 0.75, 0.0);
                 return;
             }
             // ---- there is a good arm on it, and rent to be paid
@@ -709,7 +716,7 @@ impl Society {
         for makes in [true, false] {
             let Some(l) = self.house_in(town, makes) else { continue };
             self.fill_the_shelves(l);
-            if makes { self.window_at_night(l) } else { self.yard_at_night(l) }
+            if makes { self.window_at_night(l) } else { self.yard_at_night(l); self.a_night_at_the_mill(l) }
         }
         let tin: Vec<Id> = self.towns[ti].folk.iter().copied().filter(|i| self.p(*i).made()).collect();
         if tin.is_empty() && !book::MAKERS.contains(&self.land.towns[ti].culture) {
@@ -958,7 +965,9 @@ impl Stage {
             if a.t > 2.2 {
                 a.act = Act::None;
             }
-            return a.t > 2.2;
+            // (at the scales there is more to be said, and it is written down three times)
+            let more = self.soc.works.mills.ear.scales.iter().find(|s| s.0 == a.id).is_some_and(|s| s.1 > self.time);
+            return a.t > 2.2 && !more;
         }
         // (the books go by where they are, and where whoever has come along with them is)
         self.soc.p_mut(a.id).at = a.pos.into();
@@ -971,6 +980,7 @@ impl Stage {
             a.act = Act::LookAround;
             return false;
         }
+        let what = self.soc.works.wants.get(&a.id).copied();
         let Some(b) = self.soc.about_a_part(a.id, Some(l)) else {
             a.act = if a.rng.chance(0.5) { Act::Shrug } else { Act::ShakeHead };
             return false;
@@ -978,6 +988,17 @@ impl Stage {
         let keeper = self.shade(b.keeper).copied().filter(|s| b.keeper != 0 && (s.pos - a.pos).length() < 6.0);
         if let Some(s) = keeper {
             a.yaw = yaw_of(s.pos - a.pos);
+        }
+        // (a head on a shelf is taken down there, and everything else that is agreed on over the scales has words of its own: `mill::desk`)
+        if let Some(secs) = what.and_then(|w| self.words_at_the_scales(a, l, &w, &b)) {
+            let until = self.time + secs;
+            let v = &mut self.soc.works.mills.ear.scales;
+            v.retain(|s| s.0 != a.id && s.1 > until - 90.0);
+            v.push((a.id, until));
+            if b.head != 0 { self.is_sold(a, b.head); }
+            if b.bill != 0.0 { self.events.push(Event::Sound { name: "coin", at: a.pos + Vec3::Y, loud: 0.4 }); }
+            a.act = Act::None;
+            return false;
         }
         match self.soc.asks_for_another(a.id) {
             Some(l) => self.speak(a, b.keeper, l, 0.5),

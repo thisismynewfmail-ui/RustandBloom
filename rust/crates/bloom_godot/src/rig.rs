@@ -6,6 +6,7 @@
 use crate::conv;
 use bloom_core::anim::{Act, Animator, Drive, Stance, Style};
 use bloom_core::anim::expr::Signs;
+use bloom_core::anim::grasp::Measure;
 use bloom_core::anim::reel::{Reel, Woe};
 use bloom_core::body::build::{self, Mark, MarkKind, PersonLook, PersonMesh};
 use bloom_core::mood::Mood;
@@ -56,6 +57,12 @@ pub struct NpcRig {
     washed: Vector4,
     /// the bones that move anything on them: nobody need be told where the others are
     bones: Vec<u8>,
+    /// parts that are not on them any more, though this body was made with them, a bit for each (`droid::Seat`): of those nothing is seen
+    gone: u8,
+    /// parts that are theirs and are drawn somewhere else: from where each is on them to there, in their own space, metres
+    apart: [Option<glam::Affine3A>; 6],
+    /// how a machine measures them, if they were put together
+    pub measure: Option<Measure>,
     #[export]
     body_material: Option<Gd<ShaderMaterial>>,
     #[export]
@@ -155,6 +162,9 @@ impl NpcRig {
         self.face_key = self.face.key();
         self.top = p.body.pos.iter().map(|q| q[1]).fold(0.0, f32::max);
         self.bones = moved(&p);
+        self.measure = look.droid.as_ref().map(|f| Measure::of(&p, f));
+        // (it was made of what there is of them now)
+        (self.gone, self.apart) = (0, Default::default());
         self.person = Some(p);
         self.look = Some(look);
         self.apply();
@@ -176,7 +186,7 @@ impl NpcRig {
         RenderingServer::singleton().instance_attach_skeleton(inst.get_instance(), skel);
         inst.set_custom_aabb(from.get_custom_aabb());
         (self.anim, self.look, self.face_tex) = (None, None, None);
-        (self.top, self.bones, self.person) = (of.top, of.bones.clone(), Some(p.clone()));
+        (self.top, self.bones, self.person, self.measure) = (of.top, of.bones.clone(), Some(p.clone()), of.measure);
     }
 
     /// Keep only the parts moved by some of the bones: the arms one sees of oneself, or
@@ -240,9 +250,50 @@ impl NpcRig {
         if let (Some(p), Some(s)) = (&self.person, self.skel) {
             let mut rs = RenderingServer::singleton();
             for i in self.bones.iter().map(|b| *b as usize) {
-                rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
+                rs.skeleton_bone_set_transform(s, i as i32, conv::xf(&self.moves(fr, &p.rest, i), 1.0));
             }
         }
+    }
+    /// Where whatever hangs on that bone goes, metres: as the pose has it; nowhere, if the part it belongs to is gone; or wherever that part is now.
+    fn moves(&self, fr: &Frames, rest: &Rest, i: usize) -> glam::Affine3A {
+        let m = fr.skin(rest, i);
+        let m = glam::Affine3A { translation: m.translation / 32.0, ..m };
+        if self.gone == 0 && self.apart.iter().all(|a| a.is_none()) {
+            return m;
+        }
+        let s = crate::milled::part_of(i);
+        if self.gone & 1 << s.i() != 0 {
+            // (a grain of dust in the socket)
+            return glam::Affine3A::from_scale_rotation_translation(glam::Vec3::splat(1e-4), glam::Quat::IDENTITY, fr.pos(s.bone()) / 32.0);
+        }
+        self.apart[s.i()].map_or(m, |x| x * m)
+    }
+    /// From now on nothing is seen of those parts (a bit for each: `droid::Seat`), whatever the body was made with; the others are where they belong.
+    pub fn without(&mut self, gone: u8) {
+        self.gone = gone;
+    }
+    pub fn gone(&self) -> u8 {
+        self.gone
+    }
+    /// That part goes on being theirs, and does what they do with it, but is drawn from another place: where the joint is now that it is on them by, in their own space, metres. `None`: it
+    /// is where it belongs.
+    pub fn draw_apart(&mut self, s: bloom_core::droid::Seat, joint: Option<glam::Affine3A>) {
+        self.apart[s.i()] = joint.zip(self.anim.as_ref()).map(|(j, a)| {
+            let on = a.frames.0[crate::milled::joint_of(s).i()];
+            j * glam::Affine3A { translation: on.translation / 32.0, ..on }.inverse()
+        });
+    }
+    /// What an android in the studio is put together out of, as the animator wants to know it.
+    pub fn made_of(&self) -> Option<bloom_core::anim::servo::Make> {
+        self.make
+    }
+    /// What they are put together from, if they were put together.
+    pub fn figure(&self) -> Option<&bloom_core::droid::form::Figure> {
+        self.look.as_ref()?.droid.as_deref()
+    }
+    /// What they were built from, and the picture on it: for whoever cuts something out of it.
+    pub fn stuff(&self) -> Option<(&PersonMesh, &Gd<MeshInstance3D>)> {
+        self.person.as_ref().zip(self.inst.as_ref())
     }
 
     /// Pose the body; and paint the face again only if anyone is close enough to read it, and no oftener than every so many seconds: a
@@ -267,7 +318,7 @@ impl NpcRig {
         };
         let mut rs = RenderingServer::singleton();
         for i in self.bones.iter().map(|b| *b as usize) {
-            rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&fr.skin(&p.rest, i), 1.0 / 32.0));
+            rs.skeleton_bone_set_transform(skel, i as i32, conv::xf(&self.moves(&fr, &p.rest, i), 1.0));
         }
         let key = self.face.key();
         if key != self.face_key && self.face_due.is_none_or(|t| std::time::Instant::now() >= t) {

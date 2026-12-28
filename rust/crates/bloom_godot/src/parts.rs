@@ -112,18 +112,20 @@ struct Cut {
     mien: Canvas,
     lo: Vec3,
     hi: Vec3,
+    root: Affine3A,
 }
 fn cut(mut q: Loose) -> Cut {
     let sheet = parts::cropped(&q.atlas, &mut q.body).unwrap_or(q.atlas);
-    Cut { body: q.body, face: q.face, sheet, mien: q.mien, lo: q.lo, hi: q.hi }
+    Cut { body: q.body, face: q.face, sheet, mien: q.mien, lo: q.lo, hi: q.hi, root: q.root }
 }
 
-/// What it looks like, uploaded; and the box it fills in its own space, metres.
+/// What it looks like, uploaded; the box it fills in its own space, metres; and where in that the joint is that it was on by (`form::Loose::root`).
 #[derive(Clone)]
 pub struct Look {
     pub mesh: Gd<ArrayMesh>,
     pub lo: Vec3,
     pub hi: Vec3,
+    pub root: Affine3A,
 }
 fn serve(c: Cut) -> Look {
     let mut mesh = ArrayMesh::new_gd();
@@ -137,7 +139,7 @@ fn serve(c: Cut) -> Look {
         m.set_shader_parameter("atlas", &conv::texture(paint, true).to_variant());
         mesh.surface_set_material(n, &m);
     }
-    Look { mesh, lo: c.lo, hi: c.hi }
+    Look { mesh, lo: c.lo, hi: c.hi, root: c.root }
 }
 
 /// What is wanted of a part: its shape, or a picture of it so wide and so high.
@@ -287,6 +289,14 @@ pub fn look(l: &Lump) -> Option<Look> {
         None
     })
 }
+/// The same for whoever cannot wait for it: the studio, which has only this one picture to take.
+pub fn look_now(l: &Lump) -> Look {
+    let k = which(l);
+    bench(|b| {
+        let now = b.frame;
+        b.forms.entry(k).or_insert_with(|| (serve(cut(form::loose(l))), now)).0.clone()
+    })
+}
 /// A picture of it, `w` by `h`. Nothing, for as long as it takes to draw: ask again.
 pub fn picture(l: &Lump, w: i32, h: i32) -> Option<Gd<ImageTexture>> {
     let want = Want::Picture(which(l), w.clamp(16, 1024), h.clamp(16, 1024));
@@ -315,6 +325,7 @@ pub struct Bit {
     node: Option<Gd<MeshInstance3D>>,
     lo: Vec3,
     hi: Vec3,
+    root: Affine3A,
 }
 impl Drop for Bit {
     fn drop(&mut self) {
@@ -351,11 +362,22 @@ impl Bit {
                 n.set_cast_shadows_setting(ShadowCastingSetting::OFF);
             }
             on.add_child(&n);
-            (self.key, self.node, self.lo, self.hi) = (key, Some(n), q.lo, q.hi);
+            (self.key, self.node, self.lo, self.hi, self.root) = (key, Some(n), q.lo, q.hi, q.root);
         }
         if let Some(n) = &mut self.node {
             n.set_transform(conv::xf(&at(self.lo, self.hi), 1.0));
             n.set_layer_mask(layer);
+        }
+        true
+    }
+    /// The same for a part that something has by the joint it was on by: where that joint is, and how it is turned (x to their right, y up along the part, z behind it), in the
+    /// space of `on`, metres. So machines have them (`bloom_mill::rig::Frame::things`).
+    pub fn hang(&mut self, on: &mut Gd<Node3D>, l: &Lump, joint: &Affine3A, layer: u32) -> bool {
+        if !self.show(on, Some(l), &|_, _| *joint, Vector2::new(1.0, 0.0), layer) {
+            return false;
+        }
+        if let Some(n) = &mut self.node {
+            n.set_transform(conv::xf(&(*joint * self.root.inverse()), 1.0));
         }
         true
     }

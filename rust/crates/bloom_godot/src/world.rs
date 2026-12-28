@@ -425,11 +425,8 @@ impl BloomWorld {
         let one = self.sim.as_ref().map(|s| s.you.lock().clone()).unwrap_or_default();
         let rain = self.play.sky.rain;
         self.heads.sitter = cast.sitter;
-        lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, night, rain, &cast, &mut me, &store));
+        lap("- heads and what they run", || self.heads.show(if frozen { 0.0 } else { dt }, conv::g3(cam), conv::g3(look), &one, night, rain, &cast, &mut me, &store, &mut self.air));
         cast.set = self.heads.places();
-        for (name, at, loud, _) in self.heads.heard.drain(..) {
-            self.news.push(Event::Sound { name, at, loud });
-        }
         lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);

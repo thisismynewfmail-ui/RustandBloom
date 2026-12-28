@@ -244,8 +244,12 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("rebuild.store", Lift, "rebuild.1", "store", 34.0, 0.5, 3, -28);
     // those who are not wanted: from the wall, and out of the back of the copyist
     d.way("chute.breaking", Chute, "vault.2", "fork", 18.0, 3.0, 5, -21);
-    d.way("copyist.mouth", Chute, "copyist.1", "fork", 12.0, 3.0, 3, -28);
-    for (s, n) in [("jaws", 1), ("shredder", 1), ("cuber", 1), ("furnace", 2), ("forge", 2)] { d.way(&format!("drop.{s}"), Chute, "fork", &format!("{s}.{n}"), 8.0, 3.0, 4, deck); }
+    // (no slope goes that far: from the copyist to the fork, and on to the east side of the deck, they lie on a belt)
+    d.way("copyist.mouth", Belt, "copyist.1", "fork", 18.0, 0.30, 9, -28);
+    for (s, n) in [("jaws", 1), ("shredder", 1), ("cuber", 1), ("furnace", 2), ("forge", 2)] {
+        let far = matches!(s, "cuber" | "forge");
+        d.way(&format!("drop.{s}"), if far { Belt } else { Chute }, "fork", &format!("{s}.{n}"), if far { 22.0 } else { 8.0 }, if far { 0.30 } else { 3.0 }, if far { 6 } else { 4 }, deck);
+    }
     // and those who were wanted after all: a claw has them out of the teeth, and up they go
     for (s, n) in [("jaws", 2), ("shredder", 2), ("forge", 3)] { d.way(&format!("{s}.wanted"), Cups, &format!("{s}.{n}"), "w.up", 6.0, 0.4, 3, deck); }
     d.way("wanted21", Cups, "w.up", "r.in", 26.0, 0.4, 20, deck);
@@ -265,7 +269,8 @@ pub fn graph(house: u8, long: &dyn Fn(&str) -> Option<f32>) -> Graph {
     d.way("wash.pegs", Line, "scullery.1", "pegs", 7.0, 0.467, 6, -28);
     d.way("pegs.store", Lift, "pegs.0", "store", 30.0, 0.5, 8, -28);
     d.way("pegs.rebuild", Belt, "pegs.1", "rebuild.2", 7.0, 0.30, 6, -28);
-    d.way("pegs.mouth", Chute, "pegs.2", "mouth", 10.0, 3.0, 5, -28);
+    // (in the municipal house the rim of the hopper is higher than the pegs)
+    d.way("pegs.mouth", if kuro { Chute } else { Belt }, "pegs.2", "mouth", 10.0, if kuro { 3.0 } else { 0.30 }, 5, -28);
     d.way("pegs.wash", Belt, "pegs.3", "scullery.1", 6.0, 0.30, 3, -28);
     d.way("pegs.forge", Lift, "pegs.4", "forge.1", 20.0, 0.5, 3, -28);
     d.way("forge.pegs", Lift, "forge.4", "pegs.1", 20.0, 0.5, 3, -47);

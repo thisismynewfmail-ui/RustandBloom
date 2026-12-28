@@ -14,6 +14,7 @@
 
 use crate::cast::Cast;
 use crate::mill::{Floor, Kind};
+use crate::mill_air::{Air, Blocks, Step};
 use crate::parts::Bit;
 use crate::world::BloomWorld;
 use bloom_core::droid::{book, Class, Limb, Lump, Seat};
@@ -28,7 +29,8 @@ use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::lit;
 use bloom_core::world::props::{p, Prop};
 use bloom_mill::body::{Body, Mask, J, NJ};
-use bloom_mill::rig::{Rig, Spot};
+use bloom_mill::heard::{Ear, Heard, Hums, Sight};
+use bloom_mill::rig::Rig;
 use bloom_mill::score::{Score, What};
 use bloom_mill::station::throat;
 use bloom_mill::station::{self, Clocks, Make, Mind, Now, Spec};
@@ -49,10 +51,6 @@ const COMES: f32 = 3.0;
 const MINE: u64 = 1 << 40;
 /// Seconds in which it finds its way from where it was into something new.
 const TURNS: f32 = 0.35;
-
-/// What one hears of them: a sound for once (its name, where, how loud, how high); and what goes on, by a number that stays the same while it does.
-pub type Heard = (&'static str, Vec3, f32, f32);
-pub type Hums = (u64, &'static str, Vec3, f32, f32);
 
 struct Running {
     doing: Doing,
@@ -95,6 +93,11 @@ struct One {
     shells: Vec<Bit>,
     real: bool,
     light: Vector4,
+    /// its own lamps as they burnt last: where, what colour, how far they are seen by
+    burns: Vec<(Vec3, [f32; 3], f32)>,
+    /// somebody listens to it; and what went on when they did last
+    ear: Ear,
+    hums: Vec<Hums>,
 }
 
 #[derive(Default)]
@@ -107,9 +110,11 @@ pub struct Heads {
     look: f32,
     clock: f32,
     turn: usize,
-    /// since they were last asked for
+    /// what has been heard of them since somebody last asked (`mill_heard` in `ask.rs`), and what goes on
     pub heard: Vec<Heard>,
     pub hums: Vec<Hums>,
+    /// what will be heard in the next few seconds, for whoever has to make that first
+    pub soon: Vec<&'static str>,
     /// whom one looks at, and what sits for the small window
     pub sitter: Id,
 }
@@ -140,7 +145,7 @@ impl Heads {
 
     /// Once a frame, before people are drawn: they are drawn where this has them.
     #[allow(clippy::too_many_arguments)]
-    pub fn show(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &Cast, parent: &mut Gd<Node3D>, store: &Store) {
+    pub fn show(&mut self, dt: f32, cam: Vec3, facing: Vec3, you: &You, night: f32, rain: f32, cast: &Cast, parent: &mut Gd<Node3D>, store: &Store, air: &mut Air) {
         self.clock += dt;
         self.floor.frame();
         self.look -= dt;
@@ -180,7 +185,6 @@ impl Heads {
             o.state = if o.dealt.is_empty() { self.states.get(&o.prop).copied().unwrap_or(o.fill.clamp(0.0, 1.0)) } else { o.real as u8 as f32 };
         }
         self.keep_the_clocks(dt, cam, facing, you, cast);
-        self.hums.clear();
         for o in self.all.values_mut() {
             let Some(rig) = o.rig.clone() else { continue };
             let d = o.pos - cam;
@@ -193,20 +197,31 @@ impl Heads {
             o.owed += dt;
             o.beat = o.beat.wrapping_add(1);
             if o.beat % every != 0 && !o.bones.is_empty() {
+                // (it stands as it stood; but its lamps burn in every picture)
+                if dist < STILL {
+                    for (i, l) in o.burns.iter().enumerate() { air.lamp((MINE | o.prop as u64) ^ (i as u64) << 48, l.0, l.1, l.2) }
+                }
                 continue;
             }
             let step = std::mem::take(&mut o.owed);
-            o.works(&rig, step, self.clock, night, rain, you, cast, dist, &mut self.floor, &mut self.heard, &mut self.hums);
+            o.works(&rig, step, self.clock, night, rain, you, cast, dist, &mut self.floor, &mut self.heard, &mut |s| air.machine(s, &mut Blocks(Reader::new(store))));
             if let Some(n) = self.floor.node(MINE | o.prop as u64) {
                 n.set_layer_mask(if sits { 1 | 8 } else { 1 });
             }
             if !o.dealt.is_empty() { o.lays_them_out(dist, parent, store) }
         }
         self.floor.flush();
+        // ---- and what is heard of all of them. (It goes on until it is said to have stopped: whichever has not been worked out in this picture goes on as it did in the last)
+        self.hums.clear();
+        for o in self.all.values_mut() {
+            self.hums.extend(&o.hums);
+            for n in o.ear.soon.drain(..) { if !self.soon.contains(&n) { self.soon.push(n) } }
+        }
         if self.heard.len() > 64 {
             let n = self.heard.len() - 64;
             self.heard.drain(..n);
         }
+        self.soon.truncate(64);
     }
 
     /// Which of them are near enough, and has any been carried off, or put down?
@@ -247,7 +262,7 @@ impl Heads {
         let spec = berths::spec_of(q);
         self.all.insert(q.id, One {
             prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
-            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false, dealt: vec![], lies: vec![], shells: vec![], real: false, light: Vector4::ZERO,
+            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false, dealt: vec![], lies: vec![], shells: vec![], real: false, light: Vector4::ZERO, burns: vec![], ear: Ear::default(), hums: vec![],
         });
     }
 
@@ -322,7 +337,7 @@ impl One {
 
     /// Work it out: what it does by itself, over that what it is about, and with it everybody who has to do with it.
     #[allow(clippy::too_many_arguments)]
-    fn works(&mut self, rig: &Arc<Rig>, dt: f32, clock: f32, night: f32, rain: f32, you: &You, cast: &Cast, dist: f32, floor: &mut Floor, heard: &mut Vec<Heard>, hums: &mut Vec<Hums>) {
+    fn works(&mut self, rig: &Arc<Rig>, dt: f32, clock: f32, night: f32, rain: f32, you: &You, cast: &Cast, dist: f32, floor: &mut Floor, heard: &mut Vec<Heard>, air: &mut dyn FnMut(&Step)) {
         let back = self.at.inverse();
         let mut now = Now {
             clock, run: clock, rate: 1.0,
@@ -400,19 +415,21 @@ impl One {
         }
         if self.came.as_ref().is_some_and(|c| c.2 > TURNS) { self.came = None }
         floor.pose(MINE | self.prop as u64, &pose, &f);
-        // ---- what one hears of it
-        if let Some(r) = &mut self.running {
-            let spot = |s: Spot, r: &Running| { let _ = r; self.at.transform_point3(rig.frame(s, &pose, &who, &f.bones, 0).translation.into()) };
-            if dist < 30.0 {
-                for c in r.score.between(r.heard, r.t) {
-                    if let What::Sound(name, s, loud, pitch) = c.what { heard.push((name, spot(s, r), loud, pitch)) }
-                }
-                for (i, (name, s, loud, pitch)) in r.score.humming(r.t).enumerate() {
-                    hums.push(((self.prop as u64) << 8 | i as u64, name, spot(s, r), loud, pitch));
-                }
-            }
-            r.heard = r.t.max(r.heard);
+        // ---- what flies off it, and what it lights up
+        if dist < STILL {
+            let (from, to) = self.running.as_ref().map_or((0.0, 0.0), |r| (r.heard.max(r.t - dt.max(0.001) * 2.0).max(0.0), r.t));
+            self.burns.clear();
+            self.burns.extend(rig.lamps.iter().zip(&pose.lamp).map(|(l, k)| ((self.at * f.bones[l.bone as usize]).transform_point3(l.at), l.rgb.map(|c| c * k.max(0.0)), l.reach)));
+            air(&Step { key: MINE | self.prop as u64, rig, pose: &pose, frame: &f, who: &who, score: self.running.as_ref().map(|r| &r.score), from, to, run: clock, at: self.at });
         }
+        // ---- what one hears of it
+        self.hums.clear();
+        let (from, to) = self.running.as_ref().map_or((0.0, 0.0), |r| (r.heard, r.t));
+        if dist < 30.0 {
+            let m = Sight { id: self.make.id, rig, score: self.running.as_ref().map(|r| &r.score), pose: &pose, frame: &f, who: &who, at: &self.at };
+            self.ear.listen(&m, from, to, dt, 1.0, (self.prop as u64) << 8, heard, &mut self.hums);
+        }
+        if let Some(r) = &mut self.running { r.heard = r.t.max(r.heard) }
         self.bones = f.bones;
     }
 }
@@ -549,12 +566,6 @@ impl Heads {
 
 #[godot_api(secondary)]
 impl BloomWorld {
-    /// What goes on being heard of whatever runs on a head near by: `[key, name, where, how loud, how high]` for each, under the same key for as long as it does.
-    /// (What is heard once comes with everything else that is: `news`.)
-    #[func]
-    fn head_hums(&self) -> VarArray {
-        self.heads.hums.iter().map(|h| varray![h.0 as i64, h.1, crate::conv::v3(h.2), h.3, h.4].to_variant()).collect()
-    }
     /// How many of them have been put together, and is that all there are near by? And how far the nearest has got with what it is about, in seconds: under nought, if it is about nothing.
     #[func]
     fn heads_ready(&self) -> VarDictionary {

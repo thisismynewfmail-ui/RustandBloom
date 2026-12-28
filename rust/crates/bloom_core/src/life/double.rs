@@ -926,6 +926,8 @@ impl Society {
             charge: 1.0,
             away: 0.0,
             twin: Some(Box::new(Twin { others: vec![c.form.of], second: true, kind: c.form.kind, when: now, told: c.form.kind == Kind::Knows, ..Twin::default() })),
+            // (whoever has hung in the scrap works has hung there twice now)
+            marks: old.marks.clone(),
         };
         let mut body = crate::life::med::Body::default();
         droid.shadow(&mut body);

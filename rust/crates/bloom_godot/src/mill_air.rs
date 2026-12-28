@@ -18,6 +18,7 @@ use bloom_mill::body::Body;
 use bloom_mill::dice::{at as dot, stir};
 use bloom_mill::draw::LAMP;
 use bloom_mill::fly::{self, Born, Sort, Stuff};
+pub use bloom_mill::hall::Cone;
 use bloom_mill::hall::{Haze, Hearth};
 use bloom_mill::rig::{Frame, Pose, Rig, Spot};
 use bloom_mill::score::{Emit, Fx, Score};
@@ -33,7 +34,7 @@ use rustc_hash::FxHashMap;
 const GRAINS: usize = 2560;
 const CLOUDS: usize = 640;
 const POOLS: usize = 72;
-const HALOES: usize = 40;
+const HALOES: usize = 64;
 const LAMPS: usize = 6;
 const SHIMMERS: usize = 3;
 /// How many may set out in one frame, whoever sends them.
@@ -87,6 +88,8 @@ pub struct Works {
     pub hi: Vec3,
     /// how thick the air is in it: 1 as in a foundry
     pub fume: f32,
+    /// the slab under which the fires burn, and the shaft in it (x, z of two corners): over it only whoever stands in the shaft, or near its edge, is lit by them
+    pub slab: Option<(f32, [f32; 4])>,
     /// it gets thinner between these two heights, for whoever climbs: up there a third of it is left. (Nought and nought: it does not)
     pub thins: [f32; 2],
     /// the first is the main furnace
@@ -100,9 +103,6 @@ pub struct Works {
 /// Running metal seen from above: the middle of its surface, half as wide and deep, how hot it is as a whole.
 #[derive(Clone, Copy, Debug)]
 pub struct Bath { pub at: Vec3, pub half: Vec2, pub heat: f32 }
-/// A lamp that hangs in the hall: which way it shines, how far one sees of that, and how wide (the cosine of half its cone; -1 all round).
-#[derive(Clone, Copy, Debug)]
-pub struct Cone { pub at: Vec3, pub way: Vec3, pub hue: [f32; 3], pub power: f32, pub reach: f32, pub wide: f32 }
 /// Something that comes out of the house itself: fire in a grate, a leak, a chimney, a flare. Fire and smoke go on, everything else has the rhythm of a leak.
 #[derive(Clone, Copy, Debug)]
 pub struct Vent { pub at: Vec3, pub way: Vec3, pub what: Fx, pub much: f32 }
@@ -123,6 +123,8 @@ impl Works {
             w.mouth = way;
             w.fires.push(Hearth { at: p(q), reach: 40.0, power: 1.4, seed: 1, ..Default::default() });
         }
+        let (c, d) = (p(Vec3::new(h.sh.0 as f32, 0.0, h.sh.1 as f32)), p(Vec3::new(h.sh.2 as f32 + 1.0, 0.0, h.sh.3 as f32 + 1.0)));
+        w.slab = h.decks.last().map(|f| (p(Vec3::Y * *f as f32).y, [c.x.min(d.x), c.z.min(d.z), c.x.max(d.x), c.z.max(d.z)]));
         let r = h.pit();
         let mid = Vec3::new((r.0 + r.2 + 1) as f32 * 0.5, hall, (r.1 + r.3 + 1) as f32 * 0.5);
         w.fires.push(Hearth { at: p(mid + Vec3::Y * 0.4), reach: 42.0, power: 1.0, seed: 2, ..Default::default() });
@@ -249,8 +251,8 @@ struct Nodes {
 pub fn materials() -> Vec<Gd<ShaderMaterial>> {
     crate::kept::materials("mill air", || {
         let mut v = ["mill_air", "mill_cloud", "mill_pool", "mill_halo", "mill_haze", "mill_bath", "mill_shimmer"].map(|n| crate::world::shader(&format!("res://shaders/{n}.gdshader"))).to_vec();
-        // the haze first, over everything solid; then what lies on the floor, then clouds, and light over it all
-        for (i, p) in [(4, -24), (2, -7), (1, 3), (3, 6), (6, 9)] { v[i].set_render_priority(p); }
+        // the air that trembles first (it knows only what is solid), then the haze over everything; then what lies on the floor, then clouds, and light over it all
+        for (i, p) in [(6, -26), (4, -24), (2, -7), (1, 3), (3, 6)] { v[i].set_render_priority(p); }
         // the table of what flies: the same numbers as in the pictures of the crate
         let mut t = PackedVector4Array::new();
         for s in Stuff::ALL {
@@ -365,7 +367,7 @@ pub struct Air {
     murk: f32,
     /// (there is nobody else to show what flashes)
     pub alone: bool,
-    told: [Vector4; 8],
+    told: [Vector4; HEARTHS.len()],
 }
 
 impl Air {
@@ -549,7 +551,7 @@ impl Air {
             // (it is drawn where it is in the world, wherever whoever shows it stands)
             if self.fresh.is_empty() && self.works.is_none() && self.lamps.is_empty() { return; }
             self.nodes = Some(Nodes::new(on));
-            self.told = [Vector4::new(f32::NAN, 0.0, 0.0, 0.0); 8];
+            self.told = [Vector4::new(f32::NAN, 0.0, 0.0, 0.0); HEARTHS.len()];
         }
         let fires = self.hearths();
         let Some(mut n) = self.nodes.take() else { return };
@@ -581,6 +583,7 @@ impl Air {
             v4(fires[0].0.at, fires[0].1), v4(fires[1].0.at, fires[1].1), v4(fires[2].0.at, fires[2].1), v4(fires[3].0.at, fires[3].1),
             Vector4::new(fires[0].0.reach, fires[1].0.reach, fires[2].0.reach, fires[3].0.reach), Vector4::new(fires[0].0.power, fires[1].0.power, fires[2].0.power, fires[3].0.power),
             v4(w.map_or(Vec3::ZERO, |w| w.lo), if main.is_some() { CASTS } else { 0.0 }), v4(w.map_or(Vec3::ZERO, |w| w.hi), thick),
+            w.and_then(|w| w.slab).map_or(Vector4::ZERO, |s| Vector4::new(s.1[0], s.1[1], s.1[2], s.1[3])), Vector4::new(w.and_then(|w| w.slab).map_or(1e6, |s| s.0), 0.0, 0.0, 0.0),
         ];
         for ((name, v), was) in HEARTHS.iter().zip(says).zip(&mut self.told) {
             if *was != v { *was = v; rs.global_shader_parameter_set(*name, &v.to_variant()); }
@@ -608,8 +611,7 @@ impl Air {
         let mut k = 0;
         if self.fine > 0 && thick > 0.0 {
             let hang = w.iter().flat_map(|w| w.lamps.iter()).filter(|l| l.at.distance(eye) < 60.0);
-            let own = self.lamps.iter().map(|(_, at, hue, reach)| Cone { at: *at, way: Vec3::NEG_Y, hue: *hue, power: 0.45, reach: (reach * 0.45).min(2.6), wide: -1.0 });
-            for l in hang.copied().chain(own).take(HALOES) {
+            for l in self.lamps.iter().map(|(_, at, hue, reach)| Cone::small(*at, *hue, *reach)).chain(hang.copied()).take(HALOES) {
                 let c = l.hue.map(|c| c * l.power);
                 let v = |a: Vec3| conv::v3(a);
                 n.haloes.1.set_instance_transform(k, Transform3D::new(Basis::from_cols(Vector3::new(c[0], c[1], c[2]), v(l.way), Vector3::new(l.reach, l.wide, thick * 9.0)), v(l.at)));
@@ -705,4 +707,4 @@ impl Air {
     }
 }
 /// What the shaders call it (`hearth.gdshaderinc`), in the order it is said above.
-pub const HEARTHS: [&str; 8] = ["hearth_a", "hearth_b", "hearth_c", "hearth_d", "hearth_far", "hearth_power", "hearth_lo", "hearth_hi"];
+pub const HEARTHS: [&str; 10] = ["hearth_a", "hearth_b", "hearth_c", "hearth_d", "hearth_far", "hearth_power", "hearth_lo", "hearth_hi", "hearth_shaft", "hearth_slab"];
