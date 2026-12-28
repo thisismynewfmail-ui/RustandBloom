@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+# reports [n]: the helpers' reports, newest last; with a number only that one
+import json,sys
+B='/root/.claude/projects/-home-user-RustandBloom/4bd6f8f5-744e-56f9-a1dd-56cfed2339a6/subagents/workflows/'
+L=[]
+for w in ('wf_544a1ce4-d7a','wf_6c2e581a-614'):
+    for l in open(B+w+'/journal.jsonl'):
+        o=json.loads(l)
+        if 'result' in o: L.append((o.get('ts',0),w,o.get('agentId'),o['result']))
+n=sys.argv[1] if len(sys.argv)>1 else None
+for k,(t,w,a,r) in enumerate(L):
+    if n and not a.startswith(n): continue
+    print('=====',k,w,a)
+    if not n: continue
+    for q in r: print('##',q); print(r[q] if isinstance(r[q],str) else json.dumps(r[q],indent=1))

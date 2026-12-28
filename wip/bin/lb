@@ -1,0 +1,38 @@
+#!/bin/bash
+# lb <name>: the game as it is now in the ONE tree everybody works in, built (quick profile) and laid out in a copy of the project of your own:
+# $S/play_<name>/godot. Then: $S/play_<name>/tools/shot.sh /abs/out.png 1600x900 [scene] -- words..   (docs/TESTING.md, docs/systems/screens-and-bridge.md)
+S=/tmp/claude-0/s/988394540130/scratchpad; R=/home/user/RustandBloom; D=$S/tb; P=$S/play_${1:?a name}; mkdir -p $P/godot/bin $P/tools $P/data
+# (one build for everybody who asked before it began: it has all they had written)
+asked=$(date +%s)
+# (a third of the time a build takes goes into fitting its pieces to one another once more, which nobody needs for a test or a picture)
+export CARGO_PROFILE_QUICK_LTO=off
+# (built from a copy that stands still, and out of one commit, so that it is of one piece: the bridge is compiled minutes after the core, and by then somebody has always changed something)
+freeze() { mkdir -p $S/frozen/godot && ( cd $R && git archive HEAD rust ) | ( cd $S/frozen && rm -rf rust.new && mkdir rust.new && tar xpf - -C rust.new ) && (
+  cd $S/frozen && mkdir -p rust && ( cd rust.new/rust && find . -type f ) | sort > .now && ( cd rust && find . -type f ) | sort > .was && comm -13 .now .was | while read f; do rm -f "rust/$f"; done
+  while read f; do cmp -s "rust.new/rust/$f" "rust/$f" || { mkdir -p "rust/$(dirname "$f")"; mv -f "rust.new/rust/$f" "rust/$f" && touch "rust/$f"; }; done < .now; rm -rf rust.new ) &&
+  ( cd $R && git archive HEAD godot ':(exclude)godot/bin' ) | ( rm -rf $S/frozen/godot && cd $S/frozen && tar xf - ); }
+exec 8>$D/liblock; flock 8
+# (a folder of its own, so that it can be built beside the tests; but not while memory is short: each of the two takes up to 5 GB)
+export CARGO_TARGET_DIR=$R/rust/target/libs
+until [ "$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)" -gt 5200 ]; do sleep 2; done
+# (one compiler at a time on this machine: two of them have not got the memory, and then both crawl)
+[ "$(cat $D/libbegan 2>/dev/null || echo 0)" -gt "$asked" ] || { exec 4>$D/heavy; flock 4; }
+began=$(date +%s)
+if [ "$(cat $D/libbegan 2>/dev/null || echo 0)" -gt "$asked" ]; then echo "(somebody else has just built it)"
+elif ! (freeze && cd $S/frozen/rust && nice -n -12 cargo build --profile quick -p bloom_godot -p bloom_core --lib --example people) > $D/lib.log 2>&1; then
+  cp $D/lib.log $D/fail_lib_$(date +%H%M%S).log; echo "IT DOES NOT COMPILE. If the errors are not in your files, wait a minute and ask again."; flock -u 4 2>/dev/null; python3 $S/bin/errs $D/lib.log 700 9000; exit 1
+fi
+[ "$(cat $D/libbegan 2>/dev/null || echo 0)" -gt "$asked" ] || echo "$began" > $D/libbegan
+# (the program that holds everybody who was born against the version before the androids comes along with it: `same`)
+[ -f $R/rust/target/libs/quick/examples/people ] && cp $R/rust/target/libs/quick/examples/people $D/people.new && mv -f $D/people.new $D/people
+flock -u 4 2>/dev/null
+so=$(ls -t $R/rust/target/libs/quick/build/bloom_godot/*/out/libbloom_godot.so | head -1); cp "$so" $P/godot/bin/.new && mv -f $P/godot/bin/.new $P/godot/bin/libbloom_godot.so
+flock -u 8
+# (and the scripts that go with it, from the same moment; whoever wants the newest scripts copies them over)
+( cd $S/frozen/godot && tar cf - . ) | ( cd $P/godot && tar xf - )
+# (two pictures at a time on the whole machine, and after the builds: there is no graphics card, and each of them takes a core or more)
+sed "s#^exec timeout#export XDG_DATA_HOME=$P/data LP_NUM_THREADS=2\nexec $S/bin/room nice -n 6 timeout#" $R/tools/shot.sh > $P/tools/shot.sh; chmod +x $P/tools/shot.sh
+[ -d $P/godot/.godot/imported ] || (cd $P && XDG_DATA_HOME=$P/data timeout 170 xvfb-run -a godot --headless --path godot --import > $P/import.log 2>&1)
+mkdir -p "$P/data/godot/app_userdata/Rust & Bloom/worlds"; [ -d "$S/worlds/works5" ] && ln -sfn "$S/worlds/works5" "$P/data/godot/app_userdata/Rust & Bloom/worlds/works5"
+$S/bin/news $1
+echo "ready: $P (library $(stat -c %y $P/godot/bin/libbloom_godot.so | cut -c12-19))"

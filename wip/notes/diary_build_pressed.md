@@ -1,0 +1,555 @@
+# What build_pressed said and did, in order (536 steps), until everything was paused on 28 December at 13:59
+
+**10:52** I'll start by reading the binding notes in full.
+- 10:52 Bash: List the scratchpad, notes and pictures
+- 10:52 Bash: Show working tree status and recent history
+- 10:52 Bash: List notes and mill pictures with sizes
+- 10:52 Bash: Read working rules and the frame
+- 10:52 Bash: Read station guide, interfaces and what was left behind
+- 10:52 Bash: Read note 24, android bodies
+- 10:52 Bash: Read note 25, yard works
+- 10:52 Bash: Read note 26, live people
+- 10:52 Bash: Read note 28, saves tests tools
+- 10:52 Bash: Read note 24, first part
+- 10:52 Bash: Read note 24, second part
+- 10:52 Bash: Read note 24, third part
+- 10:52 Bash: Read note 24, last part
+- 10:52 Bash: Read note 25 part one
+- 10:52 Bash: Read note 25 part two
+- 10:52 Bash: Read note 26 headings and section 17
+- 10:52 Bash: Read note 28 first part
+- 10:52 Bash: Read note 28 second part
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/cube.png
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/u1.png
+- 10:52 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/eng1.png
+- 10:53 Bash: List bloom_mill crate files
+- 10:53 Bash: List what the predecessor left
+- 10:53 Bash: Read squash.rs and body.rs
+- 10:53 Bash: Read squash.rs of the tree
+- 10:53 Bash: Read predecessor's squash.rs and bale.rs
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/press/out/a2.png
+- 10:53 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/press/out/a1.png
+- 10:53 Bash: Read predecessor's cubes example
+- 10:53 Bash: Read body.rs first half
+- 10:53 Bash: Read body.rs second half and doll.rs
+- 10:53 Bash: Read the picture tool and doll differences
+- 10:53 Bash: Read draw, lib, dice, check
+- 10:53 Bash: Read score.rs
+- 10:53 Bash: Read cuber.rs and station/mod.rs
+- 10:53 Bash: Read draw.rs rest
+- 10:53 Bash: Read score.rs middle
+- 10:53 Bash: Read score.rs last part
+- 10:53 Bash: Count lines of relevant files
+- 10:53 Bash: Read droid/mod.rs part 1
+- 10:53 Bash: Read droid/mod.rs part 2
+- 10:53 Bash: Read droid/mod.rs part 3
+- 10:53 Bash: Read droid/form.rs
+- 10:53 Bash: Read tumble.rs
+- 10:53 Bash: Read person shader, light include and mill shaders
+- 10:53 Bash: Read rig.rs first half
+- 10:53 Bash: Read rig.rs second half
+- 10:53 Bash: Read conv.rs, mill_show.rs and mill.rs
+- 10:53 Bash: Read studio_mill.gd and studio.gd head
+- 10:53 Bash: Read cast.rs middle
+- 10:53 Bash: Read cast.rs rest
+- 10:53 Bash: Read skeleton.rs and mesh.rs
+- 10:53 Bash: Read laid.rs and find only_head uses
+- 10:53 Bash: Read gait only_head and world/parts.rs
+- 10:54 Bash: Look at the shared build tools and machine state
+- 10:54 Bash: See what runs and the screenshot tool
+- 10:57 Bash: Search for uses of the word pressed and view manifests
+- 10:58 Bash: Find struct literals and torso checks
+- 10:58 Bash: See the fast compile scripts and doll example
+- 10:58 Bash: Find compiled rlibs of bloom_core
+- 10:59 Bash: Skim station book B for pressing topics
+- 10:59 Bash: Skim station book A and other notes for pressing
+- 10:59 Bash: Read the breaking stations of book A
+- 10:59 Bash: Read the flow note and prototype references to Pressed
+- 11:00 Bash: Inspect the ready-made core dependencies folder
+- 11:00 Bash: Make my own working copy of the crate
+- 11:00 Bash: Link the core dependencies into my folder and check tools
+- 11:00 Bash: Read the head of body/build.rs
+- 11:00 Bash: Read droid kit basics and face screens
+- 11:01 Bash: Read Shape struct and helper functions
+- 11:01 Bash: Read the book of models
+- 11:01 Bash: Read visage, drape and face basics
+- 11:02 Bash: Look at euler, cloth simulation frames and dice
+- 11:02 Bash: Look at Canvas and atlas layout
+- 11:03 Bash: Write the first prototype: bale skin, viewer, fold pose, picture tool
+- 11:05 Bash: Draw folded bodies of each class
+- 11:05 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/b0.png
+- 11:06 Bash: Write the new squash.rs
+- 11:08 Bash: Write the baking module and the cube picture command
+- 11:08 Bash: Fix, build, draw first cubes, and look for my parts in the contract
+- 11:10 Bash: Read the new contract note
+- 11:10 Bash: Check the background picture run
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c0.png
+- 11:10 Bash: Draw two cubes large
+- 11:10 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c1.png
+- 11:12 Bash: Extend squash.rs with evening out of sparse bodies
+- 11:13 Bash: Rewrite the veil with sliding plates, shards, oil; rebuild and draw
+- 11:16 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c2.png
+- 11:16 Bash: Make sparse ends give way; write fold variants and skirt folding
+- 11:16 Bash: Build and draw folded poses by seed
+- 11:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/b2.png
+- 11:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/b1.png
+- 11:17 Bash: Draw cubes with the new folding
+- 11:17 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c3.png
+- 11:17 Bash: Draw every service machine and labour robot folded and as a cube
+- 11:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/all_misc.png
+- 11:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/all_labor.png
+- 11:19 Bash: Pack the parts of a body together before pressing; refine cracks on faces
+- 11:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c4.png
+- 11:20 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/all_misc.png
+- 11:21 Bash: Smaller blocks for small machines, limbs squeezed out at the sides, holes filled with their own material
+- 11:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c4.png
+- 11:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/all_misc.png
+- 11:22 Bash: Turn heads so the eyes look out, put arms at the sides, draw again with the pressing steps
+- 11:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c5.png
+- 11:22 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c6.png
+- 11:23 Bash: Per-axis stroke, a laid-out pose for plates, small refactor
+- 11:23 Bash: Look at the crate's little font
+- 11:26 Bash: Rewrite the baking module with plates, wires, tags and times; build and draw
+- 11:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/p1.png
+- 11:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c7.png
+- 11:28 Bash: Fix the lattice of plates and draw again
+- 11:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/p1.png
+- 11:30 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c7.png
+- 11:31 Bash: Add a melting picture command and draw it
+- 11:31 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/m1.png
+- 11:31 Bash: See how the tree uses the crush interface now
+- 11:31 Bash: Compare my copy with the tree
+- 11:33 Bash: Final form of squash.rs with tests; rebuild and draw melting and pressing
+- 11:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/m1.png
+- 11:34 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/c8.png
+- 11:35 Bash: Write the shader includes and compare the unpressed text with today's
+- 11:36 Bash: Write a small interpreter for the shader's half and test it against the Rust half
+- 11:43 Bash: Sync my copy with the tree and view the parts of the tool that use pressing
+
+**11:43** Now the tool's own parts: a doll that can be baked, and the tool using it once the walls are shut.
+- 11:43 Bash: Let the picture tool bake dolls; run the twin test
+- 11:48 Bash: Fix the two faults in both halves; run the tests again
+- 11:48 Bash: Sync with the tree and build the picture tool
+- 11:51 Bash: Keep my lines in other files as a repeatable patch; build the tool
+- 11:53 Bash: Try the lead's tool with the new pressing
+- 11:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/t1.png
+- 11:54 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/t3.png
+- 11:54 Bash: Look for a play folder to test shaders in
+- 11:55 Bash: Test the split person shader in the engine
+- 11:57 Bash: Check the picture and the load
+- 11:57 Bash: Test the split shader with a long timeout, in the background
+- 11:57 Bash: Read made.rs Droid and Lump helpers
+- 11:58 Bash: Find uses of lumps
+- 11:58 Bash: See how the plant builder treats blocks
+- 11:58 Bash: Check the engine picture
+- 11:58 Bash: Find everything that assumes a neck, and uses of whole and lacks
+- 11:58 Bash: Read the rest of tumble and Make
+- 11:59 Bash: Check dependencies, Shape literals, cradle, and the engine log
+- 11:59 Bash: Look at how a Shape is made
+- 11:59 Bash: Look for the held builder's files and the engine picture
+- 12:00 Bash: Write the data half of droid/pressed.rs
+- 12:01 Bash: Write the poses and packing half of droid/pressed.rs
+- 12:02 Bash: Write the baking half (first pass)
+- 12:02 Bash: Finish parts and strips; generalise the bake for any number of skins
+- 12:03 Bash: Read the current state of the places to change
+- 12:03 Bash: Read form.rs head, literals and matches on Change
+
+**12:03** I'm continuing with the core side. First, the current state of my folder, the tree and the engine picture.
+- 12:03 Bash: Look at the state of my working folder
+- 12:03 Bash: See who uses my modules in the tree now
+- 12:03 Bash: Read the working rules again
+- 12:03 Bash: Read my sync and patch scripts
+- 12:03 Bash: Read interfaces and the contract again
+- 12:03 Bash: Sync my copy and build the tool in the background
+- 12:03 Bash: Read the rest of form.rs
+- 12:03 Bash: Read how the plant holds blocks
+- 12:03 Bash: Check the crate build and the engine picture
+- 12:04 Bash: Read the rest of Droid's functions
+- 12:04 Bash: Find Figure literals and uses of would, fit
+- 12:04 Bash: Read how a head by itself is animated and laid
+- 12:04 Bash: Read how things tumble
+- 12:04 Bash: Read how the rest joints are placed
+- 12:04 Bash: Find everything that asks whether somebody is only a head
+- 12:04 Bash: Check builds and what is running
+
+**12:05** The engine picture has arrived, and there are three compile errors to see to.
+- 12:05 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/e1.png
+- 12:05 Bash: See the errors
+- 12:05 Bash: Fix the ribbon code
+- 12:05 Bash: Read the words about bodies, and made.rs
+- 12:05 Bash: Add strips to the tool and build it in the background
+- 12:05 Bash: Read bulk, and how loud somebody speaks
+- 12:05 Bash: Read how a head is put into a socket
+- 12:05 Bash: Check the build and who asks how large a head is
+- 12:05 Bash: Find Lump literals and whoever draws lumps
+- 12:05 Bash: Rebuild the tool and draw strips, in the background
+- 12:05 Bash: Read how a lump is held, drawn as an item, and set down
+- 12:06 Bash: Read the notes on what is wanted of pressed people
+- 12:06 Bash: Read how a part coming off is lived through
+- 12:06 Bash: Check the strips picture
+- 12:06 Bash: Look at the module list, Leave and Deed
+- 12:06 Bash: Find words about being only a head
+- 12:06 Bash: What the screens are told about a body
+- 12:07 Bash: Read tickets, bagging and item pictures
+- 12:07 Bash: Look for muffled voices and how speaking works
+- 12:07 Bash: See whether my build is running
+- 12:07 Bash: Re-read squash.rs
+- 12:07 Bash: Re-read the shaders
+- 12:07 Bash: Look at the rig and the held builder's progress
+- 12:07 Bash: Check on my build
+- 12:08 Bash: See the held builder's laboratory
+- 12:08 Bash: Read NpcRig again
+- 12:08 Bash: How the held builder treats folding and blocks
+- 12:08 Bash: Check on my build
+- 12:08 Bash: How the cuber and others say how large the mould is
+- 12:08 Bash: Read how a score speaks of pressing
+- 12:08 Bash: Re-read the bake, first half
+- 12:08 Bash: Re-read the bake, second half
+- 12:09 Bash: Rewrite the data half of pressed.rs
+- 12:09 Bash: Finish the baking half of pressed.rs
+- 12:09 Bash: See which compilers are running and whose they are
+- 12:09 Bash: Read the places where words about them are made
+- 12:10 Bash: Look for a newer compiled core to try things against
+- 12:10 Bash: Find the newest compiled core
+- 12:10 Bash: See how the held builder compiles only a part of the core
+- 12:10 Bash: What the droid and body modules lean on
+- 12:10 Bash: Check on the build
+- 12:11 Bash: Write the script that wires my lines into the core
+
+**12:11** The crate builds now, and there is a first picture of the strips.
+- 12:11 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/t_strips.png
+- 12:11 Bash: See the tool's options for the view
+- 12:11 Bash: Draw strips from both sides; rebuild in the background
+- 12:11 Bash: Lay out a laboratory with body and droid from the tree and my lines in them
+- 12:12 Bash: Set up the laboratory crate
+- 12:12 Bash: Check the laboratory crate in the background
+- 12:12 Bash: Read speaking, bagging, measuring and kicking
+- 12:12 Bash: Read more places, and see the laboratory's answer
+- 12:12 Bash: Read the matches on what has been done to them
+- 12:12 Bash: See the laboratory's answer
+- 12:13 Bash: Write the second half of the wiring script
+- 12:14 Bash: Write life/pressed.rs and the remaining words
+- 12:14 Bash: Look at the test helpers for androids on a stage
+- 12:14 Bash: Check the compilers
+- 12:15 Bash: Read the tailor's threads, conversions, and the rig's studio functions
+- 12:15 Bash: Read how the studio's modes are written
+- 12:15 Bash: Check the builds; read the tailor
+- 12:15 Bash: Read crew, cropping, conversions; check the builds
+- 12:16 Bash: Write the bridge side of pressing
+- 12:16 Bash: Look at the score's own record of a press, and add rolls to my patch
+- 12:16 Bash: Try the patch on a fresh copy of the crate
+- 12:17 Bash: Let ribbons hang in the shader
+- 12:17 Bash: Read the rest of the rig and the studio's helpers
+- 12:18 Bash: Write the rig's block of press functions
+
+**12:18** The crate compiles and the pictures are there. I'm looking at them now.
+- 12:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/t_strips.png
+- 12:18 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/t_cube.png
+- 12:18 Bash: Read the logs of the tool
+- 12:18 Bash: Sync, build all tools and run my tests in the background
+- 12:18 Bash: Read the lines that heads say
+- 12:18 Bash: How the pools of lines work
+- 12:18 Bash: Add their own words, and try the whole wiring on a copy of the core's sources
+- 12:19 Bash: See what has been added to Droid by somebody else
+- 12:19 Bash: See what others are changing in the same files
+- 12:19 Bash: Make my anchors hold whatever else is added
+- 12:19 Bash: Fix the errors and check the laboratory again in the background
+- 12:20 Bash: Write the studio script for pressed people
+- 12:20 Bash: Write and try the wiring of the bridge
+- 12:20 Bash: Wait a minute and look at the compilers
+- 12:20 Bash: Read how somebody is held before one's own eyes
+- 12:22 Bash: How whoever lies about falls, and against what
+- 12:22 Bash: Look at my two builds
+- 12:23 Bash: Build the laboratory as a library, in the background
+- 12:23 Bash: Re-read my picture tool
+- 12:23 Bash: Write a viewer against the laboratory
+- 12:24 Bash: How the player sets something down, and how falling ends
+- 12:24 Bash: Look at the compilers
+- 12:24 Bash: How loose pieces fall
+- 12:25 Bash: Read lifting and unsettling
+- 12:25 Bash: Let one block stand on another, and test how they fall
+- 12:25 Bash: Look at the tests and pictures of the crate
+- 12:26 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/t_strips.png
+- 12:26 Bash: Write the tests of the core's half
+- 12:26 Bash: Check the tests, the laboratory and the shared builds
+- 12:27 Bash: Let whoever sinks into a fire stay where they hang
+- 12:27 Bash: Proofread everything that will go into other people's files
+- 12:28 Bash: Fix small things and check the builds
+- 12:28 Bash: Make sure nobody else has touched what I am about to replace
+- 12:28 Bash: Compare the person shader with mine again
+- 12:28 Bash: Follow the newest person shader; try the patch once more
+- 12:28 Bash: See what a job at an android factory is made of
+- 12:28 Bash: Wait for the tests and the laboratory
+- 12:29 Bash: Read how the factory's jobs are offered and finished
+- 12:29 Bash: Read how a job is begun, worked on and finished
+- 12:29 Bash: Look at the builds
+- 12:30 Bash: Work out beforehand what can be got out of a block
+- 12:30 Bash: Let an android factory cut somebody open
+- 12:30 Bash: Hand the crate part and the shaders into the tree
+- 12:30 Bash: Check that the crate as it is in the tree compiles, in the background
+- 12:30 Bash: Check the newest version in the laboratory, in the background
+- 12:30 Bash: Look at the long save test, and whether anybody uses mine yet
+- 12:31 Bash: See how others ask whether somebody has been pressed
+- 12:31 Bash: See the state of all the builds
+- 12:31 Bash: Build the viewer and look at cubes, plates, slag and parts
+- 12:31 Bash: See who has broken the tree just now
+- 12:31 Bash: Find the other place where a Droid is written out
+- 12:32 Bash: Add the missing literal and check everything again
+- 12:32 Bash: Wait for the laboratory check
+- 12:33 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s1.png
+- 12:33 Bash: Read the logs of the parts
+- 12:33 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s2.png
+- 12:33 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s3.png
+- 12:33 Bash: Has the laboratory finished its check?
+- 12:33 Bash: Make cubes of loose limbs readable, slag black, and the words truer
+- 12:33 Bash: Find my own laboratory compilers
+- 12:34 Bash: Wait for the check
+- 12:34 Bash: See whether my lines still find their places
+- 12:34 Bash: Wait for the check
+- 12:34 Bash: Read how held bodies are told what to do
+- 12:35 Bash: Wait for the check
+- 12:36 Bash: Build and run my tests in the laboratory, in the background
+- 12:36 Bash: See how the hall draws what is in it
+- 12:36 Bash: See what the held builder has put into the rig
+- 12:36 Bash: Read the show of one machine as it is now
+- 12:36 Bash: Look at my laboratory and the held builder's new file
+- 12:36 Bash: Read the rest of milled.rs
+- 12:36 Bash: How the cast draws whoever is held
+- 12:37 Bash: Read how a pose is put on now
+- 12:37 Bash: How a head by itself is held
+- 12:37 Bash: Look at the builds
+- 12:37 Bash: Read what a held head does
+- 12:38 Bash: Join my press to the held builder's work
+- 12:38 Bash: Make the patch work on old and new alike
+- 12:38 Bash: Check the changed crate in the background
+- 12:38 Bash: What is wrong in the tree at the moment
+- 12:39 Bash: Jaws take people as they hang
+- 12:39 Bash: Let the simulation and the picture go by the same rule
+- 12:39 Bash: How a part is drawn as an item
+- 12:39 Bash: How a slot draws a part
+- 12:39 Bash: Hand in the crate change; draw pressed things in their slots
+- 12:40 Bash: Prepare the hand-in of the core's half
+- 12:40 Bash: Tidy the opening of a block
+- 12:40 Bash: Hand the core's half and the bridge into the tree
+- 12:41 Bash: Build the core's tests, in the background
+- 12:41 Bash: How the plant treats whoever has been crushed
+- 12:42 Bash: Let a mould be any size, so that two may lie in one
+- 12:42 Bash: Is the core being built with my part in it?
+- 12:42 Bash: See whether the library that is being built has my part in it
+- 12:43 Bash: Bring the tree up to my newest version
+- 12:43 Bash: Look at the builds
+- 12:44 Bash: Who is waiting for whom
+- 12:44 Bash: Look at the builds
+- 12:46 Bash: Are there errors in the core?
+- 12:47 Bash: Is somebody mending that already?
+- 12:47 Bash: See the laboratory's tests
+- 12:47 Bash: See the laboratory's tests
+- 12:48 Bash: Build the newest laboratory and draw parts, slag and half blocks, in the background
+- 12:48 Bash: Look at everything again
+- 12:49 Bash: See which model does not fit, and what the core's compiler says
+- 12:49 Bash: Read the newest failure of the core
+- 12:49 Bash: Measure faces by what there is of them
+- 12:49 Bash: Look at the laboratory
+- 12:51 Bash: Look again
+- 12:53 Bash: Read the newest failures
+- 12:53 Bash: Look at the end of the twin test
+- 12:53 Bash: Add the picture test to the crate and run it in the background
+- 12:53 Bash: Is the laboratory done?
+- 12:54 Bash: Let the twins look the same way
+- 12:54 Bash: Is the missing function on its way?
+- 12:54 Bash: How far apart are the two versions of that file
+- 12:54 Bash: Put the author's own missing function into the tree, and nothing else
+- 12:54 Bash: Check the crate as it is in the tree, in the background
+- 12:54 Bash: Build the core and run my tests, in the background
+- 12:55 Bash: Look at the laboratory and the picture test
+- 12:55 Bash: Take the mended files and test the picture again, in the background
+- 12:55 Bash: What the page of an android says about its body
+- 12:55 Bash: Say on the page of an android that it has been pressed
+- 12:55 Bash: Look at all of them again
+
+**12:57** The crate in the tree compiles again. I'm looking at the new pictures.
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s2.png
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s4.png
+- 12:57 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s5.png
+- 12:57 Bash: Look at plates of five classes from both sides
+- 12:58 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s6.png
+- 12:58 Bash: Look at the shared builds
+- 12:58 Bash: Look at the backs of some cubes for mirrored writing
+- 12:58 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s7.png
+- 12:58 Bash: Run my tests in the laboratory again, in the background
+- 12:58 Bash: Look at the shared builds
+- 12:58 Bash: How the player is kept out of things
+- 12:58 Bash: Find where the player's own steps are kept out of things
+- 12:58 Bash: How the player's walk hears of carts and such
+- 12:59 Bash: Read the player's step
+- 12:59 Bash: Look at the shared builds
+- 12:59 Bash: Find the place for one more line in the player's step
+- 12:59 Bash: Make blocks solid for whoever walks
+- 13:00 Bash: Put right who is carried; look at the builds
+- 13:00 Bash: Watch the core's build
+- 13:01 Bash: Where the eyes of whoever lies there are
+- 13:01 Bash: How the brow is measured, and the state of the build
+- 13:01 Bash: Eyes where they are; watch the build
+- 13:02 Bash: Try the press shader in the engine with the old library, in the background
+- 13:02 Bash: Look at everything
+- 13:03 Bash: Draw a cube of limbs and a heap of strips larger
+- 13:03 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s8.png
+- 13:03 Bash: Press loose limbs into a smaller mould
+- 13:03 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s8.png
+- 13:04 Bash: Put hands and soles flat against the walls
+- 13:06 Bash: What happens in sight when somebody's body has been changed
+- 13:06 Bash: Look at everything again
+- 13:08 Bash: How busy is the machine
+- 13:08 Bash: Who uses the memory
+- 13:08 Bash: Whoever still stands in an open chamber is left as they are
+- 13:09 Bash: Test that an open chamber does nothing; stop my own older build
+- 13:09 Bash: Run the crate's tests of pressing in the background
+- 13:09 Bash: Look at the builds after a while
+- 13:10 Bash: Read the engine's words and the core's newest errors
+- 13:11 Bash: Find the first complaint of the shader compiler
+- 13:11 Bash: What the light leans on now
+- 13:11 Bash: Give my play folder all that the light leans on
+- 13:11 Bash: Stop my own picture that could not come out
+- 13:11 Bash: Try the press shader in the engine again, in the background
+- 13:11 Bash: Have the others mended their parts
+- 13:11 Bash: How one is made to order in the world
+- 13:12 Bash: Let one ask for a pressed one in the world
+- 13:12 Bash: Hand that in; look at the builds
+- 13:12 Bash: Give the crate a body that lies flat for rolls and hammers
+- 13:13 Bash: Look at the builds after a while
+- 13:14 Bash: What stops the library now
+- 13:14 Bash: Look at the builds after a while
+- 13:16 Bash: What is wrong now
+- 13:16 Bash: Build the game's library for my own play folder, in the background
+- 13:16 Bash: Has the plant begun to press anybody
+- 13:16 Bash: See how the plant uses my functions
+- 13:16 Bash: Let a cube be rolled out afterwards
+- 13:17 Bash: Look at the builds after a while
+- 13:19 Bash: Who is getting the processor
+- 13:19 Bash: How little of the crate do my tests need
+- 13:19 Bash: What a small copy of the crate would lack
+- 13:19 Bash: Make a small copy of the crate for my own tests
+- 13:19 Bash: Run my tests against the small copy, in the background
+- 13:19 Bash: What of mine is being compiled just now
+- 13:20 Bash: Look at the builds after a while
+- 13:21 Bash: See errors of the last build and who queues
+- 13:21 Bash: Read the build scripts again
+- 13:21 Bash: Read my own press function again
+- 13:21 Bash: Read the rest of the press function
+- 13:21 Bash: Read the press shader again
+- 13:21 Bash: Read my core file again, first part
+- 13:21 Bash: Read my core file again, second part
+- 13:21 Bash: Look at the builds
+- 13:21 Bash: Read my bridge file again
+- 13:21 Bash: Read my lines in the bridge again
+- 13:21 Bash: Read my studio script again
+- 13:21 Bash: Who draws the cubes of nobody
+- 13:21 Bash: Look at the builds
+- 13:21 Bash: How the plant's picture shows blocks
+- 13:22 Bash: Check what may be lifted
+- 13:22 Bash: Who may be copied
+- 13:22 Bash: Read how one is taken on for a copy
+- 13:22 Bash: Find my lines for double.rs in the wiring script
+- 13:22 Bash: Whoever is in a cube cannot be copied before it is cut open
+- 13:22 Bash: Which format saves have
+- 13:22 Bash: Look at the builds after a while
+- 13:23 Bash: How those far away and those kept somewhere are drawn
+- 13:23 Bash: How hands hold a head or a block
+- 13:24 Bash: Read the rest of how hands hold somebody
+- 13:24 Bash: How somebody else holds a head or a block
+- 13:24 Bash: How wide hands stand that hold somebody
+- 13:24 Bash: How hands carry something broad
+- 13:24 Bash: Look at the builds
+- 13:24 Bash: Where somebody's hands are asked how broad a thing is
+- 13:24 Bash: How the picture shows somebody carrying somebody
+- 13:25 Bash: Read the places where that would be told
+- 13:25 Bash: Hands that carry a block stand as far apart as it is broad
+- 13:25 Bash: Where the hands are told what they hold
+
+**13:25** Now write these changes into the bridge wiring.
+- 13:25 Bash: Hands hold blocks by their sides, and low enough to see over
+- 13:26 Bash: Also when it is a pressed thing with nobody in it
+- 13:26 Bash: Build the core and run my tests, in the background, with more time
+- 13:26 Bash: What is the engine doing
+- 13:26 Bash: Read the person shader once more
+- 13:26 Bash: Wait a little and look again
+- 13:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/e2.png
+- 13:28 Bash: Did the shader complain
+- 13:28 Bash: List my pictures
+- 13:28 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s1.png
+- 13:28 Bash: Wait a little and look again
+- 13:30 Bash: How my laboratory is built
+- 13:30 Bash: One program for my tests and my pictures
+- 13:30 Bash: Mend the small script
+- 13:30 Bash: Build and run my laboratory, in the background, with more time
+- 13:30 Bash: Wait a little and look again
+- 13:32 Bash: What failed in the small copy
+- 13:32 Bash: Set the length that a body lying flat has
+- 13:32 Bash: Run my crate tests again, in the background
+- 13:32 Bash: How voices sound
+- 13:32 Bash: How a voice is played
+- 13:32 Bash: How something is heard through a wall
+- 13:32 Bash: What the tests in the small copy say
+- 13:32 Bash: Hand in my part of the crate
+- 13:32 Bash: Make a copy of the crate as it is in the tree for a check
+- 13:32 Bash: Check the crate as it is in the tree now, in the background
+- 13:33 Bash: Whoever is in a cube is heard as through a wall
+- 13:33 Bash: Look at the builds
+- 13:34 Bash: Which two errors stop the bridge
+- 13:34 Bash: Are those two mended
+- 13:34 Bash: Stop my own older request for a library
+- 13:34 Bash: Build the game's library for my play folder, trying again when others are in the middle of something, in the background
+- 13:34 Bash: What drawing needs of the crate
+- 13:34 Bash: Let the small copy draw as well
+- 13:36 Bash: Build and run my laboratory, in the background
+- 13:36 Bash: Is the crate as it is in the tree sound
+- 13:36 Bash: What is wrong in the running build of the tests
+- 13:36 Bash: Wait a little and look again
+- 13:38 Bash: Why is there no program
+- 13:38 Bash: Tidy up and see what is being compiled
+- 13:38 Bash: What somebody has on who is only a head
+- 13:38 Bash: How somebody's looks are put together
+- 13:38 Bash: What becomes of clothes when a body has changed
+- 13:39 Bash: Wait a little and look again
+- 13:40 Bash: How the studio takes its words and its picture
+- 13:40 Bash: Let the studio take several pictures in one go
+- 13:40 Bash: Hand the script in and look at the builds
+- 13:42 Bash: Are limbs drawn when there is no trunk
+- 13:42 Bash: The shape of somebody without a trunk
+- 13:43 Bash: Read my core tests again
+- 13:43 Bash: Heads that go into the mould with loose limbs become one block with them
+- 13:44 Bash: How the studio's androids are put together
+- 13:44 Bash: One place that reads the words for pressed ones, with loose limbs among them
+
+**13:44** Now the one line in the plant's deed, and hand in the core.
+- 13:44 Bash: Loose limbs in the same mould stay with whoever is in it
+- 13:44 Bash: Wait a little and look again
+- 13:46 Bash: How far is my laboratory
+- 13:46 Bash: Prepare the studio pictures
+- 13:47 Bash: Check my newest core file for mistakes at once
+- 13:48 Bash: Look at the builds
+- 13:49 Bash: Draw cubes of limbs with the newest placing
+- 13:49 Bash: Build and run my laboratory with the newest, in the background
+- 13:49 Read: /tmp/claude-0/s/988394540130/scratchpad/mill/pressed/out/s8.png
+- 13:49 Bash: Read my baking file again, first part
+- 13:49 Bash: Read my baking file again, second part
+- 13:49 Bash: Give everything that lies over something else an outline
+- 13:50 Bash: Look at the builds
+- 13:51 Bash: Look at the builds
+- 13:53 Bash: Look at the builds
+- 13:55 Bash: How the works place blocks that are somebody
+- 13:55 Bash: How the cuber chooses its mould
+- 13:55 Bash: Look at the builds
+- 13:55 Bash: Read the cuber's body
+- 13:55 Bash: Read the cuber's score
+- 13:56 Bash: Where a job is written out
+- 13:56 Bash: Who writes jobs in the core and the bridge
+- 13:56 Bash: Look at the builds
+- 13:56 Bash: How the plant writes a job and what it takes for granted afterwards
+- 13:56 Bash: Who is at work on the cuber
+- 13:56 Bash: What the other builder is making of the cuber
+- 13:56 Bash: How their new cuber measures its mould
+- 13:57 Bash: Nobody gets longer between rolls; run the crate's tests
+- 13:59 Bash: Run the crate's tests of pressing, in the background
+- 13:59 Bash: How their loose bits go in, and the builds
+- 13:59 Bash: Read what the laboratory's tests say

@@ -1,0 +1,14 @@
+[package]
+name = "rows"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+glam = { version = "0.30", features = ["serde"] }
+bloom_mill = { path = "/tmp/claude-0/s/988394540130/scratchpad/copy/ways/rust/crates/bloom_mill" }
+[workspace]
+[profile.quick]
+inherits = "release"
+opt-level = 1
+debug = false
+incremental = true
+codegen-units = 256
