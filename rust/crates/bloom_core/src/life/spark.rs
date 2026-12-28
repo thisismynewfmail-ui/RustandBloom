@@ -2693,13 +2693,13 @@ pub(super) mod tests {
     fn nothing_is_lost_on_the_way_to_the_screen() {
         let core = Path::new(env!("CARGO_MANIFEST_DIR"));
         let read = |p: &str| std::fs::read_to_string(core.join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
-        let (stage, play, world_, blaze, fx) = (read("src/life/stage.rs"), read("../bloom_godot/src/play.rs"), read("../bloom_godot/src/world.rs"), read("../../../godot/scripts/blaze.gd"), read("../../../godot/scripts/fx.gd"));
+        let (stage, play, world_, sim, blaze, fx) = (read("src/life/stage.rs"), read("../bloom_godot/src/play.rs"), read("../bloom_godot/src/world.rs"), read("../bloom_godot/src/sim.rs"), read("../../../godot/scripts/blaze.gd"), read("../../../godot/scripts/fx.gd"));
         let list = stage.split("pub enum Event {").nth(1).and_then(|t| t.split("\n}").next()).expect("the events");
         let names: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.starts_with("//") && !l.is_empty()).filter_map(|l| l.split(|c: char| !c.is_alphanumeric()).next()).collect();
         assert!(names.len() > 25 && names.contains(&"Leak") && names.contains(&"Rent"), "{names:?}");
         for n in &names {
             let told = |t: &str| t.contains(&format!("Event::{n} {{")) || t.contains(&format!("Event::{n}("));
-            assert!(told(&play) || told(&world_), "nobody passes on that something has been {n}");
+            assert!(told(&play) || told(&world_) || told(&sim), "nobody passes on that something has been {n}");
         }
         let kinds: std::collections::BTreeSet<&str> = play.split("\"kind\" => \"").skip(1).filter_map(|t| t.split('"').next()).collect();
         // (the last of these is told by the windows, and that has been so for longer than there have been androids)

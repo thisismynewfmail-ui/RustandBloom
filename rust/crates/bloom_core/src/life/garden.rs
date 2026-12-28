@@ -27,6 +27,10 @@ impl Society {
         }
         let c = self.clock;
         let years = years.clamp(0.0, 110.0);
+        if years < 18.0 && self.p(id).role == Role::Stock {
+            // (nobody under age is ever held)
+            self.free(id, 0);
+        }
         let p = self.p_mut(id);
         let was = p.adult(&c);
         p.born = c.t - years as f64 * c.year_days() as f64 * DAY;
@@ -34,6 +38,7 @@ impl Society {
         if was && !now {
             let mate = std::mem::take(&mut p.partner);
             p.expecting = None;
+            p.plight = None;
             p.role = Role::Child;
             p.post = None;
             p.makeup = 0.0;
@@ -259,9 +264,35 @@ impl Stage {
         true
     }
 
-    /// Out of whatever they were at, with empty hands: there is nothing in it for a child.
-    pub fn put_down(&mut self, id: Id) {
+    /// Somebody's age, set from outside. What is for grown people only stops being done to somebody who is not one any more.
+    pub fn set_age(&mut self, id: Id, years: f32) {
+        let was = self.soc.p(id).adult(&self.soc.clock);
+        self.soc.set_age(id, years);
+        if was && !self.soc.p(id).adult(&self.soc.clock) {
+            self.put_down(id);
+        }
+    }
+    /// A world from before a rope asked anybody's age: whoever is under eighteen is let out of ropes, chains and pens.
+    pub fn release_the_young(&mut self) {
+        use super::ropes::End;
+        let clock = self.soc.clock;
+        let tied = self.ropes.iter().flat_map(|r| r.ends).filter_map(|e| if let End::Body(i, _) = e { Some(i) } else { None });
+        let held: Vec<Id> = tied.chain(self.leashes.iter().map(|l| l.who)).chain(self.bonds.keys().copied()).filter(|i| !self.soc.p(*i).adult(&clock)).collect();
+        for id in held {
+            self.unbind(id, PLAYER);
+            self.bonds.remove(&id);
+            self.soc.p_mut(id).plight = None;
+        }
+        self.soc.release_the_young();
+    }
+    /// Out of whatever they were at, with empty hands, and out of every rope, collar and grip: there is nothing in it for a child.
+    fn put_down(&mut self, id: Id) {
         self.get_down(id);
+        self.unbind(id, PLAYER);
+        // (also for whoever is not on the stage just now, and would come back bound)
+        self.bonds.remove(&id);
+        self.wrest(id);
+        self.soc.p_mut(id).plight = None;
         let Some(i) = self.at.get(&id).copied() else { return };
         let Some(mut a) = self.live[i].take() else { return };
         self.dismount(&mut a);
@@ -297,7 +328,7 @@ impl Stage {
     /// Put up a whole building with its middle front at a point. Returns its corner and size.
     #[allow(clippy::too_many_arguments)]
     pub fn raise_house(&mut self, arch: u16, culture: u8, tier: u8, seed: u64, at: (i32, i32, i32), rot: u8) -> ((i32, i32, i32), (i32, i32)) {
-        let p = plan::build(&Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 });
+        let p = plan::build(&Order { arch, culture, tier, seed, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None });
         let mut s = Stand { x: at.0, y: at.1, z: at.2, rot, w: p.c.w, d: p.c.d };
         let (w, d) = s.span();
         s.x -= w / 2;
@@ -369,6 +400,7 @@ pub fn dice(st: &mut Stage) -> Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::civ::history::Kind as Size;
     use crate::life::society::tests::world;
 
     /// A switch is thrown for one, or for all of them and whoever comes after.
@@ -414,6 +446,86 @@ mod tests {
         }
         let now = st.soc.p(id).body.health();
         assert!((now - low - 20.0).abs() < 1.0, "twenty seconds took it from {low} to {now}");
+    }
+
+    /// Rule 6 of docs/EXTENDING.md, for all that ties, chains and takes: whichever way one comes to it, it does not happen to anybody
+    /// under eighteen, and what was being done to somebody grown stops when they are not.
+    #[test]
+    fn nobody_ties_a_child() {
+        use super::super::{item::COLLAR, item::Stack, med::Part, ropes::End};
+        let mut st = Stage::new(world(5), super::super::ropes::tests::floor());
+        let c = st.soc.clock;
+        let works = st.soc.land.history.places.iter().find(|p| p.kind == Size::Works && p.ended.is_none()).expect("the works").id;
+        let grown: Vec<Id> = (20..9000).filter(|i| { let p = st.soc.p(*i); p.alive() && p.age(&c) > 25.0 && p.role != Role::Stock && p.expecting.is_none() }).take(3).collect();
+        let child = (20..9000).find(|i| { let p = st.soc.p(*i); p.alive() && (6.0..16.0).contains(&p.age(&c)) }).expect("a child");
+        for (i, id) in [child, grown[0], grown[1]].into_iter().enumerate() {
+            st.live.push(Some(Box::new(Live::new(id, Vec3::new(4.0 + i as f32, 64.0, 5.0), 0.0, 1.7, 3))));
+            st.at.insert(id, i);
+            st.soc.live.insert(id);
+        }
+        let knot = Vec3::new(5.0, 68.0, 5.0);
+        for part in [Part::HandR, Part::Chest, Part::FootL] {
+            assert_eq!((st.tie(End::At(knot), End::Body(child, part), 1.0, true), st.tie(End::Body(child, part), End::At(knot), 1.0, false)), (0, 0));
+        }
+        assert!(st.ropes.is_empty() && st.get(child).expect("there").bound == Bound::Free);
+        assert!(!st.draw_in(child) && st.canister.is_empty() && st.get(child).is_some(), "nor keeps one in a capsule");
+        // hung up as a grown man, and made a boy of
+        assert!(st.tie(End::At(knot), End::Body(grown[0], Part::HandR), 1.0, false) > 0 && st.get(grown[0]).expect("there").bound == Bound::Hung);
+        st.set_age(grown[0], 10.0);
+        assert!(st.ropes.is_empty() && st.get(grown[0]).expect("there").bound == Bound::Free);
+        // on the chain
+        st.you = You { pos: Vec3::new(5.0, 64.0, 7.0), eye: Vec3::new(5.0, 65.6, 7.0), hand: Vec3::new(5.0, 65.0, 7.0), look: Vec3::NEG_Z, here: true, ..Default::default() };
+        st.soc.people[PLAYER as usize].died = None;
+        st.me().bag = super::super::item::Bag::sized(12);
+        let _ = st.me().bag.add(Stack { data: 0, ..Stack::new(COLLAR, 1) });
+        st.collar(grown[1]).expect("closed");
+        st.set_age(grown[1], 10.0);
+        assert!(st.leashes.is_empty() && st.get(grown[1]).expect("there").bound == Bound::Free && st.soc.p(grown[1]).plight.is_none());
+        // in a world from before that was asked
+        let born = st.soc.p(child).born;
+        st.soc.p_mut(child).born = born - 30.0 * c.year_days() as f64 * DAY;
+        assert!(st.tie(End::At(knot), End::Body(child, Part::HandR), 1.0, true) > 0);
+        st.soc.p_mut(child).born = born;
+        st.bonds.insert(child, Bound::Hung);
+        let from = st.soc.p(child).town;
+        st.soc.towns[from as usize].folk.retain(|i| *i != child);
+        st.soc.towns[works as usize].folk.push(child);
+        st.soc.p_mut(child).town = works;
+        st.release_the_young();
+        assert!(st.ropes.is_empty() && st.bonds.is_empty() && st.soc.p(child).town != works && !st.soc.towns[works as usize].folk.contains(&child));
+        // in the pens
+        st.soc.seize(child, works);
+        assert!(st.soc.p(child).role != Role::Stock, "nobody under age is ever taken");
+        st.soc.seize(grown[2], works);
+        assert_eq!((st.soc.p(grown[2]).role, st.soc.p(grown[2]).town), (Role::Stock, works));
+        st.set_age(grown[2], 10.0);
+        let p = st.soc.p(grown[2]);
+        assert!(p.role == Role::Child && p.town != works && !st.soc.towns[works as usize].folk.contains(&grown[2]) && st.soc.towns[p.town as usize].folk.contains(&grown[2]));
+    }
+
+    /// Nobody who is expecting a child is taken by the machines; and where somebody was, in a world from before that was so, the child is
+    /// born to the people who miss her and not to the works.
+    #[test]
+    fn nobody_is_born_in_the_pens() {
+        let mut s = world(5);
+        let c = s.clock;
+        let works = s.land.history.places.iter().find(|p| p.kind == Size::Works && p.ended.is_none()).expect("the works").id;
+        let (m, f) = (20..9000).find_map(|i| { let p = s.p(i); (p.alive() && !p.male && p.age(&c) > 20.0 && p.partner > 1 && s.p(p.partner).male && s.p(p.partner).alive() && p.home.is_some()).then_some((i, p.partner)) }).expect("a couple");
+        s.p_mut(m).expecting = Some((c.t, f));
+        s.seize(m, works);
+        assert!(s.p(m).role != Role::Stock, "taken all the same");
+        s.p_mut(m).expecting = None;
+        s.seize(m, works);
+        assert!(s.p(m).role == Role::Stock && s.p(m).home.is_none());
+        s.p_mut(m).expecting = Some((c.t, f));
+        let k = s.birth(m, f);
+        let q = s.p(k);
+        assert!(q.town != works && !s.towns[works as usize].folk.contains(&k) && s.towns[q.town as usize].folk.contains(&k), "born in {}", s.land.history.places[q.town as usize].name);
+        assert!(q.home.is_none_or(|h| h.town == q.town) && q.role == Role::Child);
+        let (w, at) = (&s.land.history.places[works as usize], s.whereabouts(k));
+        assert!((at[0] - w.x as f32).hypot(at[2] - w.z as f32) > s.land.towns[works as usize].radius, "and is with her in the pens");
+        s.free(m, PLAYER);
+        assert!(s.p(m).role != Role::Stock && s.p(m).town != works);
     }
 
     #[test]

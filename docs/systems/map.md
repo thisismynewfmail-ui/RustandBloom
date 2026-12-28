@@ -28,6 +28,9 @@ is as wide as its name is high, that is written along it (`_quarters` in `godot/
 On the houses there are pictures of what one goes there for (`house_sign` in `civ/arch.rs`): cuffs on the watch, a bed on an inn with rooms, nothing on
 a house somebody only lives in. What only one people builds shows the picture of what it stands for.
 
+Whoever picks a place is told what is told of it (`place_story`), and that includes what its people say of themselves (`folklore`). Of a lost city there is nothing of that kind:
+`culture` says in whose style it was built, and not who lived there.
+
 ## The key
 
 Five pages (`PAGES` in `godot/scripts/ui/map.gd`), each a list of kinds with how many of them are on the map. Nothing chosen shows everything; a click shows only that kind, more clicks add more, a double click

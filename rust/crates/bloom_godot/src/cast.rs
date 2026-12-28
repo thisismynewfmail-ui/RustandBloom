@@ -69,13 +69,18 @@ struct Doll {
     collar: Option<Gd<MeshInstance3D>>,
     /// swelling out of a capsule: seconds since
     born: Option<f32>,
+    /// until one looks again whether there is a wall before them, and for how many looks there has been one
+    peek: f32,
+    walled: u8,
+    /// they cannot be seen themselves, but their shadow might be
+    shade: bool,
 }
 impl Doll {
     fn new(rig: Gd<NpcRig>, key: u64, p: Puppet, at: f64) -> Doll {
         let node = Affine3A::from_rotation_translation(Quat::from_rotation_y(p.yaw), p.pos);
         // (spread, so that not everybody is due in the same frame)
         let beat = if p.make.is_some() { p.id % 16 } else { p.id % 5 };
-        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, now: p }
+        Doll { rig, key, was: p.clone(), at, hands: Default::default(), arm: Default::default(), slung: Default::default(), lit: Lit::default(), stale: 0.0, owed: 0.0, beat, age: 0, hidden: false, pos: p.pos, yaw: p.yaw, vel: Vec3::ZERO, node, bits: Default::default(), rut: None, collar: None, born: None, peek: 0.0, walled: 0, shade: false, now: p }
     }
     /// Is this only a head, or a head on a trunk, that lies as it was put?
     fn lies(&self) -> bool {
@@ -172,6 +177,8 @@ pub struct Cast {
     pub wind: Vec3,
     /// what comes down on people, and where the sun is
     pub air: Air,
+    /// nothing is in the way: the roofs are off, or one looks out of the middle of a rock
+    pub bare: bool,
     /// footfalls since last asked: whose, where, how hard, and what the leg weighed (`Animator::stamp`), if that is worth hearing
     pub steps: Vec<(Id, Vec3, f32, f32)>,
     /// and the marks they leave: where, turned which way, how wide a foot
@@ -223,7 +230,7 @@ impl Cast {
                 }
             });
         }
-        Cast { scene: None, sitter: 0, frozen: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, ruts: vec![], shackled: vec![], hoops: Default::default() }
+        Cast { scene: None, sitter: 0, frozen: false, bare: false, dolls: Default::default(), jobs, done, ready: Default::default(), latest: vec![], clock: 0.0, wind: Vec3::ZERO, air: Air::default(), steps: vec![], prints: vec![], mine: None, going: vec![], inside: Default::default(), sucked: vec![], kept: vec![], palm: Vec3::ZERO, borne: Default::default(), bears: Default::default(), makes: Default::default(), palmed: None, ruts: vec![], shackled: vec![], hoops: Default::default() }
     }
 
     /// The ring at the front of somebody's collar, wherever their neck has got to and however
@@ -524,7 +531,7 @@ impl Cast {
             }
             rig.light(Vector4::new(0.92, 0.97, 0.98, 0.0));
             rig.layers(16);
-            rig.show(true);
+            rig.show(Some(0.3));
             rig.cast_shadow(ShadowCastingSetting::OFF);
             drop(rig);
             d.rig.set_visible(true);
@@ -548,11 +555,11 @@ impl Cast {
                 self.ready.insert(id, (key, look, mesh));
             }
         }
-        // dress two at most in one frame, nearest first
+        // dress one at most in one frame, nearest first: whoever comes to a town would see it stop for a crowd
         let c = conv::g3(cam);
         let mut wait: Vec<(f32, Id)> = self.latest.iter().filter(|p| self.ready.contains_key(&p.id)).map(|p| ((p.pos - c).length(), p.id)).collect();
         wait.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (_, id) in wait.into_iter().take(2) {
+        for (_, id) in wait.into_iter().take(1) {
             let (key, look, mesh) = self.ready.remove(&id).expect("listed above");
             let p = self.latest.iter().find(|p| p.id == id).expect("listed above").clone();
             match self.dolls.get_mut(&id) {
@@ -709,6 +716,34 @@ impl Cast {
                 let e = if behind { 24 } else if dist < 3.0 { 1 } else if dist < 7.0 { 3 } else if dist < 14.0 { 6 } else if dist < 30.0 { 12 } else { 24 };
                 if talks { e.min(if behind { 12 } else { 3 }) } else { e }
             } else if behind { 5 } else if dist < 15.0 { 1 } else if dist < 34.0 { 2 } else if dist < 60.0 { 3 } else { 5 };
+            // whoever has a wall before them is not in the picture. One looks for the crown of the head, the middle, an arm's length to
+            // either side of it and the feet, ten times a second, and believes it the second time; whoever steps out is there at once.
+            // (what lies on a shelf steps nowhere: once it is seen, twice a second will do. What is not seen is looked for as often as anybody, for
+            // it is whoever looks that comes round the corner)
+            d.peek -= dt;
+            if d.peek <= 0.0 {
+                // (a head is no larger than a head. Whoever has a trunk to it and lies there is looked for along that, whichever way it points)
+                let head = lie.is_some() && d.now.make.is_some_and(|m| m.only_head());
+                let tall = if head { 0.3 } else { d.now.tall };
+                let up = if lie.is_some() && !head { node.transform_vector3(Vec3::Y).normalize_or(Vec3::Y) } else { Vec3::Y };
+                let side = Vec3::new(-to.z, 0.0, to.x).normalize_or_zero() * if head { 0.3 } else { 0.75 * (d.now.tall / 1.7).max(1.0) };
+                let (high, mid) = (pos + up * tall * 0.97, pos + up * tall * 0.55 + d.vel * 0.15);
+                let open = self.bare || dist < 3.0 || *id == self.sitter || star.is_some() || perch.is_some() || cradle.is_some() || dist > 200.0 || [high, mid + side, mid - side, mid, pos + up * tall * 0.18].iter().any(|q| space::shows(&mut r, c, *q));
+                if open && d.walled > 1 {
+                    // (they are posed in this very picture, lit as they are now, and are no longer only a shadow)
+                    d.age = 0;
+                }
+                d.walled = if open { 0 } else { (d.walled + 1).min(9) };
+                d.peek = if still && open { 0.45 } else { 0.09 } + (*id % 5) as f32 * 0.008;
+                d.shade = d.walled > 1 && dist < if lie.is_some() { 12.0 } else { 32.0 } && d.lit.sun > 0.0;
+                if d.rig.is_visible() != (d.walled < 2 || d.shade) {
+                    d.rig.set_visible(d.walled < 2 || d.shade);
+                }
+            }
+            // (somebody round the corner may cast a shadow past it)
+            let (hidden, shade) = (d.walled > 1, d.shade);
+            // (one hears them walk behind a wall; farther off not even that)
+            let every = if !hidden { every } else { every.max(if dist < 24.0 { 4 } else { 30 }) };
             // the body follows every frame even when the joints do not
             // (a seat that only leans takes whoever sits in it along)
             let moved = d.node != node || perch.is_some();
@@ -729,7 +764,7 @@ impl Cast {
                 continue;
             }
             let p = part.as_ref().unwrap_or(&d.now);
-            let step = std::mem::take(&mut d.owed);
+            let step = std::mem::take(&mut d.owed).min(0.5);
             let cell = std::cell::RefCell::new(&mut r);
             let within = perch.as_ref().filter(|p| p.stance == Stance::Sit).map(|p| p.floor());
             let ground = |x: f32, z: f32, y: f32| within.unwrap_or_else(|| space::footing(&mut cell.borrow_mut(), x, y, z));
@@ -831,9 +866,12 @@ impl Cast {
             rig.layers(layer);
             // (it is a hundred heads on the shelves of a yard that would take too long; people one meets in the street never did)
             let made = d.now.make.is_some();
-            let close = dist < 26.0 && (!made || dist < 4.0 || paints > 0 || star.is_some());
-            paints -= (rig.show(close) && made) as i32;
-            rig.cast_shadow(if dist < if lie.is_some() { 12.0 } else { 40.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
+            let close = dist < 26.0 && !hidden && (!made || dist < 4.0 || paints > 0 || star.is_some());
+            if !hidden || shade {
+                let pace = if dist < 5.0 || star.is_some() || *id == self.sitter { 0.05 } else if dist < 11.0 { 0.14 } else { 0.4 };
+                paints -= (rig.show(close.then_some(pace)) && made) as i32;
+            }
+            rig.cast_shadow(if shade { ShadowCastingSetting::SHADOWS_ONLY } else if dist < if lie.is_some() { 12.0 } else { 32.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
             // what is round the neck, if there are shoulders for it to rest on
             let iron = shackled.contains(id) && rig.anim.as_ref().is_some_and(|a| a.has_trunk());
             if iron != d.collar.is_some() {

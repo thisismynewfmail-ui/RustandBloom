@@ -34,6 +34,11 @@ fn sky_sign(l: &Local, night: bool) -> &'static str {
 
 #[godot_api(secondary)]
 impl BloomWorld {
+    /// Can the world be asked something just now without waiting for it?
+    #[func]
+    fn at_rest(&self) -> bool {
+        self.sim.as_ref().is_none_or(|s| s.stage.try_lock().is_some())
+    }
     /// Where one is, for the plates under the small map. Asked for once a second: `place` (its
     /// number, or -1 out in the country), `name`, `kind`, what they call one there (`word`), what
     /// one is there by law (`rank`), `bounty` and `tithe` in coins, and `sky` (its picture),

@@ -1121,10 +1121,162 @@ fn station(j: &mut Job) -> Out {
         j.prop(&mut c, p::BENCH, x as f32, 1.0, pz as f32 + 1.6, 2.0);
     }
     j.prop(&mut c, p::TOWER_CLOCK, cx as f32 + 0.5, 13.0, z0 as f32 - 1.12, 0.0);
-    c.mark(MarkKind::Machine(9), j.w / 2, 1, end - 3, E);
+    let had = c.props.len();
+    train(j, &mut c, end - 3);
+    c.since = c.props.split_off(had);
     let mut b = bulk_of(&sh);
     b.push(bulk([0, 0, pz], [j.w, 10, end + 1], 0.2, GLASS, GLASS, false));
     (c, 3, b)
+}
+
+/// The train that has been about to leave for as long as anybody can remember: what pulls it, with its nose to the east, and the
+/// carriages one gets into from the platform. It is three wide, its middle stands on the rail at `z`, and thin walls leave room inside.
+fn train(j: &mut Job, c: &mut Canvas, z: i32) {
+    let s = j.st.clone();
+    // below the windows and above them, what holds it together, the roof, the floor, and what one sits on
+    let (low, high, trim, roof, floor, seat) = match s.culture {
+        CROWN => (RED_LACQUER, TEAK, GILT, ROOF_PATINA, HERRING_OAK, p::CHESTERFIELD),
+        GRAU => (LACQUER_BLACK, DARK_OAK, STEEL, ROOF_SLATE, HERRING_DARK, p::PEW),
+        DEEP => (RIVETED, COPPER, BRASS, ROOF_COPPER, TREAD_PLATE, p::BENCH),
+        SALT => (SIDING_TEAL, SIDING_WHITE, TEAK, ROOF_ZINC, TEAK, p::BENCH),
+        METRO => (CLAD_RED, CLAD_WHITE, STEEL, ROOF_ZINC, CARPET_GREY, p::BOOTH),
+        KURO => (CLAD_BLACK, FIN_STEEL, NEON_BAR_CYAN, STEEL_DARK, CARPET_GREY, p::BOOTH),
+        _ => (SIDING_GREEN, OAK, BRASS, ROOF_ZINC, OAK, p::BENCH),
+    };
+    let steam = !matches!(s.culture, METRO | KURO);
+    let sheet = |m: Id, side: usize| st(m, shape::PLATE + side as u16);
+    let (nose, tail) = (j.w - 2, 1);
+    // one length of wall, window or corner, `y` from the floor up; `out` is what is behind it: 0 nothing, W or E the end of the carriage
+    let wall = |c: &mut Canvas, x: i32, end: Option<usize>, open: bool, glass: Id| {
+        for q in -1..=1i32 {
+            for y in 2..=4 {
+                let m = [low, glass, high][y as usize - 2];
+                let side = if q < 0 { N } else { S };
+                match (q, end) {
+                    (0, None) => {}
+                    (0, Some(e)) => c.put(x, y, z, sheet(m, e)),
+                    // (two leaves in one: which corner it is)
+                    (_, Some(e)) => c.put(x, y, z + q, st(if y == 3 { high } else { m }, shape::PLATE_L + match (side, e) { (N, E) => 0, (_, E) => 1, (S, _) => 2, _ => 3 })),
+                    _ if open && q < 0 && y < 4 => {}
+                    _ => c.put(x, y, z + q, sheet(m, side)),
+                }
+            }
+            c.put(x, 5, z + q, st(roof, shape::SLAB));
+        }
+    };
+    let step = |c: &mut Canvas, x: i32| c.put(x, 1, z - 1, st(TREAD_PLATE, shape::STAIR + S as u16));
+    let glass = if s.culture == KURO { GLASS_BLUE } else { GLASS };
+
+    let pull = if steam { 11 } else { 9 };
+    if steam {
+        let at = |k: i32| nose - k;
+        for k in 0..pull {
+            for q in -1..=1i32 {
+                c.put(at(k), 1, z + q, if k == 0 { CLAD_RED } else if q == 0 { STEEL_DARK } else { GREEBLE_DARK });
+            }
+        }
+        // the boiler, rounded off at its corners, with a band about it where the plates meet
+        for k in 0..5 {
+            let m = if k == 0 { STEEL_DARK } else if k == 2 { trim } else { RIVETED };
+            for q in -1..=1i32 {
+                for y in 2..=4 {
+                    let to = if q < 0 { S } else { N } as u16;
+                    c.put(at(k), y, z + q, if q == 0 || y == 3 { st(m, shape::CUBE) } else { st(m, if y == 4 { shape::STAIR } else { shape::STAIR_TOP } + to) });
+                }
+            }
+        }
+        // somebody has given it a face, and it has two lamps to see by
+        c.put(nose, 3, z, if s.culture == GRAU || s.culture == CROWN { MEDALLION_DARK } else { GAUGES });
+        c.put(nose, 5, z, st(LAMP_WARM, shape::SLAB));
+        c.put(at(1), 5, z, st(STEEL_DARK, shape::POST));
+        c.put(at(1), 6, z, st(trim, shape::SLAB));
+        c.put(at(3), 5, z, st(trim, shape::SLAB));
+        c.mark(MarkKind::Smoke, at(1), 7, z, N);
+        // the back of the fire, where the driver stands
+        for (q, y, m) in [(0, 2, EMBER), (0, 3, GAUGES), (-1, 3, PIPES_BRASS), (1, 3, PIPES_BRASS)] {
+            c.put(at(4), y, z + q, m);
+        }
+        for k in 5..8 {
+            c.put(at(k), 1, z, TREAD_PLATE);
+            wall(c, at(k), None, k == 6, glass);
+        }
+        c.fill((at(5), 2, z), (at(7), 4, z), AIR);
+        step(c, at(6));
+        // and what it eats
+        for k in 8..pull {
+            for q in -1..=1i32 {
+                for y in 2..=3 {
+                    c.put(at(k), y, z + q, if q == 0 && k < pull - 1 { ORE_COAL } else if y == 2 { low } else { high });
+                }
+            }
+            c.put(at(k), 4, z, st(if k < pull - 1 { ORE_COAL } else { trim }, shape::SLAB));
+        }
+        j.prop(c, p::SCUTTLE, at(7) as f32 + 0.5, 2.0, z as f32 + 1.5, 3.0);
+    } else {
+        // no fire and no smoke: a cab behind dark glass, and an arm on the roof
+        let at = |k: i32| nose - k;
+        for k in 0..pull {
+            for q in -1..=1i32 {
+                c.put(at(k), 1, z + q, if q == 0 { TREAD_PLATE } else if (1..=2).contains(&k) || k >= pull - 3 { GREEBLE_DARK } else { STEEL_DARK });
+            }
+            wall(c, at(k), if k == 0 { Some(E) } else if k == pull - 1 { Some(W) } else { None }, k == 3, glass);
+        }
+        for q in -1..=1i32 {
+            c.put(nose, 1, z + q, if q == 0 { STEEL_DARK } else { LAMP });
+            c.put(nose, 2, z + q, low);
+            c.put(nose, 3, z + q, GLASS_DARK);
+            c.put(nose, 4, z + q, st(high, shape::STAIR + W as u16));
+            c.put(nose, 5, z + q, AIR);
+            if q != 0 {
+                c.put(at(2), 2, z + q, low);
+                c.put(at(2), 3, z + q, GLASS_DARK);
+            }
+        }
+        step(c, at(3));
+        // (what the arm on the roof stands on)
+        c.put(at(5), 5, z, roof);
+        for (k, y, m) in [(5, 6, shape::POST), (4, 6, shape::BEAM_X), (6, 6, shape::BEAM_X)] {
+            c.put(at(k), y, z, st(STEEL_DARK, m));
+        }
+        c.put(at(1), 2, z, st(GAUGES, shape::PANEL + E as u16));
+        j.prop(c, p::STOOL, at(2) as f32 + 0.5, 2.0, z as f32 + 0.5, 1.0);
+        c.put(at(5), 4, z, st(LAMP_WARM, shape::CEIL));
+    }
+
+    // one long carriage where the plot is short, or two
+    let room = nose - pull - tail; // (and one between them for the coupling)
+    let cars: &[i32] = &if room >= 15 { vec![(room - 1) / 2; 2] } else { vec![room.min(12)] };
+    let mut x1 = nose - pull;
+    for (i, n) in cars.iter().enumerate() {
+        c.put(x1, 1, z, st(STEEL_DARK, shape::BEAM_X));
+        let (a, b) = (x1 - n, x1 - 1);
+        for x in a..=b {
+            let far = (x - a).min(b - x);
+            for q in -1..=1i32 {
+                c.put(x, 1, z + q, if q == 0 { floor } else if (1..=2).contains(&far) { GREEBLE_DARK } else { STEEL_DARK });
+            }
+            let door = x == b - 1 || *n > 7 && x == a + 1;
+            wall(c, x, if x == a { Some(W) } else if x == b { Some(E) } else { None }, door, if (x - a) % 3 == 2 { high } else { glass });
+            if door {
+                step(c, x);
+            }
+        }
+        // a line of something bright under the windows, a light at either end of the ceiling, and seats along the far side
+        for x in a + 1..b {
+            c.put(x, 5, z, st(trim, shape::SLAB));
+        }
+        for x in [a + 2, b - 2] {
+            c.put(x, 4, z, st(LAMP_WARM, shape::CEIL));
+        }
+        let seats = (n - 2) / 2;
+        for k in 0..seats {
+            j.prop(c, seat, a as f32 + 1.0 + (k as f32 + 0.5) * (n - 2) as f32 / seats as f32, 2.0, z as f32 + 1.52, 0.0);
+        }
+        if i == 0 {
+            j.prop(c, p::NEWSPAPER, b as f32 - 0.6, 2.0, z as f32 + 0.5, 1.0);
+        }
+        x1 = a - 1;
+    }
 }
 
 /// Decks round a drum, joined by one long ramp that goes round and round, with a bicycle on every hook.

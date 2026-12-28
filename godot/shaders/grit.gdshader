@@ -5,7 +5,7 @@ render_mode cull_back, ambient_light_disabled, specular_disabled;
 
 // colour: its own, and how much of its time is left. Custom: the light of its cell (sky, red, green, blue, four bits
 // each), how strongly it shines, which one it is, and what (`Stuff`; 20 an arrow). 64 more: it belongs to one's own hands
-global uniform vec3 sky_ambient;
+#include "res://shaders/light.gdshaderinc"
 #include "res://shaders/lid.gdshaderinc"
 
 varying flat vec4 lit;
@@ -14,12 +14,6 @@ varying vec3 dye;
 varying vec3 world_n;
 varying vec3 spot;     // where on the box, -0.5 .. 0.5
 varying vec3 side;     // which face of it
-
-float hash12(vec2 p) {
-	vec3 q = fract(vec3(p.xyx) * 0.1031);
-	q += dot(q, q.yzx + 33.33);
-	return fract((q.x + q.y) * q.z);
-}
 
 void vertex() {
 	int l = int(INSTANCE_CUSTOM.x + 0.5), w = int(INSTANCE_CUSTOM.w + 0.5);
@@ -57,13 +51,11 @@ void fragment() {
 		c = mix(c, vec3(1.0), 0.22 * step(0.5, side.y));
 	}
 	vec3 n = normalize(world_n);
-	vec3 a = n * n;
-	float face = a.x * 0.80 + a.z * 0.92 + a.y * (n.y > 0.0 ? 1.08 : 0.62);
-	vec3 amb = sky_ambient * lit.a + lit.rgb * 1.25 + vec3(0.013, 0.015, 0.021);
+	vec3 amb = light_on(lit, n, 1.0);
 	float on = clamp(glow, 0.0, 1.0);
 	ALBEDO = c * (1.0 - on);
 	ROUGHNESS = 1.0;
-	EMISSION = c * amb * face * (1.0 - on) + c * glow;
+	EMISSION = c * amb * (1.0 - on) + c * glow;
 }
 
 void light() {

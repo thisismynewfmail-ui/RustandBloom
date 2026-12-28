@@ -835,7 +835,8 @@ mod tests {
         for l in s.leaves.iter().step_by(s.leaves.len() / 5 + 1) {
             eprintln!("\n--- {:?}, {:?}: {}\n{}", l.why, l.spot, l.page.title, l.page.text);
         }
-        assert!(seen.len() > 60 && why.len() >= 6 && s.leaves.len() <= KEPT, "{why:?}");
+        // (what those who were made write lies in a heap of its own: `Leaf::tin`)
+        assert!(seen.len() > 60 && why.len() >= 6 && [false, true].iter().all(|t| s.leaves.iter().filter(|l| l.tin == *t).count() <= KEPT), "{why:?}");
         assert!(s.letters_for_you(town as u16).count() > 0, "nobody has written to the player");
         assert!(s.ledger.iter().any(|l| l.contains("letter for you")));
         // notebooks have come home, and can be bought

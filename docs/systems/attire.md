@@ -51,7 +51,7 @@ Nine peoples have nine watches, and none of them looks like another: a green coa
 a kepi in the Crownlands, a tunic and a peaked cap in Meridian, a shell with a lit seam in Kurogane, the town's tabard and a
 kettle helm in Grauholt, an indigo surcoat and a lacquered hat in Yukimori, a leather coat and a brass helm in the Deepworks, a
 dark coat and a red cap in the Saltmarch, linen and a striped cloth in Ossuun. Whoever puts out fires has a coat and a helmet
-that nobody else has.
+that nobody else has. The trousers are the same for all of them.
 
 * The garments are tagged for that watch alone (`watch0` … `watch8`, `fire`), and `Def::private` keeps them from everybody else.
   Whoever has a calling with clothes of its own is dealt those and no others (`called`). Soldiers wear armour, and the hat of
@@ -60,8 +60,11 @@ that nobody else has.
 * Whoever was here before ([lost cities](lost-cities.md)) has no clothes for work: their watch keeps watch in what they always wear
   (`has_work_clothes`, `Person::elder`).
 * `WATCH` in `life/attire.rs` lists the coats the watch is known by. In one of those, without being of the watch, one is an impostor.
+  Whoever puts out fires is not: before there was a coat for that they were given the constable's tunic, and in old worlds some have it yet.
 * `Person::suited` says for which work the clothes in the trunk were made. With other work come other clothes, and the old ones
-  are handed in (`change`).
+  are handed in (`change`). The same goes for whoever has nothing left of them, and for everybody in a world put away before it was
+  noted: they are fitted the next time they go to work.
+* For work that has no clothes of its own one puts on what one wears by day.
 
 ## Children
 
@@ -88,4 +91,4 @@ child is ever given. `children_stay_dressed` goes through every child in the wor
 
 `cargo test -p bloom_core life::attire`: the network says what it was brought up to say; off with one thing and on with
 another; children; in a nightshirt in the street at eleven in the morning; each thing in its place; nine watches in nine
-uniforms and nobody in another's; new work, new clothes.
+uniforms and nobody in another's; new work, new clothes, and what somebody out of an old world has in the wardrobe.

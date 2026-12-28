@@ -1700,7 +1700,7 @@ mod tests {
                 let a = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(q) = ARCHES.get(a) else { break };
                 let Some(culture) = (0..9u8).find(|c| arch::builds(*c, a as u16)) else { continue };
-                let racks = [q.tier.0, q.tier.1].into_iter().map(|tier| build(&Order { arch: a as u16, culture, tier, seed: 91, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }).c.props.iter().filter(|q| q.kind == p::WEAPON_RACK).count()).max().unwrap_or(0);
+                let racks = [q.tier.0, q.tier.1].into_iter().map(|tier| build(&Order { arch: a as u16, culture, tier, seed: 91, attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }).c.props.iter().filter(|q| q.kind == p::WEAPON_RACK).count()).max().unwrap_or(0);
                 if racks > 0 {
                     let mut v = found.lock().expect("nobody has fallen over");
                     v.0 += 1;
@@ -2001,7 +2001,8 @@ mod tests {
         s.settle_estates();
         assert!(!has(s, near, &fine(4)) && s.unsettled.is_empty() && census(s).get(&key(&fine(4))) == Some(&1));
         // ---- and hands count for something, but not as much as what is in them
-        let (a, b) = (somebody(s, |p| p.culture == METRO), somebody(s, |p| p.culture == METRO && p.muscle > 0.5));
+        let a = somebody(s, |p| p.culture == METRO);
+        let b = somebody(s, |p| p.id != a && p.culture == METRO && p.muscle > 0.5);
         let bare = s.strength(a);
         let _ = s.p_mut(a).bag.add(Stack::armed(fine(5)));
         assert!(s.strength(a) > bare + 0.4 && s.strength(a) > s.strength(b), "{bare} {} {}", s.strength(a), s.strength(b));
@@ -2039,7 +2040,7 @@ mod tests {
             }
             out = out.max(s.treks.iter().filter(|k| matches!(k.aim, Aim::Raid(_))).count());
             s.advance(s.clock.t + 0.5 * DAY);
-            news = s.notable.iter().map(|n| n.text.clone()).filter(|t| t.starts_with("people from") && t.contains("in the night")).collect();
+            news = s.notable.iter().map(|n| n.text.clone()).filter(|t| t.starts_with("people from") && (t.contains("in the night") || t.contains("in broad daylight"))).collect();
             if !news.is_empty() {
                 break;
             }

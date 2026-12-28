@@ -20,9 +20,10 @@ use crate::anim::Stance;
 use crate::civ::arch::{self, *};
 use crate::civ::style::*;
 use crate::civ::ward::Quarter;
-use crate::time::HOUR;
+use crate::rng::hash01;
+use crate::time::{DAY, HOUR};
 use crate::world::chunk::Reader;
-use crate::world::props::p;
+use crate::world::props::{p, Use};
 use glam::Vec3;
 
 /// What a day is kept for, and so what is done on it.
@@ -307,6 +308,64 @@ impl Stage {
         (Vec3::ZERO, false)
     }
 
+    /// On a mild night half the house stands in front of it, by twos and threes, where it is cooler and one can hear oneself speak.
+    /// Where this one would stand, and what they would stand round, if they are of that mind.
+    pub(super) fn out_in_front(&mut self, a: &Live, l: Place) -> Option<(Vec3, Vec3)> {
+        let hour = self.soc.clock.hour();
+        if !super::hours::merry(self.soc.arch(l)) || (3.5..17.0).contains(&hour) || self.soc.rain > 0.3 || self.soc.cold > 0.62 || !self.soc.keeps_open(l, self.soc.clock.t) {
+            return None;
+        }
+        let q = self.soc.p(a.id);
+        let extra = q.pheno.as_ref().map_or(0.0, |p| p.temper.extra);
+        let like = 0.36 + 0.14 * extra + 0.22 * self.soc.draw(l) - 0.45 * (self.soc.cold - 0.25).max(0.0) - 0.5 * self.soc.rain;
+        if hash01(self.soc.seed ^ 0x0DD7, &[a.id as i64, l.1 as i64, (self.soc.clock.t / DAY).floor() as i64]) > like {
+            return None;
+        }
+        // (somebody has to be in there for others to have come out)
+        let there = self.live.iter().flatten().filter(|o| o.id != a.id && matches!(o.plan.back(), Some(Step::Stay(Stay::Outside))) && self.soc.errands[o.id as usize].as_ref().is_some_and(|e| e.lot == Some(l))).count();
+        if there >= (self.soc.present(l).count() * 3 / 5).clamp(2, 12) {
+            return None;
+        }
+        // out of the doorway, to one side of it and to the other, three to a ring
+        let e = Vec3::from(self.soc.entry(l));
+        let d = self.front_door(l).map(|d| Vec3::new(d.0 as f32 + 0.5, e.y, d.2 as f32 + 0.5))?;
+        let out = Vec3::new(e.x - d.x, 0.0, e.z - d.z).normalize_or(Vec3::NEG_Z);
+        let along = Vec3::new(-out.z, 0.0, out.x);
+        let (ring, k) = (there / 3, there % 3);
+        let mid = e + along * (2.4 + 2.5 * (ring / 2) as f32) * if ring % 2 == 0 { 1.0 } else { -1.0 } + out * (0.5 + 0.8 * (ring % 3) as f32);
+        let w = k as f32 * 2.09 + ring as f32 * 1.3;
+        let to = mid + (along * w.cos() + out * w.sin()) * 0.8;
+        let taken: Vec<Vec3> = self.near(mid, 5.0).filter(|s| s.id != a.id).map(|s| s.pos).collect();
+        let at = self.step_off(to, 3, |q| (q - to).length() + taken.iter().filter(|p| (**p - q).length() < 0.6).count() as f32 * 3.0 + if (q - d).length() < 1.6 { 6.0 } else { 0.0 })?;
+        Some((at, mid))
+    }
+    /// Standing about there: a mouthful, a laugh, whoever goes by.
+    pub(super) fn stand_outside(&mut self, a: &mut Live, dt: f32) {
+        let now = self.soc.clock.t;
+        let l = self.soc.errands[a.id as usize].as_ref().and_then(|e| e.lot);
+        // the lamps go out behind them, or it begins to rain
+        if a.sub <= 0.0 && (l.is_some_and(|l| !self.soc.keeps_open(l, now)) || self.soc.rain > 0.45) {
+            if let Some(e) = &mut self.soc.errands[a.id as usize] {
+                e.until = e.until.min(now);
+            }
+            a.hold = [0; 2];
+            return;
+        }
+        if a.sub <= 0.0 {
+            a.sub = a.rng.range(3.0, 9.0);
+            let drink = crate::life::item::prop_of(a.hold[1]).is_some_and(|k| matches!(crate::world::props::DEFS[k as usize].what, Use::Drink(..)));
+            let merry = self.soc.p(a.id).body.drunk;
+            a.act = if drink && a.rng.chance(0.40) { Act::Drink } else { *a.rng.pick(if merry > 0.3 { &[Act::None, Act::Laugh, Act::Laugh, Act::Gesture, Act::Cheer, Act::LookAround][..] } else { &[Act::None, Act::None, Act::Laugh, Act::CrossArms, Act::Gesture, Act::LookAround, Act::HandOnHip][..] }) };
+            if a.act == Act::Drink {
+                a.sub = 2.6;
+            } else if a.act == Act::Laugh {
+                self.events.push(Event::Sound { name: "laugh", at: a.pos + Vec3::Y, loud: 0.35 });
+            }
+        }
+        self.fidget(a, dt);
+        self.strike_up(a, 0.02);
+    }
+
     /// What comes after an evening out: into the next plan, in front of it.
     pub(super) fn homeward(&mut self, a: &mut Live, from: Option<Place>) {
         let hour = self.soc.clock.hour();
@@ -490,7 +549,6 @@ impl Stage {
 
 #[cfg(test)]
 mod tests {
-    use crate::time::DAY;
     use super::super::society::tests::world;
     use super::*;
 
@@ -546,6 +604,83 @@ mod tests {
         assert!(ln > 40 && lh > 100, "{ln} houses in night quarters, {lh} among homes");
         let (a, b) = (night as f32 / ln as f32, homes as f32 / lh as f32);
         assert!(a > 6.0 * b && night > 60, "{a:.2} to a house where the lights are, {b:.2} where people live");
+    }
+
+    /// Not in the capitals alone. In every town that has the one quarter and the other, on a working day and on the eve of a day off,
+    /// more people are out to a house where the lights are than where people live; and hardly anywhere is it the other way about.
+    #[test]
+    fn every_town_has_its_street() {
+        let out = |s: &Society, k: Place| s.present(k).filter(|i| s.errands[*i as usize].as_ref().is_some_and(|e| matches!(e.goal, Goal::Drinkup | Goal::Fun | Goal::Revel | Goal::Busk))).count();
+        for eve in [2, 5] {
+            let mut s = world(5);
+            while s.clock.weekday() != eve {
+                s.advance(s.clock.t + 6.0 * HOUR);
+            }
+            s.advance((s.clock.t / DAY).floor() * DAY + 23.0 * HOUR);
+            let (mut n, mut sleepy, mut odd) = (0, 0, vec![]);
+            // (on a feast the whole place is out)
+            for t in s.land.towns.iter().filter(|t| t.culture < 9 && s.feast(t.place).is_none()) {
+                let mut row = [(0usize, 0usize); 2];
+                for k in (0..t.lots.len() as u16).map(|l| (t.place, l)).filter(|k| s.land.stands(*k) && ARCHES[s.drawn(*k) as usize].cat != crate::civ::arch::Cat::Home) {
+                    let q = match s.quarter_of(k) { Some(Quarter::Night) => 0, Some(Quarter::Homes) => 1, _ => continue };
+                    row[q] = (row[q].0 + out(&s, k), row[q].1 + 1);
+                }
+                let houses = |q: Quarter| (0..t.lots.len() as u16).filter(|l| s.land.stands((t.place, *l)) && s.quarter_of((t.place, *l)) == Some(q)).count();
+                let (a, b) = (houses(Quarter::Night), houses(Quarter::Homes));
+                if a == 0 || b == 0 {
+                    continue;
+                }
+                n += 1;
+                sleepy += (row[0].0 + row[1].0 == 0) as usize;
+                if row[0].0 * b < row[1].0 * a {
+                    odd.push(format!("{}: {} out by {a} houses where the lights are, {} by {b} where people live", s.land.history.places[t.place as usize].name, row[0].0, row[1].0));
+                }
+            }
+            eprintln!("{n} towns with both, {sleepy} of them fast asleep, the wrong way about in {odd:?}");
+            assert!(n > 15 && sleepy * 5 < n && odd.len() * 8 < n, "{sleepy} asleep and {} the wrong way about, of {n}: {odd:?}", odd.len());
+        }
+    }
+
+    /// The same hour seen from the pavement: where the lights are people stand in front of the houses, glass in hand; and where people
+    /// live there is hardly a soul.
+    #[test]
+    fn in_front_of_the_houses() {
+        let mut st = Stage::new(world(5), Default::default());
+        while st.soc.clock.weekday() != 5 {
+            st.soc.advance(st.soc.clock.t + 6.0 * HOUR);
+        }
+        st.soc.advance((st.soc.clock.t / DAY).floor() * DAY + 22.5 * HOUR);
+        let land = st.soc.land.clone();
+        let (mut lively, mut quiet, mut n) = (0, 0, 0);
+        for t in land.towns.iter().filter(|t| t.kind == crate::civ::history::Kind::Capital && t.culture < 9).step_by(2) {
+            // by the house with the most people in it, in the one quarter and in the other
+            let mut best = [Quarter::Night, Quarter::Homes].map(|k| (0..t.lots.len() as u16).filter(|l| land.stands((t.place, *l)) && st.soc.quarter_of((t.place, *l)) == Some(k)).max_by_key(|l| (st.soc.present((t.place, *l)).filter(|i| st.soc.errands[*i as usize].as_ref().is_some_and(|e| e.goal != Goal::Sleep)).count(), *l)).map(|l| Vec3::from(st.soc.entry((t.place, l)))).unwrap_or(Vec3::from(st.soc.middle(t.place))));
+            let mut seen = [0usize; 2];
+            for (k, c) in best.iter_mut().enumerate() {
+                super::super::hours::tests::lay(&st, (*c).into(), 3);
+                (st.you.pos, st.you.here) = (*c + Vec3::Y * 9.0, true);
+                for _ in 0..120 {
+                    st.tick(0.05);
+                }
+                let v: Vec<&Live> = st.live.iter().flatten().filter(|a| a.id > PLAYER && (a.pos - *c).length() < 50.0 && (land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32).is_none() || matches!(a.plan.back(), Some(Step::Stay(Stay::Outside))))).map(|a| &**a).collect();
+                // (whoever is only on the way home lives there)
+                seen[k] = v.iter().filter(|a| k == 0 || !matches!(a.plan.front(), Some(Step::Go { .. }))).count();
+                if k == 0 {
+                    let glass = v.iter().filter(|a| matches!(a.plan.back(), Some(Step::Stay(Stay::Outside)))).count();
+                    eprintln!("{}: {} in the street ({glass} in front of a house) of {} on the stage", land.history.places[t.place as usize].name, v.len(), st.live.iter().flatten().count());
+                }
+            }
+            eprintln!("   and {} where people live", seen[1]);
+            if std::env::var("SAY").is_ok() {
+                let c = best[1];
+                for a in st.live.iter().flatten().filter(|a| a.id > PLAYER && (a.pos - c).length() < 50.0 && land.lot_at(a.pos.x.floor() as i32, a.pos.z.floor() as i32).is_none()) {
+                    let p = st.soc.p(a.id);
+                    eprintln!("      {} {:?} {:.0} m off, {:?}, {:?}, home {:?}, plan {:?}", p.name(), p.role, (a.pos - c).length(), st.soc.errands[a.id as usize].as_ref().map(|e| (e.goal, e.lot, e.arrive - st.soc.clock.t)), a.stance, p.home.map(|h| (h.town, h.lot)), a.plan.iter().map(|s| format!("{s:?}").chars().take(40).collect::<String>()).collect::<Vec<_>>());
+                }
+            }
+            (lively, quiet, n) = (lively + seen[0], quiet + seen[1], n + 1);
+        }
+        assert!(n >= 4 && lively >= 7 * n && quiet * 2 < lively, "{lively} in the street where the lights are, {quiet} where people live, in {n} capitals");
     }
 
     /// Everybody has two feasts at least, on days that exist; on them the shops are shut and the square is full.

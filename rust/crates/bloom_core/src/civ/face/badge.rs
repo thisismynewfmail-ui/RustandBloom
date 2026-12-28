@@ -12,7 +12,7 @@ use super::{peak, seat};
 use crate::civ::arch::*;
 use crate::civ::canvas::*;
 use crate::civ::mover::{Motion, Mover};
-use crate::civ::shell::{Front, Shell};
+use crate::civ::shell::{Front, Shell, Wing};
 use crate::civ::style::*;
 use crate::rng::Rng;
 use crate::world::block::*;
@@ -1391,6 +1391,27 @@ fn gibbets(d: &mut Dresser) {
     }
 }
 
+/// The picture of a common kind in its people's frame, wherever somebody who draws a front by hand wants it: the middle of the
+/// foot of the frame, read from the street, `big` blocks to a square; or without the frame, cut to its outline. It hangs there:
+/// whatever holds it up is there already. Says how wide and how high it came out, frame and all.
+pub fn hang(c: &mut Canvas, look: &Style, kind: u16, (x, y, z): (i32, i32, i32), big: i32, framed: bool, r: &mut Rng) -> (i32, i32) {
+    let (Some(hand), Some(pic)) = (HANDS.get(look.culture as usize), SHOWS.iter().find(|q| q.0 == kind).and_then(|q| pictures().iter().find(|p| p.name == q.1))) else { return (0, 0) };
+    let sh = Shell::new(look.clone(), vec![Wing::new(0, 0, c.w - 1, c.d - 1, 1, Roof::None)], vec![0, 5], Front::Open);
+    let mut d = Dresser { c, sh: &sh, r: r.clone(), hand, arch: kind, door: (x, 1, 0), held: true, sign: None };
+    let cells = d.board(pic, if framed { hand.cut } else { Cut::Close }, big);
+    let (w, h) = cells.iter().fold((0, 0), |q, c| (q.0.max(c.0 + 1), q.1.max(c.1 + 1)));
+    let (side, foot, head) = if framed { (matches!(hand.cut, Cut::Square | Cut::Round) as i32, hand.foot, hand.head) } else { (0, 0, 0) };
+    let x0 = x - (w - 1) / 2;
+    let b = Board { x0, x1: x0 + w - 1, y0: y + foot, y1: y + foot + h - 1, z };
+    for (i, j, m) in cells {
+        d.c.put(b.x1 - i, b.y0 + j, z, st(m, 0));
+    }
+    if framed {
+        (hand.frame)(&mut d, b);
+    }
+    (w + side * 2, h + foot + head)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1434,7 +1455,7 @@ mod tests {
             for c in (0..9u8).filter(|c| builds(*c, *a)) {
                 for s in 0..3u64 {
                     let tier = k.tier.0 + ((s * 2 + c as u64) % (k.tier.1 - k.tier.0 + 1) as u64) as u8;
-                    let o = Order { arch: *a, culture: c, tier, seed: 40 + s * 7 + *a as u64, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0 };
+                    let o = Order { arch: *a, culture: c, tier, seed: 40 + s * 7 + *a as u64, attached: [false, s == 1, false, s >= 1], w: 0, d: 0, look: 0, wear: 0, fit: None };
                     let worn = build(&o);
                     BARE.set(true);
                     let bare = build(&o);

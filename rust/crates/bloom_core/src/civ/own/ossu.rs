@@ -33,6 +33,17 @@ own! {
     CARVED_CLIFF "the Carved Cliff" Mega (92, 92) (68, 68) (9, 9) (3, 4) "one:temple", "ruler,priest*6,guard*6,mason*6,cook*3", "", MEGA_TEMPLE (0, 1) Crown carved_cliff;
 }
 
+/// What has come since. The numbers of all the others are in saved worlds, so these have theirs behind everybody's.
+pub mod since {
+    use super::*;
+    own! {
+        super::super::salt::since::END, OSSU;
+        COBRA_POST "cobra post" Civic (19, 19) (21, 21) (2, 2) (0, 4) "one:police", "guard*2", "", WATCH_HOUSE (24, 210) Inner cobra;
+        COBRA_COURT "cobra court" Civic (41, 41) (43, 43) (3, 3) (0, 4) "one:police", "guard*7,captain,scribe", "", WATCH_HOUSE (150, 2000) Inner cobra;
+        EMPTY_THRONE "house of the empty throne" Civic (45, 45) (47, 47) (4, 4) (2, 4) "one:council", "mayor,clerk*2,scribe*3,guard*2,caretaker", "", TOWN_HALL (250, 2000) Height empty_throne;
+    }
+}
+
 /// The pointed arch of these people: how high the opening is so far from the middle of it.
 fn ogive(q: f32, half: f32, spring: f32) -> f32 {
     let r = half * 1.55;
@@ -2726,4 +2737,862 @@ fn carved_cliff(k: &mut Work) {
     k.far([3, 0, 14], [w - 3, 30, d - 2], 0.04, MESA_RED, MESA_OCHRE, false);
     k.far([6, 30, 15], [w - 6, flat, d - 4], 0.06, RED_SANDSTONE, MESA_OCHRE, false);
     k.far([cx - 18, 0, fz - 4], [cx + 18, 46, fz + 1], 0.0, rose, trim, false);
+}
+
+/// How far a place is from the skin of something laid along these points, each so thick, and how far along it that is.
+fn along(pts: &[(Vec3, f32)], p: Vec3) -> (f32, f32) {
+    let (mut best, mut run) = ((99.0f32, 0.0f32), 0.0f32);
+    for w in pts.windows(2) {
+        let (a, b) = (w[0].0, w[1].0);
+        let l = (b - a).length().max(0.01);
+        let t = ((p - a).dot(b - a) / (l * l)).clamp(0.0, 1.0);
+        let d = (p - a.lerp(b, t)).length() - (w[0].1 + (w[1].1 - w[0].1) * t);
+        if d < best.0 {
+            best = (d, run + l * t);
+        }
+        run += l;
+    }
+    best
+}
+
+/// What a snake is made of: its back, the marks on it, its belly, the gold.
+#[derive(Clone, Copy)]
+struct Hide {
+    back: Id,
+    mark: Id,
+    belly: Id,
+    trim: Id,
+    red: Id,
+}
+impl Hide {
+    /// The skin so far along it and so far round from the ridge of its back (one is the belly): bands, every one of them bent
+    /// toward the tail, as on the ones that do not have to hide.
+    fn at(&self, u: f32, w: f32) -> Id {
+        let q = (u + w * 3.4).rem_euclid(9.0);
+        if w > 0.86 { self.belly } else if q < 1.0 || (3.6..4.6).contains(&q) { self.trim } else if q < 3.6 { self.mark } else { self.back }
+    }
+}
+
+/// The front of the snake from where it leaves its coils: up, a hood as wide as a house, a head that looks at whoever is in the
+/// street, and the sun on the head. `at` is the root of the neck, `s` how large (one is twenty-seven high).
+fn rearing(k: &mut Work, at: Vec3, s: f32, h: Hide) {
+    let q = move |x: f32, y: f32, z: f32| at + v(x, y, z) * s;
+    let spine = [(q(0.0, 0.0, 0.0), 3.3 * s), (q(0.0, 4.0, -1.4), 3.0 * s), (q(0.0, 9.0, -2.6), 2.7 * s), (q(0.0, 14.0, -3.0), 2.6 * s), (q(0.0, 18.0, -3.6), 2.5 * s), (q(0.0, 21.0, -4.4), 2.4 * s)];
+    k.sculpt(q(-5.0, -4.0, -9.0), q(5.0, 25.0, 5.0), move |p| along(&spine, p).0, move |p| {
+        let (_, u) = along(&spine, p);
+        // (it has the belly in front)
+        let c = q(0.0, (p.y - at.y) / s, -3.0);
+        h.at(u, if p.z < c.z - 0.6 * s { 0.9 } else { ((p.x - at.x).abs() / (3.0 * s)).min(0.7) })
+    });
+    // the hood
+    let (mid, wide, high) = (q(0.0, 11.4, -3.6), 7.9 * s, 7.8 * s);
+    let edge = move |y: f32| { let t = (y - mid.y) / high; if t.abs() >= 1.0 { -1.0 } else { wide * (1.0 - (t - 0.12).abs().powf(2.3)).max(0.0).powf(0.62) } };
+    k.sculpt(mid - v(wide + 1.0, high + 1.0, 4.0), mid + v(wide + 1.0, high + 1.0, 4.0), move |p| {
+        let x = (p.x - at.x).abs();
+        let bend = mid.z - (x / wide).powi(2) * 2.0 * s;
+        (x - edge(p.y)).max((p.z - bend).abs() - (1.2 * s).max(0.8))
+    }, move |p| {
+        let (x, w) = ((p.x - at.x).abs(), edge(p.y));
+        let bend = mid.z - (x / wide).powi(2) * 2.0 * s;
+        let y = p.y.floor() as i32;
+        if x > w - 1.1 { h.trim } else if p.z > bend + 0.2 { h.at(p.y, x / w * 0.7) } else if x < 1.9 * s { if y % 2 == 0 { h.belly } else { h.trim } } else if x < 1.9 * s + 1.0 { h.trim } else {
+            // feathers, or flames, or whatever it is they see on it
+            match (y + (x * 0.7) as i32).rem_euclid(4) { 0 => h.trim, 1 => h.red, _ => h.mark }
+        }
+    });
+    // the head: two jaws, and the cheek that holds them
+    // (a small one has a larger head for its size, as with most things)
+    let g = s.max(0.9);
+    let head = [Lump::egg(q(0.0, 22.6, -7.4), v(3.1, 1.9, 4.6) * g, h.back), Lump::egg(q(0.0, 22.0, -4.0), v(2.8, 2.6, 2.6) * g, h.back), Lump::egg(q(0.0, 17.0, -6.6), v(2.7, 1.1, 4.0) * s, h.belly)];
+    k.model(&head, 0.5 * s);
+    let brow = [Lump::limb(q(-2.5, 23.9, -9.0), q(-2.7, 24.1, -5.0), 0.6 * g, 0.7 * g, h.trim), Lump::limb(q(2.5, 23.9, -9.0), q(2.7, 24.1, -5.0), 0.6 * g, 0.7 * g, h.trim)];
+    k.model(&brow, 0.0);
+    // the sun, which it wears
+    let r = (3.1 * s).max(2.4);
+    let sun = q(0.0, 24.4, -5.6) + Vec3::Y * r;
+    k.carve(sun - r - 2.0, sun + r + 2.0, move |p| (p.x - sun.x).hypot(p.y - sun.y) < r + 0.3 && (p.z - sun.z).abs() < 0.6, move |p| if (p.x - sun.x).hypot(p.y - sun.y) > r - 0.7 { h.trim } else { h.red });
+    for x in [-1.0f32, 1.0] {
+        let e = q(x * 1.9, 23.0, -14.0);
+        let (ex, ey) = (e.x.floor() as i32, e.y.floor() as i32);
+        if let Some(ez) = (e.z.floor() as i32..at.z as i32).find(|z| !k.free(ex, ey, *z)) {
+            k.put(ex, ey, ez, LAMP_WARM);
+            k.put(ex + x as i32, ey, ez + 1, OBSIDIAN);
+            if s > 0.8 {
+                k.put(ex, ey - 1, ez, OBSIDIAN);
+                k.put(ex + x as i32, ey, ez, LAMP_WARM);
+            }
+        }
+    }
+}
+
+fn cobra(k: &mut Work) {
+    // it was lying here before there was a town, exactly like this, and they built the court in the middle of it because the middle
+    // was empty. The scales over the pit hang level. When somebody is taken up in the streets they begin to lean, so that by the time
+    // he is brought in everybody has been able to get used to it
+    let big = k.w > 30;
+    let (w, d, cx) = (k.w, k.d, k.w / 2);
+    let mx = cx as f32 + 0.5;
+    let stone = [ADOBE, SANDSTONE, SANDSTONE_BRICK, SANDSTONE_BRICK, LIMESTONE_BRICK][k.o.tier as usize];
+    let hide = match k.o.tier {
+        0 => Hide { back: ADOBE, mark: TILE_TERRACOTTA, belly: ADOBE_WHITE, trim: SANDSTONE, red: RED_SANDSTONE },
+        1 => Hide { back: SANDSTONE, mark: k.pick(&[RED_SANDSTONE, PLASTER_TEAL]), belly: ADOBE_WHITE, trim: SANDSTONE_GLYPH, red: PLASTER_RED },
+        2 => Hide { back: SANDSTONE_BRICK, mark: k.pick(&[TILE_TEAL, GLAZED_GREEN, GLAZED_LAPIS]), belly: ADOBE_WHITE, trim: BRASS, red: PLASTER_RED },
+        _ => Hide { back: k.pick(&[SANDSTONE_BRICK, LIMESTONE_BRICK]), mark: GLAZED_LAPIS, belly: LIMESTONE, trim: GILT, red: GLAZED_OXBLOOD },
+    };
+    if big { cobra_court(k, (cx, mx, w, d), stone, hide) } else { cobra_post(k, (cx, mx, w, d), stone, hide) }
+}
+
+fn cobra_post(k: &mut Work, (cx, mx, w, d): (i32, f32, i32, i32), stone: Id, hide: Hide) {
+    k.sheet(32, 4);
+    k.floor((0, 0, w - 1, d - 1), 0, |x, z| if (x - cx).abs() <= 1 && z < 6 { SANDSTONE_BRICK } else if (x * 3 + z * 7) % 8 < 3 { CRACKED_EARTH } else { SAND });
+    // ---- a house with its feet apart, as they build whatever is to be leaned on
+    k.hull((1, 1, 5), (w - 2, 6, d - 2), |x, y, z| (x - cx).abs() as f32 <= 7.4 - y as f32 * 0.16 && (z as f32 - 12.0).abs() <= 6.9 - y as f32 * 0.16, |_, y, _| if y == 5 { hide.trim } else { stone });
+    k.soften((1, 1, 5), (w - 2, 6, d - 2));
+    k.floor((cx - 6, 6, cx + 6, 18), 0, |x, z| if (x + z) % 2 == 0 { TILE_TERRACOTTA } else { SANDSTONE_BRICK });
+    k.floor((cx - 6, 6, cx + 6, 18), 6, |_, _| TILE_TERRACOTTA);
+    k.cells((cx - 6, 13, cx + 6, 17), (1, 6), N, 3, stone);
+    k.ladder(cx + 2, 12, 1, 6, S);
+    k.bench(ST_GUARD, cx - 3, 1, 9, E);
+    k.prop(p::DESK, cx as f32 - 1.6, 1.0, 9.5, 3.0);
+    k.prop(p::PAPYRUS, cx as f32 - 1.6, 1.0 + 25.0 / 32.0, 9.5, 1.0);
+    k.prop(p::WEAPON_RACK, cx as f32 - 5.8, 1.0, 9.5, 1.0);
+    k.prop(p::CLAY_BENCH, cx as f32 + 5.0, 1.0, 7.6, 2.0);
+    k.prop(p::COOLING_JARS, cx as f32 + 6.0, 1.0, 10.6, 3.0);
+    k.put(cx - 4, 5, 9, st(LANTERN, 1));
+    k.put(cx + 4, 5, 9, st(LANTERN, 1));
+    k.place("police", (cx - 6, 7, cx + 6, 12), 1);
+    for (x, z) in [(cx - 7, 9), (cx + 7, 9), (cx - 7, 15), (cx + 7, 15)] {
+        for q in [x - 1, x, x + 1] {
+            if k.c.is_solid(q, 4, z) && (q - cx).abs() > 6 {
+                k.put(q, 4, z, st(BARS, shape::PANE));
+            }
+        }
+    }
+    // ---- round the roof of it the snake lies, twice as long as the house, and has got up at the front
+    let ring = |a: f32| { let (s, c) = (a * std::f32::consts::TAU).sin_cos(); v(mx + s.signum() * s.abs().powf(0.62) * 5.4, 8.2, 12.5 - c.signum() * c.abs().powf(0.62) * 4.7) };
+    let mut body: Vec<(Vec3, f32)> = (0..=28).map(|i| { let a = 0.10 + i as f32 / 28.0 * 0.90; (ring(a), 1.75) }).collect();
+    // (its tail hangs down over the edge)
+    let tail = [(v(mx + 8.2, 1.2, 4.6), 0.35), (v(mx + 8.3, 2.0, 7.0), 0.7), (v(mx + 8.2, 5.0, 8.4), 1.1), (v(mx + 7.2, 7.6, 8.4), 1.5)];
+    body.splice(0..0, tail);
+    let skin = body.clone();
+    k.sculpt(v(0.0, 0.0, 3.0), v(w as f32, 11.0, d as f32 - 1.0), move |p| along(&skin, p).0, move |p| { let (_, u) = along(&body, p); hide.at(u, ((9.9 - p.y) / 3.4).clamp(0.0, 1.0)) });
+    rearing(k, v(mx, 7.4, 8.2), 0.68, hide);
+    // what the watch is known by, on its chest
+    k.shield((cx, 10, 4), hide.trim, GLAZED_LAPIS, if k.o.tier >= 2 { GOLD } else { SIDING_YELLOW });
+    for y in 10..19 {
+        for x in cx - 3..=cx + 3 {
+            if !k.free(x, y, 4) {
+                let back = (5..9).find(|z| !k.free(x, y, *z)).unwrap_or(5);
+                k.fill((x, y, 5), (x, y, back), hide.back);
+            }
+        }
+    }
+    k.fill((cx, 7, 11), (cx, 9, 12), AIR);
+    // up there one sleeps, as everybody does, on the roof
+    k.prop(p::BEDROLL, cx as f32 - 1.6, 7.0, 13.4, 0.0);
+    k.prop(p::BEDROLL, cx as f32 + 2.6, 7.0, 13.8, 0.0);
+    k.prop(p::BRAZIER, mx, 7.0, 14.6, 0.0);
+    k.place("guardpost", (cx - 3, 10, cx + 3, 15), 7);
+    // ---- the door, and over the door what it is
+    k.fill((cx - 2, 1, 4), (cx + 2, 4, 5), stone);
+    k.fill((cx - 2, 5, 4), (cx + 2, 5, 5), hide.trim);
+    k.fill((cx, 1, 4), (cx, 3, 6), AIR);
+    k.door(cx, 1, 6, N, DOOR_PLANK);
+    k.put(cx, 3, 6, st(MASHRAB, shape::CUBE));
+    for x in [cx - 3, cx + 3] {
+        k.put(x, 3, 4, st(LANTERN, 0));
+        k.put(x, 2, 4, st(stone, shape::WALL));
+        k.put(x, 1, 4, stone);
+    }
+    k.prop(p::PILLORY, cx as f32 - 5.6, 1.0, 2.8, 0.1);
+    k.bench(ST_BOARD, cx + 5, 1, 3, N);
+    tongue(k, v(mx, 7.4, 8.2) + v(0.0, 17.8, -10.2) * 0.68, 3);
+    k.entry(cx, 0);
+    k.storeys = 2;
+    k.far([cx - 7, 0, 5], [cx + 8, 10, 19], 0.05, stone, hide.back, false);
+    k.far([cx - 5, 10, 5], [cx + 6, 21, 8], 0.1, hide.mark, hide.trim, false);
+    k.far([cx - 2, 21, 1], [cx + 3, 25, 8], 0.2, hide.back, hide.trim, false);
+}
+
+/// It tastes the air. That is how they do it.
+fn tongue(k: &mut Work, at: Vec3, long: i16) {
+    let mut b: Vec<([i16; 3], State)> = (0..long).map(|z| ([0, 0, -z], st(PLASTER_RED, shape::BEAM_Z))).collect();
+    b.push(([1, 0, -long], st(PLASTER_RED, shape::BEAM_Z)));
+    b.push(([-1, 0, -long], st(PLASTER_RED, shape::BEAM_Z)));
+    k.mover(at, Motion::Swing { axis: 0, far: 0.22, every: 1.9, late: 0.0 }, b);
+}
+
+fn cobra_court(k: &mut Work, (cx, mx, w, d): (i32, f32, i32, i32), stone: Id, hide: Hide) {
+    k.sheet(45, 11);
+    let cz = 24;
+    let mz = cz as f32 + 0.5;
+    const R: f32 = 12.6;
+    const FAT: f32 = 5.5;
+    const PIT: i32 = -7;
+    let low = v(mx, 4.0, mz);
+    let coil = move |p: Vec3, at: Vec3, big: f32, fat: f32| { let q = p - at; ((q.x.hypot(q.z) - big).hypot(q.y) - fat, (q.x.atan2(-q.z) / std::f32::consts::TAU).rem_euclid(1.0) * std::f32::consts::TAU * big, ((-q.y / fat).clamp(-1.0, 1.0) + 1.0) * 0.5) };
+    // ---- sand, a paved way, and the rock it lies on
+    k.floor((0, 0, w - 1, d - 1), 0, |x, z| if (x - cx).abs() <= 3 && z < 12 { if (x + z) % 2 == 0 { SANDSTONE_BRICK } else { TILE_TERRACOTTA } } else if (x * 3 + z * 7) % 8 < 3 { CRACKED_EARTH } else { SAND });
+    k.fill((cx - 12, PIT - 1, cz - 12), (cx + 12, 0, cz + 12), stone);
+    // ---- the lowest of its coils, which is hollow; and one more on top
+    let (lo, hi) = (v(0.0, 0.0, 4.0), v(w as f32, 16.0, d as f32));
+    k.sculpt(lo, hi, move |p| coil(p, low, R, FAT).0, move |p| { let (_, u, w) = coil(p, low, R, FAT); hide.at(u, w) });
+    let up = v(mx, 11.7, mz);
+    k.sculpt(lo, hi, move |p| coil(p, up, 10.0, 3.3).0, move |p| { let (_, u, w) = coil(p, up, 10.0, 3.3); hide.at(u + 2.0, w) });
+    k.carve(lo, hi, move |p| coil(p, low, R, FAT).0 < -1.05 && p.y > 1.0, |_| AIR);
+    for z in 0..d {
+        for x in 0..w {
+            let q = (x as f32 + 0.5 - mx).hypot(z as f32 + 0.5 - mz);
+            if (8.4..17.4).contains(&q) {
+                k.put(x, 0, z, if (x + z) % 2 == 0 { TILE_TERRACOTTA } else { SANDSTONE_BRICK });
+            }
+        }
+    }
+    // its tail comes down over the outside, and lies in front of the gate as though it had been forgotten there
+    let tail = [(v(mx + 6.4, 11.8, mz - 7.8), 3.0), (v(mx + 11.2, 10.4, mz - 11.8), 2.6), (v(mx + 15.0, 6.4, mz - 14.6), 2.3), (v(mx + 16.6, 2.4, mz - 17.4), 1.9), (v(mx + 14.6, 1.5, mz - 20.6), 1.4), (v(mx + 10.6, 1.2, mz - 21.4), 0.9), (v(mx + 7.6, 1.0, mz - 20.6), 0.35)];
+    k.sculpt(v(cx as f32, 0.0, 0.0), v(w as f32, 16.0, mz), move |p| along(&tail, p).0, move |p| { let (_, u) = along(&tail, p); hide.at(u, if p.y < 1.0 { 0.9 } else { 0.3 }) });
+    // ---- rooms in it, each with a wall across the snake and a door in the wall
+    let hall = |k: &Work, x: i32, z: i32| { let q = (x as f32 + 0.5 - mx).hypot(z as f32 + 0.5 - mz); k.free(x, 1, z) && (8.6..17.0).contains(&q) };
+    let across = |k: &mut Work, along_x: bool, at: i32, from: i32, to: i32, door: i32| {
+        for i in from..=to {
+            let (x, z) = if along_x { (i, at) } else { (at, i) };
+            for y in 1..=8 {
+                if hall(k, x, z) || y > 1 && k.free(x, y, z) && coil(v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5), low, R, FAT).0 < 0.0 {
+                    k.put(x, y, z, if y == 5 { hide.trim } else { stone });
+                }
+            }
+        }
+        let (x, z) = if along_x { (door, at) } else { (at, door) };
+        k.fill((x, 1, z), (x, 2, z), AIR);
+        k.door(x, 1, z, if along_x { S } else { E }, DOOR_PLANK);
+    };
+    for q in [-1, 1] {
+        let (a, b) = if q > 0 { (cx + 8, cx + 17) } else { (cx - 17, cx - 8) };
+        across(k, true, cz, a, b, cx + q * 13);
+        across(k, true, cz + 8, if q > 0 { cx + 5 } else { cx - 15 }, if q > 0 { cx + 15 } else { cx - 5 }, cx + q * 10);
+        across(k, false, cx + q * 4, cz + 8, cz + 17, cz + 13);
+        across(k, false, cx + q * 3, cz - 17, cz - 8, cz - 13);
+    }
+    // ---- the gate: between two leaning walls, under everything
+    k.hull((cx - 6, 1, 4), (cx + 6, 9, 9), |x, y, z| (x - cx).abs() as f32 <= 6.3 - y as f32 * 0.15 && z as f32 >= 4.0 + y as f32 * 0.12, |x, y, _| if y >= 8 { hide.trim } else if (x - cx).abs() >= 4 && y % 3 == 0 { SANDSTONE_GLYPH } else { stone });
+    k.fill((cx - 5, 1, 5), (cx + 5, 7, 9), stone);
+    k.fill((cx - 6, 9, 4), (cx + 6, 9, 9), stone);
+    k.put(cx - 7, 9, 4, KEEP);
+    k.soften((cx - 7, 1, 3), (cx + 7, 8, 9));
+    gate(k, mx, (3, cz - 8), 2.5, 1, 3.0);
+    for z in 4..=cz - 8 {
+        for x in cx - 2..=cx + 2 {
+            k.put(x, 0, z, if (x + z) % 2 == 0 { SANDSTONE_BRICK } else { TILE_TERRACOTTA });
+        }
+    }
+    for z in [6, 10, 14] {
+        k.put(cx, 5, z, st(LANTERN, 1));
+    }
+    k.fill((cx - 2, 5, 5), (cx + 2, 5, 5), st(BARS, shape::PANE));
+    for x in cx - 2..=cx + 2 {
+        k.soft(x, 4, 5, st(BARS, shape::THIN));
+    }
+    k.badge((cx, 10, 5), 1, true);
+    // ---- inside its ring one walks round the pit, under the bulge of it
+    for z in cz - 9..=cz + 9 {
+        for x in cx - 9..=cx + 9 {
+            let q = (x as f32 + 0.5 - mx).hypot(z as f32 + 0.5 - mz);
+            let e = (x - cx).abs().max((z - cz).abs());
+            if q < 9.4 {
+                k.put(x, 0, z, if e == 7 { hide.trim } else if (x + z) % 2 == 0 { SANDSTONE_BRICK } else { SANDSTONE });
+                if e < 7 {
+                    for y in PIT + 1..=0 {
+                        k.put(x, y, z, AIR);
+                    }
+                }
+            }
+        }
+    }
+    k.fill((cx - 6, PIT + 1, cz - 6), (cx + 6, 0, cz + 6), AIR);
+    k.floor((cx - 11, cz - 11, cx + 11, cz + 11), PIT, |x, z| { let q = (x - cx).abs().max((z - cz + 3).abs()); if q == 2 { TILE_STAR } else if q < 2 { BLACK_MARBLE } else if (x + z) % 3 == 0 { SAND } else { SANDSTONE } });
+    for (r, dir) in [((cx - 11, cz - 6, cx - 7, cz + 6), E), ((cx + 7, cz - 6, cx + 11, cz + 6), W), ((cx - 6, cz - 11, cx + 6, cz - 7), S)] {
+        k.cells(r, (PIT + 1, PIT + 5), dir, 3, stone);
+    }
+    for i in -6..=6 {
+        for (x, z) in [(cx + i, cz - 7), (cx - 7, cz + i), (cx + 7, cz + i), (cx + i, cz + 7)] {
+            k.put(x, PIT + 5, z, SANDSTONE_GLYPH);
+            if !(z == cz + 7 && i.abs() <= 2) {
+                k.soft(x, 1, z, MASHRAB);
+            }
+        }
+    }
+    for (a, b) in [(-7, -7), (7, -7), (-7, 7), (7, 7)] {
+        k.fill((cx + a, 1, cz + b), (cx + a, 1, cz + b), stone);
+        k.put(cx + a, 2, cz + b, LANTERN);
+    }
+    // the stair of judgement. One stands on it, and goes down
+    k.flight((cx + 2, PIT + 1, cz), S, -PIT, 5, stone, stone);
+    for x in [cx - 3, cx + 3] {
+        for i in 0..=6 {
+            k.fill((x, PIT + 1, cz + i), (x, PIT + 1 + i, cz + i), if i % 2 == 0 { SANDSTONE_GLYPH } else { stone });
+        }
+        k.put(x, PIT + 2, cz, LANTERN);
+        k.fill((x, 1, cz + 6), (x, 1, cz + 6), stone);
+    }
+    k.prop(p::PILLORY, mx, PIT as f32 + 1.0, mz - 3.0, 2.0);
+    for x in [cx - 5, cx + 5] {
+        for z in [cz - 5, cz + 5] {
+            k.prop(p::BRAZIER, x as f32 + 0.5, PIT as f32 + 1.0, z as f32 + 0.5, 0.0);
+            k.put(x, PIT + 4, if z < cz { cz - 6 } else { cz + 6 }, st(LANTERN, 0));
+        }
+    }
+    // at the head of it the one who asks, with his back to the wall
+    let away = (cz + 8..cz + 18).rev().find(|z| k.free(cx, 1, *z)).unwrap_or(cz + 15);
+    for z in cz + 7..=cz + 11 {
+        for x in cx - 3..=cx + 3 {
+            for y in 1..=ogive((x - cx) as f32, 3.6, 3.2).round() as i32 {
+                if !k.free(x, y, z) {
+                    k.put(x, y, z, AIR);
+                }
+            }
+        }
+    }
+    k.fill((cx - 2, 1, away - 1), (cx + 2, 1, away), hide.belly);
+    k.fill((cx - 2, 1, away - 2), (cx + 2, 1, away - 2), st(hide.belly, shape::STAIR + S as u16));
+    k.prop(if k.o.tier >= 2 { p::THRONE } else { p::CARVED_CHAIR }, mx, 2.0, away as f32 + 0.3, 0.0);
+    k.bench(ST_DESK, cx - 2, 1, cz + 11, E);
+    k.prop(p::SCALE, cx as f32 + 2.5, 2.0, away as f32 - 0.4, 0.0);
+    k.put(cx, 7, cz + 12, st(LANTERN, 1));
+    k.place("court", (cx - 3, cz + 8, cx + 3, away), 1);
+    // ---- where one is received
+    let y = 1.0;
+    k.bench(ST_GUARD, cx + 7, 1, cz - 13, W);
+    k.prop(p::DESK, cx as f32 + 6.4, y, mz - 13.0, 1.0);
+    k.prop(p::PAPYRUS, cx as f32 + 6.4, y + 25.0 / 32.0, mz - 12.8, 3.0);
+    k.bench(ST_DESK, cx + 10, 1, cz - 9, N);
+    k.bench(ST_BOARD, cx + 11, 1, cz - 12, W);
+    k.prop(p::CLAY_BENCH, cx as f32 + 14.0, y, mz - 5.0, 3.0);
+    k.prop(p::CLAY_BENCH, cx as f32 + 10.6, y, mz - 3.0, 1.0);
+    k.prop(p::PALM_LAMP, cx as f32 + 15.0, y, mz - 2.4, 0.0);
+    k.place("police", (cx + 4, cz - 15, cx + 15, cz - 1), 1);
+    // to the other side of the gate one waits for somebody, with tea
+    k.prop(p::DIVAN, cx as f32 - 8.0, y, mz - 13.6, 2.0);
+    k.prop(p::DIVAN, cx as f32 - 14.6, y, mz - 5.0, 1.0);
+    k.prop(p::TRAY_TABLE, cx as f32 - 10.6, y, mz - 9.0, 0.0);
+    k.prop(p::MINT_TEA, cx as f32 - 10.6, y + 0.5, mz - 9.0, 0.0);
+    k.prop(p::COOLING_JARS, cx as f32 - 10.0, y, mz - 2.6, 0.0);
+    k.place("reception", (cx - 15, cz - 15, cx - 4, cz - 1), 1);
+    // spears, shields; the captain; soup; mats
+    for (i, a) in [(0, 0.27f32), (1, 0.295), (2, 0.32), (3, 0.345)] {
+        let (s, c) = (a * std::f32::consts::TAU).sin_cos();
+        k.prop([p::WEAPON_RACK, p::ARMOUR, p::WEAPON_RACK, p::ARMOUR][i], mx + s * 15.2, y, mz - c * 15.2, (a + 0.5) * 4.0);
+        k.prop([p::BEDROLL, p::TRUNK, p::BEDROLL, p::BEDROLL][i], mx - s * 14.6, y, mz - c * 14.6, (0.5 - a) * 4.0);
+        k.prop([p::BEDROLL, p::BEDROLL, p::TRUNK, p::BEDROLL][i], mx - s * 11.2, y, mz - c * 11.2, (0.5 - a) * 4.0);
+    }
+    k.bench(ST_WORKBENCH, cx + 11, 1, cz + 4, E);
+    k.place("armoury", (cx + 9, cz + 1, cx + 16, cz + 7), 1);
+    k.place("barracks", (cx - 16, cz + 1, cx - 9, cz + 7), 1);
+    k.bench(ST_DESK, cx + 9, 1, cz + 12, W);
+    k.prop(p::SAFE, cx as f32 + 6.0, y, cz as f32 + 15.0, 0.0);
+    k.prop(p::LION_BED, cx as f32 + 6.2, y, cz as f32 + 10.4, 1.0);
+    k.place("office", (cx + 5, cz + 9, cx + 12, cz + 15), 1);
+    k.bench(ST_STOVE, cx - 6, 1, cz + 15, N);
+    k.supper(p::LONG_TABLE, cx as f32 - 7.8, y, cz as f32 + 12.4, true, p::STOOL, &[p::FLATBREAD, p::STEW, p::DATES]);
+    k.place("messhall", (cx - 12, cz + 9, cx - 5, cz + 15), 1);
+    // light in it by day through slits, and by night out of them
+    for i in 0..40 {
+        let a = i as f32 / 40.0 * std::f32::consts::TAU;
+        let (s, c) = a.sin_cos();
+        for (from, to, y) in [(19.0f32, 16.0f32, 4), (7.0, 9.5, 4)] {
+            if i % 2 == 0 && to > 10.0 || i % 4 == 1 && to < 10.0 {
+                let n = 24;
+                let out = (0..=n).map(|q| from + (to - from) * q as f32 / n as f32).map(|r| ((mx + s * r).floor() as i32, (mz - c * r).floor() as i32));
+                let mut wall: Vec<(i32, i32)> = out.filter(|(x, z)| !k.free(*x, y, *z)).collect();
+                wall.dedup();
+                if (wall.is_empty()) || (s.abs() * 19.0 < 7.0 && c > 0.0) {
+                    continue;
+                }
+                for (x, z) in &wall {
+                    k.put(*x, y, *z, AIR);
+                }
+                let (x, z) = wall[0];
+                k.put(x, y, z, if to > 10.0 { GLASS_AMBER } else { MASHRAB });
+            }
+        }
+        if i % 5 == 2 {
+            let (x, z) = ((mx + s * R).floor() as i32, (mz - c * R).floor() as i32);
+            let y = (3..10).find(|y| !k.free(x, *y, z)).unwrap_or(8) - 1;
+            k.soft(x, y, z, st(LANTERN, 1));
+        }
+    }
+    // ---- the front of the snake; up through its throat, and out by its mouth onto its tongue, from where one sees the whole town
+    let root = v(mx, 11.7, mz - 10.0);
+    rearing(k, root, 1.0, hide);
+    let (tx, tz) = (cx, cz - 13);
+    let jaw = (root.y + 18.0).floor() as i32;
+    for y in 7..=jaw {
+        for a in -1..=1 {
+            for b in -1..=1 {
+                if (a, b) != (0, 0) {
+                    k.soft(tx + a, y, tz + b, hide.back);
+                }
+            }
+        }
+    }
+    // (a room over the gate, where the rope of the grating is)
+    k.fill((cx - 5, 6, cz - 16), (cx + 5, 6, cz - 9), stone);
+    for z in cz - 15..=cz - 10 {
+        for x in cx - 5..=cx + 5 {
+            for y in 7..=8 {
+                if coil(v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5), low, R, FAT).0 < -0.7 {
+                    k.put(x, y, z, AIR);
+                }
+            }
+        }
+    }
+    k.ladder(cx + 5, cz - 12, 1, 6, W);
+    k.fill((cx + 4, 1, cz - 12), (cx + 4, 6, cz - 12), stone);
+    k.fill((cx + 5, 7, cz - 12), (cx + 5, 8, cz - 12), AIR);
+    k.ladder(tx, tz, 7, jaw, S);
+    k.fill((tx, 7, tz + 1), (tx, jaw, tz + 1), hide.back);
+    for y in (13..jaw - 2).step_by(6) {
+        k.put(tx - 1, y, tz, LAMP_WARM);
+    }
+    k.fill((cx - 1, jaw + 1, tz - 5), (cx + 1, jaw + 2, tz - 1), AIR);
+    k.fill((tx, jaw + 1, tz), (tx, jaw + 2, tz), AIR);
+    let lip = tz - 6;
+    for z in lip..=tz - 1 {
+        for x in cx - 2..=cx + 2 {
+            if (x - cx).abs() < 2 || z > lip {
+                k.put(x, jaw, z, if (x - cx).abs() < 2 { PLASTER_RED } else { hide.belly });
+                if z == lip || (x - cx).abs() == 2 {
+                    k.soft(x, jaw + 1, z, st(MARBLE, shape::THIN));
+                }
+            }
+        }
+    }
+    k.fill((cx - 1, jaw + 1, lip), (cx + 1, jaw + 1, lip), st(MARBLE, shape::THIN));
+    k.fill((cx - 1, jaw + 2, lip), (cx + 1, jaw + 2, lip), AIR);
+    for x in [cx - 2, cx + 2] {
+        k.put(x, jaw + 3, lip, st(MARBLE, shape::POST));
+        k.put(x, jaw + 2, lip, st(MARBLE, shape::POST));
+        k.soft(x, jaw + 1, lip, st(MARBLE, shape::THIN));
+    }
+    k.put(cx - 1, jaw + 2, tz - 1, st(LANTERN, 1));
+    k.prop(p::STOOL, cx as f32 + 1.4, jaw as f32 + 1.0, tz as f32 - 1.2, 1.0);
+    k.place("guardpost", (cx - 1, tz - 5, cx + 1, tz - 1), jaw + 1);
+    tongue(k, v(mx, jaw as f32 + 0.3, lip as f32 - 0.4), 4);
+    // ---- the scales
+    let (sy, sz) = (8.0, mz - 2.0);
+    k.fill((cx - 7, 11, cz - 2), (cx + 7, 11, cz - 2), st(DARK_LOG, shape::BEAM_X));
+    k.fill((cx, 9, cz - 2), (cx, 10, cz - 2), CHAIN);
+    let mut b: Vec<([i16; 3], State)> = (-5..=5i16).map(|x| ([x, 0, 0], if x == 0 { hide.trim } else { st(BRASS, shape::BEAM_X) })).collect();
+    b.push(([0, -1, 0], st(BRASS, shape::POST)));
+    for q in [-5i16, 5] {
+        b.extend((1..=3).map(|y| ([q, -y, 0], CHAIN)));
+        for (x, z) in [(-1i16, -1i16), (0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (-1, 1), (0, 1), (1, 1)] {
+            b.push(([q + x, -4, z], st(BRASS, shape::SLAB)));
+        }
+    }
+    // (in one of them a feather, and in the other something wrapped up)
+    b.push(([5, -3, 0], st(PLASTER_WHITE, shape::POST)));
+    b.push(([-5, -3, 0], st(hide.red, shape::SLAB)));
+    k.mover(v(mx, sy + 0.5, sz), Motion::Swing { axis: 2, far: 0.11, every: 23.0, late: 0.0 }, b);
+    // ---- in front the law, on a stone, so that nobody can say he had not heard
+    let (sx, z) = (cx - 11, 4);
+    k.fill((sx - 3, 1, z - 1), (sx + 3, 1, z + 2), stone);
+    for y in 2..=11 {
+        for x in sx - 2..=sx + 2 {
+            let a = (x - sx).abs();
+            if y == 11 && a == 2 {
+                continue;
+            }
+            k.put(x, y, z, BLACK_MARBLE);
+            k.put(x, y, z + 1, BLACK_MARBLE);
+            if y < 9 && a < 2 {
+                k.put(x, y, z, SANDSTONE_GLYPH);
+                k.put(x, y, z + 1, SANDSTONE_GLYPH);
+            }
+        }
+    }
+    k.put(sx, 10, z - 1, st(hide.trim, shape::PANEL + S as u16));
+    for x in [cx - 6, cx + 6] {
+        k.fill((x, 1, 1), (x, 2, 1), stone);
+        k.put(x, 3, 1, st(stone, shape::SLAB));
+        k.flame(v(x as f32 + 0.5, 3.5, 1.5), 1);
+        k.put(x, 4, 1, st(LANTERN, 0));
+    }
+    k.tree(Tree::Palm, 3, 1, 8);
+    k.tree(Tree::Palm, 3, 1, d - 5);
+    k.tree(Tree::Palm, w - 4, 1, d - 4);
+    k.entry(cx, 0);
+    k.storeys = 3;
+    k.far([cx - 18, 0, cz - 18], [cx + 19, 9, cz + 19], 0.12, hide.back, hide.mark, true);
+    k.far([cx - 13, 9, cz - 13], [cx + 14, 15, cz + 14], 0.2, hide.back, hide.mark, false);
+    k.far([cx - 7, 15, cz - 15], [cx + 8, 30, cz - 11], 0.1, hide.mark, hide.trim, false);
+    k.far([cx - 3, 30, cz - 21], [cx + 4, 36, cz - 11], 0.3, hide.back, hide.trim, false);
+}
+
+fn empty_throne(k: &mut Work) {
+    // the masons had carved somebody sitting in it. All of them say so, and none of them agrees with another about the face. In the
+    // morning the cushion is warm, and there is a dent in it, which they smooth out every evening. The fans were never told to stop
+    k.sheet(56, 4);
+    let (w, d) = (k.w, k.d);
+    let (cx, mx) = (w / 2, (w / 2) as f32 + 0.5);
+    const F: i32 = 3;
+    const SEAT: i32 = 17;
+    let stone = [SANDSTONE, SANDSTONE, SANDSTONE_BRICK, LIMESTONE_BRICK, LIMESTONE_BRICK][k.o.tier as usize];
+    let gold = if k.o.tier >= 3 { GILT } else { BRASS };
+    let blue = k.pick(&[GLAZED_LAPIS, GLAZED_LAPIS, GLAZED_GREEN]);
+    let red = [PLASTER_RED, PLASTER_RED, GLAZED_OXBLOOD, GLAZED_OXBLOOD, GLAZED_OXBLOOD][k.o.tier as usize];
+    // (every edge of it is laid in like this: a stripe of gold, one of blue, one of gold)
+    let inlay = move |i: i32| match i.rem_euclid(6) { 0 => gold, 1 | 2 => blue, 3 => gold, 4 => red, _ => blue };
+    // ---- the ground, a footstool as wide as a street with those on it who were beaten, and steps up to it
+    k.floor((0, 0, w - 1, d - 1), 0, |x, z| if (x - cx).abs() <= 2 && z < 6 { SANDSTONE_BRICK } else if z < 10 && (x + z) % 2 == 0 { TILE_TERRACOTTA } else if z < 10 { SANDSTONE } else if (x * 3 + z * 7) % 8 < 3 { CRACKED_EARTH } else { SAND });
+    k.fill((cx - 11, 0, 5), (cx + 11, F, 14), stone);
+    k.fill((cx - 19, 0, 12), (cx + 19, F, d - 4), stone);
+    k.fill((cx - 11, F, 5), (cx + 11, F, 5), gold);
+    k.flight((cx + 6, 1, 2), S, F, 13, stone, stone);
+    for q in [-1, 1] {
+        for x in 7..=11 {
+            k.fill((cx + q * x, 0, 4), (cx + q * x, F, 4), if x == 7 || x == 11 { gold } else { stone });
+            if x % 2 == 0 {
+                // bows, all of them unstrung
+                k.fill((cx + q * x, 1, 4), (cx + q * x, 2, 4), blue);
+            }
+        }
+        k.fill((cx + q * 7, F + 1, 4), (cx + q * 7, F + 1, 4), LANTERN);
+        k.fill((cx + q * 11, F + 1, 4), (cx + q * 11, F + 1, 4), LANTERN);
+    }
+    k.floor((cx - 10, 6, cx + 10, 14), F, |x, z| if (x - cx).abs() <= 2 { TILE_STAR } else if (x + z) % 2 == 0 { SANDSTONE_BRICK } else { TILE_TERRACOTTA });
+    // ---- the seat: a box as high as a house, and what holds the box together
+    let (x0, x1, z0, z1) = (cx - 12, cx + 12, 15, 34);
+    k.fill((x0, F, z0), (x1, SEAT, z1), stone);
+    k.fill((x0 + 1, F + 1, z0 + 1), (x1 - 1, SEAT - 2, z1 - 1), AIR);
+    k.fill((x0 - 1, SEAT - 1, z0 - 1), (x1 + 1, SEAT, z1), stone);
+    for x in x0 - 1..=x1 + 1 {
+        k.put(x, SEAT, z0 - 1, gold);
+        k.put(x, SEAT - 1, z0 - 1, inlay(x - cx));
+        k.put(x, SEAT - 2, z0 - 1, st(gold, shape::STAIR_TOP + S as u16));
+        k.put(x, F + 1, z0, blue);
+        if (x - cx).abs() < 12 {
+            k.put(x, SEAT - 3, z0, gold);
+            k.put(x, SEAT - 4, z0, SANDSTONE_GLYPH);
+            k.put(x, SEAT - 5, z0, gold);
+        }
+    }
+    // the door in it goes up nearly to the seat; to either side the wall is a net
+    gate(k, mx, (z0 - 1, z0), 2.6, F + 1, 2.6);
+    for y in F + 1..=F + 8 {
+        for x in cx - 4..=cx + 4 {
+            let a = (x - cx).abs();
+            if a >= 3 && y < F + 7 && !k.free(x, y, z0) {
+                k.put(x, y, z0, if a == 3 { gold } else if y % 2 == 0 { blue } else { red });
+            }
+        }
+        for q in [-1, 1] {
+            for a in 6..=10 {
+                k.put(cx + q * a, y, z0, if a == 6 || a == 10 || y == F + 8 { gold } else if y == F + 1 { stone } else { MASHRAB });
+            }
+        }
+    }
+    // ---- the hall under it: twelve stalks of papyrus with the seat lying on them
+    k.floor((x0 + 1, z0, x1 - 1, z1 - 1), F, |x, z| if (x - cx).abs() <= 1 { TILE_STAR } else if (x + z) % 2 == 0 { TILE_MOSAIC } else { SANDSTONE_BRICK });
+    for z in [18, 23, 28] {
+        for x in [cx - 9, cx - 4, cx + 4, cx + 9] {
+            for y in F + 1..SEAT - 1 {
+                let t = y - F;
+                let r = if t == 1 { 1.5 } else if y >= SEAT - 4 { 1.2 + (y - SEAT + 5) as f32 * 0.45 } else { 1.05 };
+                k.disc(x as f32, z as f32, r, y, if t == 1 { gold } else if y >= SEAT - 4 { if y == SEAT - 2 { gold } else if y == SEAT - 4 { red } else { blue } } else if t % 4 == 0 { inlay(t / 4) } else { LIMESTONE });
+            }
+        }
+        for x in [cx - 6, cx, cx + 6] {
+            k.hang(x, SEAT - 1, z + 2, 3, st(LANTERN, 1));
+        }
+    }
+    for x in x0 + 1..x1 {
+        for z in z0 + 1..z1 {
+            // (over it the sky, as it was on one particular night)
+            k.put(x, SEAT - 1, z, if (x * 7 + z * 11) % 13 == 0 { gold } else { GLAZED_LAPIS });
+        }
+    }
+    let seat = match k.o.tier { 4 => p::GILT_CHAIR, 3 => p::ARMCHAIR, _ => p::CARVED_CHAIR };
+    let y = F as f32 + 1.0;
+    for q in [-1.0f32, 1.0] {
+        let turn = if q < 0.0 { 1.0 } else { 3.0 };
+        // (they sit between the stalks, two and two)
+        for z in [20.2, 21.4, 25.2, 26.4] {
+            k.prop(seat, mx + q * 2.9, y, z, turn);
+        }
+        for z in [20.8, 25.8] {
+            k.prop(p::TRAY_TABLE, mx + q * 4.7, y, z, turn);
+            k.prop(if z < 22.0 { p::DATES } else { p::MINT_TEA }, mx + q * 4.7, y + 0.5, z, turn);
+            k.prop(p::DIVAN, mx + q * 6.6, y, z, turn);
+        }
+        for z in [20.5, 30.6] {
+            k.prop(p::CLAY_BENCH, mx + q * 10.7, y, z, turn);
+        }
+        for z in [18.5, 23.5, 28.5] {
+            k.prop(p::PALM_LAMP, mx + q * 6.6, y, z, 0.0);
+        }
+    }
+    // at the end of it another one, of a size for people. It is wiped every day, and nobody has ever been seen to
+    k.fill((cx - 2, F + 1, z1 - 3), (cx + 2, F + 1, z1 - 1), stone);
+    k.fill((cx - 2, F + 1, z1 - 4), (cx + 2, F + 1, z1 - 4), st(stone, shape::STAIR + S as u16));
+    k.prop(p::THRONE, mx, y + 1.0, z1 as f32 - 1.0, 0.0);
+    k.prop(p::PALM_LAMP, mx - 2.0, y + 1.0, z1 as f32 - 1.0, 0.0);
+    k.prop(p::PALM_LAMP, mx + 2.0, y + 1.0, z1 as f32 - 1.0, 0.0);
+    k.bench(ST_DESK, cx - 6, F + 1, z1 - 3, E);
+    k.bench(ST_DESK, cx + 6, F + 1, z1 - 3, W);
+    k.bench(ST_GUARD, cx + 5, F + 1, z0 + 2, W);
+    k.place("council", (cx - 10, z0 + 2, cx + 10, z1 - 4), F + 1);
+    // ---- the arms of it are two lions, and in the lions they write
+    for q in [-1i32, 1] {
+        let at = |x: i32| cx + q * x;
+        let (a, b) = (at(13).min(at(19)), at(13).max(at(19)));
+        let (l0, l1) = (17, 33);
+        for y in F + 1..=13 {
+            for z in l0..=l1 {
+                for x in a..=b {
+                    let edge = x == a || x == b || z == l0 || z == l1;
+                    let i = if x == a || x == b { z - l0 } else { x - a };
+                    k.put(x, y, z, if y == F + 5 || y == 13 { if edge { inlay(i) } else { TEAK } } else if !edge { AIR } else if i % 4 == 2 && (y == F + 2 || y == F + 3 || y == F + 7 || y == F + 8) { MASHRAB } else { stone });
+                }
+            }
+        }
+        k.floor((a + 1, l0 + 1, b - 1, l1 - 1), F, |x, z| if (x + z) % 2 == 0 { TILE_TERRACOTTA } else { SANDSTONE_BRICK });
+        let fur = if k.o.tier >= 3 { GILT } else { SANDSTONE };
+        let mane = if k.o.tier >= 3 { blue } else { RED_SANDSTONE };
+        let p3 = |x: f32, y: f32, z: f32| v(mx + q as f32 * x, y, z);
+        let mut l = vec![
+            // the back of it, which is where one lays one's arm
+            Lump::block(p3(12.6, 13.0, 15.0).min(p3(19.6, 13.0, 15.0)), p3(12.6, 20.4, 35.0).max(p3(19.6, 20.4, 35.0)), 2.6, fur),
+            Lump::egg(p3(16.1, 18.0, 16.5), v(4.0, 5.0, 4.2), fur),
+            // the mane, a wheel of it
+            Lump::egg(p3(16.1, 22.6, 14.6), v(5.3, 5.9, 2.6), mane),
+            Lump::egg(p3(16.1, 23.0, 12.4), v(3.4, 3.7, 3.2), fur),
+            Lump::egg(p3(16.1, 21.6, 9.8), v(1.9, 1.6, 1.9), fur),
+            Lump::egg(p3(16.1, 22.4, 8.4), v(0.9, 0.6, 0.6), OBSIDIAN),
+            Lump::egg(p3(13.4, 26.2, 13.2), v(1.0, 1.3, 0.8), fur),
+            Lump::egg(p3(18.8, 26.2, 13.2), v(1.0, 1.3, 0.8), fur),
+        ];
+        for x in [14.0f32, 18.2] {
+            l.extend(lumps(&[(p3(x, 15.0, 15.0), 1.9), (p3(x, 9.0, 14.4), 1.55), (p3(x, F as f32 + 2.0, 14.4), 1.45)], fur));
+            l.push(Lump::egg(p3(x, F as f32 + 1.5, 12.8), v(1.6, 1.3, 2.3), fur));
+            l.extend(lumps(&[(p3(x, 15.0, 34.4), 2.1), (p3(x, 8.0, 35.6), 1.4), (p3(x, F as f32 + 1.6, 35.0), 1.3)], fur));
+        }
+        k.model(&l, 0.45);
+        // (rays in the wheel)
+        for i in 0..20 {
+            let t = i as f32 / 20.0 * std::f32::consts::TAU;
+            let c = p3(16.1, 22.6, 12.6);
+            let (x, y) = ((c.x + t.sin() * 4.6).floor() as i32, (c.y - t.cos() * 5.1).floor() as i32);
+            for z in 11..15 {
+                if !k.free(x, y, z) {
+                    k.put(x, y, z, gold);
+                    break;
+                }
+            }
+        }
+        for x in [14.6f32, 17.6] {
+            let e = p3(x, 23.8, 9.6);
+            let (x, y) = (e.x.floor() as i32, e.y.floor() as i32);
+            if let Some(z) = (7..14).find(|z| !k.free(x, y, *z)) {
+                k.put(x, y, z, LAMP_WARM);
+                k.put(x, y - 1, z, OBSIDIAN);
+            }
+        }
+        let tail = [(p3(16.0, 17.0, 35.4), 0.9), (p3(17.0, 16.0, 38.0), 0.8), (p3(19.0, 19.0, 39.4), 0.7), (p3(18.4, 24.0, 39.8), 0.7), (p3(16.4, 26.6, 39.6), 1.3)];
+        k.curve(&tail, fur);
+        // in and out of it from the hall, and a flight to its upper floor
+        for z in [21, 25, 26, 27] {
+            if z == 21 { continue }
+            k.fill((at(12), F + 1, z), (at(13), F + 3, z), if z == 26 { AIR } else { stone });
+        }
+        k.fill((at(12), F + 3, 26), (at(13), F + 3, 26), gold);
+        k.door(at(13), F + 1, 26, if q > 0 { E } else { W }, DOOR_PLANK);
+        let sx = at(18);
+        k.flight((sx, F + 1, 23), S, 5, 1, TEAK, TEAK);
+        k.fill((sx, F + 5, 21), (sx, F + 5, 22), TEAK);
+        k.brink((a + 1, l0 + 1, b - 1, l1 - 1), F + 5, st(MASHRAB, shape::PANE));
+        for z in [20, 29] {
+            k.put(at(16), F + 4, z, st(LANTERN, 1));
+            k.put(at(16), 12, z, st(LANTERN, 1));
+        }
+        k.room_from("offices", (a + 1, l0 + 1, b - 1, l1 - 1), F + 1, F + 5, &[(at(14), 26), (sx, 22)]);
+        k.room_from(if q > 0 { "study" } else { "office" }, (a + 1, l0 + 1, b - 1, l1 - 1), F + 6, 13, &[(sx, 28)]);
+    }
+    // ---- the back of it, higher than anything has a right to be here, and written on
+    let (b0, b1, top) = (z1 + 1, z1 + 7, 46);
+    k.fill((x0 - 1, F, b0), (x1 + 1, top, b1), stone);
+    for y in SEAT + 1..=top + 4 {
+        for x in x0 - 1..=x1 + 1 {
+            let a = (x - cx).abs();
+            let high = top + if a < 9 { 2 - a / 5 } else { 0 };
+            if y > high {
+                continue;
+            }
+            // seen from the front: a border of three stripes, a field, and the sun coming up in the field over water
+            let e = (13 - a).min(high - y);
+            let s = (y - 36) as f32;
+            let sun = ((x - cx) as f32).hypot(s);
+            // (and there the gold is rubbed off, as high as the shoulders and as wide as the back of somebody)
+            let worn = y < 31 && (x - cx).abs() < 7 - (y - 18) / 5 && (x * 7 + y * 3) % 11 != 0;
+            let ray = ((x - cx) as f32).atan2(s) / std::f32::consts::TAU * 20.0;
+            let m = if e == 0 || e == 2 { gold } else if e == 1 { inlay(if a == 12 { y } else { x - cx }) } else if sun < 3.6 { if sun > 2.6 { gold } else { red } } else if s > -2.0 && sun < 9.0 && (ray - ray.round()).abs() * sun < 0.55 { gold } else if worn { stone } else if y < 30 { match (y + ((x - cx).rem_euclid(6) - 3).abs()).rem_euclid(5) { 0 => gold, 1 | 2 => blue, _ => GLAZED_LAPIS } } else if y < 32 { SANDSTONE_GLYPH } else { stone };
+            k.put(x, y, b0, m);
+            if y > top {
+                k.fill((x, y, b0 + 1), (x, y, b1), stone);
+            }
+        }
+    }
+    for z in b0..=b1 {
+        for q in [-1, 1] {
+            for y in F + 1..=top {
+                k.put(cx + q * 13, y, z, if z == b0 || z == b1 { gold } else if y % 7 == 0 { inlay(y / 7) } else { stone });
+            }
+        }
+    }
+    // behind, where nobody was ever meant to stand: ribs from top to bottom, and what was decided, floor by floor
+    for x in x0..=x1 {
+        let rib = (x - cx).rem_euclid(5) == 0;
+        for y in F + 1..top {
+            if (y - F) % 7 == 0 || (y - F) % 7 == 6 {
+                k.put(x, y, b1, if (y - F) % 7 == 0 { SANDSTONE_GLYPH } else { gold });
+            }
+            if rib {
+                k.put(x, y, b1 + 1, st(stone, if (y - F) % 7 == 0 { shape::CUBE } else { shape::PANEL + N as u16 }));
+            }
+        }
+    }
+    for q in [-1.0f32, 1.0] {
+        // the knobs of it: two birds that saw everything
+        let g = |x: f32, y: f32, z: f32| v(mx + q * 11.0 + x, top as f32 + 1.0 + y, b0 as f32 + 3.0 + z);
+        let hawk = [Lump::egg(g(0.0, 2.6, 0.4), v(2.1, 3.0, 2.2), blue), Lump::egg(g(0.0, 5.9, -0.8), v(1.6, 1.6, 1.7), gold), Lump::limb(g(0.0, 5.7, -2.2), g(0.0, 5.0, -3.1), 0.7, 0.3, OBSIDIAN), Lump::limb(g(-1.8, 3.6, 0.6), g(-1.2, 0.0, 2.8), 0.9, 0.5, gold), Lump::limb(g(1.8, 3.6, 0.6), g(1.2, 0.0, 2.8), 0.9, 0.5, gold), Lump::limb(g(0.0, 0.8, 1.6), g(0.0, -0.4, 3.6), 1.0, 0.6, blue)];
+        k.model(&hawk, 0.3);
+    }
+    // in the back of it, floor over floor, everything that was ever decided. The stair is at one end
+    let floors = [F, F + 7, SEAT, SEAT + 7, SEAT + 14, SEAT + 21];
+    for (i, y) in floors.iter().enumerate() {
+        let up = floors.get(i + 1).copied().unwrap_or(y + 7);
+        k.fill((x0, y + 1, b0 + 1), (x1, up - 1, b1 - 1), AIR);
+        k.fill((x0, *y, b0 + 1), (x1, *y, b1 - 1), if i == 0 { TILE_TERRACOTTA } else { TEAK });
+        for x in x0 + 6..=x1 {
+            let tall = if i == 2 { 3 } else { 4 };
+            if (x - x0) % 5 != 0 {
+                for h in 1..=tall {
+                    k.put(x, y + h, b1 - 1, if (x * 5 + h * 3 + i as i32) % 7 == 0 { st(SANDSTONE_GLYPH, shape::SLAB) } else if (x + h) % 3 == 0 { ADOBE } else { SANDSTONE_GLYPH });
+                }
+            } else {
+                k.fill((x, y + 1, b1 - 1), (x, up - 1, b1 - 1), TEAK);
+            }
+        }
+        for x in (x0 + 8..x1).step_by(6) {
+            k.put(x, up - 1, b0 + 3, st(LANTERN, 1));
+            for h in 5..=if i == 2 { 5 } else { 6 } {
+                k.put(x, y + h - 1, b1, if i % 2 == 0 { GLASS_AMBER } else { MASHRAB });
+            }
+        }
+    }
+    // (one stair to a floor, back and forth along the wall)
+    for (i, y) in floors.iter().enumerate().take(5) {
+        let (from, dir) = if i % 2 == 0 { (x0 + 1, E) } else { (x0 + 7, W) };
+        let z = if dir == E { b0 + 1 } else { b0 + 2 };
+        k.fill((x0, y + 7, b0 + 1), (x0 + 8, y + 7, b0 + 2), TEAK);
+        for s in 0..7 {
+            let x = if dir == E { from + s } else { from - s };
+            k.fill((x, y + 2 + s, z), (x, y + 7, z), AIR);
+        }
+        k.flight((from, y + 1, z), dir, 7, 1, TEAK, KEEP);
+    }
+    for y in floors.iter().skip(1) {
+        k.brink((x0, b0 + 1, x1, b1 - 1), *y, st(MASHRAB, shape::PANE));
+    }
+    for (i, y) in floors.iter().enumerate() {
+        match i {
+            0 => { k.bench(ST_DESK, cx + 4, y + 1, b0 + 2, S); k.prop(p::LONG_TABLE, mx - 1.0, *y as f32 + 1.0, b0 as f32 + 3.0, 1.0); }
+            1 => { k.bench(ST_REGISTER, cx + 6, y + 1, b0 + 2, S); k.prop(p::STOOL, mx + 1.0, *y as f32 + 1.0, b0 as f32 + 3.4, 0.0); }
+            2 => { k.prop(p::DIVAN, cx as f32 + 9.0, *y as f32 + 1.0, b0 as f32 + 1.6, 2.0); k.prop(p::WATER_CLOCK, cx as f32 + 5.0, *y as f32 + 1.0, b0 as f32 + 1.8, 2.0); }
+            3 => { k.bench(ST_LECTERN, cx + 5, y + 1, b0 + 2, S); }
+            _ => { k.prop(p::TELESCOPE, cx as f32 + 7.0, *y as f32 + 1.0, b0 as f32 + 3.0, 0.0); }
+        }
+        k.place(["library", "archive", "lounge", "library", "archive", "observatory"][i], (x0 + 8, b0 + 1, x1, b1 - 2), y + 1);
+    }
+    // from the hall into it, and out of it onto the seat
+    for (y, x) in [(F, cx + 8), (F, cx - 8), (SEAT, cx + 11), (SEAT, cx - 11)] {
+        if y == F && x < cx { continue }
+        k.fill((x, y + 1, z1), (x, y + 2, b0), AIR);
+        k.put(x, y, b0, TEAK);
+        k.door(x, y + 1, b0, S, DOOR_PLANK);
+    }
+    // ---- a cushion, and a railing along the front of the seat for whoever has to speak from it
+    let (cu, cv) = (mx, 25.0f32);
+    k.hull((cx - 9, SEAT + 1, 17), (cx + 9, SEAT + 4, 33), |x, y, z| {
+        let (a, b) = ((x as f32 + 0.5 - cu) / 9.4, (z as f32 + 0.5 - cv) / 8.2);
+        let q = (a.powi(4) + b.powi(4)).powf(0.25);
+        let dent = 1.9 * (1.0 - (a / 0.55).powi(2) - ((b - 0.1) / 0.62).powi(2)).max(0.0).sqrt();
+        q <= 1.0 && (y - SEAT) as f32 <= 0.6 + 3.2 * (1.0 - q.powi(5)).max(0.0).sqrt() - dent
+    }, |x, y, z| if (x - cx).abs() == 9 || z == 17 { gold } else if y == SEAT + 1 && (x + z) % 5 == 0 { gold } else { CLAD_RED });
+    for z in 17..=33 {
+        for x in cx - 9..=cx + 9 {
+            for y in SEAT + 1..=SEAT + 4 {
+                if !k.free(x, y, z) && k.free(x, y + 1, z) && id(k.c.get(x, y, z)) == CLAD_RED {
+                    k.put(x, y, z, if (x - cx) % 4 == 0 && z % 4 == 0 { DAMASK_GOLD } else { DAMASK_RED });
+                }
+                if !k.free(x, y, z) && id(k.c.get(x, y, z)) == CLAD_RED { k.put(x, y, z, DAMASK_RED) }
+            }
+        }
+    }
+    for x in x0 - 1..=x1 + 1 {
+        if k.free(x, SEAT + 1, z0 - 1) {
+            k.put(x, SEAT + 1, z0 - 1, if (x - cx) % 6 == 0 { gold } else { MASHRAB });
+        }
+        if (x - cx).abs() == 6 {
+            k.put(x, SEAT + 2, z0 - 1, LANTERN);
+        }
+    }
+    k.focus(cx, SEAT + 1, z0, N);
+    // ---- two fans, as tall as trees, that nobody is holding
+    for q in [-1.0f32, 1.0] {
+        let l = |a: (f32, f32), b: (f32, f32), r0: f32, r1: f32, m: Id| Lump::limb(v(a.0 + 0.5, a.1, 0.5), v(b.0 + 0.5, b.1, 0.5), r0, r1, m);
+        let mut f = vec![l((0.0, 0.0), (0.0, 13.0), 0.45, 0.45, gold), Lump::egg(v(0.5, 13.0, 0.5), v(1.8, 1.4, 0.8), gold)];
+        for i in 0..9 {
+            let t = (i as f32 - 4.0) / 4.0 * 1.45;
+            let (s, c) = t.sin_cos();
+            f.push(l((s * 1.6, 13.0 + c * 1.4), (s * 6.4, 13.4 + c * 6.4), 0.55, 0.95, if i % 2 == 0 { SAILCLOTH } else { blue }));
+            f.push(Lump::egg(v(0.5 + s * 6.9, 13.4 + c * 6.9, 0.5), v(1.0, 1.0, 0.6), red));
+        }
+        k.mover(v(mx + q * 16.5, 20.6, 36.5), Motion::Swing { axis: 2, far: 0.16, every: 6.4, late: if q > 0.0 { 0.0 } else { 0.5 } }, cast_model(&f, 0.0));
+        let x = (mx + q * 16.5).floor() as i32;
+        k.fill((x - 1, F + 1, 36), (x + 1, 19, 37), stone);
+        k.fill((x - 1, 20, 36), (x + 1, 20, 37), gold);
+        // and in the square two needles, from somewhere where they are missed
+        let (nx, nz) = (cx + q as i32 * 17, 5);
+        k.fill((nx - 2, 1, nz - 2), (nx + 2, 1, nz + 2), stone);
+        for y in 2..=21 {
+            let r = if y < 12 { 1 } else { 0 };
+            for a in -r..=r {
+                for b in -r..=r {
+                    let edge = a != 0 && b != 0;
+                    k.put(nx + a, y, nz + b, if y > 19 { gold } else if y >= 12 { RED_SANDSTONE } else if edge { RED_SANDSTONE } else { SANDSTONE_GLYPH });
+                }
+            }
+        }
+        k.put(nx, 22, nz, st(gold, shape::POST));
+        k.prop(p::BRAZIER, mx + q * 12.6, 1.0, 2.0, 0.0);
+        k.tree(Tree::Palm, cx + q as i32 * 20, 1, 9);
+        k.tree(Tree::Palm, cx + q as i32 * 20, 1, 41);
+    }
+    k.badge((cx, F + 7, z0 - 2), 1, false);
+    for y in F + 7..F + 18 {
+        for x in cx - 6..=cx + 6 {
+            if !k.free(x, y, z0 - 2) && k.free(x, y, z0 - 1) {
+                k.put(x, y, z0 - 1, blue);
+            }
+        }
+    }
+    k.entry(cx, 0);
+    k.storeys = 4;
+    k.far([x0 - 1, 0, 13], [x1 + 2, SEAT, z1], 0.0, stone, red, true);
+    k.far([x0 - 1, 0, b0], [x1 + 2, top + 2, b1 + 1], 0.0, stone, gold, true);
+    for q in [-1i32, 1] {
+        let (a, b) = ((cx + q * 13).min(cx + q * 19), (cx + q * 13).max(cx + q * 19));
+        k.far([a, 0, 13], [b + 1, 20, 36], 0.1, stone, gold, true);
+        k.far([a, 18, 8], [b + 1, 28, 17], 0.4, gold, blue, false);
+    }
 }

@@ -50,7 +50,7 @@ fn years(a: &[String]) {
         print!("{:>9}", kind(*k).name.chars().take(8).collect::<String>());
     }
     println!();
-    for q in 0..=n * 4 {
+    for _ in 0..=n * 4 {
         print!("{:18}", c.date().split(", ").nth(1).unwrap_or(""));
         for k in &ks {
             print!("{:9.1}", w.share(&m, *k, x, z) * r.full[k] * web::tide(*k, c.season()));

@@ -503,12 +503,12 @@ mod tests {
         let friend = ids[7];
         let t = s.p_mut(held).tie_mut(friend, now);
         (t.like, t.trust) = (0.8, 0.7);
-        let was = s.troubles(held)[0].0;
+        let (was, alone) = (s.troubles(held)[0].0, s.troubles(left)[0].0);
         for _ in 0..12 {
             s.solace(held, friend, 0.05);
         }
         assert!(s.troubles(held)[0].0 < was * 0.62, "{} of {was}", s.troubles(held)[0].0);
-        assert!(s.troubles(left)[0].0 > was * 0.6);
+        assert!(s.troubles(left)[0].0 > alone * 0.95, "{} of {alone}, and nobody came", s.troubles(left)[0].0);
         // and nobody is comforted by whoever did it
         let was = s.troubles(left)[0].0;
         s.solace(left, ids[0], 0.05);

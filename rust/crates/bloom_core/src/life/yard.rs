@@ -213,7 +213,7 @@ pub fn gives(land: &Land, ti: usize) -> [f32; STUFFS] {
     let mut made: FxHashMap<u16, f32> = FxHashMap::default();
     for (i, l) in t.lots.iter().enumerate() {
         if !gone.contains(&(ti as u16, i as u16)) {
-            *made.entry(arch::kin(l.order.arch)).or_insert(0.0) += 1.0;
+            *made.entry(arch::kin(l.order.works_as())).or_insert(0.0) += 1.0;
         }
     }
     let size = (t.lots.len() as f32 / 40.0).max(1.0);

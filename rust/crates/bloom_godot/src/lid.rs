@@ -192,5 +192,8 @@ impl BloomWorld {
         if let (Some(mut m), Some(s)) = (self.terrain.as_ref().and_then(|t| t.bind().solid.clone()), solid(open)) {
             m.set_shader(&s);
         }
+        if let Some(mut t) = self.terrain.clone() {
+            t.bind_mut().see_all(open);
+        }
     }
 }

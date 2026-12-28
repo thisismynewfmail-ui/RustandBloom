@@ -48,8 +48,12 @@ pub(crate) use own;
 
 /// Where the numbers of the first people's structures begin.
 pub const START: u16 = PLAIN as u16;
-pub const TABLES: [&[Arch]; 10] = [&hearth::TABLE, &crown::TABLE, &metro::TABLE, &kuro::TABLE, &grau::TABLE, &yuki::TABLE, &deep::TABLE, &salt::TABLE, &ossu::TABLE, &machina::LINES];
-pub const COUNT: usize = machina::END as usize - PLAIN;
+/// Everybody's, one after the other; and then, behind the last of them, what has come since.
+pub const TABLES: [&[Arch]; 17] = [
+    &hearth::TABLE, &crown::TABLE, &metro::TABLE, &kuro::TABLE, &grau::TABLE, &yuki::TABLE, &deep::TABLE, &salt::TABLE, &ossu::TABLE, &machina::LINES,
+    &hearth::since::TABLE, &crown::since::TABLE, &metro::since::TABLE, &yuki::since::TABLE, &deep::since::TABLE, &salt::since::TABLE, &ossu::since::TABLE,
+];
+pub const COUNT: usize = ossu::since::END as usize - PLAIN;
 
 pub(super) fn raise(draw: fn(&mut Work), o: &Order, st: &Style, w: i32, d: i32, r: &mut Rng) -> Out {
     let mut k = Work::new(o, st, w, d, r);

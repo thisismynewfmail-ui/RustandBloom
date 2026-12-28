@@ -4,7 +4,7 @@ use super::folk;
 use super::person::*;
 use super::society::Society;
 use super::trade::civic;
-use crate::civ::arch::{ARCHES, Cat};
+use crate::civ::arch::Cat;
 use crate::civ::town::{Spot, SpotKind};
 use rustc_hash::FxHashMap;
 
@@ -18,20 +18,29 @@ impl Society {
         30.0 + 22.0 * tier + f.coins * 0.8 + f.stock.worth() * 0.4 + f.earn.max(0.0) * 14.0
     }
 
+    /// Is that a house or a shop of somebody's own? Not what goes with a post: the watch house, the palace, a tenement they look after.
+    pub(super) fn owns(&self, who: Id, l: Place) -> bool {
+        self.lots.get(&l).is_some_and(|f| {
+            f.owner == who && !civic(f.trade) && {
+                let lot = &self.land.towns[l.0 as usize].lots[l.1 as usize];
+                !(f.staff.contains(&who) && lot.arch().cat == Cat::Home && super::takeover::too_large(lot))
+            }
+        })
+    }
+    /// Is it the player's own?
+    pub fn is_your_lot(&self, l: Place) -> bool {
+        self.owns(PLAYER, l)
+    }
+
     /// Homes in a town that nobody lives in, and what they cost.
     pub fn homes_for_sale(&self, town: u16) -> Vec<(u16, f32)> {
         let t = &self.land.towns[town as usize];
-        let mut lived = rustc_hash::FxHashSet::default();
-        for id in self.mortals(town as usize) {
-            if let Some(h) = self.p(id).home {
-                lived.insert(h.lot);
-            }
-        }
+        let lived: rustc_hash::FxHashSet<u16> = self.mortals(town as usize).chain([PLAYER]).filter_map(|i| self.p(i).home).filter(|h| h.town == town).map(|h| h.lot).collect();
         let mut v: Vec<(u16, f32)> = t
             .lots
             .iter()
             .enumerate()
-            .filter(|(i, l)| self.land.stands((town, *i as u16)) && ARCHES[l.order.arch as usize].cat == Cat::Home && l.beds() > 0 && !lived.contains(&(*i as u16)) && self.lots.get(&(town, *i as u16)).is_none_or(|f| f.owner == 0))
+            .filter(|(i, l)| self.land.stands((town, *i as u16)) && l.arch().cat == Cat::Home && l.beds() > 0 && !lived.contains(&(*i as u16)) && self.lots.get(&(town, *i as u16)).is_none_or(|f| f.owner == 0) && !self.spoken_for((town, *i as u16)))
             .map(|(i, l)| (i as u16, self.home_price(l.order.tier, l.stand.w * l.stand.d)))
             .collect();
         v.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -43,6 +52,9 @@ impl Society {
 
     /// Buy an empty home and move in, with whoever one is married to.
     pub fn buy_home(&mut self, who: Id, l: Place) -> Result<f32, String> {
+        if self.spoken_for(l) {
+            return Err("Somebody is about to open a shop there.".into());
+        }
         let price = self.homes_for_sale(l.0).iter().find(|h| h.0 == l.1).map(|h| h.1).ok_or("Somebody lives there.")?;
         if self.p(who).coins < price {
             return Err(format!("It costs {price:.0} coins."));
@@ -73,6 +85,9 @@ impl Society {
         }
         if owner == who {
             return Err("It is already yours.".into());
+        }
+        if self.spoken_for(l) {
+            return Err("Somebody is about to open a shop of their own there.".into());
         }
         let like = if owner == 0 { 1.0 } else { self.p(owner).tie(who).map_or(0.0, |t| t.like) };
         let need = if owner == 0 { 1.0 } else { (1.0 - self.p(owner).coins / 120.0).clamp(0.0, 1.0) };
@@ -273,6 +288,8 @@ impl Society {
         self.works.rename(re);
         self.custody.iter_mut().for_each(|c| c.rename(re));
         self.unsettled.iter_mut().for_each(|u| { re(&mut u.0); re(&mut u.1) });
+        // (and whoever is waiting for their house to be finished)
+        self.away.values_mut().flatten().for_each(re);
         for f in self.lots.values_mut() {
             re(&mut f.owner);
             f.staff.iter_mut().for_each(re);
@@ -371,7 +388,7 @@ impl Society {
         for l in places {
             let v = spots(l);
             let Some(f) = self.lots.get(&l) else { continue };
-            let arch = land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).map_or(f.trade, |l| l.order.arch);
+            let arch = land.towns.get(l.0 as usize).and_then(|t| t.lots.get(l.1 as usize)).map_or(f.trade, |l| l.order.works_as());
             // is that still a bench, and one for somebody of their trade?
             let fits = |spot: u16, who: Id| match v.get(spot as usize).map(|s| s.what) {
                 Some(SpotKind::Bench(b)) => who == 0 || who == f.owner || self.people.get(who as usize).is_none_or(|p| p.post.is_none_or(|h| (h.town, h.lot, h.spot) != (l.0, l.1, spot)) || folk::role_at(b, arch) == p.role),

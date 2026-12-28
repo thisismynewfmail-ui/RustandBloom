@@ -18,7 +18,7 @@ after it hurts nobody (`Play::soft`); the next one does.
 
 ## Capsules (J, in creative mode)
 
-`draw_in(id)` takes somebody off the stage; `let_out(k, at, yaw)` puts the `k`th back where the player
+`draw_in(id)` takes somebody grown off the stage; `let_out(k, at, yaw)` puts the `k`th back where the player
 is looking. While they are inside, `Society::live` holds their id, so the diary leaves them alone: they
 do nothing, need nothing and grow no older (`born` moves with the time lost). Whoever saw it happen
 remembers it. When they come out they may not know where they are: how giddy they are depends on how far
@@ -67,7 +67,8 @@ that file).
 * **Whoever is chosen** has two pages: how they are, and what they wear, with the shelf of skins. Children have only the
   first.
 * **Everything done from there goes through the core**, by the functions in `gard.rs` and `powers.rs`, and the core
-  refuses what may not be: the view has no rules of its own.
+  refuses what may not be: the view has no rules of its own. No rope goes round anybody under eighteen (`Stage::tie`), and somebody
+  who is made a child is out of every rope, collar, grip and pen at once (`Stage::set_age`).
 * **The roofs** are not taken off, only not drawn. The shaders leave out whatever is more than so far above the ground it
   stands on (`godot/shaders/lid.gdshaderinc`), and how high the ground is they read from a small picture `BloomWorld::lid`
   keeps for the country round the middle of the view. Solid blocks have a second shader for it, which draws the inside of

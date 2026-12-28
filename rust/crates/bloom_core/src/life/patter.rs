@@ -4,7 +4,6 @@
 use super::item;
 use super::person::{Id, Role, PLAYER};
 use super::society::Society;
-use crate::civ::arch::ARCHES;
 use crate::civ::style::*;
 use crate::civ::telling::{Fame, Knot};
 use crate::rng::Rng;
@@ -113,6 +112,12 @@ pub fn young() -> Lines {
     &["I can hold my breath for a hundred. I did it yesterday.", "Do you want to see a dead beetle?", "I'm not tired.", "When I grow up I'm going to be a wall. Nobody gets past a wall.", "My tooth's coming out. Look. Look!", "There's a hole behind the school and it goes ALL the way.", "I know a secret but I'm not allowed to say it's about the well.", "I drew you. You've got too many arms but it's good.", "If you walk on the cracks they can count you.", "Can I have your hat?"]
 }
 
+/// What one of them comes out with. (Where nobody has ever been counted, nobody can be by treading on a crack.)
+pub fn come_out_with(elder: bool, r: &mut Rng) -> &'static str {
+    let l: Vec<&'static str> = young().iter().copied().filter(|l| !elder || !l.contains("count")).collect();
+    *r.pick(&l)
+}
+
 /// Under four, one makes do with the words one has.
 pub fn babble() -> Lines {
     &["Ba!", "Dog?", "Up. Up!", "No.", "Mine.", "More!", "All gone.", "Shoe.", "What that?", "Moon!", "Uh-oh.", "Hat!", "Again!"]
@@ -149,7 +154,9 @@ pub fn small_answer(s: &Society, id: Id, ask: super::talk::Ask, r: &mut Rng) -> 
         Ask::Name => vec![format!("I'm {}. I'm {}. How old are you?", p.given, age as i32), format!("{}. It's spelt how it sounds.", p.given)],
         Ask::Town => vec![format!("I live over there. With {home}. And a mouse, but that's a secret."), "That's my street. You can walk on it if you want.".into(), "There's a well, and you're not to lean in it.".into()],
         Ask::News => vec!["A dog was sick in the square.".into(), "I lost a tooth. I'm going to lose another one.".into(), "Somebody left a glove on the wall and nobody knows whose.".into()],
-        Ask::Rumour => vec![r.pick(young()).to_string()],
+        Ask::Rumour => vec![come_out_with(p.elder, r).to_string()],
+        // (where nobody has ever come in there has been nothing to frighten them with)
+        Ask::Machines if p.elder => vec!["One of the what?".into(), "Is it bigger than a broom?".into(), "No. I saw a beetle once. It was outside, and then it was inside.".into()],
         Ask::Machines => vec!["We're not allowed to say that word.".into(), "They come when you don't eat your crusts. That's what I heard.".into(), "I saw one. It counted me. I counted it back.".into()],
         Ask::Feelings if p.mood.sadness > 0.4 || p.mood.fear > 0.4 => vec!["I want to go home.".into(), format!("Where's {home}?")],
         Ask::Feelings => vec!["I'm hungry.".into(), "I'm bored.".into(), "I fell over but I didn't cry.".into(), "Good. Watch this. Are you watching?".into()],
@@ -293,6 +300,10 @@ pub fn house_talk() -> Lines {
 pub fn no_way_on() -> Lines {
     &["There is the wall, and then there is the wood. You came out of it, so there must be another side to it.", "Past the gate? We have not looked. One was asked not to.", "There is nowhere else. There are only people who are late."]
 }
+/// And of the machines, which have never counted them.
+pub fn no_such_word() -> Lines {
+    &["Say it again, slowly. No. It is not one of our words.", "Is that what we were to wait for the end of? Nobody ever said what it was called.", "Nothing comes here at night. We would have heard it on the stairs.", "There is the clock. It has never hurt anybody."]
+}
 
 /// Something true about the town, as somebody who lives there would mention it.
 pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
@@ -305,7 +316,7 @@ pub fn abroad(s: &Society, a: Id, b: Id, r: &mut Rng) -> Option<String> {
     v.extend(past(s, a, r));
     if let Some(q) = (!t.sites.is_empty()).then(|| &t.sites[r.below(t.sites.len())]) {
         if let Some(l) = s.land.towns[ti].lots.get(q.lot as usize) {
-            let k = ARCHES[l.order.arch as usize].name;
+            let k = l.arch().name;
             v.push([format!("They're putting up a {k}. About time."), format!("A {k}, of all things. As if we'd nothing better to build."), format!("Have you seen the new {k} going up? I stood and watched for an hour.")][r.below(3)].clone());
         }
     }
@@ -354,7 +365,7 @@ mod tests {
     /// Every trade has something to say for itself, and nobody runs on.
     #[test]
     fn nobody_is_lost_for_words() {
-        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).chain(at_last()).chain(from_outside()).chain(house_talk()).chain(no_way_on()).copied().collect();
+        let all: Vec<&str> = super::super::garden::roles().into_iter().flat_map(|r| trade(r.1)).chain((0..9).flat_map(folkways)).chain(young()).chain(small_hello()).chain(babble()).chain(idle()).chain(at_last()).chain(from_outside()).chain(house_talk()).chain(no_way_on()).chain(no_such_word()).copied().collect();
         assert!(house_hello().iter().all(|l| l.contains("{you}")));
         assert!(all.iter().all(|l| l.len() < 110 && !l.contains('{') && l.ends_with(['.', '?', '!', '\''])), "{:?}", all.iter().find(|l| l.len() >= 110 || !l.ends_with(['.', '?', '!'])));
         assert!((0..9).all(|c| folkways(c).len() >= 4));

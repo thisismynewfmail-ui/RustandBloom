@@ -346,8 +346,10 @@ func _press() -> void:
 			elif tool == "rope" and chosen > 0 and kind == "block":
 				var knot: Vector3 = _aim["at"]
 				var d := knot.distance_to(world.feet_of(chosen) + Vector3(0, 1.0, 0))
-				world.tie(chosen, PARTS[part], knot, maxf(d, 0.6), chain)
-				game.sound("knife", 0.6)
+				if world.tie(chosen, PARTS[part], knot, maxf(d, 0.6), chain) == 0:
+					game.hud.toast("No. Not a child.", "warn")
+				else:
+					game.sound("knife", 0.6)
 			elif tool == "look":
 				chosen = 0
 		"people":
@@ -788,7 +790,7 @@ func _panel(r: Rect2) -> void:
 			toggle("chain", Rect2(x, y + 84, w, 30), "Chain rather than rope", chain, func(v): chain = v)
 			var got = world.ropes()
 			if got != null:
-				_cords = got
+				_cords = got.filter(func(r): return r["id"] > 0) # (not the line of the rod)
 			var all := _cords
 			y += 128.0
 			y += UI.heading(self, Vector2(x, y), "Tied: %d" % all.size(), w)

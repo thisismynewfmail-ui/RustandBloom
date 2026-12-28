@@ -89,7 +89,7 @@ impl BloomWorld {
                     let instead: Vec<String> = x.instead.iter().map(|k| format!("{} for {}", k.1.text(), k.0.text())).collect();
                     let hands = st.live.iter().flatten().filter(|a| a.job.as_ref().is_some_and(|j| j.lot == (t.place, x.lot))).count();
                     vdict! {
-                        "name" => &title(l.order.arch), "why" => x.why.as_str(), "done" => x.done, "foreman" => if x.foreman > PLAYER { s.p(x.foreman).given.as_str() } else { "" }, "hands" => hands as i64, "looks" => x.looks,
+                        "name" => &title(l.order.works_as()), "why" => x.why.as_str(), "done" => x.done, "foreman" => if x.foreman > PLAYER { s.p(x.foreman).given.as_str() } else { "" }, "hands" => hands as i64, "looks" => x.looks,
                         "need" => need.join(", ").as_str(), "short" => short.join(", ").as_str(), "instead" => instead.join(", ").as_str(),
                         "lo" => Vector3::new(l.stand.x as f32, l.stand.y as f32, l.stand.z as f32), "size" => Vector3::new(w as f32, l.mass.iter().map(|m| m.hi[1] - m.lo[1]).fold(4.0, f32::max), d as f32),
                     }
@@ -104,7 +104,7 @@ impl BloomWorld {
                     let (stand, arch, why, y) = match x {
                         Choice::Plot { lot, idea, .. } => (t.lots[*lot as usize].stand, t.lots[*lot as usize].order.arch, &idea.why, &idea.y),
                         Choice::Ground { draft, idea, .. } => (draft.stand, draft.order.arch, &idea.why, &idea.y),
-                        Choice::Better { old, order, idea } => (t.lots[old.1 as usize].stand, order.arch, &idea.why, &idea.y),
+                        Choice::Better { old, order, idea } => (t.lots[old.1 as usize].stand, order.works_as(), &idea.why, &idea.y),
                     };
                     let (w, d) = stand.span();
                     vdict! { "name" => &title(arch), "why" => why.as_str(), "y" => &floats(y), "lo" => Vector3::new(stand.x as f32, stand.y as f32, stand.z as f32), "size" => Vector3::new(w as f32, 6.0, d as f32) }.to_variant()
@@ -141,7 +141,7 @@ impl BloomWorld {
                         let who: PackedStringArray = t.who.iter().map(|i: &Id| GString::from(&s.p(*i).given)).collect::<Vec<_>>().into();
                         vdict! {
                             "id" => t.id as i64, "lead" => s.p(t.lead).given.as_str(), "lead_id" => t.lead as i64, "who" => &who, "at" => Vector3::new(p[0], p[1], p[2]), "home" => t.home as i64, "from" => s.land.history.places[t.home as usize].name.as_str(),
-                            "culture" => s.land.history.places[t.home as usize].culture as i64, "aim" => t.aim.text(s).as_str(), "leg" => match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "going home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped", Leg::Fall => "in among the houses, with blackened faces" },
+                            "culture" => s.land.history.places[t.home as usize].culture as i64, "aim" => t.aim.text(s).as_str(), "leg" => match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "going home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped", Leg::Fall => if s.clock.is_night() { "in among the houses, with blackened faces" } else { "in among the houses, with their hands in the tills" } },
                             "goal" => Vector2::new(t.goal.0 as f32 * 32.0 + 16.0, t.goal.1 as f32 * 32.0 + 16.0), "path" => &path, "food" => t.food, "nights" => t.nights as i64, "found" => t.finds.len() as i64, "back" => t.back,
                         }
                         .to_variant()

@@ -17,21 +17,6 @@ varying flat int kind;
 varying vec3 wn;
 varying float cloud;
 
-vec3 foliage(vec4 c, bool grass, float season) {
-	float t = c.r, r = grass ? c.g : max(c.g, 0.36);
-	vec3 lush = mix(vec3(0.18, 0.36, 0.19), vec3(0.215, 0.40, 0.10), smoothstep(0.12, 0.62, t));
-	vec3 dry = mix(vec3(0.29, 0.43, 0.13), vec3(0.62, 0.48, 0.15), smoothstep(0.38, 0.78, t));
-	vec3 g = mix(dry, lush, smoothstep(0.18, 0.50, r));
-	float spring = max(0.0, 1.0 - min(abs(season), abs(season - 4.0)));
-	float autumn = max(0.0, 1.0 - abs(season - 2.0));
-	float winter = max(0.0, 1.0 - abs(season - 3.0));
-	float mild = 1.0 - smoothstep(0.62, 0.86, t);
-	g = mix(g, g * vec3(0.98, 1.12, 0.86), spring * mild);
-	g = mix(g, grass ? vec3(0.56, 0.47, 0.16) : vec3(0.76, 0.33, 0.07), autumn * mild * (grass ? 0.55 : 0.78));
-	g = mix(g, grass ? vec3(0.44, 0.42, 0.26) : vec3(0.42, 0.34, 0.21), winter * mild * 0.62);
-	return mix(g, vec3(0.42, 0.13, 0.12), c.a);
-}
-
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = NORMAL;
@@ -53,9 +38,11 @@ void fragment() {
 	float glow = 0.0;
 	if (kind == 1 || kind == 2) {
 		vec4 k = texture(climate, wpos.xz / map_size);
-		c *= foliage(k, kind == 1, weather.z) * (kind == 1 ? 0.95 : 1.12);
+		c *= foliage(k, kind == 1, weather.z);
 	}
 	float away = length(wpos - cam);
+	// no far field is one flat colour
+	if (kind < 2) c *= 0.93 + 0.12 * hash12(floor((wpos.xz - n.xz * 0.5) / (level == 0 ? 12.0 : level == 1 ? 48.0 : 192.0)) + 3.0);
 	// where one is on this face, in metres
 	vec2 q = abs(n.y) > 0.5 ? wpos.xz : vec2(abs(n.x) > 0.5 ? wpos.z : wpos.x, wpos.y);
 	if (kind == 2) {
@@ -64,7 +51,7 @@ void fragment() {
 		c *= mix(0.72 + 0.52 * leaf, 1.0, smoothstep(180.0, 560.0, away));
 	}
 	vec4 g = texture(ground_state, wpos.xz / map_size);
-	cloud = under_clouds(wpos, g.b);
+	cloud = under_clouds(wpos);
 	if (kind == 4 && abs(n.y) < 0.5) {
 		// windows: a grid on the wall, some of them lit after dark
 		float u = abs(n.x) > abs(n.z) ? wpos.z : wpos.x;
@@ -86,13 +73,13 @@ void fragment() {
 		float lies = clamp(g.r * 1.45, 0.0, 1.0) * (n.y > 0.5 ? 1.0 : kind == 2 ? 0.34 : 0.10);
 		float grain = hash12(floor(q / (kind == 2 ? 1.0 : 4.0))) * 0.55 + soft_noise(q / 23.0) * 0.45;
 		float patchy = smoothstep(grain - 0.10, grain + 0.10, lies * 1.15);
-		c = mix(c, vec3(0.80, 0.85, 0.92), mix(patchy, lies * 0.92, smoothstep(kind == 2 ? 160.0 : 260.0, kind == 2 ? 560.0 : 900.0, away)));
+		c = mix(c, vec3(0.70, 0.75, 0.82), mix(patchy, lies * 0.92, smoothstep(kind == 2 ? 160.0 : 260.0, kind == 2 ? 560.0 : 900.0, away)));
 	}
 	c *= 1.0 - 0.22 * g.g;
 	vec4 open_sky = vec4(0.0, 0.0, 0.0, 1.0);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
-	EMISSION = c * light_on(open_sky, n, n, n, 1.0, cloud) + c * glow * 1.5;
+	EMISSION = c * light_on(open_sky, n, 1.0) + c * glow * 1.5;
 	if (kind == 3) {
 		float f = pow(1.0 - max(dot(normalize(VIEW), NORMAL), 0.0), 3.0);
 		EMISSION = mix(c * sky_ambient, mix(sky_horizon, sky_zenith, 0.3), 0.25 + f * 0.6);

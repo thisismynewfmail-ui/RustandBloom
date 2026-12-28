@@ -32,8 +32,14 @@ fn whereabouts(s: &Society, id: Id) -> String {
 }
 
 impl BloomWorld {
+    #[track_caller]
     pub fn stage<R>(&self, f: impl FnOnce(&mut Stage) -> R) -> Option<R> {
-        self.sim.as_ref().map(|s| f(&mut s.stage.lock()))
+        let s = self.sim.as_ref()?;
+        Some(f(&mut s.stage.lock()))
+    }
+    /// The same if nobody is busy with it just now, for what is asked over and over while the picture waits.
+    pub fn glance<R>(&self, f: impl FnOnce(&mut Stage) -> R) -> Option<R> {
+        self.sim.as_ref()?.stage.try_lock().map(|mut st| f(&mut st))
     }
     pub fn here(&self) -> Option<u16> {
         self.land.as_ref()?.town_at(self.play.pos.x as i32, self.play.pos.z as i32).map(|t| t.place)
@@ -167,8 +173,8 @@ impl BloomWorld {
 
     /// Things worth a mark on the compass: home, work, company, and the next town.
     #[func]
-    fn landmarks(&self) -> VarArray {
-        self.stage(|st| {
+    fn landmarks(&mut self) -> VarArray {
+        let now = self.glance(|st| {
             let s = &st.soc;
             let me = s.p(PLAYER);
             let mut v = VarArray::new();
@@ -202,8 +208,12 @@ impl BloomWorld {
                 add("pin", [p.x as f32, 0.0, p.z as f32], Color::from_rgb(1.0, 1.0, 1.0), &p.name);
             }
             v
-        })
-        .unwrap_or_default()
+        });
+        // (mid-step, what was true a moment ago will do)
+        if now.is_some() {
+            self.last_marks = now;
+        }
+        self.last_marks.clone().unwrap_or_default()
     }
 
     /// Is the gardener's hand on the world?
@@ -306,14 +316,14 @@ impl BloomWorld {
         // music hangs about places where people gather, after work
         let gathering = l.lot_at(self.play.pos.x as i32, self.play.pos.z as i32).is_some_and(|(a, b)| {
             use bloom_core::civ::arch::*;
-            matches!(kin(l.towns[a as usize].lots[b as usize].order.arch), TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
+            matches!(kin(l.towns[a as usize].lots[b as usize].order.works_as()), TAVERN | INN | CLUB | CASINO | CAFE | TEAHOUSE | HOTEL | RESTAURANT | MUSIC_HALL | THEATRE | TEMPLE)
         });
         // and all night in the street where the lights are, for as long as there is a door open in it
         let (x, z) = (self.play.pos.x as i32, self.play.pos.z as i32);
         let late = (19.0..24.0).contains(&h) || h < 4.0;
         let lit = late && l.towns[t as usize].ward_at(x, z).is_some_and(|w| w.kind == bloom_core::civ::ward::Quarter::Night)
             && self.sim.as_ref().and_then(|s| s.stage.try_lock()).is_none_or(|st| {
-                l.towns[t as usize].lots.iter().enumerate().any(|(i, q)| bloom_core::life::hours::merry(q.order.arch) && (q.entry[0] - x).pow(2) + (q.entry[2] - z).pow(2) < 40 * 40 && st.soc.keeps_open((t, i as u16), st.soc.clock.t))
+                l.towns[t as usize].lots.iter().enumerate().any(|(i, q)| bloom_core::life::hours::merry(q.order.works_as()) && (q.entry[0] - x).pow(2) + (q.entry[2] - z).pow(2) < 40 * 40 && st.soc.keeps_open((t, i as u16), st.soc.clock.t))
             });
         if p.kind == Size::Works { "8".into() } else if lit || gathering || (17.0..19.5).contains(&h) || (7.0..8.5).contains(&h) { GString::from(&format!("{}", p.culture)) } else { GString::new() }
     }

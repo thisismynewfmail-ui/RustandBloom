@@ -1110,7 +1110,7 @@ impl Society {
     /// Whoever would have what somebody leaves behind.
     fn heir_of(&self, id: Id) -> Id {
         let q = self.p(id);
-        let v: Vec<Id> = std::iter::once(q.partner).chain(q.children.iter().copied()).filter(|h| *h > PLAYER && self.p(*h).alive() && !self.p(*h).made()).collect();
+        let v: Vec<Id> = std::iter::once(q.partner).chain(q.children.iter().copied()).filter(|h| *h != 0 && self.p(*h).alive() && !self.p(*h).made()).collect();
         v.iter().copied().find(|h| self.p(*h).adult(&self.clock)).unwrap_or(0)
     }
     /// The place that keeps what is the town's: the town hall, or the next best thing.

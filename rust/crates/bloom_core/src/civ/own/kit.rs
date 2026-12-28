@@ -181,6 +181,43 @@ impl<'a> Work<'a> {
         sh.lined = false;
         shell::roofs(&mut self.c, &sh, self.r);
     }
+    /// Whatever is built inside here is taken for the common kind this structure stands in for, and wears what a stranger
+    /// knows that kind by (`face::badge`): the picture in its frame, bars, a lookout.
+    pub fn known(&mut self, f: impl FnOnce(&mut Self)) {
+        let own = self.o.arch;
+        self.o.arch = crate::civ::arch::kin(own);
+        f(self);
+        self.o.arch = own;
+    }
+    /// The same picture where one wants it, on a front that was drawn by hand: the middle of its foot, read from the street,
+    /// `big` blocks to a square, in the frame these people put round their signs or cut to its outline. Something has to be there
+    /// already to hold it. Says how wide and how high it came out.
+    pub fn badge(&mut self, (x, y, z): (i32, i32, i32), big: i32, framed: bool) -> (i32, i32) {
+        face::badge::hang(&mut self.c, &self.s, crate::civ::arch::kin(self.o.arch), (x, y, z), big, framed, self.r)
+    }
+    /// What the watch has over the door where there is no room for its badge: a shield seven across and nine high with a star
+    /// on it, the middle of its foot at (x, y, z). Of what: the edge, the field, the star.
+    pub fn shield(&mut self, (x, y, z): (i32, i32, i32), rim: Id, field: Id, star: Id) {
+        for (row, l) in ["..rrr..", ".rfffr.", "rfffffr", "rfsfsfr", "rfsssfr", "rsssssr", "rffsffr", "rfffffr", "rrrrrrr"].iter().enumerate() {
+            for (a, q) in l.bytes().enumerate() {
+                match q { b'r' => self.put(x - 3 + a as i32, y + row as i32, z, rim), b'f' => self.put(x - 3 + a as i32, y + row as i32, z, field), b's' => self.put(x - 3 + a as i32, y + row as i32, z, star), _ => {} }
+            }
+        }
+    }
+    /// Take away what a house has stood in a place where a way is cut through it afterwards: furniture, and benches, on the
+    /// floor one stands on at `y`. Before the door is hung.
+    pub fn sweep(&mut self, (x0, z0, x1, z1): Rect, y: i32) {
+        let within = |a: f32, lo: i32, hi: i32| a >= lo as f32 && a < hi as f32 + 1.0;
+        self.c.props.retain(|q| !(within(q.pos[0], x0, x1) && within(q.pos[2], z0, z1) && within(q.pos[1] + 0.1, y, y + 1)));
+        for z in z0..=z1 {
+            for x in x0..=x1 {
+                let s = self.c.get(x, y, z);
+                if s != KEEP && fast()[id(s) as usize].kind == Kind::Model {
+                    self.c.put(x, y, z, AIR);
+                }
+            }
+        }
+    }
     /// Furnish a room that was drawn by hand: what kind, the open floor, where the feet stand, the ceiling.
     pub fn room(&mut self, kind: &'static str, q: Rect, y: i32, top: i32) {
         let s = self.s.clone();
@@ -1200,6 +1237,51 @@ impl<'a> Work<'a> {
         for (x, z, v) in put {
             self.c.put(x, y + 1, z, st(rail, v));
         }
+    }
+
+    /// A row of cells, `wide` clear and a wall between one and the next: a door in the bars of each, a straw bed with its head
+    /// to the far wall, a bucket. The rectangle is all of it, the bars standing on its edge toward `dir`; what is left over at the
+    /// end goes to the last one. Says where each of them is.
+    pub fn cells(&mut self, (x0, z0, x1, z1): Rect, (y, top): (i32, i32), dir: usize, wide: i32, wall: State) -> Vec<Rect> {
+        let along_x = dir % 2 == 0;
+        let (a0, a1) = if along_x { (x0, x1) } else { (z0, z1) };
+        // the line of the bars, the first and the last row behind them
+        let (bars, near, far) = match dir { N => (z0, z0 + 1, z1), S => (z1, z1 - 1, z0), W => (x0, x0 + 1, x1), _ => (x1, x1 - 1, x0) };
+        let at = |a: i32, b: i32| if along_x { (a, b) } else { (b, a) };
+        let n = ((a1 - a0 + 2) / (wide + 1)).max(1);
+        let mut v = vec![];
+        for i in 0..n {
+            let (p, q) = (a0 + i * (wide + 1), if i == n - 1 { a1 } else { a0 + i * (wide + 1) + wide - 1 });
+            for a in p..=q {
+                for b in near.min(far)..=near.max(far) {
+                    let (x, z) = at(a, b);
+                    self.c.fill((x, y, z), (x, top - 1, z), AIR);
+                }
+                let (x, z) = at(a, bars);
+                self.c.fill((x, y, z), (x, top - 1, z), st(BARS, shape::PANE));
+            }
+            if i < n - 1 {
+                for b in near.min(far).min(bars)..=near.max(far).max(bars) {
+                    let (x, z) = at(q + 1, b);
+                    self.c.fill((x, y, z), (x, top - 1, z), wall);
+                }
+            }
+            let (dx, dz) = at((p + q) / 2, bars);
+            self.door(dx, y, dz, dir, DOOR_BARS);
+            // the bed lies along the wall on the left, going in, and the bucket stands as far from it as it can
+            let (bx, bz) = at(p, far);
+            let (px, pz) = match dir { N => (bx as f32 + 0.5, z1 as f32), S => (bx as f32 + 0.5, z0 as f32 + 1.0), W => (x1 as f32, bz as f32 + 0.5), _ => (x0 as f32 + 1.0, bz as f32 + 0.5) };
+            let (x, z) = at(q, far);
+            // (whatever the town can afford, this is not where it went)
+            for (t, x, z, turn) in [(if self.o.tier == 0 { props::p::COT } else { props::p::BED }, px, pz, dir as f32), (props::p::BUCKET, x as f32 + 0.5, z as f32 + 0.5, 0.0)] {
+                let seed = self.r.next_u64() as u32;
+                self.c.prop(t, x, y as f32, z, turn, self.o.culture, 0, seed);
+            }
+            let ((ax, az), (cx, cz)) = (at(p, near.min(far)), at(q, near.max(far)));
+            v.push((ax, az, cx, cz));
+            self.place("cell", (ax, az, cx, cz), y);
+        }
+        v
     }
 
     // ---------------------------------------------------------------- knowing oneself

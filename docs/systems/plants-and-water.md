@@ -11,6 +11,9 @@ Every new cross is a `Strain`, entered in the world's register under whoever fir
 second and thins as it goes. Only water beside something that has changed is thought about (`wake_water`). Floodgates and
 levers move it (`work_gate`, `pull_lever`).
 
+**Kelp, seagrass and coral** are water with something growing in it (`sea_grown` in `world/block.rs`). They leave water behind, and go back
+into water and nowhere else.
+
 ## Adding to it
 
 * **A crop:** a `Crop` block with eight stages, its seed in `things!`, and how fast it grows in `grow_things`.

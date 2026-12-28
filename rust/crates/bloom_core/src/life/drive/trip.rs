@@ -284,7 +284,16 @@ impl Society {
             let cut = |net: &road::Net, p: Vec2| net.near(p).map(|n| n.2).unwrap_or(f32::MAX);
             let from = mid.iter().rposition(|p| cut(&first, *p) < 5.0).unwrap_or(0);
             let till = mid.iter().position(|p| cut(&last, *p) < 5.0).unwrap_or(mid.len() - 1).max(from + 1).min(mid.len() - 1);
-            line.extend(first.across(here, facing, mid[from]).unwrap_or_default());
+            // (whoever stands where the high road begins, and faces it, needs no street to get there)
+            let out = mid[from] - here;
+            let at_the_gate = out.length() < 14.0 && out.dot(facing.0) > 0.0;
+            match first.across(here, facing, mid[from]) {
+                Some(l) => line.extend(l),
+                // (a team that would have to turn round in the road first has no way out of the town. Without this stretch the line would begin
+                // beyond the houses, and go straight through them: so they walk)
+                None if spec.team > 0 && !first.links.is_empty() && !at_the_gate => return None,
+                None => {}
+            }
             line.extend(mid[from..=till].iter().map(|p| (*p, 6.0)));
             let came = (mid[till] - mid[till.max(1) - 1]).normalize_or(Vec2::NEG_Y);
             let full = self.fleet.about(door, 82.0, vid);
@@ -416,7 +425,7 @@ impl Society {
                 }
                 // the machine shop has it, or the smith
                 if let Some(t) = town {
-                    let shop = land.towns[t as usize].lots.iter().position(|l| l.order.arch == if matches!(land.towns[t as usize].culture, METRO | KURO) { crate::civ::arch::GARAGE } else { crate::civ::arch::SMITHY });
+                    let shop = land.towns[t as usize].lots.iter().position(|l| l.order.works_as() == if matches!(land.towns[t as usize].culture, METRO | KURO) { crate::civ::arch::GARAGE } else { crate::civ::arch::SMITHY });
                     match shop.and_then(|l| self.lots.get_mut(&(t, l as u16))) {
                         Some(f) => { f.coins += wreck; f.took += wreck }
                         None => self.towns[t as usize].treasury += wreck,
@@ -457,5 +466,86 @@ impl Vehicle {
     /// The same as `runs`, for a cart whose horse nobody has had to think of yet.
     pub fn roadworthy(&self) -> bool {
         self.harm.works < 0.9 && !self.down
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::life::society::tests::world;
+
+    /// A cart with a horse before it, a few steps from where a street ends at the edge of a town. Faced inwards it goes wherever one likes.
+    /// Faced outwards it goes nowhere, for nobody turns a team in the road: neither to the next corner, nor straight through the houses to
+    /// the next town. What can be turned in the road is; and whoever has the high road before them simply drives out.
+    #[test]
+    fn a_team_at_the_end_of_a_street() {
+        let mut s = world(5);
+        let land = s.land.clone();
+        let id = s.fleet.number();
+        s.fleet.put(Vehicle::new(id, Make::Wain, HEARTH, 2, 7, Vec3::ZERO, 0.0));
+        // where streets end that have no other beside them, and which way one looks who is about to drive off the end of one
+        let ends = |net: &road::Net| -> Vec<(Vec2, Vec2)> {
+            let off = |l: &road::Link, at: Vec2| { let (a, b) = (net.nodes[l.a as usize], net.nodes[l.b as usize]); let d = b - a; (at - a - d * ((at - a).dot(d) / d.length_squared().max(0.01)).clamp(0.0, 1.0)).length() };
+            let mut v = vec![];
+            for n in 0..net.nodes.len() as u32 {
+                let on: Vec<&road::Link> = net.links.iter().filter(|l| l.a != l.b && (l.a == n || l.b == n)).collect();
+                if let [l] = on[..] {
+                    let (p, q) = (net.nodes[n as usize], net.nodes[if l.a == n { l.b } else { l.a } as usize]);
+                    let out = (p - q).normalize_or_zero();
+                    if l.long > 12.0 && net.links.iter().filter(|m| m.a != m.b && off(m, p - out * 5.0) < 3.0).count() == 1 {
+                        v.push((p, out));
+                    }
+                }
+            }
+            v
+        };
+        let stand = |s: &mut Society, make: Make, (end, out): (Vec2, Vec2), inwards: bool| {
+            let (p, d) = (end - out * 5.0, if inwards { -out } else { out });
+            let y = s.land.level(p.x, p.y);
+            let v = s.fleet.get_mut(id).expect("just put there");
+            (v.make, v.pos, v.yaw) = (make, Vec3::new(p.x, y, p.y), yaw_of(Vec3::new(d.x, 0.0, d.y)));
+            p
+        };
+        // somewhere with such a street, and a neighbour whom one gets to by some other
+        let mut some = None;
+        'found: for a in 0..s.towns.len() as u16 {
+            if s.towns[a as usize].folk.is_empty() || land.towns[a as usize].culture >= HUSK {
+                continue;
+            }
+            let net = s.fleet.roads(&land, a);
+            for b in s.neighbours(a as usize) {
+                let Some(gate) = road::country(&land, a, b).and_then(|mid| mid.into_iter().rev().find(|p| net.near(*p).is_some_and(|n| n.2 < 5.0))) else { continue };
+                let doors: Vec<[f32; 3]> = (0..land.towns[b as usize].lots.len().min(60) as u16).step_by(7).map(|l| s.entry((b, l))).collect();
+                for e in ends(&net).into_iter().filter(|e| (e.0 - gate).length() > 60.0) {
+                    stand(&mut s, Make::Wain, e, true);
+                    if let Some(to) = doors.iter().copied().find(|to| s.way(id, *to).is_some()) {
+                        some = Some((a, b, gate, e, to));
+                        break 'found;
+                    }
+                }
+            }
+        }
+        let (a, b, gate, end, to) = some.expect("streets that end, and a way out of town from there");
+        let name = |t: u16| land.history.places[t as usize].name.clone();
+        let here = stand(&mut s, Make::Wain, end, true);
+        let (line, _) = s.way(id, to).expect("just tried");
+        eprintln!("from the end of a street in {} to {} in {:.0} m, by {} corners", name(a), name(b), road::by_road(&line).0, line.len());
+        assert!((line[0].0 - here).length() < 16.0, "it begins {:.0} m away", (line[0].0 - here).length());
+        // ---- the other way about
+        stand(&mut s, Make::Wain, end, false);
+        let w = s.way(id, to);
+        assert!(w.is_none(), "it sets off for {} from {:?}, {:.0} m away behind the houses", name(b), w.as_ref().map(|w| w.0[0].0), w.as_ref().map_or(0.0, |w| (w.0[0].0 - here).length()));
+        for make in [Make::HandCart, Make::Bicycle] {
+            stand(&mut s, make, end, false);
+            let (line, _) = s.way(id, to).expect("one turns that round");
+            assert!((line[0].0 - here).length() < 16.0, "a {} begins {:.0} m away", make.spec().name, (line[0].0 - here).length());
+        }
+        // ---- and at the gate
+        let net = s.fleet.roads(&land, a);
+        if let Some(e) = ends(&net).into_iter().find(|e| (e.0 - gate).length() < 8.0 && (gate - e.0).dot(e.1) > -3.0) {
+            let here = stand(&mut s, Make::Wain, e, false);
+            let (line, _) = s.way(id, to).expect("it has the high road before it, and stays where it is");
+            assert!((line[0].0 - here).length() < 16.0);
+        }
     }
 }

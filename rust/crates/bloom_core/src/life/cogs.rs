@@ -283,7 +283,8 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
             v.when(is("lonely") || is("loner"), &["I don't mind being by myself. I mind being by myself while people are here."]);
             v.when(is("curious"), &["What's it like, being tired? Don't say 'heavy'. They all say 'heavy'.", "Where does the smoke go? I know up. I mean after that."]);
             v.when(is("devout"), &["I asked whether I might come in and sit at the back. They had a meeting about it."]);
-            v.when(is("grieving"), &["I set a place for somebody who isn't coming. It's only a cup. I put it away before anybody's up."]);
+            v.when(is("grieving") && m.hands() > 0, &["I set a place for somebody who isn't coming. It's only a cup. I put it away before anybody's up."]);
+            v.when(is("grieving") && m.hands() == 0, &["There's somebody I say good morning to who isn't there. It's only the one word. I say it before anybody's up."]);
             v.when(is("honest") || is("blunt"), &["They ask if I like it here, and I tell them, and then they stop asking."]);
             v.when(m.saw(), &["You see things, if you're the sort of thing people don't see. {seen}. I was right there.", "{seen}. Nobody lowered their voice. They never do, for one of us."]);
             v.when(m.kids(), &["The little ones in the house have a word for me. I'm not to tell anybody. I'm so proud of it I could burst a rivet."]);
@@ -528,6 +529,15 @@ pub fn lines(k: Cog, m: &Case) -> Pool {
                 &["Excuse me? I think there's been a mistake? The door's shut, and I'm on the inside?", "I'm sure they only forgot. They'll be so upset, when they remember."],
                 &["Shut in.", "That wall's thin. I'll ask first."],
                 &["Hello? I've been round it. I've been round it nine times, and it's shut all the way round. Can I come out?"],
+            ]);
+        }
+        Cog::Tied => {
+            v.class(m, [
+                &["There is a length of something between me and that. I have measured it. It is shorter than I am useful.", "I can see forty metres of street from here. I have been issued three.", "This is a knot. Somebody tied it. I would like to see the paperwork."],
+                &["Tied up outside like a dog at a shop. I do hope they remember which shop.", "Somebody's afraid I'd leave. They might have asked me what I thought of it.", "Everyone can see me, and everyone's very interested in the other side of the street."],
+                &["Excuse me? I seem to be attached? To this?", "I'm sure I've been good. One doesn't tie up somebody who's been good.", "It isn't tight. I only wish that somebody would say how long."],
+                &["Made fast. Could pull it down, the lot. I was told not to pull things down.", "This far. No further.", "It's not a strong knot. That's not why I'm still here."],
+                &["I go as far as it lets me, and then I come back. It's not much of a round.", "I've swept as far as I can reach. There's a lot of street left."],
             ]);
         }
         Cog::Plead => {

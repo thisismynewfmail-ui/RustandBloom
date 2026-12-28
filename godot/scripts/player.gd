@@ -40,6 +40,8 @@ var _aim_t := 0.0
 var _use_t := -1.0
 var _again := 0.0
 var _blow_t := 0.0  # for how long what a weapon has done to a wall is still shown
+var _down_t := 0.0  # how long the button for blows has been down,
+var _taken := false  # and whether the first of them was what the thing is there for
 var _turn := 0.0
 var _low := false
 var _was_ground := true
@@ -206,6 +208,7 @@ func _process(dt: float) -> void:
 	move = world.player_move(dt, wish, jump, mode)
 	if move.is_empty():
 		return
+	yaw += move.get("swing", 0.0) # (on a roundabout one looks where it is going)
 	if aloft and wish.y < 0.0 and move.get("ground", false):
 		aloft = false
 	_aboard(dt)
@@ -482,7 +485,8 @@ func _dress(dt: float) -> void:
 		var mid := Vector3(_aside, (b.x + b.y) * 0.5, 0)
 		var d := span * 0.5 / tan(deg_to_rad(_face_cam.fov * 0.5))
 		_face_cam.global_transform = Transform3D(Basis.IDENTITY, mid + Vector3(sin(0.2) * d, 0.02 * d, -cos(0.2) * d)).looking_at(mid, Vector3.UP)
-		if Engine.get_process_frames() % 2 == 0:
+		# (as long as anybody can see it: the bag has another)
+		if Engine.get_process_frames() % 2 == 0 and game.hud._vitals.visible:
 			portrait.render_target_update_mode = SubViewport.UPDATE_ONCE
 	game.hud.spread = clampf(move["speed"] * 0.25 + hold.get("kick", 0.0) * 20.0, 0.0, 2.5) * (1.0 - _raise * 0.7)
 
@@ -597,11 +601,16 @@ func _hands(dt: float) -> void:
 	elif Input.is_action_pressed("attack"):
 		var fresh := Input.is_action_just_pressed("attack")
 		if thing:
-			if fresh and kind == "prop":
+			_down_t = 0.0 if fresh else _down_t + dt
+			if fresh:
 				# (a cup is gone with one blow, a cone goes down the street, and some lamps bleed)
-				game.outcome(world.knock())
-			# blow by blow, or with the button held down: it comes to the same
-			_work(kind, dt + (0.2 if fresh else 0.0), true)
+				var did: Dictionary = world.knock() if kind == "prop" else {}
+				_taken = did.get("taken", false)
+				game.outcome(did)
+			# blow by blow, or with the button held down: it comes to the same. But a punchbag is there to be hit: whoever wants it in
+			# pieces has to keep the button down
+			if not _taken or _down_t > 0.6:
+				_work(kind, dt + (0.2 if fresh else 0.0), true)
 		else:
 			_stop_digging()
 			if fresh:
@@ -617,9 +626,10 @@ func _hands(dt: float) -> void:
 		made_of(aimed["id"])
 	else:
 		_use_t -= dt
-		# (blocks and seed go on being laid for as long as the button is held; a cup is lifted once, and so is a head, which is not put down
-		# and taken up again and put down)
-		var on: bool = not _held().get("kind", "") in ["goods", "food", "part", ""]
+		# (blocks and seed go on being laid for as long as the button is held, and the hoe goes on hoeing. Everything else is done
+		# once, however long somebody leaves their finger on it: a cup lifted, a line cast, a coat put on, a bandage used, a head put down)
+		var it := _held()
+		var on: bool = it.get("kind", "") in ["block", "seed"] or it.get("name", "") in ["flower seed", "hoe"]
 		if Input.is_action_just_pressed("alt") or (on and Input.is_action_pressed("alt") and _use_t <= 0.0 and _use_t > -5.0):
 			_use_t = 0.24 if on else -9.0
 			var d: Dictionary = world.place(yaw + _turn)

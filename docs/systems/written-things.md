@@ -20,7 +20,8 @@ is buried there. `fresh` is the same, but not in the words of anything else that
 
 **Kept** in `Library` from the first time it is read or hung up, by the number of the copy and the kind of thing, so that it says the same tomorrow. What is true only
 today (prices, hours, orders) is said anew each time (`Paper::fleeting`). A thing that is picked up takes its words with it (`bind_text`), and lays them down
-again with itself. If better words come before it has been read, they go onto that one in the bag as well (`put_in_words`).
+again with itself. If better words come before it has been read, they go onto that one in the bag as well (`put_in_words`). What has hung where one could read it is past that:
+it has the words that hung there (`as_it_hangs`).
 
 **Letters** (`Leaf`) are the ones that are from somebody in particular. Once an hour `postman` lets those to whom something has happened (`minded`), and a few others, look for a
 `reason`: fondness (both grown, and free), a debt, an invitation, a warning, something on their conscience (`Guilt`: a theft nobody saw), a complaint, thanks, a death, somebody who has
@@ -31,23 +32,30 @@ eight, the council hears about the bread. Letters to the player wait at the noti
 the one at home. It is thrown for with dice of its own (`Desk::aside`), and where there are none it is not there ([what people make of androids](androids-and-people.md)).
 
 **Days and hours are the real ones.** The almanac, the book about the year, the newspaper and the bills take the days that are kept from `FEASTS` (`life/nights.rs`), and the
-sign and the card by the door take what `life/hours.rs` has: the noon break, the day of rest, and whether it is open just now, and for what feast it is not.
+sign and the card by the door take what `life/hours.rs` has: the noon break, the day of rest, and whether it is open just now, and for what feast it is not (the watch, the
+healer and the taverns do not shut for one: `serves_feasts`).
 
 **On walls** (`put_up_papers`) hang the hours of every shop that has no board by its door, bills, scratches, letters on doors, and in the middle of a quarter why it is called that. They are there
 while the player is near and are nobody's work: they are not saved with the ground, and the ground does not count as changed (`hung`). Quarters have their habits.
+In a ruin there is one inscription, which says what became of it, and a box that nobody came back for (`last_word`).
+
+**In a city that nobody has found** ([lost cities](lost-cities.md)) books, newspapers, lessons and letters are their own (`kept_words`), and so are the stones over their dead (`KEPT_STONES`): there
+are no years in them, none of the nine peoples and no machines. What is about bread or debts is the same everywhere. The inscription there is nobody's last word, and the box beside it has
+been put by for whoever comes in.
 
 **Notebooks** of explorers are sold by whoever sells books (`publish`), or lie where their owner lay down (`leave_notebook`). What was found is in them, and goes on the player's map.
 
 **With a language model** the draft goes to it with whoever is supposed to have written it, before anybody needs it: letters that are on their way to the
 player, then what hangs in the street ahead, then what lies about in the room (`look_ahead`). What comes back is looked over (`judge`): every name and number still in it, a length one can read, no excuses,
-and not like anything that has been read before. Otherwise the draft stands. What has been read never changes, and nothing changes on a wall that somebody is looking at.
+and not like anything that has been read before. Otherwise the draft stands. What has been read never changes, and nothing changes on a wall that somebody is looking at: whoever
+opens it there, or takes it down, reads what they saw. Whoever is to write for a city that nobody has found is told that, and not of nine peoples (`from_within`).
 What is cut in stone, scratched into a wall or chalked on a blackboard has no heading and is short; the names and the years in it are in `must` (`Desk::held`).
 
 **What stands over a door** (`llm/signs.rs`) is `Firm::name`, and everybody takes it from there: the front (`marks.rs`), the map, whoever speaks of it. The grammar gives every
 business one on the first day (`life/folk.rs`). With a model, whoever keeps one near the player is asked (`unsigned`: first what has changed hands, then what is nearest, four at a time) with the
-trade, the keeper, their people and the street. `fits` lets nothing up that is too long for the board, that is somebody else's name already, or that could not be read out to a
+trade, the keeper, their people and the street; and nobody twice while they are still thinking (`naming`). `fits` lets nothing up that is too long for the board, that is somebody else's name already, or that could not be read out to a
 child (`decent`); two tries, and then the old one stays. It goes up when nobody is looking, or at once if there is a new keeper (`hang_out`). `Firm::once` is what it was called
-before, for as long as that stands anywhere in writing, and can still be read under the paint. Nobody names what is the player's.
+before, for as long as that stands anywhere in writing (a letter, a bill, a notice; with its *The* or without), and can still be read under the paint. Nobody names what is the player's.
 
 ## Adding to it
 

@@ -25,7 +25,14 @@ them apart.
 **Who is there.** `life/beast/web.rs` keeps a table for every kind of country: which animals, how many to the square kilometre, and
 for its waters another. `stock` looks at the squares of country near the player that have had no company yet and calls it
 up by chance from that table: so many herds, with their young if it is the season for young, asleep if it is not their
-hour, and never before somebody's eyes. There are at most `MOST` wild ones about.
+hour, and never before somebody's eyes, nor on a roof (`in_the_open`). There are at most `MOST` wild ones about, and `OVER` more, in all, while day and night
+change places (`settle_wild`): whoever is out of their hour and has a hole to go to goes there as soon as nobody is near, and whoever
+slept until now comes out, except where the last lot of them is still about. A company in seven stays out, another one each day
+(`lingers`), so that a fox is met with at noon as well; and so does one that limps, for somebody may be following it.
+
+**Day and night.** At dawn and at dusk the shift changes (`Stage::shift`): whoever sleeps by day and was not there comes out, by
+the same table and out of sight, and what has gone to its burrow is taken off the stage when nobody is looking. So the woods
+have other animals in them at midnight than at noon.
 
 **How many there are.** For each range (`RANGE`, a valley) where somebody has interfered, `Wild` keeps a number for each
 kind and `live_a_day` moves it: grazers grow towards what the grass will bear, hunters towards what the grazers will
@@ -36,6 +43,11 @@ again after that, because they come over the hill. A range nobody has touched is
 it and not behind; by scent, down the wind; by ear. Fear goes from one to the next, a little weaker each time, so it
 crosses a herd like a wave. `choose` (now and then, when nothing presses) weighs needs against the hour and the season
 and picks a place out of `Lay`, a coarse map of where grass, cover, water and crops are.
+
+**Who gets eaten.** A hunter picks from what it could manage (`fair_game`): the slow, the small and the one that strays. It goes up to it at
+a crawl and stands still whenever the other looks up; a pack comes round the sides. From near enough it rushes, faster for the first few seconds
+than anything that runs away, and after that it is a matter of wind. The others have eyes, ears and noses: whoever comes with the wind
+is noticed. What has taken to the air is let go. Most hunts come to nothing, and a hunter that has missed rests before it tries again.
 
 **How it goes.** `animal` in `life/beast/ways.rs` turns the wish into a direction, bends it by the company it keeps, feels ahead for
 walls, water and drops, and moves the body by the same rules as anybody else. Whoever is far off lives in longer steps.
@@ -56,6 +68,9 @@ together. `choir` is everybody else, who is not on the stage at all, and `from_a
 so; it is remembered as a `Deed::Beast` and told to others like any other news, and whoever has been told is afraid sooner.
 Farmers and herders shout deer out of the crops. Hunters with a bow or a gun use it. What a hunter brings home while nobody
 is looking (`bagged`) is missing from the valley, and the notice board asks for what lives nearby (`nuisance`).
+
+**What is kept** has a middle and a width to live in (`home`, `pen`). A goad with current in it sends one that has got out back there, and that is
+where it lives still when it stops running; those that were at home stay out of it (`goad`). What the player drives off lives where it stops.
 
 **The frightening ones** live by the same tables. What the Blight, the bone waste, the rust and the burning
 mountains have in them eats something and is eaten by something; most of them want nothing of people but their blood,
@@ -94,7 +109,9 @@ without turning their head it may lose count of them, set them down and have no 
 
 `cargo test -p bloom_core --lib -- life::beast world::fauna sound::voices`: every kind has a body that stands, a hide, a voice,
 something to eat and somewhere to live; and in no country does anybody die out or overrun the place, in twelve years, from
-half, from double, or from nearly none.
+half, from double, or from nearly none. Nor does a place fill up with those who come out at dusk, however early somebody goes to
+bed there; and nobody is set down in a tree, with snow on it or without, or on the roof of a house.
 
 `cargo run -p bloom_core --example wild` watches a piece of country without drawing it and says who is about, what
-they do and what it costs, or lets years go by over a valley. `--example voices` writes the voices out as files.
+they do and what it costs, who hunted whom and how it went (`tell=hunts`), or lets years go by over a valley.
+The land it uses has one hamlet in the furthest corner (`wilderness`): a world with no people at all in it does not work. `--example voices` writes the voices out as files.

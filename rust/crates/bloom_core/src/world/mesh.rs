@@ -61,6 +61,72 @@ impl Mesh {
             self.idx.extend_from_slice(&[b + 1, b + 3, b + 2, b + 1, b, b + 3]);
         }
     }
+    /// Whatever was laid from the `from`th corner on, but for what shines.
+    fn since(&self, from: usize) -> Mesh {
+        let mut m = Mesh::default();
+        for q in (from / 4..self.pos.len() / 4).filter(|q| self.info[q * 4][2] & F_GLOW == 0) {
+            let (v, b) = (q * 4..q * 4 + 4, m.pos.len() as u32);
+            m.pos.extend_from_slice(&self.pos[v.clone()]);
+            m.nrm.extend_from_slice(&self.nrm[v.clone()]);
+            m.uv.extend_from_slice(&self.uv[v.clone()]);
+            m.light.extend_from_slice(&self.light[v.clone()]);
+            m.info.extend_from_slice(&self.info[v.clone()]);
+            m.tint.extend_from_slice(&self.tint[v]);
+            m.idx.extend(self.idx[q * 6..q * 6 + 6].iter().map(|i| i - (q * 4) as u32 + b));
+        }
+        m
+    }
+}
+
+/// One surface laid out in bytes the way the graphics card is to have it, so that the thread that draws has nothing left to do
+/// but hand it over: places, and then slopes, each with room beside it for a second one nobody asks for; light, place in the
+/// picture, what it is and what it is dyed; corners.
+pub struct Packed {
+    pub verts: Vec<u8>,
+    pub looks: Vec<u8>,
+    pub index: Vec<u8>,
+    pub n: usize,
+    pub corners: usize,
+    pub lo: [f32; 3],
+    pub hi: [f32; 3],
+}
+
+impl Mesh {
+    pub fn pack(&self) -> Option<Packed> {
+        if self.idx.is_empty() {
+            return None;
+        }
+        let n = self.pos.len();
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        let mut verts = Vec::with_capacity(n * 20);
+        for p in &self.pos {
+            for i in 0..3 {
+                (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
+                verts.extend_from_slice(&p[i].to_le_bytes());
+            }
+        }
+        for q in &self.nrm {
+            // folded out onto a square, as the engine does it
+            let s = (q[0].abs() + q[1].abs() + q[2].abs()).max(1e-9);
+            let (x, y, z) = (q[0] / s, q[1] / s, q[2] / s);
+            let one = |v: f32| if v >= 0.0 { 1.0 } else { -1.0 };
+            let o = if z >= 0.0 { [x, y] } else { [(1.0 - y.abs()) * one(x), (1.0 - x.abs()) * one(y)] };
+            for v in o {
+                verts.extend_from_slice(&(((v * 0.5 + 0.5) * 65535.0).clamp(0.0, 65535.0) as u16).to_le_bytes());
+            }
+            verts.extend_from_slice(&[0, 0, 0xFF, 0xBF]);
+        }
+        let mut looks = Vec::with_capacity(n * 20);
+        for i in 0..n {
+            looks.extend_from_slice(&self.light[i]);
+            looks.extend_from_slice(&self.uv[i][0].to_le_bytes());
+            looks.extend_from_slice(&self.uv[i][1].to_le_bytes());
+            looks.extend_from_slice(&self.info[i]);
+            looks.extend_from_slice(&self.tint[i]);
+        }
+        let index = if n <= 1 << 16 { self.idx.iter().flat_map(|i| (*i as u16).to_le_bytes()).collect() } else { self.idx.iter().flat_map(|i| i.to_le_bytes()).collect() };
+        Some(Packed { verts, looks, index, n, corners: self.idx.len(), lo, hi })
+    }
 }
 
 #[derive(Default, Clone)]
@@ -68,12 +134,98 @@ pub struct SectionMesh {
     pub solid: Mesh,
     pub cut: Mesh,
     pub blend: Mesh,
-    /// Grass and flowers, cups, and furniture under a roof: they cast no shadows and are not seen from afar.
+    /// Grass and flowers: they cast no shadows and are not seen from afar.
     pub plant: Mesh,
+    /// Cups and other small things, and furniture under a roof: no shadows either, and nobody sees them from the next house.
+    pub small: Mesh,
+    /// What stands between the sun and the ground, for the picture of the shadows: places and corners and nothing else.
+    pub hull: Hull,
+    /// The same of whatever has holes in it, fences and lattices: that needs its picture.
+    pub fence: Mesh,
+}
+
+/// Something that is only there to be in the way.
+#[derive(Default, Clone)]
+pub struct Hull {
+    pub pos: Vec<[f32; 3]>,
+    pub idx: Vec<u32>,
+}
+/// Does a light ever stand before a face that looks this way? The sun and the moon come from above, and a lantern from any side;
+/// what looks down throws no shadow that the top of it does not.
+fn can_be_lit(n: Vec3) -> bool {
+    n.y > -0.7
+}
+impl Hull {
+    fn quad(&mut self, v: [[f32; 3]; 4]) {
+        let b = self.pos.len() as u32;
+        self.pos.extend_from_slice(&v);
+        self.idx.extend_from_slice(&[b, b + 2, b + 1, b, b + 3, b + 2]);
+    }
+    /// Whole blocks and crowns in areas as large as they go, whatever they are painted with; the rest as it is drawn, from the
+    /// `rest`th corner on.
+    fn of(p: &Pad, solid: &Mesh, rest: usize) -> Hull {
+        let mut out = Hull::default();
+        let ft = fast();
+        // (the cloth of an awning and the glass of a lamp let light through, and throw a shadow all the same)
+        let there = |s: State| s != AIR && (full_opaque(s) || match ft[id(s) as usize].kind { Kind::Leaves => true, Kind::Mat => meta(s) & 31 == shape::CUBE, _ => false });
+        let mut mask = [0u32; 32];
+        for f in FACES.iter().filter(|f| can_be_lit(v3(f.n))) {
+            for d in 0..32 {
+                let mut any = 0;
+                for (b, row) in mask.iter_mut().enumerate() {
+                    *row = 0;
+                    for a in 0..32 {
+                        let (x, y, z) = slot(f, d, a, b as i32);
+                        if there(p.st(x, y, z)) && !there(p.st(x + f.n.0, y + f.n.1, z + f.n.2)) {
+                            *row |= 1 << a;
+                        }
+                    }
+                    any |= *row;
+                }
+                if any == 0 {
+                    continue;
+                }
+                for b in 0..32usize {
+                    while mask[b] != 0 {
+                        let a = mask[b].trailing_zeros();
+                        let w = (!(mask[b] >> a)).trailing_zeros().min(32 - a);
+                        let run = (if w == 32 { u32::MAX } else { (1 << w) - 1 }) << a;
+                        let h = (b..32).take_while(|k| mask[*k] & run == run).count();
+                        mask[b..b + h].iter_mut().for_each(|m| *m &= !run);
+                        let (x, y, z) = slot(f, d, a as i32, b as i32);
+                        let (n, r, u) = (v3(f.n), v3(f.r), v3(f.u));
+                        let c = Vec3::new(x as f32, y as f32, z as f32) + Vec3::splat(0.5) + n * 0.5 - r * 0.5 - u * 0.5;
+                        let (wr, hu) = (r * w as f32, u * h as f32);
+                        out.quad([c + hu, c, c + wr, c + wr + hu].map(|v| v.into()));
+                    }
+                }
+            }
+        }
+        for i in (rest..solid.pos.len()).step_by(4) {
+            if can_be_lit(solid.nrm[i].into()) {
+                out.quad([0, 1, 2, 3].map(|k| solid.pos[i + k]));
+            }
+        }
+        out
+    }
+    pub fn pack(&self) -> Option<Packed> {
+        if self.idx.is_empty() {
+            return None;
+        }
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for p in &self.pos {
+            for i in 0..3 {
+                (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
+            }
+        }
+        let n = self.pos.len();
+        let index = if n <= 1 << 16 { self.idx.iter().flat_map(|i| (*i as u16).to_le_bytes()).collect() } else { self.idx.iter().flat_map(|i| i.to_le_bytes()).collect() };
+        Some(Packed { verts: self.pos.iter().flatten().flat_map(|v| v.to_le_bytes()).collect(), looks: vec![], index, n, corners: self.idx.len(), lo, hi })
+    }
 }
 impl SectionMesh {
     pub fn is_empty(&self) -> bool {
-        self.solid.idx.is_empty() && self.cut.idx.is_empty() && self.blend.idx.is_empty() && self.plant.idx.is_empty()
+        self.solid.idx.is_empty() && self.cut.idx.is_empty() && self.blend.idx.is_empty() && self.plant.idx.is_empty() && self.small.idx.is_empty()
     }
 }
 
@@ -428,7 +580,7 @@ fn put_model(out: &mut SectionMesh, quads: &[Quad], at: Vec3, yaw: Quat, small: 
         let m = if q.flags & Q_BLEND != 0 {
             &mut out.blend
         } else if small {
-            &mut out.plant
+            &mut out.small
         } else if q.flags & Q_CUT != 0 {
             &mut out.cut
         } else {
@@ -447,8 +599,25 @@ pub fn loose(quads: &[Quad], light: [f32; 4]) -> SectionMesh {
     out
 }
 
+/// From how far off a section is looked at.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Look {
+    /// Every corner of it has a light of its own.
+    Near,
+    /// From a hundred metres: every face has one light, in whole steps, and its corners are no darker than the rest of it. Then five
+    /// faces out of six are part of a larger one.
+    Far,
+    /// The same without grass, cups and the furniture in the houses. None of that is drawn so far off, and in the middle of a city it
+    /// is a third of everything there is to be made, handed over and kept.
+    Bare,
+}
+
 /// Build one section. Positions are relative to the section's corner.
 pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
+    build_for(near, sy, Look::Near)
+}
+pub fn build_for(near: &[ColRef; 9], sy: i32, look: Look) -> Option<SectionMesh> {
+    let (far, bare) = (look != Look::Near, look == Look::Bare);
     let p = Pad::gather(near, sy)?;
     let ft = fast();
     let mut out = SectionMesh::default();
@@ -492,7 +661,16 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                     if full_opaque(n) || (n == s && q.flags & f::OPAQUE == 0) {
                         continue;
                     }
-                    let (l, ao) = corners(&p, x, y, z, f);
+                    let (mut l, mut ao) = corners(&p, x, y, z, f);
+                    if far {
+                        let mean = |s: u32, step: u16| {
+                            let v = l.iter().map(|v| v >> s & 15).sum::<u16>();
+                            ((v + 2 * step) / (4 * step) * step).min(15) << s
+                        };
+                        let sky = l.iter().map(|v| v >> 12).sum::<u16>();
+                        l = [mean(0, 3) | mean(4, 3) | mean(8, 3) | if sky >= 54 { 15 } else { (sky + 4) / 8 * 2 } << 12; 4];
+                        ao = [if ao.iter().sum::<u8>() >= 8 { 3 } else { 2 }; 4];
+                    }
                     let open = p.l[px(x + f.n.0, y + f.n.1, z + f.n.2)] >> 12 == 15;
                     mask[i] = Some(Key { layer: q.layers[f.t], flags: vflags(q), open, l, ao });
                     any = true;
@@ -543,6 +721,8 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             }
         }
     }
+
+    let (cubes, holes) = (out.solid.pos.len(), out.cut.pos.len());
 
     // ---- everything that is not a plain cube ----
     let mut bx = Vec::with_capacity(8);
@@ -604,7 +784,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         // a plant that stands under water: the water, and the plant in it
                         let sunk = q.flags & f::CUT != 0;
                         let layers = if sunk { [super::tex::id("water"); 3] } else { q.layers };
-                        if sunk {
+                        if sunk && !bare {
                             let a = h(4) * 3.0;
                             for k in 0..2 {
                                 let q2 = a + k as f32 * std::f32::consts::FRAC_PI_2;
@@ -633,6 +813,9 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                                 continue;
                             }
                         }
+                        if bare && i != FIRE {
+                            continue;
+                        }
                         let tall = match i {
                             TALL_GRASS | DRY_GRASS | REED => 1.35 + 0.25 * h(1),
                             LAVENDER | SUNFLOWER => 1.15 + 0.2 * h(1),
@@ -659,7 +842,7 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
                         } else {
                             let (jx, jz) = ((h(2) - 0.5) * 0.3, (h(3) - 0.5) * 0.3);
                             let c = Vec3::new(0.5 + jx, 0.0, 0.5 + jz);
-                            let n = if matches!(i, SHORT_GRASS | TALL_GRASS | FERN | DRY_GRASS) { 3 } else { 2 };
+                            let n = 2;
                             for k in 0..n {
                                 let a = h(4) * 0.8 + k as f32 * std::f32::consts::PI / n as f32;
                                 let d = Vec3::new(a.cos(), 0.0, a.sin()) * 0.52;
@@ -791,7 +974,6 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
             continue;
         }
         let at = Vec3::new(pr.pos[0] - (cx * 32) as f32, pr.pos[1] - (sy * 32) as f32, pr.pos[2] - (cz * 32) as f32);
-        let quads = props::still(pr.kind, pr.culture, pr.tier, pr.seed, pr.fill);
         let light = |v: Vec3| -> [f32; 4] {
             let (x, y, z) = (v.x.floor() as i32, (v.y + 0.02).floor() as i32, v.z.floor() as i32);
             let (x, y, z) = (x.clamp(-1, 32), y.clamp(-1, 32), z.clamp(-1, 32));
@@ -806,9 +988,14 @@ pub fn build(near: &[ColRef; 9], sy: i32) -> Option<SectionMesh> {
         // a cup casts no shadow worth having, nor does anything with a roof over it, and nobody sees
         // either from the next street
         let d = pr.def();
-        let roofed = light(at + Vec3::Y * 0.3)[3] < 14.5;
-        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), roofed || d.carry || d.size.iter().all(|v| *v < 27.0), light);
+        let small = light(at + Vec3::Y * 0.3)[3] < 14.5 || d.carry || d.size.iter().all(|v| *v < 27.0);
+        if small && bare {
+            continue;
+        }
+        let quads = props::still(pr.kind, pr.culture, pr.tier, pr.seed, pr.fill);
+        put_model(&mut out, &quads, at, Quat::from_rotation_y(pr.yaw), small, light);
     }
+    (out.hull, out.fence) = (Hull::of(&p, &out.solid, cubes), out.cut.since(holes));
     Some(out)
 }
 
@@ -830,6 +1017,34 @@ mod tests {
     use crate::world::light;
     use parking_lot::RwLock;
 
+    /// From afar nothing is missing but what is not drawn from there: grass, cups, and the chairs in the houses. And where there is
+    /// nothing else there is nothing at all, which is not to be taken for an empty room when one comes nearer.
+    #[test]
+    fn from_afar_nobody_misses_the_cups() {
+        use crate::world::props::{p, Prop};
+        let near = field(|x, y, z| match y {
+            0..8 => if x == 3 && y == 7 { WATER } else { OAK },
+            8 if x > 20 && z > 20 => TALL_GRASS,
+            // a house, open to the south, with a table in it
+            8..12 if (5..15).contains(&x) && z == 5 || (x == 5 || x == 14) && (5..15).contains(&z) => OAK,
+            12 if (5..15).contains(&x) && (5..15).contains(&z) => OAK,
+            31 => if x < 4 && z < 4 { OAK } else { AIR },
+            _ => AIR,
+        });
+        let thing = |kind: u16, at: [f32; 3]| Prop { id: 0, kind, pos: at, yaw: 0.0, culture: 0, tier: 2, seed: 7, fill: 1.0, owner: 0 };
+        // a table in the house and one in the open, a mug on each; and one that somebody has left on the roof, at the very bottom of the next section
+        near[4].write().props = vec![thing(p::TABLE, [9.5, 8.0, 9.5]), thing(p::MUG, [9.5, 8.9, 9.5]), thing(p::TABLE, [24.5, 8.0, 9.5]), thing(p::MUG, [24.5, 8.9, 9.5]), thing(p::MUG, [2.5, 32.0, 2.5])];
+        let (whole, bare) = (build_for(&near, 0, Look::Far).expect("a field"), build_for(&near, 0, Look::Bare).expect("a field"));
+        assert!(!whole.small.idx.is_empty() && !whole.plant.idx.is_empty() && bare.small.idx.is_empty() && bare.plant.idx.is_empty());
+        for (a, b) in [(&whole.solid, &bare.solid), (&whole.cut, &bare.cut), (&whole.blend, &bare.blend), (&whole.fence, &bare.fence)] {
+            assert!(a.pos == b.pos && a.idx == b.idx && a.light == b.light);
+        }
+        assert!(whole.hull.pos == bare.hull.pos && whole.hull.idx == bare.hull.idx, "it throws the same shadows");
+        // (the table in the open is as large as a cart, and is seen from there)
+        let table = |m: &SectionMesh| m.solid.info.iter().filter(|i| i[2] & F_MODEL != 0).count();
+        assert!(table(&bare) > 0 && table(&bare) == table(&whole));
+        assert!(build_for(&near, 1, Look::Far).is_some_and(|m| !m.is_empty()) && build_for(&near, 1, Look::Bare).is_none_or(|m| m.is_empty()));
+    }
     fn field(f: impl Fn(i32, i32, i32) -> State) -> [ColRef; 9] {
         let near: [ColRef; 9] = std::array::from_fn(|i| {
             let (cx, cz) = (i as i32 % 3 - 1, i as i32 / 3 - 1);
@@ -855,6 +1070,20 @@ mod tests {
         let m = build(&n, 0).unwrap();
         assert_eq!(m.solid.idx.len(), 6, "one big quad for the whole top");
         assert!(build(&n, 1).is_none());
+    }
+
+    /// A wall throws the same shadow whatever it is made of, also of what light comes through: the cloth of an awning, the glass of a lamp.
+    #[test]
+    fn cloth_and_lamps_throw_a_shadow() {
+        let of = |s: State| {
+            let n = field(|x, y, z| if y < 10 { STONE } else if z == 12 && y < 20 && (6..20).contains(&x) { s } else { AIR });
+            build(&n, 0).expect("a wall").hull.pos
+        };
+        let brick = of(RED_BRICK);
+        assert!(brick.len() > 12);
+        for s in [AWNING_RED, AWNING_OCHRE, LAMP_WARM, LAMP_STREET, LEAVES_OAK] {
+            assert_eq!(of(s), brick, "{}", BLOCKS[id(s) as usize].name);
+        }
     }
 
     #[test]

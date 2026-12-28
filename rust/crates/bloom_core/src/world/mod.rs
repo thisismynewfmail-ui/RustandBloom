@@ -23,6 +23,7 @@ pub mod props;
 pub mod rounds;
 pub mod seals;
 pub mod scene;
+pub mod sight;
 pub mod tex;
 pub mod things;
 pub mod tread;

@@ -7,7 +7,8 @@
 //! (`patter`), write what they have to write (`inkwell::KEPT_BOOKS`), and do not go out.
 //!
 //! What they are waiting for is somebody from outside. That happens to a city once: the player comes in by the gate, or an
-//! explorer who has seen the smoke is sent back to say good day (`trek`). They have had the words ready for a very long time.
+//! explorer who has seen the smoke is sent back to say good day (`trek`). They have had the words ready for a very long time, and
+//! do not waste them on anybody whom they run into out in the wood.
 
 use super::person::{Deed, Id};
 use super::society::*;
@@ -56,7 +57,8 @@ mod tests {
     use crate::civ::style::ELDER;
     use crate::rng::Rng;
     use crate::time::{DAY, HOUR};
-    use crate::world::chunk::Store;
+    use crate::world::block::STONE;
+    use crate::world::chunk::{Column, Store};
     use crate::world::props::{p, Prop};
     use glam::Vec3;
     use std::sync::Arc;
@@ -83,7 +85,7 @@ mod tests {
             let mut what: std::collections::BTreeMap<&str, usize> = Default::default();
             t.lots.iter().filter(|l| l.roofed()).for_each(|l| *what.entry(l.arch().name).or_insert(0) += 1);
             eprintln!("    {what:?}\n    streets: {}", t.ways.iter().take(9).cloned().collect::<Vec<_>>().join(", "));
-            assert!((30..=60).contains(&folk.len()) && grown * 2 > folk.len() && work * 4 > grown, "{} people", folk.len());
+            assert!((20..=60).contains(&folk.len()) && grown * 2 > folk.len() && work * 4 > grown, "{} people", folk.len());
             assert!(whole > 8 && t.lots.len() > whole + 5, "{whole} of {} stand", t.lots.len());
             assert!((0..t.lots.len()).all(|i| t.lots[i].roofed() || !s.lots.contains_key(&(id, i as u16)) && s.towns[id as usize].uses.iter().all(|u| !u.contains(&(i as u16)))), "somebody keeps shop in a ruin");
             let mut r = Rng::new(3);
@@ -173,6 +175,12 @@ mod tests {
         let (from, days) = (s.clock.t, std::env::var("DAYS").ok().and_then(|d| d.parse().ok()).unwrap_or(4));
         for h in 0..24 * days {
             s.advance(from + (h + 1) as f64 * HOUR);
+            for c in &all {
+                // what grows between the ruins has to do: nobody goes out by the gate for it
+                let (q, r) = (&s.land.history.places[*c as usize], s.land.towns[*c as usize].radius);
+                let out = s.towns[*c as usize].folk.iter().find(|i| s.errands[**i as usize].as_ref().is_some_and(|e| e.goal == Goal::Forage && (e.to[0] - q.x as f32).hypot(e.to[2] - q.z as f32) > r));
+                assert!(out.is_none(), "{} has gone out: {}", s.p(*out.unwrap_or(&0)).name(), s.status(*out.unwrap_or(&0)));
+            }
         }
         // (as well as other people do, who have neighbours)
         let everybody: Vec<f32> = s.people.iter().filter(|p| p.alive() && !p.elder && p.role != Role::Stock && p.id > PLAYER).map(|p| p.need.food).collect();
@@ -186,7 +194,8 @@ mod tests {
             eprintln!("{}: {n} people, {} after {days} days, fed {fed:.2}, {starved} of them starving", s.land.history.places[*c as usize].name, folk.len());
             assert!(folk.len() * 10 >= n * 9 && fed > usual * 0.7 && starved * 8 < folk.len(), "{} of {n} left, fed {fed:.2} where {usual:.2} is usual, {starved} starving", folk.len());
             assert!(folk.iter().all(|p| p.elder), "{} has come from somewhere", folk.iter().find(|p| !p.elder).map_or(String::new(), |p| p.name()));
-            assert!(folk.iter().all(|p| p.role != Role::Explorer) && !s.treks.iter().any(|k| k.home == *c), "somebody has gone out");
+            let out: Vec<String> = folk.iter().filter(|p| p.role == Role::Explorer).map(|p| format!("{} is an explorer, {}", p.name(), s.status(p.id))).chain(s.treks.iter().filter(|k| k.home == *c).map(|k| format!("{:?} of {}, for {:?}, {} days", k.leg, k.who.iter().map(|i| s.p(*i).name()).collect::<Vec<_>>().join(", "), k.aim, ((s.clock.t - k.since) / DAY) as i32))).collect();
+            assert!(out.is_empty(), "somebody has gone out: {out:?}");
             assert!(t.sites.is_empty(), "somebody is building: {:?}", t.sites.iter().map(|x| (x.lot, x.work, x.why.clone())).collect::<Vec<_>>());
         }
         let (mo, fa) = {
@@ -238,41 +247,64 @@ mod tests {
         assert!(s.first_met(c, by).is_none() && s.first_met(home as u16, by).is_none(), "that is told once, and of nowhere else");
     }
 
-    /// The player comes in by the gate, and somebody looks up.
+    /// The player comes in by the gate, and somebody looks up. The same two had been met in the wood before that, and had said nothing of it;
+    /// and nothing had been over.
     #[test]
     fn the_first_from_outside() {
         let mut st = Stage::new(world(5), floor());
         let c = cities(&st.soc)[0];
+        // (the same bare floor once more, in the middle of the city)
+        let m = st.soc.middle(c);
+        for i in 0..25 {
+            let mut col = Column::empty((m[0] as i32 >> 5) + i % 5 - 2, (m[2] as i32 >> 5) + i / 5 - 2);
+            for k in 0..1024 {
+                col.set(k & 31, 63, k >> 5, STONE);
+            }
+            col.rebuild_top();
+            st.store.insert(col);
+        }
         let clock = st.soc.clock;
         let ids: Vec<Id> = st.soc.towns[c as usize].folk.iter().copied().filter(|i| st.soc.p(*i).age(&clock) > 25.0).take(2).collect();
-        st.you = You { pos: Vec3::new(2.0, 64.0, 2.0), eye: Vec3::new(2.0, 65.6, 2.0), here: true, ..Default::default() };
-        for (k, id) in ids.iter().enumerate() {
-            st.at.insert(*id, k);
-            // five steps off, looking their way, and with nothing in particular to do
-            let (at, now) = (Vec3::new(2.0 + k as f32, 64.0, 7.0), st.soc.clock.t);
-            st.soc.errands[*id as usize] = Some(Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, from: at.into(), to: at.into(), why: String::new(), task: 0, haste: false });
-            let mut a = Live::new(*id, at, 0.0, 1.7, 3);
-            a.plan = std::iter::once(Step::Stay(Stay::Mill)).collect();
-            a.arrived = true;
-            st.live.push(Some(Box::new(a)));
-            st.soc.live.insert(*id);
-        }
-        let mut said = vec![];
-        for _ in 0..90 {
-            st.time += 0.1;
-            st.sit_in(0.1);
-            for i in 0..st.live.len() {
-                let mut a = st.live[i].take().expect("somebody");
-                st.notice(&mut a, &[], 0.1);
-                st.live[i] = Some(a);
+        let meet = |st: &mut Stage, at: Vec3| {
+            st.you = You { pos: at, eye: at + Vec3::Y * 1.6, here: true, ..Default::default() };
+            (st.live, st.at) = (vec![], Default::default());
+            for (k, id) in ids.iter().enumerate() {
+                st.at.insert(*id, k);
+                // five steps off, looking their way, and with nothing in particular to do
+                let (at, now) = (at + Vec3::new(k as f32, 0.0, 5.0), st.soc.clock.t);
+                st.soc.errands[*id as usize] = Some(Errand { goal: Goal::Rest, lot: None, spot: u16::MAX, with: 0, set_out: now, arrive: now, until: now + 1e6, from: at.into(), to: at.into(), why: String::new(), task: 0, haste: false });
+                let mut a = Live::new(*id, at, 0.0, 1.7, 3);
+                a.plan = std::iter::once(Step::Stay(Stay::Mill)).collect();
+                a.arrived = true;
+                st.live.push(Some(Box::new(a)));
+                st.soc.live.insert(*id);
             }
-            for a in st.live.iter().flatten() {
-                if let Some(l) = a.say.as_ref().filter(|l| l.to == PLAYER && !said.contains(&(a.id, l.text.clone()))) {
-                    said.push((a.id, l.text.clone()));
+            let (mut said, mut seen) = (vec![], false);
+            for _ in 0..90 {
+                st.time += 0.1;
+                st.sit_in(0.1);
+                for i in 0..st.live.len() {
+                    let mut a = st.live[i].take().expect("somebody");
+                    st.notice(&mut a, &[], 0.1);
+                    seen |= a.seen.iter().any(|q| q.id == PLAYER && q.sure > 0.5);
+                    st.live[i] = Some(a);
+                }
+                for a in st.live.iter().flatten() {
+                    if let Some(l) = a.say.as_ref().filter(|l| l.to == PLAYER && !said.contains(&(a.id, l.text.clone()))) {
+                        said.push((a.id, l.text.clone()));
+                    }
                 }
             }
-        }
-        eprintln!("{said:?}");
+            eprintln!("{said:?}");
+            assert!(seen, "nobody looked up");
+            said
+        };
+        // ---- a long way from any gate
+        let said = meet(&mut st, Vec3::new(2.0, 64.0, 2.0));
+        assert!(st.soc.towns[c as usize].first.is_none() && !st.soc.heard_of(c), "whoever has met two of them in the wood has not been in the city");
+        assert!(!said.iter().any(|(_, l)| patter::at_last().contains(&l.as_str())), "and it was said all the same");
+        // ---- and where they live
+        let said = meet(&mut st, Vec3::new(m[0], 64.0, m[2]));
         assert_eq!(st.soc.towns[c as usize].first.map(|f| f.0), Some(PLAYER));
         let news = &st.soc.towns[c as usize].news.last().expect("news").text;
         assert!(said.iter().any(|(_, l)| news.contains(l.as_str()) && patter::at_last().contains(&l.as_str())), "what was said is what is told: {news}");

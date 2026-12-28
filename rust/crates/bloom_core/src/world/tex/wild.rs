@@ -6,113 +6,238 @@ use super::*;
 impl P {
     /// Rock in broad folded bands of its own colours.
     fn bands(&mut self, cs: &[u32], wave: f32) {
-        let rs: Vec<Ramp> = cs.iter().map(|c| Ramp::new(hx(*c), 0.040, 0.3)).collect();
-        self.paint(|p, x, y| {
-            let yy = y as f32 + ((x as f32 * 0.196).sin() * wave + (p.n(x, y, 4, 2) - 0.5) * 3.0);
-            let k = (yy / 32.0 * cs.len() as f32).floor().rem_euclid(cs.len() as f32) as usize;
-            let edge = (yy / 32.0 * cs.len() as f32).fract().abs() < 0.12;
-            rs[k].at((3.0 + (p.n(x, y * 2, 7, 1) - 0.5) * 3.2 + (p.h(x / 2, y / 2, 4) - 0.5) - if edge { 1.6 } else { 0.0 }).round() as i32)
-        });
+        let rs: Vec<Ramp> = cs.iter().map(|c| tones(hx(*c), 0.72)).collect();
+        // (as many as it takes for the colours to come out even)
+        let high: &[i32] = if cs.len() == 3 { &[7, 4, 6, 5, 3, 7] } else { &[5, 3, 4, 4, 3, 5, 4, 4] };
+        self.beds(&rs, high, wave, 0.25);
     }
-    /// Facets, as rock breaks: each face lit on its own, with cracks between.
+    /// Facets, as rock breaks: each face lit on its own, a dark crack round it, a finer one across.
     pub(super) fn facets(&mut self, base: Rgb, n: i32, contrast: f32, seam: f32) {
-        let r = Ramp::new(base, 0.046, 0.28);
+        let r = tones(base, 0.50 + 0.42 * contrast);
+        let ids = self.strewn(n, 0.75, seam + 0.04);
         self.paint(|p, x, y| {
-            let (e, id, ox, oy) = p.cell(x, y, n, 0.75);
+            let id = ids.at(x, y);
+            if id < 0 {
+                // (a crack is not open all along)
+                return r.at(if p.n(x, y, 6, 6) > 0.36 { (p.h(x, y, 7) < 0.35) as i32 } else { 2 });
+            }
             let (e2, id2, ..) = p.cell(wrap(x + 11), wrap(y + 5), n * 2, 0.6);
-            let t = 3.1 + (id - 0.5) * 3.4 * contrast - (ox * 1.1 + oy * 1.7) * 2.0 * contrast + (id2 - 0.5) * 1.1 - if e < seam { 2.2 * contrast } else { 0.0 } - if e2 < 0.05 { 0.7 } else { 0.0 } + (p.h(x / 2, y / 2, 4) - 0.5) * 0.7;
-            r.at(t.round() as i32)
+            let own = ((p.h(id, 0, 3) - 0.5) * 2.6 * contrast.max(0.5)).round() as i32;
+            let fine = if e2 < 0.06 { -1 } else if id2 > 0.82 { 1 } else { 0 };
+            r.at((3 + own + ids.edge(x, y, 2) + fine + p.fleck(x, y, 5, 0.20)).max(1))
         });
     }
-    /// A crown of small leaves in clumps, each clump lit from above and to the left, dark between.
+    /// A crown, clump by clump: each is a heap of single leaves with the sun on it above and to the left and its own dark below, and
+    /// between them one looks deep into the tree, or right through it. `n` clumps to a side, `holes` the share one sees through.
+    /// `shape`: 0 small round leaves, 1 needles, 2 strings that hang, 3 broad leaves, 4 palm, 5 bamboo.
     pub(super) fn bough(&mut self, base: Option<Rgb>, n: i32, holes: f32, shape: i32, spots: Option<(Rgb, f32)>) {
-        let r = Ramp::new(base.unwrap_or(hx(0xB2B2B2)), 0.085, 0.5);
+        // a leaf is two to five texels, all of one tone
+        const LEAF: [&[(i32, i32)]; 6] = [&[(0, 0), (1, 0), (0, 1), (1, 1)], &[(0, 0), (1, 0), (2, 0), (1, 1)], &[(0, 0), (1, 0), (1, 1)], &[(0, 0), (1, 0), (2, 0), (0, 1), (1, 1)], &[(1, 0), (0, 1), (1, 1)], &[(0, 0), (1, 0)]];
+        let base_ = base.unwrap_or(hx(0xA6A6A6));
+        let (mut r, deep) = (tones(base_, 1.34), tones(base_, 0.96));
+        // (deep in the tree it is dark and still green: a wood of black holes is a wood after a fire)
+        (r.0[0], r.0[1]) = (deep.0[0], deep.0[1]);
         let a = if base.is_some() { 255 } else { TINT };
-        self.each(|p, x, y| {
-            let (e, id, ox, oy) = p.cell(x, y, n, 0.2);
-            let d = ox.hypot(oy);
-            // the outline of a leaf cut into the edge of the clump
-            let tooth = match shape {
-                1 => ((x + y * 2) % 4 < 2) as i32 as f32 * 0.16,          // needles
-                2 => ((x % 3 == 0) as i32 as f32) * 0.22 - oy * 0.10,     // hanging
-                3 => ((ox * 9.0 + oy * 14.0).sin() * 0.5 + 0.5) * 0.18,   // broad
-                _ => p.h(x / 2, y / 2, 9) * 0.18,
-            };
-            if e < holes * 0.5 + tooth * holes && p.h(x / 2, y / 2, 3) < 0.55 + holes {
-                return [0; 4];
-            }
-            if let Some((c, share)) = spots {
-                if id < share && d < 0.30 {
-                    return c.shift((0.12 - d) * 0.4, 1.0, 0.0).a(255);
+        let mut q = Rng::new(self.s ^ 0x1EAF);
+        // what lies deep: leaves too, but hardly to be seen
+        let mut t: Vec<i32> = (0..N * N).map(|i| (self.h(i % N / 2, i / N, 31) < 0.30) as i32).collect();
+        let mut top = vec![false; (N * N) as usize];
+        let mut set = |x: i32, y: i32, k: i32, on: bool| {
+            let i = (wrap(y) * N + wrap(x)) as usize;
+            t[i] = k.clamp(0, 6);
+            top[i] = on;
+        };
+        let d = N as f32 / n as f32;
+        // each as far from the others as it can be, but never in rows; those lower down hang over those above
+        let mut crown: Vec<(i32, i32, i32)> = vec![];
+        let apart = |a: i32, b: i32| ((a - b).rem_euclid(N)).min((b - a).rem_euclid(N));
+        for _ in 0..n * n {
+            let far = |c: &(i32, i32)| crown.iter().map(|o| apart(o.0, c.0).pow(2) + apart(o.1, c.1).pow(2)).min().unwrap_or(0);
+            let (x, y) = (0..12).map(|_| (q.int(0, N - 1), q.int(0, N - 1))).max_by_key(far).expect("twelve to choose from");
+            crown.push((x, y, [0, 0, -1, 0, 1][q.int(0, 4) as usize]));
+        }
+        crown.sort_by_key(|c| c.1);
+        for (i, (cx, cy, own)) in crown.iter().copied().enumerate() {
+            let way = if i % 2 == 0 { 1 } else { -1 };
+            match shape {
+                // a tuft that droops to both sides: strokes a texel broad, falling away from the middle of it
+                1 => {
+                    for (tone, share, size, by) in [(0, 0.55, 1.1, 2.0), (2, 0.42, 1.0, 1.0), (3, 0.36, 0.9, 0.0), (4, 0.28, 0.75, -1.0), (5, 0.14, 0.55, -2.0)] {
+                        for _ in 0..((d * d * 0.30 * share) as i32).max(1) {
+                            let u = q.range(-1.0, 1.0) * size;
+                            let (x, y) = (cx + (u * d * 0.74) as i32, cy + (u.abs() * d * 0.34 + q.range(-0.34, 0.30) * d * size + by) as i32);
+                            let to = if u.abs() < 0.22 { 0.0 } else { u.signum() * 0.5 };
+                            let long = 3 + q.int(0, 1);
+                            if tone > 1 { for k in 0..long { set(x + 1 + (k as f32 * to) as i32, y + k + 1, (tone - 3).max(0), true) } }
+                            for k in 0..long { set(x + (k as f32 * to) as i32, y + k, if tone > 1 { tone + own - (k > 2) as i32 } else { 0 }, tone > 0) }
+                        }
+                    }
+                }
+                // strings hanging down, two texels broad, a leaf standing off them now to one side, now to the other
+                2 => {
+                    let long = (d * q.range(1.7, 2.5)) as i32;
+                    for k in 0..long {
+                        let (x, y) = (cx + (k / 6) * way, cy - long / 2 + k);
+                        let tone = 5 - k * 3 / long + own;
+                        for (dx, dy, k) in [(2, 1, 0), (0, 0, tone), (1, 0, tone - 2)] { set(x + dx, y + dy, k, k > 0) }
+                        if k % 4 == 1 { for (dx, dy, k) in [(-1, 0, tone), (-1, 1, tone - 1), (-2, 1, tone - 1)] { set(x + dx, y + dy, k, true) } }
+                        if k % 4 == 3 { for (dx, dy, k) in [(2, 0, tone - 1), (2, 1, tone - 2), (3, 1, tone - 2)] { set(x + dx, y + dy, k.max(1), true) } }
+                    }
+                }
+                // broad, pointed, folded along the rib: one half in the light, the other not, and its shadow on what is behind it
+                3 => {
+                    let turn = std::f32::consts::FRAC_PI_2 + [0.5, -0.9, 1.15, -0.35, 0.8, -1.2, 0.1][i % 7] + q.range(-0.15, 0.15);
+                    let (sn, cs) = turn.sin_cos();
+                    let (l, w) = (d * q.range(0.86, 1.05), d * q.range(0.36, 0.44));
+                    let m = d as i32 + 2;
+                    for (off, dark) in [(1, true), (0, false)] {
+                        for dy in -m..=m {
+                            for dx in -m..=m {
+                                let (u, v) = (dx as f32 * cs + dy as f32 * sn, -(dx as f32) * sn + dy as f32 * cs);
+                                let half = w * (1.0 - (u / l + 0.12).abs().powf(1.8));
+                                if u.abs() > l || v.abs() > half + 0.2 { continue }
+                                let up = if cs > 0.0 { -v } else { v };
+                                let vein = (u - v.abs() * 0.8).rem_euclid(3.4) < 1.0;
+                                let k = if v.abs() < 0.5 { 5 } else if up > 0.0 { 4 - vein as i32 } else if half - v.abs() < 0.8 { 1 } else { 3 - vein as i32 };
+                                set(cx + dx + off, cy + dy + off, if dark { 0 } else { k + own }, !dark);
+                            }
+                        }
+                    }
+                }
+                // fingers three texels broad, a bundle of them falling from one place: light, middle and dark side by side
+                4 => {
+                    for (j, to) in [-0.95f32, 0.9, -0.55, 0.5, -0.12].iter().enumerate() {
+                        let long = d * q.range(1.25, 1.7);
+                        for k in 0..long as i32 {
+                            let f = k as f32 / long;
+                            // it goes out first and bends down later
+                            let (x, y) = (cx + (to * long * (f - f * f * 0.38)) as i32, cy - d as i32 / 2 + (long * (f * f * 0.62 + f * (0.62 - to.abs() * 0.42))) as i32);
+                            let w = if f > 0.86 { 1 } else if f > 0.62 { 2 } else { 3 };
+                            set(x + w, y + 1, 0, false);
+                            for q in 0..w { set(x + q, y, [5, 4, 2][q as usize] - (f * 2.2) as i32 + own + (j == 4) as i32, true) }
+                        }
+                    }
+                }
+                // three at a time from one knot, pointing down
+                5 => {
+                    let long = (d * 0.95) as i32;
+                    for (to, lit) in [(-1, 5), (1, 3), (0, 4)] {
+                        for k in 0..long {
+                            let (x, y) = (cx + to * (k * 2 / 3 + 1), cy - long / 2 + k - to.abs());
+                            let w = if k == 0 || k > long - 3 { 1 } else { 2 };
+                            set(x + w, y + 1, 0, false);
+                            for j in 0..w { set(x + j, y, lit - j - k * 2 / long + own, true) }
+                        }
+                    }
+                }
+                _ => {
+                    let (rx, ry) = (d * 0.60, d * 0.47);
+                    let many = rx * ry;
+                    for (tone, share, size, by) in [(0, 0.8, 1.05, 1.6), (2, 0.72, 1.0, 0.5), (3, 0.62, 0.94, -0.3), (4, 0.56, 0.80, -1.0), (5, 0.32, 0.62, -1.7)] {
+                        for _ in 0..((many * share) as i32).max(1) {
+                            let (w, l) = (q.f32() * std::f32::consts::TAU, q.f32().sqrt() * size);
+                            let (x, y) = (cx + (w.cos() * l * rx + by * 0.8).round() as i32, cy + (w.sin() * l * ry + by).round() as i32);
+                            let leaf = LEAF[q.int(0, 5) as usize];
+                            // under each of them it is darker
+                            if tone > 1 { for (dx, dy) in leaf { set(x + dx + 1, y + dy + 1, (tone - 3).max(0) + (tone == 5) as i32, true) } }
+                            for (dx, dy) in leaf { set(x + dx, y + dy, if tone > 1 { tone + own } else { 0 }, tone > 0) }
+                        }
+                    }
                 }
             }
-            let t = 3.0 + (id - 0.5) * 2.6 - (ox * 0.8 + oy * 1.4) * 3.2 - if e < 0.16 { 1.4 } else { 0.0 } + (p.h(x / 2, y / 2, 5) - 0.5) * 1.4 + if shape == 1 && (x + y) % 3 == 0 { 0.8 } else { 0.0 };
-            r.at(t.round() as i32).a(a)
-        });
+        }
+        // one sees through where it is deepest, a few texels at a time
+        let mut deep: Vec<(i32, usize)> = (0..(N * N) as usize).filter(|i| !top[*i]).map(|i| { let (x, y) = (i as i32 % N, i as i32 / N); (((self.n(x, y, 7, 3) * 0.75 + self.h(x / 2, y / 2, 3) * 0.25) * 4096.0) as i32, i) }).collect();
+        deep.sort_unstable();
+        self.each(|_, x, y| r.at(t[(y * N + x) as usize]).a(a));
+        for (_, i) in deep.iter().take((holes * (N * N) as f32) as usize) { self.c.px[*i] = [0; 4] }
+        // blossom, or young leaves of another colour: on top of it all, where the sun is
+        if let Some((c, share)) = spots {
+            const PETALS: [&[(i32, i32, i32)]; 3] = [&[(0, 0, 5), (1, 0, 4), (0, 1, 4), (1, 1, 2)], &[(0, 0, 5), (1, 0, 5), (0, 1, 5), (1, 1, 3), (2, 1, 4), (0, 2, 4), (1, 2, 2)], &[(1, 0, 5), (2, 0, 4), (0, 1, 5), (1, 1, 4), (2, 1, 3), (1, 2, 2)]];
+            let b = tones(c, 0.95);
+            for (cx, cy, _) in crown {
+                for _ in 0..(share * 4.0 + q.f32()) as i32 {
+                    let (x, y) = (cx + (q.range(-0.60, 0.42) * d) as i32, cy + (q.range(-0.55, 0.25) * d) as i32);
+                    let one = PETALS[q.int(0, 2) as usize];
+                    for (dx, dy, _) in one { let c = self.c.rgb(wrap(x + dx + 1), wrap(y + dy + 1)); if self.c.get(wrap(x + dx + 1), wrap(y + dy + 1))[3] > 0 { self.c.put(wrap(x + dx + 1), wrap(y + dy + 1), c.scale(0.62).a(a)) } }
+                    for (dx, dy, k) in one { self.c.set(wrap(x + dx), wrap(y + dy), b.at(*k)) }
+                }
+            }
+        }
     }
     /// Flowers on stems: how many, how tall, what sort of head.
     fn posy(&mut self, stems: &[(i32, i32)], head: i32, petal: Rgb, eye: Rgb, leaf: Rgb) {
-        for (x, h) in stems {
-            for k in 0..*h {
-                self.c.set(*x, 31 - k, leaf.scale(if k % 5 < 3 { 1.0 } else { 0.84 }));
-                if k % 3 != 0 { self.c.set(x + 1, 31 - k, leaf.scale(1.2)) }
-            }
-            for (dx, y) in [(-1, 5), (-2, 6), (-3, 7), (2, 8), (3, 9), (4, 10)] {
-                if y + 2 < *h {
-                    self.c.set(x + dx, 31 - y, leaf.scale(1.15));
-                    self.c.set(x + dx, 32 - y, leaf.scale(0.85));
-                }
+        let (r, e, g) = (tones(petal, 1.18), tones(eye, 1.0), tones(leaf, 1.15));
+        for (i, (x, h)) in stems.iter().enumerate() {
+            let (x, h) = (*x, *h);
+            self.stalk(x, h, leaf, false);
+            // long leaves from the ground, one to each side
+            if h > 9 {
+                let side = if i % 2 == 0 { -5 } else { 3 };
+                self.stamp(x + side, 23, if side < 0 { "5..../54.../.43../.443./..43./..433/...32/...32" } else { "...5/..54/..53/.543/.43./542./43../32.." }, &[&g]);
             }
             let top = 31 - h;
-            let r = Ramp::new(petal, 0.070, 0.35);
             match head {
-                // a spire of bells
-                1 => for i in 0..(h / 2).min(11) {
-                    let w = 1 + (i / 3).min(2);
-                    let y = top - 2 + i;
-                    for dx in -w..=w {
-                        if (dx + i) % 2 == 0 || dx == 0 { self.c.set(x + dx, y, r.at(4 - dx.signum() - (i % 3 == 2) as i32 * 2)) }
+                // a spire of bells, buds above and open ones below, left and right by turns, with a dark mouth each
+                1 => {
+                    let rows = (h / 5).clamp(2, 4);
+                    for y in top..top + rows * 4 { self.c.set(x, y, g.at(4)); self.c.set(x + 1, y, g.at(2)); }
+                    self.stamp(x - 1, top - 5, ".5../.54./54../.543/542./..32", &[&r]);
+                    for k in 0..rows {
+                        self.stamp(x - 3, top + k * 4, ".55/554/543/EE.", &[&r, &r, &e]);
+                        self.stamp(x + 2, top + k * 4 + 2, "54./443/432/.EE", &[&r, &r, &e]);
                     }
-                },
-                // a globe
-                2 => for dy in -4..=4i32 {
+                }
+                // a globe of many small ones
+                2 => for dy in -5..=5i32 {
                     for dx in -5..=5i32 {
-                        let d = (dx * dx * 2 / 3 + dy * dy) as f32;
-                        if d < 17.0 && hash01(self.s, &[(x + dx) as i64, dy as i64]) > 0.10 { self.c.set(x + dx, top + dy, if (dx * 3 + dy * 5).rem_euclid(7) == 0 { eye } else { r.at(4 - (dx + dy).signum() - (d > 11.0) as i32) }) }
+                        let d = ((dx * dx + dy * dy) as f32).sqrt();
+                        if d > 5.3 { continue }
+                        // each has four petals round an eye, and they stand in rows that are not quite rows
+                        let (u, v) = ((dx + dy / 3 + 30) % 3, (dy + 30) % 3);
+                        let lit = (3.6 - (dx + dy) as f32 * 0.32).round() as i32;
+                        self.c.set(x + dx, top + dy, if u == 1 && v == 1 && d < 4.2 && self.h(x + dx, dy, 5) < 0.55 { e.at(4) } else { r.at((lit - if u == 2 && v == 2 { 2 } else if u == 2 || v == 2 { 1 } else { 0 }).clamp(1, 6)) });
                     }
                 },
-                // long petals curling back
-                3 => for i in 0..10 {
-                    let a = i as f32 / 10.0 * std::f32::consts::TAU;
-                    for k in 0..7 {
-                        let q = k as f32;
-                        let (px, py) = (*x as f32 + a.cos() * q, top as f32 + a.sin() * q * 0.8 - (q - 3.0).max(0.0) * 0.8);
-                        self.c.set(px.round() as i32, py.round() as i32, r.at(5 - k / 2));
-                    }
-                    self.c.set(*x, top, eye);
-                },
+                // three petals up, three hanging, a beard on them
+                3 => self.stamp(x - 4, top - 5, "....5...../...554..../.5.553.4../.554534433/.5543E4332/55554E43322/5544EDE4322/544.3E2.322/44..332..21/.3..321..1./....22.....", &[&r, &r, &e]),
                 // a plume
-                4 => for i in 0..13 {
-                    let w = [1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 2, 1, 1][i as usize];
+                4 => for i in 0..17 {
+                    let w: i32 = [0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 2, 3, 2, 2, 1, 1][i as usize];
                     for dx in -w..=w {
-                        if hash01(self.s, &[*x as i64, i as i64, dx as i64]) > 0.22 { self.c.set(x + dx, top - 5 + i, r.at(4 - dx.signum() + (i % 2))) }
+                        let ragged = dx == w || dx == -w;
+                        if ragged && (i + dx) % 2 != 0 { continue }
+                        let row = (i + dx.abs()) % 3;
+                        self.c.set(x + dx, top - 7 + i, if row == 2 && (0..2).contains(&dx) { e.at(4) } else { r.at((4 - dx.signum() - (row == 0) as i32 * 2 + (row == 1) as i32).clamp(1, 5)) });
                     }
                 },
-                _ => self.bloom(*x, top, petal, eye, 3),
+                // six long points, open like a star, and what stands in the middle
+                5 => self.stamp(x - 5, top - 5, ".....5....../5...554...4./554.554..443/.55455444433/..555443433./...55DE433../.5554ED43322/5554444333322/544..443..32/4...443...2./....4332..../.....32.....", &[&r, &r, &e]),
+                // thin ones curling back, and long threads
+                6 => self.stamp(x - 6, top - 6, "5....5..4...4/.D...55.4..D./..D..5544.D../5..D.554.D..4/55..D554D..44/.555.5544.443/..555544443../.554455443322/55..4.443..32/4..44.43.2..2/...4..33..2../..44..3...22./..3.......2..", &[&r, &r, &e]),
+                // a thistle: the green cup, and the brush on it
+                7 => self.stamp(x - 3, top - 5, "5.5.4.4./55554443/.5544433/.5544332/..54433./.cdcdcb./.dcdcbc./.cdcbcb./..cbcb..", &[&r, &g]),
+                // a cup of petals that is only half open
+                8 => self.stamp(x - 3, top - 5, "..5.4.../.55544../.555443./5554E443/554ED433/55444332/.443332./..4322../...cb...", &[&r, &g, &e]),
+                // one that hangs its head
+                9 => self.stamp(x - 2, top - 3, "..dc../.d..b./.cc.b./55542./55443./55443./.5.3../", &[&r, &g]),
+                _ => self.bloom(x, top, petal, eye, 3),
             }
         }
     }
     /// Something soft that stands on the bottom of the sea.
     fn fan(&mut self, base: Rgb) {
-        let r = Ramp::new(base, 0.07, 0.4);
+        let r = tones(base, 1.2);
         let s = self.s;
         let mut tips = vec![(15.5f32, 31.0f32, 0.0f32, 0)];
         while let Some((x, y, a, gen)) = tips.pop() {
             let (mut x, mut y) = (x, y);
             let l = 8 - gen;
             for k in 0..l {
-                self.c.set(x as i32, y as i32, r.at(2 + gen + k % 2));
-                if gen < 2 { self.c.set(x as i32 + 1, y as i32, r.at(1 + gen)) }
+                // three texels at the root, two further up, one at the tips: light, middle and dark side by side
+                let w = [3, 2, 2, 1, 1][gen as usize];
+                for q in 0..w { self.c.set(x as i32 + q - w / 2, y as i32, r.at((3 + gen / 2 + (k % 3 == 1) as i32 - q * 2 + (w > 1) as i32).clamp(1, 6))) }
+                if gen == 4 && k == l - 1 { for (dx, dy, t) in [(0, -1, 6), (-1, 0, 5), (1, 0, 4)] { self.c.set(x as i32 + dx, y as i32 + dy, r.at(t)) } }
                 x += a.sin();
                 y -= a.cos();
             }
@@ -125,105 +250,283 @@ impl P {
     }
 }
 
+/// Is there anything here yet?
+fn on(p: &P, x: i32, y: i32) -> bool {
+    p.c.get(x, y)[3] > 0
+}
+
 #[rustfmt::skip]
 pub(super) static LIST: &[(&str, Paint)] = &[
     // ---- rock
-    ("slate_rock", |p| { p.facets(hx(0x5A626C), 5, 0.9, 0.07); p.over(|p, x, y, c| if (y + (p.n(x, y, 4, 7) * 5.0) as i32) % 6 == 0 { c.scale(0.80) } else { c }) }),
-    ("moss_rock", |p| { p.facets(hx(0x7E8078), 4, 1.0, 0.09); p.over(|p, x, y, c| { let v = p.n(x, y, 5, 8) * 0.65 + p.h(x / 2, y / 2, 9) * 0.35; if v > 0.55 { hx(0x5C7A30).scale(0.72 + 0.56 * p.h(x / 2, y / 2, 4)) } else { c } }) }),
-    ("lichen_rock", |p| { p.facets(hx(0x8A8A88), 4, 0.9, 0.08); p.over(|p, x, y, c| { let v = p.n(x, y, 7, 8); if v > 0.74 { hx(0xD89A3A).mix(c, 0.25) } else if v < 0.22 { hx(0xC8D0B0).mix(c, 0.3) } else { c } }) }),
-    ("mesa_red", |p| p.bands(&[0xB4552E, 0xC46A3A, 0xA8482A], 1.6)),
-    ("mesa_cream", |p| p.bands(&[0xE2C79A, 0xD8B07A, 0xEAD6B4], 1.6)),
-    ("mesa_violet", |p| p.bands(&[0x8E5A62, 0x7A4A58, 0xA06A62], 1.6)),
-    ("mesa_ochre", |p| p.bands(&[0xD89A48, 0xC8843A, 0xE0AC5E], 1.6)),
-    ("gneiss", |p| p.bands(&[0x74706E, 0x98928C, 0x5C5A5E, 0x8A8480], 2.6)),
-    ("obsidian", |p| { p.facets(hx(0x1C1A24), 4, 1.5, 0.03); p.over(|p, x, y, c| { let (e, id, ox, oy) = p.cell(x, y, 4, 0.75); if e < 0.05 && id > 0.5 { hx(0x5A4A78) } else if (ox + oy + 0.35).abs() < 0.05 { hx(0x8A7AA8) } else { c } }) }),
-    ("cinder", |p| p.facets(hx(0x3E3638), 7, 1.2, 0.12)),
-    ("cinder_red", |p| p.facets(hx(0x7A3A2C), 7, 1.1, 0.12)),
-    ("magma", |p| p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.5); if e < 0.13 { hx(0xFFB03A).mix(hx(0xE8481A), e * 7.0).a(GLOW) } else { Ramp::new(hx(0x342A2C), 0.05, 0.3).at((3.0 + (id - 0.5) * 2.0 - (ox + oy) * 2.6) as i32).a(255) } })),
-    ("ash", |p| p.soil(hx(0x6E6A6C), 0.7, 0.03)),
-    ("salt_crust", |p| p.paint(|p, x, y| { let (e, id, ..) = p.cell(x, y, 4, 0.1); if e < 0.07 { hx(0xFBF7F0) } else if e < 0.15 { hx(0xC8BFB0) } else { hx(0xE8E2D6).scale(0.95 + 0.06 * id + (p.h(x / 2, y / 2, 3) - 0.5) * 0.04) } })),
-    ("cracked_earth", |p| p.paint(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.2); let r = Ramp::new(hx(0xA88A62), 0.045, 0.3); if e < 0.09 { hx(0x4A3A2A) } else { r.at((3.0 + (id - 0.5) * 1.8 - (ox + oy) * 1.8 + (p.h(x / 2, y / 2, 3) - 0.5)) as i32) } })),
-    ("peat", |p| { p.soil(hx(0x3A2C24), 0.9, 0.03); p.over(|p, x, y, c| if p.h(x / 4, y, 6) > 0.94 { hx(0x6E5638) } else { c }) }),
-    ("podzol", |p| { p.soil(hx(0x5E4630), 1.0, 0.06); p.over(|p, x, y, c| { let v = p.h(x / 3, y / 2, 6); if v > 0.88 { hx(0x9A6A34) } else if v < 0.08 { hx(0x4E6A2E) } else { c } }) }),
-    ("litter", |p| p.paint(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 8, 0.4); let c = [0x8A5A30, 0xA0743A, 0x6E4426, 0x66502E, 0x94602E, 0x7A3C26, 0x5C4A30, 0xB06A30][(id * 8.0) as usize % 8]; if e < 0.06 { hx(0x3E2C1C) } else { hx(c).scale(1.02 - (ox + oy) * 0.7) } })),
-    ("needles", |p| { p.soil(hx(0x6A4A30), 0.9, 0.03); p.over(|p, x, y, c| { let v = p.h((x + y) / 3, (x - y + 64) / 7, 6); if v > 0.74 { hx(0x9A6E40) } else if v < 0.12 { hx(0x44301E) } else { c } }) }),
-    ("glacier", |p| p.paint(|p, x, y| { let v = p.n(x, y, 4, 1); let q = (p.n(x + y / 2, y, 5, 4) - 0.5).abs(); let c = hx(0x4E94C8).mix(hx(0xA8DCF0), v); if q < 0.025 { hx(0xEAFAFF) } else if q < 0.06 { hx(0x2E6EA0).mix(c, 0.4) } else { c.scale(0.96 + 0.07 * p.h(x / 2, y / 2, 3)) } })),
-    ("frost_soil", |p| { p.soil(hx(0x74695C), 0.8, 0.05); p.over(|p, x, y, c| { let v = p.n(x, y, 5, 8) * 0.45 + p.n(x, y, 11, 9) * 0.25 + p.h(x, y, 10) * 0.30; if v > 0.62 { hx(0xE6EEF4) } else if v > 0.50 { c.mix(hx(0xC8D4DE), 0.55) } else { c } }) }),
-    // ---- under the ground
-    ("dripstone", |p| { let r = Ramp::new(hx(0x9A7E66), 0.055, 0.35); p.paint(|p, x, y| { let k = wrap(x + ((p.n(x, y, 3, 7) - 0.5) * 5.0) as i32); r.at((3.0 + (p.h(k / 3, 0, 1) - 0.5) * 4.0 + (p.n(x * 3, y, 8, 2) - 0.5) * 2.0 - if k % 3 == 0 { 1.0 } else { 0.0 }) as i32) }) }),
-    ("glow_moss", |p| p.each(|p, x, y| { let r = Ramp::new(hx(0x2A5A50), 0.055, 0.3); let v = p.h(x / 2, y / 2, 6); if v > 0.93 { hx(0x6AF8C8).a(GLOW) } else if v > 0.88 { hx(0x2AB890).a(GLOW) } else { r.at((3.0 + (p.n(x, y, 7, 1) - 0.5) * 5.0 + (v - 0.5)) as i32).a(255) } })),
-    ("mycelium", |p| {
-        p.soil(hx(0x6A5C6E), 0.8, 0.02);
-        p.run(8, Way { n: 5, long: 28, wide: 0.55, bend: 0.45, fork: 0.20, lean: None }, |p, x, y, c, d| if d > 0.45 { hx(0xEADFEC).scale(0.9 + 0.12 * p.h(x, y, 9)) } else if d > 0.12 { c.mix(hx(0xB4A2BC), 0.6) } else { c });
+    ("slate_rock", |p| p.crag(hx(0x5A626C), 0.85, 2, 8, 0.50)),
+    ("moss_rock", |p| { p.crag(hx(0x7E8078), 0.85, 3, 5, 0.52); p.grown(&tones(hx(0x5C7A30), 0.95), 0.30, 4, 8) }),
+    ("lichen_rock", |p| {
+        p.crag(hx(0x8A8A88), 0.80, 3, 5, 0.50);
+        // round crusts of it, pale green and orange
+        p.strew(17, (1.3, 3.1), 0.8, &[tones(hx(0xAEB98E), 0.62), tones(hx(0xAEB98E), 0.62), tones(hx(0xCC8A30), 0.80)]);
     }),
-    ("shroom_red", |p| {
-        let r = Ramp::new(hx(0xB82E28), 0.026, 0.12);
-        p.paint(|p, x, y| r.at((3.0 + (p.n(x, y, 4, 1) - 0.5) * 3.0 + (p.h(x / 2, y / 2, 2) - 0.5) * 1.2).round() as i32));
-        // scraps of the veil it broke through, each with its own shadow
-        let s = p.s;
-        for i in 0..9 {
-            let (cx, cy, q) = (hash01(s, &[i, 1]) * 32.0, hash01(s, &[i, 2]) * 32.0, 1.2 + hash01(s, &[i, 3]) * 1.7);
-            for dy in -4..=4 { for dx in -4..=4 {
-                let (x, y) = (cx as i32 + dx, cy as i32 + dy);
-                let d = (dx as f32).hypot(dy as f32) + (hash01(s, &[i, x as i64, y as i64]) - 0.5) * 0.7;
-                if d < q { p.c.set(wrap(x), wrap(y), hx(0xF6EEDC).scale(1.0 - ((dx + dy) as f32 * 0.05).max(0.0))); } else if d < q + 0.9 && dx + dy > 0 { let c = p.c.rgb(wrap(x), wrap(y)); p.c.set(wrap(x), wrap(y), c.scale(0.70)); }
-            } }
+    ("mesa_red", |p| p.bands(&[0xB4552E, 0xC46A3A, 0xA8482A], 3.0)),
+    ("mesa_cream", |p| p.bands(&[0xE2C79A, 0xD8B07A, 0xEAD6B4], 3.0)),
+    ("mesa_violet", |p| p.bands(&[0x8E5A62, 0x7A4A58, 0xA06A62], 3.0)),
+    ("mesa_ochre", |p| p.bands(&[0xD89A48, 0xC8843A, 0xE0AC5E], 3.0)),
+    ("gneiss", |p| p.bands(&[0x74706E, 0x98928C, 0x5C5A5E, 0x8A8480], 9.0)),
+    ("obsidian", |p| { p.facets(hx(0x25222F), 4, 1.4, 0.03); p.over(|p, x, y, c| { let (e, id, ox, oy) = p.cell(x, y, 4, 0.75); if e < 0.05 && id > 0.5 { hx(0x5A4A78) } else if (ox + oy + 0.35).abs() < 0.05 { hx(0x8A7AA8) } else if c.lum() < 0.05 { hx(0x0F0D17) } else { c } }) }),
+    ("cinder", |p| p.clods(&tones(hx(0x3E3638), 1.05), hx(0x120F10), 6, 0.35, 0.16)),
+    ("cinder_red", |p| p.clods(&tones(hx(0x7A3A2C), 1.05), hx(0x280F0B), 6, 0.35, 0.16)),
+    ("magma", |p| { p.clods(&tones(hx(0x342A2C), 1.1), hx(0x342A2C), 5, 0.4, 0.13); let r = p.c.clone(); p.each(|p, x, y| { let e = p.cell(x, y, 5, 0.4).0; if e < 0.13 { hx(if e < 0.045 { 0xFFC04A } else if e < 0.09 { 0xF87A24 } else { 0xD8401A }).a(GLOW) } else { r.get(x, y) } }) }),
+    ("ash", |p| p.drift(hx(0x5F5B5D), 0.95, 7, 22)),
+    ("salt_crust", |p| { p.clods(&tones(hx(0xE4DDD0), 0.42), hx(0xFBF7F0), 4, 0.10, 0.10); p.over(|p, x, y, c| if (0.10..0.16).contains(&p.cell(x, y, 4, 0.10).0) { hx(0xBDB3A2) } else { c }) }),
+    ("cracked_earth", |p| p.clods(&tones(hx(0xA88A62), 0.85), hx(0x3E2F20), 4, 0.18, 0.09)),
+    ("peat", |p| { p.earth(hx(0x3A2C24), 1.0, 0); let r = tones(hx(0x6E5638), 0.9); p.over(|p, x, y, c| if p.h(p.dash(x, y, 2, 4, 6), 1, 6) > 0.95 { r.at(3) } else { c }) }),
+    ("podzol", |p| { p.earth(hx(0x5E4630), 1.0, 2); p.strew(17, (1.1, 2.1), 0.7, &[tones(hx(0x9A6A34), 0.95), tones(hx(0x86552C), 0.95), tones(hx(0x4E6A2E), 0.95)]) }),
+    ("litter", |p| p.fallen(&[0x8A5A30, 0xA0743A, 0x6E4426, 0x66502E, 0x94602E, 0x7A3C26, 0x5C4A30, 0xB06A30], hx(0x4A3423), 104)),
+    ("needles", |p| {
+        // needles lying as they fell, each three to six texels, mostly the same way
+        p.earth(hx(0x5E4029), 0.9, 0);
+        let (r, mut q) = (tones(hx(0x96693C), 0.95), Rng::new(p.s));
+        for _ in 0..34 {
+            let (x, y, l, up, t) = (q.int(0, 31), q.int(0, 31), q.int(3, 6), q.chance(0.72), q.int(2, 5));
+            for k in 0..l { p.c.set(wrap(x + k), wrap(if up { y - k * 2 / 3 } else { y + k / 2 }), r.at(t)) }
         }
     }),
-    ("shroom_blue", |p| p.each(|p, x, y| { let (_, id, ox, oy) = p.cell(x, y, 4, 0.0); let d = ox.hypot(oy); if id > 0.35 && d < 0.09 + id * 0.12 { hx(0x9AF4FF).mix(hx(0x2AA8D8), d * 4.0).a(GLOW) } else { hx(0x2E4A7A).scale(0.9 + 0.3 * p.n(x, y, 6, 2)).a(255) } })),
-    ("shroom_stem", |p| { let r = Ramp::new(hx(0xD8CCB4), 0.045, 0.35); p.paint(|p, x, y| r.at((3.0 + (p.h(x / 2, 0, 1) - 0.5) * 3.0 + (p.n(x, y, 5, 2) - 0.5) * 2.0 - if (y + (p.n(x, y, 3, 5) * 6.0) as i32) % 14 == 0 { 1.6 } else { 0.0 }) as i32)) }),
-    ("shroom_gill", |p| p.each(|p, x, y| { let l = x % 4; if l == 1 { hx(0xF0D8A8).a(GLOW) } else { hx([0xB89A70, 0xE0C898, 0xD0B484, 0x8A6E4C][l as usize]).scale(0.95 + 0.08 * p.h(x, y / 3, 1)).a(255) } })),
-    ("crystal_blue", |p| { let r = Ramp::hard(hx(0x3A8AD8)); p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.9); r.at((3.0 + (id - 0.5) * 4.0 - (ox - oy) * 3.0 + if e < 0.1 { 1.6 } else { 0.0 }) as i32).a(if id > 0.78 { GLOW } else { 255 }) }) }),
-    ("crystal_green", |p| { let r = Ramp::hard(hx(0x3AC07A)); p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.9); r.at((3.0 + (id - 0.5) * 4.0 - (ox - oy) * 3.0 + if e < 0.1 { 1.6 } else { 0.0 }) as i32).a(if id > 0.78 { GLOW } else { 255 }) }) }),
+    ("glacier", |p| {
+        // old ice, bed upon bed of blue, with white cracks and the deep blue beside them
+        p.beds(&[tones(hx(0x8ACAE6), 0.62), tones(hx(0x6EB2DA), 0.62), tones(hx(0xA2D8EE), 0.55)], &[6, 5, 8, 4, 9], 7.0, 0.0);
+        p.run(5, Way { n: 3, long: 22, wide: 0.42, bend: 0.40, fork: 0.045, lean: Some((2.2, 0.08)) }, |_, _, _, c, d| if d > 0.3 { hx(0xEAFAFF) } else if d > 0.0 { hx(0x3E80B0) } else { c });
+    }),
+    ("frost_soil", |p| { p.earth(hx(0x74695C), 0.8, 3); p.grown(&tones(hx(0xDCE6EE), 0.42), 0.47, 6, 8) }),
+    // ---- under the ground
+    ("dripstone", |p| {
+        // what the water has left, running down: ridges side by side, each with its light and its dark side
+        let r = tones(hx(0x9A7E66), 0.95);
+        p.paint(|p, x, y| {
+            let k = wrap(x + ((p.nn(0, y, 1, 4, 7) - 0.5) * 4.0).round() as i32);
+            let ridge = [5, 4, 3, 2, 0, 4, 3, 1, 5, 4, 3, 3, 2, 1, 4, 3, 0, 5, 4, 3, 2, 1, 4, 3, 3, 2, 0, 5, 4, 3, 2, 1][k as usize];
+            r.at((ridge + if (y + p.h(k / 4, 0, 3).mul_add(32.0, 0.0) as i32) % 16 == 0 && ridge > 1 { -1 } else if ridge > 0 { p.streak(y, x, 1, 0.16, 0.10) } else { 0 }).max(0))
+        })
+    }),
+    ("glow_moss", |p| {
+        // cushions of moss, and in it the beads that shine, each in its own dark
+        p.crumbs(hx(0x2F665A), hx(0x2F665A), 0.92, 20, 0);
+        let mut q = Rng::new(p.s ^ 6);
+        for _ in 0..38 {
+            let (x, y, big) = (q.int(0, 31), q.int(0, 31), q.chance(0.35));
+            let w = if big { 3 } else { 2 };
+            for dy in -1..=w { for dx in -1..=w { p.c.set(wrap(x + dx), wrap(y + dy), hx(0x143630)) } }
+            for dy in 0..w { for dx in 0..w { if w == 3 && (dy == 2 || dx + dy == 2 && dy == 0) { continue } p.c.put(wrap(x + dx), wrap(y + dy), hx(if dx + dy < w - 1 { 0x7CFCD0 } else { 0x2AB890 }).a(GLOW)) } }
+        }
+    }),
+    ("mycelium", |p| {
+        p.earth(hx(0x6A5C6E), 0.8, 1);
+        p.run(8, Way { n: 5, long: 28, wide: 0.55, bend: 0.45, fork: 0.20, lean: None }, |p, x, y, c, d| if d > 0.45 { hx(if p.h(x / 2, y / 2, 9) < 0.6 { 0xEADFEC } else { 0xCDBDD2 }) } else if d > 0.16 { hx(0x4A3E50) } else { c });
+    }),
+    ("shroom_red", |p| {
+        let (r, v) = (tones(hx(0xB8242C), 0.95), tones(hx(0xEADFC8), 0.9));
+        p.paint(|p, x, y| r.at(3 + p.patch(x, y, 4, 1, 0.3) + p.fleck(x, y, 2, 0.16)));
+        // scraps of the veil it broke through, thick enough to have a side in the light and a shadow
+        for (x, y, big) in [(2, 3, true), (14, 1, false), (22, 5, true), (9, 11, true), (28, 14, false), (18, 15, true), (2, 20, false), (11, 22, false), (24, 23, true), (5, 28, false), (17, 27, false)] {
+            let art = if big { ".554./55443/54432/.331." } else { "54/42" };
+            for (dy, row) in art.split('/').enumerate() { for (dx, c) in row.bytes().enumerate() { if c != b'.' { p.c.set(wrap(x + dx as i32 + 1), wrap(y + dy as i32 + 1), r.at(1)); } } }
+            p.stamp(x, y, art, &[&v]);
+        }
+    }),
+    ("shroom_blue", |p| {
+        // lights sunk in the flesh of it, each in a dark ring
+        let (r, l) = (tones(hx(0x2C4C86), 1.05), tones(hx(0x34B4E0), 1.0));
+        p.each(|p, x, y| {
+            let (_, id, ox, oy) = p.cell(x, y, 4, 0.0);
+            let (d, big) = (ox.hypot(oy), 0.10 + id * 0.13);
+            if id > 0.35 && d < big { return l.at(if d < big * 0.55 { 6 } else if ox + oy < 0.0 { 5 } else { 3 }).a(GLOW) }
+            r.at(if id > 0.35 && d < big + 0.09 { if ox + oy < 0.0 { 0 } else { 5 } } else { 3 + p.patch(x, y, 5, 2, 0.35) + p.fleck(x, y, 3, 0.20) }).a(255)
+        })
+    }),
+    ("shroom_stem", |p| {
+        let r = tones(hx(0xD4C6A8), 0.95);
+        p.paint(|p, x, y| {
+            // fibres, two texels to each, and a torn skirt round it
+            let skirt = (y + (p.h(x / 2, 0, 5) * 3.0) as i32) % 16;
+            let v = p.h(x / 2, wrap(y + (p.h(x / 2, 0, 1) * 32.0) as i32) / 8, 2);
+            r.at((3 + if v < 0.30 { -1 } else if v > 0.74 { 1 } else { 0 } - (x % 2) * (p.h(x / 2, 0, 3) > 0.5) as i32 + match skirt { 0 => 2, 1 => 1, 2 => -2, _ => 0 }).clamp(1, 6))
+        })
+    }),
+    ("shroom_gill", |p| p.each(|p, x, y| { let l = x % 4; if l == 1 { hx(if p.h(x, y / 4, 2) < 0.2 { 0xE0BC7C } else { 0xF6E0AC }).a(GLOW) } else { hx([0xA88454, 0, 0xCCA872, 0x6A4A30][l as usize]).scale(if p.fleck(y, x, 1, 0.2) < 0 { 0.88 } else { 1.0 }).a(255) } })),
+    ("crystal_blue", |p| { let r = ramp_hard(hx(0x3A8AD8)); p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.9); r.at((3.0 + (id - 0.5) * 4.0 - (ox - oy) * 3.0 + if e < 0.1 { 1.6 } else { 0.0 }) as i32).a(if id > 0.78 { GLOW } else { 255 }) }) }),
+    ("crystal_green", |p| { let r = ramp_hard(hx(0x3AC07A)); p.each(|p, x, y| { let (e, id, ox, oy) = p.cell(x, y, 5, 0.9); r.at((3.0 + (id - 0.5) * 4.0 - (ox - oy) * 3.0 + if e < 0.1 { 1.6 } else { 0.0 }) as i32).a(if id > 0.78 { GLOW } else { 255 }) }) }),
     // ---- bark
     ("redwood_log", |p| p.bark(hx(0x8A4A30), hx(0x46221A), 1.3)),
-    ("pine_log", |p| { p.bark(hx(0x9A6A4A), hx(0x4A3024), 0.9); p.over(|p, x, y, c| { let (e, ..) = p.cell(x, y, 5, 0.6); if e < 0.08 { hx(0x4A3024) } else { c } }) }),
+    ("pine_log", |p| p.bark(hx(0x9A6A4A), hx(0x4A3024), 0.9)),
     ("willow_log", |p| p.bark(hx(0x76705A), hx(0x3E3A2C), 1.2)),
-    ("jungle_log", |p| { p.bark(hx(0x7E6A48), hx(0x44381F), 0.7); p.over(|p, x, y, c| if p.n(x, y, 5, 8) > 0.64 { c.mix(hx(0x5E7A34), 0.6) } else { c }) }),
+    ("jungle_log", |p| { p.bark(hx(0x7E6A48), hx(0x44381F), 0.7); p.specks(4, hx(0x5E7A34)) }),
     ("mangrove_log", |p| p.bark(hx(0x6A4238), hx(0x34201C), 1.1)),
     ("acacia_log", |p| { p.bark(hx(0x8A8072), hx(0x4E463A), 1.0) }),
     ("jacaranda_log", |p| p.bark(hx(0x8E7E74), hx(0x524640), 0.8)),
-    ("bamboo", |p| { let r = Ramp::new(hx(0x86A84A), 0.065, 0.4); p.each(|p, x, y| { let (k, l) = (x / 8, x % 8); if !(1..6).contains(&l) { return [0; 4] } let node = (y + (p.h(k, 0, 1) * 16.0) as i32) % 16; r.at(if node == 0 { 1 } else { [0, 3, 5, 5, 3, 1][l as usize] + (node == 1) as i32 }).a(255) }) }),
-    ("cactus", |p| { let r = Ramp::new(hx(0x4E7E42), 0.060, 0.35); p.paint(|p, x, y| { let l = x % 8; if l == 4 && y % 6 == (x / 8) * 3 % 6 { hx(0xEEE4C0) } else { r.at([1, 2, 4, 5, 5, 4, 2, 0][l as usize] + (p.h(x / 2, y / 2, 1) > 0.8) as i32) } }) }),
-    ("cactus_top", |p| { let r = Ramp::new(hx(0x5E8E4C), 0.055, 0.35); p.paint(|_, x, y| { let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5); let a = (dy.atan2(dx) * 6.0).sin(); r.at((3.0 + a * 1.6 - dx.hypot(dy) * 0.08) as i32) }) }),
+    ("bamboo", |p| {
+        // round canes: a stroke of light down each, a swollen joint with a dark line under it
+        let r = tones(hx(0x7EA63C), 1.2);
+        p.each(|p, x, y| {
+            let (k, l) = (x / 8, x % 8);
+            if !(1..6).contains(&l) { return [0; 4] }
+            let node = (y + (p.h(k, 0, 1) * 16.0) as i32) % 16;
+            let t = [0, 4, 6, 4, 3, 1][l as usize];
+            r.at(match node { 0 => 1, 1 => t.min(5) + 1, 2 => 0, 15 => t - 1, _ => t - (node < 5 && l > 2) as i32 }.clamp(0, 6)).a(255)
+        })
+    }),
+    ("cactus", |p| { let r = tones(hx(0x4A803C), 1.15); p.paint(|p, x, y| { let l = x % 8; if l == 4 && y % 6 == (x / 8) * 3 % 6 { hx(0xEEE4C0) } else { r.at([1, 2, 4, 5, 5, 4, 2, 0][l as usize] + (p.h(x / 2, y / 2, 1) > 0.8) as i32) } }) }),
+    ("cactus_top", |p| {
+        // ribs running to the middle, woolly there, a thorn on the back of each
+        let r = tones(hx(0x4A803C), 1.1);
+        p.paint(|_, x, y| {
+            let (dx, dy) = (x as f32 - 15.5, y as f32 - 15.5);
+            let (d, a) = (dx.hypot(dy), (dy.atan2(dx) / std::f32::consts::TAU + 1.0) * 12.0);
+            if d < 2.6 { return hx(if dx + dy < 0.0 { 0xEDE4C2 } else { 0xC2B488 }) }
+            let l = a.fract();
+            if (l - 0.5).abs() < 0.14 && (d as i32) % 5 == 2 { return hx(0xF2EACC) }
+            r.at(if l < 0.14 || l > 0.92 { 1 } else if l < 0.5 { 4 } else { 3 } + if d < 4.2 { -1 } else { 0 })
+        })
+    }),
     // ---- leaves. No colour of their own: the climate gives it
-    ("leaves_willow", |p| p.bough(None, 7, 0.36, 2, None)),
-    ("leaves_jungle", |p| p.bough(None, 5, 0.22, 3, None)),
-    ("leaves_pine", |p| p.bough(Some(hx(0x54795A)), 7, 0.26, 1, None)),
-    ("leaves_redwood", |p| p.bough(Some(hx(0x46704E)), 8, 0.22, 1, Some((hx(0x74A066), 0.2)))),
-    ("leaves_acacia", |p| p.bough(Some(hx(0x7E8E44)), 8, 0.34, 0, None)),
-    ("leaves_olive", |p| p.bough(Some(hx(0x7E8A66)), 8, 0.30, 0, Some((hx(0xA8B08C), 0.3)))),
-    ("leaves_jacaranda", |p| p.bough(Some(hx(0x7A5AB8)), 6, 0.24, 0, Some((hx(0xB49AE8), 0.35)))),
-    ("leaves_gold", |p| p.bough(Some(hx(0xD8A428)), 7, 0.24, 0, Some((hx(0xF0D060), 0.3)))),
-    ("leaves_crimson", |p| p.bough(Some(hx(0xA83020)), 7, 0.22, 0, Some((hx(0xD8582A), 0.3)))),
-    ("leaves_bamboo", |p| p.bough(Some(hx(0x7AA044)), 9, 0.46, 2, None)),
-    ("leaves_mangrove", |p| p.bough(Some(hx(0x4E7A3A)), 6, 0.22, 3, None)),
-    ("leaves_bloom", |p| p.bough(None, 6, 0.22, 0, Some((hx(0xF4EEE8), 0.42)))),
+    ("leaves_willow", |p| p.bough(None, 5, 0.20, 2, None)),
+    ("leaves_jungle", |p| p.bough(None, 5, 0.08, 3, None)),
+    ("leaves_pine", |p| p.bough(Some(hx(0x5C8A54)), 4, 0.20, 1, None)),
+    ("leaves_redwood", |p| p.bough(Some(hx(0x4A8248)), 5, 0.14, 1, None)),
+    ("leaves_acacia", |p| p.bough(Some(hx(0x829638)), 5, 0.20, 0, None)),
+    ("leaves_olive", |p| p.bough(Some(hx(0x7E8E5E)), 5, 0.20, 0, Some((hx(0xA4B086), 0.2)))),
+    ("leaves_jacaranda", |p| p.bough(Some(hx(0x7C54C4)), 4, 0.14, 0, Some((hx(0xAC8CEC), 0.4)))),
+    ("leaves_gold", |p| p.bough(Some(hx(0xDCA020)), 4, 0.13, 0, Some((hx(0xF2CC4C), 0.3)))),
+    ("leaves_crimson", |p| p.bough(Some(hx(0xB02C1C)), 4, 0.13, 0, Some((hx(0xDC5A26), 0.3)))),
+    ("leaves_bamboo", |p| p.bough(Some(hx(0x7AA63A)), 5, 0.28, 5, None)),
+    ("leaves_mangrove", |p| p.bough(Some(hx(0x4C8234)), 6, 0.09, 3, None)),
+    ("leaves_bloom", |p| p.bough(None, 4, 0.12, 0, Some((hx(0xEEE4E2), 0.75)))),
     // ---- what stands on the ground
-    ("heather", |p| { p.blades(9, 8.0, 15.0, hx(0x5E6A3E), false, 4.0); let s = p.s; for i in 0..70 { let (x, y) = ((hash01(s, &[i, 1]) * 31.0) as i32, 13 + (hash01(s, &[i, 2]) * 13.0) as i32); p.c.rect(x, y, 2, 2, hx([0xA85A9A, 0xC87AB8, 0x8A4484][i as usize % 3])); } }),
-    ("bluebell", |p| p.posy(&[(8, 15), (16, 19), (24, 14)], 1, hx(0x5A6AD8), hx(0xE8E8F8), hx(0x4E7E3A))),
-    ("foxglove", |p| p.posy(&[(10, 22), (21, 25)], 1, hx(0xD86AA8), hx(0xF8E0F0), hx(0x4E7A3A))),
-    ("iris", |p| p.posy(&[(10, 17), (21, 20)], 3, hx(0x5A3AB0), hx(0xF0C83A), hx(0x5A8A4A))),
-    ("lily_flower", |p| p.posy(&[(9, 17), (20, 21)], 3, hx(0xF4EEE4), hx(0xE8A83A), hx(0x4E7E3A))),
-    ("spider_lily", |p| p.posy(&[(9, 18), (21, 21)], 3, hx(0xD02A24), hx(0xF8C0A0), hx(0x4E7E3A))),
-    ("hydrangea", |p| p.posy(&[(7, 11), (16, 17), (25, 12)], 2, hx(0x7A94D8), hx(0xD8E0F8), hx(0x3E6E34))),
-    ("peony", |p| p.posy(&[(9, 12), (21, 16)], 2, hx(0xE888A8), hx(0xF8E0E8), hx(0x3E6E34))),
-    ("wild_rose", |p| { let b = hx(0x466E30); let s = p.s; for y in 7..32i32 { let w = 13 - ((y - 20).abs() / 2); for x in 16 - w..16 + w { if hash01(s, &[x as i64 / 2, y as i64 / 2]) > 0.18 { p.c.set(x, y, Ramp::hard(b).at(1 + (hash01(s, &[x as i64 / 2, y as i64 / 2, 1]) * 4.5) as i32)); } } } for (x, y) in [(8, 14), (17, 10), (24, 16), (13, 21), (21, 23)] { p.bloom(x, y, hx(0xE86A80), hx(0xF8D86A), 3); } }),
-    ("thistle", |p| { p.posy(&[(10, 16), (21, 20)], 2, hx(0x9A5AB8), hx(0xD8A8E8), hx(0x6A8060)); }),
-    ("pampas", |p| { p.blades(10, 10.0, 20.0, hx(0xA8A060), false, 8.0); p.posy(&[(9, 24), (17, 27), (24, 23)], 4, hx(0xE8DCC0), hx(0xF4ECD8), hx(0xB0A468)) }),
-    ("clover", |p| { let s = p.s; for i in 0..46 { let (x, y) = ((hash01(s, &[i, 1]) * 28.0) as i32, 23 + (hash01(s, &[i, 2]) * 7.0) as i32); let c = hx(if i % 3 == 0 { 0x6EA048 } else { 0x4E8038 }); p.c.rect(x, y, 3, 2, c); p.c.set(x + 1, y - 1, c.scale(1.15)); if i % 11 == 0 { p.c.rect(x, y - 3, 3, 3, hx(0xF0E0E8)); } } }),
-    ("snowdrop", |p| p.posy(&[(7, 9), (13, 12), (20, 10), (26, 8)], 0, hx(0xF6F8FA), hx(0x8EB86A), hx(0x5E8E52))),
-    ("crocus", |p| p.posy(&[(8, 8), (16, 10), (24, 8)], 0, hx(0x9A6AD8), hx(0xF0A82A), hx(0x5E8E48))),
-    ("agave", |p| { let r = Ramp::new(hx(0x7E9E88), 0.07, 0.3); for i in 0..11 { let a = -1.25 + i as f32 * 0.25; for k in 0..20 { let q = k as f32; let (x, y) = (15.5 + a.sin() * q * 0.85, 31.0 - a.cos() * q); let w = if k < 6 { 2 } else if k < 14 { 1 } else { 0 }; for d in 0..=w { p.c.set(x as i32 + d, y as i32, if k == 19 { hx(0x5A2A20) } else { r.at(2 + (i % 3) + (d == 0) as i32) }); } } } }),
-    ("aloe_bloom", |p| { p.blades(8, 8.0, 15.0, hx(0x6E8E5E), false, 9.0); p.posy(&[(15, 23)], 4, hx(0xE86A2A), hx(0xF8C04A), hx(0x7A8A5A)) }),
-    ("mushroom_brown", |p| { for (cx, top, w, h) in [(9, 20, 5, 5), (20, 13, 7, 7), (26, 24, 3, 4)] { for y in top + h - 1..32 { for x in cx - 1..=cx + 1 { p.c.set(x, y, hx(if x < cx { 0xE8DCC4 } else { 0xC0AE90 })); } } for y in top..top + h { let q = ((y - top + 1) as f32 / h as f32).sqrt() * w as f32; for dx in -(q as i32)..=q as i32 { p.c.set(cx + dx, y, Ramp::new(hx(0x9A6A42), 0.06, 0.4).at(4 - (dx > 1) as i32 - (y - top) / 2)); } } } }),
-    ("hanging_moss", |p| { let s = p.s; for x in 0..32 { let l = 8 + (hash01(s, &[x as i64 / 2, 1]) * 22.0) as i32; if hash01(s, &[x as i64, 2]) > 0.34 { for y in 0..l { p.c.put(x, y, Ramp::new(hx(0xA8B08A), 0.06, 0.3).at(4 - y * 4 / l + (hash01(s, &[x as i64, y as i64]) * 2.0) as i32).a(255)); } } } }),
-    ("glow_vine", |p| { let s = p.s; for x in [5, 13, 20, 27] { let l = 18 + (hash01(s, &[x as i64, 1]) * 13.0) as i32; for y in 0..l { let xx = x + ((y as f32 * 0.5 + x as f32).sin() * 1.4) as i32; p.c.set(xx, y, hx(0x4E6E34)); if y % 4 == 1 { p.c.rect(xx + if y % 8 < 4 { 1 } else { -2 }, y, 2, 2, hx(0x6E9444)); } if y % 7 == 5 { for dy in 0..3 { for dx in 0..3 { p.c.put(xx - 1 + dx, y + dy, hx(if dx + dy < 2 { 0xFFE088 } else { 0xF0A83A }).a(GLOW)); } } } } } }),
-    ("kelp", |p| { let s = p.s; for x in [7, 16, 25] { for y in 0..32 { let xx = x + ((y as f32 * 0.45 + x as f32).sin() * 2.0) as i32; p.c.rect(xx, y, 2, 1, hx(0x5E7A34)); if y % 5 == 2 { let q = if hash01(s, &[x as i64, y as i64]) > 0.5 { 2 } else { -4 }; p.c.rect(xx + q, y, 4, 2, hx(0x7E9A40)); } } } }),
-    ("seagrass", |p| p.blades(12, 14.0, 28.0, hx(0x4E8E5A), false, 5.0)),
-    ("coral_rose", |p| p.fan(hx(0xE8607A))),
-    ("coral_flame", |p| p.fan(hx(0xF08A3A))),
-    ("coral_violet", |p| p.fan(hx(0x9A6AD8))),
-    ("bone_flower", |p| { for k in 0..18 { p.c.set(15 + ((k as f32 * 0.4).sin() * 1.5) as i32, 31 - k, hx(0xC8B894)); p.c.set(16 + ((k as f32 * 0.4).sin() * 1.5) as i32, 31 - k, hx(0x8E7E60)); } for i in 0..9 { let a = -2.6 + i as f32 * 0.52; for k in 0..9 { let q = k as f32; p.c.set((15.5 + a.sin() * q) as i32, (12.0 - a.cos() * q * 0.9 + q * q * 0.05) as i32, hx(if k == 8 { 0x9A2A30 } else { 0xE0D4B4 })); } } p.c.disc(15.5, 12.0, 2.6, hx(0x7E2A34)); }),
-    ("eye_stalk", |p| { for (x, h) in [(9i32, 14i32), (21, 20)] { for k in 0..h { let q = x + ((k as f32 * 0.35 + x as f32).sin() * 1.6) as i32; p.c.rect(q, 31 - k, 2, 1, hx(if k % 3 == 0 { 0x6A2A34 } else { 0x9A4A50 })); } let (cx, cy) = (x + 1 + (((h - 1) as f32 * 0.35 + x as f32).sin() * 1.6) as i32, 31 - h - 2); p.c.disc(cx as f32, cy as f32, 4.2, hx(0xE8DCC8)); for dy in -1..=1 { for dx in -1..=1 { p.c.put(cx + dx, cy + dy, if dx == 0 && dy == 0 { hx(0x100808).a(255) } else { hx(0xF0A02A).a(GLOW) }); } } } }),
+    ("heather", |p| {
+        p.blades(10, 9.0, 15.0, hx(0x5E703A), false, 3.0);
+        // sprigs set with bells no bigger than a texel or two
+        let (r, s) = (tones(hx(0xB0569C), 1.2), p.s);
+        for i in 0..11i64 {
+            let (x, y) = ((i * 3) as i32 - 1 + (hash01(s, &[i, 1]) * 2.0) as i32, 11 + (hash01(s, &[i, 2]) * 7.0) as i32);
+            p.stamp(x, y, if i % 2 == 0 { ".5./.4./5.4/.53/4.2/.43/4.2/.32/3.1" } else { ".5/54/.3/54/42/.4/32/.2" }, &[&r]);
+        }
+    }),
+    ("bluebell", |p| p.posy(&[(8, 15), (16, 20), (25, 14)], 1, hx(0x5266DC), hx(0x2A2E86), hx(0x4C8438))),
+    ("foxglove", |p| p.posy(&[(9, 21), (21, 26)], 1, hx(0xD85AA2), hx(0x7A2456), hx(0x4C8034))),
+    ("iris", |p| p.posy(&[(9, 16), (22, 21)], 3, hx(0x6440C0), hx(0xF0BC2C), hx(0x568C46))),
+    ("lily_flower", |p| p.posy(&[(9, 16), (21, 23)], 5, hx(0xE4DCD6), hx(0xE09A2C), hx(0x4C8438))),
+    ("spider_lily", |p| p.posy(&[(9, 17), (22, 23)], 6, hx(0xD0202A), hx(0xF0926A), hx(0x4C8438))),
+    ("hydrangea", |p| p.posy(&[(7, 11), (17, 20), (26, 12)], 2, hx(0x7E9CEA), hx(0xDCE4F8), hx(0x3E7430))),
+    ("peony", |p| p.posy(&[(9, 13), (22, 19)], 2, hx(0xEE8CB0), hx(0xF8DCE4), hx(0x3E7430))),
+    ("wild_rose", |p| {
+        p.shrub(hx(0x467A30));
+        for (x, y) in [(8, 14), (17, 10), (25, 16), (13, 21), (22, 24)] { p.bloom(x, y, hx(0xE2587A), hx(0xF0C848), 3) }
+    }),
+    ("thistle", |p| p.posy(&[(9, 17), (22, 22)], 7, hx(0xA250C0), hx(0xD8A8E8), hx(0x6E8E60))),
+    ("pampas", |p| { p.blades(10, 9.0, 18.0, hx(0xA69C50), false, 7.0); p.posy(&[(7, 20), (16, 24), (25, 19)], 4, hx(0xDCCBA4), hx(0xF2E8CE), hx(0xAA9E58)) }),
+    ("clover", |p| {
+        // three leaves to a stalk, a pale bow across each, and a few white heads
+        let (g, w) = (tones(hx(0x528C34), 1.2), tones(hx(0xE4D4DE), 1.0));
+        let s = p.s;
+        for i in 0..14i64 {
+            let (x, y) = ((i * 5 % 32) as i32 + (hash01(s, &[i, 1]) * 2.0) as i32 - 1, 22 + (hash01(s, &[i, 2]) * 6.0) as i32);
+            for k in y + 2..32 { p.c.set(x + 2, k, g.at(1)); }
+            p.stamp(x, y, if i % 2 == 0 { ".54../.532./54.54/53.42/.2..." } else { "..53./.542./453.4/43.42/.2.2." }, &[&g]);
+        }
+        for (x, y) in [(5, 18), (17, 16), (26, 19)] { for k in y + 3..30 { p.c.set(x + 1, k, g.at(3)); } p.stamp(x, y, ".5.4/5544/4433/.32.", &[&w]) }
+    }),
+    ("snowdrop", |p| p.posy(&[(6, 11), (13, 15), (20, 12), (27, 9)], 9, hx(0xE2E4EC), hx(0x8EB86A), hx(0x5A9250))),
+    ("crocus", |p| p.posy(&[(7, 9), (16, 12), (25, 8)], 8, hx(0x8E5CD8), hx(0xF09C1C), hx(0x5A9240))),
+    ("agave", |p| {
+        // stiff leaves, broad at the foot, each with a dark thorn at its end; those at the side lie behind
+        let r = tones(hx(0x74A084), 1.25);
+        for (a, own) in [(-1.22f32, -1), (1.24, -1), (-1.0, 0), (1.0, -1), (-0.75, 0), (0.75, 0), (-0.45, 1), (0.48, 0), (-0.16, 1), (0.18, 0)] {
+            for k in 0..21 {
+                let q = k as f32;
+                let (x, y) = (15.0 + a.sin() * q * 0.80, 31.0 - a.cos() * q * 1.05 + (a.abs() - 0.6).max(0.0) * q * q * 0.012);
+                let w = if k < 9 { 3 } else if k < 16 { 2 } else { 1 };
+                if a.abs() < 0.9 && on(p, x as i32 + w, y as i32) { p.c.set(x as i32 + w, y as i32, r.at(0)) }
+                for d in 0..w { p.c.set(x as i32 + d, y as i32, if k > 18 { hx(0x4A2420) } else { r.at((4 - d + own - (k < 4) as i32).clamp(1, 6)) }); }
+            }
+        }
+    }),
+    ("aloe_bloom", |p| { p.blades(9, 9.0, 15.0, hx(0x648E54), false, 8.0); p.posy(&[(15, 23)], 4, hx(0xE4602A), hx(0xF8B83C), hx(0x7A8A50)) }),
+    ("mushroom_brown", |p| {
+        let (c, s) = (tones(hx(0x9A6236), 1.2), tones(hx(0xDACBAE), 1.0));
+        for (x, top, w) in [(20, 17, 3), (8, 24, 2), (27, 27, 1)] { for y in top..32 { for k in 0..w { p.c.set(x + k, y, s.at((5 - k * 2 - (y == top) as i32 * 2).max(1))); } } }
+        p.stamp(14, 10, ".....5554...../...555544443../..55554444333./.5555444443332/55544444333322/54444433333221/.edcdcdcbcbab.", &[&c, &s]);
+        p.stamp(4, 19, "...554.../..5554443./.555444332/5544443322/.edcdcbcb.", &[&c, &s]);
+        p.stamp(25, 24, ".554./55433/44332/.dcb.", &[&c, &s]);
+    }),
+    ("hanging_moss", |p| {
+        // beards of it, two texels to a strand, the light ones in front
+        let r = tones(hx(0xA8B684), 1.15);
+        let s = p.s;
+        for (n, own) in [(13i64, -1), (9, 1)] {
+            for i in 0..n {
+                let x0 = (i * 32 / n) as i32 + (hash01(s, &[i, n, 1]) * 2.0) as i32;
+                let l = 8 + (hash01(s, &[i, n, 2]) * 22.0) as i32;
+                for y in 0..l {
+                    let x = x0 + ((y as f32 * 0.4 + i as f32 * 1.7).sin() * 0.9).round() as i32;
+                    let tone = 4 - y * 3 / l + own + (hash01(s, &[i, y as i64 / 3, 3]) > 0.7) as i32;
+                    p.c.set(wrap(x), y, r.at(tone.max(1)));
+                    if y < l - 3 { p.c.set(wrap(x + 1), y, r.at((tone - 2).max(0))); }
+                }
+            }
+        }
+    }),
+    ("glow_vine", |p| {
+        let (g, f) = (tones(hx(0x568434), 1.2), tones(hx(0xF2AC38), 1.0));
+        let s = p.s;
+        for x in [4, 12, 20, 28] {
+            let l = 19 + (hash01(s, &[x as i64, 1]) * 13.0) as i32;
+            let bend = |y: i32| x + ((y as f32 * 0.5 + x as f32).sin() * 1.4) as i32;
+            for y in 0..l { p.c.set(bend(y), y, g.at(3)); p.c.set(bend(y) + 1, y, g.at(1)); }
+            for y in (1..l - 2).step_by(4) { if y % 8 == 1 { p.stamp(bend(y) - 3, y, "54./543/.32", &[&g]) } else { p.stamp(bend(y) + 1, y, ".54/443/32.", &[&g]) } }
+            // lanterns
+            for y in (5..l - 2).step_by(7) {
+                p.stamp(bend(y) - 1, y, ".b../.54./6553/5542/.42.", &[&f, &g]);
+                for dy in 1..5 { for dx in -1..3 { let q = p.c.get(bend(y) + dx, y + dy); if q[3] > 0 && q[0] > 200 { p.c.put(bend(y) + dx, y + dy, [q[0], q[1], q[2], GLOW]); } } }
+            }
+        }
+    }),
+    ("kelp", |p| {
+        // a stalk that sways, and long leaves with a wavy edge off it, now left, now right
+        let r = tones(hx(0x6E8A34), 1.25);
+        for (i, x) in [6, 16, 26].into_iter().enumerate() {
+            let bend = |y: i32| x + ((y as f32 * std::f32::consts::TAU / 32.0 + i as f32 * 2.0).sin() * 2.0).round() as i32;
+            for y in 0..N { p.c.set(bend(y), y, r.at(3)); p.c.set(bend(y) + 1, y, r.at(1)); }
+            for k in 0..5 {
+                let y = (k * 6 + i as i32 * 2) % 32;
+                if (k + i as i32) % 2 == 0 { p.stamp(bend(y) + 1, y, "...554/.55443/554432/43321.", &[&r]) } else { p.stamp(bend(y) - 5, y, "554.../555443/.44433/..2211", &[&r]) }
+            }
+        }
+    }),
+    ("seagrass", |p| p.blades(15, 12.0, 32.0, hx(0x3A8450), false, 2.0)),
+    ("coral_rose", |p| p.fan(hx(0xE04A6E))),
+    ("coral_flame", |p| p.fan(hx(0xE87A28))),
+    ("coral_violet", |p| p.fan(hx(0x8E58D4))),
+    ("bone_flower", |p| {
+        // ribs for petals, a wet heart, and joints down the stem
+        let (b, m) = (tones(hx(0xC8B890), 1.15), tones(hx(0x7E2430), 1.2));
+        for y in 0..17 { let x = 15 + ((y as f32 * 0.4).sin() * 1.5) as i32; let joint = y % 4 == 0; for (dx, k) in [(-1, 5), (0, 4), (1, 2), (2, 1)] { if joint || (0..2).contains(&dx) { p.c.set(x + dx, 31 - y, b.at(k - (y % 4 == 3) as i32)); } } }
+        for i in 0..9 {
+            let a = -2.7f32 + i as f32 * 0.675;
+            for k in 3..12 {
+                let q = k as f32;
+                let (x, y) = (15.0 + a.sin() * q, 12.0 - a.cos() * q * 0.95 + q * q * 0.03);
+                let lit = if a.sin() + -a.cos() < 0.0 { 1 } else { 0 };
+                p.c.set(x as i32 + 1, y as i32, b.at(1));
+                p.c.set(x as i32, y as i32, if k == 11 { m.at(4) } else { b.at(4 + lit - (k < 5) as i32) });
+            }
+        }
+        p.stamp(12, 9, "..443../.45443./456A432/44AA322/43A3221/.32221./..211..", &[&m, &m, &m]);
+    }),
+    ("eye_stalk", |p| {
+        let (v, w, y) = (tones(hx(0x944048), 1.2), tones(hx(0xDCCEB8), 1.0), tones(hx(0xEE9C24), 1.0));
+        for (x, h) in [(9i32, 14i32), (21, 20)] {
+            let bend = |k: i32| x + ((k as f32 * 0.35 + x as f32).sin() * 1.6) as i32;
+            for k in 0..h { for (dx, t) in [(0, 4), (1, 3), (2, 1)] { p.c.set(bend(k) + dx, 31 - k, v.at(t - (k % 3 == 0) as i32)); } }
+            let (cx, cy) = (bend(h - 1) - 3, 31 - h - 7);
+            p.stamp(cx, cy, "..5554../.555544./55b444a3/54CDDC43/44DAAC32/43CDCB22/.332221./..cccb..", &[&w, &v, &y]);
+            for dy in 0..8 { for dx in 0..8 { let q = p.c.get(cx + dx, cy + dy); if q[3] > 0 && q[0] > 190 && q[2] < 90 { p.c.put(cx + dx, cy + dy, [q[0], q[1], q[2], GLOW]); } } }
+            p.stamp(cx + 3, cy + 4, "AA", &[&tones(hx(0x201014), 1.0)]);
+        }
+    }),
 ];

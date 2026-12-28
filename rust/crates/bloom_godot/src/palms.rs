@@ -199,7 +199,7 @@ impl Palms {
             hold: [0; 2], arm: None, view: None, reel: p.reel, woe: p.woe, make: make.as_ref(), ground: &flat,
         });
         let fr = a.frames.clone();
-        rig.show(true);
+        rig.show(Some(0.05));
         let wash = crate::blaze::wash(&p.woe, p.reel.as_ref());
         drop(rig);
         // (about the point between the hands, which is the middle of whoever it is: `Animator::cradle`)

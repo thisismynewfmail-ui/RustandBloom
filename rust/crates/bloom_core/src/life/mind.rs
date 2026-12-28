@@ -246,21 +246,23 @@ pub fn asleep_hours(hour: f32, (bed, up): (f32, f32)) -> bool {
     h >= bed && h < up
 }
 pub fn on_shift(p: &Person, m: &Moment) -> bool {
-    if p.tireless() {
+    let tin = p.tireless();
+    if tin && p.rota.is_none_or(|r| r.to - r.from > 23.0) {
         // by day and by night, and while the others are dancing
         return true;
     }
+    // (or for as long as the place may be open, where people live: `hours::keep_hours`)
     let (a, b) = p.shift();
     // (the small hours belong to the evening before)
     let late = m.hour + 24.0 < b;
     let (h, day) = if late { (m.hour + 24.0, (m.weekday + 6) % 7) } else { (m.hour, m.weekday) };
     let noon = p.rota.is_some_and(|r| h >= r.noon.0 && h < r.noon.1);
-    h >= a && h < b && !noon && !day_off(p, day) && !(m.feast > 0.5 && super::nights::spared(p.role))
+    h >= a && h < b && !noon && !day_off(p, day) && (tin || !(m.feast > 0.5 && super::nights::spared(p.role)))
 }
 /// Most keep one day in seven; the watch, the inns and the sick do not.
 pub fn day_off(p: &Person, weekday: usize) -> bool {
     if p.tireless() {
-        return false;
+        return p.rota.is_some_and(|r| r.off < 7 && r.off as usize == weekday);
     }
     if let Some(r) = p.rota {
         // where a place never shuts, they take theirs in turn

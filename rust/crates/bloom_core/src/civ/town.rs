@@ -74,7 +74,7 @@ impl Lot {
         self.spots.iter().map(|s| if let SpotKind::Bed(n) = s.what { n as u32 } else { 0 }).sum()
     }
     pub fn arch(&self) -> &'static Arch {
-        &ARCHES[self.order.arch as usize]
+        &ARCHES[self.order.works_as() as usize]
     }
     /// Is there enough of it left to live in? (`wear`)
     pub fn roofed(&self) -> bool {
@@ -660,7 +660,7 @@ impl Planner<'_> {
 
     pub(super) fn order(&mut self, arch: u16, tier: f32) -> Order {
         let a = &ARCHES[arch as usize];
-        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0 }
+        Order { arch, culture: self.s.culture, tier: (tier.round().clamp(0.0, 4.0) as u8).clamp(a.tier.0, a.tier.1), seed: self.r.next_u64(), attached: [false; 4], w: 0, d: 0, look: 0, wear: 0, fit: None }
     }
 
     /// The same, for a spot: built as its neighbourhood builds, by whoever lives there.

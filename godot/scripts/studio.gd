@@ -35,6 +35,7 @@ func _ready() -> void:
 		"own": Arms.own(self, args)
 		"blaze": await preload("res://scripts/studio_blaze.gd").run(self, args)
 		"reels": Reels.fill(self, args)
+		"watch": _watch()
 		"droids": Droids.fill(self, args)
 		"parts", "icons", "lying", "held", "shelf": await preload("res://scripts/studio_parts.gd").fill(self, args)
 	for i in 6:
@@ -278,6 +279,19 @@ func _marks() -> void:
 		r.position = Vector3((1.5 - i) * 1.05, 0, 0)
 		r.rotation_degrees.y = -12
 	_camera(Vector3(0, 1.35, -5.4), Vector3(0, 0.84, 0), 26.0)
+
+
+## The watch of all nine peoples in the order of their numbers, and at the end whoever puts out fires: from the front, and behind
+## them from the side.
+func _watch() -> void:
+	for row in 2:
+		for i in 10:
+			var r := _rig()
+			r.build_watch(i, (i + row) % 2 == 0, int(args.get("seed", "4")) + i * 7 + row * 100)
+			r.rest_pose(0.16)
+			r.position = Vector3((4.5 - i) * 1.0, 0, row * 2.6)
+			r.rotation_degrees.y = -10 if row == 0 else 60
+	_camera(Vector3(0, 2.7, -8.8), Vector3(0, 0.9, 0.8), 38.0)
 
 
 ## Everything that hangs from the hips. `how=stand` shows all of it from the front, the side and

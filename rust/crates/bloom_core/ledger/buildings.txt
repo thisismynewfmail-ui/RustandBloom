@@ -1,0 +1,323 @@
+shack
+cottage
+farmhouse
+row house
+town house
+tenement
+apartment house
+villa
+mansion
+palace
+lodging house
+longhouse
+artist's loft
+capsule block
+residential tower
+bakery
+butcher
+grocer
+general store
+tailor
+leatherworker
+jeweller
+bookshop
+florist
+barber
+apothecary
+toy shop
+furnisher
+ironmonger
+arms dealer
+pawnbroker
+all-night store
+electronics store
+department store
+market hall
+cafe
+tavern
+inn
+grand hotel
+restaurant
+noodle bar
+tea house
+food court
+nightclub
+gaming house
+theatre
+music hall
+amusement arcade
+bath house
+gymnasium
+bandstand
+arena
+playground
+park
+town hall
+watch house
+prison
+courthouse
+library
+school
+academy
+hospital
+healer's house
+post office
+bank
+museum
+guildhall
+fire house
+barracks
+news office
+foundling home
+embassy
+public conveniences
+chapel
+cathedral
+temple
+shrine
+graveyard
+monastery
+pagoda
+smithy
+carpenter
+sawmill
+pottery
+weaving shed
+tannery
+manufactory
+foundry
+warehouse
+glassworks
+papermill
+mason's yard
+chandlery
+laboratory
+boatyard
+power house
+barn
+stable
+hen house
+granary
+windmill
+water mill
+glasshouse
+apiary
+dairy
+winery
+fish market
+smokehouse
+brewery
+orchard
+field
+pasture
+watchtower
+gatehouse
+lighthouse
+railway station
+machine shop
+bicycle tower
+radio mast
+observatory
+clock tower
+water tower
+mine head
+quarry
+well square
+memorial arch
+monument
+tram stop
+wharf
+camp
+ruin
+great keep
+assembly dome
+arcology
+harvest hall
+mountain temple
+the great shaft
+the grounded leviathan
+ziggurat
+holding pens
+disassembly line
+gestation hall
+rendering works
+ledger house
+scrap farm
+the Granary
+moot oak
+oast houses
+dovecote
+cider tun
+common ovens
+hill burrows
+shearing ring
+maypole green
+hedge maze
+bell of the counted
+wicker works
+mill of five sails
+bridge inn
+house of faces
+smoke loft
+the Mother Oak
+the Long Barrow
+glass passage
+carousel
+iron lift
+puppet theatre
+catacomb bar
+house of clocks
+painters hive
+chapel of glass
+white elephant
+gaming boat
+palm house
+perfume works
+panorama
+house of the balance
+talking tower
+the Iron Tower
+the Grand Opera
+rail diner
+velodrome
+open-air cinema
+food hall
+laundromat
+container village
+cube houses
+harvest wheel
+television house
+church of two hands
+donor centre
+crematorium
+fish bowl
+tram roundhouse
+print hall
+the Interchange
+the Bowl
+lantern alley
+tower of lights
+body shop
+ball parlour
+shrine on the roof
+plug-in flats
+memory temple
+singing boxes
+market under the rails
+eye tower
+eel house
+hoarding tower
+sunken garden
+parts exchange
+the Stack
+the Black Pyramid
+coffin row
+candle house
+bell foundry
+gibbet court
+charnel chapel
+cellar tavern
+plague hospital
+flying library
+raven tower
+clock of the ages
+anatomist's theatre
+witch-finder's archive
+gravekeeper's gate
+alchemist's tower
+organ builder
+the Black Minster
+the Hanging Keep
+thousand gates
+outdoor springs
+cedar-ball brewery
+drum bridge garden
+wrestlers' ring
+silk house
+swordsmith's hammer
+moon pavilion
+ice house
+doll temple
+pier of lanterns
+house of the weaving crane
+shadow theatre
+lane of long houses
+fire-watch tower
+White Heron Castle
+the Seated Giant
+pit baths
+stamp mill
+beam engine house
+ore bridge
+mushroom cellars
+lamp house of the dead
+powder magazine
+gasworks
+skull tavern
+union hall
+canary house
+rescue station
+drift houses
+listening post
+assay office
+the Furnace Cathedral
+the Walker
+whale-rib chapel
+lifeboat station
+rope walk
+salt pans
+crab house
+net towers
+houseboat row
+figurehead carver
+fog signal
+cannery
+sterncastle inn
+divers' guild
+sea baths
+tide bell
+wreckers' yard
+the Pleasure Pier
+the Storm Wall
+stepwell
+vaulted souk
+beehive houses
+beer court
+pigeon tower
+embalmers' house
+tower of silence
+speaking head
+barge of the dead
+ice dome
+house of winds
+court of instruments
+house of tablets
+glass furnaces
+bull court
+the Winged Bull
+the Carved Cliff
+android factory
+recycling centre
+android works
+reclamation yard
+moot lock-up
+great lock
+hall of the sheaf
+gendarmes' post
+gendarmes' court
+palace of the crown
+beat house
+precinct house
+civic centre
+helmet post
+helmet gate
+hall of petitions
+short arm
+long arm
+the Governor
+beached cutter
+prison hulk
+hall of the conch
+cobra post
+cobra court
+house of the empty throne

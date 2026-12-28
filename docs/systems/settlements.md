@@ -1,8 +1,8 @@
 # Places that grow: councils, building sites and new villages
 
 **Code:** `life/council.rs` (what a place wants and decides), `life/yard.rs` (what there is to build with),
-`life/build.rs` (the crew), `life/groundwork.rs` (breaking ground where somebody can see it), `life/settle.rs` (moving house,
-founding, roads), `civ/growth.rs` (where a building could go), `civ/grow.rs` and `civ::land::Towns` (land that changes while it
+`life/build.rs` (the crew), `life/groundwork.rs` (breaking ground where somebody can see it), `life/takeover.rs` (a trade moves into
+a house that stood empty), `life/settle.rs` (moving house, founding, roads), `civ/growth.rs` (where a building could go), `civ/grow.rs` and `civ::land::Towns` (land that changes while it
 is being read); `bloom_godot/src/plans.rs` and the third page of F7 (looking into it).
 **Seen in the game:** every scaffold; the notice board; *I've brought something for the yard* and *What's going up over
 there?* in a conversation; F7 three times; new names on the map.
@@ -43,10 +43,24 @@ same sort and then of any, and the building is finished in that. It can be seen,
 
 **The ground is dug where one can see it.** Out of sight the land is made again as it is now to be. Where it is already lying there,
 `survey_ground` draws it before and after, and the difference is the first part of the work: trees to fell, earth to move,
-by the shovelful, by hand.
+by the shovelful, by hand. A new road or village has no such crew; there the ground catches up by itself (`catch_up_land`): first the trees that stand
+in the way, one at a time and each of them whole, however far its crown hangs over (`make_room`), and then the ground, as deep under a tree as in the
+open. What parties had dug out there before is filled: a road lies on top of it, as houses do (`Land::stamp`).
 
-**A shop is what is in it.** Four walls, a door and a trade's bench are that trade's shop, whoever put them there
-(`rooms::reckon`). A place makes do with plain benches until its tills can pay for better (`upkeep`, `upgrade`), and better ones work faster.
+**A shop is what is in it.** Four walls, a door and a trade's bench are that trade's shop, whoever put them there and
+whoever lives there (`plan::trade_of`, `rooms::reckon`). What stood in a house when it was drawn is nobody's trade, a stove in a
+kitchen or a workbench in a shed; what was carried in since is. A place makes do with plain benches until its tills can pay for
+better (`upkeep`, `upgrade`), and better ones work faster.
+
+**Nobody waits for the builders to have bread** (`life/takeover.rs`). When a trade is wanted badly enough (`wants`, `WANTED`), a house
+stands empty or a shop has been given up (`standing_empty`), and somebody who has the skill has nothing to do (`hand_for`), they carry a
+plain bench in, the next morning, through the door: a site like any other (`Work::Fit`, `carried_in`), of one block. The town's map
+then has the same house again with the bench in it (`Order::fit`), so that it is drawn, saved and looked after with it, and
+everything else follows: the trade (`Order::works_as`, `Society::arch`), the name over the door, the board with the hours, the
+sort of customers, the light in the window. Whoever keeps it lives over it, if there are beds. When it has done well it gets a house of its own on
+the same ground, as any shop does. Nobody can buy the house from under them while they are on the way there (`spoken_for`). Whose a house was, it is
+still, for as long as they live in the place: whoever is found for the bench is a hand, and draws a wage (`vacancies`). And one bench in one flat makes
+no shop of a house with several households in it (`too_large`).
 
 **Moving on** (`life/settle.rs`). Somebody without a bed or a friend hears of a place that has room and goes, with whoever is theirs
 (`household`). When everywhere they know of is full, a dozen or so set out for a spot an explorer liked, and camp there. `found`
@@ -60,6 +74,7 @@ who is out exploring, and nobody builds on the high road or on what is the neigh
   know which.
 * **Something for the council to weigh:** a number at the end of `Want::x`, its word in `MINDFUL`, its weight in `prudent`. The nets
   are taught from `prudent` when a world is made, and learn from there. Kept nets of another shape are thrown away and taught again.
+* **A trade for a front room:** its bench and its name in `takeover::BENCHES`. The bench alone has to make that trade (`trade_of`).
 * **A kind of stuff:** at the end of `Stuff`, with its `text`, what it is worth, who digs it, what will do instead.
 * **To watch it happen without the game:** `cargo run --profile quick -p bloom_core --example grow -- 5 20 out.ppm`, which lets a world live twenty days and
   draws what was not there before.
@@ -69,7 +84,12 @@ who is out exploring, and nobody builds on the high road or on what is the neigh
 * do any of this for a whole world at once. One place at a time: midnight has to be over before anybody notices it.
 * put a block of a building site down by hand. It goes through `Rising`, so that it is saved, counted and can be found again.
 * move or remove anything in a `Grow`. Somebody is holding a reference to it.
+* go over the `folk` of a town to learn who lives or works in a house, and forget the player, who is in no such list. `free_beds`, `make_over`
+  and `move_back` ask after both.
+* look somebody's home up among the lots of the town they are of. It may be in another: a `Post` says which.
 
 ## Tests
 
-`cargo test -p bloom_core life::council life::yard life::build civ::town civ::land`. The first asks a village with an empty yard to put up a house.
+`cargo test -p bloom_core -- life::council life::yard life::build life::takeover life::groundwork civ::town civ::land`. The first asks a village with an
+empty yard to put up a house; `a_village_gets_a_baker` takes its bakery away and waits for bread; `a_road_through_tall_forest` lays one before somebody's
+eyes where giants stand, and looks for what is left of them.

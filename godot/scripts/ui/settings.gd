@@ -8,10 +8,10 @@ const ROW := 51.0  # how high a line of a page is
 
 ## What each of them is.
 const FINERY := [
-	"Flat walls and plain light. For machines without a graphics card worth the name.",
-	"Every surface has its relief and its sheen, lamps have halos, rain splashes.",
-	"And water and puddles mirror what stands beside them. A middling card is glad to do it.",
-	"And light stands in the air: shafts through fog, dust and leaves. Asks for a good card.",
+	"The same light and the same colours, with rough edges. For machines without a graphics card worth the name.",
+	"Lamps have halos, clouds lie in two decks, rain splashes and stands in puddles.",
+	"And edges are smooth, and light plays on the bottom of the water. A middling card is glad to do it.",
+	"And shadows are soft, edges as fine as they come, and water mirrors what stands beside it. Asks for a good card.",
 ]
 
 var tab := 0
@@ -170,17 +170,19 @@ func _picture(z: Rect2) -> void:
 	_slide(_line(g, 2, "People drawn", "The nearest first", HIGH), "folk", 30.0, 220.0, "%d", 5.0)
 	_slide(_line(g, 3, "Sharpness", "Over 1 is finer than the screen", HIGH), "scale", 0.5, 1.5, "%.2f", 0.05)
 	var f := clampi(int(Prefs.v["finery"]), 0, 3)
-	var l := _line(g, 4, "Finery", ["Flat walls and plain light", "Relief and sheen, halos, splashes", "And water and puddles that mirror", "And shafts of light in the air"][f], HIGH)
+	var l := _line(g, 4, "Finery", ["The same light, rough edges", "Halos, splashes, puddles", "And smooth edges, light in water", "And soft shadows, mirrors"][f], HIGH)
 	for i in 4:
 		button("f%d" % i, Rect2(l.position.x + 300 + i * 104.0, l.get_center().y - 17, 98, 34), ["plain", "good", "fine", "finest"][i], func(): _put("finery", i), {"on": f == i, "size": 14, "tip": FINERY[i]})
 	_slide(_line(g, 5, "Flashes and flicker", "Of weapons, and of being struck by one", HIGH), "flicker", 0.0, 1.0, "%.2f", 0.05)
 	var y := z.position.y + _high(6, HIGH) + 8.0
 	var at := _pair(z, y, z.end.y - y)
-	g = _panel(Rect2(at[0].position, Vector2(at[0].size.x, _high(2))), "The screen")
-	_switch(_line(g, 0), "vsync", "Wait for the screen", "No tearing, and the picture a little later")
-	_switch(_line(g, 1), "fullscreen", "Whole screen", "Nothing else round the edges")
+	g = _panel(Rect2(at[0].position, Vector2(at[0].size.x, _high(3))), "The screen")
+	var less: String = game.smooth.word() if game else ""
+	_switch(_line(g, 0), "smooth", "Keep it smooth", less if less != "" else "What is missed least goes when pictures come slowly")
+	_switch(_line(g, 1), "vsync", "Wait for the screen", "No tearing, and the picture a little later")
+	_switch(_line(g, 2), "fullscreen", "Whole screen", "Nothing else round the edges")
 	# how it is getting on with all that
-	g = _panel(Rect2(at[0].position.x, y + _high(2) + 8.0, at[0].size.x, at[0].size.y - _high(2) - 8.0), "As it is now")
+	g = _panel(Rect2(at[0].position.x, y + _high(3) + 8.0, at[0].size.x, at[0].size.y - _high(3) - 8.0), "As it is now")
 	var n := int(Engine.get_frames_per_second())
 	var m := g.get_center().y
 	UI.lit(self, Vector2(g.position.x + 118, m + 16), str(n), 42, UI.mood(n / 60.0), "head", 2)
@@ -189,7 +191,7 @@ func _picture(z: Rect2) -> void:
 	g = _panel(at[1], "If the picture stutters")
 	var row := (at[1].size.y - 34.0) / 5.0
 	for i in 5:
-		var v: Array = [["bulb", "Bring finery down first.", "Nothing else is worth as much."], ["focus", "Then sharpness.", "Half as many dots, half as much work."], ["clear", "Then how far shadows reach.", "Far ones are hardly missed."], ["company", "Then how many people are drawn.", "A crowd is a great deal of work."], ["atlas", "Near distance last.", "Beyond it the land is drawn from memory."]][i]
+		var v: Array = [["bulb", "Bring finery down first.", "Nothing else is worth as much."], ["clear", "Then how far shadows reach.", "Far ones are hardly missed."], ["atlas", "Then near distance.", "Beyond it the land is drawn from memory."], ["focus", "Then sharpness.", "At a half the dots are twice as large, and still sharp."], ["company", "How many people last.", "Only a crowd is much work."]][i]
 		var b := _line(g, i, "", "", row)
 		UI.emblem(self, Vector2(b.position.x + 28, b.get_center().y), v[0], 24.0)
 		_words(b, 56.0, v[1], v[2], b.size.x - 66.0)

@@ -110,7 +110,7 @@ void vertex() {
 			float tn = field(n * cell / 210.0, cover);
 			if (tn > 0.012) beside = foot(n, tn, w.a);
 		}
-		far_off = vec3(smoothstep(600.0, 2600.0, r), thick, beside);
+		far_off = vec3(smoothstep(500.0, 2100.0, r), thick, beside);
 	}
 }
 

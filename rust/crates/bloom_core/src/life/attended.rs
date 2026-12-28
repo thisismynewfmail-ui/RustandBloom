@@ -668,21 +668,20 @@ impl Stage {
         self.heads.round = 0.25;
         self.heads.turn = self.heads.turn.wrapping_add(1);
         let turn = self.heads.turn;
-        let v: Vec<(Id, u32, Vec3)> = self.live.iter().flatten().enumerate().filter(|(i, a)| a.lay.is_some() && (i + turn) % 8 == 0).filter_map(|(_, a)| match self.soc.p(a.id).droid.as_ref()?.berth { Berth::Set(q, _) => Some((a.id, q, a.pos)), _ => None }).collect();
-        for (id, prop, at) in v {
-            match self.the_thing(prop, at) {
-                Some(q) => {
+        let v: Vec<(Id, u32, u8, Vec3)> = self.live.iter().flatten().enumerate().filter(|(i, a)| a.lay.is_some() && (i + turn) % 8 == 0).filter_map(|(_, a)| match self.soc.p(a.id).droid.as_ref()?.berth { Berth::Set(q, i) => Some((a.id, q, i, a.pos)), _ => None }).collect();
+        for (id, prop, place, at) in v {
+            match self.what_holds(id, prop, place, at) {
+                Some((q, i, _)) => {
+                    if (q.id, i) != (prop, place) {
+                        self.put_android(id, Berth::Set(q.id, i), at);
+                    }
                     if self.soc.p(id).perch.as_ref().is_none_or(|k| k.kind != Some(q.kind)) {
                         self.soc.p_mut(id).perch_mut().kind = Some(q.kind);
                     }
                     self.sees_to(id, &q);
                 }
                 // (is it not there, or has only nobody unpacked the ground it stands on yet?)
-                None if [(-5.0, 0.0), (5.0, 0.0), (0.0, -5.0), (0.0, 5.0)].iter().all(|(x, z)| self.store.loaded((at.x + x).floor() as i32, (at.z + z).floor() as i32)) => {
-                    if !self.under_another_number(id) {
-                        self.falls_out(id, Vec3::Y * 0.2);
-                    }
-                }
+                None if [(-5.0, 0.0), (5.0, 0.0), (0.0, -5.0), (0.0, 5.0)].iter().all(|(x, z)| self.store.loaded((at.x + x).floor() as i32, (at.z + z).floor() as i32)) => self.falls_out(id, Vec3::Y * 0.2),
                 None => {}
             }
         }
@@ -690,15 +689,21 @@ impl Stage {
             self.under_glass();
         }
     }
-    /// The same thing stands in the same place, and has another number than when this was written down: whoever is in it has not
-    /// noticed anything.
-    fn under_another_number(&mut self, id: Id) -> bool {
-        let Some((neck, kind)) = self.get(id).and_then(|a| Some((a.lay.as_ref()?.fall.at, self.soc.p(id).perch.as_ref()?.kind?))) else { return false };
-        let v = self.about(neck, 2.5, 4.0, |q| q.kind == kind);
-        let there = v.iter().find_map(|q| (0..berths::sockets(kind) as u8).find(|i| (Vec3::from(berths::placed(q, *i).translation) - neck).length() < 0.3).filter(|i| self.whoever_is_in(q.id).iter().all(|o| o.0 != *i)).map(|i| (q.id, i)));
-        let Some((q, i)) = there else { return false };
-        self.put_android(id, Berth::Set(q, i), neck);
-        true
+    /// What holds somebody, in which of its places, and how they are there. A thing is known by its number; but where a house is drawn a little
+    /// otherwise than when that was written down, the numbers move on. Whoever is in something is where they were: so the place goes before the
+    /// number, and they have not noticed anything.
+    pub(super) fn what_holds(&self, id: Id, prop: u32, place: u8, at: Vec3) -> Option<(Prop, u8, glam::Affine3A)> {
+        let here = |q: &Prop, i: u8| self.seat_in(q, i, id).filter(|m| (Vec3::from(m.translation) - at).length() < 0.3);
+        let numbered = self.the_thing(prop, at);
+        if let Some((q, m)) = numbered.as_ref().and_then(|q| here(q, place).map(|m| (q, m))) {
+            return Some((q.clone(), place, m));
+        }
+        let kind = self.soc.p(id).perch.as_ref().and_then(|k| k.kind);
+        let other = kind.and_then(|k| {
+            let v = self.about(at, 2.5, 4.0, |q| q.kind == k);
+            v.into_iter().find_map(|q| (0..berths::sockets(k).max(1) as u8).find_map(|i| here(&q, i).map(|m| (i, m))).map(|(i, m)| (q, i, m)))
+        });
+        other.or_else(|| { let q = numbered?; let m = self.seat_in(&q, place, id)?; Some((q, place, m)) })
     }
     /// What it is for, and is it wanted now?
     fn sees_to(&mut self, id: Id, q: &Prop) {
@@ -825,6 +830,40 @@ mod tests {
     fn at_hour(s: &mut Society, h: f64) {
         let day = (s.clock.t / DAY).floor() * DAY;
         s.clock.t = day + h * HOUR + if day + h * HOUR < s.clock.t { DAY } else { 0.0 };
+    }
+
+    /// The house is drawn a little otherwise than when it was written down who is where: there is one thing more in it, and every later one has moved
+    /// on by one. Whoever is in the till is in the till all the same, and those on the shelf are on the shelf, each in their own place.
+    #[test]
+    fn the_place_goes_before_the_number() {
+        let mut st = room();
+        let board = put_prop(&mut st, p::DOOR_BOARD, Vec3::new(5.5, 65.0, 4.6), 0.0);
+        let till = put_prop(&mut st, p::HEAD_TILL, Vec3::new(4.5, 64.0, 4.5), 0.0);
+        let rack = put_prop(&mut st, p::HEAD_SHELF, Vec3::new(7.0, 64.0, 4.5), 0.0);
+        let mut put = |st: &mut Stage, q: &Prop, i: u8, said: u32| {
+            let id = head(st, Class::ALL[i as usize % 5], Vec3::new(4.5, 64.0, 7.5));
+            let neck: Vec3 = st.seat_in(q, i, id).expect("a place in it").translation.into();
+            st.put_android(id, Berth::Set(said, i), neck);
+            st.soc.p_mut(id).perch_mut().kind = Some(q.kind);
+            if let Some(a) = st.get_mut(id) { a.pos = neck }
+            (id, Berth::Set(q.id, i), neck)
+        };
+        // (each of them written down with the number before)
+        let v = [put(&mut st, &till, 0, board.id), put(&mut st, &rack, 0, till.id), put(&mut st, &rack, 1, till.id)];
+        go_on(&mut st, 5.0);
+        for (id, is, neck) in v {
+            let (d, a) = (st.soc.p(id).droid.as_ref().expect("made").berth, st.get(id).expect("there").pos);
+            assert!(d == is && (a - neck).length() < 0.05, "{d:?} and not {is:?}, {a} and not {neck}");
+        }
+        assert_eq!(st.soc.trade_there(v[0].0), Some(Trade::Till), "nobody can pay there any more");
+        assert_eq!(st.whoever_is_in(rack.id).len(), 2);
+        // and where there is nothing of the kind, there is nothing that holds them
+        let (lost, _, neck) = put(&mut st, &till, 0, 4242);
+        let alone = neck + Vec3::new(0.0, 0.0, 9.0);
+        st.put_android(lost, Berth::Set(4242, 0), alone);
+        if let Some(a) = st.get_mut(lost) { a.pos = alone }
+        go_on(&mut st, 4.0);
+        assert_eq!(st.soc.p(lost).droid.as_ref().map(|d| d.berth), Some(Berth::Free));
     }
 
     /// It is dark. There is somebody in the lamp, and the street is light. By day it is out, and when they have been taken out of it, it is
@@ -963,6 +1002,12 @@ mod tests {
         s.put_android(id, Berth::Set(4242, 0), inside);
         assert!(s.minds_the_till(l) && s.keeps_open(l, s.clock.t) && s.attended(l), "{:?}", s.p(id).at);
         assert_eq!(s.always_there(l), [id]);
+        // and when its hours are over it is shut, with them in it, and one tries the handle in vain
+        let noon = (s.clock.t / DAY).floor() * DAY + 36.0 * HOUR;
+        for k in 0..5 {
+            s.clock.t = noon + k as f64 * DAY + 15.0 * HOUR;
+            assert!(!s.keeps_open(l, s.clock.t) && !s.attended(l) && s.barred(l) && s.minds_the_till(l), "open at {:.0}", s.clock.hour());
+        }
     }
 
     /// Whoever does not know the way asks at the post on the corner, and is told: by whoever is in it.

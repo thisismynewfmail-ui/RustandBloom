@@ -2,7 +2,7 @@
 //!
 //! Saved worlds name some things by their number: the blocks in a wall, what is in
 //! somebody's pockets, the coat on their back, the wires in their head, what a rifle is put
-//! together from. Those tables may be added to **at the end** and nowhere else, and nothing in
+//! together from, the kind of house a shop is in. Those tables may be added to **at the end** and nowhere else, and nothing in
 //! them may be renamed or taken out. The lists in `ledger/` are what they were the last time
 //! anybody promised that, and a test holds them to it.
 //!
@@ -22,6 +22,8 @@ pub fn tables() -> Vec<(&'static str, Vec<String>)> {
     vec![
         ("blocks", BLOCKS.iter().map(|b| own(b.name)).collect()),
         ("furniture", props::DEFS.iter().map(|d| own(d.name)).collect()),
+        // (streets are written down by name, but a firm knows by its number what kind of a house it is in)
+        ("buildings", crate::civ::arch::ARCHES.iter().map(|a| own(a.name)).collect()),
         ("things", THINGS.iter().map(|d| own(d.name)).collect()),
         ("garments", wardrobe::DEFS.iter().map(|d| own(d.id)).collect()),
         ("beasts", beast::KINDS.iter().map(|k| own(k.name)).collect()),

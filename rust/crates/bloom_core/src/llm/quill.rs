@@ -5,7 +5,7 @@
 //! and comes back in their voice. It has to come back with everything in it that matters (`Page::must`), of a length one can
 //! read, and not like anything that has been read before (`judge`); or else the draft stands. It is asked for before anybody
 //! needs it: what lies and hangs near the player, nearest first, while nobody else wants anything (`look_ahead`). What has once been
-//! read is never changed again.
+//! read is never changed again, and what one can see on a wall is what one reads there (`as_it_hangs`).
 
 use super::brain::*;
 use super::wire::{Reply, Turn, Who};
@@ -163,6 +163,14 @@ pub fn judge(draft: &Page, r: &Reply, lib: &Library, k: Key) -> Result<Page, Str
 }
 
 impl Stage {
+    /// Is it out of one of the cities that nobody has found? They have no years there, and have heard of nobody.
+    fn from_within(&self, g: &Page) -> bool {
+        let s = &self.soc;
+        if g.by > PLAYER && (g.by as usize) < s.people.len() {
+            return s.p(g.by).elder;
+        }
+        s.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).is_some_and(|t| s.land.history.places[t.place as usize].kept())
+    }
     /// Whose hand it is, for whoever is to write in it.
     fn hand_of(&self, g: &Page) -> String {
         let s = &self.soc;
@@ -177,7 +185,8 @@ impl Stage {
         }
         let town = s.land.town_at(self.you.pos.x as i32, self.you.pos.z as i32).map_or(0, |t| t.place);
         let c = s.land.history.places[town as usize].culture.min(8);
-        let own = s.land.history.lore.people(c).map_or(String::new(), |x| x.brief());
+        // (the houses there are built in the way of one of the nine peoples, and that is all they have of them)
+        let (people, own) = if self.from_within(g) { ("a city that nobody knows of", String::new()) } else { (PEOPLES[c as usize], s.land.history.lore.people(c).map_or(String::new(), |x| x.brief())) };
         let hand = match g.paper {
             _ if !g.hand.is_empty() => g.hand.as_str(),
             Paper::Stone => "the mason who cuts the stones in the graveyard, and is paid by the letter",
@@ -186,7 +195,7 @@ impl Stage {
             Paper::Board => "the teacher, five minutes before the children come in",
             _ => "somebody who did not sign",
         };
-        format!("You are the hand of {hand}, of {}. {own}", PEOPLES[c as usize])
+        format!("You are the hand of {hand}, of {people}. {own}")
     }
 
     /// Have this said better, if there is anybody to ask and it has not been asked.
@@ -197,9 +206,13 @@ impl Stage {
         let (least, most) = length(g);
         let what = self.soc.leaves.iter().find(|l| LEAF + l.id == k.0).map_or(g.paper.kind(), |l| l.why.text());
         let before: Vec<String> = self.brain.library.kept.iter().rev().filter(|x| x.1.told && x.1.paper == g.paper).take(5).map(|x| x.1.text.chars().take(60).collect::<String>().replace('\n', " ")).collect();
+        let world = if self.from_within(g) {
+            "This is from a city of black stone in the wild, older than years, which its people keep swept for whoever built it. Nobody has ever gone out by the gate. They count no years there, and have never heard of machines or of any other people.".to_string()
+        } else {
+            format!("It is the year {}. Machines come at night and count people. Nobody knows where the nine peoples came from.", self.soc.clock.year())
+        };
         let sys = format!(
-            "You are the many hands that write what people read in a dark, strange, pastoral world. It is the year {}. Machines come at night and count people. Nobody knows where the nine peoples came from.\n\n{}\n\nWrite plainly and particularly, a little sideways, as a real person of that trade and age would: no purple, no lists of three, no moral at the end. Nothing explicit. Never mention games, players or models. No markdown.",
-            self.soc.clock.year(),
+            "You are the many hands that write what people read in a dark, strange, pastoral world. {world}\n\n{}\n\nWrite plainly and particularly, a little sideways, as a real person of that trade and age would: no purple, no lists of three, no moral at the end. Nothing explicit. Never mention games, players or models. No markdown.",
             self.hand_of(g)
         );
         let must = if g.must.is_empty() { String::new() } else { format!(" These have to stand in it exactly as they are: {}.", g.must.join("; ")) };
@@ -246,8 +259,27 @@ impl Stage {
     pub fn page_due(&self, seed: u32, kind: u16) -> bool {
         !self.brain.library.read.contains(&(seed, kind)) && self.brain.writing((seed, kind))
     }
+    /// What hangs on a wall has been read from across the street, as much of it as one can see from there. So whoever opens it, or takes
+    /// it down, has those words, and not what somebody has thought of since; and it goes on saying so.
+    fn as_it_hangs(&mut self, q: &Prop) {
+        // (of an inscription one sees no more than how it is headed, and that stays what it is, whoever says the rest of it better: `judge`)
+        let Some(u) = self.papers.get(&q.id).filter(|u| !u.label.is_empty() && !u.page.told && !u.page.paper.fleeting() && u.page.paper != Paper::Plaque) else { return };
+        let (k, g) = ((q.seed, q.kind), u.page.clone());
+        // (and better words that look the same from the street are welcome)
+        if self.brain.library.get(k).is_some_and(|b| b.told && b.glance() == u.label) {
+            return;
+        }
+        if self.soc.leaf_of(q.seed, q.kind).is_some() {
+            if let Some(l) = self.soc.leaves.iter_mut().find(|l| LEAF + l.id == q.seed) {
+                l.page = g.clone();
+            }
+        }
+        self.brain.library.keep(k, g);
+        self.brain.library.read.insert(k);
+    }
     /// Somebody opens it. If better words are on their way and will not be long, it says so (`key`).
     pub fn open_page(&mut self, q: &Prop) -> Then {
+        self.as_it_hangs(q);
         let g = self.written_on(q);
         let k = (q.seed, q.kind);
         if self.brain.pace < 7.0 {
@@ -353,6 +385,7 @@ impl Stage {
     /// Hand a written thing its words, so that it keeps them wherever it is carried.
     pub fn bind_text(&mut self, s: &mut crate::life::item::Stack, q: &Prop) {
         if s.text.is_none() && s.n == 1 && Paper::of(q.kind).is_some() {
+            self.as_it_hangs(q);
             s.text = Some(self.written_on(q).bound());
         }
     }
@@ -379,7 +412,7 @@ impl Paper {
         match self {
             Paper::Letter => "a private letter that lies about", Paper::Diary => "a few days of a diary", Paper::Note => "a note pinned to a door", Paper::Poster => "a bill on a wall", Paper::News => "today's edition of a small-town newspaper", Paper::Recipe => "a recipe on a card",
             Paper::Notebook => "an explorer's notebook, kept from day to day", Paper::Ship => "a ship's papers and log", Paper::Chart => "directions to something, and a drawn map",
-            Paper::Stone => "what is cut on a gravestone, name and years first, and then a line or two", Paper::Plaque => "an inscription, cut into a wall for everybody", Paper::Scrawl => "something scrawled on a wall in the night, in soot or chalk", Paper::Board => "what is on the blackboard of a school",
+            Paper::Stone => "what is cut on a gravestone, the name first, with the years where there are any, and then a line or two", Paper::Plaque => "an inscription, cut into a wall for everybody", Paper::Scrawl => "something scrawled on a wall in the night, in soot or chalk", Paper::Board => "what is on the blackboard of a school",
             _ => "two or three pages of a book",
         }
     }
@@ -467,8 +500,13 @@ mod tests {
             }
         }
         assert!(held > 60, "{held} of 116 have a name or a year in them");
+        // (and once more in a city that nobody has found)
+        let q = st.soc.land.history.places.iter().find(|p| p.kept()).expect("a city that was never empty").clone();
+        st.you.pos = glam::Vec3::new(q.x as f32, 70.0, q.z as f32);
+        let g = st.fresh(&Prop { id: 9, kind: p::BLACKBOARD, pos: st.you.pos.into(), yaw: 0.0, culture: 0, tier: 1, seed: 7, fill: 1.0, owner: 0 });
+        assert!(st.have_told((7, p::BLACKBOARD), &g), "nobody is asked there");
         let from = Instant::now();
-        while heard.lock().expect("log").len() < 8 && from.elapsed().as_secs() < 8 {
+        while heard.lock().expect("log").len() < 9 && from.elapsed().as_secs() < 8 {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let h: Vec<String> = heard.lock().expect("log").iter().map(|x| x.1.to_string()).collect();
@@ -476,6 +514,12 @@ mod tests {
             assert!(h.iter().any(|b| b.contains(x) && b.contains("Give only the words that stand there")), "{x}");
         }
         assert!(h.iter().any(|b| b.contains("These have to stand in it exactly as they are")));
+        // whoever writes there is none of the nine peoples, and has heard of nobody
+        let b = h.iter().find(|b| b.contains("a city that nobody knows of")).expect("whose hand it is");
+        for x in PEOPLES.iter().map(|x| x.trim_start_matches("the ")).chain(["nine peoples", "It is the year", "Machines come"]) {
+            assert!(!b.contains(x), "they have heard of {x}: {b}");
+        }
+        assert!(h.iter().filter(|b| b.contains("nine peoples") && b.contains("It is the year")).count() == 8, "and everybody else has");
     }
 
     /// Before anybody needs it, it is asked for; what comes back is what one reads, and goes on being that.

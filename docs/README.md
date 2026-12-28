@@ -50,6 +50,7 @@ For anybody adding to Rust & Bloom, in any order they like. To play the game, re
 
 **The world**
 [blocks, land, light and weather](systems/world.md) ·
+[what a picture costs](systems/speed.md) ·
 [peoples, towns and buildings](systems/towns.md) ·
 [what is remembered](systems/lore.md) ·
 [how each people dresses a wall](systems/facades.md) ·

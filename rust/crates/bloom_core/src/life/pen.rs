@@ -344,8 +344,9 @@ impl<'a> Desk<'a> {
         let c = self.s.clock;
         let family = self.born(move |q| q.adult(&c)).0.map_or_else(|| names::family(self.c, &mut self.r).to_string(), |i| self.s.p(i).family.clone());
         let male = self.r.chance(0.5);
-        let given = names::given(self.c, male, &mut self.r);
-        let since = self.s.land.history.places[self.place as usize].founded.max(30);
+        let q = &self.s.land.history.places[self.place as usize];
+        let given = if q.kept() { names::elder(male, &mut self.r) } else { names::given(self.c, male, &mut self.r) };
+        let since = q.founded.max(30);
         let died = self.r.int((since + 20).min(NOW - 3) as i32, NOW as i32 - 1) as i64;
         let age = self.r.int(19, 81) as i64;
         (names::full(self.c, given, &family), given.to_string(), (died - age).max(1), died)
@@ -778,6 +779,17 @@ impl<'a> Desk<'a> {
         }
         // (of those who were made there is nothing to lay under one; and nobody else's stone is moved for them)
         let gone: Vec<&Person> = s.people.iter().skip(2).filter(|a| !a.alive() && !a.made() && a.town == self.place).collect();
+        if q.kept() {
+            // (they count no years, and have nothing over their dead from any of the nine peoples. One stone in a few is over somebody whom
+            // one could have known, and the others are older than anybody can say)
+            let name = match gone.get(seed as usize % (gone.len() + 5)) {
+                Some(a) => a.name(),
+                None => { let male = self.r.chance(0.5); names::full(self.c, names::elder(male, &mut self.r), names::elder_house(&mut self.r)) }
+            };
+            let one = self.say(inkwell::KEPT_STONES, &[]);
+            let g = self.page(Paper::Stone, name.clone(), format!("{name}\n\n{one}"));
+            return self.held(g, &[&name]);
+        }
         let c = &s.clock;
         let text = |d: &mut Desk, name: &str, given: &str, trade: &str, from: i64, to: i64, cause: &str, who: &str| {
             let one = if d.r.chance(0.7) { d.say(inkwell::epitaph(d.c), &[]) } else { d.say(inkwell::EPITAPH, &[("given", given), ("cause", cause), ("who", who)]) };
@@ -811,8 +823,11 @@ impl<'a> Desk<'a> {
         let l = &self.s.land.history.lore;
         let here = self.here().to_string();
         // in a ruin it is what the ruin has to say
-        if let Some(k) = l.secret_of(self.place).filter(|_| self.s.land.history.places[self.place as usize].ended.is_some()) {
-            let p = self.page(Paper::Plaque, format!("At {here}"), format!("{}\n\n(It has been cut by several people, one after the other, and the last of them was in a hurry.)", k.truth));
+        let q = &self.s.land.history.places[self.place as usize];
+        if let Some(k) = l.secret_of(self.place).filter(|_| q.ended.is_some()) {
+            // (where somebody still lives, nobody was in a hurry)
+            let text = if q.kept() { k.truth.clone() } else { format!("{}\n\n(It has been cut by several people, one after the other, and the last of them was in a hurry.)", k.truth) };
+            let p = self.page(Paper::Plaque, format!("At {here}"), text);
             return self.clued(p, k);
         }
         let souls: Vec<&Soul> = l.souls_of(self.place).filter(|s| s.fame != Fame::Crime).collect();
@@ -1227,7 +1242,6 @@ impl Stage {
                 let (here, round) = (self.soc.address(q.pos, 12.0), self.round_about(me, 4).join("\n"));
                 d.page(Paper::Post, if q.kind == p::HEAD_KIOSK { "The map on the post" } else { "The signpost" }, if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })
             }
-            p::OLD_PAPERS => d.old_papers(q.seed),
             p::DATA_SLATE => {
                 let s = &self.soc;
                 // (those who were made are not residents, to whoever keeps the list)
@@ -1236,6 +1250,7 @@ impl Stage {
                 d.page(Paper::Slate, "A slate, unlocked", text)
             }
             _ if self.soc.land.history.places[d.place as usize].kept() && d.kept_words(Paper::of(q.kind).unwrap_or_default()) => d.from_the_house(Paper::of(q.kind).unwrap_or_default(), q.seed),
+            p::OLD_PAPERS => d.old_papers(q.seed),
             _ => match Paper::of(q.kind).unwrap_or_default() {
                 Paper::Letter => d.stray_letter(q.seed),
                 Paper::Diary => d.diary(),
@@ -1384,6 +1399,29 @@ mod tests {
         let at = [q.x as f32, 70.0, q.z as f32];
         let name = st.soc.p(id).name();
         assert!((0..40).any(|s| { let g = st.compose(&lying(p::TOMBSTONE, at, s)); g.title == name && g.text.contains(&name) }), "{name} has no stone");
+        // ---- in a city that is older than years there are none on the stones, nor anybody's name from anywhere else
+        let mut r = Rng::new(3);
+        let own: HashSet<&str> = (0..600).flat_map(|_| [names::elder(true, &mut r), names::elder(false, &mut r), names::elder_house(&mut r)]).collect();
+        let q = st.soc.land.history.places.iter().find(|p| p.kept()).expect("a city that was never empty").clone();
+        let stones = |st: &Stage| -> Vec<Page> { (0..40).map(|s| st.compose(&lying(p::TOMBSTONE, [q.x as f32, 70.0, q.z as f32], s))).collect() };
+        let v = stones(&st);
+        for g in &v {
+            assert!(whole(&g.text) && g.text.starts_with(&g.title) && g.title.split(' ').all(|w| own.contains(w)) && !g.text.contains(|c: char| c.is_ascii_digit()) && g.must == [g.title.clone()], "{g:?}");
+        }
+        eprintln!("{}", v.iter().take(5).map(|g| g.text.replace('\n', " / ")).collect::<Vec<_>>().join("\n"));
+        assert!(v.iter().map(|g| &g.text).collect::<HashSet<_>>().len() > 20, "it is the same stone again and again");
+        // (nor are there any in a bundle of old papers; and whoever a dish is from was one of them)
+        let others: HashSet<&str> = (0..600).flat_map(|_| [names::given(q.culture, true, &mut r), names::given(q.culture, false, &mut r)]).collect();
+        for s in 0..40 {
+            let [old, dish] = [p::OLD_PAPERS, p::RECIPE_CARD].map(|k| st.compose(&lying(k, [q.x as f32, 70.0, q.z as f32], s)));
+            assert!(whole(&old.text) && !old.text.contains(|c: char| c.is_ascii_digit()), "{old:?}");
+            assert!(!dish.text.split(|c: char| !c.is_alphabetic()).any(|w| others.contains(w)), "{dish:?}");
+        }
+        // (and whoever dies there has one like the others)
+        let id = st.soc.towns[q.id as usize].folk[0];
+        st.soc.die(id, "an ordinary evening", 0);
+        let (name, v) = (st.soc.p(id).name(), stones(&st));
+        assert!(v.iter().any(|g| g.title == name) && v.iter().any(|g| g.title != name) && v.iter().all(|g| !g.text.contains(|c: char| c.is_ascii_digit())), "{name}: {:?}", v.iter().map(|g| &g.title).collect::<Vec<_>>());
     }
 
     /// What is written about a day or an hour is what is so: the calendar people really keep, and the hours the door really keeps.

@@ -4,6 +4,8 @@ extends Node
 signal changed
 
 const PATH := "user://prefs.json"
+## The picture has been made anew so many times: what was chosen for how much of it is to be drawn was chosen for another one.
+const PICTURE := 2
 
 ## Every command and its two keys. Mouse buttons are written "mouse1" and so on.
 const COMMANDS := [
@@ -25,7 +27,7 @@ const COMMANDS := [
 const SHARED := [["vitals", "chase"], ["people", "capsule"]]
 
 var v := {
-	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 9, "finery": 2, "shadows": 120.0, "folk": 120, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
+	"fov": 90.0, "sensitivity": 0.30, "invert": false, "view": 8, "finery": 2, "shadows": 80.0, "folk": 120, "smooth": true, "bob": 0.7, "sway": true, "blood": 1.0, "ui": 1.0,
 	"vsync": true, "fullscreen": false, "scale": 1.0, "master": 0.8, "voices": 0.8, "world": 0.9, "music": 0.5, "subtitles": true, "bubbles": true, "names": true, "crosshair": true, "vitals": true, "minimap": true,
 	"flicker": 1.0,  # how much there may be of flashes, and of whatever jumps about on the picture
 	"bright_night": false, "aging": true, "stop_aging": 0, "season": -1, "day": 40.0, "hold_crouch": true, "auto_jump": false,
@@ -45,8 +47,9 @@ func _ready() -> void:
 	if FileAccess.file_exists(PATH):
 		var d = JSON.parse_string(FileAccess.get_file_as_string(PATH))
 		if d is Dictionary:
+			var stale: bool = int(d.get("picture", 1)) < PICTURE
 			for k in d.get("v", {}):
-				if v.has(k):
+				if v.has(k) and not (stale and k in ["view", "finery", "shadows", "scale"]):
 					v[k] = d["v"][k]
 			for k in d.get("keys", {}):
 				if keys.has(k) and d["keys"][k] is Array and d["keys"][k].size() == 2:
@@ -65,7 +68,7 @@ func save() -> void:
 		return
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"v": v, "keys": keys}, "\t"))
+		f.store_string(JSON.stringify({"v": v, "keys": keys, "picture": PICTURE}, "\t"))
 
 
 func put(k: String, x: Variant) -> void:
@@ -149,7 +152,6 @@ func apply() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v["vsync"] else DisplayServer.VSYNC_DISABLED)
 	if OS.get_cmdline_user_args().is_empty():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v["fullscreen"] else DisplayServer.WINDOW_MODE_WINDOWED)
-	get_viewport().scaling_3d_scale = clampf(v["scale"], 0.5, 1.5)
 	get_window().content_scale_factor = clampf(v["ui"], 0.7, 1.0)
 	for b in [["Master", "master"], ["Voices", "voices"], ["World", "world"], ["Music", "music"]]:
 		var i := AudioServer.get_bus_index(b[0])

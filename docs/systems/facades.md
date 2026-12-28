@@ -64,6 +64,10 @@ storeys gets one twice the size. Anything on a wall or on the ground is asked fo
 whatever would stand before a door or a window, or outside the plot; things on the roof ask `perch`. The random numbers
 are a copy, so that a new badge does not move the furniture of old towns.
 
+A structure that only one people builds has none of this, unless it asks. If it stands in for a common kind
+(`own-structures.md`), `Work::badge` hangs the picture of that kind on a front that was drawn by hand, in the frame of the
+people or cut to its outline (`badge::hang`), and a house built inside `Work::known` is dressed as that kind is.
+
 ### Adding an emblem
 
 1. Draw it in `SHEET`, under its name: 3 to 11 wide and 4 to 9 high, five or six for a shop, more only for a hall. Rows

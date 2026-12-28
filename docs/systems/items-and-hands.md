@@ -12,9 +12,9 @@ One number names any item: blocks keep their own, furniture is 1000 and up, thin
 are what is saved: [the ledger](../SAVES.md).
 
 A `Stack` is some of one thing: how many, its grade (1 fine to 5 ruined), `data` (rounds in a gun, fill of a cup, seed of a
-flower, whose neck a collar is round), a garment, words written on it, and whose it was before it was stolen; or a part of an
-[android](androids.md) (`lump`), which is one in particular, like a weapon. A stack that
-is `locked` cannot leave the bag.
+flower, what a sapling was bred from, how much better a bench has been made, whose neck a collar is round), a garment, words written
+on it, and whose it was before it was stolen; or a part of an [android](androids.md) (`lump`), which is one in particular, like a weapon. A
+stack that is `locked` cannot leave the bag.
 
 A block remembers how it has been cut (`cut`, by the numbers of `FORMS` in `life/hands.rs`): a sheet that lined a wall comes off as a
 sheet, is a sheet in the bag, in the hand and on the ground (`Stack::look`), and goes back on the wall it is pressed against. Two of
@@ -27,6 +27,9 @@ and leaves a `Then` for the interface (open a box, sit, sleep, read). `place` in
 use what is in the hand on what is under the crosshair. What furniture and goods are for, with a verb or in the hand, is
 `life/handle.rs`: [props](props.md).
 
+A bench that is taller than its cell is met at its own boards (`first_board`), and not at the air between them: one speaks to whoever minds
+a stall over the counter. What grows in the sea is met by the hand too, though a look goes through it.
+
 **What is marked, and how.** Masonry has its edges drawn, just as it is cut and joined (`block::edges`, `aim_frame`). Whatever hangs on
 it, stands on it or can be used is a thing (`block::apart`) and has corners of light round the room it really takes up (`Stage::extent`), like
 furniture; nothing has both. No edges are drawn for a cell that furniture stands in or before (`Stage::crowded`): they would run right through it.
@@ -37,8 +40,22 @@ What can be done with it is on the strip under the compass, the first two verbs 
 **Breaking.** Everything gives to whoever keeps at it, with bare hands if need be: `dig` in the bridge, `Stage::holds_out` and `Stage::undo`
 in `life/wreck.rs`. What a thing is made of, and how much of that there is, is read off its own faces; so a new thing can be broken,
 sounds right and leaves something behind without anybody writing that down. A new texture has to be put to its material in
-`wreck::stuff`: a test says so. What was in it falls out, what stood on it comes down. A single blow is `Stage::knock`. A weapon does its
-work blow by blow, each for as much as it takes to strike (`worked` in `bloom_godot/src/trigger.rs`).
+`wreck::stuff`: a test says so. What was in it falls out whether anybody had looked into it or not (`Stage::emptied`), what stood on it
+comes down. A single blow is `Stage::knock`. A weapon does its work blow by blow, each for as much as it takes to strike (`worked` in
+`bloom_godot/src/trigger.rs`). What is there to be hit, a punchbag or an archery target, takes a blow as practice (`Stage::absorbs`): whoever
+wants it in pieces keeps the button down, or gathers behind the blow.
+
+**Taking away.** It is no different when a thing is picked up: what was in it is on the floor (`emptied`), what stood on it comes down
+(`tumble`), whoever sat on it is on their feet (`unseat`). When the floor goes from under it (`let_down`) it comes down to the next one
+with all that is in it. What is special about it goes into the bag and out again with it (`bagged`, `build_with`): a stand that somebody has
+taken the coat off is bare wherever it is set down.
+
+**What the right button does** with a thing that is used and not laid (`place` in `play.rs`). The rod throws its line out where there is
+water enough and brings it in again (`Stage::angle` in `life/water.rs`): somebody bites after a while, sooner at dusk and where fish
+can be seen, and whoever strikes in time has it; it is one of those that swam there, and swims there no longer. The compass says which
+way one is looking and where the nearest place is that one has heard of (`by_compass`). Needle and thread sew up what one has on, the
+worst first (`sew_up`), and the thread is gone. A press held down counts as one, except for blocks, seed and the hoe, which go on for
+as long as the button is down (`on` in `_hands`, `godot/scripts/player.gd`).
 
 ## Lying about
 
@@ -53,7 +70,7 @@ Thirty-six places (`BAG`), of which the first nine are the belt (`BELT`). In the
 
 | | |
 |---|---|
-| shift and a press | a stack goes across at once, to the open box or out of it (`send_item`) |
+| shift and a press | a stack goes across at once, to the open box or out of it (`send_item`), onto a pile of its like or into an empty place (`Bag::place_for`) |
 | the right button | half of it |
 | twice | the obvious thing (`use_from`): eat, treat oneself, put on, read, open the map; or take it in the hand |
 | outside the window | it is thrown out |
@@ -87,12 +104,14 @@ been fired once can be filled again.
 
 ## Do not
 
-* move a `Stack` by hand between two places. `shift`, `give`, `drop_at` and `deal` keep theft, weight and locks straight.
+* move a `Stack` by hand between two places. `shift`, `give`, `drop_at` and `deal` keep theft, weight and locks straight, and whatever is not
+  for children away from them; `shift` in both directions, for what has to make room goes somewhere as well.
 
 ## Tests
 
 `cargo test -p bloom_core -- life::item life::hands life::wreck world::block`: a bag can be put in order; a weapon lies where it
 fell and is not litter, is made and mended, and goes into somebody's hands; everything there is can be broken, and leaves something
-behind. The collar is tested in `life::leash`, a bench in a room of one's own in `life::rooms`, an errand from the board in
+behind; whatever was in a thing, on it or sitting on it when it is broken, picked up or let down is seen to; and what one stack pushes out
+of its place is looked at as closely as the stack. The collar is tested in `life::leash`, a bench in a room of one's own in `life::rooms`, an errand from the board in
 `life::board`. In the game, `drill=things,wreck,pack,frames`. The rest is only tried by the clumsy player of
 [the tests](../TESTING.md), who presses everything.

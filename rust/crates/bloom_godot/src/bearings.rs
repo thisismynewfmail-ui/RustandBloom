@@ -177,7 +177,8 @@ impl BloomWorld {
                 let who = if f.by > PLAYER { s.p(f.by).given.clone() } else { "somebody".into() };
                 add(kind, [f.at[0] as f32, f.at[2] as f32], &bloom_core::life::talk::cap(&f.what), format!("{who} came upon it, {} ago.", days((s.clock.t - f.t) / 1440.0)));
             }
-            for c in &s.camps {
+            // (what is left of a fire is remembered for some days, by those who go looking for people)
+            for c in s.camps.iter().filter(|c| s.clock.t < c.until) {
                 let home = s.treks.iter().find(|t| t.id == c.trek).map(|t| t.home);
                 if st.creative || home.is_some_and(|h| s.bearings.of(h) >= Ken::Told) {
                     add("camp", [c.at[0], c.at[2]], "A camp", format!("{} of them round a fire.", c.n));
@@ -217,7 +218,7 @@ impl BloomWorld {
                 let h = &s.land.history.places[t.home as usize];
                 let path: PackedVector2Array = t.path.iter().rev().take(26).rev().map(|c| Vector2::new(c.0 as f32 * 32.0 + 16.0, c.1 as f32 * 32.0 + 16.0)).collect::<Vec<_>>().into();
                 let who: Vec<&str> = t.who.iter().filter(|i| **i != t.lead).map(|i: &Id| s.p(*i).given.as_str()).collect();
-                let doing = match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "on the way home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped for the night", Leg::Fall => "in among the houses, with blackened faces" };
+                let doing = match t.leg { Leg::Pack => "packing", Leg::Walk => if t.back { "on the way home" } else { "walking" }, Leg::Look => "looking at something", Leg::Rest => "resting their feet", Leg::Camp => "camped for the night", Leg::Fall => if s.clock.is_night() { "in among the houses, with blackened faces" } else { "in among the houses, with their hands in the tills" } };
                 let note = format!("Of {}, {}. {doing}{}.", h.name, t.aim.text(s), if who.is_empty() { String::new() } else { format!(", with {}", who.join(", ")) });
                 v.push(&vdict! { "kind" => "party", "id" => t.id as i64, "who" => t.lead as i64, "at" => Vector3::new(p[0], p[1], p[2]), "name" => s.p(t.lead).given.as_str(), "more" => who.len() as i64, "culture" => h.culture as i64, "tone" => realm_colour(h.culture), "note" => bloom_core::life::talk::cap(&note).as_str(), "path" => &path }.to_variant());
             }
@@ -240,7 +241,7 @@ impl BloomWorld {
             }
             for b in st.herd.iter().filter(|b| b.alive()) {
                 let q = b.kind();
-                let (kind, note) = if b.owner == PLAYER { ("tame", "Yours.") } else if q.machine { ("machine", "Keep away from it.") } else if q.size[1] > 0.55 { ("herd", "") } else { continue };
+                let (kind, note) = if b.owner == PLAYER { ("tame", "Yours.") } else if q.machine { ("machine", "Keep away from it.") } else if q.size[1] > 0.55 && b.owner == 0 && b.pen == 0.0 && b.hitch == 0 { ("herd", "") } else { continue };
                 v.push(&vdict! { "kind" => kind, "id" => b.id as i64, "who" => 0, "at" => conv::v3(b.pos), "name" => q.name, "more" => 0, "tone" => if q.machine { realm_colour(9) } else { Color::from_rgb(0.86, 0.80, 0.58) }, "note" => note }.to_variant());
             }
             for id in s.fleet.of(PLAYER) {
@@ -279,7 +280,7 @@ impl BloomWorld {
         let Some(t) = self.land.as_ref().and_then(|l| l.towns.get(id as usize)) else { return VarDictionary::new() };
         let (mut houses, mut names, mut signs) = (PackedFloat32Array::new(), PackedStringArray::new(), PackedStringArray::new());
         let called: Vec<String> = self.stage(|st| (0..t.lots.len()).map(|i| st.soc.lots.get(&(t.place, i as u16)).map_or(String::new(), |f| f.name.clone())).collect()).unwrap_or_default();
-        for (i, l) in t.lots.iter().enumerate().filter(|l| l.1.plot == 0) {
+        for (i, l) in t.lots.iter().enumerate().filter(|l| self.land.as_ref().is_some_and(|q| q.stands((t.place, l.0 as u16)))) {
             let (w, d) = l.stand.span();
             for v in [l.stand.x as f32, l.stand.z as f32, w as f32, d as f32] {
                 houses.push(v);
@@ -287,7 +288,7 @@ impl BloomWorld {
             let a = l.arch();
             let n = called.get(i).filter(|n| !n.is_empty()).map_or_else(|| a.name.to_string(), |n| format!("{n}, {}", a.name));
             names.push(&GString::from(&n));
-            signs.push(bloom_core::civ::arch::house_sign(l.order.arch));
+            signs.push(bloom_core::civ::arch::house_sign(l.order.works_as()));
         }
         let streets: PackedFloat32Array = t.streets.iter().flat_map(|s| [s.a[0], s.a[1], s.b[0], s.b[1], s.half * 2.0]).collect::<Vec<_>>().into();
         // each neighbourhood about the middle of its share, and each street along its longest stretch
@@ -346,7 +347,7 @@ impl BloomWorld {
             if st.soc.truths.contains(&id) { Some(vec![k.truth.clone()]) } else if st.soc.clues.contains(&id) { Some(vec![format!("{} Something may still lie {}.", k.clue, k.spot)]) } else { None }
         }).flatten().unwrap_or_default();
         let secret = list(secret);
-        let folk: PackedStringArray = w.peoples.iter().filter(|q| q.culture == p.culture).flat_map(|q| q.lines()).map(|s| GString::from(&s)).collect::<Vec<_>>().into();
+        let folk = list(bearings::folklore(&l.history, id));
         vdict! { "past" => &past, "news" => &news, "said" => &said, "folk" => &folk, "began" => &began, "souls" => &souls, "bonds" => &bonds, "secret" => &secret, "ruler" => l.history.ruler(p.culture) }
     }
 

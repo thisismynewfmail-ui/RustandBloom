@@ -18,7 +18,8 @@ Everything works without one. With one:
 * **It writes the lore** while the world is made ([what is remembered](lore.md)).
 
 Nobody waits. A question goes out on a thread, life goes on, and the answer is used when it comes (`digest`, `hear_mind`);
-if it does not come, they say what they would have said, and do what they would have done.
+if it does not come, they say what they would have said, and do what they would have done. What still waits its turn when the
+model is switched off has not been asked, and can be another time (`Brain::set`).
 
 ## What they are told
 

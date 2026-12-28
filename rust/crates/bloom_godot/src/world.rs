@@ -1,5 +1,6 @@
 //! `BloomWorld`: the running game, as the engine sees it.
 
+use crate::laps::lap;
 use crate::cast::Cast;
 use crate::conv;
 use crate::sim::Sim;
@@ -25,6 +26,10 @@ use godot::classes::{ResourceLoader, Shader, ShaderMaterial};
 use godot::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Arc;
+
+type Kept = (std::sync::Weak<Sim>, std::sync::Weak<Land>, std::sync::Weak<Store>);
+/// Every world there has been since the game was started.
+static WORLDS: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
 
 #[derive(GodotClass)]
 #[class(init, base=Node3D)]
@@ -57,7 +62,7 @@ pub struct BloomWorld {
     enough: Arc<AtomicBool>,
     pub engines: crate::herd::Engines,
     /// parts of buildings that turn
-    movers: crate::movers::Movers,
+    pub(crate) movers: crate::movers::Movers,
     pub yard: crate::carts::Yard,
     /// maps being drawn
     pub charts: crate::bearings::Charts,
@@ -76,6 +81,9 @@ pub struct BloomWorld {
     pub news: Vec<Event>,
     pub play: crate::play::Play,
     pub last_aim: Option<VarDictionary>,
+    /// and what stood on the compass and in the canister
+    pub last_marks: Option<VarArray>,
+    pub last_kept: Option<VarArray>,
     making: Option<std::thread::JoinHandle<Result<Fresh, String>>>,
     /// why the last world could not be made or opened
     trouble: String,
@@ -132,7 +140,7 @@ impl BloomWorld {
             .map(|a| {
                 let t = arch::ARCHES[a as usize].tier;
                 let tier = int("tier").map_or((t.0 + t.1 + 1) / 2, |v| (v as u8).clamp(t.0, t.1));
-                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8, wear: int("wear").unwrap_or(0) as u8 }
+                Order { arch: a, culture, tier, seed: int("vary").unwrap_or(1) as u64 * 7919 + a as u64, attached: [false; 4], w: 0, d: 0, look: int("look").unwrap_or(0) as u8, wear: int("wear").unwrap_or(0) as u8, fit: None }
             })
             .collect();
         // somewhere green and dry near the middle
@@ -150,7 +158,7 @@ impl BloomWorld {
                 let (w, d) = s.span();
                 let h = p.plan.bulk.iter().map(|b| b.hi[1]).max().unwrap_or(5);
                 (
-                    arch::title(p.plan.order.arch, culture).to_string(),
+                    arch::title(p.plan.order.works_as(), culture).to_string(),
                     Vector3::new(s.x as f32 + w as f32 * 0.5, y as f32 + 1.0, s.z as f32 + d as f32 * 0.5),
                     Vector3::new(w as f32, h as f32, d as f32),
                     // and what is inside it, room by room
@@ -177,6 +185,8 @@ impl BloomWorld {
 impl BloomWorld {
     /// Hand the finished world to the renderer.
     fn raise(&mut self, f: Fresh) {
+        // (of the world before this one)
+        bloom_core::crew::sweep();
         let opts = self.opts.clone();
         let int = |k: &str, d: i64| opts.get(k).and_then(|v| v.try_to::<i64>().ok()).unwrap_or(d);
         let map = f.map;
@@ -187,6 +197,7 @@ impl BloomWorld {
             }
             None => (None, Arc::default()),
         };
+        let kept = store.clone();
         let mut over = self.exhibit(&opts, &map);
         if over.is_none() {
             self.land = f.land.clone();
@@ -201,14 +212,11 @@ impl BloomWorld {
             let mut t = terrain.bind_mut();
             t.start(mats.clone(), far, int("view", 9) as i32, Arc::new(Generator { map: map.clone(), over }), store.clone());
         }
-        let (tiles, relief) = (BloomTerrain::textures(), BloomTerrain::reliefs());
+        let tiles = BloomTerrain::textures();
         let climate = terrain.bind().climate();
         for mut m in mats {
             if let Some(t) = &tiles {
                 m.set_shader_parameter("tiles", &t.to_variant());
-            }
-            if let Some(t) = &relief {
-                m.set_shader_parameter("relief", &t.to_variant());
             }
             if let Some(c) = &climate {
                 m.set_shader_parameter("climate", &c.to_variant());
@@ -230,6 +238,9 @@ impl BloomWorld {
             self.sim = Some(Sim::start(st));
             self.cast = Some(Cast::new());
         }
+        // (so that somebody can ask one day whether a world that has been put away is really gone)
+        let weak = |s: &Option<Arc<Sim>>| s.as_ref().map(Arc::downgrade).unwrap_or_default();
+        WORLDS.lock().push((weak(&self.sim), self.land.as_ref().map(Arc::downgrade).unwrap_or_default(), Arc::downgrade(&kept)));
         self.terrain = Some(terrain);
         self.sky = Some(sky);
         self.roof_age = 99.0;
@@ -251,7 +262,7 @@ impl BloomWorld {
                 if far > 130.0 || !l.geared || !land.stands((t.place, li as u16)) {
                     continue;
                 }
-                let p = land.raise(t.place, li as u16);
+                let Some(p) = land.at_hand(t.place, li as u16) else { continue };
                 for (k, m) in p.plan.c.marks.iter().enumerate() {
                     if let MarkKind::Machine(n) = m.kind {
                         let (x, z) = l.stand.point(m.at.0 as f32 + 0.5, m.at.2 as f32 + 0.5);
@@ -306,15 +317,15 @@ impl BloomWorld {
         if let (None, Some(t)) = (&self.sim, &self.terrain) {
             let (store, night) = (t.bind().store.clone(), self.clock.is_night() as u8 as f32);
             let mut me: Gd<Node3D> = self.base().clone().upcast();
-            self.herd.show(dt, conv::g3(cam), &mut me, &store, false);
+            self.herd.show(dt, conv::g3(cam), conv::g3(look), &mut me, &store, false);
             self.yard.exhibit(&store, conv::g3(cam));
             for _ in 0..24 {
                 self.yard.show(dt / 24.0, conv::g3(cam), night, &mut me, &store, false);
             }
         }
-        let (Some(sim), Some(terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
+        let (Some(sim), Some(mut terrain)) = (self.sim.clone(), self.terrain.clone()) else { return };
         let Some(mut cast) = self.cast.take() else { return };
-        let mut fresh = vec![];
+        let (mut fresh, mut ground, mut pieces) = (vec![], Default::default(), Default::default());
         {
             let mut o = sim.out.lock();
             if o.seq != self.heard {
@@ -326,6 +337,7 @@ impl BloomWorld {
                     cast.order(id, key, look);
                 }
                 fresh = std::mem::take(&mut o.events);
+                (ground, pieces) = (std::mem::take(&mut o.ground), std::mem::take(&mut o.pieces));
                 let v = std::mem::take(&mut o.puppets);
                 let b = std::mem::take(&mut o.beasts);
                 self.grip.tethers.clone_from(&o.tethers);
@@ -344,10 +356,20 @@ impl BloomWorld {
                 }
             }
         }
+        if !ground.is_empty() || !pieces.is_empty() {
+            let mut t = terrain.clone();
+            let mut t = t.bind_mut();
+            // (a column that is lit again is drawn again altogether when that is done, and a piece of it on its own would only get in the way)
+            for (x, y, z) in pieces.into_iter().filter(|q: &(i32, i32, i32)| !ground.contains(&(q.0, q.2))) {
+                t.redraw(x * 32, y * 32, z * 32);
+            }
+            // from the middle of a column no light gets out of it: this one and no other, and once
+            for (x, z) in ground {
+                t.touched(x * 32 + 16, z * 32 + 16);
+            }
+        }
         for e in &fresh {
             match e {
-                Event::Block { x, z, .. } => terrain.clone().bind_mut().touched(*x, *z),
-                Event::Door { x, y, z } => terrain.clone().bind_mut().redraw(*x, *y, *z),
                 Event::Strike { who, part, dir, force, how, .. } => cast.strike(*who, *part, *dir, *force, *how),
                 Event::Tugged { dir, force } => {
                     self.grip.jerk += *dir * *force;
@@ -356,23 +378,32 @@ impl BloomWorld {
                 _ => {}
             }
         }
-        self.news.extend(fresh.into_iter().filter(|e| !matches!(e, Event::Block { .. } | Event::Door { .. })));
+        self.news.append(&mut fresh);
         cast.wind = glam::Vec3::new(wind.x, 0.0, wind.y);
         (cast.air, self.herd.air, self.engines.air) = (air, air, air);
         let store = terrain.bind().store.clone();
+        terrain.bind_mut().tended = self.sim.is_some();
         let mut me: Gd<Node3D> = self.base().clone().upcast();
+        let at = conv::g3(cam).floor().as_ivec3();
+        let bare = terrain.bind().lidless || store.get(at.x, at.y, at.z).is_some_and(bloom_core::world::block::full_opaque);
+        (cast.bare, self.herd.flocks.bare) = (bare, bare);
+        let zoom = if self.play.trig.sight > 0.5 { self.play.trig.wield.piece.map_or(1.0, |p| p.glass()) } else { 1.0 };
+        (self.herd.flocks.zoom, self.quick.zoom) = (zoom, zoom);
+        let eye = if zoom > 1.01 { me.get_viewport().and_then(|v| v.get_camera_3d()).map(|c| c.get_global_transform()) } else { None };
+        terrain.bind_mut().glass(zoom, eye.map(|t| (t.origin, -t.basis.col_c())));
         cast.palm = self.grip.palm;
         cast.shackled = self.grip.tethers.iter().map(|t| t.who).collect();
         let night = (0.12 - self.clock.sun_height() * 1.6).clamp(0.0, 1.0);
         let frozen = cast.frozen;
         // (whoever sits in something is drawn where that is, so it goes first)
-        self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false);
-        cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard);
+        lap("- carts", || self.yard.show(if frozen { 0.0 } else { dt }, conv::g3(cam), night, &mut me, &store, false));
+        lap("- people", || cast.show(dt, cam, look, &mut me, &terrain, &store, &self.yard));
         let you = crate::powers::trunk(self.play.pos, self.play.tall, self.play.vel);
         self.iron.show(if frozen { 0.0 } else { dt }, &self.grip.tethers, self.grip.palm, you, &cast, &mut me, &store, cast.wind);
         self.cast = Some(cast);
         let c = conv::g3(cam);
-        self.herd.show(dt, c, &mut me, &store, frozen);
+        lap("- animals", || self.herd.show(dt, c, conv::g3(look), &mut me, &store, frozen));
+        let began = std::time::Instant::now();
         if let Some(land) = self.land.clone() {
             let sim = self.sim.clone();
             let amb = self.sky.as_ref().map_or(Vector3::ONE, |s| s.bind().ambient);
@@ -391,6 +422,7 @@ impl BloomWorld {
         self.movers.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.hour(), &store);
         // held still, they are still lit
         self.engines.show(if frozen { 0.0 } else { dt }, c, wind.length(), self.clock.is_night(), &store);
+        crate::laps::put("- smoke, machines", began.elapsed().as_secs_f64() * 1e3);
     }
 }
 
@@ -755,7 +787,9 @@ impl BloomWorld {
         crate::arms::frame();
         let (Some(t), Some(s)) = (self.terrain.clone(), self.sky.clone()) else { return 0 };
         let (mut t, mut s) = (t, s);
-        let left = t.bind_mut().stream(cam, self.budget_ms);
+        crate::laps::mark();
+        let left = lap("ground: what has come in", || t.bind_mut().stream(cam, self.budget_ms));
+        let began = std::time::Instant::now();
         let mut tb = t.bind_mut();
         let Some(gen) = tb.gen.clone() else { return left };
         self.roof_age += dt as f32;
@@ -799,21 +833,42 @@ impl BloomWorld {
         }
         tb.sway(dt as f32);
         drop(tb);
+        crate::laps::put("sky, weather, prints", began.elapsed().as_secs_f64() * 1e3);
         let sky = self.pinned.or_else(|| self.weather.as_ref().map(|w| w.at(cam.x, cam.y, cam.z, &self.clock))).unwrap_or_default();
         self.play.sky = sky;
         let wind = sky.wind;
         if let Some(t) = self.terrain.clone() {
             let store = t.bind().store.clone();
             let mut me: Gd<Node3D> = self.base().clone().upcast();
-            self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store);
+            lap("small life", || self.quick.show(dt as f32, conv::g3(cam), conv::g3(self.facing), self.clock.hour(), glam::Vec3::new(wind.x, 0.0, wind.y), &mut me, &t, &store));
             if let Some(sim) = self.sim.clone() {
-                self.racks.show(dt as f32, conv::g3(cam), &mut me, &store, &sim);
-                self.pegs.show(dt as f32, conv::g3(cam), &mut me, &store, &sim);
+                lap("weapons on racks", || self.racks.show(dt as f32, conv::g3(cam), &mut me, &store, &sim));
+                lap("what is kept on shelves", || self.pegs.show(dt as f32, conv::g3(cam), &mut me, &store, &sim));
             }
         }
-        self.show_life(dt as f32, cam, self.facing, wind);
-        self.leave_prints();
+        lap("life, all of it", || self.show_life(dt as f32, cam, self.facing, wind));
+        lap("footprints", || self.leave_prints());
         left
+    }
+
+    /// Worlds that have been put away and are still there all the same: how many people's lives, lands and grounds. Three noughts is right.
+    #[func]
+    fn leftovers(&self) -> PackedInt32Array {
+        let mut v = WORLDS.lock();
+        v.retain(|w| w.0.strong_count() + w.1.strong_count() + w.2.strong_count() > 0);
+        let mine = |s: *const Sim| self.sim.as_ref().is_some_and(|q| Arc::as_ptr(q) == s);
+        let old: Vec<_> = v.iter().filter(|w| !mine(w.0.as_ptr())).collect();
+        [old.iter().filter(|w| w.0.strong_count() > 0).count(), old.iter().filter(|w| w.1.strong_count() > 0).count(), old.iter().filter(|w| w.2.strong_count() > 0).count()].map(|n| n as i32).into()
+    }
+    /// A script tells what something has taken it, in milliseconds.
+    #[func]
+    fn took(name: StringName, ms: f64) {
+        crate::laps::put_named(&name.to_string(), ms);
+    }
+    /// What the frames since the last time it was asked have cost: for each piece its name, milliseconds together, the longest, how many.
+    #[func]
+    fn laps() -> VarArray {
+        crate::laps::take().into_iter().map(|l| varray![l.name, l.sum, l.worst, l.n].to_variant()).collect()
     }
 
     /// Where the camera looks, so that nobody behind it is animated for nothing.

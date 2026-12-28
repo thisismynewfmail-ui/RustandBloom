@@ -8,7 +8,7 @@
 use crate::conv;
 use crate::terrain::BloomTerrain;
 use bloom_core::life::live::{wrap, yaw_of};
-use bloom_core::world::chunk::Store;
+use bloom_core::world::chunk::{Store, HEIGHT};
 use bloom_core::world::props::{self, Motion, Now, Prop};
 use glam::{Quat, Vec3};
 use godot::classes::geometry_instance_3d::ShadowCastingSetting;
@@ -50,6 +50,8 @@ pub struct Quick {
     due: Vec<Prop>,
     look: f32,
     t: f32,
+    /// see `BloomTerrain::glass`
+    pub zoom: f32,
 }
 
 fn four(l: u16) -> [f32; 4] {
@@ -72,7 +74,7 @@ impl Quick {
         self.look -= dt;
         if self.look <= 0.0 {
             self.look = 0.35;
-            self.survey(cam, store);
+            self.survey(cam, store, terrain.bind().lidless);
         }
         for _ in 0..FRESH {
             let Some(q) = self.due.pop() else { break };
@@ -108,8 +110,8 @@ impl Quick {
         }
     }
 
-    /// Who is near enough, and has anything changed about them?
-    fn survey(&mut self, cam: Vec3, store: &Store) {
+    /// Who is near enough, and has anything changed about them? `lidless`: the roofs are off, and one sees into everything.
+    fn survey(&mut self, cam: Vec3, store: &Store, lidless: bool) {
         let mut v: Vec<(f32, Prop)> = vec![];
         let r = 130.0;
         for cx in ((cam.x - r) as i32) >> 5..=((cam.x + r) as i32) >> 5 {
@@ -117,7 +119,11 @@ impl Quick {
                 let Some(c) = store.col(cx, cz) else { continue };
                 let c = c.read();
                 for q in c.props.iter().filter(|q| props::lively(q.kind)) {
-                    let k = (Vec3::from(q.pos) - cam).length() / props::moves_until(q.kind);
+                    // (what is small, or stands under a roof, is not drawn from farther off than that: no washing without its line)
+                    let (d, p) = (q.def(), q.pos.map(|v| v.floor() as i32));
+                    let small = d.carry || d.size.iter().all(|v| *v < 27.0) || c.light_at(p[0] & 31, p[1].clamp(0, HEIGHT - 1), p[2] & 31) >> 12 < 15;
+                    let until = props::moves_until(q.kind).min(if small && !lidless { crate::terrain::SMALL * self.zoom.max(1.0) - 8.0 } else { f32::MAX });
+                    let k = (Vec3::from(q.pos) - cam).length() / until;
                     if k < 1.0 {
                         v.push((k, q.clone()));
                     }
