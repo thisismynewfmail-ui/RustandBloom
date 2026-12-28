@@ -502,11 +502,6 @@ impl BloomWorld {
     }
 }
 
-/// The far end of it, as it is seen through one's own lens (`Play::fist`): the camera's space to the world's.
-pub fn seen_through(cam: Transform3D, lens: f32, p: Vector3) -> Vec3 {
-    conv::g3(cam * Vector3::new(p.x * lens, p.y * lens, p.z))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -41,7 +41,6 @@ struct Cooked {
 #[derive(Clone)]
 pub struct Look {
     pub mesh: Gd<ArrayMesh>,
-    pub mat: Gd<ShaderMaterial>,
     pub lo: Vec3,
     pub hi: Vec3,
     /// the box round what is taken out to load it, if that is a thing of its own
@@ -95,7 +94,7 @@ fn serve(c: Cooked) -> Look {
     if any {
         mesh.surface_set_material(0, &mat);
     }
-    Look { mesh, mat, lo: c.lo, hi: c.hi, mag: c.mag }
+    Look { mesh, lo: c.lo, hi: c.hi, mag: c.mag }
 }
 
 struct Rack {
