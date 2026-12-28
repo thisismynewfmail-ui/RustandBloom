@@ -296,6 +296,8 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return Humour::default() };
         let haste = m.works.rules.haste;
         if who == 0 { return Humour { relish: 0.35 * (1.0 - m.works.rules.mercy), haste, ..Default::default() }; }
+        // (whoever has come in from the street goes about it as they have turned the dial: `own_hands.rs`)
+        if who == crate::life::person::PLAYER { return Humour { relish: self.works.mills.desks.dial, haste: 0.0, ..Default::default() }; }
         let q = self.p(who);
         let tie = q.tie(victim).map_or(0.0, |t| t.like).clamp(-1.0, 1.0);
         let guest = |f: i8| m.guests.iter().any(|v| v.there && v.floor == f && v.days >= 3);

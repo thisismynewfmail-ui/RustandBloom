@@ -541,7 +541,8 @@ impl<C: Slip + Default> Works<C> {
     /// What the house does with what it has, when nobody has asked for anything: walls that are full, limbs nobody wants, a head that has not been looked at.
     pub fn keeps_house(&mut self, g: &Graph) {
         let now = self.flow.now;
-        let free = |w: &Works<C>, s: &str| -> Vec<Tok> { w.kept(g, s).into_iter().map(|k| k.1).filter(|t| w.flow.tok(*t).c.slip().errand == Errand::None).collect() };
+        // (whoever has a K on them is somebody's, until a certain day: nobody lays a hand on them)
+        let free = |w: &Works<C>, s: &str| -> Vec<Tok> { w.kept(g, s).into_iter().map(|k| k.1).filter(|t| { let d = w.flow.tok(*t).c.slip(); d.errand == Errand::None && d.letter != Letter::K }).collect() };
         let send = |w: &mut Works<C>, t: Tok, e: Errand| w.flow.tok_mut(t).c.slip_mut().errand = e;
         // ---- the wall
         if now % 160_000 == 0 {

@@ -2,9 +2,9 @@
 //! Kurogane does.
 //!
 //! These two stand in every town and capital of both peoples. The factory has a window on the street with people in it
-//! on round lights, and behind the window whatever it takes to make them; the centre has a wall that is a little too
-//! high, and what is behind it can be seen over the top. They are drawn for people of three metres as well as for the
-//! rest: every way in on the ground floor is four high somewhere, and four wide.
+//! on round lights, and behind the window whatever it takes to make them; the other is a works that goes down under the street
+//! as far as others go up, and is drawn in `mill.rs`. They are drawn for people of three metres as well as for the
+//! rest: every way in on the ground floor is four high somewhere, and three wide.
 //!
 //! Two things to know when changing a drawing here. Whoever is in a rack, a frame or a till is remembered by the number
 //! of that piece of furniture, which comes of where it stands and of how many were set down before it: so all that has
@@ -20,7 +20,6 @@ use crate::civ::lately::{self, At};
 use crate::civ::mover::Motion;
 use crate::civ::shell::Front;
 use crate::civ::style::*;
-use crate::noise::fbm2;
 use crate::rng::hash01;
 use crate::world::block::*;
 use crate::world::props::{p, DEFS};
@@ -213,41 +212,6 @@ fn lettering(k: &mut Work, t: &str, x: i32, y: i32, z: i32, on: Id, off: Id, gon
     }
 }
 
-/// What has been tipped against a wall, trodden down and tipped on again: pressed flat below, and arms and legs still on
-/// top of it, a step at a time. `up` is the side it is highest at; there have to be six squares from there to the front.
-fn heap(k: &mut Work, (x0, z0, x1, z1): Rect, high: i32, up: usize) {
-    let seed = k.r.next_u64();
-    let wide = if up % 2 == 1 { z1 - z0 + 1 } else { x1 - x0 + 1 };
-    let of = [GREEBLE_RUST, GREEBLE_DARK, RUST_PLATE, GREEBLE_RUST, RUST_HEAVY, GREEBLE_DARK, GREEBLE_RUST, STEEL_DARK];
-    // two squares to a step, from the wall outward
-    let step = |a: i32| (high - (a / 2) * ((high + 1) / 3).max(1)).max(0);
-    for z in z0..=z1 {
-        for x in x0..=x1 {
-            let (a, b) = match up { W => (x - x0, z - z0), E => (x1 - x, z - z0), N => (z - z0, x - x0), _ => (z1 - z, x - x0) };
-            let rough = hash01(seed, &[x as i64, z as i64]);
-            // (at its two ends it has slid)
-            let end = b.min(wide - 1 - b);
-            let half = step(a) * 2 - if end == 0 { 1 + (rough * 3.4) as i32 } else { 0 } - if a % 2 == 1 && rough > 0.72 && end == 0 { 1 } else { 0 };
-            for y in 1..=(half + 1) / 2 {
-                let m = of[(hash01(seed, &[(x / 2) as i64, y as i64, (z / 2) as i64, 3]) * of.len() as f32) as usize % of.len()];
-                k.put(x, y, z, if y * 2 > half { st(m, shape::SLAB) } else { m });
-            }
-        }
-    }
-    let mid = (wide as f32) * 0.5;
-    for a in 0..3 {
-        let y = step(a * 2) as f32 + 1.0;
-        let (u, v) = (a as f32 * 2.0 + 1.0, mid + (hash01(seed, &[a as i64, 9]) - 0.5) * (wide as f32 - 4.4).max(0.0));
-        let (x, z) = match up { W => (x0 as f32 + u, z0 as f32 + v), E => (x1 as f32 + 1.0 - u, z0 as f32 + v), N => (x0 as f32 + v, z0 as f32 + u), _ => (x0 as f32 + v, z1 as f32 + 1.0 - u) };
-        k.prop(p::PART_HEAP, x, y, z, [1.0, 0.0, 3.0, 2.0][(hash01(seed, &[a as i64, 8]) * 4.0) as usize % 4]);
-    }
-}
-/// The ground of a yard: asphalt once, and what the carts have made of it since.
-fn yard(seed: u64, x: i32, z: i32) -> Id {
-    let n = fbm2(seed as u32, x as f32 * 0.21, z as f32 * 0.21, 3) * 1.6;
-    let g = hash01(seed, &[x as i64, z as i64]);
-    if n < -0.34 { MUD } else if n > 0.40 { CONCRETE_DARK } else if g < 0.03 { GRATE } else if g < 0.09 { GRAVEL } else { ASPHALT }
-}
 /// A wheel in a hole in the wall that moves the air about: its middle, how far out, which wall it is in (its axis).
 fn fan(k: &mut Work, (x, y, z): (i32, i32, i32), r: i32, axis: u8, rib: Id) {
     for a in -r..=r {
@@ -269,18 +233,6 @@ fn fan(k: &mut Work, (x, y, z): (i32, i32, i32), r: i32, axis: u8, rib: Id) {
 }
 fn v3(x: i32, y: i32, z: i32) -> glam::Vec3 {
     v(x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5)
-}
-/// A claw on a rope, open, as the blocks of something that moves: how long the rope is above it.
-fn claw(b: &mut Vec<([i16; 3], State)>, (x, y, z): (i16, i16, i16), rope: i16) {
-    for q in 0..rope {
-        b.push(([x, y + 2 + q, z], CHAIN));
-    }
-    b.push(([x, y + 1, z], st(HAZARD, 0)));
-    b.push(([x, y, z], st(STEEL_DARK, 0)));
-    for (d, (a, c)) in DIR.iter().enumerate() {
-        b.push(([x + *a as i16, y, z + *c as i16], st(STEEL_DARK, shape::STAIR_TOP + (d as u16 + 2) % 4)));
-        b.push(([x + *a as i16, y - 1, z + *c as i16], st(STEEL, shape::PANEL + d as u16)));
-    }
 }
 
 // ---------------------------------------------------------------- the large ones
@@ -377,15 +329,13 @@ struct Coat {
     lamp: Id,
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Sort { Mill, Glass, Yard }
+enum Sort { Mill, Glass }
 fn coat(k: &mut Work, sort: Sort) -> Coat {
     let t = k.o.tier;
     let wall = if k.o.culture == KURO {
         match t { 0 => k.pick(&[CORRUGATED_RUST, SIDING_PEELING]), 1 => k.pick(&[CONCRETE_DARK, GREEBLE_DARK]), _ => CLAD_BLACK }
     } else if sort == Sort::Mill {
         match t { 0 => BROWN_BRICK, 1 => k.pick(&[BROWN_BRICK, BRICK_LONG]), 2 => DARK_BRICK, _ => BLACK_BRICK }
-    } else if sort == Sort::Yard {
-        match t { 0 => CORRUGATED_RUST, 1 => k.pick(&[CORRUGATED, CONCRETE_DARK]), 2 => k.pick(&[CORTEN, BOARD_CONCRETE]), 3 => CONCRETE_RIB, _ => CLAD_BLACK }
     } else {
         match t { 0 => CORRUGATED_RUST, 1 => k.pick(&[CORRUGATED, CONCRETE_DARK]), 2 => k.pick(&[CONCRETE_RIB, STEEL_DARK]), _ => CLAD_BLACK }
     };
@@ -927,296 +877,14 @@ fn glass_hall(k: &mut Work) -> (i32, i32) {
     (top + 2, 1)
 }
 
-// ---------------------------------------------------------------- Meridian: where they are taken apart
+// ---------------------------------------------------------------- where they are taken apart
 
-/// The town's: a yard with a wall round it, a machine at the end of the yard, and behind the machine a long quiet room.
+/// The works under the street: they are drawn in `mill.rs`, and are the same in every town of a people but for their colours, because the machines in them are.
 fn recycler(k: &mut Work) {
-    let over = k.r.chance(0.5);
-    let (y, z) = town_yard(k);
-    if over {
-        turn_over(k);
-    }
-    let t = k.o.tier;
-    let (on, off) = match t { 0 => (LAMP_WARM, SIDING_PEELING), 1 => (LAMP_WARM, SIDING_YELLOW), _ => (LAMP, SIDING_GREEN) };
-    let cx = k.w / 2;
-    lettering(k, "RECYCLE", cx, y, z, on, off, [0.5, 0.25, 0.05, 0.0, 0.0][t.min(4) as usize]);
-    let door = k.c.marks.iter().find(|m| m.kind == MarkKind::Entry).map_or(cx, |m| m.at.0);
-    lettering(k, "BUY", door, 11, 1, if t == 0 { CLAD_WHITE } else { LAMP_WARM }, CLAD_WHITE, 0.0);
+    super::mill::draw(k, &super::mill::numbers::METRO);
 }
-fn town_yard(k: &mut Work) -> (i32, i32) {
-    let (w, d, t) = (k.w, k.d, k.o.tier);
-    k.sheet(40, 5);
-    let q = coat(k, Sort::Yard);
-    let (x0, x1, z0, zb, z1) = (1, w - 2, 2, 21, d - 2);
-    let shop = (20, 12);
-    let split = 13;
-    let brick = match t { 0 => CRACKED_BRICK, 1 => CONCRETE_PANEL, 2 => BOARD_CONCRETE, _ => BRICK_LONG };
-    // ---- the long room first: they face one another across the gangways, because the shelves came like that
-    let far = z1 as f32;
-    shelves(k, 6, (15.4, zb as f32 + 1.0), 1.0, S);
-    for z in [26.0, 30.4] {
-        shelves(k, 5, (16.4, z), 1.0, N);
-        shelves(k, 5, (16.4, z + 0.06), 1.0, S);
-    }
-    shelves(k, 6, (15.4, far), 1.0, N);
-    k.prop(p::HEAD_CRADLE, 30.4, 1.0, 27.4, 3.0);
-    k.prop(p::HEAD_TILL, 28.5, 1.0, 8.5, 0.0);
-    k.prop(p::HEAD_SIGNAL, 14.4, 1.0, 7.4, 0.0);
-    k.prop(p::HEAD_HEAP, 9.2, 1.0, 17.0, 1.0);
-    // ---- the ground, and the wall to the street
-    k.footing((x0, z0, x1, z1), -1, CONCRETE_DARK);
-    let mud = k.r.next_u64();
-    k.floor((0, 0, w - 1, d - 1), 0, |x, z| {
-        if z < z0 { if (x + z) % 2 == 0 { PAVER } else { CONCRETE } } else if x < shop.0 && z < zb { yard(mud, x, z) } else { q.floor }
-    });
-    k.fill((x0, 1, z0), (shop.0, 4, z0), brick);
-    k.fill((x0, 1, z0), (x0, 4, zb), brick);
-    k.fill((x0, 5, z0), (shop.0, 5, z0), st(CONCRETE_DARK, shape::SLAB));
-    k.fill((x0, 5, z0), (x0, 5, zb), st(CONCRETE_DARK, shape::SLAB));
-    for x in (x0..shop.0).step_by(4) {
-        k.post(x, z0, 1, 5, CONCRETE_DARK);
-        k.put(x, 6, z0, st(STEEL_DARK, shape::POST));
-    }
-    k.garland(v(1.5, 6.9, 2.5), v(8.5, 6.9, 2.5), 0.0, CABLES, 0, KEEP);
-    k.garland(v(14.5, 6.9, 2.5), v(20.5, 6.9, 2.5), 0.0, CABLES, 0, KEEP);
-    // the gate, that has not been shut since they lost the key
-    for x in [8, 14] {
-        k.post(x, z0, 1, 8, q.rib);
-        k.put(x, 9, z0, if t == 0 { CLAD_BLACK } else { q.lamp });
-    }
-    k.fill((9, 1, z0), (13, 6, z0), AIR);
-    k.fill((9, 7, z0), (13, 8, z0), HAZARD);
-    k.fill((9, 6, z0), (13, 6, z0), st(q.rib, shape::SLAB_TOP));
-    k.floor((9, 3, 13, 6), 0, |_, _| TREAD_PLATE);
-    stripe(k, (9, z0, 13, z0), 0);
-    // whoever sees that nothing goes out that has not been weighed
-    k.floor((15, 3, 18, 6), 4, |_, _| q.roof);
-    k.walls((15, 3, 18, 6), 1, 3, q.wall);
-    k.hollow((16, 4, 17, 5), 1, 3);
-    for (x, z) in [(16, 6), (17, 6), (18, 4), (18, 5), (15, 4)] {
-        k.put(x, 2, z, GLASS);
-        k.put(x, 3, z, GLASS);
-    }
-    k.gap((15, 1, 5), S, 1, 3);
-    k.bench(ST_GUARD, 17, 1, 4, S);
-    k.put(16, 4, 4, q.lamp);
-    // ---- three bays along the wall: arms, legs, and whatever else there is of anybody
-    let high = [6, 5, 5, 4, 4][t.min(4) as usize];
-    for (i, (a, b)) in [(3, 7), (9, 13), (15, 20)].into_iter().enumerate() {
-        if i > 0 {
-            k.fill((2, 1, a - 1), (7, 3, a - 1), CONCRETE_PANEL);
-            k.fill((2, 4, a - 1), (7, 4, a - 1), st(CONCRETE_DARK, shape::SLAB));
-            k.put(7, 3, a - 1, HAZARD);
-        }
-        // (whoever is only a head goes to the end of the row)
-        heap(k, (2, a, 7, if i == 2 { b - 1 } else { b }), high - (i == 2) as i32, W);
-    }
-    row(k, &[p::SCRAP_BALE, p::SCRAP_BALE, p::SCRAP_BALE], (12.2, 20.9), 1.0, N, 0.05);
-    row(k, &[p::SCRAP_BALE, p::SCRAP_BALE], (12.6, 20.9), 1.72, N, 0.05);
-    // the crane: it has somebody's number on its arm
-    let mast = (16, 13);
-    k.fill((mast.0 - 1, 1, mast.1 - 1), (mast.0 + 1, 1, mast.1 + 1), HAZARD);
-    k.fill((mast.0, 2, mast.1), (mast.0, 9, mast.1), if t == 0 { RUST_HEAVY } else { STEEL_DARK });
-    let mut b = vec![];
-    let paint = if t == 0 { RUST_PLATE } else { SIDING_YELLOW };
-    for x in -1..=1i16 {
-        for z in -1..=1i16 {
-            for y in 0..=2i16 {
-                let edge = x == -1 && y == 1;
-                b.push(([x, y, z], if edge { GLASS } else if y == 2 && (x, z) != (0, 0) { st(paint, shape::SLAB) } else { paint }));
-            }
-        }
-    }
-    for a in 2..=8i16 {
-        b.push(([-a, 2 + a / 3, 0], st(paint, 0)));
-        if a % 3 == 2 {
-            b.push(([-a, 1 + a / 3, 0], st(STEEL_DARK, shape::BEAM_X)));
-        }
-    }
-    for a in 2..=3i16 {
-        b.push(([a, 1, 0], st(CONCRETE_DARK, 0)));
-    }
-    claw(&mut b, (-8, -2, 0), 5);
-    k.carry(v(mast.0 as f32 + 0.5, 10.5, mast.1 as f32 + 0.5), Motion::Swing { axis: 1, far: 0.92, every: 34.0, late: 0.1 }, b, &[(p::HUNG_LIMBS, [-8.0, -4.6, 0.0], 0.0)]);
-    // ---- the machine: a tall shed at the end of the yard, with a hole in it for the belt
-    let roof_b = 12;
-    k.walls((x0, zb, split, z1), 1, roof_b, q.wall);
-    k.hollow((x0 + 1, zb + 1, split - 1, z1 - 1), 1, roof_b);
-    k.walls((split, zb, x1, z1), 1, 7, q.wall);
-    k.hollow((split + 1, zb + 1, x1 - 1, z1 - 1), 1, 6);
-    k.roof((x0, zb, split, z1), roof_b, Roof::Shed, q.roof, 0);
-    // (and the walls go up to the underside of it, all the way round)
-    for x in x0..=split {
-        for z in zb..=z1 {
-            if x > x0 && x < split && z > zb && z < z1 {
-                continue;
-            }
-            if let Some(top) = (roof_b + 1..roof_b + 12).find(|y| !k.free(x, *y, z)).filter(|y| *y > roof_b + 1) {
-                k.fill((x, roof_b + 1, z), (x, top - 1, z), if (x + z) % 4 == 0 { GLASS_FROST } else { q.wall });
-            }
-        }
-    }
-    k.floor((split + 1, zb, x1, z1), 7, |_, _| CONCRETE_DARK);
-    k.walls((split, zb, x1, z1), 8, 8, q.wall);
-    k.fill((split + 1, 8, zb + 1), (x1 - 1, 8, z1 - 1), AIR);
-    for y in 4..=roof_b - 1 {
-        for z in (zb + 2..z1).step_by(3) {
-            if (5..=9).contains(&y) {
-                k.put(x0, y, z, if y == 7 { q.rib } else { GLASS_FROST });
-            }
-        }
-    }
-    // (its mouth, seen from the gate)
-    for x in 4..=11 {
-        for y in 1..=6 {
-            let s = if y == 6 || x == 4 || x == 11 { HAZARD } else if y <= 5 { AIR } else { q.wall };
-            k.put(x, y, zb, s);
-        }
-    }
-    for x in 5..=10 {
-        k.put(x, 5, zb, st(STEEL, if x % 2 == 0 { shape::STAIR_TOP + S as u16 } else { shape::SLAB_TOP }));
-    }
-    // (up to the very edge of the hopper, or it would only be thrown at it; and its upper legs stand on a pier that was left for them)
-    k.prop(p::CLIMBING_BELT, 7.5, 1.0, 22.1, 1.0);
-    k.fill((5, 0, 23), (10, 0, 26), AIR);
-    k.floor((5, 23, 10, 26), -1, |_, _| RUST_PLATE);
-    k.put(7, 0, 23, CONCRETE_DARK);
-    k.prop(p::CRUSHER, 7.5, 0.0, 24.7, 2.0);
-    k.rail((4, 22, 11, 27), 1, st(STEEL_DARK, shape::FENCE));
-    for x in 5..=10 {
-        k.put(x, 1, 22, AIR);
-    }
-    k.put(4, 1, 24, AIR);
-    k.put(4, 1, 25, AIR);
-    for x in 11..=12 {
-        k.put(x, 1, 24, AIR);
-    }
-    // and the fire, for what the machine would not have
-    let (fx, fz) = (3, 31);
-    k.fill((fx - 1, 1, fz - 1), (fx + 2, 5, fz + 2), DARK_BRICK);
-    k.fill((fx, 1, fz), (fx + 1, 3, fz + 1), EMBER);
-    k.fill((fx, 2, fz - 1), (fx + 1, 3, fz - 1), FIRE);
-    k.put(fx, 1, fz - 1, st(STEEL_DARK, 0));
-    k.put(fx + 1, 1, fz - 1, st(STEEL_DARK, 0));
-    k.fill((fx, 4, fz), (fx + 1, 24, fz + 1), DARK_BRICK);
-    for y in [9, 15, 21, 24] {
-        k.walls((fx - 1, fz - 1, fx + 2, fz + 2), y, y, st(RUST_PLATE, shape::SLAB));
-    }
-    k.smoke(fx, 25, fz);
-    k.prop(p::MELTER, 10.6, 1.0, 33.6, 0.0);
-    row(k, &[p::SCRAP_BALE, p::SCRAP_BALE], (6.0, 34.9), 1.0, N, 0.1);
-    k.prop(p::PART_BIN, 6.2, 1.0, 29.4, 1.0);
-    k.prop(p::GANTRY, 7.4, 1.0, 28.6, 0.0);
-    k.bench(ST_GENERATOR, 12, 1, 28, W);
-    k.prop(p::OIL_PUMP, 12.4, 1.0, 30.0, 3.0);
-    for (x, z) in [(4, 24), (10, 24), (7, 30)] {
-        k.hang(x, roof_b, z, 3, q.lamp);
-    }
-    // what drives it, high up on the wall, where nobody can put a hand in
-    k.gear(v3(split - 1, 8, 25), 2, 0, 0.05, RUST_HEAVY, STEEL_DARK);
-    k.gear(v3(split - 1, 9, 30), 1, 0, -0.083, STEEL_DARK, BRASS);
-    k.fill((x0 + 1, 10, zb + 2), (x0 + 1, 10, 28), st(PIPES, 0));
-    fan(k, (8, 8, z1), 2, 2, q.rib);
-    // ---- the shop on the corner, where they are bought by the kilo and sold by the piece
-    k.walls((shop.0, z0, x1, shop.1), 1, 10, q.wall);
-    k.hollow((shop.0 + 1, z0 + 1, x1 - 1, shop.1 - 1), 1, 9);
-    k.floor((shop.0 + 1, z0 + 1, x1 - 1, shop.1 - 1), 0, |x, z| q.shown[((x + z) % 2) as usize]);
-    k.floor((shop.0 + 1, z0 + 1, x1 - 1, shop.1 - 1), 5, |_, _| q.deck);
-    k.floor((shop.0, z0, x1, shop.1), 10, |_, _| CONCRETE_DARK);
-    for x in shop.0..=x1 {
-        for y in 1..=9 {
-            let s = match (x, y) {
-                (20 | 24 | 28 | 31, _) => q.rib,
-                (25..=27, 1..=3) => q.pale,
-                (_, 5) => q.rib,
-                (_, 4) => if (25..=27).contains(&x) { LED_WHITE } else { q.rib },
-                (_, 2..=3) => if t <= 1 { GLASS_FROST } else { q.glass },
-                (_, 7..=8) => GLASS,
-                _ => q.wall,
-            };
-            k.put(x, y, z0, s);
-        }
-        k.put(x, 5, z0 - 1, st(if x % 2 == 0 { AWNING_GREEN } else { SAILCLOTH }, shape::SLAB_TOP));
-    }
-    k.door(26, 1, z0, N, if t <= 1 { DOOR_STEEL } else { DOOR_GLASS });
-    if t <= 1 {
-        for x in [21, 22, 23, 29, 30] {
-            k.put(x, 2, z0 - 1, st(BARS, 0));
-            k.put(x, 3, z0 - 1, st(BARS, 0));
-        }
-    }
-    k.fill((shop.0, 11, z0), (x1, 16, z0), CLAD_BLACK);
-    k.fill((shop.0, 11, z0 + 1), (x1, 11, z0 + 1), st(q.rib, 0));
-    for x in 23..=27 {
-        k.bench(if x == 23 { ST_REGISTER } else { ST_COUNTER }, x, 1, 8, S);
-    }
-    k.put(22, 1, 8, st(q.pale, 0));
-    k.put(29, 1, 8, AIR);
-    k.prop(p::WANTED_BOARD, 21.3, 1.0, 5.4, 1.0);
-    k.prop(p::PART_SCALE, 22.9, 1.0, 4.0, 1.0);
-    row(k, &[p::PART_BIN, p::PART_BIN], (x1 as f32, 3.3), 1.0, W, 0.25);
-    k.door(21, 1, shop.1, S, DOOR_STEEL);
-    k.gap((shop.0, 1, 10), S, 1, 3);
-    row(k, &[p::PARTS_CABINET, p::ARM_RACK], (22.4, 12.0), 1.0, N, 0.15);
-    steps(k, (30, 7, 30, 11), 1, N, STEEL_DARK, KEEP);
-    k.hem((21, 3, 30, 11), 5, STEEL);
-    for z in 4..=10 {
-        k.put(shop.0, 7, z, GLASS);
-        k.put(shop.0, 8, z, GLASS);
-    }
-    lights(k, (21, 3, 30, 11), 5, (4, 4), q.lamp);
-    lights(k, (21, 3, 30, 11), 10, (5, 5), q.lamp);
-    k.room_from("offices", (21, 3, 29, 11), 6, 10, &[(30, 6), (29, 6)]);
-    // ---- behind the shop: where it is gone through by hand
-    k.walls((shop.0, shop.1, x1, zb), 1, 7, q.wall);
-    k.hollow((shop.0 + 1, shop.1 + 1, x1 - 1, zb - 1), 1, 6);
-    k.floor((shop.0, shop.1 + 1, x1, zb), 7, |_, _| q.roof);
-    k.door(21, 1, shop.1, S, DOOR_STEEL);
-    for z in 15..=18 {
-        for y in 1..=5 {
-            k.put(shop.0, y, z, if y == 5 { ROLLER_TAGGED } else { AIR });
-        }
-    }
-    belt(k, 2, (23.4, 16.9), 1.0, true);
-    row(k, &[p::PART_BIN, p::PART_BIN, p::PART_BIN, p::PART_BIN], (24.6, 13.0), 1.0, S, 0.3);
-    row(k, &[p::PART_BIN, p::PART_BIN, p::PART_BIN], (22.4, 20.9), 1.0, N, 0.3);
-    k.bench(ST_WORKBENCH, 24, 1, 15, S);
-    k.bench(ST_WORKBENCH, 27, 1, 19, N);
-    k.prop(p::TOOL_TROLLEY, 30.4, 1.0, 16.9, 3.0);
-    lights(k, (21, 13, 30, 20), 7, (4, 4), q.lamp);
-    // ---- the way from there into the long room, and from there to the machine
-    k.gap((29, 1, zb), N, 1, 3);
-    k.gap((30, 1, zb), N, 1, 3);
-    k.gap((split, 1, 31), S, 1, 4);
-    k.gap((split, 1, 32), S, 1, 4);
-    k.floor((split + 1, zb + 1, x1 - 1, z1 - 1), 0, |_, _| TILE_SLATE);
-    // (tubes, that hum; and they go out when the last of those goes home who can)
-    lights(k, (split + 1, zb + 1, x1 - 1, z1 - 1), 7, (6, 4), if t == 0 { LAMP_WARM } else { LAMP_TUBE });
-    k.bench(ST_DESK, 29, 1, 33, W);
-    for z in (zb + 3..z1).step_by(4) {
-        k.put(x1, 4, z, GLASS_FROST);
-        k.put(x1, 5, z, GLASS_FROST);
-    }
-    k.place("partsyard", (2, 3, 19, 20), 1);
-    k.place("crusher", (2, 22, 12, z1 - 1), 1);
-    clutter(k, &[(p::BARREL, At::Wall, 2), (p::LOCKER, At::Wall, 2), (p::WALL_CHART, At::Hung, 1)]);
-    k.place("rackhall", (14, 22, 30, z1 - 1), 1);
-    clutter(k, &[(p::FILES, At::Wall, 2), (p::CLOCK, At::Hung, 1), (p::WALL_CHART, At::Hung, 1)]);
-    k.place("partsorting", (21, 13, 30, 20), 1);
-    clutter(k, &[(p::LOCKER, At::Wall, 2), (p::BARREL, At::Wall, 1), (p::CLOCK, At::Hung, 1), (p::WALL_CHART, At::Hung, 1)]);
-    k.place("partshop", (21, 3, 30, 11), 1);
-    clutter(k, &[(p::HAND_BOARD, At::Hung, 1), (p::FACE_BOARD, At::Hung, 1), (p::BENCH, At::Wall, 1), (p::CLOCK, At::Hung, 1), (p::LIMB_STAND, At::Wall, 1)]);
-    // (tiled as high as a hose reaches)
-    k.paper((split + 1, zb + 1, x1 - 1, z1 - 1), 1, 3, GLAZED_WHITE);
-    // the board on the roofs, across the lot
-    k.fill((2, 13, zb - 1), (30, 13, zb - 1), st(q.rib, 0));
-    for x in [4, 12, 20, 28] {
-        k.fill((x, 8, zb), (x, 19, zb), st(q.rib, shape::POST));
-    }
-    k.sign(26, 5, z0 - 1, N);
-    k.storeys = 2;
-    k.entry(26, 0);
-    (14, zb - 1)
+fn reclaim(k: &mut Work) {
+    super::mill::draw(k, &super::mill::numbers::KURO);
 }
 
 // ---------------------------------------------------------------- Kurogane: where they are made
@@ -1508,251 +1176,6 @@ const FACE_ASLEEP: [&str; 14] = [
     "....#########....",
 ];
 
-// ---------------------------------------------------------------- Kurogane: where they are taken apart
-
-/// A slot between two walls with a crane over it. One of the walls is shelves, three floors of them, behind glass.
-fn reclaim(k: &mut Work) {
-    let over = k.r.chance(0.5);
-    head_wall(k);
-    if over {
-        turn_over(k);
-    }
-    let x = if over { k.w - 3 } else { 2 };
-    let lit = k.pick(&[NEON_BAR_AMBER, NEON_BAR_PINK, NEON_BAR_GREEN]);
-    letters::climb(&mut k.c, "USED", x, 27, 1, N, lit, CLAD_BLACK);
-}
-fn head_wall(k: &mut Work) {
-    let (w, d, t) = (k.w, k.d, k.o.tier);
-    k.sheet(44, 5);
-    let q = coat(k, Sort::Yard);
-    let glow = k.pick(&[NEON_BAR_CYAN, NEON_BAR_VIOLET, NEON_BAR_GREEN]);
-    let (x0, x1, z0, z1) = (1, w - 2, 2, d - 2);
-    let (hall, core) = (15, 19);
-    // ---- the wall: three galleries, a shelf's depth of them each, and all of them look into the yard
-    for (f, (n, z)) in [(7, 14.6), (9, 9.6), (11, 6.2)].into_iter().enumerate() {
-        shelves(k, n, (core as f32, z), 1.0 + f as f32 * 6.0, W);
-    }
-    k.prop(p::HEAD_TILL, 23.5, 1.0, 7.5, 0.0);
-    k.prop(p::HEAD_CRADLE, 21.4, 7.0, 13.0, 2.0);
-    k.prop(p::HEAD_SIGNAL, 12.4, 1.0, 9.0, 0.0);
-    k.prop(p::HEAD_HEAP, 3.6, 1.0, 25.2, 1.0);
-    // ---- the ground, and round the yard whatever was to hand
-    k.footing((x0, z0, x1, z1), -1, CONCRETE_DARK);
-    let mud = k.r.next_u64();
-    k.floor((0, 0, w - 1, d - 1), 0, |x, z| {
-        if z < z0 { if (x + z) % 3 == 0 { PAVER_DARK } else { ASPHALT } } else if x < hall { yard(mud, x, z) } else { q.floor }
-    });
-    let junk = [CORRUGATED_RUST, GREEBLE_RUST, CORRUGATED, GREEBLE_DARK, RUST_PLATE, CONCRETE_DARK];
-    for z in z0..=z1 {
-        for y in 1..=8 {
-            k.put(x0, y, z, junk[(hash01(mud, &[(z / 3) as i64, (y / 3) as i64, 5]) * 6.0) as usize % 6]);
-        }
-        k.put(x0, 9, z, st(STEEL_DARK, shape::FENCE));
-    }
-    for x in x0..hall {
-        for y in 1..=8 {
-            k.put(x, y, z1, junk[(hash01(mud, &[(x / 3) as i64, (y / 3) as i64, 6]) * 6.0) as usize % 6]);
-            let gate = (6..=10).contains(&x);
-            let post = matches!(x, 1 | 5 | 11 | 14);
-            let s = if post { q.rib } else if gate { if y <= 5 { AIR } else { HAZARD } } else if y == 1 { CONCRETE_DARK } else if y == 8 { q.rib } else { st(BARS, 0) };
-            k.put(x, y, z0, s);
-        }
-        k.put(x, 9, z0, if x % 3 == 0 && t == 0 { STEEL_DARK } else { glow });
-    }
-    stripe(k, (6, z0, 10, z0), 0);
-    // whoever minds the gate sits over it, and has a hatch to look down through
-    k.fill((5, 9, z0), (11, 12, z0 + 4), q.wall);
-    k.fill((6, 10, z0 + 1), (10, 12, z0 + 3), AIR);
-    k.floor((5, z0, 11, z0 + 4), 13, |_, _| q.roof);
-    k.fill((5, 9, z0), (11, 9, z0 + 4), q.rib);
-    for x in 6..=10 {
-        k.put(x, 11, z0, GLASS);
-        k.put(x, 11, z0 + 4, GLASS);
-        k.put(x, 13, z0, glow);
-    }
-    k.put(8, 9, z0 + 2, GRATE);
-    k.bench(ST_GUARD, 9, 10, z0 + 1, S);
-    k.put(7, 13, z0 + 2, q.lamp);
-    k.door(11, 10, z0 + 2, E, DOOR_STEEL);
-    k.floor((12, z0 + 1, 14, z0 + 3), 9, |_, _| GRATE);
-    k.ladder(12, z0 + 3, 1, 9, N);
-    k.fill((12, 1, z0 + 4), (12, 8, z0 + 4), st(q.rib, 0));
-    k.gap((12, 10, z0 + 3), S, 1, 3);
-    k.hem((12, z0 + 1, 14, z0 + 3), 9, STEEL);
-    // ---- what has come in: against the wall, as high as it will stay
-    let high = [6, 5, 5, 4, 4][t.min(4) as usize];
-    for (i, (a, b)) in [(4, 9), (11, 16), (18, 22)].into_iter().enumerate() {
-        if i > 0 {
-            k.fill((2, 1, a - 1), (6, 4, a - 1), CONCRETE_DARK);
-            k.put(6, 4, a - 1, HAZARD);
-        }
-        heap(k, (2, a, 7, b), high - (i == 2) as i32, W);
-    }
-    // ---- the machine at the end, and the belt up to it
-    k.prop(p::CLIMBING_BELT, 9.5, 1.0, 22.3, 1.0);
-    k.fill((7, 0, 23), (12, 0, 26), AIR);
-    k.floor((7, 23, 12, 26), -1, |_, _| RUST_PLATE);
-    k.put(9, 0, 23, CONCRETE_DARK);
-    k.prop(p::CRUSHER, 9.5, 0.0, 24.9, 2.0);
-    k.rail((6, 22, 13, 27), 1, st(STEEL_DARK, shape::FENCE));
-    for x in 7..=12 {
-        k.put(x, 1, 22, AIR);
-    }
-    k.put(6, 1, 24, AIR);
-    k.put(6, 1, 25, AIR);
-    k.put(13, 1, 24, AIR);
-    for x in [6, 13] {
-        k.post(x, 27, 1, 10, q.rib);
-        k.post(x, 22, 1, 10, q.rib);
-    }
-    k.floor((6, 22, 13, 27), 11, |x, z| if (x + z) % 5 == 0 { GRATE } else { q.roof });
-    for x in 6..=13 {
-        k.put(x, 10, 22, if x % 2 == 0 { NEON_BAR_AMBER } else { HAZARD });
-    }
-    k.put(9, 10, 25, q.lamp);
-    // the fire behind it, that is never let out
-    let (fx, fz) = (4, 29);
-    k.fill((fx - 2, 1, fz - 1), (fx + 2, 5, fz + 1), GREEBLE_DARK);
-    k.fill((fx - 1, 1, fz), (fx + 1, 3, fz), EMBER);
-    k.fill((fx - 1, 2, fz - 1), (fx + 1, 3, fz - 1), FIRE);
-    k.fill((fx - 1, 1, fz - 1), (fx + 1, 1, fz - 1), STEEL_DARK);
-    k.fill((fx - 1, 6, fz), (fx, 26, fz + 1), if t == 0 { RUST_HEAVY } else { STEEL_DARK });
-    for y in [10, 16, 22] {
-        k.walls((fx - 2, fz - 1, fx + 1, fz + 1), y, y, st(q.rib, shape::SLAB));
-        k.put(fx - 1, y + 1, fz - 1, NEON_BAR_AMBER);
-    }
-    k.smoke(fx - 1, 27, fz);
-    k.prop(p::MELTER, 11.4, 1.0, 29.6, 0.0);
-    row(k, &[p::SCRAP_BALE, p::SCRAP_BALE], (7.0, z1 as f32), 1.0, N, 0.1);
-    k.bench(ST_GENERATOR, 13, 1, 29, W);
-    // ---- the crane goes from the gate to the fire and back, on two rails, with something in its hand
-    for x in [2, 14] {
-        for z in [4, 13, 22] {
-            k.post(x, z, 1, 16, if x == 2 { q.rib } else { st(q.rib, 0) });
-        }
-        for z in 3..=28 {
-            k.put(x, 17, z, st(STEEL_DARK, 0));
-            k.put(x, 18, z, st(STEEL, shape::BEAM_Z));
-        }
-    }
-    let mut b = vec![];
-    for x in -6..=6i16 {
-        b.push(([x, 0, 0], if x % 3 == 0 { HAZARD } else { SIDING_YELLOW }));
-        b.push(([x, 0, 1], st(STEEL_DARK, shape::SLAB)));
-    }
-    b.push(([1, -1, 0], STEEL_DARK));
-    b.push(([1, -1, 1], st(GREEBLE_DARK, 0)));
-    claw(&mut b, (1, -9, 0), 6);
-    k.carry(v(8.5, 19.5, 5.5), Motion::Slide { axis: 2, far: 16.0, every: 46.0, rest: 0.12, late: 0.2 }, b, &[(p::HUNG_LIMBS, [1.0, -11.6, 0.0], 1.0)]);
-    // ---- the house with the shelves in it
-    let tops = [6, 12, 18];
-    k.walls((hall, z0, x1, z1), 1, 19, q.wall);
-    for (f, y) in [0, 6, 12].into_iter().enumerate() {
-        k.hollow((hall + 1, z0 + 1, x1 - 1, z1 - 1), y + 1, y + 5);
-        k.floor((hall + 1, z0 + 1, x1 - 1, z1 - 1), tops[f], |x, z| if f == 2 { CONCRETE_DARK } else if x < core { q.shown[((x + z) % 2) as usize] } else { q.deck });
-        k.fill((core, y + 1, z0 + 1), (core, y + 5, z1 - 1), if t == 0 { CONCRETE_DARK } else { GLAZED_WHITE });
-        k.fill((core, y + 4, z0 + 1), (core, y + 4, z1 - 1), if t == 0 { q.rib } else { LED_WHITE });
-        // its whole side is glass, so that it can be seen what there is
-        for z in z0 + 1..z1 {
-            for a in y + 1..=y + 5 {
-                let bay = (z - z0) % 5 == 0;
-                k.put(hall, a, z, if bay { q.rib } else if a == y + 5 { q.wall } else { GLASS });
-            }
-            k.put(hall, y + 6, z, if t == 0 && z % 4 == 0 { STEEL_DARK } else { glow });
-        }
-        for x in hall..=x1 {
-            k.put(x, y + 6, z0, if t == 0 && x % 4 == 0 { STEEL_DARK } else { glow });
-        }
-        lights(k, (hall + 1, z0 + 2, core - 1, z1 - 2), y + 6, (3, 6), LED_BLUE);
-    }
-    // to the street: a shop below, and over it a window with the ends of the rows in it
-    for x in hall..=x1 {
-        for y in 1..=5 {
-            let s = match (x, y) {
-                (15 | 19 | 25, _) => q.rib,
-                (16..=18, 1..=5) => if y == 1 { q.rib } else { [GLYPH_PINK, GLYPH_CYAN, GLYPH_AMBER, GLYPH_RED][((x + y) % 4) as usize] },
-                (21, 1..=2) => AIR,
-                (_, 1) => q.rib,
-                (_, 5) => q.rib,
-                (20..=22, 3..=4) => LED_WHITE,
-                (20 | 22, _) => q.pale,
-                _ => if t <= 1 { GLASS_FROST } else { q.glass },
-            };
-            k.put(x, y, z0, s);
-        }
-        for f in 1..3 {
-            for y in 1..=5 {
-                let a = f * 6 + y;
-                k.put(x, a, z0, if x == hall || x == core || x == x1 { q.rib } else if y == 5 || x > core && y != 3 { q.wall } else { GLASS });
-            }
-        }
-    }
-    k.door(21, 1, z0, N, if t <= 1 { DOOR_STEEL } else { DOOR_GLASS });
-    for x in 19..=x1 {
-        k.put(x, 6, 1, if x == 21 { q.lamp } else { st(q.rib, shape::SLAB) });
-    }
-    // ---- the shop, and behind it where it is gone through by hand
-    for x in 20..=22 {
-        k.bench(if x == 20 { ST_REGISTER } else { ST_COUNTER }, x, 1, 7, S);
-    }
-    k.fill((core + 1, 1, 11), (x1 - 1, 5, 11), q.wall);
-    k.prop(p::WANTED_BOARD, 24.6, 1.0, 5.2, 3.0);
-    k.prop(p::PART_SCALE, 20.6, 1.0, 5.2, 1.0);
-    row(k, &[p::PARTS_CABINET, p::CELL_RACK], (20.2, 11.0), 1.0, N, 0.1);
-    k.gap((core, 1, 9), S, 1, 3);
-    k.gap((23, 1, 11), N, 1, 3);
-    k.gap((core, 1, 12), S, 1, 3);
-    for z in 12..=z1 - 1 {
-        k.put(core, 5, z, q.wall);
-    }
-    belt(k, 3, (22.4, 14.6), 1.0, false);
-    row(k, &[p::PART_BIN, p::PART_BIN, p::PART_BIN, p::PART_BIN, p::PART_BIN], (x1 as f32, 14.0), 1.0, W, 0.4);
-    k.bench(ST_WORKBENCH, 20, 1, 16, E);
-    k.bench(ST_WORKBENCH, 20, 1, 21, E);
-    row(k, &[p::ARM_RACK, p::LEG_RACK], (20.4, z1 as f32), 1.0, N, 0.1);
-    k.gap((hall, 1, 11), S, 1, 4);
-    k.gap((hall, 1, 12), S, 1, 4);
-    k.gap((hall, 1, 13), S, 1, 4);
-    // ---- up: a stair at the back of the core, and doors through to the rows
-    k.switchback((24, 5), S, 3, 6, 12, STEEL_DARK, STEEL);
-    k.switchback((18, 4), S, 3, 0, 6, STEEL_DARK, STEEL);
-    k.gap((core, 7, 4), S, 1, 3);
-    k.gap((core, 13, 4), S, 1, 3);
-    k.gap((core, 7, 28), S, 1, 3);
-    for y in [6, 12] {
-        k.hem((hall + 1, z0 + 1, x1 - 1, z1 - 1), y, STEEL);
-    }
-    k.bench(ST_DESK, 22, 7, 16, S);
-    k.bench(ST_TERMINAL, 22, 7, 20, S);
-    row(k, &[p::FILES, p::FILES, p::FILES, p::PARTS_CABINET], (x1 as f32, 14.0), 7.0, W, 0.1);
-    row(k, &[p::TRUNK_RAIL, p::TRUNK_RAIL], (x1 as f32, 14.0), 13.0, W, 0.6);
-    row(k, &[p::PART_BIN, p::PART_BIN, p::PART_BIN], (core as f32 + 1.0, 14.0), 13.0, E, 0.5);
-    for (f, y) in tops.into_iter().enumerate() {
-        lights(k, (core + 1, z0 + 1, x1 - 1, z1 - 1), y, (5, 6), if f == 0 { q.lamp } else { LAMP_TUBE });
-    }
-    k.place("partsyard", (2, 3, 14, z1 - 1), 1);
-    clutter(k, &[(p::BARREL, At::Wall, 2), (p::SCRAP_BALE, At::Wall, 3), (p::PART_BIN, At::Wall, 1)]);
-    k.place("crusher", (6, 21, 13, z1 - 1), 1);
-    k.place("rackhall", (hall + 1, 3, core - 1, z1 - 1), 1);
-    k.place("rackhall", (hall + 1, 3, core - 1, z1 - 1), 7);
-    k.place("rackhall", (hall + 1, 3, core - 1, z1 - 1), 13);
-    k.place("partshop", (core + 1, 3, x1 - 1, 10), 1);
-    clutter(k, &[(p::HAND_BOARD, At::Hung, 1), (p::FACE_BOARD, At::Hung, 1), (p::LIMB_STAND, At::Wall, 1), (p::CLOCK, At::Hung, 1)]);
-    k.place("partsorting", (core + 1, 12, x1 - 1, z1 - 1), 1);
-    clutter(k, &[(p::LOCKER, At::Wall, 3), (p::WALL_CHART, At::Hung, 2), (p::CLOCK, At::Hung, 1), (p::BARREL, At::Wall, 2), (p::CRATE_S, At::Wall, 2), (p::TOOL_TROLLEY, At::Wall, 1), (p::OIL_PUMP, At::Wall, 1)]);
-    k.place("office", (core + 1, 12, x1 - 1, z1 - 1), 7);
-    clutter(k, &[(p::WATER_COOLER, At::Wall, 1), (p::FILES, At::Wall, 2), (p::SCREEN_WALL, At::Hung, 1), (p::CLOCK, At::Hung, 1), (p::BENCH, At::Wall, 1), (p::TRASH, At::Wall, 1), (p::POT_PLANT, At::Wall, 1), (p::PARTS_CABINET, At::Wall, 2), (p::WALL_CHART, At::Hung, 1), (p::SOFA, At::Wall, 1)]);
-    k.place("partstore", (core + 1, 12, x1 - 1, z1 - 1), 13);
-    clutter(k, &[(p::CRATE_S, At::Wall, 4), (p::ARM_RACK, At::Wall, 1), (p::LEG_RACK, At::Wall, 1), (p::PARTS_CABINET, At::Wall, 2), (p::BARREL, At::Wall, 1)]);
-    k.walls((hall, z0, x1, z1), 19, 19, q.rib);
-    for (x, z) in [(18, 8), (21, 12), (18, 20)] {
-        k.put(x, 19, z, AC_UNIT);
-    }
-    k.sign(21, 5, z0 - 1, N);
-    k.storeys = 3;
-    k.entry(21, 0);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1848,7 +1271,7 @@ mod tests {
     /// One of them on open ground, and what light there is in it with every lamp on: red, green, blue, and the sky.
     fn lit(q: &Plan) -> impl Fn(i32, i32, i32) -> [u8; 4] {
         use crate::world::chunk::{ix, ColRef, Column};
-        const UP: i32 = 40;
+        const UP: i32 = 56;
         let v: Vec<ColRef> = (0..16)
             .map(|i| {
                 let (cx, cz) = (i % 4 - 1, i / 4 - 1);
@@ -1983,7 +1406,7 @@ mod tests {
                     }
                 }
             }
-            for kind in if makes(p.order.arch) { ["fitters", "assembly"] } else { ["partsyard", "crusher"] } {
+            for kind in if makes(p.order.arch) { ["fitters", "assembly"] } else { ["partsyard", "intake"] } {
                 let n = c.rooms.iter().find(|r| r.kind == kind).map_or(0, |r| seen.iter().filter(|q| (r.x0..=r.x1).contains(&q.0) && (r.z0..=r.z1).contains(&q.1)).count());
                 if n < 16 {
                     bad.push(format!("a labour robot gets to {n} squares of the {kind} of {}", name(&p)));
@@ -2067,7 +1490,8 @@ mod tests {
                 plans.insert(p.c.rooms.iter().map(|r| (r.kind, r.x0, r.z0, r.y)).collect::<Vec<_>>());
                 looks.insert(p.c.b.iter().fold(7u64, |h, s| crate::rng::splitmix(h ^ *s as u64)));
             }
-            assert!(plans.len() >= if a == ANDROID_FACTORY { 4 } else { 2 }, "{} ground plans of {}", plans.len(), ARCHES[a as usize].name);
+            // (a works is as its machines are, wherever it stands: only its colours are its own)
+            assert!(plans.len() >= if a == ANDROID_FACTORY { 4 } else if unmakes(a) { 1 } else { 2 }, "{} ground plans of {}", plans.len(), ARCHES[a as usize].name);
             assert!(looks.len() >= 10);
         }
     }
@@ -2075,13 +1499,13 @@ mod tests {
     /// Turned over twice it is what it was, moving parts and all.
     #[test]
     fn the_back_of_the_paper_has_a_back() {
-        for a in ALL {
+        for a in [ANDROID_FACTORY, ANDROID_WORKS] {
             let o = order(a, 2, 9);
             let mut r = Rng::new(5);
             let s = style_as(o.culture, 2, 0, 3);
             let (w, d) = (ARCHES[a as usize].w.0, ARCHES[a as usize].d.0);
             let mut k = Work::new(&o, &s, w, d, &mut r);
-            match a { ANDROID_FACTORY => { mill(&mut k); } RECYCLER => { town_yard(&mut k); } ANDROID_WORKS => black_works(&mut k), _ => head_wall(&mut k) }
+            if a == ANDROID_FACTORY { mill(&mut k); } else { black_works(&mut k) }
             let was = k.c.clone();
             turn_over(&mut k);
             assert!(k.c.b != was.b);

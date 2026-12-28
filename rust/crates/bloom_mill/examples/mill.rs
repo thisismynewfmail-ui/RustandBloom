@@ -65,14 +65,19 @@ impl Stage<'_> {
             // (where the walls stand at the end of it)
             let (_, _, who, held) = self.at(s.long * 0.999);
             let Some((b, h, c)) = who.first().zip(held.first()).and_then(|(b, h)| h.crush.map(|c| (b, h, c))) else { return bloom_mill::squash::Far::of([]) };
-            let ball = bloom_mill::squash::folded(&self.figure.build, b.has, h.seat);
+            let ball = self.lies(b.has, h.seat);
             bloom_mill::squash::Press::measure(&c, &d.corners(&ball))
         }).clone()
+    }
+    /// How somebody lies who is to be pressed: folded up as small as they go; or smoothed out, if it is a plate that will come of it.
+    fn lies(&self, has: u8, seat: Affine3A) -> Body {
+        let flat = self.score.as_ref().and_then(|s| s.in_the_end(0)).is_some_and(|c| c.heat <= 0.0 && c.now.min_element() < 0.05);
+        if flat { bloom_mill::squash::laid_out(&self.figure.build, has, seat) } else { bloom_mill::squash::folded(&self.figure.build, has, seat) }
     }
     /// Pressed for good, wherever the block is just now.
     fn baled(&self, d: &Doll, has: u8, seat: Affine3A, c: &bloom_mill::body::Crush) -> Rig {
         let mut r = self.baled.get_or_init(|| {
-            let ball = bloom_mill::squash::folded(&self.figure.build, has, c.room.inverse() * seat);
+            let ball = self.lies(has, c.room.inverse() * seat);
             let flat = self.far().shut.max_element() > 1.5;
             d.baled(&ball, self.far().shut, if flat { bloom_mill::bale::Form::Plate } else { bloom_mill::bale::Form::Block }, 7)
         }).clone();
@@ -167,7 +172,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     let mut dolls = vec![];
     let mut hots: Vec<(usize, f32)> = vec![];
     let mut burns = vec![];
-    if !nobody && st.make.sort != Sort::Head {
+    if !nobody && st.make.sort != Sort::Head && st.make.id != "copyist" {
         for (i, (b, h)) in who.iter().zip(&held).enumerate() {
             // (a casting is nobody; before it has been poured it is not there)
             if let Some((has, heat)) = h.iron {
@@ -177,7 +182,7 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
                 if let Some(d) = doll { let mut r = d.rig(&b, None); in_iron(&mut r, &b); hots.push((dolls.len(), heat)); dolls.push(r); } else { loose.extend(Figure { has: b.has, ..st.figure.clone() }.boxes(&b)); }
                 continue;
             }
-            let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
+            let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &st.lies(b.has, h.seat), h.fold) } else { b.clone() };
             if let (Some(_), true) = (doll, h.block > 0.0) { if let Some(d) = st.fine() { dolls.push(block(d, b.has, h.block, h.seat)); } continue; }
             // (what has been drawn apart from them does as if it were on them, somewhere else)
             let fist = h.fist.map(|f| f.unwrap_or(0.0));
@@ -218,10 +223,17 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     }
     // (whoever uses it, if one wants to see them)
     if st.make.sort == Sort::Head && st.shows_user { if let Some(b) = seated.last() { loose.extend(Figure::new(1.7).boxes(b)); } }
-    for (i, d) in st.heads.iter().enumerate().filter(|_| st.make.sort != Sort::Head) {
+    for (i, d) in st.heads.iter().enumerate().filter(|_| st.make.sort != Sort::Head && st.make.id != "copyist") {
         let Some(s) = st.rig.sockets.iter().find(|s| s.name == format!("neck.{i}")) else { continue };
         let at = f.bones[s.bone as usize] * Affine3A::from_translation(s.at);
         dolls.push(d.rig(&d.figure.piece(bloom_mill::body::Part::Head).moved(at), None));
+    }
+    // the copyist: one in the cradle, and the other in as many pieces as there are of it yet
+    if st.make.id == "copyist" {
+        use bloom_mill::station::copyist::COATS;
+        if held.is_empty() { for (i, d) in st.heads.iter().enumerate().filter(|(i, _)| st.now.heads[*i].there) { let s = st.rig.socket(&format!("neck.{i}")); dolls.push(d.rig(&d.figure.piece(bloom_mill::body::Part::Head).moved(f.bones[s.bone as usize] * Affine3A::from_translation(s.at)), None)); } }
+        let coats = std::array::from_fn(|i| p.things.get(COATS + i).map_or(1.0, |r| r.grow));
+        for r in bloom_mill::doll::both(&st.heads, &held, &who, &f.things, coats) { dolls.push(r); }
     }
     let one = Frame { bones: vec![Affine3A::IDENTITY], ..Default::default() };
     let mut rigs = vec![(&st.rig, &f, Affine3A::IDENTITY, &p.heat[..], &p.lamp[..])];

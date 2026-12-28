@@ -249,6 +249,7 @@ impl Society {
         self.those_who_hang(l, g);
         self.those_who_work(l, g);
         if self.works.mills.racks.contains_key(&l) { self.who_is_new_on_the_wall(l, g); }
+        if now % (12 * BEAT) == 0 { self.whose_time_is_up(l); }
         // ---- every other minute: what is in their cells
         if now % (24 * BEAT) == 0 { self.is_kept_awake(l, g, 24 * BEAT); }
     }
@@ -365,9 +366,15 @@ impl Society {
         let named: Vec<(f32, &str, Id)> = v.iter().map(|o| (o.weight * suits(post.make, o.option, 0.35, 0.0, rules.mercy), o.option, who(o))).collect();
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, s as i64, m.works.jobs as i64, 0xC405E]));
         let Some(k) = self.picks_among(l, post.make, &last, &named, hand, &mut r) else { return };
-        let o = v.swap_remove(k);
-        // (somebody who is to be made a second time is read off before anything else)
-        if post.id == "copyist" { if let Some(t) = o.toks.first() { self.is_in_the_cradle(l, *t, o.option, hand); } }
+        let mut o = v.swap_remove(k);
+        // (somebody who is to be made a second time is read off before anything else; and it may turn out that it is to be something else after all)
+        if post.id == "copyist" {
+            let id = o.toks.first().copied().and_then(|t| self.is_in_the_cradle(l, t, o.option, hand)).unwrap_or(o.option);
+            if id != o.option {
+                let (on, down) = (g.tr("out.copyist"), g.tr("copyist.mouth"));
+                (o.option, o.owes) = (id, if id == "moved" { vec![on, down] } else { vec![on, on] });
+            }
+        }
         self.has_begun(l, g, s, o, hand);
     }
     /// It begins: with that, in it.

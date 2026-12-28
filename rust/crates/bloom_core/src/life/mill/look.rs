@@ -13,9 +13,9 @@ use crate::life::society::Society;
 use crate::life::stage::Stage;
 use crate::world::berths;
 use crate::world::props::p;
-use bloom_mill::flow::{Graph, Ms, St, Tok, Token, Tr, Where};
+use bloom_mill::flow::{circuit, Graph, Ms, St, Tok, Token, Tr, Where};
 use bloom_mill::station::{self, Job, Mind};
-use bloom_mill::works::{Errand, Letter, What};
+use bloom_mill::works::{Errand, Letter, What, ASIDE};
 use glam::Vec3;
 use std::sync::Arc;
 
@@ -173,11 +173,12 @@ impl Society {
                     option: station::by_id(p.make)?.options.get(t.job.option as usize)?.id,
                     job: t.job,
                     t: secs(r.t) / slow,
-                    rate: if f.runs(g, s as usize) && !q.stuck { 1.0 / slow } else { 0.0 },
+                    rate: if f.runs(g, s as usize) && !q.stuck && !r.over { 1.0 / slow } else { 0.0 },
                     long: secs(r.long) / slow,
                     done: r.done,
                     who: r.toks.iter().map(|t| piece(*t)).chain(t.near.iter().map(|t| piece(*t))).collect(),
-                    things: r.things.iter().filter_map(|(k, t)| Some((*k, piece(*t)?))).collect(),
+                    // (what is only reckoned with, a frame that waits, the bath, is in no score)
+                    things: r.things.iter().filter(|x| x.0 < ASIDE).filter_map(|(k, t)| Some((*k, piece(*t)?))).collect(),
                     hands: t.hands,
                     turn: t.job.seed,
                 })
@@ -186,7 +187,7 @@ impl Society {
             heads.sort_unstable();
             let empty = if doing.is_some() { -1.0 } else { self.works.mills.over.get(&(l, s)).map_or(600.0, |t| secs(f.now.saturating_sub(*t))) };
             Station {
-                st: s, id: p.id, make: p.make, doing, halt: q.halt, stuck: q.stuck, dark: f.power >> p.circuit & 1 == 0, still: f.still.contains(&p.floor),
+                st: s, id: p.id, make: p.make, doing, halt: q.halt, stuck: q.stuck, dark: p.circuit != circuit::CHUTES && f.power >> p.circuit & 1 == 0, still: f.still.contains(&p.floor),
                 heads: heads.into_iter().map(|h| (h.1, mind_of(self.p(h.1), None))).collect(), state: self.how_full(m, g, s), empty,
             }
         }).collect();

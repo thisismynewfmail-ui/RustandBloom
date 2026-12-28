@@ -9,7 +9,7 @@ use super::throat::{alive, awake, mind, shared, throat_in, user, with_shared, Li
 use super::*;
 use crate::body::J;
 use crate::dice::{mix, stir, Dice};
-use crate::kit::{Id, F, P3, TEXEL};
+use crate::kit::{Id, F, P3};
 use crate::paint::Stuff;
 use crate::rig::Spot;
 use crate::score::{Deed, Dof, Ease, Fx, Voice, What};
@@ -145,7 +145,6 @@ fn build(k: &mut Bench, s: &Spec) {
         k.gut(&[(Vec3::new(0.026, 0.142, 0.004), 0.010), (Vec3::new(0.030, 0.168, 0.026), 0.0085), (Vec3::new(0.014, 0.186, 0.036), 0.0055)], 4, S::IRON);
     });
     k.cube([FIST.x, FIST.y + 0.172, 0.243], [0.080, 0.080, 0.014], w.pin);
-    let _ = TEXEL;
 }
 
 // ------------------------------------------------------------------------------------------------ what it does by itself
@@ -227,7 +226,6 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     p.lamp[q.lamp] = if h.awake() { 0.22 + 0.55 * night + 0.45 * near * (1.0 - glad * 0.8) } else { 0.05 };
     // ---- the fist opens and shuts on its hinge, like somebody who does not know whether to knock
     p.turn(q.knock, Vec3::X, -10.0 + up * 5.0 * stir(c * 0.8, sd ^ 70) + (1.0 - up) * -34.0);
-    let _ = q.bolt;
 }
 
 // ------------------------------------------------------------------------------------------------ what is asked of it
@@ -357,7 +355,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
         "lie" => lies(&mut s, rig, &b, j, &m, k),
         "friend" => answers(&mut s, rig, &b, j, &m, k, true),
         "night" => at_night(&mut s, rig, &b, j, &m, k),
-        _ => empty(&mut s, rig, &b, k),
+        _ => empty(&mut s, &b, k),
     }
     s.done()
 }
@@ -615,8 +613,7 @@ fn at_night(s: &mut Score, rig: &Rig, b: &Box_, j: &Job, m: &Mind, k: f32) {
 }
 
 /// It rings, somewhere. The ribs do not open; one of them twitches.
-fn empty(s: &mut Score, rig: &Rig, b: &Box_, k: f32) {
-    let _ = rig;
+fn empty(s: &mut Score, b: &Box_, k: f32) {
     for r in b.q.rib.into_iter().flatten().chain([b.q.knock]) { s.mine(r); }
     let slack = |i: usize, j: usize| [16.0f32, 5.0, 9.0, 3.0, 12.0][(i + j * 2) % 5];
     for i in 0..5 { for j in 0..2 { s.set(b.q.rib[i][j], Dof::RY, Parts::turn(j, slack(i, j))); } }

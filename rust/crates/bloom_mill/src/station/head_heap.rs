@@ -358,11 +358,11 @@ fn score(rig: &Rig, _: &Spec, j: &Job) -> Score {
     match MAKE.options.get(j.option as usize).map_or("", |o| o.id) {
         "in" => lands(&mut s, rig, n, j, &m, k, false),
         "thrown" => lands(&mut s, rig, n, j, &m, k, true),
-        "out" => pulled(&mut s, rig, n, j, &m, k, false),
-        "torn" => pulled(&mut s, rig, n, j, &m, k, true),
-        "dark" => dark(&mut s, rig, n, &m, k),
+        "out" => pulled(&mut s, rig, n, j, k, false),
+        "torn" => pulled(&mut s, rig, n, j, k, true),
+        "dark" => dark(&mut s, rig, n, k),
         "wake" => wakes(&mut s, rig, n, &m, k),
-        "mend" => mended(&mut s, rig, n, j, &m, k),
+        "mend" => mended(&mut s, rig, n, j, k),
         "wiped" => wiped(&mut s, rig, n, j, &m),
         "look" => look(&mut s, rig, j, k),
         _ => {
@@ -445,8 +445,13 @@ fn nape(n: usize) -> (Vec3, Vec3) {
 fn takes_hold(s: &mut Score, rig: &Rig, n: usize, t: f32, k: f32) -> f32 {
     let e = rig.bone(END[n]);
     let q = turn(LAIN[n].1);
-    for i in 0..s.dice.int(1, 2) { let _ = i; let v = [s.dice.range(-0.07, 0.07), s.dice.range(-0.05, 0.09), 0.06]; let u = t; for (f, v) in [(Dof::X, v[0]), (Dof::Y, v[1]), (Dof::Z, v[2])] { s.go(e, f, u, 0.18 * k, v, Ease::Stalk); } }
-    let t = t + 0.24 * k;
+    // (it feels for the place first)
+    let mut t = t;
+    for _ in 0..s.dice.int(1, 2) {
+        let v = [s.dice.range(-0.07, 0.07), s.dice.range(-0.05, 0.09), 0.06];
+        for (f, v) in [(Dof::X, v[0]), (Dof::Y, v[1]), (Dof::Z, v[2])] { s.go(e, f, t, 0.16 * k, v, Ease::Stalk); }
+        t += 0.18 * k;
+    }
     for (f, v) in [(Dof::X, 0.0), (Dof::Y, 0.0), (Dof::Z, 0.05), (Dof::RX, 0.0), (Dof::RY, 0.0)] { s.go(e, f, t, 0.14, v, Ease::Snap); }
     let t = s.go(e, Dof::Z, t + 0.15, 0.08, 0.0, Ease::Hit);
     s.sound(t, "arm.mill.head.port", Spot::On(e, Vec3::ZERO), 0.55, 0.9);
@@ -483,7 +488,7 @@ fn lands(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32, thrown: 
     s.cue(t, What::Jolt(0.12));
     s.cue(t, What::Hurt(0.12));
     s.fx(t, 0.4, Fx::Dust, Spot::On(seat, Vec3::ZERO), [0.0, 1.0, 0.0], 0.7);
-    let quiet = settles(s, rig, t, 1.0, Some(n));
+    settles(s, rig, t, 1.0, Some(n));
     // it jumps, and rolls, and lies
     let (c, qc) = here(at + Vec3::new(-g * 0.04, 0.10, -0.02), rest * Quat::from_rotation_z(g * 0.35));
     let u = s.perch(who, t, 0.16, c, qc, Ease::Out);
@@ -496,7 +501,7 @@ fn lands(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32, thrown: 
     // ---- they have heard it
     let (np, _) = nape(n);
     turn_to(s, rig, t + 0.22, np, n);
-    let at_ = takes_hold(s, rig, n, (t + 0.55 * k).max(u - 0.22 * k), k).max(quiet * 0.0);
+    let at_ = takes_hold(s, rig, n, (t + 0.55 * k).max(u - 0.22 * k), k);
     s.deed(at_, Deed::Serve(0));
     // ---- and it is awake
     if j.grade > 0 && (m.on || thrown) {
@@ -516,14 +521,13 @@ fn lands(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32, thrown: 
 }
 
 /// Pulled out of it. A lead holds on for as long as it is long, and springs back; and the hollow closes. `torn`: all of that at once.
-fn pulled(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32, torn: bool) {
+fn pulled(s: &mut Score, rig: &Rig, n: usize, j: &Job, k: f32, torn: bool) {
     let who = n as u8;
     let (seat, e) = (rig.bone(SEAT[n]), rig.bone(END[n]));
     s.mine(seat);
     s.mine(e);
     let on = awake(j);
     let k = if torn { 0.32 } else { k };
-    let rest = turn(LAIN[n].1);
     s.fight(who, 0.0, 0.1, if on { 0.6 } else { 0.0 });
     if on { s.sees(who, 0.0, Some(Spot::Of(user(rig), J::Face, Vec3::ZERO))); }
     let toward = own(n, Vec3::new(0.0, 0.35, -0.94));
@@ -572,12 +576,11 @@ fn pulled(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32, torn: b
     // (the lead goes over the place where it was)
     let e_ = own(n, Vec3::new(0.10, 0.16, 0.05));
     for (f, v) in [(Dof::X, e_.x), (Dof::Y, e_.y), (Dof::Z, e_.z)] { s.go(e, f, free + 0.6, 0.7, v, Ease::Stalk); }
-    let _ = (rest, m);
     s.end(there.max(quiet).max(free + if torn { 0.7 } else { 1.3 }));
 }
 
 /// Put out, by hand: the lead goes on for a beat, and lies still.
-fn dark(s: &mut Score, rig: &Rig, n: usize, m: &Mind, k: f32) {
+fn dark(s: &mut Score, rig: &Rig, n: usize, k: f32) {
     let who = n as u8;
     let seat = rig.bone(SEAT[n]);
     s.mine(seat);
@@ -597,7 +600,6 @@ fn dark(s: &mut Score, rig: &Rig, n: usize, m: &Mind, k: f32) {
     s.go(seat, Dof::RX, t + 0.3, 1.0, -5.0, Ease::Soft);
     // the others notice: the voice beside them has stopped
     for o in 0..3 { if o != n { s.sees(o as u8, t + 0.6 + late, Some(Spot::On(seat, Vec3::Y * 0.2))); } }
-    let _ = m;
     s.end(t + 1.6 + late);
 }
 /// And on again. Whoever has been here for a while does not ask where.
@@ -628,7 +630,7 @@ fn wakes(s: &mut Score, rig: &Rig, n: usize, m: &Mind, k: f32) {
     s.end(t + 1.2);
 }
 /// Somebody has knelt down and sees to it: turned with its nape up; the lead is drawn, its pins scraped, and put in again, until it is warm.
-fn mended(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32) {
+fn mended(s: &mut Score, rig: &Rig, n: usize, j: &Job, k: f32) {
     let who = n as u8;
     let on = awake(j);
     let (seat, e) = (rig.bone(SEAT[n]), rig.bone(END[n]));
@@ -660,7 +662,6 @@ fn mended(s: &mut Score, rig: &Rig, n: usize, j: &Job, m: &Mind, k: f32) {
     for f in [Dof::X, Dof::Y, Dof::Z] { s.go(seat, f, t, 0.7 * k, 0.0, Ease::Soft); }
     s.deed(t + 0.5, Deed::Serve(0));
     if on { s.sees(who, t + 0.5, Some(Spot::Of(user(rig), J::Face, Vec3::ZERO))); s.say(t + 1.0, Voice::Head, "mend"); }
-    let _ = m;
     let q = settles(s, rig, t + 0.6, 0.4, Some(n));
     s.end(q.max(t + 1.5));
 }

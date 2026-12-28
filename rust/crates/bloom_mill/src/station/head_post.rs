@@ -408,7 +408,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
         "map" => reads(&mut s, rig, j, &m, k),
         "lost" => lost(&mut s, rig, &mut f, j, &m, k),
         "always" => always(&mut s, rig, &mut f, j, &m, k),
-        _ => nobody(&mut s, &mut f, j, k),
+        _ => nobody(&mut s, &mut f, k),
     }
     s.done()
 }
@@ -684,13 +684,9 @@ fn lost(s: &mut Score, rig: &Rig, f: &mut Finger, j: &Job, m: &Mind, k: f32) {
     for i in 0..taps { let t = e + 0.25 + 0.26 * i as f32; f.bends(s, t, 0.09, [-14.0, -14.0], Ease::Out); f.bends(s, t + 0.10, 0.08, [-16.0, -26.0], Ease::Hit); s.sound(t + 0.18, "arm.mill.head.tick", f.tip(), 0.18, 0.75); }
     f.t = e + 0.3 + 0.26 * taps as f32 + s.dice.range(0.2, 0.9);
     let back = goes_in_again(s, rig, f.t + 0.15, 0.8 * k);
-    let q = Finger { t: f.t, ..*f };
-    *f = q;
     let was = s.now(f.root, Dof::RY, f.t);
     f.bends(s, f.t + 0.3, 0.5, BENT, Ease::Soft);
-    let t = f.t;
     f.over(s, LIES, [LYING[0], was], 0.80 * k, 0.24, Ease::Soft);
-    let _ = t;
     s.sound(f.t, "arm.mill.head.knuckle", f.tip(), 0.35, 0.8);
     s.end(f.t.max(back) + 0.1);
 }
@@ -727,7 +723,7 @@ fn always(s: &mut Score, rig: &Rig, f: &mut Finger, j: &Job, m: &Mind, k: f32) {
 }
 
 /// There is nobody in it, or nobody who is awake. It comes over by itself, and points at the ground.
-fn nobody(s: &mut Score, f: &mut Finger, j: &Job, k: f32) {
+fn nobody(s: &mut Score, f: &mut Finger, k: f32) {
     let d = HANGS - LIES;
     for (q, v) in [(Dof::X, d.x), (Dof::Y, d.y), (Dof::Z, d.z), (Dof::RX, 3.0)] { s.set(f.root, q, v); }
     s.set(f.k[0], Dof::RX, 9.0);
@@ -747,6 +743,5 @@ fn nobody(s: &mut Score, f: &mut Finger, j: &Job, k: f32) {
     s.fx(f.t, 0.3, Fx::Dust, f.tip(), [0.0, -1.0, 0.0], 0.2);
     f.bends(s, f.t, 0.5, [9.0, 14.0], Ease::Soft);
     f.to(s, HANGS, [3.0, 0.0], 0.55 * k, Ease::Drop);
-    let _ = j;
     s.end(f.t + 0.1);
 }

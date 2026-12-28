@@ -5,11 +5,12 @@
 //!
 //! * `mill/numbers.rs`: how large everything is and what stands where, in both houses;
 //! * `mill/rails.rs`: the rail with the frames; `mill/course.rs`: every way through the building, and [`layout`], which everybody asks who wants to know where anything is;
-//! * here: the building itself, from the bottom up; `mill/street.rs`: what one sees of it from outside, and the rooms people are let into.
+//! * here: the building itself, from the bottom up; `mill/street.rs`: what one sees of it from outside, and the rooms people are let into; `mill/inside.rs`: what stands in it and is no machine;
+//! * `mill/cut.rs`: the holes for everything that goes through a wall or a floor, and what the ways hang from.
 //!
 //! What to know before changing anything here. Whoever has a head in a rack is remembered by the number of the rack, which is how many pieces of furniture were set down before it: all that has a
 //! place for a head comes first, and new ones go after the last of them. A bench (`ST_*`) is somebody's post, and who has which post comes of their order: the benches of the ground floor stay as many as
-//! they are and in the order they are in, and there are none below ground. And no wall is drawn where a way goes: they are cut out at the end (`pierce`), so that nobody has to think of it.
+//! they are and in the order they are in, and there are none below ground. And no wall is drawn where a way goes: they are cut out at the end (`mill/cut.rs`), so that nobody has to think of it.
 
 use crate::civ::own::kit::{v, Rect, Work};
 use crate::civ::canvas::*;
@@ -20,16 +21,19 @@ use bloom_mill::flow::Kind;
 use glam::Vec3;
 
 pub mod course;
+pub mod cut;
+pub mod inside;
 pub mod numbers;
 pub mod rails;
+pub mod street;
 pub use course::{in_the_world, layout, Layout};
 use numbers::*;
 
 /// What a floor is lined with: tiles as high as a hose reaches, what is over them, and what one walks on in the bays.
 #[derive(Clone, Copy)]
-struct Lining { low: Id, high: Id, floor: Id }
+pub struct Lining { low: Id, high: Id, floor: Id }
 /// What it is all made of.
-struct Skin {
+pub struct Skin {
     /// the rim of every floor, and what holds it
     edge: Id,
     /// the gallery
@@ -41,20 +45,34 @@ struct Skin {
     lining: [Lining; 5],
     hall: Id,
     brick: Id,
+    /// outside: the tiles of the municipal front, what is over them, what has run down; and the black plate over the street
+    tile: Id,
+    over: Id,
+    run: Id,
+    plate: Id,
+    /// how much rust there is, and whose dice it was thrown with
+    rust: f32,
+    seed: u32,
 }
 const fn line(low: Id, high: Id, floor: Id) -> Lining {
     Lining { low, high, floor }
 }
-fn skin(h: &House) -> Skin {
+/// No two towns have it in the same colours; and where people are poor there is more rust.
+fn skin(h: &House, o: &crate::civ::plan::Order) -> Skin {
+    let seed = (crate::rng::hash(o.seed, &[0x3111]) & 0xFFFF) as u32;
+    let one = |n: i64, v: &[Id]| v[(hash01(o.seed, &[0x3112, n]) * v.len() as f32) as usize % v.len()];
+    let rust = [0.02f32, 0.0, -0.04, -0.08, -0.12][o.tier.min(4) as usize];
     if h.kuro {
         Skin {
             edge: GREEBLE_DARK, deck: CLAD_BLACK, rib: BIO_RIB, dark: BASALT, rail: BIO_GRATE, hall: BASALT, brick: BLACK_BRICK,
             lining: [line(CLAD_BLACK, BASALT, ASPHALT), line(CLAD_BLACK, BIO_PLATE, BLACK_MARBLE), line(LACQUER_BLACK, BASALT, TILE_SLATE), line(BLACK_MARBLE, BIO_CONDUIT, BLACK_MARBLE), line(GREEBLE_DARK, BASALT, STEEL_DARK)],
+            tile: CLAD_BLACK, over: one(1, &[CLAD_BLACK, BLACK_MARBLE, BASALT]), run: one(2, &[LACQUER_BLACK, GREEBLE_DARK, STEEL_DARK]), plate: one(3, &[CLAD_BLACK, BASALT, STEEL_DARK]), rust, seed,
         }
     } else {
         Skin {
             edge: RIVETED, deck: TREAD_PLATE, rib: BIO_RIB, dark: CONCRETE_DARK, rail: GRATE, hall: CINDER, brick: DARK_BRICK,
             lining: [line(BRICK_IVORY, CONCRETE_DARK, CONCRETE_DARK), line(BRICK_IVORY, CONCRETE_DARK, CONCRETE_DARK), line(GLAZED_WHITE, BROWN_BRICK, TERRAZZO), line(STEEL, STEEL_DARK, TILE_SLATE), line(BROWN_BRICK, BLACK_BRICK, CONCRETE_DARK)],
+            tile: one(1, &[GLAZED_WHITE, GLAZED_WHITE, WHITE_BRICK, TILE_WHITE]), over: one(2, &[BRICK_IVORY, YELLOW_BRICK, CONCRETE_PANEL, BRICK_LONG]), run: one(3, &[BROWN_BRICK, RED_BRICK, CORTEN]), plate: one(4, &[RIVETED, STEEL_DARK, RIVETED]), rust, seed,
         }
     }
 }
@@ -252,6 +270,11 @@ fn foundry(k: &mut Work, h: &House, q: &Skin) {
             k.put(x, y, z, m);
         }
     }
+    // the mason's trench: his wall is higher than the deck over it allows
+    let t: Rect = if h.kuro { (8, 1, 19, 8) } else { (12, 1, 24, 8) };
+    k.hollow(t, h.hall, h.hall);
+    k.floor(t, h.hall - 1, |x, z| if hash01(9, &[x as i64, z as i64]) < 0.2 { ASH } else { q.deck });
+    for x in t.0..=t.2 { k.put(x, h.hall, t.3 + 1, HAZARD); }
     // girders under the slab
     for z in (3..h.d - 2).step_by(6) { for x in 1..h.w - 1 { k.put(x, low - 1, z, st(q.edge, 0)); } }
     for x in [h.sh.0 - 1, h.sh.2 + 1] { for z in 1..h.d - 1 { k.put(x, low - 1, z, st(q.edge, 0)); } }
@@ -264,7 +287,7 @@ fn platforms(h: &House, y: i32) -> &'static [Rect] {
         (true, _) => &[(1, 11, 8, 23), (4, 1, 21, 11), (18, 7, 25, 22), (22, 6, 25, 6), (21, 22, 22, 31)],
     }
 }
-fn hung(k: &mut Work, h: &House, q: &Skin) {
+fn hung(k: &mut Work, h: &House, q: &Skin, l: &Layout) {
     for y in h.hung {
         let v = platforms(h, *y);
         let on = |x: i32, z: i32| v.iter().any(|r| within(*r, x, z)) && !within(h.hoist, x, z) && !within(h.riser, x, z);
@@ -274,7 +297,7 @@ fn hung(k: &mut Work, h: &House, q: &Skin) {
             k.soft(x, *y, z, if rim { q.edge } else if (x + z * 2) % 7 == 0 { GRATE } else { q.deck });
         } } }
         // it hangs from the slab by rods as thick as an arm, where no frame goes by, and stands on nothing
-        let rails: Vec<_> = layout(h.number()).ways.iter().filter(|w| w.kind == Kind::Rail && w.floor <= -28).collect();
+        let rails: Vec<_> = l.ways.iter().filter(|w| w.kind == Kind::Rail && w.floor <= -28).collect();
         let near = |x: i32, y: i32, z: i32| { let p = Vec3::new(x as f32 + 0.5, y as f32 + 6.0, z as f32 + 0.5); rails.iter().any(|w| w.track.points().iter().any(|q| (q.x - p.x).hypot(q.z - p.z) < 1.2)) };
         for r in v { for (x, z) in [(r.0, r.1), (r.2, r.1), (r.0, r.3), (r.2, r.3)] {
             if !on(x, z) || DIR.iter().all(|(a, b)| on(x + a, z + b)) || x <= 1 || z <= 1 || x >= h.w - 2 || z >= h.d - 2 || near(x, *y, z) { continue; }
@@ -321,18 +344,28 @@ fn lamps(k: &mut Work, h: &House) {
 
 /// Draw one of the two.
 pub fn draw(k: &mut Work, h: &House) {
-    let q = skin(h);
+    let l = layout(h.number());
+    bare(k, h, l);
+    let q = skin(h, &k.o);
+    cut::pierce(k, h, &q, l);
+    rails(k, h, &q);
+    cut::open(k, h, l);
+    lamps(k, h);
+}
+/// The same before anything has been cut through it: for whoever lays the ways.
+pub fn bare(k: &mut Work, h: &House, l: &Layout) {
+    let q = skin(h, &k.o);
     k.sheet(60, 52);
+    inside::heads(k, h, l);
     rock(k, h, &q);
     foundry(k, h, &q);
     for i in 1..h.decks.len() { deck(k, h, &q, i); }
-    k.floor((0, 0, h.w - 1, h.d - 1), 0, |_, _| q.dark);
+    street::draw(k, h, &q);
     wells(k, h);
     stack(k, h, &q);
     stairs(k, h, &q);
     shaft(k, h, &q);
-    hung(k, h, &q);
+    hung(k, h, &q, l);
     pit(k, h, &q);
-    rails(k, h, &q);
-    lamps(k, h);
+    inside::furnish(k, h, l);
 }

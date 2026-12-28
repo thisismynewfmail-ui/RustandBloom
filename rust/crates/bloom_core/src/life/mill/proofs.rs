@@ -4,16 +4,14 @@
 use super::desk::{Ticks, Why};
 use super::run::{bones, plan_of, Going};
 use super::*;
-use crate::droid::{Berth, Change, Seat};
+use crate::droid::{Berth, Seat};
 use crate::life::bay::tests::{both, money};
 use crate::life::made::tests::in_order;
-use crate::life::made::Draft;
 use crate::life::person::{Deed, Person, Role, PLAYER};
 use crate::life::society::Society;
 use crate::rng::{hash, Rng};
 use crate::time::HOUR;
-use crate::world::props::p;
-use bloom_mill::flow::{circuit, Kind, Where, BEAT};
+use bloom_mill::flow::{circuit, Where};
 use bloom_mill::works::What;
 use rustc_hash::FxHashSet;
 
@@ -52,7 +50,7 @@ fn all_there(s: &Society, l: Place) -> Vec<Id> {
         let on_the_wall = matches!(at, Where::Kept(k, _) if g.posts[k as usize].id == "vault") && matches!(d.berth, Berth::Set(..));
         assert!(d.berth == Berth::Line(key(l), tok) || on_the_wall, "{} is at {at:?} by the books, and has {:?}", q.name(), d.berth);
         assert!(q.town == l.0 && s.towns[l.0 as usize].folk.iter().filter(|x| **x == id).count() == 1, "{} is not written down in the town", q.name());
-        assert!(d.owner == 0 && d.head.soul == id);
+        assert!((d.owner == 0 || m.works.docket(tok).is_some_and(|k| k.letter == Letter::K)) && d.head.soul == id);
         v.push(id);
     }
     for a in m.gate.iter().filter(|a| a.who != 0) {
@@ -322,8 +320,7 @@ fn somebody_is_asked_for_and_is_found() {
     s.p_mut(by).coins += 500.0;
     s.towns[y.0 as usize].treasury += 5000.0;
     let was = who_they_are(s.p(id));
-    let given = s.gives_up(id, by, y, Ticks::default(), Why::None).expect("over the counter");
-    let _ = given;
+    assert!(s.gives_up(id, by, y, Ticks::default(), Why::None).is_some());
     assert!(mill(&s, y).gate.iter().any(|a| a.who == id));
     let mut hours = 0.0;
     while mill(&s, y).token_of(id).is_none() && hours < 24.0 { goes_on(&mut s, y, 5.0, 5.0); hours += 1.0 / 12.0; }
@@ -397,7 +394,6 @@ fn whoever_is_dead_is_dead_once() {
     }
     goes_on(&mut s, y, 3.0 * DAY, 10.0);
     let mut n = [0; 3];
-    let g = plan_of(mill(&s, y).house);
     for t in &mill(&s, y).lots {
         let q = s.p(t.who);
         let ends = t.steps.iter().filter(|s| matches!(s.1, Step::Ended(_))).count();
@@ -418,7 +414,6 @@ fn whoever_is_dead_is_dead_once() {
     }
     eprintln!("{} have ended ({} of them had somebody), and {} are cubes and plates", n[0], n[1], n[2]);
     assert!(n[0] > 2 && n[1] > 0 && n[2] > 10);
-    let _ = g;
     all_there(&s, y);
     in_order(&s);
 }
@@ -518,10 +513,48 @@ fn a_works_that_goes_on_for_days_does_not_fill_up_or_run_dry() {
     in_order(&s);
 }
 
-/// The names of the clips, of the circuits and of the furniture that a head is grafted into are the same everywhere.
+/// Mercy, haste and money are numbers that somebody can turn. Where there is a good deal of it more of them are switched off first; where there is none they are asked how they feel; and
+/// whoever sells somebody has more for them where the house gives more.
+#[test]
+fn mercy_haste_and_money_are_numbers() {
+    let mut kind = [0.0f32; 2];
+    for (k, x) in [0.02, 0.98].into_iter().enumerate() {
+        let (mut s, y) = a_works(true);
+        s.turns_the_dial(y, Dial::Mercy, Some(x));
+        let g = plan_of(mill(&s, y).house);
+        let mut last: Vec<u64> = vec![0; g.posts.len()];
+        let (mut sum, mut n) = (0.0, 0.0);
+        for _ in 0..24 * 12 {
+            goes_on(&mut s, y, HOUR / 12.0, HOUR / 12.0);
+            for (p, t) in &mill(&s, y).tasks {
+                if last[*p as usize] == t.job.seed { continue; }
+                last[*p as usize] = t.job.seed;
+                // (how kind that is, as the clockwork reckons it: against a house that does not care either way)
+                let make = g.posts[*p as usize].make;
+                sum += bloom_mill::works::suits(make, &t.option, 0.35, 0.0, 1.0).ln();
+                n += 1.0;
+            }
+        }
+        assert!(mill(&s, y).works.rules.mercy == x && n > 100.0);
+        kind[k] = sum / n;
+    }
+    eprintln!("how kind it is, with hardly any mercy and with all there is: {kind:?}");
+    assert!(kind[1] > kind[0] + 0.02);
+    // ---- and what is given for somebody
+    let mut paid = [0.0; 2];
+    for (k, x) in [0.6, 1.5].into_iter().enumerate() {
+        let (mut s, y) = a_works(false);
+        s.towns[y.0 as usize].treasury += 5000.0;
+        s.turns_the_dial(y, Dial::Price, Some(x));
+        let (by, id) = owner_and_owned(&s, y);
+        paid[k] = s.sent_to_the_yard(id, by, y);
+    }
+    assert!(paid[1] > paid[0] * 2.0, "{paid:?}");
+}
+
+/// The house, the plan and the books speak of the same machines; and whoever runs one has a name.
 #[test]
 fn the_books_agree() {
-    let _ = (Change::Pressed, Kind::Line, BEAT, p::HEAD_LAMP, Draft::new);
     for house in 0..2u8 {
         let g = plan_of(house);
         let h = crate::civ::own::mill::layout(house);

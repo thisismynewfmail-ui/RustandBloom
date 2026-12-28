@@ -62,6 +62,8 @@ struct Trial {
     names: Vec<Arc<str>>,
     /// since when each station has had nobody in it
     idle: Vec<f64>,
+    /// the last job at each of those that is tried, which has been written down as `mill one` would have it
+    told: FxHashMap<St, u64>,
     sent: FxHashMap<Id, u64>,
     puppets: Vec<Puppet>,
     looks: Vec<(Id, u64, PersonLook)>,
@@ -161,7 +163,7 @@ pub fn raise(map: &Map, o: &VarDictionary) -> Option<(Arc<dyn Overlay>, Affine3A
     if !words("alone").is_empty() { for p in &mut toy.w.flow.posts { p.not_before = Ms::MAX; } }
     let ahead = words("ahead").parse::<f64>().unwrap_or(0.0);
     toy.run((ahead * 1000.0) as Ms);
-    *IT.lock() = Some(Trial { house, room, plan: laid, toy, seen: -1.0, ms: ahead * 1000.0, tries: list("try"), halts: list("halt").into_iter().map(|(a, b)| (a, b.parse().unwrap_or(5.0))).collect(), names, idle: vec![-99.0; n], sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone() });
+    *IT.lock() = Some(Trial { house, room, plan: laid, toy, seen: -1.0, ms: ahead * 1000.0, tries: list("try"), halts: list("halt").into_iter().map(|(a, b)| (a, b.parse().unwrap_or(5.0))).collect(), names, idle: vec![-99.0; n], told: Default::default(), sent: Default::default(), puppets: vec![], looks: vec![], stand: stand.clone() });
     let all = laid.machines.iter().map(|m| (format!("{}/{}", m.id, m.make), room.transform_point3(m.spot([0.0; 3])), room.transform_vector3(m.at.transform_vector3(Vec3::NEG_Z)))).collect();
     Some((Arc::new(Meadow(Placed { stand, plan })), room, all))
 }
@@ -198,6 +200,14 @@ impl Trial {
             self.toy.run(self.ms as Ms);
         }
         for (i, p) in self.toy.w.flow.posts.iter().enumerate() { if p.run.is_some() { self.idle[i] = self.ms; } }
+        // (so that the same can be looked at without any engine)
+        for (id, _) in &self.tries {
+            let Some(s) = self.toy.g.find(id) else { continue };
+            let Some((turn, option, j)) = self.toy.jobs.get(&s) else { continue };
+            if self.told.insert(s, *turn) == Some(*turn) { continue; }
+            let m = &self.plan.machines[s as usize];
+            godot_print!("mill one {} out.png option={option} seed={} has={} grade={} cruel={:.2} fight={:.2} much={:.2} place={} kind={} awake={} variant={} long={:.2} house={}   (at {:.1} s, {:.2} m tall)", m.make, j.seed, j.has, j.grade, j.cruel, j.fight, j.much, j.place, j.kind, j.awake as u8, m.spec.variant, m.spec.long, m.spec.house, self.ms / 1000.0, j.tall);
+        }
     }
     fn piece(&self, t: Tok) -> Option<Piece> {
         let d = self.toy.w.docket(t)?;

@@ -233,6 +233,9 @@ pub struct Form {
     pub into: Option<Limb>,
     /// where it is to work, if a house has it made for itself: then there is a body with it
     pub post: Option<(Place, Role)>,
+    /// what she was on when she was handed in, as long as she is on her way to where it is done
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left: Option<Left>,
 }
 
 /// Who has it in hand.
@@ -264,6 +267,15 @@ pub struct Left {
     torso: Option<Limb>,
     limbs: [Option<Limb>; 4],
     own: [f32; 5],
+}
+impl Left {
+    /// They open the collar. What she was on stands by the wall; and she has to be able to see.
+    pub fn off(d: &mut Droid) -> Option<Left> {
+        if !d.on || d.charge < 0.2 {
+            (d.on, d.boot, d.charge) = (true, 0.0, d.charge.max(0.4));
+        }
+        d.torso.is_some().then(|| Left { torso: d.torso.take(), limbs: std::mem::take(&mut d.limbs), own: std::mem::take(&mut d.own) })
+    }
 }
 
 /// Somebody is being made a second time.
@@ -732,13 +744,14 @@ impl Society {
         let no = self.works.next;
         let now = self.clock.t;
         let mut form = form;
+        let left = form.left.take();
         if form.kind == Kind::Moved {
             // (without the crack: that is what they all take, for this)
             form.mint = true;
         }
         let seed = hash(self.seed, &[form.of as i64, no as i64, (now * 10.0) as i64, 0xD0B1E]);
         let said = (form.asked || form.told == Some(true)).then(|| self.what_she_would_say(form.of));
-        self.works.copies.push(Copying { no, lot: l, form, who, coins, run, seed, said, seen: now, ..Copying::default() });
+        self.works.copies.push(Copying { no, lot: l, form, who, coins, run, station: run == Run::Works, seed, said, seen: now, left, ..Copying::default() });
         no
     }
     /// The whole of it in one go, there and then, with nobody at the desk: for whoever has no time, or has the say over everything. Nobody has paid; it belongs to whoever `who` is, or to
@@ -1594,9 +1607,7 @@ impl Society {
             if c.run != Run::Works {
                 self.double_goes_home(no);
             }
-            if who == PLAYER {
-                self.works.word.push((Tone::Gift, format!("They give you a box the size of a fist. It says something, in {}'s voice.", self.p(of).given)));
-            }
+            self.is_told_so(&c, of, of);
             return;
         }
         if id == 0 {
@@ -1631,11 +1642,24 @@ impl Society {
         if c.run != Run::Works {
             self.double_goes_home(no);
         }
-        if who == PLAYER {
-            let (a, b) = (self.p(first).given.clone(), self.p(second).name());
-            let line = if moved { format!("{b} has been moved, they say, and looks at you out of a new head.") } else { format!("{a} is in the one frame, and {b} is in the other. They both look at you.") };
-            self.works.word.push((Tone::Gift, line));
+        // (and out of a station they are not to be had before they have come up)
+        if !c.station {
+            self.is_told_so(&c, first, second);
         }
+    }
+    /// Whoever has paid for it is told, if it is the one who looks for word of such things.
+    fn is_told_so(&mut self, c: &Copying, first: Id, second: Id) {
+        if c.who != PLAYER {
+            return;
+        }
+        let (a, b) = (self.p(first).given.clone(), self.p(second).name());
+        let line = match c.form.kind {
+            Kind::Voice => format!("They give you a box the size of a fist. It says something, in {a}'s voice."),
+            Kind::Moved => format!("{b} has been moved, they say, and looks at you out of a new head."),
+            _ if c.station => format!("{a} and {b} have come up, side by side. They both look at you."),
+            _ => format!("{a} is in the one frame, and {b} is in the other. They both look at you."),
+        };
+        self.works.word.push((Tone::Gift, line));
     }
     /// Out of the door with them. Whoever came on two feet has them back, and goes; or, if it is she who stays, the other one goes on them. One that is to stand at a desk is given
     /// something to stand on, and goes there. And whoever has paid for a head goes home with a head under their arm.
@@ -1665,6 +1689,9 @@ impl Society {
                 s.goes_with_her(second, first, &mut c.dice(0x40E));
             }
         });
+        if c.station {
+            self.is_told_so(&c, first, second);
+        }
     }
     /// A new one of the same make, off the rail, with nothing in its hands yet.
     fn put_on_a_body(&mut self, id: Id, c: &Copying) {
@@ -1941,6 +1968,8 @@ impl Society {
                 Run::Waits => self.is_begun(no),
                 Run::Bench => self.gets_on_with_it(no),
                 Run::Works => {}
+                // (out of a station it is a long way up)
+                Run::Over if c.station => if now - c.opened.max(c.seen) > 2.0 * DAY { self.is_cleared(no) },
                 Run::Over => if now - c.opened > 90.0 || c.opened <= 0.0 { self.is_cleared(no) },
             }
         }
@@ -1970,11 +1999,7 @@ impl Society {
         let Some((a, b)) = pair else { return };
         // ---- they open the collar, and what she was on stands by the wall
         let Some(d) = self.people[of as usize].droid.as_deref_mut() else { return };
-        let left = d.torso.is_some().then(|| Left { torso: d.torso.take(), limbs: std::mem::take(&mut d.limbs), own: std::mem::take(&mut d.own) });
-        if !d.on || d.charge < 0.2 {
-            // (she has to be able to see)
-            (d.on, d.boot, d.charge) = (true, 0.0, d.charge.max(0.4));
-        }
+        let left = Left::off(d);
         self.people[of as usize].refitted();
         self.with_their_dice(|s| s.sits_in(of, hands, &a));
         self.at_that(no, |_, c| {

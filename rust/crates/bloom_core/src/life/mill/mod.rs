@@ -47,6 +47,11 @@ pub mod talk;
 pub mod taste;
 pub mod victims;
 pub mod words;
+// ---- what the player does there, over a counter, at a desk, before the wall of drums; and the paper that is printed
+pub mod own_hands;
+pub mod bargain;
+pub mod wall;
+pub mod slips;
 #[cfg(test)]
 mod lives;
 #[cfg(test)]
@@ -359,12 +364,21 @@ pub struct Mill {
     pub hooter: Ms,
     #[serde(default)]
     pub dinner: bool,
+    /// what whoever has the say there has set, by [`Dial`]; where nobody has, the house goes by the town and by the hour
+    #[serde(default)]
+    pub dials: [Option<f32>; 3],
+    /// so much more than is usual somebody has asked of a shift, or less: -2 .. 2 (`wall.rs`)
+    #[serde(default)]
+    pub due: i8,
 }
+/// What somebody can turn there: how much mercy there is in a house, 0 .. 1; how much of a hurry it is in, 0 .. 1; and what it gives for somebody, by what they are worth, 1 as is usual.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Dial { Mercy, Haste, Price }
 impl Mill {
     pub(in crate::life) fn new(house: u8, works: Works<Cargo>, names: [Vec<String>; 2], seen: f64) -> Mill {
         Mill {
             house, works, names, seen, zero: (seen, 0, 0.0), tasks: vec![], gate: vec![], lots: vec![], orders: vec![], store: vec![], tank: [0; 8], off: vec![], built: vec![], crew: vec![], hired: 0,
-            minds: vec![], guests: vec![], full: false, asks: vec![], stopped: vec![], shift: (0, 0), hooter: 0, dinner: false,
+            minds: vec![], guests: vec![], full: false, asks: vec![], stopped: vec![], shift: (0, 0), hooter: 0, dinner: false, dials: [None; 3], due: 0,
         }
     }
 }
@@ -411,6 +425,9 @@ pub struct Mills {
     /// where the player has been, and when
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub been: Vec<(Place, f64)>,
+    /// what there is on the desks, and what has been asked over the counters (`own_hands.rs`)
+    #[serde(skip)]
+    pub desks: own_hands::Desks,
 }
 impl PartialEq for Mills {
     fn eq(&self, o: &Mills) -> bool {

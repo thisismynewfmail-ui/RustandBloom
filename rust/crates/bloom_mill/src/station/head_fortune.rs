@@ -802,7 +802,7 @@ fn tell(s: &mut Score, b: &mut Pulpit) {
         n.t = t;
         on = b.lays(s, &mut n, plate);
     }
-    if plate == 4 { b.lights(s, on, 0.5, 2.0); s.go(b.q.seat, Dof::RX, on + 0.2, 0.5, 5.0, Ease::Soft); }
+    if plate == 4 { b.lights(s, on, 0.5, 2.0); s.go(b.q.seat, Dof::RX, on + 0.2, 0.5, 5.0, Ease::Soft); s.go(b.q.seat, Dof::RX, on + b.secs(1.9), 0.6, 0.0, Ease::Soft); }
     // ---- and she says it
     let said = on + b.secs(s.dice.range(0.35, 0.75));
     if plate == 5 {

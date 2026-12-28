@@ -40,6 +40,7 @@ pub mod paper;
 pub mod plain;
 pub mod purse;
 pub mod salt;
+pub mod slips;
 pub mod small;
 pub mod works;
 pub mod yuki;

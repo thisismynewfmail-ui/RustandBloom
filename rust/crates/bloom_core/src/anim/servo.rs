@@ -835,7 +835,9 @@ impl Animator {
             A::Front if matches!(act, Act::Behold | Act::TakeUp) => fr.pos(B::Chest).x,
             _ => return p,
         };
-        Vec3::new(mid + side * ((p.x - mid) * side).max(HEAD), p.y, p.z)
+        // (and what is broader is held out farther, or they would stand in it)
+        let z = if self.broad > HEAD && matches!(a, A::Front) { p.z.min(-self.broad.min(9.0) - 5.5 * self.shape.s) } else { p.z };
+        Vec3::new(mid + side * ((p.x - mid) * side).max(HEAD).max(self.broad), p.y, z)
     }
     /// Where a head sits that is held between their hands (`Act::Behold`, `Act::TakeUp`), or at the side of the one there is: the
     /// end of its neck, and turned so that it has whoever holds it to look at. `tall` is how high that head is. The body's own
@@ -850,7 +852,7 @@ impl Animator {
         };
         // (it is looked down at, and looks up)
         let to = self.eye_pos() - mid;
-        let z = -Vec3::new(to.x, to.y * 0.55, to.z).normalize_or(Vec3::Z);
+        let z = -Vec3::new(to.x, to.y * if self.broad > HEAD { 0.25 } else { 0.55 }, to.z).normalize_or(Vec3::Z);
         let x = Vec3::Y.cross(z).normalize_or(Vec3::X);
         let q = Quat::from_mat3(&glam::Mat3::from_cols(x, z.cross(x), z));
         glam::Affine3A::from_rotation_translation(q, mid - q * Vec3::Y * tall * 0.5)

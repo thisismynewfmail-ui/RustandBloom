@@ -1084,6 +1084,7 @@ fn price(s: &mut Score, w: &Work, p: &mut Palm) {
     if w.q.n == 0 && throat::awake(j) { s.say(said, Voice::Head, "price"); }
     if !w.m.omits() { w.sees(s, said - 0.05, face); }
     w.leans(s, said, w.secs(0.5), 0.0, if w.m.kind() { 4.0 } else { 0.0 }, 0.0, Ease::Soft);
+    if w.m.kind() { w.leans(s, said + w.secs(0.95), w.secs(0.45), 0.0, 0.0, 0.0, Ease::Soft); }
     // ---- and then: the counter is knocked on, or the thing is patted, or the hand only goes
     if !matches!(w.m.mood, Mood::Quiet | Mood::Afraid) {
         if w.m.kind() {
@@ -1761,3 +1762,37 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Head, about: "wrong", temper: Temper::Fights, text: "It wasn't I. It wasn't this hand. Look at it!" },
     Line { who: Voice::Head, about: "wrong", temper: Temper::Numb, text: "Short again." },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::station::{head_bell, head_fortune, head_terminal};
+
+    /// Nothing is moved before it begins to move, and what has been moved is back where it was when it is over: nobody sees where it begins and ends. (Only a glass stays turned to the
+    /// door, and the game says so from then on.)
+    #[test]
+    fn a_score_leaves_everything_where_it_found_it() {
+        let spec = Spec::default();
+        let mut bad = vec![];
+        for m in [&MAKE, &head_terminal::MAKE, &head_fortune::MAKE, &head_bell::MAKE] {
+            let rig = m.bones(&spec);
+            for (o, c) in m.options.iter().enumerate() {
+                for seed in 0..12u64 {
+                    let mind = Mind { there: c.id != "empty", on: c.id != "wake", class: (seed % 5) as u8, fear: [0.1, 0.9][(seed % 4 == 3) as usize], glad: [0.0, 0.8][(seed % 4 == 1) as usize], mute: [0.0, 0.8][(seed % 4 == 2) as usize], ..Default::default() };
+                    let j = Job { option: o as u8, seed, has: 1, tall: 1.65, grade: 3, awake: mind.on, much: 1.0 + (seed % 8) as f32, at: Vec3::new(0.5, 1.5, -1.0), mind, ..Default::default() };
+                    let s = (m.score)(&rig, &spec, &j);
+                    for t in [0.0, s.long] {
+                        let mut p = rig.still();
+                        s.pose(&mut p, t);
+                        for (i, b) in rig.bones.iter().enumerate() {
+                            if t > 0.0 && c.id == "witness" && matches!(b.name.as_str(), "table" | "pinion") { continue }
+                            let (d, a, g) = (p.slide[i].length(), p.turn[i].angle_between(Quat::IDENTITY).to_degrees(), (p.grow[i] - Vec3::ONE).length());
+                            if d > 0.004 || a > 1.5 || g > 0.03 { bad.push(format!("{}, {}, {seed}, at {t:.1}: {} is {:.0} mm, {a:.0} degrees and {g:.2} of its size off", m.id, c.id, b.name, d * 1000.0)); }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+}

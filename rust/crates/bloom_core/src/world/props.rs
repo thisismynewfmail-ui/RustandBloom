@@ -1386,6 +1386,12 @@ props! {
     PEG_FRAME "frame of pegs" Dread(0.2), false true [69.0 80.0 17.0] 60.0 -0.4 ["pegframe"] {MODERN 0 4} goods::mill::peg_frame;
     BELONGINGS "shelf of belongings" Store(8), false true [52.0 68.0 16.0] 40.0 -0.2 ["belongings"] {MODERN 0 4} goods::mill::belongings;
     PRICE_LIST "list of prices" Read(0.2), false false [32.0 42.0 2.0] 6.0 0.0 ["onwall"] {MODERN 0 4} goods::mill::price_list;
+    // ---- and what is printed there: one is handed it, or finds it on the floor
+    WORKS_TICKET "half of a ticket" Read(0.15), true false [5.6 0.6 8.4] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::ticket;
+    WORKS_DOCKET "docket on a wire" Read(0.15), true false [6.0 0.9 9.4] 0.2 0.0 ["worksslip"] {MODERN 0 4} goods::slips::docket;
+    WORKS_FORM "third copy of a form" Read(0.15), true false [8.8 0.7 11.6] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::form;
+    WORKS_DUES "list of dues" Read(0.15), true false [8.8 0.9 12.4] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::dues;
+    DESK_SLIP "slip off a desk" Read(0.1), true false [3.6 1.6 13.0] 0.1 0.0 ["worksslip"] {MODERN 0 4} goods::slips::slip;
 }
 
 fn piece(kind: u16, culture: u8, tier: u8, seed: u32, fill: f32) -> (Vec<Quad>, Vec<Part>) {

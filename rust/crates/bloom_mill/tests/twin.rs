@@ -3,9 +3,10 @@
 //!
 //! It knows as much of that language as is spoken there: numbers, three and four of them at a time, `if`, `for`, `? :`, functions.
 
+use bloom_mill::bale::{bale, lin, Form, Grain, Skin, SIDES};
 use bloom_mill::dice::Dice;
 use bloom_mill::squash::{Far, Press, KNOTS};
-use glam::Vec3;
+use glam::{Vec2, Vec3};
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -252,4 +253,71 @@ fn the_card_does_the_same() {
             assert!((Vec3::from_slice(&there) - p.finally(q)).abs().max_element() < 1e-4);
         }
     }
+}
+
+/// What is baked when the walls have shut is what the card was showing until then. Looked at from each of its six sides, the living body with what the press has left on it, and the
+/// painting of the block, are the same picture: but for plates that have slid by a finger's breadth.
+#[test]
+fn the_block_is_what_was_seen_last() {
+    let mut d = Dice::new(5);
+    let (mut apart, mut tiles, mut far_off) = (0.0f32, 0, 0);
+    for seed in 0..5u64 {
+        // ---- a dozen lumps, each of its own colour, lying round one another as folded limbs do
+        let mut s = Skin { w: 16, h: 1, px: (0..16).map(|i| [40 + (i * 53 % 200) as u8, 30 + (i * 91 % 210) as u8, 50 + (i * 37 % 190) as u8, 255]).collect(), ..Skin::default() };
+        for k in 0..14 {
+            let mid = Vec3::new(d.near(0.0, 0.34), d.near(0.0, 0.40), d.near(0.0, 0.34));
+            let half = Vec3::new(d.range(0.08, 0.20), d.range(0.10, 0.30), d.range(0.08, 0.20));
+            for f in &SIDES {
+                let at = s.pos.len() as u32;
+                for (a, b) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { s.pos.push(mid + (f.n + f.right * a + f.up * b) * half); }
+                s.uv.extend([Vec2::new((k as f32 + 0.5) / 16.0, 0.5); 4]);
+                s.tint.extend([[255; 4]; 4]);
+                s.idx.extend([0, 2, 1, 0, 3, 2].map(|i| at + i));
+            }
+        }
+        let s = s.finer(0.035).0;
+        let p = Press::shut(&Far::of(s.pos.iter().copied()).into(Vec3::splat(0.25)), seed);
+        let b = bale(std::slice::from_ref(&s), false, &p, Form::Block, &Grain::of(seed, Form::Block));
+        let now: Vec<Vec3> = s.pos.iter().map(|q| p.inside(*q) / 0.25).collect();
+        for (i, f) in SIDES.iter().enumerate() {
+            let [x0, y0, w, h] = b.at[i];
+            // ---- whatever is outermost there, seen from that side
+            let mut seen = vec![([0.0f32; 3], -9.0f32); (w * h) as usize];
+            for t in s.idx.chunks_exact(3) {
+                let v = [0, 1, 2].map(|k| now[t[k] as usize]);
+                let c = v.map(|v| Vec2::new((v.dot(f.right) * 0.5 + 0.5) * w as f32, (0.5 - v.dot(f.up) * 0.5) * h as f32));
+                let area = (c[1] - c[0]).perp_dot(c[2] - c[0]);
+                if area.abs() < 1e-6 { continue; }
+                let col = s.texel(s.uv[t[0] as usize]);
+                let (lo, hi) = (c[0].min(c[1]).min(c[2]), c[0].max(c[1]).max(c[2]));
+                for y in (lo.y as i32).max(0)..=(hi.y as i32).min(h - 1) { for x in (lo.x as i32).max(0)..=(hi.x as i32).min(w - 1) {
+                    let e = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                    let g = [(c[2] - c[1]).perp_dot(e - c[1]) / area, (c[0] - c[2]).perp_dot(e - c[2]) / area, (c[1] - c[0]).perp_dot(e - c[0]) / area];
+                    let m = v[0].dot(f.n) * g[0] + v[1].dot(f.n) * g[1] + v[2].dot(f.n) * g[2];
+                    let q = &mut seen[(y * w + x) as usize];
+                    if g.iter().all(|v| *v >= 0.0) && m > q.1 { *q = ([lin(col[0]), lin(col[1]), lin(col[2])], m); }
+                } }
+            }
+            // ---- under what the press has left on it (`press_left`), against what is painted there
+            for ty in 0..h / 8 { for tx in 0..w / 8 {
+                let (mut a, mut z, mut n) = (Vec3::ZERO, Vec3::ZERO, 0.0);
+                for k in 0..64 {
+                    let (x, y) = (tx * 8 + k % 8, ty * 8 + k / 8);
+                    let (q, j) = (seen[(y * w + x) as usize], ((y0 + y) * b.body.w + x0 + x) as usize);
+                    if q.1 < 0.0 { continue; }
+                    let (v, o) = (b.veil[j], b.body.px[j]);
+                    let k = v[3] as f32 / 255.0;
+                    a += Vec3::from(q.0) * (1.0 - k) + Vec3::new(lin(v[0]), lin(v[1]), lin(v[2])) * k;
+                    z += Vec3::new(lin(o[0]), lin(o[1]), lin(o[2]));
+                    n += 1.0;
+                }
+                if n < 40.0 { continue; }
+                let off = ((a - z) / n).abs().max_element();
+                (apart, tiles, far_off) = (apart + off, tiles + 1, far_off + (off > 0.12) as i32);
+            } }
+        }
+    }
+    let apart = apart / tiles as f32;
+    println!("{tiles} tiles: {apart:.4} apart on the whole, {far_off} of them far");
+    assert!(tiles > 1500 && apart < 0.035 && far_off * 10 < tiles, "{apart}, {far_off} of {tiles}");
 }

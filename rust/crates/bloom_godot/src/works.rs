@@ -821,10 +821,12 @@ impl Works {
     pub fn shakes(&mut self, at: Vec3) -> f32 {
         self.jolts.drain(..).map(|(p, v)| { let d = p.distance(at); if d > 26.0 { 0.0 } else { v / (1.0 + d * d * 0.02) } }).fold(0.0, f32::max)
     }
-    /// How much of the nearest runs, 0 .. 1, and its clock: for whoever makes the noise of the house.
+    /// How much of it runs, 0 .. 1, and the clock by which its heart beats: for whoever makes the noise of the house.
     pub fn runs(&self) -> Option<(f32, f64)> {
         let h = self.houses.first()?;
-        Some((h.look.power.count_ones() as f32 / 8.0, h.clock.shown))
+        let own: Vec<&One> = h.all.iter().filter(|o| o.make.sort == station::Sort::Station).collect();
+        let runs = own.iter().map(|o| o.rate.min(1.0)).sum::<f32>() / own.len().max(1) as f32;
+        Some((runs, own.iter().find(|o| o.make.id == "drain").map_or(h.clock.shown, |o| o.ran as f64)))
     }
     pub fn count(&self) -> (usize, usize) {
         (self.houses.len(), self.houses.iter().map(|h| h.all.iter().filter(|o| o.it.is_some()).count()).sum())

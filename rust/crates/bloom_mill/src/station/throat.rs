@@ -645,6 +645,8 @@ pub fn meanwhile(now: &mut Now, make: &Make, s: &Score, j: &Job) {
         "dawn" | "pull" if make.id == "lamp" => now.state = (t < when(&|d| d == Deed::Serve(0))) as u8 as f32,
         "dark" => m.on = t < when(&|d| d == Deed::Quiet),
         "wake" => m.on = t >= when(&|d| d == Deed::Wake),
+        // (the drum beside a waking frame counts on when it goes dark, and not before)
+        "again" if make.id == "frame" => if t < when(&|d| d == Deed::Quiet) { now.state = (now.state - [1.0, 10.0, 100.0][j.place.min(2) as usize]).max(0.0) },
         // (what stands on the ticket under somebody: the old figure, until the new one is there)
         "price" if j.mind.tag > 0.0 => m.tag = if t < when(&|d| d == Deed::Serve(0)) { j.mind.tag } else { j.much },
         _ => {}

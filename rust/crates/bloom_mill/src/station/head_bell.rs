@@ -4,7 +4,8 @@
 //!
 //! What the numbers of a job mean: `at` where whoever asks stands; for `witness` what it turns to; `kind` how it stands as this begins ([`stood`]). Serve(0): it has turned and smiles, is
 //! heard, starts, is wound.
-//! `Now::state`: 0 as always; otherwise how it has stayed turned since it saw something, in degrees ([`bearing`]); [`RUN_DOWN`] and it has not been wound: no breath, and it goes on looking.
+//! `Now::state`: 0 as always; otherwise how it has stayed turned since it saw something, in degrees ([`bearing`]); [`RUN_DOWN`] and it has not been wound: nothing turns, there is no breath,
+//! and nobody draws the wires. It goes on looking; and for as long as that lasts it has its own face.
 
 use super::head_till::{dress, fine, FIGURE};
 use super::throat::{self, with_shared, Limb, Manner, Mood, Throat};
@@ -301,7 +302,7 @@ fn breath(c: f32, night: f32) -> (f32, f32) {
 pub fn face(now: &Now) -> Mask {
     let m = &now.heads[0];
     if !m.awake() { return Mask::default(); }
-    let k = since(now.clocks.stare, 0.6, 0.9);
+    let k = if now.state >= RUN_DOWN { 0.0 } else { since(now.clocks.stare, 0.6, 0.9) };
     Mask { smile: (k > 0.0).then_some(0.92 * k), lid: if now.clocks.night > 0.6 { [Some(1.0); 2] } else { [None; 2] }, ..Default::default() }
 }
 
@@ -336,7 +337,8 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     let full = (full * (1.0 - 0.75 * quiet) * (1.0 - fear) + (0.35 + 0.45 * fast) * fear) * alive;
     let stands = if m.there { (stands * (1.0 - quiet)).max(fear).max(soft(m.talk * 1.6) * 0.85) * alive } else { 0.0 };
     let lung = rig.bone("lung");
-    p.grow[lung as usize] *= Vec3::new(0.90 + 0.20 * full, 0.84 + 0.34 * full, 0.90 + 0.20 * full);
+    let [short, thin] = OUT_OF_BREATH.map(|v| 1.0 + v);
+    p.grow[lung as usize] *= Vec3::new(thin + 0.20 * full, short + 0.34 * full, thin + 0.20 * full);
     let up = mouth(m.class, 0).y - 0.118;
     for (i, n) in ["tip.mist0", "tip.mist1", "tip.mist2"].into_iter().enumerate() {
         let b = rig.bone(n);
@@ -345,7 +347,7 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
     }
     for n in ["fog0", "fog1"] { p.grow[rig.bone(n) as usize] = Vec3::splat(if fear > 0.5 && m.there && alive > 0.0 { 1.0 } else { GONE }); }
     // ---- the wires: hooked in, slack, drawn when somebody looks; afraid, they tremble. (One in seven has been put in a little too low since it was last dusted)
-    let draw = since(n.clocks.stare, 0.6, 0.9) * on;
+    let draw = since(n.clocks.stare, 0.6, 0.9) * on * goes;
     let wrong = if seed >> 9 & 7 == 0 { Some((seed >> 12) as usize & 1) } else { None };
     for i in 0..2 {
         let q = side(i);
@@ -357,6 +359,8 @@ fn habit(rig: &Rig, _: &Spec, p: &mut Pose, n: &Now) {
         p.slide(hook, Vec3::new(q * DRAWN[0], DRAWN[1], 0.0) * draw * low + Vec3::new(shy, shy * 0.7, 0.0));
     }
 }
+/// How much shorter and thinner the lung is when there is nothing in it.
+const OUT_OF_BREATH: [f32; 2] = [-0.16, -0.10];
 /// How far a hook goes when its wire is drawn: out, and up.
 const DRAWN: [f32; 2] = [0.009, 0.014];
 
@@ -380,7 +384,7 @@ struct Glass<'a> {
     fog: [Id; 2],
     /// how far the table has been turned, over whatever it does by itself
     yaw: f32,
-    /// how it stands by itself, for a place it is asked from; and is there any breath in it?
+    /// how it stands by itself, if it has stayed turned; and has it been wound? (If not there is no breath in it, and nothing that would turn it or draw a wire.)
     stays: Option<f32>,
     air: bool,
 }
@@ -413,6 +417,7 @@ impl<'a> Glass<'a> {
     }
     // ---- the table, tick by tick
     fn turns(&mut self, s: &mut Score, t: f32, to: f32, each: f32) -> f32 {
+        if !self.air { return t; }
         let n = ((to - self.yaw).abs() / TICK).ceil().max(1.0) as i32;
         let (from, mut t) = (self.yaw, t);
         for i in 1..=n {
@@ -445,6 +450,7 @@ impl<'a> Glass<'a> {
     }
     // ---- the wires
     fn draws(&self, s: &mut Score, i: usize, t: f32, long: f32, v: f32, e: Ease) -> f32 {
+        if !self.air { return t + long; }
         s.go(self.hook[i], Dof::X, t, long, side(i) * DRAWN[0] * v, e);
         let t = s.go(self.hook[i], Dof::Y, t, long, DRAWN[1] * v, e);
         if v > 0.5 { s.sound(t - long * 0.4, "arm.mill.head.taut", Spot::On(self.hook[i], Vec3::ZERO), 0.22, 1.5 + 0.1 * i as f32); }
@@ -452,6 +458,7 @@ impl<'a> Glass<'a> {
     }
     /// One corner, and the other: and she smiles.
     fn smiles(&self, s: &mut Score, t: f32, first: usize, long: f32, late: f32) -> f32 {
+        if !self.air { return t + late + long; }
         let e = if self.m.is(Mood::Cross) { Ease::Hit } else { Ease::Stalk };
         self.draws(s, first, t, long, 1.0, e);
         self.draws(s, 1 - first, t + late, long, 1.0, e);
@@ -460,6 +467,7 @@ impl<'a> Glass<'a> {
         t + late + long
     }
     fn lets_go(&self, s: &mut Score, t: f32, first: usize, late: f32) -> f32 {
+        if !self.air { return t + 0.5 + late; }
         self.draws(s, first, t, 0.16, 0.0, Ease::Drop);
         self.draws(s, 1 - first, t + late, 0.16, 0.0, Ease::Drop);
         s.smile(0, t + 0.02, 0.22 + late, Some(0.0));
@@ -536,7 +544,8 @@ impl Limb for Air {
         let j = Job::default();
         let b = Glass::of(rig, &j, 1.0);
         if t <= 0.0 && long <= 0.0 {
-            if life < 0.5 { s.mine(b.lung); s.set(b.lung, Dof::Long, -0.30); s.set(b.lung, Dof::Wide, -0.22); }
+            s.mine(b.lung);
+            if life < 0.5 { s.set(b.lung, Dof::Long, OUT_OF_BREATH[0]); s.set(b.lung, Dof::Wide, OUT_OF_BREATH[1]); }
             return 0.0;
         }
         if life > 0.5 {
@@ -545,8 +554,8 @@ impl Limb for Air {
             return e;
         }
         // it goes out of it, and the corners fall
-        s.go(b.lung, Dof::Long, t, long, -0.30, Ease::Soft);
-        s.go(b.lung, Dof::Wide, t, long, -0.22, Ease::Soft);
+        s.go(b.lung, Dof::Long, t, long, OUT_OF_BREATH[0], Ease::Soft);
+        s.go(b.lung, Dof::Wide, t, long, OUT_OF_BREATH[1], Ease::Soft);
         for i in 0..2 { s.go(b.hook[i], Dof::Y, t, long * 0.5, -0.004, Ease::Drop); s.go(b.hook[i], Dof::Y, t + long + 0.2, 0.3, 0.0, Ease::Soft); }
         t + long
     }
@@ -630,6 +639,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
 
 /// It turns round to them, breathes in, and smiles for as long as they look.
 fn look(s: &mut Score, b: &mut Glass) {
+    if !b.air { return only_looks(s, b); }
     let lacks = b.lacks(b.j.at);
     let each = b.secs(s.dice.range(0.070, 0.095));
     s.sees(0, 0.0, Some(b.user(J::Face)));
@@ -675,6 +685,22 @@ fn look(s: &mut Score, b: &mut Glass) {
     let t = b.lets_go(s, t + hold, 1 - first, s.dice.clone().range(0.0, 0.14));
     let t = b.turns(s, t - 0.1, 0.0, 0.10);
     s.end(t + 0.12);
+}
+
+/// The same, when it has run down. Nothing turns, nothing is drawn. Only her eyes go to them, one lid is slower than the other; and what she does with her mouth she does herself.
+fn only_looks(s: &mut Score, b: &mut Glass) {
+    let t = b.secs(s.dice.range(0.30, 0.70));
+    s.sees(0, t, Some(b.user(J::Face)));
+    let slow = s.dice.below(2);
+    for e in 0..2 { let u = t + 0.08 * (e == slow) as u8 as f32; s.lid(0, e, u, 0.12, Some(0.15)); s.lid(0, e, u + 0.16, 0.30, Some(1.0)); s.lid(0, e, u + 0.6, 0.02, None); }
+    s.go(b.q.seat, Dof::RX, t, 0.8, -2.0, Ease::Soft);
+    let said = t + b.secs(0.65);
+    s.deed(said, Deed::Serve(0));
+    b.speaks(s, said, "still");
+    // (it is very small, and it is hers)
+    if b.m.kind() || b.m.is(Mood::Even) { s.smile(0, said + 0.3, 0.7, Some(0.22)); s.smile(0, said + 1.5, 0.5, Some(0.0)); s.smile(0, said + 2.02, 0.02, None); }
+    s.go(b.q.seat, Dof::RX, said + 1.2, 0.8, 0.0, Ease::Soft);
+    s.end(said + 2.2);
 }
 
 /// The glass goes up by a hand, and one hears her; it sinks when one straightens up, whether she has done or not.
@@ -731,14 +757,13 @@ fn tap(s: &mut Score, b: &mut Glass) {
     for e in 0..2 { s.lid(0, e, t + 0.05, 0.04, Some(1.2)); s.lid(0, e, t + 0.55, 0.25, Some(1.0)); s.lid(0, e, t + 0.85, 0.02, None); }
     s.sees(0, t + 0.06, Some(b.user(J::Face)));
     // the lung forgets itself
-    s.go(b.lung, Dof::Long, t + 0.04, 0.08, 0.26, Ease::Hit);
-    s.go(b.lung, Dof::Long, t + b.secs(0.65), 0.45, 0.0, Ease::Soft);
+    if b.air { s.go(b.lung, Dof::Long, t + 0.04, 0.08, 0.26, Ease::Hit); s.go(b.lung, Dof::Long, t + b.secs(0.65), 0.45, 0.0, Ease::Soft); }
     // ---- the wires slip: whichever, and for how long
     let first = s.dice.below(2);
     let both = s.dice.chance(0.6);
     let own = b.secs(s.dice.range(0.32, 0.62));
     for i in 0..2 {
-        if i != first && !both { continue; }
+        if i != first && !both || !b.air { continue; }
         s.go(b.hook[i], Dof::Y, t + 0.06, 0.05, -0.012, Ease::Drop);
         s.sound(t + 0.07, "arm.mill.slip", Spot::On(b.hook[i], Vec3::ZERO), 0.3, 1.8 + 0.1 * i as f32);
     }
@@ -749,7 +774,7 @@ fn tap(s: &mut Score, b: &mut Glass) {
     // ---- and they are drawn again
     let t = t + 0.08 + own;
     for i in 0..2 { b.draws(s, i, t + 0.07 * (i != first) as u8 as f32, b.secs(0.24), 1.0, Ease::Stalk); }
-    s.smile(0, t, b.secs(0.28), Some(0.95));
+    if b.air { s.smile(0, t, b.secs(0.28), Some(0.95)); } else { s.smile(0, t, 0.30, Some(0.0)); s.smile(0, t + 0.40, 0.02, None); }
     if !b.m.is(Mood::Quiet) { b.mists(s, t + 0.10, 2, 0.15); }
     let t = t + b.secs(0.28) + b.secs(s.dice.range(0.12, 0.4));
     let t = b.lets_go(s, t, first, 0.05);
@@ -795,7 +820,7 @@ fn dust(s: &mut Score, b: &mut Glass) {
     let wrong = s.dice.chance(0.15);
     b.draws(s, 0, t + 0.05, 0.20, if wrong && first == 0 { 0.3 } else { 1.0 }, Ease::Snap);
     b.draws(s, 1, t + 0.10, 0.20, if wrong && first == 1 { 0.3 } else { 1.0 }, Ease::Snap);
-    s.smile(0, t + 0.06, 0.24, Some(if wrong { 0.45 } else { 0.95 }));
+    if b.air { s.smile(0, t + 0.06, 0.24, Some(if wrong { 0.45 } else { 0.95 })); }
     s.deed(t + 0.12, Deed::Serve(0));
     b.speaks(s, t + 0.2, "dust");
     s.sees(0, t, Some(b.user(J::Face)));
@@ -866,9 +891,10 @@ fn witness(s: &mut Score, b: &mut Glass) {
     s.eyes(0, 0.0, Some(Spot::At(at)));
     for e in 0..2 { s.lid(0, e, 0.02, 0.05, Some(1.2)); }
     // no breath
-    s.go(b.lung, Dof::Long, 0.02, 0.09, 0.24, Ease::Hit);
-    s.go(b.lung, Dof::Wide, 0.02, 0.09, 0.16, Ease::Hit);
-    s.sound(0.02, "arm.mill.head.breath", b.lips(), 0.35, 1.5);
+    let full = if b.air { 1.0 } else { 0.0 };
+    s.go(b.lung, Dof::Long, 0.02, 0.09, 0.24 * full, Ease::Hit);
+    s.go(b.lung, Dof::Wide, 0.02, 0.09, 0.16 * full, Ease::Hit);
+    if b.air { s.sound(0.02, "arm.mill.head.breath", b.lips(), 0.35, 1.5); }
     let each = b.secs(s.dice.range(0.13, 0.20));
     let wait = b.secs(s.dice.range(0.12, 0.45));
     let t = b.turns(s, wait, v, each);
@@ -906,6 +932,8 @@ fn wind(s: &mut Score, b: &mut Glass) {
     s.set(b.lung, Dof::Wide, -0.12);
     s.mine(key);
     let turns = s.dice.int(6, 10);
+    // (all of it is once round for the large wheel)
+    let less = 360.0 / (180.0 * turns as f32);
     let missed = if s.dice.chance(0.45) { s.dice.int(2, turns - 1) } else { -1 };
     let (mut t, mut deg) = (0.18, 0.0f32);
     for i in 0..turns {
@@ -913,7 +941,7 @@ fn wind(s: &mut Score, b: &mut Glass) {
         let long = b.secs(0.17 + 0.012 * i as f32);
         deg += 180.0;
         s.go(key, Dof::RZ, t, long, deg, Ease::Notch(4));
-        s.go(cog, Dof::RZ, t, long, -deg * 0.22, Ease::Notch(4));
+        s.go(cog, Dof::RZ, t, long, -deg * less, Ease::Notch(4));
         for n in 0..4 { s.sound(t + long * (n as f32 + 0.7) / 4.0, "arm.mill.head.ratchet", place, 0.38, 1.0 + 0.03 * i as f32); }
         s.go(b.dome, Dof::RY, t, long, 0.7, Ease::Out);
         s.go(b.dome, Dof::RY, t + long, 0.06, 0.0, Ease::Soft);
@@ -945,8 +973,15 @@ fn wind(s: &mut Score, b: &mut Glass) {
     s.sees(0, t + 0.25, Some(b.user(J::Face)));
     b.speaks(s, t + 0.35, "wind");
     // ---- and one that had run down begins to turn after them again
-    let t = if b.j.kind == 255 { b.turns(s, out + 0.2, follows(b.j.at), 0.13) } else { out };
-    s.end(t.max(out + 1.0) + 0.10);
+    let end = if b.j.kind == 255 {
+        let e = b.turns(s, out + 0.2, follows(b.j.at), 0.13).max(out + 1.0);
+        // (the small wheel goes to and fro, further each time, until it goes as it always does)
+        let w = b.rig.bone("balance");
+        let (mut u, mut far) = (t, 24.0f32);
+        while u < e { u = s.go(w, Dof::RZ, u, 0.45, far, Ease::Soft); far = -far.signum() * (far.abs() * 1.5).min(128.0); }
+        u
+    } else { out + 1.0 };
+    s.end(end + 0.10);
 }
 
 /// Nobody. It has taken a breath and has nobody to give it to; the wires lift their hooks, and look for the corners of a mouth.
@@ -976,6 +1011,8 @@ fn shatters(s: &mut Score, b: &Glass) {
     let way = Vec3::new(b.j.at.x, 0.0, b.j.at.z).normalize_or(Vec3::NEG_Z);
     let t = 0.10;
     let yaw = -b.stands(b.j.at).to_radians();
+    // (what has fallen lies there for as long as somebody stands before it with her in their hands; then it has been seen to)
+    s.end(t + 16.0);
     // ---- the ribs: those that stand in the way first
     let mut d = s.dice.fork("glass");
     for w in 0..2 {
@@ -997,21 +1034,30 @@ fn shatters(s: &mut Score, b: &Glass) {
             s.go(rib, Dof::Z, u, long, fly.z, Ease::Line);
             let up = s.go(rib, Dof::Y, u, long * 0.28, d.range(0.03, 0.16), Ease::Out);
             let down = s.go(rib, Dof::Y, up, long * 0.72, -TABLE + 0.02, Ease::Drop);
-            s.go(rib, Dof::RX, u, long, d.range(60.0, 100.0) * -own.z.signum(), Ease::Line);
-            s.go(rib, Dof::RZ, u, long, d.sign() * d.range(40.0, 170.0), Ease::Line);
+            s.go(rib, Dof::RX, u, long, d.range(84.0, 91.0) * -own.z.signum(), Ease::Line);
+            s.go(rib, Dof::RY, u, long, d.sign() * d.range(20.0, 170.0), Ease::Line);
             s.sound(u, "arm.mill.head.snap", Spot::On(rib, Vec3::Y * 0.3), 0.5, d.range(1.3, 1.8));
             s.sound(down, "arm.mill.head.pane", Spot::On(rib, Vec3::Y * 0.3), 0.5, d.range(1.2, 1.9));
-            s.go(rib, Dof::Size, down + 0.02, 0.05, -1.0, Ease::Line);
+            // it jumps once, and rolls over
+            let hop = s.go(rib, Dof::Y, down, 0.07, -TABLE + 0.07, Ease::Out);
+            s.go(rib, Dof::Y, hop, 0.07, -TABLE + 0.012, Ease::Drop);
+            let back = s.long - 0.50;
+            s.go(rib, Dof::Size, back, 0.06, -1.0, Ease::Line);
+            for q in [Dof::X, Dof::Y, Dof::Z, Dof::RX, Dof::RY] { s.go(rib, q, back + 0.08, 0.01, 0.0, Ease::Line); }
+            s.go(rib, Dof::Size, back + 0.10, 0.38, 0.0, Ease::Soft);
             s.fx(down, 0.10, Fx::Shards, Spot::On(rib, Vec3::Y * 0.2), [0.0, 1.0, 0.0], 0.35);
         }
     }
     s.fx(t + 0.03, 0.14, Fx::Shards, Spot::On(b.dome, Vec3::Y * 0.35 + Quat::from_rotation_y(yaw) * way * RIM), way.into(), 0.7);
     s.cue(t, What::Jolt(0.05));
-    // ---- the wires: they are still in the corners of her mouth, and are drawn out to their whole length; then they are only hers
+    // ---- the wires: they are still in the corners of her mouth, and go along to their whole length; there they are torn out, and fall where they fall
     for i in 0..2 {
         let m = mouth(b.class, i) - Vec3::new(0.0, mouth_face(b.class).y, mouth_face(b.class).z);
         s.rides(b.rig, b.mouth[i], t, 0.02, Spot::Of(0, J::Face, m), Quat::IDENTITY, Ease::Line, [0.0; 3]);
-        pulls(s, b.hook[i], t, d.range(0.12, 0.20), side(i));
+        let long = d.range(0.20, 0.34);
+        pulls(s, b.hook[i], t, long, side(i));
+        s.rides(b.rig, b.mouth[i], t + long + 0.02, 0.34, b.at_rest(i), Quat::IDENTITY, Ease::Drop, [side(i) * 0.10, 0.16, 0.0]);
+        s.cue(t + long, What::Hurt(0.10));
     }
     s.smile(0, t, 0.06, Some(1.0));
     s.smile(0, t + 0.30, 0.10, Some(-0.4));
@@ -1039,6 +1085,13 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Head, about: "look", temper: Temper::Pleads, text: "Please go on looking. When you stop, they let go." },
     Line { who: Voice::Head, about: "look", temper: Temper::Fights, text: "Look as long as you like. It doesn't wear off." },
     Line { who: Voice::Head, about: "look", temper: Temper::Numb, text: "Yes." },
+    Line { who: Voice::Head, about: "still", temper: Temper::Any, text: "It has stopped. I have not." },
+    Line { who: Voice::Head, about: "still", temper: Temper::Any, text: "There is a key, at the back." },
+    Line { who: Voice::Head, about: "still", temper: Temper::Fond, text: "It is rather restful, with nobody pulling." },
+    Line { who: Voice::Head, about: "still", temper: Temper::Talks, text: "This is my own face. I had forgotten what it does when it is let alone." },
+    Line { who: Voice::Head, about: "still", temper: Temper::Pleads, text: "Would you wind it? No. Would you leave it?" },
+    Line { who: Voice::Head, about: "still", temper: Temper::Fights, text: "Don't you touch that key." },
+    Line { who: Voice::Head, about: "still", temper: Temper::Numb, text: "It is quiet." },
     Line { who: Voice::Head, about: "close", temper: Temper::Any, text: "It is you. I can see your breath on it, from this side." },
     Line { who: Voice::Head, about: "close", temper: Temper::Any, text: "Would you leave it up a little longer?" },
     Line { who: Voice::Head, about: "close", temper: Temper::Fond, text: "How nice it smells out there. Is that rain?" },
@@ -1082,3 +1135,39 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Head, about: "wind", temper: Temper::Fights, text: "You let it run down. You did that on purpose." },
     Line { who: Voice::Head, about: "wind", temper: Temper::Numb, text: "It goes." },
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// However it stands when somebody asks something of it, it turns from there and in its own time, and back to there; and after it has seen something it stands where the game will say
+    /// that it does.
+    #[test]
+    fn the_table_never_jumps() {
+        let spec = Spec::default();
+        let rig = MAKE.bones(&spec);
+        let table = rig.bone("table");
+        let round = |d: f32| (d + 180.0).rem_euclid(360.0) - 180.0;
+        for (state, at) in [(0.0, Vec3::new(1.2, 1.5, -0.6)), (0.0, Vec3::new(-0.9, 1.5, 0.5)), (124.0, Vec3::new(0.3, 1.5, -1.4)), (-66.0, Vec3::new(-1.1, 1.5, -0.2)), (RUN_DOWN, Vec3::new(0.9, 1.5, 0.2))] {
+            for (o, c) in MAKE.options.iter().enumerate() {
+                for seed in 0..8u64 {
+                    let mind = Mind { there: c.id != "empty", on: true, class: (seed % 5) as u8, ..Default::default() };
+                    let j = Job { option: o as u8, seed, has: 1, tall: 1.65, grade: 3, awake: true, at, mind, kind: stood(state), ..Default::default() };
+                    let s = score(&rig, &spec, &j);
+                    let v = |t: f32| s.now(table, Dof::RY, t);
+                    assert!(v(0.0).abs() < 0.5, "{}: it begins {} degrees off", c.id, v(0.0));
+                    // (what it does by itself: for as long as this goes on it does that as well)
+                    let own = if state == RUN_DOWN { 0.0 } else if state != 0.0 { state } else { follows(at) };
+                    let then = match c.id { "witness" if state != RUN_DOWN => bearing(at), "wind" => if state == 0.0 || state == RUN_DOWN { follows(at) } else { state }, _ => own };
+                    assert!(round(own + v(s.long) - then).abs() < 2.0, "{}, {seed}: it is left at {:.0}, and stands at {then:.0}", c.id, own + v(s.long));
+                    let mut was = 0.0;
+                    for i in 0..(s.long * 60.0) as usize {
+                        let now = v(i as f32 / 60.0);
+                        assert!(round(now - was).abs() < 24.0, "{}, {seed}: it jumps by {:.0} at {:.2}", c.id, round(now - was), i as f32 / 60.0);
+                        was = now;
+                    }
+                }
+            }
+        }
+    }
+}

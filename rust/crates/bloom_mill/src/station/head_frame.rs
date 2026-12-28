@@ -41,6 +41,13 @@ pub const MAKE: Make = Make {
 /// What may be said there.
 #[rustfmt::skip]
 pub const LINES: &[Line] = &[
+    // (it is cut off there: that is all it gets out)
+    Line { who: Voice::Head, about: "again.no", temper: Temper::Any, text: "No, I said" },
+    Line { who: Voice::Head, about: "again.no", temper: Temper::Any, text: "Wait, I was just" },
+    Line { who: Voice::Head, about: "again.no", temper: Temper::Pleads, text: "Please don't, I had only" },
+    Line { who: Voice::Head, about: "again.no", temper: Temper::Fights, text: "Take it off, take it" },
+    Line { who: Voice::Head, about: "again.no", temper: Temper::Talks, text: "But I know what I said, I said" },
+    Line { who: Voice::Head, about: "again.no", temper: Temper::Fond, text: "It's all right, only tell me what I" },
     Line { who: Voice::Head, about: "test", temper: Temper::Any, text: "Was that mine?" },
     Line { who: Voice::Head, about: "test", temper: Temper::Any, text: "That was grief. I shall know it, next time." },
     Line { who: Voice::Head, about: "test", temper: Temper::Pleads, text: "Did I do it right? What happens to those who don't?" },
@@ -406,8 +413,6 @@ impl Limb for Brood {
         s.lamp(q.halo, t, 0.4, 0.9);
         q.fingers(s, t + 0.1, &READY, &[0, 1, 3, 4, 5]);
         q.to(s, meet + on + Vec3::Y * 0.16, [8.0, 0.0, 0.0], 0.80 * k, Ease::Stalk);
-        let (_, turn) = in_hands(rig);
-        let _ = turn;
         s.perch(q.n as u8, q.t - 0.35, 0.55, Spot::At(meet), Quat::IDENTITY, Ease::Soft);
         q.to(s, meet + on, [0.0; 3], 0.30 * k, Ease::Soft);
         // (they close, the one behind last)
@@ -510,7 +515,7 @@ fn held(s: &mut Score, rig: &Rig, n: usize, m: &Mind, on: bool) -> Throat {
 }
 /// It goes in: the head gives a little, whoever is in it.
 fn pricks(s: &mut Score, q: &Heron, c: &Throat, i: usize, t: f32, k: f32, on: bool) -> f32 {
-    let (f, back) = (i + 3, READY[i + 3]);
+    let f = i + 3;
     let e = q.finger(s, f, t, 0.10 * k, 0.0, Ease::Hit);
     let at = Spot::On(q.f[f], Vec3::new(0.0, -0.20, 0.0));
     s.sound(e - 0.02, "arm.mill.head.port", at, 0.40, 1.25 + 0.08 * i as f32);
@@ -520,7 +525,6 @@ fn pricks(s: &mut Score, q: &Heron, c: &Throat, i: usize, t: f32, k: f32, on: bo
     s.go(c.seat, d, e, 0.06, was + v, Ease::Out);
     s.go(c.seat, d, e + 0.07, 0.30, was, Ease::Soft);
     s.cue(e, What::Hurt(if on { 0.06 } else { 0.01 }));
-    let _ = back;
     e
 }
 /// Three needles, one after another, in whatever order; and one may have been wrong.
@@ -636,16 +640,16 @@ fn wakes(s: &mut Score, rig: &Rig, q: &mut Heron, j: &Job, m: &Mind, k: f32, qui
     let waits = if quick { s.dice.range(0.1, 0.7) } else { let a = s.dice.range(0.2, 1.4); a * a + 0.1 };
     let says = t + 0.45 + waits;
     s.deed(says, Deed::Serve(0));
-    s.say(says, Voice::Head, if quick { "again.wake" } else { "wake" });
+    s.say(says, Voice::Head, if quick { "again" } else { "wake" });
     let done = writes(s, rig, n, says + 0.08, if j.much > 0.0 && j.much < 1.0 { j.much * 60.0 } else { j.much }, j.kind);
     s.go(c.seat, Dof::RX, done, 0.5, 0.0, Ease::Soft);
     s.go(c.seat, Dof::RY, done, 0.5, 0.0, Ease::Soft);
-    // ---- the needles come out, and it leaves it to itself
-    q.t = done - 0.25;
+    // ---- the needles come out, and it leaves it to itself. (The pen has not done yet)
+    q.t = (says + if quick { 0.5 } else { 0.9 }).min(done - 0.25);
     for i in 0..3 { let e = q.finger(s, i + 3, q.t, 0.16, READY[i + 3] * 1.2, Ease::Out); s.fx(e, 0.3, Fx::Oil, Spot::On(q.f[i + 3], Vec3::new(0.0, -0.20, 0.0)), [0.0, -1.0, 0.0], 0.15); q.t += s.dice.range(0.08, 0.20); }
     s.go(q.f[2], Dof::RZ, q.t, 0.4, 0.0, Ease::Soft);
     q.away(s, 0.95 * k.max(0.8));
-    s.end(q.t);
+    s.end(q.t.max(done));
     done
 }
 /// The pen goes along a line and back, and the paper goes up by one; `letters` of them, and a tick (`mark` 0), a cross (1), or nothing if nothing was said. The other two pens stop
@@ -722,7 +726,7 @@ fn again(s: &mut Score, rig: &Rig, q: &mut Heron, j: &Job, m: &Mind, k: f32) {
     for i in 0..looks { let v = if i % 2 == 0 { g } else { -g }; let at = lids + Vec3::new(v * 0.035, 0.15, 0.0); let r = [0.0, 0.0, v * s.dice.range(17.0, 26.0)]; q.to(s, at, r, 0.16, Ease::Snap); q.t += long / looks as f32 - 0.16; }
     s.cue(q.t - 0.3, What::Dread(0.25));
     // ---- it gets a word out, or it does not
-    if on && s.dice.chance(0.55) { s.say(q.t - 0.25, Voice::Head, "again"); s.lips(who, q.t - 0.2, 0.0, Some(0.6)); s.lips(who, q.t + 0.25, 0.02, None); }
+    if on && s.dice.chance(0.55) { s.say(q.t - 0.25, Voice::Head, "again.no"); s.lips(who, q.t - 0.2, 0.0, Some(0.6)); s.lips(who, q.t + 0.25, 0.02, None); }
     q.to(s, lids, [0.0; 3], 0.16, Ease::Hit);
     needles(s, q, &c, 0.55 * k, on);
     // ---- out: the lids stay as they are, until a hook draws them down
@@ -737,17 +741,13 @@ fn again(s: &mut Score, rig: &Rig, q: &mut Heron, j: &Job, m: &Mind, k: f32) {
     s.go(c.seat, Dof::RX, t, 0.35, -9.0, Ease::Drop);
     s.go(c.seat, Dof::Y, t, 0.35, -0.016, Ease::Drop);
     for e in 0..2 { let u = t + 0.28 + 0.12 * e as f32; q.finger(s, e, u - 0.12, 0.14, 4.0, Ease::Snap); q.finger(s, e, u + 0.04, 0.16, -3.0, Ease::Soft); s.lid(who, e, u - 0.1, 0.0, Some(0.85)); s.lid(who, e, u + 0.04, 0.16, Some(0.0)); }
-    // ---- and the count goes up by one
+    // ---- and the count goes up by one, as it goes dark (`throat::meanwhile` keeps the figure back until then)
     let count = rig.bone(["count0", "count1", "count2"][n]);
-    s.go(count, Dof::RX, t + 0.35, 0.16, 36.0, Ease::Snap);
-    s.sound(t + 0.45, "arm.mill.head.drum", Spot::On(count, Vec3::ZERO), 0.5, 0.9);
-    s.go(count, Dof::RX, t + 1.3, 0.001, 36.0, Ease::Line);
+    s.go(count, Dof::RX, t + 0.18, 0.001, -36.0, Ease::Line);
+    s.go(count, Dof::RX, t + 0.181, 0.16, 0.0, Ease::Snap);
+    s.sound(t + 0.28, "arm.mill.head.drum", Spot::On(count, Vec3::ZERO), 0.5, 0.9);
     q.t = t + 0.80 * (0.8 + 0.4 * k);
     wakes(s, rig, q, j, m, k, true);
-    // (the game has counted along by now)
-    let end = s.long;
-    s.mine(count);
-    let _ = end;
 }
 
 /// One feeling after another is put on the face by two needles, looked at, and ticked. One comes out as something else, and is done again.

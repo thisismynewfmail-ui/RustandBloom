@@ -279,8 +279,12 @@ impl Society {
             self.from_the_till(l, price);
             self.kept_or_not(l, x);
         }
-        // ---- somebody for a lamp, if there is one that nobody is in; and somebody for a till
-        if self.has_a_works(l) { self.the_town_orders(l, &mut r); }
+        // ---- somebody for a lamp, if there is one that nobody is in; and somebody for a till. And what has come together downstairs is sold by weight
+        if self.has_a_works(l) {
+            self.the_town_orders(l, &mut r);
+            self.is_sold_by_weight(l);
+            self.is_as_the_town_is(l);
+        }
         // ---- and the tickets on the shelves are written again
         for id in self.on_the_shelves(l) {
             if let Some(d) = self.people[id as usize].droid.as_deref_mut() {
@@ -507,6 +511,15 @@ impl Stage {
     }
     /// And for the whole of somebody. They stand on the scales, and whoever sold them goes out by the door: what comes after that is not to be seen from up here (`mill::desk`).
     pub fn scrap_droid(&mut self, by: Id, l: Place, id: Id) -> Result<f32, String> {
+        let given = self.soc.p(id).given.clone();
+        let n = self.is_scrapped(by, l, id, super::mill::desk::Ticks::default(), super::mill::desk::Why::None)?;
+        if by == PLAYER {
+            self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}, and give you a slip with a number on it. {given} is told to stand over there."));
+        }
+        Ok(n)
+    }
+    /// The same, with whatever has been ticked on the form, and what was written under reasons (`mill::bargain`).
+    pub(super) fn is_scrapped(&mut self, by: Id, l: Place, id: Id, ticks: super::mill::desk::Ticks, why: super::mill::desk::Why) -> Result<f32, String> {
         self.may_touch(by, id)?;
         let q = self.soc.p(id);
         if !q.made() { return Err("They do not take that.".into()); }
@@ -520,7 +533,7 @@ impl Stage {
         let thief = owned && owner != by && owner != 0;
         if thief { if let Some(d) = self.soc.p_mut(id).droid.as_deref_mut() { d.owner = by; } }
         let before = self.soc.p(by).coins;
-        if self.soc.gives_up(id, by, l, super::mill::desk::Ticks::default(), super::mill::desk::Why::None).is_none() { return Err("They do not take that.".into()); }
+        if self.soc.gives_up(id, by, l, ticks, why).is_none() { return Err("They do not take that.".into()); }
         let n = self.soc.p(by).coins - before;
         // the ticket for them, if they were in somebody's bag
         for s in &mut self.soc.p_mut(by).bag.slots {
@@ -543,9 +556,6 @@ impl Stage {
                 a.feel("fear", if made { 0.5 } else { 0.05 });
                 a.feel("disgust", 0.2 * soft);
             }
-        }
-        if by == PLAYER {
-            self.toast(Tone::Harm, format!("They count out \u{a4}{n:.2}, and give you a slip with a number on it. {given} is told to stand over there."));
         }
         Ok(n)
     }

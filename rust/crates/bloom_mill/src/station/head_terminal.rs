@@ -349,7 +349,7 @@ impl<'a> Desk<'a> {
     }
     /// All of it belongs to the score, and stands as it does by itself when nobody moves it.
     fn begins(&self, s: &mut Score) {
-        for b in self.teeth.into_iter().chain(self.paper).chain(self.drawers).chain([self.finder, self.card, self.leaf, self.page]).chain(self.pads).chain(self.hooks) { s.mine(b); }
+        for b in self.teeth.into_iter().chain(self.paper).chain(self.drawers).chain([self.roller, self.finder, self.card, self.leaf, self.page]).chain(self.pads).chain(self.hooks) { s.mine(b); }
         for b in [self.card, self.leaf, self.page] { s.set(b, Dof::Size, -1.0); }
         s.set(self.finder, Dof::RX, HANGS);
         for i in 0..2 { let q = [1.0f32, -1.0][i]; s.set(self.pads[i], Dof::X, -q * (PAD - self.temple[0] - 0.036).max(0.0)); s.set(self.pads[i], Dof::Y, self.temple[1]); s.set(self.hooks[i], Dof::RX, OFF); }

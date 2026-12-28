@@ -265,7 +265,7 @@ impl Society {
         Some(Dealt { what: format!("{name} against {given}"), bill: price - got.coins, with: new, looks: got.turned, ..Dealt::default() })
     }
     /// The one who goes tells the one who comes about the third stair; and the one who comes has seen where the one who goes went.
-    fn hands_over_the_house(&mut self, old: Id, new: Id, owner: Id, l: Place) {
+    pub(super) fn hands_over_the_house(&mut self, old: Id, new: Id, owner: Id, l: Place) {
         let now = self.clock.t;
         let (a, b) = (self.p(old).wakeful(), self.p(new).wakeful());
         let (was, will) = (self.p(old).given.clone(), self.p(new).given.clone());
@@ -348,7 +348,7 @@ impl Society {
         v.truncate(24);
         v
     }
-    fn stands_so(&self, l: Place, m: &Mill, t: &Ticket) -> Found {
+    pub(super) fn stands_so(&self, l: Place, m: &Mill, t: &Ticket) -> Found {
         let q = self.p(t.who);
         let last = t.steps.last();
         let when = last.map_or(t.when, |s| s.0);
@@ -438,12 +438,16 @@ impl Society {
 
     /// An objection, in triplicate. They are heard by wire from where they hang; and now and then a letter on a docket is another one afterwards.
     pub(in crate::life) fn appeals(&mut self, by: Id, l: Place, who: Id) -> bool {
+        self.appeals_on(by, l, who, 0.0)
+    }
+    /// The same, where there is something to be said for it (`wall.rs`): so much the oftener it is granted.
+    pub(super) fn appeals_on(&mut self, by: Id, l: Place, who: Id, lean: f32) -> bool {
         let now = self.clock.t;
         let word = self.p(by);
         let known = word.tie(who).map_or(0.0, |t| t.known).max(if by == PLAYER { 0.3 } else { 0.0 });
         let rank = if matches!(word.role, crate::life::person::Role::Mayor | crate::life::person::Role::Ruler | crate::life::person::Role::Judge | crate::life::person::Role::Captain) { 0.4 } else { 0.0 };
         let mut r = Rng::new(hash(self.seed, &[by as i64, who as i64, (now / DAY) as i64, 0xF09]));
-        let odds = 0.10 + 0.22 * known + rank;
+        let odds = 0.10 + 0.22 * known + rank + lean;
         let Some(m) = self.works.mills.at_mut(l) else { return false };
         let Some(tok) = m.token_of(who) else { return false };
         let heard = r.chance(odds);

@@ -23,7 +23,7 @@ const float PRESS_SPREADS = 0.85;
 const float PRESS_SAGS = 0.16;
 
 float press_packs(float p, float e, float h) {
-	float a = min(abs(p), e * 1.3);
+	float a = abs(p);
 	float b = max(e - (e - h) * PRESS_NEAR, 0.0);
 	float to = (h >= e || a <= b) ? a : b + (a - b) * (h - b) / (e - b);
 	return min(to, h) * sign(p);

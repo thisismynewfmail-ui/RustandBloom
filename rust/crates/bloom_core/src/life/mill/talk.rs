@@ -234,6 +234,10 @@ impl Society {
         let l = s.lot;
         let make = g.posts.get(s.st as usize).filter(|_| s.st != NO).map_or("", |p| p.make);
         let own = station::lines(make);
+        // (whoever sits in the cradle, and the other one, have words of their own, off her own wire: `double`)
+        if make == "copyist" {
+            if let Some((who, text)) = self.copy_of(l, s.victim).and_then(|no| self.double_has_a_word(no, s.who, s.about)) { return Some(Spoken { who, to: if who == s.victim { 0 } else { s.victim }, text, loud: 0.5 }); }
+        }
         let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, s.when as i64, s.victim as i64, s.hands as i64, s.about.len() as i64, 0x5A1D]));
         let up = |i: Id| i > PLAYER && self.p(i).alive() && self.p(i).wakeful();
         let a = self.works.mills.at(l).and_then(|m| m.token_of(s.victim)).map_or(About::default(), |t| self.about_them(l, g, t));

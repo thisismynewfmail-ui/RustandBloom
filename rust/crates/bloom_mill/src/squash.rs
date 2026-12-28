@@ -107,8 +107,8 @@ impl Default for Press {
 impl Press {
     /// As a machine's score has it just now (`Held::crush`), for whoever has been measured before it began.
     pub fn of(c: &Crush, seed: u64, far: Option<Far>) -> Press {
-        // (walls that have not come to them yet do nothing. And whoever goes between jaws or rolls has not been folded up: they are as large as the machine says)
-        let far = far.filter(|_| c.nip.is_none()).unwrap_or(Far { half: c.from, ..Far::default() });
+        // (walls that have not come to them yet do nothing)
+        let far = far.unwrap_or(Far { half: c.from, ..Far::default() });
         Press { room: c.room, far, now: c.now, fill: c.fill, seed, nip: c.nip, heat: c.heat, line: c.line }
     }
     /// Somebody who has been folded up in there, as so many corners: how large they are. `c` is the chamber as it will be when the walls have shut.
@@ -149,7 +149,7 @@ impl Press {
 
     /// Between two walls that have come so near: what is near them is packed, what is further in has not noticed yet.
     fn packs(p: f32, e: f32, h: f32) -> f32 {
-        let a = p.abs().min(e * 1.3);
+        let a = p.abs();
         let b = (e - (e - h) * NEAR).max(0.0);
         let to = if h >= e || a <= b { a } else { b + (a - b) * (h - b) / (e - b) };
         to.min(h) * p.signum()
@@ -245,6 +245,32 @@ pub fn folded(b: &Build, has: u8, seat: Affine3A) -> Body {
     }
     out
 }
+/// Smoothed out, as somebody lies who is to go between rolls or under a hammer: straight, the arms and legs a little apart, the feet drawn down.
+pub fn laid_out(b: &Build, has: u8, seat: Affine3A) -> Body {
+    let mut out = Body { at: [Affine3A::IDENTITY; NJ], has, tall: b.tall };
+    let on = |p: Affine3A, d: Vec3, q: Quat| p * Affine3A::from_rotation_translation(q, d);
+    let turn = |deg: f32| Quat::from_rotation_z(deg.to_radians());
+    out.at[J::Seat as usize] = seat;
+    let chest = on(seat, b.from(J::Seat, J::Chest), Quat::IDENTITY);
+    let neck = on(chest, b.from(J::Chest, J::Neck), Quat::IDENTITY);
+    (out.at[J::Chest as usize], out.at[J::Neck as usize]) = (chest, neck);
+    out.at[J::Head as usize] = on(neck, b.from(J::Neck, J::Head), Quat::IDENTITY);
+    out.at[J::Face as usize] = on(neck, b.from(J::Neck, J::Face), Quat::IDENTITY);
+    for (s, sh, el, wr, ha) in [(-1.0f32, J::ShoulderL, J::ElbowL, J::WristL, J::HandL), (1.0, J::ShoulderR, J::ElbowR, J::WristR, J::HandR)] {
+        let u = on(chest, b.from(J::Chest, sh), turn(s * 36.0));
+        let f = on(u, b.from(sh, el), turn(s * -10.0));
+        (out.at[sh as usize], out.at[el as usize]) = (u, f);
+        out.at[wr as usize] = on(f, b.from(el, wr), Quat::IDENTITY);
+        out.at[ha as usize] = on(f, b.from(el, ha), Quat::IDENTITY);
+    }
+    for (s, hi, kn, an) in [(-1.0f32, J::HipL, J::KneeL, J::AnkleL), (1.0, J::HipR, J::KneeR, J::AnkleR)] {
+        let t = on(seat, b.from(J::Seat, hi), turn(s * 13.0));
+        let k = on(t, b.from(hi, kn), turn(s * -4.0));
+        (out.at[hi as usize], out.at[kn as usize]) = (t, k);
+        out.at[an as usize] = on(k, b.from(kn, an), Quat::from_rotation_x(-60f32.to_radians()));
+    }
+    out
+}
 /// Between two ways of lying there.
 pub fn between(a: &Body, b: &Body, k: f32) -> Body {
     let mut out = a.clone();
@@ -304,6 +330,17 @@ mod tests {
             }
         }
     }
+    /// Whoever has been let into it and still stands there, much taller than they will be when they have been folded, is as they were: until a wall touches them, nothing does.
+    #[test]
+    fn whoever_stands_in_an_open_one_is_left_alone() {
+        let p = Press::on(&far(), Vec3::new(1.0, 1.4, 1.0), 0.0, 3);
+        for q in [Vec3::new(0.2, 1.38, 0.1), Vec3::new(-0.45, 0.6, -0.3), Vec3::new(0.1, -1.1, 0.2)] {
+            assert!(p.inside(q).distance(q) < 1e-5, "{q} has gone to {}", p.inside(q));
+        }
+        // (and when the ram has come down on their head, that is under the ram, and their feet are where they were)
+        let p = Press::on(&far(), Vec3::new(1.0, 1.0, 1.0), 0.0, 3);
+        assert!((p.inside(Vec3::new(0.0, 1.3, 0.0)).y - 1.0).abs() < 1e-5 && p.inside(Vec3::new(0.1, -0.8, 0.1)).distance(Vec3::new(0.1, -0.8, 0.1)) < 1e-5);
+    }
     /// Driven home, whatever was outermost is at the wall, on every side.
     #[test]
     fn it_fills_the_mould() {
@@ -344,6 +381,13 @@ mod tests {
             }
         }
         assert!(last < -0.4);
+    }
+    /// Smoothed out, they are as long as they are and hardly thicker than a foot is long.
+    #[test]
+    fn they_lie_flat() {
+        let b = laid_out(&Build::of(1.65), WHOLE, Affine3A::IDENTITY);
+        let (_, h) = room(J::ALL.iter().map(|j| b.pos(*j)));
+        assert!(h.y > 0.66 && h.z < 0.09 && h.x > 0.3, "{h}");
     }
     /// Folded, they fit into something the size of a tea chest.
     #[test]

@@ -644,3 +644,8 @@ station desk
 frame of pegs
 shelf of belongings
 list of prices
+half of a ticket
+docket on a wire
+third copy of a form
+list of dues
+slip off a desk

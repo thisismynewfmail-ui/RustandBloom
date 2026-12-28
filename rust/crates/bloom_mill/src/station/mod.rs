@@ -10,6 +10,8 @@ use glam::Vec3;
 use serde::{Deserialize, Serialize};
 
 pub mod belt;
+pub mod copyist;
+pub mod copyist_score;
 pub mod cuber;
 pub mod cup;
 pub mod dock;
@@ -293,9 +295,11 @@ pub const ALL: &[Make] = &[
     head_bell::MAKE,
     head_fortune::MAKE,
     head_terminal::MAKE,
+    copyist::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
+    ("copyist", copyist::LINES),
     ("undoer", undoer::LINES),
     ("till", head_till::LINES),
     ("terminal", head_terminal::LINES),

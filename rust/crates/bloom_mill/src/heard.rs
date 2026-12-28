@@ -193,6 +193,7 @@ pub fn rests(id: &str) -> &'static [(&'static str, [f32; 3], f32, f32)] {
         "quiet" => &[("arm.on.mill.pendulum", [0.9, 1.7, 1.2], 0.9, 1.0), ("arm.on.mill.lampgas", [-0.8, 2.0, 0.2], 0.7, 1.0)],
         "vault" => &[("arm.on.mill.murmur", [-1.6, 1.8, 1.6], 0.9, 1.0), ("arm.on.mill.whisper", [1.7, 3.0, 1.6], 0.6, 1.0)],
         "graft" => &[("arm.on.mill.gasring", [1.5, 0.9, 0.6], 0.8, 0.9), ("arm.on.mill.stir", [1.5, 0.9, 0.6], 0.5, 1.0)],
+        "copyist" => &[("arm.on.mill.copy.stir", [-1.05, 0.9, -0.45], 0.5, 1.0), ("arm.on.mill.copy.lungs", [0.0, 2.6, 1.9], 0.5, 1.1)],
         "rebuild" => &[("arm.on.mill.mains", [-1.8, 1.0, 1.4], 0.4, 1.0)],
         "scullery" => &[("arm.on.mill.boil", [0.0, 0.9, 0.8], 0.8, 1.0)],
         "hopper" => &[("arm.on.mill.throat", [0.0, -1.0, 0.0], 0.9, 0.9), ("arm.on.mill.murmur", [0.0, 0.4, 0.0], 0.5, 0.94)],

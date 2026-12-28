@@ -36,8 +36,19 @@ pub struct House {
     pub fire: (f32, f32, f32),
     /// the lid of the shaft
     pub lid: i32,
-    /// the lane in the Intake: whoever is given up goes along it, and through the wall at its end
+    /// the outline of the great hall over the shaft, and how high its walls go; the Intake and the Store, wall to wall
+    pub hut: Rect,
+    pub eaves: i32,
+    pub intake: Rect,
+    pub store: Rect,
+    /// the door from the street and the one for the staff, x: of the Intake (the first is two wide), and of the Store; where the stair to the office begins
+    pub door: i32,
+    pub back: i32,
+    pub shop: (i32, i32),
+    pub up: (i32, i32),
+    /// the lane in the Intake: whoever is given up goes along it, and through the wall at its end; and how far back behind that the plate sinks with them
     pub lane: Rect,
+    pub sinks: f32,
     /// where the turns of the Line end, one after the other, whether there is a loop or not
     pub turns: &'static [i32],
     /// the course of the loops round the galleries, and of the Line in the shaft: corners, and how round
@@ -65,7 +76,16 @@ pub const METRO: House = House {
     riser: (15, 1, 17, 2),
     fire: (5.25, 31.8, 3.4),
     lid: 16,
-    lane: (11, 3, 13, 9),
+    hut: (8, 9, 32, 36),
+    eaves: 17,
+    intake: (9, 2, 21, 8),
+    store: (21, 2, 32, 12),
+    door: 17,
+    back: 20,
+    shop: (23, 30),
+    up: (20, 10),
+    lane: (11, 3, 13, 7),
+    sinks: 9.35,
     turns: &[-7, -14, -21, -28, -34, -40],
     loop_: [10.0, 12.0, 24.3, 28.3],
     line: [12.5, 14.2, 20.8, 24.8],
@@ -89,7 +109,16 @@ pub const KURO: House = House {
     riser: (6, 5, 7, 7),
     fire: (5.0, 28.7, 2.4),
     lid: 16,
-    lane: (12, 3, 14, 8),
+    hut: (7, 9, 26, 32),
+    eaves: 27,
+    intake: (6, 2, 18, 8),
+    store: (18, 2, 26, 12),
+    door: 8,
+    back: 8,
+    shop: (20, 25),
+    up: (17, 10),
+    lane: (12, 3, 14, 7),
+    sinks: 8.45,
     turns: &[-7, -14, -21, -28, -35, -41],
     loop_: [8.45, 9.6, 18.55, 24.4],
     line: [10.4, 12.9, 16.6, 22.1],
@@ -107,13 +136,13 @@ impl House {
     pub fn bay(&self, n: u8) -> &Bay {
         self.bays.iter().find(|b| b.n == n).expect("a bay")
     }
-    /// The pit with the fire in it, under the shaft.
-    pub fn pit(&self) -> Rect {
-        if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
-    }
     /// The breaking deck.
     pub fn breaking(&self) -> i32 {
         self.hung[self.hung.len() - 1]
+    }
+    /// The pit with the fire in it, under the shaft.
+    pub fn pit(&self) -> Rect {
+        if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
     }
     /// Every height at which somebody can step off a stair, from the bottom up.
     pub fn heights(&self) -> Vec<i32> {
@@ -156,6 +185,20 @@ pub fn place(h: &House, id: &str, make: &str, floor: i32, bay: u8, long: f32) ->
     };
     let spec = match make { "magnet" | "ladle" => Spec { long: h.sh.2 as f32 + 1.0 - h.sh.0 as f32, ..spec }, _ => spec };
     (stands(at, y, dir), dir, spec)
+}
+
+/// The desk of a station that cannot have it where all the others have theirs (before it, on the right hand of whoever looks at it): the middle of its foot, and which way its front looks, where
+/// whoever works it stands.
+pub fn desk(h: &House, id: &str) -> Option<((f32, f32), usize)> {
+    Some(match (id, h.kuro) {
+        // beside the counter of the Intake, for the Keeper
+        ("weigh", false) => ((18.45, 6.5), S),
+        ("weigh", true) => ((9.45, 6.5), S),
+        // (the pit is where it would have been)
+        ("ladle", false) => ((21.4, 26.4), N),
+        ("ladle", true) => ((17.9, 23.8), N),
+        _ => return None,
+    })
 }
 
 /// The four ways a wall can look, as a direction in the house's own room.

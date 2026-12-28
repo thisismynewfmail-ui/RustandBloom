@@ -33,6 +33,8 @@ use serde::{Deserialize, Serialize};
 pub enum Paper {
     #[default]
     Book, Letter, Diary, Note, Sign, Prices, Stone, Plaque, Poster, Scrawl, Orders, Ship, Ledger, Recipe, Drawing, Notebook, Chart, News, Board, Almanac, Slate, Post,
+    // what the scrap works prints (`mill::slips`)
+    Ticket, Docket, Form, Dues, Strip,
 }
 impl Paper {
     /// What it says over it.
@@ -41,12 +43,13 @@ impl Paper {
             Paper::Book => "Book", Paper::Letter => "Letter", Paper::Diary => "Diary", Paper::Note => "Note", Paper::Sign => "Sign", Paper::Prices => "Prices", Paper::Stone => "Gravestone", Paper::Plaque => "Inscription", Paper::Poster => "Poster",
             Paper::Scrawl => "On the wall", Paper::Orders => "Orders", Paper::Ship => "Ship's papers", Paper::Ledger => "Ledger", Paper::Recipe => "Recipe", Paper::Drawing => "Drawing", Paper::Notebook => "Notebook", Paper::Chart => "Drawn map",
             Paper::News => "Newspaper", Paper::Board => "On the board", Paper::Almanac => "Almanac", Paper::Slate => "Slate", Paper::Post => "Signpost",
+            Paper::Ticket => "Ticket", Paper::Docket => "Docket", Paper::Form => "Form", Paper::Dues => "Dues", Paper::Strip => "Slip",
         }
     }
     /// And the pictogram beside it.
     pub fn sign(self) -> &'static str {
         match self {
-            Paper::Letter | Paper::Note => "letter", Paper::Orders => "shield", Paper::Recipe => "food", Paper::Sign | Paper::Prices => "bag", Paper::Stone => "skull", Paper::Plaque => "star", Paper::Poster => "bell", Paper::News => "news", Paper::Scrawl | Paper::Diary => "pen",
+            Paper::Letter | Paper::Note | Paper::Ticket | Paper::Docket | Paper::Form | Paper::Strip => "letter", Paper::Dues => "coin", Paper::Orders => "shield", Paper::Recipe => "food", Paper::Sign | Paper::Prices => "bag", Paper::Stone => "skull", Paper::Plaque => "star", Paper::Poster => "bell", Paper::News => "news", Paper::Scrawl | Paper::Diary => "pen",
             Paper::Ship => "boat", Paper::Ledger => "coin", Paper::Drawing => "heart", Paper::Notebook | Paper::Chart | Paper::Post => "map", Paper::Slate => "terminal", _ => "book",
         }
     }
@@ -82,12 +85,18 @@ impl Paper {
             p::CRAYON => Paper::Drawing,
             p::NOTEBOOK => Paper::Notebook,
             p::SKETCH_MAP => Paper::Chart,
+            p::WORKS_TICKET => Paper::Ticket,
+            p::WORKS_DOCKET => Paper::Docket,
+            p::WORKS_FORM => Paper::Form,
+            p::WORKS_DUES => Paper::Dues,
+            p::DESK_SLIP => Paper::Strip,
             _ => return None,
         })
     }
     /// What it is when it lies on a table.
     pub fn prop(self) -> u16 {
         match self {
+            Paper::Ticket => p::WORKS_TICKET, Paper::Docket => p::WORKS_DOCKET, Paper::Form => p::WORKS_FORM, Paper::Dues => p::WORKS_DUES, Paper::Strip => p::DESK_SLIP,
             Paper::Book => p::BOOK, Paper::Diary => p::DIARY, Paper::Note => p::PINNED_NOTE, Paper::Poster => p::BILL, Paper::Scrawl => p::SCRAWL, Paper::Plaque => p::PLAQUE, Paper::Orders => p::WATCH_ORDERS, Paper::Ship => p::SHIP_PAPERS, Paper::Ledger => p::LEDGER,
             Paper::Recipe => p::RECIPE_CARD, Paper::Drawing => p::CRAYON, Paper::Notebook => p::NOTEBOOK, Paper::Chart => p::SKETCH_MAP, Paper::News => p::NEWSPAPER, Paper::Sign => p::HOURS_CARD, Paper::Stone => p::TOMBSTONE, _ => p::LETTER,
         }
@@ -1239,6 +1248,7 @@ impl Stage {
             }
             p::WANTED_BOARD => super::fitter::wanted(&self.soc, q),
             p::PRICE_LIST => super::fitter::prices(&self.soc, q),
+            p::WORKS_TICKET | p::WORKS_DOCKET | p::WORKS_FORM | p::WORKS_DUES | p::DESK_SLIP => self.soc.a_stray_slip(q),
             p::SIGNPOST | p::ROAD_SIGN | p::HEAD_KIOSK => {
                 let (here, round) = (self.soc.address(q.pos, 12.0), self.round_about(me, 4).join("\n"));
                 d.page(Paper::Post, if q.kind == p::HEAD_KIOSK { "The map on the post" } else { "The signpost" }, if here.is_empty() { round } else { format!("You are {here}.\n\n{round}") })

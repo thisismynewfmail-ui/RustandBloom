@@ -210,13 +210,12 @@ fn build(k: &mut Bench, s: &Spec) {
         }
     }
     // ---- what they sit on: a collar bone to a row, with the oil that comes along it, and an upright between neighbours
-    for (r, y) in [0.632f32, 1.363].into_iter().enumerate() {
+    for y in [0.632f32, 1.363] {
         k.gut(&[(Vec3::new(-0.965, y - 0.02, 0.10), 0.022), (Vec3::new(-0.60, y - 0.005, 0.115), 0.036), (Vec3::new(-0.14, y + 0.01, 0.175), 0.050), (Vec3::new(0.14, y + 0.01, 0.175), 0.050), (Vec3::new(0.60, y - 0.005, 0.115), 0.036), (Vec3::new(0.965, y - 0.02, 0.10), 0.022)], 7, w.bone);
         k.pipe(&[[0.70, y + 0.045, 0.105], [0.36, y + 0.062, 0.150], [0.05, y + 0.085, 0.215], [-0.05, y + 0.085, 0.215], [-0.36, y + 0.062, 0.150], [-0.70, y + 0.045, 0.105]], 0.016, 6, S::HOSE);
         for x in [-0.322f32, 0.322] { k.gut(&[(Vec3::new(x, y, 0.145), 0.026), (Vec3::new(x, y + 0.26, 0.185), 0.018), (Vec3::new(x, y + 0.52, 0.13), 0.015), (Vec3::new(x, y + 0.625, -0.10), 0.012), (Vec3::new(x, y + 0.622, -0.268), 0.009)], 5, w.bone); }
         // the bar their lamps are on
         k.tube([-0.985, y + 0.622, -0.268], [0.985, y + 0.622, -0.268], 0.009, 6, w.pin);
-        let _ = r;
     }
     // ---- four thin uprights, a shoulder girdle, and the rail
     k.both(|k| {
@@ -595,7 +594,7 @@ fn roams(rig: &Rig, n: &Now) -> Option<(Score, f32)> {
     let k = s.dice.range(1.0, 1.35);
     let out = if n.state as usize == at + 1 { OUT } else { 0.0 };
     if !h.on { taps(&mut s, rig, &mut r, at, k, false); }
-    else if d.chance(0.10) { goes_by(&mut s, rig, &mut r, at, k); }
+    else if d.chance(0.10) { goes_by(&mut s, &mut r, at, k); }
     else { let cruel = d.range(0.2, 0.9); reads(&mut s, rig, &mut r, at, &h, cruel, k, out, false); }
     r.home(&mut s, 0.9 * k);
     let s = s.done();
@@ -620,8 +619,7 @@ fn taps(s: &mut Score, rig: &Rig, r: &mut Reader, n: usize, k: f32, heard: bool)
     r.blinks(s, r.t);
 }
 /// It stops before somebody, shuts its lens, and goes by without a look.
-fn goes_by(s: &mut Score, rig: &Rig, r: &mut Reader, n: usize, k: f32) {
-    let _ = rig;
+fn goes_by(s: &mut Score, r: &mut Reader, n: usize, k: f32) {
     let p = Vec3::from(SIX[n]);
     let far = r.way(s, p.x) * k;
     r.round(s, p + Vec3::new(0.05, 0.27, -0.62), [-90.0, 0.0], far, 0.10);
@@ -813,7 +811,7 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
     match MAKE.options.get(j.option as usize).map_or("", |o| o.id) {
         "read" => {
             if !awake(j) { taps(&mut s, rig, &mut r, n, k, true); }
-            else if s.dice.chance(0.08) { goes_by(&mut s, rig, &mut r, n, k); s.sees(n as u8, r.t - 0.4, Some(Spot::On(r.lens, Vec3::ZERO))); }
+            else if s.dice.chance(0.08) { goes_by(&mut s, &mut r, n, k); s.sees(n as u8, r.t - 0.4, Some(Spot::On(r.lens, Vec3::ZERO))); }
             else {
                 let e = reads(&mut s, rig, &mut r, n, &m, j.cruel, k, if place.out { OUT } else { 0.0 }, true);
                 s.deed(e, Deed::Serve(0));
@@ -826,8 +824,8 @@ fn score(rig: &Rig, spec: &Spec, j: &Job) -> Score {
         "chosen" => chosen(&mut s, rig, &q, &mut r, n, j, &m, k),
         "passed" => passed(&mut s, rig, &q, &mut r, n, j, &m, k),
         "price" => price(&mut s, rig, &q, &mut r, n, j, &m, k),
-        "sold" => sold(&mut s, rig, &q, &mut r, n, j, &m, k),
-        _ => drawers(&mut s, rig, &mut r, j, k),
+        "sold" => sold(&mut s, rig, &mut r, n, j, &m, k),
+        _ => drawers(&mut s, rig, &mut r, k),
     }
     s.done()
 }
@@ -1038,7 +1036,7 @@ fn price(s: &mut Score, _: &Rig, q: &Parts, r: &mut Reader, n: usize, j: &Job, m
 
 /// Sold: a slip from the pad, held under its chin, bitten through once, twice; and it falls past whoever sits below into a drawer.
 #[allow(clippy::too_many_arguments)]
-fn sold(s: &mut Score, rig: &Rig, q: &Parts, r: &mut Reader, n: usize, j: &Job, m: &Mind, k: f32) {
+fn sold(s: &mut Score, rig: &Rig, r: &mut Reader, n: usize, j: &Job, m: &Mind, k: f32) {
     let (seat, slip) = (rig.bone(&format!("seat{n}")), rig.bone("slip"));
     let out = if j.kind == 1 { OUT } else { 0.0 };
     let p = Vec3::from(SIX[n]) + Vec3::Z * -out;
@@ -1088,7 +1086,7 @@ fn sold(s: &mut Score, rig: &Rig, q: &Parts, r: &mut Reader, n: usize, j: &Job, 
     for (o, _) in beside(n) { if shut { for e in 0..2 { s.lid(o as u8, e, done, 0.01, Some(1.0)); s.lid(o as u8, e, done + 0.02, 0.22, Some(0.0)); s.lid(o as u8, e, done + 1.3 * k, 0.3, Some(1.0)); s.lid(o as u8, e, done + 1.3 * k + 0.32, 0.02, None); } } else { s.sees(o as u8, done, Some(Spot::On(slip, Vec3::ZERO))); } }
     // ---- and falls
     r.claw(s, 0.10, FINGER + 18.0, Ease::Snap);
-    let from = at + Vec3::new(0.0, -0.200 - 0.0495 * 0.0, 0.300);
+    let from = at + Vec3::new(0.0, -0.200, 0.300);
     let to = box_ + Vec3::new(s.dice.range(-0.08, 0.08), 0.0, 0.03);
     let fall = ((from.y - to.y).max(0.1) * 0.62).sqrt() * 0.62 + 0.25;
     let t = r.t;
@@ -1111,8 +1109,7 @@ fn sold(s: &mut Score, rig: &Rig, q: &Parts, r: &mut Reader, n: usize, j: &Job, 
     let e = r.t;
     r.home(s, 0.8 * k);
     for f in [Dof::X, Dof::Y, Dof::Z, Dof::RX, Dof::RY] { s.go(slip, f, r.t - 0.1, 0.05, 0.0, Ease::Line); }
-    s.go(slip, Dof::Size, r.t + 0.0, 0.10, 0.0, Ease::Line);
-    let _ = q;
+    s.go(slip, Dof::Size, r.t, 0.10, 0.0, Ease::Line);
     s.end(r.t.max(e) + 0.15);
 }
 fn c_front(m: &Mind) -> f32 {
@@ -1120,7 +1117,7 @@ fn c_front(m: &Mind) -> f32 {
 }
 
 /// Only the drawers, for whoever only wants the drawers. One of them sticks.
-fn drawers(s: &mut Score, rig: &Rig, r: &mut Reader, j: &Job, k: f32) {
+fn drawers(s: &mut Score, rig: &Rig, r: &mut Reader, k: f32) {
     let mut order = [0usize, 1, 2, 3];
     s.dice.shuffle(&mut order);
     let many = s.dice.int(2, 4) as usize;
@@ -1159,6 +1156,5 @@ fn drawers(s: &mut Score, rig: &Rig, r: &mut Reader, j: &Job, k: f32) {
     r.home(s, 0.7 * k);
     // those above look down
     for o in 0..6 { if s.dice.chance(0.6) { let t = s.dice.range(0.1, 1.0); s.sees(o as u8, t, Some(Spot::On(rig.bone(["drawer0", "drawer1", "drawer2", "drawer3"][order[0]]), Vec3::Y * 0.1))); } }
-    let _ = j;
     s.end(r.t.max(end) + 0.1);
 }

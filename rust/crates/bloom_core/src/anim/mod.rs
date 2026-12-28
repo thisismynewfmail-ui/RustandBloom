@@ -232,6 +232,8 @@ pub struct Animator {
     plan: servo::Plan,
     /// what makes whoever was put together move as they do. Nobody else has any
     works: Option<Box<servo::Works>>,
+    /// half as broad as what they have between their hands, texels: nought, as long as that is no broader than a head
+    pub broad: f32,
     /// what has hold of them, if anything has; and how they were when it let go
     grip: Option<Box<held::Grip>>,
     let_go: Option<(Box<Pose>, f32)>,
@@ -340,6 +342,7 @@ impl Animator {
             reels: Default::default(),
             plan: Default::default(),
             works: None,
+            broad: 0.0,
             grip: None,
             let_go: None,
             rest,

@@ -6,14 +6,16 @@
 //!
 //! What it earns and what it gives are numbers (`Rules::price`), and nobody lives by carrying the same arm from one counter to the other: that is seen to in `works.rs`.
 
-use super::{key, Arrival, Bulk, Cargo, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, GATE};
+use super::{key, Arrival, Bulk, Cargo, Dial, Id, It, Lever, Load, Mill, Order, Place, Spot, Step, GATE};
 use crate::civ::arch::{Cat, ARCHES, RECYCLER, TOWN_HALL};
 use crate::civ::own::machina::RECLAIM_YARD;
 use crate::droid::{Berth, Change, Class, Limb, Lump, Past, Seat};
-use crate::life::item::Stack;
+use crate::life::double::{Form, Kind};
+use crate::life::item::{Stack, SCRAP};
 use crate::life::person::{Deed, Memory, Person, Post, Role, PLAYER};
 use crate::life::society::Society;
 use crate::life::tidings::Tone;
+use crate::life::yard::Stuff;
 use crate::rng::{hash, Rng};
 use crate::time::DAY;
 use crate::world::berths;
@@ -278,9 +280,11 @@ impl Society {
             let q = self.p(id);
             let of = q.droid.as_deref().map_or(0.0, |d| d.head.sound());
             let size = crate::world::berths::takes(if o.kind == 0 { p::HEAD_SHELF } else { o.kind }, q.droid.as_deref().map_or(glam::Vec3::ZERO, crate::life::doing::head_size));
-            if !size || d.errand != Errand::None { return 0.0; }
+            if !size || d.errand != Errand::None || d.letter == Letter::K { return 0.0; }
             match o.what {
                 Errand::Graft => (d.on as u8 as f32) * (0.3 + of + 0.3 * (1.0 - q.mood.fear)),
+                // (she has to look on)
+                Errand::Copy => (d.on as u8 as f32) * (0.2 + of),
                 Errand::Store => 0.2 + of + 0.4 * d.on as u8 as f32,
                 _ => 0.2 + of,
             }
@@ -373,6 +377,11 @@ impl Society {
             let n = self.from_the_till(to, price);
             self.into_the_till(l, n);
             self.orders_there(l, Order { what: Errand::Graft, paid: n, kind: s.kind, to: Some(Spot::of(&s, Some(to.1))), ..Order::default() });
+        } else if r.chance(0.5) {
+            // ---- and of whoever is worth it the house has a second one made, for its own window. Some come out of it as they went in, and some as it is thought that they ought to be
+            let kind = [Kind::True, Kind::Gentle, Kind::Knows, Kind::Voice, Kind::Part, Kind::Moved][r.weighted(&[3.0, 1.6, 1.2, 0.8, 0.8, 1.4])];
+            let form = Form { kind, mint: r.chance(0.6), notch: 2 + r.below(3) as u8, ..Form::default() };
+            self.orders_there(l, Order { what: Errand::Copy, how: kind.id().into(), form: Some(Box::new(form)), ..Order::default() });
         }
     }
 
@@ -438,7 +447,8 @@ impl Society {
                 let t = o.to.unwrap_or_default();
                 if self.whoever_is_in(t.prop).iter().all(|x| x.0 != t.place) { self.is_marked(l, id, 0); self.is_put_to_use(id, t.lot.map(|n| (l.0, n)), t.place()); } else { self.onto_a_shelf(id, l); }
             }
-            (Errand::Copy, It::Soul(id)) => { let id = *id; self.is_out_of_it(id); self.the_other_one_is_up(l, id); }
+            // (what the house has had made for itself stands in its own window)
+            (Errand::Copy, It::Soul(id)) => { let id = *id; self.is_out_of_it(id); if o.by == 0 { self.the_house_has_two(l, id); } else { self.the_other_one_is_up(l, id); } }
             (_, It::Soul(id)) if o.by != 0 && self.p(o.by).alive() => { let id = *id; if let Some(d) = self.people[id as usize].droid.as_deref_mut() { (d.owner, d.firm, d.price) = (0, Some(l), None); } self.is_handed_over(l, id, order); return; }
             (Errand::Store, It::Part(x)) if o.by != 0 && self.p(o.by).alive() => {
                 // (a part that somebody has asked for by its make lies there for them, or is sent round)
@@ -532,6 +542,52 @@ impl Society {
         self.is_there_now(l, t);
     }
 
+    /// Whoever has the say there turns one of the dials in the office; or lets go of it (none), and it goes by the town and by the hour again.
+    pub fn turns_the_dial(&mut self, l: Place, d: Dial, to: Option<f32>) {
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        let to = to.map(|v| if d == Dial::Price { v.clamp(0.2, 3.0) } else { v.clamp(0.0, 1.0) });
+        m.dials[d as usize] = to;
+        let r = &mut m.works.rules;
+        match (d, to) { (Dial::Mercy, Some(v)) => r.mercy = v, (Dial::Haste, Some(v)) => r.haste = v, (Dial::Price, v) => r.price = v.unwrap_or(1.0), _ => {} }
+    }
+    /// How much mercy there is in a house is how much there is in the town that sends them there. It goes by what people have come to think of those who were made: a little, every night.
+    pub(in crate::life) fn is_as_the_town_is(&mut self, l: Place) {
+        let (mut sum, mut n) = (0.0, 0.0);
+        for i in self.mortals(l.0 as usize) { let q = self.p(i); if !q.made() && q.adult(&self.clock) { sum += q.stand; n += 1.0; } }
+        let to = (0.2 + 0.9 * sum / f32::max(n, 1.0)).clamp(0.02, 0.9);
+        if let Some(m) = self.works.mills.at_mut(l).filter(|m| m.dials[Dial::Mercy as usize].is_none()) { m.works.rules.mercy += (to - m.works.rules.mercy) * 0.15; }
+    }
+    /// Midnight: what has come together in the tanks, on the reels and under the hammer goes out at the gate by the cartload. The town builds with it, and pays for it as far as it can; and what
+    /// burns in the lamps of the house has never been on any bill.
+    pub(in crate::life) fn is_sold_by_weight(&mut self, l: Place) {
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        let mut kg = [0.0f32; 8];
+        for (k, g) in m.tank.iter_mut().enumerate() {
+            // (oil and light it uses itself, and has some of it by)
+            let left = if matches!(Bulk::ALL[k], Bulk::Oil | Bulk::Charge) { *g * 2 / 3 } else { 0 };
+            kg[k] = (*g - left) as f32 / 1000.0;
+            *g = left;
+        }
+        let of = |b: Bulk| kg[b as usize];
+        let goods = [(Stuff::Metal, of(Bulk::Metal) / 25.0), (Stuff::Fine, of(Bulk::Wire) / 60.0), (Stuff::Glass, of(Bulk::Glass) / 25.0)];
+        let due = goods.iter().map(|(s, n)| s.price() * n).sum::<f32>() + 0.04 * of(Bulk::Oil) + 0.5 * of(Bulk::Charge);
+        let Some(t) = self.towns.get_mut(l.0 as usize) else { return };
+        let pays = due.min((t.treasury - 60.0).max(0.0) * 0.04);
+        t.treasury -= pays;
+        for (s, n) in goods { t.yard.put(s, n); }
+        self.into_the_till(l, pays);
+        if let Some(f) = self.lots.get_mut(&l) { f.stock.give(SCRAP, (of(Bulk::Metal) / 60.0).round().clamp(0.0, 12.0) as u16); }
+    }
+    /// Somebody had a K on them until today, and nobody has come for them: they are sorted like anybody else.
+    pub(super) fn whose_time_is_up(&mut self, l: Place) {
+        let t = self.clock.t;
+        let Some(m) = self.works.mills.at(l) else { return };
+        let nobodys = |i: Id| self.p(i).droid.as_deref().is_some_and(|d| d.owner == 0);
+        let v: Vec<Tok> = m.works.flow.toks.iter().filter(|k| k.c.docket.letter == Letter::K && k.c.docket.errand == Errand::None && !matches!(k.at, Where::In(_)) && k.c.who().is_some_and(nobodys) && m.page(k.c.docket.lot).is_none_or(|p| p.kept <= t)).map(|k| k.id).collect();
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        for k in v { let d = &mut m.works.flow.tok_mut(k).c.docket; d.letter = if d.what == What::Head { Letter::H } else { Letter::None }; }
+    }
+
     /// Somebody is not where they are written down to be: they have been carried off, or have been let down, or have walked. The frame goes on without them, and whatever was being done to
     /// them is not done any more.
     pub(super) fn is_had_out(&mut self, l: Place, g: &Graph, t: Tok, id: Id) {
@@ -545,7 +601,7 @@ impl Society {
         // (two in one block: the other one goes where that goes)
         for o in c.all().filter(|o| *o != id).collect::<Vec<_>>() { self.is_out_of_it(o); }
         let by = self.p(id).droid.as_deref().and_then(|d| d.berth.bearer()).unwrap_or(0);
-        if by == PLAYER { if let Some(m) = self.works.mills.at_mut(l) { m.guest_mut(PLAYER).took = m.guest_mut(PLAYER).took.saturating_add(1); } }
+        if by == PLAYER && self.p(id).droid.as_deref().is_none_or(|d| d.owner != PLAYER) { if let Some(m) = self.works.mills.at_mut(l) { m.guest_mut(PLAYER).took = m.guest_mut(PLAYER).took.saturating_add(1); } }
         self.is_marked(l, id, by);
         let hand = self.works.mills.at(l).and_then(|m| m.crew.first()).map_or(0, |h| h.id);
         self.may_say(l, Voice::Staff, "gone", id, hand, 900);
@@ -575,7 +631,9 @@ impl Society {
         let Some(m) = self.works.mills.at(l) else { return };
         let lot = m.page_of(id).map(|t| t.no);
         let lot = lot.unwrap_or_else(|| self.opens_a_page(l, id, self.p(id).perch.as_ref().map_or(0, |p| p.by), "was found on the wall", 0.0));
-        let mut d = Docket { lot, letter: Letter::H, begun: true, ..Docket::default() };
+        // (whoever is somebody's all the same, and has only been put down there, is left alone by the house)
+        let theirs = self.p(id).droid.as_deref().is_some_and(|d| d.owner != 0);
+        let mut d = Docket { lot, letter: if theirs { Letter::K } else { Letter::H }, begun: true, ..Docket::default() };
         self.reads_the_scales(&It::Soul(id), &mut d);
         for c in ["strip", "sorter", "header", "headline", "exam", "vault"] { d.clip(c); }
         let now = self.clock.t;
@@ -630,7 +688,7 @@ impl Society {
         let due = m.quota() as f32 * ((self.clock.t / (DAY / 3.0) - 0.75).rem_euclid(1.0)) as f32;
         let behind = ((due - m.shift.1 as f32) / m.quota().max(1) as f32).clamp(0.0, 1.0);
         let to = (0.22 + 0.9 * behind + if (1.0..5.0).contains(&hour) { -0.10 } else { 0.0 }).clamp(0.05, 1.0);
-        m.works.rules.haste += (to - m.works.rules.haste) * 0.01;
+        if m.dials[Dial::Haste as usize].is_none() { m.works.rules.haste += (to - m.works.rules.haste) * 0.01; }
         // ---- somebody comes, sees that it stands, and wonders why
         let awake = self.works.mills.at(l).map_or(0, |m| m.crew.iter().filter(|h| h.relish > 0.1 && self.p(h.id).wakeful()).count());
         let Some(m) = self.works.mills.at_mut(l) else { return };
@@ -793,7 +851,8 @@ impl Mill {
     }
     /// So many kilograms are due in a shift: grams.
     pub fn quota(&self) -> u64 {
-        if self.house == 1 { 520_000 } else { 700_000 }
+        // (and if somebody has asked for more, more)
+        (if self.house == 1 { 520_000 } else { 700_000 }) * (10 + 2 * self.due.clamp(-2, 2) as i64) as u64 / 10
     }
     /// So much has been got through.
     pub(super) fn got_through(&mut self, grams: u32) {

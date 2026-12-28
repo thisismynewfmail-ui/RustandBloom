@@ -9,15 +9,15 @@
 //!
 //! Whatever cannot be done says why not, in one sentence: there is no key on the page (`works_desk.gd`) that does nothing and says nothing.
 
+use super::bargain::Haggled;
 use super::desk::what_is_left;
-use super::run::bones;
-use super::taste::Bent;
 use super::talk::{pick, times, Known};
+use super::taste::Bent;
 use super::victims::{is_flat, manner};
+use super::wall::Search;
 use super::{slips, Cargo, Id, It, Lever, Mill, Place, Ware};
 use crate::civ::own::mill::layout;
 use crate::droid::{Lump, Seat};
-use crate::life::item::{self, Stack};
 use crate::life::person::PLAYER;
 use crate::life::society::Society;
 use crate::life::stage::{Event, Stage};
@@ -43,6 +43,10 @@ pub struct Desks {
     pub slips: Vec<Slip>,
     /// to whom something has been said about it at which station, and when: nobody says it twice
     said: Vec<(Place, St, Id, f64)>,
+    /// who is being looked for on which wall (`wall.rs`); what has been objected to, and on which day; and how far down which price has come (`bargain.rs`)
+    pub(super) searches: Vec<Search>,
+    pub(super) objected: Vec<(u32, i64)>,
+    pub(super) haggled: Vec<Haggled>,
 }
 /// What a desk has printed. It hangs out of its side until somebody tears it off, or the next one comes.
 #[derive(Clone, Debug, PartialEq)]
@@ -595,8 +599,4 @@ impl Society {
         }
         found
     }
-}
-/// A sheet of paper that has been printed there, by which sort it is: something to carry, to read, to lose and to show.
-pub(super) fn printed(kind: u16, title: &str, text: &str) -> Stack {
-    Stack { text: Some(format!("{title}\n\n{text}")), ..Stack::new(item::goods(kind), 1) }
 }

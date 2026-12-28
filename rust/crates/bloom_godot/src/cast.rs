@@ -716,6 +716,7 @@ impl Cast {
             let cradle = self.borne.get(id).filter(|_| set.is_none() && mill.is_none()).and_then(|by| self.cradle(*by, *id));
             let burden = self.bears.get(id).copied().unwrap_or_default();
             let carries = self.borne.values().any(|by| by == id) || burden.iter().flatten().any(parts::both_hands);
+            let broad = if carries { self.breadth(*id, &burden) } else { 0.0 };
             let Some(d) = self.dolls.get_mut(id) else { continue };
             // (a trunk with nobody on it is there as long as something has hold of it, and nowhere else)
             if is_nobody(*id) && mill.is_none() || self.veiled.contains(id) {
@@ -901,6 +902,7 @@ impl Cast {
             if let Some(a) = &mut rig.anim {
                 // (whatever has hold of their face has it as long as it has)
                 if mill.is_none() { a.mask = set.map(|s| s.1); }
+                a.broad = broad;
                 let drive = Drive {
                         pos, yaw,
                         vel: p.vel,
@@ -1072,6 +1074,12 @@ impl Cast {
         }
     }
 
+    /// How far from the middle the hands are that somebody has round a block, texels; nought, if it is anything else.
+    fn breadth(&self, by: Id, burden: &[Option<Lump>; 2]) -> f32 {
+        let who = self.borne.iter().find(|(_, b)| **b == by).and_then(|(id, _)| Some(self.dolls.get(id)?.rig.bind().figure()?.pressed.as_ref()?.size[0]));
+        let what = || burden.iter().flatten().find(|l| l.pressed.is_some()).map(|l| { let (lo, hi) = l.bulk(); hi.x - lo.x });
+        who.or_else(what).map_or(0.0, |w| w * 16.0 + 0.5)
+    }
     /// Where somebody's head goes that is between somebody else's hands: the way it lies there, in the world (`Animator::cradle`).
     fn cradle(&self, by: Id, id: Id) -> Option<Affine3A> {
         let (h, d) = (self.dolls.get(&by)?, self.dolls.get(&id)?);
