@@ -9,7 +9,7 @@
 //! another ([`Score::take`], [`Score::give`]); what flies, drips and glows ([`Score::fx`]); and cues ([`Cue`]): the moments at which something
 //! is heard, or really done to somebody by the game.
 
-use crate::body::{Body, Held, Part, J};
+use crate::body::{Body, Crush, Held, Part, J};
 use crate::dice::{stir, Dice};
 use crate::kit::Id;
 use crate::rig::{Frame, Pose, Reach, Rests, Rig, Spot, Way};
@@ -247,6 +247,19 @@ struct ThingPart {
     keys: Vec<Key<Lay>>,
     size: Track,
 }
+/// What a chamber does with whoever is in it.
+#[derive(Clone, Debug)]
+struct CrushPart {
+    t: f32,
+    room: Vec<Key<(Spot, Quat)>>,
+    from: Vec3,
+    walls: [Track; 3],
+    fill: Track,
+    /// how high the nip is, and how much wider it stands for every metre above it
+    nip: Option<(Track, f32)>,
+    heat: Track,
+    line: Track,
+}
 #[derive(Clone, Debug, Default)]
 struct HoldPart {
     seat: Vec<Key<(Spot, Quat)>>,
@@ -254,6 +267,7 @@ struct HoldPart {
     fight: Track,
     fold: Track,
     sees: Vec<Key<Option<Spot>>>,
+    crush: Option<CrushPart>,
 }
 
 #[derive(Clone, Debug)]
@@ -497,6 +511,50 @@ impl Score {
     pub fn fold(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
         self.holds[who as usize].fold.go(t, long, to, e);
     }
+    /// From `t` on somebody is in a chamber whose middle is there, `half` as wide, high and deep each way. Its walls are moved by [`Score::wall`]; put the
+    /// same numbers into the parts that are seen.
+    pub fn chamber(&mut self, who: u8, t: f32, room: Spot, turn: Quat, half: [f32; 3]) {
+        let still = |v: f32| Track(vec![Key { t: 0.0, v, e: Ease::Line }]);
+        self.holds[who as usize].crush = Some(CrushPart { t, room: vec![Key { t: 0.0, v: (room, turn), e: Ease::Line }], from: half.into(), walls: half.map(still), fill: still(0.0), nip: None, heat: still(0.0), line: still(-9.0) });
+    }
+    /// Whoever has been pressed is moved, block and all: the room they were pressed in goes there, and they with it.
+    pub fn moves_room(&mut self, who: u8, t: f32, long: f32, to: Spot, turn: Quat, e: Ease) -> f32 {
+        let h = &mut self.holds[who as usize];
+        if let (Some(c), Some(seat)) = (&mut h.crush, h.seat.last().map(|k| k.v)) {
+            let was = c.room.last().expect("it is somewhere").v;
+            let at = t.max(c.room.last().map(|k| k.t).unwrap_or(0.0));
+            c.room.push(Key { t: at, v: was, e: Ease::Line });
+            c.room.push(Key { t: at + long.max(0.01), v: (to, turn), e });
+            // (their seat keeps its place in it)
+            if let (Spot::At(a), Spot::At(b), Spot::At(s)) = (was.0, to, seat.0) {
+                let q = turn * was.1.inverse();
+                h.seat.push(Key { t: at, v: seat, e: Ease::Line });
+                h.seat.push(Key { t: at + long.max(0.01), v: (Spot::At(b + q * (s - a)), q * seat.1), e });
+            }
+        }
+        self.until(t + long);
+        t + long
+    }
+    /// Two walls of the chamber (0 left and right, 1 above and below, 2 before and behind) close to so far from its middle.
+    pub fn wall(&mut self, who: u8, axis: usize, t: f32, long: f32, half: f32, e: Ease) -> f32 {
+        if let Some(c) = &mut self.holds[who as usize].crush { c.walls[axis].go(t, long, half, e); }
+        self.until(t + long);
+        t + long
+    }
+    /// Whatever is in it is driven into the corners, 0..1: the last of the stroke.
+    pub fn drives(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
+        if let Some(c) = &mut self.holds[who as usize].crush { c.fill.go(t, long, to, e); }
+        self.until(t + long);
+    }
+    /// The walls are jaws or rolls: at the height `nip` of the chamber they are as near as [`Score::wall`] says, and stand open above it by so much for every metre.
+    pub fn jaws(&mut self, who: u8, nip: f32, slope: f32) {
+        if let Some(c) = &mut self.holds[who as usize].crush { c.nip = Some((Track(vec![Key { t: 0.0, v: nip, e: Ease::Line }]), slope)); }
+    }
+    /// It is so hot in there, 0..1, and up to such a height of the chamber they have run already.
+    pub fn melts(&mut self, who: u8, t: f32, long: f32, heat: f32, line: f32, e: Ease) {
+        if let Some(c) = &mut self.holds[who as usize].crush { c.heat.go(t, long, heat, e); if c.line.at(t) < -8.0 { c.line.go(t, 0.01, -1.0, Ease::Line); } c.line.go(t + 0.02, long, line, e); }
+        self.until(t + long);
+    }
     /// What they cannot help looking at from then on.
     pub fn sees(&mut self, who: u8, t: f32, at: Option<Spot>) {
         self.holds[who as usize].sees.push(Key { t, v: at, e: Ease::Line });
@@ -653,6 +711,15 @@ impl Score {
                 if w > 0.01 {
                     out.pins.push((*j, p, w));
                 }
+            }
+            if let Some(c) = h.crush.as_ref().filter(|c| t >= c.t) {
+                let k = c.room.partition_point(|k| k.t <= t).max(1);
+                let a = one(c.room[k - 1].v);
+                let (q, p) = match c.room.get(k) {
+                    Some(b) => { let m = b.e.at((t - c.room[k - 1].t) / (b.t - c.room[k - 1].t).max(1e-4)); let b = one(b.v); (a.0.slerp(b.0, m), a.1.lerp(b.1, m)) }
+                    None => a,
+                };
+                out.crush = Some(Crush { room: glam::Affine3A::from_rotation_translation(q, p), from: c.from, now: Vec3::new(c.walls[0].at(t), c.walls[1].at(t), c.walls[2].at(t)), fill: c.fill.at(t), nip: c.nip.as_ref().map(|n| (n.0.at(t), n.1)), heat: c.heat.at(t), line: c.line.at(t) });
             }
             let k = h.sees.partition_point(|k| k.t <= t);
             out.sees = if k > 0 { h.sees[k - 1].v.map(|s| at(s).translation.into()) } else { None };

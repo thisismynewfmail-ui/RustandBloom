@@ -2,7 +2,7 @@
 //!
 //!   mill list
 //!   mill one <station> out.png [option=0] [seed=1] [t=0.5,2,4 | n=6] [size=620x520] [cols=3] [yaw=30] [pitch=10] [far=8] [high=2] [fov=45] [at=x,y,z]
-//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
+//!            [doll=nan|nan_worn|..|boxes|none] [has=63] [heads=nan,basic,..|none] [fear= pain= joy= sad= mute= talk= stared= awake= night= rain= state= place= rate= mood=] [light=plain|mill] [idle=1] [cruel=0.5] [fight=0.7] [much=0.5] [wall=2] [variant=0] [house=0] [long=6]
 //!   mill film <station> out.mp4 [the same words] [fps=20] [from=0] [to=12] [turn=40]       all of it, one after the other
 //!   mill trace <station> arm=left from=3 to=4 [option=0 seed=0]     where an arm is and what it was told, picture by picture
 //!   mill line out.png way=rail|chute|cups|pipe|gullet
@@ -17,7 +17,7 @@ use bloom_mill::body::{Body, Figure, Held};
 use bloom_mill::doll::Doll;
 use bloom_mill::draw::*;
 use bloom_mill::rig::{Frame, Pose, Rig, Spot};
-use bloom_mill::station::{self, Job, Make, Now, Spec};
+use bloom_mill::station::{self, Job, Make, Now, Sense, Spec};
 use bloom_mill::{check, fly};
 use glam::{Affine3A, Vec3};
 use std::collections::HashMap;
@@ -25,15 +25,34 @@ use std::collections::HashMap;
 struct Stage<'a> {
     rig: Rig,
     spec: Spec,
+    /// whoever sits in its places, if it is built round heads
+    heads: Vec<Doll>,
+    now: Now,
     make: &'a Make,
     score: Option<bloom_mill::score::Score>,
     figure: Figure,
+    fine: Option<Doll>,
+    far: std::sync::OnceLock<bloom_mill::squash::Far>,
 }
 impl Stage<'_> {
+    fn fine(&self) -> Option<&Doll> {
+        self.fine.as_ref()
+    }
+    /// How far out they are in every direction once they are folded into the chamber: asked once.
+    fn far(&self) -> bloom_mill::squash::Far {
+        self.far.get_or_init(|| {
+            let (Some(d), Some(s)) = (&self.fine, &self.score) else { return bloom_mill::squash::Far::of([]) };
+            // (where the walls stand at the end of it)
+            let (_, _, who, held) = self.at(s.long * 0.999);
+            let Some((b, h, c)) = who.first().zip(held.first()).and_then(|(b, h)| h.crush.map(|c| (b, h, c))) else { return bloom_mill::squash::Far::of([]) };
+            let ball = bloom_mill::squash::folded(&self.figure.build, b.has, h.seat);
+            bloom_mill::squash::Press::measure(&c, &d.corners(&ball))
+        }).clone()
+    }
     fn pose(&self, t: f32) -> Pose {
         let mut p = self.rig.still();
         (p.now, p.rate) = (t, 1.0);
-        (self.make.habit)(&self.rig, &self.spec, &mut p, &Now { clock: t, run: t, rate: 1.0, t: self.score.as_ref().map(|_| t), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: 0.3, awake: 1.0, seed: 1, ..Default::default() });
+        (self.make.habit)(&self.rig, &self.spec, &mut p, &Now { clock: t, run: t, t: self.score.as_ref().map(|_| t), ..self.now });
         if let Some(s) = &self.score { s.pose(&mut p, t); }
         p
     }
@@ -69,7 +88,11 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     if !nobody {
         for (b, h) in who.iter().zip(&held) {
             let b = if h.fold > 0.0 { bloom_mill::squash::between(b, &bloom_mill::squash::folded(&st.figure.build, b.has, h.seat), h.fold) } else { b.clone() };
-            match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(st.figure.boxes(&b)) }
+            match (doll, &h.crush) {
+                (Some(d), Some(c)) => { let p = bloom_mill::squash::Press::of(c, 7, Some(st.far())); dolls.push(st.fine().unwrap_or(d).rig(&b, Some(&|q| p.at(q)))); }
+                (Some(d), None) => dolls.push(d.rig(&b, None)),
+                _ => loose.extend(st.figure.boxes(&b)),
+            }
         }
         // whatever it handles that was a part of somebody
         for (i, x) in f.things.iter().enumerate() {
@@ -77,6 +100,12 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
             let b = st.figure.piece(part).moved(*x);
             match doll { Some(d) => dolls.push(d.rig(&b, None)), None => loose.extend(Figure { has: part.bit(), ..st.figure.clone() }.boxes(&b)) }
         }
+    }
+    // whoever is a head in it sits where its collar is just now
+    for (i, d) in st.heads.iter().enumerate() {
+        let Some(s) = st.rig.sockets.iter().find(|s| s.name == format!("neck.{i}")) else { continue };
+        let at = f.bones[s.bone as usize] * Affine3A::from_translation(s.at);
+        dolls.push(d.rig(&d.figure.piece(bloom_mill::body::Part::Head).moved(at), None));
     }
     let one = Frame { bones: vec![Affine3A::IDENTITY], ..Default::default() };
     let mut rigs = vec![(&st.rig, &f, Affine3A::IDENTITY, &p.heat[..], &p.lamp[..])];
@@ -111,12 +140,19 @@ fn main() {
             let doll = match o.get("doll").copied().unwrap_or("nan") { "boxes" => None, d => Doll::load(&format!("{}/{d}.doll", std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into()))) };
             let mut figure = doll.as_ref().map(|d| d.figure.clone()).unwrap_or_else(|| Figure::new(1.7));
             figure.has = n("has", 63.0) as u8;
-            let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5) };
+            let job = Job { option: n("option", 0.0) as u8, seed: n("seed", 1.0) as u64, has: figure.has, tall: figure.build.tall, grade: n("grade", 4.0) as u8, awake: n("awake", 1.0) > 0.5, cruel: n("cruel", 0.5), fight: n("fight", 0.7), much: n("much", 0.5), place: n("place", 0.0) as u8, aim: [0.6, 1.5, -2.0] };
             let score = (n("idle", 0.0) < 0.5).then(|| (m.score)(&rig, &spec, &job));
             let long = score.as_ref().map(|s| s.long).unwrap_or(6.0);
             let (lo, hi) = rig.bounds();
             println!("{}: {} triangles, {} parts, {} arms, painting {}x{}, {:.1} x {:.1} x {:.1} m; {:.1} s", m.name, rig.triangles(), rig.bones.len(), rig.arms.len(), rig.w, rig.h, hi.x - lo.x, hi.y - lo.y, hi.z - lo.z, long);
-            let st = Stage { rig, spec, make: m, score, figure };
+            let dir = std::env::var("DOLLS").unwrap_or_else(|_| "/tmp/claude-0/s/988394540130/scratchpad/mill/dolls".into());
+            let places = rig.sockets.iter().filter(|s| s.name.starts_with("neck.")).count();
+            let who: Vec<&str> = o.get("heads").copied().unwrap_or("nan,basic,fem,nan_grey,labor,fem_worn").split(',').collect();
+            let heads: Vec<Doll> = who.iter().take(places).filter_map(|d| Doll::load(&format!("{dir}/{d}.doll"))).collect();
+            let mut now = Now { rate: n("rate", 1.0), eyes: Some(Vec3::new(1.5, 1.6, -5.0)), mood: n("mood", 0.3), awake: n("awake", 1.0), seed: 1, night: n("night", 0.0), rain: n("rain", 0.0), state: n("state", 0.0), ..Default::default() };
+            for h in now.heads.iter_mut().take(heads.len()) { *h = Sense { there: 1.0, on: n("awake", 1.0), fear: n("fear", 0.2), pain: n("pain", 0.0), joy: n("joy", 0.0), sad: n("sad", 0.0), mute: n("mute", 0.0), talk: n("talk", 0.0), gaze: Some(Vec3::new(1.5, 1.6, -5.0)), stared: n("stared", 0.0) }; }
+            let fine = doll.as_ref().map(|d| d.finer(0.04));
+            let st = Stage { rig, spec, heads, now, make: m, score, figure, fine, far: Default::default() };
             let times: Vec<f32> = match o.get("t") { Some(v) => v.split(',').filter_map(|v| v.parse().ok()).collect(), None => { let k = n("n", 6.0) as usize; (0..k).map(|i| long * (i as f32 + 0.35) / k as f32).collect() } };
             let (w, h) = o.get("size").and_then(|s| s.split_once('x')).map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap())).unwrap_or((620, 520));
             let cols = (n("cols", 3.0) as i32).min(times.len() as i32).max(1);
@@ -162,7 +198,7 @@ fn main() {
             let rig = m.rig(&spec);
             let seed = n("seed", 0.0) as u64;
             let fig = Figure { has: [63, 63, 0b001111, 0b000011][seed as usize & 3], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize & 3]) };
-            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5 });
+            let s = (m.score)(&rig, &spec, &Job { option: n("option", 0.0) as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - (seed as u8 & 3), awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, place: 0, aim: [0.6, 1.5, -2.0] });
             let k = rig.arm(o.get("arm").copied().unwrap_or("left"));
             let (a, b) = (n("from", 0.0), n("to", 1.0));
             let mut t = a;

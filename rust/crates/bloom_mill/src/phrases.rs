@@ -29,6 +29,10 @@ impl Hands {
     fn secs(&self, s: f32) -> f32 {
         s / self.tempo.clamp(0.3, 2.5)
     }
+    /// So many seconds, as quickly as these hands work.
+    pub fn secsish(&self, s: f32) -> f32 {
+        self.secs(s)
+    }
 }
 
 /// How far some place is before a joint, in the joint's own directions: for coming near.

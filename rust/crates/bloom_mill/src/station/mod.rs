@@ -68,6 +68,27 @@ pub struct Spec {
     pub house: u8,
 }
 
+/// How a head that is in it feels: whoever runs the thing, or only sits there. A machine with several places has one of these for each.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sense {
+    /// is there anybody in this place? 0 .. 1: it is being put in or taken out
+    pub there: f32,
+    /// switched on, 0..1; and how far it has come round
+    pub on: f32,
+    pub fear: f32,
+    pub pain: f32,
+    pub joy: f32,
+    pub sad: f32,
+    /// it has given up talking, 0..1
+    pub mute: f32,
+    /// it is saying something just now, 0..1
+    pub talk: f32,
+    /// what it looks at, in the machine's own room
+    pub gaze: Option<Vec3>,
+    /// somebody has been staring at it for so long, in seconds
+    pub stared: f32,
+}
+
 /// What a machine knows of the moment besides its score: for what it does by itself.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Now {
@@ -88,6 +109,13 @@ pub struct Now {
     pub lean: [f32; 2],
     /// so that two of a kind do not breathe together
     pub seed: u32,
+    /// whoever is in its places, if it is built round heads
+    pub heads: [Sense; 6],
+    /// how dark it is where it stands, 0 noon .. 1; and how hard it rains
+    pub night: f32,
+    pub rain: f32,
+    /// a number the game keeps for it: how a signal stands, how full a drawer is, how much there is on a stack
+    pub state: f32,
 }
 
 /// What is asked of it, of whom.
@@ -108,6 +136,10 @@ pub struct Job {
     pub fight: f32,
     /// a number of its own: how many, how much, which picture; the machine knows what it means
     pub much: f32,
+    /// which of its places is meant, if it has several
+    pub place: u8,
+    /// a place in its own room that it is about: where whoever asks stands, where somebody is to be sent
+    pub aim: [f32; 3],
 }
 
 pub struct Make {

@@ -46,20 +46,79 @@ pub fn floating(rig: &Rig) -> Vec<String> {
     (0..n).filter(|i| !held[*i]).map(|i| format!("something of \"{}\" hangs in the air at {:.2} ({:.2} large)", rig.bones[boxes[i].0 as usize].name, (boxes[i].1 + boxes[i].2) * 0.5, boxes[i].2 - boxes[i].1)).take(8).collect()
 }
 
+/// How large a head is, round the end of its neck: from its left below behind to its right above in front.
+pub const HEAD: [Vec3; 2] = [Vec3::new(-0.18, 0.0, -0.20), Vec3::new(0.18, 0.39, 0.18)];
+
+/// What is wrong with the places for heads (sockets called `neck.0`, `neck.1` ..): nothing may be where a head is but what is made to touch one (parts whose
+/// names begin with `tip`), and one has to be able to see who it is.
+fn heads(m: &Make, rig: &Rig, f: &Frame, said: &str) -> Vec<String> {
+    let mut bad = vec![];
+    for i in 0..6 {
+        let Some(s) = rig.sockets.iter().find(|s| s.name == format!("neck.{i}")) else { break };
+        let at = f.bones[s.bone as usize] * glam::Affine3A::from_translation(s.at);
+        let back = at.inverse();
+        let mut inside = 0;
+        let mut who = String::new();
+        let v: Vec<Vec3> = rig.verts.iter().map(|v| back.transform_point3(f.bones[v.bone as usize].transform_point3(v.p))).collect();
+        for (q, v) in v.iter().zip(&rig.verts) {
+            if (0..3).all(|k| q[k] > HEAD[0][k] + 0.012 && q[k] < HEAD[1][k] - 0.012) && q.y > 0.02 && !rig.bones[v.bone as usize].name.starts_with("tip") { inside += 1; who = rig.bones[v.bone as usize].name.clone(); }
+        }
+        if inside > 0 { bad.push(format!("{}, {said}: {inside} corners of \"{who}\" and others are inside the head in place {i}", m.id)); }
+        // from two metres before it, at the height of its eyes, one sees most of its face
+        let eye = Vec3::new(0.0, 0.25, -2.0);
+        let mut hid = 0;
+        for a in 0..5 { for b in 0..5 {
+            let to = Vec3::new(-0.12 + 0.06 * a as f32, 0.09 + 0.06 * b as f32, -0.21);
+            let d = to - eye;
+            let hit = rig.idx.chunks_exact(3).any(|t| {
+                let [p, q, r] = [v[t[0] as usize], v[t[1] as usize], v[t[2] as usize]];
+                let (e1, e2) = (q - p, r - p);
+                let h = d.cross(e2);
+                let det = e1.dot(h);
+                if det.abs() < 1e-9 { return false; }
+                let s = eye - p;
+                let u = s.dot(h) / det;
+                if !(0.0..=1.0).contains(&u) { return false; }
+                let w = s.cross(e1);
+                let vv = d.dot(w) / det;
+                vv >= 0.0 && u + vv <= 1.0 && (0.05..0.99).contains(&(e2.dot(w) / det))
+            });
+            hid += hit as i32;
+        } }
+        if hid > 9 { bad.push(format!("{}, {said}: {hid} of 25 looks at the face in place {i} are stopped by something", m.id)); }
+    }
+    bad
+}
+
 /// Everything that is wrong with a station, in words.
 pub fn station(m: &Make) -> Vec<String> {
     let spec = Spec { long: 6.0, ..Default::default() };
     let rig = m.rig(&spec);
     let mut bad = floating(&rig);
+    if m.sort == crate::station::Sort::Head {
+        for k in 0..8 {
+            let (_, f, _) = moment(m, &spec, &rig, None, &Figure::new(1.65), k as f32 * 3.7);
+            let v = heads(m, &rig, &f, "left alone");
+            if !v.is_empty() { bad.extend(v); break; }
+        }
+    }
     if rig.triangles() > 60_000 { bad.push(format!("{} triangles are too many", rig.triangles())); }
     if rig.w > 2048 || rig.h > 2048 { bad.push(format!("its painting is {}x{}", rig.w, rig.h)); }
     for (o, name) in m.options.iter().map(|o| o.id).enumerate() {
         for seed in 0..4u64 {
             let fig = Figure { has: [WHOLE, WHOLE, 0b001111, 0b000011][seed as usize], ..Figure::new([1.65, 1.9, 1.6, 1.75][seed as usize]) };
-            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5 };
+            let j = Job { option: o as u8, seed, has: fig.has, tall: fig.build.tall, grade: 5 - seed as u8, awake: seed != 2, cruel: seed as f32 / 3.0, fight: seed as f32 / 3.0, much: 0.5, place: 0, aim: [0.6, 1.5, -2.0] };
             let s = (m.score)(&rig, &spec, &j);
             if !(0.5..=600.0).contains(&s.long) { bad.push(format!("{name}, {seed}: it takes {:.1} s", s.long)); }
             if s.cues.windows(2).any(|w| w[0].t > w[1].t) { bad.push(format!("{name}, {seed}: its cues are not in order (`done` was not said)")); }
+            if m.sort == crate::station::Sort::Head && seed < 2 {
+                for k in 0..6 {
+                    let t = s.long * (k as f32 + 0.5) / 6.0;
+                    let (_, f, _) = moment(m, &spec, &rig, Some(&s), &fig, t);
+                    let v = heads(m, &rig, &f, &format!("{name}, {seed}, at {t:.2}"));
+                    if !v.is_empty() { bad.extend(v); break; }
+                }
+            }
             let mut last: Option<Frame> = None;
             let step = 1.0 / 30.0;
             let mut said = 0;

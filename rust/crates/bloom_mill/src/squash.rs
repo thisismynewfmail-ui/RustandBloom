@@ -12,6 +12,8 @@ use glam::{Affine3A, Mat3, Quat, Vec3};
 #[derive(Clone, Debug)]
 pub struct Far {
     pub cells: Vec<f32>,
+    /// half as large as they are when they have been folded up and nothing has pressed them yet, measured from the middle of the chamber
+    pub half: Vec3,
 }
 pub const SIDE: usize = 16;
 
@@ -60,7 +62,7 @@ impl Far {
                 }
             }
         }
-        Far { cells: c.iter().map(|v| if *v <= 0.0 { 1.0 } else { v.clamp(0.25, 1.2) }).collect() }
+        Far { cells: c.iter().map(|v| if *v <= 0.0 { 1.0 } else { v.clamp(0.25, 1.2) }).collect(), half: Vec3::splat(9.0) }
     }
     pub fn at(&self, d: Vec3) -> f32 {
         let (s, u, v) = side(d);
@@ -86,6 +88,20 @@ pub struct Press {
     pub far: Option<Far>,
 }
 impl Press {
+    /// As a machine's score has it just now (`Held::crush`).
+    pub fn of(c: &crate::body::Crush, seed: u64, far: Option<Far>) -> Press {
+        // (walls that have not come to them yet do nothing)
+        let from = far.as_ref().map_or(c.from, |f| c.from.min(f.half));
+        Press { room: c.room, from, now: c.now, fill: c.fill, seed, far }
+    }
+    /// Somebody who has been folded up in there, as so many corners: how large they are, and what stands out how far when the walls have shut.
+    pub fn measure(c: &crate::body::Crush, corners: &[Vec3]) -> Far {
+        let back = c.room.inverse();
+        let q: Vec<Vec3> = corners.iter().map(|p| back.transform_point3(*p)).collect();
+        let half = q.iter().fold(Vec3::ZERO, |m, p| m.max(p.abs())) * 1.01;
+        let p = Press { room: Affine3A::IDENTITY, from: c.from.min(half), now: c.now, fill: 0.0, seed: 0, far: None };
+        Far { half, ..Far::of(q.iter().map(|q| p.inside(*q) / c.now)) }
+    }
     /// Where a corner of theirs has got to.
     pub fn at(&self, p: Vec3) -> Vec3 {
         let q = self.room.inverse().transform_point3(p);

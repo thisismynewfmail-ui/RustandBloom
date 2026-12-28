@@ -103,6 +103,25 @@ pub struct Held {
     pub sees: Option<Vec3>,
     /// how far they have been folded up, 0..1: for whatever presses
     pub fold: f32,
+    /// what is being done to the shape of them just now (`squash.rs`)
+    pub crush: Option<Crush>,
+}
+
+/// Walls, jaws or heat at a moment: how much of somebody's shape they have taken.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crush {
+    /// the middle of the chamber, and which way it stands
+    pub room: Affine3A,
+    /// half the size of the chamber when it began, and half the way between its walls now
+    pub from: Vec3,
+    pub now: Vec3,
+    /// how far whatever is in it has been driven into the corners, 0..1
+    pub fill: f32,
+    /// jaws and rolls: above this height of the chamber they stand open, so many metres wider for every metre up; below it nothing is left that could be seen
+    pub nip: Option<(f32, f32)>,
+    /// how hot, 0..1, and up to which height of the chamber it has run
+    pub heat: f32,
+    pub line: f32,
 }
 
 /// Where somebody's joints are when they stand with their arms down, in metres, feet at nought.
