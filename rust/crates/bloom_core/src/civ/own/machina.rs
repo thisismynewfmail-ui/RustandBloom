@@ -1889,6 +1889,10 @@ mod tests {
                     continue;
                 }
                 let [x, y, z] = t.pos.map(|v| v.floor() as i32);
+                // (whoever lies out in the yard has the sky)
+                if !bench && l(x, y + 1, z)[3] >= 12 {
+                    continue;
+                }
                 // (whatever is over it, or before it)
                 let k = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().map(|(a, b)| l(x + a, y + 1, z + b)).map(|c| c[0].max(c[1]).max(c[2])).max().unwrap_or(0);
                 let i = !bench as usize;
