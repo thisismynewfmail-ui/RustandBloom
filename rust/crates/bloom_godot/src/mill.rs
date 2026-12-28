@@ -116,6 +116,7 @@ fn smaller(w: i32, h: i32, px: &[[u8; 4]]) -> Vec<u8> {
 }
 /// The millwright's own work, on a thread of his.
 pub fn cook(k: &Kind) -> Option<Cooked> {
+    if k.make == crate::mill_lamps::MAKE { return crate::mill_lamps::model(k); }
     let make = station::by_id(k.make)?;
     let rig = make.rig(&k.spec());
     let (mut lo, mut hi) = rig.bounds();

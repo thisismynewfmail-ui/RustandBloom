@@ -44,32 +44,60 @@ void fragment() {
 	vec3 inv = 1.0 / (abs(d) + 1e-5) * (step(vec3(0.0), d) * 2.0 - 1.0);
 	vec2 ab = inside(eye, inv, hearth_lo.xyz, hearth_hi.xyz, far);
 	ab.x = max(ab.x, CLEAR);
-	if (ab.y <= ab.x) discard;
-	float to_metre = hearth_hi.w * air.w;
-	// it is never quite even: it drifts, slowly, and lies in folds
-	vec3 mid = eye + d * min(ab.x + 7.0, ab.y);
-	float folds = 0.72 + 0.56 * (soft(mid.xz * 0.21 + vec2(works_clock * 0.06, -works_clock * 0.04)) * 0.6 + soft(vec2(mid.x + mid.z, mid.y * 1.7 - works_clock * 0.22) * 0.33) * 0.4);
-	float thick = to_metre * (ab.y - ab.x) * folds;
-	if (air.x > 0.0) {
-		vec2 up = inside(eye, inv, vec3(hearth_lo.x, hearth_hi.y - air.y, hearth_lo.z), hearth_hi.xyz, far);
-		vec3 at = eye + d * up.x;
-		thick += air.x * air.w * max(up.y - max(up.x, CLEAR), 0.0) * (0.6 + 0.8 * soft(at.xz * 0.16 + works_clock * 0.05));
+	// the shaft, from the roof of the hall under it up to its lid
+	vec2 up = vec2(1.0, 0.0);
+	if (works_shaft.w > 0.0) {
+		up = inside(eye, inv, vec3(hearth_shaft.x, hearth_slab.x - 7.0, hearth_shaft.y), vec3(hearth_shaft.z, works_shaft.z, hearth_shaft.w), far);
+		up.x = max(up.x, 0.5);
 	}
-	float left = exp(-thick);
-	vec3 sum = hue * (1.0 - left);
-	// round every fire
-	mat4 fires = mat4(hearth_a, hearth_b, hearth_c, hearth_d);
-	for (int i = 0; i < 4; i++) {
-		if (hearth_far[i] <= 0.0) break;
-		vec3 h = fires[i].xyz - eye;
-		float t0 = dot(h, d), off2 = max(dot(h, h) - t0 * t0, 0.0);
-		float near = sqrt(off2 + 0.5 + 0.5 * hearth_power[i]);
-		float k = max(1.0 - sqrt(off2) / hearth_far[i], 0.0);
-		float along = (atan((ab.y - t0) / near) - atan((ab.x - t0) / near)) / near;
-		vec3 at = eye + d * clamp(t0, ab.x, ab.y);
-		float smoky = 0.62 + 0.76 * soft(vec2(at.x + at.z, at.y * 1.4 - works_clock * 0.55) * 0.42 + float(i) * 7.0);
-		float much = air.z * to_metre * hearth_power[i] * fires[i].w * along * k * k * k * exp(-to_metre * (clamp(t0, ab.x, ab.y) - ab.x)) * smoky;
-		sum += much * mix(FIRE_NEAR, FIRE_AFAR, min(near / hearth_far[i] * 2.4, 1.0));
+	if (ab.y <= ab.x && up.y <= up.x) discard;
+	float to_metre = hearth_hi.w * air.w;
+	vec3 sum = vec3(0.0);
+	float left = 1.0;
+	if (ab.y > ab.x) {
+		// it is never quite even: it drifts, slowly, and lies in folds
+		vec3 mid = eye + d * min(ab.x + 7.0, ab.y);
+		float folds = 0.72 + 0.56 * (soft(mid.xz * 0.21 + vec2(works_clock * 0.06, -works_clock * 0.04)) * 0.6 + soft(vec2(mid.x + mid.z, mid.y * 1.7 - works_clock * 0.22) * 0.33) * 0.4);
+		float thick = to_metre * (ab.y - ab.x) * folds;
+		if (air.x > 0.0) {
+			vec2 over = inside(eye, inv, vec3(hearth_lo.x, hearth_hi.y - air.y, hearth_lo.z), hearth_hi.xyz, far);
+			vec3 at = eye + d * over.x;
+			thick += air.x * air.w * max(over.y - max(over.x, CLEAR), 0.0) * (0.6 + 0.8 * soft(at.xz * 0.16 + works_clock * 0.05));
+		}
+		left = exp(-thick);
+		sum = hue * (1.0 - left);
+		// round every fire
+		mat4 fires = mat4(hearth_a, hearth_b, hearth_c, hearth_d);
+		for (int i = 0; i < 4; i++) {
+			if (hearth_far[i] <= 0.0) break;
+			vec3 h = fires[i].xyz - eye;
+			float t0 = dot(h, d), off2 = max(dot(h, h) - t0 * t0, 0.0);
+			float near = sqrt(off2 + 0.5 + 0.5 * hearth_power[i]);
+			float k = max(1.0 - sqrt(off2) / hearth_far[i], 0.0);
+			float along = (atan((ab.y - t0) / near) - atan((ab.x - t0) / near)) / near;
+			vec3 at = eye + d * clamp(t0, ab.x, ab.y);
+			float smoky = 0.62 + 0.76 * soft(vec2(at.x + at.z, at.y * 1.4 - works_clock * 0.55) * 0.42 + float(i) * 7.0);
+			float much = air.z * to_metre * hearth_power[i] * fires[i].w * along * k * k * k * exp(-to_metre * (clamp(t0, ab.x, ab.y) - ab.x)) * smoky;
+			sum += much * fire_hue(min(near / hearth_far[i] * 2.4, 1.0));
+		}
+	}
+	// the smoke over them, as it stands in the shaft: brightest at the bottom, in rolls that climb; what hangs in it is black before it
+	if (up.y > up.x) {
+		float high = works_shaft.y * 1.25;
+		float a = max((eye.y + d.y * up.x - hearth_slab.x) / high, -0.35), b = max((eye.y + d.y * up.y - hearth_slab.x) / high, -0.35);
+		float many = (abs(b - a) < 0.02 ? exp(-0.5 * (a + b)) : (exp(-min(a, b)) - exp(-max(a, b))) / abs(b - a)) * (up.y - up.x);
+		// (where along the line most of it is: at its lower end)
+		vec3 at = eye + d * mix(up.x, up.y, b < a ? 0.62 : 0.38);
+		vec2 q = vec2(at.x * 0.8 + at.z * 1.1, at.y * 0.55 - works_clock * 0.62);
+		float rolls = 0.42 + 0.85 * soft(q * 0.30) + 0.38 * soft(q * 0.83 + 11.0) - 0.10 * soft(q * 2.1 + 5.0);
+		// (it stands thicker in the middle than at the rims)
+		vec2 rim = abs(at.xz - (hearth_shaft.xy + hearth_shaft.zw) * 0.5) / ((hearth_shaft.zw - hearth_shaft.xy) * 0.5);
+		rolls *= 1.0 - 0.45 * pow(clamp(max(rim.x, rim.y), 0.0, 1.0), 3.0);
+		many *= rolls;
+		float behind = exp(-to_metre * max(up.x - CLEAR, 0.0) * 1.2);
+		float hides = exp(-many * 0.030);
+		sum = mix(sum, sum * hides, behind) + works_shaft.w * works_shaft.x * many * behind * fire_hue(clamp(0.18 + 0.42 * min(a, b), 0.0, 1.0));
+		left *= mix(1.0, hides, behind);
 	}
 	ALBEDO = sum;
 	ALPHA = 1.0 - left;

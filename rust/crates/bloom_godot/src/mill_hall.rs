@@ -153,7 +153,7 @@ fn works(o: Vec3, pours: bool) -> Works {
         ],
         baths: vec![Bath { at: v(7.0, 1.03, 22.0), half: Vec2::new(3.0, 3.0), heat: 0.46 }],
         lamps: LAMPS.iter().map(|(x, y, z)| Cone { at: v(*x as f32 + 0.5, *y as f32 - 0.05, *z as f32 + 0.5), way: Vec3::NEG_Y, hue: [1.0, 0.70, 0.30], power: 1.1, reach: 6.5, wide: 0.52 }).collect(),
-        vents,
+        vents, ..Default::default()
     }
 }
 

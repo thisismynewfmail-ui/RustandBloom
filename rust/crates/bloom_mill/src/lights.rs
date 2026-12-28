@@ -1,0 +1,196 @@
+//! The lamps that a house of the works hangs up for itself: what each of them looks like, what it gives, and how it burns. Where they hang and what for is a matter of the house; what they throw upon
+//! things, and what one sees of that in the smoke, is one of whoever draws it (`bloom_godot/src/mill_lamps.rs`).
+//!
+//! There are few of them, and each is there for a reason: over whoever something is done to, so that one sees their face; before a door; and high up in the foundry, where the ladle goes by. A lamp is two
+//! parts: what is screwed on, and what hangs from that ([`HEAD`]) and can tremble, swing, look about or come down. Its light comes out of the second, from [`Fixture::bulb`], along its own -y.
+
+use crate::dice::{at, stir};
+use crate::kit::Bench;
+use crate::rig::Rig;
+use crate::stuff as S;
+use glam::Vec3;
+use std::f32::consts::TAU;
+
+/// The part of a lamp that hangs from the other.
+pub const HEAD: usize = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Fixture {
+    /// a dish of enamel on a bent pipe, over somebody's work
+    Shade,
+    /// six small mirrors on a ring that hangs from a spine: where something is taken off somebody it is as light as day, and nowhere else
+    Eyes,
+    /// a bell as wide as a man's arms on two metres of chain: high up in the foundry
+    Hood,
+    /// behind bars, on a wall, beside a door
+    Cage,
+    /// the black house has never been given current for such things: water drips on carbide, and what comes off burns white
+    Carbide,
+}
+/// What a lamp gives when it burns as it should.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gives {
+    pub hue: [f32; 3],
+    /// how strong it is, against the others
+    pub power: f32,
+    /// how far one sees by it, metres
+    pub reach: f32,
+    /// half its cone, degrees: past that it is dark
+    pub wide: f32,
+}
+
+impl Fixture {
+    pub const ALL: [Fixture; 5] = [Fixture::Shade, Fixture::Eyes, Fixture::Hood, Fixture::Cage, Fixture::Carbide];
+
+    pub fn gives(self, house: u8) -> Gives {
+        let black = house == 1;
+        match self {
+            Fixture::Shade => Gives { hue: [1.0, 0.60, 0.24], power: 1.0, reach: 9.5, wide: 41.0 },
+            // (green, as things look that have been under glass for long; in the black house only white)
+            Fixture::Eyes => if black { Gives { hue: [0.84, 0.93, 1.0], power: 1.7, reach: 8.5, wide: 30.0 } } else { Gives { hue: [0.74, 1.0, 0.80], power: 1.6, reach: 8.5, wide: 32.0 } },
+            Fixture::Hood => if black { Gives { hue: [0.90, 0.95, 1.0], power: 2.6, reach: 19.0, wide: 27.0 } } else { Gives { hue: [1.0, 0.58, 0.20], power: 3.2, reach: 19.0, wide: 34.0 } },
+            Fixture::Cage => if black { Gives { hue: [1.0, 0.10, 0.045], power: 0.42, reach: 5.0, wide: 78.0 } } else { Gives { hue: [1.0, 0.50, 0.15], power: 0.40, reach: 5.0, wide: 78.0 } },
+            Fixture::Carbide => Gives { hue: [0.88, 0.95, 1.0], power: 1.15, reach: 10.0, wide: 33.0 },
+        }
+    }
+    /// Where its light comes from, on its [`HEAD`].
+    pub fn bulb(self) -> Vec3 {
+        Vec3::Y * match self { Fixture::Shade => -0.17, Fixture::Eyes => -0.12, Fixture::Hood => -2.42, Fixture::Cage => -0.10, Fixture::Carbide => -0.12 }
+    }
+    /// How far down it comes from where it is screwed on, metres: nobody hangs a rail through that.
+    pub fn long(self) -> f32 {
+        match self { Fixture::Shade => 0.55, Fixture::Eyes => 0.75, Fixture::Hood => 2.65, Fixture::Cage => 0.30, Fixture::Carbide => 0.50 }
+    }
+    /// It, by itself: made with whatever it hangs from over it, and whoever it is there for behind it (+z), down there. A cage stands out from its wall the same way: its wall is above it.
+    pub fn rig(self, house: u8) -> Rig {
+        let black = house == 1;
+        let mut k = Bench::new(0x11A7 + self as u64 * 31 + house as u64 * 7);
+        let iron = if black { S::BLACK_IRON } else { S::RUSTED };
+        match self {
+            Fixture::Shade => {
+                k.flange([0.0, -0.035, 0.0], [0.0, 1.0, 0.0], 0.075, 4, iron);
+                k.pipe(&[[0.0, 0.0, 0.0], [0.0, -0.20, 0.0], [0.0, -0.27, 0.03]], 0.021, 6, S::BLACK_IRON);
+                k.part_r("head", [0.0, -0.27, 0.03], [-24.0, 0.0, 0.0], |k| {
+                    k.tube([0.0, 0.015, 0.0], [0.0, -0.07, 0.0], 0.050, 8, S::BRASS);
+                    // (it opens downwards: a bowl, turned over)
+                    k.turned([0.0; 3], [180.0, 0.0, 0.0], |k| { k.vessel([0.0, 0.03, 0.0], &[[0.060, 0.0], [0.085, 0.035], [0.215, 0.090], [0.325, 0.165], [0.345, 0.200]], 0.010, 14, if black { S::BLACK_IRON } else { S::ENAMEL_GREEN }, S::ENAMEL.soot(-0.2)); });
+                    bulb(k, [0.0, -0.06, 0.0], 0.050, S::LAMP_AMBER);
+                    // wire over it: hooks have swung against it
+                    for i in 0..3 { let a = i as f32 / 3.0 * TAU; let (c, s) = (a.cos(), a.sin()); k.beam([c * 0.33, -0.225, s * 0.33], [-c * 0.10, -0.262, -s * 0.10], 0.008, 0.008, S::IRON); }
+                });
+            }
+            Fixture::Eyes => {
+                let bone = if black { S::BLACK_IRON } else { S::BONE };
+                k.flange([0.0, -0.04, 0.0], [0.0, 1.0, 0.0], 0.10, 6, iron);
+                k.spine(&[[0.0, 0.0, 0.0], [0.0, -0.16, -0.05], [0.0, -0.32, -0.04], [0.0, -0.42, 0.02]], [0.0, 0.0, -1.0], 0.066, 0.050, bone);
+                k.part_r("head", [0.0, -0.42, 0.02], [-28.0, 0.0, 0.0], |k| {
+                    k.lathe([0.0, 0.03, 0.0], [0.0, -1.0, 0.0], &[[0.035, 0.0], [0.085, 0.03], [0.095, 0.075], [0.055, 0.115]], 8, bone);
+                    for i in 0..6 {
+                        let a = (i as f32 + 0.5) / 6.0 * TAU;
+                        let (c, s) = (a.cos(), a.sin());
+                        // a rib out to it, a cable along that, and the mirror at the end, turned a little inward
+                        k.gut(&[(Vec3::new(c * 0.06, -0.02, s * 0.06), 0.020), (Vec3::new(c * 0.20, 0.035, s * 0.20), 0.016), (Vec3::new(c * 0.33, 0.0, s * 0.33), 0.014)], 5, bone);
+                        k.pipe(&[[c * 0.05, 0.02, s * 0.05], [c * 0.21 - s * 0.02, 0.060, s * 0.21 + c * 0.02], [c * 0.33, 0.01, s * 0.33]], 0.006, 4, S::RUBBER);
+                        k.turned([c * 0.33, 0.0, s * 0.33], [180.0 - 13.0 * s, 0.0, 13.0 * c], |k| { k.vessel([c * 0.33, 0.0, s * 0.33], &[[0.030, 0.0], [0.060, 0.030], [0.098, 0.082]], 0.008, 8, iron, S::STEEL); });
+                        k.lathe([c * 0.33, -0.012, s * 0.33], [0.0, -1.0, 0.0], &[[0.020, 0.0], [0.034, 0.018], [0.030, 0.040], [0.010, 0.054]], 6, S::LAMP_COLD);
+                    }
+                    // the ring that holds them
+                    let ring: Vec<(Vec3, f32)> = (0..=18).map(|i| { let a = i as f32 / 18.0 * TAU; (Vec3::new(a.cos() * 0.335, 0.020, a.sin() * 0.335), 0.011) }).collect();
+                    k.gut(&ring, 5, S::IRON);
+                });
+            }
+            Fixture::Hood => {
+                k.flange([0.0, -0.05, 0.0], [0.0, 1.0, 0.0], 0.14, 6, iron);
+                k.hook([0.0, -0.06, 0.0], 0.10, S::IRON);
+                k.part("head", [0.0, -0.10, 0.0], |k| {
+                    // the chain, link by link, one this way and one that; and the cable beside it
+                    for i in 0..18 { let y = -0.05 - i as f32 * 0.095; if i % 2 == 0 { k.cube([0.0, y, 0.0], [0.052, 0.12, 0.016], S::RUSTED); } else { k.cube([0.0, y, 0.0], [0.016, 0.12, 0.052], S::RUSTED); } }
+                    k.pipe(&[[0.03, 0.0, 0.02], [0.075, -0.6, 0.03], [0.05, -1.2, -0.03], [0.02, -1.80, 0.0]], 0.011, 5, S::RUBBER);
+                    k.lathe([0.0, -1.76, 0.0], [0.0, -1.0, 0.0], &[[0.04, 0.0], [0.11, 0.03], [0.12, 0.16], [0.08, 0.19]], 10, S::BLACK_IRON);
+                    k.turned([0.0, -1.95, 0.0], [180.0, 0.0, 0.0], |k| { k.vessel([0.0, -1.95, 0.0], &[[0.085, 0.0], [0.15, 0.10], [0.29, 0.26], [0.42, 0.46], [0.47, 0.56]], 0.014, 16, if black { S::BLACK_IRON } else { S::PLATE_RUST }, if black { S::STEEL } else { S::BRASS }); });
+                    bulb(k, [0.0, -2.08, 0.0], 0.105, if black { S::LAMP_COLD } else { S::LAMP_AMBER });
+                    // ribs across its mouth, that whatever falls from up there does not fall into it
+                    for i in 0..5 { let x = -0.36 + i as f32 * 0.18; let w = (0.47f32.powi(2) - x * x).sqrt(); k.beam([x, -2.52, -w], [x, -2.52, w], 0.016, 0.016, S::IRON); }
+                });
+            }
+            Fixture::Cage => {
+                k.lathe([0.0, 0.0, 0.0], [0.0, -1.0, 0.0], &[[0.13, 0.0], [0.13, 0.03], [0.09, 0.05], [0.085, 0.075]], 10, iron);
+                k.part("head", [0.0, -0.06, 0.0], |k| {
+                    k.lathe([0.0, 0.0, 0.0], [0.0, -1.0, 0.0], &[[0.060, 0.0], [0.072, 0.05], [0.066, 0.12], [0.036, 0.165]], 8, if black { S::LAMP_RED } else { S::LAMP_AMBER });
+                    // fingers, that have closed round it
+                    for i in 0..6 { let a = i as f32 / 6.0 * TAU; let (c, s) = (a.cos(), a.sin()); k.gut(&[(Vec3::new(c * 0.085, 0.01, s * 0.085), 0.013), (Vec3::new(c * 0.108, -0.075, s * 0.108), 0.012), (Vec3::new(c * 0.085, -0.150, s * 0.085), 0.011), (Vec3::new(c * 0.022, -0.198, s * 0.022), 0.008)], 5, if black { S::BLACK_IRON } else { S::BONE }); }
+                });
+            }
+            Fixture::Carbide => {
+                k.flange([0.0, -0.035, 0.0], [0.0, 1.0, 0.0], 0.065, 4, S::BLACK_IRON);
+                k.pipe(&[[0.0, 0.0, 0.0], [0.0, -0.14, 0.0], [0.0, -0.20, 0.02]], 0.016, 6, S::BLACK_IRON);
+                k.part_r("head", [0.0, -0.20, 0.02], [-26.0, 0.0, 0.0], |k| {
+                    // the water over, the stone under it, the tap between; and it has run down the outside for years
+                    k.tube([0.0, 0.10, -0.115], [0.0, -0.03, -0.115], 0.062, 9, S::COPPER);
+                    k.tube([0.0, -0.03, -0.115], [0.0, -0.15, -0.115], 0.070, 9, S::BLACK_IRON);
+                    k.tube([0.075, 0.0, -0.115], [0.115, 0.0, -0.115], 0.012, 5, S::BRASS);
+                    k.pipe(&[[0.0, -0.09, -0.06], [0.0, -0.075, -0.02], [0.0, -0.10, 0.0]], 0.009, 5, S::BRASS);
+                    k.turned([0.0; 3], [180.0, 0.0, 0.0], |k| { k.vessel([0.0, 0.03, 0.0], &[[0.030, 0.0], [0.075, 0.020], [0.150, 0.062], [0.185, 0.105]], 0.007, 14, S::BLACK_IRON, S::STEEL); });
+                    // two jets that lean against one another
+                    for s in [-1.0, 1.0] { k.cone([s * 0.018, -0.100, 0.0], [s * 0.004, -0.165, 0.0], 0.011, 0.003, 6, S::ARC); }
+                });
+            }
+        }
+        Rig::of(k)
+    }
+}
+fn bulb(k: &mut Bench, at: [f32; 3], r: f32, m: crate::paint::Stuff) {
+    k.lathe(at, [0.0, -1.0, 0.0], &[[r * 0.45, 0.0], [r * 0.62, r * 0.5], [r, r * 1.3], [r * 0.92, r * 2.1], [r * 0.45, r * 2.7]], 9, m);
+}
+
+/// How one of them burns just now, against how it should: nought, it is out. `seed`: which one it is. None is as steady as the next; now and then there is one that is about to give up, and buzzes, and
+/// goes out for the blink of an eye. `calm`: for whoever cannot do with things that flicker.
+pub fn burns(f: Fixture, seed: u32, clock: f32, calm: bool) -> f32 {
+    let s = seed as u64;
+    if calm { return 1.0; }
+    match f {
+        // a flame in a draught: it never stands quite still, and ducks when the water drips
+        Fixture::Carbide => { let duck = { let t = clock * 0.31 + at(seed as i32, 1, 5) * 7.0; let u = t.fract(); if u < 0.04 { 1.0 - 0.35 * (u / 0.04 * std::f32::consts::PI).sin() } else { 1.0 } }; (0.97 + 0.05 * stir(clock * 7.0, s) + 0.03 * stir(clock * 17.0, s ^ 3)) * duck }
+        Fixture::Hood => 0.98 + 0.03 * stir(clock * 0.8, s),
+        _ => {
+            let slow = 0.985 + 0.02 * stir(clock * 1.3, s);
+            // (one in five is a bad one)
+            if at(seed as i32, 7, 9) > 0.2 { return slow; }
+            let t = clock * 0.23 + at(seed as i32, 2, 9) * 11.0;
+            let (n, u) = (t.floor() as i32, t.fract());
+            if at(n, seed as i32, 21) > 0.45 || u > 0.22 { return slow; }
+            let k = stir(clock * 31.0, s ^ 77);
+            slow * if k > 0.25 { 1.0 } else if k > -0.35 { 0.45 } else { 0.06 }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each of them hangs down from where it is screwed on, no lower than it says, and its light comes out of the middle of its mouth and not out of its back.
+    #[test]
+    fn a_lamp_hangs_from_the_ceiling_and_shines_downwards() {
+        for house in [0, 1] { for f in Fixture::ALL {
+            let r = f.rig(house);
+            assert_eq!(r.bones.len(), 2, "{f:?} is what is screwed on and what hangs from that");
+            let (lo, hi) = r.bounds();
+            assert!(hi.y < 0.12, "{f:?} goes {:.2} m into the ceiling", hi.y);
+            assert!(lo.y > -f.long() - 0.12, "{f:?} comes down {:.2} m and says {:.2}", -lo.y, f.long());
+            let head = r.solve(&r.still(), &[]).bones[HEAD];
+            let at = head.transform_point3(f.bulb());
+            assert!(at.y < 0.0 && at.y > lo.y - 0.05 && head.transform_vector3(Vec3::NEG_Y).y < -0.8, "{f:?} shines from {at} and not downwards");
+            assert!(r.triangles() < 2600, "{f:?} has {} triangles", r.triangles());
+        } }
+    }
+    /// One that is well burns steadily; there are some that are not; and whoever cannot bear it sees none of that.
+    #[test]
+    fn some_of_them_flicker_and_most_do_not() {
+        let worst = |seed: u32, f: Fixture| (0..4000).map(|i| burns(f, seed, i as f32 / 30.0, false)).fold(f32::MAX, f32::min);
+        let bad = (0..60).filter(|s| worst(*s, Fixture::Shade) < 0.5).count();
+        assert!((4..26).contains(&bad), "{bad} of sixty are bad");
+        assert!((0..60).all(|s| worst(s, Fixture::Hood) > 0.9 && worst(s, Fixture::Carbide) > 0.5));
+        assert!((0..500).all(|i| burns(Fixture::Shade, 3, i as f32 / 30.0, true) == 1.0));
+    }
+}

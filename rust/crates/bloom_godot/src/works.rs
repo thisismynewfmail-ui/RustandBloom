@@ -18,6 +18,7 @@ use crate::conv;
 use crate::heads::{nearest_eyes, round_it};
 use crate::mill::{Floor, Kind};
 use crate::mill_air::{self, Air, Blocks, Step};
+use crate::mill_lamps::{Lamps, LAMP};
 use crate::milled::Milled;
 use crate::pressed::Due;
 use crate::rig::NpcRig;
@@ -294,6 +295,10 @@ impl One {
             st, make, spec: m.spec, kind: Kind::of(make.id, &m.spec), key: STATION | no << 32 | st as u64, at, back: at.inverse(), it: None, run: None, asked: None, came: None, ran: st as f32 * 3.7, rate: 0.0, power: 1.0, clocks: Clocks::default(),
             seen: false, blind: 9, peek: st as f32 * 0.013, dist: 1e3, beat: st as u32 * 7, owed: 0.0, fresh: false, turned: true, held: vec![], seated: vec![], ear: Ear::default(), hums: vec![], burns: vec![], blocks: vec![], irons: vec![], casts: FxHashMap::default(),
         })
+    }
+    /// How much light it wants over it: little as long as nobody is in it, and none without current.
+    fn lit(&self, house: u8) -> f32 {
+        self.power * if self.run.is_some() { 1.0 } else if house == 1 { 0.20 } else { 0.34 }
     }
     /// The middle of it, at the height of whoever is in it.
     fn mid(&self) -> Vec3 {
@@ -648,6 +653,8 @@ struct House {
     quiet: f32,
     all: Vec<One>,
     ways: Ways,
+    /// what it has hung up to see by
+    lamps: Lamps,
     /// whose lattice of light is looked at next
     turn: usize,
 }
@@ -712,7 +719,7 @@ impl Works {
                     let all = plan.machines.iter().enumerate().filter_map(|(i, m)| One::new(no, i as St, m, &room)).collect();
                     let mut clock = Clock::default();
                     clock.hears(l.now);
-                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), turn: 0 });
+                    self.houses.push(House { no, lot: l.lot, house: l.house, room, plan, look: l, news: true, clock, quiet: 0.0, all, ways: Ways::default(), lamps: Lamps::default(), turn: 0 });
                 }
             }
         }
@@ -772,7 +779,7 @@ impl Works {
             if !stay { h.ways.leaves(h.no); gone.push(h.no); }
             stay
         });
-        for no in gone { floor.keep(|k| k & (STATION | WAY) == 0 || k >> 32 & 0xFF != no); }
+        for no in gone { floor.keep(|k| k & (STATION | WAY | LAMP) == 0 || k >> 32 & 0xFF != no); }
         // ---- the nearest is the one whose air one breathes
         let near = self.houses.iter().map(|h| (h.far(eye), h)).filter(|h| h.0 < 70.0).min_by(|a, b| a.0.total_cmp(&b.0)).map(|h| h.1);
         match near {
@@ -822,10 +829,17 @@ impl Works {
                 m.hums.extend(&o.hums);
             }
             crate::laps::lap("works: ways, after", || ways.after(&here, &mut m));
-            (h.all, h.ways) = (all, ways);
+            // (its lamps: only of the one whose air one breathes)
+            let mut lamps = std::mem::take(&mut h.lamps);
+            let mut dark = false;
+            if self.airs == Some(h.lot) {
+                crate::laps::lap("works: lamps", || lamps.show(&h.here(), &|st| all.iter().find(|o| o.st == st).map_or(1.0, |o| o.lit(h.house)), &mut m));
+                dark = true;
+            }
+            if dark { m.floor.shadows(&|at| m.air.shadowed(at) || lamps.shadowed(at)); }
+            (h.all, h.ways, h.lamps) = (all, ways, lamps);
             h.news = false;
         }
-        m.floor.shadows(&|at| m.air.shadowed(at));
         if crate::works_trial::stand((0, 0)).is_some() { tells(m.cast, &mut self.were, dt); }
         if self.heard.len() > 96 { let n = self.heard.len() - 96; self.heard.drain(..n); }
         self.soon.truncate(96);

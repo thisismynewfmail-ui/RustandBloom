@@ -142,3 +142,19 @@ works_clock={
 "type": "float",
 "value": 0.0
 }
+works_dusk={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+works_hue={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+works_shaft={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+works_hut={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}

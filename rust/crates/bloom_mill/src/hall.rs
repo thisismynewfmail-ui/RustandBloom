@@ -65,6 +65,70 @@ impl Default for Haze {
     }
 }
 
+/// What the light of a whole house is like, in numbers. A house with floors has two things a single hall has not: a shaft, in which the smoke of the fires stands and is lit by them from below, so that one
+/// sees on every floor what burns at the bottom; and walls that have been drawn for a town where it is day. In there one sees by lamps, by that shaft, and by nothing else; and no eye ever gets used
+/// to it. Every one of these numbers can be tried out while one stands in the house: [`Dusk::knob`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dusk {
+    /// lamps that are blocks flood their light from cell to cell: so much of that counts in here, and so much sooner it is dark (1: as everywhere else)
+    pub flood: f32,
+    pub steep: f32,
+    /// how much of it has the colour of the house, and which that is
+    pub own: f32,
+    pub hue: [f32; 3],
+    /// what there is where no lamp is at all, as a level of the flood: one sees one's feet
+    pub feet: f32,
+    /// the light out of the shaft: how strong it is at the bottom, after how many metres upward there is a third of it left, and how brightly the smoke in it shines, to the metre
+    pub shaft: f32,
+    pub climbs: f32,
+    pub column: f32,
+    /// how strong its fires are
+    pub fire: f32,
+    /// how strong its own lamps are, and what one sees of their cones; lamps on machines, and their haloes; what flashes
+    pub lamp: f32,
+    pub cone: f32,
+    pub small: f32,
+    pub halo: f32,
+    pub flash: f32,
+    /// how thick the soot is where it is thickest, and up in the house; and what colour it is where nothing shines on it
+    pub soot: f32,
+    pub upstairs: f32,
+    pub haze: [f32; 3],
+    /// how far the eye is open: it stays like that
+    pub eye: f32,
+    /// how many embers go up the shaft, to the second
+    pub embers: f32,
+}
+impl Default for Dusk {
+    fn default() -> Dusk {
+        Dusk::METRO
+    }
+}
+impl Dusk {
+    /// The municipal house: amber and rust, as if it had been standing in a grate for a hundred years.
+    pub const METRO: Dusk = Dusk {
+        flood: 0.50, steep: 1.50, own: 0.80, hue: [1.0, 0.50, 0.17], feet: 0.045, shaft: 0.95, climbs: 18.0, column: 0.030, fire: 1.0, lamp: 4.4, cone: 1.0, small: 1.0, halo: 1.0, flash: 1.0,
+        soot: 1.0, upstairs: 0.62, haze: [0.020, 0.0066, 0.0007], eye: 1.20, embers: 5.0,
+    };
+    /// The black one: carbide, and blood; and a good deal less of either.
+    pub const KURO: Dusk = Dusk {
+        flood: 0.36, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.040, shaft: 0.72, climbs: 15.0, column: 0.024, fire: 0.85, lamp: 5.0, cone: 1.15, small: 0.9, halo: 0.9, flash: 1.0,
+        soot: 1.0, upstairs: 0.55, haze: [0.0088, 0.0024, 0.0018], eye: 1.15, embers: 3.0,
+    };
+    pub fn of(house: u8) -> Dusk {
+        if house == 1 { Dusk::KURO } else { Dusk::METRO }
+    }
+    /// One of them, by its name.
+    pub fn knob(&mut self, name: &str) -> Option<&mut f32> {
+        Some(match name {
+            "flood" => &mut self.flood, "steep" => &mut self.steep, "own" => &mut self.own, "red" => &mut self.hue[0], "green" => &mut self.hue[1], "blue" => &mut self.hue[2], "feet" => &mut self.feet,
+            "shaft" => &mut self.shaft, "climbs" => &mut self.climbs, "column" => &mut self.column, "fire" => &mut self.fire, "lamp" => &mut self.lamp, "cone" => &mut self.cone, "small" => &mut self.small, "halo" => &mut self.halo,
+            "flash" => &mut self.flash, "soot" => &mut self.soot, "upstairs" => &mut self.upstairs, "eye" => &mut self.eye, "embers" => &mut self.embers,
+            _ => return None,
+        })
+    }
+}
+
 /// Levels fall off by one a metre; the eye wants something nearer to what a lamp does. (`light.gdshaderinc`)
 pub fn lamp_light(l: f32) -> f32 {
     l / (3.4 - 2.4 * l)

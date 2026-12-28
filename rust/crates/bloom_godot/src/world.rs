@@ -895,7 +895,7 @@ impl BloomWorld {
             let v = (0..looks).map(|i| lit::glance(&mut rd, conv::g3(cam), conv::g3(self.facing).normalize_or(glam::Vec3::NEG_Z), &air, self.glances + i, 1.0).max(1e-3).ln()).sum::<f32>() / looks as f32;
             self.glances = self.glances.wrapping_add(looks);
             self.glare = if self.glare == 0.0 { v } else { self.glare + (v - self.glare) * (1.0 - (-dt as f32 * 5.0).exp()).min(0.5) };
-            s.bind_mut().drive(dt as f32, &self.clock, &l, &Place { inside, biome: b, blight: if b == Biome::Blight as u8 { 1.0 } else { 0.0 }, glare: self.glare.exp(), fume: self.air.fume().0, blaze: self.air.fume().1 });
+            s.bind_mut().drive(dt as f32, &self.clock, &l, &Place { inside, biome: b, blight: if b == Biome::Blight as u8 { 1.0 } else { 0.0 }, glare: self.glare.exp(), fume: self.air.fume().0, blaze: self.air.fume().1, works: self.air.indoors() });
             // snow and wind fill the prints again
             let fall = if l.snowing { l.rain } else { 0.0 };
             tb.show_tread(dt as f32, cam, 0.0006 + 0.014 * fall + if l.snowing { 0.0 } else { 0.02 * l.rain } + 0.0005 * (l.wind.length() - 3.0).max(0.0) + 0.02 * l.dust);
@@ -917,6 +917,8 @@ impl BloomWorld {
         }
         // (whatever sprays, smokes and burns is said between these two)
         let still = self.cast.as_ref().is_some_and(|c| c.frozen);
+        let tried = s.bind_mut().others();
+        if !tried.is_empty() { self.air.tries(&tried); }
         self.air.begin(if still { 0.0 } else { dt as f32 }, conv::g3(cam), s.bind().fine(), bloom_core::anim::reel::CALM.load(Relaxed));
         lap("life, all of it", || self.show_life(dt as f32, cam, self.facing, wind));
         self.breathe(if still { 0.0 } else { dt as f32 }, conv::g3(cam));

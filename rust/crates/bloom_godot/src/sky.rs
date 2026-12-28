@@ -123,6 +123,8 @@ pub struct Place {
     /// how much soot there is in the air, 0..1, and how brightly the nearest fire lights it (`mill_air.rs`): only within the hall of a works
     pub fume: f32,
     pub blaze: f32,
+    /// is one in a scrap works, 0..1 (thin air or not); how far the eye is open in there; and is it the black one? No daylight comes in there, and no eye gets used to it
+    pub works: [f32; 3],
 }
 
 /// One sort of thing in the air, a cloud of little quads that only the shader moves.
@@ -233,8 +235,10 @@ pub struct BloomSky {
     #[init(val = 1.0)]
     brightness: f32,
     smooth_sky: f32,
-    /// how far the air of a works has closed round one
+    /// how far the air of a works has closed round one; how far one is in it at all, and how much of that is the black house
     fume: f32,
+    within: f32,
+    black: f32,
     /// how far the eye is open, and for what
     #[init(val = 1.0)]
     pupil: f32,
@@ -255,6 +259,7 @@ pub struct BloomSky {
     finery: i32,
     /// numbers tried out while looking at pictures: `view.tscn -- tune=sun:0.9,punch:0.3`
     knobs: BTreeMap<String, f32>,
+    fresh_knobs: Vec<(String, f32)>,
     /// What the shaders were last told, for the HUD and people.
     pub ambient: Vector3,
     pub air: Air,
@@ -455,6 +460,10 @@ impl BloomSky {
     fn knob(&self, k: &str, d: f32) -> f32 {
         self.knobs.get(k).copied().unwrap_or(d)
     }
+    /// Numbers that somebody tries out and that are not the sky's own: whatever has been said since one asked last.
+    pub fn others(&mut self) -> Vec<(String, f32)> {
+        std::mem::take(&mut self.fresh_knobs)
+    }
 
     /// The weather as one sees it: a little behind what it is, each thing at its own pace.
     fn ease(&mut self, dt: f32, want: &Local) -> Local {
@@ -508,9 +517,12 @@ impl BloomSky {
                 self.show_ground();
             }
         }
-        let Place { inside, biome, blight, glare, fume, blaze } = *at;
+        let Place { inside, biome, blight, glare, fume, blaze, works } = *at;
         // (the air of a works closes round one as one goes in, and lets go of one again outside)
-        self.fume += (fume - self.fume) * if snap { 1.0 } else { (dt * 1.5).min(1.0) };
+        let ease = if snap { 1.0 } else { (dt * 1.5).min(1.0) };
+        self.fume += (fume - self.fume) * ease;
+        self.within += (works[0] - self.within) * ease;
+        if works[0] > 0.0 { self.black = works[2]; }
         let fume = self.fume;
         self.glare = glare;
         let e = c.sun_height();
@@ -612,6 +624,8 @@ impl BloomSky {
         // The eye opens in the dark and shuts before a field of snow, not all the way, and takes its time:
         // longer to get used to the dark than to the light.
         let open = (0.16 / glare.max(1e-3)).powf(0.20).clamp(0.92, 1.45);
+        // (in a works it is open as far as it is, and that is that: whoever gets used to that dark sees nothing of what it is for)
+        let open = open + (works[1] - open) * works[0];
         self.pupil += (open - self.pupil) * if snap { 1.0 } else { 1.0 - (-dt * if open < self.pupil { 1.5 } else { 0.55 }).exp() };
         if let Some(env) = &mut self.env {
             // (in a works it is soot that shines by the light of the fires, and breathes with them. Where one can afford it a sheet before the picture does that,
@@ -624,6 +638,9 @@ impl BloomSky {
             // mist lies in the low places, thickest at dawn
             env.set_fog_height(bloom_core::world::map::SEA + 9.0);
             env.set_fog_height_density(0.018 * l.fog + 0.004 * l.humid * (1.0 - day));
+            // (and a bulb in soot has more of a halo than one in the open air)
+            env.set_glow_intensity(0.42 + 0.34 * self.within);
+            env.set_glow_hdr_bleed_threshold(1.15 - 0.25 * self.within);
         }
         let expo = self.pupil * self.knob("expo", 1.0);
         if let Some(env) = &mut self.env {
@@ -764,11 +781,14 @@ impl BloomSky {
         g = g.mix(of([1.0, 0.96, 0.92], [1.03, 0.99, 0.92], 0.94, 0.08), smooth(0.05, 0.7, l.dust) * 0.8);
         g = g.mix(of([1.03, 0.93, 0.94], [1.04, 0.95, 0.91], 0.85, 0.20), blight * 0.5);
         // in a works the dark is dark, and everything else has been standing in smoke for a hundred years. (`bloom_mill/src/draw.rs` prints its pictures the same way)
-        g = g.mix(Grade { shade: [1.02, 0.97, 0.90], light: [1.02, 1.0, 0.95], sat: 1.10, punch: 0.14, lift: 0.010 }, self.fume);
+        let amber = Grade { shade: [1.02, 0.97, 0.90], light: [1.02, 1.0, 0.95], sat: 1.10, punch: 0.14, lift: 0.010 };
+        // (the black one has been printed on cold paper)
+        let carbide = Grade { shade: [0.97, 0.97, 1.00], light: [1.0, 1.0, 1.0], sat: 0.98, punch: 0.20, lift: 0.006 };
+        g = g.mix(amber.mix(carbide, self.black), self.fume.max(self.within));
         g.sat *= self.knob("sat", 1.0);
         g.punch += self.knob("punch", 0.0);
         g.lift += self.knob("lift", 0.0);
-        let now = self.grade.map_or(g, |w| w.mix(g, 1.0 - (-dt * 0.45).exp()));
+        let now = self.grade.map_or(g, |w| w.mix(g, 1.0 - (-dt * if self.within > 0.0 { 1.3 } else { 0.45 }).exp()));
         self.grade = Some(now);
         self.grade_t -= dt;
         if self.grade_t > 0.0 || self.graded.as_ref().is_some_and(|o| o.off(&now) < 0.004) {
@@ -901,6 +921,8 @@ impl BloomSky {
     #[func]
     fn tune(&mut self, name: GString, v: f32) {
         self.knobs.insert(name.to_string(), v);
+        // (those with a dot in them belong to somebody else: `dusk.shaft` to the light of the scrap works)
+        if name.to_string().contains('.') { self.fresh_knobs.push((name.to_string(), v)); }
     }
     /// Let lightning strike there, from the viewer.
     #[func]

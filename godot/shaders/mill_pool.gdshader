@@ -40,7 +40,7 @@ void fragment() {
 	if (by_the_fire(at)) {
 		vec3 h = hearth_a.xyz - at;
 		float t0 = dot(h, back), near = sqrt(max(dot(h, h) - t0 * t0, 0.0) + 0.5 + 0.5 * hearth_power.x);
-		over = vec3(0.020, 0.0066, 0.0007) + FIRE_NEAR * hearth_a.w * hearth_power.x * 10.0 * hearth_hi.w * max(atan((24.0 - t0) / near) - atan(-t0 / near), 0.0) / near;
+		over = vec3(0.020, 0.0066, 0.0007) + fire_hue(0.0) * hearth_a.w * hearth_power.x * 10.0 * hearth_hi.w * max(atan((24.0 - t0) / near) - atan(-t0 / near), 0.0) / near;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

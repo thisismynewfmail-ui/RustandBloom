@@ -11,6 +11,7 @@
 //! * `draw.rs`: a picture of it, without any engine; `shown.rs`: what whoever draws a whole works keeps in mind from one picture to the next;
 //! * `plan.rs`, `flow.rs`, `works.rs`: which machines stand where in a works, by which ways everything gets from one to the next, what happens next, and to whom;
 //! * `ways.rs`, `ride.rs`: those ways as one sees them, and where whoever goes along them is between two words from there, and how they swing;
+//! * `hall.rs`, `lights.rs`: the light and the air of a whole house, and the lamps it hangs up;
 //! * `lay.rs`, `toy.rs`: how a way is laid through a room; and a whole works to play with, which the tests do.
 
 pub mod arm;
@@ -26,6 +27,7 @@ pub mod hall;
 pub mod heard;
 pub mod kit;
 pub mod lay;
+pub mod lights;
 pub mod line;
 pub mod paint;
 pub mod phrases;

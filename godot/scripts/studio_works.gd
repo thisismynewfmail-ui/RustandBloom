@@ -2,12 +2,17 @@ extends RefCounted
 ## A scrap works by itself in a meadow, with its whole clockwork in it and real androids under its dockets (`works_trial.rs`), at so many moments:
 ## tools/shot.sh /abs/out.png 1400x800 -- mode=works house=metro at=undoer.a try=undoer.a:whole [t=3,8,14] [cols=3] [yaw= pitch= far= high= fov=60]
 ## `at` is a station of the plan, looked at as `mill one` looks at it, or a place in the house's own room (`at=12,-6,20 to=16,-6,12`: 33 x 37 metres, the street at 0;
-## `list=1` says where in it everything stands).
+## `list=1` says where in it everything stands; `at=ten`: the ten places from which the light is judged, `only=2,9` some of them).
 ## Several of them with a bar between (`at=undoer.a|header|drain`): a row for each. With `far=` and the like as many numbers as there are places, with bars between.
 ## `walk=x,y,z>x,y,z` in the room of the station: one goes along there from the first moment to the last. `t` are seconds after it has begun, `try` what is done over and over, and by
 ## whom; `halt=undoer.a:21` stops one in the middle; `alone=1` nothing else goes on; `busy=1` more of it does; `ahead=600` so long it has gone on already; `cost=1` what a frame of it costs.
 
 const STEP := 0.05
+## The places from which the light of a house is judged, always the same ones (`at=ten`): a station, or from where one looks and at what, in the room of the house.
+const TEN := {
+	"metro": ["19,2.65,3.2>13,2.2,6", "10.75,-4.2,20>18,-22,19", "sorter", "undoer.a", "drain", "vault", "rebuild", "jaws", "27.5,-44.35,33>12,-42,24", "12.5,-44.35,17.5>17,-12,20"],
+	"kuro": ["7.5,2.65,3.2>13.5,2.2,6", "8.75,-4.2,17.5>15,-22,17", "sorter", "undoer.a", "drain", "vault", "rebuild", "cuber", "21.5,-44.35,30>9,-42,22", "10.2,-44.35,13.5>13.5,-12,17"],
+}
 
 
 static func fill(st: Node3D, a: Dictionary) -> void:
@@ -105,18 +110,28 @@ static func places_of(w: BloomWorld, a: Dictionary) -> Array:
 		for e in w.exhibits():
 			print("%s at %s, looks %s" % [e["name"], (room.affine_inverse() * Vector3(e["at"])).snapped(Vector3.ONE * 0.1), (room.basis.inverse() * Vector3(e["size"])).round()])
 	var v := []
-	var names := String(a.get("at", "undoer.a")).split("|")
+	var names := Array(String(a.get("at", "undoer.a")).split("|"))
+	if names[0] == "ten":
+		names = TEN["kuro" if String(a.get("house", "")) == "kuro" or String(a.get("culture", "")) == "3" else "metro"]
+		if a.has("only"):
+			names = Array(String(a["only"]).split(",")).map(func(q): return names[int(q) - 1])
+	# (what is looked at is said for places only: the first of `to` belongs to the first place that is not a station)
+	var aims := String(a.get("to", "16,-6,18")).split("|")
+	var aim := 0
 	for i in names.size():
 		var one := func(k: String, d: float) -> float:
 			var q := String(a.get(k, "")).split("|")
 			return float(q[mini(i, q.size() - 1)]) if a.has(k) else d
 		if not all.has(names[i]):
-			var aims := String(a.get("to", "16,-6,18")).split("|")
+			var q: PackedStringArray = String(names[i]).split(">")
+			if q.size() < 2:
+				q.append(aims[mini(aim, aims.size() - 1)])
+				aim += 1
 			var goes := Vector3.ZERO
 			if a.has("walk"):
-				var q := String(a["walk"]).split(">")
-				goes = room.basis * (_v(q[1]) - _v(q[0]))
-			v.append([room * _v(names[i]), room * _v(aims[mini(i, aims.size() - 1)]), goes])
+				var w2 := String(a["walk"]).split(">")
+				goes = room.basis * (_v(w2[1]) - _v(w2[0]))
+			v.append([room * _v(q[0]), room * _v(q[1]), goes])
 			continue
 		var e: Dictionary = all[names[i]]
 		var foot: Vector3 = e["at"]
@@ -136,9 +151,9 @@ static func places_of(w: BloomWorld, a: Dictionary) -> Array:
 	return v
 
 
-## Pictures of the same size on one sheet; `rows` places, for each of which they are to stand in a row of their own.
+## Pictures of the same size on one sheet; `rows` places, for each of which they are to stand in a row of their own (if there is more than one of each).
 static func sheet_of(pics: Array, rows: int, cols: int) -> Image:
-	if rows > 1:
+	if rows > 1 and pics.size() > rows:
 		var v := []
 		cols = pics.size() / rows
 		for j in rows:

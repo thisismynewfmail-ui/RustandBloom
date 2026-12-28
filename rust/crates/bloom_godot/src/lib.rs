@@ -25,6 +25,7 @@ mod mill;
 mod mill_air;
 mod mill_ear;
 mod mill_hall;
+mod mill_lamps;
 mod mill_show;
 mod milled;
 mod mind;

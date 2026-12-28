@@ -37,7 +37,8 @@ void fragment() {
 	if (own.y > -0.99) {
 		vec3 past = eye + d * clamp(t0, a, b) - mid;
 		float c = dot(past, way) / max(length(past), 1e-3);
-		cone = mix(smoothstep(own.y - 0.10, own.y + 0.16, c), 1.0, exp(-off * 9.0)) + 0.06;
+		// (its shade ends somewhere, and so does its light: a hard edge, and a hot middle)
+		cone = mix(smoothstep(own.y - 0.03, own.y + 0.07, c) * (0.55 + 0.60 * smoothstep(own.y, 1.0, c)), 1.0, exp(-off * 9.0)) + 0.035;
 	}
 	ALBEDO = hue * own.z * along * k * k * cone;
 }
