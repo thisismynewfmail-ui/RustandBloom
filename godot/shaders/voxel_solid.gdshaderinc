@@ -22,7 +22,7 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
-	EMISSION += c * (lit + fires(wnrm) + shine * 2.0);
+	EMISSION += c * (lit + fires(wnrm) + shine * (((marks & SPARK) != 0 && works_dusk.y > 0.0 && by_the_fire(wpos)) ? 0.30 : 2.0)); // (little lights in a panel have burnt down like everything else, in a works)
 #ifdef OPEN
 	if (!FRONT_FACING) {
 		// one looks into the wall itself

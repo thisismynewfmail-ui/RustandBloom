@@ -112,7 +112,7 @@ impl Dusk {
     };
     /// The black one: carbide, and blood; and a good deal less of either.
     pub const KURO: Dusk = Dusk {
-        flood: 0.36, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.040, shaft: 0.72, climbs: 15.0, column: 0.018, fire: 0.85, lamp: 6.0, cone: 2.0, small: 0.9, halo: 0.9, flash: 1.0,
+        flood: 0.80, steep: 1.65, own: 0.85, hue: [0.86, 0.90, 1.0], feet: 0.12, shaft: 0.72, climbs: 15.0, column: 0.018, fire: 0.85, lamp: 9.0, cone: 2.0, small: 1.2, halo: 0.9, flash: 1.0,
         soot: 1.0, upstairs: 0.55, haze: [0.0088, 0.0024, 0.0018], eye: 1.15, embers: 7.0,
     };
     pub fn of(house: u8) -> Dusk {

@@ -205,6 +205,8 @@ pub fn chain(house: u8, long: f32) -> Rig {
     let mut k = Bench::new(0xC4A1 + house as u64);
     let half = RUNS * 0.5;
     k.ibeam([-1.9, 1.22, 0.0], [1.9, 1.22, 0.0], 0.20, 0.30, S::RUSTED);
+    // (from somewhere up in the smoke)
+    for s in [-1.0f32, 1.0] { k.beam([s * 1.62, 1.30, 0.0], [s * 1.62, 5.6, 0.0], 0.035, 0.035, S::BLACK_IRON); }
     for s in [-1.0f32, 1.0] { k.beam([s * 0.34, 1.10, 0.16 * s], [0.0, 0.0, 0.16 * s], 0.09, 0.05, S::IRON); }
     let links = (long / (LINKS * 0.5)).ceil() as i32 + 2;
     for (name, x) in [("up", -half), ("down", half)] {

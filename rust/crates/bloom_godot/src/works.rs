@@ -65,8 +65,8 @@ pub fn nobody(no: u64, tok: Tok) -> Id {
     NOBODY | (no as u32 & 7) << 27 | tok & 0x07FF_FFFF
 }
 
-/// Up to here a machine is worked out in every picture, metres; and beyond that it is not drawn.
-const NEAR: f32 = 16.0;
+/// Up to here a machine with nobody in it is worked out in every picture, metres; and beyond that none is drawn.
+const NEAR: f32 = 8.0;
 const FAR: f32 = 62.0;
 
 // ------------------------------------------------------------------------------------------ what everybody is told
@@ -379,7 +379,8 @@ impl One {
         let busy = self.run.is_some();
         if !self.seen { return if self.dist < 11.0 { 4 } else if busy && self.dist < FAR { 30 } else { 0 }; }
         let behind = self.dist > 5.0 && (self.mid() - m.eye).dot(m.facing) < -1.0;
-        let e = if self.dist < NEAR { 1 } else if self.dist < 28.0 { if busy { 1 } else { 2 } } else if self.dist < 42.0 { if busy { 2 } else { 4 } } else { 6 };
+        // (what only breathes may do that in every other picture; what has hold of somebody is worked out as often as they are)
+        let e = if busy { if self.dist < 20.0 { 1 } else if self.dist < 34.0 { 2 } else { 4 } } else if self.dist < NEAR { 1 } else if self.dist < 18.0 { 2 } else if self.dist < 30.0 { 3 } else { 6 };
         if behind { e * 4 } else { e }
     }
 

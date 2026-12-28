@@ -12,7 +12,7 @@ const STEP := 0.05
 ## The places from which the light of a house is judged, always the same ones (`at=ten`): a station, or from where one looks and at what, in the room of the house.
 const TEN := {
 	"metro": ["19,2.65,3.2>13,2.2,6", "10.75,-4.2,20>18,-22,19", "sorter", "undoer.a", "23.4,-11.35,13.4>28.8,-11.0,15.6", "vault", "rebuild", "jaws", "27.5,-44.35,33>12,-42,24", "12.5,-44.35,17.5>17,-12,20"],
-	"kuro": ["7.5,2.65,3.2>13.5,2.2,6", "8.75,-4.2,17.5>15,-22,17", "sorter", "undoer.a", "drain", "vault", "rebuild", "cuber", "21.5,-44.35,30>9,-42,22", "10.2,-44.35,13.5>13.5,-12,17"],
+	"kuro": ["7.5,2.65,3.2>13.5,2.2,6", "8.75,-4.2,17.5>15,-22,17", "sorter", "undoer.a", "drain", "vault", "rebuild", "cuber", "10,-44.35,6>15,-42,26", "10.2,-44.35,13.5>13.5,-12,17"],
 }
 
 
