@@ -27,6 +27,8 @@ pub mod graft;
 pub mod hang;
 pub mod header;
 pub mod head_till;
+pub mod head_frame;
+pub mod head_rack;
 pub mod headline;
 pub mod hopper;
 pub mod interview;
@@ -135,6 +137,13 @@ pub struct Mind {
     pub class: u8,
     /// what it looks at, in the machine's own room
     pub gaze: Option<Vec3>,
+    // ---- where a machine has several places, each has clocks of its own (`Clocks` is of all of them together)
+    /// the number that hangs under it: what it costs, what it is entered as
+    pub tag: f32,
+    /// seconds since somebody was put into this place, or since whoever was there was taken; 0: longer ago than anybody remembers
+    pub since: f32,
+    /// seconds since eyes have rested on this face; below nought, since they left it
+    pub stare: f32,
 }
 impl Mind {
     pub fn awake(&self) -> bool {
@@ -272,7 +281,7 @@ pub const ALL: &[Make] = &[
     lamps::MAKE, unwind::MAKE, headline::MAKE, exam::MAKE, wipe::MAKE, quiet::MAKE, vault::MAKE, graft::MAKE,
     rebuild::MAKE, scullery::MAKE, hopper::MAKE, jaws::MAKE, shredder::MAKE, mangle::MAKE, stacker::MAKE, magnet::MAKE,
     furnace::MAKE, ladle::MAKE, cast::MAKE, book::MAKE, forge::MAKE,
-    head_till::MAKE,
+    head_till::MAKE, head_frame::MAKE, head_rack::MAKE,
 ];
 /// What is said at a station.
 pub const SAID: &[(&str, &[Line])] = &[
@@ -310,6 +319,8 @@ pub const SAID: &[(&str, &[Line])] = &[
     ("cast", cast::LINES),
     ("book", book::LINES),
     ("forge", forge::LINES),
+    ("frame", head_frame::LINES),
+    ("rack", head_rack::LINES),
 ];
 pub fn lines(id: &str) -> &'static [Line] {
     SAID.iter().find(|s| s.0 == id).map_or(&[], |s| s.1)

@@ -15,6 +15,7 @@
 use crate::cast::Cast;
 use crate::mill::{Floor, Kind};
 use crate::parts::Bit;
+use crate::world::BloomWorld;
 use bloom_core::droid::{book, Class, Limb, Lump, Seat};
 use bloom_core::rng::{hash, Rng};
 use bloom_core::body::skeleton::B;
@@ -27,8 +28,8 @@ use bloom_core::world::chunk::{Reader, Store};
 use bloom_core::world::lit;
 use bloom_core::world::props::{p, Prop};
 use bloom_mill::body::{Body, Mask, J, NJ};
-use bloom_mill::rig::Rig;
-use bloom_mill::score::{Score, Spot, What};
+use bloom_mill::rig::{Rig, Spot};
+use bloom_mill::score::{Score, What};
 use bloom_mill::station::throat;
 use bloom_mill::station::{self, Clocks, Make, Mind, Now, Spec};
 use glam::{Affine3A, Mat3, Quat, Vec3};
@@ -93,6 +94,7 @@ struct One {
     lies: Vec<(u16, Affine3A)>,
     shells: Vec<Bit>,
     real: bool,
+    light: Vector4,
 }
 
 #[derive(Default)]
@@ -245,7 +247,7 @@ impl Heads {
         let spec = berths::spec_of(q);
         self.all.insert(q.id, One {
             prop: q.id, kind: q.kind, make, spec, at, pos: q.pos.into(), fill: q.fill, wanted: true, rig: None, necks: vec![], heads: [None; 6], clocks: Clocks::default(), running: None, state: 0.0, bones: vec![], was: vec![], since: 9.0,
-            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false, dealt: vec![], lies: vec![], shells: vec![], real: false,
+            seats: Default::default(), came: None, owed: 0.0, beat: q.id % 60, met: false, dealt: vec![], lies: vec![], shells: vec![], real: false, light: Vector4::ZERO,
         });
     }
 
@@ -352,7 +354,7 @@ impl One {
         // ---- the bodies it is handed: the heads by place, and then whoever uses it
         let sizes: Vec<Vec3> = (0..self.necks.len()).map(|i| self.heads[i].map(|h| h.mind.size).or_else(|| run.filter(|r| r.doing.place as usize == i).map(|r| r.doing.job.mind.size)).filter(|s| s.x > 0.05).unwrap_or(berths::HEAD)).collect();
         let mut who: Vec<Body> = self.necks.iter().zip(&sizes).enumerate().map(|(i, ((b, at), size))| {
-            let seat = self.seats[i].as_ref().map(|s| back * s.1).unwrap_or_else(|| self.bones.get(*b as usize).copied().unwrap_or(rig.solve(&rig.still(), &[]).bones[*b as usize]) * *at);
+            let seat = self.seats[i].as_ref().map(|s| back * s.1).unwrap_or_else(|| self.bones.get(*b as usize).copied().unwrap_or_else(|| rig.solve(&rig.still(), &[]).bones[*b as usize]) * *at);
             only_a_head(&seat, *size)
         }).collect();
         if let Some(by) = run.map(|r| r.doing.by) {
@@ -433,17 +435,19 @@ impl One {
             self.real = false;
             return;
         }
+        if self.shells.is_empty() || self.beat % 32 == 0 {
+            let c = (self.pos + Vec3::Y * 0.7).floor().as_ivec3();
+            let l = store.light(c.x, c.y, c.z);
+            let level = |s: u32| (l >> s & 15) as f32 / 15.0;
+            self.light = Vector4::new(level(8), level(4), level(0), level(12));
+        }
         self.shells.resize_with(self.dealt.len(), Bit::default);
-        let c = (self.pos + Vec3::Y * 0.7).floor().as_ivec3();
-        let l = store.light(c.x, c.y, c.z);
-        let level = |s: u32| (l >> s & 15) as f32 / 15.0;
-        let light = Vector4::new(level(8), level(4), level(0), level(12));
         let mut all = true;
         for ((bit, what), (b, at)) in self.shells.iter_mut().zip(&self.dealt).zip(&self.lies) {
             let at = self.at * self.bones[*b as usize] * *at;
             // (the middle of it is where its own nought is, and it lies by the end of its neck)
             all &= bit.show(parent, Some(what), &|lo, _| at * Affine3A::from_translation(Vec3::Y * -lo.y), Vector2::new(1.0, 0.0), 1);
-            bit.cell(light);
+            bit.cell(self.light);
         }
         self.real = all;
     }
@@ -544,7 +548,7 @@ impl Heads {
 }
 
 #[godot_api(secondary)]
-impl crate::world::BloomWorld {
+impl BloomWorld {
     /// What goes on being heard of whatever runs on a head near by: `[key, name, where, how loud, how high]` for each, under the same key for as long as it does.
     /// (What is heard once comes with everything else that is: `news`.)
     #[func]

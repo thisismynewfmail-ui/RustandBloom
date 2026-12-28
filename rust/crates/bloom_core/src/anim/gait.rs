@@ -71,9 +71,9 @@ pub(super) fn bears(w: Way, s: Stance) -> Stance {
         (Way::Legs, s) => s,
         (Way::Head, _) => Head,
         // (what stands on its own works can neither sit nor lie: it is as low as it gets already)
-        (Way::Roll, Hang) => Hang,
+        (Way::Roll, Hang | Held) => s,
         (Way::Roll, _) => Stand,
-        (_, Lie | Side | Down | Fall | Hang | Swim) => s,
+        (_, Lie | Side | Down | Fall | Hang | Swim | Held) => s,
         (Way::Hop, Stand | Crawl | Climb) => Stand,
         (Way::Hop, Kneel) => Floor,
         (Way::Hop, s) => s,
@@ -89,7 +89,7 @@ pub fn stance_of(go: Go, moving: bool, s: Stance) -> Stance {
     use Stance::*;
     match (go, s) {
         (Go::Walk, s) | (Go::Not, s) => s,
-        (_, Lie | Side | Down | Fall | Hang | Swim) => s,
+        (_, Lie | Side | Down | Fall | Hang | Swim | Held) => s,
         (Go::Roll, _) => Stand,
         (Go::Hop, Climb) => Stand,
         (Go::Hop, Kneel) => Floor,
@@ -1167,7 +1167,8 @@ impl Animator {
         let inv = yawq.inverse();
         let (hx, hy, hz) = (s.head_w * 0.5, s.h * 0.5, s.head_d * 0.5);
         let round = (hx + hy + hz) / 3.0 / 32.0;
-        let live = w.live(Fuse::Neck);
+        // (and what something has hold of has only so much play)
+        let live = w.live(Fuse::Neck) * self.head_free();
         let g = &mut w.gait;
         // ---- thrown, kicked, or set down: how it lies
         let was = g.was.replace(d.pos).unwrap_or(d.pos);
@@ -1220,7 +1221,7 @@ impl Animator {
             cock += Vec3::new(8.5 * a, 3.0 * b, 5.0 * b) * beside;
         }
         // the current is off: it tips forward onto its chin
-        cock.x += 9.0 * (1.0 - live) * stands as i32 as f32;
+        cock.x += 9.0 * (1.0 - w.power[Fuse::Neck as usize]) * stands as i32 as f32;
         let nod = [self.clip_head(0), self.clip_head(1), self.clip_head(2)];
         cock += Vec3::new(nod[0], nod[1], nod[2]) * 0.30 * live;
         let shake = self.reels.take;
@@ -1248,7 +1249,7 @@ impl Animator {
         self.eyes(q, dt, d, dir);
     }
     /// How the clip it is in the middle of would have the head: forward, round to its right, over to its right.
-    fn clip_head(&self, n: usize) -> f32 {
+    pub(super) fn clip_head(&self, n: usize) -> f32 {
         let one = |a: Act, t: f32, w: f32| a.clip().map_or(0.0, |c| (clip::body(c, t.min(c.len)).head[n] + 0.4 * clip::body(c, t.min(c.len)).spine[n]) * w);
         let turned = if n > 0 && self.turned(false) { -1.0 } else { 1.0 };
         (one(self.act, self.act_t, self.act_w) + self.old.map_or(0.0, |(a, t, w)| one(a, t, w))) * turned
@@ -1381,7 +1382,7 @@ pub(super) mod tests {
         let born = Animator::new(Shape::new(&p, &Condition::natural(&p, 27.0)), Style::of(false, 0.6, 0.3, 0.6), true, 3);
         let mut theirs = std::collections::HashMap::new();
         for (who, (what, mut a, m)) in [("somebody".to_string(), born, sorts().remove(0).2)].into_iter().chain(sorts()).enumerate() {
-            for (n, stance) in [Stance::Stand, Stance::Crouch, Stance::Crawl, Stance::Climb, Stance::Swim, Stance::Sit, Stance::Floor, Stance::Kneel, Stance::Lie, Stance::Side, Stance::Fall, Stance::Hang, Stance::Down].into_iter().enumerate() {
+            for (n, stance) in [Stance::Stand, Stance::Crouch, Stance::Crawl, Stance::Climb, Stance::Swim, Stance::Sit, Stance::Floor, Stance::Kneel, Stance::Lie, Stance::Side, Stance::Fall, Stance::Hang, Stance::Down, Stance::Held].into_iter().enumerate() {
                 // (each of them a third of it, and another third for the next)
                 for (k, act) in Act::ALL.iter().enumerate().filter(|(k, _)| (*k >= 127 || (k + n) % 9 == 0) && (who == 0 || (k + n + who) % 3 == 0)) {
                     let mut d = drive(&FLAT, &m, stance);
@@ -1390,7 +1391,7 @@ pub(super) mod tests {
                     }
                     (d.act, d.tgt) = (*act, Some(Vec3::new(0.1, 0.9, -0.5)));
                     d.vel = Vec3::new(0.0, 0.0, -[0.0, 0.4, 1.3, 3.6, 0.0][(k + n) % 5]);
-                    if matches!(stance, Stance::Sit | Stance::Floor | Stance::Kneel | Stance::Lie | Stance::Side | Stance::Hang | Stance::Down) {
+                    if matches!(stance, Stance::Sit | Stance::Floor | Stance::Kneel | Stance::Lie | Stance::Side | Stance::Hang | Stance::Down | Stance::Held) {
                         d.vel = Vec3::ZERO;
                     }
                     for _ in 0..7 {
@@ -1398,7 +1399,7 @@ pub(super) mod tests {
                         a.update(1.0 / 15.0, &d);
                         assert!(whole(&a), "{what}, {stance:?}, {act:?}");
                     }
-                    if matches!(stance, Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang) {
+                    if matches!(stance, Stance::Climb | Stance::Swim | Stance::Fall | Stance::Hang | Stance::Held) {
                         continue;
                     }
                     let ((b, low), hand) = (a.lowest_of(&a.frames, true), hands(&a));

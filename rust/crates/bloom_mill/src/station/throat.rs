@@ -634,6 +634,8 @@ pub fn meanwhile(now: &mut Now, make: &Make, s: &Score, j: &Job) {
         "dawn" | "pull" if make.id == "lamp" => now.state = (t < when(&|d| d == Deed::Serve(0))) as u8 as f32,
         "dark" => m.on = t < when(&|d| d == Deed::Quiet),
         "wake" => m.on = t >= when(&|d| d == Deed::Wake),
+        // (what stands on the ticket under somebody: the old figure, until the new one is there)
+        "price" if j.mind.tag > 0.0 => m.tag = if t < when(&|d| d == Deed::Serve(0)) { j.mind.tag } else { j.much },
         _ => {}
     }
 }

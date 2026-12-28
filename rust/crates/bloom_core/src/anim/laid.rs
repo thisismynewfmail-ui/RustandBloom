@@ -20,7 +20,7 @@ use glam::Affine3A;
 const STANDS: f32 = 0.96;
 
 /// Where the end of the neck is of somebody who has a trunk under it, over their own feet when they stand straight: texels.
-fn neck(s: &Shape) -> Vec3 {
+pub(super) fn neck(s: &Shape) -> Vec3 {
     Vec3::Y * (s.chin - 0.55 * s.head_h / 12.6)
 }
 fn turn_of(m: &Affine3A) -> Quat {

@@ -11,6 +11,7 @@
 //! What flashes ([`Air::glims`]) is for the lamps that weapons have (`blaze.rs`); where there are none, in the studio, it is shown here.
 
 use crate::conv;
+use bloom_core::civ::own::mill::{course, numbers};
 use bloom_core::world::block::{self, fast, full_opaque, Kind};
 use bloom_core::world::chunk::Reader;
 use bloom_mill::body::Body;
@@ -84,8 +85,10 @@ pub struct Works {
     /// the hall, corner to corner: soot and firelight keep to it
     pub lo: Vec3,
     pub hi: Vec3,
-    /// how thick the air is in it: 1 as in a foundry, .3 as in a bay on a gallery
+    /// how thick the air is in it: 1 as in a foundry
     pub fume: f32,
+    /// it gets thinner between these two heights, for whoever climbs: up there a third of it is left. (Nought and nought: it does not)
+    pub thins: [f32; 2],
     /// the first is the main furnace
     pub fires: Vec<Hearth>,
     /// which way the mouth of the main furnace looks
@@ -105,6 +108,47 @@ pub struct Cone { pub at: Vec3, pub way: Vec3, pub hue: [f32; 3], pub power: f32
 pub struct Vent { pub at: Vec3, pub way: Vec3, pub what: Fx, pub much: f32 }
 
 impl Works {
+    /// One of the two houses (`civ/own/mill/numbers.rs`), whose own room lies so in the world (`course::in_the_world`): the mouth of the furnace, the pit under the
+    /// shaft, the wheel and the anvil, and over whoever hangs in a bay the light that never goes out. The shaft is open from the fire to the street, so all of that is one
+    /// air; but it is thickest at the bottom.
+    pub fn of(house: u8, room: Affine3A) -> Works {
+        let (h, l) = (numbers::house(house), course::layout(house));
+        let p = |v: Vec3| room.transform_point3(v);
+        let hall = h.hall as f32 + 1.0;
+        let (a, b) = (p(Vec3::new(1.0, hall, 1.0)), p(Vec3::new(h.w as f32 - 1.0, 0.0, h.d as f32 - 1.0)));
+        let mut w = Works { lo: a.min(b), hi: a.max(b), fume: 1.0, thins: [p(Vec3::Y * (hall + 19.0)).y, p(Vec3::Y * (hall + 32.0)).y], mouth: Vec3::X, ..Default::default() };
+        let before = |id: &str, up: f32, far: f32| l.machine(id).map(|m| (m.spot([0.0, up, -far]), room.transform_vector3(m.at.transform_vector3(Vec3::NEG_Z))));
+        // (a fire stands before the thing it burns in: what is inside of it lights nobody)
+        if let Some((q, way)) = before("furnace", 2.3, 4.8) {
+            w.mouth = way;
+            w.fires.push(Hearth { at: p(q), reach: 40.0, power: 1.4, seed: 1, ..Default::default() });
+        }
+        let r = h.pit();
+        let mid = Vec3::new((r.0 + r.2 + 1) as f32 * 0.5, hall, (r.1 + r.3 + 1) as f32 * 0.5);
+        w.fires.push(Hearth { at: p(mid + Vec3::Y * 0.4), reach: 42.0, power: 1.0, seed: 2, ..Default::default() });
+        for (id, up, far, power, reach, seed) in [("cast", 1.6, 0.6, 0.45, 18.0, 3), ("forge", 1.7, 0.8, 0.35, 15.0, 4)] {
+            if let Some((q, _)) = before(id, up, far) { w.fires.push(Hearth { at: p(q), reach, power, seed, ..Default::default() }); }
+        }
+        // ---- what comes up out of the pit goes on up the shaft
+        for (x, z, what, much) in [(-1.6, 0.8, Fx::Embers, 2.2), (1.2, -1.0, Fx::Embers, 1.8), (0.4, 0.6, Fx::Smoke, 2.6), (-0.8, -0.6, Fx::Fire, 2.0), (1.5, 1.1, Fx::Fire, 1.6)] {
+            w.vents.push(Vent { at: p(mid + Vec3::new(x, -0.9, z)), way: Vec3::Y, what, much });
+        }
+        // ---- the lights over the bays (`mill.rs`, `lamps`): warm, but on the floor with the tiles
+        for (i, f) in h.decks.iter().enumerate().skip(1) {
+            for b in h.bays {
+                let q = Vec3::new(b.mid.0, 0.0, b.mid.1) + numbers::way(b.dir) * 2.0;
+                let q = Vec3::new(q.x.floor() + 0.5, *f as f32 + 6.4, q.z.floor() + 0.5);
+                w.lamps.push(Cone { at: p(q), way: Vec3::NEG_Y, hue: if i == 3 { [0.45, 0.62, 1.0] } else { [1.0, 0.46, 0.13] }, power: 0.8, reach: 5.5, wide: 0.45 });
+            }
+        }
+        w
+    }
+    /// How thick it is for somebody at this height.
+    pub fn thick(&self, y: f32) -> f32 {
+        let [a, b] = self.thins;
+        let t = if b > a { ((y - a) / (b - a)).clamp(0.0, 1.0) } else { 0.0 };
+        self.fume * (1.0 - 0.67 * t * t * (3.0 - 2.0 * t))
+    }
     /// The place in which pictures of a single machine are taken (`Room::works` in `bloom_mill/src/draw.rs`): a furnace to the left and in front of it, a lamp high on
     /// the right.
     pub fn bay(o: Vec3) -> Works {
@@ -229,7 +273,7 @@ impl Nodes {
         let mut card = QuadMesh::new_gd();
         card.set_size(Vector2::ONE);
         let card: Gd<Mesh> = card.upcast();
-        let mut sheet = |on: &mut Gd<Node3D>, mat: &Gd<ShaderMaterial>| {
+        let sheet = |on: &mut Gd<Node3D>, mat: &Gd<ShaderMaterial>| {
             let mut n = MeshInstance3D::new_alloc();
             n.set_mesh(&card);
             n.set_material_override(mat);
@@ -355,7 +399,7 @@ impl Air {
         let Some(w) = &self.works else { return (0.0, 1.0) };
         let out = (w.lo - self.eye).max(self.eye - w.hi).max_element();
         let gain = self.felt.first().and_then(|f| w.fires.get(f.i)).map_or(1.0, |h| h.gain(self.clock, self.calm));
-        (w.fume * (1.0 - out / 1.5).clamp(0.0, 1.0), gain)
+        (w.thick(self.eye.y) * (1.0 - out / 1.5).clamp(0.0, 1.0), gain)
     }
     /// How many of what sets out there are worth the trouble. Large things are seen from farther off.
     fn share(&self, at: Vec3, much: f32) -> f32 {
@@ -532,7 +576,7 @@ impl Air {
         let v4 = |v: Vec3, w: f32| Vector4::new(v.x, v.y, v.z, w);
         let w = self.works.as_ref();
         let main = w.and_then(|w| w.fires.first().map(|h| (h, w.mouth))).filter(|(h, _)| self.fine >= 2 && h.at.distance(self.eye) < 34.0);
-        let thick = w.map_or(0.0, |w| w.fume) * Haze::default().thick;
+        let thick = w.map_or(0.0, |w| w.thick(self.eye.y)) * Haze::default().thick;
         let says = [
             v4(fires[0].0.at, fires[0].1), v4(fires[1].0.at, fires[1].1), v4(fires[2].0.at, fires[2].1), v4(fires[3].0.at, fires[3].1),
             Vector4::new(fires[0].0.reach, fires[1].0.reach, fires[2].0.reach, fires[3].0.reach), Vector4::new(fires[0].0.power, fires[1].0.power, fires[2].0.power, fires[3].0.power),

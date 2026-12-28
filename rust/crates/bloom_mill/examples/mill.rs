@@ -118,7 +118,7 @@ fn rails(rig: &Rig, house: u8) -> Vec<Rig> {
 }
 /// How a head feels, by words.
 fn mind(n: &dyn Fn(&str, f32) -> f32) -> Mind {
-    Mind { there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
+    Mind { tag: n("tag", 240.0), since: n("since", 0.0), stare: n("stared", 0.0), there: n("there", 1.0) > 0.5, on: n("on", 1.0) > 0.5, glad: n("glad", 0.0), fear: n("fear", 0.1), cross: n("cross", 0.0), mute: n("mute", 0.0), pain: n("pain", 0.0), talk: n("talk", 0.0), size: Vec3::new(0.36, 0.38, 0.37), class: n("class", 2.0) as u8, gaze: Some(Vec3::new(1.5, 1.6, -5.0)) }
 }
 /// One moment of it. `fine`: drawn at twice the size first.
 #[allow(clippy::too_many_arguments)]
@@ -165,6 +165,8 @@ fn moment(st: &Stage, doll: &Option<Doll>, t: f32, w: i32, h: i32, eye: &Eye, ro
     let seated = if held.is_empty() || st.score.is_none() { st.company(&f, &[], t) } else { who.clone() };
     for (i, d) in st.heads.iter().enumerate().filter(|_| st.make.sort == Sort::Head) {
         let Some(b) = seated.get(i) else { continue };
+        // (a place where nobody is)
+        if !(seated.len() > i && st.now.heads[i].there) && !(st.score.is_some() && st.job.place as usize == i) { continue; }
         let mut r = d.rig(b, None);
         let mut mask = held.get(i).map(|h| h.mask).unwrap_or_default();
         if !st.now.heads[i].on && held.is_empty() { mask.power = Some(0.0); mask.lid = [Some(0.1); 2]; }
@@ -201,7 +203,9 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = a.iter().filter(|w| !w.contains('=')).map(|w| w.as_str()).collect();
     let o: HashMap<&str, &str> = a.iter().filter_map(|w| w.split_once('=')).collect();
-    let n = |k: &str, d: f32| o.get(k).and_then(|v| v.parse().ok()).unwrap_or(d);
+    let n = |k: &str, d: f32| o.get(k).and_then(|v| v.split(',').next()).and_then(|v| v.parse().ok()).unwrap_or(d);
+    // (a word with several numbers has one for each place)
+    let at = |i: usize| { let o = &o; move |k: &str, d: f32| -> f32 { o.get(k).and_then(|v| v.split(',').nth(i).or(v.split(',').last())).and_then(|v| v.parse().ok()).unwrap_or(d) } };
     match words.first().copied().unwrap_or("list") {
         "check" => {
             let mut bad = 0;
@@ -237,7 +241,7 @@ fn main() {
                 let (lo, hi) = c.iter().fold((Vec3::MAX, Vec3::MIN), |a, p| (a.0.min(*p), a.1.max(*p)));
                 (hi - lo.max(Vec3::new(-9.0, 0.0, -9.0)), ["basic", "fem", "nan", "labor", "misc"].iter().position(|k| name.starts_with(k)).unwrap_or(2) as u8)
             };
-            for (i, h) in now.heads.iter_mut().take(heads.len()).enumerate() { *h = mind(&n); (h.size, h.class) = like(&heads[i], who[i]); }
+            for (i, h) in now.heads.iter_mut().take(heads.len()).enumerate() { *h = mind(&at(i)); (h.size, h.class) = like(&heads[i], who[i]); }
             let place = (n("place", 0.0) as usize).min(5);
             let job = if now.heads[place].there && m.sort == Sort::Head { Job { mind: now.heads[place], awake: now.heads[place].on, ..job } } else { job };
             let score = if m.sort == Sort::Head { score.map(|_| (m.score)(&rig, &spec, &job)) } else { score };

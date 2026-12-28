@@ -285,7 +285,7 @@ fn hung(k: &mut Work, h: &House, q: &Skin) {
 }
 /// The fire under the shaft: a pit with embers in it, a dome of ribs and netting over it. What falls from above lies on that until somebody comes with a rake.
 fn pit(k: &mut Work, h: &House, q: &Skin) {
-    let r: Rect = if h.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) };
+    let r: Rect = h.pit();
     let f = h.hall;
     k.fill((r.0 - 1, f - 3, r.1 - 1), (r.2 + 1, f, r.3 + 1), q.edge);
     k.hollow(r, f - 2, f);

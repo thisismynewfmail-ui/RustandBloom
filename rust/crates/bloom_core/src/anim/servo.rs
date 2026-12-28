@@ -1044,6 +1044,12 @@ impl Animator {
         let quick = self.reels.fall.is_some() || self.reels.rise.is_some();
         let went = self.driven(pose, &mut w, dt, d, m, quick) + self.nodded(pose, &mut w, dt, d, m, quick);
         w.whine = went.to_degrees() / dt.max(1e-3);
+        if d.stance == Stance::Held {
+            // (and there is no ground, nor any way of getting there but this one: the rest of it is seen to in `held`)
+            w.fresh = false;
+            self.works = Some(w);
+            return;
+        }
         self.haunted(pose, &w, m);
         let between = self.passes(pose, &mut w, dt, d);
         self.knuckles(pose, d, if between { [0.0; 2] } else { w.gait.held });
@@ -1077,6 +1083,9 @@ impl Animator {
         let armed = self.arms_on();
         // (whatever has its hands on the ground has its back held by them)
         let trunk = if self.plan.way.crawls() || quick { 0.0 } else { 1.0 - armed.max(w.gait.held[0]).max(w.gait.held[1]) };
+        // (of whoever is held the arms are not worked out yet: `held`)
+        let held = d.stance == Stance::Held;
+        let trunk = if held { trunk * w.live(Fuse::Waist) } else { trunk };
         let mut went = 0.0f32;
         for (n, (b, of)) in JOINTS.into_iter().enumerate() {
             let q = pose.rot[b.i()];
@@ -1103,7 +1112,7 @@ impl Animator {
             if broken {
                 g = motor(0.0, 0.0, 900.0, 3.6, 1.0);
             }
-            let free = match of { 0 => trunk, _ if broken => 1.0, i => (1.0 - armed) * (1.0 - self.reels.taken(i - 2)) * (1.0 - w.gait.held[i - 2]) };
+            let free = match of { 0 => trunk, _ if held => 0.0, _ if broken => 1.0, i => (1.0 - armed) * (1.0 - self.reels.taken(i - 2)) * (1.0 - w.gait.held[i - 2]) };
             let was = w.joints[n].q;
             if free < 0.02 {
                 w.joints[n] = Joint::at(q);

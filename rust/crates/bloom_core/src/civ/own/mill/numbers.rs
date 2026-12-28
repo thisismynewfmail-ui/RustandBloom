@@ -107,6 +107,10 @@ impl House {
     pub fn bay(&self, n: u8) -> &Bay {
         self.bays.iter().find(|b| b.n == n).expect("a bay")
     }
+    /// The pit with the fire in it, under the shaft.
+    pub fn pit(&self) -> Rect {
+        if self.kuro { (11, 17, 15, 21) } else { (13, 19, 19, 24) }
+    }
     /// The breaking deck.
     pub fn breaking(&self) -> i32 {
         self.hung[self.hung.len() - 1]
