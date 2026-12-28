@@ -665,6 +665,10 @@ impl Score {
 
     // ------------------------------------------------------------- whoever is in it
 
+    /// Whoever is in it as the so-manieth. Of nobody nothing can be said: a machine may tell the same with a place that is empty.
+    fn of(&mut self, who: u8) -> Option<&mut HoldPart> {
+        self.holds.get_mut(who as usize)
+    }
     /// Somebody is in it: where their seat is and which way they face. The first is 0.
     pub fn seat(&mut self, who: u8, t: f32, long: f32, at: Spot, turn: Quat, e: Ease) -> f32 {
         while self.holds.len() <= who as usize {
@@ -688,7 +692,7 @@ impl Score {
     }
     /// Whoever was only a head ([`Score::perch`]) has a trunk under them from then on, and [`Score::seat`] is the bottom of their spine again: for whoever is put together.
     pub fn whole(&mut self, who: u8, t: f32) {
-        self.holds[who as usize].whole = Some(t);
+        if let Some(h) = self.of(who) { h.whole = Some(t); }
     }
     /// They were pressed long ago: a block, half as wide as that. From now on `seat` means its middle, and their face looks out in front of it.
     pub fn block(&mut self, who: u8, half: f32) {
@@ -739,12 +743,12 @@ impl Score {
     }
     /// A hand of theirs shuts, 0 .. 1 a fist, or is left to them again: 0 their left, 1 their right.
     pub fn fist(&mut self, who: u8, side: usize, t: f32, long: f32, to: Option<f32>) {
-        self.holds[who as usize].fist[side].push((t, long, to));
+        if let Some(h) = self.of(who) { h.fist[side].push((t, long, to)); }
         self.until(t + long);
     }
     /// From then on nothing in that part hears them any more: it hangs. Or it does again.
     pub fn numbs(&mut self, who: u8, p: Part, t: f32, gone: bool) {
-        self.holds[who as usize].numb.push((t, p, gone));
+        if let Some(h) = self.of(who) { h.numb.push((t, p, gone)); }
     }
     /// From then on they have a floor under their feet, so high as that place is: a foot that is pinned close to it stands on it, flat. `None`: there is nothing under them
     /// any more, and their feet hang.
@@ -755,7 +759,9 @@ impl Score {
     /// One of their joints is held fast there, from `t` on, or let go (`firm` 0).
     #[allow(clippy::too_many_arguments)]
     pub fn pin(&mut self, who: u8, j: J, t: f32, long: f32, at: Spot, firm: f32, e: Ease) -> f32 {
-        let p = &mut self.holds[who as usize].pins;
+        self.until(t + long);
+        let Some(h) = self.of(who) else { return t + long };
+        let p = &mut h.pins;
         let i = p.iter().position(|q| q.0 == j).unwrap_or_else(|| { p.push((j, vec![])); p.len() - 1 });
         let k = &mut p[i].1;
         let was = k.last().map(|k| (k.v, k.t));
@@ -763,7 +769,6 @@ impl Score {
             Some((v, w)) => { k.push(Key { t: t.max(w), v, e: Ease::Line }); k.push(Key { t: t.max(w) + long.max(0.01), v: (at, firm), e }); }
             None => { k.push(Key { t: 0.0, v: (at, if t <= 0.0 { firm } else { 0.0 }), e: Ease::Line }); if t > 0.0 { k.push(Key { t, v: (at, 0.0), e: Ease::Line }); k.push(Key { t: t + long.max(0.01), v: (at, firm), e }); } }
         }
-        self.until(t + long);
         t + long
     }
     /// Where one of their joints was told to be last, if it was ever held.
@@ -773,7 +778,7 @@ impl Score {
     /// An arm has them by a joint that is held already: from now on the joint goes with the tool.
     pub fn seize(&mut self, rig: &Rig, h: &mut Hand, who: u8, j: J) {
         let a = &rig.arms[h.arm];
-        let was = self.holds[who as usize].pins.iter().find(|p| p.0 == j).and_then(|p| p.1.last()).map(|k| k.v.0);
+        let was = self.pinned(who, j);
         // (as with things: it is told to be where that was held, not where it is)
         if let (Some(w), Some((k, _))) = (was, self.arms[h.arm].tip.last_mut()) {
             k.v = w;
@@ -783,21 +788,22 @@ impl Score {
     }
     /// How much they fight it, 0..1, from then on.
     pub fn fight(&mut self, who: u8, t: f32, long: f32, to: f32) {
-        self.holds[who as usize].fight.go(t, long, to, Ease::Soft);
+        if let Some(h) = self.of(who) { h.fight.go(t, long, to, Ease::Soft); }
     }
     /// How far they are folded up, 0..1, from then on: what a press does with whoever is in it.
     pub fn fold(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
-        self.holds[who as usize].fold.go(t, long, to, e);
+        if let Some(h) = self.of(who) { h.fold.go(t, long, to, e); }
     }
     /// From `t` on somebody is in a chamber whose middle is there, `half` as wide, high and deep each way. Its walls are moved by [`Score::wall`]; put the
     /// same numbers into the parts that are seen.
     pub fn chamber(&mut self, who: u8, t: f32, room: Spot, turn: Quat, half: [f32; 3]) {
         let still = |v: f32| Track(vec![Key { t: 0.0, v, e: Ease::Line }]);
-        self.holds[who as usize].crush = Some(CrushPart { t, room: vec![Key { t: 0.0, v: (room, turn), e: Ease::Line }], from: half.into(), walls: half.map(still), fill: still(0.0), nip: None, heat: still(0.0), line: still(-9.0), through: false, torn: 0.0 });
+        if let Some(h) = self.of(who) { h.crush = Some(CrushPart { t, room: vec![Key { t: 0.0, v: (room, turn), e: Ease::Line }], from: half.into(), walls: half.map(still), fill: still(0.0), nip: None, heat: still(0.0), line: still(-9.0), through: false, torn: 0.0 }); }
     }
     /// Whoever has been pressed is moved, block and all: the room they were pressed in goes there, and they with it.
     pub fn moves_room(&mut self, who: u8, t: f32, long: f32, to: Spot, turn: Quat, e: Ease) -> f32 {
-        let h = &mut self.holds[who as usize];
+        self.until(t + long);
+        let Some(h) = self.of(who) else { return t + long };
         if let (Some(c), Some(seat)) = (&mut h.crush, h.seat.last().map(|k| k.v)) {
             let was = c.room.last().expect("it is somewhere").v;
             let at = t.max(c.room.last().map(|k| k.t).unwrap_or(0.0));
@@ -810,29 +816,28 @@ impl Score {
                 h.seat.push(Key { t: at + long.max(0.01), v: (Spot::At(b + q * (s - a)), q * seat.1), e });
             }
         }
-        self.until(t + long);
         t + long
     }
     /// Two walls of the chamber (0 left and right, 1 above and below, 2 before and behind) close to so far from its middle.
     pub fn wall(&mut self, who: u8, axis: usize, t: f32, long: f32, half: f32, e: Ease) -> f32 {
-        if let Some(c) = &mut self.holds[who as usize].crush { c.walls[axis].go(t, long, half, e); }
+        if let Some(c) = self.of(who).and_then(|h| h.crush.as_mut()) { c.walls[axis].go(t, long, half, e); }
         self.until(t + long);
         t + long
     }
     /// Whatever is in it is driven into the corners, 0..1: the last of the stroke.
     pub fn drives(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
-        if let Some(c) = &mut self.holds[who as usize].crush { c.fill.go(t, long, to, e); }
+        if let Some(c) = self.of(who).and_then(|h| h.crush.as_mut()) { c.fill.go(t, long, to, e); }
         self.until(t + long);
     }
     /// The walls are jaws or rolls: at the height `nip` of the chamber they are as near as [`Score::wall`] says, and stand open above it by so much for every metre.
     pub fn jaws(&mut self, who: u8, nip: f32, slope: f32) {
-        if let Some(c) = &mut self.holds[who as usize].crush { c.nip = Some((Track(vec![Key { t: 0.0, v: nip, e: Ease::Line }]), slope)); }
+        if let Some(c) = self.of(who).and_then(|h| h.crush.as_mut()) { c.nip = Some((Track(vec![Key { t: 0.0, v: nip, e: Ease::Line }]), slope)); }
     }
     /// They are rolls: whatever has gone through is still there below them, as flat as they stand. `torn`: they have teeth, and it hangs down in ribbons so broad, metres
     /// (0: in one piece).
     pub fn rolls(&mut self, who: u8, nip: f32, slope: f32, torn: f32) {
         self.jaws(who, nip, slope);
-        if let Some(c) = &mut self.holds[who as usize].crush { (c.through, c.torn) = (true, torn); }
+        if let Some(c) = self.of(who).and_then(|h| h.crush.as_mut()) { (c.through, c.torn) = (true, torn); }
     }
     /// What a press will have done to whoever is in it when it has done all it does: every wall as near as it ever comes, as hot and as high up as it ever gets. (The room
     /// itself is left out of it.) Nothing, if there is none for them in this.
@@ -844,17 +849,17 @@ impl Score {
     /// The nip is at another height of the chamber from then on: down with whoever slips deeper while the jaws stand open, and back again with the bite, so that it is the bite that
     /// presses them; or up over their head, and all of them is through.
     pub fn nip(&mut self, who: u8, t: f32, long: f32, to: f32, e: Ease) {
-        if let Some((n, _)) = self.holds[who as usize].crush.as_mut().and_then(|c| c.nip.as_mut()) { n.go(t, long, to, e); }
+        if let Some((n, _)) = self.of(who).and_then(|h| h.crush.as_mut()).and_then(|c| c.nip.as_mut()) { n.go(t, long, to, e); }
         self.until(t + long);
     }
     /// It is so hot in there, 0..1, and up to such a height of the chamber they have run already.
     pub fn melts(&mut self, who: u8, t: f32, long: f32, heat: f32, line: f32, e: Ease) {
-        if let Some(c) = &mut self.holds[who as usize].crush { c.heat.go(t, long, heat, e); if c.line.at(t) < -8.0 { c.line.go(t, 0.01, -1.0, Ease::Line); } c.line.go(t + 0.02, long, line, e); }
+        if let Some(c) = self.of(who).and_then(|h| h.crush.as_mut()) { c.heat.go(t, long, heat, e); if c.line.at(t) < -8.0 { c.line.go(t, 0.01, -1.0, Ease::Line); } c.line.go(t + 0.02, long, line, e); }
         self.until(t + long);
     }
     /// What they cannot help looking at from then on.
     pub fn sees(&mut self, who: u8, t: f32, at: Option<Spot>) {
-        self.holds[who as usize].sees.push(Key { t, v: at, e: Ease::Line });
+        if let Some(h) = self.of(who) { h.sees.push(Key { t, v: at, e: Ease::Line }); }
     }
 
     // ------------------------------------------------------------- what is seen and heard of it
@@ -1133,7 +1138,7 @@ impl Score {
     }
     /// So hot is it from then on: 0 cold .. 1 white. Below nought it is gone again.
     pub fn glows(&mut self, who: u8, t: f32, long: f32, heat: f32) {
-        if let Some((_, k)) = &mut self.holds[who as usize].iron { k.go(t, long, heat, Ease::Line); }
+        if let Some((_, k)) = self.of(who).and_then(|h| h.iron.as_mut()) { k.go(t, long, heat, Ease::Line); }
         self.until(t + long);
     }
 }
