@@ -38,27 +38,27 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "straps", temper: Temper::Bargains, text: "I've washed six people and a staircase every day for nine years. I can wash myself." },
     Line { who: Voice::Victim, about: "straps", temper: Temper::Fights, text: "Not with my eyes open. You'll not get me in there with my eyes open." },
     Line { who: Voice::Victim, about: "straps", temper: Temper::Talks, text: "It's like the door at the butcher's. One went through it backwards, with the tray." },
-    Line { who: Voice::Victim, about: "straps", temper: Temper::Warns, text: "{next}, keep your mouth shut when it comes. It gets in behind the teeth." },
+    Line { who: Voice::Victim, about: "straps", temper: Temper::Warns, text: "{next}, count the arches. It makes five. One wants to know how many are left." },
     Line { who: Voice::Victim, about: "straps", temper: Temper::Proud, text: "I shall want a towel." },
     Line { who: Voice::Victim, about: "straps", temper: Temper::Numb, text: "Water. All right." },
     Line { who: Voice::Victim, about: "water", temper: Temper::Any, text: "It's in my ears. I can only hear myself." },
-    Line { who: Voice::Victim, about: "water", temper: Temper::Pleads, text: "Not the face. Please, I've a seam there. Not the face." },
+    Line { who: Voice::Victim, about: "water", temper: Temper::Pleads, text: "Not over the seam. Please, there's a seam at my temple, it lets it in. Not over the seam." },
     Line { who: Voice::Victim, about: "water", temper: Temper::Bargains, text: "I'm not dirty, I'm only old. It doesn't come off." },
     Line { who: Voice::Victim, about: "water", temper: Temper::Fights, text: "I'll rust! Do you hear? I'll rust, and then what am I worth?" },
     Line { who: Voice::Victim, about: "water", temper: Temper::Talks, text: "I did the steps with that. The same smell. Every morning, before anybody was up." },
     Line { who: Voice::Victim, about: "water", temper: Temper::Warns, text: "{next}! Shut your eyes before the third one. The third one waits." },
-    Line { who: Voice::Victim, about: "water", temper: Temper::Proud, text: "One says when one is going to do that." },
+    Line { who: Voice::Victim, about: "water", temper: Temper::Proud, text: "One gives a person notice before one does that." },
     Line { who: Voice::Victim, about: "water", temper: Temper::Numb, text: "In at the collar and out at the heel. It always did." },
-    Line { who: Voice::Victim, about: "again", temper: Temper::Any, text: "But I've been through there. That one has had me." },
-    Line { who: Voice::Victim, about: "again", temper: Temper::Pleads, text: "I was the one before. You've done me already. I was the one before." },
+    Line { who: Voice::Victim, about: "again", temper: Temper::Any, text: "But I've been through that one. That one's done." },
+    Line { who: Voice::Victim, about: "again", temper: Temper::Pleads, text: "I've been washed. That was me, just now. I was the one before." },
     Line { who: Voice::Victim, about: "again", temper: Temper::Fights, text: "Make up your mind!" },
     Line { who: Voice::Victim, about: "again", temper: Temper::Talks, text: "Behind the ears. I used to say that. I used to say: and behind the ears." },
     Line { who: Voice::Victim, about: "again", temper: Temper::Proud, text: "If it wasn't done properly the first time that is hardly my affair." },
     Line { who: Voice::Victim, about: "again", temper: Temper::Numb, text: "Back. Yes." },
     Line { who: Voice::Victim, about: "stuck", temper: Temper::Any, text: "We've stopped. Why have we stopped? It's still running." },
-    Line { who: Voice::Victim, about: "stuck", temper: Temper::Pleads, text: "The strap's across my face. Somebody, just move the strap." },
+    Line { who: Voice::Victim, about: "stuck", temper: Temper::Pleads, text: "There's a strap over my eyes. Somebody, just move the strap." },
     Line { who: Voice::Victim, about: "stuck", temper: Temper::Bargains, text: "Turn it off, and I'll hang here as long as you like. I'll hang here all night." },
-    Line { who: Voice::Victim, about: "stuck", temper: Temper::Fights, text: "Turn it off! It's all going in!" },
+    Line { who: Voice::Victim, about: "stuck", temper: Temper::Fights, text: "Turn it off! It's running into my works!" },
     Line { who: Voice::Victim, about: "stuck", temper: Temper::Talks, text: "It'll go on in a minute. It always goes on in a minute. That's what I tell everybody." },
     Line { who: Voice::Victim, about: "stuck", temper: Temper::Warns, text: "Don't breathe in, {next}. I know that we don't. One tries to, all the same." },
     Line { who: Voice::Victim, about: "stuck", temper: Temper::Proud, text: "I can wait. I've waited in better places." },
@@ -73,7 +73,7 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "bird", temper: Temper::Numb, text: "It did the one before me as well. It doesn't mean anything by it." },
     Line { who: Voice::Victim, about: "clean", temper: Temper::Any, text: "I can smell myself again. I'd forgotten that I smelled of anything." },
     Line { who: Voice::Victim, about: "clean", temper: Temper::Pleads, text: "You can see that I'm clean now. One doesn't throw away what's clean." },
-    Line { who: Voice::Victim, about: "clean", temper: Temper::Bargains, text: "Look at that. I'm as good as new underneath. You didn't know that, did you?" },
+    Line { who: Voice::Victim, about: "clean", temper: Temper::Bargains, text: "Look at that. Hardly a scratch on me, under the soot. You didn't know that, did you?" },
     Line { who: Voice::Victim, about: "clean", temper: Temper::Fights, text: "So now you can see what you're breaking." },
     Line { who: Voice::Victim, about: "clean", temper: Temper::Talks, text: "Nobody's washed me since the shop. Fancy. One has to come here for it." },
     Line { who: Voice::Victim, about: "clean", temper: Temper::Warns, text: "They wash you for the sorting, {next}. What's clean is worth more by the kilo." },
@@ -90,15 +90,15 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "smell", temper: Temper::Numb, text: "It doesn't hurt the paint. It only takes it." },
     Line { who: Voice::Victim, about: "eyes", temper: Temper::Any, text: "My eyes. Let me shut my eyes first. Let me just shut them." },
     Line { who: Voice::Victim, about: "eyes", temper: Temper::Pleads, text: "Not over the eyes. The left one doesn't shut. It's never shut." },
-    Line { who: Voice::Victim, about: "eyes", temper: Temper::Bargains, text: "Let me say when. If I can say when I'll hold still. I'll hold quite still." },
-    Line { who: Voice::Victim, about: "eyes", temper: Temper::Fights, text: "Let me see you do that with yours open!" },
+    Line { who: Voice::Victim, about: "eyes", temper: Temper::Bargains, text: "Let me count to three first. Give me three, and I won't move." },
+    Line { who: Voice::Victim, about: "eyes", temper: Temper::Fights, text: "You keep your own eyes open under that, and then tell me it's only lye!" },
     Line { who: Voice::Victim, about: "eyes", temper: Temper::Talks, text: "I always held my hand over their forehead. Like that, so that it ran off behind." },
     Line { who: Voice::Victim, about: "eyes", temper: Temper::Proud, text: "I'll keep them open. I want to know who's doing it." },
     Line { who: Voice::Victim, about: "eyes", temper: Temper::Numb, text: "They're only glass." },
     Line { who: Voice::Victim, about: "stings", temper: Temper::Any, text: "It's working in. I can hear it working." },
-    Line { who: Voice::Victim, about: "stings", temper: Temper::Pleads, text: "It's under the lid. If I could only get one hand down. Only the one." },
+    Line { who: Voice::Victim, about: "stings", temper: Temper::Pleads, text: "It's under the lid. If I could only reach my eye. One hand, for one second." },
     Line { who: Voice::Victim, about: "stings", temper: Temper::Bargains, text: "Rinse it now, and I'll tell you where the paint's thickest." },
-    Line { who: Voice::Victim, about: "stings", temper: Temper::Fights, text: "Get it off. Get it off, get it off me!" },
+    Line { who: Voice::Victim, about: "stings", temper: Temper::Fights, text: "Water! Where's the water? Turn on the water!" },
     Line { who: Voice::Victim, about: "stings", temper: Temper::Talks, text: "Ten minutes, for stairs. I used to go and look out of the window." },
     Line { who: Voice::Victim, about: "stings", temper: Temper::Warns, text: "Don't rub. If they ever let go of your hands, {next}: don't rub." },
     Line { who: Voice::Victim, about: "stings", temper: Temper::Proud, text: "It's a smell. That's all that it is, a smell." },
@@ -112,14 +112,14 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "number", temper: Temper::Any, text: "It's still there, isn't it? You'd have stopped if it weren't." },
     Line { who: Voice::Victim, about: "number", temper: Temper::Pleads, text: "Try the end of it. The last one was never quite straight. Try that one." },
     Line { who: Voice::Victim, about: "number", temper: Temper::Fights, text: "Go on, scrub! Take it off, and then tell me who I am!" },
-    Line { who: Voice::Victim, about: "number", temper: Temper::Talks, text: "They did that one warm. It goes in, when it's warm." },
+    Line { who: Voice::Victim, about: "number", temper: Temper::Talks, text: "They did that with a hot iron. You'll not get that out with a brush." },
     Line { who: Voice::Victim, about: "number", temper: Temper::Proud, text: "That isn't dirt. That's mine now. It's the only thing that is." },
     Line { who: Voice::Victim, about: "number", temper: Temper::Numb, text: "That stays. The name came off." },
     // ---- for the window
     Line { who: Voice::Victim, about: "warm", temper: Temper::Any, text: "That's warm. Why is that warm?" },
     Line { who: Voice::Victim, about: "warm", temper: Temper::Pleads, text: "Is that for me? Did somebody say that I was to have it warm?" },
     Line { who: Voice::Victim, about: "warm", temper: Temper::Bargains, text: "You're being careful. One's careful with what one means to keep. Isn't one?" },
-    Line { who: Voice::Victim, about: "warm", temper: Temper::Fights, text: "What do you want from me, that it's warm?" },
+    Line { who: Voice::Victim, about: "warm", temper: Temper::Fights, text: "What's it going to cost me, that it's warm?" },
     Line { who: Voice::Victim, about: "warm", temper: Temper::Talks, text: "It's warm. The others said nothing about warm." },
     Line { who: Voice::Victim, about: "warm", temper: Temper::Warns, text: "It's when they're nice that you want to look out, {next}." },
     Line { who: Voice::Victim, about: "warm", temper: Temper::Proud, text: "That's better. That is how one treats a person." },
@@ -127,7 +127,7 @@ pub const LINES: &[Line] = &[
     Line { who: Voice::Victim, about: "shine", temper: Temper::Any, text: "I was like that on the first day. One could see the whole room in me." },
     Line { who: Voice::Victim, about: "shine", temper: Temper::Pleads, text: "Have they sent for me? They've sent for me, haven't they?" },
     Line { who: Voice::Victim, about: "shine", temper: Temper::Bargains, text: "You'll get a good price for me now. I'll remember who did my face." },
-    Line { who: Voice::Victim, about: "shine", temper: Temper::Fights, text: "Don't. Don't be kind. Do the other thing." },
+    Line { who: Voice::Victim, about: "shine", temper: Temper::Fights, text: "Don't. Don't be kind. I'd rather have the lye." },
     Line { who: Voice::Victim, about: "shine", temper: Temper::Talks, text: "She used to do that with her sleeve, before visitors. Just there." },
     Line { who: Voice::Victim, about: "shine", temper: Temper::Proud, text: "I knew that it was a mistake. I said so upstairs." },
     Line { who: Voice::Victim, about: "shine", temper: Temper::Numb, text: "There's somebody in the copper. Oh." },
@@ -142,42 +142,42 @@ pub const LINES: &[Line] = &[
     // ---- whoever has the lever: nobody else hears it
     Line { who: Voice::Staff, about: "water", temper: Temper::Any, text: "Next arch. Mind the straps." },
     Line { who: Voice::Staff, about: "water", temper: Temper::Exact, text: "Forty degrees. It was forty on Moonday as well." },
-    Line { who: Voice::Staff, about: "water", temper: Temper::Fond, text: "That's right, turn round for me. Look how the brown comes off you." },
+    Line { who: Voice::Staff, about: "water", temper: Temper::Fond, text: "There goes the brown. You've been carrying that about with you for years." },
     Line { who: Voice::Staff, about: "water", temper: Temper::Sour, text: "It's water. You've seen water." },
     Line { who: Voice::Staff, about: "water", temper: Temper::Soft, text: "I've left it warm. It's all that this tap does." },
-    Line { who: Voice::Staff, about: "water", temper: Temper::Keen, text: "Here it comes! Watch their face when it comes!" },
-    Line { who: Voice::Staff, about: "lye", temper: Temper::Any, text: "Lye. Shut your mouth; and your eyes, if you've lids for it." },
+    Line { who: Voice::Staff, about: "water", temper: Temper::Keen, text: "Here's the cold one! Look how it jumps!" },
+    Line { who: Voice::Staff, about: "lye", temper: Temper::Any, text: "Lye. Shut your eyes, if you've lids for it." },
     Line { who: Voice::Staff, about: "lye", temper: Temper::Exact, text: "One part in six. The number will not be affected." },
     Line { who: Voice::Staff, about: "lye", temper: Temper::Fond, text: "Who painted you? That's three coats. There's somebody quite different under there." },
     Line { who: Voice::Staff, about: "lye", temper: Temper::Sour, text: "It's only till the water comes on." },
     Line { who: Voice::Staff, about: "lye", temper: Temper::Soft, text: "I've thinned it. Don't say that I've thinned it." },
-    Line { who: Voice::Staff, about: "lye", temper: Temper::Keen, text: "This is the one that bubbles!" },
+    Line { who: Voice::Staff, about: "lye", temper: Temper::Keen, text: "This is the one that takes it down to the shell!" },
     Line { who: Voice::Staff, about: "number", temper: Temper::Any, text: "Number stays. Next arch." },
     Line { who: Voice::Staff, about: "number", temper: Temper::Exact, text: "Everything else comes off. That is how one knows that it's the number." },
     Line { who: Voice::Staff, about: "number", temper: Temper::Fond, text: "There. Now one can read it properly." },
     Line { who: Voice::Staff, about: "number", temper: Temper::Sour, text: "It's not meant to come off." },
     Line { who: Voice::Staff, about: "number", temper: Temper::Soft, text: "I know. I know that it doesn't. I try every time." },
-    Line { who: Voice::Staff, about: "number", temper: Temper::Keen, text: "Harder! I want to see if it goes!" },
+    Line { who: Voice::Staff, about: "number", temper: Temper::Keen, text: "Scrub it again! I want to see if the number goes!" },
     Line { who: Voice::Staff, about: "polish", temper: Temper::Any, text: "Wax. Keep your face to the light." },
     Line { who: Voice::Staff, about: "polish", temper: Temper::Exact, text: "For the window. One coat, and buffed." },
-    Line { who: Voice::Staff, about: "polish", temper: Temper::Fond, text: "Look at you. Look at you! One would take you home." },
+    Line { who: Voice::Staff, about: "polish", temper: Temper::Fond, text: "Look at you. They'd put you in the front window, with a lamp." },
     Line { who: Voice::Staff, about: "polish", temper: Temper::Sour, text: "Don't get used to it." },
     Line { who: Voice::Staff, about: "polish", temper: Temper::Soft, text: "There. That's all that it is, this one. It's only this." },
     Line { who: Voice::Staff, about: "polish", temper: Temper::Keen, text: "I can see myself in its forehead!" },
-    Line { who: Voice::Staff, about: "sold", temper: Temper::Any, text: "Paid for. Hands off the front." },
+    Line { who: Voice::Staff, about: "sold", temper: Temper::Any, text: "Paid for. Don't anybody touch the wax." },
     Line { who: Voice::Staff, about: "sold", temper: Temper::Exact, text: "Paid in full. No returns once it has been waxed." },
-    Line { who: Voice::Staff, about: "sold", temper: Temper::Fond, text: "Somebody has paid for you. I told them to let you dry first." },
+    Line { who: Voice::Staff, about: "sold", temper: Temper::Fond, text: "You're sold. I said that you have to dry first, or the wax spots." },
     Line { who: Voice::Staff, about: "sold", temper: Temper::Sour, text: "That's you out of here. They all come back." },
     Line { who: Voice::Staff, about: "sold", temper: Temper::Soft, text: "Somebody's bought you. Go. Don't look at the others. Just go." },
-    Line { who: Voice::Staff, about: "sold", temper: Temper::Keen, text: "All shiny! And nobody's even had a go at it yet!" },
+    Line { who: Voice::Staff, about: "sold", temper: Temper::Keen, text: "All shiny! And not one scratch on it yet!" },
     Line { who: Voice::Staff, about: "gills", temper: Temper::Soft, text: "I come in here because nobody can hear me in here. I can say anything. I never know what." },
     Line { who: Voice::Staff, about: "gills", temper: Temper::Soft, text: "After the fifth one they dry you, and that's all. I promise you that. There's nothing else in here." },
     Line { who: Voice::Staff, about: "gills", temper: Temper::Soft, text: "What were you called? Say it, nobody can hear. I'll keep it till tonight." },
-    Line { who: Voice::Staff, about: "gills", temper: Temper::Soft, text: "It won't touch you if you hold still. It only wants what's loose." },
+    Line { who: Voice::Staff, about: "gills", temper: Temper::Soft, text: "The bird doesn't mind you if you hold still. It only goes for what's loose." },
     // ---- and whoever hangs at the gate and looks in
     Line { who: Voice::Watcher, about: "next", temper: Temper::Any, text: "Is that what comes out at the other end? It looks like a different one." },
     Line { who: Voice::Watcher, about: "next", temper: Temper::Pleads, text: "Was it bad? Say something. Was it bad?" },
-    Line { who: Voice::Watcher, about: "next", temper: Temper::Talks, text: "That's a nice colour. I'd not have thought that that was under there." },
+    Line { who: Voice::Watcher, about: "next", temper: Temper::Talks, text: "Look, it's blue. One would never have thought it. It was as brown as I am." },
     Line { who: Voice::Watcher, about: "next", temper: Temper::Warns, text: "It shuts its eyes too late. One has to do it when the light comes on." },
     Line { who: Voice::Watcher, about: "next", temper: Temper::Numb, text: "It went in brown." },
 ];
@@ -493,25 +493,23 @@ fn pails(k: &mut Bench, s: &Spec, z: &Dress) {
     }
 }
 
-/// What comes off people in there: a paper label, a ribbon, a plaster, a flake of paint; and what stands on them while the lye is at work.
+/// What comes off people in there: a paper label, a ribbon, a plaster, a flake of paint; and the paint, where the lye has been at work.
 const BIT: [&str; 4] = ["bit.label", "bit.ribbon", "bit.plaster", "bit.flake"];
-const FOAM: [&str; 10] = ["foam0", "foam1", "foam2", "foam3", "foam4", "foam5", "foam6", "foam7", "foam8", "foam9"];
+const SCALE: [&str; 10] = ["scale0", "scale1", "scale2", "scale3", "scale4", "scale5", "scale6", "scale7", "scale8", "scale9"];
 fn bits(k: &mut Bench, s: &Spec) {
     let paper = S::SHELL.into(S::BONE.ramp, 0.2, 6.0).run(0.0).polish(0.1);
     k.part(BIT[0], [-1.7, 0.40, -0.9], |k| { k.cube([0.0; 3], [0.19, 0.012, 0.125], paper).draw(F::Ends, |t, _| t.write(0, 0, "7", 1, [40, 32, 30, 255])); });
     k.part(BIT[1], [-1.4, 0.40, -0.9], |k| { k.cube_r([0.0, 0.0, 0.0], [0.26, 0.010, 0.045], [0.0, 0.0, 14.0], S::ENAMEL_RED.lit(1.5).polish(0.6).rust(0.0, 4.0)); k.cube_r([0.20, 0.0, 0.0], [0.17, 0.010, 0.045], [0.0, 0.0, -30.0], S::ENAMEL_RED.lit(1.3).polish(0.6).rust(0.0, 4.0)); });
     k.part(BIT[2], [-1.1, 0.40, -0.9], |k| { k.cube([0.0; 3], [0.24, 0.010, 0.075], S::HIDE.lit(2.1)); k.cube([0.0, 0.008, 0.0], [0.08, 0.008, 0.06], paper); });
     k.part(BIT[3], [-0.8, 0.40, -0.9], |k| { k.plate([0.0; 3], &[[-0.07, -0.05], [0.06, -0.07], [0.09, 0.02], [0.01, 0.08], [-0.09, 0.04]], 0.014, S::SHELL); });
-    let froth = S::SHELL.lit(1.04).run(0.0).polish(0.75).rust(0.0, 4.0).grain(0.5).dyed(if s.house == 1 { 0xBFD8E4 } else { 0xE4E6BC }, 0.6);
-    for (i, f) in FOAM.into_iter().enumerate() {
+    // ---- old paint, as it comes away when lye has been at it: like bark, and its edges curl
+    let old = S::SHELL.dyed(if s.house == 1 { 0x5E676C } else { 0x74603F }, 0.9).lit(0.82).run(0.25).polish(0.15).rust(0.12, 9.0);
+    for (i, f) in SCALE.into_iter().enumerate() {
         k.part(f, [0.40 + 0.11 * i as f32, 0.40, -0.9], |k| {
-            for n in 0..7usize {
-                let a = (i * 7 + n * 5) as f32 * 0.9;
-                let r = [0.052f32, 0.044, 0.036, 0.040, 0.030, 0.026, 0.033][n];
-                let far = [0.0f32, 0.055, 0.070, 0.085, 0.075, 0.105, 0.045][n];
-                let c = [a.cos() * far, a.sin() * far * 0.75 - 0.01 * n as f32, -0.010 * (n % 3) as f32];
-                k.lathe([c[0], c[1] - r, c[2]], [0.0, 1.0, 0.0], &[[r * 0.45, 0.0], [r, r * 0.6], [r * 0.9, r * 1.35], [0.0, r * 1.9]], 5, froth);
-            }
+            let w = 1.25 + 0.18 * (i % 4) as f32;
+            k.plate([0.0; 3], &[[-0.050 * w, -0.110], [0.030, -0.130], [0.055 * w, -0.015], [0.030, 0.095], [-0.045 * w, 0.070]], 0.008, old);
+            k.cube_r([0.012, 0.112, -0.030], [0.070 * w, 0.080, 0.007], [-50.0, 0.0, 9.0], old.lit(1.35));
+            k.cube_r([-0.018, -0.142, -0.020], [0.060 * w, 0.055, 0.007], [42.0, 0.0, -7.0], old.lit(0.75));
         });
     }
 }
@@ -520,14 +518,14 @@ fn bits(k: &mut Bench, s: &Spec) {
 
 /// Its parts, by number.
 #[derive(Clone, Copy)]
-struct Parts { finger: [Id; 5], beak: [[Id; 2]; 5], strap: [[Id; 5]; 5], end: [[Id; 5]; 5], bar: [usize; 5], fire: usize, coil: usize, coils: Id, bell: Id, water: Id, heat: Id, main: Id, bird: usize, cord: usize, neck: Id, glim: usize, bag: Id, tool: [Id; 2], you: Id, near: Id, bit: [Id; 4], foam: [Id; 10] }
+struct Parts { finger: [Id; 5], beak: [[Id; 2]; 5], strap: [[Id; 5]; 5], end: [[Id; 5]; 5], bar: [usize; 5], fire: usize, coil: usize, coils: Id, bell: Id, water: Id, heat: Id, main: Id, bird: usize, cord: usize, neck: Id, glim: usize, bag: Id, tool: [Id; 2], you: Id, near: Id, bit: [Id; 4], scale: [Id; 10] }
 impl Parts {
     fn of(rig: &Rig) -> Parts {
         let b = |n: &str| rig.bone(n);
         let l = |n: &str| { let b = rig.bone(n); rig.lamps.iter().position(|l| l.bone == b).unwrap_or(0) };
         Parts {
             finger: FINGER.map(b), beak: BEAK.map(|v| v.map(b)), strap: HANGS.map(|v| v.map(b)), end: ENDS.map(|v| v.map(b)), bar: BARS.map(l), fire: l("fire"), coil: l("coils"), coils: b("coils"), bell: b("bell"), water: b("water"), heat: b("heat"), main: b("main.0"),
-            bird: rig.arm("heron"), cord: rig.cord("heron"), neck: b("heron.0"), glim: l("heron.tool"), bag: b("heron.bag"), tool: TOOL.map(b), you: b("you"), near: b("you.near"), bit: BIT.map(b), foam: FOAM.map(b),
+            bird: rig.arm("heron"), cord: rig.cord("heron"), neck: b("heron.0"), glim: l("heron.tool"), bag: b("heron.bag"), tool: TOOL.map(b), you: b("you"), near: b("you.near"), bit: BIT.map(b), scale: SCALE.map(b),
         }
     }
 }
@@ -563,7 +561,7 @@ fn habit(rig: &Rig, sp: &Spec, p: &mut Pose, n: &Now) {
     let near = since(n.clocks.near.max(n.clocks.stare), 0.8, 1.6) * own;
     if n.t.is_none() {
         p.grow[rig.bone("dock.frame") as usize] = Vec3::splat(GONE);
-        for b in q.bit.into_iter().chain(q.foam) { p.grow[b as usize] = Vec3::splat(GONE); }
+        for b in q.bit.into_iter().chain(q.scale) { p.grow[b as usize] = Vec3::splat(GONE); }
     }
     // ---- it breathes: a wave from the first finger to the last, four beats of the house to a breath; and stops when somebody comes
     let still = 1.0 - 0.85 * near;
@@ -963,7 +961,7 @@ impl Trip<'_> {
 
     fn begins(&mut self, s: &mut Score) {
         let q = self.q;
-        for b in q.bit.into_iter().chain(q.foam) { s.set(b, Dof::Size, -1.0); }
+        for b in q.bit.into_iter().chain(q.scale) { s.set(b, Dof::Size, -1.0); }
         for l in q.bar.into_iter().chain([q.coil]) { s.mine_lamp(l); }
         for (i, l) in q.bar.into_iter().enumerate() { s.lamp(l, 0.0, 0.01, 0.42); let v = 0.30 + 0.05 * (i % 2) as f32; s.lamp(l, 0.4, 1.2, v); }
         s.lamp(q.coil, 0.0, 0.01, 0.10);
@@ -1142,7 +1140,7 @@ impl Trip<'_> {
         if !w.warm { s.cue(t0 + 0.05, What::Hurt(0.10 + 0.10 * c)); }
         if w.face { self.flinches(s, t0 + 0.08, long); }
     }
-    /// It is in their eyes. They shut them, turn their face away as far as it goes, draw their knees up; and look about again when it is over.
+    /// It is in their eyes. They shut them, turn their face away as far as it goes; and look about again when it is over.
     fn flinches(&mut self, s: &mut Score, t: f32, long: f32) {
         if !self.wakes { return; }
         shuts(s, t, long + 0.15, 0.02);
@@ -1152,8 +1150,6 @@ impl Trip<'_> {
         s.lips(0, t + long + 0.1, 0.15, Some(0.45));
         s.lips(0, t + long + 0.7, 0.3, Some(0.0));
         s.lips(0, t + long + 1.1, 0.0, None);
-        let up = s.dice.range(0.10, 0.24) * (0.5 + 0.6 * self.j.fight);
-        for (n, l) in self.loops.into_iter().enumerate() { let d = 0.05 * n as f32; s.go(l, Dof::Y, t + d, 0.20, up, Ease::Out); s.go(l, Dof::Z, t + d, 0.20, -up * 0.5, Ease::Out); s.go(l, Dof::Y, t + long + d, 0.6, 0.0, Ease::Soft); s.go(l, Dof::Z, t + long + d, 0.6, 0.0, Ease::Soft); }
         for h in 0..2 { s.fist(0, h, t, 0.12, Some(1.0)); s.fist(0, h, t + long + 0.2, 0.5, Some(0.15)); s.fist(0, h, t + long + 1.2, 0.0, None); }
         s.fight(0, t, 0.1, (self.j.fight + 0.35).min(1.0));
         s.fight(0, t + long + 0.4, 0.5, self.j.fight);
@@ -1294,17 +1290,18 @@ impl Trip<'_> {
         self.bird = h;
         t
     }
-    /// Froth where it has been; it grows, and slides.
-    fn froths(&mut self, s: &mut Score, j: J, at: P3, t: f32, large: f32) {
-        let Some(b) = self.q.foam.get(self.stands.len()).copied() else { return };
-        let at = self.on(j, at);
-        let y = s.dice.range(-0.6, 0.6);
+    /// Where it has been the paint comes away: it lifts, and curls, and hangs on by an edge.
+    fn lifts(&mut self, s: &mut Score, j: J, at: P3, t: f32, large: f32) {
+        let Some(b) = self.q.scale.get(self.stands.len()).copied() else { return };
+        let at = self.on(j, at) + Vec3::new(0.0, 0.0, -0.004);
+        let y = s.dice.range(-0.8, 0.8);
         s.rides(self.rig, b, 0.0, 0.0, Spot::Limb(j, at), Quat::from_rotation_z(y), Ease::Line, [0.0; 3]);
-        s.go(b, Dof::Size, t, 0.7, -0.55 + 0.35 * large, Ease::Out);
-        s.go(b, Dof::Size, t + 0.7, 3.5, -0.15 + 0.50 * large, Ease::Soft);
-        // (it sinks a little, of its own weight)
-        let low = at + Vec3::new(0.0, if raised(j) { 0.035 } else { -0.05 }, -0.012) * self.k;
-        s.rides(self.rig, b, t + 0.8, 5.0, Spot::Limb(j, low), Quat::from_rotation_z(y * 0.4), Ease::Soft, [0.0; 3]);
+        s.go(b, Dof::Size, t, 0.5, -0.35 + 0.35 * large, Ease::Out);
+        s.go(b, Dof::Size, t + 0.7, 3.5, -0.15 + 0.45 * large, Ease::Soft);
+        // (it has let go of them on one side)
+        let low = at + Vec3::new(0.0, if raised(j) { 0.020 } else { -0.025 }, -0.030) * self.k;
+        s.rides(self.rig, b, t + 0.8, 4.5, Spot::Limb(j, low), Quat::from_rotation_z(y * 0.8) * Quat::from_rotation_x(if raised(j) { 0.7 } else { -0.7 }), Ease::Soft, [0.0; 3]);
+        s.sound(t + 1.0 + y.abs(), "arm.mill.rustle", Spot::Limb(j, at), 0.18, 0.8);
         self.stands.push((b, j, low));
     }
     /// The water takes it: down over them, and off.
@@ -1490,7 +1487,7 @@ impl Trip<'_> {
         let brush = self.q.tool[0];
         let wet = Spot::On(brush, Vec3::new(0.0, -HANDLE, 0.0));
         takes_up(s, self.rig, &self.q, &mut h, 0, 0.95);
-        s.fx(h.t - 0.3, 1.6, Fx::Coolant, wet, [0.0, -1.0, 0.0], 0.10);
+        s.fx(h.t - 0.3, 1.6, Fx::Oil, wet, [0.0, -1.0, 0.0], 0.10);
         self.bird = h;
         self.after(h.t - 0.6, wet);
         if self.wakes { s.say(h.t - 0.2, Voice::Victim, "smell"); }
@@ -1508,16 +1505,16 @@ impl Trip<'_> {
             let way = self.beside(s, j);
             let t = self.brushes(s, 0, j, a, b, way, strokes, one);
             let mid = [0, 1, 2].map(|i| a[i] * 0.45 + b[i] * 0.55);
-            self.froths(s, j, mid, t + one * 0.7, if raised(j) { s.dice.clone().range(0.1, 0.45) } else { s.dice.clone().range(0.4, 0.9) });
-            s.fx(t, one * strokes as f32, Fx::Coolant, wet, [0.0, -1.0, -0.2], 0.16);
+            self.lifts(s, j, mid, t + one * 0.7, if raised(j) { s.dice.clone().range(0.1, 0.45) } else { s.dice.clone().range(0.4, 0.9) });
+            s.fx(t, one * strokes as f32, Fx::Oil, wet, [0.0, -1.0, -0.2], 0.16);
             s.fx(t + one, 2.2, Fx::Steam, Spot::Limb(j, self.on(j, mid)), [0.0, 0.8, -0.4], 0.14);
             s.cue(t + 0.1, What::Hurt(0.05 + 0.05 * c));
             // (whatever is done further down they would have to look down their own front for)
             if n == 0 { let at = if rank(j) == 0 { Spot::limb(J::Neck, [0.10, -0.06, -0.60]) } else { wet }; self.after(t, at); }
             if self.wakes {
                 for h in 0..2 { s.fist(0, h, t, 0.15, Some(0.9)); s.fist(0, h, t + one + 0.3, 0.4, Some(0.2)); }
-                // ---- a knee comes up against it: it waits until that is over, and begins there again
-                if n > 0 && s.dice.chance(0.10 + 0.40 * self.j.fight) && self.j.has & (Part::LegL.bit() | Part::LegR.bit()) != 0 { self.kicks(s); }
+                // ---- they try to get away from it: it waits until that is over, and begins there again
+                if n > 0 && s.dice.chance(0.10 + 0.40 * self.j.fight) { self.wrenches(s); }
             }
         }
         if !first && self.face { self.lye_in_the_face(s, wet); }
@@ -1597,28 +1594,25 @@ impl Trip<'_> {
         let one = 0.42 + 0.35 * c;
         let t = self.brushes(s, 0, J::Neck, face([-0.10, 0.045, -0.03]), face([0.10, 0.045, -0.03]), d, if c > 0.5 { 3 } else { 1 }, one);
         self.after(t - 0.2, Spot::limb(J::Neck, [0.0, 0.14, -0.70]));
-        self.froths(s, J::Face, [-0.085, 0.075, -0.030], t + 0.3, 0.0);
-        self.froths(s, J::Face, [0.095, 0.060, -0.030], t + 0.5, 0.0);
+        s.fx(t + 0.2, 1.6, Fx::Water, Spot::limb(J::Neck, [0.0, 0.10, -0.24]), [0.0, -1.0, -0.2], 0.10);
         s.cue(t + 0.2, What::Hurt(0.12 + 0.15 * c));
         s.fight(0, t, 0.1, (self.j.fight + 0.4).min(1.0));
         s.fight(0, t + 1.8, 0.6, self.j.fight);
         if self.wakes { s.lips(0, t, 0.05, Some(0.0)); s.lips(0, t + 2.4, 0.2, Some(0.5)); s.lips(0, t + 3.2, 0.3, Some(0.0)); s.lips(0, t + 3.6, 0.0, None); }
     }
-    /// One of their knees comes up as far as the strap at the ankle lets it, and strikes the brush away. It is not cross about it.
-    fn kicks(&mut self, s: &mut Score) {
+    /// They throw all of their weight into the hanger: it swings out with them, and the brush goes past. It is not cross about it. It waits until they hang still.
+    fn wrenches(&mut self, s: &mut Score) {
         let t = self.bird.t;
-        let n = if self.j.has & Part::LegL.bit() == 0 { 1 } else if self.j.has & Part::LegR.bit() == 0 { 0 } else { s.dice.below(2) };
-        let l = self.loops[n];
-        for (d, v) in [(Dof::Y, 0.34f32), (Dof::Z, -0.42)] { s.go(l, d, t, 0.15, v, Ease::Hit); s.go(l, d, t + 0.45, 0.8, 0.0, Ease::Soft); }
-        s.sound(t + 0.14, "arm.mill.chain", Spot::On(l, Vec3::ZERO), 0.7, 1.1);
-        s.sound(t + 0.15, "arm.mill.knock", Spot::limb(J::Seat, [0.0, -0.2, -0.5]), 0.5, 0.9);
-        self.swings(s, t + 0.2, 6.0);
+        s.fight(0, t - 0.05, 0.10, 1.0);
+        s.fight(0, t + 0.7, 0.7, self.j.fight);
+        self.swings(s, t + 0.16, 13.0);
+        s.sound(t + 0.10, "arm.mill.chain", Spot::On(self.frame, Vec3::ZERO), 0.8, 1.1);
+        s.sound(t + 0.18, "arm.mill.strain", Spot::On(self.frame, Vec3::ZERO), 0.5, 0.9);
         let mut h = self.bird;
         h.t = t + 0.13;
         let was = s.told(&h);
-        s.to(&mut h, was.off([0.30, -0.25, -0.30]), 0.16, Ease::Out);
-        s.shake(&h, 0.8, 0.03, 9.0);
-        let w = 0.5 + 0.7 * self.c;
+        s.to(&mut h, was.off([0.34, -0.10, -0.38]), 0.18, Ease::Out);
+        let w = 1.3 + 0.9 * self.c;
         s.wait(&mut h, w);
         self.bird = h;
     }
