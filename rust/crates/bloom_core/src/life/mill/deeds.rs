@@ -114,7 +114,7 @@ impl Society {
             let much = if go.hurts.is_empty() { hurts(d) } else { said }.min(1.0);
             if much > 0.02 {
                 self.has_it_done(l, victim, make, hand, cruel, much);
-                if self.p(victim).wakeful() { self.people[victim as usize].mood.add("pain", 0.6 * much); }
+                if self.p(victim).wakeful() { let p = &mut self.people[victim as usize].mood.pain; *p = (*p + 0.55 * much * (1.0 - *p)).clamp(0.0, 1.0); }
             }
         }
         // (somebody may have had an arm of theirs in the meantime)

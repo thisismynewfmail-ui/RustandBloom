@@ -140,7 +140,9 @@ mod tests {
             assert!([t.cruel, t.slow, t.show, t.care].iter().all(|v| (-10..=10).contains(v)));
         }
         for m in station::ALL.iter().filter(|m| m.sort == station::Sort::Station) {
-            for o in m.options { assert!(TASTES.iter().any(|t| t.make == m.id && t.option == o.id), "nobody has thought about {} at {}", o.id, m.id); }
+            // (what every machine can do that has a throat, nobody who works there ever asks of it: it is for whoever puts a head into one)
+            let every = |id: &str| m.id == "copyist" && station::throat::SHARED.iter().any(|c| c.id == id);
+            for o in m.options.iter().filter(|o| !every(o.id)) { assert!(TASTES.iter().any(|t| t.make == m.id && t.option == o.id), "nobody has thought about {} at {}", o.id, m.id); }
         }
         assert_eq!(taste("undoer.b", "quick").slow, -6);
     }

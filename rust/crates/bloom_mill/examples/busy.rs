@@ -82,6 +82,15 @@ fn main() {
             println!("   {:10} {:3.0}%  {:3} jobs  waits {:4.0} s, at the most {:4}   {}", p.id, at[s] as f32 * 100.0 / (HALF / STEP) as f32, n, mean, w.iter().max().unwrap_or(&0), y.iter().take(3).map(|(k, n)| format!("{k} {:.0}%", **n as f32 * 100.0 / (HALF / STEP) as f32)).collect::<Vec<_>>().join(", "));
         }
         let kept = |s: &str| t.g.find(s).map_or(0, |s| t.w.flow.kept(s).count());
+        let mut want: std::collections::BTreeMap<String, u32> = Default::default();
+        for x in t.w.flow.toks.iter().filter(|x| x.c.0.framed && !matches!(x.at, bloom_mill::flow::Where::In(_))) {
+            let to = x.to.map_or("nowhere yet".to_string(), |s| format!("to {}", t.g.posts[s as usize].id));
+            *want.entry(format!("{} {:?} {}{to}, wants {:?}", if x.c.0.some { "somebody" } else { "nobody" }, x.c.0.letter, if x.c.0.begun { "" } else { "not begun, " }, t.w.next_for(&x.c.0))).or_default() += 1;
+        }
+        for id in ["vault", "pegs", "stacker"] { for (_, x) in t.w.flow.kept(t.g.st(id)) { *want.entry(format!("kept at {id}: letter {:?}, wants {:?}", x.c.0.letter, x.c.0.errand)).or_default() += 1; } }
+        for x in t.w.flow.toks.iter().filter(|x| x.c.0.what == What::Head && matches!(x.at, bloom_mill::flow::Where::On(_))) { *want.entry(format!("head {:?} {:?}, to {:?}, wants {:?}", x.c.0.letter, x.c.0.errand, x.to.map(|s| t.g.posts[s as usize].id), t.w.next_for(&x.c.0))).or_default() += 1; }
+        if std::env::var("WANT").is_ok() { for (k, n) in &want { println!("   {n:3} {k}"); } }
+        println!("   heads on the ring {}", t.w.flow.toks.iter().filter(|x| x.c.0.what == What::Head && matches!(x.at, bloom_mill::flow::Where::On(_))).count());
         println!("   wall {}, pegs {}, stack {}, heap {}, crop {}, bath {}, yard {}, wheel {}", kept("vault"), kept("pegs"), kept("stacker"), kept("magnet"), kept("hopper"), kept("furnace"), kept("yard"), kept("hang"));
     }
 }

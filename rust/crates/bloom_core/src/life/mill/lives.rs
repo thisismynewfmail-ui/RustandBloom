@@ -62,6 +62,7 @@ fn hangs_at(s: &mut Society, l: Place, way: u8, um: u32, id: Id, by: Id) {
     m.works.flow.put_at(tok, way, um);
     m.lots.push(Ticket { no, who: id, name, by, when: now, paid: 20.0, ..Default::default() });
     s.people[id as usize].droid.as_deref_mut().expect("made").berth = Berth::Line(key(l), tok);
+    s.works.mills.at_mut(l).expect("a works").inside_mut(id, now);
 }
 fn somebody(s: &mut Society, town: u16, c: Class) -> Id {
     let (at, culture) = (s.middle(town), s.land.towns[town as usize].culture);
@@ -293,6 +294,9 @@ pub fn in_there(s: Society, l: Place, at: &str) -> Stage {
     let gen = Generator { map: s.land.map.clone(), over: Some(s.land.clone()) };
     for cx in (lot.stand.x >> 5) - 1..=((lot.stand.x + w) >> 5) + 1 { for cz in (lot.stand.z >> 5) - 1..=((lot.stand.z + d) >> 5) + 1 { store.insert(gen.column(cx, cz)); } }
     let mut st = Stage::new(s, store);
+    // (whoever is given something, or somebody, has to be there to take it)
+    let t = st.soc.clock.t;
+    (st.me().died, st.me().born) = (None, t - 30.0 * 48.0 * DAY);
     let (stand, face, _) = st.soc.lever_of(l, at).expect("there is such a station");
     let to = st.step_off(stand + (stand - face).with_y(0.0).normalize() * 2.5, 3, |q| (q - stand).length() + 9.0 * (q.y - stand.y).abs()).unwrap_or(stand);
     (st.you.here, st.you.pos, st.you.eye) = (true, to, to + Vec3::Y * 1.62);
@@ -354,12 +358,15 @@ fn they_are_at_their_levers() {
     for _ in 0..240 { st.tick(1.0 / 12.0); }
     let floor = st.floor_there(y, st.you.pos);
     assert_eq!(floor, -14);
+    let g = st.soc.works.mills.plans.get(&y).expect("a plan").clone();
     let mut seen = 0;
     for (id, post) in &crew {
-        let Some(at) = st.soc.lever_of(y, post).map(|x| x.0) else { continue };
+        // (whoever has gone to lend a hand has another lever before them just now)
+        let now = st.soc.works.mills.at(y).and_then(|m| m.hand(*id)?.at).map_or(post.as_str(), |s| g.posts[s as usize].id);
+        let Some(at) = st.soc.lever_of(y, now).map(|x| x.0) else { continue };
         let Some(a) = st.get(*id) else { continue };
         let far = (a.pos - at).length();
-        eprintln!("{:<10} at {post:<8} {far:.1} m from it, {:?}, {:?}", st.soc.p(*id).given, a.stance, a.act);
+        eprintln!("{:<10} at {now:<8} {far:.1} m from it, {:?}, {:?}", st.soc.p(*id).given, a.stance, a.act);
         if st.floor_there(y, at) == floor { assert!(far < 16.0 && (a.pos.y - at.y).abs() < 1.2, "{} is not on the floor", st.soc.p(*id).given); seen += 1; }
     }
     assert!(seen >= 2, "there is nobody at the levers of that floor");
@@ -561,6 +568,8 @@ fn a_fortnight_over_the_counter() {
     let from = s.clock.t;
     while s.clock.t < from + 14.0 * DAY { let t = s.clock.t + 30.0; s.advance(t); }
     let (mut signed, mut why, mut back, mut late, mut new) = (0, std::collections::BTreeMap::<String, usize>::new(), 0, 0, 0);
+    // (there are more works than towns that anybody lives in yet)
+    let works = s.works.mills.all.iter().filter(|(l, _)| s.mortals(l.0 as usize).next().is_some()).count();
     for (l, m) in &s.works.mills.all {
         for t in m.lots.iter().filter(|t| t.by > 1 && t.when > from) {
             let q = s.p(t.by);
@@ -572,9 +581,8 @@ fn a_fortnight_over_the_counter() {
         late += s.mortals(l.0 as usize).filter(|i| s.p(*i).journal.iter().any(|n| n.when > from && n.text.contains("It was too late"))).count();
         new += s.towns[l.0 as usize].folk.iter().filter(|i| s.p(**i).journal.iter().any(|n| n.when > from && n.text.contains("There was one before me"))).count();
     }
-    let works = s.works.mills.all.len();
     eprintln!("{works} works in a fortnight: {signed} given up, {new} of them for a new one, {back} had back, {late} too late; {why:?}");
-    assert!(signed >= works / 2, "hardly anybody comes");
+    assert!(signed >= 2 * works, "hardly anybody comes");
     assert!((signed as f32) < 9.0 * works as f32, "there will be nobody left to give up");
     assert!(new > 0 && why.len() >= 3);
     in_order(&s);

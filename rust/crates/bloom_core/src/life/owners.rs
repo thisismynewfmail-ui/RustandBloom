@@ -191,7 +191,8 @@ impl Society {
             Aim::Fill if self.p(w.whom).class() >= 3 && self.house_in(town, true).is_some_and(|l| self.bench_of(l).is_some()) => self.house_in(town, true),
             Aim::Fill => { let q = self.p(w.whom); self.best_buy(&self.both_in(town), q.droid.as_deref()?, w.seat?, self.spare(self.purse(w.whom)).max(1.0), q.class()).map(|c| c.0) }
             // (what can stand in a window again goes to the works. They give no more for it, but one need not look)
-            Aim::Sell if self.p(w.whom).droid.as_ref().is_some_and(|d| d.health() > 0.62) => self.house_in(town, true).or_else(|| self.house_in(town, false)),
+            // (as long as the scrap works is at full stretch it pays more than they do)
+            Aim::Sell if self.p(w.whom).droid.as_ref().is_some_and(|d| d.health() > 0.62) && !self.house_in(town, false).is_some_and(|l| self.works.mills.at_full_stretch(l, self.clock.t)) => self.house_in(town, true).or_else(|| self.house_in(town, false)),
             Aim::Swap | Aim::Sell | Aim::Hawk => self.house_in(town, false),
             Aim::Buy => {
                 let purse = self.spare(Purse::Of(id));

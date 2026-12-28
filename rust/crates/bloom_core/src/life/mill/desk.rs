@@ -9,7 +9,7 @@
 use super::victims::{called, clip, Inside, Word};
 use super::{Id, It, Mill, Order, Place, Step, Ticket};
 use crate::civ::arch::RECYCLER;
-use crate::droid::{Droid, Seat};
+use crate::droid::{Berth, Droid, Seat};
 use super::talk::{over_the_counter, pick, Known};
 use super::words::{BROUGHT, OWNERS};
 use crate::anim::clip::Act;
@@ -357,6 +357,7 @@ impl Society {
         let last = t.steps.last();
         let when = last.map_or(t.when, |s| s.0);
         let found = |still: Still, state: String, costs: Option<f32>| Found { lot: t.no, who: t.who, name: t.name.clone(), still, state, when, costs };
+        if t.who == 0 { return found(Still::Ended, last.map_or(String::new(), |s| super::slips::step_text(&s.1)), None); }
         if !q.alive() { return found(Still::Ended, q.cause.clone(), None); }
         let Some(d) = q.droid.as_deref() else { return found(Still::Ended, String::new(), None) };
         let left = what_is_left(d);
@@ -367,7 +368,7 @@ impl Society {
         if m.gate.iter().any(|a| a.who == t.who) { return found(Still::Hangs, format!("{left}; in the hall, before the scales"), costs); }
         let Some(tok) = m.token_of(t.who) else {
             // (on the shelves, where anybody can see them; or gone out by the door)
-            return if self.on_the_shelves(l).contains(&t.who) || d.firm == Some(l) && d.price.is_some() { found(Still::Kept, format!("{left}; in the Store"), self.head_price(l, t.who).or(d.price)) } else { found(Still::Went, match last { Some((_, Step::Sold(..))) => "sold".into(), Some((_, Step::Fetched(_))) => "had back".into(), _ => "gone".into() }, None) };
+            return if self.on_the_shelves(l).contains(&t.who) || d.firm == Some(l) && d.price.is_some() { found(Still::Kept, format!("{left}; in the Store"), self.head_price(l, t.who).or(d.price)) } else { found(Still::Went, match last { Some((_, Step::Sold(..))) => "sold".into(), Some((_, Step::Fetched(_))) => "had back".into(), Some((_, Step::Sent(to))) => format!("on a lorry, to the scrap works of {}", self.land.history.places.get(to.0 as usize).map_or("another town", |p| p.name.as_str())), _ => "gone".into() }, None) };
         };
         let g = self.works.mills.plans.get(&l);
         let at = m.works.flow.get(tok).map(|t| t.at);
@@ -426,6 +427,7 @@ impl Society {
     /// They stand on the scales again, or are lifted off a shelf, and somebody has their hand out. What each of them makes of that.
     pub(in crate::life) fn is_had_back(&mut self, by: Id, l: Place, who: Id) {
         let now = self.clock.t;
+        self.has_their_things_back(l, who);
         self.is_marked(l, who, by);
         let signed = self.p(who).droid.as_deref().and_then(|d| d.marks.as_deref()).map_or(0, |m| m.by);
         if let Some(t) = self.works.mills.at_mut(l).and_then(|m| m.lots.iter_mut().rev().find(|t| t.who == who)) { t.steps.push((now, Step::Fetched(by))); }
@@ -441,6 +443,14 @@ impl Society {
             b.mood.add("joy", 0.35);
             b.mood.fade_one("shame", 0.4);
         }
+    }
+    /// What was cut out of their pockets lies in the Store, with their number on it. As much of it as nobody has bought yet is put into their hands with them.
+    fn has_their_things_back(&mut self, l: Place, who: Id) {
+        let Some(m) = self.works.mills.at_mut(l) else { return };
+        let Some(lot) = m.page_of(who).map(|t| t.no) else { return };
+        let mut v: Vec<crate::life::item::Stack> = vec![];
+        m.store.retain_mut(|o| match &mut o.it { It::Ware(super::Ware::Goods(x)) if o.lot == lot => { v.append(x); false } _ => true });
+        for s in v { if let Some(s) = self.p_mut(who).bag.add(s) { self.shelve(l, s); } }
     }
     /// And whoever has come too late.
     pub(in crate::life) fn is_too_late(&mut self, by: Id, l: Place, f: &Found) {
@@ -509,6 +519,38 @@ impl Society {
             let much = (0.7 + 0.4 * like).min(1.0);
             self.works.wants.insert(by, Want { aim: Aim::Fetch, whom: who, seat: None, much, coins: 0.0, since: now, tried: 0 });
         }
+    }
+    /// Somebody of the town has thought about it for long enough. As long as the house is fed as it eats it pays over the odds, and that goes round: they put on their hat, tell theirs to put on theirs,
+    /// and are on the way, the two of them, on foot (`now`); and at other times it is written down in their head, and they go when they have a free day. Who, and whom.
+    pub(super) fn the_town_gives_one_up(&mut self, l: Place, at_once: bool, r: &mut Rng) -> Option<(Id, Id)> {
+        let now = self.clock.t;
+        let v: Vec<(Id, Id, f32)> = self.towns.get(l.0 as usize)?.folk.iter().filter_map(|id| {
+            let q = self.p(*id);
+            let d = q.droid.as_deref().filter(|d| q.alive() && d.owner > PLAYER && d.torso.is_some() && d.berth == Berth::Free && d.price.is_none() && d.moves())?;
+            let o = self.p(d.owner);
+            let busy = |i: Id| self.live.contains(&i) || self.is_away(i) || self.works.wants.contains_key(&i) || self.p(i).plight.is_some();
+            if !o.alive() || o.made() || !o.adult(&self.clock) || o.town != l.0 || busy(*id) || busy(d.owner) || q.follows == PLAYER || self.being_seen_to(*id, None) { return None; }
+            let like = o.tie(*id).map_or(0.0, |t| t.like);
+            let poor = (1.0 - o.coins / 50.0).clamp(0.0, 1.0);
+            // (nobody gives up whom they cannot do without; and whoever is soft thinks about it once more)
+            let w = (0.10 + 0.9 * (1.0 - d.health()) + 0.5 * poor + 0.6 * (-like).max(0.0)) * (1.05 - like).clamp(0.05, 1.2) * (1.3 - o.nature().temper.empathy).max(0.15);
+            Some((d.owner, *id, w))
+        }).collect();
+        // (where there are only a few of them left in the town people hold on to them)
+        if v.is_empty() || !r.chance(v.len() as f32 / (v.len() as f32 + 5.0)) { return None; }
+        let w: Vec<f32> = v.iter().map(|x| x.2).collect();
+        let (owner, it, _) = v[r.weighted(&w)];
+        let aim = if self.would_trade(owner, it, 0.65) { Aim::Trade } else { Aim::Sell };
+        self.works.wants.insert(owner, Want { aim, whom: it, seat: None, much: 1.0, coins: 0.0, since: now, tried: 0 });
+        if at_once {
+            if let Some(e) = self.arrange(owner, crate::life::mind::Goal::Refit, "it has been decided") {
+                let from = self.whereabouts(owner);
+                self.drop_errand(owner);
+                self.p_mut(owner).at = from;
+                self.set(owner, e);
+            }
+        }
+        Some((owner, it))
     }
     /// Somebody stands at the counter and has come for somebody. True: it is settled, one way or the other, and what came of it.
     pub(in crate::life) fn comes_for_somebody(&mut self, id: Id, w: Want, l: Place) -> Option<Dealt> {

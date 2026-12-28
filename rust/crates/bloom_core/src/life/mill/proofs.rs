@@ -400,7 +400,7 @@ fn whoever_is_dead_is_dead_once() {
     s.works.mills.been.push((y, s.clock.t + 30.0 * DAY));
     goes_on(&mut s, y, 1.5 * DAY, 10.0);
     let mut n = [0; 3];
-    for t in &mill(&s, y).lots {
+    for t in mill(&s, y).lots.iter().filter(|t| t.who != 0) {
         let q = s.p(t.who);
         let ends = t.steps.iter().filter(|s| matches!(s.1, Step::Ended(_))).count();
         assert!(ends <= 1, "{} has ended {ends} times", q.name());

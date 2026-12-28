@@ -132,7 +132,7 @@ fn a_head_goes_into_a_cup_that_goes_by_empty() {
     let who = somebody(&mut st.soc, l.0, Class::Fembot);
     let at = st.you.pos + Vec3::X * 0.8;
     st.put_android(who, Berth::Free, at);
-    st.on_stage(who);
+    st.put_here(who, at);
     st.strip_part(PLAYER, who, Seat::Torso, Some(5)).expect("off");
     st.lift(PLAYER, who).expect("up");
     let (_, slot) = st.mind_the_hand(0, None);
@@ -172,7 +172,7 @@ fn whoever_has_no_legs_is_hung_in_an_empty_frame() {
     let who = somebody(&mut st.soc, l.0, Class::Nandroid);
     let at = st.you.pos + Vec3::X * 0.8;
     st.put_android(who, Berth::Free, at);
-    st.on_stage(who);
+    st.put_here(who, at);
     for (i, s) in [Seat::LegL, Seat::LegR, Seat::ArmL, Seat::ArmR].into_iter().enumerate() { let _ = st.strip_part(PLAYER, who, s, Some(5 + i)); }
     let frame = { let f = &mut st.soc.works.mills.at_mut(l).expect("a works").works.flow; let t = f.add(Where::Floor, None, Cargo { docket: Docket { what: What::Frame, framed: true, ..Docket::default() }, it: It::Frame }); f.put_at(t, g.tr("loop7.2"), 4_000_000); t };
     assert!(st.of_the_works(l, frame).is_some_and(|t| t.verbs == [Verb::Cling] && t.name == "empty frame"));
@@ -211,6 +211,7 @@ fn what_is_in_a_machine_stays_there_until_it_stands() {
     let tok = comes(&mut st, l, &g, s, It::Part(an_arm(9)), |_| {});
     seconds(&mut st, l, 20.0);
     if mill(&st, l).works.flow.get(tok).is_some_and(|t| t.at == Where::In(s)) && mill(&st, l).works.flow.runs(&g, s as usize) {
+        stands_by(&mut st, l, tok);
         assert!(st.of_the_works(l, tok).is_some_and(|t| t.verbs.is_empty()));
         assert!(matches!(st.takes_it_there(l, tok), Then::Say(t) if t.contains("stopped first")));
     }

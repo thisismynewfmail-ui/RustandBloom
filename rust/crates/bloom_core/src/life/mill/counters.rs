@@ -640,7 +640,7 @@ fn an_objection_is_heard_on_the_right_grounds() {
     let mut won = [[0; 5]; 2];
     let was = (mill(&st, l).clone(), st.soc.clock);
     // (and every one of them is handed a third copy)
-    let again = |st: &mut Stage| { *st.soc.works.mills.at_mut(l).expect("a works") = was.0.clone(); st.soc.clock = was.1; st.me().bag.slots.iter_mut().for_each(|s| *s = None); };
+    let again = |st: &mut Stage| { *st.soc.works.mills.at_mut(l).expect("a works") = was.0.clone(); st.soc.works.mills.desks.objected.clear(); st.soc.clock = was.1; st.me().bag.slots.iter_mut().for_each(|s| *s = None); };
     for (k, signed) in [false, true].into_iter().enumerate() {
         for (i, ground) in GROUNDS.iter().enumerate() {
             for day in 0..30 {

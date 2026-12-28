@@ -160,6 +160,12 @@ impl Mill {
     }
 }
 
+/// Before some of the levers there is a pillar, or a rail, just where one would stand: in which house, at which station, and where one stands instead, in the station's own room.
+const BESIDE: &[(u8, &str, [f32; 2])] = &[
+    (0, "lamps", [-2.5, -1.5]), (0, "graft", [-2.5, -1.5]), (0, "ladle", [-3.0, -1.5]), (0, "unwind", [-2.5, -1.5]), (0, "rebuild", [-2.0, -1.5]), (0, "pegs", [-2.5, -1.5]),
+    (1, "ladle", [-3.0, -1.0]), (1, "rebuild", [-3.0, -1.0]), (1, "pegs", [-2.5, -1.5]),
+];
+
 impl Society {
     /// Does somebody work there, and how much do they like it? Nothing, for anybody else.
     pub(in crate::life) fn relish(&self, id: Id) -> Option<f32> {
@@ -247,6 +253,17 @@ impl Society {
             x.wear_by(r.range(60.0, 220.0) * x.class.tough());
             let _ = self.comes_off(id, 0, Leave::Own, s);
             let _ = self.goes_on(id, 0, Leave::Own, s, Lump::from(x));
+        }
+        // ---- and no two arms of one make: that is how one knows them
+        let make = |x: &Limb| if matches!(x.model().id, "knacker" | "remnant" | "gleaner") { crate::droid::knackers::lent(x) } else { (x.class, x.model) };
+        for _ in 0..12 {
+            let Some(d) = self.p(id).droid.as_deref() else { break };
+            let (Some(a), Some(b)) = (d.limb(Seat::ArmL), d.limb(Seat::ArmR)) else { break };
+            if make(a) != make(b) { break; }
+            let mut x = Limb::new(d.class(), d.head.model, Seat::ArmR, r.next_u64() as u32);
+            x.wear_by(r.range(60.0, 220.0) * x.class.tough());
+            if let Some(old) = self.comes_off(id, 0, Leave::Own, Seat::ArmR) { self.kept_or_not(l, old); }
+            let _ = self.goes_on(id, 0, Leave::Own, Seat::ArmR, Lump::from(x));
         }
         if let Some(d) = self.p_mut(id).droid.as_deref_mut() { d.own = [1.0; 5]; }
         self.works.unfelt.retain(|u| u.id != id);
@@ -453,6 +470,9 @@ impl Society {
         self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0x417E], |s| {
             if staffed { s.the_crew_by_night(l); }
             s.thinks_better_of_it(l);
+            // (one of the town every other day: more there are not)
+            let mut r = Rng::new(hash(s.seed, &[l.0 as i64, l.1 as i64, day, 0x61BD]));
+            if r.chance(0.5) { s.the_town_gives_one_up(l, false, &mut r); }
             s.a_day_in_the_store(l);
         });
     }
@@ -725,12 +745,15 @@ impl Society {
     }
 
     /// Where whoever has the lever of a station stands, where the face is of whoever is in it, and which way one looks from there.
+    /// (`lives::every_lever_can_be_got_at` says where one could stand, if there is a pillar now where somebody stood.)
     pub(in crate::life) fn lever_of(&self, l: Place, post: &str) -> Option<(Vec3, Vec3, f32)> {
         let lot = self.land.towns.get(l.0 as usize)?.lots.get(l.1 as usize)?;
         let h = layout(self.works.mills.at(l)?.house);
         let q = h.machine(post).or_else(|| h.machines.iter().find(|q| q.make == post))?;
         let room = in_the_world(&lot.stand);
-        let (at, face) = (room.transform_point3(q.beside()), room.transform_point3(q.spot([0.0, 1.75, -0.85])));
+        let house = self.works.mills.at(l)?.house;
+        let foot = BESIDE.iter().find(|b| b.0 == house && b.1 == q.id).map_or(q.beside(), |b| q.spot([b.2[0], 0.0, b.2[1]]));
+        let (at, face) = (room.transform_point3(foot), room.transform_point3(q.spot([0.0, 1.75, -0.85])));
         Some((at, face, yaw_of(face - at)))
     }
     /// The station that one of them is at: whichever lever they have, or their own.

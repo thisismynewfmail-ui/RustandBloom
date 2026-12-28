@@ -38,7 +38,8 @@ fn owners() {
         let t = s.clock.t + 30.0;
         s.advance(t);
         let now: BTreeMap<Id, (String, Id)> = s.works.wants.iter().map(|(k, w)| (*k, (aim(w.aim), w.whom))).collect();
-        for (k, w) in &now { if !had.contains_key(k) { *began.entry(w.0.clone()).or_default() += 1; had.insert(*k, (w.0.clone(), w.1, s.clock.t)); } }
+        for (k, w) in &now { if !had.contains_key(k) {
+            if matches!(w.0.as_str(), "Fill" | "Buy" | "Mend" | "Sell" | "Trade") { eprintln!("  {} of {:?} means to {} {}: {:?}; {:.0} coins, class {}, from {:?}, to {:?}", s.p(*k).name(), s.p(*k).town, w.0, s.p(w.1).given, s.works.wants[k].seat, s.p(*k).coins, s.p(*k).class(), s.p(*k).post.map(|p| p.lot), s.where_about_parts(*k)); } *began.entry(w.0.clone()).or_default() += 1; had.insert(*k, (w.0.clone(), w.1, s.clock.t)); } }
         let gone: Vec<Id> = had.keys().copied().filter(|k| !now.contains_key(k)).collect();
         for k in gone {
             let (a, whom, since) = had.remove(&k).expect("just looked");

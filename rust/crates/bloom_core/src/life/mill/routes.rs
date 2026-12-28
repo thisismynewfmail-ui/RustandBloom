@@ -439,6 +439,13 @@ impl Society {
                 return;
             }
         }
+        // ---- the town, by day: it has gone round that they pay over the odds
+        if now % (24 * BEAT) == 0 && (8.6..17.4).contains(&self.clock.hour()) && m.works.dice(k, 0x85) < 0.42 {
+            let mut r = Rng::new(hash(self.seed, &[l.0 as i64, l.1 as i64, now as i64, 0x61BE]));
+            let day = (self.clock.t * 4.0) as i64;
+            self.by_other_dice(&[l.0 as i64, l.1 as i64, day, 0x61BF], |s| { s.the_town_gives_one_up(l, true, &mut r); });
+            return;
+        }
         // ---- what has to be made: one thing or the other every few minutes, if it is not on the list already
         if now % (36 * BEAT) != 0 { return; }
         let heads = m.works.flow.kept(g.st("vault")).count();
@@ -972,6 +979,8 @@ impl Stage {
         if v.is_empty() || free < v.len() { return no(if v.is_empty() { "There is nothing in it." } else { "Your hands are full." }); }
         let name = v.first().map_or(String::new(), |s| s.name());
         let Some(m) = self.soc.works.mills.at_mut(l) else { return no("There is no works here.") };
+        // (whose it was is on the zinc, and the zinc stays on the belt: so it is written down)
+        if let It::Part(x) = &t.c.it { m.is_off(t.c.docket.lot, x); }
         m.works.taken(&g, tok);
         for s in v { let _ = self.soc.p_mut(PLAYER).bag.add(s); }
         self.events.push(Event::Sound { name: "metal", at: self.you.pos + glam::Vec3::Y, loud: 0.5 });

@@ -101,10 +101,12 @@ pub fn pick(from: &[&[Line]], who: Voice, about: &str, temper: Temper, k: &Known
             Some((w, t))
         }).collect()
     };
+    let new = |v: &Vec<(f32, String)>| v.iter().any(|q| !said(&q.1));
     let mut v = good(0.0);
-    // (somebody has to say something, and nobody has written anything for the like of them)
-    if v.is_empty() { v = good(0.1); }
-    if v.is_empty() { return None; }
+    // (somebody has to say something, and nobody has written anything for the like of them; or it has all been said)
+    if !new(&v) { v = good(0.1); }
+    // (then they say nothing. One does not hear the same thing twice in five minutes)
+    if !new(&v) { return None; }
     let w: Vec<f32> = v.iter().map(|q| q.0).collect();
     Some(v.swap_remove(r.weighted(&w)).1)
 }
@@ -148,7 +150,7 @@ impl Ear {
     }
     pub(super) fn keep(&mut self, t: &str) {
         self.said.push_back(t.to_string());
-        if self.said.len() > 40 { self.said.pop_front(); }
+        if self.said.len() > 90 { self.said.pop_front(); }
     }
 }
 /// Somebody says something: who, to whom, what, and how loud.

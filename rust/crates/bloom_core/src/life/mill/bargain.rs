@@ -160,7 +160,8 @@ impl Society {
             (Goods::Part(_), None) => v.push("No number. Whoever it was came off the cart.".into()),
             (Goods::Part(_), Some(t)) => {
                 v.push(came(t));
-                if let (Some(x), Some((when, _))) = (x, t.steps.iter().rev().find(|k| matches!(k.1, Step::Lost(_)))) { v.push(format!("The {} came off {}{}.", x.limb.seat.name(), day(*when), self.by_which(l, t))); }
+                let off = |x: &Lump| t.steps.iter().rev().find(|k| k.1 == Step::Lost(x.limb.seat)).or_else(|| t.steps.iter().rev().find(|k| matches!(k.1, Step::Lost(_))));
+                if let (Some(x), Some((when, _))) = (x, x.and_then(off)) { v.push(format!("The {} came off {}{}.", x.limb.seat.name(), day(*when), self.by_which(l, t))); }
                 v.push(self.what_became_of(l, t));
             }
             (Goods::Somebody(id), Some(t)) => {
@@ -209,6 +210,8 @@ impl Society {
         ["undoer", "pull", "unwind"].into_iter().find(|s| had(s)).and_then(bloom_mill::station::by_id).map_or(String::new(), |m| format!(", in {}", m.name))
     }
     fn what_became_of(&self, l: Place, t: &Ticket) -> String {
+        // (of whoever went before anybody here had heard of them there is what stands on the page)
+        if t.who == 0 { return t.steps.iter().rev().find(|k| matches!(k.1, Step::Ended(_))).map_or(String::new(), |k| format!("There was an end of {} {}.", t.name, super::desk::ago((self.clock.t - k.0) / DAY, self.clock.hour()))); }
         match self.asks_after(l, t.who) {
             Some(f) if f.still == super::desk::Still::Ended => format!("There is an end of {}.", t.name),
             Some(f) => format!("{} is {}.", t.name, f.state),

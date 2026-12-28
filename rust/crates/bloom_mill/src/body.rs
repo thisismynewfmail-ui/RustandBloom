@@ -384,6 +384,8 @@ pub fn boxy(v: &mut Vec<Vert4>, x: Affine3A, s: Vec3, c: [u8; 3]) {
 
 /// Two bones between a root and an end: where the middle joint comes to lie, and where the end does.
 pub fn two(root: Vec3, end: Vec3, a: f32, b: f32, pole: Vec3) -> (Vec3, Vec3) {
+    // (whoever has no arm there reaches for nothing)
+    if a + b < 0.01 { return (root, root); }
     let d = end - root;
     let l = d.length().clamp((a - b).abs() + 0.004, a + b - 0.002);
     let d = d.normalize_or(Vec3::NEG_Y);

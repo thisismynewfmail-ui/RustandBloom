@@ -10,7 +10,7 @@
 //! And if they come out it stays with them ([`Marks`]): a noise, a colour, a hand at the back of the neck.
 
 use super::{Id, Mill, Place};
-use crate::droid::{Change, Class, Droid};
+use crate::droid::{Change, Class, Droid, Seat};
 use crate::life::person::{Deed, Memory, Person};
 use crate::life::society::Society;
 use crate::rng::{hash, hash01, Rng};
@@ -352,6 +352,9 @@ impl Society {
         {
             let q = self.p_mut(id);
             q.mood.fear *= 0.985;
+            // (and it is not so bad any more after a while, but there is always something of it where something has been)
+            let sore = q.droid.as_deref().map_or(0.0, |d| 0.08 * d.lacks().filter(|s| *s != Seat::Torso).count() as f32);
+            q.mood.pain = (q.mood.pain * 0.93).max(q.mood.pain.min(sore));
             q.need.company = (q.need.company + if a.near[0] != 0 || a.near[1] != 0 { 0.01 } else { -0.01 }).clamp(0.0, 1.0);
         }
         let i = self.works.mills.at_mut(l)?.inside_mut(id, now);
@@ -463,6 +466,11 @@ impl Society {
 
     // ------------------------------------------------------------- what they sense
 
+    /// They are so much more afraid; and whoever is nearly beside themselves already comes to the end of it slowly.
+    pub(super) fn frightens(&mut self, id: Id, by: f32) {
+        let f = &mut self.p_mut(id).mood.fear;
+        *f = (*f + 1.3 * by * (1.0 - *f).max(0.0)).clamp(0.0, 1.0);
+    }
     /// They have gone past a switch, and whoever hangs there has seen what is at it.
     pub(in crate::life) fn goes_past(&mut self, l: Place, g: &bloom_mill::flow::Graph, tok: Tok, node: u8) {
         let Some(m) = self.works.mills.at(l) else { return };
@@ -473,7 +481,7 @@ impl Society {
         let Some(st) = name.strip_prefix('@').and_then(|n| g.find(n)) else {
             if name == "foot" {
                 // round over the pit: they have seen the bottom of it, and it was warm
-                self.p_mut(id).mood.add("fear", 0.06);
+                self.frightens(id, 0.06);
                 let c = clip("furnace");
                 if let (Some(m), Some(c)) = (self.works.mills.at_mut(l), c) { m.inside_mut(id, now).seen |= 1 << c; }
             }
@@ -489,9 +497,8 @@ impl Society {
         // somebody they know is in it; or somebody; or nobody, and one sees the thing itself
         let known = who.and_then(|w| self.p(id).tie(w)).map_or(0.0, |t| (t.known * t.like).max(0.0));
         let fright = (0.03 + if who.is_some() { 0.05 } else { 0.0 } + if called { 0.10 } else { 0.0 }) * (0.5 + nerve) / (1.0 + 0.5 * rounds as f32) * if first { 1.6 } else { 1.0 };
-        let q = self.p_mut(id);
-        q.mood.add("fear", fright);
-        if known > 0.05 { q.mood.add("grief", 0.5 * known); }
+        self.frightens(id, fright);
+        if known > 0.05 { self.p_mut(id).mood.add("grief", 0.5 * known); }
         let Some(m) = self.works.mills.at_mut(l) else { return };
         let i = m.inside_mut(id, now);
         i.seen |= 1 << c;
@@ -508,7 +515,7 @@ impl Society {
         let make = g.posts[st as usize].make;
         let before = m.works.flow.posts[st as usize].run.as_ref().and_then(|r| r.toks.iter().find_map(|t| m.works.flow.get(*t).and_then(|t| t.c.who()))).filter(|w| *w != id);
         let nerve = self.p(id).nature().temper.neuro;
-        self.p_mut(id).mood.add("fear", (0.05 + if before.is_some() { 0.08 } else { 0.0 }) * (0.5 + nerve));
+        self.frightens(id, (0.05 + if before.is_some() { 0.08 } else { 0.0 }) * (0.5 + nerve));
         let Some(c) = clip(make) else { return };
         let Some(m) = self.works.mills.at_mut(l) else { return };
         let i = m.inside_mut(id, now);
@@ -523,9 +530,8 @@ impl Society {
         let friends: Vec<Id> = m.minds.iter().filter(|i| i.who != who && (i.friend == who || i.names.contains(&who))).map(|i| i.who).collect();
         for f in friends.into_iter().filter(|f| self.p(*f).wakeful()).collect::<Vec<_>>() {
             let like = self.p(f).tie(who).map_or(0.0, |t| t.like.max(0.0));
-            let q = self.p_mut(f);
-            q.mood.add("grief", 0.12 + 0.4 * like);
-            q.mood.add("fear", 0.08);
+            self.frightens(f, 0.08);
+            self.p_mut(f).mood.add("grief", 0.12 + 0.4 * like);
             let Some(m) = self.works.mills.at_mut(l) else { return };
             let i = m.inside_mut(f, now);
             i.heard = i.heard.saturating_add(1);
@@ -553,13 +559,14 @@ impl Society {
             let i = m.inside_mut(id, now);
             if let Some(c) = clip(make) { i.seen |= 1 << c; }
             if on {
-                i.hope = (i.hope - 0.05 - 0.10 * hurt).max(0.0);
-                i.gone = (i.gone + 0.02 + 0.07 * hurt).min(1.0);
+                // (hope does not go all at once: there is always half of what there was)
+                i.hope *= 1.0 - (0.05 + 0.16 * hurt).min(0.5);
+                i.gone += (0.02 + 0.08 * hurt) * (1.0 - i.gone).max(0.0);
             }
         }
         if !on { return; }
+        self.frightens(id, 0.16 * hurt);
         let q = self.p_mut(id);
-        q.mood.add("fear", 0.10 * hurt);
         // (it is not the thing that one remembers. It is that somebody bent down to see one's face)
         if by != 0 && by != id && cruel > 0.55 {
             q.mood.add("shame", 0.05);

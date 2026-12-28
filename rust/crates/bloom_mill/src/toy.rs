@@ -206,6 +206,7 @@ impl Toy {
             1 => if station::by_id("copyist").is_none() {} else if let Some(k) = pick(self, "vault", &|d| d.on) { set(self, k, Errand::Copy, ["true", "gentle", "knows", "moved", "part"][o as usize % 5]); },
             2 => {
                 // (a trunk and as many limbs as there are)
+                if self.w.flow.toks.iter().any(|t| t.c.0.errand == Errand::Rebuild) { return; }
                 let Some(t) = pick(self, "pegs", &|d| d.what == What::Trunk) else { return };
                 let Some(h) = pick(self, "vault", &|_| true) else { return };
                 set(self, t, Errand::Rebuild, "");
