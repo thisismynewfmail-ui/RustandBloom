@@ -1,0 +1,15 @@
+#!/bin/bash
+# final <commit>: both libraries for handing out, from a copy that stands still. They are left in $S/final_bin; what they were made from is in $S/final_bin/commit
+S=/tmp/claude-0/s/988394540130/scratchpad; c=${1:-HEAD}; R=/home/user/RustandBloom
+c=$(git -C $R rev-parse "$c"); mkdir -p $S/final_bin
+if [ -d $S/final ]; then git -C $S/final checkout -q -f --detach $c; else git -C $R worktree add -q --detach $S/final $c; fi
+git -C $S/final clean -fdq
+export CARGO_TARGET_DIR=$R/rust/target
+for w in "" windows; do
+  exec 4>$S/tb/heavy; flock 4
+  t=$(date +%s); (cd $S/final && nice -n -2 tools/build.sh $w) > $S/final_${w:-linux}.log 2>&1; e=$?
+  flock -u 4
+  f=$([ -z "$w" ] && echo libbloom_godot.so || echo bloom_godot.dll)
+  [ $e = 0 ] && cp $S/final/godot/bin/$f $S/final_bin/$f && echo "$c" > $S/final_bin/commit_${w:-linux}
+  echo "${w:-linux}: exit $e after $(( $(date +%s)-t )) s, $(stat -c %s $S/final_bin/$f 2>/dev/null) bytes, from $(echo $c | cut -c1-8) at $(date +%H:%M:%S)" >> $S/final.log
+done
