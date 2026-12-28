@@ -522,6 +522,12 @@ impl Floor {
         q[..14].copy_from_slice(&new);
         if let Some(i) = self.starts(key, bone) { self.wrote(i, 4); }
     }
+    /// The parts of one of them, for whoever has something to say of hundreds in one picture.
+    pub fn parts(&mut self, key: u64) -> Option<Parts<'_>> {
+        let first = self.starts(key, 0)?;
+        let n = self.stands.get(&key)?.model.rig.bones.len();
+        Some(Parts { numbers: self.numbers.get_mut(first * 4..(first + n * 4) * 4)?, stale: &mut self.stale, first })
+    }
     /// How far whatever runs on some of its parts has run (`bloom_mill::rig::RUNS`), metres: along their own -z.
     pub fn runs(&mut self, key: u64, from: usize, n: usize, by: f32) {
         let mut changed = false;
@@ -549,5 +555,23 @@ impl Floor {
     fn of_part(&mut self, key: u64, bone: usize) -> Option<&mut [f32]> {
         let i = self.starts(key, bone)? * 4;
         self.numbers.get_mut(i..i + 16)
+    }
+}
+/// All the parts of one that stands there ([`Floor::parts`]).
+pub struct Parts<'a> {
+    numbers: &'a mut [f32],
+    stale: &'a mut [bool],
+    first: usize,
+}
+impl Parts<'_> {
+    /// The same as [`Floor::part`].
+    pub fn part(&mut self, bone: usize, b: &Affine3A, heat: f32, glow: f32) {
+        let Some(q) = self.numbers.get_mut(bone * 16..bone * 16 + 14) else { return };
+        let (x, y, z, t) = (b.matrix3.x_axis, b.matrix3.y_axis, b.matrix3.z_axis, b.translation);
+        let new = [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z, heat, glow];
+        if q[..] == new { return; }
+        q.copy_from_slice(&new);
+        let i = self.first + bone * 4;
+        for p in [i / PAGE, (i + 3) / PAGE] { if let Some(s) = self.stale.get_mut(p) { *s = true; } }
     }
 }

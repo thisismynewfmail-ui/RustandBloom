@@ -13,7 +13,7 @@ use crate::heads::round_it;
 use crate::mill::{Cooked, Floor, Kind};
 use crate::milled::Milled;
 use crate::works::{Here, Moment, WAY};
-use crate::works_many::{self, as_drawn, Look, Many};
+use crate::works_many::{self, as_drawn, as_hung, Look, Many};
 use bloom_core::civ::canvas::KEEP;
 use bloom_core::civ::own::kit::Work;
 use bloom_core::civ::own::mill::{self, numbers};
@@ -287,6 +287,8 @@ struct Rider {
     fall: Option<(Affine3A, f32)>,
     /// a heap of scrap that lies by itself: what it goes by on the sheet
     pile: Option<u64>,
+    /// it has a node of its own on the way
+    laid: bool,
 }
 impl Rider {
     fn new(tok: Tok) -> Rider {
@@ -294,7 +296,7 @@ impl Rider {
         let r = |n: u32| (seed >> n & 255) as f32 / 255.0;
         Rider {
             beat: 0, seed, soft: Soft::default(), swing: Swing::default(), at: Affine3A::IDENTITY, tr: 0, s: 0.0, speed: 0.0, gone: r(0) * 3.0, shown: false, blind: 9, peek: 0.0, dist: 1e3, tick: seed as u32, owed: 0.0,
-            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None,
+            held: None, stand: None, lit: seed as usize & 7, pose: None, frame: Frame::default(), eyes: Eyes::Own, until: 0.0, turn: 0.0, tug: (0, 9.0, 0.0), next: r(8) * 4.0, size: None, goes: false, fall: None, pile: None, laid: false,
         }
     }
     /// How often it is worked out just now, in pictures.
@@ -380,6 +382,8 @@ pub struct Ways {
     /// how far each switch is thrown, by the way it leads off to
     thrown: Vec<f32>,
     goers: Vec<Goer>,
+    /// is it the turn of each of the models in this picture? (What is on another floor is said anew in every other one, or every third)
+    due: Vec<bool>,
     /// where somebody is at work on somebody, in the house's room, and on whom
     works: Vec<(St, Vec3, Option<Id>)>,
     /// whoever has come into something that slides, and where it is wide just now
@@ -403,6 +407,13 @@ impl Ways {
         self.runs.step(dt, net.ways.len(), |t| h.look.ways.get(t as usize).map_or(0.0, |w| w.speed * net.way(t).k));
         self.beat = self.beat.wrapping_add(1);
         self.many.begins();
+        let own = h.room.inverse().transform_point3(m.eye);
+        let beat = self.beat as usize;
+        self.due = self.parts.iter().zip(&self.stood).enumerate().map(|(i, (p, q))| p.as_ref().filter(|_| q.shown).is_some_and(|p| {
+            let far = (p.lo - own).max(own - p.hi).max(Vec3::ZERO).length();
+            let every = if far < 6.0 || q.used.is_empty() { 1 } else if far < 14.0 { 2 } else { 3 };
+            (beat + i) % every == 0
+        })).collect();
         self.goers.clear();
         self.swells.clear();
         let mut all = std::mem::take(&mut self.all);
@@ -552,6 +563,16 @@ impl Ways {
         }
         let up = (tall / 1.65 - 1.0) * 0.26;
         let every = r.every();
+        // (across the shaft one sees that somebody hangs there, and whose colours they have; and when the frame swings, they swing)
+        if r.shown && self.is_far_across(h, m, p, who, r) {
+            if r.tick % every == 0 {
+                let (owed, shakes, yaw) = (std::mem::take(&mut r.owed), rough(r), yaw_of(r.at.transform_vector3(Vec3::NEG_Z)));
+                r.swing.step(owed, r.at.translation.into(), yaw, 1.35, 0.38, shakes);
+            }
+            self.lets_go(m.floor, r);
+            r.held = None;
+            return;
+        }
         if !r.shown {
             // (nobody sees them: they hang there, and that is all)
             self.lets_go(m.floor, r);
@@ -578,9 +599,9 @@ impl Ways {
         if r.held.is_none() || r.tick % every == 0 {
             let owed = std::mem::take(&mut r.owed);
             let yaw = yaw_of(r.at.transform_vector3(Vec3::NEG_Z));
-            // (what is long swings slowly; and a rail is never quite even)
-            let rough = if r.speed.abs() > 0.02 { [stir(r.gone * 1.9, r.seed) * 0.5, stir(r.gone * 2.3, r.seed ^ 3) * 0.7] } else { [0.0; 2] };
-            r.swing.step(owed, r.at.translation.into(), yaw, 1.35, 0.38, rough);
+            // (what is long swings slowly)
+            let shakes = rough(r);
+            r.swing.step(owed, r.at.translation.into(), yaw, 1.35, 0.38, shakes);
             let pose = r.pose.get_or_insert_with(|| rig.still());
             rig.still_into(pose);
             let now = Now { clock: m.clock + (r.seed % 97) as f32, run: r.gone, rate: 1.0, awake: on as u8 as f32, lean: r.swing.lean(), seed: r.seed as u32, ..Default::default() };
@@ -638,7 +659,7 @@ impl Ways {
         let Some(id) = who else { return };
         let seat = r.at * Affine3A::from_translation(Vec3::Y * 0.08) * Affine3A::from_quat(lean) * Affine3A::from_translation(Vec3::Y * (cup::NECK - 0.08));
         if let Some(q) = self.parts.get(yard.of[r.tr as usize] as usize).and_then(|p| p.as_ref()) {
-            let of = works_many::Place { no: yard.of[r.tr as usize] as u32, lo: q.lo, hi: q.hi };
+            let of = works_many::Place { no: yard.of[r.tr as usize] as u32, lo: q.lo, hi: q.hi, mid: 0.12 };
             if self.is_one_of_many(h, m, of, id, r.dist, &seat) { return; }
         }
         m.holds(id, h.key(2) | WAY, Milled { room: h.room, held: Held { seat, neck: true, fight: 0.25, sees: sees.map(|q| h.room.inverse().transform_point3(q)), ..Default::default() }, every: r.every(), ..Default::default() });
@@ -696,8 +717,9 @@ impl Ways {
             m.holds(id, h.key(3) | WAY, Milled { room: bed, held, every: r.every(), ..Default::default() });
             return;
         }
-        if !r.shown { return; }
-        // ---- or something
+        // ---- or something. (What has gone out of sight does not lie where it was seen last)
+        if !r.shown { if std::mem::take(&mut r.laid) { m.gone(h, p); } return; }
+        r.laid = true;
         match &p.is {
             Seen::Part(l) if l.pressed.is_none() => {
                 let own = match how {
@@ -795,7 +817,7 @@ impl Ways {
         *self.rooms.entry(st).or_insert_with(|| {
             let id = h.plan.machines[st as usize].id;
             let (lo, hi) = (0..200).filter_map(|n| h.plan.kept(id, n)).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(a, b), q| (a.min(q.translation.into()), b.max(q.translation.into())));
-            works_many::Place { no: 1000 + st as u32, lo: lo - 1.2, hi: hi + 1.2 }
+            works_many::Place { no: 1000 + st as u32, lo: lo - 1.2, hi: hi + 1.2, mid: 0.12 }
         })
     }
     /// Somebody is so far off that nobody sees more of them than whose head that is, and they are drawn with the others who are. (`at`: by what something has them, in the house's room.)
@@ -808,6 +830,25 @@ impl Ways {
         let cast = &*m.cast;
         if !self.many.far(who, of, || as_drawn(cast, id, &world), at, m.floor) { return false; }
         m.cast.many.insert(id, world);
+        true
+    }
+
+    /// The same for whoever hangs in a frame, and for a frame with nobody in it: from the other side of the shaft they are one of a dozen.
+    fn is_far_across(&mut self, h: &Here, m: &mut Moment, p: &Piece, who: Option<Id>, r: &Rider) -> bool {
+        if who.is_some_and(|id| m.cast.is_taken(id)) || who.is_none() && !matches!(p.is, Seen::Empty) { return false; }
+        let key = match who { Some(id) => match m.cast.looks(id) { Some(k) => mix(k ^ (id as u64) << 32 ^ 0xF4A3), None => return false }, None => mix(p.tok as u64 ^ 0xE3B7_0000_0000) };
+        if r.dist < if self.many.has(key) { works_many::HUNG_NEAR } else { works_many::HUNG_FAR } { return false; }
+        let Some(yard) = self.yard.as_ref() else { return false };
+        let no = yard.of[r.tr as usize];
+        let Some(q) = self.parts.get(no as usize).and_then(|p| p.as_ref()) else { return false };
+        let of = works_many::Place { no: 2000 + no as u32, lo: q.lo - Vec3::Y * 2.4, hi: q.hi, mid: -MIDDLE };
+        let (at, room) = (r.at * Affine3A::from_quat(leans(&r.swing)), h.room * r.at);
+        let world = h.room * at;
+        // (they are taken as they hang there just now: as long as nobody has worked that out there is nothing to be taken)
+        let rig = r.stand.filter(|_| r.held.is_some()).and_then(|k| m.floor.rig(k));
+        let cast = &*m.cast;
+        if !self.many.far(key, of, || as_hung(cast, who, &world, rig?, &r.frame.bones, &room), &at, m.floor) { return false; }
+        if let Some(id) = who { m.cast.many.insert(id, world); }
         true
     }
 
@@ -953,6 +994,7 @@ impl Ways {
     }
     #[allow(clippy::too_many_arguments)]
     fn adds(&mut self, y: &Yard, tr: Tr, what: Bears, at: Affine3A, lean: Quat, full: bool, glow: f32, heat: f32, which: usize) {
+        if self.due.get(y.of[tr as usize] as usize) != Some(&true) { return; }
         self.goers.push(Goer { part: y.of[tr as usize], what, at, lean, full, glow, heat, which });
     }
 
@@ -977,6 +1019,7 @@ impl Ways {
             if want && !q.up {
                 if !m.floor.put_in(key, p.kind, h.room, Some((p.lo, p.hi)), m.on, false) { continue; }
                 (q.up, q.shown) = (true, true);
+                if let Some(d) = self.due.get_mut(i) { *d = true; }
                 q.used = p.pools.iter().map(|o| o.n).collect();
                 let r = &mut Reader::new(m.store);
                 q.lit = 0;
@@ -984,6 +1027,7 @@ impl Ways {
             }
             if q.up && want != q.shown {
                 q.shown = want;
+                if let Some(d) = self.due.get_mut(i) { *d = want; }
                 if let Some(n) = m.floor.node(key) { n.set_visible(want); }
             }
             // (one of them after another is looked at again: lamps go out now and then, and that is all)
@@ -1003,7 +1047,7 @@ impl Ways {
         let mut v = vec![];
         for (t, w) in y.net.ways.iter().enumerate().filter(|q| y.drawn[q.0]) {
             let Some(c) = Carrier::on(w).first() else { continue };
-            if !self.stood.get(y.of[t] as usize).is_some_and(|q| q.shown) || *c == Carrier::Plate { continue; }
+            if self.due.get(y.of[t] as usize) != Some(&true) || *c == Carrier::Plate { continue; }
             let none = vec![];
             between(w.long(), w.pitch, self.runs.past(t as Tr, w.pitch), taken.get(&(t as Tr)).unwrap_or(&none), &mut v);
             for s in &v {
@@ -1014,7 +1058,7 @@ impl Ways {
         }
         for (i, p) in self.parts.iter().enumerate() {
             let (Some(p), q) = (p, &mut self.stood[i]) else { continue };
-            if !q.shown { continue; }
+            if self.due.get(i) != Some(&true) || !q.up { continue; }
             let key = key_of(h, i);
             for r in &p.rows.runs {
                 if self.runs.speed.get(r.tr as usize).is_some_and(|v| *v > 0.0) || q.used.is_empty() { m.floor.runs(key, r.from as usize, r.n as usize, self.runs.past(r.tr, LINK)); }
@@ -1046,6 +1090,7 @@ impl Ways {
                 }
             }
             // ---- and whatever goes along
+            let Some(mut on) = m.floor.parts(key) else { continue };
             for (k, o) in p.pools.iter().enumerate() {
                 let Some(f) = y.shapes.get(&o.what) else { continue };
                 let mut n = 0;
@@ -1058,16 +1103,16 @@ impl Ways {
                     for (b, rest) in from.iter().enumerate() {
                         // (what hangs from the way itself stays upright; everything on it leans)
                         let at = if b == 0 && o.per > 1 { g.at * *rest } else { g.at * pivot(o.what) * Affine3A::from_quat(g.lean) * pivot(o.what).inverse() * *rest };
-                        m.floor.part(key, o.from + slot * o.per + b, &at, g.heat, if f.glows[b] { g.glow } else { 1.0 });
+                        on.part(o.from + slot * o.per + b, &at, g.heat, if f.glows[b] { g.glow } else { 1.0 });
                     }
                 }
                 // (whatever was there in the last picture and is not in this one is put away)
                 if o.what == Bears::Heap {
-                    for c in 0..ways::HEAPS { for j in had[c]..o.n / ways::HEAPS { m.floor.part(key, o.from + j * ways::HEAPS + c, &Affine3A::from_scale(Vec3::ZERO), 0.0, 0.0); } }
+                    for c in 0..ways::HEAPS { for j in had[c]..o.n / ways::HEAPS { on.part(o.from + j * ways::HEAPS + c, &Affine3A::from_scale(Vec3::ZERO), 0.0, 0.0); } }
                     continue;
                 }
                 let was = q.used.get(k).copied().unwrap_or(o.n);
-                for j in n.min(o.n)..was.min(o.n) { for b in 0..o.per { m.floor.part(key, o.from + j * o.per + b, &Affine3A::from_scale(Vec3::ZERO), 0.0, 0.0); } }
+                for j in n.min(o.n)..was.min(o.n) { for b in 0..o.per { on.part(o.from + j * o.per + b, &Affine3A::from_scale(Vec3::ZERO), 0.0, 0.0); } }
                 if let Some(u) = q.used.get_mut(k) { *u = n.min(o.n); }
             }
         }
@@ -1103,6 +1148,10 @@ fn key_of(h: &Here, i: usize) -> u64 {
 /// About which place one of them swings.
 fn pivot(b: Bears) -> Affine3A {
     match b { Bears::On(Carrier::Cup) => Affine3A::from_translation(Vec3::Y * 0.08), _ => Affine3A::IDENTITY }
+}
+/// A rail is never quite even: how that shakes whoever goes along it.
+fn rough(r: &Rider) -> [f32; 2] {
+    if r.speed.abs() > 0.02 { [stir(r.gone * 1.9, r.seed) * 0.5, stir(r.gone * 2.3, r.seed ^ 3) * 0.7] } else { [0.0; 2] }
 }
 fn leans(s: &Swing) -> Quat {
     Quat::from_rotation_x(s.a[0]) * Quat::from_rotation_z(s.a[1])

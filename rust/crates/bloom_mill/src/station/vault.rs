@@ -7,7 +7,8 @@
 //! near the wall, the number counts.
 //!
 //! * `put`: who 0 comes by the robin and is put into `place`; stays there (`Keep`).
-//! * `fetch`: who 0 is in `place` and leaves by the ring of cups (`kind` 0) or by the hatch to the Store (`kind` 1).
+//! * `fetch`: who 0 is in `place` and leaves by the ring of cups (`kind` 0) or by the hatch to the Store (`kind` 1). `place` [`BY_THE_RING`]: they have only just come by the robin and are
+//!   passing through: they are taken out of the cup, read, and sent on, and never hang there.
 //! * `call`: nobody is touched. The row of `place` is called, from end to end; `many`: who of it is there, a bit each from -x on (0: all of them).
 //! * `part`: who 0 is at `at` and is taken to `place` (or, if that is the same, as far off as there is).
 //! * `wall`, `dark`: who 0.. are up to three who hang beside each other: `many`, bits 0..2, says which of the three in that rack and row; 0: only the one in `place`.
@@ -48,6 +49,8 @@ pub const MAKE: Make = Make {
 
 // ------------------------------------------------------------------------------------------------ the wall
 
+/// No place on the wall: whoever is to be sent on is in the robin's cup yet.
+pub const BY_THE_RING: u8 = 255;
 /// Where the necks end in a rack, from its middle on the floor, as the furniture has them.
 const SIX: [P3; 6] = [[-0.644, 0.7875, -0.019], [0.0, 0.7875, -0.019], [0.644, 0.7875, -0.019], [-0.644, 1.519, -0.019], [0.0, 1.519, -0.019], [0.644, 1.519, -0.019]];
 /// From rack to rack, from tier to tier, and how far back they stand.
@@ -577,6 +580,7 @@ fn score(rig: &Rig, sp: &Spec, j: &Job) -> Score {
     let mut q = hand(&mut s, rig, "quill");
     match j.option {
         0 => puts(&mut s, rig, sp, j, &k, &m, &mut q, p, n),
+        1 if j.place == BY_THE_RING => passes(&mut s, rig, j, &k, &m, &mut q),
         1 => fetches(&mut s, rig, sp, j, &k, &m, &mut q, p, n),
         2 => calls(&mut s, sp, j, &k, &m, &mut q, n),
         3 => parts(&mut s, sp, j, &k, &m, &mut q, p, n),
@@ -646,8 +650,9 @@ fn labels(s: &mut Score, q: &mut Hand, m: &Hands, p: Vec3, new: bool) {
     }
 }
 
+/// Who 0 has come by the robin. It has them out of their cup by the neck, holds them up, eye to eye, and reads them. Says when it has. `on`: to which side it turns with them.
 #[allow(clippy::too_many_arguments)]
-fn puts(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, k: &Keeper, m: &Hands, q: &mut Hand, p: Vec3, n: u16) {
+fn takes_up(s: &mut Score, rig: &Rig, j: &Job, k: &Keeper, m: &Hands, q: &mut Hand, on: f32) -> f32 {
     let r = robin::Robin::of(rig);
     let there = r.comes(s, rig, j);
     let cup = rig.socket("robin.place").at;
@@ -683,8 +688,6 @@ fn puts(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, k: &Keeper, m: &Hands, q: 
     let t = k.reaches(s, t, m.secsish(0.7), at + Vec3::new(0.0, 0.26, 0.12), Ease::Oil);
     s.go(r.table, Dof::RY, t + 0.4, 1.2, 120.0, Ease::Soft);
     // ---- eye to eye, in profile to whoever watches: it reads them
-    let first = place(sp, n).translation.x;
-    let on = if first < cup.x - side { 1.0f32 } else { -1.0 };
     k.bows(s, t, 0.8, 10.0, 0.0);
     let u = k.turns(s, t, on * 90.0, m);
     let face = Vec3::new(0.10, 0.76, -0.68);
@@ -698,6 +701,12 @@ fn puts(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, k: &Keeper, m: &Hands, q: 
     if j.awake { s.say(t + read * 0.8, Voice::Victim, "new"); }
     let t = t + read;
     k.bows(s, t, 0.6, 0.0, 0.0);
+    t
+}
+#[allow(clippy::too_many_arguments)]
+fn puts(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, k: &Keeper, m: &Hands, q: &mut Hand, p: Vec3, n: u16) {
+    let cup = rig.socket("robin.place").at;
+    let t = takes_up(s, rig, j, k, m, q, if place(sp, n).translation.x < cup.x - 0.36 { 1.0 } else { -1.0 });
     // ---- along the wall, held out before it like a lantern, past everybody
     k.brings(s, t, 0.9, Vec3::new(0.16, 0.44, -0.80), Ease::Soft);
     if s.dice.chance(0.5) { k.spins(s, t + 0.4, 0.8, 90.0 + s.dice.clone().range(-20.0, 20.0), Ease::Soft); }
@@ -847,6 +856,29 @@ fn fetches(s: &mut Score, rig: &Rig, sp: &Spec, j: &Job, k: &Keeper, m: &Hands, 
         t = k.spins(s, t, m.secsish(0.8), 190.0, Ease::Soft);
     }
     if j.awake { s.say(t, Voice::Watcher, "goes"); }
+    sends(s, rig, j, k, m, q, t);
+}
+/// Whoever is only passing through: the label that has been hung on them says that they are wanted somewhere else. Everybody on the wall has seen them, and they have seen the wall.
+fn passes(s: &mut Score, rig: &Rig, j: &Job, k: &Keeper, m: &Hands, q: &mut Hand) {
+    let cup = rig.socket("robin.place").at;
+    let on = if j.kind == 1 && rig.bones[rig.bone("hatch") as usize].rest.translation.x < cup.x { 1.0 } else { -1.0 };
+    let mut t = takes_up(s, rig, j, k, m, q, on);
+    // ---- there would be a place for them. They are turned to it, and may look; and then they are not put into it
+    if s.dice.chance(0.35 + 0.5 * j.cruel) {
+        k.turns(s, t, 0.0, m);
+        k.brings(s, t + 0.1, 0.9, Vec3::new(0.16, 0.44, -0.80), Ease::Soft);
+        t = k.spins(s, t + 0.4, m.secsish(0.9), 6.0, Ease::Oil);
+        s.cue(t, What::Dread(0.2));
+        t += m.secsish(1.0 + 1.4 * j.cruel);
+        t = k.spins(s, t, m.secsish(0.7), 180.0, Ease::Snap);
+    }
+    if j.awake { s.say(t, Voice::Watcher, "goes"); }
+    sends(s, rig, j, k, m, q, t);
+}
+/// Who 0 is in its grip, before it, and is set down where they leave from: under the hatch, or in the robin's cup.
+#[allow(clippy::too_many_arguments)]
+fn sends(s: &mut Score, rig: &Rig, j: &Job, k: &Keeper, m: &Hands, q: &mut Hand, t: f32) {
+    let r = robin::Robin::of(rig);
     s.lamp(k.light, t, 0.6, 1.0);
     let store = j.kind == 1;
     let to = if store { let h = rig.socket("hatch.neck"); rig.bones[h.bone as usize].rest.transform_point3(h.at) } else { rig.socket("robin.place").at };

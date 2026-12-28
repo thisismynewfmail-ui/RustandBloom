@@ -947,7 +947,7 @@ impl<C: Slip + Default> Works<C> {
                 if let Some(t) = on {
                     // (whoever is only passing through is not put away first)
                     let e = k.d(t).errand;
-                    if let Some((way, n)) = Self::hatch(e) { if let Some(o) = k.add("fetch", 2.0, &[t], &[(way, 1)]) { o.kind = n; } if !k.v.is_empty() { return k.v; } }
+                    if let Some((way, n)) = Self::hatch(e) { if let Some(o) = k.add("fetch", 2.0, &[t], &[(way, 1)]) { (o.kind, o.place) = (n, station::vault::BY_THE_RING); } if !k.v.is_empty() { return k.v; } }
                     if (self.flow.kept(s).count()) < post.keeps as usize { let n = self.flow.free_place(s); if let Some(o) = k.add("put", 1.0, &[t], &[]) { o.place = n.min(255) as u8; } }
                     if !k.v.is_empty() { return k.v; }
                 }

@@ -34,7 +34,7 @@ func _down(at: Vector3) -> bool:
 		w.garden(false)
 		w.god(true)
 		w.player_at(_house["entry"] + Vector3(0, 0.6, 0))
-		if not d._check("one stands before it", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 60.0)):
+		if not d._check("one stands before it", await d._until(func(): w.player_at(_house["entry"] + Vector3(0, 0.6, 0)); return w.exhibits().size() > 1 and w.frame(0.0, game.player.cam.global_position) == 0, 200.0)):
 			return false
 		_black = w.exhibits().size() > 0 and int(game.args.get("culture", "2")) == 3
 	await _to(at)

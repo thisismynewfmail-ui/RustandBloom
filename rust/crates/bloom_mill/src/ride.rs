@@ -370,18 +370,21 @@ pub struct Soft {
     off: Vec3,
     turn: Quat,
     left: f32,
+    /// so long it takes this time
+    long: f32,
     was: Option<Affine3A>,
 }
 impl Default for Soft {
     fn default() -> Soft {
-        Soft { off: Vec3::ZERO, turn: Quat::IDENTITY, left: 0.0, was: None }
+        Soft { off: Vec3::ZERO, turn: Quat::IDENTITY, left: 0.0, long: Soft::SECS, was: None }
     }
 }
 impl Soft {
-    /// So long it takes, seconds.
+    /// So long it takes, seconds; and longer when it is more than a step: so many seconds to the metre.
     pub const SECS: f32 = 0.35;
+    pub const EACH: f32 = 0.30;
     /// What is further off than that has not gone there: it is simply there.
-    pub const FAR: f32 = 2.2;
+    pub const FAR: f32 = 6.0;
     /// It was seen here last, by whoever drew it then.
     pub fn from(at: Affine3A) -> Soft {
         Soft { was: Some(at), ..Soft::default() }
@@ -401,9 +404,10 @@ impl Soft {
                 self.off = Vec3::from(w.translation) - p;
                 self.turn = (Quat::from_mat3a(&w.matrix3).normalize() * q.inverse()).normalize();
                 self.left = 1.0;
+                self.long = Soft::SECS.max(self.off.length() * Soft::EACH);
             }
         }
-        self.left = (self.left - dt / Soft::SECS).max(0.0);
+        self.left = (self.left - dt / self.long).max(0.0);
         let (p, q) = self.shown(q, p);
         let out = Affine3A::from_scale_rotation_translation(Vec3::ONE, q, p);
         self.was = Some(out);

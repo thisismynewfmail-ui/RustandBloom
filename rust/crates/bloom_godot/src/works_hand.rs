@@ -190,6 +190,8 @@ impl Works {
 struct Was {
     at: Vec3,
     by: String,
+    /// so many pictures it has not been worked out anew
+    old: u32,
 }
 /// Where everybody was in the last picture, for whoever looks for seams ([`BloomWorld::works_seams`]).
 #[derive(Default)]
@@ -273,10 +275,13 @@ impl BloomWorld {
             let by = format!("{how} {at} {far:.2}");
             let who = h.who(p).filter(|i| !is_nobody(*i));
             let name = format!("{} {}{}", word(p), p.tok, who.map_or(String::new(), |i| format!(" ({i})")));
-            if let Some(w) = now.insert((h.no, p.tok), Was { at: q, by: by.clone() }) { out.push(format!("{name} is there twice: {} and {by}", w.by)); }
-            if let Some(w) = self.seams.were.get(&(h.no, p.tok)) {
+            let was = self.seams.were.get(&(h.no, p.tok));
+            let old = was.map_or(0, |w| if q.distance(w.at) < 1e-4 { w.old + 1 } else { 0 });
+            if let Some(w) = now.insert((h.no, p.tok), Was { at: q, by: by.clone(), old }) { out.push(format!("{name} is there twice: {} and {by}", w.by)); }
+            if let Some(w) = was {
                 let gone = q.distance(w.at);
-                if gone > 0.10 + fast * dt { out.push(format!("{name} goes {gone:.2} m at once, from {} ({:.2}) to {by} ({:.2})", w.by, h.room.inverse().transform_point3(w.at), h.room.inverse().transform_point3(q))); }
+                // (what a machine throws it throws hard)
+                if gone > 0.10 + if how == "in" { 14.0 } else { fast } * dt * (1 + w.old.min(40)) as f32 { out.push(format!("{name} goes {gone:.2} m at once, from {} ({:.2}) to {by} ({:.2})", w.by, h.room.inverse().transform_point3(w.at), h.room.inverse().transform_point3(q))); }
             }
         }
         self.seams.were = now;

@@ -1032,7 +1032,8 @@ impl Cast {
             let close = dist < 26.0 && !hidden && (!made || dist < 4.0 || paints > 0 || star.is_some());
             if !hidden || shade {
                 let pace = if dist < 5.0 || star.is_some() || *id == self.sitter { 0.05 } else if dist < 11.0 { 0.14 } else { 0.4 };
-                paints -= (fine("people: shown", || rig.show(close.then_some(pace))) && made) as i32;
+                // (whoever is a few steps off can wait for their face a picture longer than whoever one stands before)
+                paints -= (fine("people: shown", || rig.show(close.then_some(pace))) && made) as i32 * if dist > 7.0 { 2 } else { 1 };
             }
             rig.cast_shadow(if shade { ShadowCastingSetting::SHADOWS_ONLY } else if dist < if lie.is_some() { 12.0 } else { 32.0 } { ShadowCastingSetting::ON } else { ShadowCastingSetting::OFF });
             // what is round the neck, if there are shoulders for it to rest on
