@@ -153,6 +153,8 @@ where they are taken to pieces, and the heads are kept on racks. The heads are a
 
 ![The showroom of an android works](docs/img/android_houses.jpg)
 
+![A recycling yard](docs/img/android_yard.jpg)
+
 **What people make of them they find out for themselves.** One was sat up with when they had the fever; one was let go, and an
 android stands at their counter now; one grew up with a nandroid in the kitchen, and asks where she is when she has been sold. It goes round a town in
 a week, there are letters to the mayor about it, and the watch has rules for whose fault it is. The androids for their part see who is tired, who
